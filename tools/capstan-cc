@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# capstan-cc ARGS...: compile and link C that the Capstan compiler generated, as every Capstan
+# program is shipped (decisions 4, 5, 9 and 12 of 15 December 2026, the ruling on P2). bin/capstan,
+# the Makefile (the toolchain) and the test suite (tests/run.sh, every Capstan program it builds
+# from generated C) all link through this one script, so what the tests run is what ships. There is
+# no option that leaves anything out.
+# - Linux: static-pie against musl, with no dynamic loader and no library (CAPSTAN_MUSL_CC; by
+#   default tools/musl-clang if CC is Clang, else musl-gcc; Debian and Ubuntu: apt-get install
+#   musl-tools). The compiler is checked to be musl's (glibc's headers define __GLIBC__).
+#   _FORTIFY_SOURCE=3 comes from the vendored fortify-headers (third_party/fortify-headers),
+#   since musl has none of its own.
+#   Relocations are read-only after start-up (-z relro -z now; the program's start-up check
+#   makes PT_GNU_RELRO read-only, which musl's static start-up does not), and the stack is not
+#   executable.
+# - macOS: PIE (the linker's default), a __RESTRICT,__restrict section, and signed with the
+#   hardened runtime (codesign -s - -o runtime): dyld ignores DYLD_INSERT_LIBRARIES under either. CAPSTAN_CC, or else CC, names the
+#   C compiler.
+# Every program refuses to run, at start-up, unless it was built so (runtime/capstan_platform.h),
+# and bin/capstan checks its output (tools/aslr_dep_check.py).
+set -euo pipefail
+HARDEN=(-fstack-protector-strong -fPIE -fno-optimize-sibling-calls)
+out=""
+prev=""
+link=1
+for a in "$@"; do
+  if [[ "$prev" == -o ]]; then out="$a"; fi
+  case "$a" in -c|-E|-S|-M|-MM|-fsyntax-only) link=0 ;; esac
+  prev="$a"
+done
+case "$(uname -s)" in
+  Linux)
+    cc="${CAPSTAN_MUSL_CC:-}"
+    if [[ -z "$cc" ]]; then
+      # CC, where it names a C compiler (not this script), says which: Clang against musl's
+      # headers (tools/musl-clang) or musl-gcc.
+      cc=musl-gcc
+      if [[ -n "${CC:-}" && "$(basename -- "$CC")" != capstan-cc ]] && "$CC" --version 2>/dev/null | grep -q clang; then
+        cc="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/musl-clang"
+      fi
+    fi
+    if ! command -v "$cc" >/dev/null 2>&1; then
+      echo "capstan: programs are built static-pie against musl on Linux (decision 9 of 15 December 2026), and $cc was not found; to fix it, install musl (Debian and Ubuntu: apt-get install musl-tools), or name a musl C compiler in CAPSTAN_MUSL_CC" >&2
+      exit 2
+    fi
+    if ! printf '#include <stdio.h>\n#ifdef __GLIBC__\n#error the C library is glibc, not musl\n#endif\n' | "$cc" -E -x c - >/dev/null 2>&1; then
+      echo "capstan: $cc does not compile against musl (its <stdio.h> is glibc's or it does not run); programs are built static-pie against musl on Linux (decision 9); to fix it, install musl (Debian and Ubuntu: apt-get install musl-tools), or name a musl C compiler in CAPSTAN_MUSL_CC" >&2
+      exit 2
+    fi
+    # _FORTIFY_SOURCE=3 through fortify-headers (third_party/fortify-headers, pinned in its
+    # VENDORED.json): musl has no fortified functions of its own, and these headers, put before
+    # musl's, check memcpy, read, snprintf and the rest against the sizes the compiler knows,
+    # stopping the program (a trap) on an overflow. They act only with optimisation (-O1 and up).
+    root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+    fortify=(-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -isystem "$root/third_party/fortify-headers/include")
+    exec "$cc" "${HARDEN[@]}" "${fortify[@]}" -static-pie -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now "$@"
+    ;;
+  Darwin)
+    cc="${CAPSTAN_CC:-${CC:-cc}}"
+    # Not this script itself (CC=tools/capstan-cc, as tests/run.sh sets it): the system's compiler.
+    if [[ "$(cd "$(dirname "$(command -v "$cc")")" && pwd -P)/$(basename "$cc")" == "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")" ]]; then cc=cc; fi
+    # A __RESTRICT,__restrict section makes dyld (and AMFI) ignore DYLD_* variables for the
+    # executable. The hardened runtime should do the same, but it is not always enforced: on the
+    # CI's macOS runners a library in DYLD_INSERT_LIBRARIES was loaded, and its constructor ran,
+    # in a program signed with the hardened runtime alone.
+    restrict=()
+    if [[ $link == 1 ]]; then restrict=(-Wl,-sectcreate,__RESTRICT,__restrict,/dev/null); fi
+    "$cc" "${HARDEN[@]}" -D_FORTIFY_SOURCE=2 "$@" ${restrict[@]+"${restrict[@]}"}
+    if [[ $link == 1 && -n "$out" ]]; then
+      if ! codesign -s - -o runtime -f "$out" >/dev/null 2>&1; then
+        rm -f -- "$out"
+        echo "capstan: $out could not be signed with the hardened runtime (codesign -s - -o runtime); no executable was produced" >&2
+        exit 1
+      fi
+    fi
+    ;;
+  *)
+    echo "capstan: Capstan programs are built on Linux and macOS only" >&2
+    exit 2
+    ;;
+esac

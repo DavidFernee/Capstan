@@ -1,0 +1,91 @@
+// expect: holds the Reply that reply() returned
+// spec: types.enum stmt.assign
+// A `data enum` whose variant holds a result, directly, through a type argument, in a list, in a
+// map or as an optional, is itself an obligation type, as a struct with such a field is (§12.4):
+// each value below may not be dropped. A `data enum` of plain data (Leaf) may. So may a value
+// of a type that holds a recursive data enum only through itself; but whether one holding a
+// result is an obligation does not depend on which call the checker meets first (review of
+// #1205): List<J>, B and List<S> below are, though each is first met inside J, A or S.
+// `private data` before a name, not `enum`, is a private function named data.
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+enum Saved { Yes, No }
+
+data enum Reply {
+    Pending,
+    Done(Result<int, string> outcome)
+}
+
+data enum Wrap<T> {
+    Hold(T v)
+}
+
+data enum Many {
+    None_,
+    Some_(int count, List<Saved> all)
+}
+
+data enum Keyed {
+    ByName(Map<Saved> m)
+}
+
+data enum Maybe {
+    Has(string label, Saved? s)
+}
+
+data enum Leaf {
+    Value(int n),
+    Text(string s, List<int> xs)
+}
+
+data enum J { Arr(List<J> xs), Leaf(Saved s) }
+data enum A { X(List<B> b), Y(Saved s) }
+data enum B { Z(List<A> a) }
+struct S { List<S> xs; Saved s; }
+
+J mj() { return J.Leaf(Saved.Yes); }
+List<J> ml() { return new List<J>(); }
+A ma() { return A.Y(Saved.Yes); }
+B mb() { return B.Z(new List<A>()); }
+S ms() { return new S{xs: new List<S>(), s: Saved.No}; }
+List<S> mls() { return new List<S>(); }
+
+private int data(int data) { return data; }
+
+Reply reply(int n) {
+    if (n > 0) {
+        Result<int, string> got = Result.Ok(n);
+        return Reply.Done(got);
+    }
+    return Reply.Pending;
+}
+
+Wrap<Result<int, string>> wrap() {
+    Result<int, string> r = Result.Ok(1);
+    return Wrap.Hold(r);
+}
+
+Many many() { return Many.None_; }
+
+Keyed keyed() { return Keyed.ByName(new Map<Saved>()); }
+
+Maybe maybe() { return Maybe.Has("x", none); }
+
+Leaf leaf() { return Leaf.Value(1); }
+
+int main() {
+    Reply r = reply(1);
+    Wrap<Result<int, string>> w = wrap();
+    Many m = many();
+    Keyed k = keyed();
+    Maybe y = maybe();
+    Leaf l = leaf();
+    mj();
+    ml();
+    ma();
+    mb();
+    ms();
+    mls();
+    println(int_to_str(data(1)));
+    return 0;
+}

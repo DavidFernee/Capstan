@@ -1076,9 +1076,13 @@ Node parse_decl(Parser p) {
     // `public enum`: like `public struct`, its payloads may be served without authorisation (R3).
     // `opaque enum`: its variants may be constructed only within its defining module; elsewhere a
     // value of it can only be matched (the checker, check_enum_value).
-    bool opaque_enum = at(p, "opaque") && at_k(p, 1, "enum");
-    bool public_opaque_enum = at(p, "public") && at_k(p, 1, "opaque") && at_k(p, 2, "enum");
-    if (at(p, "enum") || (at(p, "public") && at_k(p, 1, "enum")) || opaque_enum || public_opaque_enum) {
+    // `data enum`: its values are data, not outcomes, so they are not results (§12.4): a program
+    // may drop one unread. `data` is a word only here, directly before `enum`.
+    int em = 0;
+    if (at_k(p, em, "public")) { em += 1; }
+    if (at_k(p, em, "opaque")) { em += 1; }
+    if (at_word(p, em, "data") && at_k(p, em + 1, "enum")) { em += 1; }
+    if (at_k(p, em, "enum")) {
         Node en = node_here(p, N_ENUM);
         if (at(p, "public")) {
             en.s2 = "public";
@@ -1086,6 +1090,10 @@ Node parse_decl(Parser p) {
         }
         if (at(p, "opaque")) {
             en.s3 = "opaque";
+            advance(p);
+        }
+        if (at_word(p, 0, "data")) {
+            en.n = 1;
             advance(p);
         }
         advance(p);
@@ -1219,7 +1227,7 @@ Node parse_decl(Parser p) {
         // A private function or constant: visible only in its own file (module).
         private_decl = true;
         advance(p);
-        if (!at(p, "const") && (at(p, "struct") || at(p, "enum") || at(p, "import") || at(p, "test") || at(p, "policy") || at(p, "public"))) {
+        if (!at(p, "const") && (at(p, "struct") || at(p, "enum") || (at_word(p, 0, "data") && at_k(p, 1, "enum")) || at(p, "import") || at(p, "test") || at(p, "policy") || at(p, "public"))) {
             parse_fail(p, "only a function or a constant can be private");
         }
     }

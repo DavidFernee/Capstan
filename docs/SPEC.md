@@ -156,6 +156,16 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   types belong to no source file and are never refused. Stage 0 (`bootstrap/capstan0.py`) checks
   no module privacy at all (CAP-PRIVATE): it exists only to build the compiler, which then checks
   every program, its own sources included.
+- `data enum Json { Null, Num(int n), Arr(List<Json> items) }` (also after `public` and `opaque`)
+  declares an enum whose values are data, not outcomes: they are not results under the
+  ignored-results rule (CWE-252, "Ignored results" under "Statements"), so a parser may drop a
+  half-built tree on an error path and a caller may ignore a field. A `data enum` is still an
+  obligation type if a field of one of its variants is or contains one (`data enum Reply {
+  Done(Result<int, string> r) }`), as a struct is by its fields. A field of a plain enum counts too, so an enum
+  a data enum holds is marked `data` as well if it is data (`data enum Kind { A, B }` for
+  `data enum Tok { K(Kind k) }`). `data` is a word only directly
+  before `enum`, and stays free as a name (David's decision of 23 December 2026: data enums are
+  marked, so that an unmarked enum keeps the strict rule).
 - **Module visibility** (V0.5-DESIGN.md section 6, with `export` as the keyword, David's decision
   of 8 December 2026). Each source file is a module. A top-level struct, enum, interface,
   function, constant or policy is private to its file unless it is declared `export`
@@ -714,7 +724,8 @@ accepted at a time.
 Braces are required around every body.
 
 **Ignored results (CWE-252).** A call whose value has a type that is or contains an enum
-(`Result<T, E>` or any other instance of a generic enum included) or an optional one (`Saved?`,
+(`Result<T, E>` or any other instance of a generic enum included; a `data enum` only through
+its variants' fields, as above) or an optional one (`Saved?`,
 `Result<int, E>?`: a `?` in a signature does not switch the rule off) says how the call went:
 its value is an *obligation*, and nothing may drop it unread (decision 5 of 11 December 2026).
 "Contains" is through list or map elements and struct fields, so `List<Result<int, E>>` and a
@@ -1343,6 +1354,9 @@ claimed to provide that property.
   `CAPSTAN_GC_STATS=1` prints collector statistics on exit; `CAPSTAN_GC_STRESS=N` collects every N allocations (for testing).
   Collection is generational on both backends (docs/architecture/GENERATIONAL-GC.md): `CAPSTAN_GC_GEN=0` makes every
   collection full, and `CAPSTAN_GC_GEN_VERIFY=1` checks every minor collection against a full one (for testing).
+  `CAPSTAN_GC_VERIFY=1` (both backends, for testing) quarantines every freed block: it is never reused,
+  it is filled with a pattern, and the program stops with CWE-416 if a quarantined block changes (a write
+  after free); the test suite runs the program corpus and the compiler with it.
 - Runaway recursion stops the program with CWE-674 rather than crashing. This holds when the recursive call is
   the last thing a function does, at every optimisation level of the C compiler: the runtime header keeps every
   call in generated code a real call (`-fno-optimize-sibling-calls` for gcc, `disable_tail_calls` for clang), so the
@@ -1358,6 +1372,60 @@ claimed to provide that property.
 - Running out of memory for a physical reason (the operating system refuses memory or address space before the
   limit is reached, for example under `ulimit -v`) stops the program with `capstan: out of memory` and status
   102. It is never reported as the limit being exceeded, on either runtime.
+- **ASLR and DEP are mandatory** (decisions 4 and 5 of 15 December 2026). Every program, and every program
+  of the toolchain, checks its own process before `main`, before its constants are initialised, and
+  refuses to run unless address-space layout randomisation and data execution prevention both hold. It
+  then writes `capstan: refusing to run: <reason> [ASLR and DEP are mandatory: ...]` to standard error and
+  exits with status 104, having run none of the program. It refuses when:
+  - ASLR is off: on Linux, the process's personality has `ADDR_NO_RANDOMIZE` (`setarch -R`, a debugger)
+    or any flag outside an allow-list of those that leave memory alone (`setarch -L`, `-Z`, `-3` and `-B`
+    are refused),
+    `/proc/sys/kernel/randomize_va_space` is anything but 2 (full randomisation, decision 6 of 15
+    December 2026: at 1 the heap is not randomised apart from the executable, and 1 and 0 are refused), or the executable is not position-independent (`ET_EXEC`, or loaded at its link
+    address); on macOS, the executable lacks `MH_PIE` or was not slid (lldb, `_POSIX_SPAWN_DISABLE_ASLR`);
+  - any memory is both writable and executable: on Linux, any line of `/proc/self/maps`, an executable
+    stack, or the personality's `READ_IMPLIES_EXEC`; on macOS, any region of the address space
+    (`mach_vm_region_recurse`, submaps included);
+  - any loaded object lacks DEP: the executable, the dynamic loader or any library (`LD_PRELOAD` and
+    `DYLD_INSERT_LIBRARIES` included) with a segment that is (or, on macOS, may become) both writable and
+    executable, or that asks for an executable stack (`PT_GNU_STACK` with `PF_X`, or none at all;
+    `MH_ALLOW_STACK_EXECUTION`). This is how no library without DEP is ever called (decision 5): the
+    libraries a program is linked against now (the C library and the loader) are checked every time it
+    starts;
+  - a library could have run before the check: on Linux, the executable has a `PT_INTERP` (a dynamic
+    loader started it) or a `DT_NEEDED`, so a program linked dynamically, as a C compiler links by
+    default or as AddressSanitizer needs, is refused, `LD_PRELOAD` or not; on macOS, the kernel does
+    not report the hardened runtime for the process (`csops`, `CS_RUNTIME`), or an image other than
+    dyld is loaded that is not in the dyld shared cache.
+  What cannot be established is refused too (an unreadable `/proc`, an unknown system): the check fails
+  closed. Every refusal ends by saying how to fix the environment (decision 12), for example "under gdb,
+  `set disable-randomization off`", "`sysctl -w kernel.randomize_va_space=2`" or "unset `LD_PRELOAD`";
+  there is no option or variable that turns a check off.
+  Nothing runs before the check (decision 9). On Linux `bin/capstan` (and the Makefile, for the toolchain)
+  builds every program static-pie against musl (`musl-gcc`, or the compiler named in `CAPSTAN_MUSL_CC`;
+  Debian and Ubuntu: `apt-get install musl-tools`) with `-fPIE -static-pie -Wl,-z,noexecstack -Wl,-z,relro
+  -Wl,-z,now` and `_FORTIFY_SOURCE=3`, which musl lacks and which the vendored fortify-headers
+  (`third_party/fortify-headers`, Alpine's, pinned in its `VENDORED.json`) supply: there is no dynamic loader and no library, so `LD_PRELOAD` and `LD_AUDIT` have nothing to act
+  on, and the check is the program's first constructor (`CAP_PROGRAM_ENTRY`, priority 101, which every C
+  file the compiler generates has; musl runs no `DT_PREINIT_ARRAY` in a static executable and has no
+  IFUNC). musl's static start-up does not make the relocation data (`PT_GNU_RELRO`) read-only: the check
+  does, first, and refuses to run if it is still writable. Every link goes through one script,
+  `tools/capstan-cc`, which the driver, the Makefile and the test suite all use. On macOS every program is PIE and signed with the hardened runtime
+  (`codesign -s - -o runtime`), under which dyld ignores `DYLD_INSERT_LIBRARIES`. After linking, the
+  driver checks the executable (`tools/aslr_dep_check.py`): on Linux static-pie (`ET_DYN`, `DF_1_PIE`, no
+  `PT_INTERP`, no `DT_NEEDED`), on macOS `MH_PIE` and the hardened-runtime flag, and on both a
+  non-executable stack and no segment both writable and executable; otherwise no executable is produced
+  and nothing is run. Generated C compiled outside the driver is checked the same way when it starts, so
+  it runs only if it was linked as `tools/capstan-cc` links it: the test suite runs Capstan programs under
+  UndefinedBehaviorSanitizer in trap mode, which needs no library, and not under AddressSanitizer. It is in `runtime/capstan_platform.h` (the C
+  runtime); the native runtime makes the same check (docs/NATIVE-BACKEND.md, "ASLR and DEP"), but its
+  executables are not yet position-independent (spec Annex E.1.2). The CCAM routes (`capstan native`
+  without `--x64`, through the assembler, and `--direct`) start with the same check
+  (`runtime/capstan_startup_x64.s`, decision 17): the driver links it as the entry point of the
+  first and appends it to the second, and refuses any CCAM executable whose entry point is not it. The language
+  has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
+  facility that later loads or calls a library must refuse one without DEP in the same way. Programs that
+  need writable and executable memory to observe a program, such as valgrind, cannot run Capstan programs.
 - Secrets are kept in their own memory and zeroed when collected (CWE-244).
 - String literals in known credential formats (payment, cloud, source-hosting and chat tokens, private keys) are rejected (CWE-798).
   Comments are scanned too: a line or block comment holding a word of 12–256 bytes in one of those
@@ -1481,6 +1549,75 @@ replies are UTF-8 JSON whose strings all pass through `escape_json()` (decoded `
 skipped unread and answered with -32600), 4,096-byte header lines, 32 header lines,
 JSON nesting of 64 levels, 1,000 open documents and 256 MiB of text in all, 1,000
 diagnostics per document, 256 imported files.
+
+## Debugging and profiling
+
+```
+capstan debug   (files.cap... | program) [--batch] [--debugger gdb|lldb] [--dry-run] [-- args...]
+capstan profile (files.cap... | program) [-o perf.data] [--dry-run] [-- args...]
+```
+
+ASLR and DEP are mandatory, and nothing turns the start-up check off (decisions 4, 5 and 12 of
+15 December 2026). A program started under a debugger's defaults, which switch address
+randomisation off, therefore refuses to run with status 104.
+
+These two commands start a debugger or profiler that **never turns the protections off
+itself**. That is all they guarantee:
+
+- The protections are enforced by the program's own start-up check, which is the backstop.
+- The settings below are only defaults. A debugger's scripts, or its user, can change them
+  again: a hostile `~/.gdbinit` (a `hook-run`) or `~/.lldbinit` (an alias of `run`), for
+  example. The program then refuses to run with status 104, and the test suite checks both
+  cases.
+- Any debugger can step past an in-process check once the program is running, as it can step
+  past any other code.
+
+What the commands do:
+
+- **What they run.** Given `.cap` files, they build the program as `capstan build` does, with
+  the same compiler, hardening flags and post-link check, adding debugging information. For
+  `debug` that is `-Og -g`: it still optimises, so `_FORTIFY_SOURCE` stays in force where the
+  driver uses it (macOS; musl ignores it). For
+  `profile` it is `-O2 -g -fno-omit-frame-pointer`. Given one executable that is not a `.cap`
+  file (from `capstan build -o` or `capstan native --x64 -o`), they run it as it is, once the
+  driver's post-link check has passed it. A native-backend image is recognised by its exact
+  layout (`tools/native_image.py`) and checked as one. Anything else is checked as a C-backend
+  program, so a C program linked `-static -no-pie` is refused before it starts.
+- **The launcher.** The program is started through `bin/capstan-launch`, as by `capstan run`, so
+  the directories its arguments name are passed already open (`host_arg_directory`,
+  `host_arg_parent`).
+- **`capstan debug`** starts gdb by default, or lldb on macOS or with `--debugger lldb`.
+  - gdb gets `set disable-randomization off` before its init files are read and again after
+    them. The launcher is gdb's `exec-wrapper`: gdb takes control when the launcher execs the
+    program, in the same process, so the preopened directories stay bound to that process.
+  - On macOS a build made by `capstan debug` from `.cap` files, and only such a build, is
+    signed with the hardened runtime and the `com.apple.security.get-task-allow` entitlement,
+    so that lldb can attach to it (decision 15). `capstan build` never adds that entitlement.
+    A ready-built program keeps its own signature. The post-link check
+    (`tools/aslr_dep_check.py`) refuses every entitlement in an executable's signature, read
+    from both its XML and DER entitlement blobs, because an entitlement can switch a protection
+    of the hardened runtime off again (for example
+    `com.apple.security.cs.allow-unsigned-executable-memory`). The one exception is
+    `get-task-allow`, and only for the debug build.
+  - lldb gets `settings set target.disable-aslr false`. lldb has no exec-wrapper, so under lldb
+    the directories named by arguments are not passed, and the program gets none: it fails
+    closed (accepted by decision 14). The command says so when there are arguments.
+  - `--batch` reads no init file (gdb `-nx`, lldb `-x`) and runs the program to the end. It
+    prints a backtrace (25 frames) if the program stops on a signal, and exits with the
+    program's status, or 128 plus the signal's number.
+- **`capstan profile`** runs `perf record -g` (Linux), writing to the `-o` file (default
+  `perf.data`), then `perf report`.
+  - perf changes nothing about the process: randomisation, DEP and the program's own check are
+    as in an ordinary run.
+  - If perf records nothing because `perf_event_open` is refused, lower
+    `kernel.perf_event_paranoid`; that setting has nothing to do with ASLR or DEP.
+  - On other systems the command refuses with status 2 for now. On macOS, use Instruments' Time
+    Profiler on a program built with `capstan build -o`.
+- **`--dry-run`** prints the exact command line and runs nothing. It compiles nothing either: a
+  program to be built from `.cap` files is named `PROGRAM`, after a comment line saying how it
+  would be built.
+- **Valgrind is not offered.** Its code cache is writable and executable, so it cannot run a
+  Capstan program. The nightly benchmark gate uses Capstan's own counters instead.
 
 ## Conformance areas
 

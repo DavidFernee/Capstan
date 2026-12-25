@@ -187,9 +187,11 @@ including what Capstan does **not** prevent.
 
 ## Memory
 
-Capstan has automatic memory management: a non-moving, conservative
-mark-sweep collector built into the current C runtime
-(`runtime/capstan_gc.h`). Capstan source has no general-purpose explicit
+Capstan has automatic memory management: a non-moving mark-sweep collector built
+into the current C runtime (`runtime/capstan_gc.h`), which scans the stack
+conservatively and is generational by default (sticky mark bits and a write
+barrier the compiler emits; `CAPSTAN_GC_GEN=0` turns it off; see
+[GENERATIONAL-GC.md](docs/architecture/GENERATIONAL-GC.md)). Capstan source has no general-purpose explicit
 `free` operation, removing that class of source-level deallocation mistakes.
 This does not establish the absence of memory-safety defects in the C runtime,
 generated C, compiler toolchain or foreign interfaces. Conservative retention,
@@ -198,9 +200,18 @@ see the [runtime memory and lifetime model](docs/assurance/RUNTIME-MEMORY-MODEL.
 and [memory-safety assessment](docs/assurance/MEMORY-SAFETY.md).
 
 Programs built by the native backend use a different collector: precise (it scans only
-recorded references, never guesses), non-moving mark-sweep, written in Capstan
-(`lib/native/rt.cap`), with a verification mode (`CAPSTAN_GC_VERIFY`) that quarantines
-freed blocks so a missed root is caught as CWE-416.
+recorded references, never guesses), non-moving mark-sweep, generational by default too,
+written in Capstan (`lib/native/rt.cap`). Both collectors have a verification mode
+(`CAPSTAN_GC_VERIFY`) that quarantines freed blocks, so a missed root or a write after
+free is caught as CWE-416.
+
+Every program the compiler builds refuses to run without address-space layout
+randomisation and non-executable data (ASLR and DEP, decided 15 December 2026): on Linux
+it is a static position-independent executable linked against musl, with no dynamic
+loader, and it checks the process's protections before anything else runs; on macOS it is
+signed with the hardened runtime. See [SECURITY.md](SECURITY.md) and the specification's
+§15.1. The native backend's executables are still at fixed addresses, a recorded deviation
+(Annex E.1.2) that keeps the native backend from becoming the default until it is closed.
 
 ## Testing
 
@@ -213,7 +224,9 @@ current C-backed compiler/runtime path and includes:
 - differential/adversarial fuzzing and self-hosting bootstrap/fixpoint checks;
 - formatter and language-server protocol, limit and fuzz tests;
 - GCC/Clang optimisation-level checks and ASan/UBSan runs where supported;
-- compiler coverage floors and mutation testing in the full validation path.
+- compiler coverage floors and mutation testing in the full validation path, against a
+  list of known surviving mutants that may only shrink;
+- a full-output snapshot of every rejection and diagnostics test.
 
 Test inventories and counts evolve; the test runner's output and the workflow
 results for the exact commit are authoritative. A test file or verifier that is
@@ -229,12 +242,18 @@ categories.
 Capstan (0.4.0, unreleased) is a working, self-hosting language with garbage
 collection, enums, modules, struct methods, a formatter, a language server and range
 analysis, and since v0.5 generics, interfaces, module visibility, closures and `Result`
-with `?`. It is **not yet production-ready**: `sql_query()` and `run()` are
+with `?`. Since then: ignoring a result (an enum, or a type holding one) is an error (CWE-252), and
+`data enum` marks enums whose values are data rather than outcomes; `args()` and file
+contents are untrusted, and every file operation takes a directory handle and a checked
+path, never a string; and `main`'s exit status outside 0..255 is a failed check (CWE-681).
+It is **not yet production-ready**: `sql_query()` and `run()` are
 demonstration sinks that print rather than execute, and there is no concurrency yet
 (the actor design is decided but not implemented). The C backend is the default; the native backend compiles the whole
 language and the compiler itself without a C compiler, and becomes the default once the
 compiler is proved correct. The proofs cover model compilers for a first subset of the
-language and must not be read as an end-to-end proof of the production compiler. See
+language and must not be read as an end-to-end proof of the production compiler. The
+compiler's next intermediate form, CCAM v0.2-M (the managed profile), has its validator and
+reference evaluator on `main`; lowering the whole language to it is under way. See
 [docs/STATUS.md](docs/STATUS.md), the [design map](docs/DESIGN-MAP.md) and the
 [assurance boundary](docs/assurance/README.md).
 

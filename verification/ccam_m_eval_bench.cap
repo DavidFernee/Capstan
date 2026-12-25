@@ -1,0 +1,109 @@
+// Step 2.2 of the CCAM v0.2-M migration plan: the evaluator's fixed benchmark workloads, run by
+// tests/ccam_m_eval_speed.py against verification/ccam_m_eval.cap and against the evaluator as
+// it was before step 2.2 (tests/ccam/eval-base/). The test times each workload in its own
+// process and reports steps per second. This file imports the differential's generated programs
+// (ccam_m_eval_diff.cap), so that one build serves both: run with no arguments, the binary
+// prints the differential; with two, it runs workload k (the length of the first argument) r
+// times over (the length of the second), so that nothing is parsed. Test support only.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+import "ccam_m_eval_diff.cap";
+
+// sum = 0; for (i = 0; i < n; i += 1) { sum = sum + i; } return sum % 256: five steps an
+// iteration, no allocation.
+Prog scalar_loop(int n) {
+    Prog g = prog(none_list(), names("int", "int", "int", "int"), "int");
+    g.f.register_types.push("bool");
+    emit(g, ccam_m_const_i(0, 0));            // 0 i
+    emit(g, ccam_m_const_i(1, n));            // 1 n
+    emit(g, ccam_m_const_i(2, 0));            // 2 sum
+    emit(g, ccam_m_const_i(3, 1));            // 3
+    emit(g, ccam_m_op3("lt_i", 4, 0, 1));     // 4
+    emit(g, ccam_m_branch(4, 6, 9));          // 5
+    emit(g, ccam_m_op3("add_i", 2, 2, 0));    // 6
+    emit(g, ccam_m_op3("add_i", 0, 0, 3));    // 7
+    emit(g, ccam_m_jump(4));                  // 8
+    emit(g, ccam_m_const_i(3, 256));          // 9
+    emit(g, ccam_m_op3("rem_i", 2, 2, 3));    // 10
+    emit(g, ccam_m_op1("ret", 2));            // 11
+    return g;
+}
+
+// for (i = 0; i < n; i += 1) { acc = step(acc, i); }: a call and a return an iteration.
+Prog call_loop(int n) {
+    Prog g = prog(none_list(), names("int", "int", "int", "int"), "int");
+    g.f.register_types.push("bool");
+    emit(g, ccam_m_const_i(0, 0));                                   // 0 i
+    emit(g, ccam_m_const_i(1, n));                                   // 1 n
+    emit(g, ccam_m_const_i(2, 0));                                   // 2 acc
+    emit(g, ccam_m_const_i(3, 1));                                   // 3
+    emit(g, ccam_m_op3("lt_i", 4, 0, 1));                            // 4
+    emit(g, ccam_m_branch(4, 6, 9));                                 // 5
+    emit(g, ccam_m_call(2, true, "step", ccam_m_ints2(2, 0)));       // 6
+    emit(g, ccam_m_op3("add_i", 0, 0, 3));                           // 7
+    emit(g, ccam_m_jump(4));                                         // 8
+    emit(g, ccam_m_op1("ret", 3));                                   // 9
+    CCAMMFunction f = t_function("step", names("int", "int", "int", ""), 2, "int");
+    f.instructions.push(ccam_m_const_i(2, 7));
+    f.instructions.push(ccam_m_op3("rem_i", 1, 1, 2));
+    f.instructions.push(ccam_m_op3("add_i", 0, 0, 1));
+    f.instructions.push(ccam_m_op3("rem_i", 0, 0, 2));
+    f.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(f);
+    return g;
+}
+
+// n byte strings made and dropped (int_to_bytes, concatenated with the previous one, which is
+// then dropped): an allocation every few steps, a small reachable heap and a growing one of
+// garbage.
+Prog bytes_churn(int n) {
+    Prog g = prog(none_list(), names("int", "int", "int", "bool"), "int");
+    g.f.register_types.push("bytes trusted");
+    g.f.register_types.push("bytes trusted");
+    emit(g, ccam_m_const_i(0, 0));                         // 0 i
+    emit(g, ccam_m_const_i(1, n));                         // 1 n
+    emit(g, ccam_m_const_i(2, 1));                         // 2
+    emit(g, ccam_m_op2("int_to_bytes", 5, 0));             // 3 r5 = "0"
+    emit(g, ccam_m_op3("lt_i", 3, 0, 1));                  // 4
+    emit(g, ccam_m_branch(3, 6, 10));                      // 5
+    emit(g, ccam_m_op2("int_to_bytes", 4, 0));             // 6 r4 = decimal i
+    emit(g, ccam_m_op3("bytes_concat", 5, 4, 4));          // 7 r5 = r4 r4 (old r5 dropped)
+    emit(g, ccam_m_op3("add_i", 0, 0, 2));                 // 8
+    emit(g, ccam_m_jump(4));                               // 9
+    emit(g, ccam_m_op2("bytes_len", 0, 5));                // 10
+    emit(g, ccam_m_op1("ret", 0));                         // 11
+    return g;
+}
+
+int run_workload(string name, CCAMMProgram p, CCAMMConfig c, int repeats) {
+    int kind = -1;
+    for (int i = 0; i < repeats; i += 1) {
+        CCAMMMachine m = start(p, c, ccam_m_input());
+        ccam_m_run(m);
+        CCAMMOutcome o = ccam_m_outcome(m);
+        if (i == 0) {
+            println("bench " + name + " steps " + int_to_str(ccam_m_steps(m)) + " outcome " + int_to_str(o.kind) + " " +
+                int_to_str(o.value) + " [" + o.trap + "] peak " + int_to_str(ccam_m_peak_reachable(m)));
+        }
+        kind = o.kind;
+    }
+    return kind;
+}
+
+CCAMMConfig bench_config(int every) {
+    CCAMMConfig c = ccam_m_config(100000000, 64, 1048576);
+    c.collect_every = every;
+    return c;
+}
+
+test "v0.2-M evaluator benchmark workloads" {
+    List<Tainted> a = args(8, 64, 512);
+    if (a.len() != 2) { return; }
+    int w = a[0].len();
+    int n = a[1].len();
+    if (w == 1) { assert(run_workload("scalar", scalar_loop(1000000).p, bench_config(0), n) == CCAM_M_OUT_HALT); }
+    if (w == 2) { assert(run_workload("calls", call_loop(300000).p, bench_config(0), n) == CCAM_M_OUT_HALT); }
+    if (w == 3) { assert(run_workload("alloc", bytes_churn(14000).p, bench_config(0), n) == CCAM_M_OUT_HALT); }
+    if (w == 4) { assert(run_workload("alloc-collect", bytes_churn(14000).p, bench_config(64), n) == CCAM_M_OUT_HALT); }
+}

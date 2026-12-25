@@ -1,0 +1,1064 @@
+// Windward 3D. World axes: +X aft, +Y up, +Z outboard. Ten units per model unit.
+// Geometry is created locally, validated with Keel and then treated as immutable.
+struct Vessel {
+    List<KPoint3> vertices;
+    List<int> indices;
+    List<int> colors;
+    List<int> groups;
+}
+
+KPoint3 xyz(int x, int y, int z) { return keel_point3(10*x,10*y,10*z); }
+KPoint3 delta3(KPoint3 a, int x, int y, int z) {
+    return keel_point3(a.x+x,a.y+y,a.z+z);
+}
+KPoint3 between3(KPoint3 a, KPoint3 b, int i, int n) {
+    return keel_point3(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n,a.z+(b.z-a.z)*i/n);
+}
+void facet(Vessel v, KPoint3 a, KPoint3 b, KPoint3 c, int col, int group) {
+    int i = v.vertices.len();
+    v.vertices.push(a); v.vertices.push(b); v.vertices.push(c);
+    v.indices.push(i); v.indices.push(i+1); v.indices.push(i+2);
+    v.colors.push(col); v.groups.push(group);
+}
+void panel(Vessel v, KPoint3 a, KPoint3 b, KPoint3 c, KPoint3 d, int col) {
+    facet(v,a,b,c,col,-1); facet(v,a,c,d,col,-1);
+}
+// Crossed ribbons keep small lines visible from changing bearings.
+void rod(Vessel v, KPoint3 a, KPoint3 b, int r, int col) {
+    int dx = int_abs(b.x-a.x);
+    int dy = int_abs(b.y-a.y);
+    int dz = int_abs(b.z-a.z);
+    if (dx >= dy || dz >= dy) {
+        panel(v,delta3(a,0,r,0),delta3(b,0,r,0),delta3(b,0,-r,0),delta3(a,0,-r,0),col);
+    }
+    if (dy > dx || dz > dx) {
+        panel(v,delta3(a,r,0,0),delta3(b,r,0,0),delta3(b,-r,0,0),delta3(a,-r,0,0),col);
+    }
+    if (dz <= dx || dz <= dy) {
+        panel(v,delta3(a,0,0,r),delta3(b,0,0,r),delta3(b,0,0,-r),delta3(a,0,0,-r),col);
+    }
+}
+
+int tint3(int color, int light) {
+    return ((color>>16)*light/255)*65536 + (((color>>8)&255)*light/255)*256 + (color&255)*light/255;
+}
+
+// Loft the sail between its head and foot. A triangular head collapses to one vertex.
+KPoint3 cloth_point(KPoint3 a,KPoint3 b,KPoint3 c,KPoint3 d,int i,int j,int id,int setting) {
+    KPoint3 left = between3(a,d,j,12);
+    KPoint3 right = between3(b,c,j,12);
+    KPoint3 p = between3(left,right,i,12);
+    int shift=setting-3;
+    if (id==0) { p=delta3(p,shift*(i-6)*j/2,0,shift*(i-6)*j); }
+    else { p=delta3(p,0,0,i*shift*j*11/12); }
+    int camber = i*(12-i)*(12+j*(12-j))/8;
+    if (id == 0) { return delta3(p,-camber,i*(12-i)*j/4,camber/3); }
+    if (id == 1 || id == 2 || id == 5) { camber = camber*j/12; }
+    return delta3(p,0,0,camber);
+}
+void canvas_sail(Vessel v,int id,int setting,KPoint3 a,KPoint3 b,KPoint3 c,KPoint3 d) {
+    bool triangle = id == 1 || id == 2 || id == 5;
+    if (setting==0) {
+        if (id==0) { rod(v,a,b,45,0xFFFFFE); }
+        else if (triangle) { rod(v,a,d,38,0xFFFFFE); }
+        else { rod(v,d,c,45,0xFFFFFE); }
+        return;
+    }
+    for (int j=0;j<12;j+=1) {
+        for (int i=0;i<12;i+=1) {
+            KPoint3 p = cloth_point(a,b,c,d,i,j,id,setting);
+            KPoint3 q = cloth_point(a,b,c,d,i+1,j,id,setting);
+            KPoint3 r = cloth_point(a,b,c,d,i+1,j+1,id,setting);
+            KPoint3 s = cloth_point(a,b,c,d,i,j+1,id,setting);
+            int light = 255 - (i-4)*(i-4) - j*2 - (i%2)*4;
+            if (id == 0) { light = 246 - (i-7)*(i-7) - j - (i%2)*4; }
+            if (!triangle || j > 0) { facet(v,p,q,r,light,id); }
+            facet(v,p,r,s,light,id);
+            if (i%3 == 0 || i == 11) {
+                rod(v,p,s,3,0xB69F79);
+            }
+        }
+    }
+}
+int beam(int i) {
+    // Stations from a fine stem to a broad transom.
+    return 2 + (36*i*(44-i))/484;
+}
+KPoint3 station(int i,int side,int h) {
+    int w = beam(i);
+    int sheer = (i-21)*(i-21)/36;
+    int x = -241+12*i;
+    if (h == 0) { return xyz(x,51+sheer,side*w); }
+    if (h == 1) { return xyz(x,45+sheer,side*w); }
+    if (h == 2) { return xyz(x,42+sheer,side*w); }
+    if (h == 3) { return xyz(x+9-i*2/3,13,side*(w*9/10)); }
+    if (h == 4) { return xyz(x+16-i,10,side*(w*9/10)); }
+    return xyz(x+24-i*2,0,side*(w*7/10));
+}
+void hull3(Vessel v) {
+    for (int i=0;i<40;i+=1) {
+        panel(v,station(i,1,0),station(i+1,1,0),station(i+1,-1,0),station(i,-1,0),0xC58D58);
+        if (i%2 == 0) { rod(v,station(i,1,0),station(i,-1,0),3,0x936235); }
+        for (int side=-1; side<=1;side+=2) {
+            for (int h=0;h<5;h+=1) {
+                int color = 0x123444;
+                if (h == 1) { color = 0xE5AF5F; }
+                if (h == 3) { color = 0xF8EABE; }
+                if (h == 4) { color = 0xA43C26; }
+                panel(v,station(i,side,h),station(i+1,side,h),station(i+1,side,h+1),
+                    station(i,side,h+1),tint3(color,255-(i-17)*(i-17)/7));
+            }
+            KPoint3 a = delta3(station(i,side,0),0,72,0);
+            KPoint3 b = delta3(station(i+1,side,0),0,72,0);
+            rod(v,a,b,10,0x744326);
+            rod(v,station(i,side,0),a,7,0x65452B);
+            if (i%3 == 1 && i>4 && i<37) {
+                KPoint3 p = between3(station(i,side,2),station(i,side,3),1,3);
+                rod(v,delta3(p,-31,0,side*7),delta3(p,31,0,side*7),23,0xDFB873);
+            }
+        }
+    }
+    for (int i=0;i<=40;i+=40) {
+        for (int h=0;h<5;h+=1) {
+            panel(v,station(i,1,h),station(i,-1,h),station(i,-1,h+1),station(i,1,h+1),0x13313E);
+        }
+    }
+    for (int j=0;j<2;j+=1) {
+        int x = 97 - j*248;
+        for (int side=-1;side<=1;side+=2) {
+            panel(v,xyz(x,50,side*14),xyz(x+47,50,side*14),xyz(x+47,68,side*14),xyz(x,68,side*14),0x744026);
+            for (int i=0;i<4;i+=1) {
+                rod(v,xyz(x+4+i*11,61,side*15),xyz(x+10+i*11,61,side*15),33,0xF8DB99);
+            }
+            int end = x;
+            if (side==1) { end+=47; }
+            panel(v,xyz(end,50,-14),xyz(end,50,14),xyz(end,68,14),xyz(end,68,-14),0x75492B);
+        }
+        panel(v,xyz(x-3,69,-17),xyz(x+50,69,-17),xyz(x+50,69,17),xyz(x-3,69,17),0xF1DAA8);
+    }
+}
+
+Vessel schooner() {
+    Vessel v = new Vessel{vertices:new List<KPoint3>(),indices:new List<int>(),colors:new List<int>(),groups:new List<int>()};
+    hull3(v);
+    int timber = 0x754627;
+    int rope = 0x384549;
+    for (int mast=0;mast<2;mast+=1) {
+        int x = -79+151*mast;
+        int y = 245+12*mast;
+        rod(v,xyz(x,50,0),xyz(x,y,0),38,timber);
+        rod(v,xyz(x,y,0),xyz(x,364+32*mast,0),24,timber);
+        rod(v,xyz(x,y,-15),xyz(x,y,15),19,0x263B3F);
+        for (int side=-1;side<=1;side+=2) {
+            KPoint3 top = xyz(x,y,0);
+            KPoint3 l = xyz(x,53,side*33);
+            KPoint3 r = xyz(x+43,53,side*33);
+            for (int t=0;t<=4;t+=1) { rod(v,top,between3(l,r,t,4),6,rope); }
+            for (int j=6;j<27;j+=1) { rod(v,between3(top,l,j,27),between3(top,r,j,27),3,rope); }
+            rod(v,xyz(x,352+mast*26,0),xyz(x+84,55,side*29),5,rope);
+        }
+    }
+    rod(v,xyz(-196,53,0),xyz(-305,82,0),28,timber);
+    rod(v,xyz(-303,82,0),xyz(-224,12,0),8,rope);
+    rod(v,xyz(-304,83,0),xyz(-79,316,0),6,rope);
+    rod(v,xyz(-235,62,0),xyz(-79,242,0),6,rope);
+    rod(v,xyz(-79,356,0),xyz(72,388,0),6,rope);
+    rod(v,xyz(-79,360,0),xyz(72,253,0),5,rope);
+    rod(v,xyz(72,378,0),xyz(207,323,-26),7,rope);
+    rod(v,xyz(72,383,0),xyz(263,81,-36),5,rope);
+    rod(v,xyz(266,82,-36),xyz(220,60,0),8,rope);
+    rod(v,xyz(72,266,0),xyz(220,327,-28),26,timber);
+    rod(v,xyz(72,74,0),xyz(278,82,-39),29,timber);
+    rod(v,xyz(-79,227,0),xyz(43,272,-19),21,timber);
+    rod(v,xyz(-79,297,0),xyz(34,267,-18),5,rope);
+    rod(v,xyz(-111,346,-65),xyz(-47,346,65),19,timber);
+    rod(v,xyz(-128,248,-96),xyz(-30,248,96),25,timber);
+    for (int side=-1;side<=1;side+=2) {
+        rod(v,xyz(-79,361,0),xyz(-79+side*30,346,side*60),5,rope);
+        rod(v,xyz(-79+side*46,248,side*90),xyz(72,254,0),5,rope);
+    }
+    return v;
+}
+Vessel sheet_mesh(int id,int setting) {
+    Vessel v = new Vessel{vertices:new List<KPoint3>(),indices:new List<int>(),colors:new List<int>(),groups:new List<int>()};
+    if (id==0) { canvas_sail(v,0,setting,xyz(-107,344,-56),xyz(-51,344,56),xyz(-34,251,89),xyz(-124,251,-89)); }
+    if (id==1) { canvas_sail(v,1,setting,xyz(-86,305,0),xyz(-86,305,0),xyz(-181,99,22),xyz(-297,82,0)); }
+    if (id==2) { canvas_sail(v,2,setting,xyz(-86,234,0),xyz(-86,234,0),xyz(-106,80,24),xyz(-230,65,0)); }
+    if (id==3) { canvas_sail(v,3,setting,xyz(-73,225,0),xyz(36,268,-18),xyz(62,83,-21),xyz(-73,81,0)); }
+    if (id==4) { canvas_sail(v,4,setting,xyz(78,263,0),xyz(211,320,-26),xyz(267,85,-37),xyz(78,78,0)); }
+    if (id==5) { canvas_sail(v,5,setting,xyz(77,381,0),xyz(77,381,0),xyz(203,325,-25),xyz(77,272,0)); }
+    facet(v,xyz(73,395,0),xyz(119,387,5),xyz(73,380,0),0xC84024,-1);
+    return v;
+}
+
+bool checked_vessel(Vessel v) {
+    if (let ok = keel_mesh3_valid(v.vertices,v.indices)) {
+        if (!ok || v.colors.len()*3 != v.indices.len() || v.groups.len() != v.colors.len()) { return false; }
+        if (let box3 = keel_mesh3_bounds(v.vertices)) {
+            return box3.min.x >= -3200 && box3.max.x <= 3200 && box3.min.y >= 0 &&
+                box3.max.y <= 4000 && box3.min.z >= -1100 && box3.max.z <= 1100;
+        }
+    }
+    return false;
+}
+// Orthographic orbit. Sixteen azimuths, elevated 13 degrees.
+// Projected X/Y use 1/8 of a supersampled pixel. Larger depth wins.
+int cosine16(int a) {
+    int i = (a+16)%16;
+    if (i > 8) { i=16-i; }
+    if (i==0) { return 1000; }
+    if (i==1) { return 924; }
+    if (i==2) { return 707; }
+    if (i==3) { return 383; }
+    if (i==4) { return 0; }
+    if (i==5) { return -383; }
+    if (i==6) { return -707; }
+    if (i==7) { return -924; }
+    return -1000;
+}
+
+KPoint3 project3(KPoint3 p,int co,int sn) {
+    int u = (p.x*co+p.z*sn)/1000;
+    int z = (p.z*co-p.x*sn)/1000;
+    return keel_point3(152*16+u*16/10,395*16+(z*225-p.y*974)*16/10000,(z*974+p.y*225)/100);
+}
+int edge3(KPoint3 a,KPoint3 b,int x,int y) {
+    return (b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x);
+}
+void triangle3(Pixmap pm,List<int> depth,KPoint3 a,KPoint3 b,KPoint3 c,int col) {
+    int area=edge3(a,b,c.x,c.y);
+    if (area==0) { return; }
+    int sign=1;
+    if (area<0) { sign=-1; area=-area; }
+    int l=int_max(0,int_min(a.x,int_min(b.x,c.x))/8);
+    int r=int_min(pm.w-1,int_max(a.x,int_max(b.x,c.x))/8);
+    int top=int_max(0,int_min(a.y,int_min(b.y,c.y))/8);
+    int bot=int_min(pm.h-1,int_max(a.y,int_max(b.y,c.y))/8);
+    int dp=(b.y-c.y)*8*sign;
+    int dq=(c.y-a.y)*8*sign;
+    for (int y=top;y<=bot;y+=1) {
+        int p=edge3(b,c,l*8+4,y*8+4)*sign;
+        int q=edge3(c,a,l*8+4,y*8+4)*sign;
+        for (int x=l;x<=r;x+=1) {
+            if (p>=0 && q>=0 && p+q<=area) {
+                int z=(p*a.z+q*b.z+(area-p-q)*c.z)/area;
+                int idx=y*pm.w+x;
+                if (z>depth[idx]) {
+                    pm.px[idx]=col;
+                    depth[idx]=z;
+                }
+            }
+            p+=dp; q+=dq;
+        }
+    }
+}
+
+// Fixed light and coastline behind the turntable. Precompute the sky once.
+int ridge(int x,int span,int seed) {
+    int i=x/span+seed;
+    int a=(i*719+i*i*83)%101;
+    int b=((i+1)*719+(i+1)*(i+1)*83)%101;
+    return a+(b-a)*(x%span)/span;
+}
+
+// Smooth wave slopes in perspective, sampled once for the harbour texture.
+int chop_hash(int x,int y) {
+    int k=(x*23917+y*71933+347)%104729;
+    return ((k*k*157+k*691)%65521)%256;
+}
+int chop(int u,int v) {
+    int i=u/256;
+    int j=v/256;
+    int a=u%256;
+    int b=v%256;
+    a=a*a*(768-2*a)/65536;
+    b=b*b*(768-2*b)/65536;
+    int top=chop_hash(i,j)*(256-a)+chop_hash(i+1,j)*a;
+    int bot=chop_hash(i,j+1)*(256-a)+chop_hash(i+1,j+1)*a;
+    return (top*(256-b)+bot*b)/65536;
+}
+int sunset_water(int x,int d) {
+    int u=50000+(x-480)*2090/(135+d);
+    int v=600+31300*d/(180+d);
+    int swell=chop(u/3,v/2);
+    int cross=chop(u+v/7,v*2+swell);
+    int fine=chop(u*3,v*5+cross*2);
+    int slope=(swell*2+cross*4+fine*3)/9;
+    int foam=clamp((slope-152)*4,0,230);
+    int haze=clamp(190-d*2,0,190);
+    int deep=mix(hex_rgb(0x113550),hex_rgb(0x04192E),d*255/384);
+    int col=mix(deep,hex_rgb(0x23627A),clamp((slope-74)*2,0,170));
+    col=mix(col,hex_rgb(0x81A8B9),foam*2/5);
+    col=mix(col,hex_rgb(0xAF7991),haze);
+    int sky=clamp((slope-130)*5,0,255);
+    col=mix(col,hex_rgb(0xFFAC86),sky*190/(265+d*4));
+    int dx=int_abs(x-191+(swell-128)*d/970);
+    int path=clamp(255-dx*255/(94+d/3),0,255);
+    col=mix(col,hex_rgb(0xFF8042),path*(95+sky/2)/255);
+    int gleam=clamp((slope-153)*7+path-155,0,255);
+    col=mix(col,hex_rgb(0xFFCB73),gleam*int_min(255,path*3)/255);
+    return mix(col,hex_rgb(0xFFF7C3),clamp((gleam-146)*3,0,255)*path/255);
+}
+
+void evening(Pixmap pm) {
+    int seed=87;
+    for (int y=0;y<1000;y+=1) {
+        int sky=mix(hex_rgb(0x10233F),hex_rgb(0x536D99),y*255/309);
+        if (y>=309) { sky=mix(hex_rgb(0x536D99),hex_rgb(0xE98573),(y-309)*255/197); }
+        if (y>=506) { sky=mix(hex_rgb(0xE98573),hex_rgb(0xFFBD77),(y-506)*255/110); }
+        for (int x=0;x<1440;x+=1) {
+            int col=sky;
+            int u=x-191;
+            int v=y-519;
+            int rr=u*u+v*v;
+            if (y<616) {
+                col=mix(col,hex_rgb(0xFF9956),16000000/(rr+74000));
+                col=mix(col,hex_rgb(0xFFDB86),3300000/(rr+15000));
+                if (rr<2704) { col=hex_rgb(0xFFF4B4); }
+            } else {
+                seed=(seed*48271)%2147483647;
+                col=sunset_water(x,y-616);
+            }
+            pm.px[y*1440+x]=col;
+        }
+    }
+    // Thin sunlit cloud banks.
+    for (int i=0;i<55;i+=1) {
+        seed=seed*48271%2147483647;
+        int x=seed%1620-180;
+        int y=295+seed%205;
+        int w=50+seed%291;
+        int h=1+seed%8;
+        for (int j=0;j<w;j+=1) {
+            if (x+j>=0 && x+j<1440) {
+                int thick=4*j*(w-j)*h/(w*w);
+                for (int t=0;t<thick;t+=1) {
+                    int idx=(y-t)*1440+x+j;
+                    int color=hex_rgb(0x493F68);
+                    if (t==0) { color=hex_rgb(0xFFBC94); }
+                    pm.px[idx]=mix(pm.px[idx],color,49);
+                }
+            }
+        }
+    }
+    for (int i=0;i<85;i+=1) {
+        seed=seed*48271%2147483647;
+        int x=seed%1439;
+        int y=seed%260;
+        int idx=y*1440+x;
+        pm.px[idx]=hex_rgb(0xFFEFD7);
+        if (i%7==0) { pm.px[idx+1]=pm.px[idx]; pm.px[idx+1440]=pm.px[idx]; }
+    }
+    for (int x=0;x<1440;x+=1) {
+        int r=ridge(x,126,21)/2+ridge(x,32,5)/7+ridge(x,7,7)/22;
+        int edge=int_max(0,x-931)/7+int_max(0,154-x)/3;
+        for (int y=619-r-edge;y<616;y+=1) {
+            int col=0x95596A;
+            if (y>625-ridge(x,110,11)/3-edge*2/3) { col=0x493F61; }
+            if (y>632-ridge(x,52,8)/4-edge/2) { col=0x1E354C; }
+            pm.px[y*1440+x]=hex_rgb(col);
+        }
+    }
+    // Lantern atop a distant headland.
+    for (int y=505;y<587;y+=1) {
+        int w=6+(y-505)/14;
+        if (y<516) { w=y-505; }
+        if (y==527 || y==528) { w=12; }
+        for (int x=-w;x<=w;x+=1) {
+            int col=0x27314B;
+            if (y>529 && x<0) { col=0xC78678; }
+            if (y>516 && y<526) { col=0xFFED99; }
+            pm.px[y*1440+1331+x]=hex_rgb(col);
+        }
+    }
+}
+Pixmap ship_sprite(Vessel v) {
+    int co=430;
+    int sn=-903;
+    Pixmap pm=new_pixmap(608,896);
+    List<int> depth=new List<int>();
+    for (int i=0;i<544768;i+=1) { depth.push(-100000); }
+    List<KPoint3> pts=new List<KPoint3>();
+    for (int i=0;i<v.vertices.len();i+=1) { pts.push(project3(v.vertices[i],co,sn)); }
+    for (int i=0;i<v.colors.len();i+=1) {
+        int base=i*3;
+        int col=v.colors[i];
+        if (v.groups[i]==-2) { col=v.colors[i]; } else if (v.groups[i]>=0) {
+            int dye=0xFFFFFF;
+            int shade=clamp((255-col)*3,0,205);
+            int cool=0x9A96A3;
+            col=mix(hex_rgb(dye),hex_rgb(cool),shade)&0xFFFFFF;
+        } else {
+            if (col==0xFFFFFE) { col=0xFFFFFF; } else if (col==0xDFB873 || col==0xF8DB99) { col=0xFFDE83; }
+            else { col=mix(hex_rgb(col),hex_rgb(0x131933),70)&0xFFFFFF; }
+        }
+        triangle3(pm,depth,pts[v.indices[base]],pts[v.indices[base+1]],pts[v.indices[base+2]],hex_rgb(col));
+    }
+
+    Pixmap out=new_pixmap(152,224);
+    for (int y=0;y<224;y+=1) {
+        for (int x=0;x<152;x+=1) {
+            int a=0; int red=0; int green=0; int blue=0;
+            for (int i=0;i<4;i+=1) {
+                for (int j=0;j<4;j+=1) {
+                    int col=pm.px[(y*4+i)*608+x*4+j];
+                    a+=ch_a(col); red+=ch_r(col); green+=ch_g(col); blue+=ch_b(col);
+                }
+            }
+            out.px[y*152+x]=((a/16)<<24)|((red/16)<<16)|((green/16)<<8)|(blue/16);
+        }
+    }
+    return out;
+}
+Pixmap harbour() {
+    Pixmap sky=new_pixmap(1440,1000);
+    evening(sky);
+    Pixmap pm=new_pixmap(960,600);
+    for (int y=0;y<600;y+=1) {
+        int sy=616+(y-224)*383/376;
+        if (y<224) { sy=280+y*336/224; }
+        for (int x=0;x<960;x+=1) {
+            int col=sky.px[sy*1440+x*3/2];
+            if (y<130) { col=mix(col,hex_rgb(0x071429),175*(130-y)/130); }
+            pm.px[y*960+x]=col;
+        }
+    }
+    return pm;
+}
+
+// Turn the buoy profile on the vertical axis. Shade the sunward facets.
+KPoint3 rim_point(int i,int radius,int h) {
+    return keel_point3(radius*cosine16(i)/100,h*10,radius*cosine16(i-4)/100);
+}
+void turn_band(Vessel v,int low,int a,int high,int b,int paint) {
+    for (int i=0;i<16;i+=1) {
+        int light=clamp(175+cosine16(i-11)/11,90,255);
+        if (a>b) { light=int_min(255,light+35); }
+        if (paint==0xFFF5B0) { light=255; }
+        int col=tint3(paint,light);
+        if (i==12 && paint!=0xFFF5B0) { col=mix(hex_rgb(col),hex_rgb(0xFFEAC8),72)&0xFFFFFF; }
+        panel(v,rim_point(i,a,low),rim_point(i+1,a,low),rim_point(i+1,b,high),rim_point(i,b,high),col);
+        v.groups[v.groups.len()-1]=-2; v.groups[v.groups.len()-2]=-2;
+    }
+}
+Vessel beacon(bool red) {
+    Vessel v=new Vessel{vertices:new List<KPoint3>(),indices:new List<int>(),colors:new List<int>(),groups:new List<int>()};
+    int paint=0x22F3AC;
+    if (red) { paint=0xFF4220; }
+    int dark=0x102A3C;
+    turn_band(v,0,55,16,72,dark);
+    turn_band(v,16,72,42,72,paint);
+    turn_band(v,42,72,47,76,dark);
+    turn_band(v,47,76,56,76,paint);
+    turn_band(v,56,76,66,46,paint);
+    turn_band(v,66,46,104,35,paint);
+    turn_band(v,104,35,123,32,0xFFFAE6);
+    turn_band(v,123,32,159,23,paint);
+    turn_band(v,159,23,164,9,dark);
+    turn_band(v,164,9,194,9,dark);
+    turn_band(v,194,9,198,27,paint);
+    turn_band(v,198,27,206,27,paint);
+    turn_band(v,206,27,208,17,dark);
+    turn_band(v,208,17,233,17,0xFFF5B0);
+    turn_band(v,233,17,236,23,paint);
+    turn_band(v,236,23,250,2,paint);
+    return v;
+}
+
+// Bake salt bloom, scuffed collars and waterline staining into the painted surfaces.
+void patina(Pixmap mark,int variation) {
+    for (int y=120;y<207;y+=1) {
+        for (int x=36;x<116;x+=1) {
+            int idx=y*mark.w+x;
+            int col=mark.px[idx];
+            if (ch_a(col)!=255) { continue; }
+            int u=x+variation*149;
+            int grain=chop_hash(u/2,y/2);
+            int salt=chop(u*44,y*52);
+            int rim=y-(x-76)*(x-76)/165;
+            int wear=clamp((salt-92)/4+grain/19,0,51);
+            if (rim>191) { col=mix(col,hex_rgb(0x263C30),24+salt/4); }
+            else {
+                if ((int_abs(rim-174)<=1 || int_abs(rim-181)<=1 || int_abs(rim-147)<=1) && grain>138) {
+                    wear+=48;
+                }
+                if (grain>240 && salt>121) { wear+=35; }
+                col=mix(col,hex_rgb(0xE4D6B5),wear);
+                if (chop_hash(u/2,42)>215 && rim>174 && rim<184) {
+                    col=mix(col,hex_rgb(0x6D3522),60-(rim-174)*5);
+                }
+            }
+            mark.px[idx]=col;
+        }
+    }
+}
+// Last Light. Simulation runs in 20 ms ticks. State is 0 ready, 1 sailing,
+// 2 paused or 3 finished. The boat's centre determines each crossing.
+struct Race {
+    int time;
+    List<int> trim;
+    int chosen;
+    bool dragging;
+    int origin;
+    int initial;
+    int speed;
+    int travel;
+    int heading;
+    int state;
+    int gate;
+    int tick;
+    int lane;
+    int x;
+    int lean;
+    int hits;
+    int streak;
+    int points;
+    int flash;
+    bool good;
+    List<int> course;
+}
+
+Race new_race() {
+    List<int> c=new List<int>();
+    c.push(2); c.push(1); c.push(3); c.push(4); c.push(2); c.push(0);
+    c.push(1); c.push(4); c.push(3); c.push(1); c.push(0); c.push(3);
+    c.push(4); c.push(2); c.push(0); c.push(2);
+    List<int> settings=new List<int>();
+    for (int i=0;i<6;i+=1) { settings.push(3); }
+    return new Race{time:0,trim:settings,chosen:-1,dragging:false,origin:0,initial:0,speed:60,travel:0,heading:0,state:0,gate:0,tick:0,lane:2,x:480,lean:0,hits:0,streak:0,
+        points:0,flash:0,good:false,course:c};
+}
+int span_ticks(int g) { return 155-5*g; }
+int channel(int i) { return 480+(i-2)*165; }
+void steer(Race r,int move) {
+    if (r.state==1) { r.lane=clamp(r.lane+move,0,4); }
+}
+int breeze(Race r) {
+    if (r.gate<4) { return 0; }
+    if (r.gate<8) { return 1; }
+    if (r.gate<12) { return -1; }
+    return 0;
+}
+int optimum(Race r,int i) {
+    if (i==0) { return 3-breeze(r); }
+    if (i==1 || i==2) { return 2+breeze(r); }
+    if (i==4) { return 4+breeze(r); }
+    return 3+breeze(r);
+}
+int draw_power(Race r,int i) {
+    if (r.trim[i]==0) { return 0; }
+    int diff=int_abs(r.trim[i]-optimum(r,i));
+    if (diff==0) { return 10; }
+    if (diff==1) { return 6; }
+    return 1;
+}
+string sail_name(int i) {
+    if (i==0) { return "Topsail"; }
+    if (i==1) { return "Jib"; }
+    if (i==2) { return "Staysail"; }
+    if (i==3) { return "Foresail"; }
+    if (i==4) { return "Mainsail"; }
+    return "Gaff top";
+}
+int tint(Race r,int i) {
+    if (r.chosen==i) { return 0xFF761A; }
+    if (r.trim[i]==0) { return 0xC4AD90; }
+    if (draw_power(r,i)==10) { return 0xFFFFFF; }
+    if (draw_power(r,i)==6) { return 0xFFE1A6; }
+    return 0x8D9DB2;
+}
+void step_race(Race r) {
+    if (r.state!=1) { return; }
+    int d=channel(r.lane)-r.x;
+    r.time+=1;
+    int power=0;
+    for (int i=0;i<6;i+=1) { power+=draw_power(r,i); }
+    int target=24+power;
+    r.speed+=clamp(target-r.speed,-1,1);
+    int balance=draw_power(r,4)+draw_power(r,5)-draw_power(r,1)-draw_power(r,2);
+    int limit=5+r.speed/8;
+    r.heading+=clamp(clamp(d+balance/3,-limit,limit)-r.heading,-2,2);
+    r.lean=clamp(r.heading,-1,1);
+    r.x=clamp(r.x+r.heading,110,850);
+    if (r.flash>0) { r.flash-=1; }
+    r.travel+=r.speed;
+    while (r.travel>=144) { r.travel-=144; r.tick+=1; }
+    if (r.tick>=span_ticks(r.gate)) {
+        r.good=int_abs(r.x-channel(r.course[r.gate]))<=76;
+        if (r.good) {
+            r.hits+=1;
+            r.streak+=1;
+            r.points+=100+25*int_min(4,r.streak-1);
+        } else { r.streak=0; }
+        r.flash=36; r.tick-=span_ticks(r.gate); r.gate+=1;
+        if (r.gate==16) { r.state=3; }
+    }
+}
+
+void label3(Canvas c,Font f,int size,int x,int y,string msg,int color) {
+    List<int> cp=text_codepoints(msg);
+    int w=text_width(f,fx(size),cp,0,cp.len());
+    int _end=draw_glyphs(c,f,fx(size),cp,0,cp.len(),fx(x)-w/2,fx(y),hex_rgb(color));
+}
+void pill(Canvas c,int x,int y,int w,int h,int rad,int col) {
+    c.fill_round_rect(rect_px(x,y,w,h),fx(rad),solid(hex_rgb(col)));
+}
+void disc(Canvas c,int x,int y,int w,int h,int col) {
+    c.fill_path(path_ellipse(rect_px(x-w,y-h,2*w,2*h)),solid(hex_rgb(col)),FILL_NONZERO);
+}
+// Subpixel lateral drift, with short and long waves travelling at different rates.
+int swell_phase(int a) {
+    int k=a%512;
+    return (cosine16(k/32)*(32-k%32)+cosine16(k/32+1)*(k%32))/32;
+}
+void water_frame(Pixmap pm,Pixmap sea,int time) {
+    for (int i=0;i<224*960;i+=1) { pm.px[i]=sea.px[i]; }
+    for (int y=224;y<600;y+=1) {
+        int d=y-224;
+        int offset=(swell_phase(y*17+time*2)+swell_phase(y*43+time*3)/2)*(d+40)/900;
+        int delta=offset/256;
+        int part=int_abs(offset%256);
+        int sign=1;
+        if (offset<0) { sign=-1; }
+        for (int x=0;x<960;x+=1) {
+            int k=y*960+clamp(x+delta,1,958);
+            pm.px[y*960+x]=mix(sea.px[k],sea.px[k+sign],part);
+        }
+    }
+}
+void wash(Pixmap pm,int x,int y,int width,int ink,int strength) {
+    if (y<224 || y>=600) { return; }
+    for (int j=-width;j<=width;j+=1) {
+        if (x+j>=0 && x+j<960) {
+            int at=y*960+x+j;
+            pm.px[at]=mix(pm.px[at],hex_rgb(ink),strength*(width+1-int_abs(j))/(width+1));
+        }
+    }
+}
+void churn(Pixmap pm,int x,int time,int speed) {
+    for (int sign=-1;sign<=1;sign+=2) {
+        for (int j=0;j<310;j+=1) {
+            int n=chop_hash(j,sign+5);
+            int d=(j*17+time*speed/50)%127;
+            int spread=9+d*3/5+(n-128)*(20+d)/770;
+            int strength=(148-d)*speed/80;
+            wash(pm,x+sign*spread,473+d,3+n%9,0x74DCE1,strength);
+            if (n%4==0) { wash(pm,x+sign*spread,473+d,2+n%4,0xE0FAF3,strength+48); }
+        }
+    }
+}
+
+void buoy(Canvas c,Pixmap pm,Pixmap mark,int x,int y,int s,int color,int time) {
+    disc(c,x,y+2,s+7,4,0x132F43);
+    for (int d=0;d<s*3;d+=1) {
+        int wave=swell_phase(time*4+d*80+x);
+        int width=int_max(1,(s*3-d)/3+wave/250);
+        wash(pm,x+wave/210,y+5+d,width,color,clamp(185-d*4+wave/14,0,250));
+    }
+    int w=s*3;
+    int h=w*144/80;
+    for (int j=0;j<h;j+=1) {
+        int row=(64+j*144/h)*mark.w;
+        for (int i=0;i<w;i+=1) {
+            int pixel=mark.px[row+36+i*80/w];
+            if (pixel!=0) {
+                int at=(y+6-h+j)*pm.w+x-w/2+i;
+                pm.px[at]=over(pixel,pm.px[at]);
+            }
+        }
+    }
+}
+void draw_gate(Canvas c,Pixmap pm,List<Pixmap> boats,Race r,int g,int t) {
+    int zoom=330+670*t/1000;
+    int x=480+(channel(r.course[g])-480)*zoom/1000;
+    int y=224+251*t*t/1000000;
+    int w=99*zoom/1000;
+    int s=5+10*t/1000;
+    for (int i=-w+10;i<w-8;i+=14) { pill(c,x+i,y,7,2,1,0xFFE6B1); }
+    buoy(c,pm,boats[37],x-w,y,s,0xFF5F43,r.time); buoy(c,pm,boats[38],x+w,y,s,0x39E5B3,r.time);
+}
+void overlay_ship(Pixmap pm,Pixmap boat,int x,int y,int dye,int lean,int time) {
+    // Broken reflection sampled along the projected waterline.
+    for (int row=141;row<334 && row+y<600;row+=1) {
+        int wave=swell_phase(row*67+time*4)+swell_phase(row*123+time*3)/2;
+        int shift=wave*(row-130)/12000;
+        for (int i=0;i<152;i+=1) {
+            int line=187+(i-76)*6/10;
+            int py=y+row; int d=row-line;
+            int sy=line-d*3/2+wave/135;
+            if (d>=0 && d<150 && sy>=0 && sy<224) {
+                int pixel=boat.px[sy*152+i];
+                if (pixel!=0) {
+                    int at=py*960+x+i+shift;
+                    int alpha=(150-d)*(158+wave/12)/255;
+                    int ink=tint3(dye,ch_g(pixel));
+                    pm.px[at]=mix(pm.px[at],hex_rgb(ink),alpha*ch_a(pixel)/255);
+                }
+            }
+        }
+    }
+
+    for (int j=0;j<boat.h;j+=1) {
+        for (int i=0;i<boat.w;i+=1) {
+            int col=boat.px[j*boat.w+i];
+            if (col!=0) {
+                int idx=(y+j)*pm.w+x+i+lean*(200-j)/20;
+                col=(ch_a(col)<<24)|((ch_r(col)*((dye>>16)&255)/255)<<16)|((ch_g(col)*((dye>>8)&255)/255)<<8)|(ch_b(col)*(dye&255)/255);
+                pm.px[idx]=over(col,pm.px[idx]);
+            }
+        }
+    }
+}
+int layer_id(int j) {
+    if (j==0) { return 1; }
+    if (j==1) { return 2; }
+    if (j==2) { return 0; }
+    return j;
+}
+void show_ship(Pixmap pm,List<Pixmap> boats,Race r,int x,int y) {
+    overlay_ship(pm,boats[0],x,y,0xFFFFFF,r.lean,r.time);
+    for (int j=0;j<6;j+=1) {
+        int i=layer_id(j);
+        overlay_ship(pm,boats[1+i*6+r.trim[i]],x,y,tint(r,i),r.lean,r.time);
+    }
+}
+// Long, tapered albatross wings with dark outer primaries.
+void albatross_wing(Canvas c,int x,int y,int side,int wrist,int tip,int color) {
+    int mid=x+side*23;
+    int end=x+side*56;
+    int edge=x+side*40;
+    int h=y+(wrist+tip)/2;
+    Path wing=new_path().move_to(fx(x),fx(y-2));
+    wing.cubic_to(fx(x+side*8),fx(y-3),fx(mid-side*8),fx(y+wrist-3),fx(mid),fx(y+wrist-3));
+    wing.line_to(fx(edge),fx(h-2)).line_to(fx(edge),fx(h+2));
+    wing.line_to(fx(mid),fx(y+wrist+3)).line_to(fx(x),fx(y+4)).close();
+    c.fill_path(wing,solid(hex_rgb(color)),FILL_NONZERO);
+    Path primary=new_path().move_to(fx(edge-side),fx(h-2));
+    primary.cubic_to(fx(edge+side*7),fx(h-2),fx(end-side*4),fx(y+tip-1),fx(end),fx(y+tip));
+    primary.line_to(fx(end-side*6),fx(y+tip+1)).line_to(fx(edge-side*5),fx(h+2)).close();
+    c.fill_path(primary,solid(hex_rgb(0x101927)),FILL_NONZERO);
+}
+void flyby(Canvas c,int time) {
+    int pass=time/1075;
+    int t=time%1075-190;
+    if (t<0 || t>540) { return; }
+    int dir=-1;
+    if (pass%2==1) { dir=1; }
+    int x=480+dir*(t*2-540);
+    int y=244+pass%3*6+swell_phase(t+pass*48)/100;
+    int bank=swell_phase(t+398)/76;
+    int stroke=0;
+    if (t>=265 && t<345) { stroke=(1000-swell_phase((t-265)*512/80))/110; }
+    int wrist=-3+stroke/3;
+    int tip=-4+stroke;
+    albatross_wing(c,x,y,-dir,wrist-bank/2,tip-bank,0xD4DCE2);
+    disc(c,x-dir*2,y+2,10,4,0x788594);
+    disc(c,x-dir,y+1,10,4,0xFFF3DA);
+    albatross_wing(c,x,y,dir,wrist+bank/2,tip+bank,0xFFFBEE);
+    disc(c,x+dir*9,y-2,5,4,0xFFF8E6);
+    disc(c,x+dir*16,y-1,4,1,0xEFA553);
+    disc(c,x+dir*19,y,1,1,0xDC8940);
+    disc(c,x+dir*10,y-3,1,1,0x202B3D);
+}
+void paint_race(Pixmap pm,Pixmap sea,List<Pixmap> boats,Font f,Font b,Race r) {
+    water_frame(pm,sea,r.time);
+    Canvas c=new_canvas(pm);
+    int white=0xFFF4DA;
+    int gold=0xFFBB72;
+    int navy=0x0B1C30;
+    int mint=0x7BFFE1;
+    if (r.state==0 || r.state==3) {
+        show_ship(pm,boats,new_race(),665,245);
+        pill(c,56,68,498,448,22,navy);
+        label3(c,b,16,305,121,"WINDWARD    /    PORT PHILLIP",mint);
+        string title="Last Light";
+        string sub="A race to the lighthouse";
+        string one="Tap a sail and drag to trim it.";
+        string two="Pass 12 of 16 gates to make harbour.";
+        string three="Steer with the numbered lanes.";
+        string action="Set sail";
+        if (r.state==3) {
+            title="Tide missed";
+            if (r.hits>=12) { title="Home safe"; }
+            if (r.hits==16) { title="Perfect run"; }
+            sub=$"{r.points} points";
+            one=$"{r.hits} of 16 gates cleared";
+            two="A clean run is worth 2,950 points.";
+            three="Take the helm for another run.";
+            action="Sail again";
+        }
+        label3(c,b,58,305,201,title,white);
+        label3(c,f,22,305,242,sub,gold);
+        label3(c,f,19,305,301,one,white);
+        label3(c,f,19,305,332,two,white);
+        label3(c,f,19,305,363,three,white);
+        pill(c,127,396,356,60,12,gold);
+        label3(c,b,23,305,434,action,navy);
+        label3(c,f,15,305,489,"Enter / Space   or   click to start",white);
+        return;
+    }
+    flyby(c,r.time);
+    int t=(r.tick*1000+r.travel*1000/144)/span_ticks(r.gate);
+    if (r.gate<15) { draw_gate(c,pm,boats,r,r.gate+1,t*33/100); }
+    draw_gate(c,pm,boats,r,r.gate,330+t*67/100);
+    churn(pm,r.x,r.time,r.speed);
+    show_ship(pm,boats,r,r.x-76,268);
+    pill(c,0,0,960,68,0,navy);
+    label3(c,b,21,90,41,"LAST LIGHT",gold);
+    label3(c,b,17,269,41,$"Gate {r.gate+1} / 16",white);
+    label3(c,b,17,453,41,$"Passed {r.hits} / 16",mint);
+    label3(c,b,17,661,41,$"{r.points} pts",white);
+    pill(c,804,11,138,46,10,0x25415B);
+    label3(c,b,17,873,40,"Pause",white);
+    int aim=channel(r.course[r.gate]);
+    string cue="On course";
+    if (aim<r.x-76) { cue="<  Left"; }
+    if (aim>r.x+76) { cue="Right  >"; }
+    pill(c,365,132,230,65,14,navy);
+    label3(c,b,21,480,160,cue,white);
+    pill(c,386,175,188,6,3,0x304A5F);
+    pill(c,386,175,int_max(1,188*(1000-t)/1000),6,3,gold);
+    for (int i=0;i<5;i+=1) {
+        int x=channel(i);
+        int col=0x40647A;
+        if (i==r.course[r.gate]) { col=gold; }
+        pill(c,x-63,531,126,47,10,col);
+        if (i!=r.lane) { int ink=white; if (i==r.course[r.gate]) { ink=navy; } label3(c,b,17,x,560,int_to_str(i+1),ink); }
+        if (i==r.lane) { disc(c,x,554,12,12,navy);disc(c,x,554,7,7,white); }
+    }
+    for (int i=0;i<6;i+=1) {
+        int x=15+i*156;
+        int bg=navy;
+        int ink=white;
+        if (r.chosen==i) { bg=0xFF761A; ink=navy; }
+        pill(c,x,77,148,44,10,bg);
+        disc(c,x+18,99,6,6,tint(r,i));
+        label3(c,b,16,x+82,105,sail_name(i),ink);
+    }
+    pill(c,15,132,333,65,12,navy);
+    if (r.chosen>=0) {
+        int i=r.chosen;
+        int a=r.trim[i];
+        string status="Luffing";
+        if (a==0) { status="Furled"; }
+        if (draw_power(r,i)==6) { status="Partial"; }
+        if (draw_power(r,i)==10) { status="Drawing"; }
+        label3(c,b,16,181,156,$"{sail_name(i)}   /   {a} of 5   /   {status}",white);
+        pill(c,46,176,270,4,2,0x47637D);
+        for (int n=0;n<=5;n+=1) { disc(c,46+n*54,178,4,4,white); }
+        disc(c,46+optimum(r,i)*54,178,9,9,mint);
+        disc(c,46+a*54,178,7,7,0xFF761A);
+    } else {
+        label3(c,b,16,181,158,"Tap a sail to trim",white);
+        label3(c,f,15,181,181,"Drag orange to the mint marker",mint);
+    }
+    string wind="Beam";
+    if (breeze(r)>0) { wind="Broad"; }
+    if (breeze(r)<0) { wind="Close"; }
+    pill(c,612,132,331,65,12,navy);
+    label3(c,b,18,778,159,$"{wind} reach    /    {r.speed/10}.{r.speed%10} kn",mint);
+    string report="Steer with the lanes";
+    if (r.flash>0) { report="Missed"; if (r.good) { report=$"Clean streak  {r.streak}"; } }
+    label3(c,f,15,778,182,report,white);
+    if (r.state==2) {
+        pill(c,255,178,450,195,18,navy);
+        label3(c,b,38,480,252,"Paused",white);
+        label3(c,f,18,480,312,"Click or press Space to resume",gold);
+    }
+}
+Race control(Race r,Event e,List<Pixmap> boats) {
+    if (e.kind==EV_FOCUS_LOST && r.state==1) { r.state=2; return r; }
+    if (e.kind==EV_POINTER_UP || e.kind==EV_POINTER_CANCEL || e.kind==EV_POINTER_LEAVE || e.kind==EV_FOCUS_LOST) { r.dragging=false; }
+    bool tap=e.kind==EV_POINTER_DOWN;
+    bool key=e.kind==EV_KEY;
+    bool go=tap || (key && (e.key==KEY_ENTER || e.key==KEY_SPACE));
+    if (r.state==0 || r.state==3) {
+        if (go) { Race fresh=new_race(); fresh.state=1; return fresh; }
+        return r;
+    }
+    if (r.state==2) { if (go) { r.state=1; } return r; }
+    int x=fx_floor(e.x);
+    int y=fx_floor(e.y);
+    if ((key && (e.key==KEY_SPACE || e.key==KEY_ESCAPE)) || (tap && x>=802 && y<70)) {
+        r.state=2;
+        r.dragging=false;
+    } else if (tap) {
+        r.dragging=false;
+        int hit=-1;
+        if (y>=77 && y<=121 && x>=15 && x<951) { hit=(x-15)/156; }
+        int v=y-268;
+        int u=x-r.x+76-r.lean*(200-v)/20;
+        if (u>=0 && u<152 && v>=0 && v<224) {
+            for (int j=0;j<6;j+=1) {
+                int i=layer_id(j);
+                if (ch_a(boats[1+i*6+r.trim[i]].px[v*152+u])>50) { hit=i; }
+            }
+        }
+        if (hit>=0) {
+            if (hit==r.chosen && y<122) { r.chosen=-1; }
+            else {
+                r.chosen=hit; r.dragging=true; r.origin=x; r.initial=r.trim[hit];
+            }
+        } else if (r.chosen>=0 && y>=132 && y<=197 && x<=348) {
+            r.origin=46; r.initial=0; r.dragging=true;
+            r.trim[r.chosen]=clamp((x-19)/54,0,5);
+        } else {
+            r.chosen=-1;
+            if (y>=520) { r.lane=clamp((x-67)/165,0,4); }
+        }
+    } else if (e.kind==EV_POINTER_MOVE && r.dragging && r.chosen>=0) {
+        r.trim[r.chosen]=clamp((r.initial*54+x-r.origin+27)/54,0,5);
+    } else if (key && e.key==KEY_UP) { r.dragging=false; r.chosen=(r.chosen+1)%6; }
+    else if (key && (e.key==KEY_DOWN || e.key==KEY_ENTER)) { r.chosen=-1; r.dragging=false; }
+    else if (key && (e.key==KEY_LEFT || e.key==KEY_RIGHT)) {
+        int amount=1;
+        if (e.key==KEY_LEFT) { amount=-1; }
+        if (r.chosen>=0) { r.trim[r.chosen]=clamp(r.trim[r.chosen]+amount,0,5); }
+        else { steer(r,amount); }
+    }
+    return r;
+}
+
+int play_game(WaylandWindow w,Pixmap sea,List<Pixmap> boats,Font f,Font b) {
+    if (!wayland_open(w,"Last Light","dev.capstan.lastlight",960,600)) { return 1; }
+    Race r=new_race();
+    Pixmap pm=new_pixmap(960,600);
+    Pixmap screen=new_pixmap(w.width,w.height);
+    int last=wayland_now(w);
+    bool dirty=true;
+    while (!w.closed && w.error==0) {
+        int now=wayland_now(w);
+        if (w.resized) {
+            w.resized=false;
+            if (!pixmap_size_valid(w.width,w.height)) { wayland_close(w); return 1; }
+            screen=new_pixmap(w.width,w.height);
+            dirty=true;
+        }
+        if (r.state!=1 || now-last>250) { last=now; }
+        while (now-last>=20) { step_race(r); last+=20; dirty=true; }
+        if (dirty) {
+            paint_race(pm,sea,boats,f,b,r);
+            if (w.width==960 && w.height==600) {
+                if (wayland_present(w,pm)) { dirty=false; }
+            } else {
+                for (int y=0;y<w.height;y+=1) {
+                    for (int x=0;x<w.width;x+=1) {
+                        screen.px[y*w.width+x]=pm.px[(y*600/w.height)*960+x*960/w.width];
+                    }
+                }
+                if (wayland_present(w,screen)) { dirty=false; }
+            }
+        }
+        List<Event> events=wayland_poll(w,10);
+        for (int j=0;j<events.len();j+=1) {
+            Event e=events[j];
+            if ((e.kind==EV_POINTER_DOWN || e.kind==EV_POINTER_MOVE) && w.width>0 && w.height>0) {
+                e.x=e.x*960/w.width; e.y=e.y*600/w.height;
+            }
+            r=control(r,e,boats);
+            dirty=true;
+        }
+    }
+    wayland_close(w);
+    if (w.error!=0) { return 1; }
+    return 0;
+}
+bool save_game(Directory out,Pixmap pm,string name) {
+    if (let p=validate_name(name+".png")) { return png_write(out,p,pm); }
+    return false;
+}
+bool run_checks(Directory out,Pixmap sea,List<Pixmap> boats,Font f,Font b) {
+    if (!save_game(out,sea,"sea")) { return false; }
+    for (int i=0;i<boats.len();i+=1) {
+        if (!save_game(out,boats[i],$"boat{i}")) { return false; }
+    }
+    Pixmap pm=new_pixmap(960,600);
+    Race r=new_race();
+    paint_race(pm,sea,boats,f,b,r);
+    if (!save_game(out,pm,"Start")) { return false; }
+    r=control(r,pointer_event(EV_POINTER_DOWN,fx(250),fx(410),0),boats);
+    if (r.state!=1) { return false; }
+    r=control(r,pointer_event(EV_POINTER_DOWN,fx(75),fx(99),0),boats);
+    r=control(r,pointer_event(EV_POINTER_MOVE,fx(129),fx(99),0),boats);
+    if (r.chosen!=0 || r.trim[0]!=4 || r.trim[1]!=3) { return false; }
+    r=control(r,pointer_event(EV_POINTER_UP,fx(129),fx(99),0),boats);
+    r=control(r,key_event(KEY_LEFT,0,0),boats);
+    if (r.trim[0]!=3 || r.dragging) { return false; }
+    r=control(r,key_event(KEY_DOWN,0,0),boats);
+    Race trial=new_race(); trial.state=1;
+    trial=control(trial,pointer_event(EV_POINTER_DOWN,fx(454),fx(310),0),boats);
+    if (trial.chosen!=0) { return false; }
+    trial=control(trial,pointer_event(EV_POINTER_DOWN,fx(46),fx(178),0),boats);
+    if (trial.trim[0]!=0 || draw_power(trial,0)!=0) { return false; }
+    for (int n=0;n<6;n+=1) { trial.trim[n]=optimum(trial,n); }
+    for (int n=0;n<30;n+=1) { step_race(trial); }
+    if (trial.speed!=84 || trial.tick!=15) { return false; }
+    for (int t=0;t<2150;t+=1) { flyby(new_canvas(pm),t); }
+    int ticks=0;
+    for (int i=0;i<16;i+=1) {
+        r=control(r,pointer_event(EV_POINTER_DOWN,fx(channel(r.course[i])),fx(558),0),boats);
+        for (int j=0;r.gate==i && j<600;j+=1) {
+            step_race(r); ticks+=1;
+            if (i==0 && j==306) {
+                r=control(r,key_event(KEY_UP,0,0),boats);
+                int before=r.tick;
+                paint_race(pm,sea,boats,f,b,r);
+                if (!save_game(out,pm,"Racing")) { return false; }
+                r=control(r,pointer_event(EV_POINTER_DOWN,fx(850),fx(30),0),boats);
+                step_race(r);
+                if (r.state!=2 || r.tick!=before) { return false; }
+                r=control(r,pointer_event(EV_POINTER_DOWN,fx(450),fx(250),0),boats);
+            }
+        }
+    }
+    if (r.hits!=16 || r.points!=2950 || r.state!=3 || ticks>=9600) { return false; }
+    paint_race(pm,sea,boats,f,b,r);
+    if (!save_game(out,pm,"Finish")) { return false; }
+    r=control(r,pointer_event(EV_POINTER_DOWN,fx(250),fx(410),0),boats);
+    if (r.points!=0 || r.gate!=0 || r.state!=1) { return false; }
+    for (int j=0;j<12000;j+=1) { step_race(r); }
+    return r.state==3 && r.hits==4 && r.points==400;
+}
+int main() {
+    Vessel v=schooner();
+    if (!checked_vessel(v)) { return 1; }
+    List<Pixmap> boats=new List<Pixmap>();
+    boats.push(ship_sprite(v));
+    for (int i=0;i<6;i+=1) {
+        for (int j=0;j<=5;j+=1) {
+            Vessel cloth=sheet_mesh(i,j);
+            if (!checked_vessel(cloth)) { println($"Invalid sail {i} setting {j}"); return 1; }
+            boats.push(ship_sprite(cloth));
+        }
+    }
+    for (int i=0;i<2;i+=1) {
+        Vessel mark=beacon(i==0);
+        if (!checked_vessel(mark)) { return 1; }
+        Pixmap marker=ship_sprite(mark); patina(marker,i); boats.push(marker);
+    }
+    Pixmap sea=harbour();
+    if (let cwd=host_start_directory("read")) {
+        Font? regular=none;
+        Font? bold=none;
+        if (let raw=dir_read(cwd,"lib/shroud/fonts/DejaVuSans-Latin.ttf",16777216)) { regular=font_load(raw); }
+        if (let raw=dir_read(cwd,"lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf",16777216)) { bold=font_load(raw); }
+        if (let f=regular) {
+            if (let b=bold) {
+                List<Tainted> a=args(1,4096,4096);
+                if (a.len()==1) {
+                    if (let out=host_arg_directory(0,"write,create")) {
+                        if (run_checks(out,sea,boats,f,b)) { println("Last Light checks passed."); return 0; }
+                    }
+                    return 1;
+                }
+                if (let conn=host_display()) {
+                    if (let shm=host_shm(268435456)) {
+                        if (let clock=host_clock()) { return play_game(wayland_window(conn,shm,clock),sea,boats,f,b); }
+                    }
+                }
+            }
+        }
+    }
+    println("Run in the Capstan root with Wayland, or supply a test directory.");
+    return 1;
+}
