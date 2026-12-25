@@ -35,6 +35,7 @@ static const char*PART[]={"trunk","neck","head","left upper arm","left forearm",
 static const int ENDS[11][3]={{0,1,95},{1,2,55},{2,2,80},{3,4,36},{4,5,28},{6,7,36},{7,8,28},{9,10,58},{10,11,38},{13,14,58},{14,15,38}};
 #define PARTS 11
 #define GIVES 20 /* a fender is full of air, and is carried hugged */
+#define SQUEEZED 25 /* and gives a little more where it goes out between two ropes that are hardly wider apart than it is */
 static int body(int who,rod*o){long k[5];for(int i=0;i<5;i++)k[i]=cv_fn_voyage_hand(V,who,0,i);if(!k[0])return 0;double a=k[4]*M_PI/180000,c=cos(a),s=sin(a);pt j[18];
     for(int i=0;i<18;i++){double q[3];for(int m=0;m<3;m++)q[m]=cap_list_get(V->cv_f_joint,who*54+i*3+m,0).i;j[i]=(pt){k[1]+q[0]*c-q[2]*s,k[2]+q[1],k[3]+q[0]*s+q[2]*c};}
     for(int i=0;i<PARTS;i++)o[i]=(rod){j[ENDS[i][0]],j[ENDS[i][1]],ENDS[i][2],i};return 1;}
@@ -43,6 +44,8 @@ int main(int c,char**v){
     /* columns: 0 the ship, 1 the fenders, 2 on: another */
     int first=getenv("FROM")?atoi(getenv("FROM")):0,end=getenv("TO")?atoi(getenv("TO")):v_read(15);
     for(int t=0;t<end;t+=step){v_tick(step);if(t<first)continue;static rod b[16][PARTS];int here[16]={0};int32_t*o=v_compose(0,0,0,0,0,0);rod fen[16];int nf=0;for(int i=0;i<o[24];i++){int32_t*d=o+25+i*8;if(d[0]==15){double a=-d[7]*M_PI/180000;pt m={d[1],d[2]-0,d[3]};fen[nf++]=(rod){{m.x,m.y-732*cos(a),m.z+732*sin(a)},{m.x,m.y-1325*cos(a),m.z+1325*sin(a)},180,0};}}
+        /* a fender on its way out: between two ropes, over the rail and under the sheer pole. Not once it hangs, for then it is meant to touch her side */
+        for(int f=0;f<nf;f++)if(fabs(fen[f].a.x)<4500&&(fen[f].a.z<2350||fen[f].b.y>2330)){rod r=fen[f];r.r-=GIVES;int k=0;double d=r.r-nearest(r,&k);static int told[16];if(d>SQUEEZED&&t-told[f]>step*5){printf("%d: a fender %.0f mm into the ship at %.0f,%.0f,%.0f\n",t,d,r.a.x,(r.a.y+r.b.y)/2,r.a.z);if(all){tri*q=T+k;printf("    %.0f,%.0f,%.0f  %.0f,%.0f,%.0f  %.0f,%.0f,%.0f\n",q->a.x,q->a.y,q->a.z,q->b.x,q->b.y,q->b.z,q->c.x,q->c.y,q->c.z);}bad++;}if(d>SQUEEZED)told[f]=t;}
         size_t was=cap_used;V->cv_f_touched_at=-1;for(int i=0;i<crew;i++)here[i]=body(i,b[i]);if(getenv("SHOW")){int i=atoi(getenv("SHOW"));printf("%d\n",t);for(int p=0;p<PARTS;p++)printf("  %s %.0f,%.0f,%.0f to %.0f,%.0f,%.0f\n",PART[p],b[i][p].a.x,b[i][p].a.y,b[i][p].a.z,b[i][p].b.x,b[i][p].b.y,b[i][p].b.z);for(int f=0;f<nf;f++)printf("  fender %.0f,%.0f,%.0f to %.0f,%.0f,%.0f\n",fen[f].a.x,fen[f].a.y,fen[f].a.z,fen[f].b.x,fen[f].b.y,fen[f].b.z);}V->cv_f_touched_at=-1;cap_used=was;
         for(int i=0;i<crew;i++)if(here[i])for(int g=0;g<2+crew;g++){if(g>=2&&(g-2<=i||!here[g-2]))continue;double deep=0;int at=0,tk=0;pt w={0};
             for(int p=0;p<PARTS;p++){rod r=b[i][p];if(g==0){int k=0;double d=r.r-nearest(r,&k);if(d>deep){deep=d;at=p;tk=k;w=r.a;w.x=(r.a.x+r.b.x)/2;w.y=(r.a.y+r.b.y)/2;w.z=(r.a.z+r.b.z)/2;}}else if(g==1){for(int f=0;f<nf;f++){double d=r.r+fen[f].r-GIVES-rods(r.a,r.b,fen[f].a,fen[f].b);if(d>deep){deep=d;at=p;w=fen[f].a;}}}

@@ -18,7 +18,7 @@ export Ship enterprize_parts(int lee,int cut,int stage,int only){
     for(int i=0;i<4;i+=1){P3 g=p_mix(heel,tip,14+i*3,100);tube(v.gear,LAID,TAR,g,p_add(g,-190,56,0),205,203,14,false);}
     Mast fore=fore_mast();
     // Where the mainmast stands is measured from one of David's photographs, taken off her quarter: about half way from the foremast to the transom.
-    Mast main=new Mast{x:2000,base:1500,hounds:11500,top:18900,r:180,rake:45};
+    Mast main=main_mast();
     mast(v.gear,fore,h.spar,0x1D1512);mast(v.gear,main,h.spar,0x1D1512);   // one red-brown from deck to truck: David says this is right, and a dark lower mast is not
     // Radar dome and aerials on the main crosstrees, as she carries them now.
     P3 rd=p_add(mast_at(main,main.hounds+130),-700,0,250);tube(v.gear,PAINT,0xE6E6E0,rd,p_add(rd,0,170,0),210,210,18,true);ball(v.gear,PAINT,0xE6E6E0,p_add(rd,0,170,0),208,95,208);for(int k=0;k<2;k+=1){P3 q=p_add(mast_at(main,main.hounds+120),200,0,-800-k*220);tube(v.gear,PAINT,0xDADAD4,q,p_add(q,0,1500-k*500,0),14,9,6,true);}
@@ -88,14 +88,13 @@ export Ship enterprize_parts(int lee,int cut,int stage,int only){
     if(only==JIB+HOISTS){lazy_gaskets(v.canvas,p_mix(heel,tip,60,100),p_mix(heel,tip,92,100),135,5,G);}
     // Loose halyards down the masts.
     for(int k=0;k<5;k+=1){
-        int side=1-(k%2)*2;rope(v.rig,p_add(mast_at(fore,fore.hounds+300),60-k*30,0,side*(fore.r+50)),pin_at(h,pin_x(0),PINS,k,side),9,120,TARRED);   // down each side of the mast, clear of the jaws
-        rope(v.rig,p_add(mast_at(main,main.hounds+300),60-k*30,0,side*(main.r+50)),pin_at(h,pin_x(2),PINS,k,side),9,120,TARRED);
+        for(int m=0;m<2;m+=1){P3 thimble=halyard_head(m,k,THIMBLE);rope(v.rig,halyard_head(m,k,70),thimble,9,0,TARRED);ball(v.rig,METAL,0x2A2622,thimble,15,15,15);rope(v.rig,thimble,halyard_foot(h,m,k),9,120,TARRED);}   // down each side of the mast, clear of the jaws
     }
     // Three flags, each on a halyard of its own, an endless line from a block aloft to a pin at the rail; no sail moves them. Melbourne's at
     // the fore, the red ensign at the main, and Victoria's close by the mainmast from the crosstrees.
     P3 staff=p_add(mast_at(fore,fore.top-150),-200,0,0);flag(v.flags,staff,2300,1500,5700,lee*15360,1);flag_halyard(v.flags,staff,1500,pin_at(h,pin_x(0),PINS,5,lee));   // to leeward: the hands go up the other side
     P3 staff2=p_add(mast_at(main,main.top-200),-200,0,0);flag(v.flags,staff2,1700,850,6400,lee*15080,0);flag_halyard(v.flags,staff2,850,pin_at(h,pin_x(2),PINS,0,-lee));
-    P3 staff3=p_add(mast_at(main,main.hounds+1250),620,0,lee*330);flag(v.flags,staff3,1500,750,6200,lee*15100,4);flag_halyard(v.flags,staff3,750,pin_at(h,pin_x(2),PINS,5,lee));
+    P3 staff3=p_add(mast_at(main,main.hounds+1250),620,0,lee*330);flag(v.flags,staff3,1500,750,6200,lee*15100,4);flag_halyard(v.flags,staff3,750,p_add(pin_at(h,pin_x(2),PINS,4,lee),50,0,0));
     return v;
 }
 void flag_halyard(Soup s,P3 top,int hoist,P3 pin){P3 foot=p_add(top,0,-hoist,0);rope(s,p_add(top,0,70,0),foot,6,0,0x9C8C6C);rope(s,foot,pin,6,90,0x9C8C6C);rope(s,p_add(top,26,70,0),p_add(pin,40,0,0),6,60,0x9C8C6C);ball(s,TIMBER,0x3A2418,p_add(top,10,90,0),36,46,30);}

@@ -26,18 +26,20 @@ export int who_has(int i,int e,int what){
     if(e==0){if(i==0||i==2){return 7;}return 8;}if(e==2){if(i<2){return 9;}return 10;}int q=9;if(e==3){q=11;}if(i<2){return q;}return q+1;
 }
 // Where they stand, to port of her middle, and what they face.
-int rail_x(int i){if(i==0){return -6350;}if(i==1){return -5000;}if(i==2){return 5400;}return 7500;}
-int rail_z(int i){if(i==0){return 830;}if(i==1){return 1600;}if(i==2){return 1750;}return 1550;}
-int tail_x(int k){if(k==0){return -5150;}return 6100;}
-int tail_z(int k){if(k==0){return 700;}return 1400;}
+int rail_x(int i){if(i==0){return -6470;}if(i==1){return -5000;}if(i==2){return 5400;}return 7500;}
+int rail_z(int i){if(i==0){return 832;}if(i==1){return 1600;}if(i==2){return 1750;}return 1550;}
+// Whoever tails a line stands beyond its post from where it comes aboard. So of the two at the forward post one is before it and one abaft it, and neither has to
+// squeeze between post and windlass on the way from the rail.
+int tail_x(int i){if(i==0){return -5150;}if(i==1){return -6470;}return 6100;}
+int tail_z(int i){if(i==0){return 700;}if(i==1){return 790;}return 1400;}
 // The heading of a task from one place to another, in the tenths of a degree tasks have, places given to port and the task written to starboard.
 int face_to(int x,int z,int to_x,int to_z){int ahead=x-to_x;int side=z-to_z;int a=turned_to(m_abs(side),m_max(m_abs(ahead),1))*3600/4096;if(ahead<0){a=1800-a;}if(side<0){a=-a;}return (a+3600)%3600;}
 void by_the_rail(Voyage v,Hand h,int t,int i,int kind){int x=rail_x(i);int z=rail_z(i);int f=2700;if(kind==LINE){f=face_to(x,z,mooring_x(i),m_abs(v.rail[i*3+2]));}task(h,t,x,-z,f,kind,0);}
-void by_the_post(Voyage v,Hand h,int t,int i,int kind){int k=post_of(i);int x=tail_x(k);int z=tail_z(k);task(h,t,x,-z,face_to(x,z,post_x(k),post_z(v.hull,k)),kind,0);}
+void by_the_post(Voyage v,Hand h,int t,int i,int kind){int k=post_of(i);int x=tail_x(i);int z=tail_z(i);task(h,t,x,-z,face_to(x,z,post_x(k),post_z(v.hull,k)),kind,0);}
 void sends(Voyage v,Hand h,int b,int i){by_the_rail(v,h,b+thrown_at(i)-50,i,STAND);by_the_rail(v,h,b+thrown_at(i)-19,i,THROW);by_the_rail(v,h,b+thrown_at(i)+10,i,LINE);by_the_rail(v,h,b+tight_at(i)+12,i,STAND);}
-void tails(Voyage v,Hand h,int b,int i){int first=30;if(i==1){first=120;}by_the_post(v,h,b+thrown_at(i)-first,i,STAND);by_the_post(v,h,b+thrown_at(i)+5,i,LINE);by_the_post(v,h,b+tight_at(i)+5,i,FAST);by_the_post(v,h,b+made_at(i),i,STAND);}
+void tails(Voyage v,Hand h,int b,int i){int first=30;if(i==1){first=120;if(b==v.berth_at){first=94;task(h,b+thrown_at(i)-124,-4650,-1080,2700,STAND,0);task(h,b+thrown_at(i)-114,-6460,-1000,2700,STAND,0);}}by_the_post(v,h,b+thrown_at(i)-first,i,STAND);by_the_post(v,h,b+thrown_at(i)+5,i,LINE);by_the_post(v,h,b+tight_at(i)+5,i,FAST);by_the_post(v,h,b+made_at(i),i,STAND);}
 void brings_in(Voyage v,Hand h,int off,int i){by_the_rail(v,h,off-84,i,STAND);by_the_rail(v,h,off-25,i,LINE);by_the_rail(v,h,off+HOME+3,i,STAND);}
-void coils_down(Voyage v,Hand h,int off,int i){by_the_post(v,h,off-72,i,FAST);by_the_post(v,h,off-25,i,LINE);by_the_post(v,h,off+HOME-27,i,STAND);}
+void coils_down(Voyage v,Hand h,int off,int i){by_the_post(v,h,off-72,i,FAST);by_the_post(v,h,off-25,i,LINE);by_the_post(v,h,off+HOME-27,i,STAND);if(i==1){task(h,off+HOME-8,-6470,-1000,900,STAND,0);}}
 // Coming alongside, b being when the strain comes on the forward spring; and letting go.
 export void to_the_lines(Voyage v,int b,Hand mate,Hand f1,Hand f2,Hand w1,Hand w2,Hand a1){
     task(mate,b-400,3450,0,2700,SIGNAL,0);task(mate,b-300,3450,0,2700,STAND,0);task(mate,b+30,3450,0,2700,SIGNAL,0);task(mate,b+800,3450,0,2700,STAND,0);

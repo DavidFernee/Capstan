@@ -114,7 +114,7 @@ Grasp laid(P3 wrist,P3 ahead_not,P3 along,int side,int closed){
 // A hand on a wire that runs from a to b, so many millimetres above a.
 Grasp on_line(P3 a,P3 b,int up,P3 from){P3 d=p_sub(b,a);return slanted(grasp(p_mix(a,b,up,m_max(d.y,1)),d,from,20,1024),SLANT);}
 // On one of the trestle trees, the timbers that carry the crosstrees each side of the masthead: so far aft of the mast.
-Grasp on_trestle(int aft,P3 from){Mast m=fore_mast();P3 p=p_add(mast_at(m,m.hounds),aft,0,-m.r-40);return grasp(p,p3(-16384,0,0),from,62,420);}
+Grasp on_trestle(int aft,P3 from){Mast m=fore_mast();P3 p=p_add(mast_at(m,m.hounds),aft,0,-m.r-95);return grasp(p,p3(-16384,0,0),from,62,420);}
 // Upright or crouched on something level: feet at p, hands where they are said to be.
 Hold standing(P3 p,int face,int high,int lean,Grasp left,Grasp right){
     int c=m_cos(face);int s=m_sin(face);P3 ahead=p3(-c,0,-s);P3 lft=p3(-s,0,c);P3 hip=p_add(out_by(p,ahead,-20-(860-high)/3),0,high+90,0);
@@ -186,12 +186,14 @@ export void touched(Voyage v,int T){
         h.left.on=p_add(h.left.on,l.x,l.y,l.z);h.right.on=p_add(h.right.on,r.x,r.y,r.z);h.foot_l=p_add(h.foot_l,a.x,a.y,a.z);h.foot_r=p_add(h.foot_r,b.x,b.y,b.z);int down=(a.y+b.y)/2*8/10;h.hip.y+=down;h.chest.y+=down;}
 }
 P3 under_foot(Voyage v,P3 ankle,int face){return gives(v.presses,p_add(ankle,-m_cos(face)*INSTEP/16384,-SOLE-7,-m_sin(face)*INSTEP/16384));}
+// A hand that passes the crosstrees passes outside them.
+P3 outside_trestle(P3 p){int near=ease(m_clamp((180-m_abs(p.y-10900))*1024/80,0,1024));int in_=300*near/1024-m_abs(p.z);if(in_<=0){return p;}if(p.z<0){in_=-in_;}return p3(p.x,p.y,p.z+in_);}
 // The same as a stance to be solved, with the place it is measured from.
 export Perch perch(Voyage v,Actor a,int who,int T){
     P3 deck=v.step_up;if(who==2){deck=across_ship(deck);}
     int which=who-2;int w=m_max(aloft_clock(v,T),0);touched(v,T);Hold h=v.aloft_[which];
     int f=h.face;int c=m_cos(f);int s=m_sin(f);int k=m_min(w,ALOFT_LONG-w);int on=ease(m_clamp(k*1024/50,0,1024));Grasp lg=turned_in(h.left,c,s,on);Grasp rg=turned_in(h.right,c,s,on);P3 o=p_mix(deck,p3(h.hip.x,h.hip.y-900,h.hip.z),on,1024);
-    Posture p=posture(own_(h.hip,o,c,s),own_(h.chest,o,c,s),0,own_(wrist_of(h.left,1),o,c,s),own_(wrist_of(h.right,-1),o,c,s),own_(h.foot_l,o,c,s),own_(h.foot_r,o,c,s));p.toe_l=h.toe;p.toe_r=h.toe;p.frog=h.frog;
+    Posture p=posture(own_(h.hip,o,c,s),own_(h.chest,o,c,s),0,own_(outside_trestle(wrist_of(h.left,1)),o,c,s),own_(outside_trestle(wrist_of(h.right,-1)),o,c,s),own_(h.foot_l,o,c,s),own_(h.foot_r,o,c,s));p.toe_l=h.toe;p.toe_r=h.toe;p.frog=h.frog;p.wide=m_clamp((h.chest.y-10650)*4,0,1024);   // the trestletrees are between them and the mast there: over those, not through them
     // Hips as high as these legs carry them.
     int l=a.build.legs();if(l<1000){p.hip.y-=(1000-l)*7/10;p.chest.y-=(1000-l)*7/10;}
     p.follow(a.build,650).gaze(a.glance(T,120),h.nod);if(on<1024){p=a.work(STAND,T,p3(0,0,0)).blend(p,on);}

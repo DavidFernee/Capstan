@@ -67,10 +67,10 @@ export void arm_to(List<int> j,int o,int a,Chest c,P3 sh,P3 h,int l1,int l2,P3 p
 export void put_joint(List<int> j,int o,int i,P3 p){j[o+i*3]=p.x;j[o+i*3+1]=p.y;j[o+i*3+2]=p.z;}
 export struct Posture {
     P3 hip;P3 chest;int twist;int look;int nod;   // twist and look in 1/4096 turn; nod: mm the gaze is raised
-    P3 left;P3 right;P3 foot_l;P3 foot_r;int toe_l;int toe_r;int frog;  // hands, ankles, how far each toe points down, and how far the knees go out to the sides instead of ahead, 0 to 1024
+    P3 left;P3 right;P3 foot_l;P3 foot_r;int toe_l;int toe_r;int frog;int wide;  // hands, ankles, how far each toe points down, and how far the knees go out to the sides instead of ahead, 0 to 1024; wide: how far the elbows are lifted where the hands are high, or over 1024 wherever they are, and below 0, how far they are kept in under the shoulders
     Posture blend(Posture o,int k){
         return new Posture{hip:p_mix(self.hip,o.hip,k,1024),chest:p_mix(self.chest,o.chest,k,1024),twist:blend_(self.twist,o.twist,k),look:blend_(self.look,o.look,k),nod:blend_(self.nod,o.nod,k),
-            left:p_mix(self.left,o.left,k,1024),right:p_mix(self.right,o.right,k,1024),foot_l:p_mix(self.foot_l,o.foot_l,k,1024),foot_r:p_mix(self.foot_r,o.foot_r,k,1024),toe_l:blend_(self.toe_l,o.toe_l,k),toe_r:blend_(self.toe_r,o.toe_r,k),frog:blend_(self.frog,o.frog,k)};
+            left:p_mix(self.left,o.left,k,1024),right:p_mix(self.right,o.right,k,1024),foot_l:p_mix(self.foot_l,o.foot_l,k,1024),foot_r:p_mix(self.foot_r,o.foot_r,k,1024),toe_l:blend_(self.toe_l,o.toe_l,k),toe_r:blend_(self.toe_r,o.toe_r,k),frog:blend_(self.frog,o.frog,k),wide:blend_(self.wide,o.wide,k)};
     }
     Posture gaze(int look,int nod){self.look=look;self.nod=nod;return self;}
     // The same stance for someone of another build. Hands that hold nothing hang from their own shoulders;
@@ -103,11 +103,12 @@ export struct Posture {
         int low=m_max(-spirits,0);int good=m_max(spirits,0);int drop=low*9/1000-good*4/1000;int fore=low*13/1000-good*5/1000;self.chest=p_add(self.chest,-fore,-drop,0);self.nod=self.nod-low*20/1000+good*7/1000;
         if(!holds){self.left=p_add(self.left,-fore,-drop,0);self.right=p_add(self.right,-fore,-drop,0);}return self;
     }
+    P3 head_at(){P3 up=p_unit(p_sub(self.chest,self.hip));return p3(self.chest.x+up.x*125/16384-27,self.chest.y+229-m_abs(up.x)*18/16384,self.chest.z+up.z*125/16384);}
     void solve(List<int> j,int o,Build b){
         int ls=b.legs();int as_=b.arms();int foot=b.boot_long()*643/10000;int half=185*b.broad/100;int up_=298*as_/1000;int low_=262*as_/1000;
         P3 hip=self.hip;P3 chest=self.chest;int c=m_cos(self.twist);int s=m_sin(self.twist);put_joint(j,o,0,hip);put_joint(j,o,1,chest);
         // The neck carries half of the trunk's lean, and the eyes stay level.
-        P3 up=p_unit(p_sub(chest,hip));P3 head=p3(chest.x+up.x*125/16384-27,chest.y+229-m_abs(up.x)*18/16384,chest.z+up.z*125/16384);put_joint(j,o,2,head);
+        P3 head=self.head_at();put_joint(j,o,2,head);
         put_joint(j,o,17,p3(head.x-150*m_cos(self.look)/16384,head.y-10+self.nod,head.z+150*m_sin(self.look)/16384));
         for(int side=-1;side<=1;side+=2){
             P3 h=self.left;P3 an=self.foot_l;int toe=self.toe_l;int a=3;int f=9;if(side<0){h=self.right;an=self.foot_r;toe=self.toe_r;a=6;f=13;}
@@ -115,7 +116,7 @@ export struct Posture {
             P3 sh=p3(chest.x+half*side*s/16384,chest.y+30-b.drop,chest.z+half*side*c/16384);// The blade turns under it. An arm that hangs draws the joint down and out a little; the joint rises some 44 mm by the time the arm is overhead, and comes in towards the neck by as much.
             P3 far_=p_unit(p_sub(h,sh));int lift=ease(m_clamp((far_.y+3000)*1024/19000,0,1024))*44/1024-12;int fore=m_clamp((sh.x-h.x-250)/8,0,34);sh=p3(sh.x-fore,sh.y+lift,sh.z-side*(m_max(lift,0)*8/10+m_min(lift,0)/3));
             P3 to=p_sub(h,sh);int far=m_len(to);// Elbows point back while the hands hang, and drop down and out as the hands come up.
-            P3 elbow=p_mix(p3(15000,-5000,side*1800),p3(4000,-13000,side*7000),m_clamp((h.y-chest.y+330)*5,0,1024),1024);int most=(up_+low_)*987/1000;if(far>most){h=p_add(sh,to.x*most/far,to.y*most/far,to.z*most/far);}
+            P3 elbow=p_mix(p3(15000,-5000,side*1800),p3(4000,-13000,side*7000),m_clamp((h.y-chest.y+330)*5,0,1024),1024);if(self.wide>0){elbow=p_mix(elbow,p3(3000,14000,side*7000),m_min(self.wide,1024)*m_clamp(m_max((h.y-chest.y+230)*8,self.wide-1024),0,1024)/1024,1024);}if(self.wide<0){elbow=p_mix(elbow,p3(3000,-15900,-side*1500),-self.wide,1024);}int most=(up_+low_)*987/1000;if(far>most){h=p_add(sh,to.x*most/far,to.y*most/far,to.z*most/far);}
             arm_to(j,o,a,chest_of(hip,chest,self.twist,side,b),sh,h,up_,low_,elbow);
             int ps=m_sin(-self.twist/2);int pc=m_cos(-self.twist/2);P3 hp=p3(hip.x+95*side*ps/16384*b.hips/100,hip.y-20,hip.z+95*side*pc/16384*b.hips/100);
             put_joint(j,o,f,hp);put_joint(j,o,f+1,joint_between(hp,an,421*ls/1000,421*ls/1000,p3(-16000+self.frog*14500/1024,0,side*(2600+self.frog*13400/1024))));put_joint(j,o,f+2,an);
@@ -123,7 +124,7 @@ export struct Posture {
         }
     }
 }
-export Posture posture(P3 hip,P3 chest,int twist,P3 left,P3 right,P3 foot_l,P3 foot_r){return new Posture{hip:hip,chest:chest,twist:twist,look:0,nod:0,left:left,right:right,foot_l:foot_l,foot_r:foot_r,toe_l:0,toe_r:0,frog:0};}
+export Posture posture(P3 hip,P3 chest,int twist,P3 left,P3 right,P3 foot_l,P3 foot_r){return new Posture{hip:hip,chest:chest,twist:twist,look:0,nod:0,left:left,right:right,foot_l:foot_l,foot_r:foot_r,toe_l:0,toe_r:0,frog:0,wide:0};}
 // One foot through a stride. u: 0..1023 from heel strike. what 0 along, 1 up, 2 toe.
 export int stride(int u,int what){
     if(u<635){ // on the deck: it goes back exactly as fast as the body goes on

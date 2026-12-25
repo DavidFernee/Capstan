@@ -9,3 +9,5 @@
   half way up (`tests/test_clips.py`). A page for telephones begins with a light copy of each model, and zooms with two fingers.
 - Research prototype (`research/keel-k7/`): *Enterprize*'s crew are made by Keel's one library of people (`research/keel-athletes`), each with their own
   face, build and grown hair, in the same crew shirts; none of *Victory*'s sails, yards or spars goes through her rigging (`tests/test_victory_clips.py`).
+- Research prototype (`research/keel-k7/`): nobody of *Enterprize*'s crew goes through the ship, a fender or anybody else, all through her voyage
+  (`tests/test_apart.py`); her fenders go out level, foot first, between two shrouds, and her loose halyards are led clear of the shrouds and the crew.
