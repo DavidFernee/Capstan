@@ -1071,10 +1071,33 @@ A `Mixed` is one plank crossing one frame, held by so many bolts and so many peg
 
 - **The pegs are from one small set of tests:** [54 pegs of 6 mm](https://unbscholar.dspace.lib.unb.ca/server/api/core/bitstreams/f02c8a1e-6ff8-4cef-a3d1-086a117bd9d4/content), maple in spruce and the like, six of each kind, not glued. The three kinds in holes that fitted set the rule, so the rule has not been held against others.
 - **ASSUMED:** a thick peg swollen as much grips as hard as a thin one. **Not known:** how much harder it grips in dense wood; the two columns are the least and a guess at the most.
-- **Wedged pegs are left out,** and ships' pegs were wedged. A wedge holds by its shape and not by swelling, and no test of one was found. It would hold much better than this says.
+- **Wedged pegs are left out,** and ships' pegs were wedged. A wedge holds by its shape and not by swelling, and no test of one was found. It holds much better than this: stage 4ze has an estimate.
 - **The spring is a fresh plank's.** Steaming takes much of it out, and so do years: half as stiff a plank pulls half as hard. A plank 50 mm thick pulls eight times as hard as one of 25.
 - **ASSUMED,** from memory of the European code: a ring sinks in at three times the strength of wood crushed across the grain, and that strength for jarrah is itself a guess.
 - **Left out:** the working of the sea to and fro on a pull; caulking, which drives planks apart; cupping as a plank dries; the bolt rusting (stage 4s); rot.
+- **Not for deciding how to fasten a real ship.**
+
+## Stage 4ze: a wedged peg (`lib/wedged.cap`)
+
+Ships' trenails were split at the end and a wedge driven in, which spreads the end like a dovetail. `wedge_holds` is what draws it out then, by squeezing it small again against the rub of wood on wood. `wedge_shears` is what shears the spread end off instead, and `slot_parts` what parts the peg at the bottom of the split. `wedge_stays` says whether the wedge itself keeps in.
+
+**This is an estimate.** No test of a wedged peg was found. The wood on either side is taken to press back with all that it bears across the grain; friction is the [European bridge code's](https://materconstrucc.revistas.csic.es/index.php/materconstrucc/article/download/1482/1746?inline=1) for planed timber, 0.30 damp and 0.17 dry.
+
+**A 32 mm jarrah peg in a 50 mm plank,** its wedge 4 mm thick at the end, kN:
+
+| Spread over the last | Holds, damp | Holds, dry | Would shear off at | Would part at |
+|---|---|---|---|---|
+| 25 mm | 4.5 | 3.6 | 15 | 46 |
+| 35 mm | 5.9 | 4.5 | 20 | 46 |
+| All 50 mm | 7.9 | 6.0 | 29 | 46 |
+
+The same peg not wedged holds 0.4 to 1.6, or up to 4 times that if denser wood grips harder (stage 4zd). The end of that plank, green and bent round 8 m, pulls 6.6, and round 12 m, 4.4.
+
+- **So wedging makes several times the difference,** and matters most when the peg has dried: a shrunk peg has lost nearly all its grip, and a wedged one still has its shape. It brings a peg up to about what the end of a hard-bent plank asks, with nothing to spare, where a bolt has 3 times as much and more.
+- **Rough checks, neither of them of a peg.** Dovetails [pulled apart in a laboratory](https://www.tfri.gov.tw/main/science_in.aspx?siteid=&ver=&usid=&mnuid=5188&modid=3&mode=&noframe=&cid=164&cid2=931&nid=3514) held no better or worse for their angle; here three times the angle adds 14%. A hammer's head on its wedged handle [has to bear 1,000 pounds](https://www.sfsa.org/wp-content/uploads/2022/01/CISTechReport2021-PennState_Behrend.pdf), 4.4 kN; with guessed sizes this gives 4.4 to 6.8.
+- **ASSUMED:** the wedge is thick enough to bring the wood to all that it bears, along the whole length that is spread. A thin or badly driven wedge would do less. What jarrah bears across the grain is itself a guess.
+- **Left out:** wood giving way slowly under a steady squeeze, over years; the working of the sea; rot, which often starts at a trenail's end; the plank splitting from the wedge, which is why wedges were set across its grain.
+- **Second hand:** the dovetails and the hammer were seen only in search extracts.
 - **Not for deciding how to fasten a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
