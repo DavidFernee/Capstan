@@ -14,11 +14,13 @@ vec3 expression(vec3 p,bool hair){
   float s=mix(uFace[1],uFace[0],smoothstep(-.007,.007,p.z)),c=near(p,vec2(.027,1.5885),.0140);
   d+=c*(s>0.?s*vec3(.0058,.0060,side*.0074):s*vec3(-.0010,.0046,side*.0004));d+=max(s,0.)*near(p,vec2(.045,1.612),.016)*vec3(-.0036,.0034,side*.0012);
   d+=max(s,0.)*(near(p,vec2(.040,1.6215),.0125)*vec3(-.0030,.0030,0.)+near(p,vec2(.052,1.590),.018)*vec3(-.0010,.0016,side*.0026)); // the cheek is pushed up into an apple, and widens above the jaw
-  d+=uFace[3]*near(p,vec2(.031,1.672),.017)*vec3(0,.0060,0);d+=uFace[4]*near(p,vec2(.016,1.668),.013)*vec3(-.0014,-.0046,-side*.0042);
+  // Frontalis is one sheet up the forehead: it carries the skin between the brows and above them, less and less towards the hair.
+  float sheet=smoothstep(1.658,1.670,p.y)*smoothstep(1.722,1.674,p.y)*smoothstep(.058,.036,abs(p.z));d+=uFace[3]*(.0058*sheet+.0014*near(p,vec2(.034,1.672),.015))*vec3(0,1,0);
+  d+=uFace[4]*near(p,vec2(.016,1.668),.013)*vec3(-.0014,-.0046,-side*.0042);
   d+=uFace[5]*(near(p,vec2(.036,1.632),.012)*vec3(-.0016,.0030,0)+near(p,vec2(.034,1.666),.012)*vec3(0,-.0018,0));
   d+=uFace[6]*(near(p,vec2(.022,1.587),.012)*vec3(-.0010,0,-side*.0058)+near(p,vec2(0.,1.587),.016)*vec3(-.0046,0,0));
   float sn=mix(uFace[9],uFace[8],smoothstep(-.007,.007,p.z));d+=max(sn,0.)*(near(p,vec2(.0165,1.6085),.0095)*vec3(-.0014,.0044,side*.0012)+near(p,vec2(.012,1.592),.0085)*vec3(-.0016,.0046,0)+near(p,vec2(.006,1.640),.010)*vec3(-.0012,.0024,0)+near(p,vec2(.032,1.622),.013)*vec3(-.0028,.0030,0));
-  d+=uFace[12]*near(p,vec2(.011,1.670),.010)*vec3(0,.0066,-side*.0012);
+  d+=uFace[12]*(near(p,vec2(.011,1.670),.010)*vec3(-.0006,.0074,-side*.0020)+.0024*sheet*smoothstep(.034,.012,abs(p.z))*vec3(0,1,0)-near(p,vec2(.046,1.668),.012)*vec3(0,.0040,0)); // the inner ends rise with the middle of the forehead, and the outer ends droop
   {float lp=p.y-(1.5869+p.z*p.z*2.6),a_=smoothstep(.026,.016,abs(p.z))*max(uFace[11],0.);d+=a_*(smoothstep(.0002,.003,lp)*exp(-pow((lp-.0045)/.0045,2.))*vec3(.0022,-.0030,0)+smoothstep(-.0002,-.003,lp)*exp(-pow((lp+.0050)/.0050,2.))*vec3(.0024,.0034,0));} // the red of the lips rolls in
   d+=uFace[7]*near(p,vec2(.060,1.572),.020)*vec3(-.0006,0,side*.0036)*step(p.x,.02);
   // The jaw turns about a place before the ear, and takes with it all that lies below the line between the lips.

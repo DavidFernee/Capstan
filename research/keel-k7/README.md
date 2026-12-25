@@ -122,6 +122,7 @@ python3 research/keel-k7/tests/test_reach.py   # no arm does what an arm cannot
 python3 research/keel-k7/tests/test_someone.py # people from words and measurements
 python3 research/keel-k7/tests/test_grown.py   # everybody is a grown adult, and clothed
 python3 research/keel-k7/tests/test_feelings.py # spirits, faces, and the voyage with its memory cleared as a page clears it
+python3 research/keel-k7/tests/test_pulls.py   # each muscle of the face, seen from in front and from the side
 python3 research/keel-k7/tests/test_aloft.py   # one hand for the ship: two of the crew on the ratlines and the topsail yard
 cc -O2 -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o clearance research/keel-k7/tests/clearance.c -lm && ./clearance  # after build_game.sh; tests/moored.c and tests/ladycutler.c the same way
 python3 research/keel-k7/tests/test_people.py  # bones, builds and random_person()
@@ -142,6 +143,7 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures, heads included: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |
 | Joints (`tests/test_reach.py`) | However far they are asked to reach, shoulders and elbows stay inside what a healthy adult's can do |
 | Clothes (`tests/test_covered.py`) | No skin in front of the cloth over it, for every guest, on the dance floor |
+| Pulls (`tests/test_pulls.py`) | Each of the thirteen muscles changes over 100 square millimetres of a face, where it should; lifted or grieving, the middle of the brow moves too; brows leave the mouth alone, and the mouth the brows. |
 | Aloft (`tests/test_aloft.py`) | On the ratlines three of hands and feet are fast at every moment. Against the ropes as drawn, bent by whoever is on them, a hand that holds is within 6 mm of its shroud and a boot within 14 mm of its ratline. No leg is longer than it is, one hand at least is on something between rail and yard, and nobody is on the topsail yard while it moves |
 | Who may be made (`tests/test_grown.py`) | Nobody under eighteen from 941 ages asked for; the compiler refuses three ways round it; the figure for looking at anatomy is covered |
 | People by measurement (`tests/test_someone.py`) | Within 2 cm and 1.5 kg of what was asked for, or refused |
@@ -228,3 +230,15 @@ K7 takes longer per frame here because it does much more shading. The saving is 
 - **Hands that hold** (`lib/people/skin`, `Grasp`). A hand is told which rope, how thick, and which way it runs. The wrist turns to it, the fingers wind round it and the thumb closes over. A hand whose arm did not reach stays open.
 - **Ropes that give** (`lib/ships/touch`). A ratline hangs in an arc and is pulled into a V by a boot; it draws its shrouds in, and shivers when the boot has gone. A hand draws a shroud aside; the foot rope sags where somebody stands. The shader bends what is drawn by the same rule, so hands and feet stay on it. How far each gives is worked out from loads and tensions that are judged, not measured aboard. No rope is simulated from moment to moment.
 - **Hair from Keel's hair library** (`capstan/groomed.cap`, `tools/groomed.sh`). With `research/keel-hair` (#1279) and `research/keel-cloth` (#1225) in the tree, six of the crew have their hair grown there, as elastic rods in its named cuts, and drawn here as fine ribbons. Without them, and in the tests, `people/hair` is used. Both need `back:` added where they copy somebody's `Clothes`.
+
+## Skin and brows
+
+How red, brown or pale each part of a face is follows from how much blood and melanin lie there. `flesh()` in `shaders/mesh.frag` works out what light
+comes back from both, with published figures (Jacques 2013 for scattering, Prahl's table for haemoglobin, Jensen and others 2001 for what comes out).
+A person's own melanin is found from the colour of their skin, so one rule serves every skin: lips are thin skin over a great deal of blood, the nose,
+cheeks, lids and knuckles have a little more than the rest, and the brow has less. #1225 does the same for its renderer in Capstan. How much blood lies
+where is judged by eye, and nothing here is medical.
+
+Lifting the brows used to move their ends and leave the skin between them still, as #1223 found of its own heads. Frontalis is one sheet, so the lift now
+carries the whole of the lower forehead. Grief raises the inner ends of the brows and lets the outer ends droop. The hollow under the cheekbone and the
+groove above the lip are shallower, nostrils are dark inside, and the red of the lips reaches the corners of the mouth.

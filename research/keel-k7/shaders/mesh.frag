@@ -126,6 +126,11 @@ vec3 bump(vec3 n,float h,float k){
   vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2);float gl=length(g),gm=abs(d)*.85;if(gl>gm)g*=gm/gl; // no steeper than forty degrees: a jump from one plank or stone to the next is not a cliff
   return normalize(mix(n,normalize(abs(d)*n-g+1e-9*n),k));}
 // What sun and years have done to a face, never evenly and never the same twice. who is the person's own skin colour.
+// What part of the light skin gives back, red, green and blue: mel, the part of its outer layer that is melanosomes; blood, the part of what
+// lies under it that is blood. Light is scattered 46 (wavelength/500)^-1.421 times a cm (Jacques, Phys. Med. Biol. 58, 2013, R37, table 2); blood
+// drinks it as Prahl's table has it (omlc.org), pigment and bloodless flesh as J. Biomed. Opt. 25, 2020, 085003, table 1; what comes back out
+// is the diffusion term of Jensen and others, 2001. How much blood lies where on a face is judged by eye. Not medical.
+vec3 flesh(float mel,float blood){vec3 s=vec3(34.7,40.2,51.),a=vec3(.33,.46,1.02)+vec3(8.92,178.,161.)*blood,w=a/(s+a),r=sqrt(3.*w);return (1.-w)*.675*(1.+exp(-4.33*r))*exp(-r-vec3(6.3,8.89,15.57)*mel);}
 void weathered(vec3 who,float near,inout vec3 alb){
   float a=fract(who.r*37.+who.g*11.),b=fract(who.g*53.+who.b*29.),c=fract(who.b*41.+who.r*17.),fair=smoothstep(.12,.45,who.g);vec2 z=vec2(vL.z,vL.y);
   // Most on the forehead, the nose, the cheekbones; a little more on whichever side this person turns to the sun; in patches.
@@ -497,7 +502,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
       float x=q.z/.0150,arch=max(1.-x*x,0.),up=.0040*arch+q.z*.06,lo=-.0039*arch+q.z*.06;float shadow=smoothstep(.0002,.0032,up-q.y)*smoothstep(-.0004,.0014,q.y-lo);alb*=.30+.70*shadow;cavity=.45+.55*shadow;rough=.045;}
     else if(what==2){alb=mix(vec3(.018,.012,.009),alb*.06,.35);rough=1.;N=normalize(mix(N,V,.85));cavity=.25;}
     else if(what==9){alb=mix(alb*vec3(.98,.62,.56),vec3(.44,.20,.165),v);rough=mix(.38,.16,v);}
-    else if(what==6){alb*=mix(vec3(1.),vec3(.16,.060,.048),smoothstep(.30,.95,v));rough=.6;cavity=1.-.8*v;}
+    else if(what==6){alb*=mix(vec3(1.),vec3(.07,.026,.020),smoothstep(.12,.62,v));rough=.6;cavity=1.-.9*smoothstep(.05,.6,v);trans=0.;}
     else if(what==10){rough=.95;alb*=.70;N=normalize(mix(N,V,.6));cavity=.5;}
     else if(what==4||what==5){float edge=smoothstep(.80,1.,v),neck=smoothstep(.22,.0,v);alb=vec3(.66,.605,.50)*mix(1.,.88,h11(id*7.))*mix(vec3(1.),vec3(.86,.90,.98),edge*.6)*mix(vec3(1.),vec3(.90,.76,.55),neck*.7)*(.94+.10*n12(vL.zy*vec2(900.,260.)));
       rough=.14;float deep=smoothstep(.000,.020,vL.x+.0905+.0*st);alb*=1.-.75*deep;cavity=1.-.55*deep;}
@@ -510,23 +515,23 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     N=bump(N,(a*.40+pore*.40)*.00009+fine*.00005*nr,near);alb*=1.-.05*near*a;alb*=1.-.16*nr*smoothstep(.66,.86,pore);rough+=.10*(pore-.5)*near;
     if(uSkin&&(int(vT.x+.5)&4095)!=514){float ch=smoothstep(1.470,1.530,vL.y)*smoothstep(1.590,1.550,vL.y)*smoothstep(.030,-.035,vL.x);cavity*=1.-.55*ch;alb*=mix(vec3(1.),vec3(.80,.70,.66),ch*.7);}   // under the chin the sky is shut out
     // Blood and pigment lie in patches under the skin: a little red here, a little olive there.
-    float m1=fbm(vL.zy*vec2(62.,55.)+vL.x*30.+7.),m2=fbm(vL.zy*vec2(150.,170.)-vL.x*70.);alb*=mix(vec3(1.),mix(vec3(.95,1.03,.97),vec3(1.07,.94,.93),m1),.8)*(.94+.12*m2);
+    float m1=fbm(vL.zy*vec2(62.,55.)+vL.x*30.+7.),m2=fbm(vL.zy*vec2(150.,170.)-vL.x*70.);float blood=.0058+.0036*(m1-.5)+.0020*(m2-.5),much=1.+.12*(m2-.5)-.09*(m1-.5),hide=0.;
     int hk=int(vT.x+.5);bool head=uSkin&&vL.y>1.505&&(hk&4095)==514&&hk>=4096,lipin=uSkin&&vL.y>1.505&&(hk&4095)==562;float old=head?smoothstep(26.,74.,float(hk>>12)*6.):.3;
     if(head){ // under hair: roots by the thousand, thinning out at the hairline. The tone is in sixteenths of vT.y, the thickness in what is left
       float w=vT.y/4096.,tone=floor(w)/15.,den=clamp((w-floor(w)-.0235)*1.08,0.,1.);float follicle=n12(sk*vec2(1500.,1150.))*.55+n12(sk.yx*vec2(1900.,2100.)+7.)*.45;
-      vec3 root=mix(vec3(.010,.007,.005),vec3(.235,.135,.050),tone*tone);float sc=clamp(smoothstep(.02,.62,den+(follicle-.5)*.34*(1.-abs(den*2.-1.)))*.94+den*.10,0.,.90);sc=mix(sc,den*.80,smoothstep(1.5,5.,dist));if(vL.x<-.018&&vL.y>1.6180&&vL.y<1.6790&&abs(vL.z)<.0530)sc=0.;sc=max(sc,.90*smoothstep(.30,.65,den)*step(-.075,vL.x)*max(smoothstep(.052,.060,abs(vL.z)),smoothstep(1.690,1.705,vL.y)));alb=mix(alb,root+alb*.05,sc);rough=mix(rough,.85,sc);float under=sc*smoothstep(.45,.85,den);alb*=1.-.62*under;cavity=1.-.65*under;}   // the hair over it keeps the light off
+      vec3 root=mix(vec3(.010,.007,.005),vec3(.235,.135,.050),tone*tone);float sc=clamp(smoothstep(.02,.62,den+(follicle-.5)*.34*(1.-abs(den*2.-1.)))*.94+den*.10,0.,.90);sc=mix(sc,den*.80,smoothstep(1.5,5.,dist));if(vL.x<-.018&&vL.y>1.6180&&vL.y<1.6790&&abs(vL.z)<.0530)sc=0.;sc=max(sc,.90*smoothstep(.30,.65,den)*step(-.075,vL.x)*max(smoothstep(.052,.060,abs(vL.z)),smoothstep(1.690,1.705,vL.y)));alb=mix(alb,root+alb*.05,sc);hide=sc;rough=mix(rough,.85,sc);float under=sc*smoothstep(.45,.85,den);alb*=1.-.62*under;cavity=1.-.65*under;}   // the hair over it keeps the light off
     if(uSkin&&vL.y>1.55&&hk==514&&vL.x>-.04&&abs(vL.z)>.056){float dk=vT.y/65535.;alb*=mix(vec3(1.10,.80,.76),vec3(.52,.24,.20),dk);cavity=1.-.6*dk;}   // the folds of the ear
     if(lipin){alb=mix(alb*vec3(.80,.40,.38),vec3(.020,.006,.005),smoothstep(0.,.45,vT.y/65535.));rough=.55;cavity=.35;}
     if(vL.y>1.505&&vL.x<-.02&&!lipin){vec2 q=vec2(abs(vL.z),vL.y);float asym=sign(vL.z)*.0004;
       // Warmer over the nose, cheeks and ears, where the blood is near the surface.
-      alb=mix(alb,alb*vec3(1.13,.80,.74),(.36*exp(-dot(q-vec2(.047,1.622),q-vec2(.047,1.622))*1500.)+.60*exp(-dot(q-vec2(0.,1.616),q-vec2(0.,1.616))*1900.)));
-      vec2 e=q-vec2(.0318,1.6510);alb*=mix(vec3(1.),vec3(.80,.70,.68),.85*exp(-dot(e,e)*3000.));   // thin skin over the lids, with the blood close under it
+      vec2 e=q-vec2(.0318,1.6510),ch_=q-vec2(.047,1.620),no_=q-vec2(0.,1.613),cn=q-vec2(0.,1.542),bg=q-vec2(.0318,1.6370);float lid_=exp(-dot(e,e)*4400.);
+      blood+=.0036*exp(-dot(ch_,ch_)*1300.)+.0056*exp(-dot(no_,no_)*3600.)+.0034*exp(-dot(cn,cn)*4400.)+.0062*lid_-.0016*smoothstep(1.676,1.705,vL.y);much+=.21*lid_+.11*exp(-dot(bg,bg)*8200.);
       // Brows of single hairs, thick inside and thin outside.
       vec2 w=q-vec2(.0325,1.6705);float bx=w.x/.0215,arc=w.y+w.x*w.x*7.-w.x*.05;float strand=n12(vec2((w.x*.75+w.y*1.1)*2300.,(w.y-w.x*.35)*240.));
       float brow=smoothstep(.0050-.0024*bx,.0010,abs(arc))*smoothstep(1.05,.75,abs(bx))*smoothstep(.22,.55,strand);alb=mix(alb,alb*.20,brow*mix(.22,.75,smoothstep(.9,2.6,dist)));
       // Lips: colour with a soft border, fine creases, a dark line between.
-      vec2 l=q-vec2(0.,1.5869+q.x*q.x*2.6);float bow=.0052*(1.-pow(l.x/.0245,2.))-.0016*exp(-pow(l.x/.0040,2.));float lipu=smoothstep(.0014,-.0010,l.y-bow)*step(0.,l.y),lipl=smoothstep(.0016,-.0012,-l.y-.0076*(1.-pow(l.x/.0225,2.)))*step(l.y,0.);float lip=max(lipu,lipl)*step(l.x,.0245);
-      float crs=n12(vec2(q.x*sign(vL.z)*1500.+sin(q.y*700.)*.4,q.y*120.)),pout=smoothstep(.0,.55,lip);alb=mix(alb,alb*vec3(.84,.43,.41)*(.84+.30*crs),lip*.88);rough=mix(rough,.27+.16*crs,pout);N=bump(N,-(1.-smoothstep(.10,.42,crs))*.00016*pout,near);
+      vec2 l=q-vec2(0.,1.5869+q.x*q.x*2.6);float bow=.0052*(1.-pow(l.x/.0266,2.))-.0016*exp(-pow(l.x/.0040,2.));float lipu=smoothstep(.0014,-.0010,l.y-bow)*step(0.,l.y),lipl=smoothstep(.0016,-.0012,-l.y-.0076*(1.-pow(l.x/.0258,2.)))*step(l.y,0.);float lip=max(lipu,lipl)*step(l.x,.0266);
+      float crs=n12(vec2(q.x*sign(vL.z)*1500.+sin(q.y*700.)*.4,q.y*120.)),pout=smoothstep(.0,.55,lip);blood+=.0250*lip;much-=.43*lip;alb*=mix(vec3(1.),vec3(1.,.94,.94)*(.88+.24*crs),lip);rough=mix(rough,.27+.16*crs,pout);N=bump(N,-(1.-smoothstep(.10,.42,crs))*.00016*pout,near);
       alb*=1.-.22*exp(-pow((q.x-.0225-(1.612-q.y)*.33)/.0022,2.))*smoothstep(1.585,1.595,q.y)*smoothstep(1.616,1.606,q.y);
       // Lines: the ones years leave, and the ones a muscle folds as it pulls. Each is wavy, and stops short on one side.
       float wob=(n12(vec2(vL.z*70.,vL.y*30.))-.5)*.0042,az=abs(vL.z),h=0.;
@@ -544,10 +549,12 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
       h+=.7*exp(-pow((az-.0275-(1.580-vL.y)*.18)/.0012,2.))*smoothstep(1.553,1.562,vL.y)*smoothstep(1.584,1.577,vL.y)*old;
       h=min(h,1.2)*(1.-smoothstep(.0012,.0040,px));alb*=1.-vec3(.20,.27,.28)*h;N=bump(N,-h*.00055,1.);cavity*=1.-.30*h;
       weathered(vC,near,alb);
-      if(front&&vL.y>1.560&&vL.y<1.615&&vL.x<-.050&&abs(vL.z)<.046){alb=vec3(.045,.013,.011);cavity=.25;rough=.6;}   // a cheek or a lip seen from within the mouth is dark and wet, not skin
+      if(front&&vL.y>1.560&&vL.y<1.615&&vL.x<-.050&&abs(vL.z)<.046){alb=vec3(.045,.013,.011);cavity=.25;rough=.6;hide=1.;}   // a cheek or a lip seen from within the mouth is dark and wet, not skin
       }
-    else if(vL.y<1.0&&!lipin){ // hands: knuckles and nails
+    else if(vL.y<1.0&&!lipin){blood+=.0034; // hands: knuckles and nails
       alb*=mix(1.,.86+.2*n12(vL.xy*vec2(120.,330.)),near);}
+    // How much blood and pigment there is here, against this person's usual: the colour follows from that.
+    {float mel=clamp(-log(max(vC.g,.004)/flesh(0.,.006).g)/8.89,.004,.46);vec3 is=flesh(mel*much,clamp(blood,.001,.047))/flesh(mel,.006);if(!lipin)alb*=mix(is,vec3(1.),hide);}
   }else if(vM==21){ // hair
     float r;gCov=hairCov(vT,vC,fwidth(vT.x)*hairs(vT.x),r);if(gCov<.06)discard;float seed=dot(vC,vec3(311.,173.,97.)),lk=h11(floor(seed*7.));
     // Strand by strand a little lighter or darker, a warmer lock here and there, bleached towards the ends by sun and salt.
