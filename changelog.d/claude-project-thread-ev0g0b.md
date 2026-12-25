@@ -8,3 +8,4 @@
   General Post Office, the Old Treasury, the State Library's front, Government House and the Royal Arcade are outlines: almost no size of them was found published.
   People boarding are now checked against how far real hips and knees bend. The Hawkei,
   the Chinook and the PC-21 pass too. Whoever gets in has the head, neck, hands and hair of Keel's newer people.
+  The crews on the warships' decks are those people from head to foot.

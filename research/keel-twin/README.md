@@ -26,7 +26,8 @@ To add a twin of your own, start with [MAKING-A-TWIN.md](MAKING-A-TWIN.md): the 
 | `yard/yard` | A ship described as a short list of parts: houses, bridges, masts, funnels, decks, cranes, numbers. The library lays the plating, both sides, windows, doors, rails and boot top |
 | `water/sea` | Open water for any vessel, by wind speed. #1219's sea carried from its C host and shaders into Capstan |
 | `yard/fittings` | Doors, ladders, louvres, lockers, hose stations, cable trays, liferafts, aerials, bitts, scuppers, draught marks and the ensign, put on every ship without asking |
-| `yard/crew` | #1219's people aboard, posed by its own bones; spray thrown from the bow; pitch and heel |
+| `yard/crew` | Somebody posed by #1219's bones; spray thrown from the bow; pitch and heel |
+| `yard/aboard` | A ship's crew on deck: the eight people that Keel's athletes made, in plain working dress |
 | `render/tree`, `render/path` | **The reference renderer.** Follows light as it bounces: sun, sky, plate to plate, ship to sea and back |
 | `yard/loft` | Smooth bodies through a few ribs, for anything faired: curves that never overshoot, blended skins, wings and fins from their taper, swellings |
 | `render/coats` | Paint laid out on plan, side and underside drawings, that stays on the skin as she turns; clear shells that light goes through; hot metal |
@@ -597,7 +598,11 @@ Somebody opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, 
 
 ![Into the Hawkei](images/hawkei-getting-in.jpg)
 
-**Who they are.** Head, neck and hands are those of the people of [Keel's athletes](../keel-athletes/README.md), each with a face, skin and marks of their own. That library and this one are together too big for one program, so `people/written_down NUMBER FINE` makes somebody once and writes `person.csv`; put beside the film, it is read by `land/somebody` and carried by the boarding's bones. The rest is under the uniform, and there the body is still #1219's, which the cloth is hung on and the checks of reach and touching were made with. Her hair is that library's, one strand in eight and each drawn wider, put up in a bun that shows below a hat or helmet. Not done yet: fingers that close on what they hold, the body under the uniform, and the crews standing on the warships' decks (`navy/ships`), which are the older figures.
+**Who they are.** Head, neck and hands are those of the people of [Keel's athletes](../keel-athletes/README.md), each with a face, skin and marks of their own. That library and this one are together too big for one program, so `people/written_down NUMBER FINE` makes somebody once and writes `person.csv`; put beside the film, it is read by `land/somebody` and carried by the boarding's bones. The rest is under the uniform, and there the body is still #1219's, which the cloth is hung on and the checks of reach and touching were made with. Her hair is that library's, one strand in eight and each drawn wider, put up in a bun that shows below a hat or helmet. Not done yet: fingers that close on what they hold, and the body under the uniform. The boardings are still worked out for the sizes of those older bodies (`boarder` in `land/boarding`): at the sizes that the crew's new bodies have, 18 of their 455 checks fail, so moving the uniforms over means working the boardings out again.
+
+**The crews on the warships' decks** are the newer people from head to foot. `research/keel-k7/tools/crew_down.sh` makes the eight of them, in about three minutes; copy `crew0.csv` to `crew7.csv` from its `build/people` to where `photo` is run. Without them the decks are empty, and it says so. Dressing them takes one to three minutes a picture. `photo` view 3 stands close to them. Not right yet: a sliver of skin shows through a sleeve under a raised arm.
+
+![The crew on an Anzac class frigate's foredeck](images/anzac-crew.jpg)
 
 | | What opens | How they get in |
 |---|---|---|
