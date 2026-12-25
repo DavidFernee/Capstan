@@ -377,6 +377,10 @@ A train's outline is run along all 525 tracks beside platforms and touches nothi
 
 **New in the libraries:** `rail/stock` makes a carriage from a table, `rail/way` lays track and wires, `rail/halt` makes a station from one line. In the renderer, a lamp now gives light, stainless steel is a material, rays are aimed at lamps underground, and the grain is taken out of what lies *behind* clear glass. Before that last change a whole pane was smoothed as one surface, and a train behind the screens at Town Hall could not be seen.
 
+![The X'Trapolis 100 at Flinders Street](images/rail-flinders-xt100.jpg)
+
+![The same, from the track](images/rail-flinders-evening.jpg)
+
 **The X'Trapolis 100 is the one train redrawn from a photograph.** Its lacquer mirrors what stands about it and its panels are not quite flat; brake dust lies on it, thickest low down; its glass is tinted; and it stands on ballast laid stone by stone. The other four have the new paint only.
 
 **The film.** `programs/reel.cap` traces a picture every 0.6 to 1.5 seconds of ten shots, with how far off everything in it is. `programs/reel.c` makes the frames between by carrying those points to where the camera and the train have gone; so reflections are slightly out of place in between, and only the traced pictures are exact. `film.sh` does the whole.
