@@ -86,6 +86,10 @@ Outward shape and ordinary level flight only, from published figures; [SCOPE.md]
 
 Grown from breed, age and size: see [HORSES.md](HORSES.md).
 
+## Camels
+
+Dromedaries and Bactrians, on their feet or on their knees: see [CAMELS.md](CAMELS.md).
+
 ## The twin on trial
 
 ![Estimate against truth](images/twin.jpg)

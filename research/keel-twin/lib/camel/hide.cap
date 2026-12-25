@@ -1,0 +1,146 @@
+// Keel library: camel/hide. Muscle, hump, pad, eye and hair hung on a posed camel, and the skin laid over them.
+//
+//   CamelPortrait p=camel_bodied(camel,stance,cell,locks,roots);       cell: size of the skin's pieces, mm; 12 for a portrait, 45 for one of a string
+//
+// Drawn from general knowledge and by eye, and altered until the lengths and girths of surveyed camels came out (camel_checks). No vet has seen it.
+const int K_TRUNK=1;const int K_HUMP=2;const int K_UPPER=3;const int K_FOREARM=4;const int K_CANNON=5;const int K_FOOT=6;const int K_HEAD=7;const int K_EAR=8;const int K_NECK=9;const int K_GASKIN=10;const int K_LID=11;const int K_PAD=12;const int K_SOLE=13;const int K_NAIL=14;const int K_LIP=15;const int K_TAIL=16;
+struct Carver { Flesh f;Stance s;Camel c;int t;int wide;int deep;int b;int l;int h;
+    // Between two places on the trunk.
+    void on(int x0,int y0,int z0,int x1,int y1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){int w=self.t*self.wide/1000;int d=self.t*self.deep/1000;self.f.bar_fine(0,self.s.body(x0,y0,z0),self.s.body(x1,y1,z1),wa*w*F/1000,wb*w*F/1000,ha*d*F/1000,hb*d*F/1000,melt*self.t/1000,tag);}
+    void twice(int x0,int y0,int z0,int x1,int y1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){for(int q=-1;q<2;q+=2){self.on(x0,y0,z0*q,x1,y1,z1*q,wa,wb,ha,hb,melt,tag);}}
+    void limb(int g,P3 p,P3 q,int wa,int wb,int ha,int hb,int k,int melt,int tag){self.f.bar_fine(g,p,q,wa*k*F/1000,wb*k*F/1000,ha*k*F/1000,hb*k*F/1000,m_max(melt*k/1000,3),tag+g*100);}
+    void skull(int a0,int d0,int z0,int a1,int d1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){int k=self.h;self.f.bar_fine(0,self.s.face(a0,d0,z0),self.s.face(a1,d1,z1),wa*k*F/1000,wb*k*F/1000,ha*k*F/1000,hb*k*F/1000,m_max(melt*k/1000,2),tag);}
+    void pair(int a0,int d0,int z0,int a1,int d1,int z1,int wa,int wb,int ha,int hb,int melt,int tag){for(int q=-1;q<2;q+=2){self.skull(a0,d0,z0*q,a1,d1,z1*q,wa,wb,ha,hb,melt,tag);}}
+    void socket(int a0,int d0,int z0,int a1,int d1,int z1,int wa,int wb,int ha,int hb,int melt){int k=self.h;for(int q=-1;q<2;q+=2){self.f.hollow(self.s.face(a0,d0,z0*q),self.s.face(a1,d1,z1*q),m_max(wa*k/1000,2),m_max(wb*k/1000,2),m_max(ha*k/1000,2),m_max(hb*k/1000,2),m_max(melt*k/1000,2));}}
+}
+export Flesh camel_fleshed(Camel c,Stance s,Roots root){Carver v=new Carver{f:flesh(root),s:s,c:c,t:c.trunk,wide:c.kind.wide,deep:c.kind.deep,b:c.bone,l:(c.leg+c.trunk)/2,h:c.head};
+    barrel_(v);humps_(v);throat_(v);visage_(v);for(int i=0;i<4;i+=1){if(i<LH){foreleg_(v,s.legs[i],i);}else{hindleg_(v,s.legs[i],i);}}return v.f;}
+void barrel_(Carver v){int br=v.s.how.breath*8/1000;int g=v.s.how.gaunt;int up=g*46/1000;
+    // Deep and narrow behind the shoulder, widest at the last ribs, and drawn up hard to a small waist: a camel has no fold of skin from flank to thigh.
+    v.on(-540,1400,0,-330,1402,0,126,150,262,380,70,K_TRUNK);v.on(-330,1402,0,-60,1424,0,150,222+br,380,358,90,K_TRUNK);v.on(-60,1424,0,150,1462+up/2,0,222+br,242+br-g*22/1000,358,300-up/2,100,K_TRUNK);v.on(150,1462+up/2,0,340,1520+up/2,0,242+br-g*22/1000,176-g*20/1000,300-up/2,212-up/3,100,K_TRUNK);
+    v.on(340,1520+up/2,0,560,1530,0,176-g*20/1000,150,212-up/3,196,80,K_TRUNK);
+    // Withers, back and loin; the croup is short and falls away to the tail.
+    v.on(-480,1660,0,-350,1738,0,52,56,84,72,110,K_TRUNK);v.on(-350,1738,0,-120,1736,0,56,86,72,76,120,K_TRUNK);v.on(-120,1736,0,330,1716,0,86,92,76,72,140,K_TRUNK);v.on(330,1716,0,520,1690,0,92,80,72,78,120,K_TRUNK);v.on(520,1690,0,730,1530,0,76,40,80,64,90,K_TRUNK);
+    v.twice(350,1640,116,430,1610,122,44,54,60,90,110,K_TRUNK);                                                   // the point of the hip
+    v.twice(400,1580,92,610,1500,80,84,66,150,132,110,K_TRUNK);v.twice(600,1510,78,716,1420,64,62,46,112,72,90,K_TRUNK);      // the quarters, small and high
+    v.on(-420,1012,0,-250,1006,0,84,76,34,30,34,K_PAD);                                                            // the pad under the breast, on which it lies
+    v.twice(-600,1330,56,-520,1130,66,82,74,128,92,100,K_TRUNK);v.on(-560,1150,0,-420,1050,0,92,96,100,64,90,K_TRUNK);
+    if(g>200){v.f.hollow(v.s.body(380,1560,300),v.s.body(300,1420,300),60+g*30/1000,60+g*30/1000,70+g*30/1000,80+g*30/1000,120);v.f.hollow(v.s.body(380,1560,-300),v.s.body(300,1420,-300),60+g*30/1000,60+g*30/1000,70+g*30/1000,80+g*30/1000,120);}
+    // The tail: a thin rope with a tuft, half a metre long.
+    P3 a=v.s.body(748,1520,0);P3 e=tail_end(v.s);P3 m=p_mix(a,e,1,2);m.x+=22*v.t/1000;v.limb(0,a,m,26,17,30,19,v.t,30,K_TAIL);v.limb(0,m,e,17,11,19,12,v.t,12,K_TAIL);}
+export P3 tail_end(Stance s){P3 a=s.body(748,1520,0);int l=535*s.c.trunk/1000;int q=s.how.tail;int out_=60+m_abs(q)*30/1000;if(s.down>0){out_+=s.down*200/1000;l=l*(1000-s.down*250/1000)/1000;}int y=m_max(a.y-l,14);return p3(a.x+out_*s.c.trunk/1000,y,a.z+q*160/1000);}
+// The hump is fat on the back, not a bend in it. A dromedary's sinks as the fat goes; a Bactrian's two lean over and fall to the side.
+void humps_(Carver v){Camel c=v.c;int f=c.fat*c.growth.hump/1000;int k=c.kind.hump;if(f<40){return;}int sunk=m_max(320-f,0)/3;
+    if(!c.kind.two){int y=1742-sunk;int r=k*(120+f*106/100)/1000;int w=(500+f/2)*m_min(f,260)/260;
+        v.on(-268,y-50,0,392,y-62,0,122*w/1000,116*w/1000,86*r/1000,84*r/1000,180,K_HUMP);v.on(-208,y+28*r/1000,0,300,y+8*r/1000,0,126*w/1000,118*w/1000,98*r/1000,94*r/1000,200,K_HUMP);
+        v.on(-164,y+116*r/1000,0,212,y+96*r/1000,0,112*w/1000,106*w/1000,108*r/1000,104*r/1000,190,K_HUMP);v.on(-86,y+212*r/1000,0,112,y+204*r/1000,0,86*w/1000,82*w/1000,112*r/1000,108*r/1000,170,K_HUMP);v.on(-14,y+296*r/1000,0,44,y+290*r/1000,0,56*w/1000,54*w/1000,88*r/1000,86*r/1000,120,K_HUMP);return;}
+    int fall=m_clamp((560-f)*2,0,1000);for(int q=0;q<2;q+=1){int x=-214;int tall=470*k/1000;int side=1;if(q==1){x=372;tall=372*k/1000;side=-1;}int y=1744-sunk/2;if(q==1){y-=26;}int r=(420+f*58/100);int h=tall*r/1000;int top=h*(1000-fall*55/100)/1000;int over=side*fall*235/1000;
+        v.on(x-84,y-18,0,x+92,y-24,0,112,112,74,78,130,K_HUMP);v.on(x-58,y+top*26/100,over*2/10,x+70,y+top*24/100,over*2/10,104*r/1000,102*r/1000,h*29/100,h*28/100,120,K_HUMP);
+        v.on(x-30,y+top*(56-fall*16/1000)/100,over*6/10,x+44,y+top*(55-fall*16/1000)/100,over*6/10,80*r/1000,78*r/1000,h*27/100,h*26/100,100,K_HUMP);v.on(x-8,y+top*(80-fall*46/1000)/100,over,x+26,y+top*(79-fall*46/1000)/100,over,(52+fall*24/1000)*r/1000,(50+fall*24/1000)*r/1000,h*22/100,h*21/100,70,K_HUMP);}}
+void throat_(Carver v){Stance s=v.s;int n=v.c.neck;int k=v.c.kind.thick;List<int> at_=nums("0 3 6 9 12 14 16 ");List<int> w=nums("124 98 86 80 73 68 62 ");List<int> d=nums("212 158 132 121 108 98 84 ");
+    for(int i=0;i<6;i+=1){int k0=k-(k-1000)*at_[i]/20;int k1=k-(k-1000)*at_[i+1]/20;v.f.bar_fine(0,s.neck[at_[i]],s.neck[at_[i+1]],F*w[i]*n/1000*k0/1000,F*w[i+1]*n/1000*k1/1000,F*d[i]*n/1000*k0/1000,F*d[i+1]*n/1000*k1/1000,70*n/1000,K_NECK);}
+    // From the withers along the top of the neck, and from the breast into its under side.
+    P3 a=s.body(-450,1690,0);P3 b=p_mix(s.neck[4],s.neck[5],1,2);b.y+=58*n/1000;v.f.bar_fine(0,a,b,F*52*n/1000,F*44*n/1000,F*92*n/1000,F*60*n/1000,120*n/1000,K_NECK);
+    a=s.body(-590,1240,0);b=s.neck[3];b.y-=46*n/1000;v.f.bar_fine(0,a,b,F*84*n/1000,F*56*n/1000,F*96*n/1000,F*74*n/1000,120*n/1000,K_NECK);}
+void visage_(Carver v){int ja=v.s.how.jaw*24/1000;int gr=v.s.how.grind*13/1000;
+    v.skull(16,20,0,110,12,0,50,62,58,58,24,K_HEAD);v.skull(96,2,0,176,14,0,56,55,44,44,26,K_HEAD);                              // brain case and brow
+    v.skull(170,26,0,300,56,0,52,38,48,42,30,K_HEAD);v.skull(300,54,0,424,80,0,38,45,43,46,26,K_HEAD);v.skull(330,34,0,404,46,0,26,30,26,28,34,K_HEAD);                           // the long nose, a little arched
+    v.pair(112,-14,50,182,-4,55,18,16,20,15,26,K_HEAD);                                                                          // the shelf over the eye
+    v.pair(170,54,46,290,82,30,15,12,20,16,28,K_HEAD);                                                                           // the cheek bone
+    v.pair(70,84,34,190,104,34,27,24,66,48,34,K_HEAD);v.pair(190,112+ja/3,30,330,122+ja*7/10,20,20,16,36,24,26,K_HEAD);          // cheek and jaw
+    v.skull(300,124+ja*7/10,gr/2,430,140+ja,gr,27,30,24,20,20,K_HEAD);
+    v.skull(400,84,0,456,98,0,47,44,47,42,20,K_HEAD);v.pair(450,106,17,484,131,15,28,21,38,27,16,K_LIP);                          // the split upper lip, which hangs
+    v.skull(420,150+ja,gr,462,168+ja,gr,31,25,22,17,14,K_LIP);
+    v.skull(40,80,0,130,120,0,44,36,58,38,34,K_HEAD);
+    int sl=10-v.s.how.slit*7/1000;v.pair(414,58,34,452,76,29,11,11,14,13,10,K_HEAD);v.socket(424,66,48,446,80,42,14,14,sl,sl,4);   // nostrils: slits that shut against sand
+    v.socket(484,104,0,494,146,0,4,4,8,8,6);v.socket(400,128+ja/3,44,474,153+ja/2,32,30,30,2+ja/7,3+ja/4,5);                        // the split, and the line of the mouth
+    v.socket(140,20,92,160,20,92,29,29,16,15,5);
+    int lid=v.s.how.lid;v.pair(142,18,56,158,20,57,27,27,30,30,14,K_LID);v.pair(124,6,74,146,-4+lid*22/1000,79+lid*5/1000,7,8,7,7+lid*9/1000,10,K_LID);v.pair(146,-4+lid*22/1000,79+lid*5/1000,172,2+lid*22/1000,74+lid*5/1000,8,7,7+lid*9/1000,6,10,K_LID);v.pair(126,36,72,170,38,70,5,5,6,6,10,K_LID);
+    // Small round ears, set far back.
+    int e=v.s.how.ear;for(int q=-1;q<2;q+=2){int back=-10-e*48/1000;P3 a=v.s.face(14,-16,40*q);P3 b=v.s.face(8+back/2,-50,60*q);P3 d=v.s.face(2+back,-82+e*20/1000,69*q);int k=v.h;v.f.bar(0,a,b,17*k/1000,25*k/1000,17*k/1000,24*k/1000,9,K_EAR);v.f.bar(0,b,d,25*k/1000,13*k/1000,24*k/1000,13*k/1000,9,K_EAR);P3 o=v.s.face(17+back/2,-48,72*q);P3 u=v.s.face(back+13,-74+e*20/1000,79*q);v.f.hollow(o,u,17*k/1000,8*k/1000,15*k/1000,7*k/1000,5);}}
+int camel_side_(int foot){if(foot==RF||foot==RH){return -1;}return 1;}
+// A place part way down a bone, pushed forward (+) or back (-) of it by off, and out by out_.
+P3 bone_at_(P3 a,P3 b,int f,int off,int out_){int dx=b.x-a.x;int dy=b.y-a.y;int l=m_max(m_isqrt(dx*dx+dy*dy),1);return p3(a.x+dx*f/1000+dy*off/l,a.y+dy*f/1000-dx*off/l,a.z+(b.z-a.z)*f/1000+out_);}
+void foreleg_(Carver v,Limb l,int foot){int g=foot+1;int z=camel_side_(foot);int t=v.t;int m=v.l;int b=v.b;
+    v.limb(0,bone_at_(l.root,l.s,60,0,0),bone_at_(l.root,l.s,960,-10*t/1000,-14*z),34,50,78,76,t,100,K_UPPER);                       // the blade
+    v.limb(0,bone_at_(l.root,l.s,380,-130*t/1000,14*z),bone_at_(l.s,l.a,860,0,0),46,42,120,66,t,70,K_UPPER);                        // the muscle that fills the angle behind it
+    v.limb(0,bone_at_(l.s,l.a,40,0,-10*z),bone_at_(l.s,l.a,820,0,0),50,48,66,72,t,80,K_UPPER);
+    v.limb(0,bone_at_(l.s,l.a,960,-34*t/1000,0),bone_at_(l.s,l.a,1090,-46*t/1000,0),28,24,40,30,m,26,K_UPPER);                       // the elbow, with its own pad
+    v.limb(g,bone_at_(l.a,l.b,-60,4,0),bone_at_(l.a,l.b,480,8*m/1000,0),50,40,80,52,m,40,K_FOREARM);v.limb(g,bone_at_(l.a,l.b,400,4,0),bone_at_(l.a,l.b,960,0,0),39,37,48,40,(m+b)/2,24,K_FOREARM);
+    // The knee is a great flat joint, padded in front, where it kneels.
+    v.limb(g,bone_at_(l.a,l.b,915,0,0),bone_at_(l.b,l.c,70,0,0),46,47,47,46,b,24,K_CANNON);v.limb(g,bone_at_(l.a,l.b,930,26*b/1000,0),bone_at_(l.b,l.c,70,24*b/1000,0),35,33,27,26,b,14,K_PAD);
+    cannon_(v,l,g,b,30,32);sole_of_(v,l,g,1000);}
+void hindleg_(Carver v,Limb l,int foot){int g=foot+1;int z=camel_side_(foot);int t=v.t;int m=v.l;int b=v.b;
+    v.limb(0,bone_at_(l.root,l.a,40,-40*t/1000,2*z),bone_at_(l.root,l.a,820,-4,-22*z),70,50,150,84,t,60,K_UPPER);                    // the thigh, long, slight and clear of the belly
+    v.limb(0,bone_at_(l.root,l.a,250,-120*t/1000,0),bone_at_(l.a,l.b,250,-34*m/1000,-8*z),48,36,96,44,t,56,K_UPPER);
+    v.limb(0,bone_at_(l.root,l.a,900,0,-10*z),bone_at_(l.a,l.b,80,0,-6*z),42,42,58,56,m,44,K_UPPER);v.limb(0,bone_at_(l.root,l.a,1000,40*m/1000,0),bone_at_(l.a,l.b,60,36*m/1000,0),25,23,20,18,m,14,K_PAD);     // the stifle and its pad
+    v.limb(g,bone_at_(l.a,l.b,20,0,-4*z),bone_at_(l.a,l.b,560,-4*m/1000,0),46,35,72,46,m,36,K_GASKIN);v.limb(g,bone_at_(l.a,l.b,480,-4*m/1000,0),bone_at_(l.a,l.b,970,0,0),34,33,42,36,(m+b)/2,24,K_GASKIN);
+    P3 p=bone_at_(l.b,l.c,-110,-52*b/1000,0);v.limb(g,bone_at_(l.a,l.b,560,-40*m/1000,0),p,11,12,14,15,b,16,K_GASKIN);                // the string to the point of the hock
+    v.limb(g,bone_at_(l.a,l.b,930,0,0),bone_at_(l.b,l.c,130,-6*b/1000,0),39,37,46,42,b,24,K_CANNON);v.limb(g,p,bone_at_(l.b,l.c,200,-22*b/1000,0),18,16,24,18,b,18,K_CANNON);
+    cannon_(v,l,g,b,27,32);sole_of_(v,l,g,850);}
+void cannon_(Carver v,Limb l,int g,int b,int w,int deep){
+    v.limb(g,bone_at_(l.b,l.c,60,4*b/1000,0),bone_at_(l.b,l.c,940,2*b/1000,0),w,w,deep-4,deep-5,b,14,K_CANNON);v.limb(g,bone_at_(l.b,l.c,90,-20*b/1000,0),bone_at_(l.b,l.c,930,-20*b/1000,0),16,18,17,18,b,12,K_CANNON);
+    v.limb(g,bone_at_(l.b,l.c,940,0,0),bone_at_(l.b,l.c,1030,0,0),41,42,38,37,b,20,K_FOOT);}                                        // the fetlock, where the two toes part
+// The foot: two toes side by side in one broad soft cushion, each with a small nail. It spreads as weight comes on it.
+void sole_of_(Carver v,Limb l,int g,int size){int k=v.b*size/1000;int up=l.tip;int spread=1000;if(l.down){spread=1040;}bool folded=v.s.down>0&&g<3;
+
+    // Ways along the sole, from toe to heel, and up out of it.
+    int cx=cos_fine(up);int cy=sin_fine(up);if(folded){int q=descent(v.s.down).knees;int a=blend(0,deg(180),q*65536/1000);cx=cos_fine(a);cy=sin_fine(a);if(cy<0){cy=-cy;}}
+    for(int q=-1;q<2;q+=2){int z=40*q*k/1000*spread/1000;
+        P3 h=p3(l.toe.x+(148*cx-33*cy)*k/16384000,l.toe.y+(148*cy+33*cx)*k/16384000,l.toe.z+z*9/10);P3 t=p3(l.toe.x+(28*cx-31*cy)*k/16384000,l.toe.y+(28*cy+31*cx)*k/16384000,l.toe.z+z);if(folded){h.y=m_max(h.y,30);t.y=m_max(t.y,30);}
+        v.limb(g,h,t,47*spread/1000,44*spread/1000,34,32,k,34,K_SOLE);P3 r=p3(l.c.x,l.c.y,l.c.z+20*q*k/1000);v.limb(g,r,p3((h.x+t.x*2)/3+20*cx*k/16384000-16*cy*k/16384000,(h.y+t.y*2)/3+20*cy*k/16384000+16*cx*k/16384000,l.toe.z+z*9/10),31,38,35,38,k,34,K_FOOT);
+        P3 n=p3(t.x-(22*cx+8*cy)*k/16384000,t.y-(22*cy-8*cx)*k/16384000,t.z);v.limb(g,n,p3(n.x-(10*cx)*k/16384000,n.y-10*cy*k/16384000,n.z),16,12,13,9,k,5,K_NAIL);}
+}
+// ---- the coat ----
+void camel_coloured_(Scene s,Skin k,Camel c,Stance b){CamelCoat t=c.coat;int calf=m_max(1000-c.growth.hump,0);int sweat=b.how.sweat;
+    for(int i=0;i<k.tags.len();i+=1){int v=k.first+i;int tag=k.tags[i]%100;int leg=k.tags[i]/100-1;P3 p=p3(s.pos[v*3],s.pos[v*3+1],s.pos[v*3+2]);int nx=s.nor[v*3];int ny=s.nor[v*3+1];int nz=s.nor[v*3+2];int rgb=t.body;P3 q=b.on_pattern(p);int fine=drift(q.x*2+q.z,q.y*2-q.z,90)-500;
+        P3 flow=p3(12000,-9000,0);P3 rest=q;int region=0;
+        if(tag==K_TRUNK||tag==K_UPPER||tag==K_HUMP||tag==K_TAIL){rgb=mixed(rgb,t.under,m_clamp((1260-q.y)*3-ny/20,0,1000)*7/10);rgb=mixed(rgb,t.dark,m_clamp((q.y-1640)*3+drift(q.x,q.y,160)-500,0,1000)*6/10);if(tag==K_HUMP){rgb=mixed(rgb,t.tuft,m_clamp((q.y-1900)*3+fine,0,800));}flow=p3(9000,-13000,0);if(tag==K_TAIL){rgb=mixed(rgb,t.tuft,600);}}
+        if(tag==K_NECK){int f=b.share(p);P3 a=b.neck[m_clamp(f*NECKS/4096,0,NECKS-1)];P3 e=b.neck[m_clamp(f*NECKS/4096,0,NECKS-1)+1];flow=p3((a.x-e.x)*64,(a.y-e.y)*64-3000,0);rgb=mixed(rgb,t.under,m_clamp(500-m_abs(nz)/30,0,500)*3/10);int d=(p.x-a.x)*(a.y-e.y)-(p.y-a.y)*(a.x-e.x);if(d>0){rgb=mixed(rgb,t.tuft,m_clamp(d/400-60,0,300));}rgb=mixed(rgb,t.dark,m_clamp((ny-9000)/12,0,500));}
+        if(leg>=0){Limb l=b.legs[leg];P3 a=l.a;P3 e=l.b;if(tag==K_CANNON||tag==K_FOOT){a=l.b;e=l.c;}flow=p3((e.x-a.x)*64,(e.y-a.y)*64,0);rgb=mixed(rgb,t.under,m_clamp((800-p.y),0,700)*7/10);region=1;rest=p3((p.y+600*leg)%4000,p.x-e.x,p.z);
+            if(tag==K_SOLE){rgb=mixed(t.skin,0x8A7050,520+fine/3);}if(tag==K_NAIL){rgb=0x2A241F;}if(tag==K_FOOT){rgb=mixed(rgb,t.skin,m_clamp((70-p.y)*8,0,450));}}
+        if(tag==K_PAD){rgb=mixed(t.skin,0x6E5A48,450+fine/2);}
+        if(tag==K_HEAD||tag==K_LIP||tag==K_EAR||tag==K_LID){flow=p3(12000,1500,0);P3 o=b.neck[NECKS];int dx=p.x-o.x;int dy=p.y-o.y;int co=cos_fine(b.nose);int si=sin_fine(b.nose);int along=(-dx*co-dy*si)/16384*1000/m_max(c.head,1)+12;int below=(dx*si-dy*co)/16384*1000/m_max(c.head,1)+38;
+            rgb=mixed(rgb,t.under,m_clamp(along-170,0,300)*2);if(tag==K_LIP){rgb=mixed(rgb,t.skin,220);}int ex=along-150;int ey=below-18;int far=m_isqrt(ex*ex+ey*ey*3/2);if(tag==K_LID||(far<44&&m_abs(p.z-o.z)>40)){rgb=mixed(rgb,t.skin,m_clamp((46-far)*34,0,760));}
+            if(along>416&&along<456&&below>58&&below<88&&m_abs(p.z-o.z)*1000/m_max(c.head,1)>24){int w=m_abs((below-73)*3-(along-435));rgb=mixed(rgb,0x14100D,m_clamp(900-w*40,0,900));}
+            int seam=m_abs(below-(130+(along-404)*24/70));if(along>330&&seam<5){rgb=mixed(rgb,0x14100D,(5-seam)*150);}if(tag==K_EAR){rgb=mixed(rgb,t.tuft,300);}if(along<70&&below<20){rgb=mixed(rgb,t.tuft,500);}region=1;rest=p3(along*2,below*2,p.z);}
+        // Sun and rain bleach it in patches; dust lies thickest low down; sweat darkens it a little and dries at once.
+        rgb=mixed(rgb,t.under,m_clamp(drift(q.x+4000,q.y+q.z,240)-520,0,400)*5/10);if(calf>300){rgb=mixed(rgb,t.under,calf*3/10);}if(sweat>0&&(tag==K_NECK||tag==K_UPPER||tag==K_TRUNK)){rgb=mixed(rgb,0x120C08,m_clamp(sweat*3/10+fine/4,0,350));}
+        rgb=mixed(rgb,0x8A7050,m_clamp((500-p.y)*5/10,0,260));rgb=mixed(rgb,0,m_clamp(50-fine/7,0,130));if(b.how.gaunt>0&&tag==K_TRUNK){int ex=(q.x+40)*1000/270;int ey=(q.y-1440)*1000/250;int in_=m_clamp(1000-(ex*ex+ey*ey)/1000,0,1000);if(in_>0){int rib=m_sin(((q.x+q.y/4+(q.y-1440)*(q.y-1440)/900)*58)&4095);rgb=mixed(rgb,t.dark,m_max(rib,0)*b.how.gaunt/16384*in_/1000*45/100);}}
+        s.col[v]=tint(HIDE,rgb);if(tag==K_NAIL||tag==K_SOLE||tag==K_PAD){s.col[v]=tint(HORN,rgb);}s.tex[v]=lie(region,rest,p_unit(p3(flow.x+nx/9,flow.y+ny/9,flow.z+nz/9)));}
+}
+// The long hair. Published for Bactrians (staple, mm): hump 132, neck 104, shoulder 84, side 54, thigh 31. A dromedary in its summer coat keeps it on
+// the hump, the crown, the throat and the shoulder; how much of it, wool says.
+int length_of_(int tag,P3 q,int ny){if(tag==K_HUMP){return 132;}if(tag==K_NECK){return 104;}if(tag==K_UPPER&&q.x<0){return 84;}if(tag==K_TRUNK){return 54;}if(tag==K_UPPER){return 31;}if(tag==K_TAIL){return 120;}if(tag==K_FOREARM&&ny> -9000){return 60;}return 0;}
+void camel_haired_(Scene s,Skin k,Camel c,Stance b,int locks,bool head){int wool=c.kind.wool*c.growth.wool/1000;int n=k.tags.len();
+    for(int i=0;i<n;i+=1){int tag=k.tags[i]%100;int v=k.first+i;P3 p=p3(s.pos[v*3],s.pos[v*3+1],s.pos[v*3+2]);P3 m=p3(s.nor[v*3],s.nor[v*3+1],s.nor[v*3+2]);P3 q=b.on_pattern(p);int l=length_of_(tag,q,m.y);bool crown=false;int often=0;
+        if(tag==K_HEAD){P3 o=b.neck[NECKS];int along=(o.x-p.x)*1000/m_max(c.head,1);if(m.y>4000&&along<95){crown=true;l=64;}else{continue;}}
+        if(l==0){continue;}
+        int tuft=0;if(tag==K_HUMP&&q.y>1880){tuft=900;}if(crown||tag==K_TAIL){tuft=1000;}
+        if(tag==K_NECK){int f=m_clamp(b.share(p)*NECKS/4096,0,NECKS-1);P3 a=b.neck[f];P3 e=b.neck[f+1];int d=(p.x-a.x)*(a.y-e.y)-(p.y-a.y)*(a.x-e.x);int far=m_isqrt((a.x-e.x)*(a.x-e.x)+(a.y-e.y)*(a.y-e.y));d=d/m_max(far,1);if(d>62){tuft=560;}}      // under the throat
+        
+        int long_=l*m_max(wool,tuft*8/10)/1000;if(wool<700&&tuft==0){continue;}often=locks*(300+m_max(tuft,wool)*7/10)/1000;if(head){often=often/3;}
+        if(dice(v,41)>often){continue;}
+        int w0=s.tex[v];P3 flow=way_(w0);flow=p_unit(p3(flow.x*32,flow.y*32,flow.z*32));int curl=some(v/7,42,5000);long_=long_*(650+dice(v,43)*6/10)/1000*c.now/CAMEL_PATTERN;if(long_<14){continue;}
+        List<P3> way=new List<P3>();P3 at_=p3(p.x*16-m.x*2/1024,p.y*16-m.y*2/1024,p.z*16-m.z*2/1024);int seg=long_*16/6;P3 d=p_unit(p3(m.x*7/10+flow.x*6/10+curl,m.y*7/10+flow.y*6/10,m.z*7/10+flow.z*6/10+some(v/5,44,5000)));
+        for(int j=0;j<=6;j+=1){way.push(p3(at_.x/16,m_max(at_.y/16,3),at_.z/16));d=p_unit(p3(d.x*8/10+flow.x*3/10+some(v+j,45,2600),d.y*8/10+flow.y*3/10-2600,d.z*8/10+some(v+j,46,2600)));int into=(d.x*m.x+d.y*m.y+d.z*m.z)/16384;if(into<700){d=p3(d.x+m.x*(700-into)/16384,d.y+m.y*(700-into)/16384,d.z+m.z*(700-into)/16384);}at_=p3(at_.x+d.x*seg/16384,at_.y+d.y*seg/16384,at_.z+d.z*seg/16384);}
+        int col=s.col[v]&0xFFFFFF;int own=((col&255)<<16)|(col&0xFF00)|((col>>16)&255);own=mixed(own,c.coat.tuft,200+tuft*45/100+some(v/9,47,120));lock_(s,way,m_clamp(2+wool*3/1000,2,5),m,tint(MANE,mixed(own,0,dice(v,48)*16/100)),v);}
+}
+// A dark wet ball, with double lashes over it. Each corner carries how far along the face and how far down it lies, for the renderer to paint iris and pupil.
+void camel_eye_(Scene s,Stance b,int side,int k){P3 c=b.face(150,20,59*side);int r=25*k/1000;int f=s.pos.len()/3;int co=cos_fine(b.nose);int sn=sin_fine(b.nose);
+    for(int j=0;j<=12;j+=1){int up=j*90;for(int i=0;i<28;i+=1){int a=i*4096/28;int along=m_sin(up)*m_cos(a)/16384;int below=m_sin(up)*m_sin(a)/16384;P3 n=p3((-along*co+below*sn)/16384,(-along*sn-below*co)/16384,m_cos(up)*side);int v=vertex(s,p3(c.x+n.x*r/16384,c.y+n.y*r/16384,c.z+n.z*r/16384),n,tint(EYEBALL,0x20120A));s.tex[v]=((along+16384)<<20)|(below+16384);}}
+    for(int j=0;j<12;j+=1){for(int i=0;i<28;i+=1){int a=f+j*28+i;int d=f+j*28+(i+1)%28;put3(s,a,d,d+28);put3(s,a,d+28,a+28);}}
+    int lid=b.how.lid;for(int i=0;i<44;i+=1){int a=122+i*54/44;int hang=2+lid*22/1000-m_abs(a-150)*m_abs(a-150)/160*-1;List<P3> way=new List<P3>();int l=30+dice(i,51)*14/1023;for(int j=0;j<=4;j+=1){way.push(b.face(a+(a-150)*j/14,hang-4+j*l*4/40-j*(4-j)*6/10,(80+j*l*6/40)*side));}lock_(s,way,1,p_unit(p3(0,9000,12000*side)),tint(MANE,0x0C0907),i);}}
+// What of the scene goes round with the head.
+void look_round_(Scene s,Stance b,Skin body,Skin head){if(b.how.turn==0){return;}int start=head.first+head.tags.len();int low=b.neck[0].x+60;
+    for(int i=0;i<s.pos.len()/3;i+=1){int tag=0;if(i<head.first){tag=body.tags[i-body.first]%100;}else if(i<start){tag=head.tags[i-head.first]%100;}
+        P3 p=p3(s.pos[i*3],s.pos[i*3+1],s.pos[i*3+2]);bool its=tag==K_NECK||tag==K_HEAD||tag==K_LIP||tag==K_LID||tag==K_EAR;if(i>=start){its=p.x<low&&p.y>b.neck[0].y-260*b.c.trunk/1000;}if(!its){continue;}
+        int t=b.fine_share_(p);P3 n=b.looked_way(p3(s.nor[i*3],s.nor[i*3+1],s.nor[i*3+2]),t);P3 o=b.looked_at(p,t);s.pos[i*3]=o.x;s.pos[i*3+1]=o.y;s.pos[i*3+2]=o.z;s.nor[i*3]=n.x;s.nor[i*3+1]=n.y;s.nor[i*3+2]=n.z;}}
+export struct CamelPortrait { Scene s;int skin; }      // skin: how many triangle corners are skin; hair and eyes come after
+export CamelPortrait camel_bodied(Camel c,Stance b,int cell,int locks,Roots root){Scene s=empty_scene();Flesh f=camel_fleshed(c,b,root);P3 p=b.neck[NECKS];int k=c.head;int t=c.trunk;P3 mz=b.face(500,120,0);
+    int half=330*t/1000*c.kind.wide/1000+m_abs(b.sway)*2;P3 lo=p3(m_min(p.x,mz.x)-90,-20,-half);P3 hi=p3(b.body(760,1500,0).x+190,m_max(p.y+190,b.body(0,2260,0).y),half);
+    for(int i=0;i<4;i+=1){Limb l=b.legs[i];lo.x=m_min(lo.x,m_min(l.toe.x,l.b.x)-150);hi.x=m_max(hi.x,m_max(l.toe.x,m_max(l.b.x,l.c.x))+190);}for(int i=0;i<=NECKS;i+=1){lo.x=m_min(lo.x,b.neck[i].x-200);lo.y=m_min(lo.y,b.neck[i].y-200);}lo.y=m_max(lo.y,-20);
+    P3 at_=b.neck[NECKS-2];P3 e=b.neck[NECKS];P3 way=p_unit(p3((e.x-at_.x)*16,(e.y-at_.y)*16,0));
+    P3 hl=p3(m_min(mz.x,p.x)-90*k/1000,m_min(mz.y,p.y)-130*k/1000,-150*k/1000);P3 hh=p3(m_max(at_.x,p.x)+170*k/1000,m_max(p.y,mz.y)+180*k/1000,150*k/1000);hl.y=m_min(hl.y,at_.y-60);
+    Skin a=skin_of(f,s,lo,hi,cell,at_,way,-1,hl,hh);camel_coloured_(s,a,c,b);Skin d=skin_of(f,s,hl,hh,m_max(cell*4/10,4),at_,way,1,hl,hh);camel_coloured_(s,d,c,b);int skin=s.tri.len();
+    if(locks>0){camel_haired_(s,a,c,b,locks,false);camel_haired_(s,d,c,b,locks,true);}for(int z=-1;z<2;z+=2){camel_eye_(s,b,z,k);}look_round_(s,b,a,d);bound(s);return new CamelPortrait{s:s,skin:skin};}

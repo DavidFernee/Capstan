@@ -1,0 +1,127 @@
+// Keel library: camel/camel. A camel, made by saying what kind it is, how old, and how big; and its skeleton in any pose, on its feet or on its knees.
+//
+//   match(camel(CamelKind.Bikaner,years(9),millimetres(1830))){case Calved(c){...}case Unfit(why){...}}
+//   Stance s=c.posed(c.goes(speed),phase);        s.saddle  s.rope                 going
+//   Stance s=c.barracked(600);                                                   part of the way down: 0 standing, 1000 couched
+//
+// It faces along -x, y is up and z is to its left, as the horses do. Places on the trunk are given on the pattern dromedary, mm.
+// Of the bones only the cannon is surveyed (metacarpus 350 mm in dromedaries and 323 in Bactrians, the metatarsus about the same). The rest, and all that
+// is said of how it lies down and gets up, are from general knowledge and by eye. No vet has seen it.
+export enum MadeCamel { Calved(Camel camel), Unfit(string why) }
+export const int CAMEL_ELBOW=1060;
+const int C_BLADE=470;const int C_HUMERUS=380;const int C_ARM=740;const int C_RADIUS=470;const int C_CANNON=390;       // joint to joint; C_ARM: from the top of the blade to the elbow at rest
+const int C_FEMUR=497;const int C_TIBIA=434;const int C_SHANK=425;
+export MadeCamel camel(CamelKind kind,Age age,Length size){int m=age.as_months();
+    if(m<0){return MadeCamel.Unfit("a camel cannot be younger than nothing");}if(m>50*12){return MadeCamel.Unfit("no camel is that old: 50 years is the most allowed here");}
+    return calved_(camel_stamp(kind),age,size);}
+MadeCamel calved_(CamelStamp k,Age age,Length size){if(!in_kind_(k,size.as_mm())){return misfit_(k,size.as_mm());}return bred_(k,age,size);}
+bool in_kind_(CamelStamp k,int mm){return mm>=k.least.said().as_mm()&&mm<=k.most.said().as_mm();}
+MadeCamel misfit_(CamelStamp k,int mm){return MadeCamel.Unfit("a "+k.name+$" of {mm/10} cm is outside the kind: {k.least.said().as_mm()/10} to {k.most.said().as_mm()/10} cm");}
+MadeCamel bred_(CamelStamp k,Age age,Length size){int mm=size.as_mm();
+    CamelGrowth g=camel_grown(age);int now=mm*g.height/1000;int leg=mm*k.leg/1000*g.leg/1000*1000/CAMEL_PATTERN;int trunk=(now-CAMEL_ELBOW*leg/1000)*1000/(CAMEL_PATTERN-CAMEL_ELBOW);
+    return MadeCamel.Calved(new Camel{kind:k,age:age,size:size,growth:g,coat:camel_coat(k.coat),now:now,leg:leg,trunk:trunk,bone:mm*k.bone/1000*g.bone/1000*1000/CAMEL_PATTERN,head:mm*k.head/1000*g.head/1000*1000/CAMEL_PATTERN,
+        neck:mm*k.neck/1000*g.neck/1000*1000/CAMEL_PATTERN,fat:850,seed:17});}
+// How a camel holds itself at a moment. Angles are 65536ths of a turn. low, high: which way the neck goes at the chest and at the head, up from straight ahead;
+// nose: how far the face drops below level; turn: to its left; the rest thousandths.
+export struct Bearing { int low;int high;int nose;int turn;int breath;int jaw;int grind;int lid;int slit;int ear;int gaunt;int sweat;int tail; }    // slit: how far the nostrils are shut
+export Bearing at_ease(){return new Bearing{low:deg(-14),high:deg(82),nose:deg(14),turn:0,breath:0,jaw:0,grind:0,lid:250,slit:300,ear:300,gaunt:0,sweat:0,tail:0};}
+export struct Camel { CamelStamp kind;Age age;Length size;CamelGrowth growth;CamelCoat coat;int now;int leg;int trunk;int bone;int head;int neck;int fat;int seed;       // fat: how full the hump is
+    Length stands(){return millimetres(self.now);}
+    void coated(int i){self.coat=camel_coat(i);}
+    Mass expected(){int r=self.size.as_mm()*1000/self.kind.weighed_at.as_mm();return kilograms(self.kind.weight.said().as_kg()*r/1000*r/1000*r/1000*self.growth.weight/1000);}
+    Going goes(Speed v){return going_at(v,self.stands());}
+    P3 on_trunk(int x,int y,int z){return p3(x*self.trunk/1000*self.kind.long_/1000,CAMEL_ELBOW*self.leg/1000+(y-CAMEL_ELBOW)*self.trunk/1000,z*self.trunk/1000*self.kind.wide/1000);}
+    Stance posed(Going g,int phase){return camel_posed_(self,g,phase,at_ease(),0);}
+    Stance carried(Going g,int phase,Bearing b){return camel_posed_(self,g,phase,b,0);}
+    Stance barracked(int down){return camel_posed_(self,self.goes(millimetres_a_second(0)),0,at_ease(),down);}
+    Stance barracked_as(int down,Bearing b){return camel_posed_(self,self.goes(millimetres_a_second(0)),0,b,down);}
+}
+// ---- the skeleton ----
+// A leg from the top: for a foreleg the top of the blade, shoulder, elbow, knee, fetlock; for a hind leg hip, hip, stifle, hock, fetlock. toe: the front of the
+// pad, on the ground when the foot is; pad: the middle of it. tip: how far the heel is lifted, turning on the toe. short_: mm by which the leg could not reach.
+export struct Limb { P3 root;P3 s;P3 a;P3 b;P3 c;P3 pad;P3 toe;int tip;bool down;int short_; }
+export struct Stance { Camel c;List<Limb> legs;int rise;int pitch;int sway;int down;List<P3> neck;int nose;Bearing how;Going g;int phase;P3 saddle;P3 rope;
+    P3 body(int x,int y,int z){return self.tipped(self.c.on_trunk(x,y,z));}
+    P3 tipped(P3 p){int mid=self.c.on_trunk(0,1400,0).y;int c=cos_fine(self.pitch);int s=sin_fine(self.pitch);int dy=p.y-mid;int y=mid+(dy*c-p.x*s)/16384+self.rise;return p3((p.x*c+dy*s)/16384,y,p.z+self.sway*y/m_max(mid,1));}
+    P3 untipped(P3 o){int mid=self.c.on_trunk(0,1400,0).y;int c=cos_fine(self.pitch);int s=sin_fine(self.pitch);int dy=o.y-mid-self.rise;return p3((o.x*c-dy*s)/16384,mid+(dy*c+o.x*s)/16384,o.z-self.sway*o.y/m_max(mid,1));}
+    P3 on_pattern(P3 o){P3 q=self.untipped(o);int t=m_max(self.c.trunk,1);return p3(q.x*1000/t*1000/self.c.kind.long_,CAMEL_ELBOW+(q.y-CAMEL_ELBOW*self.c.leg/1000)*1000/t,q.z*1000/t*1000/self.c.kind.wide);}
+    // A place on the head: along from the poll to the lips, down, and out to its left; pattern mm. The neck and head are first laid straight, and turned after.
+    P3 face(int along,int below,int out_){P3 p=self.neck[NECKS];int k=self.c.head;int c=cos_fine(self.nose);int s=sin_fine(self.nose);int a=(along-12)*k/1000;int d=(below-38)*k/1000;return p3(p.x+(-a*c+d*s)/16384,p.y+(-a*s-d*c)/16384,p.z+out_*k/1000);}
+    // How far along the neck a place is, 0 to 4096, and beyond that the head.
+    int share(P3 p){int best=1<<40;int at_=0;for(int i=0;i<=NECKS;i+=1){int dx=p.x-self.neck[i].x;int dy=p.y-self.neck[i].y;int d=dx*dx+dy*dy;if(d<best){best=d;at_=i;}}return at_*4096/NECKS;}
+    // Looking to one side it bends the whole neck, most of it towards the head.
+    int yaw(int t){return self.how.turn*(t*t/4096)/4096;}
+    P3 looked(P3 p){if(self.how.turn==0){return p;}return self.looked_at(p,self.fine_share_(p));}
+    P3 looked_at(P3 p,int t){int x=self.neck[0].x;int z=0;int n=16;for(int i=0;i<n;i+=1){int f=t*(2*i+1)/(2*n);int step=self.x_at_(t*(i+1)/n)-self.x_at_(t*i/n);int a=self.yaw(f);x+=step*cos_fine(a)/16384;z-=step*sin_fine(a)/16384;}
+        int a=self.yaw(t);int ox=p.x-self.x_at_(t);int oz=p.z;return p3(x+(ox*cos_fine(a)+oz*sin_fine(a))/16384,p.y,z+(oz*cos_fine(a)-ox*sin_fine(a))/16384);}
+    P3 looked_way(P3 n,int t){int a=self.yaw(t);return p3((n.x*cos_fine(a)+n.z*sin_fine(a))/16384,n.y,(n.z*cos_fine(a)-n.x*sin_fine(a))/16384);}
+    int x_at_(int t){int k=m_clamp(t,0,4096)*NECKS;int i=m_min(k/4096,NECKS-1);int f=k-i*4096;return self.neck[i].x+(self.neck[i+1].x-self.neck[i].x)*f/4096;}
+    int fine_share_(P3 p){int best=1<<40;int o=0;for(int i=0;i<NECKS;i+=1){P3 a=self.neck[i];P3 b=self.neck[i+1];int ex=b.x-a.x;int ey=b.y-a.y;int f=m_clamp(((p.x-a.x)*ex+(p.y-a.y)*ey)*4096/m_max(ex*ex+ey*ey,1),0,4096);int dx=p.x-a.x-ex*f/4096;int dy=p.y-a.y-ey*f/4096;int d=dx*dx+dy*dy;if(d<best){best=d;o=(i*4096+f)/NECKS;}}return o;}
+}
+export const int NECKS=16;
+// The neck's middle line from the chest to the poll: out and a little down, then up, turning evenly as it goes.
+List<P3> neck_line_(Stance s){Camel c=s.c;List<P3> l=new List<P3>();P3 p=s.body(-590,1420,0);int x=p.x*64;int y=p.y*64;l.push(p);int seg=1170*c.neck*64/1000/NECKS;for(int i=0;i<NECKS;i+=1){int f=(2*i+1)*1000/(2*NECKS);int a=s.how.low+(s.how.high-s.how.low)*f/1000;x-=seg*cos_fine(a)/16384;y+=seg*sin_fine(a)/16384;l.push(p3(x/64,y/64,p.z));}return l;}
+// The joint between two bones that run from a to c; side: +1 bends it back, -1 forward. How far short they fall goes to the caller by length.
+P3 joint_(P3 a,P3 c,int l1,int l2,int side){int dx=c.x-a.x;int dy=c.y-a.y;int d=m_max(m_isqrt(dx*dx+dy*dy),1);int e=m_clamp(d,m_abs(l1-l2)+1,l1+l2);int along=(e*e+l1*l1-l2*l2)/(2*e);int h=m_isqrt(m_max(l1*l1-along*along,0))*side;
+    return p3(a.x+(dx*along-dy*h)/d,a.y+(dy*along+dx*h)/d,a.z+(c.z-a.z)*l1/(l1+l2));}
+int eased_step_(int t){t=m_clamp(t,0,1000);return t*t/1000*(3000-2*t)/1000;}
+int span_(int p,int from,int to){return eased_step_((p-from)*1000/m_max(to-from,1));}
+// How it lies down (from general knowledge; the times are supposed). First on its knees, and it tips forward; then the hind legs fold and the quarters come down
+// behind; then it settles on the pad under its breast. Getting up is the same, backwards: quarters first, which throws a rider forward.
+export struct Descent { int knees;int hocks;int front;int back; }      // knees, hocks: how far folded; front, back: how far down that end is; thousandths
+export Descent descent(int down){return new Descent{knees:span_(down,0,380),hocks:span_(down,330,900),front:span_(down,0,380)*510/1000+span_(down,430,1000)*490/1000,back:span_(down,60,380)*60/1000+span_(down,330,900)*940/1000};}
+Stance camel_posed_(Camel c,Going g,int phase,Bearing how,int down){
+    Stance s=new Stance{c:c,legs:new List<Limb>(),rise:0,pitch:0,sway:0,down:down,neck:new List<P3>(),nose:how.nose,how:how,g:g,phase:phase,saddle:p3(0,0,0),rope:p3(0,0,0)};
+    int L=c.leg;int swing=0;int fold=0;int fold_h=0;int tip=0;int low=how.low;int high=how.high;int two=phase*2;
+    match(g.pace){
+        case Stand{}
+        case Walk{s.rise=-(30+13*cos_fine(two-g.lands[LF]*2+deg(20))/16384)*L/1000;s.sway=26*sin_fine(phase+deg(5))/16384*L/1000;swing=95;fold=deg(50);fold_h=deg(14);tip=deg(38);low=deg(-20);high=deg(66);int nod=sin_fine(two-deg(40));low+=deg(4)*nod/16384;high+=deg(3)*nod/16384;s.nose=how.nose+deg(4);}
+        case Pace{s.rise=-(58-22*cos_fine(two-deg(330))/16384)*L/1000;s.sway=38*sin_fine(phase+deg(12))/16384*L/1000;swing=170;fold=deg(80);fold_h=deg(24);tip=deg(50);low=deg(-12);high=deg(54);int nod=sin_fine(two-deg(60));low+=deg(3)*nod/16384;high+=deg(3)*nod/16384;s.nose=how.nose-deg(2);}
+        case Gallop{s.rise=-(80-34*cos_fine(phase-deg(300))/16384)*L/1000;s.pitch=deg(4)*cos_fine(phase-deg(20))/16384;swing=310;fold=deg(104);fold_h=deg(34);tip=deg(56);low=deg(-8)-deg(7)*sin_fine(phase)/16384;high=deg(38)-deg(5)*sin_fine(phase)/16384;s.nose=how.nose-deg(8);}
+    }
+    s.rise-=crouch_(c,g,least_drop_(g)*L/1000);Descent d=descent(down);
+    if(down>0){ // both ends come down by their own amounts, and the body is the straight line between them
+        int all=c.on_trunk(0,985,0).y-14;int f=all*d.front/1000;int b=all*d.back/1000;int long_=850*c.trunk/1000*c.kind.long_/1000;int sn=m_clamp((b-f)*16384/m_max(long_,1),-15000,15000);if(sn!=0){s.pitch=angle_of(sn,m_isqrt(268435456-sn*sn));}s.rise=-(f*450+b*400)/850;}
+    s.how.low=low;s.how.high=high;
+    for(int i=0;i<4;i+=1){s.legs.push(limb_(s,i,d,swing,fold,fold_h,tip));}
+    s.neck=neck_line_(s);int hx=20;if(c.kind.two){hx=30;}int up=1740;if(!c.kind.two){up=1740+410*c.kind.hump/1000*c.fat/1000*c.growth.hump/1000;}s.saddle=s.body(hx,up,0);s.rope=s.looked(s.face(330,140,0));return s;}
+// The hip rides on the trunk and the hind foot on the ground: the bones between are as long as the one is above the other, in a calf as in its dam.
+int hind_scale_(Camel c){return (860*c.leg+440*c.trunk)/1300;}
+// What the paces above lower it by at the highest moment of the stride, pattern mm.
+int least_drop_(Going g){match(g.pace){case Stand{return 0;}case Walk{return 17;}case Pace{return 36;}case Gallop{return 46;}}}
+// The longer the stride for its legs, the lower a camel carries itself, so that every foot can be where the stride has it. How much lower, mm, than it goes in any case.
+int crouch_(Camel c,Going g,int already){if(g.milli==0){return 0;}int L=c.leg;int st=g.stride().as_mm();int need=0;for(int k=0;k<2;k+=1){bool fore=k==0;P3 h=c.on_trunk(450,1500,0);int whole=(C_FEMUR+C_TIBIA+C_SHANK)*hind_scale_(c)/1000*972/1000;if(fore){h=c.on_trunk(-400,1800,0);whole=C_ARM*c.trunk/1000*110/100+(C_RADIUS+C_CANNON)*L/1000;}
+        int stands=st*(g.duty(k*2)/16)/4096;int fet=toe_rest_(c,fore)+TOE_BACK*L/1000-stands/2;if(!fore){fet+=HIND_BACK*L/1000;}int dx=h.x-fet;int up=m_isqrt(m_max(whole*whole-dx*dx,0));need=m_max(need,h.y-TOE_UP*L/1000-up-already);}return m_min(need,170*L/1000);}
+int toe_rest_(Camel c,bool fore){int x=-585;if(!fore){x=325;}if(fore){x+=400*(1000-c.kind.long_)/1000;}else{x-=450*(1000-c.kind.long_)/1000;}return x*(c.leg+c.trunk)/2000;}
+const int HIND_BACK=120;          // how much further back the hind foot is set in going than in standing, pattern mm: supposed
+// Toe to heel and up to the fetlock, when the foot is flat, before size: the fetlock stands behind and above the toe.
+const int TOE_BACK=165;const int TOE_UP=200;
+P3 off_toe_(P3 toe,int x,int y,int tip,int k,int z){int c=cos_fine(tip);int s=sin_fine(tip);int a=x*k/1000;int b=y*k/1000;return p3(toe.x+(a*c-b*s)/16384,toe.y+(a*s+b*c)/16384,toe.z+z);}
+Limb limb_(Stance s,int foot,Descent d,int swing,int fold,int fold_h,int tip_most){Camel c=s.c;int L=c.leg;int side=1;if(foot==RF||foot==RH){side=-1;}bool fore=foot<LH;Going g=s.g;
+    int toe_x=toe_rest_(c,fore);int z=128;if(!fore){z=118;}P3 toe=p3(toe_x,0,z*side*c.trunk/1000);int tip=0;int flex=0;bool down=true;int part=0;
+    if(g.milli>0){int st=g.stride().as_mm()*(g.duty(foot)/16)/4096;if(!fore){toe.x+=HIND_BACK*L/1000;}part=g.part(foot,s.phase);
+        if(part<65536){toe.x+=st*part/65536-st/2;int late=m_max(part-37000,0)*1000/28536;tip=tip_most*eased_step_(late)/1000;}
+        else{down=false;int v=(part-65536)*1000/65536;int e=eased_step_(v);toe.x+=st/2-st*e/1000;int bump=m_sin(v*2048/1000);toe.y+=swing*L/1000*bump/16384;
+            tip=curve(nums("0 1000 180 1350 450 900 800 -120 1000 0 ")).at(v)*tip_most/1000;flex=fold*curve(nums("0 60 130 560 400 1000 700 480 1000 0 ")).at(v)/1000;fold_h=fold_h*curve(nums("0 0 400 1000 1000 0 ")).at(v)/1000;}}
+    P3 fet=off_toe_(toe,TOE_BACK,TOE_UP,tip,L,0);
+    if(fore){P3 r=s.body(-400,1800,104*side);int arm=C_ARM*c.trunk/1000;int l2=C_RADIUS*L/1000;int l3=C_CANNON*L/1000*c.kind.cannon/1000;
+        l2+=C_CANNON*L/1000-l3;                    // what the cannon is shorter by, the forearm is longer by
+        P3 k=p3(0,0,0);P3 e=p3(0,0,0);int short_=0;
+        if(d.knees>0){ // Down on its knees: the fetlock stays, the cannon lies back along the ground, and the foot turns up behind.
+            int a=deg(91)*d.knees/1000;fet=p3(fet.x,fet.y+(46*L/1000-fet.y)*d.knees/1000,fet.z);k=p3(fet.x-l3*sin_fine(a)/16384,fet.y+l3*cos_fine(a)/16384,fet.z+16*side*d.knees/1000);
+            int far=gap_(r,k);int up=m_clamp(far-l2,arm*92/100,arm*113/100);if(far<up+l2){up=arm;}short_=far-up-l2;e=joint_(r,k,up,l2,1);int q=deg(170)*d.knees/1000;toe=p3(fet.x+(-TOE_BACK*cos_fine(q)+TOE_UP*sin_fine(q)*6/10)/16384*L/1000,m_max(fet.y+(-TOE_UP*cos_fine(q)*(1000-d.knees)/1000-6*sin_fine(q))/16384*L/1000,8),fet.z);}
+        else{int far=gap_(r,fet);int low=l2+l3-1;if(flex>0){low=m_isqrt(l2*l2+l3*l3+2*l2*l3/16384*cos_fine(flex));low=m_max(low,far-arm*108/100);low=m_min(low,l2+l3-1);}
+            int up=arm;if(flex==0||far>arm+low){up=m_clamp(far-low,arm*88/100,arm*113/100);}if(far<m_abs(up-low)+2){up=arm;}short_=far-up-low;e=joint_(r,fet,up,low,1);k=joint_(e,fet,l2,l3,-1);}
+        e.z=150*side*c.trunk/1000*c.kind.wide/1000+s.sway*e.y/m_max(c.now,1);k.z=(e.z+fet.z)/2;
+        P3 sh=joint_(r,e,C_BLADE*c.trunk/1000,C_HUMERUS*c.trunk/1000,-1);sh.z=168*side*c.trunk/1000*c.kind.wide/1000+s.sway*sh.y/m_max(c.now,1);
+        return new Limb{root:r,s:sh,a:e,b:k,c:fet,pad:off_toe_(toe,88,34,tip,L,0),toe:toe,tip:tip,down:down,short_:m_max(short_,0)};}
+    P3 h=s.body(450,1500,96*side);int H=hind_scale_(c);int l1=C_FEMUR*H/1000;int l2=C_TIBIA*H/1000;int l3=C_SHANK*H/1000*c.kind.cannon/1000;l2+=C_SHANK*H/1000-l3;
+    if(d.hocks>0){ // The hind feet are drawn forward under it, the hocks go down behind them, and the stifles come out in front.
+        int a=deg(88)*d.hocks/1000;fet=p3(fet.x-330*L/1000*d.hocks/1000,fet.y+(52*L/1000-fet.y)*d.hocks/1000,fet.z+10*side*d.hocks/1000);P3 hk=p3(fet.x+l3*sin_fine(a)/16384,fet.y+l3*cos_fine(a)/16384,fet.z);
+        int far=gap_(h,hk);P3 st=joint_(h,hk,l1,l2,-1);st.z=(150+45*d.hocks/1000)*side*c.trunk/1000;st.y=m_max(st.y,60*L/1000);toe=p3(fet.x-TOE_BACK*L/1000*(1000+d.hocks*15/100)/1000,m_max(fet.y-TOE_UP*L/1000,0),fet.z);
+        return new Limb{root:h,s:h,a:st,b:hk,c:fet,pad:off_toe_(toe,88,34,0,L,0),toe:toe,tip:0,down:down,short_:m_max(far-l1-l2,0)};}
+    // The thigh follows the foot about half as far as the foot goes; if the rest of the leg cannot then reach, it goes further, a little at a time.
+    int way=angle_of(h.x-fet.x,h.y-fet.y);int want=deg(15)+(way+deg(2))*55/100+fold_h;int best=want;int hi=(l2+l3)*995/1000;int lo=(l2+l3)*62/100;int least=1<<40;
+    for(int i=0;i<=40;i+=1){for(int q=-1;q<2;q+=2){int a=want+q*i*182;P3 k=p3(h.x-l1*sin_fine(a)/16384,h.y-l1*cos_fine(a)/16384,0);int far=gap_(k,fet);int miss=m_max(m_max(far-hi,lo-far),0);if(miss<least){least=miss;best=a;}}if(least==0){break;}}
+    P3 st=p3(h.x-l1*sin_fine(best)/16384,h.y-l1*cos_fine(best)/16384,150*side*c.trunk/1000+s.sway*8/10);P3 hk=joint_(st,fet,l2,l3,1);hk.z=(st.z*45+fet.z*55)/100;
+    return new Limb{root:h,s:h,a:st,b:hk,c:fet,pad:off_toe_(toe,88,34,tip,L,0),toe:toe,tip:tip,down:down,short_:m_max(gap_(st,fet)-l2-l3,0)};}
