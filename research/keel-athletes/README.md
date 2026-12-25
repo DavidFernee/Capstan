@@ -114,7 +114,7 @@ a.looks_to(60,5,0,400);                                  // or all of it at once
 | Heads asked to go too far | Stop within a degree of the published range |
 | One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
-| Programs the compiler must refuse | 2 of 2 |
+| Programs the compiler must refuse | 4 of 4 |
 
 `programs/neck_checks`, which `check.sh` runs too, has 27 more:
 
@@ -147,6 +147,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - **No film of a dressed person yet.** Bodies move through time and `Athlete` can carry its clothes from one moment to the next, but that has not been tried, and only single moments have been photographed.
 - **Movements are written by eye.** No player was filmed or measured, and the speeds of feet, hands and bats have not been held against published ones: a man's foot meets a football at about 14 metres a second here. A movement is forward and right-handed, with no tackling, dodging, diving, tactics or answer to where a ball really is.
 - **Missing skills**, among them: goalkeeping, wicket-keeping and fielding, pulls and cuts, backhands and volleys, digs and sets, kick-ins and ruck work, dribbling a soccer or hockey ball, pitching, and putting. The basketball dribble and bouncing a football are still poses.
+- **Two hands on a ball** are not led by it as they are by a bat: in the rugby pass they do not quite close on it.
 - **Batters** here wear a cloth cap, not a helmet.
 - **The neck's shares are fixed.** Its muscles turn three angles, and how those are spread over the joints is given (`lib/rig`), so a chin cannot be tucked in or thrust forward. Holding a head near the end of its turn takes more effort than it should.
 - **Shapes and colours are judged by eye**, against ordinary anatomy. Weight, height and girths are what is measured. The muscles are placed for their effect on the skin and no anatomist has checked them.
