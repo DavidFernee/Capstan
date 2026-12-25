@@ -1,0 +1,27 @@
+// Keel hands: fiddled. The violin seen, with the hand that stops its strings and the hand that draws its bow.
+//
+//   Violinist p=violinist(air,by);   p.run(3000);   Camera_ c=fiddling(thing(violin_at(held_up())),violin_bow(),p,18,0,new List<Fleshed>());
+//
+// The violin is held out to the player's left, a little to the front, its top leaning to the right, as it lies on a shoulder; the shoulder
+// and chin are not drawn. The left hand is where its neck comes to be this one. The bow lies square across the string being played, on the
+// height of that string, and the right hand is where its stick comes to be that one.
+const int LEANS=4200;const int BETWEEN=2820;                              // how far the top leans to the player's right; from one string's height to the next: 65536 a turn
+export At_ held_up(){P3 scroll=one_long(p3(620,60,800));P3 right=one_long(across_both(scroll,p3(0,WHOLE,0)));P3 up=one_long(across_both(right,scroll));int c=fine_cos(LEANS);int s=fine_sin(LEANS);P3 n=one_long(along_by(along_by(p3(0,0,0),up,c),right,s));P3 w=one_long(along_by(along_by(p3(0,0,0),right,c),up,-s));return new At_{o:p3(6000*PER_MM/10,14000*PER_MM/10,7000*PER_MM/10),x:w,y:n,z:scroll};}
+P3 mixed(P3 x,P3 y,P3 z,int a,int b,int c){return p3((x.x*(a>>8)+y.x*(b>>8)+z.x*(c>>8))>>20,(x.y*(a>>8)+y.y*(b>>8)+z.y*(c>>8))>>20,(x.z*(a>>8)+y.z*(b>>8)+z.z*(c>>8))>>20);}          // a, b, c as the hands count them
+// The left forearm: in its own frame the board faces -y, the scroll is at +z and the E string at +x.
+export At_ left_arm(At_ v,Lay_ y){P3 o=v.put((81-y.e_x)*PER_MM/10,y.top*PER_MM/10,-y.nut_z*PER_MM/10);return new At_{o:o,x:v.x,y:less(p3(0,0,0),v.y),z:v.z};}
+// Where the bow is: its origin on the stick behind the middle finger.
+export At_ bow_at(At_ v,Drawn_ d){int a=(d.lean-1536)*BETWEEN/1024;int c=fine_cos(a);int s=fine_sin(a);P3 up=one_long(along_by(along_by(p3(0,0,0),v.y,c),v.x,s));P3 tip=one_long(along_by(along_by(p3(0,0,0),v.x,-c),v.y,s));int from=STRING_LONG-q_to(d.bridge,10000);P3 on=string_low(v,d.lean,from);
+    if(d.force==0){on=along_by(on,up,40*PER_MM/10);}P3 o=along_by(along_by(on,up,HAIR_LOW*PER_MM/10),tip,-(d.place+FROG_AT)*PER_MM/10);return new At_{o:o,x:tip,y:up,z:one_long(across_both(tip,up))};}
+const int HAIR_LOW=240;
+P3 string_low(At_ v,int lean,int from){int s=m_clamp(lean/1024,0,2);int w=lean-s*1024;P3 a=string_at(v,s,from);P3 b=string_at(v,s+1,from);return p3((a.x+(b.x-a.x)*w/1024)/KEPT_UNIT,(a.y+(b.y-a.y)*w/1024)/KEPT_UNIT,(a.z+(b.z-a.z)*w/1024)/KEPT_UNIT);}
+// The right forearm, from the stick as it lies in the palm. A right hand is worked out as a left one, so its picture is a mirror's.
+At_ right_arm(At_ bow,BowHand g){P3 third=v_cross(g.along,g.up_);P3 back=less(p3(0,0,0),bow.z);Seat_ w=g.h.laid_().at_[0];P3 ex=p3(w.x.x,w.y.x,w.z.x);P3 ey=p3(w.x.y,w.y.y,w.z.y);P3 ez=p3(w.x.z,w.y.z,w.z.z);
+    P3 x=mixed(bow.x,bow.y,back,v_dot(ex,g.along),v_dot(ex,g.up_),v_dot(ex,third));P3 y=mixed(bow.x,bow.y,back,v_dot(ey,g.along),v_dot(ey,g.up_),v_dot(ey,third));P3 z=mixed(bow.x,bow.y,back,v_dot(ez,g.along),v_dot(ez,g.up_),v_dot(ez,third));
+    P3 a=w.put(g.at_);At_ m=new At_{o:p3(0,0,0),x:x,y:y,z:z};P3 off=m.put(kept_(a.x),kept_(a.y),kept_(a.z));return new At_{o:less(bow.o,off),x:less(p3(0,0,0),x),y:y,z:z};}
+// View 0 from in front, as somebody listening sees it; 1 the left hand; 2 the bow hand; 3 as the player sees it. `made` keeps the skins for the next picture.
+export Camera_ fiddling(Thing body,Carved bow,Violinist p,int cell,int view,List<Fleshed> made){bool again_=made.len()==2;At_ v=held_up();Drawn_ d=drawn(p.strokes,p.now());At_ b=bow_at(v,d);
+    P3 look=v.put(75*PER_MM,0,-170*PER_MM);Camera_ c=hand_camera(look,8,22,1750,58,0x46504A,0x2A1E18);if(view==1){c=hand_camera(v.put(0,-20*PER_MM,-40*PER_MM),-20,30,620,62,0x46504A,0x2A1E18);}if(view==2){c=hand_camera(v.put(230*PER_MM,30*PER_MM,-300*PER_MM),10,16,1250,60,0x46504A,0x2A1E18);}if(view==3){c=hand_camera(v.put(90*PER_MM,0,-210*PER_MM),200,46,1350,58,0x46504A,0x2A1E18);}
+    c.sun_r=1150;c.sun_g=1100;c.sun_b=1010;List<At_> arm=new List<At_>();arm.push(left_arm(v,p.left.lay));arm.push(right_arm(b,p.right));
+    for(int s=0;s<2;s+=1){LivingHand h=p.left.h;List<Held_> held=p.left.neck;if(s==1){h=p.right.h;held=p.right.stick;}if(!again_){made.push(seen_hand(h,arm[s],s,person_of(260,520,140,years_old(41),29),cell,held,false));}Fleshed f=made[s];if(again_){f=carried_on(f,h,arm[s]);}f.stand(c);c.stand(long_sleeve(arm[s],62,30,0x1B1D24,8+s));}
+    List<int> stops=new List<int>();for(int s=0;s<4;s+=1){stops.push(p.left.stop_of(s));}c.stand(strings_of(v,stops));c.stand(moved(bow,b));c.l.push(body);return c;}
