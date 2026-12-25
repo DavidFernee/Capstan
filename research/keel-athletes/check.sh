@@ -8,7 +8,10 @@ cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
 make_ checks $PHOTO "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ neck_checks $PHOTO "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
+make_ minding $PHOTO "$N/programs/minding.cap"
 make_ turns $PHOTO "$N/programs/turns.cap"
+make_ glance $PHOTO "$N/programs/glance.cap"
 make_ play $PHOTO "$N/programs/play.cap"
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")

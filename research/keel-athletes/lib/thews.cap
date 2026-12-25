@@ -1,0 +1,119 @@
+// Keel athletes: thews. The muscles of a neck: where each runs, how big it is, and which way its pull turns the head.
+//
+// Thirteen a side. Each runs straight from one bone to another, some round a third, and its arm on the head is not written down
+// anywhere: it is how much shorter the muscle gets as the head turns, measured on the bones (the tendon excursion method). Sizes are
+// the mean of what three dissections give, or of as many as give one, and fibre lengths are from one of them (README, Sources), rounded. Places are set by eye against
+// ordinary anatomy, in millimetres of a body of 1750. Not medical.
+//
+// How a neck is turned is three angles, thousandths of a thousandth of a radian (2^20 to one): bowed (forward), leaned (to the left),
+// turned (to the left). Everything else that is not a length is in metres, kilograms, seconds and newtons, 2^20 to one.
+export const int BOW=0;export const int LEAN=1;export const int TURN=2;
+export const int ONE_UP=1048576;
+export int by_(int a,int b){return (a*b)>>20;}
+export int over_(int a,int b){if(b==0){return 0;}return (a<<20)/b;}
+export int part_(int a,int b){return a*ONE_UP/b;}
+export int degrees_of(int q){return q*573/10/ONE_UP;}                              // whole degrees, towards nought
+export int from_degrees(int d){return d*18301;}
+export int to_turn_(int q){return (q*10430)>>20;}                                  // to 1/65536 of a turn
+export const int STEP_=256;const int STEP_RAD=25736;                               // a small turn, and what it is in radians
+// Bones: 0 the chest, with its middle at the root of the neck; 1 to 6 the joints of the neck; 7 the head.
+export struct Thew { string name;int side;int area;int fibre;int from_;P3 a;int round_;P3 m;int to_;P3 b; }       // area mm^2, fibre mm
+export const int THEWS=13;                                                          // a side: the left ones first
+export const int MASTOID_FRONT=0;export const int MASTOID_SIDE=1;export const int SPLENIUS=2;export const int SEMISPINALIS=3;export const int DEEP_BACK=4;export const int LONGISSIMUS=5;export const int TRAPEZIUS=6;export const int LEVATOR=7;export const int SCALENES=8;export const int LONG_HEAD=9;export const int LONG_NECK=10;export const int OBLIQUE=11;export const int SUBOCCIPITAL=12;
+void thew_(List<Thew> l,int s,string name,int area,int fibre,int from_,P3 a,int round_,P3 m,int to_,P3 b){l.push(new Thew{name:name,side:s,area:area,fibre:fibre,from_:from_,a:p3(a.x*s,a.y,a.z),round_:round_,m:p3(m.x*s,m.y,m.z),to_:to_,b:p3(b.x*s,b.y,b.z)});}
+export List<Thew> thews(){List<Thew> l=new List<Thew>();P3 no=p3(0,0,0);for(int i=0;i<2;i+=1){int s=1-2*i;
+    thew_(l,s,"sternomastoid, to the breastbone",152,118,0,p3(13,-73,86),-1,no,7,p3(53,-32,-22));
+    thew_(l,s,"sternomastoid, to the collarbone",124,110,0,p3(38,-67,78),-1,no,7,p3(53,-32,-26));
+    thew_(l,s,"splenius",374,102,0,p3(4,-45,-44),-1,no,7,p3(50,-30,-36));
+    thew_(l,s,"semispinalis of the head",402,110,0,p3(20,-70,-42),3,p3(15,0,-37),7,p3(16,-28,-66));
+    thew_(l,s,"semispinalis of the neck, and multifidus",811,60,0,p3(16,-60,-36),-1,no,6,p3(4,0,-32));
+    thew_(l,s,"longissimus, and those beside it",256,70,0,p3(34,-50,-32),-1,no,7,p3(50,-32,-30));
+    thew_(l,s,"trapezius, upper part",332,105,0,p3(130,-60,10),2,p3(38,-6,-30),7,p3(12,-30,-70));
+    thew_(l,s,"levator of the blade",231,120,0,p3(80,-60,-40),-1,no,4,p3(26,0,-8));
+    thew_(l,s,"scalenes",428,56,0,p3(50,-50,30),-1,no,4,p3(24,0,8));
+    thew_(l,s,"long muscle of the head",90,90,3,p3(10,0,16),-1,no,7,p3(6,-28,8));
+    thew_(l,s,"long muscle of the neck",94,80,0,p3(8,-20,20),-1,no,5,p3(8,0,15));
+    thew_(l,s,"lower oblique",150,45,5,p3(3,0,-36),-1,no,7,p3(42,-30,-4));
+    thew_(l,s,"small muscles under the skull",242,38,5,p3(3,0,-36),-1,no,7,p3(27,-28,-34));}return l;}
+// The bones of a neck turned so, on a chest that is upright and at nought, 1/8192 mm: fine enough to take differences of.
+export const int FINER=256;
+export List<At_> bones_of(Physique b,int bow,int lean,int turn){
+    At_ ch=new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};int spine=b.tall*PER_MM*(1000-b.legs)/1000;
+    List<At_> n=necked_(ch.o,ch,bent_head(ch,bow,lean,turn),spine*145/1000*FINER,spine*66/1000*FINER,b.head*FINER);List<At_> l=new List<At_>();l.push(ch);for(int i=0;i<n.len();i+=1){l.push(n[i]);}return l;}
+// Which way a head faces when its neck is bowed, leaned and turned so far, 1/65536 of a turn.
+export At_ bent_head(At_ ch,int bow,int lean,int turn){
+    int far=whole_root_(bow*bow+lean*lean);P3 y=ch.y;if(far>0){int s=turn_sine_(far);int c=turn_cosine_(far);int d=s*bow/far;int a=s*lean/far;y=one_long(p3(ch.x.x*a+ch.y.x*c+ch.z.x*d,ch.x.y*a+ch.y.y*c+ch.z.y*d,ch.x.z*a+ch.y.z*c+ch.z.z*d));}
+    return swung_(ch.o,ch,y,turn_cosine_(turn),-turn_sine_(turn));}
+// The angle, 1/65536 of a turn, whose sine and cosine are as s to c.
+export int angle_of_(int s,int c){int lo=-32768;int hi=32768;if(s>=0){lo=0;}else{hi=0;}while(hi-lo>1){int m=(lo+hi)/2;if(hi+lo<0&&(hi+lo)%2!=0){m-=1;}if(turn_sine_(m)*(c>>4)-turn_cosine_(m)*(s>>4)>0){hi=m;}else{lo=m;}}if(s>=0){return lo;}return hi;}
+// The three angles of a head on a chest, 1/65536 of a turn.
+export List<int> angles_of(At_ ch,At_ hd){int a=dot_(hd.y,ch.x);int u=dot_(hd.y,ch.y);int d=dot_(hd.y,ch.z);int h=whole_root_(a*a+d*d);int far=angle_of_(h,u);List<int> l=new List<int>();if(h<8){l.push(0);l.push(0);}else{l.push(far*d/h);l.push(far*a/h);}At_ f=swung_(hd.o,ch,hd.y,WHOLE,0);l.push(angle_of_(-dot_(hd.x,f.z),dot_(hd.x,f.x)));return l;}
+P3 at_bone_(List<At_> f,int i,P3 p,int k){return f[i].put(p.x*k,p.y*k,p.z*k);}
+// How long a muscle is on those bones, metres.
+export int length_of(Thew m,List<At_> f,int k){P3 a=at_bone_(f,m.from_,m.a,k);P3 b=at_bone_(f,m.to_,m.b,k);int d=0;if(m.round_>=0){P3 c=at_bone_(f,m.round_,m.m,k);d=far_apart(a,c)+far_apart(c,b);}else{d=far_apart(a,b);}return d*128/1000;}
+// ---- what a neck is, in one place and at one moment
+export struct Bearings { List<int> len;List<int> arm;                               // of each muscle: its length, and three arms (a pull times its arm turns the head that way)
+    List<int> mass;List<int> weigh;                                                 // three by three: how hard the head is to turn; and how a push of one newton on its middle, along x, y or z, turns it
+}
+export int scale_of_(Physique b){return PER_MM*FINER*b.tall/1750;}
+export int head_mass(Physique b){return part_(b.head*b.head/100*b.head,226*226/100*226)*45/10;}        // 4.5 kg for a head 226 mm high
+P3 middle_(List<At_> f,int k){return f[7].put(0,12*k,6*k);}                         // the middle of its weight: a little above the ears and in front of them
+export Bearings bearings(Physique b,List<Thew> l,List<int> q){
+    int k=scale_of_(b);int u0=to_turn_(q[0]);int u1=to_turn_(q[1]);int u2=to_turn_(q[2]);List<At_> now=bones_of(b,u0,u1,u2);
+    Bearings o=new Bearings{len:new List<int>(),arm:new List<int>(l.len()*3,0),mass:new List<int>(9,0),weigh:new List<int>(9,0)};for(int m=0;m<l.len();m+=1){o.len.push(length_of(l[m],now,k));}
+    List<P3> spin=new List<P3>();
+    for(int j=0;j<3;j+=1){List<int> p=new List<int>();p.push(u0);p.push(u1);p.push(u2);p[j]=p[j]+STEP_;List<At_> f=bones_of(b,p[0],p[1],p[2]);p[j]=p[j]-2*STEP_;List<At_> g=bones_of(b,p[0],p[1],p[2]);
+        for(int m=0;m<l.len();m+=1){o.arm[m*3+j]=over_(length_of(l[m],g,k)-length_of(l[m],f,k),2*STEP_RAD);}
+        P3 a=middle_(f,k);P3 c=middle_(g,k);o.weigh[j*3]=over_((a.x-c.x)*128/1000,2*STEP_RAD);o.weigh[j*3+1]=over_((a.y-c.y)*128/1000,2*STEP_RAD);o.weigh[j*3+2]=over_((a.z-c.z)*128/1000,2*STEP_RAD);
+        // how fast the head spins about its own three ways as this angle grows
+        At_ h=now[7];P3 dx=p3(f[7].x.x-g[7].x.x,f[7].x.y-g[7].x.y,f[7].x.z-g[7].x.z);P3 dy=p3(f[7].y.x-g[7].y.x,f[7].y.y-g[7].y.y,f[7].y.z-g[7].y.z);spin.push(p3(over_(dot_(dy,h.z),2*STEP_RAD),-over_(dot_(dx,h.z),2*STEP_RAD),over_(dot_(dx,h.y),2*STEP_RAD)));}
+    // 0.0233, 0.0154 and 0.0205 kg m^2 to nod, turn and tip: the middles of the ranges found in 21 heads (TRID 185516). The neck's own weight is left out.
+    int kg=head_mass(b);int i0=part_(233,10000);int i1=part_(154,10000);int i2=part_(205,10000);
+    for(int i=0;i<3;i+=1){for(int j=0;j<3;j+=1){int d=0;for(int c=0;c<3;c+=1){d+=by_(o.weigh[i*3+c],o.weigh[j*3+c]);}o.mass[i*3+j]=by_(kg,d)+by_(i0,by_(spin[i].x,spin[j].x))+by_(i1,by_(spin[i].y,spin[j].y))+by_(i2,by_(spin[i].z,spin[j].z));}}
+    return o;}
+// ---- pull
+// The most a square millimetre can pull, thousandths of a newton: 508, that is 50.8 newtons a square centimetre, the figure Keel's hands use (#1312).
+export const int TENSION_=508;
+// How strong somebody is beside the person dissected. A woman's neck muscles take up 510 cm^3 to a man's 814 (PMC3648672) on fibres a little shorter.
+export int strength_of(Physique b){int k=700+b.muscle*600/1000;if(b.woman){k=k*67/100;}return k;}
+export int greatest_(Physique b,Thew m){return part_(m.area*TENSION_/1000*strength_of(b),1000);}
+// By its length, 1 its best: half its reach is 0.56 of itself. By its speed, lengths a second, shortening above nought (after Hill): nothing at ten.
+export int by_length_(int l){int d=over_(l-ONE_UP,part_(56,100));return m_max(ONE_UP-by_(d,d),part_(5,100));}
+export int by_speed_(int v){if(v>=0){int s=m_min(v/10,ONE_UP);return over_(ONE_UP-s,ONE_UP+4*s);}int s=-v/10;return ONE_UP+over_(by_(part_(4,10),s),s+part_(8,100));}
+export int by_stretch_(int l){int d=l-part_(13,10);if(d<=0){return 0;}d=over_(d,part_(6,10));return by_(d,d);}
+// What bones, discs and ligaments do on their own: a little spring, and firm stops at the ends of the range.
+export int stop_of_(int j,bool up){if(j==BOW){if(up){return BOWS;}return TIPS;}if(j==LEAN){return LEANS;}return TURNS;}
+export int gristle(int j,int q){int most=stop_of_(j,q>0)*1830;int edge=most*94/100;int soft=part_(4,10);if(j==TURN){soft=part_(15,100);}int t=-by_(soft,q);if(q>edge){t-=by_(150*ONE_UP,q-edge);}if(q< -edge){t+=by_(150*ONE_UP,-edge-q);}return t;}
+// Shares a wanted turning, newton metres each way, among the muscles so that the least effort is spent: the sum of squares of how hard each works
+// (Crowninshield and Brand, 1981). could: the most each can pull now. The effort of each is then one sum over the three ways, held between
+// `least` and all it has, so only three numbers are looked for, by Newton's steps. Returns what was left wanting, newton metres.
+export int shared_out(List<int> arm,List<int> could,List<int> want,List<int> told,int least){
+    int n=could.len();List<int> g=new List<int>(n*3,0);for(int m=0;m<n;m+=1){for(int j=0;j<3;j+=1){g[m*3+j]=by_(arm[m*3+j],could[m]);}}List<int> k=new List<int>(3,0);int before=1<<60;List<int> best=new List<int>(3,0);List<int> go=new List<int>(3,0);int short_=0;
+    for(int r=0;r<120;r+=1){List<int> a=new List<int>(9,0);List<int> e=new List<int>();for(int j=0;j<3;j+=1){e.push(want[j]);}
+        for(int m=0;m<n;m+=1){int u=0;for(int j=0;j<3;j+=1){u+=by_(g[m*3+j],k[j]);}int t=m_clamp(u,least,ONE_UP);for(int i=0;i<3;i+=1){e[i]=e[i]-by_(g[m*3+i],t);if(t==u){for(int j=0;j<3;j+=1){a[i*3+j]=a[i*3+j]+by_(g[m*3+i],g[m*3+j]);}}}}
+        int off=by_(e[0],e[0])+by_(e[1],e[1])+by_(e[2],e[2]);
+        if(off>=before&&short_<18){short_+=1;for(int j=0;j<3;j+=1){go[j]=go[j]/2;k[j]=best[j]+go[j];}continue;}
+        if(off<before){before=off;for(int j=0;j<3;j+=1){best[j]=k[j];}}else{break;}
+        if(off<30){break;}short_=0;int big=ONE_UP/50;for(int i=0;i<3;i+=1){big=m_max(big,a[i*4]);}for(int i=0;i<9;i+=1){a[i]=over_(a[i],big);}for(int i=0;i<3;i+=1){e[i]=over_(e[i],big);a[i*4]=a[i*4]+500;}List<int> d=three_(a,e);for(int j=0;j<3;j+=1){go[j]=m_clamp(d[j],-40*ONE_UP,40*ONE_UP);k[j]=m_clamp(best[j]+go[j],-4000*ONE_UP,4000*ONE_UP);}}
+    for(int m=0;m<n;m+=1){int u=0;for(int j=0;j<3;j+=1){u+=by_(g[m*3+j],best[j]);}told[m]=m_clamp(u,least,ONE_UP);}return whole_root_(before*ONE_UP);}
+// Three equations in three unknowns, by Cramer's rule; if they hardly fix an answer, straight down the slope.
+export List<int> three_(List<int> a,List<int> e){int c0=by_(a[4],a[8])-by_(a[5],a[7]);int c1=by_(a[5],a[6])-by_(a[3],a[8]);int c2=by_(a[3],a[7])-by_(a[4],a[6]);int det=by_(a[0],c0)+by_(a[1],c1)+by_(a[2],c2);List<int> o=new List<int>(3,0);if(m_abs(det)<40){for(int i=0;i<3;i+=1){o[i]=e[i]*40;}return o;}
+    int b0=by_(a[2],a[7])-by_(a[1],a[8]);int b1=by_(a[0],a[8])-by_(a[2],a[6]);int b2=by_(a[1],a[6])-by_(a[0],a[7]);int d0=by_(a[1],a[5])-by_(a[2],a[4]);int d1=by_(a[2],a[3])-by_(a[0],a[5]);int d2=by_(a[0],a[4])-by_(a[1],a[3]);
+    o[0]=over_(by_(c0,e[0])+by_(b0,e[1])+by_(d0,e[2]),det);o[1]=over_(by_(c1,e[0])+by_(b1,e[1])+by_(d1,e[2]),det);o[2]=over_(by_(c2,e[0])+by_(b2,e[1])+by_(d2,e[2]),det);return o;}
+export const int TONE=5243;                                                         // nobody awake lets a muscle go wholly slack: half a percent
+// How hard each muscle works to hold a head still, thousandths. down: which way is down for the chest.
+export List<int> holding(Physique b,At_ ch,At_ hd){
+    List<Thew> l=thews();List<int> u=angles_of(ch,hd);List<int> q=new List<int>();for(int j=0;j<3;j+=1){q.push(u[j]*ONE_UP/10430);}Bearings g=bearings(b,l,q);List<int> best=resting_lengths(b,l);
+    P3 down=p3(-ch.x.y,-ch.y.y,-ch.z.y);List<int> want=new List<int>();int w=by_(head_mass(b),part_(981,100));for(int j=0;j<3;j+=1){want.push(-gristle(j,q[j])-by_(w,by_(g.weigh[j*3],down.x)+by_(g.weigh[j*3+1],down.y)+by_(g.weigh[j*3+2],down.z)));}
+    List<int> could=new List<int>();List<int> told=new List<int>(l.len(),TONE);
+    for(int m=0;m<l.len();m+=1){int x=ONE_UP+over_(g.len[m]-best[m],part_(l[m].fibre*b.tall/1750,1000));int most=greatest_(b,l[m]);could.push(by_(most,by_length_(x)));int f=by_(most,by_stretch_(x));for(int j=0;j<3;j+=1){want[j]=want[j]-by_(g.arm[m*3+j],f);}}
+    shared_out(g.arm,could,want,told,TONE);List<int> o=new List<int>();for(int m=0;m<l.len();m+=1){o.push(told[m]*1000/ONE_UP);}return o;}
+export List<int> resting_lengths(Physique b,List<Thew> l){List<At_> f=bones_of(b,0,0,0);int k=scale_of_(b);List<int> o=new List<int>();for(int m=0;m<l.len();m+=1){o.push(length_of(l[m],f,k));}return o;}
+// The hardest a neck can push one way with the head level, newton metres about the joint at its root, which is where such strengths are given.
+// Only muscles that cross that joint count, each by where its line passes. way: BOW, LEAN or TURN; back: the other way.
+export int strongest(Physique b,int way,bool back){
+    List<Thew> l=thews();List<At_> f=bones_of(b,0,0,0);int k=scale_of_(b);List<int> could=new List<int>();List<int> arm=new List<int>();
+    for(int m=0;m<l.len();m+=1){Thew t=l[m];P3 low=at_bone_(f,t.from_,t.a,k);P3 up=at_bone_(f,t.to_,t.b,k);if(t.to_==0){P3 c=low;low=up;up=c;}if(t.from_!=0&&t.to_!=0){could.push(0);arm.push(0);arm.push(0);arm.push(0);continue;}if(t.round_>=0){up=at_bone_(f,t.round_,t.m,k);}
+        could.push(greatest_(b,t));P3 d=one_long(p3(low.x-up.x,low.y-up.y,low.z-up.z));int x=up.x*128/1000;int y=up.y*128/1000;int z=up.z*128/1000;arm.push(by_(y,d.z)-by_(z,d.y));arm.push(by_(y,d.x)-by_(x,d.y));arm.push(by_(z,d.x)-by_(x,d.z));}
+    int lo=0;int hi=1000*ONE_UP;while(hi-lo>ONE_UP/20){int mid=(lo+hi)/2;List<int> want=new List<int>(3,0);want[way]=mid;if(back){want[way]=-mid;}List<int> told=new List<int>(l.len(),0);if(shared_out(arm,could,want,told,0)<part_(5,100)+mid/100){lo=mid;}else{hi=mid;}}
+    return lo;}
