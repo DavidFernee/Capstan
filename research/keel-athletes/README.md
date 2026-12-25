@@ -81,7 +81,6 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 ## Known limits
 
 - **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
-- **Pinholes.** A few black dots a pixel or two across show on the neck of the bearded man in his close-up. The cause is not found.
 - **The face and the ponytail are copies.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279). `lib/putty` and `lib/visage` were taken from Keel's face library (#1289) and renamed; `putty` has since had a fault in its distances put right here (a thin plate, such as an ear, seemed far too near along its own plane). That library is built on the medical one, which is never built together with the game's files used here. An advance in either has to be carried across by hand.
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. That is slower than before the new face and hair. The native compiler's code is slower. Not for live display.
 - **Stills.** The clothes are moved into the pose, but there are no films yet, and nothing here is animated from one moment to the next.
