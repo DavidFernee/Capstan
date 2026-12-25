@@ -1,7 +1,7 @@
 // film SCENE WIDTH HEIGHT FIRST LAST        numbered pictures, 24 a second, with Keel's quick renderer; run in the repository root
 //   0 the study      1 the same with a post standing in the way      2 and 3 the same with two hands
 //   4 both hands as Chopin wrote them      5 the thumb meets each finger in turn, and the wrist turns
-//   6 C major with both hands, the thumb passing under      7 one of Bach's fingerings, G major, from low down in front
+//   6 C major with both hands, the thumb passing under      7 one of Bach's fingerings, G major, from low down in front      8 his thirds and chords, from there too
 const int BONE=0xE9E1CF;const int DOWN=0xE0A23A;const int STEEL=0x59636B;const int BLUE=0x1F5A8C;const int PLUM=0x7A2F5F;const int ROSE=0xC2588A;const int TEAL=0x2E8B8B;const int ALARM=0xB5342A;const int INK=0x23282C;
 P3 middle_(Rigid b){return shown(b.x(),b.y(),b.z());}
 void robot_hand(Soup t,World w,int hand,int one){for(int i=0;i<6;i+=1){int rgb=STEEL;if(i==2||i==3||i==5){rgb=INK;}draw(t,w.bodies[hand+i],rgb,rgb);}for(int f=0;f<FINGERS;f+=1){int b=hand+6+f*3;draw(t,w.bodies[b],INK,INK);int c=hand+6+FINGERS*3+f*2;int upper=one;int lower=TEAL;if(f==0&&one==BLUE){upper=PLUM;lower=ROSE;}draw(t,w.bodies[c],upper,upper);draw(t,w.bodies[c+1],lower,lower);}}
@@ -29,11 +29,13 @@ bool film_hand(Directory here,List<int> n,Weather w,Wake none_,Stage s){List<Lis
 // is a mirror image, low notes on the wrong side, and is turned round here.
 Pixmap mirrored(Pixmap p){for(int y=0;y<p.h;y+=1){for(int x=0;x<p.w/2;x+=1){int a=y*p.w+x;int b=y*p.w+p.w-1-x;int c=p.px[a];p.px[a]=p.px[b];p.px[b]=c;}}return p;}
 const int LASTS=260;
-Lens seen_from(int scene,int eye,int back,int w,int h){if(scene==7){return lens(shown(eye-si(16,100),si(13,100),si(33,100)),shown(eye-si(1,100),si(3,100),si(2,100)),620,w,h);}return lens(shown(eye+si(16,100),si(30,100)+(back-si(50,100))/2,back),shown(eye,si(0,100),si(2,100)),520,w,h);}
+// His thirds (XLII 2), then his chords of three and four notes (LVI 1).
+List<Contact> thirds_and_chords(){List<Contact> l=bach_passage(bach_passages()[20],125);List<Contact> c=bach_passage(bach_passages()[241],200);for(int i=0;i<c.len();i+=1){c[i].at+=3400;l.push(c[i]);}return l;}
+Lens seen_from(int scene,int eye,int back,int w,int h){if(scene>6){return lens(shown(eye-si(16,100),si(13,100),si(33,100)),shown(eye-si(1,100),si(3,100),si(2,100)),620,w,h);}return lens(shown(eye+si(16,100),si(30,100)+(back-si(50,100))/2,back),shown(eye,si(0,100),si(2,100)),520,w,h);}
 Stage stage_of(int hands){if(hands==2){return stage_for_two(480);}return stage(480);}
 int main(){
-    List<Tainted> a=args(5,8,40);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5||n[0]<0||n[0]>7||n[1]<160||n[1]>1920||n[2]<90||n[2]>1200||n[3]<0||n[4]>10000){return 2;}
-    if(let here=host_start_directory("read,write,create")){List<Contact> l=study(44);int hands=1;if(n[0]==7){l=bach_line(bach_scales()[36],500);}else if(n[0]>1){hands=2;l=study_for_two(44);}if(n[0]==4){l=study_as_written(44);}if(n[0]==6){l=c_major_for_two(500);}match(planned_for(l,limits_(1200),480,hands)){case Refused(why){println(why[0]);return 3;}case Ready(p){
+    List<Tainted> a=args(5,8,40);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5||n[0]<0||n[0]>8||n[1]<160||n[1]>1920||n[2]<90||n[2]>1200||n[3]<0||n[4]>10000){return 2;}
+    if(let here=host_start_directory("read,write,create")){List<Contact> l=study(44);int hands=1;if(n[0]==7){l=bach_line(bach_scales()[36],500);}else if(n[0]==8){l=thirds_and_chords();}else if(n[0]>1){hands=2;l=study_for_two(44);}if(n[0]==4){l=study_as_written(44);}if(n[0]==6){l=c_major_for_two(500);}match(planned_for(l,limits_(1200),480,hands)){case Refused(why){println(why[0]);return 3;}case Ready(p){
         Stage s=stage_of(hands);int post=0;if(n[0]==1||n[0]==3){post=s.w.add(post_());}Player r=player(s.g,p,s.lim);play(s,r,0);int eye=si(18,100);int back=si(100*hands,200);if(hands==2){back=si(72,100);}
         Length tiny=millimetres(10);Form none_=new Form{l:tiny,b:tiny,t:tiny,kind:escort(),pf:Q_ONE,pa:Q_ONE};Weather w=fair();w.sun=p_unit(p3(-5000,11000,7000));w.haze=400000000;      // the renderer wants a ship for her wake; there is none here
         if(n[0]==5){if(film_hand(here,n,w,new Wake{f:none_,speed:0},bare_stage())){return 0;}return 4;}
