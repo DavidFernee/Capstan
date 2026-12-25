@@ -106,7 +106,7 @@ She has no engine. Wind on the canvas she has set, less the drag of the water, i
 | Place | The trouble | What is done |
 |---|---|---|
 | Yanonung Quay | She cannot turn in the berth | She starts from a mooring off it, and casts |
-| Bolte Bridge | About 25 m clear; the head of her lower mainmast alone is 30 m up | **The bridge is left out of her voyage** (`docksopen`) |
+| Bolte Bridge | About 25 m clear; the head of her lower mainmast alone is 30 m up | **The bridge is left out of her voyage** (`docksopen`), and so is what drives over it (`streetopen`) |
 | West Gate Bridge | 50.1 m clear at high water, and she stands 62.5 m | She sends down her topgallant masts, goes under at 46.6 m, and sends them up again |
 | Gem Pier | *Enterprize*'s U-turn there is 34 m across | She anchors in the Williamstown Channel, some 800 m off |
 

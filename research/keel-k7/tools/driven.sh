@@ -1,6 +1,6 @@
 #!/bin/sh
 # The pack `street` with the road vehicles of research/keel-twin (#1344), for a tree that has them; this folder alone draws plainer ones. Run after
-# build_game.sh, which it finishes: build/street.k7 and build/light/street.k7 are written again. Another place to find it: TWIN=...
+# build_game.sh, which it finishes: build/street.k7, build/light/street.k7 and build/streetopen.k7 (the same without Bolte Bridge, for *Victory*) are written again. Another place to find it: TWIN=...
 set -eu
 cd "$(dirname "$0")/../../.."; K=research/keel-k7; T=${TWIN:-research/keel-twin}; test -f $T/road/working.cap || { echo "no road vehicles at $T"; exit 1; }
 F=$K/build/driven; mkdir -p $F
@@ -17,4 +17,4 @@ sed 's/^export struct Built/export struct Footing { int half; }\nexport struct B
 fit fleet.cap < $T/road/fleet.cap; fit shapes.cap < $T/road/shapes.cap; fit working.cap < $T/road/working.cap; for n in real quantity evidence; do cp $T/lib/science/$n.cap $F/; done
 L=""; for n in real quantity evidence coats curve running coachwork wheels cabin motorcar fleet shapes cars working; do L="$L $F/$n.cap"; done
 build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o $K/build/driver $(cd $K; python3 sources.py street) $L $K/capstan/twin_vehicles.cap; chmod 700 $K/build/driver
-$K/build/driver full > $F/street.k7; $K/build/driver light > $F/light.k7; mv $F/street.k7 $K/build/street.k7; mv $F/light.k7 $K/build/light/street.k7
+$K/build/driver full > $F/street.k7; $K/build/driver open > $F/open.k7; $K/build/driver light > $F/light.k7; mv $F/street.k7 $K/build/street.k7; mv $F/open.k7 $K/build/streetopen.k7; mv $F/light.k7 $K/build/light/street.k7
