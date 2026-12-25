@@ -25,9 +25,12 @@ export const int TURNING=175000;                // the radius of the tightest tu
 export const int HEAD_TO_WIND=3330000;          // where she lies before she is cast, ten-thousandths of a degree
 export int wind_now(Passage p){return 3330000+(soft(p.time,900,900)-512)*4500*2/1024;}      // the light northerly of Enterprize's voyage, freshened
 void lay_track(Passage p){
-    Voyage v=p.guide;int n=v.px.len();bool on=false;int last=0;
+    Voyage v=p.guide;int n=v.px.len();bool on=false;bool mid=false;int last=0;
     for(int i=0;i<n;i+=1){if(!on){if(v.px[i]<2205000&&v.py[i]>4900000){on=true;last=v.ps[i]-40000;}else{continue;}}
-        if(v.px[i]< -1130000&&v.py[i]<1330000){break;}if(v.ps[i]-last<38000){continue;}last=v.ps[i];via_mm(p.way,v.px[i],v.py[i]);}
+        if(v.px[i]< -1130000&&v.py[i]<1330000){break;}if(v.ps[i]-last<38000){continue;}last=v.ps[i];
+        // Between beacons 32 and 25 she keeps the middle of the marked channel, which Enterprize, drawing a third as much, does not trouble to.
+        if(v.px[i]> -1790000&&v.py[i]<2200000){if(!mid){mid=true;via(p.way,-1690,2150);via(p.way,-1590,1970);via(p.way,-1511,1822);via(p.way,-1410,1640);via(p.way,-1270,1460);via(p.way,-1130,1335);}continue;}
+        via_mm(p.way,v.px[i],v.py[i]);}
     // From the mouth of the river she keeps to the Williamstown Channel, where Enterprize turns in for the pier.
     via(p.way,-1010,1212);via(p.way,-880,1146);via(p.way,-740,1052);via(p.way,-610,910);via(p.way,-450,688);via(p.way,-300,476);via(p.way,-150,266);rounded(p.way);
 }

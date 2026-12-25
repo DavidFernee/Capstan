@@ -1,0 +1,44 @@
+// Keel library: buildings/dockside. What stands on a working dock: stacks of containers, ship-to-shore cranes, storage tanks, rows of new vehicles.
+// Stacks draw only the faces that can be seen, so that a terminal of thousands of boxes costs little more than its outside. No marks of any company.
+
+// Stacks of forty-foot boxes about c, their length along local x: bays along, rows across, at most `high` high.
+export void box_grid(Soup s,P3 c,int turn_,int bays,int rows,int high,int seed){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);List<int> h=new List<int>();int w=rows+2;
+    for(int i=0;i<bays+2;i+=1){for(int j=0;j<w;j+=1){int v=0;if(i>0&&j>0&&i<=bays&&j<=rows){v=high-dice(seed+i,j)*(high+1)/2600;if(dice(seed+i/3,j/4+50)<110){v=0;}}h.push(v);}}
+    for(int i=1;i<=bays;i+=1){for(int j=1;j<=rows;j+=1){int n=h[i*w+j];for(int k=0;k<n;k+=1){
+        int rgb=box_rgb(dice(seed+i*7+k,j));P3 o=turn(c,(2*i-bays-1)*6350,k*2600,(2*j-rows-1)*1375,cs,sn);
+        P3 a=turn(o,-6050,0,-1219,cs,sn);P3 b=turn(o,6050,0,-1219,cs,sn);P3 d=turn(o,6050,0,1219,cs,sn);P3 e=turn(o,-6050,0,1219,cs,sn);P3 f=p_add(a,0,2560,0);P3 g=p_add(b,0,2560,0);P3 l=p_add(d,0,2560,0);P3 m=p_add(e,0,2560,0);
+        if(h[i*w+j-1]<=k){quad(s,0,CONTAINER,rgb,b,a,f,g,0,0,1219,259);}if(h[i*w+j+1]<=k){quad(s,0,CONTAINER,rgb,e,d,l,m,0,0,1219,259);}
+        if(h[(i-1)*w+j]<=k){quad(s,0,CONTAINER,rgb,a,e,m,f,20000,0,20244,259);}if(h[(i+1)*w+j]<=k){quad(s,0,CONTAINER,rgb,d,b,g,l,20000,0,20244,259);}
+        if(k==n-1){quad(s,0,CONTAINER,rgb,f,m,l,g,0,30000,1219,30244);}
+    }}}
+}
+// A ship-to-shore crane standing at c, its boom out along local x: a portal on four legs that boxes and carriers pass under, a boom and back-reach
+// hung by stays from an A-frame, the machinery house, and a trolley with its cab. up: the boom raised, as it is with no ship to work.
+export void gantry(Soup s,P3 c,int turn_,int rgb,bool up){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);int deck=41000;P3 top=turn(c,10500,72000,0,cs,sn);
+    for(int q=-1;q<=1;q+=2){
+        for(int k=-1;k<=1;k+=2){block(s,rgb,rgb,METAL,turn(c,k*14500,1700,q*8600,cs,sn),700,deck-1700,800,cs,sn);block(s,0x2A2D30,0x2A2D30,METAL,turn(c,k*14500,200,q*8600,cs,sn),1000,1600,4300,cs,sn);}
+        block(s,rgb,rgb,METAL,turn(c,0,13500,q*8600,cs,sn),14600,1700,600,cs,sn);block(s,rgb,rgb,METAL,turn(c,0,deck-1200,q*8600,cs,sn),15200,1900,700,cs,sn);
+        tube(s,METAL,rgb,turn(c,-14500,15200,q*8600,cs,sn),turn(c,14500,deck-1200,q*8600,cs,sn),420,420,6,false);
+        tube(s,METAL,rgb,turn(c,14500,deck,q*8600,cs,sn),p_add(top,q*-sn*900/16384,0,q*cs*900/16384),600,480,6,false);tube(s,METAL,rgb,turn(c,-14500,deck,q*7000,cs,sn),p_add(top,q*-sn*900/16384,0,q*cs*900/16384),420,420,6,false);
+        block(s,rgb,rgb,METAL,turn(c,q*14500,deck-1200,0,cs,sn),700,1900,8600,cs,sn);
+    }
+    P3 hinge=turn(c,16500,deck+1400,0,cs,sn);P3 tip=turn(c,62000,deck+1400,0,cs,sn);if(up){tip=turn(c,30000,deck+46000,0,cs,sn);}P3 back=turn(c,-31000,deck+1400,0,cs,sn);
+    for(int q=-1;q<=1;q+=2){P3 o=p3(-sn*q*2400/16384,0,cs*q*2400/16384);tube(s,METAL,rgb,p_add(hinge,o.x,0,o.z),p_add(tip,o.x,0,o.z),950,800,4,true);tube(s,METAL,rgb,p_add(back,o.x,0,o.z),p_add(hinge,o.x,0,o.z),950,950,4,true);
+        for(int k=1;k<=2;k+=1){tube(s,METAL,rgb,p_add(top,o.x/2,0,o.z/2),p_add(p_mix(hinge,tip,k*46,100),o.x,600,o.z),260,260,5,false);}tube(s,METAL,rgb,p_add(top,o.x/2,0,o.z/2),p_add(back,o.x,600,o.z),260,260,5,false);}
+    for(int k=0;k<=9;k+=1){P3 a=p_mix(hinge,tip,k,9);tube(s,METAL,rgb,p_add(a,-sn*2400/16384,0,cs*2400/16384),p_add(a,sn*2400/16384,0,-cs*2400/16384),260,260,4,false);}
+    block(s,0xC9CCC8,0xB9BCB8,ROAD,turn(c,-22500,deck+2300,0,cs,sn),6500,5200,3600,cs,sn);P3 cab=turn(c,23000,deck-2600,0,cs,sn);if(up){cab=turn(c,8000,deck-2600,0,cs,sn);}block(s,0xE4E6E4,0xC9CCC8,PAINT,cab,2200,2600,1700,cs,sn);block(s,0x10181C,0x10181C,GLASS,p_add(cab,0,500,0),2230,1300,1730,cs,sn);
+    for(int k=0;k<9;k+=1){P3 a=turn(c,-14500,2000+k*4300,-9900,cs,sn);block(s,0x9DA19E,0x9DA19E,METAL,a,1500,120,1000,cs,sn);tube(s,METAL,0x9DA19E,turn(a,(k%2*2-1)*1400,0,0,cs,sn),turn(a,(1-k%2*2)*1400,4300,0,cs,sn),90,90,4,false);}
+}
+// A storage tank: a steel shell in courses, a low cone for a roof, a rail round its edge and a stair up its side. Millimetres.
+export void tank(Port p,P3 c,int r,int high,int rgb){
+    int sides=m_clamp(r/350,14,36);tube(p.build,PAINT,rgb,c,p_add(c,0,high,0),r,r,sides,false);tube(p.build,PAINT,shade_by(rgb,92),p_add(c,0,high,0),p_add(c,0,high+r/9,0),r,300,sides,true);tube(p.build,PAINT,shade_by(rgb,84),p_add(c,0,high-260,0),p_add(c,0,high-60,0),r+110,r+110,sides,false);tube(p.build,PAINT,shade_by(rgb,78),p_add(c,0,0,0),p_add(c,0,500,0),r+140,r+140,sides,false);
+    int n=high/1500;P3 last=c;for(int i=0;i<=n;i+=1){int a=i*1500*652/r+dice(c.x/1000,7);P3 q=p3(c.x+(r+420)*m_cos(a)/16384,c.y+high*i/n,c.z+(r+420)*m_sin(a)/16384);if(i>0){tube(p.steel,METAL,0x8E9490,last,q,120,120,4,false);tube(p.steel,METAL,0x8E9490,p_add(last,0,1000,0),p_add(q,0,1000,0),40,40,3,false);}last=q;}
+}
+// New vehicles parked for shipment, nose to tail in double rows about c; near the water each has its glass, further in they are plain.
+export void car_rows(Soup s,P3 c,int turn_,int hx,int hz,bool near,int seed){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);int rows=hz/2900;int n=hx/1350;int lot=car_rgb(seed);
+    for(int j=0;j<rows;j+=1){if(j%3==2){continue;}if(dice(seed+j,3)<420){lot=car_rgb(dice(seed+j,5));}for(int i=0;i<n;i+=1){if(dice(seed+j,i)<90||i%26==25){continue;}int rgb=lot;if(dice(seed+j,i+300)<340){rgb=car_rgb(dice(i,seed+j));}P3 q=turn(c,(2*i-n+1)*1350,0,(2*j-rows+1)*2900,cs,sn);
+        if(near){car_far(s,q,-sn,cs,rgb);}else{block(s,rgb,0x3A4044,METAL,p_add(q,0,250,0),2150,1150,850,-sn,cs);}}}
+}
