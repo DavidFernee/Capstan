@@ -1,6 +1,6 @@
 // Powder smoke, flame, thrown water and dust. A pack of small squares; each is one soft body, and its colour says what it is: red a number of its own,
 // green which, blue when it begins, fiftieths of a second after the first gun. Which: 0 to 15 the smoke of a gun, near the muzzle to far; 16 to 18 its flame;
-// 32 to 35 what an oar throws up; 64 to 109 chips off a ship's side, and 110 the dust behind them; 128 and more the column a shot raises from the sea.
+// 32 to 35 what an oar throws up; 64 to 109 chips off a ship's side, and 110 the dust behind them; 128 and more the column a shot raises from the sea; 140 to 154 what a ship throws up as she goes down.
 // Everything it does follows from its age, so that a frame needs no memory of the one before. Each is a ball drawn out along an axis of its own.
 layout(location=0) in vec3 aPos;
 layout(location=2) in vec2 aUV;
@@ -30,7 +30,20 @@ void main(){
     }else if(kind==1.){
       // A shot raises a column as it goes in: a thin jet, thrown straight up and falling back into itself, a skirt of water round its foot, and spray that hangs and blows away.
       float big=.75+.5*(own.x+.5);
-      if(k<3.){float v=(13.5-k*2.6)*sqrt(big),y=max(v*t-4.905*t*t,0.),foot=max(y-(2.6+1.5*t)*big*(1.-k*.12)*2.,0.)*step(v/9.81,t)*.55;float hi=y,lo=min(foot,hi);float half_=max((hi-lo)*.5,.05);
+      if(k>11.5){ // a ship going down. 12: a port as the sea finds it; 16: air driven out of her; 20: what comes up after her; 24: her rail going under
+        float a=id*2.4+r.x,j=mod(k,4.);c=m;axis=vec3(0.,1.,0.);
+        if(k<15.5){if(j<.5){float g=1.-exp(-t*3.);R=(.35+1.5*g+.25*t)*big;s=.42;c+=vec3(cos(a)*g*1.3,.15+.5*g*exp(-t),sin(a)*g*1.3);deep=1.5*exp(-t*1.5);}
+          else if(j<1.5){float y=max((3.6+2.6*own.y)*t-4.905*t*t,0.);R=.28+.75*t;s=1.5;c+=vec3(cos(a)*(.5+1.7*t),y,sin(a)*(.5+1.7*t));deep=1.2*exp(-t*2.1);}
+          else{R=(.8+1.9*(1.-exp(-t*.9)))*big;s=.05;c+=vec3(cos(a),.05,sin(a))*vec3(1.4,1.,1.4);deep=.85*exp(-t*.8)*smoothstep(0.,.2,t);}}
+        else if(k<19.5){float v=(8.5-j*1.8)*sqrt(big),y=max(v*t-4.905*t*t*.62,0.);if(j<1.5){R=(.34+1.05*t)*big;s=1.7;c+=vec3(r.x*(.8+2.2*t),y+.2,r.z*(.8+2.2*t))+wind*.25*t;deep=1.35*exp(-t*1.25)*smoothstep(0.,.08,t);}
+          else{R=(.9+1.5*t)*big;s=1.2;c+=vec3(r.x*3.,1.+2.4*(1.-exp(-t*1.4)),r.z*3.)+wind*.55*t;deep=.60*exp(-t*1.05)*smoothstep(0.,.25,t);}}
+        else if(k<23.5){float g=1.-exp(-t*1.1);if(j<.5){R=(.7+2.3*g)*big;s=.38;c+=vec3(r.x*2.,-.25+.75*sin(min(t*2.2,3.14159)),r.z*2.);deep=1.6*exp(-t*1.3)*smoothstep(0.,.12,t);}
+          else if(j<1.5){R=(1.1+2.4*g+.22*t)*big;s=.03;float d=(1.+2.8*g+.25*t);c+=vec3(cos(a)*d,.05,sin(a)*d)+wind*.02*t;deep=.80*exp(-t*.30)*smoothstep(0.,.35,t);}
+          else{float y=max(2.6*t-4.905*t*t,0.);R=.22+.5*t;s=1.3;c+=vec3(cos(a)*(.4+1.4*t),y,sin(a)*(.4+1.4*t));deep=.9*exp(-t*2.6);}}
+        else{if(j<.5){float g=1.-exp(-t*2.);R=(.45+1.25*g+.2*t)*big;s=.34;c+=vec3(r.x*4.4,.2*exp(-t),r.z*2.);deep=1.25*exp(-t*1.1)*smoothstep(0.,.1,t);}
+          else if(j<1.5){R=(.9+.9*t)*big;s=.035;c+=vec3(r.x*4.6,.05,r.z*2.+(own.z)*t);deep=.85*exp(-t*.55)*smoothstep(0.,.2,t);}
+          else{float y=max((2.8+2.*own.y)*t-4.905*t*t,0.);R=.2+.55*t;s=1.4;c+=vec3(r.x*4.4,y,r.z*1.5+own.z*2.*t);deep=1.*exp(-t*2.3);}}
+      }else if(k<3.){float v=(13.5-k*2.6)*sqrt(big),y=max(v*t-4.905*t*t,0.),foot=max(y-(2.6+1.5*t)*big*(1.-k*.12)*2.,0.)*step(v/9.81,t)*.55;float hi=y,lo=min(foot,hi);float half_=max((hi-lo)*.5,.05);
         R=(.26+.10*k+.34*t)*big;s=max(half_/R,1.);axis=normalize(vec3(own.x*.16+r.x*.10,1.,own.z*.16+r.z*.10));c=m+axis*(lo+half_)+vec3(r.x,0.,r.z)*(.3+.5*t);deep=(1.5-k*.3)*smoothstep(0.,.06,t)*smoothstep(v/4.6,v/8.,t);}
       else if(k<4.5){float g=1.-exp(-t*2.2);R=(.5+2.1*g)*big;s=.34;axis=vec3(0.,1.,0.);c=m+vec3(0.,.25+.5*g*exp(-t),0.);deep=1.1*exp(-t*1.15);}
       else{float u=max(t-.7,0.);R=(1.0+1.1*u)*big;s=1.7;axis=vec3(0.,1.,0.);c=m+vec3(0.,(2.6+1.4*own.y)*big*exp(-u*.35)+.4,0.)+wind*.6*u;deep=.55*smoothstep(0.,.5,u)*exp(-u*.75);}

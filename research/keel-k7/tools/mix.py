@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Plays a score (capstan/victory_score.cap) from the recordings in sound/. usage: mix.py score.txt out.wav
+Each sound is built from several recordings, cut at the moment they begin, slowed to the size of the thing, dulled by the air it has crossed, and
+answered by the sea and sky. Nothing here is a tone or a hiss made by rule, except the reverberation, which is noise dying away."""
+import subprocess, sys
+from pathlib import Path
+import numpy as np
+from scipy.signal import butter, fftconvolve, sosfilt
+RATE = 48000; HERE = Path(__file__).resolve().parents[1] / "sound"; rng = np.random.default_rng(1805)
+def clip(name, _have={}):
+    if name not in _have:
+        f = next(HERE.glob(name + "-*.ogg")); raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", f, "-f", "f32le", "-ac", "1", "-ar", str(RATE), "-"], check=True, capture_output=True).stdout
+        _have[name] = np.frombuffer(raw, np.float32).astype(float)
+    return _have[name]
+def filt(x, kind, hz, order=2): return sosfilt(butter(order, np.minimum(np.array(hz) / (RATE / 2), .98), kind, output="sos"), x)
+def grain(name, at, long_, rate=1., onset=True):
+    """One sound out of a recording, from just before it begins. rate: below 1 is slower and lower, as a bigger thing sounds."""
+    x = clip(name); a = int(at * RATE)
+    if onset:   # the steepest rise near there
+        w = x[max(a - 4000, 0):a + 6000]; e = np.convolve(w * w, np.ones(48) / 48, "same"); a = max(a - 4000, 0) + int(np.argmax(np.log(e[240:] + 1e-7) - np.log(e[:-240] + 1e-7))) + 120
+    y = x[a:a + int(long_ * RATE)]; n = int(len(y) / rate)
+    if rate < 1: y = np.interp(np.arange(n) * rate, np.arange(len(y)), y)
+    else: y = np.interp(np.arange(n) * rate, np.arange(len(y)), filt(y, "low", RATE / 2 / rate * .9, 4) if rate > 1.05 else y)
+    y = y.copy(); k = min(48, n); y[:k] *= np.linspace(0, 1, k); k = min(n // 3, RATE // 2); y[n - k:] *= np.linspace(1, 0, k) ** 2; p = np.sqrt(np.mean(y[:RATE // 8] ** 2)) + 1e-9; return y / p * .25
+def add(to, y, at=0, g=1.):
+    at = int(at)
+    if at < len(to): m = min(len(y), len(to) - at); to[at:at + m] += y[:m] * g
+def die(y, tau): return y * np.exp(-np.arange(len(y)) / RATE / tau)
+def squash(y, k): return np.tanh(y * k) / np.tanh(k)
+def air(y, metres): return filt(y, "low", max(15000 * np.exp(-metres / 330.), 500), 1)
+CRACKS = [("2-117615-D", t) for t in (.21, .63, 2.0, 3.6, 4.65)] + [("2-117615-E", t) for t in (.44, .96, 1.28, 4.05)] + [("1-160563-B", t) for t in (.44, 1.49, 2.43, 3.15, 3.85, 4.62)]
+CLAPS = [("5-156999-A", 1.17), ("3-144891-B", .88), ("4-156993-A", .78)]
+SLAMS = [("4-261068-A", t) for t in (.83, 1.09, 1.36, 1.62, 3.42, 3.68, 3.94, 4.31)]
+RAPS = [("5-251426-A", t) for t in (.12, .33, .57, .8, 1.03, 1.27, 3.58, 3.8, 4.02)]
+SNAPS = [("2-123712-A", t) for t in (.0, .12, .23, .33, .42)] + [("2-91912-B", t) for t in (.62, .7, .78, .85, .94)]
+KNOCKS = [("1-103999-A", t) for t in (.0, .24, .47, .69)]
+STONES = [("4-174797-A", .87), ("4-174797-A", 3.57)]; DROPS = [("1-50623-A", 1.23), ("1-50623-A", 3.75), ("3-164594-A", .4), ("3-164593-A", .1)]
+def one(l, r): return l[int(r.integers(len(l)))]
+def gun(far, bore, seed):
+    r = np.random.default_rng(seed); size = 160. / bore; y = np.zeros(int(RATE * 2.2))
+    lead = (1., .42, .24, .5, .2)[seed // 7 % 5] * r.uniform(.85, 1.1)                                        # in a long battery a few are heard, and the rest are the ground they stand on
+    add(y, die(grain(*one(CRACKS, r), .5, .55 * size * r.uniform(.86, 1.16)), .055), 0, 1.6)                # the report: sharp, and over
+    add(y, die(filt(grain(*one(CRACKS, r), .4, .20 * size * r.uniform(.9, 1.1)), "low", 150), .13), 0, 2.2)   # what is felt in the chest
+    add(y, die(grain(*one(CLAPS, r), 1.2, .95 * size * r.uniform(.9, 1.12)), .11), RATE * .004, .9)        # the blast, tearing as it comes out
+    d = int(RATE * r.uniform(.0012, .004) * (1 + far / 60)); z = squash(y, .9); add(z, filt(z, "low", 2600).copy(), d, -.35); return air(z, far) * lead     # and again off the water
+def oak(far, seed, slow):
+    r = np.random.default_rng(seed + 9000); y = np.zeros(int(RATE * 1.6 * slow))
+    add(y, die(grain(*one(SLAMS, r), .5, r.uniform(.8, 1.05) / slow), .16 * slow), 0, 1.5); add(y, die(grain(*one(RAPS, r), .2, r.uniform(.55, .8) / slow), .09 * slow), RATE * .002, 1.0)
+    t = .004
+    for i in range(int(r.integers(7, 13))): add(y, die(grain(*one(SNAPS, r), .11, r.uniform(.65, 1.5) / slow), .035 * slow), RATE * t * slow, r.uniform(.5, 1.2) * np.exp(-t * 4)); t += r.uniform(.006, .02) * (1 + i * .7)
+    for i in range(5): add(y, die(grain(*one(KNOCKS, r), .12, r.uniform(1.1, 2.1) / slow), .03 * slow), RATE * r.uniform(.18, .75) * slow, r.uniform(.05, .22))
+    return air(squash(y, 1.5), far)
+def splash(far, long_, seed):
+    r = np.random.default_rng(seed); big = np.clip(long_ / 260., .12, 3.2); rate = np.clip(1.15 / big ** .55, .42, 2.2) * r.uniform(.88, 1.14); y = np.zeros(int(RATE * 2.6))
+    add(y, die(grain(*one(STONES if big > .3 else DROPS, r), 1.0 if big > .3 else .3, rate), .16 + .22 * big), 0, 1.)
+    if big > .8: add(y, die(grain("4-182613-A", r.uniform(.5, 3.5), 1.2, .8, False), .5), RATE * .05, .5 * min(big, 2))
+    return air(y, far)
+def oar(far, seed):
+    r = np.random.default_rng(seed); y = np.zeros(RATE * 2)
+    for i in range(3): add(y, die(grain(*one(DROPS, r), .35, r.uniform(.55, .85)), .12), RATE * r.uniform(0, .07), .5)
+    add(y, die(grain("5-208810-A", r.uniform(1, 3.5), .9, .9, False), .3) * np.minimum(np.arange(int(.9 * RATE / .9)) / RATE / .15, 1), RATE * .06, .35)
+    for i in range(6): add(y, die(grain(*one(DROPS, r), .12, r.uniform(1., 1.8)), .03), RATE * r.uniform(.75, 1.6), r.uniform(.05, .16))
+    return air(y, far)
+def thole(far, seed): r = np.random.default_rng(seed); return air(die(grain(*one(KNOCKS, r), .25, r.uniform(.5, .68)), .05), far)
+def powder(far, push, slow):
+    y = np.zeros(int(RATE * 9 * min(slow, 2)))
+    for i in range(4): add(y, die(grain(*CRACKS[i * 3], .5, .16 + .05 * i), .10), RATE * .003 * i, 1.6)                          # the front of it, a wall
+    for i, (c, rate, g) in enumerate(((0, .52, 1.2), (1, .40, 1.1), (2, .33, .9))): add(y, die(grain(*CLAPS[c], 3.4, rate / slow ** .5), .42), RATE * .02 * i, g)
+    add(y, filt(die(grain("5-156999-D", .0, 4.8, .62, False), 2.0), "low", 420), RATE * .25, .42); add(y, die(grain("3-144891-B", 1.3, 3.6, .7, False), 2.2), RATE * .5, .30)     # then it goes away over the sea
+    return air(squash(y, .8), far * .6)
+def room(tau, seed):
+    """The open air's answer to a gun: no walls, only sea and sky, the low part lasting longest."""
+    r = np.random.default_rng(seed); n = int(RATE * 4); t = np.arange(n) / RATE; w = r.standard_normal(n); y = filt(w, "low", 260) * np.exp(-t / tau) * 1.6 + filt(w, "band", (260, 1300)) * np.exp(-t / tau * 2) + filt(w, "high", 1300) * np.exp(-t / tau * 6) * .5
+    y *= np.minimum(t / .05, 1); return y / np.sqrt(np.sum(y * y))
+def bed(name, n, seed, dull):
+    """A recording made endless: overlapping pieces of it, no two beginning at the same place."""
+    r = np.random.default_rng(seed); x = clip(name); y = np.zeros(n + 6 * RATE); m = int(2.6 * RATE); w = np.sin(np.linspace(0, np.pi, m)) ** 2
+    for at in range(0, n + 2 * RATE, m // 2): a = int(r.integers(0, len(x) - m)); y[at:at + m] += x[a:a + m] * w
+    y = filt(filt(y[:n], "low", dull), "high", 45); return y / np.sqrt(np.mean(y * y))
+def mix(lines):
+    total = max(int(l[1]) for l in lines if l[0] == "end"); out = np.zeros((total, 2)); wet = np.zeros((total, 2)); takes = [l for l in lines if l[0] == "take"]
+    def put(y, at, g, pan, send=0.):
+        p = (int(pan) / 1024 + 1) * np.pi / 4
+        for c, k in ((0, np.cos(p)), (1, np.sin(p))):
+            add(out[:, c], y, at, g * k * 1.41)
+            if send: add(wet[:, c], y, at, g * k * send)
+    for q, l in enumerate(takes):
+        a, water, n = int(l[1]), int(l[2]), int(l[4]); end = a + n; keep = out[end:].copy(), wet[end:].copy()
+        here = [m for m in lines if m[0] not in ("take", "end") and a <= int(m[1]) < end]
+        for m in here:
+            at, g, pan = int(m[1]), int(m[2]) / 1024, int(m[3]); k = [int(v) for v in m[4:]]
+            if m[0] == "gun": put(gun(*k), at, g * .50, pan * 1.3, .22)
+            elif m[0] == "oak": put(oak(*k), at, g * .55, pan * 1.3, .10)
+            elif m[0] == "splash": put(splash(*k, at), at, g * .55, pan, .04)
+            elif m[0] == "oar": put(oar(*k), at, g * .60, pan)
+            elif m[0] == "thole": put(thole(*k), at, g * .50, pan)
+            elif m[0] == "powder": put(powder(*k), at, g * .62, pan, .25)
+            elif m[0] in MORE: MORE[m[0]](put, at, g, pan, k)
+            else: raise SystemExit("no such sound: " + m[0])
+        if water:
+            swell = 1 + .35 * np.sin(2 * np.pi * np.arange(n) / RATE / 7.3 + q)
+            for c in (0, 1): out[a:end, c] += (bed("5-208810-A", n, q * 2 + c, 5200) * .7 + bed("2-133863-A", n, q * 2 + c + 99, 2600) * .7) * swell * water / 100 * .012
+        for c in (0, 1): out[a:end, c] += fftconvolve(wet[a:end, c], ROOM[c])[:n] * .8
+        e = np.ones(n); f = RATE // 40; e[:f] = np.linspace(0, 1, f); e[-f:] = np.linspace(1, 0, f); out[a:end] *= e[:, None]; out[end:], wet[end:] = keep    # a cut in the picture is a cut in the sound
+    b = np.abs(out); return np.sign(out) * np.where(b > .6, .6 + .38 * np.tanh((b - .6) / .38), b)
+MORE = {}; ROOM = [room(.62, 1), room(.66, 2)]
+if __name__ == "__main__":
+    y = mix([l.split() for l in open(sys.argv[1]) if l.strip()]); pcm = (y * 32767 + rng.uniform(-.5, .5, y.shape)).round().clip(-32767, 32767).astype("<i2").tobytes()
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "-", sys.argv[2]], input=pcm, check=True)

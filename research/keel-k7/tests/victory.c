@@ -14,8 +14,8 @@ int main(int c,char**v){
     EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);eglInitialize(d,0,0);eglBindAPI(EGL_OPENGL_ES_API);EGLint a[]={EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,EGL_SURFACE_TYPE,0,EGL_NONE};EGLConfig g;EGLint k;eglChooseConfig(d,a,&g,1,&k);
     EGLint ca[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_NONE};EGLContext x=eglCreateContext(d,k?g:NULL,0,ca);if(!eglMakeCurrent(d,0,0,x))return 3;
     int r=k7_dev_open(1,0);if(r){printf("open %d %s\n",r,k7_dev_error());return 1;}
-    int s=k7_session_open(K7_R_ALL,1200ull<<20);uint32_t t,pk[400]={0},used[400]={0},tock=0,held=0;r=k7_target_create(s,w,h,getenv("AA")?atoi(getenv("AA")):4,&t);if(r)return 4;
-    cap_used=0;cap_init_globals();cv_St_Passage*P=cv_fn_passage_new();cv_St_Stage*ST=cv_fn_stage_new();void*LG=(void*)cv_fn_affair();int n=(int)cv_fn_victory_stage_count();if(n>400)return 4;
+    int s=k7_session_open(K7_R_ALL,1200ull<<20);uint32_t t,pk[2400]={0},used[2400]={0},tock=0,held=0;r=k7_target_create(s,w,h,getenv("AA")?atoi(getenv("AA")):4,&t);if(r)return 4;
+    cap_used=0;cap_init_globals();cv_St_Passage*P=cv_fn_passage_new();cv_St_Stage*ST=cv_fn_stage_new();void*LG=(void*)cv_fn_affair();int n=(int)cv_fn_victory_stage_count();if(n>2400)return 4;
 (void)n;
     uint8_t*px=malloc((size_t)w*h*4),*rgb=malloc((size_t)w*h*3);static k7_frame F;static int32_t out[8192];int only=c>4?atoi(v[4]):-1,from=c>5?atoi(v[5]):0,step=c>6?atoi(v[6]):0,many=c>7?atoi(v[7]):1,time=0;
     for(int i=0;i<(int)cv_fn_take_count();i++){if(only>=0&&i!=only)continue;int kind=(int)cv_fn_take_read(i,0),tick=(int)cv_fn_take_read(i,1),frames=(int)cv_fn_take_read(i,2);

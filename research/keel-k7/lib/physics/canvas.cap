@@ -1,0 +1,41 @@
+// Keel library: physics/canvas. A square sail as cloth: points joined by threads that will not stretch, hung from a yard and held by its two clews.
+//   Cloth c=cloth(ends);  c.step(yard ends and clews now, wind);  c.p         a hundredth of a second and a bit
+// Wind and water both push on each patch by its area, how squarely they meet it, and the square of how fast they pass; water is eight hundred times the
+// heavier, and once it is over the canvas the canvas hangs in it and trails after her. Assumed: that no seam gives.
+export const int CLOTH_X=12;export const int CLOTH_Y=9;export const int CLOTH_STEPS=5;       // patches across and down; steps to a frame of film
+export struct Cloth { List<int> x;List<int> y;List<int> z;List<int> ox;List<int> oy;List<int> oz;List<int> across;int down; }     // now, and a step ago: hundredths of a mm; how long the threads are, row by row
+int cloth_root(int n){return m_isqrt(n);}
+export Cloth cloth(P3 a,P3 b,P3 c,P3 d){ // head, port and starboard; foot, the same: a little more canvas than would lie flat
+    Cloth w=new Cloth{x:new List<int>(),y:new List<int>(),z:new List<int>(),ox:new List<int>(),oy:new List<int>(),oz:new List<int>(),across:new List<int>(),down:0};
+    for(int j=0;j<=CLOTH_Y;j+=1){for(int i=0;i<=CLOTH_X;i+=1){int u=i*1000/CLOTH_X;int v=j*1000/CLOTH_Y;int x=0;int y=0;int z=0;x=mix2(a.x,b.x,c.x,d.x,u,v);y=mix2(a.y,b.y,c.y,d.y,u,v);z=mix2(a.z,b.z,c.z,d.z,u,v);w.x.push(x);w.y.push(y);w.z.push(z);w.ox.push(x);w.oy.push(y);w.oz.push(z);}
+        int k=j*(CLOTH_X+1);w.across.push(span3(w,k,k+CLOTH_X)/CLOTH_X*104/100);}
+    w.down=span3(w,CLOTH_X/2,CLOTH_Y*(CLOTH_X+1)+CLOTH_X/2)/CLOTH_Y*106/100;return w;
+}
+int mix2(int a,int b,int c,int d,int u,int v){int p=a*100+(b-a)*u/10;int q=c*100+(d-c)*u/10;return p+(q-p)/1000*v;}
+int span3(Cloth c,int a,int b){int x=(c.x[a]-c.x[b])/10;int y=(c.y[a]-c.y[b])/10;int z=(c.z[a]-c.z[b])/10;return cloth_root(x*x+y*y+z*z)*10;}
+// Two points no further apart than their thread. A thread pulls and does not push.
+void cloth_thread(Cloth c,int a,int b,int long_,bool fa,bool fb){
+    int s=span3(c,a,b);if(s<=long_){return;}int over=(s-long_)*1000/s;int wa=500;int wb=500;if(fa){if(fb){return;}wa=0;wb=1000;}else if(fb){wa=1000;wb=0;}
+    int dx=(c.x[b]-c.x[a])/100*over/10;int dy=(c.y[b]-c.y[a])/100*over/10;int dz=(c.z[b]-c.z[a])/100*over/10;
+    c.x[a]=c.x[a]+dx*wa/1000;c.y[a]=c.y[a]+dy*wa/1000;c.z[a]=c.z[a]+dz*wa/1000;c.x[b]=c.x[b]-dx*wb/1000;c.y[b]=c.y[b]-dy*wb/1000;c.z[b]=c.z[b]-dz*wb/1000;
+}
+void set_at(Cloth c,int k,P3 p){c.x[k]=p.x*100;c.y[k]=p.y*100;c.z[k]=p.z*100;}
+bool is_tied(int k){return k<=CLOTH_X||k==CLOTH_Y*(CLOTH_X+1)||k==CLOTH_Y*(CLOTH_X+1)+CLOTH_X;}
+// a, b: the yard's ends; c, d: the clews; wx, wz: the wind, mm a second. The sea lies at nought.
+export void cloth_step(Cloth c,P3 a,P3 b,P3 cc,P3 d,int wx,int wz){
+    int n=CLOTH_X+1;int per=24*CLOTH_STEPS;
+    for(int j=0;j<=CLOTH_Y;j+=1){for(int i=0;i<=CLOTH_X;i+=1){int k=j*n+i;if(is_tied(k)){continue;}
+        int vx=(c.x[k]-c.ox[k])*per/100;int vy=(c.y[k]-c.oy[k])*per/100;int vz=(c.z[k]-c.oz[k])*per/100;bool wet=c.y[k]<0;                                            // mm a second
+        int l=k-1;int r=k+1;if(i==0){l=k;}if(i==CLOTH_X){r=k;}int u=k-n;int o=k+n;if(j==CLOTH_Y){o=k;}
+        int ax=(c.x[r]-c.x[l])/1000;int ay=(c.y[r]-c.y[l])/1000;int az=(c.z[r]-c.z[l])/1000;int bx=(c.x[o]-c.x[u])/1000;int by=(c.y[o]-c.y[u])/1000;int bz=(c.z[o]-c.z[u])/1000;                  // centimetres
+        int nx=ay*bz-az*by;int ny=az*bx-ax*bz;int nz=ax*by-ay*bx;int m=m_max(cloth_root(nx*nx+ny*ny+nz*nz),1);nx=nx*1024/m;ny=ny*1024/m;nz=nz*1024/m;
+        int rx=wx-vx;int ry=-vy;int rz=wz-vz;if(wet){rx=-vx;rz=-vz;}int q=(rx*nx+ry*ny+rz*nz)/1024;                                                                                                  // how fast it is met, square to itself
+        // Canvas of a kilogram to the square metre: half rho Cd v2 over that. In water its own weight is nothing, and it carries water with it.
+        int push=0;int fall=-9810;if(wet){push=m_clamp(q/10*(m_abs(q)/10)/2,-600000,600000);push=m_clamp(push,-m_abs(q)*per/2,m_abs(q)*per/2);fall=-150;}else{push=m_clamp(q/10*(m_abs(q)/10)*78/10000,-90000,90000);}
+        int slip=8;if(wet){slip=900;}
+        int sx=push*nx/1024-vx*slip/100;int sy=push*ny/1024-vy*slip/100+fall;int sz=push*nz/1024-vz*slip/100;int x=c.x[k];int y=c.y[k];int z=c.z[k];
+        c.x[k]=x+(x-c.ox[k])+sx*100/per/per;c.y[k]=y+(y-c.oy[k])+sy*100/per/per;c.z[k]=z+(z-c.oz[k])+sz*100/per/per;c.ox[k]=x;c.oy[k]=y;c.oz[k]=z;}}
+    for(int i=0;i<=CLOTH_X;i+=1){set_at(c,i,p3(a.x+(b.x-a.x)*i/CLOTH_X,a.y+(b.y-a.y)*i/CLOTH_X,a.z+(b.z-a.z)*i/CLOTH_X));}set_at(c,CLOTH_Y*n,cc);set_at(c,CLOTH_Y*n+CLOTH_X,d);
+    for(int q=0;q<9;q+=1){for(int j=0;j<=CLOTH_Y;j+=1){for(int i=0;i<=CLOTH_X;i+=1){int k=j*n+i;if(i<CLOTH_X){cloth_thread(c,k,k+1,c.across[j],is_tied(k),is_tied(k+1));}if(j<CLOTH_Y){cloth_thread(c,k,k+n,c.down,is_tied(k),is_tied(k+n));}
+        if(i<CLOTH_X&&j<CLOTH_Y){int cross=cloth_root(c.across[j]/10*(c.across[j]/10)+c.down/10*(c.down/10))*10*104/100;cloth_thread(c,k,k+n+1,cross,is_tied(k),is_tied(k+n+1));cloth_thread(c,k+1,k+n,cross,is_tied(k+1),is_tied(k+n));}}}}
+}

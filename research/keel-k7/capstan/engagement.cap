@@ -26,11 +26,17 @@ export Strike strike_of(Piece p,int k,int round_){
 }
 int fall_aside(Muzzle m){return APART/1000*(m.way.x*1000/16384);}
 export List<Strike> volleys(int rounds){List<Strike> l=new List<Strike>();List<Piece> g=port_battery();for(int r=0;r<rounds;r+=1){for(int i=0;i<g.len();i+=1){l.push(strike_of(g[i],i,r));}}return l;}
-// The Frenchman, her ports open and their lids gone, as Captain Lucas wrote of her after Trafalgar.
+// The Frenchman, her ports open and their lids gone, as Captain Lucas wrote of her after Trafalgar. Two decks hold water, with four hatchways through
+// each: ladders and gratings, half of them clear. Her guns weigh some 180 tonnes with their carriages, and half of them are always on the high side.
+int by_mast(int i,int a,int b,int c){if(i==0){return a;}if(i==1){return b;}return c;}
+export const int GUN_DECK=1150;export const int UPPER_DECK=3350;export const int HATCH=2200000;
 export Hulk hulk_redoutable(){
-    FirstRate f=hull_redoutable();Hulk h=hulk(f,5000,5700,1500);h.swell=300;h.sea=2600;h.floor=DEEP;
+    FirstRate f=hull_redoutable();Hulk h=hulk(f,5000,5700,1500);h.swell=300;h.sea=2600;h.floor=DEEP;h.decked(GUN_DECK);h.decked(UPPER_DECK);h.counted();h.guns=90000;h.wind=50;
+    for(int d=0;d<2;d+=1){for(int i=0;i<4;i+=1){h.hatchway(-14000+i*9000,0,HATCH,d);}}
+    // Three masts with their yards: pine, some eighteen cubic metres to each, less aloft than below.
+    for(int i=0;i<3;i+=1){int x=by_mast(i,-17500,3200,18300);int size=by_mast(i,95,110,70);for(int k=0;k<7;k+=1){h.spar(x,9000+k*5000,0,(4200-k*480)*size/100);}}
     for(int t=0;t<2;t+=1){Tier q=red_tier(t);for(int k=0;k<q.count;k+=1){for(int side=-1;side<=1;side+=2){P3 p=fr_side(f,q.from+k*q.gap,q.h,side,0);for(int i=-1;i<=1;i+=1){h.opens(p.x,p.y+i*q.high*2/3,p.z,4*q.wide*q.high/3*75/100);}}}}   // three quarters of each port: a gun stands in it
-    for(int i=0;i<4;i+=1){h.opens(-14000+i*9000,3400+i*60,0,3000000);}                                                    // her hatchways, once the sea is over the upper deck
+    for(int i=0;i<4;i+=1){h.opens(-14000+i*9000,5400+i*60,0,HATCH);}                                                    // and through the deck above, once the sea is over it
     return h;
 }
 export const int PORTS_END=178;                  // openings before the first shot hole
