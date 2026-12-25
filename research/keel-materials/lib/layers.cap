@@ -3,6 +3,10 @@
 //   Sliced p=new_sliced(qn(50,1000),q_int(24),JARRAH_DAMP);        a plank 50 mm thick, 24% damp right through
 //   p.day(q_int(14),q_int(18));                                a day with one face at 14% and the other at 18
 //   p.middling()   p.layer(0)                                  the mean, which is what its width and thickness follow; and the layer next the first face, of LAYERS
+//   p.tilts()                                                  points of moisture from the first face to the other by the best straight line through the layers; over nought, the other is damper
+//   cup_rises(qn(200,1000),qn(50,1000),q_int(5),p.tilts())     how far the middle of a plank 200 mm wide and 50 thick rises above its edges if nothing holds it, m; it shrinks 5% across its width to 12%
+//   held_flat(q_int(1148),q_int(5),p.tilts())                  MPa at its faces to hold it flat, by a stiffness of 1,148
+//   face_pulls(q_int(1148),q_int(5),p.middling(),q_int(14))    MPa pulling the face apart when that is at 14% and the plank dries behind it
 //
 // Lengths metres, moisture per cent, speeds in millionths of mm2/s as in seams.cap. Any argument from -1,000,000 to 1,000,000 is safe; a day allocates nothing. Needs real.cap and load.cap.
 //
@@ -17,8 +21,16 @@ export struct Sliced { List<int> damp;List<int> up_;List<int> now_;int goes;
             if(i>0){all-=q_mul(left,self.up_[i-1]);knows+=q_mul(left,self.now_[i-1]);}self.up_[i]=q_div(right,all);self.now_[i]=q_div(knows,all);}
         self.damp[LAYERS-1]=self.now_[LAYERS-1];for(int i=LAYERS-2;i>=0;i-=1){self.damp[i]=self.now_[i]+q_mul(self.up_[i],self.damp[i+1]);}}
     int middling(){int s=0;for(int i=0;i<LAYERS;i+=1){s+=self.damp[i];}return s/LAYERS;}
+    int tilts(){int s=0;for(int i=0;i<LAYERS;i+=1){s+=(self.damp[i]-self.damp[0])*(2*i+1-LAYERS);}return s*6/143;}
     int layer(int i){return self.damp[q_clamp(i,0,LAYERS-1)];}
     void soak(int moisture){int m=q_clamp(moisture,0,q_int(30));for(int i=0;i<LAYERS;i+=1){self.damp[i]=m;}}
     void quickens(int thick,int speed){int t=q_clamp(thick,Q_ONE/1000,q_int(1000));self.goes=0;if(speed>0){self.goes=q_min(up(q_min(lg(speed)-2*LN_MOST_+LN_DAYS_-2*lg(t/LAYERS),LN_MOST_)),q_int(1000));}}
 }
 export Sliced new_sliced(int thick,int moisture,int speed){Sliced s=new Sliced{damp:new List<int>(LAYERS,0),up_:new List<int>(LAYERS,0),now_:new List<int>(LAYERS,0),goes:0};s.soak(moisture);s.quickens(thick,speed);return s;}
+// CUPPING BY DAMP. A plank damper on one face than the other is wider there, and bows away from the damp. As a strip of two metals: exact, if it is as stiff all through and nothing holds it, and gives without breaking or creeping. The bowing that comes of the rings' own curve as a board first dries is another matter, and is left out.
+// So these are the most it could be: a plank held for months gives and crushes, and creep takes much of it away. The width follows the damp evenly, as narrower in seams.cap has it.
+int points_(int shrinks,int points){int p=q_clamp(q_abs(points),0,q_int(30));return q_mul(q_clamp(shrinks,0,q_int(25)),p)/1800;}
+export int cup_rises(int wide,int thick,int shrinks,int points){int s=points_(shrinks,points);if(s<=0||wide<=0||thick<=0){return 0;}return up(q_min(lg(s)+2*lg(wide)-lg(thick)-LN_8,LN_FULL));}
+export int held_flat(int stiff_across,int shrinks,int points){int s=points_(shrinks,points);if(s<=0||stiff_across<=0){return 0;}return up(q_min(lg(stiff_across)+lg(s)-LN_2,LN_FULL));}
+// Over nought only when the face is drier than the rest: that is what splits it.
+export int face_pulls(int stiff_across,int shrinks,int middling,int face){int d=q_clamp(middling,0,q_int(30))-q_clamp(face,0,q_int(30));if(d<=0||stiff_across<=0){return 0;}int s=points_(shrinks,d);if(s<=0){return 0;}return up(q_min(lg(stiff_across)+lg(s),LN_FULL));}

@@ -1559,6 +1559,45 @@ The clamp of stage 4zg took each timber's damp as one figure, which moved as fas
 - **Read in a summary,** not in the report itself.
 - **Not for deciding how to look after a real ship.**
 
+## Stage 4zt: whole planks by layers, and cupping (`lib/layers.cap`, `lib/strake.cap`)
+
+**The plank of eight bolts, with its damp worked out layer by layer** (`by_layers` on a `Strake`). The year the first bolt breaks, and the year the plank fails; 0 is neither in 100. Clenched every year, at midsummer or in July:
+
+| How fast damp moves, 10^-11 m2/s | Dry, worst wave 45 kN: midsummer | July | Dry, 60 kN: midsummer | July | Leaking, 45 kN: midsummer | July |
+|---|---|---|---|---|---|---|
+| One figure, as in stage 4zj | 0, 0 | 35, 40 | 58, 67 | 19, 22 | 41, 49 | 19, 23 |
+| 2.5, jarrah as measured | 0, 0 | 0, 0 | 0, 0 | 86, 0 | 0, 73 | 0, 63 |
+| 4.5, oak | 0, 0 | 91, 0 | 0, 0 | 36, 39 | 0, 72 | 33, 36 |
+| 10, jarrah near its face | 0, 0 | 34, 40 | 58, 67 | 19, 22 | 40, 44 | 19, 23 |
+
+**Never clenched, but caulked** to 0.1 MPa when built and again every 5 years, worst wave 45 kN:
+
+| How fast damp moves | Above water, dry: midsummer | July | Leaking: midsummer | July | Under water: midsummer | July |
+|---|---|---|---|---|---|---|
+| One figure, as in stage 4zk | 53, 75 | 26, 30 | 36, 42 | 14, 16 | 62, 99 | 28, 35 |
+| 2.5 | 45, 62 | 28, 33 | 36, 42 | 18, 22 | 53, 82 | 38, 52 |
+| 4.5 | 49, 69 | 27, 31 | 36, 42 | 15, 19 | 58, 93 | 35, 44 |
+| 10 | 53, 75 | 26, 30 | 36, 42 | 14, 17 | 67, 0 | 31, 38 |
+
+- **Clenching comes out better in slow timber, as for one bolt in stage 4zs.** In jarrah as measured no bolt breaks in 100 years, clenched at midsummer. The leaking plank then fails all the same, at 73, for its bolts have rusted too thin to bear the wave.
+- **Caulking hardly cares how fast damp moves, and midsummer is still the time for it.** A plank is only 50 mm thick, so it follows the seasons either way. Caulked in July it does little good at any speed.
+- **One figure is as good as layers at a speed of 10,** within a few years nearly everywhere.
+
+**Cupping.** A plank damper on one face than the other bows away from the damp. `tilts` is how many points apart its faces are, by the best straight line; `cup_rises` how far it bows if nothing holds it; `held_flat` and `face_pulls` the stress in one that is held. A jarrah plank 200 mm by 50, through its sixth year in Melbourne:
+
+| | Points between its faces | Bows, if free | Its drier face is pulled, if it never gave |
+|---|---|---|---|
+| Above water, bare to the rain outside | 1.6 to 5.4 | 0.4 to 1.5 mm | up to 5.1 MPa |
+| Under water, the air of the hold inside | 14 to 18.5 | 3.9 to 5.1 mm | 18 to 29 MPa |
+
+- **Below the waterline a plank always wants to curl its edges inwards,** and its bolts hold it.
+- **The last column is a ceiling, and under water far too high.** Jarrah pulled across the grain bears about 6.7 MPa, by its weight. Planks do not all split from inside, so the wood must give over the months; how much is not known here, and `face_pulls` should be used only for quick changes.
+- **Green jarrah put straight into dry air** is pulled past what it bears for half a year by that ceiling. That is why thick jarrah is dried slowly.
+- **ASSUMED:** the plank is as stiff all through; nothing holds it when it bows; its width shrinks along the rays, 5% to 12% moisture. Sawn the other way it would bow half as much again.
+- **Left out:** the bow that comes from the rings' own curve as a board first dries; creep; splits once made.
+- **Never compared with a measured bow.** Three studies of cupping boards were found, but none gave its figures in the text that could be read.
+- **Not for deciding anything about a real ship.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.

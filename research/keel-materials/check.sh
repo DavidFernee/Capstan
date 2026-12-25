@@ -186,6 +186,10 @@ make_ layers_checks $MORE $PROOF "$N/programs/layers_checks.cap"
 "$N/build/layers_checks" || bad=1
 short=$(bytes layers_checks short); long=$(bytes layers_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: damp through a plank, 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ cupping_checks $MORE $PROOF "$N/programs/cupping_checks.cap"
+"$N/build/cupping_checks" || bad=1
+short=$(bytes cupping_checks short); long=$(bytes cupping_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a plank that cups, 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

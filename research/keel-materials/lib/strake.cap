@@ -4,6 +4,7 @@
 //   k.fasten(f,p,c);                                                    a bolt for the next place: a Fastened of ageing.cap, its Play of play.cap, and its Clamped of clamped.cap
 //   k.caulk(s);                                                         and, if you like, the seams of each place, a Seam of caulked.cap
 //   k.day(rain,humidity,celsius);k.sea(4400000,q_int(40000));           a day; and waves, the worst of them 40,000 newtons along the plank
+//   k.by_layers(JARRAH_DAMP);                                           once all are fastened: the damp in plank and frames layer by layer. Not unless told
 //   k.held      k.gone[i]                                            whether it still bears that; and which bolts have broken
 //
 // Lengths metres, forces newtons. Any argument from 0 to 1,000,000 is safe; nothing is allocated once all are fastened. Needs row.cap, caulked.cap, waves.cap, ageing.cap, play.cap, clamped.cap and what they need.
@@ -15,6 +16,8 @@ export struct Strake { Row row;List<Fastened> bolts;List<Play> plays;List<Clampe
     void caulk(Seam s){if(self.seams.len()<self.row.bolts){self.seams.push(s);}}
     void drive(int pressure){for(int i=0;i<self.seams.len();i+=1){self.seams[i].drive(pressure);}}
     void day(int rain,int humidity,int celsius){for(int i=0;i<self.bolts.len();i+=1){self.bolts[i].day(rain,humidity,celsius);self.clamps[i].day(self.bolts[i].plank.moist,humidity,celsius);if(i<self.seams.len()){self.seams[i].day(self.clamps[i].plank_damp);}}}
+    // Each clamp's timbers, and so the planks at the seams, by layers.cap: before the first day.
+    void by_layers(int speed){for(int i=0;i<self.clamps.len();i+=1){self.clamps[i].by_layers(speed);}}
     void clench(int stress){for(int i=0;i<self.bolts.len();i+=1){if(!self.gone[i]){self.clamps[i].clench(stress);}}}
     // settle puts each bolt as it now is into the row; rides takes the waves with the row as it stands. sea is the two together.
     void settle(){for(int i=0;i<self.bolts.len();i+=1){if(i<self.seams.len()){self.row.seams[i]=self.seams[i].grips();}if(self.gone[i]){self.row.set(i,0,0,0);self.row.rubs[i]=0;}else{int b=self.bolts[i].bears();int fresh=self.bolts[i].fresh;int k=0;if(fresh>0){k=softer_by(bolt_spring(up(lg(self.bolts[i].g_frame)+LN_1120_AIR),self.bolts[i].thick),q_div(b,fresh));}
