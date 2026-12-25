@@ -13,9 +13,10 @@ export const int FOES = 44;
 const int M = 11;              // x z angle speed phase state who coat wave clock high
 const int F_ = 7;              // x z state clock who line high
 export const int SHELLS = 6;
-export const int PUFFS = 420;
+export const int PUFFS = 1100;
 const int PF = 7;              // x y z born size kind drift
-export const int VIEWS = 380;
+export const int VIEWS = 1600;
+const int WING = 126;      // riders on each side beyond the thirty-nine near me, in the same three lines
 export const int V_ = 8;       // model, x, y, z, angle, tip, roll, coat
 
 // At Beersheba nought is the mosque and z runs to where the brigade formed up; the trenches are put a mile out, where the redoubt at Point 980 was.
@@ -270,6 +271,8 @@ void mate_down(Ride r, int i) { int o = i * M; if (r.mate[o + 5] != 0 || (r.true
 void foe_down(Ride r, int i) { if (r.foe[i * F_ + 2] != 0) { return; } r.foe[i * F_ + 2] = 1; r.foe[i * F_ + 3] = 0; }
 
 // One shot, at me or at one of us. The closer and the faster we came, the more of it went over: they did not lower their sights.
+// A flash is seen as a spark however far off it is, so its picture never goes below a few points across.
+int glint(Ride r, int size) { return int_max(size, size_(r.z - LINE_1) / 130); }
 void shot(Ride r, int x, int z, int keen) {
     int me = r.roll_(12); int d = size_(r.z - z) / 1000;
     if (r.roll_(5) == 0) { r.hear(S_RIFLE, x, z); }
@@ -322,17 +325,21 @@ void their_fire(Ride r) {
     int range = (gone - LINE_1) / 1000;
     for (int i = 0; i < FOES; i += 1) {
         int o = i * F_; r.foe[o + 3] = r.foe[o + 3] + STEP_MS;
-        if (r.foe[o + 2] == 0 && range < 850 && r.foe[o + 3] > 3300) { r.foe[o + 3] = r.roll_(1500); shot(r, r.foe[o], r.foe[o + 1], 100); r.smoke(r.foe[o] - 80, 480, r.foe[o + 1] + 1080, 330, 4); if (r.roll_(2) == 0) { r.smoke(r.foe[o], 400, r.foe[o + 1] + 1100, 420, 1); } }
+        if (r.foe[o + 2] == 0 && range < 850 && r.foe[o + 3] > 3300) { r.foe[o + 3] = r.roll_(1500); shot(r, r.foe[o], r.foe[o + 1], 100); r.smoke(r.foe[o] - 80, 480, r.foe[o + 1] + 1080, glint(r, 330), 4); r.smoke(r.foe[o], 500, r.foe[o + 1] + 1500, 700 + r.roll_(500), 1); if (r.roll_(2) == 0) { r.smoke(r.foe[o], 700, r.foe[o + 1] + 1900, 1300 + r.roll_(900), 0); } }
     }
     // Two machine guns on the flank, in bursts, until we are too close for them to bear.
     if (range < 1500 && range > 250 && r.broken == 0) {
-        for (int g = 0; g < 2; g += 1) { int t = (r.ms + g * 2700) % 5400; if (t < 1100 && t % 100 == 0) { int x = (g * 2 - 1) * 95000; if (t == 0) { r.hear(S_GUN, x, LINE_1); } r.smoke(x, 560, LINE_1 + 1150, 520, 4); if (t % 300 == 0) { r.smoke(x, 560, LINE_1 + 1700, 420, 1); } shot(r, x, LINE_1, 85); } }
+        for (int g = 0; g < 2; g += 1) { int t = (r.ms + g * 2700) % 5400; if (t < 1100 && t % 100 == 0) { int x = (g * 2 - 1) * 95000; if (t == 0) { r.hear(S_GUN, x, LINE_1); } r.smoke(x, 560, LINE_1 + 1150, glint(r, 520), 4); if (t % 300 == 0) { r.smoke(x, 560, LINE_1 + 1700, 900, 1); r.smoke(x, 200, LINE_1 + 2600, 1100, 0); } shot(r, x, LINE_1, 85); } }
     }
     // Our battery, over our heads, until we are too near what it is firing at. It is there to be seen and heard: what it hits changes nothing.
     if (r.town == 1 && range > 900) { for (int i = 0; i < 4; i += 1) { int t = (r.ms + i * 2340) % 9360; int x = our_gun(i); int z = START + 26000;
         if (t == 0) { r.hear(S_OURS, x, z); r.smoke(x, 1030, z - 2300, 1500, 4); r.smoke(x, 1030, z - 1500, 900, 4); for (int k = 0; k < 5; k += 1) { r.smoke(x + k * 260 - 520, 900 + k * 150, z - 2300 - k * 900, 1100, 1); r.smoke(x + r.roll_(3800) - 1900, 260, z - 1200 - r.roll_(2600), 900 + r.roll_(500), 0); } }
         if (t == 5200) { int at_ = r.roll_(150000) - 75000; int deep = LINE_1 - 4000 - r.roll_(16000); r.hear(S_FAR, at_, deep); for (int k = 0; k < 9; k += 1) { r.smoke(at_ + r.roll_(5200) - 2600, 300 + r.roll_(4200), deep + r.roll_(4000) - 2000, 1900 + r.roll_(2000), 2); } }
     } }
+    // Shrapnel over the lines: a flash and a ball of white smoke that hangs. The rounds that can hurt are counted below.
+    if (r.town == 1 && range > 380 && range < 1850 && r.ms % 60 == 0 && r.roll_(16) == 0) {
+        int x = r.roll_(280000) - 140000; int z = gone + r.roll_(150000) - 110000; int up = 17000 + r.roll_(9000); r.hear(S_BURST, x, z); r.smoke(x, up, z, 3200, 4); for (int k = 0; k < 7; k += 1) { r.smoke(x + r.roll_(4200) - 2100, up + r.roll_(3200) - 1600, z + r.roll_(4200) - 2100, 2000 + r.roll_(1700), 5); }
+    }
     // Shells, while there is ground for them to fall on. They are laid on where we were.
     for (int i = 0; i < SHELLS; i += 1) {
         int o = i * 5;
@@ -373,6 +380,10 @@ void our_men(Ride r) {
             if (r.ms > 3500 + r.mate[o + 8] * 900) { want = 1700; } if (r.ms > 8000 + r.mate[o + 8] * 1000) { want = 6800; } if (to_go < 1330 && r.ms > 9000) { want = 11400 + (i * 37 % 13) * 60; }
             if (z < LINE_2 - 60000) { want = 6500; } if (z < TOWN_EDGE + 25000) { want = 0; }
             if (r.town == 0 && z < LINE_2 - 90000) { want = 0; }
+            // They keep with whoever rides in the line with them: the first a length or two ahead, the second knee to knee with him, the third behind.
+            if (r.mounted == 1 && r.speed > 1500 && (z > LINE_1 + 12000 || (r.town == 1 && z < LINE_2 - 8000 && z > TOWN_EDGE + 40000 && r.z > TOWN_EDGE + 40000)) && z - r.z < 90000 && r.z - z < 90000) {
+                int behind = z - r.z - (r.mate[o + 8] - 1) * 15000 + (i * 733 % 9) * 900 - 1200; if (r.speed > 5500) { want = int_min(r.speed, 12000); } want = hold(want + hold(behind / 6, -2200, 2600), 0, 13200);
+            }
         } else {
             // On foot, by rushes: one section goes while the others lie and fire.
             if (r.ms > 4000 && ((r.ms / 4200 + i) % 3 != 0 || to_go < 45)) { want = 3500; } if (z < LINE_2 - 25000) { want = 0; }
@@ -417,6 +428,8 @@ export void my_way(Ride r, int keys) {
         v = hold(v, 0, top + 2100);
         int turn = 210 - v * 11 / 1000; if (v < 200) { turn = 150; } if (r.high > 0) { turn = 20; }
         if ((keys & K_LEFT) != 0) { r.angle = (r.angle + turn) & 65535; } if ((keys & K_RIGHT) != 0) { r.angle = (r.angle - turn) & 65535; }
+        // Left alone he keeps his head the way the others are going, as a troop horse does.
+        if (r.mode == 1 && (keys & (K_LEFT + K_RIGHT)) == 0 && v > 2500 && r.z > TOWN_EDGE) { int off = turned_to(49152 - r.angle); if (size_(off) < 14000) { r.angle = (r.angle + off / 70) & 65535; } }
         // Breath: a gallop spends it and a walk gives it back.
         int spend = 0; if (v > 9000) { spend = 235 - horse_can(r.horse, 1) * 3 / 2; } if (v > top + 200) { spend = spend * 3; } if (v < 3600) { spend = -520; } else if (v <= 9000) { spend = -90; }
         r.began += spend; while (r.began >= 1000) { r.began -= 1000; r.wind = int_max(0, r.wind - 1); } while (r.began <= -1000) { r.began += 1000; r.wind = int_min(1000, r.wind + 1); }
@@ -485,7 +498,7 @@ export void tick(Ride r, int keys) {
         if (r.swing > 0) { int was = r.swing; r.swing = int_max(0, r.swing - STEP_MS); if (r.swing > 120 && r.swing < 470 && stroke_lands(r)) { r.swing = 120; } } else if ((keys & K_STRIKE) != 0) { strike(r); }
         if (r.mounted == 1 && r.look != 0 && (keys & (K_LEFT + K_RIGHT)) != 0) { r.look = r.look * 97 / 100; }
     }
-    our_men(r); calls_(r); first_leg(r); if (r.state != 2 && r.leg == 0) { their_fire(r); }
+    our_men(r); wings_(r, true); calls_(r); first_leg(r); if (r.state != 2 && r.leg == 0) { their_fire(r); }
     if (r.mounted == 1 && r.wind == 39 && r.state == 0) { r.tell(3, 3000); }
     if (r.state != 0) { return; }
     int left = firing(r);
@@ -722,10 +735,30 @@ void guns_of_both(Ride r) {
         // The layer keeps his eye to it; the loader stoops to the breech after each shot, and one more brings the next round.
         hand_(r, C_LAYER, x, z, 49152, -900, 640, 0, 0); if (t > 1400 && t < 5200) { hand_(r, C_SERVER, x, z, 49152, -1750, -620, 6500, 0); } else { hand_(r, C_LOADER, x, z, 49152, -1900, -900, 9000, 0); } hand_(r, C_LOADER, x, z, 49152, -3600 - i % 2 * 700, 1300, 1500, 0); gun_at(r, LIMBER_, x + 4200, rise(r, x + 4200, z + 11000), z + 11000, 49152); }
 }
+// ---- the rest of the two regiments ----
+// Beyond the men near me the lines go on to either side, five yards from man to man. They ride where their line rides; a few of them fall. They are there
+// to be seen: what they do changes nothing.
+int odd_(int i, int k) { int h = (i * 7919 + k * 104729 + 12345) & 0x7FFFFFFF; h = (h * 1103515245 + 12345) & 0x7FFFFFFF; return (h >> 9) % 1000; }
+int line_of(Ride r, int l, int what) { int n = 0; int s = 0; for (int i = l * 13; i < l * 13 + 13; i += 1) { int o = i * M; if (r.mate[o + 5] == 0) { n += 1; if (what == 0) { s += r.mate[o + 1] / 1000; } else { s += r.mate[o + 3]; } } } if (n == 0) { return -1; } if (what == 0) { return s * 1000 / n; } return s / n; }
+int leap_(int z, int line) { int d = size_(z - 2000 - line); if (d > 3900) { return 0; } return 950 - d * d / 16010; }
+void wings_(Ride r, bool dust) {
+    if (r.town == 0 || (r.mounted == 0 && r.unhorsed == 0)) { return; }
+    for (int l = 0; l < 3; l += 1) {
+        int base = line_of(r, l, 0); if (base < 0) { continue; } int v = line_of(r, l, 1); int lead = r.mate[l * 13 * M + 4];
+        for (int i = l; i < WING * 2; i += 3) {
+            int side = 1; int k = i / 6; if (i % 6 > 2) { side = -1; } int x = side * (34000 + k * 4600) + odd_(i, 1) * 2 - 1000; if (l == 2) { x += 2300; }
+            int z = base + odd_(i, 2) * 9 - 4500 + sine(r.ms / 3 + i * 5000) / 14; int end = LINE_1 + 40000 + odd_(i, 4) * 1100; bool falls = odd_(i, 3) < 80;
+            if (falls && z < end && r.leg == 0) { if (!dust && size_(end - r.z) < 500000) { r.show(H_HALT + 1, x, rise(r, x, end) + 330, end, 49152 + odd_(i, 5) * 20, 0, 16000, i % 4); r.show(RIDER + i % 3 * 2 + 1, x + 1900, rise(r, x, end) + 260, end - 1700, 49152 + odd_(i, 6) * 30, 15000, 0, 0); } continue; }
+            if (dust) { if (v > 4500 && (r.ms / STEP_MS + i * 7) % 46 == 0) { r.smoke(x, 300, z + 1800, 1500 + odd_(i, 7), 0); } continue; }
+            int h = 0; if (size_(x) < 100000 && r.works > 0) { h = leap_(z, LINE_1) + leap_(z, LINE_2); } int charge = 0; if (z < LINE_1 + 420000) { charge = 1; }
+            mounted_man(r, x, rise(r, x, z) + h, z, 49152 + odd_(i, 8) - 500, v, (lead + odd_(i, 9) * 65) & 65535, i % 3, numbers("0 1 5 0 2 1 0 3 1 6 0 1")[odd_(i, 10) % 12], charge, true);
+        }
+    }
+}
 export void scene_of(Ride r) {
     r.view[0] = 0;
     if (r.mode == 1) {
-        guns_of_both(r);
+        guns_of_both(r); wings_(r, false);
         for (int i = 0; i < MATES; i += 1) {
             int o = i * M; int x = r.mate[o]; int z = r.mate[o + 1]; int s = r.mate[o + 5]; int far = size_(x - r.x) + size_(z - r.z);
             if (far > 700000) { continue; }
