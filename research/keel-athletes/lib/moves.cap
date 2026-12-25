@@ -66,7 +66,7 @@ export struct Played { Movement m;List<P3> hips;int step;         // hips: where
     Lead gear_in(Physique b,Rig r,Lead l){int per=PER_MM*(b.tall*1000/1750)/1000;int s=self.m.limb;P3 g=r.hand[s].put((2*s-1)*(15*per+16*PER_MM),-80*per,0);if(self.m.hands==1){return new Lead{at:l.at,grip:g,along:l.along,face:l.face};}
         P3 h=r.hand[1-s].put((1-2*s)*(15*per+16*PER_MM),-80*per,0);int half=self.m.gap*PER_MM/2;return new Lead{at:l.at,grip:along_by(p3((g.x+h.x)/2,(g.y+h.y)/2,(g.z+h.z)/2),l.along,-half),along:l.along,face:l.face};}
     // The pose at a moment, in its place.
-    Stance at(Physique b,int ms){Stance p=self.m.posed(ms);if(self.m.led.len()>1){led_arms(b,self.m,p,ms);}P3 h=self.hip_at(ms);Rig r=boned(b,p);p.n[0]=h.x/PER_MM;p.n[2]=h.z/PER_MM;p.on=-1;p.up=(h.y-r.pelvis.o.y)/PER_MM;return p;}
+    Stance at(Physique b,int ms){Stance p=self.m.posed(ms);if(self.m.led.len()>1){led_arms(b,self.m,p,ms);}P3 h=self.hip_at(ms);cleared_(b,p,h.y);Rig r=boned(b,p);p.n[0]=h.x/PER_MM;p.n[2]=h.z/PER_MM;p.on=-1;p.up=(h.y-r.pelvis.o.y)/PER_MM;return p;}
     // What meets the ball, a moment before and after.
     P3 striker(Physique b,int ms){Stance p=self.at(b,ms);Rig r=boned(b,p);int s=self.m.limb;int per=PER_MM*(b.tall*1000/1750)/1000;if(self.m.with_==BY_FOOT){return r.foot[s].put(0,0,90*per);}if(self.m.with_==BY_HEAD){return r.head.put(0,40*per,60*per);}if(self.m.with_==BY_GEAR){Lead l=self.gear_at(b,ms);return along_by(l.grip,l.along,self.m.meets*PER_MM);}return r.hand[s].put(0,-100*per,0);}
     Hit hit(Physique b){int t=self.m.strikes;P3 a=self.striker(b,t-6);P3 c=self.striker(b,t+6);P3 v=p3((c.x-a.x)*1000/(12*PER_MM),(c.y-a.y)*1000/(12*PER_MM),(c.z-a.z)*1000/(12*PER_MM));return new Hit{place:self.striker(b,t),going:v,speed:whole_root_(v.x*v.x+v.y*v.y+v.z*v.z)};}
@@ -78,6 +78,8 @@ export int led_arms(Physique b,Movement m,Stance p,int ms){
         P3 to=along_by(grip,l.along,far*PER_MM);int off=reach_(b,p,s,to,l.along,hint,16*PER_MM);if(off>worst){worst=off;P3 at_=boned(b,p).hand[s].put((2*s-1)*(15*k+16*PER_MM),-80*k,0);pull=less(at_,to);}}
         if(worst<6*PER_MM){break;}grip=p3(grip.x+pull.x,grip.y+pull.y,grip.z+pull.z);}
     return worst;}
+// A foot that would swing through the ground is carried over it by bending that knee further, as people do. hips: how high they are.
+void cleared_(Physique b,Stance p,int hips){for(int s=0;s<2;s+=1){for(int i=0;i<90;i+=1){Rig r=boned(b,p);if(hips+sole_at_(b,r,s,lower_end_(b,r,s)).y> -6*PER_MM){break;}P3 v=p.w(s,5);int back=8;if(v.z>300){back=0;}p.shin(s,v.x,v.y+12,v.z-back);}}}
 // Where a sole would touch the ground first: 0 its heel, 1 the ball of the foot. From the hips, 1/32 mm.
 P3 sole_at_(Physique b,Rig r,int s,int which){int h=b.tall*PER_MM;int z=-h*152/1000*26/100;if(which==1){z=h*152/1000*70/100;}P3 q=r.foot[s].put(0,-h*46/1000,z);P3 o=r.pelvis.o;return p3(q.x-o.x,q.y-o.y,q.z-o.z);}
 int lower_end_(Physique b,Rig r,int s){if(sole_at_(b,r,s,1).y<sole_at_(b,r,s,0).y){return 1;}return 0;}
