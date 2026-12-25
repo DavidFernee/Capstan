@@ -34,6 +34,9 @@ make_ record $RECORDED "$N/programs/record.cap"
 "$N/build/instrument_checks" 7 >"$N/build/said-7" & f7=$!
 if [ -f research/keel-movement/lib/bach.cap ]; then make_ versuch $VERSUCH "$N/programs/versuch.cap"; make_ scale_film $PIANO $BACH "$N/programs/scale_film.cap"; make_ piece_film $PIANO $BACH "$N/programs/piece_film.cap"; make_ pieces $VERSUCH $N/lib/piece.cap "$N/programs/pieces.cap"
     said=$("$N/build/versuch" 300 0 200 6); echo "$said"; case $said in *"1 without a fault") echo "PASS: C. P. E. Bach's C major, every note and no other key";; *) echo "FAIL: C. P. E. Bach's C major"; bad=1;; esac
+    if [ -f research/keel-movement/lib/bach_passages.cap ]; then make_ passages $PASSAGES "$N/programs/passages.cap"
+        said=$("$N/build/passages" 300 72 400 1); echo "$said"; case $said in *"1 without a fault") echo "PASS: one of C. P. E. Bach's held passages, every note and no other key";; *) echo "FAIL: C. P. E. Bach's held passage"; bad=1;; esac
+    else echo "NOT CHECKED: C. P. E. Bach's chords and held notes, because their table in research/keel-movement (#1366) is not here"; fi
 else echo "NOT CHECKED: C. P. E. Bach's scales, because his table in research/keel-movement (#1366) is not here"; fi
 if [ -f research/keel-movement/lib/movement.cap ]; then make_ asked $ASKED "$N/programs/asked.cap"; "$N/build/asked" || bad=1; else echo "NOT CHECKED: the shanty as a movement for robots, because research/keel-movement (#1366) is not here"; fi
 for p in $a $b $c $d $e $f4 $f5 $f6 $f7; do wait "$p" || bad=1; done

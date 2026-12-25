@@ -25,6 +25,7 @@ for(int t=0;t<1000;t+=1){                                    // a thousand milli
 | `programs/squeeze_film`, `film.sh` | The same as numbered pictures, and those joined to the sound as a film |
 | `programs/versuch STEP FIRST EVERY ROUNDS` | C. P. E. Bach's scales from the table in keel-movement (#1366), practised, and what went wrong in each |
 | `programs/scale_film HANDS FIRST LAST STEP SAMPLES WIDE VIEW ROUNDS`, `programs/scale_sound OUT.wav HANDS ROUNDS` | His C major as pictures, and its sound |
+| `programs/passages STEP FIRST EVERY ROUNDS` | The rest of his chapter, figures XL to LXVI: chords, thirds, held notes and leaps, practised |
 | `programs/pieces WHICH STEP ROUNDS`, `programs/piece_film WHICH FIRST LAST STEP SAMPLES WIDE VIEW`, `programs/piece_sound OUT.wav WHICH` | The two whole pieces that end his chapter: practised, as pictures, and as sound |
 | `programs/pipe TEMPO`, `programs/pipe_film TEMPO FIRST LAST STEP SAMPLES WIDE VIEW`, `programs/pipe_sound OUT.wav TEMPO` | A tune on a tin whistle: which holes are really shut, as pictures, and as sound |
 | `programs/whistle_try` | The whistle alone, against what was measured on a real one |
@@ -59,7 +60,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | `lib/bones`, `lib/sinews` | Lengths and joints; the muscles, their strength and their arms |
 | `lib/living`, `lib/will` | A millisecond of life; from wish to nerve |
 | `lib/deeds`, `lib/etude`, `lib/scales` | The five deeds; the Chopin, its notes, fingering and keys; scales from a written fingering |
-| `lib/as_written`, `lib/piece` | Bach's C major; his two whole pieces, with what was learnt of them |
+| `lib/as_written`, `lib/passage`, `lib/piece` | Bach's C major; his chords and held notes; his two whole pieces, with what was learnt of them |
 | `lib/whistle`, `lib/piper`, `lib/piped` | How a tin whistle sounds; two hands fingering it; how it looks |
 | `lib/practice` | Plays a piece again and again and keeps the corrections that help |
 | `lib/skin`, `lib/studio` | Skin over those bones: creases, nails, veins, tendons that stand out when they pull, pallor where it is really pressed |
@@ -131,7 +132,9 @@ Fingering is the edition's own, and all 124 of the right hand's notes were compa
 
 **Scales.** `lib/scales` plays any single line from its notes and a finger for each. The arm sweeps evenly, as far as each finger can reach; the playing finger comes first and idle ones make way without crossing it.
 
-**C. P. E. Bach's own fingering.** His table, from the *Versuch*, is shared with the robot hand (#1366). All 134 fingerings of figures I to XXXIX were played at 300 ms a note, each practised for up to eight rounds and its best round counted: **1,331 of 1,364 notes, 88 other keys pressed, 64 fingerings with no fault.** C major with both hands together is BOTH_HANDS. The faults are mostly the third and fourth fingers, and mostly the right hand's. Small changes to how the hand is placed can lose a note or two, so these figures belong to this version of the code. Figures XL to LXVI, the chords, thirds and held notes, are not played yet.
+**C. P. E. Bach's own fingering.** His table, from the *Versuch*, is shared with the robot hand (#1366). All 134 fingerings of figures I to XXXIX were played at 300 ms a note, each practised for up to eight rounds and its best round counted: **1,331 of 1,364 notes, 88 other keys pressed, 64 fingerings with no fault.** C major is clean with both hands together, 22 notes of 22. The faults are mostly the third and fourth fingers, and mostly the right hand's. Small changes to how the hand is placed can lose a note or two, so these figures belong to this version of the code.
+
+**The rest of his chapter**, figures XL to LXVI: chords, thirds, held notes, leaps and changing fingers on a held key. All 295 passages at 300 ms a sixteenth, each practised for up to six rounds and its best round counted: **1,718 of 1,810 notes, 203 other keys pressed, 140 passages with no fault.** Nearly half the misses are the third finger's, a quarter the fourth's; the worst are wide chords with a black key for a middle finger, which practice does not cure. Idle fingers are held up out of the way. To change fingers on a held key, the new finger presses early and silently, then the first lets go. Letting the fingers reach straighter for wide chords was tried and played fewer notes.
 
 **His two whole pieces**, which end the chapter, each fingered for either hand alone all the way through. At 300 ms a sixteenth, the best of 25 rounds of practice:
 

@@ -14,6 +14,7 @@ AT_BOARD="$ON_LINE $N/lib/knife.cap $N/lib/sliced.cap"
 RECORDED="$MOVING $SQUEEZED $N/lib/recording.cap"
 ASKED="$RECORDED $N/lib/line.cap research/keel-movement/lib/movement.cap $N/lib/asked.cap $N/lib/asked_line.cap"          # the movement is in #1366
 VERSUCH="$MOVING $N/lib/scales.cap research/keel-movement/lib/movement.cap research/keel-movement/lib/bach.cap"          # as is the table of Bach's fingering
+PASSAGES="$VERSUCH research/keel-movement/lib/bach_passages.cap $N/lib/passage.cap"          # his chords, thirds, held notes and leaps
 HELD="$SEEN $SQUEEZED $N/lib/squeezed.cap"
 REEDS="$MOVING $SQUEEZED research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/room.cap $N/lib/reed.cap lib/halyard/wave_write.cap"          # as SOUND below
 HERE_=$N; N=research/keel-furniture; . "$N/sources.sh"; N=$HERE_                # the piano, and what it is made of
