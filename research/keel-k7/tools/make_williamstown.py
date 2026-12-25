@@ -38,6 +38,13 @@ o += table("river_cranes", "Ship-to-shore cranes: middle, the way that the boom 
 o += table("river_ships", "Ships alongside: middle, turn (bow at local -x), half length, and kind: 0 car carrier, 1 bulk carrier, 2 container ship, 3 barge.", [v for r in Y["ships"] for v in r])
 o += table("river_marinas", "Walkways of the marinas on Lorimer Street, from the bank outwards.", [v for r in Y["marinas"] for v in r])
 o += table("river_woods", "Trees: middle, half extents, how many.", [v for r in Y["woods"] for v in r])
+def lines_(v): return [x for k, l in v for x in [k, len(l)] + [y for q in l for y in q]]
+for name, note, v in (("river_decks", "Jetties: from, to, half breadth in decimetres, and kind: 0 concrete on piles, 1 a catwalk with rails, 2 a floating pontoon, 3 with pipework on it.", Y["decks"]), ("river_pads", "Platforms on piles: middle, half breadth in decimetres.", Y["pads"]), ("river_scrub", "Thickets: middle, half extents, how many bushes.", Y["scrub"]),
+                      ("river_tugs", "Harbour tugs alongside: middle, turn.", Y["tugs"]), ("river_boats", "Work boats and launches: middle, turn, length.", Y["boats"]), ("river_barges", "Barges: middle, turn, half length.", Y["barges"]), ("river_towers", "The towers that carry the power line over the river.", Y["towers"]), ("river_steel", "Steel pipe stacked for shipment: middle, turn, half length, half breadth.", Y["pipestacks"]), ("river_domes", "Domes of the cement berth: middle and radius.", Y["domes"])):
+    o += table(name, note, [x for r in v for x in r])
+o += table("river_pipes", "Pipelines along the bank: how many abreast, how many places, then the places.", lines_(Y["pipes"]))
+o += table("river_roads", "Lorimer Street, and Douglas Parade: whether trees stand along it, how many places, then the places.", lines_(Y["roads"]))
+o += table("river_galleries", "Conveyor galleries: 1, how many places, then the places.", lines_([[1, g] for g in Y["galleries"]]))
 (R / "capstan/river_data.cap").write_text("\n".join(o) + "\n")
 def rect(p):
     best = None

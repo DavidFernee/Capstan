@@ -7,7 +7,7 @@
 int main(void){
     v_start();void*sh=cv_fn_shore();const char*name[2]={"the America's Cup boat","the 2.4mR"};double near[2]={1e9,1e9},own[2]={1e9,1e9},mark[2]={1e9,1e9},jump[2]={0},last[2][3]={{1e9}, {1e9}},each=1e9,wind=180;int land[2]={-9999,-9999},bad=0,seen[2]={0},sides[2][2]={{0}},draws=0;
     double be[64],bn[64];int nb=0;int n=v_beacon(-1,0);for(;nb<n&&nb<64;nb++){be[nb]=v_beacon(nb,1);bn[nb]=v_beacon(nb,2);}
-    for(int t=0;t<34300;t+=2){if(t)v_tick(2);int32_t*o=v_compose(0,0,0,600,40000,0);double p[2][3];int on[2]={0};if(o[24]>draws)draws=o[24];
+    for(int t=0;t<v_read(15);t+=2){if(t)v_tick(2);int32_t*o=v_compose(0,0,0,600,40000,0);double p[2][3];int on[2]={0};if(o[24]>draws)draws=o[24];
         for(int i=0;i<o[24];i++){int32_t*d=o+25+i*8;int k=d[0]==10||d[0]==11?0:d[0]==69||d[0]==72?1:-1;if(k<0)continue;on[k]=1;p[k][0]=d[1]/1000.;p[k][1]=-d[3]/1000.;p[k][2]=fmod(d[4]/1000.+270,360);
             int port=d[0]==10||d[0]==69;sides[k][port]++;double w=remainder(333-p[k][2],360);if(fabs(w)<wind)wind=fabs(w);if(fabs(w)<170&&(w>0)!=port){printf("%s has her sails to windward at %d\n",name[k],t);bad=1;}}
         for(int k=0;k<2;k++){if(!on[k]){last[k][0]=1e9;continue;}seen[k]++;

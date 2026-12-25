@@ -1,0 +1,31 @@
+// Keel library: land/vehicles. Cars, vans, lorries and buses standing in a street.
+//
+//   car(soup,place,cs,sn,rgb);   vehicle(soup,place,cs,sn,BUS,rgb,IN_VIEW);        while a place is being built: only where each stands is noted
+//   vehicles_drawn(parts);                                                          once, at the end: each kind is made once and set down everywhere
+//
+// She points along -x of her own, her middle on the place. What a kind looks like is vehicle_shape's: this folder's own is in land/plain_vehicles;
+// tools/driven.sh puts Keel's twin library (#1344) in its stead, with its eighteen kinds drawn to published figures.
+export const int VEHICLE=99;                       // the material of a note, never drawn
+export const int BODY=0x1000000;                   // in a shape: painted in the vehicle's own colour
+export const int HATCH=0;export const int SEDAN=1;export const int SMALL_SUV=2;export const int SUV=3;export const int ELECTRIC=4;export const int FOUR_BY_FOUR=5;export const int UTE=6;export const int PEOPLE_MOVER=7;export const int VAN=8;export const int TRAY_UTE=9;
+export const int LIGHT_TRUCK=10;export const int TIPPER=11;export const int SEMI=12;export const int B_DOUBLE=13;export const int BUS=14;export const int BOX_LORRY=15;export const int ITS_BOX=16;const int SHAPES=17;
+export const int AFAR=0;export const int IN_VIEW=1;export const int CLOSE=2;      // how near anyone comes to it
+export void vehicle(Soup s,P3 c,int cs,int sn,int kind,int rgb,int near){tri(s,0,VEHICLE,rgb,c,kind,near,p_add(c,cs,0,sn),0,0,p_add(c,-sn,0,cs),0,0);}
+// About as many of each as are registered: BITRE, Road vehicles Australia, January 2026, read as shares of what is parked in a street.
+export int usual_kind(int r){if(r<170){return HATCH;}if(r<270){return SEDAN;}if(r<480){return SMALL_SUV;}if(r<670){return SUV;}if(r<730){return ELECTRIC;}if(r<800){return FOUR_BY_FOUR;}if(r<910){return UTE;}if(r<925){return PEOPLE_MOVER;}if(r<960){return VAN;}return TRAY_UTE;}
+export void car(Soup s,P3 c,int cs,int sn,int rgb){vehicle(s,c,cs,sn,usual_kind(dice(c.x/1000+7,c.z/1000)),rgb,IN_VIEW);}
+// A prime mover and its trailer with a box on it, or its curtain-sided one if load is nought.
+export void lorry(Soup s,P3 c,int cs,int sn,int rgb,int load){if(load==0){vehicle(s,c,cs,sn,SEMI,rgb,AFAR);return;}vehicle(s,c,cs,sn,BOX_LORRY,rgb,AFAR);vehicle(s,c,cs,sn,ITS_BOX,load,AFAR);}
+// A soup without its notes; the notes alone; and the vehicles that notes stand for.
+bool sorted_(List<int> from,List<int> notes,List<int> rest){bool any=false;for(int k=0;k<from.len()&&!any;k+=18){any=from[k+1]==VEHICLE;}if(!any){return false;}for(int k=0;k<from.len();k+=18){if(from[k+1]==VEHICLE){for(int j=0;j<18;j+=1){notes.push(from[k+j]);}}else{for(int j=0;j<18;j+=1){rest.push(from[k+j]);}}}return true;}
+export void notes_left_out(List<Soup> parts){for(int p=0;p<parts.len();p+=1){List<int> rest=new List<int>();if(sorted_(parts[p].t,new List<int>(),rest)){parts[p].t=rest;}}}
+export Soup notes_of(Soup s){Soup o=soup();if(!sorted_(s.t,o.t,new List<int>())){o.t=new List<int>();}return o;}
+export void vehicles_drawn(List<Soup> parts){
+    List<Soup> made=new List<Soup>();List<int> which=new List<int>(SHAPES*3,-1);
+    for(int p=0;p<parts.len();p+=1){Soup s=parts[p];List<int> t=new List<int>();List<int> rest=new List<int>();if(!sorted_(s.t,t,rest)){continue;}s.t=rest;
+        for(int k=0;k<t.len();k+=18){int kind=t[k+6];int near=t[k+7];int w=kind*3+near;if(which[w]<0){which[w]=made.len();made.push(vehicle_shape(kind,near));}
+            set_down(s,made[which[w]],p3(t[k+3],t[k+4],t[k+5]),t[k+8]-t[k+3],t[k+10]-t[k+5],t[k+2]);}}}
+void set_down(Soup s,Soup v,P3 c,int cs,int sn,int rgb){
+    int g=group(s);int most=g;for(int k=0;k<v.t.len();k+=18){int q=v.t[k];if(q!=0){q+=g;most=m_max(most,q);}int col=v.t[k+2];if(col==BODY){col=rgb;}List<P3> l=new List<P3>();for(int j=0;j<3;j+=1){int o=k+3+j*5;l.push(turn(c,v.t[o],v.t[o+1],v.t[o+2],cs,sn));}
+        tri(s,q,v.t[k+1],col,l[0],v.t[k+6],v.t[k+7],l[1],v.t[k+11],v.t[k+12],l[2],v.t[k+16],v.t[k+17]);}
+    s.next=most+1;}

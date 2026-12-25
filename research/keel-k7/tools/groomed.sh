@@ -4,7 +4,10 @@
 set -eu
 cd "$(dirname "$0")/../../.."; K=research/keel-k7; test -d research/keel-hair && test -d research/keel-cloth || { echo "no research/keel-hair and research/keel-cloth here"; exit 1; }
 H=research/keel-hair/lib; C=research/keel-cloth/lib; L=""
-for f in $(cd $K && python3 sources.py pack); do case $f in */plain_hair.cap|*/pack.cap) ;; *) L="$L $f";; esac; done
-for f in fabric weather shape cloth wearer outfit; do L="$L $C/$f.cap"; done; for f in fibre curl weathered rod scalp tail style groom catalogue; do L="$L $H/$f.cap"; done
-build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o $K/build/groomer $L $K/capstan/groomed.cap $K/capstan/pack.cap; chmod 700 $K/build/groomer
+# Two of their files were written against an earlier people library here: clothes now carry what is written on the back, and a finger says which it is.
+mkdir -p $K/build/fitted; sed 's/hat_rgb:0},feels/hat_rgb:0,back:new List<string>()},feels/;s/by\/1024,bone);/by\/1024,bone,2);/;s/by\*900\/1024,bone);/by*900\/1024,bone,1);/' $C/wearer.cap > $K/build/fitted/wearer.cap
+sed 's/hat_rgb:0}/hat_rgb:0,back:new List<string>()}/' $H/scalp.cap > $K/build/fitted/scalp.cap
+for f in $(. $PWD/research/keel-hair/sources.sh; echo $HAIR); do case $f in */wearer.cap|*/scalp.cap) f=$K/build/fitted/${f##*/};; esac; L="$L $f"; done; grep "^export int dies_away" $C/complexion.cap > $K/build/fitted/dies_away.cap; L="$L $K/build/fitted/dies_away.cap"
+for f in core/lighten core/letters; do L="$L $K/lib/$f.cap"; done
+build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o $K/build/groomer $L $K/capstan/groomed.cap $K/capstan/pack_out.cap $K/capstan/crew_pack.cap; chmod 700 $K/build/groomer
 for i in 0 1 2 3 4 5 6 7; do $K/build/groomer crew$i > $K/build/crew$i.k7; $K/build/groomer crew$i light > $K/build/light/crew$i.k7; done

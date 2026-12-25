@@ -27,7 +27,7 @@ This is a demonstration of Capstan only. It is not affiliated with *Enterprize*,
 
 By size, the source is 810 KB of Capstan (which includes the shoreline table), 89 KB of C including tests, 107 KB of shaders and 49 KB of web pages.
 
-## The voyage: Yanonung Quay to Gem Pier
+## The voyage: Yanonung Quay to Gem Pier, and round to Workshops Pier
 
 `web/gempier.html` shows *Enterprize* springing off the quay in Docklands, going down the Yarra under engine and sail, and berthing at Williamstown under engine with her sails stowed. `capstan/voyage.cap` holds the seamanship and works out every crew joint; `capstan/stage.cap` composes each frame, cameras included.
 
@@ -42,6 +42,8 @@ By size, the source is 810 KB of Capstan (which includes the shoreline table), 8
 - **Not included:** the *Cow Up a Tree* sculpture, because it is an artist's work. An invented sculpture stands on the esplanade.
 - **Container ship:** an invented ship of 262 m leaves Swanson Dock with a tug, passes *Enterprize* below the West Gate Bridge and goes out by the channel (`capstan/traffic.cap`, `capstan/boxship.cap`). `tests/clearance.c` checks that she stays inside the modelled channel and clear of banks, beacons and *Enterprize*, and `tests/river.c` that everything under way keeps clear of the banks, the training walls and the ships alongside. No real ship, line or livery is shown.
 - **Berth at Gem Pier:** in close by the yacht club's marina, one U-turn to starboard with the tiller hard to port, then bow out, port side to, as David describes.
+- **Shifting to Workshops Pier:** two minutes after she is fast at Gem Pier she lets go, the northerly takes her off, and she goes out round the yacht club, down between Ann Street Pier and Workshops Pier, and makes the same U-turn to lie on the pier's eastern side, bow to Melbourne, as David asked. Parks Victoria says the heritage fleet, *Enterprize* among it, is to berth at this pier. The track, her place along the pier and the timing are made up.
+- **Fenders:** white with a blue stripe near each end, three behind each board, as David describes.
 - **Crew:** invented figures. No real person is depicted. What they feel follows the voyage: sun, sail, spray, work, dolphins at the bow, the container ship close by, and the berth made (`voyage_feel` in `capstan/voyage.cap`). Their faces show it, and their shoulders a little.
 
 ## Libraries
@@ -331,7 +333,7 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Check | Result on this source |
 |---|---|
 | Scene packs from the native and C compiler back ends | 88 of 88 byte-identical |
-| Game and voyage traces in the native, C and WebAssembly builds | 641 checkpoints identical |
+| Game and voyage traces in the native, C and WebAssembly builds | 717 checkpoints identical |
 | Physics against closed-form answers (`tests/test_physics.py`) | Rope sag within 4%, line sag within 1%, drift within 5%, turning within 10%; native and C builds identical |
 | People (`tests/test_people.py`) | 64 made from numbers, all different, 1.51 to 1.94 m; arm bones keep their length within 4 mm in twelve tasks; planted feet slip 3 mm at most; two calls of `random_person()` make two people |
 | Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures, heads included: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |
@@ -339,8 +341,8 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Clothes (`tests/test_covered.py`) | No skin in front of the cloth over it, for every guest, on the dance floor |
 | Yachts (`tests/test_yachts.py`) | Nine classes within 2% of their published length and beam and 6% of their draught; the Water Police's catamaran within 1% of her length and 3% of her beam; boats of 56 odd lengths and beams all whole; one tack the mirror of the other. |
 | The shore (`tests/test_shore.py`) | No sea under ground that stands out of it; the sea beyond unchanged |
-| The river (`tests/river.c`) | *Enterprize* passes no nearer than 40 m to a training wall and 22 m to a bank, the container ship 57 m to a wall and 60 m to a ship alongside; the coast does not cross itself |
-| The boats out sailing (`tests/regatta.c`) | Through the whole voyage, at least 67 m from *Enterprize*, 77 m from anyone else under way, 36 m from a beacon and 436 m from each other. |
+| The river (`tests/river.c`) | *Enterprize* passes no nearer than 40 m to a training wall and 22 m to a bank, the container ship 57 m to a wall and 60 m to a ship alongside; the coast does not cross itself. Nobody under way comes within 159 m of the ferry at Nelson Pier |
+| The boats out sailing (`tests/regatta.c`) | Through the whole voyage, at least 60 m from *Enterprize*, 77 m from anyone else under way, 36 m from a beacon and 201 m from each other. |
 | Pulls (`tests/test_pulls.py`) | Each of the thirteen muscles changes over 100 square millimetres of a face, where it should; lifted or grieving, the middle of the brow moves too; brows leave the mouth alone, and the mouth the brows. |
 | Aloft (`tests/test_aloft.py`) | On the ratlines three of hands and feet are fast at every moment. Against the ropes as drawn, bent by whoever is on them, a hand that holds is within 6 mm of its shroud and a boot within 14 mm of its ratline. No leg is longer than it is, one hand at least is on something between rail and yard, and nobody is on the topsail yard while it moves |
 | Who may be made (`tests/test_grown.py`) | Nobody under eighteen from 941 ages asked for; the compiler refuses three ways round it; the figure for looking at anatomy is covered |
@@ -428,7 +430,8 @@ K7 takes longer per frame here because it does much more shading. The saving is 
 
 - **Hands that hold** (`lib/people/skin`, `Grasp`). A hand is told which rope, how thick, and which way it runs. The wrist turns to it, the fingers wind round it and the thumb closes over. A hand whose arm did not reach stays open.
 - **Ropes that give** (`lib/ships/touch`). A ratline hangs in an arc and is pulled into a V by a boot; it draws its shrouds in, and shivers when the boot has gone. A hand draws a shroud aside; the foot rope sags where somebody stands. The shader bends what is drawn by the same rule, so hands and feet stay on it. How far each gives is worked out from loads and tensions that are judged, not measured aboard. No rope is simulated from moment to moment.
-- **Hair from Keel's hair library** (`capstan/groomed.cap`, `tools/groomed.sh`). With `research/keel-hair` (#1279) and `research/keel-cloth` (#1225) in the tree, six of the crew have their hair grown there, as elastic rods in its named cuts, and drawn here as fine ribbons. Without them, and in the tests, `people/hair` is used. Both need `back:` added where they copy somebody's `Clothes`.
+- **Hair from Keel's hair library** (`capstan/groomed.cap`, `tools/groomed.sh`). With `research/keel-hair` (#1279) and `research/keel-cloth` (#1225) in the tree, six of the crew have their hair grown there, as elastic rods in its named cuts, and drawn here as fine ribbons. Without them, and in the tests, `people/hair` is used. The tool makes a copy of two of their files that fits today's `lib/people`; the crew's packs have a small program of their own (`capstan/crew_pack.cap`), since the harbour and both libraries no longer fit in one.
+- **A bra under everything.** Every woman's clothes are cut over one, or a bikini (David; #1225 has the rule for its own garments). `breast` in `lib/people/anatomy` holds the bust at one height whatever the size or age, and `hung`, which shirts are draped on, goes straight across from one side to the other and falls from there. The back, upper chest and hip are #1225's.
 
 ## Skin and brows
 
@@ -456,9 +459,19 @@ rocks, are still decided by which of the two is in front. `tests/test_shore.py` 
 
 - **Where it comes from:** read by eye off aerial pictures on 25 December 2026, with none copied or kept. The way of reading was first checked against the surveyed shore of Victoria Harbour, and agrees with it to about 5 m. It is not survey data and not for navigation.
 - **What is new with it:** Greenwich Bay, Sandy Point and the spit at the Warmies; the two training walls that run out from them; Stony Creek backwash; the Maribyrnong as far as the bridges; Swanson, Appleton, Victoria and Webb Docks in their real shapes; Moonee Ponds Creek; the beaches between the groynes at Port Melbourne, and the piles of Princes Pier.
+- **Along the banks** (`capstan/riverbank.cap`): jetties, mooring platforms and pipelines, scrub, tugs and workboats, the power line over the river, streets with their traffic, and works of three kinds, brick, flat-roofed and gabled. Newport's hooked breakwater is in the shore.
 - **What is not known:** heights, colours and what stands inside a fence are by eye. Every vessel, vehicle and container is invented, and no sign or name of a business is shown. Behind the first rows the sheds are generic.
 - **The way down the river:** *Enterprize* and four beacons whose places along the channel were already by eye have moved up to 125 m near the entrance, since the end of the training wall lies where she used to go. Beacons with published positions have not moved.
-- **Library:** `lib/buildings/dockside.cap` has stacks of containers that draw only the faces that show, ship-to-shore cranes, storage tanks and rows of new vehicles; `lib/ships/berthed.cap` a car carrier, a bulk carrier, a container ship and a barge.
+- **Library:** `lib/buildings/dockside.cap` has stacks of containers that draw only the faces that show, ship-to-shore cranes, storage tanks and rows of new vehicles, jetties, pipelines, loading gear and works; `lib/ships/berthed.cap` a car carrier, a bulk carrier, a container ship, a barge and a harbour tug. The renderer in Capstan alone leaves the cargo berths and jetties out.
+
+## Spirit of Tasmania I
+
+`capstan/spirit.cap` draws the ferry laid up at Nelson Pier, Williamstown, where she went in October 2026 (Daily Cargo News, 23 October 2026) and was still reported on 19 December, heading 039 degrees. This is a demonstration of Capstan, not affiliated with her owners.
+
+- **Published:** 194.33 m long, 25.0 m broad.
+- **By eye, off photographs of her side against that length, to about half a metre:** every deck, band, window and boat, the bridge, funnel and mast. The photographs were looked at and not copied. Which side of the pier she lies on follows the News, which has her taking the berth of *Spirit of Tasmania IV* on its northern side. How far along the pier she is, her lines and the gangway are made up.
+- **Left off:** the emblem on her funnel. Her name is in the library's plain letters, not her owners' lettering.
+- **With her:** Nelson Pier's crane rails and two white cranes, the dolphin off its end, and the next pier towards the breakwater. Two old wharves that no longer stand have been taken out.
 
 ## Yachts
 

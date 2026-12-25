@@ -42,22 +42,24 @@ export int letter(List<Stroke> l,string ch){
     if(ch=="V"){st_(l,60,1000,350,0,T);st_(l,640,1000,350,0,t);serif(l,60,1000,140,-1);serif(l,640,1000,120,-1);return 700;}
     if(ch=="Y"){st_(l,60,1000,360,470,T);st_(l,640,1000,360,470,t);st_(l,360,500,360,0,T);serif(l,360,0,160,1);serif(l,60,1000,140,-1);serif(l,640,1000,120,-1);return 720;}
     if(ch=="C"){bowl(l,440,500,340,470,520,3576,t,T);st_(l,715,800,700,640,70);st_(l,715,200,730,330,56);return 780;}
+    if(ch=="S"){bowl(l,320,735,225,236,420,3072,t,T);bowl(l,325,264,245,235,1024,-1650,t,T);st_(l,525,930,535,720,56);st_(l,110,70,90,300,56);return 640;}
     if(ch=="2"){bowl(l,320,720,215,245,1900,-300,80,T);st_(l,500,610,100,70,T);st_(l,70,60,580,60,120);w=660;}
     if(ch=="4"){st_(l,450,0,450,1000,T);st_(l,440,980,70,330,90);st_(l,40,300,630,300,110);w=690;}
     return w;
 }
 export List<string> spell(string name){List<string> w=new List<string>();for(int i=0;i<name.len();i+=1){w.push(name.slice(i,i+1));}return w;}
 export struct Sign {
-    P3 at_;P3 right;P3 up;int high;int slant;int track;bool plain;   // unit vectors in 1/16384; slant in permille
-    P3 place(int x,int y){int a=(x+y*self.slant/1000)*self.high/1000;int b=y*self.high/1000;return p_add(self.at_,(self.right.x*a+self.up.x*b)/16384,(self.right.y*a+self.up.y*b)/16384,(self.right.z*a+self.up.z*b)/16384);}
+    P3 at_;P3 right;P3 up;int high;int slant;int track;bool plain;int wide;int stroke;   // unit vectors in 1/16384; slant and wide in permille; stroke: how broad, without serifs
+    P3 place(int x,int y){int a=(x*self.wide/1000+y*self.slant/1000)*self.high/1000;int b=y*self.high/1000;return p_add(self.at_,(self.right.x*a+self.up.x*b)/16384,(self.right.y*a+self.up.y*b)/16384,(self.right.z*a+self.up.z*b)/16384);}
     Sign without_serifs(){self.plain=true;return self;}     // strokes all of one breadth, and no feet: what is painted on a police boat
+    Sign shaped(int wide_,int stroke_,int slant_){self.wide=wide_;self.stroke=stroke_;self.slant=slant_;return self;}
     // Sum of the letters' widths, so that a name can be centred.
     int width(List<string> w){int x=0;for(int i=0;i<w.len();i+=1){x+=letter(new List<Stroke>(),w[i])+self.track;}return x-self.track;}
     void write(Soup s,int mat,int rgb,List<string> w){
         int x=-self.width(w)/2;for(int i=0;i<w.len();i+=1){List<Stroke> l=new List<Stroke>();int wide=letter(l,w[i]);
-            for(int k=0;k<l.len();k+=1){Stroke q=l[k];if(self.plain){if(q.w<42){continue;}q=new Stroke{a:q.a,b:q.b,c:q.c,d:q.d,w:135};}int dx=q.c-q.a;int dy=q.d-q.b;int len=m_max(m_isqrt(dx*dx+dy*dy),1);int nx=-dy*q.w/2/len;int ny=dx*q.w/2/len;
+            for(int k=0;k<l.len();k+=1){Stroke q=l[k];if(self.plain){if(q.w<42){continue;}q=new Stroke{a:q.a,b:q.b,c:q.c,d:q.d,w:self.stroke};}int dx=q.c-q.a;int dy=q.d-q.b;int len=m_max(m_isqrt(dx*dx+dy*dy),1);int nx=-dy*q.w/2/len;int ny=dx*q.w/2/len;
                 quad(s,0,mat,rgb,self.place(x+q.a-nx,q.b-ny),self.place(x+q.c-nx,q.d-ny),self.place(x+q.c+nx,q.d+ny),self.place(x+q.a+nx,q.b+ny),0,0,40,40);}
             x+=wide+self.track;}
     }
 }
-export Sign sign(P3 at_,P3 right,P3 up,int high){return new Sign{at_:at_,right:p_unit(right),up:p_unit(up),high:high,slant:0,track:90,plain:false};}
+export Sign sign(P3 at_,P3 right,P3 up,int high){return new Sign{at_:at_,right:p_unit(right),up:p_unit(up),high:high,slant:0,track:90,plain:false,wide:1000,stroke:135};}

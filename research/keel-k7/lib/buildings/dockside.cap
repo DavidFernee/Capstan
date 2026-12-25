@@ -42,3 +42,39 @@ export void car_rows(Soup s,P3 c,int turn_,int hx,int hz,bool near,int seed){
     for(int j=0;j<rows;j+=1){if(j%3==2){continue;}if(dice(seed+j,3)<420){lot=car_rgb(dice(seed+j,5));}for(int i=0;i<n;i+=1){if(dice(seed+j,i)<90||i%26==25){continue;}int rgb=lot;if(dice(seed+j,i+300)<340){rgb=car_rgb(dice(i,seed+j));}P3 q=turn(c,(2*i-n+1)*1350,0,(2*j-rows+1)*2900,cs,sn);
         if(near){car_far(s,q,-sn,cs,rgb);}else{block(s,rgb,0x3A4044,METAL,p_add(q,0,250,0),2150,1150,850,-sn,cs);}}}
 }
+// A jetty of concrete on round piles from a to b, `half` its half breadth: a deck with a kerb, crossheads, and rails on a narrow one.
+export void jetty(Port p,P3 a,P3 b,int half,int top,bool rails){
+    P3 u=p_unit(p_sub(b,a));P3 o=p3(-u.z,0,u.x);int len=m_len(p_sub(b,a));List<P3> l=new List<P3>();l.push(p3(a.x,top-240,a.z));l.push(p3(b.x,top-240,b.z));sweep(p.quay,MASONRY,0xA39F93,l,half,480);
+    int n=m_max(len/6500,1);for(int i=0;i<=n;i+=1){P3 c=p_mix(a,b,i,n);int m=1;if(half>2600){m=2;}for(int k=-m;k<=m;k+=1){if(m==1&&k==0){continue;}int w=k*(half-350)/m;tube(p.deck,MASONRY,0x6A665C,p3(c.x+o.x*(w/8)/2048,-3200,c.z+o.z*(w/8)/2048),p3(c.x+o.x*(w/8)/2048,top-240,c.z+o.z*(w/8)/2048),300,300,8,false);}}
+    if(rails){for(int q=-1;q<=1;q+=2){int w=q*(half-60);P3 e=p_add(a,o.x*(w/8)/2048,0,o.z*(w/8)/2048);P3 f=p_add(b,o.x*(w/8)/2048,0,o.z*(w/8)/2048);e.y=top;f.y=top;for(int y=1;y<=2;y+=1){tube(p.steel,METAL,0xB9BDBB,p_add(e,0,y*520,0),p_add(f,0,y*520,0),32,32,4,false);}int m=m_max(len/2200,1);for(int i=0;i<=m;i+=1){P3 v=p_mix(e,f,i,m);tube(p.steel,METAL,0xB9BDBB,v,p_add(v,0,1060,0),32,32,4,false);}}}
+}
+// Pipes side by side along a line of places, on low sleepers.
+export void pipeline(Port p,List<P3> l,int n,int r,int up){
+    for(int k=0;k<n;k+=1){int o=(2*k-n+1)*(r+160);for(int i=0;i<l.len()-1;i+=1){tube(p.steel,PAINT,shade_by(0xC4C6C0,84+dice(k,7)*22/1023),p_add(beside(l,i,o),0,up,0),p_add(beside(l,i+1,o),0,up,0),r,r,7,false);}}
+    int all=length_of(l);for(int i=0;i<all/9000;i+=1){P3 q=street_at(l,i*9000+2000,0);int t=bearing_at(l,i*9000+2000);block(p.quay,0x8E8B82,0x8E8B82,MASONRY,p_add(q,0,up-r-700,0),260,700,n*(r+160)+200,m_cos(t),m_sin(t));}
+}
+// The pipework of an oil berth on its deck: racks of pipe, valves, and loading arms standing folded.
+export void loading_gear(Port p,P3 c,int turn_,int hx,int hz){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);for(int k=0;k<6;k+=1){int z=(2*k-5)*hz*7/60;int y=900+k%2*700;tube(p.steel,PAINT,shade_by(0xC4C6C0,80+k*5),turn(c,-hx,y,z,cs,sn),turn(c,hx,y,z,cs,sn),200,200,7,true);if(k%2==0){for(int i=-2;i<=2;i+=1){P3 v=turn(c,i*hx*2/5,y,z,cs,sn);tube(p.steel,PAINT,0xA8302A,p_add(v,0,150,0),p_add(v,0,950,0),260,120,8,true);}}}
+    for(int i=0;i<3;i+=1){P3 b=turn(c,(i-1)*hx*5/10,0,hz*6/10,cs,sn);tube(p.steel,PAINT,0xD8D5C8,b,p_add(b,0,6500,0),320,260,8,true);tube(p.steel,PAINT,0xD8D5C8,p_add(b,0,6500,0),turn(b,-900,12500,-600,cs,sn),240,200,8,true);tube(p.steel,PAINT,0xD8D5C8,turn(b,-900,12500,-600,cs,sn),turn(b,700,5200,-900,cs,sn),200,170,8,true);}
+    block(p.build,0xC9C5B9,0x9A9E9D,MASONRY,turn(c,hx*8/10,0,-hz*3/10,cs,sn),2100,2900,1700,cs,sn);
+}
+// A closed gallery with a conveyor in it, on trestles, along a line of places at the height each has.
+export void gallery(Port p,List<P3> l){for(int i=0;i<l.len()-1;i+=1){P3 a=l[i];P3 b=l[i+1];List<P3> way=new List<P3>();way.push(a);way.push(b);sweep(p.build,ROAD,0x9AA3A6,way,1500,2700);int n=m_max(m_len(p_sub(b,a))/22000,1);for(int k=0;k<=n;k+=1){P3 q=p_mix(a,b,k,n);for(int s=-1;s<=1;s+=2){tube(p.steel,METAL,0x8E979A,p3(q.x+s*2600,2300,q.z+s*900),p3(q.x+s*900,q.y-1300,q.z+s*300),230,190,6,false);}}}}
+// A flat-roofed works of tilted concrete slabs: joints between them, a band of colour along the top, doors for lorries, and plant on the roof.
+export void flat_works(Port p,int e,int n,int turn_,int hx,int hz,int h,int rgb){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);P3 c=spot(e,n,2300);int k=m_abs(e*3+n*7);int band=0x2C4A66;if(k%5==1){band=0x7A2E28;}if(k%5==2){band=0x3E5A44;}if(k%5==3){band=0x55585A;}if(k%5==4){band=0xB0702A;}
+    block(p.build,rgb,0x9A9C98,MASONRY,c,hx,h,hz,cs,sn);block(p.build,band,0x9A9C98,PAINT,p_add(c,0,h-1500,0),hx+60,1700,hz+60,cs,sn);block(p.build,0x9A9C98,0x9A9C98,MASONRY,p_add(c,0,h+100,0),hx-500,140,hz-500,cs,sn);
+    for(int f=0;f<4;f+=1){int t=cs;int q=sn;int w=hx;int d=hz;if(f==1){t=-sn;q=cs;w=hz;d=hx;}if(f==2){t=-cs;q=-sn;}if(f==3){t=sn;q=-cs;w=hz;d=hx;}int m=m_max(w/3600,1);for(int i=1;i<m;i+=1){block(p.build,shade_by(rgb,78),rgb,MASONRY,turn(c,(2*i-m)*w/m,0,d+12,t,q),55,h-1500,14,t,q);}
+        int doors=m_max(w/8500,1);for(int i=0;i<doors;i+=1){int x=(2*i-doors+1)*(w-2600)/doors;if((i+f+k)%4==3){block(p.glass,0x1E2A30,0x1E2A30,GLASS,turn(c,x,1000,d+30,t,q),m_min(3000,w/(doors+1)),1500,30,t,q);continue;}int shut=0x8C9496;if((i+k)%3==1){shut=band;}block(p.build,0x55585A,0x55585A,PAINT,turn(c,x,0,d+30,t,q),2150,4700,40,t,q);block(p.glass,shut,shut,ROAD,turn(c,x,30,d+75,t,q),1950,4500,30,t,q);if((i+k)%2==0){block(p.build,band,band,PAINT,turn(c,x,5200,d+1200,t,q),2600,220,1200,t,q);}}}
+    for(int i=0;i<m_min(hx*hz/90000000+2,9);i+=1){block(p.build,0xB9BCB8,0xA9ADAB,PAINT,turn(c,(dice(k,i)-512)*(hx-2500)/560,h+200,(dice(k,i+9)-512)*(hz-2500)/560,cs,sn),1200+dice(k,i+20),1100+dice(k,i+30),900+dice(k,i+40)/2,cs,sn);}
+}
+// A brick mill of several floors: piers between the bays, a window with a pale head and sill in every bay of every floor, a parapet, a hoist-house.
+export void brick_mill(Port p,int e,int n,int turn_,int hx,int hz,int h){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);P3 c=spot(e,n,2300);int k=m_abs(e*3+n);int brick=0x8E4A38;if(k%3==1){brick=0x9A5A44;}if(k%3==2){brick=0x7E4636;}int pale=0xC9A878;block(p.build,brick,0x8E8B82,MASONRY,c,hx,h,hz,cs,sn);int floors=m_max(h/4200,1);int tall=h/floors;
+    for(int f=0;f<4;f+=1){int t=cs;int q=sn;int w=hx;int d=hz;if(f==1){t=-sn;q=cs;w=hz;d=hx;}if(f==2){t=-cs;q=-sn;}if(f==3){t=sn;q=-cs;w=hz;d=hx;}int m=m_max(w*2/4400,1);
+        for(int i=0;i<=m;i+=1){block(p.build,shade_by(brick,110),pale,MASONRY,turn(c,(2*i-m)*(w-300)/m,0,d+60,t,q),330,h-900,120,t,q);}
+        for(int i=0;i<m;i+=1){int x=(2*i-m+1)*(w-300)/m;for(int y=0;y<floors;y+=1){P3 v=turn(c,x,y*tall+1100,d+12,t,q);block(p.glass,0x222E34,0x222E34,GLASS,v,820,tall*55/100,20,t,q);block(p.build,pale,pale,MASONRY,p_add(v,0,-170,0),980,170,90,t,q);block(p.build,pale,pale,MASONRY,p_add(v,0,tall*55/100,0),980,240,60,t,q);}}
+        block(p.build,pale,pale,MASONRY,turn(c,0,h-900,d+100,t,q),w+100,260,170,t,q);}
+    block(p.build,brick,pale,MASONRY,p_add(c,0,h-600,0),hx+120,1500,hz+120,cs,sn);block(p.build,0x9AA3A6,0x8E979A,ROAD,turn(c,hx*4/10,h+900,0,cs,sn),m_min(hx/3,6000),4200,m_min(hz/2,4500),cs,sn);
+}

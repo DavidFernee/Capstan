@@ -1,0 +1,50 @@
+// What stands at the water's edge along the river and passes over its wharves: yards, jetties, pipelines, streets, scrub, cranes, and the vessels
+// alongside. Read off aerial pictures like the rest: see capstan/riverside.cap. It makes the pack `cargo`.
+// Asphalt laid for a yard, a little proud of the bank it runs over.
+void yard_floor(Port p,int e,int n,int t,int hx,int hz){block(p.quay,0x57585A,0x4C4D4F,MASONRY,spot(e,n,1900),hx*1000,995,hz*1000,m_cos(t),m_sin(t));}
+List<P3> places_(List<int> l,int from){List<P3> v=new List<P3>();for(int i=0;i<l[from+1];i+=1){v.push(spot(l[from+2+i*2],l[from+3+i*2],0));}return v;}
+// The jetties, the pipelines behind them, and who lies there.
+void jetties(Port p){
+    int top=2700;List<int> a=river_decks();for(int i=0;i<a.len();i+=6){P3 b=spot(a[i],a[i+1],top);P3 c=spot(a[i+2],a[i+3],top);if(a[i+5]==2){pontoon(p,p3(b.x,350,b.z),p3(c.x,350,c.z),a[i+4]*100);continue;}jetty(p,b,c,a[i+4]*100,top,a[i+5]==1);
+        if(a[i+5]==3){P3 u=p_sub(c,b);loading_gear(p,p_mix(b,c,1,2),angle_of(u.x/16,u.z/16),m_len(u)*42/100,a[i+4]*80);}}
+    List<int> d=river_pads();for(int i=0;i<d.len();i+=3){P3 c=spot(d[i],d[i+1],top);int h=d[i+2]*100;jetty(p,p_add(c,-h,0,0),p_add(c,h,0,0),h,top,false);bollard(p.steel,c);}
+    List<int> f=river_pipes();int at_=0;while(at_<f.len()){pipeline(p,places_(f,at_),f[at_],330,3900);at_+=2+f[at_+1]*2;}
+    List<int> g=river_tugs();for(int i=0;i<g.len();i+=3){harbour_tug(p.craft,spot(g[i],g[i+1],0),g[i+2],0xA83A2A);}
+    List<int> h=river_boats();for(int i=0;i<h.len();i+=4){int kind=TRAWLER;if(h[i+3]>16){kind=FLYBRIDGE;}if(h[i+3]<13){kind=SPORTS_CRUISER;}keelboat(kind).draw_far(p.fleet,spot(h[i],h[i+1],0),h[i+2]);}
+    List<int> j=river_barges();for(int i=0;i<j.len();i+=4){flat_barge(p.craft,spot(j[i],j[i+1],0),j[i+2],j[i+3]*1000);}
+    // The power line across the river below the West Gate. Where its two towers stand is from above; how high they are is by eye.
+    List<int> k=river_towers();P3 t0=spot(k[0],k[1],2300);P3 t1=spot(k[2],k[3],2300);P3 way=p_sub(t1,t0);int t=angle_of(way.x/16,way.z/16);pylon(p.steel,t0,t,82000);pylon(p.steel,t1,t,82000);wires(p.steel,t0,t1,t,82000);
+    // The cement berth: domes, a gallery from them to the quay, the frame it ends in; and steel pipe stacked for a ship.
+    List<int> m=river_domes();for(int i=0;i<m.len();i+=3){P3 c=spot(m[i],m[i+1],2300);int r=m[i+2]*1000;tube(p.build,MASONRY,0xC9C6BC,c,p_add(c,0,7000,0),r,r,40,false);ball(p.build,MASONRY,0xD6D4CC,p_add(c,0,6900,0),r-200,r*62/100,r-200);tube(p.build,ROAD,0x9AA3A6,p_add(c,0,6900+r*60/100,0),p_add(c,0,10500+r*62/100,0),2600,2600,12,true);}
+    List<int> q=river_galleries();at_=0;while(at_<q.len()){List<P3> l=places_(q,at_);for(int i=0;i<l.len();i+=1){l[i]=p_add(l[i],0,21000,0);}gallery(p,l);P3 e=l[l.len()-1];for(int x=-1;x<=1;x+=2){for(int z=-1;z<=1;z+=2){tube(p.steel,METAL,0x6E7A80,p3(e.x+x*4000,2600,e.z+z*4000),p3(e.x+x*3200,27000,e.z+z*3200),360,300,6,false);}}for(int y=0;y<4;y+=1){block(p.steel,0x6E7A80,0x6E7A80,METAL,p3(e.x,8000+y*6200,e.z),4300,420,4300,16384,0);}tube(p.steel,PAINT,0x9AA3A6,p3(e.x,24000,e.z),p3(e.x+1500,13000,e.z-17000),900,700,8,true);at_+=2+q[at_+1]*2;}
+    List<int> s=river_steel();for(int i=0;i<s.len();i+=5){int cs=m_cos(s[i+2]);int sn=m_sin(s[i+2]);P3 c=spot(s[i],s[i+1],2620);int n=s[i+4]*2;for(int y=0;y<3;y+=1){for(int x=0;x<n-y;x+=1){P3 o=turn(c,0,480+y*820,(2*x-n+y+1)*470,cs,sn);tube(p.craft,METAL,shade_by(0x6A3630,84+dice(x,y+i)*30/1023),turn(o,-s[i+3]*1000,0,0,cs,sn),turn(o,s[i+3]*1000,0,0,cs,sn),460,460,8,false);}}}
+}
+// The scrub along the banks: the thickets that are listed, and a ragged line of it above the stones everywhere else that the bank is not a yard.
+void scrub(Port p){
+    Town t=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:p.sh};List<int> yards=river_cars();List<int> a=river_sheds();List<int> w=river_scrub();
+    for(int i=0;i<w.len();i+=5){for(int k=0;k<w[i+4]*2;k+=1){int e=w[i]+(dice(i+31,k*3)-512)*w[i+2]/512;int n=w[i+1]+(dice(i+32,k*3+1)-512)*w[i+3]/512;if(inland(p.sh,e,n)<6||listed_near(a,7,e,n,2)||listed_near(yards,5,e,n,5)){continue;}if(k%7==0){gum_far(t,e,n,dice(i+33,k)*6/10,2350);}else{bush(t,e,n,dice(i+34,k),2500);}}}
+    List<int> r=shore_runs();for(int i=0;i<r.len();i+=3){if(r[i+2]%10>1||r[i+2]<20){continue;}Line l=fine_line(p.sh,r[i],r[i+1],26);
+        for(int k=2;k<l.e.len()-2;k+=1){int seed=i*97+k;int thick=soft(l.e[k]/10,l.n[k]/10,70);if(dice(seed,3)>thick){continue;}int dx=l.e[k+2]-l.e[k-2];int dy=l.n[k+2]-l.n[k-2];int len=m_max(m_isqrt(dx*dx+dy*dy),1);int off=72+dice(seed,4)*110/1024;int e=(l.e[k]-dy*off/len)/10;int n=(l.n[k]+dx*off/len)/10;
+            if(inland(p.sh,e,n)<6||listed_near(yards,5,e,n,5)||listed_near(a,7,e,n,2)){continue;}bush(t,e,n,dice(seed,5)*8/10,2600);if(thick>560&&dice(seed,6)<70){gum_far(t,e,n,dice(seed,7)*7/10,2500);}}}
+}
+// Lorimer Street and Douglas Parade: asphalt, kerbs, a broken line, trees on both sides and what drives there, keeping left.
+void river_streets(Port p){
+    List<int> r=river_roads();Town t=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:p.sh};List<int> a=river_sheds();int at_=0;
+    while(at_<r.len()){List<P3> l=places_(r,at_);int all=length_of(l);strip(p.quay,MASONRY,0x9A978D,l,-9500,9500,2790);strip(p.quay,MASONRY,0x4A4B4D,l,-7300,7300,2860);
+        for(int i=0;i<all/12000;i+=1){P3 q=street_at(l,i*12000+3000,0);int b=bearing_at(l,i*12000+3000);block(p.quay,0xD9D7CC,0xD9D7CC,PAINT,p_add(q,0,2850,0),2000,24,70,m_cos(b),m_sin(b));}
+        for(int k=-1;k<=1;k+=2){for(int i=0;i<all/13000;i+=1){P3 q=street_at(l,i*13000+k*3000+5000,k*(12500+dice(i,k+61)*3));int e=q.x/1000;int n=-q.z/1000;if(dice(i,k+51)<170||inland(p.sh,e,n)<6||listed_near(a,7,e,n,3)){continue;}gum_far(t,e,n,dice(i,k+71)*7/10+80,2350);}
+            for(int i=0;i<all/62000;i+=1){int far=i*62000+dice(i,k+81)*30;P3 q=p_add(street_at(l,far,k*(2200+i%2*3000)),0,2870,0);int b=bearing_at(l,far);if(k>0){b+=2048;}if(i%5==2){lorry(p.craft,q,m_cos(b),m_sin(b),car_rgb(i),box_rgb(i*3));}else{vehicle(p.craft,q,m_cos(b),m_sin(b),usual_kind(dice(i,k+95)),car_rgb(dice(i,k+91)),AFAR);}}
+            for(int i=0;i<all/45000;i+=1){lamp(p.steel,p_add(street_at(l,i*45000+9000,k*8800),0,2790,0));}}
+        at_+=2+r[at_+1]*2;}
+}
+// The wharves, and what passes over them: the stacks, the vehicles, the cranes and the ships at their berths; and the marinas. In a pack of its own.
+export Port river_cargo(){
+    Port p=port_new();List<int> c=river_boxes();List<int> d=river_cars();river_wharves(p);jetties(p);scrub(p);river_streets(p);
+    List<int> h=river_marinas();for(int i=0;i<h.len();i+=4){marina(p,spot(h[i],h[i+1],250),spot(h[i+2],h[i+3],250),1310+i,10500);}
+    for(int i=0;i<c.len();i+=6){yard_floor(p,c[i],c[i+1],c[i+2],c[i+3]+3,c[i+4]+3);box_grid(p.build,spot(c[i],c[i+1],2900),c[i+2],m_max(c[i+3]*2000/12700,1),m_max(c[i+4]*2000/2750,1),c[i+5],1100+i*7);
+        if(c[i+3]>45&&c[i+4]>20){int cs=m_cos(c[i+2]);int sn=m_sin(c[i+2]);yard_light(p.steel,turn(spot(c[i],c[i+1],2300),c[i+3]*1000+4500,0,c[i+4]*1000+3000,cs,sn));if(i%12==0){straddle(p.steel,turn(spot(c[i],c[i+1],2500),c[i+3]*1000+9500,0,dice(i,9)*20-9000,cs,sn),-sn,cs,0xC9791E);}}}
+    for(int i=0;i<d.len();i+=5){yard_floor(p,d[i],d[i+1],d[i+2],d[i+3]+4,d[i+4]+4);car_rows(p.craft,spot(d[i],d[i+1],2900),d[i+2],d[i+3]*1000,d[i+4]*1000,inland(p.sh,d[i],d[i+1])<130,i*3+7);}
+    List<int> f=river_cranes();for(int i=0;i<f.len();i+=4){bool up=f[i+2]==2048||i%16==4;gantry(p.steel,spot(f[i],f[i+1],2600),f[i+2],f[i+3],up);}
+    List<int> g=river_ships();for(int i=0;i<g.len();i+=5){P3 q=spot(g[i],g[i+1],0);int half=g[i+3]*1000;if(g[i+4]==0){car_carrier(p.craft,q,g[i+2],half);}else if(g[i+4]==1){bulk_carrier(p.craft,q,g[i+2],half);}else if(g[i+4]==2){laden_ship(p.craft,q,g[i+2],half,i+1);}else{flat_barge(p.craft,q,g[i+2],half);}}
+    return p;
+}
