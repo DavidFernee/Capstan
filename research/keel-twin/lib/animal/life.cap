@@ -44,7 +44,7 @@ export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int fo
         int passes_=213;if(self.full<60){passes_=70;}if(dice(self.clock/1000,9)<passes_){self.waste+=1;}      // a fifth of a gram a second is 18 kg a day; less from an empty gut
         if(self.clock%21000==0&&self.deed!=D_GRAZE){self.full=m_max(self.full-1,0);}
         self.fear=m_max(self.fear-2,0);self.lungs=(self.lungs+self.breaths()*65536/60)&65535;self.clock+=1000;
-        if(self.deed==D_GRAZE&&self.clock-self.since>DOWN){if(self.clock%6000==0){self.full=m_min(self.full+1,1000);}}
+        if(self.deed==D_GRAZE&&self.clock-self.since>DOWN){if(self.clock%18000==0){self.full=m_min(self.full+1,1000);}}
         if(self.deed==D_DRINK&&self.clock-self.since>DOWN&&self.until==0){int sip=200*1000/GULP;self.dry=m_max(self.dry-sip,0);self.drunk+=sip;}}
     void tire_(int by){int t=self.tired*1000+self.rest_+by;t=m_clamp(t,0,1000000);self.tired=t/1000;self.rest_=t%1000;}
     // ---- what it does ----
@@ -107,4 +107,9 @@ int eased_(int u){int c=u*u/1000*u/1000;return m_clamp(c*(u*(u*6-15000)/1000+100
 int stroke_(Nature n,int which,int ms,int every,int lasts,int often){int t=ms+n.seed*331+which*1777;int k=t/every;if(dice(n.seed*17+which,k)>=often*1023/1000){return -1;}int from=dice(n.seed+which*5,k+301)*m_max(every-lasts,1)/1023;int x=t%every-from;if(x<0||x>=lasts){return -1;}return x;}
 // Where a ball of dung has got to, ms after it left a place so high: it falls, and lies where the heap has room.
 export P3 fallen_ball(P3 from,int i,int ms){int y=from.y-ms*ms*981/200000;int a=dice(i,51)*4;int out_=dice(i,52)*110/1023;int rest=34+i/4*38;P3 at_=p3(from.x+30+m_cos(a)*out_/16384,rest,from.z+m_sin(a)*out_/16384);if(y>rest){int f=m_clamp((from.y-y)*1000/m_max(from.y-rest,1),0,1000);return p3(from.x+(at_.x-from.x)*f/1000,y,from.z+(at_.z-from.z)*f/1000);}return at_;}
+// A horse of the 4th Light Horse Brigade at half past four on 31 October 1917: 46 hours without water, a night's march and a day's wait behind it. The
+// figures are what the ride leaves when it is lived through second by second (programs/life_checks), so that a picture need not live it again.
+export Life at_beersheba(Nature n){Life l=life(500);l.dry=58000+dice(n.seed,91)*5000/1023;l.full=0;l.heat=38130;l.waste=300+dice(n.seed,92);l.quenched=1;return l;}
+// The same, so many seconds into the charge: ten minutes at the trot, two hundred seconds at the canter, and then the gallop. Fire comes with the gallop.
+export Life charging(Nature n,int secs){Life l=at_beersheba(n);Climate c=new Climate{air:270,sun:200,flies:0};l.passes(600,3500,130,c,false,false,n);l.passes(200,6500,130,c,false,false,n);if(secs>0){l.frightened(420,n);for(int k=0;k<secs;k+=1){l.passes(1,11000,130,c,false,false,n);l.fear=m_max(l.fear,m_clamp((1000-n.heart)*6/10,0,600));}}return l;}
 export Life life(int mass){return new Life{mass:mass,clock:0,dry:0,full:600,heat:37500,wet:0,foam:0,waste:600,tired:0,fear:0,lungs:0,flies:0,deed:D_STAND,since:0,until:0,rise:UP,level:1000,drinks:0,heaps:0,drunk:0,sweated:0,spare:0,rest_:0,bout:0,quenched:0};}

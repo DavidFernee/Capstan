@@ -4,8 +4,10 @@
 //
 // Everything is worked out from the time alone, so any moment can be drawn without the ones before it, and always the same.
 export struct Rider { P3 saddle;P3 near_iron;P3 off_iron;P3 bit;int pitch; }   // where somebody who rides this horse belongs, in the scene
-export struct Mob { List<Horse> h;List<int> x;List<int> z;List<int> start;List<Rider> seats;List<int> frames;List<int> flow;List<int> face;List<int> own;int since;int shutter;
+export struct Mob { List<Horse> h;List<int> x;List<int> z;List<int> start;List<Rider> seats;List<int> frames;List<int> flow;List<int> face;List<int> own;int since;int shutter;List<Life> lives;int lived;                 // lives: empty, or one for each horse, as they were at the moment lived
     void add(Horse h,int x,int z,int start){self.h.push(h);self.x.push(x);self.z.push(z);self.start.push(start);self.face.push(0);self.own.push(-1);}
+    // Give the horse last added a life of its own.
+    void lives_as(Life l){self.lives.push(l);}
     // One that goes at a speed of its own, mm/s, whatever the rest do; it passes its place in the group at the moment since.
     void going(int i,int mms){self.own[i]=self.own[i]*0+mms;}
     Speed at_speed(int i,Speed v){if(self.own[i]<0){return v;}return millimetres_a_second(self.own[i]);}
@@ -15,7 +17,7 @@ export struct Mob { List<Horse> h;List<int> x;List<int> z;List<int> start;List<R
     int phase(int i,Gait g,int ms){return (self.start[i]*64+g.milli*ms/1000*65536/1000)&65535;}
     // What it is doing: its own nature, and what the horses beside it do to it. A short-tempered horse lays back its ears at a neighbour that has
     // drawn level and close; a nervous one leans its head away; a curious one looks across.
-    Manner manner(int i,int mms,int ms){Horse h=self.h[i];Nature n=h.nature;Manner m=n.now(mms,ms);
+    Manner manner(int i,int mms,int ms){Horse h=self.h[i];Nature n=h.nature;Manner m=n.now(mms,ms);if(i<self.lives.len()){Life l=self.lives[i];m=l.shown(n,mms,l.clock+ms-self.lived);}
         for(int k=0;k<self.h.len();k+=1){if(k==i){continue;}int dz=self.z[k]-self.z[i];int dx=self.x[k]-self.x[i];int side=1;if(dz<0){side=-1;}int near=m_clamp(1000-(m_abs(dz)-1500)*1000/4200,0,1000)*m_clamp(1000-m_abs(dx)*1000/2600,0,1000)/1000;if(near==0){continue;}
             int cross=near*m_max(n.temper-450,0)/550*n.spell(21,ms,6000,5200,950)/1000;if(cross>0){m.near_ear+=(1000-m.near_ear)*cross/1000;m.off_ear+=(1000-m.off_ear)*cross/1000;m.turn+=side*cross*9*182/1000;m.nose+=cross*6*182/1000;m.cross=m_max(m.cross,cross);}
             int shy=near*m_max(n.nerve-550,0)/450*n.spell(22,ms,4300,2300,700)/1000;m.turn-=side*shy*7*182/1000;m.neck+=shy*4*182/1000;m.white=m_max(m.white,shy);
@@ -40,4 +42,4 @@ export struct Mob { List<Horse> h;List<int> x;List<int> z;List<int> start;List<R
                     int r=190+age*62/100+seed/8;int up=50+age*20/100-age*age/42000;int a=1150*(life-age+140)/life*m_min(age,220)/220*1000/(700+age*6/10);for(int j=0;j<7;j+=1){int e=dice(seed+j*37,count/40+f);int o=dice(seed+j*53,i+j);d.puff(p3(self.x[i]+p.x+slow+(e-511)*(700+age*3/2)/1500,m_max(up*(200+o*13/10)/1000,30),self.z[i]+p.z+(o-511)*(240+age)/2200),r*(420+e*5/10)/1000,a*46/100,(seed+j*19)%61);}}}}
     }
 }
-export Mob mob(){return new Mob{h:new List<Horse>(),x:new List<int>(),z:new List<int>(),start:new List<int>(),seats:new List<Rider>(),frames:new List<int>(),flow:new List<int>(),face:new List<int>(),own:new List<int>(),since:0,shutter:0};}
+export Mob mob(){return new Mob{h:new List<Horse>(),x:new List<int>(),z:new List<int>(),start:new List<int>(),seats:new List<Rider>(),frames:new List<int>(),flow:new List<int>(),face:new List<int>(),own:new List<int>(),since:0,shutter:0,lives:new List<Life>(),lived:0};}

@@ -189,7 +189,9 @@ A horse left to itself (`animal/life`) keeps a few stores from second to second:
 | Thirsts | Flank drawn up, eye hollow, head low | Walers went up to 60 hours without water |
 | Under fire | Head high, whites of its eyes, ears every way, dances and trembles; stops eating at once, and empties itself | Supposed |
 
-`programs/horse_day.cap` tells a day in words. In a paddock Major drinks 27 to 30 litres and leaves 10 heaps. Ridden to Beersheba (30 hours on the lines without water, a night's march, a day's wait), he is 60 litres short, 12 in the hundred of his weight; the trot, canter and four minutes' gallop under 130 kg take him from 38.1 to 41.3 degrees and 102 breaths a minute, and leave him good for less than half the speed he set out with; at the wells he takes 21 litres at a draught. `programs/horse_alive.cap` draws each of these.
+`programs/horse_day.cap` tells a day in words. In a paddock Major drinks 27 to 30 litres and leaves 10 heaps. Ridden to Beersheba (30 hours on the lines without water, a night's march, a day's wait), he is 60 litres short, 12 in the hundred of his weight; the trot, canter and four minutes' gallop under 130 kg take him from 38.1 to 41.3 degrees and 102 breaths a minute, and leave him good for less than half the speed he set out with; at the wells he takes 21 litres at a draught. `programs/horse_alive.cap` draws each of these, the horse among its flies, in the charge, and led away afterwards.
+
+The horses in the charge (`programs/horse_line.cap`) carry all this with them: each comes to it 46 hours dry, trots, canters, and sweats, blows and takes fright as it gallops.
 
 It does not stale, sleep, sicken or die, does not walk on as it grazes, and the grass and water do not go down. It is not a vet's model.
 
@@ -211,7 +213,7 @@ A few hundred guide hairs are each bent, joint by joint, by weight and wind, and
 
 ## Checks
 
-`programs/horse_checks.cap`: 137 pass. `programs/life_checks.cap`: 70 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
+`programs/horse_checks.cap`: 137 pass. `programs/life_checks.cap`: 84 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
