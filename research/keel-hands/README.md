@@ -10,7 +10,7 @@ Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, p
 
 ```java
 LivingHand h=living_hand(bones(1000,1000),1000,resting());   // size, thickness and strength, in thousandths
-Will k=will_();List<Solid_> things=new List<Solid_>();           // things: what is there to touch
+Will k=will_();List<Held_> things=new List<Held_>();           // things: what is there to touch
 for(int t=0;t<1000;t+=1){                                    // a thousand milliseconds
     if(t%4==0){k.order(h,fist().thumb(-10,40,5,5),4);}       // what is wished for becomes nerve signals
     h.live(things);}                                         // muscles, bones and touch, one millisecond

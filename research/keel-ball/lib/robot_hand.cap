@@ -13,7 +13,7 @@ export opaque struct RobotHand { Bones b;Laid l;List<Motor> m;List<int> q;List<i
     int felt_by(int piece_){return self.felt[piece_];} P3 felt_where(int piece_){return self.felt_at[piece_];}
     // The angles wanted, no further than each joint goes.
     void aim(Wish w){for(int j=0;j<BENDS;j+=1){self.to[j]=q_clamp(deg_(1)*w.n[j]/16,least_(j),greatest_(j));}}
-    void live(Solid_ t,P3 down){
+    void live(Held_ t,P3 down){
         int n=BENDS+6;List<int> a=self.a_;List<int> r=self.rhs;Bones b=self.b;Laid l=self.l;b.lay(l,self.q);for(int i=0;i<n*n;i+=1){a[i]=0;}for(int i=0;i<n;i+=1){r[i]=0;}for(int i=0;i<PIECES;i+=1){self.felt[i]=0;self.felt_at[i]=p3(0,0,0);}
         for(int k=0;k<b.pads.len();k+=1){Pad_ p=b.pads[k];P3 m=l.at_[p.piece].put(p3((p.a.x+p.b.x)/2,(p.a.y+p.b.y)/2,(p.a.z+p.b.z)/2));List<int> c=self.chain[p.piece];int w=p.mass*2;             // metal: twice the weight of flesh
             for(int i=0;i<c.len();i+=1){int j=c[i];P3 e=v_cross(l.axis[j],v_sub(m,l.mid[j]));a[j*n+j]=a[j*n+j]+q_div(q_mul(w,v_dot(e,e)),TICK);r[j]=r[j]+q_mul3(w,qn(98,10),v_dot(e,down));}}
@@ -26,7 +26,7 @@ export opaque struct RobotHand { Bones b;Laid l;List<Motor> m;List<int> q;List<i
         for(int j=0;j<BENDS;j+=1){int v=q_clamp(r[j],-60*Q_ONE,60*Q_ONE);int q=self.q[j]+q_mul(v,TICK);if(q<least_(j)){q=least_(j);v=q_max(v,0);}if(q>greatest_(j)){q=greatest_(j);v=q_min(v,0);}self.v[j]=v;self.q[j]=q;self.m[j].went=q_max(self.m[j].went,q_abs(v));}
         b.lay(l,self.q);}
     // Rubber on a ball: stiffer than flesh, and it holds better.
-    void meets(Pad_ p,Solid_ t,Free_ f,int n){Seat_ s=self.l.at_[p.piece];P3 a=s.put(p.a);P3 d=v_sub(s.put(p.b),a);Deep_ x=deepest(a,d,p.r,t,f);if(x.deep<=0){return;}P3 out=x.out;P3 at_=x.at_;
+    void meets(Pad_ p,Held_ t,Free_ f,int n){Seat_ s=self.l.at_[p.piece];P3 a=s.put(p.a);P3 d=v_sub(s.put(p.b),a);Deep_ x=deepest(a,d,p.r,t,f);if(x.deep<=0){return;}P3 out=x.out;P3 at_=x.at_;
         int k0=8000*Q_ONE;int fo=q_mul(k0,x.deep);int damp=25*Q_ONE;int hold=q_mul(self.rubber,fo);List<int> c=self.chain[p.piece];self.id.clear();self.jac.clear();P3 w=v_neg(v_add(f.speed,v_cross(f.spin,v_sub(at_,t.a))));for(int i=0;i<c.len();i+=1){int j=c[i];P3 e=v_cross(self.l.axis[j],v_sub(at_,self.l.mid[j]));self.id.push(j);self.jac.push(e);w=v_on(w,e,self.v[j]);}
         int slip=q_div(hold,q_max(qn(6,1000),v_len(v_on(w,out,-v_dot(w,out)))));ball_columns(self.id,self.jac,v_sub(at_,t.a));int kt=q_mul(k0,TICK)+damp;int m=self.id.len();
         for(int i=0;i<m;i+=1){int o=self.id[i];int ji=v_dot(self.jac[i],out);self.rhs[o]=self.rhs[o]+q_mul(ji,fo);for(int e=0;e<m;e+=1){int oe=o*n+self.id[e];self.a_[oe]=self.a_[oe]+q_mul(q_mul(ji,v_dot(self.jac[e],out)),kt-slip)+q_mul(v_dot(self.jac[i],self.jac[e]),slip);}}

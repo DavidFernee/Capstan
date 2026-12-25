@@ -36,7 +36,7 @@ int track_(List<Note_> notes,int way,List<int> when,List<int> l,int t){int n=whe
         if(way==BROKEN&&long_<notes[i].written+40){return l[i]+(l[i+1]-l[i])*q_to(between_way(t,a,long_*THERE/100),4096)/4096;}          // there a little before its finger strikes
         a=0;for(int j=m_max(i-2,0);j<=i;j+=1){a=m_max(a,notes[j].at_+notes[j].long_+40);}long_=m_max(when[i+1]-a,1);
         int go=q_to(between_way(t,a,m_max(long_*55/100,1)),4096);return l[i]+(l[i+1]-l[i])*go/4096;}
-export struct Part_ { List<Solid_> touch_;int side;int way;List<Note_> n;LivingHand h;Will k;List<int> when;List<int> where;List<int> fore;List<int> rise;int arm;
+export struct Part_ { List<Held_> touch_;int side;int way;List<Note_> n;LivingHand h;Will k;List<int> when;List<int> where;List<int> fore;List<int> rise;int arm;
     // How far the arm is lifted, in tenths of a millimetre: the left goes over the keys to its next octave, not along them.
     int lift(int t){if(self.way==BROKEN){return self.track(self.rise,t);}
         if(self.way==CHORDS){int n=self.when.len();for(int i=0;i+1<n;i+=1){if(self.when[i]<=t&&self.when[i+1]>t){int high=self.rise[i];if(high==0){return 0;}int late_=m_min((self.when[i+1]-self.when[i])*62/100,LEAP);int long_=late_-DROPPED;int from=self.when[i+1]-late_;int u=m_clamp((t-from)*1024/m_max(long_,1),0,1024);return high*4*u/1024*(1024-u)/1024;}}return 0;}
@@ -63,15 +63,15 @@ export struct Part_ { List<Solid_> touch_;int side;int way;List<Note_> n;LivingH
 const int HELD_FOR=900;const int HIGHER=260;const int LANDED=60;const int THERE=78;const int FIRMER=0;const int CREEP=9;const int LEAP=360;const int SETTLED=110;const int LOOK=20;const int ON_BLACK=50;const int AGAIN=140;const int INTO=520;const int DROPPED=50;const int LIFTED=0;const int EASY=20;const int EASY_MID=38;const int BIG=1120;const int SHIFT=80;                                 // how far ahead of the arm a finger is asked to look, ms, to make up for the time a muscle takes
 export struct Blow { int at_;int midi;int hard;int side;bool meant;int late;int finger; }          // a key struck: hard in millimetres a second
 export struct Press_ { int midi;int from;int to; }          // a key kept down, sounding or not, from when to when; to is -1 while it still is
-export struct Pianist { List<Press_> presses; List<Solid_> keys;List<Part_> parts;int t;int beat;int bars;List<Blow> blows;int struck;int wrong;int due;Bones b;List<Solid_> close_;
+export struct Pianist { List<Press_> presses; List<Held_> keys;List<Part_> parts;int t;int beat;int bars;List<Blow> blows;int struck;int wrong;int due;Bones b;List<Held_> close_;
     void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
     void tick(){int t=self.t;self.t+=1;for(int i=0;i<KEYS;i+=1){self.keys[i].push=p3(0,0,0);}
         for(int s=0;s<self.parts.len();s+=1){Part_ p=self.parts[s];p.arm=p.track(p.where,t);int fore=p.track(p.fore,t);int sign=1;if(p.side==1){sign=-1;}
-            List<Solid_> l=self.close_;l.clear();List<int> which=new List<int>();
-            for(int i=0;i<KEYS;i+=1){int z=sign*(self.x_of(i)-p.arm);if(m_abs(z)>1500){continue;}Solid_ k=p.touch_[i];int y=key_front(p.way)-790;int x=key_top(p.way)-p.lift(t);if(is_black(i+LOWEST)){y=key_front(p.way)-1090;x+=150;}k.a=v_(x,y+fore,z);k.slid=self.keys[i].slid;k.going=self.keys[i].going;l.push(k);which.push(i);}
+            List<Held_> l=self.close_;l.clear();List<int> which=new List<int>();
+            for(int i=0;i<KEYS;i+=1){int z=sign*(self.x_of(i)-p.arm);if(m_abs(z)>1500){continue;}Held_ k=p.touch_[i];int y=key_front(p.way)-790;int x=key_top(p.way)-p.lift(t);if(is_black(i+LOWEST)){y=key_front(p.way)-1090;x+=150;}k.a=v_(x,y+fore,z);k.slid=self.keys[i].slid;k.going=self.keys[i].going;l.push(k);which.push(i);}
             if(t%2==0){p.k.order(p.h,p.wanted(t),2);}if(t%4==0){for(int i=0;i<p.n.len();i+=1){Note_ n=p.n[i];if(n.at_>t+40){break;}if(m_abs(n.at_-12-t)<2){n.off_=q_to(p.h.tip(n.finger-1).z,10000)-sign*(key_at(n.midi)-p.arm);}}}p.h.live(l);
-            for(int i=0;i<l.len();i+=1){Solid_ k=self.keys[which[i]];k.push=v_add(k.push,l[i].push);}}
-        for(int i=0;i<KEYS;i+=1){Solid_ k=self.keys[i];if(k.slid==0&&v_dot(k.push,k.way)==0){k.going=0;continue;}int was=k.slid;k.settle();int s6=k.far*6/10;if(was<s6&&k.slid>=s6){self.presses.push(new Press_{midi:i+LOWEST,from:t,to:-1});}if(was>=s6&&k.slid<s6){for(int j=self.presses.len()-1;j>=0;j-=1){if(self.presses[j].midi==i+LOWEST){self.presses[j].to=t;break;}}}
+            for(int i=0;i<l.len();i+=1){Held_ k=self.keys[which[i]];k.push=v_add(k.push,l[i].push);}}
+        for(int i=0;i<KEYS;i+=1){Held_ k=self.keys[i];if(k.slid==0&&v_dot(k.push,k.way)==0){k.going=0;continue;}int was=k.slid;k.settle();int s6=k.far*6/10;if(was<s6&&k.slid>=s6){self.presses.push(new Press_{midi:i+LOWEST,from:t,to:-1});}if(was>=s6&&k.slid<s6){for(int j=self.presses.len()-1;j>=0;j-=1){if(self.presses[j].midi==i+LOWEST){self.presses[j].to=t;break;}}}
             if(was<s6&&k.slid>=s6&&k.going>SOUNDS){int by=0;if(q_abs(self.parts[1].touch_[i].push.x)>q_abs(self.parts[0].touch_[i].push.x)){by=1;}self.heard_(self.parts[by],i+LOWEST,t,q_to(k.going,1000));}}}
     // How long a string struck at a moment sounds, if the pedal is let up at `until`: as long as a finger is still on the key, or takes it again first.
     int rings(int midi,int until,int end){for(int i=0;i<self.presses.len();i+=1){Press_ q=self.presses[i];if(q.midi==midi&&q.from<=until&&(q.to<0||q.to>until)){if(q.to<0){return end;}return q.to;}}return until;}
@@ -93,20 +93,20 @@ export List<int> numbers_(string s){List<int> l=new List<int>();int n=0;for(int 
 // A bar of semiquavers: up, or down.
 void bar_(List<Note_> l,string s,int bar,int beat,int third){List<int> w=numbers_(s);int n=w.len();bool up=n==15;int first=16-n;for(int i=0;i<n;i+=1){int k=(i+first)%4;int f=0;if(up){if(k==0){f=5;}if(k==1){f=1;}if(k==2){f=2;}if(k==3){f=third;}}else{if(k==0){f=5;}if(k==1){f=third;}if(k==2){f=2;}if(k==3){f=1;}}note_(l,(bar*16+i+first)*beat/4+LEAD_IN,beat/4+12,w[i],f);}}
 // The keys: ten millimetres deep, eight hundredths of a kilogram each. Each hand has its own record of what it touches, and the keys go down under the sum of both.
-List<Solid_> keyboard_(bool waits){List<Solid_> l=new List<Solid_>();for(int i=0;i<KEYS;i+=1){int m=i+LOWEST;int half=790;int wide=109;if(is_black(m)){half=490;wide=48;}Solid_ k=held_top(p3(0,0,0),p3(Q_ONE,0,0),p3(0,Q_ONE,0),mm_(half),mm_(wide));k.way=p3(-Q_ONE,0,0);k.far=mm_(100);k.mass=qn(8,100);k.weight=qn(5,10);k.spring=15*Q_ONE;k.drag=2*Q_ONE;k.waits=waits;l.push(k);}return l;}
+List<Held_> keyboard_(bool waits){List<Held_> l=new List<Held_>();for(int i=0;i<KEYS;i+=1){int m=i+LOWEST;int half=790;int wide=109;if(is_black(m)){half=490;wide=48;}Held_ k=held_top(p3(0,0,0),p3(Q_ONE,0,0),p3(0,Q_ONE,0),mm_(half),mm_(wide));k.way=p3(-Q_ONE,0,0);k.far=mm_(100);k.mass=qn(8,100);k.weight=qn(5,10);k.spring=15*Q_ONE;k.drag=2*Q_ONE;k.waits=waits;l.push(k);}return l;}
 export const int LEAD_IN=900;
 // Two hands that play chords: every note given with its time and length in milliseconds, its key and its finger.
 export void play_note(List<Note_> l,int at_,int midi,int finger,int long_){note_(l,at_,long_,midi,finger);}
 export Pianist duet(List<Note_> left_,List<Note_> right_,int beat,int strength){Bones b=bones(BIG,980);List<int> at_=new List<int>();for(int i=0;i<KEYS;i+=1){at_.push(key_at(i+LOWEST));}List<Part_> parts=new List<Part_>();parts.push(part_(b,0,CHORDS,left_,strength));parts.push(part_(b,1,CHORDS,right_,strength));
-    return new Pianist{presses:new List<Press_>(),keys:keyboard_(false),parts:parts,t:0,beat:beat,bars:1,blows:new List<Blow>(),struck:0,wrong:0,due:left_.len()+right_.len(),b:b,close_:new List<Solid_>(),close_x:at_};}
+    return new Pianist{presses:new List<Press_>(),keys:keyboard_(false),parts:parts,t:0,beat:beat,bars:1,blows:new List<Blow>(),struck:0,wrong:0,due:left_.len()+right_.len(),b:b,close_:new List<Held_>(),close_x:at_};}
 export Pianist pianist(int tempo,int bars,int strength){int beat=60000/tempo;Bones b=bones(1060,980);List<int> at_=new List<int>();
-    List<Solid_> keys=keyboard_(false);for(int i=0;i<KEYS;i+=1){at_.push(key_at(i+LOWEST));}
+    List<Held_> keys=keyboard_(false);for(int i=0;i<KEYS;i+=1){at_.push(key_at(i+LOWEST));}
     List<Note_> r=new List<Note_>();bar_(r,"48 55 60 64 60 67 72 76 72 79 84 88 84 91 96",0,beat,4);if(bars>1){bar_(r,"100 96 91 84 88 84 79 72 76 72 67 60 64 60 55 48",1,beat,4);}if(bars>2){bar_(r,"48 57 60 65 60 69 72 77 72 81 84 89 84 93 96",2,beat,3);}if(bars>3){bar_(r,"100 96 93 84 88 84 81 72 76 72 69 60 62 60 57 48",3,beat,4);}if(bars>4){bar_(r,"47 55 59 62 59 67 71 74 71 79 83 86 83 91 93",4,beat,4);}if(bars>5){bar_(r,"98 93 90 84 86 81 78 72 74 69 66 60 62 57 54 48",5,beat,3);}if(bars>6){bar_(r,"48 53 56 62 60 65 68 74 72 77 80 86 84 89 92",6,beat,3);}if(bars>7){bar_(r,"98 91 89 83 86 79 77 71 74 67 65 59 63 55 53 47",7,beat,3);}
     List<Note_> l=new List<Note_>();
     // The left hand's octaves, held as long as they are written; those of bars 1 and 7 are tied over the next bar and not struck again.
     octave_(l,0,8,48,41,beat);if(bars>2){octave_(l,8,4,41,42,beat);}if(bars>3){octave_(l,12,4,42,43,beat);}if(bars>4){octave_(l,16,2,43,42,beat);octave_(l,18,1,42,40,beat);octave_(l,19,1,40,38,beat);}if(bars>5){octave_(l,20,4,38,43,beat);}if(bars>6){octave_(l,24,4*m_min(bars-6,2),43,43,beat);}
     List<Part_> parts=new List<Part_>();for(int s=0;s<2;s+=1){List<Note_> n=l;if(s==1){n=r;}parts.push(part_(b,s,s,n,strength));}
-    return new Pianist{presses:new List<Press_>(),keys:keys,parts:parts,t:0,beat:beat,bars:bars,blows:new List<Blow>(),struck:0,wrong:0,due:l.len()+r.len()-1,b:b,close_:new List<Solid_>(),close_x:at_};}
+    return new Pianist{presses:new List<Press_>(),keys:keys,parts:parts,t:0,beat:beat,bars:bars,blows:new List<Blow>(),struck:0,wrong:0,due:l.len()+r.len()-1,b:b,close_:new List<Held_>(),close_x:at_};}
 // Both hands are given the same C at the start. The left thumb lends the key to the right for its one semiquaver, puts it down again without a sound, and holds on.
 // It lets go only in time to reach the next, whose place decides how soon.
 void octave_(List<Note_> l,int from,int beats,int midi,int then,int beat){int first=l.len();int at_=from*beat+LEAD_IN;int whole_long=beats*beat-m_min(360+m_abs(key_at(then)-key_at(midi))*12/100,beat*40/100);note_(l,at_,whole_long,midi-12,5);

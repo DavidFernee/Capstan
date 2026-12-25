@@ -8,16 +8,16 @@
 //
 // Shapes are in tenths of a millimetre in each bone's own frame (x out of the back of the hand, y back towards the elbow, z to the thumb).
 export const int LEFT_HAND=0;export const int RIGHT_HAND=1;
-export const int OF_NAIL=12;export const int OF_ROPE=13;export const int OF_FLESH=14;export const int OF_KEY=15;
+export const int OF_NAIL=12;export const int OF_ROPE=13;export const int OF_FLESH=14;export const int OF_KEY=15;export const int OF_PAPER=17;
 export const int ON_ARM=16;                         // the forearm's number, after the sixteen pieces
 export struct Person_ { int melanin;int veins;int fat;int age;int flush;int seed;bool hairy; }        // melanin, veins and fat in thousandths
-export Person_ somebody(int melanin,int veins,int fat,Years age,int seed){return new Person_{melanin:melanin,veins:veins,fat:fat,age:age.years(),flush:60,seed:seed,hairy:false};}
+export Person_ person_of(int melanin,int veins,int fat,Years age,int seed){return new Person_{melanin:melanin,veins:veins,fat:fat,age:age.years(),flush:60,seed:seed,hairy:false};}
 export int kept_(int metres){return (metres*4000)>>25;}                                           // metres/2^28 to 1/32 mm
 // A bone's place in the scene. A right hand is a left one in a mirror.
 export At_ seat_in(Seat_ s,At_ base,int side){int k=1-2*side;P3 o=base.put(k*kept_(s.o.x),kept_(s.o.y),kept_(s.o.z));return new At_{o:o,x:way_in(s.x,base,k),y:way_in(s.y,base,k),z:way_in(s.z,base,k)};}
 P3 way_in(P3 d,At_ base,int k){int a=k*(d.x>>8);int b=d.y>>8;int c=d.z>>8;return p3((base.x.x*a+base.y.x*b+base.z.x*c)>>20,(base.x.y*a+base.y.y*b+base.z.y*c)>>20,(base.x.z*a+base.y.z*b+base.z.z*c)>>20);}
 export P3 place_in(P3 p,At_ base,int side){return base.put((1-2*side)*kept_(p.x),kept_(p.y),kept_(p.z));}
-export struct Fleshed { LivingHand h;At_ base;int side;Person_ p;Clay c;List<At_> f;int k;int stout;Carved skin;List<Carved> nails;List<Solid_> against;Carved? inside;List<P3> vein_at;List<int> vein_r;List<int> vein_of;
+export struct Fleshed { LivingHand h;At_ base;int side;Person_ p;Clay c;List<At_> f;int k;int stout;Carved skin;List<Carved> nails;List<Held_> against;Carved? inside;List<P3> vein_at;List<int> vein_r;List<int> vein_of;
     int u(int t){return t*PER_MM*self.k/10000;}
     P3 at_(int s,int x,int y,int z){return self.f[s].put(self.u(x),self.u(y),self.u(z));}
     void bar(int s,int x1,int y1,int z1,int r1,int x2,int y2,int z2,int r2,int belly){self.c.bar(self.at_(s,x1,y1,z1),self.at_(s,x2,y2,z2),self.u(r1),self.u(r2),self.u(belly));}
@@ -25,19 +25,65 @@ export struct Fleshed { LivingHand h;At_ base;int side;Person_ p;Clay c;List<At_
     void lump(int s,int x,int y,int z,int r){self.c.lump(self.at_(s,x,y,z),self.u(r));}
     void flat(int s,int to){self.c.flatten(self.f[s].x,to);}
     P3 on_arm(int y,int z,int v){int r=262+m_max(y-480,0)*138/1420;int x=root_of(m_max(r*r-z*z,0))*72/100;return self.at_(ON_ARM,x-v/3,y,z);}
-    P3 end_of(Solid_ t,P3 p){P3 q=t.now(p);if(t.carried){q=self.h.laid_().at_[0].put(q);}return place_in(q,self.base,self.side);}
+    P3 end_of(Held_ t,P3 p){P3 q=t.now(p);if(t.carried){q=self.h.laid_().at_[0].put(q);}return place_in(q,self.base,self.side);}
     int work(int m){return q_to(self.h.awake_(m),1000);}                                    // how awake a muscle is, thousandths
     int tight(int m){return m_min(self.h.pull(m)/(1<<18),1000*40)/40;}                      // how hard its tendon is pulled: 1000 at forty newtons
     void stand(Camera_ c){if(let i=self.inside){c.stand(i);return;}c.stand(self.skin);if(self.p.hairy){c.stand(down_of(self));}for(int i=0;i<self.nails.len();i+=1){c.stand(self.nails[i]);}}
 }
-export Fleshed fleshed(LivingHand h,At_ base,int side,Person_ p,int cell,List<Solid_> against){
+export Fleshed fleshed(LivingHand h,At_ base,int side,Person_ p,int cell,List<Held_> against){
     Bones b=h.bones_();Laid l=h.laid_();List<At_> f=new List<At_>();for(int i=0;i<PIECES;i+=1){f.push(seat_in(l.at_[i],base,side));}f.push(seat_in(plain_seat(),base,side));
     Fleshed s=new Fleshed{h:h,base:base,side:side,p:p,c:clay(),f:f,k:q_to(b.size,1000),stout:b.stout,skin:carved(),nails:new List<Carved>(),against:against,inside:none,vein_at:new List<P3>(),vein_r:new List<int>(),vein_of:new List<int>()};
     modelled(s);P3 lo=p3(1<<40,1<<40,1<<40);P3 hi=p3(-(1<<40),-(1<<40),-(1<<40));int far=30*PER_MM;for(int i=0;i<f.len();i+=1){P3 a=f[i].o;P3 e=a;if(i==ON_ARM){e=f[i].put(0,s.u(ARM_SHOWN),0);}else{e=f[i].put(0,-kept_(b.long_[i]),0);}
         lo=p3(m_min(lo.x,m_min(a.x,e.x)),m_min(lo.y,m_min(a.y,e.y)),m_min(lo.z,m_min(a.z,e.z)));hi=p3(m_max(hi.x,m_max(a.x,e.x)),m_max(hi.y,m_max(a.y,e.y)),m_max(hi.z,m_max(a.z,e.z)));}
     far=48*PER_MM;Cast m=s.c.mould(cell,0,p3(lo.x-far,lo.y-far,lo.z-far),p3(hi.x+far,hi.y+far,hi.z+far));
     m.f.parts[0]=stock_of(OF_SKIN,p.melanin,p.seed,p.age);creased(s,m);s.skin=m.f;for(int d=0;d<5;d+=1){s.nails.push(nail_of(s,d));}return s;}
+// The same hand a moment later: the skin made once and carried by the bones, which is near enough while the fingers bend a little and is
+// hundreds of times quicker than making it again. Within SOFT_JOINT of a joint a place goes partly with each of the two bones.
+const int SOFT_JOINT=90;                            // tenths of a millimetre
+export Fleshed carried_on(Fleshed s,LivingHand h,At_ base){
+    Laid l=h.laid_();List<At_> f=new List<At_>();for(int i=0;i<PIECES;i+=1){f.push(seat_in(l.at_[i],base,s.side));}f.push(seat_in(plain_seat(),base,s.side));
+    Fleshed t=new Fleshed{h:h,base:base,side:s.side,p:s.p,c:s.c,f:f,k:s.k,stout:s.stout,skin:carved(),nails:new List<Carved>(),against:s.against,inside:s.inside,vein_at:s.vein_at,vein_r:s.vein_r,vein_of:s.vein_of};
+    t.skin=carried_skin(s,t,s.skin,-1);for(int i=0;i<s.nails.len();i+=1){int g=3;if(i>0){g=piece(i-1,2);}t.nails.push(carried_skin(s,t,s.nails[i],g));}return t;}
+int before_(int g){if(g==0){return ON_ARM;}if(g==1||(g>=4&&(g-4)%3==0)){return 0;}return g-1;}      // the bone a bone hangs from
+// `only` is the one bone a nail rides on; -1 lets every corner find its own.
+Carved carried_skin(Fleshed s,Fleshed t,Carved c,int only){
+    Carved o=carved();for(int i=0;i<c.parts.len();i+=1){o.parts.push(c.parts[i]);}for(int i=0;i<c.tri.len();i+=1){o.tri.push(c.tri[i]);}for(int i=0;i<c.of_.len();i+=1){o.of_.push(c.of_[i]);}for(int i=0;i<c.grain.len();i+=1){o.grain.push(c.grain[i]);}
+    int soft=s.u(SOFT_JOINT);
+    for(int i=0;i<c.pos.len();i+=3){P3 p=p3(c.pos[i],c.pos[i+1],c.pos[i+2]);P3 n=p3(c.nor[i],c.nor[i+1],c.nor[i+2]);int g=only;int w=1024;
+        if(only<0){
+            // The nearest joint, and how far past it: all on the bone beyond, all on the bone before, or between.
+            int best=1<<60;g=0;for(int j=0;j<PIECES;j+=1){P3 d=less(p,s.f[j].o);int e=d.x*d.x+d.y*d.y+d.z*d.z;if(e<best){best=e;g=j;}}
+            int y=s.f[g].back(p).y;int a=m_clamp((soft-y)*512/soft,0,1024);w=(((a*a)>>10)*(3072-2*a))>>10;}
+        P3 q=onto_(s.f[g],t.f[g],p);P3 m=turned_with(s.f[g],t.f[g],n);
+        if(w<1024){int b=before_(g);P3 r=onto_(s.f[b],t.f[b],p);P3 k=turned_with(s.f[b],t.f[b],n);q=part_way(r,q,w,1024);m=part_way(k,m,w,1024);int len=m_max(root_of(m.x*m.x+m.y*m.y+m.z*m.z),1);m=p3(m.x*16384/len,m.y*16384/len,m.z*16384/len);}
+        o.pos.push(q.x);o.pos.push(q.y);o.pos.push(q.z);o.nor.push(m.x);o.nor.push(m.y);o.nor.push(m.z);}
+    size_up(o);return o;}
+export P3 part_way(P3 a,P3 b,int n,int m){return p3(a.x+(b.x-a.x)*n/m,a.y+(b.y-a.y)*n/m,a.z+(b.z-a.z)*n/m);}
+P3 onto_(At_ a,At_ b,P3 p){P3 v=a.back(p);return b.put(v.x,v.y,v.z);}
+P3 turned_with(At_ a,At_ b,P3 n){P3 o=p3(0,0,0);return onto_(new At_{o:o,x:a.x,y:a.y,z:a.z},new At_{o:o,x:b.x,y:b.y,z:b.z},n);}
 export const int ARM_SHOWN=1650;
+// A HAND FOR A BODY TO WEAR, melted into its arm with no seam.
+//
+//   Fleshed s=worn_on(c,hand_at_rest(1000,1000),wrist,LEFT_HAND,person,20,300,parent);   Cast m=c.mould(...);   worn_skin(s,m,300);     s.nails: five more things to stand
+//
+// `wrist` is the hand's own frame: x out of the back, y towards the elbow, z to the thumb, and for a right hand x turned about. The flesh goes
+// into the body's clay as groups 20 to 25, of which the first melts into `parent` at the wrist, and its corners are tagged 300 to 315, one a bone.
+// The parent's number must be the smaller. Only the last 12 mm of an arm come with it: the arm is the body's.
+export Fleshed worn_on(Clay to,LivingHand h,At_ wrist,int side,Person_ p,int group,int tag,int parent){
+    Bones b=h.bones_();Laid l=h.laid_();List<At_> f=new List<At_>();for(int i=0;i<PIECES;i+=1){f.push(seat_in(l.at_[i],wrist,side));}f.push(seat_in(plain_seat(),wrist,side));
+    Fleshed s=new Fleshed{h:h,base:wrist,side:side,p:p,c:clay(),f:f,k:q_to(b.size,1000),stout:b.stout,skin:carved(),nails:new List<Carved>(),against:new List<Held_>(),inside:none,vein_at:new List<P3>(),vein_r:new List<int>(),vein_of:new List<int>()};
+    modelled(s);Clay c=s.c;int was=to.group;to.start(group,parent,wrist.o,s.u(200),s.u(700));
+    for(int g=1;g<HAND_GROUPS;g+=1){int o=g*6;to.start(group+g,group+c.knit[o],p3(c.knit[o+1]/FINE_,c.knit[o+2]/FINE_,c.knit[o+3]/FINE_),c.knit[o+4]/FINE_,c.knit[o+5]/FINE_);}
+    for(int o=0;o<c.b.len();o+=BAR){if(c.b[o+16]==ON_ARM){continue;}for(int i=0;i<BAR;i+=1){int v=c.b[o+i];if(i==15){v+=group;}if(i==16){v+=tag;}to.b.push(v);}int g=c.b[o+15]+group;to.wide[g]=m_max(to.wide[g],c.b[o+14]);}
+    to.again(was);for(int d=0;d<5;d+=1){s.nails.push(nail_of(s,d));}return s;}
+export const int HAND_GROUPS=6;
+// Creases, wrinkles, veins and colour for that hand, on the body's own skin. The rest of the skin is not touched.
+export void worn_skin(Fleshed s,Cast m,int tag){Carved f=m.f;List<int> was=new List<int>();for(int i=0;i<f.nor.len();i+=1){was.push(f.nor[i]);}creased_from(s,m,tag);faced(f);for(int i=0;i<f.nor.len();i+=1){int g=m.near[i/3]-tag;if(g<0||g>=PIECES){f.nor[i]=was[i];}}}
+// Hands to begin with, in a pose at once and with no time run: size and stoutness in thousandths of a man's.
+export LivingHand hand_posed(int size,int stout,Wish w){return living_hand(bones(size,stout),1000,w.degrees());}
+export LivingHand hand_at_rest(int size,int stout){return hand_posed(size,stout,at_rest());}
+export LivingHand hand_curled(int size,int stout){return hand_posed(size,stout,at_rest().thumb(20,20,24,30).finger(0,40,2,52,28).finger(1,46,0,58,32).finger(2,50,-2,60,32).finger(3,54,-5,58,30));}
+export LivingHand hand_shut(int size,int stout){return hand_posed(size,stout,fist());}
 // The clay.
 void modelled(Fleshed s){
     Clay c=s.c;c.stout=s.stout;int fat=s.p.fat;int lean=1000-fat;int vein=s.p.veins;c.start(0,0,p3(0,0,0),0,1);for(int g=1;g<7;g+=1){c.start(g,0,p3(0,0,0),0,1);}
@@ -84,23 +130,23 @@ export int cup_of(Fleshed s,int f){return m_clamp(q_to(q_div(s.h.bend(knuckle(f)
 // wrist; how they join, wander and cross is nobody else's, and differs from the same person's other hand. All of it is thrown from the seed.
 void veined(Fleshed s,int v){int d=s.p.seed*7+s.side*3+11;
     int arch=-400-dice(d,1)*110/1024;int lay=dice(d,2)%4;List<P3> top=new List<P3>();
-    for(int i=0;i<3;i+=1){int z=130-i*168;top.push(p3(0,arch-60+m_abs(i-1)*70+some_(d,i+30,38),z*82/100+some_(d,i+33,30)));}
-    P3 left_=p3(0,arch+110+some_(d,40,40),178+some_(d,41,18));P3 right_=p3(0,arch+95+some_(d,42,40),-212+some_(d,43,16));
+    for(int i=0;i<3;i+=1){int z=130-i*168;top.push(p3(0,arch-60+m_abs(i-1)*70+thrown_(d,i+30,38),z*82/100+thrown_(d,i+33,30)));}
+    P3 left_=p3(0,arch+110+thrown_(d,40,40),178+thrown_(d,41,18));P3 right_=p3(0,arch+95+thrown_(d,42,40),-212+thrown_(d,43,16));
     // from between the knuckles to the arch; in some hands two of them meet on the way
-    for(int i=0;i<3;i+=1){int z=130-i*168;P3 to=top[i];P3 from=p3(0,-775+m_abs(i-1)*24+some_(d,i+44,20),z+some_(d,i+47,16));if(lay==i+1){int o=i+1;if(i==2){o=1;}to=p3(0,(top[o].y*2-775)/3,(top[o].z*2+130-o*168)/3);}vein_(s,v*(62+dice(d,i+50)*40/1024)/100,from,to,30,d+i*100);}
+    for(int i=0;i<3;i+=1){int z=130-i*168;P3 to=top[i];P3 from=p3(0,-775+m_abs(i-1)*24+thrown_(d,i+44,20),z+thrown_(d,i+47,16));if(lay==i+1){int o=i+1;if(i==2){o=1;}to=p3(0,(top[o].y*2-775)/3,(top[o].z*2+130-o*168)/3);}vein_(s,v*(62+dice(d,i+50)*40/1024)/100,from,to,30,d+i*100);}
     // the arch, thicker towards the wrist
     vein_(s,v*88/100,top[0],top[1],24,d+400);vein_(s,v*(60+dice(d,51)*40/1024)/100,top[1],top[2],24,d+500);vein_(s,v,top[0],left_,16,d+600);vein_(s,v*94/100,top[2],right_,16,d+700);
     vein_(s,v*108/100,left_,p3(0,-40,176),20,d+800);vein_(s,v,right_,p3(0,-40,-150),22,d+900);
-    if(lay==0||dice(d,52)>560){vein_(s,v*85/100,top[1],p3(0,-60,-30+some_(d,53,60)),40,d+1000);}
+    if(lay==0||dice(d,52)>560){vein_(s,v*85/100,top[1],p3(0,-60,-30+thrown_(d,53,60)),40,d+1000);}
     // a few that cross from one to another
-    int more=1+dice(d,54)%3;for(int i=0;i<more;i+=1){int e=dice(d,i+55);P3 a=halfway_(top[0],left_,e);P3 b=halfway_(top[2],right_,1023-e);if(i==1){a=halfway_(top[1],p3(0,-775,-38),e);b=halfway_(top[(e%2)*2],p3(0,-775,130-(e%2)*336),e*7/10);}if(i==2){a=halfway_(left_,p3(0,-40,176),e);b=p3(0,-190+some_(d,58,60),20+some_(d,59,60));}vein_(s,v*(28+dice(d,i+60)*24/1024)/100,a,b,46,d+1100+i*100);}
+    int more=1+dice(d,54)%3;for(int i=0;i<more;i+=1){int e=dice(d,i+55);P3 a=halfway_(top[0],left_,e);P3 b=halfway_(top[2],right_,1023-e);if(i==1){a=halfway_(top[1],p3(0,-775,-38),e);b=halfway_(top[(e%2)*2],p3(0,-775,130-(e%2)*336),e*7/10);}if(i==2){a=halfway_(left_,p3(0,-40,176),e);b=p3(0,-190+thrown_(d,58,60),20+thrown_(d,59,60));}vein_(s,v*(28+dice(d,i+60)*24/1024)/100,a,b,46,d+1100+i*100);}
     // along the sides of the fingers, thin
-    for(int q=0;q<4;q+=1){int a=piece(q,0);int w=q_to(s.h.bones_().thick[a],10000);for(int e=-1;e<=1;e+=2){if(dice(d,70+q*2+(e+1)/2)<640){continue;}List<P3> l=new List<P3>();for(int j=0;j<5;j+=1){l.push(p3(w*70/100+some_(d,80+q*20+j*2+e,4),-90-j*62,e*(w*52/100)+some_(d,81+q*20+j*2+e,16)));}laid_vein(s,a,eased_line(l,4),v*40/100,d+q*7+e);}}
-    for(int i=0;i<3;i+=1){List<P3> l=new List<P3>();for(int j=0;j<8;j+=1){int z=172-i*320+some_(d,120+i*20+j,34);if(i==1){z+=j*14;}if(i==2){z=172-j*46+some_(d,170+j,26);}l.push(p3(0,-46+j*245,m_clamp(z,-215,205)));}laid_vein(s,ON_ARM,eased_line(l,9),v*(108-i*16)/100,d+30+i);}}
-int some_(int seed,int which,int most){return (dice(seed,which)-512)*most/512;}
+    for(int q=0;q<4;q+=1){int a=piece(q,0);int w=q_to(s.h.bones_().thick[a],10000);for(int e=-1;e<=1;e+=2){if(dice(d,70+q*2+(e+1)/2)<640){continue;}List<P3> l=new List<P3>();for(int j=0;j<5;j+=1){l.push(p3(w*70/100+thrown_(d,80+q*20+j*2+e,4),-90-j*62,e*(w*52/100)+thrown_(d,81+q*20+j*2+e,16)));}laid_vein(s,a,eased_line(l,4),v*40/100,d+q*7+e);}}
+    for(int i=0;i<3;i+=1){List<P3> l=new List<P3>();for(int j=0;j<8;j+=1){int z=172-i*320+thrown_(d,120+i*20+j,34);if(i==1){z+=j*14;}if(i==2){z=172-j*46+thrown_(d,170+j,26);}l.push(p3(0,-46+j*245,m_clamp(z,-215,205)));}laid_vein(s,ON_ARM,eased_line(l,9),v*(108-i*16)/100,d+30+i);}}
+int thrown_(int seed,int which,int most){return (dice(seed,which)-512)*most/512;}
 P3 halfway_(P3 a,P3 b,int e){return p3(0,a.y+(b.y-a.y)*e/1024,a.z+(b.z-a.z)*e/1024);}
 // One vein, from place to place on the back of the hand, wandering to either side by up to `stray`, and nowhere of quite the same width.
-void vein_(Fleshed s,int r,P3 a,P3 b,int stray,int seed){List<P3> l=new List<P3>();int n=4;int dy=b.y-a.y;int dz=b.z-a.z;int far=m_max(root_of(dy*dy+dz*dz),1);for(int i=0;i<=n;i+=1){int off=0;if(i>0&&i<n){off=some_(seed,i,stray)*m_min(far,300)/300;}l.push(p3(0,a.y+dy*i/n-dz*off/far,a.z+dz*i/n+dy*off/far));}laid_vein(s,0,eased_line(l,5),r,seed);}
+void vein_(Fleshed s,int r,P3 a,P3 b,int stray,int seed){List<P3> l=new List<P3>();int n=4;int dy=b.y-a.y;int dz=b.z-a.z;int far=m_max(root_of(dy*dy+dz*dz),1);for(int i=0;i<=n;i+=1){int off=0;if(i>0&&i<n){off=thrown_(seed,i,stray)*m_min(far,300)/300;}l.push(p3(0,a.y+dy*i/n-dz*off/far,a.z+dz*i/n+dy*off/far));}laid_vein(s,0,eased_line(l,5),r,seed);}
 void laid_vein(Fleshed s,int of,List<P3> p,int r,int seed){for(int i=0;i<p.len();i+=1){s.vein_at.push(p[i]);s.vein_r.push(r*(90+dice(seed,20+i/4)*20/1024)/100);int o=of;if(i==0){o=-1-of;}s.vein_of.push(o);}}
 // Each vein is let down on to the finished flesh from above, and pressed in until only its top stands out: further in a plump hand, less in a lean one.
 void sunk(Fleshed s,int lean){Clay c=s.c;List<P3> on=new List<P3>();int n=s.vein_at.len();
@@ -131,7 +177,7 @@ void thumb_flesh(Fleshed s){Clay c=s.c;c.start(5,0,s.f[2].o,s.u(150),s.u(460));i
 // A shallow bed cut for the nail, so that the skin stands round it as it does.
 void nail_bed(Fleshed s,int a,int l,int w){Clay c=s.c;c.cut=true;c.k=s.u(5);s.flat(a,330);int x=w*102/100;if(a==3){x=w*92/100;}s.bar(a,x,-l*60/100,0,w*62/100,x-w*4/100,-l*90/100,0,w*62/100,0);c.cut=false;c.round_();}
 // Flesh gives way to what it presses on: whatever is held is cut out of it, by a little less than the bones know it to be deep.
-void pressed(Fleshed s){Clay c=s.c;c.cut=true;c.k=s.u(16);for(int i=0;i<s.against.len();i+=1){Solid_ t=s.against[i];if(t.kind!=A_BAR||t.touch==0){continue;}P3 a=s.end_of(t,t.a);P3 b=s.end_of(t,t.b);int keep=c.stout;c.stout=1000;for(int g=0;g<6;g+=1){c.again(g);c.bar(a,b,kept_(t.r),kept_(t.r),0);}c.stout=keep;}c.cut=false;c.again(0);}
+void pressed(Fleshed s){Clay c=s.c;c.cut=true;c.k=s.u(16);for(int i=0;i<s.against.len();i+=1){Held_ t=s.against[i];if(t.kind!=A_BAR||t.touch==0){continue;}P3 a=s.end_of(t,t.a);P3 b=s.end_of(t,t.b);int keep=c.stout;c.stout=1000;for(int g=0;g<6;g+=1){c.again(g);c.bar(a,b,kept_(t.r),kept_(t.r),0);}c.stout=keep;}c.cut=false;c.again(0);}
 // A nail: a thin curved plate, sunk at the root and the sides, free at the tip.
 export Carved nail_of(Fleshed s,int d){Bones b=s.h.bones_();int a=3;if(d>0){a=piece(d-1,2);}int per=s.k*s.stout/1000;int w=q_to(b.thick[a],10000)*1000/per*s.stout/1000;int l=q_to(b.long_[a],10000)*1000/s.k;int flat_=860;int wide=w*80/100;if(a==3){flat_=800;}
     Carved f=carved();int part=f.part(OF_NAIL,s.p.melanin,s.p.seed+d);At_ t=s.f[a];int n=20;int m=16;int rad=w*106/100;
@@ -158,10 +204,12 @@ List<int> charted(Fleshed s){List<int> l=new List<int>(CHART*2,0);for(int i=1;i<
         for(int j=0;j<=n;j+=1){int y=a.y+(b.y-a.y)*j/n;int z=a.z+(b.z-a.z)*j/n;for(int dy=-20;dy<=20;dy+=10){for(int dz=-20;dz<=20;dz+=10){int cy=(y+dy)/10*10;int cz=(z+dz+350)/10*10-345;int e=1000-root_of((cy-y)*(cy-y)+(cz-z)*(cz-z))*1000/m_max(r,1);if(e<=0){continue;}int o=chart_(f,cy,cz);l[o]=m_max(l[o],e);}}}}
     return l;}
 // Creases, wrinkles and colour. Each corner is known by the bone beneath it, so a line in the skin rides on its own bone.
-void creased(Fleshed s,Cast m){
+void creased(Fleshed s,Cast m){creased_from(s,m,0);faced(m.f);}
+// `tag`: the number the hand's own bone nought was given, where the skin is a whole body's. Corners that lie on anything else are left alone.
+void creased_from(Fleshed s,Cast m,int tag){
     List<int> map=charted(s);
     Carved f=m.f;int n=f.pos.len();int per=s.k;List<int> press=new List<int>();for(int i=0;i<PIECES;i+=1){press.push(m_min(q_to(s.h.felt_by(i),1)*28,620));}int old=m_clamp((s.p.age-20)*14,0,800);
-    for(int i=0;i<n;i+=3){int g=m.near[i/3];At_ a=s.f[g];P3 v=a.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=v.x*10000/(PER_MM*per);int y=v.y*10000/(PER_MM*per);int z=v.z*10000/(PER_MM*per);int fx=0;int down=0;int red=s.p.flush;int palm=0;int dark=0;
+    for(int i=0;i<n;i+=3){int g=m.near[i/3]-tag;if(g<0||g>ON_ARM){continue;}At_ a=s.f[g];P3 v=a.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=v.x*10000/(PER_MM*per);int y=v.y*10000/(PER_MM*per);int z=v.z*10000/(PER_MM*per);int fx=0;int down=0;int red=s.p.flush;int palm=0;int dark=0;
         fx=(f.nor[i]*(a.x.x>>6)+f.nor[i+1]*(a.x.y>>6)+f.nor[i+2]*(a.x.z>>6))>>14;                                        // which way the skin faces: 16384 the back, -16384 the palm
         int front=m_clamp((-fx+1500)/8,0,1000);int behind=m_clamp((fx-2500)/7,0,1000);palm=m_clamp((-fx-1500)/7,0,1000);
         int own=(s.p.seed*7+s.side*3+11)*1871%60000;int wob=(soft3(x+90000+own,y+90000,z+90000,60)-512)*8/512;int thin=0;
@@ -191,18 +239,17 @@ void creased(Fleshed s,Cast m){
         red+=(soft3(x+50000,y+50000,z+50000,150)-512)*130/512+(soft3(x+70000,y+70000,z+70000,44)-512)*110/512;
         if(behind>0){thin+=lattice_(x+own,y,z,g)*behind/1000*(700+old)/700;}
         down=m_min(down,16);thin=m_min(thin,130);if(behind>0&&(g==0||g==ON_ARM)){int e=map[chart_(g,y,z)];red-=e*behind/1000*150/1000;dark+=e*behind/1000*70/1000;}int by=(down*10+thin)*PER_MM*per/100000;f.pos[i]=f.pos[i]-f.nor[i]*by/16384;f.pos[i+1]=f.pos[i+1]-f.nor[i+1]*by/16384;f.pos[i+2]=f.pos[i+2]-f.nor[i+2]*by/16384;
-        f.grain[i]=red+down*14+thin;f.grain[i+1]=palm;f.grain[i+2]=dark+down*16+thin*22/10;}
-    faced(f);}
+        f.grain[i]=red+down*14+thin;f.grain[i+1]=palm;f.grain[i+2]=dark+down*16+thin*22/10;}}
 // The wrinkles over a joint, hundredths of a millimetre deep: seven or so folds bowed away from its middle, each with its own place, depth,
 // length and waver, some forked and joined by short ones across. Thrown from the seed, so that no two joints and no two people have the same.
 int folds_(int yy,int z,int seed,int reach_,int slack,int e,int wide){if(slack<=0){return 0;}int deep=0;int zz=z*100/m_max(wide,1);
-    for(int i=-3;i<=3;i+=1){int k=i+3;int at_=i*reach_*27/100+some_(seed,k,reach_*11/100);int bow=(i*5+some_(seed,k+10,6))*zz*zz/10000;int way=(soft3(z*3+90000+seed%9000,k*4000+90000,seed%7000,70)-512)*11/512;int far=yy-at_-bow-way;int ends=48+dice(seed,k+20)*52/1024;int lean=some_(seed,k+30,26);int left_=ends-m_abs(zz-lean);if(left_<=0){continue;}int strong=(34+dice(seed,k+40)*60/1024)*m_min(left_*6,100)/100;
-        deep=m_max(deep,line_(far,8,1000)*strong/8);if(dice(seed,k+50)>520){int to=m_abs(zz-lean)*some_(seed,k+60,30)/60;deep=m_max(deep,line_(far-to,6,1000)*strong*7/60);}}
-    for(int i=0;i<6;i+=1){int y0=some_(seed,i+70,reach_*70/100);int z0=some_(seed,i+80,60);int slope=some_(seed,i+90,80);int along=zz-z0;if(m_abs(along)<22){deep=m_max(deep,line_(yy-y0-along*slope/100,6,1000)*(22-m_abs(along))*2/6);}}
+    for(int i=-3;i<=3;i+=1){int k=i+3;int at_=i*reach_*27/100+thrown_(seed,k,reach_*11/100);int bow=(i*5+thrown_(seed,k+10,6))*zz*zz/10000;int way=(soft3(z*3+90000+seed%9000,k*4000+90000,seed%7000,70)-512)*11/512;int far=yy-at_-bow-way;int ends=48+dice(seed,k+20)*52/1024;int lean=thrown_(seed,k+30,26);int left_=ends-m_abs(zz-lean);if(left_<=0){continue;}int strong=(34+dice(seed,k+40)*60/1024)*m_min(left_*6,100)/100;
+        deep=m_max(deep,line_(far,8,1000)*strong/8);if(dice(seed,k+50)>520){int to=m_abs(zz-lean)*thrown_(seed,k+60,30)/60;deep=m_max(deep,line_(far-to,6,1000)*strong*7/60);}}
+    for(int i=0;i<6;i+=1){int y0=thrown_(seed,i+70,reach_*70/100);int z0=thrown_(seed,i+80,60);int slope=thrown_(seed,i+90,80);int along=zz-z0;if(m_abs(along)<22){deep=m_max(deep,line_(yy-y0-along*slope/100,6,1000)*(22-m_abs(along))*2/6);}}
     return deep*slack/75*m_max(reach_-e*7/10,0)/reach_;}
 // The fine net of furrows that covers the back of a hand: three ways across, pushed about, so that it leaves uneven diamonds and triangles.
 int lattice_(int x,int y,int z,int g){int a=(soft3(x+90000,y+90000,z+90000,46)-512)*15/512;int b=(soft3(x+40000,y+90000,z+30000,30)-512)*9/512;int most=7;if(g==ON_ARM){most=5;}int d=0;
     int u=m_abs((y*10+z*3+a*9+900000)%210-105);int v=m_abs((y*5+z*9+b*12+a*4+900000)%230-115);int w=m_abs((y*5-z*9-a*8+b*5+900000)%250-125);d=m_max(m_max(34-u,31-v),m_max(29-w,0));return d*most/34;}
 // How deep a line in the skin is, at so far from its middle: tenths of a millimetre.
 int line_(int away,int wide,int strong){away=m_abs(away);if(away>wide){return 0;}int t=(wide-away)*1000/wide;return t*t/1000*wide*strong/1000000;}
-int near_held(Fleshed s,int x,int y,int z){int best=9999;for(int i=0;i<s.against.len();i+=1){Solid_ t=s.against[i];if(t.touch==0||t.kind!=A_BAR){continue;}P3 a=s.end_of(t,t.a);P3 b=s.end_of(t,t.b);int ux=b.x-a.x;int uy=b.y-a.y;int uz=b.z-a.z;int l=m_max(ux*ux+uy*uy+uz*uz,1);int e=m_clamp(((x-a.x)*ux+(y-a.y)*uy+(z-a.z)*uz)*4096/l,0,4096);int dx=x-a.x-ux*e/4096;int dy=y-a.y-uy*e/4096;int dz=z-a.z-uz*e/4096;best=m_min(best,root_of(dx*dx+dy*dy+dz*dz)-kept_(t.r));}return best;}
+int near_held(Fleshed s,int x,int y,int z){int best=9999;for(int i=0;i<s.against.len();i+=1){Held_ t=s.against[i];if(t.touch==0||t.kind!=A_BAR){continue;}P3 a=s.end_of(t,t.a);P3 b=s.end_of(t,t.b);int ux=b.x-a.x;int uy=b.y-a.y;int uz=b.z-a.z;int l=m_max(ux*ux+uy*uy+uz*uz,1);int e=m_clamp(((x-a.x)*ux+(y-a.y)*uy+(z-a.z)*uz)*4096/l,0,4096);int dx=x-a.x-ux*e/4096;int dy=y-a.y-uy*e/4096;int dz=z-a.z-uz*e/4096;best=m_min(best,root_of(dx*dx+dy*dy+dz*dz)-kept_(t.r));}return best;}
