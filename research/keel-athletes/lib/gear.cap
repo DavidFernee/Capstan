@@ -1,0 +1,43 @@
+// Keel athletes: gear. What games are played with: bats, a racquet, a stick, a club, and pads. Nobody's make, and no maker's mark.
+//
+//   Carved bat=gear_of(CRICKET_BAT,lead);      lead: where it is held and which way it points (lib/moves)
+//
+// Sizes are the usual ones for grown players, and within what the rules of each game allow. The place held is a hand's middle; the butt is 60 to 90 mm behind it.
+export const int CRICKET_BAT=0;export const int RACQUET=1;export const int HOCKEY_STICK=2;export const int ROUND_BAT=3;export const int GOLF_CLUB=4;
+// Something round, turned on a lathe: how thick it is at each place along it. far, thick: tenths of a millimetre.
+export void lathe_(Carved f,int part,P3 o,P3 along,List<int> far,List<int> thick,int sides){
+    P3 up=p3(0,WHOLE,0);if(m_abs(along.y)>WHOLE*8/10){up=p3(0,0,WHOLE);}P3 x=one_long(across_both(along,up));P3 z=across_both(x,along);int base=f.pos.len()/3;int n=far.len();
+    for(int i=0;i<n;i+=1){int a=m_max(i-1,0);int b=m_min(i+1,n-1);int run=far[b]-far[a];int rise=thick[b]-thick[a];for(int s=0;s<sides;s+=1){int c=turn_cosine_(s*WHOLE_TURN/sides);int d=turn_sine_(s*WHOLE_TURN/sides);P3 w=p3(((x.x>>10)*(c>>10)+(z.x>>10)*(d>>10)),((x.y>>10)*(c>>10)+(z.y>>10)*(d>>10)),((x.z>>10)*(c>>10)+(z.z>>10)*(d>>10)));P3 q=along_by(along_by(o,along,far[i]*PER_MM/10),w,thick[i]*PER_MM/10);f.pos.push(q.x);f.pos.push(q.y);f.pos.push(q.z);
+            P3 nn=one_long(p3((w.x>>4)*run-(along.x>>4)*rise,(w.y>>4)*run-(along.y>>4)*rise,(w.z>>4)*run-(along.z>>4)*rise));if(run==0){nn=along;if(rise>0){nn=less_(along);}}f.nor.push(nn.x>>6);f.nor.push(nn.y>>6);f.nor.push(nn.z>>6);f.grain.push(far[i]*PER_MM/10);f.grain.push(s*300);f.grain.push(0);}}
+    for(int i=0;i+1<n;i+=1){for(int s=0;s<sides;s+=1){int t=(s+1)%sides;f.face_(part,base+i*sides+s,base+(i+1)*sides+s,base+i*sides+t,false);f.face_(part,base+i*sides+t,base+(i+1)*sides+s,base+(i+1)*sides+t,false);}}}
+export List<int> nums(string s){List<int> l=new List<int>();int v=0;bool any=false;bool below=false;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c>=48&&c<=57){v=v*10+c-48;any=true;}else if(c==45){below=true;}else if(any){if(below){v=-v;}l.push(v);v=0;any=false;below=false;}}if(any){if(below){v=-v;}l.push(v);}return l;}
+void thin_rod_(Carved f,int part,P3 a,P3 b,int thick){P3 w=one_long(less(b,a));int l=far_apart(a,b)*10/PER_MM;List<int> far=new List<int>();List<int> t=new List<int>();far.push(0);far.push(l);t.push(thick);t.push(thick);lathe_(f,part,a,w,far,t,6);}
+export Carved gear_of(int which,Lead l){
+    Carved f=carved();P3 a=l.along;P3 w=one_long(across_both(l.face,a));P3 up=across_both(a,w);P3 o=l.grip;         // w: across its face; up: out of its face
+    int rubber=f.part(OF_RUBBER,0x24262C,4);f.parts[rubber].extra=820;
+    if(which==CRICKET_BAT){
+        lathe_(f,rubber,o,a,nums("-900 -900 -860 0 1400 2300 2400 2400"),nums("0 150 175 165 160 150 150 0"),20);
+        // the blade: flat in front, a spine behind, rounded at the toe
+        Clay c=clay();c.k=10*PER_MM;P3 at_=o;c.tag=1;P3 top=along_by(at_,a,215*PER_MM);P3 toe=along_by(at_,a,(780-34)*PER_MM);c.flatten(up,360);for(int e=-1;e<=1;e+=1){c.bar(along_by(along_by(top,a,(20+20*m_abs(e))*PER_MM),w,e*25*PER_MM),along_by(toe,w,e*25*PER_MM),25*PER_MM,28*PER_MM,0);}
+        c.k=26*PER_MM;c.flatten(up,700);c.bar(along_by(along_by(at_,a,170*PER_MM),up,-4*PER_MM),along_by(along_by(at_,a,330*PER_MM),up,-6*PER_MM),17*PER_MM,14*PER_MM,0);c.bar(along_by(along_by(at_,a,330*PER_MM),up,-6*PER_MM),along_by(along_by(at_,a,690*PER_MM),up,-14*PER_MM),16*PER_MM,18*PER_MM,8*PER_MM);
+        P3 mid=along_by(at_,a,480*PER_MM);int r=340*PER_MM;Cast s=c.mould(80,0,p3(mid.x-r,mid.y-r,mid.z-r),p3(mid.x+r,mid.y+r,mid.z+r));s.f.parts[0]=stock_of(OF_TIMBER,0xD8B988,3,0);for(int i=0;i<s.f.pos.len();i+=3){P3 d=less(p3(s.f.pos[i],s.f.pos[i+1],s.f.pos[i+2]),at_);s.f.grain[i]=dot_(d,w);s.f.grain[i+1]=dot_(d,up);s.f.grain[i+2]=dot_(d,a)/6;}f.take(s.f,0,0,0);size_up(f);return f;}
+    if(which==ROUND_BAT){int metal=f.part(OF_TIMBER,0xB98A55,5);lathe_(f,metal,o,a,nums("-950 -950 -930 -860 -800 -760 0 2400 3400 4300 5200 6900 7300 7440 7480"),nums("0 200 240 230 150 135 130 145 190 265 320 335 325 240 0"),28);lathe_(f,rubber,o,a,nums("-790 -780 2100 2110"),nums("130 150 155 130"),20);size_up(f);return f;}
+    if(which==GOLF_CLUB){int steel=f.part(OF_STEEL,0x9EA3A8,5);lathe_(f,rubber,o,a,nums("-600 -600 -560 0 2000 2020"),nums("0 110 132 120 95 60"),16);lathe_(f,steel,o,a,nums("1990 6000 10000 10150"),nums("66 56 46 44"),12);
+        Clay c=clay();c.k=18*PER_MM;P3 end_=along_by(o,a,1010*PER_MM);P3 out=one_long(p3(a.x-((a.y*a.x)>>20),0,a.z-((a.y*a.z)>>20)));P3 toe=out;P3 back=one_long(p3(-l.face.x,0,-l.face.z));c.flatten(p3(0,WHOLE,0),600);c.bar(along_by(end_,back,20*PER_MM),along_by(along_by(end_,toe,64*PER_MM),back,24*PER_MM),30*PER_MM,38*PER_MM,0);c.bar(along_by(along_by(end_,toe,30*PER_MM),back,40*PER_MM),along_by(along_by(end_,toe,40*PER_MM),back,72*PER_MM),44*PER_MM,30*PER_MM,0);c.round_();c.k=8*PER_MM;c.bar(along_by(end_,a,-46*PER_MM),end_,6*PER_MM,10*PER_MM,0);
+        int r=170*PER_MM;Cast s=c.mould(56,0,p3(end_.x-r,end_.y-r,end_.z-r),p3(end_.x+r,end_.y+r,end_.z+r));s.f.parts[0]=stock_of(OF_PLAIN,0x15171C,3,210);f.take(s.f,0,0,0);size_up(f);return f;}
+    if(which==HOCKEY_STICK){Clay c=clay();c.k=8*PER_MM;c.flatten(up,620);P3 p0=along_by(o,a,190*PER_MM);P3 p1=along_by(o,a,780*PER_MM);c.bar(p0,p1,17*PER_MM,24*PER_MM,0);P3 last=p1;
+        for(int i=1;i<=6;i+=1){int an=i*180*WHOLE_TURN/360/6;P3 q=along_by(along_by(p1,w,-((40*PER_MM)-((((turn_cosine_(an)>>10)*40*PER_MM)>>10)))),a,((turn_sine_(an)>>10)*52*PER_MM)>>10);c.bar(last,q,23*PER_MM,22*PER_MM,0);last=q;}P3 mid=along_by(o,a,480*PER_MM);int r=430*PER_MM;Cast s=c.mould(72,0,p3(mid.x-r,mid.y-r,mid.z-r),p3(mid.x+r,mid.y+r,mid.z+r));s.f.parts[0]=stock_of(OF_PLAIN,0x1E5E8C,3,300);f.take(s.f,0,0,0);
+        lathe_(f,rubber,o,a,nums("-800 -800 -760 0 2200 2210"),nums("0 170 185 170 185 140"),18);size_up(f);return f;}
+    // a racquet
+    int frame=f.part(OF_PLAIN,0x1C2B52,2);f.parts[frame].extra=260;int gut=f.part(OF_PLAIN,0xD9D6C6,3);f.parts[gut].extra=500;lathe_(f,rubber,o,a,nums("-900 -900 -860 0 1050 1060"),nums("0 160 172 158 158 130"),12);lathe_(f,frame,o,a,nums("1000 1700"),nums("130 125"),12);
+    int cy=430;int ry=166;int rx=131;P3 mid=along_by(o,a,cy*PER_MM);P3 last=along_by(mid,a,ry*PER_MM);for(int i=1;i<=48;i+=1){int c=turn_cosine_(i*WHOLE_TURN/48)>>10;int s=turn_sine_(i*WHOLE_TURN/48)>>10;P3 q=along_by(along_by(mid,a,(ry*PER_MM*c)>>10),w,(rx*PER_MM*s)>>10);P3 on_=along_by(q,one_long(less(q,last)),PER_MM);thin_rod_(f,frame,last,on_,95);last=q;}
+    for(int e=-1;e<=1;e+=2){thin_rod_(f,frame,along_by(o,a,165*PER_MM),along_by(along_by(mid,a,-140*PER_MM),w,e*68*PER_MM),92);}
+    for(int i=-7;i<=7;i+=1){int x=i*16;int h=whole_root_((rx*rx-x*x)*10000)*ry/rx/100;P3 q=along_by(mid,w,x*PER_MM);thin_rod_(f,gut,along_by(q,a,-h*PER_MM),along_by(q,a,h*PER_MM),8);}
+    for(int i=-8;i<=8;i+=1){int y=i*18;int h=whole_root_((ry*ry-y*y)*10000)*rx/ry/100;P3 q=along_by(mid,a,y*PER_MM);thin_rod_(f,gut,along_by(q,w,-h*PER_MM),along_by(q,w,h*PER_MM),8);}
+    size_up(f);return f;}
+// A pad strapped to the front of a leg, for batting: upright rolls from the instep to above the knee, a knee roll across, and straps behind.
+export Carved batting_pad(Physique b,Rig r,int i,int rgb){
+    int per=PER_MM*(b.tall*1000/1750)/1000;At_ s=r.shin[i];At_ t=r.thigh[i];Clay c=clay();c.k=7*per;P3 mid=s.put(0,-r.shank/2,40*per);
+    for(int k=-3;k<=3;k+=1){int x=k*25;int in_=x*x/170;int back=0;if(m_abs(k)==3){back=8;}c.bar(s.put(x*per,-r.shank+(26+back)*per,(72-in_)*per),s.put(x*per,-30*per,(86-in_)*per),14*per,15*per,0);P3 top=partly_to(s.put(x*per,110*per,(96-in_)*per),t.put(x*per,-r.leg+135*per,(96-in_)*per),420);c.bar(s.put(x*per,-26*per,(88-in_)*per),top,15*per,13*per,0);}
+    for(int q=0;q<3;q+=1){c.bar(s.put(-70*per,(-46+q*32)*per,(70+q*4)*per),s.put(70*per,(-46+q*32)*per,(70+q*4)*per),17*per,17*per,10*per);c.bar(s.put(-58*per,(-46+q*32)*per,(84+q*4)*per),s.put(58*per,(-46+q*32)*per,(84+q*4)*per),17*per,17*per,6*per);}
+    int l=r.shank;Cast m=c.mould(80,0,p3(mid.x-l,mid.y-l,mid.z-l),p3(mid.x+l,mid.y+l,mid.z+l));m.f.parts[0]=stock_of(OF_PLAIN,rgb,3,760);size_up(m.f);return m.f;}

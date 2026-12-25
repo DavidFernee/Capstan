@@ -1,0 +1,39 @@
+// Keel athletes: touch. How far a place is from a body, and which way is out: what a rule that nothing passes through anybody needs to know.
+//
+//   Clay q=body_clay(b,r);  Touch_ t=touch_of(q,p,60*PER_MM);  if(t.far<0){...}        that place is inside, by -t.far
+//
+// From deep inside, the way out is a first guess: go, and ask again. The clay is the person: their own height, build, weight and pose, and what is drawn is where this distance is nothing. Only the muscles
+// of a bare trunk stand off it, by a few millimetres. Clothes are not in it. Places and distances are the athletes' own, 1/32 mm.
+export const int P_NOWHERE=0;export const int P_TRUNK=1;export const int P_HEAD=2;export const int P_UPPER=3;export const int P_FORE=5;export const int P_HANDS=7;export const int P_THIGH=9;export const int P_SHIN=11;export const int P_FEET=13;    // from the arms on, 1 more is the right side's
+// far: from the skin, less than nothing inside; no more than `reach`, beyond which only that is known. out: the way to go, 1/2^20.
+export struct Touch_ { int far;P3 out;int part; }
+export Touch_ touch_of(Clay q,P3 p,int reach){q.choose(p.x,p.y,p.z,reach);Touch_ t=new Touch_{far:reach,out:p3(0,1<<20,0),part:P_NOWHERE};if(q.pick.len()==0&&q.who.len()==0){return t;}int d=q.look(p.x,p.y,p.z);if(d>=reach*FINE_){return t;}t.part=part_of_(q.near);t.far=d/FINE_;
+    int s=16;int a=q.look(p.x+s,p.y+s,p.z+s);int b=q.look(p.x+s,p.y-s,p.z-s);int c=q.look(p.x-s,p.y+s,p.z-s);int e=q.look(p.x-s,p.y-s,p.z+s);P3 g=p3(a+b-c-e,a-b+c-e,a-b-c+e);int l=whole_root_(g.x*g.x+g.y*g.y+g.z*g.z);if(l>0){t.out=p3((g.x<<20)/l,(g.y<<20)/l,(g.z<<20)/l);}return t;}
+export int part_of_(int near){if(near==110||near>=200){return P_HEAD;}if(near>=20&&near<100){int side=near%2;int ten=near/10;if(ten==2){return P_TRUNK;}if(ten==3){return P_UPPER+side;}if(ten==4){if(near<46){return P_FORE+side;}return P_HANDS+side;}if(ten==5){return P_THIGH+side;}if(ten==6){return P_SHIN+side;}if(ten==7){return P_FEET+side;}}return P_TRUNK;}
+// The same body as rounded pieces that cover it, always this many and in this order: 8 for the trunk, 2 for the neck, 2 for the head; then for the
+// left and then the right side 2 each for the upper arm and forearm, 4 for the palm, 15 for the fingers (three from the knuckle out for each
+// from the first, and the thumb last), 2 each for the thigh and shin, and 2 for the foot. r is as thick as it takes to hold all the skin
+// nearest it, but for a hand nine tenths of it, since the web of a finger would make the whole finger fat. off is how far the piece stands off
+// that skin at worst, and proud how far skin comes through it at worst: nothing but on a hand.
+export struct Round_ { int part;P3 a;P3 b;int r;int off;int proud; }
+export const int ROUNDS=70;
+// The bones the pieces lie along, for a rig that body_clay has been called with. They have no thickness yet.
+List<Round_> laid_(Physique b,Rig r){List<Round_> l=new List<Round_>();int per=PER_MM*(b.tall*1000/1750)/1000;int hip=b.hip*b.tall/2000*PER_MM;int sx=b.shoulder*b.tall/2000*PER_MM;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;At_ p=r.pelvis;At_ t=r.chest;At_ w=r.waist;
+    piece_(l,P_TRUNK,p.put(-hip*7/10,-30*per,-30*per),p.put(hip*7/10,-30*per,-30*per));piece_(l,P_TRUNK,p.put(-hip*6/10,40*per,-6*per),p.put(hip*6/10,40*per,-6*per));piece_(l,P_TRUNK,p.put(-44*per,100*per,4*per),p.put(44*per,100*per,4*per));piece_(l,P_TRUNK,w.put(-40*per,20*per,4*per),w.put(40*per,20*per,4*per));
+    piece_(l,P_TRUNK,t.put(-44*per,20*per,4*per),t.put(44*per,20*per,4*per));piece_(l,P_TRUNK,t.put(-50*per,sy*45/100,4*per),t.put(50*per,sy*45/100,4*per));piece_(l,P_TRUNK,t.put(-62*per,sy*75/100,0),t.put(62*per,sy*75/100,0));piece_(l,P_TRUNK,t.put(-sx*7/10,sy-14*per,-24*per),t.put(sx*7/10,sy-14*per,-24*per));
+    piece_(l,P_HEAD,t.put(0,sy,-20*per),r.nape[3].o);piece_(l,P_HEAD,r.nape[3].o,r.head.put(0,-30*per,-10*per));piece_(l,P_HEAD,r.head.put(0,34*per,-26*per),r.head.put(0,34*per,14*per));piece_(l,P_HEAD,r.head.put(0,-34*per,16*per),r.head.put(0,-70*per,44*per));
+    int u=per;if(b.woman){u=per*915/1000;}
+    for(int i=0;i<2;i+=1){int s=1-2*i;At_ a=r.upper[i];At_ f=r.fore[i];At_ h=r.hand[i];At_ g=r.thigh[i];At_ k=r.shin[i];At_ d=r.foot[i];piece_(l,P_UPPER+i,a.o,a.put(0,-r.arm/2,0));piece_(l,P_UPPER+i,a.put(0,-r.arm/2,0),f.o);piece_(l,P_FORE+i,f.o,f.put(0,-r.forearm/2,0));piece_(l,P_FORE+i,f.put(0,-r.forearm/2,0),h.o);
+        for(int q=0;q<4;q+=1){int z=20-q*16;piece_(l,P_HANDS+i,h.put(0,-12*u,z*4/10*u),h.put(s*2*u,-84*u,z*u));}for(int q=0;q<15;q+=1){int o=(i*15+q)*2;piece_(l,P_HANDS+i,r.rods[o],r.rods[o+1]);}
+        piece_(l,P_THIGH+i,g.put(0,-20*per,0),g.put(0,-r.leg/2,0));piece_(l,P_THIGH+i,g.put(0,-r.leg/2,0),k.o);piece_(l,P_SHIN+i,k.o,k.put(0,-r.shank/2,-6*per));piece_(l,P_SHIN+i,k.put(0,-r.shank/2,-6*per),d.o);int fl=b.tall*152/1000*PER_MM;piece_(l,P_FEET+i,d.put(0,-24*per,-34*per),d.put(0,-28*per,fl*40/100));piece_(l,P_FEET+i,d.put(0,-34*per,fl*30/100),d.put(-s*6*per,-38*per,fl*62/100));}
+    return l;}
+void piece_(List<Round_> l,int part,P3 a,P3 b){l.push(new Round_{part:part,a:a,b:b,r:0,off:0,proud:0});}
+export int from_rod_(Round_ m,P3 p){int dx=m.b.x-m.a.x;int dy=m.b.y-m.a.y;int dz=m.b.z-m.a.z;int qx=p.x-m.a.x;int qy=p.y-m.a.y;int qz=p.z-m.a.z;int ll=m_max(dx*dx+dy*dy+dz*dz,1);int t=m_clamp((qx*dx+qy*dy+qz*dz)*4096/ll,0,4096);qx-=dx*t/4096;qy-=dy*t/4096;qz-=dz*t/4096;return whole_root_(qx*qx+qy*qy+qz*qz);}
+bool kin_(int a,int b){return a==b||(a==P_HEAD&&b==P_TRUNK);}
+// Measured on the person's own clay, with a head on it or without. Once will do for a person: rounds_at carries the answer to any other pose.
+export List<Round_> rounds_of(Clay q,Physique b,Rig r){List<Round_> l=laid_(b,r);P3 o=r.waist.o;Cast s=q.mould(256,0,p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000));List<int> seen=new List<int>(l.len()*FIT_STEPS,0);fit_rounds_(l,seen,s,true);
+    for(int i=0;i<2;i+=1){P3 g=r.hand[i].put(0,-80*PER_MM,0);fit_rounds_(l,seen,q.mould(56,0,p3(g.x-5000,g.y-5000,g.z-5000),p3(g.x+5000,g.y+5000,g.z+5000)),false);}
+    for(int m=0;m<l.len();m+=1){Round_ x=l[m];int all_=0;int least=-1;int most=0;for(int k=0;k<FIT_STEPS;k+=1){int n=seen[m*FIT_STEPS+k];if(n>0){if(least<0){least=k;}most=k;all_+=n;}}int stop=all_;if(x.part==P_HANDS||x.part==P_HANDS+1){stop=all_*9/10;}int so=0;int at_=0;while(at_<most&&so+seen[m*FIT_STEPS+at_]<stop){so+=seen[m*FIT_STEPS+at_];at_+=1;}x.r=(at_+1)*4;x.off=(at_+1-m_max(least,0))*4;x.proud=(most-at_)*4;l[m]=x;}return l;}
+const int FIT_STEPS=2400;      // of an eighth of a millimetre
+void fit_rounds_(List<Round_> l,List<int> seen,Cast s,bool body){for(int v=0;v<s.near.len();v+=1){int part=part_of_(s.near[v]);bool hand=part==P_HANDS||part==P_HANDS+1;if(hand==body){continue;}P3 p=p3(s.f.pos[v*3],s.f.pos[v*3+1],s.f.pos[v*3+2]);int best=-1;int d=1<<30;for(int m=0;m<l.len();m+=1){if(kin_(l[m].part,part)){int e=from_rod_(l[m],p);if(e<d){d=e;best=m;}}}if(best>=0){int k=best*FIT_STEPS+m_min(d/4,FIT_STEPS-1);seen[k]=seen[k]+1;}}}
+export List<Round_> rounds_at(List<Round_> fit,Physique b,Rig r){List<Round_> l=laid_(b,r);for(int m=0;m<l.len();m+=1){Round_ x=l[m];x.r=fit[m].r;x.off=fit[m].off;x.proud=fit[m].proud;l[m]=x;}return l;}
