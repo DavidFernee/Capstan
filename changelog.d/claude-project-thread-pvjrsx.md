@@ -1,0 +1,1 @@
+- Research prototype: Keel's physics engine crumples metal, with a train striking a car and railway cars compared with published crash tests, and a ship can be planked in any timber of the materials library.
