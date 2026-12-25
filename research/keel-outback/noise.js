@@ -10,7 +10,7 @@ const AIR = 343, NOTES = 96, EACH = 5, SIREN = [-310, 6, 342];
 const wide = text => { const b = atob(text), o = new Int16Array(b.length); for (let i = 0; i < o.length; i++) { const v = b.charCodeAt(i), a = (Math.pow(256, (v & 127) / 127) - 1) / 255 * 32767; o[i] = v & 128 ? a : -a; } return o; };
 // s: the page's one player. LIFT: the game against the menus.
 const LIFT = 1.5, open = (sounds, s) => {
-  for (const [name, [rate, round, , text]] of Object.entries(sounds)) s.add(name, rate, !!round, wide(text));
+  for (const [name, [rate, round, , text]] of Object.entries(sounds)) if (name === 'room') s.room(rate, wide(text), 0); else s.add(name, rate, !!round, wide(text));
   const loop = {}; for (const n of ['rain', 'tin', 'wind', 'siren', 'idle', 'pull', 'track']) loop[n] = s.loop(n);
   let read = 0, game = null, count = 0, roof = -1;
   // Nearest pair of ears, of one or two on the same speakers.

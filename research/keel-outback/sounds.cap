@@ -58,11 +58,13 @@ struct Sheet_ { List<int> hz;List<int> m;List<int> n; }
 Sheet_ sheet_(int thick_mm,int a,int b,int ribs,int most){Sheet_ s=new Sheet_{hz:new List<int>(),m:new List<int>(),n:new List<int>()};int k=q_mul(q_mul(thick_mm,qn(52,33)),PI_/2);for(int m=1;m<12;m+=1){for(int n=1;n<40;n+=1){int f=q_mul(k,q_div(q_int(m*m*ribs),q_mul(a,a))+q_div(q_int(n*n),q_mul(b,b)));if(f<q_int(8000)&&f>q_int(60)&&s.hz.len()<most&&(m*7+n*3)%4!=0){s.hz.push(f);s.m.push(m);s.n.push(n);}}}return s;}
 int shape_(int m,int n,int x,int y){return q_mul(q_sin(q_mul(PI_*m,x)),q_sin(q_mul(PI_*n,y)));}
 // The same rain on a ribbed steel roof half a millimetre thick, heard from under it.
-export Heard rain_on_tin(){Heard h=quiet_(22050,3000,true);Dice_ d=dice_of(5);Sheet_ s=sheet_(qn(48,100),qn(9,10),qn(76,100),22,64);int all=drops_landing(WET_)*3*7/10;List<int> at=new List<int>();List<int> x=new List<int>();List<int> y=new List<int>();List<int> hard=new List<int>();
+export Heard rain_on_tin(){Heard h=quiet_(22050,3000,true);Dice_ d=dice_of(5);Sheet_ s=sheet_(qn(48,100),qn(9,10),qn(76,100),22,160);int all=drops_landing(WET_)*3*2;List<int> at=new List<int>();List<int> x=new List<int>();List<int> y=new List<int>();List<int> hard=new List<int>();
     for(int i=0;i<all;i+=1){int mm=drop_size(d,WET_);at.push(d.upto(h.p.len()));x.push(d.one());y.push(d.one());hard.push(q_mul(q_mul3(mm,mm,mm),drop_speed(mm))/400);}
     for(int j=0;j<s.hz.len();j+=1){List<int> push=new List<int>(h.p.len(),0);for(int i=0;i<all;i+=1){push[at[i]]=push[at[i]]+q_mul(hard[i],shape_(s.m[j],s.n[j],x[i],y[i]));}pushed_(h,push,s.hz[j],qn(3,100),Q_ONE);}
     // The next sheets along are the same rain a little later.
-    Heard one=quiet_(22050,3000,true);mixed_(one,h,0,Q_ONE);mixed_(h,one,17011,qn(6,10));mixed_(h,one,40127,qn(4,10));thinner_(h,900);softer_(h,3800);return h;}
+    Heard one=quiet_(22050,3000,true);mixed_(one,h,0,Q_ONE);mixed_(h,one,17011,qn(6,10));mixed_(h,one,40127,qn(5,10));mixed_(h,one,8831,qn(5,10));mixed_(h,one,29009,qn(4,10));mixed_(h,one,52361,qn(4,10));thinner_(h,900);softer_(h,9000);
+    // And the slap of each drop itself, a push as long as the drop takes to go flat.
+    Heard slap=quiet_(22050,3000,true);for(int i=0;i<all*3;i+=1){int mm=drop_size(d,WET_);int v=drop_speed(mm);press_(slap,d.upto(slap.p.len()),q_div(mm,v)/1000,q_mul3(mm,mm,v)/40);}thinner_(slap,2000);mixed_(h,slap,0,q_div(steady_(h),steady_(slap))*6/10);return h;}
 // ---- wind. Pressure in broken air falls off with pitch to the power of -7/3 (Kolmogorov). A wire or an edge sheds eddies at 0.2 x speed / width
 // (Strouhal), and hums there, the louder the faster by the third power.
 export Heard wind_(){int rate=11025;Heard h=quiet_(rate,8000,true);Dice_ d=dice_of(9);int n=h.p.len();for(int o=0;o<6;o+=1){Heard b=quiet_(rate,8000,true);for(int i=0;i<n;i+=1){b.p[i]=d.both();}int f=50<<o;softer_(b,f*2);thinner_(b,f);mixed_(h,b,0,q_div(q_exp(-q_mul(qn(7,6),q_ln(q_int(1<<o)))),steady_(b))/8);}
@@ -71,12 +73,7 @@ export Heard wind_(){int rate=11025;Heard h=quiet_(rate,8000,true);Dice_ d=dice_
     return h;}
 // ---- thunder. The channel is crooked, and every ten metres of it sends out its own clap, a push and then a pull (Few). Those from further along come later,
 // weaker, and with less of their top: that is the roll.
-export Heard thunder_(int seed,int away,int ms){Heard h=quiet_(8000,ms,false);Dice_ d=dice_of(seed*31);int x=away*Q_ONE;int y=0;int z=0;int up=0;int lean=d.both()/2;int side=d.both()/2;Heard off=quiet_(8000,ms,false);
-    for(int i=0;i<700;i+=1){if(i%9==0){up=qn(5,10)+d.one()/2;lean=q_clamp(lean+d.both()*7/10,-Q_ONE,Q_ONE);side=q_clamp(side+d.both()*7/10,-Q_ONE,Q_ONE);}int l=q_sqrt(q_mul(up,up)+q_mul(lean,lean)+q_mul(side,side));int ux=q_div(lean,l);int uy=q_div(up,l);int uz=q_div(side,l);x+=ux*10;y+=uy*10;z+=uz*10;if(y>q_int(4200)){lean=lean*2;up=-up;y=q_int(4200);}
-        int r=q_mul(q_sqrt(q_mul(x/100,x/100)+q_mul(y/100,y/100)+q_mul(z/100,z/100)),q_int(100));int along=q_abs(q_mul(q_div(x,r),ux)+q_mul(q_div(y,r),uy)+q_mul(q_div(z,r),uz));int at=q_to(q_div(r-q_int(away)*9/10,q_int(AIR_)),8000);if(at<0||at>h.p.len()-300){continue;}
-        // Broadside is loud and end on is dull and long.
-        int half=36+q_to(along,60)+q_to(r/1000,14);int loud=q_div(q_int(away),r);loud=q_mul(loud,Q_ONE-along*8/10)*36/half;Heard to_=h;if(r>q_int(away)*16/10){to_=off;}for(int k=0;k<half*2;k+=1){to_.p[at+k]=to_.p[at+k]+q_mul(loud,Q_ONE*(half-k)/half);}}
-    softer_(off,240);softer_(off,420);softer_(h,900);mixed_(h,off,0,Q_ONE);softer_(h,1200);thinner_(h,85);int n=h.p.len();for(int i=0;i<n/4;i+=1){h.p[n-1-i]=h.p[n-1-i]*i/(n/4);}return h;}
+export Heard thunder_(int seed,int away,int ms){int rate=11025;return new Heard{p:thunder(q_int(away),rate,rate*ms/1000,seed),rate:rate,round:false};}      // keel-physics/lib/thunder.cap
 // ---- a shot: a jump of pressure that falls below still air and comes back (Friedlander), then the ground's copy of it, then walls, trees and the valley's.
 // How long the push lasts, us, and how much is low is made up for each, to tell them apart.
 export Heard shot_sound(int seed,int us,int low){int rate=22050;Heard h=quiet_(rate,1700,false);Dice_ d=dice_of(seed*13);Heard off=quiet_(rate,1700,false);
@@ -93,11 +90,18 @@ export Heard step_sound(int seed,int kg,int squelch){Heard h=quiet_(22050,460,fa
     pushed_(h,push,hz_of(74+d.upto(20)),qn(35,100),qn(kg,300));pushed_(h,push,hz_of(130+d.upto(40)),qn(35,100),qn(kg,500));
     for(int i=0;i<900;i+=1){int at=20+d.upto(700);if(i%3==0){at=1700+d.upto(2000);}int k=q_mul(d.one(),d.one());rung_(h,at,hz_of(260)+d.one()*1500,qn(30,100),q_mul(k,qn(9,100)));}
     for(int i=0;i<squelch;i+=1){rung_(h,3200+d.upto(4200),bubble_pitch(qn(12,10)+d.one()*5),qn(6,100),q_mul(d.one(),qn(7,100)));}
-    carried_(h,420);softer_(h,4200);return h;}
+    // Water thrown up from the puddle's skin closes round small bubbles, which ring high.
+    for(int i=0;i<squelch*8;i+=1){rung_(h,30+d.upto(1500)+d.upto(900),bubble_pitch(qn(4,10)+d.one()*12/10),qn(5,100),q_mul(q_mul(d.one(),d.one()),qn(12,100)));}
+    carried_(h,420);softer_(h,9000);return h;}
+// How a hut of the camp, bare boards and iron, answers one clap (keel-physics/lib/room.cap): half the dormitory, 14 m by 10 and 2.9 high.
+export Heard hut_answer(){int rate=22050;return new Heard{p:answers(q_int(14),q_int(10),qn(29,10),qn(16,100),rate,rate*6/10),rate:rate,round:false};}
 // On the tower's stairs: a boot of rubber on a steel tread 6 mm thick, whose pitches ring on.
-export Heard stair_sound(int seed){Heard h=quiet_(22050,700,false);Dice_ d=dice_of(seed*57);List<int> push=new List<int>(h.p.len(),0);Heard f=new Heard{p:push,rate:22050,round:false};press_(f,10,qn(5,1000),Q_ONE);press_(f,1500+d.upto(500),qn(9,1000),qn(5,10));Sheet_ s=sheet_(qn(6,1),qn(9,10),qn(28,100),1,30);int x=qn(3,10)+d.one()/3;int y=qn(3,10)+d.one()/3;for(int j=0;j<s.hz.len();j+=1){pushed_(h,push,s.hz[j],qn(9,1000),shape_(s.m[j],s.n[j],x,y));}carried_(h,500);return h;}
+export Heard stair_sound(int seed){int rate=22050;int n=rate*7/10;Dice_ d=dice_of(seed*57);Sole b=boot_();Heard h=new Heard{p:b.steps(qn(7,10),rate,n,q_int(2),seed*57),rate:rate,round:false};List<int> push=pushes(b,qn(7,10),rate,n,seed*57);
+    // The tread swells and shrinks the air beside it: density of air x how much of it moves one way x how quickly it speeds up / (2 pi x distance), at two metres. It weighs 11.9 kg, and a quarter of that swings in each of its pitches.
+    Sheet_ s=sheet_(q_int(6),qn(9,10),qn(28,100),1,30);int x=qn(3,10)+d.one()/3;int y=qn(3,10)+d.one()/3;for(int j=0;j<s.hz.len();j+=1){int moves=qn(252*4,10000*s.m[j]*s.n[j]);int loud=q_div(q_mul(q_mul(qn(12,10),moves),q_mul(TURN_,s.hz[j])),q_mul(2*TURN_,qn(2975,1000)*rate));pushed_(h,push,s.hz[j],qn(2,100),q_mul(loud,shape_(s.m[j],s.n[j],x,y)));}return h;}
 // Concrete: it hardly moves, so there is only the boot's own dull knock and the scuff.
-export Heard floor_sound(int seed){Heard h=quiet_(22050,300,false);Dice_ d=dice_of(seed*59);List<int> push=new List<int>(h.p.len(),0);Heard f=new Heard{p:push,rate:22050,round:false};press_(f,10,qn(7,1000),Q_ONE);press_(f,1500+d.upto(400),qn(14,1000),qn(4,10));pushed_(h,push,hz_of(170+d.upto(30)),qn(30,100),Q_ONE);pushed_(h,push,hz_of(420+d.upto(80)),qn(25,100),qn(3,10));for(int i=0;i<260;i+=1){rung_(h,20+d.upto(2600),hz_of(900)+d.one()*2600,qn(40,100),q_mul(d.one(),qn(2,100)));}carried_(h,450);return h;}
+// The sole's own rubber slaps the floor and a little grit knocks under it (keel-physics/lib/footfall.cap). How much grit is a guess.
+export Heard floor_sound(int seed){int rate=22050;int n=rate*4/10;Sole b=boot_();List<int> p=b.steps(qn(7,10),rate,n,q_int(2),seed*59);List<int> g=clatter(qn(3,1000),160,qn(4,10),pushes(b,qn(7,10),rate,n,seed*59),rate,n,q_int(2),seed*61);for(int i=0;i<n;i+=1){p[i]=p[i]+g[i];}return new Heard{p:p,rate:rate,round:false};}
 // ---- steel. A free bar's pitches go as 4.73, 7.85, 11, 14.1 ... squared (Euler and Bernoulli). keel-physics/lib/struck.cap does this properly; use it here when it is on main.
 void bar_struck(Heard h,int at,int long_mm,int thick_mm,int damping,int loud){for(int n=0;n<7;n+=1){int bl=qn(2*n+3,2);if(n==0){bl=qn(15056,10000);}bl=q_mul(bl,PI_);int hz=q_mul(q_mul(bl,bl),q_div(q_div(q_int(5130)*thick_mm/1000,q_mul(qn(long_mm,1000),qn(long_mm,1000))),q_mul(TURN_,qn(34641,10000))));rung_(h,at,hz,damping,loud/(n+2));}}
 export Heard door_sound(){Heard h=quiet_(22050,1100,false);bar_struck(h,30,240,12,qn(1,100),qn(5,10));bar_struck(h,420,150,10,qn(1,100),qn(3,10));List<int> push=new List<int>(h.p.len(),0);Heard f=new Heard{p:push,rate:22050,round:false};press_(f,5200,qn(5,1000),Q_ONE);press_(f,8200,qn(4,1000),qn(5,10));Sheet_ s=sheet_(qn(12,10),qn(18,10),qn(21,10),1,60);for(int j=0;j<s.hz.len();j+=1){pushed_(h,push,s.hz[j],qn(25,1000),shape_(s.m[j],s.n[j],qn(9,10),qn(45,100)));}carried_(h,500);return h;}

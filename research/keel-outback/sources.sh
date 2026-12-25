@@ -5,3 +5,7 @@ BODIES="$P/number.cap $P/solid.cap $P/body.cap $P/contact.cap $P/solve.cap $P/jo
 RULES="$SHAPES research/keel-twin/lib/science/real.cap $BODIES $G/country.cap $G/valley.cap $G/truck.cap"
 PEOPLE="$K/motion/skeleton.cap $K/people/build.cap $K/people/motion.cap $K/people/skin.cap $K/people/expression.cap"
 GAME="$RULES $PEOPLE $G/shapes.cap $G/cast.cap $G/camp.cap $G/men.cap $G/mission.cap $G/figures.cap $G/heard.cap $G/game.cap"
+# The people are made by Keel's athletes, whose files these are; what the pictures there need and this does not is left out.
+N_=${N:-}; N=research/keel-athletes; . $N/sources.sh; N=$N_; P=research/keel-physics/lib; K=research/keel-k7/lib
+ATHLETES=$(for f in $PHOTO; do case $f in */matches.cap|*/tape.cap|*/easel.cap|*/outline.cap) ;; *) echo "$f" ;; esac; done)
+MAKERS="$ATHLETES research/keel-live/bake.cap $G/people.cap $G/kit.cap $G/programs/people.cap"

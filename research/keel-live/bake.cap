@@ -9,11 +9,11 @@
 export struct Pack { int fine;int unit;List<int> bone;List<int> pos;List<int> face_;List<int> rgb;List<int> stuff;List<int> tri;List<int> slot; }
 export Pack pack(int fine){return new Pack{fine:fine,unit:fine*16,bone:new List<int>(),pos:new List<int>(),face_:new List<int>(),rgb:new List<int>(),stuff:new List<int>(),tri:new List<int>(),slot:new List<int>(1<<19,-1)};}
 // Same place, same light, same colour: one corner. fine: mm to a unit.
-int corner_of(Pack k,int x,int y,int z,int way,int rgb,int stuff,int bone){int size=k.slot.len();int h=mix_hash(mix_hash(mix_hash(mix_hash(mix_hash(mix_hash(29,x),y),z),way),rgb),stuff*65536+bone)&(size-1);
+export int corner_of(Pack k,int x,int y,int z,int way,int rgb,int stuff,int bone){int size=k.slot.len();int h=mix_hash(mix_hash(mix_hash(mix_hash(mix_hash(mix_hash(29,x),y),z),way),rgb),stuff*65536+bone)&(size-1);
     for(int s=0;s<size;s+=1){int e=k.slot[h];if(e<0){e=k.rgb.len();k.slot[h]=e;k.pos.push(x);k.pos.push(y);k.pos.push(z);k.face_.push(way);k.rgb.push(rgb);k.stuff.push(stuff);k.bone.push(bone);return e;}
         if(k.pos[e*3]==x&&k.pos[e*3+1]==y&&k.pos[e*3+2]==z&&k.face_[e]==way&&k.rgb[e]==rgb&&k.stuff[e]==stuff&&k.bone[e]==bone){return e;}h=(h+1)&(size-1);}return 0;}
 int near_unit(int v,int fine){return (v+fine*40000+fine/2)/fine-40000;}
-int small_way(int oct){int a=oct&65535;int b=(oct>>16)&65535;if(a>32767){a-=65536;}if(b>32767){b-=65536;}return ((a/258)&255)|(((b/258)&255)<<8);}
+export int small_way(int oct){int a=oct&65535;int b=(oct>>16)&65535;if(a>32767){a-=65536;}if(b>32767){b-=65536;}return ((a/258)&255)|(((b/258)&255)<<8);}
 // from: the place in the drawing that is to be nought. stuff_of: keel-live's stuff for each of Keel's materials.
 export void take_in(Pack k,Soup s,P3 from,List<int> stuff_of){taken_(k,s,from,stuff_of,false);}
 // The same with each corner's two bones and the share of the second, as research/keel-k7/lib/people lays them. Hair, which has none, is left out.
@@ -22,7 +22,7 @@ void taken_(Pack k,Soup s,P3 from,List<int> stuff_of,bool bent){if(let d=shade_s
         for(int j=0;j<3;j+=1){int q=o+3+j*5;c.push(corner_of(k,near_unit(s.t[q]-from.x,k.fine),near_unit(s.t[q+1]-from.y,k.fine),near_unit(s.t[q+2]-from.z,k.fine),small_way(d.normal[i*3+j]),s.t[o+2]&0xFFFFFF,stuff,bones_at_(s,q,bent)));}
         if(c[0]!=c[1]&&c[1]!=c[2]&&c[0]!=c[2]){k.tri.push(c[0]);k.tri.push(c[1]);k.tri.push(c[2]);}}}}
 int bones_at_(Soup s,int q,bool bent){if(!bent){return 0;}int u=s.t[q+3];int a=m_min(u&15,12);int b=m_min((u>>8)&15,12);int w=m_clamp(s.t[q+4],0,65535)/257;if(a==b){w=0;}return a|(b<<8)|(w<<16);}
-void two_(List<int> o,int v){o.push(v&255);o.push((v>>8)&255);}
-export bool packed(Pack k,string name){if(k.tri.len()==0){return false;}List<int> o=new List<int>();for(int i=0;i<k.rgb.len();i+=1){for(int j=0;j<3;j+=1){int v=k.pos[i*3+j];if(m_abs(v)>32767){return false;}two_(o,v);}two_(o,k.face_[i]);o.push((k.rgb[i]>>16)&255);o.push((k.rgb[i]>>8)&255);o.push(k.rgb[i]&255);o.push(k.stuff[i]);}
-    int kind=0;if(k.rgb.len()<65536){kind=2;}for(int i=0;i<k.tri.len();i+=1){two_(o,k.tri[i]&65535);if(kind==0){two_(o,k.tri[i]>>16);}}bool bent=false;for(int i=0;i<k.bone.len();i+=1){if(k.bone[i]!=0){bent=true;}}if(bent){kind+=1;for(int i=0;i<k.bone.len();i+=1){two_(o,k.bone[i]&65535);two_(o,k.bone[i]>>16);}}while(o.len()%3!=0){o.push(0);}println("[\""+name+$"\",{k.rgb.len()},{k.tri.len()/3},{k.unit},\""+letters(o)+$"\",{kind}],");return true;}
+void two_bytes_(List<int> o,int v){o.push(v&255);o.push((v>>8)&255);}
+export bool packed(Pack k,string name){if(k.tri.len()==0){return false;}List<int> o=new List<int>();for(int i=0;i<k.rgb.len();i+=1){for(int j=0;j<3;j+=1){int v=k.pos[i*3+j];if(m_abs(v)>32767){return false;}two_bytes_(o,v);}two_bytes_(o,k.face_[i]);o.push((k.rgb[i]>>16)&255);o.push((k.rgb[i]>>8)&255);o.push(k.rgb[i]&255);o.push(k.stuff[i]);}
+    int kind=0;if(k.rgb.len()<65536){kind=2;}for(int i=0;i<k.tri.len();i+=1){two_bytes_(o,k.tri[i]&65535);if(kind==0){two_bytes_(o,k.tri[i]>>16);}}bool bent=false;for(int i=0;i<k.bone.len();i+=1){if(k.bone[i]!=0){bent=true;}}if(bent){kind+=1;for(int i=0;i<k.bone.len();i+=1){two_bytes_(o,k.bone[i]&65535);two_bytes_(o,k.bone[i]>>16);}}while(o.len()%3!=0){o.push(0);}println("[\""+name+$"\",{k.rgb.len()},{k.tri.len()/3},{k.unit},\""+letters(o)+$"\",{kind}],");return true;}
 string letters(List<int> o){string abc="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";List<string> c=new List<string>();for(int i=0;i<64;i+=1){c.push(char_str(abc.at(i)));}List<string> l=new List<string>();for(int i=0;i+2<o.len();i+=3){int v=(o[i]<<16)|(o[i+1]<<8)|o[i+2];l.push(c[(v>>18)&63]);l.push(c[(v>>12)&63]);l.push(c[(v>>6)&63]);l.push(c[v&63]);}return join(l,"");}

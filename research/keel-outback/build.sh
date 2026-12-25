@@ -7,13 +7,23 @@ cd "$(dirname "$0")/../.."; G=research/keel-outback; L=research/keel-live; mkdir
   ./build/capstanc build -o build/outback-bake.c $VEHICLES $BODIES $G/truck.cap $G/cast.cap $G/props.cap $L/bake.cap $G/programs/bake.cap
   cc -O2 -w -std=gnu11 -Iruntime build/outback-bake.c -o build/outback-bake -lm
   python3 -I -S bin/capstan-launch build/outback-bake > build/outback-models.txt ) & baking=$!
-./build/capstanc build -o build/outback-sounds.c research/keel-twin/lib/science/real.cap $G/sounds.cap $G/programs/sounds.cap
+./build/capstanc build -o build/outback-sounds.c research/keel-twin/lib/science/real.cap research/keel-physics/lib/footfall.cap research/keel-physics/lib/thunder.cap research/keel-physics/lib/room.cap $G/sounds.cap $G/programs/sounds.cap
 cc -O2 -w -std=gnu11 -Iruntime build/outback-sounds.c -o build/outback-sounds -lm
 python3 -I -S bin/capstan-launch build/outback-sounds > build/outback-sounds.txt
 . $G/sources.sh
 ./build/capstanc build -o build/outback.c $GAME $G/page.cap
 python3 -m ziglang cc -target wasm32-wasi -mexec-model=reactor -O2 -w -I $L -I build -DGAME='"outback.c"' -o build/outback.wasm $L/live.c -Wl,--strip-all
+# The nine people take two or three minutes each, so four are made at a time and all are kept until something they are made from changes.
+./build/capstanc build -o build/outback-people.c $MAKERS
+now=$(cksum < build/outback-people.c)
+if [ "$(cat build/outback-people.sum 2>/dev/null)" != "$now" ]; then
+  cc -O2 -w -std=gnu11 -Iruntime build/outback-people.c -o build/outback-people -lm
+  one() { python3 -I -S bin/capstan-launch build/outback-people "$1" 1800 > "build/outback-people-$1.txt"; }
+  for four in "0 1 2 3" "4 5 6 7" "8"; do jobs_=; for i in $four; do one "$i" & jobs_="$jobs_ $!"; done; for j in $jobs_; do wait "$j"; done; done
+  echo "$now" > build/outback-people.sum
+fi
 wait $baking
+cat build/outback-people-?.txt >> build/outback-models.txt
 for m in cell map; do sh examples/shroud/menus/build.sh $m; done
 printf '{%s}' "$(tr -d '\n' < build/outback-sounds.txt | sed 's/,$//')" > build/outback-sounds.json
 python3 -I $L/page.py $G/page.html $L/live.js build/outback-models.txt build/outback.wasm build/outback.html beside=build/outback \

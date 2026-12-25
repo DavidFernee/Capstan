@@ -12,7 +12,17 @@ export Set3 facing_(int x,int y,int z,int face){int c=cos_fine(face);int s=sin_f
 // Nose up by so much, about the middle.
 Set3 tipped_(int pitch){int c=cos_fine(pitch);int s=sin_fine(pitch);return new Set3{o:p3(0,0,0),x:p3(c,-s,0),y:p3(s,c,0),z:p3(0,0,16384)};}
 void way3_(List<int> l,P3 a){l.push(a.x*1024);l.push(a.y*1024);l.push(a.z*1024);}
-void bones_(List<int> l,int model,int tint,Set3 t,List<int> m){l.push(model);l.push(tint);for(int b=0;b<13;b+=1){int k=b*12;P3 o=p3(m[k+3]*16,m[k+7]*16,m[k+11]*16);P3 q=by_(t,o);l.push(q.x+t.o.x*16);l.push(q.y+t.o.y*16);l.push(q.z+t.o.z*16);way3_(l,by_(t,p3(m[k],m[k+4],m[k+8])));way3_(l,by_(t,p3(m[k+1],m[k+5],m[k+9])));way3_(l,by_(t,p3(m[k+2],m[k+6],m[k+10])));}}
+// One bone for the page: a turn that keeps places p to p+o. Sixteenths of a millimetre, and ways in 2^24ths.
+void bone_(List<int> l,Set3 t,P3 o,P3 x,P3 y,P3 z){P3 q=by_(t,o);l.push(q.x+t.o.x*16);l.push(q.y+t.o.y*16);l.push(q.z+t.o.z*16);way3_(l,by_(t,x));way3_(l,by_(t,y));way3_(l,by_(t,z));}
+P3 row3_(List<int> m,int k){return p3(m[k],m[k+4],m[k+8]);}
+// Half way between the turns of two bones about the joint they meet at, `at` in the rest: skin shared straight between two bones shrinks where they bend, and with this one between them hardly does.
+void half_bone_(List<int> l,Set3 t,List<int> m,int a,int b,P3 at){int i=a*12;int j=b*12;P3 x1=row3_(m,i);P3 x2=row3_(m,j);P3 y1=row3_(m,i+1);P3 y2=row3_(m,j+1);P3 y=p_unit(p3(y1.x+y2.x,y1.y+y2.y,y1.z+y2.z));P3 x=p3(x1.x+x2.x,x1.y+x2.y,x1.z+x2.z);
+    P3 z=p_cross(p3(x.x/2,x.y/2,x.z/2),y);z=p_unit(p3(z.x/16384,z.y/16384,z.z/16384));x=p_cross(y,z);x=p_unit(p3(x.x/16384,x.y/16384,x.z/16384));List<int> o=new List<int>();
+    for(int r=0;r<3;r+=1){int q=j+r*4;int joint=m[q+3]*16+(m[q]*at.x+m[q+1]*at.y+m[q+2]*at.z)/1024;int gone=0;if(r==0){gone=x.x*at.x+y.x*at.y+z.x*at.z;}if(r==1){gone=x.y*at.x+y.y*at.y+z.y*at.z;}if(r==2){gone=x.z*at.x+y.z*at.y+z.z*at.z;}o.push(joint-gone/1024);}bone_(l,t,p3(o[0],o[1],o[2]),x,y,z);}
+// The thirteen bones, and then the twelve half ones in the order research/keel-outback/people.cap gives them: waist, neck, shoulders, elbows, hips, knees, ankles.
+void bones_(List<int> l,int model,int tint,Set3 t,List<int> m){l.push(model);l.push(tint);for(int b=0;b<13;b+=1){int k=b*12;bone_(l,t,p3(m[k+3]*16,m[k+7]*16,m[k+11]*16),row3_(m,k),row3_(m,k+1),row3_(m,k+2));}
+    half_bone_(l,t,m,0,1,p3(0,1170,0));half_bone_(l,t,m,1,2,p3(0,1460,0));List<int> r=rest_joints();for(int s=0;s<2;s+=1){half_bone_(l,t,m,1,3+s*2,joint_of(r,0,3+s*3));}for(int s=0;s<2;s+=1){half_bone_(l,t,m,3+s*2,4+s*2,joint_of(r,0,4+s*3));}
+    for(int k=0;k<3;k+=1){for(int s=0;s<2;s+=1){int up=0;if(k>0){up=6+s*3+k;}half_bone_(l,t,m,up,7+s*3+k,joint_of(r,0,9+s*4+k));}}}
 export void set_down_(List<int> l,int model,int tint,Set3 t){l.push(model);l.push(t.o.x*16);l.push(t.o.y*16);l.push(t.o.z*16);way3_(l,t.x);way3_(l,t.y);way3_(l,t.z);l.push(tint);}
 // A weapon by its grip, muzzle along d. Its drawing has the muzzle towards -x.
 Set3 held_(P3 grip,P3 d){P3 a=p_unit(p3(-d.x,-d.y,-d.z));P3 z=p_cross(a,p3(0,16384,0));z=p_unit(p3(z.x/16384,z.y/16384,z.z/16384));P3 y=p_cross(z,a);return new Set3{o:grip,x:a,y:p_unit(p3(y.x/16384,y.y/16384,y.z/16384)),z:z};}
