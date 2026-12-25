@@ -118,6 +118,10 @@ make_ lye_checks $MORE $PROOF "$N/programs/lye_checks.cap"
 "$N/build/lye_checks" || bad=1
 short=$(bytes lye_checks short); long=$(bytes lye_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a bolt in lye followed for 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ mixed_checks $MORE $PROOF "$N/programs/mixed_checks.cap"
+"$N/build/mixed_checks" || bad=1
+short=$(bytes mixed_checks short); long=$(bytes mixed_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: bolts and pegs together followed for 1,000 days and 5,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 5,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

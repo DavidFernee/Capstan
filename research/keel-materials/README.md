@@ -796,7 +796,7 @@ Each bolt is a spring until it bears all that it can; then it slips on, bearing 
 
 - **Not known: how far a ship's bolt slips before it gives out.** In tests of [bolted timber](https://research.chalmers.se/publication/525380/file/525380_Fulltext.pdf) many slipped less than two or three times as far as when they first gave, and were a third to a quarter as stiff as the rule used here. By the rule's stiffness that is 2 to 3 mm; by the tests', some 7 to 13.
 - **ASSUMED:** the frames are held still by the other planks; each bolt is in fresh wood, far enough from the next that the timber does not split between them, as it does when bolts are close; rust softens a joint as rot does.
-- **Left out:** the plank itself parting; the grip of caulked seams; pulls to and fro, which loosen bolts (stage 4w has when they fail); trenails; a pull across the plank or off it.
+- **Left out:** the plank itself parting; the grip of caulked seams; pulls to and fro, which loosen bolts (stage 4w has when they fail); trenails (stage 4zc has them beside bolts); a pull across the plank or off it.
 - **Not for deciding whether a real plank is sound.**
 
 ## Stage 4w: a joint worked by the waves (`lib/waves.cap`)
@@ -1013,6 +1013,35 @@ Join bronze or copper to iron or zinc in wood wet with salt water, and a current
 - **Iron spoils wood too, by rust.** Oak steeped in iron salts lost [17% of its strength in tension in a month and 35% in a year](https://pub.epsilon.slu.se/11071/1/norbakhsh_s_140319.pdf), as in the *Vasa*. But wood against rusting iron was found to keep its strength in [compression](https://ir.library.oregonstate.edu/downloads/bz60cx71b), which is what holds a bolt pushed sideways, so it is not in the joint. It would make timber split sooner.
 - **Second hand:** what wood takes up, the front in poplar and the current for bronze were seen only in search extracts, and the laboratory's paper likewise.
 - **Not for deciding whether a real ship is fit for sea, nor whether to fit or take off a zinc.**
+
+## Stage 4zc: bolts and pegs side by side (`lib/mixed.cap`)
+
+A `Mixed` is one plank crossing one frame, held by so many bolts and so many pegs. All slip together, each kind a spring until it bears all that it can, and a bolt that is loose in its hole (`loose`) bears nothing until its play is taken up. `share_out` says who takes what, `sea` wears each out by its own share, and when one kind is gone the other has it all. `peg_spring` is how stiffly a peg holds, by the [timber framers' standard](http://dcstructural.com/pdfs/technical/2007_standard_for_design_of_timber_frame_structures.pdf).
+
+| Held against, none of it used to set the sharing | Measured | This says |
+|---|---|---|
+| [22 pegged joints](https://ftet.com/sites/default/files/2018-07/miller_report.pdf), how stiff | | 19 within twice; 4% low on average |
+| [Nails and a loose bolt together](https://jwoodscience.springeropen.com/counter/pdf/10.1007/s10086-011-1216-8.pdf), three sizes, load at 2 mm of slip over that of the nails alone | 1.01, 1.11, 1.11 | 1: the bolt does nothing yet |
+| The same, the most they bear over the sum of each alone | 0.98, 0.96, 0.89 | 1 |
+
+**A jarrah plank on a jarrah frame,** at sea a third of the year, Melbourne. Years until the crossing fails, and in brackets which goes first and when. The iron bolt is 20 mm and rusts; the peg is 32 mm:
+
+| Worst wave, kN | One bolt | One peg | Bolt and peg, the bolt tight | the bolt a third as stiff | the bolt 1 mm loose | Two bolts | Two pegs |
+|---|---|---|---|---|---|---|---|
+| Dry: 9.1 | 23 | 42 | 76 (bolt 34) | over 100 (bolt 72) | 54 (peg 43) | over 100 | over 100 |
+| 13.7 | 8 | 8 | 22 (bolt 14) | 35 (bolt 28) | 17 (peg 12) | 41 | over 100 |
+| 18.3 | 3 | fails at once | 6 | 15 | 9 (peg 6) | 23 | 42 |
+| Leaking: 9.1 | 11 | 25 | 27 (bolt 19) | 30 | 31 (peg 27) | 39 | 39 |
+| 13.7 | 4 | 8 | 14 (bolt 7) | 17 (bolt 15) | 14 (peg 11) | 22 | 31 |
+| 18.3 | 2 | fails at once | 4 | 7 | 8 (peg 6) | 11 | 25 |
+
+- **A bolt and a peg do not share fairly.** By the European rule a tight bolt is nearly five times as stiff as the peg, so it takes most of every wave and goes first; the peg then has it all. If the bolt is a millimetre loose it is the other way about.
+- **They share best when they are about as stiff as each other.** Tests of bolts found them a third to a quarter as stiff as the rule (stage 4v), which is close to the peg: so the middle column may be the likeliest.
+- **For this load two of a kind outlast one of each,** at every wave here. That is no reason to leave out bolts: this is only a push along the plank, and a peg holds poorly when the plank is pulled off the frame, which is a bolt's work.
+- **ASSUMED:** the peg is always tight; a peg's stiffness goes as its thickness; the hole does not grow. A bolt that works its hole larger would start as the fourth column and end as the fifth.
+- **ASSUMED:** the load on the crossing is the same whatever holds it. In a ship a crossing that gives passes its load to its neighbours (stage 4v).
+- **Left out:** pulling off the frame; caulking; the plank splitting between fastenings set close, and the wood lost to more holes, which counts against pegs.
+- **Not for deciding how to fasten a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

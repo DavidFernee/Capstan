@@ -16,7 +16,7 @@ int grain_gives(int f,int l,int a,int b,int none_under){if(f>=Q_ONE){return Q_ON
 export int peg_gives(int greatest,int least){int f=q_clamp(greatest,0,Q_ONE);int l=q_clamp(least,-f,f);return q_min(grain_gives(f,l,qn(67,10),qn(13,10),qn(15,100)),grain_gives(f,l,qn(95,10),qn(11,10),qn(2,10)));}
 
 export struct Pegged { Nook plank;Nook frame;int lasts_;                         // the wood at the plank's face and at the frame, and how many times longer than spruce it holds out: the peg is ASSUMED to be as wet and as lasting as the worse of them
-    int most;int fresh;int gone;                                                // what it bears if sound; what it bore new; its life gone, in millionths
+    int g_timber;int thick;int most;int fresh;int gone;                                                // what it bears if sound; what it bore new; its life gone, in millionths
     void lasts(int times){self.lasts_=q_clamp(times,Q_ONE/100,q_int(1000));}
     void day(int rain,int humidity,int celsius){self.plank.day(rain,humidity,celsius);self.frame.day(rain,humidity,celsius);}
     int bears(){return q_mul(self.most,rot_grips(rot_loses(q_div(q_max(self.plank.dose,self.frame.dose),self.lasts_))));}
@@ -27,4 +27,4 @@ export struct Pegged { Nook plank;Nook frame;int lasts_;                        
 }
 export Pegged new_pegged(int peg_density,int timber_density,int plank,int frame,int thick){int gp=q_min(gravity_of(peg_density),qn(15,10));int g=q_min(gravity_of(timber_density),qn(15,10));
     int b=q_min(peg_bears(gp,g,thick),q_min(up(lg(bolt_along(g))+MILLION+lg(q_max(thick,0))+lg(q_max(plank,0))),up(lg(bolt_along(g))+MILLION+lg(q_max(thick,0))+lg(q_max(frame,0)))));                 // never more than the timber under it would bear
-    return new Pegged{plank:new_nook(FLAT_JOINT,JOINT_DRIES,g),frame:new_nook(END_JOINT,JOINT_DRIES,g),lasts_:Q_ONE,most:b,fresh:b,gone:0};}
+    return new Pegged{plank:new_nook(FLAT_JOINT,JOINT_DRIES,g),frame:new_nook(END_JOINT,JOINT_DRIES,g),lasts_:Q_ONE,g_timber:g,thick:thick,most:b,fresh:b,gone:0};}
