@@ -1,4 +1,4 @@
-// checks PART        one part of the robot's checks, 0 to 8. check.sh runs them all, at the same time.
+// checks PART        one part of the robot's checks, 0 to 11. check.sh runs them all, at the same time.
 void refused(Tester t,List<Contact> l,Limits lim,string part,string what){match(planned(l,lim,480)){case Ready(p){t.that(false,what+$": it was accepted, {p.length()} steps long");}case Refused(why){t.that(has_(why[0],part),what+" is refused: "+why[0]);}}}
 bool has_(string s,string part){for(int i=0;i+part.len()<=s.len();i+=1){if(s.slice(i,i+part.len())==part){return true;}}return false;}
 List<Contact> one(Contact c){List<Contact> l=new List<Contact>();l.push(c);return l;}
@@ -18,14 +18,32 @@ void before_moving(Tester t){Limits l=limits_(1200);
     // What was checked cannot be changed through the list it came from, or through what it gives back.
     Contact e=c4();match(checked(one(e),new List<Track>())){case Fine(m){e.press=90000;Contact f=m.get(0);f.press=90000;t.that(m.get(0).press==1500,"a checked movement stays as it was checked");}case Wrong(why){t.that(false,why[0]);}}
 }
-void plays(Tester t,HandPlan p,Stage s){Player r=player(s.g,p,s.lim);play(s,r,0);List<Contact> l=study(44);int sum=0;int n=0;int held=0;int least=1<<40;int most=0;
-    while(!r.done()&&s.g.why()==RUNNING){play(s,r,1);for(int i=0;i<l.len();i+=1){int up=l[i].at+p.held_ms(i);if(r.ms()>l[i].at+70&&r.ms()<up-5){int f=s.g.felt(l[i].part-1);sum+=f;n+=1;least=f_least(least,f);most=f_most(most,f);}}}
-    int right=0;int late=0;for(int i=0;i<l.len();i+=1){held+=p.held_ms(i);if(i<s.kb.heard.len()){Heard h=s.kb.heard[i];int off=f_abs(h.ms-l[i].at);if(white_at(h.midi)==l[i].x&&off<=20){right+=1;}late=f_most(late,off);}}
-    t.that(right==31&&s.kb.heard.len()==31,$"bars 1 and 2 at 44 beats a minute: {right} of 31 notes struck in turn, {s.kb.heard.len()-right} others, none more than {late} ms out");
+void plays(Tester t,HandPlan p,Stage s,List<Contact> l,string what){Player r=player(s.g,p,s.lim);play(s,r,0);int sum=0;int n=0;int held=0;int least=1<<40;int most=0;int due=l.len();int apart=1<<40;
+    while(!r.done()&&s.g.why()==RUNNING){play(s,r,1);if(p.hands()==2){apart=f_least(apart,between(s.g.at_(0),s.g.at_(JOINTS),0,0));}
+        for(int i=0;i<due;i+=1){int up=l[i].at+p.held_ms(i);if(r.ms()>l[i].at+70&&r.ms()<up-5){int f=s.g.felt(finger_for(l[i],p.hands()));sum+=f;n+=1;least=f_least(least,f);most=f_most(most,f);}}}
+    // Each note once, on its own key.
+    int right=0;int late=0;List<bool> used=new List<bool>(s.kb.heard.len(),false);for(int i=0;i<due;i+=1){held+=p.held_ms(i);for(int k=0;k<used.len();k+=1){Heard h=s.kb.heard[k];int off=f_abs(h.ms-l[i].at);if(!used[k]&&white_at(h.midi)==l[i].x&&off<=20){used[k]=true;right+=1;late=f_most(late,off);break;}}}
+    t.that(right==due&&used.len()==due,$"{what}: {right} of {due} notes struck, {used.len()-right} others, none more than {late} ms out");
     t.that(s.g.why()==RUNNING,$"the guard let it finish: {why_of(s.g.why())}");
     t.that(s.hardest<s.lim.hardest(),$"most felt by a fingertip {s.hardest} mN (allowed {s.lim.hardest()})");
     int mean=sum/f_most(n,1);t.that(f_abs(mean-1500)<=300,$"asked to hold keys down with 1500 mN, it did so with {mean} on average, {least} to {most} (allowed 1200 to 1800 on average)");
-    println($"  each key is held {held/31} ms of 340 on average, until the hand has to leave; the guard trimmed {s.g.clipped()} of {p.length()*JOINTS} orders");}
+    if(p.hands()==2){t.that(apart>mm(APART_),$"the two carriages came no nearer than {f_to(apart,1000)} mm");}
+    println($"  each key is held {held/due} ms of 340 on average, until the hand has to leave; the guard trimmed {s.g.clipped()} of {p.length()*s.g.joints()} orders");}
+const int APART_=122;
+// A post in the right hand's way must stop the left hand too, and one key must start both.
+void one_stop(Tester t,HandPlan p,Stage s){int n=s.w.add(post_());Player r=player(s.g,p,s.lim);play(s,r,0);int i=0;while(s.g.why()==RUNNING&&!r.done()&&i<4000){play(s,r,1);i+=1;}
+    int fast=f_to(f_abs(s.g.speed_of(0)),1000);int from=s.g.at_(0);bool touched=s.g.touches(n)>0;int still=-1;for(int k=0;k<240;k+=1){r.tick();if(s.moving()>1){still=-1;}else if(still<0){still=k;}}
+    t.that(touched&&s.g.why()==STOP_PUSHED&&fast>50&&still>=0&&still<=48,$"a post in the right hand's way: {why_of(s.g.why())}, and the left hand, going at {fast} mm/s, is still too in {still*1000/480} ms, after {f_to(f_abs(s.g.at_(0)-from),1000)} mm");
+    if(let key=s.g.key()){key.restart();for(int k=0;k<48;k+=1){for(int j=0;j<s.g.joints();j+=1){s.g.order(j,s.g.at_(j),0,-1);}s.g.tick();}bool second=false;if(let k=s.g.key()){k.restart();second=true;}t.that(s.g.why()==RUNNING&&!second,"one key starts both, and there is no second");}else{t.that(false,"no key");}
+    List<Contact> l=one(c4());Contact c=c4();c.hand=HAND_LEFT;c.at=700;l.push(c);match(planned_for(l,s.lim,480,2)){case Ready(q){t.that(false,$"both hands in one place: it was accepted, {q.length()} steps long");}case Refused(why){t.that(has_(why[0],"two hands would touch"),"both hands in one place is refused: "+why[0]);}}}
+// Both carriages told to go through each other as fast as they can, with every finger wild, again and again.
+void at_each_other(Tester t){World w=world(480);Limits l=limits_(1200);Guard g=guard_of_two(w,l,si(1,10),si(6,10));int near=1<<40;int fast=0;int stops=0;int seed=777;
+    if(let key=g.key()){key.restart();for(int i=0;i<960;i+=1){int way=1;if(i%480>=300){way=-1;}
+        for(int j=0;j<g.joints();j+=1){if(i%24==0){seed=(seed*1103515245+12345)%2147483648;g.order(j,l.lo(j)+(l.hi(j)-l.lo(j))*((seed/65536)%7)/6,0,-1);}else{g.order(j,g.angle_asked(j),g.speed_asked(j),-1);}}
+        g.order(0,g.at_(0)+way*mm(100),way*si(9,1),-1);g.order(JOINTS,g.at_(JOINTS)-way*mm(100),-way*si(9,1),-1);g.tick();fast=f_most(fast,f_to(f_abs(g.speed_of(0)),1000));
+        int last=0;int first=0;for(int k=0;k<2;k+=1){last=f_most(last,stands(g,FINGERS-1,k==1).aside);first=f_least(first,stands(g,FINGERS,k==1).aside);}near=f_least(near,between(g.at_(0),g.at_(JOINTS),last,first));
+        if(g.why()!=RUNNING){stops+=1;for(int k=0;k<48;k+=1){g.tick();}key.restart();}}}
+    t.that(near>=mm(120)&&near<mm(400)&&fast>200,$"two hands sent through each other at up to {fast} mm/s, every finger wild: no nearer than {f_to(near,10000)} tenths of a millimetre (they touch at 120), with {stops} stops");}
 void by_hand(Tester t,HandPlan p,Stage s){Player r=player(s.g,p,s.lim);play(s,r,0);play(s,r,240+960+75);int fast=s.moving();int from=s.g.at_(0);s.g.stop(STOP_ASKED);
     // The player goes on giving orders, as a program that has gone wrong might.
     int still=-1;for(int i=0;i<480;i+=1){r.tick();if(s.moving()>1){still=-1;}else if(still<0){still=i;}}int went=f_abs(s.g.at_(0)-from);
@@ -75,8 +93,10 @@ void pushed(Tester t,Wild d){Guard g=d.g;int j=middle_of(4);int lo=d.lim.lo(j);i
         int out=f_to(lo-g.at_(j),1000);key.restart();for(int k=0;k<240;k+=1){g.order(j,lo+si(1,10),0,-1);g.tick();}
         t.that(out>=50&&g.why()==RUNNING&&g.at_(j)>=lo,$"a finger pushed {out} thousandths of a radian past its range while stopped can be started again, and comes back in: {why_of(g.why())}");}
     else{t.that(false,"no key");}}
-int main(){List<Tainted> a=args(1,1,4);int part=-1;if(a.len()==1){if(let v=validate_int(a[0])){part=v;}}if(part<0||part>8){return 2;}Tester t=new Tester{passed:0,failed:0};
-    if(part==0){before_moving(t);pushed(t,wild(false));}else if(part==8){for(int i=0;i<2;i+=1){rogue(t,20261225+i*7919,wild(true));}}else if(part==5){for(int i=0;i<2;i+=1){rogue(t,20261225+i*7919,wild(false));}}
+int main(){List<Tainted> a=args(1,2,4);int part=-1;if(a.len()==1){if(let v=validate_int(a[0])){part=v;}}if(part<0||part>11){return 2;}Tester t=new Tester{passed:0,failed:0};
+    if(part==0){before_moving(t);pushed(t,wild(false));}else if(part==8){for(int i=0;i<2;i+=1){rogue(t,20261225+i*7919,wild(true));}}else if(part==10){at_each_other(t);}else if(part==9||part==11){match(planned_for(study_for_two(44),limits_(1200),480,2)){case Refused(why){t.that(false,why[0]);}case Ready(p){
+        if(part==9){plays(t,p,stage_for_two(480),study_for_two(44),"both hands, the left an octave lower");}else{one_stop(t,p,stage_for_two(480));}}}}
+    else if(part==5){for(int i=0;i<2;i+=1){rogue(t,20261225+i*7919,wild(false));}}
     else{match(planned(study(44),limits_(1200),480)){case Refused(why){t.that(false,why[0]);}case Ready(p){
-        if(part==1){plays(t,p,stage(480));}if(part==2){by_hand(t,p,stage(480));}if(part==3){silent(t,p,stage(480));}if(part==4){in_the_way(t,p,stage(480));}if(part==6){struck(t,p,stage(480));}if(part==7){memory(t,p,stage(480));}}}}
+        if(part==1){plays(t,p,stage(480),study(44),"bars 1 and 2 at 44 beats a minute");}if(part==2){by_hand(t,p,stage(480));}if(part==3){silent(t,p,stage(480));}if(part==4){in_the_way(t,p,stage(480));}if(part==6){struck(t,p,stage(480));}if(part==7){memory(t,p,stage(480));}}}}
     if(t.failed>0){return 1;}return 0;}
