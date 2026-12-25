@@ -86,7 +86,9 @@ struct Drawn_ { List<int> sum;List<int> w;List<int> stuff;List<int> tri;List<int
         for(int t=0;t<self.tri.len();t+=3){int a=self.tri[t];int b=self.tri[t+1];int c=self.tri[t+2];int lo=m_min(a,m_min(b,c));int hi=m_max(a,m_max(b,c));int mid=a+b+c-lo-hi;int two=lo*200000+mid;if(seen.find(two,hi)>=0){continue;}seen.put(two,hi,1);
             for(int e=0;e<3;e+=1){int i=self.tri[t+e];if(to[i]<0){to[i]=k.rgb.len();self.one_into(k,i);}k.tri.push(to[i]);}}}
     void one_into(Pack k,int i){int q=i*10;List<int> s=self.sum;int n=m_max(s[q+9],1);for(int j=0;j<3;j+=1){k.pos.push(near_unit_(s[q+j],n*8));}k.face_.push(small_way(oct_of(s[q+3],s[q+4],s[q+5])));k.rgb.push(((s[q+6]/n)<<16)|((s[q+7]/n)<<8)|(s[q+8]/n));k.stuff.push(self.stuff[i]);
-        int one=0;int two=0;int most=-1;int next=0;for(int b=0;b<PAGE_BONES;b+=1){int v=self.w[i*PAGE_BONES+b];if(v>most){two=one;next=most;one=b;most=v;}else if(v>next){two=b;next=v;}}if(next<=0){next=0;two=one;}k.bone.push(one|(two<<8)|((next*255/m_max(next+most,1))<<16));}
+        // The three bones it follows most, the least of them less by what a fourth would have had, so that nothing jumps where one takes another's place.
+        List<int> who=new List<int>(4,0);List<int> much=new List<int>(4,0);for(int b=0;b<PAGE_BONES;b+=1){int v=self.w[i*PAGE_BONES+b];int j=3;if(v<=much[3]){continue;}while(j>0&&v>much[j-1]){much[j]=much[j-1];who[j]=who[j-1];j-=1;}much[j]=v;who[j]=b;}
+        int all=m_max(much[0]+much[1]+much[2]-much[3]*3,1);int second=(much[1]-much[3])*255/all;int third=(much[2]-much[3])*255/all;k.bone.push(who[0]|((who[2]&7)<<5)|(who[1]<<8)|((who[2]>>3)<<13)|(second<<16)|(third<<24));}
 }
 int near_unit_(int v,int n){int h=n/2;if(v<0){return -((h-v)/n);}return (v+h)/n;}
 Drawn_ drawn_together_(){return new Drawn_{sum:new List<int>(),w:new List<int>(),stuff:new List<int>(),tri:new List<int>(),slot:new List<int>(1<<20,-1),key:new List<int>(),n:0};}
@@ -102,14 +104,20 @@ bool on_arm_(List<int> w,int o){return w[o+3]+w[o+4]+w[o+5]+w[o+6]+w[o+17]+w[o+1
 List<int> cloth_eased_(List<int> w,List<int> tri,int n){for(int turn=0;turn<7;turn+=1){List<int> o=new List<int>(n*PAGE_BONES,0);List<int> many=new List<int>(n,0);
         for(int t=0;t<tri.len();t+=3){for(int e=0;e<3;e+=1){int a=tri[t+e];int b=tri[t+(e+1)%3];many[a]=many[a]+1;many[b]=many[b]+1;for(int k=0;k<PAGE_BONES;k+=1){int u=w[a*PAGE_BONES+k];int v=w[b*PAGE_BONES+k];if(u>0){o[b*PAGE_BONES+k]=o[b*PAGE_BONES+k]+u;}if(v>0){o[a*PAGE_BONES+k]=o[a*PAGE_BONES+k]+v;}}}}
         for(int i=0;i<n;i+=1){int sum=0;int most=0;for(int k=0;k<PAGE_BONES;k+=1){int q=i*PAGE_BONES+k;int v=w[q];if(many[i]>0){v=(v+o[q]/many[i])/2;}w[q]=v;sum+=v;if(v>w[i*PAGE_BONES+most]){most=k;}}w[i*PAGE_BONES+most]=w[i*PAGE_BONES+most]+1024-sum;}}return w;}
+// The side of a shirt goes with the chest and not with the arm above it. In the rest pose the arms are held out: what is below the shoulder and further from the arm than a sleeve is wide was
+// only nearest to it.
+void off_the_arms_(Rig r,List<int> pos,List<int> w,int tall){int per=PER_MM*tall/1750;for(int v=0;v<pos.len()/3;v+=1){P3 p=p3(pos[v*3],pos[v*3+1],pos[v*3+2]);int o=v*PAGE_BONES;for(int s=0;s<2;s+=1){P3 a=r.upper[s].o;if(p.y>a.y){continue;}
+            P3 d=less(p,a);int t=dot_(d,one_long(less(r.fore[s].o,a)));int far=m_isqrt(m_max(dot_3_(d)-t*t,0));int away=m_clamp((far-80*per)*1024/(45*per),0,1024);int near=m_clamp((90*per-t)*1024/(70*per),0,1024)*m_clamp((a.y-p.y-45*per)*1024/(45*per),0,1024)/1024;int by=m_max(away,near);
+            for(int k=0;k<4;k+=1){int b=15+s;if(k==1){b=3+2*s;}if(k==2){b=17+s;}if(k==3){b=4+2*s;}int m=w[o+b]*by/1024;w[o+b]=w[o+b]-m;w[o+1]=w[o+1]+m;}}}}
+int dot_3_(P3 d){return d.x*d.x+d.y*d.y+d.z*d.z;}
 // The whole of somebody but what they carry.
 export Pack bodied(Laid_ q,int how){Drawn_ d=drawn_together_();Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};int face=-1;int hairs=0;bool camo=q.who.who<5;
     for(int i=0;i<q.w.l.len();i+=1){Borne_ e=q.w.l[i];Carved f=e.f;int n=f.pos.len()/3;if(n==0||f.parts.len()==0){continue;}int matter=f.parts[0].matter;Carved c=e.carried(q.moves);if(matter==OF_SKIN&&face<0){face=i;}if(matter==OF_SOCK){continue;}
         List<int> w=new List<int>(n*PAGE_BONES,0);for(int v=0;v<n;v+=1){for(int j=0;j<4;j+=1){if(e.share[v*4+j]>0){shared_out_(w,v*PAGE_BONES,e.bone[v*4+j],e.share[v*4+j]);}}}
-        if(matter==OF_CLOTH){w=cloth_eased_(w,f.tri,n);}
+        bool shirt=false;if(matter==OF_CLOTH){for(int v=0;v<n;v+=1){if(f.pos[v*3+1]>q.w.rest.chest.o.y){shirt=true;}}if(shirt){off_the_arms_(q.w.rest,f.pos,w,q.a.b.tall);}w=cloth_eased_(w,f.tri,n);}
         if(matter==OF_HAIR){hairs+=1;if(how==0){strands_(q,d,f,c,w,hairs==1&&q.a.cut!=SHAVED);}continue;}
         List<int> to=new List<int>(n,-1);List<int> kind=new List<int>(n,0);for(int t=0;t<f.of_.len();t+=1){for(int j=0;j<3;j+=1){kind[f.tri[t*3+j]]=f.of_[t];}}
-        for(int v=0;v<n;v+=1){int o=v*3;if(how==2&&(piece_is_head_(i,face)||!on_arm_(w,v*PAGE_BONES))){continue;}P3 p=q.settle(turned_(p3(c.pos[o],c.pos[o+1],c.pos[o+2])),w,v*PAGE_BONES);if((matter==OF_SKIN&&i!=face&&hidden_(p))||(matter==OF_CLOTH&&p.y>1458*PER_MM&&m_abs(p.z)<82*PER_MM)){continue;}P3 m=turned_(p3(c.nor[o],c.nor[o+1],c.nor[o+2]));Stock_ s=f.parts[kind[v]];
+        for(int v=0;v<n;v+=1){int o=v*3;if(how==2&&(piece_is_head_(i,face)||!on_arm_(w,v*PAGE_BONES))){continue;}P3 p=q.settle(turned_(p3(c.pos[o],c.pos[o+1],c.pos[o+2])),w,v*PAGE_BONES);if((matter==OF_SKIN&&i!=face&&hidden_(p))||(matter==OF_CLOTH&&p.y>1458*PER_MM&&m_abs(p.z)<82*PER_MM)){continue;}P3 m=turned_(p3(c.nor[o],c.nor[o+1],c.nor[o+2]));if(shirt&&p.y<1000*PER_MM&&m_abs(p.z)<200*PER_MM){p=along_by(p,one_long(p3(m.x,0,m.z)),m_clamp((1000*PER_MM-p.y)/5,0,9*PER_MM));}Stock_ s=f.parts[kind[v]];
             seen_as(q.paints,k,s,f.grain[o],f.grain[o+1],f.grain[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],40,true);int stuff=IS_CLOTH;if(matter==OF_CLOTH&&camo){stuff=IS_CAMO;}if(matter==OF_SKIN){stuff=IS_SKIN;}if(matter==OF_EYEBALL||matter==OF_TOOTH){stuff=IS_EYE;}if(matter==OF_RUBBER||matter==OF_PLAIN){stuff=IS_BOOT;}
             // A shirt under the shirt, as high as the root of the neck and lower in front; and no pale laces.
             int own=i;int red=q.light(k.r);int green=q.light(k.g);int blue=q.light(k.b);if(matter==OF_SKIN&&p.y>1200*PER_MM&&p.y<1455*PER_MM+p.x/3){own=i+50;stuff=IS_CLOTH;red=46;green=48;blue=40;}if(stuff==IS_BOOT&&red>150){red=62;green=54;blue=44;}
