@@ -29,10 +29,12 @@ export struct Working { int softer;int rubs;int rust;bool salt;int wood;int bolt
     int worth(int swing){if(self.softer==Q_ONE||swing<=0){return swing;}return up(lg(swing)+lg(q_clamp(self.softer,Q_ONE/100,q_int(100))));}          // a metal that tires sooner than iron: the swing on iron that would do as much. 1 unless told; see bronze.cap
     // So many waves alike, a count and not a real.
     int past_rub(int load){int h=q_clamp(self.rubs,0,q_int(1000000));if(load>0){return q_max(load-h,0);}return q_min(load+h,0);}
-    void waves(int many,int most_,int least_){if(many<=0){return;}int greatest=self.past_rub(q_clamp(most_,-FULL/4,FULL/4));int least=self.past_rub(q_clamp(least_,-FULL/4,FULL/4));int n=lg(q_int(q_min(many,1000000000)))+MILLION;int a=wood_gives(greatest,least);if(a<FULL){self.wood=q_min(self.wood+q_min(up(n-lg(a)),FULL/4),FULL/4);}int b=bolt_rusty(self.worth(q_max(greatest,-FULL/2)-q_min(least,FULL/2)),self.rust,self.salt);if(b<FULL){self.bolt=q_min(self.bolt+q_min(up(n-lg(b)),FULL/4),FULL/4);}}
+    // So many pushes alike, by the logarithm of a million times their number, each after the rub has had its part.
+    void takes(int n,int greatest,int least){int a=wood_gives(greatest,least);if(a<FULL){self.wood=q_min(self.wood+q_min(up(n-lg(a)),FULL/4),FULL/4);}int b=bolt_rusty(self.worth(q_max(greatest,-FULL/2)-q_min(least,FULL/2)),self.rust,self.salt);if(b<FULL){self.bolt=q_min(self.bolt+q_min(up(n-lg(b)),FULL/4),FULL/4);}}
+    void waves(int many,int most_,int least_){if(many>0){self.takes(lg(q_int(q_min(many,1000000000)))+MILLION,self.past_rub(q_clamp(most_,-FULL/4,FULL/4)),self.past_rub(q_clamp(least_,-FULL/4,FULL/4)));}}
     // So many waves of every size, each way alike: few great and many small, falling away evenly on a logarithm, as rules for ships take them; worst is the one met once in 100 million. In forty steps.
-    void sea(int many,int worst){int m=q_min(many,1000000000);int w=q_clamp(worst,0,q_int(1000));if(m<=0||w<=0){return;}int n=lg(q_int(m))+MILLION;for(int i=1;i<=40;i+=1){int l=n+sea_part(i);int top=self.past_rub(w/80*(2*i-1));
-        if(top>0){int a=wood_gives(top,-top);if(a<FULL){self.wood=q_min(self.wood+q_min(up(l-lg(a)),FULL/4),FULL/4);}int b=bolt_rusty(self.worth(2*top),self.rust,self.salt);if(b<FULL){self.bolt=q_min(self.bolt+q_min(up(l-lg(b)),FULL/4),FULL/4);}}}}
+    void sea(int many,int worst){int m=q_min(many,1000000000);int w=q_clamp(worst,0,q_int(1000));if(m<=0||w<=0){return;}int n=lg(q_int(m))+MILLION;for(int i=1;i<=40;i+=1){int top=self.past_rub(w/80*(2*i-1));
+        if(top>0){self.takes(n+sea_part(i),top,-top);}}}
     int used(){return (self.wood+self.bolt)/1000000;}                          // Miner's rule: shares add up. It fails at 1
 }
 export Working new_working(){return new Working{softer:Q_ONE,rubs:0,rust:0,salt:false,wood:0,bolt:0};}

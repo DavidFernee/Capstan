@@ -1204,9 +1204,44 @@ A `Play` says how far a plank slides each way before its bolt takes hold, for th
 - **How much rests on guesses.** With half as much wood crushed, with half the friction, or with a peg a third as stiff, clenching every year still beats leaving the same joint alone in every row but one, where both last over 100 years. Whether crushing alone is better or worse than a bolt always tight is not settled: it goes either way.
 - **Checks, neither used to set it.** By this, a bolt loaded with all that it bears crushes each hole by 4.2% of its thickness; tests [define that load](https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr190/chapter_08.pdf) by 5%. [Another test](https://api.repository.cam.ac.uk/server/api/core/bitstreams/f676e821-6379-4ed9-a3f7-787da4522ee8/content) at the same university found 0.13 mm each way where this has 0.2.
 - **ASSUMED:** the crushing goes in proportion to the load and to the bolt's thickness, and is the same in jarrah as in softwood; both timbers' holes give alike; holes stay steady for the millions of waves of a ship's life, where the tests stopped at 1,000; all the rust is washed out, or none.
-- **Left out:** the peg's own hole crushing, which would send some load back to the bolt; a loose bolt knocking, which strikes harder than a steady push; the crushed wood being stiffer when pushed again; wood softened by rot or lye.
+- **Left out:** the peg's own hole crushing, which would send some load back to the bolt; a loose bolt knocking (stage 4zi has it, for a bolt alone); the crushed wood being stiffer when pushed again; wood softened by rot or lye.
 - **Second hand:** the tests were seen only in search extracts and summaries.
 - The first column differs a little from stage 4zc, which has each year's waves all at once; here they come every 30 days.
+- **Not for deciding how to fasten a real ship.**
+
+## Stage 4zi: a loose bolt knocked (`lib/knock.cap`)
+
+Each time a wave turns, a loose plank slides across the play, gathers speed and strikes the bolt. `knocks` is how hard, in newtons, and `sea_knocking` puts the blows into a `Working` along with the waves themselves. It is mechanics alone, with nothing fitted.
+
+**The blow on a 20 mm iron bolt in jarrah,** 0.8 mm loose each way, newtons:
+
+| The wave's own push | 4 kg slides | 40 kg | 400 kg |
+|---|---|---|---|
+| 300 | 840 | 1,240 | 1,840 |
+| 1,000 | 1,260 | 1,870 | 2,800 |
+| 3,000 | 1,840 | 2,750 | 4,130 |
+| 6,000 | 2,340 | 3,510 | 5,310 |
+| 13,713 | 3,130 | 4,720 | 7,220 |
+
+**Years until that bolt fails,** with no peg beside it, Melbourne, at sea a third of the year. It grows loose as stage 4zh has it, its rust washed out, and 40 kg slides:
+
+| Worst wave, kN | No blows | Blows half as hard | Blows in full | Clenched every year: no blows | half as hard | in full |
+|---|---|---|---|---|---|---|
+| Dry: 4.6 | over 100 | 89 | 32 | over 100 | over 100 | over 100 |
+| 9.1 | 22 | 21 | 10 | over 100 | over 100 | 46 |
+| 13.7 | 8 | 8 | 3 | 49 | 34 | 9 |
+| Leaking: 4.6 | 39 | 17 | 7 | 62 | 55 | 43 |
+| 9.1 | 11 | 8 | 3 | 42 | 33 | 18 |
+| 13.7 | 4 | 3 | 2 | 33 | 17 | 3 |
+
+- **Small waves are the ones that knock.** A great wave's blow is less than its own push, but a slight one's can be several times it, and there are millions of those. So a loose bolt wears out even in a light sea that would never hurt a tight one.
+- **Clenching silences the small waves,** for they do not beat the rub. It lasts longer than leaving the joint alone in every row here.
+- **Take the full blow as the worst case.** Nothing here softens it: not tar, nor water squeezed from the gap, nor crushed wood, nor the plank's bending; and every wave is taken to turn right over, small ones as slowly as great. With 400 kg sliding the bolts would mostly fail within four years, sooner than seems likely of real ships.
+- **How much rests on guesses.** Bolts in tests were a third to a quarter as stiff as the rule used here (stage 4v), and a third as stiff gives nearly the same as blows half as hard. With 4 kg sliding, about the plank between two bolts, a dry bolt in the 9.1 kN row lasts 18 years, and with 400 kg, 3.
+- **Small swings tiring the bolt at all is ASSUMED,** as in stage 4w: one dowel in tests was still whole after 7 million light loads. If slight blows do no harm, this is too gloomy.
+- **Checked** against the same motion worked step by step in Python, 36 cases: within 3.2%, and mostly within 1%. The steps were worked for 7.2 seconds between crests and the library has 7.17.
+- **Never compared with a real joint.** No test of a loose timber joint knocked by slow waves was found.
+- **Not for a bolt with a peg beside it:** the peg holds the plank as it crosses. That is one thing in favour of using both.
 - **Not for deciding how to fasten a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration

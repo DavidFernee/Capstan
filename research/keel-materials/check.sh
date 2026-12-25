@@ -142,6 +142,10 @@ make_ play_checks $MORE $PROOF "$N/programs/play_checks.cap"
 "$N/build/play_checks" || bad=1
 short=$(bytes play_checks short); long=$(bytes play_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a bolt met by 1,000 waves and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 waves allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ knock_checks $MORE $PROOF "$N/programs/knock_checks.cap"
+"$N/build/knock_checks" || bad=1
+short=$(bytes knock_checks short); long=$(bytes knock_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a bolt knocked through 1,000 seas and 50,000: the same $short bytes allocated"; else echo "FAIL: 1,000 seas allocate '$short' bytes and 50,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
