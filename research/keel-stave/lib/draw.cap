@@ -63,6 +63,10 @@ export void draw_stave(Score q,Dance d){
         int beat=f.at%(PART*beats);println($"<text x='{x}' y='{floor-5*GAP-22}' font-size='11' text-anchor='middle' fill='#111' stroke='none'>{beat/PART+1}{part_name(beat%PART)}</text>");
         for(int s=0;s<2;s+=1){
             Arm a=f.arm[s];
+            // The hand itself, beside its sign: a hook up for a wrist bent back, down for one bent in, and a small wave for a tremble.
+            int hx=x-over(s,a.hand.across)+sided(1-s)*-9;int hy=floor-a.hand.up*GAP/10;bool new_=first||a.wrist!=b.arm[s].wrist||a.trembles!=b.arm[s].trembles||!same_sign(a.hand,b.arm[s].hand);
+            if(new_&&a.wrist!=0){int to=-6;if(a.wrist<0){to=6;}line_(hx-3,hy,hx+1,hy,11);line_(hx+1,hy,hx+4,hy+to,11);}
+            if(new_&&a.trembles){println($"<path d='M{hx-6} {hy-9}q2 -4 4 0t4 0t4 0' stroke-width='1.0'/>");}
             if(first||!same_sign(a.hand,b.arm[s].hand)||!same_bend(a.bend,b.arm[s].bend)){
                 if(!first){path_of(d,d.key_ms(i-1),d.key_ms(i),s,true,x,floor);}
                 int ax=x-over(s,a.hand.across);int ay=floor-a.hand.up*GAP/10;sign_at(a.hand.depth,false,ax,ay);if(a.hand.across<0){line_(ax-4,ay+5,ax+4,ay-5,8);}if(a.hand.up<20){line_(ax-4,ay-4,ax+4,ay+4,8);}

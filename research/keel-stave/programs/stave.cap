@@ -8,7 +8,7 @@ const int MOST_LINES=4096;const int MOST_MOMENTS=60000;
 void told(List<Fault> l){for(int i=0;i<l.len();i+=1){println($"line {l[i].line}: "+l[i].why);}}
 int back(List<Tainted> l){
     Film f=new Film{l:new List<Moment>()};int last=-1;
-    for(int i=1;i<l.len();i+=1){if(let m=moment_of(l[i])){if(m.ms<=last){println($"line {i+1}: this is not later than the line before it");return 1;}last=m.ms;f.l.push(m);}else{println($"line {i+1}: this is not a line of a movement file");return 1;}}
+    for(int i=0;i<l.len();i+=1){if(starts(l[i],"#")||(i==0&&starts(l[i],"rate "))){continue;}if(let m=moment_of(l[i])){if(m.ms<=last){println($"line {i+1}: this is not later than the line before it");return 1;}last=m.ms;f.l.push(m);}else{println($"line {i+1}: this is not a line of a movement file");return 1;}}
     if(f.l.len()==0){println("there is no movement here");return 1;}
     write_back("Written down from movement",f,4,60);return 0;
 }

@@ -18,6 +18,11 @@ string hand_back(int s,V u,V f){
     if(between(u,f)<120){V b=sub(hand,joint);return sign_name(s,hand,SHOULDER,bone_depth(b,ARM));}
     return sign_name(s,hand,SHOULDER,depth_name(hand.z,2500))+" bend "+sign_name(s,elbow,SHOULDER,bone_depth(a,UPPER));
 }
+// The bend of a wrist, where it is more than a hand at rest or a tremble has.
+string wrist_back(Side q){
+    int a=900-w_arccos(w_clamp(dot(q.fore,q.palm),-UNIT,UNIT));if(w_abs(a+95)<140){return "";}
+    if(a>0){return $" wrist back {w_clamp(near_(a,10),1,70)}";}return $" wrist in {w_clamp(near_(-a,10),1,80)}";
+}
 string leg_back(int s,V t,V f){
     V joint=v(sided(s)*HIP_OUT,0,0);V a=along(t,THIGH);V knee=add(joint,a);V tip=add(knee,along(f,SHIN+POINT));
     if(between(t,f)<120){return sign_name(s,tip,HIP,bone_depth(sub(tip,joint),LEG+POINT));}
@@ -65,7 +70,7 @@ export string written(Moment m,Moment? before){
         string t=who+foot_name(q.contact)+" "+depth_name(by,0)+" "+across_name(s,p.x);if(by!=0){t+=$" by {w_clamp(w_abs(by),1,24)}";}
         if(bent){V k=to.in_(sub(knee[s],mid));V a=sub(k,p);string d=depth_name(k.z-p.z,0);if(w_abs(k.z-p.z)<5000){d="level";}l.push(t+" bend "+sign_name(s,v(k.x,knee[s].y,a.z),0,d));}else{l.push(t);}
     }
-    for(int s=0;s<2;s+=1){Side q=m.side(s);string who="lh ";if(s==1){who="rh ";}l.push(who+hand_back(s,ch.in_(q.upper),ch.in_(q.fore)));}
+    for(int s=0;s<2;s+=1){Side q=m.side(s);string who="lh ";if(s==1){who="rh ";}l.push(who+hand_back(s,ch.in_(q.upper),ch.in_(q.fore))+wrist_back(q));}
     // What a high leg does to the hips by itself is not written.
     List<int> own=new List<int>(9,0);for(int s=0;s<2;s+=1){if(m.side(s).contact==0){carried(own,s,to.in_(m.side(s).thigh));}}
     int over_=((m.turn[0]-face+1800)%3600+3600)%3600-1800;

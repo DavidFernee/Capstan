@@ -10,7 +10,8 @@
 // Between positions each quantity goes at the slope of its neighbours and never past either end (F. N. Fritsch and J. Butland's
 // rule, 1984). So a limb that is held stays still, one that goes on does not stop at each beat, and nothing overshoots into
 // a place that was never checked.
-const int NUMBERS=91;                                                          // in a key: 3 hips, 9 turns, 26 for the arms, 26 a leg, and the facing last
+const int NUMBERS=93;                                                          // in a key: 3 hips, 9 turns, 26 for the arms, 26 a leg, how much each hand trembles, and the facing last
+const int TREMBLES=90;const int SHAKE=110;const int EACH=200;                  // a trembling hand goes 11 degrees either way, five times a second. By eye.
 struct Key { int ms;int line;List<int> n;List<int> warp;List<Footing> on;List<bool> bears;bool up;bool knees; }
 export struct Side { V upper;V fore;V hand;V palm;V thigh;V shin;V foot;V toes;V knee;int curl;int contact;V at;bool kneels; }
 export struct Moment { int ms;V hips;List<int> turn;Side left;Side right;V chest;
@@ -42,7 +43,7 @@ Key key_of(Posed p,Frame f,int ms,V middle){
     put3(n,0,add(middle,to.out_(p.hips)));for(int i=0;i<9;i+=1){int add_=0;if(i%3==0){add_=f.facing;}n[3+i]=p.turn[i]+add_;}
     List<Footing> on=new List<Footing>();List<bool> bears=new List<bool>();
     for(int s=0;s<2;s+=1){
-        Held a=p.arm(s);int o=ARMS+s*13;put3(n,o,a.upper);put3(n,o+3,a.fore);put3(n,o+6,a.hand);put3(n,o+9,a.palm);n[o+12]=a.curl;
+        Held a=p.arm(s);int o=ARMS+s*13;put3(n,o,a.upper);put3(n,o+3,a.fore);put3(n,o+6,a.hand);put3(n,o+9,a.palm);n[o+12]=a.curl;if(a.trembles){n[TREMBLES+s]=1000;}
         Stood l=p.leg(s);o=LEGS+s*26;V hang=l.ankle;put3(n,o+3,along(l.foot,-POINT));if(l.on.floor()){put3(n,o,add(middle,to.out_(l.at)));put3(n,o+3,sub(l.ankle,l.at));hang=add(sub(sub(l.ankle,p.hips),pel.out_(v(sided(s)*HIP_OUT,0,0))),v(sided(s)*HIP_OUT,0,0));}
         put3(n,o+6,hang);n[o+9]=knee_turn(s,l.pole,way(hang_from(s,hang)));put3(n,o+12,l.foot);if(l.on.is(demi())){n[o+15]=600;}
         V from=v(sided(s)*HIP_OUT,0,0);Folded b=folded(from,hang,l.pole);put3(n,o+18,shin_frame(b.shin,knee_at(s,n[o+9],way(sub(hang,from)))).in_(l.foot));
@@ -114,8 +115,10 @@ Moment moment(List<Key> k,List<int> how,int ms,int tall){
     List<Side> l=new List<Side>();
     for(int s=0;s<2;s+=1){
         int o=ARMS+s*13;V hip=add(hips,pel.out_(v(sided(s)*HIP_OUT,0,0)));V pole=to.out_(knee_at(s,n[LEGS+s*26+9],to.in_(way(sub(ankle[s],hip)))));Folded b=folded(hip,ankle[s],pole);V knee=add(hip,along(b.thigh,THIGH));
-        V hand=way(get3(n,o+6));int up=n[LEGS+s*26+15];V top=way(square_to(sub(along(pole,UNIT/2),b.shin),foot[s]));V toes=foot[s];if(up>0){toes=way(mixed(foot[s],w_cos(up),top,w_sin(up)));}
-        l.push(new Side{upper:ch.out_(way(get3(n,o))),fore:ch.out_(way(get3(n,o+3))),hand:ch.out_(hand),palm:ch.out_(way(square_to(get3(n,o+9),hand))),
+        V hand=way(get3(n,o+6));V palm=way(square_to(get3(n,o+9),hand));int up=n[LEGS+s*26+15];V top=way(square_to(sub(along(pole,UNIT/2),b.shin),foot[s]));V toes=foot[s];if(up>0){toes=way(mixed(foot[s],w_cos(up),top,w_sin(up)));}
+        // The two hands are a quarter of a tremble apart, so that they are not one machine.
+        int by=w_sin((ms+s*EACH/4)%EACH*3600/EACH)*SHAKE/UNIT*n[TREMBLES+s]/1000;if(by!=0){V was=hand;hand=way(mixed(was,w_cos(by),palm,w_sin(by)));palm=way(mixed(palm,w_cos(by),was,-w_sin(by)));}
+        l.push(new Side{upper:ch.out_(way(get3(n,o))),fore:ch.out_(way(get3(n,o+3))),hand:ch.out_(hand),palm:ch.out_(palm),
             thigh:b.thigh,shin:b.shin,foot:foot[s],toes:toes,knee:way(square_to(pole,b.thigh)),curl:n[o+12],contact:contact[s],at:at[s],kneels:knee.y<4200&&(k[i].on[s].knee()||k[next].on[s].knee())});
     }
     V chest=add(add(hips,pel.out_(v(0,WAIST_UP,0))),ch.out_(v(0,CHEST_UP,0)));

@@ -23,7 +23,7 @@ export int body_height(int up){
 List<int> stops(){List<int> l=new List<int>();l.push(0);l.push(28500);l.push(61000);l.push(SHOULDER);l.push(TALL);l.push(120500);return l;}
 // And back: the nearest tenth of a space.
 export int stave_height(int y){List<int> l=stops();int k=0;while(k<4&&y>l[k+1]){k+=1;}int d=l[k+1]-l[k];int n=(y-l[k])*20/d;if(n>=0){n=(n+1)/2;}else{n=(n-1)/2;}return k*10+n;}
-export struct Held { V upper;V fore;V hand;V palm;int curl; }                  // ways, as the chest faces
+export struct Held { V upper;V fore;V hand;V palm;int curl;bool trembles; }                  // ways, as the chest faces
 export struct Stood { Footing on;bool bears;V at;V ankle;V pole;V foot; }      // at: the point on the floor. ankle: from the middle of the floor, or of the hips for a leg in the air
 export struct Posed { V hips;List<int> turn;Held left;Held right;Stood lead;Stood follow;bool knees;bool up;
     Held arm(int s){if(s==0){return self.left;}return self.right;}
@@ -74,8 +74,9 @@ Held arm_of(Doubt o,int s,Arm a){
         // By eye: an arm goes some 60 degrees back when it hangs, and 30 when it is lifted to the side.
         if(u.z<-57000||(u.y>-20000&&u.z<-33000)){o.no("the "+which(s)+" shoulder does not let the arm go that far behind");}
     }
-    V palm=way(square_to(way(in_),f));V fingers=way(add(f,along(palm,UNIT/6)));
-    return new Held{upper:u,fore:f,hand:fingers,palm:way(square_to(palm,fingers)),curl:curl};
+    V palm=way(square_to(way(in_),f));V fingers=way(add(f,along(palm,UNIT/6)));    // a hand at rest hangs a little in
+    if(a.wrist!=0){fingers=way(mixed(f,w_cos(a.wrist),palm,-w_sin(a.wrist)));palm=mixed(palm,w_cos(a.wrist),f,w_sin(a.wrist));}
+    return new Held{upper:u,fore:f,hand:fingers,palm:way(square_to(palm,fingers)),curl:curl,trembles:a.trembles};
 }
 // Which way a knee faces when its leg points along d: turned out, and carried round with the leg.
 export V knee_way(int s,int turnout,V d){return way(square_to(swung(v(sided(s)*w_sin(turnout),0,w_cos(turnout)),d),d));}
