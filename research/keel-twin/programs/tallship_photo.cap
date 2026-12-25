@@ -1,0 +1,27 @@
+// Tall ship replicas: the figures, or a picture.
+//   tallship_photo SHIP                                      what is printed, supposed, worked out and missing
+//   tallship_photo SHIP VIEW                                 ship.png, quickly
+//   tallship_photo SHIP VIEW SAMPLES STRIP STRIPS            photo0.png ..., by following light; join puts them together
+int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+Lens seen_from(Tallship q,int view,int w,int h){int l=q.shape.stem_to_post;
+    if(view==1){return lens(p3(l*160/100,l*22/100,-l*130/100),p3(l*2/100,l*33/100,0),470,w,h);}
+    if(view==2){return lens(p3(-l*62/100,l*17/100,-l*70/100),p3(-l*8/100,l*12/100,0),520,w,h);}
+    if(view==3){return lens(p3(0,l*20/100,-l*260/100),p3(0,l*36/100,0),420,w,h);}
+    if(view==4){return lens(p3(l*30/100,l*62/100,-l*70/100),p3(-l*2/100,l*8/100,0),560,w,h);}
+    int high=highest(q);return lens(p3(-high*15/10,high*16/100,-high*18/10),p3(-l*8/100,high*47/100,0),470,w,h);}
+int highest(Tallship q){int t=0;for(int i=0;i<q.masts.len();i+=1){t=m_max(t,m_max(q.masts[i].top,q.masts[i].gallant));}return t;}
+int main(){
+    List<Tainted> a=args(5,8,40);if(a.len()<1){return 2;}int which=count_(a[0],TALLSHIPS-1);if(which<0){return 2;}Tallship q=tallship(which);
+    match(lines_of(q)){case Refused_lines(why){println(q.name+": "+why);return 1;}case Drawn(h,full,litres_){
+        if(a.len()==1){told(q,h,full,litres_);return 0;}
+        match(form_for(millimetres(h.post[4]-h.stem[4]),millimetres(q.shape.beam),millimetres(q.shape.draught),q.mass.said(),wooden())){case No_such_hull(_cb,why){println(why);return 1;}case Hull(f,_cb){
+        if(let clock=host_clock()){if(let dir=host_start_directory("write,create")){int view=count_(a[1],9);if(view<0){return 2;}
+            int t0=clock_now_ms(clock);Vessel v=drawn(q,h);Stick m=q.masts[1];if(which==0){three_bands(v.cloth,mast_top(m,m.top+100),2600,1500,0xD9601C,0xE8E4DA,0x1E3E78);three_bands(v.cloth,p3(h.stern+300,7600,0),2400,1500,0xD9601C,0xE8E4DA,0x1E3E78);tube(v.rig,TIMBER,q.dress.spar,p3(h.stern-60,4800,0),p3(h.stern+320,7800,0),45,30,10,true);}
+            List<Soup> l=v.parts();tip(l,90,520);if(let s=scene(l)){int t1=clock_now_ms(clock);
+                if(a.len()==2){Studio st=studio(s,fair());if(!png_write(dir,"ship.png",st.take(seen_from(q,view,1200,860),new Wake{f:f,speed:2600}))){return 4;}println($"{q.name}: {s.tri.len()/3} triangles, built in {t1-t0} ms, picture in {clock_now_ms(clock)-t1} ms");return 0;}
+                if(a.len()!=5){return 2;}int n=count_(a[2],1024);int strip=count_(a[3],7);int of_=count_(a[4],8);if(n<1||strip<0||of_<1){return 2;}
+                Eye e=eye(s,f,2600,heaven(p_unit(p3(-9500,6400,-9000)),330,330),sea(800,900));Lens z=seen_from(q,view,1200,860);int from=860*strip/of_;int to=860*(strip+1)/of_;int ex=e.meter(z);Pixmap p=e.develop(z,e.gather(z,n,from,to),ex,from);println($"{q.name}: rows {from} to {to} at {n} samples in {clock_now_ms(clock)-t1} ms");
+                bool ok=false;if(strip==0){ok=png_write(dir,"photo0.png",p);}if(strip==1){ok=png_write(dir,"photo1.png",p);}if(strip==2){ok=png_write(dir,"photo2.png",p);}if(strip==3){ok=png_write(dir,"photo3.png",p);}if(!ok){return 4;}return 0;}
+            println("no scene");return 3;}}}}
+    }}return 1;
+}

@@ -1,0 +1,71 @@
+// Digital twins: sail/tallship. A wooden sailing ship as data: printed figures, timbers, masts, sails and decks. Nothing here belongs to
+// one ship; each ship is one function in tallships/ that fills in a Tallship.
+//
+// Every printed figure says who printed it (Published); what nobody prints is Assumed, with its reason. A timber is named by the
+// record keel-materials holds for it: no strength or weight of a material is written down here.
+export struct Stick { int x;int step;int hounds;int top;int gallant;int r;int rake;int shrouds;bool pole; }     // a mast: mm; step below water is negative; pole: one stick, no topmast; gallant: head of the third piece, or nought
+export enum Sailplan { Square(int mast_,int yard,int half,int head,int foot_half,int foot), Lateen(int mast_,int low_x,int low_y,int high_x,int high_y,int clew_x,int clew_y), Sprit(int out_,int half,int drop), Stay(int from,int top,int tack_x,int tack_y,int clew_x,int clew_y), Gaff(int mast_,int throat,int gaff,int rise,int foot,int boom) }
+// Square: yard height, half its length, half the head of the sail, half its foot, height of the foot.
+// Sprit: distance out along the bowsprit, half the yard, how far the sail hangs. Stay: a triangle set on a stay from mast `from` at height top.
+export struct Floor { int from;int to;int up_from;int up_to; }         // a deck, by its two ends
+export struct Castle { int from;int to;int high_from;int high_to;int lean;int rgb; }      // sides carried up above the rail; lean: permille inwards
+export struct Built { int planking_low;int planking_high;int frame_wide;int frame_deep;int frame_space;int deck;
+    Stuff bottom;Stuff topsides;Stuff frames;Stuff decking;Stuff spars;Stuff rope;Stuff cloth; }
+export struct Dress { int low;int side;int upper;int band;int wale;int inside_;int deck;int spar;int cloth; }
+export struct Tallship {
+    string name;string launched;string home;Moulds shape;Published<Mass> mass;List<Published<Length>> printed;Published<Area>? sail_area;string rig;                        // overall: the printed length it is held to, 0 if none
+    Built built;Dress dress;List<Stick> masts;int overall;int bowsprit;int steeve;int beak;List<Sailplan> sails;List<Floor> floors;List<Castle> castles;List<Assumed<string>> supposed;List<string> gaps;
+    int foremost(){return -self.shape.stem_to_post/2;}
+}
+export Published<Length> said_m(int mm,string by){return published(millimetres(mm),by,Doubt.Unknown);}
+export Assumed<string> supposing(string what,string why){return assumed(what,why,Doubt.Unknown);}
+
+export Lines lines_of(Tallship q){return lines_for(q.shape,q.mass.said());}
+export Lines lines_at(Tallship q,Mass m){return lines_for(q.shape,m);}      // the same ship asked to carry another weight
+
+// ---- the arithmetic ----
+export struct Loads { int planks;int frames;int keel;int decks;int spars;int sails;int hull;int left;int up;int gm;int km;int bare; }       // kg; heights in mm above the keel; bare: GM with nothing in the hold
+// Weight of so many litres of a material, seasoned. Not every timber has a soaked weight on record, and mixing the two put Huon pine above oak, so all are taken dry;
+// a hull that has been years in the water is heavier than this says. One with no dry weight on record is not taken for nought: the ship is not weighed.
+int heavy(Stuff m,int litres_){if(let d=m.known(DRY,DENSITY)){return q_to(d,1)*litres_/1000;}return 0;}
+export bool weighable(Tallship q){Built b=q.built;bool ok=true;List<Stuff> l=new List<Stuff>();l.push(b.bottom);l.push(b.topsides);l.push(b.frames);l.push(b.decking);l.push(b.spars);l.push(b.cloth);for(int i=0;i<l.len();i+=1){if(l[i].figure(DRY,DENSITY).missing()){ok=false;}}return ok;}
+int patch_area(P3 a,P3 b,P3 c,P3 d){P3 n=p_cross(p_sub(c,a),p_sub(d,b));return m_isqrt(n.x/1000*(n.x/1000)+n.y/1000*(n.y/1000)+n.z/1000*(n.z/1000))/2;}   // cm2 x 10 = thousandths of a square metre
+// The rig as cut: cloth in thousandths of a square metre, sail by sail.
+export int spread(SailCut q){int s=0;int n=12;for(int j=0;j<n;j+=1){for(int i=0;i<n;i+=1){s+=patch_area(sail_at(q,i,j,n),sail_at(q,i+1,j,n),sail_at(q,i+1,j+1,n),sail_at(q,i,j+1,n));}}return s;}
+export int spread_flat(SailCut q){return patch_area(q.a,q.b,q.c,q.d);}
+// What her timbers weigh, by the same surface that is drawn and the densities in keel-materials. What is left of her displacement is
+// ballast, stores, guns and people; it is put on the ceiling of the hold. That gives her stiffness (GM) from first principles.
+export Loads weighed(Tallship q,Hull h,Hydro_ w){
+    Built b=q.built;int p=0;int fr=0;int mp=0;int n=30;int rows=28;int keel=q.shape.draught;
+    for(int j=0;j<rows;j+=1){for(int i=0;i<n;i+=1){int l=j*7168/rows;int m=(j+1)*7168/rows;int t=i*10240/n;int u=(i+1)*10240/n;P3 a=hull_at(h,l,t,1,0);P3 c=hull_at(h,m,u,1,0);int area=2*patch_area(a,hull_at(h,l,u,1,0),c,hull_at(h,m,t,1,0));
+        int thick=b.planking_low;Stuff s=b.bottom;if(l<4096){thick=b.planking_high;s=b.topsides;}int one=heavy(s,area*thick/1000);int two=heavy(b.frames,area*b.frame_deep/1000*b.frame_wide/b.frame_space);p+=one;fr+=two;mp+=(one+two)*((a.y+c.y)/2+keel)/1000;}}
+    int k=heavy(b.frames,(q.shape.stem_to_post+keel*2)*350/1000*300/1000);mp+=k*150/1000;
+    int d=0;for(int i=0;i<q.floors.len();i+=1){Floor f=q.floors[i];int wide=0;for(int e=0;e<10;e+=1){int x=f.from+(f.to-f.from)*(2*e+1)/20;wide+=inside(h,x,m_min(f.up_from,rail_y(h,t_of_x(h,x))),b.planking_high);}int one=heavy(b.decking,(f.to-f.from)/1000*wide/10*2*(b.deck*2)/1000);d+=one;mp+=one*((f.up_from+f.up_to)/2+keel)/1000;}   // twice the boards: beams and carlings
+    int s=0;for(int i=0;i<q.masts.len();i+=1){Stick m=q.masts[i];int one=heavy(b.spars,(m.top-m.step)*(m.r*314/100*m.r/1000)*62/100/1000);s+=one;mp+=one*((m.top+m.step)*45/100+keel)/1000;}
+    int c=0;for(int i=0;i<q.sails.len();i+=1){int one=heavy(b.cloth,spread_flat(cut_of(q,h,i))*12/10000);c+=one;mp+=one*8;}     // 1.2 mm flax
+    int hull=p+fr+k+d+s+c;int left=q.mass.said().as_kg()-hull;int bare=mp*1000/m_max(hull,1);int up=(mp+left*(keel*30/100)/1000)*1000/m_max(q.mass.said().as_kg(),1);
+    return new Loads{planks:p,frames:fr,keel:k,decks:d,spars:s,sails:c,hull:hull,left:left,up:up,gm:w.km-up,km:w.km,bare:w.km-bare};
+}
+export struct Hydro_ { int km;int wetted;int waterplane;int long_; }     // mm; thousandths of m2
+// The water's side of it, from the same table: height of the metacentre, wetted skin and waterplane.
+export Hydro_ afloat(Hull h){int n=60;int i3=0;int plane=0;int a=h.stem[4];int b=h.post[4];int dx=(b-a)/n;for(int i=0;i<n;i+=1){int z=half_breadth(h,4096,(2*i+1)*5120/n);plane+=2*z*dx/1000;i3+=z/10*z/10*z/10*dx/1000*2/3/1000;}   // i3: litres of m4
+    int v=0;int mv=0;int rows=24;int skin=0;for(int j=0;j<rows;j+=1){int l=4096+j*3072/rows;int m=l+3072/rows;int y0=hull_at(h,l,5000,1,0).y;int y1=hull_at(h,m,5000,1,0).y;int w=0;for(int i=0;i<40;i+=1){w+=half_breadth(h,(l+m)/2,(2*i+1)*128);skin+=2*patch_area(hull_at(h,l,i*256,1,0),hull_at(h,l,i*256+256,1,0),hull_at(h,m,i*256+256,1,0),hull_at(h,m,i*256,1,0));}int one=w/40*2*(curve8(h.post,l)-curve8(h.stem,l))/1000*(y0-y1)/1000;v+=one;mv+=one*((y0+y1)/2+h.draft)/1000;}
+    return new Hydro_{km:mv*1000/v+i3*1000/v,wetted:skin,waterplane:plane,long_:b-a};}
+
+// ---- sails ----
+export P3 mast_top(Stick m,int y){return p3(m.x+(y-m.step)*m.rake/1000,y,0);}
+export P3 sprit_at(Tallship q,Hull h,int out_){P3 heel=p3(h.stem[0]+300,rail_y(h,0)+150,0);int c=m_cos(q.steeve);int s=m_sin(q.steeve);return p3(heel.x-out_*c/16384,heel.y+out_*s/16384,260);}
+export const int BRACED=250;                      // how far the yards are braced round, 4096 to the turn
+SailCut squared(P3 c,int half,int head,int foot_half,int foot){
+    P3 a=p_add(yard_at(c,half,-head*1000/half,BRACED,1),-120,-130,0);P3 b=p_add(yard_at(c,half,head*1000/half,BRACED,1),-120,-130,0);int cs=m_cos(BRACED);int sn=m_sin(BRACED);
+    P3 l=p3(c.x-250+foot_half*sn/16384,foot,foot_half*cs/16384);P3 w=p3(c.x-250-foot_half*sn/16384,foot,-foot_half*cs/16384);
+    return new SailCut{a:a,b:b,c:l,d:w,cx:-cs,cy:0,cz:sn,depth:130,leech:m_abs(c.y-foot)/22,foot:m_abs(c.y-foot)/12,square:true};}
+export SailCut cut_of(Tallship q,Hull h,int i){
+    match(q.sails[i]){
+        case Square(k,yard_,half,head,fh,foot){P3 c=p_add(mast_top(q.masts[k],yard_),-q.masts[k].r-140,0,0);return squared(c,half,head,fh,foot);}
+        case Sprit(o,half,drop){P3 c=p_add(sprit_at(q,h,o),0,-230,-260);return squared(c,half,half*92/100,half*88/100,c.y-drop);}
+        case Lateen(k,lx,ly,hx,hy,cx,cy){P3 lo=p3(lx,ly,q.masts[k].r+130);P3 hi=p3(hx,hy,q.masts[k].r+130+(hx-lx)*160/1000);P3 cl=p3(cx,cy,900);P3 n=p_unit(p3(-(cl.z-lo.z),0,cl.x-lo.x));return new SailCut{a:p_mix(lo,hi,96,100),b:p_mix(lo,hi,96,100),c:cl,d:p_mix(lo,hi,3,100),cx:n.x,cy:0,cz:n.z,depth:85,leech:m_abs(hy-cy)/26,foot:200,square:false};}
+        case Stay(k,top,tx,ty,cx,cy){P3 hi=mast_top(q.masts[k],top);P3 lo=p3(tx,ty,0);P3 cl=p3(cx,cy,700);P3 n=p_unit(p3(-(cl.z-lo.z),0,cl.x-lo.x));return new SailCut{a:p_mix(lo,hi,90,100),b:p_mix(lo,hi,90,100),c:cl,d:lo,cx:n.x,cy:0,cz:n.z,depth:90,leech:m_abs(top-cy)/26,foot:220,square:false};}
+        case Gaff(k,throat,gaff,rise,foot,boom){Stick m=q.masts[k];P3 j=p_add(mast_top(m,throat),m.r+90,0,0);int run=m_isqrt(m_max(gaff*gaff-rise*rise,1));P3 peak=p_add(j,run*97/100,rise,run*24/100);P3 t=p_add(mast_top(m,foot),m.r+110,0,0);P3 cl=p_add(t,boom*98/100,boom*50/1000,boom*17/100);P3 n=p_unit(p3(-(cl.z-t.z),0,cl.x-t.x));return new SailCut{a:j,b:peak,c:cl,d:t,cx:n.x,cy:0,cz:n.z,depth:90,leech:m_len(p_sub(peak,cl))/38,foot:boom/26,square:false};}
+    }
+}

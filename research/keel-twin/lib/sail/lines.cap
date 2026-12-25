@@ -1,0 +1,56 @@
+// Digital twins: sail/lines. The hull of an old ship, from the few figures that are printed for a replica.
+//
+//   match(lines_for(shape,mass)){case Drawn(h,full,litres){...} case Refused_lines(why){...}}
+//
+// Two shapes of ship are mixed, a lean one and a full one, and the mixture is found by halving until the hull displaces what she is
+// said to displace. Length, breadth, draught and weight are therefore hers; the curves between them are this family's, and an
+// estimate. The result is one of keel-k7's Hull tables, so everything that planks, rigs or walks on K7's ships works on it.
+export struct Moulds {                            // mm; permille of the half breadth where it says so
+    int stem_to_post;int keel;int beam;int draught;                  // the printed figures
+    int bow_rake;                                 // how much of what the keel lacks lies forward of it, permille
+    int rail_bow;int rail_mid;int rail_stern;int bulwark;            // above the water
+    int overhang;                                 // how far the rail runs aft of the sternpost's head
+    int tumble;                                   // half breadth of the rail amidships, permille: old ships lean in above the water
+    int stern;                                    // half breadth of the top of the transom, permille
+    int tuck;                                     // the same at the wing transom, where the planking of the bottom ends
+    int bluff;                                    // how round the bow is at the rail: 200 fine, 400 apple-cheeked
+}
+export enum Lines { Drawn(Hull h,int full,int litres), Refused_lines(string why) }
+const int WIDEST=460;                             // where she is broadest, permille of her length from the stem
+// Between a lean ship and a full one.
+int lean_to_full(int lean,int fat,int full){return lean+(fat-lean)*full/1000;}
+Hull hull_of(Moulds q,int full){
+    List<int> mid=nums("0 0 985 1000 0 0 0 45");mid[0]=q.tumble;mid[1]=(q.tumble+2*985)/3;mid[4]=lean_to_full(940,1000,full);mid[5]=lean_to_full(700,980,full);mid[6]=lean_to_full(300,900,full);
+    List<int> fore=new List<int>();fore.push(q.bluff);fore.push(q.bluff*95/100);fore.push(q.bluff*88/100);fore.push(q.bluff*80/100);fore.push(lean_to_full(150,420,full));fore.push(lean_to_full(125,400,full));fore.push(lean_to_full(105,360,full));fore.push(400);
+    List<int> aft=nums("260 260 260 0 0 0 0 400");aft[3]=lean_to_full(200,280,full);aft[4]=lean_to_full(140,330,full);aft[5]=lean_to_full(115,300,full);aft[6]=lean_to_full(100,260,full);
+    List<int> last=nums("0 0 0 0 60 45 45 45");last[0]=q.stern;last[1]=(q.stern+q.tuck)/2;last[2]=q.tuck;last[3]=q.tuck*55/100;
+    Hull h=new Hull{id:0,half:q.beam/2,bow:0,stern:0,draft:q.draught,bulwark:q.bulwark,rail_mid:q.rail_mid,rail_bow:q.rail_bow,rail_stern:q.rail_stern,tab:new List<int>(),stem:new List<int>(),post:new List<int>(),paint_top:0,paint_wale:0x2A1C12,paint_low:0,paint_deck:0,paint_inner:0,spar:0,tuck:0};
+    for(int k=0;k<8;k+=1){for(int i=0;i<=10;i+=1){int s=i*100;int w=0;int least=40;
+        if(s<=WIDEST){int u=qn(WIDEST-s,WIDEST);w=1000-q_to(q_pow(u,qn(fore[k],100)),1000);}
+        else{int u=qn(s-WIDEST,1000-WIDEST);w=1000-(1000-last[k]*1000/m_max(mid[k],1))*q_to(q_pow(u,qn(aft[k],100)),1000)/1000;}
+        if(k==7){w=1000;}h.tab.push(m_max(w*mid[k]/1000,least));}}
+    // The stem curves away from the keel; the sternpost is straight, and rakes.
+    int short_=q.stem_to_post-q.keel;int fwd=short_*q.bow_rake/1000;int aft_=short_-fwd;List<int> curve_=nums("0 60 130 260 390 540 740 1000");List<int> up=nums("1000 900 780 580 400 270 120 0");
+    for(int k=0;k<8;k+=1){h.stem.push(-q.stem_to_post/2+fwd*curve_[k]/1000);int over=0;if(k==0){over=q.overhang;}if(k==1){over=q.overhang/2;}h.post.push(q.stem_to_post/2-aft_+aft_*up[k]/1000+over);}
+    h.bow=h.stem[0];h.stern=h.post[0];return h;
+}
+// What she displaces, planking and all, in litres: the drawn surface itself, added up.
+export int displaced(Hull h){int s=0;int rows=24;int n=40;
+    for(int j=0;j<rows;j+=1){int l=4096+(2*j+1)*3072/(2*rows);int high=hull_at(h,4096+j*3072/rows,5000,1,0).y-hull_at(h,4096+(j+1)*3072/rows,5000,1,0).y;int long_=curve8(h.post,l)-curve8(h.stem,l);int w=0;
+        for(int i=0;i<n;i+=1){w+=half_breadth(h,l,(2*i+1)*5120/n);}s+=w/n*2*long_/1000*high/1000;}
+    return s;}
+export Lines lines_for(Moulds q,Mass m){
+    int want=m.in_water(sea_water()).as_litres();int low=displaced(hull_of(q,0));int high=displaced(hull_of(q,1000));
+    if(want<low){return Lines.Refused_lines($"{want/1000} m3 is less than the leanest hull of this length, breadth and draught, {low/1000} m3");}
+    if(want>high){return Lines.Refused_lines($"{want/1000} m3 is more than the fullest hull of this length, breadth and draught, {high/1000} m3");}
+    int a=0;int b=1000;while(b-a>1){int c=(a+b)/2;if(displaced(hull_of(q,c))<want){a=c;}else{b=c;}}
+    Hull h=hull_of(q,a);return Lines.Drawn(h,a,displaced(h));
+}
+// The level and station of a place on the side, by its distance along the ship and its height.
+export P3 planking_at(Hull h,int x,int y,int side,int out_){
+    int t=t_of_x(h,x);int l=0;
+    for(int k=0;k<3;k+=1){int lo=0;int hi=7168;while(hi-lo>4){int c=(lo+hi)/2;if(hull_at(h,c,t,1,0).y>y){lo=c;}else{hi=c;}}l=lo;int a=curve8(h.stem,l);int b=curve8(h.post,l);t=m_clamp((x-a)*10240/m_max(b-a,1),0,10240);}
+    P3 p=hull_at(h,l,t,side,-out_);p.x=x;return p;
+}
+// Half the breadth inside the planking at x and y, for decks; nothing beyond the ends.
+export int inside(Hull h,int x,int y,int planking){P3 p=planking_at(h,x,y,1,-planking);return m_max(p.z,0);}

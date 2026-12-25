@@ -1,0 +1,28 @@
+// Digital twins: sail/report. What is known of a Tallship, who says so, and what follows from it.
+export Kind wooden(){return new Kind{name:"wooden sailing ship",cm:760,transom:80,run_:60,counter:300,fine:1300,low:300,high:640,wall:200};}
+string gm_(int mm){if(mm<0){return "-"+show_2(-mm/10);}return show_2(mm/10);}
+// ---- under sail ----
+// Before the wind: the pull of her cloth against the drag of her hull (Holtrop 1984, which was made for longer, narrower ships: it says so itself).
+// 1.0 for a square sail square to the wind is a flat plate's 1.2, less what the after sails take from the forward ones.
+// Push of air on flat cloth, newtons: half its density (1.225 kg/m3) times area times speed squared. area in thousandths of m2, wind in mm/s.
+export int push_of(int area,int wind){return area*(wind/100)/1000*(wind/100)*6125/1000000;}
+export int running(Tow t,int area,int wind){int lo=100;int hi=m_min(wind,8000);for(int k=0;k<16;k+=1){int v=(lo+hi)/2;if(push_of(area,wind-v)>force_of(drag(t,millimetres_a_second(v))).as_newtons()){lo=v;}else{hi=v;}}return lo;}     // mm/s
+// With the wind on the beam: how far she lies over, thousandths of a radian, before anything is taken in. 1.2: cloth full and drawing. arm: from the middle of the cloth to half her draught, mm.
+export int lies_over(int area,int wind,int arm,int kg,int gm){return push_of(area,wind)*12/10*arm/m_max(kg*981/100*m_max(gm,1)/1000,1);}
+export int cloth_height(Tallship q,Hull h){int a=0;int m=0;for(int i=0;i<q.sails.len();i+=1){SailCut c=cut_of(q,h,i);int one=spread_flat(c);a+=one/100;m+=one/100*((c.a.y+c.b.y+c.c.y+c.d.y)/4);}return m/m_max(a,1);}
+export string tonnes_of(int kg){return $"{kg/1000}.{kg%1000/100} t";}
+export int sail_area_of(Tallship q,Hull h){int s=0;for(int i=0;i<q.sails.len();i+=1){s+=spread_flat(cut_of(q,h,i));}return s;}      // thousandths of a square metre
+export void told(Tallship q,Hull h,int full,int litres_){
+    println(q.name+", "+q.rig+". Launched "+q.launched+"; now at "+q.home+".");println("printed");
+    for(int i=0;i<q.printed.len();i+=1){println("  "+show_m(q.printed[i].said())+"  "+q.printed[i].source());}println("  "+tonnes_of(q.mass.said().as_kg())+"  "+q.mass.source());
+    if(!weighable(q)){println("one of her materials has no weight on record: not weighed");return;}Hydro_ w=afloat(h);Loads k=weighed(q,h,w);println("worked out");println($"  hull fitted {full} parts in a thousand from lean to full: displaces {litres_/1000} m3");
+    println("  timber, seasoned: planking "+tonnes_of(k.planks)+", frames "+tonnes_of(k.frames)+", keel "+tonnes_of(k.keel)+", decks "+tonnes_of(k.decks)+", spars "+tonnes_of(k.spars)+", sails "+tonnes_of(k.sails));
+    println("  so the ship herself is "+tonnes_of(k.hull)+", and "+tonnes_of(k.left)+" is left for ballast, stores, gear and people");
+    println($"  metacentre {show_2(k.km/10)} m above the keel; stiffness (GM): "+gm_(k.gm)+" m with that low in the hold; "+gm_(k.bare)+" m if she were empty at the same draught");
+    int area=sail_area_of(q,h);string s=$"  sails: {area/1000} m2 as laid out";if(let a=q.sail_area){s+=$", {a.said().as_cm2()/10000} m2 printed ("+a.source()+")";}println(s);
+    match(form_for(millimetres(h.post[4]-h.stem[4]),millimetres(q.shape.beam),millimetres(q.shape.draught),q.mass.said(),wooden())){case No_such_hull(cb,why){println($"  not sailed: block {cb}, "+why);}case Hull(f,cb){Hydro y=hydrostatics(f);Immersed im=immersed_of(f,y);Tow t=tow(im,H1984,sea_water());int arm=cloth_height(q,h)+q.shape.draught/2;
+        println($"  block coefficient {show_3(cb)}; the middle of the cloth is {show_2(cloth_height(q,h)/10)} m up");
+        for(int u=5;u<=15;u+=5){int v=running(t,area,u*1000);println($"  wind {u} m/s: before it, all sail set, {show_kn(millimetres_a_second(v))} knots; on the beam it would lay her over {lies_over(area,u*1000,arm,q.mass.said().as_kg(),k.gm)*573/10000} degrees");}
+        match(within(im,knots(6,0))){case Inside{}case Outside(why){println("  the drag model says it is outside its range: "+why);}}}}
+    println("supposed");for(int i=0;i<q.supposed.len();i+=1){println("  "+q.supposed[i].taken()+": "+q.supposed[i].reason());}println("not there");for(int i=0;i<q.gaps.len();i+=1){println("  "+q.gaps[i]);}
+}
