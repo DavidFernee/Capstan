@@ -1,0 +1,19 @@
+// Something to wear, from one picture:   wear_image KIND picture.jpg [MM]    writes worn.png where it is started
+//   KIND: 0 cloth, made up into a coat; 1 a skirt; 2 a gown.  MM: how wide the cloth is, or how long the garment.
+int main(){
+    List<Tainted> a=args(8,200,600);if(a.len()<2){println("wear_image KIND picture.jpg [MM]");return 2;}int kind=0;int mm=0;if(let v=validate_range(a[0],0,2)){kind=v;}if(a.len()>2){if(let v=validate_range(a[2],1,20000)){mm=v;}}
+    if(let here=host_start_directory("read,write,create")){if(let file=validate_path(a[1])){
+        Outfit o=dress(somebody(kind>0));
+        if(kind==0){Told k=told();if(mm>0){k.across(mm);}match(from_file(silk_satin().weighing(300),here,file,k)){case Built(f,n){n.print_();o.wear(trousers(wool_serge()));o.wear(coat(f));o.wear(scarf(f));}case NotBuilt(why){println(why);return 1;}}}
+        else{Told k=told();if(mm>0){k.high(mm);}Costume c=petticoat(cotton_poplin());if(kind==2){c=whole_gown(cotton_poplin());}match(from_file(c,here,file,k)){case Built(g,n){n.print_();if(kind==1){o.wear(tucked(shirt(cotton_poplin())));}if(!g.put_on(o)){println("It would be too short to wear.");return 1;}}case NotBuilt(why){println(why);return 1;}}}
+        stood(o);
+        if(png_write(here,"worn.png",three_views(o))){return 0;}}}
+    return 1;
+}
+void stood(Outfit o){Build b=o.wearer_().person().build;List<int> j=new List<int>(54,0);posture(p3(4,930,0),p3(-16,1384,0),0,p3(-150,1010,430),p3(-150,1010,-430),p3(-10,90,105),p3(-10,90,-105)).fit(b,false).solve(j,0,b);o.stand(j);}
+Pixmap three_views(Outfit o){
+    List<Outfit> l=new List<Outfit>();l.push(o);Stage_ s=stage_of(l);int w=420;int h=640;Pixmap all=new_pixmap(w*3,h);
+    for(int i=0;i<3;i+=1){P3 eye=p3(-4300,1250,0);if(i==1){eye=p3(-3000,1400,3000);}if(i==2){eye=p3(4300,1250,0);}Pixmap p=picture(s,fine().sunny(420),look(eye,p3(0,850,0),300,w,h),0);for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){all.px[y*w*3+i*w+x]=p.px[y*w+x];}}}return all;
+}
+// The first grown woman of the invented people, or the first man.
+Person somebody(bool woman){int i=1;while(i<40){Person p=person_from(i);if((p.build.bust>0)==woman){return p;}i+=1;}return person_from(1);}
