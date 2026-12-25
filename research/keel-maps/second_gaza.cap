@@ -1,0 +1,237 @@
+// Gaza, the second time, 19 April 1917, and the summer after it: through the barley before light, a redoubt, an afternoon; then a church floor, the sea, and a
+// first sight of Beersheba.
+//
+//   to_atawineh(r,horse,seed);  ata_tick(r,keys);  ata_scene(r);  ata_word(r);  ata_eye(r,what);  ata_by(r);
+//
+// Nothing is pressed. In the barley, whoever keeps still is hidden and whoever is up is seen. On the floor, sand goes from wherever you stop and look down.
+//
+// WHAT IS TAKEN FROM THE RECORD. The 9th Light Horse Regiment's war diary for the day, as quoted by B. Woerlee: out at half past nine the night before; horses
+// left; the line taken up at half past three, the 10th on the left and the 9th on the right; forward at four on a bearing of 65 degrees; at daylight
+// on high ground before the first Turkish redoubt, under heavy fire; white flags about nine, and the place taken with about twenty prisoners; every man with 240
+// rounds on him; at noon swung to face north and forced back behind that redoubt; a line by two, some 500 yards from the enemy; at about half past four the
+// Turks out of their trenches on the right, and driven back; withdrawn at a quarter to eight, and the horses watered; nine killed and 66 wounded. The guns
+// from half past five, and a tank, the first on this front, that every Turkish gun fired at, off to the left with the Camel Corps. The 10th lost 14
+// officers and nearly half its men; the Imperial Mounted Division 547.
+// The mosaic at Shellal: found where the Turks had dug in on a mound over the ford, about six feet of soil taken off it, and cleared and lifted by volunteers under Chaplain W.
+// Maitland Woods with brushes, water and knives. It is in the Australian War Memorial. The dust, the flies and septic sores of that summer, and
+// the camp on the beach at Marakeb, are in Powles and in the histories of the 1st Light Horse; grey horses of the Turkish cavalry in Idriess's diary.
+// WORKED OUT: the sun at each hour, so that they went up into it; and that there was next to no moon.
+// SUPPOSED: the ground, every distance, how high the barley stood, and every word. The floor is NOT A COPY: it is a plain one made up in the same manner. The
+// padre is drawn from nobody. That one trooper was at all of these is supposed too: the floor and the beach were other brigades' as much as this one's.
+import "gaza.cap";
+
+export const int ATAWINEH = 9; export const int REDOUBT_Z = -430000; const int LINE_AGAIN = -300000; export const int FLOOR_X = 150000; export const int FLOOR_Z = -560000; export const int SHORE = -700000; const int LAST_RISE = -800000; const int B_TOWN_Z = -1290000;
+export const int SWEPT = 24; const int THREAT = 27; const int TANK_X = 28; const int BACKED = 29; export const int TANK_AT = -47000; export const int SEEN_UP = 30; export const int WET_ = 31; const int PATCHES = 80;
+
+// ---- the ground ----
+export int barley_at(Ride r, int x, int z) {
+    int a = r.act; int h = sine(z / 7 + x / 10) / 40 + sine(x / 4 - z / 8) / 52 + sine(x * 2 + z * 3) / 260;
+    if (a < 3) { return h + swell(z - REDOUBT_Z + sine(x / 6) * 2 / 3, 130000, 9000) + swell(z + 960000 + sine(x / 9) * 2, 260000, 30000); }
+    if (a == 3) { int d = int_max(size_(x - FLOOR_X), size_(z - FLOOR_Z)) + int_min(size_(x - FLOOR_X), size_(z - FLOOR_Z)) * 2 / 5; int m = swell(d, 62000, 10500); if (m > 7600) { return 7600; } if (m > 6600) { return m + h * (7600 - m) / 1000; } return m + h; }
+    if (a == 4) { return (h / 3 + int_max(0, z - SHORE - 20000) / 30) * hold(z - SHORE, 0, 30000) / 30000; }
+    return h * 3 / 2 + swell(z - LAST_RISE, 190000, 11000);
+}
+export bool crop(Ride r, int x, int z) { if (r.act > 2) { return false; } int d = z - REDOUBT_Z + sine(x / 6) * 2 / 3; if (d < 36000 + sine(x / 2) / 5 && d > -14000) { return false; } return sine(x / 3 + 5000) + sine(z / 4) > -23000; }
+// How far under water anything is that stands here.
+export int deep(Ride r, int z) { if (r.mode != ATAWINEH || r.act != 4) { return 0; } return hold((SHORE - 1000 - z) / 10, 0, 1120); }
+
+export void to_atawineh(Ride r, int horse, int seed) {
+    to_romani(r, horse, seed); r.mode = ATAWINEH; r.act = 0; r.mounted = 0; r.x = 0; r.z = 0; r.angle = 49152; r.tip = 0; r.dark = 1000; for (int i = 0; i < 32; i += 1) { r.city[i] = 0; } in_fours(r, 0); r.city[SGT_X] = -2500; r.city[SGT_Z] = -4000; r.city[LA] = 16384; in_a_line(r, 0, 3300); r.tell(190, 9500);
+}
+void in_a_line(Ride r, int z, int apart) { for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] != 0) { continue; } int across = (i - MATES / 2) * apart; if (size_(across) < 3000) { across = (MATES / 2 + 1) * apart; } r.mate[o] = across + r.roll_(1200) - 600; r.mate[o + 1] = z + 1000 + r.roll_(3000); r.mate[o + 2] = 49152; r.mate[o + 3] = 0; } }
+
+// ---- the six parts of it ----
+export void ata_tick(Ride r, int keys) {
+    r.ms += STEP_MS; if (r.shaken > 0) { r.shaken = int_max(0, r.shaken - STEP_MS); } int t = r.ms - r.act_at; bool frozen = r.dark > 900 && r.act != 0;
+    if (r.state == 0 && !frozen) { my_way(r, keys); r.x = hold(r.x, -200000, 230000); if (r.mounted == 1) { int most = 8600; if (r.act == 5) { most = 4300; } if (r.act == 4) { most = 5200 - deep(r, r.z) * 3; } if (r.speed > most) { r.speed = r.speed - 140; } if (deep(r, r.z) < 60) { puff_of_me(r); } } }
+    fit_tick(r, keys); own_life(r, keys); if (r.state != 0) { return; }
+    if (r.act == 0) { before_light(r, t); } else if (r.act == 1) { the_redoubt_(r, t); } else if (r.act == 2) { that_afternoon(r, t); } else if (r.act == 3) { the_floor(r, t); } else if (r.act == 4) { the_beach(r, t); } else if (r.act == 5) { out_east(r, t); }
+}
+// Men in a line, each to his own place in it: true for whoever is on his feet.
+int they_go(Ride r, int line, int pace, bool halves) { int up = 0; for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] != 0) { continue; } int want = line - 400 - i * 733 % 2400; if (halves && i % 2 == 0) { want -= 38000; } int d = r.mate[o + 1] - want; if (size_(d) > 1300) { r.mate[o + 3] = pace; } if (size_(d) < 260) { r.mate[o + 3] = 0; } int go = r.mate[o + 3] * STEP_MS / 1000; if (go > 0) { up += 1; r.mate[o + 2] = 49152; if (d < 0) { go = -go; r.mate[o + 2] = 16384; } r.mate[o + 1] = r.mate[o + 1] - go; r.mate[o + 4] = (r.mate[o + 4] + size_(go) * 65536 / 1950) & 65535; } else { r.mate[o + 2] = 49152; } } return up; }
+void guns_far(Ride r, int every) { if (r.roll_(every) != 0) { return; } int x = -260000 + r.roll_(120000); int z = r.z + 60000 - r.roll_(330000); r.smoke(x, 5000 + r.roll_(5000), z, 9000 + r.roll_(9000), 4); r.hear(S_BURST, x, z); r.smoke(x, 3000, z, 9000, 2); }
+void before_light(Ride r, int t) {
+    int s = r.city[STAGE]; r.z = hold(r.z, -400000, 6000); r.x = hold(r.x, -60000, 60000); if (s < 3) { lighten(r); }
+    if (s == 0) { looks_at_me(r); if (t > 11000) { r.city[STAGE] = 1; r.tell(191, 8000); } }
+    if (s >= 1 && s < 3) { he_goes(r, -2500, -205000, 1750); if (r.speed > 2300) { r.speed = 2300; } they_go(r, r.city[SGT_Z] + 1500, int_max(r.city[LV], 900), false); if (r.ms % 900 == 0) { r.hear(S_STRIKE, r.x + r.roll_(20000) - 10000, r.z); } }
+    if (s == 1 && r.z < -56000) { r.city[STAGE] = 2; r.city[HELD] = r.ms & 0xFFFFFFF; r.tell(192, 8500); }
+    if (s == 2) { int e = (r.ms & 0xFFFFFFF) - r.city[HELD]; if (e == 16000) { r.tell(193, 9000); } if (e > 30000) { guns_far(r, 14); if (e < 30100) { r.tell(194, 8000); r.shaken = 500; } } if (r.z < -168000 || e > 130000) { r.city[STAGE] = 3; } }
+    if (s == 3) { guns_far(r, 14); they_go(r, r.city[SGT_Z] + 1500, 1500, false); r.dark = int_min(1000, r.dark + 16); if (r.dark >= 1000) { it_is_light(r); } }
+}
+export int rush_z(int s) { return -252000 - s * 38000; }
+void it_is_light(Ride r) {
+    act_(r, 1); r.x = 0; r.z = -222000; r.angle = 49152; r.tip = 0; r.speed = 0; r.city[STAGE] = 0; r.city[HELD] = 0; r.city[KNEEL] = 0; r.city[LV] = 0; r.city[LCALL] = 0; r.city[SGT_X] = -2600; r.city[SGT_Z] = -226000; r.city[TANK_X] = 0; r.city[SEEN_UP] = 0; in_a_line(r, -224000, 3700); fit_add(r, M_REST, -180); fit_add(r, M_WATER, -90); r.tell(195, 9000);
+    for (int i = 0; i < FOES; i += 1) { int o = i * F_; r.foe[o + 2] = 5; r.foe[o + 3] = r.roll_(3400); r.foe[o + 4] = r.roll_(2); r.foe[o + 6] = 0; r.foe[o] = (i - FOES / 2) * 2600 + r.roll_(1100); if (i > 27) { r.foe[o + 2] = 3; } r.foe[o + 1] = in_the_trench(r.foe[o]); }
+}
+int in_the_trench(int x) { return REDOUBT_Z - sine(x / 6) * 2 / 3 + 17000; }
+void they_shoot(Ride r, bool can, int high) { for (int i = 0; i < FOES; i += 1) { int o = i * F_; if (r.foe[o + 2] == 1) { r.foe[o + 3] = r.foe[o + 3] + STEP_MS; if (r.foe[o + 3] > 12000 && can && r.act == 1) { r.foe[o + 2] = 5; r.foe[o + 3] = 0; } } if (r.foe[o + 2] != 5) { continue; } r.foe[o + 3] = r.foe[o + 3] + STEP_MS; if (!can || r.foe[o + 3] < 3700) { continue; } r.foe[o + 3] = r.roll_(1500); flash(r, r.foe[o], r.foe[o + 1], 1, high); if (r.roll_(5) == 0) { at_us(r, r.foe[o], r.foe[o + 1]); } } }
+void shells(Ride r, int every) { if (r.roll_(every) == 0) { int x = r.x + r.roll_(110000) - 55000; int z = r.z - r.roll_(50000) + 16000; r.hear(S_BURST, x, z); r.smoke(x, 13000 + r.roll_(5000), z, 2600, 4); for (int k = 0; k < 7; k += 1) { r.smoke(x + r.roll_(4000) - 2000, 13000 + r.roll_(4000), z + r.roll_(4000) - 2000, 2000 + r.roll_(1500), 5); } } }
+// Up on his feet when he should be down in the barley.
+void seen_up(Ride r) { if (r.city[KNEEL] > 300 || r.speed < 500) { return; } r.city[SEEN_UP] = r.city[SEEN_UP] + 1; if (r.city[SEEN_UP] % 60 != 0) { return; } r.hear(S_NEAR, r.x, r.z); r.smoke(r.x + r.roll_(3000) - 1500, 60, r.z - 1500, 420, 0); if (r.ms > r.until) { r.tell(199, 3500); } if (r.hurt > 1 && r.roll_(9) == 0) { me_hit(r); } }
+export int tank_z(Ride r) { return -262000 - r.city[TANK_X] * 26 / 10; }
+void the_tank(Ride r) {
+    int e = r.city[TANK_X]; if (e < 29000) { r.city[TANK_X] = e + STEP_MS; } int x = TANK_AT; int z = tank_z(r); if (e > 6000 && e < 29000 && r.roll_(26) == 0) { int bx = x + r.roll_(26000) - 13000; int bz = z - r.roll_(15000) + 5000; r.hear(S_BURST, bx, bz); r.smoke(bx, 900, bz, 2600, 4); for (int k = 0; k < 6; k += 1) { r.smoke(bx + r.roll_(2600) - 1300, 500 + r.roll_(2600), bz, 2300, k % 2 * 2); } } if (e < 29000 && r.ms % 300 == 0) { r.smoke(x, 2700, z + 2000, 900, 2); }
+    if (e >= 28900 && e < 29000) { r.smoke(x, 1800, z, 5200, 4); r.hear(S_BURST, x, z); r.tell(198, 8000); r.city[TANK_X] = 29000; } if (e >= 29000 && r.ms % 120 == 0) { r.smoke(x + r.roll_(1600) - 800, 2000 + r.roll_(900), z, 2800 + r.roll_(1600), 2); }
+}
+void the_redoubt_(Ride r, int t) {
+    int s = r.city[STAGE]; if (s < 8) { lighten(r); } r.x = hold(r.x, -70000, 70000); r.z = hold(r.z, REDOUBT_Z - 9000, -200000); the_tank(r); guns_far(r, 60);
+    if (s < 4) {
+        they_shoot(r, true, 700); shells(r, 170); bool there = he_goes(r, -2600, rush_z(s), 3300); bool up = r.city[LV] > 600; i_answer(r, !up || away_(r) < 2600); we_answer(r, 0, MATES); they_go(r, rush_z(s), 3700, there && s < 3 && r.city[HELD] > 6500);
+        if (there) { r.city[HELD] = r.city[HELD] + STEP_MS; int e = r.city[HELD]; if (e == STEP_MS) { r.tell(numbers("196 197 200 201")[s], 6500); } if (e > 3000) { seen_up(r); } if (e > 14000) { r.city[STAGE] = s + 1; r.city[HELD] = 0; if (s < 3) { r.tell(202, 3000); r.hear(S_SHOUT, r.city[SGT_X], r.city[SGT_Z]); } else { r.tell(203, 8500); for (int i = 0; i < FOES; i += 1) { int o = i * F_; if (r.foe[o + 2] != 3) { r.foe[o + 2] = 3; if (i > 3 && i < 24) { r.foe[o + 2] = 4; r.foe[o + 3] = 0; } } } } } } return; }
+    i_answer(r, false);
+    // About nine: something white, and then twenty men with their hands up.
+    for (int i = 0; i < FOES; i += 1) { int o = i * F_; if (r.foe[o + 2] != 4) { continue; } r.foe[o + 3] = r.foe[o + 3] + STEP_MS; if (r.foe[o + 3] > 9000 + i * 300 && s < 7) { r.foe[o + 1] = r.foe[o + 1] + 1300 * STEP_MS / 1000; } }
+    if (s == 4) { r.city[HELD] = r.city[HELD] + STEP_MS; if (r.city[HELD] > 9000) { bool in_ = he_goes(r, -2200, REDOUBT_Z + 22500, 2500); they_go(r, r.city[SGT_Z], 2500, false); if (in_) { r.city[STAGE] = 5; r.city[HELD] = 0; r.tell(204, 9000); } } }
+    if (s == 5) { they_go(r, REDOUBT_Z + 22500, 2500, false); looks_at_me(r); r.city[HELD] = r.city[HELD] + STEP_MS; if (r.city[HELD] == 11000) { r.tell(205, 9500); } if (r.city[HELD] > 23000) { r.city[STAGE] = 6; r.city[HELD] = 0; r.tell(206, 8500); r.shaken = 700; } }
+    if (s == 6) { shells(r, 22); if (r.roll_(9) == 0) { r.hear(S_NEAR, r.x, r.z); r.smoke(r.x + r.roll_(9000) - 4500, 60, r.z + r.roll_(9000) - 5000, 420, 0); } bool back = he_goes(r, -2600, REDOUBT_Z + 86000, 3600); they_go(r, r.city[SGT_Z] - 1000, 3700, false); r.city[HELD] = r.city[HELD] + STEP_MS; if ((back && r.z > REDOUBT_Z + 70000) || r.city[HELD] > 90000) { r.city[STAGE] = 8; } }
+    if (s == 8) { r.dark = int_min(1000, r.dark + 16); if (r.dark >= 1000) { afternoon_(r); } }
+}
+void afternoon_(Ride r) {
+    act_(r, 2); r.x = 0; r.z = LINE_AGAIN; r.angle = 49152 - 1800; r.tip = 0; r.speed = 0; r.city[STAGE] = 0; r.city[HELD] = 0; r.city[KNEEL] = 0; r.city[LV] = 0; r.city[LCALL] = 0; r.city[SGT_X] = -2900; r.city[SGT_Z] = LINE_AGAIN - 700; r.city[THREAT] = 0; in_a_line(r, LINE_AGAIN - 1400, 3700); they_go(r, LINE_AGAIN, 1, false); fit_add(r, M_REST, -120); fit_add(r, M_WATER, -260); r.tell(207, 9500); for (int i = 0; i < FOES; i += 1) { r.foe[i * F_ + 2] = 3; }
+}
+void they_start(Ride r, int from, int to) { for (int i = from; i < int_min(to, FOES); i += 1) { int o = i * F_; r.foe[o] = 15000 + (i * 37 % 40 - 20) * 1500 + r.roll_(1400); r.foe[o + 1] = REDOUBT_Z + 2000 - r.roll_(16000); r.foe[o + 2] = 0; r.foe[o + 3] = r.roll_(3000); r.foe[o + 4] = r.roll_(2); r.foe[o + 6] = 21000 + r.roll_(26000); } }
+int coming_on(Ride r) {
+    int left = 0; for (int i = 0; i < FOES; i += 1) { int o = i * F_; int q = r.foe[o + 2]; if (q == 3) { continue; } r.foe[o + 3] = r.foe[o + 3] + STEP_MS; if (q == 1) { if (r.foe[o + 3] > 9000) { r.foe[o + 2] = 3; } continue; }
+        if (q == 2) { r.foe[o + 1] = r.foe[o + 1] - 3600 * STEP_MS / 1000; if (r.foe[o + 1] < REDOUBT_Z - 20000) { r.foe[o + 2] = 3; } continue; } left += 1;
+        if (q == 0) { if (r.foe[o + 1] < r.z - r.foe[o + 6]) { r.foe[o + 1] = r.foe[o + 1] + (3100 + i * 37 % 600) * STEP_MS / 1000; if (r.foe[o + 3] > 7000 && r.roll_(40) == 0) { r.foe[o + 2] = 5; r.foe[o + 3] = 0; } } else { r.foe[o + 2] = 5; r.foe[o + 3] = 0; } }
+        if (q == 5) { if (r.foe[o + 3] > 3600 && r.foe[o + 3] < 3600 + STEP_MS + 1) { flash(r, r.foe[o], r.foe[o + 1], 1, 900); at_us(r, r.foe[o], r.foe[o + 1]); } if (r.foe[o + 3] > 5200) { r.foe[o + 3] = r.roll_(1500); if (r.foe[o + 1] < r.z - r.foe[o + 6]) { r.foe[o + 2] = 0; } } } } return left;
+}
+void that_afternoon(Ride r, int t) {
+    int s = r.city[STAGE]; if (s < 5) { lighten(r); } r.x = hold(r.x, -26000, 26000); r.z = hold(r.z, LINE_AGAIN - 9000, LINE_AGAIN + 9000); looks_at_me(r); r.city[LV] = 0; int left = coming_on(r); i_answer(r, true); if (s > 0) { we_answer(r, 0, MATES / 3); } guns_far(r, 70); if (s < 4) { shells(r, 200); }
+    if (s == 0) { if (t == 13000) { r.tell(208, 9000); } if (t > 25000) { r.city[STAGE] = 1; r.tell(209, 6000); they_start(r, 0, FOES / 2); r.city[THREAT] = 0; } return; }
+    if (s < 4) { seen_up(r); r.city[THREAT] = r.city[THREAT] + STEP_MS; int e = r.city[THREAT];
+        if (s == 1 && (left < 5 || e > 52000)) { r.city[STAGE] = 2; r.city[THREAT] = 0; r.tell(210, 6000); they_start(r, FOES / 2, FOES); }
+        if (s == 2 && (left < 6 || e > 62000)) { r.city[STAGE] = 3; r.city[THREAT] = 0; r.tell(211, 7500); for (int i = 0; i < FOES; i += 1) { int o = i * F_; if (r.foe[o + 2] == 0 || r.foe[o + 2] == 5) { r.foe[o + 2] = 2; } } }
+        if (s == 3 && e == 10000) { r.tell(212, 8500); fit_add(r, M_MOOD, 60); } if (s == 3 && e > 21000) { r.city[STAGE] = 5; r.tell(213, 7000); } }
+    if (s == 5) { r.dark = int_min(1000, r.dark + 7); if (r.dark >= 1000) { to_the_floor(r); } }
+}
+
+// ---- the floor ----
+void to_the_floor(Ride r) { act_(r, 3); r.x = FLOOR_X; r.z = FLOOR_Z + 46000; r.angle = 49152; r.tip = 0; r.speed = 0; r.gaze = 0; r.city[STAGE] = 0; r.city[HELD] = 0; r.city[KNEEL] = 0; r.city[LV] = 0; r.city[LCALL] = 0; r.city[SGT_X] = FLOOR_X - 1500; r.city[SGT_Z] = FLOOR_Z + 40000; r.city[BOLT] = 0; r.city[KICK] = 0; r.city[SIGHT] = 0; for (int i = 0; i < 3; i += 1) { r.city[SWEPT + i] = 0; } for (int i = 0; i < FOES; i += 1) { r.foe[i * F_ + 2] = 3; } fit_add(r, M_REST, 420); fit_add(r, M_WATER, 500); fit_add(r, H_REST, 400); fit_add(r, H_WATER, 300); stores_(r); r.tell(214, 9500); }
+export bool swept(Ride r, int i) { return ((r.city[SWEPT + i / 30] >> (i % 30)) & 1) == 1; }
+export int patch_x(int i) { return FLOOR_X - 2700 + i % 10 * 600; } export int patch_z(int i) { return FLOOR_Z - 2100 + i / 10 * 600; }
+export int swept_all(Ride r) { int n = 0; for (int i = 0; i < PATCHES; i += 1) { if (swept(r, i)) { n += 1; } } return n; }
+void sweep(Ride r, int i) { if (swept(r, i)) { return; } r.city[SWEPT + i / 30] = r.city[SWEPT + i / 30] | (1 << (i % 30)); for (int k = 0; k < 3; k += 1) { r.smoke(patch_x(i) + r.roll_(600) - 300, 60, patch_z(i) + r.roll_(600) - 300, 260, 0); } }
+void the_floor(Ride r, int t) {
+    int s = r.city[STAGE]; if (s < 4) { lighten(r); } r.x = hold(r.x, FLOOR_X - 24000, FLOOR_X + 24000); r.z = hold(r.z, FLOOR_Z - 14000, FLOOR_Z + 56000); int n = swept_all(r); bool on_ = size_(r.x - FLOOR_X) < 3900 && size_(r.z - FLOOR_Z) < 3300;
+    // Down on your knees when you stop on it.
+    if (on_ && r.speed < 250 && s > 0 && n < PATCHES) { r.city[KNEEL] = int_min(1000, r.city[KNEEL] + 28); } else { r.city[KNEEL] = int_max(0, r.city[KNEEL] - 45); }
+    if (s == 0) { if (he_goes(r, FLOOR_X - 3900, FLOOR_Z + 1200, 1700)) { r.city[STAGE] = 1; r.city[HELD] = 0; r.tell(215, 9500); } }
+    if (s >= 1 && s < 3) { looks_at_me(r); r.city[HELD] = r.city[HELD] + STEP_MS; int e = r.city[HELD];
+        if (r.city[KNEEL] > 600 && r.ms % 160 == 0) { int fx = r.x - 620 * cosine(r.angle) / 16384; int fz = r.z + 620 * sine(r.angle) / 16384; int best = -1; int least = 1150; for (int i = 0; i < PATCHES; i += 1) { if (swept(r, i)) { continue; } int d = size_(patch_x(i) - fx) + size_(patch_z(i) - fz); if (d < least) { least = d; best = i; } } if (best >= 0) { sweep(r, best); r.hear(S_STRIKE, r.x, r.z); r.city[BACKED] = r.city[BACKED] + 1; } }
+        // The others are at it too.
+        if (e > 9000 && r.ms % 1700 == 0) { sweep(r, r.roll_(PATCHES)); } if (e > 150000 && r.ms % 200 == 0) { sweep(r, r.roll_(PATCHES)); }
+        if (e == 12000 && n < 12) { r.tell(216, 8000); } if (s == 1 && n > 24) { r.city[STAGE] = 2; r.tell(217, 8500); } if (s == 2 && n == 52 && r.ms > r.until) { r.tell(218, 8000); }
+        if (n >= PATCHES - 4) { for (int i = 0; i < PATCHES; i += 1) { sweep(r, i); } r.city[STAGE] = 3; r.city[HELD] = 0; r.tell(219, 10000); fit_add(r, M_MOOD, 180); } }
+    if (s == 3) { looks_at_me(r); r.city[HELD] = r.city[HELD] + STEP_MS; if (r.city[HELD] == 12000) { r.tell(220, 9000); } if (r.city[HELD] > 23000) { r.city[STAGE] = 4; } } if (s == 4) { r.dark = int_min(1000, r.dark + 12); if (r.dark >= 1000) { to_the_beach(r); } }
+}
+
+// ---- the sea, and the plain ----
+void ride_from(Ride r, int act, int z) { act_(r, act); r.mounted = 1; r.x = 0; r.z = z; r.angle = 49152; r.look = 0; r.tip = -500; r.speed = 0; r.gaze = 0; r.city[STAGE] = 0; r.city[HELD] = 0; r.city[KNEEL] = 0; r.city[LCALL] = 0; r.city[SGT_X] = -3200; r.city[SGT_Z] = z - 9000; r.city[LV] = 0; r.city[LA] = 49152; in_fours(r, z); }
+void to_the_beach(Ride r) { ride_from(r, 4, SHORE + 92000); for (int i = 0; i < MATES; i += 1) { int o = i * M; r.mate[o] = (i % 13 - 6) * 3900 + r.roll_(1200) + 1900; r.mate[o + 1] = SHORE + 68000 + i / 13 * 13000 + r.roll_(6000); } r.tell(221, 9500); }
+void the_beach(Ride r, int t) {
+    int s = r.city[STAGE]; if (s < 3) { lighten(r); } r.z = hold(r.z, SHORE - 11500, SHORE + 100000); int d = deep(r, r.z); r.city[WET_] = int_max(r.city[WET_], d); int stop = SHORE - 14000;
+    int off = r.city[SGT_Z] - (r.z - 8000); int want = hold(int_max(r.speed, 1500) + off / 4, 0, 5200); if (r.city[SGT_Z] < stop || t < 5000) { want = 0; } r.city[LV] = r.city[LV] + hold(want - r.city[LV], -200, 90); r.city[SGT_Z] = r.city[SGT_Z] - r.city[LV] * STEP_MS / 1000; r.city[LP] = stride_on(r.city[LP], r.city[LV]);
+    for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] != 0) { continue; } int z = r.mate[o + 1]; int go = 2300 + i * 377 % 2300; if (deep(r, z) > 300) { go = 1700; } if (z < stop - i * 733 % 14000 || t < 2000 + i * 111) { go = 0; } r.mate[o + 3] = r.mate[o + 3] + hold(go - r.mate[o + 3], -190, 90); r.mate[o + 1] = z - r.mate[o + 3] * STEP_MS / 1000; r.mate[o + 4] = stride_on(r.mate[o + 4], r.mate[o + 3]); room_for_me(r, o); if (z < SHORE && r.mate[o + 3] > 400 && r.ms % 160 == i % 8 * 20) { r.smoke(r.mate[o] + r.roll_(1400) - 700, 200, z - 900, 420, 1); } else if (go == 0 && r.roll_(500) == 0) { for (int k = 0; k < 5; k += 1) { r.smoke(r.mate[o] + r.roll_(2600) - 1300, 300 + r.roll_(700), z - 1200, 420, 1); } } }
+    if (d > 60 && r.speed > 300 && r.ms % 80 == 0) { r.smoke(r.x + r.roll_(1800) - 900, 200, r.z - 1100, 460, 1); }
+    if (s == 0 && r.z < SHORE + 7000) { r.city[STAGE] = 1; r.tell(222, 7500); }
+    if (s == 1 && d > 520) { r.city[STAGE] = 2; r.city[HELD] = 0; r.tell(223, 9000); fit_add(r, H_MOOD, 260); fit_add(r, M_MOOD, 260); r.hear(S_SNORT, r.x, r.z); }
+    if (s < 2 && t > 100000 && r.z < SHORE + 20000) { r.city[STAGE] = 2; r.city[HELD] = 0; r.tell(224, 9000); }
+    if (s == 2) { r.city[HELD] = r.city[HELD] + STEP_MS; if (r.city[HELD] == 11000) { r.tell(225, 9000); } if (r.city[HELD] > 24000) { r.city[STAGE] = 3; } } if (s == 3) { r.dark = int_min(1000, r.dark + 12); if (r.dark >= 1000) { ride_from(r, 5, -470000); fit_add(r, H_WATER, -420); fit_add(r, M_WATER, -330); fit_add(r, H_REST, -200); stores_(r); r.tell(226, 9500); } }
+}
+void out_east(Ride r, int t) {
+    int s = r.city[STAGE]; if (s < 4) { lighten(r); } r.x = hold(r.x, -60000, 60000); r.z = hold(r.z, LAST_RISE - 6000, -440000); if (r.z > LAST_RISE + 21000) { he_rides(r, 9000); they_ride(r, 4700, 0); } else { if (r.city[SGT_Z] > LAST_RISE - 1000) { r.city[LV] = hold(r.city[LV], 900, 1500); r.city[SGT_Z] = r.city[SGT_Z] - r.city[LV] * STEP_MS / 1000; r.city[LP] = stride_on(r.city[LP], r.city[LV]); } else { r.city[LV] = 0; } for (int i = 0; i < MATES; i += 1) { int o = i * M; int v = r.mate[o + 3]; if (r.mate[o + 1] < LAST_RISE + 9000 + i * 517 % 7000) { v = int_max(0, v - 90); } else { v = 1400; } r.mate[o + 3] = v; r.mate[o + 1] = r.mate[o + 1] - v * STEP_MS / 1000; r.mate[o + 4] = stride_on(r.mate[o + 4], v); } }
+    // The dust of a brigade hangs where it was made.
+    if (r.ms % 60 == 0) { r.smoke(r.x + r.roll_(60000) - 30000, 400, r.z - r.roll_(50000) + 9000, 2600 + r.roll_(2600), 0); }
+    if (t == 16000) { r.tell(227, 9000); } if (t == 34000) { r.tell(228, 8500); } if (s == 0 && r.z < -690000) { r.city[STAGE] = 1; r.tell(229, 8000); r.hear(S_RIFLE, 20000, r.z - 200000); }
+    if (s == 1 && r.city[HELD] > 2500 && r.city[HELD] < 21000) { r.gaze = int_min(560, r.gaze + 14); } else { r.gaze = int_max(0, r.gaze - 20); } if (s == 1 && r.z < LAST_RISE + 12000) { r.city[HELD] = r.city[HELD] + STEP_MS; if (r.city[HELD] == STEP_MS) { r.tell(230, 9500); } if (r.city[HELD] == 11000) { r.tell(231, 9500); } if (r.city[HELD] > 24000) { r.city[STAGE] = 4; } }
+    if (s == 4) { r.dark = int_min(1000, r.dark + 9); if (r.dark >= 1000) { stores_(r); r.state = 2; r.since = r.ms; r.end_ = 12; } }
+}
+
+// ---- what is said ----
+export string ata_word(Ride r) {
+    if (r.ms > r.until) { return ""; } int w = r.word; string h = horse_name(r.horse); string him_ = him(r.horse); string his = fill(r.horse);
+    if (w == 190) { return "19 April 1917, half past three in the morning. Gaza again. The horses are behind you, with the horse-holders, and you are in a line, in somebody’s barley."; }
+    if (w == 191) { return "“Sixty-five degrees, and no talking.” Off you go. You have two hundred and forty rounds on you, and you can feel every one."; }
+    if (w == 192) { return "The 10th is on the left of you. The Yeomanry is on the right, they say. You can hear the barley going down in front of a great many boots."; }
+    if (w == 193) { return "They have had three weeks since the last time. Everybody knows what they have been doing with them."; }
+    if (w == 194) { return "The guns, over towards the sea. All of them. Even the ships."; }
+    if (w == 195) { return "It is light, and you are on a slope, and the sun is coming up behind their trench and straight into your eyes. “Down!”"; }
+    if (w == 196) { return "The barley is as high as your belt. While you are down in it, and still, nobody can see you. Look at the flashes along the top, and you can answer."; }
+    if (w == 197) { return "There is a thing on the left, in front of the Camels. It is made of iron, and it is walking. “That is a tank,” says somebody. Nobody has seen one before."; }
+    if (w == 198) { return "Every gun they have was firing at it. It has stopped. It is burning."; }
+    if (w == 199) { return "“Get down! They can see your hat!”"; }
+    if (w == 200) { return "You can hear them cutting the stalks, over your head. It sounds like somebody with scissors."; }
+    if (w == 201) { return "Near enough now to see the earth jump along the top of it."; }
+    if (w == 202) { return "“Up! Come on!”"; }
+    if (w == 203) { return "Nine o’clock. “Stop. Stop firing. What is that?” It is white. There is another. They have had enough of it, in there."; }
+    if (w == 204) { return "About twenty of them, very dusty. One shows you a photograph. You put your back against their bank, and are out of the sun for the first time today."; }
+    if (w == 205) { return "This was only the front step. The Atawineh Redoubt is over there, across a gully, on the big ridge, and there is not a leaf between you and it."; }
+    if (w == 206) { return "Noon, and it is coming from the left as well as in front, rifles and guns together. “Out of it! Back behind the hill! Keep up with me!”"; }
+    if (w == 207) { return "Two o’clock. A line again, in the barley, on the near side of the hill. There are not so many in it."; }
+    if (w == 208) { return "The 10th was next to you this morning. You keep looking to the left for them, and they are a long way apart."; }
+    if (w == 209) { return "Half past four. “Here they come. On the right, over the top. Wait for them.”"; }
+    if (w == 210) { return "“More of them! Steady! Look at one, and never mind the rest!”"; }
+    if (w == 211) { return "They are going back. They came on well, and they are going back."; }
+    if (w == 212) { return "You drink what is in the bottle. It is as hot as tea. The barley has been trodden flat all round you, and it is somebody’s, you suppose."; }
+    if (w == 213) { return $"A quarter to eight, and dark. The order is to go. You walk back to the horses, and take {h} to water, and nobody says anything about Gaza."; }
+    if (w == 214) { return "Shellal, by the ford, in May. The Turks had a machine-gun on this mound. When they dug the hole for it they went through something. Go up and see."; }
+    if (w == 215) { return "It is the floor of a church. The padre has got everybody he could catch, and a lot of brushes. Stop on it, and look down, and brush."; }
+    if (w == 216) { return "Little square stones, thousands of them, no bigger than your fingernail. Move along when you have cleared where you are."; }
+    if (w == 217) { return "There is a bird. There is a beast of some kind, with horns. There is a vine that goes round all of them and never stops."; }
+    if (w == 218) { return "Nobody has walked on this for a thousand years. You have taken off your boots, and you did not notice doing it."; }
+    if (w == 219) { return "All of it, but for the corner where the gun was. The writing on it is Greek. The padre says that it is very old, and thirteen hundred years is about what he makes it."; }
+    if (w == 220) { return "He means to have it up, stone by stone, and send it home where nobody can shell it. So it goes to Australia. You would not mind going with it."; }
+    if (w == 221) { return $"The beach at Marakeb. There has been dust since April, and flies, and sores that will not heal. Today there is no dust. Take {h} in."; }
+    if (w == 222) { return $"{h} stops, and looks at it, and looks at the others going past {him_}."; }
+    if (w == 223) { return $"In. {h} goes in up to the girth and stands, and puts {his} head down, and strikes at it with one foot, again and again, like a boy."; }
+    if (w == 224) { return $"{h} will not have it past the knees. You get down and wash {him_} from your hat."; }
+    if (w == 225) { return "The salt gets into the sores, and it hurts, and it is the best thing that has happened to you this year."; }
+    if (w == 226) { return "September. Out to the east again, before breakfast, with one bottle. They send you every fortnight or so, and you go a little less far than you could."; }
+    if (w == 227) { return $"There is no water out here. {h} had {his} last night. You cannot see the end of the column for what it is kicking up."; }
+    if (w == 228) { return "Officers with maps get down and look at things. Nobody tells you which things. You have noticed that they are always the same ones."; }
+    if (w == 229) { return "Grey horses, a long way off, and men on them. They fire a few, and you fire a few, for the look of it, and they go."; }
+    if (w == 230) { return "The last rise. The sergeant passes you his glasses. There is a town, on the other side of a great deal of nothing. It has one tower, and some red roofs."; }
+    if (w == 231) { return "“Beersheba,” says the sergeant. “There are wells in it.” He looks for some time. “It is all open, from here to there.”"; }
+    if (w >= 40) { return fit_word(r, w); } if (w == 7) { return "You are hit. You can still go on."; } return "";
+}
+export string ata_end(Ride r, int what) {
+    if (what == 0) { if (r.end_ == 3) { return "You are hit"; } return "Gaza again, and a summer"; }
+    if (what == 1) { if (r.end_ == 3) { return "You lie in the barley until it is dark, and then somebody falls over you, and swears, and picks you up."; } return "The column turns round and goes home to its dust. Nobody has said so, but you know where you are going next."; }
+    return "The 9th Light Horse Regiment lost nine killed and 66 wounded that day. The 10th, beside it, lost 14 officers and nearly half its men. The whole force lost about 6,000, and Gaza was not taken. In June Sir Edmund Allenby came to command. The church floor from Shellal is in the Australian War Memorial, in Canberra. The one you brushed was made for this game.";
+}
+
+// ---- the picture ----
+const int FLOOR_ = 418; const int TANK_ = 420; const int DIGGER = 421; const int PADRE = 425; const int CLOTH_ = 429;
+export string ata_name(int i) { if (i == 418) { return "church floor"; } if (i == 419) { return "sand patch"; } if (i == 420) { return "tank"; } if (i < 425) { string far = ""; if ((i - 421) % 2 == 1) { far = " far"; } return $"digger {(i - 421) / 2}" + far; } if (i == 425) { return "padre"; } if (i == 426) { return "padre far"; } if (i == 427) { return "trench bank"; } if (i == 428) { return "spoil"; } if (i == 429) { return "white cloth"; } if (i == 430) { return "town mosque far"; } return ""; }
+export void ata_scene(Ride r) {
+    r.view[0] = 0; int t = r.ms - r.act_at; int s = r.city[STAGE]; int sx = r.city[SGT_X]; int sz = r.city[SGT_Z]; myself_(r);
+    if (r.act == 1 || r.act == 2) { for (int i = -9; i < 10; i += 1) { int x = i * 4200; r.show(427, x, rise(r, x, in_the_trench(x)) - 40, in_the_trench(x) + 1100, 16384 + sine(x / 6 + 16384) / 22, 0, 0, 0); } }
+    if (r.act == 1) {
+        int z = tank_z(r); int lean = sine(r.ms * 12) / 40; if (r.city[TANK_X] >= 29000) { lean = 1500; } r.show(TANK_, TANK_AT, rise(r, TANK_AT, z), z, 49152 + 900, lean, 0, 0);
+        for (int i = 0; i < FOES; i += 1) { int o = i * F_; int q = r.foe[o + 2]; int x = r.foe[o]; int fz = r.foe[o + 1]; if (q == 3) { continue; } int a = facing_to(r.x - x, r.z - fz) + i * 911 % 1600 - 800; if (q == 5) { man_at(r, AIM + r.foe[o + 4] * 2, x, fz - 700, a, 0, 760); } if (q == 4) { man_at(r, UP_, x, fz, 16384 + i * 377 % 2600 - 1300, 0, 0); if (i % 7 == 4) { r.show(CLOTH_, x, rise(r, x, fz) + 1950, fz, r.ms * 20 % 9000, sine(r.ms * 60) / 9, 0, 0); } } }
+    }
+    if (r.act == 2) { for (int i = 0; i < FOES; i += 1) { int o = i * F_; int q = r.foe[o + 2]; int x = r.foe[o]; int z = r.foe[o + 1]; if (q == 3) { continue; } int a = facing_to(r.x - x, r.z - z) + i * 911 % 1600 - 800; if (q == 0) { r.show(RUN + step_of(r.ms * 90 + i * 9000, 6), x, rise(r, x, z), z, 16384, 0, 0, 0); } if (q == 5) { man_at(r, AIM + r.foe[o + 4] * 2, x, z, a, 0, 380); } if (q == 2) { r.show(RUN + step_of(r.ms * 90 + i * 9000, 6), x, rise(r, x, z), z, 49152, 0, 0, 0); } if (q == 1) { int f = int_min(r.foe[o + 3], 600); man_at(r, AIM + r.foe[o + 4] * 2, x, z, a + i * 700, 0 - 15600 * f / 600, -180 * f / 600); } } }
+    if (r.act == 3) { the_church(r); }
+    if (r.act < 3) { for (int i = 0; i < MATES; i += 1) { int o = i * M; int x = r.mate[o]; int z = r.mate[o + 1]; if (size_(z - r.z) > 90000) { continue; } if (r.mate[o + 5] != 0) { if (r.act > 0) { man_at(r, DOWN_, x, z, 49152 + i * 700, 15600, -160); } continue; } if (r.mate[o + 3] > 200) { man_at(r, GO_IN + r.mate[o + 4] * 8 / 65536 * 2, x, z, r.mate[o + 2], 0, 0); } else if (r.act == 0 || (s > 4 && r.act == 1)) { man_at(r, GO_IN + 16, x, z, r.mate[o + 2], 0, 0); } else { man_at(r, LINE_ + r.mate[o + 6] * 2, x, z, 49152 + i * 911 % 1500 - 750, 0, 90); } } }
+    if (r.act < 4) { int c = S_MATE + 8; if (r.city[LV] > 300) { c = S_MATE + r.city[LP] * 8 / 65536; } else if (r.city[LCALL] == 1) { c = S_MATE + 9 + numbers("0 1 2 2 1 0 1 2 2 1 0 0")[r.ms / 130 % 12]; } int low = 0; if ((r.act == 1 && s < 4 && r.city[LV] < 300 && r.city[LCALL] == 0) || (r.act == 2 && s > 0 && s < 3)) { man_at(r, LINE_, sx, sz, 49152 - 700, 0, 90); } else { r.show(c, sx, rise(r, sx, sz) - low, sz, r.city[LA], 0, 0, 0); }
+        if (r.state != 2 && r.act < 3) { int m = MY_RIFLE; int y = rise(r, r.x, r.z); if (r.city[KNEEL] > 700) { m = MY_AIM; y = y + 215 - 620 * r.city[KNEEL] / 1000; } else { y += size_(sine(r.phase * 2)) / 450 - 620 * r.city[KNEEL] / 1000; } int back = r.city[KICK] / 5; r.show(m, r.x + back * cosine(r.angle) / 16384, y + back / 3, r.z - back * sine(r.angle) / 16384, r.angle, 0 - back * 6 - r.tip * 3 / 4, 0, 0); } return; }
+    for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] == 0) { mate_rides(r, o, i, r.mate[o + 2] + sine(r.ms / 2 + i * 7000) / 60); } } mounted_man(r, sx, rise(r, sx, sz), sz, r.city[LA], r.city[LV], r.city[LP], 1, 2, 0, false);
+    // Whatever stands in the sea is so much lower.
+    if (r.act == 4) { for (int i = 0; i < r.view[0]; i += 1) { int o = 1 + i * V_; int z = r.view[o + 3]; r.view[o + 2] = r.view[o + 2] - deep(r, z); } for (int i = 0; i < 9; i += 1) { horse_lives(r, 330 + i, -52000 + i * 1500, SHORE + 30000 + i % 2 * 800, 16384 + i * 900, i * 3 % 7, 0, 0); } trooper_at_(r, -54000, SHORE + 29000, 16384); }
+    if (r.act == 5) {
+        for (int i = 0; i < 26; i += 1) { int x = (i - 13) * 9500 + i * 7919 % 7000 + 6000; int z = B_TOWN_Z + i * 911 % 40000; r.show(HOUSE_ + i * 5 % 8, x, rise(r, x, z), z, i % 2 * 32768 + 16384, 0, 0, 0); } r.show(430, 9000, rise(r, 9000, B_TOWN_Z + 6000), B_TOWN_Z + 6000, 9000, 0, 0, 0);
+        if (r.z < -560000) { int go = int_max(0, r.z * -1 - 690000); for (int i = 0; i < 7; i += 1) { int x = 26000 + i * 4300 + go * (i + 9) / 11; int z = -985000 - i * 911 % 9000 - go / 2; int v = 0; if (go > 0) { v = 5200; } mounted_man(r, x, rise(r, x, z), z, 32768 + 14000 * (1 - int_min(1, go)), v, r.ms * 40 + i * 9000, 0, 6, 0, true); } }
+    }
+}
+void the_church(Ride r) {
+    int y = rise(r, FLOOR_X, FLOOR_Z); r.show(FLOOR_, FLOOR_X, y + 8, FLOOR_Z, 0, 0, 0, 0); for (int i = 0; i < PATCHES; i += 1) { if (!swept(r, i)) { r.show(419, patch_x(i), y + 4 + i * 37 % 9, patch_z(i), i * 13 % 4 * 16384, 0, 0, 0); } }
+    // Men on their knees round the edge, the padre, and what was dug off it.
+    for (int i = 0; i < 7; i += 1) { int x = FLOOR_X + numbers("-3300 -900 1500 3500 3300 -1500 900")[i]; int z = FLOOR_Z + numbers("-1500 -2900 -2900 -900 1500 2950 3050")[i]; if (size_(x - r.x) + size_(z - r.z) < 1000) { continue; } r.show(DIGGER + i % 2 * 2, x, y, z, facing_to(FLOOR_X - x, FLOOR_Z - z) + sine(r.ms * 24 + i * 9000) / 26, sine(r.ms * 40 + i * 7000) / 50, 0, 0); }
+    r.show(PADRE, FLOOR_X + 4700, y, FLOOR_Z + 300, facing_to(r.x - FLOOR_X - 4700, r.z - FLOOR_Z - 300), 0, 0, 0);
+    for (int i = 0; i < 11; i += 1) { int a = i * 5000 + 7000; int x = FLOOR_X + 8600 * cosine(a) / 16384; int z = FLOOR_Z + 8000 * sine(a) / 16384; if (z > FLOOR_Z + 5200 && size_(x - FLOOR_X) < 5200) { continue; } r.show(428, x, rise(r, x, z) - 30, z, a, 0, 0, 0); }
+    for (int i = 0; i < 6; i += 1) { horse_lives(r, 340 + i, FLOOR_X - 21000 + i * 1500, FLOOR_Z + 52000, 49152 + i * 700, i * 3 % 7, 0, 0); }
+}
+export int ata_eye(Ride r, int what) { int v = eye_of(r, what); if (what == 1) { if (r.mounted == 0) { return v - 620 * r.city[KNEEL] / 1000; } return v - deep(r, r.z); } return v; }
+export int ata_by(Ride r) { if (r.act == 0) { return 0; } return 20 + r.act; }
+export int ata_mist(Ride r) { if (r.act == 5) { return 1; } return 0; }
