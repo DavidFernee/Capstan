@@ -1,41 +1,6 @@
-// What is heard in the film of Victory, and when: the score, made to the same takes as its picture. tools/mix.py plays it, from recordings.
-// Every line is one sound: what it is, the sample it begins at, how loud (1024ths), where from left to right (-1024 to 1024), and what that kind needs.
-// Less is more: the sea, quietly; and then only what is happening. A gun is heard when its flash is seen, and as much later as its sound takes to come.
-const int RATE=48000;
-struct Score { int begin;int end; 
-    void heard(string what,int at_,int gain,int pan,string more){if(at_>=self.begin&&at_<self.end&&gain>0){println($"{what} {at_} {gain} {m_clamp(pan,-1024,1024)} {more}");}}
-}
-int late(int metres){return metres*RATE/345;}
-int ear(int metres){return m_clamp(1024*70/(metres+30),60,1024);}
-void score_of(Take h,int begin){
-    int per=RATE/100*h.slow;int long_=h.frames*(RATE/REEL_RATE);Score c=new Score{begin:begin,end:begin+long_};int fired=0;if(h.kind==2){fired=(h.tick+300)/REPLY*REPLY;}
-    if((h.kind==1||(h.kind==2&&h.tick<COLOURS))&&h.slow==1){List<Piece> l=port_battery();for(int k=0;k<l.len();k+=1){
-        // No two guns are alike to the ear: how they were loaded, and which way they point, are worth six decibels between them.
-        int far=h.far+m_abs(l[k].x)/1000*m_abs(l[k].x)/1000/m_max(h.far*2,1);int at_=begin+(fired+l[k].delay-h.tick)*per+late(far)+dice(k,211)*per/1023;int size=430+594*l[k].powder/4840;
-        c.heard("gun",at_,ear(far)*size/1024*(560+dice(k,217)*464/1023)/1024,l[k].x/45,$"{far} {l[k].bore} {k*7+3}");}}
-    if(h.kind==2&&h.tick<COLOURS&&h.fast==1){int r=fired/REPLY;Blows b=blows(r+1);int away=h.far;if(h.far>100){away=h.far+60;}
-        for(int k=0;k<b.of.len();k+=1){Strike z=b.of[k];if(z.round!=r||b.hole[k].gone){continue;}int at_=begin+(r*REPLY+z.when-h.tick)*per+late(away);
-            int near=1024;if(h.slow>1){near=m_clamp(1024-m_abs(z.x-3500)/9,60,1024);}c.heard("oak",at_,near*ear(away/2)/1024*(500+dice(k,97)*524/1023)/1024,z.x/45,$"{away} {k*5+1} {h.slow}");
-            // The greatest pieces, as they come down on the water.
-            if(away<60){List<Shard> q=shards_of(new Blow{at_:b.hole[k].at_,out_:b.hole[k].out_,bore:b.hole[k].bore,torn:torn_out(b.hole[k]),lost:0},b.seed[k],3);for(int j=0;j<q.len();j+=1){Lying y=shard_at(q[j],300);if(y.struck<0){continue;}
-                c.heard("splash",begin+(r*REPLY+z.when+y.struck-h.tick)*per+late(away),m_min(30+q[j].long_/7,150)*near/1024,y.at_.x/45,$"{away} {q[j].long_/8}");}}}}
-    if(h.kind==2&&h.tick>=LEAVING&&h.tick<LEAVING+10000){for(int i=0;i<BOATS;i+=1){int near=70;if(i==4){near=h.far;}int from=strokes_in(i,h.tick-LEAVING);int beat_=STROKE_FRAMES*100/24;int pan=pick5(i,-420,260,-300,480,0);
-        for(int n=1;n*beat_-from%beat_<h.frames*100/REEL_RATE;n+=1){int t0=begin+(n*beat_-from%beat_)*per;c.heard("oar",t0+late(near),ear(near)*(150+dice(n+i,13)*70/1023)/1024,pan,$"{near} {n*7+i}");c.heard("thole",t0+RATE*8/100+late(near),ear(near)*110/1024,pan+60,$"{near} {n*5+i}");}}}
-    if(h.kind==2&&h.fast==1&&h.tick>=GOING_FROM){ // the last of her
-        Going g=going(founder(ROUNDS,12));int from=(h.tick-GOING_FROM)*24/100;int near=ear(h.far);
-        for(int i=0;i<g.up.len();i+=1){Spurt q=g.up[i];int at_=begin+(q.when-from)*(RATE/REEL_RATE)+late(h.far)+dice(i,3)*RATE/24000;int pan=q.at_.x/32;if(i==20){pan=-pan;}
-            if(q.kind==CRACK){c.heard("mast",at_,near*13/10,pan,$"{h.far} {i}");}if(q.kind==GULP){c.heard("gush",at_,near*(240+dice(i,5)*260/1023)/1024,pan,$"{h.far} {i} 1");}
-            if(q.kind==WASH&&i%2==0){c.heard("gush",at_,near*(330+dice(i,5)*200/1023)/1024,pan,$"{h.far} {i} 2");}if(q.kind==BLOW){c.heard("blow",at_,near*(420+dice(i,5)*300/1023)/1024,pan,$"{h.far} {i}");}if(q.kind==BOIL&&i%3==0){c.heard("boil",at_,near*(300+dice(i,5)*200/1023)/1024,pan,$"{h.far} {i}");}}
-        for(int i=0;i<g.way.len();i+=3){if(g.way[i].off>0&&g.gear[i].kind!=HAMMOCK){c.heard("splash",begin+(g.way[i].off-from+dice(i,7)*20/1023)*(RATE/REEL_RATE)+late(h.far),near*120/1024,g.way[i].x[g.way[i].off]/32,$"{h.far} {60+g.gear[i].long_/16}");}}
-        // Her timbers are heard when the way she lies is changing, for then it is they that are being asked to bear it; and the sea going into her by how fast it goes.
-        int next=from;while(next<from+h.frames){int t=m_min(next,GOING-13);int strain=(m_abs(g.m.pitch[t+12]-g.m.pitch[t])+m_abs(g.m.roll[t+12]-g.m.roll[t]))/1000;if(strain>9&&g.m.y[t]>-24000){c.heard("groan",begin+(next-from)*(RATE/REEL_RATE),near*m_min(200+strain*9,900)/1024,dice(next,3)-512,$"{h.far} {next}");}next+=40+dice(next,9)*60/1023;}
-        for(int t=from;t<from+h.frames;t+=8){int k=m_min(t,GOING-13);int fall=m_abs(g.m.y[k+12]-g.m.y[k])*2;int loud=m_min(fall/6+30,560);if(g.m.y[k]<-30000){loud=m_max(loud-(-30000-g.m.y[k])/22,0);}c.heard("rush",begin+(t-from)*(RATE/REEL_RATE),near*loud/1024,0,$"{h.far} {t}");}}
-    if(h.kind==3){ // the powder; and then what comes down
-        Magazine m=magazine(POWDER);int far=m_max(h.far,60);c.heard("powder",begin+(push_comes(far)-h.tick*10)*(RATE/1000)*h.slow,1024,0,$"{far} {push_lasts(m,m_max(far,480))} {h.slow}");
-        List<Flying> l=disaster().beam;for(int k=0;k<l.len()&&h.slow==1;k+=3){Lying y=shard_at(l[k].s,2400);if(y.struck<0){continue;}int away=m_isqrt((y.at_.x/1000)*(y.at_.x/1000)+(y.at_.z/1000)*(y.at_.z/1000))/2+far*3/4;int kilos=shard_grams(l[k].s)/1000;
-            c.heard("splash",begin+(y.struck*10-h.tick*10)/h.fast*(RATE/1000)+late(away),ear(away)*(260+m_min(kilos*4,620))/1024,y.at_.x/160,$"{away} {m_min(kilos+60,900)}");}}
-}
+// Prints the score of the film (capstan/victory_cues.cap), for tools/mix.py.
 int main(){
-    int now=0;for(int i=0;i<take_count();i+=1){Take h=take(i);int n=h.frames*(RATE/REEL_RATE);println($"take {now} {h.water} 0 {n} {i}");score_of(h,now);now+=n;}
+    int now=0;for(int i=0;i<take_count();i+=1){Take h=take(i);int n=h.frames*(RATE/REEL_RATE);println($"take {now} {h.water} 0 {n} {i}");Score c=score_of(h,now);now+=n;
+        for(int k=0;k<c.cues.len();k+=1){Cue q=c.cues[k];print($"{q.what} {q.at_} {q.gain} {q.pan} {q.a}");if(q.b>=0){print($" {q.b}");}if(q.c>=0){print($" {q.c}");}if(q.d>=0){print($" {q.d}");}println("");}}
     println($"end {now} 0 0");return 0;
 }

@@ -1,0 +1,41 @@
+// The sound of things that go into water, or water that falls into water: in every case the air shut in, as bubbles. How much air, and when, is worked from the weight and speed of what falls.
+// A thing opens a hole behind it, which closes over its own root of size over gravity later; what it threw up comes down after that as rain.
+export struct Plunge { Water w;Dicer d;List<int> y; }
+export Plunge plunge_new(int seed,int rate_,int long_ms){Water w=still_water(rate_);w.ears=1;return new Plunge{w:w,d:new Dicer{s:seed*9001+13},y:new List<int>(rate_/1000*long_ms/AT_ONCE*AT_ONCE,0)};}
+const int MOST_AT_ONCE=500;                     // bubbles followed in a millisecond; beyond that each stands for several
+// Air shut in, cubic mm in each millisecond t; largest bubble, um.
+void breaks_up(Plunge p,int air,int most){if(air<=0){return;}int n=air*1000/m_max(p.w.kind.mean,1);int more=air*1000%m_max(p.w.kind.mean,1)*1024/m_max(p.w.kind.mean,1);if((p.d.toss()>>20)<more){n+=1;}int each=65536;if(n>MOST_AT_ONCE){each=65536*m_isqrt(n*1024/MOST_AT_ONCE)/32;n=MOST_AT_ONCE;}for(int i=0;i<n;i+=1){p.w.bubble(p.d,most,m_min(each,1<<24),0);}}
+void goes_by(Plunge p,int t){p.w.ring();int o=t*AT_ONCE;for(int i=0;i<AT_ONCE&&o+i<p.y.len();i+=1){p.y[o+i]=p.y[o+i]+p.w.left[i];}}
+int hump(int t,int from,int long_){int q=t-from;if(q<0||q>=long_||long_<=0){return 0;}int x=q*1024/long_;if(x<200){return x*1024/200;}int k=(1024-x)*1024/824;return k*k/1024;}       // up fast, down slowly; its mean is about 390
+// Something solid, so many grams, meeting the water at so many mm/s.
+export List<int> falls_in(int grams,int speed,int seed,int rate_){
+    int size=m_max(cube_root(grams*1220),12);int root=m_isqrt(size*1000000/9810);                              // mm; ms: how long water takes to fall its own size
+    int fr=speed*speed/9810/size;int hole=size*size/1000*size/2*m_isqrt(m_max(fr,1)*10000)/100;                   // cm3 thousandths, that is mm3: half its cube, and more the faster it comes
+    int able=grams*(speed/10)/100*(speed/10)/2/9810*100*2/10/m_max(size,1)*1000;                                 // mm3: what a fifth of its force could press down to its own depth
+    int air=m_max(m_min(hole*1000,able),200);int up=speed*35/100;int back=m_clamp(up*2000/9810,60,1700);int long_=m_clamp(root*4+back+500,300,2600);
+    Plunge p=plunge_new(seed,rate_,long_);int n=p.y.len();int most=m_clamp(size*250,1500,43000);
+    int us=m_clamp(size*1000/m_max(speed/1000,1),400,30000);List<int> f=new List<int>(n,0);blow_on(f,20,1<<20,us,rate_);int hits=size*speed/1000*speed/1000*3/2;                  // the blow itself: size times speed squared, sixteenths of a micropascal by the hundred
+    for(int i=1;i<n/2;i+=1){p.y[i]=p.y[i]+(f[i]-f[i-1])*m_min(hits,400000)/1000*us/200;}
+    int close=root*17/10;int wide_=m_max(root*3,40);
+    for(int t=0;t*AT_ONCE<n;t+=1){
+        int main_=hump(t,close,wide_);int first=hump(t,0,m_max(close,20));int rain=hump(t,back*6/10,back);
+        int lumps=512+(dice(seed+3,t/m_max(root/3,7)))*1024/1024;                                                       // it closes in lobes and not all at once
+        breaks_up(p,air/390*main_/m_max(wide_,1)*60/100*lumps/1024+air/390*first/m_max(close,1)*20/100,most);
+        breaks_up(p,air/390*rain/m_max(back,1)*28/100*(dice(seed+5,t/9)+200)/700,m_clamp(size*30,900,6000));goes_by(p,t);}
+    return p.y;}
+// The blade of an oar: it goes in, draws a hollow after it down which air is sucked, and comes out dripping.
+export List<int> blade_in(int seed,int rate_){
+    Plunge p=plunge_new(seed,rate_,2000);int n=p.y.len();int drive_=STROKE_FRAMES*1000/24*DRIVE/1000;                 // ms: how long the blade is in
+    for(int t=0;t*AT_ONCE<n;t+=1){int in_=hump(t,0,170+dice(seed,1)/10);int draw=0;if(t>120&&t<drive_){draw=(150+dice(seed+7,t/37))*(150+dice(seed+9,t/90))/1024;}int out_=hump(t,drive_-60,260);
+        breaks_up(p,3600*in_/390+190*draw/300+1500*out_/390,9000);
+        // Drops off the blade, a few millimetres across, each shutting in one bubble of about a third of its size.
+        if(t>drive_+60&&(p.d.toss()>>20)<34*m_max(1900-t,0)/900){p.w.one_of(500+(p.d.toss()>>20)*2,60,p.d.toss()>>25);}goes_by(p,t);}
+    return p.y;}
+// The sea falling in at a port: a sheet as wide as the port, from high mm above the water inside.
+export List<int> pours_in(int high,int seed,int size,int rate_){
+    int long_=1600+500*size;Plunge p=plunge_new(seed,rate_,long_);int v=m_isqrt(2*9810*high);int air=780*150/1000*v/5*(v-1000)/v*size;                   // mm3 a millisecond: 780 mm of port, 150 mm deep, a fifth of its volume in air
+    for(int t=0;t*AT_ONCE<p.y.len();t+=1){int e=hump(t,0,long_);breaks_up(p,air*e/1024*(dice(seed+1,t/70)+dice(seed+2,t/23)+300)/1300,30000);goes_by(p,t);}return p.y;}
+// Great bubbles coming up from a ship below, and breaking the surface.
+export List<int> comes_up(int seed,int rate_){
+    Plunge p=plunge_new(seed,rate_,2600);int next=10;for(int t=0;t*AT_ONCE<p.y.len();t+=1){if(t>=next&&t<2200){int u=p.d.toss()>>20;int um=7000+36*(u*u/1024);p.w.one_of(um,14,p.d.toss()>>25);next=t+12+(p.d.toss()>>20)*(110+t/20)/1024;breaks_up(p,um*6,4000);}
+        breaks_up(p,2600*hump(t,0,2300)/1024*(dice(seed,t/60)+100)/700,14000);goes_by(p,t);}return p.y;}

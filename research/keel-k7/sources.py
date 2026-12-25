@@ -18,8 +18,11 @@ FOUNDERING = VICTORY[:-3] + ["capstan/foundering_trace.cap"]
 SHATTERED = VICTORY[:-3] + ["capstan/shattered_trace.cap"]
 # What her way through the water sounds like, bubble by bubble.
 VICTORY_WAKE = VICTORY + ["lib/physics/bubbles.cap", "lib/physics/wash.cap", "capstan/victory_wake.cap"]
+# Every other sound that is worked out and not recorded.
+VICTORY_WAVES = VICTORY + ["capstan/victory_cues.cap", "lib/physics/bubbles.cap", "lib/physics/ringing.cap", "lib/physics/blast.cap", "lib/physics/plunge.cap", "capstan/victory_waves.cap"]
+SOUNDS_TRACE = VICTORY_WAVES[:-1] + ["capstan/sounds_trace.cap"]
 WAKE_TRACE = ["lib/materials/materials.cap", "lib/core/mesh.cap", "lib/core/noise.cap", "lib/physics/bubbles.cap", "lib/physics/wash.cap", "capstan/wake_trace.cap"]
-VICTORY_SCORE = VICTORY + ["capstan/victory_score.cap"]
+VICTORY_SCORE = VICTORY + ["capstan/victory_cues.cap", "capstan/victory_score.cap"]
 FILM = GAME[:-1] + ["capstan/film.cap"]
 # One frame of the voyage drawn from Capstan alone, through the graphics driver. A trial: see GPU-CAPABILITY.md.
 # Without the parts it has no use for: with them it is over the compiler's 250,000 nodes.
@@ -27,4 +30,4 @@ GPU = [f for f in PACK if f not in ("capstan/pack.cap", "capstan/places.cap", "c
 GPU_TEST = GPU[:-1] + ["capstan/gpu_test.cap"]
 MATERIALS = ["lib/materials/materials.cap", "capstan/materials_out.cap"]
 SOUND = GAME[:-1] + ["lib/sound/synth.cap", "capstan/film.cap", "capstan/soundtrack.cap"]
-if __name__ == "__main__": print(" ".join("research/keel-k7/" + f for f in {"pack": PACK, "game": GAME, "film": FILM + ["capstan/trace.cap"], "sound": SOUND, "victory": VICTORY + ["capstan/victory_trace.cap"], "victory_wake": VICTORY_WAKE, "wake_trace": WAKE_TRACE, "victory_score": VICTORY_SCORE, "founder": FOUNDER, "shattered": SHATTERED, "materials": MATERIALS, "stand": STAND, "party": PARTY, "anatomy": ANATOMY, "feeling": FEELING, "aloft": ALOFT}[sys.argv[1]]))
+if __name__ == "__main__": print(" ".join("research/keel-k7/" + f for f in {"pack": PACK, "game": GAME, "film": FILM + ["capstan/trace.cap"], "sound": SOUND, "victory": VICTORY + ["capstan/victory_trace.cap"], "victory_wake": VICTORY_WAKE, "victory_waves": VICTORY_WAVES, "wake_trace": WAKE_TRACE, "sounds_trace": SOUNDS_TRACE, "victory_score": VICTORY_SCORE, "founder": FOUNDER, "shattered": SHATTERED, "materials": MATERIALS, "stand": STAND, "party": PARTY, "anatomy": ANATOMY, "feeling": FEELING, "aloft": ALOFT}[sys.argv[1]]))

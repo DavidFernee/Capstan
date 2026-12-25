@@ -1,0 +1,41 @@
+// The sound of wood that is struck or breaks. A splinter, a plank or an oar is a bar free at its ends, and rings at the notes Euler and Bernoulli give one of its
+// length and thickness, dying as oak does: by its loss factor, measured at 26 to 33 thousandths. It breaks not at once but in a run of small cracks, a few great
+// and very many little, as the crackling of wood has been measured to do. How well each note leaves it goes by its breadth against the wave in the air.
+export const int OAK_PACE=4100000;              // how fast sound goes along oak, mm/s: the root of 13.8 GPa over 820 kg/m3
+export const int LOSS=28;                       // thousandths
+int swing_of(int hz_m,int rate_){return 6746518852*(hz_m/10)/(rate_*100);}                                       // radians a sample, of 1<<30, from thousandths of a hertz
+export int dying_of(int dies,int rate_){int d=dies*ONE_/(rate_*1000);return ONE_-d+((d*d)>>31)-((((d*d)>>30)*d)>>30)/6;}      // e to the minus; dies: thousandths a second
+// A blow: push is its size, lasting so many microseconds, as half a sine.
+export void blow_on(List<int> f,int at_,int push,int us,int rate_){int n=m_max(us*rate_/1000000,1);for(int i=0;i<n;i+=1){int o=at_+i;if(o>=0&&o<f.len()){if(n==1){f[o]=f[o]+push;}else{f[o]=f[o]+push*m_sin((i*2+1)*1024/n)/16384*1571/(n*1000);}}}}
+// One note of something, set going by all the blows on it.
+export void note(List<int> y,List<int> f,int hz_m,int loss,int weight,int rate_){
+    if(hz_m>rate_*220||hz_m<4000){return;}int x=swing_of(hz_m,rate_);int x2=(x*x)>>30;int k=dying_of(hz_m*loss/1000*3142/1000,rate_);int c=((k*series_cos(x2))>>30)*2;int g=(k*k)>>30;int s=series_sin(x,x2);
+    int a=0;int b=0;for(int i=0;i<y.len();i+=1){int v=((c*a-g*b+(1<<29))>>30)+((((f[i]*s)>>30)*weight)>>10);b=a;a=v;y[i]=y[i]+v;}}
+// A bar of these measures, mm, with all the notes it has that can be heard. pace: of sound along its grain.
+export void bar(List<int> y,List<int> f,int long_,int wide,int thick,int pace,int loss,int loud,int rate_){
+    int low=pace*1028/1000*thick/long_*1000/long_;int meets=109000000/m_max(wide,1);                              // where half its girth is a wave: below that the air slips round it
+    for(int n=1;n<13;n+=1){int hz=low*(2*n+1)*(2*n+1)/9;int w=1024;if(hz<meets){w=hz*1024/meets*hz/meets;}if(hz>19000000){return;}if(w>0){note(y,f,hz,loss,w*loud/1024,rate_);}}}
+int great(Dicer d){int u=(d.toss()>>20)+1;int r=1024*1024/u;return m_min(r*(700+m_isqrt(r*1024)*300/2048)/1024,40960);}       // a crack's size: mostly small, now and then forty times so
+// A side of oak as a shot goes through it, from the pieces the shot made.
+export List<int> oak_breaks(List<Shard> l,int bore,int seed,int rate_){
+    Dicer d=new Dicer{s:seed*7919+11};int n=rate_*9/10;List<int> y=new List<int>(n,0);List<int> f=new List<int>(n,0);
+    blow_on(f,rate_/500,1<<24,2400,rate_);for(int i=1;i<n/40;i+=1){y[i]=y[i]+(f[i]-f[i-1])*30*rate_/384000;}           // the side itself, 600 mm thick, and too great to ring: it is only pushed
+    List<int> g=new List<int>(n,0);blow_on(g,rate_/500,1<<21,1300,rate_);for(int i=0;i<4;i+=1){int k=2*i+3;note(y,g,(330000+(d.toss()>>20)*200)*k*k/9,90,700,rate_);}      // the plank between its frames
+    for(int j=0;j<l.len();j+=1){Shard s=l[j];List<int> own_=new List<int>(n,0);int many=9+(d.toss()>>27);
+        for(int c=0;c<many;c+=1){int u=(d.toss()>>20)+24;int t=(9*1024/u-9)*1000+700+(d.toss()>>20)*3;t=m_min(t,420000);int size=great(d)*(1<<16)/1024;int us=m_clamp(s.long_*(300+(d.toss()>>20))/1000,60,700);      // a crack runs about a kilometre a second, along some of the piece
+            blow_on(own_,rate_/500+t*(rate_/1000)/1000,size,us,rate_);int o=rate_/500+t*(rate_/1000)/1000;if(o+1<n){y[o]=y[o]+size/16;y[o+1]=y[o+1]-size/16;}}
+        bar(y,own_,m_max(s.long_,60),m_max(s.wide,10),m_max(s.thick,5),OAK_PACE,LOSS,900,rate_);}
+    return y;}
+// A spar half a metre through, bent till it goes: cracks that come faster and faster, then the break, then what is left tearing. The break is at 360 ms.
+export List<int> spar_breaks(int across_,int seed,int rate_){
+    Dicer d=new Dicer{s:seed*6007+5};int n=rate_*26/10;List<int> y=new List<int>(n,0);int gone=rate_*36/100;List<int> whole=new List<int>(n,0);
+    blow_on(whole,gone,1<<24,5000,rate_);bar(y,whole,9000,across_,across_,4600000,40,1024,rate_);bar(y,whole,6200,across_,across_*8/10,4600000,40,1024,rate_);
+    for(int i=gone;i<gone+rate_/50;i+=1){y[i]=y[i]+(whole[i]-whole[i-1])*6;}
+    for(int j=0;j<14;j+=1){List<int> own_=new List<int>(n,0);int long_=350+(d.toss()>>20)*2;int thick=16+(d.toss()>>20)*70/1024;
+        for(int c=0;c<5;c+=1){int u=(d.toss()>>20)+20;int t=gone-gone*u/1044*u/1044;int size=great(d)*(1<<14)/1024*(300+t*900/gone)/1024;blow_on(own_,t,size,60+(d.toss()>>20)*300/1024,rate_);}            // before
+        for(int c=0;c<14;c+=1){int u=(d.toss()>>20)+12;int t=gone+(1024*rate_/u-rate_)/24;if(t>=n){continue;}int size=great(d)*(1<<18)/1024;blow_on(own_,t,size,120+(d.toss()>>20)*400/1024,rate_);if(t+1<n){y[t]=y[t]+size/16;y[t+1]=y[t+1]-size/16;}}
+        bar(y,own_,long_,thick*3,thick,4600000,LOSS,900,rate_);}
+    return y;}
+// An oar's loom coming up against its thole.
+export List<int> thole_knocks(int seed,int rate_){Dicer d=new Dicer{s:seed*4001+3};int n=rate_/3;List<int> y=new List<int>(n,0);List<int> f=new List<int>(n,0);blow_on(f,48,1<<20,450+(d.toss()>>20)/3,rate_);blow_on(f,48+rate_/22+(d.toss()>>20),1<<18,500,rate_);
+    bar(y,f,4200+(d.toss()>>20)/4,62,58,4500000,70,1024,rate_);bar(y,f,900+(d.toss()>>20)/5,240,40,OAK_PACE,60,800,rate_);return y;}          // the oar, and the gunwale the thole stands in

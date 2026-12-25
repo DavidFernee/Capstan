@@ -209,11 +209,23 @@ A ship's waves are far too slow to hear. What is heard of a wake is the air in i
 - **Assumed:** how thick and how long the sheet is, how much air it takes, how far a new bubble is squeezed, the shares of her sides and stern, and the seas. They set how loud she is and how large her largest bubbles are.
 - **Left out:** clouds of bubbles ringing together, the slap of water on her side, spray, and her hull standing in the way of the sound. It is used only for her passage.
 
+### The rest, worked out
+
+`capstan/victory_waves.cap` makes a sound of its own for each of 758 things in the film, from the engine's own numbers. `tools/mix.py` places them, and falls back on the recordings if it is not given them.
+
+- **Guns** (`lib/physics/blast.cap`): the push of air from each charge, as long as Kinney and Graham's formula says and in Friedlander's shape, then the gas roaring out of the muzzle, and both again off the water. The roll after it is the real cannon's, used as an echo.
+- **Oak and masts** (`lib/physics/ringing.cap`): each splinter rings as a bar of its own length and thickness, set going by a run of cracks, a few great and many small. An oar on its thole is the same.
+- **Splashes, oars, the sea coming in, and what comes up** (`lib/physics/plunge.cap`): the air each shuts in, by its weight and speed, as bubbles.
+- **Against the real thing:** a gun falls 20 dB in 0.34 to 0.44 s, and the Fort McHenry gun in 0.44. From 500 Hz to 8 kHz most guns are duller than that recording, by up to 10 dB; it overloaded at the shot, which brightens it. Splashes and pouring water lie among the recorded ones. Oak lies between two recordings of cracking wood.
+- **Assumed:** how loud each kind is played against the others, the share of the powder that goes into the blast, the strength of the muzzle's roar, the number of cracks, and how much air a splash takes.
+- **Still from recordings:** the magazine's long roar, the sea under everything, the groans of the hull, the air driven out of her, and the rush of water along her side.
+
 ### Building it
 
 ```sh
 python3 research/keel-k7/build_packs.py                # add names to build only some
 python3 research/keel-k7/tests/test_victory.py         # her size, passage and broadside, in both back ends
+python3 research/keel-k7/tests/test_sounds.py          # guns, oak and splashes against their formulas, in both back ends
 python3 research/keel-k7/tests/test_wake.py            # the note of a bubble, and how loud she is by her speed
 python3 research/keel-k7/tests/test_founder.py         # shot against oak, flooding, and the engagement, in both back ends
 python3 research/keel-k7/tests/test_shattered.py       # oars, splinters, planks and powder, in both back ends
