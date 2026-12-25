@@ -22,7 +22,15 @@ export void plank_piece(Soup s,int g,int rgb,P3 a,P3 b,P3 c,P3 d,P3 e,P3 f,P3 k,
 // Topsides and bottom: 24 strakes a side, each of planks about five metres long whose butts are shifted
 // clear of their neighbours'. Edges and ends are eased 9 mm, and no two planks stand quite equally proud.
 // Enterprize's side between the wale and the water is Huon pine under varnish, golden; her bulwarks are cypress pine painted red-brown.
-export const int HUON_PINE=0x9E5226;
+export const int HUON_PINE=0x9A5A27;
+// A piece of thick stuff laid on over her planks, from one place along her to another, between two levels.
+export void doubled(Soup s,Hull h,int side,int rgb,int from,int to,int above,int below,int out_){
+    int g=group(s);int n=m_max(m_abs(to-from)/150,2);for(int i=0;i<n;i+=1){int a=t_of_x(h,from+(to-from)*i/n);int b=t_of_x(h,from+(to-from)*(i+1)/n);
+        for(int j=0;j<4;j+=1){int u=above+(below-above)*j/4;int w=above+(below-above)*(j+1)/4;P3 p=hull_at(h,u,a,side,-out_);P3 q=hull_at(h,u,b,side,-out_);P3 r=hull_at(h,w,b,side,-out_);P3 t=hull_at(h,w,a,side,-out_);
+            if(side>0){quad(s,g,TIMBER,rgb,t,r,q,p,0,0,29,29);}else{quad(s,g,TIMBER,rgb,p,q,r,t,0,0,29,29);}}}
+    for(int k=0;k<2;k+=1){int l=above;if(k==1){l=below;}List<P3> e=new List<P3>();for(int i=0;i<=n;i+=1){e.push(hull_at(h,l,t_of_x(h,from+(to-from)*i/n),side,-out_/2));}for(int i=0;i<n;i+=1){tube(s,TIMBER,rgb,e[i],e[i+1],out_*6/10,out_*6/10,8,true);}}
+    for(int k=0;k<2;k+=1){int x=from;if(k==1){x=to;}for(int j=0;j<4;j+=1){tube(s,TIMBER,rgb,hull_at(h,above+(below-above)*j/4,t_of_x(h,x),side,-out_/2),hull_at(h,above+(below-above)*(j+1)/4,t_of_x(h,x),side,-out_/2),out_*6/10,out_*6/10,8,true);}}
+}
 export void strakes(Soup s,Hull h,int side){
     // A painted hull shows hardly any difference from plank to plank; a varnished one shows a good deal.
     bool painted=h.id==2;int rows=24;int run=2600;int lay=165;int low=86;int vary=28;if(painted){rows=30;run=1750;lay=346;low=97;vary=4;}
@@ -137,15 +145,14 @@ export void hull_mesh(Soup s,Hull h){
             quad(s,gi,PLANKED,h.paint_inner,b,a,d,c,(b.x+30000)/10,0,(a.x+30000)/10,900);
         }
         // Rail cap, wales and rubbing strakes.
-        List<P3> cap=new List<P3>();List<P3> wale=new List<P3>();List<P3> strake=new List<P3>();
+        List<P3> cap=new List<P3>();List<P3> wale=new List<P3>();
         for(int i=0;i<=36;i+=1){
             int t=8+i*(10240-8)/36;
             P3 p=hull_at(h,0,t,side,45);p.y+=35;cap.push(p);
-            wale.push(hull_at(h,1024+140,t,side,-25));int low=2048+500;if(h.id==1){low=2048+230;}strake.push(hull_at(h,low,t,side,-18));
+            int w=t;if(h.id==1){w=m_max(t,110);}wale.push(hull_at(h,1024+140,w,side,-25));
         }
         sweep(s,TIMBER,h.paint_wale,cap,95,38);
         int deep=75;if(h.id==1){deep=42;}sweep(s,PLANKED,h.paint_wale,wale,45,deep);if(h.id==2){scuppers(s,h,side);}
-        if(h.id==1){sweep(s,PLANKED,h.paint_wale,strake,35,40);}
         // Bulwark stanchions.
         for(int i=2;i<22;i+=1){
             P3 q=hull_at(h,512,i*10240/22,side,150);
