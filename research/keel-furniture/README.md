@@ -159,7 +159,7 @@ The C back end draws the same pictures, bit for bit, about three times faster. T
 ## What is not true of it
 
 - **Colours, ring widths, pores and flecks are by eye.** No board was measured.
-- **There is little room left beside the rest of Keel.** One program may hold 250,000 syntax nodes, and `programs/bench.cap`, with this library, the ships, the people and the physics, is within a few hundred of it. Fixed parts are therefore written as rows of numbers (`lib/plans.cap`). A program with the furniture alone is far from the limit.
+- **All of Keel barely fits in one program with this.** One program may hold 250,000 syntax nodes, and everything together is within a few hundred of that. `check.sh` therefore builds three: the furniture with the ships and people, the furniture with the physics, and those without the furniture. Every two files meet in one of them. The two with furniture have about 41,000 and 58,000 nodes to spare. A program that needs furniture, people and physics at once must leave something out.
 - **Only the twenty-one pieces drawn from photographs, the bedstead, the ticket dater and the Morse receiver have been compared with a photograph,** and by eye. The rooms are plain, and the window looks out on plain brightness.
 - Joints are not cut: parts run into each other. `weight()` counts the timber in a joint twice, and leaves out coverings and metal.
 - Cloth is drawn, not simulated: cushions do not dent, and nothing opens.
@@ -168,6 +168,6 @@ The C back end draws the same pictures, bit for bit, about three times faster. T
 
 ## Checks
 
-`research/keel-furniture/check.sh`, after `make native`: 208 pieces stand on the floor and measure what was asked to within 25 mm; the timber of 52 is closed; the short ways of asking equal the long one; the ray tree agrees with trying every triangle on 3,000 rays; a shelf's strength and give agree with sums by hand; the forty-two period pieces pass the same tests at five sizes and levels of detail, and each says what it rests on; the room sets fit every room of Beersheba; six wrong programs are refused; and it builds in one program with the ships, people, physics and materials.
+`research/keel-furniture/check.sh`, after `make native`: 208 pieces stand on the floor and measure what was asked to within 25 mm; the timber of 52 is closed; the short ways of asking equal the long one; the ray tree agrees with trying every triangle on 3,000 rays; a shelf's strength and give agree with sums by hand; the sixty-five period pieces pass the same tests at five sizes and levels of detail, and each says what it rests on; the room sets fit every room of Beersheba; six wrong programs are refused; and it builds in one program with the ships, people and materials, and in another with the physics.
 
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies.
