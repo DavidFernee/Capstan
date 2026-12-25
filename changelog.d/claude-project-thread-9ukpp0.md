@@ -1,3 +1,3 @@
 - **Keel tennis** (`research/keel-athletes/tennis`): a court, ball flight and bounce, strings, eight strokes, a rally played by the
   rules with players who run between their strokes, scoring, and a likeness of Rod Laver Arena by day and under lamps, with both
-  players and the ball on its court. Each stroke has its own grip, and the arm is worked out from it.
+  players and the ball on its court, as a still or as a film. Each stroke has its own grip, and the arm is worked out from it.
