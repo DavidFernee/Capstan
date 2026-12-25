@@ -8,4 +8,5 @@
   by 64 bones. Brows no longer stand too far in front of the eyes, which had made every face look archaic,
   shoulders hang at their published height instead of being shrugged, and lean chests and middles are reshaped.
   Everybody wears hair from `research/keel-hair/`, singlets end short of the shoulder, and mouths no longer look pursed. Their hands are now those of `research/keel-hands/`,
-  with nails, creases and a grip that closes on the shape of what is held. `research/keel-athletes/`, Capstan only. The language is unchanged.
+  with nails, creases and a grip that closes on the shape of what is held.
+  Rough cloth and grass no longer bleach to white when the light rakes across them. `research/keel-athletes/`, Capstan only. The language is unchanged.
