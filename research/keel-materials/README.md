@@ -1271,8 +1271,32 @@ A `Strake` is one plank with a bolt at each of its frames. Each bolt ages, rusts
 - **Checked** against three unlike bolts worked separately in Python, and one bolt alone in `Working`.
 - **Never compared with a real plank or joint worked to breaking.** Tests of [rows of six bolts or more](https://ascelibrary.org/doi/10.1061/JSDEAG.0001946) did find that small faults in the holes shift much of the load; seen in a search extract.
 - **ASSUMED:** the pull is all at one end and the frames are held still; pushed, the bolts share as when pulled; a clamp's rub comes on over the first tenth of a millimetre; a bolt gives out at 15 mm of slip; every wave uses the plank as `sea` has them.
-- **Left out:** blows (a tight neighbour stops them; once all are loose they would come, and hasten the end); caulking, which carries some of this in a real ship; the planks above and below; pegs; the plank splitting or parting.
+- **Left out:** blows (a tight neighbour stops them; once all are loose they would come, and hasten the end); caulking, which carries some of this in a real ship (stage 4zk); the planks above and below; pegs; the plank splitting or parting.
 - **Not for deciding whether a real plank is sound, or how long it will last.**
+
+## Stage 4zk: caulking (`lib/caulked.cap`)
+
+Oakum driven into the seams presses the planks apart, and the rub stops them sliding past each other. A `Seam` follows how hard it presses as the planks swell and shrink; `grips` is what it takes of a push along the plank, and `drive` caulks it again. A `Strake` can now be given seams (`caulk`), and a `Row` has them beside each clamp's rub.
+
+**How hard caulking presses is not known.** Everyone says that it stiffens a hull and spares the fastenings, [this among them](https://wessexresins.co.uk/wp-content/uploads/2018/08/Wooden_boat_restoration_and_repair.pdf), but no measurement was found. So the question here is how hard it would have to press to matter.
+
+**The plank of stage 4zj,** eight 20 mm iron bolts, worst wave 45 kN. The year the first bolt breaks, and the year the plank fails; its oakum 20 mm deep:
+
+| | No caulking | Caulked when built damp, never again, to 0.1, 0.2, 0.5 or 1 MPa | Again every 5 years, at midsummer, to 0.1 MPa | 0.2 | 0.5 |
+|---|---|---|---|---|---|
+| Above water, dry | 24, 27 | 24, 27 | 54, 76 | neither in 100 | neither |
+| Above water, leaking | 12, 14 | 12, 14 | 36, 43 | none breaks; fails at 63 | none; 71 |
+| Under water | 24, 27 | 17 to 24, 27 or 28 | 72, over 100 | neither | neither |
+
+- **A gentle press is enough, if it is kept up.** At 0.1 MPa, the weight of a kilogram on each square centimetre, the first bolt lasts at least twice as long. A hull has a great length of seam: the eight half-metres here grip 10 kN at 0.2 MPa.
+- **Caulked once into damp planks it does nothing.** They shrink from it as they dry, by half a millimetre and more for each point.
+- **When it is done matters more than how hard.** Caulked again every 5 years at midsummer, when the planks are at their narrowest, it is gripped harder each winter. Done in July, when they are swollen, it goes slack by summer, and the dry plank's first bolt breaks at 26 to 29 years, hardly better than none.
+- **How much rests on guesses,** at 0.1 MPa and midsummer, for the first bolt of the dry plank. If the oakum springs back 0.3 mm and not 1, 76 years; if 3 mm, 44. If the seam grips fully only after 3 mm of slip and not 1, 31, for the bolts are then loaded first. In the leaking plank, 29 to 36.
+- **ASSUMED:** the oakum is a spring that gives slowly as wood does; tarred oakum rubs as damp timber does; and above all that the planks on either side stay still. Where they are pulled along with this one the seams do nothing.
+- **"Under water"** has the outer face wet and the inner in the air of the hold, so the plank settles at 21 to 22%, a little drier than the 24% it was built at.
+- **Checked** against the same squeeze worked separately in Python. Never compared with a real seam.
+- **Left out:** oakum rotting or working out; pitch; the seams pushing the planks off their frames, or bursting the fastenings when planks swell; two lines of caulking.
+- **Not for deciding how to caulk a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

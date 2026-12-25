@@ -2,19 +2,22 @@
 //
 //   Strake k=new_strake(8,qn(200,1000),qn(50,1000),q_int(14700),Q_ONE/2,qn(15,1000));      8 places half a metre apart, the last nearest the pull; as new_row of row.cap
 //   k.fasten(f,p,c);                                                    a bolt for the next place: a Fastened of ageing.cap, its Play of play.cap, and its Clamped of clamped.cap
+//   k.caulk(s);                                                         and, if you like, the seams of each place, a Seam of caulked.cap
 //   k.day(rain,humidity,celsius);k.sea(4400000,q_int(40000));           a day; and waves, the worst of them 40,000 newtons along the plank
 //   k.held      k.gone[i]                                            whether it still bears that; and which bolts have broken
 //
-// Lengths metres, forces newtons. Any argument from 0 to 1,000,000 is safe; nothing is allocated once all are fastened. Needs row.cap, waves.cap, ageing.cap, play.cap, clamped.cap and what they need.
+// Lengths metres, forces newtons. Any argument from 0 to 1,000,000 is safe; nothing is allocated once all are fastened. Needs row.cap, caulked.cap, waves.cap, ageing.cap, play.cap, clamped.cap and what they need.
 //
 // HOW. For each of forty sizes of wave the row is solved, and each bolt tires by what it bears itself. Its place then loosens by the greatest share it has borne. A bolt whose life is used up has gone, and its clamp with it. No blows: while any neighbour is tight it holds the plank from sliding across a loose one's play, so knock.cap is not for these.
 // The pull is all at one end, and the frames are held still: ASSUMED, as in row.cap. The pull is to and fro, and pushed the bolts share as when pulled: ASSUMED.
-export struct Strake { Row row;List<Fastened> bolts;List<Play> plays;List<Clamped> clamps;List<Working> works;List<bool> gone;int left;bool held;     // how many are left; whether it bore the last waves
+export struct Strake { Row row;List<Fastened> bolts;List<Play> plays;List<Clamped> clamps;List<Working> works;List<Seam> seams;List<bool> gone;int left;bool held;     // how many are left; whether it bore the last waves
     void fasten(Fastened f,Play p,Clamped c){if(self.bolts.len()>=self.row.bolts){return;}self.bolts.push(f);self.plays.push(p);self.clamps.push(c);self.works.push(new_working());self.gone.push(false);self.left+=1;}
-    void day(int rain,int humidity,int celsius){for(int i=0;i<self.bolts.len();i+=1){self.bolts[i].day(rain,humidity,celsius);self.clamps[i].day(self.bolts[i].plank.moist,humidity,celsius);}}
+    void caulk(Seam s){if(self.seams.len()<self.row.bolts){self.seams.push(s);}}
+    void drive(int pressure){for(int i=0;i<self.seams.len();i+=1){self.seams[i].drive(pressure);}}
+    void day(int rain,int humidity,int celsius){for(int i=0;i<self.bolts.len();i+=1){self.bolts[i].day(rain,humidity,celsius);self.clamps[i].day(self.bolts[i].plank.moist,humidity,celsius);if(i<self.seams.len()){self.seams[i].day(self.clamps[i].plank_damp);}}}
     void clench(int stress){for(int i=0;i<self.bolts.len();i+=1){if(!self.gone[i]){self.clamps[i].clench(stress);}}}
     // settle puts each bolt as it now is into the row; rides takes the waves with the row as it stands. sea is the two together.
-    void settle(){for(int i=0;i<self.bolts.len();i+=1){if(self.gone[i]){self.row.set(i,0,0,0);self.row.rubs[i]=0;}else{int b=self.bolts[i].bears();int fresh=self.bolts[i].fresh;int k=0;if(fresh>0){k=softer_by(bolt_spring(up(lg(self.bolts[i].g_frame)+LN_1120_AIR),self.bolts[i].thick),q_div(b,fresh));}
+    void settle(){for(int i=0;i<self.bolts.len();i+=1){if(i<self.seams.len()){self.row.seams[i]=self.seams[i].grips();}if(self.gone[i]){self.row.set(i,0,0,0);self.row.rubs[i]=0;}else{int b=self.bolts[i].bears();int fresh=self.bolts[i].fresh;int k=0;if(fresh>0){k=softer_by(bolt_spring(up(lg(self.bolts[i].g_frame)+LN_1120_AIR),self.bolts[i].thick),q_div(b,fresh));}
         self.row.set(i,b,k,self.plays[i].slack(self.bolts[i].rusted()));self.row.rubs[i]=self.clamps[i].rubs();self.works[i].rust=self.bolts[i].rusted();}}}
     // So many waves of every size, as Working.sea has them, the worst so many newtons along the plank.
     void sea(int many,int worst){self.settle();self.rides(many,worst);}
@@ -23,4 +26,4 @@ export struct Strake { Row row;List<Fastened> bolts;List<Play> plays;List<Clampe
         for(int i=0;i<self.bolts.len();i+=1){if(!self.gone[i]&&self.works[i].used()>=Q_ONE){self.gone[i]=true;self.left-=1;}}}
 }
 const int LN_1120_AIR=1884707876;
-export Strake new_strake(int places,int wide,int thick,int stiffness,int bay,int parts){return new Strake{row:new_row(places,wide,thick,stiffness,bay,parts),bolts:new List<Fastened>(),plays:new List<Play>(),clamps:new List<Clamped>(),works:new List<Working>(),gone:new List<bool>(),left:0,held:true};}
+export Strake new_strake(int places,int wide,int thick,int stiffness,int bay,int parts){return new Strake{row:new_row(places,wide,thick,stiffness,bay,parts),bolts:new List<Fastened>(),plays:new List<Play>(),clamps:new List<Clamped>(),works:new List<Working>(),seams:new List<Seam>(),gone:new List<bool>(),left:0,held:true};}

@@ -5,6 +5,7 @@
 //   r.most()                                                                            the most the row bears, newtons; and r.load[i] is what each bolt bears then
 //
 //   r.rubs[i]=c.rubs();                                                                 newtons that the clamp of bolt i takes by rub before the bolt does, from clamped.cap: none unless told. It comes on evenly over the first tenth of a millimetre, ASSUMED
+//   r.seams[i]=k.grips();                                                               and that the caulked seams on either side take there, from caulked.cap: none unless told. It comes on evenly until the plank has slid r.seam_slips, a millimetre unless told, ASSUMED
 //
 // Lengths metres, forces newtons, stiffness MPa. Any argument from 0 to 1,000,000 is safe; nothing is allocated once made. Needs real.cap and load.cap.
 //
@@ -12,16 +13,17 @@
 // Choose how far the farthest bolt slips, and all the rest follows, one after another; the most is the greatest of 400 such choices. While all are springs this is the rule of the American timber code for a group of bolts, to a part in ten thousand (programs/row_checks.cap).
 const int MOST_BOLTS=64;const int TRIES=400;const int RUB_COMES=26844;
 export struct Row { int bolts;int bay;int ln_plank;int parts;                    // how many; how far apart; the plank's stiffness times its section, a logarithm; the slip at which a bolt gives out
-    List<int> bears;List<int> stiff;List<int> slack;List<int> load;List<int> rubs;List<int> rubbed;     // the last two: what each clamp can take, and what it took
+    List<int> bears;List<int> stiff;List<int> slack;List<int> load;List<int> rubs;List<int> rubbed;     // the last two: what each clamp can take, and what clamp and seams took
+    List<int> seams;int seam_slips;
     void set(int i,int bears,int stiff,int slack){if(i<0||i>=self.bolts){return;}self.bears[i]=q_clamp(bears,0,FULL/8);self.stiff[i]=q_clamp(stiff,0,FULL/8);self.slack[i]=q_clamp(slack,0,Q_ONE);}
     // The pull that makes the farthest bolt slip so far; what each bears is left in load.
-    int pull_at(int far){int u=q_max(far,0);int p=0;for(int i=0;i<self.bolts;i+=1){int f=0;int s=u-self.slack[i];if(s>0&&s<=self.parts){f=q_min(up(lg(self.stiff[i])+lg(s)),self.bears[i]);}self.load[i]=f;int g=0;if(self.rubs[i]>0&&u>0&&u<=self.parts+self.slack[i]){g=q_min(self.rubs[i],FULL/8);if(u<RUB_COMES){g=up(lg(g)+lg(u)-lg(RUB_COMES));}}self.rubbed[i]=g;p=q_min(p+f+g,FULL/2);u=q_min(u+up(lg(p)+lg(self.bay)-self.ln_plank),q_int(1000));}return p;}
+    int pull_at(int far){int u=q_max(far,0);int p=0;for(int i=0;i<self.bolts;i+=1){int f=0;int s=u-self.slack[i];if(s>0&&s<=self.parts){f=q_min(up(lg(self.stiff[i])+lg(s)),self.bears[i]);}self.load[i]=f;int g=0;if(self.rubs[i]>0&&u>0&&u<=self.parts+self.slack[i]){g=q_min(self.rubs[i],FULL/8);if(u<RUB_COMES){g=up(lg(g)+lg(u)-lg(RUB_COMES));}}if(self.seams[i]>0&&u>0){int c=q_min(self.seams[i],FULL/8);if(u<self.seam_slips){c=up(lg(c)+lg(u)-lg(self.seam_slips));}g+=c;}self.rubbed[i]=g;p=q_min(p+f+g,FULL/2);u=q_min(u+up(lg(p)+lg(self.bay)-self.ln_plank),q_int(1000));}return p;}
     // How far the farthest bolt slips under so great a pull; load has what each bears. Nought if the row cannot bear it. from: a slip already known to be too little, or nought.
     int pulled(int pull_,int from){int top=self.parts;for(int i=0;i<self.bolts;i+=1){top=q_max(top,self.parts+self.slack[i]);}int low=q_clamp(from,0,top);int high=q_max(low,64);int n=0;while(self.pull_at(high)<pull_){if(high>=top||n>40){return 0;}low=high;high=q_min(high*2,top);n+=1;}for(int i=0;i<24&&high-low>1;i+=1){int x=(low+high)/2;if(self.pull_at(x)<pull_){low=x;}else{high=x;}}self.pull_at(high);return high;}
     int most(){int best=0;int at=0;int top=self.parts;for(int i=0;i<self.bolts;i+=1){top=q_max(top,self.parts+self.slack[i]);}for(int k=1;k<=TRIES;k+=1){int x=top/TRIES*k;int p=self.pull_at(x);if(p>best){best=p;at=x;}}return self.pull_at(at);}
     int sum(){int a=0;for(int i=0;i<self.bolts;i+=1){a=q_min(a+self.bears[i],FULL/2);}return a;}      // what they would bear if all could be brought to bear at once
 }
-export Row new_row(int bolts,int wide,int thick,int stiffness,int bay,int parts){int n=q_clamp(bolts,1,MOST_BOLTS);return new Row{bolts:n,bay:q_clamp(bay,0,q_int(1000)),ln_plank:lg(stiffness)+MILLION+lg(wide)+lg(thick),parts:q_clamp(parts,0,Q_ONE),bears:new List<int>(n,0),stiff:new List<int>(n,0),slack:new List<int>(n,0),load:new List<int>(n,0),rubs:new List<int>(n,0),rubbed:new List<int>(n,0)};}
+export Row new_row(int bolts,int wide,int thick,int stiffness,int bay,int parts){int n=q_clamp(bolts,1,MOST_BOLTS);return new Row{bolts:n,bay:q_clamp(bay,0,q_int(1000)),ln_plank:lg(stiffness)+MILLION+lg(wide)+lg(thick),parts:q_clamp(parts,0,Q_ONE),bears:new List<int>(n,0),stiff:new List<int>(n,0),slack:new List<int>(n,0),load:new List<int>(n,0),rubs:new List<int>(n,0),rubbed:new List<int>(n,0),seams:new List<int>(n,0),seam_slips:Q_ONE/1000};}
 // How stiffly a bolt holds two timbers against sliding, N/m, by their density and its thickness: Eurocode 5's rule, the density to the power 1.5 times the thickness in mm over 23, N/mm. Bolts of 11 mm in tests were a third to a quarter as stiff, partly for being loose in their holes
 // (https://research.chalmers.se/publication/525380/file/525380_Fulltext.pdf): so take it as the most.
 export int bolt_spring(int density,int thick){return q_min(up(lg(density)*3/2+lg(thick)+2866895057),FULL/8);}
