@@ -5,7 +5,7 @@ EVERY = [f"lib/{n}.cap" for n in LIB if n != "physics/berthing"] + [f"capstan/{n
 # Victory's and Redoutable's files. With them the packs' program is over the compiler's 250,000 nodes, so hers are made by one of their own.
 HERS = {f"lib/{n}.cap" for n in ("ships/first_rate", "ships/first_rate_ends", "ships/breach", "physics/oak", "physics/founder", "physics/rowing", "physics/splinters", "physics/planks", "physics/magazine", "physics/afloat", "physics/canvas", "physics/spars", "physics/portlid", "physics/swell")} | {f"capstan/{n}.cap" for n in ("victory_form", "broadside", "redoutable_form", "engagement", "foundering", "redoutable", "boats", "victory")}
 # Nor do they need how a tune is played, a rope handled or a ship moved.
-PACK = [f for f in EVERY if f not in HERS and f not in ("lib/music/shanty.cap", "lib/ships/touch.cap", "lib/people/linework.cap", "lib/physics/ship.cap")]
+PACK = [f for f in EVERY if f not in HERS and f not in ("lib/music/shanty.cap", "lib/ships/touch.cap", "lib/people/linework.cap", "lib/physics/ship.cap", "lib/physics/rope.cap")]
 SHORE = {f"capstan/{n}.cap" for n in ("coast", "river_data", "williamstown_data", "channel", "bay", "docks", "riverside", "riverbank", "boxship", "ladycutler", "spirit", "castlemaine", "williamstown", "waterside", "strand", "foreshore", "gem", "street", "places", "harness", "models")}
 VICTORY_PACK = [f for f in EVERY if f not in SHORE and f != "capstan/pack.cap" and not f.startswith(("lib/buildings/", "lib/land/", "lib/plants/", "lib/ships/yacht", "lib/ships/launch", "lib/ships/patrol", "lib/ships/berthed"))] + ["capstan/victory_pack.cap"]
 # What `street` needs, without the shapes themselves: tools/driven.sh adds those.

@@ -1,5 +1,5 @@
-// The eight people aboard Enterprize and on her quays, made by Keel's one library of people (research/keel-athletes) and written down, one table to each.
-//   crew_down WHO JOINTS        writes crewWHO.csv.   JOINTS: 54 numbers, where their joints are as they stand on deck, mm (people/crew_joints.cap)
+// The eight people aboard Enterprize and on her quays, and the fourteen at the party aboard Lady Cutler, made by Keel's one library of people (research/keel-athletes) and written down, one table to each.
+//   crew_down WHO JOINTS        writes crewWHO.csv, or from 8 on guest0.csv to guest13.csv.   JOINTS: 54 numbers, where their joints are as they stand on deck, mm (people/crew_joints.cap)
 //
 // That library and the ship's are too large together for one program, so they meet in the table alone: lib/people/made_from reads it. In it, whole numbers only:
 //   corners, triangles, hairs, then the 54 joints that the body was in, 1/32 mm, and the six places on the face that a feeling pulls from;
@@ -25,6 +25,22 @@ Athlete hand_of(int i){
     if(i==6){tall=1742;kg=65;age=31;able=600;skin=300;hair=0x3A2A20;cut=SHORT;grey=40;beard=0;shadow=520;eyes=0x6B7A5A;face=567;}
     if(i==7){tall=1642;kg=79;age=52;able=640;skin=540;hair=0x15100C;cut=SHORT;grey=180;beard=2;shadow=640;eyes=0x3A2616;face=578;}
     int wide=204;if(i==1){wide=191;}if(i==2){wide=212;}if(i==3){wide=196;}if(i==4){wide=190;}if(i==5){wide=211;}if(i==6){wide=202;}if(i==7){wide=208;}Grown kind=Grown.Man;if(she){kind=Grown.Woman;beard=0;shadow=0;}Physique b=adult_of(kind,tall,kg,age).trained(able);b.own=face;b.shoulder=wide;if(i==1){b.legs=525;}if(i==2){b.legs=530;}if(i==6){b.legs=531;}if(i==7){b.legs=516;}b.melanin=skin;Athlete a=athlete(b,face);a.hair=hair;a.eyes=eyes;a.cut=cut;a.grey=grey;a.beard=beard;a.shadow=shadow;a.l.smile=70;return a;
+}
+// The guests, as people/person makes them up from their numbers: as tall, as old, as heavy, and their skin and hair of the same colours.
+struct Asked_ { int tall;int kg;int age;bool she;int skin;int hair;int grey;int eyes;int beard;int shadow;string cut_; }
+Asked_ guest_like(int tall,int kg,int age,bool she,int skin,int hair,int grey,int eyes,int shadow,string cut_){return new Asked_{tall:tall,kg:kg,age:age,she:she,skin:skin,hair:hair,grey:grey,eyes:eyes,beard:0,shadow:shadow,cut_:cut_};}
+Asked_ guest_asked(int i){
+    if(i==0){return guest_like(1814,75,31,false,600,0x17110C,0,0x3A2616,260,"Taper");}if(i==1){return guest_like(1642,55,45,true,340,0x1C1410,120,0x3A2616,0,"Long layers");}if(i==2){return guest_like(1666,68,33,true,340,0x1C1410,0,0x4A3220,0,"Bob");}
+    if(i==3){return guest_like(1758,70,41,false,740,0x17110C,120,0x3A2616,420,"Taper");}if(i==4){return guest_like(1682,64,26,true,600,0x1C1410,0,0x3A2616,0,"Rounded curls");}if(i==5){return guest_like(1822,78,49,false,200,0x8A4522,380,0x6E8C9A,160,"Side parting");}
+    if(i==6){return guest_like(1708,67,32,true,600,0x17110C,0,0x3A2616,0,"Shoulder length");}if(i==7){return guest_like(1642,61,45,true,100,0x5A3A22,160,0x6B7A5A,0,"Low bun");}if(i==8){return guest_like(1699,58,44,true,880,0x2A1B12,180,0x2E1C10,0,"Short afro");}
+    if(i==9){return guest_like(1795,80,60,false,600,0x1C1410,820,0x4A3220,200,"Side parting");}if(i==10){return guest_like(1628,53,36,true,100,0x5A3A22,0,0x6E8C9A,0,"Beach waves");}if(i==11){return guest_like(1676,60,36,true,450,0x0F0C0A,0,0x3A2616,0,"Bun");}
+    if(i==12){return guest_like(1594,62,30,true,240,0xA58A5A,0,0x6B7A5A,0,"Wavy lob");}return guest_like(1643,57,32,true,100,0x5A3A22,0,0x5E7A8C,0,"French twist");
+}
+Athlete guest_of_(int i,List<int> want){
+    Asked_ q=guest_asked(i);Grown kind=Grown.Man;int able=460+dice(i,71)*160/1024;if(q.she){kind=Grown.Woman;able-=140;}Physique b=adult_of(kind,q.tall,q.kg,q.age).trained(able);b.own=701+i*13;
+    b.shoulder=m_clamp(far_apart(p3(want[9],want[10],want[11]),p3(want[18],want[19],want[20]))*1000/q.tall,186,214);b.legs=m_clamp((want[28]+want[40])*500/q.tall-3,508,536);b.melanin=q.skin;
+    Athlete a=athlete(b,701+i*13);a.hair=q.hair;a.eyes=q.eyes;a.cut=SHORT;a.grey=q.grey;a.beard=q.beard;a.shadow=q.shadow;a.l.smile=90;
+    Hair_of h=barbered(SHORT,q.hair,q.grey,q.skin,a.l.seed);h.cut_=find_style(q.cut_);a.hairdo=h;return a;
 }
 // ---- the ship's thirteen bones ----
 // 0 hips, 1 chest, 2 head, 3 4 left arm, 5 6 right, 7 8 9 left leg, 10 11 12 right. A bone of theirs that lies at a joint is half each of its neighbours.
@@ -54,10 +70,10 @@ Carved finer_(Athlete a,Paints p,OwnSkin own,Rig r,P3 at_,int far,int cell,At_ n
     paint_head(c,a.face,a.shadow,SHAVED,a.flush);own_colours(c,own,a.b,r,0,true);own_parts(c.f,c.near,p.hides.len()-1,own);return carried_(c.f,r.head,now_);
 }
 int main(){
-    List<Tainted> l=args(60,12,800);if(l.len()!=55){return 2;}int who=count_(l[0],7);if(who<0){return 2;}
+    List<Tainted> l=args(60,12,800);if(l.len()!=55){return 2;}int who=count_(l[0],21);if(who<0){return 2;}
     List<int> want=new List<int>();for(int i=0;i<54;i+=1){Tainted t=l[i+1];int v=1048576;for(int k=0;k<=2400;k+=1){if(t==$"{k}"){v=k;}if(t==$"-{k}"){v=-k;}}if(v==1048576){return 3;}want.push(v);}
     if(let here=host_start_directory("write,create")){
-        Paints p=paints();Athlete a=hand_of(who);a.coarse=3000;if(who==1||who==2){a.coarse=3400;}a.bare=true;a.sock_top=a.b.tall*165/1000;int kit=kit_(p,0,0x20242C,0x20242C,0x20242C,0,0);a.under=kit;a.top=kit;a.bottoms=kit;a.socks=kit;a.leg=170;a.loose=4;
+        Paints p=paints();Athlete a=hand_of(m_min(who,7));if(who>7){a=guest_of_(who-8,want);}a.coarse=3000;if(who==1||who==2){a.coarse=3400;}if(who>7){a.coarse=3800;}a.bare=true;a.sock_top=a.b.tall*165/1000;if(who>7){a.sock_top=480;}int kit=kit_(p,0,0x20242C,0x20242C,0x20242C,0,0);a.under=kit;a.top=kit;a.bottoms=kit;a.socks=kit;a.leg=170;a.loose=4;
         Physique b=a.b;
         // Joints where the ship has them, so that nobody has to be stretched: hips as far apart; the ship's own list of its people has the shoulders and arms of these (people/build).
         P3 hl=p3(want[27],want[28],want[29]);P3 hr=p3(want[39],want[40],want[41]);
@@ -96,6 +112,7 @@ int main(){
                     t.add($"{h.x},{h.y},{h.z},{u.x/64},{u.y/64},{u.z/64},{rgb},{as_},{b0},{b1},{second*1024/(first+second)},{x1},{x2}\n");}
                 ts.add($"{to[c.tri[k*3]]},{to[c.tri[k*3+1]]},{to[c.tri[k*3+2]]}\n");tris+=1;}}
         Table o=table_();o.add($"{corners},{tris},{hairs}\n");for(int i=0;i<18;i+=1){P3 v=aboard_(j[i]);o.add($"{v.x},{v.y},{v.z}\n");}for(int i=0;i<6;i+=1){P3 v=aboard_(land[i]);if(i==5){v=land[i];}o.add($"{v.x},{v.y},{v.z}\n");}o.add(t.all());o.add(ts.all());o.add(hs.all());println($"  {corners} corners, {tris} triangles, {hairs} hairs");
-        int bad=1;CsvText out=o.all();if(who==0){bad=dir_write_csv(here,"crew0.csv",out);}if(who==1){bad=dir_write_csv(here,"crew1.csv",out);}if(who==2){bad=dir_write_csv(here,"crew2.csv",out);}if(who==3){bad=dir_write_csv(here,"crew3.csv",out);}if(who==4){bad=dir_write_csv(here,"crew4.csv",out);}if(who==5){bad=dir_write_csv(here,"crew5.csv",out);}if(who==6){bad=dir_write_csv(here,"crew6.csv",out);}if(who==7){bad=dir_write_csv(here,"crew7.csv",out);}return bad;}
+        int bad=1;CsvText out=o.all();if(who==0){bad=dir_write_csv(here,"crew0.csv",out);}if(who==1){bad=dir_write_csv(here,"crew1.csv",out);}if(who==2){bad=dir_write_csv(here,"crew2.csv",out);}if(who==3){bad=dir_write_csv(here,"crew3.csv",out);}if(who==4){bad=dir_write_csv(here,"crew4.csv",out);}if(who==5){bad=dir_write_csv(here,"crew5.csv",out);}if(who==6){bad=dir_write_csv(here,"crew6.csv",out);}if(who==7){bad=dir_write_csv(here,"crew7.csv",out);}
+        if(who==8){bad=dir_write_csv(here,"guest0.csv",out);}if(who==9){bad=dir_write_csv(here,"guest1.csv",out);}if(who==10){bad=dir_write_csv(here,"guest2.csv",out);}if(who==11){bad=dir_write_csv(here,"guest3.csv",out);}if(who==12){bad=dir_write_csv(here,"guest4.csv",out);}if(who==13){bad=dir_write_csv(here,"guest5.csv",out);}if(who==14){bad=dir_write_csv(here,"guest6.csv",out);}if(who==15){bad=dir_write_csv(here,"guest7.csv",out);}if(who==16){bad=dir_write_csv(here,"guest8.csv",out);}if(who==17){bad=dir_write_csv(here,"guest9.csv",out);}if(who==18){bad=dir_write_csv(here,"guest10.csv",out);}if(who==19){bad=dir_write_csv(here,"guest11.csv",out);}if(who==20){bad=dir_write_csv(here,"guest12.csv",out);}if(who==21){bad=dir_write_csv(here,"guest13.csv",out);}return bad;}
     return 5;
 }

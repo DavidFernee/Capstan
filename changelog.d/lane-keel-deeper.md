@@ -17,3 +17,5 @@
   from physics (`capstan/victory_air.cap`), so none of its sound need come from a recording.
 - Research prototype (`research/keel-k7/`): *Enterprize*'s crew wear the finer hands of the hands library, fingernails and all, and their trousers
   hang from the leg over the shoe instead of following the foot.
+- Research prototype (`research/keel-k7/`): the fourteen guests at the dance aboard *Lady Cutler* are made by the same library of people as the crew, each
+  with their own face, build, hair and hands, in evening clothes cut on those bodies.

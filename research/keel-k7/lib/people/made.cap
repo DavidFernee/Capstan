@@ -67,8 +67,19 @@ const int NECK_LINE=61200;                                                // 153
 // sleeve: how high up the arm a sleeve may leave it bare. legs: whether they are bare.
 export void made_limbs(Soup s,Made m,int sleeve,bool legs){
     int g=group(s);for(int i=0;i<m.tri.len();i+=3){int a=m.tri[i];int b=m.tri[i+1];int c=m.tri[i+2];if(m.what[a]!=IS_SKIN){continue;}int y=m.at_[a*3+1];int bone=m.code[a]&15;int high=m_max(y,m_max(m.at_[b*3+1],m.at_[c*3+1]));if(high>=NECK_LINE){continue;}
-        bool seen=false;if(bone<=2){seen=y>56000;}else if(bone<=6){seen=y<sleeve*4;}else if(legs){seen=y<28800&&y>6000&&bone!=9&&bone!=12;}if(!seen){continue;}
-        s.t.push(g);s.t.push(LIVING);s.t.push(s.paint.len());skin_corner(s,m,a,4,m.code[a],m.along_[a]);skin_corner(s,m,b,4,m.code[b],m.along_[b]);skin_corner(s,m,c,4,m.code[c],m.along_[c]);}}
+        bool seen=false;if(bone<=2){seen=y>56000;}else if(bone<=6){seen=y<sleeve*4;}else if(legs){seen=y<28800&&y>6000&&bone!=9&&bone!=12;}if(seen){living_piece(s,m,g,a,b,c);}}}
+void living_piece(Soup s,Made m,int g,int a,int b,int c){s.t.push(g);s.t.push(LIVING);s.t.push(s.paint.len());skin_corner(s,m,a,4,m.code[a],m.along_[a]);skin_corner(s,m,b,4,m.code[b],m.along_[b]);skin_corner(s,m,c,4,m.code[c],m.along_[c]);}
+// The same for evening clothes. low: how far down the chest and the back clothes may leave bare; bare_arms: up to the shoulder; legs: from under a skirt to the
+// ankle, where people/evening's shoes begin. What everybody wears next to the skin is there too, in the colour of the dress. Tenths.
+export void made_evening(Soup s,Made m,int low,int sleeve,bool legs,int lining){
+    int g=group(s);int h=group(s);for(int i=0;i<m.tri.len();i+=3){int a=m.tri[i];int b=m.tri[i+1];int c=m.tri[i+2];int what=m.what[a];if(what!=IS_SKIN&&what!=IS_CLOTH){continue;}int y=m.at_[a*3+1];int bone=m.code[a]&15;int high=m_max(y,m_max(m.at_[b*3+1],m.at_[c*3+1]));if(high>=NECK_LINE){continue;}
+        if(what==IS_CLOTH){if(y>low*4){tri(s,h,CLOTH,lining,off_grid_(m.corner(a)),m.code[a]&0x0F0F,m.along_[a],off_grid_(m.corner(b)),m.code[b]&0x0F0F,m.along_[b],off_grid_(m.corner(c)),m.code[c]&0x0F0F,m.along_[c]);}continue;}
+        bool seen=false;if(bone<=2){seen=y>low*4&&(legs||m_abs(m.at_[a*3+2])<4200);}else if(bone<=6){seen=y<sleeve*4;}else if(legs){int deep=m_min(y,m_min(m.at_[b*3+1],m.at_[c*3+1]));int fore=m_max(-m_min(m.at_[a*3],m_min(m.at_[b*3],m.at_[c*3]))-500,0);seen=y<33200&&deep>3400+fore*6;}if(seen){living_piece(s,m,g,a,b,c);}}}
+// Where an earring hangs, tenths: the foot of the left ear. An ear is what stands furthest out from a head between the mouth and the eyes.
+export P3 lobe_of(Made m){int far=0;P3 top=p3(60,15960,745);for(int i=0;i<m.what.len();i+=1){P3 p=m.corner(i);if(m.what[i]==IS_SKIN&&m.code[i]==514&&p.y>63500&&p.y<66500&&p.z>far){far=p.z;top=p;}}
+    int low=1<<30;P3 at_=top;for(int i=0;i<m.what.len();i+=1){P3 p=m.corner(i);if(m.what[i]==IS_SKIN&&m.code[i]==514&&p.z>far-600&&p.y<low&&p.y>62400&&m_abs(p.x-top.x)<900){low=p.y;at_=p;}}return p3(at_.x/4,at_.y/4+30,at_.z/4);}
+// Their skin in one colour, as it is above the ankle, for what is still drawn in one.
+export int made_tone(Made m){int r=0;int g=0;int b=0;int n=0;for(int i=0;i<m.what.len();i+=1){int y=m.at_[i*3+1];if(m.what[i]==IS_SKIN&&y>4000&&y<8000){r+=(m.rgb[i]>>16)&255;g+=(m.rgb[i]>>8)&255;b+=m.rgb[i]&255;n+=1;}}n=m_max(n,1);return ((r/n)<<16)|((g/n)<<8)|(b/n);}
 // How high a place on this face is on the face that the shaders know: chin, lips, eyes, and all between. Where the lips meet there they must meet here, all along,
 // for that is where a mouth opens. 1/40 mm. seam_: how high that is, by how far out; lips_known: the same on theirs, people/face lip_line.
 int seam_(Made m,int z){int wide=m_max((m_abs(m.land[2].z)+m_abs(m.land[3].z))/2,400);int a=m_min(m_abs(z),wide);return m.land[4].y+((m.land[2].y+m.land[3].y)/2-m.land[4].y)*a/wide*a/wide;}
@@ -115,7 +126,8 @@ export void made_hair(Soup s,Made m,int brim){
 // of the cloth, what is small on the body is smoothed away, and round the trunk it hangs as cloth does. It is held by the bones that hold the skin under it.
 const int SHIRT_LOW=9320;const int SHIRT_HIGH=14980;const int SLEEVE_LOW=12350;   // where it ends: its hem, inside the collar, and at the elbows; tenths
 struct Cut_ { P3 a;P3 in_;int u;int v;int f; }
-int cloth_ends(Made m,int c){int y=m.at_[c*3+1]/4;int b=m.code[c]&15;if(b>=3&&b<=6){return y-SLEEVE_LOW;}return m_min(y-SHIRT_LOW,SHIRT_HIGH-y);}
+int cloth_ends(Made m,int c){int y=m.at_[c*3+1]/4;int b=m.code[c]&15;
+    if(b>=3&&b<=6){return y-SLEEVE_LOW;}return m_min(y-SHIRT_LOW,SHIRT_HIGH-y);}
 Cut_ cut_between(Cut_ a,Cut_ b){int k=a.f*1024/m_max(a.f-b.f,1);if(a.f<0){k=1024-b.f*1024/m_max(b.f-a.f,1);}Cut_ near_=a;if(b.f>a.f){near_=b;}
     // Where both hang from the same two bones the share runs across from one to the other.
     int u=near_.u;int v=near_.v;int one=part_of_way(a,u);int two=part_of_way(b,u);if(one>=0&&two>=0&&(u&15)!=((u>>8)&15)){v=one+(two-one)*k/1024;}

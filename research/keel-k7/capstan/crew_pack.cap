@@ -1,15 +1,19 @@
 // The crew's packs, and the harnesses cut to two of them, from the tables that tools/crew_down.sh writes: the crew as Keel's athletes made them. A program of
 // its own beside capstan/pack.cap, which draws them as people/figure would: the two together are over the compiler's 250,000 nodes.
-//   crew-pack crew0..7|harness0|harness1 [light|first]
+//   crew-pack crew0..7|guest0..13|skirt0..13|harness0|harness1 [light|first]
 Person crew_made(Directory here,int i){
     Person k=crew_member(i);if(i==0){if(let t=dir_read(here,"build/people/crew0.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==1){if(let t=dir_read(here,"build/people/crew1.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==2){if(let t=dir_read(here,"build/people/crew2.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==3){if(let t=dir_read(here,"build/people/crew3.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==4){if(let t=dir_read(here,"build/people/crew4.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==5){if(let t=dir_read(here,"build/people/crew5.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==6){if(let t=dir_read(here,"build/people/crew6.csv",MADE_MOST)){k.build.made=made_from(t);}}if(i==7){if(let t=dir_read(here,"build/people/crew7.csv",MADE_MOST)){k.build.made=made_from(t);}}
     return k;}
+Guest guest_made(Directory here,int i){
+    Guest g=guest(i);if(i==0){if(let t=dir_read(here,"build/people/guest0.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==1){if(let t=dir_read(here,"build/people/guest1.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==2){if(let t=dir_read(here,"build/people/guest2.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==3){if(let t=dir_read(here,"build/people/guest3.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==4){if(let t=dir_read(here,"build/people/guest4.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==5){if(let t=dir_read(here,"build/people/guest5.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==6){if(let t=dir_read(here,"build/people/guest6.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==7){if(let t=dir_read(here,"build/people/guest7.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==8){if(let t=dir_read(here,"build/people/guest8.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==9){if(let t=dir_read(here,"build/people/guest9.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==10){if(let t=dir_read(here,"build/people/guest10.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==11){if(let t=dir_read(here,"build/people/guest11.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==12){if(let t=dir_read(here,"build/people/guest12.csv",MADE_MOST)){g.who.build.made=made_from(t);}}if(i==13){if(let t=dir_read(here,"build/people/guest13.csv",MADE_MOST)){g.who.build.made=made_from(t);}}
+    return g;}
 
 int main(){
     List<Tainted> a=args(2,32,64);if(a.len()<1||a.len()>2){return 1;}bool light=false;Coarse c=new Coarse{cell:520,slender:400,hair:12,leaves:1};
     if(a.len()==2){light=true;if(a[1]=="first"){c=new Coarse{cell:900,slender:700,hair:40,leaves:1};}else if(a[1]!="light"){return 1;}}
     if(let here=host_start_directory("read")){List<Soup> parts=new List<Soup>();List<View> views=new List<View>();game_view(views);
         for(int i=0;i<crew_size();i+=1){if(a[0]==$"crew{i}"){parts.push(body_of(crew_made(here,i)));if(let out=host_stdout()){return send_pack(out,0,parts,views,c,c,light,true,4);}return 6;}}
+        for(int i=0;i<GUESTS;i+=1){bool skirt=a[0]==$"skirt{i}";if(skirt||a[0]==$"guest{i}"){Guest g=guest_made(here,i);if(skirt){parts.push(evening_skirt(g));}else{parts.push(evening_body(g));}if(let out=host_stdout()){return send_pack(out,0,parts,views,c,c,light,true,4);}return 6;}}
         for(int i=0;i<2;i+=1){if(a[0]==$"harness{i}"){parts.push(harness_of(crew_made(here,i+2)));c=new Coarse{cell:24,slender:14,hair:1,leaves:1};if(let out=host_stdout()){return send_pack(out,0,parts,views,c,c,light,false,1);}return 6;}}
         return 2;}
     return 5;
