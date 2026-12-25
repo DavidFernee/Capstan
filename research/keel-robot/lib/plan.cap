@@ -67,7 +67,7 @@ export Rehearsed rehearsed(Movement m,Limits lim,int hz,int hands){
         if(!p.goal(k*1024000/hz,g)){why.push($"at {ms} ms a finger cannot reach");break;}
         for(int f=1;f<hands*FINGERS;f+=1){int right=0;int left=0;for(int i=0;i<2;i+=1){right=f_most(right,stands_(g.q,f-1,i==1).aside);left=f_least(left,stands_(g.q,f,i==1).aside);}
             if(f%FINGERS>0){if(mm(ABREAST)+left-right<mm(CLEAR)){why.push($"at {ms} ms fingers {f%FINGERS} and {f%FINGERS+1} from the left would touch");}}
-            else if(between(g.q[rail_of(f/FINGERS-1)],g.q[rail_of(f/FINGERS)],right,left)<mm(CLEAR)){why.push($"at {ms} ms the two hands would touch");}}
+            else if(hands_apart(g.q[rail_of(f/FINGERS-1)],g.q[rail_of(f/FINGERS)],right,left)<mm(CLEAR)){why.push($"at {ms} ms the two hands would touch");}}
         for(int j=0;j<joints;j+=1){int q=g.q[j];string who=name_of(j);if(hands>1){if(j<JOINTS){who="the left hand, "+who;}else{who="the right hand, "+who;}}
             if(q<lim.lo(j)||q>lim.hi(j)){why.push($"at {ms} ms {who} would leave its range");}
             if(k>0){int v=(q-was[j])*hz;int used=f_abs(v)*100/lim.fast(j);if(j%JOINTS==0){p.peak_rail=f_most(p.peak_rail,used);}else{p.peak_joint=f_most(p.peak_joint,used);}
@@ -79,7 +79,7 @@ export Rehearsed rehearsed(Movement m,Limits lim,int hz,int hands){
     if(why.len()>0){return Rehearsed.Refused(why);}
     return Rehearsed.Ready(p);
 }
-Place stands_(List<int> q,int f,bool tip){return place_of(q[swing_of(f)],q[knuckle_of(f)],q[middle_of(f)],tip);}
+FingerAt stands_(List<int> q,int f,bool tip){return place_of(q[swing_of(f)],q[knuckle_of(f)],q[middle_of(f)],tip);}
 export string name_of(int n){int j=n%JOINTS;if(j==0){return "the rail";}int f=(j-1)/3+1;int k=(j-1)%3;if(k==0){return $"finger {f}'s swing";}if(k==1){return $"finger {f}'s knuckle";}return $"finger {f}'s middle joint";}
 // Where one hand goes: over each contact as it is made, or between those made together. A hand with nothing to do waits at its own end.
 Way way_of(List<Contact> l,Limits lim,int h,int hands){Way w=new Way{when:new List<int>(),goes:new List<int>(),rail:new List<int>()};

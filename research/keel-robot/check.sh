@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds Keel's robot hand with the native Capstan compiler (no C compiler, no other language), runs its checks side by side, and requires
 # the compiler to refuse each program in refused/ for the reason on its first line.
-#   research/keel-robot/check.sh          after `make native`, from anywhere; about a minute and a half on four cores
+#   research/keel-robot/check.sh          after `make native`, from anywhere; about two minutes on four cores
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-robot; mkdir -p "$N/build"
 . "$N/sources.sh"

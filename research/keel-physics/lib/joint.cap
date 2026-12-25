@@ -23,6 +23,7 @@
 // this. Damping is taken as a decay and cannot overshoot, however strong.
 export const int J_BALL=1;export const int J_HINGE=2;export const int J_SLIDER=3;export const int J_WELD=4;
 const int J_HARDEST=8589934592;                   // 128 m/s
+const int CARRIED=17179869184;                    // 256 rad/s
 const int J_PI=210828714;                         // pi, 1/2^26
 // The angle of a place y up and x along, radians.
 export int f_angle(int y,int x){int a=f_abs(x);int b=f_abs(y);if(a==0&&b==0){return 0;}int big=f_most(a,b);int t=q_div(f_least(a,b),big);
@@ -90,9 +91,15 @@ export struct Joint {
     // A blow of the free row, with what keeps the joint shut under it.
     void hit_free(int e,List<int> sum,Rigid a,Rigid b){if(e==0){return;}self.hit(6,e,a,b);for(int i=0;i<self.rows;i+=1){int u=-f_mul(self.c[i],e);sum[i]=sum[i]+u;self.hit(i,u,a,b);}}
     int speed(int r,Rigid a,Rigid b){int o=r*3;return f_dot(self.n[o],self.n[o+1],self.n[o+2],a.vx-b.vx,a.vy-b.vy,a.vz-b.vz)+f_dot(self.ma[o],self.ma[o+1],self.ma[o+2],a.wx,a.wy,a.wz)-f_dot(self.mb[o],self.mb[o+1],self.mb[o+2],b.wx,b.wy,b.wz);}
+    // What was needed last step is carried on, but not a knock: blows that would by themselves spin a side faster than 256 radians a second are
+    // all cut down together until they would not. A heavy part never comes near it; a finger of 20 grams driven into another does, and what
+    // was carried then grew from step to step until the engine's numbers ran out.
+    void calmed(List<int> sum){int all=0;for(int r=0;r<7;r+=1){if(r==self.rows){r=6;}if(r==6&&!self.free_row()){break;}int e=f_abs(sum[r]);if(e==0){continue;}int o=r*3;int k=0;
+            for(int i=0;i<3;i+=1){k=f_most(k,f_most(f_mul(f_abs(self.ta[o+i]),self.part_a),f_mul(f_abs(self.tb[o+i]),self.part_b)));}all=f_most(all,q_to_f(q_mul(f_to_q(e),f_to_q(k))));}
+        if(all<=CARRIED){return;}int c=q_to_f(q_div(CARRIED,all));for(int r=0;r<7;r+=1){sum[r]=f_mul(sum[r],c);}}
     // The spring, for half a step: the push, then the decay the damper makes. Then last step's blows again.
     void begin(bool second,int hz,Rigid a,Rigid b){List<int> sum=self.p;if(second){sum=self.g;}self.push_lo=0;self.push_hi=0;
-        for(int i=0;i<self.rows;i+=1){self.hit(i,sum[i],a,b);}if(!self.free_row()){return;}self.hit(6,sum[6],a,b);
+        self.calmed(sum);for(int i=0;i<self.rows;i+=1){self.hit(i,sum[i],a,b);}if(!self.free_row()){return;}self.hit(6,sum[6],a,b);
         if(self.stiff!=0){int l=Q_ONE;if(self.turns){l=f_to_q(self.arm);}int m=q_mul(f_to_q(self.light),l);int f=q_mul(self.stiff,f_to_q(self.q-self.rest));self.hit_free(q_to_f(q_div(f,m)/(hz*2)),sum,a,b);}
         if(!second){self.damped(sum,hz,a,b);}}
     // The damper works after every push in the first half and before every push in the second: so the halves mirror each other, and what hangs

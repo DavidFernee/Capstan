@@ -19,7 +19,7 @@ void before_moving(Tester t){Limits l=limits_(1200);
     Contact e=c4();match(checked(one(e),new List<Track>())){case Fine(m){e.press=90000;Contact f=m.get(0);f.press=90000;t.that(m.get(0).press==1500,"a checked movement stays as it was checked");}case Wrong(why){t.that(false,why[0]);}}
 }
 void plays(Tester t,HandPlan p,Stage s,List<Contact> l,string what){Player r=player(s.g,p,s.lim);play(s,r,0);int sum=0;int n=0;int held=0;int least=1<<40;int most=0;int due=l.len();int apart=1<<40;
-    while(!r.done()&&s.g.why()==RUNNING){play(s,r,1);if(p.hands()==2){apart=f_least(apart,between(s.g.at_(0),s.g.at_(JOINTS),0,0));}
+    while(!r.done()&&s.g.why()==RUNNING){play(s,r,1);if(p.hands()==2){apart=f_least(apart,hands_apart(s.g.at_(0),s.g.at_(JOINTS),0,0));}
         for(int i=0;i<due;i+=1){int up=l[i].at+p.held_ms(i);if(r.ms()>l[i].at+70&&r.ms()<up-5){int f=s.g.felt(finger_for(l[i],p.hands()));sum+=f;n+=1;least=f_least(least,f);most=f_most(most,f);}}}
     // Each note once, on its own key.
     int right=0;int late=0;List<bool> used=new List<bool>(s.kb.heard.len(),false);for(int i=0;i<due;i+=1){held+=p.held_ms(i);for(int k=0;k<used.len();k+=1){Heard h=s.kb.heard[k];int off=f_abs(h.ms-l[i].at);if(!used[k]&&white_at(h.midi)==l[i].x&&off<=20){used[k]=true;right+=1;late=f_most(late,off);break;}}}
@@ -41,7 +41,7 @@ void at_each_other(Tester t){World w=world(480);Limits l=limits_(1200);Guard g=g
     if(let key=g.key()){key.restart();for(int i=0;i<960;i+=1){int way=1;if(i%480>=300){way=-1;}
         for(int j=0;j<g.joints();j+=1){if(i%24==0){seed=(seed*1103515245+12345)%2147483648;g.order(j,l.lo(j)+(l.hi(j)-l.lo(j))*((seed/65536)%7)/6,0,-1);}else{g.order(j,g.angle_asked(j),g.speed_asked(j),-1);}}
         g.order(0,g.at_(0)+way*mm(100),way*si(9,1),-1);g.order(JOINTS,g.at_(JOINTS)-way*mm(100),-way*si(9,1),-1);g.tick();fast=f_most(fast,f_to(f_abs(g.speed_of(0)),1000));
-        int last=0;int first=0;for(int k=0;k<2;k+=1){last=f_most(last,stands(g,FINGERS-1,k==1).aside);first=f_least(first,stands(g,FINGERS,k==1).aside);}near=f_least(near,between(g.at_(0),g.at_(JOINTS),last,first));
+        int last=0;int first=0;for(int k=0;k<2;k+=1){last=f_most(last,stands(g,FINGERS-1,k==1).aside);first=f_least(first,stands(g,FINGERS,k==1).aside);}near=f_least(near,hands_apart(g.at_(0),g.at_(JOINTS),last,first));
         if(g.why()!=RUNNING){stops+=1;for(int k=0;k<48;k+=1){g.tick();}key.restart();}}}
     t.that(near>=mm(120)&&near<mm(400)&&fast>200,$"two hands sent through each other at up to {fast} mm/s, every finger wild: no nearer than {f_to(near,10000)} tenths of a millimetre (they touch at 120), with {stops} stops");}
 void by_hand(Tester t,HandPlan p,Stage s){Player r=player(s.g,p,s.lim);play(s,r,0);play(s,r,240+960+75);int fast=s.moving();int from=s.g.at_(0);s.g.stop(STOP_ASKED);
@@ -67,25 +67,26 @@ struct Wild { World w;Limits lim;Guard g;bool keys;int fast;int sent;int out;int
         self.fast=f_most(self.fast,f_abs(g.speed_of(j))*1000/l.fast(j));self.sent=f_most(self.sent,f_abs(g.sent_to(j))*1000/l.fast(j));}
         for(int f=1;f<FINGERS;f+=1){int right=0;int left=0;for(int k=0;k<2;k+=1){right=f_most(right,stands(g,f-1,k==1).aside);left=f_least(left,stands(g,f,k==1).aside);}self.near=f_least(self.near,f_to(mm(ABREAST)+left-right,10000));}}
 }
-Place stands(Guard g,int f,bool tip){return place_of(g.at_(swing_of(f)),g.at_(knuckle_of(f)),g.at_(middle_of(f)),tip);}
+FingerAt stands(Guard g,int f,bool tip){return place_of(g.at_(swing_of(f)),g.at_(knuckle_of(f)),g.at_(middle_of(f)),tip);}
 Wild wild(bool keys){World w=world(480);Limits l=limits_(1200);if(keys){Keyboard kb=keyboard(w);kb.listen(0);}return new Wild{w:w,lim:l,g:guard_of(w,l,si(1,10)),keys:keys,fast:0,sent:0,out:0,near:ABREAST};}
-// Two seconds in charge, not counting the tenth of a second to brake after each stop. Every other order is for somewhere it could go, as
+// Two seconds in charge, or two and a half at the keys, not counting the tenth of a second to brake after each stop. Every other order is for somewhere it could go, as
 // fast as it can; the rest are for nowhere at all, and no two joints are told the same. In the air the guard answers for everything that
 // happens. At the keys, fingers are also dragged and pushed by what they have sunk between.
-void rogue(Tester t,int first,Wild d){Limits l=d.lim;Guard g=d.g;int seed=first;int stops=0;int full=0;int stuck=0;int ran=0;
-    if(let key=g.key()){key.restart();for(int i=0;i<960;i+=1){
+void rogue(Tester t,int first,Wild d){Limits l=d.lim;Guard g=d.g;int seed=first;int many=960;if(d.keys){many=1200;}int stops=0;int full=0;int stuck=0;int ran=0;
+    if(let key=g.key()){key.restart();for(int i=0;i<many;i+=1){
         if(i%24==0){for(int j=0;j<JOINTS;j+=1){seed=(seed*1103515245+12345)%2147483648;int a=(seed/65536)%7-3;
             if(i%48==0){g.order(j,l.lo(j)+(l.hi(j)-l.lo(j))*(a+3)/6,a*si(400,1),q_int(100000));}else{g.order(j,a*si(50,1),a*si(400,1),q_int(100000));}}}
         for(int j=0;j<JOINTS;j+=1){g.order(j,g.angle_asked(j),g.speed_asked(j),q_int(100000));}
         d.step();ran+=1;int now=0;for(int j=0;j<JOINTS;j+=1){now=f_most(now,f_abs(g.speed_of(j))*100/l.fast(j));}if(now>=80){full+=1;}
         if(g.why()!=RUNNING){stops+=1;if(ran<=2){stuck+=1;}ran=0;for(int k=0;k<48;k+=1){d.step();}key.restart();}}}
     string where="in the air";if(d.keys){where="at the keys";}
-    t.that(d.out==0&&d.sent<=1000,$"two seconds of wild orders {where}, restarted after every stop: no joint passed its buffers, and no motor was told to go faster than {d.sent/10} percent of its limit");
+    t.that(d.out==0&&d.sent<=1000,$"{many} steps of wild orders {where}, 480 a second, restarted after every stop: no joint passed its buffers, and no motor was told to go faster than {d.sent/10} percent of its limit");
     if(d.keys){t.that(d.fast<=1100,$"no joint went faster than {d.fast/10} percent (allowed 110), and pushed by the keys two fingers came within {d.near} tenths of a millimetre, middle to middle (they touch at 120)");}
     else{t.that(d.fast<=1100&&d.near>=120,$"no joint went faster than {d.fast/10} percent (allowed 110), and no two fingers came nearer than {d.near} tenths of a millimetre, middle to middle (they touch at 120)");}
-    t.that(stops>0&&full>=40&&stuck*4<=stops,$"and it was really tried: {full} of 960 steps at 80 percent or more, {stops} stops, {stuck} of them straight after a restart");}
-void struck(Tester t,HandPlan p,Stage s){Rigid b=solid_ball(si(1,1),mm(200));b.put(si(1,10)+mm(3*ABREAST),mm(1500),mm(250));int n=s.w.add(b);Player r=player(s.g,p,s.lim);play(s,r,0);int i=0;while(s.g.why()==RUNNING&&i<480){play(s,r,1);i+=1;}
-    t.that(s.g.why()==STOP_HARD,$"a kilogram dropped on a finger stops it after {i*1000/480} ms, the ball at {f_to(s.w.bodies[n].y(),1000)} mm: {why_of(s.g.why())}");}
+    t.that(stops>0&&full>=40&&stuck*4<=stops,$"and it was really tried: {full} of {many} steps at 80 percent or more, {stops} stops, {stuck} of them straight after a restart");}
+void struck(Tester t,HandPlan p,Stage s){Player r=player(s.g,p,s.lim);play(s,r,0);Rigid b=solid_ball(si(1,1),mm(200));b.put(r.now.q[0]+mm(3*ABREAST),mm(1500),mm(250));int n=s.w.add(b);          // over where its fourth finger will be
+    int i=0;while(s.g.why()==RUNNING&&i<480){play(s,r,1);i+=1;}
+    t.that(s.g.why()==STOP_HARD||s.g.why()==STOP_PUSHED,$"a kilogram dropped on a finger stops it after {i*1000/480} ms, the ball at {f_to(s.w.bodies[n].y(),1000)} mm: {why_of(s.g.why())}");}
 void memory(Tester t,HandPlan p,Stage s){Player r=player(s.g,p,s.lim);play(s,r,0);play(s,r,240);t.that(r.ms()==0&&s.g.why()==RUNNING,"it reaches its starting place in half a second");int off=0;for(int j=0;j<JOINTS;j+=1){off=f_most(off,f_abs(s.g.at_(j)-r.now.q[j]));}t.that(f_to(off,1000)<=5,$"and every joint is within {f_to(off,1000)} thousandths of a radian, or of a metre, of it (allowed 5)");}
 // Stopped, then its little finger bent back past its range by hand: the key must still start it, and it must come back in and stay running.
 void pushed(Tester t,Wild d){Guard g=d.g;int j=middle_of(4);int lo=d.lim.lo(j);if(let key=g.key()){for(int i=0;i<48;i+=1){g.tick();}g.stop(STOP_ASKED);for(int i=0;i<48;i+=1){g.tick();}

@@ -68,11 +68,11 @@ int allowed_(Guard g,int j,int v){Limits l=g.lim;int q=g.at_(j);int by=l.sharp(j
         v=f_least(f_most(v,g.sent[j]-by),g.sent[j]+by);if(f_abs(v-asked)>l.fast(j)/100){g.clipped_+=1;}return v;}
 void drive_(Guard g){Limits l=g.lim;List<int> v=new List<int>();
         for(int j=0;j<g.motors.len();j+=1){int to=f_least(f_most(g.angle[j],l.lo(j)),l.hi(j));int off=f_least(f_most(to-g.at_(j),-F_ONE),F_ONE);v.push(allowed_(g,j,f_least(f_most(g.speed[j],-F_ONE*100),F_ONE*100)+off*GAIN));}
-        List<Place> at=new List<Place>();for(int f=0;f<g.tips.len();f+=1){for(int k=0;k<2;k+=1){at.push(place_of(g.at_(swing_of(f)),g.at_(knuckle_of(f)),g.at_(middle_of(f)),k==1));}}
+        List<FingerAt> at=new List<FingerAt>();for(int f=0;f<g.tips.len();f+=1){for(int k=0;k<2;k+=1){at.push(place_of(g.at_(swing_of(f)),g.at_(knuckle_of(f)),g.at_(middle_of(f)),k==1));}}
         for(int f=0;f<g.tips.len();f+=1){land_(g,v,f,at);if(f%FINGERS>0){part_(g,v,f,at);}else if(f>0){pass_(g,v,f,at);}}
         for(int j=0;j<g.motors.len();j+=1){int by=l.sharp(j)/g.hz;int u=f_least(f_most(v[j],g.sent[j]-by),g.sent[j]+by);g.sent[j]=u;int n=g.force[j];if(n<0||n>l.strong(j)){n=l.strong(j);}g.motors[j].motor(u,n);}}
 // How fast a finger's joints, turning so, bring any part of it to one side (way 1 right, -1 left) or, way 0, down; m/s, and never less than nought.
-int nears_(List<int> v,int f,List<Place> at,int way){int j=swing_of(f);int most=0;for(int i=0;i<2;i+=1){Place p=at[2*f+i];int u=0;
+int nears_(List<int> v,int f,List<FingerAt> at,int way){int j=swing_of(f);int most=0;for(int i=0;i<2;i+=1){FingerAt p=at[2*f+i];int u=0;
         if(way==0){u=f_mul(p.d2,v[j+1])+f_mul(p.d3,v[j+2]);}else{u=(f_mul(p.a1,v[j])+f_mul(p.a2,v[j+1])+f_mul(p.a3,v[j+2]))*way;}most=f_most(most,u);}return most;}
 // How far it goes on that way before it can be still: braking as one, and two steps to notice.
 int runs_(Guard g,List<int> v,int f,int nears){int w=0;for(int k=0;k<3;k+=1){w=f_most(w,f_abs(v[swing_of(f)+k]));}return f_mul(nears,f_div(w,2*g.lim.sharp(swing_of(f))))+2*nears/g.hz;}
@@ -80,15 +80,15 @@ int runs_(Guard g,List<int> v,int f,int nears){int w=0;for(int k=0;k<3;k+=1){w=f
 void slow_(List<int> v,int f,int s){if(s<F_ONE){for(int k=0;k<3;k+=1){v[swing_of(f)+k]=f_mul(v[swing_of(f)+k],s);}}}
 // Two neighbours are kept on their own sides of a line between them: each could stop in its share of the room there is. That one of them is
 // moving out of the way is not counted on.
-void part_(Guard g,List<int> v,int f,List<Place> at){int right=0;int left=0;for(int i=0;i<2;i+=1){right=f_most(right,at[2*f-2+i].aside);left=f_least(left,at[2*f+i].aside);}
+void part_(Guard g,List<int> v,int f,List<FingerAt> at){int right=0;int left=0;for(int i=0;i<2;i+=1){right=f_most(right,at[2*f-2+i].aside);left=f_least(left,at[2*f+i].aside);}
         int a=nears_(v,f-1,at,1);int b=nears_(v,f,at,-1);int s=slower_(mm(ABREAST)+left-right-mm(APART),runs_(g,v,f-1,a)+runs_(g,v,f,b));if(a>0){slow_(v,f-1,s);}if(b>0){slow_(v,f,s);}}
 // And the two hands: the left one's rail and last finger, the right one's rail and first finger.
-void pass_(Guard g,List<int> v,int f,List<Place> at){int last=0;int first=0;for(int i=0;i<2;i+=1){last=f_most(last,at[2*f-2+i].aside);first=f_least(first,at[2*f+i].aside);}
+void pass_(Guard g,List<int> v,int f,List<FingerAt> at){int last=0;int first=0;for(int i=0;i<2;i+=1){last=f_most(last,at[2*f-2+i].aside);first=f_least(first,at[2*f+i].aside);}
         int l=rail_of(f/FINGERS-1);int r=rail_of(f/FINGERS);int a=nears_(v,f-1,at,1);int b=nears_(v,f,at,-1);int far=rolls_(g,l,v[l])+rolls_(g,r,-v[r]);
-        int s=slower_(between(g.at_(l),g.at_(r),last,first)-mm(APART),far+runs_(g,v,f-1,a)+runs_(g,v,f,b));if(v[l]>0){v[l]=f_mul(v[l],s);}if(v[r]<0){v[r]=f_mul(v[r],s);}if(a>0){slow_(v,f-1,s);}if(b>0){slow_(v,f,s);}}
+        int s=slower_(hands_apart(g.at_(l),g.at_(r),last,first)-mm(APART),far+runs_(g,v,f-1,a)+runs_(g,v,f,b));if(v[l]>0){v[l]=f_mul(v[l],s);}if(v[r]<0){v[r]=f_mul(v[r],s);}if(a>0){slow_(v,f-1,s);}if(b>0){slow_(v,f,s);}}
 int rolls_(Guard g,int j,int v){if(v<=0){return 0;}return f_div(f_mul(v,v),2*g.lim.sharp(j))+2*v/g.hz;}
 // The same towards the bed, but it may always come down as fast as a key may be struck.
-void land_(Guard g,List<int> v,int f,List<Place> at){int fast=nears_(v,f,at,0);if(fast<=g.lim.lands()){return;}int low=0;for(int i=0;i<2;i+=1){low=f_most(low,at[2*f+i].down);}
+void land_(Guard g,List<int> v,int f,List<FingerAt> at){int fast=nears_(v,f,at,0);if(fast<=g.lim.lands()){return;}int low=0;for(int i=0;i<2;i+=1){low=f_most(low,at[2*f+i].down);}
         slow_(v,f,f_most(slower_(mm(KNUCKLES_UP)-low-g.lim.floor(),runs_(g,v,f,fast)),f_div(g.lim.lands(),fast)));}
 // By how much to slow what would run so far, for it to stop within three fifths of the room.
 int slower_(int room,int runs){int most=room*3/5;if(runs<=most||runs<=0){return F_ONE;}if(most<=0){return 0;}return f_div(most,runs);}
