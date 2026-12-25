@@ -10,8 +10,9 @@ them do. The players are invented.
   slant if the ball is spun about the seam's own axis; spun any other way it tumbles and goes nearly straight. Drift and turn come from spin.
 - `lib/batting.cap`: the stance, forward and back defensive, with where each hand and elbow goes and how firmly each hand holds. The hold itself is `holding/`'s, the one every sport here shares.
   `people_checks` measures every 20 ms that the bat goes through neither pads nor body, the arms not through each other, and no wrist past
-  what a wrist can do.
+  what a wrist can do. Where each elbow goes is chosen for the whole stroke at once, so that it never snaps from one place to another.
 - `lib/bowling.cap`: the run-up and action, both players in their places, and how near the ball comes to everything it passes.
+- `lib/whites.cap`: the players dressed for a film: each made once and carried by their bones, their clothes worked out at every moment.
 - `lib/drawn.cap`: the pitch, the wicket and the ball for the athletes' camera.
 
 `check.sh` builds and measures all of it; `film.sh` draws the two films. Where the figures come from, and which are assumed, is in `SOURCES.md`.

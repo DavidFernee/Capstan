@@ -40,7 +40,9 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
   [McErlain-Naylor and others 2021](https://oars.uos.ac.uk/1842/1/McErlain-Naylor%20et%20al.%2C%202021.pdf).
 - **Wrists**: people bend them about 70 degrees back, 80 forward, 20 towards the thumb and 30 towards the little finger by the American Academy of
   Orthopaedic Surgeons' round figures. The top hand is asked for 37 sideways in the stance, more than that figure; the check allows 42.
-- **Assumed**: how far the handle slants across the palm (45 degrees), the hands in the stance held clear of the ground with the bat raised, how many degrees "slightly" is (39), and how firm "firm" and "relaxed" are (900 and 250 parts in a thousand).
+- **Backlift**: found by a search for the bat path that asks least of wrists, forearms and elbows between the stance and the block. It came out
+  high, with the bat's toe towards the slips; it has not been compared with film of a real batter.
+- **Assumed**: an arm's thickness, 45 mm from its middle above the elbow and 28 at the wrist; how far the handle slants across the palm (45 degrees), the hands in the stance held clear of the ground with the bat raised, how many degrees "slightly" is (39), and how firm "firm" and "relaxed" are (900 and 250 parts in a thousand).
 
 ## Swing and spin
 
