@@ -7,7 +7,7 @@
 // of those small dots wide, hide what all of them would. How deep each lies in the others, towards the sun and towards eight parts of the sky, comes
 // from a grid of how much hair there is in each half-centimetre of space. Light that gets there straight is scattered by lib/fibre_light;
 // light that has been through other hairs on the way goes on taking their colour.
-const int BROW_=62;export const int FINE=3;const int VOX=80;export const int SKIES=8;export const int FAR_=1125899906842624;export const int ONE_=1048576;
+const int BROW_=62;export const int FINE=3;const int VOX=40;export const int SKIES=8;export const int FAR_=1125899906842624;export const int ONE_=1048576;
 export struct Frame_ { P3 eye;P3 right;P3 up;P3 ahead;int w;int h;int focal; }
 P3 long1(P3 a){int l=m_max(m_len(a),1);return p3(a.x*ONE_/l,a.y*ONE_/l,a.z*ONE_/l);}
 P3 cross1(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)/ONE_,(a.z*b.x-a.x*b.z)/ONE_,(a.x*b.y-a.y*b.x)/ONE_);}
@@ -23,7 +23,7 @@ export struct Air_grid { List<int> on_;List<int> bulk;int ox;int oy;int oz;int n
     int passes(int hairs,int on_){int i=hairs*(4096-on_)/32000;if(i>=1536){return 0;}return self.fade[i];}
     int spot(int x,int y,int z){int i=(x-self.ox)/VOX;int j=(y-self.oy)/VOX;int k=(z-self.oz)/VOX;if(i<0||j<0||k<0||i>=self.nx||j>=self.ny||k>=self.nz){return -1;}return (k*self.ny+j)*self.nx+i;}
     // How much hair light goes through to get here, thousandths of a hair crossed: eight corners.
-    int reach(List<int> t,int x,int y,int z){int a=(x-self.ox)*16/5-128;int b=(y-self.oy)*16/5-128;int c=(z-self.oz)*16/5-128;int i=a>>8;int j=b>>8;int k=c>>8;if(i<0||j<0||k<0||i+1>=self.nx||j+1>=self.ny||k+1>=self.nz){return 0;}int f=a&255;int g=b&255;int h=c&255;int o=(k*self.ny+j)*self.nx+i;int q=o+self.nx*self.ny;int nx=self.nx;
+    int reach(List<int> t,int x,int y,int z){int a=(x-self.ox)*256/VOX-128;int b=(y-self.oy)*256/VOX-128;int c=(z-self.oz)*256/VOX-128;int i=a>>8;int j=b>>8;int k=c>>8;if(i<0||j<0||k<0||i+1>=self.nx||j+1>=self.ny||k+1>=self.nz){return 0;}int f=a&255;int g=b&255;int h=c&255;int o=(k*self.ny+j)*self.nx+i;int q=o+self.nx*self.ny;int nx=self.nx;
         int p0=(t[o]*(256-f)+t[o+1]*f)*(256-g)+(t[o+nx]*(256-f)+t[o+nx+1]*f)*g;int p1=(t[q]*(256-f)+t[q+1]*f)*(256-g)+(t[q+nx]*(256-f)+t[q+nx+1]*f)*g;return ((p0/256)*(256-h)+(p1/256)*h)/65536;}
     // Go through the grid away from a light, each cell adding its own hair to what the light had already been through.
     List<int> swept(P3 l){
@@ -46,7 +46,7 @@ Air_grid grid_of(Strands_ s,Skull k,int each,bool head){       // each: the widt
     Air_grid g=new Air_grid{on_:new List<int>(),bulk:new List<int>(),ox:lx-VOX*2,oy:ly-VOX*2,oz:lz-VOX*2,nx:(hx-lx)/VOX+4,ny:(hy-ly)/VOX+4,nz:(hz-lz)/VOX+4,much:new List<int>(),deep:new List<List<int>>(),way:new List<P3>(),suns:0,fade:new List<int>()};for(int i=0;i<1536;i+=1){g.fade.push(dies_away(i*512));}g.much=new List<int>(g.nx*g.ny*g.nz,0);
     for(int h=0;h<s.many();h+=1){if(s.kind[h]==1){continue;}for(int i=s.from[h];i+1<s.from[h+1];i+=1){int o=i*3;int dx=s.p[o+3]-s.p[o];int dy=s.p[o+4]-s.p[o+1];int dz=s.p[o+5]-s.p[o+2];int len=root_of(dx*dx+dy*dy+dz*dz);int c=g.spot((s.p[o]+dx/2)/16,(s.p[o+1]+dy/2)/16,(s.p[o+2]+dz/2)/16);if(c>=0){g.much[c]=g.much[c]+len*each/256;}}}
     // Area of hair in a cell, over the cell's own face: so many hairs crossed.
-    for(int c=0;c<g.much.len();c+=1){if(g.much[c]>0){g.much[c]=g.much[c]*80/100/25;}}
+    for(int c=0;c<g.much.len();c+=1){if(g.much[c]>0){g.much[c]=g.much[c]*20480/100/(VOX*VOX);}}
     eased_(g);eased_(g);if(!head){return g;}
     for(int e=0;e<g.nz;e+=1){int z=g.oz+e*VOX+VOX/2;for(int j=0;j<g.ny;j+=1){int y=g.oy+j*VOX+VOX/2;for(int i=0;i<g.nx;i+=1){int x=g.ox+i*VOX+VOX/2;if(y>k.middle_y()-3400&&x*x+z*z<16000000&&height_over(k,p3(x,y,z))< -10){int o=(e*g.ny+j)*g.nx+i;g.much[o]=g.much[o]+9000*m_min(-10-height_over(k,p3(x,y,z)),110)/110;}}}}
     return g;
@@ -118,7 +118,7 @@ Sight_ sight_of(Hairdo d,Strands_ s,Frame_ l,int apart,Lamps q){
         for(int e=from;e<to;e+=1){if(lit[e]!=0){afresh=true;continue;}int x=s.p[e*3];int y=s.p[e*3+1];int z=s.p[e*3+2];int n1=m_min(e+1,to-1);int n0=m_max(e-1,from);
             {int tx=s.p[n1*3]-s.p[n0*3];int ty=s.p[n1*3+1]-s.p[n0*3+1];int tz=s.p[n1*3+2]-s.p[n0*3+2];int tl=m_max(root_of(tx*tx+ty*ty+tz*tz),1);tx=tx*16384/tl;ty=ty*16384/tl;tz=tz*16384/tl;
                 // Hair is oldest at its tip, and palest: hair by hair, sooner or later.
-                int lies=200+(tint*389)%824;if(s.kind[i]>=2){lies=lies*100/GAIN_;}          // hair of the face stands thin: nothing in it is counted short
+                int lies=200+(tint*389)%824;if(i<s.lies.len()&&s.lies[i]>=0){lies=200+s.lies[i]*824/1024;}if(s.kind[i]>=2){lies=lies*100/GAIN_;}          // hair of the face stands thin: nothing in it is counted short
                 Shine c=a;if(s.kind[i]==1){c=band_;}if(s.kind[i]==BEARD_HAIR){c=beard_;}if(s.kind[i]>=BROW_HAIR){c=brow_;}if(grey_){c=grey;}else if(s.kind[i]==0&&(e-from)*1024/m_max(to-from,1)>(tint*677)%1500){c=lighter;}if(since>=3){afresh=true;}if(afresh){since=0;}since+=1;
                 lit_hair(o,g,q,c,tx,ty,tz,x/16,y/16,z/16,l.eye.x-x/16,l.eye.y-y/16,l.eye.z-z/16,afresh,wet,lies);afresh=false;o.r=o.r*tone/1000;o.g=o.g*tone/1000;o.b=o.b*tone/1000;
                 if(rime>0){int open=g.gone(g.reach(g.deep[g.suns],x/16,y/16,z/16)*7/10)/64;int part=rime*(200+(tint*7+e*131)%800)/1000*(60+open*964/1024)/1024;int white=(q.zr+q.hr)*(500+open*600/1024)/1000;o.r+=(white-o.r)*part/1000;o.g+=(white*102/100-o.g)*part/1000;o.b+=(white*106/100-o.b)*part/1000;}}
@@ -149,7 +149,7 @@ void stroke(List<int> deep,List<int> which,List<int> dye_,int w,int hh,int x0,in
 // The grid is too coarse to know the outermost hairs from those just under them, so it would shade every hair with its own neighbours. But a hair
 // that is seen has next to nothing between it and the eye: whatever the grid says is there is its own blur, and is taken off what it says lies
 // towards each light. How deep a hair lies among its near neighbours is dealt out instead, hair by hair (outer: 1024 for the outermost).
-const int NEAR_=130;
+const int NEAR_=65;
 // Even so, light that comes straight off a hair is still counted short; set, with ROUGH_, by the colour meter against measured heads. Not for light that
 // comes through a hair from behind, which such a meter does not see.
 const int GAIN_=240;
