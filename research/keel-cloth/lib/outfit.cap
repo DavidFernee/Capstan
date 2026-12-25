@@ -103,12 +103,12 @@ export opaque struct Outfit {
     void takes_hold(int left,int right){close_hand(self.who,self.under,0,m_clamp(left,0,1024));close_hand(self.who,self.under,1,m_clamp(right,0,1024));}
     Soup beneath(){Soup c=soup();c.next=self.under.next;for(int i=0;i<self.under.t.len();i+=1){c.t.push(self.under.t[i]);}
         // What has moved on the chest since they stood still.
-        if(self.held_.mass>0&&m_abs(self.held_.at_)>=26){List<int> t=c.t;for(int i=0;i<t.len();i+=18){for(int k=0;k<3;k+=1){int q=i+3+k*5;if((t[q+3]&15)<=2&&t[q]<0){t[q+1]=t[q+1]+self.held_.lifts(t[q]/4,t[q+1]/4,t[q+2]/4)*4;}}}}return c;}
+        if(!self.held_.still()){List<int> t=c.t;for(int i=0;i<t.len();i+=18){for(int k=0;k<3;k+=1){int q=i+3+k*5;if((t[q+3]&15)<=2&&t[q]<0){P3 by=self.held_.lifts(t[q]/4,t[q+1]/4,t[q+2]/4);t[q]=t[q]+by.x*4;t[q+1]=t[q+1]+by.y*4;t[q+2]=t[q+2]+by.z*4;}}}}return c;}
     // How far up or down it is just now, 256ths of a millimetre.
     Support support_(){return self.held_;}
     // A dress form in another colour, and the knob at its neck with it.
     void form_in(int rgb){List<int> t=self.under.t;for(int i=0;i+17<t.len();i+=18){if(t[i+4]>50000||t[i+1]==CLOTH){t[i+2]=rgb;}}}
-    int still_moving(){return self.held_.at_;}
+    int still_moving(){return self.held_.furthest()*256/1000;}
     void wear(Garment g){
         // One bra at a time; the layer under it stays.
         if(g.cut==AS_BRA||g.cut==AS_SWIM){if(self.who.person().build.bust<=0){return;}if(self.look.bra>=0){self.look.bra=-1;self.under=under_layer(self.who,self.look);}Bra b=bra_style(g.neck);bool forms=g.neck==POCKETED;if(g.cut==AS_SWIM){b=suit_of(g.neck).top;forms=suit_of(g.neck).forms;}if(forms){Build e=evened(self.who.person().build);self.who.filled_out(measured(skin_of(e),e));}self.held_=support_of(self.who,b,g.of,tape_for(b,g.of.rgb));}
@@ -161,9 +161,13 @@ export opaque struct Outfit {
     }
     // How fast its points are going, mm/s, garment by garment. Cloth on a body never quite stops: what tells is that it no longer slows.
     int pace(){int n=0;for(int i=0;i<self.pieces.len();i+=1){n+=self.pieces[i].cloth.pace();}return n;}
+    // Where the chest has got to and how it is turned, for what moves on it.
+    void feel_the_chest(){List<int> o=self.tmp;P3 mid=p3(-900,self.held_.full,0);self.who.carry(mid,257,0,o,0);P3 m=p3(o[0]/256,o[1]/256,o[2]/256);P3 a=self.on_chest(p3(-1900,mid.y,0),m);P3 u=self.on_chest(p3(-900,mid.y+1000,0),m);P3 l=self.on_chest(p3(-900,mid.y,1000),m);
+        self.held_.live(p3(m.x+l.x*4/5/64,m.y+l.y*4/5/64,m.z+l.z*4/5/64),p3(m.x-l.x*4/5/64,m.y-l.y*4/5/64,m.z-l.z*4/5/64),p_unit(a),p_unit(u),p_unit(l));}
+    P3 on_chest(P3 p,P3 from){self.who.carry(p,257,0,self.tmp,0);return p3((self.tmp[0]/256-from.x)*64,(self.tmp[1]/256-from.y)*64,(self.tmp[2]/256-from.z)*64);}
     void live(Weather w,List<int> j){
-        self.who.move(j);Shape s=self.who.on();P3 hip=self.who.joint(0);if(self.held_.mass>0){self.held_.live(self.who.joint(1).y);moved_by(s,self.held_);}s.undress();
-        for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];Cloth c=p.cloth;for(int k=0;k<p.at_.len();k+=1){if(c.held(k)){Place q=p.at_[k];if(p.name=="sleeve"||p.name=="puff"){self.who.carry_sleeve(q.p,q.bones,q.weight,self.tmp,0);}else{P3 at_=q.p;if((q.bones&15)==1&&q.p.x<0){int up=self.held_.lifts(q.p.x,q.p.y,q.p.z);if(up!=0){at_=p3(q.p.x,q.p.y+up,q.p.z);}}self.who.carry(at_,q.bones,q.weight,self.tmp,0);}c.carry(k,self.tmp[0],self.tmp[1],self.tmp[2]);}}
+        self.who.move(j);Shape s=self.who.on();P3 hip=self.who.joint(0);if(self.held_.mass>0){self.feel_the_chest();moved_by(s,self.held_);}s.undress();
+        for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];Cloth c=p.cloth;for(int k=0;k<p.at_.len();k+=1){if(c.held(k)){Place q=p.at_[k];if(p.name=="sleeve"||p.name=="puff"){self.who.carry_sleeve(q.p,q.bones,q.weight,self.tmp,0);}else{P3 at_=q.p;if((q.bones&15)==1&&q.p.x<0){P3 up=self.held_.lifts(q.p.x,q.p.y,q.p.z);at_=p3(q.p.x+up.x,q.p.y+up.y,q.p.z+up.z);}self.who.carry(at_,q.bones,q.weight,self.tmp,0);}c.carry(k,self.tmp[0],self.tmp[1],self.tmp[2]);}}
             if(p.name=="skirt"){c.never_above(hip.y/256+130);}
             c.live(w,s,1);self.stays_on(p);if(p.name=="gown"){self.stays_out(p);}
             // Whatever goes on over this lies on it.
@@ -259,18 +263,21 @@ export Piece limb_tube(Tape k,Fabric f,string name,int upper,int from,int to,int
         for(int j=0;j<cols;j+=1){int b=j*4096/cols;if(right){b=4096-b;}Place q=k.at(part,v,b&4095,ez);q.bones=q.bones&0xF0F;l.push(q);}}
     lay_out(c,l);for(int i=0;i<held*cols;i+=1){c.hold(i);}if(name=="sleeve"&&to>1400){for(int i=0;i<cols;i+=1){c.hold((rows-1)*cols+i);}}return new Piece{cloth:c,of:f,at_:l,name:name,order:0,from:from,to:to,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()};
 }
+// Elastic goes round an edge, lying along the rows of its strip; a seam or a fastening runs down one.
+int edged_as(BraPart p){if(p.rows>p.cols){return 2;}return 1;}
+Fabric a_zip(int rgb){Fabric f=strap_tape().dyed(blend_rgb(rgb,0x15161A,55));f.lustre=true;return f.sewn_as(4);}
 int or_darker(int rgb,int of_,int percent){if(rgb>=0){return rgb;}return ((((of_>>16)&255)*percent/100)<<16)|((((of_>>8)&255)*percent/100)<<8)|((of_&255)*percent/100);}
 Fabric knot_cloth(Garment g){if(g.knot==1){return cotton_poplin().dyed(g.knot_rgb);}return silk_satin().dyed(g.knot_rgb);}
 void cut_out(Outfit o,Garment g){cut_pieces(o,g);if(g.knot>0){sew(o,knot(o.who.tape(),knot_cloth(g),g.off+(o.count-1)*5+4,g.knot),g.off+4);}}
 void cut_pieces(Outfit o,Garment g){
     Tape k=o.who.tape();Fabric f=g.of;int off=g.off+(o.count-1)*5;             // each thing goes on over the last
     int c=g.cut;int cuff=g.cuff;
-    if(c==AS_SWIM){List<BraPart> l=suit_parts(k,o.who.person().build,suit_of(g.neck),off*10,f.tired);for(int q=0;q<l.len();q+=1){BraPart p=l[q];Fabric f2=f;if(p.in_colour==BRA_SECOND){f2=f.also_in(or_darker(g.collar,f.rgb,84));f2.apart=0;}if(p.in_colour==BRA_EDGE){f2=f.also_in(or_darker(g.patch,f.rgb,72));f2.weave=KNITTED;f2.pitch=45;}if(p.in_colour==BRA_STRAP){f2=f.also_in(f.rgb);if(f.print>0){f2=f.also_in(f.ink);}f2.weave=KNITTED;f2.pitch=45;}
+    if(c==AS_SWIM){List<BraPart> l=suit_parts(k,o.who.person().build,suit_of(g.neck),off*10,f.tired);for(int q=0;q<l.len();q+=1){BraPart p=l[q];Fabric f2=f;if(p.in_colour==BRA_SECOND){f2=f.also_in(or_darker(g.collar,f.rgb,84));f2.apart=0;}if(p.in_colour==BRA_EDGE){f2=f.also_in(or_darker(g.patch,f.rgb,100)).sewn_as(edged_as(p));f2.weave=KNITTED;f2.pitch=45;}if(p.in_colour==BRA_ZIP){f2=a_zip(f.rgb);}if(p.in_colour==BRA_STRAP){f2=f.also_in(f.rgb);if(f.print>0){f2=f.also_in(f.ink);}f2.weave=KNITTED;f2.pitch=45;f2.sewn_as(2);}if(p.in_colour==BRA_CLOTH&&!p.closed){f2=f.sewn_like(3);}
         Cloth cl=blank(f2,p.cols,p.rows,p.closed);lay_out(cl,p.at_);for(int i=0;i<p.at_.len();i+=1){cl.hold(i);}sew(o,new Piece{cloth:cl,of:f2,at_:p.at_,name:"swim",order:0,from:p.at_[0].p.y,to:p.at_[p.at_.len()-1].p.y,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()},off);}
         if(suit_of(g.neck).skirted){sew(o,trunk_tube(k,f,"skirt",10650,8300,92,20,off+3,10,330,0,10400),off+3);}}
-    if(c==AS_BRIEF){List<BraPart> l=brief_parts(k,o.who.person().build,brief_style(g.neck),off*10);for(int q=0;q<l.len();q+=1){BraPart p=l[q];Fabric f2=f;if(p.in_colour==BRA_EDGE){f2=f.also_in(or_darker(g.patch,f.rgb,68));f2.weave=RIBBED;f2.pitch=170;}Cloth cl=blank(f2,p.cols,p.rows,p.closed);lay_out(cl,p.at_);for(int i=0;i<p.at_.len();i+=1){cl.hold(i);}sew(o,new Piece{cloth:cl,of:f2,at_:p.at_,name:"swim",order:0,from:p.at_[0].p.y,to:p.at_[p.at_.len()-1].p.y,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()},off);}}
-    if(c==AS_BRA){List<BraPart> l=bra_parts(k,o.who.person().build,bra_style(g.neck),off*10);for(int q=0;q<l.len();q+=1){BraPart p=l[q];Fabric f2=f;if(p.in_colour==BRA_SECOND){f2=f.also_in(or_darker(g.collar,f.rgb,84));}if(p.in_colour==BRA_EDGE){f2=f.also_in(or_darker(g.patch,f.rgb,68));f2.weave=RIBBED;f2.pitch=170;}      // the band and bindings are ribbed, the rest is smooth
-        if(p.in_colour==BRA_STRAP){f2=tape_for(bra_style(g.neck),f.rgb);}if(p.in_colour==BRA_SECOND&&bra_style(g.neck).impact>1){int rgb=f2.rgb;f2=power_mesh().dyed(rgb).spotted(or_darker(-1,rgb,62),4);}if(p.in_colour==BRA_METAL){f2=strap_tape().dyed(0xB9A77C);f2.gloss=900;if(bra_style(g.neck).impact>1){f2=strap_tape().dyed(0x2B2D31);f2.gloss=350;}}
+    if(c==AS_BRIEF){List<BraPart> l=brief_parts(k,o.who.person().build,brief_style(g.neck),off*10);for(int q=0;q<l.len();q+=1){BraPart p=l[q];Fabric f2=f;if(p.in_colour==BRA_EDGE){f2=f.also_in(or_darker(g.patch,f.rgb,100)).sewn_as(edged_as(p));f2.weave=KNITTED;f2.pitch=45;}if(p.in_colour==BRA_ZIP){f2=a_zip(f.rgb);}if(p.in_colour==BRA_CLOTH&&!p.closed){f2=f.sewn_like(3);}Cloth cl=blank(f2,p.cols,p.rows,p.closed);lay_out(cl,p.at_);for(int i=0;i<p.at_.len();i+=1){cl.hold(i);}sew(o,new Piece{cloth:cl,of:f2,at_:p.at_,name:"swim",order:0,from:p.at_[0].p.y,to:p.at_[p.at_.len()-1].p.y,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()},off);}}
+    if(c==AS_BRA){List<BraPart> l=bra_parts(k,o.who.person().build,bra_style(g.neck),off*10);for(int q=0;q<l.len();q+=1){BraPart p=l[q];Fabric f2=f;if(p.in_colour==BRA_SECOND){f2=f.also_in(or_darker(g.collar,f.rgb,84));}if(p.in_colour==BRA_EDGE){f2=f.also_in(or_darker(g.patch,f.rgb,100)).sewn_as(edged_as(p));f2.weave=KNITTED;f2.pitch=45;}if(p.in_colour==BRA_ZIP){f2=a_zip(f.rgb);}      // the band and bindings are elastic with the same cloth turned over it
+        if(p.in_colour==BRA_STRAP){f2=tape_for(bra_style(g.neck),or_darker(-1,f.rgb,86)).sewn_as(2);f2.gloss=70;}if(p.in_colour==BRA_SECOND&&bra_style(g.neck).impact>1){int rgb=f2.rgb;f2=power_mesh().dyed(rgb).spotted(or_darker(-1,rgb,62),4);}if(p.in_colour==BRA_METAL){f2=strap_tape().dyed(0xB9A77C);f2.gloss=900;if(bra_style(g.neck).impact>1){f2=strap_tape().dyed(0x2B2D31);f2.gloss=350;}}
         Cloth cl=blank(f2,p.cols,p.rows,p.closed);lay_out(cl,p.at_);for(int i=0;i<p.at_.len();i+=1){cl.hold(i);}sew(o,new Piece{cloth:cl,of:f2,at_:p.at_,name:"bra",order:0,from:p.at_[0].p.y,to:p.at_[p.at_.len()-1].p.y,give:11,marks:new List<Mark>(),lap:0,doors:new List<int>(),shut:new List<P3>()},off);}}
     if(c==AS_SKIRT){int low=10650-(10650-3200)*g.long_/1000;if(g.low>0){low=g.low;}sew(o,with_marks(trunk_tube(k,f,"skirt",10650,m_max(low,700),m_clamp(92*g.full/1000,64,150),38,off,10,290*g.full/1000,0,10400),g),off);waistband(o,k,f,off);}
     if(c==AS_SHIRT){int low=10650-(10650-8750)*g.long_/1000;if(g.low>0){low=g.low;}if(cuff==0){cuff=1900;}int flare=20;int cols=72;int rows=32;if(low<7000){flare=290;cols=92;rows=48;}                // a robe must have room for a stride
