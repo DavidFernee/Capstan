@@ -1,0 +1,211 @@
+// Keel medical library: person. The front door. One call makes a whole person — body, bones, organs and the twins that
+// keep them going — and one more call asks for a picture of any part of them.
+//
+//   Patient p=grown_man(1750);
+//   p.live(3600);                                   an hour passes
+//   List<Simulated> on_the_monitor=p.monitor();     pulse, pressures, oxygen, breaths, warmth, sugar
+//   if(let s=p.show("liver")){ ... }                a stage and a camera, ready to draw
+//
+// Nothing here is medical. Everybody made is a clothed grown adult, and no part of it has been checked by a clinician.
+export struct Looks { Measured head;Features face;Expression doing;GrownUp age;int melanin;int iris;int crop;int seed;int hr;int hg;int hb; }
+export Looks plain_looks(GrownUp age,int melanin){return new Looks{head:usual_head(),face:usual_features(),doing:rest_(),age:age,melanin:melanin,iris:0,crop:5,seed:3,hr:3800,hg:2300,hb:1500};}
+export struct Shot { Stage stage;Camera camera; }
+export opaque struct Patient {
+    int tall;int kilos;Plan plan;Looks looks;Body inside;Atlas parts;int lit_;
+    int height(){return self.tall;}
+    int weight(){return self.kilos;}
+    Plan plan_(){return self.plan;}
+    Looks face(){return self.looks;}
+    Body twin(){return self.inside;}
+    Atlas atlas_(){return self.parts;}
+    void live(int seconds){self.inside.live(seconds);}
+    List<Simulated> monitor(){return self.inside.monitor();}
+    Blood blood(){return self.inside.in_the_skin();}
+    int many(){return self.parts.many();}
+    // What the body is made of, by name. none if nothing is called that.
+    Entry? part_named(string name){for(int i=0;i<self.parts.many();i+=1){if(self.parts.parts[i].name==name){return self.parts.parts[i];}}return none;}
+    // Every part of one system, in order.
+    List<Entry> system_(System s){List<Entry> l=new List<Entry>();for(int i=0;i<self.parts.many();i+=1){if(self.parts.parts[i].system==s){l.push(self.parts.parts[i]);}}return l;}
+    List<string> names_of(System s){List<string> l=new List<string>();for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(named(e.system)==named(s)){l.push(e.name);}}return l;}
+    // A stage and a camera for whatever is asked for: one part by its name, a system by its own (see system_named), or
+    // "everything". turn is in 65536ths of a turn round the body, from in front; lean lifts the camera.
+    // The same, asked for in words that came from outside: the name is matched against the body's own, so no text from
+    // outside ever chooses anything but one of these.
+    Shot? show_asked(Tainted what,int turn,int lean){
+        if(what=="everything"){return self.show("everything",turn,lean);}
+        if(what=="head"){return self.show("head",turn,lean);}
+        if(what=="head and neck"){return self.show("head and neck",turn,lean);}
+        for(int i=0;i<12;i+=1){System s=nth_system(i);if(what==named(s)){return self.show(named(s),turn,lean);}}
+        for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(what==e.name){return self.show(e.name,turn,lean);}}
+        return none;
+    }
+    // A body map: the plain figure, with no face and no likeness, carrying every spot a clinic watches, each as wide as
+    // it was last measured, but never too small to see. This is the figure a skin clinic keeps on paper, not a picture
+    // of the patient.
+    Shot map_(List<Spotted> spots,int turn,int lean,int least_wide){
+        List<Solid> l=body_map_of(self.parts,self.plan,spots,least_wide);
+        return new Shot{stage:staged(self,l),camera:facing(bounds_(l),turn,lean)};
+    }
+    // Everything that lies above a height, in millimetres: a way to ask for a region of the body rather than a system,
+    // since the face's muscles, its nerves, its bones and its glands belong to four different systems but to one face.
+    Shot? above(int low,int turn,int lean){
+        List<Solid> keep=new List<Solid>();
+        // By where a part's middle lies, so that a long neck muscle does not drag the head's picture down with it.
+        for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];List<int> b=span_(e.shape);if((b[1]+b[4])/2>=low*self.tall/1750){keep.push(e.shape);}}
+        if(keep.len()==0){return none;}
+        return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
+    }
+    // The body a part of the way through a breath, 0 to 1000 of it. The lungs are grown about their tops, where they are
+    // held by the windpipe and the vessels, so they fill downwards as they do in a chest; the diaphragm goes down under
+    // them and the front of the chest wall comes out a little. How much air is in them at that moment is the breathing
+    // twin's own answer, so a body short of breath fills its lungs further and faster without anything here saying so.
+    List<Solid> breathing_at(int thousandth){
+        int air=self.inside.lungs.holds(fx_clamp(thousandth,0,1000));int rest_air=self.inside.lungs.holds(0);
+        int by=cube_root(fx_max(air,1)*ONE/fx_max(rest_air,1))*1024/ONE;      // volume to width
+        int down=(air-rest_air)*self.tall/1750/90;                            // and how far the diaphragm drops, millimetres
+        List<Solid> out_=new List<Solid>();
+        for(int i=0;i<self.parts.many();i+=1){
+            Entry e=self.parts.parts[i];Solid shape=e.shape;List<int> b=span_(shape);
+            if(e.shape.tissue==LUNG){out_.push(grown_(shape,spot(b[0]*10,b[4]*10,(b[2]+b[5])/2*10),by));}
+            else if(e.name=="diaphragm"){out_.push(moved_(shape,spot(0,-down*10,0)));}
+            else{out_.push(shape);}
+        }
+        return out_;
+    }
+    Shot? breath(string what,int thousandth,int turn,int lean){
+        List<Solid> all_=self.breathing_at(thousandth);List<Solid> keep=new List<Solid>();
+        for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(what=="everything"||e.name==what||named(e.system)==what){keep.push(all_[i]);}}
+        if(keep.len()==0){return none;}
+        return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
+    }
+    // The same, asked for in words that came from outside, as show_asked is to show.
+    Shot? show_asked_posed(Tainted what,Pose p,int turn,int lean){
+        if(what=="everything"){return self.show_posed("everything",p,turn,lean);}
+        for(int i=0;i<12;i+=1){System s=nth_system(i);if(what==named(s)){return self.show_posed(named(s),p,turn,lean);}}
+        for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(what==e.name){return self.show_posed(e.name,p,turn,lean);}}
+        return none;
+    }
+    // The same body, bent at its joints. See skeleton/pose: every angle is clamped to what that joint usually does.
+    // Every posed view, and the muscles in it are built again along their own attachments rather than carried along
+    // rigidly with whichever bone they happened to lie nearest.
+    //
+    // A rigidly carried muscle belongs to one bone, and a muscle does not: it spans a joint, and when the two bones
+    // on either side of that joint move differently it cannot ride either of them. That was tolerable while the body
+    // was posed only at its limbs, where a muscle's two ends mostly move together. It stopped being tolerable when
+    // the pelvis began to move, because the pelvis turns about the standing hip and leaves that leg where it is - so
+    // every muscle crossing the standing hip has one end moving and one end still. Measured in a dancer's arabesque,
+    // the adductors, the gracilis, the pectineus, the obturators and the rest of the standing side were being drawn
+    // up to 145 mm from where their own attachments put them, against 37 mm at rest.
+    //
+    // The 36 muscles of the face, jaw and eye have no declared attachments and are still carried rigidly, which is
+    // right: they ride the skull, and the skull is one bone.
+    Shot? show_posed(string what,Pose p,int turn,int lean){
+        bool woman=reads_female(self.plan);
+        List<Solid> all_=stood(self.parts,p,woman,self.looks.age);
+        List<Pulled> now=pulled_muscles(self.parts,p,woman,self.looks.age);
+        List<Solid> keep=new List<Solid>();
+        for(int i=0;i<self.parts.many();i+=1){
+            Entry e=self.parts.parts[i];
+            if(what!="everything"&&e.name!=what&&named(e.system)!=what){continue;}
+            int found=-1;
+            for(int k=0;k<now.len();k+=1){if(now[k].name==e.name){found=k;}}
+            if(found>=0){keep.push(now[found].shape);}else{keep.push(all_[i]);}
+        }
+        if(keep.len()==0){return none;}
+        keep=self.stood_on_floor(self.parts,p,woman,self.looks.age,keep);
+        return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
+    }
+    // A posed body put back on the floor it was lifted off. The library's own places are rooted at the pelvis and are
+    // left alone; this is the drawing's business, because a picture of a dancer standing 82 mm into the floor is
+    // wrong in a way a table of joint angles is not.
+    List<Solid> stood_on_floor(Atlas parts,Pose p,bool woman,GrownUp age,List<Solid> keep){
+        int lift=floor_lift(parts,p,woman,age);
+        if(lift==0){return keep;}
+        List<Solid> out_=new List<Solid>();
+        for(int i=0;i<keep.len();i+=1){out_.push(moved_(keep[i],spot(0,lift,0)));}
+        return out_;
+    }
+    // The bones and the muscles that work them, bent at the joints: the skeleton as stood() leaves it, and the six
+    // muscles that cross a joint built again along their own attachments, in place of the ones carried along rigidly.
+    Shot? show_working(Pose p,int turn,int lean){
+        bool woman=reads_female(self.plan);
+        List<Solid> all_=stood(self.parts,p,woman,self.looks.age);
+        List<Pulled> now=pulled_muscles(self.parts,p,woman,self.looks.age);
+        List<Solid> keep=new List<Solid>();
+        for(int i=0;i<self.parts.many();i+=1){
+            Entry e=self.parts.parts[i];
+            if(e.system==System.Skeletal){keep.push(all_[i]);continue;}
+            int found=-1;
+            for(int k=0;k<now.len();k+=1){if(now[k].name==e.name){found=k;}}
+            if(found>=0){keep.push(now[found].shape);}
+        }
+        if(keep.len()==0){return none;}
+        keep=self.stood_on_floor(self.parts,p,woman,self.looks.age,keep);
+        return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
+    }
+    Shot? show(string what,int turn,int lean){
+        if(what=="head"){return self.above(1570,turn,lean);}
+        if(what=="head and neck"){return self.above(1480,turn,lean);}
+        List<Solid> keep=new List<Solid>();
+        for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(what=="everything"||e.name==what||named(e.system)==what){keep.push(e.shape);}}
+        if(keep.len()==0){return none;}
+        return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
+    }
+}
+// A close view of one patch of skin with a spot on it, as a clinic photographs it at each visit. across is how wide the
+// piece of skin is, in tenths of a millimetre; the skin's own colouring and blood are the patient's.
+export Shot patch_shot(Patient p,Lesion l,int across,int turn,int lean){
+    Patch q=patch_of(l,across,p.face().melanin);
+    return new Shot{stage:patch_stage(q,across,p.blood(),p.face().melanin),camera:patch_camera(across,turn,lean)};
+}
+export string named(System s){
+    match(s){case Integumentary{return "skin";}case Skeletal{return "skeleton";}case Muscular{return "muscles";}case Nervous{return "nerves";}case Senses{return "senses";}case Endocrine{return "glands";}
+        case Circulatory{return "circulation";}case Lymphatic{return "lymph";}case Respiratory{return "breathing";}case Digestive{return "digestion";}case Urinary{return "water";}case Reproductive{return "reproduction";}}
+}
+export System? system_named(string name){
+    for(int i=0;i<12;i+=1){System s=nth_system(i);if(named(s)==name){return s;}}return none;
+}
+export System nth_system(int i){
+    if(i==0){return System.Integumentary;}if(i==1){return System.Skeletal;}if(i==2){return System.Muscular;}if(i==3){return System.Nervous;}if(i==4){return System.Senses;}if(i==5){return System.Endocrine;}
+    if(i==6){return System.Circulatory;}if(i==7){return System.Lymphatic;}if(i==8){return System.Respiratory;}if(i==9){return System.Digestive;}if(i==10){return System.Urinary;}return System.Reproductive;}
+// The box that holds a set of parts, in millimetres, with a little room round it.
+List<int> bounds_(List<Solid> l){
+    List<int> b=new List<int>();int far=1<<30;for(int k=0;k<3;k+=1){b.push(far);}for(int k=0;k<3;k+=1){b.push(-far);}
+    for(int i=0;i<l.len();i+=1){for(int k=0;k<3;k+=1){b[k]=fx_min(b[k],l[i].lo[k]/MM);b[k+3]=fx_max(b[k+3],l[i].hi[k]/MM);}}
+    for(int k=0;k<3;k+=1){int j=k+3;int room=fx_max((b[j]-b[k])/12,6);b[k]=b[k]-room;b[j]=b[j]+room;}
+    return b;
+}
+// Fine enough to see what is there, and never so fine that the grid grows past about forty million points.
+int spacing_(List<int> b){
+    int sh=9;for(int i=0;i<6;i+=1){int n=1;for(int k=0;k<3;k+=1){n=n*fx_max(((b[k+3]-b[k])*MM)>>sh,1)/40;}if(n<=1000){return sh;}sh+=1;}
+    return sh;
+}
+Stage staged(Patient p,List<Solid> keep){
+    List<int> b=bounds_(keep);Studio q=studio(2300,9000);
+    hang(q,-60,60,60,15,800,5);hang(q,-60,5,-70,18,230,-3);hang(q,60,50,-60,12,700,-6);
+    Strands none_=strands();none_.settle();
+    return new Stage{scan:scan_of(keep,new List<Knife>(),spot(b[0],b[1],b[2]),spot(b[3],b[4],b[5]),spacing_(b)),hair:none_,hr:0,hg:0,hb:0,media:media(p.blood(),p.looks.melanin),studio:q,tints:new List<Tint>(),eyes:new List<Iris>()};
+}
+Camera facing(List<int> b,int turn,int lean){
+    int cx=(b[0]+b[3])/2;int cy=(b[1]+b[4])/2;int cz=(b[2]+b[5])/2;
+    int across=fx_max((b[5]-b[2])/2,(b[3]-b[0])/2);int high=(b[4]-b[1])/2;int tall=fx_max(high,across*5/4)*115/100;
+    int away=fx_max(tall*5,320);int c=fx_cos(turn);int s=fx_sin(turn);
+    return new Camera{x:cx-((away*c)>>16),y:cy+((away*lean)>>16),z:cz+((away*s)>>16),tx:cx,ty:cy,tz:cz,tall:tall,wide:0};
+}
+// A grown person, at rest, with every part this library can make.
+export Patient patient(int tall,Looks looks){return person_of(tall,usual_weight(tall),male_plan(),looks);}
+// Someone of a height in millimetres and a weight in kilograms, built to a plan (see human/plan), looking as Looks says.
+// Everything that turns on the plan turns on it here: which organs are there at all, how the skeleton is built, how much
+// blood and water the body holds, what its lungs hold, what its kidneys filter, what heat it makes, and which ranges its
+// joints are measured against.
+export Patient person_of(int tall,int kilos,Plan p,Looks looks){
+    int h=fx_clamp(tall,1300,2200);int kg=fx_clamp(kilos,30,250);
+    Atlas a=built_to(h,p);chest_organs(a);belly_organs_of(a,p);nervous_system(a);muscles_of(a);senses_of(a);lymph_of(a);
+    Body b=body_of(p,kg);b.live(60);heart_in_chest(a,beat_of(b.blood));
+    return new Patient{tall:h,kilos:kg,plan:p,looks:looks,inside:b,parts:a,lit_:0};
+}
+// A weight that goes with a height, at a body mass index of 22. It is a starting point, not a judgement about anybody.
+export int usual_weight(int tall){int m=fx_clamp(tall,1300,2200);return 22*m/1000*m/1000;}
+export Patient grown_man(int tall){return person_of(tall,usual_weight(tall),male_plan(),plain_looks(grown_up(40),35));}
+export Patient grown_woman(int tall){return person_of(tall,usual_weight(tall)*94/100,female_plan(),womanly_looks());}
+Looks womanly_looks(){Looks l=plain_looks(grown_up(40),35);l.crop=70;l.face.brow_thick=70;l.head.jaw=1060;l.head.cheeks=1340;l.head.length=1890;l.head.breadth=1450;return l;}

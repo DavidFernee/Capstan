@@ -1,0 +1,264 @@
+// Keel medical library: motion/drive. The joints settled by what the muscles are doing, rather than set by hand.
+//
+// A body does not choose an angle. Muscles pull, and the angle is wherever the pulls come into balance against one
+// another and against the ends of the joint's range. So this takes an effort for each muscle, from nothing to all it
+// has, and answers the angle each joint comes to rest at.
+//
+// The moment arm is got the way it is got in people, by the tendon excursion method: move the joint a little and see
+// how much the muscle has to pay out. r = dl/dtheta. Nothing is assumed about it; it falls out of where the
+// attachments are, which is why routing the quadriceps over the kneecap mattered so much. Run straight from femur to
+// tibia its moment arm collapsed to 5 mm at half a right angle, and a muscle with no moment arm cannot turn a joint
+// at all: the balance below would have had the quadriceps unable to hold the knee anywhere near there.
+//
+// What this is not. A muscle's force depends on how long it is and how fast it is shortening, and none of that is
+// here: effort is taken as force, flat. There is no tendon give, no inertia and no gravity, so this is where a joint
+// comes to rest, not how it gets there. And three joints are driven, the elbow, the knee and the ankle, because they
+// are the ones the six crossing muscles work; the hip and the shoulder are still set by hand.
+
+export struct Effort { int biceps;int triceps;int quadriceps;int hamstrings;int shin_;int calf; }
+export Effort at_ease(){return new Effort{biceps:0,triceps:0,quadriceps:0,hamstrings:0,shin_:0,calf:0};}
+
+// One muscle's length with a single joint held at one angle, in tenths of a millimetre.
+int length_at(Atlas a,bool woman,GrownUp age,string name,int joint,int deg){
+    Limbs l=still_();
+    if(joint==1){l=limbs(0,deg,0,0,0);}
+    if(joint==2){l=limbs(0,0,deg,0,0);}
+    if(joint==4){l=limbs(0,0,0,0,deg);}
+    Pose p=pose_(l,still_());
+    List<Pull> ps=crossing_pulls(a);
+    for(int i=0;i<ps.len();i+=1){
+        if(ps[i].name==name){return laid_length(pull_moved(a,p,woman,age,ps[i].way,ps[i].on,ps[i].built));}
+    }
+    return 0;
+}
+// How far the muscle lies from the joint's axis, in millimetres: the length it pays out for a turn of the joint.
+// Ten degrees apart, which is wide enough that the length really changes and narrow enough to be local.
+export int moment_arm(Atlas a,bool woman,GrownUp age,string name,int joint,int deg){
+    int was=length_at(a,woman,age,name,joint,deg-50);
+    int now=length_at(a,woman,age,name,joint,deg+50);
+    // Ten degrees is 174 thousandths of a radian: pi times a hundred tenths of a degree, over eighteen thousand.
+    return fx_abs(now-was)*1000/(31416*100/18000)/10;                         // tenths of a mm per 10 degrees -> mm
+}
+int effort_of(Effort e,int which){
+    if(which==0){return e.biceps;}if(which==1){return e.triceps;}if(which==2){return e.quadriceps;}
+    if(which==3){return e.hamstrings;}if(which==4){return e.shin_;}return e.calf;
+}
+string muscle_of(int which){
+    if(which==0){return "left biceps brachii";}if(which==1){return "left triceps brachii";}
+    // Each effort now works through one named head of its group, since the groups were split into the muscles they
+    // are actually made of: the rectus femoris for the quadriceps, the semitendinosus for the hamstrings, the medial
+    // head of the calf. The others of each group pull the same way, so the balance below is of one head against one
+    // head, not of a whole group against another.
+    if(which==2){return "left rectus femoris";}if(which==3){return "left semitendinosus";}
+    if(which==4){return "left tibialis anterior";}return "left gastrocnemius, medial head";
+}
+// How much of its effort a muscle can actually bring to bear at the length it is now. A muscle pulls hardest near the
+// length it sits at when the body is at rest, and less the further it is from it either way, because the fewer of its
+// filaments overlap the less of it can pull. Without this the model has no resting angle at all: the moment arm of a
+// flexor grows as the joint closes, so once it wins it wins harder, and the joint slams to the end of its range. That
+// is what this did before the length was taken into account, and it is why the curve is here and not an ornament.
+// A parabola, nothing at half again or half short of the resting length. The real curve is not a parabola and its
+// width is a property of each muscle; this is the shape of the thing and not a measurement of any muscle.
+int how_much(int now,int rest){
+    if(rest<=0){return 0;}
+    int off=(now-rest)*1000/rest;                                             // thousandths away from the resting length
+    int drop=off*off/250;                                                     // zero at 500 thousandths either way
+    return fx_clamp(1024-drop*1024/1000,0,1024);
+}
+// What the two muscles of one joint do to it at a given angle, in millimetre-efforts. Positive turns the joint the
+// way skeleton/pose calls positive: the knee bent, the foot lifted, the elbow closed.
+int turning(Atlas a,bool woman,GrownUp age,Effort e,int joint,int deg){
+    int bends=0;int straightens=1;                                            // the elbow: biceps bends, triceps straightens
+    if(joint==1){bends=3;straightens=2;}                                      // the knee: hamstrings bend, quadriceps straighten
+    if(joint==2){bends=4;straightens=5;}                                      // the ankle: tibialis lifts, the calf points
+    int one=pulling(a,woman,age,e,bends,joint,deg);
+    int two=pulling(a,woman,age,e,straightens,joint,deg);
+    return one-two;
+}
+// One muscle's turning effect: what it is asked for, by how much of that it can give at this length, by how far it
+// lies from the joint's axis.
+int pulling(Atlas a,bool woman,GrownUp age,Effort e,int which,int joint,int deg){
+    string name=muscle_of(which);
+    int now=length_at(a,woman,age,name,joint,deg);
+    int rest=length_at(a,woman,age,name,joint,0);
+    return effort_of(e,which)*how_much(now,rest)/1024*moment_arm(a,woman,age,name,joint,deg)/1024;
+}
+// Where one joint comes to rest: the angle its two muscles balance at. Walked up from the straight end of the range
+// until the pull reverses, so the answer is the first balance met rather than any balance.
+export int settles_at(Atlas a,bool woman,GrownUp age,Effort e,int joint){
+    int most=1400;if(joint==2){most=130;}
+    int least=0;if(joint==2){least=-600;}
+    int was=turning(a,woman,age,e,joint,least);
+    if(was<=0){return least;}
+    for(int deg=least+100;deg<=most;deg+=100){
+        int now=turning(a,woman,age,e,joint,deg);
+        if(now<=0){                                                           // the pull has reversed between the two
+            if(now==was){return deg;}
+            return deg-100*now/(now-was);                                     // where it crossed, between them
+        }
+        was=now;
+    }
+    return most;
+}
+// The whole of one side, settled. The hip and the shoulder are left where they were asked for.
+export Limbs settled_limbs(Atlas a,bool woman,GrownUp age,Effort e,int hip,int arm){
+    return limbs(hip,settles_at(a,woman,age,e,1),settles_at(a,woman,age,e,2),arm,settles_at(a,woman,age,e,4));
+}
+
+// ---- what each muscle actually does, measured rather than declared ----
+//
+// A muscle's action is not a property to be typed beside its name. It follows from where the muscle is fixed and where
+// the joint's axis lies, and the same tendon-excursion method that gives a moment arm gives the action too, with its
+// sign: turn the joint a little one way, and a muscle that has to pay out length is working against the movement while
+// one that is taken up is working for it. So "the muscles that turn the thigh out" is a question this can answer by
+// measurement, and the answer is a check on the attachments as much as a fact about the body. If the deep six do not
+// come out as the muscles that turn the thigh out, they have been put in the wrong place.
+// axis 0 turns the limb about its own length, 1 swings it in the walking plane, 2 swings it out to the side.
+int length_on(Atlas a,bool woman,GrownUp age,string name,int joint,int axis,int deg){
+    if(joint==8){return length_pelvis(a,woman,age,name,axis,deg);}
+    if(joint>=5){return length_back(a,woman,age,name,joint-5,axis,deg);}
+    Limbs l=still_();
+    if(axis==1){
+        if(joint==0){l=limbs(deg,0,0,0,0);}else if(joint==1){l=limbs(0,deg,0,0,0);}
+        else if(joint==2){l=limbs(0,0,deg,0,0);}else if(joint==3){l=limbs(0,0,0,deg,0);}
+        else{l=limbs(0,0,0,0,deg);}
+    } else if(axis==0){l=out_(still_(),0,deg,0);}                             // only the hip turns about its length
+    else {if(joint==0){l=out_(still_(),deg,0,0);}else{l=out_(still_(),0,0,deg);}}
+    Pose p=pose_(l,still_());
+    List<Pull> ps=crossing_pulls(a);
+    for(int i=0;i<ps.len();i+=1){
+        if(ps[i].name==name){return laid_length(pull_moved(a,p,woman,age,ps[i].way,ps[i].on,ps[i].built));}
+    }
+    return 0;
+}
+// The same for a region of the spine: 5 is the lower back, 6 the chest, 7 the neck, and at each axis 1 bends it
+// forward, 2 leans it to the left and 0 turns it to the left.
+int length_back(Atlas a,bool woman,GrownUp age,string name,int region,int axis,int deg){
+    Spine sp=straight_();
+    if(axis==1){sp=spine(deg,0,0);}else if(axis==2){sp=spine(0,deg,0);}else{sp=spine(0,0,deg);}
+    Back b=tall_();
+    if(region==0){b=back_(sp,straight_(),straight_());}
+    else if(region==1){b=back_(straight_(),sp,straight_());}
+    else{b=back_(straight_(),straight_(),sp);}
+    Pose p=posed(still_(),still_(),b);
+    List<Pull> ps=crossing_pulls(a);
+    for(int i=0;i<ps.len();i+=1){
+        if(ps[i].name==name){return laid_length(pull_moved(a,p,woman,age,ps[i].way,ps[i].on,ps[i].built));}
+    }
+    return 0;
+}
+// And the pelvis, which is joint 8: axis 1 tips it forward, axis 2 hitches the free hip up and axis 0 turns it away
+// from the standing leg. It is a joint like any other to this machinery, and it has to be, because the pelvis now
+// moves the whole body and until it was here no muscle in the library was credited with moving it at all.
+//
+// The left leg stands, which is what makes the question answerable, and which side stands matters here as it does
+// nowhere else in this file. A pelvis turning on the standing hip leaves that leg where it is, so a muscle running
+// from the pelvis to the standing femur has one end moving and one end fixed and its length changes. On the free
+// side both ends move together and nothing changes at all, correctly: the muscles that move the pelvis are the
+// standing leg's, and that is a prediction of the geometry rather than a decision taken here.
+//
+// It also breaks an assumption that holds everywhere else. movers() examines only the left-side muscles, because for
+// every limb joint the right is the mirror of the left and examining both would say the same thing twice. Standing
+// on one leg is not mirror-symmetric, so with the right leg standing this whole sweep returned nothing at all - not
+// a small number, nothing - and that empty list is what showed the assumption up. The standing leg is the left so
+// that the one side movers() looks at is the side that moves.
+// The body must be a trained one or the pelvis has almost no range to be moved through.
+int length_pelvis(Atlas a,bool woman,GrownUp age,string name,int axis,int deg){
+    Back b=schooled(tall_(),true);
+    if(axis==1){b=tilted(b,deg,1);}else if(axis==2){b=hitched(b,deg,1);}else{b=twisted(b,deg,1);}
+    Pose p=posed(still_(),still_(),b);
+    List<Pull> ps=crossing_pulls(a);
+    for(int i=0;i<ps.len();i+=1){
+        if(ps[i].name==name){return laid_length(pull_moved(a,p,woman,age,ps[i].way,ps[i].on,ps[i].built));}
+    }
+    return 0;
+}
+// The signed moment arm in millimetres: positive where the muscle shortens as the joint goes the named way, so the
+// muscle drives that movement, and negative where it is paid out and so resists it.
+export int moment_on(Atlas a,bool woman,GrownUp age,string name,int joint,int axis,int deg){
+    int was=length_on(a,woman,age,name,joint,axis,deg-50);
+    int now=length_on(a,woman,age,name,joint,axis,deg+50);
+    return (was-now)*1000/(31416*100/18000)/10;
+}
+export struct Action { string name;int joint;int axis;int arm_; }
+// Every muscle that works a joint one way, strongest first. least is the smallest arm worth counting, in millimetres:
+// below a few millimetres a muscle runs so near the axis that calling it a mover of that joint means little.
+// Measured a little way into the movement rather than at the very start, so that neither end of the range is clipped.
+export List<Action> movers(Atlas a,bool woman,GrownUp age,int joint,int axis,int toward,int least){
+    List<Action> out_=new List<Action>();
+    List<Pull> ps=crossing_pulls(a);
+    for(int i=0;i<ps.len();i+=1){
+        if(!on_the_left(ps[i].name)){continue;}                               // the right is the mirror of the left
+        int r=moment_on(a,woman,age,ps[i].name,joint,axis,100)*toward;
+        if(r<least){continue;}
+        int at_=out_.len();
+        for(int k=0;k<out_.len();k+=1){if(r>out_[k].arm_&&at_==out_.len()){at_=k;}}
+        out_.push(new Action{name:ps[i].name,joint:joint,axis:axis,arm_:r});
+        for(int k=out_.len()-1;k>at_;k-=1){Action t=out_[k];out_[k]=out_[k-1];out_[k-1]=t;}
+    }
+    return out_;
+}
+export bool on_the_left(string n){
+    if(n.len()<=5){return false;}
+    return n.at(0)=='l'&&n.at(1)=='e'&&n.at(2)=='f'&&n.at(3)=='t'&&n.at(4)==' ';
+}
+// Every movement a named muscle works, so that a muscle can be asked what it is for. A muscle that comes back with
+// nothing crosses no joint this body moves: the three that work the shoulder blade are the honest case, since the
+// shoulder blade does not yet move on the ribs here.
+export List<Action> what_it_does(Atlas a,bool woman,GrownUp age,string name,int least){
+    List<Action> out_=new List<Action>();
+    for(int j=0;j<8;j+=1){
+        for(int ax=0;ax<3;ax+=1){
+            if(ax==0&&j!=0&&j<5){continue;}                                   // of the limbs only the hip turns
+            if(ax==2&&j!=0&&j!=3&&j<5){continue;}                             // and only the hip and shoulder open
+            int r=moment_on(a,woman,age,name,j,ax,100);
+            if(fx_abs(r)<least){continue;}
+            out_.push(new Action{name:name,joint:j,axis:ax,arm_:r});
+        }
+    }
+    return out_;
+}
+// What a muscle does to the pelvis, with the foot on the floor. This is deliberately not folded into what_it_does(),
+// and the reason is worth saying: a muscle that moves the pelvis is not doing a second thing. It is doing the same
+// thing at the same joint with the other end held still. The gluteus medius that opens the thigh out to the side
+// when the foot is free is the gluteus medius that holds the opposite hip up when the foot is on the floor, and
+// which of the two a textbook calls its action depends only on which end is moving.
+//
+// Folding them together made chief_of() report a pelvic movement as the chief action of the deep six, because the
+// pelvis swings on a long lever and the arms come out large. That is not wrong arithmetic, it is a wrong question:
+// asked what the piriformis does, the answer wanted is what it does to the thigh. Asked what holds the pelvis level
+// while a person stands on one leg, the answer wanted is this list. Two questions, two sweeps.
+export List<Action> on_the_pelvis(Atlas a,bool woman,GrownUp age,string name,int least){
+    List<Action> out_=new List<Action>();
+    for(int ax=0;ax<3;ax+=1){
+        int r=moment_on(a,woman,age,name,8,ax,200);
+        if(fx_abs(r)<least){continue;}
+        out_.push(new Action{name:name,joint:8,axis:ax,arm_:r});
+    }
+    return out_;
+}
+// The name of a movement, for a report: which joint, which way.
+export string movement_name(int joint,int axis,int toward){
+    if(joint==8){
+        if(axis==1){if(toward>0){return "tips the pelvis forward";}return "tucks the pelvis under";}
+        if(axis==2){if(toward>0){return "hitches the free hip up";}return "drops the free hip down";}
+        if(toward>0){return "turns the pelvis away from the standing leg";}
+        return "turns the pelvis towards the standing leg";
+    }
+    if(joint>=5){
+        string where="the lower back";if(joint==6){where="the chest";}if(joint==7){where="the neck";}
+        if(axis==1){if(toward>0){return "bends "+where+" forward";}return "arches "+where+" back";}
+        if(axis==2){if(toward>0){return "leans "+where+" to its own side";}return "leans "+where+" to the other side";}
+        if(toward>0){return "turns "+where+" to its own side";}return "turns "+where+" to the other side";
+    }
+    if(axis==0){if(toward>0){return "turns the thigh out";}return "turns the thigh in";}
+    if(axis==2){
+        if(joint==0){if(toward>0){return "opens the thigh out to the side";}return "draws the thigh in";}
+        if(toward>0){return "lifts the arm out to the side";}return "draws the arm down to the ribs";
+    }
+    if(joint==0){if(toward>0){return "carries the thigh forward";}return "carries the thigh back";}
+    if(joint==1){if(toward>0){return "bends the knee";}return "straightens the knee";}
+    if(joint==2){if(toward>0){return "lifts the foot";}return "points the foot";}
+    if(joint==3){if(toward>0){return "carries the arm forward";}return "carries the arm back";}
+    if(toward>0){return "bends the elbow";}return "straightens the elbow";
+}

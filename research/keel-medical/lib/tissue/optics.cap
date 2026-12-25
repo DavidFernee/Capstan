@@ -1,0 +1,65 @@
+// Keel medical library: tissue/optics. What gives living tissue its colour: how far light goes in it before it is turned
+// aside, and what drinks it on the way. Nothing here is a painted colour. Each tissue is a scatterer holding some blood,
+// some pigment and a little of everything else, and its colour follows from those. So a twin whose blood loses its
+// oxygen turns blue, and one that bleeds turns pale, without anybody choosing a colour for it.
+//
+// Three wavelengths stand for red, green and blue: 610, 550 and 465 nm. Coefficients are per centimetre.
+//
+// Sources.
+//   Haemoglobin: molar extinction from S. Prahl's compilation, omlc.org/spectra/hemoglobin/summary.html (values at 610 and
+//     550 nm as listed; at 465 the mean of 464 and 466), turned to absorption by 2.303 e x / 64500 for x grams a litre.
+//   Reduced scattering: a (wavelength/500)^-b, S. L. Jacques, Phys. Med. Biol. 58 (2013) R37, Table 2.
+//   Melanosomes: 6.6e11 wavelength^-3.33, and tissue without blood: 0.244 + 85.3 exp(-(wavelength-154)/66.2), as given in
+//     J. Biomed. Opt. 25 (2020) 085003, Table 1.
+//   Bilirubin: 53846 per cm per M at 460 nm, and the example of its use, omlc.org/classroom/ece532/class3/bilirubin.html.
+//     It is taken as nothing at 610 and 550.
+// How much blood each organ holds, and the pigments marked "by eye", are judged and not measured: see tissue/kinds.cap.
+export const int WAVES=3;
+// Blood as the twin has it: grams of haemoglobin a litre, the thousandths of it that carry oxygen, and micromoles of
+// bilirubin a litre. fill: how much blood the skin's small vessels hold, in thousandths of the usual.
+export struct Blood { int haemoglobin;int saturation;int bilirubin;int fill; }
+export Blood healthy_blood(){return new Blood{haemoglobin:150,saturation:980,bilirubin:10,fill:1000};}
+// 65536ths per centimetre.
+export int blood_absorbs(Blood b,int wave){
+    int oxy=1506;int deoxy=9444;
+    if(wave==1){oxy=43016;deoxy=53412;}
+    if(wave==2){oxy=38440;deoxy=18702;}
+    int e=(oxy*b.saturation+deoxy*(1000-b.saturation))/1000;
+    int mua=2303*e/1000*b.haemoglobin*64/64500*1024;
+    if(wave==2){mua+=yellow(b.bilirubin);}
+    return mua;
+}
+// Bilirubin at 465 nm, so many micromoles a litre.
+int yellow(int micromoles){return 53846*2303/1000*micromoles/1000*ONE/1000;}
+// It leaves the vessels with albumin and stains what lies round them. How much, as thousandths of its level in blood, is by eye.
+const int STAIN=110;
+export int melanin_absorbs(int wave){if(wave==0){return 350*ONE;}if(wave==1){return 494*ONE;}return 865*ONE;}
+export int plain_absorbs(int wave){if(wave==0){return 21691;}if(wave==1){return 30101;}return 66944;}
+// (wavelength/500)^-b, as a ratio. b in thousandths.
+export int scatter_law(int wave,int b){int over=79954;if(wave==1){over=72090;}if(wave==2){over=60948;}return fx_pow(over,-b*ONE/1000);}
+// Blood runs in vessels, and a vessel shades its own middle: the whole absorbs less than the same blood spread evenly.
+// radius in micrometres. (1-exp(-2 mu r))/(2 mu r).
+export int packed(int mua,int radius){
+    int x=(2*(mua>>4)*radius/10000)<<4;if(x<200){return ONE;}
+    return ((ONE-fx_fade(x))<<16)/x;
+}
+// A tissue made ready for light: per millimetre, in 65536ths. What the blood absorbs is kept apart, so that
+// a flushed cheek can hold more of it than a forehead.
+export struct Medium { List<int> scatter;List<int> rest;List<int> blood;List<int> veil;int rough;int shine;int least; }
+// a: scattering at 500 nm, tenths per cm. b: thousandths. blood: ten-thousandths of the volume; melanin: thousandths. vessel: micrometres.
+// veil: how thick the pigmented layer over it is, in micrometres; the melanin is in that layer. extra: other pigment, per
+// cm in hundredths, at each wavelength.
+export struct Kind { int a;int b;int blood;int vessel;int melanin;int veil;int red;int green;int blue;int rough;int shine; }
+export Medium medium(Kind k,Blood blood){
+    Medium m=new Medium{scatter:new List<int>(3,0),rest:new List<int>(3,0),blood:new List<int>(3,0),veil:new List<int>(3,0),rough:k.rough,shine:k.shine,least:1<<40};
+    for(int w=0;w<WAVES;w+=1){
+        m.scatter[w]=k.a*scatter_law(w,k.b)/100;
+        int mua=blood_absorbs(blood,w);int extra=k.red;if(w==1){extra=k.green;}if(w==2){extra=k.blue;}
+        int whole=((mua>>8)*packed(mua,k.vessel))>>8;
+        int stain=0;if(w==2&&k.blood>0){stain=yellow(blood.bilirubin)*STAIN/1000;}
+m.blood[w]=whole*k.blood/100000;m.rest[w]=(plain_absorbs(w)+extra*ONE/100+stain)/10;
+        m.veil[w]=(melanin_absorbs(w)/1000*k.melanin+plain_absorbs(w))/10000*k.veil;
+        m.least=fx_min(m.least,m.scatter[w]);
+    }
+    return m;
+}

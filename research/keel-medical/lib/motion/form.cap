@@ -1,0 +1,202 @@
+// Keel medical library: motion/form. Positions from two arts, and whether a given body can take them.
+// A position is a set of angles. Whether a body can hold it turns on two separate things, and the point of this file is
+// to keep them apart: whether the joints will go that far, which is flexibility, and whether the muscles will hold them
+// there once gravity is pulling, which is strength. A body can fail either on its own. Most of the hard positions in
+// Wing Chun's first form are a question of strength, since the arms are held out for minutes at angles anyone can
+// reach; most of the hard positions in classical ballet are a question of flexibility, since the hip is asked for more
+// than its published range allows. The two arts were not chosen for variety. They stress different gates.
+export struct Hold { string name;string art;Limbs left;Limbs right;Back back;bool standing;int turnout;int facing; }
+// facing is where the body is turned relative to whoever is watching, in tenths of a degree: 0 square on, 450 for a
+// corner. It is not a joint and nothing in the body does it - the dancer stands differently on the floor - so it is
+// carried here and handed to the camera rather than to the skeleton. Without it croise and efface cannot be told
+// apart at all, since they differ in nothing but which way the whole dancer faces.
+export Hold hold_(string name,string art,Limbs l,Limbs r,Back b,bool standing,int turnout,int facing){
+    return new Hold{name:name,art:art,left:l,right:r,back:b,standing:standing,turnout:turnout,facing:facing};
+}
+// turnout is the angle the position wants each foot turned out from straight ahead, which is not the same as the angle
+// it wants of the hip, and conflating the two is the commonest error about ballet. First position wants 90 degrees a
+// side, 180 in all. A hip does not do that and is not meant to: measured in professional dancers, bilateral hip
+// external rotation supplies about 49 degrees of turnout, roughly a third of it, and the rest comes from the knee, the
+// shank and the foot. So the hip here is asked for everything it has, and what is left over is reported as the share
+// that must be found below the hip. A dancer who takes more of it at the knee and foot than their hip leaves over is
+// forcing turnout, and that is the thing the injury studies count: dancers whose standing turnout exceeded their own
+// passive hip rotation reported more injury (25.4 degrees of forced turnout against 4.7).
+// standing: whether the legs carry the body. Gravity's demand below is worked out from the weight of the limb itself,
+// hanging free of the ground, which is right for a lifted leg or a held arm and wrong for a leg that is holding the
+// body up: there the load is everything above the joint, not the little below it. A supporting leg is marked so that
+// no number is given for it rather than a number that is too small.
+export struct Note { string joint;string what;int by; }
+export struct Verdict { string name;string art;bool reach;bool hold;List<Note> notes; }
+
+// Wing Chun's Siu Nim Tao, the first form. The stance turns the thighs inwards and the knees in towards each other,
+// which is the one place in either art that asks a hip to rotate the way a ballet dancer never does.
+export List<Hold> first_form(){
+    List<Hold> h=new List<Hold>();
+    Limbs stance=out_(limbs(100,250,0,0,0),-50,-150,0);                       // knees bent 25, thighs turned in 15
+    h.push(hold_("yee jee kim yeung ma (the stance)","Wing Chun",stance,stance,tall_(),true,0,0));
+    Limbs tan=out_(limbs(150,250,0,150,1150),-50,-150,0);                     // elbow 115, forearm on the centre line
+    h.push(hold_("tan sau (dispersing hand)","Wing Chun",tan,stance,tall_(),true,0,0));
+    Limbs fook=out_(limbs(150,250,0,100,1250),-50,-150,0);
+    h.push(hold_("fook sau (bridge-on hand)","Wing Chun",fook,stance,tall_(),true,0,0));
+    Limbs wu=out_(limbs(150,250,0,200,1350),-50,-150,0);                      // hand up at the face, elbow 135
+    h.push(hold_("wu sau (protecting hand)","Wing Chun",wu,stance,tall_(),true,0,0));
+    Limbs bong=out_(limbs(150,250,0,100,1200),-50,-150,550);                  // the elbow lifted out to 55
+    h.push(hold_("bong sau (wing arm)","Wing Chun",bong,stance,tall_(),true,0,0));
+    Limbs punch=out_(limbs(150,250,0,700,100),-50,-150,0);                    // arm forward 70, elbow all but straight
+    h.push(hold_("chung kuen (straight punch)","Wing Chun",punch,stance,tall_(),true,0,0));
+    return h;
+}
+// Classical ballet. Turnout is asked of the hip alone here, which is the whole point of asking: in a dancer the rest
+// comes from the knee, the shank and the foot, and this body has only the hip to give.
+export List<Hold> ballet_forms(){return repertoire();}
+export List<Hold> every_hold(){
+    List<Hold> h=first_form();List<Hold> b=ballet_forms();
+    for(int i=0;i<b.len();i+=1){h.push(b[i]);}
+    return h;
+}
+// How far short of the asked angle each joint falls. A shortfall is the degrees the position wants that this body's
+// published range does not have. It is not an error: in a real dancer it is made up elsewhere, by the knee, the shank,
+// the foot and above all the spine, and saying which joint ran out and by how much is the useful answer.
+// Judged against whichever body is asked for: anyone's published ranges, or a trained classical dancer's where one
+// has been measured separately. The body is never re-posed for this and the drawing is always of an ordinary body,
+// so what a trained verdict gives is the answer to "could a dancer reach it", which is a different question from
+// what is drawn, and the two are kept apart on purpose.
+List<Note> short_of(Limbs l,bool woman,GrownUp age,bool trained){
+    List<Note> out_=new List<Note>();
+    List<string> name=new List<string>();name.push("hip");name.push("knee");name.push("ankle");name.push("shoulder");name.push("elbow");
+    for(int j=0;j<5;j+=1){
+        int want=held(l,j);int got=held_to(which_(j),the_other_way(j),woman,age,trained,want);
+        if(want!=got){out_.push(new Note{joint:name[j],what:"will not bend that far",by:want-got});}
+    }
+    int o=held_to(Movement.HipOut,Movement.HipIn,woman,age,trained,l.open_);
+    if(l.open_!=o){out_.push(new Note{joint:"hip",what:"will not open that far",by:l.open_-o});}
+    int w=held_to(Movement.ArmOut,Movement.ArmOut,woman,age,trained,l.wing);
+    if(l.wing!=w){out_.push(new Note{joint:"shoulder",what:"will not lift that far",by:l.wing-w});}
+    return out_;
+}
+// A signed angle held to the range of whichever body, one range going and another coming back.
+int held_to(Movement up,Movement? down,bool woman,GrownUp age,bool trained,int asked){
+    if(asked>=0){if(let most=range_for(up,woman,age,trained)){return fx_clamp(asked,0,most);}return 0;}
+    if(let back=down){if(let most=range_for(back,woman,age,trained)){return -fx_clamp(-asked,0,most);}}
+    return 0;
+}
+// Whether the body can take the position, and if not, which gate stopped it.
+export Verdict can_do(Atlas a,Hold h,bool woman,GrownUp age,int kilos){return can_do_as(a,h,woman,age,kilos,false);}
+export Verdict can_do_as(Atlas a,Hold h,bool woman,GrownUp age,int kilos,bool trained){
+    List<Note> notes=new List<Note>();
+    List<Note> ln=short_of(h.left,woman,age,trained);for(int i=0;i<ln.len();i+=1){notes.push(ln[i]);}
+    List<Note> rn=short_of(h.right,woman,age,trained);
+    for(int i=0;i<rn.len();i+=1){bool seen=false;
+        for(int k=0;k<ln.len();k+=1){if(ln[k].joint==rn[i].joint&&ln[k].what==rn[i].what){seen=true;}}
+        if(!seen){notes.push(rn[i]);}}
+    bool reach=notes.len()==0;
+    // What the pelvis supplied, where it did. A shortfall at the hip is true of the hip and misleading about the
+    // position: a leg carried out to the side reaches half as far again as its hip alone would take it, because the
+    // pelvis hitches up under it, and a verdict that named only the hip would leave that out.
+    int by_pelvis=hitch_of(h.back,woman,age);
+    if(by_pelvis!=0){
+        notes.push(new Note{joint:"pelvis",what:"of the opening, this much comes from the pelvis and not the hip",by:fx_abs(by_pelvis)});
+    }
+    int by_tilt=lean_of(h.back,woman,age);
+    if(by_tilt!=0){
+        notes.push(new Note{joint:"pelvis",what:"and this much of the leg behind comes from the pelvis tipping",by:fx_abs(by_tilt)});
+    }
+    // What the hip cannot supply of the turnout the position wants. Not a failure: it is the share a dancer finds in
+    // the knee, the shank and the foot, and naming it is the useful answer.
+    if(h.turnout>0){
+        int hip_=held_to(Movement.HipTurnOut,Movement.HipTurnIn,woman,age,trained,h.left.turn_);
+        if(hip_<h.turnout){notes.push(new Note{joint:"hip",what:"of the turnout wanted, this much must come from below the hip",by:h.turnout-hip_});}
+    }
+    bool hold=true;
+    Pose p=posed(h.left,h.right,h.back);
+    // Only a limb hanging free is weighed. A leg holding the body up carries what is above it, which this does not
+    // reckon, so nothing is claimed about it either way.
+    for(int j=0;j<7;j+=1){
+        if(j<3&&h.standing){continue;}
+        int need=gravity_at(a,p,woman,age,kilos,j,1);
+        // The spine's load is signed: in front of it the back holds the body up, behind it the belly does. Which way
+        // it falls decides which strength the demand is weighed against, and a position can be easy one way and hard
+        // the other. Standing asks about thirty newton-metres of the back, so the bar is what a position asks beyond
+        // what merely standing does.
+        if(j>=5){
+            bool arching=need>0;int much=fx_abs(need);
+            if(let can=can_make(j,woman,kilos,arching)){
+                string by="the back";if(!arching){by="the belly";}
+                if(much>can){hold=false;notes.push(new Note{joint:by,what:"heavier than the published strength",by:much-can});}
+                else if(much>can/2){notes.push(new Note{joint:by,what:"holding this asks more than half of what it has",by:much});}
+            }
+            continue;
+        }
+        // A hip has a published strength for holding the leg out to the side and none for holding it behind, so only
+        // a position that is mainly an opening is measured against it.
+        bool sideways=j!=0||fx_abs(h.left.open_)>=fx_abs(h.left.hip);
+        if(let can=can_make(j,woman,kilos,sideways)){
+            if(need>can){hold=false;notes.push(new Note{joint:joint_name(j),what:"heavier than the published strength",by:need-can});}
+        }else{
+            if(need>2000){notes.push(new Note{joint:joint_name(j),what:"holding needs this much, and no strength is on record",by:need});}
+        }
+    }
+    return new Verdict{name:h.name,art:h.art,reach:reach,hold:hold,notes:notes};
+}
+export string joint_name(int j){
+    if(j==0){return "hip";}if(j==1){return "knee";}if(j==2){return "ankle";}if(j==3){return "shoulder";}return "elbow";
+}
+
+// Which muscles do the work of a position. Not a list typed beside each one: the position says which joints are away
+// from rest and which way, and the muscles that hold them there are the ones with leverage for that movement, found by
+// measuring. So this answers "what is working in an arabesque" from the skeleton and the attachments alone, and it
+// changes by itself if either does.
+export struct Worker { string move_;string muscle;int arm_; }
+export List<Worker> worked_by(Atlas a,Hold h,bool woman,GrownUp age,int most){
+    List<Worker> out_=new List<Worker>();
+    Limbs l=h.left;
+    for(int n=0;n<8;n+=1){
+        int joint=0;int axis=1;int asked=0;
+        if(n==0){joint=0;axis=1;asked=l.hip;}
+        if(n==1){joint=1;axis=1;asked=l.knee;}
+        if(n==2){joint=2;axis=1;asked=l.ankle;}
+        if(n==3){joint=3;axis=1;asked=l.arm;}
+        if(n==4){joint=4;axis=1;asked=l.elbow;}
+        if(n==5){joint=0;axis=2;asked=l.open_;}
+        if(n==6){joint=0;axis=0;asked=l.turn_;}
+        if(n==7){joint=3;axis=2;asked=l.wing;}
+        if(asked==0){continue;}
+        int toward=1;if(asked<0){toward=-1;}
+        List<Action> m=movers(a,woman,age,joint,axis,toward,6);
+        int take=m.len();if(take>most){take=most;}
+        for(int k=0;k<take;k+=1){
+            out_.push(new Worker{move_:movement_name(joint,axis,toward),muscle:m[k].name,arm_:m[k].arm_});
+        }
+    }
+    return out_;
+}
+
+// The angle between the thighs, in tenths of a degree. This is how an arabesque is measured in dancers rather than
+// by any one joint, and it is the right measure precisely because no one joint makes it: the hip extends, the pelvis
+// tips on the standing hip, and the back arches over it, and what a dancer and an audience see is the sum. A
+// dancer's arabesque is reported at ninety degrees between the thighs.
+export int between_thighs(Atlas a,Hold h,bool woman,GrownUp age){
+    Pose p=posed(h.left,h.right,h.back);
+    List<int> l=thigh_(a,p,woman,age,1);List<int> r=thigh_(a,p,woman,age,-1);
+    int dot=l[0]*r[0]+l[1]*r[1]+l[2]*r[2];
+    int ll=fx_sqrt(l[0]*l[0]+l[1]*l[1]+l[2]*l[2]);int rr=fx_sqrt(r[0]*r[0]+r[1]*r[1]+r[2]*r[2]);
+    if(ll==0||rr==0){return 0;}
+    return turn_of(fx_clamp(dot*1000/(ll*rr),-1000,1000));
+}
+// One thigh as it points when the body is posed: from the hip down to the knee, in millimetres.
+List<int> thigh_(Atlas a,Pose p,bool woman,GrownUp age,int side){
+    Spot hip=joint_posed(a,p,woman,age,0,side);Spot knee=joint_posed(a,p,woman,age,1,side);
+    List<int> d=new List<int>();
+    d.push((knee.x-hip.x)/10);d.push((knee.y-hip.y)/10);d.push((knee.z-hip.z)/10);
+    return d;
+}
+// The angle whose cosine is this, in tenths of a degree, found by halving the range. There is no arc cosine in the
+// library and this needs no table: ten halvings of nought to a hundred and eighty settle it to a fifth of a degree.
+int turn_of(int cos_){
+    int lo=0;int hi=1800;
+    for(int i=0;i<12;i+=1){
+        int mid=(lo+hi)/2;
+        if(fx_cos(mid*ONE/3600)*1000/65536>cos_){lo=mid;}else{hi=mid;}
+    }
+    return (lo+hi)/2;
+}

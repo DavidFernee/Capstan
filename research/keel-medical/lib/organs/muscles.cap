@@ -1,0 +1,71 @@
+// Keel medical library: organs/muscles. The muscles that give the body its shape, each named, from the jaw to the foot.
+// Sculpted by eye from general anatomical knowledge, laid along the bones they pull on, with a belly where a belly shows. Checked by nobody. Deep muscles,
+// the hand's and foot's own, and the many small ones of the back are not here: there are 60, where a body has over 600.
+void flesh_(Solid s){s.rough(FIBRED,10,8);s.in_layer(1);}
+// The muscles of the face. These are not the thick muscles of a limb: they are thin sheets lying in the skin itself,
+// and most of them pull on skin rather than on bone, which is why a face can show what it means. Laid on the skull of
+// lib/skeleton: the eye sockets near y+(-3) from the cranium's own middle, the teeth below them, the jaw below those.
+// They are sculpted by eye, flattened to a few millimetres, and no deeper layer of the face is here.
+void face_muscles(Atlas a){
+    int y=1625;                                                               // the same height the skull is built from
+    Solid pr=a.part("procerus",0,System.Muscular,MUSCLE);
+    pr.limb(a.at_(-93,y+5,0),a.fine(15),a.at_(-89,y+22,0),a.fine(16),16);flesh_(pr);
+    Solid oo=a.part("orbicularis oris",0,System.Muscular,MUSCLE);             // the ring that closes the mouth
+    for(int q=1;q>=-1;q-=2){
+        oo.run_(way3(a.at_(-95,y-69,0),a.at_(-90,y-66,16*q),a.at_(-83,y-69,25*q)),a.fine(17),a.fine(15),14);
+        oo.run_(way3(a.at_(-95,y-77,0),a.at_(-90,y-78,16*q),a.at_(-83,y-70,25*q)),a.fine(19),a.fine(15),14);
+    }
+    flesh_(oo);
+    for(int q=1;q>=-1;q-=2){
+        Solid fr=a.part($"{side_name(q)}frontalis",q,System.Muscular,MUSCLE);  // raises the brow and wrinkles the forehead
+        fr.turned_egg(a.at_(-80,y+30,21*q),a.at_(16,30,13),0,-200,0,24);flesh_(fr);
+        Solid ey=a.part($"{side_name(q)}orbicularis oculi",q,System.Muscular,MUSCLE);   // the ring that shuts the eye
+        ey.run_(way5(a.at_(-84,y+8,33*q),a.at_(-80,y+4,52*q),a.at_(-78,y-11,45*q),a.at_(-84,y-13,23*q),a.at_(-86,y+4,19*q)),a.fine(16),a.fine(16),12);flesh_(ey);
+        Solid co=a.part($"{side_name(q)}corrugator supercilii",q,System.Muscular,MUSCLE);  // draws the brows together
+        co.limb(a.at_(-89,y+9,5*q),a.fine(10),a.at_(-84,y+13,27*q),a.fine(9),10);flesh_(co);
+        Solid na=a.part($"{side_name(q)}nasalis",q,System.Muscular,MUSCLE);
+        na.limb(a.at_(-97,y-26,6*q),a.fine(11),a.at_(-92,y-34,15*q),a.fine(10),10);flesh_(na);
+        Solid ll=a.part($"{side_name(q)}levator labii superioris",q,System.Muscular,MUSCLE);
+        ll.limb(a.at_(-87,y-16,25*q),a.fine(13),a.at_(-92,y-62,14*q),a.fine(12),12);flesh_(ll);
+        Solid za=a.part($"{side_name(q)}zygomaticus major",q,System.Muscular,MUSCLE);  // draws the corner of the mouth up and out: the smile
+        za.limb(a.at_(-60,y-20,50*q),a.fine(15),a.at_(-84,y-70,25*q),a.fine(13),14);flesh_(za);
+        Solid zi=a.part($"{side_name(q)}zygomaticus minor",q,System.Muscular,MUSCLE);
+        zi.limb(a.at_(-71,y-20,42*q),a.fine(12),a.at_(-89,y-64,17*q),a.fine(11),12);flesh_(zi);
+        Solid ri=a.part($"{side_name(q)}risorius",q,System.Muscular,MUSCLE);
+        ri.limb(a.at_(-44,y-63,48*q),a.fine(13),a.at_(-83,y-70,26*q),a.fine(11),12);flesh_(ri);
+        Solid bu=a.part($"{side_name(q)}buccinator",q,System.Muscular,MUSCLE);  // the cheek's own muscle, which holds food to the teeth
+        bu.turned_egg(a.at_(-58,y-67,40*q),a.at_(28,14,8),0,0,0,20);flesh_(bu);
+        Solid da=a.part($"{side_name(q)}depressor anguli oris",q,System.Muscular,MUSCLE);
+        da.limb(a.at_(-83,y-72,26*q),a.fine(12),a.at_(-80,y-91,20*q),a.fine(15),12);flesh_(da);
+        Solid dl=a.part($"{side_name(q)}depressor labii inferioris",q,System.Muscular,MUSCLE);
+        dl.limb(a.at_(-91,y-80,10*q),a.fine(12),a.at_(-85,y-90,16*q),a.fine(12),12);flesh_(dl);
+        Solid me=a.part($"{side_name(q)}mentalis",q,System.Muscular,MUSCLE);    // lifts the chin and pouts the lower lip
+        me.limb(a.at_(-90,y-86,7*q),a.fine(11),a.at_(-86,y-96,10*q),a.fine(12),12);flesh_(me);
+        Solid pl=a.part($"{side_name(q)}platysma",q,System.Muscular,MUSCLE);    // the broad sheet in the skin of the neck
+        pl.turned_egg(a.at_(-44,y-142,44*q),a.at_(48,10,30),0,-140,0,34);flesh_(pl);
+        Solid oc=a.part($"{side_name(q)}occipitalis",q,System.Muscular,MUSCLE);
+        oc.limb(a.at_(58,y+10,24*q),a.fine(26),a.at_(48,y+32,28*q),a.fine(24),18);flesh_(oc);
+    }
+}
+export void muscles_of(Atlas a){
+    face_muscles(a);
+    // The jaw and the neck.
+    for(int q=1;q>=-1;q-=2){
+        Solid t=a.part($"{side_name(q)}temporalis",q,System.Muscular,MUSCLE);t.turned_egg(a.at_(-22,1648,62*q),a.at_(42,36,7),0,0,-140*q,34);flesh_(t);
+        Solid m=a.part($"{side_name(q)}masseter",q,System.Muscular,MUSCLE);m.turned_egg(a.at_(-40,1548,62*q),a.at_(26,34,10),0,-120,0,40);flesh_(m);
+    }
+    // The chest, the belly wall and the back.
+    for(int q=1;q>=-1;q-=2){
+    }
+
+    // Every muscle that works a limb is laid along the lines motion/pull keeps, each declared by the bones it runs
+    // between, so that the shape standing still and the shape after the joints move are the same muscle and not two
+    // drawings of one that may drift apart.
+    List<Pull> ps=crossing_pulls(a);
+    for(int i=0;i<ps.len();i+=1){
+        Pull w=ps[i];
+        Solid m=a.part(w.name,w.q,System.Muscular,MUSCLE);
+        lay_belly(a,m,pull_at(a,w.way,w.built),w.r0,w.r1,w.melt,1,1);
+        flesh_(m);
+    }
+}

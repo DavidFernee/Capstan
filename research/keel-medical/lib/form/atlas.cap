@@ -1,0 +1,42 @@
+// Keel medical library: form/atlas. A body's parts, each with its name, side and system, in one frame: millimetres from
+// the floor (up), from the middle of the body (its own left) and from the line of the ears, shoulders and hips (back is above
+// nothing, front below). Written for somebody 1750 mm tall and scaled to anybody else, all parts alike, which people are not quite.
+export enum System { Integumentary, Skeletal, Muscular, Nervous, Senses, Endocrine, Circulatory, Lymphatic, Respiratory, Digestive, Urinary, Reproductive }
+export struct Entry { string name;int side;System system;Solid shape; }        // side: 1 left, -1 right, 0 neither
+export const int KNEE_HIGH=490;                                               // the knee joints
+export const int HIP_HIGH=900;                                                // the hip joints, in the frame's own millimetres
+export const int ELBOW_HIGH=1102;                                             // the elbow joints
+export const int ARM_HIGH=1430;                                               // and the shoulder joints
+export const int PELVIS_LOW=820;export const int PELVIS_HIGH=1030;          // the pelvis, which moves whole and is not stretched with the legs
+export const int CROWN_HIGH=1663;                                             // and the topmost place any part is laid at: the crown of the skull, whose own thickness reaches above it
+export struct Atlas {
+    int tall;List<Entry> parts;
+    int legs;int shin;                                                        // the thigh and the shin against a body simply scaled, in 1024ths
+    // Heights are not simply scaled. A taller person's legs are longer than proportion and the trunk makes up the
+    // difference, which is why a bone read through a stature equation only answers near the height the frame was
+    // written for when everything scales alike. Below the hips a height is multiplied by `legs`; above them what is
+    // left between the hips and the crown is spread over the rest, so the top of the head stays where it was against
+    // the body's height. At 1024 it is the plain scaling it replaces, so a body of 1750 mm is unchanged whatever is
+    // set here.
+    int lifted(int y){
+        if(self.legs==1024&&self.shin==1024){return y;}
+        int knee=(KNEE_HIGH*self.shin)>>10;                                   // the shin, stretched from the floor
+        if(y<=KNEE_HIGH){return (y*self.shin)>>10;}
+        int low=knee+(((PELVIS_LOW-KNEE_HIGH)*self.legs)>>10);                // then the thigh, from the knee up
+        if(y<=PELVIS_LOW){return knee+(((y-KNEE_HIGH)*self.legs)>>10);}
+        int shift=low-PELVIS_LOW;
+        if(y<=PELVIS_HIGH){return y+shift;}                                   // the pelvis, carried whole: its own shape is not a limb's length
+        int top=PELVIS_HIGH+shift;
+        return top+(y-PELVIS_HIGH)*(CROWN_HIGH-top)/(CROWN_HIGH-PELVIS_HIGH); // and the trunk makes up the rest
+    }
+    Spot at_(int x,int y,int z){return spot(x*self.tall/175,self.lifted(y)*self.tall/175,z*self.tall/175);}
+    int size(int mm){return mm*self.tall/175;}
+    int fine(int tenth){return tenth*self.tall/1750;}
+    Solid part(string name,int side,System system,int tissue){Solid s=solid(self.parts.len()+100,tissue);s.side=side;self.parts.push(new Entry{name:name,side:side,system:system,shape:s});return s;}
+    List<Solid> shapes(){List<Solid> l=new List<Solid>();for(int i=0;i<self.parts.len();i+=1){l.push(self.parts[i].shape);}return l;}
+    int many(){return self.parts.len();}
+    int count(System system,int tissue){int n=0;for(int i=0;i<self.parts.len();i+=1){if(self.parts[i].system==system&&self.parts[i].shape.tissue==tissue){n+=1;}}return n;}
+}
+export Atlas atlas(int tall){return atlas_built(tall,1024,1024);}
+export Atlas atlas_built(int tall,int legs,int shin){return new Atlas{tall:fx_clamp(tall,1300,2200),parts:new List<Entry>(),legs:fx_clamp(legs,700,1500),shin:fx_clamp(shin,700,1500)};}
+export string side_name(int side){if(side>0){return "left ";}if(side<0){return "right ";}return "";}

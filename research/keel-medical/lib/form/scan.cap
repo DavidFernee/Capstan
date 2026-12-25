@@ -1,0 +1,88 @@
+// Keel medical library: form/scan. Many solids brought together in one block of space, sampled as a scanner samples a
+// patient: at every point of a grid, how far the nearest surface is, and which solid it belongs to. Light is then followed
+// through the grid, which costs the same however much anatomy is in it.
+// Space is cut into blocks of eight points a side. A block remembers which solids could matter inside it, so that a place
+// on a surface can be asked about exactly, and not only to the nearest point of the grid.
+export struct Knife { int layer;int x;int y;int z;int d; }                    // cuts what lies beyond it from layers up to its own
+export struct Scan {
+    int sh;int nx;int ny;int nz;int ox;int oy;int oz;List<int> far;           // 1<<sh is the spacing
+    List<Solid> solids;List<Knife> knives;List<int> from;List<int> who;List<Solid> local;Cells c;
+    int sx(){return (self.nx-1)<<self.sh;}int sy(){return (self.ny-1)<<self.sh;}int sz(){return (self.nz-1)<<self.sh;}
+    // How far a place is from any surface. The place must be inside the block, one step clear of its far faces.
+    int at(int x,int y,int z){
+        int s=self.sh;int px=x-self.ox;int py=y-self.oy;int pz=z-self.oz;int m=(1<<s)-1;
+        int i=px>>s;int j=py>>s;int k=pz>>s;if(i<0||j<0||k<0||i>=self.nx-1||j>=self.ny-1||k>=self.nz-1){return 4096;}
+        int u=px&m;int v=py&m;int w=pz&m;int n=self.nx;int o=(k*self.ny+j)*n+i;int q=o+n*self.ny;List<int> f=self.far;
+        int a=f[o];a=(a<<s)+(f[o+1]-a)*u;int b=f[o+n];b=(b<<s)+(f[o+n+1]-b)*u;
+        int c=f[q];c=(c<<s)+(f[q+1]-c)*u;int d=f[q+n];d=(d<<s)+(f[q+n+1]-d)*u;
+        a=(a<<s)+(b-a)*v;c=(c<<s)+(d-c)*v;
+        return ((a<<s)+(c-a)*w)>>(3*s);
+    }
+    int block(int x,int y,int z){
+        int i=(x-self.ox)>>(self.sh+3);int j=(y-self.oy)>>(self.sh+3);int k=(z-self.oz)>>(self.sh+3);int bx=(self.nx+7)/8;int by=(self.ny+7)/8;
+        return (fx_clamp(k,0,(self.nz+7)/8-1)*by+fx_clamp(j,0,by-1))*bx+fx_clamp(i,0,bx-1);
+    }
+    // The solid whose surface is nearest, or -1: a place in the block's own list, as one() takes; owner() says which it is.
+    int owner(int i){return self.who[i];}
+    int whose(int x,int y,int z){
+        int b=self.block(x,y,z);int best=1<<40;int who=-1;
+        for(int i=self.from[b];i<self.from[b+1];i+=1){int d=self.one(i,x,y,z);if(d<best){best=d;who=i;}}
+        return who;
+    }
+    int one(int w,int x,int y,int z){Solid s=self.local[w];return trimmed(self.knives,s.layer,distance_to(s,x,y,z,self.c),x,y,z);}
+}
+// What is left of a solid after the knives: each takes away everything on its far side.
+export int trimmed(List<Knife> knives,int layer,int d,int x,int y,int z){
+    int o=d;for(int i=0;i<knives.len();i+=1){Knife k=knives[i];if(layer<=k.layer){o=fx_max(o,((x*k.x+y*k.y+z*k.z)>>14)-k.d);}}return o;
+}
+// A flat cut. The way it faces is in 16384ths and d in tenths of a millimetre along it; what lies beyond is taken away.
+export Knife knife(int layer,int x,int y,int z,int d){return new Knife{layer:layer,x:x,y:y,z:z,d:tenths(d)};}
+// from and to_ in millimetres; sh the spacing: 10 for one millimetre, 9 for half.
+export Scan scan_of(List<Solid> solids,List<Knife> knives,Spot from,Spot to_,int sh){
+    int side=1<<sh;int nx=(((to_.x-from.x)*MM)>>sh)+2;int ny=(((to_.y-from.y)*MM)>>sh)+2;int nz=(((to_.z-from.z)*MM)>>sh)+2;
+    nx=(nx+7)/8*8;ny=(ny+7)/8*8;nz=(nz+7)/8*8;
+    Scan s=new Scan{sh:sh,nx:nx,ny:ny,nz:nz,ox:from.x*MM,oy:from.y*MM,oz:from.z*MM,far:new List<int>(nx*ny*nz,0),solids:solids,knives:knives,from:new List<int>(),who:new List<int>(),local:new List<Solid>(),c:new Cells{near:0,gap:0,which:0}};
+    int half=side*7/2;int round=side*7;List<int> near=new List<int>(solids.len(),0);
+    for(int k=0;k<nz/8;k+=1){for(int j=0;j<ny/8;j+=1){for(int i=0;i<nx/8;i+=1){
+        int bx=s.ox+((i*8)<<sh);int by=s.oy+((j*8)<<sh);int bz=s.oz+((k*8)<<sh);int x=bx+half;int y=by+half;int z=bz+half;
+        s.from.push(s.who.len());
+        // A part's box always lies outside the part itself, so the distance to the box is never more than the distance to
+        // the part: a part whose box is already far behind the nearest cannot matter here, and is never asked.
+        int least_box=1<<40;
+        for(int w=0;w<solids.len();w+=1){
+            Solid q=solids[w];int out_=0;
+            out_=fx_max(out_,fx_max(q.lo[0]-x,x-q.hi[0]));out_=fx_max(out_,fx_max(q.lo[1]-y,y-q.hi[1]));out_=fx_max(out_,fx_max(q.lo[2]-z,z-q.hi[2]));
+            near[w]=out_;least_box=fx_min(least_box,out_);
+        }
+        int ask=least_box+round*4;int least=1<<40;
+        for(int w=0;w<solids.len();w+=1){
+            if(near[w]>ask){continue;}
+            Solid q=solids[w];near[w]=trimmed(knives,q.layer,plain_distance(q.lumps,x,y,z),x,y,z)-q.height;least=fx_min(least,near[w]);
+        }
+        // Nothing can lie between this block and a surface more than its own half-diagonal away, so a block that holds no
+        // surface is filled with one safe number instead of being worked out point by point.
+        if(least>round*3/2){fill_(s,i,j,k,least-round);continue;}
+        if(least< -round*3/2){fill_(s,i,j,k,least+round);continue;}
+        // An egg's distance is only nearly right, so keep a wide margin.
+        for(int w=0;w<solids.len();w+=1){if(near[w]<=ask&&near[w]<fx_max(least,0)*3/2+round*2+solids[w].height*2){s.who.push(w);s.local.push(near_only(solids[w],x,y,z,round));}}
+        int first=s.from[s.from.len()-1];int quarter=4<<sh;                       // each corner of the block is four points across
+        // The block is worked through in eight corners of its own, each asking only the lumps that can reach it: near a
+        // crowded place that leaves a handful where the whole block had dozens.
+        for(int cc=0;cc<2;cc+=1){for(int cb=0;cb<2;cb+=1){for(int ca=0;ca<2;ca+=1){
+            int qx=bx+ca*quarter+quarter/2;int qy=by+cb*quarter+quarter/2;int qz=bz+cc*quarter+quarter/2;int rough_=1<<40;
+            List<Solid> fine=new List<Solid>();
+            for(int e=first;e<s.local.len();e+=1){Solid q=s.local[e];rough_=fx_min(rough_,trimmed(knives,q.layer,plain_distance(q.lumps,qx,qy,qz),qx,qy,qz)-q.height);
+                Solid f=near_only(q,qx,qy,qz,round/2);if(f.lumps.len()>0){fine.push(f);}}
+            if(rough_>round){fill_corner(s,i*8+ca*4,j*8+cb*4,k*8+cc*4,nx,ny,rough_-round/2);continue;}
+            if(rough_< -round){fill_corner(s,i*8+ca*4,j*8+cb*4,k*8+cc*4,nx,ny,rough_+round/2);continue;}
+            for(int c=0;c<4;c+=1){for(int b2=0;b2<4;b2+=1){for(int a2=0;a2<4;a2+=1){
+                int px=bx+((ca*4+a2)<<sh);int py=by+((cb*4+b2)<<sh);int pz=bz+((cc*4+c)<<sh);int best=1<<40;
+                for(int e=0;e<fine.len();e+=1){Solid q=fine[e];best=fx_min(best,trimmed(knives,q.layer,distance_to(q,px,py,pz,s.c),px,py,pz));}
+                s.far[((k*8+cc*4+c)*ny+j*8+cb*4+b2)*nx+i*8+ca*4+a2]=fx_clamp(best,-65536,65536);
+            }}}
+        }}}
+    }}}
+    s.from.push(s.who.len());return s;
+}
+void fill_corner(Scan s,int ax,int ay,int az,int nx,int ny,int v){int f=fx_clamp(v,-65536,65536);for(int c=0;c<4;c+=1){for(int b=0;b<4;b+=1){int o=((az+c)*ny+ay+b)*nx+ax;for(int a=0;a<4;a+=1){s.far[o+a]=f;}}}}
+void fill_(Scan s,int i,int j,int k,int v){int f=fx_min(v,65536);for(int c=0;c<8;c+=1){for(int b=0;b<8;b+=1){int o=((k*8+c)*s.ny+j*8+b)*s.nx+i*8;for(int a=0;a<8;a+=1){s.far[o+a]=f;}}}}

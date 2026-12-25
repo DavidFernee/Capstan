@@ -1,0 +1,90 @@
+// Keel medical library: motion/dance. A phrase: the positions of the repertoire moved through rather than stood in.
+//
+// The repertoire is a set of places the body passes through, and a dancer is judged as much on the passing as on the
+// arriving. A phrase here is a list of those positions with a time against each, and every angle the body has - the
+// five of each limb in the walking plane, the three that leave it, the nine of the spine, the pelvis's tilt and the
+// facing - is carried from one to the next by the same easing the walk uses, slow at each end and quickest between.
+//
+// Nothing is interpolated that the body cannot do: each angle is still clamped against its own published range when
+// the pose is built, so a phrase cannot smuggle a body through a place it could not stand in. That is worth saying
+// because it is the obvious way such a thing goes wrong - a path drawn between two legal poses that passes through
+// an illegal one - and here it cannot, since the clamp is at the end and not at the keyframes.
+export const int PHRASE=1000;                                                  // a whole phrase, in thousandths
+export struct Step_ { Hold where;int at_; }                                    // a position, and when it is reached
+export Step_ step_(Hold where,int at_){return new Step_{where:where,at_:at_};}
+// Which two steps a moment falls between, and how far between them it is, in 1024ths.
+List<int> twixt(List<Step_> s,int phase){
+    List<int> out_=new List<int>();
+    int at_=((phase%PHRASE)+PHRASE)%PHRASE;
+    int n=s.len();
+    for(int i=0;i<n;i+=1){
+        int p0=s[i].at_;int j=(i+1)%n;int p1=s[j].at_;
+        int span=p1-p0;if(span<=0){span+=PHRASE;}
+        int into=at_-p0;if(into<0){into+=PHRASE;}
+        if(into<span){
+            int t=into*1024/span;
+            int smooth=((t*t/1024)*(3072-2*t))/1024;                           // t*t*(3-2t), eased at both ends
+            out_.push(i);out_.push(j);out_.push(smooth);return out_;
+        }
+    }
+    out_.push(0);out_.push(0);out_.push(0);return out_;
+}
+int tween(int a,int b,int by){return a+(b-a)*by/1024;}
+// Smoothstep on a part already between 0 and 1024: slow at both ends, quickest between.
+int soft(int t){int c=fx_clamp(t,0,1024);return ((c*c/1024)*(3072-2*c))/1024;}
+Limbs limb_tween(Limbs a,Limbs b,int by){
+    return out_(limbs(tween(a.hip,b.hip,by),tween(a.knee,b.knee,by),tween(a.ankle,b.ankle,by),
+        tween(a.arm,b.arm,by),tween(a.elbow,b.elbow,by)),
+        tween(a.open_,b.open_,by),tween(a.turn_,b.turn_,by),tween(a.wing,b.wing,by));
+}
+Spine spine_tween(Spine a,Spine b,int by){
+    return spine(tween(a.bend,b.bend,by),tween(a.side_,b.side_,by),tween(a.turn_,b.turn_,by));
+}
+// The standing leg does not fade from one to the other: it is one leg or the other, and halfway through there is no
+// such thing as half a standing leg. So it changes over at the halfway mark, with the tilt faded in and out around
+// it, which is what a dancer does when the weight goes across.
+Back back_tween(Back a,Back b,int by){
+    Back t=back_(spine_tween(a.low,b.low,by),spine_tween(a.mid,b.mid,by),spine_tween(a.neck,b.neck,by));
+    int stand_=a.stand_;if(by>512){stand_=b.stand_;}
+    if(a.stand_==b.stand_){return tilted(t,tween(a.tilt,b.tilt,by),a.stand_);}
+    // Each half is eased in its own right. Faded out and in as two straight runs they meet at a corner in the
+    // middle, and a corner is a jump in how fast the body is moving even though nothing has jumped in where it is:
+    // the working toe showed a second difference of fourteen centimetres at exactly the halfway mark. Eased, both
+    // halves arrive at the middle with no speed left, which is also what a dancer does as the weight goes across.
+    int tilt=a.tilt;
+    if(by<=512){tilt=tween(a.tilt,0,soft(by*2));}else{tilt=tween(0,b.tilt,soft((by-512)*2));}
+    return tilted(t,tilt,stand_);
+}
+// The body at one moment of a phrase.
+export Hold danced_at(List<Step_> s,int phase){
+    if(s.len()==0){return hold_("still","ballet",still_(),still_(),tall_(),true,0,0);}
+    if(s.len()==1){return s[0].where;}
+    List<int> w=twixt(s,phase);
+    Hold a=s[w[0]].where;Hold b=s[w[1]].where;int by=w[2];
+    return hold_($"{a.name} to {b.name}",a.art,limb_tween(a.left,b.left,by),limb_tween(a.right,b.right,by),
+        back_tween(a.back,b.back,by),a.standing&&b.standing,tween(a.turnout,b.turnout,by),tween(a.facing,b.facing,by));
+}
+Hold named_in(List<Hold> b,string n){
+    for(int i=0;i<b.len();i+=1){if(b[i].name==n){return b[i];}}
+    return b[0];
+}
+// A phrase from the class: stand in fifth, gather the working foot to the knee, carry it out to the side, bring it
+// through to the back and rise into an arabesque, then come down and close. Every position in it is one of the
+// repertoire's own, so the phrase cannot drift away from the vocabulary it is made of.
+export List<Step_> developpe_phrase(){
+    List<Hold> r=ballet_forms();
+    List<Step_> s=new List<Step_>();
+    s.push(step_(named_in(r,"fifth position of the feet"),0));
+    s.push(step_(named_in(r,"sur le cou-de-pied"),120));
+    s.push(step_(named_in(r,"retire (passe)"),260));
+    s.push(step_(named_in(r,"developpe a la seconde"),430));
+    s.push(step_(named_in(r,"attitude derriere"),600));
+    s.push(step_(named_in(r,"first arabesque"),740));
+    s.push(step_(named_in(r,"tendu derriere"),880));
+    return s;
+}
+export List<Hold> phrase_steps(List<Step_> s){
+    List<Hold> out_=new List<Hold>();
+    for(int i=0;i<s.len();i+=1){out_.push(s[i].where);}
+    return out_;
+}

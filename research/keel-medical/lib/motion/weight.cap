@@ -1,0 +1,207 @@
+// Keel medical library: motion/weight. What gravity asks of a joint in a held position.
+// Until now a pose was only a set of angles: the body could hold any of them for nothing, because nothing pulled on it.
+// A position in either art is held, not passed through, and what makes one hard is usually not the angle but the weight
+// out at the end of the limb. A leg lifted to the side is the same hip angle whether it is held or swung through, and
+// only the first is a test of strength.
+// Segment masses are Dempster (1955), from eight dismembered cadavers, as Winter tabulates them: shares of the whole
+// body's mass, in thousandths. Dempster puts the centre of mass of the arm, forearm, thigh, leg and foot at about 43
+// per cent along the segment from the upper joint, and the separate figures below are Winter's for each segment.
+// Torques are in thousandths of a newton-metre, so that a thigh's 15.7 N.m is 15700 and nothing has to be a fraction.
+export struct Segment { string name;int share;int along;int from_;int to_; }   // share and along in thousandths
+// from_ and to_ are joint numbers: 0 hip, 1 knee, 2 ankle, 3 shoulder, 4 elbow, 5 toe end, 6 finger end.
+export List<Segment> segments(){
+    List<Segment> s=new List<Segment>();
+    s.push(new Segment{name:"thigh",share:100,along:433,from_:0,to_:1});
+    s.push(new Segment{name:"shank",share:47,along:433,from_:1,to_:2});
+    s.push(new Segment{name:"foot",share:15,along:500,from_:2,to_:5});
+    s.push(new Segment{name:"upper arm",share:28,along:436,from_:3,to_:4});
+    s.push(new Segment{name:"forearm and hand",share:22,along:682,from_:4,to_:6});
+    return s;
+}
+// Where a joint ends up once the body is posed. The joints above it carry it, exactly as they carry the bones, and in
+// the same order: from the far end inwards, each turning what is already turned.
+export Spot joint_posed(Atlas a,Pose p,bool woman,GrownUp age,int j,int side){
+    // Through the pose's own door, like everything else that reads one: on the standing side the pelvis's tilt is
+    // taken up at the hip, and a reader that fetched the limbs straight would miss it. This was the third place to
+    // need correcting for that, and the pose is now opaque so there is no longer a way to fetch them straight.
+    int tall=a.tall;Limbs l=p.limbs_at(side,woman,age);
+    Spot q=spot_of(a,j,tall,side);
+    int x=q.x;int y=q.y;int z=q.z;
+    for(int n=0;n<5;n+=1){
+        int k=2-n;if(n>=3){k=7-n;}                                            // ankle, knee, hip, then elbow, shoulder
+        if(!carries(k,j)){continue;}
+        List<int> t=turns_of(l,k,woman,age,p.back_().trained,side);
+        if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
+        Spot where=joint_side(a,k,tall,side);
+        Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
+        Solid got=turned_about(one,where,t[0],t[1],t[2]);
+        List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
+    }
+    // And the pelvis, about the standing hip, exactly as stood() and moved_on() do it. This reader did not, and that
+    // is the fifth time a reader of a pose has missed something the poser knew. It was the worst of the five, because
+    // it did not merely misplace a part: it decided the figure this library reports for an arabesque. While limbs_at()
+    // still added the pelvis's tilt to the standing hip, the tilt reached this function by that back door, and the
+    // reported twenty-seven degrees between the thighs was seventeen of working-leg extension plus ten degrees of the
+    // standing leg being swung forward - which is not what anybody means by the angle between the thighs, and not what
+    // a dancer is measured on. Taking the back door away made the figure stop responding to the pelvis at all, which
+    // is how it was found. The standing leg is exempt, as it is in stood(): the pelvis turns about its hip.
+    int stand_=p.back_().stand_;
+    if(j<=2&&side==stand_){return spot(x,y,z);}
+    int tilt=lean_of(p.back_(),woman,age);
+    int hitch=hitch_of(p.back_(),woman,age);
+    int twist=twist_of(p.back_(),woman,age);
+    if(tilt!=0||hitch!=0||twist!=0){
+        Spot on_=joint_side(a,0,tall,stand_);
+        Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
+        Solid got=turned_about(one,on_,twist*stand_,-tilt,-hitch*stand_);
+        List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
+    }
+    return spot(x,y,z);
+}
+// The two ends of the limbs are not joints and have no range of their own, but a foot and a hand have weight and must
+// be somewhere. The toe end is taken from the great toe, the finger end from the middle finger.
+Spot spot_of(Atlas a,int j,int tall,int side){
+    if(j<5){return joint_side(a,j,tall,side);}
+    string want="left great toe, last bone";if(j==6){want="left middle finger, last bone";}
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name==want){
+            List<int> b=span_(a.parts[i].shape);
+            return spot((b[0]+b[3])*10/2,(b[1]+b[4])*10/2,side*(b[2]+b[5])*10/2);
+        }
+    }
+    if(j==6){return spot(0,tall*377/1000*10,side*tall*129/1000*10);}
+    return spot(-tall*120/1000*10,0,side*tall*50/1000*10);
+}
+// Whether joint k carries joint j: in a leg everything below the hip, in an arm everything below the shoulder.
+bool carries(int k,int j){
+    if(j<=2||j==5){if(k>2){return false;}int end=j;if(j==5){end=3;}return k<end;}
+    if(k<3){return false;}
+    int end=j;if(j==6){end=5;}
+    return k<end;
+}
+// The trunk and the head, which the spine carries and the limbs do not. Shares of the whole body's mass in
+// thousandths, Dempster as Winter tabulates him: the head and neck 81, the chest 216, the belly 139. The pelvis is
+// not here because nothing in this body carries it - it is what everything else is carried on.
+// Each is given between two heights on the spine, and its centre of mass is taken at the middle of its own span,
+// which is near enough for a block of trunk and is not Dempster's own figure for it.
+export struct Block { string name;int share;int low;int high; }               // low and high are spine levels 0..3
+export List<Block> blocks(){
+    List<Block> b=new List<Block>();
+    b.push(new Block{name:"belly",share:139,low:0,high:1});
+    b.push(new Block{name:"chest",share:216,low:1,high:2});
+    b.push(new Block{name:"head and neck",share:81,low:2,high:3});
+    return b;
+}
+// Where a point on the spine ends up once the body is posed. Levels: 0 the top of the sacrum, 1 the lowest rib-
+// bearing vertebra, 2 the lowest of the neck, 3 the crown.
+export Spot spine_posed(Atlas a,Pose p,bool woman,GrownUp age,int level){
+    int tall=a.tall;List<int> m=spine_mark(a,level,tall);
+    int x=m[0];int y=m[1];
+    List<int> box=new List<int>();
+    box.push(x-10);box.push(y-10);box.push(-10);box.push(x+10);box.push(y+10);box.push(10);
+    return moved_on(a,p,woman,age,spot(x*10,y*10,0),box,false);
+}
+// Where each level of the spine is, taken from the vertebra itself and not from the midline. It matters: a spine
+// runs down the back of the body, not through its middle, so the trunk's weight hangs in front of it and a body
+// merely standing is already asking something of its back. Placed on the midline the spine carried its load exactly
+// over itself and standing came out as nothing at all, which is wrong by the whole reason those muscles never rest.
+List<int> spine_mark(Atlas a,int level,int tall){
+    string bone="lumbar vertebra 5";
+    if(level==1){bone="thoracic vertebra 12";}
+    if(level==SPINE_PARTS-1){bone="cervical vertebra 7";}
+    if(level>=SPINE_PARTS){bone="cranium";}
+    List<int> m=new List<int>();
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name!=bone){continue;}
+        List<int> b=span_(a.parts[i].shape);
+        m.push((b[0]+b[3])/2);
+        if(level>=SPINE_PARTS){m.push(b[4]);}else{m.push(back_base(a,level,tall));}
+        return m;
+    }
+    m.push(0);
+    if(level>=SPINE_PARTS){m.push(back_top(a,SPINE_PARTS-1,tall));}else{m.push(back_base(a,level,tall));}
+    return m;
+}
+// The turning force gravity puts on one joint, in thousandths of a newton-metre: for every segment the joint carries,
+// that segment's weight times how far its centre of mass lies to one side of the joint. Gravity pulls straight down, so
+// only the sideways distance counts, which is why a leg held out to the side is hard and the same leg hanging is not.
+export int gravity_at(Atlas a,Pose p,bool woman,GrownUp age,int kilos,int j,int side){
+    if(j>=5){return gravity_back(a,p,woman,age,kilos,j-5);}
+    List<Segment> ss=segments();
+    Spot at_=joint_posed(a,p,woman,age,j,side);
+    int sum=0;
+    for(int i=0;i<ss.len();i+=1){
+        Segment s=ss[i];
+        if(!carries(j,s.from_)&&j!=s.from_){continue;}                        // not below this joint
+        Spot up=joint_posed(a,p,woman,age,s.from_,side);
+        Spot down=joint_posed(a,p,woman,age,s.to_,side);
+        int cx=up.x+(down.x-up.x)*s.along/1000;int cz=up.z+(down.z-up.z)*s.along/1000;
+        int dx=(cx-at_.x)/10;int dz=(cz-at_.z)/10;                            // tenths of a mm to mm
+        int arm_=fx_sqrt(dx*dx+dz*dz);
+        int weigh=kilos*s.share*981/100;                                      // thousandths of a newton
+        sum+=weigh*arm_/1000;
+    }
+    return sum;
+}
+// The turning force gravity puts on one region of the spine: everything above it - the blocks of the trunk from that
+// level up, the head and both arms - weighed at how far each centre of mass lies in front of the spine or behind it.
+// Signed, unlike a limb's, and the sign is the useful part: positive is weight in front of the spine, held by the
+// muscles that arch the back, and negative is weight behind it, held by the muscles of the belly. Without the sign a
+// cambre back read as a heavy load on the extensors when it is the opposite - an arch carries the weight over and
+// behind the spine, and from there the belly holds it.
+// Standing upright costs the back almost nothing, a newton-metre or two, because the trunk's weight passes close by
+// the spine and is nearly balanced over it. That is why it can be held all day, and it is the baseline a position is
+// read against. An unsigned sum of the same distances made standing look like thirty newton-metres of work, which
+// was the arithmetic of adding magnitudes that should have cancelled.
+// What is not separated here is leaning: a cambre to the side is held by the muscles that lean the trunk, and this
+// one number, being the moment in the plane a person walks in, does not show it.
+int gravity_back(Atlas a,Pose p,bool woman,GrownUp age,int kilos,int region){
+    Spot at_=spine_posed(a,p,woman,age,region);
+    int sum=0;
+    List<Block> bs=blocks();
+    for(int i=0;i<bs.len();i+=1){
+        Block b=bs[i];
+        if(b.low<region){continue;}                                           // below this level, so not carried by it
+        Spot lo=spine_posed(a,p,woman,age,b.low);Spot hi=spine_posed(a,p,woman,age,b.high);
+        int cx=(lo.x+hi.x)/2;
+        sum+=weigh_(kilos,b.share)*((at_.x-cx)/10)/1000;                      // in front of the spine is positive
+    }
+    // Both arms, which hang from the chest and so are carried by the lower back and the chest but not by the neck.
+    if(region<2){
+        List<Segment> ss=segments();
+        for(int s=0;s<2;s+=1){
+            int side=1;if(s==1){side=-1;}
+            for(int i=0;i<ss.len();i+=1){
+                Segment sg=ss[i];
+                if(sg.from_<3){continue;}                                     // the legs are below, not above
+                Spot up=joint_posed(a,p,woman,age,sg.from_,side);
+                Spot down=joint_posed(a,p,woman,age,sg.to_,side);
+                int cx=up.x+(down.x-up.x)*sg.along/1000;
+                sum+=weigh_(kilos,sg.share)*((at_.x-cx)/10)/1000;
+            }
+        }
+    }
+    return sum;
+}
+int weigh_(int kilos,int share){return kilos*share*981/100;}                  // thousandths of a newton
+// What a healthy adult can make at that joint, in thousandths of a newton-metre, or none where no figure is recorded.
+// The knee is Neto and others (2021), who pooled 411 studies and 13,893 people, and the hip held out to the side is
+// Thorborg and others, who give normative isometric values by manual dynamometer: 1.29 newton-metres for each kilogram
+// of body mass in men and 1.13 in women. Both are given for each kilogram, so they follow this body's own weight. The shoulder and elbow are Danneskiold-Samsoe and others
+// (2009), who measured 178 healthy people: those are that cohort's means in newton-metres and are not scaled to this
+// body, so a light person is credited with more than they have. The hip and ankle have no figure here at all. Asking
+// for one returns none rather than a guess, and can_hold() then says the holding is not known instead of passing it.
+export bool strength_scales(int j){return j==0||j==1;}
+export int? can_make(int j,bool woman,int kilos,bool out_){
+    if(j==0){if(out_){if(woman){return kilos*1130;}return kilos*1290;}return none;}  // hip, out to the side
+    if(j==1){if(out_){return kilos*2460;}return kilos*1590;}                  // knee: 2.46 and 1.59 N.m for each kilo
+    if(j==3){if(woman){return 38000;}return 61000;}                           // shoulder, out to the side
+    if(j==4){if(woman){return 27800;}return 51000;}                           // elbow, bending
+    // The trunk, from the review of isokinetic trunk strength: a mean of 208 newton-metres in extension and 176 in
+    // flexion, and in the upright posture other work reports 152 to 453 and 99 to 263 for the two. The spread
+    // between studies is wide, wider than for any limb here, and these are a cohort's means in newton-metres and
+    // are not scaled to this body. One figure stands for the whole trunk, because that is how it is measured: no
+    // study here separates the lower back from the chest, so the neck is given none at all rather than a share.
+    if(j==5||j==6){if(out_){return 208000;}return 176000;}
+    return none;
+}

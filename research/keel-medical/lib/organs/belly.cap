@@ -1,0 +1,96 @@
+// Keel medical library: organs/belly. What lies below the diaphragm: the liver and its bile, the stomach and bowel, the
+// pancreas, the spleen, the kidneys and the bladder, and the glands that stand on them. Sculpted by eye from general
+// anatomical knowledge, to usual proportions, and checked by nobody. The reproductive organs are not here: how they are
+// to be shown is the maintainer's decision (see the README).
+export void belly_organs(Atlas a){belly_organs_of(a,male_plan());}
+export void belly_organs_of(Atlas a,Plan plan){
+    // The liver: a large right lobe and a smaller left, lying under the right dome of the diaphragm.
+    Solid v=a.part("liver",0,System.Digestive,LIVER);
+    v.egg(a.at_(-26,1142,-62),a.at_(96,62,78),120);v.egg(a.at_(-50,1150,-104),a.at_(66,46,40),200);v.egg(a.at_(-44,1148,22),a.at_(72,36,52),200);
+    v.hollow();v.egg(a.at_(-30,1072,-30),a.at_(150,52,160),120);             // its lower edge is cut away towards the front
+    v.egg(a.at_(-36,1226,-40),a.at_(150,74,150),120);                        // and its top follows the dome above it
+    v.limb(a.at_(-56,1180,-6),a.size(10),a.at_(-56,1090,-6),a.size(14),40);  // the notch between the lobes
+    v.build();v.rough(GRAINED,10,2);v.in_layer(3);
+    Solid g=a.part("gallbladder",0,System.Digestive,BILE);g.egg(a.at_(-64,1104,-40),a.at_(20,30,20),40);g.limb(a.at_(-50,1120,-34),a.size(5),a.at_(-20,1132,-8),a.size(4),30);
+    Solid d=a.part("bile duct",0,System.Digestive,BILE);d.run_(way3(a.at_(-20,1132,-8),a.at_(-14,1104,-4),a.at_(-20,1070,-2)),a.size(4),a.size(3),20);
+    // The stomach, from the gullet round to where the bowel begins.
+    Solid s=a.part("stomach",0,System.Digestive,STOMACH);
+    s.run_(way5(a.at_(-14,1146,16),a.at_(-44,1112,54),a.at_(-50,1062,40),a.at_(-28,1052,0),a.at_(-10,1072,-16)),a.size(34),a.size(16),60);
+    s.egg(a.at_(-40,1106,46),a.at_(44,44,40),120);s.rough(FOLDED,10,3);s.in_layer(3);
+    Solid p=a.part("pancreas",0,System.Digestive,PANCREAS);
+    p.run_(way4(a.at_(-14,1062,-22),a.at_(10,1078,16),a.at_(22,1090,56),a.at_(28,1096,96)),a.size(16),a.size(9),30);p.rough(LOBED,9,3);
+    Solid n=a.part("spleen",1,System.Lymphatic,SPLEEN);n.egg(a.at_(26,1126,106),a.at_(34,46,24),40);n.rough(GRAINED,10,2);
+    // The small bowel: a long tube folded to and fro in the middle of the belly.
+    Solid m=a.part("small bowel",0,System.Digestive,BOWEL);
+    for(int i=0;i<9;i+=1){
+        int y=1074-i*14;int side=1;if(i%2==1){side=-1;}
+        m.run_(way4(a.at_(-24-(i%3)*10,y,-72*side),a.at_(-54+(i%2)*14,y-6,-24*side),a.at_(-50,y-10,30*side),a.at_(-20,y-12,70*side)),a.size(14),a.size(13),30);
+        m.run_(way3(a.at_(-20,y-12,70*side),a.at_(0,y-14,80*side),a.at_(-24-((i+1)%3)*10,y-14,72*side)),a.size(13),a.size(14),30);
+    }
+    m.rough(GRAINED,9,3);m.in_layer(3);
+    // The large bowel: up the right side, across under the liver and stomach, down the left, and into the pelvis.
+    Solid l=a.part("large bowel",0,System.Digestive,BOWEL);
+    l.run_(way6(a.at_(10,964,-86),a.at_(-6,1010,-96),a.at_(-10,1072,-96),a.at_(-18,1100,-84),a.at_(-30,1096,-40),a.at_(-34,1090,10)),a.size(22),a.size(20),40);
+    l.run_(way5(a.at_(-34,1090,10),a.at_(-34,1086,62),a.at_(-18,1080,96),a.at_(-6,1030,104),a.at_(6,968,96)),a.size(20),a.size(18),40);
+    l.run_(way5(a.at_(6,968,96),a.at_(-4,938,70),a.at_(-26,930,20),a.at_(-6,920,-14),a.at_(16,906,0)),a.size(17),a.size(15),40);
+    l.run_(way3(a.at_(16,906,0),a.at_(24,872,0),a.at_(26,836,0)),a.size(15),a.size(13),30);
+    l.rough(COBBLED,10,4);l.in_layer(3);
+    Solid x=a.part("appendix",0,System.Digestive,BOWEL);x.run_(way3(a.at_(8,958,-86),a.at_(-4,938,-78),a.at_(-10,922,-62)),a.size(5),a.size(4),20);
+    // The kidneys, their tubes and the bladder, and the glands that sit on each kidney.
+    for(int q=1;q>=-1;q-=2){
+        int up=0;if(q<0){up=-14;}                                            // the right kidney lies lower, under the liver
+        Solid k=a.part($"{side_name(q)}kidney",q,System.Urinary,KIDNEY);
+        k.egg(a.at_(34,1116+up,74*q),a.at_(30,56,26),30);k.hollow();k.egg(a.at_(30,1116+up,40*q),a.at_(22,26,22),40);k.build();k.rough(GRAINED,10,2);k.in_layer(3);
+        Solid e=a.part($"{side_name(q)}adrenal gland",q,System.Endocrine,GLAND);e.turned_egg(a.at_(36,1170+up,66*q),a.at_(18,10,22),0,0,200*q,30);
+        Solid u=a.part($"{side_name(q)}ureter",q,System.Urinary,AIRWAY);
+        u.run_(way4(a.at_(30,1110+up,46*q),a.at_(20,1040,46*q),a.at_(10,966,56*q),a.at_(-18,930,26*q)),a.size(4),a.size(4),20);
+    }
+    Solid b=a.part("bladder",0,System.Urinary,BLADDER);b.egg(a.at_(-30,930,0),a.at_(36,34,38),30);b.hollow();b.egg(a.at_(-30,930,0),a.at_(28,26,30),30);b.build();b.rough(FOLDED,9,3);b.in_layer(3);
+    Solid t=a.part("urethra",0,System.Urinary,AIRWAY);t.run_(way3(a.at_(-30,898,0),a.at_(-26,876,0),a.at_(-24,856,0)),a.size(4),a.size(4),20);
+    Solid y=a.part("thyroid gland",0,System.Endocrine,GLAND);
+    for(int q=1;q>=-1;q-=2){y.egg(a.at_(-24,1482,22*q),a.at_(14,26,12),40);}
+    y.limb(a.at_(-28,1474,-10),a.size(6),a.at_(-28,1474,10),a.size(6),30);
+    pelvic_organs(a,plan);
+    if(plan.chest>200){                                                       // the breast: glandular tissue on the chest wall, which a clinic examines and images
+        int how=fx_clamp(plan.chest,0,1000);
+        for(int q=1;q>=-1;q-=2){
+            Solid br=a.part($"{side_name(q)}breast",q,System.Integumentary,GLAND);
+            br.turned_egg(a.at_(-66-how*14/1000,1334,60*q),a.at_(28+how*20/1000,38+how*14/1000,36+how*18/1000),0,0,0,70);br.rough(LOBED,9,4);
+        }
+    }
+}
+
+// The organs of the pelvis that a body may or may not have. Which are there is the plan's to say, not a sex's: see
+// human/plan. Sculpted by eye from general anatomical knowledge, and checked by nobody. The outside of the body is not
+// modelled here at all.
+void pelvic_organs(Atlas a,Plan p){
+    if(holds(p,"uterus")){
+        Solid u=a.part("uterus",0,System.Reproductive,MUSCLE);
+        u.turned_egg(a.at_(-14,946,0),a.at_(26,38,21),0,-260,0,70);u.egg(a.at_(2,916,0),a.at_(14,16,12),40);u.rough(SMOOTH,9,0);
+        Solid c=a.part("cervix",0,System.Reproductive,MUSCLE);c.limb(a.at_(4,914,0),a.size(12),a.at_(12,898,0),a.size(11),20);
+    }
+    if(holds(p,"left fallopian tube")){
+        for(int q=1;q>=-1;q-=2){
+            Solid t=a.part($"{side_name(q)}fallopian tube",q,System.Reproductive,BOWEL);
+            t.run_(way4(a.at_(-26,958,8*q),a.at_(-34,966,30*q),a.at_(-30,962,52*q),a.at_(-18,950,62*q)),a.fine(34),a.fine(46),16);
+        }
+    }
+    if(holds(p,"left ovary")){
+        for(int q=1;q>=-1;q-=2){Solid o=a.part($"{side_name(q)}ovary",q,System.Reproductive,GLAND);o.turned_egg(a.at_(-14,944,66*q),a.at_(18,11,9),0,0,200*q,20);}
+    }
+    if(holds(p,"prostate")){
+        Solid g=a.part("prostate",0,System.Reproductive,GLAND);g.turned_egg(a.at_(6,902,0),a.at_(20,17,22),0,-150,0,40);
+    }
+    if(holds(p,"left seminal vesicle")){
+        for(int q=1;q>=-1;q-=2){
+            Solid v=a.part($"{side_name(q)}seminal vesicle",q,System.Reproductive,GLAND);
+            v.run_(way3(a.at_(16,918,10*q),a.at_(26,930,24*q),a.at_(18,938,34*q)),a.fine(60),a.fine(44),24);
+            Solid d=a.part($"{side_name(q)}vas deferens",q,System.Reproductive,BOWEL);
+            d.run_(way4(a.at_(14,910,12*q),a.at_(2,934,34*q),a.at_(-18,944,56*q),a.at_(-34,912,66*q)),a.fine(22),a.fine(22),10);
+        }
+    }
+    if(holds(p,"left testis")){
+        // Undescended, where they lie when they have not come down: the plan says whether they are there, not where.
+        for(int q=1;q>=-1;q-=2){Solid t=a.part($"{side_name(q)}testis",q,System.Reproductive,GLAND);t.turned_egg(a.at_(-24,924,74*q),a.at_(21,15,13),0,0,120*q,30);}
+    }
+}
