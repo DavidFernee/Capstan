@@ -48,7 +48,7 @@ What it does **not** do: find a garment, an object or a person in a picture. A p
 
 ![Eight evening dresses on dress forms](images/evening.jpg)
 
-*Gilded velvet, velvet scrolls on satin, butterflies in satin, peacock embroidery; cloth of gold, spangles, shot taffeta, watered silk. The dresses are a plain general cut; proper period cuts are still to come.*
+*Gilded velvet, velvet scrolls on satin, butterflies in satin, peacock embroidery; cloth of gold, spangles, shot taffeta, watered silk. The dresses are a plain general cut; the period cuts are under Great gowns, below.*
 
 ```
 o.wear(longer(sundress(peacock_embroidery()),140));
@@ -63,7 +63,24 @@ photo_of(o,gallery(),here,"picture.png");                          // a photogra
 
 **What prompted them.** Celebrated pieces of about 1898 to 1925. `lib/finery.cap` says beside each what it was, who made it, where, when and the source. Every pattern is drawn here by rule and none is copied from a picture. No house's name or mark is on anything, and none has approved this. A piece is used only if it was shown or published before 1931 and its known designer died before 1955, which is a careful reading of the rules of the United States, Australia and the European Union, not legal advice. Left out for that reason: the Delphos gown (Henriette Negrin, its credited designer, died in 1965).
 
-**Limits.** Weight and stiffness of these stuffs are usual or estimated, not measured, and how they shine was set by eye: nothing here has been compared with a photograph of the real thing. Embroidery and beads are shaded, not solid, so they do not stand out at the edge of a fold. Cut stones do not bend light through themselves. Patterns run straight on over a seam. `programs/finery.cap` and `programs/gowns.cap` draw the pictures; `programs/finery_checks.cap` has five checks. The sheets above come from one run of each program for every stuff.
+**Limits.** Weight and stiffness of these stuffs are usual or estimated, not measured, and how they shine was set by eye. The light, and the green and apricot silks of the 1887 gown, have been set beside a museum's photograph of the real dress; the rest have not. Embroidery and beads are shaded, not solid, so they do not stand out at the edge of a fold. Cut stones do not bend light through themselves. Patterns run straight on over a seam. `programs/finery.cap` and `programs/gowns.cap` draw the pictures; `programs/finery_checks.cap` has five checks. The sheets above come from one run of each program for every stuff.
+
+## Great gowns
+
+![Eight gowns of 1887 to 1924 on a stand](images/great-gowns.jpg)
+
+*After Charles Frederick Worth 1887, Jean-Philippe Worth 1898, the House of Worth 1898 to 1900, the peacock dress of 1903, Poiret 1912, Callot Soeurs about 1914, Gallenga about 1920 and Lanvin 1924.*
+
+```
+Outfit o=on_a_gown_stand();dress_in(o,DAMASK_1887);o.stand(rest_joints());
+Garment g=evening_gown(a_gown().trained(700).belled(800).necked(13050,13550,13300).scooped(700),moire_silk());
+```
+
+`lib/gown.cap` cuts a gown: a boned bodice with its neckline and point, a skirt over petticoats with its bell or dome, bustle, folds and train, a frill, and sleeves. `lib/great_gowns.cap` holds the eight, each with what it is, who made it, where, when, its background and the source written above it. They are studies and not copies. `house WHICH VIEW TALL` draws one.
+
+![The 1887 gown beside the real one](images/gown-beside-photograph.jpg)
+
+*Left: the Metropolitan Museum of Art's own photograph of [155770](https://www.metmuseum.org/art/collection/search/155770), public domain. Right: ours. Not yet photorealistic: the real silk has finer creases, richer weaving and far more handwork, and embroidery here lies flat.*
 
 ## Uniforms
 

@@ -232,7 +232,7 @@ struct Light_ {
         int metal=0;int own_rough=0;Face_ fc=self.face2;fc.sewn=false;
         if(let f0=k.of){
             int u=(s.uv[a*2]*wa+s.uv[b*2]*wb+s.uv[c*2]*wc)/4096;int v=(s.uv[a*2+1]*wa+s.uv[b*2+1]*wb+s.uv[c*2+1]*wc)/4096;int sa=s.wet[a];int sb=s.wet[b];int sc=s.wet[c];wet=((sa&2047)*wa+(sb&2047)*wb+(sc&2047)*wc)/4096;
-            Fabric f=f0;if(let fin=f0.finish){int wide_=0;if(!k.round){wide_=k.us;}face_at(f0,fin,u,v,k.vs,wide_,foot,fc);f=fc.of;metal=fc.metal;own_rough=fc.rough;}
+            Fabric f=f0;if(let fin=f0.finish){int wide_=0;wide_=k.us;if(k.round){wide_=-k.us;}face_at(f0,fin,u,v,k.vs,wide_,foot,fc);f=fc.of;metal=fc.metal;own_rough=fc.rough;}
             // The way the cloth runs across and down, from how its marks lie on this triangle.
             int bu=s.uv[b*2]-s.uv[a*2];int bv=s.uv[b*2+1]-s.uv[a*2+1];int cu=s.uv[c*2]-s.uv[a*2];int cv=s.uv[c*2+1]-s.uv[a*2+1];int turn_=bu*cv-bv*cu;int sg=1;if(turn_<0){sg=-1;}
             tu=p_unit(p3((e1.x*cv-e2.x*bv)*sg,(e1.y*cv-e2.y*bv)*sg,(e1.z*cv-e2.z*bv)*sg));P3 tv=p_unit(p3((e2.x*bu-e1.x*cu)*sg,(e2.y*bu-e1.y*cu)*sg,(e2.z*bu-e1.z*cu)*sg));
@@ -242,7 +242,7 @@ struct Light_ {
                 if(f.apart>0){int row=v*2/(f.apart*16);int su=(u+(row%2)*f.apart*8)%(f.apart*16)-f.apart*8;int sv=v%(f.apart*8)-f.apart*4;int rr=f.apart*16/5;if(su*su+sv*sv<rr*rr){c0=f.spot;c2=f.spot;}}
                 if(f.camo>0){c0=camo_at(f.camo,u,v);c2=c0;}if(f.print>0){c0=print_at(f,u,v);c2=c0;}if(f.weave==MARL&&show<700){int e=smooth_lump(u*5,v*26,900)*7/10+smooth_lump(u*9,v*40,700)*3/10;w.mix=w.mix*show/700+m_clamp(e-330,0,700)*(700-show)/700;}
                 r=mixed(c0>>16,c2>>16,w.mix);g=mixed(c0>>8,c2>>8,w.mix);bl=mixed(c0,c2,w.mix);int slub=self.unevenness(f,u,v,foot);r=r*w.dark/1024*slub/1000;g=g*w.dark/1024*slub/1000;bl=bl*w.dark/1024*slub/1000;}
-            if(let fin=f0.finish){self.fine_face(f,fin,u,v,foot,tu,tv,d,w,nv);if(fc.sewn||fin.shot>0||fin.moire>0){r=self.c1.r;g=self.c1.g;bl=self.c1.b;}else{r=r*fc.dark/1024;g=g*fc.dark/1024;bl=bl*fc.dark/1024;}if(fin.rumple>0&&foot<600&&!fc.sewn){int a2=u+v/3;int b2=v-u/3;int lump1=smooth_lump(a2,b2/2,1100);int lump2=smooth_lump(a2+70000,b2,380);w.tu+=(smooth_lump(a2+48,b2/2,1100)-lump1)*fin.rumple/90+(smooth_lump(a2+70036,b2,380)-lump2)*fin.rumple/330;w.tv+=(smooth_lump(a2,b2/2+48,1100)-lump1)*fin.rumple/150+(smooth_lump(a2+70000,b2+36,380)-lump2)*fin.rumple/330;}}
+            if(let fin=f0.finish){self.fine_face(f,fin,u,v,foot,tu,tv,d,w,nv);if(fc.sewn||fin.shot>0||fin.moire>0){r=self.c1.r;g=self.c1.g;bl=self.c1.b;}else{r=r*fc.dark/1024;g=g*fc.dark/1024;bl=bl*fc.dark/1024;}if(fin.rumple>0&&foot<600&&!fc.sewn){int a2=u+v/3;int b2=v-u/3;int lump1=smooth_lump(a2,b2/2,1100);int lump2=smooth_lump(a2+70000,b2,380);w.tu+=(smooth_lump(a2+48,b2/2,1100)-lump1)*fin.rumple/52+(smooth_lump(a2+70036,b2,380)-lump2)*fin.rumple/210;w.tv+=(smooth_lump(a2,b2/2+48,1100)-lump1)*fin.rumple/85+(smooth_lump(a2+70000,b2+36,380)-lump2)*fin.rumple/210+(smooth_lump(u/4+90000,v+20,230)-smooth_lump(u/4+90000,v-20,230))*fin.rumple/420;}}
             if(k.marks.len()>0){self.marked_with(k,u,v);if(self.c1.r>=0){int d2=w.dark;if(d2<700){d2=700;}r=self.c1.r*d2/1024;g=self.c1.g*d2/1024;bl=self.c1.b*d2/1024;}if(self.c1.wide!=1024){r=r*self.c1.wide/1024;g=g*self.c1.wide/1024;bl=bl*self.c1.wide/1024;}}
             n=p_unit(p3(n.x+(tu.x*w.tu+tv.x*w.tv)/16384,n.y+(tu.y*w.tu+tv.y*w.tv)/16384,n.z+(tu.z*w.tu+tv.z*w.tv)/16384));
             // A hem turned up and stitched, fifteen millimetres from the edge.
@@ -313,13 +313,13 @@ struct Light_ {
         if(self.soft){self.own.r=r;self.own.g=g;self.own.b=b;self.lit.r=hr;self.lit.g=hg;self.lit.b=hb;or_=0;og=0;ob=0;}
         if(pile){int k4=m_clamp(260+(16384-nv)*1250/16384+m_clamp(way/1200,-14,14)*14,180,1500);or_=or_*k4/1000;og=og*k4/1000;ob=ob*k4/1000;}
         if(nap>0){int e=16384-nv;e=e*e/16384;e=e*e/16384;int z=e*nap/1000;or_+=(r+500)*hr/4096*z/16384;og+=(g+500)*hg/4096*z/16384;ob+=(b+500)*hb/4096*z/16384;}
-        int graze=16384-nv;graze=graze*graze/16384;graze=graze*graze/16384;Shade e=self.c1;int shade=2600+open*13784/16384;int sr=0;int sg=0;int sb=0;int first=0;int last=1;int rg=rough;if(metal>0){rg=own_rough;if(rg==0){rg=m_min(rough,6400);}}if(satin){first=-2;last=3;rg=m_max(m_min(rg,4200),2200);}
+        int graze=16384-nv;graze=graze*graze/16384;graze=graze*graze/16384;Shade e=self.c1;int shade=2600+open*13784/16384;int sr=0;int sg=0;int sb=0;int first=0;int last=1;int rg=rough;if(metal>0){rg=own_rough;if(rg==0){rg=m_min(rough,6400);}}if(satin){first=-2;last=3;rg=m_max(m_min(rg,3600),2200);}
         for(int i=first;i<last;i+=1){P3 n2=n;if(i!=0){n2=p_unit(p3(n.x+tu.x*i*150/1000,n.y+tu.y*i*150/1000,n.z+tu.z*i*150/1000));}int k=dot3(d,n2)/16384;self.around(p3(d.x-n2.x*k/8192,d.y-n2.y*k/8192,d.z-n2.z*k/8192),rg);sr+=e.r;sg+=e.g;sb+=e.b;}
         int num=last-first;sr=sr/num*shade/16384;sg=sg/num*shade/16384;sb=sb/num*shade/16384;
         // A thread of silk sends back a little white light from its face, and more, in its own colour, from inside.
-        int white=gloss*130/100+(16384-gloss*130/100)/4*graze/16384*gloss/1600;int own_=0;if(!hair&&!self.soft){own_=gloss*3/10;if(satin){own_=gloss*125/100;}}if(hair){white=white/3;}
+        int white=gloss*130/100+(16384-gloss*130/100)/4*graze/16384*gloss/1600;int own_=0;if(!hair&&!self.soft){own_=gloss*3/10;if(satin){own_=gloss*155/100;}}if(hair){white=white/3;}
         int cr=white/4+r*own_/1000;int cg=white/4+g*own_/1000;int cb=white/4+b*own_/1000;int keep=1000-own_*50/100;or_=or_*keep/1000;og=og*keep/1000;ob=ob*keep/1000;
-        if(satin&&metal==0){or_=or_*66/100;og=og*66/100;ob=ob*66/100;}
+        if(satin&&metal==0){or_=or_*50/100;og=og*50/100;ob=ob*50/100;}
         if(metal>0){int fr=r+(4096-r)*graze/16384*8/10;int fg=g+(4096-g)*graze/16384*8/10;int fb=b+(4096-b)*graze/16384*8/10;cr=cr+(fr-cr)*metal/1000;cg=cg+(fg-cg)*metal/1000;cb=cb+(fb-cb)*metal/1000;or_=or_*(1000-metal)/1000;og=og*(1000-metal)/1000;ob=ob*(1000-metal)/1000;}
         self.out_.r=or_+sr*cr/4096;self.out_.g=og+sg*cg/4096;self.out_.b=ob+sb*cb/4096;
     }
@@ -391,10 +391,12 @@ Glow under_the_skin(Light_ q,Stage_ s,Seen v,View_ l){
         g.at_[at_]=g.where_.len();g.where_.push(at_);g.far.push(z);g.lit.push(q.lit.r);g.lit.push(q.lit.g);g.lit.push(q.lit.b);g.own.push(q.own.r);g.own.push(q.own.g);g.own.push(q.own.b);g.shine.push(q.out_.r);g.shine.push(q.out_.g);g.shine.push(q.out_.b);}}
     g.spread(l.w,l.focal,1);g.spread(l.w,l.focal,l.w);return g;
 }
-export Pixmap picture(Stage_ s,Weather w,View_ want,int time){
+export Pixmap picture(Stage_ s,Weather w,View_ want,int time){return picture_rows(s,w,want,time,0,want.h);}
+// Only the rows from_ to to_ of it, so that several processors can share one picture.
+export Pixmap picture_rows(Stage_ s,Weather w,View_ want,int time,int from_,int to_){
     Light_ q=light(s,w);View_ l=new View_{eye:want.eye,right:want.right,up:want.up,ahead:want.ahead,w:want.w*2,h:want.h*2,focal:want.focal*2,flat:false,wide:0};Seen v=dressed_view(s,l);Pixmap pm=new_pixmap(want.w,want.h);List<int> tone=new List<int>();for(int i=0;i<16384;i+=1){tone.push(shown_as(i));}
     Glow skin=under_the_skin(q,s,v,l);
-    for(int y=0;y<want.h;y+=1){for(int x=0;x<want.w;x+=1){int o=y*2*l.w+x*2;int a=v.which[o];int b=v.which[o+1];int c=v.which[o+l.w];int e=v.which[o+l.w+1];int n=4;if(a<0&&b<0&&c<0&&e<0){n=1;}else if(a>=0&&b>=0&&c>=0&&e>=0&&s.what[a]==s.what[b]&&s.what[a]==s.what[c]&&s.what[a]==s.what[e]&&(a==e||s.kinds[s.what[a]].kind!=CLOTHES)){n=2;}
+    for(int y=m_max(from_,0);y<m_min(to_,want.h);y+=1){for(int x=0;x<want.w;x+=1){int o=y*2*l.w+x*2;int a=v.which[o];int b=v.which[o+1];int c=v.which[o+l.w];int e=v.which[o+l.w+1];int n=4;if(a<0&&b<0&&c<0&&e<0){n=1;}else if(a>=0&&b>=0&&c>=0&&e>=0&&s.what[a]==s.what[b]&&s.what[a]==s.what[c]&&s.what[a]==s.what[e]&&(a==e||s.kinds[s.what[a]].kind!=CLOTHES)){n=2;}
         int r=0;int g=0;int bl=0;for(int i=0;i<n;i+=1){int k=i;if(n==2&&i==1){k=3;}int sx=x*2+k%2;int sy=y*2+k/2;int at_=sy*l.w+sx;int aa=(sx*2+1-l.w)*AXIS/2/l.focal;int bb=(l.h-1-sy*2)*AXIS/2/l.focal;P3 ry=p3(l.ahead.x+(l.right.x*aa+l.up.x*bb)/AXIS,l.ahead.y+(l.right.y*aa+l.up.y*bb)/AXIS,l.ahead.z+(l.right.z*aa+l.up.z*bb)/AXIS);P3 d=p_unit(p3(ry.x/16,ry.y/16,ry.z/16));
             int t=v.which[at_];if(t>=0){int z=FAR_AWAY/m_max(v.deep[at_],1);P3 p=p3(l.eye.x+ry.x*z/AXIS,l.eye.y+ry.y*z/AXIS,l.eye.z+ry.z*z/AXIS);if(skin.at_[at_]>=0){skin.put(skin.at_[at_],q.out_);}else{q.colour(t,p,d,z/l.focal+1);if(q.soft){q.out_.r+=q.own.r*q.lit.r/4096;q.out_.g+=q.own.g*q.lit.g/4096;q.out_.b+=q.own.b*q.lit.b/4096;}}}
             else if(ry.y< -300){int z=(l.eye.y+0)*AXIS/(-ry.y);if(z<4000000){q.ground(p3(l.eye.x+ry.x*z/AXIS,0,l.eye.z+ry.z*z/AXIS),d,z);}else{q.behind(d);q.out_.r=q.c1.r;q.out_.g=q.c1.g;q.out_.b=q.c1.b;}}else{q.behind(d);q.out_.r=q.c1.r;q.out_.g=q.c1.g;q.out_.b=q.c1.b;}

@@ -125,9 +125,10 @@ int on_a_vine(int x,int y,int m){
     for(int q=-1;q<=1;q+=1){int cy=y-(row+q)*each-each/2;for(int s=-1;s<=1;s+=2){best=m_max(best,oval(x-s*m*24/100,cy+m*8/100,(4096-s*(430))&4095,m*20/100,m*105/1000));best=m_max(best,oval(x-s*m*42/100,cy-m*12/100,(4096-s*300)&4095,m*9/100,m*5/100));}}
     return best;
 }
+// wide: how wide the cloth is, or, for one joined into a ring, that taken from nothing: its rows of leaves are then laid out alike to left and right of its front.
 export void face_at(Fabric f,Finish k,int u,int v,int h,int wide,int foot,Face_ o){
     cloth_face(f,k,u,v,h,foot,o);if(k.vine<=0){return;}
-    int m=k.vine*16;int gap=m*7/10;int d=-m;if(k.every>0){int c=k.every*16;d=on_a_vine(u-down_to_cell(u,c)*c-c/2,v,m);}else{if(wide>0){d=m_max(on_a_vine(u-gap,v,m),on_a_vine(wide-u-gap,v,m));}if(h-v<gap*2){d=on_a_vine(h-v-gap,u,m);}}
+    int m=k.vine*16;int gap=m*7/10;int d=-m;if(k.every>0){int c=k.every*16;int x=u;int first=c/2;if(wide<0){first=0;if(u*2>-wide){x=-wide-u;}}d=on_a_vine(x-down_to_cell(x-first+c/2,c)*c-first,v,m);}else{if(wide>0){d=m_max(on_a_vine(u-gap,v,m),on_a_vine(wide-u-gap,v,m));}if(h-v<gap*2){d=on_a_vine(h-v-gap,u,m);}}
     if(d>0){int coil=m_sin(((u*3+v*5)*4096/40)&4095);if(foot>12){coil=0;}int glint=jumble(u/22,v/22)-500;o.sewn=true;o.metal=760;o.rough=4200;o.rgb=k.vine_rgb;o.rgb2=k.vine_rgb;o.tu=coil/5+glint*10;o.tv=glint*8-coil/6;o.dark=760+m_min(d*264/(m/14+1),264);}
     else if(d>-m*4/100){o.dark=o.dark*72/100;}
 }

@@ -26,11 +26,11 @@ struct Room_ {
         a=((lo[o+1]-r.oy)*iy)>>20;b=((hi[o+1]-r.oy)*iy)>>20;if(a>b){int s=a;a=b;b=s;}if(a>near_){near_=a;}if(b<far){far=b;}if(near_>far){return false;}
         a=((lo[o+2]-r.oz)*iz)>>20;b=((hi[o+2]-r.oz)*iz)>>20;if(a>b){int s=a;a=b;b=s;}if(a>near_){near_=a;}if(b<far){far=b;}return near_<=far;
     }
-    // The nearest thing along a ray. any_: only whether there is one. skip: a stone that the ray has just left.
+    // The nearest thing along a ray. any_: only whether there is one. skip: a stone that the ray has just left, or a pearl, counted down from -2; -1 for neither.
     bool find(Ray_ r,int most,bool any_,int skip){
         Hit_ h=self.hit;h.t=most;h.kind=-1;int ix=inverse_of(r.dx);int iy=inverse_of(r.dy);int iz=inverse_of(r.dz);List<int> st=self.stack;int n=1;st[0]=0;Tree t=self.tree;if(t.many.len()==0){return false;}
         while(n>0){n-=1;int k=st[n];if(!self.box_hit(k,r,ix,iy,iz,h.t)){continue;}int first=t.kid[k];int m=t.many[k];if(m==0){if(n+2<st.len()){st[n]=first;st[n+1]=first+1;n+=2;}continue;}
-            for(int i=first;i<first+m;i+=1){bool got=false;if(t.kind[i]==A_TRIANGLE){got=self.on_triangle(t.what[i],r);}else if(t.kind[i]==A_STONE){if(t.what[i]!=skip){got=self.on_stone(t.what[i],r);}}else{got=self.on_pearl(t.what[i],r);}if(got&&any_){return true;}}}
+            for(int i=first;i<first+m;i+=1){bool got=false;if(t.kind[i]==A_TRIANGLE){got=self.on_triangle(t.what[i],r);}else if(t.kind[i]==A_STONE){if(t.what[i]!=skip){got=self.on_stone(t.what[i],r);}}else if(t.what[i]!= -2-skip){got=self.on_pearl(t.what[i],r);}if(got&&any_){return true;}}}
         return h.kind>=0;
     }
     bool on_triangle(int i,Ray_ r){
@@ -39,7 +39,11 @@ struct Room_ {
         int qx=ty*e1z-tz*e1y;int qy=tz*e1x-tx*e1z;int qz=tx*e1y-ty*e1x;int w=(r.dx*qx+r.dy*qy+r.dz*qz)*s;if(w<0||u+w>size){return false;}int t=(e2x*qx+e2y*qy+e2z*qz)*s/16*256/(size/4096+1);if(t<3||t>=self.hit.t){return false;}
         self.hit.t=t;self.hit.kind=A_TRIANGLE;self.hit.what=i;self.hit.b=u/(size/4096+1);self.hit.c=w/(size/4096+1);return true;
     }
-    bool on_pearl(int i,Ray_ r){Pearl p=self.j.pearls[i];int x=r.ox-p.at_.x;int y=r.oy-p.at_.y;int z=r.oz-p.at_.z;int b=(x*r.dx+y*r.dy+z*r.dz)>>16;int c=x*x+y*y+z*z-p.r*p.r;int e=b*b-c;if(e<0){return false;}int t=-b-m_isqrt(e);if(t<3||t>=self.hit.t){return false;}self.hit.t=t;self.hit.kind=A_PEARL;self.hit.what=i;return true;}
+    bool on_pearl(int i,Ray_ r){
+        // Go first to where the ray passes nearest its middle, and measure from there: from the camera, the roundings of so long a way would show as rings.
+        Pearl p=self.j.pearls[i];int near_=-(((r.ox-p.at_.x)*r.dx+(r.oy-p.at_.y)*r.dy+(r.oz-p.at_.z)*r.dz)>>16);int x=r.ox-p.at_.x+((r.dx*near_)>>16);int y=r.oy-p.at_.y+((r.dy*near_)>>16);int z=r.oz-p.at_.z+((r.dz*near_)>>16);
+        int e=p.r*p.r-x*x-y*y-z*z;if(e<0){return false;}int t=near_-m_isqrt(e);if(t<3||t>=self.hit.t){return false;}self.hit.t=t;self.hit.kind=A_PEARL;self.hit.what=i;return true;
+    }
     // Where a ray enters a stone: past the last of the faces that look towards it.
     bool on_stone(int i,Ray_ r){
         SetStone s=self.j.stones[i];Cut c=self.j.cuts[s.cut];int x=r.ox-s.at_.x;int y=r.oy-s.at_.y;int z=r.oz-s.at_.z;int lx=(x*s.a.x+y*s.a.y+z*s.a.z)*4/s.r;int ly=(x*s.b.x+y*s.b.y+z*s.b.z)*4/s.r;int lz=(x*s.up.x+y*s.up.y+z*s.up.z)*4/s.r;
@@ -86,11 +90,13 @@ struct Room_ {
         int co=-dot16(r.dx,r.dy,r.dz,nx,ny,nz);if(co<0){nx=-nx;ny=-ny;nz=-nz;co=-co;}
         // Hand-worked metal is never quite even: tiny scratches and low waves, and old silver is rougher.
         if(kind==A_TRIANGLE&&mat<ENAMEL){int by=500;if(mat==BLACKENED){by=3600;}nx+=self.next_(by*2)-by+(smooth_lump(px,py,700)-500)*4;ny+=self.next_(by*2)-by+(smooth_lump(px+90000,py,700)-500)*4;co=m_max(-dot16(r.dx,r.dy,r.dz,nx,ny,nz),0);}
-        Ray_ m=new Ray_{ox:px+(nx>>13),oy:py+(ny>>13),oz:pz+(nz>>13),dx:r.dx+((nx*co)>>15),dy:r.dy+((ny*co)>>15),dz:r.dz+((nz*co)>>15)};int len2=(m.dx*m.dx+m.dy*m.dy+m.dz*m.dz)>>16;int fix=(196608-len2)>>1;m.dx=(m.dx*fix)>>16;m.dy=(m.dy*fix)>>16;m.dz=(m.dz*fix)>>16;
-        int own=-1;if(depth<2){self.look_along(m,depth+1,own);}else{int l=self.room(m.dx,m.dy,m.dz)*6/10;o[0]=l;o[1]=l;o[2]=l;}int r0=o[0];int g0=o[1];int b0=o[2];
+        // A pearl shows the room softly, from many depths at once.
+        int mx=nx;int my=ny;int mz=nz;if(glow>0){mx+=self.next_(9000)-4500;my+=self.next_(9000)-4500;mz+=self.next_(9000)-4500;int l=m_max(m_isqrt((mx>>4)*(mx>>4)+(my>>4)*(my>>4)+(mz>>4)*(mz>>4)),1);mx=(mx>>4)*65536/l;my=(my>>4)*65536/l;mz=(mz>>4)*65536/l;}int cm=m_max(-dot16(r.dx,r.dy,r.dz,mx,my,mz),0);
+        Ray_ m=new Ray_{ox:px+(nx>>13),oy:py+(ny>>13),oz:pz+(nz>>13),dx:r.dx+((mx*cm)>>15),dy:r.dy+((my*cm)>>15),dz:r.dz+((mz*cm)>>15)};int len2=(m.dx*m.dx+m.dy*m.dy+m.dz*m.dz)>>16;int fix=(196608-len2)>>1;m.dx=(m.dx*fix)>>16;m.dy=(m.dy*fix)>>16;m.dz=(m.dz*fix)>>16;
+        int own=-1;if(kind==A_PEARL){own=-2-what;}if(depth<2){self.look_along(m,depth+1,own);}else{int l=self.room(m.dx,m.dy,m.dz)*6/10;o[0]=l;o[1]=l;o[2]=l;}int r0=o[0];int g0=o[1];int b0=o[2];
         if(mat<ENAMEL){o[0]=r0*glance(f0_of(mat,0),co)/4096;o[1]=g0*glance(f0_of(mat,1),co)/4096;o[2]=b0*glance(f0_of(mat,2),co)/4096;return;}
         // Enamel is glass over colour, and a pearl a hundred thin skins: both are lit through and shine on top.
-        int many=24;if(depth>0){many=3;}int l=self.falls_on(m.ox,m.oy,m.oz,nx,ny,nz,many,-1);if(mat==GLASS_ENAMEL){l=l*55/100+1500;}int f=glance(170,co);int cr=light_of(rgb>>16);int cg=light_of(rgb>>8);int cb=light_of(rgb);
+        int many=24;if(depth>0){many=3;}int l=self.falls_on(m.ox,m.oy,m.oz,nx,ny,nz,many,own);if(mat==GLASS_ENAMEL){l=l*55/100+1500;}int f=glance(170,co);int cr=light_of(rgb>>16);int cg=light_of(rgb>>8);int cb=light_of(rgb);
         if(glow>0){int e=65536-co;int ring=((e*e)>>16)*glow/1000;cr+=(300-cr/8)*ring/65536;cg-=cg*ring/65536*22/100;cb+=(120-cb/10)*ring/65536;f=glance(460,co);l=l*85/100+900;}
         o[0]=cr*l/4096+r0*f/4096;o[1]=cg*l/4096+g0*f/4096;o[2]=cb*l/4096+b0*f/4096;
     }

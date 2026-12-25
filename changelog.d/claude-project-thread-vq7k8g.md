@@ -2,3 +2,7 @@
   velvet, velvet woven on satin, shot and watered silk, silk net and peacock embroidery, with spangles, beads and cut
   stones that go on any fabric, and a photographer's light to show them in. Prompted by celebrated dresses of about 1898
   to 1925 whose copyright has run out, credited in the source; every pattern is drawn by rule and none is copied.
+- Research prototype (`research/keel-cloth/`): eight period gowns of 1887 to 1924, with a cutter for boned bodices, bell
+  skirts, bustles and trains, and a gallery light set beside a museum's photograph.
+- Research prototype (`research/keel-jewels/`): a jewels library. Light is followed through every facet of a cut stone, in
+  three colours; with settings, wire, enamel and pearls, and three studies after pieces of 1880 to 1903.

@@ -10,6 +10,7 @@ export struct Gown {
     int hem;                                         // height of the hem where it does not trail
     int front;int side;int back;                     // how far the skirt stands out from the middle of the waist at its hem
     int bell;                                        // thousandths: 0 a plain cone, 1000 close over the hip and thrown out below the knee
+    int dome;                                        // thousandths: how soon it swells out from the waist, as gathers over a pad or a hoop make it
     int bustle;                                      // how far a pad stands the skirt out behind, just under the waist
     int train;                                       // how much of it lies on the floor behind
     int folds;int deep;                              // how many folds round it, and how deep they are at the hem
@@ -28,6 +29,7 @@ export struct Gown {
     Gown trained(int mm){self.train=m_clamp(mm,0,2500);return self;}
     Gown spread(int front,int side,int back){self.front=m_clamp(front,150,1200);self.side=m_clamp(side,150,1200);self.back=m_clamp(back,150,1200);return self;}
     Gown belled(int thousandths){self.bell=m_clamp(thousandths,0,1000);return self;}
+    Gown domed(int thousandths){self.dome=m_clamp(thousandths,0,1000);return self;}
     Gown bustled(int mm){self.bustle=m_clamp(mm,0,400);return self;}
     Gown folded(int many,int deep,int behind){self.folds=m_clamp(many,0,40);self.deep=m_clamp(deep,0,150);self.behind=m_clamp(behind,0,1000);return self;}
     Gown hanging(int soft){self.soft=m_clamp(soft,2,400);return self;}
@@ -43,7 +45,7 @@ export struct Gown {
     Gown with_sleeves(Fabric f){self.arms=f;return self;}
     Gown skirt_only(){self.bodiced=false;return self;}
 }
-export Gown a_gown(){return new Gown{waist:10900,hem:120,front:360,side:430,back:560,bell:600,bustle:0,train:0,folds:15,deep:36,behind:700,soft:14,open:0,neck_front:13450,neck_back:13700,neck_side:13350,rise:480,frill:0,lace:none,point:50,shoulder:60,puff:0,sleeve:0,top:none,arms:none,bodiced:true};}
+export Gown a_gown(){return new Gown{waist:10900,hem:120,front:360,side:430,back:560,bell:600,dome:0,bustle:0,train:0,folds:15,deep:36,behind:700,soft:14,open:0,neck_front:13450,neck_back:13700,neck_side:13350,rise:480,frill:0,lace:none,point:50,shoulder:60,puff:0,sleeve:0,top:none,arms:none,bodiced:true};}
 export Garment evening_gown(Gown w,Fabric f){Garment g=garment(AS_GOWN,f);g.gown=w;return g;}
 // How far a bearing is towards the back, 0 in front to 16384 behind, and how far to either side.
 int to_back(int b){return (16384-m_cos(b-3072))/2;}
@@ -67,13 +69,13 @@ Piece gown_skirt(Tape k,Fabric f,Gown w,int off){
     for(int i=0;i<rows;i+=1){for(int j=0;j<cols;j+=1){
         int b=3072+j*4096/cols;if(!round){b=3072+w.open+j*(4096-w.open*2)/(cols-1);}
         int tb=to_back(b);int most=tb*tb/16384;most=most*most/16384;int trail=w.train*10*most/16384;int turn_=m_min(trail,900);
-        int s=(fall+trail)*i/(rows-1);int t=m_min(s*1024/fall,1024);int y=m_max(w.waist-s,w.hem);
+        int s=(fall+trail)*(i*(i+24))/((rows-1)*(rows+23));int t=m_min(s*1024/fall,1024);int y=m_max(w.waist-s,w.hem);
         // Out from the waist: a cone, or a bell that is close over the hip, and a pad behind.
-        int near_=k.girth(m_max(w.waist,9200),b)+off*10+20;int far=three_ways(b,w.front,w.side,w.back)*10;int bell_=t*t/1024*t/1024;int go_=t+(bell_-t)*w.bell/1000;int e=near_+(far-near_)*go_/1024;
+        int near_=k.girth(m_max(w.waist,9200),b)+off*10+20;int far=three_ways(b,w.front,w.side,w.back)*10;int bell_=t*t/1024*t/1024;int go_=t+(bell_-t)*w.bell/1000;if(w.dome>0){int early=m_sin(t)*1024/16384;early=(early+m_isqrt(early*1024))/2;go_+=(early-go_)*w.dome/1000;}int e=near_+(far-near_)*go_/1024;
         if(w.bustle>0){int u=m_min(t*5,2048);int up=m_sin(u/2);if(t>410){up=16384-(t-410)*11000/614;}e+=w.bustle*10*most/16384*up/16384;}
         int deep_=w.deep*10*(t*(700+t*324/1024)/1024)/1024;if(t<60){deep_=m_max(deep_,w.deep*10*t/60*12/100);}int fold=fold_at(w,b)*deep_/16384;
         // It never goes into the body, nor into the hollow under what holds it out.
-        int down=m_clamp((w.waist-y)*16/HIP_STEP,0,HIP_ROWS*16-17);int skin_=(hip[(down/16)*cols+j]*(16-down%16)+hip[(down/16+1)*cols+j]*(down%16))/16;e+=fold;int apart=m_abs(e-skin_);e=m_max(e,skin_);if(apart<360){e+=(360-apart)*(360-apart)/1440;}
+        int down=m_clamp((w.waist-y)*16/HIP_STEP,0,HIP_ROWS*16-17);int skin_=(hip[(down/16)*cols+j]*(16-down%16)+hip[(down/16+1)*cols+j]*(down%16))/16;e+=fold;int apart=m_abs(e-skin_);e=m_max(e,skin_);if(apart<360){e+=(360-apart)*(360-apart)/1440;}if(t<56){int soft_=t*(112-t)*1024/3136;e=near_+(e-near_)*soft_/1024;}
         if(s>fall-turn_&&trail>0){int past=s-(fall-turn_);int arc=turn_*1571/1000;if(past<arc){int a=past*1024/m_max(arc,1);y=w.hem+turn_-turn_*m_sin(a)/16384;e+=turn_-turn_*m_cos(a)/16384;}else{y=w.hem;e+=turn_+past-arc;}}
         // On the floor a fold cannot go in and out any more, so it stands up instead.
         if(y<w.hem+400&&trail>0){int part=m_clamp(400-(y-w.hem),0,400);y+=m_max(fold_at(w,b)+6000,0)*m_min(w.deep*10,420)/22384*part/400*m_min(trail,1500)/1500;}
