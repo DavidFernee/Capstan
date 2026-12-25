@@ -1,0 +1,65 @@
+// arms PART        one part of the checks of hands on arms. check.sh runs them all, at the same time.
+struct Bench { World w;Limits lim;Guard g;List<int> things;int near;int low;int fast;int fingers;int fold;int sleeves;
+    // One step, and what came of it: how near the arms came to each other and to the table, fingers to each other, and the fastest joint, thousandths of its limit.
+    void look(){Guard g=self.g;List<HandShape> l=new List<HandShape>();for(int h=0;h<g.fingers()/FINGERS;h+=1){HandShape s=g.stands(h);l.push(s);self.low=f_least(self.low,over_table(s));self.fingers=f_least(self.fingers,room_in(s,nearness()));self.sleeves=f_least(self.sleeves,g.clear(h));self.fold=f_least(self.fold,fold_room(s,nearness()));}
+        if(l.len()==2){self.near=f_least(self.near,arms_room(l[0],l[1],nearness()));}for(int j=0;j<g.joints();j+=1){self.fast=f_most(self.fast,f_abs(g.speed_of(j))*1000/self.lim.fast(j));}}
+}
+// Arms at a table, 40 cm apart if there are two, waiting; and then the blocks, so that no arm unfolds through one.
+Bench bench(int hands,List<int> shoulders){World w=world(480);Limits l=limits_on_arms(hands);List<int> xs=new List<int>();for(int i=0;i<hands;i+=1){xs.push(mm(shoulders[i]));}Guard g=guard_on_arms(w,l,xs,si(35,100),-si(45,100));
+    Rigid t=solid_block(si(10,1),mm(8000),mm(200),mm(5000));t.put(0,-mm(200),0);t.held=true;Bench b=new Bench{w:w,lim:l,g:g,things:new List<int>(),near:F_ONE,low:F_ONE,fast:0,fingers:F_ONE,fold:F_ONE,sleeves:F_ONE};b.things.push(w.add(t));
+    Carrier a=carrier(g,waiting(g.arms(),480),l);while(!a.done()&&g.why()==RUNNING){a.tick();}return b;}
+int stand(Bench b,Brick k,int x,int z){Rigid r=solid_block(si(k.grams,1000),mm(k.wide/2),mm(k.tall/2),mm(k.wide/2));r.put(mm(x),mm(k.tall/2),mm(z));int n=b.w.add(r);b.things.push(n);return n;}
+List<int> pair(int a,int b){List<int> l=new List<int>();l.push(a);l.push(b);return l;}
+// Two arms told anything at all, as fast as they can and as hard: to go anywhere, to be at once somewhere that nothing could be, which stops them, and to
+// go straight for each other's wrists. Changed every 200 ms and restarted after every stop.
+void wild_arms(Tester t,int first){Bench b=bench(2,pair(-1500,1500));b.look();Guard g=b.g;Limits l=b.lim;int seed=first;int stops=0;int busy=0;int hit=0;if(let key=g.key()){key.restart();b.look();List<int> q=g.at_all();
+    for(int i=0;i<1440;i+=1){if(i%96==0){for(int j=0;j<g.joints();j+=1){seed=(seed*1103515245+12345)%2147483648;int a=(seed/65536)%7-3;q[j]=l.lo(j)+(l.hi(j)-l.lo(j))*(a+3)/6;if(i%288==96){q[j]=a*si(50,1);}}
+            if(i%288==192){for(int h=0;h<2;h+=1){HandShape me=g.stands(h);HandShape it=g.stands(1-h);bool _r=arm_reaches(q,h*JOINTS,me,it.x(0),it.y(0),it.z(0),me.palm);}}}
+        for(int j=0;j<g.joints();j+=1){int to=q[j];int at_now=g.at_(j);if(i%288<96||i%288>=192){to=f_least(f_most(to,at_now-si(5,100)),at_now+si(5,100));}int v=(to-at_now)*40;g.order(j,to,v,q_int(100000));}
+        g.tick();b.look();int now=0;for(int j=0;j<g.joints();j+=1){if(j%JOINTS==0||j%JOINTS==SHOULDER_LIFT||j>=2*JOINTS){now=f_most(now,f_abs(g.speed_of(j))*100/l.fast(j));}}if(now>=50){busy+=1;}
+        if(g.why()!=RUNNING){stops+=1;if(g.why()!=STOP_ASTRAY){hit+=1;}for(int k=0;k<48;k+=1){g.tick();b.look();}key.restart();}}}
+    t.that(b.near>=0&&b.low>=-mm(10)&&b.fingers>=-mm(3)&&b.fold>=0&&b.fast<=1100,$"two arms told anything, from start {first}: no nearer to each other than {f_to(b.near,10000)} tenths of a millimetre, to the table than {f_to(b.low,10000)}, or finger to finger than {f_to(b.fingers,100000)} hundredths (where their soft sleeves are, {f_to(b.sleeves,100000)}), or a finger to its own forearm than {f_to(b.fold,10000)} tenths; no joint faster than {b.fast/10} percent; {stops} stops, {hit} of them for more than being lost");
+    t.that(busy>=150,$"and it was really tried: a shoulder or an elbow at half its speed or more in {busy} of 1440 steps");}
+Errand errand(int hand,int at,int grams,int x,int z,int to_x,int to_z,int turned){return new Errand{b:brick_of(400,1200,grams),hand:hand,at:at,x:x,z:z,to_x:to_x,to_z:to_z,turned:turned};}
+List<Errand> only(Errand e){List<Errand> l=new List<Errand>();l.push(e);return l;}
+Carried plan_for(List<Errand> l,Bench b){match(errands_asked(l)){case Fine(m){return carried(m,b.lim,480,b.g.arms());}case Wrong(why){return Carried.Unable(why);}}}
+// Each thing taken, lifted and put down, where and how it was asked for, by hands that push as hard as they were asked to.
+void carries(Tester t,Bench b,List<Errand> l,string what){b.look();List<int> things=new List<int>();List<int> high=new List<int>();for(int i=0;i<l.len();i+=1){things.push(stand(b,l[i].b,l[i].x,l[i].z));high.push(0);}
+    match(plan_for(l,b)){case Unable(why){t.that(false,what+": "+why[0]);}case Able(p){Carrier r=carrier(b.g,p,b.lim);int sum=0;int n=0;int hardest=0;
+        while(!r.done()&&b.g.why()==RUNNING){r.tick();b.look();for(int f=0;f<b.g.fingers();f+=1){hardest=f_most(hardest,b.g.felt(f));}
+            for(int i=0;i<l.len();i+=1){high[i]=f_most(high[i],b.w.bodies[things[i]].y()-mm(l[i].b.tall/2));if(r.ms()>l[i].at+1400&&r.ms()<l[i].at+2800){int f=0;if(b.g.fingers()>FINGERS&&l[i].hand==HAND_RIGHT){f=FINGERS;}sum+=b.g.felt(f)*100/f_push(l[i].b.grams);n+=1;}}}
+        t.that(b.g.why()==RUNNING&&r.done(),$"{what}: planned, at most {p.most_used()} percent of any joint's speed, and done: {why_of(b.g.why())}");
+        for(int i=0;i<l.len();i+=1){Rigid o=b.w.bodies[things[i]];int off=f_length(o.x()-mm(l[i].to_x),0,o.z()-mm(l[i].to_z));int turn=f_angle(o.m13,o.m33);int lean=f_to(F_ONE-o.m22,10000);
+            t.that(off<=mm(60)&&high[i]>=mm(1100)&&high[i]<=mm(1300)&&lean<=5&&f_abs(turn-si(l[i].turned,1000))<=si(12,100)&&f_abs(o.y()-mm(l[i].b.tall/2))<=mm(5),$"thing {i+1}, {l[i].b.grams} g, was lifted {f_to(high[i],1000)} mm and stands {f_to(off,10000)} tenths of a millimetre from where it was asked for (allowed 60), turned {f_to(turn,1000)} thousandths of a radian for {l[i].turned}");}
+        t.that(f_abs(sum/f_most(n,1)-100)<=15,$"the thumb felt {sum/f_most(n,1)} percent of the push asked for while it carried (allowed 85 to 115), and no fingertip ever more than {hardest} mN");
+        t.that(b.low>=0&&b.fingers>=0&&(b.near==F_ONE||b.near>=mm(100)),$"nothing nearer the table than {f_to(b.low,10000)} tenths of a millimetre, or arm to arm than {f_to(b.near,10000)}");}}}
+void cannot(Tester t,Bench b,List<Errand> l,string part,string what){match(plan_for(l,b)){case Able(p){t.that(false,$"{what}: it was accepted, {p.length()} steps long");}case Unable(why){t.that(has_part(why[0],part),what+" is refused: "+why[0]);}}}
+bool has_part(string s,string part){for(int i=0;i+part.len()<=s.len();i+=1){if(s.slice(i,i+part.len())==part){return true;}}return false;}
+void refusals(Tester t){Bench b=bench(1,pair(2000,0));b.look();cannot(t,b,only(errand(HAND_RIGHT,2500,60,2500,9000,1000,800,0)),"no way it can stand","a thing 90 cm away");
+    cannot(t,b,only(errand(HAND_LEFT,2500,60,2500,500,1000,800,0)),"left hand","the left hand's work");cannot(t,b,only(errand(HAND_RIGHT,2500,400,2500,500,1000,800,0)),"is the most for a hold","a thing of 400 g");
+    cannot(t,b,only(errand(HAND_RIGHT,900,60,2500,500,1000,800,0)),"ms more to get there","a hold that begins too soon");
+    List<Errand> l=only(errand(HAND_RIGHT,2500,60,2500,500,1000,800,0));l.push(errand(HAND_RIGHT,7000,60,3000,500,2000,800,0));cannot(t,b,l,"ms more to get there","a second hold too soon after the first");
+    Bench two=bench(2,pair(-1500,1500));two.look();l=only(errand(HAND_LEFT,2500,60,-1500,800,-200,1000,0));l.push(errand(HAND_RIGHT,2500,60,1500,800,200,1000,0));cannot(t,two,l,"too near each other","two arms that would meet");
+    List<Contact> c=new List<Contact>();for(int i=0;i<2;i+=1){c.push(new Contact{at:2500,hold:1000,kind:HOLD,hand:HAND_RIGHT,part:1+i,frame:0,x:2500,y:900,z:500,nx:1000,ny:0,nz:0,deep:0,speed:30,press:1000});}
+    match(checked(c,new List<Track>())){case Wrong(why){t.that(false,why[0]);}case Fine(m){match(carried(m,b.lim,480,b.g.arms())){case Able(p){t.that(false,$"holding what stands still: accepted, {p.length()} steps");}case Unable(why){t.that(has_part(why[0],"is not a fingertip holding"),"holding what stands still is refused: "+why[0]);}}}}}
+// A post in the way of one arm stops both, and one key starts both.
+void post_in_way(Tester t){Bench b=bench(2,pair(-2000,2000));b.look();List<Errand> l=only(errand(HAND_LEFT,2500,60,-2500,500,-1500,1000,0));l.push(errand(HAND_RIGHT,2500,60,2500,500,1000,1000,0));int _a=stand(b,l[0].b,-2500,500);int _c=stand(b,l[1].b,2500,500);
+    match(plan_for(l,b)){case Unable(why){t.that(false,why[0]);}case Able(p){Rigid post=solid_block(si(1,1),mm(150),mm(1500),mm(150));post.put(mm(1300),mm(1500),mm(900));post.held=true;int n=b.w.add(post);Carrier r=carrier(b.g,p,b.lim);int most=0;while(!r.done()&&b.g.why()==RUNNING){r.tick();}int at=r.ms();
+        int still=-1;for(int k=0;k<240;k+=1){r.tick();most=f_most(most,b.g.touches(n));int now=0;for(int j=0;j<b.g.joints();j+=1){now=f_most(now,f_abs(b.g.speed_of(j))*100/b.lim.fast(j));}if(now>1){still=-1;}else if(still<0){still=k;}}
+        t.that(b.g.why()!=RUNNING&&still>=0&&still<=96,$"a post in the right arm's way: at {at} ms, {why_of(b.g.why())}, and both arms are still {still*1000/480} ms later (allowed 200), though orders keep coming");
+        if(let key=b.g.key()){key.restart();for(int k=0;k<48;k+=1){for(int j=0;j<b.g.joints();j+=1){b.g.order(j,b.g.at_(j),0,-1);}b.g.tick();}bool second=false;if(let k=b.g.key()){k.restart();second=true;}t.that(b.g.why()==RUNNING&&!second,"one key starts both, and there is no second");}else{t.that(false,"no key");}}}}
+// Errands that nobody picked: two arms, a thing for each, of any weight, width, height, place and turn within reason. What the plan refuses it says why
+// before anything moves; the first that it takes on must come off.
+int roll(List<int> seed,int lo,int hi){seed[0]=(seed[0]*1103515245+12345)%2147483648;return lo+(seed[0]/65536)%(hi-lo+1);}
+void errands_unpicked(Tester t,int first){Bench b=bench(2,pair(-2000,2000));b.look();List<int> s=new List<int>();s.push(first);int refused=0;
+    while(refused<60){List<Errand> l=new List<Errand>();for(int h=0;h<2;h+=1){int side=2*h-1;int hand=HAND_LEFT;if(h==1){hand=HAND_RIGHT;}Brick k=brick_of(roll(s,250,500),roll(s,1000,1400),roll(s,15,120));
+            l.push(new Errand{b:k,hand:hand,at:2500+roll(s,0,900)*h,x:side*roll(s,1300,3500),z:roll(s,300,1100),to_x:side*roll(s,1300,3500),to_z:roll(s,300,1100),turned:roll(s,-500,500)});}
+        match(plan_for(l,b)){case Unable(_w){refused+=1;}case Able(_p){carries(t,b,l,$"errands from start {first}, {l[0].b.grams} g {l[0].b.wide} wide and {l[1].b.grams} g {l[1].b.wide} wide, after {refused} that were refused");return;}}}
+    t.that(false,$"errands from start {first}: 60 were refused");}
+int main(){List<Tainted> a=args(1,9,20);Tester t=new Tester{passed:0,failed:0};if(let v=validate_int(a[0])){
+        if(v>=1000){errands_unpicked(t,v);}else if(v>=100){wild_arms(t,v);}else if(v==0){refusals(t);}
+        else if(v==1){Bench b=bench(1,pair(2000,0));carries(t,b,only(errand(HAND_RIGHT,2500,100,2500,500,1000,800,-500)),"one arm carries a block across and turns it");}
+        else if(v==2){Bench b=bench(2,pair(-2000,2000));List<Errand> l=only(errand(HAND_LEFT,2500,60,-2500,500,-1500,1000,300));l.push(errand(HAND_RIGHT,2600,100,2500,500,1500,1000,-300));carries(t,b,l,"two arms at once, a block each");}
+        else if(v==3){Bench b=bench(2,pair(-2000,2000));List<Errand> l=only(errand(HAND_LEFT,2500,30,-2500,500,-1500,1000,0));l.push(errand(HAND_RIGHT,2500,60,2500,500,3200,1000,0));l.push(errand(HAND_LEFT,12600,60,-3300,1000,-2300,600,0));l.push(errand(HAND_RIGHT,13100,100,1300,800,2300,600,0));carries(t,b,l,"two arms, two errands each");}
+        else if(v==4){post_in_way(t);}}
+    if(t.failed>0){return 1;}return 0;}

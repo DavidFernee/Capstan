@@ -2,6 +2,7 @@
 //   0 the study      1 the same with a post standing in the way      2 and 3 the same with two hands
 //   4 both hands as Chopin wrote them      5 the thumb meets each finger in turn, and the wrist turns
 //   6 C major with both hands, the thumb passing under      7 one of Bach's fingerings, G major, from low down in front      8 his thirds and chords, from there too
+//   9 two arms at a table, each taking a block, carrying it across and putting it down, and then another
 const int BONE=0xE9E1CF;const int DOWN=0xE0A23A;const int STEEL=0x59636B;const int BLUE=0x1F5A8C;const int PLUM=0x7A2F5F;const int ROSE=0xC2588A;const int TEAL=0x2E8B8B;const int ALARM=0xB5342A;const int INK=0x23282C;
 P3 middle_(Rigid b){return shown(b.x(),b.y(),b.z());}
 void robot_hand(Soup t,World w,int hand,int one){for(int i=0;i<6;i+=1){int rgb=STEEL;if(i==2||i==3||i==5){rgb=INK;}draw(t,w.bodies[hand+i],rgb,rgb);}for(int f=0;f<FINGERS;f+=1){int b=hand+6+f*3;draw(t,w.bodies[b],INK,INK);int c=hand+6+FINGERS*3+f*2;int upper=one;int lower=TEAL;if(f==0&&one==BLUE){upper=PLUM;lower=ROSE;}draw(t,w.bodies[c],upper,upper);draw(t,w.bodies[c+1],lower,lower);}}
@@ -28,16 +29,31 @@ bool film_hand(Directory here,List<int> n,Weather w,Wake none_,Stage s){List<Lis
 // The robot's numbers run left to right along the keys, up, and in towards the piano; the renderer's third runs the other way. So what it draws
 // is a mirror image, low notes on the wrong side, and is turned round here.
 Pixmap mirrored(Pixmap p){for(int y=0;y<p.h;y+=1){for(int x=0;x<p.w/2;x+=1){int a=y*p.w+x;int b=y*p.w+p.w-1-x;int c=p.px[a];p.px[a]=p.px[b];p.px[b]=c;}}return p;}
+// Two arms with two errands each, as programs/arms.cap has them. A block's colour says what it weighs: 30, 60 or 100 g.
+void an_arm(Soup t,Soup room,World w,int a){draw(t,w.bodies[a],STEEL,STEEL);draw(t,w.bodies[a+1],BLUE,BLUE);draw(t,w.bodies[a+2],BLUE,BLUE);draw(t,w.bodies[a+3],INK,INK);draw(t,w.bodies[a+4],INK,INK);bar(room,BLUE,middle_(w.bodies[a+2]),middle_(w.bodies[a+3]),220);          // the engine's forearm stops short of the wrist
+    draw(t,w.bodies[a+5],STEEL,STEEL);draw(t,w.bodies[a+6],INK,INK);bar(room,STEEL,middle_(w.bodies[a+5]),middle_(w.bodies[a+6]),60);
+    for(int f=0;f<FINGERS;f+=1){draw(t,w.bodies[a+7+f*3],INK,INK);int c=a+7+FINGERS*3+f*2;int upper=BLUE;int lower=TEAL;if(f==0){upper=PLUM;lower=ROSE;}draw(t,w.bodies[c],upper,upper);draw(t,w.bodies[c+1],lower,lower);}}
+Errand an_errand(int hand,int at,int grams,int x,int z,int to_x,int to_z){return new Errand{b:brick_of(400,1200,grams),hand:hand,at:at,x:x,z:z,to_x:to_x,to_z:to_z,turned:0};}
+bool film_arms(Directory here,List<int> n,Weather w,Wake none_){World s=world(480);Limits l=limits_on_arms(2);List<int> xs=new List<int>();xs.push(-mm(2000));xs.push(mm(2000));Guard g=guard_on_arms(s,l,xs,si(35,100),-si(45,100));Rigid t=solid_block(si(10,1),mm(8000),mm(200),mm(5000));t.put(0,-mm(200),0);t.held=true;int table=s.add(t);
+    Carrier a=carrier(g,waiting(g.arms(),480),l);while(!a.done()&&g.why()==RUNNING){a.tick();}
+    List<Errand> e=new List<Errand>();e.push(an_errand(HAND_LEFT,2500,30,-2500,500,-1500,1000));e.push(an_errand(HAND_RIGHT,2500,60,2500,500,3200,1000));e.push(an_errand(HAND_LEFT,12600,60,-3300,1000,-2300,600));e.push(an_errand(HAND_RIGHT,13100,100,1300,800,2300,600));
+    List<int> blocks=new List<int>();for(int i=0;i<e.len();i+=1){Brick k=e[i].b;Rigid r=solid_block(si(k.grams,1000),mm(k.wide/2),mm(k.tall/2),mm(k.wide/2));r.put(mm(e[i].x),mm(k.tall/2),mm(e[i].z));blocks.push(s.add(r));}
+    match(errands_asked(e)){case Wrong(why){println(why[0]);return false;}case Fine(m){match(carried(m,l,480,g.arms())){case Unable(why){println(why[0]);return false;}case Able(p){Carrier r=carrier(g,p,l);int i=0;while(!r.done()&&g.why()==RUNNING&&i<n[4]){
+        if(i>=n[3]){Soup room=soup();Soup all_=soup();for(int h=0;h<2;h+=1){an_arm(all_,room,s,1+h*(7+5*FINGERS));}draw(all_,s.bodies[table],0xB98F5E,0xB98F5E);for(int k=0;k<blocks.len();k+=1){int rgb=DOWN;if(e[k].b.grams==60){rgb=ALARM;}if(e[k].b.grams==100){rgb=PLUM;}draw(all_,s.bodies[blocks[k]],rgb,rgb);}
+            for(int x=0;x<14;x+=1){for(int z=0;z<10;z+=1){scenery(room,MASONRY,0xCFCBC1,si(x*2-14,10),-si(12,100),si(z*2-10,10),si(1,10),si(3,100),si(1,10),0);scenery(room,MASONRY,0xAEB6BA,si(x*2-14,10),si(z*2-1,10),-si(15,10),si(1,10),si(1,10),si(3,100),0);}}
+            List<Soup> both=new List<Soup>();both.push(room);both.push(all_);if(let sc=scene(both)){Pixmap q=studio(sc,w).take(lens(shown(si(25,100),si(75,100),si(115,100)),shown(0,si(12,100),-si(5,100)),620,n[1],n[2]),none_);if(let name=validate_name($"{n[0]}_{10000+i}.png")){if(!png_write(here,path_join("research","keel-robot","build","frames",name),mirrored(q))){return false;}}}}
+        for(int k=0;k<20&&!r.done()&&g.why()==RUNNING;k+=1){r.tick();}i+=1;}println($"{i} pictures, {why_of(g.why())}");return g.why()==RUNNING;}}}}}
 const int LASTS=260;
 // His thirds (XLII 2), then his chords of three and four notes (LVI 1).
 List<Contact> thirds_and_chords(){List<Contact> l=bach_passage(bach_passages()[20],125);List<Contact> c=bach_passage(bach_passages()[241],200);for(int i=0;i<c.len();i+=1){c[i].at+=3400;l.push(c[i]);}return l;}
 Lens seen_from(int scene,int eye,int back,int w,int h){if(scene>6){return lens(shown(eye-si(16,100),si(13,100),si(33,100)),shown(eye-si(1,100),si(3,100),si(2,100)),620,w,h);}return lens(shown(eye+si(16,100),si(30,100)+(back-si(50,100))/2,back),shown(eye,si(0,100),si(2,100)),520,w,h);}
 Stage stage_of(int hands){if(hands==2){return stage_for_two(480);}return stage(480);}
 int main(){
-    List<Tainted> a=args(5,8,40);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5||n[0]<0||n[0]>8||n[1]<160||n[1]>1920||n[2]<90||n[2]>1200||n[3]<0||n[4]>10000){return 2;}
+    List<Tainted> a=args(5,8,40);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5||n[0]<0||n[0]>9||n[1]<160||n[1]>1920||n[2]<90||n[2]>1200||n[3]<0||n[4]>10000){return 2;}
     if(let here=host_start_directory("read,write,create")){List<Contact> l=study(44);int hands=1;if(n[0]==7){l=bach_line(bach_scales()[36],500);}else if(n[0]==8){l=thirds_and_chords();}else if(n[0]>1){hands=2;l=study_for_two(44);}if(n[0]==4){l=study_as_written(44);}if(n[0]==6){l=c_major_for_two(500);}match(planned_for(l,limits_(1200),480,hands)){case Refused(why){println(why[0]);return 3;}case Ready(p){
         Stage s=stage_of(hands);int post=0;if(n[0]==1||n[0]==3){post=s.w.add(post_());}Player r=player(s.g,p,s.lim);play(s,r,0);int eye=si(18,100);int back=si(100*hands,200);if(hands==2){back=si(72,100);}
         Length tiny=millimetres(10);Form none_=new Form{l:tiny,b:tiny,t:tiny,kind:escort(),pf:Q_ONE,pa:Q_ONE};Weather w=fair();w.sun=p_unit(p3(-5000,11000,7000));w.haze=400000000;      // the renderer wants a ship for her wake; there is none here
+        if(n[0]==9){if(film_arms(here,n,w,new Wake{f:none_,speed:0})){return 0;}return 4;}
         if(n[0]==5){if(film_hand(here,n,w,new Wake{f:none_,speed:0},bare_stage())){return 0;}return 4;}
         for(int i=0;i<n[4];i+=1){int middle=s.g.at_(0);if(hands==2){middle=(s.g.at_(0)+s.g.at_(JOINTS))/2;}eye+=(middle-eye)/12;if(hands==2){int wide=s.g.at_(JOINTS)-s.g.at_(0);back+=(si(72,100)+f_most(wide-si(40,100),0)*8/10-back)/12;}
             if(i>=n[3]){Soup room=soup();Soup t=soup();picture(s,room,t,post);List<Soup> all=new List<Soup>();all.push(room);all.push(t);
