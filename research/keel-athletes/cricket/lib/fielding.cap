@@ -1,0 +1,20 @@
+// Keel cricket: what fielders look like at it: down and ready as the ball is bowled, then up and running to where they mean to meet it.
+//
+//   Fielding_ k=fielding(b,stood,ball,when);   Stance p=k.at(ms,gone);        ms: since they moved, or less than nought; gone: how far they have come, mm, from lib/field's `dash`
+//
+// Feet a little wider than the shoulders, knees and hips bent, weight forward, hands low and open in front.
+Stance waiting(){Stance a=standing_pose();bow_(a,0,34,0,0,44,0,0,8,0);for(int s=0;s<2;s+=1){int o=2*s-1;stand_(a,s,-o*30,-74,58,-o*4,-92,-38,-o*26,0,97);arm_way(a,s,-o*22,-80,52,o*10,-62,76,240);}return a;}
+// Degrees to turn somebody who faces +z so that they face that way.
+int facing_deg(int x,int z){P3 d=one_long(p3(x*1000,0,z*1000));return angle_of_(-d.x,d.z)*360/WHOLE_TURN;}
+// Down behind the ball: hips low, back bent, both hands open at the grass, one on each side of it.
+export Stance gathering(){Stance a=standing_pose();bow_(a,0,74,0,0,92,0,0,14,0);stand_(a,LEFT_SIDE,20,-37,91,6,-84,-54,14,0,97);stand_(a,RIGHT_SIDE,-30,-66,68,-12,-36,-92,-20,-56,80);for(int s=0;s<2;s+=1){int o=2*s-1;arm_way(a,s,-o*8,-94,30,o*6,-90,42,200);}return a;}
+const int GETS_DOWN=420;const int GETS_GOING=320;const int BALL_AHEAD=800;                  // ms, ms and mm; judged by eye
+export struct Fielding_ { Physique b;Played runs;P3 from;P3 to;int stride;int meets;
+    Stance at(int ms,int gone){P3 o=self.from;Stance w=stepped_round(waiting(),facing_deg(-o.x,-1200-o.z),p3(0,0,0));Stance p=w;
+        if(ms>=0){int far=m_max(whole_root_((self.to.x-o.x)*(self.to.x-o.x)+(self.to.z-o.z)*(self.to.z-o.z)),1);gone=m_min(gone,far);int cycle=self.runs.m.lasts();int t=gone*cycle/self.stride%cycle;Stance r=self.runs.at(self.b,t);r.n[0]=0;r.n[2]=0;r=stepped_round(r,facing_deg(self.to.x-o.x,self.to.z-o.z),p3(0,0,0));
+            o=p3(o.x+(self.to.x-o.x)*gone/far,0,o.z+(self.to.z-o.z)*gone/far);p=r;if(ms<GETS_GOING){int up=r.up;p=stance_between(w,r,ms,GETS_GOING);p.up=up*ms/GETS_GOING;}
+            int down=m_clamp(ms-self.meets+GETS_DOWN,0,GETS_DOWN);if(down>0){int up=p.up;p=stance_between(p,stepped_round(gathering(),facing_deg(-self.to.x,-1200-self.to.z),p3(0,0,0)),down,GETS_DOWN);p.up=up*(GETS_DOWN-down)/GETS_DOWN;}}
+        p.n[0]=o.x;p.n[2]=o.z;return p;}
+}
+// ball: where they mean to meet it, on the ground; meets: when, ms after they first move.
+export Fielding_ fielding(Physique b,P3 from,P3 ball,int meets){Played g=played(b,run_cycle());P3 a=g.hip_at(0);P3 c=g.hip_at(g.m.lasts());P3 away=one_long(p3(ball.x*1000,0,(ball.z+1200)*1000));P3 to=p3(ball.x+((away.x*BALL_AHEAD)>>20),0,ball.z+((away.z*BALL_AHEAD)>>20));return new Fielding_{b:b,runs:g,from:from,to:to,stride:m_max((c.z-a.z)/PER_MM,500),meets:meets};}

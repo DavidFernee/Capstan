@@ -78,7 +78,9 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
 - Bats weigh 1.0 to 1.3 kg and take 0.3 to 0.4 kg m2 to turn about the handle's end:
   [Curtis and others 2021](https://link.springer.com/article/10.1007/s12283-021-00349-y). Here 1.2 kg and 0.35, balanced 480 mm from that end, which is assumed.
 - A ball keeps about half its speed off a rigid wall, in [Kilpatrick's model](https://researchbank.swinburne.edu.au/file/9bbeadaf-d898-48ae-bb3d-d39a9eba857c/1/2016-kilpatrick-improving_the_performance_of_cricket_bats.pdf)
-  at 14 m/s. The same half is used here for a bat, at every place and speed: **assumed**. A real bat also loses some to shaking, more towards the toe.
+  at 14 m/s. Off a bat it keeps less the faster they meet: the slope is **set** so that hitting as hard as the hitters below gives the speeds measured there.
+- Twenty men who play for a living swung the far end of the bat at 28.4 m/s at a ball coming at 25.2, and it left at 33.5 (give or take 2.6); women 22.6, 20.1 and 27.3:
+  [McErlain-Naylor and others 2021](https://oars.uos.ac.uk/1842/1/McErlain-Naylor%20et%20al.%2C%202021.pdf). It best leaves the bat 690 mm from the handle's end here: **assumed**.
 - **Assumed**: how much ball and bat rub (0.35), and that the hands add nothing during the blow.
 
 ## Ball after ball
@@ -87,3 +89,18 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
   [Date, 38 Tests](https://cricketingview.substack.com/p/control-faq). How far a batter's bat strays from the line was **set** from the first.
 - How fast somebody bowls, and how early or late and how far to a side they let go, are `training/`'s. A quarter of the lateness is let through to
   the length: **assumed**. Going forward to balls pitching within 7.5 m, and leaving those more than 450 mm wide or 1.3 m high: **assumed**.
+
+## The drive and the pull
+
+- [Off drive](https://www.sportplan.net/drills/Cricket/Batting-Mechanics/Off-Drive.jsp?page=2): the leading elbow high, a good step forward, the head over the front foot, and the hands ending above the eyes.
+- [Pull](https://www.sportplan.net/drills/Cricket/Techniques/Pull-Stroke-.jsp?page=2): the back foot back and across, the front leg opening to the leg side, and the arms straight as bat meets ball.
+- The front elbow is at 151 degrees (give or take 14) and the back one at 126 (13) when hitting hard: McErlain-Naylor, above.
+- **Assumed**: which balls are driven (pitching 1.5 to 5.2 m from the stumps) and pulled (from 7.8 m, and chest high), and that batters see the gaps.
+
+## The field, and runs
+
+- The rope is 59.43 to 82.29 m from the middle: [ICC, clause 19](https://www.icc-cricket.com/news/mens-odi-match-clause-19-boundaries). Here 70 m straight and 65 m square, women 62 and 58.
+- Men who play first-class cricket run two in 6.10 s (give or take 0.16), and women who play for a living in 6.79 (0.30): [run-two test](https://www.topendsports.com/testing/tests/run-2-cricket.htm).
+- **Assumed**, for no measured figures were found: rolling on the grass takes 0.9 m/s off the ball each second, besides the air (a football on artificial turf loses
+  [0.40 and 0.17 of its speed](https://www.isss-sportsurfacescience.org/downloads/documents/ZPKPAJJUWY_Ball_Roll_BehaviorKS.pdf)); fielders see the ball after 0.3 s, take 0.9 s to gather and let go,
+  and 0.4 s more to turn round; pads slow a runner by 45 parts in a thousand; a ball keeps a fifth of its pace off the gloves; and how well batters judge a run.

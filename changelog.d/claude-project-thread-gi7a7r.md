@@ -7,3 +7,5 @@
   Overs, scoring, ways of being out and leg before follow the 2026 edition of the Laws.
   A ball that meets the bat goes where the blow sends it: middled, off the toe or off an edge.
   Two people can play an over, each as good as their training: a beginner bowls slower, sprays it wide and misses most.
+  Batters who mean to score drive and pull, looking for the gaps. The ball runs over the outfield, eleven fielders chase, catch and throw at
+  their own speed and skill, and the batters run what they judge is there.

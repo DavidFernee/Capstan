@@ -1,0 +1,13 @@
+// Keel cricket: a game between two invented sides, one ball at a time, for checks and films alike.
+//
+//   Game_ g=a_game();   Ended e=g.bowled(n);   Play_ p=g.fielded(e,n);        ball number n is always the same ball
+//
+export struct Game_ { List<Able> side;Able facing;Able other;Crease_ c;Field_ f;
+    // Full, short and in between by turns, on and outside the off stump.
+    Ended bowled(int n){int y=280;int x=100+dice(n,1)*250/1024;if(n%3==1){y=960;x=dice(n,1)*150/1024-50;}if(n%3==2){y=560;}return self.c.sends(qn(x,1000),qn(y,1000),effort(900),n*7+1);}
+    bool in_play(Ended e){return e.way==MIDDLED||e.way==EDGED;}
+    Play_ fielded(Ended e,int n){return self.f.plays(e.off,n*7+1);}
+    void breather(){self.facing.rests(30000);self.other.rests(30000);for(int q=0;q<ELEVEN;q+=1){self.side[q].rests(30000);}}
+}
+export Game_ a_game(){List<Able> side=new List<Able>();for(int i=0;i<ELEVEN;i+=1){int role=BATTER;if(i==BOWLER||i>8){role=FAST_BOWLER;}side.push(fields_too(key_athlete(Grown.Man,role,20+i)));}Able one=bats_too(key_athlete(Grown.Man,BATTER,5));Able two=bats_too(key_athlete(Grown.Man,BATTER,6));
+    Crease_ c=at_the_crease_with(side[BOWLER],one,800);Field_ f=field_of(side,one,two);c.watched=f.stood;return new Game_{side:side,facing:one,other:two,c:c,f:f};}
