@@ -2,7 +2,7 @@
 // u across the cloth, v down it, and how far in from an edge or seam, all 1/32 mm. foot: how wide a point of the picture is there.
 // The spread of light and dark is that of a CC0 scan of two-way stretch knit from Poly Haven (bi_stretch); the rest was judged by eye.
 export void knit_look(Paints p,Look_ k,Strip_ c,int u,int v,int in_,int foot,bool near){
-    if(c.cloth==6){zip_look(p,k,c,v,in_,near);return;}p.rgb(k,c.a);k.rough=520;k.shine=540;k.sheen=1100;k.bump=240;k.through=60;u+=4000000;v+=4000000;
+    if(c.cloth==6){zip_look(p,k,c,v,in_,near);return;}if(c.cloth==7||c.cloth==8){woven_look(p,k,u,v,in_);if(c.cloth==8){k.rough=420;k.shine=420;k.sheen=0;k.through=0;}return;}p.rgb(k,c.a);k.rough=520;k.shine=540;k.sheen=1100;k.bump=240;k.through=60;u+=4000000;v+=4000000;
     int far=(soft(u,v/3,700)-512)*60/512;times_(k,1000+far,1000+far,1000+far);                       // pulled a little more here than there
     if(!near){return;}
     int lean=(soft(u,v/14,40)-512)*95/512+(soft(u,v,90)-512)*50/512;times_(k,1000+lean,1000+lean,1000+lean);      // columns, no two of quite the same tension
@@ -14,3 +14,5 @@ export void knit_look(Paints p,Look_ k,Strip_ c,int u,int v,int in_,int foot,boo
 // A zip: a tape either side, and moulded teeth 2 mm apart that lock along the middle.
 void zip_look(Paints p,Look_ k,Strip_ c,int v,int in_,bool near){p.rgb(k,c.b);k.rough=700;k.shine=500;k.sheen=900;k.bump=200;if(in_<70||!near){return;}
     int y=(v+4000000)%64;p.rgb(k,c.a);k.rough=300;k.shine=600;k.sheen=0;if(y<9||y>54){times_(k,300,300,300);}else if(y<16){times_(k,1300,1300,1300);}}
+// Woven cloth that was hung and coloured by this library, and came over with a colour at each corner: red, green and blue.
+void woven_look(Paints p,Look_ k,int red,int green,int blue){p.rgb(k,(m_clamp(red,0,255)<<16)|(m_clamp(green,0,255)<<8)|m_clamp(blue,0,255));k.rough=860;k.shine=300;k.sheen=700;k.bump=120;k.through=30;}

@@ -219,11 +219,22 @@ build/shown 0 48 640 2060152 3104058       # garments on one of them, standing, 
 
 `onto/swinging.cap` makes the ponytails swing. The tail is keel-hair's own elastic rod, pulled by her weight less how her head speeds up, stride after stride until one is like the next; then the hair is grown again for each picture. Nothing tells it to go from side to side: that comes of the head going up and down, twice for each time the tail goes over and back. Left out are the turning of her head and a raised arm reaching the tail.
 
+Uniforms go the other way about, because loose cloth has to hang: the person is measured, and the clothes are cut to that measure and hung over here.
+
+```
+build/sized_up 0                           # writes body.csv: the measure of one of two people in onto/people.cap, and how they stand
+build/dressmaker 46 0 27                   # reads it, hangs an order of `uniforms()` on it, and writes worn.csv
+build/uniformed 0 24 540                   # draws them in it: uniformed.png
+build/handed_over 0 3600                   # or writes them down whole, for a program too full to have them in it: dressed.csv
+```
+
+`programs/dressmaker.cap` lists the orders when given none. A hat is made to the head's own size; the feet of boots are the athletes' own shoes, in the colour ordered, with this library's shaft above. For `handed_over`, give the dressmaker 70 in place of 27, or the file is several times the size.
+
 - `onto/build.sh` needs a tree that has all four folders. This branch has one, so `check.sh` does not build it.
 - keel-hair has to be at fcb63ed7 or later, for `ribbons_of`, and keel-athletes at 05c7d479 or later.
 - The movement is worked out on one of #1219's women with about the same bust, not on the woman drawn.
 - `onto/knit.cap` is the look of stretch knit there: columns of stitches, sewn edges, zip teeth. It shows only once `kit_look` in that library's `lib/paints.cap` calls `knit_look` for cloths numbered 5 and up; until then the cloth is drawn as that library's smooth jersey.
-- All 16 swimsuits and 19 bras have been fitted to three women, standing: of those 105 fittings none has a stitch drawn out longer than 18 mm. Each has been drawn on one of them. Gowns and uniforms have not been put on these people yet. The lower half of a suit is cut afresh on the new body, from the pattern's own height at the leg and waist.
+- All 16 swimsuits and 19 bras have been fitted to three women, standing: of those 105 fittings none has a stitch drawn out longer than 18 mm. Each has been drawn on one of them. Gowns have not been put on these people yet, and of the uniforms only the Army's field dress, on a man standing: the others are untried there. The lower half of a suit is cut afresh on the new body, from the pattern's own height at the leg and waist.
 
 ## Mounting a horse
 

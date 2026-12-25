@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds onto/runners.cap, onto/shown.cap and onto/running_film.cap, which put this folder's garments on the people of research/keel-athletes, with the hands of research/keel-hands and the hair of research/keel-hair.
+# Builds onto/runners.cap, onto/shown.cap, onto/running_film.cap, onto/sized_up.cap, onto/uniformed.cap and onto/handed_over.cap, which put this folder's garments on the people of research/keel-athletes, with the hands of research/keel-hands and the hair of research/keel-hair.
 # None of those is on this branch: run it in a tree that has all four. It also needs research/keel-cloth/build/pattern_book (see README.md).
 #   research/keel-cloth/onto/build.sh
 # Through the C back end, because the native compiler's code takes several times as long to draw one of these people.
@@ -10,8 +10,8 @@ N=research/keel-athletes; . $N/sources.sh; people=$PHOTO      # the hair is amon
 # Sports and matches that nobody here plays are left out, to stay under the compiler's limit on the size of one program.
 unused='athletes/lib/(matches|sports|outline|easel)\.cap'
 files=; for f in $people; do printf '%s' "$f" | grep -qE "$unused" || files="$files $f"; done
-for p in runners shown running_film; do
+for p in runners shown running_film sized_up uniformed handed_over; do
     B=research/keel-cloth/build/$p
-    build/capstanc build --release -o $B.c $files $O/knit.cap $O/athlete.cap $O/drawn.cap $O/women.cap $O/swinging.cap $O/$p.cap
+    build/capstanc build --release -o $B.c $files $O/knit.cap $O/athlete.cap $O/drawn.cap $O/women.cap $O/swinging.cap $O/people.cap $O/sizing.cap $O/worn_by.cap $O/$p.cap
     ${CC:-gcc} -O2 -std=gnu11 -w -Iruntime $B.c -o $B -lm
 done

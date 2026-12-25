@@ -100,7 +100,7 @@ P3 stitch_at_(Cut_ q,int i,int j){int o=(i*q.cols+j)*3;return p3(q.v[o],q.v[o+1]
 // How far over the middle of the chest the fullest part of the bust is.
 int bust_up(Physique b){int spine=b.tall*(1000-b.legs)/1000*PER_MM;return spine*340/1000-132*PER_MM*(b.tall*1000/1750)/1000;}
 // Moved along the slope of the body until it is so far off it.
-P3 settled(Felt f,P3 p,int lift){P3 q=p;for(int i=0;i<10;i+=1){f.feel(q.x,q.y,q.z);int go=lift-f.d;if(f.d>=1048576||m_abs(go)<3){break;}go=m_clamp(go,-640,640);int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);q=p3(q.x+f.gx*go/l,q.y+f.gy*go/l,q.z+f.gz*go/l);}return q;}
+export P3 settled(Felt f,P3 p,int lift){P3 q=p;for(int i=0;i<10;i+=1){f.feel(q.x,q.y,q.z);int go=lift-f.d;if(f.d>=1048576||m_abs(go)<3){break;}go=m_clamp(go,-640,640);int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);q=p3(q.x+f.gx*go/l,q.y+f.gy*go/l,q.z+f.gz*go/l);}return q;}
 void put3_at(List<int> l,int i,int a,int b,int c){l[i*3]=a;l[i*3+1]=b;l[i*3+2]=c;}
 // How far along a line of places each one is.
 List<int> ways_along(List<int> pos,int from,int step,int n){List<int> l=new List<int>();int far=0;for(int i=0;i<n;i+=1){int o=(from+i*step)*3;if(i>0){int a=o-step*3;int x=pos[o]-pos[a];int y=pos[o+1]-pos[a+1];int z=pos[o+2]-pos[a+2];far+=whole_root_(x*x+y*y+z*z);}l.push(far);}return l;}
@@ -111,7 +111,7 @@ void pulled_straight(Felt f,List<int> pos,int rows,int cols,int lift){int wide=c
 // What is worn on the trunk goes with the trunk: whatever share an arm took goes to the chest. Otherwise the side of a top is carried off by a swinging elbow. Order of bones is Rig.all's.
 void off_the_arms(Sewn s,int i){for(int k=0;k<3;k+=1){int o=s.bone[i*3+k];if(o>=5&&o<17&&(o-5)%6<3){s.bone[i*3+k]=2;}}}
 // The fitting room, with the arms further out than fitting_pose has them: a full arm at 45 degrees lies against the side of the chest, just where a top goes round it.
-Stance arms_out(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*90,-42,2);p.forearm(s,a*90,-42,8);p.hand(s,a*90,-42,8);}return p;}
+export Stance arms_out(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*90,-42,2);p.forearm(s,a*90,-42,8);p.hand(s,a*90,-42,8);}return p;}
 // How far each arm must be opened, in steps, before neither forearm nor hand is in the trunk or hip: 115 mm from the middle of a hand to skin. The pose came from somebody of another width.
 export List<int> arms_shut(Physique b,List<List<int>> poses){Rig f=rigged(b,arms_out());P3 o=f.waist.o;Felt skin=felt(body_clay(b,f),p3(o.x-20000,o.y-16000,o.z-14000),p3(o.x+20000,o.y+22000,o.z+14000),128);List<int> steps=new List<int>(2,0);
     for(int s=0;s<2;s+=1){for(int i=0;i<poses.len();i+=1){while(steps[s]<40){Rig r=rigged(b,posed_as(arms_opened(poses[i],steps)));P3 e=r.fore[s].o;P3 w=r.hand[s].o;int near=1<<20;

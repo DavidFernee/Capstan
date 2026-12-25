@@ -12,7 +12,7 @@ export Moulded moulded(Paints paints,Turnout w,Rig r,Clay q,List<Carved> clothes
     for(int i=0;i<2;i+=1){P3 g=r.hand[i].put(0,-90*per,0);P3 lo2=p3(1<<40,1<<40,1<<40);P3 hi2=p3(-(1<<40),-(1<<40),-(1<<40));for(int k=0;k<4;k+=1){P3 e=r.upper[i].put(0,-r.arm/3,0);int out=62*per;if(k==1){e=r.fore[i].o;}if(k==2){e=r.hand[i].o;}if(k==3){e=g;out=120*per;}lo2=p3(m_min(lo2.x,e.x-out),m_min(lo2.y,e.y-out),m_min(lo2.z,e.z-out));hi2=p3(m_max(hi2.x,e.x+out),m_max(hi2.y,e.y+out),m_max(hi2.z,e.z+out));}
         Cast a=trimmed_by(arm_of_(q.mould(44*fine/1000,0,lo2,hi2),r,i,false,per),r,1+i,true,per);own_colours(a,own,b,r,w.flush+20,false);own_parts(a.f,a.near,mine,own);arms.push(a);Cast palm=hand_skin(q,b,r,i,own,per,28*fine/1000,w.flush+20);own_parts(palm.f,palm.near,mine,own);c.stand(palm.f);List<Carved> nails=nails_on(r,i);for(int d=0;d<nails.len();d+=1){c.stand(nails[d]);}goes_with_(goes,c,0,-1);c.stand(shoe_on(b,r,i,w.shoe));goes_with_(goes,c,0,FIRST_SIDE+i*SIDE_BONES+IN_FOOT);}
     P3 lo=reach_of(r,-1);P3 hi=reach_of(r,1);Cast skin=q.mould(64*fine/1000,0,lo,hi);muscled(skin,own,b,r);skin=trimmed_by(skin,r,0,true,per);for(int i=0;i<2;i+=1){skin=arm_of_(skin,r,i,true,per);}
-    List<int> g2=new List<int>();for(int k=0;k<skin.near.len();k+=1){int n=skin.near[k];int t=-1000;if(n>=60&&n<72){P3 f=r.foot[n%10].back(p3(skin.f.pos[k*3],skin.f.pos[k*3+1],skin.f.pos[k*3+2]));t=-30*per-f.y;}g2.push(t);}skin=cut_along(skin,g2);own_colours(skin,own,b,r,w.flush,false);
+    List<int> g2=new List<int>();for(int k=0;k<skin.near.len();k+=1){int n=skin.near[k];int t=-1000;if(n>=60&&n<72){P3 f=r.foot[n%10].back(p3(skin.f.pos[k*3],skin.f.pos[k*3+1],skin.f.pos[k*3+2]));t=m_max(-30*per-f.y,f.z-55*per);}if(w.shoe.kind==2){for(int i=0;i<2;i+=1){P3 v0=p3(skin.f.pos[k*3],skin.f.pos[k*3+1],skin.f.pos[k*3+2]);P3 e=r.foot[i].back(v0);if(far_apart(v0,r.foot[i].o)<260*per){t=m_max(t,56*per-e.y);}}}g2.push(t);}skin=cut_along(skin,g2);own_colours(skin,own,b,r,w.flush,false);
     P3 v=navel_at(b,r,q,w.l.seed);int out=52*per;Cast m=q.mould(24*fine/1000,0,p3(v.x-out,v.y-out,v.z-out),p3(v.x+out,v.y+out,v.z+out));muscled(m,own,b,r);m=round_about(m,v,r.waist,34*per,false);own_colours(m,own,b,r,w.flush,false);skin=round_about(skin,v,r.waist,34*per-per/2,true);
     return new Moulded{own:own,mine:mine,whole:c.l,bones:goes,arms:arms,skin:skin,navel:m};}
 // A woman handed in here with no top is given the close one that those people wear, and close shorts unless a garment covers the hips.
@@ -29,7 +29,7 @@ export List<int> photographed(Camera_ c,Moulded o,Turnout w,Rig r,Clay q,List<Ca
     Carved bare=uncovered(o.skin.f,worn);own_parts(bare,o.skin.near,o.mine,o.own);tucked(bare,worn,r,per);if(w.legs_to>=0){in_leggings(bare,r,w.legs_to,per);}for(int i=0;i<worn.len();i+=1){sunk_beneath(bare,worn[i]);}c.stand(bare);goes_with_(goes,c,first_,-1);return goes;
 }
 // The same shape, to be cut or moved while the first stays as it is.
-Carved as_it_was(Carved f){Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;o.tri=f.tri;o.of_=f.of_;size_up(o);return o;}
+export Carved as_it_was(Carved f){Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;o.tri=f.tri;o.of_=f.of_;size_up(o);return o;}
 // For the side of the chest, below the armpit: whether cloth goes round it where a place on the skin is, no more than 30 mm farther out or 10 mm nearer in, there and 8 mm to every side; not for skin that faces the chest, as the inside of an arm does.
 bool within_(P3 p,P3 out,List<Glade> worn,Rig r,int per){At_ t=r.chest;P3 q=t.back(p);if(q.y< -260*per||q.y>t.back(r.upper[0].o).y-60*per||m_abs(q.x)<90*per||m_abs(q.x)>240*per||m_abs(q.z)>240*per){return false;}P3 way=one_long(t.way(q.x*64,0,q.z*64));if((way.x>>10)*(out.x>>10)+(way.y>>10)*(out.y>>10)+(way.z>>10)*(out.z>>10)<0){return false;}
     P3 side=across_both(way,t.y);for(int k=0;k<5;k+=1){int s=0;int h=0;if(k==1){s=8*per;}if(k==2){s=-8*per;}if(k==3){h=8*per;}if(k==4){h=-8*per;}P3 a=t.put(0,q.y+h,0);P3 d=p3(p.x+((side.x*s+t.y.x*h)>>20)-a.x,p.y+((side.y*s+t.y.y*h)>>20)-a.y,p.z+((side.z*s+t.y.z*h)>>20)-a.z);int l=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z);if(l<40*per){return false;}P3 u=one_long(d);int go=l-10*per;bool hit=false;for(int w=0;w<worn.len();w+=1){if(worn[w].blocked(a.x+(((u.x>>4)*go)>>16),a.y+(((u.y>>4)*go)>>16),a.z+(((u.z>>4)*go)>>16),u.x,u.y,u.z,40*per)){hit=true;break;}}if(!hit){return false;}}
@@ -67,11 +67,11 @@ Cast round_about(Cast s,P3 at_,At_ f,int far,bool rest){List<int> g=new List<int
 // j: the eighteen joints that `solve` gives, millimetres. Every limb points the way that it does there.
 export Stance posed_as(List<int> j){
     Stance p=standing_pose();P3 hip=joint_there(j,0);P3 up=less(joint_there(j,1),hip);P3 across=less(joint_there(j,9),joint_there(j,13));P3 over=less(joint_there(j,3),joint_there(j,6));int lean=angle_of(up.z,up.y);
-    p.pelvis(angle_of(-across.z,across.x),lean*4/10,angle_of(across.y,across.x)/2);p.chest(angle_of(-over.z,over.x),lean,angle_of(over.y,over.x)/2);p.head(0,m_max(lean-6,0),0);int low=1<<20;
+    p.pelvis(angle_of(-across.z,across.x),lean*4/10,-angle_of(across.y,across.x)/2);p.chest(angle_of(-over.z,over.x),lean,-angle_of(over.y,over.x)/2);p.head(0,m_max(lean-6,0),0);int low=1<<20;
     for(int s=0;s<2;s+=1){int a=1-2*s;int m=3+s*3;int l=9+s*4;P3 u=less(joint_there(j,m+1),joint_there(j,m));P3 f=less(joint_there(j,m+2),joint_there(j,m+1));P3 t=less(joint_there(j,l+1),joint_there(j,l));P3 k=less(joint_there(j,l+2),joint_there(j,l+1));P3 e=less(joint_there(j,l+3),joint_there(j,l+2));
         p.upper_arm(s,u.x,u.y,u.z);p.forearm(s,f.x,f.y,f.z);p.hand(s,f.x,f.y,f.z);p.palm(s,-a*96,-10,12);p.fingers(s,520,60,520);p.thigh(s,t.x,t.y,t.z);p.shin(s,k.x,k.y,k.z);p.foot(s,e.x,e.y,e.z);p.knee(s,a*8,0,99);low=m_min(low,joint_there(j,l+2).y-90);}
     p.up=m_max(low,0);return p;}
 // A joint in the athletes' own axes: to the left, up, and ahead.
-P3 joint_there(List<int> j,int i){return p3(j[i*3+2],j[i*3+1],-j[i*3]);}
+export P3 joint_there(List<int> j,int i){return p3(j[i*3+2],j[i*3+1],-j[i*3]);}
 // The angle whose tangent is y/x, in whole degrees, for x more than nothing.
 int angle_of(int y,int x){int best=0;int most=-(1<<60);for(int a=-80;a<=80;a+=1){int e=x*(turn_cosine_(a*WHOLE_TURN/360)>>6)+y*(turn_sine_(a*WHOLE_TURN/360)>>6);if(e>most){most=e;best=a;}}return best;}

@@ -132,8 +132,9 @@ export Showing shows_through(Stage_ s,View_ l){
 P3 corner_at(Stage_ s,int i){return p3(s.pos[i*3],s.pos[i*3+1],s.pos[i*3+2]);}
 void face3(Stage_ s,int a,int b,int c,int kind){s.tri.push(a);s.tri.push(b);s.tri.push(c);s.what.push(kind);}
 // What is under the clothes, bent by the bones. Corners that share a place and a smoothing group share a normal.
-void add_person(Stage_ s,Outfit o){
-    Soup u=o.beneath();Wearer w=o.wearer_();int n=u.t.len()/18;List<int> t=new List<int>(3,0);int size=table_size(n*3);List<int> slot=new List<int>(size,-1);List<int> key=new List<int>();int base=s.pos.len()/3;List<int> kinds=new List<int>(4096,-1);
+void add_person(Stage_ s,Outfit o){add_bound(s,o.beneath(),o.wearer_());}
+void add_bound(Stage_ s,Soup u,Wearer w){
+    int n=u.t.len()/18;List<int> t=new List<int>(3,0);int size=table_size(n*3);List<int> slot=new List<int>(size,-1);List<int> key=new List<int>();int base=s.pos.len()/3;List<int> kinds=new List<int>(4096,-1);
     for(int i=0;i<n;i+=1){int q=i*18;int g=u.t[q];if(g==0){g=-1-i;}int mat=u.t[q+1];int rgb=u.t[q+2]&0xFFFFFF;int h0=mix_hash(mat,rgb)&4095;while(kinds[h0]>=0&&(s.kinds[kinds[h0]].kind!=mat||s.kinds[kinds[h0]].rgb!=rgb)){h0=(h0+1)&4095;}
         if(kinds[h0]<0){if(s.kinds.len()>3900){h0=kinds[0];}else{kinds[h0]=s.kinds.len();s.kinds.push(new Surface{layer:0,kind:mat,rgb:rgb,of:none,us:0,vs:0,round:false,marks:new List<Mark>(),from:0,to:0,round_at:new List<int>(),lap:0,laid_:not_laid()});}}
         for(int c=0;c<3;c+=1){int e=q+3+c*5;int x=u.t[e];int y=u.t[e+1];int z=u.t[e+2];int bones=u.t[e+3];int own=bones;int gg=g;if(mat==SKIN&&y<58000&&(bones&15)>=3){own=0;gg=7;}int h=mix_hash(mix_hash(mix_hash(mix_hash(x,y),z),gg),own)&(size-1);
@@ -148,6 +149,8 @@ void add_way(Stage_ s,int i,P3 f){int o=i*3;s.nor[o]=s.nor[o]+f.x;s.nor[o+1]=s.n
 export Stage_ stage_of(List<Outfit> who){Stage_ s=new Stage_{pos:new List<int>(),nor:new List<int>(),uv:new List<int>(),wet:new List<int>(),tri:new List<int>(),what:new List<int>(),covers_:new List<int>(),kinds:new List<Surface>()};for(int i=0;i<who.len();i+=1){add_person(s,who[i]);List<Piece> p=who[i].worn();for(int k=0;k<p.len();k+=1){add_cloth(s,p[k]);}}return s;}
 // One piece of cloth and nobody in it.
 export Stage_ stage_with(Piece p){Stage_ s=stage_of(new List<Outfit>());add_cloth(s,p);return s;}
+// Everything somebody is dressed in, with their boots and hat, and nobody in it: to go on the same person in another library.
+export Stage_ clothes_alone(Outfit o,Look l,List<int> brow){Stage_ s=stage_of(new List<Outfit>());add_bound(s,shoes_and_hat(l,brow),o.wearer_());List<Piece> p=o.worn();for(int k=0;k<p.len();k+=1){add_cloth(s,p[k]);}return s;}
 // ---- what is in front ----
 Seen see(Stage_ s,View_ l){return see_only(s,l,-1);}
 // which_: 0 the body alone, 1 the first garment put on, and so on; -1 everything.
@@ -480,10 +483,12 @@ void streaks(Pixmap pm,View_ v,Weather w,int time){
 // Everything of a scene that can be seen from a view, or by the sun or the sky, as plain triangles with a colour at each corner: what is hidden is left out,
 // and so is whatever came through a garment worn over it. Where pattern, seam or face changes within a triangle it is cut finer. Places in whole mm, for that is
 // what #1222's scenes are in; so each garment is stood off by a further three quarters of a mm to keep its place in the order. mat: 0 cloth, 1 skin, 2 metal, 3 hair.
-export struct Mesh_ { List<int> corner;List<int> tri; }                 // corner: x y z, a normal in 16384ths, 0xRRGGBB with mat over it
+export struct Mesh_ { List<int> corner;List<int> tri;bool fine; }       // corner: x y z in millimetres, or sixteenths of one if fine; a normal in 16384ths; 0xRRGGBB with mat over it
 int byte_of(int light_){return m_clamp(m_isqrt(m_max(light_,0)*16),0,255);}
-void corner_to(Mesh_ m,P3 p,P3 o,int off,int mat,Shade c){m.corner.push((p.x+o.x*off/16384+8)>>4);m.corner.push((p.y+o.y*off/16384+8)>>4);m.corner.push((p.z+o.z*off/16384+8)>>4);m.corner.push(o.x);m.corner.push(o.y);m.corner.push(o.z);m.corner.push((mat<<24)|(byte_of(c.r)<<16)|(byte_of(c.g)<<8)|byte_of(c.b));}
-export Mesh_ seen_mesh(Stage_ s,Weather w,View_ v){
+void corner_to(Mesh_ m,P3 p,P3 o,int off,int mat,Shade c){int half=8;int down=4;if(m.fine){half=0;down=0;}m.corner.push((p.x+o.x*off/16384+half)>>down);m.corner.push((p.y+o.y*off/16384+half)>>down);m.corner.push((p.z+o.z*off/16384+half)>>down);m.corner.push(o.x);m.corner.push(o.y);m.corner.push(o.z);m.corner.push((mat<<24)|(byte_of(c.r)<<16)|(byte_of(c.g)<<8)|byte_of(c.b));}
+export Mesh_ seen_mesh(Stage_ s,Weather w,View_ v){return mesh_cut(s,w,v,6,44,false);}
+// Where something is printed on cloth, a triangle is cut into pieces about every_ sixteenths of a millimetre long, but no more than parts_ each way.
+export Mesh_ mesh_cut(Stage_ s,Weather w,View_ v,int parts_,int every_,bool fine_){
     Light_ q=light(s,w);q.unlit=true;int n=s.triangles();List<int> keep=new List<int>(n,0);for(int i=0;i<=q.sky.len();i+=1){Beam b=q.sun;if(i<q.sky.len()){b=q.sky[i];}for(int k=0;k<b.map.which.len();k+=1){int t=b.map.which[k];if(t>=0){keep[t]=1;}}}
     View_ l=new View_{eye:v.eye,right:v.right,up:v.up,ahead:v.ahead,w:v.w*2,h:v.h*2,focal:v.focal*2,flat:false,wide:0};Seen raw=see(s,l);Seen right_=dressed_view(s,l);
     // What came through something is left out if more of it is hidden so than is rightly seen; and sooner still if it is only the layer under everything, or a boot.
@@ -492,12 +497,12 @@ export Mesh_ seen_mesh(Stage_ s,Weather w,View_ v){
     // A triangle smaller than a pixel may have been missed: whatever touches one that is kept is kept, and all of a face and of hands.
     List<int> near_=new List<int>(s.pos.len()/3,0);for(int t=0;t<n;t+=1){if(keep[t]>0){for(int e=0;e<3;e+=1){near_[s.tri[t*3+e]]=1;}}}
     for(int t=0;t<n;t+=1){if(keep[t]!=0){continue;}int k=s.kinds[s.what[t]].kind;if(k==SKIN||k==HAIR||near_[s.tri[t*3]]+near_[s.tri[t*3+1]]+near_[s.tri[t*3+2]]>0){keep[t]=1;}}
-    Mesh_ m=new Mesh_{corner:new List<int>(),tri:new List<int>()};List<int> given=new List<int>(s.pos.len()/3*2,-1);
+    Mesh_ m=new Mesh_{corner:new List<int>(),tri:new List<int>(),fine:fine_};List<int> given=new List<int>(s.pos.len()/3*2,-1);
     for(int t=0;t<n;t+=1){if(keep[t]<1){continue;}Surface k=s.kinds[s.what[t]];int mat=0;if(k.kind==SKIN){mat=1;}if(k.kind==METAL||k.kind==PAINT){mat=2;}if(k.kind==HAIR){mat=3;}
         int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];P3 pa=corner_at(s,a);P3 pb=corner_at(s,b);P3 pc=corner_at(s,c);P3 face=face_out(s,t);if(keep[t]==2&&dot3(face,p3((pa.x-v.eye.x)/4,(pa.y-v.eye.y)/4,(pa.z-v.eye.z)/4))>0){face=p3(-face.x,-face.y,-face.z);}P3 d=p3(-face.x,-face.y,-face.z);int side=m_max(m_len(p_sub(pb,pa)),m_max(m_len(p_sub(pc,pa)),m_len(p_sub(pc,pb))));
         // Three corners and the middle: if the middle is not what the corners make it, cut to about two millimetres.
         int cut=1;P3 mid=p3((pa.x+pb.x+pc.x)/3,(pa.y+pb.y+pc.y)/3,(pa.z+pb.z+pc.z)/3);int sum=0;int least=1<<30;int most=0;for(int e=0;e<3;e+=1){P3 o=pa;if(e==1){o=pb;}if(e==2){o=pc;}q.colour(t,p_mix(o,mid,1,16),d,40);int lum=byte_of(q.out_.r)+byte_of(q.out_.g)+byte_of(q.out_.b);least=m_min(least,lum);most=m_max(most,lum);sum+=lum;}
-        q.colour(t,mid,d,40);int here=byte_of(q.out_.r)+byte_of(q.out_.g)+byte_of(q.out_.b);if(m_abs(here*3-sum)>66||most-least>30){cut=m_clamp(side/44,1,6);}if(mat==3){cut=m_clamp(side/90,1,3);}
+        q.colour(t,mid,d,40);int here=byte_of(q.out_.r)+byte_of(q.out_.g)+byte_of(q.out_.b);if(m_abs(here*3-sum)>66||most-least>30){cut=m_clamp(side/every_,1,parts_);}if(mat==3){cut=m_clamp(side/90,1,3);}
         // Triangles that are not cut share their corners, one for each side they may be seen from.
         if(cut==1){for(int e=0;e<3;e+=1){int c0=s.tri[t*3+e];P3 o=p3(s.nor[c0*3],s.nor[c0*3+1],s.nor[c0*3+2]);P3 sight=p3((pa.x-v.eye.x)/4,(pa.y-v.eye.y)/4,(pa.z-v.eye.z)/4);int back=0;if((mat!=1&&dot3(o,face)<0)||(mat==1&&dot3(o,sight)>0)){back=1;o=p3(-o.x,-o.y,-o.z);}if(given[c0*2+back]<0){given[c0*2+back]=m.corner.len()/7;P3 p=corner_at(s,c0);q.colour(t,p_mix(p,mid,1,24),d,30);corner_to(m,p,o,k.layer*12,mat,q.out_);}m.tri.push(given[c0*2+back]);}continue;}
         // A cut triangle rounds differently from its neighbours along the edge they share, so it is backed by itself uncut, a little further in.

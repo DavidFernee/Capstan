@@ -1,0 +1,35 @@
+// Keel cloth: onto, what the dressmaker sent. Clothes that programs/dressmaker.cap hung on one of the newer people, read back and put on them.
+export enum WornFile { Worn(Carved f,Shoe s), NothingWorn(string why) }
+// The clothes in the athletes' own axes, and clear of their skin: what the rods over there had too thin is put right here. kit: a cloth that takes its colour from its corners. Boots and buttons are of leather and metal.
+export WornFile worn_in(Directory d,RelPath file,Felt skin,int kit,int hide,int most){if(let t=dir_read(d,file,120000000)){List<int> n=whole_numbers(t,20000000);if(n.len()<4||n[0]<3||n[1]<1||n[0]>2000000||n[1]>4000000||n.len()<4+n[0]*7+n[1]*3){return WornFile.NothingWorn("That is not a whole suit of clothes.");}
+        Carved f=carved();f.part(OF_CLOTH,kit,0);f.part(OF_CLOTH,hide,0);int nc=n[0];int out_=0;List<int> hard=new List<int>();
+        for(int i=0;i<nc;i+=1){int o=4+i*7;P3 p=p3(n[o+2]*PER_MM/16,n[o+1]*PER_MM/16,-n[o]*PER_MM/16);P3 u=p3(n[o+5],n[o+4],-n[o+3]);int rgb=n[o+6]&0xFFFFFF;hard.push(n[o+6]>>24);
+            skin.feel(p.x,p.y,p.z);if(skin.d<most&&skin.d> -60*PER_MM){p=settled(skin,p,most);out_+=1;}f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(u.x);f.nor.push(u.y);f.nor.push(u.z);f.grain.push((rgb>>16)&255);f.grain.push((rgb>>8)&255);f.grain.push(rgb&255);}
+        for(int i=0;i<n[1];i+=1){int o=4+nc*7+i*3;int a=n[o];int b=n[o+1];int c=n[o+2];if(a<0||b<0||c<0||a>=nc||b>=nc||c>=nc){return WornFile.NothingWorn("That has a corner that is not there.");}f.face_(m_clamp(hard[a],0,1),a,b,c,false);}
+        println($"{out_} of {nc} corners moved out to clear the skin");size_up(f);return WornFile.Worn(f,boot_of(n[2],n[3]));}return WornFile.NothingWorn("There is no such file here. programs/dressmaker.cap writes them.");}
+// The athletes' own shoes, in the colour of what was ordered: a high one below the shaft of a boot, a running shoe for trainers.
+Shoe boot_of(int kind,int rgb){int high=2;int sole=0x14100D;if(kind==3){high=1;sole=0xE0E0DC;}return new Shoe{upper:rgb&0xFFFFFF,sole:sole,trim:((rgb>>1)&0x7F7F7F),kind:high};}
+// How somebody stands at one moment. With a poses.csv, that says, in the form of research/keel-twin/programs/boarding_poses.cap: how many moments, the time between them, 18, who, and their height; then for each moment five numbers that are not used here
+// and the eighteen joints of #1219's people, in millimetres, x backwards, y up, z to the left. Each limb points as it does there and the hips are where they are there. Without one, they stand easy.
+export List<List<int>> moments_in(Directory d){List<List<int>> l=new List<List<int>>();if(let file=validate_path("poses.csv")){if(let t=dir_read(d,file,4000000)){List<int> n=whole_numbers(t,60000);if(n.len()>5&&n[0]>0&&n[0]<=600&&n[2]==18&&n.len()>=5+n[0]*59){for(int i=0;i<n[0];i+=1){List<int> j=new List<int>();for(int k=0;k<54;k+=1){j.push(n[10+i*59+k]);}l.push(j);}}}}return l;}
+export Rig as_they_stand(Physique b,List<List<int>> l,int moment){if(l.len()==0){return rigged(b,standing_easy());}List<int> j=l[m_clamp(moment,0,l.len()-1)];Stance p=posed_as(j);Rig r=put_there(b,p,j);
+    // These people's shoulders are not quite where those joints have them, and a hand has to be on the wheel: so the arms are bent again to take the wrists there, the elbow staying on its own side, and the legs for the ankles.
+    for(int turn_=0;turn_<4;turn_+=1){
+        // First the trunk, leaning whichever way takes the chest to its place: seven tenths of that at the chest and three at the hips.
+        P3 c=chest_now(b,r);P3 m=less(joint_at(j,1),c);int ahead=dot_(m,r.pelvis.z)*57/(450*PER_MM);int aside=dot_(m,r.pelvis.x)*57/(450*PER_MM);p.n[4]=m_clamp(p.n[4]+ahead*3/4,-70,70);p.n[7]=m_clamp(p.n[7]+ahead*5/4,-80,80);p.n[5]=m_clamp(p.n[5]+aside*3/4,-50,50);p.n[8]=m_clamp(p.n[8]+aside*5/4,-60,60);p.n[11]=p.n[8]/3;if(turn_<3){r=put_there(b,p,j);}
+        for(int s=0;s<2;s+=1){P3 e=bent_to(r.upper[s].o,joint_at(j,5+s*3),joint_at(j,4+s*3),r.arm,r.forearm);P3 u=less(e,r.upper[s].o);P3 v=less(joint_at(j,5+s*3),e);p.upper_arm(s,u.x/PER_MM,u.y/PER_MM,u.z/PER_MM);p.forearm(s,v.x/PER_MM,v.y/PER_MM,v.z/PER_MM);
+            e=bent_to(r.thigh[s].o,joint_at(j,11+s*4),joint_at(j,10+s*4),r.leg,r.shank);u=less(e,r.thigh[s].o);v=less(joint_at(j,11+s*4),e);p.thigh(s,u.x/PER_MM,u.y/PER_MM,u.z/PER_MM);p.shin(s,v.x/PER_MM,v.y/PER_MM,v.z/PER_MM);}r=put_there(b,p,j);}
+    return r;}
+P3 chest_now(Physique b,Rig r){Rig f=rigged(b,arms_out());P3 still=p3(0,0,0);P3 a=f.chest.back(chest_joint(dressing(b,r,12700,0,still,still),f));return r.chest.put(a.x,a.y,a.z);}
+Rig put_there(Physique b,Stance p,List<int> j){Rig r=rigged(b,p);Rig f=rigged(b,arms_out());P3 still=p3(0,0,0);Dressing d=dressing(b,r,12700,0,still,still);P3 a=f.pelvis.back(hip_joint(d,f));P3 h=r.pelvis.put(a.x,a.y,a.z);P3 to=joint_at(j,0);r.shift(to.x-h.x,to.y-h.y,to.z-h.z);return r;}
+P3 joint_at(List<int> j,int i){P3 p=joint_there(j,i);return p3(p.x*PER_MM,p.y*PER_MM,p.z*PER_MM);}
+// Where the joint between two bones, a and b long, goes when one end is at `from` and the other at `to`: as near as can be to `near`.
+P3 bent_to(P3 from,P3 to,P3 near,int a,int b){P3 w=less(to,from);int d=m_clamp(whole_root_(dot3_(w,w)),m_abs(a-b)+PER_MM,a+b-PER_MM);P3 z=one_long(w);int along=(a*a-b*b+d*d)/(2*d);int out_=whole_root_(m_max(a*a-along*along,0));P3 m=along_by(from,z,along);P3 n=less(near,from);int k=(n.x*z.x+n.y*z.y+n.z*z.z)>>20;P3 side=one_long(less(near,along_by(from,z,k)));return along_by(m,side,out_);}
+int dot3_(P3 a,P3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+// Somebody in those clothes, before a camera; skin that the cloth hides is not there. 0 if they could not be dressed.
+export int before_camera(Camera_ c,Directory d,int who,int coarse,Rig r,Turnout w){Paints p=c.paints;w.coarse=coarse;Clay q=body_clay(w.b,r);Clay q2=body_clay(w.b,r);Sculptor s2=head_of_(q2,w,r);if(s2.u<1){return 0;}P3 o=r.waist.o;Felt skin=felt(q2,p3(o.x-34000,o.y-40000,o.z-34000),p3(o.x+34000,o.y+34000,o.z+34000),160);
+    List<Carved> l=new List<Carved>();match(worn_in(d,"worn.csv",skin,p.kit(new Strip_{style:0,a:0,b:0,c:0,number:0,cloth:7}),p.kit(new Strip_{style:0,a:0,b:0,c:0,number:0,cloth:8}),200)){case Worn(f,s){l.push(f);w.shoe=s;}case NothingWorn(why){println(why);return 0;}}
+    // Hair is laid out as if there were no hat, which then covers it: told of the hat, it would lie on top.
+    Moulded m=moulded(p,w,r,q,new List<Carved>());bootlaces(m,w.shoe);int stood=photographed(c,m,w,r,q,l).len();return stood;}
+// Laces the colour of the boot, not a sports shoe's white.
+void bootlaces(Moulded m,Shoe s){for(int i=0;i<m.whole.len();i+=1){Carved f=m.whole[i].f;for(int k=0;k<f.parts.len();k+=1){if(f.parts[k].matter==OF_PLAIN&&f.parts[k].which==0xEDEDE8){f.parts[k].which=s.trim;}}}}
