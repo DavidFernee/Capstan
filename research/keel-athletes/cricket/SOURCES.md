@@ -72,3 +72,11 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
   overs (17), which end each batter goes to (18.11, 18.12), no balls (21), wides (22), byes (23), [leg before (36)](https://lords.org/mcc/laws/leg-before-wicket).
 - **Assumed**: the ball's middle has to be between the lines for leg before; nobody bowls more than a fifth of a limited game's overs, which is
   a playing condition and not a Law.
+
+## Bat on ball
+
+- Bats weigh 1.0 to 1.3 kg and take 0.3 to 0.4 kg m2 to turn about the handle's end:
+  [Curtis and others 2021](https://link.springer.com/article/10.1007/s12283-021-00349-y). Here 1.2 kg and 0.35, balanced 480 mm from that end, which is assumed.
+- A ball keeps about half its speed off a rigid wall, in [Kilpatrick's model](https://researchbank.swinburne.edu.au/file/9bbeadaf-d898-48ae-bb3d-d39a9eba857c/1/2016-kilpatrick-improving_the_performance_of_cricket_bats.pdf)
+  at 14 m/s. The same half is used here for a bat, at every place and speed: **assumed**. A real bat also loses some to shaking, more towards the toe.
+- **Assumed**: how much ball and bat rub (0.35), and that the hands add nothing during the blow.
