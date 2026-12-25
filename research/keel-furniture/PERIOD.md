@@ -115,6 +115,8 @@ Soup s = w.soup();                     // as it lies now, for a game; w.now() fo
 
 The piano is 206 pieces, 224 kg, held by 343 pins. Keel's own physics engine, unchanged, works out where every piece goes. `open_piano()` is the same piano whole, with its panels off.
 
+![The same piano with its front panels off: iron frame, strings, hammers and keys](images/open-piano.jpg)
+
 | | What it rests on |
 |---|---|
 | The strings: 219 | An upright of 85 notes by Langer & Co, Berlin, in the Theatre Museum, Moscow: ten single, sixteen pairs, fifty-nine threes |
