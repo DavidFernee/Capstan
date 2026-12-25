@@ -1,0 +1,15 @@
+// Keel medical library: twin/evidence. What was measured and what was worked out are different kinds of thing, and the
+// compiler keeps them apart: a Simulated value cannot be given where an Observed one is wanted, nor the other way, and
+// neither turns into a plain number without saying which it was.
+export enum Unit { MmHg, BeatsPerMinute, MlPerMinute, Ml, Thousandths, BreathsPerMinute, MilliCelsius, MicromolesPerLitre }
+export opaque struct Observed { int held;Unit unit;int second;int doubt;int measured(){return self.held;}int when_(){return self.second;}int give_or_take(){return self.doubt;}Unit in_unit(){return self.unit;} }
+export opaque struct Simulated { int held;Unit unit;int second;int worked_out(){return self.held;}int when_(){return self.second;}Unit in_unit(){return self.unit;} }
+// doubt: how far out the measurement may be. It has to be given; nothing is measured exactly.
+export Observed? observed(int value,Unit unit,int second,int doubt){if(doubt<1||second<0){return none;}return new Observed{held:value,unit:unit,second:second,doubt:doubt};}
+export Simulated simulated(int value,Unit unit,int second){return new Simulated{held:value,unit:unit,second:second};}
+// How a model stands beside a measurement. Too old: the two are not of the same time, within so many seconds.
+export enum Agreement { Within, Above(int by), Below(int by), OtherUnit, TooOld(int seconds) }
+export Agreement beside(Observed o,Simulated s,int fresh){
+    if(o.unit!=s.unit){return Agreement.OtherUnit;}int age=fx_abs(o.second-s.second);if(age>fresh){return Agreement.TooOld(age);}
+    int d=s.held-o.held;if(d>o.doubt){return Agreement.Above(d);}if(d< -o.doubt){return Agreement.Below(-d);}return Agreement.Within;
+}

@@ -1,0 +1,34 @@
+// Keel medical library: human/expression. What the muscles of the face do to its skin.
+// The muscles, their order, their names and their scale are Keel's own, from `research/keel-k7/lib/people/expression.cap`,
+// so that a face set there — by a mood, by its timing, by work or by the sun — can be drawn here without translation.
+// Thirteen pulls of 1024ths. SMILE and SNEER are two each, the left then the right; SMILE goes either way, up for
+// zygomaticus major and down for depressor anguli oris. What is new here is only what they do to the skin of a measured
+// head: the pulls themselves are Keel's.
+//   SMILE   zygomaticus and depressor: a corner of the mouth, left then right     JAW     opens the mouth
+//   BROWS   frontalis: lifts the brows                                            KNIT    corrugator: draws them together
+//   SQUINT  orbicularis oculi: narrows the eyes and lifts the cheeks              PURSE   orbicularis oris: gathers the lips
+//   CLENCH  masseter: stands out at the corner of the jaw                         SNEER   levator labii: lifts a wing of the nose and that side of the upper lip
+//   WIDEN   levator palpebrae: draws up the upper lids, so that white shows       TIGHT   orbicularis oris, its margin: rolls the lips in and presses them
+//   GRIEF   frontalis, its inner part: lifts the brows where they meet
+// Nothing here is a feeling. A smile is the corner of the mouth drawn up and out, which is what that muscle does;
+// whether a face means it is not a thing this library knows. Keel's people/feeling is where that question is answered.
+export const int SMILE=0;export const int JAW=2;export const int BROWS=3;export const int KNIT=4;export const int SQUINT=5;
+export const int PURSE=6;export const int CLENCH=7;export const int SNEER=8;export const int WIDEN=10;export const int TIGHT=11;
+export const int GRIEF=12;export const int FACE_MUSCLES=13;
+export struct Expression { List<int> pull; }
+export Expression rest_(){return new Expression{pull:new List<int>(FACE_MUSCLES,0)};}
+// A face from thirteen numbers, as Keel keeps them. Shorter lists are taken as far as they go, longer ones cut.
+export Expression pulled(List<int> pulls){
+    Expression e=rest_();for(int i=0;i<FACE_MUSCLES&&i<pulls.len();i+=1){e.pull[i]=fx_clamp(pulls[i],-1024,1024);}return e;
+}
+export int pull_(Expression e,int muscle){if(muscle<0||muscle>=FACE_MUSCLES){return 0;}return e.pull[muscle];}
+export void draw_up(Expression e,int muscle,int how){
+    if(muscle<0||muscle>=FACE_MUSCLES){return;}e.pull[muscle]=fx_clamp(e.pull[muscle]+how,-1024,1024);
+}
+// One pull on both sides at once, for the two that have a side.
+export void both_(Expression e,int muscle,int how){draw_up(e,muscle,how);draw_up(e,muscle+1,how);}
+// A few faces worth having by name, made of the same thirteen numbers as any other.
+export Expression smiling(){Expression e=rest_();both_(e,SMILE,620);draw_up(e,SQUINT,380);draw_up(e,BROWS,70);draw_up(e,JAW,90);return e;}
+export Expression speaking(){Expression e=rest_();draw_up(e,JAW,430);draw_up(e,PURSE,180);both_(e,SMILE,120);draw_up(e,BROWS,60);return e;}
+export Expression wincing(){Expression e=rest_();draw_up(e,KNIT,740);draw_up(e,SQUINT,720);both_(e,SMILE,-350);draw_up(e,TIGHT,420);draw_up(e,CLENCH,520);return e;}
+export Expression surprised(){Expression e=rest_();draw_up(e,BROWS,840);draw_up(e,GRIEF,430);draw_up(e,WIDEN,820);draw_up(e,JAW,530);return e;}

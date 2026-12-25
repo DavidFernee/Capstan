@@ -1,0 +1,60 @@
+// Keel medical library: human/plan. What a body is made of, and which figures to measure it against.
+// Not a sex. A sex would be one number standing for several facts that vary on their own: which gonads a body has,
+// which inner ducts, how it is built, and which reference ranges its blood, lungs and kidneys should be read against.
+// Those come apart in intersex bodies, and in anyone after a hysterectomy or an orchiectomy, and in anyone on hormones
+// for long enough. A twin that asks what is there, rather than what someone is, is right for all of them and needs no
+// special case; the two usual bodies are two settings of it among others.
+// Nothing here is a diagnosis or a way of deciding what anybody is. It says what a model of a body holds.
+export enum Gonads { Ovaries, Testes, Streak, Mixed, NoGonads }
+// Which published reference ranges the twins read themselves against. They are the ranges, not a statement about a person.
+export enum Ranges { FemaleRanges, MaleRanges }
+export struct Plan {
+    Gonads gonads;
+    bool uterus;bool tubes;bool prostate;bool seminal;                        // the inner ducts, each on its own
+    Ranges ranges;                                                            // blood volume, haematocrit, lung volumes, filtration, body water
+    int frame;                                                                // the build: 0 the narrower shoulders and wider pelvis, 1000 the other way
+    int chest;                                                                // breast tissue on the chest wall, 0 to 1000
+    int arch;                                                                 // how wide the arch below the pubic bones opens, 0 to 1000
+}
+export Plan female_plan(){return new Plan{gonads:Gonads.Ovaries,uterus:true,tubes:true,prostate:false,seminal:false,ranges:Ranges.FemaleRanges,frame:160,chest:620,arch:800};}
+export Plan male_plan(){return new Plan{gonads:Gonads.Testes,uterus:false,tubes:false,prostate:true,seminal:true,ranges:Ranges.MaleRanges,frame:860,chest:60,arch:180};}
+// One intersex body, as an example that the model needs no special case for it: complete androgen insensitivity, which
+// is 46,XY with testes that have not descended, no uterus or tubes, no prostate, a female-typical build and outside, and
+// female reference ranges for most of what these twins work out. It is one condition among many and stands for none of
+// the others. Written from the general clinical picture, and checked by nobody.
+export Plan unresponsive_plan(){return new Plan{gonads:Gonads.Testes,uterus:false,tubes:false,prostate:false,seminal:false,ranges:Ranges.FemaleRanges,frame:230,chest:560,arch:720};}
+export bool reads_female(Plan p){match(p.ranges){case FemaleRanges{return true;}case MaleRanges{return false;}}}
+// What the twins take from the plan. The figures are the usual textbook ones, by mass where mass is what they turn on.
+export int blood_per_kilo(Plan p){if(reads_female(p)){return 65;}return 75;}             // millilitres of blood a kilogram
+export int packed_cells(Plan p){if(reads_female(p)){return 410;}return 460;}             // thousandths of the blood that is cells
+export int lungs_left_in(Plan p){if(reads_female(p)){return 1900;}return 2400;}          // millilitres still in the lungs after a quiet breath out
+export int filtering(Plan p){if(reads_female(p)){return 1050;}return 1250;}              // millilitres a minute through the kidneys, tenths
+export int water_in(Plan p){if(reads_female(p)){return 500;}return 600;}                 // thousandths of the body that is water
+export int heat_at_rest(Plan p){if(reads_female(p)){return 88;}return 100;}              // hundredths of the usual resting heat
+// Whether a part belongs in this body at all. Anything not named here is in every body.
+export bool holds(Plan p,string part){
+    if(part=="uterus"||part=="cervix"){return p.uterus;}
+    if(part=="left ovary"||part=="right ovary"){return gonad_is(p,Gonads.Ovaries);}
+    if(part=="left fallopian tube"||part=="right fallopian tube"){return p.tubes;}
+    if(part=="prostate"){return p.prostate;}
+    if(part=="left seminal vesicle"||part=="right seminal vesicle"||part=="left vas deferens"||part=="right vas deferens"){return p.seminal;}
+    if(part=="left testis"||part=="right testis"){return gonad_is(p,Gonads.Testes);}
+    return true;
+}
+export bool gonad_is(Plan p,Gonads g){
+    match(p.gonads){
+        case Ovaries{match(g){case Ovaries{return true;}else {return false;}}}
+        case Testes{match(g){case Testes{return true;}else {return false;}}}
+        case Streak{match(g){case Streak{return true;}else {return false;}}}
+        case Mixed{match(g){case Mixed{return true;}case Ovaries{return true;}case Testes{return true;}else {return false;}}}
+        case NoGonads{match(g){case NoGonads{return true;}else {return false;}}}
+    }
+}
+export string plan_said(Plan p){
+    string g="ovaries";if(gonad_is(p,Gonads.Testes)&&!gonad_is(p,Gonads.Mixed)){g="testes";}
+    match(p.gonads){case Streak{g="streak gonads";}case Mixed{g="ovotestes";}case NoGonads{g="no gonads";}else {}}
+    string d="";if(p.uterus){d+=" a uterus,";}if(p.tubes){d+=" tubes,";}if(p.prostate){d+=" a prostate,";}if(p.seminal){d+=" seminal vesicles,";}
+    if(d==""){d=" no inner ducts,";}
+    string r="female";if(!reads_female(p)){r="male";}
+    return $"{g},{d} read against {r} reference ranges";
+}

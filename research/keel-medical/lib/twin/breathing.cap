@@ -1,0 +1,29 @@
+// Keel medical library: twin/breathing. Air in and out, the oxygen and carbon dioxide it leaves in the blood, and the drive
+// to breathe that answers them. A simulation of a healthy grown person; not fitted to anybody, not validated, not for care.
+//
+// Sources and methods. The balance of gas in the lungs, with its constant 863, is the textbook alveolar ventilation equation.
+// The stores of gas (50 ml of carbon dioxide and 5 of oxygen to each mmHg), the strength of the drive (2 litres a minute for
+// each mmHg of carbon dioxide, more when oxygen is low), the dead space and the lung's sizes are round textbook figures.
+// Pressures are 65536ths of a mmHg; flows of gas are millilitres a minute. One step is a second.
+export struct Breathing {
+    int co2;int o2;int moves;int drive;                                       // pressures in the lungs; air that reaches them, ml a minute, and what is asked for
+    int made;int used;int inspired;int air;int gap;                           // carbon dioxide made and oxygen used, ml a minute; oxygen in thousandths of the air; its pressure; what is lost between air and blood
+    int left_in;                                                              // millilitres still in the lungs after a quiet breath out
+    int held;int answers;int fallen;                                          // 1: the breath is held; 1: the drive works; how far saturation has fallen, thousandths
+    int reaching(){if(self.held==1){return 0;}return self.moves;}
+    void second(){
+        int va=self.reaching();int into=self.inspired*(self.air-47)*ONE/1000;
+        self.co2+=(self.made*ONE-va*(self.co2/863))/50/60;self.o2+=(va*((into-self.o2)/863)-self.used*ONE)/5/60;self.o2=fx_max(self.o2,10*ONE);
+        self.fallen=fx_max(975-carried(self.arterial()),0);
+        if(self.answers==1){int want=4315+((self.co2-40*ONE)*2000)/ONE;want=fx_clamp(want,1500,90000);want=want*(1000+self.fallen*9)/1000;self.drive=fx_clamp(want,1500,90000);}
+        self.moves+=(self.drive-self.moves)/20;
+    }
+    int arterial(){int a=self.o2/ONE;return fx_max(a-self.gap*fx_min(a,100)/100,8);}                    // oxygen in the arteries, mmHg
+    int rate(){if(self.held==1){return 0;}return fx_clamp(13+(self.moves-4315)/1400,8,45);} // breaths a minute
+    int tidal(){int r=self.rate();if(r==0){return 0;}return self.moves/r+150;}  // ml a breath, of which 150 only fill the pipes
+    // How much air the lungs hold at a moment, ml: what stays, and the breath on top, in for two fifths of the time.
+    int holds(int thousandth){int t=fx_clamp(thousandth,0,1000);int b=self.tidal();if(t<400){return self.left_in+b*fx_step(t,0,400)/ONE;}return self.left_in+(b*fx_fade((t-400)*ONE/160))/ONE;}
+}
+export Breathing breathing(){return breathing_holding(2400);}
+// Lungs with so many millilitres left in them after a quiet breath out, which is the figure that differs most between bodies.
+export Breathing breathing_holding(int left_in){return new Breathing{left_in:fx_clamp(left_in,800,5000),co2:40*ONE,o2:100*ONE,moves:4315,drive:4315,made:200,used:250,inspired:209,air:760,gap:7,held:0,answers:1,fallen:0};}

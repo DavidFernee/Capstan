@@ -1,0 +1,94 @@
+// Keel medical library: twin/circulation. The heart and the blood going round, as a closed loop of six elastic parts: two
+// ventricles that stiffen and slacken, the arteries and veins of the body, and those of the lungs. Blood moves from part to
+// part and is never made or lost: total() gives the same number to the last bit however long it runs.
+// A simulation of a healthy grown person at rest. Not fitted to anybody, not validated against patients, not for care.
+//
+// Sources and methods.
+//   The way a ventricle stiffens through a beat (a "double Hill" curve): the model of Simaan and others, equation 15 as given
+//     in arXiv:2403.00177, with its time of greatest stiffness 0.2 + 0.15 of the beat, in seconds.
+//   Parts as springs and resistances: lumped models since F. Grodins (1959).
+//   How oxygen sits on haemoglobin: J. Severinghaus (1979), S = 1/(1+23400/(p^3+150p)).
+//   Air in the lungs: the alveolar gas equation, with a respiratory quotient of 0.8.
+// Stiffnesses, resistances and the reflex's strengths are chosen so that a rest comes out as textbooks describe one. They
+// are judged, not measured.
+// Volumes are 65536ths of a millilitre, pressures 65536ths of a millimetre of mercury, and a step is 1/1024 second.
+export const int STEPS=1024;
+const int LV=0;const int ARTERIES=1;const int VEINS=2;const int RV=3;const int LUNG_ARTERIES=4;const int LUNG_VEINS=5;
+export struct Circulation {
+    List<int> v;int slack;                                                    // the blood that stretches each part, and that which only fills them
+    int reflex;                                                               // 1: the body answers a change in pressure; 0: it does not
+    int step;int beat;int at_beat;                                            // steps so far; steps in this beat, and since it began
+    int rate;int tight;int strong;int sense;                                  // beats a minute, and the rest against the usual, all in 65536ths
+    int oxygen_now;int thin;int haemoglobin;int inspired;int air;                                     // grams a litre; oxygen in thousandths of the air; the air's pressure, mmHg. thin: red cells' share against the start, 2 to the 24th being one
+    int top;int low;int sum;int full;int out_;int n;                 // gathered through this beat
+    int systolic;int diastolic;int mean;int stroke;int filled;int lung_top;int lung_now;    // of the last whole beat
+    int total(){int t=self.slack;for(int i=0;i<6;i+=1){t+=self.v[i];}return t;}
+    int spring(int part,int per_mmhg){return self.v[part]*100/per_mmhg;}       // hundredths of a millilitre for each mmHg
+    // Move blood from a part to the next, down the pressure, through a resistance in 65536ths of mmHg second per ml. A valve lets none back.
+    int pass_(int from,int to_,int drop,int against,bool valve){
+        if(valve&&drop<=0){return 0;}int q=((drop<<16)/against)>>10;q=fx_clamp(q,-self.v[to_],self.v[from]);
+        self.v[from]=self.v[from]-q;self.v[to_]=self.v[to_]+q;return q;
+    }
+    void tick(){
+        // How stiff the ventricles are at this moment of the beat.
+        int secs=(self.beat<<16)/STEPS;int peak=13107+((secs*9830)>>16);int t=(((self.at_beat<<16)/STEPS)<<16)/peak;
+        int a=fx_pow((t*10)/7,124518);int b=fx_pow((t*100)/117,1435238);int e=(((101581*((a<<16)/(ONE+a)))>>16)*((ONE<<16)/(ONE+b)))>>16;
+        int left=3932+(((((2*ONE+30000)*e)>>16)*self.strong)>>16);int right=3300+(((((36000)*e)>>16)*self.strong)>>16);
+        int plv=((self.v[LV]>>8)*left)>>8;int prv=((self.v[RV]>>8)*right)>>8;
+        int pa=self.spring(ARTERIES,150);int pv=self.spring(VEINS,9000);int qa=self.spring(LUNG_ARTERIES,420);int qv=self.spring(LUNG_VEINS,1300);
+        int out_now=self.pass_(LV,ARTERIES,plv-pa,900,true);
+        self.pass_all(LUNG_VEINS,LV,qv-plv,550,true);self.pass_all(VEINS,RV,pv-prv,550,true);self.pass_all(RV,LUNG_ARTERIES,prv-qa,420,true);
+        self.pass_all(ARTERIES,VEINS,pa-pv,(66500*self.tight)>>16,false);self.pass_all(LUNG_ARTERIES,LUNG_VEINS,qa-qv,5600,false);
+        self.top=fx_max(self.top,pa);self.low=fx_min(self.low,pa);self.sum+=pa>>6;self.full=fx_max(self.full,self.v[LV]);self.lung_now=fx_max(self.lung_now,qa);self.out_+=out_now;self.n+=1;
+        self.sense+=(pa-self.sense)/1500;
+        if(self.reflex==1&&self.step%64==0){self.answer();}
+        self.step+=1;self.at_beat+=1;if(self.at_beat>=self.beat){self.next_beat();}
+    }
+    void pass_all(int from,int to_,int drop,int against,bool valve){if(self.pass_(from,to_,drop,against,valve)==0){return;}}
+    // The body's quick answer to low pressure: a faster and stronger heart, tighter small arteries, and veins that give up some of what they hold.
+    void answer(){
+        int err=fx_clamp(93*ONE-self.sense,-40*ONE,40*ONE);
+        self.rate+=((70*ONE+err*28/10)-self.rate)/32;self.tight+=(ONE+err/62-self.tight)/96;self.strong+=(ONE+err/80-self.strong)/96;
+        int want=3950*ONE-err*34;int give=(self.slack-want)/320;give=fx_clamp(give,-self.v[VEINS]/2,self.slack/2);self.slack-=give;self.v[VEINS]=self.v[VEINS]+give;
+    }
+    void next_beat(){
+        self.systolic=self.top;self.diastolic=self.low;self.mean=(self.sum/self.n)<<6;self.stroke=self.out_;self.filled=self.full;self.lung_top=self.lung_now;
+        self.top=0;self.low=1<<40;self.sum=0;self.full=0;self.out_=0;self.n=0;self.lung_now=0;self.at_beat=0;self.beat=fx_clamp(60*STEPS*ONE/self.rate,300,2048);
+    }
+    void live(int seconds){for(int i=0;i<seconds*STEPS;i+=1){self.tick();}}
+    // Blood lost, in millilitres, from the veins. false, and none is lost, if there is not that much there to lose.
+    bool bleed(int ml){int q=ml*ONE;if(ml<0||q>self.slack/2){return false;}self.slack-=q;return true;}
+    // Fluid gained, or lost below nothing, without red cells: the blood is thinned or thickened by it.
+    void take_up(int q){int t=self.total();int g=fx_max(q,-self.slack/4);self.slack+=g;self.thin=(self.thin*(t/64))/((t+g)/64);}
+    int grams(){return (self.haemoglobin*(self.thin>>8))>>16;}
+    // What the lungs put into the blood: the pressure of oxygen in the arteries, mmHg. The gap between air and blood is taken as 8.
+    // With lungs of its own (twin/breathing) it is what they say.
+    int oxygen(){if(self.oxygen_now>0){return self.oxygen_now;}return fx_max(self.inspired*(self.air-47)/1000-50-8,15);}
+    int now_(){return self.step/STEPS;}
+    int per_minute(){return ((self.stroke>>8)*(self.rate>>8))>>16;}            // millilitres
+    Simulated heart_rate(){return simulated((self.rate+32768)>>16,Unit.BeatsPerMinute,self.now_());}
+    Simulated upper(){return simulated((self.systolic+32768)>>16,Unit.MmHg,self.now_());}
+    Simulated lower(){return simulated((self.diastolic+32768)>>16,Unit.MmHg,self.now_());}
+    Simulated mean_pressure(){return simulated((self.mean+32768)>>16,Unit.MmHg,self.now_());}
+    Simulated output(){return simulated(self.per_minute(),Unit.MlPerMinute,self.now_());}
+    Simulated saturation(){return simulated(carried(self.oxygen()),Unit.Thousandths,self.now_());}
+    // The blood in the skin, for tissue/optics. Half way along a small vessel it has given up half of what the body takes; and
+    // when the small arteries tighten there is less of it there.
+    Blood in_the_skin(){
+        int full_=carried(self.oxygen());int each=134*self.grams()*full_/100/1000;       // ml of oxygen in a litre of blood, each gram holding 1.34
+        int spent=fx_min(250*1000*1000/fx_max(self.per_minute()*fx_max(each,1),1)*full_/1000,full_);
+        Blood b=healthy_blood();b.haemoglobin=self.grams();b.saturation=fx_max(full_-spent/2,0);int less=(ONE<<16)/self.tight;b.fill=fx_clamp(((((less*less)>>16)*less)>>16)*1000/ONE,80,2500);return b;
+    }
+}
+// How much of the haemoglobin holds oxygen, in thousandths, at a pressure in mmHg.
+export int carried(int p){int x=p*p*p+150*p;return x*1000/(x+23400);}
+export Circulation at_rest(){return at_rest_holding(5000,150);}
+// A circulation holding so many millilitres of blood, with so many grams of haemoglobin in each litre. The parts keep
+// the shares they have at rest, and what is left over sits slack in the veins, which is where a body keeps it.
+export Circulation at_rest_holding(int millilitres,int haemoglobin){
+    int ml=fx_clamp(millilitres,1500,12000);int share=ml*ONE/5000;
+    Circulation c=new Circulation{v:new List<int>(6,0),slack:0,reflex:1,step:0,beat:877,at_beat:0,rate:70*ONE,tight:ONE,strong:ONE,sense:93*ONE,oxygen_now:0,thin:1<<24,haemoglobin:fx_clamp(haemoglobin,20,220),inspired:209,air:760,
+        top:0,low:1<<40,sum:0,full:0,out_:0,n:0,systolic:0,diastolic:0,mean:0,stroke:0,filled:0,lung_top:0,lung_now:0};
+    c.slack=3950*share;                                                       // share carries the 65536ths, so these are millilitres of it
+    c.v[LV]=120*share;c.v[ARTERIES]=130*share;c.v[VEINS]=480*share;c.v[RV]=130*share;c.v[LUNG_ARTERIES]=70*share;c.v[LUNG_VEINS]=120*share;return c;
+}
