@@ -1,0 +1,38 @@
+// Checks on people going somewhere on their feet, against what was measured on runners, players and jumpers. The papers are in training/MOVES.md.
+struct Marks { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}void near(int v,int lo,int hi,string what){self.that(v>=lo&&v<=hi,$"{what}: {v}, wanted {lo} to {hi}");}}
+struct Seen { int knee;int stand;int fore;int back;int slid;int low;int high;int deep;int down;int step;int hit; }
+P3 sole_end_(Physique b,Rig r,int s,int toe){int h=b.tall*PER_MM;int z=-h*152/1000*26/100;if(toe==1){z=h*152/1000*70/100;}return r.foot[s].put(0,-h*46/1000,z);}
+int bent_at_(Stance p,int s){return angle_of(p.w(s,4),p.w(s,5));}
+// Everything that is measured of a movement, by going through it every hundredth of a second. knee: the most a lifted leg bends; stand: the most a leg bends that is carrying them; fore, back: how far a thigh swings; slid: how far a planted foot
+// moves in 0.01 s, tenths of a mm; low: how far below ground anything goes, mm; deep, high: the hips; down: the first foot's time on the ground, ms; step: until the other lands; hit: how bent the knee is as a foot lands
+Seen seen(Physique b,Movement m){Played g=played(b,m);Seen v=new Seen{knee:0,stand:0,fore:-90,back:90,slid:0,low:0,high:0,deep:99999,down:0,step:0,hit:0};P3 was=p3(0,0,0);int key=-1;int first=m.on_at(0);
+    for(int t=0;t<m.lasts();t+=10){Stance p=g.at(b,t);Rig r=boned(b,p);P3 h=g.hip_at(t);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);v.high=m_max(v.high,h.y/PER_MM);v.deep=m_min(v.deep,h.y/PER_MM);int on=m.on_at(t);if(on!=first&&v.down==0){v.down=t;}if(on<2&&on!=first&&v.step==0){v.step=t;v.hit=bent_at_(p,on);}
+        for(int s=0;s<2;s+=1){int k=bent_at_(p,s);int a=angle_of(p.w(s,4),p3(0,-WHOLE,0));if(p.w(s,4).z<0){a=0-a;}v.fore=m_max(v.fore,a);v.back=m_min(v.back,a);P3 e0=sole_end_(b,r,s,0);P3 e1=sole_end_(b,r,s,1);v.low=m_max(v.low,0-m_min(e0.y,e1.y)/PER_MM);if(on==s||on==BOTH_FEET){v.stand=m_max(v.stand,k);}else{v.knee=m_max(v.knee,k);}}
+        if(on<2){int e=0;if(sole_end_(b,r,on,1).y<sole_end_(b,r,on,0).y){e=1;}P3 q=sole_end_(b,r,on,e);if(key==on*2+e){v.slid=m_max(v.slid,far_apart(q,was)*10/PER_MM);}key=on*2+e;was=q;}else{key=-1;}}
+    return v;}
+int main(){Marks t=new Marks{good:0,bad:0};
+    // ---- a steady run, at the speeds that were measured
+    for(int w=0;w<2;w+=1){Physique b=adult_of(Grown.Man,1800,78,25).trained(700);string who="a man";if(w==1){b=adult_of(Grown.Woman,1660,60,24).trained(700);who="a woman";}
+        List<int> k=new List<int>();k.push(2500);k.push(3500);k.push(5200);k.push(7000);k.push(9000);List<int> down=new List<int>();down.push(285);down.push(243);down.push(188);down.push(145);down.push(118);List<int> each=new List<int>();each.push(371);each.push(374);each.push(340);each.push(286);each.push(229);
+        for(int i=0;i<k.len();i+=1){Movement m=run_at(b,k[i]);Seen v=seen(b,m);string what=$"{who} running at {k[i]/1000}.{k[i]%1000/100} m/s";
+            t.near(v.down,down[i]-12,down[i]+12,what+": each foot is down, ms");t.near(v.step,each[i]-12,each[i]+12,what+": from one landing to the next, ms");
+            t.near(v.hit,8,42,what+": the knee as a foot lands, degrees");t.near(v.stand,30,60,what+": the most the standing knee gives, degrees");
+            int most=94;if(k[i]==3500){most=109;}if(k[i]>4000){most=121;}t.near(v.knee,most-6,most+8,what+": the most the swinging knee folds, degrees");
+            t.that(v.slid<=25,$"{what}: a planted foot moves {v.slid/10}.{v.slid%10} mm in a hundredth of a second at most");t.that(v.low<=5,$"{what}: nothing goes more than {v.low} mm into the ground");
+            Played g=played(b,m);int go=(g.hip_at(stride_ms(k[i])).z-g.hip_at(0).z)/PER_MM*1000/stride_ms(k[i]);t.near(go,k[i]-30,k[i]+30,what+": how fast they go over the ground, mm a second");
+            // The end of one stride is the start of the next.
+            Stance a=g.at(b,0);Stance c=g.at(b,stride_ms(k[i]));int far=0;for(int s=0;s<2;s+=1){for(int q=0;q<7;q+=1){if(q!=3){far=m_max(far,angle_of(a.w(s,q),c.w(s,q)));}}}t.that(far<=2,$"{what}: a stride ends within {far} degrees of where it began");}
+        Seen slow=seen(b,run_at(b,3500));Seen fast=seen(b,run_at(b,9000));t.near(fast.fore,60,72,who+" at full speed: the thigh swings forward, degrees");t.near(fast.back,-48,-28,who+" at full speed: and back");t.that(fast.fore>slow.fore&&fast.back<slow.back,who+": the legs swing further at a sprint than at an easy run");}
+    // ---- stopping, turning, setting off
+    Physique b=adult_of(Grown.Man,1800,78,25).trained(700);Goer s=goer(b,7000);for(int i=6;i>0;i-=1){s.step(7000*i/7,0);}s.stops(900);Movement stop=s.moves("stopping");Seen v=seen(b,stop);Played g=played(b,stop);
+    t.near(v.stand,75,100,"stopping from 7 m/s: the most the braking knee gives, degrees (93 measured)");t.that(v.slid<=30&&v.low<=5,$"stopping: a planted foot moves {v.slid/10}.{v.slid%10} mm in a hundredth of a second at most, and nothing sinks more than {v.low} mm");
+    int last=0;for(int ms=0;ms<stop.lasts();ms+=10){if(far_apart(g.hip_at(ms),g.hip_at(ms+10))>10*PER_MM){last=ms;}}t.near(last,1500,2300,"stopping from 7 m/s: until they are all but still, ms (1970 measured)");t.near((g.hip_at(last).z-g.hip_at(0).z)/PER_MM,5800,8200,"stopping from 7 m/s: how far it takes, mm (6870 measured)");
+    Stance end_=g.at(b,stop.lasts()-10);Rig r=boned(b,end_);P3 c=centre_of(r);int z0=m_min(sole_end_(b,r,0,0).z,sole_end_(b,r,1,0).z);int z1=m_max(sole_end_(b,r,0,1).z,sole_end_(b,r,1,1).z);t.that(c.z>z0&&c.z<z1,"having stopped, they stand with their weight over their feet");
+    Goer u=goer(b,4600);u.step(4600,0);u.steps(200,3800,10,200,0);u.steps(2300,1600,50,300,20);u.steps(3300,400,80,0,10);u.steps(3700,0,90,0,0);Movement turn=u.moves("turning");v=seen(b,turn);t.that(v.slid<=50&&v.low<=5,$"turning a corner: a planted foot moves {v.slid/10}.{v.slid%10} mm in a hundredth of a second at most, and nothing sinks more than {v.low} mm");
+    int tip=0;for(int ms=0;ms<turn.lasts();ms+=10){Rig q=boned(b,played_at_(b,turn,ms));tip=m_max(tip,90-angle_of(p3(0,-WHOLE,0),q.chest.x));}t.near(tip,12,30,"turning a corner: the chest tips into the turn, degrees (15 to 27 measured)");
+    Goer f=goer(b,0);f.sets_off(1500,0,200);f.step(2800,0);f.step(3900,0);f.step(4800,0);f.step(5500,0);f.step(6100,0);Movement start=f.moves("setting off");v=seen(b,start);t.that(v.slid<=30&&v.low<=5,$"setting off: a planted foot moves {v.slid/10}.{v.slid%10} mm in a hundredth of a second at most, and nothing sinks more than {v.low} mm");
+    // ---- a jump
+    Movement up=jump_up(b,400,100);v=seen(b,up);g=played(b,up);int off=0;int on=0;for(int ms=0;ms<up.lasts();ms+=10){if(up.on_at(ms)==IN_AIR){if(off==0){off=ms;}on=ms+10;}}t.near(on-off,550,590,"a jump of 0.4 m: time in the air, ms (571 by the earth's pull)");t.near(v.stand,90,112,"a jump: the most the knees bend, degrees");t.that(v.slid<=30&&v.low<=5,$"a jump: a planted foot moves {v.slid/10}.{v.slid%10} mm at most, and nothing sinks more than {v.low} mm");
+    int give=0;for(int ms=on;ms<up.lasts();ms+=10){give=m_max(give,bent_at_(g.at(b,ms),0));}t.near(give,69,82,"landing: the most the knees give, degrees (69 to 80 measured)");t.near(bent_at_(g.at(b,on),0),15,28,"landing: how bent the knees are as the toes touch, degrees (19 to 22 measured)");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
+Stance played_at_(Physique b,Movement m,int ms){return m.posed(ms);}

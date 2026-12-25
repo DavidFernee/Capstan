@@ -1,0 +1,39 @@
+# Every move, checked against what has been measured
+
+One list of what Keel's athletes do, what each move was checked against, and what has not been checked yet. A move is **checked** when a program holds it to published figures and fails if it drifts. Everything else was written by eye.
+
+| Move | State | Where | Held to |
+|---|---|---|---|
+| Running, 2.5 to 9 m/s | checked | `run_at`, `lib/gait.cap` | time on the ground, time of a step, knee and thigh angles, speed |
+| Sprinting, to 10.6 m/s | checked to 9 m/s | `run_at` | the same; above 9 m/s only the timing is measured |
+| Setting off from a stand | feet and ground checked; timing by eye | `sets_off` | no figures found yet for the first steps of a field player |
+| Stopping hard | checked | `stops` | time, distance, how far the braking knee gives |
+| Turning a corner, 90 degrees | partly | `steps` | how far the chest tips, how long the feet are down; the standing knee bends about 90 degrees where 63 was measured |
+| Jump off both feet, and landing | checked | `jump_up` | time down and up, time in the air, knee at landing and at its deepest |
+| Golf, baseball and hockey strokes | grip, stance and speed checked | `holding/` | see `holding/README.md` |
+| Drop punt, handball, mark | by eye | `lib/sports.cap` | |
+| Shot at goal, header | by eye | `lib/sports.cap` | |
+| Fast bowling, cover drive | by eye here; the cricket library has its own | `lib/sports.cap` | |
+| Serve, forehand | by eye here; the tennis library has its own | `lib/sports.cap` | |
+| Netball shot, spin pass, jump shot, spike | by eye | `lib/sports.cap` | |
+| Walking, jogging backwards, shuffling sideways, getting up | not made here yet | | |
+
+Next, in this order: the drop punt and the shot at goal (their run-ups first), the running mark and the header, throwing and bowling, then the netball shot and passes.
+
+## Where the figures come from
+
+Found through PubMed unless it says otherwise, and read in full unless marked.
+
+| What | Taken from |
+|---|---|
+| Running at 3.5, 5.2, 7.0 and 9.0 m/s: 1.31, 1.47, 1.75 and 2.18 strides a second; each foot down 0.243, 0.188, 0.145 and 0.118 s; which muscles pull, and how hard | [Dorn 2012](https://doi.org/10.1242/jeb.064527), nine runners. A [correction](https://doi.org/10.1242/jeb.075051) to it was published, which we have not read |
+| Running at 2.5, 3.5 and 4.5 m/s: strides, how far apart the feet land, and the angles of hip, knee and ankle | [Fukuchi 2017](https://doi.org/10.7717/peerj.3298), 28 runners |
+| Elite sprinters: men 10.6 m/s with each foot down 0.090 s, women 9.6 m/s and 0.095 s | [Murphy 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8580521), 38 sprinters |
+| Thigh 34 degrees back to 64 forward at top speed in team players; how far in front the foot lands | [Clark 2025](https://doi.org/10.3389/fspor.2025.1535798), found on the web |
+| How far somebody travels while a foot is down hardly changes with speed: about 0.97 m | [Clark 2020](https://doi.org/10.1242/bio.053546), 40 people |
+| Stopping from 7.05 m/s: 1.97 s, 6.87 m, about seven steps; the first braking knee bends to 93 degrees | [Lin 2025](https://doi.org/10.1002/ejsc.70014), 32 men |
+| Turning through 90 degrees: 4.6 m/s in, 3.3 out; the last foot down 0.31 s and planted 0.31 m to the side; the trunk tips 15 to 27 degrees | [Dos'Santos 2021](https://doi.org/10.1007/s40279-021-01448-3), 61 men |
+| Landing from their own jump: knee 19 to 22 degrees as the toes touch, 69 to 80 at the deepest | [Mancini 2022](https://doi.org/10.1016/j.smhs.2022.07.003), eight women |
+| A standing jump: down for 0.53 to 0.58 s, up for 0.36 to 0.37 | [Seki 2023](https://doi.org/10.5114/jhk/159285), twelve men |
+
+**Not measured, and by eye:** how the arms swing and how far the elbows bend; how much the chest turns against the hips; the thigh and knee at speeds between the ones above; how the toes point in the air.
