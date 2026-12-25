@@ -190,6 +190,10 @@ make_ cupping_checks $MORE $PROOF "$N/programs/cupping_checks.cap"
 "$N/build/cupping_checks" || bad=1
 short=$(bytes cupping_checks short); long=$(bytes cupping_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a plank that cups, 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ drying_checks $MORE $PROOF "$N/programs/drying_checks.cap"
+"$N/build/drying_checks" || bad=1
+short=$(bytes drying_checks short); long=$(bytes drying_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a plank that splits as it dries, 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

@@ -1591,12 +1591,52 @@ The clamp of stage 4zg took each timber's damp as one figure, which moved as fas
 | Under water, the air of the hold inside | 14 to 18.5 | 3.9 to 5.1 mm | 18 to 29 MPa |
 
 - **Below the waterline a plank always wants to curl its edges inwards,** and its bolts hold it.
-- **The last column is a ceiling, and under water far too high.** Jarrah pulled across the grain bears about 6.7 MPa, by its weight. Planks do not all split from inside, so the wood must give over the months; how much is not known here, and `face_pulls` should be used only for quick changes.
+- **The last column is a ceiling, and under water far too high.** Jarrah pulled across the grain bears about 6.7 MPa, by its weight. Planks do not all split from inside, so the wood must give over the months; `face_pulls` should be used only for quick changes. Stage 4zu has the giving.
 - **Green jarrah put straight into dry air** is pulled past what it bears for half a year by that ceiling. That is why thick jarrah is dried slowly.
 - **ASSUMED:** the plank is as stiff all through; nothing holds it when it bows; its width shrinks along the rays, 5% to 12% moisture. Sawn the other way it would bow half as much again.
 - **Left out:** the bow that comes from the rings' own curve as a board first dries; creep; splits once made.
 - **Never compared with a measured bow.** Three studies of cupping boards were found, but none gave its figures in the text that could be read.
 - **Not for deciding anything about a real ship.**
+
+## Stage 4zu: planks that split as they dry (`lib/drying.cap`)
+
+The face of a drying plank wants to shrink before its middle does, and is pulled until it splits. Stage 4zt could say only how hard it would be pulled if wood never gave, which came to several times what it bears. A `Drying` lets it give: timber that is loaded while its moisture changes stretches for good, [measured in a eucalypt](https://bioresources.cnr.ncsu.edu/wp-content/uploads/2016/08/BioRes_11_4_8277_Perez_SSA_Perpendicular_Mechanosorptive_Strains_Desorption_Eucalyptus_Boards_9480.pdf), shining gum, three times as much round the rings as along the rays. A layer splits once it has been stretched 2% beyond what its own damp accounts for, the rule of [Queensland's drying project](https://era.dpi.qld.gov.au/id/eprint/3139/1/PN01.1302_Improved_drying_schedules_2005.pdf).
+
+**Green jarrah, 50 mm thick,** by how damp the air keeps its faces:
+
+| Faces kept at | Backsawn: most its face is pulled, MPa | Splits, mm deep, on day | Quarter sawn: most pulled | Splits, on day |
+|---|---|---|---|---|
+| 24% | 4.4 | no | 6.3 | no |
+| 22% | 5.0 | no, but only just | 7.6 | no |
+| 20% | 5.4 | 4, day 6 | 8.8 | no |
+| 18% | 5.2 | 4, day 4 | 9.7 | no, but only just |
+| 16% | 4.7 | 8, day 3 | 10.4 | 4, day 7 |
+| 14% | 5.1 | 8, day 3 | 10.3 | 4, day 5 |
+| 12% | 3.8 | 8, day 2 | 9.9 | 4, day 4 |
+
+**A seasoned jarrah plank in the hull,** made at 18%, ten years in Melbourne. Splits, mm deep:
+
+| | Backsawn: outside, inside | Quarter sawn |
+|---|---|---|
+| Above water, painted, or bare to the rain | none | none |
+| Under water, the inside in the open air | none, 12 | none, 4 |
+| The same, hauled out in hot dry weather for two months every five years, its outside at 9% | 8, 12 | 4, 8 |
+
+- **It splits in the first week or not at all.** After some weeks the face has stretched for good, and is pressed by the wood behind it: from then on it is the middle that is pulled apart, for a year and more.
+- **Backsawn boards split first,** though they are pulled less, for they shrink more. [Western Australian drying trials](https://library.dbca.wa.gov.au/static/Journals/080064/080064-20.pdf) name backsawn faces too.
+- **Damp air at the start is what saves them:** 22% for backsawn jarrah and 18 for quarter sawn.
+- **Hauling out for long in hot weather splits a planked bottom from outside.** Keep it wet or shaded.
+- **A dried plank stays wider than small pieces would,** by 0.7% of its width, because its face was stretched.
+
+**Checks.** The same layers were worked separately in Python, day by day. For a drying eucalypt 25 mm thick [others' own working](https://bioresources.cnr.ncsu.edu/resources/simulation-of-drying-stresses-in-eucalyptus-nitens-wood/) had its face pulled by 6.5 MPa at first and then pressed by 9, and its middle pressed by 4.5 and then pulled by 3.5; this method, with jarrah's stiffness and shrinkage and a guessed speed, no splitting allowed, has 6.5, 14, 6 and 4.5. So the start agrees and the end is too strong.
+
+- **ASSUMED:** jarrah gives as shining gum sapwood did, wetting or drying; the 2% for both ways of sawing; that the paper's moisture is a share and not a per cent, which it does not say; a face as dry as the air calls for from the first day, which is hard on thin boards; the plank held flat.
+- **Whether it splits is a near thing in most rows,** so take the order of them and not the days. Depths go by twelfths of the thickness, and may be too small, for what a split does to the wood ahead of it is left out.
+- **The inside of a real hull is damper than the open air,** so the inside splits under water are likely to be too many.
+- **Left out:** how many splits and how long; end splits, which are usually worst; collapse; heat; round spars.
+- **Never compared with measured splits.**
+- **Read in summaries and search extracts,** not in the papers.
+- **Not for deciding how to season timber for, or haul out, a real ship.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
