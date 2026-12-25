@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>First Solo: Avalon</title>
+<meta name="claude:search" content="A small flight simulator in the browser. The player sits in the cockpit of a turboprop trainer, takes off from Avalon in Victoria, flies through rings round the You Yangs, returns over the bay and lands for a score. Played with keys, a touch screen or a gamepad, with help or full control, or watched.">
+<style>
+  :root { --ink: #F4F1E8; --hot: #FF8A2A; --deep: #0D1A24; --line: rgba(244, 241, 232, .28); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--deep); color: var(--ink); font: 500 16px/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  #said { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: min(92vw, 620px); padding: 9px 18px; background: rgba(13, 26, 36, .74); border-radius: 6px; text-align: center; font-size: clamp(15px, 1.5vw, 19px); }
+  #said b { color: var(--hot); font-weight: 700; }
+  #tally { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); font-variant-numeric: tabular-nums; font-size: 15px; text-shadow: 0 1px 3px #000A; }
+  #tally strong { display: block; font-size: 26px; line-height: 1.1; }
+  #corner { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 6px; }
+  .small { padding: 8px 13px; min-height: 40px; background: rgba(13, 26, 36, .62); border-radius: 6px; font-size: 14px; }
+  .small:hover { background: rgba(13, 26, 36, .85); }
+  .card { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; gap: 18px; padding: 24px max(24px, 8vw); background: linear-gradient(90deg, rgba(9, 19, 27, .93) 0, rgba(9, 19, 27, .72) 46%, rgba(9, 19, 27, .05) 82%); overflow: auto; }
+  h1 { font-size: clamp(40px, 7vw, 88px); line-height: .95; font-weight: 800; letter-spacing: -.03em; }
+  h1 span { display: block; color: var(--hot); }
+  .card p { max-width: 46ch; }
+  .go { display: flex; flex-wrap: wrap; gap: 10px; }
+  .go button { padding: 13px 22px; min-height: 48px; border: 1.5px solid var(--line); border-radius: 6px; font-weight: 650; }
+  .go button:first-child { background: var(--hot); border-color: var(--hot); color: #1C0D02; }
+  [inert] { opacity: .45; } .go button:hover { border-color: var(--ink); }
+  .keys { display: grid; grid-template-columns: repeat(2, auto); gap: 5px 26px; font-size: 14.5px; }
+  .keys div { display: flex; gap: 10px; align-items: baseline; } .keys kbd { min-width: 7.2em; font: 650 13.5px/1.4 ui-monospace, Menlo, Consolas, monospace; color: var(--hot); }
+  .card small { max-width: 62ch; font-size: 12.5px; line-height: 1.5; opacity: .72; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; } td { padding: 5px 26px 5px 0; border-bottom: 1px solid var(--line); } td:last-child { text-align: right; padding-right: 0; font-weight: 700; }
+  #touch { position: fixed; inset: 0; pointer-events: none; } #touch > * { pointer-events: auto; touch-action: none; position: absolute; }
+  #stick { right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); width: 148px; height: 148px; border-radius: 50%; border: 2px solid var(--line); background: rgba(13, 26, 36, .35); } #knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px; border-radius: 50%; background: rgba(244, 241, 232, .75); }
+  #power { left: max(20px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); width: 62px; height: 178px; border-radius: 8px; border: 2px solid var(--line); background: rgba(13, 26, 36, .35); } #power i { position: absolute; left: 5px; right: 5px; bottom: 5px; border-radius: 4px; background: var(--hot); opacity: .85; } #power span { position: absolute; top: 5px; width: 100%; text-align: center; font-size: 12px; font-style: normal; }
+  #taps { left: calc(max(20px, env(safe-area-inset-left)) + 76px); bottom: max(20px, env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+  @media (max-width: 620px) { .card { background: rgba(9, 19, 27, .78); } .keys { grid-template-columns: auto; } #said { top: 64px; } }
+  @media (max-height: 480px) { .card { gap: 10px; padding-top: 14px; padding-bottom: 14px; align-content: start; } h1 { font-size: 38px; } h1 span { display: inline; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="The view from the cockpit"></canvas>
+<div id="tally" hidden><strong id="points">0</strong><span id="gates"></span></div>
+<div id="said" role="status" hidden></div>
+<div id="corner" hidden><button class="small" id="eye">View</button><button class="small" id="hush">Sound</button><button class="small" id="stop">Pause</button></div>
+<div id="touch" hidden><div id="power"><i></i><span>POWER</span></div><div id="taps"><button class="small" id="legs">Wheels</button><button class="small" id="flap">Flaps</button><button class="small" id="hold">Brake</button></div><div id="stick"><div id="knob"></div></div></div>
+<section class="card" id="start">
+  <h1>First Solo <span>Avalon</span></h1>
+  <p id="wait">Getting the aircraft ready…</p>
+  <p id="intro">Take off from Avalon, fly the gates round the You Yangs, come home over the bay and land. About eight minutes.</p>
+  <div class="go" id="go" inert><button data-mode="1">Fly with help</button><button data-mode="0">Full control</button><button data-mode="2">Watch a flight</button></div>
+  <div class="keys" id="keys">
+    <div><kbd>↓ ↑ or S W</kbd>climb, dive</div><div><kbd>← → or A D</kbd>turn</div><div><kbd>R F</kbd>power up, down</div><div><kbd>Q E</kbd>rudder</div><div><kbd>G</kbd>wheels</div><div><kbd>V</kbd>flaps</div><div><kbd>B</kbd>brakes</div><div><kbd>C</kbd>view</div><div><kbd>drag</kbd>look round</div><div><kbd>P</kbd>pause</div>
+  </div>
+  <small>A game, and nothing in it is for training. The aircraft's size and its screens follow what its maker has published; how it flies, what the screens say and the rest of the cockpit are made up. No defence force or manufacturer made or approved it. Map &copy; OpenStreetMap contributors (ODbL).</small>
+</section>
+<section class="card" id="end" hidden><h1 id="verdict"></h1><p id="why"></p><table id="sums"></table><div class="go"><button id="again">Fly again</button><button id="menu">Menu</button></div></section>
+<script src="draw.js"></script>
+<script src="play.js"></script>
+</body>
+</html>

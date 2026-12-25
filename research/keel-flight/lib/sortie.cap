@@ -38,9 +38,13 @@ export struct Sortie { Flying f;Pilot p;Hands h;int mode;int stage;int gate;int 
         int high=f.height(land)-qn(138,100);if(f.touching>0||f.air<q_int(38)){h.push=q_clamp(a.push+a.roll-q_to(f.yawing,1500),-1000,1000);h.roll=0;if(a.pull>0){h.pull=q_clamp(q_to(q_mul(qn(15,100)-f.nose_up(),q_int(5)),1000),-300,700)*a.pull/1000;}if(a.throttle<80&&self.stage!=READY){h.brake=q_max(a.brake,600);h.pull=0;}return h;}
         int most=qn(105,100);if(high<q_int(30)){most=qn(35,100)+q_mul(q_max(high,0),qn(23,1000));}
         int lean=most*q_clamp(a.roll,-1000,1000)/1000;h.roll=q_clamp(q_to(q_mul(lean-f.bank(),qn(13,10)),1000),-700,700);
-        int up=q_mul(f.air,qn(34,100))*q_clamp(a.pull,-1000,1000)/1000;if(f.gear>=Q_ONE*9/10){up=q_max(up,-qn(6,10)-q_mul(q_max(high,0),qn(20,100)));}
+        // Too slow for comfort, and not yet over the runway: she adds power for herself, and will not be pulled up.
+        int slowest=q_int(66)-q_mul(q_int(13),f.flaps);int short_=slowest-f.shown_speed();if(short_>0&&high>q_int(9)){h.throttle=q_max(h.throttle,q_min(q_to(short_,1)*140+300,1000));}
+        int up=q_mul(f.air,qn(34,100))*q_clamp(a.pull,-1000,1000)/1000;if(short_>0){up=q_min(up,q_max(q_int(2)-short_,-q_int(3)));}if(f.gear>=Q_ONE*9/10){up=q_max(up,-qn(6,10)-q_mul(q_max(high,0),qn(20,100)));}
         // More weight is wanted in a turn, or she would sink through it.
-        int turn=q_div(Q_ONE,q_max(f.up.y,qn(35,100)))-f.up.y;h.pull=q_clamp(q_to(q_mul(q_clamp(up-f.speed.y,-q_int(14),q_int(14)),qn(4,100)),1000)+q_to(turn,140),-450,650);return h;}
+        int turn=q_div(Q_ONE,q_max(f.up.y,qn(35,100)))-f.up.y;h.pull=q_clamp(q_to(q_mul(q_clamp(up-f.speed.y,-q_int(14),q_int(14)),qn(4,100)),1000)+q_to(turn,140),-450,650);
+        // Nor may she be asked for more than the wing can give at this speed.
+        int r=q_div(f.shown_speed(),q_int(50)-q_mul(q_int(6),f.flaps));int most_=q_to(q_div(q_mul3(qn(82,100),r,r)-f.up.y,q_int(8)-f.up.y),1000);h.pull=q_min(h.pull,q_max(most_,0));return h;}
     // How it is done.
     Hands shown_(Land land){
         Flying f=self.f;Hands h=hands_off();
@@ -54,7 +58,7 @@ export struct Sortie { Flying f;Pilot p;Hands h;int mode;int stage;int gate;int 
     int advice(){Flying f=self.f;if(self.over()){return 0;}int fast=f.shown_speed();
         if(self.stage==READY){if(self.h.throttle<700&&f.air<q_int(20)){return 1;}if(fast<q_int(46)){return 2;}return 3;}
         if(f.stalled){return 4;}if(self.stage==OUTWARD){if(f.gear>0&&f.place.y>q_int(20)&&self.gate<self.count()-1&&self.h.wheels){return 5;}if(self.h.flaps>0&&self.gate<self.count()-1&&fast>q_int(60)){return 6;}if(self.gate==self.count()-1){if(!self.h.wheels){return 8;}if(self.h.flaps<500){return 9;}}return 7;}
-        if(!self.h.wheels){return 8;}if(self.h.flaps<500){return 9;}if(f.touching>0){return 12;}if(fast>q_int(68)){return 10;}return 11;}
+        if(!self.h.wheels){return 8;}if(self.h.flaps<500){return 9;}if(f.touching>0){return 12;}int glide=q_max(f.place.x-q_int(1224),0)/19;int over=f.place.y-qn(138,100)-glide;if(over>q_int(35)+glide/2){return 13;}if(over< -q_int(15)-glide/3){return 14;}if(fast>q_int(68)){return 10;}return 11;}
     // For the dials: what she feels, and where she is wanted.
     Told told(Land land){Told s=told(self.f,land);s.lever=self.h.throttle;s.aiming=true;s.to_name=gate_name(self.gate);if(self.gate<self.count()){s.to_x=self.gates[self.gate*3];s.to_z=self.gates[self.gate*3+1];}else{s.to_x=1300;s.to_z=0;}return s;}
 }

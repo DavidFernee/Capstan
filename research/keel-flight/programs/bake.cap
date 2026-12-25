@@ -1,5 +1,5 @@
 // Makes what the page draws, once, ahead of time: the ground's colours as pictures, and everything solid as triangles.
-//   bake far|field|runway PART   writes far0.png to far3.png, and so on: quarters of one picture, west and south last
+//   bake far|field|runway PART   writes far0.png to far8.png, field0.png to field3.png, runway0.png to runway3.png: the parts of each picture, row by row
 //   bake solid -                  prints the shapes, for web/pack.py
 //
 // A shape is a line "shape NAME TRIANGLES", then a line for each triangle: what it is made of, then for each corner x y z in mm, which way it faces
@@ -9,8 +9,8 @@ void shape(string name,Soup s,Livery coat){
         for(int i=0;i<d.gone.len();i+=1){if(d.gone[i]!=0){continue;}int o=i*18;int mat=s.t[o+1];string line=$"{mat}";
             for(int k=0;k<3;k+=1){int q=o+3+k*5;int rgb=s.t[o+2];if(mat>=FAIR_TOP&&mat<=FAIR_SIDE){rgb=shade_by(livened(rgb,s.t[q],s.t[q+1],s.t[q+2]),coat.tone(mat,s.t[q+3]*coat.d.k,s.t[q+4]*coat.d.k)/10);}line+=$" {s.t[q]} {s.t[q+1]} {s.t[q+2]} {d.normal[i*3+k]} {rgb}";}println(line);}
     }else{println($"shape {name} 0");}}
-// The game's own colours, INVENTED: no air force's. White, with orange on her fin and at the ends of her wings.
-int livened(int rgb,int x,int y,int z){if(x>9000&&y>2250){return 0xD2561C;}if(m_abs(z)>3700){return 0xD2561C;}if(rgb==0x3C4A5C){return rgb;}return 0xDDE1E2;}
+// The game's own colours, INVENTED: no air force's. White, with orange on her fin and at the ends of her wings, and black before the windscreen against glare.
+int livened(int rgb,int x,int y,int z){if(x>9000&&y>2250){return 0xD2561C;}if(m_abs(z)>3700){return 0xD2561C;}if(x>500&&x<3200&&y>1880&&m_abs(z)<300){return 0x23282C;}if(rgb==0x3C4A5C){return rgb;}return 0xC6CACB;}
 void list(string name,List<int> l){println($"list {name} {l.len()}");string line="";for(int i=0;i<l.len();i+=1){line+=$"{l[i]} ";if(i%40==39){println(line);line="";}}println(line);}
 void moving(string name,Moving m){shape(name,m.s,plain());List<int> p=new List<int>();p.push(m.pin.x);p.push(m.pin.y);p.push(m.pin.z);list(name+"_pin",p);}
 // The legs on her left, or on her right.
@@ -21,7 +21,7 @@ void finer(Soup out,List<int> t,int most){int far=0;int which=0;for(int e=0;e<3;
     int a=3+which*5;int b=3+(which+1)%3*5;for(int half=0;half<2;half+=1){List<int> n=new List<int>();for(int k=0;k<18;k+=1){n.push(t[k]);}int into=a;if(half==1){into=b;}for(int k=0;k<5;k+=1){n[into+k]=(t[a+k]+t[b+k])/2;}finer(out,n,most);}}
 int shapes(){
     Airframe f=trainer(craft(4),true);Soup _roof=freed_above(f.skin,new Cut{x0:3120,x1:6250,y0:-302,y1:302,hand:1,from:1900},30,0x2E3134);
-    Soup skin=soup();skin.next=f.skin.next;for(int o=0;o+17<f.skin.t.len();o+=18){List<int> t=new List<int>();for(int k=0;k<18;k+=1){t.push(f.skin.t[o+k]);}int most=2400;if(t[3]>600&&t[3]<2700&&t[4]>1900){most=170;}finer(skin,t,most);}
+    Soup skin=soup();skin.next=f.skin.next;for(int o=0;o+17<f.skin.t.len();o+=18){List<int> t=new List<int>();for(int k=0;k<18;k+=1){t.push(f.skin.t[o+k]);}int most=2400;if((t[3]<3300&&t[4]>1600)||(t[3]>8000&&t[4]>1900)||m_abs(t[5])>2600){most=170;}finer(skin,t,most);}
     shape("skin",skin,f.coat);shape("fine",f.fine,f.coat);shape("lid",f.lid,f.coat);
     // Wheels as the twin has them, each leg by itself with the pin it folds about; and two people, for whoever looks from outside.
     Soup legs=soup();gear(legs,tyre(270,232,170,254),4700,1320,false,p3(4520,1220,1180),50,0xB4B8B8,0xC9CDCC,true);Soup nose=soup();gear(nose,tyre(210,178,140,152),1120,0,false,p3(1280,1120,0),44,0xB4B8B8,0xC9CDCC,true);
@@ -33,12 +33,12 @@ int shapes(){
     List<int> p=new List<int>();for(int i=0;i<c.panes.len();i+=1){Pane q=c.panes[i];p.push(q.at_.x);p.push(q.at_.y);p.push(q.at_.z);p.push(q.right.x);p.push(q.right.y);p.push(q.right.z);p.push(q.up.x);p.push(q.up.y);p.push(q.up.z);p.push(q.out.x);p.push(q.out.y);p.push(q.out.z);}list("panes",p);
     List<int> e=new List<int>();e.push(c.eye.x);e.push(c.eye.y);e.push(c.eye.z);list("eye",e);
     Airfield a=avalon(sea(500,0));List<int> h=heights(a);list("heights",h);shape("hills",ridge(h),plain());shape("paint",paint(),plain());List<Soup> b=buildings(a);for(int i=0;i<b.len();i+=1){shape($"building{i}",b[i],plain());}list("trees",trees(a));list("houses",houses(a));return 0;}
-// A quarter of a picture of the ground, n pixels across and tall: a PNG here may hold no more.
-Pixmap quarter(Airfield a,int x0,int z0,int cell,int wide,int tall,int part){return soil_of(a,x0+part%2*wide*cell/1000,z0+part/2*tall*cell/1000,cell,wide,tall);}
-int main(){List<Tainted> w=args(2,10,20);if(w.len()<1){return 2;}if(w[0]=="solid"){return shapes();}if(w.len()<2){return 2;}int part=-1;for(int i=0;i<4;i+=1){if(w[1]==$"{i}"){part=i;}}if(part<0){return 2;}
+// One part of a picture of the ground, so many parts to a row: a PNG here may hold no more.
+Pixmap piece(Airfield a,int x0,int z0,int cell,int wide,int tall,int part,int across){return soil_of(a,x0+part%across*wide*cell/1000,z0+part/across*tall*cell/1000,cell,wide,tall);}
+int main(){List<Tainted> w=args(2,10,20);if(w.len()<1){return 2;}if(w[0]=="solid"){return shapes();}if(w.len()<2){return 2;}int part=-1;for(int i=0;i<9;i+=1){if(w[1]==$"{i}"){part=i;}}if(part<0){return 2;}
     if(let dir=host_start_directory("write,create")){Airfield a=avalon(sea(500,0));bool ok=false;
-        if(w[0]=="far"){if(let name=validate_name($"far{part}.png")){ok=png_write(dir,name,quarter(a,-18000,-16000,16602,1000,964,part));}}
-        if(w[0]=="field"){if(let name=validate_name($"field{part}.png")){ok=png_write(dir,name,quarter(a,-3000,-2500,3000,1000,850,part));}}
+        if(w[0]=="far"){if(let name=validate_name($"far{part}.png")){ok=png_write(dir,name,piece(a,-18000,-16000,11068,1000,964,part,3));}}
+        if(w[0]=="field"){if(let name=validate_name($"field{part}.png")){ok=png_write(dir,name,piece(a,-3000,-2500,3000,1000,850,part,2));}}
         // The runway in four lengths, each 800 m long and 100 m wide.
         if(w[0]=="runway"){if(let name=validate_name($"runway{part}.png")){ok=png_write(dir,name,soil_of(a,-1600+part*800,-50,400,2000,250));}}
         if(ok){return 0;}}

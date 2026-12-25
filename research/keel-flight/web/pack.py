@@ -31,9 +31,9 @@ while i < len(lines):
     index[name] = [kind, len(v), n * 3, 4 if land else 2, 4 if wide else 2, put(pos), put(look), put(paint), put(idx.astype('<u4' if wide else '<u2'))]
 head = json.dumps(index, separators=(',', ':')).encode(); head += b' ' * (-(len(head) + 1) % 4) + b'\n'
 z = gzip.compress(head + b''.join(blobs), 9, mtime=0); open(f'{out}/shapes.bin', 'wb').write(z)
-def picture(name, w, h, across, q):
-    o = Image.new('RGB', (w * across, h * 4 // across))
-    for k in range(4): o.paste(Image.open(f'{src}/{name}{k}.png').convert('RGB'), (k % across * w, k // across * h))
+def picture(name, w, h, across, down, q):
+    o = Image.new('RGB', (w * across, h * down))
+    for k in range(across * down): o.paste(Image.open(f'{src}/{name}{k}.png').convert('RGB'), (k % across * w, k // across * h))
     o.save(f'{out}/{name}.jpg', quality=q, subsampling=0)
-picture('far', 1000, 964, 2, 84); picture('field', 1000, 850, 2, 84); picture('runway', 2000, 250, 1, 84)
+picture('far', 1000, 964, 3, 3, 80); picture('field', 1000, 850, 2, 2, 84); picture('runway', 2000, 250, 1, 4, 84)
 print(len(index), 'shapes and lists,', at, 'bytes in', len(z))
