@@ -1,6 +1,6 @@
 # Egypt and Palestine, about 1917: what each piece rests on
 
-`lib/levant.cap`, `lib/stations.cap`, `lib/camp.cap`, `lib/horselines.cap`, `lib/railway.cap`, `lib/wells.cap` and `lib/dressing.cap` make seventy-five pieces for the houses, cafes, offices, camps, horse lines, a railway station, the wells and a field dressing station of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
+`lib/levant.cap`, `lib/stations.cap`, `lib/camp.cap`, `lib/horselines.cap`, `lib/railway.cap`, `lib/wells.cap`, `lib/dressing.cap` and `lib/workshops.cap` make eighty-six pieces for the houses, cafes, offices, camps, horse lines, a railway station, the wells, a field dressing station and the workshops at Beersheba of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
 
 - **MEASURED**: the size is that recorded for a real object, of the time or earlier.
 - **PHOTOGRAPHED**: drawn from a photograph of the place and time, looked at closely. Its size is judged by eye from the people beside it.
@@ -9,7 +9,7 @@
 
 A piece made to another size says `NOT AS RECORDED` first.
 
-**What these are not.** They are types, not copies: turnings, joints, inlay and colours are this library's own, and the photographs are black and white. Only the pieces marked PHOTOGRAPHED, and the bedstead, were compared with a photograph; the rest come from sources read as text. No inventory or photograph of any furnished room in Beersheba was found, so "a Beersheba room" here means a room furnished from what is recorded for Egypt, Syria and Palestine.
+**What these are not.** They are types, not copies: turnings, joints, inlay and colours are this library's own, and the photographs are black and white. Only the pieces marked PHOTOGRAPHED, and the bedstead, were compared with a photograph; the rest come from sources read as text. Three furnished rooms in Beersheba itself are photographed, all of them [army workshops of 1914 to 1917](#workshops-at-beersheba). No inventory or photograph of a house or an office there was found, so "a Beersheba room" elsewhere on this page means a room furnished from what is recorded for Egypt, Syria and Palestine.
 
 | Piece | Standing | Source |
 |---|---|---|
@@ -84,6 +84,34 @@ A piece made to another size says `NOT AS RECORDED` first.
 | `troopers_saddle()` | Photographed: the 1912 Universal Pattern saddle with its wallets. No size is recorded: judged by eye. The stand is supposed. For a saddle fitted to a horse, see `research/keel-tack` (#1233) | [AWM REL30045.004](https://www.awm.gov.au/collection/C991152) |
 
 The picture is supposed as a whole: no photograph shows these things together. The coals do not glow: they are only painted red.
+
+### Workshops at Beersheba
+
+![The press of the Desert newspaper](images/press-room.jpg)
+
+![The military tailors](images/tailors.jpg)
+
+![The army boot makers](images/boot-makers.jpg)
+
+These three follow photographs of the rooms themselves, taken for the Ottoman side by the American Colony in Jerusalem: "Printing Press of the 'Showl' (desert) Newspaper", "Military Tailors" and "Army Boot-Makers", all captioned Beersheba, in the album *World War I in Palestine and the Sinai* at the Library of Congress, which dates it only between 1914 and 1917. Each picture is taken from about where the photographer stood. Every size is judged by eye from the men in it unless a museum is named.
+
+| Piece | Standing | Source |
+|---|---|---|
+| `type_cabinet()` | Photographed: cases of type lying on a slope and sliding under it, an open rack below | [LC-DIG-ppmsca-13709-00147](https://www.loc.gov/item/2007675298/) |
+| `wire_stitcher()` | Photographed: it stitched pages with wire, from a spool held up on a rod. What drove it below the table is left out | The same |
+| `press_room_table()` | Photographed: plain, with square legs, under the stitcher | The same |
+| `board_counter()` | Photographed: upright boards, a dark top, newspapers lying open and a sheet pinned to the front. The print on them is only lines, not words | The same |
+| `glazed_cupboard()` | Photographed: four doors, each with four panes. What is below the counter's height is hidden, and supposed | The same |
+| `process_camera()` | Photographed: a large camera with a square front, a lens and long pleated bellows. Its stand is hidden, and supposed. That it copied pictures for the paper is a guess | The same |
+| `cylinder_press()` | Photographed: OPTIMA cast in its side, a sliding bed with toothed racks, an ink trough and its hand wheel, a geared cylinder under a sloping board. The end out of the picture, the far side and the flywheel are supposed, and so is how its parts would drive one another. No maker's drawing or measured example was found | The same |
+| `tailors_sewing_machine()` | Photographed: rows of treadle machines on scrolled iron stands. The size is measured, from a Singer tailor's machine of about 1900: 96.5 x 102 x 48 cm. The make of those at Beersheba cannot be read, and the scrolls are this library's own | [LC-DIG-ppmsca-13709-00148](https://www.loc.gov/item/2007675298/); [Museum Wales F80.246.2](https://museum.wales/collections/online/object/f7a9be57-ed0a-316d-8b4d-b0297bc635f2) |
+| `coat_rail()` | Photographed: uniform coats side by side on pegs. Their colours are supposed | The same photograph, and the next |
+| `cobblers_table()` | Photographed: low tables with a raised edge, hammers and leather on them, men on box seats round each. The last is supposed | [LC-DIG-ppmsca-13709-00149](https://www.loc.gov/item/2007675298/) |
+| `pair_of_boots()` | Photographed: long boots hung on the wall. It stands for the short ones too | The same |
+
+**The rooms.** `press_room()` has the limewashed walls and the light trusses under a board roof; `lean_to(true)` the tailors' rough stone wall, open bays and falling rafters; `lean_to(false)` the boot makers', the other way about, plastered. Their proportions are judged by eye, and the ends behind the camera are supposed.
+
+**What is left out.** The men. In the press room, a second press with a large flywheel behind the first, only part of which can be seen, and most of the bottles; the portrait on the wall is a blank sheet in its frame. At the tailors', the cloth on the machines and the rags in the roof; at the boot makers', the long boots, straps and leather nailed to the wall.
 
 ### A field dressing station
 
@@ -175,13 +203,14 @@ The piano is 206 pieces, 224 kg, held by 343 pins. Keel's own physics engine, un
 
 **Lane wrote some eighty years before the campaign.** He is used where nothing nearer was found.
 
-**The rooms** (`lib/settings.cap`) are supposed throughout. They follow no one building: stone walls with barred windows, or cement tiles with a painted dado.
+**The other rooms** (`lib/settings.cap`) are supposed throughout. They follow no one building: stone walls with barred windows, or cement tiles with a painted dado.
 
 ## Wanted, to do better
 
 Still wanted:
 
 - any photograph of the inside of a small station on the Hejaz line or its branch to Beersheba, and any of its tickets;
-- any photograph of an Ottoman office, or of any furnished room in Beersheba, before or after October 1917: none was found;
+- any photograph of an Ottoman office, or of the inside of a house in Beersheba, before or after October 1917: none was found;
+- any measured or drawn "Optima" cylinder press, or one that still exists;
 - the Army & Navy Stores catalogue of about 1914 with its sizes, and any measured bucket, dixie or fantassie;
 - S. Amiry and V. Tamari, *The Palestinian Village Home*, for stools, chests and storage;
