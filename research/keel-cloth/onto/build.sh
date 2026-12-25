@@ -1,11 +1,11 @@
 #!/bin/sh
-# Builds onto/runners.cap and onto/shown.cap, which put this folder's garments on the people of research/keel-athletes with the hair of research/keel-hair.
-# Neither is on this branch: run it in a tree that has all three. It also needs research/keel-cloth/build/pattern_book (see README.md).
+# Builds onto/runners.cap, onto/shown.cap and onto/running_film.cap, which put this folder's garments on the people of research/keel-athletes, with the hands of research/keel-hands and the hair of research/keel-hair.
+# None of those is on this branch: run it in a tree that has all four. It also needs research/keel-cloth/build/pattern_book (see README.md).
 #   research/keel-cloth/onto/build.sh
 # Through the C back end, because the native compiler's code takes several times as long to draw one of these people.
 set -eu
 cd "$(dirname "$0")/../../.."; O=research/keel-cloth/onto; mkdir -p research/keel-cloth/build
-for d in research/keel-athletes research/keel-hair; do [ -f "$d/sources.sh" ] || { echo "$d is not in this tree"; exit 1; }; done
+for d in research/keel-athletes research/keel-hands research/keel-hair; do [ -d "$d/lib" ] || { echo "$d is not in this tree"; exit 1; }; done
 N=research/keel-athletes; . $N/sources.sh; people=$PHOTO      # the hair is among them
 # Sports and matches that nobody here plays are left out, to stay under the compiler's limit on the size of one program.
 unused='athletes/lib/(matches|sports|outline|easel)\.cap'

@@ -205,7 +205,7 @@ From end to end, ahead by outwards by up, in millimetres:
 
 ## On other people
 
-`onto/` puts these garments on the people of `research/keel-athletes` (#1367), with the hair of `research/keel-hair` (#1378): newer faces, bodies and skin than #1219's. The two libraries of people cannot be in one program, because some of their names are the same and together they pass the compiler's limit on size. So a garment travels as whole numbers.
+`onto/` puts these garments on the people of `research/keel-athletes` (#1367), with the hands of `research/keel-hands` and the hair of `research/keel-hair` (#1378): newer faces, bodies and skin than #1219's. The two libraries of people cannot be in one program, because some of their names are the same and together they pass the compiler's limit on size. So a garment travels as whole numbers.
 
 ```
 build/pattern_book 0 18 250 > top0.csv     # a bra as it is cut: kind, style, bust in tenths of a millimetre
@@ -217,10 +217,10 @@ build/shown 0 2060152 48 640               # one garment on one of them, standin
 
 `onto/athlete.cap` finds each stitch's place on the new body at rest, moves it with the bones and the breast under it, then sets it down at its own thickness off whatever skin is there; straps are pulled straight over the shoulder, cloth goes straight across the hollow beneath an arm, from the armpit down it is fitted to the trunk without its arms, and arms are opened as far as it takes to keep hands off hips of another width. `onto/drawn.cap` draws the person: close shorts unless a garment covers the hips, and a close top unless one covers the chest, both looked for from the body itself. There is no setting that leaves either out. Skin well inside the edges of a garment is not drawn, so none can poke through it.
 
-- `onto/build.sh` needs a tree that has all three folders. This branch has one, so `check.sh` does not build it.
+- `onto/build.sh` needs a tree that has all four folders. This branch has one, so `check.sh` does not build it.
 - The movement is worked out on one of #1219's women with about the same bust, not on the woman drawn.
 - `onto/knit.cap` is the look of stretch knit there: columns of stitches, sewn edges, zip teeth. It shows only once `kit_look` in that library's `lib/paints.cap` calls `knit_look` for cloths numbered 5 and up; until then the cloth is drawn as that library's smooth jersey.
-- Bras, leggings and a few of the swimsuits have been put on three women so far. In the film nobody's hair swings. The lower half of a suit is cut afresh on the new body, from the pattern's own height at the leg and waist.
+- All 16 swimsuits and 19 bras have been fitted to three women, standing: of those 105 fittings none has a stitch drawn out longer than 18 mm. Each has been drawn on one of them. Gowns and uniforms have not been put on these people yet. In the film nobody's hair swings. The lower half of a suit is cut afresh on the new body, from the pattern's own height at the leg and waist.
 
 ## Mounting a horse
 
