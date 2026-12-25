@@ -10,6 +10,7 @@ make_() { out=$1; shift; rm -f "$N/build/$out"; build/capstanc-native native --s
 bad=0
 make_ checks $PICTURES "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ drop_checks $FALLING "$N/programs/drop_checks.cap"; "$N/build/drop_checks" || bad=1; make_ drop $FALLING "$N/programs/drop.cap"; make_ drop_photo $FALLING "$N/programs/drop_photo.cap"
+make_ mess_checks $MESS "$N/programs/mess_checks.cap"; "$N/build/mess_checks" || bad=1; make_ mess_photo $MESS "$N/programs/mess_photo.cap"
 make_ hello $PICTURES "$N/programs/hello.cap"; make_ catalogue $PICTURES "$N/programs/catalogue.cap"; make_ rooms $PICTURES "$N/programs/rooms.cap"; make_ levant $PICTURES "$N/programs/levant.cap"
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")

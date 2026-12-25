@@ -12,3 +12,5 @@ TEXT="lib/shroud/text.cap lib/shroud/ttf.cap"
 SHEETS="$DRAWING $TEXT $N/lib/twin/telemetry.cap $N/lib/twin/condition.cap $N/lib/twin/synthetic.cap $N/lib/twin/trial.cap"
 AIRCRAFT="$DRAWING $N/lib/air/flight.cap $N/lib/air/rotor.cap $N/lib/air/whirl.cap $N/lib/air/airframe.cap $N/lib/air/hangar.cap $N/airforce/lightning.cap $N/airforce/types.cap $N/airforce/fleet.cap $N/army/helicopters.cap"
 FLIGHT="$AIRCRAFT"
+# Horses: grown from their breed, age and size, and drawn on dry ground.
+HORSES="$N/lib/science/real.cap $N/lib/science/quantity.cap $N/lib/science/evidence.cap $MESH $K/motion/skeleton.cap $N/lib/render/coats.cap $N/lib/yard/loft.cap $PIXELS $N/lib/ship/form.cap $N/lib/water/sea.cap $N/lib/render/scene.cap $N/lib/render/light.cap $N/lib/animal/flesh.cap $N/lib/animal/hair.cap $N/lib/animal/relief.cap $N/lib/animal/breed.cap $N/lib/animal/gait.cap $N/lib/animal/nature.cap $N/lib/animal/horse.cap $N/lib/animal/soft.cap $N/lib/animal/tress.cap $N/lib/animal/body.cap $N/lib/render/land.cap $N/lib/animal/tape.cap $N/lib/animal/troop.cap $N/lib/animal/mob.cap"

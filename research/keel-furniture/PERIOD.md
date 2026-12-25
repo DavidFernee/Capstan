@@ -69,6 +69,27 @@ A piece made to another size says `NOT AS RECORDED` first.
 | `canvas_bucket()` | Described: green canvas, a tarred rope through brass eyelets. Size supposed | Australian Light Horse, 1917: [AWM REL22201.009](https://www.awm.gov.au/collection/C268417) |
 | `dixie()` | Described: three gallons, a pan and a lid that serves as a dish; oval. It is drawn to hold three gallons, and a check measures it. Proportions supposed | [Australian Army Museum of WA](https://collectionswa.net.au/items/41558445-96f6-42aa-8f2d-4a23d2e03e80); the oval, [AWM C1221259](https://awm.gov.au/collection/C1221259) |
 
+### A horse at the table
+
+![A bay horse sitting on its haunches in dry country, its nose at a cloth-covered table with a bottle and a mug](images/horse-at-table.jpg)
+
+![Another, from the trooper's seat, in evening light](images/horse-at-table-dusk.jpg)
+
+```
+Mess m = horse_at_table(trooper(0, roots()), 10, 420, roots());   // m.s: horse and furniture, one mesh
+Bones b = sitting_down(horse, 565);                               // or only the horse, its lips 565 mm up
+```
+
+After [AWM P00812.015](https://www.awm.gov.au/collection/C50439), captioned as a light horseman and his horse sitting down to a meal.
+
+- **From the photograph, by eye:** the rump on the ground, the hind feet forward with their soles showing, the straight forelegs, the level neck and hanging head; the cloth, a bottle with a pale label, and the upended case. None of the angles was measured.
+- **Worked out:** every bone keeps its length. The trunk is tipped until the forelegs just reach the ground, and the neck until the lips reach the table.
+- **Left out:** the trooper, the man standing by with a cloth over his shoulder, and the rope round the horse's neck.
+- **Supposed:** the plate, the mug and the open country. The photograph was taken among tents.
+- **Not done:** the hide does not bulge where it bears, and the horse cannot sit down or get up: it is only ever sitting.
+
+`put_outdoors()` in `lib/outdoors.cap` sets any piece of furniture down in the horses' renderer, its grain worked into the mesh as colour.
+
 **The camp picture is supposed as a whole.** The pit, the sheets, the case and the tank are each from a photograph, but not all from one; and White served at Gallipoli and in France, so his table and chair stand in for some other officer's.
 
 ## The piano in the Wazza

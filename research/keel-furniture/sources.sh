@@ -8,3 +8,6 @@ PICTURES="$FURNITURE $PIXELS $N/lib/grain.cap $N/lib/glade.cap $N/lib/polish.cap
 # A piano let fall, by Keel's physics: the engine is research/keel-physics, unchanged.
 P=research/keel-physics/lib
 FALLING="$PICTURES $P/number.cap $P/solid.cap $P/body.cap $P/contact.cap $P/solve.cap $P/world.cap $N/lib/street.cap $N/lib/wreck.cap"
+# With the horses: furniture set down in their country, and a horse at a table. $T is keel-twin, whose dry-ground renderer draws it.
+T=research/keel-twin
+MESS="$FURNITURE $N/lib/grain.cap $(N=$T; . $T/sources.sh; for f in $HORSES $T/lib/animal/sitting.cap; do case " $FURNITURE $N/lib/grain.cap " in *" $f "*) ;; *) echo "$f";; esac; done) $N/lib/outdoors.cap $N/lib/mess.cap"

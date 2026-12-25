@@ -86,6 +86,10 @@ Outward shape and ordinary level flight only, from published figures; [SCOPE.md]
 
 **The top speed is wrong, and has not been tuned to look right.** Skin friction comes from flight tests of three earlier fighters, and the wave drag allowance was fixed before the answer was seen. For Mach 1.6 to come out, waves would have to cost 1.5 times the ideal body's, where 1.8 to 2.6 was allowed. The same method was then tried on the F/A-18F, also published at Mach 1.6, and gave 1.85: too fast, not too slow. So the method is not simply harsh. The likelier fault is that the F-35A is drawn too stout: her girth, by eye, is 6.5 m2 against the Hornet's 4.9. Until a published supersonic example is reproduced, nothing this model says above Mach 1 should be relied on.
 
+## Horses
+
+Grown from breed, age and size: see [HORSES.md](HORSES.md).
+
 ## Helicopters of the Army
 
 ![UH-60M Black Hawk](images/black-hawk.jpg)
