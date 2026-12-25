@@ -985,6 +985,20 @@ else
   bad "Schooner concurrency model" "$out"
 fi
 
+section "Helm: the processor schedule keeps every deadline it admits"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/sched_tests.cap" 2>&1)"; then
+  ok "random systems meet their admitted bounds, budgets are enforced and domains keep their time"
+else
+  bad "Helm processor schedule" "$out"
+fi
+
+section "Schooner for robots: the motion gate"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/robot/motion_gate_tests.cap" 2>&1)"; then
+  ok "leases, limits, emergency stop, sensor silence and long hostile runs"
+else
+  bad "Schooner motion gate" "$out"
+fi
+
 section "Capstan-native verification: finite protocol automata"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/protocol_automata.cap" 2>&1)"; then
   ok "finite protocol validation, deterministic transitions, reachability and acyclicity"

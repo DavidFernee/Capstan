@@ -1,0 +1,166 @@
+// Tests of the processor schedule: what is admitted keeps its promise, and nothing a thread does
+// can take time from another. The central test runs random systems and compares every job's actual
+// response with the bound `sched_admit` gave for it.
+import "sched.cap";
+
+List<SchedSlot> one(int domain, int length) {
+    List<SchedSlot> slots = new List<SchedSlot>();
+    slots.push(new SchedSlot{domain: domain, length: length});
+    return slots;
+}
+
+List<SchedSlot> two(int domain_a, int length_a, int domain_b, int length_b) {
+    List<SchedSlot> slots = one(domain_a, length_a);
+    slots.push(new SchedSlot{domain: domain_b, length: length_b});
+    return slots;
+}
+
+// A frame that should be valid. Were it refused, the test would run on this other frame and fail.
+Scheduler made(List<SchedSlot> slots, int domains, int switch_cost) {
+    if (let s = sched_new(slots, domains, switch_cost)) { return s; }
+    return made(one(0, 1000), 1, 0);
+}
+
+bool frame_refused(List<SchedSlot> slots, int domains, int switch_cost) {
+    if (let _s = sched_new(slots, domains, switch_cost)) { return false; }
+    return true;
+}
+
+string admit(Scheduler s, int domain, int priority, int budget, int period, int deadline) {
+    match (sched_admit(s, domain, priority, budget, period, deadline)) {
+        case Admitted(_id) { return ""; }
+        case Refused(reason) { return reason; }
+    }
+}
+
+struct Random { int state; }
+
+int below(Random r, int n) {
+    r.state = (r.state * 48271) % 2147483647;
+    return r.state % n;
+}
+
+test "a frame that starves a domain or cannot be entered is refused" {
+    assert(!frame_refused(two(0, 500, 1, 500), 2, 10));
+    assert(frame_refused(one(0, 500), 2, 10));
+    assert(frame_refused(two(0, 500, 1, 10), 2, 10));
+    assert(frame_refused(two(0, 500, 2, 500), 2, 10));
+    assert(frame_refused(two(-1, 500, 0, 500), 1, 10));
+    assert(frame_refused(new List<SchedSlot>(), 1, 0));
+    assert(frame_refused(one(0, 0x7FFFFFFFFFFFFFFF), 1, 0));
+    assert(frame_refused(two(0, 600000, 0, 600000), 1, 0));
+    assert(frame_refused(one(0, 500), 1, -1));
+}
+
+test "the bound counts the gap between a domain's slots" {
+    // Domain 0 has 390 usable microseconds in each millisecond. A job released just as its slot
+    // ends waits 600 for the next, 10 for the switch, and then runs.
+    Scheduler s = made(two(0, 400, 1, 600), 2, 10);
+    assert(admit(s, 0, 5, 100, 1000, 1000) == "");
+    assert(sched_context(s, 0, 0).bound == 710);
+    // A lower priority waits for that as well.
+    assert(admit(s, 0, 4, 200, 2000, 2000) == "");
+    assert(sched_context(s, 0, 1).bound == 910);
+    assert(sched_context(s, 0, 0).bound == 710);
+}
+
+test "a thread that would break a promise is refused and changes nothing" {
+    Scheduler s = made(two(0, 400, 1, 600), 2, 10);
+    assert(admit(s, 0, 5, 300, 1000, 1000) == "");
+    assert(admit(s, 0, 9, 200, 1000, 1000) == "another thread could miss its deadline");
+    assert(admit(s, 0, 1, 200, 1000, 1000) == "it could miss its deadline");
+    assert(admit(s, 0, 1, 10, 1000, 300) == "it could miss its deadline");
+    assert(s.domains[0].threads.len() == 1 && sched_context(s, 0, 0).bound == 910);
+    assert(admit(s, 0, 1, 90, 1000, 1000) == "");
+    assert(admit(s, 0, 0, 1, 1000, 1000) == "it could miss its deadline");
+    assert(admit(s, 2, 0, 1, 1000, 1000) == "no such domain");
+    assert(admit(s, 1, 256, 1, 1000, 1000) == "priority out of range");
+    assert(admit(s, 1, 0, 1, 99, 99) == "period out of range");
+    assert(admit(s, 1, 0, 1, 1000, 1001) == "deadline is not within the period");
+    assert(admit(s, 1, 0, 0, 1000, 1000) == "budget is not within the deadline");
+    sched_pick(s);
+    assert(admit(s, 1, 0, 1, 1000, 1000) == "the schedule is already running");
+}
+
+test "time is charged once and never beyond what was allowed" {
+    Scheduler s = made(one(0, 1000), 1, 0);
+    assert(admit(s, 0, 1, 100, 1000, 1000) == "");
+    assert(!sched_charge(s, 1, false));
+    sched_pick(s);
+    assert(s.thread == 0 && s.allowed == 100);
+    assert(!sched_charge(s, 101, false) && !sched_charge(s, 0, false) && !sched_charge(s, -1, false));
+    assert(s.now == 0 && sched_context(s, 0, 0).remaining == 100);
+    assert(sched_charge(s, 100, false));
+    assert(!sched_charge(s, 1, false));
+    assert(sched_context(s, 0, 0).overruns == 1);
+    sched_pick(s);
+    assert(s.thread == SCHED_IDLE && s.allowed == 900);
+}
+
+// What one thread runs, as a list of (start, length), in the first `until` microseconds, when the
+// threads of domain 1 behave as `noisy` says. Empty if anything was refused.
+List<int> trace_of_control(bool noisy, int until) {
+    Scheduler s = made(two(0, 400, 1, 600), 2, 10);
+    List<int> trace = new List<int>();
+    if (admit(s, 0, 5, 100, 1000, 1000) != "" || admit(s, 1, 200, 500, 1000, 1000) != "") { return trace; }
+    while (s.now < until) {
+        sched_pick(s);
+        int start = s.now;
+        int used = s.allowed;
+        bool done = false;
+        if (s.domain == 1 && !noisy && s.thread != SCHED_IDLE) { used = 1; done = true; }
+        if (s.domain == 0 && s.thread == 0) { trace.push(start); trace.push(used); }
+        if (!sched_charge(s, used, done)) { return new List<int>(); }
+    }
+    return trace;
+}
+
+test "a domain runs at the same moments whatever another domain does" {
+    List<int> quiet = trace_of_control(false, 50000);
+    List<int> noisy = trace_of_control(true, 50000);
+    assert(quiet.len() == 100 && noisy.len() == quiet.len());
+    for (int i = 0; i < quiet.len(); i += 1) { assert(quiet[i] == noisy[i]); }
+}
+
+test "in random systems every job finishes within the bound it was admitted with" {
+    Random r = new Random{state: 20261225};
+    int jobs = 0;
+    int exact = 0;
+    int refusals = 0;
+    for (int system = 0; system < 300; system += 1) {
+        int domains = 1 + below(r, 3);
+        List<SchedSlot> slots = new List<SchedSlot>();
+        for (int d = 0; d < domains; d += 1) { slots.push(new SchedSlot{domain: d, length: 40 + below(r, 400)}); }
+        for (int k = below(r, 3); k > 0; k -= 1) { slots.push(new SchedSlot{domain: below(r, domains), length: 40 + below(r, 400)}); }
+        Scheduler s = made(slots, domains, below(r, 30));
+        for (int k = 0; k < 10; k += 1) {
+            int period = 200 + below(r, 6000);
+            int deadline = period - below(r, period / 3);
+            if (admit(s, below(r, domains), below(r, 4), 1 + below(r, period / 6), period, deadline) != "") { refusals += 1; }
+        }
+        bool greedy = below(r, 2) == 0;             // every thread runs until it is cut off
+        while (s.now < 60000) {
+            sched_pick(s);
+            int used = s.allowed;
+            bool done = false;
+            if (!greedy && s.thread != SCHED_IDLE && below(r, 3) == 0) {
+                used = 1 + below(r, s.allowed);
+                done = below(r, 2) == 0;
+            }
+            int domain = s.domain;
+            int thread = s.thread;
+            assert(sched_charge(s, used, done));
+            if (thread == SCHED_IDLE) { continue; }
+            SchedContext c = sched_context(s, domain, thread);
+            assert(c.missed == 0 && c.remaining >= 0);
+            int response = s.now - (c.next_release - c.period);
+            assert(response <= c.bound && c.bound <= c.deadline);
+            if (!c.ready) {
+                jobs += 1;
+                if (response == c.bound) { exact += 1; }
+            }
+        }
+    }
+    // The test means little if few systems were admitted, none refused, or the bound never reached.
+    assert(jobs > 10000 && refusals > 300 && exact > 0);
+}

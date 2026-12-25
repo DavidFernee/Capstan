@@ -1,0 +1,407 @@
+// Tests of the motion gate. Each rule has a case that breaks it, and the last test sends the gate
+// long random runs of requests, good and hostile, and checks from the outside that no motor is
+// ever told to do what the rules forbid.
+import "motion_gate.cap";
+
+const int BALANCE = 7;          // badges
+const int STRANGER = 8;
+
+JointLimits arm_joint(bool brake) {
+    return new JointLimits{
+        lowest: -1000000, highest: 1000000, speed: 2000000, torque: 40000,
+        near_speed: 250000, near_torque: 10000, speed_gain: 20000000, runaway_speed: 3000000,
+        most_lag: 50000, hold_torque: 5000, brake: brake
+    };
+}
+
+List<JointLimits> three_joints() {
+    List<JointLimits> limits = new List<JointLimits>();
+    limits.push(arm_joint(true));
+    limits.push(arm_joint(true));
+    limits.push(arm_joint(false));
+    return limits;
+}
+
+List<TouchLimits> one_fingertip() {
+    List<TouchLimits> touch = new List<TouchLimits>();
+    touch.push(new TouchLimits{force: 30000, near_force: 15000});
+    return touch;
+}
+
+GateTimes usual_times() { return new GateTimes{stop_time: 300000, people_timeout: 100000, sense_timeout: 5000}; }
+
+bool gate_is_refused(List<JointLimits> limits, List<TouchLimits> touch, GateTimes times) {
+    if (let g = gate_new(limits, touch, times)) { return g.state == GateState.Running; }
+    return true;
+}
+
+// "" for accepted, otherwise the reason.
+string why(GateAnswer a) {
+    match (a) {
+        case Accepted { return ""; }
+        case Refused(reason) { return reason; }
+    }
+}
+
+string sense(Gate g, int now, int a, int b, int c, int force) {
+    List<int> positions = new List<int>();
+    positions.push(a);
+    positions.push(b);
+    positions.push(c);
+    return why(gate_sense(g, now, positions, new List<int>(1, force)));
+}
+
+// The same command for every joint of a lease.
+string command(Gate g, int now, int badge, int joints, int position, int speed, int torque) {
+    JointCommand c = new JointCommand{position: position, speed: speed, torque: torque};
+    return why(gate_command(g, now, badge, new List<JointCommand>(joints, c)));
+}
+
+string grant(Gate g, int now, int badge, int first, int count) {
+    return why(gate_grant(g, now, badge, first, count, 100, 100, 5000, false));
+}
+
+// A gate that is running at time 1000 with nobody near and no leases. Were anything refused on
+// the way, the gate would not be running and the tests would fail.
+Gate running() {
+    if (let g = gate_new(three_joints(), one_fingertip(), usual_times())) {
+        if (sense(g, 1000, 0, 0, 0, 0) != "") { println("the first reading was refused"); }
+        gate_people(g, 1000, false);
+        if (why(gate_reset(g, 1000)) != "") { println("the reset was refused"); }
+        return g;
+    }
+    return running();
+}
+
+string output(Gate g, int now, int joint) {
+    match (gate_output(g, now, joint)) {
+        case Unpowered { return "off"; }
+        case Halt(torque) { return "halt " + int_to_str(torque); }
+        case Follow(position, speed, torque) {
+            return "follow " + int_to_str(position) + " " + int_to_str(speed) + " " + int_to_str(torque);
+        }
+    }
+}
+
+test "impossible limits and times are refused" {
+    assert(!gate_is_refused(three_joints(), one_fingertip(), usual_times()));
+    assert(!gate_is_refused(three_joints(), new List<TouchLimits>(), usual_times()));
+    assert(gate_is_refused(new List<JointLimits>(), one_fingertip(), usual_times()));
+    List<JointLimits> bad = three_joints();
+    bad[1].near_speed = bad[1].speed + 1;
+    assert(gate_is_refused(bad, one_fingertip(), usual_times()));
+    bad = three_joints();
+    bad[2].runaway_speed = bad[2].speed - 1;
+    assert(gate_is_refused(bad, one_fingertip(), usual_times()));
+    bad = three_joints();
+    bad[0].lowest = 0x7FFFFFFFFFFFFFFF;
+    assert(gate_is_refused(bad, one_fingertip(), usual_times()));
+    GateTimes t = usual_times();
+    t.sense_timeout = 0;
+    assert(gate_is_refused(three_joints(), one_fingertip(), t));
+    t = usual_times();
+    t.stop_time = GATE_MAX_STOP + 1;
+    assert(gate_is_refused(three_joints(), one_fingertip(), t));
+}
+
+test "a new robot is off, and stays off until a person resets it with the sensors working" {
+    if (let g = gate_new(three_joints(), one_fingertip(), usual_times())) {
+        assert(output(g, 0, 0) == "off");
+        assert(grant(g, 0, BALANCE, 0, 3) == "the robot is stopped");
+        assert(why(gate_reset(g, 10)) == "no recent joint readings");
+        assert(sense(g, 20, 0, 0, 0, 0) == "");
+        assert(why(gate_reset(g, 5021)) == "no recent joint readings");
+        assert(output(g, 5021, 0) == "off");
+        assert(sense(g, 5030, 0, 0, 0, 0) == "");
+        assert(why(gate_reset(g, 5030)) == "");
+        assert(output(g, 5030, 0) == "halt 5000");
+        assert(why(gate_reset(g, 5030)) == "the robot is not off");
+    } else { assert(false); }
+}
+
+test "only the holder of a lease moves a joint, and only its own joints" {
+    Gate g = running();
+    assert(command(g, 2000, BALANCE, 3, 0, 0, 0) == "no lease");
+    assert(grant(g, 2000, BALANCE, 0, 2) == "");
+    assert(grant(g, 2000, STRANGER, 1, 2) == "a joint is already lent");
+    assert(grant(g, 2000, BALANCE, 2, 1) == "this program already holds a lease");
+    assert(grant(g, 2000, STRANGER, 3, 1) == "no such joints");
+    assert(grant(g, 2000, STRANGER, 2, 0x7FFFFFFFFFFFFFFF) == "no such joints");
+    assert(grant(g, 2000, -1, 2, 1) == "not a badge");
+    assert(command(g, 3000, STRANGER, 2, 10, 50000, 100) == "no lease");
+    assert(command(g, 3000, BALANCE, 3, 10, 50000, 100) == "not one command for each joint");
+    assert(command(g, 3000, BALANCE, 2, 10, 10000, 100) == "");
+    assert(output(g, 3000, 0) == "follow 10 10000 100");
+    assert(output(g, 3000, 1) == "follow 10 10000 100");
+    assert(output(g, 3000, 2) == "halt 5000");
+    assert(output(g, 3000, 3) == "off");
+}
+
+test "a command outside any limit is refused whole" {
+    Gate g = running();
+    assert(grant(g, 1000, BALANCE, 0, 3) == "");
+    assert(command(g, 2000, BALANCE, 3, 0, 2000001, 0) == "too fast");
+    assert(command(g, 2000, BALANCE, 3, 0, -1, 0) == "too fast");
+    assert(command(g, 2000, BALANCE, 3, 0, 0, 40001) == "too much torque");
+    assert(command(g, 2000, BALANCE, 3, 0, 0, -1) == "too much torque");
+    assert(command(g, 2000, BALANCE, 3, 1001, 1000000, 0) == "too far for the time and speed");
+    assert(command(g, 2000, BALANCE, 3, 1000, 1000000, 0) == "too sudden");
+    assert(command(g, 2000, BALANCE, 3, -0x7FFFFFFFFFFFFFFF - 1, 0, 0) == "position out of range");
+    assert(command(g, 2000, BALANCE, 3, 0x7FFFFFFFFFFFFFFF, 0, 0) == "position out of range");
+    assert(command(g, 2000, BALANCE, 3, 0, 0x7FFFFFFFFFFFFFFF, 0) == "too fast");
+    // One bad joint among good ones: none of them moves.
+    List<JointCommand> mixed = new List<JointCommand>();
+    mixed.push(new JointCommand{position: 5, speed: 5000, torque: 1});
+    mixed.push(new JointCommand{position: 5, speed: 5000, torque: 1});
+    mixed.push(new JointCommand{position: 5, speed: 5000, torque: 40001});
+    assert(why(gate_command(g, 2000, BALANCE, mixed)) == "too much torque");
+    assert(output(g, 2000, 0) == "follow 0 0 0");
+    assert(command(g, 2000, BALANCE, 3, 5, 5000, 40000) == "");
+}
+
+test "many small commands cannot add up to more than the speed" {
+    Gate g = running();
+    assert(grant(g, 1000, BALANCE, 0, 1) == "");
+    assert(command(g, 1099, BALANCE, 1, 0, 0, 0) == "too soon after the last command");
+    assert(command(g, 1100, BALANCE, 1, 1, 9999, 0) == "too far for the time and speed");
+    assert(command(g, 1100, BALANCE, 1, 1, 10000, 0) == "");
+    assert(command(g, 1100, BALANCE, 1, 2, 10000, 0) == "too soon after the last command");
+}
+
+test "a joint gains speed gradually, slows at once and turns round from rest" {
+    Gate g = running();
+    assert(grant(g, 1000, BALANCE, 0, 1) == "");
+    int place = 0;
+    int now = 1000;
+    for (int step = 20; step <= 100; step += 20) {
+        now += 1000;
+        place += step;
+        assert(command(g, now, BALANCE, 1, place, 1000000, 1) == "");
+        assert(sense(g, now, place, 0, 0, 0) == "");
+    }
+    assert(command(g, now + 1000, BALANCE, 1, place + 123, 1000000, 1) == "too sudden");
+    assert(command(g, now + 1000, BALANCE, 1, place - 100, 1000000, 1) == "too sudden");
+    assert(command(g, now + 1000, BALANCE, 1, place - 20, 1000000, 1) == "");
+    assert(command(g, now + 2000, BALANCE, 1, place - 20, 1000000, 1) == "");
+}
+
+test "a joint outside its range may only come back" {
+    Gate g = running();
+    assert(sense(g, 2000, 0, 0, 1000, 0) == "");
+    gate_stop(g, 2000);
+    assert(sense(g, 400000, 1100000, 0, 0, 0) == "");
+    assert(why(gate_reset(g, 400000)) == "");
+    assert(grant(g, 400000, BALANCE, 0, 1) == "");
+    assert(command(g, 401000, BALANCE, 1, 1100010, 20000, 1) == "position out of range");
+    assert(command(g, 401000, BALANCE, 1, 1100000, 20000, 1) == "position out of range");
+    assert(command(g, 401000, BALANCE, 1, 1099990, 20000, 1) == "");
+}
+
+test "a controller that goes quiet, or sends only bad commands, stops the robot" {
+    Gate g = running();
+    assert(grant(g, 1000, BALANCE, 0, 3) == "");
+    assert(command(g, 2000, BALANCE, 3, 0, 0, 100) == "");
+    for (int t = 3000; t <= 7000; t += 1000) {
+        assert(sense(g, t, 0, 0, 0, 0) == "");
+        assert(command(g, t, BALANCE, 3, 0, 0, 40001) == "too much torque");
+    }
+    assert(output(g, 7000, 0) == "follow 0 0 100");
+    assert(output(g, 7001, 0) == "halt 5000");
+    assert(g.stop_reason == "a controller went quiet");
+    assert(command(g, 7002, BALANCE, 3, 0, 0, 100) == "the robot is stopped");
+    assert(output(g, 307000, 0) == "halt 5000");
+    assert(output(g, 307001, 0) == "off");
+}
+
+test "an emergency stop ends every lease, runs its course and needs a person's reset" {
+    Gate g = running();
+    assert(grant(g, 1000, BALANCE, 0, 3) == "");
+    gate_stop(g, 1500);
+    assert(output(g, 1500, 0) == "halt 5000");
+    assert(command(g, 2000, BALANCE, 3, 0, 0, 0) == "the robot is stopped");
+    assert(grant(g, 2000, BALANCE, 0, 3) == "the robot is stopped");
+    assert(sense(g, 2000, 0, 0, 0, 0) == "");
+    assert(why(gate_reset(g, 2000)) == "the robot is not off");
+    gate_stop(g, 300000);                                   // pressing again does not extend it
+    assert(output(g, 301500, 0) == "off");
+    assert(sense(g, 302000, 0, 0, 0, 0) == "" && why(gate_reset(g, 302000)) == "");
+    assert(command(g, 303000, BALANCE, 3, 0, 0, 0) == "no lease");
+}
+
+test "a person nearby lowers the limits at once, and so does a quiet people sensor" {
+    Gate g = running();
+    assert(grant(g, 1000, BALANCE, 0, 3) == "");
+    assert(command(g, 2000, BALANCE, 3, 10, 1000000, 40000) == "");
+    assert(output(g, 2000, 0) == "follow 10 1000000 40000");
+    gate_people(g, 2000, true);
+    assert(output(g, 2000, 0) == "follow 10 250000 10000");
+    assert(command(g, 3000, BALANCE, 3, 10, 250001, 1) == "too fast");
+    assert(command(g, 3000, BALANCE, 3, 10, 1, 10001) == "too much torque");
+    gate_people(g, 3000, false);
+    assert(command(g, 3000, BALANCE, 3, 10, 250001, 1) == "");
+    assert(!person_close(g));
+    gate_people(g, 3500, false);
+    gate_tick(g, 3500);
+    g.people_reported = 3500 - 100001;                      // as if it had last spoken 100 ms ago
+    assert(person_close(g));
+}
+
+test "a lease can lower the limits but not raise them" {
+    Gate g = running();
+    assert(why(gate_grant(g, 1000, BALANCE, 0, 2, 101, 100, 5000, false)) == "a lease can only lower the limits");
+    assert(why(gate_grant(g, 1000, BALANCE, 0, 2, 100, 0, 5000, false)) == "a lease can only lower the limits");
+    assert(why(gate_grant(g, 1000, BALANCE, 0, 2, 100, 100, GATE_MAX_INTERVAL + 1, false)) == "timeout out of range");
+    assert(why(gate_grant(g, 1000, BALANCE, 0, 2, 10, 50, 5000, false)) == "");
+    assert(command(g, 2000, BALANCE, 2, 0, 200001, 0) == "too fast");
+    assert(command(g, 2000, BALANCE, 2, 0, 200000, 20001) == "too much torque");
+    assert(command(g, 2000, BALANCE, 2, 0, 200000, 20000) == "");
+}
+
+test "a joint without a brake cannot carry a load or a tool" {
+    Gate g = running();
+    assert(why(gate_grant(g, 1000, BALANCE, 0, 3, 100, 100, 5000, true)) == "a joint without a brake cannot carry this");
+    assert(why(gate_grant(g, 1000, BALANCE, 0, 2, 100, 100, 5000, true)) == "");
+}
+
+test "giving a lease back halts its joints and frees them" {
+    Gate g = running();
+    assert(grant(g, 1000, BALANCE, 0, 2) == "");
+    assert(why(gate_release(g, 1500, STRANGER)) == "no lease");
+    assert(why(gate_release(g, 1500, BALANCE)) == "");
+    assert(output(g, 1500, 0) == "halt 5000");
+    assert(command(g, 2000, BALANCE, 2, 0, 0, 0) == "no lease");
+    assert(grant(g, 2000, STRANGER, 0, 3) == "");
+}
+
+test "the joint and touch sensors can stop the robot" {
+    Gate quiet = running();
+    assert(output(quiet, 6000, 0) == "halt 5000" && quiet.stop_reason == "");
+    gate_tick(quiet, 6001);
+    assert(quiet.stop_reason == "the joint sensors went quiet");
+    Gate runaway = running();
+    assert(sense(runaway, 2000, 3001, 0, 0, 0) == "");
+    assert(runaway.stop_reason == "");
+    assert(sense(runaway, 3000, 6003, 0, 0, 0) == "");
+    assert(runaway.stop_reason == "a joint moved faster than it should be able to");
+    Gate blocked = running();
+    assert(grant(blocked, 1000, BALANCE, 0, 3) == "");
+    blocked.joints[1].target = 50000;
+    assert(sense(blocked, 2000, 0, 0, 0, 0) == "" && blocked.stop_reason == "");
+    blocked.joints[1].target = 50001;
+    assert(sense(blocked, 3000, 0, 0, 0, 0) == "");
+    assert(blocked.stop_reason == "a joint is not where it was told to be");
+    Gate pinched = running();
+    assert(sense(pinched, 2000, 0, 0, 0, 30000) == "" && pinched.stop_reason == "");
+    gate_people(pinched, 2500, true);
+    assert(sense(pinched, 3000, 0, 0, 0, 15001) == "");
+    assert(pinched.stop_reason == "a touch sensor pressed too hard");
+    Gate broken = running();
+    assert(why(gate_sense(broken, 2000, new List<int>(2, 0), new List<int>(1, 0))) == "wrong number of joints");
+    assert(broken.stop_reason != "");
+    Gate mad = running();
+    assert(sense(mad, 2000, 0x7FFFFFFFFFFFFFFF, 0, 0, 0) == "impossible position");
+    assert(mad.stop_reason != "");
+}
+
+test "a clock that goes wrong takes the power away at once" {
+    Gate back = running();
+    assert(output(back, 999, 0) == "off");
+    assert(back.stop_reason == "the clock went wrong");
+    Gate far = running();
+    assert(output(far, 0x7FFFFFFFFFFFFFFF, 0) == "off");
+    assert(why(gate_reset(far, 0x7FFFFFFFFFFFFFFF)) == "the clock went wrong");
+}
+
+struct Random { int state; }
+
+int below(Random r, int n) {
+    r.state = (r.state * 48271) % 2147483647;
+    return r.state % n;
+}
+
+int hostile_number(Random r) {
+    int pick = below(r, 5);
+    if (pick == 0) { return 0x7FFFFFFFFFFFFFFF; }
+    if (pick == 1) { return -0x7FFFFFFFFFFFFFFF - 1; }
+    if (pick == 2) { return -1; }
+    if (pick == 3) { return below(r, 2000000000) * 1000; }
+    return below(r, 3000);
+}
+
+test "long random runs never make a motor break a rule" {
+    Random r = new Random{state: 25122026};
+    int followed = 0;
+    int stops = 0;
+    int accepted = 0;
+    int still_running = 0;
+    for (int run = 0; run < 60; run += 1) {
+        Gate g = running();
+        int now = 1000;
+        int last_people = 1000;
+        bool near = false;
+        int last_good = 0;                      // when BALANCE last had a lease renewed
+        int before = 0;                         // joint 0's last commanded place, and when
+        int before_at = 0;
+        bool was_following = false;
+        for (int step = 0; step < 1500; step += 1) {
+            now += below(r, 700);
+            int act = below(r, 40);
+            bool was_running = g.state == GateState.Running;
+            bool reset = false;
+            if (act < 20) {
+                int go = g.joints[0].target + below(r, 5) - 2;
+                int speed = 20000 + below(r, 20000);
+                int torque = below(r, 12000);
+                if (below(r, 10) == 0) { go = hostile_number(r); }
+                if (below(r, 10) == 0) { speed = hostile_number(r); }
+                if (below(r, 10) == 0) { torque = hostile_number(r); }
+                if (command(g, now, BALANCE, 1, go, speed, torque) == "") { last_good = now; accepted += 1; }
+            } else if (act < 30) {
+                assert(sense(g, now, g.joints[0].target, 0, 0, below(r, 15000)) == "");
+            } else if (act < 33) {
+                near = below(r, 3) == 0;
+                last_people = now;
+                gate_people(g, now, near);
+            } else if (act < 36) {
+                if (grant(g, now, BALANCE, 0, 1) == "") { last_good = now; }
+            } else if (act == 36) {
+                if (command(g, now, STRANGER, 1, hostile_number(r), hostile_number(r), hostile_number(r)) == "") { assert(false); }
+            } else if (act == 37) {
+                if (below(r, 20) == 0) { gate_stop(g, now); assert(g.state != GateState.Running); }
+            } else {
+                if (g.state != GateState.Running) {
+                    now += 300000;
+                    assert(sense(g, now, 0, 0, 0, 0) == "");
+                    reset = why(gate_reset(g, now)) == "";
+                    assert(reset);
+                }
+            }
+            // Only a reset starts the robot.
+            assert(was_running || reset || g.state != GateState.Running);
+            if (was_running && g.state != GateState.Running) { stops += 1; }
+            match (gate_output(g, now, 0)) {
+                case Follow(position, speed, torque) {
+                    followed += 1;
+                    assert(g.state == GateState.Running && now - last_good <= 5000);
+                    int most_speed = 2000000;
+                    int most_torque = 40000;
+                    if (near || now - last_people > 100000) { most_speed = 250000; most_torque = 10000; }
+                    assert(speed >= 0 && speed <= most_speed && torque >= 0 && torque <= most_torque);
+                    assert(position >= -1000000 && position <= 1000000);
+                    if (was_following && position != before) {
+                        int moved = position - before;
+                        if (moved < 0) { moved = -moved; }
+                        assert(moved * 1000000 <= 2000000 * (now - before_at));
+                    }
+                    if (!was_following || position != before) { before = position; before_at = now; }
+                    was_following = true;
+                }
+                case Halt(torque) { assert(torque == 5000); was_following = false; }
+                case Unpowered { assert(g.state == GateState.Off); was_following = false; }
+            }
+        }
+        if (g.state == GateState.Running) { still_running += 1; }
+    }
+    assert(still_running > 0 && still_running < 60);
+    assert(followed > 2000 && stops > 50 && accepted > 1000);
+}

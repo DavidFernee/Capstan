@@ -1,0 +1,176 @@
+// Schooner for robots: the first image (docs/schooner/RFC-schooner-robot.md section 7).
+//
+// Built with `capstanc native --kernel` and booted in QEMU by tests/helm/boot.sh, this runs one
+// simulated second of a two-jointed arm on the kernel's schedule and the motion gate, in 64-bit
+// kernel mode with no operating system underneath. Three things go wrong on purpose:
+//   - the planner never finishes, and uses every microsecond it can get;
+//   - a program on the network keeps sending commands to the motors;
+//   - half way through, the controller crashes.
+// The arm must keep its timing through the first two and stop safely after the third.
+//
+// Time and the arm are simulated. The kernel has no timer, interrupts or user mode yet (gate H1),
+// so the four programs are functions called in the order the schedule decides, not isolated ones.
+import "helm/sched.cap";
+import "robot/motion_gate.cap";
+
+const int SAFETY = 0;           // domains
+const int CONTROL = 1;
+const int PLANNING = 2;
+const int NETWORK = 3;
+
+const int CONTROLLER = 1;       // badges
+const int INTRUDER = 2;
+
+const int CRASH = 500000;
+const int END = 1000000;
+
+struct Arm {
+    Scheduler schedule;
+    Gate gate;
+    int position;               // of both joints
+    int commands;
+    int refused;                // the controller's commands that were refused
+    int intrusions;             // the intruder's commands that were accepted
+    int stopping_at;
+    int off_at;
+}
+
+JointLimits joint() {
+    return new JointLimits{
+        lowest: -1500000, highest: 1500000, speed: 1000000, torque: 40000,
+        near_speed: 250000, near_torque: 10000, speed_gain: 20000000, runaway_speed: 1500000,
+        most_lag: 20000, hold_torque: 5000, brake: true
+    };
+}
+
+Scheduler? schedule() {
+    List<SchedSlot> slots = new List<SchedSlot>();
+    slots.push(new SchedSlot{domain: SAFETY, length: 150});
+    slots.push(new SchedSlot{domain: CONTROL, length: 350});
+    slots.push(new SchedSlot{domain: PLANNING, length: 350});
+    slots.push(new SchedSlot{domain: NETWORK, length: 150});
+    return sched_new(slots, 4, 10);
+}
+
+bool admitted(Scheduler s, int domain, int budget, int period) {
+    match (sched_admit(s, domain, 1, budget, period, period)) {
+        case Admitted(thread) { return thread == 0; }
+        case Refused(reason) {
+            println("Robot: a program was refused its time: " + reason);
+            return false;
+        }
+    }
+}
+
+bool accepted(GateAnswer a) {
+    match (a) {
+        case Accepted { return true; }
+        case Refused(_reason) { return false; }
+    }
+}
+
+bool send(Gate g, int now, int badge, int position) {
+    JointCommand c = new JointCommand{position: position, speed: 200000, torque: 8000};
+    return accepted(gate_command(g, now, badge, new List<JointCommand>(2, c)));
+}
+
+// The safety domain's work each cycle: drive the motors as the gate says, and report back.
+void drive(Arm a, int now) {
+    match (gate_output(a.gate, now, 0)) {
+        case Follow(position, _speed, _torque) { a.position = position; }
+        case Halt(_torque) { if (a.commands > 0 && a.stopping_at == 0) { a.stopping_at = now; } }
+        case Unpowered { if (a.stopping_at > 0 && a.off_at == 0) { a.off_at = now; } }
+    }
+    if (!accepted(gate_sense(a.gate, now, new List<int>(2, a.position), new List<int>()))) {
+        println("Robot: the joint readings were refused");
+    }
+    gate_people(a.gate, now, false);
+}
+
+void finished(Arm a, int domain, int now) {
+    if (domain == SAFETY) { drive(a, now); }
+    if (domain == CONTROL && now < CRASH) {
+        a.commands += 1;
+        // Gather speed, to 0.1 radians a second. The first cycle is short, so begin gently.
+        int step = 2 + 10 * (a.commands - 1);
+        if (step > 100) { step = 100; }
+        if (!send(a.gate, now, CONTROLLER, a.position + step)) { a.refused += 1; }
+    }
+    if (domain == NETWORK && send(a.gate, now, INTRUDER, 1500000)) { a.intrusions += 1; }
+}
+
+bool start(Arm a) {
+    Scheduler s = a.schedule;
+    if (!admitted(s, SAFETY, 60, 1000) || !admitted(s, CONTROL, 200, 1000)) { return false; }
+    if (!admitted(s, PLANNING, 340, 1000) || !admitted(s, NETWORK, 100, 1000)) { return false; }
+    // The person's reset, with fresh readings, and then the controller's lease.
+    drive(a, 0);
+    return accepted(gate_reset(a.gate, 0)) &&
+        accepted(gate_grant(a.gate, 0, CONTROLLER, 0, 2, 100, 100, 5000, true));
+}
+
+int run(Arm a) {
+    if (!start(a)) {
+        println("Robot: the arm could not start");
+        return 1;
+    }
+    Scheduler s = a.schedule;
+    int slowest = 0;
+    while (s.now < END) {
+        sched_pick(s);
+        int domain = s.domain;
+        int thread = s.thread;
+        bool done = domain != PLANNING;             // the planner never finishes
+        int used = s.allowed;
+        if (thread != SCHED_IDLE) {
+            // Everyone uses the whole budget, or all the time there is before the next decision.
+            done = done && used == sched_context(s, domain, thread).remaining;
+        }
+        if (!sched_charge(s, used, done)) { return 1; }
+        if (thread != SCHED_IDLE && done) {
+            SchedContext c = sched_context(s, domain, thread);
+            if (domain == CONTROL && s.now - (c.next_release - c.period) > slowest) {
+                slowest = s.now - (c.next_release - c.period);
+            }
+            finished(a, domain, s.now);
+        }
+    }
+    SchedContext control = sched_context(s, CONTROL, 0);
+    SchedContext planner = sched_context(s, PLANNING, 0);
+    println("Robot: controller sent " + int_to_str(a.commands) + " commands, " + int_to_str(a.refused) +
+        " refused; slowest cycle " + int_to_str(slowest) + " us, bound " + int_to_str(control.bound) + " us");
+    println("Robot: planner cut off " + int_to_str(planner.overruns) + " times; intruder moved the arm " +
+        int_to_str(a.intrusions) + " times");
+    println("Robot: controller crashed at " + int_to_str(CRASH) + " us; stopping at " +
+        int_to_str(a.stopping_at) + " us, motors off at " + int_to_str(a.off_at) + " us");
+    // The last command is accepted within a cycle before the crash, the lease lasts 5 ms, and the
+    // safety domain looks once a cycle.
+    bool timing = a.commands == 500 && a.refused == 0 && control.missed == 0 && slowest <= control.bound;
+    bool contained = planner.overruns == 1000 && a.intrusions == 0;
+    bool stopped = a.stopping_at > CRASH && a.stopping_at <= CRASH + 6000 &&
+        a.off_at > a.stopping_at && a.off_at <= a.stopping_at + 201000;
+    if (!timing || !contained || !stopped) {
+        println("Robot: self-test FAILED");
+        return 1;
+    }
+    println("Robot: self-test passed (timing kept, intruder refused, stopped safely)");
+    return 0;
+}
+
+int main() {
+    println("Schooner for robots: motion gate on Helm's schedule, simulated clock and arm");
+    List<JointLimits> limits = new List<JointLimits>();
+    limits.push(joint());
+    limits.push(joint());
+    GateTimes times = new GateTimes{stop_time: 200000, people_timeout: 100000, sense_timeout: 5000};
+    if (let s = schedule()) {
+        if (let g = gate_new(limits, new List<TouchLimits>(), times)) {
+            return run(new Arm{
+                schedule: s, gate: g, position: 0, commands: 0, refused: 0, intrusions: 0,
+                stopping_at: 0, off_at: 0
+                });
+        }
+    }
+    println("Robot: the configuration was refused");
+    return 1;
+}
