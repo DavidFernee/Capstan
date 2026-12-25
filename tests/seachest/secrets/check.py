@@ -169,7 +169,7 @@ ACCEPTED = ["limit-last-seal", "other-session-while-full", "session-after-one-ze
 # 1,024 sessions it can have, and 32,768 shared. "first" holds 8,185 and so takes 8,153 of those, which
 # leaves 24,615: three sessions of 8,192 (8,160 each) and one of 167. One opened after that has its 32.
 FIXED = ["session full after 8192 more: " + SESSION_FULL, "session live 8192", "handle full in session 4", "open-while-full accepted, live full after 32 more: " + HANDLE_FULL,
-         "quiet room true false", "full room false",
+         "quiet room true false", "full room false", "room below none false false",
          "quiet full after 32 more: " + HANDLE_FULL, "quiet live 32", "closed live 0", "closed room false true",
          "sessions full after 1024: " + OPEN_FULL, "last full after 8192 more: " + SESSION_FULL,
          "kem agree " + b"both sides".hex(), "done",

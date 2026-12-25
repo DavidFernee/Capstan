@@ -403,3 +403,98 @@ test "v0.2-M choices: a literal that input may replace is a literal input picked
     // Two texts the encoder leaves alone, and one text on every pass, are not.
     assert(accepted(replaced("log", EMPTY, EMPTY, true)));
 }
+
+const int AT = 14;  // int: what is laid out now
+const int NOW = 15; // bool
+
+// Appends: print a line break where AT is J and "x" elsewhere, for AT = 0, 1, 2; then `return 0`.
+Prog laid_out(Prog g) {
+    int at = g.f.instructions.len();
+    emit(g, ccam_m_const_i(AT, 0));
+    emit(g, ccam_m_const_i(K, 3));
+    emit(g, ccam_m_op3("lt_i", NOW, AT, K));
+    emit(g, ccam_m_branch(NOW, at + 4, at + 13));
+    emit(g, ccam_m_op3("eq_i", NOW, AT, J));
+    emit(g, ccam_m_branch(NOW, at + 6, at + 9));
+    emit(g, ccam_m_bytes_lit(LIT, NL));
+    emit(g, sink("print", LIT));
+    emit(g, ccam_m_jump(at + 11));
+    emit(g, ccam_m_bytes_lit(LIT, X));
+    emit(g, sink("print", LIT));
+    emit(g, ccam_m_op3("add_i", AT, AT, ONE));
+    emit(g, ccam_m_jump(at + 1));
+    finish(g);
+    return g;
+}
+
+Prog wide() {
+    Prog g = blank("log");
+    g.f.register_types.push("int");
+    g.f.register_types.push("bool");
+    emit(g, ccam_m_bytes_lit(U, 0));
+    emit(g, ccam_m_const_i(I, 0));
+    emit(g, ccam_m_const_i(ONE, 1));
+    emit(g, ccam_m_const_i(J, 0));
+    emit(g, ccam_m_op2("bytes_len", N, U));
+    return g;
+}
+
+// J is a constant on every pass of a loop over the input, and after it says how far the loop got.
+Prog counted_in_constants() {
+    Prog g = wide();
+    emit(g, ccam_m_op3("lt_i", M, I, N));        // 5: the loop's header
+    emit(g, ccam_m_branch(M, 7, 14));
+    emit(g, ccam_m_op3("add_i", I, I, ONE));
+    emit(g, ccam_m_op3("eq_i", P, I, ONE));
+    emit(g, ccam_m_branch(P, 10, 12));
+    emit(g, ccam_m_const_i(J, 1));
+    emit(g, ccam_m_jump(5));
+    emit(g, ccam_m_const_i(J, 2));               // 12
+    emit(g, ccam_m_jump(5));
+    return laid_out(g);
+}
+
+// J counts the passes of a loop that the program's own test ends, where input decides which passes
+// get as far as that test.
+Prog skipped_end() {
+    Prog g = wide();
+    emit(g, ccam_m_op3("add_i", J, J, ONE));     // 5: the loop's header
+    emit(g, ccam_m_op3("bytes_at", C, U, I));
+    emit(g, ccam_m_const_i(K, 60));
+    emit(g, ccam_m_op3("eq_i", B, C, K));
+    emit(g, ccam_m_const_i(I, 1));
+    emit(g, ccam_m_branch(B, 5, 11));
+    emit(g, ccam_m_op3("eq_i", P, I, ONE));      // 11
+    emit(g, ccam_m_branch(P, 13, 5));
+    return laid_out(g);
+}
+
+test "v0.2-M choices: what a loop over input leaves behind is input's, even a constant" {
+    assert(refused(counted_in_constants(), "label_choice", 0, 20));
+    assert(refused(skipped_end(), "label_choice", 0, 19));
+    Prog own = laid_out(wide());
+    assert(accepted(own));
+}
+
+// For each byte of the input, an inner loop prints a line break and only then asks the input whether
+// to go round again.
+test "v0.2-M choices: what stands before the way out of an inner loop is chosen too" {
+    Prog g = wide();
+    emit(g, ccam_m_op3("lt_i", M, I, N));        // 5: the outer loop's header
+    emit(g, ccam_m_branch(M, 7, 20));
+    emit(g, ccam_m_op3("bytes_at", C, U, I));
+    emit(g, ccam_m_const_i(K, 60));
+    emit(g, ccam_m_op3("eq_i", B, C, K));
+    emit(g, ccam_m_const_i(J, 0));
+    emit(g, ccam_m_bytes_lit(LIT, NL));          // 11: the inner loop's header
+    emit(g, sink("print", LIT));
+    emit(g, ccam_m_op3("add_i", J, J, ONE));
+    emit(g, ccam_m_branch(B, 18, 15));
+    emit(g, ccam_m_const_i(K, 2));
+    emit(g, ccam_m_op3("eq_i", P, J, K));
+    emit(g, ccam_m_branch(P, 18, 11));
+    emit(g, ccam_m_op3("add_i", I, I, ONE));     // 18
+    emit(g, ccam_m_jump(5));
+    finish(g);
+    assert(refused(g, "label_choice", 0, 12));
+}

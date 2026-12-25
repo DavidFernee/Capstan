@@ -44,11 +44,20 @@ def chain(names):
     return "".join(decls[i] for i in names) + "int main() { while (true) { if (let p = read_line(4)) { if (p == \"a\") { println(int_to_str(f0(1))); } } else { break; } } return 0; }\n"
 
 
+def nest(depth):
+    head, tail = "", ""
+    for i in range(depth):
+        head += "int i%d = 0; while (true) { i%d += 1; if (i%d > 1 || p == \"a\") { break; } " % (i, i, i)
+        tail += "} "
+    return "int main() { if (let p = read_line(4)) { " + head + "println(\"in\"); " + tail + "} return 0; }\n"
+
+
 PROGRAMS = [
     ("a queue of fixed text", ["collections"], QUEUE, "a choice that input makes again and again"),
     ("a chosen CSV record", ["csv"], ROW, None),
     ("250 calls, callee last", [], chain(range(250)), None),
     ("250 calls, callee first", [], chain(range(249, -1, -1)), None),
+    ("40 loops, one in another", [], nest(40), None),
 ]
 
 
@@ -61,7 +70,7 @@ def main():
             with open(path, "w", encoding="utf-8") as f:
                 f.write("".join('import std "%s";\n' % m for m in modules) + source)
             p = subprocess.run([compiler, "check", "--stdlib", os.path.join(root, "lib", "std"), path],
-                               capture_output=True, text=True, errors="replace")
+                               capture_output=True, text=True, errors="replace", timeout=60)
             said = p.stdout + p.stderr
             if want is None and p.returncode != 0:
                 errors.append("%s: refused: %s" % (name, said[:400]))
@@ -70,7 +79,7 @@ def main():
     if errors:
         print("\n".join("FAIL " + e for e in errors))
         return 1
-    print("implicit flow: a queue of fixed text is refused under a choice and a whole CSV record is not; chains of 250 calls are followed from either end")
+    print("implicit flow: a queue of fixed text is refused under a choice and a whole CSV record is not; chains of 250 calls are followed from either end, and 40 nested loops in good time")
     return 0
 
 

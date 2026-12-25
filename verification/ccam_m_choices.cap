@@ -386,6 +386,21 @@ List<bool> ccam_m_ch_region(CCAMMChoices s, int fi, int pc) {
     return in;
 }
 
+// Input decides that control gets to pc, or which way it goes from there: the loops that control can
+// leave there run as often as input says.
+void ccam_m_ch_leaves(CCAMMChoices s, int fi, int pc) {
+    List<int> all = ccam_m_successors(s.functions[fi], pc);
+    int at = s.fns[fi].inner[pc];
+    while (at >= 0) {
+        bool out = all.len() == 0;
+        for (int i = 0; i < all.len(); i += 1) {
+            if (all[i] < 0 || !ccam_m_ch_inside(s, fi, all[i], at)) { out = true; }
+        }
+        if (out && !s.loops[at].counted) { s.loops[at].counted = true; s.changed = true; }
+        at = s.loops[at].parent;
+    }
+}
+
 // The branch at pc is on a marked value.
 void ccam_m_ch_branch(CCAMMChoices s, int fi, int pc) {
     CCAMMChFn g = s.fns[fi];
@@ -395,15 +410,7 @@ void ccam_m_ch_branch(CCAMMChoices s, int fi, int pc) {
     if (g.done[pc] >= state) { return; }
     if (g.done[pc] == 0) {
         g.branches.push(pc);
-        // The loops it can leave run as often as input says.
-        List<int> all = ccam_m_successors(s.functions[fi], pc);
-        int at = g.inner[pc];
-        while (at >= 0) {
-            for (int i = 0; i < all.len(); i += 1) {
-                if (all[i] < 0 || !ccam_m_ch_inside(s, fi, all[i], at)) { s.loops[at].counted = true; }
-            }
-            at = s.loops[at].parent;
-        }
+        ccam_m_ch_leaves(s, fi, pc);
     }
     g.done[pc] = state;
     s.changed = true;
@@ -467,23 +474,21 @@ bool ccam_m_ch_stored(CCAMMType t) {
     return t.kind == CCAM_M_BYTES && (t.label == CCAM_M_LABEL_LOG || t.label == CCAM_M_LABEL_CSV);
 }
 
-// A value with marks `bits` is written to a slot of type t at pc. `same`: it is a constant. `pick`: input
-// chose between it and what the slot held.
-void ccam_m_ch_write(CCAMMChoices s, int slot, CCAMMType t, int bits, bool same, bool pick, int fi, int pc) {
+// A value with marks `bits` is written to a slot of type t at pc. `pick`: input chose between it and what the slot held.
+void ccam_m_ch_write(CCAMMChoices s, int slot, CCAMMType t, int bits, bool pick, int fi, int pc) {
     int b = bits & ccam_m_ch_kept(t);
     if (ccam_m_ch_chosen(s, fi, pc)) { b = b | CCAM_M_CH_IN; }
     if (pick) { b = b | CCAM_M_CH_IN | CCAM_M_CH_PICK; }
-    if (!same) {
-        if (s.fns[fi].counted) { b = b | CCAM_M_CH_IN; }
-        int at = s.fns[fi].inner[pc];
-        while (at >= 0) {
-            if (s.loops[at].counted) {
-                bool has = false;
-                for (int i = 0; i < s.late[slot].len(); i += 1) { if (s.late[slot][i] == at) { has = true; } }
-                if (!has) { s.late[slot].push(at); s.changed = true; }
-            }
-            at = s.loops[at].parent;
+    // Even a constant says that the loop or the function that writes it has run.
+    if (s.fns[fi].counted) { b = b | CCAM_M_CH_IN; }
+    int at = s.fns[fi].inner[pc];
+    while (at >= 0) {
+        if (s.loops[at].counted) {
+            bool has = false;
+            for (int i = 0; i < s.late[slot].len(); i += 1) { if (s.late[slot][i] == at) { has = true; } }
+            if (!has) { s.late[slot].push(at); s.changed = true; }
         }
+        at = s.loops[at].parent;
     }
     ccam_m_ch_add(s, slot, b);
 }
@@ -507,7 +512,7 @@ void ccam_m_ch_set_as(CCAMMChoices s, int fi, int pc, int r, int bits, bool grow
     // A register does not outlive the call, so being in a function that input counts says nothing.
     bool counted = g.counted;
     g.counted = false;
-    ccam_m_ch_write(s, slot, t, bits, same, g.def_count[r] > 1 && !grows && ccam_m_ch_chosen(s, fi, pc), fi, pc);
+    ccam_m_ch_write(s, slot, t, bits, g.def_count[r] > 1 && !grows && ccam_m_ch_chosen(s, fi, pc), fi, pc);
     g.counted = counted;
 }
 
@@ -647,6 +652,7 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
     CCAMMInstr ins = f.instructions[pc];
     string op = ins.op;
     List<int> g = ins.regs;
+    if (ccam_m_ch_chosen(s, fi, pc)) { ccam_m_ch_leaves(s, fi, pc); }
     if (op == "jump" || op == "ret_void" || op == "trap" || op == "destroy" || op == "check") { return; }
     if (op == "branch" || op == "branch_none") {
         if ((ccam_m_ch_value(s, fi, pc, g[0]) & CCAM_M_CH_IN) != 0) { ccam_m_ch_branch(s, fi, pc); }
@@ -688,7 +694,7 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
     if (op == "new_record") {
         int d = f.types[g[0]].desc;
         for (int a = 0; a < ins.args.len(); a += 1) {
-            ccam_m_ch_write(s, ccam_m_ch_field(s, d, a), s.descs[d].field_types[a], ccam_m_ch_value(s, fi, pc, ins.args[a]), ccam_m_ch_fixed(s, fi, ins.args[a]), ccam_m_ch_chosen(s, fi, pc), fi, pc);
+            ccam_m_ch_write(s, ccam_m_ch_field(s, d, a), s.descs[d].field_types[a], ccam_m_ch_value(s, fi, pc, ins.args[a]), ccam_m_ch_chosen(s, fi, pc), fi, pc);
         }
         ccam_m_ch_set(s, fi, pc, g[0], 0);
         return;
@@ -717,7 +723,7 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
         bool grown = ccam_m_ch_stored(t) && op == "set_field" && ccam_m_ch_grown(s, fi, pc, src, ccam_m_ch_member(s, fi, g[0], ins.imm, 0));
         if (ccam_m_ch_stored(t) && !grown) { ccam_m_ch_text(s, report, fi, pc, src, v); }
         // Choosing to add to a text what could be added anyway picks no text.
-        ccam_m_ch_write(s, slot, t, v | b, ccam_m_ch_fixed(s, fi, src), b != 0 || (ccam_m_ch_chosen(s, fi, pc) && !grown), fi, pc);
+        ccam_m_ch_write(s, slot, t, v | b, b != 0 || (ccam_m_ch_chosen(s, fi, pc) && !grown), fi, pc);
         return;
     }
     if (op == "get_global") {
@@ -726,7 +732,7 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
     }
     if (op == "new_array") {
         int d = f.types[g[0]].desc;
-        ccam_m_ch_write(s, ccam_m_ch_element(s, d), s.descs[d].element, ccam_m_ch_value(s, fi, pc, g[2]), ccam_m_ch_fixed(s, fi, g[2]), ccam_m_ch_chosen(s, fi, pc), fi, pc);
+        ccam_m_ch_write(s, ccam_m_ch_element(s, d), s.descs[d].element, ccam_m_ch_value(s, fi, pc, g[2]), ccam_m_ch_chosen(s, fi, pc), fi, pc);
         // Its length belongs to the reference: whoever holds the array can read it.
         ccam_m_ch_set(s, fi, pc, g[0], ccam_m_ch_value(s, fi, pc, g[1]) & CCAM_M_CH_IN);
         return;
@@ -742,7 +748,7 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
         int by = (ccam_m_ch_value(s, fi, pc, g[0]) | ccam_m_ch_value(s, fi, pc, g[1])) & CCAM_M_CH_IN;
         int v = ccam_m_ch_value(s, fi, pc, g[2]);
         if (ccam_m_ch_stored(f.types[g[2]])) { ccam_m_ch_text(s, report, fi, pc, g[2], v); }
-        ccam_m_ch_write(s, ccam_m_ch_element(s, f.types[g[0]].desc), f.types[g[2]], v | by, ccam_m_ch_fixed(s, fi, g[2]), by != 0 || ccam_m_ch_chosen(s, fi, pc), fi, pc);
+        ccam_m_ch_write(s, ccam_m_ch_element(s, f.types[g[0]].desc), f.types[g[2]], v | by, by != 0 || ccam_m_ch_chosen(s, fi, pc), fi, pc);
         return;
     }
     if (op == "array_copy") {
@@ -756,7 +762,7 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
         if (report && pick && (b & ccam_m_ch_mask(s.descs[d].element)) != 0) {
             ccam_m_ch_refuse(s, report, "label_choice", fi, pc);
         }
-        ccam_m_ch_write(s, ccam_m_ch_element(s, d), s.descs[d].element, b | by, false, pick, fi, pc);
+        ccam_m_ch_write(s, ccam_m_ch_element(s, d), s.descs[d].element, b | by, pick, fi, pc);
         return;
     }
     if (op == "bytes_concat") {
@@ -797,11 +803,6 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
     int by = 0;
     for (int k = 1; k < g.len(); k += 1) { by = by | (ccam_m_ch_value(s, fi, pc, g[k]) & CCAM_M_CH_IN); }
     if (g.len() > 0) { ccam_m_ch_set(s, fi, pc, g[0], by); }
-}
-
-// Does r hold one constant whenever it is read?
-bool ccam_m_ch_fixed(CCAMMChoices s, int fi, int r) {
-    return s.fns[fi].def_count[r] == 1 && ccam_m_ch_constant(s.functions[fi].instructions[s.fns[fi].def_at[r]].op);
 }
 
 // Is the array in r made in this function, under every choice the copy at pc is made under? Then the

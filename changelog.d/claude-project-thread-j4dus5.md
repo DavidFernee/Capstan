@@ -5,7 +5,8 @@
   would have changed is not written, returned, stored or joined into a text type under a choice that
   input made (CWE-20). A function that two places call counts as repeated, and what a file or directory
   operation answers counts as input. Fixed text in a variable that input may have replaced counts as
-  picked by input. This replaces the laundering analysis. The lists of files that were exempt are
+  picked by input, and so does all that a loop ended by input does inside another. What a clock answers
+  counts as input. This replaces the laundering analysis. The lists of files that were exempt are
   deleted.
 - **`trust()` is removed.** No declaration makes input trusted; using the name is an error that says what
   to do instead. `hash()` still refuses input, which is hashed with `seachest_digest()`.

@@ -466,6 +466,9 @@ named. Where this section and section 6 differ, this section describes the code.
 - The size of a `List` or `Map` made of labelled values, and of `Bytes`, is labelled. A collection is
   not created with a labelled size. A write at a labelled position needs a collection of labelled
   values, and a labelled position selects only numbers, truth values and untrusted text (decision 19).
+- What a validator or an escaper returns is plain text, and a number read out of it (`at()`, `len()`) is
+  a plain `int`. A comparison of a whole `Tainted` value with fixed text is a plain `bool`. The origin mark
+  below follows both; the types do not.
 - An exported result may be the labelled form of an interface's `int` or `bool`. `main` returns a plain
   `int`. (Input can still choose a status, by a decision or by how far a loop got; a status is a whole
   output, see below.)
@@ -480,7 +483,7 @@ origin mark of decision 15: it is on every value of an input type and on everyth
 through validators, escapers, fields, collections and results, and on what is written under such a
 choice. The analysis covers the whole program and keeps one mark for each variable, field, result and
 collection. It is built to refuse more than it must rather than less, and an independent review on
-25 December found eight ways it did not, and a second five more ("What the reviews found", below). It is not a second type: a marked
+25 December found eight ways it did not, a second five more, and a third five ("What the reviews found", below). It is not a second type: a marked
 `string` still has type `string`, so decision 15's note "a marked value never converts to an unmarked
 one" holds in the analysis and not in the types.
 
@@ -521,10 +524,29 @@ nothing repeats, and the text is still built:
    (`choice_last_counter.cap`)
 
 The review also found a program that took the analysis exponential time; it is now linear in the nesting.
-**What this costs.** A program that picks between two fixed separators or brackets by looking at input,
+
+The third review found five more. Four are about how often something runs:
+
+1. **What a loop did before its `break`.** Where a repetition holds a loop that input ends, input says on
+   each run how many passes there are. So all that such a loop does is chosen, whatever stands before the
+   `break`, `return` or condition that ends it, and what it leaves in a variable is picked. A `break` that
+   the program's own test reaches only if input lets it counts as input's.
+   (`choice_loop_before_break.cap`, `choice_loop_left_text.cap`, `choice_loop_skipped_end.cap`)
+2. **A constant written in a loop.** That it was written says how far the loop got, in a field, an element
+   or a payload, as in a variable. (`choice_loop_constant_field.cap`, `choice_loop_constant_element.cap`)
+3. **A `return` in a loop that input may not enter** skips the rest of the function.
+   (`choice_loop_return.cap`)
+4. **Instances of a generic function** are counted together: a tree of them repeats as a tree of calls
+   does. (`choice_generic_tree.cap`)
+5. **Clocks.** What a clock answers counts as input: input can decide how long the program takes, and when
+   a line arrives. (`choice_clock.cap`)
+
+CCAM's validator already worked from the control-flow graph and refused 1 and 3; it had the fault in 2.
+**What this costs.** A loop that input ends, inside another, writes no separator of its own that the
+encoder would change. A program that picks between two fixed separators or brackets by looking at input,
 and joins the one picked in a loop, is refused. It writes the join in each arm with text of its own type,
-or decides outside the loop. `tests/implicit_flow/ordinary/pieces.cap` holds the ordinary ways of putting
-pieces together that must stay accepted.
+or decides outside the loop. `tests/implicit_flow/ordinary/pieces.cap` and
+`scans.cap` hold ordinary ways of putting pieces together that must stay accepted.
 
 **A rebuilt plain `string` gains nothing (S6).** `if (part == "<") { s = s + "<"; }` is accepted, because
 no builtin that reaches outside takes a computed `string` as anything but data to encode.
