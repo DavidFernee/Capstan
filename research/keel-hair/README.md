@@ -171,7 +171,7 @@ These were read as abstracts, single pages or extracts, not whole papers.
 
 Also before them, `programs/through.cap` put the 187 named styles on 94 people, each with a beard or moustache, still, then in weather, then after half an hour of it: **none of 6,085,548 hairs went through the body or what is worn**. 16,259, one in 375, were ended or left out to keep it so: nearly all of them clipped hairs that grow in the crease behind an ear.
 
-The same run on this code had not finished when this was written; the checks above include it for eight styles and people and for all 46 beards, with none through.
+**On these heads**, the same run: **none of 5,990,377 hairs went through**; 3,970, one in 1,500, were ended or left out. A first run had found seven, all of long beards, through the thin rim of the collar, which is now taken thicker. `sweep` has not been run on them.
 
 `check.sh` makes one style in a hundred; `check.sh all`, every one, and runs `through`.
 
