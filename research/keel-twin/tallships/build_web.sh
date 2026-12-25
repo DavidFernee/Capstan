@@ -17,5 +17,8 @@ emcc -O3 -w -I$H/web/shim -I"$B" -o "$W/k7web.js" $H/web/k7_web.c "$N/tallships/
 { for n in bay westgate gem; do echo "$n k7-pack $n light"; done; for n in strand dolphin albatross; do echo "$n k7-pack $n"; done; for i in 0 1 2 3 4 5 6 7; do echo "crew$i tallship_pack crew$i light"; done
   for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do for p in hull port0 port1 port2 star0 star1 star2; do echo "f$i-$p tallship_pack $i $p"; echo "s$i-$p tallship_pack $i $p light"; done; done; } |
   B="$B" xargs -P4 -L1 sh -c 'o=$0; p=$1; shift; "$B/$p" "$@" > "$B/packs/$o.k7" || { echo "$o was not packed" >&2; exit 255; }; python3 '$H'/tools/shrink.py "$B/packs/$o.k7" | gzip -9n | base64 -w 120 > "$B/web/$o.k7.txt"'
-for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do "$B/tallship_pack" $i figures; done | python3 "$N/tallships/web/fill.py" "$N/tallships/web/tall-ships.html" > "$W/tall-ships.html"
+for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do "$B/tallship_pack" $i figures; done > "$B/figures.txt"
+# Two pages, since a page with all of them is over 256 MB: MORE and BACK may hold the address of each, for a link from the other.
+python3 "$N/tallships/web/fill.py" "$N/tallships/web/tall-ships.html" 0 19 "Tall Ships" ${MORE:+"$MORE" "Historic tall ships"} < "$B/figures.txt" > "$W/tall-ships.html"
+python3 "$N/tallships/web/fill.py" "$N/tallships/web/tall-ships.html" 19 24 "Historic Tall Ships" ${BACK:+"$BACK" "More tall ships"} < "$B/figures.txt" > "$W/historic-ships.html"
 cp $H/web/coast.json "$W/"; ls "$W" | wc -l

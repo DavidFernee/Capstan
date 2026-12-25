@@ -41,7 +41,7 @@ All four, by following light (16 samples): Duyfken, Endeavour, Lady Nelson and N
 
 ## Sailing them live
 
-`build_web.sh` makes a page that sails all of them on Port Phillip Bay, in K7's renderer, into `build/web`. Serve that folder and open `tall-ships.html`. It needs Emscripten.
+`build_web.sh` makes a page that sails all of them on Port Phillip Bay, in K7's renderer, into `build/web`. Serve that folder and open `tall-ships.html`, or `historic-ships.html` for Polly Woodside, City of Adelaide, Falie, May Queen and Solway Lass: one page with all of them is too large to put online. It needs Emscripten.
 
 - `../lib/sail/figures.cap` works out what the sea and wind need to know from the ship as drawn: cloth, weight, stiffness, drag, and where her people stand.
 - `../lib/sail/underway.cap` sails her: helm, trim, tacking, wearing, missed stays, leeway, heel and way astern. The page only steers it and draws.

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Tall Ships</title>
-<meta name="claude:search" content="A 3D sailing simulator in the browser. Choose a tall ship, Duyfken, Endeavour, Lady Nelson, Notorious or James Craig, and take the helm on Port Phillip Bay. Steer, tack and wear with keys or buttons, and look from the helm, aloft, the deck, a boat or beside the crew hauling on the braces.">
+<meta name="claude:search" content="A 3D sailing simulator in the browser. Choose a tall ship and take the helm on Port Phillip Bay. Steer, tack and wear with keys or buttons, and look from the helm, aloft, the deck, a boat or beside the crew hauling on the braces. Ships: SHIP-NAMES.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 :root{color-scheme:dark;--sea:#0b252be8;--foam:#eef2ea;--dim:#a9bdba;--varnish:#a8431f;--gold:#f0b94c}
@@ -17,10 +17,10 @@ button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}but
 #say{left:max(18px,env(safe-area-inset-left));top:92px;max-width:min(46ch,60vw);font-size:18px;margin:0}
 #side{position:fixed;right:14px;top:14px;width:150px;pointer-events:none}#side canvas{display:block;width:100%}
 #pad{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:2px;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}#pad div{display:flex;gap:2px}
-#card{position:fixed;left:18px;bottom:76px;width:min(780px,calc(100% - 36px));max-height:calc(100% - 100px);overflow:auto;background:var(--sea);padding:22px 24px}#card[hidden]{display:none}
+#card{position:fixed;left:18px;bottom:76px;width:min(780px,calc(100% - 36px));max-height:calc(100% - 100px);overflow:auto;background:#0b252b;padding:22px 24px}#card[hidden]{display:none}
 h1{margin:0 0 6px;font-size:40px;line-height:1}#card p{margin:0 0 14px}
 #ships{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:2px;margin-bottom:14px}#ships button{text-align:left;padding:10px 14px;background:#16444d}#ships button[aria-pressed=true]{background:var(--varnish)}#ships b{display:block;font-size:20px}#ships span{font-size:14px}
-#card .stick{position:sticky;bottom:-22px;margin:0;padding:10px 0 22px;background:#0b252b}#go{background:var(--gold);color:#1b1408;font-weight:700}.small{color:var(--dim);font-size:15px}
+#card .stick{position:sticky;bottom:-22px;margin:0;padding:10px 0 22px;background:#0b252b}#card a{color:var(--foam)}#go{background:var(--gold);color:#1b1408;font-weight:700}.small{color:var(--dim);font-size:15px}
 @media(max-width:600px){#top{gap:14px;right:120px}.n{font-size:25px}#say{top:134px}#side{width:104px}#pad button{padding:0 11px}h1{font-size:32px}#card{bottom:112px;max-height:calc(100% - 126px)}#ships b{font-size:18px}}
 @media(max-height:480px){#card{bottom:0;top:0;max-height:100%}#say{top:70px}#side{width:96px}}
 </style></head><body>
@@ -31,7 +31,7 @@ h1{margin:0 0 6px;font-size:40px;line-height:1}#card p{margin:0 0 14px}
 <section id="card"><h1>Tall Ships</h1><p>Take the helm of a tall ship on Port Phillip Bay. Choose your ship.</p><div id="ships"></div>
 <p class="small">These ships can't point close to the wind. The square-rigged ones stop drawing about six points off it. Tack with good way on, or she'll stop head to wind and fall back. If she won't tack, wear her round the long way.</p>
 <p class="stick"><button id="go" disabled>Loading…</button></p>
-<p class="small">Arrow keys steer. T tacks, G wears, C changes the view. Unofficial, made from published figures; the museums and owners have not seen it. Not for navigation.</p></section>
+<!--MORE--><p class="small">Arrow keys steer. T tacks, G wears, C changes the view. Unofficial, made from published figures; the museums and owners have not seen it. Not for navigation.</p></section>
 <div id="pad"><div><button id="l" aria-label="Turn to port">◄ Port</button><button id="r" aria-label="Turn to starboard">Stbd ►</button><button id="t">Tack</button><button id="g">Wear</button></div><div><button id="x" aria-label="How fast time runs">×1</button><button id="c">View</button><button id="m">Ships</button></div></div>
 <script src="k7web.js"></script>
 <script>
@@ -40,7 +40,7 @@ const $=i=>document.getElementById(i),cv=$('gl'),SHIPS=/*SHIPS*/[];
 const phone=matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<900||/[?&]light/.test(location.search);
 const SHORE=['bay','westgate','gem','strand','dolphin','albatross'],SETS=['port0','port1','port2','star0','star1','star2'];
 let M,H={},raw={},view0,which=0,play=false,ready=false,acc=0,last=0,rate=1,cam=0,orbit={a:2.42,e:.09,r:1},track=[],W=0,Hh=0,tier=1,scale=1,clock=0,smooth=null,said='',held={},coast=[],film=false,wanted=0,who=0;
-const R=i=>M._t_read(i),say=t=>{if(t!==said){said=t;$('say').textContent=t}},S=()=>SHIPS[which],mine=n=>(phone?'s':'f')+which+'-'+n;
+const R=i=>M._t_read(i),say=t=>{if(t!==said){said=t;$('say').textContent=t}},S=()=>SHIPS[which],mine=n=>(phone?'s':'f')+S().pack+'-'+n;
 const packs=()=>[...SHORE,...[0,1,2,3,4,5,6,7].map(i=>'crew'+i),mine('hull'),...SETS.map(mine)];
 async function load(n){if(raw[n])return;const r=await fetch(n+'.k7.txt');if(!r.ok)throw Error(n+' is missing');const bin=Uint8Array.from(atob((await r.text()).replace(/\s/g,'')),c=>c.charCodeAt(0));
   raw[n]=new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
