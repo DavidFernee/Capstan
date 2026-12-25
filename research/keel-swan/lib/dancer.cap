@@ -5,17 +5,42 @@
 // She is invented: a body of 1650 mm and 49 kg, a face from a number, and nobody's likeness, neither Anna Pavlova's nor anyone else's.
 // She is an adult and always dressed. The close top and shorts that keel-athletes gives everybody stay on her beneath the costume; the loose
 // shorts, socks and shoes of an athlete give way to a dancer's. The costume is our own, in the manner of about 1905 to 1910.
-export struct Dancer { Borne w;Acting act;Mood mood;List<Fit> fit;Physique b;Tutu t;P3 middle_;List<Glade> trees;bool stands;
+export struct Dancer { Borne w;Acting act;Mood mood;List<Fit> fit;Physique b;Tutu t;P3 middle_;List<Glade> trees;bool stands;List<List<int>> under;
     // Carried by her bones alone, skin goes wrong where an arm is raised from the shoulder: it stands up in a ridge beside the neck. So bare skin, and the
-    // close top on it, are brought back to where the clay has them in every new pose. A few seconds, against the half minute a picture takes.
-    List<Carved> settled_on(Rig r){Borne w=self.w;if(!self.stands){self.stands=true;Felt q=trunk_felt_(self.b,w.rest);for(int i=0;i<w.l.len();i+=1){if(next_to_skin(w.l[i].f)){w.l[i].stands(q);}}}
-        w.rig=r;Felt q=trunk_felt_(self.b,r);List<int> m=moves_between(w.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<w.l.len();i+=1){if(w.l[i].stood.len()>0){o.push(w.l[i].settled(m,q));}else{o.push(w.l[i].carried(m));}}return o;}
+    // close top on it, are brought back to where the clay has them in every new pose, but only about the tops of her shoulders. Lower down she would
+    // come through her bodice, which her bones carry; and in the crook of a bent elbow there are two skins near each other, and corners go to the wrong one.
+    // The close top goes wherever the skin beneath it goes, corner by corner, so that it neither sinks in nor stands off.
+    List<Carved> settled_on(Rig r){Borne w=self.w;if(!self.stands){self.stands=true;Felt q=trunk_felt_(self.b,w.rest);for(int i=0;i<w.l.len();i+=1){if(bare(w.l[i].f)){w.l[i].stands(q);loosed(w.l[i],w.rest);}}for(int i=0;i<w.l.len();i+=1){self.under.push(skin_under(w,i));}}
+        w.rig=r;Felt q=trunk_felt_(self.b,r);List<int> m=moves_between(w.rest,r);List<Carved> o=new List<Carved>();List<List<int>> go=new List<List<int>>();
+        for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].carried(m);if(w.l[i].stood.len()>0){List<int> g=towards(f,w.l[i].settled(m,q),w.l[i],w.rest,r);gone(f,g);go.push(g);}else{go.push(new List<int>());}o.push(f);}
+        for(int i=0;i<w.l.len();i+=1){List<int> on=self.under[i];if(on.len()==0){continue;}int n=on.len()/2;List<int> g=new List<int>(n*6,0);for(int c=0;c<n;c+=1){if(on[c*2]>=0){for(int k=0;k<6;k+=1){g[c*6+k]=go[on[c*2]][on[c*2+1]*6+k];}}}gone(o[i],g);}
+        return o;}
     // Everything she is and wears, in a rig, for a camera. The tutu is where its own movement has brought it.
     void enter(Camera_ c,Rig r){lay_fingers(self.b,r);self.act.play(self.w,self.mood);List<Carved> l=self.settled_on(r);l.push(self.t.nets());l.push(self.t.feathers());
         for(int i=0;i<l.len();i+=1){Carved f=l[i];if(f.of_.len()==0){f=nowhere_();}int m=f.parts[0].matter;if(i>=self.trees.len()){self.trees.push(glade(f));}else if(same_twigs(self.trees[i],f)){regrow(self.trees[i],f);}else{self.trees[i]=glade(f);}c.l.push(new Thing{f:f,t:self.trees[i],blur:p3(0,0,0),thin:m==OF_FEATHER||m==OF_NET});}}
 }
-const int TOP_TINT=0xE0BDA6;
-bool next_to_skin(Carved f){Stock_ s=f.parts[0];return s.matter==OF_SKIN||(s.matter==OF_TIGHT&&s.which==TOP_TINT);}
+// How much a corner belongs to the tops of the shoulders, of 1024: none on a limb past its root, and none from 60 mm below the joint of the arm.
+int of_shoulders(Borne_ f,Rig rest,int corner){int o=0;for(int e=corner*4;e<corner*4+4;e+=1){int b=f.bone[e];if(b<OF_HEAD_||(b>=FIRST_SIDE&&(b-FIRST_SIDE)%SIDE_BONES==IN_SHOULDER)){o+=f.share[e];}}if(o<=0){return 0;}
+    int up=rest.chest.back(corner_(f.f,corner)).y-rest.chest.back(rest.upper[0].o).y;return m_clamp(o,0,1024)*m_clamp((up+60*PER_MM)*1024/(50*PER_MM),0,1024)/1024;}
+// Corners that belong to neither are left to the bones: 1<<20 is what a corner that is not held has in `stood`.
+void loosed(Borne_ f,Rig rest){for(int i=0;i<f.stood.len();i+=1){if(of_shoulders(f,rest,i)==0){f.stood[i]=1<<20;}}}
+// From where the bones carry her skin towards where the clay has it, by that share. A corner that would go more than 45 mm has found another part of her,
+// and is not believed; and what is left is shared out between neighbours, so that nothing tears.
+List<int> towards(Carved a,Carved b,Borne_ f,Rig rest,Rig r){List<int> out=new List<int>();for(int side=0;side<2;side+=1){out.push(m_clamp((m_abs(dot_(r.upper[side].y,r.chest.x))-WHOLE*76/100)*1024/(WHOLE*12/100),0,1024));}
+    int n=f.stood.len();List<int> go=new List<int>(n*6,0);for(int i=0;i<n;i+=1){int w=of_shoulders(f,rest,i);if(w>0){int x=m_clamp(rest.chest.back(corner_(f.f,i)).x*512/(60*PER_MM)+512,0,1024);w=w*((out[0]*x+out[1]*(1024-x))/1024)/1024;}if(w==0||far_apart(corner_(a,i),corner_(b,i))>45*PER_MM){continue;}for(int k=0;k<3;k+=1){go[i*6+k]=(b.pos[i*3+k]-a.pos[i*3+k])*w/64;go[i*6+3+k]=(b.nor[i*3+k]-a.nor[i*3+k])*w/64;}}
+    for(int again=0;again<SHARED_OUT;again+=1){List<int> sum=new List<int>(n*6,0);List<int> many=new List<int>(n,0);for(int t=0;t<a.tri.len();t+=3){for(int e=0;e<3;e+=1){int p=a.tri[t+e];int q=a.tri[t+(e+1)%3];many[p]=many[p]+1;many[q]=many[q]+1;for(int k=0;k<6;k+=1){sum[p*6+k]=sum[p*6+k]+go[q*6+k];sum[q*6+k]=sum[q*6+k]+go[p*6+k];}}}
+        for(int i=0;i<n;i+=1){if(many[i]>0){for(int k=0;k<6;k+=1){go[i*6+k]=(go[i*6+k]+sum[i*6+k]/many[i])/2;}}}}
+    return go;}
+void gone(Carved a,List<int> go){for(int i=0;i<go.len()/6;i+=1){for(int k=0;k<3;k+=1){a.pos[i*3+k]=a.pos[i*3+k]+go[i*6+k]/16;a.nor[i*3+k]=a.nor[i*3+k]+go[i*6+3+k]/16;}}size_up(a);}
+const int SHARED_OUT=16;
+const int TOP_TINT=0xD3B4A2;
+bool bare(Carved f){return f.parts[0].matter==OF_SKIN;}
+// For every corner of the close top about the shoulders, which piece of skin and which of its corners is nearest, or -1; nothing for what is not the top.
+List<int> skin_under(Borne w,int i){List<int> o=new List<int>();Borne_ f=w.l[i];Stock_ s=f.f.parts[0];if(s.matter!=OF_TIGHT||s.which!=TOP_TINT){return o;}
+    for(int c=0;c<f.f.pos.len()/3;c+=1){int piece=-1;int corner=0;if(of_shoulders(f,w.rest,c)>0){int x=f.f.pos[c*3];int y=f.f.pos[c*3+1];int z=f.f.pos[c*3+2];int least=1<<40;
+            for(int k=0;k<w.l.len();k+=1){if(w.l[k].stood.len()==0){continue;}List<int> p=w.l[k].f.pos;for(int e=0;e<p.len();e+=3){int dy=p[e+1]-y;if(dy>1600||dy< -1600){continue;}int dx=p[e]-x;int dz=p[e+2]-z;int d=dx*dx+dy*dy+dz*dz;if(d<least){least=d;piece=k;corner=e/3;}}}}
+        o.push(piece);o.push(corner);}
+    return o;}
 // Places along the upper edge of the bodice, all round her, `off` outside her skin and `down` below the edge.
 List<P3> upper_edge(Clay q,Physique b,Rig r,int per,int many,int off,int down){int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;List<P3> l=new List<P3>();List<int> outs=new List<int>();List<bool> sure=new List<bool>();
     for(int i=0;i<many;i+=1){int an=i*WHOLE_TURN/many;P3 way_=p3(turn_cosine_(an),0,turn_sine_(an));int out=200*per;for(int k=0;k<20;k+=1){P3 v=p3((way_.x*(out>>4))>>16,0,(way_.z*(out>>4))>>16);P3 p=r.chest.put(v.x,neckline(v,sy,per)-down,v.z);int d=q.look(p.x,p.y,p.z)/FINE_-off;out=m_clamp(out-d*8/10,40*per,220*per);}outs.push(out);sure.push(m_abs(way_.x)<WHOLE*72/100);}
@@ -43,7 +68,7 @@ Borne_ trunk_only(Borne_ e){
 // The close top she wears underneath, the colour of her skin. Above the bodice it goes with her shoulders as skin
 // does, and beneath the bodice with the trunk. The close shorts go with her hips and thighs, as they were made to.
 Borne_ under_bodice(Borne_ e,Rig r,Physique b,int per){int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Borne_ t=trunk_only(new Borne_{f:e.f,bone:same_again(e.bone),share:same_again(e.share),stood:new List<int>(),out:new List<int>()});
-    if((e.f.lo.y+e.f.hi.y)/2<r.waist.o.y){return e;}for(int i=0;i<e.bone.len();i+=4){P3 v=r.chest.back(corner_(e.f,i/4));if(v.y>neckline(v,sy,per)-6*per){continue;}for(int k=0;k<4;k+=1){e.bone[i+k]=t.bone[i+k];e.share[i+k]=t.share[i+k];}}return e;}
+    if((e.f.lo.y+e.f.hi.y)/2<r.waist.o.y){return e;}int joint=r.chest.back(r.upper[0].o).y;for(int i=0;i<e.bone.len();i+=4){P3 v=r.chest.back(corner_(e.f,i/4));if(v.y>neckline(v,sy,per)-6*per&&v.y>joint-70*per){continue;}for(int k=0;k<4;k+=1){e.bone[i+k]=t.bone[i+k];e.share[i+k]=t.share[i+k];}}return e;}
 // Skin without what lies well under the bodice, where nobody sees it and a raised arm might push it through.
 Borne_ laid_bare(Borne_ e,Rig r,Physique b,int per){int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Carved f=e.f;List<bool> under=new List<bool>();for(int i=0;i<f.pos.len()/3;i+=1){P3 p=corner_(f,i);P3 v=r.chest.back(p);int k=e.bone[i*4];bool in_=e.share[i*4]>900&&(k<3||(k>=FIRST_SIDE&&(k-FIRST_SIDE)%SIDE_BONES==IN_HIP));under.push(in_&&v.y<neckline(v,sy,per)-9*per&&r.pelvis.back(p).y>-30*per);}
     Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){if(under[f.tri[t*3]]&&under[f.tri[t*3+1]]&&under[f.tri[t*3+2]]){continue;}for(int c=0;c<3;c+=1){o.tri.push(f.tri[t*3+c]);}o.of_.push(f.of_[t]);}size_up(o);return new Borne_{f:o,bone:e.bone,share:e.share,stood:new List<int>(),out:new List<int>()};}
@@ -99,4 +124,4 @@ export Dancer dancer(Paints p,int face,int coarse){
         if(k.matter==OF_CLOTH){grained_flat(e.f,r.chest);e.f.parts[0]=stock_of(OF_TIGHT,TOP_TINT,1,0);e=under_bodice(e,r,b,per);}if(k.matter==OF_TOOTH&&k.extra==0){e.f.parts[0]=stock_of(OF_TOOTH,0xA89E8C,k.seed,0);}if(k.matter==OF_SKIN){e=laid_bare(e,r,b,per);}if(k.matter==OF_HAIR&&hair.pos.len()==0){hair=e.f;}if(k.matter==OF_HAIR&&coarse>1200&&e.f.of_.len()>200000){e.f=thinned(e.f,4,r.head.o,r.head,head_unit(b));}if(i==last){e.f=above(e.f,r.pelvis,-20*per);}if(e.f.of_.len()>0){l.push(e);}}
     l.push(borne_by(s,tights(q,r,per,0xDDD0CB,m_max(coarse,1000))));l.push(by_the_trunk(s,bodice(q,b,r,per,m_max(coarse,1000))));l.push(by_the_trunk(s,neck_feathers(q,b,r,per)));l.push(by_the_trunk(s,piping(q,b,r,per)));if(hair.pos.len()>0){List<Carved> worn=headdress(hair,r,b);for(int i=0;i<worn.len();i+=1){l.push(borne_whole(worn[i],OF_HEAD_));}}List<Fit> fit=new List<Fit>();
     for(int i=0;i<2;i+=1){l.push(borne_whole(pointe_shoe(b,r,i,0xE6D3CC),FIRST_SIDE+i*SIDE_BONES+IN_FOOT));l.push(borne_by(s,ribbons(q,r,i,per,0xE6D3CC)));fit.push(fit_of(b,i));}
-    for(int i=0;i<l.len();i+=1){l[i]=no_spares(l[i]);}w.l=l;return new Dancer{w:w,act:learnt(w,r,a.face,a.l),mood:no_mood(),fit:fit,b:b,t:tutu(q,b,r),middle_:p3(0,0,0),trees:new List<Glade>(),stands:false};}
+    for(int i=0;i<l.len();i+=1){l[i]=no_spares(l[i]);}w.l=l;return new Dancer{w:w,act:learnt(w,r,a.face,a.l),mood:no_mood(),fit:fit,b:b,t:tutu(q,b,r),middle_:p3(0,0,0),trees:new List<Glade>(),stands:false,under:new List<List<int>>()};}
