@@ -17,8 +17,8 @@ export struct Dropped { Heap heap;int when;int went;int aside; }                
 export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int foam;int waste;int tired;int fear;int lungs;int flies;int deed;int since;int until;int rise;int level;int drinks;int heaps;int drunk;int sweated;int spare;int rest_;int bout;int quenched;int green;int calms;
     // a spell of grazing or drinking: when it began to bend down, whether it goes to the ground, when it thought to stop, and when its feet begin to come square again (0: not yet known)
     int bent;bool ground;int stops;int square;int went;int aside;List<Dropped> drops;
-    // the last thing that made it start: when, how badly, from which side (near +), how afraid it was already, and how often it has happened
-    int scare;int shock;int from;int before;int starts;int paces;
+    // the last thing that made it start: when, how badly, from which side (near +), how afraid it was already, and how often it has happened; tied: it can go nowhere
+    int scare;int shock;int from;int before;int starts;int paces;bool tied;
     // mass kg; clock ms; dry: ml short of water; full: 1000 when it will eat no more; heat: thousandths of a degree; wet: sweat on the coat; waste: grams; lungs: how far into the breath; level: how low the head goes to drink, 1000 the ground
     // ---- the stores ----
     // Heat made, watts: 1.2 a kilogram standing, and 2.4 joules for every kilogram carried a metre.
@@ -80,7 +80,7 @@ export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int fo
     // When the k-th step of this spell of grazing begins: sometimes straight on from the last, mostly after a few more mouthfuls.
     int steps_at(Nature n,int k){int t=self.bent+DOWN+1200+dice(n.seed+self.bent/1000,300)*4;for(int i=0;i<k;i+=1){t+=STEP;if(dice(n.seed+self.bent/1000,i+310)>330){t+=2200+dice(n.seed+self.bent/1000,i+410)*7;}}return t;}
     int stopped_(){if(self.stops==0){return 1<<40;}return self.stops;}
-    int taken(Nature n,int ms){if(!self.ground){return 0;}int k=0;while(k<60&&self.steps_at(n,k)<=ms&&self.steps_at(n,k)<self.stopped_()){k+=1;}return k;}      // steps begun by then
+    int taken(Nature n,int ms){if(!self.ground||self.tied){return 0;}int k=0;while(k<60&&self.steps_at(n,k)<=ms&&self.steps_at(n,k)<self.stopped_()){k+=1;}return k;}      // steps begun by then
     // Its feet begin to come square when its last step is done and its head is well on the way up.
     void settles_(Nature n){if(self.stops==0||self.square>0){return;}int k=self.taken(n,self.stops);int t=m_max(self.stops+self.rise/2,self.bent+3000);if(k>0){t=m_max(t,self.steps_at(n,k-1)+STEP+200);}if(self.shock>450&&m_abs(self.stops-self.scare)<400){t=m_max(t,self.scare+2600);}self.square=t;self.went+=k*REACH;self.trodden_(n,k);}
     void trodden_(Nature n,int k){self.paces=k;}
@@ -104,7 +104,7 @@ export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int fo
             m.step[f]=m.step[f]+at_;m.pick[f]=m_max(m.pick[f],up);}
         int free_=1000;if(self.square>0){free_=m_clamp(ms-self.square-4*900-300,0,1000);}else{free_=m_clamp(1000-x,0,1000);}m.eased=m.eased*free_/1000;}
     // How far it has shied to its near side (+), pattern mm.
-    int shies(Nature n){if(self.shock<520){return 0;}return -self.from*(self.shock-300)*36/100;}
+    int shies(Nature n){if(self.shock<520||self.tied){return 0;}return -self.from*(self.shock-300)*36/100;}
     int sidled(Nature n,int ms){int t=ms-self.scare-self.late(n);return self.aside+self.shies(n)*eased_(m_clamp((t-90)*1000/520,0,1000))/1000;}
     // ---- a start ----
     // It drops on its legs, throws its head up and swings away from the thing; then stands like a stone, looking at it with both ears; then blows, and
@@ -163,4 +163,4 @@ int stroke_(Nature n,int which,int ms,int every,int lasts,int often){int t=ms+n.
 export Life at_beersheba(Nature n){Life l=life(500);l.dry=58000+dice(n.seed,91)*5000/1023;l.full=0;l.heat=38130;l.waste=300+dice(n.seed,92);l.quenched=1;return l;}
 // The same, so many seconds into the charge: ten minutes at the trot, two hundred seconds at the canter, and then the gallop. Fire comes with the gallop.
 export Life charging(Nature n,int secs){Life l=at_beersheba(n);Climate c=new Climate{air:270,sun:200,flies:0};l.passes(600,3500,130,c,false,false,n);l.passes(200,6500,130,c,false,false,n);if(secs>0){l.frightened(420,n);for(int k=0;k<secs;k+=1){l.passes(1,11000,130,c,false,false,n);l.fear=m_max(l.fear,m_clamp((1000-n.heart)*6/10,0,600));}}return l;}
-export Life life(int mass){return new Life{mass:mass,clock:0,dry:0,full:600,heat:37500,wet:0,foam:0,waste:600,tired:0,fear:0,lungs:0,flies:0,deed:D_STAND,since:0,until:0,rise:UP,level:1000,drinks:0,heaps:0,drunk:0,sweated:0,spare:0,rest_:0,bout:0,quenched:0,green:300,calms:2,bent:-1,ground:false,stops:0,square:0,went:0,aside:0,drops:new List<Dropped>(),scare:0,shock:0,from:1,before:0,starts:0,paces:0};}
+export Life life(int mass){return new Life{mass:mass,clock:0,dry:0,full:600,heat:37500,wet:0,foam:0,waste:600,tired:0,fear:0,lungs:0,flies:0,deed:D_STAND,since:0,until:0,rise:UP,level:1000,drinks:0,heaps:0,drunk:0,sweated:0,spare:0,rest_:0,bout:0,quenched:0,green:300,calms:2,bent:-1,ground:false,stops:0,square:0,went:0,aside:0,drops:new List<Dropped>(),scare:0,shock:0,from:1,before:0,starts:0,paces:0,tied:false};}
