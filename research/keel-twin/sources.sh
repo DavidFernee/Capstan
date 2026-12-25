@@ -22,8 +22,11 @@ O=research/keel-cloth/lib
 UNIFORMS="$O/fabric.cap $O/weather.cap $O/shape.cap $O/cloth.cap $O/wearer.cap $O/outfit.cap $O/photo.cap $O/uniform.cap $O/uniform_1917.cap $O/complexion.cap $O/draw.cap"
 CREWS="$AIRCRAFT $N/lib/land/dust.cap $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap $N/lib/land/boarding.cap $N/lib/land/touching.cap $N/army/boarding.cap $N/airforce/boarding.cap"
 DRESSED="$CREWS $UNIFORMS $N/lib/land/dressed.cap $N/army/dress.cap"
-# The compiler takes 250,000 parts to a program, so what somebody getting in never needs is left out: the ships, the F-35A and take-offs, and photographs of cloth.
+# The compiler takes 250,000 parts to a program, so what somebody getting in never needs is left out: the ships, the F-35A and take-offs, and photographs of cloth. The uniforms of 1914 to 1918 are swapped for an empty list.
 for f in navy/ships airforce/lightning airforce/built lib/air/takeoff lib/photo; do DRESSED=$(printf '%s' "$DRESSED" | sed "s| [^ ]*/$f\.cap||g"); done
+DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/uniform_1917\.cap|$N/army/no_campaign.cap|")
 # The civil side: airliners and the airports they use. Without the ships' tables, the Air Force and the Army, which it does not need.
 CIVIL="$DRAWING $N/lib/air/flight.cap $N/lib/air/rotor.cap $N/lib/air/whirl.cap $N/lib/air/airframe.cap $N/lib/air/undercarriage.cap $N/lib/air/hangar.cap $N/civil/airliners.cap $N/lib/land/airport.cap $N/civil/airports.cap $N/civil/cruise.cap"
 CIVIL_SHEET="$CIVIL $TEXT"
+# Road vehicles.
+ROAD="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/coachwork.cap $N/lib/land/wheels.cap $N/lib/land/cabin.cap $N/lib/land/motorcar.cap $N/lib/land/duty.cap $N/road/fleet.cap $N/road/shapes.cap $N/road/cars.cap $N/road/working.cap $N/road/twin.cap"

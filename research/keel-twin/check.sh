@@ -14,7 +14,8 @@ make_ horse_checks $HORSES "$N/programs/horse_checks.cap"; make_ horse_report $H
 make_ burner_photo $AIRCRAFT "$N/programs/burner_photo.cap"; make_ burner_film $AIRCRAFT "$N/programs/burner_film.cap"; make_ avalon_film $AIRSHOW "$N/programs/avalon_film.cap"; make_ airshow_film $AIRSHOW "$N/programs/airshow_film.cap"; make_ avalon_photo $AIRSHOW "$N/programs/avalon_photo.cap"
 make_ land_checks $VEHICLES "$N/programs/land_checks.cap"; make_ land_photo $VEHICLES "$N/programs/land_photo.cap"
 make_ boarding_checks $CREWS "$N/programs/boarding_checks.cap"; make_ boarding_film $DRESSED "$N/programs/boarding_film.cap"; make_ worn_report $DRESSED "$N/programs/worn_report.cap"; make_ open_photo $CREWS "$N/programs/open_photo.cap"; make_ touching_report $CREWS "$N/programs/touching_report.cap"; make_ landing_photo $CREWS "$N/programs/landing_photo.cap"
-"$N/build/checks"; "$N/build/draw_checks"; "$N/build/air_checks"; "$N/build/land_checks"; "$N/build/boarding_checks"; "$N/build/horse_checks"
+make_ road_checks $ROAD "$N/programs/road_checks.cap"; make_ road_photo $ROAD "$N/programs/road_photo.cap"; make_ road_fleet $ROAD "$N/programs/road_fleet.cap"; make_ road_report $ROAD "$N/programs/road_report.cap"
+"$N/build/checks"; "$N/build/draw_checks"; "$N/build/air_checks"; "$N/build/land_checks"; "$N/build/boarding_checks"; "$N/build/horse_checks"; "$N/build/road_checks"
 bad=0
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")

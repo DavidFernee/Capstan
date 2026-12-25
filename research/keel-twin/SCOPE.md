@@ -22,6 +22,8 @@ A real ship's data needs her owner's written agreement, and stays out of this re
 
 Names and pennant numbers identify the ships. No badge or crest is drawn, with one exception: an aircraft may wear Australia's national marking, the kangaroo roundel, drawn here freehand (at David's request, 25 December 2026). Squadron badges stay out, and a serial must be one no real aircraft has. Nothing may suggest that the Navy made or approved this.
 
+**Road vehicles** are civil and most of the above does not touch them. Their own limits: no maker's styling or badge, no service's livery, no real number plate, nothing on defeating locks or safety equipment, and no advice on loading or repair.
+
 ## Airliners and airports
 
 **In scope:** published dimensions, what anybody can see from a terminal window, level flight from published figures, and the layout of civil airports as public maps show it.
