@@ -10,6 +10,8 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 
 ![Thirteen Australian grounds from the air, and two from the main camera](images/venues.png)
 
+![A goal: the crowd up, and Capstan's and Keel's marks on the boards and the screen](images/goal.png)
+
 ![Eighteen of the audience, close to](images/audience.png)
 
 ![A drop punt and a mark, a moment at a time](images/motion.png)
@@ -20,6 +22,7 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 | `lib/stadium` | **A whole ground from a short description**: tiers, roofs, rooms, screens, lights, a grassed bank. It draws it, counts its seats, says how many are under cover, places its cameras, and reports what is wrong with the design |
 | `lib/bowl` | The rows themselves, round an oval or a rectangle with round corners. The height of each is worked out from whether people can see over the row in front. Stairs, ways in, seats, spectators, fence, light towers |
 | `lib/stand` | Roofs hung by cables from masts, carried on trusses, in one shell, in a ring (plain, waved, with a rim, or round a square opening), or slung from an arch; an old members' pavilion; glass-fronted rooms; lit ribbons; big screens that show a picture; the outside; benches; a park |
+| `lib/marks` | Capstan's and Keel's marks, as shapes, for the boards and the big screens |
 | `lib/cameras` | Where the cameras stand at a big match, 28 of them, worked out for any ground from Free TV Australia's OP-33; the decks, crane, rail and cables that hold them |
 | `lib/pitch` | A rectangular pitch and its goals, from Law 1 of the IFAB's Laws of the Game |
 | `lib/showground` | An invented ground, to show how one is described |
@@ -52,7 +55,7 @@ Each ground knows its latitude and longitude and which way it faces, so the sun 
 
 ## The audience
 
-They are Keel's own people (`keel-k7/lib/people`): grown, dressed and invented, each with a build, a face, hair and an age. Twenty bodies are made, bent into some ninety sitters, and coloured by the seat.
+They are Keel's own people (`keel-k7/lib/people`): grown, dressed and invented, each with a build, a face, hair and an age. Twenty bodies are made, bent into the ways of sitting and standing that a picture needs, and coloured by the seat.
 
 | | Counted or measured | In the seats |
 |---|---|---|
@@ -61,11 +64,13 @@ They are Keel's own people (`keel-k7/lib/people`): grown, dressed and invented, 
 | Height, men and women | 1756 and 1618 mm (ABS, 2011-12) | 1746 and 1610 |
 | Waist, men and women | 993 and 910 mm (ABS, 2022) | 1000 and 903 |
 
-They lean forward, sit back, fold their arms, clap, look at a telephone, or stand with their arms up, and turn their heads to the ball as far as a neck will go. They come in parties of one to seven and leave their empty seats between one party and the next. More wear hats where the sun falls, which is worked out for each seat. `programs/row_photo` shows eighteen of them close to; `programs/girths` measures them.
+They lean forward, sit back, fold their arms, clap, hold a cup or a telephone, or now and then stand, and turn their heads to the ball as far as a neck will go. They come in parties of one to seven and leave their empty seats between one party and the next. More wear hats where the sun falls, which is worked out for each seat. `programs/row_photo` shows eighteen of them close to, at rest or at a goal; `programs/girths` measures them.
 
-**Supposed, not measured:** the shares of skin colour, of each way of sitting, of hats, of standing, and of parties of each size; the spread about each average; and how many are over 65. The counts were of people over 15, and Keel draws only adults, so nobody here is under 18, though children come to matches. Their clothes are `people/figure`'s and will be the clothing session's to better.
+**They react.** `goal(whose, since)` says who scored and how many hundredths of a second ago. Each party has come to see one side win, or neither. Nobody moves until they have had time to notice; then those it pleases get up, cheer, punch the air or film it, the others put their hands to their heads and sink in their seats, some only clap, and all settle again within a minute. Their faces do as they do, by the muscles `keel-k7` gives them. A seat with nobody in it is tipped up. Somebody's place in all this is worked out from their seat and the time alone, so any moment can be drawn without the ones before it. They step from one way of being to the next, with nothing between.
 
-Each is drawn with as much detail as can be seen: up to some 150,000 triangles beside the camera, about 1,000 across the ground. That adds about 12 s to the start of a picture, and makes a low camera's picture up to twice as slow as with the old dolls of a hundred triangles.
+**Supposed, not measured:** all of how they react and how soon; the shares of skin colour, of each way of sitting, of hats, of standing, and of parties of each size; the spread about each average; and how many are over 65. The counts were of people over 15, and Keel draws only adults, so nobody here is under 18, though children come to matches. Their clothes are `people/figure`'s and will be the clothing session's to better.
+
+Each is drawn with as much detail as can be seen: up to some 150,000 triangles beside the camera, about 1,000 across the ground. That brings the start of a picture to about 18 s, and makes a low camera's picture up to twice as slow as with the old dolls of a hundred triangles.
 
 ## Speed
 
@@ -101,11 +106,11 @@ The struct `Fabric` in `buildings/fabric` is now `Facing`: Keel cloth has a `Fab
 ## People, clubs and places
 
 - **Everybody is invented and grown.** No real player's name, face or number is used, as [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) requires.
-- **No club, league or maker's mark is here,** nor any club's guernsey. Real clubs' names and colours go in `match/`, which git ignores. Using them in anything published or sold needs the leave of whoever owns them.
+- **The only marks here are Capstan's and Keel's own,** drawn over from the pictures in `assets/branding`. No club's, league's or other maker's is here, nor any club's guernsey. Real clubs' names and colours go in `match/`, which git ignores. Using them in anything published or sold needs the leave of whoever owns them.
 
 ## Checked
 
-`research/keel-sport/check.sh`: 77 checks, all passing on native x86-64. `research/keel-twin/check.sh` also passes with the changes above. Among them: chalk where the Laws put it; unlawful starts refused; flight without air against the textbook answer; boot and hands at the ball when it is kicked and caught; every seat counted against the length of its row; rays on turned things against the same triangles written out; no fault in any of the thirteen grounds, and their seats near what is published; and distant grass within 9 in a hundred of the brightness of the blades it stands for, from twelve directions (most are within 5); rays begun from a beam's branches against the same rays begun from the root; bounced light remembered against bounced light traced; the sun due north at noon at every ground; and the audience's sex, age, height and girth against what the ABS counted and measured, each in a seat, dressed, and looking at the ball.
+`research/keel-sport/check.sh`: 85 checks, all passing on native x86-64. `research/keel-twin/check.sh` also passes with the changes above. Among them: chalk where the Laws put it; unlawful starts refused; flight without air against the textbook answer; boot and hands at the ball when it is kicked and caught; every seat counted against the length of its row; rays on turned things against the same triangles written out; no fault in any of the thirteen grounds, and their seats near what is published; and distant grass within 9 in a hundred of the brightness of the blades it stands for, from twelve directions (most are within 5); rays begun from a beam's branches against the same rays begun from the root; bounced light remembered against bounced light traced; the sun due north at noon at every ground; and the audience's sex, age, height and girth against what the ABS counted and measured, each in a seat, dressed, and looking at the ball; that nobody reacts to a goal before they could have seen it, that supporters get up and opponents do not, and that all settle; and the two marks whole, on the right sides, and not mirrored on the screens.
 
 Faults they found, now mended: lines faded twice too fast from far off, a marked ball hung in the air for most of a second, upper tiers whose people could not see over one another, grass twice as thick along every seam, a camera whose zoom missed by one part in twenty, a penalty spot with a hole in it, and a bay of seats lost wherever two stands met.
 
@@ -114,7 +119,7 @@ Faults they found, now mended: lines faded twice too fast from far off, a marked
 - **Assumed, not sourced:** the ball's drag (0.42), mass and spin, the width of a line, eye height, and every movement, which was made by eye and not from motion capture.
 - **Kit is laid on the body and does not hang or flap.** Small folds are painted.
 - **Not live.** A frame takes seconds to minutes. Through the C back end it is about three times as fast as native code.
-- Hands stay half closed. Hair is in solid locks. Spectators sit still, their faces do not show what they feel, and hands that should hold a cup or a telephone are empty.
+- Hands stay half closed. Hair is in solid locks. Spectators change from one posture to the next at a step, and there are only so many of each: at a goal, look-alikes can be found.
 - **Cameras:** OP-33 gives heights for the main deck, the reverse and those behind the goals. Where the others stand, and how wide every lens is, are supposed.
 - **Stadiums:** daylight only: the light towers are not lit. The sun comes through a glass roof undimmed. A roof that opens is drawn open. Every ground has the same park round it.
 - Players do not tackle, contest or think: this is a drill, not a match.
