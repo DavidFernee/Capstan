@@ -23,7 +23,9 @@ export struct Rough { List<int> t;
         return ((a*(256-f)+b*f)*(256-g)+(c*(256-f)+d*f)*g)*1000/67043328;}
 }
 export Rough rough(){List<int> t=new List<int>();for(int i=0;i<16384;i+=1){t.push(dice(i,4177));}return new Rough{t:t};}
-export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int> lin;List<int> tone;P3 mid;int reach;int foot;int gone;Dust dust;Shot shot;Relief under;int dent;List<int> flow;int passing;Rough noise;P3 was;P3 was_n;int run_;int wr;int wg;int wb;List<int> glow;List<int> frames;int r;int g;int b;
+export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int> lin;List<int> tone;P3 mid;int reach;int foot;int gone;Dust dust;Shot shot;Relief under;int dent;List<int> flow;int passing;Rough noise;P3 was;P3 was_n;int run_;int wr;int wg;int wb;List<int> glow;List<int> frames;List<int> worn;int r;int g;int b;
+    // Where many hooves and wheels have been: x0, z0, x1, z1 and how much, thousandths. The edges are ragged.
+    int trod(P3 p,int foot){int most=0;int e=(self.noise.at_(p.x,p.z,2600)-500)*3+(self.noise.at_(p.x,p.z+900,700)-500);for(int i=0;i<self.worn.len();i+=5){int in_=m_min(m_min(p.x-self.worn[i],self.worn[i+2]-p.x),m_min(p.z-self.worn[i+1],self.worn[i+3]-p.z))+e;if(in_>0){most=m_max(most,m_min(in_,1500)*self.worn[i+4]/1500);}}return most;}
     int seen(Lamp q,P3 p,P3 n,bool fine){Lens l=q.map.l;int off=l.wide*2/l.w+4;int x=p.x+n.x*off/16384-l.eye.x;int y=p.y+n.y*off/16384-l.eye.y;int z=p.z+n.z*off/16384-l.eye.z;
         int d=(x*l.ahead.x+y*l.ahead.y+z*l.ahead.z)/EYE;int a=(x*l.right.x+y*l.right.y+z*l.right.z)/EYE;int b=(x*l.up.x+y*l.up.y+z*l.up.z)/EYE;int u=l.w*8+a*16*l.w/l.wide-8;int v=l.h*8-b*16*l.w/l.wide-8;int c=u>>4;int r=v>>4;if(c<2||r<2||c+3>=l.w||r+3>=l.h){return 256;}
         int want=DEEP/4096-d*65536;List<int> m=q.map.deep;int o=r*l.w+c;if(!fine){if(m[o]>want){return 0;}return 256;}
@@ -71,12 +73,17 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
         if(mat==EYEBALL){ // iris and the horse's pupil, a level bar
             int ta=s.tex[a];int tb=s.tex[b];int tc=s.tex[c];int u=((ta>>20)*wa+(tb>>20)*wb+(tc>>20)*wc)/1024-16384;int v=((ta&1048575)*wa+(tb&1048575)*wb+(tc&1048575)*wc)/1024-16384;int k=self.root.of(u*u+v*v);
             r=46;g=21;bl=9;int ray_=dice(m_abs(angle_of(u,v))/420,k/1800);int e=1000+(ray_-511)*5/10;r=r*e/1000;g=g*e/1000;bl=bl*e/1000;int bar=self.root.of(u*u/5+v*v*13/10);int pu=m_clamp((3700-bar)*2,0,1000);r=r*(1000-pu)/1000+2;g=g*(1000-pu)/1000+3;bl=bl*(1000-pu)/1000+5;if(k>13000){int w=m_clamp((k-13000)/3,0,900);r-=r*w/1000;g-=g*w/1000;bl-=bl*w/1000;}}
+        // What a camp is made of: weave, grain, twist and straw, each only where a pixel could show it. A sheet may be seen from either side.
+        bool made=mat>=DUCK&&mat<=STRAW;if(made){skin_n=n;if(n.x*d.x+n.y*d.y+n.z*d.z>0){n=p3(-n.x,-n.y,-n.z);}int f=1000;if(mat!=STILL){f=850+self.noise.at_(p.x+p.y,p.z-p.y*2,900)*30/100;if(self.foot<900){f=f*(860+self.noise.at_(p.x*2+p.y*3,p.z*2-p.y,130)*28/100)/1000;}}if(self.foot<260&&(mat==POLE_WOOD||mat==STRAW||mat==CORD)){f=f*(790+self.noise.at_(p.x+p.z*3+p.y,p.y*2-p.x*3,17)*42/100)/1000;}r=r*f/1000;g=g*f/1000;bl=bl*f/1000;
+            if(mat==STILL){int u=self.noise.at_(p.x+40,p.z,300)-self.noise.at_(p.x-40,p.z,300);int w=self.noise.at_(p.x,p.z+40,300)-self.noise.at_(p.x,p.z-40,300);n=self.root.unit(-u*2,16384,-w*2);}skin_n=n;}
         int nv=-(n.x*d.x+n.y*d.y+n.z*d.z)/16384;if(nv<0){if(mat==MANE){n=p3(-n.x,-n.y,-n.z);nv=-nv;}else{nv=200;}}
         Day y=self.d;P3 q=y.sun;int nl=(n.x*q.x+n.y*q.y+n.z*q.z)/16384;int sh=0;if(nl>-3000){sh=self.seen(self.sun,p,n,true);}if(mat==MANE){sh=(sh*6+1024)/10;}int wrap=m_max(nl,0);if(mat==MANE){wrap=m_max((nl+7000)*16384/23384,0)*8/10;}
-        if(mat!=HIDE){skin_n=n;}self.bathed(p,skin_n,true);int ir=self.r;int ig=self.g;int ib=self.b;if(mat==MANE){ir+=(y.zr+y.hr)/14;ig+=(y.zg+y.hg)/14;ib+=(y.zb+y.hb)/14;}int lr=y.sr*wrap/16384*sh/256;int lg=y.sg*wrap/16384*sh/256;int lb=y.sb*wrap/16384*sh/256;
+        if(mat!=HIDE){skin_n=n;}self.bathed(p,skin_n,true);int ir=self.r;int ig=self.g;int ib=self.b;if(made){ir+=y.hr*7/100;ig+=y.hg*6/100;ib+=y.hb*5/100;}   // light finds its way in under cloth
+        if(mat==MANE){ir+=(y.zr+y.hr)/14;ig+=(y.zg+y.hg)/14;ib+=(y.zb+y.hb)/14;}int lr=y.sr*wrap/16384*sh/256;int lg=y.sg*wrap/16384*sh/256;int lb=y.sb*wrap/16384*sh/256;
         int or=r*(lr+ir)/4096;int og=g*(lg+ig)/4096;int ob=bl*(lb+ib)/4096;
+        if(mat==DUCK||mat==STRAW){int past=m_max(-nl,0)*self.seen(self.sun,p,p3(-n.x,-n.y,-n.z),false)/256;past=past*45/100;or+=r*(y.sr*past/16384)/4096;og+=g*(y.sg*past/16384)/4096*93/100;ob+=bl*(y.sb*past/16384)/4096*78/100;}   // sun through the cloth
         // Finish. A groomed coat has a broad soft gloss and brightens where the eye skims it; horn a dull one; an eye is wet.
-        int tight=4;int gloss=85;int rim=150;if(mat==HORN){tight=3;gloss=38;rim=90;}if(mat==MANE){tight=4;gloss=45;rim=60;}if(mat==DUNG){tight=5;gloss=12+damp*125/1000;rim=20+damp*150/1000;}if(mat==EYEBALL){tight=9;gloss=9000;rim=1300;}if(haired){gloss=0;rim=70;if(mat==MANE){rim=0;}}
+        int tight=4;int gloss=85;int rim=150;if(mat==HORN){tight=3;gloss=38;rim=90;}if(mat==MANE){tight=4;gloss=45;rim=60;}if(mat==DUNG){tight=5;gloss=12+damp*125/1000;rim=20+damp*150/1000;}if(mat==EYEBALL){tight=9;gloss=9000;rim=1300;}if(haired){gloss=0;rim=70;if(mat==MANE){rim=0;}}if(made){gloss=0;rim=25;if(mat==IRONWORK){tight=5;gloss=700;rim=500;}if(mat==STILL){tight=8;gloss=300;rim=9000;}if(mat==POLE_WOOD){tight=3;gloss=25;}}
         P3 h=self.root.unit(q.x-d.x,q.y-d.y,q.z-d.z);int nh=m_max((n.x*h.x+n.y*h.y+n.z*h.z)/16384,0);int sp=nh;for(int i=0;i<tight;i+=1){sp=sp*sp/16384;}if(nl<0){sp=0;}sp=sp*gloss/1000*sh/256;
         if(haired){ // two shines: one off the outside of the hair, white; one that has been through it, in its own colour and a little further along
             int s1=4;int g1=390;int g2=900;int slip=3;if(mat==MANE){s1=6;g1=230;g2=1500;slip=5;}int one=fibre(self.root,lay,n,q,d,-1300+hair_*slip,s1+1)*g1/1000;int two=fibre(self.root,lay,n,q,d,1900+hair_*slip,s1)*g2/1000;int faced=m_clamp((nl+3500)*1000/9000,0,1000)*sh/256;int wr=700;int wg=700;int wb_=700;
@@ -99,12 +106,15 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
             int f=560+(self.noise.at_(p.x,p.z,5200)*3+self.noise.at_(p.x+500,p.z,1100)*3)*5/100;int gx=0;int gz=0;int size=700;int deep=60;
             for(int k=0;k<6;k+=1){if(foot*3>size){break;}int by=m_max(size/5,2);int ox=p.x+k*7717;int oz=p.z-k*3313;int a=self.noise.at_(ox+by,oz,size);int c=self.noise.at_(ox-by,oz,size);int u=self.noise.at_(ox,oz+by,size);int w=self.noise.at_(ox,oz-by,size);gx+=(a-c)*deep/10;gz+=(u-w)*deep/10;f+=((a+c+u+w)/4-500)*(26-k*2)/100;size=size*42/100;deep=deep*80/100;}
             int pale=m_clamp((self.noise.at_(p.x+7000,p.z,1700)-470)*4,0,600);r+=(self.lin[196]-r)*pale/1800;g+=(self.lin[170]-g)*pale/1800;b+=(self.lin[132]-b)*pale/1800;n=self.root.unit(-gx,16384,-gz);
+            int trod=0;if(self.worn.len()>0){trod=self.trod(p,foot);}
+            if(trod>0){int k=trod*30/100;f=f*(1000-k)/1000;b=b*(1000-k/3)/1000;int cell=230;      // hoof marks: each a dish with a lit lip
+                if(foot*5<cell){for(int m=0;m<4;m+=1){int ox=p.x+4000000+m*81+p.z/(3+m);int oz=p.z+4000000+m*97-p.x/(4+m);int i=ox/cell;int j=oz/cell;if(dice(i+m*50,j)>trod*55/100){continue;}int dx=ox-i*cell-cell/2-some(i,j+m,58);int dz=oz-j*cell-cell/2-some(i+9,j+m,58);int dd=dx*dx+dz*dz;int rr=52+dice(i,j+3)%16;if(dd<rr*rr){int dish=dd*1000/(rr*rr);gx+=dx*dish*20/100;gz+=dz*dish*20/100;f=f*(700+dish*28/100)/1000;}}n=self.root.unit(-gx,16384,-gz);}}
             // Stones, of three sizes, each rounded and with its foot in shadow.
             for(int k=0;k<1;k+=1){int cell=48;if(foot*18>cell){continue;}int i=(p.x+4000000)/cell;int j=(p.z+4000000)/cell;int q=dice(i+k*91,j);if(q<560+k*120){continue;}int rr=cell*(5+q%9)/100;int cx=i*cell+cell/4+dice(i,j+7+k)*cell/2046-4000000;int cz=j*cell+cell/4+dice(i+5,j+k)*cell/2046-4000000;int dx=p.x-cx;int dz=(p.z-cz)*(12+q%7)/14;int dd=dx*dx+dz*dz;
                 if(dd<rr*rr){int tone_=dice(j+k,i);int up=self.root.of(m_max(rr*rr-dd,1));n=self.root.unit(dx*15000/rr+gx/2,up*16384/rr+1500,dz*15000/rr+gz/2);f=560+tone_*62/100;int grey=tone_%3;if(grey==0){r=(r+g)/2;b=(b+g)/2;}}
                 else if(dd<rr*rr*2){int s=(dd-rr*rr)*1000/(rr*rr);f=f*(720+s*28/100)/1000;}}
             // Dead scrub, too far off to be made of stalks: a tuft is a dark foot and a pale top.
-            if(far>7000&&foot<140){int cell=900;int i=(p.x+9000000)/cell;int j=(p.z+9000000)/cell;int q=dice(i,j+31);if(q>560+self.noise.at_(p.x,p.z,9000)*3/10){int cx=i*cell+200+dice(i+3,j)/2-9000000;int cz=j*cell+200+dice(i,j+3)/2-9000000;int dx=p.x-cx;int dz=(p.z-cz);int rr=70+q%90;int dd=dx*dx/2+dz*dz/3;if(dd<rr*rr){int in_=(rr*rr-dd)*1000/(rr*rr);f=f*(1000-in_*38/100)/1000;b=b*(1000-in_/4)/1000;}}}
+            if(far>7000&&foot<140&&trod<200){int cell=900;int i=(p.x+9000000)/cell;int j=(p.z+9000000)/cell;int q=dice(i,j+31);if(q>560+self.noise.at_(p.x,p.z,9000)*3/10){int cx=i*cell+200+dice(i+3,j)/2-9000000;int cz=j*cell+200+dice(i,j+3)/2-9000000;int dx=p.x-cx;int dz=(p.z-cz);int rr=70+q%90;int dd=dx*dx/2+dz*dz/3;if(dd<rr*rr){int in_=(rr*rr-dd)*1000/(rr*rr);f=f*(1000-in_*38/100)/1000;b=b*(1000-in_/4)/1000;}}}
             r=r*f/1000;g=g*f/1000;b=b*f/1000;}
         int nl=m_max((n.x*y.sun.x+n.y*y.sun.y+n.z*y.sun.z)/16384,0);int sh=256;P3 up=p3(0,16384,0);sh=self.seen(self.sun,at_,up,true);bool near=m_abs(at_.x-self.mid.x)<self.reach&&m_abs(at_.z-self.mid.z)<self.reach;self.bathed(p3(at_.x,2000,at_.z),n,false);int ir=self.r;int ig=self.g;int ib=self.b;
         if(near){self.foot=foot*16;self.bathed(at_,up,true);ir=self.r;ig=self.g;ib=self.b;}
@@ -177,9 +187,11 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
 }
 // Light to a number on the screen: deep shadows held, bright things rolled off (K. Narkowicz's fit to the ACES curve).
 int film_(int c){int x=c*112/100;int top=x*(251*x/100+123)/4096;int low=x*(243*x/100+2417)/4096+573;return m_clamp(m_isqrt(m_clamp(top*4096/m_max(low,1),0,4096)*4096)*255/4096,0,255);}
-export Field field(Scene s,Day d){
+export Field field(Scene s,Day d){return field_wide(s,d,DAY_MAP);}
+// map: how many samples across the sun's shadows are drawn, for a scene wider than a few horses.
+export Field field_wide(Scene s,Day d,int map){
     List<Lamp> l=new List<Lamp>();for(int i=0;i<GLOW;i+=1){int y=16384*(2*i+1)/(2*GLOW);int out_=m_isqrt(16384*16384-y*y);int a=i*1565+200;l.push(lamp(s,p3(out_*m_cos(a)/16384,y,out_*m_sin(a)/16384),GLOW_MAP));}
     List<int> lin=new List<int>();for(int i=0;i<256;i+=1){lin.push(i*i*4096/65025);}List<int> tone=new List<int>();for(int i=0;i<8192;i+=1){int x=i*4;tone.push(film_(x));}
-    Field f=new Field{s:s,d:d,sun:lamp(s,d.sun,DAY_MAP),sky:l,root:roots(),lin:lin,tone:tone,mid:p_mix(s.lo,s.hi,1,2),reach:m_max(s.hi.x-s.lo.x,s.hi.z-s.lo.z)*9/10+600,foot:16,gone:0,dust:new Dust{l:new List<int>()},shot:plain_shot(),under:relief(),dent:0,flow:new List<int>(),passing:0,noise:rough(),was:p3(0,0,0),was_n:p3(0,0,0),run_:99,wr:0,wg:0,wb:0,glow:new List<int>(),frames:new List<int>(),r:0,g:0,b:0};
+    Field f=new Field{s:s,d:d,sun:lamp(s,d.sun,map),sky:l,root:roots(),lin:lin,tone:tone,mid:p_mix(s.lo,s.hi,1,2),reach:m_max(s.hi.x-s.lo.x,s.hi.z-s.lo.z)*9/10+600,foot:16,gone:0,dust:new Dust{l:new List<int>()},shot:plain_shot(),under:relief(),dent:0,flow:new List<int>(),passing:0,noise:rough(),was:p3(0,0,0),was_n:p3(0,0,0),run_:99,wr:0,wg:0,wb:0,glow:new List<int>(),frames:new List<int>(),worn:new List<int>(),r:0,g:0,b:0};
     for(int i=0;i<GLOW;i+=1){P3 w=l[i].way;f.sky_of(w.x,w.y,w.z);f.glow.push(f.r);f.glow.push(f.g);f.glow.push(f.b);}return f;
 }

@@ -1,0 +1,17 @@
+// The remount depot, seen.
+//   depot VIEW MS WIDE LINES PER LOOSE        writes depot.png.  VIEW 0 from the Major's tent, 1 over everything, 2 along the lines, 3 the rough-riding yard, 4 the smithy, 5 the troughs, 6 the siding, 7 from above
+//   depot places                              where people and saddles belong
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+void told(Depot d){for(int i=0;i<d.places.len();i+=1){Place p=d.places[i];println($"{p.who}: x {p.x}, y {p.y}, z {p.z} mm, facing {p.face*360/65536} degrees");}}
+int main(){
+    List<Tainted> a=args(6,8,60);Roots root=roots();
+    if(a.len()==1){if(a[0]=="places"){told(depot(3,12,0,root));return 0;}return 2;}
+    if(a.len()!=6){return 2;}int view=number_(a[0],7);int ms=number_(a[1],90000);int wide=number_(a[2],1280);int lines=number_(a[3],4);int per=number_(a[4],24);int loose=number_(a[5],8);if(view<0||ms<0||wide<64||lines<0||per<1||loose<0){return 2;}
+    List<P3> eye=new List<P3>();List<P3> at_=new List<P3>();List<int> fov=nums("720 760 560 640 560 700 600 800 ");
+    eye.push(p3(-30950,1640,-3700));at_.push(p3(0,1150,-3600));eye.push(p3(-41000,9500,34000));at_.push(p3(3000,0,-7000));eye.push(p3(26600,1720,-30200));at_.push(p3(33200,1050,-17000));eye.push(p3(-19000,2100,31500));at_.push(p3(-3000,900,18500));
+    eye.push(p3(-23700,1750,18900));at_.push(p3(-24000,1000,22900));eye.push(p3(-29200,1950,-17900));at_.push(p3(-22300,850,-25700));eye.push(p3(-13500,2300,-33500));at_.push(p3(1500,1200,-44500));eye.push(p3(-2000,62000,30000));at_.push(p3(-1000,0,-9000));
+    if(let dir=host_start_directory("write,create")){Depot d=depot(lines,per,loose,root);P3 e=eye[view];d.m.look=p_unit(p3((at_[view].x-e.x)/4,0,(at_[view].z-e.z)/4));int fine=14;if(view==2){fine=21;}Scene s=d.at_(ms,e,fine);
+        println($"{s.tri.len()/3} triangles");P3 t=at_[view];if(view==1||view==7){s.lo=p3(-45000,0,-49000);s.hi=p3(58000,3500,34000);}else{s.lo=p3(m_min(e.x,t.x)-9000,0,m_min(e.z,t.z)-9000);s.hi=p3(m_max(e.x,t.x)+9000,3500,m_max(e.z,t.z)+9000);}Field f=field_wide(s,morning(),5200);f.frames=d.m.frames;f.worn=d.worn();f.shot=new Shot{focus:12000,open:0,grain:3};
+        Pixmap pm=f.take(lens(e,at_[view],fov[view],wide,wide*9/16));if(!png_write(dir,"depot.png",pm)){return 4;}}
+    return 0;
+}

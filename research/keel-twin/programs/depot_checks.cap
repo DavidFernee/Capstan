@@ -1,0 +1,23 @@
+// The remount depot held to the drill book, the tent-maker's sizes and common sense. Status 1 if any fails.
+struct Sapper { int good;int bad;
+    void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(int got,int want,int slack,string what){self.that(m_abs(got-want)<=slack,what+$": {got} against {want}, within {slack}");} }
+// The box round every corner whose material is mat (0: any), from corner `from` on.
+List<int> box_(Scene s,int mat,int low){List<int> b=nums("99999999 99999999 99999999 -99999999 -99999999 -99999999 ");for(int i=0;i<s.col.len();i+=1){if(s.pos[i*3+1]<low||(mat!=0&&((s.col[i]>>24)&255)!=mat)){continue;}for(int k=0;k<3;k+=1){int v=s.pos[i*3+k];b[k]=m_min(b[k],v);b[k+3]=m_max(b[k+3],v);}}return b;}
+void laid_(Sapper t,Depot d,Roots r){
+    // Tents, by their published size, taken off the mesh.
+    Scene one=empty_scene();bell_tent(one,0,0,0,3);List<int> b=box_(one,DUCK,700);t.near(b[4],2972,60,"bell tent: top of the canvas, mm (9 ft 9 in)");Scene two=empty_scene();bell_tent(two,0,0,16384,3);int wide=0;for(int i=0;i<two.col.len();i+=1){if(((two.col[i]>>24)&255)==DUCK&&two.pos[i*3+1]<20&&two.pos[i*3+2]<1500){wide=m_max(wide,m_abs(two.pos[i*3]));}}t.near(wide*2,4115,90,"  across the floor (13 ft 6 in)");
+    int peg=0;for(int i=0;i<one.col.len();i+=1){if(((one.col[i]>>24)&255)==POLE_WOOD){int x=one.pos[i*3];int z=one.pos[i*3+2];peg=m_max(peg,m_isqrt(x*x+z*z));}}
+    // Lines, by the manual: five feet a horse, ten feet from line to heel peg, five yards clear between lines and before a tent peg.
+    t.near(d.line_x(1)-d.line_x(0)-HEEL,4572,1,"clear between one line's heel pegs and the next line, mm");Scene tents=empty_scene();d.tents(tents);int near_=99999999;for(int i=0;i<tents.col.len();i+=1){int x=tents.pos[i*3];if(x>0){near_=m_min(near_,d.line_x(0)-x);}}t.that(near_>=GANG,$"nearest tent peg to the first line: {near_} mm, no less than {GANG}");t.that(peg>TENT_R&&peg<3300,$"  a tent's pegs stand {peg} mm out");
+    int n=d.lines*d.per;int least=99999999;int tight=99999999;for(int i=0;i<n;i+=1){int back=d.line_x(i/d.per)+HEEL;P3 h=d.m.stood(i,2,41000);P3 f=d.m.stood(i,0,41000);tight=m_min(tight,m_min(back-h.x,f.x-d.line_x(i/d.per)));if(i%d.per>0){least=m_min(least,m_abs(d.m.z[i]-d.m.z[i-1]));}}
+    t.that(tight>0,$"every horse stands between its line and its heel peg, by {tight} mm at the closest");t.that(least>1150,$"and no two closer than {least} mm, middle to middle");
+    // Nobody is to be drawn yet, and nobody's place is inside something.
+    Scene all=empty_scene();d.tents(all);d.yards(all);d.stores(all);d.smithy(all);d.water(all);int struck=0;for(int k=0;k<d.places.len();k+=1){Place p=d.places[k];int hit=0;for(int i=0;i<all.pos.len();i+=3){if(m_abs(all.pos[i]-p.x)<150&&m_abs(all.pos[i+2]-p.z)<150&&all.pos[i+1]>p.y+250&&all.pos[i+1]<p.y+1700){hit+=1;}}if(hit>0){struck+=1;println($"  in the way of {p.who}: {hit}");}}
+    t.that(struck==0,$"{d.places.len()} places for people and saddles, {struck} of them with something in the way");
+    int loose=d.loose;int out_=0;for(int i=n;i<n+loose;i+=1){if(d.m.x[i]< -13500||d.m.x[i]>7500||d.m.z[i]< -11500||d.m.z[i]>7500){out_+=1;}}t.that(out_==0,$"{loose} loose horses, all inside the ropes");
+    int over=0;int wet=0;for(int i=n+loose;i<d.m.h.len();i+=1){Life l=d.m.lives[i];if(l.deed!=D_DRINK||l.clock-l.since<4200||l.until>0){continue;}wet+=1;P3 z=d.m.lips(i,0);int was=over;for(int k=0;k<3;k+=1){if(m_abs(z.x-TROUGH_X-k*4200)<230&&m_abs(z.z-TROUGH_Z)<4300&&z.y>TROUGH_HIGH-190&&z.y<TROUGH_HIGH){over+=1;}}if(over==was){println(d.m.h[i].nature.name+$": lips at {z.x} {z.y} {z.z}, level {l.level}, fear {l.fear}, {l.clock-l.since} ms into it");}}t.that(wet>=4&&over==wet,$"{wet} horses drinking, {over} of them with their lips inside a trough and below its rim");
+    int moved=0;for(int i=0;i<n;i+=1){if(d.m.lives[i].walked(d.m.h[i].nature,200000)>0){moved+=1;}}t.that(moved==0,$"{n} horses tied on the lines, and {moved} of them walk off");
+    P3 a=d.m.stood(1,0,41000);P3 c=depot(3,12,8,r).m.stood(1,0,41000);t.that(a.x==c.x&&a.y==c.y&&a.z==c.z,"built twice, the same horse stands on the same spot");
+}
+int main(){Sapper t=new Sapper{good:0,bad:0};Roots r=roots();laid_(t,depot(3,12,8,r),r);println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
