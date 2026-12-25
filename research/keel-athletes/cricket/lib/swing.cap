@@ -1,0 +1,25 @@
+// Keel cricket: swing. What a cricket ball's seam does in the air: the push sideways on a ball whose seam is slanted to the way it goes.
+//
+//   through_air(b,g,WORN_BALL);       a millisecond of flight, in place of the ball's own `live`
+//
+// The seam trips the air on its side into turbulence, which holds on to the ball longer, so the wake is thrown the other way and the ball
+// goes the way its seam points. Past a certain speed the air on both sides is turbulent before it reaches the seam, which then only spoils
+// one side, and the ball goes the other way: reverse swing. A rough half lowers that speed. Side force is half the air's density, times
+// the ball's cross section, times its speed squared, times a coefficient; the coefficients are measured ones, given in SOURCES.md.
+// What spin does in the air, drift and dip, is keel-ball's and is added to this.
+export const int NEW_BALL=0;export const int WORN_BALL=1;                          // worn: 25 overs old, one half kept smooth
+// Air passing the ball, in thousands: speed times thickness over how syrupy air is (1.5e-5 m^2/s).
+export int reynolds_k(int speed,int round_){return q_to(q_mul(speed,round_*2),1000)*1000/15000;}
+// How far through the change from swing to reverse swing it is, thousandths. The change is spread over 30 thousand, as on balls really bowled.
+int turned_over_(int re,int wear){int at_=200;if(wear==WORN_BALL){at_=145;}return m_clamp((re-at_+15)*1000/30,0,1000);}
+// The coefficient for a seam fully slanted: over 0 the way the seam points, under 0 the other.
+export int side_push(int re,int wear){int plain=qn(300,1000);int back=-qn(100,1000);if(wear==WORN_BALL){plain=qn(280,1000);back=-qn(250,1000);}return plain+(back-plain)/1000*turned_over_(re,wear);}
+// How much of it there is at a slant, given as its sine: none at nought, all of it from 15 degrees to 60, none again when the seam is square on.
+export int by_slant(int s){int a=q_abs(s);int full=qn(2588,10000);int less_from=qn(8660,10000);if(a<full){return q_div(a,full);}if(a>less_from){return q_div(Q_ONE-q_min(a,Q_ONE),Q_ONE-less_from);}return Q_ONE;}
+// The push, newtons. b.lies.y is square to the seam.
+export P3 seam_push(Ball b,P3 wind,int wear){P3 v=v_sub(b.speed,wind);int fast=far_of(v);if(fast<Q_ONE){return p3(0,0,0);}P3 u=way_of(v);int s=v_dot(b.lies.y,u);P3 n=v_on(b.lies.y,u,-s);int l=far_of(n);if(l<qn(1,1000)||q_abs(s)<qn(1,10000)){return p3(0,0,0);}
+    int c=q_mul(side_push(reynolds_k(fast,b.round_),wear),by_slant(s));if(s>0){c=-c;}int half=q_mul(qn(60,100),q_mul3(b.round_,b.round_,qn(314159,100000)));return v_by(n,q_div(q_mul(q_mul3(half,c,fast),fast),l));}
+// A millisecond of flight, seam and all.
+export void through_air(Ball b,Ground g,int wear){b.speed=v_on(b.speed,seam_push(b,g.going,wear),q_div(qn(1,1000),b.mass));b.live(g);}
+// Backspin that keeps the seam where it is put: about the seam's own axis, `rate` radians a second. Any other spin makes it tumble, and what the seam does then averages out to little.
+export P3 seam_up(int slant,int rate){int a=qn(31416*slant/1800,1000);return p3(-q_mul(q_cos(a),rate),0,-q_mul(q_sin(a),rate));}

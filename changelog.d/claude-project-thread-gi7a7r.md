@@ -1,4 +1,5 @@
 - Keel cricket (`research/keel-athletes/cricket`): a wicket whose stumps are held only by soil and whose bails only
   lie in grooves, a batter's stance and two defensive strokes with the hands and elbows placed as coaches teach, a
-  fast bowler's run-up and action, and one ball bowled between bat and pad into middle stump. `keel-ball`'s `turf`
+  fast bowler's run-up and action, and one ball bowled between bat and pad into middle stump. The ball swings, reverses,
+  drifts and turns. `keel-ball`'s `turf`
   is now `firm_turf`, since the athletes have a `turf` of their own.

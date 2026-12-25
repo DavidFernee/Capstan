@@ -1,0 +1,21 @@
+// Swing, drift and turn held to what has been measured.       air_checks air
+struct Tally_ { int good;int bad;void between(int v,int a,int b,string what){if(v>=a&&v<=b){self.good+=1;println($"PASS: {what}: {v}; wanted {a} to {b}");}else{self.bad+=1;println($"FAIL: {what}: {v}; wanted {a} to {b}");}}}
+// How far to the bowler's right a ball bowled straight has gone after so many metres through the air, mm. No ground.
+int moved_(int cm_s,int slant,int wear,P3 spin,int metres){Aim a=new Aim{from:p3(0,0,0),going:p3(0,0,qn(cm_s,100)),spin:spin,pitched:p3(0,0,0),arrives:p3(0,0,0),arriving:p3(0,0,0),flight:0,found:true,slant:slant,wear:wear};Ball b=ball_from(p3(0,40*Q_ONE,0),a.going,a.spin,slant);Ground g=cricket_pitch();int n=0;while(n<3000&&b.at_.z<metres*Q_ONE){through_air(b,g,wear);n+=1;}return -q_to(b.at_.x,1000);}
+// A spinner's ball: how many tenths of a degree it turns as it pitches, over 0 to the bowler's right.
+int turn_tenths(int rpm,int cm_s){Ball b=ball_from(p3(0,qn(2,1),0),p3(0,qn(5,10),qn(cm_s,100)),p3(0,0,qn(rpm*10472/100000,1)),0);Ground g=cricket_pitch();P3 before=b.speed;int n=0;while(n<3000&&b.bounces==0){before=b.speed;through_air(b,g,NEW_BALL);n+=1;}while(n<3000&&b.down){through_air(b,g,NEW_BALL);n+=1;}
+    return -q_to(q_div(b.speed.x,b.speed.z)-q_div(before.x,before.z),573);}
+int main(){List<Tainted> _l=args(1,8,16);Tally_ t=new Tally_{good:0,bad:0};P3 back=p3(-qn(70,1),0,0);P3 none_=p3(0,0,0);
+    t.between(moved_(3800,20,NEW_BALL,none_,15),440,600,"a new ball at 38 m/s, its seam 20 degrees to the right, swings that way over 15 m, mm (reviewed: 520)");
+    t.between(moved_(3800,-20,NEW_BALL,none_,15)+moved_(3800,20,NEW_BALL,none_,15),-2,2,"and just as far the other way with the seam the other way, mm between them");
+    t.between(moved_(3800,0,NEW_BALL,none_,15),-1,1,"with the seam straight it does not swing");
+    t.between(moved_(4500,20,NEW_BALL,none_,15),-120,60,"a new ball at 45 m/s hardly swings: it starts the other way and slows into swinging");
+    t.between(moved_(2700,20,WORN_BALL,none_,15),330,600,"a worn ball at 27 m/s still swings the way its seam points");
+    t.between(moved_(4000,20,WORN_BALL,none_,15),-600,-250,"a worn ball at 40 m/s reverses, where a new one would not");
+    t.between(moved_(3800,20,NEW_BALL,seam_up(20,qn(70,1)),15),440,600,"so does one spun back about its seam's own axis");t.between(moved_(3800,20,NEW_BALL,back,15),-90,90,"but one spun about another axis tumbles, and hardly swings");
+    Ball s=ball_from(p3(0,9*Q_ONE,0),p3(0,0,qn(35,1)),back,0);Ground g=cricket_pitch();for(int i=0;i<450;i+=1){through_air(s,g,NEW_BALL);}t.between(q_to(q_abs(s.lies.y.x),1000),990,1000,"backspin about the seam's own axis keeps the seam upright, thousandths");
+    t.between(q_abs(moved_(2194,0,NEW_BALL,p3(0,qn(150,1),0),11)),50,150,"a ball spun flat at 1432 rpm and 79 km/h drifts over 11 m, mm (another model: 100)");
+    int slow=turn_tenths(1400,2200);t.between(slow,20,60,"an off break at 1400 rpm turns, tenths of a degree");t.between(turn_tenths(2400,2200)-slow,8,60,"and one at 2400 rpm turns further by");t.between(turn_tenths(-1400,2200)+slow,-1,1,"a leg break turns the other way as far, tenths between them");
+    Aim o=aim_with(p3(qn(30,100),qn(210,100),-PITCH+CREASE),qn(37,1),0,qn(40,100),seam_up(20,qn(70,1)),20,NEW_BALL);int bent=0;Ball q=ball_from(o.from,o.going,o.spin,o.slant);int n=0;while(n<o.flight){int straight_=o.from.x+q_mul(q_div(o.arrives.x-o.from.x,o.arrives.z-o.from.z),q.at_.z-o.from.z);bent=q_max(bent,q_abs(q.at_.x-straight_));through_air(q,g,o.wear);n+=1;}
+    int hit_=0;if(o.found){hit_=1;}t.between(hit_,1,1,"a bowler can allow for the swing and still hit middle stump");t.between(q_to(bent,1000),70,300,"though on the way the ball is this far from the straight line, mm");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0||t.good==0){return 1;}return 0;}

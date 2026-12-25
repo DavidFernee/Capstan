@@ -6,6 +6,8 @@ them do. The players are invented.
 
 - `lib/wicket.cap`: three stumps held up only by soil, two bails lying in grooves, and the ball. Nothing is told how to fall.
 - `lib/delivery.cap`: how the ball must leave the hand to reach a chosen place, and its flight and bounce (from `research/keel-ball`).
+- `lib/swing.cap`: swing and reverse swing, from how the seam is slanted, how fast the ball goes and how worn it is. The seam only keeps its
+  slant if the ball is spun about the seam's own axis; spun any other way it tumbles and goes nearly straight. Drift and turn come from spin.
 - `lib/batting.cap`: the stance, forward and back defensive, with where each hand and elbow goes and how firmly each hand holds. The hold itself is `holding/`'s, the one every sport here shares.
   `people_checks` measures every 20 ms that the bat goes through neither pads nor body, the arms not through each other, and no wrist past
   what a wrist can do.
@@ -14,5 +16,5 @@ them do. The players are invented.
 
 `check.sh` builds and measures all of it; `film.sh` draws the two films. Where the figures come from, and which are assumed, is in `SOURCES.md`.
 
-Not here yet: swing, seam and spin that a bowler chooses, attacking strokes, bat on ball, fielding, keeping, overs and scoring. The ball's speed
+Not here yet: a bowler's choice of ball, the seam kicking off the pitch, attacking strokes, bat on ball, fielding, keeping, overs and scoring. The ball's speed
 is set by hand until the athletes' training library gives it. Grounds come from the stadiums' own work.

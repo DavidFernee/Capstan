@@ -42,6 +42,18 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
   Orthopaedic Surgeons' round figures. The top hand is asked for 37 sideways in the stance, more than that figure; the check allows 42.
 - **Assumed**: how far the handle slants across the palm (45 degrees), the hands in the stance held clear of the ground with the bat raised, how many degrees "slightly" is (39), and how firm "firm" and "relaxed" are (900 and 250 parts in a thousand).
 
+## Swing and spin
+
+- **Side force**, for a seam slanted 15 degrees or more: coefficient 0.25 to 0.35 for a new ball, up to about 85 mph, and -0.05 to -0.12 above
+  that; 0.2 to 0.35 for worn ones, and -0.1 to -0.4 once they reverse, below a Reynolds number of 150,000. A new ball swings about 0.52 m
+  over 15 m: [a 2024 review, *Flow*](https://www.cambridge.org/core/product/389B2E66A420FF51FAB3EC2186AFE0AE/core-reader). Here 0.30 and -0.10
+  for a new ball, changing over at 200,000; 0.28 and -0.25 for a worn one, at 145,000.
+- Nearly the same at 15 to 60 degrees of seam: [stationary and spinning balls in a wind tunnel](https://www.scielo.org.za/j/rd/a/dKwzdHj3ZhVQ4HYDcVhBK6L/?lang=en).
+- **Drift** of a ball spun flat at 1432 rpm and 79 km/h: about 100 mm over 11 m in
+  [another model](https://theconversation.com/could-the-physics-of-spin-bowling-turn-the-ashes-around-16116); 146 mm here. No measured figure found.
+- **Assumed**: force growing evenly from no slant to 15 degrees; how far a spinning ball turns, which comes from the pitch's rubbing (0.35) and is
+  not measured against a real one: 2.5 degrees at 1400 rpm and 4 at 2400. Not modelled: the seam kicking off the pitch, damp or cloudy air, wear as it happens.
+
 ## Fast bowling
 
 - Back foot down to front foot down 197 ± 59 ms, front foot down to the ball going 126 ± 37 ms, in 92 bowlers averaging 17 years old:

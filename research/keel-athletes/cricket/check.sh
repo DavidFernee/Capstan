@@ -6,12 +6,13 @@ cd "$(dirname "$0")/../../.."; N=research/keel-athletes/cricket; mkdir -p "$N/bu
 . "$N/sources.sh"
 make_() { out=$1; shift; "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 make_ wicket_checks $WICKET "$N/programs/wicket_checks.cap"
+make_ air_checks $WICKET "$N/programs/air_checks.cap"
 make_ people_checks $PEOPLE "$N/programs/people_checks.cap"
 make_ bowl $WICKET "$N/programs/bowl.cap"
 make_ stumps $SEEN_ "$N/programs/stumps.cap"
 make_ clean $PEOPLE "$N/programs/clean.cap"
 run_() { if "$N/build/$1" "$2" >"$N/build/$2.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/$2.ended"; }
-for p in still blow bowled; do run_ wicket_checks $p & done; for p in bat bowl; do run_ people_checks $p & done; wait
+for p in still blow bowled; do run_ wicket_checks $p & done; for p in bat bowl; do run_ people_checks $p & done; run_ air_checks air & wait
 bad=0
-for p in still blow bowled bat bowl; do cat "$N/build/$p.txt"; [ "$(cat "$N/build/$p.ended")" = 0 ] || bad=1; done
+for p in still blow bowled bat bowl air; do cat "$N/build/$p.txt"; [ "$(cat "$N/build/$p.ended")" = 0 ] || bad=1; done
 exit $bad
