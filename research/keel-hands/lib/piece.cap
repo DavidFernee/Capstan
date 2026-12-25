@@ -1,0 +1,12 @@
+// Keel hands: whole pieces for one hand, each note with how long it lasts, practised and then played.
+//
+//   Pianist p=piece_played(bach_pieces()[0],300,12,s);   learnt over up to 12 rounds at 300 ms a sixteenth; p.run(piece_lasts(piece,300))
+//
+// The two whole pieces of figure LXVII end the chapter on fingering of C. P. E. Bach's Versuch (1753). They and their fingers are read from
+// lib/bach in keel-movement (#1366). The left hand plays an octave lower, as in his scales.
+Pianist piece_once(Piece q,int step){List<Note_> n=new List<Note_>();int at_=LEAD_IN;int down=0;if(q.by.hand==HAND_LEFT){down=12;}for(int i=0;i<q.by.notes.len();i+=1){int long_=q.lasts[i]*step;play_note(n,at_,q.by.notes[i]-down,q.by.fingers[i],long_+12);at_+=long_;}
+    List<Note_> nothing=new List<Note_>();if(q.by.hand==HAND_LEFT){return run_of(n,nothing,step*2,1000);}return run_of(nothing,n,step*2,1000);}
+export int piece_lasts(Piece q,int step){int t=0;for(int i=0;i<q.lasts.len();i+=1){t+=q.lasts[i]*step;}return LEAD_IN+t+300;}
+export Pianist piece_played(Piece q,int step,int rounds,List<string> said){Lesson l=lesson(piece_once(q,step));int best=-1000000;List<int> kept=new List<int>();
+    for(int r=0;r<rounds;r+=1){Pianist z=piece_once(q,step);taught(z,l);z.run(piece_lasts(q,step));said.push($"round {r}: {z.struck} of {z.due}, {z.wrong} other keys");if(marks(z)>best){best=marks(z);kept=new List<int>();for(int i=0;i<l.n.len();i+=1){kept.push(l.n[i]);}}if(z.struck==z.due&&z.wrong==0){break;}learn(z,l,r);}
+    Pianist p=piece_once(q,step);Lesson k=new Lesson{n:kept,good:kept,saw:new List<int>()};taught(p,k);said.push("LESSON "+written_(k));return p;}
