@@ -427,8 +427,9 @@ flow graph and not on statements:
   and decides nothing more (R5).
 - **`label_choice`.** Where input decides, no `log` or `csv` text that the encoder would have changed
   is printed, returned, stored, or joined. Text that grows (`x = x + e`) is judged on `e`. Nor does a
-  marked index or object pick one of several such texts in repeated code. (`html` joins whole
-  elements, as in the source.)
+  marked index or object pick one of several such texts in repeated code. (`html` is taken to join whole
+  elements, as in the source; the validator does not check that an `html` literal is one, and no sink of
+  the profile takes `html`. That check must come before one does.)
 - **`label_origin`.** Marked `trusted` text is not written with `write` and does not join `html`. The
   source refuses a computed `string` there by its type (S6), which `bytes trusted` cannot say.
 - **`label_choice_budget`.** The analysis counts its work and refuses a program that needs more than

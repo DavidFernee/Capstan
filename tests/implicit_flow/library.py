@@ -11,6 +11,7 @@
 Usage: library.py <capstanc> <repository root>
 """
 import os
+import random
 import subprocess
 import sys
 import tempfile
@@ -57,6 +58,7 @@ PROGRAMS = [
     ("a chosen CSV record", ["csv"], ROW, None),
     ("250 calls, callee last", [], chain(range(250)), None),
     ("250 calls, callee first", [], chain(range(249, -1, -1)), None),
+    ("350 calls, in no order", [], chain(random.Random(7).sample(range(350), 350)), None),
     ("40 loops, one in another", [], nest(40), None),
 ]
 
@@ -79,7 +81,7 @@ def main():
     if errors:
         print("\n".join("FAIL " + e for e in errors))
         return 1
-    print("implicit flow: a queue of fixed text is refused under a choice and a whole CSV record is not; chains of 250 calls are followed from either end, and 40 nested loops in good time")
+    print("implicit flow: a queue of fixed text is refused under a choice and a whole CSV record is not; chains of 250 calls are followed from either end and 350 in no order, and 40 nested loops in good time")
     return 0
 
 

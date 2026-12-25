@@ -457,8 +457,8 @@ int ccam_m_ch_value(CCAMMChoices s, int fi, int pc, int r) {
     return b;
 }
 
-// The literal marks a text of type t may keep: html takes only whole elements, and tainted text
-// is encoded wherever it goes.
+// The literal marks a text of type t may keep: html is taken to hold only whole elements (no
+// sink of the profile takes it), and tainted text is encoded wherever it goes.
 int ccam_m_ch_mask(CCAMMType t) {
     if (t.kind != CCAM_M_BYTES) { return 0; }
     if (t.label == CCAM_M_LABEL_LOG) { return CCAM_M_CH_LOG; }
@@ -797,6 +797,14 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
         bool grown = variable && ccam_m_ch_grown(s, fi, pc, g[1], "r" + int_to_str(g[0]));
         if (variable && !grown) { ccam_m_ch_text(s, report, fi, pc, g[1], v); }
         ccam_m_ch_set_as(s, fi, pc, g[0], v, grown);
+        return;
+    }
+    if (op == "bytes_slice") {
+        // A part of a literal is a literal, and one cut where input chose is one that input picked.
+        int from = ccam_m_ch_value(s, fi, pc, g[1]);
+        int cut = (ccam_m_ch_value(s, fi, pc, g[2]) | ccam_m_ch_value(s, fi, pc, g[3])) & CCAM_M_CH_IN;
+        if (cut != 0) { from = from | cut | ((from & (CCAM_M_CH_LOG | CCAM_M_CH_TEXT)) << 3); }
+        ccam_m_ch_set(s, fi, pc, g[0], from);
         return;
     }
     // Every other instruction computes regs[0] from the rest (or from nothing).

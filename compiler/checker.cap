@@ -4044,7 +4044,7 @@ Type check_binary(Checker c, Node e) {
         // Bytes. A ByteBuffer is not compared at all; freeze() it first.
         if ((op == "==" || op == "!=") && a.k == TY_BYTES && b.k == TY_BYTES) {
             bytes_compare(e);
-            return mk_type(TY_BOOL);
+            return mk_labelled(TY_BOOL);
         }
         if (op == "==" || op == "!=") {
             error_at(c.ctx, e, "CWE-704", "cannot compare " + type_str(a) + " with " + type_str(b) + ": " + BYTES_NOT_TEXT + "; Bytes compares only with Bytes");
@@ -16887,8 +16887,9 @@ void check_access(Checker c, List<Node> decls, Wit wit) {
 //   function that two places call), a literal that the sink's encoder would have changed is not
 //   written, returned, stored or joined into a text type under a choice that input made.
 //
-// Outside repetition a program makes one choice for each decision in its text, so it can write only
-// what its text spells out. A literal the encoder leaves alone ("unknown command", in LogText) is
+// Outside repetition input chooses once at each place in the program's text: a branch, or a number that
+// says how long the input is or how far a loop got. What one number can say grows with the logarithm
+// of the input's length, so it is no copy of the input. A literal the encoder leaves alone ("unknown command", in LogText) is
 // the same text either way. `escape_log(taint("..."))` says that input chose the text.
 //
 // "Input made the choice" is decision 15's origin mark, CH_IN: it is on every value of an input
@@ -16904,7 +16905,7 @@ const int CH_TEXT = 4;       // may be fixed text with a byte other than a lette
 const int CH_LITERAL = 6;    // CH_LOG | CH_TEXT
 const int CH_PICK = 8;       // of a slot: input chose, in a repetition, whether to write it
 const int CH_PICKED = 48;    // CH_LITERAL << 3: fixed text of that kind, or another text in its place, as input chose
-const int CH_MAX_ROUNDS = 200;
+const int CH_MAX_ROUNDS = 1000;
 
 // The builtins ch_own_answer() names one by one.
 // (CH_HOST: the answer also depends on which of the host's handles are open.)
@@ -16921,6 +16922,7 @@ struct ChState {
     Map<int> bits;           // slot -> marks
     Map<string> rep;         // a contents slot that was joined with another -> that one
     Map<Map<int>> late;      // slot -> the input-counted loops that change it
+    Map<int> born;           // variable declared in an arm that ends loops -> how many it ends (over)
     Map<int> counted;        // loop, or "fn:" and a function -> 1 if input decides how often it runs
     Map<int> cut;            // loop -> 1 if input may end it early, and what follows it still runs
     Map<string> sites;       // function -> the first call of it that was met (ch_origin)
@@ -17124,6 +17126,13 @@ bool ch_fixed(ChState s, Node e, int depth) {
     return false;
 }
 
+// Is e, a string, computed as a whole, so that a text type encodes or refuses it? A join is not: the fixed
+// text in it is written as it stands, whatever it is joined with, and so is what to_text() hands on.
+bool ch_computed(ChState s, Node e) {
+    if (e.k == N_VAR) { return !ch_fixed(s, e, 0); }
+    return e.k == N_GETF || e.k == N_INDEX || e.k == N_METHOD || (e.k == N_CALL && e.s != "to_text");
+}
+
 // Is e the same text on every pass: a literal, a constant, or these joined?
 bool ch_same_text(ChState s, Node e, int depth) {
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && depth < 512) { return ch_same_text(s, e.kids[0], depth + 1) && ch_same_text(s, e.kids[1], depth + 1); }
@@ -17273,8 +17282,8 @@ ChVal ch_expr(ChState s, Node e) {
     ChVal v = ch_expr_inner(s, e);
     Type t = ty_of(e);
     if (ch_input_type(t)) { v.bits = v.bits | CH_IN; }
-    // Only a text type, and fixed text on its way to one, writes literals as they stand.
-    if (!ch_text(t) && !(t.k == TY_STR && ch_fixed(s, e, 0))) { v.bits = v.bits & CH_IN; }
+    // Only a text type, and a string on its way to one, writes literals as they stand.
+    if (!ch_text(t) && (t.k != TY_STR || ch_computed(s, e))) { v.bits = v.bits & CH_IN; }
     if (!ch_collection(t)) { v.ref = ""; }
     return v;
 }
@@ -17315,7 +17324,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
     }
     if (e.k == N_ENUMVAL) {
         for (int i = 0; i < e.kids.len(); i += 1) {
-            ch_write(s, "p:" + e.s2 + "#" + int_to_str(i), ch_expr(s, e.kids[i]), ty_of(e.kids[i]));
+            ch_write(s, "p:" + e.s2 + "#" + int_to_str(i), ch_into(s, e.kids[i], ty_of(e.kids[i]), ""), ty_of(e.kids[i]));
         }
         return ch_val(0, "");
     }
@@ -17323,7 +17332,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
         string ref = ch_place(e);
         int by = 0;
         for (int i = 0; i < e.kids.len(); i += 1) {
-            ChVal v = ch_expr(s, e.kids[i]);
+            ChVal v = ch_into(s, e.kids[i], ch_element(ty_of(e)), "");
             if (i + 1 == e.kids.len()) { ch_write(s, ch_contents(s, ref), v, ch_element(ty_of(e))); } else { by = by | (v.bits & CH_IN); }
         }
         return ch_val(by, ref);
@@ -17334,7 +17343,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
         int by = 0;
         List<ChVal> args = new List<ChVal>();
         for (int i = 1; i < e.kids.len(); i += 1) {
-            ChVal a = ch_expr(s, e.kids[i]);
+            ChVal a = ch_into(s, e.kids[i], ch_element(rt), "");
             args.push(a);
             by = by | (a.bits & CH_IN);
         }
@@ -17514,7 +17523,7 @@ ChVal ch_call(ChState s, Node e) {
         by = by | (a.bits & CH_IN);
         if (ch_text(ty_of(e.kids[i]))) { text = text | a.bits; }
         if (a.ref != "" && ch_text(ch_element(ty_of(e.kids[i])))) { text = text | ch_held(s, ch_contents(s, a.ref)); }
-        if (a.ref != "" && ch_collection(ty_of(e.kids[i]))) { by = by | (ch_get(s, ch_contents(s, a.ref)) & CH_IN); }
+        if (a.ref != "" && ch_collection(ty_of(e.kids[i]))) { by = by | (ch_held(s, ch_contents(s, a.ref)) & CH_IN); }
     }
     if (put) { return ch_val(0, ""); }
     if ((e.s == "print" || e.s == "println") && e.kids.len() == 1) { ch_streamed(s, e.kids[0], mk_type(TY_LOG), "fixed text with a control byte or a backslash is printed"); }
@@ -17600,7 +17609,9 @@ void ch_count(ChState s) {
 
 // What `slot` holds changes here: what it holds after an input-counted loop says how often that ran.
 void ch_late(ChState s, string slot) {
-    for (int i = 0; i < s.loops.len(); i += 1) {
+    int from = 0;
+    if (let b = s.born.get(slot)) { from = b; }
+    for (int i = from; i < s.loops.len(); i += 1) {
         if (!s.counted.has(s.loops[i])) { continue; }
         Map<int> into = new Map<int>();
         if (let have = s.late.get(slot)) { into = have; } else { s.late.set(slot, into); }
@@ -17608,10 +17619,20 @@ void ch_late(ChState s, string slot) {
     }
 }
 
+// Is e the same on every pass: a constant, or a new and empty collection?
+bool ch_constant(Node e) {
+    if (e.k == N_NEWLIST || e.k == N_NEWMAP) { return e.kids.len() == 0; }
+    return e.k == N_INT || e.k == N_BOOL || e.k == N_NONE || e.k == N_STR;
+}
+
 void ch_stmt(ChState s, Node n) {
     if (n.k == N_DECL) {
         if (n.kids.len() > 0) {
             ch_write(s, ch_var(n), ch_into(s, n.kids[0], ty_of(n), ""), ty_of(n));
+            // A copy of a counter is as late as the counter. What is declared in the arm that ends the loops
+            // (s.over) is made once, and what changes it there is no pass of theirs.
+            if (s.over > 0) { s.born.set(ch_var(n), s.over); }
+            if (!ch_constant(n.kids[0])) { ch_late(s, ch_var(n)); }
         }
         return;
     }
@@ -17627,7 +17648,7 @@ void ch_stmt(ChState s, Node n) {
             join_parts(n.kids[1], parts, 0);
             for (int i = 0; i < parts.len(); i += 1) { adds = adds || ch_same(parts[i], t); }
         } else {
-            v = ch_expr(s, n.kids[1]);
+            v = ch_into(s, n.kids[1], tt, "");
             if (more && ch_text(tt) && ch_repeats(s) && (v.bits & (ch_mask(tt) << 3)) != 0) { ch_error(s, n.kids[1], "fixed text that input picked is joined into " + type_str(tt)); }
         }
         ChVal at = ch_expr(s, t);
@@ -17658,7 +17679,10 @@ void ch_stmt(ChState s, Node n) {
     }
     if (n.k == N_IF) {
         ChVal cond = ch_expr(s, n.kids[0]);
-        if (n.n == 1) { ch_write(s, ch_var(n), cond, ty_of(n.kids[0])); }
+        if (n.n == 1) {
+            ch_write(s, ch_var(n), cond, ty_of(n.kids[0]));
+            ch_late(s, ch_var(n));
+        }
         List<Node> arms = new List<Node>();
         for (int i = 1; i < n.kids.len(); i += 1) { arms.push(n.kids[i]); }
         ch_branch(s, cond.bits, arms, arms.len() < 2);
@@ -17675,6 +17699,7 @@ void ch_stmt(ChState s, Node n) {
                 ch_pick(s, cs.kids[b], scr.bits, pv.bits);
                 ch_write(s, ch_var(cs.kids[b]), pv, ty_of(cs.kids[b]));
                 ch_add(s, ch_var(cs.kids[b]), pv.bits);
+                ch_late(s, ch_var(cs.kids[b]));
             }
             if (cs.kids.len() > 0) { arms.push(cs.kids[cs.kids.len() - 1]); }
         }
@@ -17851,7 +17876,7 @@ void check_choices(Checker c, List<Node> decls) {
     // The compiler's own whole pinned program is one audited decoder (decision 16).
     if (c.whole_pinned) { return; }
     ChState s = new ChState{c: c, bits: new Map<int>(), rep: new Map<string>(), late: new Map<Map<int>>(),
-        counted: new Map<int>(), cut: new Map<int>(), sites: new Map<string>(), repeated: new Map<int>(), under: new Map<int>(), fixed: new Map<int>(), constant: new Map<int>(), fname: "",
+        born: new Map<int>(), counted: new Map<int>(), cut: new Map<int>(), sites: new Map<string>(), repeated: new Map<int>(), under: new Map<int>(), fixed: new Map<int>(), constant: new Map<int>(), fname: "",
         loops: new List<string>(), over: 0, chosen: false, rest: false, changed: true, report: false, told: new Map<int>()};
     ch_recursive(s, decls);
     int rounds = 0;
@@ -17861,7 +17886,7 @@ void check_choices(Checker c, List<Node> decls) {
         rounds += 1;
     }
     if (s.changed) {
-        report(c.ctx, 0, 1, true, "CWE-20", "the analysis of text that input chooses did not reach a fixpoint within 200 rounds; refusing to compile");
+        report(c.ctx, 0, 1, true, "CWE-20", "the analysis of text that input chooses did not settle within 1000 rounds: some chain of calls or assignments is that long and written out of order; declare it in order. Refusing to compile");
         return;
     }
     s.report = true;

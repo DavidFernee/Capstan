@@ -86,8 +86,8 @@ def check_tables(root, failures):
             failures.append(f"password scheme {e!r} is malformed, unsalted or weaker than {FLOOR} iterations")
     # The salt: 16 bytes, from a DRBG seeded from the OS for each record, never from the
     # caller; keys compared in constant time.
-    for n in ["const int SC_BUILTIN_SALT_BYTES = 16;", "List<int> salt = sc_builtin_salt();",
-              "string seachest_builtin_hash_password(string pw) {",
+    for n in ["const int SC_BUILTIN_SALT_BYTES = 16;", "List<Tainted int> salt = sc_builtin_salt();",
+              "string seachest_builtin_hash_password(Tainted pw) {",
               "ScDrbg d = sc_seed_drbg(e, j, sc_noise_samples(j, 1024),", "bool ok = sc_ct_equal(got, want);"]:
         if n not in nt:
             failures.append(f"Seachest builtins: salt or comparison invariant text missing: {n!r}")
