@@ -1,0 +1,33 @@
+// Keel hands: asked_pipe. A tune on a tin whistle as a movement: what any pair of hands, of muscle or of motors, is to do to its holes.
+//
+//   match(pipe_asked(amazing_grace(84))){case Fine(m){...}case Wrong(why){...}}
+//
+// Each contact is a fingertip put down on a hole and kept there for as long as the hole is to be shut. When they are lifted and put down is
+// what the tune needs; how fast each comes down and how hard it lies are measured from the simulated hands as they play it. The thumbs bear
+// up behind the tube all through. A movement has no breath in it: that is `breath_for` each note of the tune, from its time, `tongued` or not.
+//
+// FRAMES. 1 is the whistle, which is kept still. Its nought is the middle of the tube at the middle of the window. y runs up towards the mouth, so
+// the holes are below nought; z towards the side the holes are on; x to the right of somebody who looks at the holes with the mouthpiece up.
+export Checked pipe_asked(Tune_ m){Piper p=piper(m,1000);List<Tone_> l=m.l;List<Contact> asked=new List<Contact>();
+    // From 100 ms after a finger is down, how hard it lies; in the 120 ms before, the fastest its tip came.
+    List<int> soft=new List<int>(FINGER_HOLES,0);List<int> many=new List<int>(FINGER_HOLES,0);List<int> which=new List<int>(FINGER_HOLES,-1);List<int> fast=new List<int>(FINGER_HOLES,0);List<P3> was=new List<P3>();
+    for(int h=0;h<FINGER_HOLES;h+=1){was.push(pad_at(p,h));}
+    int next=0;int thumbs=0;
+    for(int t=0;t<m.ends;t+=1){
+        // The fingers are told BEFORE_ ahead; the contact is timed for the note itself.
+        if(next<l.len()&&t==l[next].at_){int up=fingering_(l[next].midi);next+=1;
+            if(next==1){for(int s=0;s<2;s+=1){asked.push(new Contact{at:t,hold:m.ends-t,kind:HOLD,hand:s,part:1,frame:1,x:0,y:-(hole_from(4-3*s)-90),z:-TUBE_R,nx:0,ny:0,nz:1000,deep:0,speed:1,press:0});}}
+            for(int h=0;h<FINGER_HOLES;h+=1){bool open=((up>>h)&1)==1;int c=which[h];if(open&&c>=0){Contact o=asked[c];o.hold=t-o.at-SOONER_UP;o.press=soft[h]/m_max(many[h],1);which[h]=-1;}
+                if(!open&&c<0){which[h]=asked.len();soft[h]=0;many[h]=0;asked.push(new Contact{at:t,hold:1,kind:HOLD,hand:hand_at(h),part:finger_at(h)+1,frame:1,x:0,y:-hole_from(h),z:TUBE_R,nx:0,ny:0,nz:-1000,deep:0,speed:m_max(fast[h],1),press:0});}}}
+        for(int h=0;h<FINGER_HOLES;h+=1){PipeHand g=p.hands[hand_at(h)];P3 x=pad_at(p,h);int by=q_to(v_dot(v_sub(was[h],x),g.out),1000000);was[h]=x;fast[h]=m_max(by,fast[h]*FADES/(FADES+1));
+            if(which[h]>=0&&t>asked[which[h]].at+SETTLES){soft[h]+=q_to(g.h.felt_by(piece(finger_at(h)-1,2)),1000);many[h]+=1;}}
+        for(int s=0;s<2;s+=1){thumbs+=q_to(p.hands[s].h.felt_by(3),1000);}
+        p.tick();}
+    for(int h=0;h<FINGER_HOLES;h+=1){int c=which[h];if(c>=0){Contact o=asked[c];o.hold=m.ends-o.at;o.press=soft[h]/m_max(many[h],1);}}
+    for(int i=0;i<2;i+=1){asked[i].press=thumbs/m.ends/2;}
+    List<Keep> still=new List<Keep>();still.push(new Keep{at:0,x:0,y:0,z:0,rx:0,ry:0,rz:0,fx:0,fy:0,fz:0});List<Track> tracks=new List<Track>();tracks.push(new Track{frame:1,rows:still});return checked(asked,tracks);}
+// Which hand and finger a hole belongs to, and where that finger's tip is as its own palm sees it.
+int hand_at(int hole){if(hole<3){return 1;}return 0;}
+int finger_at(int hole){return 3-hole%3;}
+P3 pad_at(Piper p,int hole){PipeHand g=p.hands[hand_at(hole)];return back_in(g.h.laid_().at_[0],g.h.tip(finger_at(hole)));}
+const int SOONER_UP=20;const int SETTLES=100;const int FADES=40;          // ms: a finger begins to leave a little before the next note; a landing is over; how long a speed is remembered

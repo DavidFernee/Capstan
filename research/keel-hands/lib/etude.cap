@@ -110,8 +110,10 @@ export const int LEAD_IN=900;
 export void play_note(List<Note_> l,int at_,int midi,int finger,int long_){note_(l,at_,long_,midi,finger);}
 export Pianist duet(List<Note_> left_,List<Note_> right_,int beat,int strength){Bones b=bones(BIG,980);List<int> at_=new List<int>();for(int i=0;i<KEYS;i+=1){at_.push(key_at(i+LOWEST));}List<Part_> parts=new List<Part_>();parts.push(part_(b,0,CHORDS,left_,strength));parts.push(part_(b,1,CHORDS,right_,strength));
     return new Pianist{presses:new List<Press_>(),keys:keyboard_(false),parts:parts,t:0,beat:beat,bars:1,blows:new List<Blow>(),struck:0,wrong:0,due:left_.len()+right_.len(),b:b,close_:new List<Held_>(),close_x:at_};}
-// The same for one hand, or a hand carried as in a scale.
-export Pianist one_hand(List<Note_> left_,List<Note_> right_,int beat,bool as_line){Pianist p=run_of(left_,right_,beat,1000);if(as_line){return p;}Bones b=bones(BIG,980);p.b=b;List<Part_> l=new List<Part_>();if(left_.len()>0){l.push(part_close(b,0,CHORDS,left_,1000,BUNCH));}if(right_.len()>0){l.push(part_close(b,1,CHORDS,right_,1000,BUNCH));}Part_ q=l[0];q.shy=true;p.parts=l;
+// The same for one hand. `into`: how far, in tenths of a millimetre, the whole hand goes in towards the black keys to press one; or AS_A_LINE, carried as in a scale.
+export const int AS_A_LINE=-1;
+const int GONE_IN=170;
+export Pianist one_hand(List<Note_> left_,List<Note_> right_,int beat,int into){Pianist p=run_of(left_,right_,beat,1000);if(into==AS_A_LINE){return p;}Bones b=bones(BIG,980);p.b=b;List<Part_> l=new List<Part_>();if(left_.len()>0){l.push(part_close(b,0,CHORDS,left_,1000,BUNCH,into));}if(right_.len()>0){l.push(part_close(b,1,CHORDS,right_,1000,BUNCH,into));}Part_ q=l[0];q.shy=true;p.parts=l;
     // Its muscles wake above the keys, before it comes to them: a hand still limp would fall on them.
     List<Held_> air=new List<Held_>();for(int t=0;t<400;t+=1){if(t%2==0){q.k.order(q.h,q.wanted(0),2);}q.h.live(air);}return p;}
 // One hand, or two together, playing scales and other single lines, one note after another, each joined to the next. A hand with nothing to play is left out.
@@ -144,16 +146,16 @@ const int OVER=55;const int SOONER=62;const int ABOVE=130;const int APART=40;con
 // Two keys a semitone apart are closer than two fingers are wide. The finger on the white one keeps to the far side of it, and the one on the black a little to its own.
 int beside(List<Note_> n,int i,int way,int sign){int j=i+way;if(j<0||j>=n.len()||n[i].finger<2||n[j].finger<2){return 0;}int d=n[j].midi-n[i].midi;if(m_abs(d)!=1||is_black(n[i].midi)==is_black(n[j].midi)){return 0;}int by=APART;if(is_black(n[i].midi)){by=APART/2;}return -sign*d*by;}
 // Works out where the arm goes, and what each finger must be asked for, before a note is played.
-Part_ part_(Bones b,int side,int way,List<Note_> n,int strength){return part_close(b,side,way,n,strength,0);}
+Part_ part_(Bones b,int side,int way,List<Note_> n,int strength){return part_close(b,side,way,n,strength,0,GONE_IN);}
 // `bunch`: how much further than usual, in tenths of a millimetre, fingers and thumb may be drawn together for two keys that lie close.
-Part_ part_close(Bones b,int side,int way,List<Note_> n,int strength,int bunch){int sign=1;if(side==1){sign=-1;}int c=n.len();List<int> raw=new List<int>();for(int i=0;i<c;i+=1){int lie=ease_z(n[i].finger);if(way>0&&n[i].finger==5&&is_black(n[i].midi)){lie=-520;}raw.push(key_at(n[i].midi)-sign*lie);}
+Part_ part_close(Bones b,int side,int way,List<Note_> n,int strength,int bunch,int into){int sign=1;if(side==1){sign=-1;}int c=n.len();List<int> raw=new List<int>();for(int i=0;i<c;i+=1){int lie=ease_z(n[i].finger);if(way>0&&n[i].finger==5&&is_black(n[i].midi)){lie=-520;}raw.push(key_at(n[i].midi)-sign*lie);}
     List<int> when=new List<int>();List<int> where=new List<int>();List<int> fore=new List<int>();List<int> rise=new List<int>();
     for(int i=0;i<c;i+=1){int a=raw[i];if(way==0){int low=n[i].midi;if(n[i].finger==1){low-=12;}a=(key_at(low)-ease_z(5)+key_at(low+12)-ease_z(1))/2-80;if(is_black(low)){a-=80;}}else{a=raw[i];}n[i].arm=a;when.push(n[i].at_);where.push(a);int f=0;if(is_black(n[i].midi)&&way==0){f=640;}else if(is_black(n[i].midi)){f=170;}fore.push(f);int up=0;if(way>0){up=wrist_up(n[i].finger);if(!is_black(n[i].midi)){fore[i]=drawn_back(n[i].finger);}}rise.push(up);}
     // The right hand is not set down afresh for each note. Its thumb goes under a hand that has not yet arrived, and the hand then travels over the thumb.
     // Going up, the thumb strikes from beneath and the hand follows; coming down, the thumb strikes stretched out, and the little finger is carried over it.
     if(way==CHORDS){ // the arm goes where every finger of the chord, and any still held from the last, is as nearly at ease as may be
         for(int i=0;i<c;i+=1){int sum=0;int many=0;for(int j=0;j<c;j+=1){if(n[j].at_<=n[i].at_&&n[j].at_+n[j].long_>n[i].at_+60){int w=2;if(n[j].at_<n[i].at_){w=1;}sum+=raw[j]*w;many+=w;}}int a=sum/m_max(many,1);int lo=0-(1<<30);int hi=1<<30;for(int j=0;j<c;j+=1){if(n[j].at_<=n[i].at_&&n[j].at_+n[j].long_>n[i].at_+60){int k=key_at(n[j].midi);int in_=reach_in(n[j].finger);int out_=reach_out(n[j].finger);if(n[j].finger==1){out_+=bunch;}else{in_+=bunch;}int near_=k-sign*in_;int far_=k-sign*out_;lo=m_max(lo,m_min(near_,far_));hi=m_min(hi,m_max(near_,far_));}}
-            if(lo<=hi){a=m_clamp(a,lo,hi);}else{a=(lo+hi)/2;}where[i]=a;n[i].arm=where[i];rise[i]=0;fore[i]=0;if(is_black(n[i].midi)){fore[i]=170;if(n[i].finger==1){fore[i]=INTO;}}}
+            if(lo<=hi){a=m_clamp(a,lo,hi);}else{a=(lo+hi)/2;}where[i]=a;n[i].arm=where[i];rise[i]=0;fore[i]=0;if(is_black(n[i].midi)){fore[i]=into;if(n[i].finger==1){fore[i]=INTO;}}}
         // Between chords the whole arm is lifted and let down again, further for a longer way, unless some finger is to hold on.
         for(int i=0;i+1<c;i+=1){int next=n[i+1].at_;if(next<=n[i].at_){continue;}bool holds=false;for(int j=0;j<=i;j+=1){if(n[j].at_+n[j].long_>next+60){holds=true;}}if(holds){continue;}
             int gap=next-n[i].at_;int late_=m_min(gap*62/100,LEAP);rise[i]=m_min(LIFTED+m_abs(where[i+1]-where[i])/8,260);for(int j=0;j<=i;j+=1){if(n[j].at_+n[j].long_>next-late_){n[j].long_=m_max(next-late_+30-n[j].at_,120);}}}

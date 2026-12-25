@@ -61,7 +61,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | `lib/living`, `lib/will` | A millisecond of life; from wish to nerve |
 | `lib/deeds`, `lib/etude`, `lib/scales` | The five deeds; the Chopin, its notes, fingering and keys; scales from a written fingering |
 | `lib/as_written`, `lib/passage`, `lib/piece` | Bach's C major; his chords and held notes; his two whole pieces, with what was learnt of them |
-| `lib/whistle`, `lib/piper`, `lib/piped` | How a tin whistle sounds; two hands fingering it; how it looks |
+| `lib/whistle`, `lib/piper`, `lib/piped`, `lib/asked_pipe` | How a tin whistle sounds; two hands fingering it; how it looks; its tune as a movement for a robot |
 | `lib/practice` | Plays a piece again and again and keeps the corrections that help |
 | `lib/skin`, `lib/studio` | Skin over those bones: creases, nails, veins, tendons that stand out when they pull, pallor where it is really pressed |
 | `lib/under` | Bones, tendons and muscles alone, redder as they work |
@@ -134,7 +134,7 @@ Fingering is the edition's own, and all 124 of the right hand's notes were compa
 
 **C. P. E. Bach's own fingering.** His table, from the *Versuch*, is shared with the robot hand (#1366). All 134 fingerings of figures I to XXXIX were played at 300 ms a note, each practised for up to eight rounds and its best round counted: **1,331 of 1,364 notes, 88 other keys pressed, 64 fingerings with no fault.** C major is clean with both hands together, 22 notes of 22. The faults are mostly the third and fourth fingers, and mostly the right hand's. Small changes to how the hand is placed can lose a note or two, so these figures belong to this version of the code.
 
-**The rest of his chapter**, figures XL to LXVI: chords, thirds, held notes, leaps and changing fingers on a held key. All 295 passages at 300 ms a sixteenth, each practised for up to six rounds and its best round counted: **1,718 of 1,810 notes, 203 other keys pressed, 140 passages with no fault.** Nearly half the misses are the third finger's, a quarter the fourth's; the worst are wide chords with a black key for a middle finger, which practice does not cure. Idle fingers are held up out of the way. To change fingers on a held key, the new finger presses early and silently, then the first lets go. Letting the fingers reach straighter for wide chords was tried and played fewer notes.
+**The rest of his chapter**, figures XL to LXVI: chords, thirds, held notes, leaps and changing fingers on a held key. All 295 passages at 300 ms a sixteenth, each practised for up to six rounds and its best round counted: **1,723 of 1,810 notes, 179 other keys pressed, 147 passages with no fault.** Nearly half the misses are the third finger's, a quarter the fourth's; the worst are wide chords with a black key for a middle finger, which practice does not cure. For each passage the hand first tries going in towards the black keys by 10 mm and by 45 mm, an idea of the robot hand's, and keeps the better; that saves 24 wrong keys but only five notes. Idle fingers are held up out of the way. To change fingers on a held key, the new finger presses early and silently, then the first lets go. Letting the fingers reach straighter for wide chords was tried and played fewer notes.
 
 **His two whole pieces**, which end the chapter, each fingered for either hand alone all the way through. At 300 ms a sixteenth, the best of 25 rounds of practice:
 
@@ -235,6 +235,7 @@ Nothing is recorded, and no sound is looked up. The piano's strings are pushed b
 
 - **What is to be done:** `lib/asked` writes the shanty as a `Movement` ([keel-movement](https://github.com/DavidFernee/Capstan/pull/1366)): which fingertip touches which button, when, how fast and how hard, and how the moving end goes. It needs that pull request, and `check.sh` says so where it is missing.
 - **Hauling, as a movement:** `lib/asked_line` says the same for a line: where the palm and each fingertip lie on the moving rope, when they take hold and leave, and how hard they press to hold it by rubbing.
+- **The whistle, as a movement:** `lib/asked_pipe` says which fingertip shuts which hole, when, how fast it comes down and how hard it lies, measured from the hands as they play. The breath is not part of a movement; `breath_for` in `lib/piper` gives it for each note. The thumbs carry only what they do here, 0.35 N each, because the tube is held still: whoever holds a real one must also bear the fingers' push, up to about 3 N a hand.
 - **What was done:** `lib/recording` writes joint angles and speeds, muscle pulls, contact forces and fingertip places, with the notes struck, missed and grazed.
 
 These come from a simulated hand. No robot has played the concertina yet.
