@@ -1,24 +1,31 @@
-// Keel physics: trodden. The thud of ground that is trodden on, worked out from the push, the size of the foot and what the ground is made of. Nothing recorded.
+// Keel physics: trodden. The thud of ground that is trodden on, worked out from the push and what the ground is made of. Nothing recorded.
 //
 //   Thud t=thud(loess_(),area);                          the ground, and the part of the foot that bears on it, m2
-//   List<int> s=t.sounds(push,rate,samples,away);        push: newtons, sample by sample; away: metres. Gives pascals, sample by sample
+//   List<int> s=t.sounds(push,rate,samples,away,along);  push: newtons, sample by sample; away: metres; along: how much of that is along the ground, 0 (straight above) to Q_ONE. Pascals
 //   t.sinks(newtons)                                     how far it gives under a steady weight, millionths of a metre
+//   t.known                                              false: the ground's waves are as quick as sound or quicker, so this does not hold, and sounds() is silent
 //
-// Numbers are science/real's. The ground is a deep, even, springy block under a round foot of the same area (Lysmer and Richart 1966). It gives as a spring of 4 G r / (1 - v), and
-// the waves that run off into it hold it back as a dashpot would, for a time of 0.85 r / shear speed. What moves is the air above the foot: the push of it at a distance is the
-// density of air x area x how quickly the ground's speed changes / (2 pi distance), for a small patch in a flat floor.
+// Numbers are science/real's. The ground is a deep, even, springy block. It gives under a round foot as a spring of 4 G r / (1 - v). What is heard is not only the patch under the foot
+// but all the ground round about that moves with it: for the shape of that, Lamb's answer of 1904 for a push on such ground, taken at the slowness of sound in air. The sound is
+//   density of air x (how quickly the push changes) x T / (2 pi distance),   T = A / (density x b^4 x ((1/b2 - 2 p2)^2 + 4 p2 A B)),
+//   p = along / 343, A = root(1/a2 - p2), B = root(1/b2 - p2), a and b the speeds of a squeeze and of a shake in the ground. Straight up, T = 1 / (density x a).
+// Where A is the root of something below nothing, the size of T is taken and its lag is left out. The way to do this, and the figures it was first checked with, came from the
+// work on horses' hooves (keel-twin's animal/thud.cap); before that, only the patch under the foot was counted here, which is several times too quiet.
 //
-// ONLY THE THUD. The crunch of stones, the hiss of sand, the slap of the hoof on its own shoe and any echo are not here. For firm ground and small sinking: a foot that digs in
-// loses energy that this does not count.
+// ONLY THE THUD. The crunch of stones, the hiss of sand, the slap of the hoof on its own shoe and any echo are not here. It holds while the foot is small beside the length of the
+// sound in air, for firm ground and small sinking: a foot that digs in loses energy that this does not count.
 const int AIR=322122547;                          // 1.2 kg/m3
 const int ROUND_=1686629713;                      // 2 pi
-const int BACK_=228170138;                        // 0.85
-export struct Thud { int spring;int slow;int area; // newtons for each millionth of a metre; seconds; m2
+const int IN_AIR=343;                             // m/s
+export struct Thud { int spring;Footing ground;bool known; // newtons for each millionth of a metre
     int sinks(int newtons){return q_div(newtons,self.spring);}
-    List<int> sounds(List<int> push,int rate,int samples,int away){
-        List<int> out=new List<int>(samples,0);int keeps=Q_ONE-q_exp(-q_div(Q_ONE/rate,self.slow));int air=q_div(q_mul(AIR,self.area),q_mul(ROUND_,away));int x=0;int was=0;int before=0;
-        for(int i=0;i<samples;i+=1){int f=0;if(i<push.len()){f=push[i];}x+=q_mul(self.sinks(f)-x,keeps);
-            int change=(x-2*was+before)*rate/1000*rate/1000;before=was;was=x;out[i]=q_mul(change,air);}      // m/s2: millionths of a metre x rate x rate / 1,000,000
+    // T, in millionths.
+    int gives(int along){
+        if(!self.known){return 0;}Footing g=self.ground;int s=g.shear/IN_AIR;int p=q_mul(s,along);int pp=q_mul(p,p);int b=q_sqrt(Q_ONE-pp);int aa=q_div(Q_ONE-2*g.poisson,2*Q_ONE-2*g.poisson)-pp;int a=q_sqrt(q_abs(aa));
+        int flat=Q_ONE-2*pp;int one=q_mul(flat,flat);int two=4*q_mul(pp,q_mul(a,b));int under=one+two;if(aa<0){under=q_sqrt(q_mul(one,one)+q_mul(two,two));}return q_div(q_div(a,under)*1000,q_mul(g.density/1000,g.shear));}
+    List<int> sounds(List<int> push,int rate,int samples,int away,int along){
+        List<int> out=new List<int>(samples,0);int air=q_div(q_mul(AIR,self.gives(along)),q_mul(ROUND_,away));
+        for(int i=0;i<samples;i+=1){int before=0;int after=0;if(i>0&&i-1<push.len()){before=push[i-1];}if(i+1<push.len()){after=push[i+1];}out[i]=q_mul((after-before)/1000*(rate/2)/1000,air);}
         return out;}
 }
-export Thud thud(Footing g,int area){int r=q_sqrt(q_div(area,ROUND_/2));int hard=q_mul(q_mul(g.density/1000,g.shear),g.shear)/1000;return new Thud{spring:q_div(q_mul(4*hard,r),Q_ONE-g.poisson),slow:q_div(q_mul(BACK_,r),g.shear),area:area};}
+export Thud thud(Footing g,int area){int r=q_sqrt(q_div(area,ROUND_/2));int hard=q_mul(q_mul(g.density/1000,g.shear),g.shear)/1000;return new Thud{spring:q_div(q_mul(4*hard,r),Q_ONE-g.poisson),ground:g,known:g.shear<q_int(IN_AIR)};}

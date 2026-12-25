@@ -38,24 +38,26 @@ From [Principles of Vibration, table C.1](https://www.globalspec.com/reference/7
 
 # Trodden ground
 
-`lib/trodden.cap` works out the thud of ground under a foot, hoof or pad from the push, the area that bears and what the ground is made of (`research/keel-materials/lib/ground.cap`).
+`lib/trodden.cap` works out the thud of ground under a foot, hoof or pad from the push and what the ground is made of (`research/keel-materials/lib/ground.cap`).
 
 ```
 Thud t=thud(loess_(),area);                    // the ground; the area, m2
-List<int> s=t.sounds(push,rate,samples,away);  // newtons sample by sample; metres. Pascals sample by sample
+List<int> s=t.sounds(push,rate,samples,away,along);  // newtons sample by sample; metres; along the ground Q_ONE, straight above 0. Pascals
 ```
 
-The ground is a deep, even, springy block under a round foot (Lysmer and Richart 1966): a spring, held back by the waves that run off into it. Those waves carry off so much more than is lost inside the ground that its own damping is left out. The sound is that of a small patch moving in a flat floor. It follows that softer ground thuds louder and lower for the same push.
+The ground is a deep, even, springy block. How far it gives under a round foot is Lysmer and Richart's spring (1966). What is heard is all the ground that moves, not only the patch under the foot: Lamb's answer for a push on such ground (1904), taken at the slowness of sound in air. The method came from the work on horses' hooves in `keel-twin`, and is worked out again here. Until late on 25 December 2026 only the patch was counted, which made firm loess 11 times too quiet and gave the ground the wrong order of loudness.
 
-| 5,000 N coming and going in 12 ms on 100 cm2, heard at 1 m | Sinks | Loudest | Figures |
+It does not hold for ground whose waves are as quick as sound in air (343 m/s) or quicker, such as rock. There `known` is false and nothing is heard, rather than something wrong.
+
+| 5,000 N coming and going in 12 ms on 100 cm2, heard along the ground at 1 m | Sinks | Loudest | Figures |
 |---|---|---|---|
-| Firm loess | 0.13 mm | 0.033 Pa | measured at Beersheba, over the top 12 m |
-| Loess trodden to dust | 1.06 mm | 0.27 Pa | **supposed** |
-| Dry sand | 0.40 mm | 0.10 Pa | **supposed** |
-| Rolled gravel | 0.19 mm | 0.049 Pa | **supposed** |
-| Stony ground | 0.08 mm | 0.020 Pa | **supposed** |
+| Firm loess | 0.13 mm | 0.38 Pa | measured at Beersheba, over the top 12 m |
+| Loess trodden to dust | 1.06 mm | 0.86 Pa | **supposed** |
+| Dry sand | 0.40 mm | 0.40 Pa | **supposed** |
+| Rolled gravel | 0.19 mm | 0.57 Pa | **supposed** |
+| Stony ground | 0.08 mm | 0.26 Pa | **supposed** |
 
-What matters most is how fast a shake goes through the ground, and it was found for firm loess only. The rest are round guesses and `supposed` says so in the code. Eight checks in `programs/trodden_checks.cap` compare the arithmetic with the formulas by hand. **No real footfall has been compared.**
+What matters most is how fast a shake goes through the ground, and it was found for firm loess only. The rest are round guesses and `supposed` says so in the code. Nine checks in `programs/trodden_checks.cap` compare the arithmetic with the formulas worked out apart from it. **No real footfall has been compared.**
 
 Only the thud is here: no crunch of stones, hiss of sand, clink of a shoe or echo. A foot that digs in loses energy that this does not count, so the loud soft grounds are probably too loud.
 
