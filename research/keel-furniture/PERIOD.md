@@ -1,6 +1,6 @@
 # Egypt and Palestine, about 1917: what each piece rests on
 
-`lib/levant.cap`, `lib/stations.cap`, `lib/camp.cap`, `lib/horselines.cap`, `lib/railway.cap` and `lib/wells.cap` make sixty-nine pieces for the houses, cafes, offices, camps, horse lines, a railway station and the wells of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
+`lib/levant.cap`, `lib/stations.cap`, `lib/camp.cap`, `lib/horselines.cap`, `lib/railway.cap`, `lib/wells.cap` and `lib/dressing.cap` make seventy-five pieces for the houses, cafes, offices, camps, horse lines, a railway station, the wells and a field dressing station of the campaign. Each carries its own account in `piece().rests`, which begins with one of four words:
 
 - **MEASURED**: the size is that recorded for a real object, of the time or earlier.
 - **PHOTOGRAPHED**: drawn from a photograph of the place and time, looked at closely. Its size is judged by eye from the people beside it.
@@ -84,6 +84,21 @@ A piece made to another size says `NOT AS RECORDED` first.
 | `troopers_saddle()` | Photographed: the 1912 Universal Pattern saddle with its wallets. No size is recorded: judged by eye. The stand is supposed. For a saddle fitted to a horse, see `research/keel-tack` (#1233) | [AWM REL30045.004](https://www.awm.gov.au/collection/C991152) |
 
 The picture is supposed as a whole: no photograph shows these things together. The coals do not glow: they are only painted red.
+
+### A field dressing station
+
+![A field dressing station](images/dressing-station.jpg)
+
+| Piece | Standing | Source |
+|---|---|---|
+| `operating_table()` | Measured, laid flat: 1897 x 816 x 523 mm, iron, made to fold, and drawn from its photograph. By C. Stiefenhofer, Munich; the museum thinks the British took it into use. That one like it was in Palestine is supposed | [Science Museum A635085](https://collection.sciencemuseumgroup.org.uk/objects/co177152/operating-table) |
+| `instrument_case()` | Measured, open: 222 x 452 x 250 mm, a Royal Army Medical Corps set by Weiss, London, 1917, and drawn from its photograph. The instruments are only like the real ones, and mahogany is drawn as jarrah | [Science Museum 1981-705](https://collection.sciencemuseumgroup.org.uk/objects/co178559/surgical-instrument-set-royal-army-medical-corps) |
+| `medical_pannier()` | Measured: 750 x 370 x 345 mm, a No. 1 Field Medical Pannier: wicker, a wooden lid, canvas, leather, iron, rope handles. No picture of it is published, so its look, and the red cross on it, are supposed | [Science Museum A656241](https://collection.sciencemuseumgroup.org.uk/objects/co143286) |
+| `thomas_splint()` | Measured: 875 x 260 x 230 mm, 1901 to 1920, and drawn from its photograph | [Science Museum A603123](https://collection.sciencemuseumgroup.org.uk/objects/co127306) |
+| `sand_cart()` | Photographed, about 1917: two wheels, a flat awning on thin posts, curtains tied back. The red cross on the cover, the wide iron tyres and the water tank in a wooden case under the tail are from a painting of 1919. Sizes judged by eye from the camels | [AWM B02518](https://www.awm.gov.au/collection/B02518); [G. Lambert, AWM ART02812](https://www.awm.gov.au/collection/C172153) |
+| `camel_litters()` | Photographed in Palestine, 1917: two long shallow boxes, one on each side of a camel. Sizes judged by eye from the man beside them. The frame that joins them is supposed | [AWM B02482](https://www.awm.gov.au/collection/B02482) |
+
+The picture is supposed as a whole. The washstand, stretcher, lamp, box, bucket and jar in it are described elsewhere on this page.
 
 ### The wells of Beersheba
 
