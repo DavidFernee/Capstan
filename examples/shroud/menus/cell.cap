@@ -40,6 +40,7 @@ export struct Menu {
     int bolt;                   // lightning, 0 to 256
     int next_bolt;
     bool calm;                  // no lightning, no flicker
+    Ear ear;
 }
 
 export Menu menu_open(int w, int h, int dens, int seed) {
@@ -84,10 +85,42 @@ export Menu menu_open(int w, int h, int dens, int seed) {
     }
     Stage s = new_stage(p);
     s.focus = 0;
-    return new Menu{w: w, h: h, dens: dens, tall: tall, grain: new_grain(seed), stage: s, door_x: door_x, door_y: door_y, door_w: door_w, door_h: door_h, title: title, big: big, small: small, hand_x: spring(fx(w / 2), 7, 44), hand_y: spring(fx(h + 200), 7, 44), other_x: spring(fx(w + 200), 4, 30), other_y: spring(fx(h), 4, 30), burnt: 0, flare: 0, dark: 26, tick: 0, leaving: 0, going: 0, bolt: 0, next_bolt: 420, calm: false};
+    return new Menu{w: w, h: h, dens: dens, tall: tall, grain: new_grain(seed), stage: s, door_x: door_x, door_y: door_y, door_w: door_w, door_h: door_h, title: title, big: big, small: small, hand_x: spring(fx(w / 2), 7, 44), hand_y: spring(fx(h + 200), 7, 44), other_x: spring(fx(w + 200), 4, 30), other_y: spring(fx(h), 4, 30), burnt: 0, flare: 0, dark: 26, tick: 0, leaving: 0, going: 0, bolt: 0, next_bolt: 420, calm: false, ear: new_ear()};
 }
 
 export Stage menu_stage(Menu m) { return m.stage; }
+
+export Ear menu_ear(Menu m) { return m.ear; }
+
+// What it will want to be heard, so that the page can have it ready.
+export List<int> menu_noises(Menu m) {
+    List<int> o = new List<int>();
+    o.push(NOISE_CELL);
+    o.push(NOISE_ROOF);
+    o.push(NOISE_PUDDLE);
+    o.push(NOISE_FLAME);
+    o.push(NOISE_MATCH);
+    o.push(NOISE_NAIL);
+    o.push(NOISE_BOLT);
+    o.push(NOISE_HINGE);
+    o.push(NOISE_THUNDER);
+    return o;
+}
+
+void listen(Menu m) {
+    Ear e = m.ear;
+    int open = ramp(110, 235, m.leaving);
+    e.volume = m.stage.named(CELL_NOISE).value;
+    e.echo = 150 - open / 3;
+    e.hum(0, NOISE_ROOF, 62 + open / 8, 256);
+    e.hum(1, NOISE_PUDDLE, open * 150 / 256, 256);
+    e.hum(2, NOISE_FLAME, m.flare * 70 / 256, 256);
+    // The head rasps before it catches.
+    if (m.leaving == 0 && m.dark == 7) { e.say(NOISE_MATCH, 150, side_of(m.hand_x.at / 256, m.w), 0); }
+    int door = side_of(m.door_x + m.door_w / 2, m.w);
+    if (m.leaving == 64) { e.say(NOISE_BOLT, 256, door, 0); }
+    if (m.leaving == 110) { e.say(NOISE_HINGE, 120, door, 0); }
+}
 
 export void menu_tell(Menu m, int what, int value) {
     if (what == 1) { m.calm = value != 0; }
@@ -421,15 +454,21 @@ export void menu_step(Menu m) {
         if (m.leaving == 250) { s.act(100 + m.going, 1); }
     }
     if (m.bolt > 0) { m.bolt -= m.bolt / 9 + 1; }
+    listen(m);
     m.next_bolt -= 1;
     if (m.next_bolt <= 0) {
         m.next_bolt = 700 + (m.tick * 7919 % 900);
-        if (!m.calm) { m.bolt = 230; }
+        if (!m.calm) {
+            m.bolt = 230;
+            // Seven hundred metres off, at 343 a second.
+            m.ear.say(NOISE_THUNDER, 190, -60, 2041);
+        }
     }
 }
 
 // The page has read a choice. The two that lead out of here shut the stage.
 export void menu_chose(Menu m, int id) {
+    if (id == CELL_BOTH || id == CELL_NOISE) { m.ear.say(NOISE_NAIL, 90, side_of(m.stage.named(id).x, m.w), 0); }
     if (m.leaving == 0 && (id == CELL_OUT || id == CELL_DRIVE)) {
         m.leaving = 1;
         m.going = id;

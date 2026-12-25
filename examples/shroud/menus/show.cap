@@ -71,6 +71,53 @@ export Show new_show() {
     return new Show{lamps: new List<int>(), lays: new List<int>(), flames: new List<int>(), sky_r: 0, sky_g: 0, sky_b: 0, black: 0, white: 0, rain: 0, shake: 0};
 }
 
+// What a menu gives to be heard: sounds that go on, and sounds that happen. Their numbers are those of
+// sound/noises.cap. It is filled while a step runs, so nothing here is made anew.
+const int MAX_HUMS = 6;
+const int MAX_SAID = 12;
+
+export struct Ear {
+    List<int> hums;         // three each: which, how loud and how fast in 1/256
+    List<int> said;         // four each: which, how loud, left -256 to right 256, thousandths of a second to wait
+    int waiting;
+    int volume;             // 0 to 10
+    int echo;               // 0 to 256: how much the place answers
+
+    void hum(int slot, int which, int loud, int fast) {
+        self.hums[slot * 3] = which;
+        self.hums[slot * 3 + 1] = clamp(loud, 0, 1024);
+        self.hums[slot * 3 + 2] = clamp(fast, 1, 1024);
+    }
+
+    void say(int which, int loud, int side, int wait) {
+        if (self.waiting >= MAX_SAID) { return; }
+        int at = self.waiting * 4;
+        self.said[at] = which;
+        self.said[at + 1] = clamp(loud, 0, 1024);
+        self.said[at + 2] = clamp(side, -256, 256);
+        self.said[at + 3] = int_max(0, wait);
+        self.waiting += 1;
+    }
+}
+
+export Ear new_ear() { return new Ear{hums: new List<int>(MAX_HUMS * 3, 0), said: new List<int>(MAX_SAID * 4, 0), waiting: 0, volume: 7, echo: 0}; }
+
+// All of it for the page, which then has heard it.
+export List<int> ear_heard(Ear e) {
+    List<int> o = new List<int>();
+    o.push(e.volume);
+    o.push(e.echo);
+    o.push(MAX_HUMS);
+    for (int i = 0; i < e.hums.len(); i += 1) { o.push(e.hums[i]); }
+    o.push(e.waiting);
+    for (int i = 0; i < e.waiting * 4; i += 1) { o.push(e.said[i]); }
+    e.waiting = 0;
+    return o;
+}
+
+// How far to the left or right something at x lies on a page w wide.
+export int side_of(int x, int w) { return (x * 2 - w) * 180 / int_max(1, w); }
+
 // What the page sends: a finger, a key, a stick. Anything it does not know is ignored.
 export void stage_input(Stage s, int what, int a, int b) {
     if (what == 1) { s.point(a, b); }

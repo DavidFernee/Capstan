@@ -34,10 +34,10 @@ GOLDEN = os.path.join(ROOT, "tests/shroud/golden.txt")
 LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 
 
-def build(capstanc, cc, cflags, tmp, main, name):
+def build(capstanc, cc, cflags, tmp, main, name, more=()):
     c = os.path.join(tmp, name + ".c")
     exe = os.path.join(tmp, name)
-    r = subprocess.run([capstanc, "build", "--strict", "-o", c] + LIB + [main], cwd=ROOT, capture_output=True, text=True)
+    r = subprocess.run([capstanc, "build", "--strict", "-o", c] + LIB + list(more) + [main], cwd=ROOT, capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"{name}: does not compile:\n{r.stdout}{r.stderr}")
     r = subprocess.run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe], capture_output=True, text=True)
@@ -539,6 +539,11 @@ def main():
         if r.returncode != 0:
             sys.exit(f"stage and relief:\n{r.stdout}{r.stderr}")
         report.append("stage and relief: " + r.stdout.strip().split("\n")[-1])
+        parts = [f"examples/shroud/menus/sound/{n}.cap" for n in ("real", "struck", "numbers", "noises")]
+        r = run(build(capstanc, cc, cflags, tmp, "tests/shroud/noises.cap", "noises", parts), check=False)
+        if r.returncode != 0:
+            sys.exit(f"menu sounds:\n{r.stdout}{r.stderr}")
+        report.append("menu sounds: " + r.stdout.strip().split("\n")[-1])
         vec = build(capstanc, cc, cflags, tmp, "tests/shroud/vectors.cap", "vectors")
         report.append("raster: " + check_raster(vec, tmp))
         if update:

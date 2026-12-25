@@ -21,6 +21,9 @@ API(step) void step(void) { fresh(); cap_sealed = true; cv_fn_menu_step(the); ca
 /* The next thing the player did, its value in the top half; 0 if nothing. The menu hears of it as it is read. */
 API(took) int took(void) { fresh(); int id = (int)cv_fn_stage_took(stage, 0); if (!id) return 0; int v = (int)cv_fn_stage_took(stage, 1); cv_fn_stage_took(stage, 2); cv_fn_menu_chose(the, id); return id | v << 16; }
 API(frame) int32_t *frame(void) { fresh(); return flat(cv_fn_menu_frame(the)); }
+/* What there is to hear since it was last asked, and what will ever be wanted. */
+API(heard) int32_t *heard(void) { fresh(); return flat(cv_fn_ear_heard(cv_fn_menu_ear(the))); }
+API(noises) int32_t *noises(void) { fresh(); return flat(cv_fn_menu_noises(the)); }
 API(surfaces) int surfaces(void) { fresh(); return (int)cv_fn_menu_surfaces(the); }
 API(surface) int32_t *surface(int k) { fresh(); return flat(cv_fn_menu_surface(the, k)); }
 API(number) int number(int i, int what) { fresh(); return (int)cv_fn_stage_number(stage, i, what); }

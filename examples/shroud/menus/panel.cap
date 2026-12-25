@@ -40,6 +40,9 @@ export struct Menu {
     int cold;                   // steps left of being told about the battery
     int leaving;
     bool calm;
+    int spin;                   // the gyros, 0 to 65536
+    bool flat;                  // the cover is lying back
+    Ear ear;
 }
 
 const int S_PANEL = 0;
@@ -86,12 +89,48 @@ export Menu menu_open(int w, int h, int dens, int seed) {
     Stage s = new_stage(p);
     s.focus = 0;
     s.named(PANEL_FLIGHT).drag = 60;
-    return new Menu{w: w, h: h, dens: dens, tall: tall, grain: new_grain(seed), stage: s, dial_r: r, dial_y: y, dial_x: x, dial_gap: gap, hand_x: spring(fx(w / 2), 5, 50), hand_y: spring(fx(h / 2), 5, 50), lever: spring(-256, 40, 80), choose: spring(-9000, 26, 66), noise: spring(0, 26, 70), cover: spring(0, 14, 48), button: spring(0, 60, 110), minute: spring(0, 3, 22), engine: spring(0, 3, 22), score: spring(0, 3, 22), minutes: 330, best: 0, power: 0, on_for: 0, open: false, tick: 0, cold: 0, leaving: 0, calm: false};
+    return new Menu{w: w, h: h, dens: dens, tall: tall, grain: new_grain(seed), stage: s, dial_r: r, dial_y: y, dial_x: x, dial_gap: gap, hand_x: spring(fx(w / 2), 5, 50), hand_y: spring(fx(h / 2), 5, 50), lever: spring(-256, 40, 80), choose: spring(-9000, 26, 66), noise: spring(0, 26, 70), cover: spring(0, 14, 48), button: spring(0, 60, 110), minute: spring(0, 3, 22), engine: spring(0, 3, 22), score: spring(0, 3, 22), minutes: 330, best: 0, power: 0, on_for: 0, open: false, tick: 0, cold: 0, leaving: 0, calm: false, spin: 0, flat: false, ear: new_ear()};
 }
 
 export Stage menu_stage(Menu m) { return m.stage; }
 
 // 10: the time, minutes since midnight. 11: the best score, 0 to 1000.
+export Ear menu_ear(Menu m) { return m.ear; }
+
+export List<int> menu_noises(Menu m) {
+    List<int> o = new List<int>();
+    o.push(NOISE_GYRO);
+    o.push(NOISE_TURBINE);
+    o.push(NOISE_BLADES);
+    o.push(NOISE_SWITCH);
+    o.push(NOISE_CLICK);
+    o.push(NOISE_COVER);
+    o.push(NOISE_SPARK);
+    return o;
+}
+
+void listen(Menu m) {
+    Ear e = m.ear;
+    Stage s = m.stage;
+    e.volume = s.named(PANEL_NOISE).value;
+    // Rotors take seconds to come up and longer to run down.
+    if (s.named(PANEL_BATTERY).value != 0) { m.spin += (65536 - m.spin) / 130; } else { m.spin -= m.spin / 330; }
+    int fast = m.spin / 256;
+    e.hum(0, NOISE_GYRO, fast * fast / 256 * 14 / 256, fast);
+    // The starter turns her over, the fuel lights, and she winds herself up.
+    int turns = ramp(24, 330, m.leaving);
+    e.hum(1, NOISE_TURBINE, turns * 100 / 256, 40 + turns);
+    e.hum(2, NOISE_BLADES, turns * 140 / 256, 20 + turns);
+    Prop z = s.named(PANEL_START);
+    int side = side_of(z.x, m.w);
+    if (m.leaving > 30 && m.leaving < 130 && m.leaving % 22 == 0) { e.say(NOISE_SPARK, 60, 0, 0); }
+    // It lands as hard as it was going.
+    if (m.open && !m.flat && m.cover.at >= 250) {
+        m.flat = true;
+        e.say(NOISE_COVER, 60 + int_abs(m.cover.speed) / 24, side, 0);
+    }
+}
+
 export void menu_tell(Menu m, int what, int value) {
     if (what == 1) { m.calm = value != 0; }
     if (what == 3) { m.stage.named(PANEL_NOISE).value = clamp(value, 0, 10); }
@@ -383,6 +422,7 @@ export void menu_step(Menu m) {
     m.cover.to = 0;
     if (m.open) { m.cover.to = 256; }
     m.cover.step();
+    listen(m);
     m.button.to = 0;
     if (m.leaving > 0 && m.leaving < 26) { m.button.to = 256; }
     m.button.step();
@@ -394,6 +434,11 @@ export void menu_step(Menu m) {
 }
 
 export void menu_chose(Menu m, int id) {
+    // What comes back when the last scene is over is not a thing on the page.
+    if (id > 100) { return; }
+    int side = side_of(m.stage.named(id).x, m.w);
+    if (id == PANEL_BATTERY || (id == PANEL_START && m.open)) { m.ear.say(NOISE_SWITCH, 200, side, 0); }
+    if (id == PANEL_FLIGHT || id == PANEL_NOISE) { m.ear.say(NOISE_CLICK, 160, side, 0); }
     if (id != PANEL_START || m.leaving > 0) { return; }
     if (!m.open) {
         m.open = true;

@@ -3,6 +3,7 @@
 //
 //   const menu = await Menu.open({ canvas, wasm, line, things, on: (id, value) => ... });   menu.tell(what, value);   menu.close();
 //
+// sounds: build/menu-sounds.wasm, to be heard as well; sound: a player from sound.js the page already has, or one is opened and closed here.
 // line: an element for the words under the picture. things: an empty element, filled with real buttons for screen readers and Tab.
 const Menu = (() => {
 'use strict';
@@ -60,6 +61,13 @@ const open = async o => {
   const touchy = matchMedia('(pointer:coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let page = [0, 0], shape = '', maps = [], bufs = null, told = new Map([[1, calm ? 1 : 0], ...(o.tell || [])]), gone = false, now = 0, spent = 0, before = 0, held = false, still = false;
 
+  // What the menu gives to be heard. The page may bring its own player, which is then left open.
+  const ear = o.sounds && typeof Sound !== 'undefined' ? o.sound || Sound.open() : null, craft = ear && await Sound.maker(o.sounds), hums = [];
+  const ready = () => { if (!ear) return; for (const k of ints(w.noises()).slice()) { const n = 'menu' + k; if (ear.has(n)) continue; const m = craft(k); if (k === 32) { hall = m; ear.room(m.rate, m.samples, 0); } else ear.add(n, m.rate, m.round, m.samples); } }; let hall = null, vol = -1, echo = -1;
+  const hear = () => { if (!ear) return; const l = ints(w.heard()); let i = 0; const v = l[i++], e = l[i++]; if (v !== vol) ear.loudness(vol = v); if (hall && Math.abs(e - echo) > 5) ear.room(0, null, (echo = e) / 256);
+    for (let n = l[i++], k = 0; k < n; k++) { const which = l[i++], loud = l[i++], fast = l[i++], h = hums[k] ||= { l: null, loud: 0, fast: 0 }; if (!which || !loud && !h.l) continue; h.l ||= ear.loop('menu' + which); if (Math.abs(loud - h.loud) > 2 || loud !== h.loud && !loud || Math.abs(fast - h.fast) > 1) h.l.set({ loud: (h.loud = loud) / 256, rate: (h.fast = fast) / 256, over: .1 }); }
+    for (let n = l[i++]; n--;) { const which = l[i++], loud = l[i++], side = l[i++], wait = l[i++]; ear.play('menu' + which, { loud: loud / 256, pan: side / 256, delay: wait / 1000 }); } };
+
   // The menu is laid out for the shape of the window, 900 high or 700 wide, and made again when that changes much.
   const build = () => {
     const W = canvas.clientWidth || innerWidth, H = canvas.clientHeight || innerHeight, wide = W >= H;
@@ -99,7 +107,7 @@ const open = async o => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(last.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, B.t[4]); gl.generateMipmap(gl.TEXTURE_2D); gl.uniform1i(last.u.pic, 0); gl.uniform1f(last.u.black, black / 256); gl.uniform1f(last.u.white, white / 256); gl.uniform1f(last.u.clock, now % 600); gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   const acts = () => { for (let n; (n = w.took());) { const id = n & 0xFFFF, v = n >> 16; read_things(); if (o.on) o.on(id, v); } };
-  const step = n => { for (let k = 0; k < n; k++) { pads(); w.step(); acts(); if (gone) return; } now += n / 60; if (o.line) { const s = text(0, 9); if (o.line.textContent !== s) o.line.textContent = s; } };
+  const step = n => { for (let k = 0; k < n; k++) { pads(); w.step(); acts(); if (gone) return; } hear(); now += n / 60; if (o.line) { const s = text(0, 9); if (o.line.textContent !== s) o.line.textContent = s; } };
 
   // ---- hands ----
   const at = e => { const b = canvas.getBoundingClientRect(); return [Math.round((e.clientX - b.left) * page[0] / b.width), Math.round((e.clientY - b.top) * page[1] / b.height)]; };
@@ -115,8 +123,8 @@ const open = async o => {
   on(window, 'resize', () => { clearTimeout(open.t); open.t = setTimeout(() => { if (!gone) build(); }, 250); });
 
   const loop = t => { if (gone) return; const d = Math.min(100, t - before); before = t; if (still) { requestAnimationFrame(loop); return; } spent += d; const n = Math.floor(spent / (1000 / 60)); spent -= n * 1000 / 60; try { if (n) step(n); if (gone) return; if (n) draw(); } catch (e) { api.close(); if (o.failed) o.failed(e); else throw e; return; } late = late * .95 + d * .05; if (late > 30 && slow > .6) { slow *= .85; late = 16; } requestAnimationFrame(loop); };
-  const api = { step, draw, pause: v => { still = v; held = false; was = [1, 1, 1, 1, 1, 1]; w.input(4, 0, 0); }, wasm: w, tell: (k, v) => { told.set(k, v); w.tell(k, v); read_things(); }, input: (a, b, c) => w.input(a, b, c), get page() { return page; }, close: () => { gone = true; for (const h of hears) h[0].removeEventListener(h[1], h[2], h[3]); if (o.things) o.things.replaceChildren(); const x = gl.getExtension('WEBGL_lose_context'); if (x && o.last) x.loseContext(); for (const m of maps) for (const t of m.t) gl.deleteTexture(t); if (bufs) for (const t of bufs.t) gl.deleteTexture(t); } };
-  build(); if (!o.still) requestAnimationFrame(t => { before = t; loop(t); });
+  const api = { step, draw, pause: v => { still = v; if (ear && !o.sound) ear.pause(v); held = false; was = [1, 1, 1, 1, 1, 1]; w.input(4, 0, 0); }, wasm: w, tell: (k, v) => { told.set(k, v); w.tell(k, v); read_things(); }, input: (a, b, c) => w.input(a, b, c), get page() { return page; }, sound: ear, close: () => { gone = true; for (const h of hums) if (h.l) h.l.stop(.5); if (ear) { if (o.sound) ear.room(0, null, 0); else ear.close(.6); } for (const h of hears) h[0].removeEventListener(h[1], h[2], h[3]); if (o.things) o.things.replaceChildren(); const x = gl.getExtension('WEBGL_lose_context'); if (x && o.last) x.loseContext(); for (const m of maps) for (const t of m.t) gl.deleteTexture(t); if (bufs) for (const t of bufs.t) gl.deleteTexture(t); } };
+  build(); ready(); if (!o.still) requestAnimationFrame(t => { before = t; loop(t); });
   return api;
 };
 return { open };

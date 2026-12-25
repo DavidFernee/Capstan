@@ -31,6 +31,7 @@ export struct Menu {
     int leaving;
     int going;
     bool calm;
+    Ear ear;
 }
 
 const int S_BONNET = 0;
@@ -83,7 +84,7 @@ export Menu menu_open(int w, int h, int dens, int seed) {
         map_y = 30 + map_h / 2;
         turn = 200;
     }
-    Menu m = new Menu{w: w, h: h, dens: dens, tall: tall, grain: new_grain(seed), stage: s, map_x: map_x, map_y: map_y, map_w: map_w, map_h: map_h, turn: turn, hand_x: spring(fx(w / 2), 6, 50), hand_y: spring(fx(h / 2), 6, 50), knob: spring(0, 24, 70), second: spring(0, 16, 60), torch: 0, tick: 0, leaving: 0, going: 0, calm: false};
+    Menu m = new Menu{w: w, h: h, dens: dens, tall: tall, grain: new_grain(seed), stage: s, map_x: map_x, map_y: map_y, map_w: map_w, map_h: map_h, turn: turn, hand_x: spring(fx(w / 2), 6, 50), hand_y: spring(fx(h / 2), 6, 50), knob: spring(0, 24, 70), second: spring(0, 16, 60), torch: 0, tick: 0, leaving: 0, going: 0, calm: false, ear: new_ear()};
     put_at(m, MAP_ON, 520, 520);
     put_at(m, MAP_AGAIN, 340, 270);
     put_at(m, MAP_DRIVE, 800, 700);
@@ -93,6 +94,17 @@ export Menu menu_open(int w, int h, int dens, int seed) {
 export Stage menu_stage(Menu m) { return m.stage; }
 
 // 10 and 11: where the player is on the sheet, in thousandths across and down.
+export Ear menu_ear(Menu m) { return m.ear; }
+
+export List<int> menu_noises(Menu m) {
+    List<int> o = new List<int>();
+    o.push(NOISE_BONNET);
+    o.push(NOISE_PUDDLE);
+    o.push(NOISE_PENCIL);
+    o.push(NOISE_CLICK);
+    return o;
+}
+
 export void menu_tell(Menu m, int what, int value) {
     if (what == 1) { m.calm = value != 0; }
     if (what == 2) { m.stage.named(MAP_BOTH).value = clamp(value, 0, 1); }
@@ -411,6 +423,9 @@ export void menu_step(Menu m) {
         m.hand_x.drag = 48;
         m.hand_y.drag = 48;
     }
+    m.ear.volume = s.named(MAP_NOISE).value;
+    m.ear.hum(0, NOISE_BONNET, 150, 256);
+    m.ear.hum(1, NOISE_PUDDLE, 44, 256);
     m.hand_x.step();
     m.hand_y.step();
     m.knob.to = knob_turn(s.named(MAP_NOISE).value);
@@ -425,6 +440,10 @@ export void menu_step(Menu m) {
 }
 
 export void menu_chose(Menu m, int id) {
+    // What comes back when the last scene is over is not a thing on the page.
+    if (id > 100) { return; }
+    int side = side_of(m.stage.named(id).x, m.w);
+    if (id == MAP_NOISE || id == MAP_BOTH) { m.ear.say(NOISE_CLICK, 150, side, 0); } else if (m.leaving == 0) { m.ear.say(NOISE_PENCIL, 90, side, 0); }
     if (m.leaving == 0 && (id == MAP_ON || id == MAP_AGAIN || id == MAP_DRIVE)) {
         m.leaving = 1;
         m.going = id;
