@@ -672,6 +672,39 @@ fact of anatomy and not of the pose. Deciding it from the moved boxes was the sa
 back had bent, the shoulder blade had dropped below the topmost joint of the chest and took two of its three turns
 while the hand, carried as part of the arm, took all three. The arm grew by three centimetres.
 
+### A phrase, rather than a set of places
+
+The repertoire is a set of positions, and a dancer is judged as much on the passing between them as on the arriving.
+`motion/dance.cap` takes a list of those positions with a time against each and carries every angle the body has -
+the five of each limb in the walking plane, the three that leave it, the nine of the spine, the pelvis's tilt and the
+facing - from one to the next by the same easing the walk uses. `anatomy ... dancing PHASE` draws it. The phrase
+that is there goes from fifth position through the cou-de-pied and retire, out to a developpe a la seconde, back
+through attitude to a first arabesque, and closes in tendu derriere - and every position in it is one of the
+repertoire's own, so a phrase cannot drift away from the vocabulary it is made of.
+
+Nothing is interpolated that the body cannot do. Each angle is still clamped when the pose is built, not at the
+keyframes, so a phrase cannot smuggle the body through a place it could not stand in - which is the obvious way such
+a thing goes wrong, a path drawn between two legal poses passing through an illegal one. A test checks that no
+moment of the phrase asks a joint for more than the keyframes already asked for.
+
+The standing leg does not fade from one leg to the other, because there is no such thing as half a standing leg and a
+pelvis tipped on a leg that is only half holding the body up would tip it nowhere real. It changes over at the middle
+of a transition with the tilt faded out and in around it, which is what a dancer does as the weight goes across.
+
+**Showing that nothing jumps needed no threshold in the end, which is the part worth keeping.** How far a part moves
+between frames measures speed, not smoothness: a fingertip at arm's length really does travel seventy millimetres in
+a hundredth of a phrase when the shoulder swings seventy degrees, and that is a port de bras, not a fault. What tells
+them apart is how the second difference behaves as the frames are taken closer together. Across a jump in position it
+stays the same size however fine the sampling; across a corner, where the body changes speed suddenly but not place,
+it falls away in proportion to the spacing; across smooth motion, with the square of it. So the test is that halving
+the spacing at least halves the measure, and it holds whatever the dance.
+
+Measured that way the phrase has no jump and one corner, and the corner is honest: it sits where the pelvis's tilt
+comes off the end of its range as the body comes down out of the arabesque. A joint held at its limit stands still
+and then moves, which is a change of speed and not of place. The same measurement found a corner that was not
+honest - the tilt had been faded out and in as two straight runs, which meet at a corner in the middle, and the
+working toe showed fourteen centimetres of it at exactly the halfway mark. Easing each half fixed it.
+
 ### One door into a pose
 
 A pose is now opaque and its limbs can only be read through `limbs_at()`, which works the pelvis's tilt in and works

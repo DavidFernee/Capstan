@@ -29,11 +29,14 @@ int main(){
     int walking=-1;
     if(a.len()==10&&a[8]=="walking"){if(let ph=validate_int(a[9])){if(ph>=0&&ph<STEP_ONE){walking=ph;}else{return 1;}}else{return 1;}}
     // holding N poses the body in the Nth position of motion/form: the first form of Wing Chun, then ballet.
+    // dancing PHASE poses the body at that thousandth of a danced phrase, so a run of frames makes the phrase.
+    int dancing=-1;
+    if(a.len()==10&&a[8]=="dancing"){if(let ph=validate_int(a[9])){if(ph>=0&&ph<PHRASE){dancing=ph;}else{return 1;}}else{return 1;}}
     int holding=-1;
     if(a.len()==10&&a[8]=="holding"){if(let ph=validate_int(a[9])){if(ph>=0&&ph<every_hold().len()){holding=ph;}else{return 1;}}else{return 1;}}
     if(a.len()==9&&a[8]=="holds"){List<Hold> hs=every_hold();
         for(int i=0;i<hs.len();i+=1){println($"{i} {hs[i].name} ({hs[i].art})");}return 0;}
-    if(a.len()!=8&&!sitting&&walking<0&&holding<0){println("anatomy WHAT TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS [seated|walking PHASE|holding N|holds], or: anatomy names");return 1;}
+    if(a.len()!=8&&!sitting&&walking<0&&holding<0&&dancing<0){println("anatomy WHAT TURN LEAN WIDTH HEIGHT SAMPLES BAND BANDS [seated|walking PHASE|holding N|dancing PHASE|holds], or: anatomy names");return 1;}
     List<int> n=new List<int>();for(int i=1;i<8;i+=1){if(let v=validate_int(a[i])){n.push(v);}else{return 1;}}
     int w=n[2];int h=n[3];if(w<8||h<8||w>4096||h>4096||n[4]<1||n[4]>65536||n[6]<1||n[6]>h||n[5]<0||n[5]>=n[6]){return 1;}
     if(n[0]< -720||n[0]>720||n[1]< -90||n[1]>90){return 1;}
@@ -45,8 +48,9 @@ int main(){
         // "working" is the bones with the muscles that work them, each built along its own attachments at that pose.
         if(a[0]=="working"){if(let got=p.show_working(walking_at(walking),turn,lean)){s=got;}else{return 1;}}
         else if(let got=p.show_asked_posed(a[0],walking_at(walking),turn,lean)){s=got;}else{println("anatomy: nothing of that name; try: anatomy names");return 1;}}
-    else if(holding>=0){
-        Hold hd=every_hold()[holding];Pose hp=posed(hd.left,hd.right,hd.back);
+    else if(dancing>=0||holding>=0){
+        Hold hd=every_hold()[0];
+        if(dancing>=0){hd=danced_at(developpe_phrase(),dancing);}else{hd=every_hold()[holding];}Pose hp=posed(hd.left,hd.right,hd.back);
         // The facing turns the dancer on the floor and not the camera round the dancer, but from in front the two
         // are the same picture, and this is the one place the difference does not matter. Without it croise and
         // efface come out identical, since they differ in nothing else.

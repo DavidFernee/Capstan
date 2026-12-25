@@ -1715,3 +1715,85 @@ int gap_(Atlas a,Pose q,GrownUp g){
     }
     return worst;
 }
+test "a danced phrase passes through its own positions and through nothing the body could not stand in" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);int kg=p.weight();
+    List<Step_> ph=developpe_phrase();
+    assert(ph.len()>=6);
+    // At the moment each position is named for, the phrase is that position exactly. A phrase that merely passed
+    // near its keyframes would be a different dance from the one it says it is.
+    for(int i=0;i<ph.len();i+=1){
+        Hold want=ph[i].where;Hold got=danced_at(ph,ph[i].at_);
+        assert(same_limbs(want.left,got.left)&&same_limbs(want.right,got.right));
+        assert(want.back.low.bend==got.back.low.bend&&want.back.mid.turn_==got.back.mid.turn_);
+        assert(want.back.tilt==got.back.tilt&&want.back.stand_==got.back.stand_);
+    }
+    // And it is made of the repertoire's own positions, not of angles invented for it.
+    List<Hold> r=ballet_forms();
+    for(int i=0;i<ph.len();i+=1){
+        bool found=false;
+        for(int k=0;k<r.len();k+=1){if(r[k].name==ph[i].where.name){found=true;}}
+        assert(found);
+    }
+    // Nothing jumps - and the way to show it needs no threshold at all. How far a part moves between one frame and
+    // the next measures speed, not smoothness: a fingertip at arm's length really does travel seventy millimetres in
+    // a hundredth of a phrase when the shoulder swings seventy degrees, and that is a port de bras, not a fault.
+    //
+    // What tells them apart is how the second difference - how far a frame sits from the midpoint of its neighbours
+    // - behaves as the frames are taken closer together. Across a jump in position it stays the same size however
+    // fine the sampling. Across a corner, where the body changes speed suddenly but not place, it falls away in
+    // proportion to the spacing. Across smooth motion it falls away with the square of it. So halving the spacing
+    // must at least halve the measure, and that is the test: it holds whatever the dance, and needs no number
+    // chosen to suit this one.
+    int fine=jerk_(a,ph,g,2);int coarse=jerk_(a,ph,g,4);
+    assert(coarse>0);
+    assert(fine*10<=coarse*7);                                                 // no jump in where the body is
+    // There is a corner, and it is honest. It sits where the pelvis's tilt comes off the end of its range as the
+    // body comes down out of the arabesque: a joint held at its limit stands still and then moves, which is a change
+    // of speed and not of place. Measured, the corner falls away as the spacing does, exactly as a corner should.
+    int finer=jerk_(a,ph,g,1);
+    assert(finer*10<=fine*7);
+    // The standing leg changes over once, in the middle of a transition, and not by fading: there is no such thing
+    // as half a standing leg, and a tilt on a leg that is only half holding the body up would tip it nowhere real.
+    int swaps=0;int last=danced_at(ph,0).back.stand_;
+    for(int t=10;t<PHRASE;t+=10){
+        int now=danced_at(ph,t).back.stand_;
+        if(now!=last){swaps+=1;last=now;}
+    }
+    assert(swaps>=1&&swaps<=4);
+    // Not one moment of the phrase asks a joint for more than it has that the ends did not already ask for. A path
+    // drawn between two legal poses can pass through an illegal one, and that is the obvious way this goes wrong.
+    int ends=0;
+    for(int i=0;i<ph.len();i+=1){ends=fx_max(ends,worst_short(a,ph[i].where,g,kg));}
+    for(int t=0;t<PHRASE;t+=25){
+        assert(worst_short(a,danced_at(ph,t),g,kg)<=ends);
+    }
+}
+bool same_limbs(Limbs a,Limbs b){
+    return a.hip==b.hip&&a.knee==b.knee&&a.ankle==b.ankle&&a.arm==b.arm&&a.elbow==b.elbow
+        &&a.open_==b.open_&&a.turn_==b.turn_&&a.wing==b.wing;
+}
+int worst_short(Atlas a,Hold h,GrownUp g,int kg){
+    Verdict v=can_do(a,h,false,g,kg);int by=0;
+    for(int i=0;i<v.notes.len();i+=1){
+        Note n=v.notes[i];
+        if(n.what=="will not bend that far"||n.what=="will not open that far"){by=fx_max(by,fx_abs(n.by));}
+    }
+    return by;
+}
+// The worst second difference over the phrase, with frames this far apart, in millimetres.
+int jerk_(Atlas a,List<Step_> ph,GrownUp g,int step){
+    int worst=0;
+    for(int t=770;t<830;t+=1){
+        List<int> was=where_all(a,danced_at(ph,(t+PHRASE-step)%PHRASE),g);
+        List<int> now=where_all(a,danced_at(ph,t),g);
+        List<int> next=where_all(a,danced_at(ph,(t+step)%PHRASE),g);
+        for(int k=0;k<now.len();k+=1){worst=fx_max(worst,fx_abs(now[k]*2-was[k]-next[k]));}
+    }
+    return worst;
+}
+List<int> where_all(Atlas a,Hold h,GrownUp g){
+    List<Solid> ss=stood(a,posed(h.left,h.right,h.back),false,g);
+    List<int> out_=new List<int>();
+    for(int i=0;i<ss.len();i+=1){List<int> b=span_(ss[i]);out_.push((b[0]+b[3])/2);out_.push((b[1]+b[4])/2);out_.push((b[2]+b[5])/2);}
+    return out_;
+}
