@@ -10,7 +10,7 @@ export struct Voyage {
     int time;int e;int n;int heading;int pe;int pn;int ph;int speed;int along;int rate;int tiller;int total;
     List<int> px;List<int> py;List<int> ps;                       // the track: mm, mm, distance along it
     int set_at;int more_at;int hand_at;int rig_at;int berth_at;int open_at;int seg;
-    List<Hand> crew;List<int> deck;List<int> joint;List<int> rail;List<int> side;List<int> wide;List<Berthing> berth;Channel ch;Shore sh;Hull hull;Traffic traffic;Party party;Ladder ratlines;P3 step_up;
+    List<Hand> crew;List<int> deck;List<int> joint;List<int> rail;List<int> side;List<int> wide;List<Berthing> berth;Channel ch;Shore sh;Hull hull;Traffic traffic;Party party;Ladder ratlines;P3 step_up;List<Grasp> grasps;List<Press> presses;List<Hold> aloft_;int touched_at;
     // What the eye follows, eased, so that nothing starts or stops with a jerk: heading in ten-thousandths of a degree, now and a
     // tick ago, and one that comes round more slowly for cameras that stand off; and how far she heels, in 64ths.
     int steady;int steady_was;int calm;int calm_was;int calmer;int heel;int heel_was;
@@ -83,11 +83,11 @@ void muster(Voyage v){
 }
 export Voyage voyage_new(){
     Voyage v=new Voyage{time:0,e:0,n:0,heading:3411,pe:0,pn:0,ph:3411,speed:0,along:0,rate:0,tiller:0,total:0,px:new List<int>(),py:new List<int>(),ps:new List<int>(),
-        set_at:0,more_at:0,hand_at:0,rig_at:0,berth_at:0,open_at:0,seg:0,crew:new List<Hand>(),deck:new List<int>(),joint:new List<int>(16*54,0),rail:new List<int>(),side:new List<int>(),wide:new List<int>(),berth:new List<Berthing>(),ch:channel(),sh:shore(),hull:hull_enterprize(),traffic:traffic(14700,4100),party:party_new(),ratlines:ladder(hull_enterprize()),step_up:p3(0,0,0),steady:3411000,steady_was:3411000,calm:3411000,calm_was:3411000,calmer:3411000,heel:0,heel_was:0,moods:new List<Feeling>(),about:ordinary(),doing:new List<int>()};
+        set_at:0,more_at:0,hand_at:0,rig_at:0,berth_at:0,open_at:0,seg:0,crew:new List<Hand>(),deck:new List<int>(),joint:new List<int>(16*54,0),rail:new List<int>(),side:new List<int>(),wide:new List<int>(),berth:new List<Berthing>(),ch:channel(),sh:shore(),hull:hull_enterprize(),traffic:traffic(14700,4100),party:party_new(),ratlines:ladder(hull_enterprize()),step_up:p3(0,0,0),grasps:new List<Grasp>(),presses:new List<Press>(),aloft_:new List<Hold>(),touched_at:-1,steady:3411000,steady_was:3411000,calm:3411000,calm_was:3411000,calmer:3411000,heel:0,heel_was:0,moods:new List<Feeling>(),about:ordinary(),doing:new List<int>()};
     Hull h=hull_enterprize();for(int x=-9000;x<=9000;x+=250){v.deck.push(deck_y(h,m_clamp(x,-8000,8000))+50);v.wide.push(m_max(m_abs(hull_at(h,1,t_of_x(h,m_clamp(x,-8000,8000)),1,0).z)-430,150));}
     for(int i=0;i<4;i+=1){P3 r=rail_at(h,line_x(i),-1,130);v.rail.push(line_x(i));v.rail.push(r.y+130);v.rail.push(r.z);}
     for(int i=0;i<3;i+=1){int x=LOOSE_X;if(i<2){x=board_x(i);}P3 r=rail_at(h,x,-1,0);P3 a=rail_at(h,x-600,-1,0);P3 b=rail_at(h,x+600,-1,0);v.side.push(r.y);v.side.push(r.z);v.side.push((a.z-b.z)*57296/1200);}   // the rail there: its height, how far out, and how it is turned
-    v.step_up=aloft_from();{int i=(v.step_up.x+9000)/250;v.step_up.y=v.deck[i];v.step_up.z=-m_min(-v.step_up.z,v.wide[i]);}
+    for(int i=0;i<32;i+=1){v.grasps.push(free_(p3(0,0,0)));}v.step_up=aloft_from();{int i=(v.step_up.x+9000)/250;v.step_up.y=v.deck[i];v.step_up.z=-m_min(-v.step_up.z,v.wide[i]);}
     track(v);
     // Sail the whole track once to learn when each evolution falls, then start again.
     v.berth_at=100000000;v.set_at=100000000;v.more_at=100000000;v.hand_at=100000000;v.rig_at=100000000;v.open_at=100000000;
@@ -283,7 +283,7 @@ export int voyage_hand(Voyage v,int who,int centi,int what){
     // Nine moments over eight tenths of a second: starts, stops and corners are rounded, turns take
     // time, and one task gives way to the next.
     int T=v.time*10+centi;
-    if(up_there(v,who,T)){Perch up=perch(v,actor(who,crew_build(h.look)),who,T);if(what==1){return up.at.x;}if(what==2){return up.at.y;}if(what==3){return up.at.z;}if(what==4){return up.yaw;}up.p.bear(v.moods[who].in_spirits(),true).solve(v.joint,who*54,crew_build(h.look));return CLIMB;}
+    if(up_there(v,who,T)){Perch up=perch(v,actor(who,crew_build(h.look)),who,T);if(what==1){return up.at.x;}if(what==2){return up.at.y;}if(what==3){return up.at.z;}if(what==4){return up.yaw;}up.p.bear(v.moods[who].in_spirits(),true).solve(v.joint,who*54,crew_build(h.look));v.grasps[who*2]=up.left.if_reached(up.p.left,joint_of(v.joint,who*54,5));v.grasps[who*2+1]=up.right.if_reached(up.p.right,joint_of(v.joint,who*54,8));return CLIMB;}
     Moment now=moment(v,h,T);int x=0;int z=0;int fx=0;int fz=0;int same=0;int far=0;Moment was=now;
     for(int i=0;i<9;i+=1){Moment m=moment(v,h,m_max(T-80+i*10,0));x+=m.x;z+=m.z;far+=m.far;fx+=m_cos(m.face*4096/3600);fz+=m_sin(m.face*4096/3600);if(m.kind==now.kind){same+=1;}else{was=m;}}
     x=x/9;z=z/9;far=far/9;int kind=now.kind;

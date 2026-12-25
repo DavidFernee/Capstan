@@ -24,7 +24,10 @@ int k7_frame_ok(const k7_frame *f){
     for(uint32_t i=0;i<f->npose;i++){const k7_pose*p=&f->pose[i];
         for(int k=0;k<K7_BONES;k++)for(int r=0;r<3;r++)for(int c=0;c<4;c++)if(!in(p->bone[k][r][c],c<3?-32768:-20000,c<3?32768:20000))return 0;
         for(int k=0;k<K7_MUSCLES;k++)if(!in(p->muscle[k],-1024,1024))return 0;
-        for(int k=0;k<K7_FACE;k++)if(!in(p->face[k],-1024,1024))return 0;}
+        for(int k=0;k<K7_FACE;k++)if(!in(p->face[k],-1024,1024))return 0;
+        for(int k=0;k<K7_HANDS;k++){if(!in(p->closed[k],0,1024))return 0;for(int r=0;r<3;r++)for(int c=0;c<4;c++)if(!in(p->hand[k][r][c],c<3?-32768:-20000,c<3?32768:20000))return 0;}}
+    if(f->npress>K7_MAX_PRESS)return 0;
+    for(uint32_t i=0;i<f->npress;i++){const int32_t*p=f->press[i];for(int k=0;k<3;k++)if(!in(p[k],-200000,200000)||!in(p[4+k],-16500,16500)||!in(p[8+k],-500,500))return 0;if(!in(p[3],1,100000)||!in(p[7],1,100000)||!in(p[11],1,(1<<24)-1)||(p[11]>>12&63)>=(p[11]&4095))return 0;}
     return 1;
 }
 int k7_admit(const uint8_t *p,size_t n,k7_pack *o){
@@ -56,7 +59,7 @@ int k7_admit(const uint8_t *p,size_t n,k7_pack *o){
         const uint8_t*v=p+m->voff;
         for(uint32_t k=0;k<m->nv;k++,v+=24){
             for(int c=0;c<3;c++){int32_t x=s32(v+4*c);if(!in(x,-POS,POS))return K7_E_FORMAT;if(x<lo[c])lo[c]=x;if(x>hi[c])hi[c]=x;}
-            if(v[23]>29)return K7_E_FORMAT;                 /* closed material list */
+            if(v[23]>30)return K7_E_FORMAT;                 /* closed material list */
             if(u32(v+12)==0x80008000u)return K7_E_FORMAT;
         }
         for(int c=0;c<3;c++)if(lo[c]!=m->lo[c]||hi[c]!=m->hi[c])return K7_E_FORMAT;

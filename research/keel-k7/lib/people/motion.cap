@@ -87,6 +87,17 @@ export struct Posture {
         int h=(self.hip.y-90)*15/16;int c=(self.chest.y-90)*15/16;self.hip=p_add(self.hip,dx*h/16384,0,dz*h/16384);int cx=dx*c/16384;int cz=dz*c/16384;self.chest=p_add(self.chest,cx,0,cz);
         if(!holds){self.left=p_add(self.left,cx,0,cz);self.right=p_add(self.right,cx,0,cz);}return self;
     }
+    // Hands that must be where they are, further off than the arms are long: the trunk goes with them, and the hips some of the way,
+    // as far as the legs allow. most: how far the chest may be drawn, mm.
+    Posture follow(Build b,int most){
+        int half=185*b.broad/100;int arm=(298+262)*b.arms()/1000*970/1000;P3 was=self.chest;int leg=842*b.legs()/1000*985/1000;
+        for(int n=0;n<10;n+=1){P3 go=p3(0,0,0);for(int side=-1;side<=1;side+=2){P3 h=self.left;if(side<0){h=self.right;}int c=m_cos(self.twist);int s=m_sin(self.twist);P3 sh=p3(self.chest.x+half*side*s/16384,self.chest.y+42,self.chest.z+half*side*c/16384);P3 to=p_sub(h,sh);int far=m_len(to);if(far>arm){int k=far-arm;go=p_add(go,to.x*k/far,to.y*k/far,to.z*k/far);}}
+            self.chest=p_add(self.chest,go.x*7/10,go.y*7/10,go.z*7/10);P3 d=p_sub(self.chest,was);int far=m_len(d);if(far>most){self.chest=p_add(was,d.x*most/far,d.y*most/far,d.z*most/far);}}
+        // The back is as long as it was, so the hips come after.
+        P3 up=p_sub(self.chest,self.hip);int back=m_max(m_len(p_sub(was,self.hip)),1);int now=m_max(m_len(up),1);self.hip=p_add(self.chest,-up.x*back/now,-up.y*back/now,-up.z*back/now);
+        for(int n=0;n<6;n+=1){for(int i=0;i<2;i+=1){P3 f=self.foot_l;if(i==1){f=self.foot_r;}P3 t=p_sub(self.hip,f);int far=m_len(t);if(far>leg){self.hip=p_add(f,t.x*leg/far,t.y*leg/far,t.z*leg/far);}}}
+        return self;
+    }
     // How spirits, -1000 to 1000, sit on the shoulders: low ones round them and hang the head a little, good ones lift both.
     // Hands and feet stay where the task has put them.
     Posture bear(int spirits,bool holds){

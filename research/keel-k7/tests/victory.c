@@ -20,8 +20,8 @@ int main(int c,char**v){
         if(kind==0)while(time<tick){SCRATCH(cv_fn_passage_tick(P));time++;}char a_[600],b_[600];FILE*p=0;snprintf(a_,sizeof a_,"%s/part%02d.mp4",v[1],i);snprintf(b_,sizeof b_,"%s/take%02d.mp4",v[1],i);
         if(!step){char q[1400];snprintf(q,sizeof q,"ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgb24 -s %dx%d -r 24 -i - -c:v libx264 -preset medium -crf 16 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -vf scale=out_color_matrix=bt709 %s",w,h,a_);p=popen(q,"w");}
         int at=0,made=0;for(int f=0;f<frames;f++){int centi=f*100/24;while(kind==0&&centi/10>at){SCRATCH(cv_fn_passage_tick(P));time++;at++;}if(step&&(f<from||(f-from)%step||made>=many))continue;made++;
-            SCRATCH(cv_fn_reel_compose(P,LG,ST,centi%10,i,f));for(int k=0;k<601+1+32*185;k++)out[k]=(int32_t)cv_fn_reel_read(ST,k);
-            int32_t*o=out;memset(&F,0,sizeof F);memcpy(F.view,o,96);F.ndraw=o[24];memcpy(F.draw,o+25,sizeof F.draw);F.npose=o[601];memcpy(F.pose,o+602,sizeof F.pose);for(uint32_t j=0;j<F.ndraw;j++)F.draw[j].pack=pk[F.draw[j].pack];
+            SCRATCH(cv_fn_reel_compose(P,LG,ST,centi%10,i,f));for(int k=0;k<7355+K7_MAX_PRESS*12;k++)out[k]=(int32_t)cv_fn_reel_read(ST,k);
+            int32_t*o=out;memset(&F,0,sizeof F);memcpy(F.view,o,96);F.ndraw=o[24];memcpy(F.draw,o+25,sizeof F.draw);F.npose=o[601];memcpy(F.pose,o+602,sizeof F.pose);F.npress=o[7354];memcpy(F.press,o+7355,sizeof F.press);for(uint32_t j=0;j<F.ndraw;j++)F.draw[j].pack=pk[F.draw[j].pack];
             F.target=t;F.time_ms=(kind?600000+(tick%100000)*10:tick*100)+f*1000/24;uint64_t e;k7_timing m;r=k7_submit(s,&F,&e,&m);if(r){printf("take %d frame %d: submit %d %s\n",i,f,r,k7_dev_error());return 1;}k7_poll(s,e,60000000000ull);r=k7_read(s,t,e,px,(size_t)w*h*4);if(r)return 7;
             for(int j=0;j<w*h;j++){rgb[j*3]=px[j*4];rgb[j*3+1]=px[j*4+1];rgb[j*3+2]=px[j*4+2];}
             if(p){if(fwrite(rgb,3,(size_t)w*h,p)!=(size_t)w*h)return 8;}else{char g_[700];snprintf(g_,sizeof g_,"%s/s%02d_%03d.ppm",v[1],i,f);FILE*q=fopen(g_,"wb");fprintf(q,"P6 %d %d 255\n",w,h);fwrite(rgb,3,(size_t)w*h,q);fclose(q);}

@@ -16,7 +16,7 @@ int main(int c,char**v){
     v_start();int n=(int)cv_fn_stage_count();
     for(int i=0;i<n;i++){char f[256];CapStr nm=cv_fn_stage_name(i);pk[i]=0;if(!*nm)continue;snprintf(f,sizeof f,"build/%s.k7",nm);FILE*q=fopen(f,"rb");if(!q){printf("no %s\n",f);return 5;}fseek(q,0,2);long m=ftell(q);rewind(q);uint8_t*b=malloc(m);if(fread(b,1,m,q)!=(size_t)m)return 6;fclose(q);r=k7_pack_create(s,b,m,&pk[i]);free(b);if(r){printf("%s refused %d\n",f,r);return 1;}}
     uint8_t*px=malloc((size_t)w*h*4);static k7_frame F;v_tick(atoi(v[4]));
-    for(int i=5,no=0;i+6<c;i+=7,no++){int32_t*o=v_compose(5,0,0,600,40000,0);memset(&F,0,sizeof F);memcpy(F.view,o,96);F.ndraw=o[24];memcpy(F.draw,o+25,sizeof F.draw);F.npose=o[601];memcpy(F.pose,o+602,sizeof F.pose);for(uint32_t j=0;j<F.ndraw;j++)F.draw[j].pack=pk[F.draw[j].pack];
+    for(int i=5,no=0;i+6<c;i+=7,no++){int32_t*o=v_compose(5,0,0,600,40000,0);memset(&F,0,sizeof F);memcpy(F.view,o,96);F.ndraw=o[24];memcpy(F.draw,o+25,sizeof F.draw);F.npose=o[601];memcpy(F.pose,o+602,sizeof F.pose);F.npress=o[7354];memcpy(F.press,o+7355,sizeof F.press);for(uint32_t j=0;j<F.ndraw;j++)F.draw[j].pack=pk[F.draw[j].pack];
         for(int q=0;q<2;q++){F.view[q*3]=(int)(atof(v[i+q*3])*1000);F.view[q*3+1]=(int)(atof(v[i+q*3+1])*1000);F.view[q*3+2]=(int)(-atof(v[i+q*3+2])*1000);}F.view[6]=atoi(v[i+6]);if(getenv("SUN"))F.view[7]=atoi(getenv("SUN"))*1000;
         /* ALMA="ahead starboard turn": Alma Doepel under sail in company, metres and degrees from the voyage's ship. */
         if(getenv("ALMA")){static uint32_t al;if(!al){FILE*q=fopen("build/alma.k7","rb");if(!q)return 5;fseek(q,0,2);long z=ftell(q);rewind(q);uint8_t*b=malloc(z);if(fread(b,1,z,q)!=(size_t)z)return 5;fclose(q);if(k7_pack_create(s,b,z,&al))return 6;free(b);}
