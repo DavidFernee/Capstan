@@ -8,10 +8,17 @@
 // WHERE THEY ARE, AND FROM WHAT. From the gun drill of the 18-pounder, copied from its drill book on the Great War Forum (SOURCES.md): No. 1 kneels on the right of the
 // trail before its handles; No. 2 sits astride the seat on the right and works the breech; No. 3 sits on the left, lays and fires; No. 4 kneels behind No. 3 and loads.
 // A hand is sent by its wrist, some 90 mm short of what it holds.
+// The Krupp's crew was a chief and five by the German regulations of 1907; the Ottoman army's drill was not found, nor where each man was, so they stand in for the British
+// numbers but for the man at the breech. How two men serve a machine gun is from the Vickers's manual, for both guns.
 // Nos. 5 to 10, who bring up shell, are not drawn. How each man moves between one place and the next, and how he holds himself, is by eye.
 export const int COMMANDS=0;export const int BREECHMAN=1;export const int LAYER=2;export const int LOADER=3;
 export const int STANCE=28;                       // numbers to a stance
-export int crew_of(int gun){if(gun==THIRTEEN||gun==EIGHTEEN){return 4;}return 0;}
+export const int FIRES=0;export const int FEEDS=1;     // at a Vickers or a Maxim
+export int crew_of(int gun){if(gun>=THIRTEEN&&gun<=EIGHTEEN){return 4;}if(gun==VICKERS||gun==MAXIM){return 2;}return 0;}
+export bool on_wheels(int gun){return gun>=THIRTEEN&&gun<=EIGHTEEN;}
+// How high the line of the barrel is, and where the base of a round is when it is home; mm.
+export int barrel_high(int gun){if(gun==KRUPP){return 970;}return 1030;}
+int round_home(int gun){if(gun==KRUPP){return 726;}return 706;}
 struct CrewStance { int yaw;P3 hip;int lean_x;int lean_z;P3 left;P3 right;P3 foot_l;P3 foot_r;int way_l;int way_r;int toe_l;int toe_r;int out_l;int out_r;int look;int nod;int grip_l;int grip_r;
     List<int> told(){List<int> l=new List<int>();l.push(self.yaw);into_(l,self.hip);l.push(self.lean_x);l.push(self.lean_z);into_(l,self.left);into_(l,self.right);into_(l,self.foot_l);into_(l,self.foot_r);l.push(self.way_l);l.push(self.way_r);l.push(self.toe_l);l.push(self.toe_r);l.push(self.out_l);l.push(self.out_r);l.push(self.look);l.push(self.nod);l.push(self.grip_l);l.push(self.grip_r);return l;} }
 void into_(List<int> l,P3 p){l.push(p.x);l.push(p.y);l.push(p.z);}
@@ -19,26 +26,38 @@ P3 going_by(P3 a,P3 b,int k){return p_mix(a,b,k,1000);}
 // A place in the pieces' tenths of a millimetre, as the men have it.
 P3 to_mm(P3 p){return p3(p.x/10,p.y/10,p.z/10);}
 // The breech lever's knob, which turns with the breech and runs back with the gun.
-export P3 breech_knob(int gun,int ms){DrillMoment m=gun_drill_at(gun,ms);P3 q=swing(p3(6330,9300,-1650),p3(7100,10300,-1050),skyward(),-1250*m.swept/1000);return to_mm(p3(q.x+m.back,q.y,q.z));}
+export P3 breech_knob(int gun,int ms){DrillMoment m=gun_drill_at(gun,ms);if(gun==KRUPP){return to_mm(p3(6450+m.back,10850,-2110-1650*m.swept/1000));}P3 q=swing(p3(6330,9300,-1650),p3(7100,10300,-1050),skyward(),-1250*m.swept/1000);return to_mm(p3(q.x+m.back,q.y,q.z));}
 // On one knee, the right, facing the enemy.
 CrewStance on_a_knee(P3 at_){return new CrewStance{yaw:0,hip:p3(at_.x,522,at_.z),lean_x:-40,lean_z:0,left:p3(at_.x-330,560,at_.z+140),right:p3(at_.x-240,600,at_.z-130),foot_l:p3(at_.x-300,102,at_.z+125),foot_r:p3(at_.x+400,104,at_.z-110),way_l:0,way_r:0,toe_l:0,toe_r:70,out_l:2600,out_r:2600,look:0,nod:0,grip_l:200,grip_r:200};}
+// Two men at a machine gun: one sits behind it, knees out, both hands on the grips and his eye down to the sight; the other kneels on the right and lifts the belt in.
+List<int> at_a_machine_gun(int gun,int who,int ms){DrillMoment m=gun_drill_at(gun,ms);int grip_x=1106;int grip_y=548;int grip_z=33;int belt_x=743;int belt_y=505;if(gun==MAXIM){grip_x=1162;grip_y=502;grip_z=38;belt_x=784;belt_y=470;}
+    int last=100000;for(int i=0;i<m.shots.len();i+=1){int s=ms-m.shots[i];if(s>=0){last=m_min(last,s);}}int firing=0;if(last<160){firing=1000;}int breath=m_sin(ms*4096/3700+who*1100)*4/16384*(1000-firing*7/10)/1000;P3 shake=to_mm(m.kick.at_);
+    if(who==FIRES){int x=grip_x+735;int down=gently(300,1200,ms)-gently(3300,4000,ms);
+        return new CrewStance{yaw:0,hip:p3(x,132,0),lean_x:-215-down*75/1000+shake.x,lean_z:0,left:p3(grip_x+86+shake.x,grip_y+22,grip_z+22),right:p3(grip_x+86+shake.x,grip_y+22,-grip_z-22),foot_l:p3(grip_x+190,102,345),foot_r:p3(grip_x+190,102,-345),way_l:-120,way_r:120,toe_l:-10,toe_r:-10,out_l:9000,out_r:9000,look:0,nod:-20-down*50/1000+breath,grip_l:900,grip_r:900}.told();}
+    // The belt goes in by a cartridge a shot, and his hands with it; then they come back for more, smoothly, once in every four.
+    int fed=m_max(m.swept,0);int k=fed%4000;int go=k;if(k>3000){go=3000-(k-3000)*3;}int lift=go*36/3000;int close_=gently(200,1000,ms);
+    P3 at_=p3(belt_x+70,522,-690);return new CrewStance{yaw:860,hip:p3(at_.x+20,470,at_.z),lean_x:-40,lean_z:130+close_*90/1000,left:p3(belt_x+22,belt_y+20+lift,-205+lift/3),right:p3(belt_x+60,belt_y-120+lift,-270+lift/4),foot_l:p3(at_.x-210,102,at_.z+230),foot_r:p3(at_.x+90,104,at_.z-390),way_l:900,way_r:860,toe_l:0,toe_r:70,out_l:2600,out_r:2600,look:140,nod:-56+breath,grip_l:420,grip_r:520}.told();}
 export List<int> stance_of(int gun,int who,int ms){
+    if(!on_wheels(gun)){return at_a_machine_gun(gun,who,ms);}int high=barrel_high(gun);int raised=high-1030;
     int shot=2700;int t=ms-shot;int breath=m_sin(ms*4096/3900+who*900)*4/16384;
     // Everybody looks for the shot, and ducks a little from it: a twelfth of a second late, as people are.
     int flinch=gently(70,150,t)-gently(230,700,t);
     if(who==COMMANDS){CrewStance h=on_a_knee(p3(2260,0,-560));
         // His right arm goes up when the breech is shut, and comes down for the shot.
         int up=gently(1800,2220,ms)-gently(shot-400,shot-10,ms);h.right=going_by(p3(2010,600,-690),p3(2200,1590,-790),up);h.grip_r=200-up*200/1000;h.left=p3(1900,560,-420);h.lean_x=-60-flinch*20/1000;h.look=40;h.nod=10-flinch*24/1000+breath;return h.told();}
-    if(who==BREECHMAN||who==LAYER){int side=1;if(who==BREECHMAN){side=-1;}int z=side*425;
-        CrewStance h=new CrewStance{yaw:0,hip:p3(640,890+breath/2,z),lean_x:-110,lean_z:side*26,left:p3(330,830,z+120),right:p3(330,830,z-120),foot_l:p3(230,250,z+130),foot_r:p3(230,250,z-130),way_l:0,way_r:0,toe_l:10,toe_r:10,out_l:3600,out_r:3600,look:0,nod:0,grip_l:200,grip_r:200};
+    if(gun==KRUPP&&who==BREECHMAN){
+        // Its breech slides out to the right, into where a man on the seat would be, so he kneels behind it.
+        CrewStance h=on_a_knee(p3(960,0,-600));int on=gently(1250,1600,ms)-gently(2080,2300,ms)+gently(shot+900,shot+1220,ms)-gently(shot+1580,shot+1850,ms);P3 rest=p3(650,610,-470);P3 k=breech_knob(gun,ms);h.left=going_by(rest,p3(k.x+52,k.y-22,k.z-62),on);h.grip_l=200+on*7/10;h.look=-on*200/1000;h.nod=on*20/1000-flinch*24/1000+breath;h.lean_x=-50-on*60/1000;h.lean_z=on*46/1000-flinch*30/1000;return h.told();}
+    if(who==BREECHMAN||who==LAYER){int side=1;if(who==BREECHMAN){side=-1;}int z=side*425;int seat_up=0;if(gun==KRUPP){seat_up=40;}
+        CrewStance h=new CrewStance{yaw:0,hip:p3(640,890+seat_up+breath/2,z),lean_x:-110,lean_z:side*26,left:p3(330,830,z+120),right:p3(330,830,z-120),foot_l:p3(230,250,z+130),foot_r:p3(230,250,z-130),way_l:0,way_r:0,toe_l:10,toe_r:10,out_l:3600,out_r:3600,look:0,nod:0,grip_l:200,grip_r:200};
         if(who==BREECHMAN){
             // The hand nearer the gun shuts the breech and lets go well before the shot; afterwards it comes back and throws the breech open.
             int on=gently(1250,1600,ms)-gently(2080,2300,ms)+gently(shot+900,shot+1220,ms)-gently(shot+1580,shot+1850,ms);P3 rest=p3(330,840,z+100);P3 k=breech_knob(gun,ms);h.left=going_by(rest,p3(k.x+25,k.y+56,k.z-64),on);h.grip_l=200+on*7/10;h.look=-on*260/1000;h.nod=-on*46/1000-flinch*20/1000;h.lean_x=-110+on*90/1000;h.lean_z=-26-flinch*30/1000;return h.told();}
         // The layer: eye to the sight, his right hand on the elevating wheel and then to the firing lever, which he pulls at the shot.
         int pull=gently(shot-120,shot,ms)-gently(shot+260,shot+700,ms);int look=1000-gently(shot-40,shot+90,ms)+gently(shot+1000,shot+1500,ms);h.lean_x=-150-look*110/1000;h.lean_z=26-look*46/1000;h.look=look*110/1000;h.nod=-look*52/1000-flinch*16/1000;
-        int wheel=m_sin(ms*4)*16/16384;int to_fire=gently(shot-420,shot-180,ms)-gently(shot+900,shot+1300,ms);h.left=p3(350,840,z+110);h.right=going_by(p3(360+wheel,950,300),p3(400+pull*90/1000,900-pull*24/1000,232),to_fire);h.grip_l=220;h.grip_r=820;return h.told();}
+        int wheel=m_sin(ms*4)*16/16384;int to_fire=gently(shot-420,shot-180,ms)-gently(shot+900,shot+1300,ms);h.left=p3(350,840,z+110);P3 wheel_at=p3(360+wheel,950,300);if(gun==KRUPP){wheel_at=p3(430+wheel,900,350);}h.right=going_by(wheel_at,p3(400+pull*90/1000,900-pull*24/1000,232),to_fire);h.grip_l=220;h.grip_r=820;return h.told();}
     // The loader: the round goes home at half past one, he draws back out of the way of the recoil, and looks for the case.
-    CrewStance h=on_a_knee(p3(1570,0,420));int side_=1000-gently(0,620,ms);int in_=1000-gently(500,1350,ms);int away=gently(1360,1800,ms);P3 base=p3(706+in_*8/10,1030-side_*22/100,side_*32/100);int reach=(1000-in_)*(1000-away)/1000;
-    h.foot_l=p3(1270,102,540);h.foot_r=p3(1960,104,360);h.hip=p3(1660-reach*250/1000-away*60/1000,522+reach*36/1000,350+away*210/1000);h.lean_x=-120-reach*210/1000+away*60/1000;h.lean_z=-30-reach*50/1000+away*50/1000;
+    CrewStance h=on_a_knee(p3(1570,0,420));int side_=1000-gently(0,620,ms);int in_=1000-gently(500,1350,ms);int away=gently(1360,1800,ms);P3 base=p3(round_home(gun)+in_*8/10,high-side_*22/100,side_*32/100);int reach=(1000-in_)*(1000-away)/1000;
+    h.foot_l=p3(1270,102,540);h.foot_r=p3(1960,104,360);h.hip=p3(1660-reach*250/1000-away*60/1000,522+reach*36/1000,350+away*210/1000);h.lean_x=-120-reach*210/1000+away*60/1000;h.hip.y=h.hip.y+raised/2;h.lean_z=-30-reach*50/1000+away*50/1000;
     P3 palm=p3(base.x+78,base.y+6,base.z+26);P3 under=p3(m_max(base.x-230,960),base.y-70,base.z+80);P3 knee=p3(1300,610,620);P3 thigh=p3(1400,640,400);h.right=going_by(palm,thigh,away);h.left=going_by(going_by(under,p3(1130,860,420),gently(760,1150,ms)),knee,away);
     h.grip_r=away*200/1000;h.grip_l=260;h.look=-60+away*40/1000;h.nod=-30+away*26/1000-flinch*30/1000+breath;h.lean_z=h.lean_z+flinch*30/1000;return h.told();}

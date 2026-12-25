@@ -1,7 +1,7 @@
-// A gun's man, dressed and put where research/keel-arms/lib/crew says:   muster ORDER SEED FROM TO STEP GRAIN
+// A gun's man, dressed and put where research/keel-arms/lib/crew says:   muster ORDER SEED FROM TO STEP GRAIN VIEW
 // Built with research/keel-cloth (#1225), not with the weapons. Reads stances.csv where it is started, and writes figure-0000.csv and so on there for programs/firing.cap.
 // ORDER is a code of campaign_1917(), such as Yeomanry. FROM, TO and STEP in hundredths of a second. His clothes hang and swing from the first stance on.
-// What cannot be seen from the films' side, or by the sun or sky, is left out. GRAIN: corners this many mm apart become one, for a man seen from a distance; 1 keeps them all.
+// What cannot be seen from the films' side, or by the sun or sky, is left out. GRAIN: corners this many mm apart become one, for a man seen from a distance; 1 keeps them all. VIEW: 0 the field guns' camera, 1 the machine guns'.
 int number_in(Tainted a){if(let v=validate_int(a)){return v;}return -1;}
 const int EACH_ROW=29;
 // He is dressed and moved about nought, and taken to his place when he is written down: cloth is unsteady on anybody a metre or more away (found by #1249).
@@ -15,15 +15,16 @@ Mesh_ thinner(Mesh_ m,int g){if(g<2){return m;}int size=1<<21;List<int> slot=new
     for(int t=0;t+2<m.tri.len();t+=3){int a=to[m.tri[t]];int b=to[m.tri[t+1]];int c=to[m.tri[t+2]];if(a!=b&&b!=c&&c!=a){o.tri.push(a);o.tri.push(b);o.tri.push(c);}}return o;}
 // He is dressed nearer upright and leans to his work in the next second: cloth put on somebody bent double starts out crushed, and can burst.
 Stance easing_in(Stance s,int k){int u=ease(k);s.lean_x=s.lean_x*(300+u*700/1024)/1000;s.lean_z=s.lean_z*u/1024;return s;}
+P3 seen_from(int view){if(view==1){return p3(-1200,1050,2000);}return p3(2700,1850,-4000);}
 int main(){
-    List<Tainted> a=args(6,24,90);if(a.len()!=6){return 2;}int seed=number_in(a[1]);int from=number_in(a[2]);int to=number_in(a[3]);int step=number_in(a[4]);int grain=number_in(a[5]);if(grain<1||grain>40||seed<0||from<0||to<from||step<1){return 2;}
+    List<Tainted> a=args(7,24,100);if(a.len()!=7){return 2;}int seed=number_in(a[1]);int from=number_in(a[2]);int to=number_in(a[3]);int step=number_in(a[4]);int grain=number_in(a[5]);if(grain<1||grain>40||seed<0||from<0||to<from||step<1){return 2;}
     List<Order> all=campaign_1917();int which=-1;for(int i=0;i<all.len();i+=1){if(a[0]==all[i].code){which=i;}}if(which<0){println("No such order of dress.");return 2;}Order o=all[which];
     Person p=stand_in(o,seed);for(int i=1;i<40&&p.build.trunk()>100;i+=1){p=stand_in(o,seed+i);}if(p.hair.beard>1){p.hair.beard=1;}Build b=p.build; // no full beards: general knowledge, not looked up
     if(let here=host_start_directory("read,write,create")){if(let t=dir_read(here,"stances.csv",4000000)){List<int> n=numbers_in(t,400000);int rows=n.len()/EACH_ROW;if(rows<1||n.len()!=rows*EACH_ROW){println("stances.csv is cut short.");return 3;}
         List<int> none_=new List<int>();List<int> swing=new List<int>(2,0);List<int> j=new List<int>(54,0);Outfit x=in_uniform(p,o);take_stance(easing_in(stance_in(n,0),0),j,b,none_,swing,false);x.stand(j);Weather w=breeze();
         P3 at_=p3(0,0,0);for(int c=0;c<100;c+=1){take_stance(easing_in(stance_in(n,0),c*1024/70),j,b,none_,swing,false);x.live(w,j);}
         for(int r=0;r<rows;r+=1){int cs=n[r*EACH_ROW];take_stance(stance_in(n,r),j,b,none_,swing,false);x.live(w,j);x.takes_hold(n[r*EACH_ROW+27],n[r*EACH_ROW+28]);if(cs<from||cs>to||(cs-from)%step!=0){continue;}
-            List<Outfit> l=new List<Outfit>();l.push(x);Mesh_ m=thinner(seen_mesh(stage_of(l),fine().gusting(0),look(p3(2700-n[2],1850,-4000-n[4]),p3(-150-n[2],790,-n[4]),720,1100,825)),grain);at_=joint_in(j,5);P3 left_=stance_in(n,r).left;P3 other=joint_in(j,8);P3 right_=stance_in(n,r).right;for(int i=0;i<m.corner.len();i+=7){m.corner[i]=m.corner[i]+n[2];m.corner[i+2]=m.corner[i+2]+n[4];}
+            List<Outfit> l=new List<Outfit>();l.push(x);Mesh_ m=thinner(seen_mesh(stage_of(l),fine().gusting(0),look(p_add(seen_from(number_in(a[6])),-n[2],0,-n[4]),p3(400-n[2],600,-n[4]),720,1100,825)),grain);at_=joint_in(j,5);P3 left_=stance_in(n,r).left;P3 other=joint_in(j,8);P3 right_=stance_in(n,r).right;for(int i=0;i<m.corner.len();i+=7){m.corner[i]=m.corner[i]+n[2];m.corner[i+2]=m.corner[i+2]+n[4];}
             println($"{cs}: {b.tall} mm tall, {m.corner.len()/7} corners, {m.tri.len()/3} triangles, wrists {m_len(p_sub(at_,left_))} and {m_len(p_sub(other,right_))} mm from where they were sent");
             if(let name=validate_path($"figure-{cs/1000}{cs/100%10}{cs/10%10}{cs%10}.csv")){if(dir_write_csv(here,name,handed_over(m,0,p3(0,0,0),0,p3(0,0,0)))!=0){return 4;}}}
         return 0;}println("There is no stances.csv here. programs/crew_out.cap writes one.");return 3;}
