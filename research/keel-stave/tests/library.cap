@@ -1,0 +1,77 @@
+// Tests of Keel stave, in Capstan. The scores in scores/ and refused/ are checked by check.py.
+bool close(int a,int b,int by){return w_abs(a-b)<=by;}
+Tainted untrusted(string s){if(let t=text_of_bytes(bytes_of_text(s))){return t;}exit(3);}
+List<Tainted> lines(string a){List<Tainted> l=new List<Tainted>();int from=0;for(int i=0;i<=a.len();i+=1){if(i==a.len()||a.at(i)=='\n'){l.push(untrusted(a.slice(from,i)));from=i+1;}}return l;}
+const string HEAD="score A test\nbeats 4\ntempo 60\nbar 1\n";
+const string ARMS_DOWN="lh front out 3 waist-4 bend level out 7 waist+1, rh front out 3 waist-4 bend level out 7 waist+1";
+Score score_of(string a){match(read_score(lines(a))){case Fine(s){return s;}case Refused(w){println(w[0].why);exit(3);}}}
+Dance dance_of(string a){match(perform(score_of(a))){case Fine(d){return d;}case Refused(w){println(w[0].why);exit(3);}}}
+test "roots, sines and angles" {
+    for(int i=0;i<2000;i+=1){int n=i*i*41+i;int r=w_sqrt(n);assert(r*r<=n&&(r+1)*(r+1)>n);}
+    for(int a=-3600;a<=3600;a+=7){int s=w_sin(a);int c=w_cos(a);assert(close((s*s+c*c)>>16,UNIT,12));}
+    for(int a=10;a<1800;a+=13){assert(close(w_arccos(w_cos(a)),a,3));}
+}
+test "heights go to the body and back" {for(int up=-5;up<=50;up+=1){assert(stave_height(body_height(up))==up);}assert(body_height(10)==28500&&body_height(30)==SHOULDER&&body_height(40)==TALL);}
+test "a leg folds at its own lengths" {
+    V hip=v(5000,50000,0);V ankle=v(4000,20000,6000);Folded f=folded(hip,ankle,v(0,0,UNIT));V k=add(hip,along(f.thigh,THIGH));V a=add(k,along(f.shin,SHIN));
+    assert(size(sub(a,ankle))<60);assert(k.z>ankle.z/2&&!f.far);
+}
+test "a sign that is not repeated is what it was" {
+    Score s=score_of(HEAD+"1 lf flat level out 1, rf flat level out 1, "+ARMS_DOWN+"\n2 lh level out 20 shoulder\n3 same\n");
+    assert(s.count()==3&&s.ms(1)==1000);Frame a=s.frame(0);Frame c=s.frame(2);assert(c.arm[1].hand.up==a.arm[1].hand.up&&c.arm[0].hand.up==30&&c.arm[0].hand.across==20);
+}
+test "a score cannot be changed through what it hands out" {Score s=score_of(HEAD+"1 lf flat level out 1, rf flat level out 1, "+ARMS_DOWN+"\n");Frame f=s.frame(0);f.at=99;f.facing=5;assert(s.frame(0).at==0&&s.frame(0).facing==0);}
+test "a repeat on the other side changes left and right" {
+    Score s=score_of(HEAD+"1 lf flat level out 1, rf flat level out 1, "+ARMS_DOWN+"\n2 lh level out 20 shoulder, head turn left 30, face left\nrepeat 1 to 1 other side\nbar 3\n1 same\n");
+    assert(s.count()==5&&s.frame(3).at==5*PART&&s.frame(4).at==8*PART);assert(s.frame(3).arm[1].hand.across==20&&s.frame(3).arm[0].hand.across==3&&s.frame(3).head.turn==-300);
+    // Which way to face is a place in the room, so it is mirrored too: back to the audience, and then right where it was left.
+    assert(s.frame(1).facing==900&&s.frame(2).facing==0&&s.frame(3).facing==-900);
+}
+test "a turn goes the way it is told" {
+    string a=HEAD+"1 lf flat level out 1, rf flat level out 1, "+ARMS_DOWN+"\n2 ";
+    assert(score_of(a+"face left\n").frame(1).facing==900);assert(score_of(a+"face left by right\n").frame(1).facing==-2700);assert(score_of(a+"face audience by left turns 2\n").frame(1).facing==7200);assert(score_of(a+"face right\n").frame(1).facing==-900);
+}
+test "a foot that stands does not move while the other steps" {
+    Dance d=dance_of(HEAD+"1 lf flat level out 1, rf flat level out 1, "+ARMS_DOWN+"\n2 lf flat front out 1 by 7, rf demi behind out 1 by 7\n3 lf flat level centre, rf front in 1 knee bend front out 9 waist-2\n");
+    V r=d.at(0).right.at;V l=d.at(1000).left.at;int far=0;
+    for(int ms=0;ms<=2000;ms+=20){Moment m=d.at(ms);if(ms<=1000){assert(size(sub(m.right.at,r))<=2&&m.right.contact>0);}else{assert(size(sub(m.left.at,l))<=2&&m.left.contact==3);}far=m.hips.z;}
+    assert(far>25000);                                                         // and she has got somewhere
+}
+test "the weight is over the foot" {
+    Dance d=dance_of(HEAD+"1 lf flat front out 1, rf flat behind out 1, "+ARMS_DOWN+"\n3 lf pointe behind out 2, rf flat level centre, lh level out 20 shoulder, rh front out 5 shoulder+2\n4 lf behind out 4 waist\n");
+    Moment m=d.at(3000);List<Held> arm=new List<Held>();List<Folded> leg=new List<Folded>();List<V> foot=new List<V>();Turned ch=chest_(m.turn);
+    for(int s=0;s<2;s+=1){Side q=m.side(s);arm.push(new Held{upper:ch.in_(q.upper),fore:ch.in_(q.fore),hand:q.hand,palm:q.palm,curl:0,trembles:false});leg.push(new Folded{thigh:q.thigh,shin:q.shin,far:false});foot.push(q.foot);}
+    V c=weighed(m.hips,hips_(m.turn),ch,head_(m.turn),arm,leg,foot);V heel=sub(m.right.at,along(m.right.foot,INSTEP));V over=along(add(m.right.at,heel),UNIT/2);
+    assert(close(c.x,over.x,400)&&close(c.z,over.z,400));assert(m.left.contact==0&&m.left.thigh.z<-50000);
+}
+test "a jump rises as gravity says" {
+    Dance d=dance_of(HEAD+"1 lf flat level out 1 bend front out 5 knee-1, rf flat level out 1 bend front out 5 knee-1, "+ARMS_DOWN+"\n1 1/2 jump\n");
+    int from=d.at(0).hips.y;int top=0;for(int ms=0;ms<=500;ms+=10){top=w_max(top,d.at(ms).hips.y);}
+    assert(close((top-from)*165/TALL,30,1));                                   // g t t / 8 is 30.7 cm in half a second
+}
+test "one foot is always down in tiny steps" {
+    Dance d=dance_of(HEAD+"1 lf pointe front out 1 by 1, rf pointe behind out 1 by 1, "+ARMS_DOWN+"\n4 couru, travel left 60\n");int both=0;int lifted_=0;
+    for(int ms=0;ms<=3000;ms+=10){Moment m=d.at(ms);assert(m.left.contact==1||m.right.contact==1);if(m.left.contact==1&&m.right.contact==1){both+=1;}else{lifted_+=1;}}
+    assert(both>30&&lifted_>150);assert(close(d.at(3000).hips.x-d.at(0).hips.x,150000,50));
+}
+test "a movement line reads back as it was written" {
+    Dance d=dance_of(HEAD+"1 lf flat level out 1, rf flat level out 1, "+ARMS_DOWN+"\n2 lh level out 20 shoulder\n");Moment m=d.at(700);
+    if(let r=moment_of(untrusted(move_line(m)))){assert(move_line(m).len()>200);assert(size(sub(r.left.upper,m.left.upper))<150&&size(sub(r.right.shin,m.right.shin))<150&&size(sub(r.hips,m.hips))<120&&r.left.contact==3&&!r.right.kneels);}else{assert(false);}
+    assert(!read_(""));assert(!read_("1 2 3"));assert(!read_(move_line(m)+" 4"));assert(!read_(move_line(m).slice(0,200)+"x"));
+}
+bool read_(string s){if(let _m=moment_of(untrusted(s))){return true;}return false;}
+test "a tempo changes on the beat it says, and a beat can be told in ms" {
+    Score s=score_of(HEAD+"1 lf flat level out 1, rf flat level out 1, "+ARMS_DOWN+"\n4 same\nbar 2\ntempo 1350 ms from 2\n1 same\n3 same\nbar 3\ntempo 120\n3 1/2 same\n");
+    // Four beats of 1000, one of 1000 and three of 1350, and then two and a half of 500.
+    assert(s.ms(1)==3000&&s.ms(2)==4000&&s.ms(3)==6350&&s.ms(4)==9050+1250);
+}
+test "a trembling hand moves about where it is held, and the arm does not" {
+    Dance d=dance_of(HEAD+"1 lf flat level out 1, rf flat level out 1, lh level out 20 shoulder tremble, rh level out 20 shoulder\n4 same\n");
+    int most=0;for(int t=0;t<3000;t+=20){Moment m=d.at(t);Moment a=d.at(0);assert(between(m.left.fore,a.left.fore)<8&&between(m.right.hand,a.right.hand)<8&&w_abs(dot(m.left.hand,m.left.palm))<UNIT/50);most=w_max(most,between(m.left.hand,a.left.hand));}
+    assert(most>90&&most<130);
+}
+test "a wrist bends back and in by what is written, and a new place has it at rest" {
+    Dance d=dance_of(HEAD+"1 lf flat level out 1, rf flat level out 1, lh level out 20 shoulder wrist back 60, rh level out 20 shoulder wrist in 70\n3 lh level out 20 shoulder, rh still\n");
+    Moment a=d.at(0);Moment b=d.at(2000);assert(close(between(a.left.fore,a.left.hand),600,6)&&close(between(a.right.fore,a.right.hand),700,6));
+    assert(a.left.hand.y>UNIT/2&&a.right.hand.y<-UNIT/2);assert(between(b.left.fore,b.left.hand)<110&&between(b.right.fore,b.right.hand)<110);
+}

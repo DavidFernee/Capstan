@@ -1,0 +1,23 @@
+// Keel stave: write. A dance as the movement file that Keel's people, the medical body and robots all read.
+//
+// One line a moment, 50 a second, whole numbers with spaces between, and it says nothing of any one body's lengths:
+//   ms; the middle of the hips, x y z, in thousandths of the length from hip to ankle; hips, chest and head, each yaw, lean
+//   and roll in tenths of a degree; then for the left side and the right, as ways in thousandths: upper arm, forearm, hand,
+//   palm's facing, thigh, shin, foot, toes, knee's facing; for each side the curl and spread of the fingers and the thumb,
+//   0 to 1000; for each foot 0 in the air, 1 on its tip, 2 on its ball, 3 flat, and that point's x and z; and for each knee
+//   1 on the floor or 0. The room: y up, z to the audience, x to the left of a dancer who faces them.
+export const int EVERY=20;
+string three(V a){return $" {a.x*1000/UNIT} {a.y*1000/UNIT} {a.z*1000/UNIT}";}
+int legs(int a){return a*1000/LEG;}
+export string move_line(Moment m){
+    string l=$"{m.ms} {legs(m.hips.x)} {legs(m.hips.y)} {legs(m.hips.z)}";for(int i=0;i<9;i+=1){l+=$" {m.turn[i]}";}
+    for(int s=0;s<2;s+=1){Side a=m.side(s);l+=three(a.upper)+three(a.fore)+three(a.hand)+three(a.palm)+three(a.thigh)+three(a.shin)+three(a.foot)+three(a.toes)+three(a.knee);}
+    for(int s=0;s<2;s+=1){l+=$" {m.side(s).curl} 120 250";}
+    for(int s=0;s<2;s+=1){Side a=m.side(s);l+=$" {a.contact} {legs(a.at.x)} {legs(a.at.z)}";}
+    for(int s=0;s<2;s+=1){if(m.side(s).kneels){l+=" 1";}else{l+=" 0";}}
+    return l;
+}
+export void write_moves(Dance d){
+    println($"rate {1000/EVERY} stature {d.height()*10} leg {d.height()*10*LEG/TALL}");
+    int ms=0;while(ms<d.ends()){println(move_line(d.at(ms)));ms+=EVERY;}println(move_line(d.at(ms)));
+}
