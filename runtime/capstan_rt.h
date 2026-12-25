@@ -66,8 +66,6 @@ struct cap_open_how { uint64_t flags; uint64_t mode; uint64_t resolve; };
 /* ------------------------------------------------------------------ */
 
 static const char **cap_files = NULL;   /* set by generated code */
-static int cap_test_mode = 0;
-static jmp_buf cap_test_jmp;
 static int cap_argc = 0;
 static char **cap_argv = NULL;
 
@@ -84,9 +82,9 @@ __attribute__((noreturn, cold, noinline)) static void cap_panic(const char *what
     fprintf(stderr, "%s:%lld: runtime check failed: %s [%s prevented]\n",
             file, CAP_LOC_LINE(loc), what, cwe);
     /* A failed check inside an allocation leaves the allocator by longjmp: its entry frame is
-       gone, so no later collection may scan from it (cap_gc_entry_low). */
-    cap_gc_entry_low = NULL;
-    if (cap_test_mode) longjmp(cap_test_jmp, 1);
+       gone, so no later collection may scan from it (cap_worker.entry_low). */
+    cap_worker.entry_low = NULL;
+    if (cap_worker.test_mode) longjmp(cap_worker.test_jmp, 1);
     exit(101);
 }
 
@@ -884,6 +882,13 @@ static void cap_map_key_init(void) {
     for (int i = 7; i >= 0; i--) { cap_map_k0 = (cap_map_k0 << 8) | k[i]; cap_map_k1 = (cap_map_k1 << 8) | k[8 + i]; }
     cap_wipe(k, sizeof k);
     cap_map_keyed = true;
+}
+
+/* What is otherwise set on first use, by whichever call comes first, is set here before a second
+   worker exists: the map key, whose source may wait, and how output is buffered. */
+static void cap_workers_prepare(void) {
+    if (!cap_map_keyed) cap_map_key_init();
+    cap_out_write("", 0);
 }
 
 /* os_random_bytes(n): n (1..256) bytes from the operating system, for Seachest's DRBG
@@ -4925,15 +4930,15 @@ static int cap_tests_run = 0, cap_tests_failed = 0;
 
 static void cap_run_test(const char *name, void (*fn)(void)) {
     cap_tests_run++;
-    cap_test_mode = 1;
-    if (setjmp(cap_test_jmp) == 0) {
+    cap_worker.test_mode = 1;
+    if (setjmp(cap_worker.test_jmp) == 0) {
         fn();
         cap_out_text("  pass  "); cap_out_text(name); cap_out_text("\n");
     } else {
         cap_tests_failed++;
         cap_out_text("  FAIL  "); cap_out_text(name); cap_out_text("\n");
     }
-    cap_test_mode = 0;
+    cap_worker.test_mode = 0;
 }
 
 static int cap_test_summary(void) {

@@ -609,11 +609,11 @@ static void test_files(void) {
     fputc('X', f);
     fclose(f);
     CHECK(freopen(in, "rb", stdin) != NULL);
-    int old_test_mode = cap_test_mode;
-    cap_test_mode = 1;
-    int rejected = setjmp(cap_test_jmp) != 0;
+    int old_test_mode = cap_worker.test_mode;
+    cap_worker.test_mode = 1;
+    int rejected = setjmp(cap_worker.test_jmp) != 0;
     if (!rejected) (void)cap_read_line();
-    cap_test_mode = old_test_mode;
+    cap_worker.test_mode = old_test_mode;
     CHECK(rejected);
     CHECK(cap_read_line() == NULL);
     remove(in);
@@ -813,13 +813,13 @@ static void test_bitwise(void) {
 
 /* Keep the longjmp target in its own frame for deterministic failure tests. */
 __attribute__((noinline)) static int expect_runtime_panic(void (*fn)(void)) {
-    cap_test_mode = 1;
-    if (setjmp(cap_test_jmp) == 0) {
+    cap_worker.test_mode = 1;
+    if (setjmp(cap_worker.test_jmp) == 0) {
         fn();
-        cap_test_mode = 0;
+        cap_worker.test_mode = 0;
         return 0;
     }
-    cap_test_mode = 0;
+    cap_worker.test_mode = 0;
     return 1;
 }
 
@@ -1442,7 +1442,7 @@ static void test_gc_collector_frame_not_a_root(void) {
     CHECK(cap_gc_test_scan_base != NULL);
     CHECK(cap_gc_test_collector_word_at < (uintptr_t)cap_gc_test_scan_base);
     check_freed_or_entry_residual(collector_word_disguised, (uintptr_t)&test_frame, __LINE__);
-    CHECK(cap_gc_entry_low == NULL);
+    CHECK(cap_worker.entry_low == NULL);
     /* Started directly, with no allocator entry: scanned from the collector's own frame, the
        planted word keeps the object (the conservative fallback); the next collection frees it. */
     collector_word_disguised = dropped_large_object(n);
@@ -3191,6 +3191,149 @@ static void test_program_paths_display(void) {
 }
 #endif
 
+/* Workers (concurrency plan, step P1): what cap_worker holds is each thread's own, a stack overflow
+   on any thread is reported as one after the program's output, and two threads may print. */
+static int worker_bounds_ok;
+
+static void *worker_state(void *arg) {
+    (void)arg;
+    volatile char here = 0;
+    int ok = cap_worker.stack_low == NULL && cap_worker.test_mode == 0;
+    cap_worker_start();
+    ok = ok && cap_worker.stack_low < (char *)&here && (char *)&here < cap_worker.stack_top;
+    /* A failed check returns to this thread's test, and leaves the main thread's alone. */
+    cap_worker.test_mode = 1;
+    volatile int returned = 0;
+    if (setjmp(cap_worker.test_jmp) == 0) (void)cap_div(1, 0, 0);
+    else returned = 1;
+    ok = ok && returned;
+    cap_worker_end();
+    worker_bounds_ok = ok && cap_worker.guard_below == 0;
+    return NULL;
+}
+
+static void test_worker_state(void) {
+    pthread_t t;
+    char *low = cap_worker.stack_low, *top = cap_worker.stack_top;
+    worker_bounds_ok = 0;
+    CHECK(cap_worker_create(&t, (size_t)1 << 20, worker_state, NULL) == 0);
+    CHECK(pthread_join(t, NULL) == 0);
+    CHECK(worker_bounds_ok);
+    CHECK(cap_worker.stack_low == low && cap_worker.stack_top == top && cap_worker.test_mode == 0);
+}
+
+#define WORKER_LINES 20000
+static void *worker_prints(void *arg) {
+    char line[33];
+    memset(line, *(char *)arg, sizeof line);
+    line[32] = '\n';
+    cap_worker_start();
+    for (int i = 0; i < WORKER_LINES; i++) cap_out_write(line, sizeof line);
+    cap_worker_end();
+    return NULL;
+}
+
+/* Runs `child` in a process of its own with its output in `path`; returns its wait status. */
+static int in_child(const char *path, void (*child)(void)) {
+    fflush(NULL);
+    cap_out_drain();
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        if (!freopen(path, "w", stdout) || !freopen("/dev/null", "w", stderr)) _exit(90);
+        cap_out_mode = 1;
+        child();
+        cap_out_drain();
+        _exit(0);
+    }
+    int status = -1;
+    pid_t waited;
+    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+    return waited == pid ? status : -1;
+}
+
+static void two_workers_print(void) {
+    pthread_t a, b;
+    cap_workers_prepare();
+    if (cap_worker_create(&a, (size_t)1 << 20, worker_prints, "a") != 0) _exit(91);
+    if (cap_worker_create(&b, (size_t)1 << 20, worker_prints, "b") != 0) _exit(91);
+    pthread_join(a, NULL);
+    pthread_join(b, NULL);
+}
+
+static void test_worker_output(void) {
+    char path[] = "/tmp/cap_worker_out_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    if (fd < 0) return;
+    close(fd);
+    CHECK(in_child(path, two_workers_print) == 0);
+    FILE *f = fopen(path, "r");
+    int count[2] = {0, 0}, whole = 1;
+    char line[64];
+    while (f && fgets(line, sizeof line, f)) {
+        if (strlen(line) != 33 || (line[0] != 'a' && line[0] != 'b')) { whole = 0; continue; }
+        for (int i = 1; i < 32; i++) if (line[i] != line[0]) whole = 0;
+        count[line[0] - 'a']++;
+    }
+    if (f) fclose(f);
+    CHECK(whole && count[0] == WORKER_LINES && count[1] == WORKER_LINES);
+    remove(path);
+}
+
+#ifndef CAP_ASAN
+__attribute__((noinline)) static int worker_descend(int n) {
+    volatile char frame[512];
+    frame[n & 511] = (char)n;
+    return worker_descend(n + 1) + frame[n & 511];
+}
+
+static void *worker_overflows(void *arg) {
+    (void)arg;
+    cap_worker_start();
+    cap_out_text("printed first\n");
+    return (void *)(intptr_t)worker_descend(0);
+}
+
+/* A fault that is not at the end of the stack is still an internal error. */
+static void *worker_faults(void *arg) {
+    cap_worker_start();
+    *(volatile char *)arg = 1;
+    return NULL;
+}
+
+static char *no_access;
+static void overflow_on_worker(void) {
+    pthread_t t;
+    if (cap_worker_create(&t, (size_t)1 << 20, worker_overflows, NULL) != 0) _exit(91);
+    pthread_join(t, NULL);
+}
+static void fault_on_worker(void) {
+    pthread_t t;
+    if (cap_worker_create(&t, (size_t)1 << 20, worker_faults, no_access) != 0) _exit(91);
+    pthread_join(t, NULL);
+}
+
+static void test_worker_stack_overflow(void) {
+    char path[] = "/tmp/cap_worker_ovf_XXXXXX";
+    int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    if (fd < 0) return;
+    close(fd);
+    int status = in_child(path, overflow_on_worker);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 101);
+    char text[64] = {0};
+    FILE *f = fopen(path, "r");
+    if (f) { (void)!fread(text, 1, sizeof text - 1, f); fclose(f); }
+    CHECK(strcmp(text, "printed first\n") == 0);
+    remove(path);
+    /* Address 0 is far from every stack. */
+    no_access = NULL;
+    status = in_child("/dev/null", fault_on_worker);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 105);
+}
+#endif
+
 /* Every test runs in this frame, which at -O2 holds the inlined locals of many tests (over 70 KB on
    arm64 macOS). It is laid over stack that dyld used before main, so its slots start out holding
    dyld's words, some pointing into memory that mmap later gives the collector again; main clears
@@ -3201,9 +3344,9 @@ __attribute__((noinline)) static int run_unit_tests(void) {
 #if defined(__APPLE__)
     /* The collector scans the main thread's stack only up to the top of main's frame. */
     volatile char inside = 0;
-    CHECK(cap_gc.main_top != NULL);
-    CHECK((uintptr_t)cap_gc.main_top > (uintptr_t)&inside);
-    CHECK((uintptr_t)cap_gc.main_top <= (uintptr_t)cap_gc.stack_top);
+    CHECK(cap_worker.main_top != NULL);
+    CHECK((uintptr_t)cap_worker.main_top > (uintptr_t)&inside);
+    CHECK((uintptr_t)cap_worker.main_top <= (uintptr_t)cap_worker.stack_top);
 #endif
     test_gc_large_secret_mapping();
     test_secret_scratch_lifecycle();
@@ -3266,6 +3409,11 @@ __attribute__((noinline)) static int run_unit_tests(void) {
     test_program_paths_fs();
     test_program_paths_net();
     test_program_paths_display();
+#endif
+    test_worker_state();
+    test_worker_output();
+#ifndef CAP_ASAN
+    test_worker_stack_overflow();
 #endif
     printf("runtime unit tests: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

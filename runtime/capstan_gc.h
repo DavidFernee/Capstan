@@ -24,7 +24,7 @@
  *    and global variables registered by the generated code. The stack and
  *    object contents are scanned conservatively. In an allocation predicted to
  *    collect, the collection takes the program's registers and stack where the
- *    program called the allocator (cap_gc_entry_low), never the collector's
+ *    program called the allocator (cap_worker.entry_low), never the collector's
  *    own frames, whose spilled registers and locals can hold the address of an
  *    object the program has already dropped (#1190).
  *  - Generational (docs/architecture/GENERATIONAL-GC.md): marks are sticky, so
@@ -67,6 +67,7 @@
 #include <stdio.h>
 #include <setjmp.h>
 #include <pthread.h>
+#include <sched.h>
 #if defined(__APPLE__)
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
@@ -194,12 +195,6 @@ typedef struct { char *base; size_t size, alloc_size; int atomic, mark, dirty; }
 typedef struct CapHeap {
     int inited, stats;
     long stress, stress_count;
-    char *stack_top;
-    /* macOS: the top of main's frame, where the scan of the main thread's stack stops (NULL
-       elsewhere, or when it cannot be found): the frames above main are dyld's, which hold no
-       reference to the heap but do hold stale words that a conservative scan would take for
-       references, keeping objects (secrets among them) that are dead. */
-    char *main_top;
     CapPage **pages; size_t npages, cappages;
     CapPage **ptab; size_t ptab_cap;          /* hash table keyed by page number */
     void *freelist[CAP_KINDS][CAP_NCLASS];
@@ -231,18 +226,34 @@ typedef struct CapHeap {
 static CapHeap cap_gc;
 #define CAP_GC_UNLIKELY(x) __builtin_expect(!!(x), 0)
 
-/* While an allocation that collects is inside the allocator: the scan base of its collections,
-   the address of a local of cap_gc_alloc_below_entry, which lies below the whole frame of
-   cap_gc_alloc_collecting, where the program's callee-saved registers are spilled, and above the
-   allocator's and the collector's frames. A collection with this set scans from here up, so it sees
-   every register and stack word of the program and none of the collector's own frames, whose
-   spilled registers and locals hold whatever the allocator and the collector last computed: such a
-   word was sometimes the address of an 8 or 16 MiB buffer the program had dropped, which then
-   stayed alive (about one run in a few hundred of the PNG budget test, at random; #1190). NULL
-   otherwise; a collection started then (a direct cap_gc_collect, or one in an allocation that
-   was not predicted to collect) scans from its own frame, as before, which is conservative. */
-static char *cap_gc_entry_low = NULL;
-static char *cap_gc_stack_low = NULL;     /* the thread stack's lowest address (cap_gc_init) */
+/* What belongs to one thread that runs Capstan code (a worker), and to no other: where its stack
+   lies, where a failed check inside a test returns to, and where its allocator was entered. There
+   is one worker, the main thread, until actors run (concurrency plan, step P1). */
+typedef struct {
+    char *stack_low, *stack_top;   /* the thread's stack */
+    /* macOS: the top of main's frame, where the scan of the main thread's stack stops (NULL
+       elsewhere, or when it cannot be found): the frames above main are dyld's, which hold no
+       reference to the heap but do hold stale words that a conservative scan would take for
+       references, keeping objects (secrets among them) that are dead. */
+    char *main_top;
+    /* While an allocation that collects is inside the allocator: the scan base of its collections,
+       the address of a local of cap_gc_alloc_below_entry, which lies below the whole frame of
+       cap_gc_alloc_collecting, where the program's callee-saved registers are spilled, and above the
+       allocator's and the collector's frames. A collection with this set scans from here up, so it sees
+       every register and stack word of the program and none of the collector's own frames, whose
+       spilled registers and locals hold whatever the allocator and the collector last computed: such a
+       word was sometimes the address of an 8 or 16 MiB buffer the program had dropped, which then
+       stayed alive (about one run in a few hundred of the PNG budget test, at random; #1190). NULL
+       otherwise; a collection started then (a direct cap_gc_collect, or one in an allocation that
+       was not predicted to collect) scans from its own frame, as before, which is conservative. */
+    char *entry_low;
+    size_t guard_below;            /* a fault this far below stack_low, or less, is a stack overflow; 0: no guard */
+    void *altstack;                /* the signal stack of a worker other than the main thread */
+    int test_mode;                 /* a failed check returns to test_jmp (cap_run_test) */
+    jmp_buf test_jmp;
+} CapWorker;
+
+static _Thread_local CapWorker cap_worker;
 
 static int cap_gc_heap_would_exceed(size_t amount) {
     /* Zero is an uncapped sentinel for direct helper use. Initialization
@@ -330,11 +341,32 @@ static void cap_gc_report(void) {
  * cap_out_drain is async-signal-safe: it only reads the two counters, calls
  * write, and stores them. Bytes are counted in cap_out_len only once they are in
  * the buffer, and cap_out_start moves past bytes as soon as they are written, so
- * a handler that interrupts the program anywhere writes each byte at most once. */
+ * a handler that interrupts the program anywhere writes each byte at most once.
+ *
+ * One worker at a time holds the buffer, to add to it or to write it out. A signal
+ * handler that interrupts the holder is the same worker, so it goes ahead and
+ * writes what is there; one on another worker waits for the holder, which never
+ * waits for anything but write(2) while it holds the buffer. */
 #define CAP_OUT_CAP 65536
 static char cap_out_buf[CAP_OUT_CAP];
 static volatile size_t cap_out_len = 0, cap_out_start = 0;
 static int cap_out_mode = 0;             /* 0 not yet chosen, 1 whole, 2 by line */
+static uintptr_t cap_out_holder = 0;     /* the worker that holds the buffer, by the address of its record */
+
+/* Returns 1 if this call took the buffer, 0 if this worker held it already. */
+static int cap_out_take(void) {
+    uintptr_t me = (uintptr_t)&cap_worker, none = 0;
+    if (__atomic_load_n(&cap_out_holder, __ATOMIC_RELAXED) == me) return 0;
+    while (!__atomic_compare_exchange_n(&cap_out_holder, &none, me, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+        none = 0;
+        sched_yield();
+    }
+    return 1;
+}
+
+static void cap_out_give(int took) {
+    if (took) __atomic_store_n(&cap_out_holder, 0, __ATOMIC_RELEASE);
+}
 
 static void cap_out_raw(const char *data, size_t n) {
     while (n > 0) {
@@ -345,6 +377,7 @@ static void cap_out_raw(const char *data, size_t n) {
 }
 
 static void cap_out_drain(void) {
+    int took = cap_out_take();
     size_t start = cap_out_start, len = cap_out_len;
     while (start < len && len <= CAP_OUT_CAP) {
         ssize_t w = write(1, cap_out_buf + start, len - start);
@@ -354,20 +387,23 @@ static void cap_out_drain(void) {
     }
     cap_out_len = 0;
     cap_out_start = 0;
+    cap_out_give(took);
 }
 
 static void cap_out_write(const char *data, size_t n) {
+    int took = cap_out_take();
     if (cap_out_mode == 0) {
         cap_out_mode = isatty(1) ? 2 : 1;
         atexit(cap_out_drain);
     }
     if (n > CAP_OUT_CAP - cap_out_len) {
         cap_out_drain();
-        if (n >= CAP_OUT_CAP) { cap_out_raw(data, n); return; }
+        if (n >= CAP_OUT_CAP) { cap_out_raw(data, n); cap_out_give(took); return; }
     }
     memcpy(cap_out_buf + cap_out_len, data, n);
     cap_out_len = cap_out_len + n;
     if (cap_out_mode == 2 && memchr(data, '\n', n)) cap_out_drain();
+    cap_out_give(took);
 }
 
 /* Before reading standard input: a prompt on a terminal is shown first. */
@@ -378,8 +414,10 @@ static void cap_out_before_input(void) {
 /* ---- stack overflow guard (CWE-674) -----------------------------------------
  * Deep or infinite recursion runs into the guard page below the stack. Instead
  * of crashing, the program stops with a named runtime check, like any other. */
-static char *cap_stack_low = NULL;
-static char cap_altstack[65536];
+#define CAP_ALTSTACK 65536
+#define CAP_MAIN_GUARD ((size_t)1 << 24)     /* nothing else is mapped this near the main thread's stack */
+#define CAP_WORKER_GUARD ((size_t)1 << 20)   /* the guard area cap_worker_create asks for */
+static char cap_altstack[CAP_ALTSTACK];      /* the main thread's */
 
 static int cap_gc_stack_bounds(uintptr_t base, size_t size,
                                    uintptr_t *low, uintptr_t *high) {
@@ -393,8 +431,10 @@ static int cap_gc_stack_bounds(uintptr_t base, size_t size,
 static void cap_segv_handler(int sig, siginfo_t *si, void *uc) {
     (void)sig; (void)uc;
     uintptr_t address = (uintptr_t)si->si_addr;
-    uintptr_t low = (uintptr_t)cap_stack_low;
-    uintptr_t lower = low > ((uintptr_t)1 << 24) ? low - ((uintptr_t)1 << 24) : 0;
+    /* The kernel runs this on the thread that faulted, so this is that worker's record. */
+    uintptr_t low = (uintptr_t)cap_worker.stack_low;
+    size_t below = cap_worker.guard_below;
+    uintptr_t lower = low > below ? low - below : 0;
     uintptr_t upper = low > UINTPTR_MAX - 65536 ? UINTPTR_MAX : low + 65536;
     static const char overflow_msg[] =
         "runtime check failed: stack overflow, recursion too deep [CWE-674 prevented]\n";
@@ -403,7 +443,7 @@ static void cap_segv_handler(int sig, siginfo_t *si, void *uc) {
     const char *msg = fault_msg;
     size_t msg_len = sizeof fault_msg - 1;
     int code = 105;
-    if (cap_stack_low && address >= lower && address < upper) {
+    if (below && address >= lower && address < upper) {
         msg = overflow_msg;
         msg_len = sizeof overflow_msg - 1;
         code = 101;
@@ -414,14 +454,19 @@ static void cap_segv_handler(int sig, siginfo_t *si, void *uc) {
     _exit(code);
 }
 
-static void cap_install_stack_guard(char *low) {
-    cap_stack_low = low;
+static void cap_install_altstack(char *at, size_t below) {
     stack_t ss;
-    ss.ss_sp = cap_altstack;
-    ss.ss_size = sizeof cap_altstack;
+    ss.ss_sp = at;
+    ss.ss_size = CAP_ALTSTACK;
     ss.ss_flags = 0;
     if (sigaltstack(&ss, NULL) != 0)
         cap_panic("unable to install stack overflow signal stack", "CWE-674", 0);
+    cap_worker.guard_below = below;
+}
+
+/* The main thread's guard, and the handler all workers share. */
+static void cap_install_stack_guard(void) {
+    cap_install_altstack(cap_altstack, CAP_MAIN_GUARD);
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
     sa.sa_sigaction = cap_segv_handler;
@@ -573,8 +618,62 @@ __attribute__((noinline)) static uintptr_t cap_gc_main_frame_top(uintptr_t low, 
 /* The top of the stack scan that starts at `from`: main's frame on macOS when `from` is below it,
    else the thread's stack top (after main has returned, atexit handlers run above main's frame). */
 static char *cap_gc_scan_top(const char *from) {
-    if (cap_gc.main_top && (uintptr_t)from < (uintptr_t)cap_gc.main_top) return cap_gc.main_top;
-    return cap_gc.stack_top;
+    if (cap_worker.main_top && (uintptr_t)from < (uintptr_t)cap_worker.main_top) return cap_worker.main_top;
+    return cap_worker.stack_top;
+}
+
+/* Finds the calling thread's stack and records it in cap_worker. */
+static void cap_worker_bounds(void) {
+    char *low = NULL;
+#if defined(__APPLE__)
+    uintptr_t stack_top = (uintptr_t)pthread_get_stackaddr_np(pthread_self());
+    size_t stack_size = pthread_get_stacksize_np(pthread_self());
+    if (stack_size > stack_top)
+        cap_panic("invalid thread stack bounds", "CWE-682", 0);
+    uintptr_t stack_low, checked_top;
+    if (!cap_gc_stack_bounds(stack_top - stack_size, stack_size, &stack_low, &checked_top))
+        cap_panic("invalid thread stack bounds", "CWE-682", 0);
+    cap_worker.stack_top = (char *)checked_top;
+    low = (char *)stack_low;
+    if (pthread_main_np()) {
+        uintptr_t main_top = cap_gc_main_frame_top(stack_low, checked_top);
+        if (main_top > stack_low && main_top <= checked_top) cap_worker.main_top = (char *)main_top;
+    }
+#elif defined(__linux__)
+    pthread_attr_t attr;
+    void *addr = NULL;
+    size_t size = 0;
+    if (pthread_getattr_np(pthread_self(), &attr) == 0) {
+        int stack_result = pthread_attr_getstack(&attr, &addr, &size);
+        pthread_attr_destroy(&attr);
+#if !defined(__GLIBC__)
+        /* musl (the static-pie programs bin/capstan builds, decision 9) reports for the main
+           thread only the part of its stack mapped so far, not the RLIMIT_STACK extent the kernel
+           lets it grow to as glibc does; the guard would then sit inside the stack's reach, and
+           deep recursion would meet it as an invalid access instead of the CWE-674 check. The
+           main thread's stack is therefore taken to reach RLIMIT_STACK below its top, as glibc
+           reports it. */
+        if (stack_result == 0 && (pid_t)syscall(SYS_gettid) == getpid()) {
+            struct rlimit rl;
+            if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur > size &&
+                rl.rlim_cur <= ((rlim_t)1 << 40) && (uintptr_t)addr + size >= rl.rlim_cur) {
+                addr = (void *)((uintptr_t)addr + size - rl.rlim_cur);
+                size = rl.rlim_cur;
+            }
+        }
+#endif
+        if (stack_result == 0) {
+            uintptr_t stack_low, stack_high;
+            if (!cap_gc_stack_bounds((uintptr_t)addr, size, &stack_low, &stack_high))
+                cap_panic("invalid thread stack bounds", "CWE-682", 0);
+            cap_worker.stack_top = (char *)stack_high;
+            low = (char *)stack_low;
+        }
+    }
+#endif
+    if (!low || !cap_worker.stack_top)
+        cap_panic("unable to determine reliable thread stack bounds", "CWE-674", 0);
+    cap_worker.stack_low = low;
 }
 
 static void cap_gc_init(void) {
@@ -626,59 +725,50 @@ static void cap_gc_init(void) {
     /* Never more than 2^48 bytes: every string and collection is then shorter than
        2^48 elements, a bound the compiler's range analysis relies on. */
     cap_gc.max_heap = cap_gc_effective_heap_limit(cap_gc.max_heap);
-    char *low = NULL;
-#if defined(__APPLE__)
-    uintptr_t stack_top = (uintptr_t)pthread_get_stackaddr_np(pthread_self());
-    size_t stack_size = pthread_get_stacksize_np(pthread_self());
-    if (stack_size > stack_top)
-        cap_panic("invalid thread stack bounds", "CWE-682", 0);
-    uintptr_t stack_low, checked_top;
-    if (!cap_gc_stack_bounds(stack_top - stack_size, stack_size, &stack_low, &checked_top))
-        cap_panic("invalid thread stack bounds", "CWE-682", 0);
-    cap_gc.stack_top = (char *)checked_top;
-    low = (char *)stack_low;
-    if (pthread_main_np()) {
-        uintptr_t main_top = cap_gc_main_frame_top(stack_low, checked_top);
-        if (main_top > stack_low && main_top <= checked_top) cap_gc.main_top = (char *)main_top;
-    }
-#elif defined(__linux__)
-    pthread_attr_t attr;
-    void *addr = NULL;
-    size_t size = 0;
-    if (pthread_getattr_np(pthread_self(), &attr) == 0) {
-        int stack_result = pthread_attr_getstack(&attr, &addr, &size);
-        pthread_attr_destroy(&attr);
-#if !defined(__GLIBC__)
-        /* musl (the static-pie programs bin/capstan builds, decision 9) reports for the main
-           thread only the part of its stack mapped so far, not the RLIMIT_STACK extent the kernel
-           lets it grow to as glibc does; the guard would then sit inside the stack's reach, and
-           deep recursion would meet it as an invalid access instead of the CWE-674 check. The
-           main thread's stack is therefore taken to reach RLIMIT_STACK below its top, as glibc
-           reports it. */
-        if (stack_result == 0 && (pid_t)syscall(SYS_gettid) == getpid()) {
-            struct rlimit rl;
-            if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur > size &&
-                rl.rlim_cur <= ((rlim_t)1 << 40) && (uintptr_t)addr + size >= rl.rlim_cur) {
-                addr = (void *)((uintptr_t)addr + size - rl.rlim_cur);
-                size = rl.rlim_cur;
-            }
-        }
-#endif
-        if (stack_result == 0) {
-            uintptr_t stack_low, stack_high;
-            if (!cap_gc_stack_bounds((uintptr_t)addr, size, &stack_low, &stack_high))
-                cap_panic("invalid thread stack bounds", "CWE-682", 0);
-            cap_gc.stack_top = (char *)stack_high;
-            low = (char *)stack_low;
-        }
-    }
-#endif
-    if (!low || !cap_gc.stack_top)
-        cap_panic("unable to determine reliable thread stack bounds", "CWE-674", 0);
-    cap_gc_stack_low = low;
+    cap_worker_bounds();
 #ifndef CAP_ASAN
-    cap_install_stack_guard(low);   /* AddressSanitizer installs its own */
+    cap_install_stack_guard();   /* AddressSanitizer installs its own */
 #endif
+}
+
+/* A worker thread calls cap_worker_start before it runs any Capstan code, and cap_worker_end after.
+   Its signal stack is its own, with an inaccessible page below it. */
+static void cap_worker_start(void) {
+    cap_worker_bounds();
+#ifndef CAP_ASAN
+    size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    char *at = (char *)mmap(NULL, page + CAP_ALTSTACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (at == (char *)MAP_FAILED || mprotect(at, page, PROT_NONE) != 0)
+        cap_panic("unable to install stack overflow signal stack", "CWE-674", 0);
+    cap_worker.altstack = at;
+    cap_install_altstack(at + page, CAP_WORKER_GUARD);
+#endif
+}
+
+static void cap_worker_end(void) {
+#ifndef CAP_ASAN
+    stack_t off;
+    memset(&off, 0, sizeof off);
+    off.ss_flags = SS_DISABLE;
+    off.ss_size = CAP_ALTSTACK;      /* macOS checks the size even here */
+    cap_worker.guard_below = 0;
+    if (sigaltstack(&off, NULL) != 0 || munmap(cap_worker.altstack, (size_t)sysconf(_SC_PAGESIZE) + CAP_ALTSTACK) != 0)
+        cap_panic("unable to remove a worker's signal stack", "CWE-404", 0);
+    cap_worker.altstack = NULL;
+#endif
+}
+
+/* Starts a thread with a stack of `stack` bytes above a guard area that an overflow cannot step
+   over. 0, or the error pthread_create gave. */
+static int cap_worker_create(pthread_t *t, size_t stack, void *(*run)(void *), void *arg) {
+    pthread_attr_t attr;
+    int rc = pthread_attr_init(&attr);
+    if (rc != 0) return rc;
+    rc = pthread_attr_setguardsize(&attr, CAP_WORKER_GUARD);
+    if (rc == 0) rc = pthread_attr_setstacksize(&attr, stack);
+    if (rc == 0) rc = pthread_create(t, &attr, run, arg);
+    pthread_attr_destroy(&attr);
+    return rc;
 }
 
 /* Generated code calls this instead of cap_gc_init: its stores carry write barriers, so
@@ -1262,16 +1352,16 @@ CAP_NO_SANITIZE static void cap_gc_mark_roots(CapHeap *h, char *regs, size_t nre
         cap_gc_consider((uintptr_t)*h->roots[i]);
         cap_gc_drain();
     }
-    if (cap_gc_entry_low) {
-        /* In an allocation predicted to collect: from cap_gc_entry_low up is the program's
+    if (cap_worker.entry_low) {
+        /* In an allocation predicted to collect: from cap_worker.entry_low up is the program's
            stack, with its callee-saved registers spilled in cap_gc_alloc_collecting's frame. */
-        if ((uintptr_t)cap_gc_entry_low < (uintptr_t)cap_gc_stack_low ||
-            (uintptr_t)cap_gc_entry_low >= (uintptr_t)cap_gc.stack_top)
+        if ((uintptr_t)cap_worker.entry_low < (uintptr_t)cap_worker.stack_low ||
+            (uintptr_t)cap_worker.entry_low >= (uintptr_t)cap_worker.stack_top)
             cap_panic("allocator entry frame outside the thread stack", "CWE-682", 0);
 #ifdef CAP_GC_TESTING
-        cap_gc_test_scan_base = cap_gc_entry_low;
+        cap_gc_test_scan_base = cap_worker.entry_low;
 #endif
-        cap_gc_scan(cap_gc_entry_low, cap_gc_scan_top(cap_gc_entry_low));
+        cap_gc_scan(cap_worker.entry_low, cap_gc_scan_top(cap_worker.entry_low));
     } else {
 #ifdef CAP_GC_TESTING
         cap_gc_test_scan_base = NULL;
@@ -1559,10 +1649,10 @@ static inline void *cap_gc_alloc_body(size_t n, int atomic);
      cap_gc_alloc_collecting      spills the program's callee-saved registers: its prologue saves
                                   every one (__builtin_unwind_init), and setjmp copies them again,
                                   before any of the allocator's code runs
-     cap_gc_alloc_below_entry     sets cap_gc_entry_low to the address of a local of its own
+     cap_gc_alloc_below_entry     sets cap_worker.entry_low to the address of a local of its own
      cap_gc_alloc_body_out_of_line  the allocator (cap_gc_alloc_body), which may collect
 
-   The collection scans from cap_gc_entry_low up. Whatever the compiler's frame layout, a local of
+   The collection scans from cap_worker.entry_low up. Whatever the compiler's frame layout, a local of
    the middle frame lies below the whole of cap_gc_alloc_collecting's frame, so the scan covers
    that frame's prologue spill, where the program's register values are, and its jmp_buf; and it
    covers none of the allocator's or the collector's frames, which are below. (A scan base taken
@@ -1574,9 +1664,9 @@ __attribute__((noinline)) static void *cap_gc_alloc_body_out_of_line(size_t n, i
 }
 CAP_NO_SANITIZE static void *cap_gc_alloc_below_entry(size_t n, int atomic) {
     volatile char marker = 0;
-    cap_gc_entry_low = (char *)&marker;
+    cap_worker.entry_low = (char *)&marker;
     void *p = cap_gc_alloc_body_out_of_line(n, atomic);
-    cap_gc_entry_low = NULL;
+    cap_worker.entry_low = NULL;
     (void)marker;
     return p;
 }

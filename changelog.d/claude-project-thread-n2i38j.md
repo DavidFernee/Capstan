@@ -17,3 +17,6 @@
   cannot create an actor it has no budget for. An actor declares its limits (`limits { mailbox: 8 }`).
   Actor Main's constructor may wait and issue host authority as `main` does, but may not wait after its
   first spawn. An imported module cannot declare actor Main. Checked, and still not built.
+- Concurrency P1: the C runtime keeps what belongs to one thread (stack bounds, signal stack, test return
+  point, collector entry) in a record of that thread, and one thread at a time holds the output buffer.
+  A stack overflow on any thread is reported as one. Programs still run on one thread.
