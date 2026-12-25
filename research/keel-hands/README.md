@@ -124,7 +124,7 @@ Fingering is the edition's own, and all 124 of the right hand's notes were compa
 
 **Scales.** `lib/scales` plays any single line from its notes and a finger for each. The arm sweeps evenly, as far as each finger can reach; the playing finger comes first and idle ones make way without crossing it. At 240 ms a note the left hand misses two, and at 200 ms both hands miss about five.
 
-**C. P. E. Bach's own fingering.** His table, from the *Versuch*, is shared with the robot hand (#1366). All 134 fingerings of figures I to XXXIX were played at 300 ms a note, each practised for up to eight rounds and its best round counted: **1,298 of 1,364 notes, 99 other keys pressed, 53 fingerings with no fault.** C major is clean with both hands together, 22 notes of 22. The faults are mostly the third and fourth fingers in keys with many sharps or flats. Figures XL to LXVII are not in the table yet.
+**C. P. E. Bach's own fingering.** His table, from the *Versuch*, is shared with the robot hand (#1366). All 134 fingerings of figures I to XXXIX were played at 300 ms a note, each practised for up to eight rounds and its best round counted: **1,331 of 1,364 notes, 88 other keys pressed, 64 fingerings with no fault.** C major is clean with both hands together, 22 notes of 22. The faults are mostly the third and fourth fingers, and mostly the right hand's. Small changes to how the hand is placed can lose a note or two, so these figures belong to this version of the code. Figures XL to LXVII are not in the table yet.
 
 ![The étude](images/etude.jpg)
 
