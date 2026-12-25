@@ -1,0 +1,159 @@
+// Schooner's start plan: authority that starts within each program's role stays there
+// (docs/schooner/RFC-schooner-robot.md section 6, theorems PC-1 and PC-2).
+//
+// A state h says who holds what: `h p o b r` means that program p holds a capability to object o,
+// with badge b, that gives right r. z is the empty badge, which its holder may replace with one of
+// its choosing. w says which rights are powers: to pass capabilities on, to make objects, to fill a
+// capability table, or to configure a thread.
+//
+//     CALM w h       nobody holds a power in h
+//     DERIVED z h t  whatever a program holds in t, it held in h, with the same badge or with z
+//     STEP w z h t   if nobody holds a power in h, then t is derived from h; otherwise t may be
+//                    anything at all
+//     REACH w z h s  s follows from h by any number of steps
+//     WITHIN ok h    whatever anyone holds in h, ok allows
+//     FIT w z ok     ok allows nobody a power, and what it allows with z it allows with any badge
+//
+//     |- FIT w z ok /\ WITHIN ok h ==> REACH w z h s ==> WITHIN ok s                       (PC-1)
+//     |- the same, and only g is allowed right r to object m
+//            ==> REACH w z h s ==> whoever holds r to m in s is g                          (PC-2)
+//
+// This is a theorem about these definitions, for any programs, objects, badges and rights. That the
+// kernel's operations are steps in this sense is not proved. kernel/helm/plan_tests.cap checks it on
+// kernel/helm/objects.cap after every request of its random runs, with `ok` as the role table says.
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+
+import "quant.cap";
+import "parse.cap";
+
+export struct Authority {
+    HolContext ctx;
+    List<Thm> defs;
+    Thm? calm_def;
+    Thm? derived_def;
+    Thm? step_def;
+    Thm? reach_def;
+    Thm? within_def;
+    Thm? fit_def;
+    Thm? stays;             // one step keeps authority within ok
+    Thm? start;             // a state is reachable from itself
+    Thm? within;            // PC-1
+    Thm? only;              // PC-2
+}
+
+HolTerm au(Authority a, string s) {
+    if (let t = parse_tm(a.ctx, s)) { return t; }
+    return hol_mk_var("does not parse: " + s, hol_ty_bool());
+}
+
+Thm? au_define(Authority a, string name, string body) {
+    Thm? def = hol_new_definition(name, au(a, body));
+    ctx_add_const(a.ctx, name, defined(def));
+    if (let d = def) { a.defs.push(d); }
+    return def;
+}
+
+// |- s = its meaning, with this file's constants replaced by their definitions.
+Thm? au_meaning(Authority a, string s) {
+    return rewrite_with(a.defs, au(a, s));
+}
+
+// s |- its meaning.
+Thm? au_given(Authority a, string s) { return eq_mp(au_meaning(a, s), hol_assume(au(a, s))); }
+
+// From a proof of its meaning, a proof of s.
+Thm? au_fold(Authority a, string s, Thm? th) { return eq_mp(sym(au_meaning(a, s)), th); }
+
+// `th` at the terms written in `terms`, separated by spaces.
+Thm? au_at(Authority a, string terms, Thm? th) {
+    Tokens t = tokenize(terms);
+    Thm? cur = th;
+    for (int i = 0; i < t.toks.len(); i += 1) { cur = spec(au(a, t.toks[i]), cur); }
+    return cur;
+}
+
+Thm? au_all(Authority a, string vars, Thm? th) {
+    Tokens t = tokenize(vars);
+    Thm? cur = th;
+    for (int i = t.toks.len() - 1; i >= 0; i -= 1) { cur = gen(au(a, t.toks[i]), cur); }
+    return cur;
+}
+
+Thm? au_disch(Authority a, string s, Thm? th) { return disch(au(a, s), th); }
+
+export Authority authority_theory() {
+    Authority a = new Authority{
+        ctx: ctx_with_vars(logic_context()), defs: new List<Thm>(), calm_def: none, derived_def: none, step_def: none,
+        reach_def: none, within_def: none, fit_def: none, stays: none, start: none, within: none, only: none
+    };
+    ctx_vars(a.ctx, "p g", "P");
+    ctx_vars(a.ctx, "o m", "O");
+    ctx_vars(a.ctx, "b c z", "B");
+    ctx_vars(a.ctx, "r", "R");
+    ctx_vars(a.ctx, "w", "R -> bool");
+    ctx_vars(a.ctx, "h t s ok", "P -> O -> B -> R -> bool");
+    ctx_vars(a.ctx, "Q", "(P -> O -> B -> R -> bool) -> bool");
+    a.calm_def = au_define(a, "CALM", "\\w h. !p o b r. h p o b r ==> ~(w r)");
+    a.derived_def = au_define(a, "DERIVED", "\\z h t. !p o b r. t p o b r ==> ?c. h p o c r /\\ (c = z \\/ b = c)");
+    a.step_def = au_define(a, "STEP", "\\w z h t. CALM w h ==> DERIVED z h t");
+    a.reach_def = au_define(a, "REACH", "\\w z h s. !Q. Q h /\\ (!h t. Q h /\\ STEP w z h t ==> Q t) ==> Q s");
+    a.within_def = au_define(a, "WITHIN", "\\ok h. !p o b r. h p o b r ==> ok p o b r");
+    a.fit_def = au_define(a, "FIT", "\\w z ok. (!p o b r. ok p o b r ==> ~(w r)) /\\ (!p o b r. ok p o z r ==> ok p o b r)");
+    au_one_step(a);
+    au_every_step(a);
+    return a;
+}
+
+// |- !w z ok h t. FIT w z ok ==> WITHIN ok h ==> STEP w z h t ==> WITHIN ok t
+void au_one_step(Authority a) {
+    Thm? fit = au_given(a, "FIT w z ok");
+    Thm? inside = au_at(a, "p o b r", au_given(a, "WITHIN ok h"));
+    // nobody holds a power in h, because ok allows nobody one
+    Thm? calm = mp(au_at(a, "p o b r", conjunct1(fit)), undisch(inside));
+    calm = au_all(a, "p o b r", au_disch(a, "h p o b r", calm));
+    // so whatever p holds in t came from something it held in h
+    Thm? from = mp(au_at(a, "p o b r", mp(au_given(a, "STEP w z h t"), calm)), hol_assume(au(a, "t p o b r")));
+    Thm? was = hol_assume(au(a, "h p o c r /\\ (c = z \\/ b = c)"));
+    Thm? allowed = mp(au_at(a, "p o c r", au_given(a, "WITHIN ok h")), conjunct1(was));
+    // with the empty badge, which ok lets it replace, or with the same badge
+    Thm? empty = eq_mp(ap_thm(ap_term(au(a, "ok p o"), hol_assume(au(a, "c = z"))), au(a, "r")), allowed);
+    empty = mp(au_at(a, "p o b r", conjunct2(fit)), empty);
+    Thm? kept = eq_mp(sym(ap_thm(ap_term(au(a, "ok p o"), hol_assume(au(a, "b = c"))), au(a, "r"))), allowed);
+    Thm? now = choose(au(a, "c"), from, disj_cases(conjunct2(was), empty, kept));
+    now = au_fold(a, "WITHIN ok t", au_all(a, "p o b r", au_disch(a, "t p o b r", now)));
+    now = au_disch(a, "FIT w z ok", au_disch(a, "WITHIN ok h", au_disch(a, "STEP w z h t", now)));
+    a.stays = au_all(a, "w z ok h t", now);
+}
+
+void au_every_step(Authority a) {
+    if (let closed = concl_of(au_meaning(a, "Q h /\\ (!h t. Q h /\\ STEP w z h t ==> Q t)"))) {
+        if (let steps = rhs_of(closed)) {
+            Thm? here = gen(au(a, "Q"), disch(steps, conjunct1(hol_assume(steps))));
+            a.start = au_all(a, "w z h", au_fold(a, "REACH w z h h", here));
+        }
+    }
+    // PC-1, by taking WITHIN ok for the property Q that every step keeps
+    Thm? inside = hol_assume(au(a, "WITHIN ok h"));
+    Thm? both = hol_assume(au(a, "WITHIN ok h /\\ STEP w z h t"));
+    Thm? one = mp(au_at(a, "w z ok h t", a.stays), hol_assume(au(a, "FIT w z ok")));
+    one = au_disch(a, "WITHIN ok h /\\ STEP w z h t", mp(mp(one, conjunct1(both)), conjunct2(both)));
+    one = au_all(a, "h t", one);
+    // REACH unfolded only at its head, so that STEP and WITHIN stay folded
+    if (let d = a.reach_def) {
+        List<Thm> head = new List<Thm>();
+        head.push(d);
+        Thm? reach = eq_mp(rewrite_with(head, au(a, "REACH w z h s")), hol_assume(au(a, "REACH w z h s")));
+        Thm? end = mp(spec(au(a, "WITHIN ok"), reach), conj(inside, one));
+        end = au_disch(a, "REACH w z h s", end);
+        a.within = au_all(a, "w z ok h s", au_disch(a, "FIT w z ok", au_disch(a, "WITHIN ok h", end)));
+    }
+    // PC-2, from PC-1 and a rule that allows only g the right r to m
+    Thm? end = undisch(undisch(undisch(au_at(a, "w z ok h s", a.within))));
+    Thm? allowed = mp(au_at(a, "p m b r", eq_mp(au_meaning(a, "WITHIN ok s"), end)), hol_assume(au(a, "s p m b r")));
+    Thm? is_g = mp(au_at(a, "p b", hol_assume(au(a, "!p b. ok p m b r ==> p = g"))), allowed);
+    is_g = au_all(a, "p b", au_disch(a, "s p m b r", is_g));
+    is_g = au_disch(a, "!p b. ok p m b r ==> p = g", au_disch(a, "REACH w z h s", is_g));
+    is_g = au_disch(a, "FIT w z ok", au_disch(a, "WITHIN ok h", is_g));
+    a.only = au_all(a, "w z ok h s g m r", is_g);
+}

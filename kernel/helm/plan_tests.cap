@@ -1,5 +1,6 @@
 // Tests of the plan: insecure ones are refused, and in the ones that start, no program ever
-// reaches anything its role does not allow, whatever it asks the kernel for.
+// reaches anything its role does not allow, whatever it asks the kernel for. The random runs also check
+// what the proof in lib/hol/authority.cap assumes of the kernel.
 import "objects.cap";
 import "plan.cap";
 
@@ -172,6 +173,59 @@ bool sender_waits(Kernel k, int me, int slot) {
     return first != OBJ_NONE && k.pages[first].status == ThreadStatus.Sending;
 }
 
+// What lib/hol/authority.cap calls a power: a right that could give a program more than it has.
+int powers() { return MAY_GRANT | MAY_RETYPE | MAY_FILL | MAY_CONFIGURE; }
+
+struct Holding { int program; int object; int badge; int rights; }
+
+// Everything each program can use now: a state of lib/hol/authority.cap.
+List<Holding> holdings(Started s) {
+    List<Holding> all = new List<Holding>();
+    for (int i = 0; i < s.threads.len(); i += 1) {
+        for (int slot = 0; slot < OBJ_SLOTS; slot += 1) {
+            int at = own_slot(s.kernel, s.threads[i], slot);
+            if (at == OBJ_NONE || !slot_works(s.kernel, at)) { continue; }
+            ObjSlot c = s.kernel.slots[at];
+            all.push(new Holding{program: i, object: c.object, badge: c.badge, rights: c.rights});
+        }
+    }
+    return all;
+}
+
+// STEP of lib/hol/authority.cap from a state in which nobody holds a power: whatever a program holds
+// after, it held before, with the same badge or with none.
+bool is_step(List<Holding> before, List<Holding> after) {
+    for (int i = 0; i < before.len(); i += 1) { if ((before[i].rights & powers()) != 0) { return false; } }
+    for (int i = 0; i < after.len(); i += 1) {
+        Holding now = after[i];
+        int found = 0;
+        for (int j = 0; j < before.len(); j += 1) {
+            Holding was = before[j];
+            if (was.program == now.program && was.object == now.object && (was.badge == 0 || was.badge == now.badge)) { found = found | was.rights; }
+        }
+        if ((found & now.rights) != now.rights) { return false; }
+    }
+    return true;
+}
+
+test "the check of a step refuses what a step may not do" {
+    List<Holding> before = new List<Holding>();
+    before.push(new Holding{program: 1, object: 5, badge: 0, rights: MAY_RECEIVE});
+    before.push(new Holding{program: 1, object: 6, badge: 2, rights: MAY_SEND});
+    List<Holding> after = new List<Holding>();
+    assert(is_step(before, after) && is_step(before, before));
+    after.push(new Holding{program: 1, object: 5, badge: 9, rights: MAY_RECEIVE});
+    assert(is_step(before, after));
+    after[0].rights = MAY_RECEIVE | MAY_SEND;
+    assert(!is_step(before, after));
+    after[0] = new Holding{program: 1, object: 6, badge: 3, rights: MAY_SEND};
+    assert(!is_step(before, after));
+    after[0] = new Holding{program: 2, object: 6, badge: 2, rights: MAY_SEND};
+    assert(!is_step(before, after));
+    before[1].rights = MAY_SEND | MAY_GRANT;
+    assert(!is_step(before, before));
+}
+
 test "whatever the programs of a running robot ask for, none reaches beyond its role" {
     Random r = new Random{state: 2512};
     int delivered = 0;
@@ -188,6 +242,7 @@ test "whatever the programs of a running robot ask for, none reaches beyond its 
                     int a = held(r, k, me);
                     int b = below(r, 13);
                     int act = below(r, 24);
+                    List<Holding> before = holdings(s);
                     KResult got = KResult.Done;
                     if (act < 6) {
                         // Wait mostly where somebody is waiting to send, or everyone soon waits for ever.
@@ -225,6 +280,7 @@ test "whatever the programs of a running robot ask for, none reaches beyond its 
                     } else {
                         got = k_move(k, me, a, b);
                     }
+                    assert(is_step(before, holdings(s)));
                     if (got != KResult.Done && got != KResult.Blocked) { continue; }
                     for (int j = 0; j < ROLES; j += 1) { assert(within_role(s, robot(), j)); }
                 }

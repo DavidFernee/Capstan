@@ -3,7 +3,8 @@
 **Status:** draft; David settled the decisions in §10 on 25 December 2026. The processor schedule (§4),
 the motion gate (§5), the checked plan a system starts from (§6) and the kernel's objects and messages
 (§9, RB-1) are written and tested, and run in kernel mode in QEMU on a simulated clock and arm (§8).
-Nothing here is proved, isolated by hardware or run on a robot.
+The rule that authority never grows is proved for a model of the kernel (§6.1). Nothing else is proved,
+and nothing is isolated by hardware or run on a robot.
 **Date:** 2026-12-25
 **Programme:** Schooner / Helm
 **Builds on:** [kernel core](RFC-schooner-kernel-core.md) (domains, scheduling contexts, badges),
@@ -157,7 +158,7 @@ a running one, and it works in four steps.
 
 ### 6.1 What must be proved
 
-Tests cover these on random runs. The proofs belong with the kernel model (KC-2, S0):
+PC-1 and PC-2 are proved for a model, in Capstan's own proof checker. The rest are not yet proved.
 
 | ID | Statement |
 |---|---|
@@ -168,9 +169,23 @@ Tests cover these on random runs. The proofs belong with the kernel model (KC-2,
 | PC-5 | Whatever a program does, every page it can write is not executable, and this holds from its first instruction to its last. |
 | PC-6 | No operation of the kernel turns off DEP or ASLR, for itself or for a program. |
 
-PC-1 needs one invariant: no capability with the right to grant, retype or fill a table works
-anywhere. Every kernel operation then either copies a program's own capability with the same or fewer
-rights, or removes one. PC-5 and PC-6 need the page tables of gate H1.
+**What is proved** (`lib/hol/authority.cap`). A state says who holds which right to which object. Four
+rights are *powers*: to pass capabilities on, to make objects, to fill a capability table, and to
+configure a thread. If the role table gives nobody a power, and every program starts within its role,
+then every program stays within its role after any number of steps, whatever the programs do. If the
+table lets only the motion gate send to the motors, then no other program ever can. The theorems hold for any
+programs, objects and rights, use no axioms beyond the proof checker's three, and are checked again by
+a second, independent checker.
+
+**What connects the proof to the code.** A step in the model may do anything at all once somebody holds
+a power. While nobody does, the model assumes that a program gains only copies of what it already held.
+That assumption about `kernel/helm/objects.cap` is tested, not proved: `kernel/helm/plan_tests.cap`
+checks it after every request of its random runs. Closing that gap is the model of KC-2. The proof also
+covers only who holds a right. That using a right requires holding it is tested
+(`kernel/helm/objects_tests.cap`).
+
+PC-3 rests on `plan_start` returning a running system only after its own check, and is tested. PC-4 is
+tested. PC-5 and PC-6 need the page tables of gate H1.
 
 ### 6.2 Where a vulnerability can still be expressed
 
@@ -204,7 +219,8 @@ robot is refused in rehearsal too.
 | A domain's timing does not depend on another | the same trace with a quiet and a greedy neighbour | caches, buses and other hardware sharing |
 | The gate's rules hold | a case that breaks each rule, and 60 random runs of 1,500 requests, some hostile, half of them with a stop controller (`kernel/robot/motion_gate_tests.cap`) | a proof |
 | Authority only moves as the kernel's rules say | long random runs compared with an independent model after every request (`kernel/helm/objects_tests.cap`) | a proof; address spaces, mappings and faults |
-| An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | PC-1 to PC-6 |
+| An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | PC-3 to PC-6 as proofs |
+| Authority never grows | proved for a model (`lib/hol/authority.cap`), whose assumption is tested on the kernel's code (§6.1) | that the kernel's code always behaves as the model |
 | They work together in kernel mode | `kernel/robot_image.cap` boots in QEMU from a checked plan, after refusing one that links the network to the motors. Its eight programs talk only by kernel messages. The controller keeps its timing while a planner overruns and a network program tries every capability it has. When the controller crashes, the arm stops about 6 ms later, is lowered to rest and loses power (`tests/helm/boot.sh`) | a real clock, a real motor, isolation between the programs |
 
 ## 9. Finishing the microkernel, and what follows
@@ -220,7 +236,7 @@ The kernel boots (gate H0-C) but has no user mode, interrupts or timer. In order
 | RB-5 | The programs of the robot image isolated, with the gate reached only by message | RB-1, RB-2 |
 | RB-6 | Helm on ARM64. Menlo's robot in §3 has an ARM processor | RB-2; ARM64 in the native backend |
 | RB-7 | A motor bus driver (CAN first, then EtherCAT) and a real joint on a bench | RB-5, RB-6 |
-| RB-8 | Proofs: admitted threads meet deadlines; no output breaks the gate's rules; PC-1 to PC-6 (§6.1) | the HOL model of KC-2 |
+| RB-8 | Proofs: admitted threads meet deadlines; no output breaks the gate's rules; the kernel's code is the model of §6.1; PC-3 to PC-6 | the HOL model of KC-2 |
 | RB-9 | Load the kernel at a random address, with no way to turn that off | changes to `compiler/native.cap`, so with RB-2 |
 
 **Two choices in RB-1 differ from the [kernel core RFC](RFC-schooner-kernel-core.md)** and need its

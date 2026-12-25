@@ -7,4 +7,7 @@
 - Schooner for robots: a design draft (`docs/schooner/RFC-schooner-robot.md`), the motion gate that
   guards the motors and lowers a balancing robot when it stops (`kernel/robot/motion_gate.cap`), and an
   image that runs it all in kernel mode in QEMU on a simulated clock and arm. There is still no user
-  mode, timer, isolation or proof.
+  mode, timer or isolation.
+- HOL: `lib/hol/authority.cap` proves, for a model of the kernel, that a system started within its
+  programs' roles stays within them, so only the motion gate can ever reach the motors. Tests check
+  the model's assumption against the kernel's code.
