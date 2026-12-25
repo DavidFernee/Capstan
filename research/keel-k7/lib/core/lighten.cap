@@ -5,7 +5,7 @@
 export struct Coarse { int cell;int slender;int hair;int leaves; }       // cells in the units of the soup; hair, leaves: keep one in so many
 bool piecemeal(int mat){return mat==HAIR||mat==FOLIAGE||mat==LEAVES;}
 int cell_of(Coarse c,int mat){if(mat==LAID||mat==METAL||mat==BRASS||mat==BRAIDED){return c.slender;}return c.cell;}
-export int down_to(int v,int c){int q=v/c;if(v<0&&q*c!=v){q-=1;}return q;}
+export int thinned_to(int v,int c){int q=v/c;if(v<0&&q*c!=v){q-=1;}return q;}
 // What is left, and for each triangle of it, which of the first ones it was.
 export struct Lightened { Soup soup;List<int> was; }
 export Lightened lighten(Soup s,Coarse c){
@@ -13,7 +13,7 @@ export Lightened lighten(Soup s,Coarse c){
     for(int i=0;i<n;i+=1){int o=i*18;int mat=s.t[o+1];int w=m_max(cell_of(c,mat),1);bool whole=piecemeal(mat);
         for(int k=0;k<3;k+=1){
             if(whole){cells.push(-1);continue;}
-            int q=o+3+k*5;int x=down_to(s.t[q],w);int y=down_to(s.t[q+1],w);int z=down_to(s.t[q+2],w);int h=mix_hash(mix_hash(mix_hash(mix_hash(7,x),y),z),w)&(size-1);int found=-1;
+            int q=o+3+k*5;int x=thinned_to(s.t[q],w);int y=thinned_to(s.t[q+1],w);int z=thinned_to(s.t[q+2],w);int h=mix_hash(mix_hash(mix_hash(mix_hash(7,x),y),z),w)&(size-1);int found=-1;
             for(int step=0;step<size&&found<0;step+=1){int e=slot[h];
                 if(e<0){found=key.len()/4;slot[h]=found;key.push(x);key.push(y);key.push(z);key.push(w);for(int j=0;j<4;j+=1){sum.push(0);}}
                 else if(key[e*4]==x&&key[e*4+1]==y&&key[e*4+2]==z&&key[e*4+3]==w){found=e;}else{h=(h+1)&(size-1);}}

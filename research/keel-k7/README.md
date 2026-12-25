@@ -54,7 +54,7 @@ By size, the source is 810 KB of Capstan (which includes the shoreline table), 8
 | `core` | Meshes, bevelled boxes and beams, sawn end grain, lines laid along a path in one piece (`line_along`, three-strand or braided), repeatable noise, carved letters (`Sign`) |
 | `people` | `Person`: a build, a face, hair, clothes and feelings. `random_person()` takes no arguments and makes somebody new, seeded through Seachest because Capstan has no `rand()`; `person_from(n)` always makes the same one. `anatomy`: bones and muscles as one smooth body, which clothes are draped over. `bare`: where the skin is, for any build, for clothes to be laid on. `build`: height, leg and arm length, shoulders, hips, fat, muscle, chest, frame, neck and age, in ranges held to a public survey of 6,068 people. `feeling`: spirits and energy that follow the surroundings over a minute or so, moods that follow the spirits, and passing reactions; `expression`: the muscles of the face. `face`, `hair` (cut, combed, curled, greyed, thinned, and beards), `figure`, and `motion`, which stands, walks and works each person on their own skeleton |
 | `land` | `stones`: armour stone, each its own shape |
-| `ships` | `first_rate` and `first_rate_ends`: a three-decker from a table of breadths, with her bands of paint, ports and guns, decks, hammocks, stern, galleries, head and a full square rig. `hull` (the form), `planking` (separate strakes with staggered butts, transom and deck planks), `rigging`, `fittings`, `bell` |
+| `ships` | `first_rate` and `first_rate_ends`: a three-decker from a table of breadths, with her bands of paint, ports and guns, decks, hammocks, stern, galleries, head and a full square rig. `hull` (the form), `planking` (separate strakes with staggered butts, transom and deck planks), `rigging`, `fittings`, `bell`; `yacht`: keelboats from one line each (see Yachts) |
 | `sails` | Gaff, square and head sails, stowed canvas, reef points, and a reef gathered in the sail's own foot and tied round the canvas, clear of the boom |
 | `buildings`, `plants`, `wildlife` | Towers, apartment towers of five kinds, corrugated sheds, wharves with piles, waling, tyres and ladders, and piers; `works`: containers, lorries, fences, silos, tower cranes, pylons, a building going up; `heritage`: terrace shops, hotels with iron verandahs, a public building in render, the pumping station and the control tower; gums and Norfolk pines; dolphins and an albatross |
 | `physics` | `Rope`, `Hawser`, `Raft`, `Fender`, `Warp`, buoyancy from the hull form, and `Berthing` |
@@ -234,6 +234,8 @@ python3 research/keel-k7/tests/test_reach.py   # no arm does what an arm cannot
 python3 research/keel-k7/tests/test_someone.py # people from words and measurements
 python3 research/keel-k7/tests/test_grown.py   # everybody is a grown adult, and clothed
 python3 research/keel-k7/tests/test_feelings.py # spirits, faces, and the voyage with its memory cleared as a page clears it
+python3 research/keel-k7/tests/test_yachts.py  # every kind of yacht, against its published measurements
+python3 research/keel-k7/tests/test_pulls.py   # each muscle of the face, seen from in front and from the side
 python3 research/keel-k7/tests/test_aloft.py   # one hand for the ship: two of the crew on the ratlines and the topsail yard
 cc -O2 -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o clearance research/keel-k7/tests/clearance.c -lm && ./clearance  # after build_game.sh; tests/moored.c and tests/ladycutler.c the same way
 python3 research/keel-k7/tests/test_people.py  # bones, builds and random_person()
@@ -254,7 +256,10 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures, heads included: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |
 | Joints (`tests/test_reach.py`) | However far they are asked to reach, shoulders and elbows stay inside what a healthy adult's can do |
 | Clothes (`tests/test_covered.py`) | No skin in front of the cloth over it, for every guest, on the dance floor |
-| Aloft (`tests/test_aloft.py`) | On the ratlines a hand and a foot are fast at every moment; no leg is asked to be longer than it is; nobody is on the topsail yard while it is hoisted or lowered |
+| Yachts (`tests/test_yachts.py`) | Seven classes within 2% of their published length and beam and 6% of their draught; boats of 56 odd lengths and beams all whole; one tack the mirror of the other. |
+| The boats out sailing (`tests/regatta.c`) | Through the whole voyage, at least 67 m from *Enterprize*, 77 m from anyone else under way, 36 m from a beacon and 436 m from each other. |
+| Pulls (`tests/test_pulls.py`) | Each of the thirteen muscles changes over 100 square millimetres of a face, where it should; lifted or grieving, the middle of the brow moves too; brows leave the mouth alone, and the mouth the brows. |
+| Aloft (`tests/test_aloft.py`) | On the ratlines three of hands and feet are fast at every moment. Against the ropes as drawn, bent by whoever is on them, a hand that holds is within 6 mm of its shroud and a boot within 14 mm of its ratline. No leg is longer than it is, one hand at least is on something between rail and yard, and nobody is on the topsail yard while it moves |
 | Who may be made (`tests/test_grown.py`) | Nobody under eighteen from 941 ages asked for; the compiler refuses three ways round it; the figure for looking at anatomy is covered |
 | People by measurement (`tests/test_someone.py`) | Within 2 cm and 1.5 kg of what was asked for, or refused |
 | Capstan-only drawing (`tests/test_gpu.py`) | Shader text identical in the native and C builds; floats right to 1 part in 2 million; bones at rest leave a person unmoved; one frame drawn twice the same to the byte (skipped without `virgl_test_server`) |
@@ -334,3 +339,57 @@ K7 takes longer per frame here because it does much more shading. The saving is 
 2. Replace the generated shoreline and towers with open survey data.
 3. Make *Alma Doepel* sailable.
 4. Move pack validation from C to Capstan.
+
+## Hands, ropes and hair
+
+- **Hands that hold** (`lib/people/skin`, `Grasp`). A hand is told which rope, how thick, and which way it runs. The wrist turns to it, the fingers wind round it and the thumb closes over. A hand whose arm did not reach stays open.
+- **Ropes that give** (`lib/ships/touch`). A ratline hangs in an arc and is pulled into a V by a boot; it draws its shrouds in, and shivers when the boot has gone. A hand draws a shroud aside; the foot rope sags where somebody stands. The shader bends what is drawn by the same rule, so hands and feet stay on it. How far each gives is worked out from loads and tensions that are judged, not measured aboard. No rope is simulated from moment to moment.
+- **Hair from Keel's hair library** (`capstan/groomed.cap`, `tools/groomed.sh`). With `research/keel-hair` (#1279) and `research/keel-cloth` (#1225) in the tree, six of the crew have their hair grown there, as elastic rods in its named cuts, and drawn here as fine ribbons. Without them, and in the tests, `people/hair` is used. Both need `back:` added where they copy somebody's `Clothes`.
+
+## Skin and brows
+
+How red, brown or pale each part of a face is follows from how much blood and melanin lie there. `flesh()` in `shaders/mesh.frag` works out what light
+comes back from both, with published figures (Jacques 2013 for scattering, Prahl's table for haemoglobin, Jensen and others 2001 for what comes out).
+A person's own melanin is found from the colour of their skin, so one rule serves every skin: lips are thin skin over a great deal of blood, the nose,
+cheeks, lids and knuckles have a little more than the rest, and the brow has less. #1225 does the same for its renderer in Capstan. How much blood lies
+where is judged by eye, and nothing here is medical.
+
+Lifting the brows used to move their ends and leave the skin between them still, as #1223 found of its own heads. Frontalis is one sheet, so the lift now
+carries the whole of the lower forehead. Grief raises the inner ends of the brows and lets the outer ends droop. The hollow under the cheekbone and the
+groove above the lip are shallower, nostrils are dark inside, and the red of the lips reaches the corners of the mouth.
+
+## Yachts
+
+`lib/ships/yacht.cap` draws a sailing yacht from one line:
+
+```c
+keelboat(ADAMS_10).painted(0x1C2B45).draw(s, place, heading);     // at her berth, sails stowed
+keelboat(SYDNEY_38).sailing(1, 12).heeled(18).draw(s, place, heading);
+yacht_new(9000, 3000).draw(s, place, heading);                     // your own: length and beam in mm, the rest in proportion
+```
+
+What can be said of a boat reads as words that follow one another: `painted`, `striped`, `covered_in`, `sailing`, `flying`, `on_the_hard`; and, for
+someone designing one, `lines`, `ends`, `shape`, `cabin`, `cockpit`, `sails`, `keeled`, `fitted`. `club_boat(n)` gives one of a club's fleet, the same
+for the same number. `draw_berthed` and `draw_far` draw the same boat with about 60% and 20% of the triangles.
+
+| Kind | Length, beam, draught (m) | From |
+|---|---|---|
+| 2.4mR, one person, sailed on equal terms by people with and without disabilities | 4.16, 0.81, 1.0 | class association |
+| Flying Fifteen | 6.10, 1.54, 0.76 | not looked up again |
+| Etchells | 9.30, 2.13, 1.37 | keelindex.com |
+| Adams 10 | 10.06, 2.64, 1.8 | listings and class pages |
+| Sydney 38 | 11.74, 3.75, 2.65 | Wikipedia; its sail plan too |
+| 34 ft cruiser | 10.40, 3.45, 1.85 | no one design |
+| 12 Metre of 1983, with a winged keel | 19.21, 3.64, 2.72 | *Australia II*'s figures, Wikipedia |
+| America's Cup foiler, to the AC75 rule | 20.7, 5.0, up to 5.0; mast 26.5 | class rule, by way of Sail-World and Wikipedia |
+
+Between those figures the shapes are by eye. They are not the builders' lines, and carry no makers', teams' or sponsors' marks. A foiler has a mainsail
+of two skins, a wing mast, and two arms, the one to leeward down.
+
+The Royal Yacht Club of Victoria's arms, the marinas round it, its hardstand, the moorings and Docklands are berthed with these; which boat lies where is
+invented. The yearbooks name the Adams 10 and the Sydney 38 among the boats raced there, and the club's by-laws the 2.4mR and the Flying Fifteen. The Cup
+boat and a 2.4mR are out sailing in Hobsons Bay (`capstan/regatta.cap`). The Cup boat does 25 knots, gentle for her; no regard is had to speed limits in
+the bay. Neither throws spray or leaves a wake yet.
+
+Flags ashore and on ships at their berths all fly from the voyage's northerly. *Castlemaine* wears the Red Ensign aft, the Australian flag forward, and
+from her yard the signal U W: I wish you a pleasant voyage. Which flags she really wears was not looked up.

@@ -30,6 +30,7 @@ typedef struct{float vp[16],svp[16],svp2[16],eye[4],fwd[4],right[4],up[4],sun[4]
 typedef struct{int used,lost,tier,phone,present,profile,sw,sh;uint32_t epoch;
     GLuint prog[P_N],ubo,noise,sky,skyfb,shadow,shadowfb,shadow2,shadow2fb,od,os,ofb[4],gvao,gvbo,gibo,evao;int gcount;
     int skyw,skyh,shadown;int32_t skykey[12];int skyvalid;
+    float press[K7_MAX_PRESS*3][4];int npress;
     float app[3],farkey[19];uint32_t farage;int32_t wavekey[2];float wave[4][NW][4];float omega[4][NW];int wavevalid;
     uint64_t base;}k7dev;
 static k7dev D;static k7_stats S;static char err[1024];
@@ -245,9 +246,9 @@ static int visible(const float*vp,const float*m,const k7_mesh*b){int o[5]={0,0,0
         for(int r=0;r<4;r++)q[r]=m[r]*p[0]+m[4+r]*p[1]+m[8+r]*p[2]+m[12+r];for(int r=0;r<4;r++)c[r]=vp[r]*q[0]+vp[4+r]*q[1]+vp[8+r]*q[2]+vp[12+r];
         float w=c[3]*1.02f+1;o[0]+=c[0]>w;o[1]+=c[0]<-w;o[2]+=c[1]>w;o[3]+=c[1]<-w;o[4]+=c[3]<-1;}
     for(int i=0;i<5;i++)if(o[i]==8)return 0;return 1;}
-typedef struct{slot_t*p;float m[16];uint32_t sway;const float*bone,*pull;float drop[4],gaff[3];}inst;
+typedef struct{slot_t*p;float m[16];uint32_t sway;const float*bone,*pull;float drop[4],gaff[3];int aboard;}inst;
 /* ---- living things: numbers from Capstan, in the shape the shader wants ---- */
-static void bend(const k7_pose*p,float*out,float*pull){for(int i=0;i<K7_BONES;i++)for(int c=0;c<4;c++){for(int r=0;r<3;r++)out[i*16+c*4+r]=p->bone[i][r][c]*(c<3?1.f/16384.f:.001f);out[i*16+c*4+3]=c==3;}for(int i=0;i<K7_MUSCLES;i++)pull[i]=p->muscle[i]*(.001f/1024.f);for(int i=0;i<K7_FACE;i++)pull[K7_MUSCLES+i]=p->face[i]*(1.f/1024.f);}
+static void bend(const k7_pose*p,float*out,float*pull){for(int i=0;i<K7_BONES+K7_HANDS;i++)for(int c=0;c<4;c++){for(int r=0;r<3;r++)out[i*16+c*4+r]=(i<K7_BONES?p->bone[i]:p->hand[i-K7_BONES])[r][c]*(c<3?1.f/16384.f:.001f);out[i*16+c*4+3]=c==3;}for(int i=0;i<K7_MUSCLES;i++)pull[i]=p->muscle[i]*(.001f/1024.f);for(int i=0;i<K7_FACE;i++)pull[K7_MUSCLES+i]=p->face[i]*(1.f/1024.f);for(int i=0;i<K7_HANDS;i++)pull[K7_MUSCLES+K7_FACE+i]=p->closed[i]*(1.f/1024.f);}
 enum{ALL,SOLID,CUT};
 /* The first picture can be drawn a part at a time, so that a small device is never handed all of it at once: upto says where to stop. */
 static int upto=99,skyat=0;
@@ -273,17 +274,17 @@ static int pick(const k7_pack*k,uint32_t*at,const inst*in,const sight*w){
 static uint64_t charge(const inst*in,uint32_t n,const sight*w){uint64_t sum=0;for(uint32_t i=0;i<n;i++){const k7_pack*k=&in[i].p->pk;for(uint32_t j=0;j<k->nmesh;j++){int g=pick(k,&j,&in[i],w);sum+=k->mesh[g].ni/3;}}return sum;}
 /* Somebody out of the picture is out of it whatever they are doing. */
 static int about(const float*vp,const float*m){k7_mesh b={0};for(int a=0;a<3;a++){b.lo[a]=a==1?-600:-1500;b.hi[a]=a==1?2600:1500;}return visible(vp,m,&b);}
-enum{L_PASS,L_MODEL,L_LUFF,L_SPAN,L_SKIN,L_BONE,L_PULL,L_FACE,L_DROP,L_GAFF,L_APP,L_N};
+enum{L_PASS,L_MODEL,L_LUFF,L_SPAN,L_SKIN,L_BONE,L_PULL,L_FACE,L_DROP,L_GAFF,L_APP,L_PRESS,L_PRESSED,L_N};
 static GLint where_[P_N][L_N]; /* asked once: in a browser each question may wait for an answer */
-static void ask_where(int k){static const char*const n[L_N]={"uPass","uModel","uLuff","uSpan","uSkin","uBone","uPull","uFace","uDrop","uGaff","uApp"};for(int i=0;i<L_N;i++)where_[k][i]=D.prog[k]?U(D.prog[k],n[i]):-1;}
+static void ask_where(int k){static const char*const n[L_N]={"uPass","uModel","uLuff","uSpan","uSkin","uBone","uPull","uFace","uDrop","uGaff","uApp","uPress","uPressed"};for(int i=0;i<L_N;i++)where_[k][i]=D.prog[k]?U(D.prog[k],n[i]):-1;}
 static void draw_all(int which,int part,inst*in,uint32_t n,int pass,const float*vp,const sight*w,k7_timing*t){
-    const GLint*l=where_[which];glUseProgram(D.prog[which]);glUniform1i(l[L_PASS],pass);glUniform3fv(l[L_APP],1,D.app);
+    const GLint*l=where_[which];glUseProgram(D.prog[which]);glUniform1i(l[L_PASS],pass);glUniform3fv(l[L_APP],1,D.app);if(D.npress)glUniform4fv(l[L_PRESS],D.npress*3,D.press[0]);
     for(uint32_t i=0;i<n;i++){if(in[i].sway==7||(only&&(in[i].bone!=NULL)!=(only==2)))continue;int sp=in[i].sway>=K7_SPAN,set=0;k7_pack*k=&in[i].p->pk;
         if(in[i].bone&&!about(vp,in[i].m)){t->culled+=k->nmesh;continue;}
         for(uint32_t j=0;j<k->nmesh;j++){int g=pick(k,&j,&in[i],w);if(g<0){t->culled++;continue;}uint32_t so=in[i].p->solid[g],from=part==CUT?so:0,many=(part==SOLID?so:k->mesh[g].ni)-from;if(!many)continue;
             if(!sp&&!in[i].bone&&!visible(vp,in[i].m,&k->mesh[g])){t->culled++;continue;}
-            if(!set){set=1;glUniformMatrix4fv(l[L_MODEL],1,0,in[i].m);glUniform4fv(l[L_DROP],1,in[i].drop);glUniform3fv(l[L_GAFF],1,in[i].gaff);glUniform1i(l[L_SKIN],in[i].bone!=NULL);if(in[i].bone){glUniformMatrix4fv(l[L_BONE],K7_BONES,0,in[i].bone);glUniform1fv(l[L_PULL],K7_MUSCLES,in[i].pull);glUniform1fv(l[L_FACE],K7_FACE,in[i].pull+K7_MUSCLES);}
-                glUniform1f(l[L_LUFF],in[i].sway==2?1.f:0.f);glUniform1f(l[L_SPAN],sp?(in[i].sway-K7_SPAN)*.001f:-1.f);}
+            if(!set){set=1;glUniformMatrix4fv(l[L_MODEL],1,0,in[i].m);glUniform4fv(l[L_DROP],1,in[i].drop);glUniform3fv(l[L_GAFF],1,in[i].gaff);glUniform1i(l[L_SKIN],in[i].bone!=NULL);if(in[i].bone){glUniformMatrix4fv(l[L_BONE],K7_BONES+K7_HANDS,0,in[i].bone);glUniform1fv(l[L_PULL],K7_MUSCLES,in[i].pull);glUniform1fv(l[L_FACE],K7_FACE+K7_HANDS,in[i].pull+K7_MUSCLES);}
+                glUniform1i(l[L_PRESSED],in[i].aboard?D.npress:0);glUniform1f(l[L_LUFF],in[i].sway==2?1.f:0.f);glUniform1f(l[L_SPAN],sp?(in[i].sway-K7_SPAN)*.001f:-1.f);}
             glBindVertexArray(in[i].p->vao[g]);glDrawElements(GL_TRIANGLES,(GLsizei)many,GL_UNSIGNED_SHORT,(void*)((uintptr_t)k->mesh[g].ioff+from*2ul));t->draws++;t->tris+=many/3;}}
 }
 /* Smoke and spouts, over everything and behind whatever stands before them: soft squares turned to the eye, each a ball of drifting density. */
@@ -301,8 +302,9 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     slot_t*t=find(s,f->target,K_TARGET);if(!t)return K7_E_HANDLE;
     /* Every handle and the whole work charge are settled before the first GL call. */
     inst in[K7_MAX_DRAW];const int32_t*v=f->view;float time=f->time_ms*.001f;
-    float calm=fminf(1.f,v[11]/560.f);static float bones[K7_MAX_POSE][K7_BONES*16],pulls[K7_MAX_POSE][K7_MUSCLES+K7_FACE];for(uint32_t i=0;i<f->npose;i++)bend(&f->pose[i],bones[i],pulls[i]);
-    for(uint32_t i=f->ndraw;i-->0;){const k7_draw*d=&f->draw[i];if(!(in[i].p=find(s,d->pack,K_PACK)))return K7_E_HANDLE;uint32_t kind=d->sway&0xFFFFu,po=d->sway>>16;in[i].sway=kind;in[i].bone=NULL;memset(in[i].drop,0,sizeof in[i].drop);memset(in[i].gaff,0,sizeof in[i].gaff);if(po){in[i].bone=bones[po-1];in[i].pull=pulls[po-1];}
+    D.npress=(int)f->npress;for(int i=0;i<D.npress;i++)for(int k=0;k<12;k++)D.press[i*3+k/4][k%4]=k==11?(float)f->press[i][k]:f->press[i][k]*(k>=4&&k<7?1.f/16384.f:.001f);
+    float calm=fminf(1.f,v[11]/560.f);static float bones[K7_MAX_POSE][(K7_BONES+K7_HANDS)*16],pulls[K7_MAX_POSE][K7_MUSCLES+K7_FACE+K7_HANDS];for(uint32_t i=0;i<f->npose;i++)bend(&f->pose[i],bones[i],pulls[i]);
+    for(uint32_t i=f->ndraw;i-->0;){const k7_draw*d=&f->draw[i];if(!(in[i].p=find(s,d->pack,K_PACK)))return K7_E_HANDLE;uint32_t kind=d->sway&0xFFFFu,po=d->sway>>16;in[i].sway=kind;in[i].aboard=kind==3&&!d->x&&!d->y&&!d->z&&!d->heading;in[i].bone=NULL;memset(in[i].drop,0,sizeof in[i].drop);memset(in[i].gaff,0,sizeof in[i].gaff);if(po){in[i].bone=bones[po-1];in[i].pull=pulls[po-1];}
         if(kind==5){if(i==f->ndraw-1)return K7_E_ARG;{float g=d->y*.001f*PI/180,u=d->x*.001f,cg=cosf(g),sg=sinf(g);float t[16]={cg,0,sg,0, 0,1,0,0, -sg,0,cg,0, u-u*cg,0,-u*sg,1};mul(in[i].m,in[f->ndraw-1].m,t);}in[i].drop[0]=d->pitch*.001f;if(d->z){in[i].gaff[0]=(d->z&1023)*.001f;in[i].gaff[1]=(d->z>>10)*.001f;in[i].gaff[2]=d->x*.001f;}in[i].drop[1]=(d->roll/200)*.1f;in[i].drop[2]=(d->roll%200)*.1f;in[i].drop[3]=d->heading*.001f;in[i].sway=1;continue;}
         if(kind==6){if(i==f->ndraw-1)return K7_E_ARG;in[i].sway=K7_SPAN;}
         if(kind==6||kind>=K7_SPAN){ /* basis: x along the line at its full length, y and z square to it */
