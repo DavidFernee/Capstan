@@ -7,7 +7,10 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   file. Nothing of the medical body comes with it.
 - **The dancer** is a `research/keel-athletes` person with a body and a face made from numbers. She is an invented adult and nobody's
   likeness, neither Anna Pavlova's nor any other dancer's. The close top and shorts everybody wears stay on under the costume.
-- **The costume** is a stand-in of our own, in the manner of about 1905 to 1910. The fashion library will design the finished one.
+- **The costume** is Keel's own, in the manner of about 1905 to 1910, to a design written by the fashion library: an ivory bodice in ten
+  panels with piping and two rows of small feathers at its edge, a skirt of net and feathers, and a feathered band over the crown.
+- **Her face** acts (`lib/acting.cap`, `lib/moods.cap`): lids, brows, mouth and jaw move, her eyes rest on her hands, the floor or the house
+  and shift between them with a blink, and she breathes. All of it is worked out from the movement file.
 - **The theatre** is the Regent in Melbourne as it was in 1929, before the fire of 1945, from `research/keel-twin` (`theatre_export`).
   It is read from tables beside the program. They are 44 MB and are not kept here. Without them the stage stands by itself.
 
@@ -19,7 +22,8 @@ that holds the movement as `dance.txt`, and the theatre's `regent-*.csv` if you 
     film FROM TO EVERY SAMPLES WIDE COARSE SHOT FACE        for example: film 0 4336 2 10 640 1500 0 12
 
 It writes one picture for each moment, 25 to the second. The dancer takes two minutes to make the first time. She is then kept in
-`kept-dancer.txt`, which takes about ten seconds to read; delete it when the code that makes her changes.
+`kept-dancer.txt` and `kept-dancer-2.txt`, which take about fifteen seconds to read; delete them when the code that makes her changes.
+`draft.sh faces` draws her face near, doing one thing after another.
 
 ## The movement file
 
@@ -28,27 +32,30 @@ are bent to reach it from the hips. A knee that is on the floor sets the height 
 
 ## What is measured
 
-`check.sh` measures two pieces of the dance in `sample/`. Run over the whole 173.5 seconds, the same program found (25 December 2026):
+`check.sh` measures two pieces of the dance in `sample/`. Run over the whole 173.5 seconds, the same program found (26 December 2026):
 
 | What | Found | Allowed |
 |---|---|---|
 | A foot that stays down, how far it slides between pictures | 0.1 mm | 3 mm |
 | A foot that is down, how far from its mark | 0.4 mm | 8 mm |
-| Lowest knee or toe, under the floor | 11.5 mm | 15 mm |
+| Lowest knee or toe, under the floor | 1.7 mm | 3 mm |
 | The skirt's nearest to a leg or an arm | 9 mm outside | 0 |
+| Her eyes, how far from straight ahead | 28 degrees | 28 degrees |
+| Pictures in which her eyes are at rest | 91 of 100 | over 50 |
+| Her lids and breath at the end | shut, none | shut, none |
 
 The skirt is measured against the bars it is kept off, which stand for her limbs and are a little stouter, and not against her skin. The
 hands against the bodice, the feathers, and one limb against another are not measured.
 
 ## What is set by eye
 
-The skirt's stiffness, every colour, how rough and shiny each stuff is, the lamps, the haze and the camera.
+The skirt's stiffness, how much she feels and when, how long she looks at anything, how deep she breathes, every colour, how rough and shiny each stuff is, the lamps, the haze and the camera.
 
 ## What is not right yet
 
-- The feathers at her ears look stuck on, and her hairline is ragged.
-- The toe of a foot sliding back into the kneel dips up to 11.5 mm into the floor.
-- Skin in half shadow is grainy when few samples are taken.
+- Her skin folds sharply at the top of the shoulders when both arms are raised, and is a little grainy in half shadow.
+- Her hair meets her forehead too abruptly, and her lashes are thin.
 - The house shows a grain of bright dots, for its lamps are taken in groups.
-- Her face does not act, her eyes do not follow anything, and she does not breathe.
+- What her eyes do is a rule of ours and nobody's study of a dancer. The hands are not kept off her face or each other.
+- The seams of the bodice do not end in points, and it has no hooks or straps; the skin-coloured top beneath shows above its edge.
 - It is not photorealistic.
