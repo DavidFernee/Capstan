@@ -23,13 +23,14 @@ The game opens on the wall of a cell and pauses on a wet map: both are `examples
 | `camp.cap` | Camp Freedom: walls, floors, doors, what stops a shot, and the way round it all |
 | `men.cap` | Everybody on foot: walking, seeing, hearing, shooting |
 | `mission.cap` | The seven steps of mission one, what is said, and starting again |
-| `cast.cap`, `figures.cap` | Who they are, on Keel's own people, and how they stand and hold things |
+| `cast.cap`, `figures.cap` | How everybody is built, and how they stand and hold things |
+| `people.cap`, `kit.cap` | Everybody made once from Keel's athletes (`research/keel-athletes`): body, face, hair, hands and cloth, laid out for a game, and what they wear over it |
 | `props.cap` | Outside shapes of three weapons and two doors |
 | `game.cap` | The game, as `research/keel-live` asks for it |
 | `heard.cap`, `noise.js` | What makes a noise, when and where; and how loud, from which side and how late it arrives |
-| `sounds.cap` | Every sound, worked out once from what makes it: raindrops by size, plates, bubbles, broken air, a crooked lightning channel |
+| `sounds.cap` | Every sound, worked out once from what makes it: raindrops by size, plates, bubbles, broken air, a crooked lightning channel; boots, thunder and a room's echo come from `research/keel-physics` |
 | `page.html` | The words round the picture, and which key does what |
-| `programs/` | The checks, and the program that draws the Bushmaster and the people once |
+| `programs/` | The checks, and the programs that draw the Bushmaster and the people once |
 
 ![The control tower at Camp Freedom, in the rain](images/tower.jpg)
 

@@ -11,7 +11,7 @@ export const int CAST_=9;
 // Bones as the page has them: 0 hips, 1 chest, 2 head, upper arm and forearm of the left 3 4 and right 5 6, thigh shin foot 7 8 9 and 10 11 12; then half way: 13 the waist,
 // 14 the neck, and by sides shoulders 15 16, elbows 17 18, hips 19 20, knees 21 22, ankles 23 24.
 export const int PAGE_BONES=25;
-const int IS_CLOTH=12;const int IS_SKIN=13;const int IS_CAMO=19;const int IS_HAIR=20;const int IS_EYE=21;const int IS_BOOT=17;
+const int IS_CLOTH=12;const int IS_SKIN=13;const int IS_CAMO=19;const int IS_HAIR=20;const int IS_EYE=21;const int IS_BOOT=22;
 export struct Role_ { int who;bool she;int tall;int kg;int age;int fit;int melanin;int place;int cut;int hair;int eyes;int shirt;int trousers;int boot;int web;int seed; }
 export Role_ role_(int i){
     Role_ p=new Role_{who:i,she:false,tall:1810,kg:86,age:35,fit:760,melanin:215,place:EUROPE_NORTH,cut:CROP,hair:0x3A2A20,eyes:0x5E7A82,shirt:0x59604A,trousers:0x5E5C46,boot:0x4A3826,web:0x3E3D2E,seed:41};
@@ -93,21 +93,26 @@ Drawn_ drawn_together_(){return new Drawn_{sum:new List<int>(),w:new List<int>()
 int square_(int v,int g){return near_unit_(v,g*8);}
 // How fine a square, quarters of a millimetre. how: 0 close to, 1 far off, 2 your own arms.
 int grid_(int how,int matter,int piece,P3 p,int face){int y=p.y/PER_MM;int x=p.x/PER_MM;bool hand=matter==OF_SKIN&&piece!=face&&y<960;
-    if(how==2){if(hand){return 13;}return 40;}if(how==1){if(piece==face){return 60;}if(hand){return 70;}return 150;}
+    if(how==2){if(hand){return 15;}return 48;}if(how==1){if(piece==face){return 60;}if(hand){return 70;}return 150;}
     if(matter==OF_EYEBALL){return 6;}if(piece==face){if(x< -45&&y>1500){return 12;}return 30;}if(hand){return 20;}if(matter==OF_SKIN){return 36;}if(matter==OF_RUBBER||matter==OF_PLAIN){return 44;}if(matter==OF_TOOTH){return 10;}return 62;}
 // Skin that is well inside a sleeve, a trouser leg or a shirt is never seen, and is left out.
 bool hidden_(P3 p){int y=p.y/PER_MM;int z=m_abs(p.z)/PER_MM;return !(z>200&&y<985)&&!(z<150&&y>1395);}
 bool on_arm_(List<int> w,int o){return w[o+3]+w[o+4]+w[o+5]+w[o+6]+w[o+17]+w[o+18]>700;}
+// Cloth goes over from one bone to the next little by little: each corner takes some of what its neighbours follow, a few times over, so that no seam at an armpit or a hem tears.
+List<int> cloth_eased_(List<int> w,List<int> tri,int n){for(int turn=0;turn<7;turn+=1){List<int> o=new List<int>(n*PAGE_BONES,0);List<int> many=new List<int>(n,0);
+        for(int t=0;t<tri.len();t+=3){for(int e=0;e<3;e+=1){int a=tri[t+e];int b=tri[t+(e+1)%3];many[a]=many[a]+1;many[b]=many[b]+1;for(int k=0;k<PAGE_BONES;k+=1){int u=w[a*PAGE_BONES+k];int v=w[b*PAGE_BONES+k];if(u>0){o[b*PAGE_BONES+k]=o[b*PAGE_BONES+k]+u;}if(v>0){o[a*PAGE_BONES+k]=o[a*PAGE_BONES+k]+v;}}}}
+        for(int i=0;i<n;i+=1){int sum=0;int most=0;for(int k=0;k<PAGE_BONES;k+=1){int q=i*PAGE_BONES+k;int v=w[q];if(many[i]>0){v=(v+o[q]/many[i])/2;}w[q]=v;sum+=v;if(v>w[i*PAGE_BONES+most]){most=k;}}w[i*PAGE_BONES+most]=w[i*PAGE_BONES+most]+1024-sum;}}return w;}
 // The whole of somebody but what they carry.
 export Pack bodied(Laid_ q,int how){Drawn_ d=drawn_together_();Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};int face=-1;int hairs=0;bool camo=q.who.who<5;
     for(int i=0;i<q.w.l.len();i+=1){Borne_ e=q.w.l[i];Carved f=e.f;int n=f.pos.len()/3;if(n==0||f.parts.len()==0){continue;}int matter=f.parts[0].matter;Carved c=e.carried(q.moves);if(matter==OF_SKIN&&face<0){face=i;}if(matter==OF_SOCK){continue;}
         List<int> w=new List<int>(n*PAGE_BONES,0);for(int v=0;v<n;v+=1){for(int j=0;j<4;j+=1){if(e.share[v*4+j]>0){shared_out_(w,v*PAGE_BONES,e.bone[v*4+j],e.share[v*4+j]);}}}
+        if(matter==OF_CLOTH){w=cloth_eased_(w,f.tri,n);}
         if(matter==OF_HAIR){hairs+=1;if(how==0){strands_(q,d,f,c,w,hairs==1&&q.a.cut!=SHAVED);}continue;}
         List<int> to=new List<int>(n,-1);List<int> kind=new List<int>(n,0);for(int t=0;t<f.of_.len();t+=1){for(int j=0;j<3;j+=1){kind[f.tri[t*3+j]]=f.of_[t];}}
         for(int v=0;v<n;v+=1){int o=v*3;if(how==2&&(piece_is_head_(i,face)||!on_arm_(w,v*PAGE_BONES))){continue;}P3 p=q.settle(turned_(p3(c.pos[o],c.pos[o+1],c.pos[o+2])),w,v*PAGE_BONES);if((matter==OF_SKIN&&i!=face&&hidden_(p))||(matter==OF_CLOTH&&p.y>1458*PER_MM&&m_abs(p.z)<82*PER_MM)){continue;}P3 m=turned_(p3(c.nor[o],c.nor[o+1],c.nor[o+2]));Stock_ s=f.parts[kind[v]];
             seen_as(q.paints,k,s,f.grain[o],f.grain[o+1],f.grain[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],40,true);int stuff=IS_CLOTH;if(matter==OF_CLOTH&&camo){stuff=IS_CAMO;}if(matter==OF_SKIN){stuff=IS_SKIN;}if(matter==OF_EYEBALL||matter==OF_TOOTH){stuff=IS_EYE;}if(matter==OF_RUBBER||matter==OF_PLAIN){stuff=IS_BOOT;}
             // A shirt under the shirt, as high as the root of the neck and lower in front; and no pale laces.
-            int own=i;int red=q.light(k.r);int green=q.light(k.g);int blue=q.light(k.b);if(matter==OF_SKIN&&i!=face&&p.y>1200*PER_MM&&p.y<1446*PER_MM+p.x/4){own=i+50;stuff=IS_CLOTH;red=46;green=48;blue=40;}if(stuff==IS_BOOT&&red>150){red=62;green=54;blue=44;}
+            int own=i;int red=q.light(k.r);int green=q.light(k.g);int blue=q.light(k.b);if(matter==OF_SKIN&&p.y>1200*PER_MM&&p.y<1455*PER_MM+p.x/3){own=i+50;stuff=IS_CLOTH;red=46;green=48;blue=40;}if(stuff==IS_BOOT&&red>150){red=62;green=54;blue=44;}
             int g=grid_(how,matter,i,p,face);int x=d.corner(own,square_(p.x,g),square_(p.y,g),square_(p.z,g),stuff);to[v]=x;d.add(x,p,m,red,green,blue,w,v*PAGE_BONES);}
         for(int t=0;t<f.tri.len();t+=3){int a=to[f.tri[t]];int b=to[f.tri[t+1]];int c2=to[f.tri[t+2]];if(a>=0&&b>=0&&c2>=0){d.face(a,b,c2);}}
         if(i==face&&how!=2){worn_on_head_(q,d,f,c,w,how);}}

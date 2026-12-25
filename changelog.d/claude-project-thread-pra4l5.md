@@ -18,3 +18,6 @@
 - Keel, research: the outback game opens on its menu in about 3 seconds on a simulated phone connection, and loads the rest behind it. The Bushmaster's
   wheels stand up (they had been drawn lying flat), and its people wear patterned cloth, belts, pockets and boots.
 - Keel, research: in the outback game whoever falls turns as he goes to where he can lie clear of walls and of others on the ground, and its check looks.
+- Keel, research: everybody in the outback game is made from Keel's new people (`research/keel-athletes`), with their faces, hands, hair and creased
+  clothes, and bends at joints that keep their thickness. Footsteps, stairs, mud, thunder and the tin roof were corrected against real recordings by the
+  physics work, none of which are in the game, and rooms answer.

@@ -31,13 +31,13 @@ A `struct Game` and these functions. Every length is whole: places are in 1/16 m
 **A frame**, in order: how many views, then 13 numbers each (eye; right, up and forward; focal length in thousandths of half the picture's height); how
 many things that move, then 14 each (shape, place, three axes, colour); how many puffs of dust or spray, then 5 each (place, size, colour with how thick in
 the top eight bits); and, if the game wants them, how many flat triangles of plain colour, then 11 each (which views, one bit each; colour as for puffs;
-three places); how many people, then 158 each (shape, colour, then for each of thirteen bones its place in 1/16 mm and three axes); how many lamps, then 5
+three places); how many people, then 302 each (shape, colour, then for each of twenty-five bones its place in 1/16 mm and three axes; the last twelve lie at joints and turn half as far); how many lamps, then 5
 each (place, reach in mm, colour). Bits 24 and 25 of a thing's or person's colour hide it from the first or second player, 26 takes away its shadow and
 27 draws it in front of everything, for what is in the hand. The page draws between the last two frames, so motion is smooth at any rate.
 
 **A shape**: 0, or 1 for a square of ground; where it starts; how many 1/16 mm to a unit; corners along a side, for ground; corners; triangles; then eight
 numbers a corner (place, direction in 1/16384, colour, stuff) and three a triangle. Stuffs: 0 dull, 1 earth, 2 leaf, 3 coat, 4 pane, 5 steel, 6 water,
-7 rubber, 8 ribbed sheet, 9 indoors, 10 glows, 11 tarmac, 12 cloth, 13 skin, 14 wood, 15 to 18 see `live.js`, 19 cloth with a printed pattern. Squares of ground come first, row by row, and send no triangles.
+7 rubber, 8 ribbed sheet, 9 indoors, 10 glows, 11 tarmac, 12 cloth, 13 skin, 14 wood, 15 to 18 see `live.js`, 19 cloth with a printed pattern, 20 hair, 21 eyes, 22 leather and rubber. Squares of ground come first, row by row, and send no triangles.
 
 **Weather**: `sun`, `sunlight`, `cover`, `storm`, `dust`, `under`, `gap`, `lift` and `strength` paint the sky (`light.js`); `exposure`, `contrast`, `glow` and `warm` set the finish; `rain`, `wind`, `wetair` and `flash` the storm. All are changed with `live.weather`; `dry(player)` tells the page who is under a roof. `plain: true` asks for smaller pictures, for phones.
 

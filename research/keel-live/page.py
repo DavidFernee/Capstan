@@ -23,7 +23,7 @@ def packed(some):
     return struct.pack('<I', len(head)) + head + b''.join(data)
 
 
-BIG = 300_000
+BIG = 600_000
 parts = {'game.wasm': read(wasm), 'models.json': packed([r for r in rows if len(r[4]) < BIG]), 'more.json': packed([r for r in rows if len(r[4]) >= BIG])}
 for more in sys.argv[6:]:
     if more.startswith('beside='): continue
