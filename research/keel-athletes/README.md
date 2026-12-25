@@ -38,6 +38,7 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 | `lib/clay` | One continuous surface melted together from bars, with groups that melt only at the joint they share, so a hand on a hip does not weld |
 | `lib/flesh` | About 200 muscles, bones and pads of fat, joints crossed where they cross them; fingers that close until they touch what is held |
 | `lib/putty`, `lib/visage`, `lib/head` | The face: skull, flesh, lids, lips, ears and folds, moved by muscles and worn by years. `head` draws its measures by number and sets it on the neck |
+| `lib/thews`, `lib/neck` | The 26 muscles of a neck and which way each turns it; a head that only they can move, and somebody minding where it looks |
 | `lib/tape` | A tailor's tape, for holding a body against published girths |
 | `lib/felt`, `lib/tailor`, `lib/shod` | Clothes cut round the body in a fitting room, then carried on it into the pose by extended position-based dynamics; shoes and socks |
 | `lib/tresses`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
@@ -52,6 +53,24 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 - **It stops.** A head asked to go further than 58 degrees down, 59 back, 42 to a side or 71 round goes that far and no further.
 - **Its muscles hold on to bones.** Sternomastoid runs from behind the ear to breastbone and collarbone, splenius from the skull to between the blades, and trapezius from the neck to the point of the shoulder. The first two thicken as they shorten. The shoulders stay where they are when the head moves.
 - **The head stands forward,** over the front of the shoulders and not behind them.
+
+### Moved by its muscles
+
+![A jogger looks over her shoulder; and the same neck in clay, its muscles reddening as they pull](images/looking.jpg)
+
+```java
+LivingNeck n=living_neck(a.b);Minder k=minder(n);        // a head with weight, on 26 muscles; and somebody minding where it looks
+k.look(n,60,5,0,1000);k.live(n,400);                     // sixty degrees left, five down, at ease: and four tenths of a second later
+Rig r=rigged_living(a.b,a.pose,n);                       // that moment, on a body
+a.looks_to(60,5,0,400);                                  // or all of it at once, for a picture
+```
+
+- **There is no other way to move it.** `LivingNeck` is a closed type and `nerve` the only way in; `refused/` shows the compiler saying so.
+- **Which way a muscle turns the head is not written down.** It follows from the two bones it joins: the left sternomastoid turns the head right, and pulling alone gives the lean and turn of a wry neck.
+- **The eyes go first,** the head a tenth of a second or more later, and the eyes come back to the middle as it arrives.
+- **Poses use them too.** Whoever holds a turned head in a `Stance` has the muscles for it standing out, as hard as that takes.
+
+`programs/minding WHO FRAME` draws one frame of a film of it, and `programs/glance MS SAMPLES WIDE` photographs the jogger.
 
 `programs/turns 0` (a man), `1` (a woman) or `2` (a heavy man) draws a plain clay head and neck in six positions from four sides, to be looked at after any change.
 
@@ -76,14 +95,26 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
 | Programs the compiler must refuse | 2 of 2 |
 
-105 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+`programs/neck_checks`, which `check.sh` runs too, has 27 more:
+
+| What | Result |
+|---|---|
+| Strength bowing, tipping back, leaning and turning, a man and a woman | All eight within two standard deviations of people measured. A man tips back with 36 newton metres where the mean is 52; a woman bows with 22 where it is 15 |
+| A head flung from side to side | Reaches 733 degrees a second; people shaking theirs as hard as they can reach a median of 780 |
+| Nobody minding it | Falls forward and hangs 54 degrees down; pulled about at random it never goes more than 8 degrees past its range |
+| Jolted as a runner is | Nods through 4 degrees if minded, 57 if not |
+
+The strengths are partly a fit: how hard a square centimetre of muscle pulls, and where the muscles at the back are fastened, were settled with them in view. The directions, the speed and the wry neck were not.
+
+132 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
 - **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
 - **The face and the ponytail are copies.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279). `lib/putty` and `lib/visage` were taken from Keel's face library (#1289) and renamed; `putty` has since had a fault in its distances put right here (a thin plate, such as an ear, seemed far too near along its own plane). That library is built on the medical one, which is never built together with the game's files used here. An advance in either has to be carried across by hand.
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. That is slower than before the new face and hair. The native compiler's code is slower. Not for live display.
-- **Stills.** The clothes are moved into the pose, but there are no films yet, and nothing here is animated from one moment to the next.
+- **Only the neck moves through time.** The rest of a body is set in a pose, and clothes are moved into it. There is no film of a whole person yet.
+- **The neck's shares are fixed.** Its muscles turn three angles, and how those are spread over the joints is given (`lib/rig`), so a chin cannot be tucked in or thrust forward. Holding a head near the end of its turn takes more effort than it should.
 - **Shapes and colours are judged by eye**, against ordinary anatomy. Weight, height and girths are what is measured. The muscles are placed for their effect on the skin and no anatomist has checked them.
 - Poses are written by hand from general knowledge of each game. No coach or player has looked at them.
 - Cloth does not feel itself, and shoes do not crease. Numbers on jumpers are plain block figures.
@@ -97,4 +128,5 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 - J. T. Kajiya and T. L. Kay, *Rendering fur with three dimensional textures* (1989). S. R. Marschner and others, *Light scattering from human hair fibers* (2003). H. W. Jensen and others, *A practical model for subsurface light transport* (2001).
 - Girths: D. F. Hamilton and D. Gatherer, 27 rugby union professionals ([PMC4130114](https://pmc.ncbi.nlm.nih.gov/articles/PMC4130114)); K. Gryko and others, 35 basketball professionals ([PMC5969204](https://pmc.ncbi.nlm.nih.gov/articles/PMC5969204)); ISAK standards for 184 male and 173 female soccer players ([PMC10975034](https://pmc.ncbi.nlm.nih.gov/articles/PMC10975034)). Heights and weights in the football pictures are near those of McCaskie and others for AFL and AFLW squads ([doi 10.1186/s13102-022-00561-8](https://doi.org/10.1186/s13102-022-00561-8)). Density after W. E. Siri (1961).
 - Necks: girth of 8 women who play university football ([PMC5349392](https://pmc.ncbi.nlm.nih.gov/articles/PMC5349392)); the angle from neck to ear, 98 young adults standing ([PMC11042887](https://pmc.ncbi.nlm.nih.gov/articles/PMC11042887)); the upper neck's share of a turn ([PMC6467451](https://pmc.ncbi.nlm.nih.gov/articles/PMC6467451)); how far a neck goes, Celik and others (2023), as given in Keel's medical library (#1223), not read again here.
+- Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.
 - Lengths of limbs as shares of height follow R. Drillis and R. Contini, *Body segment parameters* (1966), rounded.
