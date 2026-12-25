@@ -1,0 +1,22 @@
+// Keel athletes: plainly. A body in a close suit from neck to ankle, seen squarely and lit from one side: for looking at a shape, not a picture of anybody.
+//
+//   Plate q=plate(1600,700,34);  q.stands(cast,middle,turn,across,down);  png_write(here,"x.png",q.x);
+//
+// The suit is part of the drawing. There is no way to ask for the body without it.
+export const int SUIT_=0x5E6E7E;export const int BARE_=0xC79A7E;export const int SLIPPER_=0x3A3F47;
+export struct Plate { Pixmap x;List<int> deep;int dot;            // dot: 1/32 mm to a picture's dot
+    // One figure: `mid` goes to the dot (across, down), and the figure is turned `turn` degrees to its left.
+    void stands(Cast s,P3 mid,int turn,int across,int down,int suit){
+        int si=turn_sine_(turn*WHOLE_TURN/360)>>6;int co=turn_cosine_(turn*WHOLE_TURN/360)>>6;int w=self.x.w;int h=self.x.h;List<int> px=self.x.px;List<int> deep=self.deep;int dot=self.dot;List<int> q=s.f.pos;List<int> m=s.f.nor;List<int> tri=s.f.tri;int n=s.near.len();
+        List<int> u=new List<int>();List<int> v=new List<int>();List<int> d=new List<int>();List<int> tone=new List<int>();
+        for(int i=0;i<n;i+=1){int a=q[i*3]-mid.x;int b=q[i*3+1]-mid.y;int c=q[i*3+2]-mid.z;u.push(((a*co-c*si)>>14)*16/dot+across*16);v.push(down*16-b*16/dot);d.push((a*si+c*co)>>14);
+            int nx=(m[i*3]*co-m[i*3+2]*si)>>14;int ny=m[i*3+1];int nz=(m[i*3]*si+m[i*3+2]*co)>>14;
+            int key=m_max((nx*-56+ny*48+nz*67)/100,0);int fill=m_max((nx*70+ny*10+nz*70)/100,0);int l=60+key*168/16384+fill*30/16384;tone.push(l);}
+        for(int t=0;t<tri.len();t+=3){int i0=tri[t];int i1=tri[t+1];int i2=tri[t+2];int x0=u[i0];int y0=v[i0];int x1=u[i1];int y1=v[i1];int x2=u[i2];int y2=v[i2];int area=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0);if(area>=0){continue;}
+            int tag=s.near[i0];int rgb=suit;if(tag==110||tag==200||(tag>=45&&tag<=48)){rgb=BARE_;}if(tag==70||tag==71){rgb=SLIPPER_;}
+            int l=m_max(m_min(x0,m_min(x1,x2))/16,0);int r=m_min(m_max(x0,m_max(x1,x2))/16+1,w-1);int top=m_max(m_min(y0,m_min(y1,y2))/16,0);int low=m_min(m_max(y0,m_max(y1,y2))/16+1,h-1);
+            for(int y=top;y<=low;y+=1){for(int x=l;x<=r;x+=1){int a=x*16+8;int b=y*16+8;int e0=(x2-x1)*(b-y1)-(y2-y1)*(a-x1);int e1=(x0-x2)*(b-y2)-(y0-y2)*(a-x2);int e2=area-e0-e1;if(e0>0||e1>0||e2>0){continue;}
+                int z=(d[i0]*e0+d[i1]*e1+d[i2]*e2)/area;int k=y*w+x;if(z<=deep[k]){continue;}deep[k]=z;int g=(tone[i0]*e0+tone[i1]*e1+tone[i2]*e2)/area;
+                px[k]=(255<<24)|(m_min(((rgb>>16)&255)*g/200,255)<<16)|(m_min(((rgb>>8)&255)*g/200,255)<<8)|m_min((rgb&255)*g/200,255);}}}}
+}
+export Plate plate(int wide,int high,int dot){Pixmap x=new_pixmap(wide,high);for(int i=0;i<x.px.len();i+=1){x.px[i]=(255<<24)|0xECEDEE;}return new Plate{x:x,deep:new List<int>(wide*high,-(1<<40)),dot:dot};}

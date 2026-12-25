@@ -17,7 +17,12 @@ export List<int> roots_(){List<int> l=new List<int>();for(int i=0;i<4096;i+=1){l
 export int quick_root(List<int> t,int n){if(n<4096){if(n<=0){return 0;}return t[n]>>6;}int k=0;int m=n;if(m>=17592186044416){m=m>>32;k=16;}if(m>=268435456){m=m>>16;k+=8;}if(m>=1048576){m=m>>8;k+=4;}if(m>=65536){m=m>>4;k+=2;}if(m>=16384){m=m>>2;k+=1;}if(m>=4096){m=m>>2;k+=1;}int r=(t[m]<<k)>>6;return (r+n/r)>>1;}
 export struct Cast { Carved f;List<int> near;       // the skin, and for each corner the tag of the bar beneath it
 }
-export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat;int fx;int fy;int fz;bool cut;int stout;List<int> wide;List<int> join_;List<int> pick;List<int> at_;int d;int near;Putty mass;At_ mf;int mu;int mg;List<int> all_who;List<int> who;
+// One section of a tube: its middle, the way the tube runs, the way out to the side and to the front, and how far the skin is each way, 1/32 mm.
+export struct Ring { P3 o;P3 y;P3 x;P3 z;int out;int in_;int front;int back; }
+export const int ONLY_TRUNK=-1;export const int ONLY_BELOW=-2;           // groups 0, and 0 with the legs' 5 and 6 (`lib/flesh`)
+export const int RUNG=16;export const int LOFT=12;export const int LOFT_CUTS=5;
+int curved_(int a,int b,int c,int d,int t){int u=((3*b-a-3*c+d)*t)>>10;u=((2*a-5*b+4*c-d+u)*t)>>10;return b+(((c-a+u)*t)>>11);}       // Catmull and Rom, 1974
+export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat;int fx;int fy;int fz;bool cut;int stout;List<int> wide;List<int> join_;List<int> pick;List<int> at_;int d;int near;Putty mass;At_ mf;int mu;int mg;List<int> all_who;List<int> who;List<int> rung;List<int> loft_;List<int> pick_loft;int only;      // only: a limb by itself, or one of the two below, when a tape is put round it
     // A thing worked in putty, such as a face, as one more group: its own frame, 1/32 mm to its millimetre, and the group it is.
     void hold(Putty m,At_ f,int u,int group){self.mass=m;self.mf=f;self.mu=u;self.mg=group;for(int o=0;o<m.l.len();o+=REC){self.all_who.push(o);}}
     // A place, 1/256 mm, in the putty's own 1024ths of a millimetre.
@@ -35,13 +40,39 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
         l.push(self.fx);l.push(self.fy);l.push(self.fz);l.push(self.flat);l.push(kk);self.wide[self.group]=m_max(self.wide[self.group],kk);l.push(self.group);l.push(self.tag);int s=1;if(self.cut){s=-1;}l.push(s);
         int r=m_max(ra,rb)+m_max(belly,0);if(self.flat>1024){r=r*self.flat/1024;}l.push((a.x+b.x)/2);l.push((a.y+b.y)/2);l.push((a.z+b.z)/2);l.push(whole_root_(ll)/2+r);l.push(0);l.push(0);}
     void lump(P3 a,int r){self.bar(a,a,r,r,0);}
+    // A tube through rings, thickest where they say and as flat, in front, behind and to each side: a trunk or a limb by its measured sections.
+    // Rings go one way along it. Between them everything runs in a smooth curve. `square` 0 is an ellipse, 1024 nearer a box; the ends are domes.
+    void loft(List<Ring> l,int dome0,int dome1,int square){
+        int first=self.rung.len();int n=l.len();int cx=0;int cy=0;int cz=0;int many=0;
+        for(int i=0;i<n-1;i+=1){Ring a=l[m_max(i-1,0)];Ring b=l[i];Ring c=l[i+1];Ring d=l[m_min(i+2,n-1)];int last=LOFT_CUTS;if(i==n-2){last+=1;}
+            for(int t=0;t<last;t+=1){int u=t*1024/LOFT_CUTS;P3 o=p3(curved_(a.o.x,b.o.x,c.o.x,d.o.x,u),curved_(a.o.y,b.o.y,c.o.y,d.o.y,u),curved_(a.o.z,b.o.z,c.o.z,d.o.z,u));P3 y=one_long(partly_to(b.y,c.y,u));P3 x=one_long(partly_to(b.x,c.x,u));P3 z=one_long(partly_to(b.z,c.z,u));
+                List<int> r=self.rung;r.push(o.x*FINE_);r.push(o.y*FINE_);r.push(o.z*FINE_);r.push(y.x);r.push(y.y);r.push(y.z);r.push(x.x);r.push(x.y);r.push(x.z);r.push(z.x);r.push(z.y);r.push(z.z);
+                r.push(m_max(curved_(a.out,b.out,c.out,d.out,u),32)*FINE_);r.push(m_max(curved_(a.in_,b.in_,c.in_,d.in_,u),32)*FINE_);r.push(m_max(curved_(a.front,b.front,c.front,d.front,u),32)*FINE_);r.push(m_max(curved_(a.back,b.back,c.back,d.back,u),32)*FINE_);cx+=o.x;cy+=o.y;cz+=o.z;many+=1;}}
+        cx=cx/many*FINE_;cy=cy/many*FINE_;cz=cz/many*FINE_;int far=0;for(int o=first;o<self.rung.len();o+=RUNG){List<int> r=self.rung;int dx=r[o]-cx;int dy=r[o+1]-cy;int dz=r[o+2]-cz;far=m_max(far,whole_root_(dx*dx+dy*dy+dz*dz)+m_max(m_max(r[o+12],r[o+13]),m_max(r[o+14],r[o+15])));}
+        far+=m_max(dome0,dome1)*FINE_;int kk=self.k*FINE_;List<int> q=self.loft_;q.push(first);q.push(many);q.push(m_max(dome0,1)*FINE_);q.push(m_max(dome1,1)*FINE_);q.push(square);q.push(self.group);q.push(self.tag);q.push(kk);q.push(cx);q.push(cy);q.push(cz);q.push(far);self.wide[self.group]=m_max(self.wide[self.group],kk);}
+    // How far a place, 1/256 mm, is from a tube, near enough.
+    int from_loft(List<int> rt,int l,int x,int y,int z){
+        List<int> q=self.loft_;List<int> r=self.rung;int first=q[l];int lo=0;int hi=q[l+1]-1;int h0=0;int h1=0;int off=0;
+        int o=first;h0=((x-r[o])*r[o+3]+(y-r[o+1])*r[o+4]+(z-r[o+2])*r[o+5])>>20;o=first+hi*RUNG;h1=((x-r[o])*r[o+3]+(y-r[o+1])*r[o+4]+(z-r[o+2])*r[o+5])>>20;
+        if(h0<=0){off=-h0*4096/q[l+2];if(off==0){off=1;}hi=1;}else if(h1>=0){off=h1*4096/q[l+3];if(off==0){off=1;}lo=hi-1;}
+        else{while(hi-lo>1){int m=(lo+hi)>>1;o=first+m*RUNG;int h=((x-r[o])*r[o+3]+(y-r[o+1])*r[o+4]+(z-r[o+2])*r[o+5])>>20;if(h>=0){lo=m;h0=h;}else{hi=m;h1=h;}}}
+        int t=0;if(off==0){t=h0*4096/m_max(h0-h1,1);}else if(h0>0){t=4096;}
+        int a=first+lo*RUNG;int b=a+RUNG;int s=4096-t;
+        int dx=x-((r[a]*s+r[b]*t)>>12);int dy=y-((r[a+1]*s+r[b+1]*t)>>12);int dz=z-((r[a+2]*s+r[b+2]*t)>>12);
+        int u=(((dx*r[a+6]+dy*r[a+7]+dz*r[a+8])>>20)*s+((dx*r[b+6]+dy*r[b+7]+dz*r[b+8])>>20)*t)>>12;int w=(((dx*r[a+9]+dy*r[a+10]+dz*r[a+11])>>20)*s+((dx*r[b+9]+dy*r[b+10]+dz*r[b+11])>>20)*t)>>12;
+        int eu=12;if(u<0){eu=13;}int ew=14;if(w<0){ew=15;}int uu=u*4096/((r[a+eu]*s+r[b+eu]*t)>>12);int ww=w*4096/((r[a+ew]*s+r[b+ew]*t)>>12);uu=uu*uu;ww=ww*ww;int sq=uu+ww;int long_=dx*dx+dy*dy+dz*dz;if(off==0){long_=u*u+w*w;}
+        if(q[l+4]!=0&&sq>65536){sq-=(((uu>>8)*(ww>>8)/(sq>>16))*q[l+4])>>10;}if(off>0){sq+=off*off;}
+        int g=quick_root(rt,sq);if(g<256){return -m_min(r[a+14],r[a+12]);}return (g-4096)*quick_root(rt,long_)/g;}
     int bars(){return self.b.len()/BAR;}
-    void all_bars(){self.pick=new List<int>();for(int i=0;i<self.bars();i+=1){self.pick.push(i*BAR);}self.who.clear();for(int i=0;i<self.all_who.len();i+=1){self.who.push(self.all_who[i]);}}
+    void all_bars(){self.pick=new List<int>();for(int i=0;i<self.bars();i+=1){self.pick.push(i*BAR);}self.pick_loft.clear();for(int i=0;i<self.loft_.len();i+=LOFT){self.pick_loft.push(i);}self.who.clear();for(int i=0;i<self.all_who.len();i+=1){self.who.push(self.all_who[i]);}}
+    bool wants_(int g){int o=self.only;if(o==0){return true;}if(o==ONLY_TRUNK){return g==0;}if(o==ONLY_BELOW){return g==0||g==5||g==6;}return g==o;}
     // Only the bars that could matter within r of a place.
-    void choose(int x,int y,int z,int r){x=x*FINE_;y=y*FINE_;z=z*FINE_;r=r*FINE_;self.near_putty(x,y,z,r);List<int> b=self.b;self.pick.clear();List<int> wide=self.wide;int n=b.len();int o=0;while(o<n){int dx=x-b[o+18];int dy=y-b[o+19];int dz=z-b[o+20];int q=b[o+21]+r+wide[b[o+15]]*7/4+self.join_[b[o+15]];if(dx*dx+dy*dy+dz*dz<q*q){self.pick.push(o);}o+=BAR;}}
+    void choose(int x,int y,int z,int r){x=x*FINE_;y=y*FINE_;z=z*FINE_;r=r*FINE_;self.near_putty(x,y,z,r);List<int> b=self.b;self.pick.clear();List<int> wide=self.wide;int n=b.len();int o=0;while(o<n){int dx=x-b[o+18];int dy=y-b[o+19];int dz=z-b[o+20];int q=b[o+21]+r+wide[b[o+15]]*7/4+self.join_[b[o+15]];if(dx*dx+dy*dy+dz*dz<q*q&&self.wants_(b[o+15])){self.pick.push(o);}o+=BAR;}
+        List<int> t=self.loft_;self.pick_loft.clear();for(int l=0;l<t.len();l+=LOFT){int dx=x-t[l+8];int dy=y-t[l+9];int dz=z-t[l+10];int q=t[l+11]+r+wide[t[l+5]]*7/4+self.join_[t[l+5]];if(dx*dx+dy*dy+dz*dz<q*q&&self.wants_(t[l+5])){self.pick_loft.push(l);}}}
     // How far a place is from the skin, 1/256 mm: negative inside.
     int look(int x,int y,int z){x=x*FINE_;y=y*FINE_;z=z*FINE_;
         List<int> rt=ROOTS;List<int> b=self.b;List<int> pick=self.pick;List<int> at_=self.at_;int ng=at_.len();for(int g=0;g<ng;g+=1){at_[g]=FAR_;}int least=FAR_;int near=0;int n=pick.len();
+        List<int> tubes=self.pick_loft;for(int i=0;i<tubes.len();i+=1){int l=tubes[i];int d=self.from_loft(rt,l,x,y,z);int g=self.loft_[l+5];int k=self.loft_[l+7];int a=at_[g];if(d<least){least=d;near=self.loft_[l+6];}if(a==FAR_){at_[g]=d;}else{int gap=a-d;if(gap<0){gap=-gap;}int m=a;if(d<a){m=d;}if(gap<k){int h=k-gap;m-=h*h/(4*k);}at_[g]=m;}}
         for(int i=0;i<n;i+=1){int o=pick[i];int qx=x-b[o];int qy=y-b[o+1];int qz=z-b[o+2];int ux=b[o+3];int uy=b[o+4];int uz=b[o+5];int e=qx*ux+qy*uy+qz*uz;int ll=b[o+6];int t=0;if(e>=ll){t=65536;if(ll==1){t=0;}}else if(e>0){t=e*65536/ll;}
             qx-=(ux*t)>>16;qy-=(uy*t)>>16;qz-=(uz*t)>>16;int ease=(((t*t)>>16)*(196608-2*t))>>16;int r=b[o+7]+(((b[o+8]-b[o+7])*ease)>>16);int belly=b[o+9];if(belly!=0){int w=(t*(65536-t))>>14;r+=(belly*((w*w)>>16))>>16;}
             int d=0;int flat=b[o+13];int g=b[o+15];int k=b[o+14];int a=at_[g];int l2=qx*qx+qy*qy+qz*qz;
@@ -61,7 +92,7 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
         Carved f=carved();f.part(0,0,0);List<int> near=new List<int>();List<int> v=new List<int>(729,0);List<int> mid8=new List<int>(8,0);int half=wide/2;int above=lift*FINE_;int blocks=0;
         List<int> pos=f.pos;List<int> nor=f.nor;
         for(int bz=0;bz<nz;bz+=1){for(int by=0;by<ny;by+=1){for(int bx=0;bx<nx;bx+=1){int x0=lo.x+bx*wide;int y0=lo.y+by*wide;int z0=lo.z+bz*wide;
-            self.choose(x0+half,y0+half,z0+half,half*7/4+lift+cell);if(self.pick.len()==0&&self.who.len()==0){continue;}int mid=self.look(x0+half,y0+half,z0+half)-above;if(m_abs(mid)>wide*FINE_*3/2){continue;}
+            self.choose(x0+half,y0+half,z0+half,half*7/4+lift+cell);if(self.pick.len()==0&&self.who.len()==0&&self.pick_loft.len()==0){continue;}int mid=self.look(x0+half,y0+half,z0+half)-above;if(m_abs(mid)>wide*FINE_*3/2){continue;}
             // Each eighth of the block is asked at its middle first; one the skin does not come near is filled with that answer.
             for(int i=0;i<729;i+=1){v[i]=FAR_;}int half4=cell*4;int slack_=half4*FINE_*5/2;for(int e=0;e<8;e+=1){mid8[e]=self.look(x0+(e&1)*half4+half4/2,y0+((e>>1)&1)*half4+half4/2,z0+(e>>2)*half4+half4/2)-above;}
             for(int pass=0;pass<2;pass+=1){for(int e=0;e<8;e+=1){int d0=mid8[e];bool far=m_abs(d0)>slack_;if(far!=(pass==1)){continue;}int i0=(e&1)*4;int j0=((e>>1)&1)*4;int k0=(e>>2)*4;
@@ -89,7 +120,7 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
 }
 export int cell_at_(List<int> where,List<int> ids,int nx,int ny,int x,int y,int z){if(x<0||y<0||z<0){return -1;}int w=where[((z>>3)*ny+(y>>3))*nx+(x>>3)];if(w<0){return -1;}return ids[w+((z&7)*8+(y&7))*8+(x&7)];}
 export void size_up(Carved f){int x0=FAR_;int y0=FAR_;int z0=FAR_;int x1=-FAR_;int y1=x1;int z1=x1;for(int i=0;i<f.pos.len();i+=3){x0=m_min(x0,f.pos[i]);y0=m_min(y0,f.pos[i+1]);z0=m_min(z0,f.pos[i+2]);x1=m_max(x1,f.pos[i]);y1=m_max(y1,f.pos[i+1]);z1=m_max(z1,f.pos[i+2]);}f.lo=p3(x0,y0,z0);f.hi=p3(x1,y1,z1);}
-export Clay clay(){Clay c=new Clay{b:new List<int>(),knit:new List<int>(),group:0,k:640,tag:0,flat:1024,fx:0,fy:0,fz:0,cut:false,stout:1000,wide:new List<int>(),join_:new List<int>(),pick:new List<int>(),at_:new List<int>(),d:0,near:0,mass:putty(PUTTY_SKIN),mf:new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)},mu:32,mg:0,all_who:new List<int>(),who:new List<int>(),edge:new List<int>()};c.start(0,0,p3(0,0,0),0,1);return c;}
+export Clay clay(){Clay c=new Clay{b:new List<int>(),knit:new List<int>(),group:0,k:640,tag:0,flat:1024,fx:0,fy:0,fz:0,cut:false,stout:1000,wide:new List<int>(),join_:new List<int>(),pick:new List<int>(),at_:new List<int>(),d:0,near:0,mass:putty(PUTTY_SKIN),mf:new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)},mu:32,mg:0,all_who:new List<int>(),who:new List<int>(),rung:new List<int>(),loft_:new List<int>(),pick_loft:new List<int>(),only:0,edge:new List<int>()};c.start(0,0,p3(0,0,0),0,1);return c;}
 // Cuts a skin where g, one number a corner, passes zero, and keeps the side where it is below: a true edge, not a row of teeth.
 export Cast cut_along(Cast s,List<int> g){
     Carved f=s.f;Carved o=carved();for(int i=0;i<f.parts.len();i+=1){o.parts.push(f.parts[i]);}List<int> near=new List<int>();List<int> new_=new List<int>(g.len(),-1);Map<int> made=new Map<int>();List<int> poly=new List<int>();

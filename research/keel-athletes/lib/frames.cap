@@ -1,0 +1,25 @@
+// Keel athletes: frames. Sixteen kinds of build, for either sex, at any height and age: somewhere to begin.
+//
+//   match(build_of(Grown.Woman,LIFTER,1680,29)){case Made(b){...}case Refused(why){...}}
+//   Physique b=somebody(Grown.Man,417);                         or anybody at all: man number 417
+//
+// Each is a weight for height, a share of fat and a few proportions, asked for through `Asked` like any other, and so held to the same limits.
+export const int SLIGHT=0;export const int DISTANCE_RUNNER=1;export const int SWIMMER=2;export const int MIDDLING=3;export const int FIT_=4;export const int SPRINTER=5;export const int LIFTER=6;export const int BODYBUILDER=7;
+export const int STOCKY=8;export const int LANKY=9;export const int SOFT=10;export const int PEAR=11;export const int APPLE=12;export const int HEAVY=13;export const int VERY_HEAVY=14;export const int WRESTLER=15;export const int BUILDS=16;
+export string build_name(int which){List<string> l=new List<string>();l.push("slight");l.push("distance runner");l.push("swimmer");l.push("middling");l.push("fit");l.push("sprinter");l.push("lifter");l.push("bodybuilder");l.push("stocky");l.push("lanky");l.push("soft");l.push("pear");l.push("apple");l.push("heavy");l.push("very heavy");l.push("wrestler");return l[m_clamp(which,0,BUILDS-1)];}
+// Tenths of a kilogram for each square metre, and thousandths of fat, a man's and then a woman's, build by build.
+List<int> builds_(){return nums_("178 105 172 225   195 70 186 150   236 95 219 185   252 205 241 300   243 120 222 200   256 85 228 155   300 150 268 230   312 65 251 120   285 230 272 330   204 120 193 220   272 300 262 390   258 240 258 360   295 310 285 400   345 330 340 440   450 410 460 510   400 270 360 370");}
+export Asked asked_build(Grown k,int which,int tall,int years){
+    which=m_clamp(which,0,BUILDS-1);Asked a=asked(k,tall,70,years);int o=which*4;if(a.woman_()){o+=2;}List<int> l=builds_();a.grams=l[o]*tall/100*tall/100;a.fatness=l[o+1];
+    if(which==DISTANCE_RUNNER){a=a.more(LEGS,70).more(KNEES,60).more(CALF_ROUND,-60);}
+    if(which==SWIMMER){a=a.more(SHOULDERS,140).more(LEGS,-90).more(KNEES,-70).more(FEET,60).more(HANDS,60).more(CHEST_ROUND,70).more(WAIST_ROUND,-70);}
+    if(which==SPRINTER){a=a.more(THIGH_ROUND,130).more(SEAT_ROUND,60).more(WAIST_ROUND,-70);}
+    if(which==LIFTER){a=a.more(SHOULDERS,60).more(LEGS,-60).more(KNEES,-60).more(THIGH_ROUND,70);}
+    if(which==BODYBUILDER){a=a.more(SHOULDERS,110).more(ARM_ROUND,110).more(WAIST_ROUND,-110).more(CHEST_ROUND,60);}
+    if(which==STOCKY){a=a.more(SHOULDERS,100).more(HIPS,80).more(LEGS,-130).more(KNEES,-120).more(FOREARMS,-60).more(NECK_ROUND,60);}
+    if(which==LANKY){a=a.more(LEGS,150).more(KNEES,140).more(UPPER_ARMS,130).more(FOREARMS,130).more(HANDS,90).more(FEET,80);}
+    if(which==PEAR){a=a.more(SEAT_ROUND,170).more(THIGH_ROUND,170).more(WAIST_ROUND,-160).more(CHEST_ROUND,-90).more(HIPS,60);}
+    if(which==APPLE){a=a.more(WAIST_ROUND,190).more(SEAT_ROUND,-160).more(THIGH_ROUND,-150).more(CHEST_ROUND,80);}
+    if(which==WRESTLER){a=a.more(NECK_ROUND,120).more(SHOULDERS,70).more(THIGH_ROUND,60);}
+    return a;}
+export Making build_of(Grown k,int which,int tall,int years){return asked_build(k,which,tall,years).made();}

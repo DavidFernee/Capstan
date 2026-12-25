@@ -8,15 +8,18 @@ export int by_chance_(int seed,int k){return (dice(seed*17+3,k)+dice(seed*17+3,k
 export Countenance looks(int seed){Countenance l=new Countenance{jaw:by_chance_(seed,1),chin:by_chance_(seed,2),brow:by_chance_(seed,3),cheek:by_chance_(seed,4),nose_wide:by_chance_(seed,5),nose_long:by_chance_(seed,6),bridge:by_chance_(seed,7),lips:by_chance_(seed,8),eyes:by_chance_(seed,9),gap:by_chance_(seed,10),ear:by_chance_(seed,11),long_:by_chance_(seed,12),round_:by_chance_(seed,13),smile:0,open:0,squint:0,frown:0,look_x:0,look_y:0,seed:seed,iris:0x5B4630};return l;}
 export const int FORE=60;                                         // how far the ear holes are behind this frame's middle, tenths of a millimetre
 // What somebody looks like, all of it by chance about the middle for a man or a woman of that age, weight and colouring.
-export Looks_ looks_of(Physique b,Countenance l){
-    int y=b.age.years();Looks_ w=plain_looks(y);if(b.woman){w=plain_woman(y);}Shaping s=w.shape;int n=l.seed;w.seed=n;
+// A measure asked for beyond the ordinary spread is taken to its edge, so a face too is one that people have.
+int usual_(int v){return m_clamp(v,-1023,1023);}
+export Looks_ looks_of(Physique b,Countenance l0){
+    Countenance l=new Countenance{jaw:usual_(l0.jaw),chin:usual_(l0.chin),brow:usual_(l0.brow),cheek:usual_(l0.cheek),nose_wide:usual_(l0.nose_wide),nose_long:usual_(l0.nose_long),bridge:usual_(l0.bridge),lips:usual_(l0.lips),eyes:usual_(l0.eyes),gap:usual_(l0.gap),ear:usual_(l0.ear),long_:usual_(l0.long_),round_:usual_(l0.round_),smile:l0.smile,open:l0.open,squint:l0.squint,frown:l0.frown,look_x:l0.look_x,look_y:l0.look_y,seed:l0.seed,iris:l0.iris};
+    int y=b.age().years();Looks_ w=plain_looks(y);if(b.woman()){w=plain_woman(y);}Shaping s=w.shape;int n=l.seed;w.seed=n;
     s.nose_wide+=l.nose_wide*26/1000;s.nose_long+=l.nose_long*22/1000;s.nose_out+=by_chance_(n,21)*24/1000;s.hump+=by_chance_(n,22)*22/1000;s.tip_up+=by_chance_(n,23)*16/1000;s.tip_full+=by_chance_(n,24)*16/1000;s.root+=l.bridge*12/1000;s.nose_lean=by_chance_(n,25)*12/1000;
     s.jaw_wide+=l.jaw*40/1000;s.jaw_square+=by_chance_(n,26)*40/1000;s.chin_long+=l.chin*20/1000;s.chin_out+=by_chance_(n,27)*14/1000;s.chin_wide+=by_chance_(n,28)*40/1000;s.ridge+=l.brow*14/1000;s.brow_high+=by_chance_(n,29)*14/1000;s.brow_arch+=by_chance_(n,30)*12/1000;s.brow_tilt+=by_chance_(n,31)*12/1000;s.brow_thick+=by_chance_(n,32)*24/1000;
     s.ear_size+=l.ear*8/1000;s.ear_out+=by_chance_(n,33)*18/1000;s.lobe+=by_chance_(n,34)*20/1000;s.eye_open+=l.eyes*8/1000;s.eye_tilt+=by_chance_(n,35)*10/1000;s.eye_apart+=l.gap*12/1000;s.hood+=by_chance_(n,36)*16/1000;s.eye_deep+=by_chance_(n,37)*8/1000;
-    s.bone+=l.cheek*18/1000;s.flesh+=m_clamp((b.fat-420)/9,-34,90)+l.round_*12/1000;s.face_wide+=by_chance_(n,38)*3/1000;s.face_long+=l.long_*4/1000;s.lip_up+=l.lips*24/1000;s.lip_low+=l.lips*20/1000;s.mouth_wide+=by_chance_(n,39)*14/1000;s.bow+=by_chance_(n,40)*20/1000;
+    s.bone+=l.cheek*18/1000;s.flesh+=m_clamp((b.fat()-420)/9,-34,90)+l.round_*12/1000;s.face_wide+=by_chance_(n,38)*3/1000;s.face_long+=l.long_*4/1000;s.lip_up+=l.lips*24/1000;s.lip_low+=l.lips*20/1000;s.mouth_wide+=by_chance_(n,39)*14/1000;s.bow+=by_chance_(n,40)*20/1000;
     // Somebody who plays outdoors has had sun.
-    if(b.woman){s.face_wide-=5;s.flesh-=9;w.hide.smooth=80;s.jaw_wide-=18;s.bone-=4;}
-    w.life.sun=45+by_chance_(n,41)*25/1000;w.life.smiles=52+by_chance_(n,42)*30/1000;w.life.frowns=34+by_chance_(n,43)*24/1000;w.life.tired=12;w.hide.melanin=26+b.melanin*330/1000;w.hide.freckles=m_clamp(16+by_chance_(n,44)*30/1000,0,60);w.hide.ruddy=10;return w;}
+    if(b.woman()){s.face_wide-=5;s.flesh-=9;w.hide.smooth=80;s.jaw_wide-=18;s.bone-=4;}
+    w.life.sun=45+by_chance_(n,41)*25/1000;w.life.smiles=52+by_chance_(n,42)*30/1000;w.life.frowns=34+by_chance_(n,43)*24/1000;w.life.tired=12;w.hide.melanin=26+b.melanin()*330/1000;w.hide.freckles=m_clamp(16+by_chance_(n,44)*30/1000,0,60);w.hide.ruddy=10;return w;}
 // What the muscles are doing, from the few things a pose says about a face. No face is quite even, and one that is working least of all.
 export Pulls pulls_of(Countenance l){
     Pulls p=at_rest_();int sm=l.smile/10;int op=l.open/10;int sq=l.squint/10;int fr=l.frown/10;p.set(AU_SMILE,sm*85/100);p.set(AU_CHEEK,m_max(sm*70/100,sq*60/100));p.set(AU_LIDS,m_max(sq*80/100,sm*20/100));p.set(AU_PART,m_max(sm*40/100,m_min(op*2,55)));p.set(AU_JAW,op*70/100);p.set(AU_KNIT,m_max(fr*85/100,sq*35/100));p.set(AU_NOSE,fr*28/100);p.set(AU_STRETCH,op*fr/260);p.set(AU_LIFT,m_max(sm,fr)*14/100);
@@ -29,14 +32,16 @@ export struct Sculptor { Clay c;At_ f;int u;bool woman;Countenance l;Physique b;
     // How far within the hair a place is, thousandths.
     int hairline(int x,int y,int z){return m_clamp(within_hair(self.face.who.mane,self.l.seed,spot(-tenths(z+FORE),tenths(y),tenths(x)),z+FORE,y,m_abs(x))*10+500,0,1000);}
 }
-export Sculptor sculptor_of(Clay c,Physique b,Rig r,Countenance l){int u=b.head*PER_MM/224;if(b.woman){u=b.head*PER_MM/214;}
-    Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};return new Sculptor{c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
+export Sculptor sculptor_of(Clay c,Physique b,Rig r,Countenance l){int u=b.head()*PER_MM/224;if(b.woman()){u=b.head()*PER_MM/214;}
+    Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};return new Sculptor{c:c,f:r.head,u:u,woman:b.woman(),l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
 // The head on its neck. Of the face library's own neck only the top is kept: this body has one, and it moves.
 export Sculptor headed(Clay c,Physique b,Rig r,Countenance l,Mane m){
     Sculptor s=sculptor_of(c,b,r,l);s.face.who.mane=m;s.skin=complexion_of(s.face);int u=s.u;c.stout=1000;c.start(HEAD,NECK,r.head.put(0,-85*u,-40*u),22*u,190*u);c.tag=200;
+    // no thicker than the neck it goes into
+    int usual=224;if(b.woman()){usual=214;}int stub_=b.round_of(NECK_ROUND)*100/6283*80/100*usual/b.head();
     Putty all_=sculpted(s.face);Putty kept_=putty(PUTTY_SKIN);List<int> a=all_.l;
     for(int o=0;o<a.len();o+=REC){bool tube=a[o+1]==LIMB_&&a[o]==0&&a[o+8]< -tenths(1000);if(!tube&&a[o+5]< -tenths(1130)){continue;}if(tube&&a[o+4]>tenths(200)){continue;}       // nor its trapezius, which would stand out behind when the head tips
         if(tube&&a[o+10]<tenths(300)){continue;}                          // nor the cords from behind the ears: the body's own run from there to the breastbone
         for(int i=0;i<REC;i+=1){kept_.l.push(a[o+i]);}
-        if(tube){int e=kept_.l.len()-REC;List<int> k=kept_.l;for(int i=7;i<10;i+=1){k[e+i]=k[e+i]*2/10;}k[e+11]=k[e+11]*2/10-tenths(40);if(k[e+10]>tenths(300)){k[e+10]=k[e+10]*84/100;k[e+11]=-k[e+10]*45/100;}k[e+12]=k[e+7]*k[e+7]+k[e+8]*k[e+8]+k[e+9]*k[e+9];}}     // only the top of the neck, which fills in behind the jaw
+        if(tube){int e=kept_.l.len()-REC;List<int> k=kept_.l;for(int i=7;i<10;i+=1){k[e+i]=k[e+i]*2/10;}k[e+11]=k[e+11]*2/10-tenths(40);if(k[e+10]>tenths(300)){k[e+10]=m_min(k[e+10]*84/100,tenths(stub_));k[e+11]=-k[e+10]*45/100;}k[e+12]=k[e+7]*k[e+7]+k[e+8]*k[e+8]+k[e+9]*k[e+9];}}     // only the top of the neck, which fills in behind the jaw
     c.hold(kept_,r.head,u,HEAD);return s;}

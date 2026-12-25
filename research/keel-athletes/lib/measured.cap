@@ -1,0 +1,89 @@
+// Keel athletes: measured. How long and how round grown people are, from 6,066 of them, and how their proportions go together.
+//
+// The numbers are worked out from the public files of ANSUR II (C. C. Gordon and others, 2012 Anthropometric Survey of U.S. Army
+// Personnel, Natick TR-15/007): 4,081 men and 1,985 women, everybody aged eighteen or more. `sources/measured.py` works them out again.
+// Those people are soldiers, 1.41 to 1.99 m and 36 to 144 kg. Beyond that the same rules are carried on, which nobody has measured here.
+//
+// A length goes as a power of height. A girth, squared, is a cross-section, and that is shared among lean mass, fat mass and height squared:
+//   girth^2 = a * lean/height + b * fat/height + c * height^2,       and so many ten-thousandths more for each ten years over thirty
+// which stays sensible for the very light and the very heavy, where a straight line would not. The scatter left over is 1.7 to 7 percent.
+export const int LEGS=0;export const int KNEES=1;export const int SHOULDERS=2;export const int HIPS=3;export const int UPPER_ARMS=4;export const int FOREARMS=5;export const int HANDS=6;export const int FEET=7;export const int SKULL=8;
+export const int NECK_ROUND=9;export const int CHEST_ROUND=10;export const int WAIST_ROUND=11;export const int SEAT_ROUND=12;export const int THIGH_ROUND=13;export const int CALF_ROUND=14;export const int ARM_ROUND=15;export const int FOREARM_ROUND=16;
+export const int KNOBS=17;                                    // what can differ between two people of one height, weight and fatness
+export const int KNEE_ROUND=17;export const int ANKLE_ROUND=18;export const int WRIST_ROUND=19;export const int CHEST_WIDE=20;export const int CHEST_DEEP=21;export const int WAIST_WIDE=22;export const int WAIST_DEEP=23;export const int SEAT_WIDE=24;export const int SEAT_DEEP=25;export const int SHOULDERS_WIDE=26;export const int TAPES=18;
+export const int CHEST_AT=0;export const int WAIST_AT=1;export const int SEAT_AT=2;export const int CROTCH_AT=3;export const int NAPE_AT=4;export const int POINT_AT=5;      // the point of the shoulder
+export string knob_name(int k){List<string> l=new List<string>();l.push("legs");l.push("knees");l.push("shoulders");l.push("hips");l.push("upper arms");l.push("forearms");l.push("hands");l.push("feet");l.push("skull");l.push("neck");l.push("chest");l.push("waist");l.push("seat");l.push("thighs");l.push("calves");l.push("flexed arms");l.push("forearms' girth");return l[m_clamp(k,0,KNOBS-1)];}
+// ---- arithmetic, 1/2^20
+export const int Q20=1048576;
+// e to the x, for x between about -2 and 2.
+export int grown_by(int x){int t=Q20;int s=Q20;for(int i=1;i<14;i+=1){t=((t*x)>>20)/i;s+=t;}return s;}
+// The natural logarithm of n/d.
+export int log_of(int n,int d){int y=(n-d)*Q20/(n+d);int y2=(y*y)>>20;int s=0;int t=y;for(int i=1;i<20;i+=2){s+=t/i;t=(t*y2)>>20;}return s*2;}
+// ---- the tables. Three numbers a length: tenths of a millimetre in somebody of 1700 mm, the power of height in thousandths, the scatter in ten-thousandths.
+// Five numbers a girth: lean, fat and height in hundredths, ten years in ten-thousandths, the scatter in ten-thousandths. Two numbers a place: its height, as a length.
+// `odds_`: how the seventeen proportions go together, below the diagonal, thousandths.
+export List<int> long_men_(){List<int> l=new List<int>();
+    l.push(8663);l.push(1187);l.push(286);l.push(4727);l.push(1189);l.push(277);l.push(4070);l.push(630);l.push(391);
+    l.push(2678);l.push(827);l.push(549);l.push(3237);l.push(1065);l.push(316);l.push(2586);l.push(1054);l.push(400);
+    l.push(1877);l.push(887);l.push(379);l.push(2633);l.push(892);l.push(337);l.push(1300);l.push(240);l.push(462);return l;}
+export List<int> long_women_(){List<int> l=new List<int>();
+    l.push(8878);l.push(1152);l.push(272);l.push(4898);l.push(1181);l.push(352);l.push(3766);l.push(719);l.push(416);
+    l.push(2821);l.push(801);l.push(751);l.push(3263);l.push(1114);l.push(336);l.push(2528);l.push(1103);l.push(456);
+    l.push(1881);l.push(907);l.push(421);l.push(2561);l.push(924);l.push(350);l.push(1279);l.push(288);l.push(507);return l;}
+export List<int> round_men_(){List<int> l=new List<int>();
+    l.push(395);l.push(88);l.push(0);l.push(123);l.push(335);l.push(2107);l.push(2407);l.push(220);l.push(89);l.push(285);
+    l.push(77);l.push(4401);l.push(1245);l.push(57);l.push(160);l.push(1392);l.push(2407);l.push(831);l.push(-79);l.push(235);
+    l.push(728);l.push(1089);l.push(0);l.push(-166);l.push(330);l.push(349);l.push(209);l.push(0);l.push(-51);l.push(390);
+    l.push(274);l.push(229);l.push(0);l.push(20);l.push(515);l.push(239);l.push(55);l.push(0);l.push(80);l.push(359);
+    l.push(334);l.push(298);l.push(31);l.push(-65);l.push(350);l.push(94);l.push(44);l.push(40);l.push(-139);l.push(408);
+    l.push(47);l.push(9);l.push(40);l.push(55);l.push(329);l.push(108);l.push(84);l.push(110);l.push(61);l.push(446);
+    l.push(119);l.push(182);l.push(0);l.push(106);l.push(468);l.push(0);l.push(479);l.push(179);l.push(-67);l.push(306);
+    l.push(16);l.push(305);l.push(57);l.push(185);l.push(464);l.push(78);l.push(262);l.push(201);l.push(-70);l.push(342);
+    l.push(101);l.push(206);l.push(2);l.push(-28);l.push(434);l.push(502);l.push(322);l.push(119);l.push(14);l.push(287);return l;}
+export List<int> round_women_(){List<int> l=new List<int>();
+    l.push(342);l.push(99);l.push(0);l.push(82);l.push(347);l.push(1717);l.push(2337);l.push(394);l.push(122);l.push(428);
+    l.push(0);l.push(3420);l.push(1078);l.push(71);l.push(380);l.push(577);l.push(2905);l.push(1855);l.push(-21);l.push(238);
+    l.push(611);l.push(1194);l.push(183);l.push(-49);l.push(350);l.push(387);l.push(229);l.push(0);l.push(-85);l.push(427);
+    l.push(203);l.push(272);l.push(0);l.push(76);l.push(460);l.push(201);l.push(101);l.push(0);l.push(-11);l.push(376);
+    l.push(402);l.push(356);l.push(0);l.push(-55);l.push(464);l.push(128);l.push(41);l.push(18);l.push(-168);l.push(503);
+    l.push(53);l.push(13);l.push(28);l.push(-26);l.push(322);l.push(133);l.push(105);l.push(80);l.push(12);l.push(483);
+    l.push(121);l.push(205);l.push(0);l.push(119);l.push(605);l.push(0);l.push(376);l.push(150);l.push(38);l.push(457);
+    l.push(0);l.push(243);l.push(49);l.push(124);l.push(659);l.push(0);l.push(332);l.push(303);l.push(-14);l.push(366);
+    l.push(81);l.push(193);l.push(21);l.push(22);l.push(463);l.push(439);l.push(353);l.push(122);l.push(-13);l.push(310);return l;}
+export List<int> places_men_(){List<int> l=new List<int>();
+    l.push(12467);l.push(1071);l.push(10174);l.push(1149);l.push(8536);l.push(1188);l.push(8129);l.push(1207);l.push(14661);l.push(1052);l.push(13904);l.push(1090);return l;}
+export List<int> places_women_(){List<int> l=new List<int>();
+    l.push(12280);l.push(1100);l.push(10306);l.push(1178);l.push(8763);l.push(1173);l.push(8242);l.push(1230);l.push(14610);l.push(1065);l.push(13980);l.push(1070);return l;}
+export List<int> odds_men_(){List<int> l=new List<int>();
+    l.push(575);l.push(-12);l.push(6);l.push(-193);l.push(-57);l.push(254);l.push(307);l.push(295);l.push(92);l.push(20);l.push(436);l.push(469);l.push(115);l.push(-104);l.push(354);l.push(226);l.push(272);
+    l.push(197);l.push(-38);l.push(197);l.push(365);l.push(176);l.push(246);l.push(230);l.push(77);l.push(123);l.push(316);l.push(588);l.push(-101);l.push(-103);l.push(40);l.push(127);l.push(-66);l.push(-75);
+    l.push(-38);l.push(-14);l.push(-11);l.push(-45);l.push(75);l.push(104);l.push(7);l.push(-68);l.push(-28);l.push(-76);l.push(84);l.push(-1);l.push(43);l.push(171);l.push(54);l.push(73);l.push(-34);
+    l.push(-67);l.push(-70);l.push(22);l.push(141);l.push(-15);l.push(-31);l.push(-51);l.push(65);l.push(7);l.push(-74);l.push(-79);l.push(-140);l.push(60);l.push(871);l.push(126);l.push(-121);l.push(-69);
+    l.push(-43);l.push(90);l.push(-79);l.push(-22);l.push(-72);l.push(-39);l.push(5);l.push(-170);l.push(-295);l.push(-152);l.push(66);l.push(43);l.push(-44);l.push(-99);l.push(-72);l.push(79);l.push(20);
+    l.push(20);l.push(-34);l.push(-320);l.push(-366);l.push(-335);l.push(560);l.push(-92);l.push(-10);l.push(-31);l.push(52);l.push(-93);l.push(-83);l.push(-2);l.push(95);l.push(19);l.push(-268);l.push(-266);
+    l.push(-271);l.push(21);l.push(78);l.push(50);l.push(37);l.push(174);l.push(-58);l.push(-56);l.push(78);l.push(137);l.push(130);l.push(-36);l.push(-94);l.push(59);l.push(-189);l.push(-114);l.push(130);
+    l.push(-77);l.push(14);l.push(53);l.push(100);l.push(-33);l.push(-14);l.push(19);l.push(174);l.push(141);l.push(-72);l.push(19);l.push(-3);l.push(-59);l.push(-171);l.push(-39);l.push(7);l.push(559);return l;}
+export List<int> odds_women_(){List<int> l=new List<int>();
+    l.push(655);l.push(-5);l.push(8);l.push(-185);l.push(-137);l.push(107);l.push(407);l.push(402);l.push(46);l.push(68);l.push(485);l.push(345);l.push(175);l.push(-159);l.push(318);l.push(331);l.push(370);
+    l.push(256);l.push(-42);l.push(247);l.push(432);l.push(277);l.push(311);l.push(196);l.push(8);l.push(167);l.push(379);l.push(629);l.push(-81);l.push(7);l.push(32);l.push(130);l.push(-24);l.push(-84);
+    l.push(18);l.push(59);l.push(-48);l.push(-31);l.push(77);l.push(139);l.push(-19);l.push(-7);l.push(-25);l.push(-21);l.push(124);l.push(-107);l.push(-133);l.push(3);l.push(170);l.push(-7);l.push(-96);
+    l.push(-152);l.push(-128);l.push(6);l.push(228);l.push(27);l.push(-36);l.push(-35);l.push(231);l.push(1);l.push(-24);l.push(-133);l.push(-128);l.push(52);l.push(500);l.push(371);l.push(-108);l.push(-74);
+    l.push(-91);l.push(-68);l.push(-63);l.push(-60);l.push(-55);l.push(-42);l.push(-63);l.push(-145);l.push(-341);l.push(-612);l.push(68);l.push(27);l.push(-53);l.push(-197);l.push(-56);l.push(107);l.push(69);
+    l.push(31);l.push(-87);l.push(-310);l.push(-480);l.push(-550);l.push(585);l.push(-120);l.push(-33);l.push(-42);l.push(-14);l.push(-99);l.push(-130);l.push(-21);l.push(72);l.push(23);l.push(-359);l.push(-378);
+    l.push(-370);l.push(125);l.push(198);l.push(53);l.push(76);l.push(0);l.push(-57);l.push(-10);l.push(85);l.push(75);l.push(36);l.push(-23);l.push(-28);l.push(-102);l.push(-127);l.push(-104);l.push(67);
+    l.push(58);l.push(46);l.push(45);l.push(62);l.push(-35);l.push(-25);l.push(127);l.push(119);l.push(112);l.push(-63);l.push(120);l.push(-112);l.push(0);l.push(-98);l.push(-13);l.push(90);l.push(498);return l;}
+// How long, hundredths of a millimetre, with the scatter `odd` in hundredths of its spread.
+export int long_by(List<int> t,int which,int tall,int odd){int o=which*3;return (t[o]*10*(grown_by(log_of(tall,1700)*t[o+1]/1000+odd*t[o+2]*Q20/1000000)>>4))>>16;}
+export int place_by(List<int> t,int which,int tall){return (t[which*2]*10*(grown_by(log_of(tall,1700)*t[which*2+1]/1000)>>4))>>16;}
+// How round, or how wide or deep, hundredths of a millimetre, from grams of lean and of fat.
+export int round_by(List<int> t,int which,int tall,int lean,int fat,int years,int odd){int o=(which-NECK_ROUND)*5;int sq=(t[o]*lean+t[o+1]*fat)*10/tall+t[o+2]*tall*tall/10000;int r=whole_root_(sq*10000);return (r*(grown_by((m_clamp(years,18,65)-30)*t[o+3]*Q20/100000+odd*t[o+4]*Q20/1000000)>>4))>>16;}
+// ---- how odd somebody is, all told.
+// Each proportion is so many spreads from the usual, hundredths. They are not free of one another: long thighs go with long shins. What is
+// asked is how far the seventeen together lie from the middle, once what each says about the others is allowed for (Mahalanobis, 1936).
+// The oddest of the 4,081 men comes to 59.6 and the oddest of the 1,985 women to 61.9.
+export const int ODDEST=62;
+// The triangle whose rows turn independent chances into proportions that go together (Cholesky).
+export List<int> tied_(List<int> r){List<int> l=new List<int>(KNOBS*KNOBS,0);for(int i=0;i<KNOBS;i+=1){for(int j=0;j<=i;j+=1){int s=Q20;if(i!=j){s=r[i*(i-1)/2+j]*Q20/1000;}for(int k=0;k<j;k+=1){s-=(l[i*KNOBS+k]*l[j*KNOBS+k])>>20;}
+    if(i==j){l[i*KNOBS+i]=whole_root_(m_max(s,64)*Q20);}else{l[i*KNOBS+j]=s*Q20/l[j*KNOBS+j];}}}return l;}
+// Hundredths.
+export int oddness(List<int> odd,bool woman){List<int> l=tied_(odds_men_());if(woman){l=tied_(odds_women_());}List<int> u=new List<int>();int sum=0;for(int i=0;i<KNOBS;i+=1){int s=m_clamp(odd[i],-3000,3000)*Q20/100;for(int k=0;k<i;k+=1){s-=(l[i*KNOBS+k]*u[k])>>20;}int v=s*Q20/l[i*KNOBS+i];u.push(v);sum+=(v>>10)*(v>>10)/10486;}return sum;}

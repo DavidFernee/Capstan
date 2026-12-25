@@ -1,0 +1,67 @@
+// Keel athletes: sections. The trunk and the limbs as tubes through measured sections, and where the skin of each lies, so that a muscle can be laid
+// just under it whatever the size of the body.
+//
+// Heights in the trunk are 1/32 mm above the hip joints, as it stands; depths are from the plane through the hip joints and to the front.
+// The tube bends with the back: what is low goes with the pelvis, what is high with the chest, and between them it goes with the waist.
+export const int BANDS=13;
+export struct Torso { Physique b;Rig r;int per;int lower;int upper;List<int> y;List<int> half;List<int> front;List<int> rear;
+    // A place in the standing trunk, carried into the pose.
+    P3 put(int x,int y,int z){At_ p=self.r.pelvis;At_ a=self.r.waist;At_ t=self.r.chest;P3 h=t.put(x,y-self.upper,z+self.spine_()*8/1000);P3 l=p.put(x,y,z);P3 m=a.put(x,y-self.lower,z+self.spine_()*20/1000);
+        int up=ramp_over(y,self.lower,self.upper+self.lower/2);int low=ramp_over(y,-self.lower/2,self.lower);return partly_to(partly_to(l,m,low),h,up);}
+    int spine_(){return self.b.tall()*PER_MM-self.b.hips_up();}
+    P3 way_(int which,int y){At_ p=self.r.pelvis;At_ a=self.r.waist;At_ t=self.r.chest;int up=ramp_over(y,self.lower,self.upper+self.lower/2);int low=ramp_over(y,-self.lower/2,self.lower);P3 u=p.x;P3 v=a.x;P3 w=t.x;if(which==1){u=p.y;v=a.y;w=t.y;}if(which==2){u=p.z;v=a.z;w=t.z;}return one_long(partly_to(partly_to(u,v,low),w,up));}
+    // The tube's own measure at a height: 0 half its breadth, 1 its front, 2 its back.
+    int skin(int which,int y){List<int> l=self.half;if(which==1){l=self.front;}if(which==2){l=self.rear;}List<int> s=self.y;int i=0;while(i<BANDS-2&&y>s[i+1]){i+=1;}int t=m_clamp((y-s[i])*1024/m_max(s[i+1]-s[i],1),0,1024);return l[i]+(((l[i+1]-l[i])*t)>>10);}
+    // How far to the front, or to the back, the skin is, so far out from the middle.
+    int front_at(int x,int y){return self.face_(x,y,1);}
+    int back_at(int x,int y){return self.face_(x,y,2);}
+    int face_(int x,int y,int which){int h=m_max(self.skin(0,y),1);int f=self.skin(1,y);int k=self.skin(2,y);int mid=(f+k)/2;int e=(f-k)/2;if(which==2){e=-e;}int u=m_min(m_abs(x)*1024/h,1000);return mid+e*whole_root_(1048576-u*u)/1024;}
+    // How far out the side is, so far to the front.
+    int side_at(int y,int z){int h=self.skin(0,y);int f=self.skin(1,y);int k=self.skin(2,y);int u=m_min(m_abs(z-(f+k)/2)*2048/m_max(f-k,1),1000);return h*whole_root_(1048576-u*u)/1024;}
+    void band(int y,int half,int front,int rear){self.y.push(y);self.half.push(half);self.front.push(front);self.rear.push(rear);}
+    void laid(Clay c){List<Ring> l=new List<Ring>();for(int i=0;i<BANDS;i+=1){int y=self.y[i];int mid=(self.front[i]+self.rear[i])/2;int e=(self.front[i]-self.rear[i])/2;l.push(new Ring{o:self.put(0,y,mid),y:self.way_(1,y),x:self.way_(0,y),z:self.way_(2,y),out:self.half[i],in_:self.half[i],front:e,back:e});}c.loft(l,24*self.per,30*self.per,430);}
+}
+// 0 below a, 1024 above b, and easy between.
+export int ramp_over(int y,int a,int b){int t=m_clamp((y-a)*1024/m_max(b-a,1),0,1024);return (((t*t)>>10)*(3072-2*t))>>10;}
+int part_(int a,int b,int thousandths){return a+(b-a)*thousandths/1000;}
+export Torso torso(Physique b,Rig r){
+    int per=PER_MM*(b.tall()*1000/1750)/1000;int spine=b.tall()*PER_MM-b.hips_up();Torso t=new Torso{b:b,r:r,per:per,lower:spine*114/1000,upper:spine*264/1000,y:new List<int>(),half:new List<int>(),front:new List<int>(),rear:new List<int>()};
+    int w=0;if(b.woman()){w=1;}int fat=b.fat();Fit_ f=b.fitted();int mm=PER_MM;int hp=b.hips_up();
+    int yk=b.place_of(CHEST_AT)*mm/100-hp;int yw=b.place_of(WAIST_AT)*mm/100-hp;int ys=b.place_of(SEAT_AT)*mm/100-hp;int yc=b.place_of(CROTCH_AT)*mm/100-hp;int yn=b.place_of(NAPE_AT)*mm/100-hp;
+    int cw=b.round_of(CHEST_WIDE)*mm/200*f.at(FIT_CHEST_X)/1000*(1150-w*60)/1000;int cd=b.round_of(CHEST_DEEP)*mm/100;int ww=b.round_of(WAIST_WIDE)*mm/200*f.at(FIT_WAIST_X)/1000;int wd=b.round_of(WAIST_DEEP)*mm/100;int sw=b.round_of(SEAT_WIDE)*mm/200*94/100;int s0=sw;sw=sw*f.at(FIT_SEAT_X)/1000;int sd=b.round_of(SEAT_DEEP)*mm/100;
+    int kz=f.at(FIT_CHEST_Z);int wz=f.at(FIT_WAIST_Z);int sz=f.at(FIT_SEAT_Z);
+    // front and back at the three heights taped. The back of a waist hardly moves as people fill out; its front does.
+    int sf=sd*41/100*sz/1000;int sb=-sd*50/100*sz/1000;int wb=-(38*per+wd*21/100);int wf=(wd+wb)*wz/1000;wb=wb*(1000+(wz-1000)/3)/1000;int bust=0;if(w==1){bust=bust_(b,per);}int kf=(cd*52/100-bust)*kz/1000;int kb=-cd*47/100*(1000+(kz-1000)*6/10)/1000;
+    // A belly that has filled out hangs lower and further forward than its waist is taped, and the hollow above the hips fills in.
+    int full=m_clamp((fat-500)*1000/1500,0,1000);int nip=m_clamp(1000-full*13/10,0,1000);
+    t.band(yc-8*per,sw*26/100,sf*44/100,sb*44/100);
+    t.band(part_(yc,ys,500),sw*76/100,sf*70/100,sb*76/100);
+    t.band(ys,sw,sf*87/100,sb*95/100);
+    t.band(part_(ys,yw,300),part_(sw,s0,600)*(985-w*5)/1000,part_(sf,wf,300+full*300/1000),part_(sb,wb,(180+w*40)));
+    t.band(part_(ys,yw,680),part_(s0,ww,540-w*70),part_(sf,wf,750+full*200/1000),part_(sb,wb,800));
+    t.band(yw,ww,wf,wb);
+    t.band(part_(yw,yk,300),part_(part_(ww,cw,300)*(975-w*25)/1000,ww*(965-w*55+full*50/1000)/1000,500+nip*400/1000),part_(wf,kf,250),wb);
+    t.band(part_(yw,yk,620),part_(ww,cw,700)*(980-w*20)/1000,part_(wf,kf,650),part_(wb,kb,550));
+    t.band(yk,cw,kf,kb);
+    t.band(part_(yk,yn,300),cw*(97-w*2)/100,kf*(94-w*3)/100,kb*102/100);
+    t.band(part_(yk,yn,540),cw*(83-w)/100,kf*(74-w*4)/100,kb*101/100);
+    t.band(part_(yk,yn,760),cw*56/100,kf*42/100,kb*95/100);
+    t.band(part_(yk,yn,950),cw*30/100,kf*4/100,kb*86/100);
+    // Between the heights that were taped nobody was measured. Those sections are let out or taken in together until the body has the room its weight needs.
+    int bt=f.at(FIT_BETWEEN);for(int i=3;i<BANDS-1;i+=1){if(i==5||i==8){continue;}t.half[i]=t.half[i]*bt/1000;t.front[i]=t.front[i]*bt/1000;t.rear[i]=t.rear[i]*bt/1000;}
+    return t;}
+// How far a woman's breasts stand out from her ribs.
+export int bust_(Physique b,int per){return (24+m_min(b.fat(),1900)*31/1000)*per;}
+// ---- limbs: rows of six numbers, how far down in thousandths, and how far out the skin is to the outside, the inside, the front and the back, mm in a man of
+// 1750 mm and middling build; and which of two thicknesses rules there, in thousandths from the first to the second.
+export struct Limb_ { Clay c;At_ f;int s;int len;int per;List<int> row;int g0;int g1;int lean;P3 turn_x;P3 turn_z;int turned;       // s: 1 on the left, -1 on the right; turn_: the way the far end faces, as a wrist does
+    int thick(int w){return self.g0+(self.g1-self.g0)*w/1000;}
+    int edge(int col,int y){List<int> r=self.row;int i=0;while(i<r.len()/6-2&&y>r[i*6+6]){i+=1;}int t=m_clamp((y-r[i*6])*1000/m_max(r[i*6+6]-r[i*6],1),0,1000);int a=r[i*6+col]*self.thick(r[i*6+5]);int b=r[i*6+6+col]*self.thick(r[i*6+11]);return (a+(b-a)*t/1000)*self.per/1000;}
+    P3 x_(int y){P3 x=self.f.x;if(self.s<0){x=less_(x);}int w=m_clamp((y-self.turned)*1024/m_max(1000-self.turned,1),0,1024);if(self.turned>=1000||w==0){return x;}return one_long(partly_to(x,self.turn_x,w));}
+    P3 z_(int y){P3 z=self.f.z;int w=m_clamp((y-self.turned)*1024/m_max(1000-self.turned,1),0,1024);if(self.turned>=1000||w==0){return z;}return one_long(partly_to(z,self.turn_z,w));}
+    void laid(int dome0,int dome1,int square){List<Ring> l=new List<Ring>();for(int i=0;i<self.row.len();i+=6){int y=self.row[i];l.push(new Ring{o:self.f.put(0,-self.len*y/1000,0),y:less_(self.f.y),x:self.x_(y),z:self.z_(y),out:self.edge(1,y),in_:self.edge(2,y),front:self.edge(3,y),back:self.edge(4,y)});}self.c.loft(l,dome0*self.per,dome1*self.per,square);}
+    // A place so deep under the skin: `y` thousandths down, `round` degrees round from the front towards the outside.
+    P3 under(int y,int round,int deep){int co=turn_cosine_(round*WHOLE_TURN/360);int si=turn_sine_(round*WHOLE_TURN/360);int ex=self.edge(1,y);if(si<0){ex=self.edge(2,y);}int ez=self.edge(3,y);if(co<0){ez=self.edge(4,y);}int a=si*1024/ex;int b=co*1024/ez;int far=m_max((WHOLE*1024/m_max(whole_root_(a*a+b*b),1))-deep,0);P3 o=self.f.put(0,-self.len*y/1000,0);return along_by(along_by(o,self.x_(y),(far*(si>>4))>>16),self.z_(y),(far*(co>>4))>>16);}
+    // A muscle lying under the skin from one place to another, thick r1 and r2 and fuller by `belly`, that lifts the skin by `rise` tenths of a millimetre where nothing covers it.
+    void muscle(int y1,int at1,int r1,int y2,int at2,int r2,int belly,int rise){int p=self.per*self.lean/1000;int up=rise*self.per/10;int in_=self.c.k*4/10-up;self.c.bar(self.under(y1,at1,r1*p+in_+up/2),self.under(y2,at2,r2*p+in_+up/2),r1*p,r2*p,m_min(belly*p/4,up));}
+}

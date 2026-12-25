@@ -1,0 +1,49 @@
+// Keel athletes: fitting. Thicknesses that make a body tape as people of its size do.
+//
+//   Physique b=weighed(adult_of(Grown.Man,1860,87,25));      tried on, taped, let out or taken in, and tried again
+//
+// A body is laid out in tubes and muscles by `lib/flesh`, whose first guess is a few percent out. Here it is measured where the 6,066 were
+// measured, and fifteen thicknesses are changed until neck, chest, waist, seat, thigh, knee, calf, ankle, arm, forearm and wrist, and the
+// depth of the trunk at three heights, are what they are in people of that height, lean mass, fat, age and proportions.
+// Then what nobody taped, the sections between, is let out or taken in by no more than a tenth, until the body takes up the room its weight should.
+// Before that last step the bodies tried came within a tenth of their weight from girths alone (README, "How near the weight comes by itself").
+export const int FIT_NECK=0;export const int FIT_CHEST_X=1;export const int FIT_CHEST_Z=2;export const int FIT_WAIST_X=3;export const int FIT_WAIST_Z=4;export const int FIT_SEAT_X=5;export const int FIT_SEAT_Z=6;
+export const int FIT_THIGH=7;export const int FIT_KNEE=8;export const int FIT_CALF=9;export const int FIT_ANKLE=10;export const int FIT_ARM=11;export const int FIT_FOREARM=12;export const int FIT_WRIST=13;export const int FIT_SHOULDER=14;export const int FIT_BETWEEN=15;export const int FITS=16;
+// Sealed: nothing outside this file can set a thickness, and one body's are not taken by another (`Physique.with_fit`).
+export opaque struct Fit_ { List<int> of_;List<int> who;
+    int at(int which){return self.of_[m_clamp(which,0,FITS-1)];}
+    bool is_for(Physique b){List<int> k=b.key();if(k.len()!=self.who.len()){return false;}for(int i=0;i<k.len();i+=1){if(k[i]!=self.who[i]){return false;}}return true;}
+    bool found(){return self.who.len()>0;}
+}
+export Fit_ no_fit(){return new Fit_{of_:new List<int>(FITS,1000),who:new List<int>()};}
+// What is taped of a body as it stands, hundredths of a millimetre, in the order NECK_ROUND to SHOULDERS_WIDE.
+export List<int> taped(Physique b){
+    Rig r=rigged(b,standing_pose());Clay q=body_clay_(b,r,false);int per=PER_MM*(b.tall()*1000/1750)/1000;List<int> g=new List<int>(TAPES,0);
+    P3 low=r.pelvis.o;int up=b.hips_up();
+    g[0]=neck_taped(b);
+    for(int i=0;i<3;i+=1){int which=CHEST_AT;int s=CHEST_ROUND;if(i==1){which=WAIST_AT;s=WAIST_ROUND;}if(i==2){which=SEAT_AT;s=SEAT_ROUND;}P3 o=p3(low.x,low.y+b.place_of(which)*PER_MM/100-up,low.z);Taped_ t=trunk_taped(q,o,360*per,i==2);g[s-NECK_ROUND]=t.round;g[CHEST_WIDE-NECK_ROUND+i*2]=t.wide;g[CHEST_DEEP-NECK_ROUND+i*2]=t.deep;}
+    At_ u=r.thigh[0];At_ f=r.shin[0];g[THIGH_ROUND-NECK_ROUND]=tape_near(q,u,u.put(8*per,-r.leg*23/100,0),200*per,LEG_L);g[KNEE_ROUND-NECK_ROUND]=tape_near(q,u,u.put(0,-r.leg*86/100,0),130*per,LEG_L);
+    int c=0;for(int y=22;y<=40;y+=6){c=m_max(c,tape_near(q,f,f.put(0,-r.shank*y/100,-8*per),120*per,LEG_L));}g[CALF_ROUND-NECK_ROUND]=c;g[ANKLE_ROUND-NECK_ROUND]=tape_near(q,f,f.put(0,-r.shank*86/100,-6*per),90*per,LEG_L);
+    At_ a=r.fore[0];c=0;for(int y=10;y<=26;y+=8){c=m_max(c,tape_near(q,a,a.put(0,-r.forearm*y/100,0),100*per,ARM_L));}g[FOREARM_ROUND-NECK_ROUND]=c;g[WRIST_ROUND-NECK_ROUND]=tape_near(q,a,a.put(0,-r.forearm*97/100,0),70*per,ARM_L);
+    // the upper arm as it is taped in the survey: bent and tight
+    Stance p=standing_pose();p.forearm(LEFT_SIDE,0,0,99);Rig bent=rigged(b,p);Clay k=body_clay_(b,bent,false);At_ e=bent.upper[0];c=0;for(int y=48;y<=66;y+=6){c=m_max(c,tape_near(k,e,e.put(0,-bent.arm*y/100,6*per),110*per,ARM_L));}g[ARM_ROUND-NECK_ROUND]=c;
+    // across the shoulders, over the arms as they hang
+    Rig ease=rigged(b,at_ease());Clay z=body_clay_(b,ease,false);At_ d=ease.upper[0];int far=0;for(int y=4;y<=20;y+=4){P3 at_=d.put(0,-ease.arm*y/100,-4*per);z.choose(at_.x,at_.y,at_.z,140*per);int go=0;for(int i=0;i<60;i+=1){int in_=-z.look(at_.x+go,at_.y,at_.z)/FINE_;if(in_<2){break;}go+=m_max(in_*3/4,1);}far=m_max(far,at_.x+go-ease.chest.o.x);}g[SHOULDERS_WIDE-NECK_ROUND]=far*200/PER_MM;
+    return g;}
+// Tried on until every tape is within a third of a percent, or ten times.
+Physique tried_(Physique b,List<int> of_,int times){Physique t=b;Physique best=b;int least=1<<30;
+    for(int go=0;go<times;go+=1){t=b.with_fit(new Fit_{of_:of_,who:b.key()});List<int> g=taped(t);List<int> next=new List<int>();for(int i=0;i<FITS;i+=1){next.push(of_[i]);}int most=0;int girth=0;
+        List<int> to=limbs_();for(int i=0;i<to.len();i+=2){int w=to[i+1];int by=b.round_of(w)*1000/m_max(g[w-NECK_ROUND],1);girth=m_max(girth,m_abs(by-1000));next[to[i]]=m_clamp(of_[to[i]]*(1000+(by-1000)*105/100)/1000,300,2600);}
+        // the trunk: its depth as people's is, and then as broad as gives the girth
+        for(int i=0;i<3;i+=1){int d=b.round_of(CHEST_DEEP+i*2)*1000/m_max(g[CHEST_DEEP-NECK_ROUND+i*2],1);int c=b.round_of(CHEST_ROUND+i)*1000/m_max(g[CHEST_ROUND-NECK_ROUND+i],1);girth=m_max(girth,m_abs(c-1000));most=m_max(most,m_abs(d-1000)/2);int x=1000+(c-1000)*2-(d-1000)*8/10;
+            next[FIT_CHEST_Z+i*2]=m_clamp(of_[FIT_CHEST_Z+i*2]*(1000+(d-1000)*9/10)/1000,300,2600);next[FIT_CHEST_X+i*2]=m_clamp(of_[FIT_CHEST_X+i*2]*x/1000,300,2600);}
+        int wide=(b.round_of(SHOULDERS_WIDE)-g[SHOULDERS_WIDE-NECK_ROUND])*PER_MM/200*1000/(b.tall()*PER_MM/1750*44);most=m_max(most,m_abs(wide)/8);next[FIT_SHOULDER]=m_clamp(of_[FIT_SHOULDER]+wide*8/10,200,1900);
+        if(girth<least){least=girth;best=t;}
+        if(m_max(most,girth)<=3){break;}of_=next;}
+    return best;}
+export Physique by_tape(Physique b){return tried_(b,new List<int>(FITS,1000),10);}
+export Physique weighed(Physique b){
+    if(b.fitted().found()){return b;}Physique t=by_tape(b);int room=room_for(b);
+    for(int go=0;go<4;go+=1){int v=volume_of(t);int off=(room-v)*1000/room;if(m_abs(off)<8){break;}List<int> of_=new List<int>();for(int i=0;i<FITS;i+=1){of_.push(t.fitted().at(i));}int to=m_clamp(of_[FIT_BETWEEN]+off,900,1100);if(to==of_[FIT_BETWEEN]){break;}of_[FIT_BETWEEN]=to;t=tried_(b,of_,5);}
+    return t;}
+List<int> limbs_(){List<int> l=new List<int>();l.push(FIT_NECK);l.push(NECK_ROUND);l.push(FIT_THIGH);l.push(THIGH_ROUND);l.push(FIT_KNEE);l.push(KNEE_ROUND);l.push(FIT_CALF);l.push(CALF_ROUND);l.push(FIT_ANKLE);l.push(ANKLE_ROUND);l.push(FIT_ARM);l.push(ARM_ROUND);l.push(FIT_FOREARM);l.push(FOREARM_ROUND);l.push(FIT_WRIST);l.push(WRIST_ROUND);return l;}

@@ -1,0 +1,39 @@
+// What bodies can be made and what cannot, and whether those that can are people's: taped, weighed and held against the survey.
+bool says_(string s,string word){for(int i=0;i+word.len()<=s.len();i+=1){bool same=true;for(int k=0;k<word.len()&&same;k+=1){same=s.at(i+k)==word.at(k);}if(same){return true;}}return false;}
+struct Tally { int good;int bad;
+    void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    // Nobody is like that, and the reason given is the right one.
+    void nobody(Asked a,string word,string what){match(a.made()){case Made(b){self.that(false,$"{what}: made, {b.tall()} mm");}case Refused(why){self.that(says_(why,word),$"{what}: {why}");}}}
+}
+// Held against people: tapes to within 25 thousandths of what the survey gives, room within `room` hundredths, height within 3 percent.
+void a_person_(Tally t,string who,Physique b0,int room){
+    int bare=volume_of(by_tape(b0));Physique b=weighed(b0);List<int> g=taped(b);int worst=0;int where=0;for(int i=0;i<=WRIST_ROUND-NECK_ROUND;i+=1){int by=m_abs(g[i]-b.round_of(NECK_ROUND+i))*1000/b.round_of(NECK_ROUND+i);if(by>worst){worst=by;where=i;}}
+    t.that(worst<=25,$"{who}: eleven girths within {worst} thousandths of people's, the furthest number {where}");
+    int want=room_for(b);int v=volume_of(b);t.that(m_abs(v-want)*100<=want*room,$"  takes up {v/100*100} cc, wants {want/100*100}; from the tapes alone it was {(bare-want)*1000/want} thousandths out");
+    Rig r=rigged(b,standing_pose());int crown=r.head.o.y/PER_MM+b.head()*52/100;t.that(m_abs(crown-b.tall())*100<b.tall()*3,$"  stands {crown} mm to the crown, asked {b.tall()}");}
+int main(){
+    Tally t=new Tally{good:0,bad:0};
+    // ---- nobody
+    t.nobody(asked(Grown.Man,1200,30,30),"less than","a man of 1200 mm");t.nobody(asked(Grown.Man,2500,150,30),"more than","a man of 2500 mm");t.nobody(asked(Grown.Woman,2250,110,30),"more than","a woman of 2250 mm");
+    t.nobody(asked(Grown.Woman,1700,40,30),"starvation","a woman of 1700 mm and 40 kg");t.nobody(asked(Grown.Man,1800,220,30),"heavier","a man of 1800 mm and 220 kg");t.nobody(asked(Grown.Man,1800,5,30),"no adult","a man of 5 kg");
+    t.nobody(asked(Grown.Man,1800,80,30).fat(20),"less than anybody","2 percent fat");t.nobody(asked(Grown.Woman,1700,60,30).fat(60),"less than anybody","a woman with 6 percent fat");t.nobody(asked(Grown.Man,1800,130,30).fat(80),"more muscle","130 kg of muscle at 1800 mm");t.nobody(asked(Grown.Woman,1700,62,30).fat(500),"too little muscle","62 kg, half of it fat");t.nobody(asked(Grown.Woman,1650,160,30).fat(640),"more than is found","64 percent fat");
+    t.nobody(asked(Grown.Man,1800,80,30).more(LEGS,900),"proportions","legs nine spreads long");t.nobody(asked(Grown.Woman,1700,65,30).more(WAIST_ROUND,-900),"proportions","a waist nine spreads small");t.nobody(asked(Grown.Woman,1700,65,30).more(SKULL,-900),"proportions","a head nine spreads small");
+    // Four spreads each may be somebody; long thighs on short shins, and the like, may not.
+    t.nobody(asked(Grown.Man,1800,80,30).more(LEGS,400).more(KNEES,-400),"proportions","long legs whose knees are low");t.nobody(asked(Grown.Man,1800,80,30).more(SEAT_ROUND,-400).more(THIGH_ROUND,400),"proportions","thick thighs under a thin seat");
+    // ---- the odds are the survey's: no knob is free, but none is stuck
+    for(int w=0;w<2;w+=1){bool lady=w==1;int least=9999;int most=0;for(int k=0;k<KNOBS;k+=1){for(int s=-1;s<2;s+=2){int z=0;List<int> l=new List<int>(KNOBS,0);while(z<2000){l[k]=s*(z+10);if(oddness(l,lady)>ODDEST*100){break;}z+=10;}least=m_min(least,z);most=m_max(most,z);}}t.that(least>200&&most<800,$"alone, a proportion goes from {least} to {most} hundredths of its spread");}
+    // ---- everybody the library can be asked for by name, at every height
+    int made=0;int asked_=0;for(int k=0;k<BUILDS;k+=1){for(int h=SHORTEST;h<=TALLEST_WOMAN;h+=60){for(int y=18;y<=90;y+=36){asked_+=2;match(build_of(Grown.Man,k,h,y)){case Made(b){if(b.tall()==h){made+=1;}}case Refused(why){println(build_name(k)+$", a man of {h}: "+why);}}match(build_of(Grown.Woman,k,h,y)){case Made(b){if(b.tall()==h){made+=1;}}case Refused(why){println(build_name(k)+$", a woman of {h}: "+why);}}}}}t.that(made==asked_,$"{made} of {asked_} named builds are people");
+    // ---- `adult_of` cannot refuse, so it never leaves the limits
+    int out=0;for(int i=0;i<4000;i+=1){int h=dice(i,1)*5-800;int kg=dice(i,2)*dice(i,3)/2000-20;Grown g=Grown.Man;if(dice(i,4)>511){g=Grown.Woman;}Physique b=adult_of(g,h,kg,dice(i,5)-200).trained(dice(i,6)*2-500);List<int> k=b.key();
+        Asked a=asked(Grown.Man,b.tall(),70,30);if(b.woman()){a=asked(Grown.Woman,b.tall(),70,30);}a.grams=b.grams();a.fatness=b.fatness();if(a.why_not()!=""||b.age().years()<18||k.len()!=KNOBS+5){out+=1;if(out<4){println(a.why_not());}}}t.that(out==0,$"asked for 4,000 bodies at random, most of them impossible: {out} outside the limits");
+    // ---- and somebody by chance is somebody, and like the survey as a crowd
+    int odd=0;int sum=0;int legs=0;int shins=0;int both=0;for(int i=0;i<1000;i+=1){Physique b=somebody(Grown.Woman,i);List<int> l=new List<int>();for(int k=0;k<KNOBS;k+=1){l.push(b.odd(k));}if(oddness(l,true)>ODDEST*100){odd+=1;}sum+=b.tall();legs+=b.odd(LEGS)*b.odd(LEGS)/100;shins+=b.odd(KNEES)*b.odd(KNEES)/100;both+=b.odd(LEGS)*b.odd(KNEES)/100;}
+    t.that(odd==0,"of 1,000 women by chance none is odder than the oddest measured");t.that(m_abs(sum/1000-1629)<8,$"  they average {sum/1000} mm; the survey's 1629");int together=both*1000/m_max(whole_root_(legs*shins),1);t.that(m_abs(together-655)<70,$"  and legs go with knees by {together} thousandths; the survey's 655");
+    // ---- one body's thicknesses are not put on another, nor its flesh on another's bones
+    Physique thin=weighed(adult_of(Grown.Man,1800,70,30));Physique big=adult_of(Grown.Man,1800,120,30);t.that(!big.with_fit(thin.fitted()).fitted().found(),"thicknesses found for one body are not taken by another");
+    Rig long_=rigged(thin,standing_pose());long_.fore[0].o=p3(long_.fore[0].o.x,long_.fore[0].o.y-300*PER_MM,long_.fore[0].o.z);Clay q=body_clay(thin,long_);Cast s=q.mould(400,0,p3(-34000,-1600,-18000),p3(34000,70000,18000));t.that(m_abs(s.f.volume(0,-1)+thin.head()*thin.head()*thin.head()/2650-volume_of(thin))*100<volume_of(thin)*4,"bones pulled 300 mm apart by hand are not clothed in flesh");
+    // ---- people, from one end of the range to the other
+    a_person_(t,"the shortest woman",adult_of(Grown.Woman,SHORTEST,42,40),3);a_person_(t,"the tallest man",adult_of(Grown.Man,TALLEST_MAN,130,24),3);a_person_(t,"the thinnest man",adult_of(Grown.Man,1780,51,30),4);a_person_(t,"the heaviest woman",adult_of(Grown.Woman,1650,163,45),4);
+    List<int> some=nums_("1 6 7 11 12 14 15");for(int i=0;i<some.len();i+=1){match(build_of(Grown.Woman,some[i],1660,30)){case Made(b){a_person_(t,"a woman, "+build_name(some[i]),b,3);}case Refused(why){t.that(false,why);}}match(build_of(Grown.Man,some[i],1780,30)){case Made(b){a_person_(t,"a man, "+build_name(some[i]),b,3);}case Refused(why){t.that(false,why);}}}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

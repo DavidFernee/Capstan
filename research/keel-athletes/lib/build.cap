@@ -1,21 +1,120 @@
-// Keel athletes: build. What a body is like, before it is posed: how tall, how broad, how muscled and how fat. Everybody is an adult.
+// Keel athletes: build. What a body is like, before it is posed: how tall, heavy, lean and proportioned. Everybody is an adult, and
+// nobody can be made whom the species does not make.
 //
-//   Physique b=adult_of(Grown.Woman,1720,68,31);          a woman of 1720 mm and 68 kg, aged 31
-//   b=b.trained(700);                               more of that weight is muscle
+//   Physique b=adult_of(Grown.Woman,1720,68,31);                 a woman of 1720 mm and 68 kg, aged 31, as lean as most
+//   b=b.trained(700);                                      the same weight, more of it muscle
+//
+//   Asked q=asked(Grown.Man,1830,95,28).fat(120).more(SHOULDERS,150).more(LEGS,-80);         12.0 percent fat; shoulders 1.5 spreads broad
+//   match(q.made()){case Made(b){...}case Refused(why){println(why);}}                     refused, with the reason, if nobody is like that
+//
+// `Physique` is sealed. Its numbers can be read and not written, and only this file makes one, after `why_not` has nothing to say.
+// `adult_of` and `trained` cannot refuse, so they take the nearest body there can be.
 //
 // Age is a type that cannot hold less than eighteen, as everywhere in Keel.
 export enum Grown { Woman, Man }
 export opaque struct Years { int n; int years(){return self.n;} }
 export Years years_old(int n){return new Years{n:m_clamp(n,18,100)};}
-export struct Physique { bool woman;int tall;int weight;Years age;
-    int muscle;int fat;                             // thousandths: 500 usual for somebody active
-    int shoulder;int hip;int legs;int head;         // thousandths of height: between shoulder joints, between hip joints, height of the hip joints; the head's own height in mm
-    int melanin;int stout;                          // skin, thousandths; every thickness, thousandths: set by `weighed`
-    Physique trained(int m){self.muscle=m_clamp(m,0,1000);int bmi=self.weight*10000000/(self.tall*self.tall);self.fat=fat_of_(bmi,self.muscle,self.woman);return self;}
+// ---- the limits, and where each comes from (README, "What nobody is")
+export const int SHORTEST=1400;export const int TALLEST_MAN=2310;export const int TALLEST_WOMAN=2180;      // mm
+export const int THINNEST=160;export const int HEAVIEST=600;                                       // tenths of a kilogram for each square metre of height
+export const int LEANEST_MAN=40;export const int LEANEST_WOMAN=100;export const int FATTEST_MAN=550;export const int FATTEST_WOMAN=620;        // thousandths of weight
+export const int LEAN_FOR_HEIGHT_MAN=700;export const int LEAN_FOR_HEIGHT_WOMAN=500;                      // grams of lean mass for each centimetre of height
+export int by_square(int grams,int tall){tall=m_clamp(tall,1,100000);return grams*10000/(tall*tall);}                                 // tenths of a kilogram for each square metre
+// The most and least lean mass, tenths of a kilogram for each square metre, for so much fat.
+export int most_lean(bool woman,int fat){if(woman){return m_min(230+fat*30/100,280);}return m_min(290+fat*35/100,355);}
+export int least_lean(bool woman){if(woman){return 120;}return 135;}
+export int least_fat_(bool woman,int bmi,int tall){int f=0;if(woman){f=m_max((bmi-230)*100/130,bmi-280);f=m_max(f,bmi-LEAN_FOR_HEIGHT_WOMAN*1000/tall);return m_clamp(f*1000/bmi+1,LEANEST_WOMAN,FATTEST_WOMAN);}f=m_max((bmi-290)*100/135,bmi-355);f=m_max(f,bmi-LEAN_FOR_HEIGHT_MAN*1000/tall);return m_clamp(f*1000/bmi+1,LEANEST_MAN,FATTEST_MAN);}
+export int most_fat_(bool woman,int bmi){int f=(bmi-least_lean(woman))*1000/bmi-1;if(woman){return m_min(f,FATTEST_WOMAN);}return m_min(f,FATTEST_MAN);}
+// How fat most people of that weight for height are, thousandths: a curve through the 6,066.
+export int usual_fat(bool woman,int bmi,int years){int x=m_clamp(bmi,100,700)-250;int y=m_clamp(years,18,65)-30;if(woman){return 314+x*181/100-x*x*333/100000+y*45/100;}return 184+x*142/100-x*x*208/100000+y*120/100;}
+export struct Asked { bool lady;int tall;int grams;int years;int fatness;List<int> odd;
+    Asked fat(int thousandths){self.fatness=thousandths;return self;}
+    // One proportion, `LEGS` to `FOREARM_ROUND`, so many hundredths of its spread above the usual for that height, weight and fatness.
+    Asked more(int which,int hundredths){if(which>=0&&which<KNOBS){self.odd[which]=hundredths;}return self;}
+    bool woman_(){return self.lady;}
+    // Why there is nobody like that, or nothing at all if there might be.
+    string why_not(){
+        bool w=self.woman_();int t=self.tall;int top=TALLEST_MAN;if(w){top=TALLEST_WOMAN;}
+        if(t<SHORTEST){return $"{t} mm is less than {SHORTEST}, below which these proportions do not hold";}if(t>top){return $"{t} mm is more than {top}, about the tallest there has been without illness";}
+        if(self.grams<20000||self.grams>400000){return $"{self.grams/1000} kg is no adult's weight at that height";}
+        int bmi=by_square(self.grams,t);if(bmi<THINNEST){return $"{self.grams/1000} kg at {t} mm is starvation";}if(bmi>HEAVIEST){return $"{self.grams/1000} kg at {t} mm is heavier than these shapes hold for";}
+        int f=self.fatness;int a=LEANEST_MAN;int b=FATTEST_MAN;if(w){a=LEANEST_WOMAN;b=FATTEST_WOMAN;}if(f<a){return $"{f/10} percent fat is less than anybody lives on for long";}if(f>b){return $"{f/10} percent fat is more than is found";}
+        if(f<least_fat_(w,bmi,t)){return $"{self.grams/1000} kg at {t} mm with {f/10} percent fat is more muscle than anybody carries";}if(f>most_fat_(w,bmi)){return $"{self.grams/1000} kg at {t} mm with {f/10} percent fat leaves too little muscle and bone to stand";}
+        int far=oddness(self.odd,w);if(far>ODDEST*100){return $"proportions {far/100} from the middle; the oddest of 6,066 people measured is {ODDEST}";}
+        return "";}
+    Making made(){string why=self.why_not();if(why!=""){return Making.Refused(why);}return Making.Made(sealed_(self));}
 }
-// Weight for height leaves fat once muscle is allowed for.
-export int fat_of_(int bmi,int muscle,bool woman){int lean=165+muscle*95/1000;if(woman){lean=155+muscle*78/1000;}return m_clamp((bmi-lean)*11,60,2000);}
+export Asked asked(Grown k,int tall,int kg,int years){bool lady=false;match(k){case Woman{lady=true;}case Man{}}Asked a=new Asked{lady:lady,tall:tall,grams:m_clamp(kg,0,1000)*1000,years:years,fatness:0,odd:new List<int>(KNOBS,0)};if(tall>0){a.fatness=near_fat_(a,usual_fat(a.woman_(),by_square(a.grams,tall),years));}return a;}
+int near_fat_(Asked a,int f){int bmi=m_max(by_square(a.grams,m_max(a.tall,1)),1);bool w=a.woman_();return m_clamp(f,least_fat_(w,bmi,m_max(a.tall,1)),m_max(most_fat_(w,bmi),least_fat_(w,bmi,m_max(a.tall,1))));}
+// A body, or the reason there is none.
+export opaque enum Making { Made(Physique b), Refused(string why) }
+export opaque struct Physique { Asked a;bool lady;List<int> long_;List<int> round_;List<int> at_;List<int> bare_;int tone;Fit_ fit;
+    bool woman(){return self.lady;}
+    int tall(){return self.a.tall;}                                   // mm
+    int grams(){return self.a.grams;}
+    int weight(){return self.a.grams/1000;}
+    Years age(){return years_old(self.a.years);}
+    int fatness(){return self.a.fatness;}                               // thousandths of weight
+    int fat_grams(){return self.a.grams/1000*self.a.fatness;}
+    // Everything that decides a shape, so that thicknesses found for one body are not put on another.
+    List<int> key(){List<int> l=new List<int>();for(int i=0;i<KNOBS;i+=1){l.push(self.a.odd[i]);}l.push(self.a.tall);l.push(self.a.grams);l.push(self.a.years);l.push(self.a.fatness);int w=0;if(self.lady){w=1;}l.push(w);return l;}
+    int lean_grams(){return self.a.grams-self.fat_grams();}
+    int odd(int which){return self.a.odd[m_clamp(which,0,KNOBS-1)];}
+    int long_of(int which){return self.long_[m_clamp(which,LEGS,SKULL)];}              // hundredths of a millimetre
+    int round_of(int which){return self.round_[m_clamp(which-NECK_ROUND,0,TAPES-1)];}            // hundredths of a millimetre: girths, breadths and depths
+    int bare_round(int which){return self.bare_[m_clamp(which-NECK_ROUND,0,TAPES-1)];}        // the girth there would be with hardly any fat
+    int place_of(int which){return self.at_[m_clamp(which,CHEST_AT,POINT_AT)];}              // hundredths of a millimetre above the ground
+    // How much shows on the outside: 0 nobody's muscle, 500 most people's, 1000 and over a lifter's; and fat, 0 none, 600 or so most people's.
+    int muscle(){int l=by_square(self.lean_grams(),self.a.tall);if(self.lady){return m_clamp((l-138)*1000/72,0,1300);}return m_clamp((l-160)*1000/108,0,1300);}
+    int fat(){int f=by_square(self.fat_grams(),self.a.tall);if(self.lady){return m_min(f*83/10,2600);}return m_min(f*117/10,2600);}
+    // Between the shoulder joints and between the hip joints; the height of the hip joints; and the bones, 1/32 mm, from one joint to the next.
+    int shoulder_joints(){int s=890;if(self.lady){s=880;}return self.long_[SHOULDERS]*PER_MM/100*s/1000;}
+    int hip_joints(){int s=645;if(self.lady){s=640;}return self.long_[HIPS]*PER_MM/100*s/1000;}
+    int shoulders_up(){return (self.at_[POINT_AT]-self.a.tall*265/100)*PER_MM/100;}       // the shoulder joint, a little below the point of the shoulder
+    int hips_up(){return (self.long_[LEGS]+self.a.tall*120/100)*PER_MM/100;}
+    int knees_up(){return self.long_[KNEES]*PER_MM/100;}
+    int ankles_up(){return self.a.tall*46/1000*PER_MM;}
+    int upper_arm(){return self.long_[UPPER_ARMS]*PER_MM/100*967/1000;}
+    int forearm(){return self.long_[FOREARMS]*PER_MM/100*973/1000;}
+    int hand(){return self.long_[HANDS]*PER_MM/100;}                          // wrist to fingertip
+    int foot(){return self.long_[FEET]*PER_MM/100;}                           // heel to toe
+    int head(){int s=1727;if(self.lady){s=1690;}return self.long_[SKULL]*s/100000;}         // chin to crown, mm
+    int legs(){return self.hips_up()*1000/(self.a.tall*PER_MM);}                     // thousandths of height
+    int shoulder(){return self.shoulder_joints()*1000/(self.a.tall*PER_MM);}
+    int hip(){return self.hip_joints()*1000/(self.a.tall*PER_MM);}
+    int melanin(){return self.tone;}
+    Physique coloured(int melanin){Physique b=copy_(self);b.tone=m_clamp(melanin,0,1000);return b;}
+    // The same height, weight and age with less fat (above 500) or more (below): 1000 is as lean as sport makes people.
+    Physique trained(int m){m=m_clamp(m,0,1000);Asked a=again_(self.a);int bmi=by_square(a.grams,a.tall);int f=usual_fat(self.lady,bmi,a.years);if(m>500){f-=f*(m-500)*64/50000;}else{f+=f*(500-m)*35/50000;}a.fatness=near_fat_(a,f);Physique b=sealed_(a);b.tone=self.tone;return b;}
+    // Thicknesses found by `lib/fitting`. Those found for another body are not taken.
+    Fit_ fitted(){return self.fit;}
+    Physique with_fit(Fit_ f){if(!f.is_for(self)){return self;}Physique b=copy_(self);b.fit=f;return b;}
+}
+Asked again_(Asked a){List<int> l=new List<int>();for(int i=0;i<KNOBS;i+=1){l.push(a.odd[i]);}return new Asked{lady:a.lady,tall:a.tall,grams:a.grams,years:m_clamp(a.years,18,100),fatness:a.fatness,odd:l};}
+Physique copy_(Physique b){return new Physique{a:b.a,lady:b.lady,long_:b.long_,round_:b.round_,at_:b.at_,bare_:b.bare_,tone:b.tone,fit:b.fit};}
+Physique sealed_(Asked q){
+    Asked a=again_(q);bool w=a.woman_();List<int> tl=long_men_();List<int> tr=round_men_();List<int> tp=places_men_();if(w){tl=long_women_();tr=round_women_();tp=places_women_();}
+    int fat=a.grams/1000*a.fatness;int lean=a.grams-fat;List<int> l=new List<int>();List<int> r=new List<int>();List<int> p=new List<int>();
+    for(int i=0;i<9;i+=1){l.push(long_by(tl,i,a.tall,a.odd[i]));}
+    // A thick or thin chest, waist or seat is so in breadth and in depth alike.
+    for(int i=0;i<TAPES;i+=1){int o=0;if(i<8){o=a.odd[NECK_ROUND+i];}r.push(round_by(tr,NECK_ROUND+i,a.tall,lean,fat,a.years,o));}
+    for(int i=0;i<3;i+=1){int s=grown_by(a.odd[CHEST_ROUND+i]*tr[(CHEST_ROUND+i-NECK_ROUND)*5+4]*Q20/1000000)>>4;for(int e=0;e<2;e+=1){int k=CHEST_WIDE-NECK_ROUND+i*2+e;r[k]=(r[k]*s)>>16;}}
+    // The same with only the least fat of somebody very fit: what the muscles alone would tape.
+    int thin=100;if(w){thin=170;}thin=m_min(fat,lean/1000*thin);List<int> n=new List<int>();for(int i=0;i<TAPES;i+=1){int o=0;if(i<8){o=a.odd[NECK_ROUND+i];}n.push(round_by(tr,NECK_ROUND+i,a.tall,lean,thin,a.years,o));}
+    r[SHOULDERS_WIDE-NECK_ROUND]=r[SHOULDERS_WIDE-NECK_ROUND]+(l[SHOULDERS]-long_by(tl,SHOULDERS,a.tall,0))*7/10;
+    for(int i=0;i<6;i+=1){p.push(place_by(tp,i,a.tall));}
+    // Legs longer or shorter than usual carry the crotch and the seat with them.
+    int up=l[LEGS]-long_by(tl,LEGS,a.tall,0);p[CROTCH_AT]=p[CROTCH_AT]+up;p[SEAT_AT]=p[SEAT_AT]+up;p[WAIST_AT]=p[WAIST_AT]+up*6/10;p[CHEST_AT]=p[CHEST_AT]+up*2/10;
+    return new Physique{a:a,lady:w,long_:l,round_:r,at_:p,bare_:n,tone:180,fit:no_fit()};}
 export Physique adult_of(Grown k,int tall,int kg,int age){
-    bool woman=false;match(k){case Woman {woman=true;}case Man {}}tall=m_clamp(tall,1400,2150);kg=m_clamp(kg,38,200);
-    Physique b=new Physique{woman:woman,tall:tall,weight:kg,age:years_old(age),muscle:0,fat:0,shoulder:202,hip:100,legs:522,head:226+(tall-1750)*4/100,melanin:180,stout:1000};
-    if(woman){b.shoulder=190;b.hip=106;b.legs=520;b.head=214+(tall-1640)*4/100;}return b.trained(500);}
+    Asked a=asked(k,m_max(tall,1),m_max(kg,1),age);bool w=a.woman_();int top=TALLEST_MAN;if(w){top=TALLEST_WOMAN;}a.tall=m_clamp(tall,SHORTEST,top);int sq=a.tall*a.tall/10000;a.grams=m_clamp(a.grams,THINNEST*sq+sq,HEAVIEST*sq);a.years=m_clamp(age,18,100);a.fatness=near_fat_(a,usual_fat(w,by_square(a.grams,a.tall),a.years));return sealed_(a);}
+// ---- somebody, by chance
+// A grown person drawn as people come: height, weight for height, fatness and seventeen proportions that go together as they do in
+// the 6,066. One number always gives the same person. Anybody who comes out odder than the oddest is drawn in towards the middle.
+int chance_(int seed,int k){int s=0;for(int i=0;i<6;i+=1){s+=dice(seed*31+7,k*8+i);}return (s-3069)*100/724;}               // hundredths of a spread, near enough bell-shaped
+export Physique somebody(Grown k,int number){
+    Asked a=asked(k,1700,70,m_clamp(20+dice(number*31+7,900)*55/1023,18,75));bool w=a.woman_();int t=1756;int s=69;int m=276;int ms=40;int fs=31;if(w){t=1629;s=64;m=255;ms=34;fs=26;}
+    a.tall=m_clamp(t+chance_(number,100)*s/100,SHORTEST,2100);int bmi=m_clamp(m+chance_(number,101)*ms/100,THINNEST+4,500);a.grams=bmi*a.tall*a.tall/10000;a.fatness=near_fat_(a,usual_fat(w,bmi,a.years)+chance_(number,102)*fs/100);
+    List<int> l=tied_(odds_men_());if(w){l=tied_(odds_women_());}List<int> u=new List<int>();for(int i=0;i<KNOBS;i+=1){u.push(chance_(number,i));}for(int i=0;i<KNOBS;i+=1){int v=0;for(int j=0;j<=i;j+=1){v+=(l[i*KNOBS+j]*u[j])>>10;}a.odd[i]=v>>10;}
+    while(oddness(a.odd,w)>(ODDEST-2)*100){for(int i=0;i<KNOBS;i+=1){a.odd[i]=a.odd[i]*9/10;}}
+    return sealed_(a);}

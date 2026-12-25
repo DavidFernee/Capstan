@@ -75,23 +75,23 @@ export List<At_> necked_(P3 o,At_ ch,At_ hd,int up,int forth,int head){
     At_ at_=new At_{o:o,x:hd.x,y:hd.y,z:hd.z};at_.o=at_.put(0,head*78*PER_MM/1000,head*22*PER_MM/1000);l.push(at_);return l;}
 // The rig of a body in a pose. Frames are in 1/32 mm.
 export Rig rigged(Physique b,Stance p){
-    int h=b.tall*PER_MM;P3 o=p3(p.n[0]*PER_MM,p.n[1]*PER_MM,p.n[2]*PER_MM);At_ pel=turned_frame(o,p.n[3],p.n[4],p.n[5]);At_ mid=turned_frame(o,(p.n[3]+p.n[6])/2,(p.n[4]+p.n[7])/2,(p.n[5]+p.n[8])/2);At_ ch=turned_frame(o,p.n[6],p.n[7],p.n[8]);At_ hd=within_reach(ch,turned_frame(o,p.n[9],p.n[10],p.n[11]));
-    int spine=h*(1000-b.legs)/1000;                 // what is above the hip joints
+    int h=b.tall()*PER_MM;P3 o=p3(p.n[0]*PER_MM,p.n[1]*PER_MM,p.n[2]*PER_MM);At_ pel=turned_frame(o,p.n[3],p.n[4],p.n[5]);At_ mid=turned_frame(o,(p.n[3]+p.n[6])/2,(p.n[4]+p.n[7])/2,(p.n[5]+p.n[8])/2);At_ ch=turned_frame(o,p.n[6],p.n[7],p.n[8]);At_ hd=within_reach(ch,turned_frame(o,p.n[9],p.n[10],p.n[11]));
+    int spine=h-b.hips_up();                 // what is above the hip joints
     mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
     // The root of the neck is the joint below the seventh vertebra. From there the neck leans forward, so that the ears come over the front of the shoulders.
-    P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,spine*145/1000,spine*66/1000,b.head);hd=nape[JOINTS_];nape.pop();At_ nk=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};At_ level=necked_(root,ch,ch,spine*145/1000,spine*66/1000,b.head)[JOINTS_];
-    Rig r=new Rig{pelvis:pel,waist:mid,chest:ch,neck:nk,head:hd,nape:nape,level:level,upper:new List<At_>(),fore:new List<At_>(),hand:new List<At_>(),thigh:new List<At_>(),shin:new List<At_>(),foot:new List<At_>(),raise:new List<int>(),elbow:new List<int>(),knee:new List<int>(),arm:h*184/1000,forearm:h*148/1000,leg:h*b.legs*462/1000000,shank:h*b.legs*464/1000000,held:new List<Held>(),grip:new List<int>()};for(int s=0;s<2;s+=1){for(int k=0;k<3;k+=1){r.grip.push(p.n[12+s*27+21+k]);}}
+    P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,spine*145/1000,spine*66/1000,b.head());hd=nape[JOINTS_];nape.pop();At_ nk=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};At_ level=necked_(root,ch,ch,spine*145/1000,spine*66/1000,b.head())[JOINTS_];
+    Rig r=new Rig{pelvis:pel,waist:mid,chest:ch,neck:nk,head:hd,nape:nape,level:level,upper:new List<At_>(),fore:new List<At_>(),hand:new List<At_>(),thigh:new List<At_>(),shin:new List<At_>(),foot:new List<At_>(),raise:new List<int>(),elbow:new List<int>(),knee:new List<int>(),arm:b.upper_arm(),forearm:b.forearm(),leg:b.hips_up()-b.knees_up(),shank:b.knees_up()-b.ankles_up(),held:new List<Held>(),grip:new List<int>()};for(int s=0;s<2;s+=1){for(int k=0;k<3;k+=1){r.grip.push(p.n[12+s*27+21+k]);}}
     int low=1<<40;
     for(int s=0;s<2;s+=1){int a=1-2*s;
         P3 ua=one_long(p.w(s,0));P3 fa=one_long(p.w(s,1));P3 hn=one_long(p.w(s,2));P3 pm=one_long(p.w(s,3));
         // The shoulder rides up, in and forward or back as the arm rises.
-        int rise=m_clamp(dot_(ua,ch.y)+WHOLE*7/10,0,WHOLE*17/10);int ahead=dot_(ua,ch.z);int sx=b.shoulder*h/2000;int sy=spine*338/1000;if(b.woman){sy=spine*326/1000;}
+        int rise=m_clamp(dot_(ua,ch.y)+WHOLE*7/10,0,WHOLE*17/10);int ahead=dot_(ua,ch.z);int sx=b.shoulder_joints()/2;int sy=b.shoulders_up()-b.hips_up()-spine*264/1000;
         P3 so=ch.put(a*(sx-((sx*rise)>>20)*12/100),sy+((h*rise)>>20)*30/1000,-spine*30/1000+((h*ahead)>>20)*11/1000);
         P3 bend=across_both(fa,ua);int fold=whole_root_(bend.x*bend.x+bend.y*bend.y+bend.z*bend.z);P3 side=partly_to(ch.x,one_long(bend),m_clamp(fold/600,0,1024));if(fold<4000){side=ch.x;}
         At_ up=hung_(so,ua,one_long(side));r.upper.push(up);r.raise.push(rise);P3 eo=up.put(0,-r.arm,0);At_ fo=hung_(eo,fa,up.x);r.fore.push(fo);r.elbow.push(WHOLE-dot_(ua,fa));
         P3 wo=fo.put(0,-r.forearm,0);P3 hx=less_(pm);if(s==1){hx=pm;}r.hand.push(hung_(wo,hn,one_long(hx)));
         P3 th=one_long(p.w(s,4));P3 sh=one_long(p.w(s,5));P3 ft=one_long(p.w(s,6));P3 kn=one_long(p.w(s,8));P3 bk=across_both(th,sh);int kf=whole_root_(bk.x*bk.x+bk.y*bk.y+bk.z*bk.z);P3 stand=one_long(across_both(less_(th),kn));P3 kx=stand;if(kf>4000){kx=partly_to(stand,one_long(bk),m_clamp(kf/400,0,1024));}
-        At_ tf=hung_(pel.put(a*b.hip*h/2000,0,0),th,one_long(kx));r.thigh.push(tf);At_ sf=hung_(tf.put(0,-r.leg,0),sh,tf.x);r.shin.push(sf);r.knee.push(WHOLE-dot_(th,sh));
+        At_ tf=hung_(pel.put(a*b.hip_joints()/2,0,0),th,one_long(kx));r.thigh.push(tf);At_ sf=hung_(tf.put(0,-r.leg,0),sh,tf.x);r.shin.push(sf);r.knee.push(WHOLE-dot_(th,sh));
         P3 ao=sf.put(0,-r.shank,0);P3 fx=one_long(across_both(less_(sh),ft));P3 fy=one_long(across_both(ft,fx));r.foot.push(new At_{o:ao,x:fx,y:fy,z:ft});
-        int sole=h*46/1000;int fl=h*152/1000;P3 heel=r.foot[s].put(0,-sole,-fl*26/100);P3 toe=r.foot[s].put(0,-sole,fl*70/100);if(p.on<0||p.on==s){low=m_min(low,m_min(heel.y,toe.y));}}
+        int sole=h*46/1000;int fl=b.foot();P3 heel=r.foot[s].put(0,-sole,-fl*24/100);P3 toe=r.foot[s].put(0,-sole,fl*70/100);if(p.on<0||p.on==s){low=m_min(low,m_min(heel.y,toe.y));}}
     r.shift(0,p.up*PER_MM-low,0);return r;}

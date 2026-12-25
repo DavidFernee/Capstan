@@ -1,21 +1,29 @@
-// Keel athletes: tape. A tailor's tape round a body, so that it can be held against published measurements of real players.
+// Keel athletes: tape. A tailor's tape round a body, so that it can be held against published measurements of real people.
 //
 //   Girths g=girths(b);  g.arm, g.chest, g.waist, g.hip, g.thigh, g.calf, g.neck          millimetres
 //
 // The trunk is taped without the arms, as they are held away from it. A tape is drawn tight: it bridges hollows. Its length is found from how far the body reaches each way (Cauchy's formula).
 export struct Girths { int neck;int chest;int waist;int hip;int arm;int thigh;int calf; }
-// Round what lies about a place, square to y.
-export int tape_round(Clay q,At_ f,P3 o,int most){
-    List<int> xs=new List<int>();List<int> zs=new List<int>();for(int a=0;a<64;a+=1){int c=turn_cosine_(a*WHOLE_TURN/64);int s=turn_sine_(a*WHOLE_TURN/64);P3 d=f.way(c>>4,0,s>>4);int t=0;for(int i=0;i<80;i+=1){P3 p=along_by(o,d,t);int e=-q.look(p.x,p.y,p.z)/FINE_;if(e<3){break;}t+=m_max(e*3/4,2);if(t>most){t=most;break;}}xs.push(((c>>10)*t)>>10);zs.push(((s>>10)*t)>>10);}
-    int sum=0;for(int a=0;a<64;a+=1){int c=turn_cosine_(a*WHOLE_TURN/64)>>10;int s=turn_sine_(a*WHOLE_TURN/64)>>10;int far=0;for(int i=0;i<64;i+=1){far=m_max(far,(xs[i]*c+zs[i]*s)>>10);}sum+=far;}return sum*6283/64000/PER_MM;}
-// Standing, but for the arm, which is bent and tight, as it is when `flexed arm girth` is taken.
+export struct Taped_ { int round;int wide;int deep; }
+// Round what lies about a place, square to y, hundredths of a millimetre. Only what is within `most` is felt for, and only what could be there is asked.
+export Taped_ tape_all(Clay q,At_ f,P3 o,int most){
+    if(most>0){q.choose(o.x,o.y,o.z,most);}else{q.all_bars();most=-most;}      // below nothing: ask everything, as beside a head, whose lumps are chosen more coarsely
+    List<int> xs=new List<int>();List<int> zs=new List<int>();for(int a=0;a<64;a+=1){int c=turn_cosine_(a*WHOLE_TURN/64);int s=turn_sine_(a*WHOLE_TURN/64);P3 d=f.way(c>>4,0,s>>4);int t=0;for(int i=0;i<80;i+=1){P3 p=along_by(o,d,t);int e=-q.look(p.x,p.y,p.z)/FINE_;if(e<2){break;}t+=m_max(e*3/4,1);if(t>most){t=most;break;}}xs.push(((c>>8)*t)>>8);zs.push(((s>>8)*t)>>8);}
+    // each way across, how far apart two flat hands would be; 1/512 mm
+    int sum=0;Taped_ r=new Taped_{round:0,wide:0,deep:0};for(int a=0;a<64;a+=1){int c=turn_cosine_(a*WHOLE_TURN/64)>>10;int s=turn_sine_(a*WHOLE_TURN/64)>>10;int far=0;for(int i=0;i<64;i+=1){far=m_max(far,(xs[i]*c+zs[i]*s)>>10);}sum+=far;int h=far*100/(PER_MM*16);if(a==0||a==32){r.wide+=h;}if(a==16||a==48){r.deep+=h;}}
+    r.round=sum*981748/(PER_MM*1600000);return r;}
+export int tape_round(Clay q,At_ f,P3 o,int most){return tape_all(q,f,o,most).round/100;}
+// Round a limb alone: `group` is the limb, or 0 for whatever is there.
+export int tape_near(Clay q,At_ f,P3 o,int most,int group){int keep=q.only;q.only=group;int t=tape_all(q,f,o,most).round;q.only=keep;return t;}
+// Round the trunk without the arms; at the seat the legs are part of it.
+export Taped_ trunk_taped(Clay q,P3 o,int most,bool legs){At_ f=turned_frame(o,0,0,0);int keep=q.only;q.only=ONLY_TRUNK;if(legs){q.only=ONLY_BELOW;}Taped_ t=tape_all(q,f,o,most);q.only=keep;return t;}
+// Standing, but for the arm, which is bent and tight, as it is when `flexed arm girth` is taken. The waist here is the narrowest, as ISAK takes it.
 export Girths girths(Physique b){
-    Rig r=rigged(b,standing_pose());Clay q=body_clay_(b,r,false);headed(q,b,r,looks(5),plain_looks(27).mane);q.all_bars();int per=PER_MM*(b.tall*1000/1750)/1000;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Girths g=new Girths{neck:9999,chest:0,waist:9999,hip:0,arm:0,thigh:0,calf:0};
-    g.neck=neck_round(q,r,per);
-    List<int> every=q.pick;List<int> own=new List<int>();for(int i=0;i<every.len();i+=1){if(q.b[every[i]+15]==IN_TRUNK){own.push(every[i]);}}q.pick=own;g.chest=tape_round(q,r.chest,r.chest.put(0,sy-104*per,0),230*per);for(int y=-30;y<=60;y+=15){g.waist=m_min(g.waist,tape_round(q,r.waist,r.waist.put(0,y*per,0),300*per));}for(int y=-40;y<=20;y+=15){g.hip=m_max(g.hip,tape_round(q,r.pelvis,r.pelvis.put(0,y*per,0),300*per));}q.pick=every;
-    g.thigh=tape_round(q,r.thigh[0],r.thigh[0].put(4*per,-r.leg*30/100,0),130*per);for(int y=20;y<=45;y+=5){g.calf=m_max(g.calf,tape_round(q,r.shin[0],r.shin[0].put(0,-r.shank*y/100,-8*per),110*per));}
-    Rig bent=rigged(b,running());Clay a=body_clay_(b,bent,false);a.all_bars();for(int i=0;i<2;i+=1){for(int y=48;y<=64;y+=4){g.arm=m_max(g.arm,tape_round(a,bent.upper[i],bent.upper[i].put(0,-bent.arm*y/100,0),75*per));}}
+    List<int> t=taped(b);Rig r=rigged(b,standing_pose());Clay q=body_clay_(b,r,false);int per=PER_MM*(b.tall()*1000/1750)/1000;Girths g=new Girths{neck:t[0]/100,chest:t[CHEST_ROUND-NECK_ROUND]/100,waist:9999,hip:t[SEAT_ROUND-NECK_ROUND]/100,arm:t[ARM_ROUND-NECK_ROUND]/100,thigh:t[THIGH_ROUND-NECK_ROUND]/100,calf:t[CALF_ROUND-NECK_ROUND]/100};
+    int from=b.place_of(WAIST_AT)*PER_MM/100-b.hips_up();int to=b.place_of(CHEST_AT)*PER_MM/100-b.hips_up();for(int i=0;i<=6;i+=1){P3 o=r.pelvis.o;g.waist=m_min(g.waist,trunk_taped(q,p3(o.x,o.y+from+(to-from)*i/10,o.z),360*per,false).round/100);}
     return g;}
+// A neck as it is measured, with its head on: hundredths of a millimetre where it is least. The chin is lifted out of the way, or the tape would go round that too.
+export int neck_taped(Physique b){Stance p=standing_pose();p.head(0,-40,0);Rig r=rigged(b,p);Clay q=body_clay_(b,r,false);Sculptor _on=headed(q,b,r,looks(5),plain_looks(27).mane);int per=PER_MM*(b.tall()*1000/1750)/1000;int n=1<<30;for(int i=1;i<4;i+=1){n=m_min(n,tape_all(q,r.nape[i],r.nape[i].o,-130*per).round);}return n;}
 // Round the neck where it is least, square to it, whichever way the head is turned.
-export int neck_round(Clay q,Rig r,int per){int n=9999;for(int i=1;i<5;i+=1){n=m_min(n,tape_round(q,r.nape[i],r.nape[i].put(0,0,0),110*per));}return n;}
+export int neck_round(Clay q,Rig r,int per){int n=9999;for(int i=1;i<5;i+=1){n=m_min(n,tape_round(q,r.nape[i],r.nape[i].put(0,0,0),-130*per));}return n;}
 export string tape_line(Girths g){return $"neck {g.neck}, chest {g.chest}, waist {g.waist}, hip {g.hip}, flexed arm {g.arm}, thigh {g.thigh}, calf {g.calf}";}
