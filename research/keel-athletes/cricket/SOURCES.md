@@ -38,7 +38,9 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
 - **Joint angles and feet**: front knee at contact 142 ± 14 degrees, feet 0.81 ± 0.10 m apart. These are for lofted drives, by 15 men, since no
   measured figures were found for a defensive stroke:
   [McErlain-Naylor and others 2021](https://oars.uos.ac.uk/1842/1/McErlain-Naylor%20et%20al.%2C%202021.pdf).
-- **Assumed**: how many degrees "slightly" is (39), and how firm "firm" and "relaxed" are (900 and 250 parts in a thousand).
+- **Wrists**: people bend them about 70 degrees back, 80 forward, 20 towards the thumb and 30 towards the little finger by the American Academy of
+  Orthopaedic Surgeons' round figures. The top hand is asked for 37 sideways in the stance, more than that figure; the check allows 42.
+- **Assumed**: how far the handle slants across the palm (45 degrees), the hands in the stance held clear of the ground with the bat raised, how many degrees "slightly" is (39), and how firm "firm" and "relaxed" are (900 and 250 parts in a thousand).
 
 ## Fast bowling
 

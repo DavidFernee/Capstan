@@ -28,9 +28,9 @@ export Movement fast_action(){Movement m=movement("fast bowling",BY_HAND,RIGHT_S
 export struct Ball_ { Physique bowler;Played bowls;Played runs;Batter bat_;Aim aim_;int bx;int bz;int tx;int tz;int lead;int stride;int joined_x;int joined_z;    // where bowler and batter stand, mm; lead: how far into the stroke the batter is when the ball is let go
     Stance bowler_at(int ms){int u=ms+self.bowls.m.strikes;if(u>=0){Stance p=self.bowls.at(self.bowler,m_min(u,self.bowls.m.lasts()));p.n[0]+=self.bx;p.n[2]+=self.bz;return p;}
         int r=410+u;int back=0;while(r<0){r+=640;back+=1;}Stance p=self.runs.at(self.bowler,r);p.n[0]+=self.bx+self.joined_x;p.n[2]+=self.bz+self.joined_z-back*self.stride;return p;}
-    Stance batter_own(int ms){return self.bat_.at(m_clamp(ms+self.lead,0,self.bat_.s.m.lasts()));}
+    Stance batter_own(int ms){return self.bat_.at(m_clamp(ms+self.lead,0,self.bat_.m.lasts()));}
     Stance batter_at(int ms){Stance p=about_face(self.batter_own(ms));p.n[0]+=self.tx;p.n[2]+=self.tz;return p;}
-    Lead bat_at(int ms){Stance p=self.batter_own(ms);return lead_about(self.bat_.bat(p,m_clamp(ms+self.lead,0,self.bat_.s.m.lasts())),self.tx,self.tz);}
+    Lead bat_at(int ms){Stance p=self.batter_own(ms);return lead_about(self.bat_.bat(p,m_clamp(ms+self.lead,0,self.bat_.m.lasts())),self.tx,self.tz);}
     // How much daylight there is between the ball, its middle at `c`, and each thing the batter is or holds, mm. Under nought they would be in each other.
     int near(P3 c,int ms,List<string> what){
         Physique b=self.bat_.b;Rig r=boned(b,self.batter_at(ms));Lead l=self.bat_at(ms);int best=1<<30;string name="";int ball=36*PER_MM;
@@ -55,7 +55,7 @@ export Ball_ ball_bowled(Physique bowler,Physique batter_,int stroke,int speed,i
     P3 h=held_at(bowler,r);P3 from=in_metres(p3(h.x+bx*PER_MM,h.y,h.z+bz*PER_MM));Aim a=aim(from,q_int(speed),qn(to_x,1000),qn(to_y,1000),p3(qn(-107,1),0,0));
     // The batter takes guard with a foot either side of the crease, and moves so that bat meets the line of the ball as it comes.
     Ball_ d=new Ball_{bowler:bowler,bowls:bowls,runs:runs,bat_:t,aim_:a,bx:bx,bz:bz,tx:0,tz:0,lead:0,stride:(a1.z-a0.z)/PER_MM,joined_x:(k.x-j.x)/PER_MM,joined_z:(k.z-j.z)/PER_MM};
-    int hit_=t.s.m.strikes;Rig g=boned(batter_,t.at(0));d.tz=-CREASE_MM+(g.foot[0].o.z+g.foot[1].o.z)/2/PER_MM;Rig q=boned(batter_,t.at(hit_));d.tx=gate+q.shin[LEFT_SIDE].put(0,-q.shank/2,60*PER_MM).x/PER_MM;
+    int hit_=t.m.strikes;Rig g=boned(batter_,t.at(0));d.tz=-CREASE_MM+(g.foot[0].o.z+g.foot[1].o.z)/2/PER_MM;Rig q=boned(batter_,t.at(hit_));d.tx=gate+q.shin[LEFT_SIDE].put(0,-q.shank/2,60*PER_MM).x/PER_MM;
     Lead l=t.bat(t.at(hit_),hit_);int bat_z=d.tz-along_by(l.grip,l.along,680*PER_MM).z/PER_MM;Coming c=coming(a,a.flight);Ball b=c.b;Ground gr=cricket_pitch();int ms=0;while(ms<a.flight&&q_to(b.at_.z,1000)<bat_z){b.live(gr);ms+=1;}d.lead=hit_-ms;return d;}
 // Two invented players, and the ball David asked for: straight, full, through the gap a batter leaves between bat and pad, and into middle stump.
 export Physique fast_bowler(){return adult_of(Grown.Man,1880,88,26).trained(820);}
