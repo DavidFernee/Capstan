@@ -1,18 +1,20 @@
-// Somebody in the uniform that the fashion library cut for the newer people, at a Black Hawk's door.
-//   attired_photo WAY T SAMPLES ACROSS [close]        reads attired.csv, writes attired.png.   WAY 0 standing in front of it, 1 stepping up, 4 sitting on the edge first;
-//   T hundredths of a second into the boarding: the table must be of that moment, in that boarding's own frame (programs/boarding_poses.cap)
+// Somebody in the uniform that the fashion library cut for the newer people, beside what they are getting into, or part of the way in.
+//   attired_photo WAY T SAMPLES ACROSS [close]        reads attired.csv, writes attired.png.   WAY as in programs/boarding_poses.cap: 0 Hawkei, 1 Black Hawk stepping up, 2 PC-21, 3 Chinook,
+//   4 Black Hawk sitting on the edge first; and 5 only standing in front of the Black Hawk. T: hundredths of a second into the boarding; the table must be of that moment, in that boarding's own frame
 int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 int about_level(Country g,int half){int h=0;for(int i=-2;i<=2;i+=1){h+=g.height(i*half/4,0);}return h/5;}
 int main(){
-    List<Tainted> a=args(5,6,40);if(a.len()<4){return 2;}int way=number_(a[0],4);int t=number_(a[1],1600);int n=number_(a[2],256);int wide=number_(a[3],1360);if(way<0||way==2||way==3||t<0||n<1||wide<340){return 2;}
+    List<Tainted> a=args(5,6,40);if(a.len()<4){return 2;}int way=number_(a[0],5);int t=number_(a[1],1600);int n=number_(a[2],256);int wide=number_(a[3],1360);if(way<0||t<0||n<1||wide<340){return 2;}
     if(let dir=host_start_directory("read,write,create")){if(let table=dir_read(dir,"attired.csv",SOMEBODY_MOST)){if(let who=attired(table)){
-        Country g=land(sea(700,900),carrier(1).half_track,330);Grounded h=standing_hawk();Footing f=h.footing(about_level(g,h.a.length/2));List<Soup> parts=h.still(f);List<Spin> about=h.rotors(f);
-        Boarding b=hawk_passenger(h,f,g,10,way==4);Posed q=b.at_time(t);P3 at=q.at_;int turned=q.turned;P3 e=p3(2000-f.half,1750,-6600);P3 to=p3(4350-f.half,1300,-1000);int fov=520;
-        if(way==0){at=p3(4450-f.half,0,-2300);at.y=g.height(at.x,at.z)-who.lowest/32;turned=1240;q.door=1024;}
-        if(a.len()>4){to=p3(at.x,at.y+1000,at.z);if(way>0){P3 hip=q.out_(p3(q.j[0],q.j[1],q.j[2]));to=p3(hip.x,hip.y+150,hip.z);}e=p3(to.x-1300,1700,to.z-3900);fov=560;}
-        for(int k=0;k<5;k+=1){parts.push(strewn(g,k*560,k*560+560,36000));}for(int k=0;k<4;k+=1){parts.push(scrub(g,k*26,k*26+26));parts.push(scrub(g,1000+k*90,1090+k*90));}e.y=e.y+g.height(e.x,e.z);
+        Country g=land(sea(700,900),carrier(1).half_track,330);List<Soup> parts=new List<Soup>();List<Spin> about=new List<Spin>();Grounded h=standing_hawk();Parked v=set_down(1,g,0);Boarding b=hawkei_driver(v,g,10);P3 e=p3(6100-v.half,1700,-5000);P3 to=p3(2640-v.half,1020,-1250);P3 sun=p3(6800,7600,-10500);int fov=500;int half=v.half;
+        if(way==0){List<int> shut=new List<int>(2,0);List<Spin> two=v.opened(shut);parts=v.parts;about.push(two[1]);}
+        else{if(way==2){h=standing_trainer();}if(way==3){h=standing_chinook();}Footing f=h.footing(about_level(g,h.a.length/2));half=f.half;parts=h.still(f);about=h.rotors(f);fov=520;e=p3(2000-half,1750,-6600);to=p3(4350-half,1300,-1000);
+            if(way==2){b=trainer_pilot(h,f,g,10);e=p3(1700-half,3300,8000);to=p3(5000-half,1950,300);fov=600;sun=p3(-6800,8600,10500);}else if(way==3){b=chinook_passenger(h,f,g,10);e=p3(21500-half,1900,-4300);to=p3(12600-half,1650,-100);sun=p3(13500,5600,-3300);}else{b=hawk_passenger(h,f,g,10,way==4);}}
+        Posed q=b.at_time(t);P3 at=q.at_;int turned=q.turned;P3 hip=q.out_(p3(q.j[0],q.j[1],q.j[2]));if(way==5){at=p3(4450-half,0,-2300);at.y=g.height(at.x,at.z)-who.lowest/32;turned=1240;q.door=1024;hip=p3(at.x,at.y+850,at.z);}
+        if(a.len()>4){P3 d=p_sub(e,to);int l=m_max(m_len(p3(d.x,0,d.z)),1);int off=4200;to=p3(hip.x,hip.y+150,hip.z);if(way==5){to.x=to.x+400;}int up=1700;if(way==2){up=to.y+900;}e=p3(to.x+d.x*off/l,up,to.z+d.z*off/l);fov=560;}
+        for(int k=0;k<5;k+=1){parts.push(strewn(g,k*560,k*560+560,36000));}for(int k=0;k<4;k+=1){parts.push(scrub(g,k*26,k*26+26));parts.push(scrub(g,1000+k*90,1090+k*90));}if(way!=2||a.len()<5){e.y=e.y+g.height(e.x,e.z);}
         if(let door=scene(b.f.own())){if(let s=scene(parts)){about.push(b.f.hung(door,b.v,q.door));about.push(spin(who.placed(at,turned),p3(0,0,0),p3(0,16384,0),p3(16384,0,0),0,0));
-            Eye y=ashore(s,heaven(p_unit(p3(6800,7600,-10500)),330,330),g);y.pattern=7300;y.coat=h.a.coat;y.age=420;y.worn=h.wear(f);y.spins=about;int tall=wide*768/1360/8*8;Lens l=lens(e,to,fov,wide,tall);int ex=y.meter(l);List<int> light=clean(calmed(y.gather(l,n,0,tall),wide),y.guide,wide);
+            Eye y=ashore(s,heaven(p_unit(sun),330,330),g);y.pattern=7300;y.age=600;y.worn=v.wear();if(way>0){y.coat=h.a.coat;y.age=420;y.worn=h.wear(b.v);}y.spins=about;int tall=wide*768/1360/8*8;Lens l=lens(e,to,fov,wide,tall);int ex=y.meter(l);List<int> light=clean(calmed(y.gather(l,n,0,tall),wide),y.guide,wide);
             if(!png_write(dir,"attired.png",y.develop(l,light,ex,0))){return 4;}return 0;}}
         println("no scene");return 3;}}println("attired.csv is not anybody");return 3;}
     return 4;
