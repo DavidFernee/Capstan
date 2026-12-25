@@ -36,10 +36,10 @@ export struct Held { P3 mid;P3 along;int rad;int half;
     // About how far a place is from its surface.
     int off(P3 p){int x=p.x-self.mid.x;int y=p.y-self.mid.y;int z=p.z-self.mid.z;P3 a=self.along;int l=((x*(a.x>>4)+y*(a.y>>4)+z*(a.z>>4))>>16);int more=l*self.rad/self.half-l;x+=(a.x*more)>>20;y+=(a.y*more)>>20;z+=(a.z*more)>>20;return whole_root_(x*x+y*y+z*z)-self.rad;}
 }
-export struct Rig { At_ pelvis;At_ waist;At_ chest;At_ neck;At_ head;List<At_> upper;List<At_> fore;List<At_> hand;List<At_> thigh;List<At_> shin;List<At_> foot;List<int> raise;List<int> elbow;List<int> knee;
-    int arm;int forearm;int leg;int shank;List<Held> held;List<int> grip;                // grip: curl, spread and thumb, each side
+export struct Rig { At_ pelvis;At_ waist;At_ chest;At_ neck;At_ head;List<At_> nape;At_ level;List<At_> upper;List<At_> fore;List<At_> hand;List<At_> thigh;List<At_> shin;List<At_> foot;List<int> raise;List<int> elbow;List<int> knee;
+    int arm;int forearm;int leg;int shank;List<Held> held;List<int> grip;                // grip: curl, spread and thumb, each side; nape: the joints of the neck, lowest first; level: where the head would be if it looked straight ahead of the chest
     void shift(int x,int y,int z){List<At_> l=self.all();for(int i=0;i<l.len();i+=1){l[i].o=p3(l[i].o.x+x,l[i].o.y+y,l[i].o.z+z);}}
-    List<At_> all(){List<At_> l=new List<At_>();l.push(self.pelvis);l.push(self.waist);l.push(self.chest);l.push(self.neck);l.push(self.head);for(int s=0;s<2;s+=1){l.push(self.upper[s]);l.push(self.fore[s]);l.push(self.hand[s]);l.push(self.thigh[s]);l.push(self.shin[s]);l.push(self.foot[s]);}return l;}
+    List<At_> all(){List<At_> l=new List<At_>();l.push(self.pelvis);l.push(self.waist);l.push(self.chest);l.push(self.neck);l.push(self.head);for(int s=0;s<2;s+=1){l.push(self.upper[s]);l.push(self.fore[s]);l.push(self.hand[s]);l.push(self.thigh[s]);l.push(self.shin[s]);l.push(self.foot[s]);}for(int i=0;i<self.nape.len();i+=1){l.push(self.nape[i]);}l.push(self.level);return l;}
 }
 export P3 spun_(P3 a,P3 b,int si,int co){return p3((a.x*co+b.x*si)>>20,(a.y*co+b.y*si)>>20,(a.z*co+b.z*si)>>20);}
 export P3 less_(P3 a){return p3(-a.x,-a.y,-a.z);}
@@ -49,12 +49,38 @@ export At_ turned_frame(P3 o,int yaw,int lean,int roll){int k=WHOLE_TURN;int s1=
 export At_ hung_(P3 o,P3 down,P3 side){P3 y=less_(down);P3 z=one_long(across_both(side,y));return new At_{o:o,x:across_both(y,z),y:y,z:z};}
 export P3 partly_to(P3 a,P3 b,int w){return p3(a.x+(((b.x-a.x)*w)>>10),a.y+(((b.y-a.y)*w)>>10),a.z+(((b.z-a.z)*w)>>10));}
 export int dot_(P3 a,P3 b){return (a.x*b.x+a.y*b.y+a.z*b.z)>>20;}
+// ---- the neck. Six joints from the root of the neck to the one under the skull, so that it curves and does not fold.
+// How much of the head's movement each joint has gone through, thousandths. Of a turn, six tenths is made above the last of them, between
+// the second vertebra and the skull; of a bend, three tenths (the turn after PMC6467451, the bend a round figure). FORTH_ is the way each
+// piece leans forward at rest: most at the root, hardly at all under the skull.
+export const int JOINTS_=6;
+export const List<int> BENT_=six_(80,200,340,480,600,700);export const List<int> WRUNG_=six_(40,100,170,240,320,400);export const List<int> FORTH_=six_(230,230,200,160,110,70);
+export List<int> six_(int a,int b,int c,int d,int e,int f){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);return l;}
+// How far a neck goes, tenths of a degree: bowed, back, to a side, turned. 300 healthy adults, Celik and others (2023), as in Keel's medical library.
+export const int BOWS=577;export const int TIPS=591;export const int LEANS=421;export const int TURNS=711;
+P3 sum_of_(P3 a,int i,P3 b,int j){return p3((a.x*i+b.x*j)>>10,(a.y*i+b.y*j)>>10,(a.z*i+b.z*j)>>10);}
+// The chest's frame carried over until its y is `y`, and then turned about that by the angle whose cosine and sine are c and s.
+At_ swung_(P3 o,At_ ch,P3 y,int c,int s){int w=dot_(ch.x,y);P3 x=one_long(p3(ch.x.x-((y.x*w)>>20),ch.x.y-((y.y*w)>>20),ch.x.z-((y.z*w)>>20)));P3 q=one_long(spun_(x,across_both(x,y),s,c));return new At_{o:o,x:q,y:y,z:across_both(q,y)};}
+// A head asked to go further than a neck lets it goes as far as one does. One that is within its range is left just as it was asked.
+export At_ within_reach(At_ ch,At_ hd){
+    int a=dot_(hd.y,ch.x);int u=dot_(hd.y,ch.y);int d=dot_(hd.y,ch.z);int h=whole_root_(a*a+d*d);P3 y=hd.y;bool over=false;
+    if(h>64){int f=BOWS;if(d<0){f=TIPS;}int i=m_abs(a)*10000/h*1000/LEANS;int j=m_abs(d)*10000/h*1000/f;int most=10000000/m_max(whole_root_(i*i+j*j),1);int c=turn_cosine_(most*WHOLE_TURN/3600);
+        if(u<c){int s=turn_sine_(most*WHOLE_TURN/3600);over=true;y=one_long(p3((ch.y.x*c+(ch.x.x*a+ch.z.x*d)/h*s)>>4,(ch.y.y*c+(ch.x.y*a+ch.z.y*d)/h*s)>>4,(ch.y.z*c+(ch.x.z*a+ch.z.z*d)/h*s)>>4));}}
+    At_ f=swung_(hd.o,ch,y,WHOLE,0);int c=dot_(hd.x,f.x);int s=dot_(hd.x,f.z);int far=turn_cosine_(TURNS*WHOLE_TURN/3600);if(c<far){over=true;c=far;int m=turn_sine_(TURNS*WHOLE_TURN/3600);if(s<0){m=-m;}s=m;}
+    if(!over){return hd;}return swung_(hd.o,ch,y,c,s);}
+// The joints of a neck from the root o, on a chest and under a head turned as given, and last of all the head in its place.
+export List<At_> necked_(P3 o,At_ ch,At_ hd,int up,int forth,int head){
+    List<At_> l=new List<At_>();At_ f=swung_(o,ch,hd.y,WHOLE,0);int c=dot_(hd.x,f.x);int s=dot_(hd.x,f.z);
+    for(int i=0;i<JOINTS_;i+=1){P3 y=one_long(sum_of_(ch.y,1000-BENT_[i],hd.y,BENT_[i]));P3 t=one_long(p3(WHOLE*(1000-WRUNG_[i])/1000+c*WRUNG_[i]/1000,s*WRUNG_[i]/1000,0));At_ j=swung_(o,ch,y,t.x,t.y);l.push(j);o=j.put(0,up/JOINTS_,forth*FORTH_[i]/1000);}
+    At_ at_=new At_{o:o,x:hd.x,y:hd.y,z:hd.z};at_.o=at_.put(0,head*78*PER_MM/1000,head*22*PER_MM/1000);l.push(at_);return l;}
 // The rig of a body in a pose. Frames are in 1/32 mm.
 export Rig rigged(Physique b,Stance p){
-    int h=b.tall*PER_MM;P3 o=p3(p.n[0]*PER_MM,p.n[1]*PER_MM,p.n[2]*PER_MM);At_ pel=turned_frame(o,p.n[3],p.n[4],p.n[5]);At_ mid=turned_frame(o,(p.n[3]+p.n[6])/2,(p.n[4]+p.n[7])/2,(p.n[5]+p.n[8])/2);At_ ch=turned_frame(o,p.n[6],p.n[7],p.n[8]);At_ hd=turned_frame(o,p.n[9],p.n[10],p.n[11]);At_ nk=turned_frame(o,(p.n[6]+p.n[9])/2,(p.n[7]+p.n[10])/2,(p.n[8]+p.n[11])/2);
+    int h=b.tall*PER_MM;P3 o=p3(p.n[0]*PER_MM,p.n[1]*PER_MM,p.n[2]*PER_MM);At_ pel=turned_frame(o,p.n[3],p.n[4],p.n[5]);At_ mid=turned_frame(o,(p.n[3]+p.n[6])/2,(p.n[4]+p.n[7])/2,(p.n[5]+p.n[8])/2);At_ ch=turned_frame(o,p.n[6],p.n[7],p.n[8]);At_ hd=within_reach(ch,turned_frame(o,p.n[9],p.n[10],p.n[11]));
     int spine=h*(1000-b.legs)/1000;                 // what is above the hip joints
-    mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);nk.o=ch.put(0,spine*395/1000,-spine*64/1000);hd.o=nk.put(0,spine*182/1000,spine*10/1000);P3 q=hd.put(0,b.head*78*PER_MM/1000,b.head*22*PER_MM/1000);hd.o=q;
-    Rig r=new Rig{pelvis:pel,waist:mid,chest:ch,neck:nk,head:hd,upper:new List<At_>(),fore:new List<At_>(),hand:new List<At_>(),thigh:new List<At_>(),shin:new List<At_>(),foot:new List<At_>(),raise:new List<int>(),elbow:new List<int>(),knee:new List<int>(),arm:h*184/1000,forearm:h*148/1000,leg:h*b.legs*462/1000000,shank:h*b.legs*464/1000000,held:new List<Held>(),grip:new List<int>()};for(int s=0;s<2;s+=1){for(int k=0;k<3;k+=1){r.grip.push(p.n[12+s*27+21+k]);}}
+    mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
+    // The root of the neck is the joint below the seventh vertebra. From there the neck leans forward, so that the ears come over the front of the shoulders.
+    P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,spine*145/1000,spine*66/1000,b.head);hd=nape[JOINTS_];nape.pop();At_ nk=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};At_ level=necked_(root,ch,ch,spine*145/1000,spine*66/1000,b.head)[JOINTS_];
+    Rig r=new Rig{pelvis:pel,waist:mid,chest:ch,neck:nk,head:hd,nape:nape,level:level,upper:new List<At_>(),fore:new List<At_>(),hand:new List<At_>(),thigh:new List<At_>(),shin:new List<At_>(),foot:new List<At_>(),raise:new List<int>(),elbow:new List<int>(),knee:new List<int>(),arm:h*184/1000,forearm:h*148/1000,leg:h*b.legs*462/1000000,shank:h*b.legs*464/1000000,held:new List<Held>(),grip:new List<int>()};for(int s=0;s<2;s+=1){for(int k=0;k<3;k+=1){r.grip.push(p.n[12+s*27+21+k]);}}
     int low=1<<40;
     for(int s=0;s<2;s+=1){int a=1-2*s;
         P3 ua=one_long(p.w(s,0));P3 fa=one_long(p.w(s,1));P3 hn=one_long(p.w(s,2));P3 pm=one_long(p.w(s,3));

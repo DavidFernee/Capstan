@@ -11,9 +11,11 @@ export int tape_round(Clay q,At_ f,P3 o,int most){
 // Standing, but for the arm, which is bent and tight, as it is when `flexed arm girth` is taken.
 export Girths girths(Physique b){
     Rig r=rigged(b,standing_pose());Clay q=body_clay_(b,r,false);headed(q,b,r,looks(5),plain_looks(27).mane);q.all_bars();int per=PER_MM*(b.tall*1000/1750)/1000;int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;Girths g=new Girths{neck:9999,chest:0,waist:9999,hip:0,arm:0,thigh:0,calf:0};
-    P3 up=r.neck.back(r.head.o);for(int y=50;y<=80;y+=5){g.neck=m_min(g.neck,tape_round(q,r.neck,r.neck.put(0,y*per,up.z*y*per/m_max(up.y,1)-6*per),110*per));}
+    g.neck=neck_round(q,r,per);
     List<int> every=q.pick;List<int> own=new List<int>();for(int i=0;i<every.len();i+=1){if(q.b[every[i]+15]==IN_TRUNK){own.push(every[i]);}}q.pick=own;g.chest=tape_round(q,r.chest,r.chest.put(0,sy-104*per,0),230*per);for(int y=-30;y<=60;y+=15){g.waist=m_min(g.waist,tape_round(q,r.waist,r.waist.put(0,y*per,0),300*per));}for(int y=-40;y<=20;y+=15){g.hip=m_max(g.hip,tape_round(q,r.pelvis,r.pelvis.put(0,y*per,0),300*per));}q.pick=every;
     g.thigh=tape_round(q,r.thigh[0],r.thigh[0].put(4*per,-r.leg*30/100,0),130*per);for(int y=20;y<=45;y+=5){g.calf=m_max(g.calf,tape_round(q,r.shin[0],r.shin[0].put(0,-r.shank*y/100,-8*per),110*per));}
     Rig bent=rigged(b,running());Clay a=body_clay_(b,bent,false);a.all_bars();for(int i=0;i<2;i+=1){for(int y=48;y<=64;y+=4){g.arm=m_max(g.arm,tape_round(a,bent.upper[i],bent.upper[i].put(0,-bent.arm*y/100,0),75*per));}}
     return g;}
+// Round the neck where it is least, square to it, whichever way the head is turned.
+export int neck_round(Clay q,Rig r,int per){int n=9999;for(int i=1;i<5;i+=1){n=m_min(n,tape_round(q,r.nape[i],r.nape[i].put(0,0,0),110*per));}return n;}
 export string tape_line(Girths g){return $"neck {g.neck}, chest {g.chest}, waist {g.waist}, hip {g.hip}, flexed arm {g.arm}, thigh {g.thigh}, calf {g.calf}";}

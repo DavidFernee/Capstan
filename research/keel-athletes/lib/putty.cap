@@ -157,7 +157,11 @@ int off_(List<int> l,int o,int x,int y,int z){
         int k0=root_(a*a+b*b+c*c);if(l[o]==LIFTS){return k0>>4;}
         a=(a<<12)/rx;b=(b<<12)/ry;c=(c<<12)/rz;int k1=root_(a*a+b*b+c*c);
         if(k1<1){return -fx_min(rx,fx_min(ry,rz));}
-        return (k0*(k0-ONE_)/k1)>>4;
+        int d=(k0*(k0-ONE_)/k1)>>4;
+        // That is right near the skin and far too little some way off a thin plate, along it: the edge of an ear seemed near enough to melt into the neck six centimetres below.
+        // It is never nearer than its middle less its greatest half-width.
+        int most=fx_max(rx,fx_max(ry,rz));if(d>0&&fx_min(rx,fx_min(ry,rz))*8<most){d=fx_max(d,root_(px*px+py*py+pz*pz)-most);}
+        return d;
     }
     int half=l[o+6];int t=((z-l[o+5])<<12)/half;int tt=fx_min((t*t)>>12,16384);t=fx_clamp(t,-8192,8192);
     int m=l[o+8]+((((l[o+9]-l[o+7])/2)*t)>>12)+((((l[o+7]+l[o+9])/2-l[o+8])*tt)>>12);
