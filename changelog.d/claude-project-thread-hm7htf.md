@@ -1,5 +1,6 @@
 - **Research prototype: Keel athletes, one body and one head.** The athletes, their muscled neck and their
   new chin are joined. Their face is now one shared head, `research/keel-visage/`, which has no neck of
   its own, so a new face cannot thicken a neck or drag the shoulders. The neck leans further forward.
+  Invented faces now differ in cheekbones, jaw, nose and mouth about as much as surveyed people do.
   Mouths no longer pout, brows and temples are smooth, and a head is sculpted in less than half the
   time. `research/keel-athletes/`, Capstan only. The language is unchanged.

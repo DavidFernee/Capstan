@@ -15,6 +15,7 @@ make_ chins $PHOTO "$N/programs/chins.cap"
 make_ turns $PHOTO "$N/programs/turns.cap"
 make_ glance $PHOTO "$N/programs/glance.cap"
 make_ faces $PHOTO "$N/programs/faces.cap"
+make_ crowd $PHOTO "$N/programs/crowd.cap"
 make_ play $PHOTO "$N/programs/play.cap"
 make_ match $PHOTO "$N/programs/match.cap"
 for f in "$N"/refused/*.cap; do

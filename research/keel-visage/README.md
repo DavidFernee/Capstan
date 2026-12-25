@@ -21,7 +21,24 @@ Putty head=sculpted(h);                                                     // c
 | `lib/ear` | Ears nobody else has, twenty-two numbers to each |
 | `lib/visage` | What somebody looks like (`Looks_`), the muscles, and the sculpture |
 | `lib/feeling` | The pattern each feeling makes, and how much of it somebody shows |
-| `lib/folk` | The easy way to people, whose sizes follow a survey of 3,997 |
+| `lib/folk` | The easy way to people, and how far invented people differ from each other |
+| `lib/crowd` | Measures a face from its skin, so that a crowd can be set against a survey |
+
+## How different people are
+
+Skin alone (no homeland named) picks a homeland where that skin is common. Then every bone, feature and ear is drawn separately. 100 men and 100 women, measured from
+their skin, against 3,997 people at work in the United States (Z. Zhuang and B. Bradtmiller, 2005, table VI,
+[NIOSH](https://stacks.cdc.gov/view/cdc/190020/cdc_190020_DS1.pdf)). Average and standard deviation, mm:
+
+| Breadth | Men here | Men surveyed | Women here | Women surveyed |
+|---|---|---|---|---|
+| Cheekbones | 146.0, 7.4 | 143.5, 6.9 | 136.4, 5.9 | 135.1, 6.5 |
+| Jaw | 118.6, 10.3 | 120.4, 10.4 | 106.6, 7.3 | 110.1, 8.9 |
+| Nose | 37.9, 3.9 | 36.6, 4.1 | 34.4, 4.4 | 33.2, 3.9 |
+| Mouth | 50.4, 4.7 | 51.1, 4.2 | 47.2, 3.3 | 48.0, 4.0 |
+
+`research/keel-athletes/programs/crowd.cap` prints the measures, and `programs/checks.cap` there requires a smaller crowd to stay close to the survey. Only breadths are
+checked. The spreads of eyes, brows, chins and lips are by eye.
 
 It needs three things from whoever uses it: `dice(seed,k)`, `Years` and `years_old`. `sources.sh` lists the files.
 
