@@ -2179,8 +2179,42 @@ A sail steadies the ship's roll, as `squall.cap` has it, but here the roll is gi
 **Checks:** the pushes agree with sums worked separately in Python to a millionth, at five angles and swung to windward; at rest the mast agrees with `guyed.cap` to 1.5%; the swaying of a bare mast dies away in the wind as fast as the work done on it says, to 5%. A step takes some 60 millionths of a second, the mast's own included.
 
 - **ASSUMED:** these are yachts' figures. Old flax, cut full, should lift less, so the push here is on the high side. A sheeted sail draws fully from 45 degrees off the bow and flogs altogether at 25, as `crew.cap` has it. Half of what it bears comes on the mast along the luff, a quarter at the gaff, a quarter on the sheet.
-- **Left out:** square sails and headsails; one sail blanketing another; the wind being stronger higher up; the halyards' pull down the mast; the air that a flogging sail throws about with it, and its boom and blocks, all of which would shake the mast harder; a gybe.
+- **Left out:** square sails and headsails; one sail blanketing another; the wind being stronger higher up; the halyards' pull down the mast; the air that a flogging sail throws about with it, and its boom and blocks, all of which would shake the mast harder; a gybe, which stage 4zz10 has.
 - **Not for deciding whether a real ship or mast is safe,** nor when to let go.
+
+## Stage 4zz10: a gybe (`lib/gybed.cap`)
+
+The wind gets behind a sail, throws its boom and gaff across the ship, and they bring up all at once on the sheet. This follows that: how fast they swing, what the sheet pulls, how hard the boom is bent, and the blow that the mast gets at the jaws of boom and gaff. The sheet breaks if it is pulled beyond what it bears, and the boom then goes out to the shrouds.
+
+**All standing,** as sailors say: from 70 degrees out on one side to 70 on the other, with nobody hauling in. The schooner's mast, a gaff sail of 40 m2, a boom 5 m long and 120 mm thick, a sheet of 20 mm manila or so in three parts (**all ASSUMED**). Two figures each: with none of the air that swings with the sail to be stopped, and with all of it.
+
+| Wind felt | The boom's end goes | From one side to midships | The sheet pulls the boom | The boom's strength used | The mast's |
+|---|---|---|---|---|---|
+| 6 m/s, 12 knots | 7 m/s | 2.4 s | 10 to 16 kN | 16 to 36% | 3 to 9% |
+| 8, 16 knots | 10 | 1.8 | 15 to 24 | 23 to 54% | 5 to 14% |
+| 10, 19 knots | 12 | 1.4 | 21 to 33 | 32 to 73% | 8 to 19% |
+| 12, 23 knots | 15 | 1.2 | 27 to 43 | 41 to 94% | 11 to 25% |
+
+**What makes it easier or harder,** in 10 m/s:
+
+| | The sheet pulls the boom | The boom's strength used | The mast's |
+|---|---|---|---|
+| All standing | 21 to 33 kN | 32 to 73% | 8 to 19% |
+| The boom hauled in to 10 degrees first, and brought up at 15 on the other side | 19 to 26 | 25 to 48% | 7 to 13% |
+| All standing, on rope that stretches only 4 in a hundred | 33 to 46 | 51 to 102% | 10 to 30% |
+| All standing, on rope with twice the give of manila | 12 to 20 | 19 to 43% | 7 to 12% |
+
+- **The boom is in more danger than the mast.** On stiff rope it could break in a wind of 19 knots.
+- **Rope that gives spares everything:** twice the give takes two fifths off the pull.
+- **Hauling in first spares the boom and the mast more than the sheet,** which has less leverage near midships.
+
+**Too hard, against what was measured.** On a 32 foot catamaran, gybing in up to 15 knots pulled the sheet [1.4 times as hard](https://www.practical-sailor.com/sails-rigging-deckgear/be-careful-with-boom-brakes/) as the most that it had to going to windward, and 2.5 times with rope that hardly gives. Her size and gear are not all given; sums on a boat made up to be like her came to three to five times what that was reckoned to be. The gauge read [twice a second](https://www.practical-sailor.com/sails-rigging-deckgear/tools-to-tame-the-jibe/), and this blow is over in a tenth of one, so it may have missed the top; or a real sail and boat give more than these do. **Take the figures for the most that a gybe could do.** That the stiffer rope pulls harder, and by how much, agrees better: 1.8 times there, 2.2 in those sums.
+
+**Checks:** against the same followed in fourth-order steps in Python, five gybes: how fast it swings to a ten thousandth, the sheet's pull and the boom's bending to two thousandths. These test the arithmetic, not the gybe.
+
+- **ASSUMED:** boom, gaff and sail swing as one; the push on a sail at an angle, by a rule for flat plates whose source was not opened; the air that goes with it, textbook for a stiff plate. The sheet gives back 0.6 of the work, as [braids of manila](https://www.sciencedirect.com/science/article/pii/S2214509525000154) did.
+- **Left out:** that the gaff goes first and the sail twists, so that a real gybe begins sooner and with less wind behind it; a boom that lifts; the give of the boom, the blocks and the hull; a crew who let the sheet run.
+- **Not for deciding whether a gybe is safe.** People are killed by booms and sheets: this says nothing of where to stand.
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

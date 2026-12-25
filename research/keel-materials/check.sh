@@ -242,6 +242,10 @@ make_ sailed_checks $MORE $PROOF "$N/programs/sailed_checks.cap"
 "$N/build/sailed_checks" || bad=1
 short=$(bytes sailed_checks short); long=$(bytes sailed_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a sail let fly and hauled in over 1,000 steps and 20,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 20,000 '$long'"; bad=1; fi
+make_ gybed_checks $MORE $PROOF "$N/programs/gybed_checks.cap"
+"$N/build/gybed_checks" || bad=1
+short=$(bytes gybed_checks short); long=$(bytes gybed_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: gybing over and over for 1,000 steps and 20,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 20,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
