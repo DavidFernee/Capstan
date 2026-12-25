@@ -41,10 +41,12 @@ export struct Relief { List<Chart> maps;
             w.of(-330,1400,-450,1060,130,f[o+W_TRICEPS+k]);w.of(-403,1488,-570,1180,110,f[o+W_SHOULDER+k]);w.of(-660,1196,-540,990,90,f[o+W_THROAT+k]);w.of(-500,1500,-250,1452,60,f[o+W_CREST+k]);
             w.of(250,1490,570,1384,120,f[o+W_GLUTE+k]);w.of(310,1420,430,1060,100,f[o+W_QUAD+k]);w.of(574,1450,450,1040,110,f[o+W_BICEPS+k]);w.of(710,1400,540,940,90,f[o+W_HAM+k]);
             int all=m_max(w.all,1000);int pull=w.pull/all;int g=1000+(pull*85/100-90)*m_min(w.all,1000)/1000;int px=x/16;if(px>-330&&px<270){g+=f[o+W_RIBS]*40/100;}if(px>90&&px<330){g+=f[o+W_FLANK]*35/100;}
-            return self.both_(0,7,x+w.dx*16/all,y+w.dy*16/all,g,pull*15/10);}
+            Dent d=self.both_(0,7,x+w.dx*16/all,y+w.dy*16/all,g+f[o+W_VEIN]*45/100,pull*15/10);int tw=f[o+W_TWITCH];if(tw>0){return self.shivered_(d,x/16-f[o+W_PLACE],y/16-f[o+W_PLACE+1],tw,f[o+W_PLACE+2]);}return d;}
         if(region==R_NECK){int px=x/16;int py=y/16;int top=m_clamp((py+25)*20,0,1000);int pull=(f[o+W_CREST+k]*top+f[o+W_THROAT+k]*(1000-top))/1000;int in_=m_clamp((px-20)*4,0,1000);return self.both_(2,8,x+(px-330)*pull/1000*16*9/100,y,(930+pull*80/100)*in_/1000,pull*13/10*in_/1000);}      // it fades where the neck runs into the shoulder
         if(region>=5&&region<7){int pull=f[o+W_ARM+k];if(region==6){pull=f[o+W_GASKIN+k];}Dent d=self.at_(region,x,y);int g=930+pull*5/10;return new Dent{dx:d.dx*g/1000,dy:d.dy*g/1000,high:d.high};}
         return self.at_(region,x,y);}
+    // The thin muscle under the skin twitches a fly off: quick short ripples in a patch as broad as a dinner plate.
+    Dent shivered_(Dent d,int x,int y,int much,int turn_1){int q=(x*x+y*y)*1000/(190*190);if(q>=1000){return d;}int k=(1000-q)*(1000-q)/1000*much/1000;int s=sin_fine((x*1500+y*420+turn_1)&65535);return new Dent{dx:d.dx+s*k/1000*30/100,dy:d.dy+s*k/1000*9/100,high:d.high+s*k/1000*60/16384};}
     // One chart, and another over it that shows only as far as the muscle pulls.
     Dent both_(int under,int over,int x,int y,int g,int w){Dent d=self.at_(under,x,y);if(w<=0){return new Dent{dx:d.dx*g/1000,dy:d.dy*g/1000,high:d.high*g/1000};}Dent e=self.at_(over,x,y);return new Dent{dx:(d.dx*g+e.dx*w)/1000,dy:(d.dy*g+e.dy*w)/1000,high:(d.high*g+e.high*w)/1000};}
 }

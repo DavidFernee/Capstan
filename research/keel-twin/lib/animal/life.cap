@@ -1,0 +1,110 @@
+// Keel library: animal/life. What a horse needs, and what that has it do: eat, drink, dung, keep off flies, sweat, tire and take fright.
+//
+//   Life l=life(500);   l.passes(1,mms,130,Climate{air:310,sun:800,flies:400},true,false,nature);   Manner m=l.shown(nature,mms,ms);
+//
+// A few stores are kept from second to second: water, what is in the gut, the heat of the body, sweat on the coat, dung waiting, weariness, fear. The
+// rest follows: which of them is worst decides what a horse left to itself does next, and all of them show in how it stands, breathes and looks.
+// Published, with where they come from in HORSES.md: 30 litres of water a day; 65 to 90 swallows a minute of 0.15 to 0.25 litres; 8 to 12 heaps
+// of dung a day, 15 to 20 kg; 8 to 16 breaths a minute at rest, 40 to 50 in a horse overcome by heat; 37.2 to 37.8 degrees at rest, danger from
+// 41; 10 to 15 litres of sweat an hour at work in the heat; and among biting flies 29 to 47 swishes of the tail a minute, 14 to 34 twitches of the
+// skin, 6.6 stamps and 3.7 throws of the head. Supposed: how fast it tires, how thirst and fear weigh, and how each thing looks. Not a vet's model.
+export struct Climate { int air;int sun;int flies; }                       // tenths of a degree; watts a square metre; 0 none to 1000 as thick as in the study
+export const int D_STAND=0;export const int D_GRAZE=1;export const int D_DRINK=2;export const int D_DUNG=3;
+const int DOWN=4000;const int UP=4800;const int GULP=800;const int BELLYFUL=22000;          // about as much as a horse takes before it stops of itself, ml: supposed
+const int BALLS=9;const int BALL_MS=430;const int FIRST_BALL=2300;
+export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int foam;int waste;int tired;int fear;int lungs;int flies;int deed;int since;int until;int rise;int level;int drinks;int heaps;int drunk;int sweated;int spare;int rest_;int bout;int quenched;
+    // mass kg; clock ms; dry: ml short of water; full: 1000 when it will eat no more; heat: thousandths of a degree; wet: sweat on the coat; waste: grams; lungs: how far into the breath; level: how low the head goes to drink, 1000 the ground
+    // ---- the stores ----
+    // Heat made, watts: 1.2 a kilogram standing, and 2.4 joules for every kilogram carried a metre.
+    int makes(int mms,int load){return self.mass*12/10+(self.mass+load)*mms/1000*24/10;}
+    // Litres an hour of sweat, thousandths: none till it is warm, and at most fifteen; a horse gone dry sweats less.
+    int sweats(){int s=m_clamp((self.heat-37700)*10,0,15000);if(self.dry>12000){s=s*m_clamp(72000-self.dry,15000,60000)/60000;}return s;}
+    // Breaths a minute.
+    int breaths(){return 11+m_clamp((self.heat-37900)*17/1000,0,75)+self.tired*34/1000+self.fear*22/1000;}
+    // How sore a need is, thousandths. Thirst: strong at 15 litres short, all there is at 45.
+    int thirst(){return m_clamp(self.dry/45,0,1000);}
+    int hunger(){return 1000-self.full;}
+    // How much it is suffering, from any cause.
+    int distress(){int hot=m_clamp((self.heat-39800)*10/22,0,1000);int d=m_max(hot,self.fear);d=m_max(d,(self.tired-600)*2);return m_clamp(m_max(d,(self.thirst()-500)*18/10),0,1000);}
+    // The fastest it can still go, mm/s, of what it could do fresh.
+    int best(int fresh){return fresh*(1000-m_max(self.tired-250,0)*62/100-m_max(self.thirst()-400,0)*20/100)/1000;}
+    // Let some seconds pass, at a speed, under a load, with or without grass and water in reach. Alone, it chooses what to do.
+    void passes(int secs,int mms,int load,Climate c,bool grass,bool water,Nature n){for(int k=0;k<secs;k+=1){self.second_(mms,load,c);if(mms>300){if(self.deed!=D_STAND){self.leaves(900);}if(self.clock>=self.until){self.deed=D_STAND;}}else{self.chooses(grass,water,n);}}self.flies=c.flies;}
+    void second_(int mms,int load,Climate c){
+        int s=self.sweats();int gain=self.makes(mms,load)*8/10+c.sun*6/10;int blown=12+mms/600;int lose=blown*47/10*(370-c.air)/10+s*2430/3600*55/100+self.breaths()*7;self.heat+=(gain-lose)*1000/(self.mass*347/100)/1000;
+        // what is left over of a thousandth of a degree is kept for the next second
+        self.spare+=((gain-lose)*1000/(self.mass*347/100))%1000;if(self.spare>=1000){self.heat+=1;self.spare-=1000;}if(self.spare<=-1000){self.heat-=1;self.spare+=1000;}
+        if(self.heat<37500&&gain<lose){self.heat=37500;}self.heat=m_min(self.heat,43500);
+        // water: what sweat takes, and 30 litres a day besides, which a horse that goes dry cuts by as much as two thirds
+        int lost=s/3600;if(dice(self.clock/1000,7)*36/10<s%3600){lost+=1;}self.sweated+=lost;self.dry+=lost;if(dice(self.clock/1000,8)<355-m_clamp(self.dry/120,0,240)){self.dry+=1;}
+        self.wet=m_clamp(self.wet+s/900-m_max(c.air-50,0)/70-c.sun/400,0,1000);if(self.wet>700&&mms>2500){self.foam=m_min(self.foam+3,1000);}else if(self.clock%4000==0){self.foam=m_max(self.foam-1,0);}
+        // It tires quickly above the speed its breath can keep up with, slowly below it, and sooner when hot or dry; and gets its breath back standing.
+        int hard=0;if(mms>1000){hard=mms*mms/1000000*(600+load)/600/9;if(mms>7500){hard+=(mms-7500)/330;}hard=hard*(1000+m_clamp((self.heat-39000)/3,0,700)+self.thirst()*5/10)/1000;}
+        self.tire_(hard*100);if(mms<=1000){self.tire_(-m_max(170-self.thirst()/10,20));}
+        int passes_=213;if(self.full<60){passes_=70;}if(dice(self.clock/1000,9)<passes_){self.waste+=1;}      // a fifth of a gram a second is 18 kg a day; less from an empty gut
+        if(self.clock%21000==0&&self.deed!=D_GRAZE){self.full=m_max(self.full-1,0);}
+        self.fear=m_max(self.fear-2,0);self.lungs=(self.lungs+self.breaths()*65536/60)&65535;self.clock+=1000;
+        if(self.deed==D_GRAZE&&self.clock-self.since>DOWN){if(self.clock%6000==0){self.full=m_min(self.full+1,1000);}}
+        if(self.deed==D_DRINK&&self.clock-self.since>DOWN&&self.until==0){int sip=200*1000/GULP;self.dry=m_max(self.dry-sip,0);self.drunk+=sip;}}
+    void tire_(int by){int t=self.tired*1000+self.rest_+by;t=m_clamp(t,0,1000000);self.tired=t/1000;self.rest_=t%1000;}
+    // ---- what it does ----
+    void begins(int deed){self.deed=deed;self.since=self.clock;self.until=0;self.rise=UP;if(deed==D_DUNG){self.until=self.clock+FIRST_BALL+BALLS*BALL_MS+2600;}if(deed==D_DRINK){self.drinks+=1;self.bout=self.drunk;}}
+    // It stops, with so long to bring its head up.
+    void leaves(int ms){if(self.until==0||self.until-self.clock>ms){self.until=self.clock+ms;self.rise=ms;}}
+    void chooses(bool grass,bool water,Nature n){int t=self.clock-self.since;
+        if(self.deed!=D_STAND&&self.until>0&&self.clock>=self.until){if(self.deed==D_DUNG){self.heaps+=1;self.waste=m_max(self.waste-1800,0);}self.deed=D_STAND;self.since=self.clock;return;}
+        if(self.fear>450){if(self.deed!=D_STAND&&self.deed!=D_DUNG){self.leaves(900);}if(self.deed==D_STAND&&self.waste>900&&t>2000){self.begins(D_DUNG);}return;}                 // a frightened horse stops eating and drinking, and empties itself
+        if(self.deed==D_DRINK&&self.until==0){if(self.dry<300||!water||self.drunk-self.bout>BELLYFUL){self.quenched=self.clock;self.leaves(UP);}return;}
+        if(self.deed==D_GRAZE&&self.until==0){if(!grass||self.full>=1000||self.waste>1800||(water&&self.thirst()>150)||t>40000+dice(self.clock/1000,n.seed)*200){self.leaves(UP);}return;}
+        if(self.deed!=D_STAND||t<3000){return;}
+        if(self.waste>1800){self.turns_to(D_DUNG,n);return;}
+        if(water&&self.dry>3000&&(self.quenched==0||self.clock-self.quenched>900000)){self.turns_to(D_DRINK,n);return;}
+        if(grass&&self.hunger()>120&&self.distress()<700&&self.thirst()<800&&dice(self.clock/1000,n.seed+3)<120+self.hunger()/4){self.turns_to(D_GRAZE,n);}}
+    // It finishes its trick first.
+    void turns_to(int deed,Nature n){if(n.busy(self.clock)||n.busy(self.clock+400)){return;}self.begins(deed);}
+    void frightened(int by,Nature n){self.fear=m_clamp(self.fear+by*(1300-n.heart)/800,0,1000);}
+    // ---- how it looks ----
+    // How far the head is down, 0 to 1000.
+    int bowed(int ms){if(self.deed!=D_GRAZE&&self.deed!=D_DRINK){return 0;}int down=m_clamp((ms-self.since)*1000/DOWN,0,1000);int up=1000;if(self.until>0){up=m_clamp((self.until-ms)*1000/m_max(self.rise,1),0,1000);}int b=eased_(m_min(down,up));if(self.deed==D_DRINK){b=b*self.level/1000;}return b;}
+    Manner shown(Nature n,int mms,int ms){Manner m=self.sits(n,mms,ms);if(mms<300){n.hauled_(m,self.sits(n,mms,m_max(ms-380,0)),self.sits(n,mms,ms+20),self.sits(n,mms,ms+420));}return m;}
+    Manner sits(Nature n,int mms,int ms){int free=0;if(self.deed==D_STAND&&self.distress()<=400&&(self.since==0||n.begun(ms)>=self.since)){free=1;}      // no trick already half done when it lifted its head
+        Nature q=n.led(free);Manner m=q.moved_(mms,ms);bool still=mms<300;int tired_=self.tired;int hurt=self.distress();int into=ms-self.since;
+        // Breath: how fast is kept as it goes, so that it never skips; the harder, the deeper, and the wider the nostrils.
+        int b=self.breaths();int in_=sin_fine((self.lungs+(ms-self.clock)*b*65536/60000)&65535)*1000/16384;int deep=m_clamp((b-11)*32,0,1500);if(still){m.breath=in_*(450+deep)/1000;m.flare=m_clamp(130+deep*45/100+m_max(in_,0)*(80+deep/4)/1000,0,1000);}
+        // Weariness: the head sinks, the ears fall to the side, the lids and the lip hang. Fear lifts it all again.
+        int low=m_max(m_max(tired_,(self.thirst()-450)*13/10)-self.fear,0);int sink=low*52*182/1000;if(!still){sink=low*13*182/1000;}m.neck-=sink*(1000-self.bowed(ms))/1000;m.nose+=low*11*182/1000;m.near_ear+=(540-m.near_ear)*low/1000*8/10;m.off_ear+=(560-m.off_ear)*low/1000*8/10;m.lid=m_max(m.lid,low*42/100);if(still){m.lip=m_max(m.lip,low*9/10);}m.carry=m.carry*(1000-low)/1000;
+        int f=self.fear;if(f>0){ // high-headed, white-eyed, ears going every way, tail wrung, a tremor in it
+            m.neck+=f*13*182/1000;m.nose-=f*8*182/1000;m.white=m_max(m.white,f);m.lid=m.lid*(1000-f)/1000;m.flare=m_max(m.flare,f*9/10);int flick=n.beat(ms,1300);int flick2=n.beat(ms+400,1700);m.near_ear+=(420+flick*4/10-m.near_ear)*f/1000;m.off_ear+=(420+flick2*4/10-m.off_ear)*f/1000;m.turn+=n.beat(ms,3400)*f/1000*16*182/1000;m.tail+=n.beat(ms,520)*f/1000*7/10;m.tilt+=n.beat(ms,90)*f/1000*60/1000;
+            if(still){for(int k=0;k<4;k+=1){int x=(ms+k*430)%1700;if(self.bowed(ms)==0){m.pick[k]=m_max(m.pick[k],hop_(m_clamp(x*1000/460,0,1000))*f/1000*70/1000);}}}}
+        // Thirst and heat draw the flank in and hollow the eye; hot blood stands in the veins.
+        m.gaunt=m_clamp(self.thirst()*8/10+(300-self.full)/2,0,1000);m.vein=m_clamp((self.heat-38000)/3,0,1000);m.sweat=self.wet;m.foam=self.foam;m.hurt=hurt;
+        if(still&&hurt>400){m.near_ear+=(700-m.near_ear)*(hurt-400)/1000;m.off_ear+=(700-m.off_ear)*(hurt-400)/1000;}
+        int down=self.bowed(ms);m.graze=down;m.sway_x-=down*16/1000;
+        if(self.deed==D_GRAZE||self.deed==D_DRINK){int left=1000000;if(self.until>0){left=self.until-ms;}n.apart_(m,into,left,self.rise,self.deed==D_GRAZE,self.since);
+            m.turn=m.turn*(1000-down)/1000;m.eased=m.eased*m_clamp(1000-down*4,0,1000)/1000;}
+        if(self.deed==D_GRAZE&&down>700){ // A bite, with a tug of the head, and the jaw goes round and round, sixty to the minute.
+            int chew=n.beat(ms,1000);m.jaw=m_max(chew,0)*520/1000;m.grind=n.beat(ms+250,1000);int tug=ms%3000;if(tug<420){m.nose-=n.hump(tug,0,420)*5*182/1000;m.jaw=n.hump(tug,0,420);}m.turn+=n.sway(36,ms,5300)*7*182/1000;m.near_ear+=(330-m.near_ear)*6/10;m.off_ear+=(360-m.off_ear)*6/10;}
+        if(self.deed==D_DRINK&&self.until==0&&into>DOWN){ // Lips closed, it sucks; each swallow runs down the neck, and the ears go back with it.
+            int s=(into-DOWN)%GULP;m.gulp=1+s*999/GULP;int back=n.hump(s,0,420);m.near_ear+=(620-m.near_ear)*back/1000*7/10;m.off_ear+=(620-m.off_ear)*back/1000*7/10;m.nose+=back*182/1000;m.lid=m_max(m.lid,250);}
+        if(self.deed==D_DRINK&&self.until>0&&self.until-ms<3000){m.jaw=m_max(n.beat(ms,620),0)*400/1000;m.lip=m_max(m.lip,500);}                           // and mouths the last of it
+        if(self.deed==D_DUNG){int left=self.until-ms;int up=eased_(m_clamp(m_min(into*1000/1500,left*1000/1700),0,1000));m.lift=up;m.near_ear+=(480-m.near_ear)*up/1000;m.off_ear+=(480-m.off_ear)*up/1000;m.squat=up;m.tail=m.tail*(1000-up)/1000;}
+        if(still&&self.flies>0&&self.fear<500){self.worried(m,n,ms,down);}
+        return m;}
+    // Among flies. How often each thing happens is from the two studies; which comes when is chance.
+    void worried(Manner m,Nature n,int ms,int down){int f=self.flies;int often=f*(700+n.temper*6/10)/1000;
+        int s=stroke_(n,1,ms,1500,900,often*8/10);if(s>=0&&self.deed!=D_DUNG){int side=1;if(dice(n.seed+1,ms/1500)<511){side=-1;}m.tail+=m_sin((s*4096/900)&4095)*side*(1000-s*300/900)/16384;}
+        int t=stroke_(n,2,ms,2600,420,often*11/10);if(t>=0){int k=(ms+n.seed*331+2*1777)/2600;m.twitch=n.hump(t,0,420);m.twitch_at=t*65536*11/1000;int w=dice(n.seed+71,k)%4;m.twitch_x=nums("-430 -150 180 -560 ")[w];m.twitch_y=nums("1290 1230 1210 1180 ")[w];}
+        int e=stroke_(n,3,ms,1300,260,often*9/10);if(e>=0){int a=n.hump(e,0,260);if(dice(n.seed+3,ms/1300)<511){m.near_ear+=(620-m.near_ear)*a/1000;}else{m.off_ear+=(620-m.off_ear)*a/1000;}}
+        if(down<150&&self.deed==D_STAND){int p=stroke_(n,4,ms,5200,620,often*7/10);if(p>=0){int foot=dice(n.seed+4,(ms+n.seed*331+4*1777)/5200)%4;if(m.rested==0||foot<2){int h=n.hump(p,0,620);if(p>400){h=h*h/1000;}m.pick[foot]=m_max(m.pick[foot],h*120/1000);}}
+            int q=stroke_(n,5,ms,9000,1500,often*85/100);if(q>=0&&!n.busy(ms-q)&&!n.busy(ms-q+1500)){int a=n.hump(q,0,1500);int side=1;if(dice(n.seed+5,(ms+n.seed*331+5*1777)/9000)<511){side=-1;}m.turn+=side*a*52*182/1000;m.neck-=a*9*182/1000;m.nose+=a*9*182/1000;self.laid_(m,a);}
+            int r=stroke_(n,6,ms,11000,1300,often*5/10);if(r>=0&&!n.busy(ms-r)&&!n.busy(ms-r+1300)){int d=n.hump(r,0,1300);m.tilt+=n.beat(r,240)*d/1000*15*182/1000;m.shake=n.beat(r+60,240)*d/1000;}}}
+    void laid_(Manner m,int a){m.near_ear+=(800-m.near_ear)*a/1000;m.off_ear+=(800-m.off_ear)*a/1000;}
+    // Where the dung is: how many balls have left, and for each, ms since it did.
+    int left_at(int i){return self.since+FIRST_BALL+i*BALL_MS;}
+}
+int eased_(int u){int c=u*u/1000*u/1000;return m_clamp(c*(u*(u*6-15000)/1000+10000)/1000,0,1000);}
+// Whether one of a kind of small quick movement is going on: ms into it, or -1. Time is cut into turns; in each it comes or not.
+int stroke_(Nature n,int which,int ms,int every,int lasts,int often){int t=ms+n.seed*331+which*1777;int k=t/every;if(dice(n.seed*17+which,k)>=often*1023/1000){return -1;}int from=dice(n.seed+which*5,k+301)*m_max(every-lasts,1)/1023;int x=t%every-from;if(x<0||x>=lasts){return -1;}return x;}
+// Where a ball of dung has got to, ms after it left a place so high: it falls, and lies where the heap has room.
+export P3 fallen_ball(P3 from,int i,int ms){int y=from.y-ms*ms*981/200000;int a=dice(i,51)*4;int out_=dice(i,52)*110/1023;int rest=34+i/4*38;P3 at_=p3(from.x+30+m_cos(a)*out_/16384,rest,from.z+m_sin(a)*out_/16384);if(y>rest){int f=m_clamp((from.y-y)*1000/m_max(from.y-rest,1),0,1000);return p3(from.x+(at_.x-from.x)*f/1000,y,from.z+(at_.z-from.z)*f/1000);}return at_;}
+export Life life(int mass){return new Life{mass:mass,clock:0,dry:0,full:600,heat:37500,wet:0,foam:0,waste:600,tired:0,fear:0,lungs:0,flies:0,deed:D_STAND,since:0,until:0,rise:UP,level:1000,drinks:0,heaps:0,drunk:0,sweated:0,spare:0,rest_:0,bout:0,quenched:0};}
