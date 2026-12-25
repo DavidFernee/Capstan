@@ -25,7 +25,9 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;List<Lamp>
     int hit;int at_;int lot;int wb;int wc;int nx;int ny;int nz;int gx;int gy;int gz;Look_ k;int r;int g;int b;
     int lx;int ly;int lz;int far_;int lr;int lg;int lb;
     int o_r;int o_g;int o_b;int m_r;int m_g;int m_b;int far0;int a0;int a1;int a2;int n0;int n1;int n2;int gloss0;int skin0;int lot0;int fussy;int taken;List<int> aside;List<int> fell;List<int> gleam;List<int> share;
-    void stand(Carved f){self.l.push(thing(f));}
+    // Hair given this way has no tree of boxes, and so cannot be seen: somebody who is to be borne is stood once only to be made, and the tree of six
+    // million hairs took two minutes of the three. lib/dancer gives her own hair its tree when she comes on.
+    void stand(Carved f){if(f.parts.len()>0&&f.parts[0].matter==OF_HAIR){self.l.push(new Thing{f:f,t:glade(carved()),blur:p3(0,0,0),thin:false});return;}self.l.push(thing(f));}
     void stand_thin(Carved f){Thing t=thing(f);t.thin=true;self.l.push(t);}
     // Everything stood from the n-th on belongs to whoever the picture is of: a ray that misses the box round all of it asks none of it, and
     // dots that show none of it are given half the samples. Call it once they have come on.
@@ -42,12 +44,15 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;List<Lamp>
             if(t.hit>=0){if(any){return true;}hit=t.own[t.hit];best=t.at_+skip;lot=i;wb=t.wb;wc=t.wc;}}
         self.hit=hit;self.at_=best;self.lot=lot;self.wb=wb;self.wc=wc;return hit>=0;}
     // Whether what was just met lets this ray by.
-    bool goes_by(){if(!self.l[self.lot].thin){return false;}Carved f=self.l[self.lot].f;int t=self.hit;List<int> r=f.grain;int a=f.tri[t*3]*3;int b=f.tri[t*3+1]*3;int c=f.tri[t*3+2]*3;int wb=self.wb;int wc=self.wc;int wa=WHOLE-wb-wc;
-        int w=cover_of(f.parts[f.of_[t]],(r[a]*wa+r[b]*wb+r[c]*wc)>>20,(r[a+1]*wa+r[b+1]*wb+r[c+1]*wc)>>20,(r[a+2]*wa+r[b+2]*wb+r[c+2]*wc)>>20);return (self.chance()>>6)>=w;}
+    bool goes_by(int dx,int dy,int dz){if(!self.l[self.lot].thin){return false;}Carved f=self.l[self.lot].f;int t=self.hit;List<int> r=f.grain;int a=f.tri[t*3]*3;int b=f.tri[t*3+1]*3;int c=f.tri[t*3+2]*3;int wb=self.wb;int wc=self.wc;int wa=WHOLE-wb-wc;
+        int w=cover_of(f.parts[f.of_[t]],(r[a]*wa+r[b]*wb+r[c]*wc)>>20,(r[a+1]*wa+r[b+1]*wb+r[c+1]*wc)>>20,(r[a+2]*wa+r[b+2]*wb+r[c+2]*wc)>>20);
+        // Seen along it, net is closer than seen square on: its threads stand behind one another. So folds and edges look whiter than what is flat.
+        if(f.parts[f.of_[t]].matter==OF_NET){List<int> n=f.nor;int c1=m_abs((n[a]>>4)*(dx>>10)+(n[a+1]>>4)*(dy>>10)+(n[a+2]>>4)*(dz>>10))>>10;w=m_min(w*1024/m_max(c1,260),1000);}
+        return (self.chance()>>6)>=w;}
     // The same as seek, but through what lets it by.
     bool meets(int ox,int oy,int oz,int dx,int dy,int dz,int far,int which){
         int gone=0;for(int n=0;n<24;n+=1){if(!self.seek(ox+((dx*gone)>>20),oy+((dy*gone)>>20),oz+((dz*gone)>>20),dx,dy,dz,far-gone,which)){return false;}
-            if(!self.goes_by()){self.at_+=gone;return true;}gone+=self.at_+6;if(gone>=far){break;}}self.lot=-3;return false;}
+            if(!self.goes_by(dx,dy,dz)){self.at_+=gone;return true;}gone+=self.at_+6;if(gone>=far){break;}}self.lot=-3;return false;}
     bool dark(int ox,int oy,int oz,int dx,int dy,int dz,int far){if(self.seek(ox,oy,oz,dx,dy,dz,far,1)){return true;}return self.meets(ox,oy,oz,dx,dy,dz,far,2);}
     // One lamp for a place, by its worth there: its way, how far, and its light with the choosing allowed for. how: 1 for a surface that is lit from behind as well, 2 for a hair or the air, whichever way it faces.
     bool lit_by(int px,int py,int pz,int nx,int ny,int nz,int how){

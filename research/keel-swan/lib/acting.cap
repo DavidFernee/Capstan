@@ -1,0 +1,106 @@
+// Keel swan: acting. What her face does while she dances: where she looks, her lids, brows and mouth, and her breath.
+//
+//   Acting a=learnt(borne,body,rest,face);     once, when she is made        a.play(borne,mood);   before each moment she is carried to
+//
+// A head takes many seconds to sculpt, so she is not sculpted again at every moment. Once, her head is sculpted with each of five things a face can do,
+// and every corner of it learns where it would go: moved first as the face library moves flesh, lids and lips, and then brought on to the skin of the
+// new sculpture. After that a face is so much of each. A lid does not go straight from open to shut, which would take it through the eye, but round it.
+export const int DOES_SHUT=0;                                   // the lids come down until they meet
+export const int DOES_GRIEVE=1;                                 // the inner ends of the brows go up and together, the corners of the mouth down
+export const int DOES_GASP=2;                                   // the jaw drops and the lips part
+export const int DOES_CLOSE=3;                                  // the lips meet
+export const int DOES_LIFT=4;                                   // brows and upper lids go up, as in looking upwards
+export const int DOINGS=5;
+// So much of each, of 1024; where the eyes point in the frame of the head, tenths of a degree to its left and up; and how full of breath she is, of 1024.
+export struct Mood { List<int> does;int aside;int up;int breath; }
+export Mood no_mood(){return new Mood{does:new List<int>(DOINGS,0),aside:0,up:0,breath:0};}
+// What one thing she is made of has learnt: which corners move, whether about an eye (1 her left, 2 her right), and for each doing six numbers a corner: place and slope.
+export struct Learnt { int item;List<int> who;List<int> about;List<int> by; }
+export struct Acting { List<Learnt> l;List<P3> eye;At_ head;At_ chest;int per;int eyes;List<Carved> plain;List<List<int>> airy;
+    void play(Borne w,Mood m){
+        if(self.plain.len()==0){for(int i=0;i<w.l.len();i+=1){self.plain.push(w.l[i].f);self.airy.push(breathes_(w.l[i],self.chest,self.per));}}
+        for(int i=0;i<self.l.len();i+=1){Learnt e=self.l[i];Carved f=self.plain[e.item];Carved o=like_(f);int n=e.who.len();
+            for(int k=0;k<n;k+=1){int v=e.who[k]*3;int x=0;int y=0;int z=0;int a=0;int b=0;int c=0;for(int d=0;d<DOINGS;d+=1){int s=m.does[d];if(s==0){continue;}int q=(d*n+k)*6;x+=e.by[q]*s;y+=e.by[q+1]*s;z+=e.by[q+2]*s;a+=e.by[q+3]*s;b+=e.by[q+4]*s;c+=e.by[q+5]*s;}
+                x=f.pos[v]+(x>>10);y=f.pos[v+1]+(y>>10);z=f.pos[v+2]+(z>>10);
+                if(e.about[k]>0){P3 g=self.eye[e.about[k]-1];int r0=whole_root_(sq_(f.pos[v]-g.x)+sq_(f.pos[v+1]-g.y)+sq_(f.pos[v+2]-g.z));int r=r0*1024;for(int d=0;d<DOINGS;d+=1){int s=m.does[d];if(s==0){continue;}int q=(d*n+k)*6;r+=(whole_root_(sq_(f.pos[v]+e.by[q]-g.x)+sq_(f.pos[v+1]+e.by[q+1]-g.y)+sq_(f.pos[v+2]+e.by[q+2]-g.z))-r0)*s;}
+                    int now=m_max(whole_root_(sq_(x-g.x)+sq_(y-g.y)+sq_(z-g.z)),1);x=g.x+(x-g.x)*(r>>10)/now;y=g.y+(y-g.y)*(r>>10)/now;z=g.z+(z-g.z)*(r>>10)/now;}
+                o.pos[v]=x;o.pos[v+1]=y;o.pos[v+2]=z;a=f.nor[v]+(a>>10);b=f.nor[v+1]+(b>>10);c=f.nor[v+2]+(c>>10);int l=m_max(whole_root_(a*a+b*b+c*c),1);o.nor[v]=a*16384/l;o.nor[v+1]=b*16384/l;o.nor[v+2]=c*16384/l;}
+            size_up(o);w.l[e.item].f=o;}
+        self.look(w,m);
+        for(int i=0;i<self.airy.len();i+=1){List<int> e=self.airy[i];if(e.len()==0){continue;}Carved f=self.plain[i];Carved o=like_(f);for(int k=0;k<e.len();k+=4){int v=e[k]*3;for(int c=0;c<3;c+=1){o.pos[v+c]=f.pos[v+c]+((e[k+1+c]*m.breath)>>10);}}size_up(o);w.l[i].f=o;}
+    }
+    // Each eye turns about its own middle.
+    void look(Borne w,Mood m){Carved f=self.plain[self.eyes];Carved o=like_(f);At_ h=self.head;int s1=turn_sine_(m.aside*WHOLE_TURN/3600);int c1=turn_cosine_(m.aside*WHOLE_TURN/3600);int s2=turn_sine_(m.up*WHOLE_TURN/3600);int c2=turn_cosine_(m.up*WHOLE_TURN/3600);
+        for(int v=0;v<f.pos.len();v+=3){P3 q=h.back(p3(f.pos[v],f.pos[v+1],f.pos[v+2]));P3 g=self.eye[0];if(q.x<0){g=self.eye[1];}
+            P3 p=from_there_(h,p3(f.pos[v]-g.x,f.pos[v+1]-g.y,f.pos[v+2]-g.z));p=nodded_(p,s1,c1,s2,c2);p=from_here_(h,p.x,p.y,p.z);o.pos[v]=g.x+p.x;o.pos[v+1]=g.y+p.y;o.pos[v+2]=g.z+p.z;P3 n=from_there_(h,p3(f.nor[v],f.nor[v+1],f.nor[v+2]));n=nodded_(n,s1,c1,s2,c2);n=from_here_(h,n.x,n.y,n.z);o.nor[v]=n.x;o.nor[v+1]=n.y;o.nor[v+2]=n.z;}
+        size_up(o);w.l[self.eyes].f=o;}
+}
+int sq_(int a){return a*a;}
+// A way given in a frame, in the room; and the other way about. Their length stays what it was.
+P3 from_here_(At_ f,int x,int y,int z){return p3((f.x.x*x+f.y.x*y+f.z.x*z+524288)>>20,(f.x.y*x+f.y.y*y+f.z.y*z+524288)>>20,(f.x.z*x+f.y.z*y+f.z.z*z+524288)>>20);}
+P3 from_there_(At_ f,P3 w){return p3((f.x.x*w.x+f.x.y*w.y+f.x.z*w.z+524288)>>20,(f.y.x*w.x+f.y.y*w.y+f.y.z*w.z+524288)>>20,(f.z.x*w.x+f.z.y*w.y+f.z.z*w.z+524288)>>20);}
+P3 nodded_(P3 p,int s1,int c1,int s2,int c2){int y=(p.y*c2+p.z*s2)>>20;int z=(p.z*c2-p.y*s2)>>20;return p3((p.x*c1+z*s1)>>20,y,(z*c1-p.x*s1)>>20);}
+// The same thing, with places and slopes of its own.
+Carved like_(Carved f){Carved o=carved();o.parts=f.parts;o.tri=f.tri;o.of_=f.of_;o.grain=f.grain;List<int> p=f.pos;List<int> n=f.nor;for(int i=0;i<p.len();i+=1){o.pos.push(p[i]);o.nor.push(n[i]);}o.lo=f.lo;o.hi=f.hi;return o;}
+// Breath: the ribs swell forwards and to the sides, most at the height of the lower breastbone, and rise a little. Everything there goes with them alike,
+// skin, bodice and feathers, so that nothing comes through anything. Four numbers a corner: which, and how far when she is full.
+List<int> breathes_(Borne_ e,At_ chest,int per){List<int> l=new List<int>();Carved f=e.f;for(int i=0;i<f.pos.len()/3;i+=1){int b=e.bone[i*4];if(b==OF_HEAD_||(b>=FIRST_SIDE&&(b-FIRST_SIDE)%SIDE_BONES>IN_SHOULDER)){continue;}
+        P3 p=chest.back(p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));int up=m_clamp(1024-m_abs(p.y-60*per)*1024/(170*per),0,1024);up=ease_(up);int in_=1024-ease_(m_clamp((m_abs(p.x)-110*per)*1024/(55*per),0,1024));int w=(up*in_)>>10;if(w<12){continue;}
+        int ahead=m_clamp(p.z*1024/(60*per),-300,1024);int out=m_clamp(p.x*1024/(120*per),-1024,1024);P3 go=from_here_(chest,out*3*per/1024*w/1024,3*per*w/1024,ahead*6*per/1024*w/1024);l.push(i);l.push(go.x);l.push(go.y);l.push(go.z);}
+    return l;}
+export int ease_(int t){return (t*t*(3072-2*t))>>20;}
+// ---- learning ----
+Pulls doing_(Pulls from,int which){Pulls p=at_rest_();for(int i=0;i<UNITS;i+=1){p.left[i]=from.left[i];p.right[i]=from.right[i];}
+    if(which==DOES_SHUT){p.set(AU_DROOP,230);p.set(AU_LIDS,40);}
+    if(which==DOES_GRIEVE){p.left[AU_INNER]=84;p.right[AU_INNER]=78;p.set(AU_KNIT,44);p.set(AU_FROWN,34);p.set(AU_LIDS,16);}
+    if(which==DOES_GASP){p.set(AU_JAW,34);p.set(AU_PART,34);}
+    if(which==DOES_CLOSE){p.set(AU_JAW,0);p.set(AU_PART,0);}
+    if(which==DOES_LIFT){p.set(AU_INNER,58);p.set(AU_OUTER,46);p.set(AU_WIDE,52);}
+    return p;}
+// How much of the jaw's movement a place has: none of the upper lip, nearly all of the lower, half at the corners of the mouth, and of the cheek the more the lower.
+int jaw_at_(int f,int y,int z,int line){int side=m_clamp((-y-250)*100/600,0,100);if(f<560){return side*m_clamp(f+150,0,710)/710;}int c=m_clamp(z*1024/280,0,1024);int mouth=48*((c*c)>>10)/1024;if(y<line){mouth=84-36*((c*c)>>10)/1024+m_clamp((line-y)/14,0,16);}int away=m_clamp((z-250)*1024/160,0,1024);return m_clamp((mouth*(1024-away)+side*away)>>10,0,100);}
+// The line of the lids at a place: its middle, and how far above and below it the lids are, tenths of a millimetre.
+int lid_open_(int t){int tt=m_min(t*t/100,100);return (100-tt)*(100+tt*45/100)/100;}
+int lid_line_(Lids e,int t){return e.m+(e.out_-e.in_)*t/200+((e.in_+e.out_)/2-e.m)*(t*t/100)/100;}
+struct Lesson_ { Face_ was;Face_ now;Lids a0;Lids a1;Lids b0;Lids b1;Mouth m0;Mouth m1;
+    // Where flesh at a place of the usual head goes, tenths of a millimetre.
+    Spot goes(Spot s){int side=1;if(s.z<0){side=-1;}int f=-s.x;int z=fx_abs(s.z);int line=(self.m0.upper.y+self.m0.lower.y)/2;int jaw=jaw_at_(f,s.y,z,line);Spot u=carried(self.was.p,s,jaw);Spot v=carried(self.now.p,s,jaw);int x=s.x+v.x-u.x;int y=s.y+v.y-u.y;int w=s.z+v.z-u.z;
+        // the lips, over and above what jaw and cheeks do to them
+        if(f>700&&z<330){int k=m_clamp(1024-z*z*1024/(300*300),0,1024);Spot from=self.m0.upper;Spot to=self.m1.upper;int share=0;int down=1024;if(s.y<line){from=self.m0.lower;to=self.m1.lower;share=84;down=m_clamp(1024-(line-s.y)*1024/260,0,1024);}else{down=m_clamp(1024-(s.y-line)*1024/190,0,1024);}
+            Spot a=carried(self.was.p,from,share);Spot b=carried(self.now.p,from,share);k=(k*ease_(down))>>10;x+=(to.x-from.x-(b.x-a.x))*k/1024;y+=(to.y-from.y-(b.y-a.y))*k/1024;}
+        // the lids
+        Lids e0=self.a0;Lids e1=self.a1;if(side<0){e0=self.b0;e1=self.b1;}int t=(z*side-e0.mid)*side*100/e0.half;if(f>560&&m_abs(t)<125){int o=lid_open_(t);int mid0=lid_line_(e0,t);int top0=mid0+e0.up*o/100;int low0=mid0-e0.down*o/100;int top1=mid0+e1.up*o/100;int low1=mid0-e1.down*o/100;
+            if(top1<low1+1){int m=(top1+low1)/2;top1=m+1;low1=m;}int go=0;if(s.y>=top0){int far=m_clamp(1024-(s.y-top0)*1024/92,0,1024);go=(top1-top0)*((far*far)>>10)/1024;}else if(s.y<=low0){int far=m_clamp(1024-(low0-s.y)*1024/80,0,1024);go=(low1-low0)*((far*far)>>10)/1024;}else{go=low1+(s.y-low0)*(top1-low1)/m_max(top0-low0,1)-s.y;}
+            y+=go*m_clamp((125-m_abs(t))*1024/25,0,1024)/1024;}
+        return spot(x,y,w);}
+}
+struct Asker_ { Clay c;P3 mid;bool any;int gx;int gy;int gz;
+    int look(P3 p){if(!self.any||m_abs(p.x-self.mid.x)+m_abs(p.y-self.mid.y)+m_abs(p.z-self.mid.z)>260){self.any=true;self.mid=p;self.c.choose(p.x,p.y,p.z,480);}return self.c.look(p.x,p.y,p.z);}
+    int slope(P3 p){int s=6;int a=self.look(p3(p.x+s,p.y+s,p.z+s));int b=self.look(p3(p.x+s,p.y-s,p.z-s));int c=self.look(p3(p.x-s,p.y+s,p.z-s));int d=self.look(p3(p.x-s,p.y-s,p.z+s));int x=a+b-c-d;int y=a-b+c-d;int z=a-b-c+d;int l=m_max(whole_root_(x*x+y*y+z*z),1);self.gx=x*16384/l;self.gy=y*16384/l;self.gz=z*16384/l;return (a+b+c+d)/4;}
+}
+Asker_ asker_(Clay c){return new Asker_{c:c,mid:p3(0,0,0),any:false,gx:0,gy:0,gz:0};}
+export Acting learnt(Borne w,Rig r,Sculptor s,Countenance l){
+    Physique b=w.b;int per=PER_MM*(b.tall*1000/1750)/1000;At_ h=r.head;int u=s.u;Acting a=new Acting{l:new List<Learnt>(),eye:new List<P3>(),head:h,chest:r.chest,per:per,eyes:1,plain:new List<Carved>(),airy:new List<List<int>>()};a.eye.push(s.p(s.eye_x,s.eye_y,s.eye_z));a.eye.push(s.p(-s.eye_x,s.eye_y,s.eye_z));
+    List<int> items=new List<int>();for(int i=0;i<w.l.len();i+=1){Borne_ e=w.l[i];if(e.bone.len()==0){continue;}int m=e.f.parts[0].matter;P3 mid=h.back(p3((e.f.lo.x+e.f.hi.x)/2,(e.f.lo.y+e.f.hi.y)/2,(e.f.lo.z+e.f.hi.z)/2));if(m==OF_EYEBALL){a.eyes=i;}else if(m==OF_SKIN&&items.len()==0){items.push(i);}else if(m==OF_HAIR&&mid.z>60*u){items.push(i);}}
+    // The clear front of an eye stands out further than the ball, and a lid lies over it. These lids are as round as the ball, so the front is set back to just under them.
+    Carved balls=w.l[a.eyes].f;int most=s.eye_r*u*985/10000;for(int v=0;v<balls.pos.len();v+=3){P3 p=p3(balls.pos[v],balls.pos[v+1],balls.pos[v+2]);P3 g=a.eye[0];if(h.back(p).x<0){g=a.eye[1];}int far=far_apart(p,g);if(far>most){balls.pos[v]=g.x+(p.x-g.x)*most/far;balls.pos[v+1]=g.y+(p.y-g.y)*most/far;balls.pos[v+2]=g.z+(p.z-g.z)*most/far;}}
+    for(int i=0;i<items.len();i+=1){a.l.push(new Learnt{item:items[i],who:new List<int>(),about:new List<int>(),by:new List<int>()});}
+    // Which corners there are to teach: the front of the head, from the chin's underside to the hairline.
+    for(int i=0;i<a.l.len();i+=1){Learnt e=a.l[i];Carved f=w.l[e.item].f;for(int v=0;v<f.pos.len()/3;v+=1){P3 p=h.back(p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]));int y=p.y*10/u;int z=p.z*10/u+FORE;if(z<150||y>480||y< -1230){continue;}e.who.push(v);int o=0;for(int k=0;k<2;k+=1){P3 g=a.eye[k];if(far_apart(p3(f.pos[v*3],f.pos[v*3+1],f.pos[v*3+2]),g)<20*u&&y<112&&y> -95){o=k+1;}}e.about.push(o);}}
+    Clay rest=body_clay_(b,r,false);headed(rest,b,r,l,s.face.who.mane);Asker_ q0=asker_(rest);Face_ was=s.face;
+    for(int d=0;d<DOINGS;d+=1){Face_ now=new Face_{who:was.who,p:doing_(was.p,d),skin:putty(PUTTY_SKIN)};Clay c=body_clay_(b,r,false);headed(c,b,r,l,s.face.who.mane);c.mass=putty(PUTTY_SKIN);c.all_who.clear();c.hold(sculpted(now),h,u,c.mg);Asker_ q1=asker_(c);
+        Lesson_ t=new Lesson_{was:was,now:now,a0:lids_of(was,1),a1:lids_of(now,1),b0:lids_of(was,-1),b1:lids_of(now,-1),m0:mouth_of(was),m1:mouth_of(now)};int lost=0;int moved=0;
+        for(int i=0;i<a.l.len();i+=1){Learnt e=a.l[i];Carved f=w.l[e.item].f;bool hairs=f.parts[0].matter==OF_HAIR;
+            for(int k=0;k<e.who.len();k+=1){int v=e.who[k]*3;P3 p=p3(f.pos[v],f.pos[v+1],f.pos[v+2]);P3 g=h.back(p);Spot at_=spot(-(g.z*10/u+FORE),g.y*10/u,g.x*10/u);
+                if(hairs&&e.about[k]>0){ // a lash turns about the middle of the eye as far as the edge of its lid does
+                    int o=e.about[k]-1;int side=1-2*o;Lids e0=t.a0;Lids e1=t.a1;if(side<0){e0=t.b0;e1=t.b1;}int z=m_clamp((at_.z-e0.mid)*side*100/e0.half,-92,92);int open=lid_open_(z);int mid=lid_line_(e0,z);int from=mid+e0.up*open/100;int to=mid+e1.up*open/100;int low1=mid-e1.down*open/100;if(at_.y<mid){from=mid-e0.down*open/100;to=low1;}else if(to<low1){to=low1;}
+                    int an=angle_up_(to)-angle_up_(from);int s2=turn_sine_(an);int c2=turn_cosine_(an);P3 m=h.back(a.eye[o]);P3 n=nodded_(p3(g.x-m.x,g.y-m.y,g.z-m.z),0,WHOLE,s2,c2);P3 k1=h.put(m.x+n.x,m.y+n.y,m.z+n.z);P3 w0=from_there_(h,p3(f.nor[v],f.nor[v+1],f.nor[v+2]));P3 w1=nodded_(w0,0,WHOLE,s2,c2);w1=from_here_(h,w1.x,w1.y,w1.z);
+                    e.by.push(k1.x-p.x);e.by.push(k1.y-p.y);e.by.push(k1.z-p.z);e.by.push(w1.x-f.nor[v]);e.by.push(w1.y-f.nor[v+1]);e.by.push(w1.z-f.nor[v+2]);continue;}
+                Spot to=t.goes(at_);int fade=m_clamp((-at_.x-150)*8,0,1024);P3 step=from_here_(h,(to.z-at_.z)*u/10*fade/1024,(to.y-at_.y)*u/10*fade/1024,-(to.x-at_.x)*u/10*fade/1024);P3 n=p3(p.x+step.x,p.y+step.y,p.z+step.z);P3 guess=n;int stood=0;P3 way0=p3(0,0,0);if(!hairs){stood=q0.slope(p);way0=p3(q0.gx,q0.gy,q0.gz);}else{stood=q0.look(p);}
+                for(int turn=0;turn<3;turn+=1){int off=q1.slope(n)-stood;int go=m_clamp(off/8,-64,64);n=p3(n.x-((q1.gx*go)>>14),n.y-((q1.gy*go)>>14),n.z-((q1.gz*go)>>14));}
+                if(far_apart(n,guess)>4*u){n=guess;lost+=1;}moved=m_max(moved,far_apart(n,p));e.by.push(n.x-p.x);e.by.push(n.y-p.y);e.by.push(n.z-p.z);
+                if(hairs){e.by.push(0);e.by.push(0);e.by.push(0);}else{e.by.push(q1.gx-way0.x);e.by.push(q1.gy-way0.y);e.by.push(q1.gz-way0.z);}}}
+        println($"    face {d}: goes up to {moved*10/PER_MM} tenths of a mm, {lost} corners by guess alone");}
+    return a;}
+// How far up round the eye a height is: the angle whose sine it is, for a lid's edge 13.4 mm from the middle.
+int angle_up_(int y){int s=m_clamp(y*WHOLE/134,-WHOLE*9/10,WHOLE*9/10);int lo=-16384;int hi=16384;while(hi-lo>1){int m=(lo+hi)/2;if(turn_sine_(m)<=s){lo=m;}else{hi=m;}}return lo;}
