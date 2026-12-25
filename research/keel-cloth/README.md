@@ -57,7 +57,7 @@ Fabric g=figured(silk_satin(),velvet(),SCROLLS,230);               // one cloth 
 photo_of(o,gallery(),here,"picture.png");                          // a photographer's lamps instead of a sky
 ```
 
-`lib/finery.cap` has twelve stuffs, and what they are made with goes on any fabric: `of_metal`, `shot_with`, `watered`, `figured`, `fading`, `spangled`, `beaded`, `jewelled`, `sewn_with`. Metal shows its surroundings in its own colour; pile stands above its ground and shades it; a shot cloth changes colour as it turns; a net is open and what is behind it is seen through it.
+`lib/finery.cap` has twelve stuffs, and what they are made with goes on any fabric: `of_metal`, `shot_with`, `watered`, `figured`, `fading`, `spangled`, `beaded`, `jewelled`, `sewn_with`, `with_vines` and, over those, `swagged`. Metal shows its surroundings in its own colour; pile stands above its ground and shades it; a shot cloth changes colour as it turns; a net is open and what is behind it is seen through it.
 
 ![Eight of them close to](images/finery.jpg)
 

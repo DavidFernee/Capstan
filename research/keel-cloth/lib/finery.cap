@@ -22,10 +22,11 @@ export struct Finish {
     int rumple;                                  // how much it keeps the small creases of being worn and handled, thousandths
     int vine;int vine_rgb;int every;             // leaves worked in metal thread on a wavy stem: how wide in mm, their colour, and how far from one row to the next; 0 only along its edges
     int border;                                  // how far up from its hem the other cloth is all there is, mm
+    int swag;                                    // cords looped from one row of leaves to the next, this far up from the hem, and small pleats below them, mm
     Fabric? other;
 }
-Finish plain_finish(){return new Finish{metal:0,shot:0,moire:0,trim:0,trim_rgb:0,trim_rgb2:0,trim_mm:0,dense:0,net:0,pattern:0,across:0,fade:0,lift:0,rumple:0,vine:0,vine_rgb:0,every:0,border:0,other:none};}
-Finish finish_of(Fabric f){Finish o=plain_finish();if(let k=f.finish){o=new Finish{metal:k.metal,shot:k.shot,moire:k.moire,trim:k.trim,trim_rgb:k.trim_rgb,trim_rgb2:k.trim_rgb2,trim_mm:k.trim_mm,dense:k.dense,net:k.net,pattern:k.pattern,across:k.across,fade:k.fade,lift:k.lift,rumple:k.rumple,vine:k.vine,vine_rgb:k.vine_rgb,every:k.every,border:k.border,other:k.other};}f.finish=o;return o;}
+Finish plain_finish(){return new Finish{metal:0,shot:0,moire:0,trim:0,trim_rgb:0,trim_rgb2:0,trim_mm:0,dense:0,net:0,pattern:0,across:0,fade:0,lift:0,rumple:0,vine:0,vine_rgb:0,every:0,border:0,swag:0,other:none};}
+Finish finish_of(Fabric f){Finish o=plain_finish();if(let k=f.finish){o=new Finish{metal:k.metal,shot:k.shot,moire:k.moire,trim:k.trim,trim_rgb:k.trim_rgb,trim_rgb2:k.trim_rgb2,trim_mm:k.trim_mm,dense:k.dense,net:k.net,pattern:k.pattern,across:k.across,fade:k.fade,lift:k.lift,rumple:k.rumple,vine:k.vine,vine_rgb:k.vine_rgb,every:k.every,border:k.border,swag:k.swag,other:k.other};}f.finish=o;return o;}
 // ---- to make one from any cloth ----
 export Fabric of_metal(Fabric f,int thousandths){Finish k=finish_of(f);k.metal=m_clamp(thousandths,0,1000);return f;}
 export Fabric shot_with(Fabric f,int warp,int weft){Finish k=finish_of(f);f.rgb=warp;f.weft=weft;k.shot=1000;return f;}
@@ -34,6 +35,8 @@ export Fabric figured(Fabric f,Fabric other,int pattern,int mm){Finish k=finish_
 export Fabric rumpled(Fabric f,int thousandths){Finish k=finish_of(f);k.rumple=m_clamp(thousandths,0,1000);return f;}
 // Worked with leaves in metal thread: down its open edges and along its hem, or in rows so far apart.
 export Fabric with_vines(Fabric f,int mm,int rgb,int every){Finish k=finish_of(f);k.vine=m_clamp(mm,8,90);k.vine_rgb=rgb;k.every=m_clamp(every,0,600);return f;}
+// Cords of metal thread looped between its rows of leaves, so far up from the hem, over small pleats. Only for a cloth that has rows of leaves.
+export Fabric swagged(Fabric f,int mm){Finish k=finish_of(f);k.swag=m_clamp(mm,0,600);return f;}
 // A border of another cloth round the hem, so deep.
 export Fabric bordered(Fabric f,Fabric other,int mm){Finish k=finish_of(f);k.border=m_clamp(mm,0,900);if(k.pattern==0){k.across=100;}k.other=other;return f;}
 export Fabric fading(Fabric f,int thousandths){Finish k=finish_of(f);k.fade=m_clamp(thousandths,0,1000);return f;}
@@ -125,10 +128,16 @@ int on_a_vine(int x,int y,int m){
     for(int q=-1;q<=1;q+=1){int cy=y-(row+q)*each-each/2;for(int s=-1;s<=1;s+=2){best=m_max(best,oval(x-s*m*24/100,cy+m*8/100,(4096-s*(430))&4095,m*20/100,m*105/1000));best=m_max(best,oval(x-s*m*42/100,cy-m*12/100,(4096-s*300)&4095,m*9/100,m*5/100));}}
     return best;
 }
+// The hem of a cloth with swags: 1 if a cord is there, 2 if a pleat, 0 above them both. The cords are tied together where a row of leaves ends and spread as they hang, seven of them.
+export int swag_face(Finish k,int u,int v,int h,int wide,int foot,Face_ o){int c=k.every*16;int x=u;int first=c/2;if(wide<0){first=0;if(u*2>-wide){x=-wide-u;}}x=x-down_to_cell(x-first+c/2,c)*c-first;int up=h-v;int part=m_abs(x)*2048/c;int sag=1024-(1024-part)*(1024-part)/1024;int thick=(9+sag*34/1024)*16;int mid=k.swag*16-sag*k.swag*16*42/100/1024;int e=up-mid+thick/2;
+    int tail=0;int half=(4+(k.swag*16-up)*9/m_max(k.swag*8,1))*16;if(m_abs(x)<half&&up<k.swag*16&&up>k.swag*16*52/100){tail=1;e=(x+half)*(thick-1)/(half*2);}
+    if(e>=0&&e<thick){int each=m_max(thick/7,1);int at_=e%each*2048/each;int id=e/each;o.sewn=true;o.metal=700;o.rough=4600;o.rgb=k.vine_rgb;o.rgb2=k.vine_rgb;int coil=0;if(foot<12){coil=m_sin((x*4096/30)&4095)/6;}int lean=m_cos(at_)*7/10;if(tail==1){o.tu=lean;o.tv=coil;}else{o.tv=-lean;o.tu=coil+jumble(id,3)*2-1000;}o.dark=520+m_sin(at_)*500/16384;return 1;}
+    if(up<mid){int wave=(u*4096/(13*16))&4095;o.tu+=m_sin(wave)*55/100;o.dark=o.dark*(840+m_cos(wave)*170/16384)/1000;return 2;}return 0;}
 // wide: how wide the cloth is, or, for one joined into a ring, that taken from nothing: its rows of leaves are then laid out alike to left and right of its front.
 export void face_at(Fabric f,Finish k,int u,int v,int h,int wide,int foot,Face_ o){
     cloth_face(f,k,u,v,h,foot,o);if(k.vine<=0){return;}
     int m=k.vine*16;int gap=m*7/10;int d=-m;if(k.every>0){int c=k.every*16;int x=u;int first=c/2;if(wide<0){first=0;if(u*2>-wide){x=-wide-u;}}d=on_a_vine(x-down_to_cell(x-first+c/2,c)*c-first,v,m);}else{if(wide>0){d=m_max(on_a_vine(u-gap,v,m),on_a_vine(wide-u-gap,v,m));}if(h-v<gap*2){d=on_a_vine(h-v-gap,u,m);}}
+    if(k.swag>0&&k.every>0&&h-v<k.swag*16+m){int hung=swag_face(k,u,v,h,wide,foot,o);if(hung!=0){return;}if(h-v<k.swag*16){d=-m;}}
     if(d>0){int coil=m_sin(((u*3+v*5)*4096/40)&4095);if(foot>12){coil=0;}int glint=jumble(u/22,v/22)-500;o.sewn=true;o.metal=760;o.rough=4200;o.rgb=k.vine_rgb;o.rgb2=k.vine_rgb;o.tu=coil/5+glint*10;o.tv=glint*8-coil/6;o.dark=760+m_min(d*264/(m/14+1),264);}
     else if(d>-m*4/100){o.dark=o.dark*72/100;}
 }
