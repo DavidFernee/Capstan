@@ -1,0 +1,21 @@
+// A plank pulled off its frame: what springs it off, and what a wooden peg or a bolt does to hold it.
+//
+//   springs_off(q_int(10000),qn(200,1000),qn(50,1000),q_int(10),Q_ONE/2,0)         newtons that pull at the end fastening of a plank 200 mm by 50, bent round 10 m on frames half a metre apart; 1 the next fastening in, and so on. Under nought, it presses the plank on
+//   peg_draws(peg_grip(qn(55,10)),qn(32,1000),qn(50,1000))                          newtons that draw a 32 mm peg, swollen 5.5%, out of 50 mm of timber
+//   washer_holds(q_int(8),qn(50,1000),qn(20,1000))                                  newtons on a 20 mm bolt's 50 mm ring when it sinks into timber that crushes across the grain at 8 MPa
+//
+// Lengths metres, forces newtons, stiffness and stress MPa, swelling per cent of the peg's thickness. Any argument from -1,000,000 to 1,000,000 is safe; nothing here allocates or stops the program. Needs real.cap and load.cap. For bolts driven tight see drift_draws in fasten.cap.
+//
+// WHAT SPRINGS IT OFF. A plank bent round a hull wants to be straight. On frames evenly set round a circle, held at each, the forces are the well-known answer to a beam on many supports: the end is pulled off by 1.268 of its stiffness in bending over the radius and the spacing, the next is pressed on by 1.608, the third pulled by 0.431, and so on, each 0.268 of the one before.
+// For a long plank with its end on the last frame. Steaming, and years, take much of the spring out of wood: give it less stiffness for that.
+export int springs_off(int stiffness,int wide,int thick,int radius,int bay,int which){if(stiffness<=0||wide<=0||thick<=0||radius<=0||bay<=0||which<0){return 0;}int k=340362520;if(which>0){k=q_int(6);for(int i=0;i<q_min(which,40);i+=1){k=q_mul(k,-71927064);}}
+    int f=up(q_min(lg(stiffness)+MILLION+lg(wide)+3*lg(thick)-LN_12_-lg(radius)-lg(bay)+lg(q_abs(k)),LN_FULL));if(k<0){return -f;}return f;}
+const int LN_12_=667037050;
+// A WOODEN PEG holds by swelling in its hole, and by nothing else unless it is wedged. Maple pegs of 6 mm in holes of the same, 38 mm deep in spruce and the like, six of each, no glue: Ogunrinde, University of New Brunswick (https://unbscholar.dspace.lib.unb.ca/server/api/core/bitstreams/f02c8a1e-6ff8-4cef-a3d1-086a117bd9d4/content).
+// Swollen 5.5% after it was driven, 0.327 MPa on its side; 1.5%, 0.221; shrunk 1%, 0.089. Straight lines between, and no more past the ends. That a thicker peg swollen as much grips as hard: ASSUMED. In denser wood it may well grip harder, and nothing was found to say how much: a bolt's grip goes as the square of the density.
+export int peg_grip(int swollen){if(swollen<=q_int(-1)){return qn(894,10000);}if(swollen<=qn(15,10)){return qn(894,10000)+q_mul(q_div(swollen+Q_ONE,qn(25,10)),qn(1312,10000));}if(swollen>=qn(55,10)){return qn(3267,10000);}return qn(2206,10000)+q_mul((swollen-qn(15,10))/4,qn(1061,10000));}
+// The same driven dry into a hole a sixth too small: the most of those tests.
+export const int DRIVEN_GRIP=189998616;
+export int peg_draws(int grip,int thick,int deep){if(grip<=0||thick<=0||deep<=0){return 0;}return up(q_min(LN_PI+MILLION+lg(grip)+lg(thick)+lg(deep),LN_FULL));}
+// A BOLT clenched over a ring holds till the ring sinks in: Eurocode 5 allows three times the crushing strength across the grain under a washer, from memory: ASSUMED.
+export int washer_holds(int across,int ring,int thick){if(across<=0||ring<=0||thick<0||ring<=thick){return 0;}int r=q_min(ring,q_int(1000));int t=q_min(thick,q_int(1000));return up(q_min(LN_3-LN_4+LN_PI+MILLION+lg(across)+lg(r-t)+lg(r+t),LN_FULL));}

@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library works out where a whole spar would break first, from its taper, holds, loads, holes, slots, splits, rotten heart and grain.

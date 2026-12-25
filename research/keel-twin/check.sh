@@ -15,7 +15,10 @@ make_ burner_photo $AIRCRAFT "$N/programs/burner_photo.cap"; make_ burner_film $
 make_ land_checks $VEHICLES "$N/programs/land_checks.cap"; make_ land_photo $VEHICLES "$N/programs/land_photo.cap"
 make_ boarding_checks $CREWS "$N/programs/boarding_checks.cap"; make_ boarding_film $DRESSED "$N/programs/boarding_film.cap"; make_ worn_report $DRESSED "$N/programs/worn_report.cap"; make_ open_photo $CREWS "$N/programs/open_photo.cap"; make_ touching_report $CREWS "$N/programs/touching_report.cap"; make_ landing_photo $CREWS "$N/programs/landing_photo.cap"
 make_ road_checks $ROAD "$N/programs/road_checks.cap"; make_ road_photo $ROAD "$N/programs/road_photo.cap"; make_ road_fleet $ROAD "$N/programs/road_fleet.cap"; make_ road_report $ROAD "$N/programs/road_report.cap"
-"$N/build/checks"; "$N/build/draw_checks"; "$N/build/air_checks"; "$N/build/land_checks"; "$N/build/boarding_checks"; "$N/build/horse_checks"; "$N/build/road_checks"
+for b in build_checks town_photo walk_map build_bench; do make_ $b $TOWN "$N/programs/$b.cap"; done
+make_ old_age $OLD "$N/programs/old_age.cap"; make_ roofs $OLD "$N/programs/roofs.cap"
+for b in vic_checks light_checks experiments vic_photo; do make_ $b $VICTORIA "$N/programs/$b.cap"; done
+"$N/build/checks"; "$N/build/draw_checks"; "$N/build/air_checks"; "$N/build/land_checks"; "$N/build/boarding_checks"; "$N/build/horse_checks"; "$N/build/road_checks"; "$N/build/build_checks"; "$N/build/vic_checks"; "$N/build/light_checks"; "$N/build/experiments"; "$N/build/old_age"; "$N/build/roofs"
 bad=0
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")

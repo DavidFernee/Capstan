@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library lets a sailing ship lean, says what wind puts her hatches under, and what leaning does to the load on her mast.

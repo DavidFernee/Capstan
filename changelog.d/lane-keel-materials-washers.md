@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library works out what timber bears under a bolt's ring, checked against washers pressed into cedar.

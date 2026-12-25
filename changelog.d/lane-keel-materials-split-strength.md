@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library says what a long split does to a spar's strength when it is bent or twisted, and what a winding split shows of the grain.

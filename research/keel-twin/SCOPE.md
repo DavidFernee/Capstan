@@ -31,3 +31,13 @@ Names and pennant numbers identify the ships. No badge or crest is drawn, with o
 **In scope:** published dimensions, what anybody can see from a terminal window, level flight from published figures, and the layout of civil airports as public maps show it.
 
 **Out of scope:** airlines' names, liveries, badges and registrations; security arrangements, fences, gates and anything behind them; the military sides of shared airports; where any real aircraft is; accidents and how to cause one. Nothing here is for navigation, flight planning or training, and nothing may suggest that an airline, maker or airport made or approved it.
+
+## Buildings
+
+**In scope:** historic and public buildings, from published dimensions, old photographs and descriptions; how masonry stands.
+
+**Out of scope:** the layout of any working military base, however public its parts. One photograph is harmless; every base assembled in three dimensions would be a survey for whoever wished it harm. On 24 December 2026 David chose Beersheba in 1917 as the subject instead. For the same reason, leave out the security arrangements of any building in use: guards, cameras, locks, plant and strong rooms.
+
+**Beersheba, 31 October 1917:** the town only. Soldiers, horses, uniforms, weapons and the fight itself belong to other work, whose own rules apply. The mosque is a place of worship; draw it with care.
+
+**Victorian Heritage Register:** private houses are drawn from the street and from published plans. Leave out who lives there, and invent interiors only where they are marked as invented.

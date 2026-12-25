@@ -1,0 +1,53 @@
+// How timber that is held tight goes slack, over weeks and years: under a bolt's ring, round a wedge, or plank against plank.
+//
+//   Tight s=new_tight(q_int(400),qn(72,10),q_int(5),q_int(25),Q_ONE/50);     set-up: 400 MPa across the grain, crushes at 7.2, shrinks 5% from green to 12%, at 25% moisture now, the bolt stretching a fiftieth as much as the timber is squeezed
+//   s.tighten(q_int(3));                                                     drawn up to 3 MPa; again whenever you like
+//   s.softens=true;                                                          the stiffness given is for 12% moisture, and falls as the timber wets. Not unless told: then it is the same at any damp
+//   s.crushes=true;                                                          and so is what it bears before it crushes. Not unless told
+//   s.passes(7,q_int(18),UNDER_COVER);                                           a week, at the end of which the timber is at 18%
+//   s.presses()     s.gap(qn(50,1000))                                       MPa now; and once it is loose, how many metres 50 mm of timber is short
+//   bolt_follows(q_int(400),q_int(200000),qn(50,1000),qn(20,1000),qn(100,1000),qn(100,1000))      that fiftieth: a 20 mm iron bolt 100 mm long, under a 50 mm ring, through 100 mm of timber
+//   bites_after(g,qn(50,1000),qn(4,1000))                                    a wedged peg loose by so much draws this far, m, before its spread end bites: spread 4 mm over 50, as in wedged.cap
+//
+// Lengths metres, stresses MPa, moisture per cent, days whole. Any argument from -1,000,000 to 1,000,000 is safe; nothing is allocated once made. Needs real.cap, load.cap and seams.cap.
+//
+// THREE THINGS SLACKEN IT, and they are kept apart.
+// SLOW GIVING. The Wood Handbook (chapter 5 of the 2010 edition, chapter 4 of the 1999): timber held at one squeeze keeps 60 to 70% of the stress after a few months, and under a steady load gives as much again as at first after several years. A power of the time through both, the few months ASSUMED three
+// and the several years five; 65%. Those are for timber in general, mostly bent along the grain: that it is the same across the grain is ASSUMED. Out of doors faster: Eurocode 5 has 0.6 for what is dry indoors, 0.8 under cover and 2.0 in the weather (https://help.masterseries.com/knowledge/article/2149 , a search extract), so 4/3 and 10/3 of it.
+// FIRST DRYING. Green timber gives four to six times what it gave at first as it dries under load, by the same chapter: 4 more than what steady timber gives, spread evenly from 30% moisture to 12, ASSUMED. Only on reaching a dryness it has not been at before: ASSUMED.
+// SHRINKING AND CRUSHING. It shrinks away from what holds it, and swelling squeezes it harder, but never harder than it can bear: what is over is crushed for good, so that it is looser than before when it dries again.
+// What it has given is reckoned by its age (the older, the slower), so that drawing it up again lasts better than the first time. Left out: that it recovers a little when let go; heat; and rust, rot and working, which have files of their own.
+export const int INDOORS=268435456;export const int UNDER_COVER=357913941;export const int WEATHERED=894784853;
+// HOW MUCH SOFTER WET TIMBER IS across the grain, over what it is at 12%: 1.20 at 6% and 0.77 at 20%, the middle of the tests Gerhards gathered in 1982 (https://www.dot.state.mn.us/bridge/pdf/insp/USFS-TimberBridgeManual/em7700_8_chapter03.pdf , a search extract). By equal ratios for each point, and so on to 30%: ASSUMED. Two sets of tests on beech
+// that were not used, one of them soaked, bear it out: programs/stiffer_checks.cap.
+const int WETS_BY=8769946;const int DRIES_BY=8156928;const int TWELVE=3221225472;
+export int damp_softens(int moisture){int m=q_clamp(moisture,0,q_int(30));if(m>TWELVE){return up(-q_mul(WETS_BY,m-TWELVE));}return up(q_mul(DRIES_BY,TWELVE-m));}
+// AND HOW MUCH SOONER IT CRUSHES, by the same gathering: 1.30 at 6% and 0.70 at 20%, carried on to 30%, ASSUMED: soaked, 0.45. Two sets of tests on beech that were not used bear it out: programs/crushing_checks.cap. This is where timber begins to crush. Held all over it goes on bearing: PRESSES_ON is how much more, seven timbers soaked from dry
+// having pressed 1.9 times as hard as their soaked limit, from 1.0 to 2.9 (the timbers of swollen.cap, their limits by crush_dry there).
+const int SOONER_WET=11968025;const int LATER_DRY=11737978;export const int PRESSES_ON=507343012;
+export int damp_crushes(int moisture){int m=q_clamp(moisture,0,q_int(30));if(m>TWELVE){return up(-q_mul(SOONER_WET,m-TWELVE));}return up(q_mul(LATER_DRY,TWELVE-m));}
+// How much it has given after so many days, over what it gave at first, at a steady damp.
+const int GIVES_POWER=75461745;const int LN_FIVE_YEARS=2015955633;const int FIRST_DRY=59652324;
+export int slow_gives(int days){if(days<=0){return 0;}return up(q_mul(GIVES_POWER,lg(q_int(q_min(days,1000000)))-LN_FIVE_YEARS));}
+// What is left of a squeeze after so many days with no change of damp, as a share. follows is how far the bolt stretches over how far the timber is squeezed.
+export int squeeze_left(int days,int weather,int follows){return up(-q_div(q_mul(slow_gives(days),q_clamp(weather,0,q_int(10))),Q_ONE+q_clamp(follows,0,q_int(1000))));}
+// Both springs, pulled alike: the timber's under the ring only, which is ASSUMED, for the squeeze spreads.
+export int bolt_follows(int stiff_across,int stiff_bolt,int ring,int thick,int long_,int timber){if(stiff_across<=0||stiff_bolt<=0||thick<=0||ring<=thick||long_<=0||timber<=0){return 0;}int r=q_min(ring,q_int(1000));int t=q_min(thick,q_int(1000));if(r<=t){return 0;}
+    return q_min(up(q_min(lg(stiff_across)-lg(stiff_bolt)+lg(r-t)+lg(r+t)-2*lg(t)+lg(long_)-lg(timber),LN_FULL)),q_int(1000));}
+// A spread end is a dovetail, so a slack one still holds once it has slid far enough to fill the gap. FULL if it is not spread at all.
+export int bites_after(int gap,int long_,int opening){if(gap<=0||long_<=0){return 0;}if(opening<=0){return FULL;}return up(q_min(lg(gap)+lg(long_)-lg(opening),LN_FULL));}
+// room is how much the timber and the bolt between them are drawn together, per cent of the timber's thickness; under nought, how far it is short of being held at all.
+export struct Tight { int stiff;int crush;int shrinks;int follows;int damp;int driest;int age;int room;bool softens;bool crushes;
+    int bears_now(){if(!self.crushes){return self.crush;}return up(q_min(lg(self.crush)+lg(damp_crushes(self.damp)),LN_FULL));}
+    int stiffness(){if(!self.softens){return self.stiff;}return q_max(up(lg(self.stiff)+lg(damp_softens(self.damp))),1);}
+    int presses(){if(self.room<=0){return 0;}return q_min(up(lg(self.stiffness())+lg(q_div(self.room,Q_ONE+self.follows))-LN_CENT_),self.bears_now());}
+    int gap(int thick){if(self.room>=0||thick<=0){return 0;}return up(lg(-self.room)+lg(q_min(thick,q_int(10000)))-LN_CENT_);}
+    int most(){return q_mul(up(q_min(lg(self.bears_now())-lg(self.stiffness())+LN_CENT_,LN_CENT_)),Q_ONE+self.follows);}
+    void tighten(int stress){int s=q_clamp(stress,0,self.bears_now());if(s<=0){return;}self.room=q_max(self.room,q_mul(up(q_min(lg(s)-lg(self.stiffness())+LN_CENT_,LN_CENT_)),Q_ONE+self.follows));}
+    void passes(int days,int moisture,int weather){int m=q_clamp(moisture,0,q_int(30));int d=q_clamp(days,0,1000000);int then=slow_gives(self.age);self.age=q_min(self.age+d,1000000);
+        int gives=q_mul(slow_gives(self.age)-then,q_clamp(weather,0,q_int(10)));if(m<self.driest){gives+=q_mul(FIRST_DRY,self.driest-m);self.driest=m;}
+        if(self.room>0){self.room=q_mul(self.room,up(-q_div(gives,Q_ONE+self.follows)));}
+        self.room=q_min(self.room+(narrower(self.shrinks,self.damp)-narrower(self.shrinks,m))*100,FULL/4);self.damp=m;self.room=q_min(self.room,self.most());}
+}
+const int LN_CENT_=1236190959;
+export Tight new_tight(int stiff_across,int crush_across,int shrinks,int moisture,int follows){int m=q_clamp(moisture,0,q_int(30));return new Tight{stiff:q_clamp(stiff_across,Q_ONE,q_int(1000000)),crush:q_clamp(crush_across,0,q_int(1000000)),shrinks:q_clamp(shrinks,0,q_int(25)),follows:q_clamp(follows,0,q_int(1000)),damp:m,driest:m,age:0,room:0,softens:false,crushes:false};}

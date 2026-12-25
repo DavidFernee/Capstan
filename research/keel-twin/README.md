@@ -269,6 +269,247 @@ Size, weight, tyres and power are as printed, or marked in `road/fleet` as suppo
 
 This is a model of each kind. It is not yet a twin in the full sense, which follows one vehicle through its life with that vehicle's own data (stage T5 of [PROGRAMME.md](PROGRAMME.md)). Not for design, repair, loading or any decision about a real vehicle.
 
+## Buildings
+
+![The mosque at Beersheba](images/beersheba-mosque.jpg)
+
+![The town from the south](images/beersheba-town.jpg)
+
+![Inside the mosque](images/beersheba-mosque-inside.jpg)
+
+**Beersheba, half past four on 31 October 1917, before the Light Horse charged.** 200 dwellings and 50 shops, the numbers published for 1914, in blocks of 60 m with streets of 15 m; the mosque, governor's house, government house, school, station, water tower, sheds and garden. The sun stands where it stood. No soldier, horse, trench or weapon is here: this is the ground for that work to stand on. From the direction of the charge the walls facing the riders are in shade, because the sun was behind the town and to the left.
+
+**Every building can be entered.** Each has thick walls, floors, partitions set clear of the windows, open doors, stairs and furniture. A check walks from the street to the middle of all 132 rooms, and up the minaret's winding stair to its gallery, as somebody 400 mm wide and 1.75 m tall. Its first run found 14 buildings of 17 with rooms nobody could reach: plinths that filled the house, beds across doorways, and a 15 mm gap at the head of a stair. They were rebuilt; the check was not relaxed.
+
+![A room upstairs in the governor's house](images/beersheba-governor-room.jpg)
+
+**Its rooms are furnished from [the furniture library](../keel-furniture)**: divans and tray tables in the sitting rooms, desks and pigeonholes in the offices, benches on matting in the school, a counter and shelves in the shops. The pieces are drawn from museum measurements, photographs and descriptions of the time where any were found; [PERIOD.md](../keel-furniture/PERIOD.md) says which are not. No photograph of a furnished room in Beersheba was found, so which piece stood in which room is supposed. `history/furnished.cap` puts them in; the Victorian buildings keep the plainer furniture of `buildings/rooms`.
+
+![The Royal Exhibition Building](images/exhibition-building.jpg)
+
+![Its great hall](images/exhibition-hall.jpg)
+
+![The shot tower at Clifton Hill](images/shot-tower.jpg)
+
+![The lighthouse at Cape Otway](images/cape-otway.jpg)
+
+![Its lamp room](images/cape-otway-lamp.jpg)
+
+![La Trobe's Cottage](images/latrobe-cottage.jpg)
+
+![Its dining room](images/latrobe-dining.jpg)
+
+![The Scots' Church](images/scots-church.jpg)
+
+![Its nave](images/scots-nave.jpg)
+
+![Royal Terrace](images/royal-terrace.jpg)
+
+![Maryborough station](images/maryborough.jpg)
+
+![Its platform](images/maryborough-platform.jpg)
+
+![Up into the dome of the banking chamber](images/bank-dome.jpg)
+
+![Down the middle of the Stick Shed at Murtoa](images/stick-shed-inside.jpg)
+
+![The Stick Shed](images/stick-shed.jpg)
+
+![Anderson's Mill at Smeaton](images/andersons-mill.jpg)
+
+![The floor of its stones](images/mill-stones.jpg)
+
+![The court house at Beechworth](images/beechworth-court.jpg)
+
+![Its courtroom](images/beechworth-courtroom.jpg)
+
+![Port Melbourne town hall](images/port-town-hall.jpg)
+
+![Its great hall](images/port-great-hall.jpg)
+
+![Its library](images/port-library.jpg)
+
+![St Andrew's, Beechworth](images/st-andrews.jpg)
+
+![St Peter's, Carapooee, the Pebble Church](images/st-peters.jpg)
+
+![Its iron roof from within](images/st-peters-inside.jpg)
+
+![Black Lead church, Cambrian Hill](images/black-lead.jpg)
+
+![Houses in Paterson Street](images/paterson-street.jpg)
+
+![Deloraine Terrace](images/deloraine.jpg)
+
+![The school at Lorne, as first built](images/lorne-school.jpg)
+
+![The schoolroom at Faraday](images/faraday-schoolroom.jpg)
+
+![Mac's Hotel, Melbourne](images/macs-hotel.jpg)
+
+![The Steampacket Hotel, Portland](images/steampacket.jpg)
+
+![Tanswell's Commercial Hotel, Beechworth](images/tanswells.jpg)
+
+![Ledcourt Homestead, near Stawell](images/ledcourt.jpg)
+
+![Tyntyndyer, the log house of 1846](images/tyntyndyer.jpg)
+
+![Its larger room](images/tyntyndyer-inside.jpg)
+
+![The grocer's, 175 Stokes Street, Port Melbourne](images/stokes-street.jpg)
+
+![Its shop](images/stokes-shop.jpg)
+
+![The shop and home in King Street, 1850](images/king-street.jpg)
+
+![The chemist's, 13 Brunswick Street, Fitzroy](images/brunswick-street.jpg)
+
+![Omeo post office](images/omeo-post-office.jpg)
+
+![Its counter, under two arches](images/omeo-counter.jpg)
+
+![Walhalla post office](images/walhalla-post-office.jpg)
+
+![The bank at Kyneton, now a museum](images/kyneton-bank.jpg)
+
+![The bank at Wangaratta](images/wangaratta-bank.jpg)
+
+![The bank at Chiltern, as built](images/chiltern-bank.jpg)
+
+![North Melbourne town hall, about 1879](images/north-melbourne.jpg)
+
+![Its council chamber](images/north-melbourne-council.jpg)
+
+![Its iron stair](images/north-melbourne-stair.jpg)
+
+![Malmsbury station](images/malmsbury-station.jpg)
+
+![Wycheproof station](images/wycheproof-station.jpg)
+
+![Queenscliff station's open waiting place](images/queenscliff-waiting.jpg)
+
+![Gordon station](images/gordon-station.jpg)
+
+![Christ Church, Tarraville](images/tarraville.jpg)
+
+![Holy Trinity, Coleraine](images/coleraine.jpg)
+
+![St Andrew's, Skipton](images/skipton.jpg)
+
+![Its gallery](images/skipton-gallery.jpg)
+
+![St John's, Streatham](images/streatham.jpg)
+
+![St Paul's, Clunes, as in 1863](images/clunes.jpg)
+
+![All Saints' Hall, Fitzroy, a church of iron](images/all-saints-hall.jpg)
+
+![Its trusses](images/all-saints-inside.jpg)
+
+**Something is invented in every one of these pictures.** [INVENTED.md](INVENTED.md) says what, building by building, and why.
+
+**The Victorian Heritage Register** has 2,431 entries. Fifty-two are touched, thirty-six of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Eleven were described one by one: the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+
+**The town hall of Port Melbourne** is listed by the National Trust and was not found on the Register, so it is not counted there. It is drawn because its published sizes are good enough to test the civic builder: two offices 18 feet wide, a library 62 feet long and four walls of 18 inches make up its 104 feet of front exactly. That the walls are 18 inches is supposed; the sum is why.
+
+| Library | What it does |
+|---|---|
+| `buildings/fabric` | What walls and roofs look like: cut stone, rubble, limewash, plaster, clay tile, slate, brick, cobbles, weatherboards, logs, split shingles, corrugated iron, pressed metal, concrete, boards, joinery, cement tile, rugs, glass. Every joint is worked out where a ray lands, so a wall of ten thousand stones is two triangles. Looks only: how materials behave belongs to `lane/keel/materials` |
+| `buildings/builder` | Walls with real openings: lintel, round, pointed, horseshoe, shallow and circular heads; sashes, grilles, doors, shutters, dressed surrounds. Roofs, parapets, courses, quoins, towers, domes |
+| `buildings/rooms` | The inside, laid out to suit the outside: hall, passage, one room, two, or a row of shops; stairs that stand under each other; furniture turned to suit the door, or rooms left empty and listed for another library to furnish |
+| `buildings/church` | Churches of one room: length, breadth, eaves, pitch and what is unlike the others make one. Plain front, porch or tower; stone, brick, cobbles or boards; tracery, buttresses, pews and platform; chancels square or many-sided, towers off the middle, broach spires, galleries, iron columns, open porches |
+| `buildings/row_house` | Terraces of one or two storeys: patterned brick, iron lace, balconies, parapets and name plates, a middle house that stands forward. The rooms are invented |
+| `buildings/passage_house` | One or two storeys about a passage: hotels, homesteads, manses, villas. Hipped, gabled or clipped roofs, dormers, parapets, verandahs of one or two storeys in timber or iron lace, in front or round three sides or four; a passage upstairs that runs through or along the street |
+| `buildings/shop_house` | Shops of two storeys with a home behind and over: shop windows, a door set back between splayed sides, pilasters, pediments, parapet or hipped roof, counters and stocked shelves. The home is invented |
+| `buildings/office_front` | What makes a house a public building: a porch on columns, and the counters, pigeon-holes and telegraph of a post office. It stands before a house about a passage, which leaves room for it |
+| `buildings/station_house` | Country stations: rooms in a row, each with its door on the platform, a ticket hatch, open waiting places, an attached home; gabled, hipped or curved roofs; verandahs leaning on the wall or under gables of their own |
+| `buildings/schoolroom` | Schools of one room, with or without porch, bell and fire |
+| `buildings/civic` | Public buildings put together from plain bodies: storeys, wings, porches and towers joined by doorways, with pediments, trusses, balustrades, steps, and the furniture of a court, a hall and a library. Openings are given by where they are in the world, not along a wall |
+| `buildings/round` | Round towers: walls that taper and still have real openings, stairs that wind up them, floors with a way through |
+| `buildings/walk` | Whether a person can get there |
+| `buildings/statics` | Will it stand, and by how much |
+| `buildings/strength` | Whether it bears its loads: weights, wind on towers, the push of arches, beams under a crowd. Every strength and weight is asked of `research/keel-materials` |
+| `render/estate` | One model for many buildings |
+| `render/indoors` | Takes the grain out of a picture of a room, where light is faint |
+| `buildings/no_buildings`, `land/no_airfield` | Stand-ins for programs at the compiler's limit of 250,000 parts that draw neither |
+| `science/sun` | Where the sun stood, any place and minute |
+
+### Faster
+
+| Beersheba before its rooms were added, 451 things of 23 kinds | One model each | Every triangle written out |
+|---|---|---|
+| Triangles kept | 128,010 | 1,364,647 |
+| Made ready | 1.07 s | 10.7 s |
+| 600,000 rays, one core | 1.19 s | 1.06 s |
+
+Ten times quicker to make ready and a tenth of the memory, for rays 12% slower. The two agree exactly on 60,000 rays. With rooms the town draws 8.4 million triangles, 3.9 million of them the furniture; 621,132 are kept.
+
+Rooms are traced sooner too. At each surface half the rays that leave it at random are now aimed at a window, chosen by how much light it can send there, and weighed so that the average does not change. For the same grain that took a half to two thirds of the time in three of four rooms tried, and 96% of it in the great hall of the Exhibition Building, which has too many windows to choose among cheaply. `programs/light_checks.cap long` measures it.
+
+The light in a room is then cleaned apart from the colours of things, so boards, carpets and patches of sun stay sharp. The nave and the dining room now take 24 rays a point instead of 40, and about half the time. The old way of cleaning rounded down at every pass, which does not matter in daylight but made faint rooms darker and yellower than they are; that is mended for rooms. The short form of `light_checks` tests that a plain room is as bright either way, and that cleaning loses none of its three colours by more than 8%. Pictures out of doors are the same to the last bit.
+
+### Experiments
+
+`programs/experiments.cap`. Masonry is taken as blocks that neither crush nor slide, with joints that cannot pull (Heyman, *The Stone Skeleton*). The weight of the stone then cancels, so nothing had to be supposed about it.
+
+| | Result |
+|---|---|
+| Thinnest half circle that stands | 0.10749 of its radius. Milankovitch (1907): 0.1075 |
+| Porch of the governor's house, last pier, with nothing beyond it to push back | Falls at 500 mm wide, stands at 700. Built about 1,000 to 1,500, judged from photographs |
+| Arches under the mosque's dome, 6.8 m | Would stand with a ring 196 mm deep; drawn with 620 |
+| The minaret | Starts to turn about its foot under a steady sideways push of 0.18 of its weight |
+
+**With the materials library.** `buildings/strength` holds no strengths. It asks [the materials library](../keel-materials) for each by name, so when a figure there is replaced by a better one these answers follow. Beside each answer the program prints what it rests on: published figures, ASSUMED ones, or another material's standing in. If a figure is missing it gives no answer.
+
+| | Material | Result | Rests on |
+|---|---|---|---|
+| Shot tower, 1,057 tonnes | Brickwork in lime mortar | Pressed at its foot to 15% of what crushes it. A steady wind lifts its edge at 196 km/h, cracks the bond at 219, turns it over at 315 | Its density is ASSUMED from brickwork in cement and lime |
+| Lighthouse, 392 tonnes | Sandstone (Berea), no bond counted | Pressed to 0.5%. Edge lifts at 485 km/h | Published, for another quarry's stone |
+| Minaret, 272 tonnes | Limestone (Salem), no bond counted | Pressed to 0.9%. Edge lifts at 222 km/h, turns over at 369, 9 m up | Published, for another quarry's stone |
+| Scots' Church, tower and spire, 732 tonnes | Sandstone (Berea), no bond counted | Pressed to 1.2%. The tip of the spire is the weak place: its edge lifts at 113 km/h, 61 m up, and it turns over at 197. The tip's stone is supposed 118 mm thick | Published, for another quarry's stone |
+| Royal Terrace, a window's lintel | Bluestone (Lara), wet | Breaks under a wall 48 m high; three storeys are 12.7 m | Published |
+| Governor's porch | Limestone (Salem) | Pushes outwards with 44 kN a foot; the last pier slides only if stone grips stone less than 0.13. It grips 0.67 | The grip is ASSUMED |
+| Gallery beams, 240 by 380 mm | Baltic pine, Oregon, red gum | Small clear pieces would break under 20 to 23 kPa. A real beam of Baltic pine, with a 40 mm knot and grain sloping 1 in 12, breaks under 11, and under 6 if the load stays ten years. A packed crowd is 5 kPa, and sags it 23 to 30 mm | Published, with the rules of ASTM D 245 and the Wood Handbook. The knot and the slope are supposed |
+| Maryborough's clock tower, 258 tonnes without its spire | Brickwork in cement and lime | Pressed to 2.3%. Edge lifts at 276 km/h | Published |
+| Anderson's Mill, chimney above its base, 60 tonnes | Brickwork in lime mortar | Pressed to 5.2%. Edge lifts at 140 km/h, cracks at 184, turns over at 240 | Its density is ASSUMED |
+| The Stick Shed, a pole 340 mm thick and 18 m long | Mountain ash, dry | Breaks under 303 kN if free to turn at both ends, 587 if its foot is held fast. One of 5 m bears 2,403 | Published; its thickness is supposed, and knots and bends are left out |
+| Maryborough's verandah, one hollow post | Cast iron | Breaks under 720 kN | Published; its size is supposed |
+
+Wind also takes the air's density and a round tower's share of its push from memory of handbooks. It is steady and as strong low down as high up; openings, stairs and swaying are left out.
+
+### What the years do
+
+`programs/old_age.cap` uses the materials library's tools for walls, arches, chimneys and damp. Two methods made apart from each other agree: the thinnest half circle that stands is 10,749 parts in 100,000 of its radius by the line of thrust here and 10,738 by the library's folding, and the wind that cracks a plain round tower is 253 km/h by both.
+
+| Question | Answer | Rests on |
+|---|---|---|
+| Damp in a brick wall 457 mm thick, on ground that is always wet, open to the air | Stands about 1.0 m high, most of it within two months | How hard it draws and how fast it dries: ASSUMED |
+| The same, sealed with paint or cement on both faces | Climbs to about 3.8 m | That sealing leaves it drying a twentieth as fast: a guess |
+| A parapet like Paterson Street's, 1.26 m high and 300 mm thick | Falls in a steady wind of 264 km/h with sound joints, 183 with 40 mm washed out of each side, 127 if its mortar holds nothing | Thickness and height invented; lime brickwork, published |
+| The same, 2.21 m high | 145, 100 and 89 km/h: height costs far more than age | The same |
+| Port Melbourne's loggia, one arch, loaded until it falls | 15.4 tonnes at the crown, 4.7 a quarter of the way along | Ring supposed 340 mm; brickwork, published |
+
+### Roofs
+
+`programs/roofs.cap`, on the materials library's sheets, nails and timbers. The rules for a curved sheet are Timoshenko and Gere's for an arch that bows, and the plain sum for one loaded on one half; each is first checked against a case worked by hand.
+
+| Question | Answer | Rests on |
+|---|---|---|
+| What wind lifts a verandah's iron off its battens? | 326 km/h with new nails; 165 when they have worked loose; 635 with screws; 33 if it is only laid there | Iron 0.8 mm thick, a 4 mm nail at every third wave, and wind lifting with 1.3 of its pressure: all ASSUMED. Other fixings may go sooner |
+| What does curved iron bear, sprung 5.2 m from wall to wall as at Gordon? | About 2.0 kPa; laid flat, 0.3 | Size invented; that nothing holds it from below is not known |
+| What brings down a truss of the iron hall in Fitzroy? | Its joint: one 20 mm bolt gives at 4.7 tonnes, where the timbers would take over 100 | Sizes supposed; how it was joined not found |
+
+These are answers about the shapes drawn here, whose thicknesses are mostly supposed. **They say nothing about the safety of the real buildings.** Domes are cut into slices and no hoop is counted on (Heyman): the thinnest half round one comes out at 0.0428 of its radius, where he gives 0.042. One of the mosque's kind would need 326 mm of stone. Mortar's stiffness, Barrabool stone, Hawthorn brick, clay tile and old concrete are not in the materials library yet.
+
+### Limits
+
+- Beersheba's sizes are supposed except those in SOURCES.md; its room plans, how its rooms are furnished and the bearing of its streets are supposed altogether. Houses are of eight invented kinds, and which stood where is not known.
+- Buildings turn only by quarter turns.
+- Interiors need many samples: with 24 rays a point plain walls are faintly mottled, and thin dark lines at edges are dotted.
+- Trees are gums with leaves too large close to. Nobody is about, and no glass is broken.
+- The ground beyond the town is invented; the wadi and Tel el Saba are not there. A pale strip shows on the horizon at the left of the view from the plain.
+
 ## The twin on trial
 
 ![Estimate against truth](images/twin.jpg)
@@ -380,6 +621,9 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Airliners and airports (`programs/civil_checks.cap`, run by `civil_check.sh`) | 160 pass. Every type: published length, span and height within 1 in 100, a wing as deep as her area says, all wheels on the ground and nothing below it. The fleet adds up to the airlines' own totals. Every runway: surveyed ends as far apart as the published length, within 1 in 100, and pointing as numbered, but for Perth's 03/21. Every stand: no two aircraft touch, and each can roll to every runway end without leaving hard ground |
 | Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 295 pass |
 | Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed (`programs/road_checks.cap`) | 82 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
+| Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
+| The Victorian buildings against their published sizes, where there are any, walked and rained on, and 56 churches, terraces, houses, shops, stations and schools nobody built, to try the types (`programs/vic_checks.cap`) | 82 pass: every published size within 180 mm, no leaks, every room reached |
+| Structure against known answers (`programs/experiments.cap`) | 12 pass, against answers worked by hand or published |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.

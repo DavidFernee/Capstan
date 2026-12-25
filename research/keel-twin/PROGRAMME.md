@@ -32,6 +32,10 @@ Three helicopters are drawn with working rotors. In order: blade pitch that chan
 
 Eighteen kinds of civil vehicle are drawn, with clear glass and cabins, and their fuel, turning and springs foretold from published figures. In order: tyres that bear weight; bonnets, boots, tailgates and bus doors that open; lamps that light; lighter copies for traffic; trailers that swing at their couplings, with the physics engine of #1241. A road car is also the easiest first subject for T5: somebody who owns one can agree to it.
 
+## Buildings
+
+Beersheba stands ready for the horses, riders and garrison. Ten Victorian buildings stand, and domes can be tried. Next, in order: vaults; mortar, bluestone and old brick as the materials library gets them; experiments that break something, with the physics engine; then the Victorian Heritage Register by kinds ([victoria/REGISTER.md](victoria/REGISTER.md)).
+
 ## Libraries first
 
 Every stage should leave the next ship cheaper. Measures to keep: characters to describe a ship (now about 400 to 1,000), published figures needed, seconds to a picture, and how much of a new ship needed new library code. When a ship needs something the yard has no word for, the word goes into the yard.
