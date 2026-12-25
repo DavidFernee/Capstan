@@ -108,3 +108,4 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
   no measured figure was found.
 - Running between the wickets is written by eye: the bat ahead in one hand, the reach for the crease over the last 2.3 m, where each batter runs (1.7 m and 2.5 m from the middle), and the walk of 3.4 m
   down the pitch at the bowler's end. The speeds are each batter's own.
+- Keeping is written by eye too. **Assumed**: a keeper is moving 0.28 s before the ball reaches the stumps, gloves close on a ball over twice the time and width that bare hands do, and are drawn back 190 mm with it.
