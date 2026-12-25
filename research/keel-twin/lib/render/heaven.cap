@@ -3,9 +3,9 @@
 //   Heaven h=heaven(sun,haze,cloud);   h.air(dx,dy,dz); h.cloud(dx,dy,dz,steps);  h.r h.g h.b        h.dome(dx,dy,dz)
 //
 // Light is counted in 1/1024 of #1219's unit, in which the sun at sea level is about 18. Directions 1/16384. haze, cloud: thousandths.
-const int KM=1000;const int CELLS=48;const int DW=512;const int DH=128;     // the painted dome serves reflection and haze; the sky one looks at is worked out afresh
+const int KM=1000;const int CELLS=48;const int FOLD=4096;const int DW=512;const int DH=128;     // the painted dome serves reflection and haze; the sky one looks at is worked out afresh
 export struct Heaven {
-    P3 sun;int m;int cover;List<int> e;List<int> toward;List<int> soft;List<int> frayed;List<int> pic;Roots root;
+    List<int> kept;P3 sun;int m;int cover;List<int> e;List<int> toward;List<int> soft;List<int> frayed;List<int> pic;Roots root;
     int sun_r;int sun_g;int sun_b;int r;int g;int b;int zr;int zg;int zb;int hr;int hg;int hb;int mean_r;int mean_g;int mean_b;
     int ex(int x){if(x>=4096){return 0;}return self.e[m_max(x,0)];}                         // e to the minus x/256, 1/65536
     int thin(int q0,int q1,int q2,int br,int bo){return self.ex((br*(q0/64)+self.m*11/10*(q1/64)+bo*(q2/64))/6103);}      // e^-(sum/1e8)
@@ -32,6 +32,14 @@ export struct Heaven {
         return m_clamp(d*65/10,0,1024);
     }
     // The cloud layer over whatever air() left in r, g, b.
+    // keep(): for a film. Each patch of sky, a thirtieth of a degree or so, is worked out the first time anybody looks there, and remembered; look() is what the eye sees along a line, 1/2^20.
+    // The half of the sky above the horizon is folded flat on to a square, corners down.
+    void keep(){self.kept=new List<int>(FOLD*FOLD,0);}
+    int patch_(int i,int j){int o=j*FOLD+i;int v=self.kept[o];if(v!=0){return v;}int a=i*2-FOLD+1;int b=j*2-FOLD+1;int x=(a+b)/2;int z=(a-b)/2;int y=m_max(FOLD-m_abs(x)-m_abs(z),0);int l=m_max(m_isqrt((x*x+y*y+z*z)*256),1);x=x*262144/l;y=y*262144/l;z=z*262144/l;int r=0;int g=0;int c=0;
+        for(int k=0;k<4;k+=1){self.air(x,y,z);self.cloud(x,y,z,48,(dice(o,29)/4+k*256)&1023);r+=self.r;g+=self.g;c+=self.b;}v=(m_min(r/4,1000000)<<40)|(m_min(g/4,1000000)<<20)|m_min(c/4,1000000)|1;self.kept[o]=v;return v;}
+    void look(int dx,int dy_,int dz){int dy=m_max(dy_,0);int n=m_max(m_abs(dx)+dy+m_abs(dz),1);int u=(dx+dz)*(FOLD*128)/n+FOLD*128-128;int v=(dx-dz)*(FOLD*128)/n+FOLD*128-128;u=m_clamp(u,0,(FOLD-1)*256-1);v=m_clamp(v,0,(FOLD-1)*256-1);int i=u>>8;int j=v>>8;int f=u&255;int g=v&255;
+        int a=self.patch_(i,j);int b=self.patch_(i+1,j);int c=self.patch_(i,j+1);int d=self.patch_(i+1,j+1);int wa=(256-f)*(256-g);int wb=f*(256-g);int wc=(256-f)*g;int wd=f*g;int m=1048575;
+        self.r=((a>>40)*wa+(b>>40)*wb+(c>>40)*wc+(d>>40)*wd)>>16;self.g=(((a>>20)&m)*wa+((b>>20)&m)*wb+((c>>20)&m)*wc+((d>>20)&m)*wd)>>16;self.b=((a&m)*wa+(b&m)*wb+(c&m)*wc+(d&m)*wd)>>16;}
     void cloud(int dx,int dy,int dz,int steps,int jitter){
         if(dy<100){return;}int y=m_max(dy,196);int a=900*16384/y;int b=2400*16384/y;if(a>90000){return;}int c=(dx*self.sun.x+dy*self.sun.y+dz*self.sun.z)/16384;
         int ph=(self.hg_(c,10158)*65+self.hg_(c,-3277)*35)/100+m_min(self.hg_(c,14090),49152)*56/1000;int dt=(b-a)/steps;int clear=65536;int sr=0;int sg=0;int sb=0;int far=0;int wt=0;int grey=(self.zr+self.zg+self.zb)/2;
@@ -55,7 +63,7 @@ int mix_(int a,int b,int f){return a+(b-a)*f/1024;}
 int cell_(int x,int y,int z,int p,int s){int i=x>>10;int j=y>>10;int k=z>>10;int m=1<<30;for(int c=-1;c<=1;c+=1){for(int b=-1;b<=1;b+=1){for(int a=-1;a<=1;a+=1){int u=(i+a)*1024+lattice_(i+a,j+b,k+c,p,s)-x;int v=(j+b)*1024+lattice_(i+a,j+b,k+c,p,s+1)-y;int w=(k+c)*1024+lattice_(i+a,j+b,k+c,p,s+2)-z;m=m_min(m,u*u+v*v+w*w);}}}return 1024-m_min(m_isqrt(m),1024);}
 export Heaven heaven(P3 sun,int haze,int cloud){
     List<int> e=new List<int>();for(int i=0;i<4096;i+=1){e.push(q_to(q_exp(qn(-i,256)),65536));}
-    Heaven h=new Heaven{sun:sun,m:300+2900*haze/1000*haze/1000,cover:(720-420*cloud/1000)*1024/1000,e:e,toward:new List<int>(),soft:new List<int>(),frayed:new List<int>(),pic:new List<int>(),root:roots(),sun_r:0,sun_g:0,sun_b:0,r:0,g:0,b:0,zr:0,zg:0,zb:0,hr:0,hg:0,hb:0,mean_r:0,mean_g:0,mean_b:0};
+    Heaven h=new Heaven{kept:new List<int>(),sun:sun,m:300+2900*haze/1000*haze/1000,cover:(720-420*cloud/1000)*1024/1000,e:e,toward:new List<int>(),soft:new List<int>(),frayed:new List<int>(),pic:new List<int>(),root:roots(),sun_r:0,sun_g:0,sun_b:0,r:0,g:0,b:0,zr:0,zg:0,zb:0,hr:0,hg:0,hb:0,mean_r:0,mean_g:0,mean_b:0};
     int y=m_max(sun.y,60);int flat_=16384-y*y/16384;
     for(int k=0;k<512;k+=1){int h0=k*k/4;int left=m_max(60000-h0,100);int span=(m_isqrt(y*y+left*844/10)-y)*388;int a=0;int b=0;int c=0;for(int i=0;i<24;i+=1){int t=span*(2*i+1)/48;int dt=span/24;int z=h0+y*t/16384+t/1000*(t/16)/16384*flat_/795;a+=h.ex(z*32/1000)*dt/65536;b+=h.ex(z*256/1200)*dt/65536;c+=m_max(0,65536-m_abs(z-25000)*65536/15000)*dt/65536;}h.toward.push(a);h.toward.push(b);h.toward.push(c);}
     h.sun_r=22*h.thin(h.toward[0],h.toward[1],h.toward[2],580,65)/64;h.sun_g=22*h.thin(h.toward[0],h.toward[1],h.toward[2],1350,188)/64;h.sun_b=22*h.thin(h.toward[0],h.toward[1],h.toward[2],3310,8)/64;

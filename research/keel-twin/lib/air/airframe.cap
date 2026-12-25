@@ -3,8 +3,9 @@
 //   Airframe a=airframe(livery,length);  a.both(shell,rgb);  a.one(shell,rgb);  a.attitude(pitch,roll,heading,place);   a.parts()
 //
 // What is measured (skin, volume, cross-section) is measured from the same shells that are drawn.
-export struct Airframe { Draft d;int length;int span;int height;Livery coat;Soup skin;Soup fine;Soup lid;bool open;List<List<P3>> ports; List<Shell> shells;List<Shell> vanes;List<Whirl> whirls;
+export struct Airframe { Draft d;int length;int span;int height;Livery coat;Soup skin;Soup fine;Soup lid;bool open;List<List<P3>> ports; List<Shell> shells;List<Shell> vanes;List<Whirl> whirls;List<Burner> burners;List<int> moves;
     // ports: the corners of every window that can be seen through, by the side view, so that linings can be opened behind them.
+    // moves: where in skin the wings and then the tailplanes begin and end, for types whose flaps and tail move.
     // open: her canopy is wanted by itself, in lid, and nobody is aboard.
     void one(Shell s,int rgb){s.lay(self.skin,FAIR_TOP,rgb,self.d);self.shells.push(s);}
     void both(Shell s,int rgb){self.one(s,rgb);self.one(s.mirrored(),rgb);}
@@ -16,14 +17,27 @@ export struct Airframe { Draft d;int length;int span;int height;Livery coat;Soup
         for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){int o=k+3+c*5;P3 p=turned_(p3(t[o]-self.length*54/100,t[o+1],t[o+2]),pitch,roll,heading);t[o]=p.x+place.x;t[o+1]=p.y+place.y;t[o+2]=p.z+place.z;}}}
         return l;
     }
+    // Set the burners going, before attitude(): what is seen up the pipe. A bright disc behind dark struts, and walls that glow towards it. By eye.
+    void kindle(int power){for(int b=0;b<self.burners.len();b+=1){Burner u=self.burners[b];Soup f=self.fine;int n=60;int x=u.mouth.x-u.deep+20;int far=u.bore*88/100;
+            for(int i=0;i<n;i+=1){P3 p=p3(0,m_cos(i*4096/n),m_sin(i*4096/n));P3 q=p3(0,m_cos((i+1)*4096/n),m_sin((i+1)*4096/n));
+                for(int k=0;k<10;k+=1){int r0=far*k/10;int r1=far*(k+1)/10;int hot=1000-dice(i*13+k,7)*240/1023;if(k==4||k==7){hot=hot*45/100;}if(i%5==0&&k>1){hot=hot*50/100;}
+                    quad(f,0,GLOWING,burning_(hot*power/1000),p_add(u.mouth,x-u.mouth.x,p.y*r0/16384,p.z*r0/16384),p_add(u.mouth,x-u.mouth.x,p.y*r1/16384,p.z*r1/16384),p_add(u.mouth,x-u.mouth.x,q.y*r1/16384,q.z*r1/16384),p_add(u.mouth,x-u.mouth.x,q.y*r0/16384,q.z*r0/16384),0,0,9,9);}
+                for(int k=0;k<8;k+=1){int a0=u.deep*80/100*k/8;int a1=u.deep*80/100*(k+1)/8;int r0=far+u.bore*7/100*k/8;int r1=far+u.bore*7/100*(k+1)/8;int hot=(560-k*62)*(1000-dice(i+k*61,9)*200/1023)/1000;
+                    quad(f,0,GLOWING,burning_(hot*power/1000),p_add(u.mouth,x+a0-u.mouth.x,p.y*r0/16384,p.z*r0/16384),p_add(u.mouth,x+a1-u.mouth.x,p.y*r1/16384,p.z*r1/16384),p_add(u.mouth,x+a1-u.mouth.x,q.y*r1/16384,q.z*r1/16384),p_add(u.mouth,x+a0-u.mouth.x,q.y*r0/16384,q.z*r0/16384),0,0,9,9);}}}}
+    // Their flames in the same attitude as her. now: hundredths of a second, for a picture that moves.
+    List<Flame> flames(int pitch,int roll,int heading,P3 place,int power,int now,Sea w){List<Flame> l=new List<Flame>();if(power<=0){return l;}for(int i=0;i<self.burners.len();i+=1){Burner u=self.burners[i];P3 o=turned_(p_add(u.mouth,-self.length*54/100,0,0),pitch,roll,heading);l.push(flame(p_add(o,place.x,place.y,place.z),turned_(u.axis,pitch,roll,heading),u.bore,u.long_,power,now,w));}return l;}
     // Her rotors and propellers in the same attitude, for a shutter open so many microseconds.
     List<Spin> turning(int pitch,int roll,int heading,P3 place,int shutter){List<Spin> l=new List<Spin>();for(int i=0;i<self.whirls.len();i+=1){Whirl w=self.whirls[i];List<Soup> one=new List<Soup>();one.push(w.s);P3 h=turned_(p_add(w.hub,-self.length*54/100,0,0),pitch,roll,heading);P3 a=turned_(w.axis,pitch,roll,heading);P3 f=turned_(p3(-16384,0,0),pitch,roll,heading);if(m_abs(w.axis.x)>12000){f=turned_(p3(0,16384,0),pitch,roll,heading);}if(let s=scene(one)){l.push(spin(s,p_add(h,place.x,place.y,place.z),a,f,w.rpm10*65536/600*shutter/1000000,w.phase+i*3700));}}return l;}
 }
-P3 turned_(P3 p,int pitch,int roll,int heading){
+// The colour of something burning, from dull red to nearly white, by how bright it is, thousandths.
+int burning_(int hot){int r=m_clamp(hot*255/620,0,255);int g=m_clamp((hot-120)*225/880,0,225);int b=m_clamp((hot-330)*175/670,0,175);return (r<<16)|(g<<8)|b;}
+export P3 turned_(P3 p,int pitch,int roll,int heading){
     int c=m_cos(roll);int s=m_sin(roll);int y=(p.y*c+p.z*s)/16384;int z=(p.z*c-p.y*s)/16384;c=m_cos(pitch);s=m_sin(pitch);int x=(p.x*c+y*s)/16384;y=(y*c-p.x*s)/16384;
     c=m_cos(heading);s=m_sin(heading);return p3((x*c-z*s)/16384,y,(z*c+x*s)/16384);
 }
-export Airframe airframe(Livery coat,int length,int span,int height){return new Airframe{d:coat.d,length:length,span:span,height:height,coat:coat,skin:soup(),fine:soup(),lid:soup(),open:false,ports:new List<List<P3>>(),shells:new List<Shell>(),vanes:new List<Shell>(),whirls:new List<Whirl>()};}
+export Airframe airframe(Livery coat,int length,int span,int height){return new Airframe{d:coat.d,length:length,span:span,height:height,coat:coat,skin:soup(),fine:soup(),lid:soup(),open:false,ports:new List<List<P3>>(),shells:new List<Shell>(),vanes:new List<Shell>(),whirls:new List<Whirl>(),burners:new List<Burner>(),moves:new List<int>()};}
+// An afterburner: where the pipe ends and which way it points, in her own frame; the pipe's radius; how far forward its burning end is; how long the flame. mm.
+export struct Burner { P3 mouth;P3 axis;int bore;int deep;int long_; }
 // What was drawn, measured. Sections are filled on a grid so that parts running through each other are counted once.
 export struct Measured { int wetted_cm2;int volume_l;int widest_cm2;int widest_at;List<int> areas; }
 export Measured measure(Airframe a,int slices){

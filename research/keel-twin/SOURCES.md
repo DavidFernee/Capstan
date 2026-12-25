@@ -17,7 +17,11 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Huon class | navy.gov.au/node/192. Power: maritimequest.com. Range speed: en.wikipedia.org/wiki/HMAS_Huon_(M_82) |
 | Which ships are in commission | en.wikipedia.org/wiki/List_of_active_Royal_Australian_Navy_ships (as of February 2026, with later edits) |
 | Resistance method and example | Holtrop and Mennen, Int. Shipbuilding Progress 29 (1982) 166; Holtrop, 31 (1984) 272 |
-| F-35A | airforce.gov.au/aircraft/f-35a-lightning-ii. Height, tail span: Lockheed Martin's F-35 Fast Facts (2020). Second thrust and fuel figures: af.mil fact sheet |
+| F-35A | airforce.gov.au/aircraft/f-35a-lightning-ii. Height, tail span: Lockheed Martin's F-35 Fast Facts (2020). Second thrust and fuel figures: af.mil fact sheet. Markings: DVIDS image 4632682, "Royal Australian Air Force F-35A", Staff Sgt. Jensen Stidham, 6 August 2018, public domain; looked at, not copied |
+| F-35A display | Manoeuvres' names: Air Combat Command's F-35A maneuvers package, published by the FAA. Types on static display at Avalon in 2025: australianaviation.com.au, February 2025 |
+| Avalon's ground plan | OpenStreetMap, © OpenStreetMap contributors, Open Database Licence (openstreetmap.org/copyright), read by eye on 25 December 2026. Colours and patterns compared with Esri World Imagery; nothing copied from it |
+| Airshow car parking and queues | Way in by Avalon Road to Gates 6 and 7 on Pousties Road, 2025: Public Transport Victoria. About 22,000 cars tried to park in 2023, and half that was the aim for 2025: asiapacificdefencereporter.com. Which paddock was used is supposed |
+| Avalon (YMAV) | Runway: Airservices Australia, ERSA FAC YMAV, 3 September 2026 (18/36, 45 m wide, lamps every 60 m, concrete ends); length 3,048 m and ends: skyvector.com. Flinders Peak: place from exploroz.com. Its height is printed as 319 to 347 m; 310 m above the field is used |
 | Other aircraft: length, span, height | airforce.gov.au, a page for each type; Hawk's length and span: defence.gov.au. MQ-4C: navy.mil |
 | Wing areas | C-17A: boeing.com. F/A-18F: usna.edu. Hawk: en.wikipedia.org/wiki/BAE_Systems_Hawk. C-130, C-27J, A330, G550, Falcon 7X: globalmilitary.net. 737, PC-21, MQ-4C: supposed from general knowledge, no source read |
 | Numbers in service | aerocorner.com and migflug.com (2026), en.wikipedia.org list of current RAAF aircraft |

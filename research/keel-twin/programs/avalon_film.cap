@@ -1,0 +1,38 @@
+// The F-35A leaving Avalon by runway 36 with her afterburner lit: a film in five shots, a frame at a time, 25 to the second.
+//   avalon_film FIRST LAST STEP SAMPLES ACROSS        writes f0000.png ...
+//   0 on the runway, lighting up · 1 through a long lens from east of the runway, the You Yangs behind her · 2 from behind as her wheels come up · 3 turning over the field · 4 climbing away
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+export const int FRAMES=487;
+// How hard it burns: a cough as it catches, then up by stages. By eye.
+int burning_at(int t){if(t<50){return 0;}if(t<58){return (t-50)*70;}if(t<66){return 560-(t-58)*30;}return m_min(320+(t-66)*680/90,1000);}
+struct Take { int shot;int power;int gear;int pitch;int roll;int heading;P3 at_;P3 run;P3 eye;P3 to;int fov;int now; }        // at_: where she is on the field, y above it; eye and to: from her
+Take take_(int f){Departure d=departure(13290+8278+110,191273,427000);d.until(20000);int off=d.off_t;int off_x=d.off_x;d=departure(13290+8278+110,191273,427000);int start=RUNWAY/2-95000;P3 z=p3(0,0,0);
+    Take t=new Take{shot:0,power:1000,gear:1000,pitch:0,roll:0,heading:0,at_:z,run:z,eye:z,to:z,fov:400,now:f*4};int begin=0;int ms=0;P3 cam=z;
+    if(f<75){ms=f*40;t.power=burning_at(m_max(ms/10-30,0));d.until(m_max(ms-2100,0));cam=p3(start+25000,1350,-10500);t.fov=400;}
+    else if(f<212){t.shot=1;begin=75;ms=(f-begin)*40;d.until(off-3000+ms);Departure e=departure(d.kg,d.newtons,d.wing);e.until(off+1000);cam=p3(start-e.x+262000,2300,-134000);}
+    else if(f<287){t.shot=2;begin=212;ms=(f-begin)*40;d.until(off+300+ms);cam=p3(start-off_x+95000,1700,-17000);}
+    if(f<287){t.gear=1000-m_clamp((d.t-off-1000)*10/26,0,1000);if(off==0||d.t<off){t.gear=1000;}
+        // Her main wheels are on the runway until she flies: the middle of her rises as the nose does.
+        int p=d.pitch*4096/360000;P3 w=turned_(p3(MAIN_X-15700*54/100,GEAR,0),p,0,0);t.pitch=p;t.at_=p3(start-d.x,d.h-w.y,0);t.eye=p_sub(cam,t.at_);int far=m_max(m_len(t.eye),1000);int s=d.t;
+        if(t.shot==0){t.to=p3(0,-300,0);t.run=p3(-d.v/250,0,0);}else if(t.shot==1){t.fov=m_clamp(652*31000/far,40,150);t.to=p3(m_cos((s/3)&4095)/60-600,700+m_sin((s/4)&4095)/90,0);}else{t.fov=m_clamp(652*27000/far,40,520);t.to=p3(m_cos((s/3)&4095)/120,m_sin((s/4)&4095)/140-300,0);}
+        return t;}
+    t.gear=0;int u=15700;
+    if(f<387){t.shot=3;ms=(f-287)*40;t.pitch=90;t.roll=560-ms/45;t.at_=p3(500000-ms*165,215000+ms*24,-980000);t.run=p3(-660,96,0);t.eye=p3(-u*(330-ms/60)/100,u*(88-ms/150)/100,-u*(400-ms/90)/100);t.to=p3(u*20/100,u*18/100,0);t.fov=250;return t;}
+    t.shot=4;ms=(f-387)*40;t.pitch=430+ms/40;t.roll=-520+ms/16;t.at_=p3(-3000000-ms*150,1500000+ms*140,-900000);t.eye=p3(u*(400+ms/12)/100,-u*(205+ms/30)/100,-u*(430+ms/40)/100);t.to=p3(u*8/100+m_cos((ms/4)&4095)/180,m_sin((ms/3)&4095)/220,0);t.fov=132;return t;}
+Heaven sky_(int shot){int cloud=170;if(shot==4){cloud=260;}return heaven(p_unit(p3(-7000,4000,-9500)),130,cloud);}
+Soup copy_(Soup a){Soup s=soup();s.next=a.next;List<int> t=s.t;for(int i=0;i<a.t.len();i+=1){t.push(a.t[i]);}return s;}
+int main(){
+    List<Tainted> a=args(5,6,40);if(a.len()<5){return 2;}int from=number_(a[0],FRAMES-1);int last=number_(a[1],FRAMES-1);int by=number_(a[2],FRAMES);int n=number_(a[3],256);int wide=number_(a[4],1360);if(from<0||last<from||by<1||n<1||wide<320){return 2;}
+    if(let c=host_clock()){if(let dir=host_start_directory("write,create")){
+        Sea w=sea(700,900);Airfield field=avalon(w);List<Soup> about=new List<Soup>();about.push(field.furniture());int tall=wide*9/16/8*8;int shot=-1;int ex=0;Airframe bare=built(0);bare.kindle(1000);Soup bare_skin=bare.skin;Soup bare_fine=bare.fine;int marks=bare.coat.decals.len();Heaven sky=sky_(0);
+        if(let world=scene(about)){Spin still=spin(world,p3(0,0,0),p3(0,16384,0),p3(16384,0,0),0,0);
+            for(int f=from;f<=last;f+=by){int t0=clock_now_ms(c);Take t=take_(f);if(t.shot!=shot){shot=t.shot;sky=sky_(shot);ex=0;}
+                Airframe h=bare;h.skin=copy_(bare_skin);h.fine=copy_(bare_fine);while(h.coat.decals.len()>marks){h.coat.decals.pop();}undercarriage(h,t.gear);List<Flame> lit=h.flames(t.pitch,t.roll,t.heading,p3(0,0,0),t.power,t.now,w);
+                if(let s=scene(h.attitude(t.pitch,t.roll,t.heading,p3(0,0,0)))){int t1=clock_now_ms(c);Eye y=ashore(s,sky,land(w,1000,300));y.coat=h.coat;y.embers=t.power;y.grain=26;y.brief=m_max(n/5,4);y.field.push(field);
+                    field.run_x=t.run.x;field.run_y=t.run.y;field.run_z=t.run.z;field.stand(t.at_.x,t.at_.y,t.at_.z);field.placed(still);y.spins.push(still);
+                    // One exposure for each shot, set by its first frame and not by the fire.
+                    if(ex==0){List<int> first=nums("0 75 212 287 387");Take o=take_(first[shot]);field.stand(o.at_.x,o.at_.y,o.at_.z);field.placed(still);ex=y.meter(lens(o.eye,o.to,o.fov,wide,tall))*118/100;field.stand(t.at_.x,t.at_.y,t.at_.z);field.placed(still);}
+                    y.flames=lit;Lens q=lens(t.eye,t.to,t.fov,wide,tall);int t2=clock_now_ms(c);List<int> light=y.gather(q,n,0,tall);int t3=clock_now_ms(c);Pixmap p=y.develop(q,halo(clean(calmed(light,wide),y.guide,wide),wide,m_max(1700000/ex,1)),ex,0);int t4=clock_now_ms(c);
+                    bool ok=false;if(let name=validate_name($"f{f/1000}{f/100%10}{f/10%10}{f%10}.png")){ok=png_write(dir,name,p);}if(!ok){return 4;}println($"{f}: shot {shot}, {s.tri.len()/3} triangles, ready in {t1-t0} ms, exposure {ex}, light {t3-t2} ms, cleaning {t4-t3} ms, all {clock_now_ms(c)-t0} ms");}else{println("no aircraft");return 3;}}}else{println("no field");return 3;}}}
+    return 0;
+}
