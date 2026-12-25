@@ -19,6 +19,8 @@ export int volume_of(Physique b){Clay q=body_clay(b,rigged(b,standing_pose()));C
 export int room_for(Physique b){return b.weight*1000000/(1065-m_min(b.fat,1800)*25/1000);}
 export Physique weighed(Physique b){for(int i=0;i<3;i+=1){int v=volume_of(b);int want=room_for(b);b.stout=m_clamp(b.stout*(1000+(want-v)*1000/m_max(v,1)*47/100)/1000,860,1220);}return b;}
 export Clay body_clay(Physique b,Rig r){return body_clay_(b,r,true);}
+// Where the sternomastoid of a side (1 or -1) begins, on the top of the breastbone. `lib/thews` keeps the line of its pull 17 mm behind this, as it was when its strength was measured.
+export P3 breastbone_(Physique b,Rig r,int s){int per=PER_MM*(b.tall*1000/1750)/1000;int spine=b.tall*PER_MM*(1000-b.legs)/1000;int w=0;if(b.woman){w=1;}return r.chest.put(s*(13+w)*per,spine*340/1000+(4-w*4)*per,(33-w*4)*per);}
 export Clay body_clay_(Physique b,Rig r,bool hands){
     Clay c=clay();c.stout=b.stout;int h=b.tall*1000/1750;int fat=b.fat;int mus=860+b.muscle*280/1000;int w=0;if(b.woman){w=1;}int per=PER_MM*h/1000;int ff=m_min(fat,900);
     int spine=b.tall*(1000-b.legs)/1000*PER_MM;      // hip joints to crown
@@ -35,48 +37,69 @@ export Clay body_clay_(Physique b,Rig r,bool hands){
     if(fat>250){int q=fat-250;c.k=60*per;c.flatten(a.z,800);int v=q*w;c.lump(a.put(0,(20-q*20/1000)*per,(26+q*52/1000-v*22/1000)*per),(82+q*46/1000)*per);c.round_();for(int s=-1;s<=1;s+=2){c.lump(a.put(s*(belt-42)*per,(-8)*per,-18*per),(44+q*18/1000)*per);}c.k=soft*2;}
     // Yoke of the shoulders, and the slope of the neck.
     int sx=b.shoulder*b.tall/2000*PER_MM;int sy=spine*340/1000;c.k=26*per;
-    c.flatten(t.z,900);c.bar(t.put(-sx*74/100,sy-6*per,-26*per),t.put(sx*74/100,sy-6*per,-26*per),42*per,42*per,8*per);c.round_();
-    for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];int g=mus;int trap=24;if(b.woman){g=g*92/100;trap=21;}
-        P3 cap_=partly_to(t.put(s*sx,sy+28*per,-26*per),u.put(0,34*per,0),700);
-        // The shoulder blade goes where the arm takes it, most of the way, and everything that hangs from it goes too.
-        P3 rest=t.put(s*sx,spine*338/1000,-spine*30/1000);P3 gone=p3((u.o.x-rest.x)*6/10,(u.o.y-rest.y)*6/10,(u.o.z-rest.z)*6/10);P3 blade=t.put(s*80*per,sy-84*per,-74*per);blade=p3(blade.x+gone.x,blade.y+gone.y,blade.z+gone.z);P3 low_=t.put(s*84*per,sy-150*per,-74*per);low_=p3(low_.x+gone.x,low_.y+gone.y,low_.z+gone.z);
-        P3 point=partly_to(cap_,t.put(s*(sx-18*per),sy+22*per,-30*per),300);P3 rear=u.put(-s*4*per,-6*per,-20*per);
+    for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];int g=mus;int trap=19;if(b.woman){g=g*92/100;trap=14;}
+        // How far the arm has taken the shoulder from where it rests. Collarbone, blade and trapezius are one with it: the point of the shoulder goes all the way, and the rest in its share.
+        P3 rest=t.put(s*sx,spine*(338-w*12)/1000,-spine*30/1000);P3 all_=p3(u.o.x-rest.x,u.o.y-rest.y,u.o.z-rest.z);int up_=m_clamp(r.raise[i]/1024,0,1740);
+        c.flatten(t.z,900);c.bar(t.put(0,sy-8*per,-26*per),moved_(t.put(s*sx*74/100,sy-6*per,-26*per),all_,700),42*per,42*per,4*per);c.round_();
+        // The blade slides after the arm, and turns as the arm goes up: its lower tip swings out from the spine.
+        P3 blade=moved_(t.put(s*(80+up_*8/1000)*per,sy-84*per,-74*per),all_,750);P3 low_=moved_(t.put(s*(84+up_*34/1000)*per,sy-(150-up_*16/1000)*per,-(74-up_*14/1000)*per),all_,650);
+        P3 point=moved_(t.put(s*(sx-20*per),sy+(24-w*6)*per,-30*per),all_,1000);P3 rear=u.put(-s*4*per,-6*per,-20*per);
         // trapezius: from the neck, from between the blades and from low on the spine, all to the point of the shoulder
-        c.k=30*per;c.flatten(t.z,800);c.bar(r.neck.put(s*20*per,74*per,-12*per),r.neck.put(s*46*per,18*per,-22*per),9*per,(trap+2)*g/1000*per,2*per);c.bar(r.neck.put(s*46*per,18*per,-22*per),point,(trap+2)*g/1000*per,24*per,(3+b.muscle*5/1000)*per);c.bar(t.put(s*20*per,sy-14*per,-58*per),point,36*g/1000*per,22*per,2*per);c.bar(t.put(s*18*per,sy-70*per,-72*per),partly_to(blade,point,500),36*per,24*per,0);c.flatten(t.z,520);c.bar(t.put(s*14*per,sy-200*per,-70*per),blade,22*per,30*per,4*per);
+        c.k=30*per;c.flatten(t.z,800);int root=(trap+2-w*5)*g/1000;root+=up_*(6-w*2)/1000;root=root*(1000+r.working[i*THEWS+TRAPEZIUS]*200/1000)/1000;P3 bend_=moved_(r.nape[0].put(s*(42-w*2)*per,-(26+w*4)*per,-(2-w*4)*per),all_,300);
+        // its upper part comes down the neck from the back of the skull, and turns out over the shoulder at the neck's root, which hardly turns with the head
+        c.bar(r.nape[3].put(s*(15+w)*per,0,-(18-w*2)*per),bend_,(11-w*4)*per,root*per,-(2-w)*per);c.bar(bend_,point,root*per,(trap-w*2)*per,(3+b.muscle*5/1000)*(4-w*3)/4*per);c.bar(t.put(s*20*per,sy-(14+w*22)*per,-(58-w*6)*per),point,(36-w*12)*g/1000*per,(22-w*5)*per,2*per);c.bar(t.put(s*18*per,sy-70*per,-72*per),partly_to(blade,point,500),36*per,24*per,0);c.flatten(t.z,520);c.bar(t.put(s*14*per,sy-200*per,-70*per),blade,22*per,30*per,4*per);
         // the blade under its muscles, and those that run from it round the back of the shoulder
-        c.k=44*per;c.flatten(t.z,520);c.lump(blade,58*g/1000*per);c.flatten(t.z,760);c.bar(blade,rear,38*g/1000*per,27*g/1000*per,3*per);c.bar(low_,u.put(-s*4*per,-44*per,-18*per),28*g/1000*per,20*g/1000*per,4*per);
+        c.k=44*per;c.flatten(t.z,520);c.lump(blade,58*g/1000*per);c.flatten(t.z,760);c.bar(blade,rear,38*g/1000*per,27*g/1000*per,3*per);c.bar(low_,u.put(-s*4*per,-44*per,-18*per),(28-up_*7/1000)*g/1000*per,20*g/1000*per,4*per);
         // lat: off the flank and the low back, up under the arm
-        c.k=40*per;c.flatten(t.x,560);c.bar(t.put(s*(rib-50)*per,20*per,-46*per),u.put(-s*8*per,-58*per,-14*per),44*g/1000*per,22*g/1000*per,(10+b.muscle*14/1000)*per);c.flatten(t.z,520);c.bar(t.put(s*52*per,40*per,-66*per),low_,34*per,36*g/1000*per,4*per);
+        c.k=40*per;c.flatten(t.x,560);c.bar(t.put(s*(rib-50)*per,20*per,-46*per),u.put(-s*8*per,-58*per,-14*per),44*g/1000*per,22*g/1000*per,(10+b.muscle*14/1000)*per);c.flatten(t.z,520);c.bar(t.put(s*52*per,40*per,-66*per),low_,34*per,(35-up_*8/1000)*g/1000*per,4*per);
         c.round_();c.k=22*per;c.bar(p.put(s*30*per,80*per,-68*per-ff*6/1000*per),t.put(s*33*per,140*per,-82*per),20*per,19*per,3*per);
         // chest
         if(b.woman){int cup=50+fat*16/1000;c.k=30*per;c.flatten(t.z,640);c.bar(t.put(s*50*per,sy-66*per,46*per),u.put(-s*6*per,-46*per,18*per),40*per,16*per,0);c.flatten(t.z,900);c.bar(t.put(s*66*per,sy-88*per,54*per),t.put(s*70*per,sy-132*per,(66+fat*10/1000)*per),34*per,cup*per,0);}
         else{c.k=22*per;c.flatten(t.z,520);int z=74+b.muscle*8/1000+fat*12/1000;c.bar(t.put(s*46*per,sy-112*per,z*per),u.put(-s*2*per,-62*per,18*per),52*g/1000*per,18*per,(4+b.muscle*7/1000)*per);c.bar(t.put(s*44*per,sy-58*per,(z-42)*per),u.put(0,-50*per,20*per),40*g/1000*per,18*per,6*per);}
         // the hollow of the arm, filled
-        c.k=40*per;c.lump(t.put(s*(sx-26*per),sy-74*per,-22*per),34*g/1000*per);
+        c.k=44*per;c.lump(moved_(t.put(s*(sx-30*per),sy-70*per,-20*per),all_,850),(33-up_*9/1000)*g/1000*per);
         // collarbone
-        c.round_();if(fat<900){c.k=12*per;c.bar(t.put(s*16*per,sy+2*per,26*per),partly_to(t.put(s*sx*84/100,sy+26*per,-8*per),u.put(-s*10*per,32*per,12*per),600),8*per,7*per,0);}
+        c.round_();if(fat<900){c.k=12*per;c.bar(t.put(s*(20+w*2)*per,sy+(2-w*2)*per,(20-w*3)*per),moved_(t.put(s*sx*86/100,sy+26*per,-8*per),all_,1000),(6-w)*per,(7-w)*per,0);}
         // seat and hip
         At_ q=r.thigh[i];int big=64+fat*12/1000+b.muscle*8/1000+w*4;c.k=38*per;c.lump(p.put(s*58*per,-14*per,-52*per),big*per);c.k=40*per;c.flatten(p.z,900);c.bar(p.put(s*78*per,62*per,-12*per),q.put(s*50*per,-20*per,-6*per),46*per,42*per,4*per);c.round_();
         // the groove down the middle of a lean belly
         if(fat<520){c.k=16*per;c.flatten(a.z,460);c.bar(p.put(s*32*per,30*per,70*per),t.put(s*36*per,40*per,84*per),30*per,34*per,0);c.round_();}
     }
-    // ---- neck
-    c.stout=1000;At_ n=r.neck;c.start(NECK,IN_TRUNK,n.put(0,0,0),34*per,220*per);c.tag=110;c.k=18*per;int nr=40+b.muscle*7/1000+fat*7/1000;int cord=1000;if(b.woman){cord=780;nr=21+b.muscle*4/1000+fat*7/1000;}
-    P3 skull=r.head.put(0,-26*per,-20*per);c.flatten(n.z,1060);c.bar(t.put(0,sy-10*per,-31*per),skull,(nr+4)*per,nr*per,-1*per);c.round_();c.k=19*per;
-    int nx=56;if(b.woman){nx=49;}for(int s=-1;s<=1;s+=2){c.bar(r.head.put(s*nx*per,-34*per,-12*per),t.put(s*12*per,sy+4*per,24*per),12*cord/1000*per,7*per,2*per);c.k=28*per;c.bar(r.head.put(s*20*per,-30*per,-40*per),t.put(s*20*per,sy-34*per,-62*per),17*cord/1000*per,20*cord/1000*per,0);c.k=19*per;}
-    int lx=10;if(b.woman){lx=6;}c.k=12*per;c.bar(n.put(0,(66)*per,(nr-12)*per),t.put(0,sy+10*per,14*per),(12+lx/2)*per,14*per,0);if(!b.woman){c.k=8*per;c.lump(n.put(0,62*per,(nr-2)*per),9*per);}
+    // ---- neck: a column that follows its joints, and round it the muscles that move the head, each from the bone it begins on to the bone it ends on
+    c.stout=1000;c.start(NECK,IN_TRUNK,r.neck.put(0,-33*per,0),34*per,220*per);c.tag=110;int nr=33+b.muscle*7/1000+fat*7/1000;int cord=1000;if(b.woman){cord=780;nr=34+b.muscle*4/1000+fat*7/1000;}
+    c.round_();c.k=18*per;P3 from=t.put(0,sy-10*per,-34*per);for(int i=0;i<=JOINTS_;i+=1){P3 to=r.head.put(0,-26*per,-22*per);if(i<JOINTS_){to=r.nape[i].put(0,0,m_max(11+w*2-i*5,0)*per);int room=far_apart(to,r.head.put(0,-100*per,66*per));if(room<(nr+18)*per){to=along_by(to,less_(r.nape[i].z),m_min((nr+18)*per-room,9*per));}}int wide=nr;if(i<2){wide=nr+(2-i-w);}int top_=nr;if(i>3){top_=nr-(i-3)*2;}if(i>4){wide=nr-(i-4)*2;}c.bar(from,to,wide*per,top_*per,0);from=to;}
+    for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];P3 rest=t.put(s*sx,spine*338/1000,-spine*30/1000);P3 all_=p3(u.o.x-rest.x,u.o.y-rest.y,u.o.z-rest.z);
+        // Sternomastoid: from the bone behind the ear round the side of the neck to the breastbone, with a second head to the collarbone. It thickens as it shortens.
+        int nx=(53-w*5)*per;P3 ear=r.head.put(s*nx,-32*per,-22*per);P3 breast=breastbone_(b,r,s);P3 collar=moved_(t.put(s*36*per,sy+10*per,16*per),all_,250);
+        int full=m_clamp(far_apart(r.level.put(s*nx,-32*per,-22*per),breast)*1000/m_max(far_apart(ear,breast),1),800,1200)*cord/1000;full=full*(1000+(r.working[i*THEWS+MASTOID_FRONT]+r.working[i*THEWS+MASTOID_SIDE])*160/1000)/1000;                // and stands out as it pulls (lib/thews)
+        c.k=(21+w*2)*per;c.bar(r.head.put(s*(nx-3*per),-26*per,-20*per),breast,(6-w)*per*full/1000,(5-w)*per,5*per*full/1000);c.k=28*per;c.bar(ear,collar,4*per*full/1000,3*per,2*per);
+        // beneath it, beside the windpipe: the strap muscles and the great vessels, which fill the front of the neck down to the collarbones
+        c.k=22*per;c.bar(r.nape[4].put(s*16*per,0,(nr-23)*per),t.put(s*18*per,sy+8*per,-8*per),11*per*cord/1000,14*per*cord/1000,0);
+        // splenius and those beneath it: from the back of the skull down to the spine between the blades
+        P3 skull=r.head.put(s*22*per,-32*per,-52*per);P3 low=t.put(s*20*per,sy-34*per,-(62-w*8)*per);P3 half=r.nape[2].put(s*20*per,0,-(12-w*3)*per);int back_=m_clamp(far_apart(r.level.put(s*22*per,-32*per,-52*per),low)*1000/m_max(far_apart(skull,low),1),850,1250)*cord/1000;back_=back_*(1000+(r.working[i*THEWS+SPLENIUS]+r.working[i*THEWS+SEMISPINALIS])*90/1000)/1000;
+        c.k=30*per;c.bar(skull,half,15*per*back_/1000,14*per*back_/1000,0);c.bar(half,low,(13-w*2)*per*back_/1000,14*per*cord/1000,0);
+        // scalenes and levator: from the side of the neck to the first rib and the blade
+        int side_=1000+(r.working[i*THEWS+SCALENES]+r.working[i*THEWS+LEVATOR])*70/1000;c.k=26*per;c.bar(r.nape[3].put(s*20*per,0,-6*per),t.put(s*38*per,sy+12*per,-22*per),13*per*cord/1000*side_/1000,14*per*cord/1000*side_/1000,0);}
+    // The hyoid sits against the front of the neck behind the chin and goes with the neck. From the inner edge of the jaw all round back to it runs the
+    // floor of the mouth, a broad sheet, and from it down the voice box and windpipe. A chin that comes too near pushes it back.
+    int lx=10;if(b.woman){lx=6;}int hu=head_unit(b);P3 chin=r.head.put(0,-100*hu,58*hu);P3 lay=r.level.put(0,-(101-w*3)*hu,(17-w)*hu);P3 rel=r.straight.back(lay);P3 hyoid=r.nape[4].put(rel.x,rel.y,rel.z);int gap=far_apart(hyoid,chin);if(gap<34*hu){hyoid=along_by(chin,one_long(less(hyoid,chin)),34*hu);}
+    int pad=m_clamp((fat-350)*9/1000,0,12)+m_clamp((b.age.years()-45)/7,0,3);P3 voice=r.nape[2].put(0,0,(nr-7)*per);gap=far_apart(voice,chin);if(gap<48*hu){voice=along_by(chin,one_long(less(voice,chin)),48*hu);}
+    // one broad mass from within the arch of the jaw, narrowing to the hyoid, and a smaller one each side where the glands are
+    int thick=17+pad/2;P3 above=p3(hyoid.x+(((r.nape[4].y.x-r.nape[4].z.x)*(thick-10)*per)>>20),hyoid.y+(((r.nape[4].y.y-r.nape[4].z.y)*(thick-10)*per)>>20),hyoid.z+(((r.nape[4].y.z-r.nape[4].z.z)*(thick-10)*per)>>20));
+    c.k=(14+pad)*per;c.flatten(r.head.x,1250);c.bar(r.head.put(0,-(76-pad/3)*hu,37*hu),above,(23+pad/3)*per,thick*per,(pad-1)*per);c.round_();for(int s=-1;s<=1;s+=2){c.bar(r.head.put(s*30*hu,-60*hu,8*hu),r.nape[4].put(s*20*per,0,(nr-20)*per),14*per,16*per,(pad/3)*per);}
+    c.k=16*per;c.flatten(r.nape[3].x,1300);c.bar(hyoid,voice,(10+pad/3)*per,(11+lx/2)*per,0);c.round_();P3 notch=t.put(0,sy+10*per,20*per);P3 under_=r.head.put(0,-113*hu,78*hu);P3 pipe=partly_to(voice,notch,512);int near_=far_apart(pipe,under_);if(near_<42*hu){pipe=along_by(pipe,less_(r.nape[1].z),m_min(42*hu-near_,26*hu));}c.bar(voice,pipe,(12+lx/2)*per,12*per,0);c.bar(pipe,notch,12*per,13*per,0);if(!b.woman){c.k=9*per;c.lump(partly_to(hyoid,voice,640),12*per);}
     c.stout=b.stout;
     // ---- arms
     for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];At_ f=r.fore[i];At_ d=r.hand[i];int g=mus*(102+b.muscle*7/1000+fat*2/1000)/100;if(b.woman){g=g*85/100;}
         c.start(ARM_L+i,IN_TRUNK,u.put(0,-20*per,0),44*per,170*per);c.tag=30+i;int plump=fat*15/1000;c.k=(12+fat*14/1000)*per;
         Limb_ l=new Limb_{c:c,f:u,s:s,g:g,len:r.arm,h:h};
         l.m(0,30,0,31+plump,0,960,0,29+plump/2,4);
-        int e=r.elbow[i];int tight=m_clamp(e*7/WHOLE,0,9);      // a bent elbow bunches the biceps
+        int e=r.elbow[i];int tight=m_clamp(e*7/WHOLE,0,9);if(b.woman){tight=tight/4;}      // a bent elbow bunches the biceps, on a woman hardly to be seen
         // deltoid: front, side, back
-        c.k=15*per;P3 tip=partly_to(t.put(s*sx,sy+20*per,-26*per),u.put(s*4*per,20*per,0),760);
-        c.bar(tip,l.at_(18,600,2),l.r(35),l.r(9),l.r(13));c.bar(partly_to(t.put(s*sx*86/100,sy+14*per,2*per),u.put(-s*8*per,14*per,18*per),700),l.at_(15,580,9),l.r(30),l.r(8),l.r(11));c.bar(partly_to(t.put(s*sx*90/100,sy+8*per,-50*per),u.put(-s*6*per,10*per,-20*per),700),l.at_(15,580,-5),l.r(29),l.r(8),l.r(9));
+        c.k=(15+w*11)*per;P3 tip=partly_to(t.put(s*(sx-w*4*per),sy+(20-w*8)*per,-26*per),u.put(s*4*per,20*per,0),760);
+        c.bar(tip,l.at_(18,600,2),l.r(35-w*6),l.r(9),l.r(13-w*2));c.bar(partly_to(t.put(s*sx*86/100,sy+14*per,2*per),u.put(-s*8*per,14*per,18*per),700),l.at_(15,580,9),l.r(30-w*4),l.r(8),l.r(11-w*2));c.bar(partly_to(t.put(s*sx*90/100,sy+8*per,-50*per),u.put(-s*6*per,10*per,-20*per),700),l.at_(15,580,-5),l.r(29-w*4),l.r(8),l.r(9));
         // biceps, triceps in two heads, the muscle beneath
-        c.k=11*per;l.m(-6,300,17,14,-3,930,20,10,16+tight);l.m(8,560,12,15,10,930,10,14,6);l.m(-9,180,-16,17,-4,840,-18,11,15);l.m(13,260,-15,14,9,780,-19,10,14);
+        c.k=(11+w*13)*per;l.m(-6,300,17,14+w*2,-3,930,20,10+w,16-w*5+tight);l.m(8,560,12,15,10,930,10,14,6);l.m(-9,180,-16,17,-4,840,-18,11,15);l.m(13,260,-15,14,9,780,-19,10,14);
         // the elbow's three points
         c.k=9*per;c.bar(l.at_(0,930,-16),f.put(0,-24*per,-20*per),l.r(14),l.r(12),0);l.m(-28,975,0,12,-24,1000,0,12,0);l.m(25,970,3,13,24,1000,2,12,0);
         c.start(ARM_L+i,IN_TRUNK,u.put(0,-20*per,0),44*per,170*per);c.tag=40+i;
@@ -136,6 +159,8 @@ export void handed_(Clay c,Physique b,Rig r,int i,int per){
     P3 up=one_long(d.way(s*60000,0,60000));c.tag=48;c.flatten(up,300);c.k=u;c.bar(p_lift_(k2,w3,8*u,up,6*u),p_lift_(k2,w3,20*u,up,5*u),7*u,6*u,0);c.round_();c.tag=46+i;
 }
 export P3 p_lift_(P3 a,P3 along,int far,P3 up,int high){return along_by(along_by(a,along,far),up,high);}
-export P3 finger_way_(At_ d,int s,int deg,int lean){int a=deg*WHOLE_TURN/360;int si=fine_sin(a);int co=fine_cos(a);int sl=fine_sin(lean*WHOLE_TURN/360);return one_long(d.way(-s*(si>>4),-(co>>4),((sl>>4)*(co>>10))>>10));}
+export P3 finger_way_(At_ d,int s,int deg,int lean){int a=deg*WHOLE_TURN/360;int si=turn_sine_(a);int co=turn_cosine_(a);int sl=turn_sine_(lean*WHOLE_TURN/360);return one_long(d.way(-s*(si>>4),-(co>>4),((sl>>4)*(co>>10))>>10));}
 // How far a thumb reaches: its second joint, or its tip.
 export P3 thumb_at_(At_ d,int s,int u,int thumb,int which){P3 o=d.put(-s*6*u,-26*u,22*u);P3 a=along_by(o,one_long(d.way(-s*(20+thumb*50/1000)*100,-(70-thumb*6/1000)*100,(62-thumb*50/1000)*100)),42*u);P3 b=along_by(a,one_long(d.way(-s*(16+thumb*62/1000)*100,-(86-thumb*10/1000)*100,(34-thumb*50/1000)*100)),34*u);if(which==2){return b;}return along_by(b,one_long(d.way(-s*(12+thumb*70/1000)*100,-(92-thumb*14/1000)*100,(20-thumb*60/1000)*100)),20*u);}
+// A place carried a share, thousandths, of the way something else has gone.
+export P3 moved_(P3 a,P3 by,int share){return p3(a.x+by.x*share/1000,a.y+by.y*share/1000,a.z+by.z*share/1000);}
