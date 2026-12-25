@@ -30,6 +30,26 @@ a.enter(c);grassed(c);Pixmap picture=c.take(880,1100,48);
 
 A `Stance` is written as one would describe it: how pelvis, chest and head are turned, and which way each limb points. Lengths do not come into it, so one stance fits every body.
 
+## Everybody different
+
+![Eight people from their numbers](images/eight.jpg)
+
+```java
+Athlete a=anyone(12,p);                                  // a whole person from a number: build, age, face, skin, hair, eyes
+a.bare=true;                                             // a man in shorts, a woman in a sports bra and shorts
+Physique b=body_of(Grown.Man,1800,80,28,600,250,0,shares);   // or a body with the share of each muscle given
+```
+
+- **Skin** (`lib/hide`): colour, undertone, mottling, freckles, moles and sun of one's own. The veins of an arm run on from the pattern Keel's hand library gives the same number.
+- **Middles** (`lib/belly`): abs in two to four rows, never quite level; the teeth of the serratus; flat bellies; round ones; and navels of three kinds.
+- **Muscle** (`share_of`): each of eleven muscles has its own share, so nobody's shoulders, chest, back, arms, glutes and legs are all in proportion. `shares` lets training change them.
+
+`programs/people NUMBER VIEW SAMPLES WIDE` photographs one.
+
+## Meeting other things
+
+`touch_of(clay,place,reach)` in `lib/touch` says how far any place is from somebody's skin, which way is out, and which part is nearest. `rounds_of` gives 70 rounded pieces that cover the same body, always in the same order, for a physics engine; `rounds_at` carries them to another pose. Neither moves anybody: that is for whoever keeps bodies and things apart.
+
 ## How it works
 
 | File | What it has |
@@ -46,6 +66,8 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 | `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench |
 | `lib/moves`, `lib/sports` | Movements through time, and the seventeen written so far |
 | `lib/gear`, `lib/matches` | What games are played with, and twelve people playing |
+| `lib/hide`, `lib/belly`, `lib/anyone` | What makes one person's skin and trunk theirs, and a whole person from a number |
+| `lib/touch` | How far a place is from a body, and the body as rounded pieces |
 | `lib/person`, `lib/scenes` | Everything put together |
 
 ## Ball sports, moving
@@ -108,7 +130,7 @@ a.looks_to(60,5,0,400);                                  // or all of it at once
 ## Rules kept
 
 - **Everybody is an adult.** Age is a type that cannot hold less than eighteen; `refused/` shows the compiler saying so.
-- **Everybody is dressed.** `enter` is the only way into a picture and it dresses the body first. Skin under clothes is taken away, not hidden.
+- **Everybody is dressed.** `enter` is the only way into a picture and it dresses the body first. Skin under clothes is taken away, not hidden. `bare` takes off a shirt and nothing else: close shorts are cut from the body itself under the loose ones, a woman always has a sports bra, and there is no setting that leaves either off. A woman's chest is never given nipples.
 - **Nobody real.** Faces are drawn by number. `Countenance.given` takes a face made elsewhere in Keel; this library has no way in for a photograph, a scan or marks from one. One like somebody real may only come through `FromLikeness` (`research/keel-image`, #1362), for an adult who agrees.
 - [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies.
 
@@ -126,7 +148,7 @@ a.looks_to(60,5,0,400);                                  // or all of it at once
 | Heads asked to go too far | Stop within a degree of the published range |
 | One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
-| Programs the compiler must refuse | 2 of 2 |
+| Programs the compiler must refuse | 4 of 4 |
 
 `programs/neck_checks`, which `check.sh` runs too, has 27 more:
 
@@ -151,13 +173,25 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Bones | Keep their length |
 | Somebody 0.6 seconds in the air | Rises 421 mm; a stone would rise 441 |
 
-266 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+`programs/body_checks` has 30 on what makes a body somebody's own:
+
+| What | Result |
+|---|---|
+| Twelve people from their numbers | The same skin and veins every time, other veins for another number, a navel each, no two skins alike |
+| 200 people | 49 show their abs, 43 the teeth of the serratus and 115 neither |
+| Two lean women, a heavy woman and a lean man without a shirt | Skin under the top and the close shorts never stands as high as the cloth does |
+| Calves trained by a quarter | Calves grow; arms and chest stay as they were |
+| The 70 rounded pieces, a man and a woman | No skin comes through them but on the hands. They stand off the middle bones of the fingers by 1.6 mm at most, the palm by about 14 mm and the trunk by up to 110 mm. Carried into a run, 2 places in a thousand come through by more than 6 mm, 12 mm at worst |
+
+313 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
 - **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
 - **The ponytail is a copy.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279).
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. The shared head has since been made to sculpt in well under half the time (a head alone, 46 seconds before and 18 after, three at once); the whole person has not been timed again. The native compiler's code is slower. Not for live display.
+- **Muscle under a shirt is not seen through it,** and loose shorts gather into too many even pleats.
+- **Hands are plain,** next to those of `research/keel-hands`.
 - **No film of a dressed person yet.** Bodies move through time and `Athlete` can carry its clothes from one moment to the next, but that has not been tried, and only single moments have been photographed.
 - **Movements are written by eye.** No player was filmed or measured, and the speeds of feet, hands and bats have not been held against published ones: a man's foot meets a football at about 14 metres a second here. A movement is forward and right-handed, with no tackling, dodging, diving, tactics or answer to where a ball really is.
 - **Missing skills**, among them: goalkeeping, wicket-keeping and fielding, pulls and cuts, backhands and volleys, digs and sets, kick-ins and ruck work, dribbling a soccer or hockey ball, pitching, and putting. The basketball dribble and bouncing a football are still poses.

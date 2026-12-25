@@ -10,12 +10,14 @@ bad=0
 make_ checks $PHOTO "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $PHOTO "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $PHOTO "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
+make_ body_checks $PHOTO "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ minding $PHOTO "$N/programs/minding.cap"
 make_ chins $PHOTO "$N/programs/chins.cap"
 make_ turns $PHOTO "$N/programs/turns.cap"
 make_ glance $PHOTO "$N/programs/glance.cap"
 make_ faces $PHOTO "$N/programs/faces.cap"
 make_ crowd $PHOTO "$N/programs/crowd.cap"
+make_ people $PHOTO "$N/programs/people.cap"
 make_ play $PHOTO "$N/programs/play.cap"
 make_ match $PHOTO "$N/programs/match.cap"
 for f in "$N"/refused/*.cap; do
