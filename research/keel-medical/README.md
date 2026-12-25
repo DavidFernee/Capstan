@@ -672,6 +672,27 @@ fact of anatomy and not of the pose. Deciding it from the moved boxes was the sa
 back had bent, the shoulder blade had dropped below the topmost joint of the chest and took two of its three turns
 while the hand, carried as part of the arm, took all three. The arm grew by three centimetres.
 
+### One door into a pose
+
+A pose is now opaque and its limbs can only be read through `limbs_at()`, which works the pelvis's tilt in and works
+out that tilt for itself rather than being handed it, because a caller that can pass the tilt can pass nought.
+
+That is not tidiness. Four separate faults in this library have been the same fault: something read the body
+directly and missed what the poser knew. The joints all sat at z=0, which was invisible until a limb swung sideways
+and the arm pivoted at the spine. The hip carried the hand, because a hand hangs below the hip. The ribs were judged
+by the height their middles hang at rather than by the vertebra they join. And the pelvis's tilt, taken up at the
+standing hip, was missed by three readers in turn. Each was found by measurement, late, and each could have been
+prevented by there being one way in.
+
+Closing the door found a fifth immediately. The muscle-carrier fetched the tilt - the limbs above it need the value -
+and then never applied it to the point, so in a tilted pose the bones turned about the standing hip and the muscles
+stayed behind. A compiler warning that the value was never used is what showed it. A test now checks that no muscle
+is further from its own bone in any pose than it is standing still, and that test fails if the pelvis is taken back
+out of the carrier.
+
+It also corrected a number this README had just reported. With the spine's landmarks carried properly by the pelvis,
+an arabesque's lower back is not held by the belly after all: the two effects nearly cancel there, as above.
+
 ### A trained dancer, and where the training actually shows
 
 Every judgement above is against an ordinary body's ranges. `trained_range()` is a second table holding what has been

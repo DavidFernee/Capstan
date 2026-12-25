@@ -31,7 +31,22 @@ export struct Back { Spine low;Spine mid;Spine neck;int tilt;int stand_; }
 export Back tall_(){return back_(straight_(),straight_(),straight_());}
 export Back back_(Spine low,Spine mid,Spine neck){return new Back{low:low,mid:mid,neck:neck,tilt:0,stand_:0};}
 export Back tilted(Back b,int tilt,int stand_){return new Back{low:b.low,mid:b.mid,neck:b.neck,tilt:tilt,stand_:stand_};}
-export struct Pose { Limbs left;Limbs right;Back back; }
+// Opaque, and its limbs readable only through limbs_at(), which works the pelvis's tilt in. Four times now a reader
+// has fetched a pose's limbs or joints straight and missed something the poser knew - the joints' own z, the hip
+// carrying the hand, the ribs carried by the chest, and the tilt taken up at the standing hip. Each was found by
+// measurement and each could have been prevented the same way, by there being one door. limbs_at() also works out
+// the tilt for itself rather than being handed it, because a caller that can pass the tilt can pass nought.
+export opaque struct Pose {
+    Limbs left;Limbs right;Back back;
+    Limbs limbs_at(int side,bool woman,GrownUp age){
+        Limbs l=self.left;if(side<0){l=self.right;}
+        int tilt=lean_of(self.back,woman,age);
+        if(tilt==0||self.back.stand_!=side){return l;}
+        return out_(limbs(l.hip+tilt,l.knee,l.ankle,l.arm,l.elbow),l.open_,l.turn_,l.wing);
+    }
+    Back back_(){return self.back;}
+    Limbs asked(int side){Limbs l=self.left;if(side<0){l=self.right;}return l;}
+}
 export Pose pose_(Limbs l,Limbs r){return new Pose{left:l,right:r,back:tall_()};}
 export Pose posed(Limbs l,Limbs r,Back b){return new Pose{left:l,right:r,back:b};}
 export Pose upright(){return pose_(still_(),still_());}
@@ -227,9 +242,10 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
     // the same angle, which tips the trunk forward and carries the working leg further behind than its hip alone
     // could. That second turn is why an arabesque is not a hip movement: measured in dancers, the pelvis supplies
     // twice what the hip does in a battement behind.
-    int tilt=lean_of(p.back,woman,age);
+    int tilt=lean_of(p.back_(),woman,age);
     for(int s=0;s<2;s+=1){
-        int side=1;Limbs l=limbs_of(p,side,tilt);if(s==1){side=-1;l=limbs_of(p,side,tilt);}
+        int side=1;if(s==1){side=-1;}
+        Limbs l=p.limbs_at(side,woman,age);
         for(int n=0;n<5;n+=1){
             int j=2-n;if(n>=3){j=7-n;}                                        // ankle, knee, hip, then elbow, shoulder
             List<int> t=turns_of(l,j,woman,age,side);
@@ -247,7 +263,7 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
     // the lower back had bent, the shoulder blade had dropped below the topmost joint of the chest and so took two of
     // its three turns while the hand, carried as part of the arm, took all three. The arm grew by three centimetres.
     for(int region=0;region<3;region+=1){
-        List<int> t=spine_turns(p.back,region,woman,age);
+        List<int> t=spine_turns(p.back_(),region,woman,age);
         if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
         int lo=back_base(a,region,tall);int hi=back_top(a,region,tall);
         for(int step=0;step<SPINE_STEPS;step+=1){
@@ -262,21 +278,13 @@ export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
     // And the pelvis last of all, which turns the whole body about the standing hip. Everything moves, the standing
     // leg included: it was given the same angle at its hip just now, so the two cancel and it comes out upright.
     if(tilt!=0){
-        Spot on_=joint_side(a,0,tall,p.back.stand_);
+        Spot on_=joint_side(a,0,tall,p.back_().stand_);
         for(int k=0;k<out_.len();k+=1){out_[k]=turned_about(out_[k],on_,0,-tilt,0);}
     }
     return out_;
 }
 // How far the pelvis is allowed to tip, of what was asked: forward is anterior and is held to one range, back to the
 // other. With no standing leg named there is nothing for the pelvis to tip on, so it does not tip.
-// One side's limbs as the body actually holds them: what the caller asked for, and on the standing side the pelvis's
-// tilt added at the hip, because that is where the tilt is taken up. Everything that poses the body goes through
-// this, so the muscles see the standing hip flexed exactly as the bones do.
-export Limbs limbs_of(Pose p,int side,int tilt){
-    Limbs l=p.left;if(side<0){l=p.right;}
-    if(tilt==0||p.back.stand_!=side){return l;}
-    return out_(limbs(l.hip+tilt,l.knee,l.ankle,l.arm,l.elbow),l.open_,l.turn_,l.wing);
-}
 export int lean_of(Back b,bool woman,GrownUp age){
     if(b.stand_==0){return 0;}
     return out_range(Movement.PelvisTilt,Movement.PelvisTuck,woman,age,b.tilt);
@@ -299,9 +307,10 @@ export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bo
     // the same angle, which tips the trunk forward and carries the working leg further behind than its hip alone
     // could. That second turn is why an arabesque is not a hip movement: measured in dancers, the pelvis supplies
     // twice what the hip does in a battement behind.
-    int tilt=lean_of(p.back,woman,age);
+    int tilt=lean_of(p.back_(),woman,age);
     for(int s=0;s<2;s+=1){
-        int side=1;Limbs l=limbs_of(p,side,tilt);if(s==1){side=-1;l=limbs_of(p,side,tilt);}
+        int side=1;if(s==1){side=-1;}
+        Limbs l=p.limbs_at(side,woman,age);
         for(int n=0;n<5;n+=1){
             int j=2-n;if(n>=3){j=7-n;}                                        // ankle, knee, hip, then elbow, shoulder
             List<int> t=turns_of(l,j,woman,age,side);
@@ -319,7 +328,7 @@ export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bo
     // Without this every muscle of the trunk measured the same length however the back was bent, so each came out
     // with no action at all and the spine looked as though nothing worked it.
     for(int region=0;region<3;region+=1){
-        List<int> t=spine_turns(p.back,region,woman,age);
+        List<int> t=spine_turns(p.back_(),region,woman,age);
         if(t[0]==0&&t[1]==0&&t[2]==0){continue;}
         int lo=back_base(a,region,tall);int hi=back_top(a,region,tall);
         for(int step=0;step<SPINE_STEPS;step+=1){
@@ -329,6 +338,16 @@ export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bo
             Solid got=turned_about(one,spot(0,cut*10,0),t[0]/SPINE_STEPS,t[1]/SPINE_STEPS,t[2]/SPINE_STEPS);
             List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
         }
+    }
+    // And the pelvis, exactly as stood() does it, or a muscle would be left standing where the bone it is fixed to
+    // no longer is. The warning that `tilt` was never used here is what found it: the value was fetched, because the
+    // limbs above need it, and then not applied to the point. Every bone in a tilted pose turns about the standing
+    // hip and every attachment on them must turn with it.
+    if(tilt!=0){
+        Spot on_=joint_side(a,0,tall,p.back_().stand_);
+        Solid one=solid(1,MUSCLE);one.egg(spot(x,y,z),spot(1,1,1),0);one.build();
+        Solid got=turned_about(one,on_,0,-tilt,0);
+        List<int> w=got.lumps;x=w[3]*10/MM;y=w[4]*10/MM;z=w[5]*10/MM;
     }
     return spot(x,y,z);
 }

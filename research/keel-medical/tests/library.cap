@@ -340,7 +340,7 @@ test "a joint takes only what it has: a knee asked for two hundred degrees bends
     Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);
     Pose far=pose_(limbs(0,2000,0,0,0),still_());
     Pose most=pose_(limbs(0,0,0,0,0),still_());
-    if(let k=usual_range(Movement.KneeBend,false,g)){most.left.knee=k;}else{assert(false);}
+    if(let k=usual_range(Movement.KneeBend,false,g)){most=pose_(limbs(0,k,0,0,0),still_());}else{assert(false);}
     List<Solid> one=stood(a,far,false,g);List<Solid> two=stood(a,most,false,g);
     int apart=0;for(int i=0;i<one.len();i+=1){List<int> p=span_(one[i]);List<int> q=span_(two[i]);for(int k=0;k<6;k+=1){apart=fx_max(apart,fx_abs(p[k]-q[k]));}}
     assert(apart<=1);
@@ -880,8 +880,8 @@ test "a walk runs round without a jump, and the two legs are half a step apart" 
     // The right leg is the left leg half a cycle on. That is what walking is, and not a thing to leave to chance.
     Pose w=walking_at(170);
     Limbs l=walking_limbs(170);Limbs r=walking_limbs(170+STEP_ONE/2);
-    assert(w.left.knee==l.knee&&w.right.knee==r.knee);
-    assert(w.left.knee!=w.right.knee);
+    assert(w.asked(1).knee==l.knee&&w.asked(-1).knee==r.knee);
+    assert(w.asked(1).knee!=w.asked(-1).knee);
     // Stance is the first three fifths of the cycle and swing the rest, as the gait literature divides it.
     assert(on_the_ground(0)&&on_the_ground(599)&&!on_the_ground(601)&&!on_the_ground(999));
 }
@@ -1616,10 +1616,16 @@ test "the spine is loaded by what it holds up, and the sign says which muscles h
     int pen=load_(a,b,"arabesque penchee",g,kg,5);
     assert(pen>fold);
     for(int i=0;i<b.len();i+=1){assert(load_(a,b,b[i].name,g,kg,5)<=pen);}
-    // An arabesque is the subtle one, and its two regions differ in sign: the arched lower back is held by the belly
-    // while the chest, tipped forward over the standing leg, is held by the back. One position, both ways at once.
-    assert(load_(a,b,"first arabesque",g,kg,5)<0);
-    assert(load_(a,b,"first arabesque",g,kg,6)>0);
+    // An arabesque is the subtle one. Two things pull against each other in it: the arch carries the trunk's weight
+    // back over the spine, and the pelvis tipping on the standing hip carries it forward again. At the lower back
+    // they very nearly cancel, so that a position which looks like hard work for the back asks it for a few
+    // newton-metres - less than standing with the arms out. Higher up, where the arch has less of the trunk above it
+    // to carry back, the forward tip wins and the chest is held by the back in the ordinary way.
+    int ar5=load_(a,b,"first arabesque",g,kg,5);
+    int ar6=load_(a,b,"first arabesque",g,kg,6);
+    assert(fx_abs(ar5)<8000);                                                  // nearly balanced at the lower back
+    assert(ar6>ar5+5000);                                                      // and plainly forward at the chest
+    assert(ar5<second);                                                        // less than standing with arms out
     // And here is the finding. Every one of them is well inside what a trunk can make, so what makes these positions
     // hard is reaching them and not holding them: the difficulty of a cambre is its range, not its load. That is the
     // opposite of the first form of Wing Chun, where every position is within reach and the work is all in the
@@ -1678,3 +1684,34 @@ test "a trained dancer's ranges open the pointe work and nothing at the hip" {
     assert(!can_do_as(a,held_hold(b,"first arabesque"),false,g,kg,true).reach);
 }
 bool nothing_for(Movement m,GrownUp g){if(let d=trained_range(m,false,g)){return d<0;}return true;}
+test "a muscle travels with the bone it is fixed to, through every way the body moves" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    // The muscles are rebuilt along their own lines of attachment whenever the body is posed, and those lines are
+    // carried by the limbs, the spine and the pelvis in turn. Miss any one of the three and the muscles stand where
+    // the bones no longer are. The pelvis was missed: the value was fetched, because the limbs above needed it, and
+    // then never applied to the point, and a warning that it was never used is what found it.
+    Limbs work=out_(limbs(-450,0,-300,0,0),0,900,0);
+    Limbs stand=out_(limbs(0,0,0,0,0),0,900,0);
+    int flat=gap_(a,posed(work,stand,tilted(tall_(),0,-1)),g);
+    int tipped_=gap_(a,posed(work,stand,tilted(tall_(),100,-1)),g);
+    int bent=gap_(a,posed(work,stand,back_(spine(-250,0,0),spine(-140,0,0),straight_())),g);
+    // However the body is held, no muscle is further from its own bone than it is when the body stands still.
+    assert(flat<60);
+    assert(tipped_<flat+25);
+    assert(bent<flat+25);
+}
+// The furthest any rebuilt muscle sits from the atlas part of the same name, in millimetres.
+int gap_(Atlas a,Pose q,GrownUp g){
+    List<Solid> ss=stood(a,q,false,g);
+    List<Pulled> ms=pulled_muscles(a,q,false,g);
+    int worst=0;
+    for(int i=0;i<ms.len();i+=1){
+        for(int b=0;b<a.many();b+=1){
+            if(a.parts[b].name!=ms[i].name){continue;}
+            List<int> bone=span_(ss[b]);List<int> mus=span_(ms[i].shape);
+            int d=fx_abs((bone[1]+bone[4])/2-(mus[1]+mus[4])/2)+fx_abs((bone[0]+bone[3])/2-(mus[0]+mus[3])/2);
+            if(d>worst){worst=d;}
+        }
+    }
+    return worst;
+}
