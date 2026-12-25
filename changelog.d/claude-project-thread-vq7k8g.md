@@ -6,3 +6,6 @@
   skirts, bustles and trains, and a gallery light set beside a museum's photograph.
 - Research prototype (`research/keel-jewels/`): a jewels library. Light is followed through every facet of a cut stone, in
   three colours; with settings, wire, enamel and pearls, and three studies after pieces of 1880 to 1903.
+- Research prototype (`research/keel-cloth/`): cloth drawn thread by thread and loop by loop close up; four more swimsuits
+  and five more bras, three of them for sport; and how each holds, walking and running, in three directions, fitted to
+  published measurements of women (`programs/support.cap`).

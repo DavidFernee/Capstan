@@ -156,7 +156,7 @@ BraSize s=bra_size(o.wearer_());              // s.label() is "12C"
 Outfit f=on_a_form(person_from(12));          // a dress form with her measurements
 ```
 
-`lib/bra.cap` cuts fourteen, to whoever is to wear them: moulded, full cup, balconette, wire-free, longline, strapless and front-closing for every day; studio, compression, high impact, zip-front and high-neck for sport; a nursing one, and one pocketed to hold a form after a mastectomy. `programs/bras.cap` draws them on dress forms and on four athletes. They are general shapes that many makers use, copied from no maker, with no name or mark. They go on over the layer that is under everything, which stays where it is.
+`lib/bra.cap` cuts nineteen, to whoever is to wear them: moulded, full cup, balconette, wire-free, longline, strapless, front-closing, soft and square-necked for every day; studio, compression, high impact, zip-front, high-neck, panelled, longline and cross-strap for sport; a nursing one, and one pocketed to hold a form after a mastectomy. `programs/bras.cap` draws them on dress forms and on four athletes. They are general shapes that many makers use, copied from no maker, with no name or mark. They go on over the layer that is under everything, which stays where it is.
 
 ![Each of the twelve on six sizes](images/bra-sizes.jpg)
 
@@ -166,7 +166,20 @@ Outfit f=on_a_form(person_from(12));          // a dress form with her measureme
 
 **Straps are in tension.** Each finds its way over the shoulder as a string would, lying on what stands out and going straight across hollows. Everyday ones have a slider and a ring; those for sport are padded and bound. The sports ones have mesh at the throat, under the cups and between the shoulder blades; a full cup, a balconette, a longline and a strapless one are seamed or boned where such things are.
 
-**Some movement is left, as in life.** A weight on a spring and a damper follows the movement of the chest. The figures for the body alone are published ones; what a bra adds is worked out from its cloth, the width and stretch of its straps, the depth of its band and its cut. The bra, what is under it and what is over it go together. `goes_by()` measures it.
+**How each one holds.** Each side is a weight on springs and dampers, moved by the chest in all three directions, for only about half of the movement is up and down. A body holds it less firmly along one slanting line than across it, and more firmly the larger it is. What a bra adds is worked out from its cloth, the width and stretch of its straps, the depth of its band and its cut, and it only holds up; nothing is taken to push sideways. `goes_in(a_side(grams,holds),RUNNING)` measures it, and `programs/support.cap` prints it for every bra and swimsuit, in three sizes, walking and running. The bra, what is under it and what is over it go together; `programs/film.cap` has three women at an easy run on the spot, moved by the same sums.
+
+From end to end, ahead by outwards by up, in millimetres:
+
+| Women, running | Measured | Here |
+|---|---|---|
+| D cup, nothing (9 km/h, ten women) | 41 by 50 by 60 | 41 by 51 by 62 |
+| D cup, everyday bra | 34 by 36 by 34 | 34 by 40 by 33 |
+| D cup, sports bra | 24 by 26 by 18 | 23 by 26 by 18 |
+| A to C cups, nothing (10 km/h, fifteen women) | 32 by 45 by 58 | 35 by 43 by 55 |
+| 32F to 36E, nothing (10 km/h, twenty-four women) | 60 by 77 by 85 | 55 by 68 by 90 |
+| D cup, nothing, walking: all three together | 42, give or take 10 | 34 |
+
+**The first five rows were fitted to and are no test of it; only the last was not.** The spring that the fit gave for a body alone is 268 N/m, where Cai and others measured 245. The weights of the three groups (250, 450 and 850 g a side) and the way the chest moves are ours, for the studies give bra sizes only. No garment here has been worn or measured. It is a figure for clothes and sport, not a medical one.
 
 **The bodies under all this were put right as well,** in `lib/people/anatomy` of #1219: the upper back was a ledge five centimetres deep and is now an even slope from the nape over the shoulder blades, the chest slopes down from the collarbone, and the hip runs into the thigh. `tests/test_anatomy.py` still passes on three hundred bodies.
 
@@ -178,11 +191,11 @@ Outfit f=on_a_form(person_from(12));          // a dress form with her measureme
 
 ## For swimming
 
-![Twelve swimsuits](images/swimwear.jpg)
+![Swimsuits](images/swimwear.jpg)
 
-`lib/swim.cap` has twelve, from a triangle tied at the hips to a racing suit, with one pocketed for a form and one to go over a bump: `o.wear(swimsuit(ONE_PIECE,ribbed_swim()))`. The front runs down and right under in one piece, lined and flat, 67 mm wide or more between the legs. The leg is one curve from the hip, down the fold of the groin and up over the seat. The only seam across is underneath, towards the back. They are shown on shop forms (`on_a_long_form`). On people they go on over the layer that is under everything, which stays: that is Keel's rule, not a style.
+`lib/swim.cap` has sixteen, from a triangle tied at the hips to a racing suit and a zipped one for surfing, with one pocketed for a form and one to go over a bump: `o.wear(swimsuit(ONE_PIECE,ribbed_swim()))`. The front runs down and right under in one piece, lined and flat, 67 mm wide or more between the legs. The leg is one curve from the hip, down the fold of the groin and up over the seat. The only seam across is underneath, towards the back. They are shown on shop forms (`on_a_long_form`). On people they go on over the layer that is under everything, which stays: that is Keel's rule, not a style.
 
-**The cloths** (`lib/fabric`): swim knit, ribbed, crinkle, honeycomb, marl and fluted, and five prints drawn here (`printed(f,OF_LEAVES,...)`). Elastane cloth has a soft shine that runs across the stitches, pales a little where it is stretched, and shows long shallow lines the way it is pulled.
+**The cloths** (`lib/fabric`): swim knit, ribbed, crinkle, honeycomb, marl and fluted, and five prints drawn here (`printed(f,OF_LEAVES,...)`). Close to, plain knits show their columns of loops and swim knit its finer warp knitting; edges are turned over elastic and sewn with two rows of stitches, side panels are seamed, and zips have teeth. Elastane cloth has a soft shine that runs across the stitches, pales a little where it is stretched, and shows long shallow lines the way it is pulled.
 
 ![New, wet, drying and worn out](images/swim-conditions.jpg)
 
@@ -255,7 +268,7 @@ Clothes are smoothed down as they are put on, so nothing sticks until they are s
 
 ![Fourteen cloths in one colour](images/cloths.jpg)
 
-`programs/swatches.cap` shows every cloth in one colour over one stand, so that only the cloth tells one from another. An edge has the cloth's real thickness, twice over at a hem, and stitches sink deeper into thicker cloth. Linen, duck and denim have thick and thin places along their threads, felted wool is cloudy, velvet is dark looked straight into and bright along its sides, and light comes through thin cloth.
+`programs/swatches.cap` shows every cloth in one colour over one stand, so that only the cloth tells one from another. An edge has the cloth's real thickness, twice over at a hem, and stitches sink deeper into thicker cloth. Close to, every woven cloth is drawn thread by thread: over and under as its weave has it, plain, twill or satin, each thread wandering a little, twisted, thick and thin, with loose fibres standing off it (`programs/fabric_near.cap` and `programs/cloth_near.cap`). Linen, duck and denim have thick and thin places along their threads, felted wool is cloudy, velvet is dark looked straight into and bright along its sides, and light comes through thin cloth.
 
 Sources:
 
@@ -295,10 +308,11 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Twelve riders mounting | The ball of each foot within 12 mm of its iron; their legs go round the horse, at most 1 mm further in than flesh gives (22 mm at the thigh, 10 at the shin, 6 at the boot) at any of 32,664 moments; no joint moves more than 66 mm in a hundredth of a second |
 | 1,493 legs thrown at a horse and saddle | 1,492 pushed out, 1 reported as stuck; none left inside unreported |
 | Shirts, jumpers, tunics, tees and dresses on eight women, dry, and soaked in a gale | The front never goes in between the breasts: it stands out by 3 mm or more on the average. A loose coat has folds of up to 6 mm |
-| Fourteen bras on fourteen women | No cloth inside anybody; straps and a size on each |
-| Twelve swimsuits and seven briefs on nineteen women, slight to very full | None of 310,757 places inside anybody by more than about a millimetre; front meets back in one seam underneath, without a break; at least 67 mm wide between the legs; the layer beneath is whole |
-| A suit out of the sea | Holds 101 ml; 22 after eight minutes of sun and breeze, 1 after half an hour more |
-| Running at 10 km/h: how much less moves than with nothing | Everyday 34 to 50 percent; for the gym 62; for running 70 and 71. Stretchier or narrower straps, softer cloth and a shallower band each hold less |
+| Nineteen bras on nineteen women | None of 107,455 places inside whoever wears it; straps and a size on each |
+| Sixteen swimsuits and seven briefs on twenty-three women, slight to very full | None of 384,011 places inside anybody by more than about a millimetre; front meets back in one seam underneath, without a break; at least 66 mm wide between the legs; the layer beneath is whole |
+| A suit out of the sea | Holds 99 ml; 22 after eight minutes of sun and breeze, 1 after half an hour more |
+| The movement of five measured groups of women at a run, fitted; and walking, not fitted | Within 12 parts in a hundred of each published figure; 34 mm against 42, give or take 10 |
+| Running, D cup: how much less moves up and down than with nothing | Everyday 35 to 49 percent (measured, one bra: 43); for the studio 48; for sport 55 to 62 (measured: 56 in one study, 70 in another). Stretchier or narrower straps, softer cloth and a shallower band each hold less |
 | 1,932 women and bras: every size in the grid, heights, ages, shapes, uneven, after surgery, with child | Bands 8 to 42 and cups AA to M; none out of order. 14 flagged, all of them one case: the largest bust (cup M) on the slightest body, where a few places come inside and one row of cloth is pulled apart |
 
 81 checks in all. Tolerances were chosen here, not taken from a standard.
@@ -323,7 +337,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 - **Only cloth gets dirty.** Faces, hands, hats, boots and leggings stay clean.
 - **Briefs and the lower half of swimwear:** on some women a faint line shows across the front at hip level, and the short has small puckers at the leg. They are cut standing: how they ride up in a stride is not worked out.
 - **Swimwear:** water, stretch, thickness and weight of the swim cloths are usual ones, not measured; fading is judged by eye; crinkle does not flatten when wet; a print breaks at the join down the back of an upper part.
-- **Bras:** how much a cloth shares in holding is one number set by hand, so that the kinds fall in the range that published measurements give; nobody has worn these. Movement is up and down only. A sports bra does not press the figure flatter, as a real one does. The cup on the label is worked out from what the bust itself adds, because #1219's ribs widen more towards the shoulders than a size chart expects.
+- **Bras:** how much a cloth shares in holding is one number set by hand, so that the kinds fall in the range that published measurements give; nobody has worn these. Three directions of movement are worked out, but each side is one weight that keeps its shape, and a bra is taken only to hold up. A sports bra does not press the figure flatter, as a real one does. The cup on the label is worked out from what the bust itself adds, because #1219's ribs widen more towards the shoulders than a size chart expects.
 - **Mounting:** hands close on what they hold by the clock, not by touch, and the horse does not feel the weight. The drill has the right hand on the rear arch before he springs; here it gets there on the way up, because with the iron so high his arm is not long enough.
 - **Not photorealistic.** Hands are stiff, hair looks cut in locks from close to, and seams, darts and zips are drawn on, not sewn.
 - Everybody walks in place. Everybody looks straight ahead, and faces do not yet show feeling.
@@ -336,6 +350,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 ## Sources
 
 - S. Haake and J. Scurr, *A dynamic model of the breast during exercise* (Sports Engineering, 2010), and Y. Cai and others, *A piecewise mass-spring-damper model of the human breast* (J. Biomechanics, 2018): the spring and damper. Abstracts only.
+- A. Milligan, C. Mills and J. Scurr (ISBS): ten women of a D cup, running 5 km with nothing, an everyday bra and a sports bra, https://ojs.ub.uni-konstanz.de/cpa/article/view/5917/5400. A. Milligan and J. Scurr (ISBS, 2015): twenty-four women of 32F to 36E, https://ojs.ub.uni-konstanz.de/cpa/article/view/6486/5853. X. Chen and others, *Fibres & Textiles in Eastern Europe* 29 (2021), no. 2, https://doi.org/10.5604/01.3001.0014.6088: fifteen of A to C cups. J. Scurr, J. White and W. Hedger, *J. Sports Sciences* (2011), https://doi.org/10.1080/02640414.2010.521944: walking to running, D cup. The movement that the springs are fitted to and compared with.
 - M. Norris and others (2020), accepted manuscript at the University of Portsmouth: how much 98 sports bras take off, and what in their making does it. J. Zhou and others, *Identifying effective design features of commercial sports bras* (2013): neckline, strap width and side depth. An excerpt and an abstract.
 - *The Impact of Chlorinated Water and Sun Exposure on the Durability and Performance of Swimwear Materials* (PMC11548456, 2024) and *Seawater and Sunlight as Critical Ageing Factors Affecting the Mechanical Performance of Knitted Swimwear Fabrics* (PMC12692783, 2025): strength and thickness of nine swim fabrics after 200 and 300 hours. Read through a tool that summarises a page.
 - Triumph's and Bonds's Australian size charts: bands and cups.
