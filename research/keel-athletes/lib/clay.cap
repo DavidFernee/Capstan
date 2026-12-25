@@ -71,9 +71,11 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
             int me=blocks*512;where[(bz*ny+by)*nx+bx]=me;blocks+=1;for(int i=0;i<512;i+=1){ids.push(-1);}
             for(int k=0;k<8;k+=1){for(int j=0;j<8;j+=1){for(int i=0;i<8;i+=1){int c=(k*9+j)*9+i;int sx=0;int sy=0;int sz=0;int n=0;
                 for(int e=0;e<12;e+=1){int a=0;int s=0;int ex=0;int ey=0;int ez=0;int u=e&1;int w=(e>>1)&1;int axis=e>>2;if(axis==0){ey=u;ez=w;s=1;}else if(axis==1){ex=u;ez=w;s=9;}else{ex=u;ey=w;s=81;}a=c+ex+ey*9+ez*81;int p=v[a];int q=v[a+s];if((p<0)==(q<0)){continue;}int t=p*1024/(p-q);sx+=ex*1024;sy+=ey*1024;sz+=ez*1024;if(axis==0){sx+=t;}else if(axis==1){sy+=t;}else{sz+=t;}n+=1;}
-                if(n==0){continue;}int x=x0+i*cell+sx*cell/(n*1024);int y=y0+j*cell+sy*cell/(n*1024);int z=z0+k*cell+sz*cell/(n*1024);int step=m_max(cell/3,8);int gx=0;int gy=0;int gz=0;
-                for(int r=0;r<2;r+=1){int d=self.look(x,y,z)-above;gx=self.look(x+step,y,z)-self.look(x-step,y,z);gy=self.look(x,y+step,z)-self.look(x,y-step,z);gz=self.look(x,y,z+step)-self.look(x,y,z-step);int l=m_max(whole_root_(gx*gx+gy*gy+gz*gz),1);int go=m_clamp(d/FINE_,-cell,cell);x-=gx*go/l;y-=gy*go/l;z-=gz*go/l;}
-                int l=m_max(whole_root_(gx*gx+gy*gy+gz*gz),1);self.look(x,y,z);
+                if(n==0){continue;}int x=x0+i*cell+sx*cell/(n*1024);int y=y0+j*cell+sy*cell/(n*1024);int z=z0+k*cell+sz*cell/(n*1024);int step=m_max(cell/5,5);int gx=0;int gy=0;int gz=0;int l=1;
+                // The slope, from four places about it, the corners of a tetrahedron; their mean is how far off it is. Once to go to the skin, a look to be sure, and once more there.
+                for(int r=0;r<2;r+=1){int d1=self.look(x+step,y+step,z+step);int d2=self.look(x+step,y-step,z-step);int d3=self.look(x-step,y+step,z-step);int d4=self.look(x-step,y-step,z+step);gx=d1+d2-d3-d4;gy=d1-d2+d3-d4;gz=d1-d2-d3+d4;l=m_max(whole_root_(gx*gx+gy*gy+gz*gz),1);if(r>0){break;}
+                    int go=m_clamp(((d1+d2+d3+d4)/4-above)/FINE_,-cell,cell);x-=gx*go/l;y-=gy*go/l;z-=gz*go/l;go=m_clamp((self.look(x,y,z)-above)/FINE_,-cell,cell);x-=gx*go/l;y-=gy*go/l;z-=gz*go/l;}
+                self.look(x,y,z);
                 ids[me+(k*8+j)*8+i]=pos.len()/3;pos.push(x);pos.push(y);pos.push(z);nor.push(gx*16384/l);nor.push(gy*16384/l);nor.push(gz*16384/l);f.grain.push(x);f.grain.push(y);f.grain.push(z);near.push(self.near);
                 // Which of this cell's three near edges the skin crosses, kept for the faces.
                 int bits=0;bool s0=v[c]<0;if(s0!=(v[c+1]<0)){bits+=1;}if(s0!=(v[c+9]<0)){bits+=2;}if(s0!=(v[c+81]<0)){bits+=4;}if(s0){bits+=8;}self.edge.push(pos.len()/3-1);self.edge.push(bits);self.edge.push(bx*8+i);self.edge.push(by*8+j);self.edge.push(bz*8+k);}}}
