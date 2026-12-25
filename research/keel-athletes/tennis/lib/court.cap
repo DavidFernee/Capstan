@@ -1,0 +1,20 @@
+// Keel tennis: court. The lines and the net, from Rule 1 of the ITF Rules of Tennis 2026, and whether a ball is in.
+//
+// Millimetres. The middle of the net on the ground is 0, z runs from one end to the other, y is up, and +x is the left of whoever faces +z. A line
+// belongs to the court it bounds, so a ball that touches one is in: `inside` allows for the line and for how wide a ball's print is.
+export const int COURT_LONG=23770;export const int SINGLES_WIDE=8230;export const int DOUBLES_WIDE=10970;export const int SERVICE_LINE=6400;
+export const int NET_MIDDLE=914;export const int NET_POST=1070;export const int POST_OUT=914;                    // the posts stand 0.914 m outside the court they are for
+export const int LINE_WIDE=50;export const int BASELINE_WIDE=100;export const int CENTRE_MARK=100;               // lines may be 25 to 50 mm, a baseline up to 100
+export const int RUN_BACK=6400;export const int RUN_SIDE=3660;                                                   // the least the ITF recommends for international play: 21 and 12 feet
+export const int BALL_ACROSS=66;const int PRINT_HALF=15;                                                         // the print is supposed: about 30 mm across at a landing of ordinary speed
+// The top of the net at x: held down to 914 in the middle by the strap, and near enough straight from there to a post (with singles sticks, 914 outside the singles line).
+export int net_top(int x){int far=SINGLES_WIDE/2+POST_OUT;return NET_MIDDLE+(NET_POST-NET_MIDDLE)*m_min(m_abs(x),far)/far;}
+// Landing at x, z: end is 1 for the far side (z over 0) and -1 for the near.
+export bool in_singles(int x,int z,int end){int d=z*end;return d>0&&d<=COURT_LONG/2+PRINT_HALF&&m_abs(x)<=SINGLES_WIDE/2+PRINT_HALF;}
+export bool in_doubles(int x,int z,int end){int d=z*end;return d>0&&d<=COURT_LONG/2+PRINT_HALF&&m_abs(x)<=DOUBLES_WIDE/2+PRINT_HALF;}
+// The service court on the receiver's own right (deuce) or left. A receiver at the far end faces -z, so their right is +x.
+export bool in_service(int x,int z,int end,bool deuce){int d=z*end;int side=x*end;if(!deuce){side=-side;}return d>0&&d<=SERVICE_LINE+PRINT_HALF&&side>= -LINE_WIDE/2-PRINT_HALF&&side<=SINGLES_WIDE/2+PRINT_HALF;}
+// Is a place on the ground painted? One of the lines of a court marked for singles and doubles.
+export bool on_line(int x,int z){int a=m_abs(x);int d=m_abs(z);int half=COURT_LONG/2;if(d>half){return false;}if(a>DOUBLES_WIDE/2){return false;}
+    if(a>DOUBLES_WIDE/2-LINE_WIDE){return true;}if(a<=SINGLES_WIDE/2&&a>SINGLES_WIDE/2-LINE_WIDE){return true;}if(d>half-BASELINE_WIDE){return true;}
+    if(a<=SINGLES_WIDE/2&&d<=SERVICE_LINE&&d>SERVICE_LINE-LINE_WIDE){return true;}if(a<=LINE_WIDE/2&&(d<=SERVICE_LINE||d>half-BASELINE_WIDE-CENTRE_MARK)){return true;}return false;}
