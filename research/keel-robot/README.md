@@ -2,7 +2,7 @@
 
 **Status:** first research prototype, built on Keel physics stage 3 (from #1237, now carried by #1333). **Simulation only.** It connects to no real robot and must not be used with one. Every size, weight and limit is assumed; none comes from a standard, a data sheet or a measurement.
 
-Two robot hands that play bars 1 and 2 of Chopin's op. 10 no. 1 as he wrote them, the left holding its octave while the right travels, from the same notes and fingering as #1312's animated hands. Each has a wrist that rolls, bends and turns, a palm, four fingers and a thumb that comes round to meet any of them, and that passes under them in a scale. They also plan every one of the 134 scale fingerings in C. P. E. Bach's *Versuch* of 1753, black keys included, and 280 of its other 295: chords, thirds, held notes and broken chords. All Capstan, in Keel's own physics engine.
+Two robot hands that play bars 1 and 2 of Chopin's op. 10 no. 1 as he wrote them, the left holding its octave while the right travels, from the same notes and fingering as #1312's animated hands. Each has a wrist that rolls, bends and turns, a palm, four fingers and a thumb that comes round to meet any of them, and that passes under them in a scale. They also plan every one of the 134 scale fingerings in C. P. E. Bach's *Versuch* of 1753, black keys included, and 279 of its other 295: chords, thirds, held notes and broken chords. All Capstan, in Keel's own physics engine.
 
 ![The right hand in Bach's G major, its thumb passing under the forefinger](images/playing.png)
 
@@ -27,6 +27,10 @@ Two things had to change for it. The hand stands 1 cm higher, because the thumb 
 
 A finger with nothing to do moves out of the way of one that reaches, and the hand slides further in when a finger would otherwise be nearly straight, because a straight finger lands too hard. A finger that is wanted again at once lets go of its key in time, and does not set off before it has.
 
+### Changing fingers on a key that stays down
+
+The new finger comes down on the same key behind the first, or in front of it if it is the thumb, and only then does the first let go. The hand sets off for a place where both can reach as soon as every other finger is up. The animated hands (#1312) found that the new finger should be early and make no sound; here it lands about halfway through its own time instead, because it often has another key to leave first.
+
 ## Safety is part of the types
 
 The aim is that an unsafe program cannot be written, not that it is caught. These are refused by the compiler, and `refused/` holds a program for each:
@@ -47,8 +51,8 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 - **It now spans a ninth, not a tenth.** The hand could go lower again for wide chords, but nothing does that yet.
 - Scales are played at two notes a second. At four hundred milliseconds a note and faster, plans have been refused.
 - Where finger 3 goes over 4, the first note is let go before the second is down.
-- **Fifteen of Bach's 295 other fingerings are refused** at half a second a sixteenth: in ten two fingers would touch, in four a joint would leave its range, and in one the thumb would have to change speed at 110 percent of its limit. They are rows 28, 71, 76, 77, 78, 80, 207, 208, 249 to 253, 278 and 293 of `bach_passages()`.
-- **Fingers do not yet change on a held key.** Where Bach has one finger take a key over from another, the first keeps it.
+- **Sixteen of Bach's 295 other fingerings are refused** at half a second a sixteenth: in eleven two fingers would touch, in four a joint would leave its range, and in one the thumb would have to change speed at 110 percent of its limit. They are rows 28, 71, 76, 77, 78, 80, 207, 208, 249 to 253, 275, 276 and 293 of `bach_passages()`.
+- **Nothing can take a held key from the little finger:** not the forefinger (row 275) nor the thumb (row 276). The fingers between are in the way. The planner refuses, and does not let the key up.
 - A note repeated by the same finger is let go in between.
 - Whoever builds the simulated world can still reach the motors through it; on a robot that is the kernel's to prevent.
 - Handing the operator's key to the driving program is still possible.
@@ -56,19 +60,19 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 ## Checked
 
-`research/keel-robot/check.sh`, after `make native`, about ten to fifteen minutes on four cores:
+`research/keel-robot/check.sh`, after `make native`, about fifteen minutes on four cores:
 
 | What | Result |
 |---|---|
 | C major, two octaves up and down, both hands, two notes a second, the thumb passing under | 58 of 58 notes, no others, none more than 9 ms out, every one held until the next is down. Hardest press 6.4 N of the 8 allowed |
 | Bach's G major with its F sharps, right hand going up | 15 of 15 notes, 14 held until the next is down. Hardest press 4.5 N |
 | The same in the left hand, going down | 14 of 14 notes, 12 held until the next is down. Hardest press 6.1 N |
-| All 134 of Bach's scale fingerings, planned but not played, at two notes a second | All can be done. 181 of 1,364 notes let go before the next is down, most of them where finger 3 goes over 4 |
+| All 134 of Bach's scale fingerings, planned but not played, at two notes a second | All can be done. 188 of 1,364 notes let go before the next is down, most of them where finger 3 goes over 4 |
 | His two whole pieces, for each hand, planned but not played | All four can be done: 5 of 78 notes let go early in either hand in G major, and 25 (right) and 26 (left) of 135 in D minor |
 | His thirds (figure XLII, row 20 of the table), right hand | 12 of 12 notes, no others, none more than 4 ms out |
 | His chords of three and four notes (row 241), right hand | 14 of 14 notes, no others, none more than 4 ms out |
-| A passage of held notes (row 277), right hand | 7 of 7 notes, no others, none more than 8 ms out |
-| All 295 of his chords, thirds, held notes and broken chords, planned but not played, at half a second a sixteenth | 280 can be done. 479 of 1,651 notes let go early. `check.sh` plans one in twelve of them |
+| Held notes (figure LXI, rows 277 and 278), finger 3 taking a held E flat from the thumb, each hand | 7 of 7 notes in each, no others, none more than 16 ms out. The key stays at least 9.5 mm down while the fingers change (it would sound again from 6) |
+| All 295 of his chords, thirds, held notes and broken chords, planned but not played, at half a second a sixteenth | 279 can be done. 477 of 1,640 notes let go early. `check.sh` plans one in twelve of them |
 | Both hands as Chopin wrote them, bars 1 and 2 at 44 beats a minute | 32 of 32 notes, no others, none more than 4 ms out |
 | How wide a hand can hold two keys | 184 mm between fingertips, a ninth (an octave is 161 mm). It was 207 mm, a tenth, before the hand was raised 1 cm for the thumb to pass under |
 | The thumb round to each of the four fingertips | Meets all four, stopping 1 mm short as asked |

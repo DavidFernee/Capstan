@@ -45,15 +45,16 @@ export opaque struct HandPlan { List<Contact> l;List<int> until;List<int> reach;
     bool finger(int f,int t,int room,Goal g){HandShape s=g.shapes[f/FINGERS];int n=f%FINGERS;int o_=rail_of(f/FINGERS);
         int z=waits_at(f,g.q[o_+SLIDE_IN]);int home=straight(s,n,z);int off=0;int higher=0;if(n>0){Way w=self.ways[f/FINGERS];higher=eased_path(w,HIGHER,t);off=eased_path(w,SIDES+n,t);}off+=room;int aside=0;int stands=stands_over(n,z);int high=mm(OVER)+higher+stands;bool pressing=false;int mn=0;bool down_=false;int pressed_from=0;int on_key=0;int was_up=-LETS_GO;
         for(int i=0;i<self.l.len();i+=1){Contact c=self.l[i];if(finger_for(c,self.ways.len())!=f){continue;}
-            int above=self.comes[i];int rises=self.rises[i]*self.going[i]/100;int down=way_down(c,above,self.crossed[i]||c.y>0)*(200+self.coming[i])/300;if(t>=self.until[i]*1024){above=self.leaves_at[i];}int start=c.at-down*72/100;int up=self.until[i];int wide=f_to(f_abs(self.reach[i]),1000)*WIDENS;int deeper=f_abs(c.z-waits_in(f))/10*DEEPENS;int crosses=(CROSSES+wide+deeper)*self.coming[i]/100;if(self.crossed[i]){int lead=lead_at(self.ways[f/FINGERS],c.at);crosses=f_most(f_least(crosses*comes_for(self.ways[f/FINGERS].way[lead]%WAYS)/100,start-self.ways[f/FINGERS].when[f_most(lead-1,0)]),40);}if(!self.crossed[i]){crosses=f_most(f_least(crosses,start-was_up-LIFTS),40);}was_up=up;          // not before it has let go of what it did last
+            int above=self.comes[i];int rises=self.rises[i]*self.going[i]/100;int down=way_down(c,above,self.crossed[i]||c.y>0)*(200+self.coming[i])/300;if(t>=self.until[i]*1024){above=self.leaves_at[i];}int start=c.at-down*72/100;int up=self.until[i];int wide=f_to(f_abs(self.reach[i]),1000)*WIDENS;int deeper=f_abs(c.z-waits_in(f))/10*DEEPENS;int crosses=(CROSSES+wide+deeper)*self.coming[i]/100;if(self.crossed[i]){int lead=lead_at(self.ways[f/FINGERS],c.at);crosses=f_most(f_least(crosses*comes_for(self.ways[f/FINGERS].way[lead]%WAYS)/100,f_least(start-self.ways[f/FINGERS].when[f_most(lead-1,0)],start-was_up-LIFTS)),40);}if(!self.crossed[i]){crosses=f_most(f_least(crosses,start-was_up-LIFTS),40);}was_up=up;          // not before it has let go of what it did last
             int leaves=f_to(f_abs(self.leaves[i]),1000)*WIDENS;int lifts=LIFTS;int slower=leaves/2;if(self.leaves_at[i]<OVER){leaves+=LETS;slower=0;lifts=self.rises[i]*3/4;}
             // From a white key to over the black ones it must be up before it goes in.
-            int later=0;if(c.y==0&&n>0){later=f_mul(rises*ABOVE_FIRST/100,f_div(stands_over(n,waits_at(f,eased_path(self.ways[f/FINGERS],INWARD,(up+150)*1024))),mm(STANDS_UP)));}int from=(start-crosses)*1024;
+            int later=0;if(c.y==0&&n>0){later=f_mul(rises*ABOVE_FIRST/100,f_div(stands_over(n,waits_at(f,eased_path(self.ways[f/FINGERS],INWARD,(up+150)*1024))),mm(STANDS_UP)));}int side=0;if(c.y==0&&n>0&&c.z>BESIDE_BLACK){side=rises*ABOVE_FIRST/100;later=f_most(later,side);}was_up=up+later;          // nor go to one side, when it was close in front of them
+            int from=(start-crosses)*1024;
             if(t<from){break;}if(t>=(up+lifts+later+rises+(leaves+CROSSES+leaves+deeper)*self.going[i]/100)*1024){continue;}
             int over=eased_f(t-from,crosses*1024);int low=0;int flat=over;int along=-1;          // how far it has gone across to the place, down on it, and to its height for going across
             if(above<OVER){flat=eased_f(t-from,crosses*512);over=eased_f(t-from-crosses*256,crosses*768);}          // to pass under it goes low first
             if(t>=start*1024){low=eased_f(t-start*1024,down*1024);}
-            if(t>=up*1024){low=f_mul(low,F_ONE-eased_f(t-up*1024,(rises+slower)*1024));int lets=(LETS+leaves+deeper)*self.going[i]*1024/100;over=F_ONE-eased_f(t-(up+lifts)*1024,lets);flat=over;along=F_ONE-eased_f(t-(up+lifts+later)*1024,lets);if(above<OVER){Way w=self.ways[f/FINGERS];lets=lets*comes_for(w.way[lead_at(w,up)]%WAYS)/100;over=F_ONE-eased_f(t-(up+lifts)*1024,lets*3/4);flat=F_ONE-eased_f(t-(up+lifts)*1024-lets/2,lets/2);}}
+            if(t>=up*1024){low=f_mul(low,F_ONE-eased_f(t-up*1024,(rises+slower)*1024));int lets=(LETS+leaves+deeper)*self.going[i]*1024/100;over=F_ONE-eased_f(t-(up+lifts+side)*1024,lets);flat=over;along=F_ONE-eased_f(t-(up+lifts+later)*1024,lets);if(above<OVER){Way w=self.ways[f/FINGERS];lets=lets*comes_for(w.way[lead_at(w,up)]%WAYS)/100;over=F_ONE-eased_f(t-(up+lifts)*1024,lets*3/4);flat=F_ONE-eased_f(t-(up+lifts)*1024-lets/2,lets/2);}}
             else if(low>F_ONE/2){pressing=true;mn=c.press;down_=low==F_ONE;pressed_from=eased_path(self.ways[f/FINGERS],INWARD,c.at*1024);}
             on_key=f_most(on_key,low);
             // Told a place while the hand slides or the thumb turns over, it is told one a little below the key, or it would only hold the key's spring down.
@@ -89,22 +90,24 @@ export opaque struct HandPlan { List<Contact> l;List<int> until;List<int> reach;
             was[j]=q;}
         if(why.len()>0){bad.ms=ms;return bad;}}
     return bad;}
+    // How soon a finger may let go: not before the one that takes its key over is down.
+    int least_until(int i){if(i+1<self.l.len()&&shares_(self.l,i+1)){return self.l[i+1].at+JOINED;}return self.l[i].at+LEAST_HELD;}
     // Puts right what it can of a fault. False if there is nothing left to try.
     bool eases(Fault bad){int hands=self.ways.len();int ms=bad.ms;
         // On the way into a crossing or out of one, the other ways of doing that.
         Way w=self.ways[bad.hand];int k=lead_at(w,ms);if((bad.b>=0||w.way[k]>0)&&(w.over[k]>0||(k>0&&w.over[k-1]>0))&&w.way[k]<WAYS){w.way[k]=w.way[k]+1;if(w.way[k]<WAYS){return true;}}
         if(bad.a<0){return false;}
         // A finger that is down, or has just come up, when it is in the way, comes up sooner.
-        int late=-1;int next=-1;int last=-1;for(int i=0;i<self.l.len();i+=1){int f=finger_for(self.l[i],hands);if(f==bad.a||f==bad.b){if(self.l[i].at<=ms){if(ms<self.until[i]+LETS_GO&&(bad.b>=0||(ms<self.until[i]&&ms>self.l[i].at+LEAST_HELD))&&(late<0||(self.until[late]<=self.l[late].at+LEAST_HELD+SOONER)||self.l[i].at<self.l[late].at)){late=i;}last=i;}else if(next<0&&f==bad.a){next=i;}}}
-        if(late>=0&&ms<self.until[late]+LETS_GO){int until=f_least(self.until[late],ms)-SOONER;if(until>=self.l[late].at+LEAST_HELD){self.until[late]=until;return true;}if(bad.b<0){return false;}}
+        int late=-1;int next=-1;int last=-1;for(int i=0;i<self.l.len();i+=1){int f=finger_for(self.l[i],hands);if(f==bad.a||f==bad.b){if(self.l[i].at<=ms){if(ms<self.until[i]+LETS_GO&&(bad.b>=0||(ms<self.until[i]&&ms>self.least_until(i)))&&(late<0||(self.until[late]<=self.least_until(late)+SOONER)||self.l[i].at<self.l[late].at)){late=i;}last=i;}else if(next<0&&f==bad.a){next=i;}}}
+        if(late>=0&&ms<self.until[late]+LETS_GO){int until=f_least(self.until[late],ms)-SOONER;if(until>=self.least_until(late)){self.until[late]=until;return true;}if(bad.b<0){return false;}}
         // Or it is squeezed between that one and another on the far side of it, which is still down.
         if(bad.b>=0){int also=-1;int other=bad.b;int one=bad.a;for(int i=0;i<self.l.len();i+=1){int f=finger_for(self.l[i],hands);if(f/FINGERS!=bad.hand||(f!=one-1&&f!=other+1)||self.l[i].at>ms-LEAST_HELD||ms>=self.until[i]+LETS_GO){continue;}if(also<0||self.l[i].at<self.l[also].at){also=i;}}
-            if(also<0){return false;}int until=f_least(self.until[also],ms)-SOONER;if(until<self.l[also].at+LEAST_HELD){return false;}self.until[also]=until;return true;}
+            if(also<0){return false;}int until=f_least(self.until[also],ms)-SOONER;if(until<self.least_until(also)){return false;}self.until[also]=until;return true;}
         // One that has to be too quick takes longer over going to its place, or from it, whichever is nearer.
         if(next>=0&&(last<0||self.l[next].at-ms<ms-self.until[last])){self.coming[next]=self.coming[next]*5/4;return self.coming[next]<=MOST_EASED;}
-        if(last<0){return false;}if(ms<=self.l[last].at+LEAST_HELD){self.coming[last]=self.coming[last]*5/4;return self.coming[last]<=MOST_EASED;}
+        if(last<0){return false;}if(ms<=self.least_until(last)){self.coming[last]=self.coming[last]*5/4;return self.coming[last]<=MOST_EASED;}
         self.going[last]=self.going[last]*5/4;if(self.going[last]<=MOST_EASED){return true;}
-        self.going[last]=100;self.until[last]=self.until[last]-SOONER;return self.until[last]>=self.l[last].at+LEAST_HELD;}
+        self.going[last]=100;self.until[last]=self.until[last]-SOONER;return self.until[last]>=self.least_until(last);}
 }
 export struct Fault { int ms;int hand;int a;int b; }      // when, by which hand, and which finger, or which two
 const int TRIES=600;const int LOOKS_BACK=1500;const int SOONER=20;const int LEAST_HELD=80;const int LETS_GO=300;const int MOST_EASED=300;      // how often to try; and ms, and hundredths
@@ -117,7 +120,7 @@ export int waits_in(int f){if(f%FINGERS==0){return THUMB_IN;}return IN_FROM_FRON
 int waits_at(int f,int slid){int z=mm(waits_in(f))+slid;if(f%FINGERS==0){int e=mm(STAYS_SHORT)-z;return mm(STAYS_SHORT)-(f_length(e,mm(50),0)+e)/2;}return z;}
 // How much higher it waits there, to be over the black keys as it was over the white.
 int stands_over(int f,int z){if(f%FINGERS==0){return 0;}return f_mul(mm(STANDS_UP),eased_f(z-mm(IN_FROM_FRONT),mm(200)));}
-const int SINKS=3;const int LEANS=60;const int STAYS_SHORT=430;const int STANDS_UP=120;
+const int BESIDE_BLACK=400;const int SINKS=3;const int LEANS=60;const int STAYS_SHORT=430;const int STANDS_UP=120;
 // How far in the hand goes for the contacts from one to another: as little as it can from where it was, if none is then so far off that its
 // finger would be nearly straight, or so near that it would be folded up.
 int goes_in(List<Contact> l,int from,int to,int was,int least,int most){int lo=least;int hi=most;for(int i=f_most(from,0);i<=to&&i<l.len();i+=1){int n=0;int far=FAR_OFF;if(l[i].y>0){far=FAR_OFF_UP;}if(l[i].part==1){n=THUMB_NEARER;}lo=f_most(lo,mm(l[i].z-far+n));if(n>0&&l[i].z<EDGE&&i+1<l.len()&&l[i+1].y>0){n+=THUMB_FOLLOWS;}hi=f_least(hi,mm(l[i].z-NEAR_BY+n));}
@@ -163,10 +166,10 @@ export Rehearsed rehearsed(Movement m,Limits lim,int hz,int hands){
     // When another finger crosses it, though, it stays until that one is down; and one that has crossed stays while the hand comes round to it.
     for(int k=0;k<l.len();k+=1){Contact c=l[k];int t=c.at;int f=finger_for(c,hands);int first=0;List<Way> ws=ways;int before=crosses_(l,k,-1);if(before>=0&&!goes_by(ws[f/FINGERS],c.at)){before=-1;}int after=crosses_(l,k,1);if(after>=0&&!goes_by(ws[f/FINGERS],l[after].at)){after=-1;}
         while(true){int far=aside_(c,f,ways[f/FINGERS],g,(t+LIFTS)*1024);if(t==c.at){first=aside_(c,f,ways[f/FINGERS],g,t*1024);}
-            bool gone=f_abs(far-first)>mm(STRETCHES);if(before>=0&&f_abs(far)<f_abs(first)&&(far>0)==(first>0)){gone=false;}if(after>=0&&t<l[after].at+JOINED){gone=false;}
+            bool gone=f_abs(far-first)>mm(STRETCHES);if(before>=0&&f_abs(far)<f_abs(first)&&(far>0)==(first>0)){gone=false;}if(after>=0&&t<l[after].at+JOINED){gone=false;}if(k+1<l.len()&&shares_(l,k+1)){gone=false;}
             if(t>=c.at+c.hold||gone){break;}t+=1;}
         // Wanted again at once for something else, it lets go in time to get there.
-        for(int e=k+1;e<l.len();e+=1){if(finger_for(l[e],hands)==f){int away=l[e].at-way_down(l[e],OVER,false)*72/100-CROSSES-LIFTS;if(t>away){t=f_most(away,c.at+LEAST_HELD);}break;}}
+        for(int e=k+1;e<l.len();e+=1){if(finger_for(l[e],hands)==f){int away=l[e].at-way_down(l[e],OVER,false)*72/100-CROSSES-LIFTS;if(c.y==0&&c.part!=1&&c.z>BESIDE_BLACK){away-=RISES*ABOVE_FIRST/100;}if(t>away){t=f_most(away,c.at+LEAST_HELD);}break;}}
         p.until.push(t);p.reach.push(first);p.leaves.push(aside_(c,f,ways[f/FINGERS],g,t*1024));if(after>=0){p.rises.push(RISES_CROSSED);}else{p.rises.push(RISES);}p.crossed.push(before>=0);p.comes.push(passes_(c,before));p.leaves_at.push(passes_(c,after));}
     // Where a finger would have to be too quick it is given longer, and one that holds on until another runs into it lets go sooner; as often as that helps.
     int since=0;for(int again=0;again<=TRIES;again+=1){List<string> said=new List<string>();Fault bad=p.goes_through(lim,g,said,since);if(said.len()==0&&since>0){since=0;bad=p.goes_through(lim,g,said,0);}if(said.len()==0){return Rehearsed.Ready(p);}why=said;since=f_most(bad.ms-LOOKS_BACK,0);if(!p.eases(bad)){break;}}
@@ -184,14 +187,15 @@ export string name_of(int n){int j=n%JOINTS;if(j==0){return "the rail";}if(j==SL
 // thumb and the little finger share the reach. A hand with nothing to do waits at its own end.
 Way way_of(List<Contact> l,Limits lim,int h,int hands){Way w=new Way{way:new List<int>(),when:new List<int>(),goes:new List<int>(),over:new List<int>(),to:new List<List<int>>()};for(int j=0;j<=INWARD;j+=1){w.to.push(new List<int>());}List<int> over=w.over;
     List<Contact> mine=new List<Contact>();for(int i=0;i<l.len();i+=1){if(finger_for(l[i],hands)/FINGERS==h){mine.push(l[i]);}}Goal g=goal_(hands);
-    int slid=0;int i=0;while(i<mine.len()){int k=i+1;int until=mine[i].at+f_most(mine[i].hold-TOGETHER,30);while(k<mine.len()&&mine[k].at<until){until=f_most(until,mine[k].at+mine[k].hold-TOGETHER);k+=1;}
-        int o=rail_of(h);int deep_=goes_in_for(mine,i,k,slid);g.q[o+SLIDE_IN]=deep_;if(k==i+1&&i>0&&cross_(mine[i-1],mine[i])&&crossed_pose(mine[i-1],mine[i],lim,g,h)>-F_ONE){w.when.push(mine[i].at);slid=g.q[o+SLIDE_IN];w.to[INWARD].push(slid);for(int j=0;j<LEADS;j+=1){w.to[j].push(g.q[o+j]);}if(mine[i].part==1){over.push(PASSES_UNDER);for(int j=HIGHER;j<ALL_LEADS;j+=1){w.to[j].push(0);}}else{over.push(PASSES_OVER);w.to[HIGHER].push(mm(LIFTED));for(int n=1;n<FINGERS;n+=1){w.to[SIDES+n].push(steps_aside(n,mine[i].part-1,g.shapes[h]));}}i=k;continue;}
+    List<int> early=new List<int>();          // when it may leave for a key two fingers share: once all the others are up
+    int slid=0;int i=0;while(i<mine.len()){int k=i+1;int until=mine[i].at+f_most(mine[i].hold-TOGETHER,30);while(k<mine.len()&&mine[k].at<until&&!shares_(mine,k)){until=f_most(until,mine[k].at+mine[k].hold-TOGETHER);k+=1;}
+        int o=rail_of(h);int m_from=i;int leave=-1;if(shares_(mine,i)){m_from=i-1;leave=mine[i-1].at+SETTLES;for(int m=0;m<i-1;m+=1){leave=f_most(leave,mine[m].at+mine[m].hold+SETTLES);}}early.push(leave);int deep_=goes_in_for(mine,m_from,k,slid);g.q[o+SLIDE_IN]=deep_;if(k==i+1&&i>0&&cross_(mine[i-1],mine[i])&&crossed_pose(mine[i-1],mine[i],lim,g,h)>-F_ONE){w.when.push(mine[i].at);slid=g.q[o+SLIDE_IN];w.to[INWARD].push(slid);for(int j=0;j<LEADS;j+=1){w.to[j].push(g.q[o+j]);}if(mine[i].part==1){over.push(PASSES_UNDER);for(int j=HIGHER;j<ALL_LEADS;j+=1){w.to[j].push(0);}}else{over.push(PASSES_OVER);w.to[HIGHER].push(mm(LIFTED));for(int n=1;n<FINGERS;n+=1){w.to[SIDES+n].push(steps_aside(n,mine[i].part-1,g.shapes[h]));}}i=k;continue;}
         slid=deep_;g.q[o+SLIDE_IN]=deep_;w.to[INWARD].push(deep_);for(int j=0;j<LEADS;j+=1){g.q[o+j]=0;}int best=1<<40;int rail=0;int turn=0;for(int a=0;a<15;a+=1){int n=(a+1)/2*(1-a%2*2);int t=si(n*5,100);g.q[rail_of(h)]=0;g.q[rail_of(h)+TURN]=t;HandShape s=g.shapes[h];s.hold_palm(g.q,rail_of(h));int lo=1<<40;int hi=-(1<<40);
-            for(int m=i;m<k;m+=1){int off=mm(mine[m].x)-straight(s,mine[m].part-1,mm(mine[m].z));lo=f_least(lo,off);hi=f_most(hi,off);}
+            for(int m=m_from;m<k;m+=1){int off=mm(mine[m].x)-straight(s,mine[m].part-1,mm(mine[m].z));lo=f_least(lo,off);hi=f_most(hi,off);}
             // The middle first, and then a share that leaves more of the reach to one end than to the other.
-            for(int e=0;e<7;e+=1){int most=f_abs(t);int mid=lo+(hi-lo)*(4+(e+1)/2*(1-e%2*2))/8;for(int m=i;m<k;m+=1){int p=mine[m].part-1;int on=mm(mine[m].z)-s.z(5+3*p);most=f_most(most,f_abs(t)+strain(s,lim,p,t,mm(mine[m].x)-straight(s,p,mm(mine[m].z))-mid,on,mm(mine[m].y)));}
+            for(int e=0;e<7;e+=1){int most=f_abs(t);int mid=lo+(hi-lo)*(4+(e+1)/2*(1-e%2*2))/8;for(int m=m_from;m<k;m+=1){int p=mine[m].part-1;int on=mm(mine[m].z)-s.z(5+3*p);most=f_most(most,f_abs(t)+strain(s,lim,p,t,mm(mine[m].x)-straight(s,p,mm(mine[m].z))-mid,on,mm(mine[m].y)));}
                 if(most<best){best=most;rail=mid;turn=t;}}}
-        if(k>i+1){g.q[o]=rail;g.q[o+TURN]=turn;g.shapes[h].hold_palm(g.q,o);int more=0;for(int m=i;m<k;m+=1){more=f_most(more,too_straight(mine[m],g.shapes[h]));}slid=f_least(deep_+more,mm(IN_STEP*IN_STEPS*10));w.to[INWARD][w.to[INWARD].len()-1]=slid;}
+        if(k>m_from+1){g.q[o]=rail;g.q[o+TURN]=turn;g.shapes[h].hold_palm(g.q,o);int more=0;for(int m=m_from;m<k;m+=1){more=f_most(more,too_straight(mine[m],g.shapes[h]));}slid=f_least(deep_+more,mm(IN_STEP*IN_STEPS*10));w.to[INWARD][w.to[INWARD].len()-1]=slid;}
         w.when.push(mine[i].at);w.to[0].push(rail);w.to[ROLL].push(0);w.to[BEND].push(0);w.to[TURN].push(turn);for(int j=THUMB_TURN;j<ALL_LEADS;j+=1){w.to[j].push(0);}over.push(0);i=k;}
     // After a crossing with nothing to follow, it comes round to where it would have been without.
     int m_=w.when.len();if(m_>0&&over[m_-1]>0){Contact c=mine[mine.len()-1];int o=rail_of(h);for(int j=0;j<LEADS;j+=1){g.q[o+j]=0;}HandShape s=g.shapes[h];g.q[o+SLIDE_IN]=goes_in_for(mine,mine.len()-1,mine.len(),slid);s.hold_palm(g.q,o);w.when.push(c.at+c.hold);w.to[0].push(mm(c.x)-straight(s,c.part-1,mm(c.z)));for(int j=1;j<ALL_LEADS;j+=1){w.to[j].push(0);}w.to[INWARD].push(g.q[o+SLIDE_IN]);over.push(0);}
@@ -200,7 +204,7 @@ Way way_of(List<Contact> l,Limits lim,int h,int hands){Way w=new Way{way:new Lis
     // time there is to go into a crossing, or out of one, because the finger it goes by is on its key meanwhile.
     for(int k=0;k<w.when.len();k+=1){w.way.push(0);int until=w.when[k];int need=0;if(k+1<w.when.len()){until=w.when[k+1];for(int j=0;j<=INWARD;j+=1){int m=j;if(j==INWARD){m=SLIDE_IN;}else if(j>=LEADS){continue;}int far=f_abs(w.to[j][k+1]-w.to[j][k]);
                 need=f_most(need,f_most(f_div(far*3/2,lim.fast(m)*8/10),f_root(f_div(far*6,lim.sharp(m)*8/10)*F_ONE)));}}
-        if(over[k]>0||(k+1<w.when.len()&&over[k+1]>0)){w.goes.push(f_least(w.when[k]+SETTLES,until));}else{w.goes.push(f_most(w.when[k],until-f_to(need,1000)-1));}}
+        if(over[k]>0||(k+1<w.when.len()&&over[k+1]>0&&early[k+1]<0)){w.goes.push(f_least(w.when[k]+SETTLES,until));}else if(k+1<early.len()&&early[k+1]>=0){w.goes.push(f_most(f_least(early[k+1],until-f_to(need,1000)-1),w.when[k]));}else{w.goes.push(f_most(w.when[k],until-f_to(need,1000)-1));}}
     return w;}
 // How far to the side finger f of a hand makes room: as far as the nearest of those that reach, on either side, less what there is between
 // fingers that hang straight. A finger on a key is not moved by it. Those that cross one another see to that themselves.
@@ -215,12 +219,14 @@ const int NOT_STRAIGHTER=97;
 // How high a finger goes on its way to or from a crossing, or to or from anywhere else.
 int passes_(Contact c,int crossing){if(c.part==1&&crossing>=0){return UNDER;}return OVER;}
 // Whether one finger must cross another to go from the first contact to the next: the thumb passes under, or a finger over the thumb.
-bool cross_(Contact a,Contact b){if(a.part!=1&&b.part!=1){return false;}int way=b.x-a.x;if(a.hand==HAND_LEFT){way=-way;}return way*(b.part-a.part)<0&&f_abs(way)<=FURTHEST_CROSS&&b.at<=a.at+a.hold;}
+bool cross_(Contact a,Contact b){if(a.part!=1&&b.part!=1){return false;}int way=b.x-a.x;if(a.hand==HAND_LEFT){way=-way;}return (way*(b.part-a.part)<0||(way==0&&b.y==a.y&&b.part!=a.part))&&f_abs(way)<=FURTHEST_CROSS&&b.at<=a.at+a.hold;}
 // Which of the places the hand goes to is the one it is to be at by then, or the last.
 int lead_at(Way w,int at){int i=0;while(i+1<w.when.len()&&w.when[i]<at){i+=1;}return i;}
 // Whether the hand has a way to do the crossing that ends at a time.
 bool goes_by(Way w,int at){for(int i=0;i<w.when.len();i+=1){if(w.when[i]==at){return w.over[i]>0;}}return false;}
 // The contact before (-1) or after (1) number k by the same hand, if there is a crossing between them, or -1.
+// Whether contact i takes over the key that the one before it still holds. The hand goes to where both can reach it, and not before then.
+export bool shares_(List<Contact> l,int i){if(i<1){return false;}Contact a=l[i-1];Contact b=l[i];return a.hand==b.hand&&a.part!=b.part&&a.x==b.x&&a.y==b.y&&b.at<a.at+a.hold;}
 int crosses_(List<Contact> l,int k,int way){int i=k+way;while(i>=0&&i<l.len()&&l[i].hand!=l[k].hand){i+=way;}if(i<0||i>=l.len()){return -1;}if(way<0&&cross_(l[i],l[k])){return i;}if(way>0&&cross_(l[k],l[i])){return i;}return -1;}
 // How far the thumb's side is from what lies next to the thing it presses, HALF_KEY from its middle: a key let go beside a thumb would come up
 // against it, and one that stands still is a wall once the thumb's own has gone down. It must be above that, or far enough out in front to miss

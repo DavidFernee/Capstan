@@ -67,16 +67,24 @@ export List<Contact> study_as_written(int tempo){List<Contact> l=new List<Contac
 const int SILENTLY=40;                  // mm/s: slower than any key sounds
 export bool sounds(Contact c){return c.speed>GENTLEST;}
 // One of his chords, thirds, held notes or broken chords, `each` ms to a sixteenth. A line of single notes goes the way a scale does. Where a
-// finger or a key is wanted again at once, it is let go a little early. No finger here can take over a key that another holds down yet:
-// where he asks for it, the first keeps the key to the end.
+// finger or a key is wanted again at once, it is let go a little early. A finger that takes over a key another holds comes down on it behind or in front of
+// that one, which goes once it is there, so the key never rises.
 export List<Contact> bach_passage(Passage p,int each){int down=0;if(p.hand==HAND_LEFT){int all=0;for(int i=0;i<p.touches.len();i+=1){all+=p.touches[i].note;}if(all/p.touches.len()>59){down=12;}}
     List<KeyTouch> t=new List<KeyTouch>();bool line=true;int ends=0;
-    for(int i=0;i<p.touches.len();i+=1){KeyTouch a=p.touches[i];if(a.struck==0){for(int k=0;k<t.len();k+=1){if(t[k].note==a.note&&t[k].at+t[k].lasts==a.at){t[k].lasts+=a.lasts;}}continue;}if(a.at<ends){line=false;}ends=a.at+a.lasts;t.push(new KeyTouch{at:a.at,note:a.note,finger:a.finger,lasts:a.lasts,struck:1});}
+    for(int i=0;i<p.touches.len();i+=1){KeyTouch a=p.touches[i];if(a.struck==0||a.at<ends){line=false;}ends=a.at+a.lasts;t.push(new KeyTouch{at:a.at,note:a.note,finger:a.finger,lasts:a.lasts,struck:a.struck});}
     List<int> notes=new List<int>();List<int> fingers=new List<int>();for(int i=0;i<t.len();i+=1){notes.push(t[i].note-down);fingers.push(t[i].finger);}
     List<Contact> l=new List<Contact>();if(line){l=line_of(notes,fingers,p.hand,600,each);}
-    else{for(int i=0;i<t.len();i+=1){Contact c=key_press(0,1,p.hand,fingers[i],notes[i],250);if(!black(notes[i])){c.z+=near_black(t,i);}l.push(c);}}
-    for(int i=0;i<t.len();i+=1){l[i].at=600+t[i].at*each;l[i].hold=t[i].lasts*each+12;for(int k=i+1;k<t.len();k+=1){int free=0;if(t[k].finger==t[i].finger){free=1;}if(t[k].note==t[i].note){free=LET_GO;}if(free>0){int most=(t[k].at-t[i].at)*each-free;if(l[i].hold>most){l[i].hold=most;}}}}
+    else{for(int i=0;i<t.len();i+=1){Contact c=key_press(0,1,p.hand,fingers[i],notes[i],250);if(!black(notes[i])){c.z+=near_black(t,i);}l.push(c);}
+        for(int i=0;i<t.len();i+=1){if(t[i].struck==0){for(int k=0;k<i;k+=1){if(t[k].note==t[i].note&&t[k].at+t[k].lasts==t[i].at){share(l[k],l[i],black(notes[i]));}}}}}
+    for(int i=0;i<t.len();i+=1){l[i].at=600+t[i].at*each;l[i].hold=t[i].lasts*each+12;int by=taken_over(t,i);if(by>i){l[i].hold+=takes_in(t[by],each)+TAKES;}if(t[i].struck==0){int in_=takes_in(t[i],each);l[i].at+=in_;l[i].hold-=in_;l[i].speed=COMES_GENTLY;}for(int k=i+1;k<t.len();k+=1){int free=0;if(t[k].finger==t[i].finger){free=1;}if(t[k].note==t[i].note){free=LET_GO;if(t[k].struck==0){free=0;}}if(free>0){int most=(t[k].at-t[i].at)*each-free;if(l[i].hold>most){l[i].hold=most;}}}}
     return l;}
+// Which finger takes the key over from this one, or -1. The first stays until TAKES ms after the other is down.
+int taken_over(List<KeyTouch> t,int i){for(int k=i+1;k<t.len();k+=1){if(t[k].struck==0&&t[k].note==t[i].note&&t[i].at+t[i].lasts==t[k].at){return k;}}return -1;}
+// The one that takes it comes a little after its time, having often a key of its own to leave first.
+int takes_in(KeyTouch b,int each){return b.lasts*each*52/100;}
+const int TAKES=60;const int COMES_GENTLY=100;
+// Two fingertips on one key stand one behind the other, the thumb nearer the edge.
+void share(Contact a,Contact b,bool on_black){int near=200;int far=380;if(a.part==1||b.part==1){near=120;far=330;}if(on_black){near=560;far=760;}if(b.part==1||(a.part!=1&&b.part>a.part)){b.z=near;a.z=far;}else{a.z=near;b.z=far;}}
 const int LET_GO=120;                   // ms: for a key to come up again before it is struck again
 // How much further in a white key is played for a black one near it in time.
 int near_black(List<KeyTouch> t,int i){int far=4;for(int k=0;k<t.len();k+=1){if(!black(t[k].note)){continue;}int apart=0;int from=f_least(t[i].at,t[k].at);int to=f_most(t[i].at,t[k].at);int last=from;for(int m=0;m<t.len();m+=1){if(t[m].at>last&&t[m].at<=to){apart+=1;last=t[m].at;}}far=f_least(far,apart);}return WITH_BLACK*(4-f_most(far,1))/3;}

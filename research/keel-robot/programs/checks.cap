@@ -18,11 +18,16 @@ void before_moving(Tester t){Limits l=limits_(1200);
     // What was checked cannot be changed through the list it came from, or through what it gives back.
     Contact e=c4();match(checked(one(e),new List<Track>())){case Fine(m){e.press=90000;Contact f=m.get(0);f.press=90000;t.that(m.get(0).press==1500,"a checked movement stays as it was checked");}case Wrong(why){t.that(false,why[0]);}}
 }
-void plays(Tester t,HandPlan p,Stage s,List<Contact> l,string what){Player r=player(s.g,p,s.lim);play(s,r,0);int sum=0;int n=0;int held=0;int least=1<<40;int most=0;int due=0;int asked=0;for(int i=0;i<l.len();i+=1){if(sounds(l[i])){due+=1;asked+=l[i].hold;}}int apart=1<<40;
+// Whether it sounds: not if it is pressed too gently, nor if it takes over a key that is down already.
+bool strikes(List<Contact> l,int i){return sounds(l[i])&&!shares_(l,i);}
+void plays(Tester t,HandPlan p,Stage s,List<Contact> l,string what){Player r=player(s.g,p,s.lim);play(s,r,0);int sum=0;int n=0;int held=0;int least=1<<40;int most=0;int due=0;int asked=0;for(int i=0;i<l.len();i+=1){if(strikes(l,i)){due+=1;asked+=l[i].hold;}}int apart=1<<40;int changes=0;int up_most=-F_ONE;
     while(!r.done()&&s.g.why()==RUNNING){play(s,r,1);if(p.hands()==2){apart=f_least(apart,between_hands(s.g));}
-        for(int i=0;i<l.len();i+=1){int up=l[i].at+p.held_ms(i);if(r.ms()>l[i].at+70&&r.ms()<up-5){int f=s.g.felt(finger_for(l[i],p.hands()));sum+=f;n+=1;least=f_least(least,f);most=f_most(most,f);}}}
+        for(int i=0;i<l.len();i+=1){int up=l[i].at+p.held_ms(i);if(r.ms()>l[i].at+70&&r.ms()<up-5){int f=s.g.felt(finger_for(l[i],p.hands()));sum+=f;n+=1;least=f_least(least,f);most=f_most(most,f);}}
+        for(int i=1;i<l.len();i+=1){if(shares_(l,i)&&r.ms()>l[i-1].at+100&&r.ms()<l[i].at+p.held_ms(i)-5){for(int k=0;k<s.kb.keys.len();k+=1){if(key_at(s.kb.midis[k])==l[i].x){up_most=f_most(up_most,s.kb.keys[k].travel());}}}}}
+    for(int i=0;i<l.len();i+=1){if(shares_(l,i)){changes+=1;}}
+    if(changes>0){t.that(up_most<-mm(60)&&up_most>-F_ONE,$"{what}: the key stays at least {-f_to(up_most,10000)} tenths of a millimetre down while one finger takes it from another (at 60 it has sounded)");}
     // Each note once, on its own key.
-    int right=0;int late=0;List<bool> used=new List<bool>(s.kb.heard.len(),false);for(int i=0;i<l.len();i+=1){if(!sounds(l[i])){continue;}held+=p.held_ms(i);for(int k=0;k<used.len();k+=1){Heard h=s.kb.heard[k];int off=f_abs(h.ms-l[i].at);if(!used[k]&&key_at(h.midi)==l[i].x&&off<=20){used[k]=true;right+=1;late=f_most(late,off);break;}}}
+    int right=0;int late=0;List<bool> used=new List<bool>(s.kb.heard.len(),false);for(int i=0;i<l.len();i+=1){if(!strikes(l,i)){continue;}held+=p.held_ms(i);for(int k=0;k<used.len();k+=1){Heard h=s.kb.heard[k];int off=f_abs(h.ms-l[i].at);if(!used[k]&&key_at(h.midi)==l[i].x&&off<=20){used[k]=true;right+=1;late=f_most(late,off);break;}}}
     t.that(right==due&&used.len()==due,$"{what}: {right} of {due} notes struck, {used.len()-right} others, none more than {late} ms out");
     t.that(s.g.why()==RUNNING,$"the guard let it finish: {why_of(s.g.why())}");
     t.that(s.hardest<s.lim.hardest(),$"most felt by a fingertip {s.hardest} mN (allowed {s.lim.hardest()})");
@@ -129,6 +134,7 @@ void every_bach(Tester t,int quarter){List<Fingering> all=bach_scales();int n=0;
 // His chords, thirds and held notes: one played, `each` ms to a sixteenth.
 void passage(Tester t,int row,int each,string what){Passage b=bach_passages()[row];int hands=1;if(b.hand==HAND_LEFT){hands=2;}List<Contact> l=bach_passage(b,each);match(planned_for(l,limits_(1200),480,hands)){case Refused(why){t.that(false,why[0]);}case Ready(p){if(hands==2){plays(t,p,stage_for_two(480),l,what);}else{plays(t,p,stage(480),l,what);}}}}
 // The whole of that table makes sense as movement: no finger is asked for twice at once. One in twelve is planned; nine in ten must be possible.
+void refuses_passage(Tester t,int row,string what){Passage b=bach_passages()[row];int hands=1;if(b.hand==HAND_LEFT){hands=2;}match(planned_for(bach_passage(b,500),limits_(1200),480,hands)){case Refused(why){t.that(true,what+" is refused: "+why[0]);}case Ready(_p){t.that(false,what+" was not refused");}}}
 void every_passage(Tester t){List<Passage> all=bach_passages();int fine=0;int n=0;int of=0;for(int i=0;i<all.len();i+=1){List<Contact> l=bach_passage(all[i],500);match(checked(l,new List<Track>())){case Wrong(why){println($"row {i}, figure {all[i].figure}: {why[0]}");}case Fine(m){fine+=m.count()/m.count();}}
     if(i%12!=0){continue;}of+=1;int hands=1;if(all[i].hand==HAND_LEFT){hands=2;}match(planned_for(l,limits_(1200),480,hands)){case Refused(why){println($"row {i}, figure {all[i].figure}: {why[0]}");}case Ready(p){n+=p.length()/p.length();}}}
     t.that(fine==all.len(),$"{fine} of {all.len()} of Bach's chords, thirds, held notes and broken chords make sense as movements");
@@ -136,14 +142,14 @@ void every_passage(Tester t){List<Passage> all=bach_passages();int fine=0;int n=
 // One of the two whole pieces that end his chapter, planned and not played.
 void whole(Tester t,int n){Piece b=bach_pieces()[n];int hands=1;string hand="right";if(b.by.hand==HAND_LEFT){hands=2;hand="left";}List<Contact> l=bach_piece(b,500);
     match(planned_for(l,limits_(1200),480,hands)){case Refused(why){t.that(false,why[0]);}case Ready(p){int early=0;for(int i=0;i<l.len();i+=1){if(p.held_ms(i)<l[i].hold-12){early+=1;}}t.that(true,$"Bach's whole piece {b.by.part}, {hand} hand, can be done: {l.len()} notes, {early} let go before the next is down");}}}
-int main(){List<Tainted> a=args(1,2,4);int part=-1;if(a.len()==1){if(let v=validate_int(a[0])){part=v;}}if(part<0||part>27){return 2;}Tester t=new Tester{passed:0,failed:0};
+int main(){List<Tainted> a=args(1,2,4);int part=-1;if(a.len()==1){if(let v=validate_int(a[0])){part=v;}}if(part<0||part>29){return 2;}Tester t=new Tester{passed:0,failed:0};
     if(part==0){before_moving(t);pushed(t,wild(false));}else if(part==8){for(int i=0;i<2;i+=1){rogue(t,20261225+i*7919,wild(true));}}else if(part==10){at_each_other(t);}else if(part==12){widest(t);World w=world(480);Limits l=limits_(1200);wrist(t,w,l,guard_of(w,l,si(5,10)));World o=world(480);meets(t,o,l,guard_of(o,l,si(5,10)));}
     else if(part==13){match(planned_for(study_as_written(44),limits_(1200),480,2)){case Refused(why){t.that(false,why[0]);}case Ready(p){plays(t,p,stage_for_two(480),study_as_written(44),"both hands as Chopin wrote them, the left holding its octave");}}}
     else if(part==9||part==11){match(planned_for(study_for_two(44),limits_(1200),480,2)){case Refused(why){t.that(false,why[0]);}case Ready(p){
         if(part==9){plays(t,p,stage_for_two(480),study_for_two(44),"both hands, the left an octave lower");}else{one_stop(t,p,stage_for_two(480));}}}}
     else if(part==15){match(planned_for(c_major_for_two(500),limits_(1200),480,2)){case Refused(why){t.that(false,why[0]);}case Ready(p){legato(t,p,c_major_for_two(500),"C major");plays(t,p,stage_for_two(480),c_major_for_two(500),"C major, both hands, two octaves up and down, the thumb passing under");}}}
     else if(part==16){bach(t,36,"Bach's G major, right hand, two octaves up");}else if(part==17){bach(t,47,"Bach's G major, left hand, going down");}
-    else if(part==24){passage(t,20,125,"Bach's thirds, right hand");}else if(part==25){passage(t,241,250,"Bach's chords of three and four, right hand");}else if(part==26){passage(t,277,250,"Bach's held notes, right hand");}else if(part==27){every_passage(t);}
+    else if(part==24){passage(t,20,125,"Bach's thirds, right hand");}else if(part==25){passage(t,241,250,"Bach's chords of three and four, right hand");}else if(part==26){passage(t,277,500,"Bach's held notes, right hand, finger 3 taking the E flat from the thumb");}else if(part==28){refuses_passage(t,276,"the thumb taking a held key from finger 5, which it could only do by letting the key up");}else if(part==29){passage(t,278,500,"Bach's held notes, left hand, finger 3 taking the E flat from the thumb");}else if(part==27){every_passage(t);}
     else if(part>21){whole(t,(part-22)*2);whole(t,(part-22)*2+1);}
     else if(part>17){every_bach(t,part-18);}
     else if(part==14){surprised(t,3);surprised(t,4);surprised(t,8);}
