@@ -68,24 +68,60 @@ P3 way_on_nape(Nape n,int h,int x,int y,int z){int s=sine(n.a[h]);int c=beside_(
 // How far somebody's chest is bowed from upright, millionths of a radian.
 int bowed(Axes a){int want=-a.y.x*1000000/16384;int lo=-1500000;int hi=1500000;for(int i=0;i<24;i+=1){int mid=(lo+hi)/2;if(sine(mid)<want){lo=mid;}else{hi=mid;}}return lo;}
 int whole_mm(int a){return (a+128+(1<<30))/256-(1<<22);}
+bool lining(int c){return m_abs(((c>>16)&255)-0x23)+m_abs(((c>>8)&255)-0x26)+m_abs((c&255)-0x2B)<16;}      // the dark inside of a hat, which a head now fills
+bool dark(int c){return ((c>>16)&255)+((c>>8)&255)+(c&255)<190;}
+int way_round(int a,int b){int best=0;int far=-(1<<40);for(int k=0;k<64;k+=1){int e=a*m_sin(k*64)+b*m_cos(k*64);if(e>far){far=e;best=k;}}return best;}       // 64ths of a turn
+// ---- his shoulders ----
+// The muscle that runs from the back of the skull down each side of the neck to the point of the shoulder. #1289's neck begins it; #1225's clothes are cut for a body without it, and go straight
+// across from a narrow collar. Here his collar is let out to the neck that is in it, and his jacket is raised to lie on the slope, for a fit man: how high it stands so far out from the
+// middle, by eye. x, y, z are tenths of a millimetre in #1219's rest pose; what is raised keeps its order, so that a strap stays on a coat.
+int slope_at(int z){List<int> l=numbers_in(taint("620,15400,800,15110,1050,14850,1350,14660,1650,14510,1900,14360"),12);if(z<=l[0]){return l[1];}for(int i=0;i<10;i+=2){if(z<l[i+2]){return l[i+1]+(l[i+3]-l[i+1])*(z-l[i])/(l[i+2]-l[i]);}}return 0;}
+const int ROWS=40;const int ROW=40;const int LOWEST=14600;             // the neck by height, 4 mm to a row, and 64 bearings
+List<int> neck_round(List<int> head){List<int> l=new List<int>(ROWS*64,0);for(int i=0;i<head[0];i+=1){int e=3+i*7;int k=(head[e+1]+BETWEEN_EYES-LOWEST)/ROW;if(head[e+1]+BETWEEN_EYES<LOWEST||k>=ROWS){continue;}int x=head[e]-MID;int z=head[e+2];int o=k*64+way_round(x,z);l[o]=m_max(l[o],m_isqrt(x*x+z*z));}
+    for(int pass=0;pass<3;pass+=1){List<int> n=new List<int>();for(int o=0;o<l.len();o+=1){int k=o/64*64;n.push(m_max(l[o],(l[k+(o+1)%64]+l[k+(o+63)%64])/2));}l=n;}
+    // Smoothed, so that a collar is.
+    for(int pass=0;pass<4;pass+=1){List<int> n=new List<int>();for(int o=0;o<l.len();o+=1){int k=o/64*64;int up=m_min(o+64,l.len()-64+o%64);int down=m_max(o-64,o%64);n.push((l[o]*2+l[k+(o+1)%64]+l[k+(o+63)%64]+l[up]+l[down])/6);}l=n;}return l;}
+// Between those: how far out the neck comes at a height and in a direction.
+int neck_out(List<int> l,int v,int x,int z){int far=m_max(m_isqrt(x*x+z*z),1);int k=m_clamp(v-LOWEST,0,(ROWS-1)*ROW-1);int r=k/ROW;int f=k%ROW;int a=way_round(x,z);int side=(x*m_cos(a*64)-z*m_sin(a*64))/16384*652/far;int b=(a+1)%64;if(side<0){b=(a+63)%64;side=-side;}side=m_min(side,64);
+    int lo=(l[r*64+a]*(64-side)+l[r*64+b]*side)/64;int hi=(l[r*64+64+a]*(64-side)+l[r*64+64+b]*side)/64;return lo+(hi-lo)*f/ROW;}
+// Where his collar is let out, what lies over what must stay so: the lining nearest his neck, then cloth, then leather. Tenths of a mm.
+int layer_of(int c){int r=(c>>16)&255;if(lining(c)){return -45;}if(r*100>((c>>8)&255)*125){return 70;}return 0;}
+void shouldered(Mesh_ m,Wearer w,List<int> head){Axes c=axes_of(w,ON_CHEST,ROOT);List<int> neck=neck_round(head);
+    for(int i=0;i<m.corner.len();i+=7){if(((m.corner[i+6]>>24)&3)!=0){continue;}int x=m.corner[i]*256-c.o.x;int y=m.corner[i+1]*256-c.o.y;int z=m.corner[i+2]*256-c.o.z;if(x*x+y*y+z*z>260*260*65536){continue;}
+        int u=(x*c.x.x+y*c.x.y+z*c.x.z)/16384*10/256;int v=(x*c.y.x+y*c.y.y+z*c.y.z)/16384*10/256+ROOT;int s=(x*c.z.x+y*c.z.y+z*c.z.z)/16384*10/256;if(v<13900||v>16100){continue;}int was_u=u;int was_v=v;int was_s=s;
+        // Up on to the slope: all of it over the middle of the shoulder and a little behind, none by the front of the chest or the blades.
+        int side=m_abs(s);if(side<2100&&v<15300){int part=m_min(m_clamp((u+520)*1024/500,0,1024),m_clamp((1050-u)*1024/600,0,1024));part=part*m_clamp((2100-side)*1024/300,0,1024)/1024*m_clamp((side-430)*1024/250,0,1024)/1024;int up=slope_at(m_min(side,1900))-14330-m_max(0,side-1650)*3/5;int lies=m_clamp((v-13900)*1024/400,0,1024);v+=m_max(up,0)*part/1024*lies/1024*62/100;}
+        // Out to the neck in the collar.
+        int k=(v-LOWEST)/ROW;if(v>=LOWEST&&k<ROWS-1){int dx=u-MID;int far=m_max(m_isqrt(dx*dx+s*s),1);int out_=neck_out(neck,v,dx,s)+50+layer_of(m.corner[i+6]);if(far*13<out_*14&&out_<1150){int to=out_+far/14;u=MID+dx*to/far;s=s*to/far;}}
+        if(u!=was_u||v!=was_v||s!=was_s){P3 p=c.of(u,v-ROOT,s);m.corner[i]=whole_mm(p.x);m.corner[i+1]=whole_mm(p.y);m.corner[i+2]=whole_mm(p.z);}}}
+// ---- the strap of his hat ----
+// From under the brim, before the ears, down his cheeks and beneath his jaw, on this man's own face with his mouth as it is.
+const int LEATHER_=0x2B1C13;const int STRAP=100;         // tenths of a mm wide
+int strap_x(int y){return -130-m_clamp(450-y,0,1700)*480/1650;}
+void strapped(Mesh_ r,Nape np,List<int> head){int n=48;List<int> far=new List<int>(n+1,0);
+    // Seen from in front, from between his cheeks, a little under his nose: how far out he comes every five degrees or so from one temple down round the chin to the other.
+    for(int i=0;i<head[0];i+=1){int e=3+i*7;int x=head[e];int y=head[e+1];int z=head[e+2];if(m_abs(x-strap_x(y))>70||y>560){continue;}int b=y+350;int d=m_isqrt(z*z+b*b);if(d<350){continue;}for(int k=0;k<=n;k+=1){int a=strap_way(k,n);int c=(z*m_cos(a)+b*m_sin(a))/16384;if(c*100>d*99){far[k]=m_max(far[k],d);}}}
+    // Drawn tight, it goes straight over a hollow.
+    for(int pass=0;pass<24;pass+=1){for(int k=1;k<n;k+=1){far[k]=m_max(far[k],(far[k-1]+far[k+1])/2-2);}}
+    for(int k=0;k<n;k+=1){List<P3> q=new List<P3>();P3 way=p3(0,0,0);for(int e=0;e<4;e+=1){int g=k+e/2;int a=strap_way(g,n);int d=far[g]+16;int y=d*m_sin(a)/16384-350;int z=d*m_cos(a)/16384;int side=STRAP/2;if(e%2==1){side=-side;}q.push(on_nape(np,NECK_LONG,strap_x(y)+side,y,z));if(e==0){way=way_on_nape(np,NECK_LONG,0,m_sin(a),m_cos(a));}}
+        for(int back=0;back<2;back+=1){int o=r.corner.len()/7;for(int e=0;e<4;e+=1){r.corner.push(whole_mm(q[e].x));r.corner.push(whole_mm(q[e].y));r.corner.push(whole_mm(q[e].z));r.corner.push(way.x);r.corner.push(way.y);r.corner.push(way.z);r.corner.push(LEATHER_);}int f=1-back;r.tri.push(o);r.tri.push(o+1+back);r.tri.push(o+1+f);r.tri.push(o+3);r.tri.push(o+1+f);r.tri.push(o+1+back);}}}
+int strap_way(int k,int n){return (4096+560-k*(2048+1120)/n)%4096;}
 // looks: how far the head is bowed from level, millionths of a radian.
 Mesh_ faced_as(Mesh_ m,Wearer w,List<int> head,int looks){
     Axes was=axes_of(w,ON_HEAD,BETWEEN_EYES);Axes chest=axes_of(w,ON_CHEST,ROOT);int lean=bowed(chest);Nape np=napes(chest,m_max(looks-lean,-TIPS_BACK));
     // Whatever of his own skin and hair is on his head and neck goes; his hat, and what else is on his head, goes where the new head is.
     int n=m.corner.len()/7;List<int> his=new List<int>(n,0);for(int i=0;i<n;i+=1){int e=i*7;int mat=(m.corner[e+6]>>24)&3;int x=m.corner[e]*256-was.o.x;int y=m.corner[e+1]*256-was.o.y;int z=m.corner[e+2]*256-was.o.z;int far=(x*x+y*y+z*z)/65536;
         int u=(x*was.x.x+y*was.x.y+z*was.x.z)/16384*10/256;int v=(x*was.y.x+y*was.y.y+z*was.y.z)/16384*10/256;int s=(x*was.z.x+y*was.z.y+z*was.z.z)/16384*10/256;
-        if((mat==1||mat==3)&&v> -1650&&far<190*190){his[i]=1;continue;}if(v> -1050&&far<330*330&&(v>200||far<190*190)){his[i]=2;P3 p=on_nape(np,NECK_LONG,u,v,s);m.corner[e]=whole_mm(p.x);m.corner[e+1]=whole_mm(p.y);m.corner[e+2]=whole_mm(p.z);
+        if((mat==1||mat==3)&&v> -1650&&far<190*190){his[i]=1;continue;}if(v> -1350&&mat==0&&u*u+s*s<1750*1750&&((v<430&&dark(m.corner[e+6]))||lining(m.corner[e+6]))){his[i]=3;continue;}if(v>200&&far<330*330){his[i]=2;P3 p=on_nape(np,NECK_LONG,u,v,s);m.corner[e]=whole_mm(p.x);m.corner[e+1]=whole_mm(p.y);m.corner[e+2]=whole_mm(p.z);
             int a=m.corner[e+3];int b=m.corner[e+4];int c=m.corner[e+5];P3 q=way_on_nape(np,NECK_LONG,(a*was.x.x+b*was.x.y+c*was.x.z)/16384,(a*was.y.x+b*was.y.y+c*was.y.z)/16384,(a*was.z.x+b*was.z.y+c*was.z.z)/16384);m.corner[e+3]=q.x;m.corner[e+4]=q.y;m.corner[e+5]=q.z;}}
-    Mesh_ r=new Mesh_{corner:new List<int>(),tri:new List<int>()};List<int> now=new List<int>(n,-1);for(int t=0;t<m.tri.len();t+=3){if(his[m.tri[t]]==1&&his[m.tri[t+1]]==1&&his[m.tri[t+2]]==1){continue;}for(int k=0;k<3;k+=1){int i=m.tri[t+k];if(now[i]<0){now[i]=r.corner.len()/7;for(int e=0;e<7;e+=1){r.corner.push(m.corner[i*7+e]);}}r.tri.push(now[i]);}}
+    Mesh_ r=new Mesh_{corner:new List<int>(),tri:new List<int>()};List<int> now=new List<int>(n,-1);for(int t=0;t<m.tri.len();t+=3){if(his[m.tri[t]]==1&&his[m.tri[t+1]]==1&&his[m.tri[t+2]]==1){continue;}if(his[m.tri[t]]==3||his[m.tri[t+1]]==3||his[m.tri[t+2]]==3){continue;}for(int k=0;k<3;k+=1){int i=m.tri[t+k];if(now[i]<0){now[i]=r.corner.len()/7;for(int e=0;e<7;e+=1){r.corner.push(m.corner[i*7+e]);}}r.tri.push(now[i]);}}
     int base=r.corner.len()/7;int many=head[0];for(int i=0;i<many;i+=1){int e=3+i*7;int x=head[e];int y=head[e+1];int z=head[e+2];
         // A head stays inside its hat, as #1225 has it: above the band it is drawn in and down.
         int up=y-(BAND-BETWEEN_EYES);if(up>0){int by=1000-m_min(up,420);x=x*by/1000;z=z*by/1000;y=BAND-BETWEEN_EYES+up/2;}
         // The jaw goes with the skull; the throat and the nape bend with the neck, each part where it is, and below its root go with the chest.
         int from=-560-m_clamp(-x,0,450)*620/450;int part=m_clamp((from-y)*1000/260,0,1000);int h=m_clamp(NECK_LONG+y/10*part/1000,0,NECK_LONG);
-        // #1289's neck widens into shoulders; his shirt has its own, so what is under the collar is drawn in to it.
-        if(part>0){int dx=x-MID;int far=m_max(m_isqrt(dx*dx+z*z),1);int most=690-m_clamp(-700-y,0,600)*190/600;if(far>most){x=MID+dx*most/far;z=z*most/far;}}
         P3 p=on_nape(np,h,x,y,z);r.corner.push(whole_mm(p.x));r.corner.push(whole_mm(p.y));r.corner.push(whole_mm(p.z));P3 q=way_on_nape(np,h,head[e+3],head[e+4],head[e+5]);r.corner.push(q.x);r.corner.push(q.y);r.corner.push(q.z);r.corner.push(head[e+6]);}
-    for(int i=0;i<head[1]*3;i+=1){r.tri.push(base+head[3+many*7+i]);}return r;}
+    for(int i=0;i<head[1]*3;i+=1){r.tri.push(base+head[3+many*7+i]);}strapped(r,np,head);return r;}
 bool whole_head_(List<int> h){if(h.len()<4||h[0]<3||h[1]<1||h.len()!=3+h[0]*7+h[1]*3){return false;}for(int i=3+h[0]*7;i<h.len();i+=1){if(h[i]<0||h[i]>=h[0]){return false;}}return true;}
 // The bayonet, its grip across the palm: forward and up, edge down and forward.
 void takes_blade(Mesh_ m,List<int> blade,P3 palm,P3 point,P3 edge){P3 x=p_unit(point);P3 z=p_unit(p_cross(x,edge));P3 y=p_cross(z,x);y=p_unit(p3(y.x/4,y.y/4,y.z/4));
@@ -95,7 +131,7 @@ void takes_blade(Mesh_ m,List<int> blade,P3 palm,P3 point,P3 edge){P3 x=p_unit(p
 Person trooper_(Order o,int who){string last="";int found=0;for(int i=0;i<4000;i+=1){Person p=stand_in(o,i);if(p.name==last){continue;}last=p.name;int age=p.build.age.years();if(age<19||age>40||p.build.trunk()>96){continue;}if(found==who){return p;}found+=1;}return stand_in(o,who);}
 // #1225 colours what is under his breeches like his leggings, all the way up, and a knee well bent pushes it through the cloth. On his thigh that is breeches, and is given their colour.
 void thighs(Mesh_ m,List<int> j,int cloth){for(int i=0;i<m.corner.len();i+=7){int c=m.corner[i+6];int r=(c>>16)&255;if((c>>24)!=0||r*100<=((c>>8)&255)*125){continue;}P3 p=p3(m.corner[i],m.corner[i+1],m.corner[i+2]);
-        for(int q=0;q<2;q+=1){P3 a=joint_in(j,9+q*4);P3 d=p_sub(joint_in(j,10+q*4),a);P3 e=p_sub(p,a);int u=(e.x*d.x+e.y*d.y+e.z*d.z)*100/m_max(d.x*d.x+d.y*d.y+d.z*d.z,1);if(u<30||u>90){continue;}int x=e.x-d.x*u/100;int y=e.y-d.y*u/100;int z=e.z-d.z*u/100;if(x*x+y*y+z*z<130*130){m.corner[i+6]=cloth;}}}}
+        for(int q=0;q<2;q+=1){P3 a=joint_in(j,9+q*4);P3 d=p_sub(joint_in(j,10+q*4),a);P3 e=p_sub(p,a);int u=(e.x*d.x+e.y*d.y+e.z*d.z)*100/m_max(d.x*d.x+d.y*d.y+d.z*d.z,1);if(u<30||u>106){continue;}int x=e.x-d.x*u/100;int y=e.y-d.y*u/100;int z=e.z-d.z*u/100;if(x*x+y*y+z*z<130*130){m.corner[i+6]=cloth;}}}}
 // Where the cameras of programs/ground.cap see him from: the first man of the line from close by, the rest from further along it. What cannot be seen from there is left out.
 P3 seen_from(int who){if(who==3){return p3(-4300,1650,-4700);}return p3(-4700,1650,-7200);}
 int fov_for(int who){if(who==3){return 470;}return 350;}
@@ -104,7 +140,7 @@ int rides_on(Directory here,Strides g,List<int> blade,List<int> head,int who,int
     List<int> j=new List<int>(54,0);int stride=g.ms/10;int start=-2*stride;Going r=goes(g,manner(who),start-12,g.ms/10+24);Outfit x=in_uniform(p,o);x.beside(g.bars_at(start));posed_at(g,r,who,start,j,b,lift);x.stand(j);Weather w=fine().windy(WIND,0).gusting(350).degrees(26).sunny(250);int next=0;
     for(int t=start;next<g.many&&next<from+many;t+=1){posed_at(g,r,who,t,j,b,lift);horse_goes(x.wearer_().on(),g.bars_at(t));x.live(w,j);x.takes_hold(1024,1024);if(t<next*g.ms/g.many/10){continue;}
         if(next>=from){List<Outfit> l=new List<Outfit>();l.push(x);P3 u=p_unit(p_sub(joint_in(j,5),joint_in(j,4)));P3 v=p_unit(p_sub(joint_in(j,8),joint_in(j,7)));P3 wrist=joint_in(j,5);P3 off=joint_in(j,8);
-            Mesh_ m=seen_mesh(stage_of(l),fine().gusting(0),look(seen_from(who),p3(-150,1250,0),fov_for(who),1100,825));thighs(m,j,0x8A8361);m=faced_as(m,x.wearer_(),head,LOOKS+(who*53%7-3)*20000+(r.of(r.lean,t)-r.m.lean)/4);takes_blade(m,blade,p_add(off,v.x*85/16384,v.y*85/16384,v.z*85/16384),p3(-14600,7300,-1200),p3(-7300,-14600,0));
+            Mesh_ m=seen_mesh(stage_of(l),fine().gusting(0),look(seen_from(who),p3(-150,1250,0),fov_for(who),1100,825));thighs(m,j,0x8A8361);shouldered(m,x.wearer_(),head);m=faced_as(m,x.wearer_(),head,LOOKS+(who*53%7-3)*20000+(r.of(r.lean,t)-r.m.lean)/4);takes_blade(m,blade,p_add(off,v.x*85/16384,v.y*85/16384,v.z*85/16384),p3(-14600,7300,-1200),p3(-7300,-14600,0));
             if(let name=validate_path($"going-{next/10}{next%10}.csv")){if(dir_write_csv(here,name,handed_over(m,SITTING,p_add(wrist,u.x*85/16384,u.y*85/16384,u.z*85/16384),lift,p3(WIND*10,0,0)))!=0){return 4;}}}next+=1;}
     println($"{who}: "+p.name+$", {b.age.years()} years, {b.tall} mm; a stride of {g.ms} ms; leans {r.least*573/10000000} to {r.most*573/10000000} degrees, hips go {(r.rise-r.fall)/1000} mm up and down, {r.low/1000} to {r.high/1000} mm from the seat, clear of it {r.off} in a hundred");return 0;}
 int main(){
