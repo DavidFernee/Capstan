@@ -1244,6 +1244,36 @@ Each time a wave turns, a loose plank slides across the play, gathers speed and 
 - **Not for a bolt with a peg beside it:** the peg holds the plank as it crosses. That is one thing in favour of using both.
 - **Not for deciding how to fasten a real ship.**
 
+## Stage 4zj: a plank and all its bolts through the years (`lib/strake.cap`)
+
+A `Strake` is one plank with a bolt at each of its frames. Each bolt ages, rusts, loosens, and tires by what it bears itself (stages 4u to 4zh); as one weakens, the pull goes to the others by `Row` (stage 4v). `Row` now has each clamp's rub, and `pulled`, which finds how a given pull is shared.
+
+**A jarrah plank, 200 mm by 50, with eight 20 mm iron bolts** half a metre apart, Melbourne, at sea a third of the year, pulled along its length from one end. The year the first bolt breaks, and the year the plank fails:
+
+| Its bolts | Worst wave 30 kN | 45 kN | 60 kN |
+|---|---|---|---|
+| All alike, dry | 57, 68 | 24, 27 | 13, 15 |
+| All leaking | 26, 32 | 12, 14 | 5, 7 |
+| One leaking, in the middle | 40, 47 | 18, 21 | 10, 11 |
+| One leaking, nearest the pull | 46, 54 | 21, 24 | 12, 13 |
+| One in a hole 2 mm large, nearest the pull | 42, 50 | 19, 22 | 10, 11 |
+| One never there, nearest the pull | 42, 50 | 19, 22 | 10, 11 |
+| One never there, in the middle | 38, 47 | 17, 21 | 8, 11 |
+| All dry, clenched every year | neither in 100 | neither | neither |
+| All leaking, clenched every year | none breaks; fails at 79 | at 73 | at 55 |
+
+- **Yes, one bad bolt shortens the life of the rest,** by a tenth to about three tenths. Its neighbours take up its share, and steel tires as the fourth power of its load.
+- **A bolt in a hole 2 mm large is as good as no bolt,** for this pull. It takes hold too late to help.
+- **Loosening evens out the load, and then they all go together.** If bolts never loosened, the one nearest the pull would bear most and break first, at 16 years in the 45 kN column. Loosening by its own load, it hands some to the rest, and the first breaks at 24. But then all are nearly worn out: from the first to the whole plank is 3 years, not 13.
+- **So a first broken bolt is a late warning.** In the two lighter seas at least four fifths of the plank's life has gone by then, and in the heaviest at least seven tenths.
+- **Clenching every year stops the tiring altogether here,** for eight clamps rub off most of each wave. Leaking planks then fail by rust and rot alone.
+- **How much rests on guesses,** in the 45 kN column. With half as much wood crushed the good plank lasts 34 years, and with bolts a third as stiff, as tests found, 48; one bad place still costs about a fifth to a quarter. With half the friction, clenching still stops the tiring.
+- **Checked** against three unlike bolts worked separately in Python, and one bolt alone in `Working`.
+- **Never compared with a real plank or joint worked to breaking.** Tests of [rows of six bolts or more](https://ascelibrary.org/doi/10.1061/JSDEAG.0001946) did find that small faults in the holes shift much of the load; seen in a search extract.
+- **ASSUMED:** the pull is all at one end and the frames are held still; pushed, the bolts share as when pulled; a clamp's rub comes on over the first tenth of a millimetre; a bolt gives out at 15 mm of slip; every wave uses the plank as `sea` has them.
+- **Left out:** blows (a tight neighbour stops them; once all are loose they would come, and hasten the end); caulking, which carries some of this in a real ship; the planks above and below; pegs; the plank splitting or parting.
+- **Not for deciding whether a real plank is sound, or how long it will last.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.

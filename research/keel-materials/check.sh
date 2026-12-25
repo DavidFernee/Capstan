@@ -146,6 +146,10 @@ make_ knock_checks $MORE $PROOF "$N/programs/knock_checks.cap"
 "$N/build/knock_checks" || bad=1
 short=$(bytes knock_checks short); long=$(bytes knock_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a bolt knocked through 1,000 seas and 50,000: the same $short bytes allocated"; else echo "FAIL: 1,000 seas allocate '$short' bytes and 50,000 '$long'"; bad=1; fi
+make_ strake_checks $MORE $PROOF "$N/programs/strake_checks.cap"
+"$N/build/strake_checks" || bad=1
+short=$(bytes strake_checks short); long=$(bytes strake_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a plank followed for 5 days and seas and for 100: the same $short bytes allocated"; else echo "FAIL: 5 days allocate '$short' bytes and 100 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
