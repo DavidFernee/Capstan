@@ -12,6 +12,7 @@ Read on 25 December 2026.
 | Three upright 6 by 8 inch screens, one power lever, a data slot on the left console, no arch ahead of the pilot | | [Flight International, flight test](https://www.flightglobal.com/flight-test-pilatus-pc-21-fast-learner/84147.article) |
 | Flight screen in the middle; two 3 inch spare displays beside the front control panel; 11 degrees of view down over the nose; head-up display | | [Airforce Technology](https://www.airforce-technology.com/projects/pc_21/) |
 | Layout and colours of the cockpit: pale structure, arched hood with a mirror on each shoulder, three screens almost edge to edge, black control box, two small head-up glasses between stout arms, keys and round air outlets below | by eye, from the photographs on the maker's page; no photograph is copied or kept here | [Pilatus, PC-21](https://www.pilatus-aircraft.com/en/pc-21) |
+| Shape of the aircraft outside: long spinner, exhausts, canopy running into the spine, bow between the seats, fin on a long fillet, tail cone | by eye, from the side view and photographs on the maker's pages; none is copied or kept here | [Pilatus, PC-21](https://www.pilatus-aircraft.com/en/pc-21) |
 | Runway and its paint; the checks' rough hills | by eye | the twins' `lib/land`: © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) |
 | The colour of the land | 10 m a pixel, 20 December 2026 | contains modified Copernicus Sentinel data 2026, from the [Sentinel-2 open archive](https://registry.opendata.aws/sentinel-2-l2a-cogs/) |
 | Heights | 30 m a sample | [Copernicus DEM](https://registry.opendata.aws/copernicus-dem/) © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved |
@@ -20,6 +21,6 @@ Read on 25 December 2026.
 | Roads, railways, buildings, water, power lines | | © OpenStreetMap contributors, [Overture Maps Foundation](https://overturemaps.org/), ODbL |
 
 **Invented:** everything else. How she answers the controls, what is on every screen and how it looks, where each switch is and what it says, the
-side consoles, the paint outside, the bumps in the air, the rings and their names, the help, the score and the sounds. The checks hold the game to its own aims; they are not tests of a real aircraft.
+side consoles, the paint outside, the small fittings on the skin, the grass, the bumps in the air, the rings and their names, the help, the score and the sounds. The checks hold the game to its own aims; they are not tests of a real aircraft.
 
 The cockpit was compared by eye with the maker's public photographs. Sizes were judged from them, not measured, and the lettering, keys and screen pages are our own.

@@ -7,7 +7,7 @@ COCKPIT="$DIALS research/keel-k7/lib/core/letters.cap $F/lib/cockpit.cap"
 # With the twins' picture-maker, for judging what has been built.
 flight_drawing() { . $N/sources.sh; DRAWN="$AIRCRAFT"; for f in $COCKPIT; do case " $DRAWN " in *" $f "*) ;; *) DRAWN="$DRAWN $f";; esac; done; }
 # What makes the page's pictures and shapes.
-baking() { flight_drawing; BAKING="$DRAWN $F/lib/country.cap"; }
+baking() { flight_drawing; BAKING="$DRAWN $F/lib/outside.cap $F/lib/country.cap"; }
 SORTIE="$DIALS $F/lib/sortie.cap"
 # The flight with the twins' hills under it.
 hilly() { flight_drawing; HILLY="$DRAWN $F/lib/country.cap $F/lib/sortie.cap"; }

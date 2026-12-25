@@ -15,7 +15,7 @@ void main() {
   float rough = .55; if (m == 6 || m == 44) { rough = .34; f0 = c * .8 + .1; c *= .15; } if (m == 17) rough = .95; if (m == 8) rough = .06; if (m >= 40 && m <= 42) { rough = .20; f0 = vec3(.045); }
   if (uInside && m != 8) { float g = lumps(vOwn.xy * .9 + vOwn.z * .7) + lumps(vOwn.zy * 2.3); c *= .90 + .10 * g; if (m == 17) { vec2 w = vOwn.xy + vOwn.z * vec2(.6, .3); c *= .84 + .16 * sin(w.x * 2.1) * sin(w.y * 2.1) + .08 * lumps(w * .05); } n = normalize(n + (vec3(lumps(vOwn.xy * .8), lumps(vOwn.yz * .8), lumps(vOwn.zx * .8)) - .5) * .05); }
   // Outside: joints between the skin's sheets and rows of rivets, no finer than the picture can show. Where they run is INVENTED.
-  if (!uInside && !uFar && m >= 40 && m <= 42 && uClear <= 0.) { c = (vOwn.x > 9000. && vOwn.y > 2250. + (vOwn.x - 9000.) * .12) || abs(vOwn.z) > 3700. ? vec3(.60, .085, .012) : vec3(.55, .57, .58); if (vOwn.x > 500. && vOwn.x < 3200. && vOwn.y > 1880. && abs(vOwn.z) < 300.) c = vec3(.018, .022, .026); vec2 w = abs(vOwn.z) > 700. ? vec2(vOwn.z, vOwn.x) : vec2(vOwn.x, vOwn.y); w /= vec2(620., 430.); vec2 d = abs(fract(w) - .5) * vec2(620., 430.), wide = max(fwidth(w) * vec2(620., 430.), vec2(2.)); vec2 s = (1. - smoothstep(vec2(1.5), wide + 1.5, vec2(310., 215.) - d)) * min(vec2(1.), 5. / wide); c *= 1. - .42 * max(s.x, s.y * .7); c *= .95 + .08 * dice(floor(w)); rough = .36; }
+  if (!uInside && !uFar && m >= 40 && m <= 42 && uClear <= 0.) { float slant = vOwn.x - vOwn.y * .55; bool trim = vOwn.x < 799. || (vOwn.y > 2600. && vOwn.x > 9000.) || abs(vOwn.z) > 3700. || (abs(vOwn.z) < 700. && ((slant > 6700. && slant < 7150.) || (slant > 7260. && slant < 7340.))); c = trim ? vec3(.60, .085, .012) : vec3(.55, .57, .58); if (vOwn.x > 860. && vOwn.x < 3250. && vOwn.y > 1700. && abs(vOwn.z) < 215.) c = vec3(.018, .022, .026); vec2 w = abs(vOwn.z) > 700. ? vec2(vOwn.z, vOwn.x) : vec2(vOwn.x, vOwn.y); w /= vec2(620., 430.); vec2 d = abs(fract(w) - .5) * vec2(620., 430.), wide = max(fwidth(w) * vec2(620., 430.), vec2(2.)); vec2 s = (1. - smoothstep(vec2(1.5), wide + 1.5, vec2(310., 215.) - d)) * min(vec2(1.), 5. / wide); c *= 1. - .42 * max(s.x, s.y * .7); c *= .95 + .08 * dice(floor(w)); rough = .36; }
   float nl = max(dot(n, uSun), 0.), nv = max(dot(n, e), .02), dark = nl > 0. ? lit(vAt + n * (uInside ? .012 : .03 + .09 * (1. - nl)), uLean) * smoothstep(.0, uInside ? .02 : .16, nl) : 0.; if (uFar) dark = clouds_over(vAt.xz + uEye.xz);
   float open = 1.; if (uInside) { float d = clamp((uHigh.x - vOwn.y) / 900., 0., 1.); open = mix(1., .42, sqrt(d)); }
   vec3 h = normalize(uSun + e), F = f0 + (1. - f0) * pow(1. - max(dot(h, e), 0.), 5.); float a = max(rough * rough, .003), k = (rough + 1.) * (rough + 1.) / 8., vis = 1. / (4. * (nv * (1. - k) + k) * (max(nl, .001) * (1. - k) + k)); vec3 glint = F * min(shape_(max(dot(n, h), 0.), a) * vis * nl, 40.);
@@ -135,8 +135,8 @@ class Painter {
     for (const [shape, m, inside] of parts) { gl.uniform1i(t.u.uInside, inside ? 1 : 0); this.use(t, null, m); this.draw(t, shape); }
     if (!s.outside) this.screens(s, close, her);
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
-    const hub = this.pins.whirl0, d = this.disc; this.use(d, close, M.mul(her, M.move(hub[0] / 1000, hub[1] / 1000, 0)), zero); gl.uniform1f(d.u.uAlpha, s.outside ? .34 : .055); this.draw(d, this.whole);
-    this.use(t, close, her, zero); gl.uniform1i(t.u.uFar, 0); gl.uniform1i(t.u.uInside, 0); if (s.outside) { gl.uniform1f(t.u.uClear, .06); this.draw(t, this.shapes.lid); } else { gl.uniform1f(t.u.uClear, .012); this.draw(t, this.shapes.clear); } gl.uniform1f(t.u.uClear, 0);
+    const hub = this.pins.whirl0, d = this.disc; this.use(d, close, M.mul(her, M.move(hub[0] / 1000, hub[1] / 1000, 0)), zero); gl.uniform1f(d.u.uAlpha, s.outside ? .55 : .055); this.draw(d, this.whole);
+    this.use(t, close, her, zero); gl.uniform1i(t.u.uFar, 0); gl.uniform1i(t.u.uInside, 0); if (s.outside) { gl.uniform1f(t.u.uClear, .20); this.draw(t, this.shapes.lid); } else { gl.uniform1f(t.u.uClear, .012); this.draw(t, this.shapes.clear); } gl.uniform1f(t.u.uClear, 0);
     if (!s.outside) this.head_up(s, close, her);
     gl.disable(gl.BLEND); gl.depthMask(true); gl.depthRange(0, 1); gl.bindVertexArray(null); const up = Math.tan(s.field / 2);
     this.film.close([{ at: [0, 0, w, h], lens: [1.2, 160000, up * wide, up] }], { front: FRONT, held: [nearest, 160], exposure: 1.0, glow: .05, grainy: s.seconds, contrast: 1.14 }); this.now = null;
@@ -160,7 +160,7 @@ class Painter {
     put('lever', M.turn(.42 - s.throttle * .95, [0, 0, -1], at('lever')), true); put('flap_lever', M.turn(.30 - s.lever_flaps * .6, [0, 0, 1], at('flap_lever')), true); put('wheel_lever', M.turn(s.wheels ? -.42 : .42, [0, 0, 1], at('wheel_lever')), true);
     put('left_pedal', M.move(s.push * .06, 0, 0), true); put('right_pedal', M.move(-s.push * .06, 0, 0), true);
     if (s.gear > .02) { const up = 1 - s.gear; put('left_leg', M.turn(up * 1.5, [1, 0, 0], at('left_leg'))); put('right_leg', M.turn(-up * 1.5, [1, 0, 0], at('right_leg'))); put('nose_leg', M.turn(up * 1.5, [0, 0, 1], at('nose_leg'))); }
-    if (s.outside) { put('crew'); } return l;
+    if (s.outside) { put('crew'); put('cord'); } return l;
   }
   screens(s, view, her) {
     const gl = this.gl, g = this.glass, into = p => [0, 1, 2].map(r => (her[r] * p[0] + her[4 + r] * p[1] + her[8 + r] * p[2]) / 1000), from = [her[12], her[13], her[14]]; gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -4); this.use(g, view); gl.uniform1f(g.u.uAlpha, 1); gl.uniform1f(g.u.uGlow, 1.15); gl.uniform4f(g.u.uFar4, ...this.country.box.far);

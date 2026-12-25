@@ -28,6 +28,7 @@ Playwright and is left out, saying so, without them.
 | `lib/pilot.cap` | a patient pair of hands, for checks and for landing the flight that is shown |
 | `lib/sortie.cap` | the rings, the score, the help, and what to do next |
 | `lib/glass.cap`, `lib/dials.cap` | drawing on a screen; the seven screens and the head-up display |
+| `lib/outside.cap` | the aircraft from outside: body, spinner, canopy, fin and exhausts |
 | `lib/cockpit.cap` | the cockpit, with a stick, levers and pedals that move |
 | `lib/country.cap` | the runway, its paint and its tower, and rough hills for the checks |
 | `web/land/` | cuts real land for a game out of open satellite pictures, heights, trees, buildings and roads, for any place: see [its README](web/land/README.md) |
@@ -41,4 +42,4 @@ Playwright and is left out, saying so, without them.
 - Speed on a real phone or graphics card has not been measured; the page was tried in Chromium with software drawing. A slow machine gets a coarser picture.
 - No wind; the bumps in the air near the ground are invented. Hitting a tree or a building does nothing.
 - The land is what a satellite saw in December 2026, at 10 m to the pixel. Detail finer than that, and how each building looks, is worked out and not seen.
-- The aircraft's shape is the twins' own and simplified, and the cockpit follows the maker's public photographs by eye only.
+- The aircraft's body is shaped here by eye, its wings and wheels are the twins', and the cockpit follows the maker's public photographs by eye only.
