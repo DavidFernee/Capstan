@@ -703,7 +703,7 @@ The first four rows are at the steady rate, the most it is likely to be. Slowing
 - **Not known: what salt does.** No measurement was found of iron in salty timber. The ceiling is iron lying in the open sea, a tenth of a millimetre a year on [old wrecks](https://www.frontiersin.org/journals/marine-science/articles/10.3389/fmars.2016.00038/full), and that a bolt in timber never goes faster is ASSUMED.
 - **ASSUMED:** rust eats evenly all round and along. Real bolts waste most in places, often where two timbers meet, and that is where they break.
 - **Second hand:** the twenty years at 20% moisture, and the figure for wrecks, were seen only in search extracts. How sour river red gum is goes by CSIRO's rule for eucalypts not tested; white oak, redwood and Baltic pine by its rule for other timbers.
-- **Left out:** the wood that rusting iron spoils round it; copper or bronze touching iron, which eats it far faster (stage 4t); zinc coats; treated timber; stainless steel.
+- **Left out:** the wood that rusting iron spoils round it; copper or bronze touching iron, which eats it far faster (stage 4t); zinc coats (stage 4y); treated timber; stainless steel.
 - **Not for deciding whether a real fastening is sound.**
 
 ## Stage 4t: copper touching iron (`lib/copper.cap`)
@@ -863,8 +863,45 @@ The last is a miss, and on the unsafe side: smooth steel eaten by salt for a yea
 - **ASSUMED: rust a twentieth of a millimetre deep does all the harm,** coming on evenly till then. That thin steel lost 30% in its first 2 years and only 36% in 5, with next to no weight gone, so it comes early; how deep the rust was is not said. Under a leak that depth is reached in 1.3 years, and three times as deep or a third moves the years by one at most. In the dry it takes 24 years, and matters: for a worst wave of 0.4 and a third of the year at sea, 16, 23 or 33 years.
 - **ASSUMED:** the harm is the same share for a bolt in timber as for plain bars and plates; it is added to the bright bolt's life of stage 4w, which is the longest it is likely to be.
 - **Sea water here only makes the bolt tire sooner.** It would rust it faster too, and slow the rot; both can be given to a `Fastened` (stage 4u), and are not in the table.
-- **Left out:** zinc on the bolt, which would put all this off; one deep pit worse than the rest; bolts loose in their holes.
+- **Left out:** zinc on the bolt, which puts this off, though not for long (stage 4y); one deep pit worse than the rest; bolts loose in their holes.
 - **Not for deciding whether a real ship is fit for sea.**
+
+## Stage 4y: a coat of zinc on the bolt (`lib/rust.cap`)
+
+Give a bolt a coat with `f.bolt.zinc=BOLT_ZINC`, and it does not rust until that is gone. `coat` is what is left of it, and `zinc_eats` how fast it goes. A bolt dipped hot has at least [50 thousandths of a millimetre](https://www.gaa.com.au/bolting/). Without a coat everything works as before.
+
+**Zinc does little for a bolt inside sour timber.** In the open air it grows a skin that saves it. In wood it does not, and [American tests](https://research.fs.usda.gov/download/treesearch/46742.pdf) found it going faster than bare steel. By [CSIRO's rule](https://www.fwpa.com.au/wp-content/uploads/2013/04/ManualNo6-EmbeddedCorrosion.pdf) it goes nearly as fast as iron, and in a hardwood it starts in drier wood: 10% moisture, not 15%.
+
+| How long the zinc lasts, years | Slowing, the longest likely | Steady, the shortest |
+|---|---|---|
+| Jarrah, always wet | 4.9 | 1.3 |
+| Spotted gum, always wet | 17 | 2.4 |
+| Oregon, always wet | 23 | 2.7 |
+| Huon pine, always wet | 33 | 3.3 |
+| Jarrah joint in Melbourne, under a leaking seam | 4.9 | 1.3 |
+| The same, free of leaks | 10.7 | 2.1 |
+
+**The jarrah joint of stage 4x,** at sea a third of the year, years until it fails:
+
+| Worst wave | Dry: bare | zinc | Under a leaking seam: bare | zinc |
+|---|---|---|---|---|
+| 0.2 | over 100 | over 100 | 39 | 40 to 41 |
+| 0.3 | 41 | 43 to 50 | 22 | 23 to 26 |
+| 0.4 | 23 | 24 to 31 | 11 | 12 to 15 |
+| 0.5 | 14 | 15 to 18 | 7 | 7 to 10 |
+
+| Held against | Measured | This says |
+|---|---|---|
+| 25 laboratory tests in wet timber, 120 days, which the rule was fitted to | 7.4 on average | 7.1; 16 within twice |
+| 21 in drier timber, the same | 3.8 | 2.5 |
+
+(Thousandths of a millimetre.)
+
+- **It may well say too much.** For iron the same manual's rule said three times too much for nails out of the rain (stage 4s). American pine gave some 4.4 thousandths of a millimetre in a year of damp, if a garbled table is read aright, and this says 9 to 15 for a softwood of ordinary sourness.
+- **How it goes on is disputed,** as for iron: hence two figures. The steady one is from tests in treated timber.
+- **ASSUMED:** the coat goes evenly, and the iron is safe until the last of it is gone. A scratch or a bare thread is not followed, nor the way zinc near by goes on guarding bare iron.
+- **Left out:** sea water, which was not found measured for zinc in timber; what dipping itself does to a bolt's life under repeated loads, [6% of the strength](https://www.sintef.no/en/publications/publication/2195040) in one set of bolted plates; treated timber.
+- **Not for deciding whether a real fastening is sound.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

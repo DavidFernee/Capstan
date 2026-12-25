@@ -102,6 +102,10 @@ make_ rusty_checks $MORE $PROOF "$N/programs/rusty_checks.cap"
 "$N/build/rusty_checks" || bad=1
 short=$(bytes rusty_checks short); long=$(bytes rusty_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a rusting joint worked by 1,000 seas and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 seas allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ zinc_checks $MORE $PROOF "$N/programs/zinc_checks.cap"
+"$N/build/zinc_checks" || bad=1
+short=$(bytes zinc_checks short); long=$(bytes zinc_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a coated bolt followed for 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
