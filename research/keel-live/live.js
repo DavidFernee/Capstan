@@ -82,7 +82,7 @@ void main(){ vec3 v=-normalize(p),w=normalize(n),a=pow((int(stuff+.5)==1?country
  else if(is==15){ Grain f=wrapped(q,vec3(m.x,0.,m.z),1.5,7.,p,w,1.); a*=f.tint; hole=f.hollow; rough=.95; }
  else if(is==16){ Grain f=wrapped(q,m,2.2,3.,p,w,1.); a*=f.tint; hole=f.hollow; rough=.9; }
  else { Grain f=wrapped(q,m,1.7,4.,p,w,.22); a*=mix(vec3(1.),f.tint,.5)*(.84+.32*n3(q*5.)); hole=f.hollow; }
- if(rain>0.&&is!=9){ float run=rain*clamp(w.y*.6+.55,0.,1.); a*=1.-.30*rain; rough=mix(rough,.26,(is==12||is==19?.18:is==13?.35:.62)*run); f0=max(f0,is==12||is==19?.014:.032*rain+.008); }
+ if(rain>0.&&is!=9){ float run=rain*clamp(w.y*.6+.55,0.,1.); a*=1.-.30*rain; rough=mix(rough,.26,(is==12||is==19?.04:is==13?.35:.62)*run); f0=max(f0,is==12||is==19?.012:.032*rain+.008); }
  if(lake>0.){ w=normalize(mix(w,vec3(0.,1.,0.)+vec3(n2(q.xz*5.+clock*1.3)-.5,0.,n2(q.xz*5.+30.-clock*1.1)-.5)*.05,lake)); a=mix(a,vec3(.05,.03,.02),lake*.7); rough=mix(rough,.04,lake); }
  s=max(dot(w,sun),0.); float fres=f0+(1.-f0)*pow(1.-max(dot(w,v),.10),5.)*(1.-rough*.85)*(is==12||is==19||is==13?.35:1.); vec3 r=reflect(-v,w); float shut=clamp(.80+.45*w.y,.35,1.)*hole; if(is==9){ shut=.30*hole; s=0.; } if(is==13) s=max((dot(w,sun)+.25)/1.25,0.);
  e=a*(sunlight*s*k+sky_on(w)*shut+lamps_on(p,w,is==13?.25:0.))+sunlight*shiny(w,v,rough)*fres*s*k*3.+mix(sky_light(r),sky_seen(r,rough*7.),smoothstep(-.06-.5*rough,.06+.5*rough,r.y))*fres*hole*(is==9?.08:1.); for(int i=0;i<lamps;i++){ vec3 l=lamp[i].xyz-p; float d2=dot(l,l),k3=max(1.-d2/(lamp[i].w*lamp[i].w),0.); e+=lampc[i]*k3*k3*pow(max(dot(r,l/sqrt(d2+.01)),0.),mix(120.,8.,rough))*fres*3.; }

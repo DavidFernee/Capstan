@@ -54,7 +54,9 @@ The game opens on the wall of a cell and pauses on a wet map: both are `examples
 
 The Bushmaster, the trees and the ground are bodies of `research/keel-physics`, which keeps this rule for them. People are moved by the game, so
 `clear_` in `mission.cap` keeps it for them: at the end of every tick whoever stands in a wall, the truck or somebody else is moved clear before anything is
-drawn, and the check measures it at every tick of the whole mission. Not covered yet: people who have fallen, the takedown, and what is held in the hands.
+drawn, and the check measures it at every tick of the whole mission. Whoever falls
+turns as he goes to where he can lie clear of walls, the truck and the others on the ground (`falls_`), and the check looks at each of them once he is down. Not
+covered yet: walking or driving over somebody who has fallen, the hands in the takedown, and what is held in the hands.
 
 ## Sound
 

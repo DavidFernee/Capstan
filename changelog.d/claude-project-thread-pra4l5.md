@@ -17,3 +17,4 @@
   every tick. The game opens on the cell menu and pauses to the map menu.
 - Keel, research: the outback game opens on its menu in about 3 seconds on a simulated phone connection, and loads the rest behind it. The Bushmaster's
   wheels stand up (they had been drawn lying flat), and its people wear patterned cloth, belts, pockets and boots.
+- Keel, research: in the outback game whoever falls turns as he goes to where he can lie clear of walls and of others on the ground, and its check looks.
