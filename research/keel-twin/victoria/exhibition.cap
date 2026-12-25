@@ -1,0 +1,101 @@
+// The Royal Exhibition Building, Carlton, 1879-80, by Reed and Barnes. Victorian Heritage Register.
+//
+// From the Register: the hall 152.4 m long, 48.8 m wide and 21.9 m high; the dome 18.3 m across, its top 68 m up; bluestone plinth, rendered brick, timber posts,
+// floor, linings and dome frame, slate and corrugated iron. From published descriptions: the cross plan, three-bay aisles with galleries over, a pair of
+// windows twice to each bay of the clerestory, belvederes beside the porch, square pavilions at the corners with mansard roofs, a half-round fanlight 13 m across, eight faces to the drum with two
+// pairs of windows in each. All other sizes are supposed, and no plan has been measured: see REGISTER.md.
+// Axes: +x west, -z south, where the great porch is; y up, mm, from the ground outside.
+export const int HALL_LONG=152400;export const int HALL_WIDE=48800;export const int HALL_HIGH=21900;export const int DOME_WIDE=18300;export const int DOME_TOP=68000;
+export const int FLOOR_AT=900;export const int GALLERY_AT=7350;
+const int CREAM=0xE6DAC0;const int PALE=0xF0E7D2;const int STONE_BLUE=0x565A5E;const int SLATE_BLUE=0x5A6068;const int IRON=0x9AA0A0;const int BAY=7620;const int FLOOR=900;const int GALLERY=7000;const int EAVES=13400;const int CLERE=17600;
+// A rendered wall with its plinth and mouldings. bays in g are measured from the wall's middle.
+void rendered_(Soup s,Side f,int high,List<Gap> g,int thick){f.lined(s,PLASTER,CREAM,high,g,thick,PLASTER,0xE9DFC6,0);int from=-f.long_/2;for(int i=0;i<=g.len();i+=1){int to=f.long_/2;if(i<g.len()){if(g[i].foot>1000){continue;}to=g[i].mid-g[i].wide/2-g[i].trim;}if(to>from){f.slab(s,ASHLAR,STONE_BLUE,from,to,0,850,0,130);}if(i<g.len()){from=g[i].mid+g[i].wide/2+g[i].trim;}}}
+void moulding_(Soup s,Side f,int y,int tall,int proud){f.slab(s,PLASTER,PALE,-f.long_/2-proud,f.long_/2+proud,y,y+tall*45/100,0,proud*55/100);f.slab(s,PLASTER,PALE,-f.long_/2-proud,f.long_/2+proud,y+tall*45/100,y+tall,0,proud);}
+void urn_(Soup s,P3 o){List<int> l=new List<int>();l.push(330);l.push(0);l.push(330);l.push(160);l.push(120);l.push(300);l.push(140);l.push(460);l.push(420);l.push(900);l.push(440);l.push(1050);l.push(300);l.push(1150);l.push(120);l.push(1500);l.push(0);l.push(1650);turned(s,PLASTER,PALE,o,l,16,true);}
+// Steps from the ground up to a door's sill.
+void steps_(Soup s,Side f,int mid,int wide){for(int i=0;i<5;i+=1){f.slab(s,ASHLAR,0x74787A,mid-wide/2-i*200,mid+wide/2+i*200,-100,FLOOR-i*175,0,900+i*330);}}
+// Four slopes to a flat top, as the pavilions have.
+void mansard_(Soup s,int x0,int z0,int x1,int z1,int y,int high,int in_){for(int i=0;i<4;i+=1){Side f=of_box(i,x0,z0,x1,z1,y);quad(s,0,SHEET_IRON,0x8D9498,f.at_(-f.long_/2,0,0),f.at_(f.long_/2,0,0),f.at_(f.long_/2-in_,high,-in_),f.at_(-f.long_/2+in_,high,-in_),0,0,9,9);}block_of(s,SHEET_IRON,0x8D9498,x0+in_-120,y+high,z0+in_-120,x1-in_+120,y+high+200,z1-in_+120);for(int i=0;i<4;i+=1){P3 a=p3(x0,y,z0);if(i%2==1){a.x=x1;}if(i>1){a.z=z1;}P3 b=p3(a.x+in_,y+high,a.z+in_);if(i%2==1){b.x=x1-in_;}if(i>1){b.z=z1-in_;}tube(s,METAL,0x7D8488,a,b,120,120,8,true);}}
+// A square post with a moulded foot and head and its corners taken off between.
+void post_(Soup s,int x,int z,int y0,int y1,int half){int c=0x9C7A56;block_of(s,JOINERY,0x7C4A38,x-half-70,y0,z-half-70,x+half+70,y0+700,z+half+70);block_of(s,JOINERY,c,x-half,y0+700,z-half,x+half,y0+1500,z+half);List<int> l=new List<int>();l.push(half);l.push(1500);l.push(half);l.push(y1-y0-1300);turned(s,JOINERY,c,p3(x,y0,z),l,8,false);block_of(s,JOINERY,c,x-half,y1-1300,z-half,x+half,y1-520,z+half);block_of(s,JOINERY,0xC9A968,x-half-60,y1-520,z-half-60,x+half+60,y1-330,z+half+60);block_of(s,JOINERY,0x7C4A38,x-half-130,y1-330,z-half-130,x+half+130,y1,z+half+130);}
+// A half-round light, its bars spreading like a tail: r across half its foot.
+void fanlight_(Soup s,Side f,int mid,int h,int r,int d){for(int i=0;i<24;i+=1){int a=i*2048/24;int b=(i+1)*2048/24;tri(s,0,CLEAR,0xFFFFFF,f.at_(mid,h,d),0,0,f.at_(mid+r*m_cos(a)/16384,h+r*m_sin(a)/16384,d),0,0,f.at_(mid+r*m_cos(b)/16384,h+r*m_sin(b)/16384,d),0,0);for(int k=1;k<4;k+=1){int q=r*k/3-60;tube(s,PAINT,0xE8DEC6,f.at_(mid+q*m_cos(a)/16384,h+q*m_sin(a)/16384,d+30),f.at_(mid+q*m_cos(b)/16384,h+q*m_sin(b)/16384,d+30),70,70,6,false);}if(i%2==0&&i>0){tube(s,PAINT,0xE8DEC6,f.at_(mid+r*m_cos(a)/3/16384,h+r*m_sin(a)/3/16384,d+30),f.at_(mid+r*m_cos(a)/16384,h+r*m_sin(a)/16384,d+30),60,60,6,false);}}}
+// One arm of the cross: posts, galleries, clerestory, trusses and roofs, from x0 out to x1 along +x, or -x if e is -1. half: of the middle space; out_: to the outer wall.
+void arm_(Made m,int e,int n,int x0,int half,int out_){
+    Soup s=m.s;int x1=x0+n*BAY;int ridge=HALL_HIGH;
+    for(int i=0;i<=n;i+=1){int x=e*(x0+i*BAY);for(int q=-1;q<=1;q+=2){if(i>0){post_(s,x,q*half,FLOOR,GALLERY,230);post_(s,x,q*half,GALLERY+350,EAVES,200);block_of(s,JOINERY,0x9C7A56,x-170,EAVES,q*half-170,x+170,CLERE,q*half+170);}for(int k=1;k<3;k+=1){int z=q*(half+k*(out_-half)/3);if(i>0&&i<n){post_(s,x,z,FLOOR,GALLERY,190);}}
+            block_of(s,JOINERY,0xA5835C,x-120,GALLERY-380,m_min(q*half,q*out_),x+120,GALLERY,m_max(q*half,q*out_));
+            // Truss: rafters, collar, braces and an iron tie.
+            P3 a=p3(x,CLERE,q*half);P3 b=p3(x,ridge,0);tube(s,JOINERY,0x9C7A56,a,b,150,150,4,false);tube(s,JOINERY,0x9C7A56,p3(x,CLERE-2600,q*half),p3(x,CLERE+(ridge-CLERE)*45/100,q*half*55/100),110,110,4,false);tube(s,JOINERY,0x9C7A56,p3(x,EAVES,q*half),p3(x,EAVES-2400,q*(out_-300)),120,120,4,false);}
+        int cy=CLERE+(ridge-CLERE)*45/100;tube(s,JOINERY,0x9C7A56,p3(x,cy,-half*55/100),p3(x,cy,half*55/100),130,130,4,false);tube(s,METAL,0x2E3233,p3(x,CLERE+150,-half),p3(x,CLERE+150,half),28,28,6,false);tube(s,METAL,0x2E3233,p3(x,CLERE+150,0),p3(x,cy,0),22,22,6,false);}
+    int xa=m_min(e*half,e*x1);int xb=m_max(e*half,e*x1);                 // galleries and roofs run in to the crossing
+    for(int q=-1;q<=1;q+=2){int zi=q*half;int zo=q*out_;
+        // The gallery floor, with an opening over the stairs.
+        int h0=0;int za=m_min(q*20800,q*22400);int zb=m_max(q*20800,q*22400);h0=e*(x0+BAY+3000);int h1=h0+e*37*290;for(int k=0;k<4;k+=1){int u0=xa;int u1=xb;int v0=m_min(zi,q*20800);int v1=m_max(zi,q*20800);if(k==1){v0=m_min(zo,q*22400);v1=m_max(zo,q*22400);}if(k>1){v0=za;v1=zb;if(k==2){u1=m_min(h0,h1);}else{u0=m_max(h0,h1);}}block_of(s,JOINERY,0x9A7A54,u0,GALLERY,v0,u1,GALLERY+350,v1);}
+        block_of(s,JOINERY,0x7C4A38,xa,GALLERY-150,zi-q*60-90,xb,GALLERY+400,zi-q*60+90);
+        // Balustrade.
+        block_of(s,JOINERY,0x8A5B3E,xa,GALLERY+1330,zi-75,xb,GALLERY+1430,zi+75);for(int i=0;i<(xb-xa)/320;i+=1){int x=xa+160+i*320;block_of(s,JOINERY,0xB3925F,x-35,GALLERY+350,zi-35,x+35,GALLERY+1330,zi+35);}
+        // Clerestory: two pairs of windows to a bay, above the aisle roof.
+        Side c=side(p3(xb,0,zi),p3(xa,0,zi),EAVES);if(q>0){c=side(p3(xa,0,zi),p3(xb,0,zi),EAVES);}List<Gap> g=no_gaps();int along_=(x0-half)/2;if((e<0)!=(q>0)){along_=-along_;}for(int i=0;i<n;i+=1){for(int k=0;k<4;k+=1){Gap w=gap(along_+(i*2-n+1)*BAY/2+(k*2-3)*820+(k/2*2-1)*380,1150,1350,3650,LINTEL,SASH);w.paint=0xE0D4B8;w.deep=90;g.push(w);}}c.lined(s,JOINERY,0xD8CBAF,CLERE-EAVES,g,180,JOINERY,0xD9C48E,0);
+        // Roofs, lined with boards within.
+        for(int t=0;t<2;t+=1){int lift=180-t*180;int mat=SHEET_IRON;int rgb=IRON;if(t==1){mat=JOINERY;rgb=0xBFA374;}quad(s,0,mat,rgb,p3(xa,CLERE+lift,zi+q*450*(1-t)),p3(xb,CLERE+lift,zi+q*450*(1-t)),p3(xb,ridge+lift,0),p3(xa,ridge+lift,0),0,0,9,9);quad(s,0,mat,rgb,p3(xa,EAVES+1200+lift,zi),p3(xb,EAVES+1200+lift,zi),p3(xb,EAVES-2300+lift,zo),p3(xa,EAVES-2300+lift,zo),0,0,9,9);}
+        for(int i=0;i<4;i+=1){block_of(s,JOINERY,0x9C7A56,xa,CLERE+(ridge-CLERE)*(i*2+1)/8-170,zi*(7-i*2)/8-70,xb,CLERE+(ridge-CLERE)*(i*2+1)/8-10,zi*(7-i*2)/8+70);}}
+}
+// The long walls of an arm, bay by bay: a wide arched window below and three narrow ones over it, between flat piers.
+void flank_(Soup s,Side f,int n){List<Gap> low=no_gaps();List<Gap> up=no_gaps();for(int i=0;i<n;i+=1){int c=(i*2-n+1)*BAY/2;Gap a=gap(c,3000,1900,4000,ROUND,SASH);a.trim=260;a.paint=0xD8CBAF;low.push(a);for(int k=-1;k<=1;k+=1){Gap b=gap(c+k*1500,900,700,2500,ROUND,SASH);b.trim=150;b.paint=0xD8CBAF;up.push(b);}}rendered_(s,f,GALLERY,low,650);Side u=new Side{a:f.a,t:f.t,n:f.n,long_:f.long_,base:GALLERY};u.lined(s,PLASTER,CREAM,4900,up,560,PLASTER,0xE9DFC6,0);moulding_(s,f,GALLERY-350,420,260);moulding_(s,u,4100,900,520);for(int i=0;i<=n;i+=1){int c=(i*2-n)*BAY/2;f.slab(s,PLASTER,PALE,c-420,c+420,850,GALLERY-350,0,230);u.slab(s,PLASTER,PALE,c-380,c+380,70,4100,0,200);urn_(s,u.at_(c,5000,-120));}}
+// A corner pavilion, square, w across, its middle at cx cz.
+void pavilion_(Soup s,int cx,int cz,int w,int inx,int inz){int h=w/2;for(int i=0;i<4;i+=1){Side f=of_box(i,cx-h,cz-h,cx+h,cz+h,0);bool lit=(i==3&&inx>0)||(i==1&&inx<0)||(i==2&&inz>0)||(i==0&&inz<0);bool open=!lit;List<Gap> g=no_gaps();List<Gap> t=no_gaps();if(lit){for(int k=-1;k<=1;k+=1){Gap a=gap(k*2300,1500,1900,4300,ROUND,SASH);a.trim=200;a.paint=0xD8CBAF;g.push(a);}}else if(open){g.push(gap(0,4200,FLOOR,3600,ROUND,EMPTY));}
+        for(int k=-1;k<=1;k+=1){Gap b=gap(k*2100,1100,1500,4300,ROUND,SASH);b.trim=190;b.paint=0xD8CBAF;if(lit){t.push(b);}}rendered_(s,f,GALLERY+900,g,650);Side u=new Side{a:f.a,t:f.t,n:f.n,long_:f.long_,base:GALLERY+900};if(open){t=no_gaps();t.push(gap(0,1600,1,2300,LINTEL,EMPTY));}u.lined(s,PLASTER,CREAM,7000,t,600,PLASTER,0xE9DFC6,0);moulding_(s,f,GALLERY+500,500,300);moulding_(s,u,6000,1000,650);for(int e=-1;e<=1;e+=2){f.slab(s,PLASTER,PALE,e*(h-600)-500,e*(h-600)+500,850,GALLERY+500,0,260);u.slab(s,PLASTER,PALE,e*(h-600)-450,e*(h-600)+450,100,6000,0,220);urn_(s,u.at_(e*(h-500),7000,-400));}urn_(s,u.at_(0,7000,-400));}
+    block_of(s,JOINERY,0x9A7A54,cx-h+200,GALLERY+700,cz-h+200,cx+h-200,GALLERY+898,cz+h-200);block_of(s,JOINERY,0xBFA374,cx-h+200,GALLERY+7600,cz-h+200,cx+h-200,GALLERY+7700,cz+h-200);mansard_(s,cx-h+500,cz-h+500,cx+h-500,cz+h-500,GALLERY+7900,4200,2100);tube(s,PAINT,0xE9E4D6,p3(cx,GALLERY+12200,cz),p3(cx,GALLERY+18500,cz),90,45,10,true);}
+// A great porch on the end of a transept or arm: an arch with a fanlight over three doors, between two towers with open lanterns. facing: as of_box numbers walls. grand: the south one.
+void porch_(Made m,int which,int far,int half,bool grand){
+    Soup s=m.s;int tower_=7400;int high=23500;int r=6500;if(!grand){tower_=6000;high=20800;r=4300;}P3 a=p3(half,0,-far);P3 b=p3(-half,0,-far);if(which==2){a=p3(-half,0,far);b=p3(half,0,far);}if(which==1){a=p3(-far,0,-half);b=p3(-far,0,half);}if(which==3){a=p3(far,0,half);b=p3(far,0,-half);}Side f=side(a,b,0);
+    int spring=9300;if(!grand){spring=8300;}Gap g=gap(0,r*2,FLOOR,spring,ROUND,EMPTY);g.deep=1500;g.trim=650;List<Gap> l=no_gaps();l.push(g);rendered_(s,f,high,l,1500);
+    // Set back in the arch: three doors, a frieze, and the fanlight over.
+    Side q=new Side{a:p_add(f.a,-f.n.x*1100/16384,0,-f.n.z*1100/16384),t:f.t,n:f.n,long_:f.long_,base:0};List<Gap> d=no_gaps();for(int k=-1;k<=1;k+=1){Gap w=gap(k*r*2/3,r*46/100,FLOOR,FLOOR+3400,LINTEL,DOOR);w.paint=0x6E3F30;w.trim=160;d.push(w);}Side low=new Side{a:p_add(q.a,q.t.x*(f.long_/2-r)/16384,0,q.t.z*(f.long_/2-r)/16384),t:q.t,n:q.n,long_:r*2,base:0};low.lined(s,PLASTER,PALE,spring-700,d,350,PLASTER,PALE,0);low.slab(s,PLASTER,PALE,-r,r,spring-700,spring-60,-350,240);fanlight_(s,q,0,spring-60,r+60,0);
+    steps_(s,f,0,r*2+600);moulding_(s,f,high-1700,1500,700);f.slab(s,PLASTER,CREAM,-half,half,high,high+1300,-700,0);for(int k=-2;k<=2;k+=1){urn_(s,f.at_(k*(half-tower_-600)/2,high+1300,-350));}
+    // Raised wall over the arch, curved at the head.
+    if(grand){int last=0;for(int i=1;i<=20;i+=1){int x=-6000+i*600;int h=600+m_sin(i*2048/20)*2300/16384;f.slab(s,PLASTER,CREAM,x-600,x,high+1300,high+1300+(h+last)/2,-600,0);last=h;}}
+    // Towers.
+    for(int e=-1;e<=1;e+=2){int c=e*(half-tower_/2);for(int k=-1;k<=1;k+=2){f.slab(s,PLASTER,PALE,c+k*(tower_/2-620)-420,c+k*(tower_/2-620)+420,850,high-1700,0,330);}Gap w=gap(c,2400,1900,4600,ROUND,SASH);w.trim=300;w.paint=0xD8CBAF;blind_window_(s,f,w);Gap u=gap(c,1700,10800,14300,ROUND,SASH);u.trim=300;u.paint=0xD8CBAF;blind_window_(s,f,u);f.slab(s,PLASTER,PALE,c-1500,c+1500,16300,16700,0,300);
+        // The belvedere: a square lantern on the tower, a pair of arches to each face.
+        P3 o=f.at_(c,high,-tower_/2);int h=tower_/2-450;for(int i=0;i<4;i+=1){Side t=of_box(i,o.x-h,o.z-h,o.x+h,o.z+h,high);List<Gap> z=no_gaps();if(grand){z=row(2,2100,1300,1500,4300,ROUND,EMPTY);}else{z=row(1,1,1500,1500,3900,ROUND,EMPTY);}for(int k=0;k<z.len();k+=1){z[k].trim=170;}t.lined(s,PLASTER,CREAM,6800,z,500,PLASTER,CREAM,0);moulding_(s,t,5900,900,520);moulding_(s,t,900,350,200);}hip(s,SLATE_BLUE,o.x-h,o.z-h,o.x+h,o.z+h,high+6800,650,900,false,PLASTER,CREAM);tube(s,PAINT,0xE9E4D6,p3(o.x,high+9200,o.z),p3(o.x,high+14500,o.z),70,35,8,true);}
+}
+// A window on a wall that has none behind it.
+void blind_window_(Soup s,Side f,Gap g){Side q=new Side{a:p_add(f.a,f.n.x*24/16384,0,f.n.z*24/16384),t:f.t,n:f.n,long_:f.long_,base:f.base};g.deep=0;q.fill(s,PLASTER,PALE,g,outline(g));}
+export Made exhibition(){
+    Made m=new_made();Soup s=m.s;int half=DOME_WIDE/2;int out_=HALL_WIDE/2;int arm=8;int x0=half+1600;int south=33000;int north=36000;int end=HALL_LONG/2;
+    // Floor, all through, and the ground under it.
+    block_of(s,JOINERY,0xA98458,-end+400,-200,-out_+300,end-400,FLOOR,out_-300);block_of(s,JOINERY,0xA98458,-x0-7000,-200,-south+500,x0+7000,FLOOR-2,north-500);
+    for(int e=-1;e<=1;e+=2){arm_(m,e,arm,x0,half,out_);
+        // Flanks, outside the transepts, between them and the pavilions.
+        int fa=x0+BAY;int fb=x0+7*BAY;for(int q=-1;q<=1;q+=2){Side f=side(p3(m_max(e*fa,e*fb),0,-out_),p3(m_min(e*fa,e*fb),0,-out_),0);if(q>0){f=side(p3(m_min(e*fa,e*fb),0,out_),p3(m_max(e*fa,e*fb),0,out_),0);}flank_(s,f,6);pavilion_(s,e*(end-6400),q*(out_-5600),12800,e,q);}
+        int which=3;if(e<0){which=1;}porch_(m,which,end,12500,false);
+        m.rooms.push(p3(e*30000,FLOOR,0));m.rooms.push(p3(e*30000,FLOOR,16500));m.rooms.push(p3(e*45000,GALLERY+350,-14000));m.rooms.push(p3(e*45000,GALLERY+350,14000));m.rooms.push(p3(e*(end-6400),FLOOR,out_-6000));
+        // Stairs to the galleries, one each side of the hall near the crossing.
+        for(int q=-1;q<=1;q+=2){int zz=q*21600-700;int sx=e*(x0+BAY+3000);int n=37;for(int i=0;i<n;i+=1){int xa=sx+e*i*290;block_of(s,JOINERY,0x8A5B3E,m_min(xa,xa+e*300),m_max(FLOOR,FLOOR+(GALLERY+350-FLOOR)*(i-2)/n),zz,m_max(xa,xa+e*300),FLOOR+(GALLERY+350-FLOOR)*(i+1)/n,zz+1400);}}
+    }
+
+    porch_(m,0,south,18500,true);porch_(m,2,north,15500,false);
+    // Transepts: side walls, galleries' ends, roof.
+    for(int q=-1;q<=1;q+=2){int far=south;int hx=x0+BAY;if(q>0){far=north;}for(int e=-1;e<=1;e+=2){Side f=side(p3(e*hx,0,q*out_),p3(e*hx,0,q*(far-600)),0);if((e>0)!=(q>0)){f=side(p3(e*hx,0,q*(far-600)),p3(e*hx,0,q*out_),0);}if(f.n.x*e<0){f=side(f.at_(f.long_/2,0,0),f.at_(-f.long_/2,0,0),0);}List<Gap> g=no_gaps();Gap a=gap(0,2400,1900,4200,ROUND,SASH);a.trim=250;a.paint=0xD8CBAF;g.push(a);rendered_(s,f,EAVES,g,650);moulding_(s,f,EAVES-900,900,480);block_of(s,PLASTER,0xE9DFC6,m_min(e*half,e*hx),EAVES,q*(out_-200)-200,m_max(e*half,e*hx),CLERE,q*(out_-200)+200);}
+        int za=m_min(q*half,q*(far-1500));int zb=m_max(q*half,q*(far-1500));for(int e=-1;e<=1;e+=2){Side c=side(p3(e*half,0,za),p3(e*half,0,zb),EAVES);c.lined(s,JOINERY,0xD8CBAF,CLERE-EAVES,no_gaps(),180,JOINERY,0xD9C48E,0);for(int t=0;t<2;t+=1){int mat=SHEET_IRON;int rgb=IRON;if(t==1){mat=JOINERY;rgb=0xBFA374;}int lift=180-t*180;quad(s,0,mat,rgb,p3(e*half,CLERE+lift,za),p3(e*half,CLERE+lift,zb),p3(0,HALL_HIGH+lift,zb),p3(0,HALL_HIGH+lift,za),0,0,9,9);quad(s,0,mat,rgb,p3(e*half,EAVES+1200+lift,m_min(q*(out_-300),q*(far-600))),p3(e*half,EAVES+1200+lift,m_max(q*(out_-300),q*(far-600))),p3(e*hx,EAVES-100+lift,m_max(q*(out_-300),q*(far-600))),p3(e*hx,EAVES-100+lift,m_min(q*(out_-300),q*(far-600))),0,0,9,9);}}
+        m.rooms.push(p3(0,FLOOR,q*24000));}
+    crossing_(s,half);m.rooms.push(p3(0,FLOOR,0));return m;
+}
+
+// Four round arches on brick piers, a square of wall over them, the drum of eight faces, the dome in two shells, the cupola.
+void crossing_(Soup s,int half){
+    int base=22600;int thick=1600;int o=half+thick;for(int i=0;i<4;i+=1){Side f=of_box(i,-o,-o,o,o,0);List<Gap> g=no_gaps();g.push(gap(0,half*2-1400,FLOOR,12200,ROUND,EMPTY));f.lined(s,PLASTER,0xE3D3AE,base,g,thick,PLASTER,0xD9C08C,0);Side u=of_box(i,-o-300,-o-300,o+300,o+300,HALL_HIGH-1500);u.lined(s,PLASTER,CREAM,4300,no_gaps(),300,PLASTER,CREAM,0);moulding_(s,u,3500,800,450);for(int e=-1;e<=1;e+=2){urn_(s,u.at_(e*(o-200),4300,-600));}}
+    // From the square to the eight: a sloping web across each corner.
+    int e8=half*41421/100000;for(int i=0;i<4;i+=1){int sx=1;int sz=1;if(i%2==1){sx=-1;}if(i>1){sz=-1;}P3 c=p3(sx*half,15500,sz*half);P3 a=p3(sx*half,base,sz*e8);P3 b=p3(sx*e8,base,sz*half);tri(s,0,PLASTER,0xCDB27C,c,0,0,a,0,0,b,0,0);}
+    int y=base+1700;P3 at_=p3(0,y,0);List<int> sill=new List<int>();sill.push(half);sill.push(base-y);sill.push(half);sill.push(0);turned(s,PLASTER,0xD9C08C,at_,sill,8,false);quad(s,0,SHEET_IRON,IRON,p3(-o-200,y+250,-o-200),p3(o+200,y+250,-o-200),p3(o+200,y+250,-half),p3(-o-200,y+250,-half),0,0,9,9);quad(s,0,SHEET_IRON,IRON,p3(-o-200,y+250,half),p3(o+200,y+250,half),p3(o+200,y+250,o+200),p3(-o-200,y+250,o+200),0,0,9,9);for(int e=-1;e<=1;e+=2){quad(s,0,SHEET_IRON,IRON,p3(e*half,y+250,-half),p3(e*(o+200),y+250,-half),p3(e*(o+200),y+250,half),p3(e*half,y+250,half),0,0,9,9);}
+    for(int i=0;i<4;i+=1){int sx=1;int sz=1;if(i%2==1){sx=-1;}if(i>1){sz=-1;}tri(s,0,SHEET_IRON,IRON,p3(sx*half,y+250,sz*e8),0,0,p3(sx*half,y+250,sz*half),0,0,p3(sx*e8,y+250,sz*half),0,0);}
+    int drum=11800;List<List<Gap>> g=new List<List<Gap>>();List<Gap> w=no_gaps();for(int b=-1;b<=1;b+=2){for(int k=-1;k<=1;k+=2){Gap a=gap(b*1850+k*620,860,3000,7600,ROUND,SASH);a.trim=120;a.paint=0xD8CBAF;w.push(a);}}g.push(w);eight(s,PLASTER,CREAM,at_,half+700,drum,700,PLASTER,0xE3D3AE,g);
+    ring_round(s,at_,half+700,1900,500,350);ring_round(s,at_,half+700,9300,350,250);ring_round(s,at_,half+700,drum-1100,1000,900);for(int i=0;i<8;i+=1){int a=i*512+256;int r=(half+700)*108239/100000;tube(s,PLASTER,PALE,p3(r*m_cos(a)/16384,y,r*m_sin(a)/16384),p3(r*m_cos(a)/16384,y+drum-900,r*m_sin(a)/16384),520,520,8,false);urn_(s,p3(r*m_cos(a)/16384,y+drum,r*m_sin(a)/16384));}
+    // Dome: slate outside, boards within, and air between.
+    P3 d=p3(0,y+drum,0);int high=18200;List<int> l=pointed_dome(half+500,high,18);turned(s,SLATE,SLATE_BLUE,d,l,8,false);for(int i=0;i<8;i+=1){int a=i*512+256;for(int k=0;k+3<l.len();k+=2){int r0=l[k]*108239/100000;int r1=l[k+2]*108239/100000;tube(s,METAL,0xA9ABA6,p3(r0*m_cos(a)/16384,d.y+l[k+1],r0*m_sin(a)/16384),p3(r1*m_cos(a)/16384,d.y+l[k+3],r1*m_sin(a)/16384),210,210,8,false);}}
+    turned(s,PLASTER,0xB9C6C4,d,pointed_dome(half-100,13500,16),8,false);
+    // Cupola, gilded, and the staff that makes up the height.
+    P3 c=p3(0,d.y+high-1500,0);int gold=0xD9A93A;List<int> t=new List<int>();t.push(1500);t.push(0);t.push(1650);t.push(900);t.push(1250);t.push(1100);t.push(1200);t.push(4300);t.push(1650);t.push(4500);t.push(1650);t.push(4900);t.push(900);t.push(5700);t.push(420);t.push(7200);t.push(0);t.push(7900);turned(s,BRASS,gold,c,t,8,false);for(int i=0;i<4;i+=1){Side f=of_box(i,-1240,-1240,1240,1240,c.y);f.sheet(s,PAINT,0x23272B,-330,330,1700,3900,0);}tube(s,BRASS,gold,p_add(c,0,7700,0),p3(0,DOME_TOP,0),70,25,10,true);ball(s,BRASS,gold,p_add(c,0,8300,0),380,380,380);
+}

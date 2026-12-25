@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library works out rope rigging: strength by size, stretch, tar, rain and sea water, and how a mast's shrouds share a push. Californian redwood joins the timbers.

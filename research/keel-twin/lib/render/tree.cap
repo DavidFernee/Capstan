@@ -6,23 +6,24 @@
 // Nothing is allocated while tracing.
 const int BINS=16;const int LEAF=4;
 export struct Tree {
-    List<int> node;List<int> tri;List<int> own;List<bool> clear;List<int> todo;      // node: box (6), first, count; tri: corner and two edges (9); clear: light goes through
+    List<int> node;List<int> tri;List<int> own;List<bool> clear;List<int> todo;List<int> when;int last;      // node: box (6), first, count; tri: corner and two edges (9); clear: light goes through; when: how far off each box in todo is; last: what stopped the last ray that was stopped
     int hit;int at_;int wb;int wc;
     int inv(int d){if(d>=0&&d<16){d=16;}if(d<0&&d> -16){d=-16;}return 68719476736/d;}
     void nearest(int ox,int oy,int oz,int dx,int dy,int dz,int far){
-        self.hit=-1;self.at_=far;List<int> n=self.node;List<int> todo=self.todo;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int top=0;int k=0;
+        self.hit=-1;self.at_=far;List<int> n=self.node;List<int> todo=self.todo;List<int> when=self.when;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int top=0;int k=0;
         if(self.enter(0,ox,oy,oz,ix,iy,iz,far)<0){return;}
         while(true){
             int o=k*8;int c=n[o+7];
             if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){self.meet(i,ox,oy,oz,dx,dy,dz);}}
             else{int l=n[o+6];int a=self.enter(l,ox,oy,oz,ix,iy,iz,self.at_);int b=self.enter(l+1,ox,oy,oz,ix,iy,iz,self.at_);
-                if(a>=0&&b>=0){if(a<=b){todo[top]=l+1;k=l;}else{todo[top]=l;k=l+1;}top+=1;continue;}if(a>=0){k=l;continue;}if(b>=0){k=l+1;continue;}}
-            bool found=false;while(top>0&&!found){top-=1;k=todo[top];found=self.enter(k,ox,oy,oz,ix,iy,iz,self.at_)>=0;}if(!found){return;}
+                if(a>=0&&b>=0){if(a<=b){todo[top]=l+1;when[top]=b;k=l;}else{todo[top]=l;when[top]=a;k=l+1;}top+=1;continue;}if(a>=0){k=l;continue;}if(b>=0){k=l+1;continue;}}
+            bool found=false;while(top>0&&!found){top-=1;k=todo[top];found=when[top]<self.at_;}if(!found){return;}
         }
     }
     bool blocked(int ox,int oy,int oz,int dx,int dy,int dz,int far){
-        self.hit=-1;self.at_=far;List<int> n=self.node;List<int> todo=self.todo;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int top=1;todo[0]=0;
-        while(top>0){top-=1;int k=todo[top];if(self.enter(k,ox,oy,oz,ix,iy,iz,far)<0){continue;}int o=k*8;int c=n[o+7];if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){if(self.clear[i]){continue;}self.meet(i,ox,oy,oz,dx,dy,dz);if(self.hit>=0){return true;}}}else{todo[top]=n[o+6];todo[top+1]=n[o+6]+1;top+=2;}}
+        self.hit=-1;self.at_=far;if(self.last>=0){self.meet(self.last,ox,oy,oz,dx,dy,dz);if(self.hit>=0){return true;}}        // what stopped the last ray often stops the next
+        List<int> n=self.node;List<int> todo=self.todo;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int top=1;todo[0]=0;
+        while(top>0){top-=1;int k=todo[top];if(self.enter(k,ox,oy,oz,ix,iy,iz,far)<0){continue;}int o=k*8;int c=n[o+7];if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){if(self.clear[i]){continue;}self.meet(i,ox,oy,oz,dx,dy,dz);if(self.hit>=0){self.last=i;return true;}}}else{todo[top]=n[o+6];todo[top+1]=n[o+6]+1;top+=2;}}
         return false;
     }
     int enter(int k,int ox,int oy,int oz,int ix,int iy,int iz,int far){
@@ -61,7 +62,7 @@ export Tree tree(Scene s){
         int i=a;int j=a+c-1;int wide=mh[axis]-ml[axis];while(i<=j){int t=own[i];if(m_min((mid[t*3+axis]-ml[axis])*BINS/wide,BINS-1)<=cut){i+=1;}else{own[i]=own[j];own[j]=t;j-=1;}}
         if(i==a||i==a+c){continue;}int l=node.len()/8;for(int q=0;q<16;q+=1){node.push(0);}node[k*8+6]=l;node[k*8+7]=0;node[l*8+6]=a;node[l*8+7]=i-a;node[l*8+14]=i;node[l*8+15]=a+c-i;todo.push(l);todo.push(l+1);
     }
-    List<bool> clear=new List<bool>();List<int> tri=new List<int>();for(int i=0;i<m;i+=1){int t=own[i]*3;clear.push(((s.col[s.tri[t]]>>24)&255)==TINTED);int p=s.tri[t]*3;for(int c=0;c<3;c+=1){tri.push(s.pos[p+c]);}for(int e=1;e<3;e+=1){int q=s.tri[t+e]*3;for(int c=0;c<3;c+=1){tri.push(s.pos[q+c]-s.pos[p+c]);}}}
-    return new Tree{node:node,tri:tri,own:own,clear:clear,todo:new List<int>(128,0),hit:-1,at_:0,wb:0,wc:0};
+    List<bool> clear=new List<bool>();List<int> tri=new List<int>();for(int i=0;i<m;i+=1){int t=own[i]*3;int made=(s.col[s.tri[t]]>>24)&255;clear.push(made==TINTED||made==CLEAR);int p=s.tri[t]*3;for(int c=0;c<3;c+=1){tri.push(s.pos[p+c]);}for(int e=1;e<3;e+=1){int q=s.tri[t+e]*3;for(int c=0;c<3;c+=1){tri.push(s.pos[q+c]-s.pos[p+c]);}}}
+    return new Tree{node:node,tri:tri,own:own,clear:clear,todo:new List<int>(128,0),when:new List<int>(128,0),last:-1,hit:-1,at_:0,wb:0,wc:0};
 }
 int skin_(int x0,int y0,int z0,int x1,int y1,int z1){int a=(x1-x0)/8+1;int b=(y1-y0)/8+1;int c=(z1-z0)/8+1;return a*b+b*c+c*a;}

@@ -1,0 +1,218 @@
+# Keel physics
+
+**Status:** experimental prototype, stage 2 of 6, stacked on #1227. Not a supported contract. Not for engineering, safety or operational use.
+
+A physics engine for Keel, all of it Capstan, in whole numbers: no C, JavaScript, shader or outside library. The same input gives the same result, bit for bit. **Stage 1** is rigid bodies: mass, inertia, attitude, pushes and twists, a fixed step, sloping ground, and pins. **Stage 2** is touching: balls, blocks, pills (capsules), drums and any solid without hollows, against each other, slopes and hills; friction, bounce and rolling resistance; stacks that stand; heaps that go to sleep.
+
+![A brick wall just after a ball has gone through it](images/wall.jpg)
+
+*81 blocks and a 20 kg ball, half a second after they were let go. Every block is where the engine put it.*
+
+![A ball, a cylinder and two blocks on a 20 degree slope](images/slope.jpg)
+
+*Drawn by #1222's light-following renderer. The bodies are where the engine put them; the ramp and room are scenery.*
+
+## Use it
+
+```
+World w=world(240);                                  // steps a second; 9.80665 m/s2 downwards
+w.slope(turn_of(20,1),si(6,10));                     // 20 degrees, friction 0.6
+Rigid b=solid_ball(si(1,1),si(1,10));                // 1 kg, 0.1 m in radius
+b.put(0,si(2,10),0);  int i=w.add(b);
+w.load();  w.run(720);                               // three seconds; allocates nothing
+println($"{f_to(w.bodies[i].x(),1000)} mm");
+
+b.bounce=si(8,10);  b.grip=si(5,10);  b.roll=si(2,1000);      // bounce and friction, 0 to 1; rolling resistance, metres
+w.land(hills);  w.rest=true;                         // ground from heights on a grid; let still heaps sleep
+```
+
+On a slope or a hill the ground's friction decides. Between two bodies it is the smaller of the two, and so is the bounce.
+
+`turn_of` is in `programs/trials.cap`. Everything is in SI units: `si(3,10)` is 0.3 metres, kilograms, seconds, newtons or radians, whichever the quantity takes.
+
+| File | What it has |
+|---|---|
+| `lib/number` | The engine's number, 1/2^26 of a unit; its range; what may be multiplied by what |
+| `lib/solid` | Flat-faced solids; the tightest one round a cloud of points |
+| `lib/body` | `solid_ball`, `solid_block`, `solid_drum`, `solid_pill`, `solid_hull`; place, speed, spin; how a free body turns |
+| `lib/contact` | Where two bodies touch; hills |
+| `lib/solve` | The blows that hold them apart |
+| `lib/world` | Slopes, hills, pins, who is near whom, bounces, sleep, the step, energy and checksum |
+| `lib/show` | Drawing. The engine does not use it |
+| `programs/` | Checks, timing, scenes, film and stills |
+| `VEHICLES.md` | The interface proposed for stage 4, for comment |
+
+## Checked
+
+After `make native`: `research/keel-physics/check.sh`, about four minutes. 95 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
+
+### Stage 1
+
+| What | Error against theory |
+|---|---|
+| Free fall for 3 s; range of a 30 m/s shot at 30, 45 and 60 degrees | under 1 ppm |
+| Period of a 1 m pendulum let go at 5, 30, 90 and 150 degrees (exact elliptic formula) | -7, -10, -24, -28 ppm |
+| The same at 60 and 120 steps a second | -388 and -97 ppm: a quarter for half the step, as the method should give |
+| Double pendulum of rods, its slow and quick small swings | -5 and -26 ppm |
+| Steepest slope a block stays on, friction 0.1 to 0.7 | low by 0.00003 to 0.0006 degrees |
+| Block sliding on 30 degrees, friction 0.3 | 4 ppm |
+| Ball and cylinder rolling (5/7 and 2/3 of g sin) | under 1 ppm |
+| Ball too steep to grip: speed, and spin gained | 1 and -2 ppm |
+| Spinning drum's axis after 10 s of free precession | 2 millionths of a radian |
+| Brick tumbling end for end for ten minutes | angular momentum the same to the last bit; energy strays 6 ppm and does not drift |
+| Pendulum swinging for an hour | energy strays 64 ppm of m g l, no more in the last minute than the first |
+| Block that should stay on a slope, one minute | does not move |
+| 4 g marble and 60 tonne roller in one world | -1 and 1 ppm |
+| 10 g pinned to 10 tonnes, spinning a minute | momentum changes by 0.00017 kg m/s |
+| Same scene twice, 5,000 steps | same checksum |
+| Native and C compiler back ends | the same output for every check, tried once by hand |
+| 200 steps and 20,000 steps | the same number of bytes allocated |
+| 3,000 m/s, past the engine's range | the program stops with an overflow report; it does not wrap |
+
+### Stage 2
+
+| What | Result |
+|---|---|
+| Two balls head on, bounce 0, 0.5 and 1: speeds after | under 1 ppm; momentum to 2 of its last place |
+| Glancing blow between equal perfect balls | they part at a right angle |
+| Ball dropped 1 m, bounce 0.8: heights of bounces 1, 3 and 6 | under 1 ppm |
+| Perfect ball bouncing for ten minutes, 664 bounces | energy changes by 1 ppm |
+| Newton's cradle, one, two and three let go | the same number swing out, to the height they were lifted, and the rest stay |
+| Block on a tilted block, friction 0.5 | slips 0.0001 degrees early |
+| Pill rolling; ball rolling and block sliding down a hillside of triangles | -1, 1 and 4 ppm |
+| Ball slowed by rolling resistance | -50 ppm |
+| **Ten boxes standing for a minute** | sideways 4 millionths of a metre, down 66; asleep, 0 sideways |
+| Ten boxes set down carelessly, each turned from the last | still standing after a minute |
+| 100 kg on 1 kg for a minute | sinks 0.2 mm |
+| 20 mm ball at 100 m/s against a 10 mm plate | does not pass through |
+| 300 mixed bodies packed close | the grid finds the same meetings as looking at all 44,850 pairs |
+| 60 mixed bodies colliding in space, some 2,100 bounces | momentum unchanged; angular momentum changes by 0.014 kg m2/s |
+| 100 mixed bodies dropped in a heap | rises in energy caused by blows add up to about a hundred-thousandth of the energy lost; the same to the last bit when run again |
+
+Three of these checks were changed after their first run. The cradle's allowance is now 2 mJ for each ball let go, not in all. The struck tower is judged by its fourth box coming down, not by its moving sideways. And "energy never rises" was wrong as first written: the largest rise in one step was 1.1 mJ where 1 was allowed (1.2 mJ now). Most of that was bodies being eased out of others they had sunk into, which gives back height wrongly lost; it is now counted by itself (`eased`), and what blows add is held to a ten-thousandth of the loss.
+
+### Damage to a planked ship
+
+`lib/timber.cap` holds how a plank bends, scores, dents and breaks. `lib/siding.cap` puts it on one side of #1219's Enterprize and works out the loads as she touches a pile or a rock. `lib/scarred.cap` draws the marks, and only that file knows about drawing.
+
+    Siding s=siding(hull_enterprize(),1);Post p=pile(x,z,radius,seed);      // or boulder(x,y,z,radius,seed)
+    s.bear(ship,p,hz);water_on(ship);w.step();                              // each step
+    s.survey();                                                             // what a surveyor would write, plank by plank
+
+| `timber_checks.cap` | Got | Known | Out by |
+|---|---|---|---|
+| moment under a load on a plank over many frames, of F L | 0.170753 | 0.170753, three-moment equation | 1 millionth |
+| load that breaks a 150 by 45 mm Huon pine plank | 51.692 kN | 51.692 kN, by hand | 1 millionth |
+| its stiffness between frames | 19.706 MN/m | 19.704 MN/m, by hand | 123 millionths |
+| groove from 100 N on a point, wet jarrah | 0.52841 mm | 0.52842 mm, by hand | 9 millionths |
+| greatest load, 72 t on to a pile at 0.2 m/s | 20.281 kN | 20.310 kN, v root (k m) | 0.15% |
+| energy the ship loses on a rock at 1 m/s | 7.749 kJ | 7.761 kJ, work done on her side | 0.16% |
+| the same with half the step | 7.744 kJ | 7.749 kJ | 0.07% |
+| give and bending of a plank whose nails stretch or are gone, or that ends near by (`sprung_checks.cap`) | 18 cases | finite elements | under a thousandth |
+| what one 11 gauge copper nail bears | 1.6919 kN | 1.6919 kN, by hand | 6 millionths |
+
+Also: a tenth the speed gives a tenth the load, a pile she misses leaves no mark, the same accident repeats to the last bit, and stepping her along a pile allocates nothing. These show that the sums are right, not that the ship is: **no damage here has been compared with a real accident.**
+
+On the first run four checks failed. Three were real: numbers as small as a plank's second moment of area were losing three digits, and are now carried more finely. The fourth was a mistake in the check, which stopped before the slow ship had reached the pile. No tolerance was changed.
+
+**The two accidents.** Coming in to a pier pile at 0.6 m/s ahead and 0.15 m/s sideways, she rubs on her wale, the timber that stands out from the side to take it: 2.0 tonnes, a band of dulled paint 1.3 m long, and a few scores, the deepest 3.1 mm, from a bolt head. The rubbing strake is nicked, the planking is untouched and nothing breaks. My first version cut the pile off below the rubbing strake because these timbers were not modelled, and so put the scratch on the planking; David saw that it was in the wrong place. He also saw that a round timber pile does not cut clean gouges: hard points had been let sink as far as their load would take them, and now stop at the height they stand out. A steel fitting that stands 10 mm proud still gouges, because `stands` says so. Along a rock at 1 m/s she takes a blow of 52 tonnes, and two strakes under the bilge break between frames in five places, one in each strake at a knot. Nails are drawn at eight frames, the worst by 26 mm.
+
+**Dents, changed on 25 December.** `timber.cap`'s `dent_depth` made dents too deep, so a rock now dents her by `dent_timber` of [`research/keel-materials`](../keel-materials/README.md), which agrees with published hardness tests in five timbers. On the rock at 1 m/s, with no water, as the checks have it, the deepest dent goes from 19.0 mm to 6.0. Her motion is the same to the last bit, and so are the loads, the scores and the breaks. No test of anything as broad as this rock was found to compare it with.
+
+**Her own planks, from 25 December.** Until now every plank was the average of its timber, clear and straight. Now each has its own strength, stiffness and hardness, spread as clear green timber is (Wood Handbook, table 5-6: 16, 22 and 20%), and its own slope of grain, and one bay in eight has a knot. What knots, slope and size cost comes from `real_timber` in `research/keel-materials`. It is done by dice, so the same ship always has the same planks; `s.pick(7)` builds her again from other trees, and `s.alike()` puts the averages back. With them alike she does to the last bit what she did before, which `timber_checks.cap` holds her to.
+
+**Her fastenings and seams, later on 25 December.** Until now her planks had no ends, were glued to the frames and did not touch each other.
+
+- **Ends.** A plank stops at the frame nearest to where #1219 draws its butt. Beside a butt it bends more for the same load, and a quarter of her bays are weaker for one.
+- **Nails.** Pressed in at one bay, a plank lifts off the frames beyond and only its nails hold it. They stretch, pulling as hard as they did, and part after 31.5 mm. A broken plank that is driven in levers out the nails of the frames on either side. `lib/sprung.cap` has the rule, checked against finite elements.
+- **Seams.** A strake pushed in drags on the strakes beside it, until it stands half its thickness past them. Then the caulking is gone and `s.lets_in()` says how much water comes through, in litres a second.
+- `s.fastened(newtons,metres)` gives her other fastenings. `s.alike()` still puts back endless planks held fast, and she then does what she did at the start, to the last bit.
+
+`programs/many_ships.cap` runs the same rock against her built from 24 lots of trees, with no water:
+
+| Speed on to the rock | Average endless planks, held fast: bays broken | Ships of 24 that break one | Bays broken | Greatest blow, kN | Frames where nails are drawn 1 mm, and parted, in all 24 |
+|---|---|---|---|---|---|
+| 0.15 m/s | 0 | 0 | 0 | 53 to 82 | 0 |
+| 0.20 m/s | 0 | 0 | 0 | 67 to 107 | 0 |
+| 0.25 m/s | 0 | 4 | 0 or 1 | 75 to 133 | 28 |
+| 0.30 m/s | 1 | 6 | 0 or 1 | 76 to 158 | 42 |
+| 0.50 m/s | 1 | 24 | 1 or 2 | 91 to 256 | 48 |
+| 1.00 m/s | 4 | 24 | 4 | 307 to 652 | 180, parted at 32 |
+
+- **A quick blow is not a slow test.** Timber broken in one second bears a tenth more than in the usual test of five minutes (Wood Handbook), and her blows are over in a fraction of one. Until this was counted, 1, 5 and 18 ships broke a plank at 0.20, 0.25 and 0.30 m/s; now 0, 4 and 6 do. The first column leaves it out, as it leaves out everything since her planks were all alike.
+- **Nails hardly change when a plank breaks.** With fastenings that never stretch the same number of ships break one at every speed. What nails change is how much of the plank is loose afterwards.
+- **The seams' drag is a guess, and matters less than it did.** With none, 0, 5 and 6 ships break a plank at 0.20, 0.25 and 0.30 m/s; with twice as much, 0, 2 and 6.
+- **Blows add up, a little.** `programs/many_blows.cap` strikes each of the 24 ships eight times at the same place. At 0.25 m/s 4 have broken a plank after the first blow and 5 by the eighth; at 0.30, 6 and then 8. Without tiring there would be no more after the first. Drawn nails do not go back in, and loose ones spread from none to 16 frames at 0.30 m/s, but they break no more planks.
+- **No water comes in** in any of these runs: her planks are stove in less than half their thickness.
+
+**Faster.** The side worked out her shape again at every step. Now that is done once, and a step costs 45 microseconds along a pile and 28 on the rock, where it was 377 and 336.
+
+![Grooves along the wale](images/scraped.jpg)
+
+![Broken planks](images/broken.jpg)
+
+**Known:** 72 tonnes, frames 14 inches apart, jarrah below and Huon pine above ([onlymelbourne.com.au](https://www.onlymelbourne.com.au/enterprize)); jarrah's strength when wet, 68 MPa, 10,000 MPa and 5.7 kN Janka (Western Australian Department of Conservation and Land Management).
+
+**Known from a rule and not from her:** two 11 gauge copper nails for each plank at each bent frame, clenched over roves, is what the UK asks of planks 45 mm thick ([MGN 628, part 7](https://assets.publishing.service.gov.uk/media/65ae5ced75154600107b4ac8/MGN628_Part_7_Wood_Construction_R07.20.pdf)). All that was found about hers is "bronze and copper fastened", [on a page that sells cruises](https://www.adrenaline.com.au/en/melbourne/melbourne-sailing-1hr-tall-ship-cruise-aboard-enterprize-williamstown-). The copper's strength, 248 MPa, is the materials library's.
+
+**Assumed:** planks 45 mm thick; three nails in strakes over 150 mm wide; the size of a nail's head and how far a nail stretches before it parts; how hard her seams press and drag, and that they let go at half a plank's thickness; how many knots she has, how wide, and how far her grain slopes, for nothing was found on her own timber; that a plank strong for its kind is as stiff for its kind; the wale, rubbing strake and rail cap being Huon pine, of the sizes #1219 draws; every strength figure for Huon pine (62 MPa in bending; `research/keel-materials` now has 76 dry from a published table, and works out 69 for planks in damp air and 60 at 18% moisture); strength across the grain; friction of 0.3; that 0.6 of the load rests on hard points, how many and how sharp they are and how far they stand out; the wear of smooth wood on painted wood (K = 0.005), and paint 0.2 mm thick; a broken plank keeping a tenth of its stiffness; the pile's size, length and stiffness; and how the ship resists turning.
+
+**Still crude**
+
+- The keel and frames take no damage, and she cannot yet settle on her keel on a shoal.
+- The water only holds her up, rights her and resists her. How fast it would come in through opened seams is worked out, but it does not yet fill her. Stage 5 does water properly.
+- The wale bends as if by itself between frames, with no help from the planking behind it. It has no fenders hung over it, as a ship alongside would.
+- Each bay of a plank breaks by itself: a crack does not run along the grain. A butt cannot spring outwards by itself, and nails drawn only a little hold the next time as if they were new, which leaves a plank up to an eighth too stiff. Tiring goes by tests of small clear pieces under many quick bendings; nobody seems to have tested a few heavy ones.
+- Butts are taken to lie on frames, though #1219 draws them anywhere. The pictures show neither drawn nails nor open seams.
+- Where the crack runs and how the splinters lie is drawn by dice. Only the place, the load and the depth come from the physics.
+- Where a rock bounces along her side is sensitive: small changes move the breaks from bay to bay, though the energy hardly changes.
+- These two pictures are from the quick renderer and are not mistakable for photographs: marks step in 4 mm cells, bare timber shows no grain, and jarrah comes out too orange in the low light.
+- The pile is drawn upright although it is worked out as bending.
+
+### Where it is bad
+
+- **A double pendulum let go high** turns at about 20 radians a second, and at 240 steps a second its energy strays by **2,798 ppm**. The first tolerance written for it was 1,000 ppm at 240 steps; it failed. It is under 1,000 at 480 (759). The check now asks for that, for no drift in ten minutes, and for the error to fall as the square of the step. Its error at 240 is reported, not hidden.
+- **A big heap falling is slow.** One core of a 2.3 GHz Xeon, a step:
+
+| Bodies | Free flight | On a slope | Boxes heaping up | The same heap asleep |
+|---|---|---|---|---|
+| 100 | 0.09 ms | 1.0 ms (was 1.5) | 6.5 ms | 0.08 ms |
+| 1,000 | 0.87 ms | 7.5 ms (was 16.7) | **79 ms** | 2.6 ms |
+| 5,000 | 6.0 ms | 26.9 ms (was 86.8) | **455 ms** | not timed |
+
+  At 240 steps a second a step has 4.2 ms. So only some 70 boxes can crash together in real time, though thousands may lie still.
+- **A cradle loses 0.2% of its energy at each passage.** Each bounce is worked out as if the balls were free, and the pins then take back what does not suit them.
+- **In a tight heap a body can sink 1 to 2 mm into another**, and wedged ones shuffle by hundredths of a millimetre until they sleep.
+- **A scene that cannot be**, such as a rod pinned inside the ground, winds itself up until the program stops.
+
+Mistakes the checks found, stage 1. The value of g typed into the tests was wrong by 5 ppm, which showed as an error in free fall that the method cannot have. And masses were first counted in units of the heaviest body, which overflowed with a marble beside a roller; each blow is now counted in units of the lighter body.
+
+Stage 2. Towers fell for four reasons, one behind another: blows were handed from step to step by the names of corners, which change when two outlines coincide; a corner outside an outline by a hundred-millionth of a metre was cut off, and its support with it; the choice of four places out of eight wavered; and easing out overlaps in haste shook the stack.
+
+## How it works
+
+- **The step** is RATTLE (Andersen 1983): half the push, move, half the push, with the pins and the ground satisfied at both ends. It is exact for a constant force and treats past and future alike, which is why energy does not drift.
+- **Turning** keeps angular momentum, which nothing changes in free flight, and works out the rate of turn from it (Touma and Wisdom 1994; Dullweber, Leimkuhler and McLachlan 1997). Balls and anything with an axis of symmetry turn exactly, but for rounding.
+- **Touching.** Flat solids are compared by separating axes, and the nearest faces clipped to each other; round ones by nearest points. The four places of one face are solved together, then faces in turn, there and back, up to ten times or until nothing changes. Small scenes get more turns.
+- **Bounces** are taken one at a time in the order they happen within the step, each at its own moment. That is why a cradle works, and why a perfect ball keeps its energy.
+- **Friction** is Coulomb's: one coefficient, the same moving and still.
+- **Range.** `lib/number.cap` states it: speeds to 512 m/s, spin to 512 radians a second, bodies from 5 mm in radius, within 512 m of a slope's own point. The checks try the edges.
+
+## Still crude
+
+- **Hills are felt by corners.** A ridge can come up through the middle of a flat face.
+- A drum is truly round on a slope but has sixteen sides against anything else.
+- Two bodies that share a pin do not touch, nor does the ground touch what is pinned to it.
+- Friction at a bounce is worked out for one instant; real rubber grips and springs back.
+- Pins have no friction, limits or motors. Those are stage 3.
+- No air.
+- A drum standing on its end rests on eight points, not a circle.
+- Friction belongs to a body or a slope, not to a pair of materials.
+- Every size, mass and friction here is **assumed**, chosen for the test; none was measured.
+- The film uses the quick renderer: shadows are stepped and the walls show faint smudges. The still is cleaner but is not mistakable for a photograph: no texture in the timber, no wear.
+- In the film the double pendulum's "theory" is its energy at the start, since its path has no formula, and it is worked at 960 steps a second.
+- Native x86-64 only. Nothing is proved in HOL, none of this is in CI, and the repository's full suite was not run.
+
+## Pictures
+
+`research/keel-physics/pictures.sh` draws 1,018 numbered PNG frames and five stills, in about an hour on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.
