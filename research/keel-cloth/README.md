@@ -211,13 +211,15 @@ From end to end, ahead by outwards by up, in millimetres:
 build/pattern_book 0 18 250 > top0.csv     # a bra as it is cut: kind, style, bust in tenths of a millimetre
 build/pattern_book 3 18 250 > run0.csv     # a stride in it: joints, and how far each breast has moved
 onto/build.sh && build/runners 6 48 1280 3 # reads those files for each of three women, and writes runners.png
+build/shown 0 2060152 48 640               # one garment on one of them, standing: reads top.csv, writes shown.png
 ```
 
-`onto/athlete.cap` finds each stitch's place on the new body at rest, moves it with the bones and the breast under it, then sets it down at its own thickness off whatever skin is there; straps are pulled straight over the shoulder, and arms are opened as far as it takes to keep hands off hips of another width. `onto/drawn.cap` draws the person: close shorts always, and a close top wherever the garment read does not cover the chest. There is no setting that leaves either out.
+`onto/athlete.cap` finds each stitch's place on the new body at rest, moves it with the bones and the breast under it, then sets it down at its own thickness off whatever skin is there; straps are pulled straight over the shoulder, and arms are opened as far as it takes to keep hands off hips of another width. `onto/drawn.cap` draws the person: close shorts unless a garment covers the hips, and a close top unless one covers the chest, both looked for from the body itself. There is no setting that leaves either out.
 
 - `onto/build.sh` needs a tree that has all three folders. This branch has one, so `check.sh` does not build it.
 - The movement is worked out on one of #1219's women with about the same bust, not on the woman drawn.
-- Only bras and leggings have been put on anybody so far. Still pictures only.
+- `onto/knit.cap` is the look of stretch knit there: columns of stitches, sewn edges, zip teeth. It shows only once `kit_look` in that library's `lib/paints.cap` calls `knit_look` for cloths numbered 5 and up; until then the cloth is drawn as that library's smooth jersey.
+- Bras, leggings and a few of the swimsuits have been put on three women so far. Still pictures only. The lower half of a suit is cut afresh on the new body, from the pattern's own height at the leg and waist.
 
 ## Mounting a horse
 

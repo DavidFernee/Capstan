@@ -10,7 +10,7 @@
 // athlete as they stand in their fitting room, by its height between the hips, the fullest part of the bust and the shoulders, and by its bearing; it is
 // carried into the pose by the bones it lies nearest; and it is laid on the body as that is in the pose, each layer over the last.
 // Cloth is laid on a body with the hollow between the breasts filled, since a stretched cloth goes straight across it.
-const int LIFT_CLOTH=38;const int LIFT_SECOND=52;const int LIFT_EDGE=70;const int LIFT_STRAP=62;const int LIFT_METAL=86;   // 1/32 mm off the skin
+const int LIFT_CLOTH=38;const int LIFT_SECOND=52;const int LIFT_EDGE=70;const int LIFT_STRAP=92;const int LIFT_METAL=104;   // 1/32 mm off the skin
 const int FINE_BY=2;                             // each square of a pattern is drawn as so many by so many
 export struct Cut_ { int cols;int rows;bool closed;int in_colour;List<int> v; }      // v: for each place how far to the left, how high and how far ahead of the spine, tenths of a millimetre
 export struct Pattern_ { int kind;int full;List<Cut_> parts; }                     // full: the height of the fullest part of the bust it was cut for
@@ -23,6 +23,14 @@ PatternFile pattern_from(List<int> n){
         for(int q=0;q<c.cols*c.rows*3;q+=1){if(m_abs(n[o+q])>20000){return PatternFile.NoPattern("That pattern has a place two metres off.");}c.v.push(n[o+q]);}o+=c.cols*c.rows*3;p.parts.push(c);}
     return PatternFile.Pattern(p);}
 const int IS_SECOND=1;const int IS_EDGE=2;const int IS_STRAP=3;const int IS_METAL=4;const int IS_ZIP=5;     // as lib/bra has them
+// The same pattern without what lies below a height: whole rows are left out, and any part of which fewer than two are left.
+export Pattern_ above(Pattern_ p,int y){List<Cut_> l=new List<Cut_>();for(int i=0;i<p.parts.len();i+=1){Cut_ q=p.parts[i];List<int> v=new List<int>();int rows=0;for(int r=0;r<q.rows;r+=1){int most=-100000;for(int c=0;c<q.cols;c+=1){most=m_max(most,q.v[(r*q.cols+c)*3+1]);}if(most<y){continue;}rows+=1;for(int c=0;c<q.cols*3;c+=1){v.push(q.v[r*q.cols*3+c]);}}
+        if(rows>1){l.push(new Cut_{cols:q.cols,rows:rows,closed:q.closed,in_colour:q.in_colour,v:v});}}return new Pattern_{kind:p.kind,full:p.full,parts:l};}
+// How high its lower half goes: well up under the rest if the two are one piece, and otherwise as high as the pattern has it.
+export bool in_one(Pattern_ p){for(int i=0;i<p.parts.len();i+=1){Cut_ q=p.parts[i];int lo=100000;int hi=0;for(int k=1;k<q.v.len();k+=3){lo=m_min(lo,q.v[k]);hi=m_max(hi,q.v[k]);}if(q.in_colour==0&&lo<9500&&hi>11500){return true;}}return false;}
+export int waist_of(Pattern_ p){if(in_one(p)){return 10700;}int most=0;for(int i=0;i<p.parts.len();i+=1){Cut_ q=p.parts[i];int hi=0;for(int k=1;k<q.v.len();k+=3){hi=m_max(hi,q.v[k]);}if(hi<11500){most=m_max(most,hi);}}return m_clamp(most,9900,11400);}
+// Where the leg of a swimsuit or briefs is highest: the top of the two bands sewn round the legs.
+export int leg_rise(Pattern_ p){int most=8500;for(int i=0;i<p.parts.len();i+=1){Cut_ q=p.parts[i];if(q.closed&&q.cols==100&&q.in_colour==IS_EDGE){for(int k=1;k<q.v.len();k+=3){most=m_max(most,q.v[k]);}}}return most;}
 export opaque struct Dressing {
     Physique b;Rig fit;Rig now_;Clay clay_;Felt was;Felt here;int full;
     Clay body(){return self.clay_;}
@@ -49,25 +57,38 @@ export opaque struct Dressing {
             int off=lift;if(i<0||i==rows||(!q.closed&&(j<0||j==cols))){off=6;}P3 m=self.found(p,off);shares_(s,self.fit,m);int o=pos.len();off_the_arms(s,o/3);self.was.feel(m.x,m.y,m.z);int l=m_max(whole_root_(self.was.gx*self.was.gx+self.was.gy*self.was.gy+self.was.gz*self.was.gz),64);P3 in_=p3(m.x-self.was.gx*800/l,m.y-self.was.gy*800/l,m.z-self.was.gz*800/l);P3 t=outwards(self.here,gone_with(self.fit,self.now_,s,o/3,in_),gone_with(self.fit,self.now_,s,o/3,m),off);pos.push(t.x);pos.push(t.y);pos.push(t.z);}}
         int wide=cols+2;if(q.in_colour==IS_STRAP){pulled_straight(self.here,pos,rows,cols,lift);}List<int> tri=new List<int>();for(int i=0;i<=rows;i+=1){for(int j=0;j<=cols;j+=1){int a=i*wide+j;put3_(tri,a,a+wide,a+1);put3_(tri,a+1,a+wide,a+wide+1);}}
         List<int> nor=slopes_(pos,tri);if(turned_in(pos,nor,self.here)){for(int i=0;i<nor.len();i+=1){nor[i]=-nor[i];}for(int i=0;i<tri.len();i+=3){int a=tri[i];tri[i]=tri[i+1];tri[i+1]=a;}}
-        int base=to.pos.len()/3;for(int i=0;i<pos.len();i+=1){to.pos.push(pos[i]);to.nor.push(nor[i]);}for(int i=0;i<=rows+1;i+=1){for(int j=0;j<wide;j+=1){put3_(to.grain,j*90/n,-i*90/n,0);}}
+        int base=to.pos.len()/3;for(int i=0;i<pos.len();i+=1){to.pos.push(pos[i]);to.nor.push(nor[i]);}List<int> u=ways_along(pos,(rows/2+1)*wide,1,wide);List<int> v=ways_along(pos,wide/2,wide,rows+2);
+        for(int i=0;i<=rows+1;i+=1){for(int j=0;j<wide;j+=1){int in_=m_min(v[i]-v[1],v[rows]-v[i]);if(!q.closed){in_=m_min(in_,m_min(u[j]-u[1],u[cols]-u[j]));}put3_(to.grain,u[j],v[i],m_max(in_,0));}}
         for(int i=0;i<tri.len();i+=3){to.face_(part,base+tri[i],base+tri[i+1],base+tri[i+2],false);}
     }
-    Carved cut_from(Pattern_ p,int cloth_,int second,int edge){
-        Carved o=carved();int a=o.part(OF_CLOTH,cloth_,0);int d=o.part(OF_CLOTH,second,0);int e=o.part(OF_CLOTH,edge,0);int m=o.part(OF_STEEL,0,0);
-        for(int i=0;i<p.parts.len();i+=1){Cut_ q=p.parts[i];int part=a;int lift=LIFT_CLOTH;if(q.in_colour==IS_SECOND){part=d;lift=LIFT_SECOND;}if(q.in_colour==IS_EDGE){part=e;lift=LIFT_EDGE;}if(q.in_colour==IS_STRAP){lift=LIFT_STRAP;}if(q.in_colour==IS_METAL||q.in_colour==IS_ZIP){part=m;lift=LIFT_METAL;}self.lay_on(o,part,q,lift);}
+    Carved cut_from(Pattern_ p,int cloth_,int second,int edge,int zip){
+        Carved o=carved();int a=o.part(OF_CLOTH,cloth_,0);int d=o.part(OF_CLOTH,second,0);int e=o.part(OF_CLOTH,edge,0);int m=o.part(OF_STEEL,0,0);int z=o.part(OF_CLOTH,zip,0);
+        for(int i=0;i<p.parts.len();i+=1){Cut_ q=p.parts[i];int part=a;int lift=LIFT_CLOTH;if(q.in_colour==IS_SECOND){part=d;lift=LIFT_SECOND;}if(q.in_colour==IS_EDGE){part=e;lift=LIFT_EDGE;}if(q.in_colour==IS_STRAP){lift=LIFT_STRAP;}if(q.in_colour==IS_METAL||q.in_colour==IS_ZIP){part=m;lift=LIFT_METAL;if(q.in_colour==IS_ZIP){part=z;}}self.lay_on(o,part,q,lift);}
         size_up(o);return o;}
     // Leggings, from the waist to so many millimetres over the ankle.
     Carved leggings(int cloth_,int over){
         Rig r=self.now_;int per=PER_MM*(self.b.tall*1000/1750)/1000;At_ p=r.pelvis;List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:p,g:p,a:104*per,b:0,c:0,d:0,r:0});
         P3 lo=reach_of(r,-1);P3 hi=reach_of(r,1);hi.y=p.o.y+7000;Cast m=self.clay_.mould(96,LIFT_CLOTH+32,lo,hi);List<int> g=new List<int>();
         for(int i=0;i<m.near.len();i+=1){P3 v=p3(m.f.pos[i*3],m.f.pos[i*3+1],m.f.pos[i*3+2]);int n=m.near[i];int t=cut_at_(l,v);if(n>=30&&n<50){t=m_max(t,400);}if(n==70||n==71){t=m_max(t,400);}if(n==60||n==61){t=m_max(t,-r.shank+over*per-r.shin[n-60].back(v).y);}g.push(t);}
-        Cast c=cut_along(m,g);c.f.parts[0]=stock_of(OF_CLOTH,cloth_,0,0);return c.f;}
+        for(int i=0;i<g.len();i+=1){P3 a=p3(m.f.pos[i*3],m.f.pos[i*3+1],m.f.pos[i*3+2]);put3_at(m.f.grain,i,a.x+a.z,-a.y,m_max(-g[i],0));}Cast c=cut_along(m,g);c.f.parts[0]=stock_of(OF_CLOTH,cloth_,0,0);return c.f;}
+    // The lower half of a swimsuit or briefs, from the waist to the line of the legs. rise: where that line is highest, at the side, as the pattern has it; to: the height it goes up to. All in one, front, back and beneath, at least 66 mm across there.
+    Carved lower_half(int cloth_,int rise,int to){
+        Rig r=self.now_;int per=PER_MM*(self.b.tall*1000/1750)/1000;At_ p=r.pelvis;int low=0;while(low> -300*per){P3 q=p.put(0,low,0);self.here.feel(q.x,q.y,q.z);if(self.here.d>0){break;}low-=2*per;}
+        int side=0;while(side<400*per){P3 q=p.put(side,0,0);self.here.feel(q.x,q.y,q.z);if(self.here.d>0){break;}side+=4*per;}int up=m_max(self.height(rise),low+60*per);int top=self.height(to);int half=33*per;
+        P3 lo=reach_of(r,-1);P3 hi=reach_of(r,1);lo.y=p.o.y+low-60*per;hi.y=p.o.y+7000;Cast m=self.clay_.mould(96,LIFT_CLOTH,lo,hi);List<int> g=new List<int>();
+        for(int i=0;i<m.near.len();i+=1){P3 a=p3(m.f.pos[i*3],m.f.pos[i*3+1],m.f.pos[i*3+2]);P3 q=p.back(a);int n=m.near[i];int t=q.y-top;int x=m_max(m_abs(q.x)-half,0);int w=m_min(x*1024/m_max(side-half,1),1024);
+            // In front it goes up the fold of the groin; behind it runs lower, over the seat.
+            int bend=w*(2048-w)/1024;if(q.z<0){bend=(bend*300+w*w/1024*724)/1024;}int line_=low-14*per+(up-low)*bend/1024;t=m_max(t,line_-q.y);if(n>=30&&n<50){t=m_max(t,400);}g.push(t);put3_at(m.f.grain,i,a.x+a.z,-a.y,m_max(-t,0));}
+        Cast c=largest_(cut_along(m,g));c.f.parts[0]=stock_of(OF_CLOTH,cloth_,0,0);return c.f;}
 }
 P3 place_in(Cut_ q,int i,int j){int o=(i*q.cols+j)*3;return p3(q.v[o],q.v[o+1],q.v[o+2]);}
 // How far over the middle of the chest the fullest part of the bust is.
 int bust_up(Physique b){int spine=b.tall*(1000-b.legs)/1000*PER_MM;return spine*340/1000-132*PER_MM*(b.tall*1000/1750)/1000;}
 // Moved along the slope of the body until it is so far off it.
 P3 settled(Felt f,P3 p,int lift){P3 q=p;for(int i=0;i<10;i+=1){f.feel(q.x,q.y,q.z);int go=lift-f.d;if(f.d>=1048576||m_abs(go)<3){break;}go=m_clamp(go,-640,640);int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);q=p3(q.x+f.gx*go/l,q.y+f.gy*go/l,q.z+f.gz*go/l);}return q;}
+void put3_at(List<int> l,int i,int a,int b,int c){l[i*3]=a;l[i*3+1]=b;l[i*3+2]=c;}
+// How far along a line of places each one is.
+List<int> ways_along(List<int> pos,int from,int step,int n){List<int> l=new List<int>();int far=0;for(int i=0;i<n;i+=1){int o=(from+i*step)*3;if(i>0){int a=o-step*3;int x=pos[o]-pos[a];int y=pos[o+1]-pos[a+1];int z=pos[o+2]-pos[a+2];far+=whole_root_(x*x+y*y+z*z);}l.push(far);}return l;}
 // A strap is held at both ends and pulled: between them each of its threads lies the shortest way over the skin. pos has a turned-under row or column on every side.
 void pulled_straight(Felt f,List<int> pos,int rows,int cols,int lift){int wide=cols+2;int reach=8;while(reach>0){for(int turn=0;turn<12;turn+=1){for(int i=2;i<rows;i+=1){int near=m_min(reach,m_min(i-1,rows-i));for(int j=1;j<=cols;j+=1){int o=(i*wide+j)*3;int a=o-near*wide*3;int b=o+near*wide*3;
             P3 t=settled(f,p3((pos[a]+pos[b])/2,(pos[a+1]+pos[b+1])/2,(pos[a+2]+pos[b+2])/2),lift);pos[o]=t.x;pos[o+1]=t.y;pos[o+2]=t.z;}}}reach=reach/2;}
