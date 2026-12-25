@@ -1,0 +1,16 @@
+// How far an airliner flies on a full tank, foretold from her drawn shape and published weights, for comparison with the maker's range.
+// Every constant was fixed from textbooks before any answer was seen, and none has been changed since.
+export const int SKIN_AIRLINER=260;               // skin friction of whole civil transports, hundred-thousandths (Raymer's table)
+export const int LIFTING_AIRLINER=820;            // span efficiency, thousandths, supposed
+export const int BURN_NEW=540;                    // fuel an hour for each unit of thrust, cruising: supposed for the newest fans
+export const int JET_FUEL=800;                    // g to the litre
+export struct Voyage { int type_;int heaviest;int litres;int mach;int said;string from; }        // kg, litres, Mach thousandths, km
+export const int VOYAGES=3;
+export Voyage voyage(int i){if(i==0){return new Voyage{type_:10,heaviest:82640,litres:25940,mach:790,said:6480,from:"range Boeing; weight and fuel secondary sources"};}
+    if(i==1){return new Voyage{type_:18,heaviest:70900,litres:21508,mach:780,said:6300,from:"secondary sources quoting Airbus"};}
+    return new Voyage{type_:1,heaviest:322000,litres:168300,mach:850,said:16700,from:"weight and fuel Airbus; range Wikipedia, for the ordinary A350-1000"};}
+export struct Foretold { int km;int glide;int wet_m2; }
+export Foretold foretell(Voyage v){Liner c=airliner(v.type_);Airframe a=airliner_built(v.type_,WHEELS_AWAY);Measured m=measure(a,120);int span=qn(c.span,100);int s=qn(c.area,10000);
+    Flyer f=new Flyer{wing:s,aspect:q_div(q_mul(span,span),s),wet:qn(m.wetted_cm2,10000),girth:qn(m.widest_cm2,10000),length:qn(c.length,100),skin:SKIN_AIRLINER,waves:2200,lifting:LIFTING_AIRLINER,dry:Q_ONE,wet_thrust:Q_ONE,throttle:1000};
+    int g=qn(980665,100000);int from=q_mul(q_int(v.heaviest),g);int to=q_mul(q_int(v.heaviest-v.litres*JET_FUEL/1000*90/100),g);                    // a tenth of the fuel is kept
+    return new Foretold{km:f.range_km(air_at(metres(11000,0)),qn(v.mach,1000),from,to,f.best()*94/100,BURN_NEW),glide:q_to(f.best(),10),wet_m2:m.wetted_cm2/10000};}

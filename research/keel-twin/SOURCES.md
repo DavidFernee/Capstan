@@ -17,10 +17,22 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Huon class | navy.gov.au/node/192. Power: maritimequest.com. Range speed: en.wikipedia.org/wiki/HMAS_Huon_(M_82) |
 | Which ships are in commission | en.wikipedia.org/wiki/List_of_active_Royal_Australian_Navy_ships (as of February 2026, with later edits) |
 | Resistance method and example | Holtrop and Mennen, Int. Shipbuilding Progress 29 (1982) 166; Holtrop, 31 (1984) 272 |
-| F-35A | airforce.gov.au/aircraft/f-35a-lightning-ii. Height, tail span: Lockheed Martin's F-35 Fast Facts (2020). Second thrust and fuel figures: af.mil fact sheet |
+| F-35A | airforce.gov.au/aircraft/f-35a-lightning-ii. Height, tail span: Lockheed Martin's F-35 Fast Facts (2020). Second thrust and fuel figures: af.mil fact sheet. Markings: DVIDS image 4632682, "Royal Australian Air Force F-35A", Staff Sgt. Jensen Stidham, 6 August 2018, public domain; looked at, not copied |
+| F-35A display | Manoeuvres' names: Air Combat Command's F-35A maneuvers package, published by the FAA. Types on static display at Avalon in 2025: australianaviation.com.au, February 2025 |
+| Avalon's ground plan | OpenStreetMap, © OpenStreetMap contributors, Open Database Licence (openstreetmap.org/copyright), read by eye on 25 December 2026. Colours and patterns compared with Esri World Imagery; nothing copied from it |
+| Airshow car parking and queues | Way in by Avalon Road to Gates 6 and 7 on Pousties Road, 2025: Public Transport Victoria. About 22,000 cars tried to park in 2023, and half that was the aim for 2025: asiapacificdefencereporter.com. Which paddock was used is supposed |
+| Avalon (YMAV) | Runway: Airservices Australia, ERSA FAC YMAV, 3 September 2026 (18/36, 45 m wide, lamps every 60 m, concrete ends); length 3,048 m and ends: skyvector.com. Flinders Peak: place from exploroz.com. Its height is printed as 319 to 347 m; 310 m above the field is used |
 | Other aircraft: length, span, height | airforce.gov.au, a page for each type; Hawk's length and span: defence.gov.au. MQ-4C: navy.mil |
 | Wing areas | C-17A: boeing.com. F/A-18F: usna.edu. Hawk: en.wikipedia.org/wiki/BAE_Systems_Hawk. C-130, C-27J, A330, G550, Falcon 7X: globalmilitary.net. 737, PC-21, MQ-4C: supposed from general knowledge, no source read |
 | Numbers in service | aerocorner.com and migflug.com (2026), en.wikipedia.org list of current RAAF aircraft |
+| Bushmaster | Size, weight 12,500 kg: army.gov.au. Wheelbase 3,900 mm, track 2,100 mm: Thales 2012 brochures (warwheels.net). 11,400 kg empty, 15,400 kg laden: Wikipedia. Engine power 224 kW is supposed |
+| Hawkei | Size: Thales brochure and Wikipedia. 7 t, 10 t laden, 200 kW: trucksales.com.au. 110 km/h: armyrecognition.com |
+| Boxer | 7.93 x 2.99 m: UK Ministry of Defence. Height over the turret 3.24 m: thinkdefence.co.uk. 38.5 t, 530 kW, 103 km/h: australiandefence.com.au, thinkdefence.co.uk |
+| Abrams | 9.7 x 3.7 x 3.09 m, 67 t, 1,500 shp: army.gov.au. 67 km/h: armyrecognition.com |
+| Vehicle shapes | Compared by eye with photographs on Wikimedia Commons: *Bushmaster ADFA front view*, *Bushmaster at the 2016 ADFA Open Day*, *Hawkei four door variant at the 2016 ADFA Open Day*, *Hawkei-mounted NASAMS launcher at the 2026 Adelaide Grand Final* (for the vehicle only), *First of the Rheinmetall 211 Boxer on order in Q3 2020*, *M1A2 SEPv3*. No photograph, or part of one, is in the repository. The makers' own pages could not be opened |
+| Hawkei's bonnet and engine bay | One photograph on Wikimedia Commons from the 2016 ADFA Open Day, compared by eye. No photograph of the Bushmaster's was found, so hers does not open |
+| Doors, cabins, cockpits, ramp, undercarriage of the PC-21, and how people get in | Supposed from general knowledge, no source read |
+| Wind that lifts dry soil, 5 m/s; the shape of the outwash; places and amounts of wear | Supposed from general knowledge, no source read |
 | UH-60M | Rotor, body and overall length: lockheedmartin.com UH-60M brochure and migflug.com. Weight, engine power, wider chord: armyrecognition.com. Hover ceiling 1,890 m: Sikorsky S-70 brochure (2019) |
 | CH-47F | boeing.com (Block II figures); power and 22,680 kg: armyrecognition.com, mindef.gov.sg |
 | AH-64E | army.mod.uk and des.mod.uk, for the British AH-64E; height sps-aviation. Numbers on order: army.gov.au, defence.gov.au |
@@ -39,3 +51,29 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 - The RAAF prints the C-130J's height as 10.1 m. Lockheed Martin gives 11.84 m, and Canada's air force 11.81 m for the same aircraft, so 11.84 m is used.
 - The RAAF gives the E-7A's span as 34.3 m and army-recognition sites 35.8 m, which is a 737's with winglets. She has none, so 34.3 m is used.
 - The Growler's thrust is printed by the RAAF as 44,000 lb each; that is both engines together.
+
+## Civil
+
+Looked up on 25 December 2026.
+
+| What | From |
+|---|---|
+| Qantas, QantasLink, Jetstar and Qantas Freight fleets at 30 June 2026 | Qantas Airways Limited, annual report for 2025/26 |
+| Virgin Australia's 737s, October 2026; Alliance's fleet, 30 June 2026 | Wikipedia |
+| Virgin Australia's four E190-E2s | Australian Aviation and Investing.com, reporting her results for 2025/26 |
+| Rex's 57 Saab 340Bs, 30 of them active at 30 September 2026 | Air T's quarterly report, through ch-aviation and Smart Aviation Asia-Pacific |
+| Length, span and height: A319, A320, A321, A330-300, A350-1000 | Airbus product pages |
+| The same: A380 | Airbus facts and figures, and globalspec for the second decimal |
+| The same: 737-700, 737-800, 737-8 | Boeing product pages |
+| The same: A220-300, E190, E190-E2, Fokker 100 and 70, Dash 8-400, Saab 340B | flyingfuel.com, Wikipedia, aeropedia.com.au, flyradius.com and Skybrary, Saab |
+| Wing area: A380, 747-400, A220, E190, E190-E2, Fokkers, Dash 8, Saab | The same secondary sources, and aerospaceweb.org |
+| **From general knowledge, not looked up:** length, span and height of the A330-200 and -200F and the 787s to the second decimal; the older A320s' span of 34.10 m and that they have tip fences; wing areas of the A320s, A330s, A350, 787s and 737-8 | To be checked |
+| Wheelbase and track: A320 family (track 7.59 m), A350-1000 (32.48 m, 10.73 m) | Airbus. The rest are supposed |
+| Runway ends, lengths and widths | OurAirports, public domain. Western Sydney's ends were read off the map |
+| Taxiways, aprons, buildings, shore, woods | Read by eye off OpenStreetMap, c OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) |
+| Compass variation, to the degree | General knowledge; used only to compare a runway's number with its bearing |
+
+**Doubts to settle**
+
+- Many of the older A320s and A321s have been given sharklets. All are drawn with fences.
+- Published heights differ between sources by up to 20 cm for the same type, because they depend on loading.

@@ -1,0 +1,137 @@
+// Keel library: land/airfield. Avalon, Victoria: one runway on a flat plain, granite hills to the north and a shallow bay to the south.
+//
+//   Airfield a=avalon(sea(...));   a.stand(x,y,z);   eye.field.push(a);   eye.spins.push(a.standing(a.furniture()));
+//
+// Her own axes: the middle of the runway at nought, x to the south along it, y up, z to the west; mm. An aircraft leaving by runway 36 flies towards -x.
+// Whatever is being drawn stays near nought, and the airfield is slid beneath it: stand() says where nought is on the field.
+//
+// What is held to a source: the runway's length, width, ends and lamps' spacing (Airservices' ERSA for YMAV), the place and height of Flinders Peak, and, more loosely, where the taxiways,
+// aprons, shelter belts, freeway, towns and shore lie (land/groundplan). The shape of the hills, the farms' pattern and all wear and colour are by eye. Nothing here is for navigation.
+export const int RUNWAY=3048000;export const int RUNWAY_WIDE=45000;
+export const int PEAK_X=-9380000;export const int PEAK_Z=5000000;export const int PEAK=310000;       // Flinders Peak, from 37.9514 S 144.4247 E; above the field, not the sea
+const int TALLEST=380000;                         // no hill of hers is so high, mm
+// A runway as it lies on a field: its middle, which way it runs (1/16384), how long and wide, mm, and the figures painted at each end.
+export struct Strip { P3 mid;int ex;int ez;int long_;int wide;Decal ahead;Decal behind; }
+export struct Airfield { List<Strip> strips;List<int> lines;int long_;int half_;Sea w;Groundplan near;Groundplan far;int px;int py;int pz;int sx;int sy;int sz;int run_x;int run_y;int run_z;Decal south;Decal north;bool wet;int sheen;int r;int g;int b;
+    void stand(int x,int y,int z){self.px=x;self.py=y;self.pz=z;self.sx=x;self.sy=y;self.sz=z;}
+    // when: how far through the exposure, 1/65536; run_: how far nought moves over the field meanwhile, mm.
+    void set(int when){self.sx=self.px+((self.run_x*when)>>16);self.sy=self.py+((self.run_y*when)>>16);self.sz=self.pz+((self.run_z*when)>>16);}
+    int bump_(int x,int z,int cx,int cz,int rx,int rz,int high){int a=(x-cx)/(rx/1000);int c=(z-cz)/(rz/1000);int d=(a*a+c*c)/1000;if(d>7900){return 0;}int o=d/16*16;return high/16*(self.w.e_(o)*(16-d+o)+self.w.e_(o+16)*(d-o))/1000;}
+    // The You Yangs: a cone at the south end, a lower ridge east of it, and long shoulders running away north.
+    int hills(int x,int z){if(self.strips.len()>0){return 0;}if(x> -6000000||x< -20000000||z<0||z>12000000){return 0;}
+        int h=self.bump_(x,z,PEAK_X,PEAK_Z,520000,480000,175000)+self.bump_(x,z,PEAK_X-150000,PEAK_Z+100000,1500000,1150000,135000);
+        h+=self.bump_(x,z,-10300000,3900000,900000,480000,120000)+self.bump_(x,z,-11300000,5300000,1100000,700000,150000)+self.bump_(x,z,-13500000,6100000,1900000,900000,130000)+self.bump_(x,z,-10900000,7600000,1500000,1100000,70000);
+        if(h>4000){int k=m_min(h/60,1000);h+=(self.w.lumps(x,z,1400000)-500)*60*k/1000+(self.w.lumps(x+90000,z,420000)-500)*34*k/1000+(self.w.lumps(z,x,120000)-500)*12*k/1000;}return m_max(h-3500,0);}
+    // The first place a ray from here meets it, nearer than far, or -1.
+    int meet(int ox,int oy,int oz,int dx,int dy,int dz,int far,bool first){int x=ox+self.sx;int y=oy+self.sy;int z=oz+self.sz;int t=-1;if(dy<0){t=y*EYE/(-dy);if(t<0){t=0;}if(t>=far||t>90000000){t=-1;}}
+        if(!first||dx>=0||dy>EYE/12){return t;}
+        int a=m_max((x+6400000)*EYE/(-dx),0);int b=(x+18500000)*EYE/(-dx);if(t>=0){b=m_min(b,t);}b=m_min(b,far);if(dy>0){b=m_min(b,(TALLEST-y)*EYE/dy);}else if(dy<0&&y>TALLEST){a=m_max(a,(y-TALLEST)*EYE/(-dy));}if(b<=a){return t;}int step=(b-a)/110+1;int last=a;
+        for(int i=1;i<=110;i+=1){int s=a+step*i;int over=y+dy*s/EYE-self.hills(x+dx*s/EYE,z+dz*s/EYE);if(over<0){int p=last;int q=s;for(int k=0;k<9;k+=1){int m=(p+q)/2;if(y+dy*m/EYE<self.hills(x+dx*m/EYE,z+dz*m/EYE)){q=m;}else{p=m;}}return q;}last=s;}
+        return t;}
+    void mix_(int r,int g,int b,int part){self.r+=(r-self.r)*part/1000;self.g+=(g-self.g)*part/1000;self.b+=(b-self.b)*part/1000;}
+    // How much of a spot foot mm across is covered by a stripe from a to b, thousandths.
+    int band_(int v,int a,int b,int foot){int f=m_max(foot,30);return m_clamp((v-a)*1000/f+500,0,1000)*m_clamp((b-v)*1000/f+500,0,1000)/1000*m_min(1000,m_max((b-a)*1000/f,1))/1000;}
+    // White paint on the runway, thousandths. An end is the same seen from either: e from it, along the runway, and s to the right of whoever lands there.
+    int paint_(int x,int z,int foot){int half=self.long_/2;int e=half-m_abs(x);int s=-z;if(x<0){s=z;}int side=m_abs(z);int rim=self.half_;int p=self.band_(side,rim-1200,rim-300,foot);
+        if(e>75000){p=m_max(p,self.band_(side,-450,450,foot)*self.band_((e-90000)%60000,0,30000,foot)/1000);}
+        if(e>6000&&e<36000&&side>1500&&side<rim-1500){p=m_max(p,self.band_((side-1700)%3300,0,1800,foot));}
+        if(e>42000&&e<54000){Decal d=self.south;if(x<0){d=self.north;}p=m_max(p,m_clamp((d.tone(s,e-48000,1)-1000),0,1000));}
+        if(e>400000&&e<460000){p=m_max(p,self.band_(side,9000,17000,foot));}if((e>300000&&e<322500)||(e>150000&&e<172500)){p=m_max(p,self.band_(side,9000,12000,foot));}
+        return p;}
+    // What is there: colour, 1/4096, and whether it is water. foot: how wide a spot is being looked at.
+    void soil(int x_,int z_,int foot,int high){int x=x_+self.sx;int z=z_+self.sz;Sea w=self.w;self.wet=false;self.sheen=0;int side=m_abs(z);
+        if(high>1500){ // granite and scrub. Seen from the plain a slope is nearly edge on, so its gums and boulders are painted by height as much as by place.
+            int c=x/3+z;int rock=ramp_(600,740,w.lumps(x,z,210000)*5/10+w.lumps(c,high*5,46000)*5/10+high/2900);int t=430+w.lumps(c,high*4,21000)*7/10+w.lumps(c+5000,high*4,8000)*5/10;self.r=250*t/1000;self.g=290*t/1000;self.b=150*t/1000;self.mix_(980*t/1000,850*t/1000,690*t/1000,rock*60/100);return;}
+        if(self.strips.len()==0){if(side<30000&&m_abs(x)<RUNWAY/2){self.runway_(x,z,foot);return;}}
+        else{for(int i=0;i<self.strips.len();i+=1){Strip s=self.strips[i];int dx=x-s.mid.x;int dz=z-s.mid.z;int u=(dx*s.ex+dz*s.ez)/16384;int v=(dz*s.ex-dx*s.ez)/16384;if(m_abs(v)<s.wide/2+7500&&m_abs(u)<s.long_/2){self.long_=s.long_;self.half_=s.wide/2;self.south=s.ahead;self.north=s.behind;self.runway_(u,v,foot);return;}}}
+        // The plan's squares have soft and wandering edges, or they would show.
+        int sway=(w.lumps(x,z,7000)-500)*6/10+(w.lumps(z,x,900)-500)*7/10;int k=self.near.at(x+sway,z+(w.lumps(z,x,7000)-500)*6/10+(w.lumps(x,z,900)-500)*7/10);if(k<0){k=self.far.at(x+sway*12,z+(w.lumps(x+40000,z,60000)-500)*24);}
+        if(k==BAY||k==CREEK){self.water_(x,z,k);return;}
+        int fine=(w.lumps(x,z,2900)-500)*20/100;if(foot<1500){fine+=(w.lumps(x,z,380)-500)*30/100;}if(foot<200){fine+=(w.lumps(x,z,60)-500)*50/100;}
+        if(k==ASPHALT||k==NEW_ASPHALT){int t=880+w.lumps(x,z/4,5000)*18/100+w.lumps(x/3,z,31000)*16/100+fine/2;self.r=470*t/1000;self.g=465*t/1000;self.b=450*t/1000;if(k==NEW_ASPHALT){self.r=self.r*62/100;self.g=self.g*62/100;self.b=self.b*64/100;}int patch=dice((x+9000000)/9000,(z+9000000)/14000);if(patch<120){self.r=self.r*80/100;self.g=self.g*80/100;self.b=self.b*82/100;}
+            self.lines_(x,z,foot);self.patina_(x,z,foot,1);return;}
+        if(k==CONCRETE){int t=870+w.lumps(x,z,14000)*16/100+w.lumps(x,z,2100)*12/100+fine/3+dice((x+9000000)/7500,(z+9000000)/7500)*60/1023;self.r=1180*t/1000;self.g=1110*t/1000;self.b=960*t/1000;if(foot<500&&((x+9000000)%7500<55||(z+9000000)%7500<55)){self.mix_(430,410,360,750);}int oil=ramp_(620,760,w.lumps(x/5,z,2600));self.mix_(380,360,330,oil*45/100);self.lines_(x,z,foot);self.patina_(x,z,foot,2);return;}
+        if(k==GRAVEL){int t=860+w.lumps(x,z,5000)*24/100+fine;self.r=1180*t/1000;self.g=1010*t/1000;self.b=740*t/1000;return;}
+        if(k==FREEWAY){int t=900+fine;self.r=420*t/1000;self.g=420*t/1000;self.b=415*t/1000;return;}
+        if(k==TOWN&&self.strips.len()>0){ // suburbs: streets every so often, roofs in rows between them, gardens and gums, and parks here and there; from far off, only their mean
+            int gx=x+(w.lumps(x,z,900000)-500)*160+60000000;int gz=z+(w.lumps(z,x,900000)-500)*160+60000000;int bx=gx%96000;int bz=gz%210000;int near=1000-ramp_(5000,26000,foot);int tone=860+w.lumps(x,z,60000)*28/100;int green=ramp_(560,640,w.lumps(x+70000,z,420000));
+            self.r=600;self.g=570;self.b=440;self.mix_(330,370,190,green*80/100);if(green<500){int d=dice(gx/16000*131+gz/19000,33);int lx=gx%16000;int lz=gz%19000;int c0=900;int c1=880;int c2=850;if(d<380){c0=880;c1=500;c2=370;}else if(d<560){c0=430;c1=435;c2=440;}else if(d<760){c0=330;c1=370;c2=190;}if(lx<11500&&lz<12500){self.mix_(c0,c1,c2,near);}else{self.mix_(360,390,200,near*70/100);}if(bx<9000||bz<9000){self.mix_(470,465,455,near);}}
+            self.r=self.r*tone/1000;self.g=self.g*tone/1000;self.b=self.b*tone/1000;return;}
+        if(k==TOWN){int i=(x+50000000)/17000;int j=(z+50000000)/21000;int d=dice(i*131+j,33);int t=780+dice(j*57+i,34)*400/1023;self.r=560;self.g=590;self.b=330;if(d<430){self.r=900;self.g=880;self.b=850;}else if(d<600){self.r=960;self.g=560;self.b=400;}else if(d<700){self.r=460;self.g=465;self.b=470;}self.r=self.r*t/1000;self.g=self.g*t/1000;self.b=self.b*t/1000;return;}
+        if(k==PONDS){int u=(x+50000000+z/9)%430000;int v=(z+50000000-x/9)%640000;if(u<26000||v<26000){self.r=1000;self.g=880;self.b=600;return;}self.wet=true;int d=dice((x+50000000+z/9)/430000,(z+50000000-x/9)/640000);self.r=60+d*60/1023;self.g=150+d*130/1023;self.b=100;return;}
+        if(k==DIGGINGS){int a=w.lumps(x/7+z/3,z/5-x/3,30000)*6/10+w.lumps(x,z,52000)*4/10;int t=850+w.lumps(x,z,9000)*30/100+fine;self.r=1050*t/1000;self.g=790*t/1000;self.b=470*t/1000;self.mix_(1900,1640,1160,ramp_(520,620,a)*85/100);self.mix_(480,430,240,ramp_(480,380,a)*80/100);return;}
+        // Grass at the end of summer: straw, with olive where it is damp, and the plain's own mark: shallow hollows, brown within and pale round the rim.
+        int damp=ramp_(440,680,w.lumps(x,z,310000)*5/10+w.lumps(z,x,58000)*3/10+w.lumps(x,z,8000)*2/10);int t=840+w.lumps(z,x,13000)*14/100+fine;self.r=940;self.g=850;self.b=540;self.mix_(440,490,235,damp*60/100);
+        if(k==MOWN){self.r=880;self.g=790;self.b=490;self.mix_(500,520,260,damp*50/100);int mow=(z+9000000)/6400%2;t=t*(980+mow*50)/1000;int bare=ramp_(610,720,w.lumps(x/3,z,19000));self.mix_(900,720,520,bare*50/100);}
+        else if(k==PARKED_ON){ // a paddock mown and driven on: worn to dust along the rows, and to ruts between them
+            int lane=(z+9000000)%17000;int rut=self.band_(lane,1900,2600,m_max(foot,300))+self.band_(lane,4100,4800,m_max(foot,300));self.mix_(1060,900,640,260+w.lumps(x,z,21000)*40/100);self.mix_(1150,930,650,m_min(rut,1000)*70/100);}
+        else if(k==TRODDEN){self.mix_(930,790,540,300+w.lumps(x,z,17000)*55/100);self.mix_(1050,940,720,ramp_(560,700,w.lumps(x,z,46000))*70/100);}
+        else if(k==FOREST){self.r=230;self.g=250;self.b=125;t=700+w.lumps(x,z,17000)*45/100+w.lumps(x,z,90000)*25/100;self.mix_(780,650,400,ramp_(640,720,w.lumps(x,z,150000))*60/100);}
+        else if(k==BENEATH_TREES){self.r=430;self.g=330;self.b=210;}
+        else{int hollow=w.lumps(x,z,190000)*60/100+w.lumps(z,x,70000)*40/100;int in_=ramp_(538,592,hollow);int rim=1000-m_min(m_abs(hollow-556)*125,1000);
+            if(k==GREENER){self.mix_(390,520,170,680);int row=((x+z/12+9000000)/2600)%2;t=t*(985+row*30)/1000;}
+            else if(k<0||self.near.at(x,z)<0){ // the farms beyond: each paddock its own colour, some ploughed
+                int a=x+z/6+(w.lumps(x,z,2600000)-500)*260;int c=z-x/6+(w.lumps(z,x,2100000)-500)*220;int i=(a+60000000)/640000;int q=(c+60000000+dice(i,3)*300)/430000;int u=(a+60000000)%640000;int v=(c+60000000+dice(i,3)*300)%430000;int d=i*97+q;int kind=dice(d,44);
+                if(kind<200){self.mix_(330,480,160,700);}else if(kind<400){self.mix_(720,480,330,720);}else if(kind<760){self.mix_(1080,880,470,600);}else{self.mix_(620,560,290,500);}t=t*(880+dice(d,45)*240/1023)/1000;int row=((c+60000000)/5200)%2;if(foot<40000&&dice(d,46)<520){t=t*(985+row*35)/1000;}
+                int edge=m_min(m_min(u,640000-u),m_min(v,430000-v));if(edge<2600){self.mix_(1050,920,650,600);}else if(edge<15000+w.lumps(x,z,60000)*10&&dice(d,47)<420){self.mix_(190,215,105,850);}}
+            self.mix_(470,410,205,in_*62/100);self.mix_(1050,840,530,rim*55/100);}
+        self.r=self.r*t/1000;self.g=self.g*t/1000;self.b=self.b*t/1000;}
+    // The bay: green over sand near the shore, darker as it deepens.
+    void water_(int x,int z,int k){self.wet=true;if(k==CREEK){self.r=60;self.g=80;self.b=60;return;}int deep=0;for(int i=0;i<8;i+=1){int a=i*512;int far=350000+i%2*500000;int q=self.far.at(x+far*m_cos(a)/16384,z+far*m_sin(a)/16384);if(q==BAY||q<0){deep+=125;}}deep=ramp_(250,1000,deep);int s=self.w.lumps(x,z,900000)-500;self.r=170-130*deep/1000+s/9;self.g=330-190*deep/1000+s/5;self.b=300-120*deep/1000+s/6;self.r=m_max(self.r,15);self.g=m_max(self.g,40);self.b=m_max(self.b,40);}
+    // What years do to a hard surface. kind: 0 the runway, 1 old asphalt, 2 concrete. Colour, and how far use has polished it.
+    // Rubber laid down in pairs of streaks; cracks, some wandering and some square across, and the bitumen run into them; patches with sealed edges; oil that dripped where
+    // aircraft stood; rain marks towards the edges; stones showing where the binder has gone; grass and grit creeping in from the sides.
+    void dim_(int part){self.r=self.r*part/1000;self.g=self.g*part/1000;self.b=self.b*part/1000;}
+    void patina_(int x,int z,int foot,int kind){Sea w=self.w;int side=m_abs(z);int x9=x+9000000;int z9=z+9000000;self.sheen=150;
+        // broad weathering: sun-bleached and damp-stained by turns
+        int broad=w.lumps(x,z,43000)*5/10+w.lumps(z,x,11000)*3/10+w.lumps(x/2,z,3100)*2/10-490;self.dim_(1000+broad*34/100);
+        if(foot<260){int stone=w.lumps(x*2,z*2,110)-500;int grit=w.lumps(x*3,z*3,34)-500;int near=1000-ramp_(12,80,foot);self.dim_(1000+(stone*22/100+grit*30/100)*near/1000);if(kind!=2&&grit>150){self.mix_(1050,990,900,near*30/100);}}
+        // rain carries grit across and off
+        int run=w.lumps(x,z/14,900)*6/10+w.lumps(x+5000,z/9,310)*4/10-520;if(run>0){self.dim_(1000-run*80/100);}
+        // repairs: oblong, squared up to the way things roll, newer and blacker or older and greyer, sealed round
+        int bx=x9/23000;int bz=z9/7500;for(int k=0;k<2;k+=1){int h=bx*131+bz*17+k*7001;if(dice(h,61)>150+(1-kind%2)*(-60)+60){continue;}int cx=bx*23000+3000+dice(h,62)*16;int cz=bz*7500+1200+dice(h,63)*4;int hx=1200+dice(h,64)*7;int hz=600+dice(h,65)*2;int ex=hx-m_abs(x9-cx);int ez=hz-m_abs(z9-cz);int in_=m_min(ex,ez)+(w.lumps(x,z,500)-500)/8;if(in_>0){int c=dice(h,66);if(c<620){self.mix_(215,212,208,620);}else{self.mix_(640,625,590,520);}}int edge=m_abs(in_);if(edge<90+foot/2){self.mix_(95,93,92,700*90/(90+foot/2));self.sheen=m_max(self.sheen,420);}}
+        // cracks: lines where slow noise passes through one value; the wide black ones have been sealed
+        if(foot<1100){int soft_=1000*60/m_max(foot,60);int a=m_abs(w.lumps(x,z,13000)-487);int b=m_abs(w.lumps(z+7000,x,8200)-512);int thin=m_min(a,b);if(a<4){self.mix_(70,69,68,(1000-a*210)*soft_/1000);self.sheen=m_max(self.sheen,520*soft_/1000);}else if(thin<2&&foot<200){self.mix_(120,115,108,560);}
+            int bay=x9/19000;int across=bay*19000+dice(bay,71)*17+(w.lumps(z,x,2600)-500)*2;int d=m_abs(x9-across);if(kind!=2&&d<46+foot/3&&w.lumps(z,bay*3000,9000)>380){self.mix_(72,71,70,860*46/(46+foot/3));self.sheen=m_max(self.sheen,480*soft_/1000);}
+            if(kind!=2){int lane=z9%3750;int j=m_min(lane,3750-lane)+(w.lumps(x,z,700)-500)/22;if(j<34+foot/3){self.mix_(105,102,98,640*34/(34+foot/3));}}
+            if(kind==2){int sx=x9%7500;int sz=z9%7500;int j=m_min(m_min(sx,7500-sx),m_min(sz,7500-sz));int h=(x9/7500)*31+z9/7500;if(j<260&&w.lumps(x,z,420)>640){self.mix_(520,470,390,620);}if(dice(h,72)<210){int c=m_abs(sx-sz*(600+dice(h,73))/1000-(dice(h,74)-300)*4+(w.lumps(x,z,900)-500)*2);if(c<30+foot/3){self.mix_(230,220,200,700*30/(30+foot/3));}}if(j<900){int weed=ramp_(560,700,w.lumps(x,z,1500));if(j<70+weed/12){self.mix_(420,520,190,weed*70/100);}}}}
+        // rubber: each landing leaves two streaks, laid near the middle and thickest short of the marks; everywhere else a faint path where wheels go
+        if(kind==0){int e=self.long_/2-m_abs(x);int touch=ramp_(140000,330000,e)*(1000-ramp_(620000,980000,e))/1000;for(int k=0;k<5;k+=1){int cell=(x9+k*9100)/46000;int h=cell*37+k*911;if(dice(h,81)>260+touch*74/100){continue;}int s0=cell*46000-k*9100+dice(h,82)*20;int long_=9000+dice(h,83)*26;int u=x9-s0;if(u<0||u>long_){continue;}int mid=(dice(h,84)-512)*(5+dice(h,85)/200);int gauge=1100+dice(h,86)*4;int off=m_abs(m_abs(z-mid)-gauge);int wide=150+dice(h,87)/5;int part=self.band_(off,-wide,wide,m_max(foot,60));if(part>0){int ends=m_min(m_min(u,long_-u)*1000/3000,1000);int torn=560+w.lumps(x/9,z*2,240)*70/100;self.mix_(62,61,62,m_min(part*ends/1000*torn/1000*(420+touch*50/100)/1000,900));self.sheen=m_max(self.sheen,part*ends/1000*360/1000);}}
+            int film_=touch*m_max(1000-ramp_(1500,11000,side),0)/1000*(500+w.lumps(x/14,z,700)*8/10)/1000;self.mix_(105,103,104,m_clamp(film_*72/100,0,800));int path=self.band_(side,0,4200,3000)*(300+w.lumps(x/20,z,1300)*7/10)/1000;self.mix_(215,212,208,path*30/100);self.sheen=m_max(self.sheen,150+path*25/100);}
+        else{ // turning and standing: arcs of scuff, and drips under where engines were
+            int cell=(x9/31000)*53+z9/29000;int cx=(x9/31000)*31000+dice(cell,91)*30;int cz=(z9/29000)*29000+dice(cell,92)*28;int dx=x9-cx;int dz=z9-cz;int r=m_isqrt(dx*dx+dz*dz);int way=9000+dice(cell,93)*14;int d=m_abs(r-way);if(d<170+foot/3&&w.lumps(x,z,9000)>470){self.mix_(120,118,116,420*170/(170+foot/3));}int drip=m_max(1000-r*1000/m_max(1300+dice(cell,94)*2,1),0)*w.lumps(x*2,z*2,800)/1000;if(dice(cell,95)<520){self.mix_(90,82,72,m_min(drip*13/10,820));self.sheen=m_max(self.sheen,drip*70/100);}}}
+    // Yellow lines that lead along the taxiways.
+    void lines_(int x,int z,int foot){int p=0;if(self.strips.len()>0){self.led_(x/1000,z/1000,x,z,foot);return;}if(x> -800000&&x<1340000&&m_abs(z+190000)<1200){p=self.band_(m_abs(z+190000),-90,90,foot);}if(p==0&&x> -800000&&x<1340000&&z< -178500&&z> -201500){int e=m_min(m_abs(z+179400),m_abs(z+200600));p=self.band_(e,-75,75,foot);}if(p>0){self.mix_(2100,1500,260,p*85/100);}}
+    // The same on any airport: along the middle of each taxiway, whose ends are given in metres, four at a time.
+    void led_(int mx,int mz,int x,int z,int foot){List<int> l=self.lines;int best=1000000;for(int i=0;i+3<l.len();i+=4){int ax=l[i];int az=l[i+1];int bx=l[i+2];int bz=l[i+3];if(mx<m_min(ax,bx)-2||mx>m_max(ax,bx)+2||mz<m_min(az,bz)-2||mz>m_max(az,bz)+2){continue;}int dx=bx-ax;int dz=bz-az;int n=m_max(m_isqrt((dx*dx+dz*dz)*1000000),1);best=m_min(best,m_abs((x-ax*1000)*dz-(z-az*1000)*dx)/m_max(n/1000,1));}
+        int p=self.band_(best,-90,90,foot);if(p>0){self.mix_(2100,1500,260,p*85/100);}}
+    void runway_(int x,int z,int foot){Sea w=self.w;int side=m_abs(z);int rim=self.half_;
+            // Asphalt: laid in lanes, patched, blackened where wheels touch and pale where they do not; concrete at the ends.
+            int t=880+w.lumps(x/6,z,2600)*20/100+w.lumps(x,z/3,9000)*12/100;if(foot<200){t+=(w.lumps(x,z,90)-500)*22/100;}int lane=dice((z+90000)/3750,91);t+=(lane-512)*90/1024;if(foot<900&&(z+90000)%3750<60){t-=170;}
+            self.r=400*t/1000;self.g=402*t/1000;self.b=398*t/1000;int e=self.long_/2-m_abs(x);if(e<150000&&side<rim){self.mix_(900*t/1000,870*t/1000,790*t/1000,820);if(foot<900&&((x+4000000)%7500<50||(z+90000)%7500<50)){self.mix_(300,290,270,700);}}
+            if(side>rim){int ragged=side+(w.lumps(x,z,1300)-500)*3;self.mix_(640,560,380,ramp_(rim+1000,rim+7000,ragged)*80/100);}
+            // Paint first, then all that has happened to it since: chipped, thinned by tyres, and here and there the ghost of a line that has been burned off.
+            if(side<rim){int p=self.paint_(x,z,foot);if(p>0){int chip=w.lumps(x*2,z*2,420)*6/10+w.lumps(x*2,z*2,130)*4/10;int keep=1000-ramp_(560,660,chip)*75/100;if(foot>300){keep=930;}p=p*keep/1000*(760+w.lumps(x,z,2600)*26/100)/1000;self.mix_(2700,2660,2520,m_min(p,950));}int ghost=self.band_(m_abs(z-2600),-300,300,foot);if(ghost>0&&(x+9000000)%60000<30000){self.mix_(250,248,244,ghost*32/100);}self.patina_(x,z,foot,0);}
+            else{int weed=ramp_(520,680,w.lumps(x,z,1900));self.mix_(560,520,270,weed*60/100);}}
+    // Lamps along both edges every sixty metres, boards that name the turnings, lights that show the way down, and a sock for the wind.
+    Soup furniture(){Soup s=soup();for(int k=0;k<2;k+=1){int side=1-2*k;for(int x=-RUNWAY/2+24000;x<RUNWAY/2;x+=60000){P3 o=p3(x,0,side*24000);tube(s,PAINT,0xC9A21C,o,p_add(o,0,190,0),38,32,8,false);ball(s,PAINT,0xE6E8E6,p_add(o,0,235,0),62,68,62);}}
+        for(int k=0;k<2;k+=1){for(int x=-780000;x<1340000;x+=30000){P3 o=p3(x,0,-190000+(1-2*k)*13500);tube(s,PAINT,0x274FA8,o,p_add(o,0,300,0),40,40,6,true);}}
+        List<int> at_=nums("-940 -975 372 -1500 1490");for(int i=0;i<at_.len();i+=1){P3 o=p3(at_[i]*1000,0,-52000);box(s,PAINT,0xE1B21B,p_add(o,0,750,0),1500,420,60);box(s,PAINT,0x15161A,p_add(o,1900,750,0),420,420,60);for(int k=-1;k<=1;k+=2){tube(s,METAL,0x777B7E,p_add(o,k*1100,0,0),p_add(o,k*1100,330,0),40,40,6,false);}}
+        for(int e=-1;e<=1;e+=2){for(int i=0;i<4;i+=1){P3 o=p3(e*(RUNWAY/2-400000),0,-39000*e-i*9000*e);box(s,PAINT,0xD9691E,p_add(o,0,620,0),420,190,520);box(s,GLASS,0x3A1512,p_add(o,430*e,620,0),20,120,420);}
+            P3 o=p3(e*(RUNWAY/2-520000),0,78000);tube(s,PAINT,0xE9E9E6,o,p_add(o,0,6200,0),60,45,8,false);for(int k=0;k<5;k+=1){int c=0xE8E6E0;if(k%2==0){c=0xD8571C;}tube(s,CLOTH,c,p_add(o,k*720,6100-k*k*36,k*170),p_add(o,k*720+720,6100-(k+1)*(k+1)*36,k*170+170),430-k*48,382-k*48,12,false);}}
+        return s;}
+    // Shelter belts, a thicket, and what stands about on the farms; two or three trees deep along a line, close enough to make a wall.
+    List<Soup> planted(){List<Soup> l=new List<Soup>();Soup s=soup();List<string> rows=new List<string>();rows.push(TREES_W1);rows.push(TREES_W2);rows.push(TREES_E);rows.push(TREES_S);rows.push(TREES_M);rows.push(TREES_E2);List<int> deep=nums("5 2 2 2 2 2");int id=0;
+        for(int k=0;k<rows.len();k+=1){List<int> p=nums(rows[k]);for(int a=0;a+3<p.len();a+=2){int dx=(p[a+2]-p[a])*1000;int dz=(p[a+3]-p[a+1])*1000;int long_=m_max(m_isqrt(dx*dx+dz*dz),1);for(int t=0;t<long_;t+=6400){for(int r=0;r<deep[k];r+=1){id+=1;if(dice(id,20)<70||self.w.lumps(p[a]*1000+t,r,90000)<330){continue;}int off=(r*2-deep[k]+1)*4100+(dice(id,21)-512)*3;int u=t+(dice(id,22)-512)*5;tree_(s,p3(p[a]*1000+dx/1000*(u/100)/(long_/100000)-dz/1000*(off/100)/(long_/100000),0,p[a+1]*1000+dz/1000*(u/100)/(long_/100000)+dx/1000*(off/100)/(long_/100000)),id,8200);if(s.t.len()>18*9000){l.push(s);s=soup();}}}}}
+        for(int i=0;i<2600;i+=1){id+=1;int x=(dice(i,23)-512)*9000+(dice(i,24)-512)*17-900000;int z=1750000+dice(i,25)*dice(i,26)/1023*3600;if(i%3==0){z=-1780000-dice(i,25)*2300;}if(self.w.lumps(x,z,700000)<470||self.far.at(x,z)==BAY){continue;}tree_(s,p3(x,0,z),id,6200);if(s.t.len()>18*9000){l.push(s);s=soup();}}
+        for(int i=0;i<900;i+=1){id+=1;int x=-300000+dice(i,27)*950;int z=1090000+dice(i,28)*480;if(self.near.at(x,z)!=BENEATH_TREES){continue;}tree_(s,p3(x,0,z),id,7000);if(s.t.len()>18*9000){l.push(s);s=soup();}}
+        l.push(s);return l;}
+    // Furniture as the ray tracer wants it: in one piece that is slid as the field is. Set it again after stand().
+    void placed(Spin p){p.hub=p3(-self.px,-self.py,-self.pz);p.x0=-self.px;p.y0=-self.py;p.slide=-self.run_x;p.rise=-self.run_y;}
+}
+// A sugar gum in a row, to be seen from a few hundred metres: a trunk and a ragged crown of leaning leaves in clumps.
+export void tree_(Soup s,P3 o,int i,int high){int h=high*(700+dice(i,1)*650/1023)/1000;int wide=h*(24+dice(i,2)*14/1023)/100;P3 top=p_add(o,(dice(i,3)-512)*h/9000,h*62/100,(dice(i,4)-512)*h/9000);tube(s,CLOTH,0x8D8070,o,top,h/46+40,h/90+20,5,false);int tone=70+dice(i,5)*50/1023;
+    for(int k=0;k<34;k+=1){int q=i*41+k;int a=dice(q,6)*4;int up=dice(q,7);int bulge=m_isqrt(m_max(1000000-(up-430)*(up-430)*3,0));int r=wide*bulge/1000*(450+dice(q,8)*600/1023)/1000;P3 c=p3(o.x+(top.x-o.x)*up/700+r*m_cos(a&4095)/16384,o.y+h*30/100+h*70/100*up/1023,o.z+(top.z-o.z)*up/700+r*m_sin(a&4095)/16384);int size=h*(7+dice(q,9)*7/1023)/100;int b=dice(q,10)*4;int ux=size*m_cos(b&4095)/16384;int uz=size*m_sin(b&4095)/16384;int d=(dice(q,11)-512)*size/700;int rgb=shade_by(0x727C54,tone*(62+up*62/1023)/100);
+        tri(s,0,CLOTH,rgb,p_add(c,-ux,-size/3,-uz),0,0,p_add(c,ux,-size/4+d/2,uz),0,0,p_add(c,d,size*8/10,-d),0,0);tri(s,0,CLOTH,shade_by(rgb,88),p_add(c,-uz,size/3,ux),0,0,p_add(c,uz,size/5,-ux),0,0,p_add(c,-d,-size*7/10,d),0,0);}}
+export Decal numeral_(string s){Decal d=decal(0,BOTH,0,0,11000,10400,50);d.words(s,0,0,9000,1100,2000);return d;}
+export Airfield avalon(Sea w){return new Airfield{strips:new List<Strip>(),lines:new List<int>(),long_:RUNWAY,half_:RUNWAY_WIDE/2,w:w,near:avalon_near(),far:avalon_far(),px:0,py:0,pz:0,sx:0,sy:0,sz:0,run_x:0,run_y:0,run_z:0,south:numeral_("36"),north:numeral_("18"),wet:false,sheen:0,r:0,g:0,b:0};}

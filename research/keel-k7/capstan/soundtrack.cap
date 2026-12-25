@@ -21,21 +21,21 @@ void score(Out o){
         int begin=now;int n=h.frames*(RATE/FILM_RATE);
         // What belongs to the place: gulls, knocks, creaks, a horn.
         // Creaks are rare and faint, and heard only on deck.
-        int creaking=0;if(i==6||i==7){creaking=1;}for(int k=0;k<creaking;k+=1){int at_=begin+n*(30+dice(i*7+k,1)*30/1023)/100;creaks.push(creak(at_,RATE*(700+dice(i,k+30))/1500,22+dice(i,k+40)/36,230+dice(i,k+50)/3,h.near*(5+dice(i,k+61)/200)/6,dice(i,k+70)-512));}
-        int knocks=0;if(i==0||i==6||i==11){knocks=1;}for(int k=0;k<knocks;k+=1){int at_=begin+n*55/100+dice(i*5+k,2)*n/4000;tones.push(tone(at_,RATE/9,260+dice(i,k+80)/3,240+dice(i,k+80)/3,h.near*(6+dice(i,k+90)/170)/16,dice(i,k+95)-512,3));}
+        int creaking=0;if(i==7||i==8){creaking=1;}for(int k=0;k<creaking;k+=1){int at_=begin+n*(30+dice(i*7+k,1)*30/1023)/100;creaks.push(creak(at_,RATE*(700+dice(i,k+30))/1500,22+dice(i,k+40)/36,230+dice(i,k+50)/3,h.near*(5+dice(i,k+61)/200)/6,dice(i,k+70)-512));}
+        int knocks=0;if(i==0||i==7||i==11){knocks=1;}for(int k=0;k<knocks;k+=1){int at_=begin+n*55/100+dice(i*5+k,2)*n/4000;tones.push(tone(at_,RATE/9,260+dice(i,k+80)/3,240+dice(i,k+80)/3,h.near*(6+dice(i,k+90)/170)/16,dice(i,k+95)-512,3));}
         // Gulls, some way off: a long call that quickens and falls, and now and then a single one.
         if(i==1){int at_=begin+RATE*12/10;for(int k=0;k<3;k+=1){int ms=340-k*50;gulls.push(gull_call(at_,ms,1120-k*40,70-k*14,260));at_+=RATE*(ms+150+k*40)/1000;}}
-        if(i==10){gulls.push(gull_call(begin+RATE*2,370,1040,50,-300));gulls.push(gull_call(begin+RATE*26/10,280,990,34,-300));}
+        if(i==4){gulls.push(gull_call(begin+RATE*2,370,1040,50,-300));gulls.push(gull_call(begin+RATE*26/10,280,990,34,-300));}
         // Two bells as she makes ready.
         if(i==0){for(int k=0;k<2;k+=1){bells.push(bell_struck(begin+(BELL_AT-h.tick)*RATE/10+k*RATE*BELL_GAP/100,1180,84-k*16));}}
-        if(i==8){tones.push(tone(begin+RATE*3/2,RATE*36/10,74,73,60,-300,2));}
+        if(i==9){tones.push(tone(begin+RATE*3/2,RATE*36/10,74,73,60,-300,2));}
         for(int q=0;q<n;q+=1){
             if(q%(RATE/10)==0){if(q>0){voyage_tick(v);}
                 int sp=m_abs(v.speed);water.target=h.water*(5+m_max(wander(now,1,4)-480,0)/16)/100*6;wash.target=h.water*sp/2900*m_max(wander(now,2,5)-520,0)*9/10/100;wind.target=h.wind*(24+m_max(wander(now,3,7)-420,0)*6/10)/100;near.target=h.near*10;hum.target=0;if(h.hum>100){hum.target=h.hum*4;}
                 int e=engine(v);motor.target=0;if(e>0){motor.target=h.near*2+e*8;}
                 wa.tone(330+wander(now,4,4)/3);wb.tone(460+wander(now,5,3)/2);whistle.tone(980+wander(now,6,6)*6/10);
                 // The same plunges that throw the spray in the picture.
-                int p=plunge(v,0);if(p>=0&&p<10&&now-hit>RATE/2){hit=now;hard=plunge_force(v)*h.water/220;if(i!=5){hard=hard/4;}for(int k=0;k<9;k+=1){tones.push(tone(now+RATE*(16+dice(v.time,k)/22)/100,RATE*(30+dice(v.time,k+20)/12)/1000,620+dice(v.time,k+30),900+dice(v.time,k+30)*15/10,hard*(20+dice(v.time,k+40)/40)/2400,dice(v.time,k+50)-512,0));}}
+                int p=plunge(v,0);if(p>=0&&p<10&&now-hit>RATE/2){hit=now;hard=plunge_force(v)*h.water/220;if(i!=6){hard=hard/4;}for(int k=0;k<9;k+=1){tones.push(tone(now+RATE*(16+dice(v.time,k)/22)/100,RATE*(30+dice(v.time,k+20)/12)/1000,620+dice(v.time,k+30),900+dice(v.time,k+30)*15/10,hard*(20+dice(v.time,k+40)/40)/2400,dice(v.time,k+50)-512,0));}}
                 // Small slaps along the planking when she is still.
                 if(h.water<100&&dice(v.time,7)<60){tones.push(tone(now+dice(v.time,8)*4,RATE*(40+dice(v.time,9)/14)/1000,300+dice(v.time,10)/2,520+dice(v.time,10),h.water*(14+dice(v.time,11)/60)/260,dice(v.time,12)-512,0));}
                 List<Tone> live=new List<Tone>();for(int k=0;k<tones.len();k+=1){if(tones[k].at_+tones[k].long>now){live.push(tones[k]);}}tones=live;

@@ -1,0 +1,134 @@
+// Keel cloth: astride. Mounting and dismounting by the drill of the Australian Light Horse, and sitting at attention between.
+//
+//   match(perch_in(dir,"perch.csv")){case Found(h){Drill d=mount_and_dismount(h,build);d.at_(t,j,build);}case NotFound(why){...}}
+//
+// t is in hundredths of a second. The horse stands at the origin and faces -x; its near side is +z. Where its seat, irons, arches and neck are
+// comes from a file that programs/perch.cap of research/keel-tack writes, so the same drill is done on any horse with any saddle.
+//
+// WHAT IS DONE, AND WHERE IT IS FROM. Australian Light Horse Association, Australian Light Horse Studies Centre drill, sections 75 and 77 (lighthorse.org.au):
+// Prepare to mount: three-quarters of a turn right-about; left hand takes the reins and the neck before the withers; right hand takes the stirrup; left foot in it, toe
+// down, knee to the saddle; right hand on the rear arch. Mount: spring from the right foot, heels together, body upright; right hand to the front arch as the leg goes
+// over; down gently; right foot finds its stirrup without looking. Prepare to dismount: reins to the left hand on the neck, right hand on the front arch, right foot
+// out. Dismount: right leg over, right hand to the rear arch, heels together, right foot to the ground, left foot out, left turn. Its timing, and every path between, is by eye.
+export const int A_THING=3;                                // a rod of Shape that is not part of anybody
+export struct Horseback { P3 seat;P3 near_iron;P3 off_iron;P3 neck;P3 front;P3 rear;P3 loin;List<int> bars; }   // mm; bars: two ends and two radii each
+export enum PerchFile { Found(Horseback h), NotFound(string why) }
+// Whole numbers with commas or line ends between them; anything else ends the list.
+export List<int> numbers_in(Tainted t,int most){List<int> l=new List<int>();int v=0;bool any=false;bool minus=false;for(int i=0;i<=t.len()&&l.len()<most;i+=1){int c=10;if(i<t.len()){c=t.at(i);}if(c>=48&&c<=57){v=m_min(v*10+c-48,100000000);any=true;}else if(c==45&&!any){minus=true;}else if(c==44||c==10||c==13){if(any){if(minus){v=-v;}l.push(v);}v=0;any=false;minus=false;}else{break;}}return l;}
+export PerchFile perch_in(Directory d,RelPath file){if(let t=dir_read(d,file,100000)){return perch_from(t);}return PerchFile.NotFound("There is no perch file here. programs/perch.cap of research/keel-tack writes one.");}
+export PerchFile perch_from(Tainted t){
+    List<int> n=numbers_in(t,4096);if(n.len()<22||n[21]<0||n[21]>200||n.len()!=22+n[21]*8){return PerchFile.NotFound("That is not a perch file.");}for(int i=0;i<n.len();i+=1){if(m_abs(n[i])>5000){return PerchFile.NotFound("That perch file has a place five metres off.");}}
+        List<P3> p=new List<P3>();for(int i=0;i<7;i+=1){p.push(p3(n[i*3],n[i*3+1],n[i*3+2]));}List<int> b=new List<int>();for(int i=22;i<n.len();i+=1){b.push(n[i]);}return PerchFile.Found(new Horseback{seat:p[0],near_iron:p[1],off_iron:p[2],neck:p[3],front:p[4],rear:p[5],loin:p[6],bars:b});
+}
+// Everything that is asked of a body at one moment: where it faces, hip and how far the chest leans from over it, hands, ankles, which way each foot points and how
+// far its toe is down, and how far out each knee goes. Angles in 4096ths of a turn from facing -x; three-quarters right-about is -1536.
+export struct Stance { int yaw;P3 hip;int lean_x;int lean_z;P3 left;P3 right;P3 foot_l;P3 foot_r;int way_l;int way_r;int toe_l;int toe_r;int out_l;int out_r;int look;int nod; }
+const int PARTS=27;
+export struct Drill { List<int> bars;List<int> t;List<int> v;Stance s;
+    void keep(int t){self.t.push(t);Stance s=self.s;List<int> v=self.v;v.push(s.yaw);put_p(v,s.hip);v.push(s.lean_x);v.push(s.lean_z);put_p(v,s.left);put_p(v,s.right);put_p(v,s.foot_l);put_p(v,s.foot_r);v.push(s.way_l);v.push(s.way_r);v.push(s.toe_l);v.push(s.toe_r);v.push(s.out_l);v.push(s.out_r);v.push(s.look);v.push(s.nod);v.push(0);}
+    int long_(){return self.t[self.t.len()-1];}
+    // Between two moments each number goes smoothly and never past either: slopes are the harmonic mean of those on each side (Fritsch and Carlson, 1980).
+    int slope(int k,int i){int n=self.t.len();if(k<=0||k>=n-1){return 0;}int a=(self.v[k*PARTS+i]-self.v[k*PARTS-PARTS+i])*4096/(self.t[k]-self.t[k-1]);int b=(self.v[k*PARTS+PARTS+i]-self.v[k*PARTS+i])*4096/(self.t[k+1]-self.t[k]);if(a==0||b==0||(a<0)!=(b<0)){return 0;}return 2*a*b/(a+b);}
+    int part(int k,int f,int i){int span=self.t[k+1]-self.t[k];int a=self.v[k*PARTS+i];int b=self.v[k*PARTS+PARTS+i];int f2=f*f/1024;int f3=f2*f/1024;int h=3*f2-2*f3;return a+(b-a)*h/1024+(self.slope(k,i)*span/4096*(f3-2*f2+f)+self.slope(k+1,i)*span/4096*(f3-f2))/1024;}
+    P3 place(int k,int f,int i){return p3(self.part(k,f,i),self.part(k,f,i+1),self.part(k,f,i+2));}
+    Stance now(int time){int n=self.t.len();int t=m_clamp(time,0,self.long_());int k=0;while(k+2<n&&self.t[k+1]<=t){k+=1;}int f=(t-self.t[k])*1024/(self.t[k+1]-self.t[k]);
+        return new Stance{yaw:self.part(k,f,0),hip:self.place(k,f,1),lean_x:self.part(k,f,4),lean_z:self.part(k,f,5),left:self.place(k,f,6),right:self.place(k,f,9),foot_l:self.place(k,f,12),foot_r:self.place(k,f,15),way_l:self.part(k,f,18),way_r:self.part(k,f,19),toe_l:self.part(k,f,20),toe_r:self.part(k,f,21),out_l:self.part(k,f,22),out_r:self.part(k,f,23),look:self.part(k,f,24),nod:self.part(k,f,25)};}
+    void at_(int time,List<int> j,Build b){
+        // What each knee needs at moments round about, taken together, so that it gets there in time and does not jerk.
+        List<int> all=new List<int>(2,0);List<int> one=new List<int>(2,0);if(self.bars.len()>0){for(int i=-3;i<=3;i+=1){int w=4-m_abs(i);take_stance(self.now(time+i*5),j,b,self.bars,one,true);all[0]=all[0]+one[0]*w;all[1]=all[1]+one[1]*w;}}all[0]=all[0]/16;all[1]=all[1]/16;take_stance(self.now(time),j,b,self.bars,all,false);}
+}
+void put_p(List<int> v,P3 p){v.push(p.x);v.push(p.y);v.push(p.z);}
+export P3 faced(P3 p,int yaw){int c=m_cos(yaw);int s=m_sin(yaw);return p3((p.x*c+p.z*s)/16384,p.y,(p.z*c-p.x*s)/16384);}
+export P3 joint_in(List<int> j,int i){return p3(j[i*3],j[i*3+1],j[i*3+2]);}
+// ---- a leg goes round a horse and never through it ----
+// How far a round place is inside the bars that stand in for horse and saddle, mm.
+export int in_bars(List<int> l,P3 p,int r){int most=0;for(int i=0;i+7<l.len();i+=8){int dx=l[i+3]-l[i];int dy=l[i+4]-l[i+1];int dz=l[i+5]-l[i+2];int px=p.x-l[i];int py=p.y-l[i+1];int pz=p.z-l[i+2];int t=m_clamp((px*dx+py*dy+pz*dz)*1024/m_max(dx*dx+dy*dy+dz*dz,1),0,1024);px-=dx*t/1024;py-=dy*t/1024;pz-=dz*t/1024;int far=r+l[i+6]+(l[i+7]-l[i+6])*t/1024;int dd=px*px+py*py+pz*pz;if(dd<far*far){most=m_max(most,far-m_isqrt(dd));}}return most;}
+// The same for a leg, below where the thigh rests on the seat.
+export int leg_in_bars(P3 hip,P3 knee,P3 ankle,List<int> bars,Build b){int thick=b.thigh;int most=0;for(int i=5;i<=8;i+=1){most=m_max(most,in_bars(bars,p_mix(hip,knee,i,8),(66-i*2)*thick/100));}for(int i=1;i<=6;i+=1){most=m_max(most,in_bars(bars,p_mix(knee,ankle,i,7),48-i*2));}return most;}
+// ---- and nobody goes through himself ----
+// How far a leg is inside its owner's own trunk, mm: a round bar from the waist to the breastbone, as deep as they are. The leg grows from the trunk, so only from half way down the thigh.
+export int leg_in_self(P3 hip,P3 knee,P3 ankle,P3 waist,P3 chest,Build b){int deep=112*b.trunk()/100;P3 lo=p_mix(waist,chest,1,5);P3 hi=p_mix(waist,chest,9,8);List<int> l=new List<int>();l.push(lo.x);l.push(lo.y);l.push(lo.z);l.push(hi.x);l.push(hi.y);l.push(hi.z);l.push(deep);l.push(deep);int most=0;for(int i=4;i<=8;i+=1){most=m_max(most,in_bars(l,p_mix(hip,knee,i,8),(66-i*2)*b.thigh/100));}for(int i=1;i<=6;i+=1){most=m_max(most,in_bars(l,p_mix(knee,ankle,i,7),48-i*2));}return most;}
+// The knee swings about the line from hip to ankle, as a real one does: from where it would bend (0) to straight out to its own side (1024), which is
+// away from the horse for somebody astride and along it for somebody who faces it, or upwards over its back; so it moves smoothly, and never the way that lies through.
+P3 swung_out(P3 hip,P3 knee,P3 ankle,P3 way,int a){
+    if(a==0){return knee;}P3 d=p_unit(p_sub(ankle,hip));P3 e=p_sub(knee,hip);int along=(e.x*d.x+e.y*d.y+e.z*d.z)/16384;P3 mid=p3(hip.x+d.x*along/16384,hip.y+d.y*along/16384,hip.z+d.z*along/16384);P3 u=p_sub(knee,mid);
+    int up=m_clamp((mid.y-1480)*4,0,1024);P3 r=p_unit(p3(way.x*(1024-up)/1024,16*up,way.z*(1024-up)/1024));int c=(d.x*r.x+d.y*r.y+d.z*r.z)/16384;P3 v=p_unit(p3(r.x-d.x*c/16384,r.y-d.y*c/16384,r.z-d.z*c/16384));int long_=m_len(u);P3 w=p_unit(u);P3 q=p_unit(p3((w.x*(1024-a)+v.x*a)/1024,(w.y*(1024-a)+v.y*a)/1024,(w.z*(1024-a)+v.z*a)/1024));return p3(mid.x+q.x*long_/16384,mid.y+q.y*long_/16384,mid.z+q.z*long_/16384);}
+// How far it must: as little as clears the horse, or if nothing does, as near to clear as it will go.
+int swing_for(P3 hip,P3 knee,P3 ankle,P3 way,P3 waist,P3 chest,List<int> bars,Build b){int best=0;int least=1<<40;for(int a=0;a<=1024;a+=32){P3 k=swung_out(hip,knee,ankle,way,a);int in_=m_max(leg_in_bars(hip,k,ankle,bars,b)-REST,0)+m_max(leg_in_self(hip,k,ankle,waist,chest,b)-REST,0);int cost=in_*in_*12+a*2;if(cost<least){least=cost;best=a;}if(in_==0){break;}}return best;}
+const int REST=8;                                // how far flesh and cloth give where a leg lies on a saddle, mm
+// The joints of a body in a stance. People are posed facing -x, by #1219's Posture, and then turned; the legs are bent here, for a knee must go round a horse.
+export void take_stance(Stance s,List<int> j,Build b,List<int> bars,List<int> swing,bool find){
+    int up=453*b.spine()/1000;int far=m_min(m_isqrt(s.lean_x*s.lean_x+s.lean_z*s.lean_z),up*9/10);int rise=m_isqrt(up*up-far*far);P3 chest=p_add(s.hip,s.lean_x,rise,s.lean_z);
+    P3 h=faced(s.hip,-s.yaw);posture(h,faced(chest,-s.yaw),0,faced(s.left,-s.yaw),faced(s.right,-s.yaw),p3(h.x,90,h.z+110),p3(h.x,90,h.z-110)).gaze(s.look,s.nod).solve(j,0,b);
+    for(int i=0;i<18;i+=1){put_joint(j,0,i,faced(joint_in(j,i),s.yaw));}
+    int l=421*b.legs()/1000;int foot=b.boot_long()*643/10000;
+    for(int q=0;q<2;q+=1){int side=1-q*2;P3 a=s.foot_l;int way=s.way_l;int toe=s.toe_l;int out_=s.out_l;if(q==1){a=s.foot_r;way=s.way_r;toe=s.toe_r;out_=s.out_r;}int o=9+q*4;// A knee bends forwards from the line of its own leg: ahead when the leg hangs, up when the foot is out in front, down when it is behind.
+        P3 line=p_unit(faced(p_sub(a,joint_in(j,o)),-s.yaw));P3 k=joint_between(joint_in(j,o),a,l,l,faced(p3(line.y-5000,-line.x,side*out_),s.yaw));P3 way_out=faced(p3(0,0,side*16384),s.yaw);if(find){swing[q]=swing_for(joint_in(j,o),k,a,way_out,joint_in(j,0),joint_in(j,1),bars,b);}k=swung_out(joint_in(j,o),k,a,way_out,swing[q]);put_joint(j,0,o+1,k);
+        // An ankle no further off than the leg is long.
+        P3 d=p_sub(a,joint_in(j,o));int e=m_len(d);if(e>l*2*999/1000){int m=l*2*999/1000;a=p_add(joint_in(j,o),d.x*m/e,d.y*m/e,d.z*m/e);}put_joint(j,0,o+2,a);P3 ahead=faced(p3(-foot,0,0),way);put_joint(j,0,o+3,p3(a.x+ahead.x,m_max(a.y-50-toe,22),a.z+ahead.z));}
+}
+// A place by somebody's own hip: so far behind (or before, less than nothing), up, and to his left.
+P3 by_him(Stance s,P3 p){P3 q=faced(p,s.yaw);return p_add(s.hip,q.x,q.y,q.z);}
+// How far a hip is over the ground when somebody of this build stands.
+export int stands_at(Build b){return 90+826*b.legs()/1000;}
+// The leathers are let out or taken up for whoever rides, so that a knee has room to go round the horse: nine tenths of a straight leg from hip to ankle. mm, up.
+export int irons_up(Horseback h,Build b){int leg=842*b.legs()/1000*89/100;int out_=h.near_iron.z+PUSHED_OUT-95*b.hips/100;return m_clamp(h.seat.y+98-m_isqrt(m_max(leg*leg-out_*out_-1600,1))-78-h.near_iron.y,-150,220);}
+// How far a leg on each side holds its iron out from where it hangs, once he is astride, mm. research/keel-tack turns and moves the irons to match.
+export const int PUSHED_OUT=95;
+export Drill mount_and_dismount(Horseback h,Build b){
+    int high=stands_at(b);int leg=842*b.legs()/1000;int lift=irons_up(h,b);P3 n=p_add(h.near_iron,0,lift,0);P3 f=p_add(h.off_iron,0,lift,0);int edge=n.z;int w=PUSHED_OUT;                      // edge: how far out the near side comes
+    Stance s=new Stance{yaw:0,hip:p3(h.neck.x-190,high,edge+310),lean_x:-20,lean_z:0,left:p3(0,0,0),right:p3(0,0,0),foot_l:p3(0,90,0),foot_r:p3(0,90,0),way_l:0,way_r:0,toe_l:0,toe_r:0,out_l:2600,out_r:2600,look:0,nod:0};
+    Drill d=new Drill{bars:h.bars,t:new List<int>(),v:new List<int>(),s:s};
+    // Stand to your horses: at its near shoulder, right hand up on the reins.
+    P3 at=s.hip;P3 rein=p3(at.x-320,1455,85);s.left=p3(at.x-60,high-30,at.z+270);s.right=rein;s.foot_l=p3(at.x+5,90,at.z+100);s.foot_r=p3(at.x+5,90,at.z-95);d.keep(0);d.keep(70);
+    // Three-quarters of a turn right-about, in three steps, towards the saddle.
+    P3 to=p3(n.x-150,high,edge+520);int turned_=-1360;P3 lf=p_add(to,-82,90-to.y,-48);P3 rf=p_add(to,84,90-to.y,56);
+    s.yaw=-500;s.hip=p_add(p_mix(at,to,3,10),0,-8,20);s.foot_r=p_add(p_mix(s.foot_r,rf,1,2),0,60,60);s.way_r=-900;s.right=p3(h.neck.x-70,1330,edge+60);s.left=p3(at.x-150,1150,at.z+120);d.keep(100);
+    s.yaw=-900;s.hip=p_add(p_mix(at,to,6,10),0,-6,10);s.foot_r=rf;s.way_r=-1500;s.foot_l=p_add(p_mix(s.foot_l,lf,1,2),0,55,30);s.way_l=-700;s.left=p3(h.neck.x-40,h.neck.y-140,edge+60);s.look=-120;s.right=by_him(s,p3(-230,230,-190));d.keep(135);
+    s.yaw=turned_;s.hip=to;s.foot_l=lf;s.way_l=-1300;s.left=p3(h.neck.x-24,h.neck.y-10,205);s.lean_z=-60;s.lean_x=10;s.right=by_him(s,p3(-260,200,-170));d.keep(175);
+    // Right hand takes the stirrup, and looks for it; the left foot goes in, toe down.
+    s.right=p3(n.x+30,n.y+190,edge+70);s.lean_z=-85;s.lean_x=35;s.nod=-60;d.keep(215);s.foot_l=p3(n.x-30,n.y-260,edge+300);s.way_l=-1150;s.toe_l=30;s.hip=p_add(to,0,-8,20);d.keep(255);
+    P3 in_=p3(n.x,n.y+92,n.z+118);s.foot_l=in_;s.way_l=-1024;s.toe_l=34;s.out_l=1000;s.hip=p_add(to,5,-10,0);d.keep(295);d.keep(305);
+    // Down a little, chest up, and spring; the right hand goes to the rear arch as soon as it can be reached, which with the foot so high is on the way up.
+    P3 cantle=p3(h.rear.x-6,h.rear.y+4,70);s.hip=p_add(to,14,-14,-10);s.right=p3(h.seat.x+60,h.seat.y-150,edge+20);s.lean_z=-60;s.lean_x=10;s.nod=0;s.out_l=5000;d.keep(350);
+    s.hip=p_add(to,20,-55,-14);s.lean_z=-70;s.toe_r=0;d.keep(378);s.hip=p_add(to,40,95,-70);s.foot_r=p_add(rf,14,70,-60);s.toe_r=60;s.lean_z=-80;s.yaw=-1230;d.keep(402);
+    P3 up=p3(n.x+20,n.y+92+leg*96/100+20,edge+110);s.hip=p3(n.x-30,(to.y+up.y*3)/4,edge+290);s.foot_r=p3(n.x+90,n.y-150,edge+330);s.toe_r=60;s.lean_z=-105;s.lean_x=0;s.yaw=-1090;s.right=cantle;s.left=p3(h.neck.x,h.neck.y+38,45);d.keep(436);s.out_l=1000;
+    // Heels together, body upright.
+    s.hip=up;s.lean_z=-55;s.lean_x=0;s.yaw=-1024;s.foot_r=p3(in_.x+95,in_.y,in_.z+8);s.way_r=-1024;s.toe_r=30;d.keep(472);d.keep(484);
+    // The right leg goes over, clear of what is strapped behind, and the right hand comes to the front arch.
+    s.hip=p3(n.x+30,up.y+8,edge-60);s.lean_x=-130;s.lean_z=-90;s.yaw=-800;s.foot_r=p3(h.loin.x+190,h.loin.y-190,edge+175);s.way_r=-700;s.toe_r=70;s.out_r=9000;d.keep(505);
+    s.hip=p3(h.seat.x-30,h.seat.y+205,90);s.lean_x=-190;s.lean_z=-40;s.yaw=-420;s.foot_r=p3(h.loin.x+150,h.loin.y+250,-60);s.way_r=-350;s.toe_r=80;s.right=p3(h.front.x+40,h.front.y+55,-45);s.foot_l=p3(n.x+80,n.y+88,n.z+70+w/2);s.way_l=-500;s.toe_l=10;s.out_l=5000;d.keep(530);
+    s.hip=p3(h.seat.x-10,h.seat.y+168,52);s.lean_x=-150;s.lean_z=0;s.yaw=-90;s.foot_r=p3(h.seat.x+230,h.seat.y-190,f.z-190);s.way_r=0;s.toe_r=40;s.out_r=14000;s.foot_l=p3(n.x+118,n.y+82,n.z+16+w);s.way_l=-60;s.out_l=30000;d.keep(556);
+    // Gently down, and the foot finds its stirrup.
+    P3 sits=p3(h.seat.x+18,h.seat.y+118,0);s.hip=p_add(sits,0,0,34);s.lean_x=-70;s.yaw=0;s.way_l=0;s.foot_l=p3(n.x+122,n.y+78,n.z+4+w);s.toe_l=-30;s.foot_r=p3(f.x+190,f.y+60,f.z-60-w);s.toe_r=0;s.out_r=9000;s.out_l=42000;d.keep(588);s.out_l=13000;
+    s.hip=sits;s.lean_x=-34;s.foot_r=p3(f.x+122,f.y+78,f.z-4-w);s.toe_r=-30;s.out_r=8000;s.left=p3(h.seat.x-325,h.seat.y+225,72);d.keep(630);s.right=p3(h.seat.x-325,h.seat.y+225,-72);s.lean_x=-26;d.keep(665);
+    // Sit at attention: hands a little below the elbow, four inches apart; heels down; lower legs slightly behind.
+    s.look=130;d.keep(730);s.look=-110;d.keep(800);s.look=0;d.keep(850);
+    // Prepare to dismount.
+    s.out_l=16000;    s.left=p3(h.neck.x+6,h.neck.y+40,30);s.right=p3(h.front.x+40,h.front.y+55,-45);s.lean_x=-120;d.keep(900);s.foot_r=p3(f.x+190,f.y+40,f.z-60-w);s.toe_r=10;d.keep(925);
+    // Dismount: the same way back.
+    s.hip=p3(h.seat.x-10,h.seat.y+168,52);s.lean_x=-170;s.foot_r=p3(h.seat.x+230,h.seat.y-190,f.z-190);s.toe_r=40;s.out_r=14000;s.foot_l=p3(n.x+118,n.y+82,n.z+16+w);s.toe_l=0;s.out_l=14000;d.keep(958);
+    s.hip=p3(h.seat.x-30,h.seat.y+205,90);s.lean_x=-190;s.lean_z=-40;s.yaw=-420;s.foot_r=p3(h.loin.x+150,h.loin.y+250,-60);s.way_r=-350;s.toe_r=80;s.foot_l=p3(n.x+80,n.y+88,n.z+70+w/2);s.way_l=-500;s.toe_l=10;s.out_l=5000;d.keep(984);
+    s.hip=p3(n.x+30,up.y+8,edge-60);s.lean_x=-110;s.lean_z=-90;s.yaw=-800;s.foot_r=p3(h.loin.x+190,h.loin.y-190,edge+175);s.way_r=-700;s.toe_r=70;s.out_r=9000;s.right=cantle;s.foot_l=in_;s.way_l=-1024;s.toe_l=34;s.out_l=1000;d.keep(1010);
+    s.hip=up;s.lean_z=-55;s.lean_x=0;s.yaw=-1024;s.foot_r=p3(in_.x+95,in_.y,in_.z+8);s.way_r=-1024;s.toe_r=30;s.out_r=2600;d.keep(1040);d.keep(1055);
+    s.hip=p3(n.x+20,(up.y*2+high)/3,edge+330);s.lean_z=-120;s.out_l=4000;s.foot_r=p3(in_.x+110,520,edge+420);s.toe_r=50;s.yaw=-1080;d.keep(1085);
+    s.hip=p_add(to,20,-10,-30);s.out_l=5000;s.lean_z=-60;s.lean_x=10;s.right=p3(h.seat.x+60,h.seat.y-150,edge+20);s.left=p3(h.neck.x-24,h.neck.y-10,205);s.foot_r=p_add(rf,10,0,-30);s.way_r=-1500;s.toe_r=0;s.yaw=-1300;d.keep(1120);s.hip=p_add(to,10,-14,-10);d.keep(1138);
+    // The left foot comes out, and they turn left to stand to their horse again.
+    s.foot_l=p3(n.x-30,n.y-260,edge+300);s.way_l=-1150;s.right=p3(h.seat.x+40,h.seat.y-250,edge+110);s.lean_z=-60;d.keep(1160);s.foot_l=lf;s.toe_l=0;s.out_l=2600;s.way_l=-1300;s.hip=to;s.yaw=turned_;s.right=p3(to.x+190,high-10,to.z+40);s.lean_x=-15;s.left=by_him(s,p3(-250,220,190));d.keep(1190);
+    P3 end_l=p3(at.x+5,90,at.z+100);P3 end_r=p3(at.x+5,90,at.z-95);s.yaw=-900;s.hip=p_add(p_mix(at,to,6,10),0,-6,10);s.foot_l=p_add(p_mix(end_l,lf,1,2),0,55,30);s.way_l=-700;s.right=p3(h.neck.x-70,1300,edge+90);s.left=by_him(s,p3(-200,150,220));d.keep(1225);
+    s.yaw=-400;s.hip=p_add(p_mix(at,to,3,10),0,-8,20);s.foot_l=end_l;s.way_l=0;s.foot_r=p_add(p_mix(end_r,rf,1,2),0,60,60);s.way_r=-800;s.left=by_him(s,p3(-130,60,250));s.right=p3(h.neck.x-200,1310,edge+50);s.lean_z=0;d.keep(1260);
+    s.yaw=0;s.hip=at;s.foot_r=end_r;s.way_r=0;s.lean_x=-20;s.left=p3(at.x-60,high-30,at.z+270);s.right=rein;d.keep(1300);d.keep(1360);return d;
+}
+// How far each iron is turned to the foot in it, 0 as it hangs to 1024 across the horse; and whether the left hand has the reins, and where.
+export int near_turned(int t){return ease(m_clamp((t-505)*1024/83,0,1024))-ease(m_clamp((t-958)*1024/52,0,1024));}
+export int off_turned(int t){return ease(m_clamp((t-588)*1024/42,0,1024))-ease(m_clamp((t-900)*1024/40,0,1024));}
+export bool has_reins(int t){return t>=170&&t<=1175;}
+// ---- handing a figure to another program ----
+struct Lines { List<CsvText> l;CsvText now_;int n; void add(CsvText t){self.now_+=t;self.n+=1;if(self.n==64){self.l.push(self.now_);self.now_="";self.n=0;}}
+    CsvText all(){List<CsvText> a=self.l;a.push(self.now_);while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];} }
+// A drawn figure as a table of whole numbers: near iron, off iron, reins held or not and where, how far the irons are taken up, the wind there at that moment in mm/s; how many corners and triangles; the corners, seven numbers each; the triangles.
+export CsvText handed_over(Mesh_ m,int t,P3 reins,int lift,P3 wind){
+    Lines o=new Lines{l:new List<CsvText>(),now_:"",n:0};int held=0;if(has_reins(t)){held=1;}int nc=m.corner.len()/7;int nt=m.tri.len()/3;o.add($"{near_turned(t)},{off_turned(t)},{held},{reins.x},{reins.y},{reins.z},{lift},{wind.x},{wind.y},{wind.z}\n{nc},{nt}\n");
+    for(int i=0;i<nc;i+=1){int e=i*7;o.add($"{m.corner[e]},{m.corner[e+1]},{m.corner[e+2]},{m.corner[e+3]},{m.corner[e+4]},{m.corner[e+5]},{m.corner[e+6]}\n");}
+    for(int i=0;i<nt;i+=1){int e=i*3;o.add($"{m.tri[e]},{m.tri[e+1]},{m.tri[e+2]}\n");}return o.all();
+}

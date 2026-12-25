@@ -1,0 +1,14 @@
+// Avalon dressed for the airshow, with nobody flying.
+//   avalon_photo VIEW SAMPLES ACROSS        writes field0.png    VIEW 0 the whole field from high to the south, 1 the show from over the runway, 2 along the crowd line, 3 the You Yangs from the crowd, 4 the bay, 5 the car park and the queue, 6 portable toilets with their doors open, 7 the tarmac
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){
+    List<Tainted> a=args(3,4,40);if(a.len()<3){return 2;}int view=number_(a[0],7);int n=number_(a[1],256);int wide=number_(a[2],1920);if(view<0||n<1||wide<320){return 2;}
+    if(let dir=host_start_directory("write,create")){Sea w=sea(700,900);Showground g=showground(w);if(g.lacking>0){println($"{g.lacking} parts missing");return 3;}
+        P3 e=p3(3900000,2300000,900000);P3 to=p3(-400000,0,-350000);int fov=640;
+        if(view==1){e=p3(MIDST+260000,105000,150000);to=p3(MIDST-60000,0,FENCE-90000);fov=560;}if(view==2){e=p3(MIDST+330000,5200,FENCE+32000);to=p3(MIDST-150000,3000,FENCE-30000);fov=380;}if(view==3){e=p3(MIDST+60000,4200,FENCE-24000);to=p3(MIDST-1400000,60000,560000);fov=330;}if(view==4){e=p3(-2600000,1500000,1500000);to=p3(4500000,0,-1500000);fov=620;}
+        if(view==5){e=p3(-20000,62000,-1330000);to=p3(-470000,0,-840000);fov=560;}if(view==6){e=p3(3200,1750,-6900);to=p3(500,1050,0);fov=560;}if(view==7){e=p3(-1080000,1500,-4200);to=p3(-1130000,0,1500);fov=470;}
+        List<Soup> none_=new List<Soup>();Soup speck=soup();box(speck,PAINT,0x808080,p3(0,-900000,0),10,10,10);none_.push(speck);if(view==6){Portaloo blue=portaloo(0x2F6FA8);Portaloo green=portaloo(0x3E7F62);P3 mid=p3(MIDST-20000,0,-120000);e=p_add(mid,-1500,1650,5200);to=p_add(mid,500,1080,0);Soup row=soup();for(int i=0;i<4;i+=1){Portaloo p=blue;if(i==3){p=green;}int open=0;if(i==0){open=620;}if(i==1){open=1000;}if(i==3){open=180;}p.set_in(row,p3(mid.x-e.x-1290+i*1290,-e.y,mid.z-e.z),0,open);}none_.push(row);}
+        if(let s=scene(none_)){Heaven sky=heaven(p_unit(p3(-10500,8600,2600)),70,170);sky.keep();Eye y=ashore(s,sky,land(w,1000,300));y.grain=16;y.brief=m_max(n/5,4);y.rich=1200;y.cool=true;y.field.push(g.field);y.spins=g.spins();y.coats=g.coats;g.stand(e,p3(0,0,0));int tall=wide*9/16/8*8;
+            Lens q=lens(p3(0,0,0),p_sub(to,e),fov,wide,tall);int ex=y.meter(q)*98/100;List<int> light=clean(calmed(y.gather(q,n,0,tall),wide),y.guide,wide);if(!png_write(dir,"field0.png",y.develop(q,light,ex,0))){return 4;}}else{return 3;}}
+    return 0;
+}

@@ -11,8 +11,8 @@ enum { K7_OK=0, K7_E_FORMAT=-1, K7_E_BUDGET=-2, K7_E_HANDLE=-3, K7_E_RIGHTS=-4,
 /* Rights are fixed when a channel is created and can only be reduced. */
 enum { K7_R_UPLOAD=1, K7_R_TARGET=2, K7_R_SUBMIT=4, K7_R_READBACK=8, K7_R_FAULT=16, K7_R_ALL=31 };
 
-#define K7_MAX_PACK   (24u<<20)
-#define K7_MAX_MESH   32
+#define K7_MAX_PACK   (40u<<20)
+#define K7_MAX_MESH   256
 #define K7_MAX_VIEW   4
 #define K7_MAX_DRAW   72
 #define K7_MAX_SLOT   128
@@ -23,8 +23,10 @@ enum { K7_R_UPLOAD=1, K7_R_TARGET=2, K7_R_SUBMIT=4, K7_R_READBACK=8, K7_R_FAULT=
 #define K7_AGGREGATE  (1400ull<<20)
 #define K7_FRAME_TRIS 5500000u
 
-typedef struct { uint32_t nv,ni,voff,ioff; int32_t lo[3],hi[3]; } k7_mesh;
-typedef struct { uint32_t scene,nmesh,nview,nv,ni,bytes,soup; k7_mesh mesh[K7_MAX_MESH]; int32_t view[K7_MAX_VIEW][24]; } k7_pack;
+/* stray: 0 for a mesh as it was made. A mesh with a stray is the one before it again in fewer triangles, and says how far it strays from the first,
+ * in the units of the pack; one after another they stray further. */
+typedef struct { uint32_t nv,ni,voff,ioff; int32_t lo[3],hi[3]; uint32_t stray; } k7_mesh;
+typedef struct { uint32_t scene,nmesh,nview,nv,ni,bytes,soup,tris; k7_mesh mesh[K7_MAX_MESH]; int32_t view[K7_MAX_VIEW][24]; } k7_pack;
 /* Pure validation, no allocation, no GL. The pack must be complete and canonical. */
 int k7_admit(const uint8_t *p, size_t n, k7_pack *out);
 int k7_view_ok(const int32_t v[24]);
@@ -33,6 +35,10 @@ int k7_view_ok(const int32_t v[24]);
  * 4: a vessel under way that stands level; pitch is her speed in mm/s, and the one that looms largest leaves a wake.
  * The LAST draw of a frame is its ship. 3: attached to the ship; position and angles
  * are in the ship's own axes, so crew and gear move with the deck.
+ * 5: a sail on its way up or down, in the axes of the ship, swung by y millidegrees about a mast at x: pitch is how far its head is below its hoisted place, mm; roll its
+ * foot * 200 + its head, decimetres; heading how far it goes aft for each metre up, mm. What is at the foot stays where it is.
+ * A sail with a gaff has z too: the slope of its gaff when it is up * 1024 + how much less it slopes now, thousandths.
+ * 6: a taut line aboard, from x,y,z to heading,pitch,roll, both in mm in the ship's axes. Its pack is the unit strand.
  * K7_SPAN + sag (mm, to 20,000): a line from a point on the ship to a fixed point
  * ashore. x,y,z is the shore end; heading,pitch,roll carry the ship end in mm in the
  * ship's axes. Its pack is a unit strand along +X, 0 to 1000 mm. */
@@ -54,7 +60,12 @@ typedef struct { uint64_t bytes, peak; uint32_t epoch, live, frames, uploads, co
 typedef struct { uint32_t draws, tris, culled; double cpu_ms, ms[8]; } k7_timing; /* ms: sky ocean shadow reflect depth+ao main post total */
 
 /* tier 0: software preview; 1: hardware. present: draw frames to framebuffer 0. */
+int  k7_dev_ask(int tier, int i);   /* ask for program i ahead of opening; K7_E_ARG past the last */
+int  k7_dev_asked(int i);           /* 1 once it is made, or if the driver cannot tell without waiting */
+void k7_dev_upto(int k);             /* stop each frame after part k of nine; negative: draw all of it */
+int  k7_dev_sky(void);               /* 1 once the sky is finished */
 int  k7_dev_open(int tier, int present);
+void k7_dev_screen(int w, int h); /* a window's own size, when the picture is drawn at another */
 void k7_dev_close(void);
 void k7_dev_forget(void);          /* context is gone: drop names without GL calls */
 int  k7_dev_lost(void);            /* mark lost; every handle dies at once */

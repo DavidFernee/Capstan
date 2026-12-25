@@ -29,12 +29,28 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `yard/loft` | Smooth bodies through a few ribs, for anything faired: curves that never overshoot, blended skins, wings and fins from their taper, swellings |
 | `render/coats` | Paint laid out on plan, side and underside drawings, that stays on the skin as she turns; clear shells that light goes through; hot metal |
 | `air/airframe` | An aircraft from lofted shells, set at any attitude; and its surface, volume and girth measured from what was drawn |
+| `land/airport` | Any airport from a list of what lies where, with stands that fill themselves and a check that every aircraft can taxi out |
 | `air/hangar` | An aircraft described in a few lines: body, wings from their published area, fan engines, propellers, fins, winglets, cabin windows, windscreens, canopies with their crew |
 | `air/rotor` | What a rotor does, by blade elements: thrust, power, coning, and the pitch and tilt it needs to carry a weight at a speed |
 | `air/whirl` | Rotors and propellers shaped by that physics |
 | `air/flight` | The standard atmosphere; drag, thrust, top speed and range in level flight |
+| `land/ground` | Open country: rolling, rutted and stony, with grass, gums and far hills. One rule gives the height to the picture, the wheels and the grass |
+| `land/ride` | How a vehicle settles on its springs on uneven ground, and how fast her engine can push her |
+| `land/running` | Tyres with their lugs, wheels, and tracks laid link by link round their rollers |
+| `land/plates` | Bodies of flat welded plate, with windows, doors, bolts, lamps, stowage and tools |
 | `render/spin` | Things that turn while the shutter is open, each set to where it was at the instant of each sample. The blur and its shadow are recorded, not painted |
+| `render/opening` | Doors, lids, canopies and ramps. Cuts a real panel out of any skin, flat or curved, and hangs it on a hinge or a rail. Its paint goes with it |
+| `render/film` | A moving picture from a camera that stands still. The scene is traced once and well; after that, only where something moves or its shadow can fall |
+| `render/patina` | Chips, scratches, scuffs, polish, soot and oil, at the places that earn them; and dust in the air |
+| `land/dust` | Dust as something raises it: a rotor's wind, a ramp falling flat, a boot |
+| `land/boarding` | Somebody getting in. A palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's people do the rest |
+| `land/touching` | Whether a body goes through anything solid |
+| `land/dressed` | Puts whoever gets in into one of #1225's uniforms, and moves the cloth with them |
+| `air/undercarriage` | An aircraft's wheels: a ribbed tyre squashed where it bears weight, a two-piece rim, a brake, and a leg that slides in itself |
+| `air/standing` | An aircraft on the ground, opened up |
 | `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
+| `render/flame` | A burning jet: seen through, shining on what is near, bending the air behind it. By eye |
+| `render/decals` | Roundels, letters and stencils on a painted skin, sharper than the paint drawings and never back to front |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
 | `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
 
@@ -75,6 +91,32 @@ The models also found published figures that do not agree. Hobart's draught is p
 
 ![From behind](images/lightning-behind.jpg)
 
+![Afterburner at last light](images/lightning-burner.jpg)
+
+![Pulling up on a dull day](images/lightning-marked.jpg)
+
+**Afterburner** (`render/flame`): checked by eye against US Air Force photographs of F-35As. By day the flame itself hardly shows: what one sees is patchy orange fire deep in a nearly black nozzle. At dusk it is a thin, threaded streak. It lights the tail and the pipe, the hot air behind bends the view a little, and the brightest parts spread as they do in a lens. Its colours, length and bead spacing are by eye; nothing about an engine is calculated. `Airframe.burners` says where an aircraft has one, so another type needs one line. `programs/burner_photo` takes stills; `programs/burner_film` lights it.
+
+**Markings** (`render/decals`): roundels, serial and stencils, in one pale grey, reading the right way on both sides. They are set out as on A35-003 in a US Air Force photograph (Luke, 6 August 2018, public domain): a small roundel on the cheek under two pale strips, RESCUE in an outlined arrow, seat triangles, the last three low on the nose, the last two at the head of the fin and the serial small below the tail. That photograph does not show the wings' upper or lower faces, so the roundels there are supposed. The squadron's badge on the real one's fin is left off (SCOPE.md). The kangaroo is drawn freehand. A35-000 is a serial no real aircraft has. Sizes and places are by eye.
+
+![Leaving Avalon, the You Yangs behind](images/lightning-avalon.jpg)
+
+**Leaving Avalon** (`programs/avalon_film`): a film in five shots, on runway 36 with the burner catching, off the ground, wheels coming up, over the field and away. `land/airfield` and `land/groundplan` are Avalon: runway size, lamps and concrete ends as Airservices gives them; Flinders Peak where and as high as it is; taxiways, aprons, terminal and hangar outlines, shelter belts, freeway, towns, ponds and Corio Bay read by eye off OpenStreetMap (© OpenStreetMap contributors, ODbL), good to about ten metres on the field and fifty or more beyond. Colours were judged against aerial photographs. The hills' shape, the farms' pattern and all wear are by eye. The runway and aprons have rubber, cracks run with bitumen, patches, oil, rain marks and chipped paint, and shine a little where wheels have polished them. `programs/avalon_photo` shows it with nobody flying. `air/takeoff` reckons the run from published weight (empty, full internal fuel and a supposed 110 kg for the pilot) and thrust, with textbook lift and drag and supposed constants: she flies after about 490 m and 10 s. That is a pace for a film, not performance data. The later two shots are flown by hand, not reckoned. Her undercarriage is by eye.
+
+![Breaking over the showground](images/lightning-airshow.jpg)
+
+![Avalon dressed for the show](images/avalon-airshow.jpg)
+
+![The You Yangs from the crowd](images/avalon-you-yangs.jpg)
+
+![The car park](images/avalon-car-park.jpg)
+
+![Portable toilets, doors open](images/portaloos.jpg)
+
+**Portable toilets** (`land/portaloo`): a part to reuse. `portaloo(colour)` gives a body with its fittings inside and a door on a hinge; `set_in` stands one anywhere, facing any way, its door as far open as wanted, or the door can be hung as a moving flap.
+
+**At the airshow** (`programs/airshow_film`): twelve shots: the car park filling, then a display. Take-off, quick climb, high-alpha half Cuban eight, high-speed pass, minimum-radius turn, slow pass, pedal turn, opposing rolls, tactical pitch and a rolling climb: names from the US Air Force F-35A demonstration team's published routine, how each is flown by eye. `air/pose` turns her about her own axes from a short script. Flaps and tailplanes move; vapour gathers over her wings, at their tips, and in a collar at high speed, all by eye. `land/showground` dresses the field: about 4,600 people at the fence and thousands more in the stands and among the aircraft, chalets, halls, a big wheel, cars, and nine parked aircraft from the RAAF fleet here. Behind it is the temporary car park, thousands of cars parked as people park, with marshals, bunting, portable lights and toilets, a few coming and going, and the queue out to Pousties Road, round by Avalon Road, and both ways on the Princes Freeway. It stands on and round the old aprons east of the taxiway; where things stand within it, and the tower, are supposed. `Heaven.keep()` remembers each patch of sky once worked out, which made films several times faster to draw.
+
 Outward shape and ordinary level flight only, from published figures; [SCOPE.md](SCOPE.md) says what is left out. The wing's chords are not guessed: given the published span and area and the two sweeps, only one answer fits. The skin that is drawn is the skin that is measured for drag.
 
 | | Published | Model | |
@@ -89,6 +131,40 @@ Outward shape and ordinary level flight only, from published figures; [SCOPE.md]
 ## Horses
 
 Grown from breed, age and size: see [HORSES.md](HORSES.md).
+
+## The airlines and their airports
+
+![Every airliner, to one scale](images/liners.jpg)
+
+**Twenty-five types, 592 aircraft** (`civil/airliners`): what Qantas, QantasLink, Jetstar, Virgin Australia, Alliance and Rex fly, freighters included, and the A350-1000ULR that Qantas has on order. The count is of fleets, not of what is flying: only 30 of Rex's 57 Saabs were active in September. Each type is one line of published figures and one row of 43 numbers. The body, wing, tail and wheels follow from those, so another type is a few minutes' work. Every one stands on her own wheels, with as many as the real one has.
+
+![A 787-9](images/787.jpg)
+
+![A Dash 8-400](images/dash-8.jpg)
+
+![An A380 from below](images/a380.jpg)
+
+**No airline's name, colours, badge or registration is drawn.** The tail colours are this library's own.
+
+**Eleven airports** (`civil/airports`): Sydney, Melbourne, Brisbane, Perth, Adelaide, Gold Coast, Cairns, Canberra, Hobart, Darwin and Western Sydney.
+
+![Sydney, the international terminal](images/sydney-apron.jpg)
+
+![Melbourne](images/melbourne.jpg)
+
+- **`land/airport`** makes an airport from a short list: runways by their ends, then taxiways, aprons, buildings, water and woods. It draws them with Avalon's paint, rubber, cracks and patches, at any heading, and puts out the lamps.
+- **Stands find themselves.** Aircraft park nose in along the glass wherever the whole of one fits on the apron, clear of walls and of one another.
+- **Runway ends** are surveyed positions (OurAirports). **Taxiways, aprons, buildings and shore were read by eye** off OpenStreetMap, good to about ten to twenty metres. Heights of buildings are supposed, as is everything about how they look.
+
+| | Published | Foretold | |
+|---|---|---|---|
+| 737-8 MAX | 6,480 km | 7,660 | 18% long |
+| A220-300 | 6,300 km | 7,508 | 19% long |
+| A350-1000 | 16,700 km | 15,819 | 5% short |
+
+`civil/cruise` foretells range on a full tank from the drawn surface and published weights. Its constants were fixed before the answers were seen and have not been changed. It leaves out the rise of drag near the speed of sound, climbing, and what passengers do to the fuel that can be carried; that all three would shorten the first two is likely, and not shown. Only these three types have been tried.
+
+**Not done:** cabins, flight decks, doors that open, flaps and other moving surfaces, aerobridges, control towers, terminals' real architecture, slopes and hills, taxiway names, stands' real places and numbers. The wide bodies share the 737's nose, scaled. Darwin and Canberra are shown without their military sides, on purpose.
 
 ## Helicopters of the Army
 
@@ -109,6 +185,28 @@ Black Hawk, Chinook and Apache, at 55 m/s. Body length, rotor diameter and lengt
 | Speed of least power | | about 40 m/s, 939 kW | |
 
 The first version was 30% high on NASA's rotor. It lacked the usual allowance of 15% for downwash that is not even; with that textbook figure the error halved. It has not been adjusted further. NASA's two figures were read through a page summary of a poor scan and should be checked against the report itself. **Supposed, not published:** rotor speeds, blade chords, twist and inertia, and the drag of the bodies. **Left out:** the change of blade pitch round the disc is worked out but not drawn, the blades do not bend, and the tail rotor is a shape without physics.
+
+## Vehicles of the Army
+
+![Bushmaster](images/bushmaster.jpg)
+
+![Hawkei](images/hawkei.jpg)
+
+![Boxer](images/boxer.jpg)
+
+![Abrams](images/abrams.jpg)
+
+![Bushmaster at 12 m/s](images/bushmaster-rolling.jpg)
+
+Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own springs on rutted ground. Every wheel finds the ground beneath it, the body settles where the springs carry its weight, and the tank's track is laid link by link round wheels that have moved.
+
+- **Size:** drawn length, width and height are within 1% and a centimetre of the published figures. Mirrors, aerials and gear that comes off are not counted.
+- **Weight:** on rough ground the wheels carry her weight to within a part in ten thousand, and it balances under her centre of gravity.
+- **Speed:** the engines have power for 114 to 128 km/h on a level road, more than the published 67 to 110 km/h. That proves little: governors, gears and transmissions, which are not modelled, hold real vehicles lower, and the Abrams' most of all.
+- **Supposed, not published:** axle places except the Bushmaster's, wheel sizes, springs, drag, rolling resistance and the height and place of the centre of gravity.
+- **Outside only:** guns and turrets are plain shapes, with nothing inside and no performance. The camouflage has the colours and scale of the Army's, in shapes of its own.
+- **Rolling:** all four can be pictured moving at a steady 12 m/s. Each wheel turns by exactly the ground that passes under it, and a check requires that it does not slip. The Abrams' tracks run: each link goes straight along the runs and round the idler and sprocket, and stays within 25 mm of the true line of the track (31 mm is the most its length allows). The camera travels with her, so ground and grass blur. The springs do not move meanwhile.
+- **Not yet:** steering, braking, acceleration and bouncing over bumps belong to the physics engine, which is to be built separately.
 
 ## The twin on trial
 
@@ -154,6 +252,55 @@ One small picture of the F-35A was traced with 500 samples and taken as the trut
 
 Cleaning takes about 3 to 5 s for a full-size picture, against one to four minutes of tracing. It is a good trade for smooth surfaces and not a free one: 72 plain samples are still truer, mostly in the small waves. Making the sky and tables ready fell from about 4.7 s to 3.1 s. Times on this shared machine vary by 40% from run to run, so no smaller gain is claimed.
 
+Light that reaches a surface by way of a chance flash off glass or steel is now held to a limit. It takes out white specks at the cost of losing some of the brightest reflected light. The errors in the table were measured before that change.
+
+## Getting in
+
+One of #1219's people opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, outside the product, joins the frames.
+
+| | What opens | How they get in |
+|---|---|---|
+| Hawkei | Driver's door, on a hinge | Up on the step, under the roof, onto the seat, and pull the door shut |
+| UH-60M | Cabin door, sliding | Walk the door back, one long step up, duck, and sit |
+| PC-21 | Canopy, hinged along the far side | Fold-out step, wing, lift the canopy, toe step, sill, stand on the seat, and down |
+| CH-47F | Tail ramp | Walk over the grass, up the ramp and along the cabin |
+
+Their windows are real openings with clear glass in them, so light comes in and you can see through: the Hawkei's, Black Hawk's, Chinook's and PC-21's. The other vehicles and aircraft still have dark painted panes.
+
+The Hawkei's bonnet also opens (`land_photo ... bonnet`): it lifts from the front on two struts, wings and lamps with it, over the engine.
+
+![The Hawkei with her bonnet up](images/hawkei-bonnet.jpg)
+
+![The PC-21 opened up](images/pc-21-open.jpg)
+
+Eight people of different builds, 158 to 186 cm booted, do each of the four. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; and no hand moving faster than 2.5 m/s past the head. Nobody may walk through anything (`land/touching`): lines along every limb, the trunk and the head, and round the boots and hands, are tested against every surface of the machine and its moving door, twenty times a second. The same test must notice them when the door is kept shut.
+
+Boots and hands were left out of that test at first, and a boot went through the foot of the Hawkei's door. They are in it now. `programs/touching_report.cap` also makes a separate, slower test of the body as it is drawn, every edge of it, ten times a second, and is run by hand. Both leave out soft seats under whoever sits on them, dangling hair, and a hand on what it holds; the second also leaves out the soles, which rest on things. Feet tilt to a slope, such as a ramp or a wing. Fingers do not close.
+
+### Uniforms
+
+![Getting in, in uniform](images/crew-in-uniform.jpg)
+
+They wear #1225's uniforms, which are cut to each person, hung on them, and worked out as cloth every hundredth of a second (`land/dressed`, `army/dress`): Army field dress for the Hawkei, the same with a helmet for the Black Hawk, working dress for the Chinook, and Air Force flying dress for the PC-21. Which order goes with which machine is our choice. There are no badges, the camouflage is that library's own and not the issued pattern, and the pilot's helmet is a plain round one. `programs/worn_report.cap` tests the clothes as drawn against the machine, by hand.
+
+An ankle gives about 25 degrees either way; past that the foot turns with the shin, and a boot's shaft always follows it. At first feet stayed level whatever the leg did, and a boot could be seen standing by itself.
+
+Bare cloth simulation did not survive a deep climb. Trousers are pinned to the body down to mid-thigh, a flying suit to below the knee, and any point that flies off faster than 9 m/s is laid back where it belongs.
+
+### Wheels
+
+![The Black Hawk's left main wheel](images/black-hawk-wheel.jpg)
+
+Tyres on the three helicopters are the published sizes: 26x10.0-11 on the Black Hawk with a 17.5 by 6.3 inch tail wheel, and 8.50-10 on the Chinook and Apache with 5.00-4 at the Apache's tail. Goodyear's data gives 10.85 inches from axle to ground under load for the first; the others are squashed in the same proportion. Rims, brakes and legs are of the right kind and drawn by eye. The PC-21's are supposed.
+
+## Wear and dust
+
+![A Black Hawk settling onto dry ground](images/black-hawk-landing.jpg)
+
+Paint wears where it is used (`render/patina`). Edges chip to primer and then to steel; boots scrape steps, sills and floors; hands darken handles; exhaust stains the skin behind it; oil creeps down from gearboxes; rain leaves streaks. A list for each machine says where, by hand. How much is chosen by eye.
+
+Dust follows from what raises it (`land/dust`). A rotor's wind comes from momentum theory: the Black Hawk at 9,979 kg pushes air down at 13.7 m/s, and it runs out along the ground at up to about 23 m/s, well over the 5 m/s supposed to lift dry soil. The Chinook's ramp squeezes out the air beneath it as it lands; boots scuff. The clouds dim what is behind them, catch the sun and throw shadows. Where the dust goes after that is a drawing and not a flow calculation, and the grass does not bend.
+
 ## The quick renderer
 
 One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,034 triangles with her fittings: 0.12 s to build and weld, 0.53 s for the tables of light, sky and sea, 2.3 s for the picture. The tables are made once for a ship and a wind, then serve every picture.
@@ -167,7 +314,10 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Holtrop and Mennen's published example (1982) | Total resistance 1,793.4 kN against 1,793.3; every part within the paper's rounding or 0.1% |
 | Numbers, units, fleet, reports, trials (`programs/checks.cap`) | 43 pass |
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
-| Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
+| Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
+| Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 83 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
+| Airliners and airports (`programs/civil_checks.cap`, run by `civil_check.sh`) | 160 pass. Every type: published length, span and height within 1 in 100, a wing as deep as her area says, all wheels on the ground and nothing below it. The fleet adds up to the airlines' own totals. Every runway: surveyed ends as far apart as the published length, within 1 in 100, and pointing as numbered, but for Perth's 03/21. Every stand: no two aircraft touch, and each can roll to every runway end without leaving hard ground |
+| Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 295 pass |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.
@@ -179,9 +329,11 @@ Only the native x86-64 route was used. The C back end was not run against it, no
 - In the quick renderer the sea is flat and bow waves are plain strips. In the reference renderer the ship's pitch and heel are set by hand, not by the waves.
 - The tracer has no test that it conserves light.
 - Aircraft: engines, propellers, cockpits and windows are of the right kind and roughly the right size, not copies. Control surfaces are drawn as lines and do not move. The wing area used is the published one; the extra chord near the body of the larger jets is drawn outside it.
+- Vehicles: their shapes between published dimensions follow a few public photographs by eye, and are simpler than the real ones. Edges are sharp but for a weld. Only the Hawkei opens, and only on the driver's side and at the bonnet.
+- Cabins, cockpits and the engine bay are generic: the right kind of thing in about the right place. The PC-21's undercarriage and step are supposed. The people wear no seat belts, gloves or headsets.
 - Helicopters: windscreens are the right place and not the right shape; engine intakes are plain discs; the crew of the Black Hawk and Chinook are hidden by dark glass.
 - Only the F-35A and F/A-18F have been through the flight model.
-- The F-35A is drawn by eye between published dimensions. She has no undercarriage, lights or control movement, her panel lines are few and only indicative, and her pilot is a helmet and shoulders.
+- The F-35A is drawn by eye between published dimensions. She has no undercarriage, lights or control movement, her panel lines are few and only indicative, her markings are placed by eye, and her pilot is a helmet and shoulders.
 - `MAX_FRAME_LINES` is repeated in `programs/sheets.cap` because Shroud's text cannot be used without its layout.
 
 What comes next, and how far there is to go, is in [PROGRAMME.md](PROGRAMME.md).
