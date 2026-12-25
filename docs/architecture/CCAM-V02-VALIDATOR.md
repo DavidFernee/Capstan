@@ -18,6 +18,8 @@ the fail-closed handling in force and, where one exists, the reading the text se
 | `verification/ccam_m.cap` | In-memory program document, register type parser, descriptor table, instruction and control-flow validation, the `CCAMMValidated` capability that only the validator creates |
 | `verification/ccam_m_labels.cap` | The independent label checker (§4 of the profile), run by the validator on the resolved program |
 | `verification/ccam_m_label_tests.cap` | Label and secret vectors: sinks, concatenation, secret reads, literals (M-LABEL-01), and evaluator traces for secret confinement and wiping (M-SECRET-01) |
+| `verification/ccam_m_choices.cap` | The analysis of what input chooses (M-LABEL-02, section 3c), run after the label checker |
+| `verification/ccam_m_choices_tests.cap` | Its vectors: byte-by-byte copies through text, trusted bytes, counters, fields, calls, recursion and arrays refused, and the ordinary programs beside them accepted |
 | `verification/ccam_m_forge_validated_probe.cap`, `verification/ccam_m_forge_resolved_probe.cap` | Programs that must not compile: building a `CCAMMValidated` or a resolved program outside the validator, or reading or changing one (`tests/run.sh` requires `CAP-PRIVATE` errors and no others) |
 | `verification/ccam_m_validate_tests.cap` | Validator conformance vectors: an accepted program using every admitted construct, and negative vectors for each rule |
 | `docs/architecture/ccam-v0.2-m.schema.json` | The closed JSON schema of the program document |
@@ -375,13 +377,14 @@ return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
 `verification/ccam_m_labels.cap` enforces §4 on the program actually lowered, with code that
 shares nothing with the compiler's checker (RFC §21.1 item 2). It runs after structural
 validation, on the resolved program. It relies on the structural validator's type parser
-(`ccam_m_parse_type`): every type it inspects has been parsed and checked there, so labels are
+(`ccam_m_parse_type`): every type it inspects has been parsed and checked there, so a byte string's label is
 always one of the eight and the checked operands are non-optional byte strings.
 
-A pass over the instructions is enough. Types are exact and labels are part of them, so moves,
-calls, fields, cells and optionals carry a label unchanged. Only these instructions make a byte
-string with a label different from their operands', read a byte string's bytes, or hand one to a
-sink:
+A pass over the instructions is enough for the labels. Types are exact and labels are part of them,
+so moves, calls, fields, cells and optionals carry a label unchanged. Integers and booleans have
+one label, `tainted` (`int tainted`, `bool tainted`; the source's `Tainted int` and `Tainted bool`,
+decisions 9 and 19). Only these instructions make a value with a label different from their
+operands', read a byte string's bytes, or hand one to a sink:
 
 | Rule | Instructions | Error |
 |---|---|---|
@@ -391,14 +394,48 @@ sink:
 | | `secret_eq` needs two `secret` operands | `undecided:Q-S2` otherwise |
 | Concatenation (§4.4, SPEC's `+`) | `trusted+trusted` → `trusted`; `tainted` with `trusted`/`tainted` → `tainted`; `html+html`, `html+trusted`, `trusted+html` → `html`; `log+log` → `log`; `csv+csv` → `csv`. The result register must have the table's label | `label_concat`; `log`/`csv` with `trusted`: `undecided:Q-L1` |
 | Literals (Q-L4) | `bytes_lit` into `secret` | `label_secret_literal` |
-| New bytes (§6) | `bytes_from_byte` only into `tainted`: integers carry no label yet (a known gap, Q-L6), so a byte read from tainted text must not come back as trusted (review finding B1) | `undecided:Q-L6` for `trusted`; `label_result` for the others |
+| Scalars from input (I3, decision 19) | `bytes_at`, `bytes_len`, `bytes_eq`, `bytes_cmp` of any text but `trusted`, and arithmetic, `eq_i`, `lt_i` and `not_b` with a labelled operand: the result is labelled. A result may always carry the label, which only loses trust | `label_scalar` |
+| Positions (decision 19) | A labelled bound of `bytes_slice` only on `tainted`; a labelled index of `array_get`, `array_set` or `array_copy` only where the elements are labelled. An array's length is a plain `int` | `label_position` |
+| New bytes (§6, decision 11) | `bytes_from_byte` and `int_to_bytes` of a labelled integer only into `tainted`; of a plain one, into `trusted` or `tainted` | `label_result` |
 | No rule exists (Q-L5) | any type with `sql` or `shell` | `undecided:Q-L5` |
 
 `relabel` and the intrinsics, the profile's sanitiser routes, are not admitted (Q-L2, Q-I1). So
-no label is ever raised: tainted bytes reach no sink, and secret bytes leave only as the boolean
+no label is ever lowered: tainted bytes and what is computed from them reach no sink, and secret bytes leave only as the boolean
 of `secret_eq`. The vectors check that in the evaluator: secrets read with `secret_env` from the
 input record never appear in the trace, and a reclaimed secret is logged as wiped (its storage
 held only zeros when dropped), while one still reachable is not reclaimed.
+
+### Text that input chooses
+
+A branch on a labelled value is allowed, as it is in the source. What such a branch can choose is a
+second, whole-program analysis, `verification/ccam_m_choices.cap` (obligation M-LABEL-02), which runs
+once the labels hold. It is the validator's own form of the source rules R3 to R6 of
+`docs/proposals/IMPLICIT-FLOW-V0.1.md` and of the origin mark (decision 15), worked out on the control
+flow graph and not on statements:
+
+- **The mark.** A register, field, element, global or result is marked when it holds what is computed
+  from a `tainted` value, or what is written where a marked value decides. What a loop changes is
+  marked once the loop is over if a marked value decides how often the loop runs.
+- **What a branch decides.** In repeated code (a loop, a function called from one, a recursive
+  function), a branch on a marked value decides the instructions between it and its immediate
+  post-dominator, within one pass of the outermost loop, or within the whole function if that may run
+  again; and all that is called from there. An arm that leaves the loop or ends the program runs once,
+  and decides nothing more (R5).
+- **`label_choice`.** Where input decides, no `log` or `csv` text that the encoder would have changed
+  is printed, returned, stored, or joined. Text that grows (`x = x + e`) is judged on `e`. Nor does a
+  marked index or object pick one of several such texts in repeated code. (`html` joins whole
+  elements, as in the source.)
+- **`label_origin`.** Marked `trusted` text is not written with `write` and does not join `html`. The
+  source refuses a computed `string` there by its type (S6), which `bytes trusted` cannot say.
+- **`label_choice_budget`.** The analysis counts its work and refuses a program that needs more than
+  its bound.
+
+One mark is kept per field and per array descriptor, not per object, and calling contexts are not told
+apart; so a program may be refused that the source checker accepts, for example where one record type
+serves both input and the program's own counters. Within a function a register that no instruction has
+set cannot be read (`uninitialised_register`), so a register with one definition, a constant, is not
+marked by the choice to run it. The source's rule R1 (byte access to input only in audited decoders) is
+a rule on modules and is not checked here: the byte read is `int tainted` in any module.
 
 ## 4. Open questions for the project owner
 
@@ -429,8 +466,8 @@ in force is fail-closed.
 | Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? Note (review finding M1): a secret's length is observable regardless, through the heap envelope, since its abstract size is `16 + length` rounded up to 8 and whether an allocation traps `heap_exhausted` depends on it; SPEC already treats secret lengths as public | Rejected for `secret` |
 | Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | (Label checker) both `secret` |
 | Q-E3 | `exit(code)` with a code outside 0..255: the profile does not say what the status is | **Decided** (G2-17): trap `exit_status` (CWE-681), status 101 with the language's message (the fixed trap code, rather than `check_failed`, is approved: decision 20 of 20 December 2026, #1176); a main result outside 0..255 is the same check at the process boundary (`ccam_m_status`) |
-| Q-L6 | May `bytes_from_byte` make `trusted` bytes? Integers carry no label in CCAM today, so the byte may have been read from tainted text (`bytes_at`), and SPEC's rule (`char_str` of an untrusted byte is refused, CWE-20) needs provenance CCAM lacks | **Decided** (decision 9 I3, decisions 11 and 19 of 13 December): integers drawn from input carry a label, a labelled number turned into text is `tainted`, decoded numbers keep their label. **Known open gap until the implicit-flow stack lands** (#1109, #1110, #1114, #1121, #1122, #1124, #1128): CCAM gains integer labels in the same release as the source rule (I8), not before. Meanwhile `bytes_from_byte` makes only `tainted` (review finding B1) and `int_to_bytes` gives `trusted`; when integer labels land, `int_to_bytes` of a labelled integer gives `tainted` and the vector at `verification/ccam_m_label_tests.cap` ("a tainted byte cannot be rebuilt as trusted or html text", its last case) is reversed |
-| Q-L7 | **Implicit flow to sinks** (review, MEDIUM). A program can branch on a tainted byte and write a trusted literal it chose (`bytes_at` of tainted → `eq_i` → `branch` → `bytes_lit` "<" → output), rebuilding attacker-chosen output character by character. The source checker on `main` still accepts this program (S6), and the compiler itself writes literals chosen by branches on its tainted input | **Decided** (decision 9, I1 and I8; R4 extended to numbers, recorded with decision 9): implicit flow is closed in the source, and CCAM mirrors the rule (a pc label; under control input decides, no literal text reaches a sink or leaves the region, and no variable outside the region is written, numbers included, unless the condition is a declared decision; no declassification in a loop counted by input, I5) **in the same release** as the source rule, so the validator never refuses what the checker accepts. **Known open gap until then**: the validator accepts this program today, as the source checker on `main` does. Decision 16's exemption for the pinned compiler is an open question for CCAM (`CCAM-V02-MIGRATION-PLAN.md` §6) |
+| Q-L6 | May `bytes_from_byte` make `trusted` bytes? Without a label on integers, the byte may have been read from tainted text (`bytes_at`), and SPEC's rule (`char_str` of an untrusted byte is `Tainted`) needs it | **Decided and implemented** (decision 9 I3, decisions 11 and 19 of 13 December): integers and booleans drawn from input are `int tainted` and `bool tainted`; `bytes_from_byte` and `int_to_bytes` make `trusted` text only from a plain `int` |
+| Q-L7 | **Implicit flow to sinks** (review, MEDIUM). A program can branch on a tainted byte and write a trusted literal it chose (`bytes_at` of tainted → `eq_i` → `branch` → `bytes_lit` "<" → output), rebuilding attacker-chosen output character by character | **Decided and implemented** (decision 9, I1 and I8; R3 to R6): §3c, "Text that input chooses", in the same release as the source rule |
 | Q-M1 | Are modules, roles and grants authenticated? | **Decided** (coordinator, 14 December, option C): layer 1, no production entry point accepts a document it did not lower itself (migration plan, step 2.1); layer 2, the lowering takes modules from the checker's file identity; layer 3, reserved modules pinned by canonical fragment (§2b); layer 4, documents sealed if ever cached or shipped |
 | Q-B1 | A concatenation longer than 2^31 has no named trap (§6) | Unreachable: G ≤ 2^31, so `heap_exhausted` comes first |
 | Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | Rejected |

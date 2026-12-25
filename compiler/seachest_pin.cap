@@ -141,8 +141,8 @@ export List<string> decoder_pins() {
     pins.push("89cd20009649d520f145dbdb8f9243d4238b26c3d77cd3025b5e2f61bf3f00a0 lib/shackle/seachest_port.cap");
     pins.push("abc39cf22f7cc33f4470d735d36b900117914c7ea8f055a26e5894bfaf49e609 lib/shroud/geom.cap");
     pins.push("22b9680b7ae67a64c223e89c913d51723c4695f92ed24c8b1f8bb18c3abe5537 lib/shroud/wayland_wire_registry.cap");
-    pins.push("03e7450ee98820fd74ebc6efc3a6d2bfb109f6b37f600c161eac419f0f8074fd lib/shroud/xkb.cap");
-    pins.push("31aa05e839beef309f0f4e2a54a1a604cba802472076ab987fb4314108be9262 lib/net/sealed.cap");
+    pins.push("38144ee149efa646a2ff3bf0fa41c5645961b6cbe0306b8bcdb8b4b6e707a814 lib/shroud/xkb.cap");
+    pins.push("1eb1d7fdfcf4f341391bc9f78da14ad42a25e008bf7d51829298c822eab2fe2f lib/net/sealed.cap");
     pins.push("b15fb6e9a6f5c6a34b0b259fbb72854dabf62575a7e19493eba0a8d60e23f886 tools/fmt.cap");
     pins.push("c16573086f37367e5f83fd9f88b91f8877d093f31d4880421909a4f18348c490 tools/lsp.cap");
     pins.push("636786fe9378a4ddc08bb843cbe08916f3af326ee456077ce941f5273c4781fa tools/native_check.cap");
@@ -177,8 +177,17 @@ export List<bool> decoder_members(List<Tainted> sources) {
 // the compiler's files inside any other program has other pins and gets nothing.
 export string source_pins(List<Tainted> sources) {
     List<string> hs = new List<string>();
-    for (int i = 0; i < sources.len(); i += 1) {
-        string h = text_sha256(sources[i]);
+    for (int i = 0; i < sources.len(); i += 1) { hs.push(text_sha256(sources[i])); }
+    return pins_joined(hs);
+}
+
+// source_pins() from the hash of each file. The loader takes each hash (text_sha256) as it reads the
+// file: hashing needs eight times the file's size for a moment, and by the time every file is
+// loaded the syntax tree fills the memory.
+export string pins_joined(List<string> hashes) {
+    List<string> hs = new List<string>();
+    for (int i = 0; i < hashes.len(); i += 1) {
+        string h = hashes[i];
         int k = hs.len();
         hs.push(h);
         while (k > 0 && pin_before(h, hs[k - 1])) {

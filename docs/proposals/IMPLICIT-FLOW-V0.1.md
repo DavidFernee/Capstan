@@ -511,8 +511,19 @@ refuse one read from a file.
 **`trust()` is gone (S0).** No declaration makes input trusted. The name stays reserved, and using it is an
 error in every build that says what to do instead.
 
-**Still open after this.** What section 6.4 lists, and the native runtime's own numbers. The CCAM mirror
-(I8) and the HOL statement of step 6 are separate work.
+**What a loop leaves behind.** A field, an element, a payload or a list's length that changes in a loop
+input counts is, once the loop is over, a number that input chose, as a variable's is; so is one that a
+function called from such a loop changes. The mark is kept with the field or the contents, which every
+alias shares (`tests/reject/choice_count_*.cap`).
+
+**CCAM (I8).** The validator has integer and boolean labels, the origin mark and the rule on choices
+(`verification/ccam_m_labels.cap`, `verification/ccam_m_choices.cap`;
+[CCAM-V02-VALIDATOR.md](../architecture/CCAM-V02-VALIDATOR.md) section 3c). It works on the control-flow
+graph and shares no code with the checker. It does not check R1, which is a rule on modules, and it keeps
+one mark for each field of a record type, so it may refuse a program that the checker accepts.
+
+**Still open after this.** What section 6.4 lists, and the native runtime's own numbers. The HOL statement
+of step 6 is separate work.
 
 ## 7. Decisions (accepted 13 December 2026 as recommended, I7 not adopted for now; decision 9)
 

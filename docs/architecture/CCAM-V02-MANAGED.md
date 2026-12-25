@@ -57,6 +57,7 @@ A register type is one of:
 | `bytes L` | a reference to an immutable byte string with security label `L` |
 | `bytes L?` | `None` or such a string |
 | `int?`, `bool?` | `None` or an integer / boolean (boxed: see section 5) |
+| `int tainted`, `bool tainted`, `int tainted?`, `bool tainted?` | The same, computed from input (section 4) |
 | `cap K` | an effect capability of kind `K` (section 8) |
 
 There are no other types and no implicit conversions. `ref D` and `ref D?` are distinct;
@@ -294,20 +295,17 @@ the following, whatever the program says:
 | any | `tainted` | `taint` (always allowed: it only loses trust) |
 | `trusted` | `secret` | `secret_env` and the hashing intrinsics |
 
-**Integers: a known open gap, closed in this release.** As implemented today, integers carry
-no label, so `bytes_from_byte`, which makes a byte string from an integer that may have been read
-from tainted text, makes only `tainted` bytes, and `int_to_bytes` gives `trusted` text. That is
-not the target. David decided on 13 December that scalars drawn from input stay labelled
-(`Tainted int`, `Tainted bool`; decision 9, I3, which settles Q-L6), that a labelled number turned
-into text gives tainted text (decision 11), and that decoded numbers keep their label everywhere
-(decision 19); and that CCAM mirrors the source rules in the same release, so that the validator
-never refuses what the checker accepts nor accepts what it refuses (decision 9, I8, which settles
-Q-L7). The CCAM rules (integer labels, a pc label for writes under control input decides, R4
-extended to numbers, I5) land together with the source rules of the implicit-flow stack (#1109,
-#1110, #1114, #1121, #1122, #1124, #1128), not before them. From then on, `int_to_bytes` of a
-labelled integer gives `tainted` text, and the vector in `verification/ccam_m_label_tests.cap`
-that asserts `int_to_bytes` of a tainted byte joins `html` as `trusted` is reversed. Until then
-the gap is listed in `CCAM-V02-VALIDATOR.md` §4 (Q-L6, Q-L7).
+**Integers and booleans.** Scalars drawn from input stay labelled (`int tainted`, `bool tainted`; the
+source's `Tainted int` and `Tainted bool`; decision 9, I3). A labelled operand labels every result
+computed from it, a labelled number turned into text gives `tainted` text (decision 11), and decoded
+numbers keep their label everywhere (decision 19). The entry's result, `exit`'s status, an array's
+length and every bound of an input effect are plain `int`. A position computed from input selects only
+labelled values.
+
+**Choices.** A branch may test a labelled value. Where control repeats, what such a branch decides may
+not write, print, store, return or join fixed `log` or `csv` text that its encoder would have changed,
+and `trusted` text rebuilt under such branches reaches neither `write` nor `html` (M-LABEL-02;
+decision 9, I8, mirrors the source rules R3 to R6; `CCAM-V02-VALIDATOR.md` §3c has the exact rule).
 
 There is no escape hatch: `trust()` is deleted from the language (S0 of the sink types), and
 no audited relabel exists (amendment 1, G1-12).
@@ -401,10 +399,10 @@ the first failing check determines the trap.
 | `bytes_len`, `bytes_at` | `dst, s[, index]` | `bytes_at` bounds-checked, result `0..255`. |
 | `bytes_slice` | `dst, s, from, to` | `0 <= from <= to <= len`; label preserved. |
 | `bytes_concat` | `dst, a, b` | result label per section 4; total length `<= 2^31`. |
-| `bytes_from_byte` | `dst, b` | `0 <= b <= 255`; else `invalid_byte`. Label from the register type (only `trusted` or `tainted`). |
+| `bytes_from_byte` | `dst, b` | `0 <= b <= 255`; else `invalid_byte`. Label from the register type: `trusted` or `tainted`, and only `tainted` if `b` is labelled. |
 | `bytes_eq` | `dst, a, b` | byte equality; rejected statically for `secret`. |
 | `bytes_cmp` | `dst, a, b` | lexicographic order as `-1, 0, 1`; rejected for `secret`. |
-| `int_to_bytes` | `dst, n` | decimal, `trusted`. |
+| `int_to_bytes` | `dst, n` | decimal; `trusted` or `tainted`, and only `tainted` if `n` is labelled. |
 | `relabel` | `dst, src, via` | only the conversions of section 4; `via` names the sanitiser. |
 | `some`, `unwrap` | `dst, src` | `unwrap` traps `none_unwrapped` on `None`. |
 | `const_none` | `dst` | `dst` must be an optional type. |
@@ -457,7 +455,7 @@ capability field, and cannot be converted to anything.
 |---|---|
 | `stdout`, `stderr` | `print(bytes log)`, `write(bytes trusted)`, `flush` |
 | `stdin` | `read_line(max)`, `read_bytes(n)` (results `bytes tainted?`) |
-| `args` | `arg_count`, `arg(i, max)` (result `bytes tainted?`) |
+| `args` | `arg_count` (result `int tainted`), `arg(i, max)` (result `bytes tainted?`) |
 | `env` | `env(name, max)` (result `tainted?`), `secret_env(name)` (result `secret?`) |
 | `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17; decision 20 of 20 December 2026) |
 | `random` | `random_bytes(n)` |
@@ -546,6 +544,7 @@ A native backend for this profile must state and discharge:
 | M-TYPE-01 | Validation implies every register, field and cell always holds a value of its declared type (preservation). |
 | M-PROG-01 | A validated state either halts, exits, traps with a listed code, or steps (progress). |
 | M-LABEL-01 | No trace contains bytes derived from a `tainted` string at a sink that does not accept `tainted`, except through a listed sanitiser or an audited `trust` site (label soundness). |
+| M-LABEL-02 | Where control repeats, no trace contains fixed text that a `tainted` value chose at a sink whose encoder would have changed it (section 4, "Choices"). |
 | M-SECRET-01 | No trace contains bytes derived from a `secret` string, except through the listed intrinsics (secret confinement). |
 | M-GC-01 | Reclaiming any set of unreachable objects does not change the trace or outcome (collection is unobservable). |
 | M-ENV-01 | A run whose reachable size stays within `G` never traps `heap_exhausted`. |

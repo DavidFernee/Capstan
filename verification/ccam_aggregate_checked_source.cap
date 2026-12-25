@@ -19,7 +19,16 @@ AGSourceShape ag_source_invalid_shape() {
     return new AGSourceShape{kind: 0, descriptor: 0};
 }
 
-AGSourceShape ag_source_shape(Type t, Map<int> records) {
+// A number or truth value computed from input (Tainted int, Tainted bool) has the shape of a plain one:
+// these registers hold no labels. The source checker has judged every use of it before lowering, and
+// text keeps its nominal descriptors.
+Type ag_source_unlabelled(Type t) {
+    if (is_labelled(t)) { return mk_type(t.k); }
+    return t;
+}
+
+AGSourceShape ag_source_shape(Type from, Map<int> records) {
+    Type t = ag_source_unlabelled(from);
     if (t.k == TY_MAP && t.args.len() == 1 && t.name == "") {
         Type inner = t.args[0];
         if (inner.args.len() != 0) { return ag_source_invalid_shape(); }
@@ -28,7 +37,7 @@ AGSourceShape ag_source_shape(Type t, Map<int> records) {
         return new AGSourceShape{kind: AG_SCHEMA_REF, descriptor: AG_MAP_DESCRIPTOR_BASE + optional.descriptor};
     }
     if (t.k == TY_OPT && t.args.len() == 1 && t.name == "") {
-        Type inner = t.args[0];
+        Type inner = ag_source_unlabelled(t.args[0]);
         if (inner.args.len() != 0) { return ag_source_invalid_shape(); }
         int descriptor = 0;
         if (inner.k == TY_INT && inner.name == "") { descriptor = AG_OPTIONAL_INT; }
@@ -43,7 +52,7 @@ AGSourceShape ag_source_shape(Type t, Map<int> records) {
     }
     if (t.k == TY_LIST) {
         if (t.args.len() != 1 || t.name != "") { return ag_source_invalid_shape(); }
-        Type element = t.args[0];
+        Type element = ag_source_unlabelled(t.args[0]);
         if (element.args.len() != 0) { return ag_source_invalid_shape(); }
         if (element.k == TY_INT && element.name == "") {
             return new AGSourceShape{kind: AG_SCHEMA_REF, descriptor: AG_NOMINAL_INT_ARRAY};

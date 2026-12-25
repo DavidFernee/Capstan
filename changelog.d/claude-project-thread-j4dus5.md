@@ -20,3 +20,7 @@
   length and place.
 - Shackle, Shroud, Halyard, `lib/net`, the tools and the demos take labelled input. `lib/std/text.cap` gains
   `text_byte()` and `text_part()`, and `lib/std/csv.cap` writes CSV reports.
+- CCAM's validator has the same rules: `int tainted` and `bool tainted`, and a whole-program check that
+  input does not choose text piece by piece (`label_choice`, `label_origin`).
+- A program that loads any file of Seachest, not only its API, runs the hash and password builtins from that
+  same copy.

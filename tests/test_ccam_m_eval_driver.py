@@ -23,6 +23,7 @@ build/ccam_pins.cap and build/ccam_modules.cap).
 import concurrent.futures
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -87,9 +88,14 @@ def build(item):
     return out, ""
 
 
+def plain(out):
+    """What the driver's output says, before escape_log(): the driver writes data with print()."""
+    return re.sub(r"\\\\|\\x[0-9a-f]{2}", lambda m: "\\" if m.group(0) == "\\\\" else chr(int(m.group(0)[2:], 16)), out)
+
+
 def run(binary, cwd, files):
     r = subprocess.run(LAUNCH + [binary] + files, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
-    return r.returncode, r.stdout
+    return r.returncode, plain(r.stdout)
 
 
 def run_build(path, top):

@@ -14,7 +14,8 @@
 // from the real command line, environment, standard input and the launcher's directories (plan
 // section 3.1).
 //
-// Standard output gets the program's standard output, then one line:
+// Standard output gets the program's standard output and the run-time check's message, encoded as
+// escape_log() encodes text (a line feed is \x0a), then one line:
 //
 //   @@ccam exit N        main returned N, or the program called exit(N); status N
 //   @@ccam trap CODE     the machine trapped; status 101 (with the run-time check's message
@@ -111,9 +112,7 @@ int main() {
         CCAMMMachineResult started = ccam_m_machine(v, config, ccam_m_input());
         if (let machine = started.machine) {
             ccam_m_run(machine);
-            if (let so = host_stdout()) { return m_eval_report(so, machine); }
-            println("ccam_m_eval: standard output is not available");
-            return 4;
+            return m_eval_report(machine);
         }
         println("ccam: unsupported: machine: " + started.error);
         return 3;
@@ -122,41 +121,40 @@ int main() {
     return 3;
 }
 
-// Writes the run's standard output and outcome line; returns the status. Everything goes
-// through the one standard-output channel, which writes bytes as given and in order: the
-// evaluated program's output is data, compared byte for byte with what a build of it writes.
-int m_eval_report(StandardOutput so, CCAMMMachine machine) {
+// Writes the run's standard output and outcome line; returns the status. The evaluated program's
+// output is data, compared byte for byte with what a build of it writes. print() writes it as
+// escape_log() does, which the comparison undoes, so a line feed here is always this driver's.
+int m_eval_report(CCAMMMachine machine) {
     List<int> bytes = ccam_m_stdout(machine);
     string out = "";
     for (int i = 0; i < bytes.len(); i += 1) {
         out = out + char_str(bytes[i]);
         if (out.len() >= 4096) {
-            if (stdout_write(so, file_bytes(out)) < 0) { return 4; }
+            print(out);
             out = "";
         }
     }
+    println(out);
     CCAMMOutcome o = ccam_m_outcome(machine);
     CCAMMStatus st = ccam_m_status(machine);
-    out = out + "\n";
-    int status = 0;
     if (o.kind == CCAM_M_OUT_TRAP) {
-        if (st.mapped) { out = out + st.stderr; }
-        if (o.trap == "check_failed") { out = out + m_eval_check_message(machine, o.detail); }
-        out = out + "@@ccam trap " + o.trap + "\n";
-        status = 101;
-    } else if (st.mapped && st.stderr != "") {
-        out = out + st.stderr + "@@ccam trap exit_status\n";
-        status = st.status;
-    } else if (st.mapped) {
-        out = out + "@@ccam exit " + int_to_str(st.status) + "\n";
-        status = st.status;
-    } else {
-        // Not reachable from checked source (main is int or void); refused rather than guessed.
-        out = out + "ccam: unsupported: an entry result that is not a process status\n";
-        status = 3;
+        if (st.mapped) { print(st.stderr); }
+        if (o.trap == "check_failed") { print(m_eval_check_message(machine, o.detail)); }
+        println("@@ccam trap " + o.trap);
+        return 101;
     }
-    if (stdout_write(so, file_bytes(out)) < 0) { return 4; }
-    return status;
+    if (st.mapped && st.stderr != "") {
+        print(st.stderr);
+        println("@@ccam trap exit_status");
+        return st.status;
+    }
+    if (st.mapped) {
+        println("@@ccam exit " + int_to_str(st.status));
+        return st.status;
+    }
+    // Not reachable from checked source (main is int or void); refused rather than guessed.
+    println("ccam: unsupported: an entry result that is not a process status");
+    return 3;
 }
 
 // The message of a failed `check` (its detail is the diagnostic's index): the source's run-time

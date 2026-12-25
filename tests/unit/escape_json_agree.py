@@ -18,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 CC = CAPSTAN_LINK
 src = open(os.path.join(ROOT, "bootstrap/capstan0.py")).read()
 ns = {}
-exec(src[src.index("def _utf8_seq"):src.index("def b_trust")], ns)
+exec(src[src.index("def _utf8_seq"):src.index("def b_taint(s)")], ns)
 work = tempfile.mkdtemp()
 c = os.path.join(work, "ej.c")
 open(c, "w").write('#include "capstan_rt.h"\nstatic const char *f[] = {"x"};\n'

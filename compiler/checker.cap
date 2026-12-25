@@ -14803,7 +14803,7 @@ export string blocks_builtin(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "join" || f == "assert" || f == "url" || f == "to_text") { return ""; }
     if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
-    if (f == "trust" || f == "taint" || f == "taint_char" || f == "destroy" || f == "secret_eq") { return ""; }
+    if (f == "trust" || f == "unmark" || f == "build_source_pins" || f == "taint" || f == "taint_char" || f == "destroy" || f == "secret_eq") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     // Typed text and bytes (CSource, Bytes, the file formats) and path names: values in memory.
     // arg_name reads the command line the runtime already holds.
@@ -16902,13 +16902,14 @@ const int CH_MAX_ROUNDS = 200;
 struct ChVal {
     int bits;
     string ref;              // the slot whose "[]" is the contents, for a collection; or ""
+    bool same;               // a constant or a new object: the same value however often it is written
 }
 
 struct ChState {
     Checker c;
     Map<int> bits;           // slot -> marks
     Map<string> rep;         // a contents slot that was joined with another -> that one
-    Map<Map<int>> late;      // variable -> the input-counted loops that change it
+    Map<Map<int>> late;      // slot -> the input-counted loops that change it
     Map<int> counted;        // loop, or "fn:" and a function -> 1 if input decides how often it runs
     Map<int> repeated;       // function -> 1 if it may be called again and again
     Map<int> under;          // function -> 1 if input chose, in a repetition, to call it
@@ -16921,7 +16922,9 @@ struct ChState {
     bool report;
 }
 
-ChVal ch_val(int bits, string ref) { return new ChVal{bits: bits, ref: ref}; }
+ChVal ch_val(int bits, string ref) { return new ChVal{bits: bits, ref: ref, same: false}; }
+
+ChVal ch_same_val(int bits, string ref) { return new ChVal{bits: bits, ref: ref, same: true}; }
 
 bool ch_collection(Type t) {
     if (t.k == TY_OPT && t.args.len() == 1) { return ch_collection(t.args[0]); }
@@ -16973,6 +16976,26 @@ void ch_add(ChState s, string slot, int bits) {
 // The slot of a collection's contents.
 string ch_contents(ChState s, string ref) { return ch_find(s, ref + "[]"); }
 
+// The slot of its size, which every name for the collection shares, as it shares the contents.
+string ch_size(ChState s, string ref) { return ch_contents(s, ref) + "#"; }
+
+// CH_IN if a loop that input counts, and that is over, changed `slot`. A counter is the same number on
+// each pass whatever the input; how far it got is not.
+int ch_after(ChState s, string slot) {
+    if (let ls = s.late.get(slot)) {
+        List<string> by = ls.keys();
+        for (int i = 0; i < by.len(); i += 1) {
+            bool inside = false;
+            for (int j = 0; j < s.loops.len(); j += 1) { if (s.loops[j] == by[i]) { inside = true; } }
+            if (!inside) { return CH_IN; }
+        }
+    }
+    return 0;
+}
+
+// The marks of what a field, a payload or a collection holds.
+int ch_held(ChState s, string slot) { return ch_get(s, slot) | ch_after(s, slot); }
+
 // The collections a and b, of type t, may be one: join their contents, and their contents'.
 void ch_alias(ChState s, string a, string b, Type t) {
     if (a == "" || b == "" || !ch_collection(t)) { return; }
@@ -16996,7 +17019,17 @@ void ch_write(ChState s, string slot, ChVal v, Type t) {
     if (ch_chosen(s)) { b = b | CH_IN; }
     if (!ch_text(t) && t.k != TY_STR) { b = b & CH_IN; }
     ch_add(s, slot, b);
+    // A field, a payload or an element outlives the loop and the function that write it. A variable
+    // does not outlive the function, and ch_stmt() says when it changes; a result is computed again by
+    // each call, from what has marks of its own.
+    if (!v.same && slot.len() > 0 && slot.at(0) != 'v' && slot.at(0) != 'r') { ch_changes(s, slot); }
     if (v.ref != "" && v.ref != slot) { ch_alias(s, slot, v.ref, t); }
+}
+
+// What `slot` holds changes here, by a value that may differ from pass to pass.
+void ch_changes(ChState s, string slot) {
+    if (s.counted.has("fn:" + s.fname)) { ch_add(s, slot, CH_IN); }
+    ch_late(s, slot);
 }
 
 string ch_var(Node n) { return "v" + int_to_str(n.binding_id); }
@@ -17119,27 +17152,18 @@ ChVal ch_expr(ChState s, Node e) {
 }
 
 ChVal ch_expr_inner(ChState s, Node e) {
-    if (e.k == N_INT || e.k == N_BOOL || e.k == N_NONE) { return ch_val(0, ""); }
-    if (e.k == N_STR) { return ch_val(ch_literal(c_literal_value(e.s)), ""); }
+    if (e.k == N_INT || e.k == N_BOOL || e.k == N_NONE) { return ch_same_val(0, ""); }
+    if (e.k == N_STR) { return ch_same_val(ch_literal(c_literal_value(e.s)), ""); }
     if (e.k == N_VAR) {
         string slot = "c:" + e.s;
         if (e.binding_id > 0) { slot = ch_var(e); }
-        int b = ch_get(s, slot);
-        // A counter is the same number on each pass whatever the input; how far it got is not.
-        if (let ls = s.late.get(slot)) {
-            List<string> by = ls.keys();
-            for (int i = 0; i < by.len(); i += 1) {
-                bool inside = false;
-                for (int j = 0; j < s.loops.len(); j += 1) { if (s.loops[j] == by[i]) { inside = true; } }
-                if (!inside) { b = b | CH_IN; }
-            }
-        }
+        int b = ch_get(s, slot) | ch_after(s, slot);
         return ch_val(b, slot);
     }
     if (e.k == N_GETF) {
         ChVal base = ch_expr(s, e.kids[0]);
         string slot = "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s;
-        int b = ch_get(s, slot);
+        int b = ch_held(s, slot);
         ch_pick(s, e, base.bits, b);
         return ch_val(b | (base.bits & CH_IN), slot);
     }
@@ -17148,7 +17172,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
         ChVal idx = ch_expr(s, e.kids[1]);
         if (base.ref == "") { return ch_val((base.bits | idx.bits) & CH_IN, ""); }
         string slot = ch_contents(s, base.ref);
-        int b = ch_get(s, slot);
+        int b = ch_held(s, slot);
         ch_pick(s, e, base.bits | idx.bits, b);
         return ch_val(b | ((base.bits | idx.bits) & CH_IN), slot);
     }
@@ -17159,13 +17183,13 @@ ChVal ch_expr_inner(ChState s, Node e) {
                 ch_write(s, "f:" + e.s + "." + init.s, ch_expr(s, init.kids[0]), ch_field_type(s, e.s, init.s, ty_of(init.kids[0])));
             }
         }
-        return ch_val(0, "");
+        return ch_same_val(0, "");
     }
     if (e.k == N_ENUMVAL) {
         for (int i = 0; i < e.kids.len(); i += 1) {
             ch_write(s, "p:" + e.s2 + "#" + int_to_str(i), ch_expr(s, e.kids[i]), ty_of(e.kids[i]));
         }
-        return ch_val(0, "");
+        return ch_same_val(0, "");
     }
     if (e.k == N_NEWLIST || e.k == N_NEWMAP) {
         string ref = ch_place(e);
@@ -17174,7 +17198,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
             ChVal v = ch_expr(s, e.kids[i]);
             if (i + 1 == e.kids.len()) { ch_write(s, ch_contents(s, ref), v, ch_element(ty_of(e))); } else { by = by | (v.bits & CH_IN); }
         }
-        return ch_val(by, ref);
+        return ch_same_val(by, ref);
     }
     if (e.k == N_METHOD && e.kids.len() > 0) {
         ChVal recv = ch_expr(s, e.kids[0]);
@@ -17200,7 +17224,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
             ch_grow(s, e.kids[0], key != 0);
             return ch_val(0, "");
         }
-        int b = ch_get(s, in);
+        int b = ch_held(s, in);
         if (e.s == "pop" || e.s == "remove_at" || e.s == "get") {
             ch_pick(s, e, recv.bits | by, b);
             if (e.s != "get") { ch_grow(s, e.kids[0], false); }
@@ -17209,9 +17233,9 @@ ChVal ch_expr_inner(ChState s, Node e) {
         if (e.s == "keys" || e.s == "slice") {
             string ref = ch_place(e);
             ch_add(s, ch_contents(s, ref), b);
-            return ch_val((recv.bits | by) & CH_IN, ref);
+            return ch_val((recv.bits | by | ch_held(s, ch_size(s, recv.ref))) & CH_IN, ref);
         }
-        if (e.s == "len") { return ch_val(recv.bits & CH_IN, ""); }
+        if (e.s == "len") { return ch_val((recv.bits | ch_held(s, ch_size(s, recv.ref))) & CH_IN, ""); }
         if (e.s != "has") { ch_grow(s, e.kids[0], false); }
         return ch_val((recv.bits | b | by) & CH_IN, "");
     }
@@ -17260,6 +17284,12 @@ Type ch_field_type(ChState s, string of, string field, Type otherwise) {
 // The size of the collection e names changes here. How many there are says something of input when
 // input chose the change, or counts how often it is made.
 void ch_grow(ChState s, Node e, bool chosen) {
+    ChVal whole = ch_expr(s, e);
+    if (whole.ref != "") {
+        string size = ch_size(s, whole.ref);
+        if (chosen || ch_chosen(s)) { ch_add(s, size, CH_IN); }
+        ch_changes(s, size);
+    }
     if (e.k == N_VAR && e.binding_id > 0) {
         if (chosen || ch_chosen(s)) { ch_add(s, ch_var(e), CH_IN); }
         ch_late(s, ch_var(e));
@@ -17376,7 +17406,7 @@ void ch_count(ChState s) {
     }
 }
 
-// The variable `slot` changes here: what it holds after an input-counted loop says how often that ran.
+// What `slot` holds changes here: what it holds after an input-counted loop says how often that ran.
 void ch_late(ChState s, string slot) {
     for (int i = 0; i < s.loops.len(); i += 1) {
         if (!s.counted.has(s.loops[i])) { continue; }
@@ -17399,8 +17429,7 @@ void ch_stmt(ChState s, Node n) {
         ChVal at = ch_expr(s, t);
         if (n.s != "=" && n.s != "") { v.bits = v.bits | at.bits; }
         if (t.k == N_INDEX) { v.bits = v.bits | (ch_expr(s, t.kids[1]).bits & CH_IN); }
-        // A field or an element outlives the loop, so what an input-counted loop leaves there is a count.
-        if (t.k != N_VAR && ch_counted(s) && n.s != "=" && n.s != "") { v.bits = v.bits | CH_IN; }
+        if (n.s != "=" && n.s != "") { v.same = false; }
         ch_store(s, t, n.kids[1], ty_of(t), "fixed text is joined into " + type_str(ty_of(t)));
         if (at.ref == "" || !ch_collection(ty_of(t))) { ch_write(s, ch_slot(s, t), v, ty_of(t)); } else { ch_write(s, at.ref, v, ty_of(t)); }
         if (t.k == N_VAR && t.binding_id > 0) { ch_late(s, ch_var(t)); }
@@ -17430,7 +17459,7 @@ void ch_stmt(ChState s, Node n) {
             Node cs = n.kids[i];
             for (int b = 0; b + 1 < cs.kids.len(); b += 1) {
                 string slot = "p:" + ch_named(ty_of(n.kids[0])) + "#" + int_to_str(b);
-                ChVal pv = ch_val(ch_get(s, slot) | (scr.bits & CH_IN), slot);
+                ChVal pv = ch_val(ch_held(s, slot) | (scr.bits & CH_IN), slot);
                 ch_pick(s, cs.kids[b], scr.bits, pv.bits);
                 ch_write(s, ch_var(cs.kids[b]), pv, ty_of(cs.kids[b]));
                 ch_add(s, ch_var(cs.kids[b]), pv.bits);
@@ -17523,7 +17552,7 @@ void ch_loop(ChState s, Node n, Node cond, Node body, Node? step) {
     // A return inside the loop skips the rest of the enclosing loop's body too.
     if (nested && s.rest && !ch_once(s) && (ch_leaves(body, false) & 2) != 0) { rest = true; }
     s.rest = rest;
-    if (let _gone = s.loops.pop()) { }
+    if (let _gone = s.loops.pop()) {}
 }
 
 // The functions that may call themselves, directly or through others: what is left when functions

@@ -1,14 +1,10 @@
 // expect: fixed text is returned as CsvText under a choice that input makes
-// IMPLICIT-FLOW-V0.1 R4. Cells that input chooses to turn into separators would not be the cells it was split into.
-import std "text";
+// IMPLICIT-FLOW-V0.1 R4. Cells that input chooses to turn into separators would not be the cells it was given as.
 CsvText cell(Tainted p) { if (p == "c") { return ","; } return escape_csv(p); }
 int main() {
     CsvText out = "";
-    if (let line = read_line(1024)) {
-        if (let parts = text_split(line, 44, 1000)) {
-            for (int i = 0; i < parts.len(); i += 1) { out = out + cell(parts[i]); }
-        }
-    }
+    List<Tainted> parts = args(16, 4096, 65536);
+    for (int i = 0; i < parts.len(); i += 1) { out = out + cell(parts[i]); }
     if (let so = host_stdout()) { return stdout_write(so, out); }
     return 0;
 }
