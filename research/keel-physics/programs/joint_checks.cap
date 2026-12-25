@@ -77,10 +77,11 @@ int strays(bool firm){World w=world(480);w.firm=firm;Rigid a=solid_block(si(15,1
     for(int f=-2;f<2;f+=1){int at_=si(2*f+1,80);Rigid b=solid_block(si(15,100),si(1,200),si(1,100),si(1,100));b.put(at_,0,si(95,1000));int k=w.add(b);Joint s=w.hinge(j,k,at_,0,si(95,1000),0,F_ONE,0);s.motor(0,qn(1,5));Rigid l=solid_pill(si(45,1000),si(6,1000),si(4,100));l.put(at_,0,si(135,1000));int m=w.add(l);Joint u=w.hinge(k,m,at_,0,si(95,1000),F_ONE,0,0);u.motor(0,qn(1,2));}
     int off=0;for(int n=0;n<960;n+=1){w.step();off=f_most(off,f_most(f_abs(x.travel()),f_abs(y.travel())));}return f_to(off,1000000);}
 // A kilogram on a metre of rod, held level by a motor of 4 N m, which is too weak: it falls as it should, and at 12 N m it does not.
-int droops(int newton_metres){World w=world(480);w.firm=true;Rigid b=solid_ball(F_ONE,si(1,10));b.put(F_ONE,0,0);int k=w.add(b);Joint j=w.hinge(0,k,0,0,0,0,0,F_ONE);j.motor(0,q_int(newton_metres));w.run(48);return -j.travel();}
+int droops(int newton_metres,bool then_off){World w=world(480);w.firm=true;Rigid b=solid_ball(F_ONE,si(1,10));b.put(F_ONE,0,0);int k=w.add(b);Joint j=w.hinge(0,k,0,0,0,0,0,F_ONE);if(then_off){j.motor(0,q_int(12));w.run(48);w.firm=false;}j.motor(0,q_int(newton_metres));w.run(48);return -j.travel();}
 void firmly(Tester t){int firm=strays(true);int loose=strays(false);t.that(firm<=100,$"a light wrist told to hold a hand of four fingers still: firm motors let it stray {firm} millionths of a radian in two seconds (allowed 100); taken in turn, {loose}");
     // (9.80665 - 4) / (1 + 2/5 x 0.01) for a tenth of a second, half a t squared
-    t.near(f_to_q(droops(4)),qn(580665,20080000),2000,"a firm motor of 4 N m under a load of 9.8: how far it gives way in a tenth of a second, rad");t.that(f_abs(f_to(droops(12),1000000))<=1,"and one of 12 N m holds it");}
+    t.near(f_to_q(droops(4,false)),qn(580665,20080000),2000,"a firm motor of 4 N m under a load of 9.8: how far it gives way in a tenth of a second, rad");t.that(f_abs(f_to(droops(12,false),1000000))<=1,"and one of 12 N m holds it");
+    t.near(f_to_q(droops(4,true)),qn(580665,20080000),2000,"and one that was holding when firm motors were turned off, and is then given only 4 N m, gives way as far, rad");}
 World muddled(){World w=world(240);w.slope(0,si(5,10));int was=0;for(int i=0;i<6;i+=1){Rigid b=solid_block(si(1+i,1),si(1,4),si(5,100),si(8,100));b.put(si(1+2*i,4),si(2,1),0);int k=w.add(b);if(i==0){was=k;continue;}int x=si(i,2);Joint j=w.join(1+i%4,was,k,x,si(2,1),0,0,i%2*F_ONE,F_ONE);if(i%4==1){j.limits(-si(1,2),si(1,2));}if(i%4==2){j.spring(q_int(300),q_int(5),0);}if(i%4==0){j.cone(si(1,2));}was=k;}
     Strut _s=w.strut(1,6,si(1,4),si(2,1),0,si(11,4),si(2,1),0,q_int(50),q_int(2));w.load();return w;}
 int main(){

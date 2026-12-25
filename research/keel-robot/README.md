@@ -32,7 +32,7 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 **Gaps still open.**
 
-- **A knock can still peak above 8 N for an instant.** The hand now stops at the first touch, but these fingertips are rigid. A soft cover would spread the blow. The physics and materials thread has tried one built from a small sprung tip, which brought a similar knock from 9.5 N to 2.3; it is the next change here.
+- **The soft sleeves give to the side only.** Each part of a finger is a bone in a light sleeve on a spring, which gives up to 4 mm to either side, so a knock from the side is spread out. Up and along the bone it does not give, so a fingertip brought straight down on something hard still knocks it with the finger's whole weight; the guard only limits how fast it may be coming down. Nor does the palm give.
 - Fingers that have sunk between the keys can be pushed together by them, though not by an order.
 - Whoever builds the simulated world can still reach the motors through it; on a robot that is the kernel's to prevent.
 - Handing the operator's key to the driving program is still possible.
@@ -54,14 +54,14 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 | The same at 88 and at 176 beats a minute | Refused before moving: the rail would have to change speed at 131 and 266 percent of its limit |
 | Both hands, the left playing the right's part an octave lower | 62 of 62 notes, no others, none more than 4 ms out |
 | Both hands sent through each other at 0.6 m/s, every finger wild | They never touch |
-| A post in the right hand's way | The left hand stops too, in 52 ms and 3 mm. One key starts both |
+| A post in the right hand's way | The left hand stops too, in 64 ms and 3 mm. One key starts both |
 | 9 N, a key out of reach, both hands in one place, the palm, a sideways push | Refused before moving |
 | Stopped by hand at 67 percent of a joint's top speed | Still in 25 ms, after 5 mm, though orders kept coming |
 | Orders stop coming | Stops after 27 ms |
-| A post in the way | Stops 2 ms after the first touch. It pushed with 5.3 N over 8 ms, **but one 2 ms step reached 9.1 N** |
+| A post in the way | Stops 2 ms after the first touch. It pushed with 4.9 N over 8 ms, and 5.6 N in the hardest single step (it was 9.1 before the fingers had soft sleeves) |
 | A kilogram dropped on a finger | Stops |
 | Two seconds or more of wild orders to every joint, twice in the air and twice at the keys | No joint passed 101 percent of its limit or its buffers, and no two fingers touched. |
-| Twelve more starts of wilder orders, restarted after every stop, six in the air and six at the keys | No joint passed 103 percent of its limit. In eleven no two fingers touched. **In one, the keys pushed a finger that was down among them 0.1 mm into the next.** Three of the twelve are kept as a check |
+| Twelve more starts of wilder orders, restarted after every stop, six in the air and six at the keys | No joint passed 103 percent of its limit. In eleven no two fingers touched. **In one, the keys pushed a finger that was down among them 0.1 mm into the next.** These twelve ran before the soft sleeves; three are kept as a check and pass with them, and the one with the keys still does the same |
 | A finger pushed past its range while stopped | The operator can start it again, and it comes back in |
 | The same run twice | The same to the last bit |
 
@@ -73,6 +73,8 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 - **Worse than the hands:** no forearm or arm behind the wrist. The travelling hand holds each key 176 ms of 340, so it does not play legato. The study has no black keys in these bars, and the keyboard here has none.
 
 **The engine.** A wrist carrying a whole hand first shook and swung, because the engine solved each motor in turn with the joints, ten times round, and that never settled. It can now solve motors and joints together (`World.firm`, off unless asked for): the same light wrist strays 36 millionths of a radian in two seconds, where it strayed 0.78 radians before. The physics and materials thread owns the engine and has been told. Fingers driven into each other once made the physics engine stop with an overflow. The guard no longer lets an order do that, and the physics and materials thread sent a fix, which is in this pull request (`keel-physics`: `body`, `joint`, `solve`).
+
+**Soft sleeves.** The post meets the little finger along its whole side, not at the tip, so a tip sprung end-on, as first planned, would not have helped. Each sleeve weighs 8 g and stands on 3,500 N/m. The sleeves sway by themselves as a finger speeds up, which the joints do not show, so the guard now keeps fingers 0.8 mm apart where it kept 0.2, and the checks measure between the sleeves themselves. In eight fresh random starts none touched; the least room was 0.1 mm.
 
 **What twelve more random starts found.** The checks had all passed, and still three things were wrong. A finger carried by the wrist met the side of a key at 239 percent of its speed limit, because the guard looked only at what the finger itself was doing. Two fingers met because the guard judged by the way each was moving at that moment, and a quick finger soon moves another way; it now follows the whole way each would take to a standstill, and sends no speeds from which two fingers would meet. And after a motor had once given all it had, the new solver took it in turn again for one step in two, so that a finger told to stay still shivered.
 
