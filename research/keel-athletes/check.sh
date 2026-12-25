@@ -31,7 +31,7 @@ make_ people $PHOTO "$N/programs/people.cap"
 make_ play $PHOTO "$N/programs/play.cap"
 make_ match $PHOTO "$N/programs/match.cap"
 make_ figure $MATCH_ "$N/football/match/figure.cap"
-make_ mover $MATCH_ $CROWD_ONLY "$N/football/match/mover.cap"
+make_ mover $MOVER_ "$N/football/match/mover.cap"
 make_ write_fan $PHOTO $CROWD "$N/crowd/programs/write.cap"
 make_ look_fan $PHOTO $CROWD "$N/crowd/programs/look.cap"
 make_ crowd_checks $PHOTO $CROWD "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
