@@ -7,3 +7,5 @@
   sails and spars at their published lengths. Duyfken, Endeavour and Lady Nelson have spars from published tables where these were found.
 - Research prototype: Søren Larsen (brigantine, Sydney) and Leeuwin II (barquentine, Fremantle) join the tall ships, seven in all, drawn from their
   published figures and sailing live. Their spars, deck layouts and colours are by eye until photographs can be compared.
+- Research prototype: nine more ships based in Australia join the tall ships, sixteen in all: One and All, Windeward Bound, Young Endeavour, Southern Swan,
+  Julie Burgess, Rhona H, Yukon, Derwent Hunter and South Passage. Lengths follow published figures; spars, decks and colours are by eye.

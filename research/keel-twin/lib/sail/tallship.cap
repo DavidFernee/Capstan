@@ -79,7 +79,8 @@ export P3 slung(Stick m,int yard_,int half){int ahead=m.r;if(!m.pole&&yard_>m.ho
 export P3 lateen_at(Stick m,int x,int y,int lee){return p3(x,y,lee*(m.r+130+(x-mast_top(m,y).x)*160/1000));}
 // The stay that holds a lower mast forward: to the bowsprit, the stem, or the foot of the mast ahead.
 export P3 stay_head(Tallship q,int k){return mast_top(q.masts[k],q.masts[k].hounds+100);}
-export P3 stay_foot(Tallship q,Hull h,int k){if(k>0){Stick f=q.masts[k-1];return p_add(mast_top(f,m_min(2600,f.hounds/3)),f.r+40,0,0);}if(q.bowsprit==0){return p3(h.bow+100,rail_y(h,0),0);}int far=55;if(wired(q)){far=25;}P3 p=sprit_at(q,h,q.bowsprit*far/100);p.z=0;return p;}
+// In a ship rigged in wire, behind a mast that carries a gaff sail, it runs from masthead to masthead instead, clear of that sail.
+export P3 stay_foot(Tallship q,Hull h,int k){if(k>0){Stick f=q.masts[k-1];if(wired(q)){for(int i=0;i<q.sails.len();i+=1){match(q.sails[i]){case Gaff(m,_t,_g,_r,_f,_b){if(m==k-1){return p_add(mast_top(f,f.hounds+100),f.r,0,0);}}else{}}}}return p_add(mast_top(f,m_min(2600,f.hounds/3)),f.r+40,0,0);}if(q.bowsprit==0){return p3(h.bow+100,rail_y(h,0),0);}int far=55;if(wired(q)){far=25;}P3 p=sprit_at(q,h,q.bowsprit*far/100);p.z=0;return p;}
 // A staysail whose head is near the lower stay is hanked to it.
 export bool on_stay(Tallship q,int k,int top){return m_abs(top-q.masts[k].hounds)<=1000;}
 // Rigged as ships were from about 1860, in wire: a stay for every staysail, more backstays, and tops without a rail.

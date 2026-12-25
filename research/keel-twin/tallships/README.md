@@ -11,6 +11,15 @@ Replicas, and restored ships, drawn, weighed and sailed from their published fig
 | James Craig, 1874 | Sydney | 54.7 m, 9.54 m, 3.7 m, 1,500 t loaded | 229 t of iron and timber | 9.1 kn |
 | Søren Larsen, 1949 | Sydney | 32 m on deck, 7.8 m, 3.4 m, 290 t | 76 t | 8.8 kn |
 | Leeuwin II, 1986 | Fremantle | 40 m on deck, 9 m, 3.4 m, 344 t | 82 t of steel and timber | 9.3 kn |
+| One and All, 1985 | Port Adelaide | 42.68 m, 8.20 m, 2.85 m, 207 t | 59 t | 8.9 kn |
+| Windeward Bound, 1996 | Hobart | 33.0 m, 7.3 m, 3.25 m, 120 t | 27 t | 8.7 kn |
+| Young Endeavour, 1987 | Sydney | 44 m, 7.8 m, 4.0 m, 239 t | 51 t of steel and timber | 8.4 kn |
+| Southern Swan, 1922 | Sydney | 39.6 m, 6.7 m, 3.0 m, none (205 t supposed) | 46 t | 8.4 kn |
+| Julie Burgess, 1936 | Devonport | 19.51 m, 5.06 m, 2.44 m, none (66 t supposed) | 17 t | 7.0 kn |
+| Rhona H, 1942 | Hobart | 15.85 m, 4.42 m, 2.21 m, none (42 t supposed) | 10 t | 6.6 kn |
+| Yukon, 1930 | Franklin | 19.1 m, 4.72 m, 2.29 m, 58 t | 13 t | 6.1 kn |
+| Derwent Hunter, 1946 | Airlie Beach | 27.4 m, 5.63 m, 2.70 m, none (90 t supposed) | 20 t | 7.7 kn |
+| South Passage, 1993 | Brisbane | 29.98 m, none, none (5.4 m and 2.15 m supposed), about 60 t light | 16 t of aluminium and timber | 8.2 kn |
 
 `check.sh` builds the programs and checks them. `build/tallship_photo 0` prints everything known of the first ship: what is printed and by whom, what is
 supposed and why, and what is missing. `build/tallship_photo 0 1` draws her from view 1 in about a minute, most of it the crew (view 11 leaves them ashore and is much quicker); a sample count and strip numbers after that make
@@ -54,7 +63,7 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
   that: 268 m2 as laid out. Look for a kit's instructions before guessing a spar.
 - **Endeavour** needed masts in three pieces. Her main and fore courses are held to their printed areas, within 5%, and her lower masts to the Woolwich dockyard figures.
 - **Lady Nelson** and **Notorious** needed no new parts. The three ships after Duyfken took about five minutes together, reading included.
-- **Fitting them out** (guns, boats, deck gear, blocks, crew) was done once, for all four; the next ship only lists what she has.
+- **Fitting them out** (guns, boats, deck gear, blocks, crew) was done once, for the first four; the next ship only lists what she has.
 - A deck was planked only 3.2 m either side of the middle, so Endeavour's showed black at the edges. Look at the widest ship as well as the first.
 - **Sailing them** showed what still pictures had hidden: most yards went through a mast or a shroud, and lateen yards hung on one side whatever the wind. Run `tallship_clips` on a new ship before looking at her.
 - **James Craig** is no replica but the ship herself, and the best documented: every yard, both lower masts, plates, frames and sail area are printed.
@@ -62,7 +71,7 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
   cut to what is usual they make 1,189 against 1,100 printed. With 21 sails, working out the trim afresh for every rope took minutes, so it is now kept.
 - **Søren Larsen** and **Leeuwin II** were one new file each. Wire rigging is now told from the rope a ship is given: a ship in wire gets a stay for every staysail and more
   backstays, iron or not. Søren Larsen brought one new fitting, a boom gallows.
-- A deck laid further forward than the stem reaches at that height hangs in the air as a dark slab. The check on the keel's depth catches it.
+- A deck laid further forward than a hollow stem reaches at that height used to hang there as a dark slab. The check on the keel's depth found it; the deck now ends where the hull does.
 - Whoever makes a line fast stands about 700 mm in from the rail; closer than that, a coil or a pin goes into them. Boat beams reach right across the deck.
 - The weight check found a real mistake: some timbers have a soaked weight on record and some only a dry one, and mixing them made Huon pine heavier than oak.
   All are now taken dry.
@@ -76,6 +85,9 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
   [photo caption](https://southernwoodenboatsailing.com/news/duyfken-the-little-dove) has Duyfken at 8 knots, with no wind given.
 - **James Craig's weight afloat today is worked out, not printed.** The 1,500 t is loaded, at a deeper draught; 920 t at 3.7 m follows from her shape.
 - **Søren Larsen's and Leeuwin II's spars, decks and colours are by eye.** Their lengths, weights, sail areas and mast heights are printed, and so are the names of Søren Larsen's twelve sails.
+- **The nine from One and All to South Passage are the least documented.** Lengths, and sail areas for all but Julie Burgess and Rhona H, are printed. Spars, decks, colours and most plank
+  sizes are by eye from the type, and `build/tallship_photo` lists each guess. The register prints 38.6 t for Julie Burgess and 27 t for Rhona H without saying of what; both are too little for their size.
+  South Passage's beam and draught were not found, and her plates and frames were chosen heavy enough to carry her printed light weight sensibly.
 - **No photograph has been compared.** Wikimedia Commons has many of these ships, but refused the downloads.
 - **Colours are only partly sourced.** Duyfken's follow the painting guide of a kit of the replica. Notorious is finished in oil and tar, as printed. Endeavour's varnish,
   blue and gold follow a [kit of the original ship](https://www.astramodel.cz/manualy/K/kr-800774_endeavour_man.pdf); her bottom and red inside, and all of Lady Nelson's, are from memory.
@@ -89,6 +101,7 @@ Sources: [Duyfken](https://sea.museum/duyfken), [Endeavour](https://sea.museum/w
 [James Craig](https://shfmember.org.au/explore-the-fleet/our-operational-vessels/james-craig-1874-tall-ship/specifications/) and her
 [engineering heritage nomination](https://portal.engineersaustralia.org.au/system/files/engineering-heritage-australia/nomination-title/HRP.James%20Craig.Nomination.2%20Nov%202015.pdf),
 [Søren Larsen](https://sorenlarsen.co.nz/specifications.html), [Leeuwin II](https://sailleeuwin.com/?p=180) and her [register entry](https://www.amsa.gov.au/vessels-operators/ship-registration/list-registered-ships/leeuwin-ii),
+the later nine from the pages each ship's own file names, among them the [Australian Register of Historic Vessels](https://arhv.sea.museum),
 [Lady Nelson](https://ladynelson.org.au/ship/todays-lady-nelson), [Notorious](https://www.tradeaboat.com.au/news-reviews/5273-notorious-replica-of-a-15th-century-caravel).
 Lady Nelson's length with her bowsprit: tallship-fan.de.
 Fittings and spars: [Duyfken kit guide](https://www.modelerscentral.com/wp-content/uploads/2021/04/Duyfken-Instructions-V1.2.pdf),

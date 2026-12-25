@@ -4,7 +4,11 @@ import json, sys
 ABOUT = (("duyfken", "Duyfken", "1999, after a Dutch ship of 1606"), ("endeavour", "Endeavour", "1993, after Cook's ship of 1768"),
          ("lady-nelson", "Lady Nelson", "1988, after a colonial brig of 1800"), ("notorious", "Notorious", "2011, a caravel of about 1500"),
          ("james-craig", "James Craig", "1874, an iron barque, restored"),
-         ("soren-larsen", "Søren Larsen", "1949, a Danish trader, now a brigantine"), ("leeuwin", "Leeuwin II", "1986, a steel barquentine"))
+         ("soren-larsen", "Søren Larsen", "1949, a Danish trader, now a brigantine"), ("leeuwin", "Leeuwin II", "1986, a steel barquentine"),
+         ("one-and-all", "One and All", "1985, a brigantine of South Australia"), ("windeward-bound", "Windeward Bound", "1996, a brigantine of old Hobart timber"),
+         ("young-endeavour", "Young Endeavour", "1987, a steel brigantine"), ("southern-swan", "Southern Swan", "1922, a Danish barquentine"), ("julie-burgess", "Julie Burgess", "1936, a Tasmanian fishing ketch"),
+         ("rhona-h", "Rhona H", "1942, a Bass Strait trading ketch"), ("yukon", "Yukon", "1930, a Danish fishing ketch"),
+         ("derwent-hunter", "Derwent Hunter", "1946, a Tasmanian schooner"), ("south-passage", "South Passage", "1993, an aluminium schooner"))
 HEAD, STEPS, HELM, HAUL = 8, 25, 1, 2
 ships = []
 for (key, name, about), line in zip(ABOUT, sys.stdin, strict=True):
