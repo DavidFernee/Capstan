@@ -3,7 +3,7 @@
 // The clothes are worked out every hundredth of a second, whatever is drawn. Everything is done in the person's own place and then set down
 // where the boarding has them, so that nothing is lost to the size of the ground.
 const int FASTEST=9000;                          // mm/s
-export opaque struct Dressed { Boarding b;Outfit o;Weather w;int now_;int laid;
+export opaque struct Dressed { Boarding b;Outfit o;Weather w;int now_;int laid;int over_rgb;int camo;
     Outfit outfit(){return self.o;}
     int laid_back(){return self.laid;}                // how many times a point had to be
     // Joints are smoothed over eight hundredths of a second by the wearer, so they are asked for four ahead.
@@ -19,12 +19,19 @@ export opaque struct Dressed { Boarding b;Outfit o;Weather w;int now_;int laid;
         self.upto(t);Posed q=self.b.at_time(t);P3 under=under_hips(q.j);P3 e=p_sub(self.b.local_(eye,q.turned),under);List<Outfit> l=new List<Outfit>();l.push(self.o);Mesh_ m=seen_mesh(stage_of(l),fine(),look(e,p3(0,1000,0),420,520,700));
         Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(1<<28,1<<28,1<<28),hi:p3(-(1<<28),-(1<<28),-(1<<28))};
         int c=m_cos(q.turned&4095);int n=m_sin(q.turned&4095);
+        self.shafts_(m,q.j);self.lined_(m);
         for(int i=0;i<m.corner.len();i+=7){P3 p=q.out_(p3(m.corner[i]+under.x,m.corner[i+1]+under.y,m.corner[i+2]+under.z));s.pos.push(p.x);s.pos.push(p.y);s.pos.push(p.z);s.lo=p3(m_min(s.lo.x,p.x),m_min(s.lo.y,p.y),m_min(s.lo.z,p.z));s.hi=p3(m_max(s.hi.x,p.x),m_max(s.hi.y,p.y),m_max(s.hi.z,p.z));
             int nx=m.corner[i+3];int nz=m.corner[i+5];s.nor.push((nx*c-nz*n)/16384);s.nor.push(m.corner[i+4]);s.nor.push((nx*n+nz*c)/16384);
             int k=m.corner[i+6];int mat=CLOTH;int what=k>>24;if(what==1){mat=SKIN;}if(what==2){mat=PAINT;}if(what==3){mat=HAIR;}s.col.push((mat<<24)|((k&255)<<16)|(k&0xFF00)|((k>>16)&255));s.tex.push(0);}
         // A triangle whose corners fell on one line in whole millimetres is nothing.
         for(int i=0;i<m.tri.len();i+=3){P3 a=at_corner(s,m.tri[i]);P3 z=p_cross(p_sub(at_corner(s,m.tri[i+1]),a),p_sub(at_corner(s,m.tri[i+2]),a));if(z.x==0&&z.y==0&&z.z==0){continue;}for(int e2=0;e2<3;e2+=1){s.tri.push(m.tri[i+e2]);}}
         return s;}
+    // A boot is one piece with the foot in the cloth library, shaft and all. Here the shaft goes with the shin, and what is between bends.
+    void shafts_(Mesh_ m,List<int> j){List<int> b=bone_matrices(j,0);Wearer w=self.o.wearer_();for(int side=0;side<2;side+=1){int f=9+side*4;int o=(9+side*3)*12;P3 a=p3(w.joint(f+2).x/256,w.joint(f+2).y/256,w.joint(f+2).z/256);P3 kn=p3(w.joint(f+1).x/256,w.joint(f+1).y/256,w.joint(f+1).z/256);P3 up=p_unit(p3(b[o+1],b[o+5],b[o+9]));P3 shin=p_unit(p_sub(kn,a));
+        for(int i=0;i<m.corner.len();i+=7){if((m.corner[i+6]>>24)!=2){continue;}P3 v=p3(m.corner[i]-a.x,m.corner[i+1]-a.y,m.corner[i+2]-a.z);if(m_len(v)>300){continue;}int high=(v.x*up.x+v.y*up.y+v.z*up.z)/16384;if(high<=0){continue;}int by=m_min(high*1024/70,1024);P3 way=p_unit(p3(up.x+(shin.x-up.x)*by/1024,up.y+(shin.y-up.y)*by/1024,up.z+(shin.z-up.z)*by/1024));
+            P3 r=turned_as(up,way,v);P3 n=turned_as(up,way,p3(m.corner[i+3],m.corner[i+4],m.corner[i+5]));m.corner[i]=a.x+r.x;m.corner[i+1]=a.y+r.y;m.corner[i+2]=a.z+r.z;m.corner[i+3]=n.x;m.corner[i+4]=n.y;m.corner[i+5]=n.z;}}}
+    // The layer under everything, where a fold lets it be seen, takes the colour of what is over it.
+    void lined_(Mesh_ m){for(int i=0;i<m.corner.len();i+=7){int c=m.corner[i+6];if((c>>24)!=0||m_abs(((c>>16)&255)-(LINING>>16))>2||m_abs(((c>>8)&255)-((LINING>>8)&255))>2||m_abs((c&255)-(LINING&255))>2){continue;}int rgb=self.over_rgb;if(self.camo>0){rgb=camo_at(self.camo,m.corner[i]*16+m.corner[i+2]*8,m.corner[i+1]*16);}m.corner[i+6]=rgb;}}
 }
 P3 under_hips(List<int> j){return p3(j[0],j[1]-930,j[2]);}
 P3 at_corner(Scene s,int i){return p3(s.pos[i*3],s.pos[i*3+1],s.pos[i*3+2]);}
@@ -33,5 +40,5 @@ export Dressed dressed_for(Boarding b,Order o,Weather w,bool one_piece){int h=b.
     // A knee brought up to the chest presses thigh and trunk on the same cloth, each its own way: trousers go with the body to the middle of the thigh.
     // Each leg of them answers to its own leg only.
     // one_piece: a flying suit, whose top and legs are one, is close about the hips and knees.
-    Outfit worn=in_uniform(b.who,o);worn.wearer_().on().floor_=-20000;List<Piece> l=worn.worn();int share=32;if(one_piece){share=66;}for(int k=0;k<l.len();k+=1){if(one_piece&&l[k].name=="body"){Cloth c=l[k].cloth;for(int i=c.cols_()*c.rows_()/2;i<c.cols_()*c.rows_();i+=1){c.hold(i);}}if(l[k].name=="leg"){int z=0;for(int i=0;i<l[k].at_.len();i+=1){z+=l[k].at_[i].p.z;}int side=0;if(z<0){side=ARM_AND_LEG;}l[k].cloth.only_on(side+AN_ARM,side+ARM_AND_LEG-1);int cols=l[k].cloth.cols_();for(int i=0;i<cols*l[k].cloth.rows_()*share/100;i+=1){l[k].cloth.hold(i);}}}return new Dressed{b:b,o:worn,w:w,now_:-1,laid:0};       // the cloth library's flat floor is put out of reach: this ground is not flat, and hems are clear of it}
+    Outfit worn=in_uniform(b.who,o);Fabric legs=o.on_[0].of;for(int i=0;i<o.on_.len();i+=1){if(o.on_[i].cut==AS_TROUSERS){legs=o.on_[i].of;}}worn.wearer_().on().floor_=-20000;List<Piece> l=worn.worn();int share=32;if(one_piece){share=66;}for(int k=0;k<l.len();k+=1){if(one_piece&&l[k].name=="body"){Cloth c=l[k].cloth;for(int i=c.cols_()*c.rows_()/2;i<c.cols_()*c.rows_();i+=1){c.hold(i);}}if(l[k].name=="leg"){int z=0;for(int i=0;i<l[k].at_.len();i+=1){z+=l[k].at_[i].p.z;}int side=0;if(z<0){side=ARM_AND_LEG;}l[k].cloth.only_on(side+AN_ARM,side+ARM_AND_LEG-1);int cols=l[k].cloth.cols_();for(int i=0;i<cols*l[k].cloth.rows_()*share/100;i+=1){l[k].cloth.hold(i);}}}return new Dressed{b:b,o:worn,w:w,now_:-1,laid:0,over_rgb:legs.rgb,camo:legs.camo};       // the cloth library's flat floor is put out of reach: this ground is not flat, and hems are clear of it}
 }
