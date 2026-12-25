@@ -13,10 +13,13 @@ const HEAD = `#version 300 es
 precision highp float; uniform vec3 sun; uniform float clock; uniform float dusk; uniform float eve; uniform vec4 fires[2];`;
 const VS = HEAD + `
 layout(location=0) in vec3 pos; layout(location=1) in vec2 way; layout(location=2) in vec3 rgb; layout(location=3) in float mat; layout(location=4) in vec4 at; layout(location=5) in vec4 how;
-uniform mat4 view, light; uniform float unit; out vec3 p,n,c; flat out float m,coat; out vec4 lp; out vec3 q;
+uniform mat4 view, light; uniform float unit,bends; out vec3 p,n,c; flat out float m,coat,wet; out vec4 lp; out vec3 q;
+void about(inout vec2 v,inout vec2 w,vec2 o,float a){ float s=sin(a),k=cos(a); v-=o; v=vec2(v.x*k-v.y*s,v.x*s+v.y*k)+o; w=vec2(w.x*k-w.y*s,w.x*s+w.y*k); }
 void main(){ vec3 v=pos*unit; vec3 w=vec3(way.x,1.-abs(way.x)-abs(way.y),way.y); if(w.y<0.) w.xz=(1.-abs(w.zx))*vec2(w.x<0.?-1.:1.,w.z<0.?-1.:1.); w=normalize(w); q=v;
- float a=how.x,b=how.y; float s=sin(a),k=cos(a); v.xy=vec2(v.x*k+v.y*s,-v.x*s+v.y*k); w.xy=vec2(w.x*k+w.y*s,-w.x*s+w.y*k); s=sin(b);k=cos(b); v.yz=vec2(v.y*k-v.z*s,v.y*s+v.z*k); w.yz=vec2(w.y*k-w.z*s,w.y*s+w.z*k);
- s=sin(at.w);k=cos(at.w); v.xz=vec2(v.x*k+v.z*s,v.z*k-v.x*s); w.xz=vec2(w.x*k+w.z*s,w.z*k-w.x*s); p=v+at.xyz; n=w; c=rgb; m=mat; coat=how.z; lp=light*vec4(p,1.); gl_Position=view*vec4(p,1.); }`;
+ // With a horse's coat come how wet he is, how far his neck is bent from the pose he was baked in, and his tail swung (herd.cap).
+ float a=how.x,b=how.y,z=how.z; coat=mod(z,64.); z=floor(z/64.); wet=mod(z,8.)/7.; z=floor(z/8.); float low=mod(z,128.); if(low>63.5) low-=128.; float tail=floor(z/128.); if(tail>127.5) tail-=256.;
+ if(bends>.5){ float g=smoothstep(0.,.12,-v.x-.66-.38*max(.9-v.y,0.))*smoothstep(.06,.46,length(v.xy-vec2(-.72,1.34))); about(v.xy,w.xy,vec2(-.72,1.34),low*.015708*g); about(v.xz,w.xz,vec2(-.72,0.),-a*g); a=0.; if(mat>47.5&&v.x>.6){ float d=clamp((1.36-v.y)*1.1,0.,1.); v.z+=tail*.0075*d*d; v.x-=abs(tail)*.0016*d; } } float s=sin(a),k=cos(a); v.xy=vec2(v.x*k+v.y*s,-v.x*s+v.y*k); w.xy=vec2(w.x*k+w.y*s,-w.x*s+w.y*k); s=sin(b);k=cos(b); v.yz=vec2(v.y*k-v.z*s,v.y*s+v.z*k); w.yz=vec2(w.y*k-w.z*s,w.y*s+w.z*k);
+ s=sin(at.w);k=cos(at.w); v.xz=vec2(v.x*k+v.z*s,v.z*k-v.x*s); w.xz=vec2(w.x*k+w.z*s,w.z*k-w.x*s); p=v+at.xyz; n=w; c=rgb; m=mat; lp=light*vec4(p,1.); gl_Position=view*vec4(p,1.); }`;
 const LIT = `
 uniform highp sampler2DShadow dark; uniform float shadowed;
 // After sundown: a fire in the street and a lamp in the room. They throw no shadows.
@@ -25,13 +28,15 @@ float lit(vec4 l,float slope){ vec3 s=l.xyz*.5+.5; if(shadowed<.5||s.x<.01||s.y<
 vec3 shine(vec3 a,vec3 n,float l){ float d=max(dot(n,sun),0.)*l; vec3 sky=mix(vec3(.30,.24,.17),vec3(.42,.44,.46),n.y*.5+.5); if(eve>1.5) return a*(vec3(.52,.58,.68)*d+mix(vec3(.060,.058,.055),vec3(.085,.100,.135),n.y*.5+.5)); if(eve>.5) return a*(vec3(.16,.19,.27)*d+mix(vec3(.10,.085,.07),vec3(.12,.14,.19),n.y*.5+.5)); return a*(vec3(2.5,2.0,1.42)*d*(sun.y<.2?1.35:1.)+sky*(sun.y<.2?1.12:.85)); }
 uniform float clear; vec3 far(vec3 c,vec3 p){ float d=length(p); return mix(air(normalize(vec3(p.x,max(p.y,0.),p.z)+vec3(0.,.001,0.))),c,exp(-d*(clear>.5?.00006:.00033+dusk*.0002+min(eve,1.)*.006-step(1.5,eve)*.0035))); }`;
 const FS = HEAD + GRADE + LIT + `
-in vec3 p,n,c,q; flat in float m,coat; in vec4 lp; out vec4 o; uniform float linear_;
+in vec3 p,n,c,q; flat in float m,coat,wet; in vec4 lp; out vec4 o; uniform float linear_;
 const vec3 body[8]=vec3[8](vec3(63,41,29),vec3(50,32,21),vec3(94,58,37),vec3(124,122,119),vec3(110,85,57),vec3(72,41,24),vec3(23,19,15),vec3(90,53,32));
 const vec3 pts[8]=vec3[8](vec3(17,13,11),vec3(14,11,10),vec3(79,48,32),vec3(63,61,60),vec3(23,18,14),vec3(15,12,11),vec3(11,10,9),vec3(78,46,29));
 const vec3 mane[8]=vec3[8](vec3(15,12,11),vec3(13,11,10),vec3(110,74,51),vec3(156,153,147),vec3(18,15,13),vec3(15,12,11),vec3(12,10,9),vec3(165,140,104));
 void main(){ vec3 a=c; bool horse=m>44.5&&m<48.5; float ct=coat; bool self=ct>31.5; if(!self&&ct>15.5){ ct-=16.; if(!horse) discard; }
  if(horse&&self) a=c*1.25; else if(horse){ int k=int(ct+.5); float l=dot(c*255.,vec3(.3333)); if(m<45.5) a=(l<44.3?mix(pts[k],body[k],smoothstep(13.,44.,l)):body[k]*mix(1.,min(l/44.3,2.2),.8))/255.; else if(m>47.5) a=mane[k]*clamp(l/12.6,.6,1.7)/255.; a*=1.25; }
- else if(linear_<.5) a=c*c; else a=c*.82;
+ // Sweat, dark at the neck, the girth and the flank first and then all over, and lather where the reins lie.
+ if(horse&&wet>.05){ float x=q.x,y=q.y,s=max(max(smoothstep(.45,0.,abs(x+.72))*.9,smoothstep(.34,0.,abs(x+.3))*smoothstep(1.35,1.,y)),smoothstep(.3,0.,abs(x-.35))*.8); float d=clamp(wet*1.7+s-1.,0.,1.)*smoothstep(.45,.8,y); a*=mix(1.,.3,d); if(wet>.8){ float r=.5+.5*sin(x*61.+sin(y*47.)*2.)*sin(y*73.+q.z*39.); a=mix(a,vec3(.50,.47,.40),smoothstep(.35,.75,r)*smoothstep(.07,.0,abs(x+.92+(y-1.42)*.9))*smoothstep(1.1,1.25,y)*smoothstep(.8,1.,wet)*.8); } }
+ if(!horse) a=linear_<.5?c*c:c*.82;
  vec3 w=normalize(n); if(!horse&&dot(w,p)>.12*length(p)) w=-w; float g=fract(sin(dot(floor(q*90.),vec3(12.9,78.2,37.7)))*43758.5); a*=.97+.06*g;
  float l=lit(lp,max(dot(w,sun),0.)); vec3 e=shine(a,w,l); if(eve>.5){ e+=warm(a,w,p); if(m>62.5) e=c*c*vec3(3.4,3.,2.4); } if(horse){ vec3 h=normalize(sun-normalize(p)); e+=vec3(1.,.8,.55)*pow(max(dot(w,h),0.),26.)*.16*l; }
  float foot=clamp(.55+p.y*0.+q.y*.5,.6,1.); if(horse) e*=mix(foot,1.,.35); o=vec4(grade(far(e,p),gl_FragCoord.xy),1.); }`;
@@ -79,7 +84,7 @@ async function take(pack) {
     [[0, 3, gl.SHORT, false, 0], [1, 2, gl.BYTE, true, 6], [2, 3, gl.UNSIGNED_BYTE, true, 8], [3, 1, gl.UNSIGNED_BYTE, false, 11]].forEach(([i, n, t, u, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, t, u, 12, o); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.subarray(nv * 12, nv * 12 + nt * 6), gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, at); for (const i of [4, 5]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 4) * 16); gl.vertexAttribDivisor(i, 1); }
-    models[name] = { vao, at, n: nt * 3, unit: unit * MM, linear: /^(house|town|run|aim|rider|charge|my |trooper|farrier|sentry|major|cairo|crowd|picket|gang|hurt|keeper|porter|woman|lead|school|well|trough|flag|things|iron|lantern|medic|abed|residence|household|mate|maxim|krupp|thirteen|limber|advance|down|bags|server|layer|loader|mg|their|surrender)/.test(name) ? 0 : 1, all: [] };
+    models[name] = { vao, at, n: nt * 3, unit: unit * MM, bends: /^own /.test(name) ? 2 : /^(herd|loose|of the twelve)/.test(name) ? 2 : 0, linear: /^(house|town|run|aim|rider|charge|my |trooper|farrier|sentry|major|cairo|crowd|picket|gang|hurt|keeper|porter|woman|lead|school|well|trough|flag|things|iron|lantern|medic|abed|residence|household|mate|maxim|krupp|thirteen|limber|advance|down|bags|server|layer|loader|mg|their|surrender)/.test(name) ? 0 : 1, all: [] };
   }
   gl.bindVertexArray(null);
 }
@@ -109,7 +114,7 @@ function lay() {
 const chance = (a, b) => { let h = Math.imul(a, 374761393) + Math.imul(b, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 function gather(eye, ahead) {
   for (const k in models) models[k].all.length = 0;
-  const mem = new Int32Array(E.memory.buffer, E.f_scene(), 8192), n = mem[0];
+  const mem = new Int32Array(E.memory.buffer, E.f_scene(), 16384), n = mem[0];
   for (let i = 0; i < n; i++) { const o = 1 + i * 8, m = models[names[mem[o]] ??= say(12, mem[o])]; if (m) m.all.push(mem[o + 1] * MM - eye[0], mem[o + 2] * MM - eye[1], mem[o + 3] * MM - eye[2], mem[o + 4] * TURN, mem[o + 5] * TURN, mem[o + 6] * TURN, mem[o + 7], i === n - 1 || i === n - 2 ? 1 : 0); }
   const eve = E.f_get(0) === 4; if ((E.f_get(15) && E.f_get(0) === 1 || eve) && lots) for (let i = 0; i + 3 < lots.length; i += 4) {
     const kind = lots[i]; if (kind === 12 || eve && (kind === 14 || kind === 11)) continue; const x = lots[i + 1] * MM - eye[0], z = lots[i + 2] * MM - eye[2], d = Math.hypot(x, z); if (x * ahead[0] + z * ahead[2] < -60) continue;
@@ -123,7 +128,7 @@ function gather(eye, ahead) {
   }
 }
 function draw(p, shadow) {
-  for (const k in models) { const m = models[k]; if (!m.all.length || (shadow && / far$|canal|scrub/.test(k))) continue; gl.bindVertexArray(m.vao); gl.uniform1f(p.u.unit, m.unit); if (p.u.linear_) gl.uniform1f(p.u.linear_, m.linear); gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0, m.all.length / 8); }
+  for (const k in models) { const m = models[k]; if (!m.all.length || (shadow && / far$|canal|scrub/.test(k))) continue; gl.bindVertexArray(m.vao); gl.uniform1f(p.u.unit, m.unit); if (p.u.bends) gl.uniform1f(p.u.bends, m.bends); if (p.u.linear_) gl.uniform1f(p.u.linear_, m.linear); gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0, m.all.length / 8); }
 }
 let shadowMap, shadowBox;
 function picture() {

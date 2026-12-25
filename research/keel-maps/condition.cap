@@ -27,7 +27,7 @@ export const int FIT = 8; export const int FIT_AT = 11;      // how many are kep
 const int HALTED_ = 16; const int TOLD_ = 17;                // 8 to 15 hold what is left over from each sum
 // His stores. dry: ml short of water; heat: thousandths of a degree; wet and lather, thousandths; tired and fear, thousandths; the rest is what is left over.
 export const int DRY = 20; export const int HEAT = 21; const int WET = 22; const int LATHER = 23; const int TIRED = 24; const int FEAR = 25; const int CLOCK_ = 26; const int DRUNK = 27; const int QUENCHED = 28; const int BLOOD = 29; const int SWEAT_ = 30; const int DAMP = 31;
-export const int STORES = 32; const int MASS = 500; const int LOAD = 130; const int BELLYFUL = 22000;
+export const int STORES = 40; const int MASS = 500; const int LOAD = 130; const int BELLYFUL = 22000;
 
 export void fit_fresh(Ride r) { List<int> l = numbers("900 900 950 600 900 1000 900 600"); for (int i = 0; i < STORES; i += 1) { r.fit[i] = 0; } for (int i = 0; i < FIT; i += 1) { r.fit[i] = l[i]; } stores_(r); }
 // What is kept between rides is how full the gauges are; his stores are made again from them.
@@ -50,7 +50,7 @@ void by_the_minute(Ride r, int i, int n) { int s = r.fit[8 + i] + n * STEP_MS; i
 int short_of(int have, int enough) { return int_max(0, enough - have); }
 
 // ---- what it does ----
-int thirst_(Ride r) { return hold(r.fit[DRY] / 45, 0, 1000); }
+export int thirst_(Ride r) { return hold(r.fit[DRY] / 45, 0, 1000); }
 int weary_(Ride r) { return r.fit[TIRED] / 1000; }
 // How much he is suffering, from any cause.
 export int distress(Ride r) { int hot = hold((r.fit[HEAT] - 39800) * 10 / 22, 0, 1000); return hold(int_max(int_max(int_max(hot, r.fit[FEAR]), (weary_(r) - 600) * 2), (thirst_(r) - 500) * 18 / 10), 0, 1000); }
@@ -80,7 +80,7 @@ void life_second(Ride r, int mms, int air, int sun) {
 
 // ---- step by step ----
 // 1 he is standing at water, 2 at feed, 3 both. After dark at Beersheba he is left at the trough, and has grain later.
-int at_plenty(Ride r) {
+export int at_plenty(Ride r) {
     if (r.mode == 4) { if (r.act >= 5) { return 3; } if (r.act >= 1) { return 1; } return 0; }
     if (r.speed >= 200) { return 0; }
     if (r.mode == 2) { int who = near_of(r); if (who == WHO_WATER) { return 1; } if (who == WHO_FEED) { return 2; } return 0; }
@@ -140,6 +140,7 @@ export string fit_word(Ride r, int w) {
     if (w == 40) { if (r.fit[M_BOTTLE] < 20) { return "The last of the bottle."; } return "Warm, and it tastes of the bottle. You leave some."; }
     if (w == 41) { return $"{h} mouths the bit. {their_} lips are dry."; } if (w == 42) { return $"{h} has not much left. Save {to} where you can."; }
     if (w == 43) { return "Your tongue sticks to the roof of your mouth."; } if (w == 44) { return "You wake, and find you are still riding."; }
+    if (w == 51) { return $"{h} stops, and lifts {of_} tail. You wait. There is no hurrying {to}."; }
     if (w == 46) { return $"{h} lifts {of_} head and lets the water run out of {of_} mouth. {their_} own idea of enough, and you will not change it."; } if (w == 47) { return $"{h} is dark with sweat to the flanks."; } if (w == 48) { return $"There is lather on {of_} neck where the reins lie."; }
     if (w == 49) { return $"{h} has {of_} head up, and you can see the white of {of_} eye."; } if (w == 50) { return $"You can feel the heat of {to} through the saddle."; }
     if (w == 45) { return $"Moascar. You and {h} are off the train. Water and feed for {to}, and the farrier, and then the train back."; }

@@ -98,9 +98,9 @@ function trooper() {
 }
 const text = () => new TextDecoder().decode(new Uint8Array(E.memory.buffer, E.f_ptr(), E.w_long()));
 const talk = (w, a) => { E.f_say(w, a); return text(); };
-function ride(u) { const p = u < 0 ? -1 : at(5, u); FIELD.go(E, talk, () => E.f_out(u, seed()), ['riders.json', 'depot.json', 'town.json', 'arms.json'], guard(how => { if (how === 'done') E.f_done(p); else E.f_quit(); show(); if (how === 'done' && p < 0) evening(); })); }
-function evening() { FIELD.go(E, talk, () => E.f_evening(seed()), ['riders.json', 'depot.json', 'town.json', 'school.json', 'arms.json'], guard(how => { if (how === 'done') E.f_slept(); else E.f_quit(); show(); })); }
-function depot() { FIELD.go(E, talk, () => E.f_camp(seed()), ['riders.json', 'depot.json', 'twelve.json'], guard(() => { E.f_left(); show(); })); }
+function ride(u) { const p = u < 0 ? -1 : at(5, u); FIELD.go(E, talk, () => E.f_out(u, seed()), ['riders.json', 'depot.json', 'town.json', 'arms.json', 'herd.json'], guard(how => { if (how === 'done') E.f_done(p); else E.f_quit(); show(); if (how === 'done' && p < 0) evening(); })); }
+function evening() { FIELD.go(E, talk, () => E.f_evening(seed()), ['riders.json', 'depot.json', 'town.json', 'school.json', 'arms.json', 'herd.json', 'saddled.json'], guard(how => { if (how === 'done') E.f_slept(); else E.f_quit(); show(); })); }
+function depot() { FIELD.go(E, talk, () => E.f_camp(seed()), ['riders.json', 'depot.json', 'twelve.json', 'herd.json', 'loose.json'], guard(() => { E.f_left(); show(); })); }
 function cairo() { FIELD.go(E, talk, () => E.f_cairo(seed()), ['cairo.json'], guard(() => { E.f_quit(); show(); }), 'riders.json'); }
 const readNews = () => Array.from({ length: at(8, 3) }, (_, i) => say(3, i)).filter(Boolean);
 
