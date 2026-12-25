@@ -189,6 +189,7 @@ typedef struct CapPage {
     uint32_t *free_slots;       /* out-of-line indices for secret pages */
     uint32_t free_count, free_cap;
     uint8_t *quar;           /* CAPSTAN_GC_VERIFY: the slots freed and quarantined (never reused) */
+    struct CapPage *next;    /* the next page that no heap has (cap_pages) */
 } CapPage;
 
 typedef struct { char *base; size_t size, alloc_size; int atomic, mark, dirty; } CapLarge;
@@ -272,6 +273,22 @@ typedef struct {
 } CapWorker;
 
 static _Thread_local CapWorker cap_worker;
+
+/* What every heap shares is the list of heaps, the pool their quotas come out of, and the pages of
+   closed heaps. Only its holder may read or change these. Nothing that can stop the program is called
+   while it is held, because the end of the program takes it too (cap_gc_quarantine_exit). The rest of a
+   heap belongs to the one thread that runs its actor. */
+static pthread_mutex_t cap_heaps_mutex = PTHREAD_MUTEX_INITIALIZER;
+static void cap_heaps_lock(void) {
+    if (pthread_mutex_lock(&cap_heaps_mutex) != 0) cap_panic("cannot lock the list of heaps", "CWE-667", 0);
+}
+static void cap_heaps_unlock(void) {
+    if (pthread_mutex_unlock(&cap_heaps_mutex) != 0) cap_panic("cannot unlock the list of heaps", "CWE-667", 0);
+}
+
+/* Set while several workers run actors: then no thread may look into a heap that is not its own, so the
+   checks that one heap does not refer into another are left to runs with one worker. */
+static int cap_many_workers = 0;
 
 static int cap_gc_heap_would_exceed(CapHeap *h, size_t amount) {
     /* Zero is an uncapped sentinel for direct helper use. Initialization
@@ -1005,23 +1022,24 @@ static void cap_gc_format_page(CapHeap *h, CapPage *pg, int atomic, int cls) {
 
 /* The pages of closed heaps, cleared and given back to the operating system as far as it takes
    them. Any heap may take one. As with spares, their addresses are never given up. */
-static struct { CapPage **pages; size_t n, cap; } cap_pages;
+static struct { CapPage *first; size_t n; } cap_pages;
 
 static CapPage *cap_pages_take(void) {
-    return cap_pages.n ? cap_pages.pages[--cap_pages.n] : NULL;
+    cap_heaps_lock();
+    CapPage *pg = cap_pages.first;
+    if (pg) { cap_pages.first = pg->next; cap_pages.n--; }
+    cap_heaps_unlock();
+    if (pg) pg->next = NULL;
+    return pg;
 }
 
 static void cap_pages_give(CapPage *pg) {
-    if (cap_pages.n == cap_pages.cap) {
-        size_t nc = cap_gc_next_capacity(cap_pages.cap, cap_gc_checked_add(cap_pages.n, 1), 16, sizeof(CapPage *));
-        CapPage **np = (CapPage **)cap_gc_meta_array(nc, sizeof(CapPage *));
-        if (cap_pages.n) memcpy(np, cap_pages.pages, sizeof(CapPage *) * cap_pages.n);
-        free(cap_pages.pages);
-        cap_pages.pages = np;
-        cap_pages.cap = nc;
-    }
     pg->owner = NULL;
-    cap_pages.pages[cap_pages.n++] = pg;
+    cap_heaps_lock();
+    pg->next = cap_pages.first;
+    cap_pages.first = pg;
+    cap_pages.n++;
+    cap_heaps_unlock();
 }
 
 static void cap_gc_new_page(CapHeap *h, int atomic, int cls) {
@@ -1495,7 +1513,7 @@ CAP_NO_SANITIZE static void cap_gc_verify_words(CapHeap *h, char *a, char *b) {
 }
 
 static void cap_gc_verify_isolated(CapHeap *h) {
-    if (!cap_gc.next) return;           /* the only heap */
+    if (cap_many_workers || !cap_gc.next) return;   /* or the only heap */
     for (size_t i = 0; i < h->nroots; i++) cap_gc_verify_word(h, (uintptr_t)*h->roots[i]);
     for (size_t i = 0; i < h->npages; i++) {
         CapPage *pg = h->pages[i];
@@ -1983,13 +2001,21 @@ static void cap_gc_root(void **addr) {
 static size_t cap_heap_pool = 0;                 /* bytes promised to actors, not yet to one of them */
 #define CAP_ACTOR_THRESHOLD ((size_t)1 << 20)    /* the most an actor allocates before a collection is due */
 
+static void cap_heap_pool_give(size_t bytes) {
+    cap_heaps_lock();
+    int fits = bytes <= SIZE_MAX - cap_heap_pool;
+    if (fits) cap_heap_pool += bytes;
+    cap_heaps_unlock();
+    if (!fits) cap_panic("the pool of heap quotas is larger than memory", "CWE-190", 0);
+}
+
 /* Moves `bytes` from what the program's own heap may use into the pool. Returns 0, having changed
    nothing, if the heap does not have that much left. */
 static int cap_heap_reserve(size_t bytes) {
     cap_gc_init();
     if (bytes == SIZE_MAX || cap_gc_heap_would_exceed(&cap_gc, bytes + 1)) return 0;
     cap_gc.max_heap -= bytes;                    /* never to 0, which would mean no limit */
-    cap_heap_pool = cap_gc_checked_add(cap_heap_pool, bytes);
+    cap_heap_pool_give(bytes);
     cap_heap_shared = 1;
     return 1;
 }
@@ -1997,8 +2023,11 @@ static int cap_heap_reserve(size_t bytes) {
 /* A new, empty heap that may hold `quota` bytes, or NULL if the pool does not have them or they are
    less than one page. Its settings are those of the program's heap. */
 static CapHeap *cap_heap_open(size_t quota) {
-    if (quota < CAP_PAGE_SIZE || quota > cap_heap_pool) return NULL;
-    cap_heap_pool -= quota;
+    cap_heaps_lock();
+    int fits = quota >= CAP_PAGE_SIZE && quota <= cap_heap_pool;
+    if (fits) cap_heap_pool -= quota;
+    cap_heaps_unlock();
+    if (!fits) return NULL;
     CapHeap *h = (CapHeap *)cap_gc_meta(sizeof(CapHeap));
     h->inited = 1;
     h->stress = cap_gc.stress;
@@ -2010,8 +2039,10 @@ static CapHeap *cap_heap_open(size_t quota) {
     h->min_threshold = quota / 4 < CAP_ACTOR_THRESHOLD ? quota / 4 : CAP_ACTOR_THRESHOLD;
     h->threshold = h->min_threshold;
     h->lo = UINTPTR_MAX;
+    cap_heaps_lock();
     h->next = cap_gc.next;
     cap_gc.next = h;
+    cap_heaps_unlock();
     return h;
 }
 
@@ -2118,7 +2149,7 @@ static void cap_heap_close(CapHeap *h) {
     if (h->reserved) cap_panic("a heap was closed with a message on its way", "CWE-416", 0);
     h->nroots = 0;
     cap_heap_collect_at_rest(h, 1);
-    cap_heap_pool = cap_gc_checked_add(cap_heap_pool, h->max_heap);
+    cap_heap_pool_give(h->max_heap);
     free(h->roots); h->roots = NULL; h->caproots = 0;
     free(h->mstack); h->mstack = NULL; h->mcap = 0;
     if (h->quarantine) { h->closed = 1; return; }
@@ -2128,10 +2159,13 @@ static void cap_heap_close(CapHeap *h) {
         cap_gc_release(h, h->pages[i]);
         cap_pages_give(h->pages[i]);
     }
+    cap_heaps_lock();
     CapHeap **at = &cap_gc.next;
     while (*at && *at != h) at = &(*at)->next;
-    if (!*at) cap_panic("a closed heap is not in the list of heaps", "CWE-682", 0);
-    *at = h->next;
+    int found = *at == h;
+    if (found) *at = h->next;
+    cap_heaps_unlock();
+    if (!found) cap_panic("a closed heap is not in the list of heaps", "CWE-682", 0);
     free(h->pages); free(h->ptab); free(h->spare); free(h->large); free(h->qlarge);
     free(h);
 }

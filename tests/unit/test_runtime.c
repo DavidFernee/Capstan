@@ -3911,6 +3911,70 @@ static void test_moved_values(void) {
     msg_close();
 }
 
+/* Several threads each make heaps, fill them past a collection, check what they kept, and close them,
+   all out of one pool of quotas and one list of free pages; and all come to one literal at once.
+   -fsanitize=thread reports any memory they share without a lock (CAP_THREADS_ONLY, tests/run.sh). */
+enum { HEAP_THREADS = 4, HEAP_ROUNDS = 40 };
+static int heap_threads_ok[HEAP_THREADS];
+static CapStr *heap_threads_lit[HEAP_THREADS];
+typedef struct { void *kept; int64_t n; } ThreadActor;
+static void thread_actor_fills(void *arg) {
+    ThreadActor *a = (ThreadActor *)arg;
+    CapList *keep = cap_list_new();
+    a->kept = keep;
+    for (int64_t i = 0; i < 4000; i++) {
+        CapStr *s = cap_str_concat_int(CAP_LIT("n", 1), a->n + i, 0);
+        if (i % 10 == 0) cap_list_push(keep, cap_vp(s));
+    }
+}
+static void *thread_heaps(void *arg) {
+    int me = *(int *)arg, ok = 1;
+    cap_worker_start();
+    heap_threads_lit[me] = CAP_LIT("the same", 8);
+    for (int r = 0; r < HEAP_ROUNDS; r++) {
+        ThreadActor a = {NULL, (int64_t)me * 1000000 + r};
+        CapHeap *h = cap_heap_open((size_t)1 << 21);
+        if (!h) { ok = 0; break; }
+        cap_heap_root(h, &a.kept);
+        cap_heap_run(h, thread_actor_fills, &a);
+        cap_heap_collect_at_rest(h, r & 1);
+        CapList *keep = (CapList *)a.kept;
+        for (int64_t i = 0; i < 4000; i += 10) {
+            char want[32];
+            int n = snprintf(want, sizeof want, "n%lld", (long long)(a.n + i));
+            ok = ok && str_is((CapStr *)keep->items[i / 10].p, want, n);
+        }
+        cap_heap_close(h);
+    }
+    cap_worker_end();
+    heap_threads_ok[me] = ok;
+    return NULL;
+}
+static void test_heaps_on_threads(void) {
+    pthread_t t[HEAP_THREADS];
+    int me[HEAP_THREADS];
+    size_t limit = cap_gc.max_heap, pool_before = cap_heap_pool;
+    int shared = cap_heap_shared;
+    CapHeap *heaps = cap_gc.next;
+    CHECK(cap_heap_reserve((size_t)HEAP_THREADS << 21));
+    size_t pool = cap_heap_pool;
+    cap_many_workers = 1;
+    for (int i = 0; i < HEAP_THREADS; i++) {
+        me[i] = i;
+        CHECK(cap_worker_create(&t[i], (size_t)1 << 20, thread_heaps, &me[i]) == 0);
+    }
+    for (int i = 0; i < HEAP_THREADS; i++) CHECK(pthread_join(t[i], NULL) == 0);
+    cap_many_workers = 0;
+    for (int i = 0; i < HEAP_THREADS; i++) CHECK(heap_threads_ok[i] && heap_threads_lit[i] == heap_threads_lit[0]);
+    CHECK(cap_heap_pool == pool && cap_gc.next == heaps);
+    size_t free_pages = 0;
+    for (CapPage *p = cap_pages.first; p; p = p->next) free_pages += p->owner == NULL;
+    CHECK(free_pages == cap_pages.n);
+    cap_heap_pool = pool_before;
+    cap_heap_shared = shared;
+    cap_gc.max_heap = limit;
+}
+
 /* Timers fire in the order they are due, and of two due together the first started; taking any out of
    the middle, as stopping an actor does, leaves the rest in order. Checked against a plain search. */
 static void test_timers(void) {
@@ -3994,6 +4058,7 @@ static void test_messages(void) {
     test_many_messages();
     test_moved_values();
     test_timers();
+    test_heaps_on_threads();
     /* Long chains, and the three answers a sender can get. */
     msg_heaps((size_t)256 << 20, (size_t)128 << 20);
     int64_t n = 1000000;
@@ -4142,6 +4207,12 @@ __attribute__((noinline)) static void clear_stack_below_main(void) {
 
 int main(void) {
     clear_stack_below_main();
+#ifdef CAP_THREADS_ONLY
+    cap_gc_init();
+    test_heaps_on_threads();
+    printf("heaps on threads: %d failed\n", failures);
+    return failures != 0;
+#endif
     /* Not a tail call: main stays on the stack, under dyld's start, for the collector to find. */
     volatile int status = run_unit_tests();
     return status;

@@ -251,8 +251,16 @@ static CapStr *cap_str_perm(const char *s, int64_t n) {
     r->data[n] = 0;
     return r;
 }
+/* Two workers may come to a literal at once: the first to finish makes the one that both use. */
+__attribute__((cold, noinline)) static CapStr *cap_lit_make(CapStr **at, const char *s, int64_t n) {
+    CapStr *made = cap_str_perm(s, n), *first = NULL;
+    if (__atomic_compare_exchange_n(at, &first, made, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return made;
+    free(made);
+    return first;
+}
 #define CAP_LIT(s, n) ({ static CapStr *_cap_lit = NULL; \
-    if (!_cap_lit) { _cap_lit = cap_str_perm((s), (n)); } _cap_lit; })
+    CapStr *_cap_l = __atomic_load_n(&_cap_lit, __ATOMIC_ACQUIRE); \
+    _cap_l ? _cap_l : cap_lit_make(&_cap_lit, (s), (n)); })
 
 static CapStr *cap_str_concat(CapStr *a, CapStr *b, int64_t loc) {
     if (!a || !b || a->len < 0 || b->len < 0)
@@ -3947,7 +3955,7 @@ static int64_t cap_dir_write_temp(int pdir, CapStr *data, mode_t mode, char *tmp
         struct timespec ts;
         clock_gettime(CLOCK_MONOTONIC, &ts);
         snprintf(tmp, 40, ".capstan-%lx-%llx-%x", (unsigned long)getpid(),
-                 (unsigned long long)(++counter ^ (uint64_t)ts.tv_nsec), (unsigned)attempt);
+                 (unsigned long long)(__atomic_add_fetch(&counter, 1, __ATOMIC_RELAXED) ^ (uint64_t)ts.tv_nsec), (unsigned)attempt);
         fd = openat(pdir, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode);
         if (fd < 0 && errno != EEXIST) return cap_dir_errno(errno);
     }

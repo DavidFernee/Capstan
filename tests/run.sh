@@ -2682,6 +2682,14 @@ if "$HOST_CC" $SAN "$tmp/san.c" -o "$tmp/hsan" 2>/dev/null; then
 else
   echo "  skip  ASan not available for $HOST_CC"
 fi
+# Heaps on several threads (concurrency P6): no memory is shared without a lock (CWE-362).
+if "$HOST_CC" -fsanitize=thread "$tmp/san.c" -o "$tmp/htsan" 2>/dev/null && "$tmp/htsan" 2>/dev/null; then
+  if out="$("$HOST_CC" -g -O1 -std=gnu11 -w -fsanitize=thread -DCAP_THREADS_ONLY -I"$ROOT/runtime" "$ROOT/tests/unit/test_runtime.c" -o "$tmp/threads" 2>&1 && TSAN_OPTIONS=halt_on_error=1 "$tmp/threads" 2>&1)"; then
+    ok "heaps on threads under ThreadSanitizer"
+  else bad "heaps on threads" "$(head -30 <<<"$out")"; fi
+else
+  echo "  skip  ThreadSanitizer not available for $HOST_CC"
+fi
 if "$CC" $PSAN "$ROOT/build/stage3.c" -o "$tmp/san" 2>/dev/null; then
   if CAPSTAN_GC_STRESS=3000 "${LAUNCH[@]}" "$tmp/san" build -o "$tmp/san.c" $SRCF && cmp -s "$tmp/san.c" "$tmp/ref.c"; then ok "compiler under UBSan (trap mode, with GC stress) reproduces itself"; else bad "sanitized compiler" "failed"; fi
   sanfail=0

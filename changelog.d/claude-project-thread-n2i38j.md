@@ -37,3 +37,5 @@
   stops with its actor. With `CAPSTAN_SCHED_SEED`, time moves only when a timer fires.
 - Concurrency P5, second part: `start_read_line(max, reply_to(b))` asks for a line of standard input without
   waiting. Timers go on while a line is awaited.
+- Concurrency P6, first part: the C runtime's heaps can be used by several threads at once, each heap by one
+  of them. ThreadSanitizer checks it. Programs still run on one thread.
