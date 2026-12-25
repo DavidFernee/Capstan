@@ -109,7 +109,7 @@ a.looks_to(60,5,0,400);                                  // or all of it at once
 |---|---|
 | Strength bowing, tipping back, leaning and turning, a man and a woman | All eight within two standard deviations of people measured. A man tips back with 36 newton metres where the mean is 52; a woman bows with 22 where it is 15 |
 | A head flung from side to side | Reaches 720 degrees a second; people shaking theirs as hard as they can reach a median of 780 |
-| Nobody minding it | Falls forward and hangs 54 degrees down; pulled about at random it never goes more than 8 degrees past its range |
+| Nobody minding it | Falls forward and hangs 55 degrees down; pulled about at random it never goes more than 8 degrees past its range |
 | Jolted as a runner is | Nods through 4 degrees if minded, 58 if not |
 
 The strengths are partly a fit: how hard a square centimetre of muscle pulls, and where the muscles at the back are fastened, were settled with them in view. The directions, the speed and the wry neck were not.
