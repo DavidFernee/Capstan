@@ -1,19 +1,19 @@
 // Keel ball: oval. Bouncing an Australian football on the run.
 //
-//   Runner r=runner(right_hand,left_hand,ball,3);   r.run(1500);   r.back, r.strikes
+//   Practice p=practice(false,3,38);   Runner r=p.until_caught(8);   r.back
 //
-// Seen from beside the player, so the ground slides by underneath. Two hands hold the ball in front of the hip. The lower hand slips
-// away; the upper, behind the top of the ball at the end near the body, drives it down and forward with its nose a little low. It strikes ahead
-// of the player, on the far end, and the ground turns it back. Then both hands take it again. (Law 18.13: at least once in 15 metres.)
+// Seen from beside the player, so the ground slides by underneath. The left hand is under the ball and the right behind the top of it, at the end
+// near the body. The left slips out to its side; the right drives the ball down and forward with its nose low. It strikes ahead of the player and the
+// ground turns it back. The palms turn in to face each other and take it from either side. (Law 18.13 asks for a bounce at least once in 15 metres.)
 //
-// Which throw comes back depends on how fast the player runs. `aims` holds one found by trying a thousand throws of the ball alone; the
-// hands then have to make it, and what they get wrong is put into the next aim, as practice does.
+// Which throw comes back depends on how fast the player runs. `planned` finds one by throwing the ball alone a few hundred times. The hands then have
+// to make it, and what they get wrong is put into the next try, as practice does.
 export const int HOLDING=0;export const int LOOSING=1;export const int DRIVING=2;export const int AWAY=3;export const int TAKING=4;export const int BACK=5;
 export struct Aim { P3 at_;P3 going;int nose;int turning; }                          // where the hands hold the ball to begin with; then as it should leave the hand: how fast, its nose in degrees x16, and how fast that is turning, radians a second
 export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;int phase;int since;int ride;
-    P3 c;P3 cv;int nose;int nose_v;P3 c0;P3 v0;int n0;int nv0;                        // where the hands take the ball to be, or mean it to be
+    P3 c;P3 cv;int nose;P3 c0;P3 v0;int n0;                        // where the hands take the ball to be, or mean it to be
     P3 left_at;P3 left_going;int left_nose;int left_turning;int push_ms;int push_took;
-    P3 seen;int seen_in;P3 seen_going;int seen_nose;bool back;int strikes;int most;int held_ms;int why;int lift;int top_in;int low_in;
+    P3 seen;int seen_in;bool back;int strikes;int most;int held_ms;int why;int top_in;int low_in;
     int nose_of(){P3 a=self.b.along();return q_to(q_div(turn_of(a.y,a.x),deg_(1)),16);}
     // A wrist for a hand laid on the ball where its face looks `m` (one long, in the player's plane), the ball at c with its nose at n, pressed in by `press`.
     P3 laid_on(P3 c,int n,int m_deg,int press,bool under){P3 u=p3(q_cos(deg_(n)/16),q_sin(deg_(n)/16),0);P3 m=p3(q_cos(deg_(m_deg)),q_sin(deg_(m_deg)),0);int aa=q_mul(self.b.round_,self.b.round_);int more=q_mul(self.b.half_long,self.b.half_long)-aa;int um=v_dot(u,m);int h=q_sqrt(aa+q_mul3(more,um,um));P3 p=v_add(c,v_on(v_by(m,q_div(aa,h)),u,q_div(q_mul(more,um),h)));
@@ -23,13 +23,11 @@ export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;
     void near_(){self.c=v_on(self.c,v_sub(self.b.at_,self.c),qn(2,100));}
     // A wrist for a hand beside the ball, palm in. An oval ball turning end over end is round seen from there, and does not kick.
     P3 beside(Held d,P3 c,int press){P3 f=d.a.along(1);int out=self.b.round_+mm_(120)-press;if(!d.right){out=-out;}return p3(c.x-q_mul(mm_(820),f.x),c.y-q_mul(mm_(820),f.y),c.z+out);}
-    // The ball watched ahead: where it will be, so many ms on.
-    Ball watched(int ms){Ball b=self.b.twin();for(int i=0;i<ms;i+=1){b.live(self.g);}return b;}
     void tick(){Ball b=self.b;int t=self.since;Aim a=self.aim;int drive_=self.push_ms;int up=self.ride+90;            // the upper hand's place on the ball turns with it
         if(self.phase==HOLDING){self.c=self.c0;self.cv=p3(0,0,0);self.nose=self.n0;if(t>700){self.next(LOOSING);}}
         else if(self.phase==LOOSING){self.cv.y-=q_mul(qn(98,10),TICK);self.c=v_on(self.c,self.cv,TICK);self.near_();if(t<60){self.top_in-=mm_(12)/60;}     // the upper hand sinks with the ball as the lower one leaves it
-            if(t>=110){self.next(DRIVING);self.v0=self.cv;self.nv0=0;}}
-        else if(self.phase==DRIVING){int k=q_clamp(qn(t,drive_),0,Q_ONE);self.cv=v_on(v_by(self.v0,Q_ONE-k),a.going,k);self.c=v_on(self.c,self.cv,TICK);self.near_();self.nose_v=q_mul(a.turning,k);
+            if(t>=110){self.next(DRIVING);self.v0=self.cv;}}
+        else if(self.phase==DRIVING){int k=q_clamp(qn(t,drive_),0,Q_ONE);self.cv=v_on(v_by(self.v0,Q_ONE-k),a.going,k);self.c=v_on(self.c,self.cv,TICK);self.near_();
             int want=a.nose;if(self.top.s.touch>Q_ONE||t==0){self.left_at=b.at_;self.left_going=b.speed;self.left_nose=self.nose_of();self.left_turning=b.spin.z;self.push_took=t;}if(t>=drive_){self.next(AWAY);}else{int left=drive_-t;self.nose+=(want-self.nose)/m_max(left,1);}}
         else if(self.phase==AWAY){if(b.bounces>self.strikes&&!b.down){self.look();}if(self.seen_in>=0){self.seen_in-=1;}if(b.bounces>self.strikes&&!b.down&&self.seen_in<=0){self.next(TAKING);self.top_in=mm_(-150);self.low_in=mm_(-150);self.c=b.at_;self.cv=b.speed;self.nose=self.nose_of();}if(t>1200||b.bounces>self.strikes+1){self.why=1;}}
         else if(self.phase==TAKING){                                                       // the hands go with it and bring it to rest
@@ -62,7 +60,7 @@ export struct Runner { Held top;Held low;Ball b;Ground g;int run_;Aim aim;int t;
     // Away from the ball a hand goes no faster than four metres a second and changes that no faster than an arm can.
     P3 eased(P3 now,P3 to,P3 going,Held d){if(self.phase!=AWAY&&!(self.phase==DRIVING&&d.under)){if(d.under){self.low_v=p3(0,0,0);}else{self.top_v=self.cv;}return to;}P3 v=self.top_v;if(d.under){v=self.low_v;}P3 e=v_sub(to,now);P3 a=v_on(v_by(e,900*Q_ONE),v_sub(going,v),60*Q_ONE);int l=far_of(a);if(l>60*Q_ONE){a=v_by(a,q_div(60*Q_ONE,l));}v=v_on(v,a,TICK);if(d.under){self.low_v=v;}else{self.top_v=v;}return v_on(now,v,TICK);}
     // Where it can best be taken: about hand height, as soon as it is there or at its highest.
-    void look(){if(self.since%10!=0&&self.seen_in>=0){return;}Ball b=self.b.twin();int n=0;while(n<600&&b.speed.y>Q_ONE/4&&b.at_.y<self.c0.y-qn(5,100)){b.live(self.g);n+=1;}self.seen=b.at_;self.seen_going=b.speed;self.seen_in=n;P3 a=b.along();self.seen_nose=q_to(q_div(turn_of(a.y,a.x),deg_(1)),16);}
+    void look(){if(self.since%10!=0&&self.seen_in>=0){return;}Ball b=self.b.twin();int n=0;while(n<600&&b.speed.y>Q_ONE/4&&b.at_.y<self.c0.y-qn(5,100)){b.live(self.g);n+=1;}self.seen=b.at_;self.seen_in=n;}
     void next(int p){self.phase=p;self.since=0;if(p==AWAY){self.strikes=self.b.bounces;self.seen_in=-1;}}
 }
 // robot: whether metal hands or living ones do it.
@@ -71,7 +69,7 @@ export Runner runner(bool robot,int run_,Aim a,int ride){Ball b=footy();P3 c0=a.
         Held d=held_(m,b,Q_ONE);d.under=under;d.right=!under;int slope=-ride;if(under){slope=0;}Wish h=r.cupped(d,slope,1500,0);Held e=held(m,bones(1050,1000),1000,b,h);if(robot){e=held_by_robot(m,b,h);}e.under=under;e.right=!under;l.push(e);}
     return runner_(l[0],l[1],b,run_,a,ride);}
 Runner runner_(Held top,Held low,Ball b,int run_,Aim a,int ride){P3 c0=b.at_;P3 o=p3(0,0,0);
-    Runner r=new Runner{top:top,low:low,b:b,g:turf().passing(run_*Q_ONE),run_:run_,aim:a,t:0,phase:HOLDING,since:0,ride:ride,c:c0,cv:o,nose:a.nose,nose_v:0,c0:c0,v0:o,n0:a.nose,nv0:0,left_at:c0,left_going:o,left_nose:0,left_turning:0,push_ms:120,push_took:0,seen:c0,seen_in:-1,seen_going:o,seen_nose:0,back:false,strikes:0,most:0,held_ms:0,why:0,lift:0,top_in:mm_(-1000),low_in:mm_(-1000),leant:o,low_from:c0,top_to:c0,low_to:c0,top_v:o,low_v:o};return r;}
+    Runner r=new Runner{top:top,low:low,b:b,g:turf().passing(run_*Q_ONE),run_:run_,aim:a,t:0,phase:HOLDING,since:0,ride:ride,c:c0,cv:o,nose:a.nose,c0:c0,v0:o,n0:a.nose,left_at:c0,left_going:o,left_nose:0,left_turning:0,push_ms:120,push_took:0,seen:c0,seen_in:-1,back:false,strikes:0,most:0,held_ms:0,why:0,top_in:mm_(-1000),low_in:mm_(-1000),leant:o,low_from:c0,top_to:c0,low_to:c0,top_v:o,low_v:o};return r;}
 // The throw from `from`, leaving with the ball turning at `turning`, that comes back most kindly to a player running at `run_`: about hand height, not
 // far in front, going slowly and hardly turning. Found by throwing the ball alone, first widely and then closely. `off`: how unkind it still is.
 export struct Throw { Aim a;int off;P3 struck;P3 back;P3 speed;int spin;int ms; }
@@ -87,6 +85,8 @@ export Throw planned(int run_,P3 from,int turning){Ground g=turf().passing(run_*
 // Practice. The hands try the throw and see where the ball comes back to. Come back too far, its nose was too low, or too far in front, too high: that is
 // what the bounce of an oval ball is touchiest about. How hard and how far forward they throw is put right by how the ball felt as it left.
 export struct Practice { bool robot;int run_;int ride;Throw goal;Aim a;int tries;
+    // Tries until both hands have it back, or so many times. The last try is given back whole, to be looked at or recorded.
+    Runner until_caught(int most){Runner r=runner(self.robot,self.run_,self.a,self.ride);r.go_on();while(!r.back&&self.tries<most-1){self.learn(r);r=runner(self.robot,self.run_,self.a,self.ride);r.go_on();}self.tries+=1;return r;}
     void learn(Runner r){Aim g=self.goal.a;self.tries+=1;P3 e=v_sub(g.going,r.left_going);P3 at=v_sub(g.at_,r.left_at);self.a.going=p3(self.a.going.x+e.x/2,self.a.going.y+e.y/2,self.a.going.z-r.left_going.z/2);self.a.at_=p3(self.a.at_.x+at.x/2,self.a.at_.y+at.y/2,self.a.at_.z-r.left_at.z/2);
         int bold=6;if(self.tries>3){bold=3;}if(r.seen_in>=0){self.a.nose+=q_to(q_clamp(qn(45,100)-r.seen.x,-Q_ONE,Q_ONE),bold*16);}}
 }

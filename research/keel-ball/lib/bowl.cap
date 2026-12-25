@@ -1,0 +1,49 @@
+// Keel ball: bowl. Bowling a cricket ball, fast and with a straight arm.
+//
+//   Bowler w=bowler(false,delivery_for(false));   w.go_on();   w.left_going, w.pitched, w.passed
+//
+// The body runs in, the front foot lands and the leg stays stiff, so that the hips slow and the trunk folds over them; the arm comes from beside
+// the hip, back, up and over, straight, and the fingers let go near the top. So the arm hangs from a trunk that turns about hips that are
+// themselves moving, and the shoulder adds only its share. All of it happens in the plane from one wicket to the other, which leaves out the turn
+// of the shoulders and the leg drive that makes the run-up; how the hips move is given, and what that asks of the front leg is worked out.
+// How long front foot landing to letting go takes, and how fast the hips go, are measured: see SOURCES.md.
+export const int STUMPS=5073430118;                                                         // 18.90 m: 20.12 between the wickets, less the 1.22 from stumps to popping crease (Laws 6 and 7)
+export struct Delivery { int run_up;int at_release;                                // how fast the hips go along the pitch, front foot landing and letting go, metres a second
+    int from;int over;int swing_ms;                                                // the arm: degrees from hanging down, where it starts and where it lets go; and how long it takes
+    int lean_back;int fold;int brace_ms;                                           // the trunk: degrees back of upright to begin with, and how far it folds while the arm swings; and how long from the foot landing until the ball goes
+    int early;                                                                     // how many milliseconds before that the fingers start to open
+    P3 lies;Wish grip;Wish open_; }                                                // where the ball lies in the hand, metres from the wrist; and the two poses
+export struct Bowler { Held d;Ball b;Delivery p;int t;P3 left_at;P3 left_going;P3 left_spin;int most;int bend_least;int bend_most;int touch_ms;
+    List<int> q;List<int> v;List<int> c;                                           // where the trunk, upper arm and forearm are meant to be, how fast going, and how that changes
+    int start(){return 500;} int release(){return 500+self.p.swing_ms;} int lands(){return self.release()-self.p.brace_ms;}
+    void plan_(){int t=self.t;Delivery p=self.p;int arm=0;int trunk=0;int slow=0;
+        int s=qn(p.swing_ms,1000);int u=t-500;if(u>=0&&u<p.swing_ms){int ease=q_min(Q_ONE,qn(3*(2*u+1),2*p.swing_ms));            // both gather over the first third, then keep on speeding up
+            arm=-q_mul(ease,q_div(deg_(p.from-p.over)*54/19,q_mul(s,s)));trunk=-q_mul(ease,q_div(deg_(p.fold)*54/19,q_mul(s,s)));}
+        int w=qn(p.brace_ms,1000);if(t>=self.lands()&&t<self.release()){slow=-q_div(p.run_up-p.at_release,w);}
+        if(t>=self.release()){arm=-self.v[1]*12;trunk=-self.v[0]*12;}
+        self.c[0]=trunk;self.c[1]=arm;self.c[2]=arm;for(int i=0;i<3;i+=1){self.v[i]=self.v[i]+q_mul(self.c[i],TICK);self.q[i]=self.q[i]+q_mul(self.v[i],TICK);}self.d.a.base_push=p3(slow,0,0);}
+    Wish wish(){Delivery p=self.p;if(self.t>=self.release()-p.early){return p.open_;}return p.grip;}
+    void tick(){Held d=self.d;Arm a=d.a;Ball b=self.b;self.plan_();Seat_ s=d.frame();
+        bool set_=self.t<300;if(set_){b.at_=s.put(self.p.lies);b.speed=a.base_speed;b.spin=p3(0,0,0);}else{b.falls(TICK,cricket_pitch());}
+        a.drive(self.q,self.v,self.c,d.on_arm,55*Q_ONE);d.touches(self.wish());b.rolls_on(cricket_pitch());
+        if(!set_){self.most=q_max(self.most,d.s.touch);}int bent=a.joint(2);if(self.t>=500&&self.t<self.release()&&a.q[1]<deg_(270)){self.bend_least=q_min(self.bend_least,bent);self.bend_most=q_max(self.bend_most,bent);}
+        if(d.s.touch>0){self.touch_ms=self.t;self.left_at=b.at_;self.left_going=b.speed;self.left_spin=b.spin;}self.t+=1;}
+    bool lost(){return self.t>320&&self.d.s.touch==0&&self.t-self.touch_ms>25;}
+    // The whole ball: run, swing and let go, then the flight down the pitch, the bounce, and on to the batter's stumps, 18.90 m from this crease.
+    void go_on(){while(!self.lost()&&self.t<self.release()+80){self.tick();}self.flies();}
+    void flies(){Ball b=self.b;Ground g=cricket_pitch();int n=0;while(n<1500&&b.at_.x<STUMPS&&b.speed.x>Q_ONE&&b.bounces<3){b.live(g);n+=1;if(b.bounces==1&&self.off_pitch==0&&!b.down){self.pitched=b.struck;self.off_pitch=far_of(b.speed);}}self.passed=b.at_;self.flew_ms=n;}
+    P3 pitched;int off_pitch;P3 passed;int flew_ms;
+    P3 in_hand(){return into(self.d.frame(),v_sub(self.b.at_,self.d.frame().o));}
+}
+export Arm bowling_arm(bool robot){List<Link> l=new List<Link>();l.push(link("trunk",500,42000,560,350,400,1400));if(robot){l.push(link("shoulder",300,3400,450,300,160,2600));l.push(link("elbow",285,2600,560,380,90,1700));return arm_of("a robot's trunk and arm",l);}
+    l.push(link("shoulder",300,2220,577,285,160,2600));l.push(link("elbow",285,1830,663,417,75,1500));return arm_of("a bowler's trunk and arm",l);}
+export Bowler bowler(bool robot,Delivery p){Ball b=cricket_ball();Arm a=bowling_arm(robot);List<int> q=new List<int>();q.push(deg_(180+p.lean_back));q.push(deg_(p.from));q.push(deg_(p.from));for(int i=0;i<3;i+=1){a.q[i]=q[i];}a.base=p3(-qn(45,100)-q_mul(p.run_up,qn(500+p.swing_ms-p.brace_ms,1000)),qn(98,100),0);            // the front foot comes down on the popping crease, where x is nought, 45 cm ahead of the hips
+    a.base_speed=p3(p.run_up,0,0);
+    Held d=held(a,bones(1050,1000),1000,b,p.grip);if(robot){d=held_by_robot(a,b,p.grip);}d.right=true;P3 o=p3(0,0,0);
+    return new Bowler{d:d,b:b,p:p,t:0,left_at:o,left_going:o,left_spin:o,most:0,bend_least:deg_(90),bend_most:-deg_(90),touch_ms:0,pitched:o,off_pitch:0,passed:o,flew_ms:0,q:q,v:new List<int>(3,0),c:new List<int>(3,0)};}
+// The delivery each hand has practised: a hundred or so tries, keeping whichever pitched nearest seven metres short of the stumps, straight, fast and
+// spinning back. What was tried is how the fingers close, where the ball lies in them, how long the arm takes and when the fingers open.
+export Delivery delivery_for(bool robot){if(robot){return delivery_(210,30,p3(-qn(49,1000),-qn(85,1000),qn(11,1000)),grip_(10,55,80,28).thumb(31,39,28,52));}return delivery_(200,2,p3(-qn(49,1000),-qn(93,1000),qn(8,1000)),grip_(46,65,29,0).thumb(45,33,36,62));}
+Wish grip_(int kn,int mi,int en,int back){return at_rest().finger(0,kn,3,mi,en).finger(1,kn,0,mi,en).finger(2,kn+5,-3,mi+5,en).finger(3,kn+10,-6,mi+10,en).wrist(back,0).firmly(6500);}
+Delivery delivery_(int ms,int early,P3 lies,Wish grip){Wish o=at_rest().thumb(0,10,5,5).finger(0,0,6,5,3).finger(1,0,0,5,3).finger(2,0,-6,5,3).finger(3,0,-12,5,3).wrist(10,0).firmly(3000);
+    return new Delivery{run_up:qn(58,10),at_release:qn(36,10),from:345,over:172,swing_ms:ms,lean_back:8,fold:43,brace_ms:102,early:early,lies:lies,grip:grip,open_:o};}
