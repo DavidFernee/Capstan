@@ -30,7 +30,7 @@ int co_(int deg){return turn_cosine_(deg*WHOLE_TURN/360)>>10;}
 // A leg: how far the thigh is swung forward from straight down, how far the knee is bent, and how far the toes are up from level, degrees; out: how far it is spread, hundredths.
 export void leg_(Stance p,int s,int thigh,int knee,int toes,int out){int a=1-2*s;int k=thigh-knee;p.thigh(s,a*out*10,-co_(thigh),si_(thigh));p.shin(s,a*out*4,-co_(k),si_(k));p.foot(s,a*90,si_(toes),co_(toes));p.knee(s,a*60,0,1000);}
 // An arm: how far the upper arm is swung forward from straight down, how far the elbow is bent; out and in: how far the upper arm is spread and the forearm turned in, hundredths; curl: thousandths.
-export void limb_(Stance p,int s,int raise,int elbow,int out,int in_,int curl){int a=1-2*s;int k=raise+elbow;p.upper_arm(s,a*out*10,-co_(raise),si_(raise));p.forearm(s,-a*in_*10,-co_(k),si_(k));p.hand(s,-a*in_*10,-co_(k),si_(k));p.palm(s,-a*1000,0,-a*in_);p.fingers(s,curl,120,curl*6/10);}
+export void armed_(Stance p,int s,int raise,int elbow,int out,int in_,int curl){int a=1-2*s;int k=raise+elbow;p.upper_arm(s,a*out*10,-co_(raise),si_(raise));p.forearm(s,-a*in_*10,-co_(k),si_(k));p.hand(s,-a*in_*10,-co_(k),si_(k));p.palm(s,-a*1000,0,-a*in_);p.fingers(s,curl,120,curl*6/10);}
 export void trunk(Stance p,int py,int pl,int pr,int cy,int cl,int cr,int hy,int hl){p.pelvis(py,pl,pr);p.chest(cy,cl,cr);p.head(hy,hl,0);}
 export P3 way(int x,int y,int z){return one_long(p3(x*1000,y*1000,z*1000));}
 P3 mixed_(P3 a,int i,P3 b,int j){return p3((a.x*(i>>4)+b.x*(j>>4))>>16,(a.y*(i>>4)+b.y*(j>>4))>>16,(a.z*(i>>4)+b.z*(j>>4))>>16);}
@@ -60,7 +60,7 @@ export int puts(Stance p,int s,int x,int y,int z,P3 face,P3 fingers,int curl){Ph
 export Stance stride_(int k){Movement m=sport(RUN_CYCLE);return m.l[k%6].s;}
 export int stride_on(int k){k=k%6;if(k<2){return RIGHT_SIDE;}if(k==2||k==5){return IN_AIR;}return LEFT_SIDE;}
 // The whole of a pose turned about the upright, degrees to her left: limbs and all.
-export Stance faced(Stance a,int deg){Stance p=standing_pose();int s=turn_sine_(deg*WHOLE_TURN/360);int c=turn_cosine_(deg*WHOLE_TURN/360);for(int i=0;i<a.n.len();i+=1){p.n[i]=a.n[i];}p.up=a.up;p.on=a.on;for(int k=0;k<3;k+=1){p.n[3+k*3]=a.n[3+k*3]+deg;}
+export Stance turned_round(Stance a,int deg){Stance p=standing_pose();int s=turn_sine_(deg*WHOLE_TURN/360);int c=turn_cosine_(deg*WHOLE_TURN/360);for(int i=0;i<a.n.len();i+=1){p.n[i]=a.n[i];}p.up=a.up;p.on=a.on;for(int k=0;k<3;k+=1){p.n[3+k*3]=a.n[3+k*3]+deg;}
     for(int h=0;h<2;h+=1){for(int k=0;k<9;k+=1){if(k==7){continue;}int o=12+h*27+k*3;int x=a.n[o];int z=a.n[o+2];p.n[o]=(x*c+z*s)>>20;p.n[o+2]=(z*c-x*s)>>20;}}return p;}
 // ---- a move on one body
 // As `played`, but where a move goes to ground the hips follow its path, since no foot is carrying her.

@@ -1,4 +1,4 @@
-// What can be measured of each move: that hands are on the ball while they hold it, that it never jumps, that nobody goes through the ground, and how fast it is struck.     checks       from anywhere
+// What can be measured of each move: that hands are on the ball while they hold it, that it never jumps, that nobody goes through the ground, and how fast it is struck.     checks       from the top of the repository
 int apart_(P3 a,P3 c){P3 v=less(a,c);return whole_root_(v.x*v.x+v.y*v.y+v.z*v.z)/PER_MM;}
 struct Tally { int good;int bad; 
     void hold(string what,int got,int low,int high){if(got>=low&&got<=high){self.good+=1;}else{self.bad+=1;println($"  not so: {what}: {got}, wanted {low} to {high}");}} }
@@ -13,6 +13,12 @@ void one_move_(Tally t,Physique b,int which){Footy f=footy(which);Played g=footy
     // The foot that carries her stays where it was put.
     for(int ms=20;ms<=f.m.lasts();ms+=10){int on=f.m.on_at(ms);if((on!=0&&on!=1)||f.m.on_at(ms-20)!=on||f.path.len()>0){continue;}int least=9999;Rig a=boned(b,g.at(b,ms-10));Rig c=boned(b,g.at(b,ms));for(int k=0;k<2;k+=1){int z=b.tall*PER_MM*106/1000;if(k==1){z=-b.tall*PER_MM*39/1000;}int y=-b.tall*PER_MM*46/1000;least=m_min(least,apart_(a.foot[on].put(0,y,z),c.foot[on].put(0,y,z)));}slip=m_max(slip,least);}
     t.hold($"{name}, the most a planted foot slips in a hundredth of a second, mm",slip,0,15);}
+// The takes read back as they were written, and nobody in one is under the ground.
+int under_(Rig r,int h){int l=r.head.o.y/PER_MM-85;for(int s=0;s<2;s+=1){l=m_min(l,m_min(r.hand[s].put(0,-h*108*PER_MM/1000,0).y,m_min(r.shin[s].o.y,m_min(r.fore[s].o.y,r.foot[s].o.y)))/PER_MM);}return l;}
+void take_(Tally t,string name,Tainted x){if(let p=pair_read(x)){int low=9999;for(int ms=0;ms<=p.lasts();ms+=20){low=m_min(low,m_min(under_(boned(p.first,p.a.at(p.first,ms)),p.first.tall),under_(boned(p.second,p.b.at(p.second,ms)),p.second.tall)));}t.hold($"{name}, how long it is, ms",p.lasts(),1200,2000);t.hold($"{name}, the lowest of a head, hand, elbow, knee or ankle, mm",low,-12,200);}else{t.hold($"{name} can be read",0,1,1);}}
+void takes_(Tally t,Directory here){
+    if(let x=dir_read(here,"research/keel-athletes/football/takes/tackle_front.csv",200000)){take_(t,"tackle_front",x);}else{t.hold("tackle_front.csv is there",0,1,1);}if(let x=dir_read(here,"research/keel-athletes/football/takes/tackle_side.csv",200000)){take_(t,"tackle_side",x);}else{t.hold("tackle_side.csv is there",0,1,1);}if(let x=dir_read(here,"research/keel-athletes/football/takes/tackle_behind.csv",200000)){take_(t,"tackle_behind",x);}else{t.hold("tackle_behind.csv is there",0,1,1);}
+    if(let x=dir_read(here,"research/keel-athletes/football/takes/ruck_leap.csv",200000)){take_(t,"ruck_leap",x);}else{t.hold("ruck_leap.csv is there",0,1,1);}if(let x=dir_read(here,"research/keel-athletes/football/takes/ruck_wrestle.csv",200000)){take_(t,"ruck_wrestle",x);}else{t.hold("ruck_wrestle.csv is there",0,1,1);}if(let x=dir_read(here,"research/keel-athletes/football/takes/ruck_throw_in.csv",200000)){take_(t,"ruck_throw_in",x);}else{t.hold("ruck_throw_in.csv is there",0,1,1);}}
 int main(){Tally t=new Tally{good:0,bad:0};Physique b=drawn_for();
     for(int i=0;i<FOOTY_MOVES;i+=1){one_move_(t,b,i);}
     // The same moves on a small rover and on a tall ruck.
@@ -24,4 +30,5 @@ int main(){Tally t=new Tally{good:0,bad:0};Physique b=drawn_for();
     Hit h=footy_played(b,footy(FOOTY_HANDBALL)).hit(b);t.hold("a handball, fist, mm/s",h.speed,9000,11000);t.hold("a handball, how high it is struck, mm",h.place.y/PER_MM,650,950);
     // A contested mark is taken well above her own standing reach's start: over her head and off the ground.
     t.hold("a contested mark, how high, mm",footy_played(b,footy(FOOTY_CONTESTED_MARK)).hit(b).place.y/PER_MM,2150,2700);
+    if(let here=host_start_directory("read")){takes_(t,here);}else{t.hold("the takes can be reached",0,1,1);}
     println($"{t.good} of {t.good+t.bad} hold");if(t.bad>0){return 1;}return 0;}

@@ -1,0 +1,145 @@
+// Keel Football: bodies. Two players as things with weight, so that they can take hold of each other, push, and fall.
+//
+//   Bout t=new_bout(a,b);  t.a.stands_at(...);  t.go(ms);        each is a Doll: fourteen solid parts on joints in Keel's physics
+//   Played g=t.a.film.played_("a tackle");                        what she did, as any other move is kept
+//
+// HOW IT WORKS. Until they meet, both are carried along their run as one piece, as if on rails. From the moment they meet nobody is
+// carried: each part has its weight, touches the ground and the other player, and is moved only by muscles at the joints, which turn it towards the pose she is trying
+// for and can pull no harder than a trained woman's can. A foot on the ground holds her up and lets her drive, no harder than grass
+// gives grip for; when her hips are no longer over her feet nothing holds her up. Hands hold on with the strength of a grip, and slip past it.
+//
+// Weights of the parts are de Leva's (1996) for women. Strengths are assumed from the usual tests of trained women, and are in STRONG_.
+const int M_=2097152;                                                           // engine numbers in a thirty-second of a metre
+int mm_f(int v){return v*F_ONE/(1000*PER_MM);}                                  // 1/32 mm to the engine's metres
+int f_mm(int v){return (v*1000*PER_MM+F_HALF)>>F_BITS;}
+P3 as_way(int a,int b,int c){return p3((a+32)>>6,(b+32)>>6,(c+32)>>6);}
+export P3 plus_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
+export P3 times_(P3 a,int k,int over){return p3(a.x*k/over,a.y*k/over,a.z*k/over);}
+export int long_(P3 a){return whole_root_(a.x*a.x+a.y*a.y+a.z*a.z);}
+export const int D_PELVIS=0;export const int D_BELLY=1;export const int D_RIBS=2;export const int D_SHOULDERS=3;export const int D_HEAD=4;export const int D_UPPER=5;export const int D_FORE=7;export const int D_THIGH=9;export const int D_SHIN=11;export const int D_FOOT=13;const int PARTS_=15;
+const int HEAD_LIES_=96;const int FINGERS_LIE_=16;const int HAND_=108;             // how high the middle of a head and the fingertips are when they lie on the ground, mm; a hand's length, thousandths of her height
+const List<int> PARENT_=listed_("-1 0 1 2 3 3 3 5 6 0 0 9 10 11 12");          // which part each hangs on
+const List<int> SHARE_=listed_("1247 1465 745 800 668 255 255 194 194 1478 1478 481 481 129 129");   // of her weight, ten thousandths
+const List<int> STRONG_=listed_("0 190 0 0 40 70 70 50 50 190 190 160 160 110 110");                 // N m
+const List<int> HEAVY_=listed_("0 2400 0 0 200 300 300 60 60 1600 1600 320 320 14 14");             // about what each muscle has to turn, g m2
+const List<int> SPUN_=listed_("0 2400 0 0 60 50 50 28 28 220 220 70 70 10 10");                             // and about its own length, where a limb is far lighter to turn
+List<int> listed_(string s){List<int> l=new List<int>();int v=0;bool any=false;bool below=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c==45){below=true;}else if(c==32){if(any){if(below){v=-v;}l.push(v);}v=0;any=false;below=false;}else{v=v*10+c-48;any=true;}}return l;}
+// How stout each part is taken to be when it is turned, mm. A thin limb alone spins about its length at a touch, and muscles worked out five hundred times a second would
+// set it buzzing; made stouter here, and only for turning, it adds a hundredth or so to what a whole arm, leg or trunk weighs against being swung.
+const List<int> STOUT_=listed_("250 250 300 270 150 120 120 100 100 100 100 100 100 90 90");
+const int KEEN_=15;const int ARMS_=25;                                                              // how smartly a muscle brings a limb round, radians a second; and an arm
+int part_lies_(int k){if(k<D_HEAD){return 1;}if(k==D_HEAD||k>=D_FOOT){return 0;}return 2;}    // which way its pill lies: 0 front to back, 1 side to side, 2 up and down
+At_ part_frame(Rig r,int k){if(k==D_PELVIS){return r.pelvis;}if(k==D_BELLY){return r.waist;}if(k<=D_SHOULDERS){return r.chest;}if(k==D_HEAD){return r.head;}int s=(k-D_UPPER)%2;if(k<D_FORE){return r.upper[s];}if(k<D_THIGH){return r.fore[s];}if(k<D_SHIN){return r.thigh[s];}if(k<D_FOOT){return r.shin[s];}return r.foot[s];}
+P3 onto_(At_ f,P3 v){return p3((f.x.x*v.x+f.y.x*v.y+f.z.x*v.z)>>20,(f.x.y*v.x+f.y.y*v.y+f.z.y*v.z)>>20,(f.x.z*v.x+f.y.z*v.y+f.z.z*v.z)>>20);}    // from a frame to the world
+P3 off_(At_ f,P3 v){return p3(dot_(f.x,v),dot_(f.y,v),dot_(f.z,v));}            // and back
+At_ in_frame_(At_ f,At_ g){return new At_{o:p3(0,0,0),x:off_(f,g.x),y:off_(f,g.y),z:off_(f,g.z)};}
+At_ from_frame_(At_ f,At_ g){return new At_{o:p3(0,0,0),x:onto_(f,g.x),y:onto_(f,g.y),z:onto_(f,g.z)};}
+// The turn that would take one frame to the other, as an axis as long as its sine.
+P3 twist_to_(At_ f,At_ g){P3 a=across_both(f.x,g.x);P3 b=across_both(f.y,g.y);P3 c=across_both(f.z,g.z);P3 e=p3((a.x+b.x+c.x)/2,(a.y+b.y+c.y)/2,(a.z+b.z+c.z)/2);
+    // Past a quarter turn the sine falls away again, though there is further to go: from there on, two less it.
+    if(dot_(f.x,g.x)+dot_(f.y,g.y)+dot_(f.z,g.z)<WHOLE){int l=long_(e);if(l>WHOLE/200){int m=2*WHOLE-l;e=p3((e.x>>4)*(m>>4)/(l>>8),(e.y>>4)*(m>>4)/(l>>8),(e.z>>4)*(m>>4)/(l>>8));}}return e;}
+// How far a place is from the straight line between two others.
+export int off_bar_(P3 o,P3 a,P3 b){P3 v=less(b,a);P3 w=less(o,a);int vv=(v.x*v.x+v.y*v.y+v.z*v.z)>>10;int t=m_clamp((w.x*v.x+w.y*v.y+w.z*v.z)/m_max(vv,1),0,1024);return long_(p3(w.x-v.x*t/1024,w.y-v.y*t/1024,w.z-v.z*t/1024));}
+// A thigh swings behind the hips as far as the ligament in front of the joint lets it, some 25 degrees, and there it stops dead.
+const int HIP_BACK_=443140;
+int back_of_(At_ pelvis,At_ thigh){return dot_(thigh.y,pelvis.z);}
+At_ hip_lets_(At_ pelvis,At_ g){int z=back_of_(pelvis,g);if(z<=HIP_BACK_){return g;}P3 d=off_(pelvis,less_(g.y));d.z=0;if(long_(d)<WHOLE/50){d=p3(0,-WHOLE,0);}d=one_long(d);int c=950000;return hung_(g.o,onto_(pelvis,p3((d.x*c)>>20,(d.y*c)>>20,-HIP_BACK_)),g.x);}
+// A place in 1/32 mm and newtons: the turning force of the one at the other, thousandths of a newton metre.
+P3 across_mm_(P3 r,P3 f){return p3((r.y*f.z-r.z*f.y)/PER_MM,(r.z*f.x-r.x*f.z)/PER_MM,(r.x*f.y-r.y*f.x)/PER_MM);}
+// Where she goes while she is carried: from a place, the way she faces, at a speed.
+export struct Going_ { P3 from_;int deg;int speed; }
+// A hand that has hold of something: which hand, whose part, and the place on it, along its own axes.
+export struct Hold_ { bool on;int part;P3 place;int slipped; }
+export struct Doll { Physique b;World w;List<int> id;List<P3> mid;List<P3> hangs;       // which body of the world each part is; its middle from its bone's end; where on its parent it hangs, from the parent's middle
+    List<At_> want;List<P3> swing;List<At_> set_;List<bool> forced;P3 hips_want;P3 hips_going;At_ up_want;   // the pose, each part as its parent sees it; how it is changing; arms put somewhere in the world
+    List<At_> level;bool plants;bool carried;int vigour;int stand;int push_;int lifts;int upright;P3 drive;int bearing;            // on rails; how hard she tries, thousandths; how high she tries to keep her hips, mm; hardest she drives, N; the most her legs lift, thousandths of her weight; how hard her hips hold her upright, N m; which way and how fast, mm/s; how much of her weight her feet bear, thousandths
+    // level: the pose as the world sees it; plants: legs reach for the ground as the world sees them, however her hips are tipped, as anybody's do who is about to land
+    List<Hold_> hold;int clasp;                                                  // both hands; the strength of a grip, N
+    List<Stance> shots;List<P3> spots;Stance last;List<At_> hand;      // shots: a pose every SHOT_ ms, and where her hips were; hand: each hand as its forearm sees it
+    P3 middle(int k){Rigid r=self.w.bodies[self.id[k]];return p3(r.px*1000*PER_MM/F_ONE/FINE_PER_F,r.py*1000*PER_MM/F_ONE/FINE_PER_F,r.pz*1000*PER_MM/F_ONE/FINE_PER_F);}
+    // The frame of a part now, laid out as the rig lays out its bones; its origin is the bone's end.
+    At_ frame(int k){Rigid r=self.w.bodies[self.id[k]];P3 a=as_way(r.m11,r.m21,r.m31);P3 b=as_way(r.m12,r.m22,r.m32);P3 c=as_way(r.m13,r.m23,r.m33);At_ f=new At_{o:p3(0,0,0),x:a,y:b,z:c};int lies=part_lies_(k);if(lies==1){f.y=a;f.z=b;f.x=c;}if(lies==2){f.z=a;f.x=b;f.y=c;}P3 m=self.middle(k);P3 d=onto_(f,self.mid[k]);f.o=less(m,d);return f;}
+    P3 speed_of(int k){Rigid r=self.w.bodies[self.id[k]];return p3(f_to(r.vx,1000),f_to(r.vy,1000),f_to(r.vz,1000));}
+    void add_part_(int k,Rig r,int radius,int half){At_ f=part_frame(r,k);P3 m=plus_(f.o,onto_(f,self.mid[k]));int kg=si(self.b.weight*SHARE_[k],10000);Rigid b=pill_or_ball_(kg,si(STOUT_[k],1000),mm_f(half));
+        P3 x=f.x;P3 y=f.y;P3 z=f.z;int lies=part_lies_(k);if(lies==1){x=f.y;y=f.z;z=f.x;}if(lies==2){x=f.z;y=f.x;z=f.y;}List<int> e=new List<int>();e.push(x.x*256);e.push(y.x*256);e.push(z.x*256);e.push(x.y*256);e.push(y.y*256);e.push(z.y*256);e.push(x.z*256);e.push(y.z*256);e.push(z.z*256);b.attitude(e);
+        b.put(mm_f(m.x),mm_f(m.y),mm_f(m.z));b.grip=si(5,10);b.roll=si(1,100);int n_=self.w.add(b);self.id.push(n_);self.w.bodies[n_].radius=mm_f(radius);self.w.bodies[n_].reach=mm_f(radius+half);
+        int p=PARENT_[k];if(p<0){self.hangs.push(p3(0,0,0));return;}At_ pf=part_frame(r,p);P3 pm=plus_(pf.o,onto_(pf,self.mid[p]));P3 at_=f.o;if(k==D_HEAD){at_=r.neck.o;}if(k==D_RIBS||k==D_SHOULDERS){at_=pm;}self.hangs.push(off_(pf,less(at_,pm)));
+        if(k==D_RIBS||k==D_SHOULDERS){Joint j=self.w.weld(self.id[p],self.id[k],mm_f(at_.x),mm_f(at_.y),mm_f(at_.z));j.stops=false;}else{Joint j=self.w.ball(self.id[p],self.id[k],mm_f(at_.x),mm_f(at_.y),mm_f(at_.z),f.y.x*64,f.y.y*64,f.y.z*64);j.stops=false;}}
+    // The pose she tries for. since: ms since the last one asked for, so that she moves with it and not after it; 0 if it is a new one.
+    void tries(Stance p,int since){Rig r=boned(self.b,p);for(int k=0;k<PARTS_;k+=1){int q=PARENT_[k];At_ f=part_frame(r,k);self.level[k]=f;if(q<0){if(since>0){self.swing[k]=times_(twist_to_(self.up_want,f),1000,since);}else{self.swing[k]=p3(0,0,0);}self.up_want=f;continue;}
+            At_ n=in_frame_(part_frame(r,q),f);if(since>0){self.swing[k]=times_(twist_to_(self.want[k],n),1000,since);}else{self.swing[k]=p3(0,0,0);}self.want[k]=n;self.forced[k]=false;}for(int s=0;s<2;s+=1){self.hand[s]=in_frame_(r.fore[s],r.hand[s]);}self.last=p;}
+    // One arm to a place in the world, bent out and down as `out` says; the hand is taken with the forearm.
+    void arm_to(int s,P3 to,P3 out){int per=PER_MM*(self.b.tall*1000/1750)/1000;At_ ch=self.frame(D_SHOULDERS);P3 so=plus_(self.middle(D_SHOULDERS),onto_(ch,self.hangs[D_UPPER+s]));P3 v=less(to,so);int up_=self.b.tall*PER_MM*184/1000;int fo=self.b.tall*PER_MM*148/1000+80*per;int d=m_clamp(long_(v),m_abs(up_-fo)+30*PER_MM,(up_+fo)*99/100);P3 u=one_long(v);
+        int g=(up_*up_-fo*fo+d*d)/(2*d);int h=whole_root_(m_max(up_*up_-g*g,0));int e=dot_(out,u);P3 q=one_long(p3(out.x-((u.x*e)>>20),out.y-((u.y*e)>>20),out.z-((u.z*e)>>20)));P3 el=p3((u.x*(g>>2)+q.x*(h>>2))>>18,(u.y*(g>>2)+q.y*(h>>2))>>18,(u.z*(g>>2)+q.z*(h>>2))>>18);P3 far=p3((u.x*(d>>2))>>18,(u.y*(d>>2))>>18,(u.z*(d>>2))>>18);
+        P3 ua=one_long(el);P3 fa=one_long(less(far,el));P3 side=across_both(fa,ua);if(long_(side)<WHOLE/20){side=ch.x;}side=one_long(side);At_ f=hung_(so,ua,side);self.set_[D_UPPER+s]=f;self.set_[D_FORE+s]=hung_(so,fa,f.x);self.forced[D_UPPER+s]=true;self.forced[D_FORE+s]=true;self.swing[D_UPPER+s]=p3(0,0,0);self.swing[D_FORE+s]=p3(0,0,0);}
+    P3 finger_end(int s){At_ f=self.frame(D_FORE+s);return f.put(0,-self.b.tall*PER_MM*148/1000-80*PER_MM,0);}
+    // How far the furthest back of her thighs has been, thousandths: 0 is straight down from the hips, 1000 a quarter turn behind her. No hip goes past about 500.
+    int bends_back(){int l=0;for(int i=0;i<self.shots.len();i+=1){Rig r=boned(self.b,self.shots[i]);for(int s=0;s<2;s+=1){l=m_max(l,back_of_(r.pelvis,r.thigh[s])*1000/WHOLE);}}return l;}
+    // The furthest her chest has leaned from upright, thousandths: 1000 is level.
+    int leans_most(){int l=0;for(int i=0;i<self.shots.len();i+=1){l=m_max(l,(WHOLE-boned(self.b,self.shots[i]).chest.y.y)*1000/WHOLE);}return l;}
+    // Muscles: turn a part on its parent towards what is wanted, and the parent the other way by as much.
+    void muscles_(){for(int k=0;k<PARTS_;k+=1){int most=STRONG_[k]*self.vigour;int heavy=HEAVY_[k];int q=PARENT_[k];At_ f=self.frame(k);At_ g=self.up_want;P3 v=self.swing[k];Rigid c=self.w.bodies[self.id[k]];int wx=c.wx;int wy=c.wy;int wz=c.wz;
+            if(q<0){heavy=1800;most=450*1000;if(!self.carried){most=self.upright*self.bearing*self.vigour/1000;}}
+            else if(most==0){continue;}else{Rigid d=self.w.bodies[self.id[q]];wx-=d.wx;wy-=d.wy;wz-=d.wz;if(self.forced[k]){g=self.set_[k];}else if(self.plants&&k>=D_THIGH&&k<D_FOOT){g=self.level[k];v=p3(0,0,0);}else{At_ p=self.frame(q);g=from_frame_(p,self.want[k]);v=onto_(p,v);}}
+            if(k>=D_THIGH&&k<D_SHIN){At_ p=self.frame(q);g=hip_lets_(p,g);if(back_of_(p,f)>HIP_BACK_+WHOLE/50){most=most*4;}}
+            int keen=KEEN_;if(k>=D_UPPER&&k<D_THIGH){keen=ARMS_;}P3 e=twist_to_(f,g);P3 t=p3(pull_(heavy,keen,e.x,v.x-(wx>>6)),pull_(heavy,keen,e.y,v.y-(wy>>6)),pull_(heavy,keen,e.z,v.z-(wz>>6)));P3 along=f.y;if(k>=D_FOOT){along=f.z;}if(q>=0){int share=dot_(t,along)*(heavy-SPUN_[k])/heavy;t=p3(t.x-((along.x*share)>>20),t.y-((along.y*share)>>20),t.z-((along.z*share)>>20));}int l=m_max(long_(t),1);if(l>most){t=times_(t,most,l);}int n=F_ONE/1000;c.twist(t.x*n,t.y*n,t.z*n);if(q>=0){self.w.bodies[self.id[q]].twist(-t.x*n,-t.y*n,-t.z*n);}}}
+    // How fast she goes as a whole, mm a second.
+    P3 going_(){P3 v=p3(0,0,0);int all_=0;for(int k=0;k<PARTS_;k+=1){P3 u=self.speed_of(k);v=p3(v.x+u.x*SHARE_[k],v.y+u.y*SHARE_[k],v.z+u.z*SHARE_[k]);all_+=SHARE_[k];}return p3(v.x/all_,v.y/all_,v.z/all_);}
+    // Keeping her balance: the hips go under the rest of her, as fast as she is leaning off them. goes: how much of the way she is moving she keeps, thousandths.
+    void steadies(int goes){P3 c=less(self.weighs_at(),self.middle(D_PELVIS));P3 v=self.going_();self.drive=p3(m_clamp(c.x*14/PER_MM+v.x*goes/1000,-2500,2500),0,m_clamp(c.z*14/PER_MM+v.z*goes/1000,-2500,2500));}
+    P3 weighs_at(){P3 c=p3(0,0,0);int all_=0;for(int k=0;k<PARTS_;k+=1){P3 m=self.middle(k);c=p3(c.x+m.x*SHARE_[k],c.y+m.y*SHARE_[k],c.z+m.z*SHARE_[k]);all_+=SHARE_[k];}return p3(c.x/all_,c.y/all_,c.z/all_);}
+    // How well her feet hold her: all of it with her hips over a foot on the grass, or anywhere between two of them; none once they are half a metre and more outside.
+    void bears_(){int far=9999;P3 h=self.middle(D_PELVIS);P3 f=self.middle(D_FOOT);P3 g=self.middle(D_FOOT+1);bool one=f.y<=130*PER_MM;bool two=g.y<=130*PER_MM;h.y=0;f.y=0;g.y=0;if(one){far=long_(less(h,f))/PER_MM;}if(two){far=m_min(far,long_(less(h,g))/PER_MM);}if(one&&two){far=m_min(far,off_bar_(h,f,g)/PER_MM);}
+        self.bearing=m_clamp((620-far)*1000/360,0,1000)*m_clamp((self.middle(D_PELVIS).y/PER_MM-320)*1000/200,0,1000)/1000;}
+    void push_mid_(int k,P3 n){self.w.bodies[self.id[k]].push(n.x*F_ONE,n.y*F_ONE,n.z*F_ONE);}   // newtons
+    void legs_(){self.bears_();if(self.bearing==0||self.vigour==0){return;}P3 h=self.frame(D_PELVIS).o;P3 v=self.speed_of(D_PELVIS);int weighs=self.b.weight*981/100;int damp=12;if(self.lifts>2000){damp=1;}int lift=weighs*85/100+(self.stand-h.y/PER_MM)*self.b.weight*90/1000-v.y*self.b.weight*damp/1000;lift=m_clamp(lift,0,weighs*self.lifts/1000)*self.bearing/1000*self.vigour/1000;
+        P3 go=p3((self.drive.x-v.x)*self.b.weight*8/1000,0,(self.drive.z-v.z)*self.b.weight*8/1000);int l=m_max(long_(go),1);int most=m_min(self.push_*self.bearing/1000*self.vigour/1000,lift*8/10);if(l>most){go=times_(go,most,l);}self.push_mid_(D_PELVIS,p3(go.x,lift,go.z));
+        // The ground's push goes from the foot up through the middle of her weight, or she would be spun as she jumps: what the hips have to turn with to make it so, as far as they are able.
+        P3 r=less(self.weighs_at(),self.middle(D_PELVIS));P3 t=across_mm_(r,p3(go.x,lift,go.z));int l2=m_max(long_(t),1);int able=self.upright*1000*self.bearing/1000*self.vigour/1000;if(l2>able){t=times_(t,able,l2);}int n=F_ONE/1000;self.w.bodies[self.id[D_PELVIS]].twist(t.x*n,t.y*n,t.z*n);}
+    void rails_(){P3 h=self.frame(D_PELVIS).o;P3 v=self.speed_of(D_PELVIS);int ax=((self.hips_want.x-h.x)*400/PER_MM+(self.hips_going.x-v.x)*40);int ay=((self.hips_want.y-h.y)*400/PER_MM+(self.hips_going.y-v.y)*40)+9807;int az=((self.hips_want.z-h.z)*400/PER_MM+(self.hips_going.z-v.z)*40);int most=60000;ax=m_clamp(ax,-most,most);ay=m_clamp(ay,-most,most);az=m_clamp(az,-most,most);
+        for(int k=0;k<PARTS_;k+=1){Rigid r=self.w.bodies[self.id[k]];r.ax+=ax*F_ONE/1000;r.ay+=ay*F_ONE/1000;r.az+=az*F_ONE/1000;}}
+    // A hand takes hold of whatever of hers is nearest, if anything is within a few centimetres, and holds on as hard as a grip can.
+    void takes_hold(int s,Doll o){Hold_ h=self.hold[s];if(h.on){return;}P3 e=self.finger_end(s);int best=70*PER_MM;for(int k=0;k<PARTS_;k+=1){if(k==D_HEAD||k==D_SHOULDERS||k>=D_SHIN){continue;}Rigid r=o.w.bodies[o.id[k]];P3 m=o.middle(k);P3 ax=as_way(r.m13,r.m23,r.m33);int half=f_mm(r.half);P3 v=less(e,m);int t=m_clamp((dot_(p3(v.x*16,v.y*16,v.z*16),ax))/16,-half,half);P3 c=p3(m.x+((ax.x*t)>>20),m.y+((ax.y*t)>>20),m.z+((ax.z*t)>>20));int d=long_(less(e,c))-f_mm(r.radius);if(d<best){best=d;h.on=true;h.part=k;h.place=off_(o.frame(k),less(e,m));h.slipped=0;}}}
+    void grips_(Doll o){for(int s=0;s<2;s+=1){Hold_ h=self.hold[s];if(!h.on){continue;}P3 e=self.finger_end(s);At_ f=o.frame(h.part);P3 arm=onto_(f,h.place);P3 at_=plus_(o.middle(h.part),arm);P3 d=less(at_,e);int far=long_(d)/PER_MM;if(far>170){h.on=false;h.slipped+=1;continue;}
+            Rigid m=self.w.bodies[self.id[D_FORE+s]];Rigid r=o.w.bodies[o.id[h.part]];P3 mine=less(e,self.middle(D_FORE+s));m.speed_at(mm_f(mine.x),mm_f(mine.y),mm_f(mine.z));int vx=m.h1;int vy=m.h2;int vz=m.h3;r.speed_at(mm_f(arm.x),mm_f(arm.y),mm_f(arm.z));vx=f_to(r.h1-vx,1000);vy=f_to(r.h2-vy,1000);vz=f_to(r.h3-vz,1000);
+            P3 n=p3(d.x*5/PER_MM+vx*60/1000,d.y*5/PER_MM+vy*60/1000,d.z*5/PER_MM+vz*60/1000);int l=m_max(long_(n),1);if(l>self.clasp){n=times_(n,self.clasp,l);}m.push_at(mm_f(mine.x),mm_f(mine.y),mm_f(mine.z),n.x*F_ONE,n.y*F_ONE,n.z*F_ONE);r.push_at(mm_f(arm.x),mm_f(arm.y),mm_f(arm.z),-n.x*F_ONE,-n.y*F_ONE,-n.z*F_ONE);}}
+    // As a pose again, for drawing.
+    Stance pose_now(){Stance p=standing_pose();At_ pe=self.frame(D_PELVIS);At_ ch=self.frame(D_SHOULDERS);At_ hd=self.frame(D_HEAD);Stance was=self.last;if(self.shots.len()>0){was=self.shots[self.shots.len()-1];}turns_of_(p,0,pe,was);turns_of_(p,1,ch,was);turns_of_(p,2,hd,was);
+        for(int s=0;s<2;s+=1){At_ u=self.frame(D_UPPER+s);At_ f=self.frame(D_FORE+s);At_ t=self.frame(D_THIGH+s);At_ h=self.frame(D_SHIN+s);At_ o=self.frame(D_FOOT+s);p.upper_arm(s,-(u.y.x>>10),-(u.y.y>>10),-(u.y.z>>10));p.forearm(s,-(f.y.x>>10),-(f.y.y>>10),-(f.y.z>>10));At_ n=f;if(!self.forced[D_FORE+s]){n=from_frame_(f,self.hand[s]);}p.hand(s,-(n.y.x>>10),-(n.y.y>>10),-(n.y.z>>10));int a=2*s-1;p.palm(s,a*(n.x.x>>10),a*(n.x.y>>10),a*(n.x.z>>10));
+            p.thigh(s,-(t.y.x>>10),-(t.y.y>>10),-(t.y.z>>10));p.shin(s,-(h.y.x>>10),-(h.y.y>>10),-(h.y.z>>10));p.foot(s,o.z.x>>10,o.z.y>>10,o.z.z>>10);p.knee(s,t.z.x>>10,t.z.y>>10,t.z.z>>10);int curl=300;if(self.hold[s].on){curl=760;}p.fingers(s,curl,120,curl*7/10);}return p;}
+    // The rig's neck curves where the solid one hinges, and it has hands where the solid one has none, so a head or fingers can come out a little under the grass that the solid parts lie on.
+    // They are turned up until they lie on it too: the head by the few degrees that raise it soonest, then the chest if the neck will bend no more, and the hand about its wrist.
+    Stance on_the_grass_(Stance p){P3 hips=self.frame(D_PELVIS).o;Rig r=boned(self.b,p);int up=hips.y-r.pelvis.o.y;int lies=HEAD_LIES_*PER_MM*self.b.tall/1750;for(int i=0;i<30&&r.head.o.y+up<lies;i+=1){int best=r.head.o.y;int which=0;int by=0;
+            for(int a=11;a>5;a-=1){if(a==8&&by!=0){break;}for(int d=-3;d<4;d+=6){p.n[a]=p.n[a]+d;int y=boned(self.b,p).head.o.y;p.n[a]=p.n[a]-d;if(y>best){best=y;which=a;by=d;}}}if(by==0){break;}p.n[which]=p.n[which]+by;r=boned(self.b,p);}
+        for(int s=0;s<2;s+=1){int l=self.b.tall*PER_MM*HAND_/1000;P3 w=r.hand[s].o;P3 y=r.hand[s].y;if(w.y+up-((y.y*l)>>20)<FINGERS_LIE_*PER_MM){int d=m_clamp((w.y+up-FINGERS_LIE_*PER_MM)*1024/l,-1000,1000);P3 n=one_long(p3(-y.x,0,-y.z));int flat=whole_root_(1024*1024-d*d);p.hand(s,(n.x*flat)>>20,-d,(n.z*flat)>>20);}}return p;}
+    void shoot(){Stance p=self.on_the_grass_(self.pose_now());P3 hips=self.frame(D_PELVIS).o;Rig r=boned(self.b,p);int up=hips.y-r.pelvis.o.y;int l=self.b.tall*PER_MM*HAND_/1000;int short_of=HEAD_LIES_*PER_MM*self.b.tall/1750-r.head.o.y-up;
+        // If turning them was not enough, all of her is lifted by what is left.
+        for(int s=0;s<2;s+=1){short_of=m_max(short_of,FINGERS_LIE_*PER_MM-up-m_min(r.hand[s].put(0,-l,0).y,m_min(r.hand[s].o.y,m_min(r.fore[s].o.y,r.shin[s].o.y))));}hips.y+=m_clamp(short_of,0,90*PER_MM);self.shots.push(p);self.spots.push(hips);}
+    // What she did, kept as any move is.
+    Played kept(string name,int strikes){Movement m=movement(name,BY_HAND,RIGHT_SIDE,strikes);for(int i=0;i<self.shots.len();i+=1){m.beat(i*SHOT_,self.shots[i],IN_AIR);}List<P3> h=new List<P3>();for(int i=0;i<self.spots.len();i+=1){h.push(self.spots[i]);}h.push(self.spots[self.spots.len()-1]);return new Played{m:m,hips:h,step:SHOT_};}
+}
+export const int SHOT_=20;                                                      // ms between poses kept
+int pull_(int heavy,int keen,int e,int v){return (heavy*((keen*keen*e+2*keen*v)>>12))>>8;}      // thousandths of a newton metre
+// Yaw, lean and roll of a frame, whichever way of saying it is nearest to what was said last.
+void turns_of_(Stance p,int o,At_ f,Stance was){int yaw=degrees_(f.z.x,f.z.z);int level=whole_root_(f.z.x*f.z.x+f.z.z*f.z.z);int lean=degrees_(-f.z.y,level);int s1=turn_sine_(yaw*WHOLE_TURN/360);int c1=turn_cosine_(yaw*WHOLE_TURN/360);P3 x0=p3(c1,0,-s1);P3 y2=across_both(f.z,x0);int roll=degrees_(-dot_(y2,f.x),dot_(x0,f.x));
+    int a=was.n[3+o*3];int b=was.n[4+o*3];int c=was.n[5+o*3];int y=near_turn_(yaw,a);int l=near_turn_(lean,b);int r=near_turn_(roll,c);int y_=near_turn_(yaw+180,a);int l_=near_turn_(180-lean,b);int r_=near_turn_(roll+180,c);if(m_abs(y_-a)+m_abs(l_-b)+m_abs(r_-c)<m_abs(y-a)+m_abs(l-b)+m_abs(r-c)){y=y_;l=l_;r=r_;}p.turns(o,y,l,r);}
+int near_turn_(int d,int to){while(d-to>180){d-=360;}while(to-d>180){d+=360;}return d;}
+int degrees_(int y,int x){int a=f_angle(y*64,x*64);return f_over(a*180,210828714);}
+export Doll doll_(World w,Physique b,Stance p,P3 hips){int k=b.tall*PER_MM/1750;Rig r=boned(b,p);P3 d=less(hips,r.pelvis.o);r.shift(d.x,d.y,d.z);int arm=r.arm;int fore=r.forearm;P3 z=p3(0,0,0);List<P3> mid=new List<P3>();int broad=b.shoulder*b.tall*PER_MM/2000;
+    mid.push(p3(0,25*k,-5*k));mid.push(p3(0,55*k,0));mid.push(p3(0,85*k,-5*k));mid.push(p3(0,230*k,-20*k));mid.push(p3(0,0,0));for(int s=0;s<2;s+=1){mid.push(p3(0,-arm/2,0));}for(int s=0;s<2;s+=1){mid.push(p3(0,-(fore+110*k)/2,0));}for(int s=0;s<2;s+=1){mid.push(p3(0,-r.leg/2,0));}for(int s=0;s<2;s+=1){mid.push(p3(0,-r.shank/2,0));}int sole=b.tall*PER_MM*46/1000;for(int s=0;s<2;s+=1){mid.push(p3(0,36*k-sole,48*k));}
+    Doll q=new Doll{b:b,w:w,id:new List<int>(),mid:mid,hangs:new List<P3>(),want:new List<At_>(),swing:new List<P3>(),set_:new List<At_>(),forced:new List<bool>(),level:new List<At_>(),plants:false,hips_want:hips,hips_going:z,up_want:r.pelvis,carried:true,vigour:1000,stand:hips.y/PER_MM,push_:500,lifts:1700,upright:90,drive:z,bearing:1000,hold:new List<Hold_>(),clasp:320,shots:new List<Stance>(),spots:new List<P3>(),last:p,hand:new List<At_>()};
+    for(int s=0;s<2;s+=1){q.hold.push(new Hold_{on:false,part:0,place:z,slipped:0});}for(int i=0;i<PARTS_;i+=1){q.want.push(r.pelvis);q.level.push(r.pelvis);q.swing.push(z);q.set_.push(r.pelvis);q.forced.push(false);}for(int s=0;s<2;s+=1){q.hand.push(r.pelvis);}
+    q.add_part_(D_PELVIS,r,102*k,60*k);q.add_part_(D_BELLY,r,98*k,46*k);q.add_part_(D_RIBS,r,104*k,46*k);q.add_part_(D_SHOULDERS,r,80*k,broad-70*k);q.add_part_(D_HEAD,r,98*k,0);for(int s=0;s<2;s+=1){q.add_part_(D_UPPER+s,r,42*k,arm/2-34*k);}for(int s=0;s<2;s+=1){q.add_part_(D_FORE+s,r,33*k,(fore+110*k)/2-30*k);}
+    for(int s=0;s<2;s+=1){q.add_part_(D_THIGH+s,r,72*k,r.leg/2-60*k);}for(int s=0;s<2;s+=1){q.add_part_(D_SHIN+s,r,48*k,r.shank/2-46*k);}for(int s=0;s<2;s+=1){q.add_part_(D_FOOT+s,r,36*k,78*k);}q.tries(p,0);return q;}
+Rigid pill_or_ball_(int kg,int radius,int half){if(half>0){return solid_pill(kg,radius,half);}return solid_ball(kg,radius);}
+// ---- two of them
+export struct Bout { World w;Doll a;Doll b;int ms;int met_at;int hardest;int high;int low;int held_for;int locked_for;    // when they first touched, or -1; the hardest the first was checked, N; and for how long, ms, an arm of the second was on her head, or on her shins; a hand had hold of her; both had
+    bool touching(){for(int k=0;k<self.w.met;k+=1){Meeting m=self.w.pool[self.w.now_[k]];if(m.b==0||m.count==0){continue;}bool p=m.a<=PARTS_;bool q=m.b<=PARTS_;if(p!=q){return true;}}return false;}
+    // Whether the second's arms are where the rules allow, looked at every hundredth of a second.
+    void looks_(){bool h=false;bool l=false;for(int k=0;k<self.w.met;k+=1){Meeting m=self.w.pool[self.w.now_[k]];if(m.b==0||m.count==0){continue;}int p=m.a-1;int q=m.b-1;if(p>=PARTS_){int c=p;p=q;q=c;}if(p>=PARTS_||q<PARTS_){continue;}q-=PARTS_;if(q<D_UPPER||q>=D_THIGH){continue;}if(p==D_HEAD){h=true;}if(p>=D_SHIN){l=true;}}
+        if(h){self.high+=10;}if(l){self.low+=10;}int n=0;for(int s=0;s<2;s+=1){if(self.b.hold[s].on){n+=1;}}if(n>0){self.held_for+=10;}if(n==2){self.locked_for+=10;}}
+    // One tick of the clock, HZ_ to a second.
+    void tick_(){Doll a=self.a;Doll b=self.b;a.muscles_();b.muscles_();if(a.carried){a.rails_();}else{a.legs_();}if(b.carried){b.rails_();}else{b.legs_();}a.grips_(b);b.grips_(a);self.w.step();}
+}
+export const int HZ_=500;
+export Bout new_bout(Physique a,Stance p,P3 at_a,Physique b,Stance q,P3 at_b){World w=world(HZ_);w.slope(0,si(8,10));Doll x=doll_(w,a,p,at_a);Doll y=doll_(w,b,q,at_b);w.load();return new Bout{w:w,a:x,b:y,ms:0,met_at:-1,hardest:0,high:0,low:0,held_for:0,locked_for:0};}

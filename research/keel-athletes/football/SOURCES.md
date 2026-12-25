@@ -14,3 +14,7 @@ Women's figures are used wherever one was found. Where only men's were, it says 
 
 Not found, and assumed: how fast the ball leaves a handball for the speed of the fist (1.2 times), the ball's spin off a woman's boot, and any force of a
 tackle between women. Heights of marks and the timing between beats are judged by eye.
+
+Tackles and rucks: the share of a woman's weight in each part is after de Leva (1996), from memory of the published table and not opened again. **Assumed**, with no
+measurement found: how strong each joint is, a grip of 320 N with one hand and 520 N with both locked, and an umpire's throw that tops out at 3.9 m. The Laws of
+Australian Football 2026 give what is legal: hold below the shoulders and above the knees, no push in the back.
