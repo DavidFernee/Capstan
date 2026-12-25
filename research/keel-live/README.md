@@ -8,6 +8,7 @@ picture and carries keys, fingers and gamepads to it. `research/keel-outback` is
 | `live.c` | Joins the C that `capstanc` made to the page. One function out for each `live_` function in |
 | `capstan_rt.h` | A stand-in for the Capstan runtime in WebAssembly. Checks are kept. It is not the runtime and carries none of its assurance |
 | `live.js` | WebGL 2: ground, water, shadows, sky, haze, grass, dust, one or two views; the clock; the hands |
+| `light.js` | for any WebGL 2 page, with no game in it: a sky of scattered light and cloud worked out once and used for haze, light and reflections; tiling close-up surfaces and leaf cards made on the graphics card at start; the finish (hollows darkened, glow, film). `page.py` puts it before `live.js` |
 | `bake.cap` | Packs Keel triangles, once and natively, for the page |
 | `page.py` | Puts it all in one HTML file with nothing to fetch |
 | `replay.js` | Presses in WebAssembly what a native run pressed and compares the two games number by number |
@@ -38,7 +39,7 @@ each (place, reach in mm, colour). Bits 24 and 25 of a thing's or person's colou
 numbers a corner (place, direction in 1/16384, colour, stuff) and three a triangle. Stuffs: 0 dull, 1 earth, 2 leaf, 3 coat, 4 pane, 5 steel, 6 water,
 7 rubber, 8 ribbed sheet, 9 indoors, 10 glows, 11 tarmac, 12 cloth, 13 skin, 14 wood. Squares of ground come first, row by row, and send no triangles.
 
-**Weather**: `rain`, `wind` and `flash` in the sky's settings, changed with `live.weather`; `dry(player)` tells the page who is under a roof.
+**Weather**: `sun`, `sunlight`, `cover`, `storm`, `dust`, `under`, `gap`, `lift` and `strength` paint the sky (`light.js`); `exposure`, `contrast`, `glow` and `warm` set the finish; `rain`, `wind`, `wetair` and `flash` the storm. All are changed with `live.weather`; `dry(player)` tells the page who is under a roof. `plain: true` asks for smaller pictures, for phones.
 
 **Packed shapes**, from `bake.cap`, have numbers from 1000. A corner is twelve bytes and a triangle twelve; the file says how.
 

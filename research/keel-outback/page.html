@@ -59,7 +59,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 18px;margin:0 0 1.
 (async()=>{const $=i=>document.getElementById(i),raw=Uint8Array.from(atob(GAME_WASM),c=>c.charCodeAt(0));
 await new Promise(r=>setTimeout(r,60));
 const W=[1,1000],S=[1,-1000],A=[0,1000],D=[0,-1000];let live,camp=true;const CAMP=8,VALLEY=7;
-const STORM={sun:[.34,.80,.42],haze:0x58656C,zenith:0x28323B,sunlight:[.50,.58,.68],thick:.0030,cloud:1.25,tide:-1.6,mud:1,rain:1,wind:[4.5,0,2.4]},FINE={tide:-1.6,sun:[.56,.50,.48],thick:.00020,cloud:.60};
+const STORM={sun:[.80,.20,.56],sunlight:[2.6,1.30,.55],cover:.66,storm:.9,dust:.5,under:.2,gap:1,strength:.5,lift:[.018,.030,.046],thick:.0012,exposure:1.45,contrast:1.24,glow:.07,wetair:.012,tide:-1.6,mud:1,rain:1,wind:[4.5,0,2.4]},FINE={tide:-1.6,sun:[.56,.50,.48],thick:.00020,cover:.42};
 const fail=(e,where)=>{$('front').hidden=false;if(document.pointerLockElement)document.exitPointerLock();$('intro').textContent='The game has stopped. '+(e&&e.message||e)+(where?' (at '+where+')':'')+' Reload the page to try again.';for(const i of['one','two','again','right','drive'])$(i).hidden=true;console.error(e)};
 const GUNS=['','AK-47','Rifle','Pistol'],put=(e,t)=>{if(e.textContent!==t)e.textContent=t},is=(e,c,on)=>{if(e.classList.contains(c)!==!!on)e.classList.toggle(c,!!on)},far_=m=>m>=1000?(m/1000).toFixed(1)+' km':m+' m',clock=s=>`${Math.floor(s/600)}:${String(Math.floor(s/10)%60).padStart(2,'0')}`;
 let bolt=0,next_=240;
@@ -72,7 +72,7 @@ const told=g=>{if(camp){if(--next_<0){next_=300+Math.random()*900;bolt=1}bolt*=.
    put(q('.goal'),g.say(p,1)+(g.get(p,8)>6?' in '+clock(g.ticks/6):''));put(q('.dial b'),seat===1?String(g.get(p,0)):!gun?'':load?'…':String(g.get(p,10)));put(q('.dial span'),seat===1?(g.get(p,7)?'km/h, reversing':'km/h'):!gun?'':load?'Reloading':`${GUNS[gun]}, ${Math.min(g.get(p,12),999)} spare`)}}
   if(slow){put(q('.words'),g.say(p,0));if(!camp){is(h,'foot',0);is(h,'told',0);put(q('.do'),'');put(q('.dial b'),String(g.get(p,0)));put(q('.dial span'),g.get(p,7)?'km/h, reversing':'km/h');const m=g.get(p,1);put(q('.goal'),g.get(p,2)?`Strip Nine in ${clock(g.get(p,3))}`:`Strip Nine ${far_(m>=1000?m:Math.round(m/10)*10)}`)}}}
  if(camp&&g.ticks%6===0){is($('pads'),'foot',g.get(0,13)!==1);}};
-try{live=await Live.start({canvas:$('see'),wasm:raw,baked:BAKED,told,dry:p=>camp&&live&&live.get(p,31),failed:fail,far:7000,near:.07,grass:152,sky:STORM,
+try{live=await Live.start({canvas:$('see'),wasm:raw,baked:BAKED,told,dry:p=>camp&&live&&live.get(p,31),failed:fail,far:7000,near:.07,grass:152,plain:matchMedia('(pointer:coarse)').matches,sky:STORM,
  hands:{channels:16,keys:[{KeyW:W,KeyS:S,KeyA:A,KeyD:D,Space:[4,1000],KeyE:[8,1000],KeyF:[8,1000],KeyR:[[9,1000],[5,1000]],KeyV:[6,1000],KeyC:[10,1000],ControlLeft:[10,1000],ShiftLeft:[14,1000],KeyQ:[[15,1000],[4,1000]]},
   {ArrowUp:[1,1000],ArrowDown:[1,-1000],ArrowLeft:[[0,1000],[12,-62]],ArrowRight:[[0,-1000],[12,62]],Enter:[7,1000],ShiftRight:[8,1000],Slash:[[10,1000],[4,1000]],Period:[9,1000],Comma:[15,1000],Backspace:[5,1000],Quote:[11,1000]}],
   pad:{axes:[[0,0,-1000],[1,1,-1000],[2,12,76],[3,13,-52],[2,2,1000],[3,3,1000]],buttons:[[7,7,1000],[6,11,1000],[2,8,1000],[1,10,1000],[3,15,1000],[0,9,1000],[10,14,1000],[7,1,1000,1],[6,1,-1000,1],[5,4,1000],[8,5,1000],[11,6,1000]]}}})}catch(e){return fail(e)}

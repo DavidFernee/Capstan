@@ -5,3 +5,6 @@
 - Keel, research: mission one of the outback game, the escape from Camp Freedom, for one or two players. The base, the people
   who hold it and every number in the fighting are invented, and the weapons are outside shapes only. The check plays the
   whole mission by one and by two, and by one again in WebAssembly.
+- Keel, research: `research/keel-live/light.js`, light for any WebGL 2 page: a sky of scattered light and cloud that also lights
+  the ground and shows in puddles, close-up surfaces and leaves made on the graphics card, and a film finish. The outback
+  game is drawn with it.

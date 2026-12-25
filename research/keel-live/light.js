@@ -4,6 +4,7 @@
 //   const card = Light.card(gl);                 what this graphics card can do
 //   const sky = Light.sky(gl, card, size);       sky.paint({...}) works the sky out once; sky.map, sky.soft and Light.SKY use it in any shader
 //   const grain = Light.grain(gl, card, size);   grain.look, grain.feel: tiling pictures of eight stuffs, and Light.GRAIN to read them
+//   const cards = Light.leaves(gl, card);        pictures of leaves and grass for flat cards, and Light.LEAVES to read them
 //   const film = Light.finish(gl, card);         film.open(w, h) before drawing, film.close([...]) after: hollows darkened, glow, film
 //
 // The sky and the finish were first written for the ship simulator (research/keel-k7/shaders) and are fitted here to small worlds.
@@ -22,8 +23,8 @@ float blobs(vec3 x,int per){ x*=float(per); ivec3 i=ivec3(floor(x)); vec3 f=x-ve
 
 function card(gl) {
   const whole = gl.getExtension('EXT_color_buffer_float'), half = whole || gl.getExtension('EXT_color_buffer_half_float'), fine = gl.getExtension('EXT_texture_filter_anisotropic');
-  const wide = half ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], samples = [...(gl.getInternalformatParameter(gl.RENDERBUFFER, wide[0], gl.SAMPLES) || [0])];
-  return { wide, bright: !!half, samples: Math.max(0, ...samples.filter(n => n <= 4)), fine, most: fine ? Math.min(8, gl.getParameter(fine.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1 };
+  const wide = half ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], bare = whole ? [gl.R11F_G11F_B10F, gl.RGB, gl.HALF_FLOAT] : wide, samples = [...(gl.getInternalformatParameter(gl.RENDERBUFFER, bare[0], gl.SAMPLES) || [0])];
+  return { wide, bare, bright: !!half, samples: Math.max(0, ...samples.filter(n => n <= 4)), fine, most: fine ? Math.min(8, gl.getParameter(fine.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1 };
 }
 function program(gl, frag, vert = FULL) {
   const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
@@ -67,7 +68,9 @@ void main(){ vec3 d=sky_way(at),l=normalize(sun),clear_=air(d,l),zen=air(vec3(0.
  vec3 lu=normalize(l-vec3(0.,under,0.)); float y=max(d.y,.012),t0=sqrt(RG*RG*y*y+2.*RG*900.)-RG*y,t1=sqrt(RG*RG*y*y+2.*RG*2400.)-RG*y,ph=mix(lobe(c,.62),lobe(c,-.2),.35)+.35*min(lobe(c,.86),3.)*.16,sigma=mix(.0042,.0085,storm),j=r2(gl_FragCoord.xy); const int N=88; float dt=(t1-t0)/float(N);
  for(int i=0;i<N;i++){ float f=(float(i)+j)/float(N),t=mix(t0,t1,f); vec3 p=d*t; p.y=mix(900.,2400.,f); float q=shape(p,true); if(q<.001) continue; float od=0.,s=70.; vec3 r=p; for(int k=0;k<5;k++){ r+=lu*s; od+=shape(r,k<2)*s; s*=1.75; } float h=(p.y-900.)/1500.,beer=exp(-od*sigma)+.42*exp(-od*sigma*.22)+.16*exp(-od*sigma*.05);
   vec3 grey=vec3(dot(zen,vec3(.33)))*1.5,amb=mix(mix(grey,hor*.4,.35),mix(zen,grey,.6)*1.5,h)*mix(1.45,.55,storm)*(.45+.55*h)+lift; vec3 lit=L*beer*ph*2.6*(1.-.55*exp(-q*3.5))+amb; float a=exp(-q*sigma*dt*.9); S+=T*(1.-a)*lit; mean+=T*(1.-a)*t; mw+=T*(1.-a); T*=a; if(T<.01) break; }
- float low=smoothstep(.004,.034,d.y); S*=low; T=mix(1.,T,low); float dist=mw>0.?mean/mw:0.,haze_=1.-exp(-dist*mix(1.1e-5,4.4e-5,dust)); S=mix(S,clear_*(1.-T),haze_); o=vec4(min(clear_*T+S,vec3(60.)),mix(T,1.,haze_*.5)); }`;
+ float low=smoothstep(.004,.034,d.y); S*=low; T=mix(1.,T,low); float dist=mw>0.?mean/mw:0.,haze_=1.-exp(-dist*mix(1.1e-5,4.4e-5,dust)); S=mix(S,clear_*(1.-T),haze_);
+ // Torn rags of low cloud drag beneath a storm, darker than the deck.
+ if(storm>0.){ vec2 u=d.xz/(y+.05); float a=texture(puffs,vec3(u*.055+.2,.31)).r*.6+texture(puffs,vec3(u*.021+.6,.71)).r*.75+(texture(puffs,vec3(u*.19,.5)).g-.5)*.22,k=smoothstep(.60,.86,a)*storm*smoothstep(.02,.12,d.y)*.72; vec3 rag=(vec3(dot(zen,vec3(.33)))*.55+lift)*vec3(.80,.95,1.12)+L*.035*(1.+c)*.5; S=mix(S,rag,k); T*=1.-k; } o=vec4(min(clear_*T+S,vec3(60.)),mix(T,1.,haze_*.5)); }`;
 // The light a surface gets from the whole sky, one dot for each way it may face; from below comes light off the ground.
 const SOFT = TOP + SKYMAP + `
 in vec2 at; out vec4 o; uniform sampler2D skymap; uniform vec3 sun,sunlight,ground; uniform float level;
@@ -94,6 +97,10 @@ const GRAIN = `
 uniform sampler2DArray look,feel;
 struct Grain{ vec3 tint; float high; vec2 lean; float rough,hollow; };
 Grain grain(vec2 u,float k){ vec4 a=texture(look,vec3(u,k)),b=texture(feel,vec3(u,k)); return Grain(a.rgb*2.,a.a,(b.xy*2.-1.),b.z,b.w); }
+Grain grain_by(vec2 u,vec2 x,vec2 y,float k){ vec4 a=textureGrad(look,vec3(u,k),x,y),b=textureGrad(feel,vec3(u,k),x,y); return Grain(a.rgb*2.,a.a,(b.xy*2.-1.),b.z,b.w); }
+// Laid on a solid from the side it faces most: q the place on it, m the way it faces, both its own; size, metres to a tile. The lean comes back turned to suit n, the way it faces in the world, p being the place there.
+Grain wrapped(vec3 q,vec3 m,float size,float k,vec3 p,inout vec3 n,float deep){ vec3 a=abs(m); vec3 qx=dFdx(q)/size,qy=dFdy(q)/size; q/=size; vec2 u=q.zy,x=qx.zy,y=qy.zy; if(a.y>a.x&&a.y>a.z){ u=q.xz; x=qx.xz; y=qy.xz; } else if(a.z>a.x){ u=q.xy; x=qx.xy; y=qy.xy; }
+ Grain g=grain_by(u,x,y,k); vec3 px=dFdx(p),py=dFdy(p),c1=cross(py,n),c2=cross(n,px),t=c1*x.x+c2*y.x,b=c1*x.y+c2*y.y; float l=max(dot(t,t),dot(b,b)); if(l>0.) n=normalize(n+(t*g.lean.x+b*g.lean.y)*deep/sqrt(l)); return g; }
 Grain blend(Grain a,Grain b,float k){ return Grain(mix(a.tint,b.tint,k),mix(a.high,b.high,k),mix(a.lean,b.lean,k),mix(a.rough,b.rough,k),mix(a.hollow,b.hollow,k)); }
 // The one that stands higher shows through first, so that sand fills between stones and grass comes up out of dirt.
 Grain over(Grain a,Grain b,float k){ float t=clamp((k*2.-1.+b.high-a.high)*3.+.5,0.,1.); return blend(a,b,mix(t,k,step(k,.001)+step(.999,k))); }`;
@@ -126,6 +133,27 @@ function grain(gl, card, size = 1024) {
   gl.deleteFramebuffer(f); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); return { look, feel, kinds: STUFFS };
 }
 
+// ---- leaves: four flat cards to hang on boughs or stand in the ground ----
+// 0 a gum's long hanging leaves, 1 a boab's hands of leaflets, 2 a small-leaved bush, 3 a clump of grass. Red is light and shade within the card, green how dry, alpha whether there is leaf there.
+const LEAVES = `
+uniform sampler2DArray leaves;
+// How much of the dot the leaf covers, crisp from near by and not thinning to nothing far off.
+float leaf(vec2 u,float k,out vec2 tone){ vec4 a=texture(leaves,vec3(u,k)); tone=a.rg; vec2 z=fwidth(u)*float(textureSize(leaves,0).x); float l=max(log2(max(z.x,z.y)),0.),c=a.a*(1.+l*.28); return clamp((c-.5)/max(fwidth(c),1e-3)+.5,0.,1.); }`;
+const CARDS = TOP + NOISE + `
+in vec2 at; out vec4 o; uniform float kind; vec4 best=vec4(.45,.4,0.,0.); vec3 die(int i,int j){ return dice(ivec3(i,j,int(kind+.5)*31+5),997); }
+// One leaf from a, heading w, so long and so wide, bent like a sickle.
+void blade(vec2 a,vec2 w,float len,float wide,float bend,float tone,float dry,float fat){ vec2 d=at-a; float x=dot(d,w)/len,y=dot(d,vec2(-w.y,w.x))/len-bend*x*x; if(x<-.02||x>1.02) return; float q=clamp(x,0.,1.),h=wide/len*pow(sin(3.14159*pow(q,fat)),.8),e=h-abs(y),soft=1.6/512./len; float c=smoothstep(-soft,soft,e); if(c<=0.||h<=0.) return; float rib=.65+.35*smoothstep(0.,h*.14,abs(y)),t=tone*(.78+.34*y/h)*rib*(.8+.3*q); best=mix(best,vec4(t,dry,0.,1.),c); best.a=max(best.a,c); }
+void main(){ int k=int(kind+.5);
+ if(k==0){ blade(vec2(.5,.0),vec2(0.,1.),.95,.008,.08,.35,1.,.5); for(int i=0;i<30;i++){ vec3 a=die(i,1),b=die(i,2); float f=float(i)/30.,side=i%2==0?1.:-1.; vec2 w=normalize(vec2(side*(.35+.9*a.x),.65-1.1*a.y)); blade(vec2(.5+.08*f*f,.06+f*.86),w,.24+.20*a.z,.017+.010*b.x,side*(.25*b.y),.40+.55*b.z,b.x*b.x,.8); } }
+ if(k==1){ blade(vec2(.5,.0),vec2(0.,1.),.9,.012,.05,.35,1.,.5); for(int i=0;i<9;i++){ vec3 a=die(i,3); float f=float(i)/9.,side=i%2==0?1.:-1.; vec2 c=vec2(.5+side*(.12+.20*a.x),.14+f*.72); float turn=atan(c.x-.5,c.y-.2)*1.; for(int j=0;j<6;j++){ vec3 b=die(i*7+j,4); float t=turn+(float(j)-2.5)*.62; blade(c,vec2(sin(t),cos(t)),.13+.05*b.x,.027,0.,.45+.5*b.y,b.z*b.z*.6,1.15); } } }
+ if(k==2){ for(int i=0;i<170;i++){ vec3 a=die(i,5),b=die(i,6); float t=a.x*6.2832,d=sqrt(a.y)*.40; vec2 c=vec2(.5)+vec2(cos(t),sin(t))*d; t+=(b.x-.5)*2.; blade(c,vec2(cos(t),sin(t)),.10+.05*b.y,.017,0.,.35+.6*b.z,a.z*a.z,1.); } }
+ if(k==3){ for(int i=0;i<46;i++){ vec3 a=die(i,7),b=die(i,8); float x=a.x-.5,tall=(.42+.55*a.y)*(1.-.5*x*x*4.),lean=x*.5+(b.x-.5)*.35; vec2 w=normalize(vec2(lean,1.)); float dry=step(.62,b.z)*.8+.2*a.z; blade(vec2(.5+x*.62,-.03),w,tall,.0065+.006*b.y,(b.x-.5)*-.45,.50+.5*a.z,dry,.42); if(b.y>.80){ vec2 tip=vec2(.5+x*.62,-.03)+w*tall*.86+vec2(-w.y,w.x)*(b.x-.5)*-.45*tall*.74; for(int j=0;j<5;j++) blade(tip+w*float(j)*.018,normalize(w+vec2(j%2==0?.6:-.6,.2)),.045,.006,0.,.95,1.,.8); } } best.r*=.45+.55*smoothstep(0.,.45,at.y); }
+ vec2 e=min(at,1.-at); if(k==3) e.y=1.-at.y; best.a*=smoothstep(0.,.012,min(e.x,e.y)); o=vec4(clamp(best.rg,0.,1.),0.,best.a); }`;
+function leaves(gl, card, size = 512) {
+  const make = program(gl, CARDS), f = gl.createFramebuffer(), t = gl.createTexture(); plain(gl); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.log2(size) + 1, gl.RGBA8, size, size, 4); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, a, b);
+  gl.useProgram(make.p); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, size, size); for (let k = 0; k < 4; k++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, t, 0, k); make.set({ kind: k }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush(); } gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); return t;
+}
+
 // ---- the finish ----
 // Hollows, worked out from depth alone at half size: how much of the sky each dot could see past what stands close about it, near and far.
 const HOLLOW = TOP + `
@@ -154,15 +182,17 @@ function finish(gl, card, set = {}) {
   const low = set.low, hollow = program(gl, HOLLOW.replace('const float PI', `const int SLICES=${low ? 2 : 3},STEPS=${low ? 4 : 6}; const float PI`)), shrink = program(gl, SHRINK), film = program(gl, FILM), samples = Math.min(set.samples === undefined ? 4 : set.samples, card.samples);
   let W = 0, H = 0, made = null; const drop = m => { for (const t of m.tex) gl.deleteTexture(t); for (const f of m.fbo) gl.deleteFramebuffer(f); for (const r of m.rb) gl.deleteRenderbuffer(r); };
   function size(w, h) { if (made && w === W && h === H) return; if (made) drop(made); W = w; H = h; gl.activeTexture(gl.TEXTURE0); const m = made = { tex: [], fbo: [], rb: [], b: [] }, tex = (a, b, f) => { const t = picture(gl, Math.max(1, a), Math.max(1, b), f); m.tex.push(t); return t; }, fb = t => { const f = onto(gl, t); m.fbo.push(f); return f; };
-    m.colour = tex(w, h, card.wide); m.depth = gl.createTexture(); m.tex.push(m.depth); gl.bindTexture(gl.TEXTURE_2D, m.depth); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, w, h); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
-    m.out = fb(m.colour); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, m.depth, 0); m.in = m.out; if (samples > 1) { m.in = gl.createFramebuffer(); m.fbo.push(m.in); gl.bindFramebuffer(gl.FRAMEBUFFER, m.in); for (const [f, a] of [[card.wide[0], gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) { const r = gl.createRenderbuffer(); m.rb.push(r); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, f, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, a, gl.RENDERBUFFER, r); } }
-    m.hollow = tex(w >> 1, h >> 1, [gl.R8, gl.RED, gl.UNSIGNED_BYTE]); m.fh = fb(m.hollow); for (let i = 1; i < 6; i++) { const a = Math.max(1, w >> i), b = Math.max(1, h >> i), t = tex(a, b, card.wide); m.b.push({ t, a, b, f: fb(t) }); } }
+    m.colour = tex(w, h, card.bare); m.depth = gl.createTexture(); m.tex.push(m.depth); gl.bindTexture(gl.TEXTURE_2D, m.depth); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, w, h); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
+    m.out = fb(m.colour); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, m.depth, 0); m.in = m.out; if (samples > 1) { m.in = gl.createFramebuffer(); m.fbo.push(m.in); gl.bindFramebuffer(gl.FRAMEBUFFER, m.in); for (const [f, a] of [[card.bare[0], gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) { const r = gl.createRenderbuffer(); m.rb.push(r); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, f, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, a, gl.RENDERBUFFER, r); } }
+    m.hollow = tex(w >> 1, h >> 1, [gl.R8, gl.RED, gl.UNSIGNED_BYTE]); m.fh = fb(m.hollow); for (let i = 1; i < 6; i++) { const a = Math.max(1, w >> i), b = Math.max(1, h >> i), t = tex(a, b, card.bare); m.b.push({ t, a, b, f: fb(t) }); } }
   return { samples, get target() { return made.in; }, open(w, h) { size(w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, made.in); return made.in; },
+    // What has been drawn so far, to be looked into by a shader that mirrors it; nothing where the target is not a multisampled one.
+    peek() { const m = made; if (m.in === m.out) return null; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, m.in); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.out); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, m.in); return m; },
     // panes: for each eye {at:[x, y, w, h], lens:[near, far, half width, half height over distance]}. front: depths under this are things held close, drawn in a slice of their own.
     close(panes, look = {}) { const m = made; plain(gl); if (m.in !== m.out) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, m.in); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.out); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); }
       const one = [1 / W, 1 / H]; gl.bindFramebuffer(gl.FRAMEBUFFER, m.fh); gl.useProgram(hollow.p); hollow.see('depth', 0, gl.TEXTURE_2D, m.depth); for (const p of panes) { const [x, y, w, h] = p.at; gl.viewport(x >> 1, y >> 1, w >> 1, h >> 1); hollow.set({ pane: [x / W, y / H, w / W, h / H], lens: p.lens, one, front: look.front || 0, logs: look.logs || 0 }); gl.drawArrays(gl.TRIANGLES, 0, 3); }
       gl.useProgram(shrink.p); let from = { t: m.colour, a: W, b: H }; for (const b of m.b) { gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.a, b.b); shrink.see('from', 0, gl.TEXTURE_2D, from.t); shrink.set({ one: [1 / from.a, 1 / from.b], first: from.t === m.colour ? 1 : 0 }); gl.drawArrays(gl.TRIANGLES, 0, 3); from = b; }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.useProgram(film.p); [['colour', m.colour], ['hollow', m.hollow], ['depth', m.depth], ['b0', m.b[1].t], ['b1', m.b[2].t], ['b2', m.b[3].t], ['b3', m.b[4].t]].forEach(([n, t], i) => film.see(n, i, gl.TEXTURE_2D, t)); film.set(Object.assign({ one, exposure: 1, glow: .06, grainy: 0, contrast: 1.12, warm: [1, 1, 1] }, look)); gl.drawArrays(gl.TRIANGLES, 0, 3); for (let i = 0; i < 7; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); } } };
 }
-return { card, program, sky, grain, finish, SKY, GRAIN, STUFFS };
+return { card, program, sky, grain, leaves, finish, SKY, GRAIN, LEAVES, STUFFS };
 })();
