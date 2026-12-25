@@ -19,7 +19,8 @@ for b in build_checks town_photo walk_map build_bench; do make_ $b $TOWN "$N/pro
 make_ old_age $OLD "$N/programs/old_age.cap"; make_ roofs $OLD "$N/programs/roofs.cap"
 for b in vic_checks light_checks experiments vic_photo; do make_ $b $VICTORIA "$N/programs/$b.cap"; done
 for b in great_checks great_photo; do make_ $b $GREAT "$N/programs/$b.cap"; done
-"$N/build/checks"; "$N/build/draw_checks"; "$N/build/air_checks"; "$N/build/land_checks"; "$N/build/boarding_checks"; "$N/build/horse_checks"; "$N/build/road_checks"; "$N/build/build_checks"; "$N/build/vic_checks"; "$N/build/great_checks"; "$N/build/light_checks"; "$N/build/experiments"; "$N/build/old_age"; "$N/build/roofs"
+for b in theatre_checks theatre_photo theatre_export; do make_ $b $THEATRES "$N/programs/$b.cap"; done
+"$N/build/checks"; "$N/build/draw_checks"; "$N/build/air_checks"; "$N/build/land_checks"; "$N/build/boarding_checks"; "$N/build/horse_checks"; "$N/build/road_checks"; "$N/build/build_checks"; "$N/build/vic_checks"; "$N/build/great_checks"; "$N/build/theatre_checks"; "$N/build/light_checks"; "$N/build/experiments"; "$N/build/old_age"; "$N/build/roofs"
 bad=0
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
