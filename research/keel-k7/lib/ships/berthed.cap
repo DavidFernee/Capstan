@@ -1,0 +1,39 @@
+// Keel library: ships/berthed. Cargo ships lying alongside, as they look from across a dock: a car carrier, a bulk carrier, a container ship and a
+// flat barge. Bow along local -x, waterline at zero, millimetres; `half` is half the length. Invented: no real vessel, line or livery.
+
+// Half breadth in permille along the length, k 0 at the bow to 24 at the stern; low: at the water.
+int full_at(int k,bool low){int f=1000;if(k<8){int q=8-k;f=1000-q*q*1000/64;if(!low){f=1000-q*q*q*940/512;}}if(k>20){int q=k-20;f=1000-q*q*9;if(low){f=1000-q*q*26;}}return m_max(f,18);}
+P3 plate_(P3 c,int half,int beam,int k,int side,int y,bool low,int cs,int sn){int x=-half+half*2*k/24;if(low&&k<3){x+=(3-k)*half/60;}return turn(c,x,y,side*beam*full_at(k,low)/1000,cs,sn);}
+export void cargo_hull(Soup s,P3 c,int turn_,int half,int beam,int depth,int rgb,int boot,int deck){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);int mid=depth*4/10;int g=group(s);
+    for(int side=-1;side<=1;side+=2){for(int k=0;k<24;k+=1){
+        P3 a=plate_(c,half,beam,k,side,-1200,true,cs,sn);P3 b=plate_(c,half,beam,k+1,side,-1200,true,cs,sn);P3 d=plate_(c,half,beam,k,side,1300,true,cs,sn);P3 e=plate_(c,half,beam,k+1,side,1300,true,cs,sn);
+        P3 f=plate_(c,half,beam,k,side,mid+1300,false,cs,sn);P3 h=plate_(c,half,beam,k+1,side,mid+1300,false,cs,sn);P3 i=plate_(c,half,beam,k,side,depth,false,cs,sn);P3 j=plate_(c,half,beam,k+1,side,depth,false,cs,sn);int l=half/120;
+        quad(s,0,SHIP_STEEL,boot,a,b,e,d,k*l,0,k*l+l,250);quad(s,g,SHIP_STEEL,rgb,d,e,h,f,k*l,0,k*l+l,mid/10);quad(s,g,SHIP_STEEL,rgb,f,h,j,i,k*l,0,k*l+l,(depth-mid)/10);
+        if(side>0){quad(s,0,SHIP_STEEL,deck,i,j,plate_(c,half,beam,k+1,-1,depth,false,cs,sn),plate_(c,half,beam,k,-1,depth,false,cs,sn),0,0,300,300);}}}
+    quad(s,0,SHIP_STEEL,rgb,plate_(c,half,beam,24,-1,depth,false,cs,sn),plate_(c,half,beam,24,1,depth,false,cs,sn),plate_(c,half,beam,24,1,1300,true,cs,sn),plate_(c,half,beam,24,-1,1300,true,cs,sn),0,0,900,900);
+}
+// The house and funnel of a cargo ship, its front at local x.
+void house_aft(Soup s,P3 c,int x,int base,int beam,int floors,int rgb,int cs,int sn){
+    for(int i=0;i<floors;i+=1){int in_=i*420;block(s,0xE4E6E4,0xD5D6D2,PAINT,turn(c,x+6500,base+i*2800,0,cs,sn),6500-in_/2,2800,beam*86/100-in_,cs,sn);if(i>0){block(s,0x10181C,0x10181C,GLASS,turn(c,x+6500,base+i*2800+1100,0,cs,sn),6520-in_/2,900,beam*80/100-in_,cs,sn);}}
+    int y=base+floors*2800;block(s,0xE4E6E4,0xD5D6D2,PAINT,turn(c,x+4500,y,0,cs,sn),3600,2900,beam*98/100,cs,sn);block(s,0x10181C,0x10181C,GLASS,turn(c,x+4500,y+1200,0,cs,sn),3640,1200,beam*98/100+30,cs,sn);tube(s,METAL,0xE4E6E4,turn(c,x+5500,y+2900,0,cs,sn),turn(c,x+5500,y+11000,0,cs,sn),320,160,8,true);
+    block(s,rgb,0x17181A,PAINT,turn(c,x+15500,base,0,cs,sn),2600,floors*2800+3500,3000,cs,sn);block(s,0x17181A,0x17181A,PAINT,turn(c,x+15500,base+floors*2800+3500,0,cs,sn),1800,1200,2000,cs,sn);
+}
+export void car_carrier(Soup s,P3 c,int turn_,int half){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);int beam=16100;cargo_hull(s,c,turn_,half,beam,13500,0x24507A,0x6E2A20,0x6A3A30);cargo_hull(s,p_add(c,0,13400,0),turn_,half-1800,beam-60,15500,0xD9DBD8,0xD9DBD8,0x7E9A92);
+    int y=28900;block(s,0xE4E6E4,0xD5D6D2,PAINT,turn(c,-half*60/100,y,0,cs,sn),9000,2700,beam*92/100,cs,sn);block(s,0xE4E6E4,0xD5D6D2,PAINT,turn(c,-half*65/100,y+2700,0,cs,sn),3600,2800,beam,cs,sn);block(s,0x10181C,0x10181C,GLASS,turn(c,-half*65/100,y+3900,0,cs,sn),3640,1100,beam+30,cs,sn);block(s,0x24507A,0x17181A,PAINT,turn(c,half*70/100,y,beam*6/10,cs,sn),4200,6500,2600,cs,sn);
+    for(int i=0;i<7;i+=1){for(int q=-1;q<=1;q+=2){block(s,0xC9CCC8,0xB9BCB8,PAINT,turn(c,-half*4/10+i*half*17/100,y,q*beam*7/10,cs,sn),1300,1900,1300,cs,sn);}}for(int i=0;i<22;i+=1){for(int q=-1;q<=1;q+=2){block(s,0x3A4448,0x3A4448,PAINT,turn(c,-half*55/100+i*half*6/100,17200+i%2*5600,q*(beam-60),cs,sn),900,520,40,cs,sn);}}
+    // The stern ramp, folded up on her quarter.
+    block(s,0xB9BCB8,0xB9BCB8,PAINT,turn(c,half-3200,14500,-beam*6/10,cs,sn),900,17500,3600,cs,sn);
+}
+export void bulk_carrier(Soup s,P3 c,int turn_,int half){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);int beam=14600;int d=8600;cargo_hull(s,c,turn_,half,beam,d,0x8E3A2A,0x4A1E18,0x8E3A2A);cargo_hull(s,turn(c,-half*88/100,d-200,0,cs,sn),turn_,half*12/100,beam*62/100,2400,0x8E3A2A,0x8E3A2A,0x8E3A2A);
+    for(int i=0;i<5;i+=1){int x=-half*68/100+i*half*29/100;block(s,0x7A3226,0xA5503C,SHIP_STEEL,turn(c,x,d,0,cs,sn),half*11/100,1700,beam*62/100,cs,sn);
+        if(i<4){P3 m=turn(c,x+half*145/1000,d,0,cs,sn);tube(s,PAINT,0xD8C9A0,m,p_add(m,0,13500,0),1300,1000,10,true);block(s,0xD8C9A0,0xB9AC88,PAINT,p_add(m,0,11000,0),1700,3400,1500,cs,sn);tube(s,PAINT,0xD8C9A0,p_add(m,0,12500,0),turn(m,-half*24/100,16500,0,cs,sn),420,260,6,true);tube(s,METAL,0x2A2D30,p_add(m,0,17000,0),turn(m,-half*24/100,16700,0,cs,sn),50,50,3,false);tube(s,PAINT,0xD8C9A0,p_add(m,0,13500,0),p_add(m,0,17000,0),300,200,6,true);}}
+    house_aft(s,c,half*74/100,d,beam,5,0x24507A,cs,sn);
+}
+export void laden_ship(Soup s,P3 c,int turn_,int half,int seed){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);int beam=15800;int d=11200;int rgb=0x2A5A44;if(seed%3==1){rgb=0x7A2A22;}if(seed%3==2){rgb=0x24425E;}cargo_hull(s,c,turn_,half,beam,d,rgb,0x6E2A20,0x6A3A30);
+    int bays=half*118/100/12700;box_grid(s,turn(c,-half*18/100,d+1200,0,cs,sn),turn_,bays,11,5,seed*31);box_grid(s,turn(c,half*84/100,d+1200,0,cs,sn),turn_,m_max(half*26/100/12700,1),10,3,seed*37);house_aft(s,c,half*46/100,d,beam,7,rgb,cs,sn);
+}
+export void flat_barge(Soup s,P3 c,int turn_,int half){int cs=m_cos(turn_);int sn=m_sin(turn_);block(s,0x3A3D3E,0x7A6A54,SHIP_STEEL,p_add(c,0,-900,0),half,2900,9500,cs,sn);block(s,0x8A5A3A,0x8A5A3A,TIMBER,turn(c,-half*3/10,2000,0,cs,sn),half*3/10,1500,6000,cs,sn);block(s,0xC9791E,0xB06A1A,METAL,turn(c,half*5/10,2000,1500,cs,sn),2600,3000,1900,cs,sn);tube(s,METAL,0xC9791E,turn(c,half*5/10,4500,1500,cs,sn),turn(c,half*1/10,15500,1500,cs,sn),420,260,5,true);}
