@@ -69,6 +69,27 @@ A piece made to another size says `NOT AS RECORDED` first.
 | `canvas_bucket()` | Described: green canvas, a tarred rope through brass eyelets. Size supposed | Australian Light Horse, 1917: [AWM REL22201.009](https://www.awm.gov.au/collection/C268417) |
 | `dixie()` | Described: three gallons, a pan and a lid that serves as a dish; oval. It is drawn to hold three gallons, and a check measures it. Proportions supposed | [Australian Army Museum of WA](https://collectionswa.net.au/items/41558445-96f6-42aa-8f2d-4a23d2e03e80); the oval, [AWM C1221259](https://awm.gov.au/collection/C1221259) |
 
+### A horse at the table
+
+![A bay horse sitting on its haunches in dry country, its nose at a cloth-covered table with a bottle and a mug](images/horse-at-table.jpg)
+
+![Another, from the trooper's seat, in evening light](images/horse-at-table-dusk.jpg)
+
+```
+Mess m = horse_at_table(trooper(0, roots()), 10, 420, roots());   // m.s: horse and furniture, one mesh
+Bones b = sitting_down(horse, 565);                               // or only the horse, its lips 565 mm up
+```
+
+After [AWM P00812.015](https://www.awm.gov.au/collection/C50439), captioned as a light horseman and his horse sitting down to a meal.
+
+- **From the photograph, by eye:** the rump on the ground, the hind feet forward with their soles showing, the straight forelegs, the level neck and hanging head; the cloth, a bottle with a pale label, and the upended case. None of the angles was measured.
+- **Worked out:** every bone keeps its length. The trunk is tipped until the forelegs just reach the ground, and the neck until the lips reach the table.
+- **Left out:** the trooper, the man standing by with a cloth over his shoulder, and the rope round the horse's neck.
+- **Supposed:** the plate, the mug and the open country. The photograph was taken among tents.
+- **Not done:** the hide does not bulge where it bears, and the horse cannot sit down or get up: it is only ever sitting.
+
+`put_outdoors()` in `lib/outdoors.cap` sets any piece of furniture down in the horses' renderer, its grain worked into the mesh as colour.
+
 **The camp picture is supposed as a whole.** The pit, the sheets, the case and the tank are each from a photograph, but not all from one; and White served at Gallipoli and in France, so his table and chair stand in for some other officer's.
 
 ## The piano in the Wazza
@@ -78,6 +99,32 @@ On Good Friday, 2 April 1915, Australian and New Zealand troops wrecked houses i
 - **The Light Horse:** [Eric Susman's diary](https://transcripts.sl.nsw.gov.au/page/item-01-eric-susman-war-diary-1-january-1915-4-april-1916-page-116) (State Library of NSW) says that a few New Zealanders and Australian Light Horsemen appear to have begun it, and that a piano was among what they and others emptied into the street. He gives this as what was said, and nobody as certain.
 - **The window:** two New Zealand papers printed soldiers' accounts in May 1915. One has the piano dropped [from a second storey](https://dynamic-rsnz.natlib.govt.nz/newspapers/STEP19150519.2.31), the other [from a third floor](https://dynamic-rsnz.natlib.govt.nz/newspapers/DOM19150518.2.68). Neither says that the Light Horse did it.
 - **The piano:** no account found says what kind it was. An upright is likelier than a grand on an upper floor, but that is a guess, and this is not that piano.
+
+### Dropping it
+
+![A walnut upright piano tipping in the air below an iron balcony](images/piano-falling.jpg)
+
+![The same piano burst open on the road, its iron frame and strings showing](images/piano-landed.jpg)
+
+```
+Wreck w = dropped(THIRD_RAIL, 1);      // 12.1 m up; the second number picks how it goes over the rail
+w.fall();                              // to the moment before it lands
+while (w.ms() < 4000) { w.step(); }
+Soup s = w.soup();                     // as it lies now, for a game; w.now() for the darkroom
+```
+
+The piano is 206 pieces, 224 kg, held by 343 pins. Keel's own physics engine, unchanged, works out where every piece goes. `open_piano()` is the same piano whole, with its panels off.
+
+| | What it rests on |
+|---|---|
+| The strings: 219 | An upright of 85 notes by Langer & Co, Berlin, in the Theatre Museum, Moscow: ten single, sixteen pairs, fifty-nine threes |
+| An iron frame and 85 notes | Karl Hiller, Berlin, 1890 to 1920, sold in Sydney: National Music Museum 5917 |
+| The house | Drawn from [AWM H00312](https://www.awm.gov.au/collection/C39226), taken in that street after the riot: three upper floors, iron balconies, louvred doors. Heights are judged by eye. The ground floor, neighbours, colours and road are **supposed**, and no source says which house it was |
+| The fall | Worked out. It lands after 1.54 s at 15.1 m/s, which is what gravity alone gives; air is left out |
+| The inside | The size of every part, and the frame's 75 kg, are **supposed**. A modern Steinway upright 111 cm high weighs 220 kg |
+| What breaks | The strength of each joint is **supposed**, and so is that a joint feels a blow spread over 8 ms. From 30 cm 141 pins part; from the third floor, 297 |
+
+**What it does not do.** Pieces do not bend, splinter or snap: a board parts only where it was glued. The iron frame does not crack, and strings do not whip. There is no dust and no sound. Keys and hammers count as 150 g each, because the engine cannot hold much lighter things under so heavy a frame. After five seconds some falls still creep by up to 44 mm a second. It has not been compared with a real fall.
 
 **Lane wrote some eighty years before the campaign.** He is used where nothing nearer was found.
 

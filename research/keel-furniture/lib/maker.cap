@@ -66,14 +66,14 @@ export struct Maker { Carved f;Wood wood;int fine;int next;List<Bearer_> beams;i
         P3 c=tenths_(x,y,z);P3 r=p3(WHOLE,0,0);P3 u=p3(0,0,WHOLE);List<Cut> k=new List<Cut>();int e=m_min(edge,thick/2-1);int cr=m_min(corner_,m_min(hx,hz));int q=2+self.fine;
         int rings=1;if(dish>0){rings=m_max(6+self.fine*6,2);}
         k.push(rib_at(along_by(c,p3(0,WHOLE,0),-thick*TENTH),r,u,0,0,0,0));
-        for(int i=0;i<=q;i+=1){int t=i*16384/q;int in_=e-e*fine_sin(t)/WHOLE;int up=e-e*fine_cos(t)/WHOLE;k.push(rib_at(plus(c,tenths_(0,up-thick,0)),r,u,(hx-under-in_)*TENTH,(hz-under-in_)*TENTH,m_max(cr-under-in_,2)*TENTH,0));}
+        for(int i=0;i<=q;i+=1){int t=i*16384/q;int in_=e-e*turn_sine_(t)/WHOLE;int up=e-e*turn_cosine_(t)/WHOLE;k.push(rib_at(plus(c,tenths_(0,up-thick,0)),r,u,(hx-under-in_)*TENTH,(hz-under-in_)*TENTH,m_max(cr-under-in_,2)*TENTH,0));}
         if(under>0){k.push(rib_at(plus(c,tenths_(0,-e*2,0)),r,u,hx*TENTH-TENTH*3,hz*TENTH-TENTH*3,cr*TENTH,0));}
-        for(int i=q;i>=0;i-=1){int t=i*16384/q;int in_=e-e*fine_sin(t)/WHOLE;int down=e-e*fine_cos(t)/WHOLE;k.push(rib_at(plus(c,tenths_(0,-down,0)),r,u,(hx-in_)*TENTH,(hz-in_)*TENTH,m_max(cr-in_,2)*TENTH,0));}
+        for(int i=q;i>=0;i-=1){int t=i*16384/q;int in_=e-e*turn_sine_(t)/WHOLE;int down=e-e*turn_cosine_(t)/WHOLE;k.push(rib_at(plus(c,tenths_(0,-down,0)),r,u,(hx-in_)*TENTH,(hz-in_)*TENTH,m_max(cr-in_,2)*TENTH,0));}
         for(int i=rings-1;i>0;i-=1){k.push(rib_at(c,r,u,(hx-e)*TENTH*i/rings,(hz-e)*TENTH*i/rings,(cr-e)*TENTH*i/rings,0));}k.push(rib_at(c,r,u,0,0,0,0));
         int sides=self.corner();if(corner_>200){sides=m_max(self.around()+4+self.fine*4,3);}Skin_ s=skin_over(k,sides);
         for(int i=0;i<s.p.len();i+=1){P3 p=s.p[i];int px=p.x-c.x;int pz=p.z-c.z;
             // Two hollows and the ridge between them, deepest behind the middle.
-            if(dish>0&&p.y>c.y-TENTH*4){int a=m_abs(px)*1024/(hx*TENTH);int b=(pz+hz*TENTH/12)*1024/(hz*TENTH);int away=root_of(a*a+b*b);if(away<900){int g=900-away;int d=g*g/900*(1800+away)/900;d=d*2/2;int front=m_clamp(1024-(-b)*9/10,300,1024);int ridge=0;if(b<0&&a<260){ridge=(260-a)*(-b)/900;}p.y-=dish*TENTH*m_max(d*front/1024-ridge,0)/1800;}}
+            if(dish>0&&p.y>c.y-TENTH*4){int a=m_abs(px)*1024/(hx*TENTH);int b=(pz+hz*TENTH/12)*1024/(hz*TENTH);int away=whole_root_(a*a+b*b);if(away<900){int g=900-away;int d=g*g/900*(1800+away)/900;d=d*2/2;int front=m_clamp(1024-(-b)*9/10,300,1024);int ridge=0;if(b<0&&a<260){ridge=(260-a)*(-b)/900;}p.y-=dish*TENTH*m_max(d*front/1024-ridge,0)/1800;}}
             s.g[i]=p3(px,pz,p.y-c.y);if(grain==ALONG_Z){s.g[i]=p3(pz,px,p.y-c.y);}}
         self.f.lay(part,s);}
     // A stuffed cushion: crown is how far its middle stands over its edges. Seams are piped.
@@ -82,7 +82,7 @@ export struct Maker { Carved f;Wood wood;int fine;int next;List<Bearer_> beams;i
     void pillow(Covering v,int x,int y,int z,int hx,int hz,int hy,int crown,bool piped,int lean){
         int part=self.stuff_(v.matter,v.rgb);P3 r=p3(WHOLE,0,0);P3 u=p3(0,0,WHOLE);int e=m_min(hy*7/10,220);int q=3+self.fine*2;int rings=m_max(5+self.fine*5,2);int cr=m_min(500,m_min(hx,hz)*2/3);List<Cut> k=new List<Cut>();
         for(int side=0;side<2;side+=1){for(int i=0;i<rings;i+=1){int j=i;if(side==1){j=rings-1-i;}int y0=-hy;if(side==1){y0=hy;}if(side==1&&i==0){for(int b=q;b>=0;b-=1){self.edge_(k,b,q,e,hx,hz,cr,hy,1);}}k.push(rib_at(tenths_(0,y0,0),r,u,(hx-e)*TENTH*j/rings,(hz-e)*TENTH*j/rings,m_max(cr-e,20)*TENTH*j/rings,0));if(side==0&&i==rings-1){for(int b=0;b<=q;b+=1){self.edge_(k,b,q,e,hx,hz,cr,hy,-1);}}}}
-        Skin_ s=skin_over(k,m_max(self.around()+3+self.fine*2,2));int co=fine_cos(lean);int si=fine_sin(lean);int seed=self.next;
+        Skin_ s=skin_over(k,m_max(self.around()+3+self.fine*2,2));int co=turn_cosine_(lean);int si=turn_sine_(lean);int seed=self.next;
         for(int i=0;i<s.p.len();i+=1){P3 p=s.p[i];int a=m_clamp(p.x*1024/(hx*TENTH),-1024,1024);int b=m_clamp(p.z*1024/(hz*TENTH),-1024,1024);int swell=(1048576-a*a)/1024*(1048576-b*b)/1048576;int share=p.y*1024/(hy*TENTH);
             int soft_=(soft(p.x/TENTH+40000+seed*977,p.z/TENTH+40000,900)-512)*crown/3400+(soft(p.x/TENTH+90000,p.z/TENTH+40000+seed*331,330)-512)*crown/9000;
             p.y+=(crown+soft_)*TENTH*swell/1024*share/1024;int bulge=(1024-m_abs(share))*crown*TENTH/4096;if(bulge>0&&m_abs(share)<1000){if(m_abs(a)>900){p.x+=bulge*a/1024;}if(m_abs(b)>900){p.z+=bulge*b/1024;}}
@@ -92,15 +92,17 @@ export struct Maker { Carved f;Wood wood;int fine;int next;List<Bearer_> beams;i
             self.cord(part,l,24);}}
     }
     P3 lean_(P3 p,int co,int si,int x,int y,int z){return plus(p3(p.x,(p.y*co-p.z*si)>>20,(p.z*co+p.y*si)>>20),tenths_(x,y,z));}
-    void edge_(List<Cut> k,int b,int q,int e,int hx,int hz,int cr,int hy,int side){int t=b*16384/q;int in_=e-e*fine_sin(t)/WHOLE;int off=e-e*fine_cos(t)/WHOLE;k.push(rib_at(tenths_(0,side*(hy-off),0),p3(WHOLE,0,0),p3(0,0,WHOLE),(hx-in_)*TENTH,(hz-in_)*TENTH,m_max(cr-in_,20)*TENTH,0));}
+    void edge_(List<Cut> k,int b,int q,int e,int hx,int hz,int cr,int hy,int side){int t=b*16384/q;int in_=e-e*turn_sine_(t)/WHOLE;int off=e-e*turn_cosine_(t)/WHOLE;k.push(rib_at(tenths_(0,side*(hy-off),0),p3(WHOLE,0,0),p3(0,0,WHOLE),(hx-in_)*TENTH,(hz-in_)*TENTH,m_max(cr-in_,20)*TENTH,0));}
     // A round cord along a line of points close together.
     void cord(int part,List<P3> l,int r){int n=l.len();if(n<3){return;}List<Cut> k=new List<Cut>();int far=0;for(int i=0;i<n;i+=1){P3 d=one_long(less(l[m_min(i+1,n-1)],l[m_max(i-1,0)]));P3 up=p3(0,WHOLE,0);if(m_abs(d.y)>WHOLE*9/10){up=p3(WHOLE,0,0);}P3 w=one_long(across_both(d,up));P3 u=across_both(w,d);if(i>0){far+=far_apart(l[i],l[i-1]);}k.push(rib_at(l[i],w,u,r*TENTH,r*TENTH,r*TENTH,far));}self.f.loft(part,k,m_max(1+self.fine,1));}
     // A hoop lying level: its breadth and depth to the middle of the wood, and its section.
-    void hoop(int part,int x,int y,int z,int rx,int rz,int w,int h,int round_){int n=m_max(24+self.fine*24,12);List<Cut> k=new List<Cut>();for(int i=0;i<=n;i+=1){int a=(i%n)*WHOLE_TURN/n;int c=fine_cos(a);int s=fine_sin(a);P3 r=one_long(p3(c*rz/100,0,s*rx/100));k.push(rib_at(plus(tenths_(x,y,z),p3((c*rx*TENTH)>>20,0,(s*rz*TENTH)>>20)),r,p3(0,WHOLE,0),w*TENTH,h*TENTH,round_*TENTH,(rx+rz)*TENTH*314/100*i/n));}self.f.loft(part,k,m_max(2+self.fine,1));}
+    void hoop(int part,int x,int y,int z,int rx,int rz,int w,int h,int round_){int n=m_max(24+self.fine*24,12);List<Cut> k=new List<Cut>();for(int i=0;i<=n;i+=1){int a=(i%n)*WHOLE_TURN/n;int c=turn_cosine_(a);int s=turn_sine_(a);P3 r=one_long(p3(c*rz/100,0,s*rx/100));k.push(rib_at(plus(tenths_(x,y,z),p3((c*rx*TENTH)>>20,0,(s*rz*TENTH)>>20)),r,p3(0,WHOLE,0),w*TENTH,h*TENTH,round_*TENTH,(rx+rz)*TENTH*314/100*i/n));}self.f.loft(part,k,m_max(2+self.fine,1));}
+    // A ring of rod standing upright and facing the front. Millimetres.
+    void hoop_up_(int part,int x,int y,int z,int r){int n=m_max(10+self.fine*6,8);List<Cut> k=new List<Cut>();for(int i=0;i<=n;i+=1){int a=(i%n)*WHOLE_TURN/n;int c=turn_cosine_(a);int s=turn_sine_(a);k.push(rib_at(p3(x*SHAPING+((c*r*SHAPING)>>20),y*SHAPING+((s*r*SHAPING)>>20),z*SHAPING),p3(c,s,0),p3(0,0,WHOLE),50*TENTH,50*TENTH,50*TENTH,i*r*SHAPING*6/n));}self.f.loft(part,k,1);}
     // An eight-sided slab: r, to the middle of a side. edge: how much is taken off the arris.
     void octagon(int part,int x,int y,int z,int r,int thick,int edge){Skin_ s=new Skin_{p:new List<P3>(),g:new List<P3>(),loop:24};P3 c=tenths_(x,y,z);
         for(int row=0;row<8;row+=1){int in_=0;int yy=0;if(row==0||row==7){in_=r;}if(row==1||row==6){in_=edge;}if(row==2||row==5){in_=edge*3/10;}if(row<2){yy=-thick;}if(row==2){yy=-thick+edge*3/10;}if(row==3){yy=-thick+edge;}if(row==4){yy=-edge;}if(row==5){yy=-edge*3/10;}int q=r-in_;int cr=m_min(30,q/8);
-            for(int i=0;i<8;i+=1){int a=i*8192+4096;int far=(q-cr)*WHOLE/m_max(fine_cos(4096),1);for(int k=-1;k<2;k+=1){int t=a+k*4096;P3 p=p3(((fine_cos(a)*far+fine_cos(t)*cr)*TENTH)>>20,yy*TENTH,((fine_sin(a)*far+fine_sin(t)*cr)*TENTH)>>20);s.p.push(plus(c,p));s.g.push(p3(p.x,p.z,p.y));}}}
+            for(int i=0;i<8;i+=1){int a=i*8192+4096;int far=(q-cr)*WHOLE/m_max(turn_cosine_(4096),1);for(int k=-1;k<2;k+=1){int t=a+k*4096;P3 p=p3(((turn_cosine_(a)*far+turn_cosine_(t)*cr)*TENTH)>>20,yy*TENTH,((turn_sine_(a)*far+turn_sine_(t)*cr)*TENTH)>>20);s.p.push(plus(c,p));s.g.push(p3(p.x,p.z,p.y));}}}
         self.f.lay(part,s);}
     // Cloth, canvas or hide hung along a line: half its breadth, and how thick it is in hundredths of a millimetre.
     void sling(int part,List<P3> line,int wide,P3 up){int steps=m_max(4+self.fine*4,1);List<P3> l=eased_line(line,steps);int n=l.len();List<Cut> k=new List<Cut>();int far=0;P3 un=one_long(up);P3 last=p3(WHOLE,0,0);for(int i=n-2;i>0;i-=1){P3 q=across_both(one_long(less(l[i+1],l[i-1])),un);if(m_abs(q.x)+m_abs(q.y)+m_abs(q.z)>=WHOLE/40){last=one_long(q);}}for(int i=0;i<n;i+=1){P3 d=one_long(less(l[m_min(i+1,n-1)],l[m_max(i-1,0)]));P3 r=across_both(d,un);if(m_abs(r.x)+m_abs(r.y)+m_abs(r.z)<WHOLE/40){r=last;}r=one_long(r);last=r;P3 u=across_both(r,d);if(i>0){far+=far_apart(l[i],l[i-1]);}k.push(rib_at(l[i],r,u,wide*TENTH,10*TENTH,9*TENTH,far));}self.f.loft(part,closed(k,8*TENTH,1),2);}

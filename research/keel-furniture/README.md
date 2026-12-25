@@ -93,7 +93,7 @@ println(roorkhee_chair().piece().rests);                                        
 
 **Every piece says how far to trust it.** Thirteen take their size from a recorded object, three more in part; sixteen are drawn from photographs, most of them taken in Egypt and Palestine between 1903 and 1918; eleven follow a description of the kind; seven are supposed outright. [PERIOD.md](PERIOD.md) lists each with its source. The rooms are supposed throughout.
 
-`.in_style()` does nothing to these, and `.of_wood()` changes only what is plain timber. Pieces of shell, metal, clay or palm give no weight and no strength, and nor does the piano: its iron frame and strings are not made.
+`.in_style()` does nothing to these, and `.of_wood()` changes only what is plain timber. Pieces of shell, metal, clay or palm give no weight and no strength, and nor does `upright_piano()`. `open_piano()` shows the works of the same piano, and [it can be dropped from a third floor](PERIOD.md#dropping-it).
 
 ### A whole room at once
 
