@@ -18,6 +18,7 @@ make_ belayed $ON_LINE "$N/programs/belayed.cap"
 make_ club $ON_LINE "$N/programs/club.cap"
 make_ slice $AT_BOARD "$N/programs/slice.cap"
 make_ worn $SEEN "$N/programs/worn.cap"
+make_ pipe_film $PIPED "$N/programs/pipe_film.cap"
 make_ line_learn $LINE "$N/programs/line_learn.cap"
 make_ rehearse $MOVING $SQUEEZED "$N/programs/rehearse.cap"
 make_ record $RECORDED "$N/programs/record.cap"
@@ -30,12 +31,13 @@ make_ record $RECORDED "$N/programs/record.cap"
 "$N/build/instrument_checks" 4 >"$N/build/said-4" & f4=$!
 "$N/build/instrument_checks" 5 >"$N/build/said-5" & f5=$!
 "$N/build/instrument_checks" 6 >"$N/build/said-6" & f6=$!
-if [ -f research/keel-movement/lib/bach.cap ]; then make_ versuch $VERSUCH "$N/programs/versuch.cap"; make_ scale_film $PIANO $BACH "$N/programs/scale_film.cap"
+"$N/build/instrument_checks" 7 >"$N/build/said-7" & f7=$!
+if [ -f research/keel-movement/lib/bach.cap ]; then make_ versuch $VERSUCH "$N/programs/versuch.cap"; make_ scale_film $PIANO $BACH "$N/programs/scale_film.cap"; make_ piece_film $PIANO $BACH "$N/programs/piece_film.cap"; make_ pieces $VERSUCH $N/lib/piece.cap "$N/programs/pieces.cap"
     said=$("$N/build/versuch" 300 0 200 6); echo "$said"; case $said in *"1 without a fault") echo "PASS: C. P. E. Bach's C major, every note and no other key";; *) echo "FAIL: C. P. E. Bach's C major"; bad=1;; esac
 else echo "NOT CHECKED: C. P. E. Bach's scales, because his table in research/keel-movement (#1366) is not here"; fi
 if [ -f research/keel-movement/lib/movement.cap ]; then make_ asked $ASKED "$N/programs/asked.cap"; "$N/build/asked" || bad=1; else echo "NOT CHECKED: the shanty as a movement for robots, because research/keel-movement (#1366) is not here"; fi
-for p in $a $b $c $d $e $f4 $f5 $f6; do wait "$p" || bad=1; done
-cat "$N/build/said-hands" "$N/build/said-0" "$N/build/said-1" "$N/build/said-2" "$N/build/said-3" "$N/build/said-4" "$N/build/said-5" "$N/build/said-6"
+for p in $a $b $c $d $e $f4 $f5 $f6 $f7; do wait "$p" || bad=1; done
+cat "$N/build/said-hands" "$N/build/said-0" "$N/build/said-1" "$N/build/said-2" "$N/build/said-3" "$N/build/said-4" "$N/build/said-5" "$N/build/said-6" "$N/build/said-7"
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $MOVING "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1

@@ -2,7 +2,7 @@
 
 **Status:** research prototype, stacked on #1280 (athletes) and #1248 (furniture), whose clay, camera and piano it uses. Not a supported contract. Not medical.
 
-Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, punch, haul on a ship's line hand over hand and make it fast, grip a golf club, slice a cucumber, play the opening of a Chopin étude, and play a shanty on an Anglo concertina. Each is moved by 41 muscles pulling on tendons. All Capstan: the muscles, the skin, the pictures and the instruments' sound. There is no C host, shader, graphics card, imported mesh, scan or recorded movement.
+Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, punch, haul on a ship's line hand over hand and make it fast, grip a golf club, slice a cucumber, play the opening of a Chopin étude, a shanty on an Anglo concertina and a hymn on a tin whistle. Each is moved by 41 muscles pulling on tendons. All Capstan: the muscles, the skin, the pictures and the instruments' sound. There is no C host, shader, graphics card, imported mesh, scan or recorded movement.
 
 ![A hand on a rope](images/rope.jpg)
 
@@ -25,6 +25,9 @@ for(int t=0;t<1000;t+=1){                                    // a thousand milli
 | `programs/squeeze_film`, `film.sh` | The same as numbered pictures, and those joined to the sound as a film |
 | `programs/versuch STEP FIRST EVERY ROUNDS` | C. P. E. Bach's scales from the table in keel-movement (#1366), practised, and what went wrong in each |
 | `programs/scale_film HANDS FIRST LAST STEP SAMPLES WIDE VIEW ROUNDS`, `programs/scale_sound OUT.wav HANDS ROUNDS` | His C major as pictures, and its sound |
+| `programs/pieces WHICH STEP ROUNDS`, `programs/piece_film WHICH FIRST LAST STEP SAMPLES WIDE VIEW`, `programs/piece_sound OUT.wav WHICH` | The two whole pieces that end his chapter: practised, as pictures, and as sound |
+| `programs/pipe TEMPO`, `programs/pipe_film TEMPO FIRST LAST STEP SAMPLES WIDE VIEW`, `programs/pipe_sound OUT.wav TEMPO` | A tune on a tin whistle: which holes are really shut, as pictures, and as sound |
+| `programs/whistle_try` | The whistle alone, against what was measured on a real one |
 | `programs/line TASK THICK LOAD PHASE SAMPLES WIDE VIEW` | A picture of two hands hauling (0) or easing (1) a line |
 | `programs/worn SIDE POSE SAMPLES WIDE YAW` | A hand worn by a plain arm, to see that there is no seam |
 | `programs/belayed THICK LOAD HOW SAMPLES WIDE` | A picture of a line being made fast on bitts |
@@ -56,6 +59,8 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | `lib/bones`, `lib/sinews` | Lengths and joints; the muscles, their strength and their arms |
 | `lib/living`, `lib/will` | A millisecond of life; from wish to nerve |
 | `lib/deeds`, `lib/etude`, `lib/scales` | The five deeds; the Chopin, its notes, fingering and keys; scales from a written fingering |
+| `lib/as_written`, `lib/piece` | Bach's C major; his two whole pieces, with what was learnt of them |
+| `lib/whistle`, `lib/piper`, `lib/piped` | How a tin whistle sounds; two hands fingering it; how it looks |
 | `lib/practice` | Plays a piece again and again and keeps the corrections that help |
 | `lib/skin`, `lib/studio` | Skin over those bones: creases, nails, veins, tendons that stand out when they pull, pallor where it is really pressed |
 | `lib/under` | Bones, tendons and muscles alone, redder as they work |
@@ -93,6 +98,8 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | C. P. E. Bach's C major, figure I, right hand | 11 of 11 notes, no other key. Checked only where keel-movement (#1366) is present |
 | Étude at ♩ = 88, not practised | 115 of 140, 26 grazed. Not good enough to be a check |
 
+| Tin whistle, its seven notes blown as hard as a real one was | 6 to 20 cents from true. All holes shut and blown twice as hard, it jumps the octave |
+| Amazing Grace on it, at ♩ = 100, not practised | 35 of 35 notes with every hole shut or open as it should be |
 | The Drunken Sailor, verse and chorus, at ♩ = 100, after practice | 119 of 119 notes, no other button, 1 ms out on average. Before practice, 4 other buttons |
 | Its bellows | Going the right way for every note; the ends go from 55 to 222 mm apart, out of 250 |
 | Its 14 reeds | Within 1 cent of their notes at 600 Pa; the slowest takes 75 ms to speak. Blown from 300 to 800 Pa, the A goes 9 cents flat |
@@ -104,7 +111,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | `lib/line_table` against the muscles | Within 1 degree |
 | A piano hammer on middle C | Off sooner the harder it strikes: 2.6, 2.1 and 1.9 ms at 0.5, 2.5 and 5 m/s |
 
-`programs/chopin_sound`, `programs/shanty_sound` and `programs/scale_sound` are not built by `check.sh`: `lib/halyard/wave_write.cap` is in #1247, whose compiler trusts it and this branch's does not. It was built there.
+`programs/chopin_sound`, `programs/shanty_sound`, `programs/scale_sound`, `programs/piece_sound` and `programs/pipe_sound` are not built by `check.sh`: `lib/halyard/wave_write.cap` is in #1247, whose compiler trusts it and this branch's does not. It was built there.
 
 ## The Chopin
 
@@ -122,11 +129,35 @@ The hands follow C.P.E. Bach's *Versuch*:
 
 Fingering is the edition's own, and all 124 of the right hand's notes were compared with it.
 
-**Scales.** `lib/scales` plays any single line from its notes and a finger for each. The arm sweeps evenly, as far as each finger can reach; the playing finger comes first and idle ones make way without crossing it. At 240 ms a note the left hand misses two, and at 200 ms both hands miss about five.
+**Scales.** `lib/scales` plays any single line from its notes and a finger for each. The arm sweeps evenly, as far as each finger can reach; the playing finger comes first and idle ones make way without crossing it.
 
-**C. P. E. Bach's own fingering.** His table, from the *Versuch*, is shared with the robot hand (#1366). All 134 fingerings of figures I to XXXIX were played at 300 ms a note, each practised for up to eight rounds and its best round counted: **1,331 of 1,364 notes, 88 other keys pressed, 64 fingerings with no fault.** C major is clean with both hands together, 22 notes of 22. The faults are mostly the third and fourth fingers, and mostly the right hand's. Small changes to how the hand is placed can lose a note or two, so these figures belong to this version of the code. Figures XL to LXVII are not in the table yet.
+**C. P. E. Bach's own fingering.** His table, from the *Versuch*, is shared with the robot hand (#1366). All 134 fingerings of figures I to XXXIX were played at 300 ms a note, each practised for up to eight rounds and its best round counted: **1,331 of 1,364 notes, 88 other keys pressed, 64 fingerings with no fault.** C major with both hands together is BOTH_HANDS. The faults are mostly the third and fourth fingers, and mostly the right hand's. Small changes to how the hand is placed can lose a note or two, so these figures belong to this version of the code. Figures XL to LXVI, the chords, thirds and held notes, are not played yet.
+
+**His two whole pieces**, which end the chapter, each fingered for either hand alone all the way through. At 300 ms a sixteenth, the best of 25 rounds of practice:
+
+| Piece | Hand | Notes | Other keys |
+|---|---|---|---|
+| G major | Right | 77 of 78 | 6 |
+| G major | Left | 74 of 78 | 3 |
+| D minor | Right | 132 of 135 | 14 |
+| D minor | Left | 123 of 135 | 10 |
+
+That is slow, and not clean. The left hand's misses are mostly the third and fourth fingers reaching a white key past the thumb or a black one. Practice did not get further after about fifteen rounds.
 
 ![The étude](images/etude.jpg)
+
+## The tin whistle
+
+![The tin whistle](images/whistle.jpg)
+
+A whistle in D, held as players hold it: three fingers of each hand on the holes, thumbs behind, the left hand uppermost. It plays *Amazing Grace* to the tune "New Britain", printed in 1829.
+
+- **The sizes are a real one's**, a Clare whistle measured at the Institute of Sound and Vibration Research in Southampton (Proceedings of the Institute of Acoustics 28, 2006): tube, holes, window and windway.
+- **The sound is the air's.** The jet from the windway is bent by the air swinging in the window, crosses to the lip a little late, and pushes the tube (the model of arXiv:1601.05545). Nobody tells it a pitch. The seven notes come out 6 to 20 cents from true with nothing adjusted to tune them.
+- **A hole is shut only if a fingertip shuts it.** How far each pad is off its hole's rim is measured every millisecond, and the leak is part of the sound.
+- **Assumed:** how far the lip stands from the jet's middle, how unsteady the breath is, how far a fingertip's pulp fills in round a rim, that breath keeps the air at 28 degrees, and how sharply waves too short to grow in the jet are left out. That last was chosen so that the low notes speak as the real one's do.
+- **Not here yet:** a mouth, breath as muscle, ornaments (cuts, taps and rolls), vibrato, and practice. The even harmonics of the low notes are weaker than the paper's description of a real one.
+- The arms keep the whistle still in each palm; only the fingers and thumbs are muscle.
 
 ## The concertina
 
@@ -173,8 +204,6 @@ Each turn round a post takes up part of the load by rubbing (Euler and Eytelwein
 `overlapped` closes the upper hand on the club, puts that hand's thumb and first two fingers in the lower hand's way, and lets the lower hand's muscles shut on club and fingers together. The little finger comes to rest on them. How far the club crosses the palm, 35 degrees here, is for the caller to choose; it is not from a source.
 
 **Any handle.** `round_a_handle(thick, across, firm)` closes the same hand round a racquet, a bat or a spade, slanting across the palm as asked.
-
-Making fast, coiling, taking a turn and clipping on are not here yet.
 
 ## A hand for a body to wear
 

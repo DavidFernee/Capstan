@@ -18,6 +18,8 @@ HELD="$SEEN $SQUEEZED $N/lib/squeezed.cap"
 REEDS="$MOVING $SQUEEZED research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/room.cap $N/lib/reed.cap lib/halyard/wave_write.cap"          # as SOUND below
 HERE_=$N; N=research/keel-furniture; . "$N/sources.sh"; N=$HERE_                # the piano, and what it is made of
 PIANO="$FURNITURE research/keel-furniture/lib/glade.cap research/keel-furniture/lib/polish.cap research/keel-athletes/lib/build.cap research/keel-athletes/lib/rig.cap research/keel-athletes/lib/putty.cap research/keel-athletes/lib/clay.cap $PIXELS $N/lib/bones.cap $N/lib/sinews.cap $N/lib/living.cap $N/lib/will.cap $N/lib/deeds.cap $N/lib/etude.cap $N/lib/practice.cap research/keel-athletes/lib/camera.cap $N/lib/studio.cap $N/lib/skin.cap $N/lib/props.cap $N/lib/under.cap $N/lib/scenes.cap $N/lib/recital.cap"
-PLAYED="$MOVING $N/lib/scales.cap $SQUEEZED research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/room.cap $N/lib/reed.cap $N/lib/wire.cap $N/lib/line.cap $N/lib/heave.cap $N/lib/line_table.cap $N/lib/belay.cap $N/lib/clip.cap $N/lib/knife.cap"
+PLAYED="$MOVING $N/lib/scales.cap $SQUEEZED research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/room.cap $N/lib/reed.cap $N/lib/wire.cap $N/lib/whistle.cap $N/lib/piper.cap $N/lib/line.cap $N/lib/heave.cap $N/lib/line_table.cap $N/lib/belay.cap $N/lib/clip.cap $N/lib/knife.cap"
 SOUND="$MOVING research/keel-furniture/lib/carved.cap $N/lib/strings.cap $N/lib/room.cap $N/lib/wire.cap lib/halyard/wave_write.cap"          # the last is in #1247, whose compiler this needs
-BACH="research/keel-movement/lib/movement.cap research/keel-movement/lib/bach.cap $N/lib/as_written.cap"          # add to $PIANO or $SOUND
+PIPED="$SEEN $N/lib/whistle.cap $N/lib/piper.cap $N/lib/piped.cap"
+PIPE_SOUND="$SOUND $N/lib/whistle.cap $N/lib/piper.cap"
+BACH="research/keel-movement/lib/movement.cap research/keel-movement/lib/bach.cap $N/lib/as_written.cap $N/lib/piece.cap"          # add to $PIANO or $SOUND

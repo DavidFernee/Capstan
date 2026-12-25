@@ -1,0 +1,45 @@
+// Keel hands: piper. Two hands on a tin whistle in D, the left one uppermost.
+//
+//   Piper p=piper(amazing_grace(84),1000);   p.run(4000);   p.gap(5)  p.shut(5)
+//
+// HOW IT IS HELD. The whistle lies across both hands, with the pads of the first three fingers of each on its six holes and the thumbs behind
+// it. The little fingers hang idle. The arms and the mouth keep the whistle where it is in each palm.
+//
+// HOW IT IS FINGERED. A finger is lifted about a centimetre to open its hole and put down to shut it. Nobody tells a hole that it is shut:
+// how much air leaks past a finger is worked out from where its pad really is, and lib/whistle turns that into sound.
+export struct Tone_ { int at_;int long_;int midi;bool tongued; }                 // ms
+export struct Tune_ { List<Tone_> l;int ends;string name; }
+export struct PipeHand { int side;LivingHand h;Will k;List<Held_> tube;P3 axis;P3 up_;P3 out;Wish idle;List<Wish> over;List<Wish> down;List<int> lifted; }     // axis: the middle of the tube behind the middle finger's hole, in the palm's frame; up_: which way the mouthpiece is; out: which way the holes face, across the tube; lifted: 0 shut to 1024
+const int TUBE_R=64;const int OPENS_=100;const int PRESS_=34;const int BULGE=7;    // tenths of a millimetre: the brass is 12.8 across; how high a finger is lifted; how far it means to press; how far a finger's pulp fills in around a hole's rim, assumed
+// Which fingers are up for a note. Bit 0 is the hole nearest the open end. The second octave is fingered like the first and blown harder, but its D has the top hole open.
+export int fingering_(int midi){int s=midi-74;if(s==12){return 32;}s=s%12;if(s==0){return 0;}if(s==2){return 1;}if(s==4){return 3;}if(s==5){return 7;}if(s==7){return 15;}if(s==9){return 31;}return 63;}
+// How fast the air is blown for a note, 1/2^28 of ten metres a second: what the ISVR's paper measured, a litre a minute being 2.08 metres a second, but a tenth more for the high D, which must speak at once.
+export int breath_for(int midi){int s=midi-74;int f=620;if(s==2){f=690;}if(s==4){f=900;}if(s==5){f=820;}if(s==7){f=1000;}if(s==9){f=955;}if(s==11){f=1130;}if(s==12){f=1290;}if(s>12){f=1290+(s-12)*45;}return q_mul(f*Q_ONE/100,qn(20833,100000));}
+export struct Piper { Tune_ tune;List<PipeHand> hands;Bones b;int t;int speed;
+    void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
+    void tick(){int t=self.t;self.t+=1;for(int s=0;s<2;s+=1){PipeHand g=self.hands[s];if(t%2==0){g.k.order(g.h,self.wanted(g,t),2);}g.h.live(g.tube);}
+        // The breath: tongued notes begin from almost nothing, the others run on.
+        int want=0;for(int i=0;i<self.tune.l.len();i+=1){Tone_ o=self.tune.l[i];if(t>=o.at_&&t<o.at_+o.long_){want=breath_for(o.midi);if(o.tongued&&t<o.at_+18){want=0;}}}self.speed+=(want-self.speed)/14;}
+    Wish wanted(PipeHand g,int t){Wish w=g.idle.again_();w.firm=1500;int up=0;for(int i=0;i<self.tune.l.len();i+=1){if(self.tune.l[i].at_-BEFORE_<=t){up=fingering_(self.tune.l[i].midi);}}
+        for(int f=0;f<3;f+=1){int hole=hole_under(g.side,f);int to=((up>>hole)&1)*1024;g.lifted[f]=g.lifted[f]+m_clamp(to-g.lifted[f],-60,60);int e=eased_to(g.lifted[f],1024);int k=knuckle(f);for(int j=k;j<k+4;j+=1){w.n[j]=(g.down[f].n[j]*(1024-e)+g.over[f].n[j]*e)/1024;}}return w;}
+    // How far a hole's finger is off its rim, as a gap all the way round, 1/2^28 mm; nought when it is shut.
+    int gap(int hole){int s=0;if(hole<3){s=1;}PipeHand g=self.hands[s];int f=2-hole%3;Laid l=g.h.laid_();Seat_ w=l.at_[0];int p=piece(f,2);Seat_ q=l.at_[p];int r=self.b.thick[p];P3 a=back_in(w,q.o);P3 e=back_in(w,self.b.tip(l,f+1));P3 o=hole_middle(g,hole);int wide=mm_(10)*hole_wide(hole)/2000;int sum=0;
+        for(int i=0;i<4;i+=1){P3 x=o;if(i<2){x=v_on(o,g.up_,wide*(1-2*i));}else{x=v_on(v_on(o,v_cross(g.up_,g.out),wide*(5-2*i)),g.out,-q_div(q_mul(wide,wide),mm_(TUBE_R*2)));}Near_ n=nearest_(a,e,x,v_on(x,p3(0,0,Q_ONE),64));sum+=q_max(v_len(v_sub(n.p,n.q))-r-mm_(BULGE),0);}return sum*250;}
+    int shut(int hole){return q_to(self.gap(hole),100);}
+}
+const int BEFORE_=46;
+export int hole_under(int side,int f){if(side==1){return 2-f;}return 5-f;}
+export P3 hole_middle(PipeHand g,int hole){int mid=1;if(hole>2){mid=4;}return v_on(v_on(g.axis,g.out,mm_(TUBE_R)),g.up_,mm_(hole_from(mid)-hole_from(hole)));}
+PipeHand pipe_hand(Bones b,int side,int strength){Wish w=at_rest().wrist(-6,0).thumb(26,22,14,18).finger(0,38,2,36,15).finger(1,36,0,46,18).finger(2,36,-3,40,17).finger(3,26,-8,28,14);Wish flat=w.again_().wrist(0,0);
+    // The tube lies along the pads of the first and third fingers, and faces the way the middle finger's nail does.
+    P3 i1=tip_of(b,flat,1);P3 i3=tip_of(b,flat,3);P3 up_=v_unit(v_sub(i1,i3));Laid l=laid_out();List<int> q=new List<int>();for(int k=0;k<BENDS;k+=1){q.push(deg_(1)*flat.n[k]/16);}b.lay(l,q);P3 nail=l.at_[piece(1,2)].x;P3 out=v_unit(v_on(nail,up_,-v_dot(nail,up_)));P3 m=v_on(i3,up_,q_div(v_dot(v_sub(tip_of(b,flat,2),i3),up_),Q_ONE));
+    PipeHand g=new PipeHand{side:side,h:living_hand(b,strength,w.degrees()),k:will_(),tube:new List<Held_>(),axis:v_on(m,out,-b.thick[piece(1,2)]-mm_(TUBE_R)),up_:up_,out:out,idle:w,over:new List<Wish>(),down:new List<Wish>(),lifted:new List<int>(3,0)};
+    Held_ t=held_bar(v_on(g.axis,up_,mm_(-1500)),v_on(g.axis,up_,mm_(1500)),mm_(TUBE_R));t.carried=true;g.tube.push(t);
+    for(int f=0;f<3;f+=1){P3 o=hole_middle(g,hole_under(side,f));int r=b.thick[piece(f,2)];Wish d=reaching(b,flat,f+1,v_on(o,out,r-mm_(PRESS_)));g.over.push(reaching(b,d,f+1,v_on(o,out,r+mm_(OPENS_))));g.down.push(d);}
+    // The thumb stands behind the tube, between the first two fingers.
+    Wish th=reaching(b,flat,0,v_on(v_on(g.axis,out,mm_(20-TUBE_R)-b.thick[3]),up_,mm_(90)));for(int j=2;j<6;j+=1){g.idle.n[j]=th.n[j];}
+    g.h=living_hand(b,strength,g.idle.degrees());g.h.upright(p3(0,Q_ONE/2,-Q_ONE*866/1000));return g;}
+export Piper piper(Tune_ m,int strength){Bones b=bones(1000,1000);List<PipeHand> l=new List<PipeHand>();l.push(pipe_hand(b,0,strength));l.push(pipe_hand(b,1,strength));return new Piper{tune:m,hands:l,b:b,t:0,speed:0};}
+// "New Britain", printed in 1829 and since sung as Amazing Grace, in G. The beat is a crotchet, `tempo` of them a minute.
+export Tune_ amazing_grace(int tempo){List<int> n=signed_("74 79 83 79 83 81 79 76 74 74 79 83 79 83 81 86 83 86 83 86 83 79 74 76 79 79 76 74 74 79 83 79 83 81 79");List<int> d=signed_("2 4 1 1 4 2 4 2 4 2 4 1 1 4 2 10 2 3 1 1 1 4 2 3 1 1 1 4 2 4 1 1 4 2 9");List<Tone_> l=new List<Tone_>();int t=600;int half=30000/tempo;
+    for(int i=0;i<n.len();i+=1){bool same=i==0||n[i]==n[i-1]||d[i]>=2||n[i]==86;l.push(new Tone_{at_:t,long_:d[i]*half,midi:n[i],tongued:same});t+=d[i]*half;}return new Tune_{l:l,ends:t,name:"Amazing Grace"};}
