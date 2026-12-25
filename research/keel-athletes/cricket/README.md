@@ -12,11 +12,13 @@ them do. The players are invented.
   `people_checks` measures every 20 ms that the bat goes through neither pads nor body, the arms not through each other, and no wrist past
   what a wrist can do. Where each elbow goes is chosen for the whole stroke at once, so that it never snaps from one place to another.
 - `lib/bowling.cap`: the run-up and action, both players in their places, and how near the ball comes to everything it passes.
+- `lib/laws.cap`: what each ball means: runs, extras, overs, who faces, who may bowl, ways of being out, who won, and leg before, for which the ball's own
+  flight is carried on to the stumps as if no pad had been there.
 - `lib/whites.cap`: the players dressed for a film: each made once and carried by their bones, their clothes worked out at every moment.
 - `lib/drawn.cap`: the pitch, the wicket and the ball for the athletes' camera.
 - `programs/on_ground.cap`: the same ball written out moment by moment for a real ground. `research/keel-sport/programs/moments.cap` stands it on any of the nine ovals and films it.
 
 `check.sh` builds and measures all of it; `film.sh` draws the films. Where the figures come from, and which are assumed, is in `SOURCES.md`.
 
-Not here yet: a bowler's choice of ball, the seam kicking off the pitch, attacking strokes, bat on ball, fielding, keeping, overs and scoring. The ball's speed
+Not here yet: a bowler's choice of ball, the seam kicking off the pitch, attacking strokes, bat on ball, fielding and keeping. Scoring leaves out retiring, five-run penalties, short runs, declaring and following on. The ball's speed
 is set by hand until the athletes' training library gives it. Grounds come from the stadiums' own work.

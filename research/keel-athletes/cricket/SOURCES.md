@@ -65,3 +65,10 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
 - The arm may straighten by 15 degrees; some part of the front foot must be behind the popping crease (Law 21).
 - **Assumed**: the shapes between those moments, written by eye. The ball's speed, 40 m/s, is set for this film; it will come from the
   bowler's own body and training.
+
+## The laws
+
+- [Laws of Cricket, 2017 Code, 4th edition, 2026](https://www.lords.org/getmedia/1d908298-5c44-468d-b6a7-e1414a1296e0/Laws-of-Cricket-2017-Code-4th-Edition-(2026)_3.pdf):
+  overs (17), which end each batter goes to (18.11, 18.12), no balls (21), wides (22), byes (23), [leg before (36)](https://lords.org/mcc/laws/leg-before-wicket).
+- **Assumed**: the ball's middle has to be between the lines for leg before; nobody bowls more than a fifth of a limited game's overs, which is
+  a playing condition and not a Law.

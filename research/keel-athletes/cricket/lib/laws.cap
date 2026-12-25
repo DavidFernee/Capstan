@@ -1,0 +1,68 @@
+// Keel cricket: the laws. What one ball does to the score, to who is out, to who is facing and to who bowls. No drawing, no physics but the last part: whoever plays the game says what happened, and this says what it means.
+//
+//   Innings_ i=innings(20,0);   i.bowls(3);   i.ball(off_bat(4,true));   i.ball(out_(BOWLED));   println(i.said());        "1/4 off 0.2 overs"
+//
+// From the Laws of Cricket, MCC, 2017 Code, 4th edition (2026); the numbers are theirs. Batters go by their place in the order, 0 to 10, and bowlers by theirs in their own side's.
+// Left out: a batter retiring, penalties of five runs, short runs, overthrows told apart, a new ball, declaring, following on.
+export const int NOT_OUT=0;export const int BOWLED=1;export const int CAUGHT=2;export const int LBW=3;export const int STUMPED=4;export const int HIT_WICKET=5;export const int RUN_OUT=6;export const int OBSTRUCTED=7;export const int HIT_TWICE=8;
+export const int FAIR=0;export const int NO_BALL=1;export const int WIDE_BALL=2;
+export const int OFF_THE_BAT=0;export const int BYES=1;export const int LEG_BYES=2;
+export const int PLAY_ON=0;export const int ALL_OUT=1;export const int OVERS_DONE=2;export const int TARGET_PASSED=3;
+const int SIDE=11;const int OVER_BALLS=6;
+// One ball. runs: what the batters ran, or 4 or 6 if it reached the boundary, without the one that a wide or a no ball is worth. crossed: when a run was being tried and somebody was run out, the two had passed each other.
+export struct Happened { int call;int runs;int how_scored;bool boundary;int out;bool other_out;bool crossed; }
+export Happened off_bat(int runs,bool boundary){return new Happened{call:FAIR,runs:runs,how_scored:OFF_THE_BAT,boundary:boundary,out:NOT_OUT,other_out:false,crossed:false};}
+export Happened out_(int how){Happened h=off_bat(0,false);h.out=how;return h;}
+// Which ways of being out there still are off a no ball (21.17) and a wide (22.9).
+export bool can_be_out(int how,int call){
+    if(call==NO_BALL){return how==RUN_OUT||how==OBSTRUCTED||how==HIT_TWICE;}
+    if(call==WIDE_BALL){return how==RUN_OUT||how==OBSTRUCTED||how==STUMPED||how==HIT_WICKET;}
+    return how!=NOT_OUT;}
+export bool bowlers_wicket(int how){return how>=BOWLED&&how<=HIT_WICKET;}
+export struct Batting_ { int runs;int balls;int fours;int sixes;int out;int bowler;bool been_in; }
+export struct Bowling_ { int balls;int runs;int wickets;int maidens;int wides;int no_balls; }
+export struct Innings_ { List<Batting_> bat;List<Bowling_> bowl;int runs;int wickets;int balls;int byes;int leg_byes;int wides;int no_balls;
+    int striker;int other;int next;int bowler;int last;int this_over;int over_runs;int limit;int target;           // balls: valid ones; limit: overs, 0 for none; target: runs that win, 0 if there is no telling yet
+    // Somebody takes the ball for a new over: not one who bowled the last (17.6), nor, where overs are limited, beyond a fifth of them. False if they may not.
+    bool bowls(int who){if(who<0||who>=SIDE||self.this_over!=0||self.bowler>=0||who==self.last||self.state()!=PLAY_ON){return false;}if(self.limit>0&&self.bowl[who].balls>=(self.limit+4)/5*OVER_BALLS){return false;}self.bowler=who;self.over_runs=0;return true;}
+    int state(){if(self.target>0&&self.runs>=self.target){return TARGET_PASSED;}if(self.wickets>=SIDE-1){return ALL_OUT;}if(self.limit>0&&self.balls>=self.limit*OVER_BALLS){return OVERS_DONE;}return PLAY_ON;}
+    // The ball is over. False, and nothing is changed, if there was nobody to bowl it or the innings has ended, or it says what cannot have been.
+    bool ball(Happened h){
+        if(self.bowler<0||self.state()!=PLAY_ON||h.runs<0||h.runs>9||(h.boundary&&h.runs!=4&&h.runs!=6)||(h.call==WIDE_BALL&&h.how_scored!=OFF_THE_BAT)||(h.other_out&&h.out!=RUN_OUT&&h.out!=OBSTRUCTED)){return false;}
+        Bowling_ w=self.bowl[self.bowler];Batting_ b=self.bat[self.striker];int out=h.out;if(!can_be_out(out,h.call)){out=NOT_OUT;}int runs=h.runs;bool ran_out=out==RUN_OUT||out==OBSTRUCTED;
+        if(out!=NOT_OUT&&!ran_out){runs=0;}                                             // nobody scores off a ball that takes a wicket in any other way
+        int extra=0;if(h.call!=FAIR){extra=1;}if(self.target>0&&!h.boundary){runs=m_min(runs,m_max(self.target-self.runs-extra,0));}      // the game ends with the winning run; but a boundary counts whole (16.6)
+        self.runs+=runs+extra;int against=extra;
+        if(h.call==WIDE_BALL){self.wides+=runs+1;w.wides+=runs+1;against+=runs;}
+        else{b.balls+=1;if(h.call==NO_BALL){self.no_balls+=1;w.no_balls+=1;}
+            if(h.how_scored==BYES){self.byes+=runs;}else if(h.how_scored==LEG_BYES){self.leg_byes+=runs;}else{b.runs+=runs;against+=runs;if(h.boundary&&runs==4){b.fours+=1;}if(h.boundary&&runs==6){b.sixes+=1;}}}
+        w.runs+=against;self.over_runs+=against;
+        // Ends: each run changes them, a boundary does not (18.12, 18.10). Whoever comes in takes the end of the one who is gone: the striker's, unless they were running.
+        int turns=runs;if(h.boundary){turns=0;}if(ran_out&&h.crossed){turns+=1;}
+        if(out!=NOT_OUT){int gone=self.striker;if(h.other_out){gone=self.other;}self.bat[gone].out=out;self.wickets+=1;if(bowlers_wicket(out)){w.wickets+=1;self.bat[gone].bowler=self.bowler;}
+            if(self.next<SIDE){self.bat[self.next].been_in=true;if(h.other_out){self.other=self.next;}else{self.striker=self.next;}self.next+=1;}}
+        if(turns%2==1){self.ends_();}
+        if(h.call==FAIR){self.balls+=1;w.balls+=1;self.this_over+=1;if(self.this_over==OVER_BALLS){if(self.over_runs==0){w.maidens+=1;}self.this_over=0;self.last=self.bowler;self.bowler=-1;self.ends_();}}
+        return true;}
+    void ends_(){int s=self.striker;self.striker=self.other;self.other=s;}
+    int extras(){return self.byes+self.leg_byes+self.wides+self.no_balls;}
+    // As it is said in Australia, wickets first.
+    string said(){return $"{self.wickets}/{self.runs} off {self.balls/OVER_BALLS}.{self.balls%OVER_BALLS} overs";}
+}
+export Innings_ innings(int overs,int target){Innings_ i=new Innings_{bat:new List<Batting_>(),bowl:new List<Bowling_>(),runs:0,wickets:0,balls:0,byes:0,leg_byes:0,wides:0,no_balls:0,striker:0,other:1,next:2,bowler:-1,last:-1,this_over:0,over_runs:0,limit:overs,target:target};
+    for(int k=0;k<SIDE;k+=1){i.bat.push(new Batting_{runs:0,balls:0,fours:0,sixes:0,out:NOT_OUT,bowler:-1,been_in:k<2});i.bowl.push(new Bowling_{balls:0,runs:0,wickets:0,maidens:0,wides:0,no_balls:0});}return i;}
+// How a game of one innings a side ended, once the second is over: above nought, by that many runs to whoever batted first; below, by that many wickets to the other side; 0 a tie.
+export int won_by(Innings_ first,Innings_ second){if(second.runs>first.runs){return second.wickets-(SIDE-1);}return first.runs-second.runs;}
+
+// LEG BEFORE WICKET (36.1). The ball's own flight, as if nobody had been in the way, says whether it would have hit: 36.2 has it go on as it was going, whether it had pitched yet or not.
+const int STUMPS_HALF=qn(11430,100000);const int BALL_HALF=qn(36,1000);
+// off_side: 1 if the batter's off side is towards +x, the bowler's left, as it is for a right hander; -1 for a left hander.
+export struct On_the_leg { bool pitched;int pitched_x;int at_x;bool bat_first;bool playing;int off_side; }
+export bool in_line(int x){return q_abs(x)<=STUMPS_HALF;}
+export bool leg_before(On_the_leg s,bool would_have_hit,int call){
+    if(call!=FAIR||s.bat_first||!would_have_hit){return false;}
+    if(s.pitched&&!in_line(s.pitched_x)&&s.pitched_x*s.off_side<0){return false;}            // it pitched outside leg stump
+    if(in_line(s.at_x)){return true;}
+    return !s.playing&&s.at_x*s.off_side>0;}                                                  // struck outside the line of off stump, and only if no shot was offered
+// Let the ball go on to the stumps through the air and off the pitch. It is left where it ends.
+export bool goes_on_to_hit(Ball b,Ground g,int wear){for(int i=0;i<30000&&b.at_.z<0;i+=1){if(b.speed.z<=0){return false;}through_air(b,g,wear);}return b.at_.z>=0&&q_abs(b.at_.x)<=STUMPS_HALF+BALL_HALF&&b.at_.y<=STUMP_HIGH+BALL_HALF;}
