@@ -4,19 +4,6 @@
 struct Sent { StandardOutput to;string part;List<string> code;int bad; }
 void send(Sent o,Pixmap p){for(int i=0;i<p.px.len();i+=1){int c=p.px[i];o.part+=o.code[(c>>16)&255]+o.code[(c>>8)&255]+o.code[c&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}if(o.part.len()>0){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}
 int slide(int t,int a,int b,int from,int to){return from+(to-from)*ease(m_clamp((t-a)*1024/(b-a),0,1024))/1024;}
-List<int> ten_of(int a,int b,int c,int d,int e,int f,int g,int h,int i,int k){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);l.push(i);l.push(k);return l;}
-// Where a foot is in a running stride at 10 km/h, u of 1024 from its landing: ahead is less. On the ground for a third of it, going back as fast as the road does; then up behind, through and out in front.
-int along_run(int u,int what){
-    List<int> at_=ten_of(0,130,250,360,450,560,680,790,900,1024);List<int> x=ten_of(-250,2,235,430,500,380,60,-250,-335,-250);List<int> y=ten_of(92,90,112,185,330,455,400,265,150,92);List<int> toe=ten_of(-15,0,28,70,85,75,30,0,-20,-15);
-    int i=0;while(i<8&&u>=at_[i+1]){i+=1;}int k=(u-at_[i])*1024/(at_[i+1]-at_[i]);List<int> l=x;if(what==1){l=y;}if(what==2){l=toe;}int n=9;int before=l[(i+n-1)%n];int after=l[(i+2)%n];if(i==8){after=l[1];}
-    int a=l[i];int b=l[i+1];int m0=(b-before)/2;int m1=(after-a)/2;int k2=k*k/1024;int k3=k2*k/1024;return a+(m0*k+(3*(b-a)-2*m0-m1)*k2+(2*(a-b)+m0+m1)*k3)/1024;                                       // a smooth line through all of them
-}
-// t: hundredths of a second. 2.76 steps a second; the trunk is lowest as each foot bears the weight, and turns against the hips.
-Posture at_a_run(Build b,int t,int off){
-    int u=(t*1024*138/10000+off)%1024;int w=(u+512)%1024;int a=(u-140)*4;int rise=-m_cos(a*2)*42/16384;int turn_=m_cos(a)*105/16384;int sway=-m_sin(a+600)*12/16384;int arm=m_cos(a+100)*175/16384;
-    Posture p=posture(p3(0,893+rise,sway),p3(-72,1343+rise,sway/2),turn_,p3(-150+arm,1085-arm/3+m_max(-arm,0)*3/10+rise/2,205-m_max(-arm,0)*5/10),p3(-150-arm,1085+arm/3+m_max(arm,0)*3/10+rise/2,-205+m_max(arm,0)*5/10),p3(along_run(u,0),along_run(u,1),62),p3(along_run(w,0),along_run(w,1),-62));
-    p.toe_l=along_run(u,2);p.toe_r=along_run(w,2);return p.gaze(-turn_/3,0).fit(b,false);
-}
 Outfit runner(int bust,int most,int kind,int top,int panel){int who=20;while(person_from(who).build.bust<bust||person_from(who).build.bust>most||person_from(who).build.age.years()>45){who+=1;}Look l=summer_look();l.shoe=TRAINERS;l.shoe_rgb=0xE6E8EA;l.bare_legs=false;Outfit o=dressed(person_from(who),l);o.wear(in_two_colours(bra(kind,power_knit().dyed(top)),panel,-1));return o;}
 int three_running(Sent to,int w,int h,int first,int last){
     List<Outfit> all=new List<Outfit>();all.push(runner(60,220,CROSS_STRAP,0x3E6E4F,-1));all.push(runner(300,480,PANELLED,0x23304A,0x4E8FB5));all.push(runner(600,1000,HIGH_IMPACT,0x5B1F33,0xC9713F));List<int> j=new List<int>(54,0);

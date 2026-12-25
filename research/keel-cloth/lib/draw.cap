@@ -181,6 +181,10 @@ Seen see_only(Stage_ s,View_ l,int which_){
 // ---- light ----
 struct Beam { P3 way;Seen map;int lamp; }
 struct Shade { int r;int g;int b;int wide; }
+// How strongly the threads of a cloth stand out close to, hundredths of what their shape would give in a hard material, and how bright they are in the mean. Measured beside six scans of real cloth, 11 mm of
+// each lit from one side, by how far the light varies from place to place: Poly Haven's bi_stretch, cotton_jersey, crepe_satin, stretch_poplin, rough_linen and denim_fabric_04 (polyhaven.com, CC0).
+int soft_of(Fabric f){if(f.weave==PLAIN){return 34;}if(f.weave==TWILL){return 46;}if(f.weave==SATEEN){return 34;}if(f.weave==KNITTED){if(f.lustre){return 22;}if(f.pitch>200){return 85;}return 55;}if(f.weave==MARL){return 50;}return 100;}
+int mean_of(Fabric f){if(f.weave==PLAIN||f.weave==TWILL){return 760;}if(f.weave==SATEEN){return 800;}if(f.weave==KNITTED){if(f.pitch>200){return 960;}return 760;}if(f.weave==MARL){return 780;}return 1000;}
 struct Thread { int mix;int dark;int tu;int tv; }                // which threads show, 0 warp to 1024 weft; shade between them; how the surface tilts
 const int WAYS=12;
 struct Light_ {Spot_ spot;int fine;P3 odd;           // fine: how much of the surface one sample covers, 256ths of a millimetre; odd: how far past a whole sixteenth the place is, in 256ths
@@ -213,12 +217,13 @@ struct Light_ {Spot_ spot;int fine;P3 odd;           // fine: how much of the su
         int p=m_max(f.pitch*16,1);int uu=m_abs(uf)*100/16;int vv=m_abs(vf)*100/16;int iu=uu/p;int iv=vv/p;int fu=uu%p*4096/p;int fv=vv%p*4096/p;int mix=0;int dark=1024;int tu=0;int tv=0;
         if(f.weave==PLAIN||f.weave==TWILL||f.weave==SATEEN){
             // No thread lies quite straight: each wanders by a tenth or two of its own width.
-            int one=m_max(f.pitch*256/100,2);int loose=1700-m_min(f.slub*3,900);int x_=m_abs(uf)+(smooth_lump(uf,vf/3,one*5)-500)*one/loose;int y_=m_abs(vf)+(smooth_lump(uf/3+90000,vf,one*5)-500)*one/loose;x_=m_max(x_,0);y_=m_max(y_,0);iu=x_/one;iv=y_/one;fu=x_%one*4096/one;fv=y_%one*4096/one;
+            int one=m_max(f.pitch*256/100,2);int loose=1200-m_min(f.slub*3,600);int x_=m_abs(uf)+(smooth_lump(uf,vf/3,one*5)-500)*one/loose+(smooth_lump(uf+50000,vf,one*2)-500)*one/2200;int y_=m_abs(vf)+(smooth_lump(uf/3+90000,vf,one*5)-500)*one/loose+(smooth_lump(uf,vf+130000,one*2)-500)*one/2200;x_=m_max(x_,0);y_=m_max(y_,0);iu=x_/one;iv=y_/one;fu=x_%one*4096/one;fv=y_%one*4096/one;
             // Which of the two is on top here (twill goes three over and one under, or two and two for a check), and how far along it is between where it comes up and where it goes down again.
             bool warp=(iu+iv)%2==0;int along=fv;int over=1;int k0=(iu+iv)%4;bool even_=f.weave==TWILL&&f.sett.len()>0;if(even_){warp=k0<2;over=2;along=(k0*4096+fv)/2;}else if(f.weave==TWILL){warp=k0!=0;over=3;along=((k0-1)*4096+fv)/3;}if(f.weave==SATEEN){int k=(iu*3+iv)%8;warp=k!=0;over=7;along=((k-1)*4096+fv)/7;}int c=fu;int id=iu;int len=y_;if(!warp){c=fv;id=iv+5000;len=x_;along=fu;over=1;if(even_){along=((k0-2)*4096+fu)/2;over=2;}}
-            int full=1820+jumble(id,len/(one*24))*300/1000+(smooth_lump(id*3000,len,one*14)-600)*m_min(f.slub,200)/110;full=m_max(full,900);int e=m_clamp((c-2048)*1024/full,-1024,1024);int up=m_isqrt((1024-e)*(1024+e));int rise=m_sin(along/2);int lies=m_cos(along/2);
+            int full=1820+jumble(id,len/(one*24))*300/1000+(smooth_lump(id*3000,len,one*14)-600)*m_min(f.slub,200)/110;full=m_max(full,900);int rise=m_sin(m_clamp(along,0,4096)/2);full=full*(620+rise*380/16384)/1000;if(f.weave==TWILL&&!even_&&!warp){full=full*62/100;}int e=m_clamp((c-2048)*1024/full,-1024,1024);int up=m_isqrt((1024-e)*(1024+e));bool behind=f.weave==TWILL&&!even_&&!warp&&(up<420||rise<9000);int lies=m_cos(along/2);
             dark=(330+up*700/1024)*(640+rise*390/16384)/1000;int leans=e*9;int dips=-lies*42/100/over;if(warp){tu=leans;tv=dips;}else{mix=1024;tv=leans;tu=dips;}
             dark=dark*(1130+(jumble(id,len/(one*9))-500)/7)/1000;dark=dark*self.spun(f,e,len,id,one)/1024;
+            if(f.weave!=PLAIN&&!even_){if(!warp){mix=330;if(behind){mix=140;}if(f.weave==SATEEN){mix=165;}}else if(f.weave==TWILL){dark=dark*(1000+(smooth_lump(id*3000+700,len,one*5)-500)*17/10+(jumble(id,len/(one*4))-500)*5/10)/1000;mix+=m_clamp((smooth_lump(id*3000+900,len,one*6)-640)*6/10,0,200)+m_clamp((smooth_lump(id*7000+uf,len+vf,one/2)-560)/3,0,90);}}   // the weft of a twill lies behind, and the dye of a warp never took evenly
         }else if(f.weave==KNITTED&&f.lustre){ // a fine warp knit of bright filament: upright columns, each of two legs that lean together, every stitch coming out of the one below
             int tall=p*88/100;int iw=vv/tall;int y=vv%tall*4096/tall;int h=fu;int s_=1;if(h>2048){h=4096-h;s_=-1;}int e=h-1060-(y-2048)*40/100;int d=m_min(m_abs(e)*1024/900,1024);int up=m_isqrt((1024-d)*(1024+d));int end_=m_sin(y/2);int by=960+jumble(iu*2+s_,iw)*8/100;
             dark=(330+up*760/1024)*(700+end_*330/16384)/1000*by/1000;tu=e*s_*8;tv=-m_cos(y/2)*4/10;mix=512;
@@ -236,6 +241,8 @@ struct Light_ {Spot_ spot;int fine;P3 odd;           // fine: how much of the su
             int half=fu;int s_=1;if(half>2048){half=4096-half;s_=-1;}int slant=(vv*4096/p*13/10+half)&4095;dark=420+m_sin(half)*330/16384+m_sin(slant/2)*300/16384;tu=(2048-half*2)*s_*3;mix=jumble(iu,iv/3)*1024/1000;if(mix<620){mix=mix/3;}
         }else if(f.weave==PILE||f.weave==FELTED){int a=smooth_lump(u,v,m_max(f.pitch/8,6))-500;int b=smooth_lump(u*3+4000,v,m_max(f.pitch/6,5))-500;tu=a*8;tv=b*8;dark=1000+(a+b)*3/8;mix=512;
         }else{int a=smooth_lump(u,v,40)-500;int b=smooth_lump(u+9000,v,40)-500;tu=a*2;tv=b*2;mix=512;}
+        // Fibres let light through and pass it on, so the furrows of a real cloth are far less dark than their shape alone would make them. How much less was set beside scans of real cloth: see soft_ below.
+        int soft=soft_of(f);dark=1000+(dark-mean_of(f))*soft/100;tu=tu*soft/100;tv=tv*soft/100;if(f.weave==SATEEN&&mix>140){tu=tu/3;tv=tv/3;}
         t.mix+=(mix-t.mix)*show/1024;t.dark=1024+(dark-1024)*show/1024;t.tu=tu*show/1024;t.tv=tv*show/1024;
     }
     // Thick and thin places in the thread run along it: down the cloth in the warp, across in the weft. Denim shows its warp alone, since the weft is behind. Felted wool is soft patches.
