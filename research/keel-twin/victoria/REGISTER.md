@@ -1,6 +1,6 @@
 # The Victorian Heritage Register
 
-**2,431 places and objects**, counted on 25 December 2026. Ten are drawn, one of them only as an outline, and one building out of an eleventh. David asked on 24 December 2026 for all the buildings on it.
+**2,431 places and objects**, counted on 25 December 2026. The models touch **25 of its entries**. Ten are drawn whole or nearly, two are represented by one building of several, and thirteen are outlines: their shape and stuff are as published, but no size was found (ten of those thirteen are one row, Paterson Street). David asked on 24 December 2026 for all the buildings on it.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -15,6 +15,18 @@
 | The Stick Shed, Murtoa | [Victorian Collections](https://victoriancollections.net.au/stories/wimmera-stories-murtoa-stick-shed-enduring-ingenuity) | Length 265 m, width 60.5, height 19 to 20; 560 poles, counted by rays; hipped iron roof, concrete floor, rods | How thick the poles are and how they stand across, the walls' height, roof timbers, doors, and the sheets that let in light |
 | Anderson's Mill, Smeaton, H1521 | [places/2366](https://vhd.heritagecouncil.vic.gov.au/places/2366) | Ten bays, four storeys and attic; wheel 8.5 m across; chimney 23 m | Length, breadth and heights, windows, timbers, stairs, where the wheel hangs, the flume, the stones. The other buildings, gears, creek and race are missing |
 | Beechworth Justice Precinct: the **court house** only | [places/108](https://vhd.heritagecouncil.vic.gov.au/places/108), [places/68673](https://vhd.heritagecouncil.vic.gov.au/places/68673) | Granite, double-height gabled courtroom, lower wings with parapets, projecting porch. No size is published | Every size; how the wings are divided and used; the furniture, roof timbers and back. It has been a museum since it closed as a court in 1989. The precinct's other buildings are missing, and nothing is shown of how prisoners were held |
+
+### From the types
+
+Each of these is a few lines in [churches.cap](churches.cap) or [terraces.cap](terraces.cap): what is unlike the others, and no more.
+
+| Done | Register | Checked against | Supposed |
+|---|---|---|---|
+| St Andrew's, Beechworth, H0347 | [places/117](https://vhd.heritagecouncil.vic.gov.au/places/117) | 65 by 37 ft; stone with a stuccoed front, square tower in the middle, crossing tracery, side buttresses, iron roof, boarded ceiling | That the sizes are outside the walls and leave out the tower; every height, the bays, thicknesses, fittings. The hall of 1883 is missing |
+| Black Lead church, Cambrian Hill, H2173, the church of 1913 only | [places/5642](https://vhd.heritagecouncil.vic.gov.au/places/5642) | About 12 by 8 m; weatherboards, lancets, narthex, iron roof, sloping floor, dado | Every height, the bays, the slope. The church of 1862 beside it is missing, and the pulpit is a plain one |
+| St Peter's, Carapooee, H2176, **outline** | [places/1716](https://vhd.heritagecouncil.vic.gov.au/places/1716) | Quartzite cobbles, brick dressings and corner buttresses, plain brick far wall, iron roof with no ceiling | Every size, the bays, where the door is. The floor is drawn as boards; it is now concrete |
+| 100 to 118 Paterson Street, Princes Hill, H0076 to H0085, **outline** | [places/230](https://vhd.heritagecouncil.vic.gov.au/places/230) to 239 | Ten houses, one storey, patterned brick, iron gallery and railing, rendered parapet, name plates | Every size, the pattern, windows, roof, chimneys, and all the rooms, which are invented on purpose |
+| Deloraine Terrace, Parkville, H0098, **outline** | [places/902](https://vhd.heritagecouncil.vic.gov.au/places/902) | Five houses, two storeys, brown brick with cream and red, slate, iron verandahs, middle house wider and forward with its pediment | Every size, the pattern, windows, backs, and all the rooms, which are invented on purpose |
 
 ### Drawn, but not on the Register
 
@@ -37,7 +49,7 @@ One at a time will not do it. The Exhibition Building took about 20,000 characte
 
 1. **The list.** The Heritage Council's interface, `api.heritagecouncil.vic.gov.au/v1/places`, answers. It holds 104,448 records from all authorities, of which 2,431 are the Register's (`heritage_authorities` 1086). They have not been downloaded: only pages of it were read. Check the licence of the text and of the pictures separately.
 2. **Sort** into buildings and everything else: ships, trees, gardens, bridges, objects, archaeological sites.
-3. **By kinds, as for houses at Beersheba:** terrace, villa, church, bank, town hall, court house, post office, railway station, school, woolstore, lighthouse, hotel. Each needs a builder that takes a dozen figures. The first, for public buildings, is `lib/buildings/civic.cap`: the court house takes about 6,000 characters with it and the town hall 16,000, much of that furniture, so it does not yet take a dozen figures. The kinds cover most of the list.
+3. **By kinds, as for houses at Beersheba:** terrace, villa, church, bank, town hall, court house, post office, railway station, school, woolstore, lighthouse, hotel. Each needs a builder that takes a dozen figures. The first, for public buildings, is `lib/buildings/civic.cap`: the court house takes about 6,000 characters with it and the town hall 16,000, much of that furniture, so it does not yet take a dozen figures. The second and third do: **churches of one room**, `lib/buildings/church.cap`, about 500 characters each, and **terraces**, `lib/buildings/row_house.cap`, under 200. A search of the Register for "church" finds 457 entries and for "terrace" 224, on 25 December 2026; not all of those are churches or terraces, and not all the churches are of one room. The kinds cover most of the list.
 4. **Single buildings** by hand, only where nothing else is like them: Parliament House, Flinders Street Station, the State Library.
 5. **Drawings.** Real plans are the limit, not computing. Conservation management plans, where they are published, are the first place to look; how many hold measured drawings is not known.
 
