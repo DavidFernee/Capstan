@@ -104,9 +104,35 @@ launder(o);
 
 Sweat comes out where people sweat most, soaks through, and dries by the weather. Its salt stays behind, moves with the wet and shows white at the edge of where it dried. Dust settles, grease from the skin builds at collar and cuffs, and dried salt and dirt stiffen the cloth. Washing takes most of it out. `programs/worn.cap ORDER DAYS WASHED` draws it. How much sweat, where, and how salty are from the papers under Sources; how dust and grease build up, and all their colours, are by eye.
 
+## Under women's clothes
+
+![Twelve bras on dress forms, before and behind](images/bras.jpg)
+
+**Every garment hangs over a bra.** A woman has one on from the start, and every garment is measured, hung and moved over it, so cloth goes straight across from the fullest part of one side to the other and falls from there. It is never drawn in round each breast, dry or soaked. This is in the measurements themselves (`over_a_bra` in `lib/wearer`), so somebody cutting a new garment need not think of it. The layer under everything goes straight across too.
+
+```
+Outfit o=dress(person_from(12));              // she has a plain one on already
+o.wear(bra(HIGH_IMPACT,power_knit()));        // or choose: this takes its place
+o.wear(shirt(jersey()));
+BraSize s=bra_size(o.wearer_());              // s.label() is "12C"
+Outfit f=on_a_form(person_from(12));          // a dress form with her measurements
+```
+
+`lib/bra.cap` cuts twelve, to whoever is to wear them: moulded, full cup, balconette, wire-free, longline, strapless and front-closing for every day; studio, compression, high impact, zip-front and high-neck for sport. `programs/bras.cap` draws them on dress forms and on four athletes. They are general shapes that many makers use, copied from no maker, with no name or mark. They go on over the layer that is under everything, which stays where it is.
+
+![Each of the twelve on six sizes](images/bra-sizes.jpg)
+
+*Each kind on six sizes, smallest at the left; every other one is turned to the side (`programs/sizes.cap`).*
+
+**Straps are in tension.** Each finds its way over the shoulder as a string would, lying on what stands out and going straight across hollows. Everyday ones have a slider and a ring; those for sport are padded and bound. The sports ones have mesh at the throat, under the cups and between the shoulder blades; a full cup, a balconette, a longline and a strapless one are seamed or boned where such things are.
+
+**Some movement is left, as in life.** A weight on a spring and a damper follows the movement of the chest. The figures for the body alone are published ones; what a bra adds is worked out from its cloth, the width and stretch of its straps, the depth of its band and its cut. The bra, what is under it and what is over it go together. `goes_by()` measures it.
+
+**The bodies under all this were put right as well,** in `lib/people/anatomy` of #1219: the upper back was a ledge five centimetres deep and is now an even slope from the nape over the shoulder blades, the chest slopes down from the collarbone, and the hip runs into the thigh. `tests/test_anatomy.py` still passes on three hundred bodies.
+
 ## Mounting a horse
 
-`lib/astride.cap` has a trooper mount, sit at attention and dismount by the drill of the Light Horse. Where the seat, irons and arches are comes from `programs/perch.cap` of `research/keel-tack` (#1233), and `programs/mounts.cap` writes the dressed rider, moment by moment, for that library to draw on its horse. His legs are bent round the horse and saddle, not just between hip and iron, and the irons are taken up to suit his height; what research/keel-tack draws is then checked point by point, so that nothing of him is ever inside the horse. The wind on his clothes goes with him in the file, and blows the mane, the tail, the grass and the dust too. The two are separate programs because #1219 and #1230 use some of the same names.
+`lib/astride.cap` has a trooper mount, sit at attention and dismount by the drill of the Light Horse. Where the seat, irons and arches are comes from `programs/perch.cap` of `research/keel-tack` (#1233), and `programs/mounts.cap` writes the dressed rider, moment by moment, for that library to draw on its horse. The horse, its saddle and all that is strapped to it are solid to his legs (`lib/solid`): thigh, shin and boot are pushed out of it at every moment, and `programs/mounts.cap` stops rather than write a pose in which one is left inside. `research/keel-tack` then holds the legs against its own horse, separately, before it draws anything. The wind on his clothes goes with him in the file, and blows the mane, the tail, the grass and the dust too. The two are separate programs because #1219 and #1230 use some of the same names.
 
 ## Faces
 
@@ -131,16 +157,18 @@ The under layer is opaque and has no way to be taken off. It goes from neck to w
 
 | File | What it has |
 |---|---|
-| `lib/fabric` | Weight, bending length, stretch, openness, water held and shed, friction on and inside, weave and shine of fourteen cloths |
+| `lib/fabric` | Weight, bending length, stretch, openness, water held and shed, friction on and inside, weave and shine of each cloth |
 | `lib/weather` | Wind with gusts that travel, rain, spray, sun, drying (Penman 1948) and frost |
 | `lib/cloth` | A sheet of cloth: extended position-based dynamics in steps of a millisecond, in whole numbers |
 | `lib/shape`, `lib/wearer` | What cloth lies on: the skin of #1219's people, carried by their joints |
+| `lib/bra` | Bras, their sizes, how firmly they hold, and dress forms |
 | `lib/outfit` | Cutting and wearing garments. Cloth spans hollows: a front goes straight across the bust and falls from its fullest part |
 | `lib/uniform`, `lib/uniform_1917` | The orders of dress, and what is known of each |
 | `lib/laboratory` | A fabric from a mill's Kawabata sheet; Cusick's drape test, a crease test and a shear test |
 | `lib/photo` | PNG and JPEG readers; a seamless tile from a picture |
 | `lib/complexion` | Skin, eyes, lips, teeth and hair at each place on a face |
 | `lib/worn` | Sweat, dust, days of wear and washing |
+| `lib/solid` | A horse and its saddle as something a leg cannot enter |
 | `lib/astride` | Mounting and dismounting; handing a dressed figure to another program |
 | `lib/draw`, `lib/easy` | Pictures: threads, nap, satin, wet, raindrops, sun, sky and shadow |
 
@@ -203,9 +231,14 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Two robes in a gale: threads passing through another fold | 1,115; 6,182 when folds may pass. It was 645 before cloth had its real stiffness out of square |
 | Sweat: taken up against held, dried and dripped | Equal within a thousandth |
 | A week unwashed; then washed | More dust and grease, at collar most; salt falls to a fiftieth |
-| Twelve riders mounting | The ball of each foot within 12 mm of its iron; their legs go round the horse, with at most 45 mm of soft thigh against it for a moment, and never through themselves; no joint moves more than 49 mm in a hundredth of a second |
+| Twelve riders mounting | The ball of each foot within 12 mm of its iron; their legs go round the horse, at most 1 mm further in than flesh gives (22 mm at the thigh, 10 at the shin, 6 at the boot) at any of 32,664 moments; no joint moves more than 66 mm in a hundredth of a second |
+| 1,493 legs thrown at a horse and saddle | 1,492 pushed out, 1 reported as stuck; none left inside unreported |
+| Shirts, jumpers, tunics, tees and dresses on eight women, dry, and soaked in a gale | The front never goes in between the breasts: it stands out by 3 mm or more on the average. A loose coat has folds of up to 6 mm |
+| Twelve bras on twelve women | No cloth inside anybody; straps and a size on each |
+| Running at 10 km/h: how much less moves than with nothing | Everyday 34 to 50 percent; for the gym 62; for running 70 and 71. Stretchier or narrower straps, softer cloth and a shallower band each hold less |
+| Nine busts, four frames, twelve bras: 432, by `programs/sizes.cap` | 426 right. Five on the largest bust of the slightest frame have coarse places where the cloth turns under, and one size label comes out a letter low |
 
-70 checks in all. Tolerances were chosen here, not taken from a standard.
+77 checks in all. Tolerances were chosen here, not taken from a standard.
 
 ## Known limits
 
@@ -225,6 +258,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 - **Freezing stiffens a cloth but does not keep its shape.**
 - **Lapelled coats** open only below the lapels, and the shirt front they show is painted on.
 - **Only cloth gets dirty.** Faces, hands, hats, boots and leggings stay clean.
+- **Bras:** how much a cloth shares in holding is one number set by hand, so that the kinds fall in the range that published measurements give; nobody has worn these. Movement is up and down only. A sports bra does not press the figure flatter, as a real one does. The cup on the label is worked out from what the bust itself adds, because #1219's ribs widen more towards the shoulders than a size chart expects.
 - **Mounting:** hands close on what they hold by the clock, not by touch, and the horse does not feel the weight. The drill has the right hand on the rear arch before he springs; here it gets there on the way up, because with the iron so high his arm is not long enough.
 - **Not photorealistic.** Hands are stiff, hair looks cut in locks from close to, and seams, darts and zips are drawn on, not sewn.
 - Everybody walks in place. Everybody looks straight ahead, and faces do not yet show feeling.
@@ -236,6 +270,9 @@ After `make native`: `research/keel-cloth/check.sh`.
 
 ## Sources
 
+- S. Haake and J. Scurr, *A dynamic model of the breast during exercise* (Sports Engineering, 2010), and Y. Cai and others, *A piecewise mass-spring-damper model of the human breast* (J. Biomechanics, 2018): the spring and damper. Abstracts only.
+- M. Norris and others (2020), accepted manuscript at the University of Portsmouth: how much 98 sports bras take off, and what in their making does it. J. Zhou and others, *Identifying effective design features of commercial sports bras* (2013): neckline, strap width and side depth. An excerpt and an abstract.
+- Triumph's and Bonds's Australian size charts: bands and cups.
 - M. Macklin, M. Müller and N. Chentanez, *XPBD* (2016); M. Macklin and others, *Small Steps in Physics Simulation* (2019).
 - M. Bergou and others, *A Quadratic Bending Model for Inextensible Surfaces* (2006).
 - F. T. Peirce, *The "handle" of cloth as a measurable quantity* (1930): the strip test, and the 41.5 degree rule.
