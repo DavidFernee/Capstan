@@ -91,12 +91,14 @@ The picture is supposed as a whole: no photograph shows these things together. T
 
 | Piece | Standing | Source |
 |---|---|---|
-| `sakiya()` | Photographed at Beersheba, undated: two rough stone piers, a beam between them, a flat wheel under it with pegs round its rim, a smaller upright wheel geared into it behind, and a curved bar that a camel pulls. Sizes judged by eye from the camel. The rope ladder with earthen pots is described, for Egypt. The frames that carry the upright wheel, the pot wheel and the kerb cannot be made out in the photograph and are supposed | [Keystone-Mast KU24871](https://calisphere.org/item/ark:/13030/kt8779r5cm/), UCR/California Museum of Photography; [Fowler's lecture on Egypt, 1880, p. 48](https://digi.ub.uni-heidelberg.de/diglit/fowler1880/0076) |
+| `sakiya()` | Photographed at Beersheba, undated: two rough stone piers, a beam between them, a flat wheel under it with pegs round its rim, a smaller upright wheel geared into it behind, and a curved bar that a camel pulls. Sizes judged by eye from the camel. The rope ladder with earthen pots is described, for Egypt. How the upright wheel is carried, the pot wheel, the kerb and where the well lies cannot be made out in the photograph and are supposed: see below | [Keystone-Mast KU24871](https://calisphere.org/item/ark:/13030/kt8779r5cm/), UCR/California Museum of Photography; [Fowler's lecture on Egypt, 1880, p. 48](https://digi.ub.uni-heidelberg.de/diglit/fowler1880/0076) |
 | `water_cart()` | Photographed: a captured Turkish one near Beersheba, about 1917: a barrel lying along a two-wheeled cart, straight shafts. Sizes judged by eye from the horse. Its seat, straps, tap and prop are supposed | [AWM P05109.003](https://www.awm.gov.au/collection/C1137960) |
 | `well_bucket()` | Photographed at a deep well near Beersheba: a dark bucket with a high round handle, and rope in coils. That it is leather is supposed | [AWM J03165](https://www.awm.gov.au/collection/C3453) |
 | `round_jar()` | Photographed at the same well: a big belly and a narrow neck. The handles are supposed | The same |
 
-The picture is supposed as a whole, and it has no camel. The Turks blew up the town's pumping plant before the charge reached it ([AWM P02268.008](https://www.awm.gov.au/collection/C304008)); that is not built. The wheel does not turn, and the pots stop at the mouth of the well.
+**How the wheel must have worked.** In the photograph the gear stands some three metres up, higher than a camel. That makes sense if the camel walks under the axle that joins the gear to the pots, so here one end of the axle rests on the great beam and the well lies outside the camel's path. The wheels have 32 pegs and 18 cogs, by choice: at one spacing they pass one another with 5 cm to spare. For each round of the camel 26 pots come up. The rope goes down 18 m, which is supposed.
+
+The picture is supposed as a whole, and it has no camel. The Turks blew up the town's pumping plant before the charge reached it ([AWM P02268.008](https://www.awm.gov.au/collection/C304008)); that is not built. No water is drawn.
 
 ### The railway station
 

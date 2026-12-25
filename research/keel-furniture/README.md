@@ -94,7 +94,18 @@ println(roorkhee_chair().piece().rests);                                        
 
 ![A small station: bench, barrow, scales, ticket window, telegraph table, clock and tickets](images/station.jpg)
 
-![At the wells of Beersheba: the wheel, a trough, a captured Turkish water cart, jars and a bucket](images/wells.jpg)
+![At the wells of Beersheba: the wheel, a trough, a captured Turkish water cart, a jar and a bucket](images/wells.jpg)
+
+**The wheel turns.** `sakiya()` stands still, like any other piece. To turn it, ask for its moving parts:
+
+```java
+Waterwheel w = waterwheel(FOR_GAMES);
+Carved now = w.at(turn, true);              // one mesh, the camel's bar so far round: WHOLE_TURN is once
+int u = w.upright_turn(turn);               // or move w.flat, w.upright and w.pot yourself: flat_at(), axle_at(),
+List<Hung> l = w.pots(turn);                // and where each pot hangs, and how far it has tipped
+```
+
+`programs/wheel_film.cap` films it. There is no camel to pull it, and no water in the pots.
 
 **The round table is dug, not built.** At Shellal in May 1917, five months before the charge at Beersheba, a trooper of the 3rd Light Horse Regiment wrote "Note round table" on a photograph of four men at their evening meal. They sit on the ground with their legs in a ring dug round it, and the table is the earth left standing in the middle. `dug_table()` is that. Stand it at minus its height and its rim is flush with the floor; ask for it broader than three metres and it is the ground of a whole scene.
 
