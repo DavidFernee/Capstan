@@ -1,5 +1,5 @@
 in vec3 vP;in vec2 vQ;out vec4 o;
-uniform sampler2DArray uD,uS;uniform sampler2D uSky,uRefl,uDepth;uniform sampler2DShadow uShadow,uShadow2;
+uniform sampler2DArray uD,uS;uniform sampler2D uSky,uRefl,uDepth;uniform highp sampler2D uLandMap;uniform sampler2DShadow uShadow,uShadow2;
 float hullW(float s){return uHull.y*clamp(1.-pow(abs(s*1.03-.02),3.4),0.,1.);}
 float wide(vec3 p,vec3 n,int N,float skip){ // buildings and bridges; skip: ignore casters nearer than this
   vec4 q=uSVP2*vec4(p+n*uSun.w*1.6,1.);vec3 s=q.xyz*.5+.5;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.||s.z>1.)return 1.;
@@ -11,6 +11,8 @@ float shade(vec3 p){vec4 q=uSVP*vec4(p,1.);vec3 s=q.xyz*.5+.5;if(s.x<0.||s.y<0.|
   int k=0;for(int i=9;i>=0;i--){float f=sqrt((float(i)+.5)/10.)*5.*px,g=a+float(i)*2.4;k++;r+=texture(uShadow,vec3(s.xy+vec2(cos(g),sin(g))*f,s.z-.0005));if(k==5&&(r<.01||r>4.99))break;}return r<.01?0.:min(r/float(k),wide(p,vec3(0,1,0),4,28.));}
 void main(){
   if(hidden(uDepth,gl_FragCoord))discard; // the sea behind the ship and the quay
+  // The sea ends at the shore. Where the map of the land has it standing out of the water, and all round about too, there is no sea, whatever is or is not drawn there.
+  if(uLand.w>0.){vec2 m=(vP.xz-uLand.xy)/uLand.z*.5+.5;if(m.x>.01&&m.y>.01&&m.x<.99&&m.y<.99){float e=uLand.w*1.5,h=max(max(texture(uLandMap,m+vec2(e,e)).r,texture(uLandMap,m+vec2(-e,e)).r),max(texture(uLandMap,m+vec2(e,-e)).r,texture(uLandMap,m+vec2(-e,-e)).r));if(200.-400.*h>.45)discard;}}
   vec3 V=uEye.xyz-vP;float dist=length(V);V/=dist;
   // Sum the cascades; what the mip maps averaged away is returned as variance.
   vec2 s=vec2(0);float var=0.,fold=1.,h=0.;

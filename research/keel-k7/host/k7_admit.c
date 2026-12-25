@@ -59,7 +59,7 @@ int k7_admit(const uint8_t *p,size_t n,k7_pack *o){
         const uint8_t*v=p+m->voff;
         for(uint32_t k=0;k<m->nv;k++,v+=24){
             for(int c=0;c<3;c++){int32_t x=s32(v+4*c);if(!in(x,-POS,POS))return K7_E_FORMAT;if(x<lo[c])lo[c]=x;if(x>hi[c])hi[c]=x;}
-            if(v[23]>30)return K7_E_FORMAT;                 /* closed material list */
+            if(v[23]>31)return K7_E_FORMAT;                 /* closed material list */
             if(u32(v+12)==0x80008000u)return K7_E_FORMAT;
         }
         for(int c=0;c<3;c++)if(lo[c]!=m->lo[c]||hi[c]!=m->hi[c])return K7_E_FORMAT;
