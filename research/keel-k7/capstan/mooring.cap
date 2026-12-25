@@ -37,17 +37,17 @@ void by_the_post(Voyage v,Hand h,int t,int i,int kind){int k=post_of(i);int x=ta
 void sends(Voyage v,Hand h,int b,int i){by_the_rail(v,h,b+thrown_at(i)-50,i,STAND);by_the_rail(v,h,b+thrown_at(i)-19,i,THROW);by_the_rail(v,h,b+thrown_at(i)+10,i,LINE);by_the_rail(v,h,b+tight_at(i)+12,i,STAND);}
 void tails(Voyage v,Hand h,int b,int i){int first=30;if(i==1){first=120;}by_the_post(v,h,b+thrown_at(i)-first,i,STAND);by_the_post(v,h,b+thrown_at(i)+5,i,LINE);by_the_post(v,h,b+tight_at(i)+5,i,FAST);by_the_post(v,h,b+made_at(i),i,STAND);}
 void brings_in(Voyage v,Hand h,int off,int i){by_the_rail(v,h,off-84,i,STAND);by_the_rail(v,h,off-25,i,LINE);by_the_rail(v,h,off+HOME+3,i,STAND);}
-void gathers(Voyage v,Hand h,int off,int i){by_the_post(v,h,off-72,i,FAST);by_the_post(v,h,off-25,i,LINE);by_the_post(v,h,off+HOME-27,i,STAND);}
+void coils_down(Voyage v,Hand h,int off,int i){by_the_post(v,h,off-72,i,FAST);by_the_post(v,h,off-25,i,LINE);by_the_post(v,h,off+HOME-27,i,STAND);}
 // Coming alongside, b being when the strain comes on the forward spring; and letting go.
 export void to_the_lines(Voyage v,int b,Hand mate,Hand f1,Hand f2,Hand w1,Hand w2,Hand a1){
-    task(mate,b-400,4550,-1650,2700,SIGNAL,0);task(mate,b-300,4550,-1650,2700,STAND,0);task(mate,b+30,4550,-1650,2700,SIGNAL,0);task(mate,b+800,4550,-1650,2700,STAND,0);
+    task(mate,b-400,4700,-1650,2700,SIGNAL,0);task(mate,b-300,4700,-1650,2700,STAND,0);task(mate,b+30,4700,-1650,2700,SIGNAL,0);task(mate,b+800,4700,-1650,2700,STAND,0);
     sends(v,f2,b,1);tails(v,f1,b,1);sends(v,f1,b,0);tails(v,f2,b,0);sends(v,a1,b,3);tails(v,w2,b,3);sends(v,w1,b,2);tails(v,w2,b,2);
     task(w1,b+850,3000,-1650,2700,STAND,0);
 }
 export void let_go(Voyage v,bool first,Hand f1,Hand f2,Hand w1,Hand w2,Hand a1){
     int head=let_go_at(v,0,first);int fore=let_go_at(v,1,first);int aft=let_go_at(v,2,first);int stern=let_go_at(v,3,first);
-    brings_in(v,w1,aft,2);gathers(v,w2,aft,2);brings_in(v,f1,head,0);gathers(v,f2,head,0);if(first){task(f2,350,-5200,-180,0,RING,0);task(f2,427,-5000,-1550,2700,STAND,0);}
-    brings_in(v,a1,stern,3);gathers(v,w2,stern,3);brings_in(v,f2,fore,1);gathers(v,f1,fore,1);
+    brings_in(v,w1,aft,2);coils_down(v,w2,aft,2);brings_in(v,f1,head,0);coils_down(v,f2,head,0);if(first){task(f2,350,-5200,-180,0,RING,0);task(f2,427,-5000,-1550,2700,STAND,0);}
+    brings_in(v,a1,stern,3);coils_down(v,w2,stern,3);brings_in(v,f2,fore,1);coils_down(v,f1,fore,1);
 }
 // ---- ashore: along the berth towards her bow, and back from its edge ----
 int bollard_along(int i){if(i==0){return 17000;}if(i==3){return -16000;}return -500;}
@@ -105,7 +105,7 @@ export bool too_far(int gap){return gap>THROWS;}
 int how_fast(Voyage v,int i,int T,Warped w){Warped was=warped(v,i,T-10);return (w.out_-was.out_)*10;}
 // A line taken through somebody's hands: which way it runs there, and where each hand is on it.
 struct Taken { P3 at_;P3 along;P3 left;P3 right;Gripped l;Gripped r;int hold; }
-Taken taken(P3 mid,P3 from,int out_,int speed,int hold){
+Taken taken_up(P3 mid,P3 from,int out_,int speed,int hold){
     P3 d=p_unit(p_sub(mid,from));Gripped l=gripped(out_,0,speed);Gripped r=gripped(out_,1,speed);
     return new Taken{at_:mid,along:d,left:p_add(mid,d.x*l.along/16384,d.y*l.along/16384+l.lift,d.z*l.along/16384),right:p_add(mid,d.x*r.along/16384,d.y*r.along/16384+r.lift,d.z*r.along/16384),l:l,r:r,hold:hold};
 }
@@ -120,25 +120,21 @@ P3 post_top(Voyage v,int i){int k=post_of(i);int s=-lies(v.time);return p3(post_
 Taken hands_of(Voyage v,int i,int e,int what,int T,Warped w){
     int who=who_has(i,e,what);P3 from=rail_of(v,i);if(what==1){from=post_top(v,i);}int out_=w.out_;int speed=how_fast(v,i,T,w);
     if(what==2){from=w.eye;out_=m_len(p_sub(zone(v,who,T),w.eye));speed=900;if(T<release(base_(v,e),i)+FLIES+40){speed=0;}}
-    return taken(zone(v,who,T),from,out_,speed,has_it(v,i,e,what,T));
+    return taken_up(zone(v,who,T),from,out_,speed,has_it(v,i,e,what,T));
 }
-// Where the hands of somebody at a line are. on_line_: whether they have one.
-Both at_wrists(Taken q){ // a wrist is behind the palm, and a little to its own side
-    P3 b=p3(q.along.x*62/16384,-26,q.along.z*62/16384);P3 s=p_unit(p3(-q.along.z,0,q.along.x));int k=30;return new Both{left:p_add(p_add(q.left,b.x,b.y,b.z),-s.x*k/16384,0,-s.z*k/16384),right:p_add(p_add(q.right,b.x,b.y,b.z),s.x*k/16384,0,s.z*k/16384),hold:q.hold};
-}
-export Both line_hands(Voyage v,int who,int T){
-    Both n=new Both{left:p3(0,0,0),right:p3(0,0,0),hold:0};int e=evolution(v,T);if(e<0||who<2){return n;}
+// Where the hands of somebody at a line are, in their own axes, and shut on it: at_, face: where they are and how they are turned.
+export InHand on_a_line(Voyage v,int who,int T,P3 at_,int face){
+    InHand n=empty_handed();int e=evolution(v,T);if(e<0||who<2){return n;}int a=face*4096/360000;int c=m_cos(a);int s=m_sin(a);P3 o=p3(0,0,0);
     for(int i=0;i<4;i+=1){for(int what=0;what<3;what+=1){if(who_has(i,e,what)!=who){continue;}
-        int k=has_it(v,i,e,what,T);if(k>0){return at_wrists(hands_of(v,i,e,what,T,warped(v,i,T)));}
-        if(what==2){ // the eye itself, in both hands
+        int k=has_it(v,i,e,what,T);
+        if(k>0){Taken q=hands_of(v,i,e,what,T,warped(v,i,T));P3 ahead=own_(p3(-q.along.x,-q.along.y,-q.along.z),o,c,s);int thick=16;if(what==2){thick=5;}int l=1024;int r=1024;if(!q.l.holds){l=350;}if(!q.r.holds){r=350;}
+            n.left=on_level(own_(q.left,at_,c,s),ahead,1,thick,l);n.right=on_level(own_(q.right,at_,c,s),ahead,-1,thick,r);n.hold=k;return n;}
+        if(what==2){ // the eye itself, a side of it in each hand
             int from=0;int to=0;if(e==0||e==2){int off=let_go_at(v,i,e==0)*10;from=off-170;to=off+30;}else{int b=base_(v,e);from=(b+in_hand(i))*10-20;if(i!=1){from=release(b,i)+FLIES_NEAR-30;}to=(b+eye_on(i))*10+30;}
-            if(T<=from||T>=to){continue;}Warped w=warped(v,i,T);P3 a=before(v,who,T,0,0,0);P3 l=before(v,who,T,0,0,105);P3 p=w.eye;n.left=p3(p.x+l.x-a.x,p.y+20,p.z+l.z-a.z);n.right=p3(p.x-l.x+a.x,p.y+20,p.z-l.z+a.z);n.hold=m_min(part_of(T,from,from+30),1024-part_of(T,to-30,to));return n;}
+            if(T<=from||T>=to){continue;}Warped w=warped(v,i,T);P3 p=own_(w.eye,at_,c,s);P3 out_=p3(-16384,0,0);
+            n.left=on_level(p_add(p,0,20,105),out_,1,16,1024);n.right=on_level(p_add(p,0,20,-105),out_,-1,16,1024);n.hold=m_min(part_of(T,from,from+30),1024-part_of(T,to-30,to));return n;}
     }}
     return n;
-}
-// The same, in the axes of whoever's hands they are, laid over the way they would have stood.
-export Posture at_the_line(Voyage v,Posture p,int who,int T,P3 at_,int face,Build b){
-    Both h=line_hands(v,who,T);if(h.hold<=0){return p;}int a=face*4096/360000;p.left=p_mix(p.left,own_(h.left,at_,m_cos(a),m_sin(a)),h.hold,1024);p.right=p_mix(p.right,own_(h.right,at_,m_cos(a),m_sin(a)),h.hold,1024);return p.follow(b,420*h.hold/1024);
 }
 // How somebody at this leans, for motion's LINE.
 export P3 line_lean(Voyage v,int who,int T){int e=evolution(v,T);if(e<0){return p3(0,0,0);}for(int i=0;i<4;i+=1){for(int what=0;what<3;what+=1){if(who_has(i,e,what)==who&&has_it(v,i,e,what,T)>0){Warped w=warped(v,i,T);int out_=w.out_;int speed=how_fast(v,i,T,w);if(what==2){out_=m_len(p_sub(zone(v,who,T),w.eye));speed=900;}int k=into_it(out_,speed);return p3(k,0,k*3);}}}return p3(0,0,0);}
@@ -160,7 +156,7 @@ export void mooring_lines(Stage s,Voyage v,int c){
         if(made){if(post_of(i)==0){made0=true;}else{made1=true;}inboard(s,r,post);continue;}
         if(k0>0){Taken q=hands_of(v,i,e,0,T,w);P3 lay=p_mix(r,post,1,2);P3 a=p_mix(lay,p_add(q.at_,-q.along.x/64,-q.along.y/64,-q.along.z/64),k0,1024);P3 z=p_mix(lay,p_add(q.at_,q.along.x/64,q.along.y/64,q.along.z/64),k0,1024);inboard(s,r,a);inboard(s,a,z);inboard(s,z,post);}else{inboard(s,r,post);}
         P3 coil=p3(post_x(post_of(i)),v.deck[(post_x(post_of(i))+9000)/250]+110,post.z-side*COIL_IN);
-        if(k1>0){Taken q=hands_of(v,i,e,1,T,w);P3 a=p_mix(coil,p_add(q.at_,-q.along.x/64,-q.along.y/64,-q.along.z/64),k1,1024);P3 z=p_mix(coil,p_add(q.at_,q.along.x/64,q.along.y/64,q.along.z/64),k1,1024);inboard(s,post,a);inboard(s,a,z);inboard(s,z,coil);}else{inboard(s,post,coil);}
+        if(k1>0){Taken q=hands_of(v,i,e,1,T,w);P3 a=p_mix(coil,p_add(q.at_,-q.along.x/64,-q.along.y/64,-q.along.z/64),k1,1024);P3 z=p_mix(coil,p_add(q.at_,q.along.x/64,q.along.y/64,q.along.z/64),k1,1024);inboard(s,post,a);inboard(s,a,z);inboard(s,z,coil);}else if(voyage_hand(v,who_has(i,e,1),c,7)!=FAST){inboard(s,post,coil);}
     }
     // Her posts: turns on them and a coil beside each, or the coil alone.
     for(int k=0;k<2;k+=1){int pack=HEAVING+1;if((k==0&&made0)||(k==1&&made1)){pack=36;}draw_(s,pack,post_x(k),v.deck[m_clamp((post_x(k)+9000)/250,0,v.deck.len()-1)],-post_z(v.hull,k)*lies(v.time),90000-90000*lies(v.time),3,0,0);}

@@ -20,7 +20,7 @@ int main(int c,char**v){
     for(int i=4;i<c;i++){int at=0,cam=0;float e[7]={0,0,0,0,0,0,850};char*q;at=strtol(v[i],&q,10);int own=*q=='@';if(own){q++;for(int j=0;j<7&&*q;j++){e[j]=strtol(q,&q,10);if(*q==',')q++;}}else if(*q==':')cam=atoi(q+1);
         if(v_read(4)>at)v_start();v_tick(at-v_read(4));int32_t*o=v_compose(0,own?1:cam,0,0,0,0);
         if(own){double y=v_read(2)*M_PI/1800,S=sin(y),C=cos(y);int E=v_read(0),N=v_read(1);for(int j=0;j<2;j++){float*p=e+j*3;o[j*3]=E+(int)(p[0]*S+p[1]*C);o[j*3+1]=(int)p[2];o[j*3+2]=-N+(int)(-p[0]*C+p[1]*S);}o[6]=(int)e[6];}
-        memset(&F,0,sizeof F);memcpy(F.view,o,96);F.npose=o[601];memcpy(F.pose,o+602,sizeof F.pose);F.npress=o[7354];memcpy(F.press,o+7355,sizeof F.press);
+        memset(&F,0,sizeof F);memcpy(F.view,o,96);F.npose=o[793];memcpy(F.pose,o+794,sizeof F.pose);F.npress=o[7546];memcpy(F.press,o+7547,sizeof F.press);
         for(int j=0;j<o[24];j++){int32_t*u=o+25+j*8;if(!pk[u[0]]){continue;}memcpy(&F.draw[F.ndraw],u,32);F.draw[F.ndraw].pack=pk[u[0]];F.ndraw++;}
         F.target=t;F.time_ms=at*100;uint64_t en;r=k7_submit(s,&F,&en,0);if(r){printf("submit %d %s\n",r,k7_dev_error());return 1;}k7_poll(s,en,60000000000ull);r=k7_read(s,t,en,px,(size_t)w*h*4);if(r){printf("read %d\n",r);return 1;}
         char f[700];snprintf(f,sizeof f,"%s/look%02d.ppm",v[1],i-4);FILE*z=fopen(f,"wb");fprintf(z,"P6 %d %d 255\n",w,h);for(int j=0;j<w*h;j++)fwrite(px+j*4,1,3,z);fclose(z);printf("%s: tick %d, %d of %d things, %d people\n",f,at,(int)F.ndraw,o[24],(int)F.npose);}

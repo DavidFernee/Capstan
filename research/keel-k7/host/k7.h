@@ -14,7 +14,7 @@ enum { K7_R_UPLOAD=1, K7_R_TARGET=2, K7_R_SUBMIT=4, K7_R_READBACK=8, K7_R_FAULT=
 #define K7_MAX_PACK   (40u<<20)
 #define K7_MAX_MESH   256
 #define K7_MAX_VIEW   4
-#define K7_MAX_DRAW   72
+#define K7_MAX_DRAW   96
 #define K7_MAX_SLOT   128
 #define K7_MAX_SESS   8
 #define K7_IN_FLIGHT  2

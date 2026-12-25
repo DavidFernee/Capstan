@@ -9,7 +9,7 @@ static double ps(pt p,pt a,pt b){double x=b.x-a.x,y=b.y-a.y,l=x*x+y*y,t=l>0?((p.
 static double ss(pt a,pt b,pt c,pt d){double r=fmin(fmin(ps(a,c,d),ps(b,c,d)),fmin(ps(c,a,b),ps(d,a,b)));double u=(b.x-a.x)*(d.y-c.y)-(b.y-a.y)*(d.x-c.x);if(fabs(u)>1e-9){double s=((c.x-a.x)*(d.y-c.y)-(c.y-a.y)*(d.x-c.x))/u,t=((c.x-a.x)*(b.y-a.y)-(c.y-a.y)*(b.x-a.x))/u;if(s>=0&&s<=1&&t>=0&&t<=1)return 0;}return r;}
 int main(void){
     v_start();void*sh=cv_fn_shore();double own=1e9,box=1e9,bank=1e9,quay=1e9,pier=1e9,fast=0,turn=0,lat=0,side=0,away=1e9,last_h=1e9;int ot=0,bt=0,pt_=0,seen=0,people=0,poses=0,draws=0,bad=0,at_rest=0;double span=0,be=0,bn=0,ox=0,oy=0;
-    for(int t=0;t<v_read(15);t+=5){if(t)v_tick(5);int32_t*o=v_compose(0,0,0,600,40000,0);int n=o[24];pt L={0},E={0},B={0};double lh=0,eh=0,bh=0;int l=0,b=0,p=0;if(o[601]>poses)poses=o[601];if(n>draws)draws=n;
+    for(int t=0;t<v_read(15);t+=5){if(t)v_tick(5);int32_t*o=v_compose(0,0,0,600,40000,0);int n=o[24];pt L={0},E={0},B={0};double lh=0,eh=0,bh=0;int l=0,b=0,p=0;if(o[793]>poses)poses=o[793];if(n>draws)draws=n;
         for(int i=0;i<n;i++){int32_t*d=o+25+i*8;pt q={d[1]/1000.,-d[3]/1000.};double h=(d[4]/1000.-90)*M_PI/180;if(d[0]==54){L=q;lh=h;l=1;double v=d[6]/514.4;if(v>fast)fast=v;at_rest=d[6]==0;}if(d[0]==5){E=q;eh=h;}if(d[0]==37){B=q;bh=h;b=1;}if(d[0]>=55&&d[0]<66)p++;}
         if(!l)continue;seen++;if(p>people)people=p;
         double u=sin(lh),w=cos(lh);if(last_h<1e8){double a=fabs(remainder(lh-last_h,2*M_PI))*180/M_PI/.5;if(a>turn)turn=a;}last_h=lh;

@@ -42,12 +42,3 @@ export int lines_of(Voyage v,List<P3> to,int centi){ // pairs of ends, in the sh
         to.push(cap);to.push(end);to.push(cap);to.push(near);to.push(cap);to.push(far);}
     int y=15900-rise(v,TOPSAIL,centi).down;to.push(p3(-4020,17100,0));to.push(p3(-4060,y,0));return to.len()/2;
 }
-// The fall a hand is hauling on: masthead, upper hand, lower hand, pin. False if this one has no line in hand.
-export bool fall_of(Voyage v,int who,int kind,int centi,List<P3> to){
-    if(voyage_hand(v,who,centi,5)==0||!at_the_halyards(v)||(kind!=HAUL&&kind!=HEAVE)){return false;}
-    int x=voyage_hand(v,who,centi,1);int y=voyage_hand(v,who,centi,2);int z=voyage_hand(v,who,centi,3);int a=voyage_hand(v,who,centi,4)*4096/360000;int c=m_cos(a);int s=m_sin(a);
-    List<P3> grip=new List<P3>();for(int i=0;i<2;i+=1){int o=who*54+(5+i*3)*3;int e=who*54+(4+i*3)*3;int px=v.joint[o]+(v.joint[o]-v.joint[e])*3/10;int py=v.joint[o+1]+(v.joint[o+1]-v.joint[e+1])*3/10;int pz=v.joint[o+2]+(v.joint[o+2]-v.joint[e+2])*3/10;grip.push(p3(x+(px*c-pz*s)/16384,y+py,z+(px*s+pz*c)/16384));}
-    P3 up=grip[0];P3 low=grip[1];if(up.y<low.y){up=grip[1];low=grip[0];}int side=1;if(z<0){side=-1;}
-    int rail_=0;if(x>1200){rail_=2;}if(x>-1000&&x<=1200){rail_=1;}P3 pin=pin_at(v.hull,pin_x(rail_),PINS,(who*2+1)%PINS,side);pin.z=m_abs(pin.z)*side;
-    P3 top=p3(-3560,11100,side*140);if(x>400){top=p3(2650,11700,side*140);}to.push(top);to.push(up);to.push(up);to.push(low);to.push(low);to.push(pin);return true;
-}

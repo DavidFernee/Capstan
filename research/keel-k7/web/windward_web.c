@@ -20,7 +20,7 @@ EMSCRIPTEN_KEEPALIVE int32_t*g_pose(int who,int centi){static int32_t p[211];siz
 EMSCRIPTEN_KEEPALIVE int g_arena(void){return (int)cap_used;}
 /* The voyage. Scratch made during a call is dropped after it: nothing that lasts
  * is allocated once v_start has returned, and only integers leave a call. */
-static cv_St_Voyage*V;static cv_St_Stage*ST;static int32_t frame[24+1+72*8+1+32*211+1+20*12];
+static cv_St_Voyage*V;static cv_St_Stage*ST;static int32_t frame[24+1+96*8+1+32*211+1+20*12];
 #define SCRATCH(x) size_t keep=cap_used;x;cap_used=keep
 EMSCRIPTEN_KEEPALIVE void v_start(void){cap_used=0;cap_init_globals();V=cv_fn_voyage_new();ST=cv_fn_stage_new();}
 EMSCRIPTEN_KEEPALIVE void v_tick(int n){while(V&&n-->0){SCRATCH(cv_fn_voyage_tick(V));}}

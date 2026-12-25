@@ -124,18 +124,28 @@ export void grated_hatch(Soup s,int x,int y,int hx,int hz){
 }
 // The forward house, as high as the after one: a door facing aft to the galley, and one facing port to the
 // foc'sle, where the fenders and the climbing gear are kept. Each has a sliding hatch in the roof above it, drawn back, and a sill to step over.
+export const int COMPANION_DEEP=1060;export const int LADDER_HEAD=760;export const int LADDER_FOOT=300;       // the ladder: how far down it goes, and how far out its head and foot are
 export void forward_house(Soup s,int x,int y,int hx,int hy,int hz,int rgb,int roof){
-    house(s,x,y,hx,hy,hz,rgb,roof);int top=y+2*hy+70;int dw=300;int dark=0x0C0908;int door=0x8E4A20;int panel=0xA55A2A;
+    int top=y+2*hy+70;int dw=300;int dark=0x0C0908;int door=0x8E4A20;int panel=0xA55A2A;int fx=x-hx+dw+190;int az=hz;
+    // The house itself, built round the companionway, which is a real hole: through its side, its roof and, where the planks stop short, the deck.
+    int a0=fx-dw;int a1=fx+dw;int back=-150;int open_=180;
+    box(s,PLANKED,rgb,p3((x-hx+a0)/2,y+hy,0),(a0-x+hx)/2,hy,hz);box(s,PLANKED,rgb,p3((a1+x+hx)/2,y+hy,0),(x+hx-a1)/2,hy,hz);box(s,PLANKED,rgb,p3(fx,y+hy,(back-hz)/2),dw,hy,(back+hz)/2);
+    box(s,DECKING,roof,p3((x-hx-90+a0)/2,y+2*hy+35,0),(a0-x+hx+90)/2,38,hz+90);box(s,DECKING,roof,p3((a1+x+hx+90)/2,y+2*hy+35,0),(x+hx+90-a1)/2,38,hz+90);box(s,DECKING,roof,p3(fx,y+2*hy+35,(open_-hz-90)/2),dw,38,(open_+hz+90)/2);
+    for(int side=-1;side<=1;side+=2){for(int k=-1;k<=1;k+=1){if(side>0&&k<1){continue;}
+        box(s,GLASS,0x10181C,p3(x+k*hx*6/10,y+hy*12/10,side*(hz+6)),hx/5,hy*38/100,14);box(s,TIMBER,0x2C1A10,p3(x+k*hx*6/10,y+hy*12/10,side*(hz+2)),hx/5+45,hy*38/100+45,12);}}
+    // The well under it, lined and dark, with a ladder down.
+    int foot=y-COMPANION_DEEP;int lined=0x2A1A12;int mid=(back+hz)/2;int half_=(hz-back)/2;int up=(y+2*hy-foot)/2;
+    for(int k=-1;k<=1;k+=2){box(s,TIMBER,lined,p3(fx+k*(dw+2),foot+up,mid-8),4,up,half_-12);}box(s,TIMBER,lined,p3(fx,foot+up,back+4),dw,up,4);box(s,TIMBER,lined,p3(fx,(foot+y-24)/2,790),dw,(y-24-foot)/2,6);box(s,TIMBER,lined,p3(fx,foot-6,mid),dw,6,half_);
+    for(int i=1;i<5;i+=1){box(s,TIMBER,0x8A6236,p3(fx,y+20-COMPANION_DEEP*i/5-22,LADDER_HEAD-(LADDER_HEAD-LADDER_FOOT)*i/5),dw-40,16,62);}
     // Galley, facing aft (+X): frame, dark opening, two leaves folded back against the house, the slide.
     int ax=x+hx;box(s,CLOTH,dark,p3(ax+4,y+hy+30,0),6,hy-20,dw);
     for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x3A1C10,p3(ax+16,y+hy+30,k*(dw+32)),26,hy,34);box(s,TIMBER,door,p3(ax+30,y+hy+20,k*(dw+72+dw/2)),16,hy-60,dw/2-6);for(int q=0;q<2;q+=1){box(s,TIMBER,panel,p3(ax+48,y+hy*(6+q*8)/10+20,k*(dw+72+dw/2)),6,hy*3/10,dw/2-52);}ball(s,METAL,0xB08A3A,p3(ax+62,y+hy,k*(dw+92)),20,20,20);}
     box(s,TIMBER,0x3A1C10,p3(ax+18,y+60,0),30,34,dw+60);box(s,TIMBER,0x6E3A1C,p3(x+hx-420,top+22,0),330,26,dw+40);for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x3A1C10,p3(x+hx-370,top+10,k*(dw+66)),470,28,24);}
     box(s,CLOTH,dark,p3(x+hx-50,top-20,0),60,24,dw);
     // Foc'sle, facing port (+Z), at the forward end.
-    int fx=x-hx+dw+190;int az=hz;box(s,CLOTH,dark,p3(fx,y+hy+30,az+4),dw,hy-20,6);
     for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x3A1C10,p3(fx+k*(dw+32),y+hy+30,az+16),34,hy,26);}
     box(s,TIMBER,door,p3(fx+dw*2+40,y+hy+20,az+30),dw-30,hy-60,16);for(int q=-1;q<=1;q+=2){box(s,TIMBER,panel,p3(fx+dw*2+40+q*(dw-30)/2,y+hy+20,az+48),(dw-30)*38/100,hy-120,6);}ball(s,METAL,0xB08A3A,p3(fx+dw+60,y+hy,az+58),20,20,20);
-    box(s,TIMBER,0x3A1C10,p3(fx,y+60,az+18),dw+60,34,30);box(s,TIMBER,0x6E3A1C,p3(fx,top+22,hz-800),dw+40,26,300);for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x3A1C10,p3(fx+k*(dw+66),top+10,hz-540),24,28,560);}box(s,CLOTH,dark,p3(fx,top-20,hz-245),dw,24,255);   // slid right back, for whoever goes down
+    box(s,TIMBER,0x3A1C10,p3(fx,y+28,az+18),dw+60,34,30);box(s,TIMBER,0x6E3A1C,p3(fx,top+22,open_-300),dw+40,26,300);for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x3A1C10,p3(fx+k*(dw+66),top+10,hz-630),24,28,650);}   // slid right back, for whoever goes down
     // Handrails along the roof, on turned stands.
     for(int side=-1;side<=1;side+=2){int rz=side*(hz-40);int from=x-hx+100;int to=x+hx-100;if(side>0){from=fx+dw+160;}tube(s,TIMBER,0x8A4E24,p3(from,top+70,rz),p3(to,top+70,rz),21,21,10,true);for(int i=0;i<=3;i+=1){int q=from+60+(to-from-120)*i/3;tube(s,TIMBER,0x6A3818,p3(q,top-6,rz),p3(q,top+62,rz),24,17,8,false);}}
 }

@@ -17,7 +17,7 @@ int main(int c,char**v){
     uint8_t*px=malloc((size_t)w*h*4);static k7_frame F;
     for(int i=4,no=0;i+5<c;i+=6,no++){int to=atoi(v[i]);if(to<v_read(4))v_start();v_tick(to-v_read(4));
         int32_t*o=v_compose(5,atoi(v[i+1]),atoi(v[i+2]),atoi(v[i+3]),atoi(v[i+4]),atoi(v[i+5]));
-        memset(&F,0,sizeof F);memcpy(F.view,o,96);F.ndraw=o[24];memcpy(F.draw,o+25,sizeof F.draw);F.npose=o[601];memcpy(F.pose,o+602,sizeof F.pose);F.npress=o[7354];memcpy(F.press,o+7355,sizeof F.press);for(uint32_t j=0;j<F.ndraw;j++)F.draw[j].pack=pk[F.draw[j].pack];
+        memset(&F,0,sizeof F);memcpy(F.view,o,96);F.ndraw=o[24];memcpy(F.draw,o+25,sizeof F.draw);F.npose=o[793];memcpy(F.pose,o+794,sizeof F.pose);F.npress=o[7546];memcpy(F.press,o+7547,sizeof F.press);for(uint32_t j=0;j<F.ndraw;j++)F.draw[j].pack=pk[F.draw[j].pack];
         F.target=t;F.time_ms=to*100+50;uint64_t e;k7_timing m;for(int q=0;q<1;q++){r=k7_submit(s,&F,&e,&m);if(r){printf("submit %d %s\n",r,k7_dev_error());return 1;}k7_poll(s,e,60000000000ull);}
         r=k7_read(s,t,e,px,(size_t)w*h*4);if(r)return 7;char f[256];snprintf(f,sizeof f,"%s/v%02d.ppm",v[1],no);FILE*q=fopen(f,"wb");fprintf(q,"P6 %d %d 255\n",w,h);for(int j=0;j<w*h;j++)fwrite(px+4*j,1,3,q);fclose(q);
         if(getenv("K7_PROFILE"))printf("sky %.0f ocean %.0f shadow %.0f mirror %.0f depth %.0f main %.0f post %.0f | ",m.ms[0],m.ms[1],m.ms[2],m.ms[3],m.ms[4],m.ms[5],m.ms[6]);
