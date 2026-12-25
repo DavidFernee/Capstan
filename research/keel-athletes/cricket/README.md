@@ -12,6 +12,8 @@ them do. The players are invented.
   `people_checks` measures every 20 ms that the bat goes through neither pads nor body, the arms not through each other, and no wrist past
   what a wrist can do. Where each elbow goes is chosen for the whole stroke at once, so that it never snaps from one place to another.
 - `lib/bowling.cap`: the run-up and action, both players in their places, and how near the ball comes to everything it passes.
+- `lib/over.cap`: one person bowling to another, ball after ball, each only as well as their own body and training allow. Nobody throws dice for a wicket: what comes of a ball is where it goes
+  and what it meets. Trained men and beginners come out as different as they should.
 - `lib/contact.cap`: bat on ball. The bat meets it as if flying free, so where it is hit decides how fast the ball leaves, whether the bat twists, and
   whether it is middled, comes off an edge or is missed. The two defensive strokes play a real ball and keep it down.
 - `lib/laws.cap`: what each ball means: runs, extras, overs, who faces, who may bowl, ways of being out, who won, and leg before, for which the ball's own
@@ -22,5 +24,5 @@ them do. The players are invented.
 
 `check.sh` builds and measures all of it; `film.sh` draws the films. Where the figures come from, and which are assumed, is in `SOURCES.md`.
 
-Not here yet: a bowler's choice of ball, the seam kicking off the pitch, attacking strokes, soft hands (a defended ball comes back at 14 m/s, too fast), fielding and keeping. Scoring leaves out retiring, five-run penalties, short runs, declaring and following on. The ball's speed
-is set by hand until the athletes' training library gives it. Grounds come from the stadiums' own work.
+Not here yet: a bowler changing plan, runs (both strokes only defend), catches, the seam kicking off the pitch, attacking strokes, soft hands (a defended ball comes back at 14 m/s, too fast), fielding and keeping. Scoring leaves out retiring, five-run penalties, short runs, declaring and following on. In the film the ball's speed,
+40 m/s, is set by hand; in an over it comes from the bowler. Grounds come from the stadiums' own work.

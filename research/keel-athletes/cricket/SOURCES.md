@@ -80,3 +80,10 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
 - A ball keeps about half its speed off a rigid wall, in [Kilpatrick's model](https://researchbank.swinburne.edu.au/file/9bbeadaf-d898-48ae-bb3d-d39a9eba857c/1/2016-kilpatrick-improving_the_performance_of_cricket_bats.pdf)
   at 14 m/s. The same half is used here for a bat, at every place and speed: **assumed**. A real bat also loses some to shaking, more towards the toe.
 - **Assumed**: how much ball and bat rub (0.35), and that the hands add nothing during the blow.
+
+## Ball after ball
+
+- Trained batters are not in control of about one ball in four to one in six, and about 13 in 100 balls from fast bowlers would hit the stumps:
+  [Date, 38 Tests](https://cricketingview.substack.com/p/control-faq). How far a batter's bat strays from the line was **set** from the first.
+- How fast somebody bowls, and how early or late and how far to a side they let go, are `training/`'s. A quarter of the lateness is let through to
+  the length: **assumed**. Going forward to balls pitching within 7.5 m, and leaving those more than 450 mm wide or 1.3 m high: **assumed**.

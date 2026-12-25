@@ -1,6 +1,6 @@
 // Keel cricket: the laws. What one ball does to the score, to who is out, to who is facing and to who bowls. No drawing, no physics but the last part: whoever plays the game says what happened, and this says what it means.
 //
-//   Innings_ i=innings(20,0);   i.bowls(3);   i.ball(off_bat(4,true));   i.ball(out_(BOWLED));   println(i.said());        "1/4 off 0.2 overs"
+//   Innings_ i=innings(20,0);   i.bowls(3);   i.ball(off_bat(4,true));   i.ball(wicket_to(BOWLED));   println(i.said());        "1/4 off 0.2 overs"
 //
 // From the Laws of Cricket, MCC, 2017 Code, 4th edition (2026); the numbers are theirs. Batters go by their place in the order, 0 to 10, and bowlers by theirs in their own side's.
 // Left out: a batter retiring, penalties of five runs, short runs, overthrows told apart, a new ball, declaring, following on.
@@ -12,7 +12,7 @@ const int SIDE=11;const int OVER_BALLS=6;
 // One ball. runs: what the batters ran, or 4 or 6 if it reached the boundary, without the one that a wide or a no ball is worth. crossed: when a run was being tried and somebody was run out, the two had passed each other.
 export struct Happened { int call;int runs;int how_scored;bool boundary;int out;bool other_out;bool crossed; }
 export Happened off_bat(int runs,bool boundary){return new Happened{call:FAIR,runs:runs,how_scored:OFF_THE_BAT,boundary:boundary,out:NOT_OUT,other_out:false,crossed:false};}
-export Happened out_(int how){Happened h=off_bat(0,false);h.out=how;return h;}
+export Happened wicket_to(int how){Happened h=off_bat(0,false);h.out=how;return h;}
 // Which ways of being out there still are off a no ball (21.17) and a wide (22.9).
 export bool can_be_out(int how,int call){
     if(call==NO_BALL){return how==RUN_OUT||how==OBSTRUCTED||how==HIT_TWICE;}
@@ -65,4 +65,6 @@ export bool leg_before(On_the_leg s,bool would_have_hit,int call){
     if(in_line(s.at_x)){return true;}
     return !s.playing&&s.at_x*s.off_side>0;}                                                  // struck outside the line of off stump, and only if no shot was offered
 // Let the ball go on to the stumps through the air and off the pitch. It is left where it ends.
-export bool goes_on_to_hit(Ball b,Ground g,int wear){for(int i=0;i<30000&&b.at_.z<0;i+=1){if(b.speed.z<=0){return false;}through_air(b,g,wear);}return b.at_.z>=0&&q_abs(b.at_.x)<=STUMPS_HALF+BALL_HALF&&b.at_.y<=STUMP_HIGH+BALL_HALF;}
+export bool goes_on_to_hit(Ball b,Ground g,int wear){for(int i=0;i<30000&&b.at_.z<0;i+=1){if(b.speed.z<=0){return false;}through_air(b,g,wear);}return b.at_.z>=0&&hits_wicket(b);}
+// A ball level with the stumps, touching them or the bails.
+export bool hits_wicket(Ball b){return q_abs(b.at_.x)<=STUMPS_HALF+BALL_HALF&&b.at_.y<=STUMP_HIGH+BALL_HALF;}
