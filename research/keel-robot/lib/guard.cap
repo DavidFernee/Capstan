@@ -137,18 +137,19 @@ void land_(Guard g,List<int> v,int h){HandShape s=g.shapes[h];
             if((a+b<=g.lim.lands()&&i>0)||a+b==0){continue;}int least=0;if(i>0){least=f_div(g.lim.lands(),a+b);}
             int less=f_most(slower_(s.y(p)-low,runs_(g,v,h,1,a)+runs_(g,v,h,2+f,b)),least);if(a>0){slow_(v,h,1,less);}if(b>0){slow_(v,h,2+f,less);}}}
         for(int f=0;f<FINGERS;f+=1){out_of_slots_(g,v,h,f);cross_bed_(g,v,h,f);}}
-// Between two black keys a finger has only a millimetre or two to either side: driven down there it can jam, and then spring out. In front of the
+// Between two black keys a finger has only a millimetre or two to either side: driven down there it can jam, and then spring out. Just in front of the
 // keys, lower than their tops, it catches on their front corners in the same way. White keys are played between the two, so nothing needs to go
-// to either. Over the black keys a fingertip may come down only as far as their tops, or on one of them as far as that goes down; in front of
-// them all, only as far as the white ones' tops; and one that is lower, on the white keys, is kept from going in or out to where it may not be.
-void out_of_slots_(Guard g,List<int> v,int h,int f){HandShape s=g.shapes[h];int p=TIP_AT+f;int x=s.x(p);int y=s.y(p);int z=s.z(p);int wall=mm(RAISED_FROM-THICK);int top=mm(RAISED+THICK-20);int low=-F_ONE;
-        if(z>wall-mm(20)){low=top;if(on_raised(x)){low=mm(RAISED)+g.lim.floor();}}else if(z<0){low=mm(THICK-20);}
-        if(low>-F_ONE){int a=nears_(g,v,h,1,JOINTS,x,y,z,0,-F_ONE,0);int b=nears_(g,v,h,2+f,7+3*f,x,y,z,0,-F_ONE,0);if(a+b>0){int less=slower_(y-low,runs_(g,v,h,1,a)+runs_(g,v,h,2+f,b));if(a>0){slow_(v,h,1,less);}if(b>0){slow_(v,h,2+f,less);}}}
-        if(z<=wall&&y<top){short_of_(g,v,h,f,wall-z,F_ONE);}if(z>=0&&z<wall&&y<mm(THICK-20)){short_of_(g,v,h,f,z,-F_ONE);}}
-// Whatever carries a fingertip in, or out, slowed so that it can stop in the room there is.
-void short_of_(Guard g,List<int> v,int h,int f,int room,int way){HandShape s=g.shapes[h];int p=TIP_AT+f;int x=s.x(p);int y=s.y(p);int z=s.z(p);int sum=0;for(int e=1;e<4;e+=1){int k=among_(e,f);sum+=runs_(g,v,h,k,nears_(g,v,h,k,last_(k,f),x,y,z,0,0,way));}if(sum==0){return;}
-        int less=slower_(room,sum);for(int e=1;e<4;e+=1){int k=among_(e,f);if(nears_(g,v,h,k,last_(k,f),x,y,z,0,0,way)>0){slow_(v,h,k,less);}}}
-int last_(int group,int f){if(group>1&&group<7){return 7+3*f;}return JOINTS;}
+// to either. Over the black keys a fingertip may come down only as far as their tops, or on one of them as far as that goes down; just in
+// front of them all, only as far as the white ones' tops; and one that is lower, on the white keys or out in front, is kept from going there.
+void out_of_slots_(Guard g,List<int> v,int h,int f){HandShape s=g.shapes[h];int p=TIP_AT+f;int x=s.x(p);int y=s.y(p);int z=s.z(p);int wall=mm(RAISED_FROM-THICK);int top=mm(RAISED+THICK-20);int low=-F_ONE;int slowly=0;          // a key may be held right down
+        int edge=-mm(THICK+20);if(z>wall){low=top;if(on_raised(x)){low=mm(RAISED)+g.lim.floor();slowly=g.lim.lands();}}else if(z<0&&z>edge){low=mm(THICK-20);}
+        if(low>-F_ONE){short_of_(g,v,h,f,y-low,0,-F_ONE,slowly);}
+        if(z<=wall&&y<top){short_of_(g,v,h,f,wall-z,F_ONE,0,0);}if(y<mm(THICK-20)){if(z>=0&&z<wall){short_of_(g,v,h,f,z,-F_ONE,0,0);}else if(z<=edge){short_of_(g,v,h,f,edge-z,F_ONE,0,0);}}}
+// Whatever carries a fingertip that way, in or out (nz) or down (ny), slowed so that it can stop in the room there is. What counts is where the tip itself
+// goes: a finger that stays on its key while the hand slides in over it goes nowhere.
+void short_of_(Guard g,List<int> v,int h,int f,int room,int nz,int ny,int slowly){HandShape s=g.shapes[h];int p=TIP_AT+f;int x=s.x(p);int y=s.y(p);int z=s.z(p);int all=0;int with_=0;int brake=0;
+        for(int e=1;e<4;e+=1){int k=among_(e,f);int u=carries_(g,v,h,k,x,y,z,0,ny,nz);all+=u;if(u>0){with_+=u;brake=f_most(brake,brakes_(g,v,h,k,0));}}if(all<=slowly){return;}
+        int left=f_most(f_mul(all,slower_(room,f_mul(all,brake/2)+2*all/g.hz)),slowly);if(left>=all){return;}int less=f_div(f_most(left+with_-all,0),with_);for(int e=1;e<4;e+=1){int k=among_(e,f);if(carries_(g,v,h,k,x,y,z,0,ny,nz)>0){ease_(g,v,h,k,less);}}}
 // Nor may a fingertip that is down among the keys, or will be before it can brake, sweep across them faster than it may land, whether its
 // finger carries it, the wrist or the rail: it would meet the side of a key. Whatever carries it that way is slowed.
 void cross_bed_(Guard g,List<int> v,int h,int f){HandShape s=g.shapes[h];int p=TIP_AT+f;int x=s.x(p);int y=s.y(p);int z=s.z(p);int tx=0;int tz=0;int down=0;
