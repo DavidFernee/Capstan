@@ -20,6 +20,9 @@ export const int FLOOR_TILE=58;                   // patterned cement tiles
 export const int JOINERY=59;                      // planed and oiled timber: furniture, ceilings, stairs
 export const int PLASTER=60;                      // smooth plaster indoors, limewashed white
 export const int SLATE=61;                        // roofing slates
+// 62 to 69 are people's, in render/kit.
+export const int COBBLES=70;                        // rounded stones in a deep bed of mortar
+export const int WEATHERBOARD=71;                   // lapped boards, painted
 export struct Facing { Sea w;int r;int g;int b;int rough;int shine;int tu;int tv;
     void tone(int k){self.r=self.r*k/1000;self.g=self.g*k/1000;self.b=self.b*k/1000;}
     void to(int r,int g,int b,int k){self.r+=(r-self.r)*k/1000;self.g+=(g-self.g)*k/1000;self.b+=(b-self.b)*k/1000;}
@@ -66,6 +69,16 @@ export struct Facing { Sea w;int r;int g;int b;int rough;int shine;int tu;int tv
         else if(mat==CONCRETE){
             int vv=v+9000000;int board=vv%145;self.tone(920+dice(vv/145,(u+9000000)/3600)*150/1023);self.tone(900+w.lumps(u+q,v,1900)*20/100);if(foot<20){if(board<5){self.tv-=5200;self.tone(860);}int t=w.lumps(u/6,v*3,60);self.tv+=(w.lumps(u/6,v*3+12,60)-t)*7;}
             int hu=(u+9000000)%1200-600;int hv=vv%1200-600;if(foot<16&&hu*hu+hv*hv<230){self.tone(420);}self.weather(u+q,y,620,r,g,b);self.rough=870;}
+        else if(mat==COBBLES){
+            // Each stone lies about its own place; the nearest is the one seen, and where two are as near there is mortar.
+            int uu=u+9000000;int vv=v+9000000;int c0=uu/125;int r0=vv/105;int d1=1<<40;int d2=d1;int nx=0;int ny=0;int p=0;
+            for(int j=-1;j<=1;j+=1){for(int i=-1;i<=1;i+=1){int k=((r0+j)*7919+c0+i)&1048575;int px=(c0+i)*125+18+dice(k,61)*89/1023;int py=(r0+j)*105+16+dice(k,62)*73/1023;int dx=uu-px;int dy=(vv-py)*118/100;int d=dx*dx+dy*dy;if(d<d1){d2=d1;d1=d;nx=dx;ny=dy;p=k;}else if(d<d2){d2=d;}}}
+            int gap=m_isqrt(d2)-m_isqrt(d1);int bed=ramp_(26,9,gap);self.tone(820+dice(p,3)*300/1023);int hue=dice(p,5)-512;self.b-=self.b*hue/3600;if(dice(p,8)<110){self.to(2300,1500,860,430);}
+            if(foot<70){int f=m_min(1000,(70-foot)*25)*(1000-bed)/1000;self.tu+=nx*88*f/1000;self.tv+=ny*88*f/1000;self.tone(930+w.lumps(u*3+p*19,v*3,90)*14/100);}
+            self.to(2350,1800,1450,bed*92/100);self.weather(u+q,y,420,r,g,b);}
+        else if(mat==WEATHERBOARD){
+            int vv=v+9000000;int n=vv/165;int dv=vv%165;self.tone(955+dice(n,lot+3)*70/1023);if(foot<60){int f=m_min(1000,(60-foot)*30);self.tv+=1700*f/1000;if(dv<9){self.tone(1000-560*f/1000);}else if(dv<26){self.tone(1000-(26-dv)*9*f/1000);}}
+            int along=(u+9000000+dice(n,17)*4)%4100;if(along<4&&foot<10){self.tone(620);}self.weather(u+q,y,300,r,g,b);self.rough=700;self.shine=620;}
         else if(mat==BOARDS){
             int uu=u+9000000;int n=uu/140;int du=uu%140;self.tone(860+dice(n,lot+3)*230/1023);if(foot<24){if(du<6){self.tone(330);}else if(du<14){self.tu-=5200;}else if(du>132){self.tu+=5200;}}
             int worn=ramp_(560,760,w.lumps(u*5+n*900,v/3+q,420));if(foot<30){self.to(1050,830,600,worn*62/100);self.tu+=(w.lumps(u*12+n*700+60,v/4,300)-w.lumps(u*12+n*700,v/4,300))*4;}self.rough=720;self.shine=620;}
@@ -88,4 +101,5 @@ export struct Facing { Sea w;int r;int g;int b;int rough;int shine;int tu;int tv
         self.rough=45;self.shine=1300;self.tu=(dice(uu/480,vv/560+no)-512)*3/8;self.tv=(dice(uu/480+9,vv/560+no)-512)*3/8;}                 // old glass, no two panes set quite alike
 }
 export Facing fabric(Sea w){return new Facing{w:w,r:0,g:0,b:0,rough:0,shine:0,tu:0,tv:0,piece:0,joint:0};}
-export bool woven(int mat){return mat>=ASHLAR&&mat<=SLATE&&mat!=CLEAR;}
+export bool woven(int mat){return (mat>=ASHLAR&&mat<=SLATE&&mat!=CLEAR)||mat==COBBLES||mat==WEATHERBOARD;}
+export bool worn_indoors(int mat){return mat>CLEAR&&mat<=SLATE;}
