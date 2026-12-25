@@ -1,0 +1,28 @@
+// Keel visage: feeling. The pattern each feeling makes with the muscles of a face, how one passes into another, and how much of it
+// somebody lets show. From Keel's face library (#1289, `muscle`). The units, and which of them each feeling uses, are those of the
+// Facial Action Coding System (P. Ekman and W. Friesen, 1978; with J. Hager, 2002). How strong each is was judged by eye.
+//   h.p=in_manner(feeling(HAPPY,60),h.who.manner);
+export const int CALM_=0;export const int HAPPY=1;export const int SAD=2;export const int ANGRY=3;export const int AFRAID=4;export const int SURPRISED_=5;export const int DISGUSTED=6;export const int SCORNFUL=7;export const int LAUGHING_=8;export const int FEELINGS=9;
+export string feeling_name(int f){if(f==1){return "happiness";}if(f==2){return "sadness";}if(f==3){return "anger";}if(f==4){return "fear";}if(f==5){return "surprise";}if(f==6){return "disgust";}if(f==7){return "contempt";}if(f==8){return "laughter";}return "at rest";}
+// how: strength, in hundredths.
+export Pulls feeling(int which,int how){
+    Pulls p=at_rest_();
+    if(which==HAPPY){p.set(AU_CHEEK,75);p.set(AU_SMILE,85);p.set(AU_LIDS,25);p.set(AU_PART,52);p.set(AU_LIFT,12);}                  // 6 12 25
+    if(which==LAUGHING_){p.set(AU_CHEEK,100);p.set(AU_SMILE,100);p.set(AU_LIDS,45);p.set(AU_PART,45);p.set(AU_JAW,52);p.set(AU_LIFT,25);p.set(AU_NOSE,12);p.set(AU_OUTER,12);p.set(AU_INNER,10);} // 6 12 25 26
+    if(which==SAD){p.set(AU_INNER,100);p.set(AU_KNIT,38);p.set(AU_FROWN,85);p.set(AU_CHIN,55);p.set(AU_DROOP,30);p.set(AU_DOWN,16);p.set(AU_LIDS,12);} // 1 4 15 17
+    if(which==ANGRY){p.set(AU_KNIT,100);p.set(AU_WIDE,55);p.set(AU_LIDS,75);p.set(AU_TIGHT,85);p.set(AU_CHIN,30);p.set(AU_FROWN,20);p.set(AU_NOSE,16);}  // 4 5 7 23
+    if(which==AFRAID){p.set(AU_INNER,90);p.set(AU_OUTER,55);p.set(AU_KNIT,65);p.set(AU_WIDE,95);p.set(AU_LIDS,25);p.set(AU_STRETCH,85);p.set(AU_PART,55);p.set(AU_JAW,22);p.set(AU_LOWER,35);p.set(AU_FROWN,20);} // 1 2 4 5 7 20 26
+    if(which==SURPRISED_){p.set(AU_INNER,95);p.set(AU_OUTER,100);p.set(AU_WIDE,80);p.set(AU_PART,30);p.set(AU_JAW,72);p.set(AU_PURSE,12);}          // 1 2 5 26
+    if(which==DISGUSTED){p.set(AU_NOSE,100);p.set(AU_LIFT,80);p.set(AU_KNIT,50);p.set(AU_FROWN,45);p.set(AU_CHIN,45);p.set(AU_CHEEK,45);p.set(AU_LIDS,55);p.set(AU_LOWER,10);}      // 9 10 15 17
+    if(which==SCORNFUL){p.one_side(1,AU_SMILE,62);p.one_side(1,AU_DIMPLE,100);p.one_side(1,AU_LIFT,30);p.one_side(1,AU_CHEEK,22);p.set(AU_TIGHT,28);p.set(AU_DROOP,12);p.one_side(-1,AU_OUTER,28);p.set(AU_DOWN,-3);}     // 12 14, on one side
+    for(int i=0;i<UNITS;i+=1){p.left[i]=p.left[i]*how/100;p.right[i]=p.right[i]*how/100;}
+    return p;
+}
+// Part of the way from one pattern to another, in hundredths: how a face changes.
+export Pulls part_way(Pulls a,Pulls b,int way){Pulls p=at_rest_();for(int i=0;i<UNITS;i+=1){p.left[i]=a.left[i]+(b.left[i]-a.left[i])*way/100;p.right[i]=a.right[i]+(b.right[i]-a.right[i])*way/100;}return p;}
+// What somebody lets show of a feeling, or cannot help showing. A guarded face presses its lips and holds its smile in.
+export Pulls in_manner(Pulls a,Manner m){
+    Pulls p=at_rest_();for(int i=0;i<UNITS;i+=1){int k=m.shows*m.mouth/100;if(i<=AU_LIDS){k=m.shows*m.brow/100;}if(i==AU_DOWN||i==AU_ASIDE){k=100;}p.left[i]=fx_min(a.left[i]*k/100,125);p.right[i]=fx_min(a.right[i]*k*(100-m.lopsided)/10000,125);}
+    if(m.guarded>0){int any=0;for(int i=0;i<UNITS;i+=1){any=fx_max(any,a.mean(i));}int g=m.guarded*any/100;for(int i=1;i>=-1;i-=2){p.one_side(i,AU_TIGHT,fx_max(p.on(i,AU_TIGHT),g*55/100));p.one_side(i,AU_PART,p.on(i,AU_PART)*(100-g)/100);p.one_side(i,AU_JAW,p.on(i,AU_JAW)*(100-g)/100);p.one_side(i,AU_DIMPLE,p.on(i,AU_DIMPLE)+g*22/100);}}
+    return p;
+}

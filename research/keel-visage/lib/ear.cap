@@ -1,0 +1,36 @@
+// Keel visage: ear. Taken from Keel's face library (#1289, `ear`), which made it. No two ears are alike, not even the two of one person, and they stay as they are through grown life but
+// for a slow lengthening. So an ear here is a thing of its own, twenty-two numbers to each, and whoever makes somebody gives them a left and a
+// right when it makes them. An ear is never asked for: whoever is made has theirs already, always the same ones.
+//   Ear e=w.left;e.joined=100;e.knob=60;                      // a lobe joined to the cheek, and a marked Darwin's point
+// Parts, by their usual names: the helix is the rim, the antihelix the fold inside it, which forks above; the concha is the bowl, the
+// tragus the flap before the hole, the antitragus the one across the notch from it. Everything is nothing in the middling ear.
+// By eye, all of it. These are for making people up. They are not a way of telling real people apart, and must not be used as one.
+export struct Ear {
+    int size;int out;int tilt;int wide;                                       // hundredths; hundredths; tenths of a degree; tenths of a millimetre
+    int peak;int peak_at;int back;                                            // how high the top is, how far back it lies, and how full the back of the rim is
+    int roll;int thin;int knob;int knob_at;                                   // how thick the rim is and how fast it thins; Darwin's point, 0 to 100, and how high up the back it sits
+    int fold;int fold_at;int fork;                                            // how far the inner fold stands up, where it runs, and how wide its fork opens
+    int bowl;int bowl_wide;                                                   // how deep the bowl is, and how wide
+    int tragus;int anti;int notch;                                            // the two flaps, and the gap between them
+    int lobe;int lobe_wide;int joined;                                        // how far the lobe hangs, how broad it is, and how far it is joined to the cheek, 0 to 100
+}
+export Ear plain_ear(){return new Ear{size:0,out:0,tilt:0,wide:0,peak:0,peak_at:0,back:0,roll:0,thin:0,knob:0,knob_at:0,fold:0,fold_at:0,fork:0,bowl:0,bowl_wide:0,tragus:0,anti:0,notch:0,lobe:0,lobe_wide:0,joined:0};}
+// A run of chances from a number: always the same ones for the same number.
+export struct EarChance { int n;int seed;int ratio(){self.n+=1;return dice(self.seed,self.n)*64+dice(self.seed+7,self.n)/16;}}       // 0 to 65535
+export EarChance ear_chance(int seed){return new EarChance{n:0,seed:seed};}
+int ear_spread_(EarChance c,int by){int s=0;for(int i=0;i<12;i+=1){s+=c.ratio();}return (fx_clamp(s-6*ONE_,-170000,170000)*by)>>16;}
+// Somebody's own ear, from a number. The two sides are close kin, not copies.
+export Ear own_ear(int number,int side){
+    EarChance c=ear_chance(number*6007+37);EarChance d=ear_chance(number*6007+41+side);Ear e=plain_ear();
+    e.size=ear_spread_(c,5)+ear_spread_(d,1);e.out=ear_spread_(c,16)+ear_spread_(d,5);e.tilt=ear_spread_(c,45)+ear_spread_(d,14);e.wide=ear_spread_(c,14)+ear_spread_(d,3);
+    e.peak=ear_spread_(c,15)+ear_spread_(d,4);e.peak_at=ear_spread_(c,24)+ear_spread_(d,6);e.back=ear_spread_(c,15)+ear_spread_(d,4);
+    e.roll=ear_spread_(c,5)+ear_spread_(d,1);e.thin=ear_spread_(c,30)+ear_spread_(d,8);if(c.ratio()<26000){e.knob=20+c.ratio()*70/ONE_;}e.knob+=ear_spread_(d,9);e.knob_at=ear_spread_(c,40)+ear_spread_(d,10);
+    e.fold=ear_spread_(c,32)+ear_spread_(d,8);e.fold_at=ear_spread_(c,14)+ear_spread_(d,4);e.fork=ear_spread_(c,26)+ear_spread_(d,7);
+    e.bowl=ear_spread_(c,14)+ear_spread_(d,3);e.bowl_wide=ear_spread_(c,12)+ear_spread_(d,3);e.tragus=ear_spread_(c,30)+ear_spread_(d,7);e.anti=ear_spread_(c,36)+ear_spread_(d,8);e.notch=ear_spread_(c,30)+ear_spread_(d,7);
+    e.lobe=ear_spread_(c,20)+ear_spread_(d,5);e.lobe_wide=ear_spread_(c,13)+ear_spread_(d,3);int j=c.ratio();if(j>42000){e.joined=100;}else if(j>30000){e.joined=(j-30000)*100/12000;}e.joined=fx_clamp(e.joined+ear_spread_(d,5),0,100);return e;
+}
+// How unlike two ears are: the numbers' differences, each against how much it usually varies, in hundredths, added up.
+export int unlike(Ear a,Ear b){
+    int s=fx_abs(a.size-b.size)*100/5+fx_abs(a.out-b.out)*100/16+fx_abs(a.tilt-b.tilt)*100/45+fx_abs(a.wide-b.wide)*100/14+fx_abs(a.peak-b.peak)*100/15+fx_abs(a.peak_at-b.peak_at)*100/24+fx_abs(a.back-b.back)*100/15+fx_abs(a.roll-b.roll)*100/5+fx_abs(a.thin-b.thin)*100/30+fx_abs(a.knob-b.knob)*100/30+fx_abs(a.knob_at-b.knob_at)*100/40;
+    return s+fx_abs(a.fold-b.fold)*100/32+fx_abs(a.fold_at-b.fold_at)*100/14+fx_abs(a.fork-b.fork)*100/26+fx_abs(a.bowl-b.bowl)*100/14+fx_abs(a.bowl_wide-b.bowl_wide)*100/12+fx_abs(a.tragus-b.tragus)*100/30+fx_abs(a.anti-b.anti)*100/36+fx_abs(a.notch-b.notch)*100/30+fx_abs(a.lobe-b.lobe)*100/20+fx_abs(a.lobe_wide-b.lobe_wide)*100/13+fx_abs(a.joined-b.joined)*100/40;
+}
