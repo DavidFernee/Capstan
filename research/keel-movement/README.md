@@ -22,3 +22,12 @@ match(checked(l,new List<Track>())){case Fine(m){...}case Wrong(why){...}}
 - **It is no promise of safety.** A checked movement makes sense; whether a robot can or may do it is for the robot to decide.
 
 Only fingertip presses on things that stand still are used so far, by [keel-robot](../keel-robot/README.md). The rest was agreed with the instruments work and is checked for sense, but nothing performs it yet.
+
+## Bach's fingering
+
+`lib/bach.cap` holds the fingerings of C. P. E. Bach's *Versuch über die wahre Art das Clavier zu spielen* (Berlin, 1753), plate Tab. I, figures I to XXXIX: 134 of them, for scales in every key and the short passages that show when to use which. It needs `lib/movement.cap` and says only which finger plays which note, for any hand.
+
+- **Every alternative is kept**, because Bach says each is good for something.
+- **How it was read:** by program from the engraving at [versuch.cpebach.org](https://versuch.cpebach.org/v-html/part-I/chapter-1/I-1-p30.html), then the 35 scales by eye against the photograph of the 1753 plate there. The short passages have not had that second reading. Only the notes and finger numbers are copied.
+- **One test of the reading:** in no scale does the thumb or little finger fall on a black key, or one finger play two notes running.
+- **Not yet here:** figures XL to LXVII, which are chords, thirds, held notes, broken chords and two whole pieces.
