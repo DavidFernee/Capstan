@@ -68,6 +68,10 @@ Seventeen movements (`lib/sports`): running; a drop punt, handball and mark; a j
 
 `programs/match WHICH LATER SAMPLES WIDE` takes the twelve pictures above; `LATER` is 1000 for the moment the ball is met, more for after and less for before. `lib/gear` makes the bat, racquet, stick, round bat, club, pads and cap.
 
+## Football
+
+[`football/moves`](football/README.md) has the moves of Australian rules, women's game first. `football/match` has two invented sides of sixteen and an umpire, sized as a women's league squad was measured, and `figure`, which writes one player at one moment to a file (`lib/carry`) for [`research/keel-sport`](../keel-sport/README.md) to stand on a ground. For players seen from the stands `a.few` and `a.coarse` draw fewer, thicker hairs and simpler clothes: a player who took two and a half minutes to make takes 30 to 50 seconds.
+
 ## The neck
 
 ![Three heads and necks, before above and after below](images/necks.jpg)

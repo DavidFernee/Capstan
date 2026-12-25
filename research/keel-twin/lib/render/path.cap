@@ -63,7 +63,7 @@ export struct Eye {
     // Its surface: tilted by lumps and pebbles down to what this distance can show, and coloured.
     void ground_at(int x,int z,int foot){Country g=self.land;int e=m_max(foot,24);if(g.loess){e=m_max(foot*2,240);}   // heights are whole millimetres: over a short step, by a low sun, that would show as furrows
         int h=g.height(x,z);int a=(g.height(x+e,z)-h)*16384/e;int b=(g.height(x,z+e)-h)*16384/e;if(g.turf.laid){a=(dice(x/9,z/23+3)-512)*4;b=(dice(x/9,z/23+5)-512)*4;}else if(foot<300){int p=self.fall(x,z,170);a+=(self.fall(x+12,z,170)-p)*60;b+=(self.fall(x,z+12,170)-p)*60;if(foot<30){int q=self.fall(z,x,46);a+=(self.fall(z,x+4,46)-q)*46;b+=(self.fall(z+4,x,46)-q)*46;}}
-        self.face(-a,16384,-b);g.soil(x,z,foot);self.ar=g.r;self.ag=g.g;self.ab=g.b;self.rough=930;self.f0=330;if(g.turf.laid){self.rough=880;self.f0=240;if(g.turf.sown&&g.turf.inside(x,z)){int k=300+g.turf.limed*45/100;self.ar=self.ar*k/1000;self.ag=self.ag*k*92/100000;self.ab=self.ab*k/1000;}}if(g.loess){self.f0=160;}self.through=false;}
+        self.face(-a,16384,-b);g.soil(x,z,foot);self.ar=g.r;self.ag=g.g;self.ab=g.b;self.rough=930;self.f0=330;if(g.turf.laid){self.rough=880;self.f0=240;if(g.turf.sown&&g.turf.grown(x,z)){int k=300+g.turf.limed*45/100;self.ar=self.ar*k/1000;self.ag=self.ag*k*92/100000;self.ab=self.ab*k/1000;}}if(g.loess){self.f0=160;}self.through=false;}
     int fall(int x,int z,int size){return self.sea.lumps(x,z,size);}
     // The ship's surface at triangle t: its normal, colour, roughness.
     // A building's own surface is worked out in the building's own frame, then turned back into ours.
@@ -81,7 +81,7 @@ export struct Eye {
         self.ar=k.r;self.ag=k.g;self.ab=k.b;self.rough=k.rough;self.f0=k.shine;
         // Close-fitting cloth still draws into small folds, slantwise round the body, deeper where it is slack. And skin is not a mirror of itself: it has a fine grain and a little sweat on it.
         if(mat==KITTED&&dist<26000){int m=u/70;int h=v/8;int q=m*8+h*3+l.seed*900;int r=h*8/3-m;int f0=self.fall(q,r,900);int g1=self.fall(q+60,r,900)-f0;int g2=self.fall(q,r+60,900)-f0;int e0=self.fall(q*2+5000,r,520);g1+=(self.fall(q*2+5060,r,520)-e0)/2;int deep=62;if(((s.col[a]>>16)&255)==SOCK_PART){deep=20;}int gx=-self.nz*g1/16;int gz=self.nx*g1/16;self.face(self.nx+gx*deep/1024,self.ny+g2*deep,self.nz+gz*deep/1024);}
-        if(mat==FLESH){int sweat=self.fall(x*3,y*3+z*3,90);self.rough=600-sweat*24/100;if(dist<9000){int q=self.fall(x*9,y*9+z*9,60);self.face(self.nx+(self.fall(x*9+20,y*9+z*9,60)-q)*7,self.ny+(self.fall(x*9,y*9+z*9+20,60)-q)*7,self.nz);}}
+        if(mat==FLESH&&(s.col[a]&255)==0){int sweat=self.fall(x*3,y*3+z*3,90);self.rough=600-sweat*24/100;if(dist<9000){int q=self.fall(x*9,y*9+z*9,60);self.face(self.nx+(self.fall(x*9+20,y*9+z*9,60)-q)*7,self.ny+(self.fall(x*9,y*9+z*9+20,60)-q)*7,self.nz);}}
     }
 
     // Stone, tile, plaster and glass, from buildings/fabric. T runs level across the surface and B up it.
@@ -256,7 +256,7 @@ export struct Eye {
             self.g7=d;
                 // Where blades are finer than the picture can show, the cleaner is told of the sward and not of the one blade met, or no grain would ever leave it.
                 if(self.leaf){int wide=d/focal;if(wide>5){int k=ramp_(5,60,wide)*92/100;Country g=self.land;g.soil(x,z,m_max(wide,20));self.g0=self.nx*(1000-k)/1000;self.g1=self.ny+(16384-self.ny)*k/1000;self.g2=self.nz*(1000-k)/1000;self.g3+=(g.r-self.g3)*k/1000;self.g4+=(g.g-self.g4)*k/1000;self.g5+=(g.b-self.g5)*k/1000;}}}
-            bool lawn_=sea&&self.afar&&self.land.turf.inside(x,z);if(lawn_&&first){self.g0=0;self.g1=16384;self.g2=0;self.g3=self.land.r;self.g4=self.land.g;self.g5=self.land.b;}
+            bool lawn_=sea&&self.afar&&self.land.turf.grown(x,z);if(lawn_&&first){self.g0=0;self.g1=16384;self.g2=0;self.g3=self.land.r;self.g4=self.land.g;self.g5=self.land.b;}
             int nx=self.nx;int ny=self.ny;int nz=self.nz;int nv=m_max(-(nx*vx+ny*vy+nz*vz)/16384,160);
             if(self.recall&&strewn&&d>APART&&self.cell<0&&!self.through&&!self.leaf&&!self.indoors&&m_min(tr,m_min(tg,tb))>600){int o=self.patch(x,y,z,nx,ny,nz);if(o>=0){int n=self.known[o+1];if(n>=ENOUGH){self.r+=self.known[o+2]/n*tr/65536;self.g+=self.known[o+3]/n*tg/65536;self.b+=self.known[o+4]/n*tb/65536;return;}self.cell=o;self.in_r=tr;self.in_g=tg;self.in_b=tb;self.was_r=self.r;self.was_g=self.g;self.was_b=self.b;}}strewn=false;
             // Air between here and there takes some light away and puts in its own: from a wide stretch of sky, or each cloud would stand on the sea as a pillar.

@@ -32,6 +32,8 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 | `lib/audience` | **The people in the seats**: who comes, how they sit, where they look, and how much of them to draw |
 | `lib/shoot` | A ground made ready once, then as many pictures of it as are wanted, from any camera at any moment |
 | `lib/frame` | A picture, or one strip of it, so that several programs can share the work |
+| `lib/cricket` | **The same oval in summer**: posts out; square, pitch, creases, circle, rope and sight screens in; and football back again |
+| `lib/figure` | **Players from Keel's athletes**, read from the files that library writes, and moved apart until nobody is inside anybody else |
 | `lib/ball` | A football from its two circumferences, and its flight with drag |
 | `lib/play`, `lib/player` | What a footballer's body does (ready, run, drop punt, mark), and somebody in close-fitting kit doing it |
 | `lib/drill` | Kick to kick, for as long as you like, at any moment asked for |
@@ -55,6 +57,26 @@ List<string> wrong=a.faults();   a.count();   a.covered();   a.cameras();   a.ra
 **They are likenesses, not surveys.** The field, the number of seats and the kind of roof come from published figures; how the tiers divide, their depths and heights, and all the detail of the outside are supposed, and chosen so that the seats come out right. They are known by their places and not by a sponsor's name, and the only words on their screens and ribbons are KEEL and CAPSTAN. Nothing here should be used for an evacuation, a seating plan or a structure.
 
 Each ground knows its latitude and longitude and which way it faces, so the sun and the shadows of its stands and trusses are where they would be on the day (`a.sun(2026,10,24,870)`). Which way it faces is to the nearest quarter of the compass, going by what its ends are called; that the main cameras are on the west side is supposed.
+
+## A match
+
+![A contested mark](images/contested-mark.jpg)
+
+`programs/match.sh LIST OUT.ppm W H SAMPLES` takes a picture of a moment. A list names a camera and, for each player, who she is, which of the football moves she is making, how far through it she is, and where she stands; `plays/contested_mark.txt` is one. Keel's athletes dress and pose each player in a program of their own (`research/keel-athletes/football/match`) and write her to a file; this library stands her on the grass. The two cannot be one program: they share names, and together they pass the compiler's limit.
+
+**Nobody goes through anybody.** Each file says what room its player takes up, as eighteen pills. Before a picture is drawn every pair is compared and moved over the ground until they only touch. Whole players move; limbs do not give way. That is for players who are bodies in `keel-physics`, whose step has the same rule.
+
+The clubs, colours and players are invented.
+
+## Cricket
+
+![The Melbourne Cricket Ground laid out for women's cricket](images/cricket.jpg)
+
+`a.for_cricket(women,white_ball)` turns any of the nine ovals over to cricket and `a.for_football()` turns it back; a rectangle refuses. Creases, circle and rope are where the Laws and the ICC's conditions put them: a rope is 60 to 70 yards from the middle for women and at most 90 for men, and 3 yards inside the fence. Stumps, bails and players are left to the game. The Laws and conditions used, and what is supposed, are at the head of `lib/cricket`.
+
+- The square is painted and has no blades, since it is mown shorter than can be seen from the boundary.
+- The pitch's hardness, grass and wear are supposed, not measured.
+- No covers, no bowlers' run-ups worn into the outfield, and no drop-in tray's edge.
 
 ## Night
 

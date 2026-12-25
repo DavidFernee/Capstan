@@ -1,0 +1,19 @@
+// Players from Keel's athletes on one of the grounds.   match_photo VENUE X Y Z  AX AY AZ  ACROSS W H SAMPLES THRIFT FROM TO MINUTES  FILE X Z TURN  FILE X Z TURN ...      raw bytes, red green blue
+// VENUE: from venues/, and 100 more when it is laid out for women's cricket or 200 for men's. X Y Z: where the camera is, mm, or a station's number and two noughts; AX AY AZ: what it looks at; ACROSS: how many mm there fill the picture's width. FROM TO: those rows only. MINUTES: after midnight by the sun.
+// Each player is a FILE beneath where this is started (lib/figure), the place on the ground it stands at, and how far round it is turned, degrees: 0 faces the main cameras, 90 the left-hand goal, 270 the right-hand one.
+// Players put inside each other are moved apart until they touch; if they cannot be, there is no picture and the answer is 6.
+// programs/match.sh makes the files and the picture from one list.
+struct Sent { StandardOutput to;string part;List<string> code;int bad; }
+void send(Sent o,Pixmap p){for(int i=0;i<p.px.len();i+=1){int c=p.px[i];o.part+=o.code[(c>>16)&255]+o.code[(c>>8)&255]+o.code[c&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}if(o.part.len()>0){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}
+const int HEAD=15;                                 // how many words come before the players
+int main(){
+    List<Tainted> a=args(HEAD+4*40,200,4000);if(a.len()<HEAD||(a.len()-HEAD)%4!=0){return 2;}List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(i>=HEAD&&(i-HEAD)%4==0){n.push(0);continue;}if(let v=validate_int(a[i])){n.push(v);}else{return 2;}}
+    if(n[0]<0||n[0]>=300||n[0]%100>=VENUES){return 2;}int w=m_clamp(n[8],64,3840);int h=m_clamp(n[9],64,2160);int many=m_clamp(n[10],1,4096);int from=m_clamp(n[12],0,h-1);int to=m_clamp(n[13],from+1,h);Stadium v=venue(n[0]%100);if(n[0]>=100&&!v.for_cricket(n[0]<200,false)){return 2;}
+    if(let here=host_start_directory("read")){if(let out_=host_stdout()){Sent sent=new Sent{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){sent.code.push(char_str(i));}
+        if(let still=scene(v.raise())){Shoot s=shoot(v,still,m_clamp(n[14],0,1439));int place=0;if(n[2]==0&&n[3]==0){place=m_clamp(n[1],0,s.l.len()-1);}
+            List<Figured> team=new List<Figured>();for(int i=HEAD;i<a.len();i+=4){if(let file=validate_path(a[i])){if(let t=dir_read(here,file,FIGURE_MOST)){if(let f=figure(t)){f.stand(n[i+1],n[i+2],n[i+3]*4096/360);team.push(f);}else{return 4;}}else{return 4;}}else{return 2;}}
+            if(kept_apart(team)>0){return 6;}for(int i=0;i<team.len();i+=1){s.on_the_field(team[i],i);}
+            P3 aim=p3(n[4],n[5],n[6]);s.set(place,w,h,-1,HOME);Station q=s.l[place];Station own=new Station{name:"HERE",kind:q.kind,eye:q.eye,aim:aim,fov:q.fov,iris:q.iris,round_:q.round_};if(n[2]!=0||n[3]!=0){own.eye=p3(n[1],n[2],n[3]);own.iris=300;}
+            Lens c=own.on(aim,n[7],w,h);s.y.iris=own.iris;s.y.focus=own.reach();s.y.thrift=n[11];send(sent,strip(s.y,c,many,s.y.meter(c),from,to));return sent.bad*3;}}}
+    return 5;
+}

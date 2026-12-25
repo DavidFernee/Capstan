@@ -11,7 +11,10 @@
 export const int HUNG=0;export const int TRUSSED=1;export const int SHELL=2;export const int HALO=3;export const int SLUNG=4;   // roofs: by cables from masts; under trusses; one curved shell; a sheet on a lattice, which may wave or have a square opening; slung from a great arch
 const int ROOMS=10;const int OUTER=11;const int BANK=12;const int SCREENS=13;const int LIGHTS=14;const int WALL=15;const int BAND=16;const int PAVILION=17;
 export struct Part { int kind;int from;int to;int in_;int back;int y0;int y1;int size;int rgb;int waves;int rim;int open_x;int open_z; }
-export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List<string> say;List<int> ink;int concrete;int front;int fence;int rail;int pad;int band;int goal_high;int behind_high;int seats;int people;List<Station> cams;int north;int east;int faces;List<P3> hooks;
+export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List<string> say;List<int> ink;int concrete;int front;int fence;int rail;int pad;int band;int goal_high;int behind_high;int seats;int people;List<Station> cams;int north;int east;int faces;List<P3> hooks;int play;Turf? winter;bool women;bool white_ball;
+    // Changes what is played there, before it is raised: see lib/cricket. Only an oval takes cricket; false if it cannot.
+    bool for_cricket(bool women,bool white_ball){if(self.g.square){return false;}self.women=women;self.white_ball=white_ball;if(self.play!=CRICKET){self.play=CRICKET;self.winter=self.t;self.t=cricket_field(self.t,dropped_in());}return true;}
+    void for_football(){if(let t=self.winter){self.t=t;self.winter=none;}self.play=FOOTBALL;}
     // Where on the earth it is, thousandths of a degree north and east, and which way +z lies from the middle, degrees round from north.
     void stands_at(int north,int east,int faces){self.north=north;self.east=east;self.faces=faces;}
     // Which way the sun is on a date, so many minutes after midnight by local mean time: noon is 720, wherever it is, and no zone or summer time comes into it. (A sundial may be a quarter of an hour out from that.)
@@ -67,7 +70,7 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
             else if(p.kind==BAND&&self.say.len()>0){ribbon(b,o,p.from,p.to,p.in_,p.y0,p.y1,self.say,self.ink,self.band,p.size);}
             else if(p.kind==SCREENS){P3 n=b.out(b.turn_(p.from));screen(o,b.at_(p.from,p.in_,p.y0),p3(-n.x,0,-n.z),p.size,p.y1);}
             else if(p.kind==LIGHTS){for(int j=0;j<p.to;j+=1){int i=p.from+j*WAY/p.to;P3 a=b.at_(i,p.in_,0);P3 n=b.out(b.turn_(i));light_tower(o,a,p3(-n.x,0,-n.z),p.y1,11500*p.y1/75000,14000*p.y1/75000,2100*p.y1/75000,1000*p.y1/75000,171);if(p.to==4||(j!=1&&j!=4)){self.hooks.push(p_add(a,0,p.y1*8/10,0));}}}}
-        if(self.say.len()>0){ribbon(b,o,0,0,-240,90,960,self.say,self.ink,self.band,12);}if(self.g.square){goals(o,self.g);}else{posts(o,self.g,self.goal_high,self.behind_high,self.pad);int z=-self.g.wide/2-800;for(int side=-1;side<=1;side+=2){shelter(o,m_min(side*8600,side*17400),m_max(side*8600,side*17400),z,self.pad);}}
+        if(self.say.len()>0){ribbon(b,o,0,0,-240,90,960,self.say,self.ink,self.band,12);}if(self.g.square){goals(o,self.g);}else if(self.play==CRICKET){cricket_things(o,b,self.women,self.white_ball);}else{posts(o,self.g,self.goal_high,self.behind_high,self.pad);int z=-self.g.wide/2-800;for(int side=-1;side<=1;side+=2){shelter(o,m_min(side*8600,side*17400),m_max(side*8600,side*17400),z,self.pad);}}
         rigging(o,self.g,b,self.cameras(),self.hooks);List<Soup> l=new List<Soup>();l.push(s);l.push(o);return l;}
     // Every seat, and so many of each thousand in the lower rows taken, fewer the higher the tier.
     void fill(Estate e,int most){self.fill_with(e,most,audience());}
@@ -84,4 +87,4 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
 int turn_of(int piece){if(piece==WAY){return 4096;}return ((piece%WAY)+WAY)%WAY*4096/WAY;}
 int piece_of(int turn){return (turn*WAY+4095)/4096;}
 int stretch_(int from,int to){int n=((to-from)%WAY+WAY)%WAY;if(n==0){return WAY;}return n;}
-export Stadium stadium(string name,Ground g,Turf t,Bowl b){return new Stadium{name:name,g:g,t:t,b:b,parts:new List<Part>(),say:new List<string>(),ink:new List<int>(),concrete:0xB4B2AC,front:0x8D969C,fence:0x24457E,rail:0xE9ECEE,pad:0x24457E,band:0x040A18,goal_high:12000,behind_high:8000,seats:0,people:0,cams:new List<Station>(),north:-37820,east:144983,faces:0,hooks:new List<P3>()};}
+export Stadium stadium(string name,Ground g,Turf t,Bowl b){return new Stadium{name:name,g:g,t:t,b:b,parts:new List<Part>(),say:new List<string>(),ink:new List<int>(),concrete:0xB4B2AC,front:0x8D969C,fence:0x24457E,rail:0xE9ECEE,pad:0x24457E,band:0x040A18,goal_high:12000,behind_high:8000,seats:0,people:0,cams:new List<Station>(),north:-37820,east:144983,faces:0,hooks:new List<P3>(),play:FOOTBALL,winter:none,women:false,white_ball:false};}
