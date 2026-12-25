@@ -29,7 +29,7 @@ if (let p = pair_read(text)) { p.a.at(b, ms);  p.b.at(b, ms);  p.ball_at(ms); } 
 
 Use the takes with the photographic people: those and the physics together are more than the compiler takes in one program. `check.sh keep` works them out afresh.
 
-- The front tackle still hits too hard: about 4.6 kN over 10 ms, and 5.4 between a tall and a small player, where men in a rugby shoulder tackle measure 2.9. A layer of flesh and a ball that squashes take some of it.
+- The front tackle still hits too hard: about 4.4 kN between two alike, 5.4 when a tall player tackles a small one and 7.2 the other way about, where men in a rugby shoulder tackle measure 2.9. A layer of flesh and a ball that squashes take some of it.
 - The ball in a tackle has its own weight and stays only as long as her hands can hold it. `tackled_with(kind, a, b, GRASP_LOOSE)` spills it; `tackled_out(kind, a, b)` gets a handball away, from the front or the side. From behind her arms are pinned and she cannot.
   A handball's speed and heading are given, not made by the fist. How hard hands hold a ball is assumed.
 - Who wins the tap in a ruck is given, not fought for.
