@@ -1,6 +1,6 @@
 # The Victorian Heritage Register
 
-**2,431 places and objects**, counted on 25 December 2026. The models touch **41 of its entries**. Ten are drawn whole or nearly, four in part (one building of several, or as first built), and twenty-seven are outlines: their shape and stuff are as published, but no size was found (ten of those twenty-seven are one row, Paterson Street). **What was invented, and why, is in [INVENTED.md](../INVENTED.md)**. David asked on 24 December 2026 for all the buildings on it.
+**2,431 places and objects**, counted on 25 December 2026. The models touch **46 of its entries**. Ten are drawn whole or nearly, five in part (one building of several, or as first built), and thirty-one are outlines: their shape and stuff are as published, but no size was found (ten of those thirty-one are one row, Paterson Street). **What was invented, and why, is in [INVENTED.md](../INVENTED.md)**. David asked on 24 December 2026 for all the buildings on it.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -18,7 +18,7 @@
 
 ### From the types
 
-Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](terraces.cap), [schools.cap](schools.cap), [hotels.cap](hotels.cap), [homesteads.cap](homesteads.cap), [shops.cap](shops.cap), [post_offices.cap](post_offices.cap) or [banks.cap](banks.cap): what is unlike the others, and no more.
+Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](terraces.cap), [schools.cap](schools.cap), [hotels.cap](hotels.cap), [homesteads.cap](homesteads.cap), [shops.cap](shops.cap), [post_offices.cap](post_offices.cap), [banks.cap](banks.cap) or [stations.cap](stations.cap); the town hall has [a file of its own](north_melbourne.cap): what is unlike the others, and no more.
 
 | Done | Register | Checked against | Supposed |
 |---|---|---|---|
@@ -35,7 +35,7 @@ Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](ter
 | Ledcourt Homestead, near Stawell, H0339, **outline** | [places/1123](https://vhd.heritagecouncil.vic.gov.au/places/1123) | Sandstone, one storey, eight rooms on an axis, hipped roof, verandah all round of curved iron on plain posts, french doors in front | Every size, how the rooms lie, all their uses. The pavilions and courtyard of 1875 are left out |
 | Glenample Homestead, near Princetown, H0392, **outline** | [places/962](https://vhd.heritagecouncil.vic.gov.au/places/962) | Local stone, plain Georgian, verandahs on three sides | Every size, plan, roof, windows, rooms |
 | Tyntyndyer Homestead, H2353, the house of 1846 only | [places/2066](https://vhd.heritagecouncil.vic.gov.au/places/2066) | Two rooms of 15 by 12 and 12 by 12 feet, level pine logs between grooved posts, gabled shingle roof, verandah on the east | Heights, doors, windows, furniture; that the rooms lie end to end. The brick skin and all later work are missing |
-| Shop and residence, 175 Stokes Street, Port Melbourne, H1789, **outline** | [places/5559](https://vhd.heritagecouncil.vic.gov.au/places/5559) | Timber, two storeys, front like cut stone and sides of weatherboard, door set back between two shop windows, pilasters, hipped iron roof, brackets, counters and shelves, seven rooms | Every size, how the rooms lie. No shutters; the panes upstairs are too small |
+| Shop and residence, 175 Stokes Street, Port Melbourne, H1789, **outline** | [places/5559](https://vhd.heritagecouncil.vic.gov.au/places/5559) | Timber, two storeys, front like cut stone and sides of weatherboard, door set back between two shop windows, pilasters, hipped iron roof, brackets, counters and shelves, seven rooms | Every size, how the rooms lie. No shutters |
 | Shop and residence, 328-330 King Street, Melbourne, H0465, **outline** | [places/764](https://vhd.heritagecouncil.vic.gov.au/places/764) | Rendered brick, two storeys, plain cornice, four rooms | Every size, the front's openings, the roof. The rooms added in the 1880s are left out |
 | Shop and residence, 13 Brunswick Street, Fitzroy, H0150, **outline** | [places/450](https://vhd.heritagecouncil.vic.gov.au/places/450) | Brick, two storeys, three bays with segmental arches, rusticated pilasters below and Corinthian above, pediments | Every size, plan, roof. Its odd details are drawn regular |
 | Former post office, Omeo, H0650, **outline** | [places/893](https://vhd.heritagecouncil.vic.gov.au/places/893) | One storey, two arches under a gable between domed piers, two arches framing the counter, three bedrooms, lounge, dining room, kitchen, bathroom and hall behind | Every size, brick and slate, where the rooms lie. No lower floor, no letters |
@@ -43,6 +43,11 @@ Each of these is a few lines in [churches.cap](churches.cap), [terraces.cap](ter
 | Former Bank of New South Wales, Kyneton, H0308, **outline** | [places/639](https://vhd.heritagecouncil.vic.gov.au/places/639) | Bluestone, two storeys, dressed corners, hipped slate roof on brackets, porch with a slate roof | Every size, windows, plan. No outbuildings; no counters or strong room, on purpose |
 | Former London Chartered Bank, Wangaratta, H0226, **outline** | [places/1183](https://vhd.heritagecouncil.vic.gov.au/places/1183) | Rendered brick, two storeys, three bays, Doric porch, arched windows below, dentils, low parapet, chimneys on the side walls | Every size, plan. No fence; no counters or strong room, on purpose |
 | Former Bank of Australasia, Chiltern, H0277, **outline** | [places/287](https://vhd.heritagecouncil.vic.gov.au/places/287) | Brick, one storey, three bays of Tuscan pilasters and round-headed openings with keystones, door at one end, parapet with urns as built | Every size, which end the door is, the home. No counters or strong room, on purpose |
+| Former town hall, North Melbourne, H2224, the town hall only, as in 1879 | [places/3016](https://vhd.heritagecouncil.vic.gov.au/places/3016) | Two storeys, bluestone foot, corner tower with clock and five bells, shallow portico, recessed arcade, iron stair; hall 80 by 40 ft, council chamber 40 by 20, committee room 25 by 16, mayor's room 16 by 16, offices 14 by 12, all from the brief of 1874 | The plan, every height, windows, roofs. The Municipal Buildings, the fountain and the work of 1886 are missing |
+| Malmsbury station, H1574, **outline** | [places/677](https://vhd.heritagecouncil.vic.gov.au/places/677) | Basalt, one storey, home of two storeys attached, verandah on timber posts, basalt platform wall | Every size, rooms, roofs. No goods shed |
+| Wycheproof station, H1601, **outline** | [places/1240](https://vhd.heritagecouncil.vic.gov.au/places/1240) | Timber, gabled roof with ornamented ends, verandah on posts with ornamented capitals, lined | Every size, rooms, patterns |
+| Queenscliff station, H1586, **outline** | [places/2692](https://vhd.heritagecouncil.vic.gov.au/places/2692) | Timber, gabled roof, former home, large open waiting place, verandah with its own gabled roof and bargeboards | Every size, rooms, patterns |
+| Gordon station, H1564, **outline** | [places/555](https://vhd.heritagecouncil.vic.gov.au/places/555) | Timber, curved roof, verandahs to the platform and the road, lobby in the middle, larger office | Every size, the curve, other rooms |
 
 ### Drawn, but not on the Register
 
