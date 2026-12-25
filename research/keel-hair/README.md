@@ -6,6 +6,10 @@ throughout. Nobody who cuts, dresses or studies hair has looked at it.
 Hair for Keel's people, a hair at a time: how it is cut and dressed, how each kind of it hangs, and what weather does to it. All Capstan: no C host, shader,
 graphics card, picture or model from outside.
 
+![Straight, loosely curled, tightly coiled and tied back](images/portrait.jpg)
+
+*By `studio` lamps: `programs/portrait.cap`.*
+
 ![Eight types of hair in four kinds of weather](images/weather-1.jpg)
 
 *The same cut, 38 to 44 cm long pulled straight, on the eight types of hair from straight (left) to tightest coils (right). Rows: a room; 40 minutes at 33 degrees and 92 percent
@@ -41,12 +45,12 @@ png_write(here,"hello_hair.png",portrait_of(d,downpour(),head_view(d,330,440,400
 | A style | `find_style("Box braids")`; `style_number(4211)`, one of 12,461; or your own: `cut("Mine",LOOSE,120,300,320,300,260).parted(-30).fringed(CURTAIN)` |
 | Hair | `hair_type(1)` to `hair_type(8)`; then `.coarse()` `.fine_()` `.thickly(130)` `.coloured_as(dye(7))` `.grey(40)` `.worn(600)` |
 | Weather | Keel cloth's: `fine` `breeze` `gale` `downpour` `hard_frost`. Here: `snowfall` `sea_spray` `sticky_heat` `dry_heat` `sea_fog` `drizzle` |
+| Light | `portrait_of` uses the weather's own sun and sky; `portrait_in(d,w,f,studio(330))` lights a portrait with soft lamps |
 | Time | `h.live(w,seconds)` for what weather does to the hair; `d.live(w,hundredths)` for how it moves; `d.moved(ax,ay,az,spin)` for a head that jerks or turns |
 
 ## The styles
 
-![Some of the named styles](images/styles-1.jpg)
-![More of them](images/styles-2.jpg)
+![Some of the named styles](images/styles-2.jpg)
 ![Braids, twists, locs, rows, knots and afros](images/styles-3.jpg)
 ![Shaped curls, and styles of their time](images/styles-4.jpg)
 
@@ -71,7 +75,9 @@ The names are in common use. The cuts are ours, from general knowledge of what e
 | `lib/fibre_light` | Light on one hair: glancing off, going through, and coming back coloured |
 | `lib/draw` | The picture |
 
-A few hundred locks are worked out as rods. Between them grow the hairs: about 20,000 to 35,000 are drawn, each standing for a few, so that they hide what 100,000 would.
+A few hundred locks are worked out as rods. Between them grow the hairs: about 20,000 to 35,000 are drawn at 400 dots across, each standing for a few, so that they hide what 100,000 would.
+
+A picture first finds which piece of which hair is nearest at each small dot, and lights only those. While hair is dressed it is kept off the face, each lock to its own side of the parting; in the wind it is not.
 
 ## What is measured, and what is judged
 
@@ -91,13 +97,14 @@ These were read as abstracts, single pages or extracts, not whole papers.
 - How long a set lasts at each humidity. That it goes faster in damp is published; the times are not.
 - How much film hair holds, how fast it freezes and thaws, how salt stiffens it, below what humidity it charges.
 - How much of the wind reaches a hair inside a lock. It is worked out from the weight and size of a head of hair, not measured.
+- How much hairs in a curl hold one another's curl: a lock is taken to open as though each hair were twice (loose curls) to five times (coils) as stiff.
 - How far tight coils hold one another up; how much air hair keeps between hairs; how hairs gather in wisps.
 - Swelling by a seventh when wet, and White's law for the drag of a cylinder, are general knowledge and were not looked up.
 - All the colours' pigment.
 
 ## Checked
 
-`programs/checks.cap`, 68 checks:
+`programs/checks.cap`, 69 checks:
 
 | What | Result |
 |---|---|
@@ -113,11 +120,10 @@ These were read as abstracts, single pages or extracts, not whole papers.
 | Eight types in eleven weathers | No lock stretched by more than 4%; no joint more than 3 mm inside the head |
 | The same hair in the same wind | The same to the last place |
 
-`programs/sweep.cap` made **all 12,461 styles** on one head, the types of hair taken in turn. No lock ran past its own length. **114 failed**: in waist- and hip-length hair,
-nearly always straightened, up to 2 in 100 joints of the locks press more than 3 mm into the head, against a limit of 1 in 200. The hairs that are drawn are pushed out again, so it does not show, but the fault is
-real and is not mended. One of the 114 is in the sample that `check.sh` takes, so **`check.sh` ends in failure at present**, with the 68 checks passing.
+`programs/sweep.cap` made **all 12,461 styles** on one head, the types of hair taken in turn: **none at fault**. In the first draft 114 were, waist- and hip-length hair pressed into the head; the limits are the same. It
+looks for locks past their own length, more than one joint in 200 over 3 mm inside the head, and styles with almost no hair. It does not look at whether a style looks like its name. `check.sh` makes one in a hundred of them; `check.sh all`, every one.
 
-The native compiler and the C back end give the same 68 results, and the same picture to the byte (`hello_hair`).
+`hello_hair`, one 400 by 500 picture after an hour of rain, takes 10 seconds with the native compiler's code (20 to 21 in this library's first draft, on the same machine) and 4 with the C back end's. The two back ends' pictures of it are the same to the last byte.
 
 None of this says that the pictures look like real hair. That has only been judged by eye, by the session that wrote it.
 
@@ -125,16 +131,18 @@ None of this says that the pictures look like real hair. That has only been judg
 
 - **No comparison with photographs or film of real hair**, in any weather.
 - **Hair does not feel hair.** Locks are kept apart by adding up the room hair takes, not by touching. They can pass through one another, and hair does not tangle, knot or mat.
-- **Loose curls hang too straight.** Types IV and V open under their own weight more than such hair seems to, because each lock is worked out as though its neighbours did not help hold it.
-- **Long hair parted at the side falls over one eye.** Nobody tucks it behind an ear.
-- **Coils in frost** (types VII and VIII) go in odd clumps, and some hang over the face.
+- **Loose curls are held up by a judged figure**, not by hairs that touch.
+- **Nobody tucks hair behind an ear.** With some fringes, a thin veil of long hair still hangs across the face.
+- **Long coils** (types VII and VIII) stand out in odd clumps where a parting pushes them aside.
+- **Brows do not take the hair's colour.** They are painted on the skin in #1219's.
 - **Weather changes the hair, then it is settled anew.** Drying, curling up and frizzing are not yet seen happening. Water does not run down hair, and rain does not know what is sheltered.
 - **Braids, buns and knots are one rope each.** They do not come loose, and weather hardly changes their look. They do not touch one another or the shoulders well.
 - **Beards are not done.** They are left to #1219, and `p.hair.beard=0` must be set, because this library removes #1219's hair and beard together.
-- **Wet hair is too dark and its shine too grey.** Auburn comes out nearly black.
 - **No hats, helmets, scarves or hands.** The head and body do not move, though the hair can be told that they did.
+- **Wind can lay thin strands across the brow**, most visibly in tight coils (type VII in sea spray, above).
+- **Black hair loses its strands** in dull light, and reads as a flat shape.
 - **Coarse near the root.** A lock of 9 joints sags a fifth too much.
-- **Slow.** `hello_hair`, one 400 by 500 picture with an hour of rain, takes 28 seconds with the native compiler's code. The C back end's is several times quicker. Not live.
+- **Far from live speed.** See the times under Checked.
 - The head, eyes and brows are #1219's and #1225's; the jagged edge under the jaw is theirs too.
 - `lib/draw` is the fourth renderer in Keel. There should be one.
 - Nothing is proved in HOL, none of this is in CI, and the repository's full suite was not run.

@@ -15,8 +15,10 @@ export Frame_ framed(P3 eye,P3 target,int wide,int w,int h){P3 d=p_sub(target,ey
 // From so far round, 0 ahead, 1024 their left: the usual view of a head.
 export Frame_ head_view(Hairdo d,int turn_,int wide,int w,int h){int x=d.skull_().middle_x()/16;int y=d.skull_().middle_y()/16-wide*h/w/2+wide*30/100+18;if(wide>560){y=d.skull_().middle_y()/16-wide*h/w/2+165;}if(wide<=420){y=d.skull_().middle_y()/16-wide*h/w*50/1000-6;}return framed(p3(x-1700*m_cos(turn_)/16384,y+60,1700*m_sin(turn_)/16384),p3(x,y,0),wide,w,h);}
 // How far apart hairs are to be grown for a picture, hundredths of a millimetre.
-export int apart_for(Frame_ f,Hairdo d){int dot=1700*16*100/m_max(f.focal,1);int share=m_clamp(d.each_hair().thick*1000/m_max(dot*10*10/16,1),60,1000);int each=d.water().of.many*share/1000;return m_max(m_isqrt(1000000/m_max(each,1)),30);}
-struct Air_grid { int ox;int oy;int oz;int nx;int ny;int nz;List<int> much;List<List<int>> deep;List<P3> way;
+export int apart_for(Frame_ f,Hairdo d){int dot=1700*16*100/m_max(f.focal,1);int share=m_clamp(d.each_hair().thick*1000/m_max(dot*10*10/16,1),60,1000);int each=d.water().of.many*share/1000;return m_max(root_of(1000000/m_max(each,1)),30);}
+struct Air_grid { int ox;int oy;int oz;int nx;int ny;int nz;List<int> much;List<List<int>> deep;List<P3> way;int suns;List<int> fade;                 // fade: e to the minus x, 65536ths, x in 128ths
+    int gone(int hairs){int i=hairs*128/1000;if(i>=1536){return 0;}return self.fade[i];}                                  // what is left of light that has crossed so many thousandths of a hair
+    int passes(int hairs,int on_){int i=hairs*(4096-on_)/32000;if(i>=1536){return 0;}return self.fade[i];}
     int spot(int x,int y,int z){int i=(x-self.ox)/VOX;int j=(y-self.oy)/VOX;int k=(z-self.oz)/VOX;if(i<0||j<0||k<0||i>=self.nx||j>=self.ny||k>=self.nz){return -1;}return (k*self.ny+j)*self.nx+i;}
     // How much hair light goes through to get here, thousandths of a hair crossed: eight corners.
     int reach(List<int> t,int x,int y,int z){int a=(x-self.ox)*16/5-128;int b=(y-self.oy)*16/5-128;int c=(z-self.oz)*16/5-128;int i=a>>8;int j=b>>8;int k=c>>8;if(i<0||j<0||k<0||i+1>=self.nx||j+1>=self.ny||k+1>=self.nz){return 0;}int f=a&255;int g=b&255;int h=c&255;int o=(k*self.ny+j)*self.nx+i;int q=o+self.nx*self.ny;int nx=self.nx;
@@ -31,25 +33,37 @@ struct Air_grid { int ox;int oy;int oz;int nx;int ny;int nz;List<int> much;List<
                 t[o]=m_min(got+own*step_/1024,400000);}}}
         return t;}
 }
+// Each cell shares with its neighbours, a quarter to each side, one way after another: so that the cells themselves are not seen as stripes.
+void eased_(Air_grid g){
+    for(int way=0;way<3;way+=1){int d=1;int n=g.nx;if(way==1){d=g.nx;n=g.ny;}if(way==2){d=g.nx*g.ny;n=g.nz;}int all=g.much.len();
+        for(int o=0;o<all;o+=1){if((o/d)%n!=0){continue;}int was=0;int q=o;for(int i=0;i<n;i+=1){int here=g.much[q];int next=0;if(i+1<n){next=g.much[q+d];}g.much[q]=(was+here*2+next)/4;was=here;q+=d;}}}
+}
 Air_grid grid_of(Strands_ s,Skull k,int each){       // each: the width of all the hairs that one grown hair stands for, micrometres
     int lx=1<<40;int ly=lx;int lz=lx;int hx=-lx;int hy=-lx;int hz=-lx;int n=s.p.len()/3;for(int i=0;i<n;i+=5){int x=s.p[i*3]/16;int y=s.p[i*3+1]/16;int z=s.p[i*3+2]/16;lx=m_min(lx,x);hx=m_max(hx,x);ly=m_min(ly,y);hy=m_max(hy,y);lz=m_min(lz,z);hz=m_max(hz,z);}
     lx=m_min(lx,-1800);hx=m_max(hx,1800);ly=m_max(m_min(ly,k.middle_y()-4200),k.middle_y()-15000);hy=m_max(hy,k.middle_y()+1800);lz=m_min(lz,-3300);hz=m_max(hz,3300);lx=m_max(lx,-12000);hx=m_min(hx,12000);lz=m_max(lz,-12000);hz=m_min(hz,12000);hy=m_min(hy,k.middle_y()+12000);
-    Air_grid g=new Air_grid{ox:lx-VOX*2,oy:ly-VOX*2,oz:lz-VOX*2,nx:(hx-lx)/VOX+4,ny:(hy-ly)/VOX+4,nz:(hz-lz)/VOX+4,much:new List<int>(),deep:new List<List<int>>(),way:new List<P3>()};g.much=new List<int>(g.nx*g.ny*g.nz,0);
-    for(int h=0;h<s.many();h+=1){if(s.kind[h]!=0){continue;}for(int i=s.from[h];i+1<s.from[h+1];i+=1){int o=i*3;int dx=s.p[o+3]-s.p[o];int dy=s.p[o+4]-s.p[o+1];int dz=s.p[o+5]-s.p[o+2];int len=m_isqrt(dx*dx+dy*dy+dz*dz);int c=g.spot((s.p[o]+dx/2)/16,(s.p[o+1]+dy/2)/16,(s.p[o+2]+dz/2)/16);if(c>=0){g.much[c]=g.much[c]+len*each/256;}}}
+    Air_grid g=new Air_grid{ox:lx-VOX*2,oy:ly-VOX*2,oz:lz-VOX*2,nx:(hx-lx)/VOX+4,ny:(hy-ly)/VOX+4,nz:(hz-lz)/VOX+4,much:new List<int>(),deep:new List<List<int>>(),way:new List<P3>(),suns:0,fade:new List<int>()};for(int i=0;i<1536;i+=1){g.fade.push(dies_away(i*512));}g.much=new List<int>(g.nx*g.ny*g.nz,0);
+    for(int h=0;h<s.many();h+=1){if(s.kind[h]!=0){continue;}for(int i=s.from[h];i+1<s.from[h+1];i+=1){int o=i*3;int dx=s.p[o+3]-s.p[o];int dy=s.p[o+4]-s.p[o+1];int dz=s.p[o+5]-s.p[o+2];int len=root_of(dx*dx+dy*dy+dz*dz);int c=g.spot((s.p[o]+dx/2)/16,(s.p[o+1]+dy/2)/16,(s.p[o+2]+dz/2)/16);if(c>=0){g.much[c]=g.much[c]+len*each/256;}}}
     // Area of hair in a cell, over the cell's own face: so many hairs crossed.
     for(int c=0;c<g.much.len();c+=1){if(g.much[c]>0){g.much[c]=g.much[c]*80/100/25;}}
-    for(int e=0;e<g.nz;e+=1){int z=g.oz+e*VOX+VOX/2;for(int j=0;j<g.ny;j+=1){int y=g.oy+j*VOX+VOX/2;for(int i=0;i<g.nx;i+=1){int x=g.ox+i*VOX+VOX/2;if(y>k.middle_y()-3400&&x*x+z*z<16000000&&height_over(k,p3(x,y,z))< -70){int o=(e*g.ny+j)*g.nx+i;g.much[o]=9000;}}}}
+    eased_(g);eased_(g);
+    for(int e=0;e<g.nz;e+=1){int z=g.oz+e*VOX+VOX/2;for(int j=0;j<g.ny;j+=1){int y=g.oy+j*VOX+VOX/2;for(int i=0;i<g.nx;i+=1){int x=g.ox+i*VOX+VOX/2;if(y>k.middle_y()-3400&&x*x+z*z<16000000&&height_over(k,p3(x,y,z))< -10){int o=(e*g.ny+j)*g.nx+i;g.much[o]=g.much[o]+9000*m_min(-10-height_over(k,p3(x,y,z)),110)/110;}}}}
     return g;
 }
-// The light of a kind of weather. 4096ths of a white that is fully lit.
-export struct Lamps { P3 sun;int sr;int sg;int sb;int zr;int zg;int zb;int hr;int hg;int hb;int gr;int gg;int gb; }          // the sun; overhead; the horizon; from the ground
+// Where light comes from. 4096ths of a white that is fully lit. Suns: whatever throws a shadow, each with its way and its colour.
+export struct Lamps { List<P3> sun;List<int> sr;List<int> sg;List<int> sb;int zr;int zg;int zb;int hr;int hg;int hb;int gr;int gg;int gb; }          // the suns; overhead; the horizon; from the ground
+void lamp(Lamps l,int bearing,int height,int r,int g,int b){int c=m_cos(height);l.sun.push(p3(c*m_cos(bearing)/16384,m_sin(height),c*m_sin(bearing)/16384));l.sr.push(r);l.sg.push(g);l.sb.push(b);}
+Lamps no_lamps(int zr,int zg,int zb,int hr,int hg,int hb,int gr,int gg,int gb){return new Lamps{sun:new List<P3>(),sr:new List<int>(),sg:new List<int>(),sb:new List<int>(),zr:zr,zg:zg,zb:zb,hr:hr,hg:hg,hb:hb,gr:gr,gg:gg,gb:gb};}
+// Out of doors: the sun as high and as strong as the weather has it, and the sky.
 export Lamps lamps_of(Weather w){
-    int up=m_sin(w.height);int c=m_cos(w.height);P3 s=p3(c*m_cos(w.bearing)/16384,up,c*m_sin(w.bearing)/16384);int b=w.sun*1500/600;b=m_min(b,2300);int grey=m_clamp(1000-w.sun*2,0,1000);
-    int z=900;int zr=z*(620+grey*38/100)/1000;int zg=z*(800+grey*2/10)/1000;int zb=z*(1180-grey*14/100)/1000;
-    return new Lamps{sun:s,sr:b,sg:b*94/100,sb:b*84/100,zr:zr*(1000+grey*5/10)/1000,zg:zg*(1000+grey*5/10)/1000,zb:zb*(1000+grey*5/10)/1000,hr:1000,hg:1040,hb:1100,gr:340,gg:315,gb:280};
+    int b=m_min(w.sun*2500/600,3700);int grey=m_clamp(1000-w.sun*2,0,1000);int k=1000+grey*4/10;
+    Lamps l=no_lamps((800+grey*42/100)*k/1000,(1000+grey*22/100)*k/1000,(1380-grey*16/100)*k/1000,1300,1360,1450,520,490,440);if(b>0){lamp(l,w.bearing,w.height,b,b*94/100,b*84/100);}return l;
+}
+// Indoors, as for a portrait: a large soft lamp to one side of whoever is looking, made of three small ones; a weaker one across; and one behind for the edge of the hair.
+export Lamps studio(int looking_from){
+    Lamps l=no_lamps(560,570,600,430,440,470,250,240,230);int a=(2048-looking_from)&4095;
+    lamp(l,a+430,470,900,870,810);lamp(l,a+590,330,900,870,810);lamp(l,a+330,300,900,870,810);lamp(l,a-900,200,420,430,460);lamp(l,a+2350,560,1700,1690,1700);return l;
 }
 P3 sky_way(int i){if(i==0){return p3(0,16384,0);}if(i<=5){int a=i*819+300;return p3(m_cos(a)*80/100,9800,m_sin(a)*80/100);}int a=i*2048;return p3(m_cos(a)*70/100,-11600,m_sin(a)*70/100);}
-int passes(int hairs,int on_){int keep=4096-on_;return dies_away(hairs*keep/1000*16);}      // 65536ths
 struct Look_ { int r;int g;int b;int ar;int ag;int ab; }
 struct Folk { List<int> pos;List<int> nor;List<int> rest;List<int> code;List<int> v;List<int> tri;List<int> mat;List<int> rgb; }
 int stir(int a,int b){int h=(a^(b*668265+1274126))&0x3FFFFFFFFFFF;h=((h^(h>>15))*127413)&0x3FFFFFFFFFFF;return h^(h>>13);}
@@ -59,7 +73,7 @@ Folk folk_of(Skull k,Shine brow){
     for(int i=0;i<all;i+=1){if(k.own_hair(i)){continue;}int q=i*18;if(m_max(b.t[q+4],m_max(b.t[q+9],b.t[q+14]))<30000){continue;}corners(k,b,i,t);int g=b.t[q];if(g==0){g=-1-i;}int m=f.tri.len();
         for(int c=0;c<3;c+=1){int e=q+3+c*5;int code=b.t[e+3];int own=g;if(b.t[q+1]==SKIN&&(code&15)>=3){own=7;}int h=stir(stir(stir(stir(b.t[e],b.t[e+1]),b.t[e+2]),own),code)&(size-1);while(slot[h]>=0&&(f.rest[slot[h]*3]!=b.t[e]||f.rest[slot[h]*3+1]!=b.t[e+1]||f.rest[slot[h]*3+2]!=b.t[e+2]||grp[slot[h]]!=own||f.code[slot[h]]!=code)){h=(h+1)&(size-1);}
             if(slot[h]<0){slot[h]=grp.len();grp.push(own);for(int s=0;s<3;s+=1){f.rest.push(b.t[e+s]);f.pos.push(t[c*3+s]);f.nor.push(0);}f.code.push(code);f.v.push(b.t[e+4]);}f.tri.push(slot[h]);}
-        f.mat.push(b.t[q+1]);if(b.t[q+1]==HAIR){f.rgb.push((m_isqrt(brow.bulk[0]*7+500)<<16)|(m_isqrt(brow.bulk[1]*7+400)<<8)|m_isqrt(brow.bulk[2]*7+350));}else{f.rgb.push(b.t[q+2]&0xFFFFFF);}P3 n=p_cross(p3(t[3]-t[0],t[4]-t[1],t[5]-t[2]),p3(t[6]-t[0],t[7]-t[1],t[8]-t[2]));for(int c=0;c<3;c+=1){int o=f.tri[m+c]*3;f.nor[o]=f.nor[o]+n.x;f.nor[o+1]=f.nor[o+1]+n.y;f.nor[o+2]=f.nor[o+2]+n.z;}}
+        f.mat.push(b.t[q+1]);if(b.t[q+1]==HAIR){f.rgb.push((root_of(brow.bulk[0]*7+500)<<16)|(root_of(brow.bulk[1]*7+400)<<8)|root_of(brow.bulk[2]*7+350));}else{f.rgb.push(b.t[q+2]&0xFFFFFF);}P3 n=p_cross(p3(t[3]-t[0],t[4]-t[1],t[5]-t[2]),p3(t[6]-t[0],t[7]-t[1],t[8]-t[2]));for(int c=0;c<3;c+=1){int o=f.tri[m+c]*3;f.nor[o]=f.nor[o]+n.x;f.nor[o+1]=f.nor[o+1]+n.y;f.nor[o+2]=f.nor[o+2]+n.z;}}
     for(int i=0;i<grp.len();i+=1){P3 n=p_unit(p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]));f.nor[i*3]=n.x;f.nor[i*3+1]=n.y;f.nor[i*3+2]=n.z;}return f;
 }
 void cover(Folk f,Frame_ l,List<int> deep,List<int> which){
@@ -71,81 +85,97 @@ void cover(Folk f,Frame_ l,List<int> deep,List<int> which){
         for(int y=r0;y<=r1;y+=1){int py=y*16+8;int px=c0*16+8;int e0=(cx-bx)*(py-by)-(cy-by)*(px-bx);int e1=(ax-cx)*(py-cy)-(ay-cy)*(px-cx);int e2=(bx-ax)*(py-ay)-(by-ay)*(px-ax);int z=za+dzx*(px-ax)/16+dzy*(py-ay)/16;int o=y*w+c0;int i0=(by-cy)*16;int i1=(cy-ay)*16;int i2=(ay-by)*16;
             for(int x=c0;x<=c1;x+=1){if(e0>=0&&e1>=0&&e2>=0&&z>deep[o]&&(!fuzz||stir(x*31+7,y)%100<38)){deep[o]=z;which[o]=t;}e0+=i0;e1+=i1;e2+=i2;z+=dzx;o+=1;}}}
 }
-int shown(int v){int x=m_clamp(v,0,65535);x=x*6000/(4096+x*46/100);x=m_min(x,4096);int s=0;if(x<13){s=x*12920/1000;}else{int r=m_isqrt(x*4096);int q=m_isqrt(r*4096);s=(r*55+q*62)/100-(4096*17/100);s=m_max(s,x*4);}return m_clamp(s*255/4096,0,255);}
+int shown(int v){int x=m_clamp(v,0,65535);x=x*6000/(4096+x*46/100);x=m_min(x,4096);int s=0;if(x<13){s=x*12920/1000;}else{int r=root_of(x*4096);int q=root_of(r*4096);s=(r*55+q*62)/100-(4096*17/100);s=m_max(s,x*3);if(x>300){s=(r*55+q*62)/100-697;}}return m_clamp(s*255/4096,0,255);}
 export Pixmap portrait_of(Hairdo d,Weather air_,Frame_ l){
-    int apart=apart_for(l,d);Strands_ s=d.grown(apart,900);return painted(d,s,air_,l,apart);
+    return portrait_in(d,air_,l,lamps_of(air_));
 }
-export Pixmap painted(Hairdo d,Strands_ s,Weather air_,Frame_ l,int apart){
+// The same, by the light of your own lamps: portrait_in(d,fine(),f,studio(330)), the 330 as given to head_view.
+export Pixmap portrait_in(Hairdo d,Weather air_,Frame_ l,Lamps q){int apart=apart_for(l,d);Strands_ s=d.grown(apart,900);return painted(d,s,air_,l,apart,q);}
+Pixmap painted(Hairdo d,Strands_ s,Weather air_,Frame_ l,int apart,Lamps q){
     int w=l.w*FINE;int hh=l.h*FINE;Skull k=d.skull_();Head_ h=d.water();Fibre fb=d.each_hair();Folk f=folk_of(k,shine(h.of.brown,h.of.red,0));List<int> deep=new List<int>(w*hh,0);List<int> which=new List<int>(w*hh,-1);cover(f,l,deep,which);
     int stands_for=h.of.many*apart*apart/10000*fb.thick/100;                                       // hairs to each one drawn, hundredths, by thickness in thousandths of a mm ( /10 )
-    Air_grid g=grid_of(s,k,m_max(stands_for/10,1));Lamps q=lamps_of(air_);g.way.push(q.sun);g.deep.push(g.swept(q.sun));for(int i=0;i<SKIES;i+=1){P3 v=sky_way(i);g.way.push(v);g.deep.push(g.swept(v));}
+    Air_grid g=grid_of(s,k,m_max(stands_for/10,1));g.suns=q.sun.len();for(int i=0;i<g.suns;i+=1){g.way.push(q.sun[i]);g.deep.push(g.swept(q.sun[i]));}for(int i=0;i<SKIES;i+=1){P3 v=sky_way(i);g.way.push(v);g.deep.push(g.swept(v));}
     // Colours: most hairs, and the grey ones; the sun takes some pigment; wet hair is darker and shinier, rime whitens it.
     int wet=m_min((h.film+h.ice)/m_max(h.dry,1)*1000/350,1000);int fade_=1000-m_min(h.faded/2160000,650);Shine a=shine(h.of.brown*fade_/1000,h.of.red*(1000+fade_)/2000,wet);Shine grey=shine(5,4,wet);Shine lighter=shine(h.of.brown*fade_/1300,h.of.red*fade_/1100,wet);int rime=m_min(h.rimed*1000/m_max(h.dry*90,1),1000)*8/10;
-    List<int> dye_=new List<int>(w*hh,0);Look_ o=new Look_{r:0,g:0,b:0,ar:0,ag:0,ab:0};
-    for(int i=0;i<s.many();i+=1){int from=s.from[i];int to=s.from[i+1];int tint=s.tint[i];Shine c=a;if(tint>=2000){c=grey;tint-=2000;}else if(tint%5==0){c=lighter;}int tone=880+tint*240/1024;
-        int was=0;int wx=0;int wy=0;int wz=0;int wr=0;int wg=0;int wb=0;
-        for(int e=from;e<to;e+=1){int x=s.p[e*3];int y=s.p[e*3+1];int z=s.p[e*3+2];int ux=x/16-l.eye.x;int uy=y/16-l.eye.y;int uz=z/16-l.eye.z;int dd=(ux*l.ahead.x+uy*l.ahead.y+uz*l.ahead.z)/ONE_;if(dd<1600){was=0;continue;}
+    // First which hairs can be seen, dot by dot: the piece of hair that is nearest, and how far along it. Then only those are lit.
+    int np=s.p.len()/3;List<int> dye_=new List<int>(w*hh,0);List<int> lit=new List<int>(np,-1);Look_ o=new Look_{r:0,g:0,b:0,ar:0,ag:0,ab:0};
+    for(int i=0;i<s.many();i+=1){int from=s.from[i];int to=s.from[i+1];bool was=false;int wx=0;int wy=0;int wz=0;int thin=from+(to-from)*78/100;if(s.kind[i]==1){thin=to;}
+        for(int e=from;e<to;e+=1){int ux=s.p[e*3]/16-l.eye.x;int uy=s.p[e*3+1]/16-l.eye.y;int uz=s.p[e*3+2]/16-l.eye.z;int dd=(ux*l.ahead.x+uy*l.ahead.y+uz*l.ahead.z)/ONE_;if(dd<1600){was=false;continue;}
             int px=w*8+(ux*l.right.x+uy*l.right.y+uz*l.right.z)/65536*l.focal/dd;int py=hh*8-(ux*l.up.x+uy*l.up.y+uz*l.up.z)/65536*l.focal/dd;int pz=FAR_/dd;
-            int n1=m_min(e+1,to-1);int n0=m_max(e-1,from);
-            if(s.kind[i]==1){o.r=170;o.g=130;o.b=120;int un=g.reach(g.deep[1],x/16,y/16,z/16);int lit=900+passes(un,2500)/14;o.r=o.r*lit/1000;o.g=o.g*lit/1000;o.b=o.b*lit/1000;}
-            else{int tx=s.p[n1*3]-s.p[n0*3];int ty=s.p[n1*3+1]-s.p[n0*3+1];int tz=s.p[n1*3+2]-s.p[n0*3+2];int tl=m_max(m_isqrt(tx*tx+ty*ty+tz*tz),1);tx=tx*16384/tl;ty=ty*16384/tl;tz=tz*16384/tl;lit_hair(o,g,q,c,tx,ty,tz,x/16,y/16,z/16,-ux,-uy,-uz,(e-from)%3==0,wet);o.r=o.r*tone/1000;o.g=o.g*tone/1000;o.b=o.b*tone/1000;
-                if(rime>0){int part=rime*(300+(tint*7+e*131)%700)/1000;int white=(q.zr+q.hr)/2;o.r+=(white-o.r)*part/1000;o.g+=(white*102/100-o.g)*part/1000;o.b+=(white*106/100-o.b)*part/1000;}}
-            if(was==1){stroke(deep,which,dye_,w,hh,wx,wy,wz,wr,wg,wb,px,py,pz,o.r,o.g,o.b);}
-            was=1;wx=px;wy=py;wz=pz;wr=o.r;wg=o.g;wb=o.b;}}
+            if(was){int left=1024;if(e>thin){left=1024*(to-e)/m_max(to-thin,1);}stroke(deep,which,dye_,w,hh,wx,wy,wz,px,py,pz,e-1,left);}was=true;wx=px;wy=py;wz=pz;}}
+    for(int i=0;i<w*hh;i+=1){if(which[i]==-2){int e=dye_[i]>>10;lit[e]=0;lit[e+1]=0;}}
+    for(int i=0;i<s.many();i+=1){int from=s.from[i];int to=s.from[i+1];int tint=s.tint[i];bool grey_=tint>=2000;if(grey_){tint-=2000;}int tone=880+tint*240/1024;bool afresh=true;int since=0;
+        for(int e=from;e<to;e+=1){if(lit[e]!=0){afresh=true;continue;}int x=s.p[e*3];int y=s.p[e*3+1];int z=s.p[e*3+2];int n1=m_min(e+1,to-1);int n0=m_max(e-1,from);
+            if(s.kind[i]==1){int un=g.reach(g.deep[g.suns],x/16,y/16,z/16);int m=900+g.passes(un,2500)/14;o.r=170*m/1000;o.g=130*m/1000;o.b=120*m/1000;}
+            else{int tx=s.p[n1*3]-s.p[n0*3];int ty=s.p[n1*3+1]-s.p[n0*3+1];int tz=s.p[n1*3+2]-s.p[n0*3+2];int tl=m_max(root_of(tx*tx+ty*ty+tz*tz),1);tx=tx*16384/tl;ty=ty*16384/tl;tz=tz*16384/tl;
+                // Hair is oldest at its tip, and palest: hair by hair, sooner or later.
+                Shine c=a;if(grey_){c=grey;}else if((e-from)*1024/m_max(to-from,1)>(tint*677)%1500){c=lighter;}if(since>=3){afresh=true;}if(afresh){since=0;}since+=1;
+                lit_hair(o,g,q,c,tx,ty,tz,x/16,y/16,z/16,l.eye.x-x/16,l.eye.y-y/16,l.eye.z-z/16,afresh,wet);afresh=false;o.r=o.r*tone/1000;o.g=o.g*tone/1000;o.b=o.b*tone/1000;
+                if(rime>0){int open=g.gone(g.reach(g.deep[g.suns],x/16,y/16,z/16)*7/10)/64;int part=rime*(200+(tint*7+e*131)%800)/1000*(60+open*964/1024)/1024;int white=(q.zr+q.hr)*(500+open*600/1024)/1000;o.r+=(white-o.r)*part/1000;o.g+=(white*102/100-o.g)*part/1000;o.b+=(white*106/100-o.b)*part/1000;}}
+            lit[e]=(m_clamp(o.r,0,65535)<<32)|(m_clamp(o.g,0,65535)<<16)|m_clamp(o.b,0,65535);}}
+    for(int i=0;i<w*hh;i+=1){if(which[i]==-2){int e=dye_[i]>>10;int m=dye_[i]&1023;int u=lit[e];int v=lit[e+1];int cr=((u>>32)*(1024-m)+(v>>32)*m)/1024;int cg=(((u>>16)&65535)*(1024-m)+((v>>16)&65535)*m)/1024;int cb=((u&65535)*(1024-m)+(v&65535)*m)/1024;dye_[i]=(cr<<32)|(cg<<16)|cb;}}
     if(h.snow>40||h.film_of()>330){beads(d,s,g,q,deep,which,dye_,l,h);}
     return developed(k,f,g,q,deep,which,dye_,l,air_);
 }
-// One piece of a hair, a small dot wide, its colour going evenly from end to end.
-void stroke(List<int> deep,List<int> which,List<int> dye_,int w,int hh,int x0,int y0,int z0,int r0,int g0,int b0,int x1,int y1,int z1,int r1,int g1,int b1){
-    int n=m_max(m_abs(x1-x0),m_abs(y1-y0))/16+1;if(n>4000){return;}for(int i=0;i<n;i+=1){int x=(x0+(x1-x0)*i/n)>>4;int y=(y0+(y1-y0)*i/n)>>4;if(x<0||y<0||x>=w||y>=hh){continue;}int o=y*w+x;int z=z0+(z1-z0)/n*i;if(z<=deep[o]){continue;}deep[o]=z;which[o]=-2;
-        dye_[o]=(m_clamp(r0+(r1-r0)*i/n,0,65535)<<32)|(m_clamp(g0+(g1-g0)*i/n,0,65535)<<16)|m_clamp(b0+(b1-b0)*i/n,0,65535);}
+// One piece of a hair, a small dot wide: which piece it is and how far along, wherever it is the nearest thing. left: how much of its width is
+// left near the tip, 1024ths; the rest of its dots are let through.
+void stroke(List<int> deep,List<int> which,List<int> dye_,int w,int hh,int x0,int y0,int z0,int x1,int y1,int z1,int piece,int left){
+    if((x0<0&&x1<0)||(y0<0&&y1<0)||(x0>=w*16&&x1>=w*16)||(y0>=hh*16&&y1>=hh*16)){return;}
+    int n=m_max(m_abs(x1-x0),m_abs(y1-y0))/16+1;if(n>4000){return;}int dx=(x1-x0)*4096/n;int dy=(y1-y0)*4096/n;int dz=(z1-z0)/n;int x=x0*4096;int y=y0*4096;int z=z0;
+    for(int i=0;i<n;i+=1){int a=x>>16;int b=y>>16;if(a>=0&&b>=0&&a<w&&b<hh){int o=b*w+a;if(z>deep[o]&&(left>=1024||(stir(piece,i)&1023)<left)){deep[o]=z;which[o]=-2;dye_[o]=(piece<<10)|(i*1023/n);}}x+=dx;y+=dy;z+=dz;}
 }
 void lit_hair(Look_ o,Air_grid g,Lamps q,Shine c,int tx,int ty,int tz,int x,int y,int z,int vx0,int vy0,int vz0,bool afresh,int wet){
-    int vl=m_max(m_isqrt(vx0*vx0+vy0*vy0+vz0*vz0),1);int vx=vx0*16384/vl;int vy=vy0*16384/vl;int vz=vz0*16384/vl;int sr=(tx*vx+ty*vy+tz*vz)/16384;int cr=m_isqrt(m_max(268435456-sr*sr,1));int r=0;int gg=0;int b=0;
-    if(q.sr>0){P3 l=q.sun;int un=g.reach(g.deep[0],x,y,z);int si=(tx*l.x+ty*l.y+tz*l.z)/16384;int ci=m_isqrt(m_max(268435456-si*si,1));int straight=dies_away(un*65536/1000);
+    int vl=m_max(root_of(vx0*vx0+vy0*vy0+vz0*vz0),1);int vx=vx0*16384/vl;int vy=vy0*16384/vl;int vz=vz0*16384/vl;int sr=(tx*vx+ty*vy+tz*vz)/16384;int cr=root_of(m_max(268435456-sr*sr,1));int r=0;int gg=0;int b=0;
+    for(int k=0;k<g.suns;k+=1){P3 l=q.sun[k];int un=g.reach(g.deep[k],x,y,z);if(un>12000){continue;}int si=(tx*l.x+ty*l.y+tz*l.z)/16384;int ci=root_of(m_max(268435456-si*si,1));int straight=g.gone(un);
         if(straight>300){int lv=(l.x*vx+l.y*vy+l.z*vz)/16384;int cp=m_clamp((lv-si*sr/16384)*16384/m_max(ci*cr/16384,400),-16384,16384);int i=(cp+16384)/512;int f=(cp+16384)%512;int j=m_min(i+1,64);int both=si+sr;
             int m1=bell_(both+1700,c.tight*2)*3270/m_max(c.tight,1);int m2=bell_(both-860,2300)*5700/2300;int m3=bell_(both-2600,6500)*5700*88/100/6500;                 // spread along the hair: 65536 * 0.4 / width in radians
             int nr=(c.r[i]*(512-f)+c.r[j]*f)/512;int up=ci*(straight/64)/16384*32/10;
-            for(int ch=0;ch<3;ch+=1){int nt=(c.tt[i*3+ch]*(512-f)+c.tt[j*3+ch]*f)/512;int nu=(c.trt[i*3+ch]*(512-f)+c.trt[j*3+ch]*f)/512;int v=(m1/64*nr+m2/64*nt+m3/64*nu)/1024*up/1024;if(ch==0){r+=v*q.sr/4096;}else if(ch==1){gg+=v*q.sg/4096;}else{b+=v*q.sb/4096;}}}
+            for(int ch=0;ch<3;ch+=1){int nt=(c.tt[i*3+ch]*(512-f)+c.tt[j*3+ch]*f)/512;int nu=(c.trt[i*3+ch]*(512-f)+c.trt[j*3+ch]*f)/512;int v=(m1/64*nr+m2/64*nt+m3/64*nu)/1024*up/1024;if(ch==0){r+=v*q.sr[k]/4096;}else if(ch==1){gg+=v*q.sg[k]/4096;}else{b+=v*q.sb[k]/4096;}}}
         // What comes by way of other hairs, taking their colour as it comes.
-        int d2=ci/4;int part=22000+(65536-straight)*6/10;r+=c.bulk[0]*q.sr/4096*d2/4096*(passes(un,c.on_[0])/64)/1024*(part/64)/1024;gg+=c.bulk[1]*q.sg/4096*d2/4096*(passes(un,c.on_[1])/64)/1024*(part/64)/1024;b+=c.bulk[2]*q.sb/4096*d2/4096*(passes(un,c.on_[2])/64)/1024*(part/64)/1024;}
-    if(afresh){int ar=0;int ag=0;int ab=0;for(int i=0;i<SKIES;i+=1){P3 l=g.way[i+1];int un=g.reach(g.deep[i+1],x,y,z);int si=(tx*l.x+ty*l.y+tz*l.z)/16384;int ci=m_isqrt(m_max(268435456-si*si,1));int kr=q.hr;int kg=q.hg;int kb=q.hb;if(i==0){kr=q.zr;kg=q.zg;kb=q.zb;}if(i>5){kr=q.gr;kg=q.gg;kb=q.gb;}
-            int straight=dies_away(un*65536/1000)/64;int both=si+sr;int gl=bell_(both+1700,5200)/64*(straight)/1024*(46+wet*50/1000)/100;int d2=ci/4;
-            ar+=kr*(c.bulk[0]*d2/4096*(passes(un,c.on_[0])/64)/1024*13/10+gl*14/10)/4096;ag+=kg*(c.bulk[1]*d2/4096*(passes(un,c.on_[1])/64)/1024*13/10+gl*14/10)/4096;ab+=kb*(c.bulk[2]*d2/4096*(passes(un,c.on_[2])/64)/1024*13/10+gl*14/10)/4096;}
+        int d2=ci/4;int part=22000+(65536-straight)*6/10;r+=c.bulk[0]*q.sr[k]/4096*d2/4096*(g.passes(un,c.on_[0])/64)/1024*(part/64)/1024;gg+=c.bulk[1]*q.sg[k]/4096*d2/4096*(g.passes(un,c.on_[1])/64)/1024*(part/64)/1024;b+=c.bulk[2]*q.sb[k]/4096*d2/4096*(g.passes(un,c.on_[2])/64)/1024*(part/64)/1024;}
+    if(afresh){int ar=0;int ag=0;int ab=0;for(int i=0;i<SKIES;i+=1){P3 l=g.way[g.suns+i];int un=g.reach(g.deep[g.suns+i],x,y,z);int si=(tx*l.x+ty*l.y+tz*l.z)/16384;int ci=root_of(m_max(268435456-si*si,1));int kr=q.hr;int kg=q.hg;int kb=q.hb;if(i==0){kr=q.zr;kg=q.zg;kb=q.zb;}if(i>5){kr=q.gr;kg=q.gg;kb=q.gb;}
+            int straight=g.gone(un)/64;int both=si+sr;int gl=bell_(both+1700,5200)/64*(straight)/1024*(72+wet*40/1000)/100;int d2=ci/4;
+            ar+=kr*(c.bulk[0]*d2/4096*(g.passes(un,c.on_[0])/64)/1024*13/10+gl*14/10)/4096;ag+=kg*(c.bulk[1]*d2/4096*(g.passes(un,c.on_[1])/64)/1024*13/10+gl*14/10)/4096;ab+=kb*(c.bulk[2]*d2/4096*(g.passes(un,c.on_[2])/64)/1024*13/10+gl*14/10)/4096;}
         o.ar=ar/3;o.ag=ag/3;o.ab=ab/3;}
-    o.r=(r+o.ar)*34/10;o.g=(gg+o.ag)*34/10;o.b=(b+o.ab)*34/10;
+    o.r=(r+o.ar)*30/10;o.g=(gg+o.ag)*30/10;o.b=(b+o.ab)*30/10;
 }
 // Drops that hang on wet hair, and flakes that lie on it, where the sky can see them.
 void beads(Hairdo d,Strands_ s,Air_grid g,Lamps q,List<int> deep,List<int> which,List<int> dye_,Frame_ l,Head_ h){
     int w=l.w*FINE;int hh=l.h*FINE;bool flakes=h.snow>40;int n=m_min(h.film_of()*7,6000);if(flakes){n=m_min(h.snow*2/3,16000);}for(int i=0;i<n;i+=1){int hair_=dice(7001,i)*s.many()/1024;hair_=m_min(hair_+dice(7003,i)*s.many()/1048576,s.many()-1);int a=s.from[hair_];int m=s.from[hair_+1]-a;int e=a+dice(7007,i)*(m-1)/1024;if(!flakes){e=a+m-1-dice(7007,i)*dice(7009,i)*m/2/1048576;}
-        int x=s.p[e*3]/16;int y=s.p[e*3+1]/16;int z=s.p[e*3+2]/16;int un=g.reach(g.deep[1],x,y,z);if(flakes&&un>1500){continue;}if(un>9000){continue;}int ux=x-l.eye.x;int uy=y-l.eye.y;int uz=z-l.eye.z;int dd=(ux*l.ahead.x+uy*l.ahead.y+uz*l.ahead.z)/ONE_;if(dd<1600){continue;}int px=w/2+(ux*l.right.x+uy*l.right.y+uz*l.right.z)/ONE_*l.focal/dd;int py=hh/2-(ux*l.up.x+uy*l.up.y+uz*l.up.z)/ONE_*l.focal/dd;
+        int x=s.p[e*3]/16;int y=s.p[e*3+1]/16;int z=s.p[e*3+2]/16;int un=g.reach(g.deep[g.suns],x,y,z);if(flakes&&un>1500){continue;}if(un>9000){continue;}int ux=x-l.eye.x;int uy=y-l.eye.y;int uz=z-l.eye.z;int dd=(ux*l.ahead.x+uy*l.ahead.y+uz*l.ahead.z)/ONE_;if(dd<1600){continue;}int px=w/2+(ux*l.right.x+uy*l.right.y+uz*l.right.z)/ONE_*l.focal/dd;int py=hh/2-(ux*l.up.x+uy*l.up.y+uz*l.up.z)/ONE_*l.focal/dd;
         int size=(8+dice(7013,i)*12/1024)*l.focal/dd/2;if(flakes){size=(12+dice(7013,i)*26/1024)*l.focal/dd/2;}size=m_clamp(size,1,14);int pz=FAR_/m_max(dd-20,1);
         for(int b=-size;b<=size;b+=1){for(int c=-size;c<=size;c+=1){int far=b*b+c*c;if((flakes&&far>size*size+(dice(b+40,c+i%900)-400)*size/600)||(!flakes&&far>size*size)){continue;}int xx=px+c;int yy=py+b;if(xx<0||yy<0||xx>=w||yy>=hh){continue;}int o=yy*w+xx;if(pz<=deep[o]){continue;}
             if(flakes){int v=(q.zr+q.hr)*62/100;deep[o]=pz;which[o]=-2;dye_[o]=(m_min(v,65535)<<32)|(m_min(v*102/100,65535)<<16)|m_min(v*106/100,65535);}
-            else{int v=dye_[o];int r=(v>>32)&65535;int gg=(v>>16)&65535;int bl=v&65535;int e2=0;if(b< -size/3&&c< size/3&&far*2<size*size*2){e2=(q.zr+q.sr/2)*7/10;}else if(b>size/3){e2=q.hr*22/100;}r=r*7/10+e2;gg=gg*7/10+e2;bl=bl*7/10+e2;if(which[o]!=-2){continue;}dye_[o]=(m_min(r,65535)<<32)|(m_min(gg,65535)<<16)|m_min(bl,65535);}}}}
+            else{int v=dye_[o];int r=(v>>32)&65535;int gg=(v>>16)&65535;int bl=v&65535;int e2=0;if(b< -size/3&&c< size/3&&far*2<size*size*2){e2=q.zr*12/10;}else if(b>size/3){e2=q.hr*22/100;}r=r*7/10+e2;gg=gg*7/10+e2;bl=bl*7/10+e2;if(which[o]!=-2){continue;}dye_[o]=(m_min(r,65535)<<32)|(m_min(gg,65535)<<16)|m_min(bl,65535);}}}}
 }
 Pixmap developed(Skull k,Folk f,Air_grid g,Lamps q,List<int> deep,List<int> which,List<int> dye_,Frame_ l,Weather air_){
     int w=l.w*FINE;Pixmap pm=new_pixmap(l.w,l.h);List<int> tone=new List<int>();for(int i=0;i<16384;i+=1){tone.push(shown(i));}Tone skin=tone_of(k.person().face.skin);Painted p=nothing_painted();
     int fog=0;if(air_.damp>=99&&air_.rain==0){fog=230;}
     for(int y=0;y<l.h;y+=1){int up=y*1000/l.h;int br=q.zr*(1000-up)/1000*52/100+q.hr*up/1000*52/100;int bg=q.zg*(1000-up)/1000*52/100+q.hg*up/1000*52/100;int bb=q.zb*(1000-up)/1000*52/100+q.hb*up/1000*52/100;
         for(int x=0;x<l.w;x+=1){int r=0;int gg=0;int b=0;int body=0;int at_=-1;for(int e=0;e<9;e+=1){int o=(y*3+e/3)*w+x*3+e%3;int t=which[o];if(t==-2){int v=dye_[o];r+=tone[m_min((v>>32)&65535,16383)];gg+=tone[m_min((v>>16)&65535,16383)];b+=tone[m_min(v&65535,16383)];}else if(t>=0){body+=1;if(at_<0||e==4){at_=o;}}else{r+=tone[m_min(br,16383)];gg+=tone[m_min(bg,16383)];b+=tone[m_min(bb,16383)];}}
-            if(body>0){of_body(p,k.person(),f,g,q,l,which[at_],at_%w,at_/w,deep[at_],skin);r+=tone[m_clamp(p.r,0,16383)]*body;gg+=tone[m_clamp(p.g,0,16383)]*body;b+=tone[m_clamp(p.b,0,16383)]*body;}
+            if(body>0&&near_eyes(f,which[at_])){for(int e=0;e<9;e+=1){int o=(y*3+e/3)*w+x*3+e%3;int t=which[o];if(t<0){continue;}of_body(p,k.person(),f,g,q,l,t,o%w,o/w,deep[o],skin,1);r+=tone[m_clamp(p.r,0,16383)];gg+=tone[m_clamp(p.g,0,16383)];b+=tone[m_clamp(p.b,0,16383)];}}
+            else if(body>0){of_body(p,k.person(),f,g,q,l,which[at_],at_%w,at_/w,deep[at_],skin,FINE);r+=tone[m_clamp(p.r,0,16383)]*body;gg+=tone[m_clamp(p.g,0,16383)]*body;b+=tone[m_clamp(p.b,0,16383)]*body;}
             r=r/9;gg=gg/9;b=b/9;if(fog>0){r+=(202-r)*fog/1000;gg+=(205-gg)*fog/1000;b+=(208-b)*fog/1000;}pm.px[y*l.w+x]=(255<<24)|(r<<16)|(gg<<8)|b;}}
     if(air_.rain>0){falling_(pm,air_,l);}return pm;
 }
+// Brows, lids and lashes are finer than a picture's dots, so there each small dot is worked out by itself.
+bool near_eyes(Folk f,int t){int a=f.tri[t*3];int y=f.rest[a*3+1];return (f.code[a]&4095)==514&&y>64200&&y<68600&&f.rest[a*3]<-1200;}
 // Skin and cloth: the sun and the sky as much of them as the hair and the head let by.
-void of_body(Painted p,Person who,Folk f,Air_grid g,Lamps q,Frame_ l,int t,int sx,int sy,int deep_,Tone skin){
+void of_body(Painted p,Person who,Folk f,Air_grid g,Lamps q,Frame_ l,int t,int sx,int sy,int deep_,Tone skin,int dots){
     int w=l.w*FINE;int hh=l.h*FINE;int d=FAR_/m_max(deep_,1);int aa=(sx*2+1-w)*ONE_/2/l.focal;int bb=(hh-1-sy*2)*ONE_/2/l.focal;int rx=l.ahead.x+(l.right.x*aa+l.up.x*bb)/ONE_;int ry=l.ahead.y+(l.right.y*aa+l.up.y*bb)/ONE_;int rz=l.ahead.z+(l.right.z*aa+l.up.z*bb)/ONE_;P3 at_=p3(l.eye.x+rx*d/ONE_,l.eye.y+ry*d/ONE_,l.eye.z+rz*d/ONE_);P3 v=p_unit(p3(-rx/16,-ry/16,-rz/16));
     int a=f.tri[t*3];int b=f.tri[t*3+1];int c=f.tri[t*3+2];P3 A=p3(f.pos[a*3],f.pos[a*3+1],f.pos[a*3+2]);P3 e1=p3(f.pos[b*3]-A.x,f.pos[b*3+1]-A.y,f.pos[b*3+2]-A.z);P3 e2=p3(f.pos[c*3]-A.x,f.pos[c*3+1]-A.y,f.pos[c*3+2]-A.z);P3 h=p_sub(at_,A);int d11=e1.x*e1.x+e1.y*e1.y+e1.z*e1.z;int d12=e1.x*e2.x+e1.y*e2.y+e1.z*e2.z;int d22=e2.x*e2.x+e2.y*e2.y+e2.z*e2.z;int h1=h.x*e1.x+h.y*e1.y+h.z*e1.z;int h2=h.x*e2.x+h.y*e2.y+h.z*e2.z;int det=d11*d22-d12*d12;int wb=0;int wc=0;if(det>0){wb=m_clamp((h1*d22-h2*d12)*16/(det/256+1),0,4096);wc=m_clamp((h2*d11-h1*d12)*16/(det/256+1),0,4096-wb);}int wa=4096-wb-wc;
     P3 n=p_unit(p3((f.nor[a*3]*wa+f.nor[b*3]*wb+f.nor[c*3]*wc)/4096,(f.nor[a*3+1]*wa+f.nor[b*3+1]*wb+f.nor[c*3+1]*wc)/4096,(f.nor[a*3+2]*wa+f.nor[b*3+2]*wb+f.nor[c*3+2]*wc)/4096));if(dot_(n,v)<0){n=p3(-n.x,-n.y,-n.z);}
     int r=0;int gg=0;int bl=0;int open=1024;int gloss=40;bool scalp_=false;int rgb=f.rgb[t];bool flesh_=f.mat[t]==SKIN;if(flesh_){int x4=(f.rest[a*3]*wa+f.rest[b*3]*wb+f.rest[c*3]*wc)/4096;int y4=(f.rest[a*3+1]*wa+f.rest[b*3+1]*wb+f.rest[c*3+1]*wc)/4096;int z4=(f.rest[a*3+2]*wa+f.rest[b*3+2]*wb+f.rest[c*3+2]*wc)/4096;int code=f.code[a];int vv=(f.v[a]*wa+f.v[b]*wb+f.v[c]*wc)/4096;
-        if((code&4095)==514&&code>=4096){vv=0;scalp_=y4/4>edge_of(who,turn_of(-x4,z4))+70;}p.n=p3(0,0,0);paint_skin(p,skin,rgb,x4,y4,z4,code,vv,m_max(d/l.focal,1)+1);r=p.r;gg=p.g;bl=p.b;open=p.open;gloss=p.gloss;n=p_unit(p_add(n,p.n.x,p.n.y,p.n.z));}
-    else{r=((rgb>>16)&255)*((rgb>>16)&255)/16;gg=((rgb>>8)&255)*((rgb>>8)&255)/16;bl=(rgb&255)*(rgb&255)/16;if(f.mat[t]==CLOTH){r=290;gg=330;bl=400;gloss=10;}if(f.mat[t]==HAIR){r=r/5;gg=gg/5;bl=bl/5;}}
-    P3 out_=p_add(at_,n.x*170/16384,n.y*170/16384,n.z*170/16384);int nl=dot_(n,q.sun);int un=g.reach(g.deep[0],out_.x,out_.y,out_.z);int let_=dies_away(un*65536/1000*9/10)/64;int soft=m_max(nl,0);int red_=soft;if(flesh_){red_=(soft*3+m_max(nl+2600,0)*16384/18984)/4;}
-    int lr=q.sr*red_/16384*let_/1024;int lg=q.sg*soft/16384*let_/1024;int lb=q.sb*soft/16384*let_/1024;int sr=0;int sg=0;int sb=0;int all=1;for(int i=0;i<SKIES;i+=1){P3 e=g.way[i+1];int m=dot_(n,e);if(m<=0){continue;}all+=m;int u=dies_away(g.reach(g.deep[i+1],out_.x,out_.y,out_.z)*65536/1000*8/10)/64;int kr=q.hr;int kg=q.hg;int kb=q.hb;if(i==0){kr=q.zr;kg=q.zg;kb=q.zb;}if(i>5){kr=q.gr;kg=q.gg;kb=q.gb;}sr+=kr*m/1024*(u+40)/1024;sg+=kg*m/1024*(u+40)/1024;sb+=kb*m/1024*(u+40)/1024;}
-    lr+=sr*1024/all*12/10;lg+=sg*1024/all*12/10;lb+=sb*1024/all*12/10;P3 hf=p_unit(p3(q.sun.x+v.x,q.sun.y+v.y,q.sun.z+v.z));int s=m_max(dot_(n,hf),0);for(int i=0;i<4;i+=1){s=s*s/16384;}int e3=s*gloss/1000*let_/1024*2;
-    if(flesh_&&(f.code[a]&4095)==514&&f.code[a]>=4096&&scalp_){r=r*62/100;gg=gg*55/100;bl=bl*52/100;}
-    p.r=(r*lr/4096+q.sr*e3/16384*3)*open/1024;p.g=(gg*lg/4096+q.sg*e3/16384*3)*open/1024;p.b=(bl*lb/4096+q.sb*e3/16384*3)*open/1024;
+        if((code&4095)==514&&code>=4096){vv=0;scalp_=y4/4>edge_of(who,turn_of(-x4,z4))+70;}p.n=p3(0,0,0);paint_skin(p,skin,rgb,x4,y4,z4,code,vv,m_max(d*dots*5/2/l.focal,1));r=p.r;gg=p.g;bl=p.b;open=p.open;gloss=p.gloss;n=p_unit(p_add(n,p.n.x,p.n.y,p.n.z));}
+    if(scalp_){r=r*62/100;gg=gg*55/100;bl=bl*52/100;}
+    if(!flesh_){r=((rgb>>16)&255)*((rgb>>16)&255)/16;gg=((rgb>>8)&255)*((rgb>>8)&255)/16;bl=(rgb&255)*(rgb&255)/16;if(!flesh_&&f.mat[t]!=HAIR){r=290;gg=330;bl=400;gloss=10;}if(f.mat[t]==HAIR){r=r/5;gg=gg/5;bl=bl/5;}}
+    P3 out_=p_add(at_,n.x*170/16384,n.y*170/16384,n.z*170/16384);int lr=0;int lg=0;int lb=0;int gr=0;int gg2=0;int gb=0;
+    for(int k=0;k<g.suns;k+=1){P3 e=q.sun[k];int nl=dot_(n,e);int let_=g.gone(g.reach(g.deep[k],out_.x,out_.y,out_.z)*9/10)/64;int soft=m_max(nl,0);int red_=soft;int warm=soft;if(flesh_){red_=(soft*3+m_max(nl+3400,0)*16384/19784)/4;warm=(soft*7+m_max(nl+1700,0)*16384/18084)/8;}      // light goes some way under skin, red the furthest
+        lr+=q.sr[k]*red_/16384*let_/1024;lg+=q.sg[k]*warm/16384*let_/1024;lb+=q.sb[k]*soft/16384*let_/1024;
+        if(nl>0){P3 hf=p_unit(p3(e.x+v.x,e.y+v.y,e.z+v.z));int s1=m_max(dot_(n,hf),0);int s=s1*s1/16384;s=s*s/16384;s=s*s/16384;int broad=s;s=s*s/16384;s=s*s/16384;int e3=(broad*2+s*5)/7*gloss/1000*let_/1024;int edge=16384-m_max(dot_(v,hf),0);edge=edge*edge/16384;e3=e3+e3*edge/3000;gr+=q.sr[k]*e3/16384*2;gg2+=q.sg[k]*e3/16384*2;gb+=q.sb[k]*e3/16384*2;}}
+    int sr=0;int sg=0;int sb=0;int all=1;for(int i=0;i<SKIES;i+=1){P3 e=g.way[g.suns+i];int m=dot_(n,e);if(m<=0){continue;}all+=m;int u=g.gone(g.reach(g.deep[g.suns+i],out_.x,out_.y,out_.z)*8/10)/64;int kr=q.hr;int kg=q.hg;int kb=q.hb;if(i==0){kr=q.zr;kg=q.zg;kb=q.zb;}if(i>5){kr=q.gr;kg=q.gg;kb=q.gb;}sr+=kr*m/1024*(u+40)/1024;sg+=kg*m/1024*(u+40)/1024;sb+=kb*m/1024*(u+40)/1024;}
+    lr+=sr*1024/all*12/10;lg+=sg*1024/all*12/10;lb+=sb*1024/all*12/10;
+    p.r=(r*lr/4096+gr)*open/1024;p.g=(gg*lg/4096+gg2)*open/1024;p.b=(bl*lb/4096+gb)*open/1024;
 }
 // Rain draws lines, snow does not.
 void falling_(Pixmap pm,Weather w,Frame_ l){
