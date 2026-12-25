@@ -1,7 +1,8 @@
 # Actors v1: surface and semantics
 
 **Status:** design, step S1 of the
-[concurrency plan](../proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md). Capstan has no actors yet. This
+[concurrency plan](../proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md). The compiler checks
+actor declarations (step A9); nothing runs actors yet. This
 document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
 Where it goes beyond them, §10 says so. §11 records what David has decided since and what is still open.
 
