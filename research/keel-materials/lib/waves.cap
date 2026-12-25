@@ -22,12 +22,13 @@ export const int ROUGHENED=13421772800;                                         
 export int bolt_rusty(int swing,int rust,bool salt){int s=q_max(swing,0);if(s<=0){return FULL;}int l=q_max(2319804419-4*lg(s),0);int lost=q_mul(q_clamp(q_mul(l-2472381918,60022835),0,534034494),q_div(q_clamp(rust,0,ROUGHENED),ROUGHENED));if(salt){lost=q_max(lost,294906491);}return q_max(up(q_min(l-lost,LN_FULL)),Q_ONE);}
 // THE SEA. Ships of today meet some 100 million waves in 20 to 25 years (https://safety4sea.com/wp-content/uploads/2016/06/Fatigue_Guide_e-Mar18.pdf): so many in a year always at sea. A ship under sail is at sea far less, and meets shorter ones.
 export const int SEA_YEAR=4400000;
-export struct Working { int rust;bool salt;int wood;int bolt;                                       // the share of its life gone in each way, in millionths, for one wave uses very little
+export struct Working { int softer;int rust;bool salt;int wood;int bolt;                                       // the share of its life gone in each way, in millionths, for one wave uses very little
+    int worth(int swing){if(self.softer==Q_ONE||swing<=0){return swing;}return up(lg(swing)+lg(q_clamp(self.softer,Q_ONE/100,q_int(100))));}          // a metal that tires sooner than iron: the swing on iron that would do as much. 1 unless told; see bronze.cap
     // So many waves alike, a count and not a real.
-    void waves(int many,int greatest,int least){if(many<=0){return;}int n=lg(q_int(q_min(many,1000000000)))+MILLION;int a=wood_gives(greatest,least);if(a<FULL){self.wood=q_min(self.wood+q_min(up(n-lg(a)),FULL/4),FULL/4);}int b=bolt_rusty(greatest-least,self.rust,self.salt);if(b<FULL){self.bolt=q_min(self.bolt+q_min(up(n-lg(b)),FULL/4),FULL/4);}}
+    void waves(int many,int greatest,int least){if(many<=0){return;}int n=lg(q_int(q_min(many,1000000000)))+MILLION;int a=wood_gives(greatest,least);if(a<FULL){self.wood=q_min(self.wood+q_min(up(n-lg(a)),FULL/4),FULL/4);}int b=bolt_rusty(self.worth(q_max(greatest,-FULL/2)-q_min(least,FULL/2)),self.rust,self.salt);if(b<FULL){self.bolt=q_min(self.bolt+q_min(up(n-lg(b)),FULL/4),FULL/4);}}
     // So many waves of every size, each way alike: few great and many small, falling away evenly on a logarithm, as rules for ships take them; worst is the one met once in 100 million. In forty steps.
     void sea(int many,int worst){int m=q_min(many,1000000000);int w=q_clamp(worst,0,q_int(1000));if(m<=0||w<=0){return;}int gone=Q_ONE;int n=lg(q_int(m))+MILLION;for(int i=1;i<=40;i+=1){int next=up(-4944763835/40*i);int share=gone-next;gone=next;int top=w/80*(2*i-1);
-        if(share>0){int l=n+lg(share);int a=wood_gives(top,-top);if(a<FULL){self.wood=q_min(self.wood+q_min(up(l-lg(a)),FULL/4),FULL/4);}int b=bolt_rusty(2*top,self.rust,self.salt);if(b<FULL){self.bolt=q_min(self.bolt+q_min(up(l-lg(b)),FULL/4),FULL/4);}}}}
+        if(share>0){int l=n+lg(share);int a=wood_gives(top,-top);if(a<FULL){self.wood=q_min(self.wood+q_min(up(l-lg(a)),FULL/4),FULL/4);}int b=bolt_rusty(self.worth(2*top),self.rust,self.salt);if(b<FULL){self.bolt=q_min(self.bolt+q_min(up(l-lg(b)),FULL/4),FULL/4);}}}}
     int used(){return (self.wood+self.bolt)/1000000;}                          // Miner's rule: shares add up. It fails at 1
 }
-export Working new_working(){return new Working{rust:0,salt:false,wood:0,bolt:0};}
+export Working new_working(){return new Working{softer:Q_ONE,rust:0,salt:false,wood:0,bolt:0};}

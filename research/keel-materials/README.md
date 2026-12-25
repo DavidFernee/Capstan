@@ -944,6 +944,42 @@ So under a leak in the two heavier seas the 32 mm peg outlasts the 20 mm bolt wh
 - **Left out:** how a peg swells and grips when wet; wedges in its ends; its poor hold against being pulled straight out, which is why ships had metal bolts as well; worm; the wood lost to the bigger hole.
 - **Not for deciding whether a real ship is fit for sea.**
 
+## Stage 4za: bolts of copper and bronze (`lib/bronze.cap`)
+
+Give a `Fastened` of stage 4u the strength `HARD_COPPER` or `SILICON_BRONZE` in place of iron's, call `wastes_only(f,COPPER_SEA)` so that it does not rust, and for copper set `w.softer=COPPER_TIRES` on its `Working`. Iron works as before.
+
+**Strength.** An inch rod of [hard-drawn copper](https://www.nationalbronze.com/pdfs/C11000.pdf) gives at 303 MPa and [silicon bronze, half hard](https://www.makeitfrom.com/material-properties/Half-Hard-H02-C65500-Bronze), at 300; the iron bolt here at 310. So new, all three joints bear much the same. The Royal Navy's hardened copper bolts were [100 to 110 on Vickers' scale](https://core.ac.uk/download/131316732.pdf), which is as hard as that rod.
+
+**Tiring.** Copper tires sooner than iron: as if every swing were 1.4 times as great. Bronze tires no sooner, and might do better than that.
+
+**Wasting.** In [17 years of tests](https://www.fpl.fs.usda.gov/documnts/pdf1980/baker80a.pdf) copper and silicon bronze wasted far less in timber than coated steel. The figures could not be read, so the rate here is a ceiling: that of [the open sea](https://live.copper.org/publications/pub_list/pdf/A7032-seawater-corrosion.pdf), 25 thousandths of a millimetre a year, whenever the wood is wet.
+
+**The same jarrah joint and the same waves as in stage 4z,** at sea a third of the year, years until it fails. All bolts 20 mm:
+
+| Worst wave, kN | Dry: iron | copper | bronze | 32 mm peg | Leaking: iron | copper | bronze | 32 mm peg |
+|---|---|---|---|---|---|---|---|---|
+| 4.6 | over 100 | over 100 | over 100 | over 100 | 39 | 43 | 52 | 39 |
+| 6.9 | 41 | 34 | over 100 | over 100 | 22 | 26 | 41 | 31 |
+| 9.1 | 23 | 12 | 41 | 42 | 11 | 11 | 29 | 25 |
+| 11.4 | 14 | 5 | 18 | 18 | 7 | 5 | 16 | 17 |
+
+**If sea water reaches the bolt,** all three metals tire three times sooner at the least (stage 4x), and copper's and bronze's lead shrinks:
+
+| Worst wave, kN | Dry: iron | copper | bronze | Leaking: iron | copper | bronze |
+|---|---|---|---|---|---|---|
+| 4.6 | over 100 | 55 | over 100 | 39 | 33 | 45 |
+| 6.9 | 37 | 12 | 43 | 22 | 12 | 29 |
+| 9.1 | 15 | 4 | 15 | 11 | 4 | 14 |
+| 11.4 | 7 | 2 | 6 | 6 | 2 | 6 |
+
+- **Copper hangs on one figure.** Hard copper is given as bearing 90 MPa swung 100 million times, for sheet, or 117, for rod, from a table that was garbled. The lower is used. By the higher it would be 1.2 and not 1.4, and leaking it would last 47, 34, 18 and 9 years, against 43, 26, 11 and 5.
+- **ASSUMED:** a copper or bronze bolt in a joint tires beside an iron one as bars of the metals do, whatever the number of waves; no test of such a joint was found. Silicon bronze half hard is given the share that was read for spring-hard.
+- **ASSUMED:** sea water makes copper and bronze tire three times sooner, as it does steel. For two other copper alloys a year in the sea cost [up to three times](https://findscholars.unh.edu/display/publication375475).
+- **Iron is flattered in sea water.** That it rusts faster there is not in the table, as in stage 4x.
+- **Left out, and it matters: the wood beside the bolt.** In salt-wet timber, joined metals of different kinds, or zinc fitted to guard them, make lye at the bronze or copper, and that [destroys the wood round it](https://waitematawoodys.com/2018/11/20/what-does-electrochemical-deterioration-in-a-wooden-boat-look-like/). No measured rate was found.
+- **Left out:** copper touching iron, which saves the copper and eats the iron (stage 4t); how copper bolts, driven and riveted over, hold when pulled along their length; brass, which loses its zinc in the sea.
+- **Not for deciding whether a real ship is fit for sea.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.

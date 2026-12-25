@@ -110,6 +110,10 @@ make_ pegs_checks $MORE $PROOF "$N/programs/pegs_checks.cap"
 "$N/build/pegs_checks" || bad=1
 short=$(bytes pegs_checks short); long=$(bytes pegs_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a pegged joint followed for 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ bronze_checks $MORE $PROOF "$N/programs/bronze_checks.cap"
+"$N/build/bronze_checks" || bad=1
+short=$(bytes bronze_checks short); long=$(bytes bronze_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a copper bolt followed for 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
