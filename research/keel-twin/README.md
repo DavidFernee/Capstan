@@ -430,9 +430,15 @@ This is a model of each kind. It is not yet a twin in the full sense, which foll
 
 ![The General Post Office](images/general-post-office.jpg)
 
+![The Old Treasury](images/old-treasury.jpg)
+
+![The State Library](images/state-library.jpg)
+
+![Government House](images/government-house.jpg)
+
 **Something is invented in every one of these pictures.** [INVENTED.md](INVENTED.md) says what, building by building, and why.
 
-**The Victorian Heritage Register** has 2,431 entries. Sixty are touched, thirty-nine of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Nineteen were described one by one: St Patrick's Cathedral, St Paul's Cathedral, Parliament House (its outside only), Flinders Street Station, Melbourne Town Hall and the General Post Office (outlines, seen from outside), the domed reading room of the State Library, the Shrine of Remembrance, the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
+**The Victorian Heritage Register** has 2,431 entries. Sixty-two are touched, forty-one of them as outlines; [victoria/REGISTER.md](victoria/REGISTER.md) counts them. Twenty-two were described one by one: St Patrick's Cathedral, St Paul's Cathedral, Parliament House (its outside only), Flinders Street Station, Melbourne Town Hall, the General Post Office, the Old Treasury and Government House (outlines, seen from outside), the State Library's front (an outline) and its domed reading room, the Shrine of Remembrance, the Royal Exhibition Building, the shot tower at Clifton Hill, the lighthouse at Cape Otway, La Trobe's Cottage, the Scots' Church, the banking chamber of the Commercial Bank of Australia, Maryborough railway station, the Stick Shed at Murtoa, Anderson's Mill at Smeaton, Royal Terrace, and the court house from the Beechworth Justice Precinct. Royal Terrace is an outline: no size of it was found published. Nor was any of the court house, whose shape follows a photograph. Somebody can climb the 340 steps of the one tower and walk round the gallery of the other. [victoria/REGISTER.md](victoria/REGISTER.md) says what is done, how, and what it would take to do the rest.
 
 **The town hall of Port Melbourne** is listed by the National Trust and was not found on the Register, so it is not counted there. It is drawn because its published sizes are good enough to test the civic builder: two offices 18 feet wide, a library 62 feet long and four walls of 18 inches make up its 104 feet of front exactly. That the walls are 18 inches is supposed; the sum is why.
 
@@ -605,6 +611,8 @@ The Hawkei's bonnet also opens (`land_photo ... bonnet`): it lifts from the fron
 
 ![The PC-21 opened up](images/pc-21-open.jpg)
 
+![Getting into the PC-21](images/pc-21-getting-in.jpg)
+
 Eight people of different builds, 158 to 186 cm booted, do each of the five. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; and no hand moving faster than 2.5 m/s past the head. Nobody may walk through anything (`land/touching`): lines along every limb, the trunk and the head, and round the boots and hands, are tested against every surface of the machine and its moving door, twenty times a second. The same test must notice them when the door is kept shut.
 
 Boots and hands were left out of that test at first, and a boot went through the foot of the Hawkei's door. They are in it now. `programs/touching_report.cap` also makes a separate, slower test of the body as it is drawn, every edge of it, ten times a second, and is run by hand. Both leave out soft seats under whoever sits on them, dangling hair, and a hand on what it holds; the second also leaves out the soles, which rest on things. Feet tilt to a slope, such as a ramp or a wing. Fingers do not close.
@@ -654,7 +662,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 83 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Airliners and airports (`programs/civil_checks.cap`, run by `civil_check.sh`) | 160 pass. Every type: published length, span and height within 1 in 100, a wing as deep as her area says, all wheels on the ground and nothing below it. The fleet adds up to the airlines' own totals. Every runway: surveyed ends as far apart as the published length, within 1 in 100, and pointing as numbered, but for Perth's 03/21. Every stand: no two aircraft touch, and each can roll to every runway end without leaving hard ground |
 | Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 455 pass |
-| Great places on the Victorian register: published sizes, rain, and every room walked to (`programs/great_checks.cap`) | 49 pass |
+| Great places on the Victorian register: published sizes, rain, and every room walked to (`programs/great_checks.cap`) | 58 pass |
 | Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed (`programs/road_checks.cap`) | 82 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
 | The Victorian buildings against their published sizes, where there are any, walked and rained on, and 56 churches, terraces, houses, shops, stations and schools nobody built, to try the types (`programs/vic_checks.cap`) | 82 pass: every published size within 180 mm, no leaks, every room reached |
