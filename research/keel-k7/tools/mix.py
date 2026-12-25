@@ -163,7 +163,7 @@ def worked(path):
     """What capstan/victory_wake.cap worked out: the water she breaks, sample by sample, in pascals."""
     y = np.loadtxt(path, comments="#") / 16e6; return np.stack([filt(y[:, c], "high", 40) for c in (0, 1)], 1)
 GAIN = {"gun": .50, "oak": .55, "splash": .55, "oar": .60, "thole": .50, "powder": .62, "mast": .68, "gush": .45, "boil": .55}
-SEND = {"gun": .45, "oak": .10, "splash": .04, "oar": 0., "thole": 0., "powder": .25, "mast": .22, "gush": .03, "boil": .03}
+SEND = {"gun": .70, "oak": .10, "splash": .04, "oar": 0., "thole": 0., "powder": .25, "mast": .22, "gush": .03, "boil": .03}
 ROOM = [room(.26, .93), room(.33, .86)]
 if __name__ == "__main__":
     y = mix([l.split() for l in open(sys.argv[1]) if l.strip()], worked(sys.argv[3]) if len(sys.argv) > 3 else None, pieces(sys.argv[4]) if len(sys.argv) > 4 else None); pcm = (y * 32767 + rng.uniform(-.5, .5, y.shape)).round().clip(-32767, 32767).astype("<i2").tobytes()

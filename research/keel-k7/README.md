@@ -216,7 +216,7 @@ A ship's waves are far too slow to hear. What is heard of a wake is the air in i
 - **Guns** (`lib/physics/blast.cap`): the push of air from each charge, as long as Kinney and Graham's formula says and in Friedlander's shape, then the gas roaring out of the muzzle, and both again off the water. The roll after it is the real cannon's, used as an echo.
 - **Oak and masts** (`lib/physics/ringing.cap`): each splinter rings as a bar of its own length and thickness, set going by a run of cracks, a few great and many small. An oar on its thole is the same.
 - **Splashes, oars, the sea coming in, and what comes up** (`lib/physics/plunge.cap`): the air each shuts in, by its weight and speed, as bubbles.
-- **Against the real thing:** a gun falls 20 dB in 0.34 to 0.44 s, and the Fort McHenry gun in 0.44. From 500 Hz to 8 kHz most guns are duller than that recording, by up to 10 dB; it overloaded at the shot, which brightens it. Splashes and pouring water lie among the recorded ones. Oak lies between two recordings of cracking wood.
+- **Against the real thing:** the three guns measured fall 20 dB in 0.34 to 0.44 s, and the Fort McHenry gun in 0.44. From 500 Hz to 8 kHz most guns are duller than that recording, by up to 10 dB; it overloaded at the shot, which brightens it. Splashes and pouring water lie among the recorded ones. Oak lies between two recordings of cracking wood.
 - **Assumed:** how loud each kind is played against the others, the share of the powder that goes into the blast, the strength of the muzzle's roar, the number of cracks, and how much air a splash takes.
 - **Still from recordings:** the magazine's long roar, the sea under everything, the groans of the hull, the air driven out of her, and the rush of water along her side.
 
