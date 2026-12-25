@@ -545,17 +545,65 @@ argument, not a measurement of any particular belly.
 
 ### Every muscle declared by its bones
 
-Twenty-five a side now, which is every muscle that works a limb: deltoid, pectoralis major, latissimus dorsi, biceps,
-triceps, brachialis, brachioradialis, the forearm flexors and extensors; gluteus maximus and medius, iliopsoas,
-quadriceps, hamstrings, adductors, sartorius, gracilis, tensor fasciae latae, the calf, soleus, tibialis anterior and
-posterior, the peroneals, and the long flexor and extensor of the toes.
+Fifty-three a side, a hundred and six in all. The limb muscles are no longer groups but the muscles the groups are
+made of: the four heads of the quadriceps, the four of the hamstrings, the four adductors, the two heads of the calf,
+and the psoas and iliacus separately, since the psoas pulls on the lower back as well as the hip and the iliacus does
+not. Added with them are the muscles the two arts actually turn on, which the table had none of: the deep six that
+turn the thigh outwards and so make a dancer's turnout, gluteus minimus, the four of the rotator cuff, teres major
+and coracobrachialis, the three that work the shoulder blade, and quadratus lumborum, which hitches the pelvis up on
+its own side and is how a dancer finds degrees the hip itself has not got.
 
-None of them is placed by coordinates. Each is declared as the bones it runs between and where on each — *the back of
-the thigh bone, nine tenths of the way up, at its outer edge* — and `on_bone()` works the point out from where that
-bone actually is. That is what makes this accurate rather than merely plentiful: an attachment cannot be typed
-somewhere its bone is not, and if a bone is ever redrawn every muscle on it follows. A test walks all fifty and checks
-each point lies inside the box of the bone it names, that each muscle runs between two different bones — one that
-began and ended on the same bone could not move it — and that none is shorter than three centimetres or absurdly long.
+### What each muscle does, measured rather than declared
+
+A muscle's action is not a property to be typed beside its name. It follows from where the muscle is fixed and where
+the joint's axis lies, and the same tendon-excursion method that gives a moment arm gives the action too, with its
+sign: move the joint a little, and a muscle that has to pay out length is working against the movement while one that
+is taken up is working for it. `moment_on()` returns that signed arm, `movers()` lists every muscle with leverage for
+one movement strongest first, `what_it_does()` asks the question of a single muscle, and `worked_by()` answers it for
+a whole position, so "what is working in an arabesque" comes off the skeleton and the attachments alone.
+
+This is a check on the attachments as much as a fact about the body, and the test holds it to the anatomy. Nothing in
+it is declared anywhere:
+
+- The deep six all come out turning the thigh out, which is why they were added.
+- Exactly three muscles open the thigh out to the side, and they are the tensor and two of the glutes.
+- Exactly four straighten the knee, within a few millimetres of each other, because all four pull through one tendon
+  over one kneecap.
+- The supraspinatus has more than twice the deltoid's leverage for lifting the arm sideways. That is the textbook
+  fact about why the deltoid cannot start the movement, and the geometry produced it without being told.
+- The calf and soleus point the foot at about 32 mm, against the 35 mm the Achilles tendon is measured at.
+- The three that work the shoulder blade turn no joint, and report that rather than looking idle: this body does not
+  yet move the shoulder blade on the ribs.
+
+Getting there found two faults that no earlier test could see, both of the same kind as the elbow: something true
+under an assumption and false once the assumption changed.
+
+**Every muscle on the right sat on the wrong side of its own bone.** `on_bone` measures across a bone's own box, so
+one number means lateral on the left and medial on the right. The right tensor fasciae latae came out at z -10, all
+but on the midline, where its mirror is -132, and the gracilis was exactly inverted. Both sides were built from the
+one declaration, so the test comparing the muscle table against the atlas agreed with itself perfectly and saw
+nothing. A test now requires each muscle on the right to be the exact mirror of its twin.
+
+**The hip carried the hand.** A leg joint took everything below it on its own side, and a hand hangs below the hip:
+the wrist bones sit at about 832 mm in a body of 1750 and the hip joint at 890. Twenty-seven parts went with the leg,
+every wrist bone and every finger, in the walk as much as in a pose. It surfaced because the forearm extensors end on
+a wrist bone, so opening the hip stretched them and they came out as a muscle with a 135 mm moment arm at the hip,
+which is impossible. The leg band and the arm band are now exclusive.
+
+### What the derived actions are not
+
+A moment arm is leverage, not force. Nothing here knows how thick a muscle is, so the lists rank muscles by how well
+placed they are and not by how hard they can pull. That is why the adductors and pectineus stand above the deep six
+for turning the thigh out: they have as much leverage and far more bulk, but their rotation is incidental while the
+deep six do nothing else. `what_it_does()` gives each muscle's chief action for exactly this reason, so a flexor with
+some turning leverage is not mistaken for a muscle whose work that is.
+
+Each muscle is also a single line, so a muscle with regions that pull differently has only one action here: the front
+of the deltoid carries the arm forward in life and this deltoid does not, and the front fibres of gluteus minimus turn
+the thigh in more than one line through the middle of it can show. The iliopsoas is the case where this was worst
+and was corrected: its insertion was set 13 mm below the hip joint when the lesser trochanter is nearer 40 below, and
+it came out chiefly a rotator. Lowered, it gives 27 mm of hip flexion, inside the published band, and flexion is now
+its chief action.
 
 `organs/muscles.cap` draws the resting muscles from this same table, and the test that compares the two now requires
 them to agree within a millimetre rather than twelve, because they are no longer two drawings of one muscle: they are
@@ -563,9 +611,9 @@ one declaration drawn twice.
 
 **What is still not declared this way.** The face, the neck, the trunk wall and the muscles of the eye are still laid
 out as shapes in `organs/muscles.cap`, because they work the skull, the spine and the ribs rather than the limbs, and
-none of those joints bends here yet. Within the limbs, a group is still one muscle where the body has several: the
-quadriceps is one belly and not four heads, the hamstrings one and not three. Each would attach where the group does,
-so splitting them is more declarations rather than new machinery.
+none of those joints bends here yet. That is the next piece, and it is the one the arabesque wants: the degrees the
+hip has not got are found in the spine, and until the spine bends the library can say where they must come from but
+not what finds them.
 
 ## Positions, and whether a body can take them
 

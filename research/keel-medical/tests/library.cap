@@ -132,7 +132,7 @@ test "the organs lie where they belong" { // where the pieces of each part actua
     // hip bone down past the knee onto the tibia. Both used to stop at the joint, which is why these two bands were
     // narrower: a muscle that does not cross its joint cannot work it.
     assert(inside_(p,"left biceps brachii",1040,1370,100,265));assert(inside_(p,"left cochlea",1595,1630,25,45));
-    assert(inside_(p,"thymus",1370,1410,-20,20));assert(inside_(p,"left quadriceps femoris",405,915,40,160));}
+    assert(inside_(p,"thymus",1370,1410,-20,20));assert(inside_(p,"left rectus femoris",400,1000,60,140));}
 bool inside_(Patient p,string name,int low,int high,int right,int left){
     if(let e=p.part_named(name)){if(named(e.system)==""){return false;}List<int> b=pieces_(e.shape);return b[1]>=low&&b[4]<=high&&b[2]>=right&&b[5]<=left;}
     return false;}
@@ -948,9 +948,9 @@ test "a muscle that crosses a joint shortens when the joint closes, and stays on
     List<Solid> bones=stood(a,bent,false,g);
     int hamstring=-1;int biceps=-1;int quad=-1;
     for(int i=0;i<now.len();i+=1){
-        if(now[i].name=="left hamstrings"){hamstring=i;}
+        if(now[i].name=="left semitendinosus"){hamstring=i;}
         if(now[i].name=="left biceps brachii"){biceps=i;}
-        if(now[i].name=="left quadriceps femoris"){quad=i;}
+        if(now[i].name=="left rectus femoris"){quad=i;}
     }
     assert(hamstring>=0&&biceps>=0&&quad>=0);
     // A bent knee brings the hamstring's two ends together and draws the quadriceps out over the front of it. These
@@ -984,7 +984,7 @@ test "the moment arms, got as they are got in people, come out the size the meas
     assert(at_>=600&&at_<=1100);
     int pt=0;
     for(int d=0;d<=900;d+=150){
-        int r=moment_arm(a,false,g,"left quadriceps femoris",1,d);
+        int r=moment_arm(a,false,g,"left rectus femoris",1,d);
         if(r>pt){pt=r;}
     }
     // The patellar tendon's is reported between 4 and 6 cm at its peak, and near 40 mm on average over the range.
@@ -992,9 +992,9 @@ test "the moment arms, got as they are got in people, come out the size the meas
     assert(pt>=25&&pt<=50);
     // It is the kneecap that makes it so. Routed straight from femur to tibia the same tendon measured 5 mm at half
     // a right angle, where a measured one is near its largest: a muscle with no moment arm cannot work its joint.
-    assert(moment_arm(a,false,g,"left quadriceps femoris",1,450)>=20);
+    assert(moment_arm(a,false,g,"left rectus femoris",1,450)>=20);
     int ham=0;
-    for(int d=0;d<=1200;d+=200){int r=moment_arm(a,false,g,"left hamstrings",1,d);if(r>ham){ham=r;}}
+    for(int d=0;d<=1200;d+=200){int r=moment_arm(a,false,g,"left semitendinosus",1,d);if(r>ham){ham=r;}}
     assert(ham>=25&&ham<=55);                                                  // the knee flexors are reported near 4 cm
 }
 test "the muscles turn the joint, and which one is pulling harder decides it" {
@@ -1017,7 +1017,7 @@ test "every muscle in the table ends on the bones it names, and spans something"
     for(int i=0;i<ps.len();i+=1){
         Pull w=ps[i];
         int n=w.way.len()/3;
-        assert(n>=3&&w.on.len()==n);
+        assert(n>=2&&w.on.len()==n);                                           // some of the short ones are a straight line
         // Each point is worked out from the bone it names, so it must lie inside that bone's own box. This is what
         // the machinery buys: an attachment cannot be typed somewhere the bone is not, and if a bone is ever redrawn
         // the attachment follows it.
@@ -1141,4 +1141,141 @@ test "each ballet position runs out at the joint it is known for" {
     Pose at45=new Pose{left:out_(limbs(0,0,-300,0,0),450,900,0),right:still_()};
     int need=gravity_at(a,at45,false,age,kg,0,1);
     if(let can=can_make(0,false,kg,true)){assert(need<can*2/3);}else{assert(false);}
+}
+test "every muscle on the right is the exact mirror of the one on the left" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);
+    List<Pull> ps=every_pull(a);
+    int pairs=0;
+    for(int i=0;i<ps.len();i+=1){
+        Pull l=ps[i];
+        if(!starts_left(l.name)){continue;}
+        string twin="right "+rest_of(l.name);
+        bool found=false;
+        for(int k=0;k<ps.len();k+=1){
+            if(ps[k].name!=twin){continue;}
+            found=true;pairs+=1;
+            Pull r=ps[k];
+            assert(r.way.len()==l.way.len());
+            // Same height and the same distance front to back, and exactly opposite across the body. This is what the
+            // atlas comparison could not see: both sides were built from one declaration, so they agreed with each
+            // other and with the atlas while the right one sat on the wrong side of its own bone.
+            for(int m=0;m<l.way.len()/3;m+=1){
+                assert(fx_abs(r.way[m*3]-l.way[m*3])<=20);                     // x, within two millimetres
+                assert(fx_abs(r.way[m*3+1]-l.way[m*3+1])<=20);                 // y
+                assert(fx_abs(r.way[m*3+2]+l.way[m*3+2])<=20);                 // z, opposite
+            }
+        }
+        assert(found);
+    }
+    assert(pairs*2==ps.len());
+}
+bool starts_left(string n){
+    if(n.len()<=5){return false;}
+    return n.at(0)=='l'&&n.at(1)=='e'&&n.at(2)=='f'&&n.at(3)=='t'&&n.at(4)==' ';}
+string rest_of(string n){string o="";for(int i=5;i<n.len();i+=1){o+=char_str(n.at(i));}return o;}
+test "a leg joint carries the leg and not the hand that hangs beside it" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    // The wrist hangs below the hip joint, so "below the hip and on that side" is not enough to tell a leg from an
+    // arm. It used to be the whole test, and the hip swung the hand with the thigh: every wrist bone and every finger
+    // went with the leg, in the walk as well as in a pose. Opening the hip is the plainest way to see it, because the
+    // leg goes a long way and the hand should not move at all.
+    Pose op=new Pose{left:out_(limbs(0,0,0,0,0),450,0,0),right:still_()};
+    List<Solid> ss=stood(a,op,false,g);
+    int moved=0;int checked=0;
+    for(int i=0;i<a.many();i+=1){
+        string n=a.parts[i].name;
+        if(!of_the_hand(n)){continue;}
+        checked+=1;
+        List<int> was=span_(a.parts[i].shape);List<int> now=span_(ss[i]);
+        for(int k=0;k<6;k+=1){if(fx_abs(now[k]-was[k])>3){moved=moved+1;break;}}
+    }
+    assert(checked>=20);                                                       // the wrist, the palm and the fingers
+    assert(moved==0);                                                          // and not one of them stirs
+    // The leg itself must still be carried, or the test would pass on a hip that moves nothing at all.
+    int shifted=0;
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name!="left tibia"){continue;}
+        List<int> was=span_(a.parts[i].shape);List<int> now=span_(ss[i]);
+        if(now[2]-was[2]>200){shifted=1;}
+    }
+    assert(shifted==1);
+    // And no muscle of the arm may gain or lose length when only the hip moves. This is how it was found: the
+    // forearm extensors end on a wrist bone, so opening the hip stretched them and they came out as a muscle with a
+    // 135 mm moment arm at the hip, which is impossible.
+    assert(fx_abs(moment_on(a,false,g,"left extensors of the forearm",0,2,100))<2);
+    assert(fx_abs(moment_on(a,false,g,"left flexors of the forearm",0,0,100))<2);
+}
+bool of_the_hand(string n){
+    if(!starts_left(n)){return false;}
+    string r=rest_of(n);
+    return has_word(r,"finger")||has_word(r,"thumb")||r=="scaphoid"||r=="lunate"||r=="triquetrum"||r=="pisiform"
+        ||r=="trapezium"||r=="trapezoid"||r=="capitate"||r=="hamate";
+}
+bool has_word(string h,string n){
+    if(n.len()>h.len()){return false;}
+    for(int i=0;i+n.len()<=h.len();i+=1){
+        bool same=true;
+        for(int k=0;k<n.len();k+=1){if(h.at(i+k)!=n.at(k)){same=false;}}
+        if(same){return true;}
+    }
+    return false;
+}
+test "what each muscle does falls out of where it is fixed, and agrees with the anatomy" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);
+    // Nothing below is declared anywhere. Each is measured by moving the joint a little and seeing which muscles are
+    // taken up and which are paid out, so this is a test of the attachments: if a muscle is put in the wrong place it
+    // comes out doing the wrong thing, and these are the facts that say so.
+
+    // The deep six turn the thigh out. This is why they were added: a dancer's turnout had nothing to produce it.
+    List<string> deep=new List<string>();
+    deep.push("left piriformis");deep.push("left obturator internus");deep.push("left obturator externus");
+    deep.push("left superior gemellus");deep.push("left inferior gemellus");deep.push("left quadratus femoris");
+    for(int i=0;i<deep.len();i+=1){
+        int turn=moment_on(a,false,g,deep[i],0,0,100);
+        assert(turn>8);                                                        // outwards, and with real leverage
+        assert(chief_of(a,g,deep[i])=="turns the thigh out");
+    }
+    // The three that open the thigh out to the side are the three glutes and the tensor, in that company and no other.
+    List<Action> open_=movers(a,false,g,0,2,1,20);
+    assert(open_.len()==3);
+    assert(named_among(open_,"left tensor fasciae latae"));
+    assert(named_among(open_,"left gluteus minimus"));
+    assert(named_among(open_,"left gluteus medius"));
+    // Straightening the knee is the quadriceps and nothing else: four heads, all within a few millimetres of each
+    // other because all four pull through the same tendon over the same kneecap.
+    List<Action> knee=movers(a,false,g,1,1,-1,20);
+    assert(knee.len()==4);
+    assert(knee[0].arm_-knee[3].arm_<6);
+    for(int i=0;i<knee.len();i+=1){assert(knee[i].arm_>=30&&knee[i].arm_<=55);}
+    // The supraspinatus starts the arm lifting sideways and the deltoid cannot: running over the top of the joint it
+    // has leverage there, while the deltoid pulls nearly along the bone. Measured here, not put in by hand.
+    int supra=moment_on(a,false,g,"left supraspinatus",3,2,100);
+    int delt=moment_on(a,false,g,"left deltoid",3,2,100);
+    assert(supra>delt*2&&supra>15);
+    // The calf and the soleus point the foot together, near the 35 mm the Achilles tendon is measured at.
+    for(int i=0;i<3;i+=1){
+        string n="left soleus";
+        if(i==1){n="left gastrocnemius, medial head";}if(i==2){n="left gastrocnemius, lateral head";}
+        int r=moment_on(a,false,g,n,2,1,100);
+        assert(r<-25&&r>-45);                                                  // negative: it points the foot
+    }
+    // The three that work the shoulder blade turn no joint this body moves, and say so rather than looking idle.
+    assert(what_it_does(a,false,g,"left rhomboids",4).len()==0);
+    assert(what_it_does(a,false,g,"left levator scapulae",4).len()==0);
+    assert(what_it_does(a,false,g,"left serratus anterior",4).len()==0);
+    // And a muscle that crosses two joints is found at both: the rectus femoris alone of the four lifts the thigh.
+    assert(what_it_does(a,false,g,"left rectus femoris",20).len()>=2);
+    assert(what_it_does(a,false,g,"left vastus lateralis",20).len()==1);
+}
+string chief_of(Atlas a,GrownUp g,string name){
+    List<Action> all=what_it_does(a,false,g,name,2);
+    int best=0;int bj=-1;int bax=0;
+    for(int i=0;i<all.len();i+=1){if(fx_abs(all[i].arm_)>fx_abs(best)){best=all[i].arm_;bj=all[i].joint;bax=all[i].axis;}}
+    if(bj<0){return "";}
+    int sg=1;if(best<0){sg=-1;}
+    return movement_name(bj,bax,sg);
+}
+bool named_among(List<Action> m,string name){
+    for(int i=0;i<m.len();i+=1){if(m[i].name==name){return true;}}
+    return false;
 }

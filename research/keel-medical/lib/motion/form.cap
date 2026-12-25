@@ -120,3 +120,32 @@ export Verdict can_do(Atlas a,Hold h,bool woman,GrownUp age,int kilos){
 export string joint_name(int j){
     if(j==0){return "hip";}if(j==1){return "knee";}if(j==2){return "ankle";}if(j==3){return "shoulder";}return "elbow";
 }
+
+// Which muscles do the work of a position. Not a list typed beside each one: the position says which joints are away
+// from rest and which way, and the muscles that hold them there are the ones with leverage for that movement, found by
+// measuring. So this answers "what is working in an arabesque" from the skeleton and the attachments alone, and it
+// changes by itself if either does.
+export struct Worker { string move_;string muscle;int arm_; }
+export List<Worker> worked_by(Atlas a,Hold h,bool woman,GrownUp age,int most){
+    List<Worker> out_=new List<Worker>();
+    Limbs l=h.left;
+    for(int n=0;n<8;n+=1){
+        int joint=0;int axis=1;int asked=0;
+        if(n==0){joint=0;axis=1;asked=l.hip;}
+        if(n==1){joint=1;axis=1;asked=l.knee;}
+        if(n==2){joint=2;axis=1;asked=l.ankle;}
+        if(n==3){joint=3;axis=1;asked=l.arm;}
+        if(n==4){joint=4;axis=1;asked=l.elbow;}
+        if(n==5){joint=0;axis=2;asked=l.open_;}
+        if(n==6){joint=0;axis=0;asked=l.turn_;}
+        if(n==7){joint=3;axis=2;asked=l.wing;}
+        if(asked==0){continue;}
+        int toward=1;if(asked<0){toward=-1;}
+        List<Action> m=movers(a,woman,age,joint,axis,toward,6);
+        int take=m.len();if(take>most){take=most;}
+        for(int k=0;k<take;k+=1){
+            out_.push(new Worker{move_:movement_name(joint,axis,toward),muscle:m[k].name,arm_:m[k].arm_});
+        }
+    }
+    return out_;
+}

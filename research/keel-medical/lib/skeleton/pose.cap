@@ -104,7 +104,13 @@ bool moved_by(List<int> b,int i,int tall,int side,int cut){
     int my=(b[1]+b[4])/2;int mz=(b[2]+b[5])/2;
     if(my>cut){return false;}
     if(i>=3){return mz*side>arm_out(tall)*2/3;}
-    return mz*side>0&&fx_abs(mz)>leg_out(tall)/3;
+    // A leg joint carries what is below it and out to its own side, but only what lies in the leg's band across the
+    // body and not in the arm's. A hand hangs below the hip: in a body of 1750 mm the wrist bones sit at about 832 mm
+    // and the hip joint at 890, so a test that asked only "below the hip and on this side" handed the whole hand to
+    // the hip and swung it with the leg. Twenty-seven parts went that way, every wrist bone and every finger, in the
+    // walk as much as anywhere. The band is the same one the arm test uses, so a part now belongs to one or the other
+    // and not to both.
+    return mz*side>0&&fx_abs(mz)>leg_out(tall)/3&&mz*side<=arm_out(tall)*2/3;
 }
 // The body's shapes, bent. The joints are taken from the far end inwards, so that a thigh carries a bent knee with it
 // and nothing has to be worked out twice.
