@@ -35,12 +35,12 @@ By size, the source is 810 KB of Capstan (which includes the shoreline table), 8
 - **Engine additions:** figures with 18 joints, lines that stretch and sag between ship and shore, objects fixed to the ship, a second and wider shadow map, sheltered-water waves, and new façade, timber, concrete, steel, cloth, skin and plumage shading.
 - **Depths:** declared depths from Ports Victoria Notice to Mariners 329(T) of 2026. No figure is shown where the notice gives none.
 - **Beacons:** those flagged 1 in `capstan/channel.cap` stand at published positions. The rest have published numbers and sides; they are set 12 m outside the channel, by Ports Victoria's rule that beacons here stand 10 to 15 m outside it, but how far along it is by eye. They are drawn hollow on the chart. Beacon 23 is from a 2015 Admiralty light-list amendment, beacon 24 from Victorian Notice to Mariners 181 of 2024, and the Point Gellibrand South Cardinal from notice 623(T) of 2025. Not for navigation.
-- **Shoreline:** corrected from Victorian locality boundaries (Geoscape Australia, CC BY 4.0, simplified copy). Victoria Harbour and the river beside it follow the State's 2020 coastline and Vicmap (CC BY 4.0), without Central Pier, which is gone; the other river banks are drawn by hand to agree with published positions. Harbour Esplanade has its tramway on the surveyed line; its trees, traffic and trams, among them an old green one of the City Circle, are by eye. Gem Pier, HMAS Castlemaine, Docklands Stadium and Bolte Bridge use published main dimensions; the other buildings are generic.
+- **Shoreline:** corrected from Victorian locality boundaries (Geoscape Australia, CC BY 4.0, simplified copy). Victoria Harbour and the river beside it follow the State's 2020 coastline and Vicmap (CC BY 4.0), without Central Pier, which is gone. The rest of the river from Bolte Bridge to Newport, the docks, the training walls and Port Melbourne beach were read by eye off aerial pictures, to about 5 m (see The river's shore). Harbour Esplanade has its tramway on the surveyed line; its trees, traffic and trams, among them an old green one of the City Circle, are by eye. Gem Pier, HMAS Castlemaine, Docklands Stadium and Bolte Bridge use published main dimensions; the other buildings are generic.
 - **South Wharf:** *Alma Doepel* lies just below Bolte Bridge, with her gear in eight containers under it. That there are eight, and where, is as reported (Daily Cargo News, 12 March 2026; Tall Ships Victoria gives the berth as 24 South Wharf, the News as 34; the first is used). Their colours, sizes and order are made up, and so are the workshop, hut and fence. `tests/moored.c` checks that nothing under way comes near her.
 - **Along the way:** Bolte Bridge has its red girders and traffic; the Shipping Control Tower of 1966 (40 m, from its Victorian Heritage Register entry), Goods Shed 21, a building site on Collins Wharf, the power line and long shed on the north bank, and Spotswood's old pumping station stand about where they do. Nelson Place is a street of terraces in the style of the 1880s and an old Customs House. All of these follow the look of the places in public photographs, which were looked at and not copied; proportions are by eye, and no sign or name is shown.
 - **Docklands Stadium and Southern Cross:** the stadium lies along Harbour Esplanade on a concourse a storey up, with steps down to the street, as David describes; its roof is about 41 m above the street (published: 38 m above the playing surface). A footbridge runs from its southern square to Southern Cross Station, whose roof covers a block and is 23 m at its highest, as published. How high the concourse is, and the number of mounds in the roof, are by eye.
 - **Not included:** the *Cow Up a Tree* sculpture, because it is an artist's work. An invented sculpture stands on the esplanade.
-- **Container ship:** an invented ship of 262 m leaves Swanson Dock with a tug, passes *Enterprize* below the West Gate Bridge and goes out by the channel (`capstan/traffic.cap`, `capstan/boxship.cap`). `tests/clearance.c` checks that she stays inside the modelled channel and clear of banks, beacons and *Enterprize*. No real ship, line or livery is shown.
+- **Container ship:** an invented ship of 262 m leaves Swanson Dock with a tug, passes *Enterprize* below the West Gate Bridge and goes out by the channel (`capstan/traffic.cap`, `capstan/boxship.cap`). `tests/clearance.c` checks that she stays inside the modelled channel and clear of banks, beacons and *Enterprize*, and `tests/river.c` that everything under way keeps clear of the banks, the training walls and the ships alongside. No real ship, line or livery is shown.
 - **Berth at Gem Pier:** in close by the yacht club's marina, one U-turn to starboard with the tiller hard to port, then bow out, port side to, as David describes.
 - **Crew:** invented figures. No real person is depicted. What they feel follows the voyage: sun, sail, spray, work, dolphins at the bow, the container ship close by, and the berth made (`voyage_feel` in `capstan/voyage.cap`). Their faces show it, and their shoulders a little.
 
@@ -303,7 +303,7 @@ python3 research/keel-k7/tests/test_feelings.py # spirits, faces, and the voyage
 python3 research/keel-k7/tests/test_yachts.py  # every kind of yacht, against its published measurements
 python3 research/keel-k7/tests/test_pulls.py   # each muscle of the face, seen from in front and from the side
 python3 research/keel-k7/tests/test_aloft.py   # one hand for the ship: two of the crew on the ratlines and the topsail yard
-cc -O2 -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o clearance research/keel-k7/tests/clearance.c -lm && ./clearance  # after build_game.sh; tests/moored.c and tests/ladycutler.c the same way
+cc -O2 -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o clearance research/keel-k7/tests/clearance.c -lm && ./clearance  # after build_game.sh; tests/river.c, tests/moored.c and tests/ladycutler.c the same way
 python3 research/keel-k7/tests/test_people.py  # bones, builds and random_person()
 python3 research/keel-k7/tests/test_gpu.py    # drawing from Capstan alone; the picture needs virgl_test_server
 python3 research/keel-k7/tests/web_smoke.py   # needs Playwright and Chromium
@@ -316,7 +316,7 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Check | Result on this source |
 |---|---|
 | Scene packs from the native and C compiler back ends | 88 of 88 byte-identical |
-| Game and voyage traces in the native, C and WebAssembly builds | 643 checkpoints identical |
+| Game and voyage traces in the native, C and WebAssembly builds | 641 checkpoints identical |
 | Physics against closed-form answers (`tests/test_physics.py`) | Rope sag within 4%, line sag within 1%, drift within 5%, turning within 10%; native and C builds identical |
 | People (`tests/test_people.py`) | 64 made from numbers, all different, 1.51 to 1.94 m; arm bones keep their length within 4 mm in twelve tasks; planted feet slip 3 mm at most; two calls of `random_person()` make two people |
 | Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures, heads included: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |
@@ -324,6 +324,7 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Clothes (`tests/test_covered.py`) | No skin in front of the cloth over it, for every guest, on the dance floor |
 | Yachts (`tests/test_yachts.py`) | Nine classes within 2% of their published length and beam and 6% of their draught; the Water Police's catamaran within 1% of her length and 3% of her beam; boats of 56 odd lengths and beams all whole; one tack the mirror of the other. |
 | The shore (`tests/test_shore.py`) | No sea under ground that stands out of it; the sea beyond unchanged |
+| The river (`tests/river.c`) | *Enterprize* passes no nearer than 40 m to a training wall and 22 m to a bank, the container ship 57 m to a wall and 60 m to a ship alongside; the coast does not cross itself |
 | The boats out sailing (`tests/regatta.c`) | Through the whole voyage, at least 67 m from *Enterprize*, 77 m from anyone else under way, 36 m from a beacon and 436 m from each other. |
 | Pulls (`tests/test_pulls.py`) | Each of the thirteen muscles changes over 100 square millimetres of a face, where it should; lifted or grieving, the middle of the brow moves too; brows leave the mouth alone, and the mouth the brows. |
 | Aloft (`tests/test_aloft.py`) | On the ratlines three of hands and feet are fast at every moment. Against the ropes as drawn, bent by whoever is on them, a hand that holds is within 6 mm of its shroud and a boot within 14 mm of its ratline. No leg is longer than it is, one hand at least is on something between rail and yard, and nobody is on the topsail yard while it moves |
@@ -389,7 +390,7 @@ K7 takes longer per frame here because it does much more shading. The saving is 
 5. Device loss was tested by injection on Linux and by real context loss in WebGL.
 6. Sails move by formula, not cloth simulation. Waves do not respond to the hull beyond a drawn wake.
 7. The physics uses assumed values where none are known, among them the height of the ships' centres of gravity. It is for the demonstration, not for stability or mooring calculations.
-8. The people are convincing at deck distance, not close to: hair, eyes and smiles most of all. Plazas and suburbs are still generic, and the river banks are only roughly placed.
+8. The people are convincing at deck distance, not close to: hair, eyes and smiles most of all. Plazas and suburbs are still generic, and behind the river's first rows of buildings the sheds are generic.
 9. In the game only *Enterprize* can be sailed. The handling is plausible, not measured from the ship.
 
 ## Where the scenes come from
@@ -433,6 +434,16 @@ heights, 6 km square about the eye and 3 m to the texel; the sea's shader leaves
 four sides of it. It is drawn again only when the eye has gone some way or the packs have changed. `shore_sheet` (`capstan/bay.cap`) lays earth under
 everything ashore by the coast's own line, so that a gap between a wharf and the land shows earth and not water. The last few metres, down the beach or the
 rocks, are still decided by which of the two is in front. `tests/test_shore.py` checks it.
+
+## The river's shore
+
+`tools/data/river.json` holds the shore from the far end of The Strand to Bolte Bridge and back down the east side to Port Melbourne, piece by piece, each with what it is made of: rock bank, sand or wharf. `tools/make_williamstown.py` puts it into `capstan/coast.cap` and `capstan/river_data.cap`, and `capstan/riverside.cap` builds from that. The same file lists the sheds, tanks, stacks, yards of vehicles, cranes, marinas, trees and ships alongside: where each is, which way it lies and how big it is.
+
+- **Where it comes from:** read by eye off aerial pictures on 25 December 2026, with none copied or kept. The way of reading was first checked against the surveyed shore of Victoria Harbour, and agrees with it to about 5 m. It is not survey data and not for navigation.
+- **What is new with it:** Greenwich Bay, Sandy Point and the spit at the Warmies; the two training walls that run out from them; Stony Creek backwash; the Maribyrnong as far as the bridges; Swanson, Appleton, Victoria and Webb Docks in their real shapes; Moonee Ponds Creek; the beaches between the groynes at Port Melbourne, and the piles of Princes Pier.
+- **What is not known:** heights, colours and what stands inside a fence are by eye. Every vessel, vehicle and container is invented, and no sign or name of a business is shown. Behind the first rows the sheds are generic.
+- **The way down the river:** *Enterprize* and four beacons whose places along the channel were already by eye have moved up to 125 m near the entrance, since the end of the training wall lies where she used to go. Beacons with published positions have not moved.
+- **Library:** `lib/buildings/dockside.cap` has stacks of containers that draw only the faces that show, ship-to-shore cranes, storage tanks and rows of new vehicles; `lib/ships/berthed.cap` a car carrier, a bulk carrier, a container ship and a barge.
 
 ## Yachts
 

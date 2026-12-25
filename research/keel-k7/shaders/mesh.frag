@@ -245,11 +245,11 @@ void main(){
     if(abs(vN.y)<.5&&vP.y<2.6){float g=fbm(q*vec2(1.1,2.3)),run=fbm(vec2(q.x*2.7,q.y*.2));alb*=1.-.5*smoothstep(.50,.72,run);alb=mix(alb,vec3(.026,.032,.018)*(.6+1.1*g),smoothstep(1.10,.60,vP.y+.4*(g-.5)));} // the marks of the tide
     float near=1.-smoothstep(12.,60.,dist);if(near>0.){float pore=n12(q*23.)*.5+n12(q*61.)*.5;alb*=mix(1.,.84+.32*pore,near);
       float ck=abs(fbm(q*.55+3.)-.5);alb*=1.-.35*near*(1.-smoothstep(.0,.006+fwidth(ck),ck))*step(.55,n12(q*.13));
-      bool yard_=vN.y>.7&&vP.y<4.&&-vP.z>1700.&&vP.x<1500.; // hardstanding along the river: asphalt with bay lines, tyre marks, oil and patched slabs
+      bool yard_=vN.y>.7&&vP.y<4.&&-vP.z>1340.&&vP.x<1500.&&(vP.x<-420.||-vP.z>2700.); // hardstanding along the river: asphalt with bay lines, tyre marks, oil and patched slabs
       if(yard_){alb=vec3(.085,.084,.082)*(.70+.62*fbm(q*.35))*(.88+.22*n12(q*31.));}
       if(vN.y>.7&&!yard_){vec2 g=q/vec2(1.2,.6);g.x+=.5*mod(floor(g.y),2.);float jt=max(line(g.x,.006,fwidth(g.x)),line(g.y,.012,fwidth(g.y)));alb*=(.90+.2*h12(floor(g)))*(1.-.45*jt*near);}
       N=bump(N,pore*.0016,near*.8);}
-    if(vN.y>.7&&vP.y<4.&&-vP.z>1700.&&vP.x<1500.){float cs=cos(1.687),sn_=sin(1.687);vec2 g=vec2(vP.x*cs+vP.z*sn_,-vP.x*sn_+vP.z*cs);float fw=length(fwidth(g));
+    if(vN.y>.7&&vP.y<4.&&-vP.z>1340.&&vP.x<1500.&&(vP.x<-420.||-vP.z>2700.)){float cs=cos(1.687),sn_=sin(1.687);vec2 g=vec2(vP.x*cs+vP.z*sn_,-vP.x*sn_+vP.z*cs);float fw=length(fwidth(g));
       vec3 tar=vec3(.080,.079,.077)*(.66+.70*fbm(vP.xz*.05))*(.86+.3*fbm(vP.xz*.6));alb=tar;
       vec2 b=abs(fract(g/vec2(5.6,2.9))-.5)*vec2(5.6,2.9);float ln=max(1.-smoothstep(.05,.05+fw,2.8-b.x),1.-smoothstep(.04,.04+fw,1.45-b.y))*step(.66,h12(floor(g/vec2(44.8,31.9))))*(1.-smoothstep(.10,.9,fw));alb=mix(alb,vec3(.42,.41,.37),ln*.55*step(.3,n12(g*1.9)));
       float ty=smoothstep(.62,.80,fbm(vec2(g.x*.05,g.y*1.4)));alb*=1.-.38*ty;alb*=1.-.6*smoothstep(.72,.80,fbm(vP.xz*.55+9.));float pat=step(.86,h12(floor(g/vec2(7.,4.))));alb*=1.-.22*pat;rough=.86-.25*smoothstep(.66,.8,fbm(vP.xz*.09));}
