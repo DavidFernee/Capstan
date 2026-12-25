@@ -1,0 +1,21 @@
+// A caulked seam that holds one plank against the next: how hard the oakum presses as the planks swell and shrink, and what it takes of a push along the plank.
+//
+//   Seam s=new_seam(q_int(400),qn(72,10),q_int(5),q_int(24),qn(200,1000),qn(20,1000),Q_ONE/2,qn(2,10),Q_ONE/1000);
+//                                                        planks as new_tight of slack.cap has them, 200 mm wide; oakum 20 mm deep, half a metre of it, driven to 0.2 MPa, and it would swell a millimetre if let go
+//   s.day(c.plank_damp);                                 a day, and how damp the planks are, from a Clamped of clamped.cap
+//   s.presses()    s.grips()                             MPa now; and newtons that both edges of the plank take before they slide
+//   s.drive(qn(2,10));                                   caulked again
+//
+// Lengths metres, stresses MPa, forces newtons, moisture per cent. Any argument from -1,000,000 to 1,000,000 is safe; nothing is allocated once made. Needs slack.cap, clamped.cap and what they need.
+//
+// THE PRESSURE IS NOT KNOWN. That caulking stiffens a hull and spares its fastenings is said everywhere (https://wessexresins.co.uk/wp-content/uploads/2018/08/Wooden_boat_restoration_and_repair.pdf , a search extract), but no measurement of how hard it presses, or of how far it springs, was found. So both are given and not built in.
+// WHAT FOLLOWS FROM THEM is slack.cap's: a plank's width shrinks and swells against the oakum, both give slowly, and nothing presses harder than the wood can bear. The oakum is a spring, as far as it would swell when driven to that pressure: ASSUMED; and it gives slowly as wood does, ASSUMED.
+// THE GRIP is the pressure on the oakum's depth, both edges, times the friction of damp or dry timber by damp_slip: ASSUMED for tarred oakum on wood. Oakum fills a third to a half of the seam's depth (https://www.researchgate.net/publication/333122135 , a search extract). The planks on either side are taken to stay still.
+export struct Seam { Tight pad;int area;int damp;                                // the squeeze; both edges' area, a logarithm, m2; how damp the planks are
+    void drive(int pressure){self.pad.tighten(pressure);}
+    void day(int moisture){self.damp=q_clamp(moisture,0,q_int(30));self.pad.passes(1,self.damp,UNDER_COVER);}
+    int presses(){return self.pad.presses();}
+    int grips(){int p=self.pad.presses();if(p<=0){return 0;}return up(q_min(MILLION+lg(p)+self.area+lg(damp_slip(self.damp)),LN_FULL-LN_8));}
+}
+export Seam new_seam(int stiff_across,int crush_across,int shrinks,int moisture,int wide,int deep,int long_,int pressure,int springs){int w=q_clamp(wide,Q_ONE/1000,q_int(1000));int follows=0;if(pressure>0&&springs>0&&stiff_across>0){follows=q_min(up(q_min(lg(springs)+lg(stiff_across)-lg(pressure)-lg(w),LN_FULL)),q_int(1000));}
+    int a=NOWT;if(deep>0&&long_>0){a=LN_2+lg(q_min(deep,q_int(1000)))+lg(q_min(long_,q_int(1000)));}Seam s=new Seam{pad:new_tight(stiff_across,crush_across,shrinks,moisture,follows),area:a,damp:q_clamp(moisture,0,q_int(30))};s.drive(pressure);return s;}

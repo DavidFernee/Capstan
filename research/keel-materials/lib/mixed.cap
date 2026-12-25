@@ -1,0 +1,33 @@
+// Bolts and wooden pegs side by side where one plank crosses one frame: who takes the load, how the waves wear out each, and what is left when one kind has gone.
+//
+//   Mixed m=new_mixed(f,Q_ONE*1,p,Q_ONE*2);                 one bolt, a Fastened of ageing.cap, and two pegs, a Pegged of pegs.cap, of the same crossing
+//   m.loose=qn(1,1000);                                      the bolt a millimetre loose, each way, in its hole. Tight unless told
+//   m.rubs=c.rubs();                                         newtons that the clenched ring's friction takes of every wave before bolt or peg feels it; from clamped.cap. None unless told
+//   m.day(rain,humidity,celsius);m.sea(4400000,q_int(9000)); a day of weather; and waves, the worst of them 9,000 newtons on the crossing
+//   m.bears()                                                what it bears now, newtons: when the worst wave is as great, it fails. m.bolts and m.pegs go to nought when the waves have worn them out
+//
+// Lengths metres, forces newtons, stiffness N/m, numbers of bolts and pegs as reals. Any argument from 0 to 1,000,000 is safe; nothing is allocated once made. Needs row.cap, waves.cap, ageing.cap, pegs.cap and what they need.
+//
+// HOW STIFFLY A PEG HOLDS, where one timber slides on another: 110,000 lb an inch times the timber's specific gravity for a joint of two inch-thick oak pegs, each sheared twice (the Timber Frame Engineering Council's standard, http://dcstructural.com/pdfs/technical/2007_standard_for_design_of_timber_frame_structures.pdf , seen in a search extract):
+// a quarter of that is one peg sheared once. In proportion to its thickness, as for bolts: ASSUMED.
+export int peg_spring(int g_timber,int thick){if(g_timber<=0||thick<=0){return 0;}return q_min(up(lg(q_min(g_timber,qn(15,10)))+lg(thick)+5116502700),FULL/8);}
+// One slip for all, each kind a spring until it bears all that it can, and a loose bolt bearing nothing until its slack is taken up. So much force between the two; on_bolts and on_pegs are what each kind takes in all.
+export struct Mixed { Fastened bolt;Pegged peg;int bolts;int pegs;int loose;int rubs;
+    int stiff_bolt;int stiff_peg;int softer;bool salt;int worn_bolt;int worn_peg;int on_bolts;int on_pegs;     // for one, new; as Working's softer and salt in waves.cap; the life gone from each, in millionths; the last sharing out
+    void day(int rain,int humidity,int celsius){self.bolt.day(rain,humidity,celsius);self.peg.day(rain,humidity,celsius);}
+    int bolts_bear(){if(self.bolts<=0){return 0;}return q_min(up(lg(self.bolts)+lg(self.bolt.bears())),FULL/8);}
+    int pegs_bear(){if(self.pegs<=0){return 0;}return q_min(up(lg(self.pegs)+lg(self.peg.bears())),FULL/8);}
+    int bears(){return self.bolts_bear()+self.pegs_bear();}
+    void share(int force,int bb,int pb,int bk,int pk){int low=0;int high=Q_ONE;for(int i=0;i<30;i+=1){int u=(low+high)/2;int b=0;if(u>self.loose){b=q_min(up(lg(bk)+lg(u-self.loose)),bb);}int p=q_min(up(lg(pk)+lg(u)),pb);self.on_bolts=b;self.on_pegs=p;if(b+p<force){low=u;}else{high=u;}}}
+    int spring(int stiff,int many,int now,int fresh){if(many<=0||now<=0||fresh<=0||stiff<=0){return 0;}return q_min(up(lg(softer_by(stiff,q_div(now,fresh)))+lg(many)),FULL/8);}
+    void share_out(int force){self.share(q_max(q_clamp(force,0,FULL/8)-q_max(self.rubs,0),0),self.bolts_bear(),self.pegs_bear(),self.spring(self.stiff_bolt,self.bolts,self.bolt.bears(),self.bolt.fresh),self.spring(self.stiff_peg,self.pegs,self.peg.bears(),self.peg.fresh));}
+    // So many waves of every size, as Working.sea has them, the worst so many newtons on the crossing.
+    void sea(int many,int worst){int m=q_min(many,1000000000);int w=q_clamp(worst,0,FULL/8);if(m<=0||w<=0){return;}int bb=self.bolts_bear();int pb=self.pegs_bear();int bk=self.spring(self.stiff_bolt,self.bolts,self.bolt.bears(),self.bolt.fresh);int pk=self.spring(self.stiff_peg,self.pegs,self.peg.bears(),self.peg.fresh);
+        int n=lg(q_int(m))+MILLION;for(int i=1;i<=40;i+=1){int push=w/80*(2*i-1)-q_max(self.rubs,0);if(push>0){self.share(push,bb,pb,bk,pk);int l=n+sea_part(i);
+            if(bb>0){int f=q_div(self.on_bolts,bb);self.worn_bolt=worn_by_(self.worn_bolt,l,wood_gives(f,-f));int s=2*f;if(self.softer!=Q_ONE&&s>0){s=up(lg(s)+lg(q_clamp(self.softer,Q_ONE/100,q_int(100))));}self.worn_bolt=worn_by_(self.worn_bolt,l,bolt_rusty(s,self.bolt.rusted(),self.salt));}
+            if(pb>0){int f=q_div(self.on_pegs,pb);self.worn_peg=worn_by_(self.worn_peg,l,peg_gives(f,-f));}}}
+        if(self.worn_bolt>=q_int(1000000)){self.bolts=0;}if(self.worn_peg>=q_int(1000000)){self.pegs=0;}}
+}
+int worn_by_(int so_far,int ln_many,int lives){if(lives>=FULL){return so_far;}return q_min(so_far+q_min(up(ln_many-lg(lives)),FULL/4),FULL/4);}
+export Mixed new_mixed(Fastened f,int bolts,Pegged p,int pegs){int g=f.g_frame;return new Mixed{bolt:f,peg:p,bolts:q_clamp(bolts,0,q_int(1000)),pegs:q_clamp(pegs,0,q_int(1000)),loose:0,rubs:0,stiff_bolt:bolt_spring(up(lg(g)+LN_1120_),f.thick),stiff_peg:peg_spring(p.g_timber,p.thick),softer:Q_ONE,salt:false,worn_bolt:0,worn_peg:0,on_bolts:0,on_pegs:0};}
+const int LN_1120_=1884707876;

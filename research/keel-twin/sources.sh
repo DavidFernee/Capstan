@@ -15,7 +15,8 @@ FLIGHT="$AIRCRAFT"
 VEHICLES="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap"
 # How materials behave, from the materials library: record, sources, the materials, loads, pairs, and what time and damp do.
 M_=research/keel-materials/lib
-STUFFS_="$M_/record.cap $M_/origins.cap $M_/stuffs.cap $M_/timbers.cap $M_/makings.cap $M_/load.cap $M_/pairs.cap $M_/change.cap $M_/force.cap"
+STUFFS_="$M_/record.cap $M_/origins.cap $M_/stuffs.cap $M_/timbers.cap $M_/makings.cap $M_/load.cap $M_/crosswise.cap $M_/pairs.cap $M_/change.cap $M_/force.cap"
+AGES_="$M_/wall.cap $M_/arch.cap $M_/chimney.cap $M_/damp.cap"     # and what the years do to them
 # What stands in the rooms of Beersheba, from the furniture library.
 F_=research/keel-furniture/lib
 FURNITURE_="$F_/carved.cap $F_/wood.cap $F_/maker.cap $F_/seats.cap $F_/tables.cap $F_/storage.cap $F_/levant.cap $F_/stations.cap $F_/wanted.cap $F_/suites.cap"
@@ -23,4 +24,5 @@ FURNITURE_="$F_/carved.cap $F_/wood.cap $F_/maker.cap $F_/seats.cap $F_/tables.c
 # Each program is given only what it uses, because the compiler allows a program so many parts of speech (250,000) and no more.
 PARTS_="$DRAWING $N/lib/science/sun.cap $N/lib/buildings/builder.cap $N/lib/buildings/rooms.cap $N/lib/buildings/kit.cap $N/lib/buildings/round.cap $N/lib/buildings/walk.cap $N/lib/buildings/statics.cap"
 TOWN="$PARTS_ $STUFFS_ $FURNITURE_ $N/history/furnished.cap $N/history/beersheba.cap"
-VICTORIA="$PARTS_ $STUFFS_ $N/lib/buildings/strength.cap $N/victoria/exhibition.cap $N/victoria/shot_tower.cap $N/victoria/lighthouse.cap $N/victoria/cottage.cap $N/victoria/scots.cap $N/victoria/terrace.cap $N/victoria/bank.cap $N/victoria/station.cap $N/victoria/stick_shed.cap $N/victoria/mill.cap $N/lib/buildings/civic.cap $N/lib/buildings/church.cap $N/victoria/churches.cap $N/lib/buildings/row_house.cap $N/victoria/terraces.cap $N/lib/buildings/passage_house.cap $N/lib/buildings/schoolroom.cap $N/victoria/schools.cap $N/victoria/hotels.cap $N/victoria/homesteads.cap $N/victoria/beechworth.cap $N/victoria/port_town_hall.cap"
+VICTORIA="$PARTS_ $STUFFS_ $N/lib/buildings/strength.cap $N/victoria/exhibition.cap $N/victoria/shot_tower.cap $N/victoria/lighthouse.cap $N/victoria/cottage.cap $N/victoria/scots.cap $N/victoria/terrace.cap $N/victoria/bank.cap $N/victoria/station.cap $N/victoria/stick_shed.cap $N/victoria/mill.cap $N/lib/buildings/civic.cap $N/lib/buildings/church.cap $N/victoria/churches.cap $N/lib/buildings/row_house.cap $N/victoria/terraces.cap $N/lib/buildings/passage_house.cap $N/lib/buildings/schoolroom.cap $N/victoria/schools.cap $N/victoria/hotels.cap $N/victoria/homesteads.cap $N/lib/buildings/shop_house.cap $N/victoria/shops.cap $N/victoria/beechworth.cap $N/victoria/port_town_hall.cap"
+OLD="$VICTORIA $AGES_"

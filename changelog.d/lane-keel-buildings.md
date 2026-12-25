@@ -3,7 +3,8 @@
   every strength from `research/keel-materials`. Shown on the town of Beersheba on 31 October 1917, its rooms furnished from
   `research/keel-furniture`, on ten buildings of the Victorian Heritage Register, the court house at Beechworth and the town
   hall of Port Melbourne; and types from which a church of one room, a terrace,
-  a hotel, a homestead or a one-room school is made in a few lines. `INVENTED.md` says what was invented in each, and why. Not a supported contract.
+  a hotel, a homestead, a shop with a home over it or a one-room school is made in a few lines. Experiments on damp, frost, washed-out
+  joints and loaded arches. `INVENTED.md` says what was invented in each, and why. Not a supported contract.
 - `research/keel-twin`: pictures of rooms take about half the time. Rays are aimed at the windows, and the light is cleaned apart
   from the colours of things, without the loss of faint light that made rooms dark and yellow.
 - `research/keel-twin`: a wall with a wide opening beside a narrow one no longer has part of the wide one walled up.

@@ -28,6 +28,8 @@ These differ from what is published, and are not merely guessed.
 - **Cape Otway lighthouse:** the last steps are really a metal ladder; all are stone here, because how many are of metal was not found (A).
 - **Ledcourt and Glenample:** Ledcourt's fanlight has rays; here it is a plain pane over the door (E). What was added in 1875 is missing. Glenample is restored; it is drawn without knowing how (A).
 - **Tyntyndyer:** the first house of 1846 is drawn. Bricks were put round it a few years later, so nobody can see it so today. It must have had a fireplace; none is described, so none is drawn (A).
+- **175 Stokes Street:** its upper windows have one upright bar each; here they have small panes, the only kind the builder makes (E). Its shutters in sections and the prices painted on its glass are missing (E).
+- **13 Brunswick Street:** the details of its front are called distorted. They are drawn regular, because how they are distorted was not found (A).
 
 ## Put right, and what that took
 
@@ -73,8 +75,11 @@ Every size in the "published" column of [victoria/REGISTER.md](victoria/REGISTER
 | Ledcourt | **Every size**; that the eight rooms lie four a side; how many windows (A). What each room is for and holds, because it may be somebody's home (C) | A, C |
 | Glenample | **Every size**, the plan, the roof, windows, every room; which of two published stones it is of | A, B |
 | Tyntyndyer, 1846 | That the two rooms lie end to end; heights, doors, windows, table and bed. The rooms' sizes, 15 by 12 and 12 by 12 feet, are published | A, B |
+| 175 Stokes Street, Port Melbourne | **Every size**; how its seven rooms lie, windows at the side, what is on the shelves (A); what the rooms of the home are for (C) | A, C |
+| 328-330 King Street, Melbourne | **Every size**; three windows and a door in the middle, the shop's windows, the roof (A); the rooms of the home (C) | A, C |
+| 13 Brunswick Street, Fitzroy | **Every size**; that the entrance is in the middle, the roof, the plan, colours, the bottles (A); the rooms of the home (C) | A, C |
 | Beersheba, 1917 | All sizes but those in [SOURCES.md](SOURCES.md); that houses are of eight kinds; which stood where; every house's plan; how rooms were set out; which way the streets run; the ground beyond the town | A, B |
 
 ## In the experiments
 
-Strengths and weights come from [the materials library](../keel-materials), which marks its own assumptions, and each answer prints what it rests on. Invented for the experiments themselves (A): thicknesses of walls, arch rings and beams; the wind's grip on a tower (0.7) and the air's weight; the weight of church roofs.
+Strengths and weights come from [the materials library](../keel-materials), which marks its own assumptions, and each answer prints what it rests on. Invented for the experiments themselves (A): thicknesses of walls, arch rings and beams; the wind's grip on a tower (0.7) and the air's weight; the weight of church roofs. In [the experiments on age](programs/old_age.cap): how hard each wall draws damp and how fast it dries, how much of its joints has washed out, how many frosts, and that sealing a wall leaves it drying a twentieth as fast. Those last are "what if" and are not claims about any building's condition, which nobody here has seen.
