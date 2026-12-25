@@ -60,10 +60,54 @@ bool carries(int k,int j){
     int end=j;if(j==6){end=5;}
     return k<end;
 }
+// The trunk and the head, which the spine carries and the limbs do not. Shares of the whole body's mass in
+// thousandths, Dempster as Winter tabulates him: the head and neck 81, the chest 216, the belly 139. The pelvis is
+// not here because nothing in this body carries it - it is what everything else is carried on.
+// Each is given between two heights on the spine, and its centre of mass is taken at the middle of its own span,
+// which is near enough for a block of trunk and is not Dempster's own figure for it.
+export struct Block { string name;int share;int low;int high; }               // low and high are spine levels 0..3
+export List<Block> blocks(){
+    List<Block> b=new List<Block>();
+    b.push(new Block{name:"belly",share:139,low:0,high:1});
+    b.push(new Block{name:"chest",share:216,low:1,high:2});
+    b.push(new Block{name:"head and neck",share:81,low:2,high:3});
+    return b;
+}
+// Where a point on the spine ends up once the body is posed. Levels: 0 the top of the sacrum, 1 the lowest rib-
+// bearing vertebra, 2 the lowest of the neck, 3 the crown.
+export Spot spine_posed(Atlas a,Pose p,bool woman,GrownUp age,int level){
+    int tall=a.tall;List<int> m=spine_mark(a,level,tall);
+    int x=m[0];int y=m[1];
+    List<int> box=new List<int>();
+    box.push(x-10);box.push(y-10);box.push(-10);box.push(x+10);box.push(y+10);box.push(10);
+    return moved_on(a,p,woman,age,spot(x*10,y*10,0),box,false);
+}
+// Where each level of the spine is, taken from the vertebra itself and not from the midline. It matters: a spine
+// runs down the back of the body, not through its middle, so the trunk's weight hangs in front of it and a body
+// merely standing is already asking something of its back. Placed on the midline the spine carried its load exactly
+// over itself and standing came out as nothing at all, which is wrong by the whole reason those muscles never rest.
+List<int> spine_mark(Atlas a,int level,int tall){
+    string bone="lumbar vertebra 5";
+    if(level==1){bone="thoracic vertebra 12";}
+    if(level==SPINE_PARTS-1){bone="cervical vertebra 7";}
+    if(level>=SPINE_PARTS){bone="cranium";}
+    List<int> m=new List<int>();
+    for(int i=0;i<a.many();i+=1){
+        if(a.parts[i].name!=bone){continue;}
+        List<int> b=span_(a.parts[i].shape);
+        m.push((b[0]+b[3])/2);
+        if(level>=SPINE_PARTS){m.push(b[4]);}else{m.push(back_base(a,level,tall));}
+        return m;
+    }
+    m.push(0);
+    if(level>=SPINE_PARTS){m.push(back_top(a,SPINE_PARTS-1,tall));}else{m.push(back_base(a,level,tall));}
+    return m;
+}
 // The turning force gravity puts on one joint, in thousandths of a newton-metre: for every segment the joint carries,
 // that segment's weight times how far its centre of mass lies to one side of the joint. Gravity pulls straight down, so
 // only the sideways distance counts, which is why a leg held out to the side is hard and the same leg hanging is not.
 export int gravity_at(Atlas a,Pose p,bool woman,GrownUp age,int kilos,int j,int side){
+    if(j>=5){return gravity_back(a,p,woman,age,kilos,j-5);}
     List<Segment> ss=segments();
     Spot at_=joint_posed(a,p,woman,age,j,side);
     int sum=0;
@@ -80,6 +124,47 @@ export int gravity_at(Atlas a,Pose p,bool woman,GrownUp age,int kilos,int j,int 
     }
     return sum;
 }
+// The turning force gravity puts on one region of the spine: everything above it - the blocks of the trunk from that
+// level up, the head and both arms - weighed at how far each centre of mass lies in front of the spine or behind it.
+// Signed, unlike a limb's, and the sign is the useful part: positive is weight in front of the spine, held by the
+// muscles that arch the back, and negative is weight behind it, held by the muscles of the belly. Without the sign a
+// cambre back read as a heavy load on the extensors when it is the opposite - an arch carries the weight over and
+// behind the spine, and from there the belly holds it.
+// Standing upright costs the back almost nothing, a newton-metre or two, because the trunk's weight passes close by
+// the spine and is nearly balanced over it. That is why it can be held all day, and it is the baseline a position is
+// read against. An unsigned sum of the same distances made standing look like thirty newton-metres of work, which
+// was the arithmetic of adding magnitudes that should have cancelled.
+// What is not separated here is leaning: a cambre to the side is held by the muscles that lean the trunk, and this
+// one number, being the moment in the plane a person walks in, does not show it.
+int gravity_back(Atlas a,Pose p,bool woman,GrownUp age,int kilos,int region){
+    Spot at_=spine_posed(a,p,woman,age,region);
+    int sum=0;
+    List<Block> bs=blocks();
+    for(int i=0;i<bs.len();i+=1){
+        Block b=bs[i];
+        if(b.low<region){continue;}                                           // below this level, so not carried by it
+        Spot lo=spine_posed(a,p,woman,age,b.low);Spot hi=spine_posed(a,p,woman,age,b.high);
+        int cx=(lo.x+hi.x)/2;
+        sum+=weigh_(kilos,b.share)*((at_.x-cx)/10)/1000;                      // in front of the spine is positive
+    }
+    // Both arms, which hang from the chest and so are carried by the lower back and the chest but not by the neck.
+    if(region<2){
+        List<Segment> ss=segments();
+        for(int s=0;s<2;s+=1){
+            int side=1;if(s==1){side=-1;}
+            for(int i=0;i<ss.len();i+=1){
+                Segment sg=ss[i];
+                if(sg.from_<3){continue;}                                     // the legs are below, not above
+                Spot up=joint_posed(a,p,woman,age,sg.from_,side);
+                Spot down=joint_posed(a,p,woman,age,sg.to_,side);
+                int cx=up.x+(down.x-up.x)*sg.along/1000;
+                sum+=weigh_(kilos,sg.share)*((at_.x-cx)/10)/1000;
+            }
+        }
+    }
+    return sum;
+}
+int weigh_(int kilos,int share){return kilos*share*981/100;}                  // thousandths of a newton
 // What a healthy adult can make at that joint, in thousandths of a newton-metre, or none where no figure is recorded.
 // The knee is Neto and others (2021), who pooled 411 studies and 13,893 people, and the hip held out to the side is
 // Thorborg and others, who give normative isometric values by manual dynamometer: 1.29 newton-metres for each kilogram
@@ -93,5 +178,11 @@ export int? can_make(int j,bool woman,int kilos,bool out_){
     if(j==1){if(out_){return kilos*2460;}return kilos*1590;}                  // knee: 2.46 and 1.59 N.m for each kilo
     if(j==3){if(woman){return 38000;}return 61000;}                           // shoulder, out to the side
     if(j==4){if(woman){return 27800;}return 51000;}                           // elbow, bending
+    // The trunk, from the review of isokinetic trunk strength: a mean of 208 newton-metres in extension and 176 in
+    // flexion, and in the upright posture other work reports 152 to 453 and 99 to 263 for the two. The spread
+    // between studies is wide, wider than for any limb here, and these are a cohort's means in newton-metres and
+    // are not scaled to this body. One figure stands for the whole trunk, because that is how it is measured: no
+    // study here separates the lower back from the chest, so the neck is given none at all rather than a share.
+    if(j==5||j==6){if(out_){return 208000;}return 176000;}
     return none;
 }

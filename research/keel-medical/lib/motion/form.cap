@@ -89,9 +89,22 @@ export Verdict can_do(Atlas a,Hold h,bool woman,GrownUp age,int kilos){
     Pose p=posed(h.left,h.right,h.back);
     // Only a limb hanging free is weighed. A leg holding the body up carries what is above it, which this does not
     // reckon, so nothing is claimed about it either way.
-    for(int j=0;j<5;j+=1){
+    for(int j=0;j<7;j+=1){
         if(j<3&&h.standing){continue;}
         int need=gravity_at(a,p,woman,age,kilos,j,1);
+        // The spine's load is signed: in front of it the back holds the body up, behind it the belly does. Which way
+        // it falls decides which strength the demand is weighed against, and a position can be easy one way and hard
+        // the other. Standing asks about thirty newton-metres of the back, so the bar is what a position asks beyond
+        // what merely standing does.
+        if(j>=5){
+            bool arching=need>0;int much=fx_abs(need);
+            if(let can=can_make(j,woman,kilos,arching)){
+                string by="the back";if(!arching){by="the belly";}
+                if(much>can){hold=false;notes.push(new Note{joint:by,what:"heavier than the published strength",by:much-can});}
+                else if(much>can/2){notes.push(new Note{joint:by,what:"holding this asks more than half of what it has",by:much});}
+            }
+            continue;
+        }
         // A hip has a published strength for holding the leg out to the side and none for holding it behind, so only
         // a position that is mainly an opening is measured against it.
         bool sideways=j!=0||fx_abs(h.left.open_)>=fx_abs(h.left.hip);

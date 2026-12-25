@@ -755,6 +755,39 @@ A position can also pass one gate and fail the other, which is why they are kept
 forty-five degrees needs about 26 N.m at the hip against the 85 N.m an ordinary man of this weight can make, so it is
 comfortably within strength while ninety degrees is well beyond range.
 
+### What the back is holding up
+
+Until now only limbs were weighed, so the positions that are mostly back - the cambres, the arabesques, the penchee -
+were judged on range alone and had no strength gate at all. The spine now carries weight too: the blocks of the
+trunk, from Dempster as Winter tabulates him (the head and neck 81 thousandths of the body, the chest 216, the belly
+139), with both arms, each weighed at how far its centre of mass lies in front of the spine or behind it.
+
+**The sign is the useful part.** A limb's load is a magnitude; the spine's is not. Positive is weight in front of the
+spine, held by the muscles that arch the back; negative is weight behind it, held by the muscles of the belly. A
+cambre back is the case that shows why: unsigned it read as heavy work for the extensors, when an arch carries the
+weight over and behind the spine and from there the belly holds it. An arabesque is subtler still and comes out both
+ways at once - the arched lower back held by the belly, the chest tipped forward over the standing leg held by the
+back.
+
+Getting the sign right also corrected a claim this README made. It said that standing upright asks some thirty
+newton-metres of the back because the spine runs down behind the trunk's weight. The thirty was an artefact of
+summing magnitudes that should have cancelled, and the spine's landmarks were on the midline rather than on the
+vertebrae, so the load sat exactly over itself. Read off the vertebrae and signed, standing with the arms down costs
+the back a newton-metre or two, which is why it can be held all day. Holding the arms out costs about eleven, and
+overhead about fifteen - small beside a bend, but not nothing, and it is why a long port de bras tires.
+
+Strengths are the review's figures for isokinetic trunk strength: a mean of 208 newton-metres in extension and 176 in
+flexion, with other work reporting 152 to 453 and 99 to 263 in the upright posture. The spread between studies is
+wider than for any limb here, and these are a cohort's means and are not scaled to this body. One figure stands for
+the whole trunk because that is how it is measured - no study here separates the lower back from the chest - and the
+neck is given none at all rather than a share of one.
+
+**And the finding.** A penchee, the heaviest thing in the repertoire for the back, asks about 68 newton-metres of a
+trunk that can make 208. Every position in the repertoire is comfortably inside it. So what makes these positions
+hard is reaching them and not holding them: the difficulty of a cambre is its range, not its load. That is the exact
+opposite of Wing Chun's first form, where every position is within reach and all the work is in the holding. Two
+arts, two gates, and the library can now say which of them each position runs into.
+
 ### Where the numbers come from, and which kind each is
 
 The eleven walking-plane ranges are Soucie and others (2011), measured in 674 healthy people, and differ by sex and

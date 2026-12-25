@@ -1592,3 +1592,48 @@ test "the pelvis tips on the standing hip, and an arabesque is hip and pelvis an
     assert(between_thighs(a,held_hold(b,"first position of the feet"),false,g)<30);
 }
 List<int> toe_of(Atlas a,Pose p,GrownUp g,string which){return part_mid(a,p,which,g);}
+test "the spine is loaded by what it holds up, and the sign says which muscles hold it" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);int kg=p.weight();
+    List<Hold> b=ballet_forms();
+    // Standing with the arms down costs the back almost nothing: the trunk's weight passes close by the spine and is
+    // very nearly balanced over it, which is why standing can be held all day. An unsigned sum of the same distances
+    // made it look like thirty newton-metres of work, by adding magnitudes that should have cancelled.
+    int up_=gravity_at(a,upright(),false,g,kg,5,1);
+    assert(fx_abs(up_)<4000);
+    // Holding the arms out, and more so overhead, puts their weight in front of the spine and really does cost the
+    // back something. It is small beside a bend but it is not nothing, and it is why a long port de bras tires.
+    int second=load_(a,b,"first position of the feet",g,kg,5);
+    int third=load_(a,b,"arms in third",g,kg,5);
+    assert(second>up_+6000&&third>second);
+    // Folding forward loads it several times over; arching back takes the load off the extensors altogether and
+    // hands it to the belly, which is what the sign is for. Unsigned, a cambre back read as heavy work for the
+    // extensors when it is the exact opposite.
+    int fold=load_(a,b,"cambre forward",g,kg,5);
+    int arch=load_(a,b,"cambre back",g,kg,5);
+    assert(fold>50000);
+    assert(arch<-10000);                                                       // held by the belly, not the back
+    // A penchee is the heaviest thing in the repertoire for the back, being the furthest the trunk goes over.
+    int pen=load_(a,b,"arabesque penchee",g,kg,5);
+    assert(pen>fold);
+    for(int i=0;i<b.len();i+=1){assert(load_(a,b,b[i].name,g,kg,5)<=pen);}
+    // An arabesque is the subtle one, and its two regions differ in sign: the arched lower back is held by the belly
+    // while the chest, tipped forward over the standing leg, is held by the back. One position, both ways at once.
+    assert(load_(a,b,"first arabesque",g,kg,5)<0);
+    assert(load_(a,b,"first arabesque",g,kg,6)>0);
+    // And here is the finding. Every one of them is well inside what a trunk can make, so what makes these positions
+    // hard is reaching them and not holding them: the difficulty of a cambre is its range, not its load. That is the
+    // opposite of the first form of Wing Chun, where every position is within reach and the work is all in the
+    // holding. Two arts, two gates, and the library can now say which of them each position runs into.
+    if(let can=can_make(5,false,kg,true)){
+        assert(can>150000);
+        assert(pen<can/2);
+    }else{assert(false);}
+    // The neck has no published figure of its own, since no study here separates it from the trunk, and it is given
+    // none rather than a share of one.
+    assert(!has_strength(7,false,kg));
+}
+int load_(Atlas a,List<Hold> b,string n,GrownUp g,int kg,int region){
+    Hold h=held_hold(b,n);
+    return gravity_at(a,posed(h.left,h.right,h.back),false,g,kg,region,1);
+}
+bool has_strength(int j,bool woman,int kg){if(let c=can_make(j,woman,kg,true)){return c>0;}return false;}
