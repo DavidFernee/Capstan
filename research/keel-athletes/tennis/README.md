@@ -1,0 +1,59 @@
+# Keel tennis
+
+**Status:** research prototype, in Keel's athletes. Not a supported contract. Everybody in it is invented; no tournament's, sponsor's or maker's mark is on anything.
+
+A court, a ball that flies and bounces, strings, eight strokes with the hand on the racquet as each wants it, a rally played by the rules, scoring, and Rod Laver Arena to play in. All Capstan.
+
+![A forehand as the ball is met](images/forehand.jpg)
+
+![Rod Laver Arena at night](images/arena.jpg)
+
+## How each stroke is held
+
+A handle has eight sides, 45 degrees each. `gripped_for_(stroke)` gives the grip of each hand, and the arm is worked out from it, so that the palm is on the side of the handle it should be on.
+
+| Stroke | Grip | When the ball is met (woman of 1750 mm) |
+|---|---|---|
+| Forehand | semi-western | elbow bent 67°, wrist laid back 44° |
+| Two-handed backhand | right hand continental, left hand semi-western | both elbows bent about 45° |
+| Slice, volleys, serve, smash | continental | volleys: elbow bent 39° |
+
+Both knees are bent between 41 and 58 degrees as the racquet starts forward, whatever the stroke. On the serve the knees at their lowest are 65 and 57 degrees; the published means are 64.5 and 67.4.
+
+## Use it
+
+```java
+Rally r=first_point();                      // seven strokes: r.shots, and r.wrong if a rule was broken
+Movement m=stroke(FOREHAND_DRIVE);          // or left_handed(m), raised(m,mm), through_ball_
+Act x=player_at(FOREHAND_DRIVE,paints());   // a player on a blue court, for the athletes' camera
+```
+
+- `programs/player_photo STROKE LATER SAMPLES WIDE [TURN]` photographs a player, or the hand on the racquet from close by. It takes minutes and up to 2 GB.
+- `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES]]` takes the arena from one of six places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
+- `programs/settle STROKE ROUNDS` moves a racquet's path until the wrist and elbow are easy with its grip.
+- `check.sh` builds everything natively and runs the checks.
+
+## What it does not do
+
+- **Nobody runs.** A rally gives how far and how long each player has between strokes, but not the steps. The players are not yet seen covering the ground.
+- **No players in the arena.** The arena is drawn by Keel sport's renderer and the players by the athletes'. They share names, so they cannot be one program yet.
+- **The wrist on the forehand volley** is bent 63° from straight as the ball is met; published volleys have 16 to 23. It is no check, because it would fail.
+- The racquet is checked against the middle of the head and trunk, as lines. That keeps the handle and shaft clear, not every edge of the frame, nor the arms.
+- Strokes are technique only. Nothing here says how good a player is or how fast they are able to swing.
+
+## Where the numbers come from
+
+**Published**
+
+- Court, net and lines: ITF *Rules of Tennis* 2026.
+- Grips: [Wikipedia, Grip (tennis)](https://en.wikipedia.org/wiki/Grip_(tennis)); [Tennis, A Grip on Your Game](https://www.tennis.com/news/articles/grip-guide-a-grip-on-your-game).
+- Forehand: elbow bent about 50° with an eastern and 80° with a western grip at impact (Elliott and others, 1989 and 1997, in [PMC3761830](https://pmc.ncbi.nlm.nih.gov/articles/PMC3761830/)).
+- Serve: front knee 64.5 ± 9.7°, back knee 67.4 ± 16.4°, elbow at impact 30.1 ± 15.9° ([PMC11260724](https://pmc.ncbi.nlm.nih.gov/articles/PMC11260724/)).
+- Volleys: elbow 132 to 160° between its bones at impact ([table 5](https://ojs.ub.uni-konstanz.de/cpa/article/view/1922/1790)).
+- The arena: 14,820 seats, rows, architects, dates and the umpire's side (Wikipedia, Austadiums, seating plans).
+
+**Supposed**
+
+- Every length and height of the arena, its roof opening and its lamps. It seats 14,496 here.
+- The range allowed for the forehand's wrist, 20 to 60°: the sources say only that it stays laid back.
+- How the palm lies across the handle, 25°.

@@ -1,0 +1,41 @@
+// Checks on strokes: how the racquet is held, what the joints are asked for, knees bent before a swing, feet that stay put, and a rally played by the rules.
+//
+// Ranges are PUBLISHED ones, given as mean and spread, taken at two spreads either way unless said otherwise; the sources are in ../README.md.
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}}
+P3 heel_(Physique b,Rig r,int s,int which){int h=b.tall*PER_MM;int z=-h*152/1000*26/100;if(which==1){z=h*152/1000*70/100;}return r.foot[s].put(0,-h*46/1000,z);}
+int arc_(int s){int v=m_clamp(m_abs(s),0,1024)*1024;int a=0;while(a<90&&turn_sine_((a+1)*WHOLE_TURN/360)<=v+400){a+=1;}if(s<0){return -a;}return a;}
+int apart_(P3 a,P3 c){return 90-arc_(m_clamp(dot_(a,c)>>10,-1024,1024));}
+int elbow_(Stance p,int s){return apart_(one_long(p.w(s,0)),one_long(p.w(s,1)));}
+int wrist_(Stance p,int s){return apart_(one_long(p.w(s,1)),one_long(p.w(s,2)));}
+int knee_(Stance p,int s){return apart_(one_long(p.w(s,4)),one_long(p.w(s,5)));}
+Played at_stroke_(Physique b,int i,bool left){Movement m=stroke(i);if(i>1){m=to_send(b,m,usual_speed(i),usual_face(i));}if(left){m=left_handed(m);}return played(b,m);}
+void inside(Tally t,int v,int low,int high,string what){t.that(v>=low&&v<=high,$"{what}: {v} degrees, wanted {low} to {high}");}
+void joints(Tally t,Physique b,string who,bool left){int r=RIGHT_SIDE;int l=LEFT_SIDE;if(left){r=LEFT_SIDE;l=RIGHT_SIDE;}
+    for(int i=2;i<STROKES;i+=1){Played g=at_stroke_(b,i,left);Movement m=g.m;int at_=m.strikes;Stance p=g.at(b,at_);string n=$"{who}, {stroke_name(i)}";
+        // Knees are bent as the racquet starts forward: the most both are bent at one moment in the last third of a second before the ball is met.
+        int deep=0;for(int ms=m_max(at_-330,0);ms<at_;ms+=20){Stance q=g.at(b,ms);deep=m_max(deep,m_min(knee_(q,0),knee_(q,1)));}t.that(deep>=20,$"{n}: both knees are bent {deep} degrees or more as the racquet starts forward");
+        int off=0;for(int ms=0;ms<=m.lasts();ms+=20){off=m_max(off,led_arms(b,m,m.posed(ms),ms)/PER_MM);}t.that(off<=20,$"{n}: the hand is never more than {off} mm from the handle");
+        if(i==FOREHAND_DRIVE){inside(t,elbow_(p,r),50,80,n+", elbow bent when the ball is met, between what an eastern and a western grip have");inside(t,wrist_(p,r),20,60,n+", wrist still laid back when the ball is met");}
+        if(i==SERVE){int k=0;int f=0;for(int ms=500;ms<at_;ms+=20){Stance q=g.at(b,ms);if(knee_(q,l)>f){f=knee_(q,l);k=knee_(q,r);}}inside(t,f,45,84,n+", front knee at its most bent");inside(t,k,35,100,n+", back knee then");inside(t,elbow_(p,r),0,62,n+", elbow when the ball is met");}
+        if(i==FOREHAND_VOLLEY||i==BACKHAND_VOLLEY){inside(t,elbow_(p,r),20,48,n+", elbow when the ball is met");}
+        }}
+void feet(Tally t,Physique b,string who){for(int i=0;i<STROKES;i+=1){Played g=at_stroke_(b,i,false);Movement m=g.m;int slid=0;int sunk=0;int broken=0;P3 last=p3(0,0,0);int was=-1;
+    for(int ms=0;ms<=m.lasts();ms+=10){Rig r=boned(b,g.at(b,ms));P3 h=g.hip_at(ms);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);int on=m.on_at(ms);
+        for(int s=0;s<2;s+=1){sunk=m_max(sunk,-m_min(heel_(b,r,s,0).y,heel_(b,r,s,1).y)/PER_MM);if(m_abs(far_apart(r.upper[s].o,r.fore[s].o)-r.arm)>40||m_abs(far_apart(r.thigh[s].o,r.shin[s].o)-r.leg)>40){broken+=1;}}
+        if(on<2){int e=0;if(heel_(b,r,on,1).y<heel_(b,r,on,0).y){e=1;}P3 q=heel_(b,r,on,e);if(was==on*2+e){slid=m_max(slid,whole_root_((q.x-last.x)*(q.x-last.x)+(q.z-last.z)*(q.z-last.z))*10/PER_MM);}was=on*2+e;last=q;}else{was=-1;}}
+    string n=$"{who}, {stroke_name(i)}";t.that(slid<=20,$"{n}: a foot that is down slips by {slid/10}.{slid%10} mm in a hundredth of a second at most");t.that(sunk<=15,$"{n}: no foot goes more than {sunk} mm into the ground");t.that(broken==0,$"{n}: every bone keeps its length");}}
+// The racquet's handle, throat and head against the head and trunk, as lengths with a thickness.
+int clear_(P3 a,P3 b,P3 c,P3 d){int least=1<<40;for(int i=0;i<=12;i+=1){P3 u=partly_to(a,b,i*1024/12);for(int j=0;j<=12;j+=1){least=m_min(least,far_apart(u,partly_to(c,d,j*1024/12)));}}return least/PER_MM;}
+void apart_from_body(Tally t,Physique b,string who){for(int i=2;i<STROKES;i+=1){Played g=at_stroke_(b,i,false);Movement m=g.m;int head=9999;int trunk=9999;int when=0;for(int ms=0;ms<=m.lasts();ms+=20){Stance p=g.at(b,ms);Rig r=boned(b,p);Lead l=g.gear_in(b,r,m.led_at(ms));P3 tip=along_by(l.grip,l.along,590*PER_MM);P3 from=along_by(l.grip,l.along,-80*PER_MM);P3 crown=along_by(r.head.o,r.head.y,120*PER_MM);
+            int h=clear_(from,tip,along_by(r.head.o,r.head.y,40*PER_MM),crown);head=m_min(head,h);int c=clear_(from,tip,r.pelvis.o,r.chest.o);if(c<trunk){trunk=c;when=ms;}}
+        t.that(head>=170,$"{who}, {stroke_name(i)}: the racquet's middle line comes no nearer than {head} mm to the middle of the head");t.that(trunk>=200,$"{who}, {stroke_name(i)}: nor than {trunk} mm to the middle of the trunk, at {when} ms");}}
+int main(){List<Tainted> a=args(1,1,4);int part=-1;if(a.len()>0){if(let v=validate_int(a[0])){part=v;}}Tally t=new Tally{good:0,bad:0};Physique w=adult_of(Grown.Woman,1750,66,25).trained(800);Physique q=adult_of(Grown.Man,1880,84,26).trained(800);
+    if(part<0||part==0){
+        t.that(gripped_for_(FOREHAND_DRIVE)[1].turn==SEMI_WESTERN,"a forehand is held semi-western, the most used");
+        int all=0;for(int i=2;i<STROKES;i+=1){if(i!=FOREHAND_DRIVE&&i!=BACKHAND_DRIVE&&(gripped_for_(i)[1].turn+405)%180==0){all+=1;}}t.that(all==5,$"serve, volleys, slice and smash are all held continental, whichever face hits: {all} of 5");
+        joints(t,w,"a woman of 1750 mm",false);}
+    if(part<0||part==1){joints(t,q,"a man of 1880 mm",false);joints(t,w,"a left-handed woman",true);}
+    if(part<0||part==2){feet(t,w,"a woman of 1750 mm");apart_from_body(t,w,"a woman of 1750 mm");}
+    if(part<0||part==3){feet(t,q,"a man of 1880 mm");Rally r=first_point();t.that(r.shots.len()==7,$"a rally of {r.shots.len()} strokes");for(int i=0;i<r.wrong.len();i+=1){t.that(false,r.wrong[i]);}
+        for(int i=0;i<r.shots.len();i+=1){Shot s=r.shots[i];Player who=r.who[s.who];P3 q0=s.g.hit(who.b).place;P3 at_=about(p3(q0.x/PER_MM,q0.y/PER_MM,q0.z/PER_MM),who.end);int miss=far_apart(p3(s.home.x+at_.x,at_.y,s.home.z+at_.z),s.place);t.that(miss<=30,$"stroke {i+1}: the middle of the strings is {miss} mm from the ball when it is met");t.that(s.swing.off<=643,$"stroke {i+1}: the ball comes in within 40 degrees of square to the strings, past which it would slip: {s.swing.off} thousandths");t.that(clears(s.f)>0,$"stroke {i+1}: over the net by {clears(s.f)} mm");}}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

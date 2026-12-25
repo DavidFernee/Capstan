@@ -10,15 +10,16 @@
 //
 // Axes are lib/stadium's: x along the court, +z the umpire's side, which is west, so +x is south. `stood` turns a place on the tennis court (lib/court: z along it) to this.
 export const int SEATS_SAID=14820;
-export const int FLOOR_LONG=41000;export const int FLOOR_WIDE=23000;                 // inside the wall round the court: more than the 36.57 by 18.29 m the ITF recommends
-export const int IN_PLAY=0x2C5C9E;export const int ROUND_PLAY=0x3C87C4;const int LINE_WHITE=0xF4F5F2;const int WALL_BLUE=0x1F4F8F;
+export const int FLOOR_LONG=43000;export const int FLOOR_WIDE=25500;                 // inside the wall round the court: more than the 36.57 by 18.29 m the ITF recommends
+export const int IN_PLAY=0x2C5C9E;export const int ROUND_PLAY=0x2F76B2;const int LINE_WHITE=0xF4F5F2;const int WALL_BLUE=0x1F4F8F;
+const int SEAT_WIDE=460;                                                               // between one seat's middle and the next's
 const int OPEN_LONG=47000;const int OPEN_WIDE=37000;                                 // the opening in the roof
 const int EAVES=26500;                                                                // how high its edge is
 export P3 stood(P3 a){return p3(a.z,a.y,-a.x);}
 export Stadium rod_laver(){
     Ground g=pitch(COURT_LONG,DOUBLES_WIDE);g.runoff(FLOOR_LONG,FLOOR_WIDE);Turf t=turf(26000,18000);t.verge=52000;Stadium a=stadium("Rod Laver Arena",g,t,bowl_box(FLOOR_LONG,FLOOR_WIDE,3500));a.stands_at(-37822,144978,270);
     a.fence=WALL_BLUE;a.rail=0xE9ECEE;a.front=0x24486F;a.band=0x061226;
-    a.tier_up(0,720,1300,1150,21,800,75,10);a.tier_up(0,720,18600,11900,16,800,60,3);List<Tier> q=a.b.tiers;
+    a.tier_up(0,720,1300,1150,21,800,75,10);a.tier_up(0,720,18600,11900,16,800,60,3);List<Tier> q=a.b.tiers;for(int i=0;i<q.len();i+=1){q[i].seat_every=SEAT_WIDE;}
     a.roof(HALO,0,720,2000,36500,EAVES,EAVES-1500,0);a.painted(0xDADFE1);a.opening(OPEN_LONG,OPEN_WIDE);
     a.words("KEEL",0xE8ECEE);a.words("CAPSTAN",0x7FD4E8);a.cams=arena_cameras(a.b,q[0],q[1]);return a;}
 // Where a match is filmed from. SUPPOSED, after how matches usually look: high behind one end, low behind it, by the net post, from the umpire's side, and from the air.
@@ -60,13 +61,26 @@ export void roof_halves(Soup s){int half=OPEN_WIDE/2+1400;int long_=OPEN_LONG/2+
                 quad(s,0,PAINT,c,p_add(u,0,350,0),p_add(v,0,350,0),p_add(v1,0,350,0),p_add(u1,0,350,0),0,0,9,9);quad(s,0,PAINT,0x9AA3A8,u,v,v1,u1,0,0,9,9);}}
         for(int k=0;k<=6;k+=1){int x=a+e*long_*k/6;for(int i=0;i<n;i+=1){P3 u=vault_(x,half,foot,rise,i,n);P3 v=vault_(x,half,foot,rise,i+1,n);P3 u2=vault_(x,half-200,foot-1700,rise,i,n);P3 v2=vault_(x,half-200,foot-1700,rise,i+1,n);tube(s,PAINT,white,p_add(u,0,-160,0),p_add(v,0,-160,0),150,150,8,false);tube(s,PAINT,white,u2,v2,130,130,8,false);if(i%2==0){tube(s,PAINT,white,u,v2,70,70,6,false);}else{tube(s,PAINT,white,u2,v,70,70,6,false);}}}}}
 P3 vault_(int x,int half,int foot,int rise,int i,int n){int z=-half+half*2*i/n;return p3(x,foot+rise-rise*(z/100)*(z/100)/((half/100)*(half/100)),z);}
+// Words along the wall round the court: on its straights only, about seven metres apart, since round a corner they would run into each other.
+void wall_words(Bowl b,Soup o,Stadium a){int first=0;while(first<WAY&&straight_(b,first)==straight_(b,first+WAY-1)){first+=1;}int i=0;while(i<WAY){bool s=straight_(b,first+i);int n=1;while(i+n<WAY&&straight_(b,first+i+n)==s){n+=1;}int every=WAY*4;if(s){P3 p=b.at_(first+i,0,0);P3 q=b.at_(first+i+n-1,0,0);int long_=m_max(m_abs(p.x-q.x),m_abs(p.z-q.z));every=m_max(n/m_max(long_/7000,1),2);}ribbon(b,o,first+i,first+i+n,-60,180,900,a.say,a.ink,WALL_BLUE,every);i+=n;}}
+bool straight_(Bowl b,int i){P3 n=b.out(b.turn_(i%WAY));return m_max(m_abs(n.x),m_abs(n.z))>16370;}
 // All that stands still. The order is lib/stadium's `raise`, without the goals, the grass and the football cameras.
 export List<Soup> arena_raised(Stadium a){Soup s=soup();Soup o=soup();Soup f=soup();Bowl b=a.b;Tier low=b.tiers[0];Tier high=b.tiers[1];int top=high.level[high.rows-1];int back=high.back+high.rows*high.run;
-    b.build(s,a.concrete,a.front);b.fence(s,a.fence,a.rail);ribbon(b,o,0,0,-60,180,900,a.say,a.ink,WALL_BLUE,20);ribbon(b,o,0,0,high.back-390,high.up-600,high.up+350,a.say,a.ink,a.band,20);
+    b.build(s,a.concrete,a.front);b.fence(s,a.fence,a.rail);wall_words(b,o,a);ribbon(b,o,0,0,high.back-390,high.up-600,high.up+350,a.say,a.ink,a.band,20);
     suites(b,o,0,720,high.back+300,low.level[low.rows-1],high.up-900);for(int i=0;i<WAY;i+=1){b.strip(o,CONCRETE,0x8E8C87,i,back,top,back,EAVES-900);}
-    halo_roof(b,o,new Sheet_{from:0,long_:WAY,in_:2000,back:36500,y_in:EAVES,y_back:EAVES-1500,rise:0,waves:0,open_x:OPEN_LONG,open_z:OPEN_WIDE},0xDADFE1,-1);roof_halves(o);facade(b,o,0,720,39500,back,20500,0xE4E6E5);
+    lamps_hung(o);halo_roof(b,o,new Sheet_{from:0,long_:WAY,in_:2000,back:36500,y_in:EAVES,y_back:EAVES-1500,rise:0,waves:0,open_x:OPEN_LONG,open_z:OPEN_WIDE},0xDADFE1,-1);roof_halves(o);facade(b,o,0,720,39500,back,20500,0xE4E6E5);
     for(int e=0;e<2;e+=1){int i=e*WAY/2;P3 n=b.out(b.turn_(i));screen(o,b.at_(i,16500,20300),p3(-n.x,0,-n.z),11000,5000);}
     court_laid(f);net_stood(f);courtside(f);List<Soup> l=new List<Soup>();l.push(s);l.push(o);l.push(f);return l;}
-// The arena ready to be looked at, by the sun on a summer's day; and then its people, looking where that camera looks.
-export Eye arena_eye(Stadium a,Scene still,int minutes){P3 sun=a.sun(2027,1,24,minutes);Eye y=ashore(still,heaven(sun,300,300),field(sea(300,300),a.t));park(y.estate,a.b,260,64000,300000);y.recall=true;y.kits.show_film(marks_picture(768,402),768,402);return y;}
-export Lens arena_filled(Eye y,Stadium a,Station q,int w,int h){Lens c=q.still(w,h);Audience who=audience();who.sunlit(y.t,a.sun(2027,1,24,870));who.at_time(0);who.watches(p3(0,1000,0));who.seen_from(q.eye,c.focal);a.fill_with(y.estate,860,who);y.estate.ready();y.iris=q.iris;y.focus=q.reach();y.high=q.kind==FLYING;return c;}
+// The lamps for a night session: two rows hung just inside the long edges of the opening and one at each end, all turned on the court. SUPPOSED: how many, how big and where. lib/floods of keel-twin has
+// how bright: what an international match is lit to for television.
+const int LAMPS_ON=1140;                                                             // minutes past midnight by the sun: a little after it has set in January
+struct Lamp_ { P3 at_;P3 in_;int wide;int high; }
+List<Lamp_> lamps_(){List<Lamp_> l=new List<Lamp_>();for(int e=-1;e<=1;e+=2){for(int k=0;k<6;k+=1){l.push(new Lamp_{at_:p3(-OPEN_LONG/2+OPEN_LONG*(2*k+1)/12,EAVES-1900,e*(OPEN_WIDE/2-500)),in_:p3(0,0,-e*16384),wide:3600,high:900});}
+        for(int k=-1;k<=1;k+=2){l.push(new Lamp_{at_:p3(e*(OPEN_LONG/2-500),EAVES-1900,k*7000),in_:p3(-e*16384,0,0),wide:3600,high:900});}}return l;}
+void lamps_hung(Soup s){List<Lamp_> l=lamps_();for(int i=0;i<l.len();i+=1){Lamp_ q=l[i];int ax=q.wide/2*q.in_.z/16384;int az=-q.wide/2*q.in_.x/16384;int h=q.high/2;P3 m=p3(q.at_.x-q.in_.x*60/16384,q.at_.y,q.at_.z-q.in_.z*60/16384);int tx=q.in_.x*h/3/16384;int tz=q.in_.z*h/3/16384;
+        quad(s,0,LANTERN,0xE9EDF0,p3(m.x-ax-tx,m.y-h,m.z-az-tz),p3(m.x+ax-tx,m.y-h,m.z+az-tz),p3(m.x+ax,m.y+h,m.z+az),p3(m.x-ax,m.y+h,m.z-az),0,0,9,9);
+        for(int f=-1;f<=1;f+=2){tube(s,METAL,0x30363B,p3(m.x+f*ax*8/10,m.y+h,m.z+f*az*8/10),p3(m.x+f*ax*8/10,EAVES,m.z+f*az*8/10),35,35,8,false);}}}
+// The arena ready to be looked at, by the sun on a summer's day or by its lamps after dark; and then its people, looking where that camera looks.
+export Eye arena_eye(Stadium a,Scene still,int minutes){P3 sun=a.sun(2027,1,24,minutes);Eye y=ashore(still,heaven(sun,300,300),field(sea(300,300),a.t));park(y.estate,a.b,260,64000,300000);y.recall=true;y.kits.show_film(marks_picture(768,402),768,402);
+    if(minutes>=LAMPS_ON){Floods f=floods(COURT_LONG/2+5000,DOUBLES_WIDE/2+4000,true);List<Lamp_> l=lamps_();for(int i=0;i<l.len();i+=1){f.bank(l[i].at_,l[i].in_,l[i].wide,l[i].high);}y.lit_by(f,altitude_lux(sun.y*573/164));}return y;}
+export Lens arena_filled(Eye y,Stadium a,Station q,int w,int h,int minutes){Lens c=q.still(w,h);Audience who=audience();who.sunlit(y.t,a.sun(2027,1,24,minutes));if(minutes>=LAMPS_ON){who.open=false;}who.at_time(0);who.watches(p3(0,1000,0));who.seen_from(q.eye,c.focal);a.fill_with(y.estate,860,who);y.estate.ready();y.iris=q.iris;y.focus=q.reach();y.high=q.kind==FLYING;return c;}
