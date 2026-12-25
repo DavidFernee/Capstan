@@ -70,23 +70,35 @@ export void take_heed(Player p,List<int> l){for(int i=0;i<p.music.l.len();i+=1){
 export void heeding(Piece_ m,List<int> l){for(int i=0;i<m.l.len()&&i*2+1<l.len();i+=1){m.l[i].lead=l[i*2];m.l[i].deep=l[i*2+1];}}
 export int notes_right(Player p){return p.struck*100-p.wrong*60-p.late()*3;}
 // What programs/rehearse found at a crotchet = 100, and a player who has learnt it. At another speed nothing has been learnt.
-const string LEARNT_100="-6 0 -5 0 -5 0 -4 0 -4 0 -3 0 -5 0 -5 0 -4 0 -4 0 -3 0 -5 0 -5 0 -4 0 8 0 -5 0 -5 0 4 0 -6 0 -5 0 -5 0 -4 0 -4 0 -3 0 -5 0 -5 0 -4 0 -4 0 -3 0 -5 0 -5 0 -4 0 8 0 -5 0 -5 0 4 0 -3 0 -4 0 -5 0 -5 0 -4 0 -3 0 -5 0 -5 0 -4 0 -4 0 -3 0 -6 0 -6 0 12 -90 1 0 -6 0 -6 0 19 0 21 -90 -5 0 -5 0 -6 0";
+const string LEARNT_100="-11 0 -10 0 -8 0 -8 0 -7 0 -6 0 -5 0 -8 0 -8 0 -7 0 -6 0 -11 0 -5 0 -8 0 -8 0 -6 0 9 0 -8 0 -8 0 5 0 -11 0 -7 0 -8 0 -8 0 -6 0 -6 0 -5 0 -8 0 -8 0 -7 0 -6 0 -13 0 -6 0 -8 0 -8 0 -6 0 8 0 -8 0 -8 0 5 0 -12 0 -6 0 -8 0 -8 0 -8 0 -6 0 -6 0 -8 0 -8 0 -7 0 -6 0 -5 0 -9 0 -7 0 38 -90 -1 0 -9 0 -7 0 16 0 -11 -90 25 -90 -8 0 -8 0 -12 0 -11 0 -10 0 -8 0 -8 0 -7 0 -8 0 -8 0 -7 0 -11 0 -7 0 -8 0 -8 0 -6 0 9 0 -8 0 -8 0 6 0 -11 0 -7 0 -8 0 -8 0 -6 0 -8 0 -8 0 -8 0 -12 0 -7 0 -8 0 -8 0 -6 0 8 0 -8 0 -8 0 5 0 -12 0 -6 0 -7 0 -8 0 -8 0 -8 0 -8 0 -8 0 -6 0 -9 0 -6 0 38 -90 -1 0 -9 0 -7 0 15 0 -11 -90 27 -90 -8 0 -8 0 -13 0";
 export Player rehearsed(int tempo,int strength){Piece_ m=shanty(tempo);if(tempo==100){heeding(m,signed_(LEARNT_100));}return player(m,strength);}
 // The Drunken Sailor: a capstan shanty, traditional, older than any copyright; written down here from the tune as it is commonly sung, with
 // an accompaniment made for this library. It lies as an Anglo player would lay it: the tune along the C row, its D minor bars all drawn
-// and its C major bars all pressed, so the bellows turn with the harmony; the right hand puts the chord on the off beats.
+// and its C major bars all pressed, so the bellows turn with the harmony; the left little finger puts a bass on the beat, and the right hand the
+// chord off it.
 //
-// Two crotchets to a bar. Each word: which button, d for drawn or p for pressed, and how many semiquavers. The right hand's are the chords.
-const string SAILOR_="5d2 5d1 5d1 5d2 5d1 5d1 5d2 3d2 4d2 5d2 5p2 5p1 5p1 5p2 5p1 5p1 5p2 3p2 4p2 5p2 5d2 5d1 5d1 5d2 5d1 5d1 5d2 6d2 6p2 7d2 6p2 5d2 5p2 4p2 3d4 3d4";
-const List<int> CHORDS_AT=numbers_("2 6 10 14 18 22 26 30 34 38 60");
+// Two crotchets to a bar: the verse, then the chorus. Each word: which button, d for drawn or p for pressed, and how many semiquavers. The
+// right hand's are the chords.
+const string SAILOR_="5d2 5d1 5d1 5d2 5d1 5d1 5d2 3d2 4d2 5d2 5p2 5p1 5p1 5p2 5p1 5p1 5p2 3p2 4p2 5p2 5d2 5d1 5d1 5d2 5d1 5d1 5d2 6d2 6p2 7d2 6p2 5d2 5p2 4p2 3d4 3d4 "+
+    "5d4 5d3 5d1 5d2 3d2 4d2 5d2 5p4 5p3 5p1 5p2 3p2 4p2 5p2 5d4 5d3 5d1 5d2 6d2 6p2 7d2 6p2 5d2 5p2 4p2 3d4 3d6";
+const List<int> CHORDS_AT=numbers_("2 6 10 14 18 22 26 30 34 38 60 66 70 74 78 82 86 90 94 98 102 124");
+const List<int> BASS_AT=numbers_("0 8 16 24 32 56 64 72 80 88 96 120");
+const int CHORUS=64;
 export Piece_ shanty(int tempo){List<Stroke_> l=new List<Stroke_>();List<Draw_> way=new List<Draw_>();int step=15000/tempo;int t=LEAD_IN;way.push(new Draw_{at_:0,hard:0});int i=0;int was=0;int n=0;string s=SAILOR_;
     while(i<s.len()){int b=0;while(s.at(i)<58){b=b*10+s.at(i)-48;i+=1;}bool drawn=s.at(i)==100;int long_=s.at(i+1)-48;i+=3;int sign=1;if(drawn){sign=-1;}
-        for(int c=0;c<CHORDS_AT.len();c+=1){int at_=CHORDS_AT[c];if(at_>=n&&at_<n+long_){for(int k=7;k<9;k+=1){l.push(stroke_(LEAD_IN+at_*step,step*13/10,k,drawn,false));}}}
+        for(int c=0;c<CHORDS_AT.len();c+=1){int at_=CHORDS_AT[c];if(at_>=n&&at_<n+long_){for(int k=7;k<9;k+=1){l.push(stroke_(LEAD_IN+at_*step,step*12/10,k,drawn,false));}}}
+        // The left little finger puts a bass under the first beat of a bar: A when drawn, G when pressed.
+        for(int c=0;c<BASS_AT.len();c+=1){if(BASS_AT[c]==n){int k=2;if(drawn){k=11;}l.push(stroke_(t,step*22/10,k,drawn,false));}}
         // The bellows turn in the gap between two notes, which is why the last one before a turn is let go a little early.
-        if(sign!=was){way.push(new Draw_{at_:t-TURN_,hard:sign*LOUD});was=sign;for(int j=0;j<l.len();j+=1){Stroke_ o=l[j];if(o.at_<t&&o.at_+o.long_>t-TURN_){o.long_=t-TURN_-o.at_;}}}
-        l.push(stroke_(t,long_*step-20,b,drawn,true));t+=long_*step;n+=long_;}
+        if(sign!=was){way.push(new Draw_{at_:t-TURN_,hard:sign*loud_(n)});was=sign;for(int j=0;j<l.len();j+=1){Stroke_ o=l[j];if(o.at_<t&&o.at_+o.long_>t-TURN_){o.long_=t-TURN_-o.at_;}}}
+        for(int k=0;k<long_;k+=1){if(n+k>0&&(k>0||t-TURN_>way[way.len()-1].at_)){way.push(new Draw_{at_:t+k*step-ARMS_LAG,hard:sign*loud_(n+k)});}}
+        // Quick notes are cut short, so that the tune skips; the others are held to the next.
+        int held=long_*step-20;if(long_==1){held=step*7/10;}l.push(stroke_(t,held,b,drawn,true));t+=long_*step;n+=long_;}
     way.push(new Draw_{at_:t+40,hard:0});
     for(int a=1;a<l.len();a+=1){int k=a;while(k>0&&l[k-1].at_>l[k].at_){Stroke_ o=l[k];l[k]=l[k-1];l[k-1]=o;k-=1;}}
     return new Piece_{l:l,way:way,ends:t,name:"The Drunken Sailor"};}
+// How hard the arms go at a semiquaver: harder on the beat, growing through each line of four bars and dying a little at its end, and more in the chorus.
+int loud_(int n){int k=n%32;int swell=900+k*8;if(k>26){swell=1110-(k-26)*30;}int beat=980;if(n%8==0){beat=1160;}else if(n%4==0){beat=1090;}int all=LOUD;if(n>=CHORUS){all=LOUD*115/100;}return all*swell/1000*beat/1000;}
+const int ARMS_LAG=18;
 Stroke_ stroke_(int at_,int long_,int button,bool drawn,bool tune){return new Stroke_{at_:at_,long_:long_,button:button,drawn:drawn,lead:0,deep:0,done:false,heard:0,off_:0,tune:tune};}
-const int TURN_=52;const int LOUD=5200;
+const int TURN_=52;const int LOUD=6200;

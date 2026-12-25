@@ -30,12 +30,13 @@ const int PLATE=qn(22,10);const int GAP2=qn(25,10000);const int SQUEEZE=qn(5945,
 // Pitch in hertz, 1/2^28, A = 440.
 export int hertz(int midi){return q_mul(440*Q_ONE,q_exp((midi-69)*15505440));}
 // A reed whose tongue, left to itself, would swing `f` times a second.
-export Reed_ reed_at(int f){int by=q_sqrt(q_div(262*Q_ONE,f));int long_=q_mul(26*Q_ONE,q_exp(q_mul(qn(7,10),q_ln(q_div(262*Q_ONE,f)))));int broad=q_mul(qn(35,10),q_sqrt(by));
-    int thick=q_div(q_mul(f,q_mul(long_,long_)/1000),815*Q_ONE);                        // of steel, so that it swings at that rate: about a fifth of a millimetre
+export Reed_ reed_at(int f){int slope=qn(7,10);if(f<262*Q_ONE){slope=qn(13,10);}          // a low reed is made longer and thicker than a high one would lead one to think, or the air would hold it shut
+    int by=q_sqrt(q_div(262*Q_ONE,f));int long_=q_mul(19*Q_ONE,q_exp(q_mul(slope,q_ln(q_div(262*Q_ONE,f)))));int broad=q_mul(qn(35,10),q_sqrt(by));
+    int thick=q_div(q_mul(f,q_mul(long_,long_)/1000),815*Q_ONE);                        // of steel, so that it swings at that rate: about a tenth of a millimetre for the A at 440, and 13 long, as the harmonica's in that study is
     // 0.39 of the tongue's face, moved as its tip moves, takes the pressure; a quarter of its weight goes with the tip.
     int area=q_mul3(qn(39,100),broad,long_);int w=q_mul(f,qn(6283185307,1000000000))/STEPS;int gain=q_div(1456,thick);int spring=q_mul(w,w);
     // How far it is set up from its slot: a little further than an ordinary pressure bends it, or it would only shut and stay shut.
-    int stand=q_mul(qn(20,100),q_sqrt(by))+q_div(gain/2,spring);
+    int stand=q_mul(qn(20,100),q_sqrt(by))+q_div(gain*6/10,spring);
     return new Reed_{x:stand,v:0,in_:0,behind:0,out:0,rest:stand,spring:spring,loss:w/130,gain:gain,area:area,broad:broad,sides:2*long_,stream:q_mul(q_mul(broad,long_),qn(3768,1000000)),chamber:qn(1412,10000)/3,hole:16*Q_ONE};}
 // What a reed does when it is blown steadily: how many times a second it swings, 1/2^28 hertz; how much air it lets by, as an opening in hundredths of a square millimetre; and how long it takes to speak, ms.
 export struct Heard_ { int hertz_;int lets;int speaks; }
@@ -45,4 +46,4 @@ export Heard_ tried(Reed_ r,int press,int ms){int n=ms*(STEPS/1000);int first=0;
     int hz=0;if(swings>1&&last>first){hz=(swings-1)*1024*STEPS/((last-first)/1024)*(Q_ONE/1048576);hz=(swings-1)*1024*STEPS*256/(last-first);hz=hz*(Q_ONE/256);}
     int lets=q_to(q_div(((air/(n-n/2))<<8)*192,q_sqrt(press*10000/6)),100);return new Heard_{hertz_:hz,lets:lets,speaks:speaks};}
 // The reed for a note, filed as a maker files it: tried at an ordinary pressure, and its tongue lightened until it sounds in tune there.
-export Reed_ reed(int midi){int want=hertz(midi);int f=want;for(int i=0;i<3;i+=1){Heard_ h=tried(reed_at(f),qn(5,10),500);if(h.hertz_>0){f=q_mul(f,q_div(want,h.hertz_));}}return reed_at(f);}
+export Reed_ reed(int midi){int want=hertz(midi);int f=want;for(int i=0;i<3;i+=1){Heard_ h=tried(reed_at(f),qn(6,10),400);if(h.hertz_>0){f=q_mul(f,q_div(want,h.hertz_));}}return reed_at(f);}

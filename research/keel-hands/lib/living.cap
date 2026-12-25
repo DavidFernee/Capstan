@@ -46,7 +46,7 @@ export Deep_ deepest(P3 a,P3 d,int r,Solid_ t,Free_ f){if(v_len(v_sub(v_on(a,d,Q
 export Solid_ held_bar(P3 a,P3 b,int r){return new Solid_{kind:A_BAR,a:a,b:b,r:r,out:p3(0,0,0),across_:p3(0,0,0),half_a:0,half_b:0,rub:qn(29,100),way:p3(0,0,0),slid:0,going:0,far:0,mass:Q_ONE,weight:0,spring:0,drag:0,catch_:0,gone:false,on:0,below:0,waits:false,carried:false,free:none,push:p3(0,0,0),touch:0,hold:0};}
 export Solid_ held_top(P3 middle_,P3 out,P3 long_,int half_long,int half_wide){Solid_ h=held_bar(middle_,long_,0);h.kind=A_TOP;h.out=out;h.across_=v_cross(out,long_);h.half_a=half_long;h.half_b=half_wide;return h;}
 export opaque struct LivingHand { Bones b;Laid l;List<Sinew> s;List<int> q;List<int> v;List<int> told;List<int> awake;List<int> pull_;List<int> home;List<int> a_;List<int> rhs;P3 down;
-    P3 shove;int shove_at;int many;List<int> id;List<P3> jac;List<int> felt;List<int> onto;List<P3> onto_at;List<int> idle;List<int> lets_go;List<List<int>> chain;int age;int give;
+    P3 shove;P3 shove_on;int shove_at;int many;List<int> id;List<P3> jac;List<int> felt;List<int> onto;List<P3> onto_at;List<int> idle;List<int> lets_go;List<List<int>> chain;int age;int give;
     Bones bones_(){return self.b;} Laid laid_(){return self.l;}
     int bend(int j){return self.q[j];} int speed(int j){return self.v[j];}
     int sinews_(){return self.s.len();} string name_of(int m){return self.s[m].name;} Sinew sinew(int m){return self.s[m];}
@@ -63,7 +63,9 @@ export opaque struct LivingHand { Bones b;Laid l;List<Sinew> s;List<int> q;List<
     // Which way is down, in the hand's frame, one long: the arm it is on may be held any way up.
     void upright(P3 down){self.down=down;}
     // A push on a piece from outside, newtons, at the middle of the palm or a finger: the kick of a gun, somebody's weight.
-    void shoved(int piece_,P3 push){self.shove_at=piece_;self.shove=push;}
+    void shoved(int piece_,P3 push){int y=0;if(piece_>=0){y=-self.b.long_[piece_]/2;}self.shoved_on(piece_,p3(0,y,0),push);}
+    // The same, at a place on the piece in its own frame: a rope dragging at the palm.
+    void shoved_on(int piece_,P3 place,P3 push){self.shove_at=piece_;self.shove_on=place;self.shove=push;}
     // What muscle m could pull at full nerve just now, and how long it is as a share of its best.
     // The arm muscle m has just now on its i-th joint. A long straightener loses its hold on the two end joints as the middle one bends, since
     // the bands it pulls them by slip down the finger's sides: that is what lets a finger be held curved with its knuckle raised.
@@ -81,7 +83,7 @@ export opaque struct LivingHand { Bones b;Laid l;List<Sinew> s;List<int> q;List<
             int jj=j*n+j;self.idle[j]=self.idle[j]+t;r[j]+=t+q_mul(a[jj],v[j]);a[jj]+=dr+q_mul(k,TICK);}
         for(int f=0;f<4;f+=1){ // the end joint follows the middle one a little: the slanting ligament
             int p=middle(f);int e=end_(f);int k=qn(12,1000);int t=q_mul(k,q[p]*55/100-q[e]);r[e]+=t;r[p]-=t*55/100;int kt=q_mul(k,TICK);int ee=e*n+e;int pp=p*n+p;int ep=e*n+p;int pe=p*n+e;a[ee]+=kt;a[pp]+=kt*30/100;a[ep]-=kt*55/100;a[pe]-=kt*55/100;}
-        if(self.shove_at>=0){P3 at_=l.at_[self.shove_at].put(p3(0,-b.long_[self.shove_at]/2,0));List<int> c=self.chain[self.shove_at];for(int i=0;i<c.len();i+=1){int j=c[i];r[j]+=v_dot(v_cross(l.axis[j],v_sub(at_,l.mid[j])),self.shove);}}
+        if(self.shove_at>=0){P3 at_=l.at_[self.shove_at].put(self.shove_on);List<int> c=self.chain[self.shove_at];for(int i=0;i<c.len();i+=1){int j=c[i];r[j]+=v_dot(v_cross(l.axis[j],v_sub(at_,l.mid[j])),self.shove);}}
         for(int i=0;i<things.len();i+=1){if(let f=things[i].free){loose_ball(a,r,n,f,things[i].b);}}
         for(int i=0;i<things.len();i+=1){things[i].push=p3(0,0,0);things[i].touch=0;things[i].hold=0;for(int k=0;k<b.pads.len();k+=1){self.touch_(b.pads[k],things[i],k*2);}}
         self.touch_self();
@@ -132,10 +134,10 @@ int stiff_(int j){if(j==0){return qn(35,100);}if(j==1){return qn(80,100);}if(j==
 int drag_(int j){if(j<2){return qn(50,1000);}if(j<4){return qn(8,1000);}if(j<6){return qn(3,1000);}int k=(j-6)%4;if(k<2){return qn(5,1000);}if(k==2){return qn(25,10000);}return qn(15,10000);}
 export int least_(int j){if(j==0){return deg_(-70);}if(j==1){return deg_(-35);}if(j==THUMB_SWING){return deg_(-34);}if(j==THUMB_LIFT){return deg_(-15);}if(j==THUMB_MID){return deg_(-5);}if(j==THUMB_END){return deg_(-15);}int k=(j-6)%4;if(k==0){return deg_(-25);}if(k==1){if(j==spread(LITTLE)){return deg_(-40);}return deg_(-20);}if(k==2){return 0;}return deg_(-5);}
 export int greatest_(int j){if(j==0){return deg_(75);}if(j==1){return deg_(20);}if(j==THUMB_SWING){return deg_(50);}if(j==THUMB_LIFT){return deg_(50);}if(j==THUMB_MID){return deg_(55);}if(j==THUMB_END){return deg_(80);}int k=(j-6)%4;if(k==0){return deg_(90);}if(k==1){return deg_(20);}if(k==2){return deg_(101);}return deg_(84);}
-struct Near_ { P3 p;P3 q; }
+export struct Near_ { P3 p;P3 q; }
 bool apart_(P3 a,P3 b,P3 c,P3 d,int r){return q_min(a.x,b.x)-r>q_max(c.x,d.x)||q_max(a.x,b.x)+r<q_min(c.x,d.x)||q_min(a.y,b.y)-r>q_max(c.y,d.y)||q_max(a.y,b.y)+r<q_min(c.y,d.y)||q_min(a.z,b.z)-r>q_max(c.z,d.z)||q_max(a.z,b.z)+r<q_min(c.z,d.z);}
 // The nearest places on two straight lines with ends.
-Near_ nearest_(P3 a,P3 b,P3 c,P3 d){P3 u=v_sub(b,a);P3 w=v_sub(d,c);P3 r=v_sub(a,c);int uu=v_dot(u,u);int ww=v_dot(w,w);int uw=v_dot(u,w);int ur=v_dot(u,r);int wr=v_dot(w,r);int s=0;int t=0;int tiny=30;
+export Near_ nearest_(P3 a,P3 b,P3 c,P3 d){P3 u=v_sub(b,a);P3 w=v_sub(d,c);P3 r=v_sub(a,c);int uu=v_dot(u,u);int ww=v_dot(w,w);int uw=v_dot(u,w);int ur=v_dot(u,r);int wr=v_dot(w,r);int s=0;int t=0;int tiny=30;
     if(uu<=tiny&&ww<=tiny){return new Near_{p:a,q:c};}
     if(uu<=tiny){t=q_clamp(q_div(wr,ww),0,Q_ONE);}else if(ww<=tiny){s=q_clamp(q_div(-ur,uu),0,Q_ONE);}
     else{int det=q_mul(q_div(uu,uu+ww),ww)-q_mul(q_div(uw,uu+ww),uw);if(det>60){s=q_clamp(q_div(q_mul(q_div(uw,uu+ww),wr)-q_mul(q_div(ur,uu+ww),ww),det),0,Q_ONE);}else{s=Q_ONE/2;}
@@ -150,6 +152,6 @@ export void solved_(List<int> a,List<int> r,int n){
 // A hand at rest, in a pose of degrees. This is where it is born; from here on only its muscles move it.
 export LivingHand living_hand(Bones b,int strength,List<int> pose){List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(q_clamp(deg_(pose[j]),least_(j),greatest_(j)));}List<int> home=new List<int>();List<int> h=resting();for(int j=0;j<BENDS;j+=1){home.push(deg_(h[j]));}
     List<List<int>> chain=new List<List<int>>();for(int i=0;i<PIECES;i+=1){chain.push(moved_by(i));}List<Sinew> s=sinews(strength);int m=s.len();
-    LivingHand l=new LivingHand{b:b,l:laid_out(),s:s,q:q,v:new List<int>(BENDS,0),told:new List<int>(m,0),awake:new List<int>(m,0),pull_:new List<int>(m,0),home:home,a_:new List<int>((BENDS+6)*(BENDS+6),0),rhs:new List<int>(BENDS+6,0),down:p3(0,0,0),shove:p3(0,0,0),shove_at:-1,many:BENDS,id:new List<int>(),jac:new List<P3>(),felt:new List<int>(PIECES,0),onto:new List<int>(PIECES,0),onto_at:new List<P3>(PIECES,p3(0,0,0)),idle:new List<int>(BENDS+6,0),lets_go:straighteners(),chain:chain,age:0,give:0};b.lay(l.l,q);return l;}
+    LivingHand l=new LivingHand{b:b,l:laid_out(),s:s,q:q,v:new List<int>(BENDS,0),told:new List<int>(m,0),awake:new List<int>(m,0),pull_:new List<int>(m,0),home:home,a_:new List<int>((BENDS+6)*(BENDS+6),0),rhs:new List<int>(BENDS+6,0),down:p3(0,0,0),shove:p3(0,0,0),shove_on:p3(0,0,0),shove_at:-1,many:BENDS,id:new List<int>(),jac:new List<P3>(),felt:new List<int>(PIECES,0),onto:new List<int>(PIECES,0),onto_at:new List<P3>(PIECES,p3(0,0,0)),idle:new List<int>(BENDS+6,0),lets_go:straighteners(),chain:chain,age:0,give:0};b.lay(l.l,q);return l;}
 // How a hand lies when nothing is asked of it, in degrees.
 export List<int> resting(){List<int> l=new List<int>();l.push(-10);l.push(0);l.push(8);l.push(18);l.push(12);l.push(18);for(int f=0;f<4;f+=1){l.push(28+f*4);l.push(3-f*2);l.push(34+f*3);l.push(16);}return l;}

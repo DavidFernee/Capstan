@@ -2,7 +2,7 @@
 
 **Status:** research prototype, stacked on #1280 (athletes) and #1248 (furniture), whose clay, camera and piano it uses. Not a supported contract. Not medical.
 
-Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, punch, play the opening of a Chopin étude, and play a shanty on an Anglo concertina. Each is moved by 41 muscles pulling on tendons. All Capstan: the muscles, the skin, the pictures and the instruments' sound. There is no C host, shader, graphics card, imported mesh, scan or recorded movement.
+Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, punch, haul on a ship's line hand over hand and make it fast, grip a golf club, play the opening of a Chopin étude, and play a shanty on an Anglo concertina. Each is moved by 41 muscles pulling on tendons. All Capstan: the muscles, the skin, the pictures and the instruments' sound. There is no C host, shader, graphics card, imported mesh, scan or recorded movement.
 
 ![A hand on a rope](images/rope.jpg)
 
@@ -22,6 +22,12 @@ for(int t=0;t<1000;t+=1){                                    // a thousand milli
 | `programs/chopin TEMPO BARS WHEN SAMPLES WIDE VIEW` | A picture of the étude at one moment |
 | `programs/chopin_sound OUT.wav TEMPO BARS` | The étude as sound, made of the keys the fingers really pressed |
 | `programs/squeeze TEMPO WHEN SAMPLES WIDE VIEW` | A picture of the concertina being played: 0 from the front, 1 right hand, 2 left hand, 3 as the player sees it |
+| `programs/squeeze_film`, `film.sh` | The same as numbered pictures, and those joined to the sound as a film |
+| `programs/line TASK THICK LOAD PHASE SAMPLES WIDE VIEW` | A picture of two hands hauling (0) or easing (1) a line |
+| `programs/worn SIDE POSE SAMPLES WIDE` | A hand worn by a plain arm, to see that there is no seam |
+| `programs/belayed THICK LOAD HOW SAMPLES WIDE` | A picture of a line being made fast on bitts |
+| `programs/club THICK ACROSS SAMPLES WIDE VIEW` | A picture of golf's overlapping grip |
+| `programs/line_learn THICK LOAD`, `line_table.sh` | Works a hand on a line by its muscles and writes `lib/line_table` |
 | `programs/shanty_sound OUT.wav TEMPO` | The shanty as sound, from the reeds |
 | `programs/record PIECE TEMPO EVERY` | What the hands did, as rows of text: 0 the shanty, 1 the étude |
 | `programs/rehearse ROUNDS TEMPO` | Practises the shanty and prints what was learnt |
@@ -52,7 +58,10 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | `lib/under` | Bones, tendons and muscles alone, redder as they work |
 | `lib/props`, `lib/scenes`, `lib/recital` | Rope, pistol, sleeves; the pictures; the piano |
 | `lib/bellows`, `lib/player`, `lib/squeezed` | The concertina: its buttons, air and moving ends; two hands playing it; how it looks |
-| `lib/reed`, `lib/wire`, `lib/strings` | How a free reed sounds; how a piano's string, hammer and board sound; the room |
+| `lib/reed`, `lib/wire`, `lib/strings`, `lib/room` | How a free reed sounds; how a piano's string, hammer and board sound; the concertina's wooden ends and the room |
+| `lib/belay`, `lib/clip` | Turns round a post, making fast, coiling; clipping a hook on |
+| `lib/line`, `lib/heave`, `lib/roped` | A hand on a line or a handle, by its muscles; throwing a coil; how hauling looks |
+| `lib/line_table` | The same worked out beforehand, for a crew, a game or a robot. It needs nothing else here |
 | `lib/recording`, `lib/asked` | What the hands did, row by row; what they were to do, in the form a robot reads |
 
 ![Beneath the skin](images/rope-beneath.jpg)
@@ -76,10 +85,14 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | Right thumb, going up | Strikes from under the hand 12 times of 12 |
 | Étude at ♩ = 88, not practised | 115 of 140, 26 grazed. Not good enough to be a check |
 
-| The Drunken Sailor at ♩ = 100, after practice | 58 of 58 notes, no other button, 4 ms out on average. Before practice, 2 other buttons |
-| Its bellows | Going the right way for every note; the ends stay between 60 and 78 mm apart |
-| Its 12 reeds | In tune at 500 Pa; the slowest takes 100 ms to speak. Blown from 300 to 800 Pa, the A goes 17 cents flat |
+| The Drunken Sailor, verse and chorus, at ♩ = 100, after practice | 119 of 119 notes, no other button, 1 ms out on average. Before practice, 4 other buttons |
+| Its bellows | Going the right way for every note; the ends go from 58 to 107 mm apart |
+| Its 14 reeds | Within 5 cents of their notes at 600 Pa; the slowest takes 44 ms to speak. Blown from 300 to 800 Pa, the A goes 24 cents flat |
 | With no strength in the hands' muscles | No notes |
+| A 38 mm bar pulled lengthways through one hand | Held to 360 N if skin rubs on it as on aluminium. People pulled 274 N on average, so this is a strong hand |
+| Hauling a 20 mm line at 100 N a hand | Does not slip; at 250 N it runs through the fingers |
+| Heaving a 600 g coil | Leaves at 40 degrees after 6 tries; opened too soon, it drops on the back swing |
+| `lib/line_table` against the muscles | Within 1 degree |
 | A piano hammer on middle C | Off sooner the harder it strikes: 2.6, 2.1 and 1.9 ms at 0.5, 2.5 and 5 m/s |
 
 `programs/chopin_sound` and `programs/shanty_sound` are not built by `check.sh`: `lib/halyard/wave_write.cap` is in #1247, whose compiler trusts it and this branch's does not. It was built there.
@@ -119,13 +132,48 @@ The arms have no muscles here. They are given a force to push and draw with.
 |---|---|
 | ![Left hand](images/concertina-left.jpg) | ![Right hand](images/concertina-right.jpg) |
 
+- **The bellows** have five folds of black leather, with papers of gold stars, as catalogue entries for Lachenal Anglos at the Horniman Museum describe them. The pattern was drawn for this library and is no maker's.
+- **For film, the skin is made once** and carried by the bones (`carried_on`). Creases then do not deepen, nor skin pale, as fingers bend and press; stills are made afresh and do both.
+
+## A line in the hands
+
+![Hauling](images/hauling.jpg)
+
+A hand holds a line by squeezing it and by rubbing, and nothing else. Pulled harder than that, the line runs through the fingers, and the hand feels it a tenth of a second later and grips harder. Hauling goes hand over hand: hold for three fifths of the round, open, come off, reach past the other hand, and shut again while going with the line.
+
+By squeezing alone one hand holds about 70 N on a 9 mm line, 141 N on 20 mm and 228 N on 32 mm. That takes rubbing as 0.5, between a bare hand and a cotton glove on aluminium; no measurement on rope was found. A crew that must hold more takes a turn round something.
+
+**Throwing a heaving line.** A coil of 600 g hangs in the curled fingers and is swung underarm. It pulls outwards with up to 127 N, and only the fingers stop it. When the hand is told to open, the muscles take their time, and the coil goes when nothing holds it any longer. The thrower learns how early to open: after six throws the coil leaves at 11.8 m/s, 40 degrees up. The arm's swing and the line's flight are not muscle or rope physics here.
+
+**Making fast.** ![Making fast](images/making-fast.jpg)
+
+Each turn round a post takes up part of the load by rubbing (Euler and Eytelwein's rule, with 0.25 for rope on a post, assumed). `belay` takes turns on the first post until one hand can hold what is left, then lays figures of eight until less than 5 N is. On bitts, 5200 N comes down to 42 N after three turns, and to 1 N after four crossings. It says where the line lies, where the hand leads it, and what the hand must still hold. The arm's way round the posts is not muscle here.
+
+**Coiling.** One hand keeps the coil and the other brings in 1.3 m at a time. This is a written path, not muscle; the fingers are the line table's.
+
+**Clipping on.** The thumb pushes a sprung gate in by its muscles. The hook goes over a 14 mm lanyard only if the gate is open wide enough, so a weak thumb never gets it on, and neither does a thick line.
+
+## A golf club
+
+![The overlapping grip](images/overlapping-grip.jpg)
+
+`overlapped` closes the upper hand on the club, puts that hand's thumb and first two fingers in the lower hand's way, and lets the lower hand's muscles shut on club and fingers together. The little finger comes to rest on them. How far the club crosses the palm, 35 degrees here, is for the caller to choose; it is not from a source.
+
+**Any handle.** `round_a_handle(thick, across, firm)` closes the same hand round a racquet, a bat or a spade, slanting across the palm as asked.
+
+Making fast, coiling, taking a turn and clipping on are not here yet.
+
+## A hand for a body to wear
+
+`worn_on` puts the wrist and hand, with the pose it has, into somebody else's clay, melted into the arm with no seam; `worn_skin` then lays its creases, veins and colour on that skin. `hand_at_rest`, `hand_curled` and `hand_shut` give a pose at once, with no time run.
+
 ## Sound
 
 Nothing is recorded, and no sound is looked up. The piano's strings are pushed by a felt hammer and push a spruce board, and what is heard is the air the board moves. Partials added up by formula, as the first version had, are gone.
 
 - **Not measured against a real instrument.** The reed's sizes are assumed. The piano's strings and hammers are from published measurements of three notes; the notes between are estimated.
 - **The hammer leaves the string too soon**: about 2.1 ms for middle C at 2.5 m/s, where about 3 was published.
-- **The board does not push back on the strings**, and there is no knock of keys or buttons, no box round the reeds, and a very simple room.
+- **The board does not push back on the strings**, and there is no knock of keys or buttons, and a simple room: six flat walls, eleven bounces. The concertina's ends are one resonance, assumed, and not a worked-out box.
 
 ## For robots
 
@@ -143,7 +191,7 @@ These come from a simulated hand. No robot has played the concertina yet.
 
 ## Not right yet
 
-- Apart from the concertina's, the pictures here were drawn before the fuller flesh, the new creases and veins, and the new posture at the piano. They need drawing again.
+- Apart from the concertina's and the hauling, the pictures here were drawn before the fuller flesh, the new creases and veins, and the new posture at the piano. They need drawing again.
 - Ten of the 41 muscle sizes are not confirmed one by one: five agree only as a group's total, and five are unchecked. The finger tendons' arms at the wrist, the softness of flesh and the speed at which a key sounds are assumed. [SOURCES.md](SOURCES.md) says which.
 - The concertina's button spacing, travel and springs are assumed: no maker's figures were found. The layout is from general knowledge and was not checked against a printed chart.
 - The dancer's sinews are given 10 percent more stretch than other people's. Without it her fingers curled as the wrist bent back. That figure is assumed.
