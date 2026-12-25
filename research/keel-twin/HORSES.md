@@ -306,9 +306,9 @@ That the forefeet land one after the other and the hind feet after them, and tha
 3. **The ground moves the air.** The push shakes the ground round about as well as under the hoof. For deep, even, springy ground the answer is exact (Lamb, 1904). Counting only
    the patch under the hoof, as `keel-physics` does, came out 12 to 23 decibels too quiet.
 4. **It makes a hole.** What sinks into the ground is no longer in the air, and air closes in behind it. This is most of the thud, some 25 times what the springing of the ground gives, and it was
-   missing at first (`animal/crush`). Firm ground is uneven, so the sole goes down in some 90 patches one after another, and not smoothly. That is the clap: it raised what lies above 1,000 a second by about 8 decibels.
+   missing at first (`animal/crush`). Firm ground is uneven, so the sole goes down in some 90 patches one after another, and not smoothly. That is the clap: it raised what lies above 1,000 a second by some 6 to 10 decibels.
 5. **The ground breaks.** Clods of 3 to 24 mm knock on one another and on the shoe. How long a knock lasts, and so its pitch, comes from their size and from how stiff the ground is, which was measured.
-   This is the crunch. Dust has hardly any. One clod in twenty is thrown up and patters down after the hoof has gone.
+   This is the crunch. Dust has hardly any. The toe digs more out as it pushes off, and one clod in twenty is thrown up and patters down after the hoof has gone.
 6. **The shoe knocks.** It is a steel bar held on horn that gives, so it has notes, the lowest at 938 a second. The horn and the ground swallow them within a few thousandths of a second: no bell on earth.
 7. **The horse breathes**, once to each stride, out as its forefeet land: 70 litres a second through its nostrils (`animal/breath`).
 8. **It travels.** Each hoof is heard from where it falls, later and fainter the further off, and at each ear apart.

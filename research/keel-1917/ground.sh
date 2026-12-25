@@ -1,6 +1,6 @@
 #!/bin/sh
 # The charge from the ground, from the battle to the pictures: ground.sh FIRST LAST WIDE VIEW        after check.sh, which builds the programs. Writes build/pictures/ground-0000.png and so on.
-# VIEW 0 looks down the line, 1 is close beside the first man, 2 is his face. WIDE is 1280 at most. The twelve men take about three hours on one processor, and are kept, 5 GB of them; each picture takes a minute or more.
+# VIEW 0 looks down the line, 1 is close beside the first man, 2 is his face. WIDE is 1280 at most. The twelve men take about four hours on one processor, and are kept, 5 GB of them; each picture takes a minute or more.
 # Memory grows from one picture to the next, so they are drawn two at a time; do not run two of these at once in less than 8 GB. Everything here is Capstan; join the pictures with what you like.
 set -eu
 cd "$(dirname "$0")/../.."; D=$PWD/research/keel-1917/build; mkdir -p "$D/pictures"; cd "$D/pictures"

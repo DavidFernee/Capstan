@@ -16,7 +16,7 @@
 // PMC6940983; the bar here comes to 570. A hoof slides for the first quarter of the time it is down, at 0.5 to 0.9 m/s: PMC10340005, of horses jumping.
 // SUPPOSED: a sole of 125 by 130 mm, and 2 to 6 degrees of tilt; that firm ground is uneven by 2 mm in patches 12 mm across, and that dust gives way too softly for it to matter; that half of the ground under it packs down and half heaves up beside it, where all would make the hole twice as loud and none silent; the breadth and thickness of the shoe and of
 // the horn that carries it; the sizes of the clods, a power of 2.5 from 1.5 to 12 mm, as broken things often come; that half of what the hoof goes through is clods, a tenth on dust;
-// that each knocks three times; that one in twenty is thrown, how fast, and that it comes down where it went up; how the knocks share out between landing, sliding and pushing off; and how fast the pushing-off is.
+// that each knocks three times; that one in twenty is thrown, how fast, and that it comes down where it went up; how the knocks share out between landing, sliding and pushing off; how much the toe digs out as it pushes off, and how fast.
 // NOT HERE: stones, and hoof on hoof.
 const int SOLE=12763;const int SOLE_LONG=130;             // mm2, mm
 // Numbers by lot, always the same for the same seed.
@@ -65,10 +65,10 @@ void rings(List<int> into,List<int> hit,Footing g){int off=carried_off(g);List<N
         for(int i=0;i<into.len();i+=1){int x=hit[i]*gain;int y=(2*(c>>8)*y1-(rr>>8)*y2-(c>>8)*x1)/1048576+x;x1=x;y2=y1;y1=y;into[i]=into[i]-y/1000;}}}
 // ---- all of it ----
 export List<int> lands_on(Footing g,Crumbs c,int lands,int down,int seed){int n=RATE*(down+30)/1000;Lots o=lots(seed);int hard=brings_up(g);int tilt=20+o.next(41);List<int> l=hole(lands,hard,tilt,n);if(!c.loose){l=rough_hole(lands,hard,tilt,n,o);}List<int> hit=new List<int>(n,0);if(lands<=0){return l;}
-    // What it goes through as it lands, by v2 / 2a; as much again is scraped as it slides and pushes off.
+    // What it goes through as it lands, by v2 / 2a; half as much is scraped as it slides, and as much again dug out by the toe as it pushes off. The toe moves the ground as fast as the clods behind it fly, 1 to 4 m/s.
     int deep=lands*lands/(2*hard);                         // thousandths of a mm
-    int bulk=SOLE*deep;int part=500;if(c.loose){part=100;}int first=bulk/1000*part/c.mean*3;first=m_min(first,6000);int all=first*2;
-    for(int i=0;i<all;i+=1){int us=0;int v=0;if(i<first){us=o.next(2000*3700/hard);v=sinks_at(lands,hard,us);}else if(i%2==0){us=7000+o.next(down*250);v=500+o.next(400);}else{us=down*1000*7/10+o.next(down*300);v=400+o.next(1600);}
+    int bulk=SOLE*deep;int part=500;if(c.loose){part=100;}int first=bulk/1000*part/c.mean*3;first=m_min(first,6000);int all=first*5/2;
+    for(int i=0;i<all;i+=1){int us=0;int v=0;if(i<first){us=o.next(2000*3700/hard);v=sinks_at(lands,hard,us);}else if(i%3==0){us=7000+o.next(down*250);v=500+o.next(400);}else{us=down*1000*6/10+o.next(down*200)+o.next(down*200);v=1000+o.next(3000);}
         v=v*(200+o.next(800))/1000;int which=o.next(1000);int at_=us*RATE/1000000;int way=o.next(2001)-1000;
         if(i%3==0){knocks(l,c,which,at_,v,way,1400);int a=c.size[which];int um=a*a/1000*a/1000;int push=um*4189/1000*c.weight/1000*v/1000*3/2000;int over=m_max(c.lasts[which]*RATE/1000000000,1);for(int k=0;k<over&&at_+k<n;k+=1){hit[at_+k]=hit[at_+k]+push/over;}}else{knocks(l,c,which,at_,v,way,1000);}}
     rings(l,hit,g);
