@@ -40,7 +40,7 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
                 t+=go;if(t>=t1){break;}}}
         return false;}
     bool dark(int ox,int oy,int oz,int dx,int dy,int dz){if(self.seek(ox,oy,oz,dx,dy,dz,1<<22,true)){return true;}if(self.field==ON_GRASS&&oy<1400){return self.mown(ox,oy,oz,dx,dy,dz,1<<20,3,true);}return false;}
-    void face(int x,int y,int z){int l=m_max(root_of(x*x+y*y+z*z),1);self.nx=x*16384/l;self.ny=y*16384/l;self.nz=z*16384/l;}
+    void face(int x,int y,int z){int l=m_max(whole_root_(x*x+y*y+z*z),1);self.nx=x*16384/l;self.ny=y*16384/l;self.nz=z*16384/l;}
     void true_face(int x,int y,int z){int m=m_max(m_abs(x),m_max(m_abs(y),m_abs(z)));int k=0;while(m>1000000000){m=m>>2;k+=2;}self.face(x>>k,y>>k,z>>k);self.gx=self.nx;self.gy=self.ny;self.gz=self.nz;}
     // The surface at hand: its true and its shaded slope, and its looks. v: the ray's way, 1/2^14.
     void surface(int px,int py,int pz,int vx,int vy,int vz,int foot,bool near){
@@ -71,9 +71,9 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
             int d=self.at_;int vx=dx>>6;int vy=dy>>6;int vz=dz>>6;gone+=d;int px=ox+((dx*d)>>20);int py=oy+((dy*d)>>20);int pz=oz+((dz*d)>>20);self.surface(px,py,pz,vx,vy,vz,m_max(((gone>>6)*spread)>>14,1),depth==0);
             int nx=self.nx;int ny=self.ny;int nz=self.nz;int ar=k.r;int ag=k.g;int ab=k.b;int rough=k.rough;bool hair=self.lot>=0&&k.sheen<0;
             if(depth==0){self.lot0=self.lot;self.a0=ar;self.a1=ag;self.a2=ab;self.n0=nx;self.n1=ny;self.n2=nz;self.far0=d;self.gloss0=rough;if(k.through==-1){self.skin0=1;}}
-            int a=self.chance();int w=root_of(self.two*4)*19;int lx=bx0+((self.ring[a>>6]*w)>>10);int ly=by0+((self.ring[((a>>6)+256)&1023]*w)>>10);int lz=bz0;int into=first;if(depth==0){into=1;}
+            int a=self.chance();int w=whole_root_(self.two*4)*19;int lx=bx0+((self.ring[a>>6]*w)>>10);int ly=by0+((self.ring[((a>>6)+256)&1023]*w)>>10);int lz=bz0;int into=first;if(depth==0){into=1;}
             if(hair){ // Kajiya and Kay's thread, with a second, coloured gleam further along it (after Marschner and others 2003)
-                int hx=self.gx;int hy=self.gy;int hz=self.gz;int tl=(hx*lx+hy*ly+hz*lz)>>20;int tv=-(hx*vx+hy*vy+hz*vz)>>14;int sl=root_of(m_max(268435456-tl*tl,0));int sv=root_of(m_max(268435456-tv*tv,0));int nl=(nx*lx+ny*ly+nz*lz)>>20;
+                int hx=self.gx;int hy=self.gy;int hz=self.gz;int tl=(hx*lx+hy*ly+hz*lz)>>20;int tv=-(hx*vx+hy*vy+hz*vz)>>14;int sl=whole_root_(m_max(268435456-tl*tl,0));int sv=whole_root_(m_max(268435456-tv*tv,0));int nl=(nx*lx+ny*ly+nz*lz)>>20;
                 ox=px+((nx*24)>>14);oy=py+((ny*24)>>14);oz=pz+((nz*24)>>14);if(!self.dark(ox,oy,oz,lx,ly,lz)){int wrap=m_clamp((nl+9000)*16384/25384,0,16384);int e=sl*wrap/16384*13/16;self.add(into,((self.sun_r*e)>>14)*ar/4096,((self.sun_g*e)>>14)*ag/4096,((self.sun_b*e)>>14)*ab/4096,tr,tg,tb,depth);
                     int c1=(sl*sv-tl*(tv-1100))>>14;int c2=(sl*sv-tl*(tv+1500))>>14;int g1=lobe_(c1,6);int g2=lobe_(c2,3);int go2=2;if(depth>0){go2=first;}int s1=g1*wrap/16384*46/1000;int s2=g2*wrap/16384*330/1000;self.add(go2,((self.sun_r*(s1+s2*ar/2600))>>14),((self.sun_g*(s1+s2*ag/2600))>>14),((self.sun_b*(s1+s2*ab/2600))>>14),tr,tg,tb,depth);}
                 if(depth==0){first=1;}tr=tr*ar/4096;tg=tg*ag/4096;tb=tb*ab/4096;}
@@ -83,15 +83,15 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
                 if(k.through>0&&gl<0){ // light through a blade, or thin cloth
                     int fx_=px-((self.gx*12)>>14);int fy_=py-((self.gy*12)>>14);int fz_=pz-((self.gz*12)>>14);if(!self.dark(fx_,fy_,fz_,lx,ly,lz)){int e=-gl*k.through/1024;self.add(into,((self.sun_r*e)>>14)*ar/4096,((self.sun_g*e)>>14)*ag/4096,((self.sun_b*e)>>14)*ab/4096,tr,tg,tb,depth);}}
                 else if(nl>0&&gl>0){if(!self.dark(ox,oy,oz,lx,ly,lz)){int e=(16384-fr)*nl/16384;if(k.sheen>0){e+=k.sheen*q5/16384*nl/16384;}self.add(into,((self.sun_r*e)>>14)*ar/4096,((self.sun_g*e)>>14)*ag/4096,((self.sun_b*e)>>14)*ab/4096,tr,tg,tb,depth);
-                    int hx=(lx>>6)-vx;int hy=(ly>>6)-vy;int hz=(lz>>6)-vz;int l=m_max(root_of(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;if(nh>0){int al=m_max(rough*rough/1000,20);int a2=m_max(al*al*16384/1000000,8);int q=(nh*nh)>>14;int den=16384-((q*(16384-a2))>>14);int dd=a2*5215/m_max((den*den)>>14,1);int cap=90000;if(depth>0){cap=900;}int e2=m_min(((dd*fr)>>14)*4096/m_max(4*nv,2400),cap)*nl/16384;int go2=2;if(depth>0){go2=first;}self.add(go2,(self.sun_r*e2)>>12,(self.sun_g*e2)>>12,(self.sun_b*e2)>>12,tr,tg,tb,depth);}}}
+                    int hx=(lx>>6)-vx;int hy=(ly>>6)-vy;int hz=(lz>>6)-vz;int l=m_max(whole_root_(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;if(nh>0){int al=m_max(rough*rough/1000,20);int a2=m_max(al*al*16384/1000000,8);int q=(nh*nh)>>14;int den=16384-((q*(16384-a2))>>14);int dd=a2*5215/m_max((den*den)>>14,1);int cap=90000;if(depth>0){cap=900;}int e2=m_min(((dd*fr)>>14)*4096/m_max(4*nv,2400),cap)*nl/16384;int go2=2;if(depth>0){go2=first;}self.add(go2,(self.sun_r*e2)>>12,(self.sun_g*e2)>>12,(self.sun_b*e2)>>12,tr,tg,tb,depth);}}}
                 if(depth==3){return;}
                 // On from here: mirrored off the surface, or in and out again anywhere.
                 int keep=m_clamp(fr,700,15000);if(depth==0){keep=m_clamp(fr,2600,12000);}int pick=self.chance()>>2;
                 if(pick<keep){if(depth==0){first=2;}tr=tr*fr/keep;tg=tg*fr/keep;tb=tb*fr/keep;int al=rough*rough/1000;int a3=self.chance();int u=self.bell[self.two>>6]*al/1000;int e1=(u*self.ring[a3>>6])>>10;int e2=(u*self.ring[((a3>>6)+256)&1023])>>10;
-                    int bx=0;int by=nz;int bz=-ny;if(m_abs(nx)>12000){bx=-nz;by=0;bz=nx;}int l=m_max(root_of(bx*bx+by*by+bz*bz),1);bx=bx*16384/l;by=by*16384/l;bz=bz*16384/l;int cx=(ny*bz-nz*by)>>14;int cy=(nz*bx-nx*bz)>>14;int cz=(nx*by-ny*bx)>>14;
-                    self.face(nx+((bx*e1+cx*e2)>>14),ny+((by*e1+cy*e2)>>14),nz+((bz*e1+cz*e2)>>14));int k2=(-2*(vx*self.nx+vy*self.ny+vz*self.nz))>>14;int ex=vx+((k2*self.nx)>>14);int ey=vy+((k2*self.ny)>>14);int ez=vz+((k2*self.nz)>>14);if(ex*self.gx+ey*self.gy+ez*self.gz<=0){return;}l=m_max(root_of(ex*ex+ey*ey+ez*ez),1);dx=ex*WHOLE/l;dy=ey*WHOLE/l;dz=ez*WHOLE/l;continue;}
+                    int bx=0;int by=nz;int bz=-ny;if(m_abs(nx)>12000){bx=-nz;by=0;bz=nx;}int l=m_max(whole_root_(bx*bx+by*by+bz*bz),1);bx=bx*16384/l;by=by*16384/l;bz=bz*16384/l;int cx=(ny*bz-nz*by)>>14;int cy=(nz*bx-nx*bz)>>14;int cz=(nx*by-ny*bx)>>14;
+                    self.face(nx+((bx*e1+cx*e2)>>14),ny+((by*e1+cy*e2)>>14),nz+((bz*e1+cz*e2)>>14));int k2=(-2*(vx*self.nx+vy*self.ny+vz*self.nz))>>14;int ex=vx+((k2*self.nx)>>14);int ey=vy+((k2*self.ny)>>14);int ez=vz+((k2*self.nz)>>14);if(ex*self.gx+ey*self.gy+ez*self.gz<=0){return;}l=m_max(whole_root_(ex*ex+ey*ey+ez*ez),1);dx=ex*WHOLE/l;dy=ey*WHOLE/l;dz=ez*WHOLE/l;continue;}
                 if(depth==0){first=1;}int rest=16384-keep;int w2=16384-fr;tr=((tr*ar)>>12)*w2/rest;tg=((tg*ag)>>12)*w2/rest;tb=((tb*ab)>>12)*w2/rest;}
-            int a4=self.chance();int up=self.two/2-16384;int side=root_of(m_max(268435456-up*up,0));int ex=nx+((side*self.ring[a4>>6])>>10);int ey=ny+up*16350/16384;int ez=nz+((side*self.ring[((a4>>6)+256)&1023])>>10);if(!hair&&ex*self.gx+ey*self.gy+ez*self.gz<=0){return;}int l=m_max(root_of(ex*ex+ey*ey+ez*ez),1);dx=ex*WHOLE/l;dy=ey*WHOLE/l;dz=ez*WHOLE/l;
+            int a4=self.chance();int up=self.two/2-16384;int side=whole_root_(m_max(268435456-up*up,0));int ex=nx+((side*self.ring[a4>>6])>>10);int ey=ny+up*16350/16384;int ez=nz+((side*self.ring[((a4>>6)+256)&1023])>>10);if(!hair&&ex*self.gx+ey*self.gy+ez*self.gz<=0){return;}int l=m_max(whole_root_(ex*ex+ey*ey+ez*ez),1);dx=ex*WHOLE/l;dy=ey*WHOLE/l;dz=ez*WHOLE/l;
             if(m_max(tr,m_max(tg,tb))<900){return;}
         }
     }
@@ -105,8 +105,8 @@ export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? law
                 if(i==8||i==16||i==32||i==64){int g1=v1/i-(v0/i)*(v0/i);int g2=v3/i-(v2/i)*(v2/i);int all_=(d0+d1*2+d2+s0+s1*2+s2)/4/i;int ok=(all_+90)*self.fussy/1000;if(hard*8>i){ok=ok*2/5;}if((g1+g2)/i<ok*ok){n=i;break;}}
                 self.turn=i;self.dim=0;int j=self.chance();int k=self.two;int u=((x*2-wide)*65536+j*2)/wide;int v=((tall-y*2)*65536-k*2)/wide;int hu=(u*half)>>16;int hv=(v*half)>>16;self.time=self.chance()-32768;
                 int dx=f.x+((rt.x*hu+up.x*hv)>>20);int dy=f.y+((rt.y*hu+up.y*hv)>>20);int dz=f.z+((rt.z*hu+up.z*hv)>>20);int ox=self.from.x;int oy=self.from.y;int oz=self.from.z;
-                if(hole>0){int a=self.chance();int rad=root_of(self.two*16384)*hole/32768;int e=(rad*self.ring[a>>6])>>10;int q=(rad*self.ring[((a>>6)+256)&1023])>>10;int ex=(rt.x*e+up.x*q)>>20;int ey=(rt.y*e+up.y*q)>>20;int ez=(rt.z*e+up.z*q)>>20;dx=((dx*sharp)>>20)-ex;dy=((dy*sharp)>>20)-ey;dz=((dz*sharp)>>20)-ez;ox+=ex;oy+=ey;oz+=ez;}
-                int l=1;if(hole>0){l=root_of(dx*dx+dy*dy+dz*dz);dx=dx*WHOLE/l;dy=dy*WHOLE/l;dz=dz*WHOLE/l;}else{l=root_of((dx>>4)*(dx>>4)+(dy>>4)*(dy>>4)+(dz>>4)*(dz>>4))*16;dx=dx*WHOLE/l;dy=dy*WHOLE/l;dz=dz*WHOLE/l;}
+                if(hole>0){int a=self.chance();int rad=whole_root_(self.two*16384)*hole/32768;int e=(rad*self.ring[a>>6])>>10;int q=(rad*self.ring[((a>>6)+256)&1023])>>10;int ex=(rt.x*e+up.x*q)>>20;int ey=(rt.y*e+up.y*q)>>20;int ez=(rt.z*e+up.z*q)>>20;dx=((dx*sharp)>>20)-ex;dy=((dy*sharp)>>20)-ey;dz=((dz*sharp)>>20)-ez;ox+=ex;oy+=ey;oz+=ez;}
+                int l=1;if(hole>0){l=whole_root_(dx*dx+dy*dy+dz*dz);dx=dx*WHOLE/l;dy=dy*WHOLE/l;dz=dz*WHOLE/l;}else{l=whole_root_((dx>>4)*(dx>>4)+(dy>>4)*(dy>>4)+(dz>>4)*(dz>>4))*16;dx=dx*WHOLE/l;dy=dy*WHOLE/l;dz=dz*WHOLE/l;}
                 self.follow(ox,oy,oz,dx,dy,dz,spread);int dr=m_min(self.o_r,30000);int dg=m_min(self.o_g,30000);int db=m_min(self.o_b,30000);int sr=m_min(self.m_r,16000);int sg=m_min(self.m_g,16000);int sb=m_min(self.m_b,16000);
                 if(self.lot0>=0){hard+=1;}d0+=dr;d1+=dg;d2+=db;s0+=sr;s1+=sg;s2+=sb;a0+=self.a0;a1+=self.a1;a2+=self.a2;m0+=self.n0;m1+=self.n1;m2+=self.n2;far+=self.far0;gloss+=self.gloss0;skin+=self.skin0;int lum=(dr+dg*2+db)/4*4096/((self.a0+self.a1*2+self.a2)/4+60);v0+=lum;v1+=lum*lum;int q=(sr+sg*2+sb)/4;v2+=q;v3+=q*q;}
             List<int> o=self.aside;self.taken+=n;o.push(a0/n);o.push(a1/n);o.push(a2/n);o.push(m0/n);o.push(m1/n);o.push(m2/n);o.push(far/n);o.push(gloss/n);o.push(m_max(v1/n-(v0/n)*(v0/n),0)/m_max(n-1,1));o.push(m_max(v3/n-(v2/n)*(v2/n),0)/m_max(n-1,1));o.push(skin*1024/n);for(int k=11;k<ASIDE;k+=1){o.push(0);}
@@ -126,7 +126,7 @@ export const Carved nothing_=carved();export const Thing thing_none_=new Thing{f
 export int inv_(int d){if(d>=0&&d<16){d=16;}if(d<0&&d> -16){d=-16;}return 68719476736/d;}
 export int lobe_(int c,int times){if(c<=0){return 0;}c=m_min(c,16384);for(int i=0;i<times;i+=1){c=(c*c)>>14;}return c;}
 export List<int> film_tones(){List<int> film=new List<int>();for(int i=0;i<4096;i+=1){int x=qn(i*i,1048576);x=q_mul(x,qn(88,100));int y=q_div(q_mul(x,q_mul(x,qn(251,100))+qn(3,100)),q_mul(x,q_mul(x,qn(243,100))+qn(59,100))+qn(14,100));y=q_clamp(y,0,Q_ONE);if(y<qn(31308,10000000)){y=q_mul(y,qn(1292,100));}else{y=q_mul(qn(1055,1000),q_pow(y,qn(4167,10000)))-qn(55,1000);}film.push(q_to(y,4080));}return film;}
-export int tone_of_(List<int> film,int v,int noise){return m_clamp((film[m_clamp(root_of(m_max(v,0)*1024),0,4095)]+noise*22/512+8)>>4,0,255);}
+export int tone_of_(List<int> film,int v,int noise){return m_clamp((film[m_clamp(whole_root_(m_max(v,0)*1024),0,4095)]+noise*22/512+8)>>4,0,255);}
 // Light that enters skin comes out a little way off: red about 1.6 mm on average, green 0.6, blue 0.35 (after Jensen and others 2001).
 export List<int> soaked(List<int> light,List<int> aside,int wide,int mm){
     int n=light.len()/3;int tall=n/wide;List<int> o=light;List<int> reach=new List<int>();reach.push(1700);reach.push(700);reach.push(400);
@@ -138,6 +138,6 @@ export List<int> soaked(List<int> light,List<int> aside,int wide,int mm){
         o=p;}
     return o;}
 export Camera_ camera_at(P3 from,P3 to,int lens,int stop,Paints paints){
-    List<int> bell=new List<int>();for(int i=0;i<1024;i+=1){bell.push(q_to(q_sqrt(-q_ln(qn(2*i+1,2048))),16384));}List<int> ring=new List<int>();for(int i=0;i<1024;i+=1){ring.push(fine_cos(i*64)>>10);}
+    List<int> bell=new List<int>();for(int i=0;i<1024;i+=1){bell.push(q_to(q_sqrt(-q_ln(qn(2*i+1,2048))),16384));}List<int> ring=new List<int>();for(int i=0;i<1024;i+=1){ring.push(turn_cosine_(i*64)>>10);}
     List<int> flip_=new List<int>();List<int> sobol=new List<int>();for(int i=0;i<1024;i+=1){int a=0;int b=0;int v=32768;int k=i;for(int j=0;j<10;j+=1){if((k&1)==1){a=a|(32768>>j);b=b^v;}v=v^(v>>1);k=k>>1;}flip_.push(a);sobol.push(b);}
     return new Camera_{from:from,to:to,lens:lens,stop:stop,l:new List<Thing>(),lawn:none,field:ON_GRASS,sun:one_long(p3(-62,58,52)),sun_r:2250,sun_g:2010,sun_b:1660,paints:paints,backdrop:0,bell:bell,flip_:flip_,sobol:sobol,ring:ring,seed:0,turn:0,dim:0,two:0,cut_:1,time:0,hit:-1,at_:0,lot:0,wb:0,wc:0,tx:0,tz:0,spin:0,nx:0,ny:0,nz:0,gx:0,gy:0,gz:0,k:new Look_{r:0,g:0,b:0,rough:500,shine:600,sheen:0,bump:0,through:0},r:0,g:0,b:0,o_r:0,o_g:0,o_b:0,m_r:0,m_g:0,m_b:0,far0:0,a0:0,a1:0,a2:0,n0:0,n1:0,n2:0,gloss0:0,skin0:0,lot0:-3,fussy:80,taken:0,aside:new List<int>(),fell:new List<int>(),gleam:new List<int>()};}

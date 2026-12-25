@@ -27,7 +27,7 @@ export void skin_look(Look_ k,Stock_ s,int red,int lip,int shadow,int px,int py,
     if(shadow>0){int w=m_min(shadow,1000);tint_to(k,k.r*45/100,k.g*48/100,k.b*56/100,w);}
     k.rough=490-m_max(lip,0)*120/1000+(soft3(px,py,pz,300)-512)*50/512;k.shine=480;k.through=-1;if(near&&foot<30){k.bump=430;}}
 export void eye_look(Look_ k,Stock_ s,int x,int y,int z){
-    k.rough=70;k.shine=560;int r=root_of(x*x+y*y);if(z<0){r=1000;}int iris=198;int pupil=80;
+    k.rough=70;k.shine=560;int r=whole_root_(x*x+y*y);if(z<0){r=1000;}int iris=198;int pupil=80;
     if(r>iris){k.r=2550;k.g=2330;k.b=2180;int w=m_clamp((r-iris-60)*3,0,500);tint_to(k,2100,1350,1180,w);int v=soft(x*3+y,y*2,60);if(v>700){tint_to(k,2100,900,800,(v-700)*w/900);}int l=m_clamp((iris+26-r)*30,0,700);tint_to(k,700,650,650,l);}
     else if(r>pupil){int a=0;if(r>0){a=(x*1000/r+1000)*40+(y*1000/r+1000)*7;}int v=dice(a/2600,s.seed)/3+500+(r-pupil)*2;int c=s.which;k.r=((c>>16)&255)*((c>>16)&255)*4096/65025*v/800;k.g=((c>>8)&255)*((c>>8)&255)*4096/65025*v/800;k.b=(c&255)*(c&255)*4096/65025*v/800;int grey=(k.r+k.g+k.b)/3;tint_to(k,grey,grey,grey,300);times_(k,640,640,640);int edge=m_clamp((r-iris+44)*20,0,850);times_(k,1000-edge,1000-edge,1000-edge);}
     else{k.r=22;k.g=20;k.b=20;}}
@@ -40,8 +40,8 @@ export void ground_look(Paints p,Look_ k,int field,int px,int pz,int foot){
     k.shine=400;k.rough=900;
     if(field==ON_GRASS){k.r=270;k.g=380;k.b=140;int v=(soft(px+9000000,pz+9000000,600)-512)*300/512;times_(k,900+v,900+v,900+v);return;}
     // A court: rolled acrylic over asphalt, with sand in it, worn, and two inch lines.
-    int x=px/PER_MM;int z=pz/PER_MM;p.rgb(k,p.court_a);bool key=x>-2450&&x<2450&&z>-1500&&z<4300;if(key){p.rgb(k,p.court_b);}int r=root_of(x*x+(z+1500)*(z+1500));
-    bool line=(m_abs(m_abs(x)-2450)<26&&z>-1500&&z<4326)||(m_abs(z-4300)<26&&m_abs(x)<2476)||(m_abs(r-6750)<26&&z>-1500)||(z< -1450&&z> -1500)||(m_abs(root_of(x*x+(z-4300)*(z-4300))-1800)<26);
+    int x=px/PER_MM;int z=pz/PER_MM;p.rgb(k,p.court_a);bool key=x>-2450&&x<2450&&z>-1500&&z<4300;if(key){p.rgb(k,p.court_b);}int r=whole_root_(x*x+(z+1500)*(z+1500));
+    bool line=(m_abs(m_abs(x)-2450)<26&&z>-1500&&z<4326)||(m_abs(z-4300)<26&&m_abs(x)<2476)||(m_abs(r-6750)<26&&z>-1500)||(z< -1450&&z> -1500)||(m_abs(whole_root_(x*x+(z-4300)*(z-4300))-1800)<26);
     if(line){tint_to(k,2900,2900,2850,900-soft(px,pz,900)/5);}int v=(soft(px,pz,48)-512)*110/512+(soft(px+77777,pz,2600)-512)*130/512+(soft(px+7777,pz,16000)-512)*120/512;times_(k,1000+v,1000+v,1000+v);k.rough=560;k.shine=560;}
 export int k_bump_(int x,int y,int z,int matter,int g0,int g1,int g2,int axis){int cell=34;int m=5200;if(matter==OF_BALL){cell=52;m=6400;x=g0;y=g1;z=g2;}if(matter==OF_CLOTH){cell=70;m=2600;}int o=axis*911111;return (soft3(x+o,y+o,z,cell)-512)*m/512;}
 export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay,int az,int px,int py,int pz,int foot,bool near){
@@ -62,7 +62,7 @@ export void ball_look(Paints p,Look_ k,Stock_ s,int x,int y,int z){
     if(s.which==0){k.r=1500;k.g=190;k.b=120;int v=(soft3(x,y,z,500)-512)*200/512;times_(k,1000+v,1000+v,1000+v);k.rough=430;k.bump=900;int seam=m_min(m_abs(x),m_abs(z));if(seam<40){times_(k,480,480,480);}else if(seam<78){times_(k,840,800,800);}
         if(z>0&&m_abs(y)<1700){if(m_abs(x)<60){tint_to(k,1300,1150,950,850);}if(m_abs(x)<300){int q=(y+1700)%425;if(q>130&&q<260){tint_to(k,2700,2600,2350,950);k.bump=0;}}}
         if(m_abs(y)>3650){times_(k,820,800,800);}return;}
-    if(s.which==1){k.r=1650;k.g=560;k.b=165;int v=(soft3(x,y,z,700)-512)*160/512;times_(k,1000+v,1000+v,1000+v);k.rough=540;k.bump=2400;int bend=root_of(x*x+(z)*(z));int w=m_min(m_abs(x),m_min(m_abs(z),m_abs(root_of((m_abs(y)-5000)*(m_abs(y)-5000)+z*z)-3300)));if(bend>=0&&w<92){k.r=70;k.g=62;k.b=58;k.bump=0;k.rough=500;}return;}
+    if(s.which==1){k.r=1650;k.g=560;k.b=165;int v=(soft3(x,y,z,700)-512)*160/512;times_(k,1000+v,1000+v,1000+v);k.rough=540;k.bump=2400;int bend=whole_root_(x*x+(z)*(z));int w=m_min(m_abs(x),m_min(m_abs(z),m_abs(whole_root_((m_abs(y)-5000)*(m_abs(y)-5000)+z*z)-3300)));if(bend>=0&&w<92){k.r=70;k.g=62;k.b=58;k.bump=0;k.rough=500;}return;}
     k.r=1150;k.g=70;k.b=52;k.rough=250;k.bump=250;if(z>0){k.rough=480;times_(k,860,900,900);}int a=m_abs(y);if(a<330){int row=a/110;int u=0;if(m_abs(x)>m_abs(z)){u=z;}else{u=x;}if(a%110<62&&((u+100000+row*40)%110)<66){tint_to(k,2700,2600,2350,900);k.bump=0;}else if(a<30){times_(k,500,500,500);}}
 }
 export int digit_on(int n,int x,int y){                 // is a place inside figure n? x 0 to 600 across, y 0 to 1000 up
@@ -93,7 +93,7 @@ export void heaven_(Camera_ c,int dx,int dy,int dz,int ox,int oy,int oz,bool fir
     int h=m_clamp(1024-up,0,1024);int h2=(h*h)>>10;h2=(h2*h2)>>10;c.r=128+h2*430/1024;c.g=235+h2*400/1024;c.b=500+h2*220/1024;if(toward>0){int q=(toward*toward)>>10;q=(q*q)>>10;q=(q*q)>>10;c.r+=q*560/1024;c.g+=q*500/1024;c.b+=q*400/1024;}
     if(!first){ // the trees all round hide the lowest sky from the sides
         if(up<130){c.r=c.r*3/10;c.g=c.g*4/10;c.b=c.b*25/100;}return;}
-    int flat=m_max(root_of((dx>>4)*(dx>>4)+(dz>>4)*(dz>>4)),1);int t=(2700000*65536/flat);int x=ox+((dx*(t>>4))>>16);int z=oz+((dz*(t>>4))>>16);int y=oy+((dy*(t>>4))>>16);int a=(x*2+z*3)/2+40000000;int mm=y/PER_MM;
+    int flat=m_max(whole_root_((dx>>4)*(dx>>4)+(dz>>4)*(dz>>4)),1);int t=(2700000*65536/flat);int x=ox+((dx*(t>>4))>>16);int z=oz+((dz*(t>>4))>>16);int y=oy+((dy*(t>>4))>>16);int a=(x*2+z*3)/2+40000000;int mm=y/PER_MM;
     int crown=9500+(soft(a,3000,150000)-512)*3600/512+(soft(a,9000,42000)-512)*1500/512+(soft(a,19000,9000)-512)*500/512;
     if(mm<crown){int v=(soft(a,y+900000,30000)-512)*380/512+(soft(a+7777,y+900000,8000)-512)*420/512+(soft(a+5777,y+900000,2200)-512)*420/512;int lit=520+v+mm*300/9000;c.r=150*lit/520;c.g=205*lit/520;c.b=92*lit/520;if(soft(a,500000,60000)>620){c.r=c.r*12/10;c.b=c.b*14/10;}c.r=m_max(c.r,16);c.g=m_max(c.g,24);c.b=m_max(c.b,14);
         int gap=soft(a+99999,y+900000,3600);if(gap>850&&mm>2600){c.r+=330;c.g+=400;c.b+=480;}
