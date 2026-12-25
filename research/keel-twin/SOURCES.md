@@ -83,7 +83,7 @@ All read on 25 December 2026. Wikipedia's pages were read through a page summary
 
 | Subject | Source |
 |---|---|
-| X'Trapolis 100 | Wikipedia; vicsig.net/suburban/train/X'Trapolis: bogie centres 16.15 m, wheelbase 2.2 m, new wheel 840 mm. Photograph vicsig.net/photo/11507 for the front |
+| X'Trapolis 100 | Wikipedia; vicsig.net/suburban/train/X'Trapolis: bogie centres 16.15 m, wheelbase 2.2 m, new wheel 840 mm. Photograph vicsig.net/photo/11507 for the front. Redrawn from railtram.com.au's photograph of 32M at Clifton Hill, 6 March 2026: livery, places of doors and windows, windscreen, lamps, sign, coupler. The same page puts the pantograph on the trailer |
 | X'Trapolis 2.0 | Wikipedia; VICSIG for numbers and sets. Photographs 28810 and 28900 for the front, sides and cab |
 | High Capacity Metro Train | Wikipedia; VICSIG for the order of carriages and which carry pantographs. Photograph 24950, which is also the pattern for the City Loop's vault |
 | Siemens Nexas | Wikipedia; VICSIG. Photograph 6232, in an earlier operator's colours |

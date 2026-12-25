@@ -14,7 +14,7 @@ make_ land_checks $VEHICLES "$N/programs/land_checks.cap"; make_ land_photo $VEH
 for b in build_checks town_photo walk_map build_bench; do make_ $b $TOWN "$N/programs/$b.cap"; done
 make_ old_age $OLD "$N/programs/old_age.cap"
 for b in vic_checks light_checks experiments vic_photo; do make_ $b $VICTORIA "$N/programs/$b.cap"; done
-for b in rail_checks rail_photo station_photo rail_register; do make_ $b $RAIL "$N/programs/$b.cap"; done
+for b in rail_checks rail_photo station_photo rail_register reel; do make_ $b $RAIL "$N/programs/$b.cap"; done
 "$N/build/rail_checks"; "$N/build/checks"; "$N/build/draw_checks"; "$N/build/air_checks"; "$N/build/land_checks"; "$N/build/build_checks"; "$N/build/vic_checks"; "$N/build/light_checks"; "$N/build/experiments"; "$N/build/old_age"
 bad=0
 for f in "$N"/refused/*.cap; do
