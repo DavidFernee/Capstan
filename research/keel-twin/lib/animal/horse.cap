@@ -95,15 +95,16 @@ Carriage carriage_(Pace p,int turn_1,int leg){Carriage b=new Carriage{rise:0,pit
     }
     return b;}
 // Where the feet of a horse are that is setting off, turning or pulling up (animal/bolt). part: as Gait.part; a: where the hoof is, or where it left; b: where it
-// will come down; mm from the horse; go: 0 standing to 1000 going; share: of each pace in how it carries itself.
-export struct Tread { bool on;int go;List<int> part;List<int> ax;List<int> az;List<int> bx;List<int> bz;List<int> share; }
-export Tread no_tread(){return new Tread{on:false,go:1000,part:new List<int>(),ax:new List<int>(),az:new List<int>(),bx:new List<int>(),bz:new List<int>(),share:new List<int>()};}
+// will come down; mm from the horse; go: 0 standing to 1000 going; share: of each pace in how it carries itself; up, tip: how much higher its body is, mm, and
+// how much further its forehand is raised, 65536ths of a turn, because it is jumping; over: whether each foot is on its way over something.
+export struct Tread { bool on;int go;List<int> part;List<int> ax;List<int> az;List<int> bx;List<int> bz;List<int> share;int up;int tip;List<bool> over; }
+export Tread no_tread(){return new Tread{on:false,go:1000,part:new List<int>(),ax:new List<int>(),az:new List<int>(),bx:new List<int>(),bz:new List<int>(),share:new List<int>(),up:0,tip:0,over:new List<bool>()};}
 Bones posed_(Horse h,Gait g,int phase,Manner m,Tread way){
     Bones b=new Bones{h:h,legs:new List<Leg>(),rise:0,pitch:0,tuck:0,neck:deg(52),nose:deg(48),wind:0,pin:h.on_trunk(0,1200,0),saddle:p3(0,0,0),near_iron:p3(0,0,0),off_iron:p3(0,0,0),bit:p3(0,0,0),poll:p3(0,0,0),g:g,phase:phase,how:m};
     int long_=g.stride().as_mm();Carriage q=carriage_(g.pace,phase,h.leg);
     if(way.on){ // changing pace: something of each
         long_=1;List<int> all=new List<int>(9,0);for(int k=0;k<5;k+=1){int w=way.share[k];if(w>0){List<int> c=carriage_(pace_(k),phase,h.leg).listed();for(int i=0;i<9;i+=1){all[i]=all[i]+c[i]*w;}}}q=new Carriage{rise:all[0]/1000,pitch:all[1]/1000,tuck:all[2]/1000,neck:all[3]/1000,nose:all[4]/1000,high:all[5]/1000,fold:all[6]/1000,bend:all[7]/1000,wind:all[8]/1000};
-        int fm=m_max(m.low_fore,0);int hm=m_max(m.low_hind,0);q.rise-=(fm*fm+hm*hm)/3000*way.share[0]/1000;q.pitch-=(fm*fm-hm*hm)/1500*9*way.share[0]/1000;}
+        int fm=m_max(m.low_fore,0);int hm=m_max(m.low_hind,0);q.rise-=(fm*fm+hm*hm)/3000*way.share[0]/1000;q.pitch-=(fm*fm-hm*hm)/1500*9*way.share[0]/1000;q.rise+=way.up;q.pitch+=way.tip;}
     b.rise=q.rise;b.pitch=q.pitch;b.tuck=q.tuck;b.neck=q.neck;b.nose=q.nose;b.wind=q.wind;int high=q.high;int fold=q.fold;int bend=q.bend;
     b.neck+=m.neck;b.nose+=m.nose;if(m.graze>0){b.neck+=(GRAZING-b.neck)*m.graze/1000;b.nose+=(deg(78)-b.nose)*m.graze/1000;}
     if(long_==0){int fm=m_min(m_max(m_abs(m.step[LF]),m_abs(m.step[RF])),270);int hm=m_min(m_max(m_abs(m.step[LH]),m_abs(m.step[RH])),270);if(m.low_fore>=0){fm=m.low_fore;hm=m.low_hind;}b.rise-=(fm*fm+hm*hm)/3000;b.pitch-=(fm*fm-hm*hm)/1500*9;}      // feet apart, it stands lower at that end
@@ -155,7 +156,10 @@ Leg leg_(Bones b,int foot,int stride,int high,int fold,int bend,Tread way){
         int f=part-65536;Foot from=planted_(from_x,run_,65535,pastern,coffin,L,go,slope);Foot to_=planted_(to_x,run_,0,pastern,coffin,L,go,slope);
         Curve along=wave_("0 0 8000 1500 24000 21000 42000 54000 55000 68500 65536 65536 ");Curve up=wave_("0 0 7000 330 20000 950 27000 1000 41000 640 56000 150 65536 0 ");Curve knee=wave_("0 0 6000 220 22000 960 28000 1000 42000 560 55000 60 65536 0 ");
         if(hind){up=wave_("0 0 9000 420 24000 1000 36000 860 50000 330 60000 60 65536 0 ");along=wave_("0 0 8000 900 24000 19000 42000 52000 55000 67000 65536 65536 ");high=high*88/100;}
-        int s=along.at(f);if(way.on){zf+=(way.bz[foot]-zf)*m_clamp(s,0,65536)/65536;}int lift=up.at(f)*high/1000*L/1000;fet=p3(blend(from.fetlock.x,to_.fetlock.x,s),blend(from.fetlock.y,to_.fetlock.y,m_min(s,65536))+lift,0);
+        if(way.on&&way.over[foot]){ // Jumping, the forelegs fold up in front of the chest and stay folded, and then reach for the ground; the hind legs trail out behind from the push, and then are drawn up under it.
+            high=m_max(high,390)*112/100;along=wave_("0 0 8000 3500 20000 24000 36000 50000 53000 69000 65536 65536 ");up=wave_("0 0 7000 300 18000 860 30000 1000 40000 860 52000 380 60000 80 65536 0 ");knee=wave_("0 0 6000 280 17000 940 32000 1000 45000 560 56000 90 65536 0 ");
+            if(hind){high=high*104/100;along=wave_("0 0 10000 -2500 24000 5000 42000 38000 56000 65000 65536 65536 ");up=wave_("0 0 7000 330 22000 800 38000 1000 50000 620 60000 90 65536 0 ");knee=wave_("0 0 6000 120 20000 620 36000 1000 48000 640 57000 80 65536 0 ");}}
+        int s=along.at(f);if(way.on){zf+=(way.bz[foot]-zf)*m_clamp(s,0,65536)/65536;}int lift=up.at(f)*high/1000*L/1000;fet=p3(blend(from.fetlock.x,to_.fetlock.x,s),blend(from.fetlock.y,to_.fetlock.y,m_min(s,65536))+lift+m_max(way.up,0)*m_clamp(m_min(f,65536-f)/16,0,1000)/1000,0);
         flex=fold*knee.at(f)/1000;int k=knee.at(f);int an=blend(from.angle,to_.angle,ease_(f))-bend*k/1000;if(hind){an=blend(from.angle,to_.angle,ease_(f))-bend*k/1300;}
         cof=swung_(fet,an,pastern);tip=blend(from.tip,0,m_min(ease_(f)*2,65536))+(bend*k/1000)*9/10;}
     fet.z=zf;cof.z=zf;Leg l=new Leg{root:root,a:root,b:root,c:root,d:fet,e:cof,tip:tip,cannon:0,down:down,load:load,short_:0};
@@ -174,8 +178,8 @@ Leg leg_(Bones b,int foot,int stride,int high,int fold,int bend,Tread way){
         int m=(lo+hi)/2;P3 e=hind_(o,m,fem,tib,cannon);l.short_=want-gap_(o,e);int t=between_(root,fet)-between_(o,e);l.b=swung_(root,t,fem);l.c=swung_(l.b,t-m,tib);l.cannon=t-m+hock_(m);P3 d=swung_(l.c,l.cannon,cannon);
         // Coming forward, the stifle passes round the belly, not through it.
         int fore=m_clamp((root.x-l.b.x)*1000/h.trunk-185,0,300);l.b.z=(172+m_min(fore*54/100,140))*side*h.trunk/1000*h.kind.wide/1000;int wide_=m_min(fore,220);l.c.z=(zf*(1100-wide_*2)+l.b.z*(275+wide_*2))/1375;l.d=p3(d.x,d.y,zf);}
-    // If the leg could not reach, the foot goes with the leg.
-    if(l.short_>2){l.e=p3(l.d.x+cof.x-fet.x,l.d.y+cof.y-fet.y,zf);}
+    // If the leg could not reach, or could not fold so small, the foot goes with the leg.
+    if(l.short_>2||(!l.down&&l.short_< -2)){l.e=p3(l.d.x+cof.x-fet.x,l.d.y+cof.y-fet.y,zf);}
     return l;
 }
 // How far the middle of a hoof stands from below its fetlock, mm along the horse.
