@@ -5,6 +5,7 @@
 // Nothing is carried along by hand: a palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's solver finds the rest.
 export const int FREE=0;export const int DOOR=1;export const int HANGS=2;export const int EARTH=3;                // where a key's place is measured: on the vehicle, on the shut door, from the chest, along the ground
 export const int PALM=88;                                                          // from the wrist to the middle of the palm, mm
+const int PALM_TRIES=12;const int PALM_NEAR=4;                                      // how often a wrist is moved to bring the palm home, and how near is near enough, mm
 export struct Held { int t;P3 p;int on;int over; }                                          // over: how high the way there arches, for feet
 export struct Track { List<Held> l;
     void to(int t,int x,int y,int z,int on,int over){self.l.push(new Held{t:t,p:p3(x,y,z),on:on,over:over});}
@@ -16,12 +17,17 @@ export struct Dial { List<int> l;bool lands;                                    
 export struct Posed { Posture p;P3 at_;int turned;int door;List<int> j;P3 palm_l;P3 palm_r;P3 want_l;P3 want_r;bool grips_l;bool grips_r;P3 hip;P3 head;P3 foot_l;P3 foot_r;bool down_l;bool down_r;
     P3 out_(P3 q){int c=m_cos(self.turned&4095);int s=m_sin(self.turned&4095);return p_add(self.at_,(q.x*c-q.z*s)/16384,q.y,(q.x*s+q.z*c)/16384);}
 }
+// Where a wrist is asked for: the best place so far, the way it still had to go from there, and how much of that is tried next, of 1024.
+struct Reach { int best;P3 at_;P3 step;int part;
+    P3 next(P3 tried,P3 short_){int off=m_len(short_);if(off<self.best){self.best=off;self.at_=tried;self.step=short_;self.part=m_min(self.part*2,1024);}else{self.part=self.part/2;}return p_add(self.at_,self.step.x*self.part/1024,self.step.y*self.part/1024,self.step.z*self.part/1024);}
+}
 export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lintel;bool shuts;bool sits;Country g;Person who;Soup flesh;P3 at_;int long_;Track hip;Track chest;Track left;Track right;Track foot_l;Track foot_r;Dial turned;Dial door;Dial look;Dial nod;Dial toe_l;Dial toe_r;Dial rests;Dial tucks;          // tucks: see tuck_
             // rests: over 512 while a seat, or the edge of a floor, has her weight; toe_l, toe_r: how far each toe points down, mm; minus for up, as on a slope
     P3 local_(P3 w,int turned){int c=m_cos(turned&4095);int s=m_sin(turned&4095);P3 d=p_sub(w,self.at_);return p3((d.x*c+d.z*s)/16384,d.y,(d.z*c-d.x*s)/16384);}
+    // A free hand is where it is from the shoulder, so where the shoulders sit lower it hangs lower.
     P3 place(Held m,int door,P3 chest,int turned){
         if(m.on==DOOR){return self.v.placed(self.f.swung(m.p,door));}if(m.on==EARTH){int x=m.p.x-self.v.half;return p3(x,self.g.height(x,m.p.z)+m.p.y,m.p.z);}
-        if(m.on==HANGS){int c=m_cos(turned&4095);int s=m_sin(turned&4095);return p_add(chest,(m.p.x*c-m.p.z*s)/16384,m.p.y,(m.p.x*s+m.p.z*c)/16384);}return self.v.placed(m.p);}
+        if(m.on==HANGS){int c=m_cos(turned&4095);int s=m_sin(turned&4095);return p_add(chest,(m.p.x*c-m.p.z*s)/16384,m.p.y-self.who.build.drop,(m.p.x*s+m.p.z*c)/16384);}return self.v.placed(m.p);}
     int leg(Track k,int t){int i=0;while(i+2<k.l.len()&&k.l[i+1].t<=t){i+=1;}return i;}
     P3 follow(Track k,int t,int door,P3 chest,int turned){int i=self.leg(k,t);Held a=k.l[i];Held b=k.l[i+1];P3 p=self.place(a,door,chest,turned);P3 q=self.place(b,door,chest,turned);int u=m_clamp((t-a.t)*1024/m_max(b.t-a.t,1),0,1024);P3 r=p_mix(p,q,ease(u),1024);r.y=r.y+b.over*m_sin(u*2)/16384;return r;}
     // Holding still between two marks at one place: the hand has hold, or the foot bears.
@@ -37,7 +43,10 @@ export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lin
         for(int n=0;n<20;n+=1){int over=0;P3 q=self.local_(hi,r);for(int side=-1;side<=1;side+=2){P3 a=fl;if(side<0){a=fr;}over=m_max(over,m_len(p_sub(self.local_(a,r),p3(q.x,q.y-20,q.z+95*side*b.hips/100)))-legs);}if(over<=0){break;}hi.y=hi.y-over*11/10-1;ch.y=ch.y-over*11/10-1;}
         P3 pl=self.follow(self.left,t,d,ch,r);P3 pr=self.follow(self.right,t,d,ch,r);P3 wl=self.local_(pl,r);P3 wr=self.local_(pr,r);P3 al=wl;P3 ar=wr;Posture p=posture(self.local_(hi,r),self.local_(ch,r),0,wl,wr,self.local_(fl,r),self.local_(fr,r));p.toe_l=self.toe_l.at_(t);p.toe_r=self.toe_r.at_(t);p.look=self.look.at_(t);p.nod=self.nod.at_(t);List<int> j=new List<int>(54,0);
         // A wrist lies a palm's length short of what the palm holds, along the forearm; where the forearm lies follows from that, so it is asked for a few times.
-        for(int n=0;n<4;n+=1){p.solve(j,0,self.who.build);self.tuck_(j,p,self.tucks.at_(t));al=palm_(j,3);ar=palm_(j,6);if(n<3){p.left=p_add(p.left,wl.x-al.x,wl.y-al.y,wl.z-al.z);p.right=p_add(p.right,wr.x-ar.x,wr.y-ar.y,wr.z-ar.z);}}
+        // Asked for outright, a folded arm can swing further off each time: a step that makes it worse is taken back by half, and so on.
+        Reach rl=new Reach{best:99999,at_:p.left,step:p3(0,0,0),part:1024};Reach rr=new Reach{best:99999,at_:p.right,step:p3(0,0,0),part:1024};
+        for(int n=0;n<PALM_TRIES;n+=1){p.solve(j,0,b);self.tuck_(j,p,self.tucks.at_(t));al=palm_(j,3);ar=palm_(j,6);p.left=rl.next(p.left,p_sub(wl,al));p.right=rr.next(p.right,p_sub(wr,ar));if(n>2&&rl.best<PALM_NEAR&&rr.best<PALM_NEAR){break;}}
+        p.left=rl.at_;p.right=rr.at_;p.solve(j,0,b);self.tuck_(j,p,self.tucks.at_(t));al=palm_(j,3);ar=palm_(j,6);
         self.knees_up_(j);self.feet_follow_(j,t);
         Posed q=new Posed{p:p,at_:self.at_,turned:r,door:d,j:j,palm_l:no,palm_r:no,want_l:pl,want_r:pr,grips_l:self.grips(self.left,t),grips_r:self.grips(self.right,t),hip:hi,head:no,foot_l:fl,foot_r:fr,down_l:self.still(self.foot_l,t),down_r:self.still(self.foot_r,t)};
         q.palm_l=q.out_(al);q.palm_r=q.out_(ar);q.head=q.out_(p3(j[6],j[7],j[8]));return q;}
@@ -81,10 +90,10 @@ export int walked(Track hip,Track chest,Track l,Track r,Track fl,Track fr,Dial d
 export P3 joint_at(List<int> j,int i){return p3(j[i*3],j[i*3+1],j[i*3+2]);}
 // v turned by whatever turns one direction into another the shortest way.
 export P3 turned_as(P3 from,P3 to,P3 v){int c=m_max(16384+(from.x*to.x+from.y*to.y+from.z*to.z)/16384,900);P3 w=p3((from.y*to.z-from.z*to.y)/16384,(from.z*to.x-from.x*to.z)/16384,(from.x*to.y-from.y*to.x)/16384);P3 u=p3((w.y*v.z-w.z*v.y)/16384,(w.z*v.x-w.x*v.z)/16384,(w.x*v.y-w.y*v.x)/16384);P3 q=p3((w.y*u.z-w.z*u.y)/16384,(w.z*u.x-w.x*u.z)/16384,(w.x*u.y-w.y*u.x)/16384);return p3(v.x+u.x+q.x*16384/c,v.y+u.y+q.y*16384/c,v.z+u.z+q.z*16384/c);}
-// Who gets in and out: the ship's eight, at the sizes the boardings were worked out for, hold by hold and step by step, and that the uniforms are cut on.
-// keel-k7's crew_build has since taken the bones of the bodies Keel's athletes gave its crew: narrower shoulders, hung lower, on other legs. Whoever puts the
-// uniforms on those bodies has the boardings to work out again for them; boarding_checks says where they no longer do.
-export Person boarder(int who){Person k=crew_member(who);k.build=boarder_build_(who);int top=0;if(who==1||who==2){top=1;}if(who==4){top=3;}if(who>=6){top=2;}k.wears.top=top;return k;}
+// Who gets in and out: the ship's eight. 0 to 7 have the sizes that the uniforms are cut on. 8 to 15 are the same people with the bones that keel-k7's crew_build
+// has since taken from the bodies of Keel's athletes: narrower shoulders, hung lower, on other legs. The boardings suit both, and boarding_checks holds them to it;
+// the films keep to the first eight until the uniforms fit the others.
+export Person boarder(int who){int as_=who%8;Person k=crew_member(as_);if(who<8){k.build=boarder_build_(as_);}int top=0;if(as_==1||as_==2){top=1;}if(as_==4){top=3;}if(as_>=6){top=2;}k.wears.top=top;return k;}
 Build boarder_build_(int i){
     if(i==0){return build_(1745,97,100,104,103,122,106,0,640,2,112,108,9,104,95,58);}
     if(i==1){return build_(1655,102,98,92,112,95,92,330,0,-2,109,98,-8,87,97,27);}

@@ -596,7 +596,7 @@ Light that reaches a surface by way of a chance flash off glass or steel is now 
 
 ## Getting in
 
-Somebody opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, outside the product, joins the frames.
+Somebody opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, outside the product, joins the frames. `programs/boarding_poses.cap` writes the same movement down as numbers, every joint in every frame, for whoever cuts the clothes.
 
 ![Into the Black Hawk by a step up, and by sitting on the edge first](images/black-hawk-both-ways.jpg)
 
@@ -674,7 +674,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 83 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Airliners and airports (`programs/civil_checks.cap`, run by `civil_check.sh`) | 160 pass. Every type: published length, span and height within 1 in 100, a wing as deep as her area says, all wheels on the ground and nothing below it. The fleet adds up to the airlines' own totals. Every runway: surveyed ends as far apart as the published length, within 1 in 100, and pointing as numbered, but for Perth's 03/21. Every stand: no two aircraft touch, and each can roll to every runway end without leaving hard ground |
-| Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 455 pass |
+| Getting in: eight people, each at two sets of sizes, into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 903 pass |
 | Great places on the Victorian register: published sizes, rain, and every room walked to (`programs/great_checks.cap`) | 83 pass |
 | Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed (`programs/road_checks.cap`) | 82 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |

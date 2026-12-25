@@ -6,7 +6,8 @@
   Cathedrals, the State Library's domed reading room, the Shrine of Remembrance and the front of Parliament House are held to
   their published sizes, and so are Princes Bridge
   and the Manchester Unity Building. Flinders Street Station, Melbourne Town Hall, the
-  General Post Office, the Old Treasury, the State Library's front, Government House the Royal Arcade and the Old Melbourne Gaol are outlines: almost no size of them was found published.
+  General Post Office, the Old Treasury, the State Library's front, Government House, the Royal Arcade and the Old Melbourne Gaol are outlines: almost no size of them was found published.
   People boarding are now checked against how far real hips and knees bend. The Hawkei,
   the Chinook and the PC-21 pass too. Whoever gets in has the head, neck, hands and hair of Keel's newer people.
-  The crews on the warships' decks are those people from head to foot.
+  The crews on the warships' decks are those people from head to foot,
+  and every way of getting in now suits the newer bodies' sizes as well as the old.
