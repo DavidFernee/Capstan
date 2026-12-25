@@ -1,0 +1,14 @@
+// Keel library: buildings/orders. Columns and what they carry, for porticoes, town halls, banks and parliaments.
+//
+//   roman_doric(s,ASHLAR,STONE,p3(x,floor,z),610,10600);                      a column: radius above its base, whole height
+//   entablature(s,ASHLAR,STONE,side,-half,half,y,3100,350,2400);                beam, frieze with a triglyph every 2.4 m, and cornice on a wall's line; returns nothing, stands 350 mm proud of it
+//   pilaster(s,ASHLAR,STONE,side,mid,1100,0,10600);                            the same column flattened against a wall
+// Shapes are the usual proportions of the order, made for this library and taken from no one building. mm.
+
+// Flutes are flat sides: twenty of them, so that a column keeps its edges in raking light.
+export void roman_doric(Soup s,int mat,int rgb,P3 o,int r,int high){int b=r*42/100;block_of(s,mat,rgb,o.x-r*132/100,o.y,o.z-r*132/100,o.x+r*132/100,o.y+b,o.z+r*132/100);List<int> f=new List<int>();f.push(r*128/100);f.push(b);f.push(r*131/100);f.push(b+r*14/100);f.push(r*122/100);f.push(b+r*30/100);f.push(r*104/100);f.push(b+r*36/100);f.push(r);f.push(b+r*46/100);turned(s,mat,rgb,o,f,24,true);
+    int top=high-r*105/100;int foot=b+r*46/100;List<int> l=new List<int>();for(int i=0;i<=8;i+=1){l.push(r-r*15/100*i*i/64);l.push(foot+(top-foot)*i/8);}turned(s,mat,rgb,o,l,20,false);List<int> c=new List<int>();c.push(r*85/100);c.push(top);c.push(r*98/100);c.push(top+r*6/100);c.push(r*98/100);c.push(top+r*14/100);c.push(r*85/100);c.push(top+r*20/100);c.push(r*85/100);c.push(top+r*46/100);c.push(r*112/100);c.push(top+r*70/100);turned(s,mat,rgb,o,c,24,true);block_of(s,mat,rgb,o.x-r*120/100,o.y+top+r*70/100,o.z-r*120/100,o.x+r*120/100,o.y+high,o.z+r*120/100);}
+export void pilaster(Soup s,int mat,int rgb,Side f,int mid,int wide,int y,int high){int h=wide/2;f.slab(s,mat,rgb,mid-h*13/10,mid+h*13/10,y,y+wide*30/100,0,wide*40/100);f.slab(s,mat,rgb,mid-h,mid+h,y+wide*30/100,y+high-wide*40/100,0,wide*28/100);f.slab(s,mat,rgb,mid-h*12/10,mid+h*12/10,y+high-wide*40/100,y+high,0,wide*42/100);}
+export void entablature(Soup s,int mat,int rgb,Side f,int s0,int s1,int y,int tall,int proud,int apart){int beam=y+tall*32/100;int frieze=y+tall*70/100;f.slab(s,mat,rgb,s0,s1,y,beam-60,0,proud*45/100);f.slab(s,mat,rgb,s0,s1,beam-60,beam+40,0,proud*65/100);f.slab(s,mat,rgb,s0,s1,beam+40,frieze,0,proud*35/100);
+    if(apart>0){int n=m_max((s1-s0)/apart,1);int w=tall*15/100;for(int i=0;i<n;i+=1){int m=s0+(s1-s0)*(i*2+1)/(n*2);for(int k=-1;k<=1;k+=1){f.slab(s,mat,rgb,m+k*w*2/3-w/4,m+k*w*2/3+w/4,beam+40,frieze-40,0,proud*35/100+70);}f.slab(s,mat,rgb,m-w,m+w,beam-190,beam-110,0,proud*45/100+60);}}
+    f.slab(s,mat,rgb,s0-proud/2,s1+proud/2,frieze,frieze+tall*10/100,0,proud*80/100);f.slab(s,mat,rgb,s0-proud*3/2,s1+proud*3/2,frieze+tall*10/100,y+tall-tall*8/100,0,proud*22/10);f.slab(s,mat,rgb,s0-proud*8/5,s1+proud*8/5,y+tall-tall*8/100,y+tall,0,proud*24/10);}
