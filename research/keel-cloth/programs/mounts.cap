@@ -1,0 +1,18 @@
+// A trooper mounts and dismounts:   mounts ORDER FIRST LAST STEP VIEW     reads perch.csv where it is started, and writes figure-0000.csv and so on there, for programs/mounted.cap of research/keel-tack
+// ORDER as programs/uniforms.cap numbers them. FIRST, LAST and STEP in hundredths of a second; the whole drill is 1360. VIEW as mounted.cap has it: what cannot be seen from there is left out.
+export const int VIEW_WIDE=1100;
+int main(){
+    List<Tainted> a=args(5,8,60);List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=5||n[1]<0||n[2]<n[1]||n[3]<1){return 2;}
+    List<Order> all=uniforms();List<Order> then_=campaign_1917();for(int i=0;i<then_.len();i+=1){all.push(then_[i]);}int which=m_clamp(n[0],0,all.len()-1);Order o=all[which];Person p=person_from(which*7%64);if(o.service=="1914-18"){p=stand_in(o,which*3);
+        // A trooper who rides all day is no stout man.
+        for(int i=1;i<40&&p.build.trunk()>96;i+=1){p=stand_in(o,which*3+i);}}Build b=p.build;println(p.name+$", {b.tall} mm tall, trunk {b.trunk()} of 100");
+    if(let here=host_start_directory("read,write,create")){match(perch_in(here,"perch.csv")){case NotFound(why){println(why);return 3;}case Found(h){
+        Drill d=mount_and_dismount(h,b);List<int> j=new List<int>(54,0);Outfit x=in_uniform(p,o);x.beside(h.bars);int from=0;if(n[1]>=700){from=690;}d.at_(from,j,b);x.stand(j);Weather w=breeze();   // dressed standing or sitting, never in the middle of a spring
+        for(int t=from;t<=m_min(n[2],d.long_());t+=1){d.at_(t,j,b);x.live(w,j);x.takes_hold(left_hand(t),right_hand(t));if(t<n[1]||(t-n[1])%n[3]!=0){continue;}
+            List<Outfit> l=new List<Outfit>();l.push(x);P3 elbow=p3(j[12],j[13],j[14]);P3 wrist=p3(j[15],j[16],j[17]);P3 u=p_unit(p_sub(wrist,elbow));Mesh_ m=seen_mesh(stage_of(l),fine().gusting(0),rider_view(n[4]));
+            if(let name=validate_path($"figure-{t/1000}{t/100%10}{t/10%10}{t%10}.csv")){if(dir_write_csv(here,name,handed_over(m,t,p_add(wrist,u.x*85/16384,u.y*85/16384,u.z*85/16384),irons_up(h,b),w.at(h.neck.x,h.neck.y,h.neck.z,t*10)))!=0){return 4;}}}
+        return 0;}}}
+    return 1;
+}
+// Where it is looked at from: 0 the near side, a little ahead; 1 the near side, square on; 2 behind; 3 the off side.
+View_ rider_view(int v){P3 eye=p3(-2600,1650,4300);if(v==1){eye=p3(-150,1500,5000);}if(v==2){eye=p3(3900,1900,2900);}if(v==3){eye=p3(-2600,1700,-4300);}return look(eye,p3(-150,1200,100),560,VIEW_WIDE,VIEW_WIDE*3/4);}

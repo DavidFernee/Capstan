@@ -4,34 +4,66 @@
 //
 // A tree of boxes, split where the surface-area rule says the work is least. Places in millimetres, directions in 1/2^20.
 // Nothing is allocated while tracing.
-const int BINS=16;const int LEAF=4;
+//
+//   t.sweep(from,at,far,list,place)      t.begin(list,place)      t.nearest(...)      t.begin(list,-1)
+//
+// BEAMS. Rays that start close together and go nearly the same way pass by the same boxes. sweep carries the whole bundle down the tree once and writes down the few branches that any of them can
+// reach, nearest first; begin has the next searches start there and not at the root. What they find is the same, so long as each ray is one of the bundle. (Reshetov and others' entry points, 2005.)
+export const int BRANCHES=12;export const int BUNDLE=13;                        // the most branches a bundle is given, and the room it takes: a count and those
+// A box is kept in four numbers, so that two sisters lie side by side in what a processor fetches from memory at one time: a big tree does not fit in its cache, and most of a search is spent waiting. Each
+// axis has one number: the greatest place on it in the lower 32 bits and the least in the upper, both with HALF added; the last has the first child or triangle, times 2^24, and how many triangles.
+const int BINS=16;const int LEAF=4;const int LOWER=0xFFFFFFFF;export const int MANY=0xFFFFFF;export const int HALF=1073741824;
+export int box_pack(int lo,int hi){return ((m_clamp(lo,-HALF+1,HALF-1)+HALF)<<32)|(m_clamp(hi,-HALF+1,HALF-1)+HALF);}
 export struct Tree {
-    List<int> node;List<int> tri;List<int> own;List<bool> clear;List<int> todo;List<int> when;int last;      // node: box (6), first, count; tri: corner and two edges (9); clear: light goes through; when: how far off each box in todo is; last: what stopped the last ray that was stopped
+    List<int> node;List<int> tri;List<int> own;List<bool> clear;List<int> todo;List<int> when;int last;List<int> start;int start_at;List<int> here_;List<int> next_;      // start: branches to begin from, at start_at, or from the root if that is below nought; node: box (3), first and count; tri: corner and two edges (9); clear: light goes through; when: how far off each box in todo is; last: what stopped the last ray that was stopped
     int hit;int at_;int wb;int wc;
     int inv(int d){if(d>=0&&d<16){d=16;}if(d<0&&d> -16){d=-16;}return 68719476736/d;}
+    void begin(List<int> l,int at){self.start=l;self.start_at=at;}
+    // Fills the search's list with where to begin, last first: how many.
+    int begun(int bx,int by,int bz,int ix,int iy,int iz,int fx,int fy,int fz,int far){List<int> n=self.node;List<int> todo=self.todo;List<int> when=self.when;int s=self.start_at;if(s<0){int a=self.enter(n,0,bx,by,bz,ix,iy,iz,fx,fy,fz,far);if(a<0){return 0;}todo[0]=0;when[0]=a;return 1;}
+        List<int> l=self.start;int top=0;for(int i=s+l[s];i>s;i-=1){int k=l[i];int a=self.enter(n,k*4,bx,by,bz,ix,iy,iz,fx,fy,fz,far);if(a>=0){todo[top]=k;when[top]=a;top+=1;}}return top;}
     void nearest(int ox,int oy,int oz,int dx,int dy,int dz,int far){
-        self.hit=-1;self.at_=far;List<int> n=self.node;List<int> todo=self.todo;List<int> when=self.when;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int top=0;int k=0;
-        if(self.enter(0,ox,oy,oz,ix,iy,iz,far)<0){return;}
+        self.hit=-1;self.at_=far;if(self.own.len()==0){return;}List<int> n=self.node;List<int> todo=self.todo;List<int> when=self.when;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int fx=32;int fy=32;int fz=32;if(ix<0){fx=0;}if(iy<0){fy=0;}if(iz<0){fz=0;}int bx=ox+HALF;int by=oy+HALF;int bz=oz+HALF;int k=0;
+        int top=self.begun(bx,by,bz,ix,iy,iz,fx,fy,fz,far<<16);
         while(true){
-            int o=k*8;int c=n[o+7];
-            if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){self.meet(i,ox,oy,oz,dx,dy,dz);}}
-            else{int l=n[o+6];int a=self.enter(l,ox,oy,oz,ix,iy,iz,self.at_);int b=self.enter(l+1,ox,oy,oz,ix,iy,iz,self.at_);
-                if(a>=0&&b>=0){if(a<=b){todo[top]=l+1;when[top]=b;k=l;}else{todo[top]=l;when[top]=a;k=l+1;}top+=1;continue;}if(a>=0){k=l;continue;}if(b>=0){k=l+1;continue;}}
-            bool found=false;while(top>0&&!found){top-=1;k=todo[top];found=when[top]<self.at_;}if(!found){return;}
+            bool found=false;while(top>0&&!found){top-=1;k=todo[top];found=when[top]<(self.at_<<16);}if(!found){return;}
+            bool down=true;while(down){down=false;int e=n[k*4+3];int c=e&MANY;
+                if(c>0){int a=e>>24;for(int i=a;i<a+c;i+=1){self.meet(i,ox,oy,oz,dx,dy,dz);}}
+                else{int l=e>>24;int most=self.at_<<16;int a=self.enter(n,l*4,bx,by,bz,ix,iy,iz,fx,fy,fz,most);int b=self.enter(n,l*4+4,bx,by,bz,ix,iy,iz,fx,fy,fz,most);
+                    if(a>=0&&b>=0){if(a<=b){todo[top]=l+1;when[top]=b;k=l;}else{todo[top]=l;when[top]=a;k=l+1;}top+=1;down=true;}else if(a>=0){k=l;down=true;}else if(b>=0){k=l+1;down=true;}}}
         }
     }
     bool blocked(int ox,int oy,int oz,int dx,int dy,int dz,int far){
-        self.hit=-1;self.at_=far;if(self.last>=0){self.meet(self.last,ox,oy,oz,dx,dy,dz);if(self.hit>=0){return true;}}        // what stopped the last ray often stops the next
-        List<int> n=self.node;List<int> todo=self.todo;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int top=1;todo[0]=0;
-        while(top>0){top-=1;int k=todo[top];if(self.enter(k,ox,oy,oz,ix,iy,iz,far)<0){continue;}int o=k*8;int c=n[o+7];if(c>0){int a=n[o+6];for(int i=a;i<a+c;i+=1){if(self.clear[i]){continue;}self.meet(i,ox,oy,oz,dx,dy,dz);if(self.hit>=0){self.last=i;return true;}}}else{todo[top]=n[o+6];todo[top+1]=n[o+6]+1;top+=2;}}
+        self.hit=-1;self.at_=far;if(self.own.len()==0){return false;}if(self.last>=0){self.meet(self.last,ox,oy,oz,dx,dy,dz);if(self.hit>=0){return true;}}        // what stopped the last ray often stops the next
+        List<int> n=self.node;List<int> todo=self.todo;int ix=self.inv(dx);int iy=self.inv(dy);int iz=self.inv(dz);int fx=32;int fy=32;int fz=32;if(ix<0){fx=0;}if(iy<0){fy=0;}if(iz<0){fz=0;}int bx=ox+HALF;int by=oy+HALF;int bz=oz+HALF;int most=far<<16;int top=self.begun(bx,by,bz,ix,iy,iz,fx,fy,fz,most);
+        while(top>0){top-=1;int k=todo[top];int e=n[k*4+3];int c=e&MANY;if(c>0){int a=e>>24;for(int i=a;i<a+c;i+=1){if(self.clear[i]){continue;}self.meet(i,ox,oy,oz,dx,dy,dz);if(self.hit>=0){self.last=i;return true;}}}
+            else{int l=e>>24;if(self.enter(n,l*4,bx,by,bz,ix,iy,iz,fx,fy,fz,most)>=0){todo[top]=l;top+=1;}if(self.enter(n,l*4+4,bx,by,bz,ix,iy,iz,fx,fy,fz,most)>=0){todo[top]=l+1;top+=1;}}}
         return false;
     }
-    int enter(int k,int ox,int oy,int oz,int ix,int iy,int iz,int far){
-        List<int> n=self.node;int o=k*8;int a=(n[o]-ox)*ix;int b=(n[o+3]-ox)*ix;if(a>b){int t=a;a=b;b=t;}
-        int c=(n[o+1]-oy)*iy;int d=(n[o+4]-oy)*iy;if(c>d){int t=c;c=d;d=t;}if(c>a){a=c;}if(d<b){b=d;}
-        c=(n[o+2]-oz)*iz;d=(n[o+5]-oz)*iz;if(c>d){int t=c;c=d;d=t;}if(c>a){a=c;}if(d<b){b=d;}
-        if(b<0||a>b){return -1;}if(a<0){return 0;}a=a>>16;if(a>=far){return -1;}return a;
+    // from: the bundle, twelve numbers from at on: least and greatest place it starts from, x y z, then least and greatest direction, 1/2^20. Writes a count and the branches into l from place on.
+    // It asks how wide the bundle can have grown by the time it has gone as far as a box along whichever axis it mostly follows.
+    void sweep(List<int> from,int at,int far,List<int> l,int place){
+        l[place]=0;if(self.own.len()==0){return;}int m=0;int wide=0;for(int x=0;x<3;x+=1){int d=m_abs(from[at+6+x*2]+from[at+7+x*2]);if(d>wide){wide=d;m=x;}}int u=(m+1)%3;int v=(m+2)%3;bool up=from[at+6+m*2]>0;int d0=from[at+6+m*2];int d1=from[at+7+m*2];if(!up){int t=d0;d0=-d1;d1=-t;}
+        if(d0<4096){l[place]=1;l[place+1]=0;return;}int o0=from[at+m*2];int o1=from[at+1+m*2];int u0=from[at+u*2]-2;int u1=from[at+1+u*2]+2;int v0=from[at+v*2]-2;int v1=from[at+1+v*2]+2;
+        int p0=slant_(from[at+6+u*2],d0,d1,false);int p1=slant_(from[at+7+u*2],d0,d1,true);int q0=slant_(from[at+6+v*2],d0,d1,false);int q1=slant_(from[at+7+v*2],d0,d1,true);
+        List<int> n=self.node;List<int> a=self.here_;List<int> b=self.next_;a[0]=0;int many=1;bool more=true;
+        while(more){more=false;int k=0;for(int i=0;i<many;i+=1){int c=a[i];if((n[c*4+3]&MANY)>0){b[k]=c;k+=1;continue;}int s=n[c*4+3]>>24;int g0=-1;int g1=-1;
+                for(int w=0;w<2;w+=1){int o=(s+w)*4;int lm=(n[o+m]>>32)-HALF;int hm=(n[o+m]&LOWER)-HALF;int s0=lm-o1;int s1=hm-o0;if(!up){s0=o0-hm;s1=o1-lm;}if(s1<0||s0>far){continue;}s0=m_max(s0,0);
+                    int e0=s0;if(p0<0){e0=s1;}int e1=s1;if(p1<0){e1=s0;}if((n[o+u]>>32)-HALF>u1+((e1*p1)>>20)+1||(n[o+u]&LOWER)-HALF<u0+((e0*p0)>>20)-1){continue;}e0=s0;if(q0<0){e0=s1;}e1=s1;if(q1<0){e1=s0;}if((n[o+v]>>32)-HALF>v1+((e1*q1)>>20)+1||(n[o+v]&LOWER)-HALF<v0+((e0*q0)>>20)-1){continue;}if(w==0){g0=s0;}else{g1=s0;}}
+                if(g0>=0&&g1>=0){if(k+many-i+1>BRANCHES){b[k]=c;k+=1;continue;}if(g0<=g1){b[k]=s;b[k+1]=s+1;}else{b[k]=s+1;b[k+1]=s;}k+=2;more=true;}else if(g0>=0){b[k]=s;k+=1;more=true;}else if(g1>=0){b[k]=s+1;k+=1;more=true;}else{more=true;}}
+            List<int> t=a;a=b;b=t;many=k;if(many==0){more=false;}}
+        l[place]=many;for(int i=0;i<many;i+=1){l[place+1+i]=a[i];}}
+    // The same triangles moved a little: every box is let out or drawn in to fit, and nothing is sorted again. Far cheaper than a new tree, and as true;
+    // only slower to search if things have moved far from where the tree was made.
+    void refit(Scene s){
+        List<int> q=s.pos;List<int> f=s.tri;List<int> t=self.tri;for(int i=0;i<self.own.len();i+=1){int o=self.own[i]*3;int a=f[o]*3;int b=f[o+1]*3;int c=f[o+2]*3;for(int k=0;k<3;k+=1){t[i*9+k]=q[a+k];t[i*9+3+k]=q[b+k]-q[a+k];t[i*9+6+k]=q[c+k]-q[a+k];}}
+        List<int> n=self.node;for(int k=n.len()/4-1;k>=0;k-=1){int o=k*4;int e=n[o+3];int c=e&MANY;if(c>0){int a=e>>24;for(int x=0;x<3;x+=1){int lo=1<<40;int hi=-lo;for(int i=a;i<a+c;i+=1){int p=t[i*9+x];int u=p+t[i*9+3+x];int v=p+t[i*9+6+x];lo=m_min(lo,m_min(p,m_min(u,v)));hi=m_max(hi,m_max(p,m_max(u,v)));}n[o+x]=box_pack(lo-1,hi+1);}}
+            else if(self.own.len()>0){int l=(e>>24)*4;for(int x=0;x<3;x+=1){int one=n[l+x];int two=n[l+4+x];n[o+x]=(m_min(one>>32,two>>32)<<32)|m_max(one&LOWER,two&LOWER);}}}
     }
+    // How far off a ray enters the box at o, in 1/65536 mm, or -1 if it does not before far, in the same. fx: 32 where the ray goes up the x axis and 0 where it goes down it: where in the number the side it
+    // comes to first is, so that nothing has to be put in order box by box. fy, fz: the same. ox, oy, oz have HALF added already.
+    int enter(List<int> n,int o,int ox,int oy,int oz,int ix,int iy,int iz,int fx,int fy,int fz,int far){int x=n[o];int y=n[o+1];int z=n[o+2];
+        int a=m_max(m_max((((x>>fx)&LOWER)-ox)*ix,(((y>>fy)&LOWER)-oy)*iy),m_max((((z>>fz)&LOWER)-oz)*iz,0));int b=m_min(m_min((((x>>(32-fx))&LOWER)-ox)*ix,(((y>>(32-fy))&LOWER)-oy)*iy),m_min((((z>>(32-fz))&LOWER)-oz)*iz,far));if(a>b){return -1;}return a;}
     // Moller and Trumbore's test, with the direction cut to 1/2^16 so that every product fits.
     void meet(int i,int ox,int oy,int oz,int dx,int dy,int dz){
         List<int> t=self.tri;int o=i*9;int ux=t[o+3];int uy=t[o+4];int uz=t[o+5];int vx=t[o+6];int vy=t[o+7];int vz=t[o+8];dx=dx>>4;dy=dy>>4;dz=dz>>4;
@@ -41,7 +73,11 @@ export struct Tree {
     }
     void keep(int i,int w,int det,int u,int v){if(w<=0){return;}int d=0;if(w<(1<<46)){d=w*65536/det;}else if(det>65536){d=w/(det/65536);}else{return;}if(d<8||d>=self.at_){return;}self.at_=d;self.hit=i;if(det>1024){int e=det/1024;self.wb=u/e;self.wc=v/e;}else{self.wb=0;self.wc=0;}}
 }
-export Tree tree(Scene s){
+// The least or the greatest slope of a bundle: how far it goes across for each step along, 1/2^20. d: how fast it goes across; d0 and d1: how fast along, at least and at most.
+int slant_(int d,int d0,int d1,bool most){int by=d1;if((d<0)!=most){by=d0;}if(!most&&d>=0){by=d1;}int p=d*1048576/by;if(most){return p+1;}return p-1;}
+export Tree tree(Scene s){return tree_by(s,LEAF);}
+// The same with no more than so many to a leaf: one, where each is dear to try.
+export Tree tree_by(Scene s,int leaf){
     int m=s.tri.len()/3;List<int> own=new List<int>();List<int> mid=new List<int>();List<int> box=new List<int>();
     for(int i=0;i<m;i+=1){own.push(i);for(int c=0;c<3;c+=1){int a=s.pos[s.tri[i*3]*3+c];int b=s.pos[s.tri[i*3+1]*3+c];int d=s.pos[s.tri[i*3+2]*3+c];int lo=m_min(a,m_min(b,d));int hi=m_max(a,m_max(b,d));box.push(lo);box.push(hi);mid.push(lo+hi);}}
     List<int> node=new List<int>();for(int i=0;i<8;i+=1){node.push(0);}node[7]=m;List<int> todo=new List<int>();todo.push(0);
@@ -49,7 +85,7 @@ export Tree tree(Scene s){
     while(todo.len()>0){
         int k=0;if(let p=todo.pop()){k=p;}int a=node[k*8+6];int c=node[k*8+7];List<int> lo=new List<int>(3,1<<40);List<int> hi=new List<int>(3,-(1<<40));List<int> ml=new List<int>(3,1<<41);List<int> mh=new List<int>(3,-(1<<41));
         for(int i=a;i<a+c;i+=1){int t=own[i];for(int x=0;x<3;x+=1){lo[x]=m_min(lo[x],box[t*6+x*2]);hi[x]=m_max(hi[x],box[t*6+x*2+1]);ml[x]=m_min(ml[x],mid[t*3+x]);mh[x]=m_max(mh[x],mid[t*3+x]);}}
-        for(int x=0;x<3;x+=1){node[k*8+x]=lo[x]-1;node[k*8+3+x]=hi[x]+1;}if(c<=LEAF){continue;}
+        for(int x=0;x<3;x+=1){node[k*8+x]=lo[x]-1;node[k*8+3+x]=hi[x]+1;}if(c<=leaf){continue;}
         int best=skin_(lo[0],lo[1],lo[2],hi[0],hi[1],hi[2])*c;int axis=-1;int cut=0;
         for(int x=0;x<3;x+=1){int wide=mh[x]-ml[x];if(wide<2){continue;}
             for(int b=0;b<BINS;b+=1){for(int q=0;q<3;q+=1){bl[b*7+q]=1<<40;bl[b*7+3+q]=-(1<<40);}bl[b*7+6]=0;}
@@ -58,11 +94,12 @@ export Tree tree(Scene s){
             for(int b=BINS-1;b>0;b-=1){int o=b*7;if(bl[o+6]>0){x0=m_min(x0,bl[o]);y0=m_min(y0,bl[o+1]);z0=m_min(z0,bl[o+2]);x1=m_max(x1,bl[o+3]);y1=m_max(y1,bl[o+4]);z1=m_max(z1,bl[o+5]);n+=bl[o+6];}if(n>0){right[b]=skin_(x0,y0,z0,x1,y1,z1)*n;}else{right[b]=-1;}}
             x0=1<<40;y0=x0;z0=x0;x1=-x0;y1=x1;z1=x1;n=0;
             for(int b=0;b<BINS-1;b+=1){int o=b*7;if(bl[o+6]>0){x0=m_min(x0,bl[o]);y0=m_min(y0,bl[o+1]);z0=m_min(z0,bl[o+2]);x1=m_max(x1,bl[o+3]);y1=m_max(y1,bl[o+4]);z1=m_max(z1,bl[o+5]);n+=bl[o+6];}if(n>0&&right[b+1]>=0){int cost=skin_(x0,y0,z0,x1,y1,z1)*n+right[b+1];if(cost<best){best=cost;axis=x;cut=b;}}}}
-        if(axis<0){if(c<=24){continue;}axis=0;for(int x=1;x<3;x+=1){if(mh[x]-ml[x]>mh[axis]-ml[axis]){axis=x;}}cut=BINS/2-1;if(mh[axis]-ml[axis]<2){continue;}}
+        if(axis<0){if(c<=24&&leaf>1){continue;}axis=0;for(int x=1;x<3;x+=1){if(mh[x]-ml[x]>mh[axis]-ml[axis]){axis=x;}}cut=BINS/2-1;if(mh[axis]-ml[axis]<2){continue;}}
         int i=a;int j=a+c-1;int wide=mh[axis]-ml[axis];while(i<=j){int t=own[i];if(m_min((mid[t*3+axis]-ml[axis])*BINS/wide,BINS-1)<=cut){i+=1;}else{own[i]=own[j];own[j]=t;j-=1;}}
         if(i==a||i==a+c){continue;}int l=node.len()/8;for(int q=0;q<16;q+=1){node.push(0);}node[k*8+6]=l;node[k*8+7]=0;node[l*8+6]=a;node[l*8+7]=i-a;node[l*8+14]=i;node[l*8+15]=a+c-i;todo.push(l);todo.push(l+1);
     }
     List<bool> clear=new List<bool>();List<int> tri=new List<int>();for(int i=0;i<m;i+=1){int t=own[i]*3;int made=(s.col[s.tri[t]]>>24)&255;clear.push(made==TINTED||made==CLEAR);int p=s.tri[t]*3;for(int c=0;c<3;c+=1){tri.push(s.pos[p+c]);}for(int e=1;e<3;e+=1){int q=s.tri[t+e]*3;for(int c=0;c<3;c+=1){tri.push(s.pos[q+c]-s.pos[p+c]);}}}
-    return new Tree{node:node,tri:tri,own:own,clear:clear,todo:new List<int>(128,0),when:new List<int>(128,0),last:-1,hit:-1,at_:0,wb:0,wc:0};
+    List<int> packed=new List<int>();for(int k=0;k<node.len()/8;k+=1){for(int x=0;x<3;x+=1){packed.push(box_pack(node[k*8+x],node[k*8+3+x]));}packed.push((node[k*8+6]<<24)|node[k*8+7]);}
+    return new Tree{node:packed,tri:tri,own:own,clear:clear,todo:new List<int>(128,0),when:new List<int>(128,0),last:-1,start:new List<int>(),start_at:-1,here_:new List<int>(BRANCHES+4,0),next_:new List<int>(BRANCHES+4,0),hit:-1,at_:0,wb:0,wc:0};
 }
 int skin_(int x0,int y0,int z0,int x1,int y1,int z1){int a=(x1-x0)/8+1;int b=(y1-y0)/8+1;int c=(z1-z0)/8+1;return a*b+b*c+c*a;}
