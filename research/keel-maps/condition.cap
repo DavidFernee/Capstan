@@ -82,17 +82,17 @@ void life_second(Ride r, int mms, int air, int sun) {
 // 1 he is standing at water, 2 at feed, 3 both. After dark at Beersheba he is left at the trough, and has grain later.
 export int at_plenty(Ride r) {
     if (r.mode == 4) { if (r.act >= 5) { return 3; } if (r.act >= 1) { return 1; } return 0; }
-    if (r.speed >= 200) { return 0; } if (on_grass(r)) { return 2; }
+    if (r.speed >= 200) { return 0; } if (by_the_pool(r)) { return 1; } if (on_grass(r)) { return 2; }
     if (r.mode == 2) { int who = near_of(r); if (who == WHO_WATER) { return 1; } if (who == WHO_FEED) { return 2; } return 0; }
     return 0;
 }
-bool i_am_at_water(Ride r) { if (r.speed >= 200) { return false; } if (r.mode == 2) { return near_of(r) == WHO_WATER; } return r.mode == 4 && r.act > 0 && size_(r.x - TROUGH_X) < 6500 && size_(r.z - TROUGH_Z) < 5000 && r.city[0] < 100; }
+bool i_am_at_water(Ride r) { if (r.speed >= 200) { return false; } if (by_the_pool(r)) { return true; } if (r.mode == 2) { return near_of(r) == WHO_WATER; } return r.mode == 4 && r.act > 0 && size_(r.x - TROUGH_X) < 6500 && size_(r.z - TROUGH_Z) < 5000 && r.city[0] < 100; }
 export void fit_tick(Ride r, int keys) {
     if (r.mode == 3 || r.mode == 0 || r.state != 0) { return; }
     int v = r.speed; bool here = r.horse != NO_HORSE && (r.mounted == 1 || r.mode == 4); bool resting = r.mounted == 0 || v < 200; int plenty = at_plenty(r);
     if (here) {
         // Every second, a second of his life, by the weather of the day.
-        if (r.ms % 1000 == 0) { int air = 270; int sun = 200; if (r.mode == 2) { air = 260; sun = 500; } if (r.mode == 4) { air = 170; sun = 0; } if (r.mode == 5) { air = 240; sun = 0; } if (r.mode == 6) { air = 60; sun = 0; if (r.act > 1 && r.act < 5) { air = 180; sun = 200; } } if (r.mode == 8) { air = 200; sun = 250; if (r.act == 0 || r.act == 5) { air = 110; sun = 0; } } if (r.mode == 10) { air = 60; sun = 60; } if (r.mode == 9) { air = 260; sun = 300; if (r.act == 0) { air = 130; sun = 0; } if (r.act == 5) { air = 350; sun = 600; } } if (r.mode == 7) { air = 90; sun = 0; if (r.act == 2 || r.act == 3) { air = 190; sun = 200; } } int mms = v; if (r.mounted == 0) { mms = 0; } life_second(r, mms, air, sun); }
+        if (r.ms % 1000 == 0) { int air = 270; int sun = 200; if (r.mode == 2) { air = 260; sun = 500; } if (r.mode == 4) { air = 170; sun = 0; } if (r.mode == 5) { air = 240; sun = 0; } if (r.mode == 6) { air = 60; sun = 0; if (r.act > 1 && r.act < 5) { air = 180; sun = 200; } } if (r.mode == 8) { air = 200; sun = 250; if (r.act == 0 || r.act == 5) { air = 110; sun = 0; } } if (r.mode == 11) { air = 160; sun = 100; if (r.act == 0) { air = 20; sun = 0; } } if (r.mode == 10) { air = 60; sun = 60; } if (r.mode == 9) { air = 260; sun = 300; if (r.act == 0) { air = 130; sun = 0; } if (r.act == 5) { air = 350; sun = 600; } } if (r.mode == 7) { air = 90; sun = 0; if (r.act == 2 || r.act == 3) { air = 190; sun = 200; } } int mms = v; if (r.mounted == 0) { mms = 0; } life_second(r, mms, air, sun); }
         // He drinks till he has had a bellyful, stops of himself, and wants no more for a while; nor does he drink or eat when he is frightened.
         bool easy_ = resting && r.fit[FEAR] < 450; if (r.fit[QUENCHED] > 0) { r.fit[QUENCHED] = r.fit[QUENCHED] - 1; }
         if ((plenty & 1) == 1 && easy_ && r.fit[QUENCHED] == 0 && r.fit[DRY] > 0) { r.fit[DRY] = int_max(0, r.fit[DRY] - 40); r.fit[DRUNK] = r.fit[DRUNK] + 40; if (r.fit[DRUNK] >= BELLYFUL || r.fit[DRY] == 0) { r.fit[DRUNK] = 0; r.fit[QUENCHED] = 2200; if (r.mode == 2) { r.tell(46, 5000); } } }

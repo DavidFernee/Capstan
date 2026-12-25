@@ -1,0 +1,128 @@
+// Jericho, 20 and 21 February 1918, with the 1st Light Horse Brigade: down a goat track in single file by the moon, the Dead Sea at first light, and an empty town.
+//
+//   to_jericho(r,horse,seed);  jri_tick(r,keys);  jri_scene(r);  jri_word(r);  jri_eye(r,what);  jri_by(r);  jri_mist(r);
+//
+// Nothing is pressed, and here for once that is the way to do it: on the track, let go, and the horse goes down by himself. He will not be turned over the edge.
+//
+// WHAT IS TAKEN FROM THE RECORD. The brigade sent down the Wadi Kumran to turn the Turks' left, on a goat track that fell 1,300 feet in two miles, begun at dusk and ended about
+// eleven, bitterly cold, and on again at half past three (F. Hurley, by way of the published accounts); single file, and a column miles long (the Auckland and Canterbury histories); the Turks gone
+// overnight, for fear of being cut off; a troop of the 3rd Regiment first into Jericho at about eight; breakfast, and then the 1st Regiment in after it, and the place empty; much
+// warmer below than on the hills, with saltbush, hares and partridges (1st Light Horse Regiment's narrative). A diary of the day (F. V. Weir) has low fog, bells, the stores all carried off,
+// and the horses two days without water.
+// WORKED OUT: the sun, and that the moon was nine days old, high at dusk and down before three.
+// SUPPOSED: the ground, every distance, the spring where it is put, that a horse tried the Dead Sea, and every word.
+import "jerusalem.cap";
+
+export const int JERICHO = 11; const int DOWN_TO = -262000; export const int SHORE_ = -700000; const int POOL_X = 9000; const int POOL_Z = -560000; const int IN_TOWN = -505000; const int APART_J = 4400; const int LEAD_h = 24; const int SHIED = 25; const int BY_POOL = 26; const int TASTED = 27; const int GAPS = 28;
+
+// ---- the ground ----
+export int goat_x(int z) { return sine(z / 3) * 9 / 16 + sine(z * 2 / 3 + 9000) * 2 / 16; }
+export int wild_at(Ride r, int x, int z) {
+    if (r.act == 0) {
+        int d = x - goat_x(z); int h = hold(z + 300000, 0, 300000) * 23 / 100; int rough = sine(x / 3 - z / 5) / 40 + sine(x * 2 + z * 3) / 110;
+        // The hill goes up on the left hand, and on the right hand there is nothing.
+        if (d < -6500) { int u = -6500 - d; return h + int_min(u * 8 / 10, 42000 + sine(z / 5) * 9 / 16) + rough * int_min(u, 9000) / 9000 * 2; } if (d > 6500) { int u = d - 6500; return h - int_min(u * 13 / 10, 46000) + rough * int_min(u, 9000) / 9000 * 2; } return h; }
+    int flat = sine(x / 6 - z / 8) / 60 + sine(x * 2 + z * 3) / 300; if (r.act == 1) { return flat * hold(z - SHORE_, 0, 30000) / 30000; } return flat;
+}
+export void to_jericho(Ride r, int horse, int seed) {
+    to_romani(r, horse, seed); r.mode = JERICHO; r.act = 0; for (int i = 0; i < 32; i += 1) { r.city[i] = 0; } in_fours(r, 0); r.mounted = 1; r.x = goat_x(0); r.z = 0; r.angle = goes_to(0); r.look = 0; r.tip = -1100; r.speed = 0; r.dark = 1000; r.city[LEAD_h] = -6 * APART_J; r.tell(263, 9500);
+}
+int goes_to(int z) { return facing_to(goat_x(z - 2600) - goat_x(z), -2600); }
+
+// ---- the three parts of it ----
+export void jri_tick(Ride r, int keys) {
+    r.ms += STEP_MS; if (r.shaken > 0) { r.shaken = int_max(0, r.shaken - STEP_MS); } int t = r.ms - r.act_at; bool frozen = r.dark > 900 && r.act != 0;
+    if (r.state == 0 && !frozen) { if (r.act == 0) { his_head(r, keys); } else { my_way(r, keys); int most = 6200; if (r.act == 1) { most = 3600; } if (r.act == 2 && r.z < IN_TOWN + 20000) { most = 3000; } if (r.speed > most) { r.speed = r.speed - 140; } if (r.act == 2) { puff_of_me(r); } } }
+    fit_tick(r, keys); own_life(r, keys); if (r.state != 0) { return; }
+    if (r.act == 0) { the_goat_track(r, t); } else if (r.act == 1) { the_salt_sea(r, t); } else if (r.act == 2) { the_empty_town(r, t); }
+}
+// Left alone he goes down after the horse in front. He may be hurried or stopped, and he may be turned, but not to the edge.
+void his_head(Ride r, int keys) {
+    int want = 1650; if ((keys & K_ON) != 0) { want = 2100; } if ((keys & K_BACK) != 0) { want = 0; } int gap = r.z - r.city[LEAD_h] - 6 * APART_J; if (gap < -1500) { want = int_min(want, 900); } if (gap < -2600) { want = 0; } if (gap > 5000 && want > 0) { want += 500; } r.speed = r.speed + hold(want - r.speed, -70, 40);
+    int d = r.x - goat_x(r.z); int to = goes_to(r.z) - hold(0 - d, -3000, 3000) * 2; if ((keys & K_LEFT) != 0) { r.angle = (r.angle + 120) & 65535; } else if ((keys & K_RIGHT) != 0) { r.angle = (r.angle - 120) & 65535; } else { r.angle = (r.angle + hold(turned_to(to - r.angle), -150, 150)) & 65535; }
+    int off = turned_to(r.angle - goes_to(r.z)); if (size_(off) > 7000) { r.angle = (goes_to(r.z) + hold(off, -7000, 7000)) & 65535; }
+    int go = r.speed * STEP_MS / 1000; r.x = r.x - cosine(r.angle) * go / 16384; r.z = r.z + sine(r.angle) * go / 16384; r.phase = stride_on(r.phase, r.speed); d = r.x - goat_x(r.z);
+    if (size_(d) > 2500) { r.x = goat_x(r.z) + hold(d, -2500, 2500); r.angle = (r.angle + hold(turned_to(goes_to(r.z) - r.angle), -400, 400)) & 65535; r.city[SHIED] = r.city[SHIED] + 1; if (r.city[SHIED] % 150 == 1 && d > 0) { r.hear(S_SNORT, r.x, r.z); if (r.ms > r.until) { r.tell(266, 5500); } } }
+    // A stone goes over, now and then, and is a long time in landing.
+    if (r.speed > 900 && r.roll_(700) == 0) { r.hear(S_STRIKE, r.x + 3000, r.z); for (int k = 0; k < 4; k += 1) { r.smoke(goat_x(r.z) + 7000 + k * 900, 300, r.z + r.roll_(900), 300, 0); } }
+}
+void the_goat_track(Ride r, int t) {
+    int s = r.city[STAGE]; if (t <= STEP_MS) { fit_add(r, H_WATER, 340 - r.fit[H_WATER]); stores_(r); } if (s < 5) { lighten(r); } r.z = hold(r.z, DOWN_TO - 3000, 3000); int gap = r.z - r.city[LEAD_h] - 6 * APART_J; int go = 1650; if (t < 2500 || gap > 15000) { go = 0; } r.city[LEAD_h] = r.city[LEAD_h] - go * STEP_MS / 1000; r.city[LV] = go;
+    if (gap > 9000) { r.city[GAPS] = r.city[GAPS] + STEP_MS; if (r.city[GAPS] % 11000 == 1000 && r.ms > r.until) { r.tell(265, 5000); } } else { r.city[GAPS] = 0; }
+    if (s == 0 && t > 10500) { r.city[STAGE] = 1; r.tell(264, 8000); } if (s == 1 && r.z < -74000) { r.city[STAGE] = 2; r.tell(267, 9000); } if (s == 2 && r.z < -140000) { r.city[STAGE] = 3; r.tell(269, 9000); fit_add(r, H_MOOD, 40); } if (s == 3 && r.z < -205000) { r.city[STAGE] = 4; r.tell(271, 9000); }
+    if (s == 4 && r.z < DOWN_TO) { r.city[STAGE] = 5; } if (s == 5) { r.dark = int_min(1000, r.dark + 12); if (r.dark >= 1000) { first_light(r); } }
+}
+void first_light(Ride r) { act_(r, 1); in_fours(r, SHORE_ + 74000); r.mounted = 1; r.x = 0; r.z = SHORE_ + 74000; r.angle = 49152; r.look = 0; r.tip = -400; r.speed = 0; r.city[STAGE] = 0; r.city[HELD] = 0; r.city[TASTED] = 0; r.city[SGT_X] = -3200; r.city[SGT_Z] = SHORE_ + 65000; r.city[LV] = 0; r.city[LA] = 49152; fit_add(r, M_REST, -260); fit_add(r, H_WATER, -80); stores_(r); r.tell(268, 7000); for (int i = 0; i < MATES; i += 1) { int o = i * M; r.mate[o] = (i % 13 - 6) * 4100 + 2000 + r.roll_(900); r.mate[o + 1] = SHORE_ + 60000 + i / 13 * 9000 + r.roll_(5000); } }
+void the_salt_sea(Ride r, int t) {
+    int s = r.city[STAGE]; if (s < 3) { lighten(r); } r.z = hold(r.z, SHORE_ - 1500, SHORE_ + 80000); r.x = hold(r.x, -60000, 60000); int stop = SHORE_ + 5000; int off = r.city[SGT_Z] - (r.z - 7000); int want = hold(int_max(r.speed, 1300) + off / 4, 0, 4200); if (r.city[SGT_Z] < stop || t < 4000) { want = 0; } r.city[LV] = r.city[LV] + hold(want - r.city[LV], -200, 90); r.city[SGT_Z] = r.city[SGT_Z] - r.city[LV] * STEP_MS / 1000; r.city[LP] = stride_on(r.city[LP], r.city[LV]);
+    for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] != 0) { continue; } int go = 1300 + i * 377 % 900; if (r.mate[o + 1] < stop + 2000 + i * 733 % 9000 || t < 3000 + i * 170) { go = 0; } r.mate[o + 3] = r.mate[o + 3] + hold(go - r.mate[o + 3], -190, 90); r.mate[o + 1] = r.mate[o + 1] - r.mate[o + 3] * STEP_MS / 1000; r.mate[o + 4] = stride_on(r.mate[o + 4], r.mate[o + 3]); room_for_me(r, o); }
+    if (s == 0 && r.z < SHORE_ + 44000) { r.city[STAGE] = 1; r.tell(272, 9000); }
+    if (s <= 1 && r.z < SHORE_ + 4500) { r.city[STAGE] = 2; r.city[HELD] = 0; r.tell(270, 4000); r.city[TASTED] = 1; }
+    if (s == 2) { r.city[HELD] = r.city[HELD] + STEP_MS; if (r.speed > 1200) { r.speed = r.speed - 160; } if (r.city[HELD] == 3600) { r.hear(S_SNORT, r.x, r.z); fit_add(r, H_MOOD, -60); } if (r.city[HELD] == 4600) { r.tell(273, 9000); } if (r.city[HELD] > 16000) { r.city[STAGE] = 3; } }
+    if (s == 3) { r.dark = int_min(1000, r.dark + 12); if (r.dark >= 1000) { up_the_valley(r); } }
+}
+void up_the_valley(Ride r) { act_(r, 2); in_fours(r, -120000); r.mounted = 1; r.x = 0; r.z = -120000; r.angle = 49152; r.look = 0; r.tip = -400; r.speed = 0; r.city[STAGE] = 0; r.city[HELD] = 0; r.city[BY_POOL] = 0; r.city[SGT_X] = -3200; r.city[SGT_Z] = -130000; r.city[LV] = 0; r.city[LA] = 49152; fit_add(r, H_WATER, -60); stores_(r); r.tell(275, 9000); for (int i = 0; i < 9; i += 1) { int o = i * F_; r.foe[o] = 0; r.foe[o + 3] = -1; } }
+export bool by_the_pool(Ride r) { return r.mode == JERICHO && r.act == 2 && far_off(r, POOL_X, POOL_Z) < 6300; }
+void the_empty_town(Ride r, int t) {
+    int s = r.city[STAGE]; if (s < 5) { lighten(r); } r.x = hold(r.x, -60000, 60000); r.z = hold(r.z, POOL_Z - 12000, -112000);
+    if (r.z < IN_TOWN + 26000) { int side = 7000; if (r.z < IN_TOWN - 26000) { side = 17000; } r.x = hold(r.x, 0 - side, side); int dx = r.x - POOL_X; int dz = r.z - POOL_Z; if (size_(dx) < 3900 && size_(dz) < 3900) { if (size_(dx) > size_(dz)) { if (dx > 0) { r.x = POOL_X + 3900; } else { r.x = POOL_X - 3900; } } else { if (dz > 0) { r.z = POOL_Z + 3900; } else { r.z = POOL_Z - 3900; } } } }
+    int off = r.city[SGT_Z] - (r.z - 9000); int want = hold(r.speed + off / 4, 0, 7000); if (r.city[SGT_Z] < POOL_Z + 12000) { want = 0; } r.city[LV] = r.city[LV] + hold(want - r.city[LV], -200, 90); r.city[SGT_Z] = r.city[SGT_Z] - r.city[LV] * STEP_MS / 1000; r.city[LP] = stride_on(r.city[LP], r.city[LV]); if (r.z < IN_TOWN + 30000 && r.city[SGT_X] < -2600) { r.city[SGT_X] = r.city[SGT_X] + 14; }
+    if (r.z > IN_TOWN + 34000) { they_ride(r, 4700, 0); } else { for (int i = 0; i < MATES; i += 1) { int o = i * M; int v = 1700; if (r.mate[o + 1] < IN_TOWN + 9000 + i / 4 * 3000 || i > 19) { v = 0; } r.mate[o + 3] = v; r.mate[o + 1] = r.mate[o + 1] - v * STEP_MS / 1000; r.mate[o + 4] = stride_on(r.mate[o + 4], v); } }
+    // Hares, that get up from under the horses' feet.
+    for (int i = 0; i < 9; i += 1) { int o = i * F_; int hz = -170000 - i * 31000; int hx = (i % 3 - 1) * 9000 + 4000 - i * 700; if (r.foe[o + 3] < 0) { if (r.z < hz + 17000) { r.foe[o + 3] = 0; } } else { r.foe[o + 3] = r.foe[o + 3] + STEP_MS; } r.foe[o] = hx; r.foe[o + 1] = hz; }
+    if (s == 0 && r.z < -215000) { r.city[STAGE] = 1; r.tell(276, 9000); fit_add(r, M_MOOD, 70); } if (s == 1 && r.z < -330000) { r.city[STAGE] = 2; r.tell(277, 9000); } if (s == 2 && r.z < IN_TOWN + 16000) { r.city[STAGE] = 3; r.city[HELD] = 0; r.tell(274, 7000); }
+    if (s == 3) { r.city[HELD] = r.city[HELD] + STEP_MS; if (r.city[HELD] == 9000) { r.tell(278, 9000); } if (r.city[HELD] == 22000) { r.tell(279, 7000); } if (by_the_pool(r) && r.speed < 300) { r.city[BY_POOL] = r.city[BY_POOL] + STEP_MS; if (r.city[BY_POOL] == 3000) { r.tell(280, 9500); fit_add(r, H_MOOD, 160); fit_add(r, M_MOOD, 80); } if (r.city[BY_POOL] == 14500) { r.tell(281, 9500); } if (r.city[BY_POOL] > 26000) { r.city[STAGE] = 5; } } if (r.city[HELD] > 150000) { r.city[STAGE] = 5; } }
+    if (s == 5) { r.dark = int_min(1000, r.dark + 9); if (r.dark >= 1000) { stores_(r); r.state = 2; r.since = r.ms; r.end_ = 14; } }
+}
+
+// ---- what is said ----
+export string jri_word(Ride r) {
+    if (r.ms > r.until) { return ""; } int w = r.word; string h = horse_name(r.horse); string him_ = him(r.horse); string his = fill(r.horse); string he_ = "he"; string He_ = "He"; if (his == "her") { he_ = "she"; He_ = "She"; }
+    if (w == 263) { return "20 February 1918, at dusk, on the edge of the wilderness. The Turks are between here and Jericho, on the road. There is another way down, and only goats use it."; }
+    if (w == 264) { return $"“Single file. Leave {his} head alone. {He_} can see, and you cannot.” Touch nothing, and {h} will go down after the horse in front."; }
+    if (w == 265) { return "“Keep closed up. If you stop, five miles of us stops.”"; }
+    if (w == 266) { return $"{h} will not. There is nothing on that side."; }
+    if (w == 267) { return "It goes down thirteen hundred feet in two miles. You have stopped looking to the right. Somebody’s foot sends a stone over, and everybody listens for it."; }
+    if (w == 268) { return "“Half past three. Up.” You got down at eleven, all of you, and slept beside the reins. It is warm here. You had forgotten that anywhere was."; }
+    if (w == 269) { return $"It is so cold that you cannot feel the reins, and it is just as well, for {h} is not taking any notice of them. {He_} puts each foot down as if {he_} were reading."; }
+    if (w == 270) { return $"“Do not let {him_} drink that!”"; }
+    if (w == 271) { return "That is the Dead Sea, they say, down there, where the hills leave off. You have been told that there is no lower place in the world. You are not there yet."; }
+    if (w == 272) { return $"Water, all the way across. {h} has had none for two days, and has seen it, and is pulling."; }
+    if (w == 273) { return $"Too late. {He_} stands with {his} lip curled right back over {his} nose, and looks at you as if you had done it."; }
+    if (w == 274) { return "Eight o’clock. Jericho. “Gone. The lot of them.” They heard that there were horses on the plain behind them, and they went in the night."; }
+    if (w == 275) { return "Up the valley, in a fog no higher than your hat. It will keep the aeroplanes off. The Third has a troop in front, and nobody has heard a shot."; }
+    if (w == 276) { return "Saltbush. You had not expected that. It could be the Riverina, but for the hares, and they could be anybody’s."; }
+    if (w == 277) { return "There are bells ringing somewhere, a long way up on the left, where the mountain is. There are monks living in the side of it, like swallows."; }
+    if (w == 278) { return "You had walls in mind, and trumpets. It is a street of mud houses with the doors open. They have carried off everything that would lift."; }
+    if (w == 279) { return $"{h} has smelt something. Let {him_} go where {he_} wants to."; }
+    if (w == 280) { return $"A spring, sweet and cold, coming up out of the ground as if there were nothing to it. {h} puts {his} whole face in, up to the eyes."; }
+    if (w == 281) { return "The sergeant says that it is the one that was bad until Elisha put salt in it. You think of this morning, and say that it wants a good deal more than that."; }
+    if (w >= 40) { return fit_word(r, w); } if (w == 7) { return "You are hit. You can still go on."; } return "";
+}
+export string jri_end(Ride r, int what) {
+    if (what == 0) { return "Jericho"; } if (what == 1) { return $"You have breakfast twelve hundred feet below the sea, with your coat off. {horse_name(r.horse)} is asleep on {fill(r.horse)} feet."; }
+    return "A troop of the 3rd Light Horse Regiment was first into Jericho, at about eight in the morning on 21 February 1918, and found it empty. The Turks had gone back across the Jordan in the night. The infantry had done the fighting, on the road through the hills, and the whole force lost 510. In a few days the brigade was back on the coast. It would see a great deal more of this valley, and would not like it in the summer.";
+}
+
+// ---- the picture ----
+const int ROCK_ = 454; const int PALM_ = 457; const int SPRING = 459; const int HARE_ = 460; const int MUD = 461;
+export string jri_name(int i) { if (i < 457) { return $"rock {i - 454}"; } if (i == 457) { return "palm"; } if (i == 458) { return "palm far"; } if (i == 459) { return "spring"; } if (i == 460) { return "hare"; } if (i < 464) { return $"mud house {i - 461}"; } return ""; }
+void palm_at(Ride r, int x, int z, int k) { int m = 0; if (size_(x - r.x) + size_(z - r.z) > 60000) { m = 1; } r.show(PALM_ + m, x, rise(r, x, z), z, k * 9001, 0, 0, 0); }
+export void jri_scene(Ride r) {
+    r.view[0] = 0; int s = r.city[STAGE]; myself_(r); if (r.act == 0) { on_the_track(r); return; } int sx = r.city[SGT_X]; int sz = r.city[SGT_Z];
+    for (int i = 0; i < MATES; i += 1) { int o = i * M; if (r.mate[o + 5] == 0 && (r.act == 2 || i < 26)) { mate_rides(r, o, i, 49152 + sine(r.ms / 2 + i * 7000) / 60); } } mounted_man(r, sx, rise(r, sx, sz), sz, r.city[LA], r.city[LV], r.city[LP], 1, 2, 0, false);
+    if (r.act == 1) { for (int i = 0; i < 26; i += 1) { int x = (i * 7919 % 130 - 65) * 1000; int z = SHORE_ + 3000 + i * 911 % 60000; if (size_(x) > 5000) { r.show(ROCK_ + 2, x, rise(r, x, z), z, i * 9000, 0, 0, 0); } } return; }
+    // A track through the saltbush, the town, its gardens and its water.
+    for (int i = 0; i < 26; i += 1) { int side = i % 2 * 2 - 1; int z = IN_TOWN + 34000 - i / 2 * 8200; int x = side * (13000 + i * 377 % 2600); if (z < IN_TOWN - 22000) { x = side * (31000 + i * 911 % 7000); } r.show(MUD + i * 7 % 3, x, 0, z, 0 - side * 16384 + i * 911 % 2400 - 1200, 0, 0, 0); }
+    for (int i = 0; i < 30; i += 1) { int side = i % 2 * 2 - 1; palm_at(r, side * (24000 + i * 7919 % 23000), IN_TOWN + 44000 - i * 4100, i); } for (int i = 0; i < 6; i += 1) { palm_at(r, POOL_X + numbers("-5200 6200 7400 2600 -7600 -3000")[i], POOL_Z + numbers("-5600 -4200 3800 -7600 -1500 -9200")[i], i + 40); } for (int i = 0; i < 10; i += 1) { olive_at(r, (i % 2 * 2 - 1) * (21000 + i * 911 % 12000), IN_TOWN - 40000 - i * 3000, i); }
+    r.show(SPRING, POOL_X, rise(r, POOL_X, POOL_Z) - 60, POOL_Z, 32768, 0, 0, 0);
+    for (int i = 0; i < 9; i += 1) { int o = i * F_; int t = r.foe[o + 3]; if (t > 9000) { continue; } int run = int_max(0, t) * 9; int side = 1; if (r.foe[o] < 0) { side = -1; } int x = r.foe[o] + side * run * 7 / 10; int z = r.foe[o + 1] - run * 7 / 10; int up = 0; int a = 40960; if (side < 0) { a = 57344; } if (t > 0) { up = size_(sine(t * 120)) * 420 / 16384; } r.show(HARE_, x, rise(r, x, z) + up, z, a, 0, 0, 0); }
+}
+void on_the_track(Ride r) {
+    // The file: six in front of me, and as many behind as can be seen.
+    for (int k = 0; k < 17; k += 1) { int z = r.city[LEAD_h] + k * APART_J; if (k == 6) { continue; } if (k > 6) { z = r.z + (k - 6) * APART_J; } if (z > 40000) { continue; } int x = goat_x(z) + sine(k * 14000) * 500 / 16384; int v = r.city[LV]; if (k > 6) { v = r.speed; } int who = k % 3; if (k == 5) { who = 1; } mounted_man(r, x, rise(r, x, z), z, goes_to(z), v, r.ms * 34 + k * 17000, who, numbers("0 1 2 0 6 1 0 5")[k % 8], 0, k > 9 || size_(z - r.z) > 26000); }
+    for (int i = 0; i < 74; i += 1) { int z = 24000 - i * 4700; if (size_(z - r.z) > 130000) { continue; } int c = goat_x(z); r.show(ROCK_ + i % 2, c - 8800 - i * 911 % 3500, rise(r, c - 9000 - i * 911 % 3500, z) - 300, z, i * 9000, 0, 0, 0); if (i % 3 == 0) { int x = c - 17000 - i * 733 % 9000; r.show(ROCK_ + 1, x, rise(r, x, z) - 500, z, i * 7000, 0, 0, 0); } if (i % 2 == 0) { int x = c + 6100 + i * 377 % 700; r.show(ROCK_ + 2, x, rise(r, x, z) - 60, z, i * 5000, 0, 0, 0); } }
+}
+export int jri_eye(Ride r, int what) { return eye_of(r, what); }
+export int jri_by(Ride r) { return 40 + r.act; }
+export int jri_mist(Ride r) { if (r.act == 1) { return 4; } if (r.act == 2) { return hold(14 - (0 - 120000 - r.z) / 34000, 4, 14); } return 0; }
