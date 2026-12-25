@@ -1,0 +1,70 @@
+// A whole spar: its taper, what holds it and what pulls on it, its holes, slots, splits, rotten heart and winding grain; how much of its strength is used at every place, and where it would break first.
+//
+//   Pole p=new_pole(q_int(12),qn(18,100),qn(10,100),q_int(90),q_int(50),qn(78,10),q_int(13000))     12 m long, 180 mm thick at the foot and 100 at the head; its strengths bent, crushed endways and sheared along, and its stiffness, all MPa
+//   p.thick(qn(15,10),qn(20,100))                          200 mm thick at 1.5 m: straight between, as many as 10 more
+//   p.held(0,qn(15,10))                                    rests against something at the foot and at 1.5 m. The same place twice, or nearer than half a metre: built in there
+//   p.pull(qn(115,10),q_int(1000),0,q_int(4000))           pulled at 11.5 m with 1,000 N forward and none to the side, and pressed down with 4,000
+//   p.spread(q_int(2),q_int(10),q_int(1500),0)             1,500 N spread evenly from 2 m to 10
+//   p.lies(q_int(530))                                     its own weight, if it lies level: it pulls to the side, downward being less than nought
+//   p.bore(q_int(4),qn(20,1000),0,q_int(30))               a hole at 4 m, 20 mm wide, that opens 30 degrees round from forward; with a length instead of 0, a slot
+//   p.rots(q_int(8),q_int(9),qn(6,10))                     its heart is rotten from 8 to 9 m, out to six tenths of the way
+//   p.split=Q_ONE/2;p.grain=q_int(15)                      split half way to the heart, level where that is worst; its grain slopes 1 in 15
+//   p.worst()   p.at   p.why   p.stands()                  the most of its strength that is used anywhere, 1 when it breaks; where; why, one of the names below; and how many times as much load it would stand
+//   p.used(q_int(4))   p.turns(q_int(4),0)   p.crosses(q_int(4),0)   p.presses(q_int(4))   p.leans(q_int(12),0)      at 4 m: strength used, bending there in newton metres, sideways and endways force; and how far it bends away, metres. 0 is forward, 1 is to the side
+//
+// Lengths metres, forces newtons. Any argument from -1,000,000 to 1,000,000 is safe: it counts as no longer than 100 m, with no more than 40 loads and 12 holes, and more are passed over. Nothing is allocated once made. Needs real.cap, load.cap, force.cap, rift.cap and bored.cap.
+//
+// HOW. Statics, exact for loads at a place or spread evenly; plane bending of the wood that is left at each place, exact round the rim for a hole that faces any way; a slot's cheeks as in bored.cap, their share simply added; pressing endways added to bending. It looks at 200 places and at every hole, change of taper and hold.
+// LEFT OUT: that a spar pressed endways bows, and the pressing then bends it more (column_breaks in load.cap has the straight spar): so it is too kind to a slender mast hard pressed by its shrouds. Two holes at one place count as the worse alone. Rot and a hole at one place take their shares one after the other. Bending away is that of the whole wood, slight, without shear, holes or rot.
+export const int BREAKS_WHOLE=0;export const int BREAKS_AT_HOLE=1;export const int BREAKS_AT_ROT=2;export const int BREAKS_SHEARED=3;
+const int POLE_LONGEST=26843545600;const int POLE_LOADS=40;const int POLE_HOLES=12;const int POLE_PLACES=12;
+export struct Pole { int long_;List<int> place;List<int> wide;int places;int low;int high;int bend;int crush;int shear;int stiff;
+    List<int> from_;List<int> to_;List<int> ahead;List<int> aside;List<int> down;int loads;
+    List<int> hole_at;List<int> hole_wide;List<int> hole_long;List<int> hole_cos;List<int> hole_sin;int holes;
+    int rot_from;int rot_to;int rotten;int split;int grain;int at;int why;int sum_;int turn_;int cause_;
+    void thick(int at_,int thick_){int a=q_clamp(at_,0,self.long_);if(self.places>=POLE_PLACES||thick_<=0){return;}int i=self.places;for(int k=0;k<self.places;k+=1){if(self.place[k]==a){self.wide[k]=q_clamp(thick_,Q_ONE/1000,q_int(100));return;}}
+        while(i>0&&self.place[i-1]>a){self.place[i]=self.place[i-1];self.wide[i]=self.wide[i-1];i-=1;}self.place[i]=a;self.wide[i]=q_clamp(thick_,Q_ONE/1000,q_int(100));self.places+=1;}
+    int thickness(int s){int x=q_clamp(s,0,self.long_);int i=1;while(i<self.places-1&&self.place[i]<x){i+=1;}int d=self.place[i]-self.place[i-1];return self.wide[i-1]+q_mul(self.wide[i]-self.wide[i-1],q_div(x-self.place[i-1],d));}
+    void held(int low,int high){int a=q_clamp(low,0,self.long_);int b=q_clamp(high,0,self.long_);self.low=q_min(a,b);self.high=q_max(a,b);if(self.high-self.low<Q_ONE/2){self.low=self.high;}}
+    void put_(int u,int v,int x,int y,int e){if(self.loads>=POLE_LOADS){return;}int i=self.loads;self.from_[i]=q_clamp(u,0,self.long_);self.to_[i]=q_clamp(v,0,self.long_);self.ahead[i]=q_clamp(x,-MILLION_N,MILLION_N);self.aside[i]=q_clamp(y,-MILLION_N,MILLION_N);self.down[i]=q_clamp(e,-MILLION_N,MILLION_N);self.loads+=1;}
+    void pull(int at_,int x,int y,int press){self.put_(at_,at_,x,y,press);}
+    void spread(int from,int to,int x,int y){self.put_(q_min(from,to),q_max(from,to),x,y,0);}
+    void lies(int density){int d=q_clamp(density,0,q_int(20000));int h=self.long_/8;for(int i=0;i<8;i+=1){int t=self.thickness(h*i+h/2);self.put_(h*i,h*(i+1),0,-up(q_min(lg(d)+612854447+LN_PI-LN_4+2*lg(t)+lg(h),MILLION)),0);}}
+    void unload(){self.loads=0;}
+    void bore(int at_,int wide_,int long__,int faces){if(self.holes>=POLE_HOLES||wide_<=0){return;}int i=self.holes;self.hole_at[i]=q_clamp(at_,0,self.long_);self.hole_wide[i]=wide_;self.hole_long[i]=q_clamp(long__,0,self.long_);int r=radians_(q_clamp(faces,-q_int(360),q_int(360)));self.hole_cos[i]=quick_cosine(r);self.hole_sin[i]=quick_sine(r);self.holes+=1;}
+    void rots(int from,int to,int share){self.rot_from=q_min(from,to);self.rot_to=q_max(from,to);self.rotten=q_clamp(share,0,Q_ONE*19/20);}
+    // The force of what lies between two places, and its turning about a third: into sum_ and turn_.
+    void gather_(int lo,int hi,int about,int way){int f=0;int m=0;for(int i=0;i<self.loads;i+=1){int u=self.from_[i];int v=self.to_[i];int g=self.down[i];if(way==0){g=self.ahead[i];}if(way==1){g=self.aside[i];}
+        if(v<=u){if(u>=lo&&u<hi){f+=g;m+=q_mul(g,u-about);}continue;}int p=q_max(u,lo);int q=q_min(v,hi);if(q>p){g=q_mul(g,q_div(q-p,v-u));f+=g;m+=q_mul(g,(p+q)/2-about);}}self.sum_=f;self.turn_=m;}
+    // Of the two parts that a cut makes, the one that no hold touches, if there is one; else a beam between its two rests, with what overhangs at each end.
+    int turns(int s,int way){if(s>=self.high){self.gather_(s,FULL,s,way);return self.turn_;}if(s<=self.low||self.low==self.high){self.gather_(-Q_ONE,s,s,way);return -self.turn_;}
+        int h=self.high-self.low;int t=q_div(s-self.low,h);self.gather_(self.high,FULL,self.high,way);int over=self.turn_;self.gather_(-Q_ONE,self.low,self.low,way);int under=-self.turn_;self.gather_(self.low,s,self.low,way);int m1=self.turn_;self.gather_(s,self.high,self.high,way);
+        return q_mul(over+self.turn_,t)+q_mul(under-m1,Q_ONE-t);}
+    int crosses(int s,int way){if(s>=self.high){self.gather_(s,FULL,s,way);return self.sum_;}if(s<self.low||self.low==self.high){self.gather_(-Q_ONE,s,s,way);return -self.sum_;}
+        int h=self.high-self.low;self.gather_(self.high,FULL,self.high,way);int over=self.turn_;self.gather_(-Q_ONE,self.low,self.low,way);int under=-self.turn_;self.gather_(self.low,s,self.low,way);int m1=self.turn_;self.gather_(s,self.high,self.high,way);return q_div(under-over-self.turn_-m1,h);}
+    int presses(int s){if(s<self.low){return 0;}self.gather_(s,FULL,s,2);return self.sum_;}
+    int used(int s_){int s=q_clamp(s_,0,self.long_);int r=self.thickness(s)/2;int mx=self.turns(s,0);int my=self.turns(s,1);int vx=self.crosses(s,0);int vy=self.crosses(s,1);int push=q_abs(self.presses(s));self.cause_=BREAKS_WHOLE;
+        int area=Q_ONE;int b=lg(rim_bears(mx,my,0,r));                                                              // as if the spar's radius were one, and pi over four of that
+        int bent=up(q_min(b,LN_FULL-LN_2));
+        for(int i=0;i<self.holes;i+=1){if(q_abs(s-self.hole_at[i])*2>self.hole_long[i]){continue;}int w=self.hole_wide[i];int c=self.hole_cos[i];int n=self.hole_sin[i];int x=rim_bears(q_mul(mx,c)+q_mul(my,n),q_mul(my,c)-q_mul(mx,n),w,r);
+            if(self.hole_long[i]>0){int z=cheek_takes(w,r);int v=q_abs(q_mul(vy,c)-q_mul(vx,n));if(z<=0){x=FULL/2;}else{x=q_min(q_min(x,FULL/4)+up(q_min(lg(v)+lg(self.hole_long[i])-LN_4-lg(z)+LN_PI-LN_4,LN_FULL-LN_4)),FULL/2);}}
+            if(x>bent){bent=x;area=bored_area(w,r);self.cause_=BREAKS_AT_HOLE;}}
+        int crowd=Q_ONE;if(self.rotten>0&&s>=self.rot_from&&s<=self.rot_to){int k=self.rotten;int k2=q_mul(k,k);int k4=q_mul(k2,k2);bent=up(q_min(lg(bent)-lg(Q_ONE-k4),LN_FULL-LN_2));area=q_mul(area,Q_ONE-k2);crowd=q_div(q_div(Q_ONE-q_mul(k2,k),Q_ONE-k4),Q_ONE-k);self.cause_=BREAKS_AT_ROT;}
+        if(area<=0||self.bend<=0||self.crush<=0||self.shear<=0){return FULL;}int g=winding_leaves(self.grain);if(g<=0){return FULL;}
+        int all_=up(q_min(lg(bent)+LN_4-LN_PI-3*lg(r)-MILLION-lg(self.bend)-lg(g),LN_FULL-LN_2));all_=q_min(all_+up(q_min(lg(push)-LN_PI-2*lg(r)-lg(area)-MILLION-lg(self.crush),LN_FULL-LN_2)),FULL);
+        int sheared=up(q_min(lg(rim_bears(vx,vy,0,r))+LN_4-LN_3-LN_PI-2*lg(r)-MILLION-lg(self.shear)+lg(rift_shears(self.split))+lg(crowd),LN_FULL));if(sheared>all_){self.cause_=BREAKS_SHEARED;return sheared;}return all_;}
+    int look_(int s,int most){int u=self.used(s);if(u>most){self.at=q_clamp(s,0,self.long_);self.why=self.cause_;return u;}return most;}
+    int worst(){int m=-1;for(int i=0;i<=200;i+=1){m=self.look_(self.long_/200*i,m);}for(int i=0;i<self.places;i+=1){m=self.look_(self.place[i],m);}m=self.look_(self.low,m);m=self.look_(self.high,m);if(self.rotten>0&&self.rot_to>=0&&self.rot_from<=self.long_){m=self.look_(self.rot_from,m);m=self.look_(self.rot_to,m);}
+        for(int i=0;i<self.holes;i+=1){int h=self.hole_long[i]/2;m=self.look_(self.hole_at[i],m);m=self.look_(self.hole_at[i]-h,m);m=self.look_(self.hole_at[i]+h,m);}return m;}
+    int stands(){int m=self.worst();if(m<=0){return FULL;}return up(q_min(-lg(m),LN_FULL));}
+    int bow_(int x,int way,bool slope){int h=x/100;int sum=0;for(int i=0;i<100;i+=1){int s=h*i+h/2;int m=self.turns(s,way);int k=up(q_min(lg(q_abs(m))-lg(self.stiff)-MILLION-LN_PI+LN_4-4*lg(self.thickness(s)/2),6*LN_4));int arm=Q_ONE;if(!slope){arm=x-s;}k=q_mul(q_mul(k,arm),h);if(m<0){k=-k;}sum+=k;}return sum;}
+    int leans(int s_,int way){int s=q_clamp(s_,0,self.long_);if(self.stiff<=0){return FULL;}int y=self.bow_(s,way,false)-self.bow_(self.high,way,false);if(self.low==self.high){return y-q_mul(self.bow_(self.high,way,true),s-self.high);}
+        return y-q_mul(q_div(self.bow_(self.high,way,false)-self.bow_(self.low,way,false),self.high-self.low),s-self.high);}
+}
+const int MILLION_N=268435456000000;
+export Pole new_pole(int long_,int foot,int head,int bend,int crush,int shear,int stiff){int l=q_clamp(long_,Q_ONE,POLE_LONGEST);Pole p=new Pole{long_:l,place:new List<int>(POLE_PLACES,0),wide:new List<int>(POLE_PLACES,Q_ONE),places:2,low:0,high:0,bend:bend,crush:crush,shear:shear,stiff:stiff,
+        from_:new List<int>(POLE_LOADS,0),to_:new List<int>(POLE_LOADS,0),ahead:new List<int>(POLE_LOADS,0),aside:new List<int>(POLE_LOADS,0),down:new List<int>(POLE_LOADS,0),loads:0,hole_at:new List<int>(POLE_HOLES,0),hole_wide:new List<int>(POLE_HOLES,0),hole_long:new List<int>(POLE_HOLES,0),hole_cos:new List<int>(POLE_HOLES,0),hole_sin:new List<int>(POLE_HOLES,0),holes:0,
+        rot_from:0,rot_to:0,rotten:0,split:0,grain:FULL,at:0,why:0,sum_:0,turn_:0,cause_:0};p.place[1]=l;p.wide[0]=q_clamp(foot,Q_ONE/1000,q_int(100));p.wide[1]=q_clamp(head,Q_ONE/1000,q_int(100));return p;}
+// The bending that a whole spar would need for its rim to be as hard stretched, where one with a hole is bent so much the way the hole faces and so much across it.
+export int rim_bears(int facing,int across_,int wide,int radius){int f=q_abs(facing);int c=q_abs(across_);int w=0;if(wide>0){int sf=bored_facing_stiff(wide,radius);int sc=bored_crosswise(wide,radius);if(sf<=0||sc<=0){return FULL/2;}w=q_div(wide/2,radius);f=up(q_min(lg(f)-lg(sf),LN_FULL-LN_4));c=up(q_min(lg(c)-lg(sc),LN_FULL-LN_4));}
+    f=q_min(f,FULL/4);c=q_min(c,FULL/4);int m=q_max(f,c);if(m<=0){return 0;}int a=q_div(f,m);int b=q_div(c,m);int both=q_sqrt(q_mul(a,a)+q_mul(b,b));if(q_div(b,both)<w){both=q_mul(a,q_sqrt(Q_ONE-q_mul(w,w)))+q_mul(b,w);}return up(lg(both)+lg(m));}

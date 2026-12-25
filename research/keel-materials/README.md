@@ -1758,6 +1758,48 @@ Bent across the slot, each cheek also bends by itself, more so the longer the sl
 - **Read in summaries and search extracts,** not in the papers.
 - **Not for deciding whether a real spar is safe,** or where to drill one.
 
+## Stage 4zy: a whole spar, and where it breaks first (`lib/pole.cap`)
+
+The last three stages put together: a spar with its taper, what holds it, what pulls on it, its holes, slots, splits, rotten heart and winding grain. It says how much of the strength is used at every place, where it breaks first and why, and how far it bends away.
+
+**What a fault costs depends on where it is.** An unstayed Oregon mast, 12 m long, 200 mm thick at the deck and 100 mm at the head, with the wind spread from 2 to 11 m:
+
+| The mast | Load that breaks it | Of the sound one's | Breaks at |
+|---|---|---|---|
+| Sound, straight grain | 14.1 kN | all | the deck |
+| A 20 mm bolt hole at the deck, facing the bend | 11.8 kN | 84% | the hole |
+| The same, lying across | 14.1 kN | all | the deck |
+| The same, facing, at 5 m | 14.1 kN | all | the deck |
+| A sheave slot, 30 by 200 mm, at 8 or 11 m | 14.1 kN | all | the deck |
+| Split to the heart, straight | 14.1 kN | all | the deck |
+| Grain winding 1 in 10 | 11.5 kN | 81% | the deck |
+| Heart rotten from 7 to 9 m, three quarters of the way out | 14.1 kN | all | the deck |
+| The same, nine tenths of the way out | 11.0 kN | 78% | the rot |
+
+These loads are for perfect dry timber broken in a few minutes. A real mast carries much less: go by the shares, not the loads.
+
+**How much each height can spare,** before it and not the deck is the weakest place:
+
+| Height | Thick | Can lose |
+|---|---|---|
+| 1.5 m, the deck | 200 mm | nothing |
+| 3 m | 186 mm | 11% |
+| 5 m | 167 mm | 31% |
+| 7 m | 148 mm | 56% |
+| 8 m | 138 mm | 70% |
+| 10 m | 119 mm | 95% |
+
+**This is no comfort about rot aloft.** The table is for one unstayed mast under one spread of wind. A stayed mast is bent and pressed at its hounds and spreaders, not at the deck, and spares much less there. The schooner *Grace Bailey*'s mainmast broke in 2023 [about three quarters of the way up](https://maritime-executive.com/article/uscg-rotten-wood-poor-inspection-caused-historic-maine-schooner-demasting), and a passenger died; the US Coast Guard found rot inside that inspections had missed. Rot also weakens wood before it can be seen, which a heart either sound or gone does not show.
+
+**Checks.** Bending, sideways force, strength used at five places and how far it bends away, against sums over 400,000 slices and a grid across the wood, worked separately in Python: within 0.05%. A rod built in at one end and a beam under its own weight, against the textbook; a cone pulled at its head breaks where it is half as thick again as there, as it should.
+
+- **Left out: that a spar pressed endways bows, and is then bent more by the pressing.** So it is too kind to a slender mast hard pressed by its shrouds. This is the greatest gap, and next.
+- **Also left out:** stays and shrouds as springs (put in their pulls yourself); twisting; two holes at one place together; blows and tiring; splits that start at holes.
+- **ASSUMED:** strength in bending and in crushing are used up side by side; rot and a hole at one place take their shares one after the other; a rotten heart is round, in the middle, and carries nothing.
+- **How big:** as many as 40 loads and 12 holes; about 3,300 bytes made once, nothing after. One search of a whole spar looks at over 200 places: it is for looking a spar over, not for every step of a moving ship.
+- **Never compared with a spar that broke.**
+- **Not for deciding whether a real spar is safe.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.

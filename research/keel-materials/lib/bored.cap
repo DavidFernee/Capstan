@@ -4,6 +4,7 @@
 //   bored_facing_stiff(qn(20,1000),qn(75,1000))                      and of its stiffness, there
 //   bored_crosswise(qn(20,1000),qn(75,1000))                         bent the other way, the hole lying across at mid depth: the share left of both
 //   slot_crosswise(qn(30,1000),qn(200,1000),qn(75,1000),q_int(2))    a slot 30 mm wide and 200 long, bent across it: each cheek also bends by itself. The last is the reach: the bending there over the sideways force there, metres, much as the way to where the force acts
+//   cheek_takes(qn(30,1000),qn(75,1000))                           one cheek of a slot bent by itself, against its outer face, for a radius of one
 //   bored_area(qn(20,1000),qn(75,1000))                              the share of its section left, for a spar pressed or pulled endways
 //   sheave_bears(bolt_along(gravity_of(q_int(530))),qn(16,1000),qn(30,1000),qn(75,1000))     newtons that a sheave's pin, 16 mm thick, can bear down on the two cheeks before it crushes into them
 //   beam_bored(qn(302,1000),qn(102,1000),qn(100,1000))               a sawn beam so deep, a hole through its side so wide, with so much sound wood between it and the nearer edge: the share left in bending
@@ -22,9 +23,9 @@ export int bored_facing_stiff(int wide,int radius){int w=bored_share(wide,radius
 export int bored_facing(int wide,int radius){int w=bored_share(wide,radius);if(w>=BORED_MOST){return 0;}return q_div(bored_facing_stiff(wide,radius),q_sqrt(Q_ONE-q_mul(w,w)));}
 export int bored_crosswise(int wide,int radius){int w=bored_share(wide,radius);if(w>=BORED_MOST){return 0;}return Q_ONE-q_div(4*bored_sum(w,2),BORED_QUARTER_PI);}
 export int bored_area(int wide,int radius){int w=bored_share(wide,radius);if(w>=BORED_MOST){return 0;}return Q_ONE-q_div(bored_sum(w,0),BORED_QUARTER_PI);}
-export int slot_crosswise(int wide,int long_,int radius,int reach){int w=bored_share(wide,radius);if(w>=BORED_MOST||reach<=0){return 0;}int whole=bored_crosswise(wide,radius);if(wide<=0||long_<=0){return whole;}
-    // One cheek, the spar's radius being one: its area, how far out its middle lies, and how it stands to being bent about that, at its outer face.
-    int a=BORED_HALF_PI-2*bored_sum(w,0);int h2=Q_ONE-q_mul(w,w);int c=q_div(q_mul(2*Q_ONE/3,q_mul(h2,q_sqrt(h2))),a);int z=q_div(BORED_QUARTER_PI/2-2*bored_sum(w,2)-q_mul(a,q_mul(c,c)),Q_ONE-c);
+// One cheek of a slot, the spar's radius being one: how it stands to being bent about its own middle, at its outer face.
+export int cheek_takes(int wide,int radius){int w=bored_share(wide,radius);if(w>=BORED_MOST){return 0;}int a=BORED_HALF_PI-2*bored_sum(w,0);int h2=Q_ONE-q_mul(w,w);int c=q_div(q_mul(2*Q_ONE/3,q_mul(h2,q_sqrt(h2))),a);return q_div(BORED_QUARTER_PI/2-2*bored_sum(w,2)-q_mul(a,q_mul(c,c)),Q_ONE-c);}
+export int slot_crosswise(int wide,int long_,int radius,int reach){int z=cheek_takes(wide,radius);if(z<=0||reach<=0){return 0;}int whole=bored_crosswise(wide,radius);if(wide<=0||long_<=0){return whole;}
     int alone=lg(long_)-lg(reach)+lg(BORED_QUARTER_PI/4)-lg(z);if(alone>=MILLION){return 0;}return q_div(Q_ONE,q_div(Q_ONE,whole)+up(alone));}
 export int sheave_bears(int along,int pin,int wide,int radius){int cheeks=2*radius-q_max(wide,0);if(along<=0||pin<=0||cheeks<=0){return 0;}return up(q_min(lg(along)+MILLION+lg(pin)+lg(cheeks),LN_FULL));}
 export int beam_bored(int deep,int hole,int clear){if(deep<=0){return 0;}if(hole<=0){return Q_ONE;}if(hole>=deep){return 0;}int d=up(lg(hole)-lg(deep));if(d>=Q_ONE*9/10){return 0;}int e=0;if(clear>0){e=q_min(up(q_min(lg(clear)-lg(deep),0)),(Q_ONE-d)/2);}

@@ -206,6 +206,10 @@ make_ bored_checks $MORE $PROOF "$N/programs/bored_checks.cap"
 "$N/build/bored_checks" || bad=1
 short=$(bytes bored_checks short); long=$(bytes bored_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a bored spar worked out 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 times allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ pole_checks $MORE $PROOF "$N/programs/pole_checks.cap"
+"$N/build/pole_checks" || bad=1
+short=$(bytes pole_checks short); long=$(bytes pole_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a whole spar worked out 10 times and 200: the same $short bytes allocated"; else echo "FAIL: 1,000 times allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
