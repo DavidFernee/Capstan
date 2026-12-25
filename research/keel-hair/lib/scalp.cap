@@ -75,14 +75,14 @@ export Root root_at(Skull k,int y,int turn_){
     return new Root{y:y,turn_:turn_,at_:a,out_:n,back:q.x,side:q.z};
 }
 // Hair grows above a line; back at the temples, round the ear, down to the nape. Tenths of a millimetre.
-export int edge_of(Person p,int turn_){int f=turn_&4095;if(f>2048){f=4096-f;}int line=hairline(p.hair,f);if(f>1430){line=16070-m_min(f-1430,400)*160/400;}return line;}
+export int hair_edge(Person p,int turn_){int f=turn_&4095;if(f>2048){f=4096-f;}int line=hairline(p.hair,f);if(f>1430){line=16070-m_min(f-1430,400)*160/400;}return line;}
 export List<Root> roots(Skull k,int spacing,int seed){
     List<Root> l=new List<Root>();Person p=k.who;int n=0;int y=15800;
     while(y<17770){
         // Rows stand apart along the scalp, not up it: near the crown the scalp lies flat.
         int w=m_max(skull(p.face.bone,m_min(y,17755),1),8);int w2=m_max(skull(p.face.bone,m_min(y+10,17758),1),6);int lean_=root_of(100+(w-w2)*(w-w2))+2;int dy=m_max(spacing/10*10/m_max(lean_,10),1);
         int round_=w*644/100*10;int m=m_max(round_*(dy*lean_)/m_max(spacing*spacing,1),1);
-        for(int i=0;i<m;i+=1){n+=1;int a=(i*4096+dice(seed+11,n)*4)/m+dice(seed+13,y)*4;a=a&4095;int yy=m_min(y+dice(seed+17,n)*dy/1024,17765);int f=a;if(f>2048){f=4096-f;}int edge=edge_of(p,a);int soft=(dice(seed+19,n)-300)/14;if(yy<edge+soft){continue;}l.push(root_at(k,yy,a));}
+        for(int i=0;i<m;i+=1){n+=1;int a=(i*4096+dice(seed+11,n)*4)/m+dice(seed+13,y)*4;a=a&4095;int yy=m_min(y+dice(seed+17,n)*dy/1024,17765);int f=a;if(f>2048){f=4096-f;}int edge=hair_edge(p,a);int soft=(dice(seed+19,n)-300)/14;if(yy<edge+soft){continue;}l.push(root_at(k,yy,a));}
         y+=dy;}
     return l;
 }
