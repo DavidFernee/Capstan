@@ -15,6 +15,21 @@ World stirred(int many){World w=level(240);w.add(fixed_block(si(1,10),si(3,1),si
     for(int i=0;i<many;i+=1){s=rnd(s);int r=si(40+s%80,1000);Rigid b=odd(i,r);b.put(si((i%5)*36-72,100),si(5+i/25*4,10),si((i/5%5)*36-72,100));w.add(b);}
     return w;}
 void swing(World w,int k){int a=qn(k,40);int x=q_to_f(q_mul(q_sin(a),qn(8,10)));int z=q_to_f(q_mul(q_cos(q_mul(a,qn(17,10))),qn(8,10)));int y=si(35,100)+q_to_f(q_mul(q_sin(q_mul(a,qn(23,10))),qn(2,10)));int c=q_to_f(q_mul(q_cos(a),qn(3,10)));int d=q_to_f(q_mul(q_sin(a),qn(3,10)));w.carry_pill(5,x-c,y,z-d,x+c,y,z+d);}
+Crew body_in(World w,int n){Crew c=crew_in(w,n);int _a=c.piece(si(14,100),si(25,100));int _b=c.piece(si(10,100),si(1,100));for(int s=0;s<2;s+=1){int _c=c.piece(si(5,100),si(25,100));int _d=c.piece(si(7,100),si(38,100));}return c;}
+void crowded(Tester t){
+    // Two people as crews, one walked into the other at 1.8 m/s for a second, and a thin rope of thirty loose pieces falling across both and dragged about by them. Nobody comes apart.
+    World q=world(240);Crew one=body_in(q,1);Crew two=body_in(q,2);
+    stand_(one,0);one.appear();stand_(two,-si(15,10));two.appear();
+    List<int> rope=new List<int>();for(int i=0;i<30;i+=1){Rigid r=solid_pill(si(1,20),si(1,100),si(4,100));r.turned(0,F_ONE,0,si(157,100));r.put(si(i*10-145,100),si(23,10),-si(5,100));int k=q.add(r);if(i>0){q.pin(rope[i-1],k,si(i*10-150,100),si(23,10),-si(5,100));}rope.push(k);}
+    int in_=0;int torn=0;int stuck=0;for(int f=0;f<240;f+=1){stand_(one,0);stand_(two,-si(15,10)+si(f*75,10000));q.step();if(!one.whole()||!two.whole()){torn+=1;}if(f%4==0){in_=f_most(in_,q.furthest_in());}stuck+=q.tangled;}
+    t.that(in_<=si(2,1000)&&torn==0&&stuck==0&&two.z< -si(1,10),$"two people walked into each other under a falling rope: each stops as a whole, {f_to(-two.z,1000)} mm short of where they were sent, and nothing is further into anything than {f_to(in_,100000)} hundredths of a mm");
+}
+void spun_up(Tester t){
+    // Thin things set spinning far faster than can be counted are slowed, and do not stop the engine.
+    World v=world(240);Rigid pin_=solid_pill(si(1,100),si(2,1000),si(5,100));int pi=v.add(pin_);pin_.blow(0,0,si(5,100),si(100,1),0,0);pin_.blow(si(2,1000),0,0,0,si(100,1),0);v.run(240);int turns=f_abs(pin_.wx)+f_abs(pin_.wy)+f_abs(pin_.wz);t.that(turns<=si(1800,1)&&v.bodies[pi].vx>si(99,1),$"a needle struck at 100 m/s on its end and its side turns at {f_to(turns,1)} radians a second at most, and flies on");
+}
+// Somebody standing upright: a trunk, a head, two arms and two legs.
+void stand_(Crew c,int z){c.to(0,0,si(1,1),z,0,si(15,10),z);c.to(1,0,si(165,100),z,0,si(167,100),z);for(int s=0;s<2;s+=1){int x=si(22-s*44,100);c.to(2+s*2,x,si(14,10),z,x,si(9,10),z);x=si(9-s*18,100);c.to(3+s*2,x,si(85,100),z,x,si(9,100),z);}}
 int main(){
     List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=100;if(words_[0]=="long"){n=1500;}World w=stirred(12);w.load();for(int i=0;i<n;i+=1){swing(w,i);w.step();}return 0;}
     Tester t=new Tester{passed:0,failed:0};int may=2000;
@@ -44,4 +59,5 @@ int main(){
     // Everything at once.
     World s=stirred(50);Watch ws=watch();s.load();for(int i=0;i<1200;i+=1){swing(s,i);ws.step(s);}int out=0;for(int i=6;i<s.bodies.len();i+=1){Rigid o=s.bodies[i];if(o.y()<0||f_abs(o.x())>si(1,1)||f_abs(o.z())>si(1,1)){if(o.y()<si(6,1)){out+=1;}}}
     t.that(ws.most<=may&&out==0,$"fifty things stirred by hand in a box for 5 s: furthest in at the end of any step {ws.most} millionths of a m; {out} got through the walls or the floor; moved apart {s.parted} times, put back {s.stopped}");
+    crowded(t);spun_up(t);
     println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

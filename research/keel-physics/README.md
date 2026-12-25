@@ -39,14 +39,15 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 | `lib/solve` | The blows that hold them apart |
 | `lib/world` | Slopes, hills, pins, who is near whom, bounces, sleep, the step, energy and checksum |
 | `lib/spread`, `programs/spread_checks` | Sails and clothes kept clear of what they hang near |
-| `programs/clear_checks` | That nothing goes through anything |
+| `lib/crew`, `programs/clear_checks` | A person of many pieces stopped as one; that nothing goes through anything |
+| `lib/folds`, `programs/fold_trials` | The accurate mode: a thin steel tube folding, worked out beforehand ([CRASH.md](CRASH.md)); `check_folds.sh` |
 | `lib/show` | Drawing. The engine does not use it |
 | `programs/` | Checks, timing, scenes, film and stills |
 | `VEHICLES.md` | The interface proposed for stage 4, for comment |
 
 ## Checked
 
-After `make native`: `research/keel-physics/check.sh`, about four minutes. 171 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
+After `make native`: `research/keel-physics/check.sh`, about four minutes. 173 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
 
 ### Stage 1
 
@@ -249,7 +250,7 @@ It is not a cloth solver: a dent takes no account of stretch, and the cloth's sp
 - **Touching.** Flat solids are compared by separating axes, and the nearest faces clipped to each other; round ones by nearest points. The four places of one face are solved together, then faces in turn, there and back, up to ten times or until nothing changes. Small scenes get more turns.
 - **Bounces** are taken one at a time in the order they happen within the step, each at its own moment. That is why a cradle works, and why a perfect ball keeps its energy.
 - **Friction** is Coulomb's: one coefficient, the same moving and still.
-- **Range.** `lib/number.cap` states it: speeds to 512 m/s, spin to 512 radians a second, bodies from 5 mm in radius, within 512 m of a slope's own point. The checks try the edges.
+- **Range.** `lib/number.cap` states it: speeds to 512 m/s, spin to 1,000 radians a second (anything faster is slowed to that, and nothing turns more than 3.8 radians in one step), bodies from 5 mm in radius, within 512 m of a slope's own point. The checks try the edges.
 
 ## Still crude
 

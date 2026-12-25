@@ -8,6 +8,7 @@
 |---|---|
 | `lib/crumple.cap` | `Crush`: a part that crushes and stays crushed, as a curve of force against depth. Curves from A and B, from one crash test, or from the strength of a metal. `Smash`: a row of masses, such as a train |
 | `lib/collide.cap` | `RailRam`, a train on its rails, against a `Crumpler`, a vehicle that is a body of the World with a `Crush` for each patch of its sides |
+| `lib/folds.cap`, `programs/fold_trials.cap` | sheet metal that folds, plate by plate, and its checks (`check_folds.sh`) |
 | `lib/hewn.cap` | a ship's planks from any timber in [`research/keel-materials`](../keel-materials/README.md) |
 | `programs/crash_trials.cap`, `programs/hewn_checks.cap` | what follows |
 
@@ -29,7 +30,7 @@ Written before the program first ran, though after rough sums by hand for the fi
 
 ## Results
 
-16 meet the aim and 6 miss it. One of the 14 is the test its curve was made from, so it is not a prediction.
+16 meet the aim and 6 miss it. One of the 16 is the test its curve was made from, so it is not a prediction.
 
 **A 130 ton locomotive into the side of a standing 1973 sedan** ([FRA-OR&D-76-03](https://rosap.ntl.bts.gov/view/dot/11113), 1975). The car's side is the average for full-size cars in the CRASH3 program, A 176.5 lb/in and B 47.1 lb/in2, as printed in [a 1993 paper](https://journal.nafe.org/ojs/index.php/nafe/article/download/519/489), whose table gives no units: they are taken from its program output.
 
@@ -80,14 +81,33 @@ No real grounding was found to compare these with. Nails still take the wood's w
 
 ## Fast and accurate
 
-| | Fast: built | Accurate: not built |
+| | Fast | Accurate |
 |---|---|---|
-| How | a curve for each part | a mesh of the structure, metal that bends, folds and tears |
-| Cost | about 40 millionths of a second a step on one core of this cloud machine: at 240 steps a second, about 1% of the core | [a published Yaris model](https://www.ccsa.gmu.edu/wp-content/uploads/2016/10/2010-toyota-yaris-detailed-validation-v2.pdf) of 1.5 million nodes took 5 h 58 min on 16 processors for 0.2 s |
-| Needs | one crash test, or a class average | the shape and thickness of every panel |
-| Gives | dents, speeds and forces to about a quarter | folds, tearing, pieces coming off |
+| How | a curve for each part | a mesh of thin plates that bend, stretch and fold (`lib/folds.cap`) |
+| Cost | about 40 millionths of a second a step on one core of this cloud machine: at 240 steps a second, about 1% of the core | a quarter of a tube 37 or 49 mm wide: from about 15 minutes to over an hour on one core |
+| Needs | one crash test, or a class average | the shape and thickness of every panel, and how its metal yields |
+| Gives | dents, speeds and forces to about a quarter | the folds themselves, one by one |
+| So far | trains, cars, tubes | one kind of tube. No tearing, no welds, no vehicle |
 
-**Recommended: both.** The fast one for anything live. The accurate one worked out beforehand, for a film or to make curves for the fast one, starting with one tube against the tests above before any vehicle. It would be far coarser than that Yaris; its cost is not known until the tube is done.
+The fast one is for anything live. The accurate one is worked out beforehand, for a film or to make curves for the fast one.
+
+### Square steel tubes, folding
+
+The same published tests as above, with the crush worked out from the metal and the mesh alone. Nothing was fitted to the tests.
+
+| Test | Accurate | Measured | Out by | Aim, 25% |
+|---|---|---|---|---|
+| 1 | 109.5 mm | 107.4 mm | 2% | meets |
+| 2 | 165.6 mm | 161.0 mm | 3% | meets |
+| 3 | 25.2 mm | 19.8 mm | 27% | **misses** |
+| 4 | 27.8 mm | 31.2 mm | -11% | meets |
+| 5 | 79.4 mm | 80.7 mm | -2% | meets |
+
+- **Only these five of the ten were tried.** The model is a quarter of a tube and its mirror images, so it can only fold alike on opposite sides. The other tubes did not fold that way, and what it would give for them says nothing.
+- 8 to 10 parts in 100 of the energy goes into a weak spring that holds the plates in shape, not into the metal. Real metal has no such spring.
+- The plates are 1/16 of a side across. Finer ones have not been run to the end, so how much of each figure is owed to the size of the plates is not known.
+- The tube is pressed in and out by a twentieth of its thickness near its top, or it would not know where to fold. That figure is chosen, not measured.
+- Folds that touch slide without friction. Nothing tears.
 
 ## Assumed
 

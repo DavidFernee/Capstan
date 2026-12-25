@@ -25,7 +25,7 @@ const int DRIFTING=671089;                        // 0.01 m/s: what counts as st
 export struct Pin { int a;int b;int a1;int a2;int a3;int b1;int b2;int b3;      // bodies; the place along the axes of each, m
     int rx;int ry;int rz;int ox;int oy;int oz;    // the same as arms along the world's axes
     int share_a;int share_b;int down_a;int down_b;int part_a;int part_b;         // what a blow of one gives each centre, m/s: share over 2^down, to 8 figures however unlike the masses; and plainly
-    int d1;int d2;int d3;int l21;int l31;int l32;int most;                       // how it yields, factored
+    int d1;int d2;int d3;int l21;int l31;int l32;int most;int easy;              // how it yields, factored; a blow no harder than this sets nothing turning too fast
     int p1;int p2;int p3;int g1;int g2;int g3;int e1;int e2;int e3;List<int> left;              // blows of the two halves; the blow being worked out
     int both(int a,int b){return f_mul(a,self.part_a)+f_mul(b,self.part_b);}
     // The share of a blow each centre gets. What rounding leaves over is kept and added to the next, so that however unlike the two
@@ -48,7 +48,7 @@ export struct World {
     void slope(int angle,int friction){self.slope_at(angle,friction,0,0,0);}
     void slope_at(int angle,int friction,int x,int y,int z){int q=f_to_q(angle);int s=q_to_f(q_sin(q));int c=q_to_f(q_cos(q));self.slabs.push(new Slab{nx:s,ny:c,nz:0,px:x*FINE_PER_F,py:y*FINE_PER_F,pz:z*FINE_PER_F,friction:friction});self.loaded=false;}
     void land(Land l){self.lands.push(l);self.loaded=false;}
-    void pin(int a,int b,int x,int y,int z){Pin p=new Pin{a:a,b:b,a1:0,a2:0,a3:0,b1:0,b2:0,b3:0,rx:0,ry:0,rz:0,ox:0,oy:0,oz:0,share_a:0,share_b:0,down_a:F_BITS,down_b:F_BITS,part_a:0,part_b:0,d1:0,d2:0,d3:0,l21:0,l31:0,l32:0,most:0,p1:0,p2:0,p3:0,g1:0,g2:0,g3:0,e1:0,e2:0,e3:0,left:new List<int>(6,0)};
+    void pin(int a,int b,int x,int y,int z){Pin p=new Pin{a:a,b:b,a1:0,a2:0,a3:0,b1:0,b2:0,b3:0,rx:0,ry:0,rz:0,ox:0,oy:0,oz:0,share_a:0,share_b:0,down_a:F_BITS,down_b:F_BITS,part_a:0,part_b:0,d1:0,d2:0,d3:0,l21:0,l31:0,l32:0,most:0,easy:0,p1:0,p2:0,p3:0,g1:0,g2:0,g3:0,e1:0,e2:0,e3:0,left:new List<int>(6,0)};
         Rigid c=self.bodies[a];self.own(c,x,y,z);p.a1=c.h1;p.a2=c.h2;p.a3=c.h3;c=self.bodies[b];self.own(c,x,y,z);p.b1=c.h1;p.b2=c.h2;p.b3=c.h3;self.pins.push(p);self.loaded=false;}
     // A place in the world as the body has it, along its own axes.
     void own(Rigid c,int x,int y,int z){x-=c.x();y-=c.y();z-=c.z();c.h1=f_mul(c.m11,x)+f_mul(c.m21,y)+f_mul(c.m31,z);c.h2=f_mul(c.m12,x)+f_mul(c.m22,y)+f_mul(c.m32,z);c.h3=f_mul(c.m13,x)+f_mul(c.m23,y)+f_mul(c.m33,z);}
@@ -78,13 +78,13 @@ export struct World {
         self.meet_all();if(self.rest){self.heaps();}
         self.acting=0;for(int k=0;k<self.met;k+=1){Meeting m=self.pool[self.now_[k]];Rigid a=self.bodies[m.a];Rigid b=self.bodies[m.b];if(m.count==0||(a.asleep&&(b.held||b.asleep))){continue;}self.act[self.acting]=self.now_[k];self.acting+=1;ready_(m,a,b);}
         self.bounces();for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];b.stirred=0;if(!b.asleep){b.half_kick(self.gx,self.gy,self.gz,self.hz);}}self.count_=1;
-        for(int i=0;i<np;i+=1){Pin p=self.pins[i];self.ready(p);self.strike(p,p.p1,p.p2,p.p3);}
+        for(int i=0;i<np;i+=1){Pin p=self.pins[i];self.ready(p);int s=self.bearable(p,p.p1,p.p2,p.p3);if(s<F_ONE){p.p1=f_mul(p.p1,s);p.p2=f_mul(p.p2,s);p.p3=f_mul(p.p3,s);}self.strike(p,p.p1,p.p2,p.p3);}
         for(int k=0;k<self.acting;k+=1){Meeting m=self.pool[self.act[k]];Rigid a=self.bodies[m.a];Rigid b=self.bodies[m.b];warm(m,a,b,false);if(np>0){settle(m,a,b,false);}}
         self.press_all(false,np);
         for(int g=0;g<5;g+=1){bool any=false;for(int k=0;k<self.acting;k+=1){Meeting m=self.pool[self.act[k]];if(push_out(m,self.bodies[m.a],self.bodies[m.b],self.hz)){any=true;}}if(!any){break;}}
         if(np==0){for(int k=0;k<self.acting;k+=1){Meeting m=self.pool[self.act[k]];settle(m,self.bodies[m.a],self.bodies[m.b],false);}}
         for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];if(b.held||b.asleep){continue;}b.look_ahead(self.hz);if(b.bvx!=0||b.bvy!=0||b.bvz!=0){self.eased-=q_mul(f_to_q(b.mass),q_mul(f_to_q(self.gx),f_to_q(b.bvx))+q_mul(f_to_q(self.gy),f_to_q(b.bvy))+q_mul(f_to_q(self.gz),f_to_q(b.bvz)))/self.hz;}b.shoved(self.hz);b.arrive();b.half_kick(self.gx,self.gy,self.gz,self.hz);b.ax=0;b.ay=0;b.az=0;b.bx=0;b.by=0;b.bz=0;}
-        for(int i=0;i<np;i+=1){Pin p=self.pins[i];self.ready(p);self.strike(p,p.g1,p.g2,p.g3);}
+        for(int i=0;i<np;i+=1){Pin p=self.pins[i];self.ready(p);int s=self.bearable(p,p.g1,p.g2,p.g3);if(s<F_ONE){p.g1=f_mul(p.g1,s);p.g2=f_mul(p.g2,s);p.g3=f_mul(p.g3,s);}self.strike(p,p.g1,p.g2,p.g3);}
         for(int k=0;k<self.acting;k+=1){Meeting m=self.pool[self.act[k]];Rigid a=self.bodies[m.a];Rigid b=self.bodies[m.b];warm(m,a,b,true);if(np>0){settle(m,a,b,true);}}
         self.press_all(true,np);if(np==0){for(int k=0;k<self.acting;k+=1){Meeting m=self.pool[self.act[k]];settle(m,self.bodies[m.a],self.bodies[m.b],true);}}
         // The rate of turn was kept up to date blow by blow; take it afresh so that rounding does not gather.
@@ -100,7 +100,7 @@ export struct World {
         a.yield_(p.rx,p.ry,p.rz,F_ONE,0,0);b.yield_(p.ox,p.oy,p.oz,F_ONE,0,0);int k11=p.both(a.h1,b.h1);int k21=p.both(a.h2,b.h2);int k31=p.both(a.h3,b.h3);
         a.yield_(p.rx,p.ry,p.rz,0,F_ONE,0);b.yield_(p.ox,p.oy,p.oz,0,F_ONE,0);int k22=p.both(a.h2,b.h2);int k32=p.both(a.h3,b.h3);
         a.yield_(p.rx,p.ry,p.rz,0,0,F_ONE);b.yield_(p.ox,p.oy,p.oz,0,0,F_ONE);int k33=p.both(a.h3,b.h3);
-        int m=f_most(k11,f_most(k22,f_most(k33,1)));p.most=m;k11=part_of(k11,m);k21=part_of(k21,m);k31=part_of(k31,m);k22=part_of(k22,m);k32=part_of(k32,m);k33=part_of(k33,m);
+        int m=f_most(k11,f_most(k22,f_most(k33,1)));p.most=m;p.easy=EASY_;if(!a.held){p.easy=f_least(p.easy,a.easily(p.rx,p.ry,p.rz));}if(!b.held){p.easy=f_least(p.easy,b.easily(p.ox,p.oy,p.oz));}k11=part_of(k11,m);k21=part_of(k21,m);k31=part_of(k31,m);k22=part_of(k22,m);k32=part_of(k32,m);k33=part_of(k33,m);
         p.d1=f_most(k11,64);p.l21=f_div(k21,p.d1);p.l31=f_div(k31,p.d1);p.d2=f_most(k22-f_mul(p.l21,k21),64);int r=k32-f_mul(p.l21,k31);p.l32=f_div(r,p.d2);p.d3=f_most(k33-f_mul(p.l31,k31)-f_mul(p.l32,r),64);
     }
     // e1 e2 e3: the blow that changes the speed of a's side against b's by x y z.
@@ -112,17 +112,20 @@ export struct World {
         if(!large){x=part_of(x,p.most);y=part_of(y,p.most);z=part_of(z,p.most);}p.e1=x;p.e2=y;p.e3=z;}
     // What may be added to a blow without passing the hardest there is.
     int within_(int so_far,int more){return f_least(f_most(so_far+more,-HARDEST),HARDEST)-so_far;}
+    int bearable(Pin p,int x,int y,int z){if(f_abs(x)+f_abs(y)+f_abs(z)<=p.easy){return F_ONE;}
+        return f_least(self.bodies[p.a].bears(p.rx,p.ry,p.rz,f_mul(x>>5,p.part_a)<<5,f_mul(y>>5,p.part_a)<<5,f_mul(z>>5,p.part_a)<<5),self.bodies[p.b].bears(p.ox,p.oy,p.oz,f_mul(x>>5,p.part_b)<<5,f_mul(y>>5,p.part_b)<<5,f_mul(z>>5,p.part_b)<<5));}
+    void ease_(Pin p){int s=self.bearable(p,p.e1,p.e2,p.e3);if(s<F_ONE){p.e1=f_mul(p.e1,s);p.e2=f_mul(p.e2,s);p.e3=f_mul(p.e3,s);}}
     void strike(Pin p,int x,int y,int z){self.bodies[p.a].blow(p.rx,p.ry,p.rz,p.to_a(x,0),p.to_a(y,1),p.to_a(z,2));self.bodies[p.b].blow(p.ox,p.oy,p.oz,p.to_b(x,0),p.to_b(y,1),p.to_b(z,2));}
     // First half: look at where the two sides will be when the step ends, and close what would be open.
     void close_(Pin p){
         Rigid a=self.bodies[p.a];Rigid b=self.bodies[p.b];a.look_ahead(self.hz);b.look_ahead(self.hz);a.arm_then(p.a1,p.a2,p.a3);b.arm_then(p.b1,p.b2,p.b3);
         int x=((a.ex-b.ex+32)>>6)+a.h1-b.h1;int y=((a.ey-b.ey+32)>>6)+a.h2-b.h2;int z=((a.ez-b.ez+32)>>6)+a.h3-b.h3;
-        self.answer(p,-x*self.hz,-y*self.hz,-z*self.hz);p.e1=self.within_(p.p1,p.e1);p.e2=self.within_(p.p2,p.e2);p.e3=self.within_(p.p3,p.e3);p.p1+=p.e1;p.p2+=p.e2;p.p3+=p.e3;self.strike(p,p.e1,p.e2,p.e3);
+        self.answer(p,-x*self.hz,-y*self.hz,-z*self.hz);p.e1=self.within_(p.p1,p.e1);p.e2=self.within_(p.p2,p.e2);p.e3=self.within_(p.p3,p.e3);self.ease_(p);p.p1+=p.e1;p.p2+=p.e2;p.p3+=p.e3;self.strike(p,p.e1,p.e2,p.e3);
     }
     // Second half: the two sides move together.
     void still(Pin p){
         Rigid a=self.bodies[p.a];Rigid b=self.bodies[p.b];a.speed_at(p.rx,p.ry,p.rz);b.speed_at(p.ox,p.oy,p.oz);
-        self.answer(p,b.h1-a.h1,b.h2-a.h2,b.h3-a.h3);p.e1=self.within_(p.g1,p.e1);p.e2=self.within_(p.g2,p.e2);p.e3=self.within_(p.g3,p.e3);p.g1+=p.e1;p.g2+=p.e2;p.g3+=p.e3;self.strike(p,p.e1,p.e2,p.e3);
+        self.answer(p,b.h1-a.h1,b.h2-a.h2,b.h3-a.h3);p.e1=self.within_(p.g1,p.e1);p.e2=self.within_(p.g2,p.e2);p.e3=self.within_(p.g3,p.e3);self.ease_(p);p.g1+=p.e1;p.g2+=p.e2;p.g3+=p.e3;self.strike(p,p.e1,p.e2,p.e3);
     }
 
     // ---- who is near whom
@@ -258,7 +261,7 @@ export struct World {
         Rigid a=self.bodies[i];Rigid b=self.bodies[j];Touch t=self.probe.t[self.deep];int go=f_least(in_-may/2,f_most(self.wall_(i,j)/2,may))*FINE_PER_F;int wa=0;int wb=0;
         // What is loose gives way to what is carried, unless for half the rounds it could not. What stands still for good never does.
         if(j==0||b.held){if(!a.held){wa=F_ONE;}}else if(a.held){wb=F_ONE;}else{wa=q_to_f(q_div(b.mass,a.mass+b.mass));wb=F_ONE-wa;}
-        bool ca=a.held&&self.moves[i];bool cb=j>0&&b.held&&self.moves[j];if(round>=ROUNDS/2||(a.held&&(j==0||b.held))){if(ca&&cb){wa=F_HALF;wb=F_HALF;}else if(ca){wa=F_ONE;wb=0;}else if(cb){wb=F_ONE;wa=0;}}
+        bool ca=a.held&&self.moves[i];bool cb=j>0&&b.held&&self.moves[j];if(round>=PARTINGS/2||(a.held&&(j==0||b.held))){if(ca&&cb){wa=F_HALF;wb=F_HALF;}else if(ca){wa=F_ONE;wb=0;}else if(cb){wb=F_ONE;wa=0;}}
         if(wa>0){int d=f_mul(go,wa);a.px+=f_mul(d,t.nx);a.py+=f_mul(d,t.ny);a.pz+=f_mul(d,t.nz);self.stir_[i]=true;self.wake(i);}
         if(wb>0){int d=f_mul(go,wb);b.px-=f_mul(d,t.nx);b.py-=f_mul(d,t.ny);b.pz-=f_mul(d,t.nz);self.stir_[j]=true;self.wake(j);}
         self.parted+=1;return true;}
@@ -268,7 +271,7 @@ export struct World {
         for(int k=0;k<self.met;k+=1){Meeting m=self.pool[self.now_[k]];if((self.bodies[m.a].asleep&&!self.stir_[m.a]&&(m.b==0||self.bodies[m.b].asleep))||self.stir_[m.a]||self.stir_[m.b]){continue;}if(self.either(m.a,m.b,m.land,round)){bad+=1;}}
         for(int i=1;i<nb;i+=1){if(!self.stir_[i]){continue;}for(int g=0;g<ground;g+=1){if(self.either(i,0,g,round)){bad+=1;}}for(int j=1;j<nb;j+=1){if(j==i||(self.stir_[j]&&j<i)){continue;}if(self.either(i,j,-1,round)){bad+=1;}}}
         return bad;}
-    bool either(int i,int j,int land,int round){if(round<ROUNDS){return self.part(i,j,land,round);}
+    bool either(int i,int j,int land,int round){if(round<PARTINGS){return self.part(i,j,land,round);}
         // No room: back to where they were.
         if(!self.minds(i,j)||self.inside(i,j,land)<=self.may_sink(i,j)){return false;}bool one=self.put_back(i);bool two=false;if(j>0){two=self.put_back(j);}if(one||two){return true;}self.tangled+=1;return false;}
     bool put_back(int i){Rigid b=self.bodies[i];if(self.back[i]||(b.held&&!self.moves[i])){return false;}self.back[i]=true;self.stir_[i]=true;List<int> p=self.pose;int o=i*7;b.px=p[o];b.py=p[o+1];b.pz=p[o+2];b.tw=p[o+3];b.tx=p[o+4];b.ty=p[o+5];b.tz=p[o+6];b.halt();b.adopt();self.wake(i);self.stopped+=1;return true;}
@@ -295,7 +298,7 @@ export struct World {
         for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];if(b.asleep&&!self.stir_[i]){continue;}int gone=self.gone_from(i);if(gone>b.near+F_ONE/10000&&!b.held){self.stir_[i]=true;}self.back[i]=false;b.quick=gone>self.thin[i];}
         for(int i=1;i<nb;i+=1){for(int k=0;k<3;k+=1){self.way[i*3+k]=self.pose[i*7+k];}}
         for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];b.near=0;if(b.quick){b.quick=false;self.sweep(i);}}
-        int round=0;while(round<ROUNDS+nb+1&&self.all_pairs(round)>0){round+=1;}
+        int round=0;while(round<PARTINGS+nb+1&&self.all_pairs(round)>0){round+=1;}
         for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];if(!b.asleep||self.stir_[i]){self.mark(i);self.stir_[i]=false;self.back[i]=false;}}}
     // For checks: the furthest that any two bodies are into each other, or into the ground, that are looked at at all; every pair, whether they were near or not. m
     int furthest_in(){int most=0;int nb=self.bodies.len();self.f.tick=-2;for(int i=1;i<nb;i+=1){Rigid b=self.bodies[i];b.near=0;b.fresh=-1;}for(int i=1;i<nb;i+=1){for(int j=i+1;j<nb;j+=1){if(self.minds(i,j)){most=f_most(most,self.inside(i,j,-1));}}for(int g=0;g<self.slabs.len()+self.lands.len();g+=1){if(self.minds(i,0)){most=f_most(most,self.inside(i,0,g));}}}for(int i=1;i<nb;i+=1){self.bodies[i].fresh=-1;}return most;}
@@ -311,7 +314,8 @@ const int SKIN_=134218;                            // 0.002 m: bodies this near 
 const int NOWHERE=1<<40;const int CATCH_UP=134217728;     // 2 m/s
 // A share of a distance in 1/2^32 m; a may be hundreds of metres.
 int part_of_way(int a,int part_){return (a/256*(part_>>4))>>14;}
-const int ROUNDS=24;                              // times things are moved apart before they are put back
+const int EASY_=1024*F_ONE;
+const int PARTINGS=24;                              // times things are moved apart before they are put back
 // From the middle to the nearest side.
 int thinnest(Rigid b){if(b.kind<3){return b.radius;}int m=b.reach;for(int i=0;i<b.solid.nf;i+=1){m=f_least(m,f_abs(b.solid.fd[i]));}return m;}
 int f_down(int a,int b){int q=a/b;if(a<0&&q*b!=a){q-=1;}return q;}

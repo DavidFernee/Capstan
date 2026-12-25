@@ -6,7 +6,7 @@ set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-physics; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
-make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"; make_ clear_checks $TESTS "$N/programs/clear_checks.cap"; make_ spread_checks $TESTS "$N/lib/spread.cap" "$N/programs/spread_checks.cap"; make_ timber_checks $TESTS $SHIP "$N/programs/timber_checks.cap"; make_ sprung_checks $TESTS $SHIP "$N/programs/sprung_checks.cap"
+make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"; make_ clear_checks $TESTS "$N/lib/crew.cap" "$N/programs/clear_checks.cap"; make_ spread_checks $TESTS "$N/lib/spread.cap" "$N/programs/spread_checks.cap"; make_ timber_checks $TESTS $SHIP "$N/programs/timber_checks.cap"; make_ sprung_checks $TESTS $SHIP "$N/programs/sprung_checks.cap"
 bad=0
 "$N/build/checks" || bad=1
 "$N/build/contact_checks" || bad=1
