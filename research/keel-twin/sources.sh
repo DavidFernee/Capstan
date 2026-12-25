@@ -21,6 +21,7 @@ VEHICLES="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plat
 O=research/keel-cloth/lib
 UNIFORMS="$O/fabric.cap $O/weather.cap $O/shape.cap $O/cloth.cap $O/wearer.cap $O/outfit.cap $O/photo.cap $O/uniform.cap $O/uniform_1917.cap $O/complexion.cap $O/draw.cap"
 CREWS="$AIRCRAFT $N/lib/land/dust.cap $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/plates.cap $N/army/vehicles.cap $N/lib/land/boarding.cap $N/lib/land/touching.cap $N/lib/land/able.cap $N/army/boarding.cap $N/airforce/boarding.cap"
+ATTIRED="$CREWS $N/lib/land/somebody.cap $N/lib/land/attired.cap"          # whole dressed people, read from the fashion library's tables: none of its files is needed
 DRESSED="$CREWS $UNIFORMS $N/lib/land/somebody.cap $N/lib/land/dressed.cap $N/army/dress.cap"
 # The compiler takes 250,000 parts to a program, so what somebody getting in never needs is left out: the ships, the F-35A and take-offs, photographs of cloth, and the measuring of joints. The uniforms of 1914 to 1918 are swapped for an empty list.
 for f in navy/ships lib/yard/aboard people/made_from lib/land/able airforce/lightning airforce/built lib/air/takeoff lib/photo lib/render/indoors lib/render/estate; do DRESSED=$(printf '%s' "$DRESSED" | sed "s| [^ ]*/$f\.cap||g"); done

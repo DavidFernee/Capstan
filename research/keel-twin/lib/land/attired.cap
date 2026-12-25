@@ -1,0 +1,22 @@
+// Keel library: land/attired. Somebody whole and dressed, skin, uniform, hat and boots, made once by the fashion library on the bodies of Keel's athletes and
+// read from the table it writes. One table is one person in one pose.
+//   if(let t=dir_read(dir,"attired.csv",SOMEBODY_MOST)){if(let p=attired(t)){Scene s=p.placed(at,turned);}}
+// How many corners, how many triangles and a spare number; nine numbers a corner: place (1/32 mm, x to their left, y up, z the way they face), normal (1/16384),
+// colour, material (1 skin, 2 eye or tooth, 3 hair, 4 cloth, 5 leather, 6 metal, 7 hard and painted) and piece; then the triangles.
+// Nothing in the file is believed: a number out of range is pulled into it, and a table that does not add up is nobody.
+const int FAR_OUT=131072;                                                          // 4 m, in 1/32 mm
+export struct Attired { List<int> at_;List<int> nor;List<int> col;List<int> tri;int lowest;
+    // Set down with its nought at a place in the world, and turned as a boarding turns people, who face towards minus x.
+    Scene placed(P3 at,int turned){Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(1<<28,1<<28,1<<28),hi:p3(-(1<<28),-(1<<28),-(1<<28))};int c=m_cos(turned&4095);int e=m_sin(turned&4095);
+        for(int i=0;i<self.col.len();i+=1){int x=-self.at_[i*3+2];int z=self.at_[i*3];P3 w=p3(at.x+whole_mm((x*c-z*e)/16384),at.y+whole_mm(self.at_[i*3+1]),at.z+whole_mm((x*e+z*c)/16384));int u=-self.nor[i*3+2];int v=self.nor[i*3];
+            s.pos.push(w.x);s.pos.push(w.y);s.pos.push(w.z);s.lo=p3(m_min(s.lo.x,w.x),m_min(s.lo.y,w.y),m_min(s.lo.z,w.z));s.hi=p3(m_max(s.hi.x,w.x),m_max(s.hi.y,w.y),m_max(s.hi.z,w.z));
+            s.nor.push((u*c-v*e)/16384);s.nor.push(self.nor[i*3+1]);s.nor.push((u*e+v*c)/16384);s.col.push(self.col[i]);s.tex.push(0);}
+        // A triangle whose corners fell on one line in whole millimetres is nothing.
+        for(int i=0;i<self.tri.len();i+=3){P3 a=at_corner(s,self.tri[i]);P3 n=p_cross(p_sub(at_corner(s,self.tri[i+1]),a),p_sub(at_corner(s,self.tri[i+2]),a));if(n.x==0&&n.y==0&&n.z==0){continue;}for(int k=0;k<3;k+=1){s.tri.push(self.tri[i+k]);}}
+        return s;}
+}
+export Attired? attired(Tainted t){
+    Figures f=new Figures{t:t,i:0,ended:false};int n=f.next(CORNERS_READ);int m=f.next(CORNERS_READ*2);int _hair=f.next(CORNERS_READ);if(n<3||m<1){return none;}Attired s=new Attired{at_:new List<int>(),nor:new List<int>(),col:new List<int>(),tri:new List<int>(),lowest:FAR_OUT};
+    for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){int v=f.next(FAR_OUT);s.at_.push(v);if(k==1){s.lowest=m_min(s.lowest,v);}}for(int k=0;k<3;k+=1){s.nor.push(f.next(16384));}
+        int rgb=m_clamp(f.next(0xFFFFFF),0,0xFFFFFF);int what=f.next(7);int _piece=f.next(64);int mat=CLOTH;if(what==1){mat=SKIN;}if(what==2||what>4){mat=PAINT;}if(what==3){mat=HAIR;}s.col.push((mat<<24)|((rgb&255)<<16)|(rgb&0xFF00)|(rgb>>16));}
+    for(int i=0;i<m*3;i+=1){int a=f.next(1<<30);if(a<0||a>=n){return none;}s.tri.push(a);}if(f.ended){return none;}return s;}
