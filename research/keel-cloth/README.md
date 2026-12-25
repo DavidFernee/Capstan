@@ -132,13 +132,17 @@ Outfit f=on_a_form(person_from(12));          // a dress form with her measureme
 
 **The bodies under all this were put right as well,** in `lib/people/anatomy` of #1219: the upper back was a ledge five centimetres deep and is now an even slope from the nape over the shoulder blades, the chest slopes down from the collarbone, and the hip runs into the thigh. `tests/test_anatomy.py` still passes on three hundred bodies.
 
-## For swimming
+## To go with a bra
 
-> **Unfinished.** The cut of the lower half was changed after the checks, the pictures and the figures below were last made. The two checks of how it passes between the legs are written for the earlier cut.
+`lib/lower.cap` has seven kinds of brief, from low on the hip to one over a bump and a soft high one for after a birth or an operation. `o.wear(to_match(NURSING,jersey()))` picks the kind that goes with a bra; `briefs(HIGH_BRIEF,f)` chooses one. They are cut like the lower half of the swimwear, and are shown on shop forms. On people they go over the layer that is under everything, which stays.
+
+![Bras with the briefs that go with them](images/bra-sets.jpg)
+
+## For swimming
 
 ![Twelve swimsuits](images/swimwear.jpg)
 
-`lib/swim.cap` has twelve, from a triangle tied at the hips to a racing suit, with one pocketed for a form and one to go over a bump: `o.wear(swimsuit(ONE_PIECE,ribbed_swim()))`. The front runs down and right under in one piece, lined and flat, and the only seam across is behind the lowest place. They are shown on shop forms (`on_a_long_form`). On people they go on over the layer that is under everything, which stays: that is Keel's rule, not a style.
+`lib/swim.cap` has twelve, from a triangle tied at the hips to a racing suit, with one pocketed for a form and one to go over a bump: `o.wear(swimsuit(ONE_PIECE,ribbed_swim()))`. The front runs down and right under in one piece, lined and flat, 67 mm wide or more between the legs. The leg is one curve from the hip, down the fold of the groin and up over the seat. The only seam across is underneath, towards the back. They are shown on shop forms (`on_a_long_form`). On people they go on over the layer that is under everything, which stays: that is Keel's rule, not a style.
 
 **The cloths** (`lib/fabric`): swim knit, ribbed, crinkle, honeycomb, marl and fluted, and five prints drawn here (`printed(f,OF_LEAVES,...)`). Elastane cloth has a soft shine that runs across the stitches, pales a little where it is stretched, and shows long shallow lines the way it is pulled.
 
@@ -253,8 +257,8 @@ After `make native`: `research/keel-cloth/check.sh`.
 | 1,493 legs thrown at a horse and saddle | 1,492 pushed out, 1 reported as stuck; none left inside unreported |
 | Shirts, jumpers, tunics, tees and dresses on eight women, dry, and soaked in a gale | The front never goes in between the breasts: it stands out by 3 mm or more on the average. A loose coat has folds of up to 6 mm |
 | Fourteen bras on fourteen women | No cloth inside anybody; straps and a size on each |
-| Twelve swimsuits on twelve women, slight to very full | No cloth inside anybody by more than about a millimetre; each passes between the legs without a break; the layer beneath is whole |
-| A suit out of the sea | Holds 97 ml; 20 after eight minutes of sun and breeze, 1 after half an hour more |
+| Twelve swimsuits and seven briefs on nineteen women, slight to very full | None of 310,757 places inside anybody by more than about a millimetre; front meets back in one seam underneath, without a break; at least 67 mm wide between the legs; the layer beneath is whole |
+| A suit out of the sea | Holds 101 ml; 22 after eight minutes of sun and breeze, 1 after half an hour more |
 | Running at 10 km/h: how much less moves than with nothing | Everyday 34 to 50 percent; for the gym 62; for running 70 and 71. Stretchier or narrower straps, softer cloth and a shallower band each hold less |
 | 1,932 women and bras: every size in the grid, heights, ages, shapes, uneven, after surgery, with child | Bands 8 to 42 and cups AA to M; none out of order. 64 flagged: nearly all a cup beyond K on the smallest band, or a place under a millimetre inside at bands 40 and 42 |
 
@@ -278,7 +282,8 @@ After `make native`: `research/keel-cloth/check.sh`.
 - **Freezing stiffens a cloth but does not keep its shape.**
 - **Lapelled coats** open only below the lapels, and the shirt front they show is painted on.
 - **Only cloth gets dirty.** Faces, hands, hats, boots and leggings stay clean.
-- **Swimwear:** water, stretch, thickness and weight of the swim cloths are usual ones, not measured; fading is judged by eye; crinkle does not flatten when wet; a print breaks at the join down the back.
+- **Briefs and the lower half of swimwear:** on some women a faint line shows across the front at hip level, and the short has small puckers at the leg. They are cut standing: how they ride up in a stride is not worked out.
+- **Swimwear:** water, stretch, thickness and weight of the swim cloths are usual ones, not measured; fading is judged by eye; crinkle does not flatten when wet; a print breaks at the join down the back of an upper part.
 - **Bras:** how much a cloth shares in holding is one number set by hand, so that the kinds fall in the range that published measurements give; nobody has worn these. Movement is up and down only. A sports bra does not press the figure flatter, as a real one does. The cup on the label is worked out from what the bust itself adds, because #1219's ribs widen more towards the shoulders than a size chart expects.
 - **Mounting:** hands close on what they hold by the clock, not by touch, and the horse does not feel the weight. The drill has the right hand on the rear arch before he springs; here it gets there on the way up, because with the iron so high his arm is not long enough.
 - **Not photorealistic.** Hands are stiff, hair looks cut in locks from close to, and seams, darts and zips are drawn on, not sewn.
