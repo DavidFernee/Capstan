@@ -8,7 +8,7 @@
 export const int FLESH=62;                        // skin, coloured corner by corner
 export const int KITTED=63;                         // a playing top, shorts or socks: colour by the kit
 export const int SEATING=64;                      // a moulded seat, its colour picked by which seat it is
-export const int CROWDED=65;                      // somebody a long way off: the colour is which part of them it is
+export const int CROWDED=65;                      // somebody in the crowd: the colour is what part of them it is, 0 top, 1 trousers, 2 skin, 3 hair, 4 hat, coloured by the seat; 5 its own colour, which is above it by 32 bits
 export const int BLADE=66;                        // a blade of grass: whatever the field is painted there
 export const int HIDE=67;                         // a leather ball: four panels, u round it, v along it
 export const int GLOWING=68;                      // gives light of its own
@@ -30,7 +30,7 @@ List<int> glyphs_(){List<int> t=new List<int>();
     t.push(0x7E1111117E);t.push(0x7F49494936);t.push(0x3E41414122);t.push(0x7F4141221C);t.push(0x7F49494941);t.push(0x7F09090901);t.push(0x3E4149497A);t.push(0x7F0808087F);t.push(0x00417F4100);t.push(0x2040413F01);t.push(0x7F08142241);t.push(0x7F40404040);t.push(0x7F020C027F);
     t.push(0x7F0408107F);t.push(0x3E4141413E);t.push(0x7F09090906);t.push(0x3E4151215E);t.push(0x7F09192946);t.push(0x4649494931);t.push(0x01017F0101);t.push(0x3F4040403F);t.push(0x1F2040201F);t.push(0x3F4038403F);t.push(0x6314081463);t.push(0x0708700807);t.push(0x6151494543);return t;}
 bool dot_on(int g,int col,int row){if(col<0||col>4||row<0||row>6){return false;}return ((g>>((4-col)*8+row))&1)==1;}
-export struct Wardrobe { List<int> film_;int film_w;int film_h;List<Kit> kits;List<int> glyph_;List<int> seats;List<int> tops;int power;bool own;int r;int g;int b;int rough;int shine;
+export struct Wardrobe { List<int> film_;int film_w;int film_h;List<Kit> kits;List<int> glyph_;List<int> seats;List<int> tops;List<int> hats_;int power;bool own;int r;int g;int b;int rough;int shine;
     // What the screens show: a picture, its pixels in rows, each 0xRRGGBB.
     void show_film(List<int> px,int w,int h){self.film_=px;self.film_w=w;self.film_h=h;}
     int add(Kit k){self.kits.push(k);return self.kits.len()-1;}
@@ -51,7 +51,7 @@ export struct Wardrobe { List<int> film_;int film_w;int film_h;List<Kit> kits;Li
         int low=ca&255;int mid=(ca>>8)&255;int top=(ca>>16)&255;
         if(mat==KITTED){Kit k=self.kits[m_min(low,self.kits.len()-1)];if(top==BODY_PART){self.top_(k,mid,u,v);}else if(top==LEG_PART){self.rgb_(k.shorts);}else{self.rgb_(k.socks);if((v/8)%44<9){self.tone(860);}}if(foot<4){int d=(u/26+v/7)%2;self.tone(955+d*70);}self.rough=880;self.shine=360;return;}
         if(mat==SEATING){self.rgb_(self.seats[dice(seed,5)*self.seats.len()/1024]);self.tone(850+dice(seed,9)*260/1023);self.rough=520;return;}
-        if(mat==CROWDED){int skin_=dice(seed,3);if(low==0){self.rgb_(self.tops[dice(seed,7)*self.tops.len()/1024]);}else if(low==1){int c=0x23283A;if(dice(seed,8)>600){c=0x4A4F58;}if(dice(seed,8)>850){c=0x8C8069;}self.rgb_(c);}else if(low==2){int c=0xC99879;if(skin_<250){c=0x8F6042;}if(skin_>700){c=0xDDB094;}self.rgb_(c);}else{int c=0x2A1B12;if(skin_>500){c=0x6E4A2A;}if(skin_>800){c=0xA58A5A;}if(dice(seed,4)>820){c=0x9A9A98;}self.rgb_(c);}self.tone(800+dice(seed,11)*350/1023);return;}
+        if(mat==CROWDED){if(low==5){self.rgb_((ca>>32)&0xFFFFFF);self.shine=330;return;}if(low==4){self.rgb_(self.hats_[dice(seed,12)*self.hats_.len()/1024]);return;}int skin_=dice(seed,3);if(low==0){self.rgb_(self.tops[dice(seed,7)*self.tops.len()/1024]);}else if(low==1){int c=0x23283A;if(dice(seed,8)>600){c=0x4A4F58;}if(dice(seed,8)>850){c=0x8C8069;}self.rgb_(c);}else if(low==2){int c=0xC99879;if(skin_<250){c=0x8F6042;}if(skin_>700){c=0xDDB094;}self.rgb_(c);}else{int c=0x2A1B12;if(skin_>500){c=0x6E4A2A;}if(skin_>800){c=0xA58A5A;}if(dice(seed,4)>820){c=0x9A9A98;}self.rgb_(c);}self.tone(800+dice(seed,11)*350/1023);return;}
         if(mat==SHOWING){self.own=true;self.r=4;self.g=5;self.b=7;if(self.film_.len()==0){return;}int c=self.film_[m_clamp(v*self.film_h/65536,0,self.film_h-1)*self.film_w+m_clamp(u*self.film_w/65536,0,self.film_w-1)];self.rgb_(c);self.tone(480);return;}
         self.r=low*low*63/1000;self.g=mid*mid*63/1000;self.b=top*top*63/1000;
         if(mat==HIDE){int s=(u%16384);int seam=m_min(s,16384-s);if(seam<330){self.tone(450);}self.rough=440;self.shine=620;return;}
@@ -59,4 +59,5 @@ export struct Wardrobe { List<int> film_;int film_w;int film_h;List<Kit> kits;Li
 }
 export Wardrobe kit_bag(){List<int> s=new List<int>();s.push(0x23405F);s.push(0x2C5580);s.push(0x3F5468);s.push(0x1E3850);s.push(0x5D7486);List<int> t=new List<int>();// what people wear to a match: dark and plain for the most part
     t.push(0x16181C);t.push(0x1C2028);t.push(0x23262C);t.push(0x1B2338);t.push(0x212C48);t.push(0x2E3238);t.push(0x3A4048);t.push(0x4A5058);t.push(0x5C6268);t.push(0x7E858C);t.push(0xA3A8AC);t.push(0xC4C6C4);t.push(0xE2E2DE);t.push(0xEDEDEA);t.push(0xD8D2C4);t.push(0x8C7F6A);t.push(0x5E5240);t.push(0x3C5A78);t.push(0x55789A);t.push(0x8FA9BE);t.push(0x1D3C8F);t.push(0x7A1F24);t.push(0xA8322E);t.push(0xC99A28);t.push(0x3E5A44);t.push(0x6C7F58);t.push(0x4B2A5B);t.push(0xB06A7C);t.push(0xD9B8B0);t.push(0x2F6E74);
-    return new Wardrobe{film_:new List<int>(),film_w:0,film_h:0,kits:new List<Kit>(),glyph_:glyphs_(),seats:s,tops:t,power:2600,own:false,r:0,g:0,b:0,rough:0,shine:0};}
+    List<int> h=new List<int>();h.push(0x1B2230);h.push(0x20242A);h.push(0xE4E2DA);h.push(0xB9AE92);h.push(0x3A4656);h.push(0x7A1F1A);h.push(0x4C5A44);h.push(0x8C7A56);
+    return new Wardrobe{film_:new List<int>(),film_w:0,film_h:0,kits:new List<Kit>(),glyph_:glyphs_(),seats:s,tops:t,hats_:h,power:2600,own:false,r:0,g:0,b:0,rough:0,shine:0};}

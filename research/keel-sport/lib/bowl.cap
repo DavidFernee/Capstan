@@ -60,16 +60,21 @@ export struct Bowl { int rx;int rz;List<Tier> tiers;List<P3> edge;List<P3> outwa
             quad(s,0,CONCRETE,dark,self.at_(k,e,y),self.at_(k,in_,y),self.at_(k,in_,high),self.at_(k,e,high),0,0,9,9);}}
     // How far round the fence, mm, at an offset; and every seat, in bays with a stair between. Stood in the estate as kinds: the seat itself, or
     // somebody in it. full: how many of each thousand are taken, tier by tier. Gives how many seats there are.
-    int seat(Estate e,int empty,List<int> taken,List<int> full){int n=0;for(int q=0;q<self.tiers.len();q+=1){Tier t=self.tiers[q];int tenants=0;if(q<full.len()){tenants=full[q];}for(int r=0;r<t.rows;r+=1){n+=self.row_(e,t,q,r,empty,taken,tenants);}}return n;}
-    int row_(Estate e,Tier t,int q,int r,int empty,List<int> taken,int tenants){
+    int seat(Estate e,int empty,Audience who,List<int> full){int n=0;for(int q=0;q<self.tiers.len();q+=1){Tier t=self.tiers[q];int tenants=0;if(q<full.len()){tenants=full[q];}for(int r=0;r<t.rows;r+=1){n+=self.row_(e,t,q,r,empty,who,tenants);}}return n;}
+    // People come in parties, sit together, and leave their empty seats between one party and the next: party and gap count down along the row. tenants: how many in a thousand seats are taken.
+    int row_(Estate e,Tier t,int q,int r,int empty,Audience who,int tenants){
         int o=t.back+r*t.run+t.run*62/100;int y=t.level[r];int n=0;
         for(int bay=0;bay<WAY/BAY;bay+=1){int i0=bay*BAY;if(!self.has(t,i0)||!self.has(t,i0+BAY-1)){continue;}List<P3> p=new List<P3>();List<int> far=new List<int>();int l=0;for(int k=0;k<=BAY;k+=1){P3 a=self.at_(i0+k,o,y);if(k>0){l+=m_len(p_sub(a,p[k-1]));}p.push(a);far.push(l);}
             // Between one stair's edge and the next, or the wall of a way in: as many seats as fit, in the middle.
             int left=STAIR/2;int right=left;if(self.gate_(t,bay,r)||self.gate_(t,bay,r-1)){left=far[1]+200;}if(self.gate_(t,(bay+1)%(WAY/BAY),r)||self.gate_(t,(bay+1)%(WAY/BAY),r-1)){right=far[BAY]-far[BAY-1]+200;}
-            int many=m_max(l-left-right,0)/t.seat_every;int at_=left+(l-left-right-many*t.seat_every)/2+t.seat_every/2;int k=0;
+            int many=m_max(l-left-right,0)/t.seat_every;int at_=left+(l-left-right-many*t.seat_every)/2+t.seat_every/2;int k=0;int party=0;int gap=0;bool fresh=true;
             for(int c=0;c<many;c+=1){while(k<BAY-1&&far[k+1]<at_){k+=1;}P3 a=p[k];P3 b=p[k+1];P3 m=p_mix(a,b,at_-far[k],m_max(far[k+1]-far[k],1));P3 w=p_sub(b,a);int seed=q*7919+r*977*31+i0*37+c;n+=1;at_+=t.seat_every;if(empty<0&&tenants==0){continue;}
                 bool free=true;for(int g=0;g<self.bare.len();g+=1){Clearing_ z=self.bare[g];int dx=m.x-z.at_.x;int dz=m.z-z.at_.z;if(dx*dx+dz*dz<z.r*z.r&&m_abs(m.y-z.at_.y)<3500){free=false;}}if(!free){n-=1;continue;}
-                int face_=turned_to(w.z,-w.x);if(taken.len()>0&&dice(seed,21)*1000/1024<tenants*(500+soft(m.x+500000,m.z+500000+q*9000,9000))/1000){e.put_at(taken[dice(seed,22)*taken.len()/1024],m,face_+dice(seed,23)*300/1023-150,1,seed);}else if(empty>=0){e.put_at(empty,m,face_,1,seed);}}}
+                int face_=turned_to(w.z,-w.x);int here=tenants*(500+soft(m.x+500000,m.z+500000+q*9000,9000))/1000;
+                if(party==0&&gap==0){int z=dice(seed,21);party=1;if(z>184){party=2;}if(z>573){party=3;}if(z>757){party=4;}if(z>931){party=5+dice(seed,24)/341;}gap=(party*(1000-m_clamp(here,1,1000))*dice(seed,25)/m_clamp(here,1,1000)+256)/512;if(fresh&&gap>0){int cut=dice(seed,26)*(party+gap)/1024;if(cut>=party){gap=party+gap-cut;party=0;}else{party-=cut;}}fresh=false;}
+                if(here>0&&party>0){party-=1;e.put_at(who.kind(e,m,face_,seed,false),m,face_,TO_A_MM,seed);}else{if(gap>0){gap-=1;}if(empty>=0){e.put_at(empty,m,face_,1,seed);}}
+                // Now and then somebody on the stairs, going for something or coming back.
+                if(c==0&&dice(seed,27)<10&&here>0){P3 st=p[0];e.put_at(who.kind(e,st,face_,seed+7,true),st,face_,TO_A_MM,seed+7);}}}
         return n;}
     // A steel roof over the last rows: a thin deck held on ribs that taper to its edge. in_, back: from the fence; heights at each.
     void roof(Soup s,int from,int to,int in_,int back,int y_in,int y_back,int rgb,int under){Tier t=tier(in_,y_in,1,back-in_,from,to,0,0);for(int i=0;i<WAY;i+=1){if(!self.has(t,i)){continue;}
@@ -98,15 +103,6 @@ Bowl no_bowl_(int long_,int wide){return new Bowl{rx:long_/2,rz:wide/2,tiers:new
 // ---- what stands in it ----
 // A tip-up seat of moulded plastic, facing -x, its middle over the origin.
 export Soup tip_up(){Soup s=soup();int c=0x2B4A78;quad(s,0,SEATING,c,p3(-190,430,-215),p3(-190,430,215),p3(200,405,215),p3(200,405,-215),0,0,9,9);quad(s,0,SEATING,c,p3(200,400,-215),p3(200,400,215),p3(290,800,205),p3(290,800,-205),0,0,9,9);quad(s,0,SEATING,c,p3(-190,430,-215),p3(-190,430,215),p3(-180,380,215),p3(-180,380,-215),0,0,9,9);quad(s,0,METAL,0x7D8488,p3(180,0,-30),p3(180,0,30),p3(180,405,30),p3(180,405,-30),0,0,9,9);return s;}
-// Somebody sitting in one, to be seen from fifty metres or more. kind: how they sit.
-export Soup spectator(int kind){
-    Soup s=tip_up();int lean=dice(kind,1)*120/1023;int w=175+dice(kind,2)*50/1023;int t=dice(kind,3)*70/1023;P3 hip=p3(90,520,0);P3 chest=p3(120-lean,900+t,0);
-    int g=group(s);List<P3> a=new List<P3>();List<P3> b=new List<P3>();for(int i=0;i<=6;i+=1){int u=(i%6)*4096/6;a.push(p_add(hip,130*m_cos(u)/16384,0,w*m_sin(u)/16384));b.push(p_add(chest,105*m_cos(u)/16384,60,(w+15)*m_sin(u)/16384));}
-    for(int i=0;i<6;i+=1){quad(s,g,CROWDED,0,a[i],a[i+1],b[i+1],b[i],0,0,9,9);tri(s,g,CROWDED,0,b[i],0,0,b[i+1],0,0,p_add(chest,0,120,0),0,0);}
-    ball(s,CROWDED,2<<16,p_add(chest,-25,240,0),95,120,78);ball(s,CROWDED,3<<16,p_add(chest,5,275,0),100,105,86);
-    for(int q=-1;q<=1;q+=2){P3 k=p3(-330,500,q*(90+dice(kind,4)*70/1023));tube(s,CROWDED,1<<16,p3(90,500,q*85),k,75,58,5,false);tube(s,CROWDED,1<<16,k,p3(-330+dice(kind,5+q)*60/1023,60,k.z),56,42,5,false);
-        P3 e=p3(-60-lean,640+t,q*(w+30));P3 h=p3(-240,600+t,q*70);if(kind%6==5){e=p3(-40,1130+t,q*(w+50));h=p3(-60,1400+t,q*120);}tube(s,CROWDED,0,p_add(chest,0,20,q*w),e,52,44,5,false);tube(s,CROWDED,2<<16,e,h,42,34,5,false);}
-    return s;}
 // A light tower: a tapering tube with a frame of lamps at its head, tipped down by so many 4096ths of a turn. d: the level way it looks.
 export void light_tower(Soup s,P3 foot,P3 d,int high,int head,int wide,int r0,int r1,int tip){
     P3 top=p_add(foot,0,high,0);tube(s,METAL,0xC9CED1,foot,top,r0,r1,28,true);P3 t=p3(-d.z,0,d.x);int c=m_cos(tip);int n=m_sin(tip);P3 u=p3(d.x*n/16384,c,d.z*n/16384);P3 f=p3(d.x*c/16384,-n,d.z*c/16384);P3 o=p_add(top,d.x*r1*14/10/16384,0,d.z*r1*14/10/16384);int cols=12;int rows=9;

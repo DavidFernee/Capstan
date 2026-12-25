@@ -67,8 +67,10 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
         if(self.say.len()>0){ribbon(b,o,0,0,-240,90,960,self.say,self.ink,self.band,12);}if(self.g.square){goals(o,self.g);}else{posts(o,self.g,self.goal_high,self.behind_high,self.pad);int z=-self.g.wide/2-800;for(int side=-1;side<=1;side+=2){shelter(o,m_min(side*8600,side*17400),m_max(side*8600,side*17400),z,self.pad);}}
         rigging(o,self.g,b,self.cameras(),self.hooks);List<Soup> l=new List<Soup>();l.push(s);l.push(o);return l;}
     // Every seat, and so many of each thousand in the lower rows taken, fewer the higher the tier.
-    void fill(Estate e,int most){int empty=e.kind_of(tip_up());List<int> who=new List<int>();for(int i=0;i<12;i+=1){who.push(e.kind_of(spectator(i)));}List<int> full=new List<int>();for(int q=0;q<self.b.tiers.len();q+=1){full.push(m_clamp(most*(1000-self.b.tiers[q].up*2/100)/1000,most*3/10,most));}self.seats=self.b.seat(e,empty,who,full);}
-    int count(){self.cameras();self.seats=self.b.seat(estate(),-1,new List<int>(),new List<int>());return self.seats;}
+    void fill(Estate e,int most){self.fill_with(e,most,audience());}
+    // The same, by an audience that has been told where the ball is, where it is seen from and where the sun falls: see lib/audience.
+    void fill_with(Estate e,int most,Audience who){int empty=e.kind_of(tip_up());List<int> full=new List<int>();for(int q=0;q<self.b.tiers.len();q+=1){full.push(m_clamp(most*(1000-self.b.tiers[q].up*2/100)/1000,most*3/10,most));}self.seats=self.b.seat(e,empty,who,full);}
+    int count(){self.cameras();self.seats=self.b.seat(estate(),-1,audience(),new List<int>());return self.seats;}
 }
 int turn_of(int piece){if(piece==WAY){return 4096;}return ((piece%WAY)+WAY)%WAY*4096/WAY;}
 int piece_of(int turn){return (turn*WAY+4095)/4096;}
