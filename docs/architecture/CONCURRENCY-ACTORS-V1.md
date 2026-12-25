@@ -2,7 +2,7 @@
 
 **Status:** design, step S1 of the
 [concurrency plan](../proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md). The compiler checks
-actor declarations (step A9); nothing runs actors yet. This
+actor declarations (step A9) and links, credits and replies (step A10); nothing runs actors yet. This
 document makes David's decisions D1 to D29 (plan §5.1 and §5.4) exact enough to implement and test.
 Where it goes beyond them, §10 says so. §11 records what David has decided since and what is still open.
 
@@ -58,25 +58,32 @@ Each is used exactly once on every path. None can be copied, and none is a user 
 | Type | Stands for | Ways to use it up |
 |---|---|---|
 | `Link<A>` | a pool of credits for one actor | move it, `release()` |
-| `Credit<A>` | the right to put one message in A's mailbox | a send, `give_back()` |
-| `Reply<T>` | the duty to answer one request | `answer(value)`, `refuse()` |
+| `Credit<A>` | the right to put one message in A's mailbox | a send, `give_back()`, move it |
+| `Reply<T>` | the duty to answer one request | `answer(value)`, `refuse()`, move it |
+| `Kept` | the linear arguments of a refused send (§5.1) | move each field out, then `destroy(kept)`; or `release()` |
 | `Budget` | the right to create actors, with their heap and slots | a spawn, `give_back()`, move it |
 
 `link.credit()`, `link.split(k)` and `link.notify()` borrow the link. `budget.take(...)` borrows the
 budget and returns a smaller one, or none if it holds too little.
 
+An actor may hold linear values in its fields between messages. Its code may move one out, and must
+put one back before the handler or method ends, on every path, unless the actor stops (§6.2).
+
 ## 4. Links and credits
 
 1. A spawn returns the only `Link` for the new actor, holding one credit for each mailbox slot.
 2. `link.credit()` takes a credit out of the pool, or gives `none` when the pool is empty.
-   `link.split(k)` moves `k` credits into a new link for the same actor, or gives `none`.
+   `link.split(k)` moves `k` credits into a new link for the same actor, or gives `none` when the
+   pool holds fewer than `k` or `k` is less than 1.
 3. **A credit always goes back to the link it came from,** wherever that link now is: when the handler
    of its message ends, on `give_back()`, or when its message is dropped by a stopping actor. If that
    link has been released, the credit retires: it stops existing.
-4. A link cannot be released or moved while its holder has credits from it in hand.
+4. So a link may be moved or released while credits from it are in hand, in a field or in a message.
+   They stay good: a send with one still reaches the actor.
 5. `link.notify()` is allowed when the pool is empty. It asks for one `credit_returned` message when
    the next credit comes back. The slot for that message belongs to the link, so it is always free.
-   Moving or releasing the link cancels the request.
+   Moving or releasing the link cancels the request. The message runs `behaviour credit_returned()`,
+   which an actor that calls `notify()` must declare.
 
 ## 5. Messages
 
@@ -86,7 +93,9 @@ budget and returns a smaller one, or none if it holds too little.
 
 - `Sent`: the message is queued.
 - `Refused(credit, kept, why)`: nothing was queued. The credit comes back, and `kept` holds the
-  message's Move arguments. The sender still has everything it would have copied.
+  message's linear arguments, each in a field with its parameter's name. The sender still has
+  everything it would have copied. A `Reply<T>` is kept as `Reply<T>?`, which is `none` when
+  `reply_to` made it in this send (§5.3).
 
 `why` is the first of these that applies, so the same state always gives the same answer:
 
@@ -110,7 +119,8 @@ the order between different senders.
 ### 5.3 Requests
 
 1. `reply_to(got_total)` may be written only as an argument of a send. It names one of the sender's own
-   behaviours, which takes an `Answer<T>`: `Value(v)` or `Refused(why)`.
+   behaviours, which takes an `Answer<T>`: `Value(v)` or `Refused(why)`, where `why` is `Declined`
+   (the holder called `refuse()`), `Stopped` or `ReceiverHeapFull`.
 2. It takes one of the sender's reply slots. With none left, the send is refused with `NoReplySlot`. If
    the send is refused for another reason, the runtime gives the slot back.
 3. `answer` and `refuse` queue one message in that slot, so they always have room in the mailbox. An
@@ -131,7 +141,8 @@ it. Anything sent to the new actor queues behind it.
 
 ### 6.2 Stopping
 
-`stop()` ends the handler and the actor. On every path to it, the checker requires that the actor's
+`stop()` ends the handler and the actor. It is written only in a behaviour, not in a method or the
+constructor. On every path to it, the checker requires that the actor's
 linear fields and locals are used up. The runtime then empties the mailbox, using up each linear value
 in it: credits go back to their links, a `Reply` is refused with `Stopped`, a `Link` is released, a
 `Budget` is given back, a host authority is closed and a `Secret` is wiped. Its timers are cancelled.
@@ -139,13 +150,13 @@ in it: credits go back to their links, a `Reply` is refused with `Stopped`, a `L
 ### 6.3 Actors nothing can reach
 
 An actor other than Main is **unreachable** when it is idle and has no message, no timer, no pending
-I/O and no answer to come, and no link to it exists. Nothing can ever run it again. The runtime stops
+I/O and no answer to come, and no link to it and no credit for it exists. Nothing can ever run it again. The runtime stops
 it, using up its linear fields as §6.2 does for a mailbox. (Decided by David, 25 December 2026; §11.)
 
 ### 6.4 Giving back the budget
 
 A stopped actor's heap is freed at once. Its record, and its place in the spawn budget, are given back
-only when no link to it is left and no answer to it is still to come. They go to the actor that spawned
+only when no link to it and no credit for it is left and no answer to it is still to come. They go to the actor that spawned
 it, or to that actor's own spawner if it has gone.
 
 ## 7. Bounds
@@ -204,6 +215,7 @@ break one of its own promises. Each is filled here in the way the governing rule
 | The budget returns at `stop()` | records kept alive by old links would no longer be counted | it returns when nothing names the actor (§6.4) |
 | Credit conservation (G2) has no term for released links | the law is false as written | credits can retire (§4) |
 | No way to give up an unused `Credit`, `Link` or `Budget` | a linear value with no way to use it up | `give_back()` and `release()` (§3) |
+| No name for the behaviour a notice runs | `notify()` could ask for a message nobody handles | `credit_returned()` (§4) |
 | Main's parameter, and how it sets the exit status | not stated | §8 |
 
 ## 11. Decided and open points
@@ -231,7 +243,7 @@ rule of §6.3 and checks that unreachable actors appear.
 
 - **Bounds:** three actors, three links, one or two mailbox slots, one reply slot, up to three hops, up
   to five steps and two outside events. Every scenario finishes; one that hit its limit would fail.
-- **Left out:** heap quotas drawn from the budget, refused spawns, `kept` values, I/O slots, batches,
+- **Left out:** credits carried in messages, heap quotas drawn from the budget, refused spawns, `kept` values, I/O slots, batches,
   `Budget` values in messages, and memory itself.
 - **Not a proof:** it is a check of these rules within those bounds. It says nothing about a compiler
   or a runtime until P4 is tested against it.

@@ -98,7 +98,7 @@ struct AmLink {
     int target;
     int owner;
     int free;
-    int hand;
+    List<int> hands;  // its credits that actors hold, by actor: a link may move or go without them
     int notice;       // hops of the registered credit_returned message, or -1
 }
 
@@ -129,8 +129,20 @@ AmActor am_no_actor(AmConfig cfg) {
     };
 }
 
-AmLink am_no_link() {
-    return new AmLink{state: AM_LINK_NONE, target: 0, owner: 0, free: 0, hand: 0, notice: -1};
+AmLink am_no_link(int actors) {
+    return new AmLink{
+        state: AM_LINK_NONE, target: 0, owner: 0, free: 0, hands: new List<int>(actors, 0),
+        notice: -1
+    };
+}
+
+AmLink am_new_link(int actors, int target, int owner, int free) {
+    AmLink l = am_no_link(actors);
+    l.state = AM_LINK_HELD;
+    l.target = target;
+    l.owner = owner;
+    l.free = free;
+    return l;
 }
 
 // Actor Main is running its constructor with a full hop budget (section 8).
@@ -139,7 +151,7 @@ AmState am_start(AmConfig cfg) {
         events: cfg.events, actors: new List<AmActor>(), links: new List<AmLink>()
     };
     for (int i = 0; i < cfg.actors; i += 1) { s.actors.push(am_no_actor(cfg)); }
-    for (int i = 0; i < cfg.links; i += 1) { s.links.push(am_no_link()); }
+    for (int i = 0; i < cfg.links; i += 1) { s.links.push(am_no_link(cfg.actors)); }
     AmActor root = s.actors[0];
     root.status = AM_RUNNING;
     root.budget = cfg.budget;
@@ -168,10 +180,14 @@ AmState am_copy(AmState s) {
     }
     for (int i = 0; i < s.links.len(); i += 1) {
         AmLink l = s.links[i];
-        n.links.push(new AmLink{
-            state: l.state, target: l.target, owner: l.owner, free: l.free, hand: l.hand,
-            notice: l.notice
-            });
+        AmLink c = am_no_link(l.hands.len());
+        c.state = l.state;
+        c.target = l.target;
+        c.owner = l.owner;
+        c.free = l.free;
+        c.notice = l.notice;
+        for (int j = 0; j < l.hands.len(); j += 1) { c.hands[j] = l.hands[j]; }
+        n.links.push(c);
     }
     return n;
 }
@@ -192,7 +208,8 @@ string am_key(AmState s) {
     }
     for (int i = 0; i < s.links.len(); i += 1) {
         AmLink l = s.links[i];
-        k.push($"l{l.state},{l.target},{l.owner},{l.free},{l.hand},{l.notice}");
+        k.push($"l{l.state},{l.target},{l.owner},{l.free},{l.notice}");
+        for (int j = 0; j < l.hands.len(); j += 1) { k.push($"{l.hands[j]}"); }
     }
     return join(k, ";");
 }
@@ -218,8 +235,9 @@ void am_answer(AmState s, int requester, int hops) {
 }
 
 int am_outstanding(AmState s, int link) {
-    int n = s.links[link].hand;
+    int n = 0;
     for (int i = 0; i < s.actors.len(); i += 1) {
+        n += s.links[link].hands[i];
         AmActor a = s.actors[i];
         if (a.credit == link) { n += 1; }
         for (int j = 0; j < a.queue.len(); j += 1) {
@@ -280,12 +298,11 @@ void am_stop(AmConfig cfg, AmState s, int me) {
     }
     for (int i = 0; i < s.links.len(); i += 1) {
         AmLink l = s.links[i];
-        if (l.state == AM_LINK_HELD && l.owner == me) {
-            // Credits in hand retire with the link they came from.
-            s.actors[l.target].retired += l.hand;
-            l.hand = 0;
-            am_release(s, i);
+        while (l.hands[me] > 0) {
+            l.hands[me] -= 1;
+            am_return_credit(cfg, s, i);
         }
+        if (l.state == AM_LINK_HELD && l.owner == me) { am_release(s, i); }
     }
     if (cfg.broken == AM_BREAK_EARLY_RECLAIM && me != 0) {
         s.actors[a.parent].budget += a.budget + 1;
@@ -318,7 +335,7 @@ int am_settle(AmConfig cfg, AmState s) {
         again = false;
         for (int i = 0; i < s.links.len(); i += 1) {
             if (s.links[i].state == AM_LINK_RELEASED && am_outstanding(s, i) == 0) {
-                s.links[i] = am_no_link();
+                s.links[i] = am_no_link(cfg.actors);
                 again = true;
             }
         }
@@ -482,7 +499,7 @@ void am_send(AmConfig cfg, AmMoves out, AmState s, int me, int link, bool reques
         cfg.broken == AM_BREAK_NO_RESERVATION;
     if (n.actors[me].hops == 0 || to.status == AM_STOPPED || !fits) {
         out.refused += 1;
-        if (cfg.broken == AM_BREAK_REFUSAL_EATS_CREDIT) { l.hand -= 1; }
+        if (cfg.broken == AM_BREAK_REFUSAL_EATS_CREDIT) { l.hands[me] -= 1; }
         am_add(out, n);
         return;
     }
@@ -495,12 +512,12 @@ void am_send(AmConfig cfg, AmMoves out, AmState s, int me, int link, bool reques
         n.links[carries].state = AM_LINK_SENT;
         n.links[carries].notice = -1;
     }
-    l.hand -= 1;
+    l.hands[me] -= 1;
     to.reserved += 1;
     int credit = link;
     if (cfg.broken == AM_BREAK_EARLY_CREDIT) {
         credit = -1;
-        l.free += 1;
+        am_return_credit(cfg, n, link);
     }
     to.queue.push(new AmMessage{
         kind: AM_CALL, credit: credit, hops: n.actors[me].hops - 1, size: 1,
@@ -512,15 +529,9 @@ void am_send(AmConfig cfg, AmMoves out, AmState s, int me, int link, bool reques
 void am_link_actions(AmConfig cfg, AmMoves out, AmState s, int me, int i) {
     AmLink l = s.links[i];
     AmActor a = s.actors[me];
-    if (l.free > 0) {
-        AmState n = am_act(s, me);       // link.credit()
-        n.links[i].free -= 1;
-        n.links[i].hand += 1;
-        am_add(out, n);
-    }
-    if (l.hand > 0) {
+    if (l.hands[me] > 0) {
         AmState n = am_act(s, me);       // credit.give_back()
-        n.links[i].hand -= 1;
+        n.links[i].hands[me] -= 1;
         am_return_credit(cfg, n, i);
         am_add(out, n);
         if (am_allows(cfg, AM_DO_SEND)) { am_send(cfg, out, s, me, i, false, -1); }
@@ -530,23 +541,29 @@ void am_link_actions(AmConfig cfg, AmMoves out, AmState s, int me, int i) {
         if (am_allows(cfg, AM_DO_MOVE_LINK)) {
             for (int j = 0; j < s.links.len(); j += 1) {
                 AmLink c = s.links[j];
-                // A link's credits in hand stay with this actor, so it moves without any.
-                if (c.state == AM_LINK_HELD && c.owner == me && j != i && c.hand == 0) {
+                // Any link of this actor's, that of the credit it pays with included: credits in
+                // hand stay behind and still go back to it.
+                if (c.state == AM_LINK_HELD && c.owner == me) {
                     am_send(cfg, out, s, me, i, false, j);
                 }
             }
         }
     }
+    if (l.state != AM_LINK_HELD || l.owner != me) { return; }
+    if (l.free > 0) {
+        AmState n = am_act(s, me);       // link.credit()
+        n.links[i].free -= 1;
+        n.links[i].hands[me] += 1;
+        am_add(out, n);
+    }
     int spare = am_free_link(s);
     if (am_allows(cfg, AM_DO_SPLIT) && l.free > 0 && spare >= 0) {
         AmState n = am_act(s, me);
         n.links[i].free -= 1;
-        n.links[spare] = new AmLink{
-            state: AM_LINK_HELD, target: l.target, owner: me, free: 1, hand: 0, notice: -1
-        };
+        n.links[spare] = am_new_link(cfg.actors, l.target, me, 1);
         am_add(out, n);
     }
-    if (am_allows(cfg, AM_DO_RELEASE) && l.hand == 0) {
+    if (am_allows(cfg, AM_DO_RELEASE)) {
         AmState n = am_act(s, me);
         am_release(n, i);
         am_add(out, n);
@@ -588,10 +605,7 @@ void am_actor_actions(AmConfig cfg, AmMoves out, AmState s, int me) {
                 kind: AM_NEW, credit: -1, hops: hops, size: 0, reply_to: -1, carries: -1
                 });
             n.actors[child] = c;
-            n.links[link] = new AmLink{
-                state: AM_LINK_HELD, target: child, owner: me, free: cfg.slots, hand: 0,
-                notice: -1
-            };
+            n.links[link] = am_new_link(cfg.actors, child, me, cfg.slots);
             am_add(out, n);
         }
     }
@@ -607,7 +621,8 @@ bool am_holds_linear(AmState s, int me) {
         if (s.actors[me].owes[r] > 0) { return true; }
     }
     for (int i = 0; i < s.links.len(); i += 1) {
-        if (s.links[i].state == AM_LINK_HELD && s.links[i].owner == me) { return true; }
+        AmLink l = s.links[i];
+        if (l.hands[me] > 0 || (l.state == AM_LINK_HELD && l.owner == me)) { return true; }
     }
     return false;
 }
@@ -669,9 +684,7 @@ AmMoves am_moves(AmConfig cfg, AmState s) {
             }
             if (a.steps > 0) {
                 for (int l = 0; l < s.links.len(); l += 1) {
-                    if (s.links[l].state == AM_LINK_HELD && s.links[l].owner == i) {
-                        am_link_actions(cfg, out, s, i, l);
-                    }
+                    am_link_actions(cfg, out, s, i, l);
                 }
                 am_actor_actions(cfg, out, s, i);
             }
@@ -798,7 +811,7 @@ test "actors: links split, move inside messages and are released without losing 
     AmConfig cfg = am_config(AM_DO_SPAWN | AM_DO_MOVE_LINK | AM_DO_SPLIT | AM_DO_RELEASE |
         AM_DO_STOP, AM_RULES_KEPT);
     cfg.steps = 5;
-    AmReport r = am_explore(cfg, 40000);
+    AmReport r = am_explore(cfg, 80000);
     assert(am_sound(r));
     assert(r.reclaimed > 0);
 }

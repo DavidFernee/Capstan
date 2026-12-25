@@ -1,0 +1,20 @@
+// expect: is empty when this method is called
+actor struct Peer {
+    int n;
+    new () { self.n = 0; }
+    behaviour add(int k) { self.n += k; }
+    behaviour ask(Reply<int> r) { r.answer(self.n); }
+    behaviour take(Link<Peer> l) { l.release(); }
+}
+
+actor struct Host {
+    Link<Peer> out;
+    new (Link<Peer> l) { self.out = l; }
+    behaviour go() {
+        Link<Peer> l = self.out;
+        self.look();
+        self.out = l;
+    }
+    void look() { self.out.notify(); }
+    behaviour credit_returned() {}
+}

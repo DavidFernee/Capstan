@@ -1,0 +1,125 @@
+// spec: concurrency.actors
+// Concurrency A10: links, credits, sends, refusals, requests and stop() the checker accepts.
+struct Line { string text; List<int> marks; }
+
+enum Parcel { Empty, Forward(Link<Printer> to), Ask(Reply<int> back) }
+
+actor struct Printer {
+    int lines;
+
+    new () { self.lines = 0; }
+
+    behaviour print(Line line) {
+        if (line.text == "") { return; }
+        self.lines += 1;
+    }
+
+    behaviour count(Reply<int> r) { r.answer(self.lines); }
+
+    behaviour deliver(Parcel p, Link<Printer>? spare) {
+        if (let s = spare) { s.release(); }
+        match (p) {
+            case Empty {}
+            case Forward(to) { to.release(); }
+            case Ask(back) { back.refuse(); }
+        }
+    }
+}
+
+actor struct Writer {
+    Link<Printer> out;
+    Reply<int>? waiting;
+    int dropped;
+
+    new (Link<Printer> printer) {
+        self.dropped = 0;
+        self.waiting = none;
+        self.out = printer;
+    }
+
+    // The credit comes from a field, and a refusal gives it back.
+    behaviour write(string text) {
+        if (let c = self.out.credit()) {
+            match (c.print(new Line{text: text, marks: new List<int>()})) {
+                case Sent {}
+                case Refused(credit, _kept, why) {
+                    credit.give_back();
+                    if (why != SendRefusal.Stopped) { self.dropped += 1; }
+                }
+            }
+        } else {
+            self.out.notify();
+        }
+    }
+
+    behaviour credit_returned() { self.write_again(); }
+
+    // A request: the answer arrives at got_count. Its asker waits in a field meanwhile.
+    behaviour total(Reply<int> asker) {
+        if (let old = self.waiting) { old.refuse(); }
+        self.waiting = asker;
+        if (let c = self.out.credit()) {
+            match (c.count(reply_to(got_count))) {
+                case Sent {}
+                case Refused(credit, kept, _why) {
+                    credit.give_back();
+                    kept.release();
+                }
+            }
+        }
+    }
+
+    behaviour got_count(Answer<int> a) {
+        if (let asker = self.waiting) {
+            match (a) {
+                case Value(n) { asker.answer(n); }
+                case Refused(_why) { asker.refuse(); }
+            }
+        }
+        self.waiting = none;
+    }
+
+    // Moving a link in a message; the refusal hands it back.
+    behaviour share(Credit<Printer> to) {
+        if (let half = self.out.split(1)) {
+            match (to.deliver(Parcel.Empty, half)) {
+                case Sent {}
+                case Refused(credit, kept, _why) {
+                    credit.give_back();
+                    Link<Printer>? back = kept.spare;
+                    Parcel p = kept.p;
+                    destroy(kept);
+                    if (let l = back) { l.release(); }
+                    match (p) {
+                        case Empty {}
+                        case Forward(other) { other.release(); }
+                        case Ask(reply) { reply.refuse(); }
+                    }
+                }
+            }
+        } else {
+            to.give_back();
+        }
+    }
+
+    // Every linear field is moved out before the actor stops.
+    behaviour finish() {
+        if (let w = self.waiting) { w.refuse(); }
+        Link<Printer> last = self.out;
+        last.release();
+        stop();
+    }
+
+    void write_again() { self.dropped = 0; }
+}
+
+// A function that is not an actor's may hold a link too.
+int drain(Link<Printer> l) {
+    int n = 0;
+    while (n < 8) {
+        if (let c = l.credit()) { c.give_back(); }
+        n += 1;
+    }
+    l.release();
+    return n;
+}

@@ -1,0 +1,18 @@
+// expect: may be created only
+actor struct Peer {
+    int n;
+    new () { self.n = 0; }
+    behaviour add(int k) { self.n += k; }
+    behaviour ask(Reply<int> r) { r.answer(self.n); }
+    behaviour take(Link<Peer> l) { l.release(); }
+}
+
+actor struct Host {
+    Link<Peer> out;
+    new (Link<Peer> l) { self.out = l; }
+    behaviour go(Credit<Peer> c) {
+        Credit<Peer> made = new Credit<Peer>{};
+        made.give_back();
+        c.give_back();
+    }
+}

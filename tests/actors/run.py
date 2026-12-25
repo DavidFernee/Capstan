@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Actor declarations (concurrency A9): what `capstanc check` accepts and refuses.
+"""Actors (concurrency A9 and A10): what `capstanc check` accepts and refuses.
 
 Usage: tests/actors/run.py CAPSTANC [CASE.cap ...]
 

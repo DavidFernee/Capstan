@@ -610,7 +610,7 @@ special rule. Anything not named below is NotSendable: the classification fails 
 |---|---|---|
 | Static | the receiver may be given the same value: it is immutable and has no identity | `int`, `bool`, an enum none of whose variants has a payload, an optional of these; a string literal as an expression |
 | Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Html`, `LogText`, `CsvText`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
-| Move | handed over by identity, never copied; A10 will require that the sender gives it up (below: not yet checked) | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`); `Secret`; and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`, `Secret?`); the linear runtime objects `Credit`, `Link`, `Reply` and `Budget` when they exist |
+| Move | handed over by identity, never copied; the sender must give it up. The linear runtime objects below do so already, being linear; sending any other Move value is refused until the rules below are checked | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`); `Secret`; and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`, `Secret?`); the linear runtime objects `Credit`, `Link` and `Reply` ("actor links and messages", below), and `Budget` when it exists |
 | NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a `private` field (an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority or the secret: a struct with a `Secret` field is NotSendable); any type containing one of these; any type this table does not name |
 
 - **Strings (D24).** The type `string` is Copy: a string computed at run time lives in the heap of
@@ -622,11 +622,11 @@ special rule. Anything not named below is NotSendable: the classification fails 
 - **Static values are never pointers into a sender's heap.** Today `int?` and every enum value are
   allocated on the heap; P3 rebuilds such a value in the receiver (its tag or its integer) unless
   it lives in static data, and P2 moves string literals' storage out of every actor heap.
-- **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles and
-  `Secret` values are not linear in the checker. Move is sound only once A10 enforces the rules
-  below, which make host handles, `Secret` values and every enum or optional carrying one affine
+- **Moving a host handle or a `Secret` is not yet checked, so sending one is refused.** They are not
+  linear in the checker, so a sender could keep another name for one. They can be sent only once
+  the compiler enforces the rules below, which make host handles, `Secret` values and every enum or optional carrying one affine
   (used at most once), so that no second name for a value survives to become a cross-heap alias
-  once it is sent. A10 implements exactly this list:
+  once it is sent. That step implements exactly this list:
   1. **Consuming operations.** Each of these consumes a Move value held in a local: sending it;
      assigning it to another variable; binding it in a `match` or `if (let ...)`; passing it as an
      argument to a function, a method or an enum constructor (after `Sealed s = Sealed.Key(k);`
@@ -649,7 +649,7 @@ special rule. Anything not named below is NotSendable: the classification fails 
   A user's `linear struct` is not Move: it stands for a resource of the actor that holds it.
 - **Secret.** A `Secret` is Move (decision 1 of 11 December 2026, revising D25, which had it
   copied into the receiver's secret pages). The sender gives it up, so only one copy of the key
-  material exists; A10 enforces the move as for every Move type. Like a host authority, a `Secret`
+  material exists; the move is to be enforced as for every Move type. Like a host authority, a `Secret`
   reached through a struct, `List` or `Map` is NotSendable, because another name for the container
   would keep it; an optional or enum value carrying one directly (`Secret?`,
   `Result<Secret, E>`) is Move.
@@ -719,8 +719,8 @@ accepted at a time.
 **Status:** not yet stable. Part A9 of the concurrency plan; the rules are those of section 2 of
 [CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). The compiler checks actors but
 cannot build a program that declares one, because no runtime runs them yet: `capstanc check` accepts
-it, and `build`, `test` and `native` refuse it. There is no way to spawn an actor or to send to one
-(A10 and A11). Stage 0 refuses actors (D11).
+it, and `build`, `test` and `native` refuse it. There is no way to spawn an actor yet (A11). Stage 0
+refuses actors (D11).
 
 ```capstan
 actor struct Counter {
@@ -751,11 +751,65 @@ actor struct Counter {
   statement directly in its body. Before that assignment nothing may read the field, and before the
   last of them the constructor may not call a method or return. An assignment inside an `if` or a
   loop does not count.
-- **Linear values (CWE-772).** A field cannot hold a linear value yet.
+- **Linear fields (CWE-772).** A field may hold a linear value, for example a `Link`. The actor's own
+  code may move it out, and must put a value back before the behaviour or method ends and before it
+  calls another method of the actor, on every path, unless the actor stops.
 - **Actor Main.** `actor struct Main` is where an actor program starts. Its constructor takes no
   parameters until budgets exist (A11). A program cannot have both actor Main and `main()`.
 
 `tests/actors/` holds one program for each rule.
+
+## Concurrency: actor links and messages
+
+**Status:** not yet stable, and checked but not built, as above. Part A10 of the concurrency plan; the
+rules are those of sections 3 to 6 of
+[CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). These names exist only in a program
+that declares an actor, which may then declare none of them itself (CWE-694).
+
+```capstan
+actor struct Asker {
+    Link<Counter> out;
+    int seen;
+    new(Link<Counter> counter) { self.out = counter; self.seen = 0; }
+    behaviour ask() {
+        if (let c = self.out.credit()) {
+            match (c.report(reply_to(got))) {
+                case Sent { }
+                case Refused(credit, kept, _why) { credit.give_back(); kept.release(); }
+            }
+        }
+    }
+    behaviour got(Answer<int> a) {
+        match (a) { case Value(n) { self.seen = n; } case Refused(_why) { } }
+    }
+}
+```
+
+- **Linear values.** `Link<A>`, `Credit<A>` and `Reply<T>` are linear structs that no program can
+  create or destroy: each is used up exactly once on every path (CWE-772, CWE-1341, CWE-672).
+  `A` must be an actor, and `T` must be sendable.
+- **`Link<A>`:** `credit()` gives `Credit<A>?`; `split(int credits)` gives `Link<A>?`; `notify()` asks
+  for one `credit_returned` message; `release()` uses the link up. `notify()` is written only inside
+  an actor that declares `behaviour credit_returned()`.
+- **Sending.** `Credit<A>` has one method for each behaviour of `A`, with the behaviour's parameters. It
+  uses the credit up and gives an outcome that must be matched: `Sent`, or
+  `Refused(credit, kept, why)`. So nothing can be sent without a credit, and no refusal can be
+  ignored. `give_back()` returns an unused credit.
+- **`kept`** has a field for each argument that holds a linear value, with the parameter's name. When
+  it has any it is itself linear: move each field out and `destroy(kept)`, or call `kept.release()`,
+  which releases links, gives back credits and refuses replies. A `Reply<T>` is kept as `Reply<T>?`.
+- **`why`** is a `SendRefusal`: `NoReplySlot`, `Stopped`, `HopsSpent`, `MessageTooLarge` or
+  `ReceiverHeapFull`.
+- **Replies.** `Reply<T>` has `answer(T value)` and `refuse()`. `reply_to(b)` makes one. It is written only
+  as an argument of a send, and `b` is a behaviour of the same actor whose one parameter is an
+  `Answer<T>`: `Value(T value)` or `Refused(AnswerRefusal why)`, where `why` is `Declined`, `Stopped`
+  or `ReceiverHeapFull`.
+- **`stop()`** ends the behaviour and the actor. It is written only in a behaviour, where no linear
+  value may still be in the actor's fields or in hand (CWE-772).
+- **Host handles and secrets (CWE-567).** A message cannot carry one yet: see "sendable
+  classification".
+- **Untrusted data.** The checks that follow data between functions follow it through a message to
+  the behaviour that handles it, and through an answer.
 
 ## Statements
 
@@ -1699,7 +1753,7 @@ When the language gains a feature, add its area here and its tests together.
 | `concurrency.blocks` | the blocks effect (not yet stable): which builtins and functions may wait |
 | `concurrency.sendable` | the sendable classification (not yet stable): Static, Copy, Move, NotSendable |
 | `concurrency.confined` | constants confined (not yet stable): which constants are not Static, and which functions may read them |
-| `concurrency.actors` | actor declarations (not yet stable): what `capstanc check` accepts and refuses |
+| `concurrency.actors` | actors (not yet stable): the declarations, links and messages `capstanc check` accepts and refuses |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

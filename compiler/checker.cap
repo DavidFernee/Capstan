@@ -306,6 +306,18 @@ Type? lookup_local(Checker c, string name) {
 }
 
 // Parameters are declared without unused-variable tracking.
+// Assign a stable lexical identity to the declaration. Provenance analysis
+// must never key facts by source spelling: sibling blocks may reuse names.
+bool assign_binding_id(Checker c, Node at) {
+    if (c.next_binding_id <= 0 || c.next_binding_id == 2147483647) {
+        error_at(c.ctx, at, "CWE-20", "binding identity space exhausted; refusing provenance analysis");
+        return false;
+    }
+    at.binding_id = c.next_binding_id;
+    c.next_binding_id += 1;
+    return true;
+}
+
 void declare_param(Checker c, Node at, string name, Type t) {
     declare(c, at, name, t);
     c.used[c.depth - 1].set(name, 1);
@@ -351,14 +363,7 @@ export void declare(Checker c, Node at, string name, Type t) {
             error_at(c.ctx, at, "CWE-694", "'" + name + "' is " + held + "; a variable of a function type with that name would be called in its place, so choose another name");
         }
     }
-    // Assign a stable lexical identity to the declaration. Provenance analysis
-    // must never key facts by source spelling: sibling blocks may reuse names.
-    if (c.next_binding_id <= 0 || c.next_binding_id == 2147483647) {
-        error_at(c.ctx, at, "CWE-20", "binding identity space exhausted; refusing provenance analysis");
-        return;
-    }
-    at.binding_id = c.next_binding_id;
-    c.next_binding_id += 1;
+    if (!assign_binding_id(c, at)) { return; }
     c.scopes[c.depth - 1].set(name, t);
     c.decl_at[c.depth - 1].set(name, at);
 }
@@ -4651,6 +4656,7 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
             error_at(c.ctx, use, "CWE-489", decl.s + "() is for Seachest's own tests; build them with --seachest-tests");
         }
     }
+    if (is_runtime(decl)) { return; }   // the actor runtime's own: in no source file
     string dp = c.ctx.files[decl.file];
     if (file_in_seachest(c, decl.file) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
         if (!file_in_seachest(c, use.file) && !seachest_internals_granted(c, use.file)) {
@@ -5121,7 +5127,7 @@ Type check_call(Checker c, Node e) {
         if (n == 1) {
             Type dt = ty_of(e.kids[0]);
             if (let st = linear_struct(c, dt)) {
-                if (e.file != st.file) {
+                if (e.file != st.file && !is_kept(dt)) {
                     error_at(c.ctx, e, "CAP-PRIVATE", "only the module that declares linear struct " + dt.name + " may destroy its values; release it with that module's function");
                 }
                 if (e.kids[0].k != N_VAR) {
@@ -10487,6 +10493,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
                     }
                 }
             }
+            if (is_runtime(d)) { runtime_instance(m, at, name, inst, args); }
         }
         return inst;
     }
@@ -12363,6 +12370,7 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
     List<string> gnames = m.gstructs.keys();
     for (int gs = 0; gs < gnames.len(); gs += 1) {
         if (let gd = m.gstructs.get(gnames[gs])) {
+            if (is_runtime(gd)) { continue; }
             List<Type> ph = new List<Type>();
             List<string> pn = type_param_names(gd);
             for (int q = 0; q < pn.len(); q += 1) { ph.push(placeholder_type(m, gd, pn[q])); }
@@ -12669,6 +12677,8 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     Map<string> renamed = new Map<string>();
     int exposures = check_visibility(c.ctx, c.seachest_files, decls, renamed);
     if (error_count(c.ctx) > exposures) { return; }
+    add_link_types(c.ctx, decls);
+    if (error_count(c.ctx) > exposures) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
     c.inst_site = mr.sites;
     privilege_closure(c, decls);
@@ -12749,9 +12759,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
                 // a linear value is itself linear and is released exactly once.
                 if (linear_misplaced(c, ft)) {
                     error_at(c.ctx, fd, "CWE-772", "linear values cannot be kept in " + type_str(ft) + "; hold each one in its own field");
-                } else if (holds_linear(c, ft) && d.n == 3) {
-                    error_at(c.ctx, fd, "CWE-772", "field '" + fd.s + "' of actor " + d.s + " holds a linear value (" + type_str(ft) + "): an actor cannot hold one until it can stop and release it");
-                } else if (holds_linear(c, ft) && d.n != 1) {
+                } else if (holds_linear(c, ft) && d.n != 1 && d.n != 3) {
                     error_at(c.ctx, fd, "CWE-772", "field '" + fd.s + "' holds a linear value (" + type_str(ft) + "), so struct " + d.s + " must be declared linear struct: a value that contains a linear value must itself be released exactly once");
                 }
                 if (seen.has(fd.s)) { error_at(c.ctx, fd, "", "duplicate field '" + fd.s + "'"); }
@@ -12782,7 +12790,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
     }
     for (int i4 = 0; i4 < decls.len(); i4 += 1) {
         Node d4 = decls[i4];
-        if (d4.k == N_FN) { check_fn(c, d4); }
+        if (d4.k == N_FN && !is_runtime(d4)) { check_fn(c, d4); }
         if (d4.k == N_POLICY) {
             c.fn_name = "";
             check_params(c, d4);
@@ -12815,11 +12823,15 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
     }
     check_html_values(c, decls);
     check_env_names(c, decls);
+    show_messages(c, decls, true);
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
+    show_messages(c, decls, false);
     if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
     if (error_count(c.ctx) == 0) { check_actors(c, decls); }
+    if (error_count(c.ctx) == 0) { check_links(c, decls); }
     check_lock_order(c, decls);
+    show_messages(c, decls, true);
     check_policy_effects(c, decls);
     check_routes(c, decls);
     // One evaluator, with one budget, for every access clause, test and policy of the program.
@@ -12827,6 +12839,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
     check_access(c, decls, wit);
     check_public_policies(c, decls);
     if (error_count(c.ctx) == 0) { check_labels(c, decls); }
+    show_messages(c, decls, false);
     if (need_main) {
         if (let m = c.fns.get("main")) {
             Type mt = ty_of(m);
@@ -12922,6 +12935,8 @@ const int LIN_GONE = 2;       // released or moved
 const int LIN_BORROWED = 3;   // a method's receiver: usable, never released here
 const int LIN_REPORTED = 4;   // inconsistent; already reported, no further errors
 const int LIN_OPEN = 5;       // a linear struct with a linear field moved out: only destroy() ends it
+const int LIN_ACTOR = 6;      // an actor's self, every linear field in place
+const int LIN_ACTOR_OPEN = 7; // an actor's self with a linear field moved out: put back, or stop()
 
 export struct Lin {
     Checker c;
@@ -12990,10 +13005,22 @@ bool linear_misplaced(Checker c, Type t) {
     return contains_linear(c, t);
 }
 
-// The fields of linear struct t that hold a linear value (A3).
+// The struct whose linear fields may be moved out of a value of type t: a linear struct, or an
+// actor, whose own code holds links and replies in its fields between messages.
+Node? lin_holder(Checker c, Type t) {
+    if (t.k != TY_STRUCT) { return none; }
+    if (let st = c.structs.get(t.name)) {
+        if (st.n == 1 || is_actor(st)) { return st; }
+    }
+    return none;
+}
+
+bool lin_open(int state) { return state == LIN_OPEN || state == LIN_ACTOR_OPEN; }
+
+// The fields of linear struct or actor t that hold a linear value (A3).
 List<string> lin_fields(Checker c, Type t) {
     List<string> out = new List<string>();
-    if (let st = linear_struct(c, t)) {
+    if (let st = lin_holder(c, t)) {
         for (int i = 0; i < st.kids.len(); i += 1) {
             Node fd = st.kids[i];
             if (fd.k == N_FIELD && holds_linear(c, ty_of(fd))) { out.push(fd.s); }
@@ -13060,7 +13087,10 @@ string lin_kdesc(Lin l, string key) {
         if (dot < 0 && key.slice(i, i + 1) == ".") { dot = i; }
     }
     if (dot < 0) {
-        if (let d = l.decl.get(key)) { return "linear value '" + lin_name(d) + "' (" + type_str(lin_type(l, d)) + ")"; }
+        if (let d = l.decl.get(key)) {
+            if (d.s == "self" && !holds_linear(l.c, lin_type(l, d))) { return "a linear field of actor " + type_str(lin_type(l, d)); }
+            return "linear value '" + lin_name(d) + "' (" + type_str(lin_type(l, d)) + ")";
+        }
         return "";
     }
     if (let d2 = l.decl.get(key.slice(0, dot))) {
@@ -13080,8 +13110,34 @@ void lin_held(Lin l, int mark, Node at, string where) {
         } else if (s == LIN_OPEN) {
             error_at(l.c.ctx, at, "CWE-772", lin_desc(l, id) + " is still held " + where + " (a linear field was moved out of it); end it with destroy() on every path");
             l.st.set(lin_key(id), LIN_REPORTED);
+        } else if (s == LIN_ACTOR_OPEN) {
+            lin_actor_fields(l, id, LIN_GONE, at, "is empty " + where + "; put a value back on every path, or stop() the actor");
         }
     }
+}
+
+// Reports the linear fields of the actor `id` that are in state `wrong` at `at`.
+void lin_actor_fields(Lin l, int id, int wrong, Node at, string problem) {
+    if (let d = l.decl.get(lin_key(id))) {
+        List<string> fs = lin_fields(l.c, ty_of(d));
+        for (int i = 0; i < fs.len(); i += 1) {
+            int s = LIN_LIVE;
+            if (lin_state(l, id) == LIN_ACTOR_OPEN) { s = lin_sget(l, lin_fkey(id, fs[i])); }
+            if (s == wrong) { error_at(l.c.ctx, at, "CWE-772", "linear field 'self." + fs[i] + "' " + problem); }
+        }
+    }
+    l.st.set(lin_key(id), LIN_REPORTED);
+}
+
+// stop(): the actor ends here, so nothing linear may be left in its fields or in hand.
+void lin_stop(Lin l, Node at) {
+    for (int i = 0; i < l.order.len(); i += 1) {
+        int s = lin_state(l, l.order[i]);
+        if (s == LIN_ACTOR || s == LIN_ACTOR_OPEN) {
+            lin_actor_fields(l, l.order[i], LIN_LIVE, at, "is still held when the actor stops here; move it out and release it first");
+        }
+    }
+    lin_held(l, 0, at, "when the actor stops here");
 }
 
 void lin_pop(Lin l, int mark) {
@@ -13128,7 +13184,7 @@ void lin_join(Lin l, Map<int> a, Map<int> b, Node at, string code, string what) 
         if (let x = a.get(ks[i])) { va = x; }
         if (let y = b.get(ks[i])) { vb = y; }
         string parent = lin_kparent(ks[i]);
-        if (parent != "" && !(lin_mget(a, parent) == LIN_OPEN && lin_mget(b, parent) == LIN_OPEN)) {
+        if (parent != "" && !(lin_open(lin_mget(a, parent)) && lin_open(lin_mget(b, parent)))) {
             // A field's state matters only while its struct is open on both sides; otherwise
             // the struct's own state differs (and is reported) or the field keys are stale.
             continue;
@@ -13151,8 +13207,8 @@ void lin_take_field(Lin l, Node e) {
         error_at(l.c.ctx, e, "CWE-772", "the linear field '" + e.s + "' can be moved out only of a variable that holds its linear struct, so that the rest of the struct is still released");
         return;
     }
-    if (let st = linear_struct(l.c, ty_of(root))) {
-        if (e.file != st.file) {
+    if (let st = lin_holder(l.c, ty_of(root))) {
+        if (e.file != st.file && !is_kept(ty_of(root))) {
             error_at(l.c.ctx, e, "CAP-PRIVATE", "only the module that declares linear struct " + st.s + " may move its linear field '" + e.s + "' out; release the struct with that module's function");
             return;
         }
@@ -13172,14 +13228,14 @@ void lin_take_field(Lin l, Node e) {
         l.st.set(lin_key(id), LIN_REPORTED);
         return;
     }
-    if (rs != LIN_LIVE && rs != LIN_OPEN) {
+    if (rs != LIN_LIVE && rs != LIN_ACTOR && !lin_open(rs)) {
         error_at(l.c.ctx, e, "CWE-772", "the linear field '" + e.s + "' of '" + root.s + "' cannot be moved out here");
         return;
     }
-    if (rs == LIN_LIVE) {
+    if (!lin_open(rs)) {
         List<string> fs = lin_fields(l.c, ty_of(root));
         for (int i = 0; i < fs.len(); i += 1) { l.st.set(lin_fkey(id, fs[i]), LIN_LIVE); }
-        l.st.set(lin_key(id), LIN_OPEN);
+        if (rs == LIN_ACTOR) { l.st.set(lin_key(id), LIN_ACTOR_OPEN); } else { l.st.set(lin_key(id), LIN_OPEN); }
     }
     string fk = lin_fkey(id, e.s);
     int fs0 = lin_sget(l, fk);
@@ -13268,7 +13324,7 @@ void lin_borrow(Lin l, Node e) {
             if (rs == LIN_GONE) {
                 error_at(l.c.ctx, root, "CWE-672", lin_desc(l, root.binding_id) + " is used after it was released");
                 l.st.set(lin_key(root.binding_id), LIN_REPORTED);
-            } else if (rs == LIN_OPEN && lin_sget(l, lin_fkey(root.binding_id, e.s)) == LIN_GONE) {
+            } else if (lin_open(rs) && lin_sget(l, lin_fkey(root.binding_id, e.s)) == LIN_GONE) {
                 error_at(l.c.ctx, e, "CWE-672", "linear field '" + root.s + "." + e.s + "' is used after it was moved out");
             }
             return;
@@ -13276,10 +13332,17 @@ void lin_borrow(Lin l, Node e) {
         lin_borrow(l, root);
         return;
     }
+    if (e.k == N_VAR && e.binding_id > 0 && lin_state(l, e.binding_id) == LIN_ACTOR_OPEN) {
+        lin_actor_fields(l, e.binding_id, LIN_GONE, e, "is empty when this method is called; put a value back first");
+        return;
+    }
     lin_use(l, e);
 }
 
 bool lin_is_method(Checker c, string name) {
+    if (let r = c.fns.get(name)) {
+        if (is_runtime(r)) { return r.n > 0 && r.kids[0].s3 != "take"; }
+    }
     // An interface method borrows its receiver unless the interface marks it `take`.
     if (name.len() > 6 && name.slice(0, 6) == "$impl$") {
         if (let f = c.fns.get(name)) {
@@ -13431,7 +13494,7 @@ void lin_assign_field(Lin l, Node s, Node target) {
             return;
         }
         string fk = lin_fkey(root.binding_id, target.s);
-        if (rs == LIN_OPEN && lin_sget(l, fk) == LIN_GONE) {
+        if (lin_open(rs) && lin_sget(l, fk) == LIN_GONE) {
             l.st.set(fk, LIN_LIVE);
             List<string> fs = lin_fields(l.c, ty_of(root));
             bool whole = true;
@@ -13439,7 +13502,8 @@ void lin_assign_field(Lin l, Node s, Node target) {
                 if (lin_sget(l, lin_fkey(root.binding_id, fs[i])) != LIN_LIVE) { whole = false; }
             }
             if (whole) {
-                l.st.set(lin_key(root.binding_id), LIN_LIVE);
+                if (rs == LIN_ACTOR_OPEN) { l.st.set(lin_key(root.binding_id), LIN_ACTOR); }
+                else { l.st.set(lin_key(root.binding_id), LIN_LIVE); }
                 lin_drop_fields(l, root.binding_id);
             }
             return;
@@ -13504,6 +13568,14 @@ bool lin_stmt(Lin l, Node s) {
             return true;
         }
         Node ex = s.kids[0];
+        if (ex.k == N_CALL && ex.s == "stop") {
+            if (let halt = l.c.fns.get("stop")) {
+                if (is_runtime(halt)) {
+                    lin_stop(l, s);
+                    return false;
+                }
+            }
+        }
         if (holds_linear(l.c, ty_of(ex))) {
             error_at(l.c.ctx, s, "CWE-772", "the result of this call is a " + type_str(ty_of(ex)) + " and is discarded; hold it in a variable and release it");
             lin_parts(l, ex);
@@ -13653,6 +13725,18 @@ void lin_body(Checker c, Node owner, int nparams, Node body, bool method) {
             lin_bind(l, prm, state);
         }
     }
+    if (actor_of_fn(c, owner) != "") {
+        Node self = owner.kids[0];
+        List<string> held = lin_fields(c, ty_of(self));
+        if (held.len() > 0) {
+            // A constructor starts with every field empty.
+            lin_bind(l, self, LIN_ACTOR);
+            if (owner.s3 == "new") {
+                l.st.set(lin_key(self.binding_id), LIN_ACTOR_OPEN);
+                for (int h = 0; h < held.len(); h += 1) { l.st.set(lin_fkey(self.binding_id, held[h]), LIN_GONE); }
+            }
+        }
+    }
     if (lin_block(l, body)) { lin_held(l, 0, body, "when the function ends"); }
 }
 
@@ -13667,7 +13751,7 @@ void check_linear(Checker c, List<Node> decls) {
     if (!any) { return; }
     for (int d = 0; d < decls.len(); d += 1) {
         Node n = decls[d];
-        if (n.k == N_FN) {
+        if (n.k == N_FN && !is_runtime(n)) {
             if (linear_misplaced(c, ty_of(n))) {
                 error_at(c.ctx, n, "CWE-772", "linear values cannot be returned inside " + type_str(ty_of(n)));
             }
@@ -13800,11 +13884,11 @@ void check_locking(Checker c, Node s) {
 //                every plain or public struct, an enum with payloads, List, Map, string, Tainted (label kept),
 //                Html, LogText, CsvText, NetAddress (an address, not an authority), whose
 //                every reachable part is Static or Copy.
-//   Move         handed over by identity, never copied (A10 must make the sender give it up;
-//                not yet checked, see docs/SPEC.md): the host
+//   Move         handed over by identity, never copied, so the sender must give it up: the linear
+//                runtime objects (Link, Credit, Reply; Budget joins them in A11), and the host
 //                authorities and owned host handles (D25), Secret (decision 1 of 11 December
-//                2026, revising D25), and an optional or an enum value carrying one directly. The linear runtime objects (Credit, Link, Reply, Budget)
-//                join this class when they exist (A10, A11).
+//                2026, revising D25), and an optional or an enum value carrying one directly. The checker cannot yet
+//                show that a sender gives up a host handle or a Secret, so A10 refuses to send one.
 //   NotSendable  Grant (D25), function values (closures capture references), lockable, linear,
 //                opaque and sensitive structs, structs with private fields, Seachest's structs,
 //                a Move part reachable through a struct, List or Map (an alias of
@@ -13813,8 +13897,7 @@ void check_locking(Checker c, Node s) {
 // The class of a type is the join (Static < Copy < Move < NotSendable) over every type
 // reachable from it, so recursive types need no fixpoint: each reachable type, together with
 // whether it is reached through a mutable container, is visited once.
-// Only the checker uses this today; nothing is sent until actors exist (A9, A10). Stage 0
-// performs none of these checks.
+// Actor declarations (A9) and messages (A10) use it. Stage 0 performs none of these checks.
 
 export const int SEND_STATIC = 1;
 export const int SEND_COPY = 2;
@@ -13949,6 +14032,14 @@ void send_visit(SendWalk w, Type t, bool shared, string path, int depth) {
         }
         if (k == TY_STRUCT) {
             if (let st = w.c.structs.get(t.name)) {
+                if (is_runtime(st) && !is_kept(t)) {
+                    if (shared) {
+                        send_join(w, SEND_NOT, send_at(path, "the linear " + t.name + " held in a struct or collection"));
+                    } else {
+                        send_join(w, SEND_MOVE, t.name);
+                    }
+                    return;
+                }
                 if (st.n == 2) {
                     send_join(w, SEND_NOT, send_at(path, "the lockable struct " + t.name));
                     return;
@@ -14054,7 +14145,7 @@ export List<string> sendable_report(Checker c, List<Node> decls) {
         // A function-type dispatcher ($apply$...) is the compiler's own, not the program's.
         bool own = d.k == N_FN && d.s.len() >= 7 && d.s.slice(0, 7) == "$apply$";
         List<Node> pending = new List<Node>();
-        if (d.k == N_FN && !own) {
+        if (d.k == N_FN && !own && !is_runtime(d)) {
             for (int p = 0; p < d.n; p += 1) {
                 if (d.kids[p].s != "" && d.kids[p].s.at(0) != '$') { out.push(sendable_line(c, d.kids[p])); }
             }
@@ -14816,7 +14907,7 @@ export void blocks_as_actor(Checker c, List<Node> decls, string fn, bool main_ne
 // (A6) nor, outside actor Main, read a constant that is not Static (A5). The constructor sets
 // every field before anything reads one, since a field has no value until then.
 //
-// There is no way to spawn an actor yet, and no runtime for one: `capstanc check` accepts a
+// There is no way to spawn an actor yet (A11), and no runtime for one: `capstanc check` accepts a
 // program with actors, and refuse_actors stops every command that would generate code.
 
 bool is_actor(Node d) { return d.k == N_STRUCT && d.n == 3; }
@@ -14969,6 +15060,7 @@ void check_actors(Checker c, List<Node> decls) {
     for (int pass = 0; pass < 2; pass += 1) {
         for (int j = 0; j < decls.len(); j += 1) {
             Node d2 = decls[j];
+            if (is_runtime(d2)) { continue; }
             bool generated = d2.s.len() > 0 && d2.s.at(0) == '$';
             if (generated != (pass == 1) || (generated && misused)) { continue; }
             string actor = actor_of_fn(c, d2);
@@ -15010,6 +15102,363 @@ void check_actors(Checker c, List<Node> decls) {
             if (let st = c.structs.get(owner)) { check_actor_fields_set(c, st, d3); }
         }
     }
+}
+
+// ---- links, credits and replies (concurrency A10) ---------------------------------
+//
+// How one actor reaches another (docs/architecture/CONCURRENCY-ACTORS-V1.md sections 3 to 5). The
+// types are ordinary declarations, added to a program that declares an actor, so the rules for
+// linear structs, enums and generics hold for them with nothing said twice:
+//   - Link<A>, Credit<A> and Reply<T> are linear structs no source file declares, so no program
+//     makes one with new or ends one with destroy();
+//   - Credit<A> has one method for each behaviour of A, which uses the credit up and returns a
+//     linear outcome: a send with no credit, or whose refusal is ignored, cannot be written;
+//   - each send keeps its own record of the linear arguments a refusal hands back.
+// A method in LINK_TAKES uses its receiver up. The bodies are never checked or run: s3 is
+// "runtime", no command that generates code accepts an actor, and step P4 supplies the code.
+
+const string LINK_TYPES = "linear struct Link<A> { Credit<A>? credit() { } Link<A>? split(int credits) { } void notify() { } void release() { } } " +
+    "linear struct Credit<A> { void give_back() { } } " +
+    "linear struct Reply<T> { void answer(T value) { } void refuse() { } } " +
+    "enum Answer<T> { Value(T value), Refused(AnswerRefusal why) } " +
+    "enum AnswerRefusal { Declined, Stopped, ReceiverHeapFull } " +
+    "enum SendRefusal { NoReplySlot, Stopped, HopsSpent, MessageTooLarge, ReceiverHeapFull } " +
+    "void stop() { }";
+
+bool link_takes(string fn) {
+    return fn == "Link__release" || fn == "Credit__give_back" || fn == "Reply__answer" || fn == "Reply__refuse";
+}
+
+// The record of what a refused send hands back: whoever sent it takes it apart.
+bool is_kept(Type t) { return starts_with(t.name, "$kept$"); }
+
+bool is_runtime(Node d) { return (d.k == N_STRUCT || d.k == N_FN) && d.s3 == "runtime"; }
+
+// A program that declares an actor has the types above, under names of its own nowhere else.
+void add_link_types(Ctx ctx, List<Node> decls) {
+    bool any = false;
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (is_actor(decls[i])) { any = true; }
+    }
+    if (!any) { return; }
+    List<Node> added = parse_program(ctx, lex(ctx, taint(LINK_TYPES), -1));
+    Map<int> names = new Map<int>();
+    names.set("reply_to", 1);
+    for (int a = 0; a < added.len(); a += 1) {
+        names.set(added[a].s, 1);
+        if (added[a].k != N_ENUM) { added[a].s3 = "runtime"; }
+        if (added[a].k == N_FN && link_takes(added[a].s)) { added[a].kids[0].s3 = "take"; }
+    }
+    Map<Node> behaviours = new Map<Node>();
+    for (int d = 0; d < decls.len(); d += 1) {
+        if (names.has(decls[d].s) && decls[d].k != N_TEST) {
+            error_at(ctx, decls[d], "CWE-694", "'" + decls[d].s + "' names part of the actor runtime in a program that declares an actor; choose another name");
+        }
+        if (decls[d].k == N_FN && decls[d].s3 == "behaviour") { behaviours.set(decls[d].s, decls[d]); }
+    }
+    Map<int> made = new Map<int>();
+    int own = decls.len();
+    for (int f = 0; f < own; f += 1) {
+        string actor = "";
+        if (decls[f].k == N_FN && (decls[f].s3 == "new" || decls[f].s3 == "behaviour" || decls[f].s3 == "method")) {
+            actor = ty_of(decls[f].kids[0]).name;
+        }
+        name_replies(ctx, decls[f], actor, behaviours, made, added);
+    }
+    for (int k = 0; k < added.len(); k += 1) { decls.push(added[k]); }
+}
+
+// `reply_to(b)` names a behaviour, not a value, so it is resolved before names are: it becomes a
+// call of $reply$A__b, whose result is the Reply<T> that b's Answer<T> parameter fits.
+void name_replies(Ctx ctx, Node root, string actor, Map<Node> behaviours, Map<int> made, List<Node> added) {
+    List<Node> pending = new List<Node>();
+    pending.push(root);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        for (int k = 0; k < n.kids.len(); k += 1) { pending.push(n.kids[k]); }
+        if (n.k != N_CALL || n.s != "reply_to") { continue; }
+        if (actor == "") {
+            error_at(ctx, n, "", "reply_to() names a behaviour of the actor that asks, so it can be written only inside an actor");
+            continue;
+        }
+        Node? asked = none;
+        if (n.kids.len() == 1 && n.kids[0].k == N_VAR) { asked = behaviours.get(actor + "__" + n.kids[0].s); }
+        if (let b = asked) {
+            if (b.n == 2 && ty_of(b.kids[1]).name == "Answer" && ty_of(b.kids[1]).args.len() == 1) {
+                n.s = "$reply$" + b.s;
+                n.kids = new List<Node>();
+                if (!made.has(n.s)) {
+                    made.set(n.s, 1);
+                    Type reply = mk_named(TY_STRUCT, "Reply");
+                    reply.args.push(copy_type(ty_of(b.kids[1]).args[0]));
+                    added.push(runtime_fn(n.s, reply));
+                }
+                continue;
+            }
+        }
+        error_at(ctx, n, "", "reply_to() takes the name of a behaviour of actor " + actor + " whose one parameter is an Answer, for example behaviour got(Answer<int> a)");
+    }
+}
+
+Node runtime_fn(string name, Type result) {
+    Node f = mk_node_s(N_FN, name, -1, 0);
+    f.s3 = "runtime";
+    f.ty = result;
+    f.kids.push(mk_node(N_BLOCK, -1, 0));
+    return f;
+}
+
+Node typed_part(int kind, string name, Type t) {
+    Node p = mk_node_s(kind, name, -1, 0);
+    p.ty = t;
+    return p;
+}
+
+// The name of the generic runtime type t is an instance of ("" if none).
+string runtime_generic(Mono m, Type t) {
+    if (let d = m.decl_of.get(t.name)) {
+        if (d.k == N_STRUCT && is_runtime(d)) {
+            if (let g = m.inst_generic.get(t.name)) { return g; }
+        }
+    }
+    return "";
+}
+
+// Does t hold a link, credit or reply: directly, as an optional, or in an enum's payload?
+bool holds_runtime(Mono m, Type t, Map<int> seen) {
+    if (runtime_generic(m, t) != "") { return true; }
+    if (t.k == TY_OPT && t.args.len() == 1) { return holds_runtime(m, t.args[0], seen); }
+    if (seen.has(t.name)) { return false; }
+    if (let d = m.decl_of.get(t.name)) {
+        if (d.k != N_ENUM) { return false; }
+        seen.set(t.name, 1);
+        for (int v = 0; v < d.kids.len(); v += 1) {
+            for (int f = 0; f < d.kids[v].kids.len(); f += 1) {
+                Type payload = copy_type(ty_of(d.kids[v].kids[f]));
+                mono_type(m, d, payload);
+                if (holds_runtime(m, payload, seen)) { return true; }
+            }
+        }
+    }
+    return false;
+}
+
+void add_runtime(Mono m, Node at, Node d, string display) {
+    m.out.push(d);
+    m.decl_of.set(d.s, d);
+    m.sites.set(d.s, at);
+    m.display.set(d.s, display);
+}
+
+// Credit<A> was instantiated: give it a method for each behaviour b of A. c.b(args) uses c up and
+// returns Sent or Refused(credit, kept, why).
+void add_sends(Mono m, Node at, string actor, string credit) {
+    List<string> names = m.decl_of.keys();
+    string prefix = actor + "__";
+    for (int i = 0; i < names.len(); i += 1) {
+        if (names[i].len() <= prefix.len() || names[i].slice(0, prefix.len()) != prefix) { continue; }
+        if (let b = m.decl_of.get(names[i])) {
+            if (b.k != N_FN || b.s3 != "behaviour") { continue; }
+            string short = names[i].slice(prefix.len(), names[i].len());
+            if (short == "give_back") {
+                error_at(m.ctx, b, "", "a behaviour cannot be called give_back: that is how an unused Credit is returned");
+                continue;
+            }
+            string shown = actor + "." + short;
+            Node kept = mk_node_s(N_STRUCT, "$kept$" + names[i], -1, 0);
+            kept.s3 = "runtime";
+            Node send = runtime_fn(credit + "__" + short, mk_named(TY_STRUCT, "$sent$" + names[i]));
+            Node body = send.kids[0];
+            send.kids.pop();
+            Node self = typed_part(N_PARAM, "self", mk_named(TY_STRUCT, credit));
+            self.s3 = "take";
+            send.kids.push(self);
+            for (int p = 1; p < b.n; p += 1) {
+                Type t = copy_type(ty_of(b.kids[p]));
+                mono_type(m, b.kids[p], t);
+                Node arg = typed_part(N_PARAM, b.kids[p].s, t);
+                arg.s3 = b.kids[p].s3;   // `const string`: the sender must give fixed text
+                send.kids.push(arg);
+                if (!holds_runtime(m, t, new Map<int>())) { continue; }
+                // Linear, so the refusal hands it back. A Reply made by reply_to() in the send goes
+                // with its slot instead, and then there is none to hand back.
+                kept.n = 1;
+                Type back = copy_type(t);
+                if (runtime_generic(m, t) == "Reply") { back = mk_wrap(TY_OPT, back); }
+                kept.kids.push(typed_part(N_FIELD, b.kids[p].s, back));
+            }
+            send.n = b.n;
+            send.kids.push(body);
+            Node sent = mk_node_s(N_ENUM, "$sent$" + names[i], -1, 0);
+            sent.kids.push(mk_node_s(N_VARIANT, "Sent", -1, 0));
+            Node refused = mk_node_s(N_VARIANT, "Refused", -1, 0);
+            refused.kids.push(typed_part(N_FIELD, "credit", mk_named(TY_STRUCT, credit)));
+            refused.kids.push(typed_part(N_FIELD, "kept", mk_named(TY_STRUCT, kept.s)));
+            refused.kids.push(typed_part(N_FIELD, "why", mk_named(TY_STRUCT, "SendRefusal")));
+            sent.kids.push(refused);
+            add_runtime(m, at, kept, "Kept<" + shown + ">");
+            add_runtime(m, at, sent, "Outcome<" + shown + ">");
+            add_runtime(m, at, send, "Credit<" + actor + ">." + short);
+            if (kept.n == 1) {
+                Node release = runtime_fn(kept.s + "__release", mk_type(TY_VOID));
+                Node all = typed_part(N_PARAM, "self", mk_named(TY_STRUCT, kept.s));
+                all.s3 = "take";
+                release.kids.insert(0, all);
+                release.n = 1;
+                add_runtime(m, at, release, "Kept<" + shown + ">.release");
+            }
+        }
+    }
+}
+
+// Called for each new instance of Link, Credit or Reply, whose argument is concrete.
+void runtime_instance(Mono m, Node at, string generic, string inst, List<Type> args) {
+    if (generic == "Reply" || mentions_placeholder(m, args[0])) { return; }
+    if (let a = m.decl_of.get(args[0].name)) {
+        if (is_actor(a)) {
+            if (generic == "Credit") { add_sends(m, at, a.s, inst); }
+            return;
+        }
+    }
+    error_at(m.ctx, at, "", generic + "<" + type_str(args[0]) + "> is not a type: a " + generic + " is for an actor, and " + type_str(args[0]) + " is not one");
+}
+
+// A part of a message that moves but is not linear (a Secret, a host authority), or "" if none.
+string unlinear_move(Checker c, Type t, Map<int> seen) {
+    if (t.k == TY_SECRET) { return "a Secret"; }
+    if (t.k == TY_HOST && t.name != "NetAddress") { return "the host authority " + t.name; }
+    if (t.k == TY_ENUM && !seen.has(t.name)) {
+        seen.set(t.name, 1);
+        if (let en = c.enums.get(t.name)) {
+            for (int v = 0; v < en.kids.len(); v += 1) {
+                for (int f = 0; f < en.kids[v].kids.len(); f += 1) {
+                    string part = unlinear_move(c, ty_of(en.kids[v].kids[f]), seen);
+                    if (part != "") { return part; }
+                }
+            }
+        }
+    }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        string inner = unlinear_move(c, t.args[i], seen);
+        if (inner != "") { return inner; }
+    }
+    return "";
+}
+
+bool starts_with(string s, string prefix) { return s.len() >= prefix.len() && s.slice(0, prefix.len()) == prefix; }
+
+// The uses of the runtime in one function, `fn`; `actor` is the actor whose code it is, or "".
+void check_link_uses(Checker c, Node fn, string actor) {
+    List<Node> pending = new List<Node>();
+    pending.push(fn);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        bool sends = false;
+        if (n.k == N_CALL) {
+            if (let f = c.fns.get(n.s)) {
+                if (f.s3 == "runtime") {
+                    check_link_call(c, fn, actor, n, f);
+                    sends = starts_with(ty_of(f).name, "$sent$");
+                }
+            }
+            if (starts_with(n.s, "$reply$")) {
+                error_at(c.ctx, n, "", "reply_to() can be written only as an argument of a send, which reserves the slot its answer arrives in");
+            }
+        }
+        for (int k = n.kids.len() - 1; k >= 0; k -= 1) {
+            if (sends && k > 0 && n.kids[k].k == N_CALL && starts_with(n.kids[k].s, "$reply$")) { continue; }
+            pending.push(n.kids[k]);
+        }
+    }
+}
+
+void check_link_call(Checker c, Node fn, string actor, Node n, Node f) {
+    if (n.s == "stop" && (actor == "" || fn.s3 != "behaviour")) {
+        error_at(c.ctx, n, "", "stop() ends the actor that is handling a message, so it can be written only in a behaviour");
+    }
+    if (n.kids.len() == 0) { return; }
+    if (starts_with(n.s, "Link$") && f.s.slice(f.s.len() - 8, f.s.len()) == "__notify") {
+        bool told = false;
+        if (let b = c.fns.get(actor + "__credit_returned")) { told = b.s3 == "behaviour" && b.n == 1; }
+        if (actor == "") {
+            error_at(c.ctx, n, "", "notify() asks for a message to this actor, so it can be written only inside an actor");
+        } else if (!told) {
+            error_at(c.ctx, n, "", "notify() asks for a credit_returned message, so actor " + actor + " must declare behaviour credit_returned()");
+        }
+    }
+    for (int p = 1; p < f.n; p += 1) {
+        string part = unlinear_move(c, ty_of(f.kids[p]), new Map<int>());
+        if (part != "") {
+            error_at(c.ctx, n, "CWE-567", "this message would hand over " + part + " while the sender could keep another name for it; the compiler cannot yet show that a sender gives one up, so it cannot be sent");
+        }
+    }
+}
+
+void check_links(Checker c, List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_FN && d.s3 == "runtime") {
+            if (starts_with(d.s, "Reply$") && d.n == 2) {
+                Sendable s = sendable_type(c, ty_of(d.kids[1]));
+                if (s.cls == SEND_NOT) {
+                    Node at = d;
+                    if (let site = c.inst_site.get(d.s)) { at = site; }
+                    error_at(c.ctx, at, "CWE-567", "a Reply cannot carry " + type_str(ty_of(d.kids[1])) + ": it is " + sendable_text(s));
+                }
+            }
+            continue;
+        }
+        if (d.k == N_FN || d.k == N_TEST || d.k == N_POLICY || d.k == N_CONST) { check_link_uses(c, d, actor_of_fn(c, d)); }
+    }
+}
+
+// The analyses that follow data from call to call must follow a message too, so while they run a
+// send is given the body `A__b(self, args)` and an answer calls every behaviour that could
+// receive it. Those that ask what runs inside a handler (waits, locks, constants) must not see it:
+// the receiver runs later, in a turn of its own.
+void show_messages(Checker c, List<Node> decls, bool shown) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k != N_FN || d.s3 != "runtime" || d.n == 0) { continue; }
+        Node body = d.kids[d.n];
+        body.kids = new List<Node>();
+        if (!shown) { continue; }
+        for (int p = 0; p < d.n; p += 1) {
+            if (d.kids[p].binding_id <= 0) { assign_binding_id(c, d.kids[p]); }
+        }
+        string outcome = ty_of(d).name;
+        if (starts_with(outcome, "$sent$")) { body.kids.push(handled_by(d, outcome.slice(6, outcome.len()), none)); }
+        if (starts_with(d.s, "Reply$") && d.n == 2) {
+            for (int r = 0; r < decls.len(); r += 1) {
+                Node q = decls[r];
+                if (q.k != N_FN || !starts_with(q.s, "$reply$") || ty_of(q).name != ty_of(d.kids[0]).name) { continue; }
+                string target = q.s.slice(7, q.s.len());
+                if (let b = c.fns.get(target)) { body.kids.push(handled_by(d, target, ty_of(b.kids[1]))); }
+            }
+        }
+    }
+}
+
+// The statement `target(params of f)`; with `answer`, the last argument is wrapped in its Value.
+Node handled_by(Node f, string target, Type? answer) {
+    Node call = mk_node_s(N_CALL, target, -1, 0);
+    call.ty = mk_type(TY_VOID);
+    for (int p = 0; p < f.n; p += 1) {
+        Node arg = typed_part(N_VAR, f.kids[p].s, ty_of(f.kids[p]));
+        arg.binding_id = f.kids[p].binding_id;
+        call.kids.push(arg);
+    }
+    if (let t = answer) {
+        Node value = typed_part(N_ENUMVAL, "Value", t);
+        value.s2 = t.name;
+        value.kids.push(call.kids[1]);
+        call.kids[1] = value;
+    }
+    Node s = mk_node(N_EXPR, -1, 0);
+    s.kids.push(call);
+    return s;
 }
 
 // Every command that generates code refuses a program with actors: nothing can run one yet.
@@ -16435,6 +16884,18 @@ void check_labels(Checker c, List<Node> decls) {
     if (!lb_wanted(c, decls)) { return; }
     LbState s = new LbState{c: c, bits: new Map<int>(), pts: new Map<Map<int>>(), otype: new Map<string>(),
         site: new Map<Node>(), pc: new Map<int>(), pcin: new Map<int>(), fname: "", cur: 0, shared: new Map<int>(), changed: true};
+    // An actor's one value is made by the runtime, not by the program. Its fields outlive every
+    // message, and with it every request.
+    for (int a = 0; a < decls.len(); a += 1) {
+        string actor = actor_of_fn(c, decls[a]);
+        if (actor == "") { continue; }
+        string ao = "actor:" + actor;
+        s.otype.set(ao, actor);
+        s.shared.set(ao, 1);
+        Map<int> me = new Map<int>();
+        me.set(ao, 1);
+        lb_add(s, lb_var(decls[a].kids[0]), 0, me, decls[a]);
+    }
     int rounds = 0;
     while (s.changed && rounds < LB_MAX_ROUNDS) {
         s.changed = false;
