@@ -58,3 +58,9 @@ These were judged by eye, on heads in clay and in photographs. #1289's own measu
 
 Everybody is an adult: an age under eighteen cannot be written down. Nobody is real: there is no way in for a photograph here. The names of
 places move a few averages for invented people, and must not be used to tell where a real person is from.
+
+## Brows, eyes and foreheads
+
+Until 25 December 2026 every face had the look of a Neanderthal. Measured, the brow stood 18 to 19 mm in front of the eye on a man; it should be [8 to 10](https://pocketdentistry.com/forehead-eyebrows-and-eyes/). The point between the brows was level with the base of the nose; it should be [10 mm behind it, give or take 3.5](https://patents.google.com/patent/US5951498). The brow, forehead and root of the nose have gone back, so that six people measured have brows 7 to 11 mm in front of the eye and that point 4 to 8 mm behind. Eyes are 1 mm further forward and a little longer, pupils are the size they are in daylight, and a man's hairline is 5 mm higher; those are by eye.
+
+![Before above, after below](images/brow-before-after.jpg)

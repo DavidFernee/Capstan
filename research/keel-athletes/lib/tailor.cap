@@ -93,6 +93,8 @@ export int cut_at_(List<Edge_> l,P3 p){int most=-(1<<30);for(int i=0;i<l.len();i
 
         if(e.kind==2){int x=q.x;int y=m_min((q.y-e.b)*4/5,0);int z=q.z-e.c;v=e.a-whole_root_(x*x+y*y+z*z);if(q.y>e.b){z=q.z-e.d;v=m_max(v,e.a*136/100-whole_root_(x*x+z*z));}}      // nothing inside a ball or in the columns above it, one leaning back: the opening for a neck
         if(e.kind==3){P3 k=e.g.back(p);v=m_min(e.a-q.y,(k.x*e.d-e.b)*e.c);if(e.r>0){v=m_min(v,e.r-whole_root_(q.x*q.x+q.z*q.z));}}                 // on one side only: nothing beyond a along that limb
+        if(e.kind==4){ // a sports bra: straps over the shoulders, scooped between them, cut in at the arms, a band under it. a: the height of the shoulder; b: a mm
+            int one=m_max(e.b,1);int h=(q.y-e.a)/one;int x=m_abs(q.x)*8/one;int scoop= -96;if(q.z<0){scoop= -78;}int gap=500*whole_root_(m_clamp((h-scoop)*1000000/84,0,1000000))/1000;int wide=880+1320*(1000-rise_(h,-178,-78))/1000;v=m_max(m_max((-232-h)*8,x-wide),(h-75)*8);if(h>scoop){v=m_max(v,gap-x);}}
         most=m_max(most,v);}return most;}
 export int mm_of(int n){return n*PER_MM;}
 // A top. ease: how far it stands off, mm. sleeve: its length from the shoulder, mm; 0 for none. hem: mm above the hip joints. neck: its opening, mm.
@@ -113,7 +115,7 @@ export Sewn cut_shorts(Physique b,int ease,int long_,int loose){
     List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:p,g:p,a:top,b:0,c:0,d:0,r:0});
     for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.thigh[i];q.again(LEG_L+i);q.k=40*per;int w=82+loose-down_(long_,per)/(per*110)+b.fat*16/1000+b.muscle*6/1000;int down=long_*per;if(full){down=r.leg;}q.bar(u.put(s*10*per,-10*per,0),u.put(s*4*per,-down-30*per,0),(w+8)*per,(w-loose/3)*per,0);
         if(full){At_ f=r.shin[i];q.bar(f.put(0,0,-6*per),f.put(0,-r.shank,4*per),(w-loose/3-14)*per,(50+loose/2)*per,0);l.push(new Edge_{kind:3,f:f,g:p,a:-(down_(long_,per)-r.leg),b:0,c:8,d:s,r:0});}
-        else{l.push(new Edge_{kind:3,f:u,g:p,a:-down,b:0,c:8,d:s,r:0});}}
+        else{l.push(new Edge_{kind:3,f:u,g:p,a:-down,b:0,c:8,d:s,r:0});l.push(new Edge_{kind:1,f:p,g:p,a:-down,b:0,c:0,d:0,r:0});}}
     P3 o=p.o;Sewn g=sewn_from(b,r,q,ease*per,224,p3(o.x-22000,o.y-36000,o.z-12000),p3(o.x+22000,o.y+6000,o.z+12000),l,1000);
     // the waistband holds on
     for(int i=0;i<g.points();i+=1){P3 v=p.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>top-34*per){g.held[i]=260;}}
