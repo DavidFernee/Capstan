@@ -10,7 +10,7 @@ picture and carries keys, fingers and gamepads to it. `research/keel-outback` is
 | `live.js` | WebGL 2: ground, water, shadows, sky, haze, grass, dust, one or two views; the clock; the hands |
 | `light.js` | for any WebGL 2 page, with no game in it: a sky of scattered light and cloud worked out once and used for haze, light and reflections; tiling close-up surfaces and leaf cards made on the graphics card at start; the finish (hollows darkened, glow, film). `page.py` puts it before `live.js` |
 | `bake.cap` | Packs Keel triangles, once and natively, for the page |
-| `page.py` | Puts it all in one HTML file with nothing to fetch |
+| `page.py` | Puts it all in one HTML file with nothing to fetch; and, for a server, the same as a small page with the heavy parts in files beside it |
 | `replay.js` | Presses in WebAssembly what a native run pressed and compares the two games number by number |
 
 ## What a game provides
@@ -37,7 +37,7 @@ each (place, reach in mm, colour). Bits 24 and 25 of a thing's or person's colou
 
 **A shape**: 0, or 1 for a square of ground; where it starts; how many 1/16 mm to a unit; corners along a side, for ground; corners; triangles; then eight
 numbers a corner (place, direction in 1/16384, colour, stuff) and three a triangle. Stuffs: 0 dull, 1 earth, 2 leaf, 3 coat, 4 pane, 5 steel, 6 water,
-7 rubber, 8 ribbed sheet, 9 indoors, 10 glows, 11 tarmac, 12 cloth, 13 skin, 14 wood. Squares of ground come first, row by row, and send no triangles.
+7 rubber, 8 ribbed sheet, 9 indoors, 10 glows, 11 tarmac, 12 cloth, 13 skin, 14 wood, 15 to 18 see `live.js`, 19 cloth with a printed pattern. Squares of ground come first, row by row, and send no triangles.
 
 **Weather**: `sun`, `sunlight`, `cover`, `storm`, `dust`, `under`, `gap`, `lift` and `strength` paint the sky (`light.js`); `exposure`, `contrast`, `glow` and `warm` set the finish; `rain`, `wind`, `wetair` and `flash` the storm. All are changed with `live.weather`; `dry(player)` tells the page who is under a roof. `plain: true` asks for smaller pictures, for phones.
 

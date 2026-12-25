@@ -1,5 +1,5 @@
 #!/bin/sh
-# The Big Wet for a browser: build/outback.html, one file with nothing to fetch. Capstan to C by capstanc (make native), C to WebAssembly by Zig's
+# The Big Wet for a browser: build/outback.html, one file with nothing to fetch, and build/outback, the same with a small page first and the rest beside it. Capstan to C by capstanc (make native), C to WebAssembly by Zig's
 # compiler (pip install ziglang). The Bushmaster's outside is drawn once, by a native program, from research/keel-twin.
 set -eu
 cd "$(dirname "$0")/../.."; G=research/keel-outback; L=research/keel-live; mkdir -p build
@@ -15,6 +15,7 @@ python3 -I -S bin/capstan-launch build/outback-sounds > build/outback-sounds.txt
 python3 -m ziglang cc -target wasm32-wasi -mexec-model=reactor -O2 -w -I $L -I build -DGAME='"outback.c"' -o build/outback.wasm $L/live.c -Wl,--strip-all
 wait $baking
 for m in cell map; do sh examples/shroud/menus/build.sh $m; done
-python3 -I $L/page.py $G/page.html $L/live.js build/outback-models.txt build/outback.wasm build/outback.html \
-  SOUNDS=build/outback-sounds.txt NOISE=$G/noise.js NEAR=$G/land-near.jpg FAR=$G/land-far.jpg examples/shroud/menus/web build cell map
-ls -l build/outback.html
+printf '{%s}' "$(tr -d '\n' < build/outback-sounds.txt | sed 's/,$//')" > build/outback-sounds.json
+python3 -I $L/page.py $G/page.html $L/live.js build/outback-models.txt build/outback.wasm build/outback.html beside=build/outback \
+  NOISE=$G/noise.js sounds.json:build/outback-sounds.json near.jpg:$G/land-near.jpg far.jpg:$G/land-far.jpg examples/shroud/menus/web build cell map
+ls -l build/outback.html build/outback

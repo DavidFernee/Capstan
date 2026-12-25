@@ -15,3 +15,5 @@
   from above over any game's ground.
 - Keel, research: in the outback game nobody stands inside a wall, the truck or another person, and its check measures it on
   every tick. The game opens on the cell menu and pauses to the map menu.
+- Keel, research: the outback game opens on its menu in about 3 seconds on a simulated phone connection, and loads the rest behind it. The Bushmaster's
+  wheels stand up (they had been drawn lying flat), and its people wear patterned cloth, belts, pockets and boots.

@@ -8,7 +8,7 @@ Bushmaster to the link-up. With one player the game plays Zahra; with two, the s
 ```
 make native                          # once: the Capstan compiler
 pip install ziglang                  # once: C to WebAssembly
-sh research/keel-outback/build.sh    # build/outback.html, one file; open it
+sh research/keel-outback/build.sh    # build/outback.html, one file; open it. build/outback is the same for a server
 sh research/keel-outback/check.sh    # play it with no page, then again in WebAssembly, and compare
 ```
 
@@ -61,6 +61,11 @@ drawn, and the check measures it at every tick of the whole mission. Not covered
 Nothing is recorded. `sounds.cap` says which published formula each sound follows and which numbers are guesses. The door and the roof are flat plates that
 stand in for real ones, the engine is a six-cylinder diesel in general, and the shots are plain pressure pulses with invented lengths that say nothing about
 a real weapon. They have been checked by their pitches and loudness, and not yet by many ears. The player is `examples/shroud/menus/web/sound.js`.
+
+## Opening on a phone
+
+On a simulated 10 Mbit/s connection the menu is up in about 3 seconds from `build/outback`, against about 32 from the one file. The game itself and its small shapes come next, while
+the menu is being read; then sound, the land's colours, and people and the truck close up, each put in as it arrives. Not yet timed on a real phone.
 
 ## Playing together
 

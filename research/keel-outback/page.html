@@ -46,30 +46,29 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 18px;margin:0 0 1.
 <div id="front"><div>
 <h1>The Big Wet</h1>
 <p id="intro">Camp Freedom is lost. The radar went dark, the Holy Brotherhood came ashore under a cyclone, and you woke up behind a locked door. Somebody has just killed the guard outside it.</p>
-<div class="go"><button class="main" id="one" disabled>Building the camp</button><button id="two" hidden>Two players</button><button id="drive" hidden>Just drive</button><button id="right" hidden>Back on the road</button><button id="again" hidden>Start over</button></div>
+<div class="go"><button class="main" id="one" disabled>Loading</button><button id="two" hidden>Two players</button><button id="drive" hidden>Just drive</button><button id="right" hidden>Back on the road</button><button id="again" hidden>Start over</button></div>
 <div id="how" hidden><dl><dt>Move, look</dt><dd>W A S D and the mouse</dd><dt>Use, take down</dt><dd>E</dd><dt>Fire, aim</dt><dd>Left and right mouse button</dd><dt>Stay low, run</dt><dd>C, Shift</dd><dt>Reload, swap</dt><dd>R, Q</dd><dt>Sound on or off</dt><dd>M</dd><dt>In the truck</dt><dd>W A S D, Space to brake, V for the view, R if she rolls</dd><dt>Gamepad</dt><dd>Sticks and triggers; X to use, B to stay low, Y to swap</dd><dt>On a phone</dt><dd>The pads on the screen; drag anywhere else to look</dd><dt>Two players</dt><dd>The second plays Zahra. A gamepad each is best. On the keys: arrows to walk and turn, Enter to fire, Right Shift to use, / to stay low.</dd></dl><p>The land is a real piece of the Kimberley, turned and fitted round an invented base. Its colours contain modified Copernicus Sentinel data 2026. Its shape is made with Copernicus DEM, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.</p></div>
 <small>Everyone in it is invented, and so are the group, the base and its layout, and how anything shoots, drives or breaks. It says nothing about real equipment. Not connected with, or approved by, the Australian Defence Force.</small>
 </div></div>
 <script>
 /*LIVE*/
 /*MENUS*/
-/*MODELS*/
-/*WASM*/
-const SOUNDS={
-/*SOUNDS*/
-};
 /*NOISE*/
-const LAND={near:'/*NEAR*/',far:'/*FAR*/',half:[1000,6000]};
+/*PARTS*/
+// A heavy part, whichever way it comes: inside the page, or from a file beside it. told: how many bytes have come so far.
+const part=async(name,told=()=>{})=>{const p=PARTS[name];if(typeof p==='string')return Uint8Array.from(atob(p),c=>c.charCodeAt(0));const r=await fetch(name);if(!r.ok)throw Error(name+' did not arrive ('+r.status+').');if(!r.body)return new Uint8Array(await r.arrayBuffer());
+ const o=[],from=r.body.getReader();let n=0;for(;;){const{done,value}=await from.read();if(done)break;o.push(value);n+=value.length;told(n)}const all=new Uint8Array(n);n=0;for(const b of o){all.set(b,n);n+=b.length}return all};
+// Shapes as page.py packs them, in the rows Live takes.
+const shapes=b=>{const n=new DataView(b.buffer).getUint32(0,true),l=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)));let at=4+n;return l.map(r=>{const d=b.subarray(at,at+=r[4]);return[r[0],r[1],r[2],r[3],d,r[5]]})};
 </script>
 <script>
-(async()=>{const $=i=>document.getElementById(i),raw=Uint8Array.from(atob(GAME_WASM),c=>c.charCodeAt(0));
-await new Promise(r=>setTimeout(r,60));
+(async()=>{const $=i=>document.getElementById(i);
 const W=[1,1000],S=[1,-1000],A=[0,1000],D=[0,-1000];let live,camp=true;const CAMP=8,VALLEY=7;
 const STORM={sun:[.80,.20,.56],sunlight:[2.6,1.30,.55],cover:.66,storm:.9,dust:.5,under:.2,gap:1,strength:.5,lift:[.018,.030,.046],thick:.0012,exposure:1.45,contrast:1.24,glow:.07,wetair:.012,tide:-1.6,mud:1,rain:1,wind:[4.5,0,2.4]},FINE={tide:-1.6,sun:[.56,.50,.48],thick:.00020,cover:.42};
 const fail=(e,where)=>{if(window.front)window.front.close();$('front').hidden=false;if(document.pointerLockElement)document.exitPointerLock();$('intro').textContent='The game has stopped. '+(e&&e.message||e)+(where?' (at '+where+')':'')+' Reload the page to try again.';for(const i of['one','two','again','right','drive'])$(i).hidden=true;console.error(e)};
 const GUNS=['','AK-47','Rifle','Pistol'],put=(e,t)=>{if(e.textContent!==t)e.textContent=t},is=(e,c,on)=>{if(e.classList.contains(c)!==!!on)e.classList.toggle(c,!!on)},far_=m=>m>=1000?(m/1000).toFixed(1)+' km':m+' m',clock=s=>`${Math.floor(s/600)}:${String(Math.floor(s/10)%60).padStart(2,'0')}`;
 // One player for the menus and the game, so that the noise setting covers both.
-const sound=Sound.open(),heard=Noise.open(SOUNDS,sound);let bolt=0,next_=240;
+const sound=Sound.open(),quiet={tick(){},bolt(){},still(){}};let heard=quiet,bolt=0,next_=240;
 const told=g=>{heard.tick(g,camp);if(camp){if(--next_<0){next_=300+Math.random()*900;const away=350+Math.random()*2300;bolt=1.1-away/4000;heard.bolt(away,g.get(0,31))}bolt*=.80;g.sky.flash=bolt>.02?bolt*(.6+.4*Math.random()):0}
  for(let p=0;p<g.players;p++){const h=$('h'+p),q=s=>h.querySelector(s),slow=g.ticks%6===0,seat=camp?g.get(p,13):1;if(camp){const down=g.get(p,20),pain=g.get(p,18),life=g.get(p,9),hit=g.get(p,17);
   is(h,'foot',seat!==1);is(h,'told',true);is(q('.hit'),'a',hit===1);is(q('.hit'),'b',hit===2);q('.pain').style.opacity=down?.9:Math.max(pain/14*.7,(60-life)/90);const f=q('.from');f.style.opacity=pain/14;if(pain)f.style.transform=`rotate(${g.get(p,19)/65536}turn)`;is(q('.black'),'on',down);
@@ -79,39 +78,46 @@ const told=g=>{heard.tick(g,camp);if(camp){if(--next_<0){next_=300+Math.random()
    put(q('.goal'),g.say(p,1)+(g.get(p,8)>6?' in '+clock(g.ticks/6):''));put(q('.dial b'),seat===1?String(g.get(p,0)):!gun?'':load?'…':String(g.get(p,10)));put(q('.dial span'),seat===1?(g.get(p,7)?'km/h, reversing':'km/h'):!gun?'':load?'Reloading':`${GUNS[gun]}, ${Math.min(g.get(p,12),999)} spare`)}}
   if(slow){put(q('.words'),g.say(p,0));if(!camp){is(h,'foot',0);is(h,'told',0);put(q('.do'),'');put(q('.dial b'),String(g.get(p,0)));put(q('.dial span'),g.get(p,7)?'km/h, reversing':'km/h');const m=g.get(p,1);put(q('.goal'),g.get(p,2)?`Strip Nine in ${clock(g.get(p,3))}`:`Strip Nine ${far_(m>=1000?m:Math.round(m/10)*10)}`)}}}
  if(camp&&g.ticks%6===0){is($('pads'),'foot',g.get(0,13)!==1);}};
-try{live=await Live.start({canvas:$('see'),wasm:raw,baked:BAKED,told,dry:p=>camp&&live&&live.get(p,31),failed:fail,far:7000,near:.07,grass:152,plain:matchMedia('(pointer:coarse)').matches,sky:STORM,land:LAND,
- hands:{channels:16,keys:[{KeyW:W,KeyS:S,KeyA:A,KeyD:D,Space:[4,1000],KeyE:[8,1000],KeyF:[8,1000],KeyR:[[9,1000],[5,1000]],KeyV:[6,1000],KeyC:[10,1000],ControlLeft:[10,1000],ShiftLeft:[14,1000],KeyQ:[[15,1000],[4,1000]]},
-  {ArrowUp:[1,1000],ArrowDown:[1,-1000],ArrowLeft:[[0,1000],[12,-62]],ArrowRight:[[0,-1000],[12,62]],Enter:[7,1000],ShiftRight:[8,1000],Slash:[[10,1000],[4,1000]],Period:[9,1000],Comma:[15,1000],Backspace:[5,1000],Quote:[11,1000]}],
-  pad:{axes:[[0,0,-1000],[1,1,-1000],[2,12,76],[3,13,-52],[2,2,1000],[3,3,1000]],buttons:[[7,7,1000],[6,11,1000],[2,8,1000],[1,10,1000],[3,15,1000],[0,9,1000],[10,14,1000],[7,1,1000,1],[6,1,-1000,1],[5,4,1000],[8,5,1000],[11,6,1000]]}}})}catch(e){return fail(e)}
-window.live=live;live.driving=p=>!camp||live.get(p,13)===1;
 const lay=n=>{const w=innerWidth,h=innerHeight,side=w>h*1.9,box=n<2?[[0,0,w,h]]:side?[[0,0,w/2,h],[w/2,0,w/2,h]]:[[0,0,w,h/2],[0,h/2,w,h/2]];[0,1].forEach(p=>{const e=$('h'+p),b=box[p];e.hidden=!b||!$('front').hidden;if(b)Object.assign(e.style,{left:b[0]+'px',top:b[1]+'px',width:b[2]+'px',height:b[3]+'px'})})};
-const go=n=>{shut();$('front').hidden=true;$('menu').classList.add('on');$('pads').classList.toggle('on',n===1);live.weather(camp?STORM:FINE);live.play(n,camp?CAMP:VALLEY);if(!camp)far0=Math.max(1,live.get(0,1));lay(n);grab()};
+const go=n=>{if(!live){shut();wanted=()=>go(n);$('front').hidden=false;$('how').hidden=false;return}shut();$('front').hidden=true;$('menu').classList.add('on');$('pads').classList.toggle('on',n===1);live.weather(camp?STORM:FINE);live.play(n,camp?CAMP:VALLEY);if(!camp)far0=Math.max(1,live.get(0,1));lay(n);grab()};
 const grab=()=>{if(camp&&!document.body.classList.contains('touch')&&see.requestPointerLock)try{const q=see.requestPointerLock();if(q&&q.catch)q.catch(()=>{})}catch(e){}};
 // ---- The menus: a cell wall at the start, a map when it is paused (examples/shroud/menus). If one cannot be shown, the plain buttons are there.
-const unpacked=new Map(),part=n=>{if(!unpacked.has(n))unpacked.set(n,Uint8Array.from(atob(MENUS[n]),c=>c.charCodeAt(0)));return unpacked.get(n)};
+const unpacked=new Map(),bytes=n=>{if(!unpacked.has(n))unpacked.set(n,Uint8Array.from(atob(MENUS[n]),c=>c.charCodeAt(0)));return unpacked.get(n)};
 let front=null,opening=0,noise=7,hushed=false,both=0,far0=1;const shut=()=>{opening++;if(front){front.close();front=null}};
 const SMALL='Everyone in it is invented, and so are the group, the base and its layout, and how anything shoots, drives or breaks. Not connected with, or approved by, the Australian Defence Force.';
 // How far down the valley road, in thousandths of the sheet of paper. On foot you have not gone far from the camp.
 const ROAD=[[450,480],[520,520],[585,537]];
 const where=()=>{const m=camp?0:live.get(0,1),t=camp?0:Math.max(0,Math.min(.999,1-m/far0))*(ROAD.length-1),i=Math.floor(t),u=t-i;return[0,1].map(k=>Math.round(ROAD[i][k]*(1-u)+ROAD[i+1][k]*u))};
-const menu=async which=>{shut();const mine=opening,pause=which==='map',at=pause?where():null;both=begun&&live.players>1?1:both;$('front').hidden=true;[0,1].forEach(p=>$('h'+p).hidden=true);
+const menu=async which=>{shut();const mine=opening,pause=which==='map',at=pause?where():null;both=begun&&live&&live.players>1?1:both;$('front').hidden=true;[0,1].forEach(p=>$('h'+p).hidden=true);
  const on=(id,v)=>{if(id===(pause?6:2))both=v;if(id===4){noise=v;hushed=false}if(id===5)front.sheet($('how'));
   if(id===101){if(pause&&both===(live.players>1?1:0))rest(false);else{if(!pause)camp=true;begun=true;go(both+1)}}
   if(id===102){camp=true;go(both+1)}if(id===103){camp=false;begun=true;go(both+1)}};
  const more=pause&&live.driving(0)?[['Back on the road',()=>{rest(false);live.touch.set(5,1000);setTimeout(()=>live.touch.delete(5),150)}]]:[];
- try{const f=await Front.show({wasm:part(which),sounds:part('sounds'),sound,on,more,note:SMALL,back:pause?()=>rest(false):null,tell:[[2,both],[3,noise],...(at?[[10,at[0]],[11,at[1]]]:[])],failed:()=>plain(pause)});if(mine!==opening)f.close();else{front=f;window.front=f}}catch(e){console.error(e);if(mine===opening)plain(pause)}};
+ try{const f=await Front.show({wasm:bytes(which),sounds:bytes('sounds'),sound,on,more,note:SMALL,back:pause?()=>rest(false):null,tell:[[2,both],[3,noise],...(at?[[10,at[0]],[11,at[1]]]:[])],failed:()=>plain(pause)});if(mine!==opening)f.close();else{front=f;window.front=f}}catch(e){console.error(e);if(mine===opening)plain(pause)}};
 const plain=paused=>{front=null;$('front').hidden=false;if(paused)words()};
 const rest=on=>{live.pause(on);if(on)heard.still();if(!on)shut();$('menu').classList.toggle('on',!on);$('pads').classList.toggle('on',!on&&live.players===1);lay(live.players);if(!on){$('front').hidden=true;lay(live.players);grab()}else{if(document.pointerLockElement)document.exitPointerLock();menu('map')}};
+// ---- What has to come, in the order it is wanted: the game and its small shapes; then sound, the land's colours, and people and the truck close up.
+let wanted=null;const FIRST=['game.wasm','models.bin'],come={},size=n=>typeof PARTS[n]==='string'?1:PARTS[n],far_on=(n,b)=>{come[n]=b;let a=0,o=0;for(const f of FIRST){a+=Math.min(come[f]||0,size(f));o+=size(f)}$('one').textContent=a<o?'Loading '+Math.round(a/o*100)+'%':'Building the camp'};
+const loaded=async()=>{try{const[wasm,small]=await Promise.all(FIRST.map(n=>part(n,b=>far_on(n,b))));$('one').textContent='Building the camp';await new Promise(r=>setTimeout(r,60));
+live=await Live.start({canvas:$('see'),wasm,baked:shapes(small),told,dry:p=>camp&&live&&live.get(p,31),failed:fail,far:7000,near:.07,grass:152,plain:matchMedia('(pointer:coarse)').matches,sky:STORM,land:{half:[1000,6000]},
+ hands:{channels:16,keys:[{KeyW:W,KeyS:S,KeyA:A,KeyD:D,Space:[4,1000],KeyE:[8,1000],KeyF:[8,1000],KeyR:[[9,1000],[5,1000]],KeyV:[6,1000],KeyC:[10,1000],ControlLeft:[10,1000],ShiftLeft:[14,1000],KeyQ:[[15,1000],[4,1000]]},
+  {ArrowUp:[1,1000],ArrowDown:[1,-1000],ArrowLeft:[[0,1000],[12,-62]],ArrowRight:[[0,-1000],[12,62]],Enter:[7,1000],ShiftRight:[8,1000],Slash:[[10,1000],[4,1000]],Period:[9,1000],Comma:[15,1000],Backspace:[5,1000],Quote:[11,1000]}],
+  pad:{axes:[[0,0,-1000],[1,1,-1000],[2,12,76],[3,13,-52],[2,2,1000],[3,3,1000]],buttons:[[7,7,1000],[6,11,1000],[2,8,1000],[1,10,1000],[3,15,1000],[0,9,1000],[10,14,1000],[7,1,1000,1],[6,1,-1000,1],[5,4,1000],[8,5,1000],[11,6,1000]]}}});live.driving=p=>!camp||live.get(p,13)===1;live.open(1,CAMP);live.draw(1)}catch(e){return fail(e)}
+ window.live=live;$('one').disabled=false;$('one').textContent='Mission one';$('two').hidden=$('drive').hidden=false;$('intro').textContent=STORY;if(wanted){const f=wanted;wanted=null;f()}
+ // None of these stops the game if it does not come.
+ const later=async(n,f)=>{try{await f(await part(n))}catch(e){console.error(e)}await new Promise(r=>setTimeout(r,30))},seen=(b,k)=>{const u=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}));return live.ground(k,u).finally(()=>URL.revokeObjectURL(u))};
+ await later('sounds.json',b=>{heard=Noise.open(JSON.parse(new TextDecoder().decode(b)),sound)});await later('near.jpg',b=>seen(b,0));await later('far.jpg',b=>seen(b,1));await later('menu-map.wasm',b=>{unpacked.set('map',b)});
+ await later('more.bin',async b=>{for(const one of shapes(b)){live.bake([one]);await new Promise(r=>setTimeout(r,30))}});window.whole=true};
 const words=()=>{$('intro').textContent='Paused.';$('one').textContent='Carry on';$('again').hidden=false;$('right').hidden=!live.driving(0);$('two').textContent=live.players>1?'One player':'Two players';$('drive').textContent=camp?'Just drive':'Mission one';$('one').focus()};
-let begun=false;const see=$('see');live.open(1,CAMP);live.draw(1);$('one').disabled=false;$('one').textContent='Mission one';$('two').hidden=$('drive').hidden=false;$('drive').onclick=()=>{camp=begun?!camp:false;begun=true;go(1)};$('how').hidden=false;
+let begun=false;const see=$('see');const STORY=$('intro').textContent;$('drive').onclick=()=>{camp=begun?!camp:false;begun=true;go(1)};$('how').hidden=false;
 $('one').onclick=()=>{if(begun)rest(false);else{begun=true;go(1)}};$('two').onclick=()=>{const n=begun&&live.players>1?1:2;begun=true;go(n)};$('right').onclick=()=>{rest(false);live.touch.set(5,1000);setTimeout(()=>live.touch.delete(5),150)};$('again').onclick=()=>go(live.players);$('menu').onclick=()=>rest(true);
 addEventListener('keydown',e=>{if(e.code==='KeyM'&&!e.repeat&&!front){hushed=!hushed;sound.loudness(hushed?0:noise)}});
-addEventListener('keydown',e=>{if((e.code==='Escape'&&!front||e.code==='KeyP')&&begun&&!e.repeat)rest(!live.paused)});addEventListener('resize',()=>{lay(live.players);if(!begun)live.draw(1)});
-menu('cell');
+addEventListener('keydown',e=>{if((e.code==='Escape'&&!front||e.code==='KeyP')&&begun&&live&&!e.repeat)rest(!live.paused)});addEventListener('resize',()=>{if(!live)return;lay(live.players);if(!begun)live.draw(1)});
+menu('cell').then(loaded);
 // A mouse, or a finger where there is no button, turns the view; letting go lets it swing back.
 let drag=null;see.addEventListener('contextmenu',e=>e.preventDefault());
 // On foot the mouse is held by the page and turns the head; its buttons fire and aim.
-const locked=()=>document.pointerLockElement===see;document.addEventListener('mousemove',e=>{if(!locked()||live.paused)return;if(live.driving(0)){live.touch.delete(2);return}live.slide(12,e.movementX*2.6);live.slide(13,-e.movementY*2.6)});document.addEventListener('mousedown',e=>{if(!locked()){if(camp&&begun&&!live.paused&&e.target===see&&!document.body.classList.contains('touch'))grab();return}if(e.button===0)live.touch.set(7,1000);if(e.button===2)live.touch.set(11,1000)});document.addEventListener('mouseup',e=>{if(!camp)return;if(e.button===0)live.touch.delete(7);if(e.button===2)live.touch.delete(11)});document.addEventListener('pointerlockchange',()=>{if(!locked()&&camp&&begun&&!live.paused&&!document.body.classList.contains('touch'))rest(true)});
+const locked=()=>document.pointerLockElement===see;document.addEventListener('mousemove',e=>{if(!locked()||live.paused)return;if(live.driving(0)){live.touch.delete(2);return}live.slide(12,e.movementX*2.6);live.slide(13,-e.movementY*2.6)});document.addEventListener('mousedown',e=>{if(!locked()){if(camp&&begun&&live&&!live.paused&&e.target===see&&!document.body.classList.contains('touch'))grab();return}if(e.button===0)live.touch.set(7,1000);if(e.button===2)live.touch.set(11,1000)});document.addEventListener('mouseup',e=>{if(!camp)return;if(e.button===0)live.touch.delete(7);if(e.button===2)live.touch.delete(11)});document.addEventListener('pointerlockchange',()=>{if(!locked()&&camp&&begun&&!live.paused&&!document.body.classList.contains('touch'))rest(true)});
 let look=null;see.addEventListener('pointerdown',e=>{if(!live.driving(0)){look=[e.pointerId,e.clientX,e.clientY];return}drag=[e.pointerId,e.clientX,e.clientY];see.setPointerCapture(e.pointerId)});see.addEventListener('pointermove',e=>{if(look&&look[0]===e.pointerId&&!locked()){live.slide(12,(e.clientX-look[1])*4.4);live.slide(13,-(e.clientY-look[2])*4.0);look[1]=e.clientX;look[2]=e.clientY;return}if(drag&&drag[0]===e.pointerId){live.touch.set(2,Math.max(-1000,Math.min(1000,(e.clientX-drag[1])*3)));live.touch.set(3,Math.max(-1000,Math.min(1000,(e.clientY-drag[2])*3)))}});const let_=e=>{if(look&&look[0]===e.pointerId)look=null;if(drag&&drag[0]===e.pointerId){drag=null;live.touch.delete(2);live.touch.delete(3)}};see.addEventListener('pointerup',let_);see.addEventListener('pointercancel',let_);
 if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('touch');addEventListener('touchstart',()=>document.body.classList.add('touch'),{once:true,passive:true});
 const hold=(id,what,much)=>{const e=$(id);e.addEventListener('pointerdown',v=>{e.setPointerCapture(v.pointerId);live.touch.set(what,much)});for(const t of['pointerup','pointercancel'])e.addEventListener(t,()=>live.touch.delete(what))};hold('gas',1,1000);hold('stop',1,-1000);hold('fire',7,1000);hold('use',8,1000);hold('duck',10,1000);hold('load',9,1000);hold('zoom',11,1000);
