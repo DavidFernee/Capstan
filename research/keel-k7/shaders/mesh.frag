@@ -44,7 +44,7 @@ float contact(vec3 p,vec3 n,vec3 L,float dist){
       // Whatever was hit must stand clear of this surface: a floor does not shade itself.
       vec2 k=(u*2.-1.)*uFwd.w;vec3 Q=uEye.xyz+(uFwd.xyz+uRight.xyz*k.x*uRight.w+uUp.xyz*k.y)*z;if(dot(Q-p,n)<.010+.0022*dist)continue;occ=1.-float(i)/17.;break;}}
   return 1.-occ*smoothstep(90.,55.,dist);}
-uniform bool uSkin;uniform float uFace[13];float gCov=1.;
+uniform bool uSkin;uniform float uFace[15];float gCov=1.;
 // ---- evening cloth ----
 // Prints for summer dresses, drawn here and nowhere else: q is the cloth laid flat, in metres; px a pixel's width on it.
 float petals(vec2 p,float r){float a=atan(p.y,p.x);return length(p)-r*(.58+.42*abs(cos(a*2.5)));}

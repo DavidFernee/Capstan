@@ -73,7 +73,7 @@ int bared(Tainted name){for(int i=0;i<64;i+=1){if(name==$"bare{i}"){return i;}if
 const int MOST_MESHES=256;
 // Places are kept to so many millimetres (for people, fortieths of one): a town across the bay needs no single ones, and pays for them in the sending.
 int grain_of(Tainted n){if(n=="bay"){return 16;}if(n=="westgate"||n=="port"||n=="boxship"||n=="stones0"||n=="stones1"||n=="stones2"){return 8;}if(n=="docks"||n=="gem"||n=="almarest"||bends_(n)){return 4;}return 1;}
-void rounded_to(Soup s,int g){if(g<2){return;}for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){for(int c=0;c<3;c+=1){int q=i*18+3+k*5+c;s.t[q]=down_to(s.t[q]+g/2,g)*g;}}}}
+void rounded_to(Soup s,int g){if(g<2){return;}for(int i=0;i<s.t.len()/18;i+=1){for(int k=0;k<3;k+=1){for(int c=0;c<3;c+=1){int q=i*18+3+k*5+c;s.t[q]=thinned_to(s.t[q]+g/2,g)*g;}}}}
 // The same, quarter by quarter; leaves are let go later, since a tree is known by them.
 Coarse by_parts(Coarse c,int q){return new Coarse{cell:m_max(c.cell*q/4,2),slender:m_max(c.slender*q/4,2),hair:m_max(c.hair*q/4,1),leaves:m_max(c.leaves*q/10,1)};}
 // Whether it has bones, and so may not be cut up by where its parts lie at rest.
@@ -135,11 +135,11 @@ int main(){
         int cut=0;if(a[0]=="port1"||a[0]=="star1"){cut=1;}if(a[0]=="port2"||a[0]=="star2"){cut=2;}
         Ship v=enterprize(lee,cut);parts.push(v.canvas);parts.push(v.flags);game_view(views);
     }else if(a[0]=="crew0"||a[0]=="crew1"||a[0]=="crew2"||a[0]=="crew3"||a[0]=="crew4"||a[0]=="crew5"||a[0]=="crew6"||a[0]=="crew7"){
-        for(int i=0;i<crew_size();i+=1){if(a[0]==$"crew{i}"){parts.push(body_of(crew_member(i)));}}
+        for(int i=0;i<crew_size();i+=1){if(a[0]==$"crew{i}"){parts.push(crew_body(i));}}
         views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
         views.push(view(-900,1650,420,0,1560,0,600,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
     }else if(a[0]==$"someone0"||a[0]==$"someoneskirt0"){ // the example in lib/people/someone, for tests/someone.py
-        Someone who=new Someone{name:name_from("Grace"),sex:Sex.Female,skin:Complexion.Fair,hair:HairColour.Brown,wears:Outfit.SummerDress,mood:Mood.Happy,who:7};match(to_measure(who,measures(168,62,97,90))){case Cast(g){if(a[0]==$"someone0"){parts.push(evening_body(g));}else{parts.push(evening_skirt(g));}}else {return 1;}}
+        Someone who=new Someone{name:name_from("Grace"),sex:Sex.Female,skin:Complexion.Fair,hair:HairColour.Brown,wears:Attire.SummerDress,mood:Mood.Happy,who:7};match(to_measure(who,measures(168,62,97,90))){case Cast(g){if(a[0]==$"someone0"){parts.push(evening_body(g));}else{parts.push(evening_skirt(g));}}else {return 1;}}
         views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));
     }else if(guest_of(a[0])>=0){ // somebody at the party aboard Lady Cutler, or the skirt of her dress
         int i=guest_of(a[0]);if(i<GUESTS){parts.push(evening_body(guest(i)));}else{parts.push(evening_skirt(guest(i-GUESTS)));}views.push(view(-2600,1700,1500,0,950,0,700,159600,40000,340,230,200,295000,1000,17,80,76,0,0,0,0,4000,0,0));

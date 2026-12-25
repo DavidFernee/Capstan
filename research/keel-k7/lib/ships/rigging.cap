@@ -30,6 +30,8 @@ export void set_up(Soup s,Hull h,int x,int side,P3 from,int r,int tar){
 }
 // Where shroud i begins above its deadeyes, how many ratlines there is room for, and so where a foot goes.
 export P3 shroud_foot(Hull h,Mast m,int i,int spread,int side){P3 r=rail_at(h,m.x+150+i*spread,side,190);return p_mix(p_add(r,0,260,0),p_add(mast_at(m,m.hounds-60),0,0,side*m.r*8/10),1,18);}
+// How far a ratline hangs below straight between two shrouds so far apart: it is seized on with some slack, and always hangs in an arc.
+export int ratline_arc(int span){return m_max(span*9/100,4);}
 export int rungs_of(Mast m,int low){return (m.hounds-low)/390;}
 export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
     int tar=0x1D1916;if(h.id==1){tar=TAR;}
@@ -41,7 +43,7 @@ export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
             P3 r=rail_at(h,m.x+150+i*spread,side,190);
             P3 low=p_add(r,0,-h.bulwark/2,-side*60);P3 dead=p_add(r,0,260,0);P3 upper=p_mix(dead,top,1,18);
             foot.push(upper);shelf.push(p_add(r,0,-60,0));
-            rope(s,top,upper,20,0,tar);
+            int pieces=1;if(h.id==1){pieces=24;}rope_in(s,top,upper,20,0,pieces,tar);
             // Dead eyes and lanyards, chain plate below.
             ball(s,TIMBER,0x1C1512,dead,85,85,50);ball(s,TIMBER,0x1C1512,upper,85,85,50);
             for(int k=-1;k<=1;k+=1){rope(s,p_add(dead,k*45,0,0),p_add(upper,k*45,0,0),8,0,0x8B7A5E);}
@@ -54,9 +56,9 @@ export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
         sweep(s,TIMBER,h.paint_wale,path,150,40);
         int steps=rungs_of(m,foot[0].y);
         // A sheer pole across the upper deadeyes, and a step below it between the lanyards: the way up from the rail.
-        if(h.id==1){P3 a=p_mix(foot[0],top,1,200);P3 b=p_mix(foot[count-1],top,1,200);tube(s,TIMBER,0x3A2418,p_add(a,-90,0,side*24),p_add(b,90,0,side*24),20,20,8,true);for(int k=0;k<count-1;k+=1){rope(s,p_mix(foot[k],top,-1,steps),p_mix(foot[k+1],top,-1,steps),9,10,tar);}}
+        if(h.id==1){P3 a=p_mix(foot[0],top,1,200);P3 b=p_mix(foot[count-1],top,1,200);tube(s,TIMBER,0x3A2418,p_add(a,-90,0,side*24),p_add(b,90,0,side*24),20,20,8,true);for(int k=0;k<count-1;k+=1){P3 u=p_mix(foot[k],top,-1,steps);P3 w=p_mix(foot[k+1],top,-1,steps);rope(s,u,w,9,ratline_arc(m_len(p_sub(w,u))),tar);}}
         for(int i=1;i<steps-1;i+=1){
-            for(int k=0;k<count-1;k+=1){rope(s,p_mix(foot[k],p_add(top,0,0,0),i,steps),p_mix(foot[k+1],p_add(top,0,0,0),i,steps),7,25,tar);}
+            for(int k=0;k<count-1;k+=1){P3 a=p_mix(foot[k],top,i,steps);P3 b=p_mix(foot[k+1],top,i,steps);rope(s,a,b,7,ratline_arc(m_len(p_sub(b,a))),tar);}
         }
         // Topmast backstays, spread at the cross trees.
         P3 head=p_add(mast_at(m,m.top-700),-m.r*17/10,0,0);

@@ -2,10 +2,10 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec2 aOct;
 layout(location=2) in vec2 aUV;
 layout(location=3) in vec4 aCol;
-uniform mat4 uModel;uniform float uLuff,uSpan;uniform vec4 uDrop;uniform vec3 uGaff;uniform bool uSkin;uniform vec3 uApp;uniform mat4 uBone[13];uniform float uPull[16];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth, 4 wide shadow
+uniform mat4 uModel;uniform float uLuff,uSpan;uniform vec4 uDrop;uniform vec3 uGaff;uniform bool uSkin;uniform vec3 uApp;uniform mat4 uBone[15];uniform float uPull[16];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth, 4 wide shadow
 centroid out vec3 vP,vN;centroid out vec2 vT;flat out vec3 vC;flat out int vM;out float vCov;centroid out vec3 vL;
 invariant gl_Position; // the colour pass must land exactly on the depth laid down before it
-uniform float uFace[13]; // corners of the mouth, jaw, brows lifted, brows knit, eyes narrowed, lips gathered, jaw clenched, sneer on either side, lids wide, lips pressed, inner brows lifted
+uniform float uFace[15]; // the last two: how far each hand has closed. Before them, corners of the mouth, jaw, brows lifted, brows knit, eyes narrowed, lips gathered, jaw clenched, sneer on either side, lids wide, lips pressed, inner brows lifted
 float near(vec3 p,vec2 c,float r){vec2 d=(vec2(abs(p.z),p.y)-c)/r;return exp(-dot(d,d));}
 // The muscles of the face: each pulls the skin round one place, in its own direction. p is the rest pose, so the
 // features painted there go along, and so does a beard.
@@ -38,6 +38,21 @@ vec3 lids(vec3 p,float step_,float id,bool lash){
   float gap=.62*arch,m=up?.32*arch:-.32*arch,w=lash?1.:(up?1.-smoothstep(m,.95,f):1.-smoothstep(m,-.95,f));
   float go=up?-gap*(shut*.90+(1.-shut)*(sq*.22+gr*.05-.24*max(uFace[10],0.))):gap*(shut*.08+(1.-shut)*(sq*.24+gr*.12));f+=go*w*reach;
   return vec3(p.x-q.x-h*cos(f),p.y-q.y+h*sin(f)+up_,p.z);}
+// A hand that takes hold. It is modelled hanging, with its fingers a little curled; to close, they wind up round what is in the
+// palm, and the thumb comes over to meet them. at: along the hand from the wrist, out of the palm, towards the thumb.
+const vec3 HD=vec3(0.,-.95242,.30478),HA=vec3(-.98540,.05189,.16215),HM=vec3(-.17025,-.30033,-.93852);
+// part: 1 the thumb, 2 a finger, 0 the rest of it; t: how far along that finger, as people/anatomy marks them.
+vec3 closing(vec3 p,inout vec3 n,float sd,float g,int part,float t,out float u){
+  vec3 s=vec3(1.,1.,sd),q=(p-vec3(0.,.920,.370*sd))*s,m=n*s;vec3 at=vec3(dot(q,HD),dot(q,HM),dot(q,HA)),b=vec3(dot(m,HD),dot(m,HM),dot(m,HA));u=at.x;
+  float r0=.042,r1=mix(r0,.0285,g),a=atan(at.x-.080,r0-at.y);if(a<0.&&t>.35)a+=6.2832; // a tip already curled past the square
+  if(part==2&&a>0.){float r=length(vec2(at.x-.080,r0-at.y)),k=a*(r0/r1-1.),R=max(r1+r-r0,.004),c=cos(k),d=sin(k);at.x=.080+R*sin(a+k);at.y=r1-R*cos(a+k);b.xy=vec2(b.x*c-b.y*d,b.x*d+b.y*c);}
+  else if(part==1){float k=smoothstep(0.,.45,t)*g*1.05,c=cos(k),d=sin(k),z=at.z-.026;at.z=.026+z*c-at.y*d;at.y=z*d+at.y*c;b.zy=vec2(b.z*c-b.y*d,b.z*d+b.y*c);}
+  n=(HD*b.x+HM*b.y+HA*b.z)*s;return (HD*at.x+HM*at.y+HA*at.z)*s+vec3(0.,.920,.370*sd);
+}
+// Ropes that somebody holds or stands on: lib/ships/touch has the same rule, and says what each number is.
+uniform vec4 uPress[60];uniform int uPressed;
+vec3 pressed(vec3 p){vec3 o=vec3(0.);for(int i=0;i<uPressed;i++){vec4 a=uPress[i*3],b=uPress[i*3+1],c=uPress[i*3+2];vec3 v=p-a.xyz;float s=dot(v,b.xyz),w=s>0.?1.-s/b.w:1.+s/a.w;if(w<=0.)continue;
+  float arc=floor(c.w/262144.),t=(s+a.w)/(a.w+b.w);float core=floor((c.w-arc*262144.)/4096.)*.001,reach=mod(c.w,4096.)*.001,r=length(v-b.xyz*s);o+=c.xyz*w*clamp((reach-r)/(reach-core),0.,1.);o.y+=arc*.001*4.*t*(1.-t);}return o;}
 void main(){
   vec2 e=aOct;vec3 n=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y);
   if(n.y<0.)n.xz=(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.);
@@ -50,7 +65,9 @@ void main(){
       else p=expression(p,false);
       if(what==0&&p.x<-.05){vec3 q=vec3(p.x+.0714,p.y-1.6572,(abs(p.z)-.0290-floor((aUV.y*65535.+.5)/4096.)*.0004)/1.22);float l=length(q);if(l<.0134&&abs(q.y)<.0125){q*=.0134/max(l,.004);p=vec3(q.x-.0714,q.y+1.6572,p.z);}}   // no lid passes into the eye
       w=0.;}
-    else if(!bit&&(m==20||m==21))p=expression(p,m==21);if(bit)w=0.;mat4 B=uBone[min(k&15,12)]*(1.-w)+uBone[min((k>>8)&15,12)]*w;if(m==21)B=uBone[2];
+    else if(!bit&&(m==20||m==21))p=expression(p,m==21);if(bit)w=0.;int b0=min(k&15,12);mat4 B0=uBone[b0];
+    bool sole=((k>>8)&15)==b0;if(sole)w=0.;if(!bit&&(b0==4||b0==6)&&(sole||w<.5)){int h=b0==4?0:1;float g=uFace[13+h],u=0.;if(g>0.){p=closing(p,n,h==0?1.:-1.,g,sole&&((k>>4)&15)==0?k>>12:0,aUV.y,u);float to=smoothstep(-.060,.016,u);B0=B0*(1.-to)+uBone[13+h]*to;}}
+    mat4 B=B0*(1.-w)+uBone[min((k>>8)&15,12)]*w;if(m==21)B=uBone[2];
     if(m==17&&p.y>1.9){ // a skirt: cloth held by one edge, as a sail is by its yard, and it moves as one
       vec3 r=p;float y=p.y-2.,u=atan(p.z,-p.x),low=max(.90-y,0.),s=min(low/.55,1.25),U=length(uApp),wind=.30+.70*smoothstep(0.,8.,U),id=aCol.r*61.+aCol.b*37.;
       // Past the knee nothing holds it out, and it drops straight.
@@ -61,6 +78,7 @@ void main(){
       vec3 o=normalize(vec3(r.x,0.,r.z)),O=normalize(mat3(B)*o),T=normalize(cross(O,vec3(0.,1.,0.)));p+=O*w;vec3 W=U>.01?transpose(mat3(uModel))*uApp/U:vec3(0.);W.y=0.;p+=W*max(dot(W,O),0.)*s*s*.085*min(U/7.,1.4);
       n=normalize(mat3(B)*n);n=normalize(n-T*(du/max(length(r.xz),.12))-vec3(0.,1.,0.)*dy);
     }else{p=(B*vec4(p,1.)).xyz;n=normalize(mat3(B)*n);}}
+  if(m==5&&uPressed>0&&!uSkin)p+=pressed(p);
   if((uDrop.x>0.||uGaff.x>0.)&&!uSkin){ // a sail part way up: its head and all that goes with it is lower, its foot is not, and the cloth between hangs in bights
     // uGaff: how far the slope of the gaff is from what it is when the sail is up, that slope, and where the mast is. The peak
     // droops until the gaff is level with its throat, and reaches further out as it does, for it is no shorter.
@@ -107,5 +125,5 @@ void main(){
   gl_Position=(uPass==2?uSVP:uPass==4?uSVP2:uVP)*vec4(P,1.);if(uPass==4&&(m==5||m==26))gl_Position=vec4(0.,0.,-9.,1.);
   // Cloth lies over skin, always. The rule is kept where clothes are cut (lib/people/covered); here it is kept again, whatever the
   // pose: below the jaw skin takes its place in depth six millimetres further off than it is, so cloth that near is what is seen.
-  if(uSkin&&m==20&&(uPass==0||uPass==1||uPass==3)){float under=.006*(1.-smoothstep(1.50,1.56,aPos.y*.000025));vec4 far=uVP*vec4(vec3(P.x,uPass==1?-P.y:P.y,P.z)+normalize(vec3(P.x,uPass==1?-P.y:P.y,P.z)-uEye.xyz)*under,1.);gl_Position.z=far.z/far.w*gl_Position.w;}
+  if(uSkin&&m==20&&(uPass==0||uPass==1||uPass==3)){vec3 r_=aPos*.000025;float under=(.006+.008*smoothstep(1.10,1.20,r_.y)*smoothstep(.17,.22,abs(r_.z)))*(1.-smoothstep(1.50,1.56,r_.y))*(abs(r_.z)>.28?smoothstep(.93,1.02,r_.y):1.);vec4 far=uVP*vec4(vec3(P.x,uPass==1?-P.y:P.y,P.z)+normalize(vec3(P.x,uPass==1?-P.y:P.y,P.z)-uEye.xyz)*under,1.);gl_Position.z=far.z/far.w*gl_Position.w;}
 }

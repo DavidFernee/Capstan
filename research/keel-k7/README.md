@@ -142,7 +142,7 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures, heads included: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |
 | Joints (`tests/test_reach.py`) | However far they are asked to reach, shoulders and elbows stay inside what a healthy adult's can do |
 | Clothes (`tests/test_covered.py`) | No skin in front of the cloth over it, for every guest, on the dance floor |
-| Aloft (`tests/test_aloft.py`) | On the ratlines a hand and a foot are fast at every moment; no leg is asked to be longer than it is; nobody is on the topsail yard while it is hoisted or lowered |
+| Aloft (`tests/test_aloft.py`) | On the ratlines three of hands and feet are fast at every moment. Against the ropes as drawn, bent by whoever is on them, a hand that holds is within 6 mm of its shroud and a boot within 14 mm of its ratline. No leg is longer than it is, one hand at least is on something between rail and yard, and nobody is on the topsail yard while it moves |
 | Who may be made (`tests/test_grown.py`) | Nobody under eighteen from 941 ages asked for; the compiler refuses three ways round it; the figure for looking at anatomy is covered |
 | People by measurement (`tests/test_someone.py`) | Within 2 cm and 1.5 kg of what was asked for, or refused |
 | Capstan-only drawing (`tests/test_gpu.py`) | Shader text identical in the native and C builds; floats right to 1 part in 2 million; bones at rest leave a person unmoved; one frame drawn twice the same to the byte (skipped without `virgl_test_server`) |
@@ -222,3 +222,9 @@ K7 takes longer per frame here because it does much more shading. The saving is 
 2. Replace the generated shoreline and towers with open survey data.
 3. Make *Alma Doepel* sailable.
 4. Move pack validation from C to Capstan.
+
+## Hands, ropes and hair
+
+- **Hands that hold** (`lib/people/skin`, `Grasp`). A hand is told which rope, how thick, and which way it runs. The wrist turns to it, the fingers wind round it and the thumb closes over. A hand whose arm did not reach stays open.
+- **Ropes that give** (`lib/ships/touch`). A ratline hangs in an arc and is pulled into a V by a boot; it draws its shrouds in, and shivers when the boot has gone. A hand draws a shroud aside; the foot rope sags where somebody stands. The shader bends what is drawn by the same rule, so hands and feet stay on it. How far each gives is worked out from loads and tensions that are judged, not measured aboard. No rope is simulated from moment to moment.
+- **Hair from Keel's hair library** (`capstan/groomed.cap`, `tools/groomed.sh`). With `research/keel-hair` (#1279) and `research/keel-cloth` (#1225) in the tree, six of the crew have their hair grown there, as elastic rods in its named cuts, and drawn here as fine ribbons. Without them, and in the tests, `people/hair` is used. Both need `back:` added where they copy somebody's `Clothes`.

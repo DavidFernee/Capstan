@@ -48,12 +48,18 @@ int k7_view_ok(const int32_t v[24]);
  * Thirteen more are the muscles of the face (lib/people/expression). The draw names its pose in the high half of sway: (index + 1) << 16. The pack is in 1/40 mm, and its vertices carry
  * two bones, a muscle with how far it can lift them (0-15 mm), and a weight in place of uv. */
 #define K7_MAX_POSE 32
+#define K7_MAX_PRESS 20
 #define K7_MUSCLES 16
 #define K7_FACE 13
 #define K7_BONES 13
-typedef struct { int32_t bone[K7_BONES][3][4], muscle[K7_MUSCLES], face[K7_FACE]; } k7_pose;
+#define K7_HANDS 2 /* left, right: where a hand that holds something has it, in the same terms as a bone, and how far its fingers
+                      have closed, 1 to 1024. 0: it goes with its forearm, and hangs as it was modelled. */
+typedef struct { int32_t bone[K7_BONES][3][4], muscle[K7_MUSCLES], face[K7_FACE], hand[K7_HANDS][3][4], closed[K7_HANDS]; } k7_pose;
 typedef struct { uint32_t pack; int32_t x,y,z,heading; uint32_t sway; int32_t pitch,roll; } k7_draw;
-typedef struct { uint32_t target, time_ms; int32_t view[24]; uint32_t ndraw; k7_draw draw[K7_MAX_DRAW]; uint32_t npose; k7_pose pose[K7_MAX_POSE]; } k7_frame;
+typedef struct { uint32_t target, time_ms; int32_t view[24]; uint32_t ndraw; k7_draw draw[K7_MAX_DRAW]; uint32_t npose; k7_pose pose[K7_MAX_POSE];
+    uint32_t npress; int32_t press[K7_MAX_PRESS][12]; } k7_frame; /* ropes of the ship that are held or stood on, in her own axes (lib/ships/touch): where, how far
+                      to the next fastening behind; along the rope in 16384ths, how far to the next before; how far it gives, and
+                      arc<<18|core<<12|reach. Millimetres. */
 int k7_frame_ok(const k7_frame *f);
 
 typedef struct { uint64_t bytes, peak; uint32_t epoch, live, frames, uploads, compiles, sky_bakes, losses; } k7_stats;
