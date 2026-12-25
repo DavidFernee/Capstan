@@ -169,3 +169,175 @@ export bool png_write(Directory d, RelPath p, Pixmap pm) {
     if (bytes.len() == 0) { return false; }
     return dir_write_png(d, p, file_bytes(bytes_text(bytes))) == 0;
 }
+
+// ---- compressed export --------------------------------------------------------------
+
+// png_encode() stores its pixels; png_encode_small() writes the same picture filtered and
+// deflated (RFC 1950 and 1951, fixed Huffman codes, 32 KiB window), as RGB when every pixel is
+// opaque. Both have the same input budget, so the work here is bounded by MAX_PNG_RAW_BYTES.
+struct BitSink {
+    List<int> out;
+    int acc;
+    int held;
+
+    void put(int v, int bits) {
+        self.acc = self.acc | (v << self.held);
+        self.held += bits;
+        while (self.held >= 8) {
+            self.out.push(self.acc & 0xFF);
+            self.acc = self.acc >> 8;
+            self.held -= 8;
+        }
+    }
+
+    // Huffman codes go most significant bit first.
+    void code(int v, int bits) {
+        int r = 0;
+        for (int i = 0; i < bits; i += 1) { r = (r << 1) | ((v >> i) & 1); }
+        self.put(r, bits);
+    }
+
+    void symbol(int s) {
+        if (s < 144) { self.code(0x30 + s, 8); }
+        else if (s < 256) { self.code(0x190 + s - 144, 9); }
+        else if (s < 280) { self.code(s - 256, 7); }
+        else { self.code(0xC0 + s - 280, 8); }
+    }
+
+    // A match length 3..258: code 257 + k, then its extra bits.
+    void length(int n) {
+        if (n == 258) { self.symbol(285); return; }
+        int v = n - 3;
+        if (v < 8) { self.symbol(257 + v); return; }
+        int extra = 0;
+        while ((v >> extra) >= 8) { extra += 1; }
+        self.symbol(257 + 4 * extra + (v >> extra));
+        self.put(v & ((1 << extra) - 1), extra);
+    }
+
+    // A match distance 1..32768.
+    void distance(int d) {
+        int v = d - 1;
+        if (v < 4) { self.code(v, 5); return; }
+        int extra = 0;
+        while ((v >> extra) >= 4) { extra += 1; }
+        self.code(2 * extra + (v >> extra), 5);
+        self.put(v & ((1 << extra) - 1), extra);
+    }
+}
+
+const int DEFLATE_HASH = 65536;
+
+void deflate_into(BitSink b, List<int> raw) {
+    List<int> last = new List<int>();
+    for (int i = 0; i < DEFLATE_HASH; i += 1) { last.push(-1); }
+    b.put(1, 1);    // final block
+    b.put(1, 2);    // fixed codes
+    int n = raw.len();
+    int at = 0;
+    while (at < n) {
+        int run = 0;
+        int from = -1;
+        if (at + 3 <= n) {
+            int h = ((raw[at] << 8) ^ (raw[at + 1] << 4) ^ raw[at + 2] ^ (raw[at + 2] << 9)) & (DEFLATE_HASH - 1);
+            from = last[h];
+            last[h] = at;
+            if (from >= 0 && at - from <= 32768) {
+                int most = int_min(258, n - at);
+                while (run < most && raw[from + run] == raw[at + run]) { run += 1; }
+            }
+        }
+        if (run >= 3) {
+            b.length(run);
+            b.distance(at - from);
+            at += run;
+        } else {
+            b.symbol(raw[at]);
+            at += 1;
+        }
+    }
+    b.symbol(256);
+    if (b.held > 0) { b.put(0, 8 - b.held); }
+}
+
+int filtered_size(int v) {
+    int m = v & 0xFF;
+    if (m > 127) { return 256 - m; }
+    return m;
+}
+
+export List<int> png_encode_small(Pixmap pm) {
+    if (!png_raw_size_valid(pm.w, pm.h)) { return new List<int>(); }
+    if (pm.px.len() != pm.w * pm.h) { return new List<int>(); }
+    bool full = true;
+    for (int i = 0; i < pm.px.len(); i += 1) { if (ch_a(pm.px[i]) != 255) { full = false; } }
+    int bpp = 4;
+    if (full) { bpp = 3; }
+    int width = pm.w * bpp;
+
+    List<int> above = new List<int>();
+    List<int> line = new List<int>();
+    for (int i = 0; i < width; i += 1) { above.push(0); line.push(0); }
+    List<int> raw = new List<int>();
+    for (int y = 0; y < pm.h; y += 1) {
+        for (int x = 0; x < pm.w; x += 1) {
+            int c = unpremultiply(pm.get(x, y));
+            line[x * bpp] = ch_r(c);
+            line[x * bpp + 1] = ch_g(c);
+            line[x * bpp + 2] = ch_b(c);
+            if (bpp == 4) { line[x * bpp + 3] = ch_a(c); }
+        }
+        // The filter whose residues are smallest: Sub (1) or Up (2).
+        int sub = 0;
+        int up = 0;
+        for (int i = 0; i < width; i += 1) {
+            int left = 0;
+            if (i >= bpp) { left = line[i - bpp]; }
+            sub += filtered_size(line[i] - left);
+            up += filtered_size(line[i] - above[i]);
+        }
+        if (up <= sub) { raw.push(2); } else { raw.push(1); }
+        for (int i = 0; i < width; i += 1) {
+            int from = above[i];
+            if (up > sub) {
+                from = 0;
+                if (i >= bpp) { from = line[i - bpp]; }
+            }
+            raw.push((line[i] - from) & 0xFF);
+        }
+        for (int i = 0; i < width; i += 1) { above[i] = line[i]; }
+    }
+
+    BitSink b = new BitSink{out: new List<int>(), acc: 0, held: 0};
+    b.out.push(0x78); b.out.push(0x01);
+    deflate_into(b, raw);
+    int s1 = 1;
+    int s2 = 0;
+    for (int i = 0; i < raw.len(); i += 1) {
+        s1 = (s1 + raw[i]) % 65521;
+        s2 = (s2 + s1) % 65521;
+    }
+    put_u32(b.out, (s2 << 16) | s1);
+
+    List<int> table = crc32_table();
+    List<int> out = new List<int>();
+    out.push(137); out.push(80); out.push(78); out.push(71);
+    out.push(13); out.push(10); out.push(26); out.push(10);
+    List<int> ihdr = new List<int>();
+    put_u32(ihdr, pm.w);
+    put_u32(ihdr, pm.h);
+    ihdr.push(8);
+    if (full) { ihdr.push(2); } else { ihdr.push(6); }
+    ihdr.push(0); ihdr.push(0); ihdr.push(0);
+    put_chunk(out, table, "IHDR", ihdr);
+    put_chunk(out, table, "IDAT", b.out);
+    put_chunk(out, table, "IEND", new List<int>());
+    return out;
+}
+
+// png_write(), compressed.
+export bool png_write_small(Directory d, RelPath p, Pixmap pm) {
+    List<int> bytes = png_encode_small(pm);
+    if (bytes.len() == 0) { return false; }
+    return dir_write_png(d, p, file_bytes(bytes_text(bytes))) == 0;
+}

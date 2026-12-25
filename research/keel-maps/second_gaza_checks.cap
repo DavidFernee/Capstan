@@ -1,0 +1,23 @@
+// Goes to Gaza the second time as five kinds of trooper: with the sergeant; one who will not keep down; one who does not look for anybody to shoot at; one who will not brush; and one whose horse will not go into the sea.
+import "second_gaza.cap";
+export bool ata_checks() {
+    bool good = true; Ride g = ride_(); to_atawineh(g, 3, 9); for (int a = 0; a < 6; a += 1) { g.act = a; for (int z = -1100000; z < 300000; z += 5000) { for (int x = -200000; x < 200000; x += 20000) { int h = size_(barley_at(g, x, z) - barley_at(g, x, z + 1000)); if (h > 460) { good = false; println($"FAIL: too steep {a} {x} {z} {h}"); z = 400000; x = 400000; } } } }
+    g.act = 3; for (int i = 0; i < 80; i += 1) { if (barley_at(g, patch_x(i), patch_z(i)) != 7600) { good = false; println("FAIL: the floor is not level"); i = 80; } }
+    for (int v = 0; v < 15; v += 1) {
+        int kind = v % 5; Ride r = ride_(); to_atawineh(r, v % 12, 40 + v * 17); fit_fresh(r); int t = 0; int saw = 0; int most = 0; int brushed = 0; int wet = 0;
+        while (r.state == 0 && t < 60000) {
+            int k = 0; int s = r.city[STAGE];
+            if (r.act == 0) { if (away_(r) > 3000) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2400); } }
+            else if (r.act == 1) { if (away_(r) > 3200) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2500); } else if (kind == 1) { k = rides_to(r, r.x + (t / 50 % 2 * 2 - 1) * 5000, r.z, 100); } else if (kind != 2) { k = look_at_one(r); } }
+            else if (r.act == 2) { if (kind == 1) { k = rides_to(r, r.x + (t / 50 % 2 * 2 - 1) * 5000, r.z, 100); } else if (kind != 2) { k = look_at_one(r); } }
+            else if (r.act == 3) { if (s == 0) { if (away_(r) > 3000) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2400); } } else if (kind != 3) { int best = -1; int least = 1 << 30; for (int i = 0; i < 80; i += 1) { if (!swept(r, i)) { int d = size_(patch_x(i) - r.x) + size_(patch_z(i) - r.z); if (d < least) { least = d; best = i; } } } if (best >= 0) { k = rides_to(r, patch_x(best), patch_z(best), 800); } } }
+            else if (r.act == 4) { if (kind == 4) { k = rides_to(r, 0, SHORE + 4000, 3000); } else { k = rides_to(r, 0, SHORE - 24000, 3000); } }
+            else { k = rides_to(r, 0, -802000, 3000); }
+            ata_tick(r, k); r.heard[0] = 0; t += 1; saw = saw | (1 << r.act); if (r.act == 3) { brushed = int_max(brushed, r.city[29]); } wet = int_max(wet, r.city[WET_]);
+            if (t % 25 == 0) { ata_scene(r); most = int_max(most, r.view[0]); for (int i = 0; i < r.view[0]; i += 1) { if (model_name(r.view[1 + i * V_]) == "") { good = false; println($"FAIL: no model {r.view[1 + i * V_]}"); r.state = 9; } } for (int i = 0; i < FIT; i += 1) { if (r.fit[i] < 0 || r.fit[i] > 1000) { good = false; } } }
+        }
+        if (v < 5 || t >= 60000) { println($"Gaza again {kind}: {t / 50} s, ends {r.end_}, act {r.act}, I hit {r.downed}, hurt {r.hurt}, brushed {brushed} of 80, wet to {wet} mm, {most} things drawn"); }
+        if (t >= 60000 || (r.end_ == 12 && saw != 63) || (r.end_ != 12 && r.end_ != 3) || most >= VIEWS || (r.end_ == 12 && ((kind == 3) != (brushed == 0) || (kind == 4) != (wet < 500)))) { good = false; println($"FAIL: Gaza again {v}: parts {saw}, stopped at {r.x} {r.z}, act {r.act}, stage {r.city[STAGE]}, held {r.city[HELD]}, brushed {brushed}, wet {wet}, him {r.city[SGT_X]} {r.city[SGT_Z]}, end {r.end_}"); }
+    }
+    if (good) { println("PASS: Gaza again, and the summer"); } return good;
+}

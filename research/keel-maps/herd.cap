@@ -1,0 +1,92 @@
+// What horses do when they are left to themselves, seen from outside: graze, drink, dung, see off flies, look round at whoever comes, throw up their heads
+// at a fright, and droop when they are spent. After research/keel-twin/lib/animal/life.cap (#1300), whose poses these are.
+//
+//   horse_lives(r,which,x,z,angle,coat,reach,flies);      one horse, near enough to be looked at or not. reach: 0 nothing, 1 hay or grass, 2 water
+//   mine_stands(r,x,z,angle,coat);                        my own, when I have got down
+//   own_life(r,keys);  own_pose(r);                       and under me
+//
+// From #1300: among flies, a minute, 34 swishes of the tail, 6.3 stamps and 3.6 throws of the head; 75 swallows a minute; about ten heaps of dung a day; four
+// seconds for a head to go down and nearly five to come up. SUPPOSED, AND MINE: how long each stays at one thing, and that they look at whoever is near.
+//
+// A pose is a baked model bent a little: how far his neck is lowered and turned and his tail swung goes with it in the numbers for its coat and its tip.
+import "trooper.cap";
+import "condition.cap";
+export const int HERD = 320; const int H_STILL = 0; const int H_GRAZE = 1; const int H_LOW = 2; const int H_BITE = 4; const int H_DRINK = 5; const int H_DUNG = 7; const int H_STAMP = 9; const int H_ROUND = 11; const int H_WEARY = 13; const int H_AFRAID = 14;
+const int LOOSE = 345;      // the same, with no saddle
+export const int OWN_ = 335; const int HEAP_ = 340; const int HALF_DOWN = 306; const int FLIES_ = 360;
+export string herd_name(int i) {
+    if (i >= HALF_DOWN && i < HALF_DOWN + 12) { return $"of the twelve {i - HALF_DOWN} 2"; } if (i >= HEAP_ && i < HEAP_ + 3) { return $"dung {i - HEAP_}"; }
+    if (i >= FLIES_ && i < FLIES_ + 12) { return $"flies {i - FLIES_}"; }
+    List<string> n = new List<string>(); n.push("still"); n.push("graze"); n.push("low 1"); n.push("low 2"); n.push("bite"); n.push("drink 0"); n.push("drink 1"); n.push("dung 0"); n.push("dung 1"); n.push("stamp 0"); n.push("stamp 1"); n.push("round 0"); n.push("round 1"); n.push("weary"); n.push("afraid");
+    if (i >= HERD && i < HERD + 15) { return "herd " + n[i - HERD]; } if (i >= LOOSE && i < LOOSE + 15) { return "loose " + n[i - LOOSE]; } if (i >= OWN_ && i < OWN_ + 5) { return "own " + n[numbers("0 1 2 3 6")[i - OWN_]]; } return "";
+}
+// The numbers that go with a coat. low: the neck lowered, 65536ths; tail: swung to one side or the other, thousandths; wet: 0 to 7.
+export int with_(int coat, int wet, int low, int tail) { return coat + hold(wet, 0, 7) * 64 + (hold(low / 164, -60, 60) & 127) * 512 + (hold(tail / 8, -120, 120) & 255) * 65536; }
+export int dice_(int a, int b) { int h = (a * 7919 + b * 104729 + 271) & 0x7FFFFFFF; h = (h * 1103515245 + 12345) & 0x7FFFFFFF; h = h ^ (h >> 15); h = (h * 69069 + 5) & 0x7FFFFFFF; return (h >> 11) % 1000; }
+// Whether one of a kind of quick movement is going on: ms into it, or -1. Time is cut into turns, and in each it comes or it does not.
+export int stroke_of(int who, int which, int ms, int every, int lasts, int often) { int t = ms + who * 331 + which * 1777; int k = t / every; if (dice_(who * 17 + which, k) >= often) { return -1; } int from = dice_(who + which * 5, k + 301) * (every - lasts) / 1000; int into = t % every - from; if (into < 0 || into >= lasts) { return -1; } return into; }
+int gently(int u) { int c = hold(u, 0, 1000); return c * c / 1000 * (3000 - 2 * c) / 1000; }
+// How far down a head is, thousandths, so long into a meal that lasts so long.
+int bowed_(int into, int lasts) { return gently(int_min(into * 1000 / 4000, (lasts - into) * 1000 / 4800)); }
+const int EPOCH = 26000; const int NECK_GOES = 18750;       // from standing to grazing his neck swings 103 degrees
+// Which of the baked poses is nearest to a head so far down, and what is left over to bend it by.
+int key_of(int down) { return hold((down + 166) / 333, 0, 3); }
+int key_pose(int k) { if (k == 0) { return H_STILL; } if (k == 3) { return H_GRAZE; } return H_LOW + k - 1; }
+int left_over(int down, int k) { return (down - k * 333) * NECK_GOES / 1000; }
+
+export void horse_lives(Ride r, int who, int x, int z, int angle, int coat, int reach, int flies) {
+    int far = size_(x - r.x) + size_(z - r.z); if (far > 38000) { int g = 0; if (reach > 0 && dice_(who, (r.ms + who * 1711) / EPOCH) < 450) { g = 2; } r.show(g + 1, x, rise(r, x, z), z, angle, 0, 0, coat); return; }
+    int own_model = -1; if (coat == 32) { own_model = who; }
+    int t = r.ms + who * 1711; int k = t / EPOCH; int into = t % EPOCH - 1500; int lasts = 21000; int luck = dice_(who, k); bool frightened = r.mounted == 1 && r.speed > 4500 && far < 9000;
+    // About ten heaps a day: once in three hundred and thirty of these turns.
+    bool dungs = dice_(who + 77, k) < 3 && !frightened; int down = 0; bool eats = false; bool drinks = false;
+    if (!dungs && !frightened && into > 0 && into < lasts) { if (reach == 1 && luck < 480) { eats = true; down = bowed_(into, lasts); } if (reach == 2 && luck < 700) { drinks = true; down = bowed_(into, lasts) * 640 / 1000; } }
+    int tail = 0; int s = stroke_of(who, 1, r.ms, 1500, 900, flies * 8 / 10); if (s >= 0 && !dungs) { int side = 1; if (dice_(who + 1, r.ms / 1500) < 500) { side = -1; } tail = sine(s * 65536 / 900) * side * (1000 - s * 300 / 900) / 16384 * 8 / 10; } else { tail = sine(r.ms * 11 + who * 9000) / 260; }
+    // Nobody else about, he looks at me.
+    int round_ = 0; int at_me = turned_to(facing_to(r.x - x, r.z - z) - angle); if (far < 6500 && down == 0 && !dungs && size_(at_me) < 21000) { round_ = hold(at_me, -9000, 9000) * hold((6500 - far) / 2, 0, 1000) / 1000; }
+    int pose = H_STILL; int low = 0;
+    if (frightened) { pose = H_AFRAID; low = sine(r.ms * 160) / 60; round_ = round_ / 2; }
+    else if (dungs) { int up = int_min(into, 9200 - into); if (into > 0 && up > 0) { pose = H_DUNG; if (up > 700) { pose = H_DUNG + 1; } } if (into > 2300) { int b = 0; if (into > 4200) { b = 1; } if (into > 6200) { b = 2; } r.show(HEAP_ + b, x, rise(r, x, z), z, angle, 0, 0, 0); } }
+    else if (eats || drinks) { int key = key_of(down); pose = key_pose(key); low = left_over(down, key); if (eats && down > 960 && r.ms / 500 % 2 == 0) { pose = H_BITE; low = 0; } if (drinks && down > 610) { pose = H_DRINK; low = 0; if ((r.ms + who * 131) % 800 > 400) { pose = H_DRINK + 1; } } }
+    else if (own_model < 0) {
+        int p = stroke_of(who, 4, r.ms, 5200, 620, flies * 7 / 10); if (p >= 0) { pose = H_STAMP; if (p > 160 && p < 430) { pose = H_STAMP + 1; } }
+        int q = stroke_of(who, 5, r.ms, 9000, 1500, flies * 85 / 100); if (p < 0 && q >= 0) { int a = gently(int_min(q, 1500 - q) * 1000 / 750); int full = a * 9466 / 1000; if (a > 250) { pose = H_ROUND; full -= 4733; } if (a > 750) { pose = H_ROUND + 1; full -= 4733; } round_ = full; }
+    }
+    if (dungs && into <= 2300 || !dungs) { if (dice_(who + 77, k - 1) < 3 || dice_(who + 77, k - 2) < 3 || dice_(who + 77, k - 3) < 3) { r.show(HEAP_ + 2, x, rise(r, x, z), z, angle, 0, 0, 0); } }
+    int model = HERD + pose; int hide = coat; if (coat >= 16 && coat < 32) { model = LOOSE + pose; hide = coat - 16; } if (own_model >= 0) { model = TWELVE + own_model * 2; if (down > 250) { model = HALF_DOWN + own_model; } if (down > 750) { model = TWELVE + own_model * 2 + 1; } low = (down - (int_min(2, (down + 250) / 500)) * 500) * NECK_GOES / 1000; if (frightened) { low = -2400 + sine(r.ms * 160) / 60; } }
+    r.show(model, x, rise(r, x, z), z, angle, round_, 0, with_(hide, 0, low, tail));
+    if (flies > 300 && far < 9000) { flies_about(r, who, x, z, angle, down); }
+}
+// At his eyes, his withers and his flank, backwards and forwards through what was baked, so that they never jump.
+void flies_about(Ride r, int who, int x, int z, int angle, int down) {
+    for (int i = 0; i < 3; i += 1) { int along = numbers("1180 520 -450")[i]; int high = numbers("1640 1560 1230")[i]; if (i == 0) { high -= down * 1350 / 1000; along -= down * 100 / 1000; } int k = (r.ms / 50 + who * 5 + i * 7) % 22; if (k > 11) { k = 22 - k; } int side = 170; if (i == 1) { side = -190; }
+        r.show(FLIES_ + k, x - (along * cosine(angle) - side * sine(angle)) / 16384, high + rise(r, x, z), z + (along * sine(angle) + side * cosine(angle)) / 16384, angle + i * 21000 + who * 7000, 0, 0, 0); }
+}
+
+// ---- my own ----
+export const int BOW = 32; export const int WASTE = 33; const int SQUAT = 34; const int STOOD = 35; const int HEAP_X = 36; const int HEAP_Z = 37; const int HEAP_A = 38; const int SAID_ = 39;
+export int wet_of(Ride r) { return r.fit[22] * 7 / 1000; }
+export bool mine_dungs(Ride r) { return r.fit[SQUAT] > 0; }
+export void own_life(Ride r, int keys) {
+    if (r.horse == NO_HORSE || r.state != 0 || (r.mounted == 0 && r.mode != 4)) { return; }
+    if (r.fit[WASTE] == 0) { r.fit[WASTE] = 1400 + dice_(r.seed & 1023, 5) * 4 / 10; } if (r.ms % 5000 == 0) { r.fit[WASTE] = r.fit[WASTE] + 1; }
+    bool still = r.mounted == 0 || r.speed < 200; if (still) { r.fit[STOOD] = r.fit[STOOD] + STEP_MS; } else { r.fit[STOOD] = 0; }
+    int want = 0; int p = at_plenty(r); if (still && r.fit[25] < 450 && r.fit[SQUAT] == 0) { if ((p & 1) == 1 && r.fit[28] == 0 && r.fit[20] > 0) { want = 640; } else if ((p & 2) == 2 && (r.fit[H_FEED] < 990 || on_grass(r))) { want = 1000; } }
+    if (r.fit[BOW] < want) { r.fit[BOW] = int_min(want, r.fit[BOW] + 5); } if (r.fit[BOW] > want) { int up = 4; if (!still) { up = 14; } r.fit[BOW] = int_max(want, r.fit[BOW] - up); }
+    // He has to stand to it, and cannot be hurried. A frightened horse empties itself sooner.
+    if (r.fit[SQUAT] > 0) { r.fit[SQUAT] = r.fit[SQUAT] - STEP_MS; if (r.mounted == 1) { r.speed = 0; } if (r.fit[SQUAT] <= 0) { r.fit[SQUAT] = 0; r.fit[WASTE] = 60; } return; }
+    if (still && r.fit[STOOD] > 3000 && r.fit[BOW] == 0 && (r.fit[WASTE] > 1800 || (r.fit[25] > 450 && r.fit[WASTE] > 900)) && (r.mode != 1 || r.leg != 0)) {
+        int x = r.x; int z = r.z; int a = r.angle; if (r.mounted == 0) { x = r.city[HORSE_X]; z = r.city[HORSE_Z]; a = r.city[HORSE_A]; } r.fit[SQUAT] = 8800; r.fit[HEAP_X] = x; r.fit[HEAP_Z] = z; r.fit[HEAP_A] = a; r.fit[SAID_] = 1; if (r.mounted == 1) { r.tell(51, 5000); }
+    }
+}
+export void heap_of_mine(Ride r) { if (r.fit[SAID_] == 0) { return; } int b = 2; int left = r.fit[SQUAT]; if (left > 6500) { return; } if (left > 4600) { b = 0; } else if (left > 2600) { b = 1; } r.show(HEAP_ + b, r.fit[HEAP_X], rise(r, r.fit[HEAP_X], r.fit[HEAP_Z]), r.fit[HEAP_Z], r.fit[HEAP_A], 0, 0, 0); }
+// How he carries his head, on top of what he is doing: low when he is spent or dry, up and trembling when he is frightened.
+int carried_low(Ride r, bool still) { int spent = hold(int_max(int_max(1000 - r.fit[H_REST], (thirst_(r) - 450) * 13 / 10) - r.fit[25], 0), 0, 1000); int sink = spent * 2360 / 1000; if (still) { sink = spent * 6000 / 1000; } return sink - r.fit[25] * 2360 / 1000 + sine(r.ms * 730) * r.fit[25] / 1000 / 90; }
+export int own_pose(Ride r, bool still) { if (!still) { return -1; } int k = key_of(r.fit[BOW]); if (r.fit[BOW] > 600 && r.fit[BOW] < 690) { return OWN_ + 4; } return OWN_ + numbers("0 2 3 1")[k]; }
+export int own_bend(Ride r, bool still) { int b = r.fit[BOW]; if (!still) { return carried_low(r, false) + b * NECK_GOES / 1000 / 3; } int rest = left_over(b, key_of(b)); if (b > 600 && b < 690) { rest = (b - 640) * NECK_GOES / 1000; if (r.ms % 800 < 160) { rest += 260; } } return rest + carried_low(r, true) * (1000 - int_min(1000, b * 2)) / 1000; }
+export void mine_stands(Ride r, int x, int z, int angle, int coat) {
+    int b = r.fit[BOW]; int key = key_of(b); int pose = key_pose(key); int low = left_over(b, key); if (b > 610 && b < 680) { pose = H_DRINK + r.ms / 400 % 2; low = 0; } if (b > 960 && r.ms / 500 % 2 == 0) { pose = H_BITE; }
+    if (r.fit[SQUAT] > 0) { pose = H_DUNG; if (r.fit[SQUAT] < 8000 && r.fit[SQUAT] > 800) { pose = H_DUNG + 1; } low = 0; } else if (b == 0 && r.fit[H_REST] < 350) { pose = H_WEARY; }
+    int round_ = 0; int d = size_(r.x - x) + size_(r.z - z); int at_me = turned_to(facing_to(r.x - x, r.z - z) - angle); if (b == 0 && d < 9000 && size_(at_me) < 24000) { round_ = hold(at_me, -9000, 9000) * hold(9000 - d, 0, 2000) / 2000; }
+    r.show(HERD + pose, x, rise(r, x, z), z, angle, round_, 0, with_(coat, wet_of(r), low, sine(r.ms * 13) / 200)); heap_of_mine(r);
+}

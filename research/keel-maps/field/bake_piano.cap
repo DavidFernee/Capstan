@@ -1,0 +1,66 @@
+// The sounds of the street in Cairo: a piano played, and the same piano after three floors; a fire; and a great many men.
+// A string is a row of partials a little sharper than they should be, as stiff wire's are, each dying sooner the higher it is.
+//   hymn(w)  crash(w)  chair_down(w)  roar(w)  flames(s)  murmur(s)
+const int A4 = 440000;                                                 // thousandths of a hertz
+int pitch_(int key) {                                                  // semitones from A4
+    List<int> r = new List<int>(); r.push(1000000); r.push(1059463); r.push(1122462); r.push(1189207); r.push(1259921); r.push(1334840); r.push(1414214); r.push(1498307); r.push(1587401); r.push(1681793); r.push(1781797); r.push(1887749);
+    int o = 0; while (key < 0) { key += 12; o -= 1; } while (key >= 12) { key -= 12; o += 1; } int f = A4 / 100 * (r[key] / 100) / 100; while (o > 0) { f = f * 2; o -= 1; } while (o < 0) { f = f / 2; o += 1; } return f;
+}
+// One note, two or three strings to it that no longer quite agree. hold: how long the key is down, ms. hard: 100 to 1000.
+void note_(Wheel w, List<int> o, int at, int key, int hold, int hard, int astray) {
+    int f0 = pitch_(key); Chance r = chance(500 + key * 13); int ring = slide(5200, 700, key + 48, 88); int top = 12; if (key > 8) { top = 7; } if (key > 26) { top = 4; }
+    for (int k = 1; k <= top; k += 1) {
+        int f = f0 * k; f += f / 1000 * (k * k * slide(1, 5, key + 48, 88)) / 12; if (f > 9000000) { break; }
+        int loud = UNIT / 100 * 24 / k * hard / 1000; if (k > 5) { loud = loud / 1000 * hard; } if (k == 7) { loud = loud / 3; }
+        for (int s = 0; s < 2; s += 1) {
+            int step = turn(f + f / 1000 * ((s * 2 - 1) * r.from(0, astray)) / 2); int phase = r.below(1 << 20) * 4096; int e = loud; int d = fall(ring * 3 / (k + 2)); int off = fall(90); int n = ms(hold + 500); if (hold == 0) { n = ms(ring * 2); }
+            for (int i = 0; i < n; i += 1) { int j = at + i; if (j >= o.len()) { break; } int up = UNIT; if (i < 90) { up = UNIT / 90 * i; } o[j] += mul(mul(w.sin(phase), e), up); phase = (phase + step) & 0xFFFFFFFF; e = mul(e, d); if (hold > 0 && i > ms(hold)) { e = mul(e, off); } }
+        }
+    }
+    // The hammer, and the key bottoming.
+    Filter b = filter(w, 190, 14); int e = UNIT / 100 * hard / 45; int d = fall(28); for (int i = 0; i < ms(120); i += 1) { int j = at + i; if (j >= o.len()) { break; } b.run(mul(r.white(), e)); o[j] += b.lo; e = mul(e, d); }
+}
+// Abide with me, its first line, to the tune Eventide (W. H. Monk, 1861). The harmony is set here. It is played slowly, by somebody listening.
+export List<int> hymn(Wheel w) {
+    List<int> o = silence(ms(14600)); int beat = 780;
+    // beats, then four voices from the bass up, in semitones from A4.
+    List<int> c = new List<int>(); chord_(c, 2, -18, -11, -6, -2); chord_(c, 1, -18, -11, -6, -2); chord_(c, 1, -23, -11, -7, -4); chord_(c, 2, -21, -14, -9, -6); chord_(c, 2, -26, -11, -6, 1);
+    chord_(c, 1, -25, -13, -6, 3); chord_(c, 1, -18, -14, -6, 1); chord_(c, 1, -23, -16, -7, 1); chord_(c, 1, -23, -16, -7, -1); chord_(c, 4, -30, -11, -6, -2);
+    int t = 250; Chance r = chance(33);
+    for (int i = 0; i * 5 < c.len(); i += 1) {
+        int n = c[i * 5]; int long = beat * n; if (i >= 8) { long = long * 115 / 100; }
+        for (int v = 0; v < 4; v += 1) { int key = c[i * 5 + 1 + v]; int hard = 300; if (v == 3) { hard = 520; } if (v == 0) { hard = 380; } if (i == 5) { hard = hard * 112 / 100; } note_(w, o, ms(t + v * 9 + r.below(12)), key, long * 96 / 100, hard, 2); }
+        t += long;
+    }
+    return o;
+}
+void chord_(List<int> c, int beats, int bass, int tenor, int alto, int top) { c.push(beats); c.push(bass); c.push(tenor); c.push(alto); c.push(top); }
+void lay_in(List<int> o, List<int> s, int at, int loud) { for (int i = 0; i < s.len(); i += 1) { int j = at + i; if (j >= 0 && j < o.len()) { o[j] += s[i] / 1000 * loud; } } }
+// All the strings at once, "like a cannon"; the case bursting; then wires letting go one after another, and one that will not stop.
+export List<int> crash(Wheel w) {
+    List<int> o = silence(ms(7000)); Chance r = chance(1915);
+    lay_in(o, blast(w, hand_bomb(), 77), 0, 620); lay_in(o, patter(w, 210, 520, 78), 0, 900); lay_in(o, patter(w, 130, 1900, 79), ms(120), 520);
+    List<int> all = silence(ms(7000)); for (int k = -48; k < 37; k += 1) { if (r.below(10) == 0) { continue; } note_(w, all, ms(4 + r.below(34)), k, 0, r.from(420, 1000), 7); } lay_in(o, even(all, 950), 0, 1000);
+    // A wire that parts: its note goes down as it slackens, and it whips.
+    for (int k = 0; k < 26; k += 1) {
+        int at = ms(20 + r.below(1500)); int f = r.from(150, 1900); int e = UNIT / 100 * r.from(6, 20); int d = fall(r.from(60, 380)); int phase = 0; int n = ms(700);
+        for (int i = 0; i < n; i += 1) { int j = at + i; if (j >= o.len()) { break; } int g = slide(f, f * 42 / 100, i, n); int x = w.sin(phase); o[j] += mul(x + mul(x, x) / 2, e); phase = (phase + turn(g * 1000)) & 0xFFFFFFFF; e = mul(e, d); }
+    }
+    List<int> last = silence(ms(7000)); note_(w, last, ms(1300), -17, 0, 700, 3); lay_in(o, last, 0, 330); note_(w, o, ms(3400), 11, 0, 160, 3); note_(w, o, ms(4300), 4, 0, 110, 3);
+    return o;
+}
+export List<int> chair_down(Wheel w) { List<int> o = silence(ms(900)); lay_in(o, patter(w, 26, 90, 81), 0, 1000); lay_in(o, patter(w, 14, 420, 82), ms(90), 600); Filter b = filter(w, 120, 16); Chance r = chance(5); int e = UNIT; int d = fall(55); for (int i = 0; i < ms(300); i += 1) { b.run(mul(r.white(), e)); o[i] += b.lo * 2; e = mul(e, d); } return o; }
+export List<int> roar(Wheel w) {
+    Stage s = stage(w, ms(6500)); Chance r = chance(88); List<List<int>> v = new List<List<int>>(); for (int i = 0; i < 16; i += 1) { v.push(even(yell(w, 200 + i), 700)); }
+    for (int i = 0; i < 74; i += 1) { int t = r.below(1500); if (i > 40) { t = r.below(4300); } s.put(v[r.below(16)], ms(t), r.from(90, 420), 0, 120); } s.open_air(); return s.l;
+}
+// Timber burning: a low unsteady breath, and the sap letting go in cracks.
+export void flames(Stage s) {
+    for (int side = 0; side < 2; side += 1) { Chance r = chance(161 + side); Filter a = filter(s.w, 210, 8); Filter b = filter(s.w, 760, 7); Filter slow = filter(s.w, 7, 7); int g = 0; for (int i = 0; i < s.frames(); i += 1) { int x = r.white(); a.run(x); b.run(x); if ((i & 15) == 0) { slow.run(r.white() / 4); g = UNIT / 2 + size(slow.lo) * 30; g = least(g, UNIT); } int y = mul(a.lo * 2 + b.band / 5, g) / 3; if (side == 0) { s.l[i] += y; } else { s.r[i] += y; } } }
+    s.put(patter(s.w, 260, 8800, 163), 0, 700, -300, 0); s.put(patter(s.w, 210, 8800, 164), 0, 620, 350, 0); s.put(patter(s.w, 16, 8600, 165), 0, 1700, 0, 0);
+}
+// Two thousand men in a narrow street, none of them saying anything that can be made out.
+export void murmur(Stage s) {
+    Chance r = chance(170); List<List<int>> v = new List<List<int>>(); for (int i = 0; i < 34; i += 1) { v.push(even(across(s.w, shouted(s.w, i % PHRASES, 300 + i), 90), 600)); } for (int i = 0; i < 12; i += 1) { v.push(even(across(s.w, yell(s.w, 260 + i), 160), 600)); }
+    for (int i = 0; i < 330; i += 1) { int k = r.below(46); s.put(v[k], r.below(s.frames()) - ms(700), r.from(40, 190), r.from(-950, 950), 260); } s.open_air();
+}

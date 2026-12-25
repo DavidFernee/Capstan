@@ -1,0 +1,138 @@
+// A street in Cairo on Good Friday, 1915, for the page: two rows of houses, the room on the third floor, its piano (which bake_fall.cap lets fall),
+// and what was thrown out before it. The furniture is research/keel-furniture's (#1248), at its own sizes. No photograph or plan of the
+// street was measured: its width, the fronts, the room and which house it was are all SUPPOSED.
+//
+// Millimetres. The street runs along x. The house stands on the side where z is less, its window over x = WINDOW_X; see trooper.cap.
+const int GLOW=63;                       // what gives its own light
+const int WINDOW_X=-2000;const int HALF=3500;const int THIRD=11400;
+int rnd(int i,int k){return dice(i*7+3,k+100);}
+int off_(int i,int k,int far){return (rnd(i,k)-512)*far/512;}
+void slab(Soup s,int mat,int rgb,int x0,int y0,int z0,int x1,int y1,int z1){box(s,mat,rgb,p3((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),m_abs(x1-x0)/2,m_abs(y1-y0)/2,m_abs(z1-z0)/2);}
+void pane(Soup s,int mat,int rgb,P3 a,P3 b,P3 c,P3 d){quad(s,0,mat,rgb,a,b,c,d,0,0,9,9);}
+// Something turned about its own origin and put somewhere: yaw, then tilt about x, then roll about z. All 4096ths of a turn.
+P3 turned_by(P3 p,int yaw,int tilt,int roll){int y=(p.y*m_cos(tilt)-p.z*m_sin(tilt))/16384;int z=(p.z*m_cos(tilt)+p.y*m_sin(tilt))/16384;int x=(p.x*m_cos(roll)-y*m_sin(roll))/16384;y=(y*m_cos(roll)+p.x*m_sin(roll))/16384;return p3((x*m_cos(yaw)+z*m_sin(yaw))/16384,y,(z*m_cos(yaw)-x*m_sin(yaw))/16384);}
+void put_in(Soup o,Soup s,P3 at_,int yaw,int tilt,int roll,int keep){for(int i=0;i+17<s.t.len();i+=18){int c=s.t[i+2];int r=((c>>16)&255)*keep/100;int g=((c>>8)&255)*keep/100;int b=(c&255)*keep/100;P3 q=p3(0,0,0);List<P3> l=new List<P3>();for(int k=0;k<3;k+=1){int e=i+3+k*5;q=turned_by(p3(s.t[e],s.t[e+1],s.t[e+2]),yaw,tilt,roll);l.push(p_add(q,at_.x,at_.y,at_.z));}tri(o,0,s.t[i+1],(r<<16)|(g<<8)|b,l[0],0,0,l[1],9,0,l[2],0,9);}}
+Soup game(Wanted w){return w.cut(FOR_GAMES).piece().soup();}
+
+// ---- a house front ----
+// One bay of wall with an opening in it. f: which way it looks along z. lit: 0 dark, 1 lamplit, 2 burnt out, 3 open to the room behind.
+void bay_(Soup s,int x0,int x1,int y0,int y1,int z,int f,int rgb,int ow,int sill,int top,int lit,int trim){
+    int c=(x0+x1)/2;int a=c-ow/2;int b=c+ow/2;int lo=y0+sill;int hi=y0+top;int in_=z-f*260;
+    pane(s,MASONRY,rgb,p3(x0,y0,z),p3(a,y0,z),p3(a,y1,z),p3(x0,y1,z));pane(s,MASONRY,rgb,p3(b,y0,z),p3(x1,y0,z),p3(x1,y1,z),p3(b,y1,z));pane(s,MASONRY,rgb,p3(a,hi,z),p3(b,hi,z),p3(b,y1,z),p3(a,y1,z));if(sill>0){pane(s,MASONRY,rgb,p3(a,y0,z),p3(b,y0,z),p3(b,lo,z),p3(a,lo,z));}
+    int soot=rgb;if(lit==2){soot=0x2A2420;}int r2=shade_by(soot,78);
+    pane(s,MASONRY,r2,p3(a,lo,z),p3(a,hi,z),p3(a,hi,in_),p3(a,lo,in_));pane(s,MASONRY,r2,p3(b,lo,z),p3(b,hi,z),p3(b,hi,in_),p3(b,lo,in_));pane(s,MASONRY,r2,p3(a,hi,z),p3(b,hi,z),p3(b,hi,in_),p3(a,hi,in_));pane(s,MASONRY,r2,p3(a,lo,z),p3(b,lo,z),p3(b,lo,in_),p3(a,lo,in_));
+    if(lit==3){return;}
+    int glass=0x1C1D1E;int m=PAINT;if(lit==1){glass=0xE0A04A;m=GLOW;}if(lit==2){glass=0x080706;}pane(s,m,glass,p3(a,lo,in_),p3(b,lo,in_),p3(b,hi,in_),p3(a,hi,in_));
+    if(lit==2){return;}
+    int o=in_+f*30;slab(s,PAINT,trim,c-35,lo,in_,c+35,hi,o);slab(s,PAINT,trim,a,lo+(hi-lo)*2/3-30,in_,b,lo+(hi-lo)*2/3+30,o);slab(s,PAINT,trim,a,lo,in_,a+60,hi,o);slab(s,PAINT,trim,b-60,lo,in_,b,hi,o);}
+// A louvred shutter laid back against the wall.
+void shutter_(Soup s,int x0,int x1,int y0,int y1,int z,int f,int rgb){int a=z+f*8;int b=z+f*55;slab(s,PAINT,rgb,x0,y0,a,x0+70,y1,b);slab(s,PAINT,rgb,x1-70,y0,a,x1,y1,b);slab(s,PAINT,shade_by(rgb,70),x0,y0,a,x1,y1,z+f*22);int n=(y1-y0)/210;for(int i=0;i<n;i+=1){slab(s,PAINT,shade_by(rgb,112),x0+70,y0+i*210+30,a,x1-70,y0+i*210+120,z+f*42);}}
+void balcony_(Soup s,int x0,int x1,int y,int z,int f,int rgb){int out=z+f*850;slab(s,MASONRY,0xA08C68,x0,y-130,z,x1,y,out);slab(s,METAL,rgb,x0,y+930,out-f*50,x1,y+980,out);int n=(x1-x0)/190;for(int i=0;i<=n;i+=1){int x=x0+(x1-x0)*i/n;slab(s,METAL,rgb,x-11,y,out-f*36,x+11,y+930,out-f*14);}for(int k=0;k<2;k+=1){int x=x0;if(k==1){x=x1-40;}slab(s,METAL,rgb,x,y+930,z,x+40,y+980,out);for(int i=1;i<4;i+=1){slab(s,METAL,rgb,x+9,y,z+f*850*i/4-11,x+31,y+930,z+f*850*i/4+11);}}for(int k=0;k<2;k+=1){int x=x0+250;if(k==1){x=x1-250;}slab(s,MASONRY,0x94805E,x-70,y-420,z,x+70,y-130,z+f*380);}}
+// which: 0 for the house itself.
+void front_(Soup s,int x0,int bays,int wide,int floors,int z,int f,int seed,bool house){
+    List<int> walls=numbers_("12559984 13217654 11573102 12888715 13612412 10914914");int rgb=walls[rnd(seed,1)%6];int trim=0x5E6A50;if(rnd(seed,2)>500){trim=0x6A4A34;}if(rnd(seed,2)>800){trim=0x55626C;}
+    for(int fl=0;fl<floors;fl+=1){int y0=0;int y1=4200;if(fl>0){y0=4200+(fl-1)*3600;y1=y0+3600;}
+        for(int i=0;i<bays;i+=1){int a=x0+i*wide;int b=a+wide;int c=(a+b)/2;int n=seed*40+fl*8+i;int lit=0;if(rnd(n,3)>760){lit=1;}if(house||seed==3){if(rnd(n,4)>560&&fl>0){lit=2;}}
+            if(fl==0){ // Shops and doors: broad openings, some boarded, some broken in.
+                int ow=wide-900;if(i==0&&house){bay_(s,a,b,y0,y1,z,f,rgb,1350,0,2700,3,trim);slab(s,TIMBER,0x4A3626,c-675,0,z-f*250,c-615,2700,z-f*1100);continue;}
+                bay_(s,a,b,y0,y1,z,f,rgb,ow,0,3000,2,trim);if(rnd(n,5)>330){int q=n%3;for(int k=0;k<4;k+=1){if(q==0&&k==2){continue;}int w=ow/4;slab(s,PAINT,shade_by(trim,86+k*5),c-ow/2+k*w+12,0,z-f*200,c-ow/2+(k+1)*w-12,2950,z-f*140);}}
+                if(rnd(n,6)>560){int y=3150;for(int k=0;k<6;k+=1){int e=0xB9A27A;if(k%2==1){e=0x7A4A3A;}int p=c-ow/2+k*ow/6;int q=p+ow/6;pane(s,CLOTH,e,p3(p,y,z),p3(q,y,z),p3(q,y-520,z+f*1100),p3(p,y-520,z+f*1100));}}
+                slab(s,PAINT,shade_by(trim,60),a+300,3330,z,b-300,3800,z+f*50);continue;}
+            if(house&&fl==3&&i==1){bay_(s,a,b,y0,y1,z,f,rgb,1700,250,2650,3,trim);}
+            else{bay_(s,a,b,y0,y1,z,f,rgb,1200,350,2650,lit,trim);if(lit!=2||rnd(n,7)>600){for(int k=-1;k<2;k+=2){if(rnd(n+k,8)<120){continue;}int e=c+k*(600+330);shutter_(s,e-300,e+300,y0+350,y0+2650,z,f,trim);}}
+                if(!house&&fl>0&&fl<3&&rnd(seed*9+fl,9)>420){balcony_(s,a+350,b-350,y0,z,f,0x2A2A28);}}
+            if(lit==2){slab(s,MASONRY,0x3A322A,c-560,y0+2660,z,c+560,y0+3350,z+f*6);}}
+        slab(s,MASONRY,shade_by(rgb,112),x0,y1-120,z,x0+bays*wide,y1+40,z+f*(110+fl*20));}
+    int h=4200+(floors-1)*3600;slab(s,MASONRY,shade_by(rgb,106),x0,h,z-f*300,x0+bays*wide,h+700,z);slab(s,MASONRY,shade_by(rgb,116),x0-60,h+640,z-f*340,x0+bays*wide+60,h+760,z+f*190);
+    // Its ends, where a neighbour is lower, and its roof.
+    for(int k=0;k<2;k+=1){int x=x0;if(k==1){x=x0+bays*wide;}pane(s,MASONRY,shade_by(rgb,82),p3(x,4200,z),p3(x,h+700,z),p3(x,h+700,z-f*9000),p3(x,4200,z-f*9000));}pane(s,MASONRY,0x8A7656,p3(x0,h,z),p3(x0+bays*wide,h,z),p3(x0+bays*wide,h,z-f*9200),p3(x0,h,z-f*9200));}
+List<int> numbers_(string s){return nums_(s);}
+void lamp_post(Soup s,int x,int z,bool lit){tube(s,METAL,0x24262A,p3(x,0,z),p3(x,3300,z),70,38,8,true);tube(s,METAL,0x24262A,p3(x,0,z),p3(x,420,z),120,90,8,true);if(lit){ball(s,GLOW,0xFFC878,p3(x,3520,z),130,190,130);}for(int k=0;k<4;k+=1){int a=k*1024+512;tube(s,METAL,0x24262A,p3(x+m_cos(a)*90/16384,3300,z+m_sin(a)*90/16384),p3(x+m_cos(a)*170/16384,3750,z+m_sin(a)*170/16384),9,9,4,false);}tube(s,METAL,0x24262A,p3(x,3750,z),p3(x,3980,z),190,12,8,true);}
+Soup street(){Soup s=soup();
+    front_(s,-6200,3,2800,4,-HALF,1,7,true);
+    front_(s,2200,3,2900,3,-HALF,1,3,false);front_(s,10900,4,2700,4,-HALF,1,11,false);front_(s,21700,3,3000,3,-HALF,1,5,false);front_(s,30700,4,2800,4,-HALF,1,17,false);
+    front_(s,-15800,3,3200,3,-HALF,1,13,false);front_(s,-24600,3,2933,4,-HALF,1,19,false);front_(s,-36000,4,2850,3,-HALF,1,23,false);
+    front_(s,-5400,4,2700,3,HALF,-1,29,false);front_(s,5400,3,3000,4,HALF,-1,31,false);front_(s,14400,4,2800,3,HALF,-1,37,false);front_(s,25600,5,2900,4,HALF,-1,41,false);
+    front_(s,-14100,3,2900,4,HALF,-1,43,false);front_(s,-25000,4,2725,3,HALF,-1,47,false);front_(s,-36000,4,2750,4,HALF,-1,53,false);
+    for(int k=0;k<2;k+=1){int e=k*2-1;int x=41900;if(k==0){x=-36000;}slab(s,MASONRY,0xA08E6C,x,0,-HALF-9000,x+e*400,11000+k*2500,HALF+9000);for(int i=0;i<4;i+=1){for(int f=0;f<3;f+=1){int g=0x201E1C;int m=PAINT;if((i+f*2+k)%5==1){g=0xD89A48;m=GLOW;}slab(s,m,g,x-e*20,1500+f*3400,-2900+i*1700,x,3600+f*3400,-1900+i*1700);}}}
+    // Pavements of worn stone, a gutter, and a lamp or two still standing.
+    for(int k=0;k<2;k+=1){int e=k*2-1;for(int i=0;i<52;i+=1){int x=-36000+i*1500;slab(s,MASONRY,shade_by(0x8E8168,88+rnd(i*2+k,12)*22/1023),x+8,-40,e*HALF,x+1492,60+rnd(i,13)/90,e*(HALF-1150));}}
+    lamp_post(s,13000,HALF-1000,true);lamp_post(s,-16500,-HALF+1000,true);lamp_post(s,28000,-HALF+1000,true);lamp_post(s,1500,HALF-1000,false);return s;}
+
+// Seen over the roofs and nowhere else.
+Soup skyline(){Soup s=soup();
+    // Beyond the roofs opposite: more roofs, a dome and two minarets, too dark to be any in particular.
+    for(int i=0;i<70;i+=1){int x=off_(i,14,70000);int z=16000+rnd(i,15)*70;int h=8200+rnd(i,16)*6;slab(s,MASONRY,shade_by(0x8E7C5C,70+rnd(i,17)/30),x-3000-rnd(i,18)*3,0,z,x+3000+rnd(i,19)*3,h,z+6000);}
+    ball(s,MASONRY,0x80725A,p3(-16000,15000,38000),6500,6000,6500);for(int k=0;k<2;k+=1){int x=-26000+k*21000;tube(s,MASONRY,0x86785C,p3(x,0,36000),p3(x,21000,36000),1500,1200,8,false);tube(s,MASONRY,0x86785C,p3(x,21000,36000),p3(x,21700,36000),2100,2100,8,true);tube(s,MASONRY,0x86785C,p3(x,21700,36000),p3(x,28000,36000),950,800,8,false);tube(s,MASONRY,0x86785C,p3(x,28000,36000),p3(x,31000,36000),1100,40,8,true);}
+    return s;}
+
+// ---- the room ----
+Soup room_(){Soup s=soup();int x0=-4700;int x1=700;int z0=-8350;int z1=-3800;int y=THIRD;int h=3300;int cream=0xC9B07C;int green=0x3E5A46;int dado=1250;
+    // A tiled floor: a star and a spot, as #1248's room has it.
+    int n=18;int m=15;int tx=(x1-x0)/n;int tz=(z1-z0)/m;for(int i=0;i<n;i+=1){for(int j=0;j<m;j+=1){int a=x0+i*tx;int b=z0+j*tz;int c=a+tx/2;int d=b+tz/2;int g=shade_by(0xC8BC9C,92+rnd(i*19+j,20)*12/1023);pane(s,MASONRY,g,p3(a+3,y,b+3),p3(a+3,y,b+tz-3),p3(a+tx-3,y,b+tz-3),p3(a+tx-3,y,b+3));
+        for(int k=0;k<4;k+=1){int q=k*1024;int r1=95;int r2=34;P3 e=p3(c+m_cos(q)*r1/16384,y+3,d+m_sin(q)*r1/16384);P3 f=p3(c+m_cos(q-512)*r2/16384,y+3,d+m_sin(q-512)*r2/16384);P3 v=p3(c+m_cos(q+512)*r2/16384,y+3,d+m_sin(q+512)*r2/16384);tri(s,0,MASONRY,0x2E4248,p3(c,y+3,d),0,0,e,9,0,f,0,9);tri(s,0,MASONRY,0x2E4248,p3(c,y+3,d),0,0,v,9,0,e,0,9);}
+        for(int k=0;k<6;k+=1){int q=k*683;tri(s,0,MASONRY,0x8A3A2C,p3(a+2,y+3,b+2),0,0,p3(a+2+m_cos(q+683)*42/16384,y+3,b+2+m_sin(q+683)*42/16384),9,0,p3(a+2+m_cos(q)*42/16384,y+3,b+2+m_sin(q)*42/16384),0,9);}}}
+    for(int k=0;k<2;k+=1){int lo=y;int hi=y+dado;int c=green;if(k==1){lo=hi;hi=y+h;c=cream;}
+        pane(s,MASONRY,c,p3(x0,lo,z0),p3(x0,lo,z1),p3(x0,hi,z1),p3(x0,hi,z0));pane(s,MASONRY,c,p3(x1,lo,z1),p3(x1,lo,z0),p3(x1,hi,z0),p3(x1,hi,z1));pane(s,MASONRY,c,p3(x0+1500,lo,z0),p3(x0,lo,z0),p3(x0,hi,z0),p3(x0+1500,hi,z0));pane(s,MASONRY,c,p3(x1,lo,z0),p3(x0+2550,lo,z0),p3(x0+2550,hi,z0),p3(x1,hi,z0));
+        pane(s,MASONRY,c,p3(x0,lo,z1),p3(WINDOW_X-850,lo,z1),p3(WINDOW_X-850,hi,z1),p3(x0,hi,z1));pane(s,MASONRY,c,p3(WINDOW_X+850,lo,z1),p3(x1,lo,z1),p3(x1,hi,z1),p3(WINDOW_X+850,hi,z1));}
+    pane(s,MASONRY,cream,p3(x0+1500,y+2250,z0),p3(x0+2550,y+2250,z0),p3(x0+2550,y+h,z0),p3(x0+1500,y+h,z0));pane(s,TIMBER,0x5A4630,p3(x0+1500,y,z0-700),p3(x0+2550,y,z0-700),p3(x0+2550,y,z0),p3(x0+1500,y,z0));pane(s,MASONRY,0x6A5C40,p3(x0+1500,y+2250,z0-700),p3(x0+2550,y+2250,z0-700),p3(x0+2550,y+2250,z0),p3(x0+1500,y+2250,z0));for(int k=0;k<2;k+=1){int x=x0+1500+k*1050;pane(s,MASONRY,0x6A5C40,p3(x,y,z0),p3(x,y+2250,z0),p3(x,y+2250,z0-700),p3(x,y,z0-700));slab(s,PAINT,0x4E5A44,x-60,y,z0,x+60,y+2310,z0+45);}slab(s,PAINT,0x4E5A44,x0+1440,y+2250,z0,x0+2610,y+2370,z0+45);
+    pane(s,MASONRY,cream,p3(WINDOW_X-850,y+2650,z1),p3(WINDOW_X+850,y+2650,z1),p3(WINDOW_X+850,y+h,z1),p3(WINDOW_X-850,y+h,z1));pane(s,MASONRY,green,p3(WINDOW_X-850,y,z1),p3(WINDOW_X+850,y,z1),p3(WINDOW_X+850,y+250,z1),p3(WINDOW_X-850,y+250,z1));
+    pane(s,MASONRY,0xB8A67E,p3(x0,y+h,z0),p3(x1,y+h,z0),p3(x1,y+h,z1),p3(x0,y+h,z1));for(int k=0;k<4;k+=1){int x=x0+700+k*1350;slab(s,TIMBER,0x5A4630,x-60,y+h-170,z0,x+60,y+h,z1);}
+    int rail=0x2A2018;slab(s,PAINT,rail,x0,y+dado-20,z0,x0+18,y+dado+25,z1);slab(s,PAINT,rail,x1-18,y+dado-20,z0,x1,y+dado+25,z1);slab(s,PAINT,rail,x0+2550,y+dado-20,z0,x1,y+dado+25,z0+18);
+    // The window's own two leaves, forced back against the wall, most of the glass gone.
+    for(int k=-1;k<2;k+=2){int x=WINDOW_X+k*880;int z=z1-60;for(int i=0;i<2;i+=1){slab(s,PAINT,0x4E5A44,x+k*i*770-30,y+250,z-40,x+k*i*770+30,y+2600,z);}for(int i=0;i<4;i+=1){slab(s,PAINT,0x4E5A44,x,y+250+i*760,z-40,x+k*770,y+310+i*760,z);}}
+    // A lamp on a chain, still burning.
+    tube(s,METAL,0x7A6236,p3(WINDOW_X,y+h,-6300),p3(WINDOW_X,y+2560,-6300),7,7,5,false);ball(s,GLOW,0xFFD08A,p3(WINDOW_X,y+2420,-6300),85,120,85);tube(s,METAL,0x7A6236,p3(WINDOW_X,y+2310,-6300),p3(WINDOW_X,y+2200,-6300),110,40,10,true);tube(s,PAINT,0xD8C9A0,p3(WINDOW_X,y+2560,-6300),p3(WINDOW_X,y+2500,-6300),60,250,14,false);
+    Soup o=soup();put_in(o,s,p3(0,0,0),0,0,0,100);
+    Soup c=game(bentwood_chair());Soup t=game(cafe_table());Soup b=game(coffee_house_bench());Soup w=game(wicker_armchair());
+    put_in(o,b,p3(x1-420,y,-6300),1024,0,0,100);put_in(o,t,p3(x1-1350,y,-6900),300,0,0,100);put_in(o,c,p3(x1-1900,y,-7300),2300,0,0,100);put_in(o,c,p3(x0+900,y+220,-4700),700,1010,0,100);put_in(o,c,p3(x0+500,y,-7300),3100,0,0,100);put_in(o,t,p3(x0+800,y+330,-6500),2000,0,1000,100);put_in(o,w,p3(x1-700,y,-4500),500,0,0,100);
+    // Where the piano had stood: a clean shape on the wall and marks across the floor.
+    pane(o,MASONRY,0x5E7A60,p3(x0+8,y+20,-6170),p3(x0+8,y+20,-4830),p3(x0+8,y+dado-20,-4830),p3(x0+8,y+dado-20,-6170));for(int k=0;k<2;k+=1){int z=-5150-k*700;pane(o,MASONRY,0x6A5E48,p3(x0+800,y+5,z),p3(x0+800,y+5,z+14),p3(WINDOW_X,y+5,z+14),p3(WINDOW_X,y+5,z));}
+    for(int i=0;i<9;i+=1){int x=x0+900+rnd(i,30)*4;int z=-7800+rnd(i,31)*3;put_in(o,sheet_(),p3(x,y+6+i,z),rnd(i,32)*4,0,0,100);}return o;}
+Soup sheet_(){Soup s=soup();pane(s,CLOTH,0xD6CCB0,p3(-120,0,-160),p3(-120,0,160),p3(120,0,160),p3(120,0,-160));for(int i=0;i<5;i+=1){pane(s,CLOTH,0x5A5040,p3(-95,2,-130+i*58),p3(-95,2,-124+i*58),p3(95,2,-124+i*58),p3(95,2,-130+i*58));}return s;}
+
+// ---- the way up ----
+// A passage from the street door, then three storeys of stairs, two half flights to each, round a narrow well: see wazza.cap's floor_at.
+void wall_(Soup s,int x0,int z0,int x1,int z1,int lo,int hi,int storey){int c=0x9A8458;int g=0x3E5040;pane(s,MASONRY,c,p3(x0,lo,z0),p3(x1,lo,z1),p3(x1,hi,z1),p3(x0,hi,z0));int nx=0;int nz=0;if(x0==x1){nx=12;if(x0>-3000){nx=-12;}}else{nz=12;if(z0>-10000){nz=-12;}}
+    for(int i=0;i<storey;i+=1){int b=4200*i;if(i>0){b=4200+3600*(i-1);}pane(s,MASONRY,shade_by(g,92+i*6),p3(x0+nx,b,z0+nz),p3(x1+nx,b,z1+nz),p3(x1+nx,b+1150,z1+nz),p3(x0+nx,b+1150,z0+nz));}}
+void flight_(Soup s,int x0,int x1,int z0,int z1,int y0,int y1){int n=12;for(int i=0;i<n;i+=1){int a=x0+(x1-x0)*i/n;int b=x0+(x1-x0)*(i+1)/n;int y=y0+(y1-y0)*(i+1)/n;slab(s,MASONRY,shade_by(0x8A7A5C,88+rnd(i+y0,21)*20/1023),a,y-(y1-y0)/n-190,z0,b,y,z1);slab(s,MASONRY,0x6A5C42,a-20,y-34,z0,a+20,y+2,z1);}
+    // Its rail, on the side of the well.
+    int z=z0;if(z0<-10320){z=z1;}for(int i=0;i<=n;i+=2){int x=x0+(x1-x0)*i/n;int y=y0+(y1-y0)*i/n;slab(s,METAL,0x24262A,x-12,y,z-12,x+12,y+900,z+12);}tube(s,TIMBER,0x4A3020,p3(x0,y0+900,z),p3(x1,y1+900,z),32,32,6,true);}
+Soup stairs(){Soup s=soup();int top=14700;
+    // The passage.
+    pane(s,MASONRY,0x6E6048,p3(-5500,4,-3500),p3(-4100,4,-3500),p3(-4100,4,-9050),p3(-5500,4,-9050));pane(s,MASONRY,0x6A5C44,p3(-5500,3000,-3760),p3(-4100,3000,-3760),p3(-4100,3000,-9050),p3(-5500,3000,-9050));wall_(s,-5500,-3760,-5500,-9050,0,3000,1);
+    pane(s,MASONRY,0x9A8458,p3(-4100,0,-9050),p3(-4100,0,-3760),p3(-4100,3000,-3760),p3(-4100,3000,-9050));pane(s,MASONRY,0x3E5040,p3(-4112,0,-9050),p3(-4112,0,-3760),p3(-4112,1150,-3760),p3(-4112,1150,-9050));
+    // The shaft: its four walls, and the way through to the room.
+    wall_(s,-5500,-9050,-5500,-11600,0,top,4);wall_(s,600,-9050,600,-11600,0,top,4);wall_(s,-5500,-11600,600,-11600,0,top,4);wall_(s,-4100,-9050,600,-9050,0,11400,3);pane(s,MASONRY,0x9A8458,p3(-5500,3000,-9050),p3(-4100,3000,-9050),p3(-4100,11400,-9050),p3(-5500,11400,-9050));
+    pane(s,MASONRY,0x9A8458,p3(-5500,11400,-9050),p3(-3200,11400,-9050),p3(-3200,top,-9050),p3(-5500,top,-9050));pane(s,MASONRY,0x9A8458,p3(-2150,11400,-9050),p3(600,11400,-9050),p3(600,top,-9050),p3(-2150,top,-9050));pane(s,MASONRY,0x9A8458,p3(-3200,13650,-9050),p3(-2150,13650,-9050),p3(-2150,top,-9050),p3(-3200,top,-9050));pane(s,MASONRY,0x5E5038,p3(-5500,top,-9050),p3(600,top,-9050),p3(600,top,-11600),p3(-5500,top,-11600));
+    for(int i=0;i<3;i+=1){int b=0;int h=4200;if(i>0){b=4200+3600*(i-1);h=3600;}flight_(s,-4100,-740,-10300,-9050,b,b+h/2);flight_(s,-740,-4100,-11600,-10350,b+h/2,b+h);slab(s,MASONRY,0x86765A,-740,b+h/2-190,-11600,600,b+h/2,-9050);slab(s,MASONRY,0x86765A,-5500,b+h-190,-11600,-4100,b+h,-9050);}
+    // The gallery outside the room, railed.
+    slab(s,TIMBER,0x5E4C34,-4100,11290,-10300,-1900,11400,-9050);tube(s,TIMBER,0x4A3020,p3(-4100,12300,-10300),p3(-1900,12300,-10300),32,32,6,true);tube(s,TIMBER,0x4A3020,p3(-1900,12300,-10300),p3(-1900,12300,-9050),32,32,6,true);for(int i=0;i<=11;i+=1){slab(s,METAL,0x24262A,-4112+i*200,11400,-10312,-4088+i*200,12300,-10288);}for(int i=0;i<6;i+=1){slab(s,METAL,0x24262A,-1912,11400,-10112+i*200,-1888,12300,-10088+i*200);}
+    // Lamps on brackets, one to a landing.
+    for(int i=0;i<4;i+=1){int b=0;if(i>0){b=4200+3600*(i-1);}ball(s,GLOW,0xFFC878,p3(-5330,b+2250,-10300),70,110,70);tube(s,METAL,0x6A5630,p3(-5500,b+2080,-10300),p3(-5330,b+2120,-10300),12,12,5,false);tube(s,METAL,0x6A5630,p3(-5330,b+2060,-10300),p3(-5330,b+2150,-10300),80,55,8,true);}
+    // What was dropped on the way down.
+    Soup c=game(chair());put_in(s,c,p3(-100,2100+230,-9500),700,1000,0,90);Soup d=game(palm_crate());put_in(s,d,p3(-5150,7800,-11200),500,0,0,90);for(int i=0;i<14;i+=1){int f=i%3;int b=0;if(f>0){b=4200+3600*(f-1);}put_in(s,sheet_(),p3(-5300+rnd(i,22),b+8+i,-11400+rnd(i,23)*2),rnd(i,24)*4,0,0,88);}
+    for(int i=0;i<9;i+=1){put_in(s,sheet_(),p3(-5200+rnd(i,25),12+i,-8800+rnd(i,26)*5),rnd(i,27)*4,0,0,80);}return s;}
+
+// ---- the piano ----
+Soup moved(Soup s,int y){Soup o=soup();put_in(o,s,p3(0,y,0),0,0,0,100);return o;}
+// ---- what went before it ----
+Soup heap(){Soup o=soup();List<Soup> k=new List<Soup>();k.push(game(bentwood_chair()));k.push(game(chest_of_drawers()));k.push(game(bed()));k.push(game(coffee_house_bench()));k.push(game(cafe_table()));k.push(game(wardrobe()));k.push(game(palm_crate()));k.push(game(chair()));
+    List<int> l=nums_("5 200 120 0 1 700 300 500 2 500 200 900 3 900 380 1500 0 1100 500 2000 7 600 700 2600 4 800 300 3100 6 1200 120 3600 0 400 1050 300 7 1300 150 1200 6 1000 260 2300 0 1250 250 3000 3 300 900 3300 1 1000 160 2700");
+    for(int i=0;i*4<l.len();i+=1){int a=l[i*4+3];int r=l[i*4+1];put_in(o,k[l[i*4]],p3(m_cos(a)*r/16384,l[i*4+2],m_sin(a)*r/16384),a+700,300+off_(i,60,500),off_(i,61,420),34+rnd(i,62)*26/1023);}
+    for(int i=0;i<60;i+=1){int a=rnd(i,63)*4;int r=rnd(i,64)*1500/1023;ball(o,GLOW,mixed_(0xFF7A22,0xC83A0C,rnd(i,65)),p3(m_cos(a)*r/16384,30+rnd(i,66)*160/1023,m_sin(a)*r/16384),90,45,80);}
+    for(int i=0;i<26;i+=1){int a=rnd(i,67)*4;int r=1300+rnd(i,68)*900/1023;P3 c=p3(m_cos(a)*r/16384,30,m_sin(a)*r/16384);tube(o,TIMBER,0x1A1512,c,p_add(c,off_(i,69,420),rnd(i,70)/6,off_(i,71,420)),26,18,5,true);}return o;}
+int mixed_(int a,int b,int t){int o=0;for(int k=0;k<3;k+=1){int s=k*8;int x=(a>>s)&255;int y=(b>>s)&255;o=o|((x+(y-x)*t/1023)<<s);}return o;}
+Soup litter(){Soup o=soup();Soup c=game(bentwood_chair());Soup j=game(chair());Soup k=game(palm_crate());Soup w=game(water_jar());Soup b=game(coffee_house_bench());Soup d=game(cafe_table());
+    put_in(o,c,p3(4300,210,-1500),900,1000,0,90);put_in(o,j,p3(-14200,230,1900),300,0,1000,85);put_in(o,k,p3(8300,0,2700),500,0,0,95);put_in(o,k,p3(8900,0,2900),1500,0,0,88);put_in(o,b,p3(7600,0,3050),2048,0,0,95);put_in(o,b,p3(17200,0,-3050),0,0,0,90);put_in(o,d,p3(9800,0,2500),0,0,0,95);put_in(o,w,p3(6300,0,3150),0,0,0,100);put_in(o,c,p3(10600,0,2600),1200,0,0,95);put_in(o,j,p3(-3800,240,1700),2700,950,0,80);
+    for(int i=0;i<3;i+=1){int x=numbers_("3000 19500 12600")[i]-0;int z=off_(i,80,1700);ball(o,CLOTH,mixed_(0xB9AE94,0x8E8468,rnd(i,81)),p3(x,90,z),900,130,420);}
+    for(int i=0;i<90;i+=1){int x=-20000+rnd(i,82)*40000/1023;int z=off_(i,83,2900);int q=i%3;if(q==0){put_in(o,sheet_(),p3(x,14,z),rnd(i,84)*4,off_(i,85,120),0,86);}else if(q==1){tube(o,TIMBER,0x5A4028,p3(x,20,z),p3(x+off_(i,86,420),24+rnd(i,87)/12,z+off_(i,88,420)),20,14,5,true);}else{tube(o,PAINT,0x2A3A24,p3(x,35,z),p3(x+off_(i,89,150),35,z+off_(i,90,150)),34,34,7,true);}}
+    // A woman's bundle: what she got out with.
+    ball(o,CLOTH,0x7A5A4A,p3(3150,220,3080),300,240,260);ball(o,CLOTH,0x4E5C6A,p3(3560,150,3140),200,160,190);return o;}
+void out_(string name,Soup s,int cell){Lump l=lump();l.soup_(s);l.write(name,cell,2,true);println($"// {name}: {s.t.len()/18} before");}
+int main(){
+    Soup t=street();for(int k=0;k<4;k+=1){out_($"cairo street {k}",within_(t,k),12);}out_("cairo room",room_(),6);out_("cairo stairs",stairs(),10);Lump l=lump();l.soup_(skyline());l.write("cairo skyline",40,4,true);out_("cairo heap",heap(),16);out_("cairo litter",litter(),12);
+    Furnishing p=upright_piano().cut(FOR_ROOMS).piece();out_("cairo piano",moved(p.soup(),-645),7);
+    out_("cairo chair",moved(game(bentwood_chair()),-440),7);return 0;}
+// A quarter of the street: which side, and which end.
+Soup within_(Soup s,int which){Soup o=soup();for(int i=0;i+17<s.t.len();i+=18){int q=0;if(s.t[i+5]+s.t[i+10]+s.t[i+15]>0){q=1;}if(s.t[i+3]+s.t[i+8]+s.t[i+13]>0){q+=2;}if(q==which){for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}}}return o;}

@@ -1,0 +1,116 @@
+// Who was where: units, their places at each stage of the campaign, and at each of six hours on 31 October 1917.
+// Plain data for a game to read. Positions are reconstructed from the histories' place names, times and distances;
+// expect a kilometre or two of error at Beersheba and more elsewhere.
+import "ground.cap";
+
+export const int ANZAC = 0;        // Anzac Mounted Division
+export const int AUSTRALIAN = 1;   // Imperial, later Australian, Mounted Division
+export const int BRITISH = 2;      // other troops of the Egyptian Expeditionary Force
+export const int OTTOMAN = 3;
+export const int MOUNTED = 0;
+export const int FOOT = 1;
+export const int STAFF = 2;
+
+export struct Unit { string id; string tag; string name; int group_; int arm; }
+
+export List<Unit> units() {
+    List<Unit> u = new List<Unit>();
+    void_unit(u, "1L", "1 LH", "1st Light Horse Brigade", ANZAC, MOUNTED);
+    void_unit(u, "2L", "2 LH", "2nd Light Horse Brigade", ANZAC, MOUNTED);
+    void_unit(u, "NZ", "NZMR", "New Zealand Mounted Rifles Brigade", ANZAC, MOUNTED);
+    void_unit(u, "3L", "3 LH", "3rd Light Horse Brigade", AUSTRALIAN, MOUNTED);
+    void_unit(u, "4L", "4 LH", "4th Light Horse Brigade", AUSTRALIAN, MOUNTED);
+    void_unit(u, "5M", "5 Mtd", "5th Mounted Brigade (Yeomanry)", AUSTRALIAN, MOUNTED);
+    void_unit(u, "6M", "6 Mtd", "6th Mounted Brigade (Yeomanry)", BRITISH, MOUNTED);
+    void_unit(u, "7M", "7 Mtd", "7th Mounted Brigade", BRITISH, MOUNTED);
+    void_unit(u, "22", "22 Mtd", "22nd Mounted Brigade (Yeomanry)", BRITISH, MOUNTED);
+    void_unit(u, "IC", "ICC", "Imperial Camel Corps Brigade", BRITISH, MOUNTED);
+    void_unit(u, "52", "52 Div", "52nd (Lowland) Division", BRITISH, FOOT);
+    void_unit(u, "53", "53 Div", "53rd (Welsh) Division", BRITISH, FOOT);
+    void_unit(u, "54", "54 Div", "54th (East Anglian) Division", BRITISH, FOOT);
+    void_unit(u, "60", "60 Div", "60th (London) Division", BRITISH, FOOT);
+    void_unit(u, "74", "74 Div", "74th (Yeomanry) Division", BRITISH, FOOT);
+    void_unit(u, "HQ", "DMC", "Desert Mounted Corps headquarters (Chauvel)", BRITISH, STAFF);
+    void_unit(u, "T80", "80 Regt", "80th Regiment", OTTOMAN, FOOT);
+    void_unit(u, "T31", "31 Regt", "31st Regiment", OTTOMAN, FOOT);
+    void_unit(u, "T160", "160 Regt", "160th Regiment, coming to relieve Rafa", OTTOMAN, FOOT);
+    void_unit(u, "TO", "Outposts", "Ottoman outposts", OTTOMAN, FOOT);
+    void_unit(u, "TG", "Garrison", "Gaza garrison", OTTOMAN, FOOT);
+    void_unit(u, "T3", "3 Div", "3rd Division", OTTOMAN, FOOT);
+    void_unit(u, "T16", "16 Div", "16th Division", OTTOMAN, FOOT);
+    void_unit(u, "T53", "53 Div", "53rd Division (Ottoman)", OTTOMAN, FOOT);
+    void_unit(u, "TA", "Redoubts", "Atawineh redoubts, about 2,000 men", OTTOMAN, FOOT);
+    void_unit(u, "TB", "Garrison", "Beersheba garrison", OTTOMAN, FOOT);
+    void_unit(u, "TC", "3 Cav", "3rd Cavalry Division", OTTOMAN, MOUNTED);
+    void_unit(u, "T67", "67 Regt", "67th Regiment, 27th Division", OTTOMAN, FOOT);
+    void_unit(u, "T81", "81 Regt", "81st Regiment, 27th Division", OTTOMAN, FOOT);
+    void_unit(u, "T48", "48 Regt", "48th Regiment, 16th Division", OTTOMAN, FOOT);
+    void_unit(u, "T48S", "48 at Saba", "a battalion of the 48th, with machine guns", OTTOMAN, FOOT);
+    void_unit(u, "T2", "2 Regt", "2nd Regiment, 24th Division", OTTOMAN, FOOT);
+    void_unit(u, "TH", "III Corps", "III Corps headquarters (Ismet Bey)", OTTOMAN, STAFF);
+    return u;
+}
+void void_unit(List<Unit> u, string id, string tag, string name, int g, int a) { u.push(new Unit{id: id, tag: tag, name: name, group_: g, arm: a}); }
+
+export struct Post { string id; KPoint2 at_; }
+
+// "4L 3483800 3120800 2L ..." as posts.
+export List<Post> posts(string s) {
+    List<Post> out = new List<Post>();
+    List<string> w = new List<string>();
+    int from = 0;
+    for (int i = 0; i <= s.len(); i += 1) { if (i == s.len() || s.at(i) == 32) { if (i > from) { w.push(s.slice(from, i)); } from = i + 1; } }
+    for (int i = 0; i + 2 < w.len(); i += 3) { List<int> n = numbers(w[i + 1] + " " + w[i + 2]); out.push(new Post{id: w[i], at_: keel_point2(n[0], n[1])}); }
+    return out;
+}
+
+export string stage_posts(int n) {
+    if (n == 1) { return "1L 3399800 3091800 3L 3404500 3090300 NZ 3402600 3092800 IC 3404200 3086600 T80 3402000 3089000"; }
+    if (n == 2) { return "1L 3426800 3126200 3L 3424800 3123600 NZ 3424800 3128600 IC 3421800 3124300 5M 3420600 3127400 T31 3423500 3126500 T160 3436500 3128800"; }
+    if (n == 3) { return "2L 3428600 3133000 NZ 3427200 3130800 1L 3411000 3121600 TO 3430600 3134600"; }
+    if (n == 4) { return "2L 3448300 3152800 NZ 3450000 3151700 22 3450600 3150500 6M 3453400 3149700 5M 3450800 3146300 3L 3453200 3147600 IC 3448200 3143600 53 3444800 3147600 54 3446800 3145300 TG 3446000 3150200 T3 3458500 3153200 T16 3460000 3143500"; }
+    if (n == 5) { return "53 3441800 3148500 52 3445500 3147200 54 3448800 3145200 IC 3449900 3143900 4L 3451400 3142600 3L 3451500 3141200 5M 3452200 3140000 NZ 3452800 3138600 1L 3453500 3135600 2L 3453000 3132200 T3 3446500 3150000 T53 3450000 3147800 TA 3453600 3143400 T16 3460700 3138400"; }
+    if (n == 6) { return "3L 3460000 3126000 2L 3450200 3131500 NZ 3448600 3134000 TO 3463500 3126800 T16 3460700 3138200"; }
+    if (n == 7) { return "1L 3475800 3101900 2L 3456800 3121800 NZ 3454800 3123800 3L 3465500 3121500 IC 3441500 3088600 TB 3479100 3124300"; }
+    if (n == 8) { return "3L 3449600 3130700 5M 3448300 3128200 4L 3458000 3119200 TC 3460500 3127800"; }
+    if (n == 9) { return "1L 3448300 3128200 2L 3449600 3130700 NZ 3450900 3125600 3L 3424300 3132800 4L 3425000 3133800 5M 3424000 3131900"; }
+    if (n == 10) { return "3L 3449600 3130700 4L 3448300 3128200 7M 3451200 3125400 1L 3434500 3132400 2L 3435800 3131400 NZ 3433400 3133300"; }
+    if (n == 11) { return "3L 3460800 3127200 4L 3460500 3124500 5M 3454500 3127800 7M 3465200 3111000 1L 3449800 3123500 TC 3467500 3127000 TB 3479100 3124300"; }
+    if (n == 12) { return "2L 3476300 3101600 NZ 3458000 3119200 TB 3479100 3124300 TC 3470000 3126000"; }
+    if (n == 13) { return "2L 3477800 3102300 1L 3476300 3101600 NZ 3474800 3102600 3L 3465200 3109700 4L 3466400 3108700 5M 3463800 3110900 7M 3458000 3119200 60 3456800 3121500 74 3459500 3123500 TB 3479100 3124300"; }
+    if (n == 14) { return "2L 3491500 3120600 NZ 3486800 3116600 1L 3487500 3115500 3L 3489600 3108200 4L 3490500 3107000 5M 3489300 3105800 7M 3476500 3114500 60 3469000 3119500 74 3468500 3123500 TB 3479100 3124300 TC 3484500 3128200"; }
+    return hour_posts(5);
+}
+
+// ---- Beersheba, 31 October 1917, in six turns ------------------------------------------------
+export struct Hour { string clock; string title; string told; string choice; }
+export List<Hour> hours() {
+    List<Hour> h = new List<Hour>();
+    h.push(new Hour{clock: "5.55 am", title: "The guns open", told: "A hundred guns begin on the works west of the town. The 60th and 74th Divisions wait behind them. Out to the south-east the mounted columns are still coming in from the night ride, with the leaders nearing Iswaiwin and the 2nd Brigade already at Bir el Hamman.", choice: "Rest the horses, or press on while the garrison is looking west?"});
+    h.push(new Hour{clock: "9.00 am", title: "Hill 1070 falls, the horse moves", told: "The 181st Brigade has Hill 1070, and the field guns come forward. The New Zealanders ride for Tel el Saba. The 2nd Brigade sets out to cut the Hebron road, under shellfire from the hills. Some 200 Ottoman horsemen are seen leaving town by the north.", choice: "How much of the corps goes to the road, and how much to the Tel?"});
+    h.push(new Hour{clock: "12.15 pm", title: "The infantry goes in", told: "Four brigades attack the western trenches and have them by about half past one. The Hebron road is cut near Sakati. At the Tel the attack is pinned in the wadi, and the 1st Brigade joins the New Zealanders.", choice: "Reinforce the Tel from the reserve, or keep the reserve whole for the town?"});
+    h.push(new Hour{clock: "3.00 pm", title: "Tel el Saba", told: "The Auckland Mounted Rifles rush the Tel and take it with 132 prisoners. Two regiments of the 3rd Brigade have been sent to help. It has taken most of the day, there is little water behind the corps, and sunset is less than two hours off.", choice: "Attack dismounted and safely, or mounted and at once?"});
+    h.push(new Hour{clock: "4.30 pm", title: "The charge", told: "Grant's 4th and 12th Regiments form up about four miles out, the 4th on the right, the 12th on the left. They go at the trot, then the gallop, bayonets in hand. The 11th Regiment and the Yeomanry follow.", choice: "Where do the regiments strike, and who follows them in?"});
+    h.push(new Hour{clock: "6.00 pm", title: "In the town", told: "Beersheba is taken in under an hour. The 4th Brigade counts 31 killed and 36 wounded, and at least 70 horses dead. What is left of the garrison is on the road north.", choice: "Water first, or pursue in the dark?"});
+    return h;
+}
+export string hour_posts(int n) {
+    string west = "T67 3472800 3125200 T81 3473300 3121800 T48 3477200 3120400 T2 3482400 3122200 T48S 3484100 3124500 TC 3485500 3128500 TH 3479100 3124400";
+    if (n == 1) { return "74 3467500 3125600 60 3467800 3121600 7M 3474500 3115800 2L 3491500 3120600 NZ 3488000 3116400 1L 3489000 3114900 HQ 3487000 3114600 " + west; }
+    if (n == 2) { return "74 3468200 3125800 60 3470600 3122200 7M 3476500 3117200 2L 3492000 3125200 NZ 3487800 3121200 1L 3487400 3119300 3L 3489200 3117400 HQ 3485200 3119600 " + west; }
+    if (n == 3) { return "74 3470800 3125600 60 3471200 3121800 7M 3476800 3117600 2L 3488000 3130000 NZ 3487000 3124400 1L 3485800 3122800 3L 3486600 3120400 4L 3487500 3115900 5M 3489000 3114900 HQ 3485000 3119200 " + west; }
+    if (n == 4) { return "74 3472800 3126200 60 3473300 3122200 7M 3477000 3117800 2L 3487600 3130200 NZ 3484100 3124500 1L 3484200 3123200 3L 3487200 3122600 4L 3486200 3118600 5M 3488200 3117000 HQ 3485000 3119800 T67 3475200 3126600 T81 3475600 3122600 T48 3477600 3120800 T2 3482000 3122300 TC 3484000 3129200 TH 3479100 3124400"; }
+    if (n == 5) { return "74 3472800 3126200 60 3473300 3122200 7M 3477000 3118200 2L 3487600 3130200 NZ 3484100 3124700 1L 3482900 3125000 3L 3486200 3122800 4L 3484200 3120900 5M 3486000 3118800 HQ 3486000 3120200 T67 3476200 3127200 T81 3476600 3123800 T2 3482000 3122500 TC 3483500 3129400 TH 3479100 3124400"; }
+    return "74 3473200 3126200 60 3474200 3122600 7M 3478200 3121800 2L 3487600 3130200 NZ 3484100 3124500 1L 3482600 3126800 3L 3484600 3127400 4L 3479100 3124200 5M 3481200 3122900 HQ 3485200 3120200 T67 3477200 3130500 TC 3482400 3131500 TH 3479400 3132000";
+}
+
+// Map squares two kilometres on a side: a letter from west to east, a number from north to south.
+export const int SQUARE = 2000;
+export const int WEST = 3463600;
+export const int NORTH = 3134200;
+export string square_of(KPoint2 g) {
+    int c = (g.x - WEST) * 94846 / 100000 / SQUARE;
+    int r = (NORTH - g.y) * 110880 / 100000 / SQUARE;
+    if (c < 0 || c > 25 || r < 0) { return "off the map"; }
+    return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".slice(c, c + 1) + $"{r + 1}";
+}

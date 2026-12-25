@@ -1,0 +1,91 @@
+// Plays the war many times over with four kinds of commander, and checks what must always be true.
+struct Count { int great; int won; int drawn; int beaten; int bad; int pushes; int lost; }
+
+void sound(Game g, Count c) {
+    for (int p = 0; p < PLACES; p += 1) {
+        if (g.stack_of(p, 0) > 0 && g.stack_of(p, 1) > 0) { c.bad += 1; }
+        if (g.stack_of(p, 0) > STACK || g.stack_of(p, 1) > STACK) { c.bad += 1; }
+        if (g.stack_of(p, 0) > 0 && g.owner[p] != 0) { c.bad += 1; }
+        if (g.stack_of(p, 1) > 0 && g.owner[p] != 1) { c.bad += 1; }
+        if (g.dig[p] < 0 || g.dig[p] > 4 || g.water[p] < 0 || g.water[p] > 3) { c.bad += 1; }
+    }
+    for (int u = 0; u < ALL; u += 1) { if (g.strength[u] < 0 || g.strength[u] > full_strength(u) + 1 || (g.at_[u] >= 0 && g.strength[u] == 0)) { c.bad += 1; } }
+    if (g.supply() < 0 || g.supply() > 12) { c.bad += 1; }
+    Game k = new_game(1);
+    for (int i = 0; i < saved_size(g); i += 1) { if (!restore_at(k, i, saved_at(g, i))) { c.bad += 1; } }
+    for (int i = 0; i < saved_size(g); i += 1) { if (saved_at(k, i) != saved_at(g, i)) { c.bad += 1; } }
+}
+// Send a unit one move along the way to a place.
+void go(Game g, int u, int goal) {
+    if (g.at_[u] < 0 || g.at_[u] == goal) { return; }
+    int best = -1; int least = 99;
+    for (int p = 0; p < PLACES; p += 1) { if (may_go(g, u, p) == 1) { int d = apart(g, p, goal); if (d < least) { least = d; best = p; } } }
+    if (best >= 0 && least < apart(g, g.at_[u], goal)) { if (send(g, u, best) != 0) { return; } }
+}
+int apart(Game g, int a, int b) {
+    List<int> d = new List<int>(); for (int p = 0; p < PLACES; p += 1) { d.push(50); } d[b] = 0;
+    for (int k = 0; k < 12; k += 1) { for (int p = 0; p < PLACES; p += 1) { for (int q = 0; q < PLACES; q += 1) { if (d[q] == k && joined(g, p, q) && d[p] > k + 1) { d[p] = k + 1; } } } }
+    return d[a];
+}
+void want(Game g, int what, int p) { if (why_not(g, what, p) == 0) { if (ask(g, what, p) != 0) { println("asked in vain"); } } }
+
+void play(Game g, int kind) {
+    int t = g.turn();
+    if (kind == 0) { return; }
+    if (kind == 1) { // a gambler: anything, anywhere
+        for (int u = 0; u < OURS; u += 1) { int to = g.roll(PLACES); if (may_go(g, u, to) > 0) { int ok = send(g, u, to); if (ok == 0 && g.roll(3) == 0) { int m = mount(g, u); if (m > 2) { println("odd"); } } } }
+        int a = ask(g, 1 + g.roll(5), g.roll(PLACES)); if (a > 5) { println("odd"); }
+        return;
+    }
+    if (kind == 2) { // straight at Gaza
+        for (int u = 9; u < OURS; u += 1) { if (g.at_[u] >= 0) { if (joined(g, g.at_[u], GAZA) && g.stack_of(GAZA, 1) > 0) { int ok = send(g, u, GAZA); if (ok == 9) { println("odd"); } } else { go(g, u, 3); } } }
+        want(g, DO_GUNS, GAZA);
+        if (attack_on(g, GAZA) > 0 && odds(g, GAZA) < 30) { for (int u = 0; u < OURS; u += 1) { if (g.order[u] == GAZA) { int ok = send(g, u, -1); if (ok != 0) { println("odd"); } } } }
+        return;
+    }
+    // Allenby's plan: hold the line, open the wells, then infantry from the west and horse from the east.
+    int plan = g.plan(); if (plan >= 0) { want(g, DO_DIG, plan); }
+    if (t >= 7) { want(g, DO_RUSE, 0); }
+    want(g, DO_WELLS, 9); want(g, DO_WELLS, 10); want(g, DO_WELLS, 11);
+    if (t >= 2) { go(g, 0, 9); } if (t >= 4) { go(g, 1, 10); }
+    if (t >= 5) { go(g, 1, 11); go(g, 2, 10); go(g, 7, 9); }
+    if (t >= 7) { go(g, 11, 9); go(g, 12, 9); go(g, 3, 10); go(g, 4, 11); go(g, 5, 10); }
+    if (t >= 9) { go(g, 0, 13); go(g, 1, 13); go(g, 2, 13); go(g, 4, 12); go(g, 3, 12); if (g.stack_of(14, 1) == 0) { go(g, 11, 14); go(g, 12, 14); go(g, 9, 9); } }
+    if (t >= 10 && g.stack_of(BEERSHEBA, 1) > 0) {
+        for (int u = 0; u < 13; u += 1) { if (g.at_[u] >= 0 && may_go(g, u, BEERSHEBA) == 2) { int ok = send(g, u, BEERSHEBA); if (ok == 0 && on_horse(u) && works(g, g.at_[u], BEERSHEBA) <= 1) { int m = mount(g, u); if (m != 0) { println("odd"); } } } }
+        want(g, DO_GUNS, BEERSHEBA);
+        if (attack_on(g, BEERSHEBA) > 0 && odds(g, BEERSHEBA) < 55 && t < 13) { for (int u = 0; u < OURS; u += 1) { if (g.order[u] == BEERSHEBA) { int ok = send(g, u, -1); if (ok != 0) { println("odd"); } } } }
+    }
+    if (g.owner[BEERSHEBA] == 0) { want(g, DO_DIG, BEERSHEBA); }
+    want(g, DO_REFIT, 6); want(g, DO_REFIT, 9);
+}
+
+int main() {
+    int faults = 0; int empty_ = 0;
+    for (int kind = 0; kind < 4; kind += 1) {
+        Count c = new Count{great: 0, won: 0, drawn: 0, beaten: 0, bad: 0, pushes: 0, lost: 0};
+        int first = 0; int turns = 0;
+        for (int s = 0; s < 300; s += 1) {
+            Game g = new_game(s * 7919 + 13);
+            int guard = 0; int took = 0;
+            while (g.over() == 0 && guard < 20) {
+                play(g, kind); carry_out(g); sound(g, c); if (g.owner[BEERSHEBA] == 1 && g.stack_of(BEERSHEBA, 1) == 0) { empty_ += 1; } guard += 1;
+                for (int i = 0; i < g.events(); i += 1) { if (g.event[i * 6] == 4) { c.lost += 1; } if (g.event[i * 6] == 5) { c.pushes += 1; } }
+                if (g.owner[BEERSHEBA] == 0 && took == 0) { took = g.turn(); }
+            }
+            if (guard >= 20) { c.bad += 1; }
+            if (took > 0) { first += took; turns += 1; }
+            int o = g.over(); if (o == GREAT) { c.great += 1; } if (o == WON) { c.won += 1; } if (o == DRAWN) { c.drawn += 1; } if (o == BEATEN) { c.beaten += 1; }
+        }
+        string who = "sits still"; if (kind == 1) { who = "gambles"; } if (kind == 2) { who = "goes at Gaza"; } if (kind == 3) { who = "follows Allenby's plan"; }
+        println($"{who}: great {c.great}, won {c.won}, drawn {c.drawn}, beaten {c.beaten} of 300; ground lost to pushes {c.lost}, pushes held {c.pushes}; Beersheba ever taken in {turns}");
+        if (c.bad > 0) { println($"FAIL: {c.bad} broken rules"); faults += 1; }
+    }
+    println($"Beersheba left empty on {empty_} turns");
+    Game a = new_game(42); Game b = new_game(42); while (a.over() == 0) { play(a, 3); play(b, 3); carry_out(a); carry_out(b); }
+    for (int i = 0; i < saved_size(a); i += 1) { if (saved_at(a, i) != saved_at(b, i)) { faults += 1; } }
+    Game z = new_game(1); if (restore_at(z, 3 * PLACES, 99) || restore_at(z, -1, 0) || restore_at(z, 100000, 0)) { faults += 1; println("FAIL: took a number that cannot stand"); }
+    if (faults > 0) { return 1; }
+    println("PASS: no rule broken, the same orders give the same war, and a damaged save is refused");
+    return 0;
+}
