@@ -143,7 +143,9 @@ class Painter {
   }
   // Figures on the glass, far off so that they lie on what they speak of; seen only through the glass itself.
   head_up(s, close, her) {
-    const gl = this.gl, k = 1e-4 * 40, ahead = V.add([0, 0, 0], s.back, -40), o = V.add(V.add(ahead, s.left, 1900 * k), s.up, -1700 * k); gl.disable(gl.DEPTH_TEST); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); this.use(this.glass, close); gl.uniform1i(this.glass.u.uMap, 0); gl.uniform1f(this.glass.u.uGlow, 2.2); gl.uniform1f(this.glass.u.uAlpha, .9); this.drawn(s.glass(6), close, o, s.left.map(v => -v * k), s.up.map(v => v * k)); gl.enable(gl.DEPTH_TEST);
+    // Twice over: first in dark, a little to one side, so that the green can be read against a bright sky.
+    const gl = this.gl, k = 1e-4 * 40, ahead = V.add([0, 0, 0], s.back, -40), o = V.add(V.add(ahead, s.left, 1900 * k), s.up, -1700 * k), u = this.glass.u, lines = s.glass(6); gl.disable(gl.DEPTH_TEST); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); this.use(this.glass, close); gl.uniform1i(u.uMap, 0);
+    for (const [aside, down, glow, alpha] of [[9, 9, 0, .5], [-5, 0, 1.6, 1], [5, 0, 1.6, 1]]) { gl.uniform1f(u.uGlow, glow); gl.uniform1f(u.uAlpha, alpha); this.drawn(lines, close, V.add(V.add(o, s.left, -aside * k), s.up, -down * k), s.left.map(v => -v * k), s.up.map(v => v * k)); } gl.enable(gl.DEPTH_TEST);
   }
   // Little rings to follow from one gate to the next, on a smooth curve through them all, every 160 m or so.
   trail(gates, i) {

@@ -6,6 +6,17 @@ const finger = matchMedia('(pointer: coarse)').matches;
 let rules, painter, gates = [], mode = EASY, playing = false, paused = false, outside = false, debt = 0, last = 0, clock = 0, was = {};
 const hands = { pull: 0, roll: 0, push: 0, throttle: 0, flaps: 0, brake: 0, wheels: 1 }, held = new Set(), look = { x: 0, y: 0, back: true }, thumb = { x: 0, y: 0 }, chase = { way: null };
 
+// The menu is a cold cockpit panel (examples/shroud/menus). If it cannot be shown, the plain buttons of the start card are there instead.
+const FLIGHTS = [EASY, FULL, SHOWN], SMALL = 'A game, and nothing in it is for training. No defence force or manufacturer made or approved it. The land is made from open data.';
+let front = null, cabin = null, choice = 0, noise = 7, best = 0, covered = 0;
+async function panel() {
+  if (front) return; cabin ||= Sound.open(); const d = new Date();
+  try {
+    front = await Front.show({ wasm: await got('menu-panel.wasm'), sounds: await got('menu-sounds.wasm'), sound: cabin, note: SMALL, name: 'First Solo, the cockpit', more: [['Credits', () => front && front.sheet($('credits'))]], tell: [[3, noise], [4, choice], [10, d.getHours() * 60 + d.getMinutes()], [11, best]], failed: () => { front = null; },
+      on: (id, v) => { if (id === 2) choice = v; if (id === 3) { noise = v; sound.level(); } if (id === 4) front.sheet($(finger ? 'thumbs' : 'keys')); if (id === 105) { const f = front; front = null; show(FLIGHTS[v]); f.close(); } } });
+  } catch (e) { console.error(e); front = null; }
+}
+
 // What the page needs, from beside it, or from inside it when it has been made into one file.
 async function got(name) { const inside = window.INSIDE && window.INSIDE[name]; if (inside) return Uint8Array.from(atob(inside), c => c.charCodeAt(0)); const r = await fetch(name); if (!r.ok) throw new Error(`${name}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()); }
 const ints = (at, n) => new Int32Array(rules.memory.buffer, at, n);
@@ -13,7 +24,7 @@ async function open() {
   const kinds = { far: 'far.jpg', wide: 'wide.jpg', field: 'field.jpg', runway: 'runway.jpg', water: 'water.png' }, [wasm, shapes, land, ...maps] = await Promise.all(['flight.wasm', 'shapes.bin', 'land.bin', ...Object.values(kinds)].map(got));
   const none = () => { throw new Error('the game asked for something a page has not got'); }, module = await WebAssembly.compile(wasm), needs = {}; for (const i of WebAssembly.Module.imports(module)) (needs[i.module] ||= {})[i.name] = none;
   rules = (await WebAssembly.instantiate(module, needs)).exports; const pictures = {}; await Promise.all(Object.keys(kinds).map(async (n, i) => { pictures[n] = await createImageBitmap(new Blob([maps[i]], { type: n === 'water' ? 'image/png' : 'image/jpeg' }), { colorSpaceConversion: 'none' }); }));
-  painter = new Painter($('view'), await unpack(shapes), await unpack(land), pictures, got, finger); painter.scale = Math.min(devicePixelRatio || 1, finger ? 1.25 : 1.5); const [x0, z0, cell, wide] = painter.country.grid; const at_ = rules.g_hills(x0, z0, cell, wide, painter.country.nz); new Int16Array(rules.memory.buffer, at_, painter.country.high.length).set(painter.country.high); begin(SHOWN); playing = false; $('wait').remove(); $('go').inert = false; requestAnimationFrame(turn);
+  painter = new Painter($('view'), await unpack(shapes), await unpack(land), pictures, got, finger); painter.scale = Math.min(devicePixelRatio || 1, finger ? 1.25 : 1.5); const [x0, z0, cell, wide] = painter.country.grid; const at_ = rules.g_hills(x0, z0, cell, wide, painter.country.nz); new Int16Array(rules.memory.buffer, at_, painter.country.high.length).set(painter.country.high); begin(SHOWN); playing = false; $('wait').remove(); $('go').inert = false; requestAnimationFrame(turn); panel();
 }
 function begin(m) {
   mode = m; rules.g_new(m); const s = state(); gates = []; const l = ints(rules.g_gates(), s.of * 3); for (let i = 0; i < s.of; i++) gates.push([l[i * 3], l[i * 3 + 2], l[i * 3 + 1]]);
@@ -51,13 +62,13 @@ $('eye').onclick = e => { view(); e.target.blur(); }; $('stop').onclick = e => {
 
 // Sound, made here: blades beating, the turbine's whine, the air going by, and a few notes.
 const sound = {
-  on: true, start() { if (this.c) { this.c.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C(), out = this.out = c.createGain(); out.gain.value = .5; out.connect(c.destination);
+  on: true, start() { if (this.c) { this.c.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C(), out = this.out = c.createGain(); this.level(); out.connect(c.destination);
     const osc = (type, f, g) => { const o = c.createOscillator(), v = c.createGain(); o.type = type; o.frequency.value = f; v.gain.value = g; o.connect(v); o.start(); return [o, v]; }; const low = c.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 520; low.connect(out); [this.beat, this.beatv] = osc('sawtooth', 120, .1); [this.sub, this.subv] = osc('triangle', 60, .2); [this.whine, this.whinev] = osc('sine', 2300, .004); this.beatv.connect(low); this.subv.connect(low); this.whinev.connect(out);
     const n = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = c.createBufferSource(); s.buffer = n; s.loop = true; this.wind = c.createBiquadFilter(); this.wind.type = 'bandpass'; this.wind.frequency.value = 500; this.wind.Q.value = .5; this.windv = c.createGain(); this.windv.gain.value = 0; s.connect(this.wind); this.wind.connect(this.windv); this.windv.connect(out); s.start(); },
   run(p, s) { if (!this.c) return; const t = this.c.currentTime, set = (a, v) => a.setTargetAtTime(v, t, .08), k = p.power; set(this.beat.frequency, 88 + 46 * k); set(this.sub.frequency, 44 + 23 * k); set(this.beatv.gain, .05 + .13 * k); set(this.subv.gain, .10 + .22 * k); set(this.whine.frequency, 1900 + 900 * k); set(this.whinev.gain, .003 + .004 * k); const w = Math.min(p.air / 160, 1.3) + (s.touching && p.air > 2 ? .25 : 0) + (p.gear > .1 ? .12 * p.air / 80 : 0); set(this.windv.gain, .20 * w * w); set(this.wind.frequency, 260 + 700 * w); if (s.stalled && t > (this.next || 0)) { this.note(420, .12, .10); this.next = t + .2; } },
   note(f, long, loud, after = 0) { if (!this.c) return; const c = this.c, o = c.createOscillator(), v = c.createGain(), t = c.currentTime + after; o.frequency.value = f; v.gain.setValueAtTime(loud, t); v.gain.exponentialRampToValueAtTime(.0008, t + long); o.connect(v); v.connect(this.out); o.start(t); o.stop(t + long); },
   thump(k) { if (!this.c) return; const c = this.c, o = c.createOscillator(), v = c.createGain(), t = c.currentTime; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(34, t + .22); v.gain.setValueAtTime(clamp(k, .1, .9), t); v.gain.exponentialRampToValueAtTime(.001, t + .3); o.connect(v); v.connect(this.out); o.start(t); o.stop(t + .3); },
-  quiet(q) { if (this.c) { if (q) this.c.suspend(); else this.c.resume(); } }, hush() { this.on = !this.on; if (this.out) this.out.gain.value = this.on ? .5 : 0; $('hush').textContent = this.on ? 'Sound' : 'Silent'; },
+  quiet(q) { if (this.c) { if (q) this.c.suspend(); else this.c.resume(); } }, level() { if (this.out) this.out.gain.value = this.on ? noise * noise / 98 : 0; }, hush() { this.on = !this.on; this.level(); $('hush').textContent = this.on ? 'Sound' : 'Silent'; },
 };
 
 // Words for what to do next, by the hands there are to do it.
@@ -67,12 +78,13 @@ function where(s) { const g = gates[s.gate], p = pose(); if (!g) return ''; cons
 const ADVICE = { 1: () => `Full power: ${K('hold R', 'slide POWER up')}`, 2: () => 'Let her run. Keep to the middle of the runway', 3: () => `Lift off: ${K('hold ↓ or S', 'pull the stick back')}`, 4: () => `Stall! Let the nose drop and add power`, 5: () => `Wheels up: ${K('G', 'Wheels')}`, 6: () => `Flaps up: ${K('V', 'Flaps')}`, 7: s => `Ring ${s.gate + 1} of ${s.of}${where(s)}`, 8: () => `Wheels down: ${K('G', 'Wheels')}`, 9: () => `Flaps down: ${K('V', 'Flaps')}`, 10: () => `Slow down: ${K('hold F', 'slide POWER down')}`, 11: () => 'Line up with the runway and come down gently. Power off over the end of it', 13: () => `Too high: less power, nose down ${K('hold ↑ or W', '')}`, 14: () => `Too low: hold her level until the runway comes to you`, 12: () => `Down. Brakes: ${K('hold B', 'Brake')}` };
 const WHY = { 1: 'She came down too hard.', 2: 'She touched the ground with something other than her wheels.', 3: 'She flew into a hill.', 4: 'She came down with her wheels up.' };
 function finish(s, p) {
+  if (mode !== SHOWN) best = Math.max(best, s.points);
   const good = s.stage === DOWN, home = s.gate >= s.of && s.points > 0; $('verdict').textContent = good ? (s.points > 900 ? 'Superb' : home ? 'Safely down' : 'Down, too soon') : 'Lost her'; $('why').textContent = good ? (home ? `${s.points} of 999.` : 'The flight counts when every ring has been flown and she is back on the runway.') : WHY[s.ended] || '';
   const rows = [['Rings through the middle', `${s.clean} of ${s.of}`], ['Rings passed close by', s.close]]; if (good && s.of > s.clean + s.close) rows.push(['Rings missed', s.of - s.clean - s.close]); if (good && home) rows.push(['Sinking at touchdown', `${p.sank.toFixed(1)} m/s`], ['From the middle line', `${(s.aside / 10).toFixed(1)} m`], ['For the landing', s.landing]); rows.push(['Time', `${Math.floor(s.seconds / 60)}:${String(s.seconds % 60).padStart(2, '0')}`], ['Points', s.points]);
   $('sums').replaceChildren(...rows.map(r => { const t = document.createElement('tr'); for (const c of r) { const d = document.createElement('td'); d.textContent = c; t.append(d); } return t; })); $('end').hidden = false; $('again').focus(); for (const i of ['said', 'corner', 'touch', 'tally']) $(i).hidden = true;
 }
 function show(m) { sound.start(); begin(m); $('start').hidden = $('end').hidden = true; for (const i of ['said', 'corner', 'tally']) $(i).hidden = false; $('touch').hidden = !finger || m === SHOWN; outside = false; if (document.activeElement) document.activeElement.blur(); }
-$('go').addEventListener('click', e => { const m = e.target.dataset.mode; if (m !== undefined) show(+m); }); $('again').onclick = () => show(mode); $('menu').onclick = () => { $('end').hidden = true; $('start').hidden = false; begin(SHOWN); playing = false; sound.quiet(true); }; if (finger) $('keys').hidden = true;
+$('go').addEventListener('click', e => { const m = e.target.dataset.mode; if (m !== undefined) show(+m); }); $('again').onclick = () => show(mode); $('menu').onclick = () => { $('end').hidden = true; $('start').hidden = false; begin(SHOWN); playing = false; sound.quiet(true); panel(); }; if (finger) $('keys').hidden = true;
 
 let words = ''; function tell(s) { let t = paused ? `Paused. ${K('P', 'Go on')} to go on` : (ADVICE[s.advice] || (() => ''))(s); if (mode === SHOWN && !paused) t = `Watching. ${s.gate < s.of ? `Ring ${s.gate + 1} of ${s.of}` : 'Coming in to land'}`; if (t !== words) { words = t; $('said').innerHTML = t; $('said').style.visibility = t ? '' : 'hidden'; } $('points').textContent = s.points; $('gates').textContent = `${s.clean + s.close} of ${s.of} rings`; $('power').firstElementChild.style.height = `${hands.throttle / 1000 * 138}px`; }
 function step(dt) {
@@ -80,6 +92,7 @@ function step(dt) {
   const s = state(), p = pose(); if (s.gate > was.gate) { sound.note(880, .5, .12); sound.note(1320, .7, .10, .09); } if (s.touching && !was.touching && s.stage > READY) sound.thump(p.sank / 4); if (s.stage >= DOWN && was.stage < DOWN) { if (s.stage === LOST) sound.thump(1); const st = s; setTimeout(() => { if (playing) { playing = false; sound.quiet(true); finish(st, pose()); } }, 1400); } was = { ...was, gate: s.gate, stage: s.stage, touching: s.touching };
 }
 function paint(dt) {
+  if (front && covered++ % 30) return; // the panel covers it; now and then is enough to go on fetching the land
   const s = state(), p = pose(), v = V; let eye, way, over_ = p.up, field; const wide = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
   const outer = outside || !playing && !$('start').hidden; field = outer ? .80 : 1.12; if (wide < 1.35) field = 2 * Math.atan(Math.tan(field / 2) * Math.min(1.35 / wide, 1.7)); if (look.x && !drag && !outer && playing && Math.abs(look.x) < .12) look.x *= .9;
   if (!outer) { const e = painter.eye, k = clamp(p.felt - 1, -2, 6); const shake = (s.stalled ? .010 : 0) + (s.touching && p.air > 4 ? Math.min(p.air, 60) * 3e-5 : 0) + Math.max(k - 3, 0) * .0012; eye = v.add(v.add(v.add(p.place, p.back, (e[0] - PIVOT[0]) / 1000), p.up, (e[1] - PIVOT[1]) / 1000 - k * .006 + Math.sin(clock * 71) * shake), p.left, Math.sin(clock * 53) * shake * .6); const a = look.x, b = look.y - .19, f = v.add([0, 0, 0], p.back, -Math.cos(a) * Math.cos(b)); way = v.unit(v.add(v.add(f, p.left, Math.sin(a) * Math.cos(b)), p.up, Math.sin(b))); }

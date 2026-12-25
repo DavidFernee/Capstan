@@ -32,7 +32,7 @@ Playwright and is left out, saying so, without them.
 | `lib/country.cap` | the runway, its paint and its tower, and rough hills for the checks |
 | `web/land/` | cuts real land for a game out of open satellite pictures, heights, trees, buildings and roads, for any place: see [its README](web/land/README.md) |
 | `programs/` | the checks, a ray-traced picture from the seat, and `bake.cap`, which writes what the page draws |
-| `web/` | the join to WebAssembly, the renderer (`draw.js`; `land.js` for the country, and `../keel-live/light.js` for sky, light and finish, shared with the outback game), and hands, sound and words (`play.js`) |
+| `web/` | the join to WebAssembly, the renderer (`draw.js`; `land.js` for the country, and `../keel-live/light.js` for sky, light and finish, shared with the outback game), and hands, sound and words (`play.js`). The menu is the switch panel in `examples/shroud/menus`, with plain buttons behind it if it cannot be shown |
 
 `web/capstan_rt.h` is a stand-in for the Capstan runtime, not the runtime, and carries none of its assurance.
 

@@ -4,7 +4,10 @@ const { chromium } = createRequire(import.meta.url)('playwright'), folder = path
 const server = http.createServer((q, r) => { const f = path.join(folder, path.normalize(q.url === '/' ? 'index.html' : q.url)); if (!f.startsWith(folder) || !fs.existsSync(f)) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': kinds[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); }).listen(0);
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), page = await browser.newPage({ viewport: { width: 960, height: 540 } }); let bad = 0; const that = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) bad++; };
 page.on('pageerror', e => that(false, `no error on the page: ${e.message}`)); await page.addInitScript(() => { window.HELD = true; }); await page.goto(`http://localhost:${server.address().port}/`); await page.waitForFunction(() => typeof painter !== 'undefined' && painter && rules, null, { timeout: 60000 });
-await page.click('text=Fly with help'); const said = new Set();
+
+// The cockpit menu, with its own controls: battery on, cover up, start.
+await page.waitForFunction(() => front, null, { timeout: 60000, polling: 200 }); await page.evaluate(() => { const m = front.menu, use = id => { m.input(8, id, 0); m.input(5, 0, 0); m.step(50); }; m.step(40); use(1); use(5); use(5); for (let i = 0; i < 300 && front; i++) m.step(1); });
+that(await page.evaluate(() => !front && playing && mode === EASY), 'the cockpit panel starts a flight with help'); const said = new Set();
 const end = await page.evaluate(async () => {
   const down = new Set(), press = (code, on) => { if (on === down.has(code)) return; on ? down.add(code) : down.delete(code); window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code })); }, tap = code => { press(code, true); press(code, false); }, seen = [];
   for (let i = 0; i < 60 * 900 && playing; i++) {
