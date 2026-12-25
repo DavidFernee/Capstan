@@ -241,7 +241,7 @@ A few hundred guide hairs are each bent, joint by joint, by weight and wind, and
 
 ## Checks
 
-`programs/horse_checks.cap`: 137 pass. `programs/life_checks.cap`: 126 pass. `programs/run_checks.cap`: 47 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
+`programs/horse_checks.cap`: 137 pass. `programs/life_checks.cap`: 126 pass. `programs/run_checks.cap`: 96 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
@@ -257,6 +257,21 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 
 In the checks no two come nearer than 2.8 metres, side to side, and the line is never more than 6.4 metres deep. The trot, canter and gallop are at 3.7, 6.6 and 11 m/s and follow one another within ten seconds, so that all can be seen; at Beersheba they took far longer. Those speeds, where the shells fall, how the bursts look and how far each horse swerves are supposed.
 
+### The trench
+
+![The line jumps a trench](images/waler-trench.jpg)
+
+The front and main trenches at Beersheba were jumped, and were not wired (Australian War Memorial). `programs/horse_trench.cap` puts one across the way, and each horse jumps it for itself.
+
+- **Coming to it.** Its ears go hard forward. Over the last three seconds or so it takes its strides a little shorter or longer, never by more than 13 in the hundred, so that its hind feet leave from the place it wants: 1.4 to 2 metres short of the edge. A nervous horse checks, takes off further back and hangs over it longer.
+- **Taking off.** It sinks and gathers, its forefeet leave, and the hind feet come down close together and drive it up.
+- **In the air.** For 0.4 to 0.5 seconds no foot is down, and nothing holds it: its body follows the arc of a thing falling, and turns at one rate from forehand up to forehand down. The forelegs stay folded and then reach; the hind legs trail and are then drawn up under it. The neck goes out and down.
+- **Landing.** One forefoot, then the other, the head coming up; then the hind feet, and it gallops on.
+
+The ground has a real hole in it: walls, a broken edge, its own shadow, and the earth thrown up along both sides (`Cut` in `render/land`). In the checks every hoof is held against that ground as it is drawn and clears it by at least 10 centimetres. `programs/horse_jump.cap` lists the jumps in figures.
+
+That the forefeet land one after the other and the hind feet after them, and that over water a horse's arc is flat, are published (Wikipedia, *Jumping (horse)*; St George and others 2021). The trench's size is supposed, 1.5 metres wide and 1.45 deep, since none was found; so are the banks, how high the body rises, how much it tips, and how the legs fold.
+
 | | |
 |---|---|
 | Five yards from horse to horse | historynet.com; City of Parramatta says 5 metres |
@@ -271,7 +286,7 @@ In the checks no two come nearer than 2.8 metres, side to side, and the line is 
 
 - It is not a photograph. Close to, the coat is smoother than hair, the ears and eyelids are simple, and there is no sweat, foam or tack.
 - The shapes of the muscles, and all the veins and creases, are from general knowledge and by eye. They have been set beside photographs by eye, and not measured against a particular horse.
-- Horses do not stumble, fall or jump. A bolting horse and the line in the charge change gait and steer; others keep one pace on a straight line. The ground is level.
+- Horses do not stumble, fall, get hit or refuse. A bolting horse and the line in the charge change gait and steer; others keep one pace on a straight line. The ground is level but for the trench, and nobody is in it.
 - To graze, a horse sets one forefoot forward and the other back, which lets its shoulders down, and bends its neck to the ground: four seconds down and nearly five up, which is supposed and not timed from a horse. A horse finishes grazing before it does its trick. No grass is pulled, and the horse does not step on as it goes.
 - Manes and tails settle to a shape at each moment, under weight and the wind of going. They are not simulated through time, so they do not swing on after a stop. The dust is made to look right and is not calculated.
 - A portrait takes about 14 seconds on one core, and a frame of eight horses in line about 21. Far too slow for 800.
@@ -280,6 +295,7 @@ In the checks no two come nearer than 2.8 metres, side to side, and the line is 
 ## Sources
 
 - Needs, read on 25 December as extracts and not in full: water a day, load, and hours without it, awm.gov.au/encyclopedia/horses; swallows, Colin, as given in *Stable Management and Exercise*; chews, *Animals* 15 (2025) 2273 and the EquiWatch study; dung, horseandhound.co.uk and ranvet.com.au; flies, Christensen and others, *Appl. Anim. Behav. Sci.* (2022), and the University of Minnesota's trial of fly protectants (2018); heat, New Mexico State University B-711, thehorse.com, and *Fluid and electrolyte balance in endurance horses*, PubMed 9561693.
+- Jumping, read on 25 December as extracts and not in full: a 4.5 metre water jump at 7.6 m/s, Clayton, Colborne and Burns (1996); arcs over three kinds of fence, St George and others (2021), clok.uclan.ac.uk/38333; the trenches, awmlondon.gov.au/battles/beersheba and awm.gov.au/articles/encyclopedia/beersheba.
 Read on 24 December 2026, some through search extracts and page summaries.
 
 - Strides a second: Minetti and others, *J. Exp. Biol.* 202 (1999) 2329. Feet at the gallop: Witte and others, *J. Exp. Biol.* 209 (2006) 4389.
