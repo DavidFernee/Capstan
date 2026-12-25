@@ -57,9 +57,9 @@ void muster(Voyage v){
     int s=v.set_at;int m=v.more_at;int d=v.hand_at;int r=v.rig_at;int b=v.berth_at;int k=reef_at(v);
     Hand helm=hand(0,1,false);task(helm,0,5880,560,0,1,0);
     // The mate: gives the orders from the waist and aft.
-    Hand mate=hand(1,1,false);task(mate,0,4700,-1650,2700,8,0);task(mate,300,4700,-1650,2700,0,0);task(mate,860,4700,-1650,2700,8,0);task(mate,1050,4450,-1650,300,10,0);task(mate,GO+500,6300,1500,0,0,0);task(mate,s-60,3750,1500,200,8,0);task(mate,s+300,6300,1500,0,10,0);task(mate,m-60,3750,1500,200,8,0);task(mate,m+300,6300,1500,0,10,0);
-    task(mate,k-60,3750,1500,200,8,0);task(mate,k+250,3750,1500,1300,8,0);task(mate,k+1700,6300,1500,0,10,0);task(mate,k+8000,3750,1500,200,8,0);task(mate,k+9200,6300,1500,0,10,0);
-    task(mate,d-60,3750,1500,200,8,0);task(mate,d+300,6300,1500,0,10,0);task(mate,r,4700,-1650,2700,8,0);
+    Hand mate=hand(1,1,false);task(mate,0,3450,0,2700,8,0);task(mate,300,3450,0,2700,0,0);task(mate,860,3450,0,2700,8,0);task(mate,1050,3450,0,300,10,0);task(mate,GO+500,6050,-1560,0,0,0);task(mate,s-60,3450,0,200,8,0);task(mate,s+300,6050,-1560,0,10,0);task(mate,m-60,3450,0,200,8,0);task(mate,m+300,6050,-1560,0,10,0);
+    task(mate,k-60,3450,0,200,8,0);task(mate,k+250,3450,0,1300,8,0);task(mate,k+1700,6050,-1560,0,10,0);task(mate,k+8000,3450,0,200,8,0);task(mate,k+9200,6050,-1560,0,10,0);
+    task(mate,d-60,3450,0,200,8,0);task(mate,d+300,6050,-1560,0,10,0);task(mate,r,3450,0,2700,8,0);
     // Foredeck: headline and forward spring; then the headsails and the topsail.
     Hand f1=hand(2,-1,false);task(f1,0,-6100,-1500,2700,0,0);
     // Up the fore ratlines, one each side, to cast the topsail loose; and again to stow it. See aloft.cap, and climbing.cap for their gear.
@@ -79,7 +79,7 @@ void muster(Voyage v){
     task(a1,m+500,5000,-1650,3300,3,0);task(a1,m+1400,6900,-1100,0,0,0);task(a1,k+470,7250,1190,2700,11,0);task(a1,k+1400,6900,-1100,0,0,0);task(a1,k+7950,7250,1190,2700,11,0);task(a1,k+8700,6900,-1100,0,0,0);task(a1,d+750,5000,-1650,3300,3,0);task(a1,d+1550,6900,-1100,0,0,0);task(a1,r-20,5600,-1550,2700,0,0);
     
     fetch_and_rig(v,f1,f2,w1,w2);to_the_lines(v,b,mate,f1,f2,w1,w2,a1);
-    task(mate,v.again_at-60,4700,-1650,2700,8,0);let_go(v,false,f1,f2,w1,w2,a1);task(mate,v.again_at+700,3700,-1500,0,0,0);to_the_lines(v,v.last_at,mate,f1,f2,w1,w2,a1);
+    task(mate,v.again_at-60,3450,0,2700,8,0);let_go(v,false,f1,f2,w1,w2,a1);task(w2,v.again_at+900,4400,-1650,2700,0,0);task(mate,v.again_at+700,3450,0,0,0,0);to_the_lines(v,v.last_at,mate,f1,f2,w1,w2,a1);
     v.crew.push(helm);v.crew.push(mate);v.crew.push(f1);v.crew.push(f2);v.crew.push(w1);v.crew.push(w2);v.crew.push(a1);
     // Two hands ashore at each of the three berths. x: along the berth towards the bow; z: metres back from the edge.
     for(int q=0;q<3;q+=1){
@@ -241,7 +241,7 @@ export int voyage_line(Voyage v,int i,int what){
 int lane(int z,int side){int s=side;if(z>400){s=1;}if(z< -400){s=-1;}return s*1650;}
 // Where a hand is and what they are at, at one moment. T is in hundredths of a second.
 // The gaps: before the foremast, behind it, between the forward house and the hatch, and between the hatch and the mainmast.
-export int gap_(int i){if(i==0){return -4750;}if(i==1){return -3330;}if(i==2){return -995;}return 3000;}
+export int gap_(int i){if(i==0){return -4750;}if(i==1){return -3120;}if(i==2){return -995;}return 3000;}
 int crossing(int a,int b){int best=gap_(0);for(int i=1;i<4;i+=1){if(m_abs(gap_(i)-a)+m_abs(gap_(i)-b)<m_abs(best-a)+m_abs(best-b)){best=gap_(i);}}return best;}
 struct Moment { int x;int z;int face;int kind;int since;int far;Task task_; }
 Moment moment(Voyage v,Hand h,int T){
@@ -273,6 +273,11 @@ void clear_of(List<int> at_,int i,int x,int z,int hx,int hz){
     int dx=at_[i*3]-x;int dz=at_[i*3+1]-z;int ox=hx-m_abs(dx);int oz=hz-m_abs(dz);if(ox<=0||oz<=0||at_[i*3+2]<0){return;}
     if(ox<oz){if(dx<0){ox=-ox;}at_[i*3]=at_[i*3]+ox;}else{if(dz<0){oz=-oz;}at_[i*3+1]=at_[i*3+1]+oz;}
 }
+// A post by the bulwark is passed on its inboard side.
+void past_post(List<int> at_,int i,int x,int z){
+    int ox=640-m_abs(at_[i*3]-x);int in_=m_abs(z)-430;int own=at_[i*3+1];if(ox<=0||at_[i*3+2]<0||own*z<=0||m_abs(own)<=in_){return;}
+    int to=in_;if(z<0){to=-to;}at_[i*3+1]=own+(to-own)*ease(m_min(ox*4,1024))/1024;
+}
 void stand_clear(Voyage v,int T){
     if(v.stood_at==T){return;}v.stood_at=T;List<int> a=v.stood;
     for(int i=0;i<DECK_HANDS;i+=1){int x=0;int z=0;int w=0;for(int k=0;k<9;k+=1){Moment m=moment(v,v.crew[i],m_max(T-80+k*10,0));x+=m.x;z+=m.z;w+=gives_way(m.kind);}
@@ -282,11 +287,11 @@ void stand_clear(Voyage v,int T){
         for(int i=0;i<DECK_HANDS;i+=1){for(int j=i+1;j<DECK_HANDS;j+=1){
             int wi=a[i*3+2];int wj=a[j*3+2];if(up_there(v,i,T)||up_there(v,j,T)||m_max(wi,wj)<=0){continue;}wi=m_max(wi,0);wj=m_max(wj,0);
             int want=ABREAST*sideways(a[i*3]-a[j*3],ABREAST*3/2)/1024;int dz=a[j*3+1]-a[i*3+1];int short_=want-m_abs(dz);if(short_<=0){continue;}
-            int way=1;if(dz<0){way=-1;}if(m_abs(dz)<=100){way=1;if(a[i*3+1]>0){way=-1;}}if(m_abs(dz)<=100&&dz*way<0){short_=want+m_abs(dz);}
+            int way=1;if(dz<0){way=-1;}if(m_abs(dz)<=100){way=1;if((a[i*3+1]>0)!=(wi>=wj)){way=-1;}}if(m_abs(dz)<=100&&dz*way<0){short_=want+m_abs(dz);}
             a[i*3+1]=a[i*3+1]-way*short_*wi/(wi+wj);a[j*3+1]=a[j*3+1]+way*short_*wj/(wi+wj);}}
         for(int i=1;i<DECK_HANDS;i+=1){if(a[i*3+2]<0){continue;}
-            for(int k=0;k<2;k+=1){for(int side=-1;side<=1;side+=2){clear_of(a,i,post_x(k),post_z(v.hull,k)*side,300,300);}}clear_of(a,i,-6000,0,330,1240);clear_of(a,i,4750,0,820,1090);clear_of(a,i,-2050,0,980,1090);
-            int room=v.wide[m_clamp((a[i*3]+9000)/250,0,v.wide.len()-1)];a[i*3+1]=m_clamp(a[i*3+1],-room,room);}
+            for(int k=0;k<2;k+=1){for(int side=-1;side<=1;side+=2){past_post(a,i,post_x(k),post_z(v.hull,k)*side);}}clear_of(a,i,-6000,0,420,1080);clear_of(a,i,4750,0,820,1090);clear_of(a,i,-2050,0,880,1090);
+            int near=m_clamp((a[i*3]+9000)/250,0,v.wide.len()-2);int room=m_min(v.wide[near],v.wide[near+1]);if(a[i*3+2]>24){room-=60;}a[i*3+1]=m_clamp(a[i*3+1],-room,room);}
     }
 }
 // What a hand is doing now. what: 0 shown, 1..3 place, 4 heading (millidegrees), 5 aboard, 6 look.
@@ -317,15 +322,16 @@ export int voyage_hand(Voyage v,int who,int centi,int what){
     if(kind==HELM){grip=p3(5760-x,v.deck[66]+830-v.deck[m_clamp((x+9000)/250,0,v.deck.len()-1)],gz-m_clamp(gz+560,-300,1350));}
     if(now.kind==LINE||was.kind==LINE){grip=line_lean(v,who,T);}
     Build b=crew_build(h.look);Actor a=actor(who,b);Posture p=a.work(now.kind,now.since+who*37,grip);if(now.kind==THROW){p=a.work(THROW,now.since,grip);}if(now.kind==WALK){p=a.walk(far);}
-    if(now.kind==RING){grip=p3(-5560-x,880+v.deck[13]-v.deck[m_clamp((x+9000)/250,0,v.deck.len()-1)],-z);p=a.work(RING,T-BELL_AT*10,grip);}
+    if(now.kind==RING){grip=p3(-5560-x,780+v.deck[13]-v.deck[m_clamp((x+9000)/250,0,v.deck.len()-1)],-z);p=a.work(RING,T-BELL_AT*10,grip);}
     if(same<9){Posture q=a.work(was.kind,was.since+who*37,grip);if(was.kind==WALK){q=a.walk(far);}if(was.kind==RING){q=a.work(RING,T-BELL_AT*10,p3(-360,880,180));}p=q.blend(p,ease(same*1024/9));}
     // As Lady Cutler goes by, those with nothing in their hands turn to her, and some of them wave.
     if(!h.ashore&&(kind==STAND||kind==LOOKOUT)&&same==9){p=greeting(v,p,T,who,x,z,voyage_hand(v,who,centi,4));}
     if(!h.ashore){int faced=voyage_hand(v,who,centi,4);int yaw=faced*4096/360000;int lean=-m_sin(voyage_read(v,19)*4096/360000);p=p.balance(lean*m_sin(yaw)/16384,lean*m_cos(yaw)/16384,holding(kind));p=reaching(v,p,who,T,x,voyage_hand(v,who,centi,2),z,faced,b);}
     // On a ladder each foot is on its own rung.
-    if(!h.ashore&&below_by(x,z)>0){int yaw=voyage_hand(v,who,centi,4)*4096/360000;p.foot_l.y+=rung(x,z,p.foot_l,yaw);p.foot_r.y+=rung(x,z,p.foot_r,yaw);}
+    if(!h.ashore&&below_by(x,z)>0){int yaw=voyage_hand(v,who,centi,4)*4096/360000;p.left.z=p.left.z*8/10;p.right.z=p.right.z*8/10;p.foot_l.x=p.foot_l.x*3/10;p.foot_r.x=p.foot_r.x*3/10;p.foot_l.y+=rung(x,z,p.foot_l,yaw);p.foot_r.y+=rung(x,z,p.foot_r,yaw);}
     // Hands that have hold of something are where it is.
     P3 here=p3(voyage_hand(v,who,centi,1),voyage_hand(v,who,centi,2),voyage_hand(v,who,centi,3));int faced=voyage_hand(v,who,centi,4);InHand n=in_hand_(v,h,now,who,here,faced,grip);if(same<9){n=handed_over(in_hand_(v,h,was,who,here,faced,grip),n,ease(same*1024/9));}
+    if(!h.ashore){InHand tied=on_lanyard(v,who,T,here,faced);if(tied.hold>0){n=tied;}}
     InHand line=on_a_line(v,who,T,here,faced);bool lined=line.hold>0;if(lined){line=handed_over(n,new InHand{left:line.left,right:line.right,hold:1024,rope:line.rope},line.hold);n=line;}v.held[who]=n;
     if(n.hold>0){p.left=p_mix(p.left,wrist_of(n.left,1),n.hold,1024);p.right=p_mix(p.right,wrist_of(n.right,-1),n.hold,1024);int most=140;if(lined){most=420;}p=p.follow(b,most*n.hold/1024);}
     n.left.hold=n.hold;n.right.hold=n.hold;p.bear(v.moods[who].in_spirits(),holding(kind)).solve(v.joint,who*54,b);v.grasps[who*2]=n.left;v.grasps[who*2+1]=n.right;

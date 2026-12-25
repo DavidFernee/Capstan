@@ -1,6 +1,6 @@
 /* Nobody aboard goes through anything: every bone of the crew, as thick as the flesh that is on it at its thinnest, against the ship as she is drawn
  * (planking, rails, deckhouses, spars, shrouds), against the fenders, and against everybody else, all through the voyage.
- * usage: apart [STEP]   ticks between looks, 2 unless it is given; prints each meeting and exits 1 if there is one. LIST=1: prints every one of them. */
+ * usage: apart [STEP]   ticks between looks, 2 unless it is given; prints each meeting and exits 1 if there is one. LIST=1: and the triangle of the ship that was met. */
 #include "../web/windward_web.c"
 #include "../host/k7.h"
 #include <math.h>
@@ -34,20 +34,21 @@ static double nearest(rod r,int*where){double best=r.r;look_++;for(int x=in(fmin
 static const char*PART[]={"trunk","neck","head","left upper arm","left forearm","right upper arm","right forearm","left thigh","left shin","right thigh","right shin"};
 static const int ENDS[11][3]={{0,1,95},{1,2,55},{2,2,80},{3,4,36},{4,5,28},{6,7,36},{7,8,28},{9,10,58},{10,11,38},{13,14,58},{14,15,38}};
 #define PARTS 11
+#define GIVES 20 /* a fender is full of air, and is carried hugged */
 static int body(int who,rod*o){long k[5];for(int i=0;i<5;i++)k[i]=cv_fn_voyage_hand(V,who,0,i);if(!k[0])return 0;double a=k[4]*M_PI/180000,c=cos(a),s=sin(a);pt j[18];
     for(int i=0;i<18;i++){double q[3];for(int m=0;m<3;m++)q[m]=cap_list_get(V->cv_f_joint,who*54+i*3+m,0).i;j[i]=(pt){k[1]+q[0]*c-q[2]*s,k[2]+q[1],k[3]+q[0]*s+q[2]*c};}
     for(int i=0;i<PARTS;i++)o[i]=(rod){j[ENDS[i][0]],j[ENDS[i][1]],ENDS[i][2],i};return 1;}
 int main(int c,char**v){
-    int step=c>1?atoi(v[1]):2,all=!!getenv("LIST"),bad=0;if(!ship("build/hullrig.k7")){puts("no hullrig pack");return 2;}v_start();int crew;SCRATCH(crew=(int)cv_fn_voyage_crew(V));static int last[16][40],from[16][40],kind_[16][40];static double worst[16][40];static pt spot[16][40];memset(last,-1,sizeof last);
+    int step=c>1?atoi(v[1]):2,all=!!getenv("LIST"),bad=0;if(!ship("build/hullrig.k7")){puts("no hullrig pack");return 2;}v_start();int crew;SCRATCH(crew=(int)cv_fn_voyage_crew(V));static int last[16][40],from[16][40],kind_[16][40];static double worst[16][40];static pt spot[16][40];static int what[16][40];memset(last,-1,sizeof last);
     /* columns: 0 the ship, 1 the fenders, 2 on: another */
     for(int t=0;t<v_read(15);t+=step){v_tick(step);static rod b[16][PARTS];int here[16]={0};int32_t*o=v_compose(0,0,0,0,0,0);rod fen[16];int nf=0;for(int i=0;i<o[24];i++){int32_t*d=o+25+i*8;if(d[0]==15){double a=-d[7]*M_PI/180000;pt m={d[1],d[2]-0,d[3]};fen[nf++]=(rod){{m.x,m.y-80*cos(a),m.z+80*sin(a)},{m.x,m.y-650*cos(a),m.z+650*sin(a)},130,0};}}
         size_t was=cap_used;V->cv_f_touched_at=-1;for(int i=0;i<crew;i++)here[i]=body(i,b[i]);V->cv_f_touched_at=-1;cap_used=was;
-        for(int i=0;i<crew;i++)if(here[i])for(int g=0;g<2+crew;g++){if(g>=2&&(g-2<=i||!here[g-2]))continue;double deep=0;int at=0;pt w={0};
-            for(int p=0;p<PARTS;p++){rod r=b[i][p];if(g==0){int k=0;double d=r.r-nearest(r,&k);if(d>deep){deep=d;at=p;w=r.a;w.x=(r.a.x+r.b.x)/2;w.y=(r.a.y+r.b.y)/2;w.z=(r.a.z+r.b.z)/2;}}else if(g==1){for(int f=0;f<nf;f++){double d=r.r+fen[f].r-rods(r.a,r.b,fen[f].a,fen[f].b);if(d>deep){deep=d;at=p;w=fen[f].a;}}}
+        for(int i=0;i<crew;i++)if(here[i])for(int g=0;g<2+crew;g++){if(g>=2&&(g-2<=i||!here[g-2]))continue;double deep=0;int at=0,tk=0;pt w={0};
+            for(int p=0;p<PARTS;p++){rod r=b[i][p];if(g==0){int k=0;double d=r.r-nearest(r,&k);if(d>deep){deep=d;at=p;tk=k;w=r.a;w.x=(r.a.x+r.b.x)/2;w.y=(r.a.y+r.b.y)/2;w.z=(r.a.z+r.b.z)/2;}}else if(g==1){for(int f=0;f<nf;f++){double d=r.r+fen[f].r-GIVES-rods(r.a,r.b,fen[f].a,fen[f].b);if(d>deep){deep=d;at=p;w=fen[f].a;}}}
                 else for(int q=0;q<PARTS;q++){rod e=b[g-2][q];double d=r.r+e.r-rods(r.a,r.b,e.a,e.b);if(d>deep){deep=d;at=p*100+q;w=r.a;}}}
-            int on=deep>18;if(on){if(last[i][g]<0||t-last[i][g]>step*5){from[i][g]=t;worst[i][g]=0;}last[i][g]=t;if(deep>worst[i][g]){worst[i][g]=deep;kind_[i][g]=at;spot[i][g]=w;}}
+            int on=deep>18;if(on){if(last[i][g]<0||t-last[i][g]>step*5){from[i][g]=t;worst[i][g]=0;}last[i][g]=t;if(deep>worst[i][g]){worst[i][g]=deep;kind_[i][g]=at;spot[i][g]=w;what[i][g]=tk;}}
             if(last[i][g]>=0&&(t-last[i][g]>step*5||t+step>=v_read(15))){bad++;int k;SCRATCH(k=(int)cv_fn_voyage_hand(V,i,0,7));char n[80];if(g>1)snprintf(n,80,"%s of hand %d",PART[kind_[i][g]%100],g-2);else strcpy(n,g?"a fender":"the ship");
-                printf("%d to %d: hand %d (%d), %s %.0f mm into %s at %.0f,%.0f,%.0f\n",from[i][g],last[i][g],i,k,PART[g>1?kind_[i][g]/100:kind_[i][g]],worst[i][g],n,spot[i][g].x,spot[i][g].y,spot[i][g].z);last[i][g]=-1;}}
+                printf("%d to %d: hand %d (%d), %s %.0f mm into %s at %.0f,%.0f,%.0f\n",from[i][g],last[i][g],i,k,PART[g>1?kind_[i][g]/100:kind_[i][g]],worst[i][g],n,spot[i][g].x,spot[i][g].y,spot[i][g].z);if(!g&&all){tri*q=T+what[i][g];printf("    %.0f,%.0f,%.0f  %.0f,%.0f,%.0f  %.0f,%.0f,%.0f\n",q->a.x,q->a.y,q->a.z,q->b.x,q->b.y,q->b.z,q->c.x,q->c.y,q->c.z);}last[i][g]=-1;}}
     }
     printf("%d triangles; %s\n",nt,bad?"FAIL":"PASS: nobody goes through anything");return bad>0;
 }
