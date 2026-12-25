@@ -113,7 +113,7 @@ def main():
             os.mkdir(d)
             open(os.path.join(d, "capstan_actors.h"), "w").write(runtime.replace(old, new))
             exe = os.path.join(d, "client")
-            r = tcp_client.run([cc] + cflags + ["-I", d, "-I", os.path.join(ROOT, "runtime"), source, "-o", exe])
+            r = tcp_client.run([cc, "-I", d] + cflags + ["-I", os.path.join(ROOT, "runtime"), source, "-o", exe])
             if r.returncode != 0:
                 sys.exit(f"the fault '{what}' does not compile:\n{r.stderr}")
             try:
