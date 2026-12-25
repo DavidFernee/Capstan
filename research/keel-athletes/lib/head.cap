@@ -29,14 +29,15 @@ export struct Sculptor { Clay c;At_ f;int u;bool woman;Countenance l;Physique b;
     // How far within the hair a place is, thousandths.
     int hairline(int x,int y,int z){return m_clamp(within_hair(self.face.who.mane,self.l.seed,spot(-tenths(z+FORE),tenths(y),tenths(x)),z+FORE,y,m_abs(x))*10+500,0,1000);}
 }
-export Sculptor sculptor_of(Clay c,Physique b,Rig r,Countenance l){int u=b.head*PER_MM/224;if(b.woman){u=b.head*PER_MM/214;}
+// A millimetre of the usual head the face is sculpted on, for this one, 1/32 mm.
+export int head_unit(Physique b){if(b.woman){return b.head*PER_MM/214;}return b.head*PER_MM/224;}
+export Sculptor sculptor_of(Clay c,Physique b,Rig r,Countenance l){int u=head_unit(b);
     Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};return new Sculptor{c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
-// The head on its neck. Of the face library's own neck only the top is kept: this body has one, and it moves.
+// The head on its neck. This body has a neck of its own, and it moves.
 export Sculptor headed(Clay c,Physique b,Rig r,Countenance l,Mane m){
-    Sculptor s=sculptor_of(c,b,r,l);s.face.who.mane=m;s.skin=complexion_of(s.face);int u=s.u;c.stout=1000;c.start(HEAD,NECK,r.head.put(0,-85*u,-40*u),22*u,190*u);c.tag=200;
+    Sculptor s=sculptor_of(c,b,r,l);s.face.who.mane=m;s.skin=complexion_of(s.face);int u=s.u;c.stout=1000;c.start(HEAD,NECK,r.head.put(0,-50*u,-85*u),24*u,150*u);c.tag=200;      // skull and nape are one slope; along the jaw the two melt less and less, and at the chin hardly at all
     Putty all_=sculpted(s.face);Putty kept_=putty(PUTTY_SKIN);List<int> a=all_.l;
-    for(int o=0;o<a.len();o+=REC){bool tube=a[o+1]==LIMB_&&a[o]==0&&a[o+8]< -tenths(1000);if(!tube&&a[o+5]< -tenths(1130)){continue;}if(tube&&a[o+4]>tenths(200)){continue;}       // nor its trapezius, which would stand out behind when the head tips
-        if(tube&&a[o+10]<tenths(300)){continue;}                          // nor the cords from behind the ears: the body's own run from there to the breastbone
-        for(int i=0;i<REC;i+=1){kept_.l.push(a[o+i]);}
-        if(tube){int e=kept_.l.len()-REC;List<int> k=kept_.l;for(int i=7;i<10;i+=1){k[e+i]=k[e+i]*2/10;}k[e+11]=k[e+11]*2/10-tenths(40);if(k[e+10]>tenths(300)){k[e+10]=k[e+10]*84/100;k[e+11]=-k[e+10]*45/100;}k[e+12]=k[e+7]*k[e+7]+k[e+8]*k[e+8]+k[e+9]*k[e+9];}}     // only the top of the neck, which fills in behind the jaw
+    // Nothing of the face library's neck, whose cords and column begin here and go down, nor the pad beneath its chin, which would go with the jaw and not with the throat.
+    for(int o=0;o<a.len();o+=REC){bool column=a[o+1]==LIMB_&&a[o]==0&&a[o+8]< -tenths(1000);bool pad=a[o+1]!=LIMB_&&a[o]==0&&a[o+5]< -tenths(960)&&m_abs(a[o+6])<tenths(20)&&a[o+4]> -tenths(600);if(column||pad||a[o+5]< -tenths(1130)){continue;}
+        for(int i=0;i<REC;i+=1){kept_.l.push(a[o+i]);}}
     c.hold(kept_,r.head,u,HEAD);return s;}

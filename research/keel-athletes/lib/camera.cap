@@ -127,13 +127,14 @@ export int inv_(int d){if(d>=0&&d<16){d=16;}if(d<0&&d> -16){d=-16;}return 687194
 export int lobe_(int c,int times){if(c<=0){return 0;}c=m_min(c,16384);for(int i=0;i<times;i+=1){c=(c*c)>>14;}return c;}
 export List<int> film_tones(){List<int> film=new List<int>();for(int i=0;i<4096;i+=1){int x=qn(i*i,1048576);x=q_mul(x,qn(88,100));int y=q_div(q_mul(x,q_mul(x,qn(251,100))+qn(3,100)),q_mul(x,q_mul(x,qn(243,100))+qn(59,100))+qn(14,100));y=q_clamp(y,0,Q_ONE);if(y<qn(31308,10000000)){y=q_mul(y,qn(1292,100));}else{y=q_mul(qn(1055,1000),q_pow(y,qn(4167,10000)))-qn(55,1000);}film.push(q_to(y,4080));}return film;}
 export int tone_of_(List<int> film,int v,int noise){return m_clamp((film[m_clamp(whole_root_(m_max(v,0)*1024),0,4095)]+noise*22/512+8)>>4,0,255);}
-// Light that enters skin comes out a little way off: red about 1.6 mm on average, green 0.6, blue 0.35 (after Jensen and others 2001).
+// Light that enters skin comes out a little way off: red about 1.6 mm on average, green 0.6, blue 0.35 (after Jensen and others 2001). A little way
+// through the skin, that is, so how much further off one place is than another counts as well: a lit jaw does not lighten the throat behind it.
 export List<int> soaked(List<int> light,List<int> aside,int wide,int mm){
     int n=light.len()/3;int tall=n/wide;List<int> o=light;List<int> reach=new List<int>();reach.push(1700);reach.push(700);reach.push(400);
     for(int pass=0;pass<2;pass+=1){List<int> p=new List<int>();int sx=1;int sy=wide;if(pass==1){sx=0;}
         for(int i=0;i<n;i+=1){if(aside[i*ASIDE+10]<300){for(int c=0;c<3;c+=1){p.push(o[i*3+c]);}continue;}int x=i%wide;int y=i/wide;int d0=aside[i*ASIDE+6];
             for(int c=0;c<3;c+=1){int r=reach[c]*1024/m_max(mm,1);int k=m_clamp(r*5/2048+1,1,24);int s=o[i*3+c]*1024;int w=1024;
-                for(int j=1;j<=k;j+=1){int t=j*1024*1000/m_max(r,1);int e=1024*1000/(1000+t*t/1000*(1000+t/2)/1000);if(e<12){break;}for(int q=-1;q<=1;q+=2){int a=x;int b=y;if(sx==1){a+=q*j;}else{b+=q*j;}if(a<0||b<0||a>=wide||b>=tall){continue;}int at_=b*sy+a;if(aside[at_*ASIDE+10]<300||m_abs(aside[at_*ASIDE+6]-d0)>500){continue;}s+=o[at_*3+c]*e;w+=e;}}
+                for(int j=1;j<=k;j+=1){int t=j*1024*1000/m_max(r,1);int e0=1024*1000/(1000+t*t/1000*(1000+t/2)/1000);if(e0<12){break;}for(int q=-1;q<=1;q+=2){int a=x;int b=y;if(sx==1){a+=q*j;}else{b+=q*j;}if(a<0||b<0||a>=wide||b>=tall){continue;}int at_=b*sy+a;if(aside[at_*ASIDE+10]<300){continue;}int deep=m_abs(aside[at_*ASIDE+6]-d0);if(deep>500){continue;}int e=e0;if(deep>8){int z=deep*31250/reach[c];int far=whole_root_(t*t+z*z);e=1024*1000/(1000+far*far/1000*(1000+far/2)/1000);}s+=o[at_*3+c]*e;w+=e;}}
                 p.push(s/w);}}
         o=p;}
     return o;}

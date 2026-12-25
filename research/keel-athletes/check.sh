@@ -10,6 +10,7 @@ bad=0
 make_ checks $PHOTO "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $PHOTO "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ minding $PHOTO "$N/programs/minding.cap"
+make_ chins $PHOTO "$N/programs/chins.cap"
 make_ turns $PHOTO "$N/programs/turns.cap"
 make_ glance $PHOTO "$N/programs/glance.cap"
 make_ play $PHOTO "$N/programs/play.cap"
