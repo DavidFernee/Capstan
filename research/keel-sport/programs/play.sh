@@ -13,7 +13,9 @@ rows=$(sed 's/#.*//' "$play" | awk 'NF==12'); set -- $(sed 's/#.*//' "$play" | a
 set -- $(sed 's/#.*//' "$play" | awk '$1=="times"{$1="";print}'); from=${FROM:-$1} every=${EVERY:-$2} many=${MANY:-$3}
 "$here/programs/crowd.sh"; figures=$here/build/figures; cd "$figures"; stamp=$(cksum < "$mover" | cut -d' ' -f1); part=$(mktemp -d); trap 'rm -rf "$part"' EXIT INT TERM
 # Everybody is made once, as many at a time as there are processors; each is kept, by what she does and how finely.
-echo "$rows" | while read -r side who move coarse few before after rest; do f=${stamp}_${side}_${who}_${move}_${every}_${coarse}_${few}_${before}_${after}.kfm; [ -s "$f" ] || echo "$f $side $who $move $every $coarse $few $before $after"; done |
+# Two in contact are told of each other, so that neither goes into the other.
+echo "$rows" | while read -r side who move coarse few before after rest; do f=${stamp}_${side}_${who}_${move}_${every}_${coarse}_${few}_${before}_${after}.kfm; other=
+    if [ "$move" -ge 200 ]; then other=$(echo "$rows" | awk -v m="$move" '$3==m+100||($3==m-100&&m>=300){print $1,$2;exit}'); fi; [ -s "$f" ] || echo "$f $side $who $move $every $coarse $few $before $after${other:+ $other}"; done |
 ( cd "$takes"; export mover figures; xargs -r -P "$cpus" -L 1 sh -c 'f=$figures/$1; shift; "$mover" "$@" > "$f.part" && mv "$f.part" "$f"' make )
 them=$(echo "$rows" | while read -r side who move coarse few before after x z turn met has; do echo "${stamp}_${side}_${who}_${move}_${every}_${coarse}_${few}_${before}_${after}.kfm $x $z $turn $met $has"; done)
 pids=; i=0
