@@ -1,0 +1,2 @@
+cd /home/claude/w-hand; mkdir -p build research/zz; [ -e build/capstanc ] || ln -s /home/claude/w-ath/build/capstanc build/capstanc; F=/home/claude/saddle/research/keel-maps/field; cp $F/bake_fine.cap $F/bake_hands.cap research/zz/; N=research/keel-hands; . $N/sources.sh
+./build/capstanc build -o build/hb.c $SEEN research/keel-athletes/lib/felt.cap research/zz/bake_fine.cap research/zz/bake_hands.cap 2>&1 | grep -A3 error | head -30
