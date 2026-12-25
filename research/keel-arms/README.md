@@ -6,7 +6,7 @@ The rifles, bayonets, revolver, machine guns and field guns of both sides at Bee
 
 ![Loading, firing, smoke and bursts](images/moments.jpg)
 
-Films: [13-pounder](films/13-pounder.mp4), [shells bursting](films/bursts.mp4), [Lee-Enfield](films/lee-enfield.mp4), [Webley](films/webley.mp4), [Vickers](films/vickers.mp4).
+Films: [13-pounder](films/13-pounder.mp4), [shells bursting](films/bursts.mp4), [Lee-Enfield](films/lee-enfield.mp4), [Webley](films/webley.mp4), [Hotchkiss](films/hotchkiss.mp4), [Vickers](films/vickers.mp4).
 
 ![A light horseman's arms](images/light-horse.jpg)
 ![The Ottoman infantryman's](images/ottoman.jpg)
