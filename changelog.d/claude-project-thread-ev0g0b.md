@@ -13,3 +13,5 @@
   and every way of getting in now suits the newer bodies' sizes as well as the old.
   The newer people are now drawn in uniform part of the way into the Black Hawk, the Hawkei and the PC-21,
   read from tables that the clothing library writes.
+- **Fixed in a research prototype: rough things in the furniture pictures no longer shine white at a slant.** Far sand and plaster
+  facing a low sun keep their colour. Polished things look as they did.
