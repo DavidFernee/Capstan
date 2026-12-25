@@ -1,0 +1,215 @@
+// Keel medical library: motion/jump. A body in the air.
+//
+// Once the feet leave the floor nothing a dancer does can change where the body's balance point goes. It rises and falls
+// on the one curve gravity allows, settled at the moment of leaving. So a jump is made here the other way about from
+// everything else in this library: first where the balance point must be, then the pose, and last of all where that puts
+// the pelvis. The height off the floor is not drawn, and floor_lift() has no say while the body is in the air.
+//
+// A jump is given as positions to pass through and how high the balance point is to rise. Everything else follows: the
+// speed at leaving, how long the flight lasts, how long the push and the landing take, and how hard the floor must be
+// pushed. In the push and the landing the balance point speeds up and slows evenly, and the legs are bent by whatever
+// puts it at that height, so speed runs through the moment of leaving without a jolt.
+//
+// On the floor the foot that pushes, and the foot that lands, stay where they are. In the air the balance point goes
+// forward at one speed, since nothing pushes it. The run that would give a travelling jump that speed is not drawn, so
+// the body picks it up at the moment of leaving and loses it on landing.
+//
+// What this leaves out: a real push is not even, no strength is asked for, and whether a given body could do it is not
+// judged. Nor does the body turn in the air.
+export const int GRAVITY=9810;                                                // mm a second, each second
+export struct Leap {
+    string name;Hold low;Hold off;Hold peak;Hold down;Hold end_;              // bent to jump, leaving, at the top, landing, and bent again
+    int rise;                                                                 // how far the balance point goes up, tenths of a mm
+    int across;                                                               // how fast the body goes forward, mm a second
+    bool measured;                                                            // whether the rise was measured for this very jump
+}
+export struct Moment_ { Pose pose;Spot by; }                                   // a pose, and where the whole body is carried
+// A jump worked out for one body. Heights are of the balance point above the floor, in tenths of a mm; times in ms.
+export struct Flight {
+    Leap leap;Atlas a;bool woman;GrownUp age;int from_;int off;int top;int down;int to_;
+    Sole pushes;Sole lands;                                                   // the place on the floor it leaves from, and the one it comes down on
+    List<int> lead;                                                           // how far that is before the balance point: bent, leaving, landing, bent again
+    int push;int air;int land;
+    int lasts(){return self.push+self.air+self.land;}
+    // How far the balance point is above the floor at a moment.
+    int height(int t){
+        if(t<self.push){int u=t*1000/fx_max(self.push,1);return self.from_+(self.off-self.from_)*u/1000*u/1000;}
+        int f=t-self.push;
+        if(f<=self.air){int v=leaving_speed(self.leap.rise);return self.off+v*f/100-GRAVITY*f/1000*f/200;}
+        int left=fx_max(self.lasts()-t,0);int u=left*1000/fx_max(self.land,1);
+        return self.to_+(self.down-self.to_)*u/1000*u/1000;
+    }
+    bool in_the_air(int t){return t>self.push&&t<self.push+self.air;}
+    // The body at a moment, and where it is.
+    Moment_ at_(int t){
+        int want=self.height(t);
+        if(t<self.push||t>self.push+self.air){
+            // On the floor. The bend that puts the balance point at the height it must be at is found by halving.
+            Hold h=self.leap.low;Hold k=self.leap.off;if(t>self.push){h=self.leap.end_;k=self.leap.down;}
+            Spot at_=spot(0,0,0);Sole foot=self.pushes;if(t>self.push){at_=self.carried(self.air,self.pose_in(self.air));foot=self.lands;}
+            int far=self.lead_at(t);int lo=0;int hi=1024;if(want<=balance_height(self.a,pose_of(h),self.woman,self.age)){hi=0;}
+            for(int i=0;i<10;i+=1){int mid=(lo+hi)/2;if(balance_height(self.a,self.kept_down(h,k,mid,foot,far),self.woman,self.age)<want){lo=mid;}else{hi=mid;}}
+            Pose p=self.kept_down(h,k,(lo+hi+1)/2,foot,far);
+            Spot was=self.under(pose_of(k),foot);Spot now=self.under(p,foot);
+            return new Moment_{pose:p,by:spot(at_.x+was.x-now.x,floor_lift(self.a,p,self.woman,self.age),at_.z+was.z-now.z)};
+        }
+        Pose p=self.pose_in(t-self.push);Spot by=self.carried(t-self.push,p);
+        return new Moment_{pose:p,by:spot(by.x,want+floor_of_body(self.a)-balance_of(self.a,p,self.woman,self.age).y,by.z)};
+    }
+    // The pose so many ms into the flight, and where along the floor the body is carried so that its balance point goes straight.
+    Pose pose_in(int ms){
+        int f=ms*2048/fx_max(self.air,1);
+        if(f<1024){return between_(self.leap.off,self.leap.peak,soft(f));}
+        return between_(self.leap.peak,self.leap.down,soft(f-1024));
+    }
+    Spot carried(int ms,Pose p){
+        Spot from_=balance_of(self.a,pose_of(self.leap.off),self.woman,self.age);Spot now=balance_of(self.a,p,self.woman,self.age);
+        return spot(from_.x-self.leap.across*ms/100-now.x,0,from_.z-now.z);
+    }
+    // Part way from one position to another with the feet kept where they were on the floor. Bending every joint in step
+    // would slide them: a foot turned out and flat has its toes well out to the side, and one pointed under the leg has not.
+    Pose kept_down(Hold h,Hold k,int by,Sole foot,int lead){return pose_of(planted_(self.a,part_way(h,k,by),k,foot,lead,self.woman,self.age));}
+    // How far the foot on the floor is before the balance point. The body goes over its foot at a speed that begins and
+    // ends as it should: at the moment of leaving and of landing, it is the speed the body has in the air.
+    int lead_at(int t){
+        if(t<self.push){
+            int gap=self.lead[1]-self.lead[0];int v=-self.leap.across*self.push/100;int v0=0;if(self.leap.across!=0){v0=2*gap-v;}
+            return self.lead[0]+hermite_(gap,v0,v,t*1024/fx_max(self.push,1));
+        }
+        int u=fx_min((t-self.push-self.air)*1024/fx_max(self.land,1),1024);
+        return self.lead[2]+hermite_(self.lead[3]-self.lead[2],-self.leap.across*self.land/100,0,u);
+    }
+    Spot under(Pose p,Sole foot){return moved_with(self.a,p,self.woman,self.age,foot.rest,foot.bone);}
+    // The force the floor gives over the push, and over the landing, against the body's own weight: 1000 is standing.
+    // Evenly given, it is one and as much again as the rise is to the depth of the bend.
+    int push_force(){return 1000+self.leap.rise*1000/fx_max(self.off-self.from_,1);}
+    int land_force(){return 1000+(self.top-self.down)*1000/fx_max(self.down-self.to_,1);}
+}
+Pose pose_of(Hold h){return posed(h.left,h.right,h.back);}
+Hold part_way(Hold a,Hold b,int by){return in_jump(a.name,limb_tween(a.left,b.left,by),limb_tween(a.right,b.right,by));}
+Pose between_(Hold a,Hold b,int by){return pose_of(part_way(a,b,by));}
+// The same place on the sole of the other foot.
+Sole other_(Sole f){
+    string b=$"right {f.bone.slice(5,f.bone.len())}";if(f.rest.z<0){b=$"left {f.bone.slice(6,f.bone.len())}";}
+    return new Sole{bone:b,rest:spot(f.rest.x,f.rest.y,-f.rest.z)};
+}
+// Whether the other foot is down as well.
+bool on_both(Atlas a,Pose p,Sole foot,bool woman,GrownUp age){
+    Sole o=other_(foot);return fx_abs(moved_with(a,p,woman,age,foot.rest,foot.bone).y-moved_with(a,p,woman,age,o.rest,o.bone).y)<100;
+}
+// Along a smooth curve from nought to far, in 1024ths of the way, that sets off at speed v0 and arrives at speed v1.
+int hermite_(int far,int v0,int v1,int u){
+    int uu=u*u/1024;int c=uu*u/1024;return (far*(3*uu-2*c)+v0*(c-2*uu+u)+v1*(c-uu))/1024;
+}
+int before_(Atlas a,Hold h,Sole f,bool woman,GrownUp age){
+    Pose p=pose_of(h);return balance_of(a,p,woman,age).x-moved_with(a,p,woman,age,f.rest,f.bone).x;}
+// A position with the legs that stand moved at the hip until the foot is so far before the balance point, and each foot is
+// as far out to the side, and as far before the other, as it is in another position. A millimetre at the end of a leg is
+// about 0.6 tenths of a degree at the hip.
+Hold planted_(Atlas a,Hold h,Hold like,Sole foot,int lead,bool woman,GrownUp age){
+    Hold got=h;Pose to=pose_of(like);bool both=on_both(a,to,foot,woman,age);Sole o=other_(foot);
+    Spot first=moved_with(a,to,woman,age,foot.rest,foot.bone);int split=moved_with(a,to,woman,age,o.rest,o.bone).x-first.x;
+    for(int i=0;i<6;i+=1){
+        Spot is=moved_with(a,pose_of(got),woman,age,foot.rest,foot.bone);int on=0;
+        for(int leg=0;leg<2;leg+=1){
+            if(leg==1&&!both){continue;}
+            Sole f=foot;Spot at_=is;Spot want=spot(balance_of(a,pose_of(got),woman,age).x-lead,0,first.z);
+            if(leg==1){f=o;at_=moved_with(a,pose_of(got),woman,age,f.rest,f.bone);want=spot(want.x+split,0,moved_with(a,to,woman,age,f.rest,f.bone).z);}
+            int side=1;if(f.rest.z<0){side=-1;}
+            int fore=at_.x-want.x;int out_by=(want.z-at_.z)*side;on=fx_max(on,fx_max(fx_abs(fore),fx_abs(out_by)));
+            Limbs l=got.left;if(side<0){l=got.right;}
+            l=on_toes(out_(limbs(l.hip+fore*64/1000,l.knee,l.ankle,l.arm,l.elbow),l.open_+out_by*64/1000,l.turn_,l.wing),l.toes);
+            if(side<0){got=in_jump(got.name,got.left,l);}else{got=in_jump(got.name,l,got.right);}
+        }
+        if(on<=8){break;}
+    }
+    return got;
+}
+export int floor_of_body(Atlas a){List<int> f=feet_of(a);int low=1<<29;for(int i=0;i<f.len();i+=1){low=fx_min(low,span_(a.parts[f[i]].shape)[1]);}if(f.len()==0){return 0;}return low*10;}
+// How high the balance point stands above the floor when a pose is stood on it.
+export int balance_height(Atlas a,Pose p,bool woman,GrownUp age){return balance_of(a,p,woman,age).y+floor_lift(a,p,woman,age)-floor_of_body(a);}
+// mm a second, from tenths of a mm: the speed that just carries a body that high.
+export int leaving_speed(int rise){return fx_sqrt(2*GRAVITY*rise/10);}
+// ms to fall a height in tenths of a mm, from rest.
+int falling(int far){return fx_sqrt(fx_max(far,0)*200000/GRAVITY);}
+// The rise that goes with a time in the air, when the body leaves and lands at one height.
+export int rise_in(int ms){return GRAVITY*ms/1000*ms/800;}
+// The lowest place on either sole in a pose: what a body standing in it stands on.
+Sole stands_on(Atlas a,Pose p,bool woman,GrownUp age){
+    List<Sole> l=soles(a);int n=l.len();
+    for(int i=0;i<n;i+=1){
+        string bone="right heel bone";if(i==1){bone="right metatarsal of the great toe";}if(i==2){bone="right great toe, last bone";}
+        l.push(new Sole{bone:bone,rest:spot(l[i].rest.x,l[i].rest.y,-l[i].rest.z)});
+    }
+    int best=0;int low=1<<29;
+    for(int i=0;i<l.len();i+=1){int y=moved_with(a,p,woman,age,l[i].rest,l[i].bone).y;if(y<low){low=y;best=i;}}
+    return l[best];
+}
+// Bent on both feet, the balance point is over the balls of them, about 5 cm behind the tips of the toes; leaving, it is
+// over the tips.
+const int OVER_THE_BALLS=500;
+// Leaving from two feet, they are where the bend put them. Leaving from one, it is where the leg is when it leaves, under
+// the body, and the bend is brought to that.
+export Flight flown(Atlas a,Leap wanted,bool woman,GrownUp age){
+    Hold low=wanted.low;Hold off=wanted.off;Hold down=wanted.down;Hold end_=wanted.end_;List<int> lead=new List<int>();
+    Sole p=stands_on(a,pose_of(off),woman,age);Sole q=stands_on(a,pose_of(down),woman,age);
+    if(on_both(a,pose_of(off),p,woman,age)){
+        lead.push(OVER_THE_BALLS);lead.push(0);low=planted_(a,low,low,p,lead[0],woman,age);off=planted_(a,off,low,p,lead[1],woman,age);
+    }else{lead.push(before_(a,low,p,woman,age));lead.push(before_(a,off,p,woman,age));low=planted_(a,low,off,p,lead[0],woman,age);}
+    int fall=wanted.rise;
+    if(on_both(a,pose_of(down),q,woman,age)){
+        lead.push(0);lead.push(OVER_THE_BALLS);end_=planted_(a,end_,end_,q,lead[3],woman,age);down=planted_(a,down,end_,q,lead[2],woman,age);
+    }else{
+        // Coming down on one foot it stops evenly, so it goes on over the foot half as far as it would have gone at full speed.
+        fall+=balance_height(a,pose_of(off),woman,age)-balance_height(a,pose_of(down),woman,age);
+        int bend=balance_height(a,pose_of(down),woman,age)-balance_height(a,pose_of(end_),woman,age);
+        lead.push(before_(a,down,q,woman,age));lead.push(lead[2]-wanted.across*(bend*200/fx_max(leaving_speed(fall),1))/200);
+        end_=planted_(a,end_,down,q,lead[3],woman,age);
+    }
+    Leap l=new Leap{name:wanted.name,low:low,off:off,peak:wanted.peak,down:down,end_:end_,rise:wanted.rise,across:wanted.across,measured:wanted.measured};
+    int from_=balance_height(a,pose_of(low),woman,age);int up=balance_height(a,pose_of(off),woman,age);
+    int touch=balance_height(a,pose_of(down),woman,age);int to_=balance_height(a,pose_of(end_),woman,age);
+    int top=up+l.rise;int v=leaving_speed(l.rise);
+    int air=v*1000/GRAVITY+falling(top-touch);int w=leaving_speed(top-touch);
+    return new Flight{leap:l,a:a,woman:woman,age:age,from_:from_,off:up,top:top,down:touch,to_:to_,lead:lead,
+        pushes:p,lands:q,
+        push:(up-from_)*200/fx_max(v,1),air:air,land:(touch-to_)*200/fx_max(w,1)};
+}
+
+// ---- the jumps ----
+// How high. A. Vieiro Perez and S. Romero-Arenas (2023) measured 22 women dance students jumping from first position
+// with nothing added: 18.8 cm. M. Perry and others (2019) timed 15 classically trained women in a saut de chat from one
+// step: 0.35 seconds in the air, which is a rise of 15 cm if they left and landed at one height. No figure was found for
+// a changement or an echappe, so both borrow the saute's and are marked as not measured.
+export const int SAUTE_RISE=1880;export const int CHAT_AIR=350;
+// How fast a saut de chat goes forward was measured in none of these. Two metres a second is set by eye.
+export const int CHAT_ACROSS=2000;
+Back dancer_(){return schooled(tall_(),true);}
+Hold in_jump(string n,Limbs l,Limbs r){return hold_(n,"ballet",l,r,dancer_(),false,900,0);}
+// A leg bent so that its foot stays under its hip and its knee goes out over its toes. The thigh goes half as far as the
+// knee bends, and the way the leg is turned out, which for a leg turned out by 50 degrees is 643 thousandths of it to the
+// front and 766 to the side. The ankle here comes up by only 13 degrees or so, which is what the range table holds, so
+// the heels leave the floor in a bend where a dancer's would stay down, and the toes stay flat under them.
+Limbs under_(int knee,int open_,int fore){
+    int thigh=knee/2;return on_toes(out_(limbs(thigh*643/1000+fore,knee,250,0,0),thigh*766/1000+open_,500,0),fx_max(thigh-130,0));
+}
+// Both legs the same: how far apart, how far one is before the other, and the bend of a demi-plie or the pointed foot.
+Hold bent_(int open_,int fore){return in_jump("bent",with_arm_(under_(600,open_,fore)),with_arm_(under_(600,open_,-fore)));}
+Limbs with_arm_(Limbs l){return on_toes(with_arm(l,0),l.toes);}
+Hold pointed_(int open_,int fore,int arms){return in_jump("pointed",with_arm(out_(limbs(fore,0,-850,0,0),open_,900,0),arms),with_arm(out_(limbs(-fore,0,-850,0,0),open_,900,0),arms));}
+export List<Leap> leaps(){
+    List<Leap> l=new List<Leap>();
+    l.push(new Leap{name:"saute in first",low:bent_(0,0),off:pointed_(0,0,0),peak:pointed_(0,0,1),down:pointed_(0,0,0),end_:bent_(0,0),rise:SAUTE_RISE,across:0,measured:true});
+    // The feet change places in the air: whichever was in front lands behind.
+    l.push(new Leap{name:"changement de pieds",low:bent_(-40,60),off:pointed_(-40,60,0),peak:pointed_(30,0,0),down:pointed_(-40,-60,0),end_:bent_(-40,-60),rise:SAUTE_RISE,across:0,measured:false});
+    l.push(new Leap{name:"echappe saute",low:bent_(-40,60),off:pointed_(-40,60,0),peak:pointed_(150,0,2),down:pointed_(250,0,2),end_:bent_(250,0),rise:SAUTE_RISE,across:0,measured:false});
+    // From one foot to the other, the front leg unfolding as it rises. It leaves on the right and lands on the left.
+    Hold low=in_jump("bent",with_arm(out_(limbs(200,1000,-300,0,0),0,500,0),0),with_arm_(under_(700,0,0)));
+    Hold off=in_jump("leaving",with_arm(out_(limbs(800,900,-850,0,0),0,500,0),1),with_arm(out_(limbs(-150,0,-850,0,0),0,500,0),1));
+    Hold top=in_jump("split",with_arm(out_(limbs(900,0,-850,0,0),0,500,0),4),with_arm(out_(limbs(-235,0,-850,0,0),0,500,0),2));
+    Hold down=in_jump("landing",with_arm(out_(limbs(150,0,-850,0,0),0,500,0),4),with_arm(out_(limbs(-235,300,-850,0,0),0,500,0),2));
+    Hold end_=in_jump("bent",on_toes(with_arm(under_(650,0,0),4),195),with_arm(out_(limbs(-235,400,-850,0,0),0,500,0),2));
+    l.push(new Leap{name:"saut de chat",low:low,off:off,peak:top,down:down,end_:end_,rise:rise_in(CHAT_AIR),across:CHAT_ACROSS,measured:true});
+    return l;
+}
+export Leap? leap_named(string n){List<Leap> l=leaps();for(int i=0;i<l.len();i+=1){if(l[i].name==n){return l[i];}}return none;}

@@ -97,22 +97,64 @@ export opaque struct Patient {
     // the adductors, the gracilis, the pectineus, the obturators and the rest of the standing side were being drawn
     // up to 145 mm from where their own attachments put them, against 37 mm at rest.
     //
-    // The 36 muscles of the face, jaw and eye have no declared attachments and are still carried rigidly, which is
-    // right: they ride the skull, and the skull is one bone.
+    // The 34 muscles of the face and jaw have declared attachments too, in skeleton/jaw, and stood() draws them out
+    // between those as the mouth opens. Only the two muscles of the eye are still carried whole, with the skull, since
+    // no eye turns here.
     Shot? show_posed(string what,Pose p,int turn,int lean){
+        List<Solid> keep=self.posed_parts(what,p);if(keep.len()==0){return none;}
+        keep=self.stood_on_floor(self.parts,p,reads_female(self.plan),self.looks.age,keep);
+        return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
+    }
+    // What is asked for, posed, and not yet put anywhere. "working" is the bones and the muscles that work them.
+    List<Solid> posed_parts(string what,Pose p){
         bool woman=reads_female(self.plan);
         List<Solid> all_=stood(self.parts,p,woman,self.looks.age);
         List<Pulled> now=pulled_muscles(self.parts,p,woman,self.looks.age);
         List<Solid> keep=new List<Solid>();
         for(int i=0;i<self.parts.many();i+=1){
             Entry e=self.parts.parts[i];
-            if(what!="everything"&&e.name!=what&&named(e.system)!=what){continue;}
+            bool working=what=="working"&&(e.system==System.Skeletal||e.system==System.Muscular);
+            if(!working&&what!="everything"&&e.name!=what&&named(e.system)!=what){continue;}
             int found=-1;
             for(int k=0;k<now.len();k+=1){if(now[k].name==e.name){found=k;}}
-            if(found>=0){keep.push(now[found].shape);}else{keep.push(all_[i]);}
+            if(found>=0){keep.push(now[found].shape);}else if(!working||e.system==System.Skeletal){keep.push(all_[i]);}
+        }
+        return keep;
+    }
+    // One body at several moments, all in one picture, each where it is at that moment. apart sets them further apart
+    // than they are, in tenths of a millimetre, for a body that would otherwise be drawn through itself.
+    Shot? show_moments(string what,List<Moment_> l,Spot apart,int turn,int lean){
+        List<Solid> keep=new List<Solid>();
+        for(int i=0;i<l.len();i+=1){
+            List<Solid> one=self.posed_parts(what,l[i].pose);Spot by=l[i].by;
+            for(int k=0;k<one.len();k+=1){keep.push(moved_(one[k],spot(by.x+apart.x*i,by.y+apart.y*i,by.z+apart.z*i)));}
         }
         if(keep.len()==0){return none;}
-        keep=self.stood_on_floor(self.parts,p,woman,self.looks.age,keep);
+        return new Shot{stage:staged(self,keep),camera:facing_wide(bounds_(keep),turn,lean)};
+    }
+    // A walk that gets somewhere: one body at so many moments, each six tenths of a cycle after the last.
+    Shot? show_travelling(string what,int many,int turn,int lean){
+        bool woman=reads_female(self.plan);Path_ w=walked(self.parts,woman,self.looks.age);List<Moment_> l=new List<Moment_>();
+        for(int i=0;i<many;i+=1){l.push(new Moment_{pose:walking_at(i*TOE_OFF),by:w.at_(i*TOE_OFF)});}
+        return self.show_moments(what,l,spot(0,0,0),turn,lean);
+    }
+    // A jump at five moments: bent, leaving, at the top, landing, and bent again.
+    Shot? show_jumping(string what,Leap j,int turn,int lean){
+        Flight f=flown(self.parts,j,reads_female(self.plan),self.looks.age);List<Moment_> l=new List<Moment_>();
+        List<int> t=new List<int>();t.push(0);t.push(f.push);t.push(f.push+f.air/2);t.push(f.push+f.air);t.push(f.lasts());
+        for(int i=0;i<t.len();i+=1){l.push(f.at_(t[i]));}
+        Spot apart=spot(0,0,-9500);if(j.across>0){apart=spot(-6500,0,0);}
+        return self.show_moments(what,l,apart,turn,lean);
+    }
+    // The skull and the muscles of the face and jaw, with the mouth open so many tenths of a degree.
+    Shot? show_mouth(int jaw,int turn,int lean){
+        List<Solid> all_=stood(self.parts,mouth_open(upright(),jaw),reads_female(self.plan),self.looks.age);List<Solid> keep=new List<Solid>();
+        for(int i=0;i<self.parts.many();i+=1){
+            Entry e=self.parts.parts[i];List<int> b=span_(e.shape);
+            if(e.name=="tongue"||(e.system!=System.Skeletal&&e.system!=System.Muscular)){continue;}
+            if(b[1]>self.parts.at_(0,1500,0).y/10){keep.push(all_[i]);}
+        }
+        if(keep.len()==0){return none;}
         return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
     }
     // A posed body put back on the floor it was lifted off. The library's own places are rooted at the pelvis and are
@@ -127,22 +169,7 @@ export opaque struct Patient {
     }
     // The bones and the muscles that work them, bent at the joints: the skeleton as stood() leaves it, and the six
     // muscles that cross a joint built again along their own attachments, in place of the ones carried along rigidly.
-    Shot? show_working(Pose p,int turn,int lean){
-        bool woman=reads_female(self.plan);
-        List<Solid> all_=stood(self.parts,p,woman,self.looks.age);
-        List<Pulled> now=pulled_muscles(self.parts,p,woman,self.looks.age);
-        List<Solid> keep=new List<Solid>();
-        for(int i=0;i<self.parts.many();i+=1){
-            Entry e=self.parts.parts[i];
-            if(e.system==System.Skeletal){keep.push(all_[i]);continue;}
-            int found=-1;
-            for(int k=0;k<now.len();k+=1){if(now[k].name==e.name){found=k;}}
-            if(found>=0){keep.push(now[found].shape);}
-        }
-        if(keep.len()==0){return none;}
-        keep=self.stood_on_floor(self.parts,p,woman,self.looks.age,keep);
-        return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
-    }
+    Shot? show_working(Pose p,int turn,int lean){return self.show_posed("working",p,turn,lean);}
     Shot? show(string what,int turn,int lean){
         if(what=="head"){return self.above(1570,turn,lean);}
         if(what=="head and neck"){return self.above(1480,turn,lean);}
@@ -186,9 +213,12 @@ Stage staged(Patient p,List<Solid> keep){
     Strands none_=strands();none_.settle();
     return new Stage{scan:scan_of(keep,new List<Knife>(),spot(b[0],b[1],b[2]),spot(b[3],b[4],b[5]),spacing_(b)),hair:none_,hr:0,hg:0,hb:0,media:media(p.blood(),p.looks.melanin),studio:q,tints:new List<Tint>(),eyes:new List<Iris>()};
 }
-Camera facing(List<int> b,int turn,int lean){
+Camera facing(List<int> b,int turn,int lean){return facing_by(b,turn,lean,5,4);}
+// The same for a row of bodies, in a picture meant to be five wide to two high.
+Camera facing_wide(List<int> b,int turn,int lean){return facing_by(b,turn,lean,2,5);}
+Camera facing_by(List<int> b,int turn,int lean,int up,int over){
     int cx=(b[0]+b[3])/2;int cy=(b[1]+b[4])/2;int cz=(b[2]+b[5])/2;
-    int across=fx_max((b[5]-b[2])/2,(b[3]-b[0])/2);int high=(b[4]-b[1])/2;int tall=fx_max(high,across*5/4)*115/100;
+    int across=fx_max((b[5]-b[2])/2,(b[3]-b[0])/2);int high=(b[4]-b[1])/2;int tall=fx_max(high,across*up/over)*115/100;
     int away=fx_max(tall*5,320);int c=fx_cos(turn);int s=fx_sin(turn);
     return new Camera{x:cx-((away*c)>>16),y:cy+((away*lean)>>16),z:cz+((away*s)>>16),tx:cx,ty:cy,tz:cz,tall:tall,wide:0};
 }

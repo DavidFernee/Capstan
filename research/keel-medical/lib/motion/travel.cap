@@ -1,0 +1,73 @@
+// Keel medical library: motion/travel. A walk that gets somewhere.
+//
+// motion/walk gives angles, and a body given angles walks on the spot. What carries a person forward is that the foot
+// on the ground does not slide: the leg swings back under the body, the foot stays where it is, and so the body goes
+// forward by just as much. Nothing else is needed, and nothing else is used here. No step length is set anywhere in
+// this file. It comes out of the bones and the angles, and can therefore be held against step lengths that were measured.
+//
+// Of each foot three places on the sole are followed: under the heel, under the ball and under the tip of the great
+// toe. At every moment the lowest of those on a foot that is in its stance is the one the body is standing on. The body is set down so that place is
+// on the floor, and is carried forward so that it does not move along it, so the foot rolls from heel to toe.
+export const int BEATS=100;                                                   // how finely a cycle is followed
+export struct Path_ {
+    List<int> along;List<int> up;                                             // tenths of a mm, for each beat of one cycle and the one after
+    List<int> on_;                                                            // which place bears: 0 to 2 the left foot, 3 to 5 the right
+    int stride;                                                               // how far a whole cycle carries the body
+    // How far the body has come and how high it is carried, at any thousandth of any number of cycles.
+    Spot at_(int phase){
+        int turns=phase/STEP_ONE;int in_=phase%STEP_ONE;if(in_<0){in_+=STEP_ONE;turns-=1;}
+        int k=in_*BEATS/STEP_ONE;int part_=in_*BEATS-k*STEP_ONE;
+        int x=self.along[k]+(self.along[k+1]-self.along[k])*part_/STEP_ONE;
+        int y=self.up[k]+(self.up[k+1]-self.up[k])*part_/STEP_ONE;
+        return spot(-(turns*self.stride+x),y,0);                              // forward is -x
+    }
+    int step_length(){return self.stride/2;}
+    int rise_and_fall(){int lo=self.up[0];int hi=lo;for(int i=0;i<self.up.len();i+=1){lo=fx_min(lo,self.up[i]);hi=fx_max(hi,self.up[i]);}return hi-lo;}
+}
+// A place under a foot: which bone holds it, and where it is when the body stands still.
+export struct Sole { string bone;Spot rest; }
+// The three places under the left foot, all at the height of the lowest of them, as a sole is and bones are not.
+export List<Sole> soles(Atlas a){
+    List<Sole> l=new List<Sole>();List<int> feet=feet_of(a);int floor_=1<<29;
+    for(int i=0;i<feet.len();i+=1){floor_=fx_min(floor_,span_(a.parts[feet[i]].shape)[1]);}
+    for(int i=0;i<3;i+=1){
+        string n="left heel bone";if(i==1){n="left metatarsal of the great toe";}if(i==2){n="left great toe, last bone";}
+        for(int k=0;k<a.many();k+=1){
+            if(a.parts[k].name!=n){continue;}
+            List<int> b=span_(a.parts[k].shape);int x=b[0];if(i==0){x=(b[0]+b[3])/2;}
+            if(i==1){x=b[0]+(b[4]-b[1])/3;}
+            l.push(new Sole{bone:n,rest:spot(x*10,floor_*10,(b[2]+b[5])*5)});
+        }
+    }
+    return l;
+}
+// The path of a walk for one body. The right foot does what the left did half a cycle before, so one leg is followed.
+export Path_ walked(Atlas a,bool woman,GrownUp age){
+    List<Sole> s=soles(a);List<int> xs=new List<int>();List<int> ys=new List<int>();int n=s.len();
+    for(int k=0;k<BEATS;k+=1){
+        Pose p=walking_at(k*STEP_ONE/BEATS);
+        for(int i=0;i<n;i+=1){Spot q=moved_with(a,p,woman,age,s[i].rest,s[i].bone);xs.push(q.x);ys.push(q.y);}
+    }
+    List<int> up=new List<int>();List<int> on_=new List<int>();List<int> along=new List<int>();int come=0;along.push(0);
+    for(int k=0;k<=BEATS;k+=1){
+        int best=0;int low=1<<29;
+        for(int i=0;i<2*n;i+=1){
+            int beat=k;if(i>=n){beat+=BEATS/2;}if(!on_the_ground(beat*STEP_ONE/BEATS)){continue;}   // a swinging foot bears nothing
+            int y=ys[mark_(k,i,n)];if(y<low){low=y;best=i;}
+        }
+        on_.push(best);up.push(s[0].rest.y-low);
+        if(k==0){continue;}
+        // Between two beats the place that bears may change. Each half of the way is taken from the one bearing then.
+        int was=on_[k-1];
+        come+=(xs[mark_(k,was,n)]-xs[mark_(k-1,was,n)]+xs[mark_(k,best,n)]-xs[mark_(k-1,best,n)])/2;along.push(come);
+    }
+    return new Path_{along:along,up:up,on_:on_,stride:come};
+}
+int mark_(int k,int i,int n){if(i<n){return (k%BEATS)*n+i;}return ((k+BEATS/2)%BEATS)*n+i-n;}
+
+// How often people step when nobody hurries them: L. Lau and others (2020), the Yishun Study, in 28 men and 32 women of
+// 21 to 30. It is given for every adult here, though it falls a little with age, and it is not fitted to the body.
+export int steps_a_minute(bool woman){if(woman){return 114;}return 109;}
+// How long a whole cycle, two steps, takes, in thousandths of a second; and how fast that carries the body, in mm a second.
+export int cycle_lasts(bool woman){return 120000/steps_a_minute(woman);}
+export int walking_speed(Path_ w,bool woman){return w.stride*100/cycle_lasts(woman);}

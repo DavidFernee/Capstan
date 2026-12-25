@@ -6,8 +6,8 @@ export enum Movement { HipBack, HipForward, KneeBend, KneePastStraight, FootUp, 
     HipOut, HipIn, HipTurnOut, HipTurnIn, ArmOut,
     BackBend, BackArch, BackSide, BackTurn, ChestBend, ChestArch, ChestSide, ChestTurn,
     NeckBend, NeckArch, NeckSide, NeckTurn, PelvisTilt, PelvisTuck, PelvisHitch, PelvisDrop,
-    PelvisTurnOut, PelvisTurnIn }
-export const int MOVEMENTS=34;
+    PelvisTurnOut, PelvisTurnIn, JawOpen, ToesUp }
+export const int MOVEMENTS=36;
 // The first eleven are Soucie and others (2011): measured in 674 healthy people, so they differ by sex and by age, and
 // the table above gives four numbers for each. The last five are not of that kind. No study of that sort covers them
 // here, so they are the reference values the American Academy of Orthopaedic Surgeons has long published, which are
@@ -42,6 +42,8 @@ export string movement_called(Movement m){
         case PelvisDrop{return "drop one hip downwards";}
         case PelvisTurnOut{return "turn the pelvis away from the standing leg";}
         case PelvisTurnIn{return "turn the pelvis towards the standing leg";}
+        case JawOpen{return "open the mouth";}
+        case ToesUp{return "bend the toes up";}
         case HipBack{return "carry the thigh behind";}
         case HipForward{return "carry the thigh forwards";}
         case KneeBend{return "bend the knee";}
@@ -63,6 +65,8 @@ export bool from_a_population(Movement m){
         case NeckBend{return true;}case NeckArch{return true;}case NeckSide{return true;}case NeckTurn{return true;}
         case PelvisTilt{return true;}case PelvisTuck{return true;}case PelvisHitch{return false;}case PelvisDrop{return false;}
         case PelvisTurnOut{return false;}case PelvisTurnIn{return false;}
+        case ToesUp{return false;}
+        case JawOpen{return false;}                                            // measured, but only in people of 19 to 30
         case HipBack{return true;}case HipForward{return true;}case KneeBend{return true;}case KneePastStraight{return true;}
         case FootUp{return true;}case FootDown{return true;}case ArmForward{return true;}case ElbowBend{return true;}
         case ElbowPastStraight{return true;}case PalmDown{return true;}case PalmUp{return true;}
@@ -77,6 +81,7 @@ export Movement movement(int i){
     if(i==24){return Movement.NeckBend;}if(i==25){return Movement.NeckArch;}if(i==26){return Movement.NeckSide;}if(i==27){return Movement.NeckTurn;}
     if(i==28){return Movement.PelvisTilt;}if(i==29){return Movement.PelvisTuck;}
     if(i==32){return Movement.PelvisTurnOut;}if(i==33){return Movement.PelvisTurnIn;}
+    if(i==34){return Movement.JawOpen;}if(i==35){return Movement.ToesUp;}
     if(i==30){return Movement.PelvisHitch;}return Movement.PelvisDrop;}
 int of_four(bool woman,bool younger,int a,int b,int c,int d){if(woman){if(younger){return a;}return c;}if(younger){return b;}return d;}
 // What a trained classical dancer has where it has been measured separately, and nothing where it has not. The
@@ -129,7 +134,7 @@ export int? trained_range(Movement m,bool woman,GrownUp age){
         case ArmOut{return none;}case BackBend{return none;}case BackArch{return none;}case BackSide{return none;}
         case BackTurn{return none;}case ChestBend{return none;}case ChestArch{return none;}case ChestSide{return none;}
         case ChestTurn{return none;}case NeckBend{return none;}case NeckArch{return none;}case NeckSide{return none;}
-        case NeckTurn{return none;}case PelvisDrop{return none;}
+        case NeckTurn{return none;}case PelvisDrop{return none;}case JawOpen{return none;}case ToesUp{return none;}
     }
 }
 // The range to judge a movement by: a trained body's where one is recorded, and anyone's otherwise.
@@ -169,5 +174,10 @@ export int? usual_range(Movement m,bool woman,GrownUp age){
         // holds, the pelvis supplies forty-five over 2.6, which is about seventeen. That is a figure for how a
         // movement is divided and not a reading of how far a pelvis will go, and it is written here as what it is.
         case PelvisHitch{return 170;}case PelvisDrop{return 170;}
+        // The jaw's turn at the widest opening, from V. Ferrario and others (2005): 34 degrees in 12 men and 32 in 15
+        // women, aged 19 to 30. No older group was measured, so past thirty this is the young figure and is marked so.
+        case JawOpen{if(woman){return 320;}return 340;}
+        // The great toe bent up at the ball of the foot: the Academy's reference value, given here to all five.
+        case ToesUp{return 700;}
     }
 }

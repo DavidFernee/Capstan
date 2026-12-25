@@ -130,8 +130,9 @@ test "the organs lie where they belong" { // where the pieces of each part actua
     assert(inside_(p,"spleen",1110,1140,95,120));assert(inside_(p,"thyroid gland",1460,1495,-30,30));
     // The biceps reaches from the shoulder blade down past the elbow onto the radius, and the quadriceps from the
     // hip bone down past the knee onto the tibia. Both used to stop at the joint, which is why these two bands were
-    // narrower: a muscle that does not cross its joint cannot work it.
-    assert(inside_(p,"left biceps brachii",1040,1370,100,265));assert(inside_(p,"left cochlea",1595,1630,25,45));
+    // narrower: a muscle that does not cross its joint cannot work it. The biceps used to begin at 1370 as well, half
+    // way down the shoulder blade; its long head comes off the knob just above the socket, over the top of the joint.
+    assert(inside_(p,"left biceps brachii",1040,1450,100,265));assert(inside_(p,"left cochlea",1595,1630,25,45));
     assert(inside_(p,"thymus",1370,1410,-20,20));assert(inside_(p,"left rectus femoris",400,1000,60,140));}
 bool inside_(Patient p,string name,int low,int high,int right,int left){
     if(let e=p.part_named(name)){if(named(e.system)==""){return false;}List<int> b=pieces_(e.shape);return b[1]>=low&&b[4]<=high&&b[2]>=right&&b[5]<=left;}
@@ -329,6 +330,22 @@ test "a solid turned and turned back is the solid it was, to within a fifth of a
         worst=fx_max(worst,fx_abs(plain_distance(a.lumps,x,y,z)-plain_distance(b.lumps,x,y,z)));
     }
     assert(worst<=MM/5);                                                      // the sines and cosines are whole numbers of 65536ths, so a turn is not exact
+}
+test "a turned solid is the same solid seen from a turned place" {
+    // The two tests above cannot tell a turn from its opposite: a ball has no front, and there and back again undoes
+    // either. For as long as they were the only ones, an egg turned backwards about its own middle and nothing said so.
+    // The distance to a turned solid, at a place turned with it, must be what it was before either was moved.
+    Solid a=odd_shape();Spot on_=spot(300,-200,100);int worst=0;int far=0;Chance c=chance(17);
+    for(int way=0;way<4;way+=1){
+        int yaw=0;int pitch=0;int roll=0;if(way==0||way==3){yaw=350;}if(way==1||way==3){pitch=-500;}if(way==2||way==3){roll=700;}
+        Solid b=turned_about(a,on_,yaw,pitch,roll);
+        for(int i=0;i<60;i+=1){
+            Spot q=spot((c.ratio()>>8)-128,(c.ratio()>>8)-128,(c.ratio()>>8)-128);Spot r=spot_turned(q,on_,yaw,pitch,roll);
+            int was=plain_distance(a.lumps,tenths(q.x),tenths(q.y),tenths(q.z));far=fx_max(far,was);
+            worst=fx_max(worst,fx_abs(was-plain_distance(b.lumps,tenths(r.x),tenths(r.y),tenths(r.z))));
+        }
+    }
+    assert(far>2*MM);assert(worst<=MM/2);                                      // places are whole tenths of a millimetre
 }
 test "turning a solid by nothing leaves it where it was" {
     Solid a=odd_shape();Solid b=turned_about(a,spot(0,0,0),0,0,0);int same=0;
@@ -1018,16 +1035,18 @@ test "every muscle in the table ends on the bones it names, and spans something"
         Pull w=ps[i];
         int n=w.way.len()/3;
         assert(n>=2&&w.on.len()==n);                                           // some of the short ones are a straight line
-        // Each point is worked out from the bone it names, so it must lie inside that bone's own box. This is what
-        // the machinery buys: an attachment cannot be typed somewhere the bone is not, and if a bone is ever redrawn
-        // the attachment follows it.
+        // Each point is worked out from the bone it names, so if a bone is ever redrawn the attachment follows it. The
+        // two ends must lie inside that bone's own box; that they lie on the bone itself is asked further on. The
+        // points between them, where a muscle goes round something, are carried by the bone without touching it, and
+        // the belly wall stands the furthest off, 41 mm before the last ribs.
         for(int k=0;k<n;k+=1){
             int b=part_i(a,w.on[k]);assert(b>=0);                              // the bone exists under that name
             List<int> box=span_(a.parts[b].shape);
             int x=w.way[k*3]/10;int y=w.way[k*3+1]/10;int z=w.way[k*3+2]/10;
-            assert(x>=box[0]-1&&x<=box[3]+1);
-            assert(y>=box[1]-1&&y<=box[4]+1);
-            assert(z>=box[2]-1&&z<=box[5]+1);
+            int off=1;if(k>0&&k<n-1){off=45;}
+            assert(x>=box[0]-off&&x<=box[3]+off);
+            assert(y>=box[1]-off&&y<=box[4]+off);
+            assert(z>=box[2]-off&&z<=box[5]+off);
         }
         // A muscle runs between two different bones. One that began and ended on the same bone could not move it.
         assert(w.on[0]!=w.on[n-1]);
@@ -1248,7 +1267,9 @@ test "what each muscle does falls out of where it is fixed, and agrees with the 
     for(int i=0;i<deep.len();i+=1){
         int turn=moment_on(a,false,g,deep[i],0,0,100);
         assert(turn>8);                                                        // outwards, and with real leverage
-        assert(chief_of(a,g,deep[i])=="turns the thigh out");
+        // For five of them it is the chief thing they do. The last, the quadratus femoris, runs straight across below
+        // the joint, so where a body stands upright it draws the thigh in with more leverage than it turns it out.
+        if(i<5){assert(chief_of(a,g,deep[i])=="turns the thigh out");}else{assert(turn>15&&moment_on(a,false,g,deep[i],0,2,100)<-turn);}
     }
     // What opens the thigh out to the side is the tensor, the small and middle muscles of the buttock, and the
     // upper part of the great one - and nothing else. The list grew when those muscles were given their parts, and
@@ -1293,7 +1314,7 @@ test "what each muscle does falls out of where it is fixed, and agrees with the 
     assert(what_it_does(a,false,g,"left rhomboids",4).len()==0);
     assert(what_it_does(a,false,g,"left serratus anterior",4).len()==0);
     List<Action> lev=what_it_does(a,false,g,"left levator scapulae",4);
-    assert(lev.len()==3);
+    assert(lev.len()==2);                                                      // it leans the neck and arches it
     for(int i=0;i<lev.len();i+=1){assert(lev[i].joint==7);}                    // all of it at the neck
     // And a muscle that crosses two joints is found at both: the rectus femoris alone of the four lifts the thigh.
     assert(what_it_does(a,false,g,"left rectus femoris",20).len()>=2);
@@ -1401,8 +1422,11 @@ test "the muscles of the trunk and the neck work the spine, and work it the way 
     assert(named_among(arch,"left multifidus"));
     assert(!named_among(arch,"left rectus abdominis"));                        // which does the opposite
     List<Action> fold=movers(a,false,g,5,1,1,20);
-    assert(fold.len()==1&&fold[0].name=="left rectus abdominis");
-    assert(fold[0].arm_>50);
+    // It leads, and the two obliques and the psoas help it, which every table of anatomy says of them. While the obliques
+    // were fixed to the sides of the ribs instead of the front of them, the straight muscle seemed to do it alone.
+    assert(fold.len()==4&&fold[0].name=="left rectus abdominis");
+    assert(named_among(fold,"left external oblique")&&named_among(fold,"left internal oblique")&&named_among(fold,"left psoas major"));
+    assert(fold[0].arm_>50&&fold[0].arm_>fold[1].arm_+20);
     // The two oblique muscles are a pair that turn the trunk opposite ways, which is the whole point of their having
     // fibres running opposite ways. The inner one turns it to its own side and the outer one to the other.
     assert(moment_on(a,false,g,"left internal oblique",6,0,100)>5);
@@ -1586,32 +1610,31 @@ test "the pelvis tips on the standing hip, and an arabesque is hip and pelvis an
     // And it is held to its published range like every other movement.
     assert(lean_of(tilted(tall_(),3000,-1),false,g)==lean_of(tilted(tall_(),100,-1),false,g));
 
-    // Now the thing the whole of this is for, and it ends in a contradiction in the published figures rather than in
-    // agreement with them. A dancer's arabesque is reported at ninety degrees between the thighs. The two joints that
-    // can make that angle have both now been measured separately in dancers, and they do not come to ninety:
+    // Now the thing the whole of this is for. Dancers' first arabesque was measured by V. Feipel and others (2003), in 25
+    // of them, at 91 degrees, give or take 9. The joints that make it have been measured separately:
     //
     //     the hip's extension, 23.5 degrees, prone, in seventeen advanced dancers        (Zaback)
-    //     the pelvis's anterior tilt, 26.4 degrees, at the peak of a battement derriere  (Bronner and Ojofeitimi)
+    //     the pelvis at the peak of a battement derriere: 26.4 of tilt, 64 of obliquity, 71 of turn
+    //                                                                 (Bronner and Ojofeitimi)
     //
-    // Fifty degrees between them, before any question of how rotations compose. This body, given both and the
-    // pelvis's other two movements as well, reaches 47.7. Nothing is missing from the model that could supply the
-    // other forty: the hip has a dancer's extension in it, the pelvis has a dancer's everything, and the spine sits
-    // above the pelvis and cannot change the angle between two femurs whatever it does.
-    //
-    // So the parts and the whole in the literature do not add up, and the honest report is that rather than a number
-    // chosen to make them. Either the ninety is not the angle between the femurs - it may well be the leg's angle to
-    // the floor or to the trunk, which a forward-leaning dancer makes much larger than the angle at the hip - or the
-    // parts were measured on movements that are not this one. The library gives what the published parts give.
+    // For a long time this body made 47.7 degrees of them, and this test said that nothing in the model could supply the
+    // rest and that the published parts did not come to the published whole. That was wrong. The three pelvic angles
+    // were being composed in an order nobody had chosen. In the order that keeps obliquity meaning how far one hip
+    // stands above the other (Baker 2001) the very same figures make 73.7.
     List<Hold> b=ballet_forms();
     Hold ar=held_hold(b,"first arabesque");
     int between=between_thighs(a,ar,false,g);
-    assert(between>450&&between<500);
-    assert(between<900);                                                       // short of the reported ninety
+    assert(between>720&&between<755);
+    // What is still short is about seventeen degrees, and the likeliest place for it is known. The same study says the hip
+    // was abducted in every battement, and its abstract does not say by how much, so this pose has none. Twenty degrees of
+    // it, under half of what any hip has, gives what was measured. That is what it would take, and not a finding: the
+    // pose is left as published, and the twenty is not in it.
+    Limbs open_=out_(ar.left,200,ar.left.turn_,ar.left.wing);
+    Hold opened=hold_(ar.name,ar.art,open_,ar.right,ar.back,ar.standing,ar.turnout,ar.facing);
+    int wide=between_thighs(a,opened,false,g);
+    assert(wide>820&&wide<1000);                                               // within the 91 degrees, give or take 9
     // A dancer's hip extension raises what the hip alone gives from 17.4 degrees to 23.3, which is the measured
-    // figure arriving where it should. It lowers the whole arabesque, from 52.4 to 47.7, which looks like a
-    // contradiction and is the non-commutativity of rotations again, for the third time in this file: a bigger
-    // sagittal extension at the hip does not add to a composition in which the pelvis has already tipped and swung
-    // the leg out to the side. Three rotations are not three numbers, and that holds for making things smaller too.
+    // figure arriving where it should.
     Hold trained_hip=hold_(ar.name,ar.art,ar.left,ar.right,schooled(back_(ar.back.low,ar.back.mid,ar.back.neck),true),
         ar.standing,ar.turnout,ar.facing);
     assert(between_thighs(a,trained_hip,false,g)>225);                         // the hip alone, with a dancer's range
@@ -1648,13 +1671,23 @@ test "the pelvis tips on the standing hip, and an arabesque is hip and pelvis an
     List<int> flat_toe=part_mid(a,posed(ar.left,ar.right,bare),"left great toe, last bone",g);
     assert(spun_toe[0]>flat_toe[0]+80);                                        // 101 mm further behind
     assert(flat_toe[2]-spun_toe[2]>300);                                       // and 467 mm across the body
-    // Composed with the tilt and the obliquity it is a different matter, and that is not a contradiction: rotations
-    // about different axes do not commute, so once the pelvis has tipped, the long axis is no longer the body's
-    // vertical and the turn is no longer turning about the standing femur. Taking the turn out of the full arabesque
-    // therefore does change the angle. This is the same arithmetic that broke the old cancelling trick at the
-    // standing hip, and it is worth stating twice: three rotations are not three numbers that can be added up.
+    // And that holds with the tilt and the obliquity there too, which it did not while the turn was made first. A turn made
+    // last, about the vertical, cannot lift a leg: it takes the leg round at whatever height the other two have given
+    // it. The angle between the thighs can still change by a little, since the standing thigh is not quite vertical.
     Hold noturn=hold_(ar.name,ar.art,ar.left,ar.right,twisted(ar.back,0,ar.back.stand_),ar.standing,ar.turnout,ar.facing);
-    assert(between_thighs(a,noturn,false,g)!=between);
+    assert(fx_abs(between_thighs(a,noturn,false,g)-between)<40);
+    List<int> with_turn=part_mid(a,posed(ar.left,ar.right,ar.back),"left great toe, last bone",g);
+    List<int> without=part_mid(a,posed(noturn.left,noturn.right,noturn.back),"left great toe, last bone",g);
+    assert(fx_abs(with_turn[1]-without[1])<6);                                 // the foot is no higher and no lower
+    assert(fx_abs(with_turn[0]-without[0])+fx_abs(with_turn[2]-without[2])>200);   // and somewhere else entirely
+    // Obliquity is how far one hip stands above the other and nothing else is, whatever the tilt and the turn.
+    for(int i=0;i<4;i+=1){
+        int tilt=0;int twist=0;if(i%2==1){tilt=264;}if(i>1){twist=710;}
+        Back bk=twisted(tilted(hitched(schooled(tall_(),true),400,-1),tilt,-1),twist,-1);
+        Spot up_=joint_posed(a,posed(still_(),still_(),bk),false,g,0,1);Spot dn=joint_posed(a,posed(still_(),still_(),bk),false,g,0,-1);
+        Spot l0=joint_posed(a,upright(),false,g,0,1);Spot r0=joint_posed(a,upright(),false,g,0,-1);
+        int apart=l0.z-r0.z;assert(fx_abs((up_.y-dn.y)*1000/apart-643)<12);       // the sine of forty degrees
+    }
     // And whatever the pelvis does, the standing foot stays on the floor where it started. Three rotations about
     // three axes do not add up to three joint angles, so the old trick of giving the standing hip a cancelling angle
     // left that foot 86 centimetres in the air once all three were asked for at a dancer's figures. The pelvis now
@@ -1674,7 +1707,7 @@ test "the pelvis tips on the standing hip, and an arabesque is hip and pelvis an
     Hold dev=held_hold(b,"grand battement devant");
     assert(lean_of(der.back,false,g)>0&&lean_of(dev.back,false,g)<0);
     assert(twist_of(der.back,false,g)*twist_of(dev.back,false,g)<0);
-    assert(between_thighs(a,der,false,g)>400);
+    assert(between_thighs(a,der,false,g)>700);
 }
 List<int> toe_of(Atlas a,Pose p,GrownUp g,string which){return part_mid(a,p,which,g);}
 test "the spine is loaded by what it holds up, and the sign says which muscles hold it" {
@@ -1697,10 +1730,9 @@ test "the spine is loaded by what it holds up, and the sign says which muscles h
     int arch=load_(a,b,"cambre back",g,kg,5);
     assert(fold>50000);
     assert(arch<-10000);                                                       // held by the belly, not the back
-    // A penchee is the heaviest thing in the repertoire for the back, being the furthest the trunk goes over.
+    // A penchee is heavier again than the fold, being the furthest the trunk goes over on its own hip.
     int pen=load_(a,b,"arabesque penchee",g,kg,5);
     assert(pen>fold);
-    for(int i=0;i<b.len();i+=1){assert(load_(a,b,b[i].name,g,kg,5)<=pen);}
     // An arabesque. Two things pull against each other in it: the arch carries the trunk's weight back over the
     // spine, and the pelvis tipping on the standing hip carries it forward again. Which wins depends entirely on how
     // far the pelvis tips, and that is a figure this library had wrong until the dancer's pelvis went in.
@@ -1708,14 +1740,13 @@ test "the spine is loaded by what it holds up, and the sign says which muscles h
     // This test used to assert that the two nearly cancelled at the lower back, so that a position which looks like
     // hard work asks for a few newton-metres - less than standing with the arms out. That was true of the body it was
     // measuring, which was an arabesque attempted on a pelvis clamped to the ten degrees of tilt an untrained one
-    // has. It was never true of a dancer. With the twenty-six degrees of tilt and sixty-four of obliquity that
-    // Bronner and Ojofeitimi measured, the forward tip wins outright and the lower back carries sixty-one
-    // newton-metres - several times what standing with the arms out costs, and the heaviest honest figure this
-    // position has been given. The lesson is the one the whole file keeps teaching: a number is only as good as the
-    // body it was measured on, and a clamped joint silently changes the body.
+    // has. With the tilt and the obliquity Bronner and Ojofeitimi measured the lower back came to 61 newton-metres. Those
+    // angles are now composed in the order that keeps their meaning, the trunk goes over further with the pelvis, and it
+    // comes to 96. The pose gives the back only the pelvis's own lean to work against: a dancer arches more to bring the
+    // chest up again, which would take some of this off, and no figure was found for how much.
     int ar5=load_(a,b,"first arabesque",g,kg,5);
     int ar6=load_(a,b,"first arabesque",g,kg,6);
-    assert(ar5>55000&&ar5<70000);                                              // the forward tip wins at the lower back
+    assert(ar5>90000&&ar5<102000);                                             // the forward tip wins at the lower back
     assert(ar6>30000&&ar6<ar5);                                                // and less of it reaches the chest
     assert(ar5>second*3);                                                      // several times standing with arms out                                                        // less than standing with arms out
     // And here is the finding. Every one of them is well inside what a trunk can make, so what makes these positions
@@ -1725,6 +1756,7 @@ test "the spine is loaded by what it holds up, and the sign says which muscles h
     if(let can=can_make(5,false,kg,true)){
         assert(can>150000);
         assert(pen<can/2);
+        for(int i=0;i<b.len();i+=1){assert(load_(a,b,b[i].name,g,kg,5)<can*2/3);}
     }else{assert(false);}
     // The neck has no published figure of its own, since no study here separates it from the trunk, and it is given
     // none rather than a share of one.
@@ -1791,28 +1823,12 @@ test "a muscle travels with the bone it is fixed to, through every way the body 
     // then never applied to the point, and a warning that it was never used is what found it.
     Limbs work=out_(limbs(-450,0,-300,0,0),0,900,0);
     Limbs stand=out_(limbs(0,0,0,0,0),0,900,0);
-    int flat=gap_(a,posed(work,stand,tilted(tall_(),0,-1)),g);
-    int tipped_=gap_(a,posed(work,stand,tilted(tall_(),100,-1)),g);
-    int bent=gap_(a,posed(work,stand,back_(spine(-250,0,0),spine(-140,0,0),straight_())),g);
-    // However the body is held, no muscle is further from its own bone than it is when the body stands still.
-    assert(flat<60);
-    assert(tipped_<flat+25);
-    assert(bent<flat+25);
-}
-// The furthest any rebuilt muscle sits from the atlas part of the same name, in millimetres.
-export int gap_(Atlas a,Pose q,GrownUp g){
-    List<Solid> ss=stood(a,q,false,g);
-    List<Pulled> ms=pulled_muscles(a,q,false,g);
-    int worst=0;
-    for(int i=0;i<ms.len();i+=1){
-        for(int b=0;b<a.many();b+=1){
-            if(a.parts[b].name!=ms[i].name){continue;}
-            List<int> bone=span_(ss[b]);List<int> mus=span_(ms[i].shape);
-            int d=fx_abs((bone[1]+bone[4])/2-(mus[1]+mus[4])/2)+fx_abs((bone[0]+bone[3])/2-(mus[0]+mus[3])/2);
-            if(d>worst){worst=d;}
-        }
-    }
-    return worst;
+    List<Pose> l=new List<Pose>();l.push(posed(work,stand,tilted(tall_(),0,-1)));l.push(posed(work,stand,tilted(tall_(),100,-1)));
+    l.push(posed(work,stand,back_(spine(-250,0,0),spine(-140,0,0),straight_())));
+    // However the body is held, each end of every muscle is on its own bone. This used to compare the middle of each
+    // muscle's box with the middle of the same muscle turned as one piece, and allowed them 60 mm; it could not see the
+    // ends at all.
+    assert(loosest(a,false,g,l)<=15);
 }
 test "a danced phrase passes through its own positions and through nothing the body could not stand in" {
     Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(39);int kg=p.weight();
@@ -1825,6 +1841,7 @@ test "a danced phrase passes through its own positions and through nothing the b
         assert(same_limbs(want.left,got.left)&&same_limbs(want.right,got.right));
         assert(want.back.low.bend==got.back.low.bend&&want.back.mid.turn_==got.back.mid.turn_);
         assert(want.back.tilt==got.back.tilt&&want.back.stand_==got.back.stand_);
+        assert(want.back.hitch==got.back.hitch&&want.back.twist==got.back.twist&&want.back.trained==got.back.trained);
     }
     // And it is made of the repertoire's own positions, not of angles invented for it.
     List<Hold> r=ballet_forms();
@@ -1843,13 +1860,16 @@ test "a danced phrase passes through its own positions and through nothing the b
     // proportion to the spacing. Across smooth motion it falls away with the square of it. So halving the spacing
     // must at least halve the measure, and that is the test: it holds whatever the dance, and needs no number
     // chosen to suit this one.
-    int fine=jerk_(a,ph,g,2);int coarse=jerk_(a,ph,g,4);
+    // The closest frames compared are two thousandths apart and not one. Since the pelvis's obliquity and turn go across
+    // with its tilt, a hand moves up to 25 mm in a thousandth, and angles kept in whole tenths of a degree place it to
+    // within several: one thousandth apart, the measure is the rounding and not the dance.
+    int fine=jerk_(a,ph,g,4);int coarse=jerk_(a,ph,g,8);
     assert(coarse>0);
     assert(fine*10<=coarse*7);                                                 // no jump in where the body is
     // There is a corner, and it is honest. It sits where the pelvis's tilt comes off the end of its range as the
     // body comes down out of the arabesque: a joint held at its limit stands still and then moves, which is a change
     // of speed and not of place. Measured, the corner falls away as the spacing does, exactly as a corner should.
-    int finer=jerk_(a,ph,g,1);
+    int finer=jerk_(a,ph,g,2);
     assert(finer*10<=fine*7);
     // The standing leg changes over once, in the middle of a transition, and not by fading: there is no such thing
     // as half a standing leg, and a tilt on a leg that is only half holding the body up would tip it nowhere real.
@@ -1869,7 +1889,7 @@ test "a danced phrase passes through its own positions and through nothing the b
 }
 bool same_limbs(Limbs a,Limbs b){
     return a.hip==b.hip&&a.knee==b.knee&&a.ankle==b.ankle&&a.arm==b.arm&&a.elbow==b.elbow
-        &&a.open_==b.open_&&a.turn_==b.turn_&&a.wing==b.wing;
+        &&a.open_==b.open_&&a.turn_==b.turn_&&a.wing==b.wing&&a.toes==b.toes;
 }
 int worst_short(Atlas a,Hold h,GrownUp g,int kg){
     Verdict v=can_do(a,h,false,g,kg);int by=0;
@@ -2182,8 +2202,12 @@ test "the pelvis is moved by muscles, and the ones anatomy names" {
     assert(named_among(tuck,"left semitendinosus"));
     assert(named_among(tuck,"left biceps femoris, long head"));
     assert(!named_among(tuck,"left psoas major"));
-    // The hamstrings are the stronger of the two at this, which is why a tight hamstring flattens the lower back.
-    assert(moment_on(a,false,g,"left semimembranosus",8,1,200)<-70);
+    // The hamstrings are the stronger of the two at this, which is why a tight hamstring flattens the lower back. Nemeth
+    // and Ohlsen (1985) measured 61 mm of leverage for them in a hip held straight. Fixed to the bone a person sits on
+    // they come out near 50 here, because this hip bone's own reaches 12 mm less far back. Fixed 70 mm behind the
+    // joint, as they were, they were fixed to nothing.
+    assert(moment_on(a,false,g,"left semimembranosus",8,1,200)<-45);
+    assert(-moment_on(a,false,g,"left semimembranosus",8,1,200)>moment_on(a,false,g,"left rectus femoris",8,1,200));
     assert(moment_on(a,false,g,"left rectus femoris",8,1,200)>40);
     // And here is the part that is geometry and not anatomy. The pelvis turns about the standing hip, so the standing
     // leg does not move: a muscle from the pelvis to that femur has one end moving and one end fixed, and its length
@@ -2304,4 +2328,228 @@ export int floor_of(Atlas a,Pose p,GrownUp g){
         if(q[1]<low){low=q[1];}
     }
     return low;
+}
+test "a walk carries the body as far, as fast and as evenly as walking has been measured to" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(30);
+    Path_ w=walked(a,false,g);
+    // No step length is set anywhere: it comes out of the angles and the bones. Lau and others (2020) measured a step of
+    // 0.36 of stature at 1.14 metres a second, and Bohannon and Andrews (2011), over many studies, 1.43 metres a second.
+    int share=w.step_length()*100/1750;                                        // thousandths of stature
+    assert(share>360&&share<430);
+    assert(walking_speed(w,false)>1140&&walking_speed(w,false)<1430);
+    // It goes forward the whole way round. A walk whose hips stopped at each landmark stood still in the middle of a step.
+    for(int k=1;k<w.along.len();k+=1){assert(w.along[k]>w.along[k-1]);}
+    // The balance point rises and falls by 27 to 48 mm in people (Orendurff and others 2004). Here it is a little less.
+    int lo=1<<30;int hi=0;
+    for(int k=0;k<BEATS;k+=2){int y=balance_of(a,walking_at(k*STEP_ONE/BEATS),false,g).y+w.up[k];lo=fx_min(lo,y);hi=fx_max(hi,y);}
+    assert(hi-lo>150&&hi-lo<480);
+    // The foot that bears does not slide. Between two beats that bear on one place, that place stays where it is.
+    List<Sole> s=soles(a);assert(s.len()==3);int held_=0;
+    for(int k=0;k+1<BEATS;k+=1){
+        int i=w.on_[k];if(i!=w.on_[k+1]||i>2){continue;}
+        Spot u=moved_with(a,walking_at(k*STEP_ONE/BEATS),false,g,s[i].rest,s[i].bone);
+        Spot v=moved_with(a,walking_at((k+1)*STEP_ONE/BEATS),false,g,s[i].rest,s[i].bone);
+        assert(fx_abs((u.x+w.at_(k*STEP_ONE/BEATS).x)-(v.x+w.at_((k+1)*STEP_ONE/BEATS).x))<=2);held_+=1;
+    }
+    assert(held_>30);
+    // And the other foot clears the floor while it passes, by a few millimetres at the least.
+    for(int k=66;k<98;k+=1){
+        for(int i=0;i<3;i+=1){
+            Spot q=moved_with(a,walking_at(k*STEP_ONE/BEATS),false,g,s[i].rest,s[i].bone);
+            assert(q.y+w.up[k]-s[i].rest.y>30);
+        }
+    }
+    // The second cycle starts where the first one ended.
+    assert(w.at_(STEP_ONE).x==-w.stride&&w.at_(2*STEP_ONE+300).x==w.at_(300).x-2*w.stride);
+}
+test "the toes bend at the ball of the foot, and everything that reads a pose knows it" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(30);
+    Pose q=pose_(on_toes(still_(),400),still_());
+    List<int> tip=part_mid(a,q,"left great toe, last bone",g);List<int> was=part_mid(a,upright(),"left great toe, last bone",g);
+    assert(tip[1]>was[1]+15);
+    // The ball stays, and so does the other foot. So do the hands, which hang nowhere near.
+    for(int i=0;i<3;i+=1){
+        string n="left metatarsal of the great toe";if(i==1){n="right great toe, last bone";}if(i==2){n="left middle finger, last bone";}
+        List<int> x=part_mid(a,q,n,g);List<int> y=part_mid(a,upright(),n,g);for(int k=0;k<3;k+=1){assert(x[k]==y[k]);}
+    }
+    for(int f=0;f<5;f+=1){assert(part_mid(a,q,$"left {toe_name(f)}, last bone",g)[1]>part_mid(a,upright(),$"left {toe_name(f)}, last bone",g)[1]+5);}
+    // The place a muscle is fixed to and the end of the foot that is weighed go with the bone.
+    Spot end_=joint_posed(a,q,false,g,5,1);assert(fx_abs(end_.y/10-tip[1])<4&&fx_abs(end_.x/10-tip[0])<4);
+    // On half point the toes lie flat, so the body stands on the balls of its feet and lower than it does on its toes.
+    Hold half_=held_hold(ballet_forms(),"releve (demi-pointe)");Hold full=held_hold(ballet_forms(),"sur les pointes");
+    int h=floor_lift(a,posed(half_.left,half_.right,half_.back),false,g);int f=floor_lift(a,posed(full.left,full.right,full.back),false,g);
+    assert(h>500&&f>h+300);
+}
+test "a jump goes up and comes down as gravity allows, and the feet do not slide or sink" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(30);int ground=floor_of_body(a);
+    List<Leap> l=leaps();assert(l.len()==4);
+    for(int i=0;i<l.len();i+=1){
+        Flight f=flown(a,l[i],false,g);assert(f.a.many()>10);assert(f.push>100&&f.push<400&&f.land>100&&f.land<400);
+        int worst=0;int fell=0;
+        for(int k=0;k<=24;k+=1){
+            int t=f.lasts()*k/24;Moment_ m=f.at_(t);
+            worst=fx_max(worst,fx_abs(balance_of(a,m.pose,false,g).y+m.by.y-ground-f.height(t)));
+            fell=fx_max(fell,floor_lift(a,m.pose,false,g)-m.by.y);
+        }
+        assert(worst<=20);                                                     // the balance point is on its curve, to 2 mm
+        assert(fell<=30);                                                      // and no foot goes 3 mm into the floor
+        // The curve is the one gravity makes: in the air, any three moments 40 ms apart bend by g times the square of that.
+        int mid=f.push+f.air/2;assert(fx_abs(f.height(mid-40)+f.height(mid+40)-2*f.height(mid)+157)<=6);
+        // The speed at leaving is the speed the push ended with, so the body does not jolt as it leaves.
+        int before=f.height(f.push)-f.height(f.push-10);int after=f.height(f.push+10)-f.height(f.push);assert(fx_abs(before-after)<40);
+        // It lands and leaves without a break in where it is.
+        Moment_ u=f.at_(f.push-1);Moment_ v=f.at_(f.push+1);assert(fx_abs(u.by.x-v.by.x)<150&&fx_abs(u.by.z-v.by.z)<150);
+        // The foot it pushes with stays where it is through the push, and the one it lands on through the landing.
+        Spot s0=f.under(f.at_(0).pose,f.pushes);Spot s1=f.under(f.at_(f.push-5).pose,f.pushes);
+        assert(fx_abs(s0.x+f.at_(0).by.x-s1.x-f.at_(f.push-5).by.x)<=2);
+        assert(fx_abs(s0.z+f.at_(0).by.z-s1.z-f.at_(f.push-5).by.z)<=2);
+        // Nor does it move against the hips from side to side: that was hidden while the whole body went with it.
+        assert(fx_abs(f.at_(0).by.z-f.at_(f.push-5).by.z)<=30);
+        // The balance point goes over that foot without a lurch. In 5 ms, at 2 m a second, a body goes 10 mm.
+        for(int k=5;k<f.lasts();k+=5){
+            Moment_ m=f.at_(k-5);Moment_ n=f.at_(k);
+            assert(fx_abs(balance_of(a,m.pose,false,g).x+m.by.x-balance_of(a,n.pose,false,g).x-n.by.x)<=140);
+        }
+        Spot e0=f.under(f.at_(f.push+f.air+5).pose,f.lands);Spot e1=f.under(f.at_(f.lasts()).pose,f.lands);
+        assert(fx_abs(e0.x+f.at_(f.push+f.air+5).by.x-e1.x-f.at_(f.lasts()).by.x)<=2);
+    }
+    // A saute rises by the 18.8 cm that was measured, and a saut de chat is up for about the 0.35 seconds that was.
+    if(let s=leap_named("saute in first")){Flight f=flown(a,s,false,g);assert(f.a.many()>10);assert(f.top-f.off==1880&&f.air>385&&f.air<395);}else{assert(false);}
+    if(let s=leap_named("saut de chat")){Flight f=flown(a,s,false,g);assert(f.a.many()>10);assert(f.air>310&&f.air<390);}else{assert(false);}
+    // A bigger rise takes longer and a harder push.
+    assert(rise_in(700)==rise_in(350)*4||fx_abs(rise_in(700)-rise_in(350)*4)<8);
+}
+test "the jaw opens as far as it was measured to, sliding as it turns" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(25);
+    // Ferrario and others (2005): 34 degrees and 56 mm between the front teeth in men.
+    Spot i0=a.at_(-88,FACE_Y-63,0);Spot i1=jaw_place(a,i0,1024,340,false);
+    int dx=i1.x-i0.x;int dy=i1.y-i0.y;int far=fx_sqrt(dx*dx+dy*dy);assert(far>530&&far<590);assert(dy<0&&dx>0);
+    // Asked for more, it opens no further.
+    List<int> wide=part_mid(a,mouth_open(upright(),900),"jaw",g);List<int> most=part_mid(a,mouth_open(upright(),340),"jaw",g);List<int> shut=part_mid(a,upright(),"jaw",g);
+    for(int k=0;k<3;k+=1){assert(wide[k]==most[k]);}assert(most[1]<shut[1]-10);
+    // The skull does not move, and the lower teeth go with the jaw and the upper with the skull.
+    for(int k=0;k<3;k+=1){
+        assert(part_mid(a,mouth_open(upright(),340),"cranium",g)[k]==part_mid(a,upright(),"cranium",g)[k]);
+        assert(part_mid(a,mouth_open(upright(),340),"upper teeth",g)[k]==part_mid(a,upright(),"upper teeth",g)[k]);
+    }
+    assert(part_mid(a,mouth_open(upright(),340),"lower teeth",g)[1]<part_mid(a,upright(),"lower teeth",g)[1]-15);
+    // An open mouth is carried by the neck and the back like a shut one.
+    Back bow=back_(spine(300,0,0),straight_(),spine(200,0,0));
+    Spot chin=a.at_(-80,FACE_Y-90,0);Pose both=mouth_open(posed(still_(),still_(),bow),200);
+    Spot q=moved_with(a,both,false,g,chin,"jaw");Spot r=moved_with(a,posed(still_(),still_(),bow),false,g,jaw_place(a,chin,1024,200,false),"cranium");
+    assert(fx_abs(q.x-r.x)<=2&&fx_abs(q.y-r.y)<=2&&fx_abs(q.z-r.z)<=2);
+}
+test "each muscle of the face is fixed where it says, and pulls the jaw the way it is known to" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(25);
+    List<Strand_> l=face_strands();assert(l.len()==34);Cells c=new Cells{near:0,gap:0,which:0};
+    for(int i=0;i<l.len();i+=1){
+        assert(bone_i(a,l[i].name)>=0);                                        // it is a part of the body, by that name
+        for(int e=0;e<2;e+=1){
+            string on_=l[i].from_;if(e==1){on_=l[i].to_;}int k=bone_i(a,on_);if(k<0){assert(on_!="cranium"&&on_!="jaw");continue;}
+            for(int o=0;o<l[i].fibres.len();o+=6){
+                List<int> f=l[i].fibres;Spot q=a.at_(f[o+e*3],f[o+e*3+1],f[o+e*3+2]);
+                int off=distance_to(a.parts[k].shape,tenths(q.x),tenths(q.y),tenths(q.z),c)*10/MM;assert(off>-60&&off<40);   // tenths of a mm
+            }
+        }
+        // Right is left turned over.
+        if(l[i].q>0){if(let r=face_strand($"right {l[i].name.slice(5,l[i].name.len())}")){
+            assert(fx_abs(strand_length(a,upright(),false,g,l[i])-strand_length(a,upright(),false,g,r))<=2);}else{assert(false);}}
+    }
+    // The two that chew shut the jaw, the masseter with the longer lever, and the platysma helps to open it. Those that
+    // run from the skull to skin above the mouth have no say in it.
+    int temporal=face_arm(a,g,"left temporalis");int masseter=face_arm(a,g,"left masseter");
+    assert(temporal< -100&&masseter<temporal);assert(face_arm(a,g,"left platysma")>200);
+    assert(face_arm(a,g,"left frontalis")==0&&face_arm(a,g,"left corrugator supercilii")==0);
+    // A muscle drawn out by an open mouth still reaches both its ends, and one that is not is left as it was.
+    Pose open_=mouth_open(upright(),340);int k=bone_i(a,"left masseter");List<Solid> now=stood(a,open_,false,g);
+    List<int> was=span_(a.parts[k].shape);List<int> is_=span_(now[k]);assert(is_[1]<was[1]-5&&fx_abs(is_[4]-was[4])<=4);
+    int n=bone_i(a,"left nasalis");for(int j=0;j<6;j+=1){assert(span_(now[n])[j]==span_(a.parts[n].shape)[j]);}
+}
+int face_arm(Atlas a,GrownUp g,string name){if(let s=face_strand(name)){return jaw_arm(a,false,g,s);}assert(false);return 0;}
+// Every way this body can be put: each joint to both its ends, the back, the pelvis on either leg, all the positions of
+// both arts, the walk, every jump, the danced phrase and a wide open mouth.
+List<Pose> every_way(Atlas a,bool woman,GrownUp g){
+    List<Pose> l=new List<Pose>();l.push(upright());
+    for(int s=-1;s<=1;s+=2){
+        int far=3000*s;
+        l.push(pose_(limbs(far,0,0,0,0),still_()));l.push(pose_(limbs(0,far,0,0,0),still_()));l.push(pose_(limbs(0,0,far,0,0),still_()));
+        l.push(pose_(limbs(0,0,0,far,0),still_()));l.push(pose_(limbs(0,0,0,0,far),still_()));
+        l.push(pose_(out_(still_(),far,0,0),still_()));l.push(pose_(out_(still_(),0,far,0),still_()));l.push(pose_(out_(still_(),0,0,far),still_()));
+        for(int r=0;r<3;r+=1){for(int x=0;x<3;x+=1){
+            int b=0;int d=0;int t=0;if(x==0){b=far;}if(x==1){d=far;}if(x==2){t=far;}Spine one=spine(b,d,t);
+            Spine lo=straight_();Spine mid=straight_();Spine up=straight_();if(r==0){lo=one;}if(r==1){mid=one;}if(r==2){up=one;}
+            l.push(posed(still_(),still_(),back_(lo,mid,up)));
+        }}
+        for(int leg=-1;leg<=1;leg+=2){
+            Back b=schooled(tall_(),true);
+            l.push(posed(still_(),still_(),tilted(b,far,leg)));l.push(posed(still_(),still_(),hitched(b,far,leg)));l.push(posed(still_(),still_(),twisted(b,far,leg)));
+            // And everything at once, as far as it goes.
+            Limbs all=on_toes(out_(limbs(far,3000,far,3000,3000),3000,far,far),3000);
+            l.push(posed(all,still_(),schooled(twisted(hitched(tilted(back_(spine(far,far,far),spine(far,far,far),spine(far,far,far)),far,leg),far,leg),far,leg),true)));
+        }
+    }
+    l.push(pose_(on_toes(still_(),3000),still_()));l.push(mouth_open(upright(),3000));
+    List<Hold> h=every_hold();for(int i=0;i<h.len();i+=1){l.push(posed(h[i].left,h[i].right,h[i].back));}
+    for(int k=0;k<STEP_ONE;k+=100){l.push(walking_at(k));}
+    List<Step_> ph=developpe_phrase();for(int k=50;k<PHRASE;k+=100){Hold d=danced_at(ph,k);l.push(posed(d.left,d.right,d.back));}
+    List<Leap> j=leaps();for(int i=0;i<j.len();i+=1){Flight f=flown(a,j[i],woman,g);assert(f.a.many()>10);for(int k=0;k<=4;k+=1){Moment_ m=f.at_(f.lasts()*k/4);l.push(m.pose);}}
+    return l;
+}
+// The two ends of one line of a muscle.
+struct Tied { string name;string bone;int part_;Spot rest;int off; }
+void tie_ends(List<Tied> l,Atlas a,Pull w){
+    int n=w.on.len();
+    for(int e=0;e<n;e+=n-1){int k=bone_i(a,w.on[e]);if(k<0){continue;}Spot q=spot(w.way[e*3],w.way[e*3+1],w.way[e*3+2]);
+        l.push(new Tied{name:w.name,bone:w.on[e],part_:k,rest:q,off:off_the_bone(a.parts[k].shape,q)});}
+}
+List<Tied> every_end(Atlas a){
+    List<Tied> l=new List<Tied>();List<Pull> ps=every_pull(a);
+    for(int i=0;i<ps.len();i+=1){tie_ends(l,a,ps[i]);for(int k=0;k<ps[i].beside.len();k+=1){tie_ends(l,a,ps[i].beside[k]);}}
+    return l;
+}
+// The furthest any muscle's end is from the surface of the bone it is fixed to, over every pose, in tenths of a mm.
+int loosest(Atlas a,bool woman,GrownUp g,List<Pose> ways){
+    List<Tied> l=every_end(a);if(l.len()<380){return 1<<20;}
+    List<int> bones=new List<int>();List<int> at_=new List<int>();
+    for(int i=0;i<l.len();i+=1){int f=-1;for(int k=0;k<bones.len();k+=1){if(bones[k]==l[i].part_){f=k;}}if(f<0){f=bones.len();bones.push(l[i].part_);}at_.push(f);}
+    int worst=0;
+    for(int w=0;w<ways.len();w+=1){
+        List<Solid> now=stood_some(a,ways[w],woman,g,bones);
+        for(int i=0;i<l.len();i+=1){
+            int off=fx_abs(off_the_bone(now[at_[i]],moved_with(a,ways[w],woman,g,l[i].rest,l[i].bone)));
+            if(off>worst){worst=off;if(off>15){println($"{l[i].name} is {off} tenths of a mm off the {l[i].bone} in pose {w}");}}
+        }
+    }
+    return worst;
+}
+test "no muscle leaves either of its bones, in any position the body can be put in" {
+    // This is the plainest thing a muscle must do. It was asked only whether each end lay in the box round its bone, at
+    // rest, and by that test everything was well while half the ends stood in the air. Here each end must lie on the
+    // surface of the bone itself, to a millimetre and a half, everywhere the joints can go.
+    Atlas m=grown_man(1750).atlas_();List<Pose> ways=every_way(m,false,grown_up(30));assert(ways.len()>120);
+    assert(loosest(m,false,grown_up(30),ways)<=15);
+}
+test "nor in a woman's body, or a tall one" {
+    Atlas w=grown_woman(1640).atlas_();assert(loosest(w,true,grown_up(30),every_way(w,true,grown_up(30)))<=15);
+    Atlas t=grown_man(1950).atlas_();List<Tied> l=every_end(t);for(int i=0;i<l.len();i+=1){assert(fx_abs(l[i].off)<=15);}
+}
+// The deepest any straight piece of a muscle's line passes into a bone while the body stands, in tenths of a mm.
+int deepest(Atlas a,Pull w){
+    int worst=0;
+    for(int k=0;k+3<w.way.len();k+=3){for(int u=0;u<=20;u+=1){
+        Spot q=spot(w.way[k]+(w.way[k+3]-w.way[k])*u/20,w.way[k+1]+(w.way[k+4]-w.way[k+1])*u/20,w.way[k+2]+(w.way[k+5]-w.way[k+2])*u/20);
+        for(int b=0;b<a.many();b+=1){
+            if(a.parts[b].system!=System.Skeletal){continue;}List<int> c=span_(a.parts[b].shape);
+            if(q.x<c[0]*10||q.x>c[3]*10||q.y<c[1]*10||q.y>c[4]*10||q.z<c[2]*10||q.z>c[5]*10){continue;}
+            worst=fx_max(worst,-off_the_bone(a.parts[b].shape,q));
+        }
+    }}
+    return worst;
+}
+test "no muscle runs through a bone" {
+    // A line between two places on bones takes the short way, and the short way may go through a third bone. A few still
+    // cut a corner by up to 8 mm, less than most of these muscles are thick.
+    Atlas a=grown_man(1750).atlas_();List<Pull> l=every_pull(a);int seen=0;
+    for(int i=0;i<l.len();i+=1){if(l[i].q<0){continue;}seen+=1;assert(deepest(a,l[i])<=80);}
+    assert(seen>60);
 }

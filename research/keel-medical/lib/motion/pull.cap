@@ -16,7 +16,10 @@
 // built says the line is already in tenths of a millimetre of the body as it stands, which is what on_bone gives,
 // rather than in the reference frame that at_() maps onto the body. A line read off the bones is already where the
 // bones are, and putting it through at_() a second time would scale it twice over in anyone not 1750 mm tall.
-export struct Pull { string name;int q;List<int> way;List<string> on;int r0;int r1;int melt;bool built; }
+// beside holds the muscle's other strands. A broad muscle leaves its bones along a line or over a whole face of them, and
+// one cord from the middle of one end to the middle of the other is not what it looks like. The first line is the one
+// that is measured, and the others are fixed and carried just as it is and are drawn with it.
+export struct Pull { string name;int q;List<int> way;List<string> on;int r0;int r1;int melt;bool built;List<Pull> beside; }
 List<string> onto(string a,string b,string c,string d){
     List<string> l=new List<string>();l.push(a);l.push(b);l.push(c);if(d!=""){l.push(d);}return l;
 }
@@ -42,10 +45,16 @@ List<int> line3(int x0,int y0,int z0,int x1,int y1,int z1,int x2,int y2,int z2){
 //
 // along: 0 at the bone's lower end, 1000 at its upper. out_: -1000 at the front of the bone, 1000 at the back.
 // side: -1000 towards the midline, 1000 away from it. The origin is first and the insertion last.
+//
+// Where each is fixed follows the anatomy tables of Texas Tech University Health Sciences Center. Each origin and
+// insertion was found as a landmark on this skeleton at 1750 mm, and written as shares of its bone so that it goes with
+// the bone into a body of any size. A share may be past the end of the bone's box where a muscle goes round something.
 List<Grip> grips2(Grip a,Grip b){List<Grip> l=new List<Grip>();l.push(a);l.push(b);return l;}
 List<Grip> grips3(Grip a,Grip b,Grip c){List<Grip> l=grips2(a,b);l.push(c);return l;}
 List<Grip> grips4(Grip a,Grip b,Grip c,Grip d){List<Grip> l=grips3(a,b,c);l.push(d);return l;}
 List<Grip> grips5(Grip a,Grip b,Grip c,Grip d,Grip e){List<Grip> l=grips4(a,b,c,d);l.push(e);return l;}
+// One more strand of the last muscle put on the list.
+void strand_too(List<Pull> all,Atlas a,int q,List<Grip> l){Pull p=all[all.len()-1];p.beside.push(muscle_(a,p.name,q,l,p.r0,p.r1,p.melt));}
 export List<Pull> every_pull(Atlas a){
     List<Pull> all=new List<Pull>();
     for(int q=1;q>=-1;q-=2){
@@ -55,105 +64,114 @@ export List<Pull> every_pull(Atlas a){
         // different things: the front of it carries the arm forward, the back of it carries the arm back, and only
         // the middle lifts it out to the side. Drawn as one line through the middle of the muscle, the other two
         // were invisible, and the arm had nothing at all to carry it backwards.
-        all.push(muscle_(a,$"{s_}deltoid, front part",q,grips3(grip($"{s_}collarbone",650,-850,500),
-            grip($"{s_}humerus",900,-700,500),grip($"{s_}humerus",520,-300,700)),18,12,60));
-        all.push(muscle_(a,$"{s_}deltoid, middle part",q,grips3(grip($"{s_}shoulder blade",870,200,850),
-            grip($"{s_}humerus",900,0,950),grip($"{s_}humerus",520,0,780)),20,13,60));
-        all.push(muscle_(a,$"{s_}deltoid, back part",q,grips3(grip($"{s_}shoulder blade",700,900,350),
-            grip($"{s_}humerus",900,700,600),grip($"{s_}humerus",520,300,700)),18,12,60));
+        all.push(muscle_(a,$"{s_}deltoid, front part",q,grips3(grip($"{s_}collarbone",920,449,625),grip($"{s_}humerus",861,-917,152),grip($"{s_}humerus",476,-250,391)),18,12,60));
+        strand_too(all,a,q,grips3(grip($"{s_}collarbone",960,739,900),grip($"{s_}humerus",876,-833,239),grip($"{s_}humerus",485,-333,391)));
+        all.push(muscle_(a,$"{s_}deltoid, middle part",q,grips3(grip($"{s_}shoulder blade",960,-431,969),grip($"{s_}humerus",805,167,239),
+            grip($"{s_}humerus",462,-83,435)),20,13,60));
+        strand_too(all,a,q,grips3(grip($"{s_}shoulder blade",983,-724,817),grip($"{s_}humerus",822,-417,196),
+            grip($"{s_}humerus",467,-208,435)));
+        strand_too(all,a,q,grips3(grip($"{s_}shoulder blade",949,-207,786),grip($"{s_}humerus",822,417,152),grip($"{s_}humerus",462,0,435)));
+        all.push(muscle_(a,$"{s_}deltoid, back part",q,grips3(grip($"{s_}shoulder blade",858,448,-23),grip($"{s_}humerus",861,1000,65),grip($"{s_}humerus",485,83,391)),18,12,60));
+        strand_too(all,a,q,grips3(grip($"{s_}shoulder blade",915,138,389),grip($"{s_}humerus",876,917,239),grip($"{s_}humerus",497,42,391)));
         // And the great muscle of the chest in two, for the same reason: the part from the collarbone carries the
         // arm forward and up, and the part from the breastbone and ribs draws it down and across.
-        all.push(muscle_(a,$"{s_}pectoralis major, upper part",q,grips3(grip($"{s_}collarbone",350,-700,-300),
-            grip($"{s_}rib 2",600,-800,250),grip($"{s_}humerus",900,-650,350)),20,12,70));
-        all.push(muscle_(a,$"{s_}pectoralis major, lower part",q,grips3(grip("breastbone",250,-850,0),
-            grip($"{s_}rib 5",600,-700,350),grip($"{s_}humerus",860,-700,300)),24,13,70));
+        all.push(muscle_(a,$"{s_}pectoralis major, upper part",q,grips3(grip($"{s_}collarbone",400,-884,-500),grip($"{s_}rib 2",173,-1147,1324),grip($"{s_}humerus",817,-667,22)),20,12,70));
+        strand_too(all,a,q,grips3(grip($"{s_}collarbone",520,-826,-225),grip($"{s_}rib 2",288,-1029,1730),grip($"{s_}humerus",793,-667,22)));
+        strand_too(all,a,q,grips3(grip("breastbone",893,-91,643),grip($"{s_}rib 2",-212,-1147,1324),grip($"{s_}humerus",822,-667,22)));
+        all.push(muscle_(a,$"{s_}pectoralis major, lower part",q,grips3(grip("breastbone",461,-515,429),grip($"{s_}rib 5",455,-763,695),grip($"{s_}humerus",757,-667,22)),24,13,70));
+        strand_too(all,a,q,grips3(grip("breastbone",669,-333,429),grip($"{s_}rib 3",-31,-986,1106),grip($"{s_}humerus",781,-667,22)));
+        strand_too(all,a,q,grips3(grip($"{s_}costal cartilage 5",463,-889,-400),grip($"{s_}rib 5",193,-763,695),
+            grip($"{s_}humerus",805,-667,22)));
         // Latissimus dorsi: the low back round to the front of the arm bone, which is why it pulls the arm down.
-        all.push(muscle_(a,$"{s_}latissimus dorsi",q,grips3(grip("lumbar vertebra 4",500,900,0),
-            grip($"{s_}rib 9",400,800,500),grip($"{s_}humerus",870,-500,200)),30,12,70));
+        all.push(muscle_(a,$"{s_}latissimus dorsi",q,grips3(grip("lumbar vertebra 1",429,913,45),grip($"{s_}rib 9",652,797,708),grip($"{s_}humerus",787,-667,-239)),30,12,70));
+        strand_too(all,a,q,grips3(grip("thoracic vertebra 8",122,871,69),grip($"{s_}rib 8",870,962,603),grip($"{s_}humerus",805,-667,-239)));
+        strand_too(all,a,q,grips3(grip("thoracic vertebra 11",83,1030,77),grip($"{s_}rib 9",843,932,615),grip($"{s_}humerus",796,-667,-239)));
+        strand_too(all,a,q,grips3(grip("lumbar vertebra 4",429,913,45),grip($"{s_}rib 11",123,908,1037),grip($"{s_}humerus",775,-667,-239)));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",921,556,416),grip($"{s_}rib 10",500,437,1079),grip($"{s_}humerus",766,-667,-239)));
         // The four of the rotator cuff, which hold the head of the arm bone into its socket and turn it. The
-        // supraspinatus is the one that starts the arm lifting sideways: it runs over the top of the joint, so it has
-        // leverage where the deltoid, pulling almost along the bone, has next to none. Three go to the knob on the
+        // supraspinatus is the one that starts the arm lifting sideways: it runs over the top of the joint, so with the
+        // arm at the side it has the better leverage, and the deltoid passes it as the arm rises. Three go to the knob on the
         // outer side of the arm bone and turn it outwards; the subscapularis passes in front to the inner knob and
         // turns it in.
-        all.push(muscle_(a,$"{s_}supraspinatus",q,grips3(grip($"{s_}shoulder blade",860,600,-300),
-            grip($"{s_}shoulder blade",900,300,400),grip($"{s_}humerus",960,100,800)),10,6,45));
-        all.push(muscle_(a,$"{s_}infraspinatus",q,grips3(grip($"{s_}shoulder blade",450,800,-200),
-            grip($"{s_}shoulder blade",650,700,500),grip($"{s_}humerus",945,300,820)),14,7,50));
-        all.push(muscle_(a,$"{s_}teres minor",q,grips2(grip($"{s_}shoulder blade",330,700,600),
-            grip($"{s_}humerus",910,400,800)),9,5,45));
-        all.push(muscle_(a,$"{s_}subscapularis",q,grips3(grip($"{s_}shoulder blade",500,-800,-200),
-            grip($"{s_}shoulder blade",700,-700,400),grip($"{s_}humerus",940,-600,-200)),14,7,50));
-        all.push(muscle_(a,$"{s_}teres major",q,grips2(grip($"{s_}shoulder blade",120,600,200),
-            grip($"{s_}humerus",870,-400,-100)),14,8,50));
-        all.push(muscle_(a,$"{s_}coracobrachialis",q,grips2(grip($"{s_}shoulder blade",800,-900,400),
-            grip($"{s_}humerus",550,-300,-600)),10,6,45));
+        all.push(muscle_(a,$"{s_}supraspinatus",q,grips3(grip($"{s_}shoulder blade",858,690,-588),grip($"{s_}shoulder blade",983,-69,450),
+            grip($"{s_}humerus",976,-167,109)),10,6,45));
+        all.push(muscle_(a,$"{s_}infraspinatus",q,grips3(grip($"{s_}shoulder blade",381,931,-405),grip($"{s_}shoulder blade",665,379,359),
+            grip($"{s_}humerus",941,250,152)),14,7,50));
+        strand_too(all,a,q,grips3(grip($"{s_}shoulder blade",580,897,-618),grip($"{s_}shoulder blade",733,310,298),
+            grip($"{s_}humerus",947,333,109)));
+        strand_too(all,a,q,grips3(grip($"{s_}shoulder blade",210,966,-405),grip($"{s_}shoulder blade",580,414,298),
+            grip($"{s_}humerus",917,333,152)));
+        all.push(muscle_(a,$"{s_}teres minor",q,grips2(grip($"{s_}shoulder blade",381,517,53),grip($"{s_}humerus",888,333,109)),9,5,45));
+        all.push(muscle_(a,$"{s_}subscapularis",q,grips3(grip($"{s_}shoulder blade",466,448,-466),grip($"{s_}shoulder blade",676,-379,359),
+            grip($"{s_}humerus",905,-750,-413)),14,7,50));
+        strand_too(all,a,q,grips3(grip($"{s_}shoulder blade",665,552,-618),grip($"{s_}shoulder blade",722,-414,359),
+            grip($"{s_}humerus",917,-750,-413)));
+        strand_too(all,a,q,grips3(grip($"{s_}shoulder blade",239,621,-405),grip($"{s_}shoulder blade",608,-241,359),
+            grip($"{s_}humerus",893,-750,-391)));
+        all.push(muscle_(a,$"{s_}teres major",q,grips2(grip($"{s_}shoulder blade",74,897,-481),grip($"{s_}humerus",743,-333,-261)),14,8,50));
+        all.push(muscle_(a,$"{s_}coracobrachialis",q,grips2(grip($"{s_}shoulder blade",756,-931,298),grip($"{s_}humerus",462,-333,-87)),10,6,45));
         // Three that move the shoulder blade itself rather than the arm. They are here because they are part of every
         // lifting of the arm in either art, but this body does not yet move the shoulder blade on the ribs, so they
         // turn nothing: what_it_does() reports exactly that rather than pretending they are idle.
-        all.push(muscle_(a,$"{s_}serratus anterior",q,grips3(grip($"{s_}rib 5",500,-500,400),
-            grip($"{s_}rib 7",400,-200,600),grip($"{s_}shoulder blade",400,-500,-950)),16,8,55));
-        all.push(muscle_(a,$"{s_}rhomboids",q,grips2(grip("thoracic vertebra 4",500,700,0),
-            grip($"{s_}shoulder blade",450,400,-950)),14,8,50));
-        all.push(muscle_(a,$"{s_}levator scapulae",q,grips2(grip("cervical vertebra 3",500,400,0),
-            grip($"{s_}shoulder blade",900,200,-800)),10,6,45));
-        all.push(muscle_(a,$"{s_}biceps brachii",q,grips4(grip($"{s_}shoulder blade",250,-300,0),
-            grip($"{s_}humerus",700,-800,300),grip($"{s_}humerus",300,-800,300),
-            grip($"{s_}radius",900,-400,300)),22,11,50));
-        all.push(muscle_(a,$"{s_}triceps brachii",q,grips4(grip($"{s_}shoulder blade",150,700,0),
-            grip($"{s_}humerus",700,900,200),grip($"{s_}humerus",300,900,200),
-            grip($"{s_}ulna",980,600,0)),24,14,50));
+        all.push(muscle_(a,$"{s_}serratus anterior",q,grips3(grip($"{s_}rib 5",261,-467,780),grip($"{s_}rib 6",606,406,774),grip($"{s_}shoulder blade",352,724,-649)),16,8,55));
+        strand_too(all,a,q,grips3(grip($"{s_}rib 3",422,-635,894),grip($"{s_}rib 4",707,255,852),grip($"{s_}shoulder blade",778,655,-740)));
+        strand_too(all,a,q,grips3(grip($"{s_}rib 4",267,-540,815),grip($"{s_}rib 5",682,325,797),grip($"{s_}shoulder blade",580,690,-710)));
+        strand_too(all,a,q,grips3(grip($"{s_}rib 6",263,-394,774),grip($"{s_}rib 7",676,408,783),grip($"{s_}shoulder blade",153,793,-588)));
+        strand_too(all,a,q,grips3(grip($"{s_}rib 7",252,-396,783),grip($"{s_}rib 8",724,388,817),grip($"{s_}shoulder blade",62,862,-527)));
+        strand_too(all,a,q,grips3(grip($"{s_}rib 8",260,-412,786),grip($"{s_}rib 8",610,412,847),grip($"{s_}shoulder blade",40,862,-527)));
+        all.push(muscle_(a,$"{s_}rhomboids",q,grips2(grip("thoracic vertebra 3",147,862,59),grip($"{s_}shoulder blade",381,1000,-710)),14,8,50));
+        strand_too(all,a,q,grips2(grip("thoracic vertebra 1",133,893,56),grip($"{s_}shoulder blade",693,897,-771)));
+        strand_too(all,a,q,grips2(grip("thoracic vertebra 5",128,900,62),grip($"{s_}shoulder blade",142,1069,-618)));
+        all.push(muscle_(a,$"{s_}levator scapulae",q,grips2(grip("cervical vertebra 3",619,550,857),grip($"{s_}shoulder blade",915,690,-771)),10,6,45));
+        all.push(muscle_(a,$"{s_}biceps brachii",q,grips5(grip($"{s_}shoulder blade",835,-310,481),grip($"{s_}humerus",1018,-250,-587),
+            grip($"{s_}humerus",891,-1333,-239),grip($"{s_}humerus",373,-1083,130),grip($"{s_}radius",888,154,-846)),22,11,50));
+        all.push(muscle_(a,$"{s_}triceps brachii",q,grips4(grip($"{s_}shoulder blade",585,-138,405),grip($"{s_}humerus",698,917,-109),
+            grip($"{s_}humerus",254,750,239),grip($"{s_}ulna",993,830,-312)),24,14,50));
         // Brachialis lies under the biceps and takes the ulna, not the radius, so it bends the elbow whichever way
         // the forearm is turned.
-        all.push(muscle_(a,$"{s_}brachialis",q,grips3(grip($"{s_}humerus",450,-700,0),
-            grip($"{s_}humerus",150,-700,100),grip($"{s_}ulna",880,-600,0)),18,10,50));
-        all.push(muscle_(a,$"{s_}brachioradialis",q,grips3(grip($"{s_}humerus",120,-800,600),
-            grip($"{s_}radius",800,-600,600),grip($"{s_}radius",120,-400,400)),15,8,50));
-        all.push(muscle_(a,$"{s_}flexors of the forearm",q,grips3(grip($"{s_}humerus",80,-500,-600),
-            grip($"{s_}ulna",600,-700,-200),grip($"{s_}capitate",700,-600,0)),22,8,50));
-        all.push(muscle_(a,$"{s_}extensors of the forearm",q,grips3(grip($"{s_}humerus",80,700,700),
-            grip($"{s_}radius",600,700,500),grip($"{s_}capitate",700,700,0)),20,8,50));
+        all.push(muscle_(a,$"{s_}brachialis",q,grips3(grip($"{s_}humerus",402,-583,152),grip($"{s_}humerus",92,-1000,261),grip($"{s_}ulna",836,-787,-312)),18,10,50));
+        all.push(muscle_(a,$"{s_}brachioradialis",q,grips3(grip($"{s_}humerus",166,-250,543),grip($"{s_}radius",794,-1385,179),grip($"{s_}radius",47,-462,1000)),15,8,50));
+        all.push(muscle_(a,$"{s_}flexors of the forearm",q,grips3(grip($"{s_}humerus",53,-83,-413),grip($"{s_}ulna",524,-362,-562),
+            grip($"{s_}metacarpal of the index finger",909,125,-1125)),22,8,50));
+        all.push(muscle_(a,$"{s_}extensors of the forearm",q,grips3(grip($"{s_}humerus",53,-167,1000),grip($"{s_}radius",451,462,1205),
+            grip($"{s_}metacarpal of the middle finger",912,0,875)),20,8,50));
         // ---- the hip and the leg ----
         // The great muscle of the buttock in two. Its upper fibres pass above the hip joint and open the thigh out
         // to the side; its lower fibres pass below and carry it back. Through one line it could do only the one.
-        all.push(muscle_(a,$"{s_}gluteus maximus, upper part",q,grips3(grip($"{s_}hip bone",800,850,250),
-            grip($"{s_}hip bone",600,800,700),grip($"{s_}femur",900,600,950)),26,15,70));
-        all.push(muscle_(a,$"{s_}gluteus maximus, lower part",q,grips3(grip($"{s_}hip bone",250,900,100),
-            grip($"{s_}hip bone",120,800,450),grip($"{s_}femur",850,850,450)),28,17,70));
+        all.push(muscle_(a,$"{s_}gluteus maximus, upper part",q,grips3(grip($"{s_}hip bone",790,881,-80),grip($"{s_}hip bone",572,733,781),grip($"{s_}femur",890,406,960)),26,15,70));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",860,704,182),grip($"{s_}hip bone",659,615,912),grip($"{s_}femur",907,281,960)));
+        all.push(muscle_(a,$"{s_}gluteus maximus, lower part",q,grips3(grip("sacrum",279,616,417),grip($"{s_}hip bone",223,881,299),grip($"{s_}femur",782,344,604)),28,17,70));
+        strand_too(all,a,q,grips3(grip("sacrum",471,507,542),grip($"{s_}hip bone",354,970,504),grip($"{s_}femur",812,406,723)));
+        strand_too(all,a,q,grips3(grip("coccyx",674,520,875),grip($"{s_}hip bone",127,852,66),grip($"{s_}femur",752,281,604)));
         // Gluteus medius in two as well: its front fibres turn the thigh inwards as they open it, its back fibres
         // turn it out. Both open it, which is why the whole muscle is named for that and the two halves are not.
-        all.push(muscle_(a,$"{s_}gluteus medius, front part",q,grips3(grip($"{s_}hip bone",870,-500,750),
-            grip($"{s_}hip bone",600,-300,900),grip($"{s_}femur",950,-300,900)),18,11,60));
-        all.push(muscle_(a,$"{s_}gluteus medius, back part",q,grips3(grip($"{s_}hip bone",830,700,700),
-            grip($"{s_}hip bone",560,500,880),grip($"{s_}femur",940,400,900)),18,11,60));
-        all.push(muscle_(a,$"{s_}gluteus minimus",q,grips3(grip($"{s_}hip bone",800,-300,800),
-            grip($"{s_}hip bone",600,-200,850),grip($"{s_}femur",960,-200,850)),16,8,55));
+        all.push(muscle_(a,$"{s_}gluteus medius, front part",q,grips3(grip($"{s_}hip bone",834,-600,854),grip($"{s_}hip bone",616,-304,912),grip($"{s_}femur",929,-219,921)),18,11,60));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",921,-333,883),grip($"{s_}hip bone",659,-126,971),grip($"{s_}femur",942,-31,960)));
+        all.push(muscle_(a,$"{s_}gluteus medius, back part",q,grips3(grip($"{s_}hip bone",856,526,416),grip($"{s_}hip bone",594,348,737),grip($"{s_}femur",950,469,842)),18,11,60));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",930,200,679),grip($"{s_}hip bone",638,141,883),grip($"{s_}femur",955,281,921)));
+        all.push(muscle_(a,$"{s_}gluteus minimus",q,grips3(grip($"{s_}hip bone",694,-185,474),grip($"{s_}hip bone",550,-244,796),grip($"{s_}femur",916,-281,881)),16,8,55));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",668,141,358),grip($"{s_}hip bone",528,22,737),grip($"{s_}femur",933,-156,921)));
         // The deep six: the muscles that turn the thigh outwards, and so the muscles that make a dancer's turnout.
         // Nothing in this table could do it before, which meant the library could pose a turnout and not say what
         // produced it. Every one of them runs from the back of the pelvis to the knob at the top of the thigh bone,
         // and it is that knob standing out sideways from the shaft that gives them their leverage: a pull running
         // backwards onto a point held out to the side turns the bone about its own length. They are small, and their
         // work is to hold the turnout rather than to make a large movement.
-        all.push(muscle_(a,$"{s_}piriformis",q,grips3(grip("sacrum",550,-200,0),
-            grip($"{s_}hip bone",350,500,-200),grip($"{s_}femur",985,100,900)),12,7,45));
-        all.push(muscle_(a,$"{s_}obturator internus",q,grips3(grip($"{s_}hip bone",250,-200,-600),
-            grip($"{s_}hip bone",220,500,-100),grip($"{s_}femur",970,300,850)),11,6,45));
-        all.push(muscle_(a,$"{s_}obturator externus",q,grips3(grip($"{s_}hip bone",220,-300,-400),
-            grip($"{s_}hip bone",180,300,0),grip($"{s_}femur",955,400,600)),11,6,45));
-        all.push(muscle_(a,$"{s_}superior gemellus",q,grips2(grip($"{s_}hip bone",230,500,-300),
-            grip($"{s_}femur",975,250,870)),7,5,40));
-        all.push(muscle_(a,$"{s_}inferior gemellus",q,grips2(grip($"{s_}hip bone",120,600,-250),
-            grip($"{s_}femur",960,300,850)),7,5,40));
-        all.push(muscle_(a,$"{s_}quadratus femoris",q,grips2(grip($"{s_}hip bone",60,600,-200),
-            grip($"{s_}femur",930,700,500)),11,8,45));
+        all.push(muscle_(a,$"{s_}piriformis",q,grips3(grip("sacrum",500,-205,250),grip($"{s_}hip bone",463,585,51),grip($"{s_}femur",961,281,644)),12,7,45));
+        all.push(muscle_(a,$"{s_}obturator internus",q,grips3(grip($"{s_}hip bone",275,-304,-664),grip($"{s_}hip bone",214,526,-226),grip($"{s_}femur",946,406,525)),11,6,45));
+        all.push(muscle_(a,$"{s_}obturator externus",q,grips3(grip($"{s_}hip bone",258,-481,-314),grip($"{s_}hip bone",249,81,212),grip($"{s_}femur",907,469,485)),11,6,45));
+        all.push(muscle_(a,$"{s_}superior gemellus",q,grips2(grip($"{s_}hip bone",275,526,-226),grip($"{s_}femur",942,406,525)),7,5,40));
+        all.push(muscle_(a,$"{s_}inferior gemellus",q,grips2(grip($"{s_}hip bone",153,319,-226),grip($"{s_}femur",929,469,485)),7,5,40));
+        all.push(muscle_(a,$"{s_}quadratus femoris",q,grips2(grip($"{s_}hip bone",100,200,-139),grip($"{s_}femur",868,656,406)),11,8,45));
         // Iliopsoas comes off the lumbar spine and the inner blade of the hip and takes the thigh bone's inner top:
         // it is the one that lifts the knee, and it crosses in front of the hip to do it.
         // The two that are usually counted as one. The psoas comes off the spine and the iliacus off the inner face of
         // the hip bone, and they join to the same knob on the thigh bone: the psoas therefore pulls on the lower back
         // as well as the hip, which the iliacus does not.
-        all.push(muscle_(a,$"{s_}psoas major",q,grips3(grip("lumbar vertebra 3",500,-200,0),
-            grip($"{s_}hip bone",300,-950,-250),grip($"{s_}femur",855,400,-300)),16,9,55));
-        all.push(muscle_(a,$"{s_}iliacus",q,grips3(grip($"{s_}hip bone",800,-600,-150),
-            grip($"{s_}hip bone",300,-900,-250),grip($"{s_}femur",855,400,-300)),16,9,55));
+        all.push(muscle_(a,$"{s_}psoas major",q,grips3(grip("lumbar vertebra 2",543,-594,591),grip($"{s_}hip bone",485,-837,36),grip($"{s_}femur",834,594,-69)),16,9,55));
+        all.push(muscle_(a,$"{s_}iliacus",q,grips3(grip($"{s_}hip bone",834,-126,299),grip($"{s_}hip bone",493,-867,153),grip($"{s_}femur",825,594,-30)),16,9,55));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",769,-511,591),grip($"{s_}hip bone",520,-867,212),grip($"{s_}femur",825,594,-30)));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",769,259,95),grip($"{s_}hip bone",476,-837,95),grip($"{s_}femur",829,594,-30)));
         // The quadriceps goes over the kneecap, and that is the whole point of the kneecap. Run straight from femur
         // to tibia its line passes almost through the knee's axis and its moment arm collapses to 5 mm at half a
         // right angle, where a measured one is near its largest.
@@ -161,133 +179,136 @@ export List<Pull> every_pull(Atlas a){
         // hip, which is why it alone lifts the thigh as well as straightening the knee, and why a dancer's developpe
         // uses it and the three vasti do not. All four run over the kneecap, which holds the tendon forward of the
         // knee's axis and is what gives them their moment arm there.
-        all.push(muscle_(a,$"{s_}rectus femoris",q,grips5(grip($"{s_}hip bone",700,-900,300),
-            grip($"{s_}femur",700,-800,0),grip($"{s_}femur",250,-800,0),
-            grip($"{s_}kneecap",500,-600,0),grip($"{s_}tibia",930,-700,0)),16,9,60));
-        all.push(muscle_(a,$"{s_}vastus lateralis",q,grips4(grip($"{s_}femur",820,300,800),
-            grip($"{s_}femur",400,-200,700),grip($"{s_}kneecap",500,-600,300),
-            grip($"{s_}tibia",930,-700,0)),20,9,60));
-        all.push(muscle_(a,$"{s_}vastus medialis",q,grips4(grip($"{s_}femur",600,300,-800),
-            grip($"{s_}femur",250,-200,-700),grip($"{s_}kneecap",500,-600,-300),
-            grip($"{s_}tibia",930,-700,0)),18,9,60));
-        all.push(muscle_(a,$"{s_}vastus intermedius",q,grips4(grip($"{s_}femur",750,-700,0),
-            grip($"{s_}femur",350,-800,0),grip($"{s_}kneecap",500,-500,0),
-            grip($"{s_}tibia",930,-700,0)),16,8,60));
+        all.push(muscle_(a,$"{s_}rectus femoris",q,grips5(grip($"{s_}hip bone",511,-600,387),grip($"{s_}femur",691,-1219,287),grip($"{s_}femur",216,-1156,-109),
+            grip($"{s_}kneecap",500,-1300,-48),grip($"{s_}tibia",890,-1000,-28)),16,9,60));
+        all.push(muscle_(a,$"{s_}vastus lateralis",q,grips4(grip($"{s_}femur",821,-31,921),grip($"{s_}femur",410,-594,644),grip($"{s_}kneecap",738,-900,524),
+            grip($"{s_}tibia",885,-1000,28)),20,9,60));
+        all.push(muscle_(a,$"{s_}vastus medialis",q,grips4(grip($"{s_}femur",648,-156,168),grip($"{s_}femur",259,-594,-465),grip($"{s_}kneecap",690,-900,-571),
+            grip($"{s_}tibia",885,-1000,-83)),18,9,60));
+        all.push(muscle_(a,$"{s_}vastus intermedius",q,grips4(grip($"{s_}femur",648,-594,406),grip($"{s_}femur",281,-1031,-30),grip($"{s_}kneecap",786,-1000,-48),
+            grip($"{s_}tibia",880,-1000,-28)),16,8,60));
         // The hamstrings as their four heads. Three run from the sitting bone and so bend the knee and carry the thigh
         // back together, which is the arabesque; the short head of the biceps starts on the thigh bone itself and only
         // bends the knee. Two go to the inner side of the shin and two to the outer, which is why they turn the bent
         // knee as well as bending it.
-        all.push(muscle_(a,$"{s_}biceps femoris, long head",q,grips4(grip($"{s_}hip bone",80,700,-100),
-            grip($"{s_}femur",600,800,400),grip($"{s_}femur",150,800,600),
-            grip($"{s_}fibula",950,400,500)),18,9,60));
-        all.push(muscle_(a,$"{s_}biceps femoris, short head",q,grips3(grip($"{s_}femur",450,800,500),
-            grip($"{s_}femur",150,800,600),grip($"{s_}fibula",950,400,500)),12,7,50));
-        all.push(muscle_(a,$"{s_}semitendinosus",q,grips4(grip($"{s_}hip bone",80,700,-200),
-            grip($"{s_}femur",550,800,-500),grip($"{s_}femur",120,800,-600),
-            grip($"{s_}tibia",900,-100,-800)),14,7,50));
-        all.push(muscle_(a,$"{s_}semimembranosus",q,grips4(grip($"{s_}hip bone",60,800,-300),
-            grip($"{s_}femur",500,900,-600),grip($"{s_}femur",120,900,-700),
-            grip($"{s_}tibia",920,500,-700)),16,8,50));
+        all.push(muscle_(a,$"{s_}biceps femoris, long head",q,grips4(grip($"{s_}hip bone",83,319,-314),grip($"{s_}femur",432,1094,50),grip($"{s_}femur",130,1344,248),
+            grip($"{s_}fibula",992,724,613)),18,9,60));
+        all.push(muscle_(a,$"{s_}biceps femoris, short head",q,grips3(grip($"{s_}femur",346,94,129),grip($"{s_}femur",130,969,248),grip($"{s_}fibula",992,448,871)),12,7,50));
+        all.push(muscle_(a,$"{s_}semitendinosus",q,grips4(grip($"{s_}hip bone",100,348,-401),grip($"{s_}femur",216,1281,-624),grip($"{s_}tibia",945,867,-1222),
+            grip($"{s_}tibia",860,-267,-556)),14,7,50));
+        all.push(muscle_(a,$"{s_}semimembranosus",q,grips4(grip($"{s_}hip bone",135,348,-285),grip($"{s_}femur",346,1031,-505),grip($"{s_}femur",65,1219,-901),
+            grip($"{s_}tibia",945,933,-889)),16,8,50));
         // The adductors, each on its own. They draw the thigh back towards the midline, which is what holds the knees
         // together in the Wing Chun stance, and they are the muscles a dancer's turnout works against.
-        all.push(muscle_(a,$"{s_}pectineus",q,grips3(grip($"{s_}hip bone",250,-700,-450),
-            grip($"{s_}femur",860,500,-350),grip($"{s_}femur",760,700,-400)),14,8,50));
-        all.push(muscle_(a,$"{s_}adductor longus",q,grips3(grip($"{s_}hip bone",150,-600,-700),
-            grip($"{s_}femur",600,700,-600),grip($"{s_}femur",450,800,-600)),18,9,55));
-        all.push(muscle_(a,$"{s_}adductor brevis",q,grips3(grip($"{s_}hip bone",120,-400,-800),
-            grip($"{s_}femur",800,700,-600),grip($"{s_}femur",680,800,-600)),14,8,50));
-        all.push(muscle_(a,$"{s_}adductor magnus",q,grips4(grip($"{s_}hip bone",60,500,-600),
-            grip($"{s_}femur",780,800,-600),grip($"{s_}femur",400,900,-700),
-            grip($"{s_}femur",120,400,-900)),26,10,65));
+        all.push(muscle_(a,$"{s_}pectineus",q,grips3(grip($"{s_}hip bone",380,-659,-460),grip($"{s_}femur",842,-94,-109),grip($"{s_}femur",773,156,366)),14,8,50));
+        all.push(muscle_(a,$"{s_}adductor longus",q,grips3(grip($"{s_}hip bone",310,-926,-869),grip($"{s_}femur",605,-94,-545),grip($"{s_}femur",497,31,168)),18,9,55));
+        all.push(muscle_(a,$"{s_}adductor brevis",q,grips3(grip($"{s_}hip bone",240,-807,-839),grip($"{s_}femur",734,31,-505),grip($"{s_}femur",680,156,287)),14,8,50));
+        all.push(muscle_(a,$"{s_}adductor magnus",q,grips4(grip($"{s_}hip bone",57,81,-460),grip($"{s_}femur",605,719,-426),grip($"{s_}femur",389,281,-188),
+            grip($"{s_}femur",86,-31,-941)),26,10,65));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",57,81,-460),grip($"{s_}femur",670,656,-109),grip($"{s_}femur",648,219,287)));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",66,111,-431),grip($"{s_}femur",432,781,-584),grip($"{s_}femur",259,31,-109)));
         // Sartorius runs from the point of the hip across the thigh to the inner side of the shin: the longest in the
         // body, and it crosses both hip and knee because it does something at each.
-        all.push(muscle_(a,$"{s_}sartorius",q,grips4(grip($"{s_}hip bone",900,-800,700),
-            grip($"{s_}femur",650,-600,-200),grip($"{s_}femur",200,0,-800),
-            grip($"{s_}tibia",900,-200,-800)),12,8,50));
-        all.push(muscle_(a,$"{s_}gracilis",q,grips3(grip($"{s_}hip bone",60,-300,-900),
-            grip($"{s_}femur",400,100,-900),grip($"{s_}tibia",900,-100,-800)),12,7,50));
-        all.push(muscle_(a,$"{s_}tensor fasciae latae",q,grips3(grip($"{s_}hip bone",900,-400,900),
-            grip($"{s_}femur",700,0,1000),grip($"{s_}tibia",930,0,900)),14,8,50));
+        all.push(muscle_(a,$"{s_}sartorius",q,grips4(grip($"{s_}hip bone",686,-867,737),grip($"{s_}femur",518,-1031,-347),grip($"{s_}tibia",955,400,-1278),
+            grip($"{s_}tibia",870,-200,-583)),12,8,50));
+        all.push(muscle_(a,$"{s_}gracilis",q,grips3(grip($"{s_}hip bone",188,-778,-839),grip($"{s_}tibia",955,533,-1306),grip($"{s_}tibia",880,-133,-583)),12,7,50));
+        all.push(muscle_(a,$"{s_}tensor fasciae latae",q,grips3(grip($"{s_}hip bone",729,-778,825),grip($"{s_}femur",648,-156,1079),grip($"{s_}tibia",960,-467,944)),14,8,50));
         // The two heads of the calf, each from its own knuckle at the bottom of the thigh bone. Both cross the knee as
         // well as the ankle, so what they can do at the ankle depends on what the knee is doing: this is why a dancer
         // rises higher on a straight knee than a bent one.
-        all.push(muscle_(a,$"{s_}gastrocnemius, medial head",q,grips4(grip($"{s_}femur",80,900,-500),
-            grip($"{s_}tibia",820,900,-200),grip($"{s_}tibia",450,900,-100),
-            grip($"{s_}heel bone",700,900,-100)),26,11,60));
-        all.push(muscle_(a,$"{s_}gastrocnemius, lateral head",q,grips4(grip($"{s_}femur",80,900,600),
-            grip($"{s_}tibia",820,900,300),grip($"{s_}tibia",450,900,150),
-            grip($"{s_}heel bone",700,900,100)),24,11,60));
+        all.push(muscle_(a,$"{s_}gastrocnemius, medial head",q,grips4(grip($"{s_}femur",99,781,-703),grip($"{s_}tibia",840,1667,-444),grip($"{s_}tibia",490,1333,-222),
+            grip($"{s_}heel bone",542,963,-80)),26,11,60));
+        all.push(muscle_(a,$"{s_}gastrocnemius, lateral head",q,grips4(grip($"{s_}femur",99,781,50),grip($"{s_}tibia",840,1667,333),grip($"{s_}tibia",490,1333,0),
+            grip($"{s_}heel bone",542,963,40)),24,11,60));
         // Soleus lies under the calf and starts below the knee, so it points the foot whatever the knee is doing.
-        all.push(muscle_(a,$"{s_}soleus",q,grips3(grip($"{s_}tibia",880,800,300),
-            grip($"{s_}tibia",400,900,100),grip($"{s_}heel bone",700,900,0)),26,10,60));
-        all.push(muscle_(a,$"{s_}tibialis anterior",q,grips3(grip($"{s_}tibia",850,-800,-300),
-            grip($"{s_}tibia",350,-900,-300),grip($"{s_}inner cuneiform",500,0,0)),20,8,40));
-        all.push(muscle_(a,$"{s_}tibialis posterior",q,grips3(grip($"{s_}tibia",800,900,-200),
-            grip($"{s_}tibia",350,800,-300),grip($"{s_}navicular",500,0,0)),14,7,40));
-        all.push(muscle_(a,$"{s_}peroneals",q,grips3(grip($"{s_}fibula",850,300,900),
-            grip($"{s_}fibula",300,400,900),grip($"{s_}cuboid",500,0,500)),14,7,40));
-        all.push(muscle_(a,$"{s_}long extensor of the toes",q,grips3(grip($"{s_}fibula",820,-600,300),
-            grip($"{s_}tibia",300,-900,200),grip($"{s_}metatarsal of the second toe",400,-400,0)),12,6,40));
-        all.push(muscle_(a,$"{s_}long flexor of the toes",q,grips3(grip($"{s_}tibia",750,800,-400),
-            grip($"{s_}tibia",300,800,-300),grip($"{s_}metatarsal of the great toe",300,600,0)),12,6,40));
+        all.push(muscle_(a,$"{s_}soleus",q,grips3(grip($"{s_}tibia",815,667,111),grip($"{s_}tibia",440,1133,-56),grip($"{s_}heel bone",500,963,-40)),26,10,60));
+        all.push(muscle_(a,$"{s_}tibialis anterior",q,grips4(grip($"{s_}tibia",840,-400,389),grip($"{s_}tibia",290,-667,-56),grip($"{s_}tibia",78,-867,-333),
+            grip($"{s_}inner cuneiform",227,-91,-667)),20,8,40));
+        all.push(muscle_(a,$"{s_}tibialis posterior",q,grips4(grip($"{s_}tibia",690,600,56),grip($"{s_}tibia",140,733,-444),grip($"{s_}tibia",10,800,-889),
+            grip($"{s_}navicular",250,0,-889)),14,7,40));
+        all.push(muscle_(a,$"{s_}peroneals",q,grips4(grip($"{s_}fibula",842,448,742),grip($"{s_}fibula",168,724,-161),grip($"{s_}fibula",18,724,-290),
+            grip($"{s_}metatarsal of the little toe",762,938,1000)),14,7,40));
+        all.push(muscle_(a,$"{s_}long extensor of the toes",q,grips4(grip($"{s_}fibula",842,-241,-32),grip($"{s_}tibia",290,-467,278),grip($"{s_}talus",1139,-831,-29),
+            grip($"{s_}second toe, last bone",1000,1875,0)),12,6,40));
+        all.push(muscle_(a,$"{s_}long flexor of the toes",q,grips4(grip($"{s_}tibia",490,600,-222),grip($"{s_}tibia",15,800,-778),
+            grip($"{s_}metatarsal of the second toe",56,971,0),grip($"{s_}second toe, last bone",0,1875,0)),12,6,40));
         // The one that hitches the pelvis up on its own side. It belongs here because it is what lets the pelvis tilt
         // under a leg lifted to the side, which is how a dancer finds the degrees the hip itself does not have.
-        all.push(muscle_(a,$"{s_}quadratus lumborum",q,grips3(grip($"{s_}rib 12",300,600,300),
-            grip("lumbar vertebra 3",500,500,0),grip($"{s_}hip bone",980,400,-100)),16,9,55));
+        all.push(muscle_(a,$"{s_}quadratus lumborum",q,grips3(grip($"{s_}rib 12",424,343,678),grip("lumbar vertebra 3",657,797,1409),grip($"{s_}hip bone",948,407,591)),16,9,55));
 
         // ---- the trunk and the neck ----
         // These work the spine, which until now did not bend, so they were laid out as shapes and did nothing. Every
         // posture of the standard repertoire is in the back as much as the legs - an arabesque, a cambre, a penche,
         // and every epaulement - so they are declared by their bones like the rest and their action is measured.
         // The three columns of the erector spinae, which arch the back and lean it to their own side.
-        all.push(muscle_(a,$"{s_}iliocostalis",q,grips4(grip($"{s_}hip bone",930,850,-150),
-            grip($"{s_}rib 10",750,800,250),grip($"{s_}rib 7",820,750,300),
-            grip($"{s_}rib 4",850,700,250)),18,10,60));
-        all.push(muscle_(a,$"{s_}longissimus",q,grips4(grip("sacrum",350,900,250),
-            grip("lumbar vertebra 2",500,850,900),grip("thoracic vertebra 7",500,800,900),
-            grip("cervical vertebra 4",500,700,800)),20,10,60));
-        all.push(muscle_(a,$"{s_}spinalis",q,grips3(grip("lumbar vertebra 2",400,980,250),
-            grip("thoracic vertebra 9",500,980,200),grip("thoracic vertebra 3",500,980,200)),12,7,50));
+        all.push(muscle_(a,$"{s_}iliocostalis",q,grips4(grip($"{s_}hip bone",860,644,241),grip($"{s_}rib 10",802,1000,32),grip($"{s_}rib 7",820,1000,-85),
+            grip($"{s_}rib 4",853,950,-111)),18,10,60));
+        all.push(muscle_(a,$"{s_}longissimus",q,grips4(grip("sacrum",615,288,458),grip("lumbar vertebra 2",543,1029,773),
+            grip("thoracic vertebra 7",721,806,1000),grip("cervical vertebra 4",619,550,857)),20,10,60));
+        all.push(muscle_(a,$"{s_}spinalis",q,grips3(grip("lumbar vertebra 2",429,971,91),grip("thoracic vertebra 9",175,1031,286),
+            grip("thoracic vertebra 3",147,862,118)),12,7,50));
         // The deepest of them, running from one vertebra to the next but two or three above: it turns the back as
         // well as arching it, and it is what holds the spine steady under everything else.
-        all.push(muscle_(a,$"{s_}multifidus",q,grips3(grip("sacrum",500,900,400),
-            grip("lumbar vertebra 3",400,900,500),grip("thoracic vertebra 10",500,900,400)),12,7,50));
+        all.push(muscle_(a,$"{s_}multifidus",q,grips3(grip("sacrum",692,178,292),grip("lumbar vertebra 3",543,1145,364),
+            grip("thoracic vertebra 12",441,788,120)),12,7,50));
         // The wall of the belly. The straight one bends the trunk forward; the two oblique ones bend and lean it and
         // turn it, each to its own side, and the deep one wraps the waist without working the spine at all.
-        all.push(muscle_(a,$"{s_}rectus abdominis",q,grips4(grip($"{s_}hip bone",120,-950,-650),
-            grip($"{s_}costal cartilage 9",400,-900,-400),grip($"{s_}costal cartilage 7",500,-900,-300),
-            grip($"{s_}costal cartilage 5",600,-900,-200)),22,12,65));
-        all.push(muscle_(a,$"{s_}external oblique",q,grips3(grip($"{s_}rib 7",650,-250,700),
-            grip($"{s_}rib 10",600,-100,750),grip($"{s_}hip bone",950,-100,800)),20,12,70));
-        // Its line is kept out at the side of the ribs rather than carried in to the midline. A sheet is being stood
-        // in for by one line, and a line that ends near the spine has almost no leverage about it: ending on the
-        // cartilage by the breastbone, this one turned the trunk the wrong way, against its pairing with the external
-        // oblique. Out at the ribs it turns the trunk to its own side, as the pair is described.
-        all.push(muscle_(a,$"{s_}internal oblique",q,grips3(grip($"{s_}hip bone",900,650,550),
-            grip($"{s_}rib 11",450,-250,800),grip($"{s_}rib 9",560,-750,600)),18,11,65));
-        all.push(muscle_(a,$"{s_}transversus abdominis",q,grips3(grip($"{s_}hip bone",880,200,700),
-            grip($"{s_}rib 11",450,-300,400),grip("breastbone",60,-900,0)),16,10,70));
+        all.push(muscle_(a,$"{s_}rectus abdominis",q,grips4(grip($"{s_}hip bone",362,-867,-810),grip($"{s_}costal cartilage 9",-1091,-2600,-2043),
+            grip($"{s_}costal cartilage 7",534,-1190,-200),grip($"{s_}costal cartilage 5",659,-1111,-133)),22,12,65));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",354,-867,-898),grip($"{s_}costal cartilage 9",-1091,-2760,-2739),
+            grip("breastbone",22,-939,214)));
+        all.push(muscle_(a,$"{s_}external oblique",q,grips3(grip($"{s_}rib 7",252,-456,783),grip($"{s_}rib 10",123,-659,952),grip($"{s_}hip bone",729,-778,825)),20,12,70));
+        strand_too(all,a,q,grips3(grip($"{s_}rib 6",263,-451,774),grip($"{s_}rib 9",235,-635,831),grip($"{s_}hip bone",694,-837,737)));
+        strand_too(all,a,q,grips3(grip($"{s_}rib 9",261,-527,785),grip($"{s_}rib 11",-425,-931,1294),grip($"{s_}hip bone",913,-452,854)));
+        strand_too(all,a,q,grips3(grip($"{s_}rib 11",151,-724,927),grip($"{s_}rib 12",-303,-731,1782),grip($"{s_}hip bone",974,-7,825)));
+        // Of the inner oblique the first line is the front of the sheet, which runs up and in from the point of the hip to
+        // the cartilages. That is the part that turns the trunk to its own side; the back of it, from the crest straight
+        // up to the last ribs, leans the trunk and hardly turns it.
+        all.push(muscle_(a,$"{s_}internal oblique",q,grips3(grip($"{s_}hip bone",860,-570,839),grip($"{s_}costal cartilage 10",-1152,-520,830),
+            grip($"{s_}costal cartilage 8",154,-840,-783)),18,11,65));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",956,259,650),grip($"{s_}rib 12",-455,-552,1414),grip($"{s_}rib 11",205,-609,908)));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",983,-126,854),grip($"{s_}rib 11",-562,-1069,1294),grip($"{s_}rib 10",123,-807,825)));
+        all.push(muscle_(a,$"{s_}transversus abdominis",q,grips3(grip($"{s_}hip bone",974,-37,825),grip($"{s_}rib 11",-562,-1529,1037),grip("breastbone",22,-818,143)),16,10,70));
+        strand_too(all,a,q,grips3(grip($"{s_}hip bone",948,259,620),grip($"{s_}rib 11",-973,-1759,927),grip("breastbone",11,-697,71)));
+        strand_too(all,a,q,grips3(grip($"{s_}rib 12",121,-851,954),grip($"{s_}costal cartilage 10",-848,-1160,149),
+            grip($"{s_}costal cartilage 7",260,-238,86)));
         // The intercostals, between one rib and the next. They work the ribs and not the spine, and say so.
-        all.push(muscle_(a,$"{s_}intercostal muscles",q,grips3(grip($"{s_}rib 8",600,200,500),
-            grip($"{s_}rib 6",600,200,550),grip($"{s_}rib 4",600,200,500)),10,8,70));
+        all.push(muscle_(a,$"{s_}intercostal muscles",q,grips3(grip($"{s_}rib 3",469,230,915),grip($"{s_}rib 4",707,255,944),grip($"{s_}rib 4",507,280,907)),10,8,70));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 1",429,-393,708),grip($"{s_}rib 2",173,-471,730)));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 2",423,294,757),grip($"{s_}rib 3",422,176,872)));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 3",109,-473,830),grip($"{s_}rib 4",213,-516,778)));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 4",533,304,889),grip($"{s_}rib 5",534,254,881)));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 5",261,-456,763),grip($"{s_}rib 6",263,-463,758)));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 5",534,254,881),grip($"{s_}rib 6",525,269,887)));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 6",263,-463,758),grip($"{s_}rib 7",252,-467,767)));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 6",525,269,887),grip($"{s_}rib 7",523,243,891)));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 7",252,-467,767),grip($"{s_}rib 8",260,-488,771)));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 7",523,243,891),grip($"{s_}rib 8",528,188,893)));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 8",528,188,893),grip($"{s_}rib 9",522,122,892)));
+        strand_too(all,a,q,grips2(grip($"{s_}rib 9",522,122,892),grip($"{s_}rib 10",528,52,873)));
         // The three parts of the trapezius, which pull the shoulder blade three different ways and, at the top,
         // hold the head. In a port de bras it is the upper part that carries the arm's weight through the neck.
-        all.push(muscle_(a,$"{s_}trapezius, upper part",q,grips3(grip("cranium",120,920,180),
-            grip("cervical vertebra 5",500,950,150),grip($"{s_}collarbone",780,250,450)),16,9,60));
-        all.push(muscle_(a,$"{s_}trapezius, middle part",q,grips2(grip("thoracic vertebra 3",500,960,150),
-            grip($"{s_}shoulder blade",620,650,-500)),16,9,60));
-        all.push(muscle_(a,$"{s_}trapezius, lower part",q,grips2(grip("thoracic vertebra 9",500,960,150),
-            grip($"{s_}shoulder blade",560,600,-750)),14,9,60));
+        all.push(muscle_(a,$"{s_}trapezius, upper part",q,grips3(grip("cranium",293,882,192),grip("cervical vertebra 5",476,1650,786),grip($"{s_}collarbone",960,739,812)),16,9,60));
+        strand_too(all,a,q,grips3(grip("cervical vertebra 7",333,900,71),grip("thoracic vertebra 1",700,464,1667),
+            grip($"{s_}shoulder blade",972,-241,756)));
+        strand_too(all,a,q,grips3(grip("cranium",305,902,274),grip("cervical vertebra 6",905,1200,1214),grip($"{s_}collarbone",980,768,925)));
+        all.push(muscle_(a,$"{s_}trapezius, middle part",q,grips2(grip("thoracic vertebra 2",156,929,57),grip($"{s_}shoulder blade",926,276,282)),16,9,60));
+        strand_too(all,a,q,grips2(grip("thoracic vertebra 1",133,893,56),grip($"{s_}shoulder blade",960,0,511)));
+        strand_too(all,a,q,grips2(grip("thoracic vertebra 4",111,897,61),grip($"{s_}shoulder blade",835,690,-328)));
+        all.push(muscle_(a,$"{s_}trapezius, lower part",q,grips2(grip("thoracic vertebra 9",125,969,71),grip($"{s_}shoulder blade",744,828,-740)),14,9,60));
+        strand_too(all,a,q,grips2(grip("thoracic vertebra 6",73,933,65),grip($"{s_}shoulder blade",778,862,-649)));
+        strand_too(all,a,q,grips3(grip("thoracic vertebra 12",147,1030,80),grip("thoracic vertebra 9",575,1094,714),
+            grip($"{s_}shoulder blade",733,897,-710)));
         // The neck. The sternocleidomastoid bends the head forward and leans it to its own side while turning the
         // face to the other; the splenius arches it back and turns the face to its own.
-        all.push(muscle_(a,$"{s_}sternocleidomastoid",q,grips3(grip("breastbone",920,-750,-250),
-            grip($"{s_}collarbone",150,-500,250),grip("cranium",90,520,620)),14,8,55));
-        all.push(muscle_(a,$"{s_}splenius",q,grips3(grip("thoracic vertebra 2",500,950,120),
-            grip("cervical vertebra 5",500,900,450),grip("cranium",160,900,450)),14,8,55));
-        all.push(muscle_(a,$"{s_}scalenes",q,grips3(grip("cervical vertebra 4",500,250,700),
-            grip("cervical vertebra 6",500,200,750),grip($"{s_}rib 1",650,-150,400)),12,7,50));
-        all.push(muscle_(a,$"{s_}longus colli",q,grips3(grip("thoracic vertebra 2",500,-850,100),
-            grip("cervical vertebra 5",500,-850,150),grip("cervical vertebra 2",500,-800,150)),9,6,50));
+        all.push(muscle_(a,$"{s_}sternocleidomastoid",q,grips3(grip("breastbone",978,394,500),grip($"{s_}collarbone",920,-420,-700),grip("cranium",167,118,767)),14,8,55));
+        strand_too(all,a,q,grips3(grip($"{s_}collarbone",400,-652,-625),grip($"{s_}collarbone",1220,-304,-525),grip("cranium",178,255,767)));
+        all.push(muscle_(a,$"{s_}splenius",q,grips3(grip("thoracic vertebra 2",219,857,57),grip("cervical vertebra 5",571,1350,929),
+            grip("cranium",224,235,740)),14,8,55));
+        all.push(muscle_(a,$"{s_}scalenes",q,grips3(grip("cervical vertebra 4",619,450,857),grip("cervical vertebra 6",429,-100,1214),
+            grip($"{s_}rib 1",571,-230,792)),12,7,50));
+        all.push(muscle_(a,$"{s_}longus colli",q,grips3(grip("thoracic vertebra 2",625,-1143,171),grip("cervical vertebra 5",571,-1250,286),
+            grip("cervical vertebra 2",308,-1048,179)),9,6,50));
     }
     return all;
 }
@@ -300,14 +321,36 @@ export List<int> on_bone(Atlas a,string name,int along,int out_,int side){
     for(int i=0;i<a.many();i+=1){
         if(a.parts[i].name==name){
             List<int> b=span_(a.parts[i].shape);                              // millimetres
-            int x=((b[0]+b[3])/2+(b[3]-b[0])*fx_clamp(out_,-1000,1000)/2000)*10;
-            int y=(b[1]+(b[4]-b[1])*fx_clamp(along,0,1000)/1000)*10;
-            int z=((b[2]+b[5])/2+(b[5]-b[2])*fx_clamp(side,-1000,1000)/2000)*10;
+            int x=((b[0]+b[3])/2+(b[3]-b[0])*fx_clamp(out_,-4000,4000)/2000)*10;
+            int y=(b[1]+(b[4]-b[1])*fx_clamp(along,-1000,2000)/1000)*10;
+            int z=((b[2]+b[5])/2+(b[5]-b[2])*fx_clamp(side,-4000,4000)/2000)*10;
             List<int> p=new List<int>();p.push(x);p.push(y);p.push(z);return p;
         }
     }
     List<int> p=new List<int>();p.push(0);p.push(0);p.push(0);return p;
 }
+// How far a place is from the surface of a bone, in tenths of a millimetre: negative inside it.
+export int off_the_bone(Solid bone,Spot q){return plain_distance(bone.lumps,tenths(q.x),tenths(q.y),tenths(q.z))*10/MM;}
+// The nearest place to q that stands so far off the surface of a bone, found by walking straight towards it.
+//
+// A bone's box is not the bone. For as long as an attachment was a share of the box and no more, a muscle could be fixed
+// to the empty corner of it, and most were: at rest the serratus stood 67 mm clear of the shoulder blade and the iliacus
+// 44 mm clear of the hip bone, and the test that asked whether each point lay inside the box was content with all of
+// them. The share now only says which part of the bone is meant, and the end of the muscle is put on the bone itself.
+export Spot on_the_surface(Solid bone,Spot q,int off){
+    int x=tenths(q.x);int y=tenths(q.y);int z=tenths(q.z);int e=512;
+    for(int i=0;i<24;i+=1){
+        int d=plain_distance(bone.lumps,x,y,z)-tenths(off);if(fx_abs(d)<40){break;}
+        int gx=plain_distance(bone.lumps,x+e,y,z)-plain_distance(bone.lumps,x-e,y,z);
+        int gy=plain_distance(bone.lumps,x,y+e,z)-plain_distance(bone.lumps,x,y-e,z);
+        int gz=plain_distance(bone.lumps,x,y,z+e)-plain_distance(bone.lumps,x,y,z-e);
+        int l=fx_max(fx_sqrt(gx*gx+gy*gy+gz*gz),1);int go=d*9/10;
+        x-=gx*go/l;y-=gy*go/l;z-=gz*go/l;
+    }
+    return spot(x*10/MM,y*10/MM,z*10/MM);
+}
+// A place a muscle passes on its way, moved out only if the bone is in the way of it.
+Spot kept_off(Solid bone,Spot q,int off){if(off_the_bone(bone,q)>=off){return q;}return on_the_surface(bone,q,off);}
 // A line through a run of such points, with the bone each is on.
 export struct Grip { string bone;int along;int out_;int side; }
 export Pull muscle_(Atlas a,string name,int q,List<Grip> grips,int r0,int r1,int melt){
@@ -319,10 +362,12 @@ export Pull muscle_(Atlas a,string name,int q,List<Grip> grips,int r0,int r1,int
         // right tensor fasciae latae came out at z -10, all but on the midline, where its mirror is -132, and the
         // gracilis was exactly inverted. Both sides were built from this one declaration, so the test that compares
         // the muscle table against the atlas agreed with itself perfectly and saw nothing.
-        List<int> p=on_bone(a,g.bone,g.along,g.out_,g.side*q);
-        way.push(p[0]);way.push(p[1]);way.push(p[2]);on.push(g.bone);
+        List<int> p=on_bone(a,g.bone,g.along,g.out_,g.side*q);Spot at_=spot(p[0],p[1],p[2]);
+        int k=bone_i(a,g.bone);
+        if(k>=0){if(i==0||i==grips.len()-1){at_=on_the_surface(a.parts[k].shape,at_,0);}else{at_=kept_off(a.parts[k].shape,at_,a.fine(r1*5));}}
+        way.push(at_.x);way.push(at_.y);way.push(at_.z);on.push(g.bone);
     }
-    return new Pull{name:name,q:q,way:way,on:on,r0:r0,r1:r1,melt:melt,built:true};
+    return new Pull{name:name,q:q,way:way,on:on,r0:r0,r1:r1,melt:melt,built:true,beside:new List<Pull>()};
 }
 export Grip grip(string bone,int along,int out_,int side){return new Grip{bone:bone,along:along,out_:out_,side:side};}
 // The line in tenths of a millimetre, where the skeleton stands it.
@@ -337,17 +382,10 @@ export List<int> pull_moved(Atlas a,Pose po,bool woman,GrownUp age,List<int> way
     List<int> out_=new List<int>();int n=way.len()/3;List<int> here=pull_at(a,way,built);
     for(int i=0;i<n;i+=1){
         Spot p=spot(here[i*3],here[i*3+1],here[i*3+2]);
-        List<int> bone=bone_span(a,on[i]);
-        Spot m=moved_on(a,po,woman,age,p,bone,rides_the_chest(on[i]));
+        Spot m=moved_with(a,po,woman,age,p,on[i]);
         out_.push(m.x);out_.push(m.y);out_.push(m.z);
     }
     return out_;
-}
-// The box round a named bone, which is what says whether the joints carried it.
-List<int> bone_span(Atlas a,string name){
-    for(int i=0;i<a.many();i+=1){if(a.parts[i].name==name){return span_(a.parts[i].shape);}}
-    List<int> none_=new List<int>();for(int k=0;k<6;k+=1){none_.push(0);}
-    return none_;
 }
 // How long a line already in tenths is.
 export int laid_length(List<int> at_){
@@ -362,37 +400,23 @@ export int laid_length(List<int> at_){
 // what it is made of has not gone anywhere: the volume of a tube of length L and radius r goes as L times r squared,
 // so holding that still means r goes as one over the square root of L. The bulge is capped: past a point a belly
 // meets the bone and this says nothing about where it really goes.
+//
+// It is laid along the line itself, thin where it is fixed and fullest in between. It used to have one egg set on the
+// middle of it that always stood upright, whichever way the muscle ran, so a raised arm was covered in spikes and the
+// muscles under a pointed foot hung down through the floor.
 export void lay_belly(Atlas a,Solid s,List<int> at_,int r0,int r1,int melt,int was,int now){
     int fat=1024;
     if(now>0&&was>0){fat=fx_clamp(fx_sqrt(was*1048576/now),724,1448);}        // 1024 is unchanged; 1448 is twice the area
-    int n=at_.len()/3;
-    // The belly. A muscle is not a cord of even thickness: it is thickest between its ends, and that is where the
-    // thickening of a shortened muscle shows. Laid at the middle of the line, along it, and fattened by the same
-    // factor as the rest, so a muscle that has drawn its ends together stands out further.
-    int mid=n/2;if(n<3){mid=0;}
-    int rb=((r0+r1)/2)*fat/1024*11/10;
-    int along=laid_length(at_)/5;
-    s.turned_egg(spot(at_[mid*3],at_[mid*3+1],at_[mid*3+2]),spot(a.size(rb),fx_max(along,a.size(rb)),a.size(rb)),0,0,0,70);
-    if(n>=5){
-        // A belly to the point it runs over, then a thin tendon from there to the bone it pulls on.
-        s.run_(way4(spot(at_[0],at_[1],at_[2]),spot(at_[3],at_[4],at_[5]),spot(at_[6],at_[7],at_[8]),spot(at_[9],at_[10],at_[11])),
-            a.size(r0)*fat/1024,a.size(r1)*fat/1024,melt);
-        s.run_(way3(spot(at_[6],at_[7],at_[8]),spot(at_[9],at_[10],at_[11]),spot(at_[12],at_[13],at_[14])),
-            a.size(r1)*fat/1024,a.size(r1)*fat/1024,melt);
-    } else if(n>=4){
-        s.run_(way4(spot(at_[0],at_[1],at_[2]),spot(at_[3],at_[4],at_[5]),spot(at_[6],at_[7],at_[8]),spot(at_[9],at_[10],at_[11])),
-            a.size(r0)*fat/1024,a.size(r1)*fat/1024,melt);
-    } else if(n>=3){
-        s.run_(way3(spot(at_[0],at_[1],at_[2]),spot(at_[3],at_[4],at_[5]),spot(at_[6],at_[7],at_[8])),
-            a.size(r0)*fat/1024,a.size(r1)*fat/1024,melt);
-    } else {
-        // Two points only. Several of the short ones have nothing to bend around: a gemellus or the teres minor runs
-        // straight from the bone it leaves to the bone it pulls on. The run wants three points, so the middle one is
-        // the midpoint of the two, which leaves the line straight rather than inventing a bend in it.
-        s.run_(way3(spot(at_[0],at_[1],at_[2]),
-            spot((at_[0]+at_[3])/2,(at_[1]+at_[4])/2,(at_[2]+at_[5])/2),
-            spot(at_[3],at_[4],at_[5])),a.size(r0)*fat/1024,a.size(r1)*fat/1024,melt);
-    }
+    List<Spot> way=new List<Spot>();for(int i=0;i+2<at_.len();i+=3){way.push(spot(at_[i],at_[i+1],at_[i+2]));}
+    if(way.len()==2){way=way3(way[0],spot((way[0].x+way[1].x)/2,(way[0].y+way[1].y)/2,(way[0].z+way[1].z)/2),way[1]);}
+    List<Spot> p=curve(way,4);int n=p.len()-1;int end_=a.size(r1)/2;int full=a.size(r0)*fat/1024;
+    for(int i=0;i<n;i+=1){s.limb(p[i],swell(end_,full,i*1024/n),p[i+1],swell(end_,full,(i+1)*1024/n),melt);}
+}
+int swell(int end_,int full,int t){return end_+(full-end_)*(t*(1024-t)/256)/1024;}
+// A whole muscle with all its strands. Several share the thickness that one would have.
+export void lay_muscle(Atlas a,Solid s,Pull w,List<List<int>> now,int fatter){
+    int n=now.len();int r0=w.r0;if(n>1){r0=fx_max(w.r0*6/10,5);}
+    for(int i=0;i<n;i+=1){lay_belly(a,s,now[i],r0,w.r1,w.melt,1024,fatter);}
 }
 
 // The crossing muscles as the pose leaves them: each built again along its own line of attachments after those have
@@ -406,7 +430,9 @@ export List<Pulled> pulled_muscles(Atlas a,Pose po,bool woman,GrownUp age){
         List<int> rest=pull_at(a,w.way,w.built);List<int> now=pull_moved(a,po,woman,age,w.way,w.on,w.built);
         int was=laid_length(rest);int is_=laid_length(now);
         Solid m=solid(1200,MUSCLE);
-        lay_belly(a,m,now,w.r0,w.r1,w.melt,was,is_);
+        List<List<int>> all=new List<List<int>>();all.push(now);
+        for(int k=0;k<w.beside.len();k+=1){Pull v=w.beside[k];all.push(pull_moved(a,po,woman,age,v.way,v.on,v.built));}
+        lay_muscle(a,m,w,all,is_*1024/fx_max(was,1));
         m.build();
         out_.push(new Pulled{name:w.name,shape:m,was:was,now:is_});
     }

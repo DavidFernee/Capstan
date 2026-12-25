@@ -31,11 +31,11 @@ List<int> twixt(List<Step_> s,int phase){
 }
 int tween(int a,int b,int by){return a+(b-a)*by/1024;}
 // Smoothstep on a part already between 0 and 1024: slow at both ends, quickest between.
-int soft(int t){int c=fx_clamp(t,0,1024);return ((c*c/1024)*(3072-2*c))/1024;}
-Limbs limb_tween(Limbs a,Limbs b,int by){
-    return out_(limbs(tween(a.hip,b.hip,by),tween(a.knee,b.knee,by),tween(a.ankle,b.ankle,by),
+export int soft(int t){int c=fx_clamp(t,0,1024);return ((c*c/1024)*(3072-2*c))/1024;}
+export Limbs limb_tween(Limbs a,Limbs b,int by){
+    return on_toes(out_(limbs(tween(a.hip,b.hip,by),tween(a.knee,b.knee,by),tween(a.ankle,b.ankle,by),
         tween(a.arm,b.arm,by),tween(a.elbow,b.elbow,by)),
-        tween(a.open_,b.open_,by),tween(a.turn_,b.turn_,by),tween(a.wing,b.wing,by));
+        tween(a.open_,b.open_,by),tween(a.turn_,b.turn_,by),tween(a.wing,b.wing,by)),tween(a.toes,b.toes,by));
 }
 Spine spine_tween(Spine a,Spine b,int by){
     return spine(tween(a.bend,b.bend,by),tween(a.side_,b.side_,by),tween(a.turn_,b.turn_,by));
@@ -43,17 +43,22 @@ Spine spine_tween(Spine a,Spine b,int by){
 // The standing leg does not fade from one to the other: it is one leg or the other, and halfway through there is no
 // such thing as half a standing leg. So it changes over at the halfway mark, with the tilt faded in and out around
 // it, which is what a dancer does when the weight goes across.
-Back back_tween(Back a,Back b,int by){
+//
+// All three of the pelvis's movements go across, and the training with them. For a while only the tilt did, and an
+// untrained body stood in for a dancer between any two positions: the phrase below reached its arabesque with no
+// obliquity and no turn, held to the ranges of somebody who had never danced.
+Back on_pelvis(Back t,int tilt,int hitch,int twist,int stand_){return twisted(hitched(tilted(t,tilt,stand_),hitch,stand_),twist,stand_);}
+export Back back_tween(Back a,Back b,int by){
     Back t=back_(spine_tween(a.low,b.low,by),spine_tween(a.mid,b.mid,by),spine_tween(a.neck,b.neck,by));
     int stand_=a.stand_;if(by>512){stand_=b.stand_;}
-    if(a.stand_==b.stand_){return tilted(t,tween(a.tilt,b.tilt,by),a.stand_);}
+    t=schooled(t,a.trained||b.trained);
+    if(a.stand_==b.stand_){return on_pelvis(t,tween(a.tilt,b.tilt,by),tween(a.hitch,b.hitch,by),tween(a.twist,b.twist,by),a.stand_);}
     // Each half is eased in its own right. Faded out and in as two straight runs they meet at a corner in the
     // middle, and a corner is a jump in how fast the body is moving even though nothing has jumped in where it is:
     // the working toe showed a second difference of fourteen centimetres at exactly the halfway mark. Eased, both
     // halves arrive at the middle with no speed left, which is also what a dancer does as the weight goes across.
-    int tilt=a.tilt;
-    if(by<=512){tilt=tween(a.tilt,0,soft(by*2));}else{tilt=tween(0,b.tilt,soft((by-512)*2));}
-    return tilted(t,tilt,stand_);
+    if(by<=512){int u=soft(by*2);return on_pelvis(t,tween(a.tilt,0,u),tween(a.hitch,0,u),tween(a.twist,0,u),stand_);}
+    int u=soft((by-512)*2);return on_pelvis(t,tween(0,b.tilt,u),tween(0,b.hitch,u),tween(0,b.twist,u),stand_);
 }
 // The body at one moment of a phrase.
 export Hold danced_at(List<Step_> s,int phase){
@@ -81,6 +86,9 @@ export List<Step_> developpe_phrase(){
     s.push(step_(named_in(r,"attitude derriere"),600));
     s.push(step_(named_in(r,"first arabesque"),740));
     s.push(step_(named_in(r,"tendu derriere"),880));
+    // One dancer dances all of it. Some of these positions are asked of anybody and some of a trained body, and a body
+    // that changed from one to the other between two steps would have its joints' limits change under it.
+    for(int i=0;i<s.len();i+=1){Hold h=s[i].where;s[i]=step_(hold_(h.name,h.art,h.left,h.right,schooled(h.back,true),h.standing,h.turnout,h.facing),s[i].at_);}
     return s;
 }
 export List<Hold> phrase_steps(List<Step_> s){
