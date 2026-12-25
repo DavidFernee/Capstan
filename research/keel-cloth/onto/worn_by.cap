@@ -19,7 +19,8 @@ export Rig as_they_stand(Physique b,List<List<int>> l,int moment){if(l.len()==0)
         P3 c=chest_now(b,r);P3 m=less(joint_at(j,1),c);int ahead=dot_(m,r.pelvis.z)*57/(450*PER_MM);int aside=dot_(m,r.pelvis.x)*57/(450*PER_MM);p.n[4]=m_clamp(p.n[4]+ahead*3/4,-70,70);p.n[7]=m_clamp(p.n[7]+ahead*5/4,-80,80);p.n[5]=m_clamp(p.n[5]+aside*3/4,-50,50);p.n[8]=m_clamp(p.n[8]+aside*5/4,-60,60);p.n[11]=p.n[8]/3;if(turn_<3){r=put_there(b,p,j);}
         for(int s=0;s<2;s+=1){P3 e=bent_to(r.upper[s].o,joint_at(j,5+s*3),joint_at(j,4+s*3),r.arm,r.forearm);P3 u=less(e,r.upper[s].o);P3 v=less(joint_at(j,5+s*3),e);p.upper_arm(s,u.x/PER_MM,u.y/PER_MM,u.z/PER_MM);p.forearm(s,v.x/PER_MM,v.y/PER_MM,v.z/PER_MM);
             e=bent_to(r.thigh[s].o,joint_at(j,11+s*4),joint_at(j,10+s*4),r.leg,r.shank);u=less(e,r.thigh[s].o);v=less(joint_at(j,11+s*4),e);p.thigh(s,u.x/PER_MM,u.y/PER_MM,u.z/PER_MM);p.shin(s,v.x/PER_MM,v.y/PER_MM,v.z/PER_MM);}r=put_there(b,p,j);}
-    return r;}
+    // Measuring laid its fingers where it was before it was moved: so, the same bones again.
+    Rig g=rigged(b,p);g.shift(r.pelvis.o.x-g.pelvis.o.x,r.pelvis.o.y-g.pelvis.o.y,r.pelvis.o.z-g.pelvis.o.z);return g;}
 P3 chest_now(Physique b,Rig r){Rig f=rigged(b,arms_out());P3 still=p3(0,0,0);P3 a=f.chest.back(chest_joint(dressing(b,r,12700,0,still,still),f));return r.chest.put(a.x,a.y,a.z);}
 Rig put_there(Physique b,Stance p,List<int> j){Rig r=rigged(b,p);Rig f=rigged(b,arms_out());P3 still=p3(0,0,0);Dressing d=dressing(b,r,12700,0,still,still);P3 a=f.pelvis.back(hip_joint(d,f));P3 h=r.pelvis.put(a.x,a.y,a.z);P3 to=joint_at(j,0);r.shift(to.x-h.x,to.y-h.y,to.z-h.z);return r;}
 P3 joint_at(List<int> j,int i){P3 p=joint_there(j,i);return p3(p.x*PER_MM,p.y*PER_MM,p.z*PER_MM);}

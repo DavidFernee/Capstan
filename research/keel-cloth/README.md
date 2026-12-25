@@ -222,11 +222,13 @@ build/shown 0 48 640 2060152 3104058       # garments on one of them, standing, 
 Uniforms go the other way about, because loose cloth has to hang: the person is measured, and the clothes are cut to that measure and hung over here.
 
 ```
-build/sized_up 0                           # writes body.csv: the measure of one of two people in onto/people.cap, and how they stand
+build/sized_up 0                           # writes body.csv: the measure of one of the eight people in onto/people.cap, and how they stand
 build/dressmaker 46 0 27                   # reads it, hangs an order of `uniforms()` on it, and writes worn.csv
-build/uniformed 0 24 540                   # draws them in it: uniformed.png
-build/handed_over 0 3600                   # or writes them down whole, for a program too full to have them in it: dressed.csv
+build/uniformed 0 24 540 0                 # draws them in it: uniformed.png
+build/handed_over 0 3600 0                 # or writes them down whole, for a program too full to have them in it: dressed.csv
 ```
+
+A `poses.csv` beside them, in the form that `research/keel-twin/programs/boarding_poses.cap` writes, says how they sit, climb or reach; the last number of each command says which of its moments. Wrists and ankles go to within a few millimetres of where it has them. The eight are the sizes of the ships' crew of #1219, who make those movements.
 
 `programs/dressmaker.cap` lists the orders when given none. A hat is made to the head's own size; the feet of boots are the athletes' own shoes, in the colour ordered, with this library's shaft above. For `handed_over`, give the dressmaker 70 in place of 27, or the file is several times the size.
 
@@ -234,7 +236,7 @@ build/handed_over 0 3600                   # or writes them down whole, for a pr
 - keel-hair has to be at fcb63ed7 or later, for `ribbons_of`, and keel-athletes at 05c7d479 or later.
 - The movement is worked out on one of #1219's women with about the same bust, not on the woman drawn.
 - `onto/knit.cap` is the look of stretch knit there: columns of stitches, sewn edges, zip teeth. It shows only once `kit_look` in that library's `lib/paints.cap` calls `knit_look` for cloths numbered 5 and up; until then the cloth is drawn as that library's smooth jersey.
-- All 16 swimsuits and 19 bras have been fitted to three women, standing: of those 105 fittings none has a stitch drawn out longer than 18 mm. Each has been drawn on one of them. Gowns have not been put on these people yet, and of the uniforms only the Army's field dress, on a man standing: the others are untried there. The lower half of a suit is cut afresh on the new body, from the pattern's own height at the leg and waist.
+- All 16 swimsuits and 19 bras have been fitted to three women, standing: of those 105 fittings none has a stitch drawn out longer than 18 mm. Each has been drawn on one of them. Gowns have not been put on these people yet, and of the uniforms only three: the Army's field and general duty camouflage and a flying dress, on a man standing, sitting and climbing. The others are untried there. Each pose is hung afresh, so its corners are not those of the pose before. The lower half of a suit is cut afresh on the new body, from the pattern's own height at the leg and waist.
 
 ## Mounting a horse
 
@@ -354,6 +356,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 
 - **Only some of the fabric figures are measured.** Shear and inner friction of the cotton, linen, silk and wool cloths follow the published means below. Jersey, viscose, velvet, knitted wool, oilskin and wool coating, and every figure for stretch, wind, water and thickness, are still typical values from general knowledge.
 - **The drape figures were read through a tool that summarises a page,** not copied from the thesis by hand. Check a number against the thesis before relying on it.
+- **A trouser leg can shake itself to pieces when a thigh is raised against the belly.** Of 27 moments of people climbing into machines, two stopped the dressmaker, both within 16 hundredths of a second of a pilot's thigh passing 20 degrees above level. The cause is not mended: take a moment just before or after.
 - **Stiff fabrics come out a little too stiff:** of 59 fabrics fourteen miss by 15 to 38 points, every one of them too stiff.
 - **Creases do not fall out with time, damp or ironing.** Published work says they do, sooner in wool and silk than in cotton.
 - **Plain light cloths are alike from a distance:** poplin, viscose and serge in one colour differ in how they fall and shine, and little else, until their threads can be seen. How uneven six of them look was set against scans of real cloth; how cloudy or shiny was set by eye. Denim has no fuzz yet and looks too regular.

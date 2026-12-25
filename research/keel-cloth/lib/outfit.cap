@@ -148,11 +148,14 @@ export opaque struct Outfit {
     void last_gathered(int row){self.gathers.push(self.pieces.len()-1);self.gathers.push(row);}
     void add(Piece p,int off){string name=p.name;Cloth c=p.cloth;c.lies_off(off);if(name=="sleeve"){c.lies_on_the_arm();int own=0;if(p.at_[p.at_.len()/2].p.z<0){own=ARM_AND_LEG;}c.only_on(own,own+AN_ARM);}if(name=="sleeve"||name=="leg"){c.lets_things_past();}if(name=="tunic"||name=="coat"){c.hemmed(12);}else if(name=="body"||name=="skirt"||name=="gown"){c.hemmed(3);}if(name=="tunic"||name=="body"){int up_=0;for(int i=0;i<p.at_.len();i+=1){if(p.at_[i].p.y>10350){up_=i+1;}}c.stands_above_legs(up_);}if(name!="skirt"&&name!="gown"&&name!="coat"&&name!="scarf"&&name!="headcloth"&&(name!="body"||c.rows_()<48)){c.folds_may_pass();}if(name!="sleeve"&&name!="puff"&&name!="cape"&&name!="scarf"){c.lets_arms_past();}p.order=self.count;self.pieces.push(p);}
     // Stand them there and let the clothes fall into place in still air: until they are calming no further, or two seconds.
-    void stand(List<int> j){
+    void stand(List<int> j){self.settled(j,false);}
+    // The same, but standing up straight first and only then taking up the pose, as a skirt always is: for sitting, climbing and bending far, when sleeves and legs laid on limbs already bent would start out crumpled inside the bend.
+    void take_up(List<int> j){self.settled(j,true);}
+    void settled(List<int> j,bool by_steps){
         self.held_.rest();
         // A skirt is put on standing up straight, and only then does whoever wears it step into place: laid on legs already apart, some of it could begin on the wrong side of one.
-        bool skirted=false;for(int i=0;i<self.pieces.len();i+=1){if(self.pieces[i].name=="skirt"||self.pieces[i].name=="gown"){skirted=true;}}List<int> up=new List<int>(54,0);if(skirted){self.upright(up);self.who.stand(up);}else{self.who.stand(j);}for(int i=0;i<self.pieces.len();i+=1){self.lay(self.pieces[i]);}
-        if(skirted){Weather w=fine().gusting(0);self.hung_in(THICK);List<int> way=new List<int>(54,0);for(int t=1;t<=INTO_PLACE;t+=1){for(int k=0;k<54;k+=1){way[k]=up[k]+(j[k]-up[k])*t/INTO_PLACE;}self.live(w,way);}}
+        bool skirted=by_steps;for(int i=0;i<self.pieces.len();i+=1){if(self.pieces[i].name=="skirt"||self.pieces[i].name=="gown"){skirted=true;}}List<int> up=new List<int>(54,0);if(skirted){self.upright(up);if(by_steps){for(int k=53;k>=0;k-=1){up[k]=up[k]+j[k%3]-up[k%3];}}self.who.stand(up);}else{self.who.stand(j);}for(int i=0;i<self.pieces.len();i+=1){self.lay(self.pieces[i]);}
+        if(skirted){Weather w=fine().gusting(0);self.hung_in(THICK);int long_=INTO_PLACE;if(by_steps){long_=GETTING_DOWN;}List<int> way=new List<int>(54,0);for(int t=1;t<=long_;t+=1){for(int k=0;k<54;k+=1){way[k]=up[k]+(j[k]-up[k])*t/long_;}self.live(w,way);}}
         int least=20;for(int i=0;i<self.pieces.len();i+=1){if(self.pieces[i].name=="headcloth"){least=130;}}Weather w=fine().gusting(0);int last=1<<40;self.hung_in(THICK);
         for(int t=1;t<=200;t+=1){self.live(w,j);if(t>=least&&t%10==0){int now_=self.pace();if(now_*20>last*19){break;}last=now_;}}
         self.hung_in(0);for(int t=0;t<10;t+=1){self.live(w,j);}self.held_.rest();
@@ -201,6 +204,7 @@ export Outfit on_a_long_form(Person p){Outfit o=on_a_form(p);o.under=form_down_t
 // ---- cutting ----
 export void lay_out(Cloth c,List<Place> at_){for(int i=0;i<at_.len();i+=1){P3 p=at_[i].p;c.put(i,p.x*UNIT/10,p.y*UNIT/10,p.z*UNIT/10);}c.cut();}
 export Place on_trunk(Tape k,int y,int bearing,int far){int x=spine_x(m_max(y,8600));int d=m_sin(bearing);int c=m_cos(bearing);int b=0;int w=0;if(y>=11000){int q=k.binding(y,bearing);b=q>>16;w=q&65535;}return new Place{p:p3(x+far*d/16384,y,far*c/16384),bones:b,weight:w};}
+const int GETTING_DOWN=150;                      // and to sit down or bend far, which quicker than this can throw a sleeve about
 const int INTO_PLACE=45;                         // hundredths of a second to step from standing straight into a pose
 const int THICK=700;                              // damping while clothes are hung, 65536ths a millisecond
 const int CINCHED=1<<21;                         // or: it is held at the waist, under a belt
