@@ -18,11 +18,27 @@ export const int SYDNEY_38=4;           // offshore racer, bulb keel and wheel
 export const int CRUISER=5;             // no one in particular's 34 feet: high sides, long cabin, sprayhood
 export const int TWELVE_METRE=6;        // America's Cup, 1983: the winged keel
 export const int CUP_FOILER=7;          // America's Cup, now: the AC75 rule
-export const int YACHTS=8;
-export string yacht_kind(int k){if(k==TWO_FOUR){return "2.4mR";}if(k==FLYING_FIFTEEN){return "Flying Fifteen";}if(k==ETCHELLS){return "Etchells";}if(k==ADAMS_10){return "Adams 10";}if(k==SYDNEY_38){return "Sydney 38";}if(k==CRUISER){return "34 ft cruiser";}if(k==TWELVE_METRE){return "12 Metre of 1983";}return "America's Cup foiler";}
-export const int FIN=0;export const int BULB=1;export const int WINGED=2;export const int FOILS=3;                 // keels
+export const int BLUEBIRD=8;            // Ken Watts's plywood 22-footer, hard chine and a long shallow keel
+export const int DIAMOND=9;             // YW Diamond: long, narrow, chined and light
+export const int S80=10;                // eight metres, beamy, a Port Phillip club racer
+export const int COUTA=11;              // a Port Phillip fishing boat under gaff: straight stem, long bowsprit bent down
+export const int LONG_KEELER=12;        // varnish and teak, long ends, a long keel
+export const int DOUBLE_ENDER=13;       // pointed at both ends, for a long way offshore
+export const int KETCH=14;              // two masts and a high middle
+export const int PILOTHOUSE=15;         // steered from indoors
+export const int CATAMARAN=16;
+export const int FLYBRIDGE=17;          // and the ones without sails (lib/ships/launch)
+export const int SPORTS_CRUISER=18;
+export const int HALF_CABIN=19;
+export const int TRAWLER=20;
+export const int YACHTS=21;
+export string yacht_kind(int k){if(k==TWO_FOUR){return "2.4mR";}if(k==FLYING_FIFTEEN){return "Flying Fifteen";}if(k==ETCHELLS){return "Etchells";}if(k==ADAMS_10){return "Adams 10";}if(k==SYDNEY_38){return "Sydney 38";}if(k==CRUISER){return "34 ft cruiser";}if(k==TWELVE_METRE){return "12 Metre of 1983";}if(k==CUP_FOILER){return "America's Cup foiler";}if(k==BLUEBIRD){return "Bluebird 22";}if(k==DIAMOND){return "YW Diamond";}if(k==S80){return "S80";}if(k==COUTA){return "couta boat";}if(k==LONG_KEELER){return "long keeler";}if(k==DOUBLE_ENDER){return "double ender";}if(k==KETCH){return "ketch";}if(k==PILOTHOUSE){return "pilothouse sloop";}if(k==CATAMARAN){return "catamaran";}if(k==FLYBRIDGE){return "flybridge cruiser";}if(k==SPORTS_CRUISER){return "sports cruiser";}if(k==HALF_CABIN){return "half cabin";}if(k==TRAWLER){return "trawler yacht";}return "police launch";}
+export const int FIN=0;export const int BULB=1;export const int WINGED=2;export const int FOILS=3;export const int FULL_KEEL=4;export const int NO_KEEL=5;                 // keels
+export const int BRIGHTWORK=0x8A5226;                                                                                  // spars and trim of oiled or varnished timber
 const int STOWED=0;const int UP=1;                                                                                // sails
 const int ROWS=10;                                                                                                // edges of plating from sheer to keel
+// What a cruising boat collects. Added together.
+export const int BIMINI=1;export const int ARCH=2;export const int TENDER=4;export const int ENSIGN=8;export const int WINDMILL=16;
 export struct Yacht {
     int loa;int beam;int bow_up;int mid_up;int stern_up;int deep;int fore;int aft;int tuck;int widest;int transom;int full;int fine;int rake;
     int keel;int draft;int keel_at;int chord;bool hung;
@@ -30,6 +46,7 @@ export struct Yacht {
     int mast_at;int hoist;int foot;int stay_up;int stay_out;int head;int crosstrees;int boom_up;
     int wheels;bool rails;bool hood;int winches;int crew;
     int hull;int stripe;int boot;int below;int top;int cover;int cloth;
+    bool chined;bool teak;bool gaffed;int spars;int sprit;int mizzen;int mizzen_up;int power;int twin;int shift;int kit;   // kit: the sum of what she carries, below
     int set;int lee;int sheet;int heel;int lift;bool ashore;bool dressed_;int detail;       // detail: 2 close to, 1 at a berth, 0 far off
     P3 o;int cs;int sn;int ch;int sh;
     // ---- What can be said of her. Each gives her back, so they can follow one another. ----
@@ -41,6 +58,14 @@ export struct Yacht {
     Yacht sails(int along,int p,int e,int i,int j){self.mast_at=along;self.hoist=p;self.foot=e;self.stay_up=i;self.stay_out=j;return self;}   // where the mast is; mainsail's luff and foot; height and base of the triangle before it
     Yacht keeled(int kind,int depth,int along,int wide){self.keel=kind;self.draft=depth;self.keel_at=along;self.chord=wide;return self;}
     Yacht fitted(int wheel,int winch,bool lifelines,int trees){self.wheels=wheel;self.winches=winch;self.rails=lifelines;self.crosstrees=trees;return self;}
+    Yacht chines(){self.chined=true;return self;}                                // flat panels of ply or steel, with an edge between
+    Yacht teak_laid(){self.teak=true;return self;}
+    Yacht gaff_rigged(int out_){self.gaffed=true;self.sprit=out_;return self;}      // and how far her bowsprit goes
+    Yacht sparred(int rgb){self.spars=rgb;return self;}                          // what colour mast and boom are
+    Yacht with_mizzen(int along,int up){self.mizzen=along;self.mizzen_up=up;return self;}
+    Yacht powered(int style){self.power=style;self.hoist=0;self.keel=NO_KEEL;return self;}      // no sails: a wheelhouse of one style or another
+    Yacht twin_hulled(int apart){self.twin=apart;return self;}                   // the middles of her hulls, mm apart
+    Yacht carrying(int what){self.kit=what;return self;}
     Yacht painted(int rgb){self.hull=rgb;return self;}
     Yacht striped(int rgb){self.stripe=rgb;return self;}
     Yacht bottomed(int rgb){self.below=rgb;return self;}
@@ -54,7 +79,7 @@ export struct Yacht {
     Yacht flying(int side,int degrees){self.set=UP;self.lee=side;self.sheet=degrees*4096/360;self.lift=1500;self.heel=-1*4096/360;return self;}      // up on her foils, leaning a little to windward
     // ---- Her form ----
     P3 at_(int along,int y,int z){
-        int a=z*self.ch/16384+y*self.sh*self.lee/16384;int b=y*self.ch/16384-z*self.sh*self.lee/16384;return turn(self.o,along-self.loa/2,b+self.lift,a,self.cs,self.sn);
+        int w=z+self.shift;int a=w*self.ch/16384+y*self.sh*self.lee/16384;int b=y*self.ch/16384-w*self.sh*self.lee/16384;return turn(self.o,along-self.loa/2,b+self.lift,a,self.cs,self.sn);
     }
     int sheer(int along){int t=along*1024/self.loa;if(t<660){int q=(660-t)*1024/660;return self.mid_up+(self.bow_up-self.mid_up)*(q*q/1024)/1024;}int q=(t-660)*1024/364;return self.mid_up+(self.stern_up-self.mid_up)*(q*q/1024)/1024;}
     int half(int along){
@@ -68,7 +93,7 @@ export struct Yacht {
     }
     // Half her breadth at a height: the section is an oval, squarer or slacker by self.full.
     int wide_at(int along,int y){
-        int t=self.sheer(along);int b=self.bottom(along);if(y>=t){return self.half(along);}if(y<=b||t<=b){return 0;}int want=(t-y)*16384/(t-b);int lo=0;int hi=1024;
+        int t=self.sheer(along);int b=self.bottom(along);if(y>=t){return self.half(along);}if(y<=b||t<=b){return 0;}int want=(t-y)*16384/(t-b);if(self.chined){if(want<9800){return self.half(along)*(16384-want*20/100)/16384;}return self.half(along)*88/100*(16384-want)/6584;}int lo=0;int hi=1024;
         for(int i=0;i<10;i+=1){int m=(lo+hi)/2;if(self.squared(m_sin(m))<want){lo=m;}else{hi=m;}}return self.half(along)*self.squared(m_cos(lo))/16384;
     }
     int squared(int v){int r=m_isqrt(m_max(v,0)*16384);return v+(r-v)*self.full/1000;}
@@ -81,6 +106,8 @@ export struct Yacht {
     // Places along her, close enough together at the ends, and one exactly at each end of the cockpit.
     List<int> stations(int n){List<int> l=new List<int>();for(int i=0;i<=n;i+=1){int t=i*2048/n;l.push(self.loa*(1024-m_cos(t)/16)/2048);}l[0]=0;l[n]=self.loa;
         for(int e=0;e<2;e+=1){int x=self.pit_at+e*self.pit_long;int best=1;for(int i=1;i<n;i+=1){if(m_abs(l[i]-x)<m_abs(l[best]-x)){best=i;}}if(x<self.loa-60&&self.pit_long>0){l[best]=x;}}return l;}
+    int tin(){if(self.spars!=0){return self.spars;}if(self.loa>11000&&self.twin==0){return 0x24282A;}return 0xC2C6C6;}
+    int spar_mat(){if(self.spars==BRIGHTWORK){return TIMBER;}return METAL;}
     int skin_of(int k){if(k==1){return self.stripe;}if(k==4){return self.boot;}if(k>4){return self.below;}return self.hull;}
     int shut(int along){if(self.pit_long>0&&along>=self.pit_at&&along<self.pit_at+self.pit_long){return m_min(self.pit_wide/2,self.half(along)-120);}return 0;}   // half the hole in the deck that begins here
     int sole(){return m_max(self.sheer(self.pit_at)-m_min(self.beam*17/100,560),90);}
@@ -90,7 +117,7 @@ export struct Yacht {
             for(int k=0;k<self.rows();k+=1){if(self.bottom(a)>=self.edge(a,k)&&self.bottom(b)>=self.edge(b,k)&&i>0){continue;}yacht_face(s,g,PAINT,self.skin_of(k),self.plate(a,k,side),self.plate(b,k,side),self.plate(b,k+1,side),self.plate(a,k+1,side),side);}
             // The deck, in from the edge to the middle or to the cockpit's coaming.
             int w=self.shut(a);int wa=w;int wb=w;if(w>0){wb=m_min(self.pit_wide/2,self.half(b)-120);}P3 p=self.at_(a,self.sheer(a),self.half(a)*side);P3 q=self.at_(b,self.sheer(b),self.half(b)*side);P3 c=self.at_(b,self.deck_at(b,wb),wb*side);P3 d=self.at_(a,self.deck_at(a,wa),wa*side);
-            yacht_face(s,gd,PAINT,self.top,d,c,q,p,side);
+            int deck_=PAINT;int laid=self.top;if(self.teak){deck_=DECKING;laid=0xA9835A;}yacht_face(s,gd,deck_,laid,d,c,q,p,side);
             if(w>0){int y=self.sole();P3 e=self.at_(a,y,wa*side*88/100);P3 f=self.at_(b,y,wb*side*88/100);int seat=(self.sheer(a)+y)/2+40;yacht_face(s,0,PAINT,self.top,self.at_(a,seat,wa*side),self.at_(b,seat,wb*side),c,d,-side);
                 P3 m=self.at_(a,seat,wa*side*55/100);P3 r=self.at_(b,seat,wb*side*55/100);yacht_face(s,0,PAINT,shade_by(self.top,94),self.at_(a,seat,wa*side),m,r,self.at_(b,seat,wb*side),side);yacht_face(s,0,PAINT,shade_by(self.top,96),m,self.at_(a,y,wa*side*52/100),self.at_(b,y,wb*side*52/100),r,side);
                 yacht_face(s,0,PAINT,shade_by(self.top,88),self.at_(a,y,0),self.at_(b,y,0),f,e,-side);}
@@ -111,7 +138,7 @@ export struct Yacht {
         if(k==0){return self.at_(along,y-20,w*side);}if(k==1){return self.at_(along,y+h*78/100,w*side*91/100);}if(k==2){return self.at_(along,y+h,w*side*74/100);}return self.at_(along,y+h+w*5/100,0);
     }
     void house(Soup s){
-        if(self.cabin_long<1){return;}int n=10;if(self.detail==1){n=6;}if(self.detail==0){n=4;}
+        if(self.power>0||self.twin>0){topsides(self,s);if(self.power!=6){return;}}if(self.cabin_long<1){return;}int n=10;if(self.detail==1){n=6;}if(self.detail==0){n=4;}
         for(int side=-1;side<=1;side+=2){int g=group(s);int g2=group(s);for(int i=0;i<n;i+=1){for(int k=0;k<3;k+=1){int to=g;if(k==0){to=g2;}
             yacht_face(s,to,PAINT,self.top,self.roof(i,n,k,side),self.roof(i+1,n,k,side),self.roof(i+1,n,k+1,side),self.roof(i,n,k+1,side),side);}
             // Windows, let into the side.
@@ -141,8 +168,12 @@ export struct Yacht {
         if(self.keel==FIN){self.blade(s,PAINT,self.below,x,b,0,x+c*18/100,-self.draft,0,c,c*68/100,110);}
         if(self.keel==BULB){self.blade(s,PAINT,self.below,x,b,0,x+c*6/100,-self.draft+190,0,c,c*82/100,120);ball(s,PAINT,self.below,self.at_(x+c*30/100,-self.draft+180,0),c*115/100,175,230);}
         if(self.keel==WINGED){self.blade(s,PAINT,self.below,x-300,b,0,x+500,-self.draft+350,0,c*62/100,c,90);ball(s,PAINT,self.below,self.at_(x+520,-self.draft+340,0),c*52/100,260,250);for(int side=-1;side<=1;side+=2){self.blade(s,PAINT,self.below,x+900,-self.draft+420,side*120,x+1500,-self.draft+30,side*1050,c*42/100,c*19/100,80);}}
-        int r=self.loa-self.aft-self.loa*7/100;int deep=self.draft*72/100;if(self.keel==FOILS){return;}
-        if(self.hung){r=self.loa+230;self.blade(s,PAINT,self.hull,r,self.sheer(self.loa)*80/100,0,r+60,-deep,0,self.loa*42/1000,self.loa*32/1000,110);self.rod(s,METAL,0x8D9395,r,self.sheer(self.loa)*78/100,0,r-1250,self.sheer(self.loa)+230,0,17,14,6);}
+        if(self.keel==FULL_KEEL){ // in one with the hull, her rudder hung on the end of it
+            self.blade(s,PAINT,self.below,x,b+40,0,x+c*12/100,-self.draft,0,c,c*62/100,70);int e=x+c*47/100;self.blade(s,PAINT,self.below,e,m_min(self.bottom(e)+80,60),0,e-c*3/100,-self.draft*88/100,0,self.loa*55/1000,self.loa*62/1000,70);
+            if(self.wheels==0){int k=self.pit_at+self.pit_long-160;self.rod(s,TIMBER,0x7A5030,k,self.sole()+420,0,k-1000,self.sole()+620,0,20,15,6);}}
+        int r=self.loa-self.aft-self.loa*7/100;int deep=self.draft*72/100;if(self.keel==FOILS||(self.keel==FULL_KEEL&&!self.ashore)){return;}
+        if(self.keel==NO_KEEL||self.keel==FULL_KEEL){deep=0;}
+        if(deep==0){r=0;}else if(self.hung){r=self.loa+230;self.blade(s,PAINT,self.hull,r,self.sheer(self.loa)*80/100,0,r+60,-deep,0,self.loa*42/1000,self.loa*32/1000,110);self.rod(s,METAL,0x8D9395,r,self.sheer(self.loa)*78/100,0,r-1250,self.sheer(self.loa)+230,0,17,14,6);}
         else{self.blade(s,PAINT,self.below,r,self.bottom(r)+50,0,r+70,-deep,0,self.loa*48/1000,self.loa*32/1000,120);if(self.wheels==0&&self.crew<9&&self.loa>5000){int k=self.pit_at+self.pit_long-160;self.rod(s,TIMBER,0x7A5030,k,self.sole()+420,0,k-1150,self.sole()+640,0,20,15,6);}}
         if(self.ashore){ // on a steel cradle
             for(int e=-1;e<=1;e+=2){int k=x+e*self.loa*14/100;for(int side=-1;side<=1;side+=2){int y=self.bottom(k)*45/100;int z=self.wide_at(k,y);self.rod(s,PAINT,0x2F5D8A,k,-self.draft,side*z*120/100,k,y-90,side*z,42,42,6);self.slab(s,lead,PAINT,k,y-90,side*z,170,60,110);}self.rod(s,PAINT,0x2F5D8A,k,-self.draft+40,-self.beam/2,k,-self.draft+40,self.beam/2,45,45,6);}
@@ -163,20 +194,24 @@ export struct Yacht {
     int mast_x(int up){return self.mast_at+up/40;}
     int step(){int y=self.deck_at(self.mast_at,0);if(self.mast_at>self.cabin_at&&self.mast_at<self.cabin_at+self.cabin_long){int i=(self.mast_at-self.cabin_at)*1024/self.cabin_long;y+=self.cabin_high*ease(m_min(i*3+90,1024))/1024;}return y;}
     void rig(Soup s){
-        int y=self.step();int top=y+self.boom_up+self.hoist+self.loa*2/100;int m=self.mast_at;int tin=0xC2C6C6;int w=m_clamp(self.loa/85,34,230);bool wing=self.keel==FOILS;
+        if(self.hoist==0){return;}int y=self.step();int top=y+self.boom_up+self.hoist+self.loa*2/100;int m=self.mast_at;int tin=self.tin();int wood=self.spar_mat();int w=m_clamp(self.loa/85,34,230);bool wing=self.keel==FOILS;
         if(wing){self.blade(s,PAINT,0x1B1E20,self.mast_x(0)-60,y,0,self.mast_x(top-y),top,0,640,420,560);}
-        else{if(self.loa>11000){tin=0x24282A;}self.rod(s,METAL,tin,m,y-30,0,self.mast_x((top-y)*7/10),y+(top-y)*7/10,0,w*6/10,w*55/100,8);self.rod(s,METAL,tin,self.mast_x((top-y)*7/10),y+(top-y)*7/10,0,self.mast_x(top-y),top,0,w*55/100,w*30/100,8);}
+        else{self.rod(s,wood,tin,m,y-30,0,self.mast_x((top-y)*7/10),y+(top-y)*7/10,0,w*6/10,w*55/100,8);self.rod(s,wood,tin,self.mast_x((top-y)*7/10),y+(top-y)*7/10,0,self.mast_x(top-y),top,0,w*55/100,w*30/100,8);}
         // Shrouds, bent outwards over the crosstrees, and the stays.
-        int hounds=y+self.stay_up;int wire=0x8D9191;int r=m_clamp(self.loa/2400,3,8);int chain=self.half(m+self.loa*2/100)-60;if(wing){chain=self.half(m+900)-120;}
+        int hounds=y+self.stay_up;int wire=0x8D9191;int r=m_clamp(self.loa/2400,3,8);int chain=self.half(m+self.loa*2/100)-60;if(wing){chain=self.half(m+900)-120;}if(self.twin>0){chain=self.twin/2+self.half(m)-60;}
         for(int side=-1;side<=1;side+=2){int lx=m+self.loa*2/100;int ly=self.sheer(lx);int lz=chain;
             for(int k=1;k<=self.crosstrees;k+=1){int up=(hounds-y)*k/(self.crosstrees+1);int out_=chain*(100-k*13)/100;int tx=self.mast_x(up)+out_*28/100;self.blade(s,METAL,tin,self.mast_x(up),y+up,0,tx,y+up+out_/16,side*out_,w*13/10,w*7/10,260);self.line(s,wire,r,lx,ly,side*lz,tx,y+up+out_/16,side*out_);if(self.detail>0&&k==1){self.line(s,wire,r,m+self.loa/100,self.sheer(m),side*(chain-90),self.mast_x(up),y+up-90,0);}else if(self.detail>0){self.line(s,wire,r,lx,ly,side*lz,self.mast_x(up),y+up-60,0);}lx=tx;ly=y+up+out_/16;lz=out_;}
             self.line(s,wire,r,lx,ly,side*lz,self.mast_x(hounds-y),hounds,0);}
-        int bow=m-self.stay_out;int by=self.sheer(m_max(bow,0));if(bow<0){self.rod(s,PAINT,0x1B1E20,900,self.sheer(0)-260,0,bow-200,by+40,0,150,60,8);}
+        int bow=m-self.stay_out;int by=self.sheer(m_max(bow,0));if(self.twin>0){by=self.sheer(300);bow=300;self.rod(s,METAL,0xC2C6C6,300,by-60,-self.twin/2,300,by-60,self.twin/2,70,70,8);}
+        if(self.sprit>0){bow=-self.sprit;by=self.sheer(0)-self.sprit*9/100;self.rod(s,TIMBER,BRIGHTWORK,1300,self.sheer(0)+80,0,-self.sprit*55/100,self.sheer(0)+40,0,75,62,8);self.rod(s,TIMBER,BRIGHTWORK,-self.sprit*55/100,self.sheer(0)+40,0,bow-60,by,0,62,36,8);self.line(s,0x8D9191,6,bow,by,0,60,200,0);}if(bow<0){self.rod(s,PAINT,0x1B1E20,900,self.sheer(0)-260,0,bow-200,by+40,0,150,60,8);}
         self.line(s,wire,r,bow,by,0,self.mast_x(hounds-y),hounds,0);if(!wing){self.line(s,wire,r,self.loa-60,self.sheer(self.loa),0,self.mast_x(top-y),top,0);}else{for(int side=-1;side<=1;side+=2){self.line(s,wire,r,self.loa-900,self.sheer(self.loa),side*1900,self.mast_x(hounds-y),hounds,0);}}
         // Boom, kicking strap and mainsheet; the wind vane at the masthead.
         int a=0;if(self.set==UP){a=self.sheet;}int side=self.lee;int g=y+self.boom_up;int ex=m+120+self.foot*m_cos(a)/16384;int ez=side*self.foot*m_sin(a)/16384;
-        if(!wing){self.rod(s,METAL,tin,m+90,g,0,ex+90,g+self.foot/40,ez,w*55/100,w*42/100,8);self.line(s,0xB9BDB8,6,m+60,y+90,0,m+(ex-m)*30/100,g,ez*30/100);int t=m_min(self.pit_at+self.pit_long*65/100,self.loa-200);self.line(s,0xD8D4C6,7,t,self.sole()+300,0,m+(ex-m)*88/100,g,ez*88/100);}
+        if(!wing){self.rod(s,wood,tin,m+90,g,0,ex+90,g+self.foot/40,ez,w*55/100,w*42/100,8);self.line(s,0xB9BDB8,6,m+60,y+90,0,m+(ex-m)*30/100,g,ez*30/100);int t=m_min(self.pit_at+self.pit_long*65/100,self.loa-200);self.line(s,0xD8D4C6,7,t,self.sole()+300,0,m+(ex-m)*88/100,g,ez*88/100);}
         self.rod(s,METAL,wire,self.mast_x(top-y),top,0,self.mast_x(top-y),top+self.loa*3/100,0,7,5,4);
+        if(self.gaffed&&self.set==STOWED){int roll=m_clamp(self.foot/26,60,190);self.rod(s,wood,tin,m+130,g+roll*3,0,ex-self.foot/6,g+roll*2+self.foot/40,0,48,34,8);}
+        if(self.mizzen>0){int z=self.mizzen;int zy=self.deck_at(z,0);int zt=zy+self.mizzen_up;int ze=z+self.mizzen_up*34/100;self.rod(s,wood,tin,z,zy-400,0,z+self.mizzen_up/40,zt,0,w*42/100,w*24/100,8);self.rod(s,wood,tin,z+60,zy+1150,0,ze,zy+1230,0,w*36/100,w*28/100,8);if(self.dressed_){tube(s,CLOTH,self.cover,self.at_(z+90,zy+1290,0),self.at_(ze,zy+1330,0),125,70,4+self.detail*2,true);}
+            for(int q=-1;q<=1;q+=2){self.line(s,wire,r,z+self.loa/60,self.sheer(z),q*(self.half(z)-60),z+self.mizzen_up/44,zt-300,0);}self.line(s,wire,r,z+self.mizzen_up/42,zt-60,0,self.mast_x(top-y),top-300,0);}
         if(self.set==UP){self.sails_up(s,y,g,ex,ez,hounds,bow,by);}else if(self.dressed_){self.sails_down(s,y,g,ex,hounds,bow,by);}
     }
     void sails_down(Soup s,int y,int g,int ex,int hounds,int bow,int by){
@@ -219,31 +254,33 @@ export struct Yacht {
             for(int side=-1;side<=1;side+=2){for(int i=0;i<=m;i+=1){int x=from+(to-from)*i/m;int z=self.half(x)-70;int y=self.sheer(x);self.rod(s,METAL,steel,x,y,side*z,x,y+610,side*z,12,12,5);if(i<m){int x2=from+(to-from)*(i+1)/m;int z2=self.half(x2)-70;int y2=self.sheer(x2);for(int k=1;k<3;k+=1){self.line(s,0xB9BEBF,5,x,y+k*300,side*z,x2,y2+k*300,side*z2);}}}
                 int z=self.half(from)-70;int y=self.sheer(from);int f=self.sheer(0);self.rod(s,METAL,steel,from,y+610,side*z,120,f+640,side*130,13,13,5);self.rod(s,METAL,steel,120,f+640,side*130,40,f+640,0,13,13,5);self.rod(s,METAL,steel,120,f+640,side*130,330,self.sheer(330),side*(self.half(330)-30),13,13,5);
                 int e=self.loa-90;int ez=self.half(e)-70;self.rod(s,METAL,steel,to,self.sheer(to)+610,side*(self.half(to)-70),e,self.sheer(e)+610,side*ez,13,13,5);self.rod(s,METAL,steel,e,self.sheer(e),side*ez,e,self.sheer(e)+610,side*ez,13,13,5);self.rod(s,METAL,steel,e,self.sheer(e)+610,side*ez,e+40,self.sheer(e)+610,side*ez*40/100,13,13,5);}}
+        if(self.kit>0){belongings(self,s);}
         // Heads: helmets above the pods of a foiler, a sailor's head and shoulders in a boat sat down in.
         for(int i=0;i<self.crew;i+=1){
             if(self.keel==FOILS){int side=1;if(i%2==0){side=-1;}int x=self.pit_at+(i/2)*1150+500;int z=side*1750;int y=self.sheer(x);ball(s,PAINT,0xD8DAD8,self.at_(x,y+190,z),165,150,130);ball(s,CLOTH,0x20262C,self.at_(x+40,y-40,z),230,170,250);}
             else{int x=self.pit_at+self.pit_long*55/100+i*700;int y=self.sheer(x);ball(s,CLOTH,0xC8452A,self.at_(x+60,y+30,0),170,250,225);ball(s,CLOTH,0xE8E4DA,self.at_(x+10,y+390,0),130,110,105);ball(s,CLOTH,0xB98A6C,self.at_(x,y+320,0),95,125,82);}}
         // Fenders over the side at a berth.
-        if(self.set==STOWED&&!self.ashore&&self.loa>7000&&self.keel!=FOILS){for(int side=-1;side<=1;side+=2){for(int i=0;i<3;i+=1){int x=self.loa*(36+i*18)/100;int z=self.half(x)+105;int y=self.sheer(x);self.rod(s,PAINT,0xE6E6E0,x,y-260,side*z,x,y-820,side*z,105,105,8);self.line(s,0xD8D4C6,6,x,y+20,side*(z-120),x,y-250,side*z);}}}
+        if(self.set==STOWED&&!self.ashore&&self.loa>7000&&self.keel!=FOILS&&self.twin==0){int fend=0xE6E6E0;if(self.stripe%3==1){fend=0x24405E;}if(self.stripe%3==2){fend=0x202326;}for(int side=-1;side<=1;side+=2){for(int i=0;i<3;i+=1){int x=self.loa*(36+i*18)/100;int z=self.half(x)+105;int y=self.sheer(x);self.rod(s,PAINT,fend,x,y-260,side*z,x,y-820,side*z,105,105,8);self.line(s,0xD8D4C6,6,x,y+20,side*(z-120),x,y-250,side*z);}}}
     }
     // ---- Drawn: at the water's surface at `at`, or standing on the ground there; turned by turn_ 4096ths. ----
     void draw(Soup s,P3 at,int turn_){
         self.o=at;self.cs=m_cos(turn_);self.sn=m_sin(turn_);self.ch=m_cos(self.heel);self.sh=m_sin(self.heel);if(self.ashore){self.o=p_add(at,0,self.draft,0);}
-        if(self.detail==0){self.body(s,9);self.house(s);self.rig(s);return;}
-        if(self.detail==1){self.body(s,13);if(self.ashore||self.hung){self.under(s);}}else{self.body(s,22);self.under(s);}self.house(s);self.wings(s);self.rig(s);self.fittings(s);
+        int n=22;if(self.detail==1){n=13;}if(self.detail==0){n=9;}
+        for(int k=0;k<2;k+=1){if(self.twin==0&&k==1){break;}self.shift=(k*2-1)*self.twin/2;self.body(s,n);if(self.detail==2||(self.detail==1&&(self.ashore||self.hung))){self.under(s);}}
+        self.shift=0;self.house(s);self.rig(s);if(self.detail>0){self.wings(s);self.fittings(s);}
     }
     // The same with less on her: about a third as much for one of many at a berth, a sixth for one that nobody comes near.
     void draw_berthed(Soup s,P3 at,int turn_){self.detail=1;self.draw(s,at,turn_);}
     void draw_far(Soup s,P3 at,int turn_){self.detail=0;self.draw(s,at,turn_);}
 }
-void yacht_face(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,int side){if(side>0){quad(s,g,mat,rgb,a,b,c,d,0,0,9,9);}else{quad(s,g,mat,rgb,b,a,d,c,0,0,9,9);}}
+export void yacht_face(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,int side){if(side>0){quad(s,g,mat,rgb,a,b,c,d,0,0,9,9);}else{quad(s,g,mat,rgb,b,a,d,c,0,0,9,9);}}
 // A boat of a length and beam, everything else in proportion.
 export Yacht yacht_new(int loa,int beam){
     int up=350+loa*58/1000;
     return new Yacht{loa:loa,beam:beam,bow_up:up*118/100,mid_up:up*95/100,stern_up:up,deep:loa*42/1000,fore:loa*5/100,aft:loa*6/100,tuck:up*32/100,widest:580,transom:720,full:260,fine:120,rake:loa*3/100,
         keel:FIN,draft:loa*17/100,keel_at:loa*48/100,chord:loa*15/100,hung:false,cabin_at:loa*27/100,cabin_long:loa*36/100,cabin_high:loa*38/1000,cabin_wide:beam*62/100,pit_at:loa*63/100,pit_long:loa*27/100,pit_wide:beam*48/100,
         mast_at:loa*39/100,hoist:loa*118/100,foot:loa*41/100,stay_up:loa*122/100,stay_out:loa*36/100,head:4,crosstrees:1,boom_up:900,wheels:0,rails:loa>8000,hood:false,winches:4,crew:0,
-        hull:0xE4E4DF,stripe:0x24405E,boot:0x24405E,below:0x5A2320,top:0xDDDCD5,cover:0x24405E,cloth:0xE2DFD4,set:STOWED,lee:1,sheet:0,heel:0,lift:0,ashore:false,dressed_:true,detail:2,o:p3(0,0,0),cs:16384,sn:0,ch:16384,sh:0};
+        hull:0xE4E4DF,stripe:0x24405E,boot:0x24405E,below:0x5A2320,top:0xDDDCD5,cover:0x24405E,cloth:0xE2DFD4,set:STOWED,lee:1,sheet:0,heel:0,lift:0,ashore:false,dressed_:true,detail:2,chined:false,teak:false,gaffed:false,spars:0,sprit:0,mizzen:0,mizzen_up:0,power:0,twin:0,shift:0,kit:0,o:p3(0,0,0),cs:16384,sn:0,ch:16384,sh:0};
 }
 export Yacht keelboat(int kind){
     if(kind==TWO_FOUR){Yacht y=yacht_new(4160,805).lines(330,255,250,170).ends(560,520,130).shape(560,420,120,260,-60).cabin(0,0,0,0).cockpit(2050,900,470).sails(1560,4250,1650,3550,1350).keeled(BULB,1000,2050,620).fitted(0,0,false,1).crewed(1);y.boom_up=330;return y;}
@@ -253,13 +290,42 @@ export Yacht keelboat(int kind){
     if(kind==SYDNEY_38){Yacht y=yacht_new(11740,3750).lines(1330,1130,1080,440).ends(420,500,260).shape(640,800,280,150,260).cabin(3500,3700,360,2100).cockpit(7300,4440,1900).sails(4920,15400,5500,15950,4500).keeled(BULB,2650,5300,1050).fitted(1,6,true,2).covered_in(0x20262C).canvased(0x8B8D8A);y.head=9;y.boom_up=950;return y;}
     if(kind==CRUISER){Yacht y=yacht_new(10400,3450).lines(1500,1260,1230,520).ends(650,560,330).shape(590,740,300,110,330).cabin(2500,4300,470,2250).cockpit(6950,2950,1500).sails(3950,12200,3900,13100,3700).keeled(FIN,1850,4900,1800).fitted(1,4,true,1);y.hood=true;y.boom_up=1180;return y;}
     if(kind==TWELVE_METRE){Yacht y=yacht_new(19210,3640).lines(1500,1130,1020,1050).ends(2900,3210,560).shape(530,360,200,330,-420).cabin(0,0,0,0).cockpit(9400,5600,1500).sails(7300,24000,7600,20300,6700).keeled(WINGED,2720,8800,3600).fitted(2,10,false,2).painted(0xDCDCD4).striped(0xB8963C).bottomed(0x1D5A48);y.boot=0x1D5A48;y.boom_up=700;return y;}
+    if(kind==BLUEBIRD){Yacht y=yacht_new(6710,2230).lines(860,640,650,250).ends(330,120,60).shape(570,700,0,120,30).cabin(1750,2300,430,1500).cockpit(4100,2250,1050).sails(2350,6600,2650,5900,2150).keeled(FULL_KEEL,1170,3700,3000).fitted(0,2,false,1).chines();y.boom_up=850;return y;}
+    if(kind==DIAMOND){Yacht y=yacht_new(9180,2030).lines(760,560,520,200).ends(1050,830,200).shape(580,560,0,260,-60).cabin(3050,1250,190,1050).cockpit(4350,3700,1050).sails(3300,8150,3510,7670,3050).keeled(BULB,1300,4300,1150).fitted(0,4,false,1).chines();y.boom_up=650;return y;}
+    if(kind==S80){Yacht y=yacht_new(8000,2500).lines(1050,820,800,330).ends(560,430,260).shape(600,700,240,130,240).cabin(2300,2650,380,1650).cockpit(5000,2700,1200).sails(3050,8600,3000,9000,2800).keeled(FIN,1500,3900,1250).fitted(0,4,true,1);y.boom_up=850;return y;}
+    if(kind==COUTA){Yacht y=yacht_new(7900,3000).lines(1150,720,800,560).ends(130,260,330).shape(560,560,120,60,120).cabin(0,0,0,0).cockpit(2700,4300,1900).sails(2450,5200,4300,6300,3300).keeled(FULL_KEEL,900,4300,4600).fitted(0,0,false,0).gaff_rigged(1700).sparred(BRIGHTWORK).teak_laid();y.boom_up=900;y.wheels=0;return y;}
+    if(kind==LONG_KEELER){Yacht y=yacht_new(11300,2900).lines(1230,860,900,720).ends(1750,1650,480).shape(545,430,60,300,-200).cabin(3600,3400,340,1500).cockpit(7100,2300,1050).sails(4350,11600,4300,11000,3900).keeled(FULL_KEEL,1780,5900,5000).fitted(0,4,true,1).sparred(BRIGHTWORK).teak_laid().painted(0x16283C).striped(0xC8AE62).bottomed(0x7A2A22);y.boom_up=950;y.boot=0xD9D7CF;return y;}
+    if(kind==DOUBLE_ENDER){Yacht y=yacht_new(9700,3250).lines(1650,1080,1350,900).ends(700,620,700).shape(520,110,340,40,120).cabin(2600,3700,450,1900).cockpit(6500,1950,1150).sails(3700,9800,3900,11200,3600).keeled(FULL_KEEL,1500,5000,5600).fitted(0,4,true,1).gaff_rigged(1100).teak_laid().carrying(TENDER+WINDMILL);y.gaffed=false;y.boom_up=1150;y.hood=true;return y;}
+    if(kind==KETCH){Yacht y=yacht_new(13400,4050).lines(1900,1420,1620,900).ends(1000,800,560).shape(560,640,320,60,200).cabin(3200,5400,640,2500).cockpit(8900,2600,1500).sails(4700,12200,4700,13300,4500).keeled(FULL_KEEL,1900,7000,5600).fitted(1,6,true,2).with_mizzen(11200,8600).carrying(TENDER+ARCH+BIMINI);y.boom_up=1500;y.hood=true;return y;}
+    if(kind==PILOTHOUSE){Yacht y=yacht_new(11800,3900).lines(1700,1420,1400,560).ends(420,420,420).shape(600,800,320,80,420).cabin(2700,2300,380,2300).cockpit(7900,3000,1600).sails(4500,13300,4500,14600,4300).keeled(BULB,1950,5600,1500).fitted(2,4,true,2).carrying(ARCH);y.boom_up=1950;y.power=6;return y;}
+    if(kind==CATAMARAN){Yacht y=yacht_new(11700,1750).lines(1650,1550,1500,420).ends(260,300,420).shape(560,880,420,60,700).cabin(0,0,0,0).cockpit(0,0,0).sails(4900,14200,5200,14800,4500).keeled(FIN,1250,6500,2300).fitted(0,2,false,1).twin_hulled(4900).sparred(0xD8DAD8);y.boom_up=2700;return y;}
+    if(kind==FLYBRIDGE){Yacht y=yacht_new(13400,4250).lines(2050,1500,1250,620).ends(1500,150,260).shape(540,900,300,40,40).chines().cabin(3300,6500,1950,3300).cockpit(10000,3000,2900).powered(1).fitted(0,0,true,0);return y;}
+    if(kind==SPORTS_CRUISER){Yacht y=yacht_new(10300,3400).lines(1500,1150,1050,520).ends(1300,120,240).shape(540,900,300,60,60).chines().cabin(2900,3500,1050,2500).cockpit(6500,3000,2200).powered(2).fitted(0,0,true,0).striped(0x1F2A38);return y;}
+    if(kind==HALF_CABIN){Yacht y=yacht_new(6300,2350).lines(1150,900,800,360).ends(700,60,150).shape(560,900,260,60,20).chines().cabin(900,1900,480,1650).cockpit(2900,3200,1750).powered(3).fitted(0,0,false,0).striped(0x2E6E88);return y;}
+    if(kind==TRAWLER){Yacht y=yacht_new(12200,4100).lines(2450,1500,1450,1050).ends(700,420,520).shape(560,760,360,30,60).cabin(3000,4300,2150,2700).cockpit(0,0,0).powered(4).fitted(0,0,true,0).painted(0x1F4438).striped(0xD9D7CF).teak_laid().carrying(TENDER);return y;}
     Yacht y=yacht_new(20700,5000).lines(1350,1400,1350,620).ends(380,260,120).shape(600,840,760,60,-120).cabin(0,0,0,0).cockpit(9900,6100,1200).sails(8300,24600,7500,20600,8900).keeled(FOILS,5000,9400,600).fitted(0,0,false,1).crewed(8).painted(0x1C2024).striped(0xC23A22).bottomed(0x1C2024).canvased(0x33383B);y.boot=0x1C2024;y.top=0x3A4146;y.head=26;y.boom_up=300;return y;
 }
-// One of a club's boats, by a number: which kind and what colours, the same every time.
+// One of a club's boats, by a number: which kind and what colours, the same every time. A club's boats are of every age and sort.
 export Yacht club_boat(int n){
-    int k=dice(n,881);int kind=CRUISER;if(k%10<3){kind=ADAMS_10;}else if(k%10<5){kind=SYDNEY_38;}else if(k%10==5){kind=ETCHELLS;}Yacht y=keelboat(kind);
-    if(kind==CRUISER){int f=88+dice(n,883)*32/1024;y=yacht_new(y.loa*f/100,y.beam*f/100).cabin(y.cabin_at*f/100,y.cabin_long*f/100,y.cabin_high,y.cabin_wide*f/100).cockpit(y.pit_at*f/100,y.pit_long*f/100,y.pit_wide*f/100).fitted(k/10%2,4,true,1).keeled(FIN,1850,4900*f/100,1800);y.hood=k%4!=0;y.boom_up=1150;y.shape(590,740,300,110,330-k%3*300);}
-    int c=dice(n,887)%12;if(c==0){y.painted(0x1C2B45).striped(0xD9D7CF);}if(c==1){y.painted(0xB4BABD);}if(c==2){y.painted(0x5E1F1C).striped(0xD9D7CF);}if(c==3){y.painted(0x1F4438).striped(0xC8AE62);}if(c==4){y.painted(0xE6DFC8).striped(0x5E1F1C);y.boot=0x5E1F1C;}if(c==5){y.striped(0x9B2A22);y.boot=0x9B2A22;}if(c==6){y.striped(0x2E6E88);}
-    int d=dice(n,907)%6;if(d==0){y.covered_in(0x2F4B3C);}if(d==1){y.covered_in(0x6E2420);}if(d==2){y.covered_in(0x8C8674);}if(d==3){y.covered_in(0x23272B);}int b=dice(n,911)%4;if(b==0){y.bottomed(0x1F3C5E);}if(b==1){y.bottomed(0x1C2022);}
-    if(dice(n,919)%5==0){y.bare();}return y;
+    int k=dice(n,881)*100/1024;int kind=CRUISER;if(k<9){kind=ADAMS_10;}else if(k<17){kind=SYDNEY_38;}else if(k<24){kind=S80;}else if(k<35){kind=LONG_KEELER;}else if(k<42){kind=DOUBLE_ENDER;}else if(k<48){kind=KETCH;}else if(k<55){kind=PILOTHOUSE;}
+    else if(k<58){kind=COUTA;}else if(k<61){kind=CATAMARAN;}else if(k<67){kind=FLYBRIDGE;}else if(k<71){kind=SPORTS_CRUISER;}else if(k<74){kind=TRAWLER;}else if(k<76){kind=DIAMOND;}Yacht y=keelboat(kind);
+    int j=dice(n,877);if(kind==CRUISER){y=cruiser(7900+dice(n,883)*5600/1024,j);}
+    // Colours: most are white, of one white or another; the rest are as people like.
+    int c=dice(n,887)%16;if(kind!=TRAWLER){if(c==0){y.painted(0x1C2B45).striped(0xD9D7CF);}if(c==1){y.painted(0xB4BABD);}if(c==2){y.painted(0x5E1F1C).striped(0xD9D7CF);}if(c==3){y.painted(0x1F4438).striped(0xC8AE62);}if(c==4){y.painted(0xE6DFC8).striped(0x5E1F1C);y.boot=0x5E1F1C;}if(c==5){y.striped(0x9B2A22);y.boot=0x9B2A22;}
+        if(c==6){y.striped(0x2E6E88);y.boot=0x2E6E88;}if(c==7){y.painted(0x2A2E31).striped(0xA9ADAE);}if(c==8){y.painted(0xD8C98A).striped(0x3A2A1E);}if(c==9){y.painted(0x8FB0BE).striped(0xE4E4DF);}if(c==10&&kind==LONG_KEELER){y.painted(0xE9E7DE);}if(c==11){y.painted(0xEDEDE8).striped(0xEDEDE8);}if(c==12){y.painted(0xDAD5C3).striped(0x7A5A34);}}
+    int d=dice(n,907)%9;if(d==0){y.covered_in(0x2F4B3C);}if(d==1){y.covered_in(0x6E2420);}if(d==2){y.covered_in(0x8C8674);}if(d==3){y.covered_in(0x23272B);}if(d==4){y.covered_in(0xC9C4B4);}if(d==5){y.covered_in(0x3D6F8E);}if(d==6){y.covered_in(0x5C6166);}
+    int b=dice(n,911)%5;if(b==0){y.bottomed(0x1F3C5E);}if(b==1){y.bottomed(0x1C2022);}if(b==2){y.bottomed(0x2F5D4A);}
+    if(dice(n,919)%5==0){y.bare();}if(dice(n,929)%5==0){y.carrying(y.kit-y.kit/8%2*8+ENSIGN);}int e=dice(n,937)%7;if(y.spars==0&&e<2){y.sparred(0xE4E4E0-e*0xB8B8B4);}return y;
 }
+// A family cruiser of any length: old or new, long in the cabin or short, high or low, with more or less on her.
+export Yacht cruiser(int loa,int j){
+    int age=j%4;int beam=loa*(38-loa/2000)/100;Yacht y=yacht_new(loa,beam).fitted(loa/9600,4,true,1+loa/12500).keeled(FIN,1200+loa/16,loa*47/100,loa*16/100);int up=560+loa*62/1000;y.boom_up=900+loa/40;y.hood=j%3!=0;
+    if(age==0){y.lines(up*125/100,up,up*98/100,loa*52/1000).ends(loa*11/100,loa*9/100,up*48/100).shape(560,560,240,170,loa*-2/100).cabin(loa*27/100,loa*38/100,loa*42/1000,beam*62/100);y.top=0xE2D9BE;}        // the seventies
+    if(age==1){y.lines(up*116/100,up,up*98/100,loa*48/1000).ends(loa*8/100,loa*6/100,up*42/100).shape(590,720,280,130,loa*3/100).cabin(loa*24/100,loa*41/100,loa*46/1000,beam*66/100);}
+    if(age==2){y.lines(up*112/100,up*105/100,up*103/100,loa*42/1000).ends(loa*3/100,loa*4/100,up*36/100).shape(620,900,360,70,loa*4/100).cabin(loa*22/100,loa*44/100,loa*36/1000,beam*64/100).cockpit(loa*67/100,loa*33/100-0,beam*56/100);y.hood=true;y.teak=j%8>3;}      // broad sterned and new
+    if(age==3){y.lines(up*120/100,up*102/100,up*104/100,loa*50/1000).ends(loa*7/100,loa*5/100,up*45/100).shape(580,680,300,90,loa*2/100).cabin(loa*25/100,loa*30/100,loa*50/1000,beam*70/100).cockpit(loa*57/100,loa*21/100,beam*50/100);}      // centre cockpit, or near it
+    int kit=0;if(j%5==0){kit+=BIMINI;}if(j%7<2&&loa>9500){kit+=ARCH;}if(j%6==1){kit+=TENDER;}if(j%11==2){kit+=WINDMILL;}return y.carrying(kit);
+}
+// One of those a yard is full of, by a number: the small classes that live out of the water, and whoever is having her bottom painted.
+export Yacht yard_boat(int n){int k=dice(n,941)*100/1024;int kind=BLUEBIRD;if(k>16){kind=DIAMOND;}if(k>34){kind=S80;}if(k>45){kind=ADAMS_10;}if(k>55){kind=HALF_CABIN;}if(k>62){kind=ETCHELLS;}if(k>66){return club_boat(n);}Yacht y=keelboat(kind);
+    int c=dice(n,947)%9;if(c==0){y.painted(0x1C2B45).striped(0xD9D7CF);}if(c==1){y.painted(0xC8A52C);}if(c==2){y.painted(0x7A1F22).striped(0xD9D7CF);}if(c==3){y.painted(0x2E6E88);}if(c==4){y.painted(0x2F6B4A);}if(c==5){y.painted(0xE9E2CC).striped(0x7A3A22);}if(c==6){y.painted(0xC05A26);}int b=dice(n,953)%4;if(b==0){y.bottomed(0x1F3C5E);}if(b==1){y.bottomed(0x1C2022);}if(b==2){y.bottomed(0x2F5D4A);}if(n%3==0){y.bare();}return y;}

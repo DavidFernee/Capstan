@@ -7,7 +7,7 @@ export const int BOAT_PACKS=RED_PACKS+3+ROUNDS+FILMED*4;
 export int victory_stage_count(){return BOAT_PACKS+ROW_PHASES+SWIM_PHASES;}
 export string victory_stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docksopen";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "port";}if(i==6){return "stones0";}if(i==7){return "stones1";}if(i==8){return "stones2";}
-    if(i==9){return "hullrig";}if(i==10){return "set6";}if(i==11){return "strand";}if(i==12){return "docks";}if(i==13){return "albatross";}if(i==14){return "run6";}if(i==15){return "tiller";}
+    if(i==9){return "hullrig";}if(i==10){return "set6";}if(i==11){return "strand";}if(i==12){return "fleet";}if(i==13){return "albatross";}if(i==14){return "run6";}if(i==15){return "tiller";}
     int r=i-RED_PACKS;if(r>=0){if(r==0){return "redship";}if(r==1){return "redsails";}if(r==2){return "redflag";}r-=3;if(r<ROUNDS){return $"redholes{r}";}r-=ROUNDS;if(r<FILMED){return $"redspray{r}";}r-=FILMED;if(r<FILMED*3){return $"redhits{r}";}r-=FILMED*3;if(r<ROW_PHASES){return $"boat{r}";}return $"swim{r-ROW_PHASES}";}
     int k=i-VIC_PACKS;if(k==0){return "vicship";}if(k==1){return "vicupper";}if(k==2){return "vichoused";}if(k==3){return "vicjibs";}if(k==4){return "vicdriver";}if(k==5){return "vicbrailed";}if(k==6){return "vicguns";}if(k==7){return "vicsmoke";}if(k==8){return "vicspouts";}
     if(k<11){return $"crew{k-9}";}k-=11;if(k<YARDS){return $"vicyard{k}";}if(k<YARDS*2){return $"vicsail{k-YARDS}";}return $"vicbat{k-YARDS*2}";
@@ -50,7 +50,7 @@ export void victory_compose(Passage p,Stage s,int centi,int az,int el,int far,in
     s.x=e;s.z=-n;s.yaw=(fine/10+90000)%360000;s.draws=0;s.poses=0;pointed(s,fine);
     int g=far*near_cos(el*100)/16384;eye_(s,0,g*near_cos(az*100)/16384,g*near_sin(az*100)/16384,m_max(1500,2600+far*near_sin(el*100)/16384));s.f[3]=s.x;s.f[4]=22000;s.f[5]=s.z;s.f[6]=fov;
     int roll=heel+rolls(now);her_light(s,180000,38000,p.speed,roll);
-    draw_(s,0,0,0,0,0,0,0,0);draw_(s,1,0,0,0,0,0,0,0);draw_(s,5,0,0,0,0,0,0,0);if(s.z> -2600000){draw_(s,2,0,0,0,0,0,0,0);}if(s.z> -1400000){draw_(s,6,0,0,0,0,0,0,0);}if(s.z> -5200000){draw_(s,7,0,0,0,0,0,0,0);}if(s.z< -2700000){draw_(s,8,0,0,0,0,0,0,0);}
+    draw_(s,0,0,0,0,0,0,0,0);draw_(s,1,0,0,0,0,0,0,0);draw_(s,5,0,0,0,0,0,0,0);if(s.z> -2600000){draw_(s,2,0,0,0,0,0,0,0);draw_(s,12,0,0,0,0,0,0,0);}if(s.z> -1400000){draw_(s,6,0,0,0,0,0,0,0);}if(s.z> -5200000){draw_(s,7,0,0,0,0,0,0,0);}if(s.z< -2700000){draw_(s,8,0,0,0,0,0,0,0);}
     draw_(s,3,-1770000,0,-3560000,-4000,0,0,0);if(s.z< -3000000){draw_(s,4,ALMA_E,0,-ALMA_N,ALMA_TURN,0,0,0);}
     // Enterprize, ahead, on the track she always takes.
     P3 q=company(p,c);int hd=company_heading(p,c);int yaw=(hd/10+90000)%360000;int way_=m_clamp(p.speed,0,20000);draw_(s,9,q.x,0,q.z,yaw,4,way_,0);int cloth=10;if(m_abs(short_way(wind_now(p)-hd))>1400000){cloth=14;}draw_(s,cloth,q.x,0,q.z,yaw,4,way_,0);
@@ -91,7 +91,7 @@ export void battle_compose(Passage p,Log_ g,Stage s,int now,int fast,int beat){
     int round_=m_clamp(now/REPLY,0,ROUNDS-1);int since=now-round_*REPLY;int clock=m_max(now,0)%1000000+60000;if(fast>8){clock=beat+60000;}
     int kicked=0;if(since>0&&since<6000){kicked=broadside_heel(since);}int roll=700+rolls(clock)-kicked;her_light(s,5000,33000,0,roll);
     // The Frenchman, to port.
-    int away=APART+VIC_BEAM/2+RED_BEAM/2;int rx=s.x-away*near_cos(hd)/16384;int rz=s.z-away*near_sin(hd)/16384;
+    int away=RANGE_APART+VIC_BEAM/2+RED_BEAM/2;int rx=s.x-away*near_cos(hd)/16384;int rz=s.z-away*near_sin(hd)/16384;
     int sunk=log_at(g.sunk,m_max(now,0));int lean=log_at(g.lean,m_max(now,0));int trim=log_at(g.trim,m_max(now,0));
     if(fast>8){int wide=6000;lean=log_mean(g.lean,now,wide)+900*m_sin(beat*4096/1000)/16384;sunk+=60*m_sin(beat*4096/700)/16384;}
     // Where her model's own middle goes when she lies so: she turns about it, so only the sinkage is needed.
@@ -112,7 +112,7 @@ void afloat(Stage s,int pack,int f,int port,int heading,int bob,int rock){int c=
 export const int LEAVING=300000;export const int BOATS=5;                                                                      // the fiftieth minute
 int astern_of(int k,int t,int phases,int period){return (t+k*97)*phases/period%phases;}
 void leaving(Stage s,int now,int fast,int beat){
-    int side=APART+VIC_BEAM/2;
+    int side=RANGE_APART+VIC_BEAM/2;
     if(now>=LEAVING&&now<LEAVING+10000&&fast<=8){int t=now-LEAVING;
         for(int i=0;i<BOATS;i+=1){int port=side-14000-pick5(i,42000,17000,30000,3000,55000)-t*(150+i*4)/10;
             afloat(s,BOAT_PACKS+astern_of(i,t,ROW_PHASES,STROKE),pick5(i,-3000,9000,-19000,22000,17000),port,3300000+pick5(i,60000,-90000,120000,-150000,-40000),28*m_sin(t*4096/430+i*900)/16384-20,900*m_sin(t*4096/370+i*1300)/16384);}
