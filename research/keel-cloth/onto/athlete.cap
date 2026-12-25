@@ -64,7 +64,7 @@ export opaque struct Dressing {
         int n=FINE_BY;int cols=(q.cols-1)*n+1;if(q.closed){cols=q.cols*n;}int rows=(q.rows-1)*n+1;Sewn s=bare_sewing(self.fit);List<int> pos=new List<int>();
         // An open edge is turned under: one more row goes in towards the skin.
         for(int i=-1;i<=rows;i+=1){for(int j=-1;j<=cols;j+=1){int r=m_clamp(i,0,rows-1);int c=j;if(q.closed){c=(j+cols)%cols;}else{c=m_clamp(j,0,cols-1);}
-            int i0=m_min(r/n,m_max(q.rows-2,0));int f=r-i0*n;int j0=c/n;if(!q.closed){j0=m_min(j0,m_max(q.cols-2,0));}int g=c-j0*n;int j1=(j0+1)%q.cols;P3 a=place_in(q,i0,j0);P3 b_=place_in(q,i0,j1);P3 d=place_in(q,i0+1,j0);P3 e=place_in(q,i0+1,j1);
+            int i0=m_min(r/n,m_max(q.rows-2,0));int f=r-i0*n;int j0=c/n;if(!q.closed){j0=m_min(j0,m_max(q.cols-2,0));}int g=c-j0*n;int j1=(j0+1)%q.cols;P3 a=stitch_at_(q,i0,j0);P3 b_=stitch_at_(q,i0,j1);P3 d=stitch_at_(q,i0+1,j0);P3 e=stitch_at_(q,i0+1,j1);
             int w0=(n-f)*(n-g);int w1=(n-f)*g;int w2=f*(n-g);int w3=f*g;int all_=n*n;P3 p=p3((a.x*w0+b_.x*w1+d.x*w2+e.x*w3)/all_,(a.y*w0+b_.y*w1+d.y*w2+e.y*w3)/all_,(a.z*w0+b_.z*w1+d.z*w2+e.z*w3)/all_);
             int off=lift;if(i<0||i==rows||(!q.closed&&(j<0||j==cols))){off=6;if(q.in_colour==IS_STRAP){off=EDGE_STRAP;}}P3 m=self.found(p,off);int over=self.off;shares_(s,self.fit,m);int o=pos.len();off_the_arms(s,o/3);self.was.feel(m.x,m.y,m.z);int l=m_max(whole_root_(self.was.gx*self.was.gx+self.was.gy*self.was.gy+self.was.gz*self.was.gz),64);P3 in_=p3(m.x-self.was.gx*800/l,m.y-self.was.gy*800/l,m.z-self.was.gz*800/l);Felt skin=self.here;int under_=self.fit.upper[0].o.y-m.y;if(under_>70*PER_MM||(under_>0&&m_abs(m.x)>m_abs(self.fit.upper[0].o.x)-45*PER_MM)){skin=self.clear;}P3 t=outwards(skin,gone_with(self.fit,self.now_,s,o/3,in_),gone_with(self.fit,self.now_,s,o/3,m),off+over,800+over);pos.push(t.x);pos.push(t.y);pos.push(t.z);}}
         int wide=cols+2;if(q.in_colour==IS_STRAP){pulled_straight(self.here,pos,rows,cols,lift);}List<int> tri=new List<int>();for(int i=0;i<=rows;i+=1){for(int j=0;j<=cols;j+=1){int a=i*wide+j;put3_(tri,a,a+wide,a+1);put3_(tri,a+1,a+wide,a+wide+1);}}
@@ -96,7 +96,7 @@ export opaque struct Dressing {
 // Which of the 144 ways round something lies, in 256ths: from straight ahead towards the left.
 int angle_round(int x,int z){int lo=0;int n=AROUND/4;int a=z;int b=x;if(x>=0&&z>=0){lo=0;}else if(x>=0){lo=n;a=x;b=-z;}else if(z<0){lo=2*n;a=-z;b=-x;}else{lo=3*n;a=-x;b=z;}
     int l=0;int r=n*256;for(int i=0;i<14;i+=1){int m=(l+r)/2;int t=m*(WHOLE_TURN/AROUND)/256;if((turn_sine_(t)>>6)*a<=(turn_cosine_(t)>>6)*b){l=m;}else{r=m;}}return (lo*256+l)%(AROUND*256);}
-P3 place_in(Cut_ q,int i,int j){int o=(i*q.cols+j)*3;return p3(q.v[o],q.v[o+1],q.v[o+2]);}
+P3 stitch_at_(Cut_ q,int i,int j){int o=(i*q.cols+j)*3;return p3(q.v[o],q.v[o+1],q.v[o+2]);}
 // How far over the middle of the chest the fullest part of the bust is.
 int bust_up(Physique b){int spine=b.tall*(1000-b.legs)/1000*PER_MM;return spine*340/1000-132*PER_MM*(b.tall*1000/1750)/1000;}
 // Moved along the slope of the body until it is so far off it.
