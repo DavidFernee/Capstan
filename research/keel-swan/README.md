@@ -46,7 +46,7 @@ The skirt's stiffness, every colour, how rough and shiny each stuff is, the lamp
 
 ## What is not right yet
 
-- The costume sits wide under the arms, and the feathers at her ears look stuck on.
+- The feathers at her ears look stuck on, and her hairline is ragged.
 - Skin in half shadow is grainy when few samples are taken.
 - The house shows a grain of bright dots, for its lamps are taken in groups.
 - Her face does not act, her eyes do not follow anything, and she does not breathe.
