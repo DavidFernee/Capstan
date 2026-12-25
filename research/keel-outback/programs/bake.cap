@@ -2,6 +2,11 @@
 // what they carry, from cast.cap and props.cap.
 // The twin lays a wheel with its axle upright, as its own renderer turns it; here the axle lies across the truck again, as the physics has it.
 void axle_across_(Soup s){for(int o=3;o<s.t.len();o+=18){for(int j=0;j<3;j+=1){int q=o+j*5;int y=s.t[q+1];s.t[q+1]= -s.t[q+2];s.t[q+2]=y;}}}
+// Lamps at her two back corners: red over amber over white in a dark case, as on any truck. Ours, and nobody's part.
+void back_lamps_(Pack k,P3 from){List<int> stuff=new List<int>(4,5);stuff[1]=10;Soup s=soup();for(int m=-1;m<=1;m+=2){int z=m*1070;case_(s,0,0x16181A,3800,3868,150,560,z-80,z+80);case_(s,1,0xFF2A18,3860,3880,410,535,z-58,z+58);case_(s,0,0xC8741C,3860,3878,290,390,z-58,z+58);case_(s,0,0xD8D8D0,3860,3878,175,270,z-58,z+58);}
+    for(int o=3;o<s.t.len();o+=18){for(int j=0;j<3;j+=1){int q=o+j*5;s.t[q]=s.t[q]+from.x;s.t[q+1]=s.t[q+1]+from.y;s.t[q+2]=s.t[q+2]+from.z;}}take_in(k,s,from,stuff);}
+void case_(Soup s,int what,int rgb,int x0,int x1,int y0,int y1,int z0,int z1){P3 a=p3(x1,y0,z0);P3 b=p3(x1,y1,z0);P3 c=p3(x1,y1,z1);P3 d=p3(x1,y0,z1);P3 e=p3(x0,y0,z0);P3 f=p3(x0,y1,z0);P3 g=p3(x0,y1,z1);P3 h=p3(x0,y0,z1);
+    quad(s,0,what,rgb,a,b,c,d,0,0,9,9);quad(s,0,what,rgb,f,g,c,b,0,0,9,9);quad(s,0,what,rgb,e,a,d,h,0,0,9,9);quad(s,0,what,rgb,e,f,b,a,0,0,9,9);quad(s,0,what,rgb,d,c,g,h,0,0,9,9);}
 int main(){List<int> stuff=new List<int>(64,0);stuff[ARMOUR]=3;stuff[PAINT]=3;stuff[TINTED]=4;stuff[GLASS]=4;stuff[METAL]=5;stuff[TYRE]=7;
-    Parked p=set_down(0,land(sea(700,900),900,330),1);Pack k=pack(1);P3 from=p3(BALANCE_X,BALANCE_Y,0);for(int i=0;i<p.parts.len();i+=1){take_in(k,p.parts[i],from,stuff);}if(!packed(k,"1000")){return 1;}
+    Parked p=set_down(0,land(sea(700,900),900,330),1);Pack k=pack(1);P3 from=p3(BALANCE_X,BALANCE_Y,0);for(int i=0;i<p.parts.len();i+=1){take_in(k,p.parts[i],from,stuff);}back_lamps_(k,from);if(!packed(k,"1000")){return 1;}
     for(int side=-1;side<=1;side+=2){for(int i=0;i<p.wheels.len();i+=1){Wheel w=p.wheels[i];if((side<0)!=(w.hub.z<0)){continue;}axle_across_(w.s);Pack one=pack(1);take_in(one,w.s,p3(0,0,0),stuff);string name="1001";if(side>0){name="1002";}if(!packed(one,name)){return 1;}break;}}if(!props()){return 1;}return 0;}
