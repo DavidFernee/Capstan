@@ -114,6 +114,21 @@ export void ferry(Soup s,P3 c,int turn_,int stripe){
     block(s,0xE4E6E4,0xD5D6D2,PAINT,turn(c,-3600,4850,0,cs,sn),2400,2100,2300,cs,sn);block(s,0x10181C,0x10181C,GLASS,turn(c,-3700,5550,0,cs,sn),2430,850,2330,cs,sn);tube(s,METAL,0xC9CCC8,turn(c,-2500,6900,0,cs,sn),turn(c,-2100,10200,0,cs,sn),90,50,6,true);
     for(int k=0;k<9;k+=1){for(int side=-1;side<=1;side+=2){P3 q=turn(c,-500+k*1450,4850,side*3900,cs,sn);tube(s,METAL,0xC9CCC8,q,p_add(q,0,1050,0),22,22,5,false);}}
 }
+// A yacht at a berth or a mooring, of those in lib/ships/yacht: the first from her number on that is no longer than len.
+export Yacht yacht_within(int number,int len){for(int i=0;i<12;i+=1){Yacht y=club_boat(number+i*131);if(y.loa<=len){return y;}}return keelboat(ETCHELLS);}
+// The two that are out sailing (capstan/regatta): an America's Cup boat on her foils, and one person in a 2.4mR.
+export Soup cup_boat(int side){Soup s=soup();keelboat(CUP_FOILER).flying(side,13).draw(s,p3(0,0,0),0);return s;}
+export Soup small_boat(int side){Soup s=soup();keelboat(TWO_FOUR).painted(0xC23A22).sailing(side,24).heeled(14).draw(s,p3(0,0,0),0);return s;}
+// At swinging moorings.
+export void moorings(Shore sh,Soup s,int e0,int n0,int e1,int n1,int count,int seed){
+    for(int i=0;i<count;i+=1){
+        int e=e0+(e1-e0)*dice(seed,i)/1023;int n=n0+(n1-n0)*dice(seed+1,i)/1023;
+        if(inland(sh,e,n)>-45){continue;}
+        int k=dice(seed+2,i);
+        // All lie head to the same wind, give or take.
+        yacht_within(seed*17+i,12500).draw_far(s,at(e,n,0),680+k/14);
+    }
+}
 // Fingers off a walkway, a yacht at most of them.
 export void marina(Port p,P3 a,P3 b,int seed,int size){berths(p,a,b,seed,size,false);}
 // near: near enough for the boats to be drawn in full.
@@ -142,6 +157,8 @@ export void artwork(Port p,P3 q){
 }
 // Bollards at the ship's berth on Yanonung Quay, from south to north.
 export P3 quay_bollard(int i){return berth_bollard(0,i,1970);}
+// A gum, unless the place turns out to be in the river.
+void rooted_(Town t,int e,int n,int k,int base){if(inland(t.sh,e,n)>=4){gum(t,e,n,k,base);}}
 int stop_at(int i){if(i==0){return 120000;}return 440000;}
 // Harbour Esplanade: between the promenade and the stadium runs a road with trams down its middle and trees on either side. The line
 // of the tramway is the surveyed one; how wide each part is comes from looking at it from above.
@@ -151,7 +168,8 @@ void esplanade(Port p,Town g){
     for(int k=-1;k<=1;k+=2){int a=5800*k;int b=12800*k;strip(p.quay,ROAD,0x3C3D3E,l,m_min(3500*k,b),m_max(3500*k,b),up-60);
         for(int i=0;i<all/9000;i+=1){P3 q=street_at(l,i*9000+3000,(a+b)/2);int t=bearing_at(l,i*9000+3000);block(p.quay,0xD9D7CC,0xD9D7CC,PAINT,p_add(q,0,up-64,0),1500,20,60,m_cos(t),m_sin(t));}
         int d=25500*k;strip(p.quay,MASONRY,0xA8A296,l,m_min(b,d),m_max(b,d),up+80);
-        for(int row=0;row<2;row+=1){for(int i=0;i<all/12500;i+=1){int seed=i*4+row*2+(k+1)/2;P3 q=street_at(l,i*12500+4000+row*6000,k*(15200+row*7600));gum_tree(g,q.x/1000,-q.z/1000,dice(6,seed)*5/10+120,up+80,k<0);}}
+        Shore land=shore();
+        for(int row=0;row<2;row+=1){for(int i=0;i<all/12500;i+=1){int seed=i*4+row*2+(k+1)/2;P3 q=street_at(l,i*12500+4000+row*6000,k*(15200+row*7600));if(inland(land,q.x/1000,-q.z/1000)<3){continue;}gum_tree(g,q.x/1000,-q.z/1000,dice(6,seed)*5/10+120,up+80,k<0);}}
         for(int i=0;i<all/34000;i+=1){lamp(p.steel,p_add(street_at(l,i*34000+11000,k*13600),0,up+80,0));}
         // Traffic, keeping left.
         for(int i=0;i<15;i+=1){int at_=dice(55+k,i)*(all-24000)/1023+9000;int t=bearing_at(l,at_);if(k>0){t+=2048;}P3 q=street_at(l,at_,k*(7600+i%2*3500));car(p.craft,p_add(q,0,up-60,0),m_cos(t),m_sin(t),car_rgb(dice(77+k,i)));}
@@ -189,7 +207,7 @@ void south_wharf(Port p){
     // Downstream along the quay: a lorry with a box on, more yard lights; and upstream of the bridge the old Goods Shed 21.
     lorry(p.craft,turn(p3(1139000,up+40,-4582000),-72000,0,19000,cs,sn),cs,sn,0x24507A,0x7A2A20);for(int i=0;i<4;i+=1){yard_light(p.steel,turn(p3(1139000,up,-4582000),-20000-i*62000,0,30000,cs,sn));}
     shed(p,1467,4500,angle_of(166,59),62000,11500,8600,0xA8A294);
-    for(int i=0;i<16;i+=1){Town g=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:p.sh};gum(g,890+i*17+dice(i,81)/90,4560-i*2-dice(i,82)/70,dice(i,83)*6/10+200,2250);}
+    for(int i=0;i<16;i+=1){Town g=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:p.sh};rooted_(g,890+i*17+dice(i,81)/90,4560-i*2-dice(i,82)/70,dice(i,83)*6/10+200,2250);}
 }
 // What is always on the bridge: lorries, vans and cars, keeping left. They stand still, as anything does at this distance.
 void on_the_bolte(Port p){
@@ -254,7 +272,7 @@ export Port docklands_with(bool bridge){
     // Trees along the esplanade and the promenades.
     Town g=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:sh};
     esplanade(p,g);
-    for(int i=0;i<24;i+=1){gum(g,1450+i*24,4895+i*116/10,dice(8,i)*5/10,1960);gum(g,1478+i*19,4776-i*55/10,dice(9,i)*5/10,2100);}
+    for(int i=0;i<24;i+=1){rooted_(g,1450+i*24,4895+i*116/10,dice(8,i)*5/10,1960);rooted_(g,1478+i*19,4776-i*55/10,dice(9,i)*5/10,2100);}
     return p;
 }
 export Port river_port(){

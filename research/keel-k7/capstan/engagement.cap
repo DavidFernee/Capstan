@@ -2,7 +2,7 @@
 // broadside; the wind is on Victory's far side. Each shot is followed: out of its gun, over the water, against so much oak, and through or not.
 export const int DEEP=70000;                     // of the sea there, mm: Port Phillip would not have covered her
 export const int GONE= -56000;                   // when her mainmast head goes under
-export const int APART=90000;                      // between their sides, mm
+export const int RANGE_APART=90000;                      // between their sides, mm
 export const int REPLY=9000;                     // hundredths of a second from one broadside to the next: a minute and a half, which a good crew could keep to
 export const int ROUNDS=6;                       // broadsides fired, at most
 export struct Strike { int round;int when;int x;int h;int bore;int speed;int left;bool hit;bool skipped; }  // when: hundredths after the first gun of its broadside; h: height on her side; left: speed left inside her, m/s; hit: whether it strikes her
@@ -15,7 +15,7 @@ export const int AIMED_AT=1500;                  // height on her side: her lowe
 export Strike strike_of(Piece p,int k,int round_){
     Muzzle m=fr_muzzle(first_rate_victory(),vic_tier(p.tier),p.x,1);int seed=k*61+round_*977;
     // Over ninety metres: how long, how fast at the end of it, and how far it has dropped below the line it was laid on.
-    int v=p.speed*1000;int x=0;int t=0;int area=p.bore*p.bore*785/1000;while(x<APART){int c=470;if(v>270000){c=470+(m_min(v,410000)-270000)*400/140000;}int slow=c*area/1000*(v/1000)*(v/1000)/2*1225/1000/1000/p.shot;v-=slow*10;x+=v/100;t+=1;}
+    int v=p.speed*1000;int x=0;int t=0;int area=p.bore*p.bore*785/1000;while(x<RANGE_APART){int c=470;if(v>270000){c=470+(m_min(v,410000)-270000)*400/140000;}int slow=c*area/1000*(v/1000)*(v/1000)/2*1225/1000/1000/p.shot;v-=slow*10;x+=v/100;t+=1;}
     int rolls_=1500*m_sin((p.delay+round_*REPLY)*4096/950+round_*900)/16384;int lift=7300*rolls_/57296;                       // she is rolling: her near side is up or down as it strikes
     int y=AIMED_AT+strays(seed,11)*SPREAD_UP/1000;int along=p.x+strays(seed,23)*SPREAD_ALONG/1000+fall_aside(m);bool skipped=false;int speed=v/1000;
     if(y<0){ // it meets the sea short of her, glances, and comes on slower: iron does not go far under water at so flat an angle
@@ -24,7 +24,7 @@ export Strike strike_of(Piece p,int k,int round_){
     int left=0;if(hit){left=speed_after(p.shot,p.bore,speed,side_of_oak(h));}
     return new Strike{round:round_,when:p.delay+t,x:along,h:h,bore:p.bore,speed:speed,left:left,hit:hit,skipped:skipped};
 }
-int fall_aside(Muzzle m){return APART/1000*(m.way.x*1000/16384);}
+int fall_aside(Muzzle m){return RANGE_APART/1000*(m.way.x*1000/16384);}
 export List<Strike> volleys(int rounds){List<Strike> l=new List<Strike>();List<Piece> g=port_battery();for(int r=0;r<rounds;r+=1){for(int i=0;i<g.len();i+=1){l.push(strike_of(g[i],i,r));}}return l;}
 // The Frenchman, her ports open and their lids gone, as Captain Lucas wrote of her after Trafalgar. Two decks hold water, with four hatchways through
 // each: ladders and gratings, half of them clear. Her guns weigh some 180 tonnes with their carriages, and half of them are always on the high side.

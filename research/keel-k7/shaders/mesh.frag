@@ -229,6 +229,10 @@ void main(){
       float wr=(n12(m*vec2(1.6,.55))-.5)*.34+(n12(m*vec2(5.,2.))-.5)*.10;
       vec3 T=normalize(cross(vec3(0,1,0),N));N=normalize(N+T*(wr+cr*.30)+vec3(0,1,0)*cr*.12);rough=.88;
     }
+  }else if(vM==30){ // bare aluminium plate: rolled one way, clouded by salt and weather, brighter where it has been rubbed, with a seam here and there
+    vec3 a=abs(normalize(cross(dFdx(vL),dFdy(vL))));vec2 q=a.y>.7?vL.xz:a.x>.7?vL.zy:vL.xy;float near=1.-smoothstep(.0008,.006,fwidth(q.x)),cloud=fbm(q*vec2(.9,1.7)),fine=fbm(q*vec2(3.1,9.));
+    float roll=n12(vec2(q.x*9.,q.y*900.));alb*=.80+.34*cloud+.08*fine;alb*=mix(1.,.94+.12*roll,near);alb=mix(alb,alb*vec3(.86,.85,.82),smoothstep(.55,.75,fine)*.5);
+    rough=clamp(.36+.34*cloud+.08*(roll-.5)*near,.3,.75);metal=.52; // the dull skin that grows on it scatters half the lightN=normalize(N+(vec3(fbm(q*2.3),fbm(q*2.3+7.),fbm(q*2.3+13.))-.5)*.055);
   }else if(vM==29){ // a laminate or polyester sail: panels across it, threads that fan out from its corners, and light through it
     vec2 u=vT/65535.;float seam=line(vL.y/1.35+u.x*.5,.010,max(fwidth(vL.y/1.35+u.x*.5),.002));vec2 c=vec2(1.-u.x,1.-u.y);float an=atan(c.y*3.,c.x),fan=n12(vec2(an*60.,length(c)*2.));
     alb*=.93+.12*fbm(vL.zy*vec2(1.3,.9)+vL.x);alb*=1.-.10*seam;alb*=1.-.07*smoothstep(.45,.8,fan)*(1.-smoothstep(.0,.9,length(c)));trans=dot(vC,vec3(.33))>.3?.42:.10;rough=.46;
@@ -461,7 +465,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     if(vL.y<1.6){float wd=smoothstep(1.3,.1,vL.y+.35*n12(q*.9));alb=mix(alb,vec3(.045,.05,.032),wd*.7);}
     float scar=smoothstep(.70,.80,fbm(vec2(q.x*.12,q.y*2.1)))*step(2.,vL.y)*step(vL.y,8.);alb=mix(alb,alb*.55+vec3(.02),scar*.5);
     rough=.38+.25*run;N=bump(N,(n12(q*vec2(.42,.55))*.9+n12(q*vec2(1.35,.4))*.3)*.013,far*.7);
-  }else if(vM==22||vM==30){ // one plank: flat-sawn grain along it, wear at its edges, caulking beside it, fastenings through it
+  }else if(vM==22||vM==31){ // one plank: flat-sawn grain along it, wear at its edges, caulking beside it, fastenings through it
     float a=vT.y/65535.,w=fwidth(a),far=1.-smoothstep(.10,.55,w),mid=1.-smoothstep(.02,.16,w),near=1.-smoothstep(.004,.030,w);float along=vT.x*.01,id=fract(vC.r*61.+vC.g*37.+vC.b*23.);
     // Rings cut on the flat: long arches down the middle, straight lines towards the edges.
     float c=(a-.5)*.15,heart=.045+.05*id,rise=(n12(vec2(along*.31,id*57.))-.5)*.10+(n12(vec2(along*1.1,id*31.+4.))-.5)*.020;float dep=heart+rise;float ring=sqrt(c*c+dep*dep)*det.x+n12(vec2(along*3.,a*6.+id*9.))*.5;
@@ -494,7 +498,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
       float tide=h-.62-.10*n12(vL.xz*1.7)-.05*n12(vL.xz*9.);alb=mix(alb,vec3(.24,.23,.21),exp(-pow(tide/.055,2.))*(.30+.4*fleck)*.55);
       rough=mix(rough,.86,.45+.5*silver);cavity*=1.-.25*clamp(run2,0.,1.);}
     N=bump(N,-late*.00022*(gloss?.5:1.)-crack*.0014-bung*.0002+fibre*.00012,mid*.9);
-    if(vM==30){ // Years at sea. Everything here is in the ship's own axes, and heights follow the sheer that lib/ships/first_rate gives her.
+    if(vM==31){ // Years at sea. Everything here is in the ship's own axes, and heights follow the sheer that lib/ships/first_rate gives her.
       float x=vL.x,sx=(x-2.)/30.,h=vL.y-(x<2.?.70:1.55)*sx*sx*clamp((vL.y+3.5)/3.5,0.,1.),lum=dot(alb,vec3(.3,.6,.1)),n1=fbm(vL.xy*vec2(.8,1.9)+3.),n2=fbm(vL.xy*vec2(6.,9.)),fr2=1.-smoothstep(.02,.10,length(fwidth(vP)));
       float thin=fbm(vec2(x*8.,h*.42)),fine=mix(.5,n12(vec2(x*31.,h*1.1)),fr2);
       if(h>-.10){
