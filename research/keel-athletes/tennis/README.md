@@ -4,7 +4,7 @@
 
 A court, a ball that flies and bounces, strings, eight strokes with the hand on the racquet as each wants it, a rally played by the rules, scoring, and Rod Laver Arena to play in. All Capstan.
 
-![A forehand as the ball is met](images/forehand.jpg) ![A two-handed backhand](images/backhand.jpg)
+![A forehand as the ball is met](images/forehand.jpg) ![A two-handed backhand](images/backhand.jpg) ![A serve](images/serve.jpg)
 
 ![The hand on the racquet for a forehand](images/grip.jpg)
 
