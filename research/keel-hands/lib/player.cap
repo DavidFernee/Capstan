@@ -15,7 +15,7 @@
 export struct Stroke_ { int at_;int long_;int button;bool drawn;int lead;int deep;bool done;int heard;int off_;bool tune; }     // ms; lead: how much sooner than usual to tell the finger; deep: how much further to press, 1024ths; heard: when the pad left its hole
 export struct Draw_ { int at_;int hard; }                  // from at_ on, this pressure is wanted: tenths of a pascal, below nought when drawn
 export struct Piece_ { List<Stroke_> l;List<Draw_> way;int ends;string name; }
-export struct Grip_ { int side;LivingHand h;Will k;List<Solid_> pegs;Wish idle;List<Wish> over;List<Wish> down; }        // ten pegs, 0 to 9 as the hand has them, and the air button; over and down: how each peg's finger lies above it and pressing it
+export struct Grip_ { int side;LivingHand h;Will k;List<Held_> pegs;Wish idle;List<Wish> over;List<Wish> down; }        // ten pegs, 0 to 9 as the hand has them, and the air button; over and down: how each peg's finger lies above it and pressing it
 export struct Opened_ { int at_;int button;bool drawn;bool meant;int until; }
 export struct Player { Piece_ music;Squeezebox box;List<Grip_> hands;int t;int struck;int wrong;List<Opened_> log;int arms;int air_ms;Bones b;
     void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
@@ -51,10 +51,10 @@ export int button_at(int side,int i){int c=i%5;if(side==RIGHT_HAND_){c=9-c;}if(i
 export const int PEG_TOP=-400;export const int PEG_R=28;export const int PEG_PUSH=720;          // the last is what holds one all the way down, thousandths of a newton: 450 to start it and 90 a millimetre
 export int peg_z(int i){return -385+(i%5)*155;}
 export int peg_y(int i){int c=i%5;int y=-1190;if(c==1){y=-1270;}if(c==2){y=-1330;}if(c==3){y=-1360;}if(c==4){y=-1330;}if(i>=5){y+=135;}return y;}
-Solid_ peg_(P3 top,P3 way,int r,int weight_mn,int spring){Solid_ k=held_bar(v_on(top,way,r),v_on(top,way,r+mm_(120)),r);k.carried=true;k.way=way;k.far=TRAVEL;k.mass=qn(8,1000);k.weight=qn(weight_mn,1000);k.spring=spring*Q_ONE;k.drag=qn(8,10);k.rub=qn(29,100);return k;}
+Held_ peg_(P3 top,P3 way,int r,int weight_mn,int spring){Held_ k=held_bar(v_on(top,way,r),v_on(top,way,r+mm_(120)),r);k.carried=true;k.way=way;k.far=TRAVEL;k.mass=qn(8,1000);k.weight=qn(weight_mn,1000);k.spring=spring*Q_ONE;k.drag=qn(8,10);k.rub=qn(29,100);return k;}
 Grip_ grip_(Bones b,int side,int strength){
     Wish w=at_rest().wrist(-4,0).thumb(-4,26,8,14).finger(0,30,0,52,24).finger(1,32,0,54,24).finger(2,32,0,52,24).finger(3,30,-4,46,20);Wish flat=w.again_().wrist(0,0);
-    List<Solid_> pegs=new List<Solid_>();List<Wish> over=new List<Wish>();List<Wish> down=new List<Wish>();Wish idle=w.again_();
+    List<Held_> pegs=new List<Held_>();List<Wish> over=new List<Wish>();List<Wish> down=new List<Wish>();Wish idle=w.again_();
     for(int i=0;i<10;i+=1){int f=finger_for(button_at(side,i));int r=b.thick[piece(f-2,2)];P3 top=v_(PEG_TOP,peg_y(i),peg_z(i));pegs.push(peg_(top,p3(-Q_ONE,0,0),mm_(PEG_R),450,90));
         Wish u=reaching(b,flat,f-1,p3(top.x+r+mm_(HOVER),top.y,top.z));Wish d=reaching(b,u,f-1,p3(top.x+r-TRAVEL-mm_(PRESSED_BY),top.y,top.z));over.push(u);down.push(d);if(i<5&&i!=1){int k=knuckle(f-2);for(int j=k;j<k+4;j+=1){idle.n[j]=u.n[j];}}}
     // The air button is put where the thumb falls, on the end of the instrument beside the rail, and goes the way a thumb bends.
@@ -62,7 +62,7 @@ Grip_ grip_(Bones b,int side,int strength){
     for(int j=2;j<6;j+=1){idle.n[j]=u.n[j];}
     LivingHand h=living_hand(b,strength,idle.degrees());h.upright(p3(0,0,-Q_ONE));return new Grip_{side:side,h:h,k:will_(),pegs:pegs,idle:idle,over:over,down:down};}
 const int HOVER=32;const int PRESSED_BY=45;
-export Player player(Piece_ m,int strength){Bones b=bones(1000,1000);List<Grip_> g=new List<Grip_>();g.push(grip_(b,0,strength));g.push(grip_(b,1,strength));return new Player{music:m,box:squeezebox(qn(110,1000)),hands:g,t:0,struck:0,wrong:0,log:new List<Opened_>(),arms:0,air_ms:0,b:b,thumb_:0};}
+export Player player(Piece_ m,int strength){Bones b=bones(1000,1000);List<Grip_> g=new List<Grip_>();g.push(grip_(b,0,strength));g.push(grip_(b,1,strength));return new Player{music:m,box:squeezebox(qn(70,1000)),hands:g,t:0,struck:0,wrong:0,log:new List<Opened_>(),arms:0,air_ms:0,b:b,thumb_:0};}
 // Practice, as in lib/practice but for a piece short enough to be gone through whole: each note that came late is started sooner, each that
 // was missed is started sooner and pressed further, and each that caught a neighbour less far. Only the wish changes. Two numbers a note.
 export void take_heed(Player p,List<int> l){for(int i=0;i<p.music.l.len();i+=1){Stroke_ o=p.music.l[i];int a=i*2;if(!o.done){l[a]=m_min(l[a]+12,60);l[a+1]=m_min(l[a+1]+160,700);continue;}l[a]=m_clamp(l[a]+(o.heard-o.at_)*6/10,-30,60);

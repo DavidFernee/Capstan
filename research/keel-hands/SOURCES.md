@@ -39,7 +39,7 @@ The shape of the force-length and force-velocity curves, 15 ms to wake and 50 ms
 
 ## Assumed
 
-- The concertina: 15.5 mm between buttons and 13.5 between rows, 3 mm of travel, 0.45 N to start a button and 0.09 N a millimetre, 0.014 square metres of bellows (half way between the outside and inside of the folds), about 680 Pa when played, starting 110 mm open, the length, width, thickness and loss of its reeds, and its wooden ends as one resonance at 1100 Hz. No maker's figures were found.
+- The concertina: 15.5 mm between buttons and 13.5 between rows, 3 mm of travel, 0.45 N to start a button and 0.09 N a millimetre, 0.014 square metres of bellows (half way between the outside and inside of the folds), about 680 Pa when played, starting 70 mm open, the length, width, thickness and loss of its reeds, 60 square millimetres of hole and 1.5 cubic centimetres of chamber for middle C and less for higher notes, and wooden ends 18 mm deep whose lids are a third pierced. The hole lies below the 11.3 mm one that Terry McGee [tested pads on](https://www.concertina.net/topic/16723-testing-pads/); the chamber was chosen so that single reeds come out about as bright as recorded ones. No maker's figures were found.
 - The line: how much skin rubs on rope, taken as 0.5; that a slipping line is felt a tenth of a second late; a round of two seconds. The heaving line: a coil of 600 g, a straight arm, 12 m/s, 40 degrees and the arm's timing.
 - Making fast: rope rubbing on a post, 0.25; bitts 220 mm thick and 600 mm apart, a pin 38 mm; when a line counts as fast (less than 5 N left). The loop of a coil, 1.3 m of line. The clip: a gate that opens 22 mm against a spring.
 - The golf grip: a club 22 mm thick at 35 degrees across the palm.

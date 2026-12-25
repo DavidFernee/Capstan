@@ -40,7 +40,7 @@ export struct Slicing { Veg v;int slice;LineHand knife;Claw claw;int t;int z;int
             self.going+=q_div(f+up,MOVING)/1000;self.z+=self.going/1000;self.push=up;
             if(u>=950&&self.through){self.gone=0;self.began=-1;self.peak=0;self.through=false;self.claw.back+=self.slice;}}
         // What pushes up on the blade is felt by the hand, out where the blade is.
-        P3 a=k.rope.a;P3 b=k.rope.b;P3 x=v_unit(v_sub(a,b));P3 mid=v_by(v_add(a,b),Q_ONE/2);P3 e=edge_way(x);k.h.shoved_on(0,back_in(k.h.laid_().at_[0],v_on(mid,x,mm_(BLADE_FROM))),v_by(e,-up));List<Solid_> l=new List<Solid_>();l.push(k.rope);k.h.live(l);}
+        P3 a=k.rope.a;P3 b=k.rope.b;P3 x=v_unit(v_sub(a,b));P3 mid=v_by(v_add(a,b),Q_ONE/2);P3 e=edge_way(x);k.h.shoved_on(0,back_in(k.h.laid_().at_[0],v_on(mid,x,mm_(BLADE_FROM))),v_by(e,-up));List<Held_> l=new List<Held_>();l.push(k.rope);k.h.live(l);}
 }
 // Which way the edge faces in the hand's own frame: away from the elbow, square to the handle.
 export P3 edge_way(P3 x){P3 y=p3(0,-Q_ONE,0);return v_unit(v_sub(y,v_by(x,v_dot(y,x))));}
@@ -50,8 +50,8 @@ int chord_(int r,int depth){if(depth<=0||depth>=2*r){return 0;}int h=r-depth;ret
 export Slicing slicing(Veg v,int slice,int strength){LineHand k=on_handle(26,50,strength);Slicing s=new Slicing{v:v,slice:slice,knife:k,claw:claw_of(v,strength),t:0,z:mm_(v.r*2+RISES_),going:0,gone:0,push:0,cuts:new List<Sliced_>(),began:-1,peak:0,held:1500,lag:0,lean0:0,hit:0,through:false,drawn:0,slide:500,last_:0,aim:0,every:1000};return s;}
 // THE HAND THAT HOLDS. The claw: the fingertips on the food are tucked back, and the blade's flat rides on the middle bones, so that the nearest thing
 // to the blade is the back of a finger that the edge never reaches. FRAME: the hand's own; the food lies along y, its top towards the palm.
-export struct Claw { LivingHand h;Will k;Solid_ food;Wish over;Wish down;int bears;int back;        // back: how far the hand has stepped back along the food, tenths of a millimetre
-    void tick(int t){if(t%4==0){Wish w=between_(self.over,self.down,t-100,400);if(t>500){if(self.food.touch<PRESSED_ON){self.bears=m_min(self.bears+20,8000);}else{self.bears=m_max(self.bears-20,400);}}w.firm=self.bears;self.k.order(self.h,w,4);}List<Solid_> l=new List<Solid_>();l.push(self.food);self.h.live(l);}
+export struct Claw { LivingHand h;Will k;Held_ food;Wish over;Wish down;int bears;int back;        // back: how far the hand has stepped back along the food, tenths of a millimetre
+    void tick(int t){if(t%4==0){Wish w=between_(self.over,self.down,t-100,400);if(t>500){if(self.food.touch<PRESSED_ON){self.bears=m_min(self.bears+20,8000);}else{self.bears=m_max(self.bears-20,400);}}w.firm=self.bears;self.k.order(self.h,w,4);}List<Held_> l=new List<Held_>();l.push(self.food);self.h.live(l);}
     // How far forward its flesh comes: all of it, where the flat of the blade rides; and only what is as low as the edge ever is, which must be behind that.
     int front(){return self.ahead(Q_ONE);} int low(){return self.ahead(v_add(self.food.a,p3(self.food.r+mm_(RISES_),0,0)).x);}
     int ahead(int below){int best=Q_ONE;Laid l=self.h.laid_();List<Pad_> p=self.h.bones_().pads;for(int i=0;i<p.len();i+=1){for(int j=0;j<=8;j+=1){P3 a=l.at_[p[i].piece].put(v_on(p[i].a,v_sub(p[i].b,p[i].a),Q_ONE*j/8));if(a.x-p[i].r<below){best=q_min(best,a.y-p[i].r);}}}return q_to(best,10000);}
@@ -61,6 +61,6 @@ const int PRESSED_ON=18*Q_ONE;                      // how hard the three finger
 Claw claw_of(Veg v,int strength){
     Bones b=bones(1000,1000);Wish w=at_rest().wrist(-4,0).thumb(10,20,20,30).finger(0,0,0,104,24).finger(1,2,0,104,24).finger(2,2,0,104,24).finger(3,6,-2,100,24);Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);P3 mid=b.tip(l,2);
     // The food's top is where the middle finger's pulp would be; its side is where the others find it.
-    int top=mid.x-b.thick[piece(MIDDLE,2)];Solid_ food=held_bar(p3(top-mm_(v.r),mm_(-300),mid.z),p3(top-mm_(v.r),mm_(-1600),mid.z),mm_(v.r));food.rub=RUB_;
+    int top=mid.x-b.thick[piece(MIDDLE,2)];Held_ food=held_bar(p3(top-mm_(v.r),mm_(-300),mid.z),p3(top-mm_(v.r),mm_(-1600),mid.z),mm_(v.r));food.rub=RUB_;
     Wish down=w.again_();for(int f=0;f<3;f+=1){P3 p=b.tip(l,f+1);int off=p.z-mid.z;int r=mm_(v.r)+b.thick[piece(f,2)];int x=food.a.x+q_sqrt(q_max(q_mul(r,r)-q_mul(off,off),0));down=reaching(b,down,f+1,p3(x-mm_(180),mid.y+mm_(CURLED_BACK),p.z));}
     LivingHand h=living_hand(b,strength,w.degrees());h.upright(p3(-Q_ONE,0,0));return new Claw{h:h,k:will_(),food:food,over:w,down:down,bears:1000,back:0};}

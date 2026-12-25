@@ -5,15 +5,15 @@
 // The hook's back is a 12 mm bar in the crook of the fingers. Its gate has a spring of its own, and nothing but the thumb opens it. The hook is
 // carried on to the line only while the gate is open wide enough for that line, so a thumb too weak to open it never clips on.
 export const int GATE_WAY=220;                      // the gate's travel at the thumb, 22 mm
-export struct Clip_ { LivingHand h;Will k;List<Solid_> l;Wish hold;Wish near;Wish push;int t;int thick;int wide;int most;bool over;bool on;int over_at;int shut_at;
+export struct Clip_ { LivingHand h;Will k;List<Held_> l;Wish hold;Wish near;Wish push;int t;int thick;int wide;int most;bool over;bool on;int over_at;int shut_at;
     void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
-    void tick(){int t=self.t;self.t+=1;Solid_ gate=self.l[1];Wish w=self.hold;if(t<900){w=between_(self.hold,self.near,t-150,200);if(t>=350){w=between_(self.near,self.push,t-350,250);}}else{w=between_(self.push,self.hold,t-900,150);}
+    void tick(){int t=self.t;self.t+=1;Held_ gate=self.l[1];Wish w=self.hold;if(t<900){w=between_(self.hold,self.near,t-150,200);if(t>=350){w=between_(self.near,self.push,t-350,250);}}else{w=between_(self.push,self.hold,t-900,150);}
         if(t%4==0){self.k.order(self.h,w,4);}self.h.live(self.l);self.wide=gate.slid;self.most=q_max(self.most,gate.touch);
         // Between 700 and 850 ms the arm puts the hook over the line. It goes over only through an open gate.
         if(t==780&&self.wide>=mm_(self.thick*10)){self.over=true;self.over_at=t;}if(self.over&&!self.on&&t>900&&self.wide<mm_(5)){self.on=true;self.shut_at=t;}}
 }
 export Clip_ clipping(int thick,int strength){
     Bones b=bones(1000,1000);Wish hold=fist().wrist(0,0).finger(0,58,2,84,40).finger(1,62,0,84,40).finger(2,66,0,84,40).finger(3,70,-4,82,40).thumb(4,34,6,8).firmly(1800);
-    Solid_ back=held_bar(v_(-330,-1090,420),v_(-330,-1000,-420),mm_(60));back.carried=true;Solid_ gate=held_bar(v_(-560,-960,480),v_(-560,-1130,480),mm_(40));gate.carried=true;gate.way=p3(0,0,-Q_ONE);gate.far=mm_(GATE_WAY);gate.mass=qn(1,100);gate.spring=350*Q_ONE;gate.weight=3*Q_ONE;gate.drag=4*Q_ONE;
-    Wish near=reaching(b,hold,0,v_(-560,-1050,660));Wish push=reaching(b,near,0,v_(-540,-1040,220));push.firm=7000;List<Solid_> l=new List<Solid_>();l.push(back);l.push(gate);
+    Held_ back=held_bar(v_(-330,-1090,420),v_(-330,-1000,-420),mm_(60));back.carried=true;Held_ gate=held_bar(v_(-560,-960,480),v_(-560,-1130,480),mm_(40));gate.carried=true;gate.way=p3(0,0,-Q_ONE);gate.far=mm_(GATE_WAY);gate.mass=qn(1,100);gate.spring=350*Q_ONE;gate.weight=3*Q_ONE;gate.drag=4*Q_ONE;
+    Wish near=reaching(b,hold,0,v_(-560,-1050,660));Wish push=reaching(b,near,0,v_(-540,-1040,220));push.firm=7000;List<Held_> l=new List<Held_>();l.push(back);l.push(gate);
     LivingHand h=living_hand(b,strength,hold.degrees());h.upright(p3(0,Q_ONE,0));return new Clip_{h:h,k:will_(),l:l,hold:hold,near:near,push:push,t:0,thick:thick,wide:0,most:0,over:false,on:false,over_at:0,shut_at:0};}

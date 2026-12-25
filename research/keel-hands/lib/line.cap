@@ -6,7 +6,7 @@
 // The hand closes on it by its muscles. What drags along the rope is held by rubbing alone: the sum of every touch, times RUB_.
 // A rope pulled harder than that runs, and the hand feels it and grips harder, a tenth of a second late, as people do.
 export const int RUB_=134217728;                    // a half. Bare hands on aluminium, 0.8, and cotton gloves, 0.4 (Seo, Armstrong and Young 2010); rope by itself was not found
-export struct LineHand { LivingHand h;Will k;Solid_ rope;Bones b;Wish open_;Wish shut;int t;int closed;int firm;int keeps;int braced;int load;int ran;int runs;int thick;List<int> felt;List<Solid_> also;      // also: what else is in the way, such as the other hand's fingers
+export struct LineHand { LivingHand h;Will k;Held_ rope;Bones b;Wish open_;Wish shut;int t;int closed;int firm;int keeps;int braced;int load;int ran;int runs;int thick;List<int> felt;List<Held_> also;      // also: what else is in the way, such as the other hand's fingers
     void wants(int closed){self.closed=q_clamp(closed,0,Q_ONE);}                      // nought: open and clear of the rope; one: shut on it
     void pulls(int newtons){self.load=newtons;}
     // A hand that knows what is coming squeezes for it before it comes.
@@ -20,16 +20,16 @@ export struct LineHand { LivingHand h;Will k;Solid_ rope;Bones b;Wish open_;Wish
         int can=self.could();int drag=q_min(self.load,can);P3 z=v_unit(v_sub(self.rope.a,self.rope.b));P3 at_=self.rope.now(v_by(v_add(self.rope.a,self.rope.b),Q_ONE/2));Seat_ s=h.laid_().at_[0];P3 on=back_in(s,at_);
         if(drag>0){h.shoved_on(0,on,p3(q_mul(z.x,drag),q_mul(z.y,drag),q_mul(z.z,drag)));}else{h.shoved(-1,p3(0,0,0));}
         if(self.load>can){self.runs=q_min(self.runs+q_mul(self.load-can,TICK)/5,3*Q_ONE);}else{self.runs=0;}self.ran+=q_mul(self.runs,TICK);
-        List<Solid_> l=new List<Solid_>();l.push(self.rope);for(int i=0;i<self.also.len();i+=1){l.push(self.also[i]);}h.live(l);self.t+=1;}
+        List<Held_> l=new List<Held_>();l.push(self.rope);for(int i=0;i<self.also.len();i+=1){l.push(self.also[i]);}h.live(l);self.t+=1;}
 }
 // A place that goes with the palm when the wrist is bent back 25 degrees, as people bend it to grip.
 P3 bent_back(int x,int y,int z){return v_((x*906-y*423)/1000,(x*423+y*906)/1000,z);}
 export LineHand on_line(int thick,int strength){
     Bones b=bones(1000,1000);int r=thick*5;Wish open_=flat_open().wrist(-25,-26).thumb(-14,46,4,8).finger(0,24,4,12,8).finger(1,26,1,12,8).finger(2,28,-3,12,8).finger(3,30,-8,12,8);
     Wish shut=fist().wrist(-25,-28).thumb(36,34,50,66).finger(0,82,1,96,50).finger(1,84,0,96,50).finger(2,86,0,96,50).finger(3,88,0,96,50);
-    Solid_ rope=held_bar(bent_back(-325-r,-1355,1010),bent_back(-325-r,-359,-1132),mm_(r));rope.rub=RUB_;rope.way=v_unit(bent_back(1000,0,0));rope.far=mm_(400);rope.mass=Q_ONE*3/10;rope.drag=40*Q_ONE;rope.weight=-Q_ONE;
+    Held_ rope=held_bar(bent_back(-325-r,-1355,1010),bent_back(-325-r,-359,-1132),mm_(r));rope.rub=RUB_;rope.way=v_unit(bent_back(1000,0,0));rope.far=mm_(400);rope.mass=Q_ONE*3/10;rope.drag=40*Q_ONE;rope.weight=-Q_ONE;
     LivingHand h=living_hand(b,strength,open_.degrees());h.upright(p3(0,0,-Q_ONE));
-    return new LineHand{h:h,k:will_(),rope:rope,b:b,open_:open_,shut:shut,t:0,closed:0,firm:1000,keeps:0,braced:1000,load:0,ran:0,runs:0,thick:thick,felt:new List<int>(),also:new List<Solid_>()};}
+    return new LineHand{h:h,k:will_(),rope:rope,b:b,open_:open_,shut:shut,t:0,closed:0,firm:1000,keeps:0,braced:1000,load:0,ran:0,runs:0,thick:thick,felt:new List<int>(),also:new List<Held_>()};}
 // ROPE WORK. One hand's part of a job on a line, worked once by the muscles and kept as a table, so that a crew of sailors, or a robot, can
 // read it as often as it likes.
 //
@@ -93,9 +93,9 @@ export Overlap overlapped(int thick,int across,int firm){
     int index=v_dot(v_sub(bone_mid(u.h,piece(INDEX,1)),mid),x);int second=v_dot(v_sub(bone_mid(u.h,piece(MIDDLE,1)),mid),x);int little=v_dot(v_sub(bone_mid(u.h,piece(LITTLE,1)),mid),x);int was=off_handle(u,piece(LITTLE,1));
     LineHand h=on_handle(thick,across,1000);int groove=(index+second)/2;P3 y=v_unit(v_sub(u.rope.way,v_by(x,v_dot(u.rope.way,x))));P3 by=v_by(x,little-groove);
     // The upper hand's thumb and two fingers, bone by bone, moved along the handle by as much as the hands are apart. The palms face each other across it, so what is on one hand's side is on the other's far side.
-    for(int p=1;p<=piece(MIDDLE,2);p+=1){Seat_ s=u.h.laid_().at_[p];Solid_ bar=held_bar(over_way(s.o,mid,y,by),over_way(v_on(s.o,s.y,-u.b.long_[p]),mid,y,by),u.b.thick[p]);bar.rub=RUB_;h.also.push(bar);}
+    for(int p=1;p<=piece(MIDDLE,2);p+=1){Seat_ s=u.h.laid_().at_[p];Held_ bar=held_bar(over_way(s.o,mid,y,by),over_way(v_on(s.o,s.y,-u.b.long_[p]),mid,y,by),u.b.thick[p]);bar.rub=RUB_;h.also.push(bar);}
     h=closed_on(h,firm);int felt=0;for(int i=0;i<h.also.len();i+=1){felt+=h.also[i].touch;}
-    int into=0;for(int i=0;i<h.b.pads.len();i+=1){Pad_ d=h.b.pads[i];Seat_ s=h.h.laid_().at_[d.piece];for(int j=0;j<h.also.len();j+=1){Solid_ o=h.also[j];Near_ n=nearest_(s.put(d.a),s.put(d.b),o.a,o.b);into=m_max(into,d.r+o.r-v_len(v_sub(n.p,n.q)));}}
+    int into=0;for(int i=0;i<h.b.pads.len();i+=1){Pad_ d=h.b.pads[i];Seat_ s=h.h.laid_().at_[d.piece];for(int j=0;j<h.also.len();j+=1){Held_ o=h.also[j];Near_ n=nearest_(s.put(d.a),s.put(d.b),o.a,o.b);into=m_max(into,d.r+o.r-v_len(v_sub(n.p,n.q)));}}
     return new Overlap{upper:plain,lower:held_now(h,0,true),apart:q_to(groove-little,10000),raised:q_to(off_handle(h,piece(LITTLE,1))-was,10000),felt:q_to(felt,1),into:q_to(into,10000)};}
 P3 over_way(P3 p,P3 mid,P3 y,P3 by){return v_add(v_on(p,y,-2*v_dot(v_sub(p,mid),y)),by);}
 LineHand closed_on(LineHand h,int firm){h.firm=firm;for(int t=0;t<900;t+=1){h.wants(between_way(t,60,250));h.keeps=m_clamp(firm,200,8000);h.tick();}return h;}

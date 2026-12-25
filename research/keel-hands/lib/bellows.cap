@@ -36,6 +36,6 @@ export struct Squeezebox { List<int> down;int air;       // how far each button,
 }
 // How far a pad has lifted off its hole, nought to one: the first tenth of the way is slack.
 export int opened(int down){return q_clamp(q_div(down-TRAVEL/10,TRAVEL*7/10),0,Q_ONE);}
-// What a reed lets by while it sounds, square metres: about four square millimetres at middle C, less for a higher one, as lib/reed finds.
-export int reed_lets(int midi){return qn(1,1000000)*m_clamp(407-(midi-60)*23/2,110,460)/100;}
+// What a reed lets by while it sounds, square metres: about eleven square millimetres at middle C and half that for every nine semitones up, as lib/reed finds.
+export int reed_lets(int midi){return q_mul(qn(1,1000000),q_min(q_mul(qn(1092,100),q_exp((60-midi)*Q_ONE*78/1000)),20*Q_ONE));}
 export Squeezebox squeezebox(int out){return new Squeezebox{down:new List<int>(BUTTONS,0),air:0,out:out,going:0,push:0,left_:0};}
