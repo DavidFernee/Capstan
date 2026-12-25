@@ -38,8 +38,8 @@ export struct Sharer { Rig r;List<int> at_;int per;int hu;int thick;int fat;List
     // w shared out among three in a row as t goes from 0 to 1024
     void three(int a,int b,int c,int t,int w){if(t<512){self.give(a,w*(512-t)/512);self.give(b,w*t/512);}else{self.give(b,w*(1024-t)/512);self.give(c,w*(t-512)/512);}}
     void finger(int i,P3 p,int w){Rig r=self.r;int u=self.per;int o=FIRST_SIDE+i*SIDE_BONES;int best=0;int least=1<<40;for(int q=0;q<15;q+=1){int e=(i*15+q)*2;int d=from_line_(p,r.rods[e],r.rods[e+1]);if(q==12){d+=9*u;}if(d<least){least=d;best=q;}}
-        int f=best/3;int e=(i*15+f*3)*2;P3 k0=r.rods[e];P3 k1=r.rods[e+2];P3 k2=r.rods[e+4];P3 k3=r.rods[e+5];int c0=ahead_(p,k0,k1);int in_=gently_(c0,-9*u,9*u);if(f==4){in_=gently_(c0,-6*u,24*u)*(1024-gently_(least,20*u,34*u))/1024;}
-        int one=(ahead_(p,k1,k2)-ahead_(p,k1,k0))/2;int two=(ahead_(p,k2,k3)-ahead_(p,k2,k1))/2;int t1=gently_(one,-6*u,6*u);int t2=gently_(two,-5*u,5*u);if(best%3==0){t2=0;}if(best%3==2){t1=1024;}
+        int f=best/3;int e=(i*15+f*3)*2;P3 k0=r.rods[e];P3 k1=r.rods[e+2];P3 k2=r.rods[e+4];P3 k3=r.rods[e+5];int c0=onward_(p,k0,k1);int in_=gently_(c0,-9*u,9*u);if(f==4){in_=gently_(c0,-6*u,24*u)*(1024-gently_(least,20*u,34*u))/1024;}
+        int one=(onward_(p,k1,k2)-onward_(p,k1,k0))/2;int two=(onward_(p,k2,k3)-onward_(p,k2,k1))/2;int t1=gently_(one,-6*u,6*u);int t2=gently_(two,-5*u,5*u);if(best%3==0){t2=0;}if(best%3==2){t1=1024;}
         self.give(o+IN_PALM,w*(1024-in_)/1024);w=w*in_/1024;int b=o+IN_FINGERS+f*3;self.give(b,w*(1024-t1)/1024);self.give(b+1,w*t1/1024*(1024-t2)/1024);self.give(b+2,w*t1/1024*t2/1024);}
     void arm(int i,P3 p,int w){Rig r=self.r;int per=self.per;int o=FIRST_SIDE+i*SIDE_BONES;P3 u=r.upper[i].back(p);P3 f=r.fore[i].back(p);P3 d=r.hand[i].back(p);int elbow=((-u.y-r.arm)-f.y)/2;int t=gently_(elbow,-self.at_[8]*per,self.at_[9]*per);
         if(t<1024){self.three(o+IN_UPPER,o+IN_ELBOW,o+IN_FORE,t,w);return;}int far=-f.y;int wrist=gently_(far,r.forearm*self.at_[10]/100,r.forearm+self.at_[11]*per);if(-d.y< 45*per){self.three(o+IN_FORE,o+IN_WRIST,o+IN_PALM,wrist,w);return;}self.finger(i,p,w);}
@@ -48,7 +48,7 @@ export struct Sharer { Rig r;List<int> at_;int per;int hu;int thick;int fat;List
     void trunk(P3 p,int w){Rig r=self.r;int per=self.per;int yw=r.waist.o.y;int yc=r.chest.o.y;if(p.y<yc+self.at_[18]*per){self.three(0,1,2,(gently_(p.y,yw-self.at_[17]*per,(yw+yc)/2)+gently_(p.y,(yw+yc)/2,yc+self.at_[18]*per))/2,w);return;}
         P3 h=r.head.back(p);int hu=self.hu;int top=gently_(h.y+40*hu+(h.z+60*hu)*48/100,-self.at_[21]*hu,self.at_[22]*hu);self.give(OF_HEAD_,w*top/1024);w=w*(1024-top)/1024;if(w==0){return;}
         // the neck: how far up it, joint by joint, and how near it
-        int near=1<<40;int up=0;P3 a=r.chest.back(r.nape[0].o);a=along_by(r.nape[0].o,less_(r.nape[0].y),40*per);for(int k=0;k<=JOINTS_;k+=1){P3 b=r.head.o;if(k<JOINTS_){b=r.nape[k].o;}int l=m_max(far_apart(a,b),1);int t=m_clamp(ahead_(p,a,b)*1024/l,0,1024);int d=far_apart(p,partly_to(a,b,t));if(d<near){near=d;up=k*1024+t;}a=b;}
+        int near=1<<40;int up=0;P3 a=r.chest.back(r.nape[0].o);a=along_by(r.nape[0].o,less_(r.nape[0].y),40*per);for(int k=0;k<=JOINTS_;k+=1){P3 b=r.head.o;if(k<JOINTS_){b=r.nape[k].o;}int l=m_max(far_apart(a,b),1);int t=m_clamp(onward_(p,a,b)*1024/l,0,1024);int d=far_apart(p,partly_to(a,b,t));if(d<near){near=d;up=k*1024+t;}a=b;}
         int on=1024-gently_(near,self.thick+self.at_[19]*per,self.thick+(self.at_[19]+self.at_[20])*per);int k=up>>10;int t=up&1023;if(k>JOINTS_){k=JOINTS_;t=1023;}int from=2+k;int to=3+k;self.give(2,w*(1024-on)/1024);w=w*on/1024;self.give(from,w*(1024-t)/1024);self.give(to,w*t/1024);}
     // The four it follows most.
     void of(P3 p){for(int i=0;i<BORNE_BONES;i+=1){self.all_[i]=0;}Rig r=self.r;int per=self.per;int left_=1024;
@@ -59,8 +59,8 @@ export struct Sharer { Rig r;List<int> at_;int per;int hu;int thick;int fat;List
         int rest=1024;for(int k=1;k<4;k+=1){int s=self.share[base+k]*1024/m_max(sum,1);self.share[base+k]=s;rest-=s;}self.share[base]=rest;}
 }
 // How far along the way from a to b a place is, from a; and how far from the line between them.
-int ahead_(P3 p,P3 a,P3 b){P3 w=one_long(less(b,a));return dot_(less(p,a),w);}
-int from_line_(P3 p,P3 a,P3 b){int l=m_max(far_apart(a,b),1);int t=m_clamp(ahead_(p,a,b)*1024/l,0,1024);return far_apart(p,partly_to(a,b,t));}
+int onward_(P3 p,P3 a,P3 b){P3 w=one_long(less(b,a));return dot_(less(p,a),w);}
+int from_line_(P3 p,P3 a,P3 b){int l=m_max(far_apart(a,b),1);int t=m_clamp(onward_(p,a,b)*1024/l,0,1024);return far_apart(p,partly_to(a,b,t));}
 // How far, in mm on somebody of 1750, the skin about each joint shares its two bones. Found by trying: `programs/borne_fit` moves one at a time and keeps what brings carried skin nearer the clay's.
 export List<int> reaches_(){List<int> l=new List<int>();
     l.push(118);l.push(30);l.push(66);l.push(38);l.push(120);      // shoulder: before it and past it along the arm; how thick the arm is taken to be, and the edge of that; more of what is above the arm than below, hundredths

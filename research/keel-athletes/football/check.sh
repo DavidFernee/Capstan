@@ -11,6 +11,7 @@ make_ strip $MOVES "$N/programs/strip.cap"
 make_ bouts $BOUTS "$N/programs/bouts.cap"
 make_ pair $BOUTS "$N/programs/pair.cap"
 make_ keep $BOUTS "$N/programs/keep.cap"
+make_ film $FILM "$N/programs/film.cap"
 "$N/build/bouts"
 i=0
 for t in $TAKES; do

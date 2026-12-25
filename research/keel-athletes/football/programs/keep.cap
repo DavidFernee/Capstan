@@ -1,10 +1,11 @@
-// Works out a tackle or a ruck contest and prints it, for moves/taken.cap to read.     keep WHICH > takes/NAME.csv       WHICH: 0 to 2 tackles, 3 to 5 rucks the first wins, 6 to 8 the second, 9 a bump
+// Works out a tackle or a ruck contest and prints it, for moves/taken.cap to read.     keep WHICH > takes/NAME.csv       WHICH: 0 to 2 tackles, 3 to 5 rucks the first wins, 6 to 8 the second, 9 a bump, 10 a front tackle that spills the ball, 11 and 12 a handball got away from the front and from the side, 13 and 14 a contested mark held and one spoiled
 int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 void row_(int k,Doll d,int i){P3 h=d.spots[i];print($"{k},{h.x},{h.y},{h.z}");List<int> n=d.shots[i].n;for(int j=3;j<n.len();j+=1){print($",{n[j]}");}println("");}
 P3 in_her_hands_(Doll d,int i){Rig r=boned(d.b,d.shots[i]);P3 c=less(d.spots[i],r.pelvis.o);P3 a=r.hand[0].put(0,-80*PER_MM,60*PER_MM);P3 b=r.hand[1].put(0,-80*PER_MM,60*PER_MM);return p3((a.x+b.x)/2+c.x,(a.y+b.y)/2+c.y,(a.z+b.z)/2+c.z);}
-void says_(Bout t,Contest? c){int n=(t.a.shots.len()+1)/2;int hit=-1;if(let u=c){hit=u.hit_at;}println($"0,1,{SHOT_*2},{n},{t.met_at},{hit},{t.a.b.tall},{t.a.b.weight},{t.b.b.tall},{t.b.b.weight}");
-    for(int i=0;i<n;i+=1){row_(1,t.a,i*2);row_(2,t.b,i*2);P3 o=p3(0,0,0);if(let u=c){o=u.ball_at(i*2*SHOT_);}else{o=in_her_hands_(t.a,i*2);}println($"3,{o.x},{o.y},{o.z}");}}
+void says_(Bout t,Contest? c){int n=(t.a.shots.len()+1)/2;int hit=-1;if(let u=c){hit=u.hit_at;}else if(let v=t.ball){hit=v.lost_at;if(v.caught_at>=0){hit=v.caught_at;}}println($"0,1,{SHOT_*2},{n},{t.met_at},{hit},{t.a.b.tall},{t.a.b.weight},{t.b.b.tall},{t.b.b.weight}");
+    for(int i=0;i<n;i+=1){row_(1,t.a,i*2);row_(2,t.b,i*2);P3 o=p3(0,0,0);if(let u=c){o=u.ball_at(i*2*SHOT_);}else if(let v=t.ball){o=v.shots[i*2];}else{o=in_her_hands_(t.a,i*2);}println($"3,{o.x},{o.y},{o.z}");}}
 Physique woman_(int tall,int kg){return adult_of(Grown.Woman,tall,kg,25).trained(760);}
-int main(){List<Tainted> l=args(1,8,60);if(l.len()!=1){return 2;}int which=whole_(l[0],9);if(which<0){return 2;}
+int main(){List<Tainted> l=args(1,8,60);if(l.len()!=1){return 2;}int which=whole_(l[0],14);if(which<0){return 2;}
+    if(which>12){says_(pack(which-13,woman_(1700,66),woman_(1740,71)),none);return 0;}if(which==10){says_(tackled_with(TACKLE_FRONT,woman_(1700,66),woman_(1740,71),GRASP_LOOSE),none);return 0;}if(which>10){says_(tackled_out(which-11,woman_(1700,66),woman_(1740,71)),none);return 0;}
     if(which==9){says_(bumped(woman_(1700,66),woman_(1740,71)),none);return 0;}
     if(which<TACKLES){says_(tackled(which,woman_(1700,66),woman_(1740,71)),none);return 0;}Contest c=ruck((which-TACKLES)%RUCKS,woman_(1880,82),woman_(1840,79),which<TACKLES+RUCKS);says_(c.t,c);return 0;}
