@@ -10,7 +10,7 @@
 //
 // Weights of the parts are de Leva's (1996) for women. Strengths are assumed from the usual tests of trained women, and are in STRONG_.
 const int M_=2097152;                                                           // engine numbers in a thirty-second of a metre
-int mm_f(int v){return v*F_ONE/(1000*PER_MM);}                                  // 1/32 mm to the engine's metres
+export int mm_f(int v){return v*F_ONE/(1000*PER_MM);}                                  // 1/32 mm to the engine's metres
 export int f_mm(int v){return (v*1000*PER_MM+F_HALF)>>F_BITS;}
 P3 as_way(int a,int b,int c){return p3((a+32)>>6,(b+32)>>6,(c+32)>>6);}
 export P3 plus_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
@@ -30,7 +30,7 @@ const int KEEN_=15;const int ARMS_=25;                                          
 int part_lies_(int k){if(k<D_HEAD){return 1;}if(k==D_HEAD||k>=D_FOOT){return 0;}return 2;}    // which way its pill lies: 0 front to back, 1 side to side, 2 up and down
 At_ part_frame(Rig r,int k){if(k==D_PELVIS){return r.pelvis;}if(k==D_BELLY){return r.waist;}if(k<=D_SHOULDERS){return r.chest;}if(k==D_HEAD){return r.head;}int s=(k-D_UPPER)%2;if(k<D_FORE){return r.upper[s];}if(k<D_THIGH){return r.fore[s];}if(k<D_SHIN){return r.thigh[s];}if(k<D_FOOT){return r.shin[s];}return r.foot[s];}
 P3 onto_(At_ f,P3 v){return p3((f.x.x*v.x+f.y.x*v.y+f.z.x*v.z)>>20,(f.x.y*v.x+f.y.y*v.y+f.z.y*v.z)>>20,(f.x.z*v.x+f.y.z*v.y+f.z.z*v.z)>>20);}    // from a frame to the world
-P3 off_(At_ f,P3 v){return p3(dot_(f.x,v),dot_(f.y,v),dot_(f.z,v));}            // and back
+export P3 off_(At_ f,P3 v){return p3(dot_(f.x,v),dot_(f.y,v),dot_(f.z,v));}            // and back
 At_ in_frame_(At_ f,At_ g){return new At_{o:p3(0,0,0),x:off_(f,g.x),y:off_(f,g.y),z:off_(f,g.z)};}
 At_ from_frame_(At_ f,At_ g){return new At_{o:p3(0,0,0),x:onto_(f,g.x),y:onto_(f,g.y),z:onto_(f,g.z)};}
 // The turn that would take one frame to the other, as an axis as long as its sine.
@@ -146,7 +146,7 @@ bool flesh_(Doll a,Doll b){P3 apart=less(a.middle(D_BELLY),b.middle(D_BELLY));bo
 // It is taken to be stouter when it is turned, as the limbs are and for the same reason, so it tumbles more slowly than a real one.
 // A football between the first one's hands: a thing with weight, that stays there only as long as her hands can hold it. grasp: what one hand can stand before it slips, N.
 const int OVAL_GRAMS_=440;const int GRASP_OPEN_=95;const int SQUASH_=36;const int OPENING_=140;                                                                  // assumed; mm it may slide in a hand before that hand has lost it; how far it squashes, mm; ms her hands take to open out of its way
-export struct Carried { int id;int grasp;List<bool> on;List<P3> place;List<P3> shots;int lost_at;bool handed;int many_;int now_;          // which body; where on it each hand is, along its own axes; where it was every SHOT_ ms; when it left her hands, ms, or -1; whether she handballed it
+export struct Carried { int id;int grasp;List<bool> on;List<P3> place;List<P3> shots;int lost_at;bool handed;int caught_at;int many_;int now_;          // which body; where on it each hand is, along its own axes; where it was every SHOT_ ms; when it left her hands, ms, or -1; whether she handballed it, or it was punched; when it was marked, ms, or -1
     P3 middle(World w){Rigid r=w.bodies[self.id];return p3(r.px*1000*PER_MM/F_ONE/FINE_PER_F,r.py*1000*PER_MM/F_ONE/FINE_PER_F,r.pz*1000*PER_MM/F_ONE/FINE_PER_F);}
     At_ frame_(World w){Rigid r=w.bodies[self.id];return new At_{o:self.middle(w),x:as_way(r.m11,r.m21,r.m31),y:as_way(r.m12,r.m22,r.m32),z:as_way(r.m13,r.m23,r.m33)};}
     // A football at 69 kPa gives about 39 N for each millimetre it is pressed: the pressure, over the ring of it that lies flat. Its hard heart is SQUASH_ mm further in. The damping gives back about half the speed of a drop on grass, assumed.
@@ -167,16 +167,18 @@ export struct Carried { int id;int grasp;List<bool> on;List<P3> place;List<P3> s
     void gone_(Doll d,int ms){self.lost_at=ms;self.on[0]=false;self.on[1]=false;d.w.bodies[self.id].crew=0;for(int s=0;s<2;s+=1){d.w.bodies[d.id[D_FORE+s]].crew=0;}}
 }
 Carried gives_ball_(Doll d,int grasp){Rigid b=solid_pill(si(OVAL_GRAMS_,1000),si(130,1000),mm_f((OVAL_HALF-OVAL_RAD)*PER_MM));b.radius=mm_f((OVAL_RAD-SQUASH_)*PER_MM);b.reach=mm_f((OVAL_HALF-SQUASH_)*PER_MM);P3 e=d.finger_end(0);P3 g=d.finger_end(1);P3 o=p3((e.x+g.x)/2,(e.y+g.y)/2+20*PER_MM,(e.z+g.z)/2+30*PER_MM);b.put(mm_f(o.x),mm_f(o.y),mm_f(o.z));b.grip=si(5,10);b.bounce=si(45,100);b.roll=si(1,100);b.crew=7;for(int s=0;s<2;s+=1){d.w.bodies[d.id[D_FORE+s]].crew=7;}
-    int n=d.w.add(b);d.w.load();Carried c=new Carried{id:n,grasp:grasp,on:new List<bool>(),place:new List<P3>(),shots:new List<P3>(),lost_at:-1,handed:false,many_:0,now_:0};for(int s=0;s<2;s+=1){c.on.push(true);c.place.push(off_(c.frame_(d.w),less(d.finger_end(s),o)));}return c;}
-export struct Bout { World w;Doll a;Doll b;Carried? ball;bool soft_on;int ms;int met_at;int hardest;int high;int low;int held_for;int locked_for;    // when they first touched, or -1; the hardest the first was checked, N; and for how long, ms, an arm of the second was on her head, or on her shins; a hand had hold of her; both had
+    int n=d.w.add(b);d.w.load();Carried c=new Carried{id:n,grasp:grasp,on:new List<bool>(),place:new List<P3>(),shots:new List<P3>(),lost_at:-1,handed:false,caught_at:-1,many_:0,now_:0};for(int s=0;s<2;s+=1){c.on.push(true);c.place.push(off_(c.frame_(d.w),less(d.finger_end(s),o)));}return c;}
+export struct Bout { World w;Doll a;Doll b;Carried? ball;bool soft_on;bool flesh_on;int met_ball;int ms;int met_at;int hardest;int high;int low;int held_for;int locked_for;    // when they first touched, or -1; the hardest the first was checked, N; and for how long, ms, an arm of the second was on her head, or on her shins; a hand had hold of her; both had
+    // The same for the two of them alone, whatever the ball does.
+    bool bodies_touch(){if(self.flesh_on){return true;}for(int k=0;k<self.w.met;k+=1){Meeting m=self.w.pool[self.w.now_[k]];if(m.b==0||m.count==0||m.a>2*PARTS_||m.b>2*PARTS_){continue;}if((m.a<=PARTS_)!=(m.b<=PARTS_)){return true;}}return false;}
     bool touching(){if(self.soft_on){return true;}for(int k=0;k<self.w.met;k+=1){Meeting m=self.w.pool[self.w.now_[k]];if(m.b==0||m.count==0){continue;}if(m.a>2*PARTS_||m.b>2*PARTS_){int o=m_min(m.a,m.b);if(o>PARTS_){return true;}continue;}bool p=m.a<=PARTS_;bool q=m.b<=PARTS_;if(p!=q){return true;}}return false;}
     // Whether the second's arms are where the rules allow, looked at every hundredth of a second.
     void looks_(){bool h=false;bool l=false;for(int k=0;k<self.w.met;k+=1){Meeting m=self.w.pool[self.w.now_[k]];if(m.b==0||m.count==0){continue;}int p=m.a-1;int q=m.b-1;if(p>=2*PARTS_||q>=2*PARTS_){continue;}if(p>=PARTS_){int c=p;p=q;q=c;}if(p>=PARTS_||q<PARTS_){continue;}q-=PARTS_;if(q<D_UPPER||q>=D_THIGH){continue;}if(p==D_HEAD){h=true;}if(p>=D_SHIN){l=true;}}
         if(h){self.high+=10;}if(l){self.low+=10;}int n=0;for(int s=0;s<2;s+=1){if(self.b.hold[s].on){n+=1;}}if(n>0){self.held_for+=10;}if(n==2){self.locked_for+=10;}}
     // One tick of the clock, HZ_ to a second.
-    void tick_(){Doll a=self.a;Doll b=self.b;a.muscles_();b.muscles_();if(a.carried){a.rails_();}else{a.legs_();}if(b.carried){b.rails_();}else{b.legs_();}a.grips_(b);b.grips_(a);self.soft_on=flesh_(a,b);if(let c=self.ball){if(c.squashes_(a,b,self.ms)){self.soft_on=true;}c.holds_(a,self.ms);c.calms_(self.w);}self.w.step();}
+    void tick_(){Doll a=self.a;Doll b=self.b;a.muscles_();b.muscles_();if(a.carried){a.rails_();}else{a.legs_();}if(b.carried){b.rails_();}else{b.legs_();}a.grips_(b);b.grips_(a);self.flesh_on=flesh_(a,b);self.soft_on=self.flesh_on;if(let c=self.ball){if(c.squashes_(a,b,self.ms)){self.soft_on=true;}c.holds_(a,self.ms);c.calms_(self.w);}self.w.step();}
     void takes_ball(int grasp){self.ball=gives_ball_(self.a,grasp);}
     void shoots(int ms){self.ms=ms;if(ms%SHOT_!=0){return;}self.a.shoot();self.b.shoot();if(let c=self.ball){c.shots.push(c.middle(self.w));}}
 }
 export const int HZ_=500;
-export Bout new_bout(Physique a,Stance p,P3 at_a,Physique b,Stance q,P3 at_b){World w=world(HZ_);w.slope(0,si(8,10));Doll x=doll_(w,a,p,at_a);Doll y=doll_(w,b,q,at_b);w.load();return new Bout{w:w,a:x,b:y,ball:none,soft_on:false,ms:0,met_at:-1,hardest:0,high:0,low:0,held_for:0,locked_for:0};}
+export Bout new_bout(Physique a,Stance p,P3 at_a,Physique b,Stance q,P3 at_b){World w=world(HZ_);w.slope(0,si(8,10));Doll x=doll_(w,a,p,at_a);Doll y=doll_(w,b,q,at_b);w.load();return new Bout{w:w,a:x,b:y,ball:none,soft_on:false,flesh_on:false,met_ball:-1,ms:0,met_at:-1,hardest:0,high:0,low:0,held_for:0,locked_for:0};}

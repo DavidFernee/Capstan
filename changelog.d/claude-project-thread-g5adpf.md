@@ -3,5 +3,5 @@
   a robot. `research/keel-hands` gains a ball that a hand can push, catch and lose.
 - Research: `research/keel-athletes/football`, Keel Football: the moves of Australian rules for
   the women's game (carrying, bouncing, marks, handballs, kicks, spoiling, evading and umpires'
-  signals), held to published figures where there are any, and tackles, bumps and ruck contests
-  between two players with weight.
+  signals), held to published figures where there are any, and tackles, bumps, ruck and marking
+  contests between two players with weight.

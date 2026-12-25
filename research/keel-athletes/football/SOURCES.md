@@ -29,6 +29,8 @@ The bump: both at 4.3 m/s along the ground and 2.3 m/s towards each other when t
 The ball in a tackle: 440 g, squashing by 39 N for each millimetre, worked out from the 69 kPa it is blown up to. **Assumed:** hands that hold it with 260 N each, or 20 N
 by the fingertips, and a hurried handball at 6.8 m/s. Flesh over the trunk and thighs, 28 mm that gives at 45 N/mm, is assumed too.
 
+The marking contest: a kick coming in at 11.5 m/s along the ground and 7 m/s down, a fist that sends it back at 5.2 m/s, and hips that can hold her upright with 300 N m. **Assumed.**
+
 Tackles and rucks: the share of a woman's weight in each part is after de Leva (1996), from memory of the published table and not opened again. **Assumed**, with no
 measurement found: how strong each joint is, a grip of 320 N with one hand and 520 N with both locked, and an umpire's throw that tops out at 3.9 m. The Laws of
 Australian Football 2026 give what is legal: hold below the shoulders and above the knees, no push in the back.
