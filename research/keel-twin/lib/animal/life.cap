@@ -134,7 +134,7 @@ export struct Life { int mass;int clock;int dry;int full;int heat;int wet;int fo
         m.gaunt=m_clamp(self.thirst()*8/10+(300-self.full)/2,0,1000);m.vein=m_clamp((self.heat-38000)/3,0,1000);m.sweat=self.wet;m.foam=self.foam;m.hurt=hurt;
         if(still&&hurt>400){m.near_ear+=(700-m.near_ear)*(hurt-400)/1000;m.off_ear+=(700-m.off_ear)*(hurt-400)/1000;}
         int down=self.bowed(ms);m.graze=down;m.sway_x-=down*16/1000;
-        if(still){self.treads_(m,n,ms);}if(self.deed==D_GRAZE||self.deed==D_DRINK){m.turn=m.turn*(1000-down)/1000;}
+        if(still){self.treads_(m,n,ms);}if(self.deed==D_GRAZE||self.deed==D_DRINK){m.turn=m.turn*(1000-down)/1000;if(self.deed==D_DRINK){int off=1000-down*1000/m_max(self.level,1);m.neck=m.neck*off/1000;m.nose=m.nose*off/1000;m.turn=m.turn*off/1000;m.tilt=m.tilt*off/1000;}}
         if(self.deed==D_GRAZE&&down>700){ // A bite, with a tug of the head, and the jaw goes round and round, sixty to the minute.
             int deep_=eased_(m_clamp((down-700)*4,0,1000));int chew=n.beat(ms,1000);m.jaw=m_max(chew,0)*520/1000*deep_/1000;m.grind=n.beat(ms+250,1000)*deep_/1000;int tug=ms%3000;if(tug<420){int h=n.hump(tug,0,420)*deep_/1000;m.nose-=h*5*182/1000;m.jaw=m_max(m.jaw,h);}m.turn+=n.sway(36,ms,5300)*7*182/1000*deep_/1000;m.near_ear+=(330-m.near_ear)*6/10;m.off_ear+=(360-m.off_ear)*6/10;}
         if(self.deed==D_DRINK&&self.until==0&&into>DOWN){ // Lips closed, it sucks; each swallow runs down the neck, and the ears go back with it.
