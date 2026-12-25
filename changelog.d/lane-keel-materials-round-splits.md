@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library works out how deep and wide a round spar splits as it dries, and what that does to an iron band.

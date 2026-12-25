@@ -1,0 +1,28 @@
+// Squall: lib/squall.cap against the same motion worked out another way in steps ten times finer (Runge and Kutta's), its edges, and a ship like the Enterprize struck by gusts and rolling in a swell.
+bool in_bounds(int v){return v>=0&&v<=FULL;}
+int edge_wind(int i){if(i==0){return 0;}if(i==1){return 1;}if(i==2){return Q_ONE/1000;}if(i==3){return Q_ONE;}if(i==4){return q_int(80);}return q_int(1000000);}
+int to_knots(int v){return q_to(q_mul(v,qn(3600,1852)),1);}
+int from_knots(int k){return qn(k*1852,3600);}
+// ASSUMED: her metacentric height, the height of her sail and the angle that floods her, as in heel_checks.cap. Beam 5.4 m, draught 3 m and length on deck 16.1 m are hers.
+Swaying ship_like_hers(int area){Afloat s=new Afloat{kilograms:q_int(72000),gm:qn(9,10),lost_at:q_int(90),floods_at:q_int(45),listing:0,area:area,arm:qn(75,10)};return swaying_ship(s,roll_period(qn(54,10),q_int(3),qn(161,10),qn(9,10)),WATER_STILLS);}
+// Let go from ten degrees: the seconds of ten rolls, and how much of each roll is left in the next, as the share of the damping that would just stop her.
+int let_go(Swaying s,bool time_){s.start(q_int(10));int was=s.lean;int n=0;int first=0;int last=0;int top=0;int high=q_int(10);for(int i=0;i<60000&&n<11;i+=1){s.step(0,0,Q_ONE/600);if(was<0&&s.lean>=0){n+=1;if(n==1){first=i;}last=i;}if(n==1){top=q_max(top,s.lean);}was=s.lean;}
+    if(time_){return qn(last-first,6000);}int fall=lg(high)-lg(top);return up(lg(fall)-LN_2-LN_PI);}
+int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=1000;if(words_[0]=="long"){n=100000;}Swaying s=ship_like_hers(q_int(185));int x=0;for(int i=0;i<n;i+=1){s.step(qn(i%200,10),qn(i%7,2),Q_ONE/60);x=x^s.lean;}if(x==123){return 1;}return 0;}
+    Proof t=proof();Swaying s=ship_like_hers(q_int(185));Swaying bare=ship_like_hers(0);
+    t.close_to(roll_period(qn(54,10),q_int(3),qn(161,10),qn(9,10)),qn(4638799,1000000),100,"seconds to roll over and back");t.close_to(let_go(bare,true),qn(4638799,1000000),6000,"let go from ten degrees with no sail she takes that long, but for the little that a wide roll adds");
+    t.close_to(let_go(bare,false),qn(25,1000),25000,"and damps as the yacht did with her sail stowed");
+    int w=from_knots(15);int to=qn(2115*1852,360000);t.close_to(squall_leans(s,w,to,0,q_int(40)),qn(17216964,1000000),6000,"15 knots, then at once 1.41 times that: most lean, degrees");t.close_to(squall_leans(s,w,to,q_int(15),q_int(40)),qn(14233699,1000000),6000,"the same gust coming on over 15 seconds");
+    t.close_to(drowns_in(s,w,from_knots(60),q_int(5),q_int(40)),qn(3246667,1000000),10000,"15 knots, rising to 60 in 5 seconds: seconds until her hatches are under");
+    s.start(q_int(5));for(int i=0;i<3600;i+=1){s.step(w,0,Q_ONE/60);}t.close_to(s.lean,s.ship.heels_to(w),1000,"left in a steady wind she comes to rest at the lean that heel.cap gives");
+    s.start(q_int(-8));int far=0;for(int i=0;i<3600;i+=1){s.step(0,0,Q_ONE/60);far=q_max(far,q_abs(s.lean));}t.that(far<=q_int(8),"let go in a calm she never rolls wider than she began");
+    int bad=0;for(int i=0;i<6;i+=1){for(int j=0;j<6;j+=1){for(int k=0;k<6;k+=1){int a=edge_wind(i);int b=edge_wind(j);int c=edge_wind(k);Afloat z=new Afloat{kilograms:a,gm:b,lost_at:q_int(90),floods_at:q_int(60),listing:0,area:c,arm:a};Swaying y=swaying_ship(z,b,c);if(!in_bounds(roll_period(a,b,c,a))){bad+=1;}
+        y.start(0);for(int n=0;n<20;n+=1){y.step(c,a,b);if(q_abs(y.lean)>q_int(180)){bad+=1;}}}}}t.that(bad==0,"every formula at 216 sets of extreme arguments stays within its limits");
+    println($"NOTE: rolling in a calm from ten degrees, thousandths of the damping that would just stop her: {q_to(let_go(bare,false),1000)} with no sail, {q_to(let_go(s,false),1000)} with all of it; the yacht had 25 and 79");
+    println("NOTE: steady 15 knots, then a gust. gust, knots | her lean if it were steady | most lean if it comes at once | in 5 seconds | in 15");
+    for(int i=0;i<6;i+=1){int k=20;if(i==1){k=25;}if(i==2){k=30;}if(i==3){k=35;}if(i==4){k=40;}if(i==5){k=60;}int g=from_knots(k);println($"NOTE: {k} | {q_to(s.ship.heels_to(g),1)} | {q_to(squall_leans(s,w,g,0,q_int(40)),1)} | {q_to(squall_leans(s,w,g,q_int(5),q_int(40)),1)} | {q_to(squall_leans(s,w,g,q_int(15),q_int(60)),1)}");}
+    println("NOTE: from 15 knots, a squall that takes 5 seconds to rise. sail, m2 | seconds from its striking until her hatches are under, 40 knots | 50 | 60 | 70 | 80");
+    for(int i=0;i<3;i+=1){int area=185;if(i==1){area=95;}if(i==2){area=45;}Swaying y=ship_like_hers(q_int(area));string line=$"NOTE: {area}";for(int k=40;k<=80;k+=10){int d=drowns_in(y,w,from_knots(k),q_int(5),q_int(60));if(d==FULL){line+=" | not";}else{line+=$" | {q_to(d,10)} tenths";}}println(line);}
+    println("NOTE: a swell from the side, sloping 5 degrees each way, no wind. seconds between crests | widest roll with no sail set | with all of it");
+    for(int i=0;i<5;i+=1){int every=3+i;if(i==4){every=10;}int two=0;int one=0;for(int j=0;j<2;j+=1){Swaying y=bare;if(j==1){y=s;}y.start(0);y.ship.floods_at=q_int(90);int wide=0;for(int n=0;n<14400;n+=1){int turn=q_div(q_mul(n*Q_ONE/60,1686629713),q_int(every));y.step(0,q_mul(q_int(5),quick_sine(turn)),Q_ONE/60);if(n>7200){wide=q_max(wide,q_abs(y.lean));}}y.ship.floods_at=q_int(45);if(j==0){one=wide;}else{two=wide;}}println($"NOTE: {every} | {q_to(one,1)} | {q_to(two,1)}");}
+    return t.close();}

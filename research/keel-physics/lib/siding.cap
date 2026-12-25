@@ -1,0 +1,249 @@
+// Keel physics: siding. One side of a planked ship: her strakes, planks and frames, what presses on them, and the marks it leaves.
+//
+//   Siding s=siding(hull_enterprize(),1);              the starboard side, sound
+//   Post p=pile(x,z,radius);   Post p=boulder(x,y,z,radius);
+//   s.bear(ship,p,hz);                               once a step, before w.step(): pushes the ship off and records the damage
+//   s.survey();                                      what a surveyor would write down
+//
+// THE GIVE. Nothing here is a hard contact: planks bend between their frames, a pile bends from the sea bed, and the force is what
+// both agree on. That is why a berthing at walking pace is tonnes and not thousands of tonnes.
+// THE MARKS. A map of the side, 4 mm along by a forty-eighth of a strake (about 4 mm) up and down, holds how deep each spot is
+// scored, another how deep it is crushed, and a third how much smooth rubbing has worn away, in mm. Each bay of each strake holds the worst it has been bent, whether it broke, and how far it stays pushed in.
+// THE PLANKS. No two are alike. Each has its own strength, stiffness and hardness, spread as clear timber of one species is, and its own slope of grain; here and there a bay has a knot. They come from dice, so the same ship has the
+// same planks every time; s.pick(7) builds her again from other trees. s.alike() makes them all the average again, clear and straight.
+// THE FASTENINGS. Planks end where they are drawn to end, and are held to every frame by copper nails, which stretch and then part: see sprung.cap. A plank stove in levers its neighbours' nails out.
+// TIRING. A blow over in a fifth of a second meets timber some 13% stronger than a slow test does; and every blow leaves the bays it bent a little weaker. Both from research/keel-materials/lib/force.cap.
+// THE SEAMS. A strake pressed in drags on the strakes beside it through the caulking, until it has gone half its thickness past them; then the seam is open, and lets_in() says how much water comes through.
+// Lengths metres, forces newtons, in science/real's numbers. Ship's axes: -x ahead, y up from the water, z to the side.
+export const int ROWS_=24;export const int ALL_=27;     // 24 strakes; then the rail cap, the wale and the rubbing strake, which stand out from them and take the first touch
+export const int ACROSS=48;const int STEP_=100;export const int X0_=-8200;export const int STATIONS_=165;
+export const int LONG=4100;                       // cells of 4 mm along her
+export const int BAY=95452332;                    // 14 inches, 0.3556 m, between frames: published
+export const int THICK=12079596;                  // 0.045 m: ASSUMED, no figure found
+const int RUB=80530637;                           // 0.3: friction of wet wood on a pile or rock, ASSUMED
+const int POINTS=161061274;                       // 0.6 of the load is on hard points, the rest on smooth wood: ASSUMED
+const int GIVEN_BACK=161061274;                   // 0.6: what a pressed side gives back as it is let go, ASSUMED
+// Clear green timber's standard deviation over its average: Wood Handbook table 5-6, for bending, stiffness and Janka hardness.
+const int STRAYS_STRONG=42949673;const int STRAYS_STIFF=59055801;const int STRAYS_HARD=53687091;      // 0.16, 0.22, 0.20
+// One bay in KNOTTY has a knot, up to a quarter of its strake across, anywhere over it; a plank's grain slopes one in 12 to one in 36. ASSUMED, as a shipwright's fair choice: nothing was found on the Enterprize's own timber.
+const int KNOTTY=8;
+// Fastenings. A page about her says bronze and copper, no more: https://www.adrenaline.com.au/en/melbourne/melbourne-sailing-1hr-tall-ship-cruise-aboard-enterprize-williamstown- . So they are what the UK's code for wooden vessels asks
+// of planks 45 mm thick on bent frames: two copper nails of 11 gauge at every frame, clenched over roves (MGN 628 part 7, 7.24.6 and table 7.35.15). A strake over 150 mm wide has three: ASSUMED, the code gives three only for iron ones.
+const int NAIL=790811;                            // 2.946 mm: 11 standard wire gauge
+const int NAIL_BEARS=66628740343;                  // 248.2 MPa: soft annealed copper wire, as research/keel-materials has it, from Bureau of Standards Circular 101
+const int HEAD_=1977070;                          // 7.4 mm, two and a half times the nail: ASSUMED
+const int STRETCHES=8455716;                      // 31.5 mm: soft copper's 35% over 45 mm of plank and 45 mm of frame; then it parts. ASSUMED, for a nail necks in one place and its head sinks
+const int CAULKED=40265318;                       // 0.15 MPa: a caulked seam pressing at 0.5 MPa, with friction 0.3. ASSUMED: swollen jarrah held still was measured at 3.4 to 4.2, but it lets go of that with time
+const int SLIPS=268435;                           // 1 mm: how far strakes slide on each other before the seam drags its most. ASSUMED
+const int SEAM_=805306;                           // 3 mm: a seam with its caulking gone. ASSUMED
+const int LEFT_=26843546;                         // 0.1 of its stiffness is left in a broken plank: ASSUMED
+export struct Post { int x;int y;int z;int r;bool ball;int stiff;int top;List<int> up;List<int> along;List<int> share;List<int> tan;List<int> stands;List<int> was_x;List<int> was_v;int load;int pressed;int since; }   // hard points: place from the middle of the touch, share of the load, sharpness; how far it stands out, m; where each last cut
+Post post_(int x,int y,int z,int r,bool round,int stiff,int top){return new Post{x:x,y:y,z:z,r:r,ball:round,stiff:stiff,top:top,up:new List<int>(),along:new List<int>(),share:new List<int>(),tan:new List<int>(),stands:new List<int>(),was_x:new List<int>(),was_v:new List<int>(),load:0,pressed:0,since:0};}
+int die(int a,int b){int h=wrapping_mul(a*7919+b*104729+77,0x2545F4914F6CDD1D);return (h>>>40)&1023;}
+// A timber pile standing free for 6 m from the mud: 3 E I / l3, E 14,000 MPa ASSUMED. Splinters and grit stand 0.1 to 0.7 mm out of it and
+// a bolt head in every 0.9 m or so 3 mm: ASSUMED.
+export Post pile(int x,int z,int radius,int seed){int i=q_mul(HALF_TURN_,q_mul(q_mul(radius,radius)*16,q_mul(radius,radius)*16))/1024;Post p=post_(x,0,z,radius,false,q_mul(q_mul(q_int(3*14000),i*1000),q_int(1000))/216,q_int(4));
+    for(int k=0;k<62;k+=1){p.up.push(qn(-920+k*58+die(seed,k)*50/1023,1000));p.along.push(0);p.share.push(qn(40+die(seed+1,k)*die(seed+1,k)/1100,1000));p.tan.push(qn(250+die(seed+2,k)*650/1023,1000));int out_=100+die(seed+3,k)*600/1023;if(k%15==7){out_=3000;}p.stands.push(qn(out_,1000000));p.was_x.push(NEVER);p.was_v.push(0);}return p;}
+export Post boulder(int x,int y,int z,int radius,int seed){Post p=post_(x,y,z,radius,true,q_int(2000000000),0);
+    for(int k=0;k<26;k+=1){p.up.push(qn(-190+die(seed,k)*380/1023,1000));p.along.push(qn(-190+die(seed+5,k)*380/1023,1000));p.share.push(qn(30+die(seed+1,k)*die(seed+1,k)/1100,1000));p.tan.push(qn(300+die(seed+2,k)*600/1023,1000));p.stands.push(qn(4+die(seed+3,k)*8/1023,1000));p.was_x.push(NEVER);p.was_v.push(0);}return p;}
+const int NEVER=1<<50;
+export struct Siding {
+    List<int> thick;
+    Hull h;int side;List<int> ey;List<int> ez;List<List<int>> butts;                             // heights and half breadths of the edges of the strakes at each station; where the planks end
+    List<int> map;List<int> dents;List<int> rubbed;List<int> rub_x;List<int> worst;List<bool> broke;List<int> into;int bays;                                     // m scored; share of the breaking stress; broken; m it stays pushed in
+    List<int> pen;List<int> at_x;List<int> nx;List<int> ny;List<int> nz;List<int> k;List<int> f;                // working room, a number a strake
+    List<int> strong;List<int> stiff;List<int> hard_;List<int> knot;                                            // for each bay of each strake: shares of the timber's average strength, stiffness and hardness; and how wide its knot is, m, or nought
+    // For each bay, from sprung.cap: shares of stiffness and of bending in its three lines, the loads that part them, and how fast the plank rises off its frames. For each frame of each strake: how far its nails are drawn, m, and whether they have parted.
+    List<int> gives;List<int> bends;List<int> yield_1;List<int> yield_2;List<int> rises;List<int> drawn;List<bool> parted;List<bool> loose;bool pulled;List<int> peak;List<int> used;List<int> tired;bool struck;int quick;List<int> from_;List<int> to_;Bay room;int each;int parts_at;int caulked;bool whole;
+    // Another fastening: each bears so many newtons drawn out and stretches so far, m, before it parts. As she is built: copper nails.
+    void fastened(int newtons,int metres_){self.each=newtons;self.parts_at=metres_;self.set_bays();}
+    // What the nails of a strake hold at one frame: as many as its width asks, each at the most what it bears itself or what pulls its head through the plank.
+    int held_at(int j,int x){int n=2;if(self.tall_at(j,x)>qn(150,1000)){n=3;}int wood_=q_int(820);if(self.wood(j).name=="Huon pine"){wood_=q_int(560);}return n*q_min(self.each,head_pulls(wood_,HEAD_));}
+    void set_bays(){for(int j=0;j<ALL_;j+=1){for(int b=0;b<self.bays;b+=1){self.set_bay(j,b);}}}
+    // The frames that hold a bay's plank, out from it on each side: up to the plank's ends, but for those whose nails have parted.
+    void set_bay(int j,int b){int o=j*self.bays+b;int row=j*(self.bays+1);int n=0;int a1=0;int a2=0;int a3=0;for(int i=b-1;i>=self.from_[o]&&n<3;i-=1){if(self.loose[row+i]){continue;}n+=1;if(n==1){a1=b-i;}if(n==2){a2=b-i;}if(n==3){a3=b-i;}}
+        self.room.left.reach(a1,a2,a3);n=0;a1=0;a2=0;a3=0;for(int i=b+2;i<=self.to_[o]&&n<3;i+=1){if(self.loose[row+i]){continue;}n+=1;if(n==1){a1=i-b-1;}if(n==2){a2=i-b-1;}if(n==3){a3=i-b-1;}}
+        self.room.right.reach(a1,a2,a3);self.room.work_out(self.held_at(j,b*BAY+BAY/2-qn(82,10)));
+        for(int k=0;k<3;k+=1){self.gives[o*3+k]=self.room.gives[k];self.bends[o*3+k]=self.room.bends[k];}for(int k=0;k<4;k+=1){self.rises[o*4+k]=self.room.rises[k];}self.yield_1[o]=self.room.stretch;self.yield_2[o]=self.room.stretch_2;}
+    // Draws the nails of a frame so far. If they part, the plank's other bays must do without them.
+    void draw_(int j,int frame,int far){if(frame<0||frame>self.bays){return;}int i=j*(self.bays+1)+frame;self.drawn[i]=q_max(self.drawn[i],far);self.pulled=true;if(far<=self.parts_at||self.parted[i]){return;}self.parted[i]=true;self.let_go(j,frame);}
+    void let_go(int j,int frame){self.loose[j*(self.bays+1)+frame]=true;for(int b=f_most(frame-12,0);b<f_least(frame+12,self.bays);b+=1){self.set_bay(j,b);}}
+    // Nails do not go back in. Once she is off what pushed her, a plank can lift as far as its nails were drawn before they hold it again: if that is farther than it gives before it breaks, they are no more use to it. Drawn less, they are taken to hold as
+    // new, which is a little kind to her: until they bite the plank is up to an eighth softer.
+    void come_off(){if(!self.pulled){return;}self.pulled=false;for(int j=0;j<ALL_;j+=1){for(int i=0;i<=self.bays;i+=1){int n=j*(self.bays+1)+i;int far=self.drawn[n];if(far<=0||self.loose[n]){continue;}int b=f_least(i,self.bays-1);int o=j*self.bays+b;int x=b*BAY+BAY/2-qn(82,10);int wide=self.tall_at(j,x);Timber t=self.wood(j);
+        if(far>q_div(q_mul(breaks_at(t,wide,self.thick[j],BAY),self.strong[o]),q_mul(yields_by(t,wide,self.thick[j],BAY),self.stiff[o]))){self.let_go(j,i);}}}}
+    int loosened(){int n=0;for(int i=0;i<self.loose.len();i+=1){if(self.loose[i]){n+=1;}}return n;}
+    // A plank broken in the middle of a bay and pushed in turns about the frames on either side, and its ends beyond rise twice as far as it went in, less what the nails bend them back.
+    void lever(int j,int b,int in_){int o=j*self.bays+b;Timber t=self.wood(j);int x=b*BAY+BAY/2-qn(82,10);int k=q_mul(yields_by(t,self.tall_at(j,x),self.thick[j],BAY),self.stiff[o]);int bent=q_div(q_div(self.held_at(j,x),k),GIVE_K);
+        for(int side_a=0;side_a<2;side_a+=1){for(int n=1;n<4;n+=1){int f=b-n;if(side_a==1){f=b+1+n;}if(f<self.from_[o]||f>self.to_[o]){break;}int up_=2*n*in_-bent*(2*n*n*n+n*n)/6;if(up_<=0){break;}self.draw_(j,f,up_);if(!self.parted[j*(self.bays+1)+f]){break;}}}}
+    // Her planks all the average, without end, on fastenings that never stretch, and seams that do not drag.
+    void alike(){self.caulked=0;self.whole=true;for(int i=0;i<self.gives.len();i+=1){self.gives[i]=Q_ONE;self.bends[i]=Q_ONE;}for(int o=0;o<self.yield_1.len();o+=1){self.yield_1[o]=NONE;self.yield_2[o]=NONE;}for(int o=0;o<self.strong.len();o+=1){self.strong[o]=Q_ONE;self.stiff[o]=Q_ONE;self.hard_[o]=Q_ONE;self.knot[o]=0;}}
+    // Picks every plank. The same dice throw gives a plank's strength and its stiffness, for a stiff one is mostly a strong one; really they go together only loosely.
+    // which: another number is another ship, the same but for the trees she came from.
+    void pick(int which){self.whole=false;
+        for(int j=0;j<ALL_;j+=1){for(int b=0;b<self.bays;b+=1){int mid=b*BAY+BAY/2-qn(82,10);int n=0;while(n+2<self.butts[j].len()&&self.butts[j][n+1]<=mid){n+=1;}
+            int o=j*self.bays+b;int plank_=which*1000000+(self.side+2)*100000+j*1000+n*10;int share=one_piece(Q_ONE,STRAYS_STRONG,plank_);int wide=self.tall_at(j,mid);int slope=slope_leaves(q_int(12)+die(plank_,3)*24*Q_ONE/1023);int left=Q_ONE;
+            self.from_[o]=self.frame_at(self.butts[j][n]);self.to_[o]=self.frame_at(self.butts[j][n+1]);
+            if(die(plank_+b*7,11)%KNOTTY==0){int w=q_mul(wide,qn(50+die(plank_+b*7,12)*200/1023,1000));self.knot[o]=w;left=knot_in_timber(w,wide,die(plank_+b*7,13)%3==0);}
+            self.strong[o]=q_mul(share,real_timber(size_leaves(self.thick[j]),left,slope));self.stiff[o]=q_mul(one_piece(Q_ONE,STRAYS_STIFF,plank_),real_stiffness(q_min(left,slope)));self.hard_[o]=one_piece(Q_ONE,STRAYS_HARD,plank_+5);}}self.set_bays();}
+    int frame_at(int x){return f_least(f_most((x+qn(82,10)+BAY/2)/BAY,0),self.bays);}                          // the nearest frame: a plank's end is taken to be on it
+    int spot(int j,int x){return j*self.bays+self.bay_of(x);}
+    int hardest;int work;int scored;int cut_out;                                                                // newtons; joules taken from her; m of groove; ml ploughed
+    Timber wood(int row){if(row<ROWS_*4/7||row>=ROWS_){return self.above;}return self.below;}Timber above;Timber below;
+    int bay_of(int x){return f_least(f_most((x+qn(82,10))/BAY,0),self.bays-1);}
+    // Place on a strake's middle line and the way out from the hull there.
+    // Everything that depends only on her shape is worked out once, in shape(): the middle of each strake at each station, the way up it, its width, and the way out.
+    List<int> my;List<int> mz;List<int> uy_;List<int> uz_;List<int> wide_;List<int> ox;List<int> oy;List<int> oz;
+    void shape(){int g=STATIONS_;for(int j=0;j<ALL_;j+=1){for(int i=0;i<g;i+=1){int o=2*j*g+i;int ay=(self.ey[o]+self.ey[o+g])/2;int az=(self.ez[o]+self.ez[o+g])/2;self.my.push(ay);self.mz.push(az);
+        int gy=self.ey[o]-self.ey[o+g];int gz=self.ez[o]-self.ez[o+g];int gl=q_max(q_sqrt(q_mul(gy,gy)+q_mul(gz,gz)),1);gy=q_div(gy,gl);gz=q_div(gz,gl);self.uy_.push(gy);self.uz_.push(gz);self.wide_.push(gl);
+        int nx=0;int ny=0;int nz=0;if(i+1<g){int ux=Q_ONE/10;int uy=(self.ey[o+1]+self.ey[o+g+1])/2-ay;int uz=(self.ez[o+1]+self.ez[o+g+1])/2-az;
+            // Out: along the strake crossed with up the side.
+            nx=q_mul(uy,gz)-q_mul(uz,gy);ny=-q_mul(ux,gz);nz=q_mul(ux,gy);int l=q_max(q_sqrt(q_mul(nx,nx)+q_mul(ny,ny)+q_mul(nz,nz)),1);nx=q_div(nx,l);ny=q_div(ny,l);nz=q_div(nz,l);}
+        self.ox.push(nx);self.oy.push(ny);self.oz.push(nz);}}}
+    void find(int j,int cx,int cy,int cz,bool ball,int r){
+        int best=NEVER;int g=STATIONS_;int i0=f_most((cx+qn(82,10)-qn(7,10))/(Q_ONE/10),0);int i1=f_least((cx+qn(82,10)+qn(7,10))/(Q_ONE/10),g-2);self.pen[j]=-NEVER;int row=j*g;
+        // Out of reach, up and down or sideways, at every station near by: a touch is no farther from the strake than the post's radius and 0.6 m.
+        int far=r+qn(61,100);int over_=0;int under_=0;int out_=0;for(int i=i0;i<=i1+1;i+=1){int o=row+i;if(cz-self.mz[o]>far+self.wide_[o]){out_+=1;}if(ball){if(cy-self.my[o]>far+self.wide_[o]){over_+=1;}if(self.my[o]-cy>far+self.wide_[o]){under_+=1;}}}
+        int all=i1-i0+2;if(over_==all||under_==all||out_==all){return;}
+        for(int i=i0;i<=i1;i+=1){int o=row+i;int ax=qn(X0_+i*STEP_,1000);int ay=self.my[o];int az=self.mz[o];int ux=Q_ONE/10;int uy=self.my[o+1]-ay;int uz=self.mz[o+1]-az;
+            int s=q_clamp(q_div(q_mul(cx-ax,ux)+q_mul(cz-az,uz),q_mul(ux,ux)+q_mul(uz,uz)),0,Q_ONE);int qx=ax+q_mul(s,ux);int qy=ay+q_mul(s,uy);int qz=az+q_mul(s,uz);
+            int dx=cx-qx;int dy=cy-qy;int dz=cz-qz;if(!ball){dy=0;}else{int gy=self.uy_[o];int gz=self.uz_[o];int gl=self.wide_[o];int c=q_clamp(q_mul(dy,gy)+q_mul(dz,gz),-gl/2,gl/2);dy-=q_mul(c,gy);dz-=q_mul(c,gz);}
+            int d=q_mul(dx,dx)+q_mul(dy,dy)+q_mul(dz,dz);
+            // Nearest of all; and how far the post's face, not its middle, is through the planking there. Nothing if it is off to one side.
+            if(d<best){best=d;int clear=q_mul(dx,self.ox[o])+q_mul(dy,self.oy[o])+q_mul(dz,self.oz[o]);int off=d-q_mul(clear,clear);int deep=-NEVER;if(off<q_mul(r,r)&&clear>-qn(6,10)){deep=q_sqrt(q_mul(r,r)-q_max(off,0))-clear;}self.pen[j]=deep;self.at_x[j]=qx;self.nx[j]=self.ox[o];self.ny[j]=self.oy[o];self.nz[j]=self.oz[o];}}
+    }
+    // How wide a strake is at a place: they taper towards the ends.
+    int tall_at(int j,int x){int gy=self.edge(self.ey,2*j,x)-self.edge(self.ey,2*j+1,x);int gz=self.edge(self.ez,2*j,x)-self.edge(self.ez,2*j+1,x);return q_max(q_sqrt(q_mul(gy,gy)+q_mul(gz,gz)),qn(2,100));}
+    // Gets a strake's three lines ready for where it is pressed. Nearer a frame than the middle of the bay it bends less and gives less for the same load: bay_share.
+    List<int> tall;List<int> at_share;List<int> soft;List<int> softer;List<int> load_1;List<int> load_2;List<int> give_1;List<int> give_2;List<int> most_;List<int> stays;
+    void ready(int j){int x=self.at_x[j];Timber t=self.wood(j);int b=self.bay_of(x);int o=j*self.bays+b;int s=bay_share(x+qn(82,10)-b*BAY,BAY);int wide=self.tall_at(j,x);self.tall[j]=wide;self.at_share[j]=s;self.stays[j]=self.into[o]*8/10;
+        int y=q_mul(yields_by(t,wide,self.thick[j],BAY),self.stiff[o]);int near_=q_max(q_mul(s,s),qn(9,100));int most=q_mul(breaks_at(t,wide,self.thick[j],BAY),self.stands(o));
+        // A broken one pushes back with half of what broke it at the most: ASSUMED.
+        if(self.broke[o]){self.k[j]=q_mul(q_div(y,near_),LEFT_);self.load_1[j]=NONE;self.give_1[j]=NONE;self.most_[j]=most/2;return;}
+        int k=q_div(q_mul(y,self.gives[o*3]),near_);self.k[j]=k;int bears=q_div(q_mul(most,qn(1001,1000)),s);        // a sound one can bear just what breaks it, and then it is broken
+        if(self.yield_1[o]>=NONE){self.load_1[j]=NONE;self.give_1[j]=NONE;self.most_[j]=q_div(bears,self.bends[o*3]);return;}
+        int f1=q_div(self.yield_1[o],s);int f2=NONE;if(self.yield_2[o]<NONE){f2=q_div(self.yield_2[o],s);}self.load_1[j]=f1;self.load_2[j]=f2;self.soft[j]=q_div(q_mul(y,self.gives[o*3+1]),near_);self.softer[j]=q_div(q_mul(y,self.gives[o*3+2]),near_);
+        self.give_1[j]=q_div(f1,k);self.give_2[j]=NONE;if(f2<NONE){self.give_2[j]=self.give_1[j]+q_div(f2-f1,self.soft[j]);}
+        int e1=q_mul(f1,self.bends[o*3]);if(bears<=e1){self.most_[j]=q_div(bears,self.bends[o*3]);return;}int past=q_div(bears-e1,self.bends[o*3+1]);if(f1+past<=f2){self.most_[j]=f1+past;return;}
+        self.most_[j]=f2+q_div(bears-e1-q_mul(f2-f1,self.bends[o*3+1]),self.bends[o*3+2]);}
+    // Newtons from a strake pressed d.
+    int push_of(int j,int d){int f=0;if(d<=self.give_1[j]){f=q_mul(self.k[j],d);}else if(d<=self.give_2[j]){f=self.load_1[j]+q_mul(self.soft[j],d-self.give_1[j]);}else{f=self.load_2[j]+q_mul(self.softer[j],d-self.give_2[j]);}return q_min(f,self.most_[j]);}
+    // The load that would bend an endless plank, well held, as much as this one is bent.
+    int as_endless(int j,int o,int f){int a=self.load_1[j];if(f<=a){return q_mul(f,self.bends[o*3]);}int e=q_mul(a,self.bends[o*3]);int b=self.load_2[j];if(f<=b){return e+q_mul(f-a,self.bends[o*3+1]);}return e+q_mul(b-a,self.bends[o*3+1])+q_mul(f-b,self.bends[o*3+2]);}
+    // How far in a strake stands beside another's touch, and what the seams on its two sides drag it back with.
+    int stands_in(int j,int u,int bay){if(self.pen[j]>0){return self.stays[j]+q_max(self.pen[j]-u-self.stays[j],0);}return self.into[j*self.bays+bay]*8/10;}
+    int seams(int j,int u){if(self.caulked<=0||j>=ROWS_){return 0;}int bay=self.bay_of(self.at_x[j]);int here=self.stands_in(j,u,bay);int f=0;for(int n=j-1;n<=j+1;n+=2){if(n<0||n>=ROWS_){continue;}int past=here-self.stands_in(n,u,bay);if(q_abs(past)>self.thick[j]/2){continue;}f+=q_mul(self.caulked,q_clamp(q_div(past,SLIPS),-Q_ONE,Q_ONE));}return f;}
+    int edge(List<int> t,int j,int x){int e=x+qn(82,10);int i=f_least(f_most(e/(Q_ONE/10),0),STATIONS_-2);int s=(e-i*(Q_ONE/10))*10;int o=j*STATIONS_+i;return t[o]+q_mul(s,t[o+1]-t[o]);}
+    int height_at(int j,int x){return (self.edge(self.ey,2*j,x)+self.edge(self.ey,2*j+1,x))/2;}
+    void bear(Rigid b,Post p,int hz){
+        // The post as the ship has it, half a step on.
+        int vx=f_over(b.vx,hz*2);int vy=f_over(b.vy,hz*2);int vz=f_over(b.vz,hz*2);b.inward(q_to_f(p.x)-b.x()-vx,q_to_f(p.y)-b.y()-vy,q_to_f(p.z)-b.z()-vz);int cx=f_to_q(b.h1);int cy=f_to_q(b.h2);int cz=f_to_q(b.h3)*self.side;
+        self.quick=quick_strength(q_div(q_int(p.since+1),q_int(hz)));int most=0;for(int j=0;j<ALL_;j+=1){self.f[j]=0;self.find(j,cx,cy,cz,p.ball,p.r);if(!p.ball&&self.height_at(j,self.at_x[j])>p.top){self.pen[j]=0;}if(self.pen[j]>0){self.ready(j);most=q_max(most,self.pen[j]);}}
+        if(most<=0){for(int i=0;i<p.was_x.len();i+=1){p.was_x[i]=NEVER;}p.since=0;if(p.pressed>0){self.come_off();self.tire();}p.load=0;p.pressed=0;return;}
+        p.since+=1;
+        // How far the post gives: the planks' push on it and its own push back must agree.
+        int lo=0;int hi=most;for(int g=0;g<26;g+=1){int u=(lo+hi)/2;int all=0;for(int j=0;j<ALL_;j+=1){if(self.pen[j]<=u){continue;}int d=self.pen[j]-u-self.stays[j];if(d>0){all+=q_max(self.push_of(j,d)+self.seams(j,u),0);}}if(all>q_mul(p.stiff,u)){lo=u;}else{hi=u;}}
+        int back=Q_ONE;if(most<p.pressed){back=GIVEN_BACK;}p.pressed=most;int total=0;
+        for(int j=0;j<ALL_;j+=1){if(self.pen[j]<=0){continue;}int d=self.pen[j]-hi-self.stays[j];if(d<=0){continue;}int bent=self.push_of(j,d);int f=q_max(bent+self.seams(j,hi),0);self.f[j]=f;total+=f;
+            int x=self.at_x[j];int bay=self.bay_of(x);int o=j*self.bays+bay;Timber t=self.wood(j);
+            if(!self.broke[o]){int s=q_div(q_mul(strain_on(self.as_endless(j,o,bent),self.tall[j],self.thick[j],BAY),self.at_share[j]),q_mul(t.rupture,self.stands(o)));if(!self.whole){self.peak[o]=q_max(self.peak[o],q_mul(s,self.tired[o]));self.struck=true;}if(bent>self.load_1[j]){self.stretched(j,o,bay,bent);}self.worst[o]=q_max(self.worst[o],s);if(s>=Q_ONE){self.broke[o]=true;}}
+            if(self.broke[o]){int in_=q_mul(d,qn(7,10));if(in_>self.into[o]){self.into[o]=in_;if(!self.whole){self.lever(j,bay,in_);}}}
+            if(p.ball){int dent=q_min(dent_timber(f,p.r,q_mul(hardness(t),self.hard_[o]),q_mul(t.crush,self.hard_[o])),self.thick[j]/2);if(dent>qn(1,10000)){self.press_in(j,x,f_least(f_most(self.across_of(j,x,cy,cz),0),ACROSS-1),dent,q_sqrt(q_mul(2*p.r,dent)));}}
+            // The push on the ship, and the rub.
+            int gx=q_mul(q_mul(f,back),-self.nx[j]);int gy=0;if(p.ball){gy=q_mul(q_mul(f,back),-self.ny[j]);}int gz=q_mul(q_mul(f,back),-self.nz[j])*self.side;
+            b.arm(q_to_f(x),q_to_f(self.height_at(j,x)),q_to_f(self.half_at(j,x)*self.side));int ax=b.h1;int ay=b.h2;int az=b.h3;b.speed_at(ax,ay,az);int wx=f_to_q(b.h1);int wy=f_to_q(b.h2);int wz=f_to_q(b.h3);
+            b.arm(q_to_f(self.nx[j]),q_to_f(self.ny[j]),q_to_f(self.nz[j]*self.side));int ox=f_to_q(b.h1);int oy=f_to_q(b.h2);int oz=f_to_q(b.h3);int away=q_mul(wx,ox)+q_mul(wy,oy)+q_mul(wz,oz);wx-=q_mul(away,ox);wy-=q_mul(away,oy);wz-=q_mul(away,oz);
+            int v=q_sqrt(q_mul(wx,wx)+q_mul(wy,wy)+q_mul(wz,wz));int r=q_div(q_mul(q_mul(f,back),RUB),v+qn(5,1000));
+            b.arm(q_to_f(gx/1024),q_to_f(gy/1024),q_to_f(gz/1024));int px=b.h1*1024-q_to_f(q_mul(r,wx));int py=b.h2*1024-q_to_f(q_mul(r,wy));int pz=b.h3*1024-q_to_f(q_mul(r,wz));                  // turned in kilonewtons, near enough, to stay in the engine's range
+            b.push_at(ax,ay,az,px,py,pz);
+            self.work+=(q_mul(q_mul(q_mul(f,back),away),Q_ONE)+q_mul(q_mul(r,v),v))/hz;}
+        p.load=total;self.hardest=q_max(self.hardest,total);self.plough(p,cy,cz);
+    }
+    // Nails past what they bear: how far they are drawn on each side of the bay. A rise of 1 is the plank's load over its stiffness and GIVE_K.
+    void stretched(int j,int o,int bay,int f){int s=self.at_share[j];int k=q_div(q_mul(self.k[j],q_max(q_mul(s,s),qn(9,100))),self.gives[o*3]);int a=q_div(q_div(q_mul(q_min(f,self.load_2[j])-self.load_1[j],s),k),GIVE_K);int b=0;if(f>self.load_2[j]){b=q_div(q_div(q_mul(f-self.load_2[j],s),k),GIVE_K);}
+        int left=q_mul(a,self.rises[o*4])+q_mul(b,self.rises[o*4+2]);int right=q_mul(a,self.rises[o*4+1])+q_mul(b,self.rises[o*4+3]);if(left>0){self.draw_(j,self.next_held(j,bay,-1),left);}if(right>0){self.draw_(j,self.next_held(j,bay+1,1),right);}}
+    // What a bay's strength is worth just now: its own, less what earlier blows have tired out of it, more for a quick blow. Each time she comes off, every bay that was bent has used up some of its life: force.cap's rule for timber struck over and over.
+    int stands(int o){if(self.whole){return self.strong[o];}return q_mul(self.strong[o],q_mul(self.tired[o],self.quick));}
+    void tire(){if(!self.struck){return;}self.struck=false;for(int o=0;o<self.peak.len();o+=1){int s=self.peak[o];if(s<=0){continue;}self.peak[o]=0;if(self.broke[o]){continue;}self.used[o]+=q_div(Q_ONE,q_max(timber_blows(s),Q_ONE));self.tired[o]=blows_leave(self.used[o]);}}
+    int next_held(int j,int frame,int way){int i=frame+way;while(i>=0&&i<=self.bays&&self.loose[j*(self.bays+1)+i]){i+=way;}return i;}
+    // Water through the seams that broken planks have opened under water, litres a second, with her as deep as sits says: 0.6 of the hole's area at the speed water falls from the surface to it. Once a plank stands half its thickness in, the caulking is
+    // gone; past its whole thickness there is a hole as well. What comes through the break itself, and round sound planks whose nails are drawn, is left out.
+    int lets_in(){int q=0;for(int j=0;j<ROWS_;j+=1){for(int b=0;b<self.bays;b+=1){int in_=self.into[j*self.bays+b];if(in_<=0){continue;}int deep=-self.height_at(j,b*BAY+BAY/2-qn(82,10))-self.sits;if(deep<=0){continue;}int fast=q_sqrt(q_mul(deep,qn(196133,10000)));
+        for(int n=j-1;n<=j+1;n+=2){if(n<0||n>=ROWS_){continue;}int step=in_-self.into[n*self.bays+b];if(step<self.thick[j]/2){continue;}q+=q_mul(q_mul(BAY,SEAM_+q_max(step-self.thick[j],0)),fast)*600;}}}return q;}
+    int drawn_over(int metres_){int n=0;for(int i=0;i<self.drawn.len();i+=1){if(self.drawn[i]>metres_){n+=1;}}return n;}
+    int parted_(){int n=0;for(int i=0;i<self.parted.len();i+=1){if(self.parted[i]){n+=1;}}return n;}
+    int half_at(int j,int x){return (self.edge(self.ez,2*j,x)+self.edge(self.ez,2*j+1,x))/2;}
+    // Cells down from a strake's top edge, for a place given by its height (on a steep side) or its breadth (under the bilge).
+    int across_of(int j,int x,int y,int z){int gy=self.edge(self.ey,2*j,x)-self.edge(self.ey,2*j+1,x);int gz=self.edge(self.ez,2*j,x)-self.edge(self.ez,2*j+1,x);int l=q_max(q_mul(gy,gy)+q_mul(gz,gz),1);
+        int s=q_div(q_mul(y-self.height_at(j,x),gy)+q_mul(z-self.half_at(j,x),gz),l);return ACROSS/2-((s*ACROSS)>>28);}
+    // The smooth face of a pile. It flattens the grain a little where it bears, and wears the surface: Archard's law, volume = K f s / H, with
+    // K = 0.005 ASSUMED for painted wood on wood. It goes over the whole height of the timber, and is mostly paint.
+    void rub(int j,int f,int x,int r){
+        int wide=self.tall[j];int last=self.rub_x[j];self.rub_x[j]=x;if(last==NEVER||q_abs(x-last)>qn(1,10)){return;}Timber t=self.wood(j);int own=self.hard_[self.spot(j,x)];int c=q_div(f/1000000,q_mul(wide,q_mul(t.crush,own)));int flat=q_div(q_mul(c,c),16*r);
+        int worn=q_div(q_mul(q_div(f/200,q_mul(hardness(t),own)),q_abs(x-last)*1000),wide*4000);int u=q_div(x+qn(82,10),qn(4,1000))>>28;if(u<0||u>=LONG){return;}
+        for(int v=0;v<ACROSS;v+=1){int o=(j*ACROSS+v)*LONG+u;self.rubbed[o]+=worn;self.dents[o]=q_max(self.dents[o],flat);}}
+    // Each hard point that bears on a strake cuts its own groove from where it was to where it is, and goes no
+    // deeper than it stands out: then the smooth face round it bears.
+    void plough(Post p,int cy,int cz){
+        for(int j=0;j<ALL_;j+=1){int f=self.f[j];if(f<=0){self.rub_x[j]=NEVER;continue;}int x=self.at_x[j];if(!p.ball){self.rub(j,f,x,p.r);}int wide=self.tall[j];int all=0;
+            for(int pass=0;pass<2;pass+=1){for(int i=0;i<p.up.len();i+=1){int hx=x+p.along[i];int v=0;int part=p.share[i];
+                if(p.ball){int off=q_mul(p.up[i],p.up[i])+q_mul(p.along[i],p.along[i]);int room=self.pen[j]*3+qn(4,1000)-q_div(off,2*p.r);if(room<=0){if(pass==1){p.was_x[i]=NEVER;}continue;}v=self.across_of(j,hx,cy,cz)-((q_div(p.up[i],wide)*ACROSS)>>28);if(v<0||v>=ACROSS){continue;}}
+                else{int y=p.up[i]-self.sits;int hy=self.height_at(j,x);int half_=wide/2;if(y>=hy+half_||y<hy-half_){continue;}v=((q_div(hy+half_-y,wide)*ACROSS)>>28);}
+                if(pass==0){all+=part;continue;}
+                int d=q_min(score_depth(q_mul(q_mul(f,POINTS),q_div(part,all)),p.tan[i],q_mul(hardness(self.wood(j)),self.hard_[self.spot(j,x)])),p.stands[i]);if(d<qn(5,100000)){p.was_x[i]=NEVER;continue;}
+                int row=j*ACROSS+v;if(p.was_x[i]!=NEVER&&q_abs(hx-p.was_x[i])<qn(1,10)&&f_abs(row-p.was_v[i])<ACROSS){int far=q_abs(hx-p.was_x[i]);self.scored+=far;self.cut_out+=ploughed(d,p.tan[i],far);self.score(p.was_x[i],p.was_v[i],hx,row,d,q_div(d,p.tan[i]));}
+                p.was_x[i]=hx;p.was_v[i]=row;}}}
+    }
+    int sits;                                     // how far she has risen, m
+    void score(int x0,int v0,int x1,int v1,int deep,int half_){
+        int n=q_abs(x1-x0)/qn(2,1000)+f_abs(v1-v0)+1;int cw=q_div(half_,qn(4,1000));int reach_=(cw>>28)+2;
+        for(int i=1;i<=n;i+=1){int x=x0+(x1-x0)/n*i+qn(82,10);int cu=q_div(x,qn(4,1000));int v=v0*Q_ONE+(v1-v0)*Q_ONE/n*i;int c=cu>>28;int r=v>>28;
+            for(int a=-1;a<=1;a+=1){for(int e=-reach_;e<=reach_;e+=1){int u=c+a;int w=r+e;if(u<0||u>=LONG||w<0||w>=ALL_*ACROSS){continue;}int off=q_sqrt(q_mul(u*Q_ONE-cu,u*Q_ONE-cu)+q_mul(w*Q_ONE-v,w*Q_ONE-v));
+                int d=q_mul(deep,Q_ONE-q_div(off,cw+Q_ONE/2));int o=w*LONG+u;if(d>self.map[o]){self.map[o]=d;}else if(d<0&&d>-deep/3&&self.map[o]<=0){self.map[o]=q_min(self.map[o],-q_mul(deep+3*d,qn(16,100)));}}}}     // and a burr of torn fibre along each edge
+    }
+    void press_in(int j,int x,int v,int deep,int half_){int cx=(q_div(x+qn(82,10),qn(4,1000)))>>28;int row=j*ACROSS+v;int n=(q_div(half_,qn(4,1000))>>28)+1;for(int w=-n;w<=n;w+=1){for(int u=-n;u<=n;u+=1){int a=cx+u;int b=row+w;if(a<0||a>=LONG||b<0||b>=ALL_*ACROSS){continue;}int d=deep-deep*(u*u+w*w)/(n*n);if(d>self.dents[b*LONG+a]){self.dents[b*LONG+a]=d;}}}}
+    // One line for each plank with a mark on it.
+    List<string> survey(){
+        List<string> l=new List<string>();for(int j=0;j<ALL_;j+=1){for(int n=0;n+1<self.butts[j].len();n+=1){int a=self.butts[j][n];int b=self.butts[j][n+1];int deep=0;int len=0;int c0=f_most((q_div(a+qn(82,10),qn(4,1000)))>>28,0);int c1=f_least((q_div(b+qn(82,10),qn(4,1000)))>>28,LONG);
+            for(int u=c0;u<c1;u+=1){int m=0;for(int v=0;v<ACROSS;v+=1){m=f_most(m,self.deep_at((j*ACROSS+v)*LONG+u));}deep=f_most(deep,m);if(m>qn(2,10000)){len+=1;}}
+            int worst=0;int gone_=0;int in_=0;int knots_=0;for(int k=self.bay_of(a);k<=self.bay_of(b-1);k+=1){int o=j*self.bays+k;int mid=k*BAY+BAY/2-qn(82,10);if(mid<a||mid>=b){continue;}worst=q_max(worst,self.worst[o]);if(self.broke[o]){gone_+=1;if(self.knot[o]>0){knots_+=1;}}in_=q_max(in_,self.into[o]);}int drew=0;int off_=0;int worst_n=0;for(int k=self.frame_at(a);k<=self.frame_at(b);k+=1){int i=j*(self.bays+1)+k;if(self.drawn[i]>qn(1,1000)){drew+=1;worst_n=q_max(worst_n,self.drawn[i]);}if(self.parted[i]){off_+=1;}}
+            if(deep<qn(2,10000)&&gone_==0&&worst<qn(3,10)){continue;}
+            string where_=$"strake {j+1} from the rail, plank {n+1} from the bow, ";if(j==ROWS_){where_="rail cap, ";}if(j==ROWS_+1){where_="wale, ";}if(j==ROWS_+2){where_="rubbing strake, ";}string s=where_+self.wood(j).name+$": scored or dented over {len*4} mm, {q_to(deep,10000)/10}.{q_to(deep,10000)%10} mm at the deepest";
+            if(gone_>0){s+=$"; BROKEN in {gone_} bays, stove in {q_to(in_,1000)} mm";if(knots_>0){s+=$", {knots_} of them at a knot";}}else{s+=$"; bent to {q_to(worst,100)}% of breaking";}if(drew>0){s+=$"; nails drawn at {drew} frames, {q_to(q_min(worst_n,self.parts_at),10000)/10}.{q_to(q_min(worst_n,self.parts_at),10000)%10} mm at the worst";if(off_>0){s+=$", and parted at {off_}";}}l.push(s);}}
+        return l;}
+    int deep_at(int o){return self.map[o]+self.dents[o];}
+    int broken(){int n=0;for(int i=0;i<self.broke.len();i+=1){if(self.broke[i]){n+=1;}}return n;}
+    int checksum(){int h=1469598103934665603;for(int i=0;i<self.map.len();i+=1){if(self.map[i]!=0||self.dents[i]!=0){h=wrapping_mul(h^(self.map[i]+self.dents[i]*7+i*31),1099511628211);}}for(int i=0;i<self.worst.len();i+=1){h=wrapping_mul(h^(self.worst[i]+self.into[i]),1099511628211);}for(int i=0;i<self.drawn.len();i+=1){if(self.drawn[i]!=0){h=wrapping_mul(h^(self.drawn[i]+i*31),1099511628211);}}return h;}
+}
+void five(List<int> l,int a,int b,int c,int d,int e){l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);}
+// Which t of the hull's own tables is at x on a level.
+export int t_level(Hull h,int level,int x){int a=curve8(h.stem,level);int b=curve8(h.post,level);return m_clamp((x-a)*10240/(b-a),0,10240);}
+export Siding siding(Hull h,int side){
+    List<int> ey=new List<int>();List<int> ez=new List<int>();List<int> thick=new List<int>();
+    for(int j=0;j<ROWS_;j+=1){thick.push(THICK);for(int d=0;d<2;d+=1){int l=(j+d)*7168/ROWS_;for(int i=0;i<STATIONS_;i+=1){P3 p=hull_at(h,l,t_level(h,l,X0_+i*STEP_),1,0);ey.push(qn(p.y,1000));ez.push(qn(p.z,1000));}}}
+    // The three that stand proud, as planking.cap sweeps them: level, how far inside the hull's line their middle is, how far up, half breadth and half depth, mm.
+    List<int> belt=new List<int>();five(belt,0,45,35,95,38);five(belt,1164,-25,0,45,75);five(belt,2548,-18,0,35,60);
+    for(int j=0;j<3;j+=1){int o=j*5;int l=belt[o];thick.push(qn(2*belt[o+3],1000));for(int d=0;d<2;d+=1){for(int i=0;i<STATIONS_;i+=1){int t=t_level(h,l,X0_+i*STEP_);P3 p=hull_at(h,l,t,1,belt[o+1]);P3 a=hull_at(h,l,m_max(t-100,0),1,belt[o+1]);P3 b=hull_at(h,l,m_min(t+100,10240),1,belt[o+1]);P3 e=p_unit(p3(a.z-b.z,0,b.x-a.x));
+        ey.push(qn(p.y+belt[o+2]+(1-2*d)*belt[o+4],1000));ez.push(qn(p.z+belt[o+3]*16384/m_max(e.z,8192),1000));}}}
+    List<List<int>> butts=new List<List<int>>();
+    for(int j=0;j<ALL_;j+=1){if(j>=ROWS_){List<int> whole=new List<int>();int bl=belt[(j-ROWS_)*5];whole.push(qn(curve8(h.stem,bl),1000));whole.push(qn(curve8(h.post,bl),1000));butts.push(whole);continue;}int l=(2*j+1)*7168/(2*ROWS_);
+        // Where #1219's strakes() butts its planks, by the same dice, so that a mark lies on the plank that is drawn.
+        List<int> e=new List<int>();int at_=0;int n=0;int sa=curve8(h.stem,l);int sb=curve8(h.post,l);e.push(qn(sa,1000));while(at_<10240){int to=at_+2600+dice(j*7+side*3+40,n)*900/1023;if(n==0){to=700+((j*3)%5)*560+dice(j,90)/6;}if(to>10240-900){to=10240;}e.push(qn(sa+(sb-sa)*to/10240,1000));at_=to;n+=1;}butts.push(e);}
+    int bays=qn(164,10)/BAY+1;Siding s=new Siding{thick:thick,h:h,side:side,ey:ey,ez:ez,butts:butts,map:new List<int>(LONG*ALL_*ACROSS,0),dents:new List<int>(LONG*ALL_*ACROSS,0),rubbed:new List<int>(LONG*ALL_*ACROSS,0),rub_x:new List<int>(ALL_,NEVER),worst:new List<int>(ALL_*bays,0),broke:new List<bool>(ALL_*bays,false),into:new List<int>(ALL_*bays,0),bays:bays,pen:new List<int>(ALL_,0),at_x:new List<int>(ALL_,0),nx:new List<int>(ALL_,0),ny:new List<int>(ALL_,0),nz:new List<int>(ALL_,0),k:new List<int>(ALL_,0),f:new List<int>(ALL_,0),hardest:0,work:0,scored:0,cut_out:0,above:huon_pine(),below:jarrah(),sits:0,strong:new List<int>(ALL_*bays,Q_ONE),stiff:new List<int>(ALL_*bays,Q_ONE),hard_:new List<int>(ALL_*bays,Q_ONE),knot:new List<int>(ALL_*bays,0),
+        gives:new List<int>(ALL_*bays*3,Q_ONE),bends:new List<int>(ALL_*bays*3,Q_ONE),yield_1:new List<int>(ALL_*bays,NONE),yield_2:new List<int>(ALL_*bays,NONE),rises:new List<int>(ALL_*bays*4,0),drawn:new List<int>(ALL_*(bays+1),0),parted:new List<bool>(ALL_*(bays+1),false),loose:new List<bool>(ALL_*(bays+1),false),pulled:false,peak:new List<int>(ALL_*bays,0),used:new List<int>(ALL_*bays,0),tired:new List<int>(ALL_*bays,Q_ONE),struck:false,quick:Q_ONE,
+        from_:new List<int>(ALL_*bays,0),to_:new List<int>(ALL_*bays,0),whole:false,room:bay_(),each:nail_parts(NAIL,NAIL_BEARS),parts_at:STRETCHES,caulked:q_mul(CAULKED*1000,q_mul(THICK,BAY)*1000),
+        my:new List<int>(),mz:new List<int>(),uy_:new List<int>(),uz_:new List<int>(),wide_:new List<int>(),ox:new List<int>(),oy:new List<int>(),oz:new List<int>(),
+        tall:new List<int>(ALL_,0),at_share:new List<int>(ALL_,Q_ONE),soft:new List<int>(ALL_,0),softer:new List<int>(ALL_,0),load_1:new List<int>(ALL_,NONE),load_2:new List<int>(ALL_,NONE),give_1:new List<int>(ALL_,NONE),give_2:new List<int>(ALL_,NONE),most_:new List<int>(ALL_,0),stays:new List<int>(ALL_,0)};
+        s.shape();s.pick(0);return s;
+}
+// The ship as a body afloat. 72 tonnes: published. Her turning inertia is that of a box 13 by 3 by 4.4 m, ASSUMED.
+export Rigid afloat(){return solid_block(si(72000,1),si(65,10),si(15,10),si(22,10));}
+// Water, until stage 5 does it properly: it holds her up, rights her, and resists being pushed aside. Once a step.
+export void water_on(Rigid b){
+    int m=f_to_q(b.mass);int y=f_to_q(b.y());int vy=f_to_q(b.vy);
+    // Heave: 45 m2 of waterplane. Roll and pitch: metacentres 0.9 and 12 m up. A tenth or so of critical damping.
+    b.push(0,q_to_f(-q_mul(q_int(452000),y)-q_mul(q_int(60000),vy)),0);
+    int g=q_mul(m,qn(980665,100000));b.twist(q_to_f(q_mul(q_mul(g,qn(9,10)),-f_to_q(b.m32))/1-q_mul(q_int(60000),f_to_q(b.wx))),q_to_f(-q_mul(q_int(250000),f_to_q(b.wy))),q_to_f(q_mul(q_mul(g,q_int(12)),-f_to_q(b.m21))-q_mul(q_int(500000),f_to_q(b.wz))));
+    // Along and across her: half rho Cd A v|v|, with 34 m2 and Cd 1 across, 10 m2 and 0.1 along.
+    b.inward(b.vx,0,b.vz);int a=f_to_q(b.h1);int c=f_to_q(b.h3);int fa=-q_mul(q_int(512),q_mul(a,q_abs(a)));int fc=-q_mul(q_int(17400),q_mul(c,q_abs(c)));b.arm(q_to_f(fa/1024),0,q_to_f(fc/1024));int px=b.h1*1024;int pz=b.h3*1024;b.push(px,0,pz);
+}

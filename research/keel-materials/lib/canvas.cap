@@ -1,0 +1,64 @@
+// Canvas and other cloth, spread and pulled: what a cloth bears by its weight, what the wind does to a sail or an awning, and what corners, slits, seams and
+// weather take away. Pulls are kN for each metre of cloth's width, the same as N for each millimetre; lengths metres; wind metres a second.
+// Any argument from 0 to 1,000,000 is safe.
+// Needs real.cap, load.cap and change.cap.
+const int THOUSAND_=1854286438;                                           // ln 1,000
+
+// What a cloth bears: its weight, g/m2, the share of that in threads running the way it is pulled, and what the thread bears, N/tex (a tex is a gram a kilometre).
+// All its threads are taken to pull together, which they do not quite.
+export int cloth_bears(int grams,int share,int tenacity){return up(lg(grams)+lg(share)+lg(tenacity));}
+export const int LINEN_THREAD=49660559;                                     // 0.185 N/tex: the least asked of good linen warp, https://linen.sentiention.com/weave/standard-linen-yarn-tensile-specifications-for-weaving-preparation/ (seen in a search extract)
+// Cotton duck: the Bureau of Standards' number 2/0, 465 lb an inch and 1,109 g/m2 (origins.cap, DUCK), half of it taken as warp: 0.1469 N/tex. Gripped tests read high.
+export const int COTTON_THREAD=39422483;
+// Its stiffness, for cloth_stiff, after a few loadings: 1.94 kN/m for each g/m2 of thread along the pull, half as stiff as linen (origins.cap, DUCK_STIFF).
+export const int COTTON_STIFFENS=520813128;
+
+// The push of a steady wind on a sail square to it, Pa: air's density, kg/m3, its speed over the sail, and the share: 1.2 for a square sail before the wind.
+// ASSUMED: a figure in common use, as at https://www.firgelliauto.com/en-de/blogs/mechanisms/full-rigged-ship (seen in a search extract).
+export const int SQUARE_SAIL=322122547;
+export int wind_presses(int density,int speed,int share){return up(lg(density)+2*lg(speed)+lg(share)-LN_2);}
+// The radius that a cloth held along two sides takes, from the width between them and how deep it bellies. FULL if flat, which no cloth can stay.
+export int belly_curve(int width,int belly){if(belly<=0){return FULL;}return q_min(up(2*lg(width)-LN_8-lg(belly))+belly/2,FULL);}
+// The pull in it, kN/m, all of it one way: the pressure times that radius.
+export int canvas_pulls(int pressure,int curve){return up(lg(pressure)+lg(curve)-THOUSAND_);}
+// A square corner held by a ring: the greatest pull at this distance from the point it hangs by, kN/m, from the force on the corner, kN. This is the exact answer for
+// a wedge that is stiff alike every way (Michell), which cloth is not. Divide by the layers of cloth sewn there.
+export int corner_pulls(int kilonewtons,int far){return up(lg(kilonewtons)+lg(208834479)-lg(far));}
+
+// The share of its strength left with a slit or hole this long across the pull. ASSUMED: the form 1 / sqrt(1 + slit / own), which is Griffith's for long slits, with the
+// cloth's own length set by one measured point: an airship's cloth of 82 N/mm kept 44.52% with a slit of 31.75 mm, https://journals.sagepub.com/doi/10.1177/1558925019879295
+// (seen in a search extract). That cloth is glued to a film, so its threads cannot bunch up at the tip as a loose weave's do: canvas should do better than this.
+export const int SLIT_OWN=2106830;                                        // 7.8486 mm
+export int slit_leaves(int slit,int own){if(slit<=0){return Q_ONE;}return up(-lg(Q_ONE+q_min(up(lg(slit)-lg(own)),FULL))/2);}
+
+// The share left after months of full weather, day and night. MEASURED on cotton duck, untreated, tilted south at New Orleans: 133 lb an inch new, then 107, 55 and 50 after
+// 4, 9 and 12 months, https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/4445902 (seen in a search extract). ASSUMED: straight lines between, no better than the
+// last after a year, and flax as cotton. Count only the time that the sail is spread or left uncovered. A tanned or proofed sail lasts longer.
+export int weather_leaves(int months){int m=q_max(months,0);if(m<=q_int(4)){return slides(m,0,Q_ONE,q_int(4),qn(107,133));}if(m<=q_int(9)){return slides(m,q_int(4),qn(107,133),q_int(9),qn(55,133));}
+    return slides(q_min(m,q_int(12)),q_int(9),qn(55,133),q_int(12),qn(50,133));}
+
+// What a sewn seam bears, kN/m: what one thread of the twine bears, N, the stitches in a metre, and the rows. Set it against the cloth and take the less.
+// ASSUMED: every stitch pulls alike, once across the seam in each row, and loses nothing for being bent round the cloth.
+export int seam_bears(int thread,int stitches,int rows){return up(lg(thread)+lg(stitches)+lg(rows)-THOUSAND_);}
+
+// The steady wind that brings a pull of so many kN/m to this curve: what splits the sail, or what it is safe in, by the pull given.
+export int splits_in(int bears,int density,int share,int curve){return up((LN_2+THOUSAND_+lg(bears)-lg(density)-lg(share)-lg(curve))/2);}
+
+// FLOGGING. A slack sail flaps like a flag, and each time it comes taut it has to stop its own weight at once.
+// How stiff a cloth is once its threads are straight, kN/m for each unit of stretch: by weight, as cloth_bears, from the last straight part of four pulls to breaking on two
+// linen canvases of 287 and 214 g/m2 (table 5 of https://pmc.ncbi.nlm.nih.gov/articles/PMC12429563/): 2.35, 5.31, 2.87 and 5.65, the greater along the weft. This is their average.
+// Before that point the threads are only straightening, and it gives far more easily.
+export const int LINEN_STIFFENS=1085640469;                               // 4.0443 kN/m for each g/m2 of thread along the pull
+export int cloth_stiff(int grams,int share,int thread){return cloth_bears(grams,share,thread);}
+// How fast the loose edge of flapping cloth goes, m/s, and how many times it goes to and fro in a second. MEASURED on 48 paper flags in a wind tunnel,
+// https://arxiv.org/pdf/2602.06237: twice the swing times the beats over the wind is 0.10 to 0.39, most over 0.20, and beats times length over wind 0.40 to 0.55, 0.53 for the one
+// it describes. ASSUMED for a sail, which is lighter for its size than any of them and is held by its corners.
+export const int SWING_USUAL=53687091;export const int SWING_MOST=104689828;   // 0.20 and 0.39
+export int flap_speed(int wind,int swing){return up(LN_PI+lg(wind)+lg(swing));}
+export int flap_beats(int wind,int long_){return up(lg(wind)+lg(qn(53,100))-lg(long_));}
+// The pull when cloth moving along itself at this speed is stopped by its edge, kN/m: speed times the square root of stiffness times weight, as for a bar struck on its end.
+// grams is all that has to be stopped, so a wet sail's is the greater. This is the MOST that one snap can do: it takes all of the edge's speed to be along the cloth,
+// all of it to come taut at once, and none of the give of the first straightening. Nobody's measurement of a flogging sail was found to set it against.
+export int snap_pull(int speed,int stiff,int grams){return up(lg(speed)+(lg(stiff)+lg(grams))/2-THOUSAND_);}
+// The least wind in which one such snap could split it.
+export int flogs_in(int bears,int stiff,int grams,int swing){return up(lg(bears)+THOUSAND_-(lg(stiff)+lg(grams))/2-LN_PI-lg(swing));}
