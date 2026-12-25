@@ -51,6 +51,7 @@ export struct AldisP4Pending {
     AldisP4Public pub;
     List<Tainted int> first;        // the first P5 message, still to be decrypted
     List<Tainted int> replay_tag;   // SHA-384(EK_A || ct), recorded on acceptance if PQLR was used
+    bool accepted;                  // aldis_p4_accept took it: its session is a conversation
 }
 
 export enum AldisInitiateResult { Ok(AldisP4Initiated s), Error(string reason) }
@@ -316,7 +317,7 @@ private AldisReceiveResult aldis_p4_receive_with(AldisWork w, AldisPrekeyStore s
             match (aldis_sha384(w.m, aldis_p4_transcript(pub))) {
                 case Ok(th) {
                     match (aldis_p4_finish(w, dh, shared, th)) {
-                        case Ok(sk) { return AldisReceiveResult.Ok(new AldisP4Pending{work: w, sk: sk, th: th, pub: pub, first: first, replay_tag: replay_tag}); }
+                        case Ok(sk) { return AldisReceiveResult.Ok(new AldisP4Pending{work: w, sk: sk, th: th, pub: pub, first: first, replay_tag: replay_tag, accepted: false}); }
                         case Error(why) { return AldisReceiveResult.Error(why); }
                     }
                 }
@@ -328,8 +329,11 @@ private AldisReceiveResult aldis_p4_receive_with(AldisWork w, AldisPrekeyStore s
 }
 
 // Refuse an initial message after aldis_p4_receive accepted it: zeroise its secrets and close its
-// session. The store is unchanged.
-export void aldis_p4_reject(AldisP4Pending pending) { seachest_session_close(pending.work.session); }
+// session. The store is unchanged. After aldis_p4_accept it does nothing: the session is a conversation
+// then, which aldis_session_close ends.
+export void aldis_p4_reject(AldisP4Pending pending) {
+    if (!pending.accepted) { seachest_session_close(pending.work.session); }
+}
 
 export enum AldisAcceptResult { Ok(AldisPrekeyStore store), Error(string reason) }
 
@@ -382,5 +386,6 @@ export AldisAcceptResult aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending 
     for (int i = 0; i < store.pqlr_seen.len(); i += 1) { seen.push(store.pqlr_seen[i]); }
     if (pending.pub.pq.role == ALDIS_TAG_PQLR) { seen.push(aldis_copy(pending.replay_tag)); }
     store.spent = true;
+    pending.accepted = true;
     return AldisAcceptResult.Ok(new AldisPrekeyStore{owner: store.owner, spk: store.spk, opks: opks, pqopks: pqopks, pqlr: store.pqlr, pqlr_seen: seen, spent: false});
 }

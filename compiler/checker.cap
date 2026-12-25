@@ -16898,9 +16898,13 @@ const int CH_IN = 1;         // computed from input, or chosen by it
 const int CH_LOG = 2;        // may be fixed text that escape_log() would change
 const int CH_TEXT = 4;       // may be fixed text with a byte other than a letter, digit, "_" or space
 const int CH_LITERAL = 6;    // CH_LOG | CH_TEXT
+const int CH_PICK = 8;       // of a slot: input chose, in a repetition, whether to write it
+const int CH_PICKED = 48;    // CH_LITERAL << 3: fixed text of that kind, or another text in its place, as input chose
 const int CH_MAX_ROUNDS = 200;
 
 // The builtins ch_own_answer() names one by one.
+// (CH_HOST: the answer also depends on which of the host's handles are open.)
+const string CH_HOST = " host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout clock_now_ms boot_clock_now_ms wall_clock_read net_deadline_after net_deadline_left_ms stdout_write flush ";
 const string CH_OWN_ANSWER = " int_to_str char_str join exit url unmark build_source_pins taint secret_eq hash hash_verify hash_password verify_password needs_rehash os_random_bytes c_ident c_digits c_string bytes bytes_of_text bytes_of_list byte_buffer Bytes ByteBuffer ByteInt text_of_bytes path_join path_text path_name path_parent to_text flush print println stdout_write taint_char destroy host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout clock_now_ms boot_clock_now_ms wall_clock_read net_deadline_after net_deadline_left_ms net_address dir_error json_text file_bytes sql_query assert ";
 
 struct ChVal {
@@ -16919,12 +16923,15 @@ struct ChState {
     Map<int> repeated;       // function -> 1 if more than one call may run it
     Map<int> under;          // function -> 1 if input chose, in a repetition, to call it
     Map<int> fixed;          // binding of a constant parameter -> 1
+    Map<int> constant;       // constant -> 1 if it is fixed text, 0 if not
     string fname;
     List<string> loops;      // the loops around the current statement, outermost first
+    int over;                // how many of them, from the outermost, end with the current arm
     bool chosen;             // the current statement runs only if input chose it, in a repetition
     bool rest;               // so does the rest of the enclosing loop body, after a branch that leaves it
     bool changed;
     bool report;
+    Map<int> told;           // the places of the errors reported
 }
 
 ChVal ch_val(int bits, string ref) { return new ChVal{bits: bits, ref: ref, same: false}; }
@@ -16991,15 +16998,21 @@ int ch_after(ChState s, string slot) {
         List<string> by = ls.keys();
         for (int i = 0; i < by.len(); i += 1) {
             bool inside = false;
-            for (int j = 0; j < s.loops.len(); j += 1) { if (s.loops[j] == by[i]) { inside = true; } }
+            for (int j = s.over; j < s.loops.len(); j += 1) { if (s.loops[j] == by[i]) { inside = true; } }
             if (!inside) { return CH_IN; }
         }
     }
     return 0;
 }
 
-// The marks of what a field, a payload or a collection holds.
-int ch_held(ChState s, string slot) { return ch_get(s, slot) | ch_after(s, slot); }
+// The marks of what a slot holds. A slot that holds fixed text, and that input chose to write or not to
+// write, holds a text that input picked, even if what it chose to write is harmless: `c = ","` and then
+// `if (part != "comma") { c = ""; }`.
+int ch_held(ChState s, string slot) {
+    int b = ch_get(s, slot);
+    if ((b & CH_PICK) != 0) { b = (b & ~CH_PICK) | ((b & CH_LITERAL) << 3); }
+    return b | ch_after(s, slot);
+}
 
 // The collections a and b, of type t, may be one: join their contents, and their contents'.
 void ch_alias(ChState s, string a, string b, Type t) {
@@ -17019,9 +17032,13 @@ bool ch_repeats(ChState s) { return s.loops.len() > 0 || s.repeated.has(s.fname)
 bool ch_chosen(ChState s) { return s.chosen || s.rest || s.under.has(s.fname); }
 
 // v is written to a slot of type t.
-void ch_write(ChState s, string slot, ChVal v, Type t) {
+void ch_write(ChState s, string slot, ChVal v, Type t) { ch_write_as(s, slot, v, t, ch_chosen(s)); }
+
+// The same, where `pick` says whether input chose between v and what the slot held.
+void ch_write_as(ChState s, string slot, ChVal v, Type t, bool pick) {
     int b = v.bits;
     if (ch_chosen(s)) { b = b | CH_IN; }
+    if (pick) { b = b | CH_IN | CH_PICK; }
     if (!ch_text(t) && t.k != TY_STR) { b = b & CH_IN; }
     ch_add(s, slot, b);
     // A field, a payload or an element outlives the loop and the function that write it. A variable
@@ -17076,13 +17093,86 @@ int ch_letter(string t, int i) {
 
 // Is e fixed text (const_text, without the checker's scopes)?
 bool ch_fixed(ChState s, Node e, int depth) {
-    if (depth > 64) { return false; }
+    if (depth > 512) { return false; }
     if (e.k == N_STR) { return true; }
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) { return ch_fixed(s, e.kids[0], depth + 1) && ch_fixed(s, e.kids[1], depth + 1); }
     if (e.k == N_VAR && e.binding_id > 0) { return s.fixed.has(ch_var(e)); }
     if (e.k == N_VAR) {
-        if (let d = s.c.consts.get(e.s)) { return d.kids.len() > 0 && ch_fixed(s, d.kids[0], depth + 1); }
+        if (let known = s.constant.get(e.s)) { return known == 1; }
+        s.constant.set(e.s, 0);
+        if (let d = s.c.consts.get(e.s)) {
+            if (d.kids.len() > 0 && ch_fixed(s, d.kids[0], depth + 1)) { s.constant.set(e.s, 1); return true; }
+        }
     }
+    return false;
+}
+
+// Is e the same text on every pass: a literal, a constant, or these joined?
+bool ch_same_text(ChState s, Node e, int depth) {
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && depth < 512) { return ch_same_text(s, e.kids[0], depth + 1) && ch_same_text(s, e.kids[1], depth + 1); }
+    return e.k == N_STR || (e.k == N_VAR && e.binding_id <= 0);
+}
+
+int ch_mask(Type t) {
+    if (t.k == TY_LOG || (t.k == TY_OPT && t.args.len() == 1 && t.args[0].k == TY_LOG)) { return CH_LOG; }
+    return CH_TEXT;
+}
+
+// Does e read the slot `into`, so that joining more to it builds on what is there?
+bool ch_builds_on(ChState s, Node e, string into) {
+    if (into == "") { return false; }
+    if (e.k == N_VAR && e.binding_id > 0) { return ch_var(e) == into; }
+    if (e.k == N_CALL) { return into == "r:" + e.s && e.s == s.fname; }
+    return false;
+}
+
+// The join e, of type t, goes to the slot `into`, or into the place `to`. Each part is walked. Fixed text that
+// input picked is refused as a part (R4), and so is fixed text that input chooses to add to what was built
+// so far. That one part, what was built so far, is not chosen.
+ChVal ch_join(ChState s, Node e, Type t, string into, Node? to) {
+    List<Node> parts = new List<Node>();
+    join_parts(e, parts, 0);
+    int mask = ch_mask(t);
+    int bits = 0;
+    int base = -1;
+    for (int i = 0; i < parts.len() && base < 0; i += 1) {
+        bool same = ch_builds_on(s, parts[i], into);
+        if (let place = to) { same = same || ch_same(parts[i], place); }
+        if (same) { base = i; }
+    }
+    bool repeats = ch_repeats(s);
+    // What input chooses to store in a place, ch_store() reports.
+    if (let _place = to) { repeats = repeats && !ch_chosen(s); }
+    for (int i = 0; i < parts.len(); i += 1) {
+        int b = ch_expr(s, parts[i]).bits;
+        bits = bits | b;
+        if (i == base || !repeats) { continue; }
+        if ((b & (mask << 3)) != 0) {
+            // A text that is joined as it is picked was refused where it was picked.
+            if (!s.told.has(ch_place(parts[i]))) { ch_error(s, parts[i], "fixed text that input picked is joined into " + type_str(t)); }
+            continue;
+        }
+        if (base >= 0 && ch_chosen(s) && (b & mask) != 0) { ch_error(s, parts[i], "fixed text is joined into " + type_str(t)); }
+    }
+    return ch_val(bits, "");
+}
+
+// Is e a join that ch_join() has to see as it goes to a constant parameter?
+bool ch_builds(ChState s, Node e) {
+    return e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && !ch_same_text(s, e, 0) && ch_fixed(s, e, 0);
+}
+
+// The value of e, which goes to the slot `into` of type t.
+ChVal ch_into(ChState s, Node e, Type t, string into) {
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && (ch_text(t) || ch_builds(s, e))) { return ch_join(s, e, t, into, none); }
+    return ch_expr(s, e);
+}
+
+// Does e hand on what the slot `into` holds, alone or with more joined to it?
+bool ch_hands_on(ChState s, Node e, string into) {
+    List<Node> parts = new List<Node>();
+    join_parts(e, parts, 0);
+    for (int i = 0; i < parts.len(); i += 1) { if (ch_builds_on(s, parts[i], into)) { return true; } }
     return false;
 }
 
@@ -17106,6 +17196,7 @@ void ch_error(ChState s, Node at, string what) {
     // by its input is what a compiler does (decision 16).
     if (!s.report || compiler_module(s.c, at.file)) { return; }
     if (let g = s.c.fns.get(s.fname)) { if (ch_makes_whole(s, g)) { return; } }
+    s.told.set(ch_place(at), 1);
     error_at(s.c.ctx, at, "CWE-20", what + " under a choice that input makes again and again, so input would choose this output piece by piece, as the program's own text (IMPLICIT-FLOW-V0.1 R4); say that input chose it: encode it as input is encoded, for example escape_log(taint(\"...\")), or write whole lines with println() and whole CSV records with csv_row()");
 }
 
@@ -17122,8 +17213,7 @@ void ch_effect(ChState s, Node e, Type t, string what, int depth) {
         ch_effect(s, e.kids[0], t, what, depth + 1);
         return;
     }
-    int mask = CH_TEXT;
-    if (t.k == TY_LOG || (t.k == TY_OPT && t.args.len() == 1 && t.args[0].k == TY_LOG)) { mask = CH_LOG; }
+    int mask = ch_mask(t);
     s.report = false;     // the parts were reported, if at all, where the whole was walked
     int bits = ch_expr(s, e).bits;
     s.report = true;
@@ -17178,8 +17268,7 @@ ChVal ch_expr_inner(ChState s, Node e) {
     if (e.k == N_VAR) {
         string slot = "c:" + e.s;
         if (e.binding_id > 0) { slot = ch_var(e); }
-        int b = ch_get(s, slot) | ch_after(s, slot);
-        return ch_val(b, slot);
+        return ch_val(ch_held(s, slot), slot);
     }
     if (e.k == N_GETF) {
         ChVal base = ch_expr(s, e.kids[0]);
@@ -17201,7 +17290,8 @@ ChVal ch_expr_inner(ChState s, Node e) {
         for (int i = 0; i < e.kids.len(); i += 1) {
             Node init = e.kids[i];
             if (init.kids.len() > 0) {
-                ch_write(s, "f:" + e.s + "." + init.s, ch_expr(s, init.kids[0]), ch_field_type(s, e.s, init.s, ty_of(init.kids[0])));
+                Type ft = ch_field_type(s, e.s, init.s, ty_of(init.kids[0]));
+                ch_write(s, "f:" + e.s + "." + init.s, ch_into(s, init.kids[0], ft, ""), ft);
             }
         }
         return ch_same_val(0, "");
@@ -17241,15 +17331,14 @@ ChVal ch_expr_inner(ChState s, Node e) {
             // so is which of several collections this one is.
             int key = recv.bits & CH_IN;
             if (args.len() > 1) { key = key | (args[0].bits & CH_IN); }
-            ch_add(s, in, key);
-            ch_write(s, in, args[args.len() - 1], el);
-            ch_grow(s, e.kids[0], key != 0);
+            ch_write_as(s, in, args[args.len() - 1], el, ch_chosen(s) || key != 0);
+            ch_grow(s, e.kids[0], recv, key != 0);
             return ch_val(0, "");
         }
         int b = ch_held(s, in);
         if (e.s == "pop" || e.s == "remove_at" || e.s == "get") {
             ch_pick(s, e, recv.bits | by, b);
-            if (e.s != "get") { ch_taken(s, e, (recv.bits | by) & CH_IN, in); }
+            if (e.s != "get") { ch_taken(s, e, recv, by, in); }
             return ch_val(b | ((recv.bits | by) & CH_IN), in);
         }
         if (e.s == "keys" || e.s == "slice") {
@@ -17258,15 +17347,17 @@ ChVal ch_expr_inner(ChState s, Node e) {
             return ch_val((recv.bits | by | ch_held(s, ch_size(s, recv.ref))) & CH_IN, ref);
         }
         if (e.s == "len") { return ch_val((recv.bits | ch_held(s, ch_size(s, recv.ref))) & CH_IN, ""); }
-        if (e.s != "has") { ch_taken(s, e, (recv.bits | by) & CH_IN, in); }
+        if (e.s != "has") { ch_taken(s, e, recv, by, in); }
         return ch_val((recv.bits | b | by) & CH_IN, "");
     }
     if (e.k == N_CALL) { return ch_call(s, e); }
     if (e.k == N_AUTHORIZE) {
         int by = 0;
-        for (int i = 0; i < e.kids.len(); i += 1) { by = by | (ch_expr(s, e.kids[i]).bits & CH_IN); }
-        return ch_val(by, "");
+        // The verdict is an answer of the policy's body about what it is given.
+        if (let p = s.c.policies.get(e.s)) { return ch_val((ch_user_call(s, e, p) | by) & CH_IN, ""); }
+        return ch_val(CH_IN, "");
     }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && ch_text(ty_of(e))) { return ch_join(s, e, ty_of(e), "", none); }
     if (e.k == N_BIN && (e.s == "&&" || e.s == "||") && e.kids.len() == 2) {
         ChVal left = ch_expr(s, e.kids[0]);
         bool saved = s.chosen;
@@ -17305,8 +17396,8 @@ Type ch_field_type(ChState s, string of, string field, Type otherwise) {
 
 // The size of the collection e names changes here. How many there are says something of input when
 // input chose the change, or counts how often it is made.
-void ch_grow(ChState s, Node e, bool chosen) {
-    ChVal whole = ch_expr(s, e);
+// (`whole` is its value: walking e again here would take twice the time for each call in a chain.)
+void ch_grow(ChState s, Node e, ChVal whole, bool chosen) {
     if (whole.ref != "") {
         string size = ch_size(s, whole.ref);
         if (chosen || ch_chosen(s)) { ch_add(s, size, CH_IN); }
@@ -17319,18 +17410,20 @@ void ch_grow(ChState s, Node e, bool chosen) {
     }
     if (!chosen && !ch_chosen(s) && !ch_counted(s)) { return; }
     if (e.k == N_GETF) { ch_add(s, "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s, CH_IN); return; }
-    if (e.k == N_INDEX) {
-        ChVal base = ch_expr(s, e.kids[0]);
-        if (base.ref != "") { ch_add(s, ch_contents(s, base.ref), CH_IN); }
-    }
+    if (e.k == N_INDEX && whole.ref != "") { ch_add(s, whole.ref, CH_IN); }
 }
 
-// Method call e takes elements out of a collection, or moves them: `by` is what chose which, and what
-// is left in its contents (the slot `in`) says so.
-void ch_taken(ChState s, Node e, int by, string in) {
-    if (by != 0 || ch_chosen(s)) { ch_add(s, in, CH_IN); }
+// Method call e takes elements out of the collection `recv`, or moves them: `by` is what chose which, and
+// what is left in its contents (the slot `in`) says so.
+void ch_taken(ChState s, Node e, ChVal recv, int by, string in) {
+    bool chosen = ((recv.bits | by) & CH_IN) != 0;
+    if (chosen || ch_chosen(s)) {
+        int b = CH_IN;
+        if (ch_text(ch_element(ty_of(e.kids[0])))) { b = b | CH_PICK; }
+        ch_add(s, in, b);
+    }
     ch_changes(s, in);
-    ch_grow(s, e.kids[0], by != 0);
+    ch_grow(s, e.kids[0], recv, chosen);
 }
 
 // Does the answer of builtin f depend on nothing but what it is given, or on what no input decides (a
@@ -17353,44 +17446,67 @@ bool ch_counted(ChState s) {
     return false;
 }
 
+// Call e, of the program's own function or policy g: the marks of what it answers.
+int ch_user_call(ChState s, Node e, Node g) {
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (i >= g.n) { ch_expr(s, e.kids[i]); continue; }
+        Type t = ty_of(g.kids[i]);
+        string slot = ch_var(g.kids[i]);
+        ChVal a = ch_into(s, e.kids[i], t, slot);
+        // What runs in a function that input chose to call is chosen itself. What that does not cover is
+        // text built up over a chain of calls, a piece in each.
+        bool built = !ch_same_text(s, e.kids[i], 0) && e.kids[i].k == N_BIN && !ch_hands_on(s, e.kids[i], slot);
+        ch_write_as(s, slot, a, t, ch_chosen(s) && built);
+        if (g.kids[i].s3 == "const" && !s.fixed.has(slot)) { s.fixed.set(slot, 1); s.changed = true; }
+    }
+    // A function called from two places runs twice, and what it calls four times if it does the
+    // same: a chain of such calls repeats as a loop does.
+    string site = s.fname + " " + ch_place(e);
+    bool again = ch_repeats(s);
+    if (let first = s.sites.get(e.s)) { again = again || first != site; } else { s.sites.set(e.s, site); }
+    if (again && !s.repeated.has(e.s)) { s.repeated.set(e.s, 1); s.changed = true; }
+    if (ch_counted(s) && !s.counted.has("fn:" + e.s)) { s.counted.set("fn:" + e.s, 1); s.changed = true; }
+    if (ch_chosen(s) && !s.under.has(e.s)) { s.under.set(e.s, 1); s.changed = true; }
+    int got = ch_held(s, "r:" + e.s);
+    if (ch_makes_whole(s, g)) { got = got & CH_IN; }
+    return got;
+}
+
+// Fixed text that input picked, or chose to write, in e, which a stream takes as it stands.
+void ch_streamed(ChState s, Node e, Type t, string what) {
+    if (ch_chosen(s)) { ch_effect(s, e, t, what, 0); return; }
+    if (!s.report || !ch_repeats(s)) { return; }
+    s.report = false;
+    int bits = ch_expr(s, e).bits;
+    s.report = true;
+    if ((bits & (ch_mask(t) << 3)) != 0) { ch_error(s, e, what); }
+}
+
 ChVal ch_call(ChState s, Node e) {
     Checker c = s.c;
-    if (let g = c.fns.get(e.s)) {
-        for (int i = 0; i < e.kids.len(); i += 1) {
-            ChVal a = ch_expr(s, e.kids[i]);
-            if (i < g.n) {
-                string slot = ch_var(g.kids[i]);
-                ch_write(s, slot, a, ty_of(g.kids[i]));
-                if (g.kids[i].s3 == "const" && !s.fixed.has(slot)) { s.fixed.set(slot, 1); s.changed = true; }
-            }
-        }
-        // A function called from two places runs twice, and what it calls four times if it does the
-        // same: a chain of such calls repeats as a loop does.
-        string site = s.fname + " " + ch_place(e);
-        bool again = ch_repeats(s);
-        if (let first = s.sites.get(e.s)) { again = again || first != site; } else { s.sites.set(e.s, site); }
-        if (again && !s.repeated.has(e.s)) { s.repeated.set(e.s, 1); s.changed = true; }
-        if (ch_counted(s) && !s.counted.has("fn:" + e.s)) { s.counted.set("fn:" + e.s, 1); s.changed = true; }
-        if (ch_chosen(s) && !s.under.has(e.s)) { s.under.set(e.s, 1); s.changed = true; }
-        int got = ch_get(s, "r:" + e.s);
-        if (ch_makes_whole(s, g)) { got = got & CH_IN; }
-        return ch_val(got, "r:" + e.s);
-    }
+    if (let g = c.fns.get(e.s)) { return ch_val(ch_user_call(s, e, g), "r:" + e.s); }
     int by = 0;
     bool put = e.s == "ByteBuffer.push" || e.s == "ByteBuffer.set" || e.s == "ByteBuffer.append";
     List<ChVal> args = new List<ChVal>();
+    int text = 0;
     for (int i = 0; i < e.kids.len(); i += 1) {
-        ChVal a = ch_expr(s, e.kids[i]);
+        ChVal a = ch_val(0, "");
+        if (ch_builds(s, e.kids[i])) { a = ch_join(s, e.kids[i], ty_of(e.kids[i]), "", none); } else { a = ch_expr(s, e.kids[i]); }
         args.push(a);
         by = by | (a.bits & CH_IN);
+        if (ch_text(ty_of(e.kids[i]))) { text = text | a.bits; }
+        if (a.ref != "" && ch_text(ch_element(ty_of(e.kids[i])))) { text = text | ch_held(s, ch_contents(s, a.ref)); }
         if (a.ref != "" && ch_collection(ty_of(e.kids[i]))) { by = by | (ch_get(s, ch_contents(s, a.ref)) & CH_IN); }
     }
     if (put) { return ch_val(0, ""); }
-    if (ch_chosen(s)) {
-        if ((e.s == "print" || e.s == "println") && e.kids.len() == 1) { ch_effect(s, e.kids[0], mk_type(TY_LOG), "fixed text with a control byte or a backslash is printed", 0); }
-        if (e.s == "stdout_write" && e.kids.len() == 2) { ch_effect(s, e.kids[1], ty_of(e.kids[1]), "fixed text is written to standard output", 0); }
-    }
+    if ((e.s == "print" || e.s == "println") && e.kids.len() == 1) { ch_streamed(s, e.kids[0], mk_type(TY_LOG), "fixed text with a control byte or a backslash is printed"); }
+    if (e.s == "stdout_write" && e.kids.len() == 2) { ch_streamed(s, e.kids[1], ty_of(e.kids[1]), "fixed text is written to standard output"); }
     if (!ch_own_answer(e.s)) { by = CH_IN; }
+    // Whether a handle is open, or already taken, is a note the program can leave itself.
+    if (contains(CH_HOST, " " + e.s + " ")) {
+        if ((ch_chosen(s) || by != 0) && e.s.slice(0, 5) == "host_") { ch_add(s, "host", CH_IN); }
+        by = by | ch_held(s, "host");
+    }
     // to_text() of a text type is that text.
     if (e.s == "to_text" && args.len() == 1) { return args[0]; }
     // A list read or built by a builtin is new; what it holds may be what it was given.
@@ -17400,6 +17516,8 @@ ChVal ch_call(ChState s, Node e) {
         if (ch_input_type(ch_element(ty_of(e)))) { ch_add(s, ch_contents(s, ref), CH_IN); by = CH_IN; }
         return ch_val(by, ref);
     }
+    // A builtin that makes a text of texts hands on what they hold.
+    if (ch_text(ty_of(e))) { by = by | text; }
     return ch_val(by, "");
 }
 
@@ -17475,22 +17593,38 @@ void ch_late(ChState s, string slot) {
 void ch_stmt(ChState s, Node n) {
     if (n.k == N_DECL) {
         if (n.kids.len() > 0) {
-            ch_write(s, ch_var(n), ch_expr(s, n.kids[0]), ty_of(n));
+            ch_write(s, ch_var(n), ch_into(s, n.kids[0], ty_of(n), ""), ty_of(n));
         }
         return;
     }
     if (n.k == N_ASSIGN && n.kids.len() == 2) {
         Node t = n.kids[0];
-        ChVal v = ch_expr(s, n.kids[1]);
+        Type tt = ty_of(t);
+        bool more = n.s != "=" && n.s != "";
+        ChVal v = ch_val(0, "");
+        bool adds = more;
+        if (ch_text(tt) && !more && n.kids[1].k == N_BIN) {
+            v = ch_join(s, n.kids[1], tt, "", t);
+            List<Node> parts = new List<Node>();
+            join_parts(n.kids[1], parts, 0);
+            for (int i = 0; i < parts.len(); i += 1) { adds = adds || ch_same(parts[i], t); }
+        } else {
+            v = ch_expr(s, n.kids[1]);
+            if (more && ch_text(tt) && ch_repeats(s) && (v.bits & (ch_mask(tt) << 3)) != 0) { ch_error(s, n.kids[1], "fixed text that input picked is joined into " + type_str(tt)); }
+        }
         ChVal at = ch_expr(s, t);
         if (n.s != "=" && n.s != "") { v.bits = v.bits | at.bits; }
-        if (t.k == N_INDEX) { v.bits = v.bits | (ch_expr(s, t.kids[1]).bits & CH_IN); }
-        // Which object is written is part of what is written.
-        if (t.k == N_INDEX || t.k == N_GETF) { v.bits = v.bits | (ch_expr(s, t.kids[0]).bits & CH_IN); }
+        // Which object or element is written is part of what is written.
+        int which = 0;
+        if (t.k == N_INDEX) { which = ch_expr(s, t.kids[1]).bits & CH_IN; }
+        if (t.k == N_INDEX || t.k == N_GETF) { which = which | (ch_expr(s, t.kids[0]).bits & CH_IN); }
+        v.bits = v.bits | which;
         if ((v.bits & CH_IN) != 0) { v.same = false; }
         if (n.s != "=" && n.s != "") { v.same = false; }
         ch_store(s, t, n.kids[1], ty_of(t), "fixed text is joined into " + type_str(ty_of(t)));
-        if (at.ref == "" || !ch_collection(ty_of(t))) { ch_write(s, ch_slot(s, t), v, ty_of(t)); } else { ch_write(s, at.ref, v, ty_of(t)); }
+        // Choosing to add to a text what could be added anyway picks no text: x = x + escape_log(part).
+        bool pick = which != 0 || (ch_chosen(s) && !adds);
+        if (at.ref == "" || !ch_collection(tt)) { ch_write_as(s, ch_slot(s, t), v, tt, pick); } else { ch_write_as(s, at.ref, v, tt, pick); }
         if (t.k == N_VAR && t.binding_id > 0) { ch_late(s, ch_var(t)); }
         return;
     }
@@ -17499,7 +17633,8 @@ void ch_stmt(ChState s, Node n) {
             Type rt = ty_of(n.kids[0]);
             if (let f = s.c.fns.get(s.fname)) { if (let ft = f.ty) { rt = ft; } }
             if (ch_text(rt) && ch_chosen(s)) { ch_effect(s, n.kids[0], rt, "fixed text is returned as " + type_str(rt), 0); }
-            ch_write(s, "r:" + s.fname, ch_expr(s, n.kids[0]), rt);
+            string to = "r:" + s.fname;
+            ch_write_as(s, to, ch_into(s, n.kids[0], rt, to), rt, ch_chosen(s) && !ch_hands_on(s, n.kids[0], to));
         }
         return;
     }
@@ -17584,9 +17719,13 @@ void ch_branch(ChState s, int bits, List<Node> arms, bool falls) {
     for (int i = 0; i < arms.len(); i += 1) {
         bool last = !s.under.has(s.fname) && s.loops.len() > 0 && ch_final(s, arms[i]);
         bool rest = s.rest;
+        int over = s.over;
+        // What the loops counted is over too: how far they got, input decided.
+        if (last) { s.over = s.loops.len(); }
         if (last) { s.chosen = false; s.rest = false; } else if (chosen) { s.chosen = true; }
         ch_stmt(s, arms[i]);
         s.chosen = saved;
+        s.over = over;
         if (last) { s.rest = rest; }
     }
     if (skips) { s.rest = true; }
@@ -17680,8 +17819,8 @@ void check_choices(Checker c, List<Node> decls) {
     // The compiler's own whole pinned program is one audited decoder (decision 16).
     if (c.whole_pinned) { return; }
     ChState s = new ChState{c: c, bits: new Map<int>(), rep: new Map<string>(), late: new Map<Map<int>>(),
-        counted: new Map<int>(), sites: new Map<string>(), repeated: new Map<int>(), under: new Map<int>(), fixed: new Map<int>(), fname: "",
-        loops: new List<string>(), chosen: false, rest: false, changed: true, report: false};
+        counted: new Map<int>(), sites: new Map<string>(), repeated: new Map<int>(), under: new Map<int>(), fixed: new Map<int>(), constant: new Map<int>(), fname: "",
+        loops: new List<string>(), over: 0, chosen: false, rest: false, changed: true, report: false, told: new Map<int>()};
     ch_recursive(s, decls);
     int rounds = 0;
     while (s.changed && rounds < CH_MAX_ROUNDS) {

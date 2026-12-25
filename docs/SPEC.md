@@ -986,6 +986,11 @@ is not written, returned, stored or joined into a text type under a choice that 
 - A literal the encoder leaves alone is allowed (`"unknown command"` in `LogText`): it reads the same
   either way. So is any literal outside repetition, where input can choose only what the program's text
   spells out, once.
+- The rule follows the value as well as the place. Fixed text held in a variable, field or element that
+  input may have replaced in repeated code was picked by input, whichever literal it still holds, and is not joined or
+  written by `print()`, `println()` or `stdout_write()` in repeated code. Text that a recursive function
+  carries in a parameter and adds to under such a choice is refused as a loop's is. A separator chosen
+  once, before the loop, is accepted.
 - A plain `string` may be rebuilt this way. It gains nothing: no builtin that reaches outside takes a
   computed `string` as anything but data to encode.
 

@@ -417,6 +417,9 @@ flow graph and not on statements:
   from a `tainted` value, what an effect answers (but for output and `random_bytes`), or what is
   written where a marked value decides. What a loop changes is
   marked once the loop is over if a marked value decides how often the loop runs.
+- **Picked literals.** A register, field, element, global or result that is written where a marked value
+  decides may still hold an earlier literal. A literal read from it is *picked*, and in repeated code is
+  treated as one written under the choice.
 - **What a branch decides.** In repeated code (a loop, a function called from one, a recursive
   function, a function that two places call), a branch on a marked value decides the instructions between it and its immediate
   post-dominator, within one pass of the outermost loop, or within the whole function if that may run

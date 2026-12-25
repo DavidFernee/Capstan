@@ -371,3 +371,35 @@ test "v0.2-M choices: a loop entered at two places is judged whole" {
     finish(g);
     assert(refused(g, "label_choice", 0, 6));
 }
+
+// x starts each pass as `first`, which input may replace with `other`; then out = out + x, or x is printed.
+Prog replaced(string label, int first, int other, bool join) {
+    Prog g = blank(label);
+    emit(g, ccam_m_bytes_lit(U, 0));
+    emit(g, ccam_m_bytes_lit(OUT, EMPTY));
+    emit(g, ccam_m_const_i(I, 0));
+    emit(g, ccam_m_const_i(ONE, 1));
+    emit(g, ccam_m_op2("bytes_len", N, U));
+    emit(g, ccam_m_op3("lt_i", M, I, N));               // 5
+    emit(g, ccam_m_branch(M, 7, 17));
+    emit(g, ccam_m_bytes_lit(LIT, first));              // 7
+    emit(g, ccam_m_op3("bytes_at", C, U, I));
+    emit(g, ccam_m_const_i(K, 60));
+    emit(g, ccam_m_op3("eq_i", B, C, K));
+    emit(g, ccam_m_branch(B, 12, 14));
+    emit(g, ccam_m_bytes_lit(LIT, other));              // 12
+    emit(g, ccam_m_jump(14));
+    if (join) { emit(g, cat(OUT, OUT, LIT)); } else { emit(g, sink("print", LIT)); }    // 14
+    emit(g, ccam_m_op3("add_i", I, I, ONE));
+    emit(g, ccam_m_jump(5));
+    finish(g);
+    return g;
+}
+
+test "v0.2-M choices: a literal that input may replace is a literal input picked (R4)" {
+    assert(refused(replaced("log", NL, EMPTY, true), "label_choice", 0, 14));
+    assert(refused(replaced("log", NL, EMPTY, false), "label_choice", 0, 14));
+    assert(refused(replaced("csv", NL, EMPTY, true), "label_choice", 0, 14));
+    // Two texts the encoder leaves alone, and one text on every pass, are not.
+    assert(accepted(replaced("log", EMPTY, EMPTY, true)));
+}

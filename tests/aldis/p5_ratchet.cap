@@ -562,34 +562,45 @@ test "a replaced session is refused: its keys are gone, so no key is used twice"
     assert(aldis_session_stored(bob) == 0);
 }
 
+// Make secrets in s's Seachest session until it is refused one; why it was.
+string fill_session(AldisSession s) {
+    for (int made = 0; made <= SEACHEST_MAX_SESSION_SECRETS; made += 1) {
+        match (seachest_secret_import_for_test(s.secrets, SeachestUsage.Message, pat(48, 1))) {
+            case Ok(_s, _a) {}
+            case Error(why) { return why; }
+        }
+    }
+    return "";
+}
+
 test "a conversation that fills its allowance is refused by name, and no other is affected" {
     SeachestModule m = module();
     Pair full = pair(m);
     Pair other = pair(m);
-    // Fill the first conversation's allowance with secrets it might have kept.
-    string why_full = "";
-    int made = 0;
-    while (why_full == "" && made <= SEACHEST_MAX_SESSION_SECRETS) {
-        match (seachest_secret_import_for_test(full.alice.secrets, SeachestUsage.Message, pat(48, 1))) {
-            case Ok(_s, _a) { made += 1; }
-            case Error(why) { why_full = why; }
-        }
-    }
-    assert(why_full != "");
-    assert(seachest_session_live(full.alice.secrets) == SEACHEST_MAX_SESSION_SECRETS);
-    // It can derive nothing more, and is left as it was.
-    match (aldis_encrypt(m, full.alice, aldis_text("x"), T0)) {
+    // Fill the first conversation's allowance with secrets it might have kept: all but the room it has
+    // set aside for its next step, which therefore still works.
+    Sent start = send(m, full.alice, "start", T0);
+    string why_full = fill_session(start.session);
+    int live = seachest_session_live(start.session.secrets);
+    assert(why_full != "" && live < SEACHEST_MAX_SESSION_SECRETS);
+    Sent next = send(m, start.session, "next", T0);
+    AldisSession alice = next.session;
+    // With that room taken too, it can derive nothing more, and is left as it was.
+    assert(seachest_session_reserve(alice.secrets, 0));
+    assert(fill_session(alice) == why_full);
+    assert(seachest_session_live(alice.secrets) == SEACHEST_MAX_SESSION_SECRETS);
+    match (aldis_encrypt(m, alice, aldis_text("x"), T0)) {
         case Ok(_s, _msg) { assert(false); }
         case Error(why) { assert(why.len() > why_full.len() && why.slice(why.len() - why_full.len(), why.len()) == why_full); }
     }
-    assert(seachest_session_live(full.alice.secrets) == SEACHEST_MAX_SESSION_SECRETS);
+    assert(seachest_session_live(alice.secrets) == SEACHEST_MAX_SESSION_SECRETS);
     // The other conversation carries on.
     Sent a = send(m, other.alice, "still here", T0);
     AldisSession bob = recv(m, other.bob, a.message, "still here", T0, 0);
     assert(aldis_session_stored(bob) == 0);
     // Closing a conversation frees everything it held.
-    aldis_session_close(full.alice);
-    assert(seachest_session_live(full.alice.secrets) == 0);
+    aldis_session_close(alice);
+    assert(seachest_session_live(alice.secrets) == 0);
 }
 
 // Fill the module handle: other sessions hold everything that is not set aside.
@@ -609,7 +620,7 @@ bool fill_handle(SeachestModule m) {
                 }
                 full = seachest_session_live(s) < SEACHEST_MAX_SESSION_SECRETS;
             }
-            case Error(_why) { full = true; }
+            case Error(_why) { return false; }
         }
     }
     return full;
@@ -629,11 +640,31 @@ test "when other conversations use everything, one goes on, without its late mes
     AldisSession bob = recv(m, p.bob, sent[60], "late", T0, 0);
     assert(aldis_session_stored(bob) == 60);
     assert(fill_handle(m));
-    // In order, across a gap of 50, and in both directions. What Bob gives up is taken at once.
+    // The next message needs no more room than was set aside, so nothing is given up.
     bob = recv(m, bob, sent[61], "late", T0, 0);
-    assert(aldis_session_stored(bob) < 60 && fill_handle(m));
+    assert(aldis_session_stored(bob) == 60 && fill_handle(m));
+    // A message that overtakes 50 others, with its body changed on the way, changes nothing.
+    List<Tainted int> forged = new List<Tainted int>();
+    for (int i = 0; i < sent[112].len(); i += 1) { forged.push(sent[112][i]); }
+    forged[forged.len() - 1] = forged[forged.len() - 1] ^ 1;
+    int before = seachest_session_live(bob.secrets);
+    match (aldis_decrypt(m, bob, forged, T0, 0)) {
+        case Ok(_s, _pt) { assert(false); }
+        case Error(_why) {}
+    }
+    assert(aldis_session_stored(bob) == 60 && seachest_session_live(bob.secrets) == before && fill_handle(m));
+    bob = recv(m, bob, sent[0], "late", T0, 0);
+    assert(aldis_session_stored(bob) == 59 && fill_handle(m));
+    // The message itself: the newest of the messages it overtook can still be read, not all the oldest.
     bob = recv(m, bob, sent[112], "late", T0, 0);
-    assert(aldis_session_stored(bob) < 60 && fill_handle(m));
+    assert(aldis_session_stored(bob) >= 50 && aldis_session_stored(bob) < 109 && fill_handle(m));
+    bob = recv(m, bob, sent[111], "late", T0, 0);
+    match (aldis_decrypt(m, bob, sent[1], T0, 0)) {
+        case Ok(_s, _pt) { assert(false); }
+        case Error(why) { assert(why == "P5: the message does not authenticate in this session" || why == "P5: a message already received, or whose key has expired"); }
+    }
+    // In both directions.
+    assert(fill_handle(m));
     Sent back = send(m, bob, "reply", T0);
     assert(fill_handle(m));
     alice = recv(m, alice, back.message, "reply", T0, 0);
@@ -641,13 +672,14 @@ test "when other conversations use everything, one goes on, without its late mes
     Sent on = send(m, alice, "on", T0);
     assert(fill_handle(m));
     bob = recv(m, back.session, on.message, "on", T0, 0);
-    assert(aldis_session_stored(bob) < 60 && fill_handle(m));
-    // What it gave up is refused; the session is as it was.
-    match (aldis_decrypt(m, bob, sent[0], T0, 0)) {
-        case Ok(_s, _pt) { assert(false); }
-        case Error(why) { assert(why == "P5: the message does not authenticate in this session"); }
-    }
+    assert(fill_handle(m));
     Sent again = send(m, on.session, "again", T0);
     bob = recv(m, bob, again.message, "again", T0, 0);
-    assert(aldis_session_stored(bob) < 60);
+    assert(aldis_session_stored(bob) < 109 && fill_handle(m));
+    // A new conversation opens and works beside all of them.
+    Pair fresh = pair(m);
+    assert(fill_handle(m));
+    Sent hello = send(m, fresh.alice, "hello", T0);
+    AldisSession other = recv(m, fresh.bob, hello.message, "hello", T0, 0);
+    assert(aldis_session_stored(other) == 0);
 }

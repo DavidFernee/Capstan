@@ -220,7 +220,7 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 | Decapsulate | `seachest_kem_decapsulate` | KAS-ECC-SSC, ML-KEM, KDA one-step | private keys: E; Z, T: G, Z; derived key: G (output) |
 | Encapsulate to an AEAD key | `seachest_kem_encapsulate_aead` | KAS-ECC-SSC, ML-KEM, KDA one-step, CTR_DRBG | ephemeral key, Z, T: G, Z; AES key: G (stays in the module; seals) |
 | Decapsulate to an AEAD key | `seachest_kem_decapsulate_aead` | KAS-ECC-SSC, ML-KEM, KDA one-step | private keys: E; Z, T: G, Z; AES key: G (stays in the module; opens only) |
-| Open and close a session | `seachest_session_open`, `seachest_session_close`, `seachest_session_live` | none | close: the session's secrets: Z |
+| Open and close a session | `seachest_session_open`, `seachest_session_close`, `seachest_session_live`, `seachest_session_has_room`, `seachest_session_reserve` | none | close: the session's secrets: Z |
 | Encapsulate or decapsulate to a secret | `seachest_kem_encapsulate_secret`, `seachest_kem_decapsulate_secret` | as encapsulate and decapsulate | as they are; derived key: G (a secret, which stays in the module) |
 | Secrets from secrets | `seachest_hkdf_secrets`, `seachest_hmac_secret` | HKDF, HMAC | secrets: E, G (stay in the module) |
 | AEAD key from a secret | `seachest_aead_key_from_secret`, `seachest_aead_key_derive` | none; HKDF | secret: E; AES key: G or W (stays in the module) |
@@ -307,12 +307,11 @@ No claim is made. For information:
   identity) and is refused on any other handle. A secret is bound to its session in the same way,
   and so to the session's handle.
 - **Secrets are bounded, and every session has a share no other can take.** A session holds at most 8,192
-  live secrets and a handle at most 65,536 over all its sessions, of which every open session has 32
-  set aside. A service that would pass a limit returns `Error` before it computes anything, and
+  live secrets and a handle at most 65,536 over all its sessions, of which each of the 1,024 sessions it
+  can have open has 32 set aside. A service that would pass a limit returns `Error` before it computes anything, and
   leaves every session as it was: it does not enter the error state. Sessions that hold many secrets
-  can use up all that is not set aside; a session is then sure of its 32 and no more. A caller keeps
-  what it cannot do without within them, and limits how many sessions a stranger can open (at most
-  2,048 on a handle).
+  can use up all that is not set aside; a session, old or new, is then sure of its 32 and no more. A
+  caller keeps what it cannot do without within them, and limits how many sessions a stranger can open.
 
 ## 10. Self-tests
 
