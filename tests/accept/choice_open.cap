@@ -1,0 +1,152 @@
+// What input may choose, again and again, without choosing text (IMPLICIT-FLOW-V0.1 R4 and R5). The
+// refusals beside these are in tests/reject/choice_*.cap: each case here is the nearest one that is allowed.
+struct Line { LogText text; int n; }
+
+enum Mark { Text(LogText t), None }
+
+const string WORD = "yes_No 09";
+
+List<Tainted> input() {
+    List<Tainted> l = new List<Tainted>();
+    l.push(taint("a")); l.push(taint("b")); l.push(taint("c<\n"));
+    return l;
+}
+
+// Words, and letters beyond ASCII that escape_log() leaves alone.
+LogText words() {
+    LogText out = "";
+    List<Tainted> l = input();
+    for (int i = 0; i < l.len(); i += 1) {
+        if (l[i] == "a") { out = out + WORD; }
+        if (l[i] == "b") { out = out + " (é, ß, 世界, 한, 😀, नमस्ते, สวัสดี, مرحبا, “…” —, , Ā, ࠀ, ᐁ, ퟿)"; }
+        out = out + "\t" + escape_log(l[i]) + "\n";
+    }
+    return out;
+}
+
+// Input decides when the loop is over, and what is written then is written once.
+LogText last() {
+    LogText out = "";
+    List<Tainted> l = input();
+    for (int i = 0; i < l.len(); i += 1) {
+        out = out + "-\n";
+        if (l[i] == "b") { out = out + "end\n"; break; }
+    }
+    return out;
+}
+
+// The same, where each arm ends it.
+LogText each_arm() {
+    List<Tainted> l = input();
+    int i = 0;
+    while (true) {
+        i += 1;
+        if (l[i] == "b") { return "one\n"; } else { if (i == 1) { return "two\n"; } else { return "three\n"; } }
+    }
+}
+
+LogText by_match(Tainted t) {
+    Mark m = Mark.Text("plain");
+    if (t == "a") { m = Mark.None; }
+    while (true) {
+        match (m) {
+            case Text(x) { return x + "\n"; }
+            case None { return "none\n"; }
+        }
+    }
+}
+
+// Outside repetition input chooses once.
+LogText once(Tainted t) {
+    LogText out = "";
+    if (t == "a") { out = out + "a\n"; } else { out = out + "\\"; }
+    if (t == "a" && t.len() > 0) { out = out + "\t"; }
+    return out;
+}
+
+// A string that is computed is encoded where it is used, so what is in it does not matter.
+string mark(Tainted t) { if (t == "a") { return "<a>\n"; } return "\n"; }
+LogText computed() {
+    LogText out = "";
+    List<Tainted> l = input();
+    for (int i = 0; i < l.len(); i += 1) { out = out + escape_log(mark(l[i])); }
+    return out;
+}
+
+// A field, an element and a payload that input did not pick.
+LogText held() {
+    Line a = new Line{text: "\n", n: 1};
+    List<LogText> two = new List<LogText>();
+    two.push("<\n"); two.push("\t");
+    LogText out = "";
+    Tainted int seen = 0;
+    List<Tainted> l = input();
+    for (int i = 0; i < l.len(); i += 1) {
+        out = out + a.text + two[i % 2];
+        if (l[i] == "a") { seen = seen + 1; a.n = 2; }
+    }
+    if (seen == 1) { out = out + "seen\n"; }
+    return out;
+}
+
+// Spreadsheet text takes letters, digits, "_" and spaces as they stand.
+CsvText csv_words() {
+    CsvText out = "";
+    List<Tainted> l = input();
+    for (int i = 0; i < l.len(); i += 1) { if (l[i] == "b") { out = out + "09 AZ_az"; } }
+    return out;
+}
+
+// Each arm ends the loop, whichever way it goes.
+LogText both_ways(int n) {
+    List<Tainted> l = input();
+    int i = 0;
+    while (true) {
+        i += 1;
+        if (l[i] == "b") {
+            print("b\n");
+            if (n == 1) { return "b1\n"; } else { return "b2\n"; }
+        } else {
+            print("c\n");
+            if (n == 1) { return "c1\n"; } else { return "c2\n"; }
+        }
+    }
+}
+
+// A word that a function finds, or none.
+LogText? found(Tainted p) {
+    if (p == "a") { return "a: found, first"; }
+    return none;
+}
+
+// Counters choose what stands on the right of && and ||.
+bool ruled() { print("==\n"); return true; }
+int rows() {
+    int n = 0;
+    for (int i = 0; i < 4; i += 1) { if (i % 2 == 0 && ruled()) { n += 1; } }
+    return n;
+}
+
+// An exit ends every loop.
+void leave() {
+    List<Tainted> l = input();
+    for (int i = 0; i < l.len(); i += 1) { if (l[i] == "b") { print("bye\n"); exit(0); } }
+}
+
+int main() {
+    print(words());
+    print(last());
+    print(each_arm());
+    print(by_match(taint("b")));
+    print(once(taint("a")));
+    println(computed());
+    print(held());
+    flush();
+    if (let so = host_stdout()) { if (stdout_write(so, csv_words()) != 0) { return 1; } }
+    print(both_ways(1));
+    List<Tainted> l = input();
+    for (int i = 0; i < l.len(); i += 1) { if (let w = found(l[i])) { println(w); } }
+    if (rows() != 2) { return 1; }
+    leave();
+    return 0;
+}
