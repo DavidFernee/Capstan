@@ -206,3 +206,36 @@ test "v0.2-M heap: the machine's copy of the environment is zeroed when the run 
     // The caller's own input record is untouched.
     assert(input.env_values[0][0] == 'a');
 }
+
+bool exact_fast_parity(CCAMMProgram p, CCAMMConfig cfg) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (let valid = v.validated) {
+        CCAMMMachineResult a = ccam_m_machine(valid, cfg, ccam_m_input());
+        CCAMMMachineResult b = ccam_m_machine_fast(valid, cfg, ccam_m_input());
+        if (let x = a.machine) {
+            if (let y = b.machine) {
+                ccam_m_run(x); ccam_m_run(y);
+                List<CCAMMReclaim> xr = ccam_m_reclaimed(x);
+                List<CCAMMReclaim> yr = ccam_m_reclaimed(y);
+                if (xr.len() != yr.len()) { return false; }
+                for (int i = 0; i < xr.len(); i += 1) {
+                    if (xr[i].object != yr[i].object || xr[i].kind != yr[i].kind ||
+                        xr[i].label != yr[i].label || xr[i].length != yr[i].length ||
+                        xr[i].wiped != yr[i].wiped) { return false; }
+                }
+                return ccam_m_same_outcome(ccam_m_outcome(x), ccam_m_outcome(y)) &&
+                    ccam_m_same_trace(ccam_m_trace(x), ccam_m_trace(y)) &&
+                    ccam_m_steps(x) == ccam_m_steps(y) &&
+                    ccam_m_peak_reachable(x) == ccam_m_peak_reachable(y) &&
+                    !ccam_m_collector_defect(x) && !ccam_m_collector_defect(y);
+            }
+        }
+    }
+    return false;
+}
+test "heap fast admission retains exact peak and reclaim evidence" {
+    assert(exact_fast_parity(bytes_loop_program(100).p, collecting(1)));
+    assert(exact_fast_parity(loop_program(100, false).p, collecting(3)));
+    assert(exact_fast_parity(loop_program(100, true).p, ccam_m_config(1000000, 4, 240)));
+    assert(exact_fast_parity(array_program().p, cfg()));
+}

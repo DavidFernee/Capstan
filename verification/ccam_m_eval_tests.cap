@@ -526,3 +526,19 @@ test "v0.2-M eval: v0.1 function names carry over (M-SUB-01)" {
     deep[1].name = "f" + char_str(0xE2) + char_str(0x82) + char_str(0xAC);
     assert(same_as_v01(deep, 100000, 4));
 }
+
+test "scalar bridge validates recursive calls and rejects invalid entry" {
+    List<CCAMFunction> fs = v01_factorial(5);
+    assert(ccam_m_scalar_validate(fs, 0).ok);
+    assert(!ccam_m_scalar_validate(fs, -1).ok);
+    assert(!ccam_m_scalar_validate(fs, fs.len()).ok);
+    assert(same_as_v01(fs, 100000, 64));
+    assert(same_as_v01(fs, 100000, 2));
+    assert(same_as_v01(fs, 2, 64));
+}
+
+test "scalar bridge refuses output extension" {
+    List<CCAMFunction> fs = v01_factorial(3);
+    fs[0].instructions[0] = ccam_instruction(CCAM_OP_EMIT_BYTES);
+    assert(!ccam_m_scalar_validate(fs, 0).ok);
+}
