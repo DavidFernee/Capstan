@@ -39,6 +39,7 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 | `lib/solve` | The blows that hold them apart |
 | `lib/world` | Slopes, hills, pins, who is near whom, bounces, sleep, the step, energy and checksum |
 | `lib/spread`, `programs/spread_checks` | Sails and clothes kept clear of what they hang near |
+| `lib/propeller`, `lib/footfall`, `lib/room`, `lib/thunder` | Aircraft, boots and stones, echoes and thunder, worked out from what makes them ([SOUND.md](SOUND.md)) |
 | `lib/crew`, `programs/clear_checks` | A person of many pieces stopped as one; that nothing goes through anything |
 | `lib/folds`, `programs/fold_trials` | The accurate mode: a thin steel tube folding, worked out beforehand ([CRASH.md](CRASH.md)); `check_folds.sh` |
 | `lib/show` | Drawing. The engine does not use it |

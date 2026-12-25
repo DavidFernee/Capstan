@@ -10,12 +10,16 @@ make_ crash_trials $TESTS $CRASH "$N/programs/crash_trials.cap"
 make_ hewn_checks $TESTS $SHIP "$M/record.cap" "$M/origins.cap" "$M/stuffs.cap" "$M/timbers.cap" "$M/makings.cap" "$M/crosswise.cap" "$N/lib/hewn.cap" "$N/programs/hewn_checks.cap"
 make_ struck_checks $TESTS "$M/record.cap" "$M/origins.cap" "$M/stuffs.cap" "$M/timbers.cap" "$M/makings.cap" "$M/load.cap" "$M/crosswise.cap" "$N/lib/struck.cap" "$N/programs/struck_checks.cap"
 make_ trodden_checks $TESTS "$M/ground.cap" "$N/lib/trodden.cap" "$N/programs/trodden_checks.cap"
+make_ propeller_checks $TESTS "$N/lib/propeller.cap" "$N/programs/propeller_checks.cap"
+make_ sounds_checks $TESTS "$N/lib/footfall.cap" "$N/lib/room.cap" "$N/lib/thunder.cap" "$N/programs/sounds_checks.cap"
 make_ felt_checks $TESTS "$N/lib/felt.cap" "$N/programs/felt_checks.cap"
 bad=0
 "$N/build/crash_trials" || bad=1
 "$N/build/hewn_checks" || bad=1
 "$N/build/struck_checks" || bad=1
 "$N/build/trodden_checks" || bad=1
+"$N/build/propeller_checks" || bad=1
+"$N/build/sounds_checks" || bad=1
 "$N/build/felt_checks" || bad=1
 bytes() { CAPSTAN_GC_STATS=1 "$N/build/$1" "$2" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
 short=$(bytes crash_trials short); long=$(bytes crash_trials long)

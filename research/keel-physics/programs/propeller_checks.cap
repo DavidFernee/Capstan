@@ -1,0 +1,23 @@
+// Checks of propeller.cap: against Gutin's formula, worked out apart from it, and against a real propeller that NACA listened to.
+// J_n(x), by adding up its integral.
+int bessel(int n,int x){int s=0;for(int i=0;i<720;i+=1){int a=1686629713/1440*(2*i+1)/2;s+=q_cos(a*n-q_mul(x,q_sin(a)))/720;}return s;}
+// Watts sent out in the first four multiples of the beat, by going round a ball 35 ft across the middle to the edge, five degrees at a time.
+int watts(Screw s,int rpm,int pull,int power,bool all){int away=qn(10668,1000);int sum=0;for(int i=0;i<18;i+=1){int a=1686629713/2/36*(2*i+1);Beat b=s.beat(rpm,pull,power,0,q_mul(away,q_cos(a)),q_mul(away,q_sin(a)));int most=4;if(!all){most=1;}for(int k=1;k<=most;k+=1){int p=b.tone(k);sum+=q_mul(q_mul(p,p),q_sin(a));}}
+    return q_mul(q_mul(q_mul(sum/2/412,1686629713/36),1686629713),q_mul(away,away));}
+int main(){
+    Tester t=new Tester{passed:0,failed:0};
+    // Narrow blades far off and standing still: Gutin's formula at the same six places.
+    Screw thin=screw_of(2,qn(14478,10000),qn(1,1000));int away=q_int(200);int turning=q_div(q_mul(1686629713,q_int(1700)),q_int(60));int pull=q_int(2971);int power=q_int(60580);
+    int ca=q_cos(qn(1832596,1000000));int sa=q_sin(qn(1832596,1000000));Beat b=thin.beat(1700,pull,power,0,q_mul(away,ca),q_mul(away,sa));int worst=0;
+    for(int k=1;k<=4;k+=1){int n=2*k;int w=turning*n;int whole=0;int all=0;for(int j=0;j<6;j+=1){all+=pulls_there(j);}
+        for(int j=0;j<6;j+=1){int x=q_mul(far_out(j),thin.radius);int share=q_div(pulls_there(j),all);int m=q_div(q_mul(turning,x),q_int(343));int round_=q_div(q_div(q_mul(share,power),turning),x);int along=q_mul(q_mul(share,pull),-ca)+q_div(round_,m);whole+=q_mul(along,bessel(n,q_mul(q_mul(m,sa),q_int(n))));}
+        int gutin=q_abs(q_mul(whole,q_div(q_div(w,q_int(343)),q_mul(1686629713,away))));int got=b.tone(k);int off=q_to(q_div(q_abs(got-gutin),gutin),1000);worst=q_max(worst,off);println($"   beat {k}: {q_to(got,1000000)} millionths of a pascal at 200 m, Gutin {q_to(gutin,1000000)}");}
+    t.that(worst<=20,$"a thin-bladed propeller far off, standing still, is Gutin's to {worst} parts in a thousand (allowed 20)");
+    // Deming, NACA TN 747 (1940): two blades, 4.75 ft from the middle to the tip, 1,700 turns a minute, 668 lb of pull, 251 lb ft: 28.7 W heard in four multiples; his own sums gave 12.3 and 11.3 for the push alone.
+    int push_only=q_to(watts(thin,1700,pull,power,true),10);println($"   the push alone sends out {push_only} tenths of a watt; Deming worked out 123 and 113, and heard 287");
+    t.that(push_only>=90&&push_only<=154,"the push alone is within a quarter of Deming's own sums");
+    int whole_=q_to(watts(screw_of(2,qn(14478,10000),qn(20,100)),1700,pull,power,true),10);println($"   with thickness, blades SUPPOSED 20 cm wide: {whole_} tenths of a watt against 287 heard");
+    Screw s=screw_of(5,qn(1194,1000),qn(20,100));Beat up=s.beat(2000,q_int(9000),q_int(800000),q_int(60),q_int(-20),q_int(30));List<int> p=up.sounds(32000,32000,1,Q_ONE/20);int most=0;for(int i=0;i<p.len();i+=1){most=q_max(most,q_abs(p[i]));}
+    for(int k=1;k<=8;k+=1){println($"      beat {k}: {q_to(up.tone(k),1000)} thousandths of a pascal");}println($"      loudest {q_to(most,1000)}, hiss {q_to(up.hiss,1000)} at {q_to(up.hiss_hz,1)} a second");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}

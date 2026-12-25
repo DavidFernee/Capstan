@@ -57,10 +57,50 @@ It does not hold for ground whose waves are as quick as sound in air (343 m/s) o
 | Rolled gravel | 0.19 mm | 0.57 Pa | **supposed** |
 | Stony ground | 0.08 mm | 0.26 Pa | **supposed** |
 
-What matters most is how fast a shake goes through the ground, and it was found for firm loess only. The rest are round guesses and `supposed` says so in the code. Nine checks in `programs/trodden_checks.cap` compare the arithmetic with the formulas worked out apart from it. **No real footfall has been compared.**
+What matters most is how fast a shake goes through the ground, and it was found for firm loess only. The rest are round guesses and `supposed` says so in the code. Nine checks in `programs/trodden_checks.cap` compare the arithmetic with the formulas worked out apart from it. **No real footfall on soft ground has been compared.**
 
-Only the thud is here: no crunch of stones, hiss of sand, clink of a shoe or echo. A foot that digs in loses energy that this does not count, so the loud soft grounds are probably too loud.
+Only the thud is here: no crunch of stones, hiss of sand, clink of a shoe or echo (for stones and echoes see below). A foot that digs in loses energy that this does not count, so the loud soft grounds are probably too loud.
 
 # Forces at touches
 
 `lib/felt.cap` reads the newtons at every touch of a body after a step, for fingertips, feet and wheels. Eight checks in `programs/felt_checks.cap`: weight at rest, a stack, a slope, sliding, and 72 tonnes, each within 5 parts in a million of what it must be. A bounce is not counted; the engine settles it by itself.
+
+# Held against real recordings
+
+From 25 December 2026 the sounds below were measured beside real ones: how much of each lies in every octave, how sharply it rises and falls, how peaky it is. The recordings are CC0 and CC BY clips of [ESC-50](https://github.com/karolpiczak/ESC-50), whose `LICENSE` names the maker of each. **They were only measured. None is in this repository and none is part of any sound.** What follows are dB below the whole, by octave. The method was run once, by hand, and is not part of the checks.
+
+| Middle of the octave, Hz | 125 | 250 | 500 | 1,000 | 2,000 | 4,000 | 8,000 |
+|---|---|---|---|---|---|---|---|
+| Aircraft from the seat | -5 | -10 | -13 | -16 | -22 | -36 | -63 |
+| A real propeller aircraft (3-193767) | -5 | -5 | -11 | -20 | -25 | -37 | -67 |
+| Boots on concrete | -14 | -10 | -5 | -6 | -8 | -21 | -29 |
+| Real steps in a factory hall (1-155858-D) | -19 | -12 | -7 | -4 | -5 | -16 | -19 |
+| Boots on gravel | -14 | -11 | -5 | -7 | -8 | -12 | -16 |
+| Real steps on gravel (4-117627) | -10 | -12 | -11 | -7 | -7 | -9 | -15 |
+| Thunder, 1,300 m | -7 | -3 | -10 | -15 | -24 | -35 | -45 |
+| Real thunder (1-24524-B) | -7 | -3 | -9 | -15 | -22 | -31 | -38 |
+
+One real clip stands for each, and real ones differ among themselves by 5 to 10 dB, so this shows that ours are of the right kind and not that they are exact. Where each clip was recorded, and how far off, is not known.
+
+# Propellers
+
+`lib/propeller.cap`. Each blade pushes on the air and shoves it aside; both are added up by Ffowcs Williams and Hawkings's formula, near or far, standing or flying. `propeller_checks`:
+
+- Far off and standing still it is Gutin's formula of 1936, worked out apart, to a thousandth.
+- [NACA Technical Note 747](https://ntrs.nasa.gov/api/citations/19930081525/downloads/19930081525.pdf) (1940) listened to a real one: two blades 9.5 ft across, 1,700 turns a minute, 668 lb of pull. It heard 28.7 W in the first four beats, and its own sums for the push gave 12.3 and 11.3. Ours give 10.2 for the push and 18.4 with thickness, about 2 dB under what was heard. The width of its blades, 20 cm, is supposed.
+
+From the seat most of the beat is not that sound at all but the blades' wakes slapping the canopy (`washes`), with the air rubbing along it (`rushing`), both dulled by the weight of the canopy (`behind_a_wall`). Supposed: that a canopy feels 3 parts in 10 of a wake, how much wakes sway, and how unevenly a blade pulls in front of a wing. Left out: the engine, its exhaust and gears, and the cabin's own echo. From outside a real aircraft therefore has more hiss and roar than ours.
+
+# Footfalls on hard ground, and stones
+
+`lib/footfall.cap`. A sole slaps the floor, and the stiffness and thickness of its rubber decide the pitch: 602 a second for the heel and 1,602 for the ball. Stones knock together for as long as Hertz says. The boot, how many stones move and how fast are supposed. Left out: leather, squeaks and the floor's own shaking. The very top is still 10 dB short on concrete.
+
+# Rooms
+
+`lib/room.cap` gives a plain room's answer to one clap, by mirrors. Its first echo comes when it must, and it dies away within 3 parts in 10 of Sabine's rule.
+
+# Thunder
+
+`lib/thunder.cap`. A channel crooked at every size, with branches and three to five strokes. How crooked it is and how strong each stroke is are drawn by lot. No hills or buildings send it back.
+
+`programs/sounds_checks.cap` holds the last three against figures worked out by hand.

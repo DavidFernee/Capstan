@@ -1,0 +1,21 @@
+// Checks of footfall.cap, room.cap and thunder.cap against figures worked out apart from them. How each compares with real recordings is in SOUND.md.
+int loudest_in(List<int> s,int from_,int to){int m=0;for(int i=from_;i<to&&i<s.len();i+=1){m=q_max(m,q_abs(s[i]));}return m;}
+int energy_from(List<int> s,int from_){int e=0;for(int i=from_;i<s.len();i+=1){e+=q_mul(s[i],s[i]);}return e;}
+bool close_to(int got,int want,int parts){return q_abs(got-want)*parts<=want;}
+int main(){
+    Tester t=new Tester{passed:0,failed:0};int rate=32000;Sole b=boot_();
+    // By hand: heel 16.75 kg/m2 on 6 MPa / 25 mm is 3,785 radians a second; ball 7.4 kg/m2 on 6 MPa / 8 mm is 10,067.
+    int heel=q_to(b.turning(b.heel_high),1);int ball=q_to(b.turning(b.ball_high),1);t.that(close_to(heel,3785,500)&&close_to(ball,10067,500),$"the heel swings at {heel} and the ball at {ball} radians a second; by hand 3,785 and 10,067");
+    // By hand: stones 1 cm in radius, 11.1 g each, meeting at 0.2 m/s: 92.2 millionths of a second.
+    int touch=q_to(touching(qn(1,100),qn(2,10)),10000000);t.that(close_to(touch,922,100),$"two stones of 1 cm touch for {touch} ten-millionths of a second; by hand 922 (allowed 1 in 100)");
+    int near=loudest_in(b.steps(qn(7,10),rate,9600,q_int(1),3),0,9600);int far=loudest_in(b.steps(qn(7,10),rate,9600,q_int(2),3),0,9600);t.that(q_abs(near-2*far)<Q_ONE/10000,"a footfall twice as far off is half as loud");
+    t.that(loudest_in(b.steps(qn(7,10),rate,9600,q_int(1),3),0,rate/200-1)==0,"and makes no sound before it lands");
+    List<int> still=new List<int>(3200,Q_ONE);t.that(loudest_in(clatter(qn(1,100),100,qn(2,10),still,rate,3200,Q_ONE,1),0,3200)==0,"stones under a load that does not change do not knock");
+    // Room 5 x 7 x 2.7 m, 6 parts in 100 lost at a wall. Sabine: 0.161 x 94.5 / (0.06 x 134.8) = 1.88 s for 60 dB, so 10 dB in 0.313 s. The energy still to come, from 0.1 to 0.4 s.
+    int n=rate*9/10;List<int> r=answers(q_int(5),q_int(7),qn(27,10),qn(6,100),rate,n);int a=energy_from(r,rate/10);int c=energy_from(r,rate*4/10);int fell=q_to(q_mul(q_div(q_ln(q_div(a,q_max(c,1))),q_ln(q_int(10))),q_int(10)),10);
+    t.that(fell>=67&&fell<=125,$"the room's answer falls {fell} tenths of a dB from 0.1 to 0.4 s; Sabine's rule gives 96 (allowed 3 in 10)");
+    // From 0.1 m up at (1.55, 2.94) to 1.7 m up at (3.1, 3.99): the floor sends it back after 2.597 m, 242 samples.
+    int first=0;while(first<n&&r[first]<Q_ONE/1000){first+=1;}t.that(q_abs(first-242)<=2,$"the first answer comes after {first} samples; by hand 242");
+    List<int> clap=thunder(q_int(600),16000,64000,4);t.that(loudest_in(clap,0,64000)==Q_ONE,"thunder is set to its own loudest");t.that(loudest_in(clap,0,900)<Q_ONE/50,"and is quiet until the sound gets there");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}
