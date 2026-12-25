@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Plays a score (capstan/victory_score.cap) from the recordings in sound/. usage: mix.py score.txt out.wav
+"""Plays a score (capstan/victory_score.cap) from the recordings in sound/. usage: mix.py score.txt out.wav [wake.txt]
 Each sound is built from several recordings, cut at the moment they begin, slowed to the size of the thing, dulled by the air it has crossed, and
-answered by the sea and sky. Nothing here is a tone or a hiss made by rule, except the reverberation, which is noise dying away."""
+answered by the sea and sky. Nothing here is a tone or a hiss made by rule, but for
+the water that Victory breaks as she sails, which is worked out from the bubbles in it (capstan/victory_wake.cap) when that is given."""
 import subprocess, sys
 from pathlib import Path
 import numpy as np
@@ -87,7 +88,7 @@ def bed(name, n, seed, dull):
     r = np.random.default_rng(seed); x = clip(name); y = np.zeros(n + 6 * RATE); m = int(2.6 * RATE); w = np.sin(np.linspace(0, np.pi, m)) ** 2
     for at in range(0, n + 2 * RATE, m // 2): a = int(r.integers(0, len(x) - m)); y[at:at + m] += x[a:a + m] * w
     y = filt(filt(y[:n], "low", dull), "high", 45); return y / np.sqrt(np.mean(y * y))
-def mix(lines):
+def mix(lines, wake=None):
     total = max(int(l[1]) for l in lines if l[0] == "end"); out = np.zeros((total, 2)); wet = np.zeros((total, 2)); takes = [l for l in lines if l[0] == "take"]
     def put(y, at, g, pan, send=0.):
         p = (int(pan) / 1024 + 1) * np.pi / 4
@@ -95,7 +96,7 @@ def mix(lines):
             add(out[:, c], y, at, g * k * 1.41)
             if send: add(wet[:, c], y, at, g * k * send)
     for q, l in enumerate(takes):
-        a, water, n = int(l[1]), int(l[2]), int(l[4]); end = a + n; keep = out[end:].copy(), wet[end:].copy()
+        a, water, n = int(l[1]), int(l[2]), int(l[4]); mine = wake is not None and a + n <= len(wake); water *= .35 if mine else 1.; end = a + n; keep = out[end:].copy(), wet[end:].copy()
         here = [m for m in lines if m[0] not in ("take", "end") and a <= int(m[1]) < end]
         for m in here:
             at, g, pan = int(m[1]), int(m[2]) / 1024, int(m[3]); k = [int(v) for v in m[4:]]
@@ -110,6 +111,7 @@ def mix(lines):
         if water:
             swell = 1 + .35 * np.sin(2 * np.pi * np.arange(n) / RATE / 7.3 + q)
             for c in (0, 1): out[a:end, c] += (bed("5-208810-A", n, q * 2 + c, 5200) * .7 + bed("2-133863-A", n, q * 2 + c + 99, 2600) * .7) * swell * water / 100 * .012
+        if mine: out[a:end] += wake[a:end] * PASCAL
         for c in (0, 1): out[a:end, c] += fftconvolve(wet[a:end, c], ROOM[c])[:n] * .8
         e = np.ones(n); f = RATE // 40; e[:f] = np.linspace(0, 1, f); e[-f:] = np.linspace(1, 0, f); out[a:end] *= e[:, None]; out[end:], wet[end:] = keep    # a cut in the picture is a cut in the sound
     b = np.abs(out); return np.sign(out) * np.where(b > .6, .6 + .38 * np.tanh((b - .6) / .38), b)
@@ -142,7 +144,11 @@ def rush(far, seed):
     r = np.random.default_rng(seed + 1100); y = grain("4-182613-B", r.uniform(0, 3.9), 1.0, .62, False); add(y, filt(grain("5-156999-D", r.uniform(0, 3.4), .8, .5, False), "low", 220), 0, .6); return air(y * np.sin(np.linspace(0, np.pi, len(y))) ** 2, far)
 MORE = {"mast": lambda put, at, g, pan, k: put(mast(*k), at - RATE * .36, g * .68, pan, .22), "gush": lambda put, at, g, pan, k: put(gush(*k), at, g * .45, pan, .03), "blow": lambda put, at, g, pan, k: put(blow(*k), at, g * .45, pan, .04),
         "boil": lambda put, at, g, pan, k: put(boil(*k), at, g * .55, pan, .03), "groan": lambda put, at, g, pan, k: put(groan(*k), at, g * .42, pan, .10), "rush": lambda put, at, g, pan, k: put(rush(*k), at, g * .55, pan)}
+PASCAL = 3.4         # how loud a pascal is played: 57 dB, a wake close by, at -26 dB of full scale
+def worked(path):
+    """What capstan/victory_wake.cap worked out: the water she breaks, sample by sample, in pascals."""
+    y = np.loadtxt(path, comments="#") / 16e6; return np.stack([filt(y[:, c], "high", 40) for c in (0, 1)], 1)
 ROOM = [room(.26, .93), room(.33, .86)]
 if __name__ == "__main__":
-    y = mix([l.split() for l in open(sys.argv[1]) if l.strip()]); pcm = (y * 32767 + rng.uniform(-.5, .5, y.shape)).round().clip(-32767, 32767).astype("<i2").tobytes()
+    y = mix([l.split() for l in open(sys.argv[1]) if l.strip()], worked(sys.argv[3]) if len(sys.argv) > 3 else None); pcm = (y * 32767 + rng.uniform(-.5, .5, y.shape)).round().clip(-32767, 32767).astype("<i2").tobytes()
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "-", sys.argv[2]], input=pcm, check=True)

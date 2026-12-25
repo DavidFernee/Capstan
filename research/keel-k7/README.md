@@ -199,11 +199,22 @@ Sixty-six seconds, drawn at twenty-four frames to the second (`capstan/founderin
 - **The rest is made from other things.** Breaking oak is slammed windows and a creaking dock. A mast is all of those.
 - **It has been judged by its picture and its levels, and not by ear.** The first two versions were made without recordings, and were bad.
 
+### Her wake, worked out
+
+A ship's waves are far too slow to hear. What is heard of a wake is the air in it. `capstan/victory_wake.cap` takes her speed, the seas she meets and where the film is seen from, and prints the pressure at the ear, 48,000 times a second.
+
+- **Air** (`lib/physics/wash.cap`): the sea heaps up at her bow by her speed squared over 2g, falls over as a sheet, and takes air down. At 2.8 m/s that is 17 litres a second on each side. Below 1 m/s it takes none, and she is silent.
+- **Bubbles** (`lib/physics/bubbles.cap`): each rings at the note its radius gives (Minnaert) and dies as it loses heat and sound. How many there are of each size follows Deane and Stokes's measurements of breaking waves. There are about 490,000 a second at that speed on each side.
+- **Against real water:** in the takes where she has most way on, its share in each octave from 125 Hz to 15 kHz is within about 3 dB of a recorded beach (`4-182613-A`). Nothing was tuned to that. No recording of a ship's bow wave has been compared.
+- **Assumed:** how thick and how long the sheet is, how much air it takes, how far a new bubble is squeezed, the shares of her sides and stern, and the seas. They set how loud she is and how large her largest bubbles are.
+- **Left out:** clouds of bubbles ringing together, the slap of water on her side, spray, and her hull standing in the way of the sound. It is used only for her passage.
+
 ### Building it
 
 ```sh
 python3 research/keel-k7/build_packs.py                # add names to build only some
 python3 research/keel-k7/tests/test_victory.py         # her size, passage and broadside, in both back ends
+python3 research/keel-k7/tests/test_wake.py            # the note of a bubble, and how loud she is by her speed
 python3 research/keel-k7/tests/test_founder.py         # shot against oak, flooding, and the engagement, in both back ends
 python3 research/keel-k7/tests/test_shattered.py       # oars, splinters, planks and powder, in both back ends
 python3 research/keel-k7/tests/test_foundering.py      # decks, topmasts, sails and what floats off, in both back ends

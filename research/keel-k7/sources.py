@@ -16,6 +16,9 @@ VICTORY = GAME[:-1] + ["lib/ships/first_rate.cap", "lib/physics/oak.cap", "lib/p
 FOUNDER = VICTORY[:-3] + ["capstan/founder_trace.cap"]
 FOUNDERING = VICTORY[:-3] + ["capstan/foundering_trace.cap"]
 SHATTERED = VICTORY[:-3] + ["capstan/shattered_trace.cap"]
+# What her way through the water sounds like, bubble by bubble.
+VICTORY_WAKE = VICTORY + ["lib/physics/bubbles.cap", "lib/physics/wash.cap", "capstan/victory_wake.cap"]
+WAKE_TRACE = ["lib/materials/materials.cap", "lib/core/mesh.cap", "lib/core/noise.cap", "lib/physics/bubbles.cap", "lib/physics/wash.cap", "capstan/wake_trace.cap"]
 VICTORY_SCORE = VICTORY + ["capstan/victory_score.cap"]
 FILM = GAME[:-1] + ["capstan/film.cap"]
 # One frame of the voyage drawn from Capstan alone, through the graphics driver. A trial: see GPU-CAPABILITY.md.
@@ -24,4 +27,4 @@ GPU = [f for f in PACK if f not in ("capstan/pack.cap", "capstan/places.cap", "c
 GPU_TEST = GPU[:-1] + ["capstan/gpu_test.cap"]
 MATERIALS = ["lib/materials/materials.cap", "capstan/materials_out.cap"]
 SOUND = GAME[:-1] + ["lib/sound/synth.cap", "capstan/film.cap", "capstan/soundtrack.cap"]
-if __name__ == "__main__": print(" ".join("research/keel-k7/" + f for f in {"pack": PACK, "game": GAME, "film": FILM + ["capstan/trace.cap"], "sound": SOUND, "victory": VICTORY + ["capstan/victory_trace.cap"], "victory_score": VICTORY_SCORE, "founder": FOUNDER, "shattered": SHATTERED, "materials": MATERIALS, "stand": STAND, "party": PARTY, "anatomy": ANATOMY, "feeling": FEELING, "aloft": ALOFT}[sys.argv[1]]))
+if __name__ == "__main__": print(" ".join("research/keel-k7/" + f for f in {"pack": PACK, "game": GAME, "film": FILM + ["capstan/trace.cap"], "sound": SOUND, "victory": VICTORY + ["capstan/victory_trace.cap"], "victory_wake": VICTORY_WAKE, "wake_trace": WAKE_TRACE, "victory_score": VICTORY_SCORE, "founder": FOUNDER, "shattered": SHATTERED, "materials": MATERIALS, "stand": STAND, "party": PARTY, "anatomy": ANATOMY, "feeling": FEELING, "aloft": ALOFT}[sys.argv[1]]))
