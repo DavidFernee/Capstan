@@ -94,7 +94,25 @@ The models also found published figures that do not agree. Hobart's draught is p
 
 **Afterburner** (`render/flame`): checked by eye against US Air Force photographs of F-35As. By day the flame itself hardly shows: what one sees is patchy orange fire deep in a nearly black nozzle. At dusk it is a thin, threaded streak. It lights the tail and the pipe, the hot air behind bends the view a little, and the brightest parts spread as they do in a lens. Its colours, length and bead spacing are by eye; nothing about an engine is calculated. `Airframe.burners` says where an aircraft has one, so another type needs one line. `programs/burner_photo` takes stills; `programs/burner_film` lights it.
 
-**Markings** (`render/decals`): roundels, serial and stencils, in one quiet grey, reading the right way on both sides. The kangaroo is drawn freehand. A35-000 is a serial no real aircraft has. Sizes and places are by eye.
+**Markings** (`render/decals`): roundels, serial and stencils, in one pale grey, reading the right way on both sides. They are set out as on A35-003 in a US Air Force photograph (Luke, 6 August 2018, public domain): a small roundel on the cheek under two pale strips, RESCUE in an outlined arrow, seat triangles, the last three low on the nose, the last two at the head of the fin and the serial small below the tail. That photograph does not show the wings' upper or lower faces, so the roundels there are supposed. The squadron's badge on the real one's fin is left off (SCOPE.md). The kangaroo is drawn freehand. A35-000 is a serial no real aircraft has. Sizes and places are by eye.
+
+![Leaving Avalon, the You Yangs behind](images/lightning-avalon.jpg)
+
+**Leaving Avalon** (`programs/avalon_film`): a film in five shots, on runway 36 with the burner catching, off the ground, wheels coming up, over the field and away. `land/airfield` and `land/groundplan` are Avalon: runway size, lamps and concrete ends as Airservices gives them; Flinders Peak where and as high as it is; taxiways, aprons, terminal and hangar outlines, shelter belts, freeway, towns, ponds and Corio Bay read by eye off OpenStreetMap (© OpenStreetMap contributors, ODbL), good to about ten metres on the field and fifty or more beyond. Colours were judged against aerial photographs. The hills' shape, the farms' pattern and all wear are by eye. The runway and aprons have rubber, cracks run with bitumen, patches, oil, rain marks and chipped paint, and shine a little where wheels have polished them. `programs/avalon_photo` shows it with nobody flying. `air/takeoff` reckons the run from published weight (empty, full internal fuel and a supposed 110 kg for the pilot) and thrust, with textbook lift and drag and supposed constants: she flies after about 490 m and 10 s. That is a pace for a film, not performance data. The later two shots are flown by hand, not reckoned. Her undercarriage is by eye.
+
+![Breaking over the showground](images/lightning-airshow.jpg)
+
+![Avalon dressed for the show](images/avalon-airshow.jpg)
+
+![The You Yangs from the crowd](images/avalon-you-yangs.jpg)
+
+![The car park](images/avalon-car-park.jpg)
+
+![Portable toilets, doors open](images/portaloos.jpg)
+
+**Portable toilets** (`land/portaloo`): a part to reuse. `portaloo(colour)` gives a body with its fittings inside and a door on a hinge; `set_in` stands one anywhere, facing any way, its door as far open as wanted, or the door can be hung as a moving flap.
+
+**At the airshow** (`programs/airshow_film`): twelve shots: the car park filling, then a display. Take-off, quick climb, high-alpha half Cuban eight, high-speed pass, minimum-radius turn, slow pass, pedal turn, opposing rolls, tactical pitch and a rolling climb: names from the US Air Force F-35A demonstration team's published routine, how each is flown by eye. `air/pose` turns her about her own axes from a short script. Flaps and tailplanes move; vapour gathers over her wings, at their tips, and in a collar at high speed, all by eye. `land/showground` dresses the field: about 4,600 people at the fence and thousands more in the stands and among the aircraft, chalets, halls, a big wheel, cars, and nine parked aircraft from the RAAF fleet here. Behind it is the temporary car park, thousands of cars parked as people park, with marshals, bunting, portable lights and toilets, a few coming and going, and the queue out to Pousties Road, round by Avalon Road, and both ways on the Princes Freeway. It stands on and round the old aprons east of the taxiway; where things stand within it, and the tower, are supposed. `Heaven.keep()` remembers each patch of sky once worked out, which made films several times faster to draw.
 
 Outward shape and ordinary level flight only, from published figures; [SCOPE.md](SCOPE.md) says what is left out. The wing's chords are not guessed: given the published span and area and the two sweeps, only one answer fits. The skin that is drawn is the skin that is measured for drag.
 
@@ -238,7 +256,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Numbers, units, fleet, reports, trials (`programs/checks.cap`) | 43 pass |
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
-| Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 62 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
+| Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 83 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung (`programs/boarding_checks.cap`) | 294 pass |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 

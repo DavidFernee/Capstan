@@ -9,7 +9,7 @@ Real warships and military aircraft are the subject and the repository is public
 - where any naval ship is, was or will be, including from ship-tracking services;
 - weapons, sensors, signatures and countermeasures beyond their outward shape;
 - how a ship might be damaged, disabled, detected or defeated;
-- for combat aircraft and helicopters: weapons, weapon bays' contents, radar or heat signature, coatings, sensors, turning or fighting performance, and tactics. Level flight from published figures is as far as it goes. An afterburner's flame is drawn as people see it at an air show, by eye: no temperature, infrared, thrust or engine setting is worked out from it or for it;
+- for combat aircraft and helicopters: weapons, weapon bays' contents, radar or heat signature, coatings, sensors, turning or fighting performance, and tactics. Level flight from published figures, and an illustrative take-off run (published weight and thrust, supposed lift; at David's request, 25 December 2026), are as far as it goes. A display may be flown for a film (at David's request, 25 December 2026): only manoeuvres from routines published for airshows, choreographed by eye, with nothing worked out or claimed about turn rate, load, speed or energy, and no weapons, flares or opponent. An afterburner's flame is drawn as people see it at an air show, by eye: no temperature, infrared, thrust or engine setting is worked out from it or for it;
 - for army vehicles: armour and its weak places, weapons and ammunition beyond a plain outward shape, sensors, and performance in a fight;
 - hand-held weapons and ordnance. They are not modelled;
 - submarines' depth, noise, endurance or handling. Submarines are left out altogether for now;

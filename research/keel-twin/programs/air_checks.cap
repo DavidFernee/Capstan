@@ -15,7 +15,7 @@ int main(){
     egg.one(rounded(0,14000,w,w,minus,curve(none_),curve(two),curve(two),240,96),0);Measured e=measure(egg,140);t.near(e.wetted_cm2,697163,14000,"surface of a spheroid, cm2 (exactly 2 pi b2 (1 + a/(b e) arcsin e))");t.near(e.volume_l,29321,300,"  its volume, litres");t.near(e.widest_cm2,31416,320,"  its girth, cm2");
     // The F-35A as drawn against what is published.
     lightning_(t,lightning_ii());
-    fleet_(t);burner_(t);marks_(t);
+    fleet_(t);burner_(t);marks_(t);leaving_(t);displaying_(t);outside_(t);
     rotors_(t);army_(t);
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;
 }
@@ -65,4 +65,31 @@ void marks_(Judge t){
     Airframe a=built(0);List<int> k=a.skin.t;int top=0;int under=0;int wrong=0;for(int i=0;i<a.vanes.len();i+=1){Soup s=soup();a.vanes[i].lay(s,FAIR_TOP,0,a.d);P3 c=a.vanes[i].of(0,0);for(int q=0;q<s.t.len();q+=18){int mat=s.t[q+1];int y=(s.t[q+4]+s.t[q+9]+s.t[q+14])/3;if(mat==FAIR_TOP){top+=1;if(m_abs(c.z)<1500&&i<4&&y<c.y-20){wrong+=1;}}if(mat==FAIR_UNDER){under+=1;if(i<4&&y>c.y+20){wrong+=1;}}}}
     t.that(wrong==0&&top>500&&under>500&&k.len()>0,$"  wings: {top} pieces painted from above, {under} from below, {wrong} from the wrong side");
     int said=0;for(int i=0;i<a.coat.decals.len();i+=1){bool any=false;Decal x=a.coat.decals[i];for(int q=0;q<x.ink.len()&&!any;q+=1){any=x.ink[q]!=1000;}if(any){said+=1;}}t.that(said==a.coat.decals.len()&&said>=15,$"  {said} markings, none of them blank");
+}
+// Leaving Avalon: her wheels stand on the runway and go away, the run follows from the forces on her, and the field is the size it is published to be.
+void leaving_(Judge t){
+    Airframe a=built(0);int before=a.fine.t.len();int marks=a.coat.decals.len();undercarriage(a,0);t.that(a.fine.t.len()==before&&a.coat.decals.len()==marks,"wheels up, nothing of them is drawn");
+    undercarriage(a,1000);int low=0;int nose=0;int left=0;int right=0;for(int k=before;k<a.fine.t.len();k+=18){for(int c=0;c<3;c+=1){int o=k+3+c*5;int y=a.fine.t[o+1];int z=a.fine.t[o+2];low=m_min(low,y);if(y<GEAR+12){if(m_abs(z)<400){nose+=1;}else if(z>0){left+=1;}else{right+=1;}}}}
+    t.that(m_abs(low-GEAR)<=8&&nose>0&&left>0&&right>0,$"  wheels down, all three stand on the ground: lowest {low}, ground {GEAR} mm");
+    Departure d=departure(21678,191273,427000);d.until(1000);t.near(d.v,191273*1000/21678-9807*25/1000,120,"  let go, she gathers speed as thrust over weight, less the wheels' drag, mm/s after a second");
+    int lift=0;while(d.off_t==0&&d.t<60000){d.step();}t.that(d.h==0&&d.v>=ROTATE_AT&&d.off_x<RUNWAY/2,$"  she flies after {d.off_x/1000} m and {d.off_t/1000} s at {d.v/1000} m/s, nose raised first, on less than half the runway");lift=d.t;bool up=true;int was=0;while(d.t<lift+6000){d.step();if(d.h<was){up=false;}was=d.h;}t.that(up&&d.h>20000,$"  and does not sink back: {d.h/1000} m up six seconds later");
+    Departure e=departure(26000,191273,427000);while(e.off_t==0&&e.t<60000){e.step();}t.that(e.off_x>d.off_x,"  heavier, she needs longer");
+    Airfield f=avalon(sea(700,900));t.that(f.hills(0,0)==0&&f.hills(-3000000,0)==0,"Avalon: the plain is flat");int top=0;for(int x=-11000000;x<=-8000000;x+=50000){for(int z=3500000;z<=6500000;z+=50000){top=m_max(top,f.hills(x,z));}}t.near(top,PEAK,45000,"  the hills' top is near the height Flinders Peak is given, mm");
+    f.stand(0,2000,0);int m=f.meet(0,0,0,0,-EYE/2,0,1000000000,true);t.near(m,4000,2,"  a ray going down meets it where it should");f.soil(RUNWAY/2-135000,0,30,0);int pale=f.r;f.soil(RUNWAY/2-99000,0,30,0);t.that(f.r>pale*3/2,"  the centreline is painted, and between its dashes it is not");f.soil(7000000,2000000,30,0);t.that(f.wet,"  and south of it is the bay");
+    t.that(f.near.at(0,-190000)==CONCRETE&&f.near.at(0,-215000)!=CONCRETE&&f.near.at(-720000,-400000)==ASPHALT&&f.near.at(0,500000)!=CONCRETE&&f.far.at(7000000,2000000)==BAY&&f.far.at(-10000000,5000000)==FOREST,"  the plan has the taxiway, the old apron, the bay and the You Yangs' bush where the map has them");
+}
+// Turning about her own axes: a full turn of any kind comes back to where it began, right is right, and the script she flies is one that loops when it says so.
+void displaying_(Judge t){
+    int worst=0;for(int w=0;w<3;w+=1){Attitude p=upright();p.pull(20000);p.roll(35000);P3 b=p.back;P3 u=p.up;for(int i=0;i<360;i+=1){if(w==0){p.pull(1000);}if(w==1){p.roll(1000);}if(w==2){p.yaw(1000);}}worst=m_max(worst,m_max(m_len(p_sub(p.back,b)),m_len(p_sub(p.up,u))));}
+    t.that(worst<EYE/200,$"a whole loop, roll or flat turn brings her back to where she pointed, within {worst*1000/EYE} thousandths");
+    Attitude r=upright();r.roll(90000);P3 left=r.out_(p3(0,0,1000));Attitude n=upright();n.pull(90000);P3 nose=n.out_(p3(-1000,0,0));Attitude y=upright();y.yaw(90000);P3 off=y.out_(p3(-1000,0,0));t.that(left.y>990&&nose.y>990&&off.z< -990,"  rolled right her left wing is up, pulled up her nose is, and yawed right it points to starboard");
+    Display d=display("12000 30 0 0 0 100 1000",p3(0,0,0),0,0);d.until(6000);bool over=d.p.up.y< -EYE*9/10;int top=d.at_.y;d.until(12000);t.near(top,381972,8000,"  pulling 30 degrees a second at 100 m/s she flies a circle 382 m across, mm");t.that(over&&m_len(d.at_)<9000&&d.p.up.y>EYE*99/100,"  on her back at the top, and home at the bottom");
+    Airframe a=built(0);int before=a.skin.t.len();List<int> was=new List<int>();for(int i=0;i<before;i+=1){was.push(a.skin.t[i]);}moved(a,170,-200,120);int changed=0;int elsewhere=0;for(int i=0;i<before;i+=1){if(a.skin.t[i]!=was[i]){changed+=1;if(i<a.moves[0]||i>=a.moves[2]){elsewhere+=1;}}}t.that(changed>1000&&elsewhere==0,"  flaps and tailplanes move and nothing else does");
+    Showground g=showground(sea(700,900));bool clear=true;for(int i=1;i<g.all_.len();i+=1){if(g.places[i].z>FENCE&&g.places[i].z!=0){clear=false;}}t.that(g.lacking==0&&g.all_.len()==50&&g.coats.len()==50&&clear,"  the showground is whole: nine aircraft, the car park, and nothing on the runway side of the crowd");
+}
+// Those who come and go do move, and come round again; and a portable toilet's door swings out on its hinge and leaves the rest alone.
+void outside_(Judge t){
+    Showground g=showground(sea(700,900));Goer q=g.goers[0];g.at_time(0);P3 a=g.places[q.which];g.at_time(1000);P3 b=g.places[q.which];g.at_time(q.round_);P3 c=g.places[q.which];t.that(g.goers.len()==38&&m_len(p_sub(p_sub(b,a),q.way))<3&&m_len(p_sub(c,a))<3,"cars and people on the move go as far in a second as they should, and come round again");
+    Portaloo p=portaloo(0x2F6FA8);Soup shut=soup();p.set_in(shut,p3(0,0,0),0,0);Soup wide=soup();p.set_in(wide,p3(0,0,0),0,1000);int n=p.body.t.len();bool still=true;for(int i=0;i<n;i+=1){if(shut.t[i]!=wide.t[i]){still=false;}}int out_=0;for(int k=n;k<wide.t.len();k+=18){out_=m_max(out_,wide.t[k+5]);}int before=0;for(int k=n;k<shut.t.len();k+=18){before=m_max(before,shut.t[k+5]);}
+    t.that(still&&shut.t.len()==wide.t.len()&&before<LOO_DEEP+80&&out_>LOO_DEEP+800,$"  a portaloo's door swings {out_-before} mm out in front, and nothing else stirs");int low=0;int high=0;for(int k=0;k<n;k+=18){low=m_min(low,shut.t[k+4]);high=m_max(high,shut.t[k+4]);}t.that(low==0&&high>2200&&high<2450,"  it stands on the ground and is as tall as they are");
 }

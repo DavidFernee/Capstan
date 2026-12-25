@@ -36,7 +36,7 @@ export struct Flame { P3 at_;P3 ax;P3 ay;P3 az;int bore;int long_;int power;int 
     // Hot air bends what is seen through it. If the ray crosses the wake before it gets anywhere, begin again from where it enters, in x, y, z, along dx, dy, dz.
     bool bends(int ox,int oy,int oz,int dx,int dy,int dz,int far,Sea noise){if(!self.crosses(ox,oy,oz,dx,dy,dz,self.bore*17/10,0,self.long_*2,far)){return false;}int t=(self.from_+self.until_)/2;int s=self.x+((self.dx*t)>>20);int v=self.y+((self.dy*t)>>20);int w=self.z+((self.dz*t)>>20);
         int part=m_min((self.until_-self.from_)*1000/(self.bore*2),1000)*m_min(s*2,1000)/1000*(1000-ramp_(self.long_*11/10,self.long_*2,s))/1000*self.power/1000;int a=noise.lumps(s-self.now*23+w,v*2+w+500,170)-490;int b=noise.lumps(s-self.now*23+v+7000,w*2+v+4000,170)-490;t=self.until_;
-        self.x=ox+((dx*t)>>20);self.y=oy+((dy*t)>>20);self.z=oz+((dz*t)>>20);self.dx=dx+a*part/300;self.dy=dy+b*part/300;self.dz=dz+(a-b)*part/420;return true;}
+        self.x=ox+((dx*t)>>20);self.y=oy+((dy*t)>>20);self.z=oz+((dz*t)>>20);self.dx=dx+a*part/520;self.dy=dy+b*part/520;self.dz=dz+(a-b)*part/730;return true;}
     // One place in it, chosen by how bright it is there: x, y, z in the world, and r, g, b: how much light it stands for, times square millimetres.
     void lamp(int chance,int c2){int k=self.odds.len();int a=0;int z=k-1;while(a<z){int m=(a+z)/2;if(self.odds[m]<=chance){a=m+1;}else{z=m;}}int s=(a*8+4)*DS-WITHIN+(c2-32768)*DS*4/32768;P3 q=self.ax;self.x=self.at_.x+((q.x*s)>>20);self.y=self.at_.y+((q.y*s)>>20);self.z=self.at_.z+((q.z*s)>>20);self.r=self.lr[a];self.g=self.lg[a];self.b=self.lb[a];}
 }
@@ -49,12 +49,12 @@ export Flame flame(P3 at_,P3 axis,int bore,int long_,int power,int now,Sea w){
     List<int> bead=new List<int>();int at=bore*135/100;int step=bore*230/100;while(at<most*62/100){bead.push(at);at+=step*(930+dice(bead.len(),23)*140/1023)/1000;step=step*93/100;}
     for(int i=0;i<rows;i+=1){int s=i*DS-WITHIN;int go=m_clamp(m_max(s,0)*1000/most,0,1000);int fade=(1000-go)*(1000-go)/1000*(500+go/2)*2/1000;
         for(int j=0;j<cols;j+=1){int q=j*DR;int r=0;int g=0;int b=0;
-            if(s<0){int e=q*1000/bore;int in_=1000-ramp_(780,1000,e);r=420*in_/1000;g=190*in_/1000;b=110*in_/1000;}
+            if(s<0){int e=q*1000/bore;int in_=1000-ramp_(780,1000,e);r=460*in_/1000;g=215*in_/1000;b=45*in_/1000;}
             else{
                 // No edge to it anywhere: brightest in the middle, thinning outwards, and drawn in to a tail.
                 int wide=bore*(840-go*300/1000)/1000;int soft_=w.e_(q*q*1000/(wide*wide));int body=soft_*fade/1000;int hue=ramp_(0,420,go);
-                r+=(260+(620-260)*hue/1000)*body/1000;g+=(150+(265-150)*hue/1000)*body/1000;b+=(320+(180-320)*hue/1000)*body/1000;
-                int dim=1000;for(int k=0;k<bead.len();k+=1){int d=s-bead[k];int long2=bore*(95+k*22)/100;if(d>0){long2=bore*(150+k*40)/100;}int a=m_abs(d)*1000/long2;if(a<2600){int c=q*1000/(bore*(46+k*7)/100);int n=a+c;int hot=w.e_(n*n/420)*dim/1000*fade/1000;r+=1900*hot/1000;g+=(1010-k*40)*hot/1000;b+=(880-k*110)*hot/1000;}dim=dim*66/100;}}
+                r+=(260+(620-260)*hue/1000)*body/1000;g+=(150+(265-150)*hue/1000)*body/1000;b+=(235+(150-235)*hue/1000)*body/1000;
+                int dim=1000;for(int k=0;k<bead.len();k+=1){int d=s-bead[k];int long2=bore*(95+k*22)/100;if(d>0){long2=bore*(150+k*40)/100;}int a=m_abs(d)*1000/long2;if(a<2600){int c=q*1000/(bore*(46+k*7)/100);int n=a+c;int hot=w.e_(n*n/420)*dim/1000*fade/1000;r+=1900*hot/1000;g+=(1010-k*40)*hot/1000;b+=(560-k*60)*hot/1000;}dim=dim*66/100;}}
             r=r*power/1000;g=g*power/1000;b=b*power/1000;f.tr.push(r);f.tg.push(g);f.tb.push(b);}}
     // What it lights: every eight rows are one lamp.
     int all_=0;List<int> weight=new List<int>();for(int i=0;i<rows;i+=8){int r=0;int g=0;int b=0;for(int k=i;k<m_min(i+8,rows);k+=1){for(int j=0;j<cols;j+=1){int o=k*cols+j;int a=(j*DR+DR/2)*DR*DS*6283/1000000;r+=f.tr[o]*a;g+=f.tg[o]*a;b+=f.tb[o]*a;}}f.lr.push(r);f.lg.push(g);f.lb.push(b);int l=m_max((r+g*2+b)/4096,1);if(i*DS<WITHIN){l=l/4+1;}weight.push(l);all_+=l;}
