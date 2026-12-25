@@ -82,8 +82,11 @@ __attribute__((noreturn, cold, noinline)) static void cap_panic(const char *what
     fprintf(stderr, "%s:%lld: runtime check failed: %s [%s prevented]\n",
             file, CAP_LOC_LINE(loc), what, cwe);
     /* A failed check inside an allocation leaves the allocator by longjmp: its entry frame is
-       gone, so no later collection may scan from it (cap_worker.entry_low). */
+       gone, so no later collection may scan from it (cap_worker.entry_low). One inside an actor's
+       handler leaves the handler too. */
     cap_worker.entry_low = NULL;
+    cap_worker.handler_top = NULL;
+    cap_heap = &cap_gc;
     if (cap_worker.test_mode) longjmp(cap_worker.test_jmp, 1);
     exit(101);
 }

@@ -20,3 +20,7 @@
 - Concurrency P1: the C runtime keeps what belongs to one thread (stack bounds, signal stack, test return
   point, collector entry) in a record of that thread, and one thread at a time holds the output buffer.
   A stack overflow on any thread is reported as one. Programs still run on one thread.
+- Concurrency P2: the C runtime can hold several heaps, one for each actor to come, each with a quota
+  taken out of `CAPSTAN_MAX_HEAP` and each collected by itself. Closing one clears it, wipes its secrets
+  and gives its pages back. The collector's debug modes stop a program in which one heap refers into
+  another. Programs still have one heap and run as before.

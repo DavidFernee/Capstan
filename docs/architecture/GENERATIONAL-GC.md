@@ -349,8 +349,8 @@ minor/full policy and the verification switch) belongs to the heap record, not t
 globals, so that per-actor heaps (CONCURRENCY-IMPLEMENTATION-PLAN D2/D10/D15/D29) reuse it
 unchanged: an actor's heap is a separate record with its own cards and log, and a barrier
 records into the heap of the running actor. In the C runtime the record is `CapHeap`; the
-existing single instance is `cap_gc`, and the generational functions take the heap as a
-parameter. In the native runtime the heap record is the collector's fixed data words, which
+program's own is `cap_gc`, an actor's comes from `cap_heap_open`, the collector's functions take
+the heap as a parameter, and the barrier uses the current one, `cap_heap` (one per thread). In the native runtime the heap record is the collector's fixed data words, which
 already hold all of its state.
 
 For v0.7 (note only, rv24 L4): with several heaps a barrier must record into the heap that

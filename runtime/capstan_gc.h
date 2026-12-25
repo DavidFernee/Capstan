@@ -172,8 +172,11 @@ static uint32_t cap_gc_inverse(uint32_t d) {
     return (uint32_t)((((uint64_t)1 << 32) + d - 1) / d);
 }
 
+struct CapHeap;
+
 typedef struct CapPage {
     char *base;
+    struct CapHeap *owner;   /* the heap the page belongs to; NULL in the pool of pages no heap has */
     uint32_t objsize, nobj;
     uint32_t inverse;        /* (offset * inverse) >> 32 == offset / objsize for every offset in the page */
     int atomic;
@@ -190,8 +193,10 @@ typedef struct CapPage {
 
 typedef struct { char *base; size_t size, alloc_size; int atomic, mark, dirty; } CapLarge;
 
-/* A heap: everything the collector keeps, generational state included, so that a second
-   heap (one per actor) is a second record. The runtime has one, cap_gc. */
+/* A heap: everything the collector keeps, generational state included. The program's own is
+   cap_gc; each actor has one more (cap_heap_open). A heap is collected by itself: its pages, its
+   roots, its marks. That is sound because no object of one heap refers to an object of another
+   (concurrency plan, D2 and G1), which CAPSTAN_GC_GEN_VERIFY and CAPSTAN_GC_VERIFY check. */
 typedef struct CapHeap {
     int inited, stats;
     long stress, stress_count;
@@ -203,6 +208,7 @@ typedef struct CapHeap {
     CapLarge *large; size_t nlarge, caplarge;
     void ***roots; size_t nroots, caproots;
     uintptr_t lo, hi;
+    size_t min_threshold;                     /* the least the program allocates between collections */
     size_t since, threshold, live, heap, peak_heap, total, collections;
     void **mstack; size_t msp, mcap;
     CapPage **spare; size_t nspare, capspare;  /* empty pages, reused before new ones */
@@ -216,14 +222,19 @@ typedef struct CapHeap {
     size_t qbytes;                 /* CAPSTAN_GC_VERIFY: bytes quarantined so far (they only grow) */
     size_t qchecked;               /* qbytes when the quarantine was last checked in full */
     int stress_forced;             /* the collection running was forced by CAPSTAN_GC_STRESS */
+    int at_rest;                   /* the collection running has no handler's stack to scan (cap_heap_collect_at_rest) */
     size_t minors_since_full, minor_total, full_total, live_at_full;
-    size_t heap_at_full;           /* cap_gc.heap (pages and large objects) after the last full collection */
+    size_t heap_at_full;           /* heap (pages and large objects) after the last full collection */
     const void *wb_last;           /* the address logged last; cleared whenever the log is emptied */
     size_t wb_n;                   /* entries in wb_log */
     uintptr_t wb_log[CAP_WB_LOG];
+    struct CapHeap *next;          /* the next heap of the list that starts at cap_gc */
+    int closed;                    /* CAPSTAN_GC_VERIFY: the actor is gone, its quarantine is still checked */
 } CapHeap;
 
 static CapHeap cap_gc;
+/* The heap this worker allocates from: the program's, or that of the actor whose handler runs. */
+static _Thread_local CapHeap *cap_heap = &cap_gc;
 #define CAP_GC_UNLIKELY(x) __builtin_expect(!!(x), 0)
 
 /* What belongs to one thread that runs Capstan code (a worker), and to no other: where its stack
@@ -247,6 +258,10 @@ typedef struct {
        otherwise; a collection started then (a direct cap_gc_collect, or one in an allocation that
        was not predicted to collect) scans from its own frame, as before, which is conservative. */
     char *entry_low;
+    /* While an actor's handler runs: where the worker's stack stood when it started. The handler's
+       frames lie below; those above belong to the scheduler and hold no reference into the actor's
+       heap, so a scan stops here. NULL otherwise. */
+    char *handler_top;
     size_t guard_below;            /* a fault this far below stack_low, or less, is a stack overflow; 0: no guard */
     void *altstack;                /* the signal stack of a worker other than the main thread */
     int test_mode;                 /* a failed check returns to test_jmp (cap_run_test) */
@@ -255,13 +270,13 @@ typedef struct {
 
 static _Thread_local CapWorker cap_worker;
 
-static int cap_gc_heap_would_exceed(size_t amount) {
+static int cap_gc_heap_would_exceed(CapHeap *h, size_t amount) {
     /* Zero is an uncapped sentinel for direct helper use. Initialization
        normalizes an explicit CAPSTAN_MAX_HEAP=0 to the hard CAP_MAX_LEN ceiling. */
-    if (cap_gc.max_heap == 0) return 0;
-    if (cap_gc.heap > cap_gc.max_heap)
+    if (h->max_heap == 0) return 0;
+    if (h->heap > h->max_heap)
         cap_panic("garbage collector heap accounting invariant violated", "CWE-682", 0);
-    return amount > cap_gc.max_heap - cap_gc.heap;
+    return amount > h->max_heap - h->heap;
 }
 
 static void cap_gc_oom(void) {
@@ -524,21 +539,23 @@ static int cap_gc_poisoned(const unsigned char *p, size_t n, unsigned char want)
 
 /* Every quarantined block still holds what it was left with, or stop: a block was written
    after it was freed. */
-static void cap_gc_quarantine_check(void) {
-    for (size_t i = 0; i < cap_gc.npages; i++) {
-        CapPage *pg = cap_gc.pages[i];
+static void cap_gc_quarantine_check(CapHeap *h) {
+    for (size_t i = 0; i < h->npages; i++) {
+        CapPage *pg = h->pages[i];
         if (!pg->quar) continue;
         unsigned char want = pg->atomic == 2 ? 0 : CAP_GC_POISON;
         for (uint32_t j = 0; j < pg->nobj; j++)
             if (pg->quar[j] && !cap_gc_poisoned((unsigned char *)pg->base + (size_t)j * pg->objsize, pg->objsize, want))
                 cap_panic("a freed block was written after it was freed (CAPSTAN_GC_VERIFY)", "CWE-416", 0);
     }
-    for (size_t i = 0; i < cap_gc.nqlarge; i++)
-        if (!cap_gc_poisoned((unsigned char *)cap_gc.qlarge[i].base, cap_gc.qlarge[i].alloc_size, CAP_GC_POISON))
+    for (size_t i = 0; i < h->nqlarge; i++)
+        if (!cap_gc_poisoned((unsigned char *)h->qlarge[i].base, h->qlarge[i].alloc_size, CAP_GC_POISON))
             cap_panic("a freed block was written after it was freed (CAPSTAN_GC_VERIFY)", "CWE-416", 0);
 }
 
-static void cap_gc_quarantine_exit(void) { cap_gc_quarantine_check(); }
+static void cap_gc_quarantine_exit(void) {
+    for (CapHeap *h = &cap_gc; h; h = h->next) cap_gc_quarantine_check(h);
+}
 
 /* Whether this collection checks the quarantine in full (cap_gc_quarantine_check, which reads
    every byte of every quarantined block). Every collection does, except those CAPSTAN_GC_STRESS
@@ -616,8 +633,10 @@ __attribute__((noinline)) static uintptr_t cap_gc_main_frame_top(uintptr_t low, 
 #endif
 
 /* The top of the stack scan that starts at `from`: main's frame on macOS when `from` is below it,
-   else the thread's stack top (after main has returned, atexit handlers run above main's frame). */
+   else the thread's stack top (after main has returned, atexit handlers run above main's frame).
+   In an actor's handler it is where the handler started. */
 static char *cap_gc_scan_top(const char *from) {
+    if (cap_worker.handler_top) return cap_worker.handler_top;
     if (cap_worker.main_top && (uintptr_t)from < (uintptr_t)cap_worker.main_top) return cap_worker.main_top;
     return cap_worker.stack_top;
 }
@@ -679,7 +698,7 @@ static void cap_worker_bounds(void) {
 static void cap_gc_init(void) {
     if (cap_gc.inited) return;
     cap_gc.inited = 1;
-    cap_gc.threshold = CAP_MIN_THRESHOLD;
+    cap_gc.min_threshold = cap_gc.threshold = CAP_MIN_THRESHOLD;
     cap_gc.lo = UINTPTR_MAX;
     const char *s = getenv("CAPSTAN_GC_STRESS");
     if (s) {
@@ -785,27 +804,27 @@ static size_t cap_gc_slot(uintptr_t pageno, size_t cap) {
     return (size_t)((pageno * 11400714819323198485ULL) >> 7) & (cap - 1);
 }
 
-static void cap_gc_ptab_insert(CapPage *pg) {
+static void cap_gc_ptab_insert(CapHeap *h, CapPage *pg) {
     if (!pg || !pg->base)
         cap_panic("invalid page-table insertion record", "CWE-476", 0);
-    if (cap_gc.ptab_cap && !cap_gc.ptab)
+    if (h->ptab_cap && !h->ptab)
         cap_panic("page-table storage is missing", "CWE-476", 0);
-    if ((!cap_gc.ptab_cap && cap_gc.npages) ||
-        (cap_gc.ptab_cap && cap_gc.npages > cap_gc.ptab_cap / 2))
+    if ((!h->ptab_cap && h->npages) ||
+        (h->ptab_cap && h->npages > h->ptab_cap / 2))
         cap_panic("page-table page-count invariant violated", "CWE-682", 0);
-    if (cap_gc.ptab_cap &&
-        (cap_gc.ptab_cap & (cap_gc.ptab_cap - 1)) != 0)
+    if (h->ptab_cap &&
+        (h->ptab_cap & (h->ptab_cap - 1)) != 0)
         cap_panic("page-table capacity is not a power of two", "CWE-682", 0);
-    if (!cap_gc.ptab_cap || cap_gc.npages >= cap_gc.ptab_cap / 2) {
-        size_t required = cap_gc.ptab_cap
-                        ? cap_gc_checked_mul(cap_gc.ptab_cap, 2) : 64;
-        size_t minimum = cap_gc_checked_add(cap_gc.npages, 1);
+    if (!h->ptab_cap || h->npages >= h->ptab_cap / 2) {
+        size_t required = h->ptab_cap
+                        ? cap_gc_checked_mul(h->ptab_cap, 2) : 64;
+        size_t minimum = cap_gc_checked_add(h->npages, 1);
         if (required < minimum) required = minimum;
-        size_t nc = cap_gc_next_capacity(cap_gc.ptab_cap, required,
+        size_t nc = cap_gc_next_capacity(h->ptab_cap, required,
                                          64, sizeof(CapPage *));
         CapPage **nt = (CapPage **)cap_gc_meta_array(nc, sizeof(CapPage *));
-        for (size_t i = 0; i < cap_gc.ptab_cap; i++) {
-            CapPage *p = cap_gc.ptab[i];
+        for (size_t i = 0; i < h->ptab_cap; i++) {
+            CapPage *p = h->ptab[i];
             if (!p) continue;
             if (!p->base)
                 cap_panic("page-table contains a page without a base", "CWE-682", 0);
@@ -823,48 +842,48 @@ static void cap_gc_ptab_insert(CapPage *pg) {
                 cap_panic("page-table rehash found no empty slot", "CWE-400", 0);
             nt[s] = p;
         }
-        free(cap_gc.ptab);
-        cap_gc.ptab = nt;
-        cap_gc.ptab_cap = nc;
+        free(h->ptab);
+        h->ptab = nt;
+        h->ptab_cap = nc;
     }
     uintptr_t page_no = (uintptr_t)pg->base >> CAP_PAGE_SHIFT;
-    size_t s = cap_gc_slot(page_no, cap_gc.ptab_cap);
-    for (size_t probes = 0; probes < cap_gc.ptab_cap; probes++) {
-        CapPage *existing = cap_gc.ptab[s];
+    size_t s = cap_gc_slot(page_no, h->ptab_cap);
+    for (size_t probes = 0; probes < h->ptab_cap; probes++) {
+        CapPage *existing = h->ptab[s];
         if (!existing) {
-            cap_gc.ptab[s] = pg;
+            h->ptab[s] = pg;
             return;
         }
         if (!existing->base ||
             ((uintptr_t)existing->base >> CAP_PAGE_SHIFT) == page_no)
             cap_panic("duplicate or invalid page-table entry", "CWE-682", 0);
-        s = (s + 1) & (cap_gc.ptab_cap - 1);
+        s = (s + 1) & (h->ptab_cap - 1);
     }
     cap_panic("page table has no insertion slot", "CWE-400", 0);
 }
 
-static CapPage *cap_gc_page_of(uintptr_t addr) {
-    if (!cap_gc.ptab_cap) return NULL;
-    if (!cap_gc.ptab)
+static CapPage *cap_gc_page_of(CapHeap *h, uintptr_t addr) {
+    if (!h->ptab_cap) return NULL;
+    if (!h->ptab)
         cap_panic("page-table storage is missing", "CWE-476", 0);
     uintptr_t pageno = addr >> CAP_PAGE_SHIFT;
-    if ((cap_gc.ptab_cap & (cap_gc.ptab_cap - 1)) != 0)
+    if ((h->ptab_cap & (h->ptab_cap - 1)) != 0)
         cap_panic("page-table capacity is not a power of two", "CWE-682", 0);
-    size_t s = cap_gc_slot(pageno, cap_gc.ptab_cap);
-    for (size_t probes = 0; probes < cap_gc.ptab_cap; probes++) {
-        CapPage *pg = cap_gc.ptab[s];
+    size_t s = cap_gc_slot(pageno, h->ptab_cap);
+    for (size_t probes = 0; probes < h->ptab_cap; probes++) {
+        CapPage *pg = h->ptab[s];
         if (!pg) return NULL;
         if (!pg->base)
             cap_panic("page-table entry has no base", "CWE-682", 0);
         if (((uintptr_t)pg->base >> CAP_PAGE_SHIFT) == pageno) return pg;
-        s = (s + 1) & (cap_gc.ptab_cap - 1);
+        s = (s + 1) & (h->ptab_cap - 1);
     }
     cap_panic("page table has no empty slot", "CWE-400", 0);
 }
 
-static void cap_gc_range(uintptr_t a, uintptr_t b) {
-    if (a < cap_gc.lo) cap_gc.lo = a;
-    if (b > cap_gc.hi) cap_gc.hi = b;
+static void cap_gc_range(CapHeap *h, uintptr_t a, uintptr_t b) {
+    if (a < h->lo) h->lo = a;
+    if (b > h->hi) h->hi = b;
 }
 
 /* Move an empty page to the spare list, from which any size class can take it.
@@ -874,16 +893,16 @@ static void cap_gc_range(uintptr_t a, uintptr_t b) {
    with nothing allocated, so a stale pointer into it still maps to nothing. */
 /* Update accounting only after the OS confirms the page-release advice.
    Keeping this separate makes failed advice and repeated release deterministic to test. */
-static void cap_gc_account_release(CapPage *pg, int advice_succeeded) {
+static void cap_gc_account_release(CapHeap *h, CapPage *pg, int advice_succeeded) {
     if (pg->released || !advice_succeeded) return;
-    if (cap_gc.heap < CAP_PAGE_SIZE)
+    if (h->heap < CAP_PAGE_SIZE)
         cap_panic("page release would underflow heap accounting", "CWE-682", 0);
     pg->released = 1;
-    cap_gc.heap -= CAP_PAGE_SIZE;
-    cap_gc.released_total = cap_gc_saturating_add(cap_gc.released_total, 1);
+    h->heap -= CAP_PAGE_SIZE;
+    h->released_total = cap_gc_saturating_add(h->released_total, 1);
 }
 
-static void cap_gc_release(CapPage *pg) {
+static void cap_gc_release(CapHeap *h, CapPage *pg) {
     if (pg->released) return;
     int advised = 0;
     /* What success means differs. Linux MADV_DONTNEED drops the page at once: its
@@ -891,7 +910,7 @@ static void cap_gc_release(CapPage *pg) {
        only accepts the advice: the page stays resident, with its old contents, until
        the system reclaims it under memory pressure (without pressure the resident size
        does not fall), so there the memory is reclaimable rather than returned. On both,
-       a released page is no longer counted in cap_gc.heap, which is what
+       a released page is no longer counted in h->heap, which is what
        CAPSTAN_MAX_HEAP limits, and is charged again when reused, so the counted heap
        still holds the limit. Its old contents are no program data: the sweep cleared
        (or, for secrets, wiped) every slot, and only free-list links remain. */
@@ -901,30 +920,30 @@ static void cap_gc_release(CapPage *pg) {
     advised = madvise(pg->base, CAP_PAGE_SIZE, MADV_DONTNEED) == 0;
 #endif
     /* Unsupported advice and OS errors leave the mapping counted and retryable. */
-    cap_gc_account_release(pg, advised);
+    cap_gc_account_release(h, pg, advised);
 }
 
-static void cap_gc_spare_page(CapPage *pg, int release) {
+static void cap_gc_spare_page(CapHeap *h, CapPage *pg, int release) {
     pg->spare = 1;
-    if (release) cap_gc_release(pg);
-    if (cap_gc.nspare > cap_gc.capspare ||
-        (cap_gc.capspare > 0 && !cap_gc.spare))
+    if (release) cap_gc_release(h, pg);
+    if (h->nspare > h->capspare ||
+        (h->capspare > 0 && !h->spare))
         cap_panic("spare-page metadata invariant violated", "CWE-682", 0);
-    if (cap_gc.nspare == cap_gc.capspare) {
-        size_t nc = cap_gc_next_capacity(cap_gc.capspare,
-                                         cap_gc_checked_add(cap_gc.nspare, 1),
+    if (h->nspare == h->capspare) {
+        size_t nc = cap_gc_next_capacity(h->capspare,
+                                         cap_gc_checked_add(h->nspare, 1),
                                          16, sizeof(CapPage *));
         CapPage **ns = (CapPage **)cap_gc_meta_array(nc, sizeof(CapPage *));
-        if (cap_gc.nspare) memcpy(ns, cap_gc.spare, sizeof(CapPage *) * cap_gc.nspare);
-        free(cap_gc.spare);
-        cap_gc.spare = ns;
-        cap_gc.capspare = nc;
+        if (h->nspare) memcpy(ns, h->spare, sizeof(CapPage *) * h->nspare);
+        free(h->spare);
+        h->spare = ns;
+        h->capspare = nc;
     }
-    cap_gc.spare[cap_gc.nspare++] = pg;
+    h->spare[h->nspare++] = pg;
 }
 
 /* Set up a page's metadata for size class `cls` and thread its slots onto the free list. */
-static void cap_gc_format_page(CapPage *pg, int atomic, int cls) {
+static void cap_gc_format_page(CapHeap *h, CapPage *pg, int atomic, int cls) {
     uint32_t nobj = (uint32_t)(CAP_PAGE_SIZE / cap_class_size[cls]);
     if (pg->alloc && pg->nobj != nobj) {
         free(pg->alloc);
@@ -943,7 +962,7 @@ static void cap_gc_format_page(CapPage *pg, int atomic, int cls) {
     }
     pg->any_dirty = 0;
     if (pg->quar) { free(pg->quar); pg->quar = NULL; }
-    if (cap_gc.quarantine) pg->quar = (uint8_t *)cap_gc_meta(nobj);
+    if (h->quarantine) pg->quar = (uint8_t *)cap_gc_meta(nobj);
     if (pg->free_slots && (atomic != 2 || pg->free_cap != nobj)) {
         free(pg->free_slots);
         pg->free_slots = NULL;
@@ -966,56 +985,81 @@ static void cap_gc_format_page(CapPage *pg, int atomic, int cls) {
             pg->free_slots[pg->free_count++] = i;
         } else {
             void **slot = (void **)(pg->base + (size_t)i * pg->objsize);
-            *slot = cap_gc.freelist[atomic][cls];
-            cap_gc.freelist[atomic][cls] = slot;
+            *slot = h->freelist[atomic][cls];
+            h->freelist[atomic][cls] = slot;
         }
     }
 }
 
-static void cap_gc_new_page(int atomic, int cls) {
-    if (cap_gc.nspare > cap_gc.capspare ||
-        (cap_gc.nspare > 0 && !cap_gc.spare))
+/* The pages of closed heaps, cleared and given back to the operating system as far as it takes
+   them. Any heap may take one. As with spares, their addresses are never given up. */
+static struct { CapPage **pages; size_t n, cap; } cap_pages;
+
+static CapPage *cap_pages_take(void) {
+    return cap_pages.n ? cap_pages.pages[--cap_pages.n] : NULL;
+}
+
+static void cap_pages_give(CapPage *pg) {
+    if (cap_pages.n == cap_pages.cap) {
+        size_t nc = cap_gc_next_capacity(cap_pages.cap, cap_gc_checked_add(cap_pages.n, 1), 16, sizeof(CapPage *));
+        CapPage **np = (CapPage **)cap_gc_meta_array(nc, sizeof(CapPage *));
+        if (cap_pages.n) memcpy(np, cap_pages.pages, sizeof(CapPage *) * cap_pages.n);
+        free(cap_pages.pages);
+        cap_pages.pages = np;
+        cap_pages.cap = nc;
+    }
+    pg->owner = NULL;
+    cap_pages.pages[cap_pages.n++] = pg;
+}
+
+static void cap_gc_new_page(CapHeap *h, int atomic, int cls) {
+    if (h->nspare > h->capspare ||
+        (h->nspare > 0 && !h->spare))
         cap_panic("spare-page storage invariant violated", "CWE-682", 0);
-    if (cap_gc.nspare) {
-        CapPage *pg = cap_gc.spare[--cap_gc.nspare];
+    if (h->nspare) {
+        CapPage *pg = h->spare[--h->nspare];
         if (pg->released) {
-            if (cap_gc_heap_would_exceed(CAP_PAGE_SIZE))
+            if (cap_gc_heap_would_exceed(h, CAP_PAGE_SIZE))
                 cap_panic("memory limit exceeded while reusing a page", "CWE-400", 0);
-            cap_gc.heap = cap_gc_checked_add(cap_gc.heap, CAP_PAGE_SIZE);
-            cap_gc.reused_total = cap_gc_saturating_add(cap_gc.reused_total, 1);
+            h->heap = cap_gc_checked_add(h->heap, CAP_PAGE_SIZE);
+            h->reused_total = cap_gc_saturating_add(h->reused_total, 1);
         }
-        cap_gc_format_page(pg, atomic, cls);
+        cap_gc_format_page(h, pg, atomic, cls);
         return;
     }
-    void *mem = NULL;
-    if (posix_memalign(&mem, CAP_PAGE_SIZE, CAP_PAGE_SIZE) != 0) cap_gc_oom();
-    CapPage *pg = (CapPage *)cap_gc_meta(sizeof(CapPage));
-    pg->base = (char *)mem;
-    cap_gc_format_page(pg, atomic, cls);
-    if (cap_gc.npages > cap_gc.cappages ||
-        (cap_gc.cappages > 0 && !cap_gc.pages))
+    CapPage *pg = cap_pages_take();
+    if (!pg) {
+        void *mem = NULL;
+        if (posix_memalign(&mem, CAP_PAGE_SIZE, CAP_PAGE_SIZE) != 0) cap_gc_oom();
+        pg = (CapPage *)cap_gc_meta(sizeof(CapPage));
+        pg->base = (char *)mem;
+    }
+    pg->owner = h;
+    cap_gc_format_page(h, pg, atomic, cls);
+    if (h->npages > h->cappages ||
+        (h->cappages > 0 && !h->pages))
         cap_panic("page metadata invariant violated", "CWE-682", 0);
-    if (cap_gc.npages == cap_gc.cappages) {
-        size_t nc = cap_gc_next_capacity(cap_gc.cappages,
-                                         cap_gc_checked_add(cap_gc.npages, 1),
+    if (h->npages == h->cappages) {
+        size_t nc = cap_gc_next_capacity(h->cappages,
+                                         cap_gc_checked_add(h->npages, 1),
                                          16, sizeof(CapPage *));
         CapPage **np = (CapPage **)cap_gc_meta_array(nc, sizeof(CapPage *));
-        if (cap_gc.npages) memcpy(np, cap_gc.pages, sizeof(CapPage *) * cap_gc.npages);
-        free(cap_gc.pages);
-        cap_gc.pages = np;
-        cap_gc.cappages = nc;
+        if (h->npages) memcpy(np, h->pages, sizeof(CapPage *) * h->npages);
+        free(h->pages);
+        h->pages = np;
+        h->cappages = nc;
     }
-    cap_gc_ptab_insert(pg);
-    cap_gc.pages[cap_gc.npages++] = pg;
-    if (cap_gc_heap_would_exceed(CAP_PAGE_SIZE))
+    cap_gc_ptab_insert(h, pg);
+    h->pages[h->npages++] = pg;
+    if (cap_gc_heap_would_exceed(h, CAP_PAGE_SIZE))
         cap_panic("memory limit exceeded while allocating a page", "CWE-400", 0);
-    cap_gc.heap = cap_gc_checked_add(cap_gc.heap, CAP_PAGE_SIZE);
-    cap_gc_range((uintptr_t)pg->base, (uintptr_t)pg->base + CAP_PAGE_SIZE);
+    h->heap = cap_gc_checked_add(h->heap, CAP_PAGE_SIZE);
+    cap_gc_range(h, (uintptr_t)pg->base, (uintptr_t)pg->base + CAP_PAGE_SIZE);
 }
 
-static CapPage *cap_gc_find_secret_page(int cls) {
-    for (size_t i = 0; i < cap_gc.npages; i++) {
-        CapPage *pg = cap_gc.pages[i];
+static CapPage *cap_gc_find_secret_page(CapHeap *h, int cls) {
+    for (size_t i = 0; i < h->npages; i++) {
+        CapPage *pg = h->pages[i];
         if (!pg->spare && pg->atomic == 2 &&
             pg->objsize == cap_class_size[cls]) {
             if (!pg->free_slots || pg->free_cap != pg->nobj ||
@@ -1027,9 +1071,9 @@ static CapPage *cap_gc_find_secret_page(int cls) {
     return NULL;
 }
 
-static int cap_gc_has_free(int atomic, int cls) {
-    return atomic == 2 ? cap_gc_find_secret_page(cls) != NULL
-                       : cap_gc.freelist[atomic][cls] != NULL;
+static int cap_gc_has_free(CapHeap *h, int atomic, int cls) {
+    return atomic == 2 ? cap_gc_find_secret_page(h, cls) != NULL
+                       : h->freelist[atomic][cls] != NULL;
 }
 
 /* ---- the write barrier ------------------------------------------------------
@@ -1061,7 +1105,7 @@ static CapLarge *cap_gc_large_of(CapHeap *h, uintptr_t v) {
 
 static void cap_gc_card(CapHeap *h, uintptr_t v) {
     if (v < h->lo || v >= h->hi) return;
-    CapPage *pg = cap_gc_page_of(v);
+    CapPage *pg = cap_gc_page_of(h, v);
     if (pg) {
         if (pg->spare || pg->atomic) return;
         uint32_t idx = (uint32_t)(((uint64_t)(uint32_t)(v - (uintptr_t)pg->base) * pg->inverse) >> 32);
@@ -1091,33 +1135,33 @@ static inline void cap_gc_wb_heap(CapHeap *h, const void *p) {
     h->wb_last = p;
 }
 
-/* The barrier for the running program's heap. */
-static inline void cap_gc_wb(const void *p) { cap_gc_wb_heap(&cap_gc, p); }
+/* The barrier for the current heap. */
+static inline void cap_gc_wb(const void *p) { cap_gc_wb_heap(cap_heap, p); }
 
 /* ---- marking ------------------------------------------------------------ */
 
 /* Grow the mark stack so that two more words fit. */
-__attribute__((noinline)) static void cap_gc_push_grow(void) {
-    if (cap_gc.msp > cap_gc.mcap ||
-        (cap_gc.mcap > 0 && !cap_gc.mstack))
+__attribute__((noinline)) static void cap_gc_push_grow(CapHeap *h) {
+    if (h->msp > h->mcap ||
+        (h->mcap > 0 && !h->mstack))
         cap_panic("mark-stack metadata invariant violated", "CWE-682", 0);
-    size_t nc = cap_gc_next_capacity(cap_gc.mcap,
-                                     cap_gc_checked_add(cap_gc.msp, 2),
+    size_t nc = cap_gc_next_capacity(h->mcap,
+                                     cap_gc_checked_add(h->msp, 2),
                                      1024, sizeof(void *));
     void **ns = (void **)cap_gc_meta_array(nc, sizeof(void *));
-    if (cap_gc.msp) memcpy(ns, cap_gc.mstack, sizeof(void *) * cap_gc.msp);
-    free(cap_gc.mstack);
-    cap_gc.mstack = ns;
-    cap_gc.mcap = nc;
+    if (h->msp) memcpy(ns, h->mstack, sizeof(void *) * h->msp);
+    free(h->mstack);
+    h->mstack = ns;
+    h->mcap = nc;
 }
 
-static inline void cap_gc_push(void *p, size_t n) {
+static inline void cap_gc_push(CapHeap *h, void *p, size_t n) {
     /* One comparison covers the invariant too: a stack pointer above the capacity, or
        no room for two words, goes to cap_gc_push_grow, which checks and grows. */
-    if (cap_gc.msp > cap_gc.mcap || cap_gc.mcap - cap_gc.msp < 2 || !cap_gc.mstack)
-        cap_gc_push_grow();
-    cap_gc.mstack[cap_gc.msp++] = p;
-    cap_gc.mstack[cap_gc.msp++] = (void *)n;
+    if (h->msp > h->mcap || h->mcap - h->msp < 2 || !h->mstack)
+        cap_gc_push_grow(h);
+    h->mstack[h->msp++] = p;
+    h->mstack[h->msp++] = (void *)n;
 }
 
 /* The page table's invariants, which cap_gc_page_of checks at every call. Marking looks
@@ -1131,21 +1175,21 @@ static inline void cap_gc_push(void *p, size_t n) {
    base is the start of a page; the table holds as many entries as there are pages; and
    every page in the list is found in the table by its base, so each is within reach of
    a probe from its own slot and the table and the list name the same pages. */
-static void cap_gc_ptab_check(void) {
-    if (!cap_gc.ptab_cap) {
-        if (cap_gc.npages)
+static void cap_gc_ptab_check(CapHeap *h) {
+    if (!h->ptab_cap) {
+        if (h->npages)
             cap_panic("page-table page-count invariant violated", "CWE-682", 0);
         return;
     }
-    if (!cap_gc.ptab)
+    if (!h->ptab)
         cap_panic("page-table storage is missing", "CWE-476", 0);
-    if ((cap_gc.ptab_cap & (cap_gc.ptab_cap - 1)) != 0)
+    if ((h->ptab_cap & (h->ptab_cap - 1)) != 0)
         cap_panic("page-table capacity is not a power of two", "CWE-682", 0);
-    if (cap_gc.npages > cap_gc.ptab_cap / 2)
+    if (h->npages > h->ptab_cap / 2)
         cap_panic("page-table page-count invariant violated", "CWE-682", 0);
     size_t entries = 0;
-    for (size_t i = 0; i < cap_gc.ptab_cap; i++) {
-        CapPage *pg = cap_gc.ptab[i];
+    for (size_t i = 0; i < h->ptab_cap; i++) {
+        CapPage *pg = h->ptab[i];
         if (!pg) continue;
         if (!pg->base)
             cap_panic("page-table entry has no base", "CWE-682", 0);
@@ -1153,24 +1197,26 @@ static void cap_gc_ptab_check(void) {
             cap_panic("page-table entry's base is not the start of a page", "CWE-682", 0);
         entries++;
     }
-    if (entries != cap_gc.npages)
+    if (entries != h->npages)
         cap_panic("page table and page list differ in size", "CWE-682", 0);
-    if (cap_gc.npages && !cap_gc.pages)
+    if (h->npages && !h->pages)
         cap_panic("page-list storage is missing", "CWE-476", 0);
-    for (size_t i = 0; i < cap_gc.npages; i++) {
-        CapPage *pg = cap_gc.pages[i];
-        if (!pg || !pg->base || cap_gc_page_of((uintptr_t)pg->base) != pg)
+    for (size_t i = 0; i < h->npages; i++) {
+        CapPage *pg = h->pages[i];
+        if (!pg || !pg->base || cap_gc_page_of(h, (uintptr_t)pg->base) != pg)
             cap_panic("page table does not hold a page of the page list", "CWE-682", 0);
+        if (pg->owner != h)
+            cap_panic("a heap holds a page of another heap", "CWE-682", 0);
     }
 }
 
 /* cap_gc_page_of for marking, after cap_gc_ptab_check: every entry's base is the start of
    its page and every page is within reach of a probe from its slot, so an entry whose base
    is not the address's page is another page. The probe count is still bounded. */
-static inline CapPage *cap_gc_page_marking(uintptr_t addr) {
-    size_t cap = cap_gc.ptab_cap;
+static inline CapPage *cap_gc_page_marking(CapHeap *h, uintptr_t addr) {
+    size_t cap = h->ptab_cap;
     if (!cap) return NULL;
-    CapPage **table = cap_gc.ptab;
+    CapPage **table = h->ptab;
     char *base = (char *)(addr & ~(CAP_PAGE_SIZE - 1));
     size_t s = cap_gc_slot(addr >> CAP_PAGE_SHIFT, cap);
     for (size_t probes = 0; probes < cap; probes++) {
@@ -1182,58 +1228,58 @@ static inline CapPage *cap_gc_page_marking(uintptr_t addr) {
     cap_panic("page table has no empty slot", "CWE-400", 0);
 }
 
-static inline void cap_gc_consider(uintptr_t v) {
-    if (v < cap_gc.lo || v >= cap_gc.hi) return;
-    CapPage *pg = cap_gc_page_marking(v);
+static inline void cap_gc_consider(CapHeap *h, uintptr_t v) {
+    if (v < h->lo || v >= h->hi) return;
+    CapPage *pg = cap_gc_page_marking(h, v);
     if (pg) {
         uint32_t idx = (uint32_t)(((uint64_t)(uint32_t)(v - (uintptr_t)pg->base) * pg->inverse) >> 32);
         if (idx >= pg->nobj || !pg->alloc[idx] || pg->mark[idx]) return;
         pg->mark[idx] = 1;
-        if (!pg->atomic) cap_gc_push(pg->base + (size_t)idx * pg->objsize, pg->objsize);
+        if (!pg->atomic) cap_gc_push(h, pg->base + (size_t)idx * pg->objsize, pg->objsize);
         return;
     }
-    size_t lo = 0, hi = cap_gc.nlarge;
+    size_t lo = 0, hi = h->nlarge;
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
-        CapLarge *l = &cap_gc.large[mid];
+        CapLarge *l = &h->large[mid];
         if (v < (uintptr_t)l->base) hi = mid;
         else if (v >= (uintptr_t)l->base + l->size) lo = mid + 1;
         else {
             if (!l->mark) {
                 l->mark = 1;
-                if (!l->atomic) cap_gc_push(l->base, l->size);
+                if (!l->atomic) cap_gc_push(h, l->base, l->size);
             }
             return;
         }
     }
 }
 
-CAP_NO_SANITIZE static void cap_gc_scan(char *a, char *b) {
+CAP_NO_SANITIZE static void cap_gc_scan(CapHeap *h, char *a, char *b) {
     uintptr_t p = ((uintptr_t)a + sizeof(void *) - 1) & ~(uintptr_t)(sizeof(void *) - 1);
     /* The heap's address range does not change during a collection: most words are
        integers or null and fall outside it. */
-    uintptr_t lo = cap_gc.lo, hi = cap_gc.hi;
+    uintptr_t lo = h->lo, hi = h->hi;
     for (; p + sizeof(void *) <= (uintptr_t)b; p += sizeof(void *)) {
         uintptr_t v = *(uintptr_t *)p;
 #ifdef CAP_GC_TESTING
         if (cap_gc_test_watch && !cap_gc_test_watch_hit && v >= cap_gc_test_watch && v < cap_gc_test_watch_end)
             cap_gc_test_watch_hit = p;
 #endif
-        if (v >= lo && v < hi) cap_gc_consider(v);
+        if (v >= lo && v < hi) cap_gc_consider(h, v);
     }
 }
 
-static void cap_gc_drain(void) {
-    while (cap_gc.msp) {
-        size_t n = (size_t)cap_gc.mstack[--cap_gc.msp];
-        char *p = (char *)cap_gc.mstack[--cap_gc.msp];
-        cap_gc_scan(p, p + n);
+static void cap_gc_drain(CapHeap *h) {
+    while (h->msp) {
+        size_t n = (size_t)h->mstack[--h->msp];
+        char *p = (char *)h->mstack[--h->msp];
+        cap_gc_scan(h, p, p + n);
     }
 }
 
-CAP_NO_SANITIZE static void cap_gc_scan_stack(void) {
+CAP_NO_SANITIZE static void cap_gc_scan_stack(CapHeap *h) {
     volatile char here = 0;
-    cap_gc_scan((char *)&here, cap_gc_scan_top((const char *)&here));
+    cap_gc_scan(h, (char *)&here, cap_gc_scan_top((const char *)&here));
 }
 
 static int cap_gc_large_cmp(const void *a, const void *b) {
@@ -1267,11 +1313,11 @@ static void cap_gc_push_remembered(CapHeap *h) {
         if (!pg->any_dirty || pg->spare || pg->atomic) continue;
         for (uint32_t j = 0; j < pg->nobj; j++)
             if (pg->dirty[j] && pg->alloc[j] && pg->mark[j])
-                cap_gc_push(pg->base + (size_t)j * pg->objsize, pg->objsize);
+                cap_gc_push(h, pg->base + (size_t)j * pg->objsize, pg->objsize);
     }
     for (size_t i = 0; i < h->nlarge; i++) {
         CapLarge *l = &h->large[i];
-        if (l->dirty && l->mark && !l->atomic) cap_gc_push(l->base, l->size);
+        if (l->dirty && l->mark && !l->atomic) cap_gc_push(h, l->base, l->size);
     }
 }
 
@@ -1314,7 +1360,7 @@ static void cap_gc_verify_check(CapHeap *h) {
    reported too, and is investigated, not filtered. */
 static int cap_gc_young_at(CapHeap *h, uintptr_t v) {
     if (v < h->lo || v >= h->hi) return 0;
-    CapPage *pg = cap_gc_page_marking(v);
+    CapPage *pg = cap_gc_page_marking(h, v);
     if (pg) {
         if (pg->spare) return 0;
         uint32_t idx = (uint32_t)(((uint64_t)(uint32_t)(v - (uintptr_t)pg->base) * pg->inverse) >> 32);
@@ -1349,9 +1395,10 @@ static void cap_gc_verify_invariant(CapHeap *h) {
 /* Mark from the program's roots: registered globals, the spilled registers, the stack. */
 CAP_NO_SANITIZE static void cap_gc_mark_roots(CapHeap *h, char *regs, size_t nregs) {
     for (size_t i = 0; i < h->nroots; i++) {
-        cap_gc_consider((uintptr_t)*h->roots[i]);
-        cap_gc_drain();
+        cap_gc_consider(h, (uintptr_t)*h->roots[i]);
+        cap_gc_drain(h);
     }
+    if (h->at_rest) return;     /* no handler of this heap's actor is running */
     if (cap_worker.entry_low) {
         /* In an allocation predicted to collect: from cap_worker.entry_low up is the program's
            stack, with its callee-saved registers spilled in cap_gc_alloc_collecting's frame. */
@@ -1361,22 +1408,55 @@ CAP_NO_SANITIZE static void cap_gc_mark_roots(CapHeap *h, char *regs, size_t nre
 #ifdef CAP_GC_TESTING
         cap_gc_test_scan_base = cap_worker.entry_low;
 #endif
-        cap_gc_scan(cap_worker.entry_low, cap_gc_scan_top(cap_worker.entry_low));
+        cap_gc_scan(h, cap_worker.entry_low, cap_gc_scan_top(cap_worker.entry_low));
     } else {
 #ifdef CAP_GC_TESTING
         cap_gc_test_scan_base = NULL;
 #endif
-        cap_gc_scan(regs, regs + nregs);
-        cap_gc_scan_stack();
+        cap_gc_scan(h, regs, regs + nregs);
+        cap_gc_scan_stack(h);
     }
-    cap_gc_drain();
+    cap_gc_drain(h);
+}
+
+/* CAPSTAN_GC_GEN_VERIFY and CAPSTAN_GC_VERIFY, after marking: no root and no reachable object of h
+   holds an address inside another heap. The owner of that heap collects it without looking here,
+   so such a reference could outlive its object. Conservative like the marking: a number that
+   happens to be such an address is reported too. */
+static void cap_gc_verify_word(CapHeap *h, uintptr_t v) {
+    for (CapHeap *o = &cap_gc; o; o = o->next)
+        if (o != h && v >= o->lo && v < o->hi && (cap_gc_page_of(o, v) || cap_gc_large_of(o, v)))
+            cap_panic("an object refers into the heap of another actor", "CWE-416", 0);
+}
+
+CAP_NO_SANITIZE static void cap_gc_verify_words(CapHeap *h, char *a, char *b) {
+    for (uintptr_t p = (uintptr_t)a; p + sizeof(void *) <= (uintptr_t)b; p += sizeof(void *))
+        cap_gc_verify_word(h, *(uintptr_t *)p);
+}
+
+static void cap_gc_verify_isolated(CapHeap *h) {
+    if (!cap_gc.next) return;           /* the only heap */
+    for (size_t i = 0; i < h->nroots; i++) cap_gc_verify_word(h, (uintptr_t)*h->roots[i]);
+    for (size_t i = 0; i < h->npages; i++) {
+        CapPage *pg = h->pages[i];
+        if (pg->spare || pg->atomic) continue;
+        for (uint32_t j = 0; j < pg->nobj; j++)
+            if (pg->alloc[j] && pg->mark[j]) {
+                char *o = pg->base + (size_t)j * pg->objsize;
+                cap_gc_verify_words(h, o, o + pg->objsize);
+            }
+    }
+    for (size_t i = 0; i < h->nlarge; i++) {
+        CapLarge *l = &h->large[i];
+        if (l->mark && !l->atomic) cap_gc_verify_words(h, l->base, l->base + l->size);
+    }
 }
 
 /* The heap a full-only collector lets the program reach before it collects again, with
    L the live size at the last full collection: L + max(L, CAP_MIN_THRESHOLD). The
    generational policy keeps within it (GENERATIONAL-GC.md §3). */
 static size_t cap_gc_basis(CapHeap *h) {
-    return h->live_at_full > CAP_MIN_THRESHOLD ? h->live_at_full : CAP_MIN_THRESHOLD;
+    return h->live_at_full > h->min_threshold ? h->live_at_full : h->min_threshold;
 }
 static size_t cap_gc_budget(CapHeap *h) {
     return cap_gc_saturating_add(h->live_at_full, cap_gc_basis(h));
@@ -1393,8 +1473,7 @@ static int cap_gc_full_for(CapHeap *h, size_t n) {
 /* A collection. request_full asks for a full one (the heap limit is near, or a caller
    wants everything unreachable freed); otherwise the policy of GENERATIONAL-GC.md §3
    decides. */
-CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
-    CapHeap *h = &cap_gc;
+CAP_NO_SANITIZE static void cap_gc_collect_kind(CapHeap *h, int request_full) {
     jmp_buf regs;                       /* spill callee-saved registers onto the stack */
     __builtin_unwind_init();
     memset(&regs, 0, sizeof regs);      /* setjmp leaves part of it unwritten (cap_gc_alloc_collecting) */
@@ -1405,7 +1484,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
 #endif
     h->collections = cap_gc_saturating_add(h->collections, 1);
     if (h->nlarge) qsort(h->large, h->nlarge, sizeof(CapLarge), cap_gc_large_cmp);
-    cap_gc_ptab_check();
+    cap_gc_ptab_check(h);
     /* The first collection is full: it sets the old generation's size the policy uses. */
     /* Under a heap limit every collection is full once more than an eighth of it is in use:
        old garbage and the fragmentation it leaves must never make a program that fits with
@@ -1422,7 +1501,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
                   by more than CAP_MIN_THRESHOLD since the last full collection left it: old
                   garbage holds slots the young generation would otherwise reuse, and the pages
                   added for it are never given back while the program runs. */
-               h->heap > cap_gc_saturating_add(h->heap_at_full, CAP_MIN_THRESHOLD);
+               h->heap > cap_gc_saturating_add(h->heap_at_full, h->min_threshold);
     /* CAPSTAN_GC_GEN_VERIFY checks invariant (I) before every collection, full ones too: a
        missed barrier is reported even when the collection after it happens to be full. Only
        where minor collections can happen (generations on, a barriered program). */
@@ -1439,7 +1518,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     } else {
         cap_gc_wb_flush(h);             /* the rest of the log onto the cards */
         cap_gc_push_remembered(h);
-        cap_gc_drain();
+        cap_gc_drain(h);
         cap_gc_mark_roots(h, (char *)&regs, sizeof regs);
         if (h->gen_verify) {
             cap_gc_verify_save(h);
@@ -1449,26 +1528,28 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
         cap_gc_clear_cards(h);
     }
 
+    if (h->gen_verify || h->quarantine) cap_gc_verify_isolated(h);
+
     /* sweep */
-    if (cap_gc.quarantine && cap_gc_quarantine_due(h)) {
-        cap_gc_quarantine_check();
+    if (h->quarantine && cap_gc_quarantine_due(h)) {
+        cap_gc_quarantine_check(h);
         h->qchecked = h->qbytes;
     }
     size_t live = 0;
-    for (int a = 0; a < CAP_KINDS; a++) for (int c = 0; c < CAP_NCLASS; c++) cap_gc.freelist[a][c] = NULL;
+    for (int a = 0; a < CAP_KINDS; a++) for (int c = 0; c < CAP_NCLASS; c++) h->freelist[a][c] = NULL;
     /* Pages left empty are kept, up to a reserve, for the next allocations; the
        rest go back to the OS. The reserve covers what the program will allocate
        before the next collection (the new threshold), so a program in a steady
        state neither releases nor re-requests memory. It is decided after the
        sweep, once the live size is known. */
     size_t nempty = 0;
-    for (size_t i = 0; i < cap_gc.npages; i++) {
-        CapPage *pg = cap_gc.pages[i];
+    for (size_t i = 0; i < h->npages; i++) {
+        CapPage *pg = h->pages[i];
         if (pg->spare) continue;
         int cls = 0;
         while (cap_class_size[cls] != pg->objsize) cls++;
         int any = 0;
-        void *head = cap_gc.freelist[pg->atomic][cls];
+        void *head = h->freelist[pg->atomic][cls];
         if (pg->atomic != 2 && !memchr(pg->mark, 0, pg->nobj)) {
             /* Every slot is marked, so every slot is allocated and live (a mark is only
                ever set on an allocated slot): nothing to free and nothing to thread.
@@ -1490,7 +1571,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
                     else memset(slot, CAP_GC_POISON, pg->objsize);
                     pg->alloc[j] = 0;
                     pg->quar[j] = 1;
-                    cap_gc.qbytes = cap_gc_saturating_add(cap_gc.qbytes, pg->objsize);
+                    h->qbytes = cap_gc_saturating_add(h->qbytes, pg->objsize);
                 }
                 any = 1;
             } else if (pg->atomic == 2) {
@@ -1504,49 +1585,49 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
                 void **slot = (void **)(pg->base + (size_t)j * pg->objsize);
                 if (pg->alloc[j]) cap_gc_clear(slot, pg->objsize);
                 pg->alloc[j] = 0;
-                *slot = cap_gc.freelist[pg->atomic][cls];
-                cap_gc.freelist[pg->atomic][cls] = slot;
+                *slot = h->freelist[pg->atomic][cls];
+                h->freelist[pg->atomic][cls] = slot;
             }
         }
         if (!any) {
             /* Unthread this page's slots again: they were pushed last, so the free
                list resumes at the head it had before this page. */
-            if (pg->atomic != 2) cap_gc.freelist[pg->atomic][cls] = head;
+            if (pg->atomic != 2) h->freelist[pg->atomic][cls] = head;
             /* Gather empty pages at the front by swapping (page order does not matter). */
-            cap_gc.pages[i] = cap_gc.pages[nempty];
-            cap_gc.pages[nempty] = pg;
+            h->pages[i] = h->pages[nempty];
+            h->pages[nempty] = pg;
             nempty++;
         }
     }
     {
-        size_t next_threshold = live > CAP_MIN_THRESHOLD ? live : CAP_MIN_THRESHOLD;
+        size_t next_threshold = live > h->min_threshold ? live : h->min_threshold;
         /* Twice the threshold: rounding up to size classes can use up to twice the
            bytes requested. */
         size_t reserve = 2 * next_threshold / CAP_PAGE_SIZE;
         /* Unreleased spares from earlier collections count towards the reserve;
            any beyond it (the program's live size has fallen) are released now. */
         size_t kept = 0;
-        for (size_t i = cap_gc.nspare; i-- > 0;) {
-            CapPage *sp = cap_gc.spare[i];
+        for (size_t i = h->nspare; i-- > 0;) {
+            CapPage *sp = h->spare[i];
             if (sp->released) continue;
-            if (kept < reserve) kept++; else cap_gc_release(sp);
+            if (kept < reserve) kept++; else cap_gc_release(h, sp);
         }
         /* Release the excess first and keep the reserve last, so the spare list
            (taken from the end) hands out pages that are still in memory first. */
         size_t keep_now = reserve > kept ? reserve - kept : 0;
         if (keep_now > nempty) keep_now = nempty;
-        for (size_t i = keep_now; i < nempty; i++) cap_gc_spare_page(cap_gc.pages[i], 1);
-        for (size_t i = 0; i < keep_now; i++) cap_gc_spare_page(cap_gc.pages[i], 0);
+        for (size_t i = keep_now; i < nempty; i++) cap_gc_spare_page(h, h->pages[i], 1);
+        for (size_t i = 0; i < keep_now; i++) cap_gc_spare_page(h, h->pages[i], 0);
     }
     size_t keep = 0;
-    for (size_t i = 0; i < cap_gc.nlarge; i++) {
-        CapLarge l = cap_gc.large[i];
+    for (size_t i = 0; i < h->nlarge; i++) {
+        CapLarge l = h->large[i];
         if (l.mark) {
             l.dirty = 0;
             live = cap_gc_checked_add(live, l.alloc_size);
-            cap_gc.large[keep++] = l;
+            h->large[keep++] = l;
         } else {
-            if (cap_gc.heap < l.alloc_size)
+            if (h->heap < l.alloc_size)
                 cap_panic("large-object release would underflow heap accounting", "CWE-682", 0);
             if (l.atomic == 2) {
                 cap_gc_wipe(l.base, l.alloc_size);
@@ -1556,34 +1637,34 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
 #endif
                 if (munmap(l.base, l.alloc_size) != 0)
                     cap_panic("unable to release wiped secret mapping", "CWE-244", 0);
-            } else if (cap_gc.quarantine) {
+            } else if (h->quarantine) {
                 /* CAPSTAN_GC_VERIFY: poisoned and kept, never freed, still counted in the heap. */
                 memset(l.base, CAP_GC_POISON, l.alloc_size);
-                if (cap_gc.nqlarge == cap_gc.capqlarge) {
-                    size_t nc = cap_gc.capqlarge ? cap_gc_checked_mul(cap_gc.capqlarge, 2) : 16;
+                if (h->nqlarge == h->capqlarge) {
+                    size_t nc = h->capqlarge ? cap_gc_checked_mul(h->capqlarge, 2) : 16;
                     CapLarge *nq = (CapLarge *)cap_gc_meta_array(nc, sizeof(CapLarge));
-                    if (cap_gc.nqlarge) memcpy(nq, cap_gc.qlarge, cap_gc.nqlarge * sizeof(CapLarge));
-                    free(cap_gc.qlarge);
-                    cap_gc.qlarge = nq;
-                    cap_gc.capqlarge = nc;
+                    if (h->nqlarge) memcpy(nq, h->qlarge, h->nqlarge * sizeof(CapLarge));
+                    free(h->qlarge);
+                    h->qlarge = nq;
+                    h->capqlarge = nc;
                 }
-                cap_gc.qlarge[cap_gc.nqlarge++] = l;
-                cap_gc.qbytes = cap_gc_saturating_add(cap_gc.qbytes, l.alloc_size);
+                h->qlarge[h->nqlarge++] = l;
+                h->qbytes = cap_gc_saturating_add(h->qbytes, l.alloc_size);
                 continue;
             } else {
                 cap_gc_clear(l.base, l.alloc_size);
                 free(l.base);
             }
-            cap_gc.heap -= l.alloc_size;
+            h->heap -= l.alloc_size;
         }
     }
-    cap_gc.nlarge = keep;
-    cap_gc.live = live;
-    cap_gc.since = 0;
-    cap_gc.threshold = live > CAP_MIN_THRESHOLD ? live : CAP_MIN_THRESHOLD;
+    h->nlarge = keep;
+    h->live = live;
+    h->since = 0;
+    h->threshold = live > h->min_threshold ? live : h->min_threshold;
     if (full) {
         h->live_at_full = live;
-        h->heap_at_full = cap_gc.heap;
+        h->heap_at_full = h->heap;
         h->minors_since_full = 0;
         h->full_total = cap_gc_saturating_add(h->full_total, 1);
     } else {
@@ -1603,8 +1684,8 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
        forcing a full collection there instead would cost small programs their minors. */
     if (!full) {
         size_t budget = cap_gc_budget(h);
-        h->threshold = budget > cap_gc_saturating_add(live, CAP_MIN_THRESHOLD)
-                     ? budget - live : CAP_MIN_THRESHOLD;
+        h->threshold = budget > cap_gc_saturating_add(live, h->min_threshold)
+                     ? budget - live : h->min_threshold;
     }
     /* No young objects remain: the remembered set starts empty. */
     h->wb_n = 0;
@@ -1615,7 +1696,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
 }
 
 /* A full collection: everything unreachable is freed. */
-static void cap_gc_collect(void) { cap_gc_collect_kind(1); }
+static void cap_gc_collect(void) { cap_gc_collect_kind(cap_heap, 1); }
 
 /* Under a heap limit, the empty pages a collection keeps for reuse (the spare reserve, up
    to twice the live size) are counted in the heap until they are released. After the full
@@ -1634,15 +1715,15 @@ static void cap_gc_collect(void) { cap_gc_collect_kind(1); }
    Called only straight after a full collection: what it releases is part of what that
    collection left, so heap_at_full (the base of the full-collection trigger in
    cap_gc_collect_kind) is lowered with the heap, as if the sweep had released it. */
-static void cap_gc_release_spares_for(size_t amount) {
-    for (size_t i = 0; i < cap_gc.nspare && cap_gc_heap_would_exceed(amount); i++)
-        cap_gc_release(cap_gc.spare[i]);
-    if (cap_gc.heap < cap_gc.heap_at_full) cap_gc.heap_at_full = cap_gc.heap;
+static void cap_gc_release_spares_for(CapHeap *h, size_t amount) {
+    for (size_t i = 0; i < h->nspare && cap_gc_heap_would_exceed(h, amount); i++)
+        cap_gc_release(h, h->spare[i]);
+    if (h->heap < h->heap_at_full) h->heap_at_full = h->heap;
 }
 
 /* ---- allocation ------------------------------------------------------------ */
 
-static inline void *cap_gc_alloc_body(size_t n, int atomic);
+static inline void *cap_gc_alloc_body(CapHeap *h, size_t n, int atomic);
 
 /* An allocation that will start a collection (cap_gc_alloc_may_collect) runs in three frames:
 
@@ -1659,18 +1740,18 @@ static inline void *cap_gc_alloc_body(size_t n, int atomic);
    from cap_gc_alloc_collecting's own jmp_buf would depend on where the compiler puts the spill
    relative to it: below locals on some ABIs, such as GCC's classic AArch64 frame.) The first two
    are not sanitized, so their locals are on the machine stack under AddressSanitizer too. */
-__attribute__((noinline)) static void *cap_gc_alloc_body_out_of_line(size_t n, int atomic) {
-    return cap_gc_alloc_body(n, atomic);
+__attribute__((noinline)) static void *cap_gc_alloc_body_out_of_line(CapHeap *h, size_t n, int atomic) {
+    return cap_gc_alloc_body(h, n, atomic);
 }
-CAP_NO_SANITIZE static void *cap_gc_alloc_below_entry(size_t n, int atomic) {
+CAP_NO_SANITIZE static void *cap_gc_alloc_below_entry(CapHeap *h, size_t n, int atomic) {
     volatile char marker = 0;
     cap_worker.entry_low = (char *)&marker;
-    void *p = cap_gc_alloc_body_out_of_line(n, atomic);
+    void *p = cap_gc_alloc_body_out_of_line(h, n, atomic);
     cap_worker.entry_low = NULL;
     (void)marker;
     return p;
 }
-CAP_NO_SANITIZE static void *cap_gc_alloc_collecting(size_t n, int atomic) {
+CAP_NO_SANITIZE static void *cap_gc_alloc_collecting(CapHeap *h, size_t n, int atomic) {
     jmp_buf regs;
     __builtin_unwind_init();
     /* setjmp writes only part of a jmp_buf (glibc leaves __saved_mask, 128 bytes, untouched), and
@@ -1681,7 +1762,7 @@ CAP_NO_SANITIZE static void *cap_gc_alloc_collecting(size_t n, int atomic) {
 #ifdef CAP_GC_TESTING
     cap_gc_test_entry_regs = (uintptr_t)&regs;
 #endif
-    void *p = cap_gc_alloc_below_entry(n, atomic);
+    void *p = cap_gc_alloc_below_entry(h, n, atomic);
     __asm__ __volatile__("" : : "r"(&regs) : "memory");   /* regs stays live, and in this frame */
     return p;
 }
@@ -1691,38 +1772,39 @@ CAP_NO_SANITIZE static void *cap_gc_alloc_collecting(size_t n, int atomic) {
    A collection the allocator starts otherwise (a large allocation or a page near the heap limit)
    has no entry frame and scans from its own frame, which is conservative: the prediction only
    decides where the roots are taken, never whether a collection is safe. */
-static inline int cap_gc_alloc_may_collect(size_t n) {
-    if (CAP_GC_UNLIKELY(!cap_gc.inited)) return 1;
-    if (cap_gc.stress > 0) return cap_gc.stress_count + 1 >= cap_gc.stress;
-    return cap_gc_saturating_add(cap_gc.since, n ? n : 1) > cap_gc.threshold;
+static inline int cap_gc_alloc_may_collect(CapHeap *h, size_t n) {
+    if (CAP_GC_UNLIKELY(!h->inited)) return 1;
+    if (h->stress > 0) return h->stress_count + 1 >= h->stress;
+    return cap_gc_saturating_add(h->since, n ? n : 1) > h->threshold;
 }
 
 static inline void *cap_gc_alloc(size_t n, int atomic) {
     /* Every store and write-barrier log entry made before this allocation is in memory
        before any collection it starts, even when this function is inlined. */
     __asm__ __volatile__("" ::: "memory");
-    if (CAP_GC_UNLIKELY(cap_gc_alloc_may_collect(n))) return cap_gc_alloc_collecting(n, atomic);
-    return cap_gc_alloc_body(n, atomic);
+    CapHeap *h = cap_heap;
+    if (CAP_GC_UNLIKELY(cap_gc_alloc_may_collect(h, n))) return cap_gc_alloc_collecting(h, n, atomic);
+    return cap_gc_alloc_body(h, n, atomic);
 }
 
-static inline void *cap_gc_alloc_body(size_t n, int atomic) {
-    if (!cap_gc.inited) cap_gc_init();
+static inline void *cap_gc_alloc_body(CapHeap *h, size_t n, int atomic) {
+    if (!h->inited) cap_gc_init();
     if (atomic < 0 || atomic >= CAP_KINDS)
         cap_panic("invalid allocation kind", "CWE-682", 0);
     if (n == 0) n = 1;
     if (n > CAP_MAX_LEN)
         cap_panic("allocation exceeds maximum object size", "CWE-789", 0);
-    cap_gc.since = cap_gc_saturating_add(cap_gc.since, n);
-    cap_gc.total = cap_gc_saturating_add(cap_gc.total, n);
-    if (cap_gc.stress > 0) {
-        if (++cap_gc.stress_count >= cap_gc.stress) {
-            cap_gc.stress_count = 0;
-            cap_gc.stress_forced = 1;
-            cap_gc_collect_kind(0);
-            cap_gc.stress_forced = 0;
+    h->since = cap_gc_saturating_add(h->since, n);
+    h->total = cap_gc_saturating_add(h->total, n);
+    if (h->stress > 0) {
+        if (++h->stress_count >= h->stress) {
+            h->stress_count = 0;
+            h->stress_forced = 1;
+            cap_gc_collect_kind(h, 0);
+            h->stress_forced = 0;
         }
-    } else if (cap_gc.since > cap_gc.threshold) {
-        cap_gc_collect_kind(cap_gc_full_for(&cap_gc, n));
+    } else if (h->since > h->threshold) {
+        cap_gc_collect_kind(h, cap_gc_full_for(h, n));
     }
     if (n > cap_class_size[CAP_NCLASS - 1]) {
         size_t alloc_size = n;
@@ -1730,10 +1812,10 @@ static inline void *cap_gc_alloc_body(size_t n, int atomic) {
             size_t rounded = cap_gc_checked_add(n, (size_t)CAP_PAGE_SIZE - 1);
             alloc_size = rounded & ~((size_t)CAP_PAGE_SIZE - 1);
         }
-        if (cap_gc_heap_would_exceed(alloc_size)) {
-            cap_gc_collect();
-            cap_gc_release_spares_for(alloc_size);
-            if (cap_gc_heap_would_exceed(alloc_size))
+        if (cap_gc_heap_would_exceed(h, alloc_size)) {
+            cap_gc_collect_kind(h, 1);
+            cap_gc_release_spares_for(h, alloc_size);
+            if (cap_gc_heap_would_exceed(h, alloc_size))
                 cap_panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400", 0);
         }
         void *p;
@@ -1745,52 +1827,52 @@ static inline void *cap_gc_alloc_body(size_t n, int atomic) {
             p = calloc(1, n);
             if (!p) cap_gc_oom();
         }
-        if (cap_gc.nlarge > cap_gc.caplarge ||
-            (cap_gc.caplarge > 0 && !cap_gc.large))
+        if (h->nlarge > h->caplarge ||
+            (h->caplarge > 0 && !h->large))
             cap_panic("large-object metadata invariant violated", "CWE-682", 0);
-        if (cap_gc.nlarge == cap_gc.caplarge) {
-            size_t nc = cap_gc_next_capacity(cap_gc.caplarge,
-                                             cap_gc_checked_add(cap_gc.nlarge, 1),
+        if (h->nlarge == h->caplarge) {
+            size_t nc = cap_gc_next_capacity(h->caplarge,
+                                             cap_gc_checked_add(h->nlarge, 1),
                                              64, sizeof(CapLarge));
             CapLarge *nl = (CapLarge *)cap_gc_meta_array(nc, sizeof(CapLarge));
-            if (cap_gc.nlarge) memcpy(nl, cap_gc.large, sizeof(CapLarge) * cap_gc.nlarge);
-            free(cap_gc.large);
-            cap_gc.large = nl;
-            cap_gc.caplarge = nc;
+            if (h->nlarge) memcpy(nl, h->large, sizeof(CapLarge) * h->nlarge);
+            free(h->large);
+            h->large = nl;
+            h->caplarge = nc;
         }
         CapLarge l = {(char *)p, n, alloc_size, atomic, 0, 0};
-        size_t at = cap_gc.nlarge++;
-        while (at > 0 && (uintptr_t)cap_gc.large[at - 1].base > (uintptr_t)p) { cap_gc.large[at] = cap_gc.large[at - 1]; at--; }
-        cap_gc.large[at] = l;
-        cap_gc.heap = cap_gc_checked_add(cap_gc.heap, alloc_size);
-        if (cap_gc.heap > cap_gc.peak_heap) cap_gc.peak_heap = cap_gc.heap;
-        cap_gc_range((uintptr_t)p, (uintptr_t)p + n);
+        size_t at = h->nlarge++;
+        while (at > 0 && (uintptr_t)h->large[at - 1].base > (uintptr_t)p) { h->large[at] = h->large[at - 1]; at--; }
+        h->large[at] = l;
+        h->heap = cap_gc_checked_add(h->heap, alloc_size);
+        if (h->heap > h->peak_heap) h->peak_heap = h->heap;
+        cap_gc_range(h, (uintptr_t)p, (uintptr_t)p + n);
         return p;
     }
     int cls = cap_class_of[(n + 15) >> 4];
-    if (cap_gc.nspare > cap_gc.capspare ||
-        (cap_gc.nspare > 0 && !cap_gc.spare))
+    if (h->nspare > h->capspare ||
+        (h->nspare > 0 && !h->spare))
         cap_panic("spare-page storage invariant violated", "CWE-682", 0);
-    if (!cap_gc_has_free(atomic, cls)) {
-        size_t page_charge = cap_gc.nspare && !cap_gc.spare[cap_gc.nspare - 1]->released
+    if (!cap_gc_has_free(h, atomic, cls)) {
+        size_t page_charge = h->nspare && !h->spare[h->nspare - 1]->released
                            ? 0 : (size_t)CAP_PAGE_SIZE;
-        if (cap_gc_heap_would_exceed(page_charge)) {
-            cap_gc_collect();
-            if (!cap_gc_has_free(atomic, cls)) {
-                cap_gc_release_spares_for(CAP_PAGE_SIZE);
-                page_charge = cap_gc.nspare && !cap_gc.spare[cap_gc.nspare - 1]->released
+        if (cap_gc_heap_would_exceed(h, page_charge)) {
+            cap_gc_collect_kind(h, 1);
+            if (!cap_gc_has_free(h, atomic, cls)) {
+                cap_gc_release_spares_for(h, CAP_PAGE_SIZE);
+                page_charge = h->nspare && !h->spare[h->nspare - 1]->released
                             ? 0 : (size_t)CAP_PAGE_SIZE;
-                if (cap_gc_heap_would_exceed(page_charge))
+                if (cap_gc_heap_would_exceed(h, page_charge))
                     cap_panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400", 0);
             }
         }
     }
-    if (!cap_gc_has_free(atomic, cls)) {
-        cap_gc_new_page(atomic, cls);
-        if (cap_gc.heap > cap_gc.peak_heap) cap_gc.peak_heap = cap_gc.heap;
+    if (!cap_gc_has_free(h, atomic, cls)) {
+        cap_gc_new_page(h, atomic, cls);
+        if (h->heap > h->peak_heap) h->peak_heap = h->heap;
     }
     if (atomic == 2) {
-        CapPage *pg = cap_gc_find_secret_page(cls);
+        CapPage *pg = cap_gc_find_secret_page(h, cls);
         if (!pg || !pg->free_slots || !pg->free_count ||
             pg->free_count > pg->free_cap || pg->free_cap != pg->nobj)
             cap_panic("secret-page free-slot invariant failed", "CWE-682", 0);
@@ -1802,40 +1884,150 @@ static inline void *cap_gc_alloc_body(size_t n, int atomic) {
         memset(secret_slot, 0, pg->objsize);
         return secret_slot;
     }
-    void **slot = (void **)cap_gc.freelist[atomic][cls];
-    cap_gc.freelist[atomic][cls] = *slot;
+    void **slot = (void **)h->freelist[atomic][cls];
+    h->freelist[atomic][cls] = *slot;
     /* The slot's page: a sweep threads a page's slots one after another, so it is nearly
        always the page the last slot came from; otherwise it is looked up as before. */
-    CapPage *pg = cap_gc.recent[atomic][cls];
+    CapPage *pg = h->recent[atomic][cls];
     if (!pg || ((uintptr_t)slot & ~(CAP_PAGE_SIZE - 1)) != (uintptr_t)pg->base) {
-        pg = cap_gc_page_of((uintptr_t)slot);
-        cap_gc.recent[atomic][cls] = pg;
+        pg = cap_gc_page_of(h, (uintptr_t)slot);
+        h->recent[atomic][cls] = pg;
     }
     pg->alloc[((uintptr_t)slot - (uintptr_t)pg->base) / pg->objsize] = 1;
     memset(slot, 0, cap_class_size[cls]);
     return slot;
 }
 
-/* Register the address of a global that may hold a pointer into the heap. */
+/* Register the address of a word outside every heap that may hold a pointer into the current one:
+   a global, or an actor's record. */
 static void cap_gc_root(void **addr) {
+    CapHeap *h = cap_heap;
     if (!addr)
         cap_panic("null registered root slot", "CWE-476", 0);
-    if (cap_gc.nroots > cap_gc.caproots ||
-        (cap_gc.caproots > 0 && !cap_gc.roots))
+    if (h->nroots > h->caproots ||
+        (h->caproots > 0 && !h->roots))
         cap_panic("root metadata invariant violated", "CWE-682", 0);
-    if (cap_gc.nroots == cap_gc.caproots) {
-        size_t nc = cap_gc_next_capacity(cap_gc.caproots,
-                                         cap_gc_checked_add(cap_gc.nroots, 1),
+    if (h->nroots == h->caproots) {
+        size_t nc = cap_gc_next_capacity(h->caproots,
+                                         cap_gc_checked_add(h->nroots, 1),
                                          64, sizeof(void **));
         void ***nr = (void ***)cap_gc_meta_array(nc, sizeof(void **));
-        if (cap_gc.nroots) memcpy(nr, cap_gc.roots, sizeof(void **) * cap_gc.nroots);
-        free(cap_gc.roots);
-        cap_gc.roots = nr;
-        cap_gc.caproots = nc;
+        if (h->nroots) memcpy(nr, h->roots, sizeof(void **) * h->nroots);
+        free(h->roots);
+        h->roots = nr;
+        h->caproots = nc;
     }
-    if (cap_gc.nroots >= cap_gc.caproots)
+    if (h->nroots >= h->caproots)
         cap_panic("root metadata capacity invariant violated", "CWE-682", 0);
-    cap_gc.roots[cap_gc.nroots++] = addr;
+    h->roots[h->nroots++] = addr;
+}
+
+/* ---- one heap for each actor -------------------------------------------------
+ * Each actor allocates from a heap of its own, up to a quota fixed when it is made. The quotas come
+ * out of a pool, and the pool out of the program's own limit (cap_heap_reserve), so all heaps
+ * together never pass CAPSTAN_MAX_HEAP.
+ *
+ * A heap is collected in one of two places. Between two handlers of its actor nothing of the actor
+ * is on any stack, so its registered roots are all there are (cap_heap_collect_at_rest). While a
+ * handler runs, an allocation that needs a collection scans the handler's part of the stack as well
+ * (cap_heap_run, cap_gc_scan_top). */
+
+static size_t cap_heap_pool = 0;                 /* bytes promised to actors, not yet to one of them */
+#define CAP_ACTOR_THRESHOLD ((size_t)1 << 20)    /* the most an actor allocates before a collection is due */
+
+/* Moves `bytes` from what the program's own heap may use into the pool. Returns 0, having changed
+   nothing, if the heap does not have that much left. */
+static int cap_heap_reserve(size_t bytes) {
+    cap_gc_init();
+    if (cap_gc.heap > cap_gc.max_heap || bytes >= cap_gc.max_heap - cap_gc.heap) return 0;
+    cap_gc.max_heap -= bytes;                    /* never to 0, which would mean no limit */
+    cap_heap_pool = cap_gc_checked_add(cap_heap_pool, bytes);
+    return 1;
+}
+
+/* A new, empty heap that may hold `quota` bytes, or NULL if the pool does not have them or they are
+   less than one page. Its settings are those of the program's heap. */
+static CapHeap *cap_heap_open(size_t quota) {
+    if (quota < CAP_PAGE_SIZE || quota > cap_heap_pool) return NULL;
+    cap_heap_pool -= quota;
+    CapHeap *h = (CapHeap *)cap_gc_meta(sizeof(CapHeap));
+    h->inited = 1;
+    h->stress = cap_gc.stress;
+    h->gen = cap_gc.gen;
+    h->gen_verify = cap_gc.gen_verify;
+    h->barriered = cap_gc.barriered;
+    h->quarantine = cap_gc.quarantine;
+    h->max_heap = quota;
+    h->min_threshold = quota / 4 < CAP_ACTOR_THRESHOLD ? quota / 4 : CAP_ACTOR_THRESHOLD;
+    h->threshold = h->min_threshold;
+    h->lo = UINTPTR_MAX;
+    h->next = cap_gc.next;
+    cap_gc.next = h;
+    return h;
+}
+
+/* Registers a word of an actor's record as a root of that actor's heap. */
+static void cap_heap_root(CapHeap *h, void **addr) {
+    CapHeap *was = cap_heap;
+    cap_heap = h;
+    cap_gc_root(addr);
+    cap_heap = was;
+}
+
+/* Collects h while no handler of its actor runs: from its registered roots only. */
+static void cap_heap_collect_at_rest(CapHeap *h, int full) {
+    /* As in cap_gc_alloc: every store and write-barrier log entry so far is in memory first. */
+    __asm__ __volatile__("" ::: "memory");
+    if (h == cap_heap) cap_panic("a heap in use was collected as if it were at rest", "CWE-416", 0);
+    h->at_rest = 1;
+    cap_gc_collect_kind(h, full);
+    h->at_rest = 0;
+}
+
+/* After a handler: collect if half of what may be allocated between collections is used. It costs
+   less here than in the middle of the next handler, and no stack word can keep garbage alive. */
+static void cap_heap_rest(CapHeap *h) {
+    if (h->stress > 0 || h->since > h->threshold / 2) cap_heap_collect_at_rest(h, 0);
+}
+
+/* Runs one handler of the actor whose heap is h. What it allocates comes from h, and a collection
+   it starts scans the stack from this frame down. */
+CAP_NO_SANITIZE static void cap_heap_run(CapHeap *h, void (*handler)(void *), void *arg) {
+    volatile char marker = 0;
+    if (cap_worker.handler_top) cap_panic("a handler started inside another", "CWE-691", 0);
+    CapHeap *was = cap_heap;
+    cap_worker.handler_top = (char *)&marker;
+    cap_heap = h;
+    handler(arg);
+    cap_heap = was;
+    cap_worker.handler_top = NULL;
+    (void)marker;
+}
+
+/* The end of an actor: everything in its heap is freed, as a collection frees it (secrets are wiped,
+   every other block cleared), its pages go to the pool any heap may take from, and its quota goes
+   back. Under CAPSTAN_GC_VERIFY its blocks are quarantined instead, and stay checked. */
+static void cap_heap_close(CapHeap *h) {
+    if (h == &cap_gc || h == cap_heap || h->closed)
+        cap_panic("a heap in use was closed", "CWE-416", 0);
+    h->nroots = 0;
+    cap_heap_collect_at_rest(h, 1);
+    cap_heap_pool = cap_gc_checked_add(cap_heap_pool, h->max_heap);
+    free(h->roots); h->roots = NULL; h->caproots = 0;
+    free(h->mstack); h->mstack = NULL; h->mcap = 0;
+    if (h->quarantine) { h->closed = 1; return; }
+    if (h->nspare != h->npages || h->nlarge)
+        cap_panic("a closed heap still holds an object", "CWE-401", 0);
+    for (size_t i = 0; i < h->npages; i++) {
+        cap_gc_release(h, h->pages[i]);
+        cap_pages_give(h->pages[i]);
+    }
+    CapHeap **at = &cap_gc.next;
+    while (*at && *at != h) at = &(*at)->next;
+    if (!*at) cap_panic("a closed heap is not in the list of heaps", "CWE-682", 0);
+    *at = h->next;
+    free(h->pages); free(h->ptab); free(h->spare); free(h->large); free(h->qlarge);
+    free(h);
 }
 
 #endif

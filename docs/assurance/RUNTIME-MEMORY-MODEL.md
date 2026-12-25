@@ -16,6 +16,7 @@ The current runtime uses a non-moving, conservative, mark-and-sweep collector im
 - **Conservative retention:** an allocation retained because a machine word happens to look like a pointer into it, even if the program does not intend that word to be a reference.
 - **Reclamation:** returning an unreachable allocation slot or large allocation to the allocator/operating system. Reclamation is not the same as deterministic destruction.
 - **Heap accounting:** the collector's `cap_gc.heap` counter. It is not process RSS and does not include every allocation made by the process.
+- **Actor heap:** a separate `CapHeap` with its own pages, roots, marks and quota. It is collected by itself, between two handlers from its registered roots alone, or during a handler with that handler's part of the stack. No object of one heap may refer into another; `CAPSTAN_GC_VERIFY` and `CAPSTAN_GC_GEN_VERIFY` stop a program in which one does. No compiled program opens one yet.
 
 The collector is non-moving: it does not relocate a live allocation. A live object's address therefore remains stable across collections in the current implementation.
 

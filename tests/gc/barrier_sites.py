@@ -54,7 +54,7 @@ __builtin_sub_overflow __builtin_clzll __builtin_ctzll __builtin_popcountll
 va_start va_end va_arg isalpha isdigit isspace tolower toupper
 if while for switch return do else case defined
 """.split())
-ALLOCATORS = {"cap_gc_alloc", "cap_gc_collect", "cap_gc_collect_kind"}
+ALLOCATORS = {"cap_gc_alloc", "cap_gc_collect", "cap_gc_collect_kind", "cap_heap_collect_at_rest"}
 # Macros known not to allocate. Any other name that is not a function of the headers and not
 # in LIBC counts as allocating, whatever its case (review rv33 item 4).
 NONALLOC_MACROS = {"CAP_LOC_FILE", "CAP_LOC_LINE", "CAP_UNLIKELY", "S_ISDIR", "S_ISLNK", "S_ISREG"}
@@ -317,8 +317,13 @@ def runtime_check(listing):
         errors.append("cap_gc_alloc does not begin with the compiler barrier")
     callers = [f for f, (x, y) in funcs.items() if re.search(r"\bcap_gc_collect(_kind)?\s*\(", text[x:y])]
     for f in callers:
-        if f not in ("cap_gc_alloc", "cap_gc_alloc_body", "cap_gc_collect"):
-            errors.append(f"{f} starts a collection: only cap_gc_alloc (after its compiler barrier) may")
+        if f not in ("cap_gc_alloc", "cap_gc_alloc_body", "cap_gc_collect", "cap_heap_collect_at_rest"):
+            errors.append(f"{f} starts a collection: only cap_gc_alloc and cap_heap_collect_at_rest (after their compiler barriers) may")
+    # An actor's heap is also collected between two of its handlers, when no compiled code of the
+    # actor is running (concurrency plan, P2). That entry begins with the same barrier.
+    a, b = funcs["cap_heap_collect_at_rest"]
+    if not text[a:b].lstrip().startswith("__asm__ __volatile__("):
+        errors.append("cap_heap_collect_at_rest does not begin with the compiler barrier")
     # cap_gc_alloc_body is the allocator itself, split from its entry so that an allocation that
     # collects takes its roots in an entry frame of its own (#1190). It is reached only through
     # cap_gc_alloc, after the barrier: directly, or through cap_gc_alloc_collecting,
