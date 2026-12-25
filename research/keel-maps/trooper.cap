@@ -74,7 +74,7 @@ export struct Ride {
 List<int> noughts(int n) { List<int> l = new List<int>(); for (int i = 0; i < n; i += 1) { l.push(0); } return l; }
 export Ride ride_() {
     return new Ride{ mode: 0, x: 0, z: 0, high: 0, up: 0, angle: 0, look: 0, tip: 0, speed: 0, phase: 0, mounted: 0, horse: NO_HORSE, wind: 1000, sound_: 3, hurt: 3, trust: 0, shod: 0,
-        ms: 0, state: 0, since: 0, swing: 0, downed: 0, crossed: 0, end_: 0, word: 0, until: 0, shaken: 0, seed: 1, works: 0, town: 0, broken: 0, over_line: 0, met: 0, asked: 0, watered: 0, offered: 0, began: 0, unhorsed: 0, true_: 0, fed: 0, called: 0, cheek: 0, act: 0, act_at: 0, upstairs: 0, played: 0, city: noughts(32), fit: noughts(20),
+        ms: 0, state: 0, since: 0, swing: 0, downed: 0, crossed: 0, end_: 0, word: 0, until: 0, shaken: 0, seed: 1, works: 0, town: 0, broken: 0, over_line: 0, met: 0, asked: 0, watered: 0, offered: 0, began: 0, unhorsed: 0, true_: 0, fed: 0, called: 0, cheek: 0, act: 0, act_at: 0, upstairs: 0, played: 0, city: noughts(32), fit: noughts(STORES),
         mate: noughts(MATES * M), foe: noughts(FOES * F_), shell: noughts(SHELLS * 5), puff: noughts(PUFFS * PF), heard: noughts(1 + 24 * 3), view: noughts(1 + VIEWS * V_), puffed: 0, leg: 0, dark: 0, gaze: 0 };
 }
 
@@ -150,7 +150,8 @@ export int horse_can(int i, int what) {
     if (what == 1) { return hold((n[8] * 5 + n[7] * 3 + 700) / 72, 5, 100); }
     return hold((1000 - n[3]) * 6 / 100 + n[8] * 4 / 100, 5, 100);
 }
-int top_speed(Ride r) { return 10600 + horse_can(r.horse, 0) * 24 + r.shod * 250 - slower_(r); }
+int top_speed(Ride r) { return still_good_for(r, 10600 + horse_can(r.horse, 0) * 24 + r.shod * 250); }
+export int heart_of(int i) { if (i < 0) { return 500; } return nature_of(i)[8]; }
 int steady(Ride r) { return hold(horse_can(r.horse, 2) + r.trust * 8 + calmer_(r), 5, 98); }
 
 // ---- where a rider sits, stride by stride ---------------------------------------------------------------------
@@ -256,7 +257,7 @@ int riding_(Ride r) { int n = 0; for (int i = 0; i < MATES; i += 1) { if (r.mate
 
 void horse_hit(Ride r) {
     if (r.state != 0 || (r.true_ == 1 && r.roll_(100) < 62)) { return; }
-    r.sound_ -= 1; r.shaken = 700; fit_add(r, H_MOOD, -220); fit_add(r, M_MOOD, -60); r.hear(S_HIT, r.x, r.z);
+    r.sound_ -= 1; r.shaken = 700; fit_add(r, H_MOOD, -120); startle(r, 450); fit_add(r, M_MOOD, -60); r.hear(S_HIT, r.x, r.z);
     if (r.sound_ > 0) { r.tell(5, 3500); r.speed = r.speed * 8 / 10; return; }
     r.state = 1; r.since = r.ms; r.hear(S_FALL, r.x, r.z); r.tell(6, 7000); r.look = 0;
 }
@@ -268,7 +269,7 @@ void me_hit(Ride r) {
 }
 void finish(Ride r, int how) { if (r.state == 2) { return; } r.state = 2; r.since = r.ms; r.end_ = how; if (r.true_ == 1 && how == 4) { r.end_ = 1; } }
 
-void mate_down(Ride r, int i) { int o = i * M; if (r.mate[o + 5] != 0 || (r.true_ == 1 && r.roll_(100) < 71)) { return; } r.mate[o + 5] = 1; r.mate[o + 9] = 0; r.hear(S_FALL, r.mate[o], r.mate[o + 1]); for (int k = 0; k < 6; k += 1) { r.smoke(r.mate[o] + r.roll_(2400) - 1200, 300, r.mate[o + 1] + r.roll_(2400) - 1200, 1500, 0); } }
+void mate_down(Ride r, int i) { int o = i * M; if (r.mate[o + 5] != 0 || (r.true_ == 1 && r.roll_(100) < 86)) { return; } r.mate[o + 5] = 1; r.mate[o + 9] = 0; r.hear(S_FALL, r.mate[o], r.mate[o + 1]); for (int k = 0; k < 6; k += 1) { r.smoke(r.mate[o] + r.roll_(2400) - 1200, 300, r.mate[o + 1] + r.roll_(2400) - 1200, 1500, 0); } }
 void foe_down(Ride r, int i) { if (r.foe[i * F_ + 2] != 0) { return; } r.foe[i * F_ + 2] = 1; r.foe[i * F_ + 3] = 0; }
 
 // One shot, at me or at one of us. The closer and the faster we came, the more of it went over: they did not lower their sights.
@@ -356,7 +357,7 @@ void their_fire(Ride r) {
             for (int k = 0; k < 16; k += 1) { r.smoke(x + r.roll_(5200) - 2600, 300 + r.roll_(3600), z + r.roll_(5200) - 2600, 1700 + r.roll_(2100), 2); }
             for (int k = 0; k < MATES; k += 1) { if (size_(r.mate[k * M] - x) + size_(r.mate[k * M + 1] - z) < 7000 && r.roll_(100) < 40) { mate_down(r, k); } }
             int d = size_(r.x - x) + size_(r.z - z);
-            if (d < 34000) { r.shaken = int_max(r.shaken, 700 - d / 60); if (r.mounted == 1 && r.state == 0 && r.roll_(100) > steady(r)) { r.angle = (r.angle + (r.roll_(2) * 2 - 1) * (1800 + r.roll_(3200))) & 65535; r.speed = r.speed * 7 / 10; r.hear(S_SNORT, r.x, r.z); r.tell(4, 2500); } }
+            if (d < 34000) { startle(r, 260 - d / 170); r.shaken = int_max(r.shaken, 700 - d / 60); if (r.mounted == 1 && r.state == 0 && r.roll_(100) > steady(r)) { r.angle = (r.angle + (r.roll_(2) * 2 - 1) * (1800 + r.roll_(3200))) & 65535; r.speed = r.speed * 7 / 10; r.hear(S_SNORT, r.x, r.z); r.tell(4, 2500); } }
             if (d < 7200 && r.state == 0) { if (r.mounted == 1 && r.roll_(100) < 70) { horse_hit(r); } else { me_hit(r); } }
         }
     }
