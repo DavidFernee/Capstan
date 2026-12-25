@@ -28,6 +28,16 @@ Replicas, and restored ships, drawn, weighed and sailed from their published fig
 | Falie, 1919 | Port Adelaide | 33.2 m, 6.55 m, 3.51 m, none (250 t supposed at 2.85 m) | 51 t of steel and timber | 7.4 kn |
 | May Queen, 1867 | Hobart | 20.06 m, 5.39 m, 1.52 m, none (76 t supposed) | 19 t | 6.9 kn |
 | Solway Lass, 1902 | Airlie Beach | 29 m, 5.90 m, none, none (2.5 m and 170 t supposed) | 36 t of steel and timber | 8.6 kn |
+| Cutty Sark, 1869 | Greenwich, in dry dock | 64.8 m, 10.97 m, 6.10 m, 2,134 t | 450 t of teak, oak and iron | 9.4 kn |
+| Glenlee, 1896 | Glasgow | 74.8 m, 11.38 m, none, c. 2,990 t (4.1 m and 2,050 t supposed, without cargo) | 411 t of steel and timber | 8.9 kn |
+| Discovery, 1901 | Dundee | 52.4 m, 10.06 m, 4.0 to 5.8 m, 1,570 t (at 5.2 m supposed) | 352 t | 7.8 kn |
+| HMS Gannet, 1878 | Chatham | 51.8 m, 10.97 m, 4.8 m, 1,148 t | 275 t of teak and iron | 8.9 kn |
+| Tenacious, 2000 | Southampton | 54.0 m hull, 10.6 m, 4.58 m, 714 t | 147 t | 9.1 kn |
+| Pelican of London, 1948 | Britain | 34.6 m hull, 7.03 m, 3.95 m, 370 t | 79 t of steel and timber | 8.0 kn |
+| Golden Hinde, 1973 | London | 31.1 m hull, 6.99 m, 4.3 m, 295 t | 68 t | 7.6 kn |
+| Matthew, 1996 | Bristol | 24 m overall, 6.25 m, 2.13 m, 85 t | 24 t | 7.9 kn |
+| HMS Trincomalee, 1817 | Hartlepool | 45.8 m, 12.17 m, none, none (5.0 m and 1,450 t supposed) | 303 t of teak | 8.6 kn |
+| HMS Warrior, 1860 | Portsmouth | 115.9 m, 17.8 m, 8.15 m, 9,284 t | 2,866 t of iron and timber | 8.5 kn |
 
 `check.sh` builds the programs and checks them. `build/tallship_photo 0` prints everything known of the first ship: what is printed and by whom, what is
 supposed and why, and what is missing. `build/tallship_photo 0 1` draws her from view 1 in about a minute, most of it the crew (view 11 leaves them ashore and is much quicker); a sample count and strip numbers after that make
@@ -35,13 +45,13 @@ a photograph by following light.
 
 ![Duyfken](../images/duyfken.jpg)
 
-All twenty-four, by following light, in the order of the table above. None has yet been held against a photograph of the real ship.
+Australia's twenty-four, by following light, in the order of the table above. None has yet been held against a photograph of the real ship.
 
-![All twenty-four](../images/tall-ships.jpg)
+![Australia's twenty-four](../images/tall-ships.jpg)
 
 ## Sailing them live
 
-`build_web.sh` makes a page that sails all of them on Port Phillip Bay, in K7's renderer, into `build/web`. Serve that folder and open `tall-ships.html`, or `historic-ships.html` for Polly Woodside, City of Adelaide, Falie, May Queen and Solway Lass: one page with all of them is too large to put online. It needs Emscripten.
+`build_web.sh` makes a page that sails all of them on Port Phillip Bay, in K7's renderer, into `build/web`. Serve that folder and open `tall-ships.html`, `historic-ships.html` (Polly Woodside, City of Adelaide, Falie, May Queen and Solway Lass) or `britain-ships.html`: one page with all of them is too large to put online. It needs Emscripten.
 
 - `../lib/sail/figures.cap` works out what the sea and wind need to know from the ship as drawn: cloth, weight, stiffness, drag, and where her people stand.
 - `../lib/sail/underway.cap` sails her: helm, trim, tacking, wearing, missed stays, leeway, heel and way astern. The page only steers it and draws.
@@ -79,6 +89,10 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
   cut to what is usual they make 1,189 against 1,100 printed. With 21 sails, working out the trim afresh for every rope took minutes, so it is now kept.
 - **Søren Larsen** and **Leeuwin II** were one new file each. Wire rigging is now told from the rope a ship is given: a ship in wire gets a stay for every staysail and more
   backstays, iron or not. Søren Larsen brought one new fitting, a boom gallows.
+- **Cutty Sark** has every mast and yard printed, as she was rigged for tea and as rigged later, so nothing aloft is guessed but where on its mast a yard hangs.
+  Glenlee, Discovery, HMS Gannet, Tenacious and HMS Warrior take their sails from hers: heights piece by piece of each mast, lengths by where the masts stand. Copy her for a square-rigged ship.
+- **Golden Hinde** and **Matthew** are Duyfken scaled to their printed height, area and hull, and **HMS Trincomalee** is Endeavour. Their masts must be made thinner than plain scaling gives, or the lower yards touch them.
+- A lower topsail yard needs about 2.3 m above the top, or it goes through the cap; a lower main yard needs about 1.8 m below it, for the stay.
 - A deck laid further forward than a hollow stem reaches at that height used to hang there as a dark slab. The check on the keel's depth found it; the deck now ends where the hull does.
 - Whoever makes a line fast stands about 700 mm in from the rail; closer than that, a coil or a pin goes into them. Boat beams reach right across the deck.
 - The weight check found a real mistake: some timbers have a soaked weight on record and some only a dry one, and mixing them made Huon pine heavier than oak.
@@ -98,7 +112,10 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
   South Passage's beam and draught were not found, and her plates and frames were chosen heavy enough to carry her printed light weight sensibly.
   Amity, Norfolk, Polly Woodside and City of Adelaide do not sail today; here they are put afloat. Polly Woodside and City of Adelaide wear James Craig's masts, yards and sails, set further apart or closer;
   City of Adelaide's masts were taken out in 1893, and she is drawn as she sailed. Amity's first builders used birch and hackmatack; jarrah stands in, since what the replica is built of was not found.
-- **No photograph has been compared.** Wikimedia Commons has many of these ships, but refused the downloads.
+- **Of Britain's ten, only Cutty Sark's spars are printed.** Trincomalee has two spars printed, Gannet two, Golden Hinde, Matthew and Pelican of London a height; the rest are by eye, and so are decks and
+  most colours. Glenlee is put afloat without cargo, since 2,990 t is printed without a draught. Warrior's armour is spread over all her topsides, her gun decks are not drawn, and 4,497 m2 of sail is printed against 3,637 drawn.
+  HMS Unicorn is not here: she was never rigged. Tenacious's Siberian larch and Cutty Sark's rock elm have no record in the library; pine and white oak stand in.
+- **No photograph has been compared.** Wikimedia Commons and Flickr have many of these ships, but refused the downloads.
 - **Colours are only partly sourced.** Duyfken's follow the painting guide of a kit of the replica. Notorious is finished in oil and tar, as printed. Endeavour's varnish,
   blue and gold follow a [kit of the original ship](https://www.astramodel.cz/manualy/K/kr-800774_endeavour_man.pdf); her bottom and red inside, and all of Lady Nelson's, are from memory.
 - **Deck layouts are by eye.** What each ship carries is partly printed; where it stands is not.
@@ -107,7 +124,8 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 - Running lines are not held clear of the shrouds or each other, and yards change from one trim to the next at a step. The tiller and wheel do not turn.
 - Cotton canvas stands in for Duradon, whose makers publish weights but no strength. Duyfken's flax is taken from lighter cloths.
 
-Sources: [Duyfken](https://sea.museum/duyfken), [Endeavour](https://sea.museum/whats-on/our-fleet/hmb-endeavour/ship-specifications),
+Sources: Britain's ten from Wikipedia, [National Historic Ships UK](https://www.nationalhistoricships.org.uk) and the pages each ship's own file names, among them [Cutty Sark's builder's specification](https://web.ncf.ca/bf250/willis.html);
+[Duyfken](https://sea.museum/duyfken), [Endeavour](https://sea.museum/whats-on/our-fleet/hmb-endeavour/ship-specifications),
 [James Craig](https://shfmember.org.au/explore-the-fleet/our-operational-vessels/james-craig-1874-tall-ship/specifications/) and her
 [engineering heritage nomination](https://portal.engineersaustralia.org.au/system/files/engineering-heritage-australia/nomination-title/HRP.James%20Craig.Nomination.2%20Nov%202015.pdf),
 [Søren Larsen](https://sorenlarsen.co.nz/specifications.html), [Leeuwin II](https://sailleeuwin.com/?p=180) and her [register entry](https://www.amsa.gov.au/vessels-operators/ship-registration/list-registered-ships/leeuwin-ii),
