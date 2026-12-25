@@ -32,6 +32,9 @@ silent until the first click, tap or key, and does not count a gamepad's button 
 
 ## Putting one in a game
 
+`web/front.js` puts a menu over a page that already has a game in it, with the words, the small print and a sheet for the controls; its top
+says how. `sh build.sh cell` builds one menu and the sounds, without the page. Underneath it is:
+
     const menu = await Menu.open({ canvas, wasm, sounds, line, things, tell: [[3, 7]], on: (id, value) => { ... } });
 
 `line` shows the words for what is under the hand; `things` is an empty element, kept in the page but out of sight, that is filled with real

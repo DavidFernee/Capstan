@@ -43,6 +43,7 @@ const int S_TAG = 5;
 const int S_RING = 6;
 const int S_HERE = 7;
 const int S_PENCIL = 8;
+const int S_MINE = 9;
 
 // Where on the page a point of the sheet lies, u and v in thousandths of the sheet.
 int across(Menu m, int u, int v) { return m.map_x + (m.map_w * (u - 500) / 1000 * cos16(m.turn) - m.map_h * (v - 500) / 1000 * sin16(m.turn)) / 65536; }
@@ -64,11 +65,11 @@ export Menu menu_open(int w, int h, int dens, int seed) {
     if (tall) {
         p.push(prop(MAP_NOISE, PROP_DIAL, "Noise", "How loud the game is.", 170, h - 400, 130, 170).range(0, 10, 7));
         p.push(prop(MAP_KNOW, PROP_CHOICE, "What I know", "How to move, hide, fight and drive.", w - 190, h - 420, 150, 140));
-        p.push(prop(MAP_BOTH, PROP_SWITCH, "Both of us", "Two players on one screen.", w - 190, h - 150, 150, 100));
+        p.push(prop(MAP_BOTH, PROP_SWITCH, "Both of us", "Two players on one screen. A change starts it over.", w - 190, h - 150, 150, 100));
     } else {
         p.push(prop(MAP_NOISE, PROP_DIAL, "Noise", "How loud the game is.", side, 205, 130, 170).range(0, 10, 7));
         p.push(prop(MAP_KNOW, PROP_CHOICE, "What I know", "How to move, hide, fight and drive.", side, 530, 150, 140));
-        p.push(prop(MAP_BOTH, PROP_SWITCH, "Both of us", "Two players on one screen.", side, 794, 150, 84));
+        p.push(prop(MAP_BOTH, PROP_SWITCH, "Both of us", "Two players on one screen. A change starts it over.", side, 794, 150, 84));
     }
     Stage s = new_stage(p);
     s.focus = 0;
@@ -93,7 +94,6 @@ export Menu menu_open(int w, int h, int dens, int seed) {
 
 export Stage menu_stage(Menu m) { return m.stage; }
 
-// 10 and 11: where the player is on the sheet, in thousandths across and down.
 export Ear menu_ear(Menu m) { return m.ear; }
 
 export List<int> menu_noises(Menu m) {
@@ -105,6 +105,7 @@ export List<int> menu_noises(Menu m) {
     return o;
 }
 
+// 10 and 11: where the player is on the sheet, in thousandths across and down.
 export void menu_tell(Menu m, int what, int value) {
     if (what == 1) { m.calm = value != 0; }
     if (what == 2) { m.stage.named(MAP_BOTH).value = clamp(value, 0, 1); }
@@ -113,7 +114,7 @@ export void menu_tell(Menu m, int what, int value) {
     if (what == 11) { m.stage.named(MAP_ON).y = down(m, 500, clamp(value, 60, 940)); }
 }
 
-export int menu_surfaces(Menu m) { return 9; }
+export int menu_surfaces(Menu m) { return 10; }
 
 export List<int> menu_surface(Menu m, int k) {
     if (k == S_BONNET) { return relief_pictures(bonnet(m)); }
@@ -127,6 +128,12 @@ export List<int> menu_surface(Menu m, int k) {
         Form red = form(0, 256, 0xC4231C, 190).stained(236);
         scratch(r, m.grain, stroke4(fx(14), fx(16), fx(56), fx(55)), 900, 500, 2, 3, red);
         scratch(r, m.grain, stroke4(fx(55), fx(14), fx(15), fx(56)), 900, 500, 2, 8, red);
+        return relief_pictures(r);
+    }
+    if (k == S_MINE) {
+        // What is written by the cross goes where the cross goes.
+        Relief r = new_relief(240, 60, 320);
+        scratch_words(r, m.grain, "CARRY ON", (fx(240) - stroke_width("CARRY ON", fx(33))) / 2, fx(12), fx(33), 520, 60, form(0, 256, 0xC4231C, 190).stained(230));
         return relief_pictures(r);
     }
     if (k == S_PENCIL) {
@@ -299,12 +306,16 @@ Relief sheet(Menu m) {
     printed(r, "CAMP FREEDOM", cx, cy - fx(62), 25, ink);
     printed(r, "STRIP NINE", w * 800 / 1000, h * 700 / 1000 + fx(38), 25, ink);
     // What somebody has written on it since.
-    scratch_words(r, g, "CARRY ON", w * 520 / 1000 - fx(78), h * 520 / 1000 - fx(60), fx(33), 520, 60, red);
     scratch_words(r, g, "START OVER", cx - fx(76), cy + fx(42), fx(28), 440, 90, red);
     scratch_words(r, g, "JUST DRIVE", w * 800 / 1000 - fx(76), h * 700 / 1000 - fx(68), fx(28), 440, 130, red);
     // The title block.
     int tx = w - border - fx(330);
     int ty = border + fx(12);
+    // On a narrow sheet it would lie on the camp's name.
+    if (m.tall) {
+        tx = border + fx(12);
+        ty = h - border - fx(110);
+    }
     r.box(tx, ty, fx(318), fx(98), 0, form(0, 256, 0xEFE6CE, 200));
     for (int k = 0; k < 2; k += 1) { frame_line(r, tx + fx(k * 5), ty + fx(k * 5), fx(318 - k * 10), fx(98 - k * 10), 200 - k * 40, ink); }
     printed(r, "THE BIG WET", tx + fx(159), ty + fx(18), 38, ink);
@@ -463,9 +474,12 @@ export List<int> menu_frame(Menu m) {
     o.lay(S_MAP, fx(m.map_x), fx(m.map_y), m.turn, 256, 256, fx(5), 256, 0);
     Prop here = s.named(MAP_ON);
     o.lay(S_HERE, fx(here.x), fx(here.y), 0, 220, 220, fx(9), 256, 0);
+    o.lay(S_MINE, fx(here.x), fx(here.y + 42), m.turn, 256, 256, fx(6), 256, 0);
     for (int i = 0; i < s.props.len(); i += 1) {
         Prop p = s.props[i];
-        if (p.id == MAP_ON || p.id == MAP_AGAIN || p.id == MAP_DRIVE) { o.lay(S_RING, fx(p.x), fx(p.y) - fx(12), 400 + i * 700, 236 + p.warm.at / 12, 236 + p.warm.at / 12, fx(9), p.warm.at, 0); }
+        if (p.id == MAP_ON || p.id == MAP_AGAIN || p.id == MAP_DRIVE) { int low = -12;
+            if (p.id == MAP_ON) { low = 18; }
+            o.lay(S_RING, fx(p.x), fx(p.y + low), 400 + i * 700, 236 + p.warm.at / 12, 236 + p.warm.at / 12, fx(9), p.warm.at, 0); }
     }
     Prop n = s.named(MAP_NOISE);
     o.lay(S_RADIO, fx(n.x), fx(n.y), 500, 256, 256, fx(2), 256, 0);

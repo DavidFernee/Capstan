@@ -75,9 +75,22 @@ export Menu menu_open(int w, int h, int dens, int seed) {
         y = 360;
         p.push(prop(PANEL_BATTERY, PROP_SWITCH, "Battery", "Wake her up.", 150, 760, 110, 150));
         p.push(prop(PANEL_FLIGHT, PROP_DIAL, "Flight", "", 470, 760, 190, 160).range(0, 2, 0));
-        p.push(prop(PANEL_NOISE, PROP_DIAL, "Sound", "How loud the flight is.", 150, 1080, 110, 130).range(0, 10, 7));
-        p.push(prop(PANEL_LIST, PROP_CHOICE, "Checklist", "The controls, in the order you'll need them.", 480, 1120, 140, 150));
-        p.push(prop(PANEL_START, PROP_CHOICE, "Start", "Lift the cover, then press.", 160, h - 190, 120, 120));
+        // A short window has one row of three where a long one has two rows.
+        int sx = 150;
+        int sy = 1080;
+        int lx = 480;
+        int ly = 1120;
+        int zx = 160;
+        if (h < 1420) {
+            sx = 110;
+            sy = h - 180;
+            lx = 570;
+            ly = h - 180;
+            zx = 335;
+        }
+        p.push(prop(PANEL_NOISE, PROP_DIAL, "Sound", "How loud the flight is.", sx, sy, 105, 130).range(0, 10, 7));
+        p.push(prop(PANEL_LIST, PROP_CHOICE, "Checklist", "The controls, in the order you'll need them.", lx, ly, 125, 150));
+        p.push(prop(PANEL_START, PROP_CHOICE, "Start", "Lift the cover, then press.", zx, h - 190, 110, 120));
     } else {
         int base = 660;
         p.push(prop(PANEL_BATTERY, PROP_SWITCH, "Battery", "Wake her up.", w * 10 / 100, base, 100, 170));
@@ -94,7 +107,6 @@ export Menu menu_open(int w, int h, int dens, int seed) {
 
 export Stage menu_stage(Menu m) { return m.stage; }
 
-// 10: the time, minutes since midnight. 11: the best score, 0 to 1000.
 export Ear menu_ear(Menu m) { return m.ear; }
 
 export List<int> menu_noises(Menu m) {
@@ -131,6 +143,7 @@ void listen(Menu m) {
     }
 }
 
+// 10: the time, minutes since midnight. 11: the best score, 0 to 1000.
 export void menu_tell(Menu m, int what, int value) {
     if (what == 1) { m.calm = value != 0; }
     if (what == 3) { m.stage.named(PANEL_NOISE).value = clamp(value, 0, 10); }
