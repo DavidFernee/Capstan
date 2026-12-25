@@ -1,26 +1,34 @@
 # The Big Wet
 
-An action game in the Australian outback, for one or two players. This is its first step: **drive a Bushmaster across a flooded valley to an airstrip.**
-There is nobody to fight and no weapon in it.
+An action game in the Australian outback, for one or two players. **Mission one, the escape, can be played from the locked door to the Defence Force.**
+An invented group, the Holy Brotherhood, holds an invented base, Camp Freedom, in a cyclone. You are a prisoner; Sergeant Zahra Idris unlocks the door.
+Neither of you is armed. Take a weapon from a patrol, reach the armoury, send a warning from the tower, fight out through the east gate and drive a
+Bushmaster to the link-up. With one player the game plays Zahra; with two, the second does. "Just drive" is the first step, a drive to an airstrip.
 
 ```
 make native                          # once: the Capstan compiler
 pip install ziglang                  # once: C to WebAssembly
 sh research/keel-outback/build.sh    # build/outback.html, one file; open it
-sh research/keel-outback/check.sh    # drive it with no page, then again in WebAssembly, and compare
+sh research/keel-outback/check.sh    # play it with no page, then again in WebAssembly, and compare
 ```
 
-W A S D or the arrows drive, space brakes, V changes the view, R puts her back on the track. A gamepad or a touch screen will do. Two can drive on one
-screen.
+The menu lists the keys. A gamepad or a touch screen will do. Two can play on one screen.
 
 | File | What it is |
 |---|---|
 | `valley.cap` | The land: heights, the track, the creek, colours |
 | `truck.cap` | The Bushmaster as a vehicle on `research/keel-physics` |
 | `shapes.cap` | Boabs, gums, spinifex, rocks, termite mounds, a shed |
+| `camp.cap` | Camp Freedom: walls, floors, doors, what stops a shot, and the way round it all |
+| `men.cap` | Everybody on foot: walking, seeing, hearing, shooting |
+| `mission.cap` | The seven steps of mission one, what is said, and starting again |
+| `cast.cap`, `figures.cap` | Who they are, on Keel's own people, and how they stand and hold things |
+| `props.cap` | Outside shapes of three weapons and two doors |
 | `game.cap` | The game, as `research/keel-live` asks for it |
 | `page.html` | The words round the picture, and which key does what |
-| `programs/` | The checks, and the program that draws the Bushmaster once |
+| `programs/` | The checks, and the program that draws the Bushmaster and the people once |
+
+![The control tower at Camp Freedom, in the rain](images/tower.jpg)
 
 ![Behind the Bushmaster on the track, grass either side and sandstone ahead](images/first-drive.jpg)
 
@@ -30,15 +38,21 @@ screen.
 - **The Bushmaster's outside** is `research/keel-twin/army/vehicles.cap`, from published pictures and sizes.
 - **How she drives is invented to make a game**: weight, springs, engine, brakes, steering and grip. It says nothing about the real vehicle, and nothing
   here may be read as a test of it (`research/keel-twin/SCOPE.md`). No armour, weapon, sensor or damage is described.
+- **Camp Freedom's layout is invented.** It is not taken from any base, and nothing in it is a real security arrangement.
+- **The Holy Brotherhood is invented**, with no real group, leader, flag or scripture behind it. Its Arabic name does not appear in the game.
+- **The weapons are props.** Each is an outline made by eye from openly published pictures: nothing inside, no maker's marks, no real sizes. Damage, recoil
+  and spread are made-up numbers. Taking a man down is an animation, not instruction.
 - Not connected with, or approved by, the Australian Defence Force.
 
 ## Playing together
 
 Everything is whole numbers and the game advances in equal steps, so the same presses make the same game anywhere. `check.sh` drives the whole track
-natively and again in WebAssembly and compares every number shown, once a second of play. Two players far apart would need to send each other only what
+natively and again in WebAssembly and compares every number shown, once a second of play. The whole mission is played the same way, by one simple hand and
+by two. Two players far apart would need to send each other only what
 they press. That connection is not built.
 
 ## What is not done
 
-There is no sound. Keel's sounds are to be worked out from physics, with no recordings, and an engine has not been done yet. The land does not yet follow
+There is no sound, and everybody's words are on the screen only. The simple hand that plays the mission for the check says it can be finished, not whether
+it is a good fight; people have to say that. Keel's sounds are to be worked out from physics, with no recordings, and an engine has not been done yet. The land does not yet follow
 real satellite and height data.

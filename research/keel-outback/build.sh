@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/../.."; G=research/keel-outback; L=research/keel-live; mkdir -p build
 ( N=research/keel-twin; . $N/sources.sh; . $G/sources.sh
-  ./build/capstanc build -o build/outback-bake.c $VEHICLES $BODIES $G/truck.cap $L/bake.cap $G/programs/bake.cap
+  ./build/capstanc build -o build/outback-bake.c $VEHICLES $BODIES $G/truck.cap $G/cast.cap $G/props.cap $L/bake.cap $G/programs/bake.cap
   cc -O2 -w -std=gnu11 -Iruntime build/outback-bake.c -o build/outback-bake -lm
   python3 -I -S bin/capstan-launch build/outback-bake > build/outback-models.txt ) & baking=$!
 . $G/sources.sh

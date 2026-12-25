@@ -1,0 +1,109 @@
+// The Big Wet: mission. Mission one: out of Camp Freedom. Seven steps, for one player with Zahra beside them, or for two.
+//
+//   Escape e=escape(camp,players);   runs(game)   once a tick
+//
+// A step ends when somebody does what it asks, so nothing here waits on a clock except the door at the start.
+export const int HURRY=0;export const int HANDS=1;export const int ARMS=2;export const int TOWER=3;export const int OUT=4;export const int TRUCK_=5;export const int DRIVE=6;export const int OVER=7;
+export struct Escape { Field f;int stage;int since;int word;int word_until;int cx;int cz;int cy;int driver;int lost;int again;List<bool> was;List<int> knocked;int shut_until; }       // the words being said; where to start again from; who has the wheel; how many times it went wrong; keys held last tick
+const int USE=8;
+Man beat_(int kind,int ax,int az,int bx,int bz,int wakes){Man m=man_(THEIRS,kind,ax*1000,az*1000,AK);m.bx=bx*1000;m.bz=bz*1000;m.wakes=wakes;if(wakes>0){m.state=ASLEEP;}m.spare=60;return m;}
+export Escape escape(Camp c,int players,int seed){List<Man> l=new List<Man>();
+    Man you=man_(OURS,0,-393500,390500,BARE);you.face=32768;l.push(you);Man zahra=man_(OURS,1,-383600,391700,BARE);zahra.face=0;l.push(zahra);
+    for(int i=0;i<SQUAD;i+=1){Man m=man_(OURS,2+i,-303500+i*900,339500+i%2*4200,BARE);m.state=CAGED;m.face=0;l.push(m);}
+    Man guard=beat_(0,-381,394,-381,394,0);guard.state=DOWN;guard.life=0;guard.since=400;guard.gun=BARE;guard.face=12000;l.push(guard);
+    List<int> b=figures("-376 377 -353 379  -341 384 -341 351  -327 352 -299 352  -308 350 -308 350  -372 353 -372 329  -301 307 -319 307  -309 296 -309 296  -379 313 -379 289");for(int i=0;i+3<b.len();i+=4){l.push(beat_(i/4+1,b[i],b[i+1],b[i+2],b[i+3],0));}
+    l[HEROES+SQUAD+4].face=49152;Man high=l[HEROES+SQUAD+7];high.y=FLOOR_Y+TOWER_TOP;high.face=16384;
+    b=figures("3 -250 317 3 -246 319 3 -214 317 3 -211 319 3 -396 337 3 -399 353  4 -235 367 4 -228 365 4 -221 367 4 -186 341 4 -188 353 4 -180 348 4 -97 339 4 -95 353 4 -104 331 4 -76 347 4 -181 318 4 -176 317");for(int i=0;i+2<b.len();i+=3){l.push(beat_(i/3+9,b[i+1],b[i+2],b[i+1],b[i+2],b[i]));}
+    // Along the road, off to one side of it, in the rain.
+    List<Place> way=c.g.way;int road=0;while(l.len()<HEROES+SQUAD+FOES){int k=way.len()*(46+road*13)/100;Place p=way[k];Place q=way[k+1];int d=m_max(m_isqrt((q.x-p.x)*(q.x-p.x)+(q.z-p.z)*(q.z-p.z)),1);int s=11000;if(road%2==1){s=-s;}Man m=beat_(road+3,0,0,0,0,6);m.x=p.x-(q.z-p.z)*s/d;m.z=p.z+(q.x-p.x)*s/d;m.y=c.g.height(m.x,m.z);m.ax=m.x;m.az=m.z;m.bx=m.x;m.bz=m.z;l.push(m);road+=1;}
+    Place end=way[way.len()-1];for(int i=0;i<MET;i+=1){Man m=man_(OURS,2+i,end.x-6000+i*2500,end.z+6500+i%2*1800,RIFLE);m.y=c.g.height(m.x,m.z);m.state=CAGED;m.face=16384+i*3000;l.push(m);}
+    Field f=new Field{c:c,men:l,seed:seed,ticks:0,players:players,loud:false,stage:0,heard:0,trail:new List<int>(TRAILS*8,0),trails:0,flash:new List<int>(FLASHES*5,0),flashes:0,marks:new List<int>(HEROES,0),pains:new List<int>(HEROES*2,0),shots:new List<int>(HEROES,0),last_foe:new List<int>(HEROES,-1)};
+    return new Escape{f:f,stage:HURRY,since:0,word:0,word_until:0,cx:you.x,cz:you.z,cy:you.y,driver:-1,lost:0,again:0,was:new List<bool>(HEROES*PRESSES,false),knocked:new List<int>(HEROES,0),shut_until:0};}
+void said_now_(Escape e,int word,int ticks){e.word=word;e.word_until=e.f.ticks+ticks;}
+void next_(Escape e,int stage,Man m){e.stage=stage;e.since=0;e.cx=m.x;e.cz=m.z;e.cy=m.y;e.f.stage=stage;for(int i=0;i<MEN;i+=1){Man o=e.f.men[i];if(o.state==ASLEEP&&o.wakes<=stage){o.becomes(FIGHT);o.lx=m.x;o.lz=m.z;o.wait=60;}}}
+bool pressed_(Game o,int p,int what){Escape e=o.e;int k=p*PRESSES+what;bool now=o.press[k]>300;bool was=e.was[k];e.was[k]=now;return now&&!was;}
+export int near_place_(Man m,int x,int z){return m_isqrt((m.x-x)*(m.x-x)+(m.z-z)*(m.z-z));}
+// ---- what the hand on `use` would do now: 0 nothing, 1 take him down, 2 take weapons from the rack, 3 use the radio, 4 get in, 5 help your mate up, 6 take a dead man's weapon, 7 hit him
+export int offer(Game o,int p){Escape e=o.e;Field f=e.f;Man m=f.men[p];if(!m.up()||m.hold_>0||m.seated){return 0;}Man mate=f.men[1-p];if(mate.state==DOWN&&near_place_(m,mate.x,mate.z)<2000){return 5;}
+    if(e.stage==TRUCK_&&near_place_(m,truck_x_(o),truck_z_(o))<4600){return 4;}int j=reached_(f,p);if(j>=0){if(behind_(f,p,j)){return 1;}return 7;}
+    if(e.stage>=ARMS&&m.gun!=RIFLE&&m.z<341000&&m.z>337000&&m.x> -319000&&m.x< -306200&&m.y<FLOOR_Y+900){return 2;}
+    if(e.stage==TOWER&&m.y>FLOOR_Y+TOWER_TOP-900&&near_place_(m,-311900,294800)<1500){return 3;}
+    if(m.gun==BARE||(m.second==BARE&&m.gun!=AK)){if(fallen_(f,m)>=0){return 6;}}return 0;}
+int fallen_(Field f,Man m){for(int i=HEROES+SQUAD;i<HEROES+SQUAD+FOES;i+=1){Man o=f.men[i];if(o.state==DOWN&&o.gun!=BARE&&m_abs(o.y-m.y)<900&&near_place_(m,o.x,o.z)<1500){return i;}}return -1;}
+// Whoever of theirs is within arm's reach and in front.
+int reached_(Field f,int p){Man m=f.men[p];int best=1750;int who=-1;for(int i=HEROES+SQUAD;i<HEROES+SQUAD+FOES;i+=1){Man o=f.men[i];if(!o.up()||o.state==HELD||m_abs(o.y-m.y)>800){continue;}int d=near_place_(m,o.x,o.z);if(d<best&&m_abs(turn_between(m.face,bearing(o.x-m.x,o.z-m.z)))<9500){best=d;who=i;}}return who;}
+bool behind_(Field f,int p,int j){Man m=f.men[p];Man o=f.men[j];return o.state!=FIGHT&&m_abs(turn_between(o.face,bearing(m.x-o.x,m.z-o.z)))>19000;}
+int truck_x_(Game o){return mm_(o.w.bodies[o.trucks[0].v.hull].x());}
+int truck_z_(Game o){return mm_(o.w.bodies[o.trucks[0].v.hull].z());}
+void arm_(Man m,int gun,int rounds,int spare){if(m.gun!=BARE&&m.gun!=gun){m.second=m.gun;m.second_rounds=m.rounds;}m.gun=gun;m.rounds=rounds;m.spare+=spare;m.load=0;m.wait=30;}
+void uses_(Game o,int p){Escape e=o.e;Field f=e.f;Man m=f.men[p];int what=offer(o,p);
+    if(what==1){int j=reached_(f,p);Man v=f.men[j];v.becomes(HELD);v.vx=0;v.vz=0;m.hold_=105;m.other=j;m.vx=0;m.vz=0;m.low=false;}
+    else if(what==7){if(e.knocked[p]==0){int j=reached_(f,p);e.knocked[p]=42;strike_(f,j,p,55,m.x,m.z);flash_(f,f.men[j].x,f.men[j].y+1450,f.men[j].z,2);}}
+    else if(what==2){arm_(m,RIFLE,magazine(RIFLE),150);m.second=PISTOL;m.second_rounds=magazine(PISTOL);if(e.stage==ARMS){swing(f.c,CAGE_BOX,true);for(int i=HEROES;i<HEROES+SQUAD;i+=1){Man s=f.men[i];s.becomes(FIGHT);s.gun=RIFLE;s.rounds=30;s.life=55;}Man z=f.men[1];if(f.players<2&&z.up()){arm_(z,RIFLE,30,900);z.second=PISTOL;}f.loud=true;next_(e,TOWER,m);said_now_(e,5,330);}}
+    else if(what==3){next_(e,OUT,m);said_now_(e,7,420);}
+    else if(what==4){boards_(o,p);}
+    else if(what==6){int j=fallen_(f,m);Man v=f.men[j];arm_(m,v.gun,m_max(v.rounds,12),45);v.gun=BARE;}}
+void boards_(Game o,int p){Escape e=o.e;Man m=e.f.men[p];m.seated=true;m.low=false;m.vx=0;m.vz=0;m.hold_=0;if(e.driver<0){e.driver=p;}else{Rigid h=o.w.bodies[o.trucks[0].v.hull];m.face=bearing(-h.m11/1024,-h.m31/1024);}}
+// ---- one of the two, by hand
+void by_hand_(Game o,int p){Escape e=o.e;Field f=e.f;Man m=f.men[p];int k=p*PRESSES;bool use=pressed_(o,p,USE);bool swap=pressed_(o,p,15);bool load=pressed_(o,p,9);if(pressed_(o,p,10)){m.low=!m.low;}
+    int fine=8;if(o.press[k+11]>300&&m.gun!=BARE){fine=3;}if(m.hold_==0){m.face=(m.face+o.press[k+12]*fine)&65535;m.pitch=m_clamp(m.pitch+o.press[k+13]*fine,-13500,13500);}if(!m.up()){m.vx=0;m.vz=0;return;}
+    if(m.hold_>0){choking_(f,m,p);return;}
+    if(swap&&m.second!=BARE){int g=m.gun;int r=m.rounds;m.gun=m.second;m.rounds=m.second_rounds;m.second=g;m.second_rounds=r;m.load=0;m.wait=24;}
+    if((load||m.rounds==0)&&m.gun!=BARE&&m.load==0&&m.rounds<magazine(m.gun)&&m.spare>0&&m.wait==0){m.load=reloading(m.gun);}
+    if(use){uses_(o,p);}
+    // Rounds from whoever is lying there, only by walking over him.
+    if(m.gun!=BARE&&m.second!=BARE&&m.spare<150){int j=fallen_(f,m);if(j>=0){f.men[j].gun=BARE;m.spare+=30;}}
+    if(m.seated&&e.driver==p){return;}
+    if(!m.seated){int fwd=o.press[k+1];int left=o.press[k];int l=m_max(m_isqrt(fwd*fwd+left*left),1000);int pace=76;if(m.low){pace=29;}else if(o.press[k+11]>300){pace=42;}else if(o.press[k+14]>300&&fwd>600&&o.press[k+7]<300){pace=104;}if(fwd<0){pace=pace*8/10;}int ax=ahead_x(m.face);int az=ahead_z(m.face);
+        // Left of ahead is a quarter turn back.
+        int wx=(ax*fwd/1000+az*left/1000)*pace/16384*1000/l;int wz=(az*fwd/1000-ax*left/1000)*pace/16384*1000/l;steer_(m,wx,wz,11);}
+    if(o.press[k+7]>300&&m.gun!=BARE&&!(m.gun==PISTOL&&f.shots[p]>0)){int c=cos_fine(m.pitch);int dx=ahead_x(m.face)*c/16384;int dz=ahead_z(m.face)*c/16384;int dy=sin_fine(m.pitch);int loose=0;if(o.press[k+11]<300){loose=70+m_isqrt(m.vx*m.vx+m.vz*m.vz);}if(m.low){loose=loose/2;}
+        // Held close enough to somebody, it is drawn the rest of the way, more for a thumb than for a mouse.
+        int t=drawn_to_(f,p,dx,dy,dz);if(t>=0){Man v=f.men[t];int vx=v.x-m.x;int vz=v.z-m.z;int vy=v.chest()+150-m.eye()+60;int d=m_max(m_isqrt(vx*vx+vy*vy+vz*vz),1);dx=(dx+vx*16384/d)/2;dy=(dy+vy*16384/d)/2;dz=(dz+vz*16384/d)/2;}
+        if(shoot_(f,p,dx,dy,dz,loose)){m.pitch=m_min(m.pitch+26,13500);m.face=(m.face+dice_(f,p,21)/1700)&65535;if(!f.loud){f.loud=true;}}f.shots[p]=1;}else if(o.press[k+7]<300){f.shots[p]=0;}}
+export int drawn_to_(Field f,int p,int dx,int dy,int dz){Man m=f.men[p];int best=560;int who=-1;for(int i=HEROES+SQUAD;i<HEROES+SQUAD+FOES;i+=1){Man o=f.men[i];if(!o.up()){continue;}int vx=o.x-m.x;int vy=o.chest()+150-m.eye()+60;int vz=o.z-m.z;int d=m_max(m_isqrt(vx*vx+vy*vy+vz*vz),1);if(d>120000){continue;}int ex=vx*16384/d-dx;int ey=vy*16384/d-dy;int ez=vz*16384/d-dz;int off=m_isqrt(ex*ex+ey*ey+ez*ez);if(off<best){best=off;who=i;}}return who;}
+// An arm round the neck from behind, and down. Neither of them goes anywhere until it is done.
+void choking_(Field f,Man m,int p){m.hold_-=1;m.vx=0;m.vz=0;if(m.other<0){m.hold_=0;return;}Man v=f.men[m.other];int d=turn_between(m.face,v.face);m.face=(m.face+d/6)&65535;m.pitch=m.pitch*9/10;int wx=v.x-ahead_x(v.face)*370/16384;int wz=v.z-ahead_z(v.face)*370/16384;m.x+=(wx-m.x)/5;m.z+=(wz-m.z)/5;
+    if(m.hold_==0){v.life=0;v.other=1;v.becomes(DOWN);if(m.gun==BARE||(m.second==BARE&&m.gun!=v.gun)){arm_(m,v.gun,v.rounds,45);v.gun=BARE;}m.other=-1;f.marks[p]=16;}}
+// ---- Zahra, when nobody is playing her
+void zahra_(Game o){Escape e=o.e;Field f=e.f;Man m=f.men[1];Man you=f.men[0];if(!m.up()){return;}if(m.seated){rides_(f,1);return;}if(m.gun!=BARE&&m.spare<90){m.spare=900;}
+    if(e.stage==HURRY){steer_(m,0,0,6);turn_to_(m,bearing(you.x-m.x,you.z-m.z),500);return;}
+    if(m.gun==BARE){int j=fallen_(f,m);if(j>=0&&you.gun!=BARE){arm_(m,AK,24,900);f.men[j].gun=BARE;}}
+    if(e.stage==TRUCK_&&e.driver>=0){int x=truck_x_(o);int z=truck_z_(o);int d=near_place_(m,x,z);if(d<4600||e.since>1500){boards_(o,1);return;}}
+    if(you.state==DOWN){if(near_place_(m,you.x,you.z)>1500){bool _f=find_(f,m,0,84,true);}else{steer_(m,0,0,9);}return;}
+    if(f.loud&&m.gun!=BARE){fights_(f,1,0,16000);}else{follow_man_(f,1,0);}}
+void rides_(Field f,int i){Man m=f.men[i];if((f.ticks+i*7)%12==0){int t=target_(f,i,110000);if(t!=m.foe){m.foe=t;m.aim_up=0;}}if(m.gun!=BARE&&m.rounds==0&&m.load==0){m.load=reloading(m.gun);}if(m.foe<0){m.pitch=m.pitch*9/10;return;}Man o=f.men[m.foe];if(!o.up()){m.foe=-1;return;}int dx=o.x-m.x;int dz=o.z-m.z;int dy=o.chest()-m.eye()+60;int d=m_max(m_isqrt(dx*dx+dy*dy+dz*dz),1);turn_to_(m,bearing(dx,dz),1500);m.pitch=dy*10430/d;m.aim_up+=1;if(m.aim_up>30&&shoot_(f,i,dx*16384/d,dy*16384/d,dz*16384/d,300)){if(m.rounds%4==0){m.wait=34;}}}
+// ---- falling and getting up again
+void mended_(Game o){Escape e=o.e;Field f=e.f;bool any=false;for(int p=0;p<HEROES;p+=1){Man m=f.men[p];if(m.up()){any=true;if(m.hurt>230&&m.life<100&&f.ticks%3==0){m.life+=1;}m.aided=0;continue;}
+        Man mate=f.men[1-p];if(mate.up()){m.aided+=1;if(near_place_(m,mate.x,mate.z)<2000){m.aided+=5;}}if(m.aided>480){m.becomes(POST);m.life=60;m.hurt=0;m.low=false;m.fall=0;}}
+    if(any){e.again=0;return;}e.again+=1;if(e.again<170){return;}e.again=0;e.lost+=1;said_now_(e,12,200);
+    for(int p=0;p<HEROES;p+=1){Man m=f.men[p];m.becomes(POST);m.life=100;m.hurt=0;m.aided=0;m.vx=0;m.vz=0;m.fall=0;m.x=e.cx+p*700;m.z=e.cz;m.y=e.cy;m.hold_=0;if(m.gun!=BARE){m.rounds=magazine(m.gun);m.spare=m_max(m.spare,120);}}
+    for(int i=HEROES+SQUAD;i<HEROES+SQUAD+FOES;i+=1){Man m=f.men[i];if(!m.up()){continue;}m.x=m.ax;m.z=m.az;m.foe=-1;m.notice=0;m.wait=90;if(!f.loud||e.stage<TOWER){m.becomes(POST);m.idle=60;}else{m.becomes(FIGHT);}if(i==HEROES+SQUAD+7){m.y=FLOOR_Y+TOWER_TOP;}else{m.y=f.c.g.height(m.x,m.z);}}if(e.stage<TOWER){f.loud=false;}}
+// ---- the whole of it, a sixtieth of a second at a time
+export void runs(Game o){Escape e=o.e;Field f=e.f;f.ticks=o.ticks;e.since+=1;if(f.heard>0){f.heard-=1;}for(int p=0;p<HEROES;p+=1){if(e.knocked[p]>0){e.knocked[p]=e.knocked[p]-1;}}
+    f.c.spread(o.ticks%HEROES,f.men[o.ticks%HEROES].x,f.men[o.ticks%HEROES].z);by_hand_(o,0);if(f.players>1){by_hand_(o,1);}else{Man z=f.men[1];if(z.hold_>0){z.hold_=0;}zahra_(o);}
+    for(int i=HEROES;i<MEN;i+=1){Man m=f.men[i];if(!m.up()||m.state==CAGED||m.state==HELD){continue;}if(i<HEROES+SQUAD){squad_(o,i);}else if(m.state==FIGHT){if(!f.loud&&e.since%30==0&&m.since>90){f.loud=true;}fights_(f,i,-1,24000);}else{sentry_(f,i);}}
+    for(int i=0;i<MEN;i+=1){Man m=f.men[i];if(m.state==ASLEEP){continue;}ages_(f,m);if(!m.up()||m.state==CAGED){continue;}if(m.seated){sits_(o,i);continue;}kept_apart_(f,i);if(m.vx!=0||m.vz!=0||m.fall>0||(o.ticks+i)%4==0){walk_(f,m,i<HEROES);}if(e.stage>=OUT){round_truck_(o,m);}}
+    fades_(f);mended_(o);goes_on_(o);}
+// The four who come with you. They do what they can; from the gate they stay and hold it.
+void squad_(Game o,int i){Escape e=o.e;Field f=e.f;Man m=f.men[i];if(e.stage>=TRUCK_){fights_(f,i,-2,60000);if(m.foe<0){steer_(m,0,0,6);}return;}int lead=0;if(!f.men[0].up()&&f.men[1].up()){lead=1;}if(f.players>1&&i%2==1&&f.men[1].up()){lead=1;}fights_(f,i,lead,20000);}
+void sits_(Game o,int i){Escape e=o.e;Man m=e.f.men[i];Rigid h=o.w.bodies[o.trucks[0].v.hull];int back=700;int up=350;if(e.driver==i){back=-900;up=-600;}h.arm(si(back,1000),si(up,1000),0);m.x=mm_(h.x()+h.h1);m.y=mm_(h.y()+h.h2);m.z=mm_(h.z()+h.h3);if(e.driver==i){m.face=bearing(-h.m11/1024,-h.m31/1024);}}
+void round_truck_(Game o,Man m){Rigid h=o.w.bodies[o.trucks[0].v.hull];int dx=m.x-mm_(h.x());int dz=m.z-mm_(h.z());if(m_abs(dx)>6000||m_abs(dz)>6000){return;}int ux=h.m11/4096;int uz=h.m31/4096;int a=(dx*ux+dz*uz)/16384;int b=(dz*ux-dx*uz)/16384;int la=3900-m_abs(a);int lb=1620-m_abs(b);if(la<=0||lb<=0){return;}if(la<lb){if(a<0){la=-la;}m.x+=ux*la/16384;m.z+=uz*la/16384;}else{if(b<0){lb=-lb;}m.x-=uz*lb/16384;m.z+=ux*lb/16384;}}
+void goes_on_(Game o){Escape e=o.e;Field f=e.f;Man a=f.men[0];Man b=f.men[1];Man m=a;if(!a.up()){m=b;}
+    if(e.stage==HURRY){if(e.since==170){swing(f.c,DOOR_BOX,true);said_now_(e,1,190);}if(e.since>170&&(a.x> -384300||e.since>900)){next_(e,HANDS,m);said_now_(e,2,360);}return;}
+    if(e.stage==HANDS){if(e.since==1500&&!f.loud){said_now_(e,3,300);}if(a.gun!=BARE||(f.players>1&&b.gun!=BARE)){next_(e,ARMS,m);if(f.loud){said_now_(e,10,300);}else{said_now_(e,4,300);}}return;}
+    if(e.stage==TOWER&&e.since==340){said_now_(e,6,300);}
+    if(e.stage==OUT){if(e.since==430){said_now_(e,8,330);}for(int p=0;p<HEROES;p+=1){if(f.men[p].up()&&f.men[p].x>GATE_X*1000+3000){next_(e,TRUCK_,f.men[p]);said_now_(e,9,330);break;}}return;}
+    if(e.stage==TRUCK_){if(e.driver>=0&&a.seated&&b.seated){next_(e,DRIVE,a);o.along[0]=beginning_(o);said_now_(e,11,330);}return;}
+    if(e.stage==DRIVE&&o.done>0){next_(e,OVER,a);said_now_(e,13,100000);}}
+int beginning_(Game o){int x=truck_x_(o);int z=truck_z_(o);int best=1<<60;int at_=0;for(int i=0;i<o.g.way.len();i+=1){int dx=o.g.way[i].x-x;int dz=o.g.way[i].z-z;if(dx*dx+dz*dz<best){best=dx*dx+dz*dz;at_=i;}}return at_;}
+// ---- the words. Orders are the page's; what is in quotation marks somebody says.
+export string words_(Game o,int p){Escape e=o.e;Field f=e.f;Man m=f.men[p];if(m.state==DOWN){if(f.men[1-p].up()){return "You're down. Help is coming.";}return "Down.";}if(o.ticks>e.word_until){return "";}
+    if(e.word==1){return "Zahra: \"Hurry.\"";}if(e.word==2){return "Zahra: \"He had the keys and nothing else. Stay low. We take the first one from behind.\"";}if(e.word==3){return "Zahra: \"Wait till he turns. Then close.\"";}if(e.word==4){return "Zahra: \"One rifle. The armoury will do better.\"";}if(e.word==5){return "Zahra: \"Get those four out. They know we're here now, so let them.\"";}
+    if(e.word==6){return "Zahra: \"Tower. Somebody has to hear about this.\"";}if(e.word==7){return "Radio: \"Camp Freedom, all air is grounded, all of it. There's a Bushmaster past the east gate. Get to it.\"";}if(e.word==8){return "Zahra: \"Nobody's flying. Then we walk. East gate.\"";}if(e.word==9){return "\"Go! We'll hold the gate!\"";}if(e.word==10){return "Zahra: \"So much for quiet. Armoury, now.\"";}
+    if(e.word==11){return "Zahra: \"I've got the roof. Drive.\"";}if(e.word==12){return "Once more.";}if(e.word==13){return "The Defence Force. You made it out.";}return "";}
+export string order_(Game o){int s=o.e.stage;if(s==HURRY){return "Get out of the dormitory";}if(s==HANDS){return "Take a weapon from the patrol";}if(s==ARMS){return "Reach the armoury";}if(s==TOWER){return "Climb the control tower and use the radio";}if(s==OUT){return "Fight out through the east gate";}if(s==TRUCK_){return "Get to the Bushmaster";}if(s==DRIVE){return "Drive to the Defence Force";}return "Mission one complete";}
+export string offer_(Game o,int p){int k=offer(o,p);if(k==1){return "Take him down";}if(k==2){return "Take a rifle and a pistol";}if(k==3){return "Send the warning";}if(k==4){if(o.e.driver<0){return "Drive";}return "Get in";}if(k==5){return "";}if(k==6){return "Take his weapon";}if(k==7){return "Hit him";}return "";}
+// Where the step wants you: across, up, along, mm.
+export int goal_(Game o,int what){Escape e=o.e;int s=e.stage;int x=0;int y=FLOOR_Y+1200;int z=0;if(s==HURRY){x=-376200;z=386500;}else if(s==HANDS){Man m=e.f.men[0];int best=1<<60;x=-376000;z=378000;for(int i=HEROES+SQUAD+1;i<HEROES+SQUAD+9;i+=1){Man v=e.f.men[i];if(!v.up()){continue;}int d=near_place_(m,v.x,v.z);if(d<best){best=d;x=v.x;z=v.z;y=v.y+2100;}}}else if(s==ARMS){x=-312000;z=339000;Man m=e.f.men[0];if(m.z>347500){x=-311000;z=347500;}}else if(s==TOWER){x=-311800;z=294800;y=FLOOR_Y+TOWER_TOP+1200;Man m=e.f.men[0];if(m.y<FLOOR_Y+500){x=-314000;z=300500;y=FLOOR_Y+1200;}}else if(s==OUT){x=GATE_X*1000+4000;z=GATE_Z*1000;}else if(s==TRUCK_){x=truck_x_(o);z=truck_z_(o);y=o.g.height(x,z)+2600;}else{Place p=o.g.way[o.g.way.len()-1];x=p.x;z=p.z;y=o.g.height(x,z)+3000;}
+    if(what==0){return x;}if(what==1){return y;}return z;}

@@ -8,7 +8,7 @@ export struct Shape { List<int> v;List<int> t;
     int put(P3 p,P3 n,int rgb,int stuff){self.v.push(p.x);self.v.push(p.y);self.v.push(p.z);self.v.push(n.x);self.v.push(n.y);self.v.push(n.z);self.v.push(rgb);self.v.push(stuff);return self.v.len()/8-1;}
     void three(int a,int b,int c){self.t.push(a);self.t.push(b);self.t.push(c);}
     // A flat face with its own light; n points to the side it is seen from.
-    void face(P3 a,P3 b,P3 c,P3 d,int rgb,int stuff){P3 n=p_unit(p_cross(p_sub(b,a),p_sub(d,a)));int i=self.put(a,n,rgb,stuff);int _b=self.put(b,n,rgb,stuff);int _c=self.put(c,n,rgb,stuff);int _d=self.put(d,n,rgb,stuff);self.three(i,i+1,i+2);self.three(i,i+2,i+3);}
+    void face(P3 a,P3 b,P3 c,P3 d,int rgb,int stuff){P3 u=p_sub(b,a);P3 w=p_sub(d,a);while(m_abs(u.x)+m_abs(u.y)+m_abs(u.z)>30000){u=p3(u.x/4,u.y/4,u.z/4);}while(m_abs(w.x)+m_abs(w.y)+m_abs(w.z)>30000){w=p3(w.x/4,w.y/4,w.z/4);}P3 n=p_unit(p_cross(u,w));int i=self.put(a,n,rgb,stuff);int _b=self.put(b,n,rgb,stuff);int _c=self.put(c,n,rgb,stuff);int _d=self.put(d,n,rgb,stuff);self.three(i,i+1,i+2);self.three(i,i+2,i+3);}
     void crate(P3 c,int hx,int hy,int hz,int rgb,int stuff){for(int s=-1;s<=1;s+=2){
         self.face(p_add(c,hx*s,-hy,hz*s),p_add(c,hx*s,-hy,-hz*s),p_add(c,hx*s,hy,-hz*s),p_add(c,hx*s,hy,hz*s),rgb,stuff);self.face(p_add(c,-hx*s,-hy,hz*s),p_add(c,hx*s,-hy,hz*s),p_add(c,hx*s,hy,hz*s),p_add(c,-hx*s,hy,hz*s),rgb,stuff);self.face(p_add(c,-hx,hy*s,hz*s),p_add(c,hx,hy*s,hz*s),p_add(c,hx,hy*s,-hz*s),p_add(c,-hx,hy*s,-hz*s),rgb,stuff);}}
     // A round limb through places, so thick at each. knots: how uneven, thousandths.

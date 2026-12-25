@@ -1,0 +1,97 @@
+// The Big Wet: men. Everybody who walks: the two you play, the people who break out with you, and the Holy Brotherhood.
+//
+//   Man m=...;   walk_(field,m)   think_(field,i)   strike_(field,i,j,damage)
+//
+// EVERY FIGURE HERE IS INVENTED. How hard a weapon hits, how far it spreads and how a man is taken from behind are rules of a game, picked by how
+// they play. They describe no real weapon and teach nothing.
+export const int HEROES=2;export const int SQUAD=4;export const int FOES=30;export const int MET=3;export const int MEN=HEROES+SQUAD+FOES+MET;      // MET: who waits at the end of the road
+export const int OURS=0;export const int THEIRS=1;
+export const int POST=0;export const int WARY=1;export const int FIGHT=2;export const int HELD=3;export const int DOWN=4;export const int ASLEEP=5;export const int CAGED=6;     // what a man is about
+export const int BARE=0;export const int AK=1;export const int RIFLE=2;export const int PISTOL=3;
+export const int WIDE=330;const int EYE_UP=1620;const int LOW_EYE=1050;
+export struct Man { int side;int kind;int x;int y;int z;int fall;int face;int pitch;int vx;int vz;                    // mm; face in 65536ths of a turn, to the right; mm a tick
+    int life;int state;int since;bool low;int gait;int gun;int rounds;int spare;int second;int second_rounds;int wait;int load;int kick;         // since: ticks in that state; gait: mm walked; wait: ticks to the next shot; load: ticks of reloading left; kick: how far the weapon has jumped
+    int ax;int az;int bx;int bz;bool to_b;int idle;                                            // the two ends of his beat
+    int notice;int foe;int lx;int lz;int burst;int side_step;int aim_up;int hurt;int wakes;int hold_;int other;int struck;int aided;bool seated;
+    int eye(){if(self.low){return self.y+LOW_EYE;}return self.y+EYE_UP;}
+    int chest(){if(self.low){return self.y+800;}return self.y+1250;}
+    bool up(){return self.state!=DOWN&&self.state!=ASLEEP;}
+    void becomes(int s){if(self.state!=s){self.state=s;self.since=0;}}
+}
+export Man man_(int side,int kind,int x,int z,int gun){return new Man{side:side,kind:kind,x:x,y:FLOOR_Y,z:z,fall:0,face:0,pitch:0,vx:0,vz:0,life:100,state:POST,since:0,low:false,gait:kind*311,gun:gun,rounds:magazine(gun),spare:0,second:0,second_rounds:0,wait:0,load:0,kick:0,ax:x,az:z,bx:x,bz:z,to_b:true,idle:0,notice:0,foe:-1,lx:x,lz:z,burst:0,side_step:0,aim_up:0,hurt:0,wakes:0,hold_:0,other:-1,struck:0,aided:0,seated:false};}
+export int magazine(int gun){if(gun==AK||gun==RIFLE){return 30;}if(gun==PISTOL){return 15;}return 0;}
+int damage_(int gun){if(gun==AK){return 34;}if(gun==RIFLE){return 40;}return 26;}
+int between_(int gun){if(gun==AK){return 6;}if(gun==RIFLE){return 5;}return 11;}
+int spread_(int gun){if(gun==AK){return 150;}if(gun==RIFLE){return 80;}return 110;}                       // 1/16384
+export int reloading(int gun){if(gun==AK){return 130;}if(gun==RIFLE){return 115;}return 85;}
+// Which way somebody faces to look along x, z: 65536ths of a turn from -x, to the right.
+export int bearing(int dx,int dz){int a= -dx;int b= -dz;int p=m_abs(a);int q=m_abs(b);if(p+q==0){return 0;}int hi=m_max(p,q);int r=m_min(p,q)*4096/hi;int t=2*r+r*(4096-r)/4096*(2552+r*691/4096)/4096;if(q>p){t=16384-t;}if(a<0){t=32768-t;}if(b<0){t=-t;}return t&65535;}
+export int turn_between(int a,int b){int d=(b-a)&65535;if(d>32767){d-=65536;}return d;}
+export int ahead_x(int face){return -cos_fine(face);}export int ahead_z(int face){return -sin_fine(face);}
+int far_(int dx,int dz){return m_isqrt(dx*dx+dz*dz);}
+// ---- the field they are on, and what has just happened on it for the page to show
+export struct Field { Camp c;List<Man> men;int seed;int ticks;int players;bool loud;int stage;int heard;                // loud: they know
+    List<int> trail;int trails;List<int> flash;int flashes;                                    // shots in the air: from, to, age; flashes and knocks: place, age, kind
+    List<int> marks;List<int> pains;List<int> shots;List<int> last_foe; }                       // for each player: a hit just made; a hit just taken, and from where
+export const int TRAILS=48;export const int FLASHES=64;
+export int dice_(Field f,int i,int k){return toss(f.ticks,i*31+k,f.seed);}
+void trail_(Field f,int x,int y,int z,int tx,int ty,int tz,int side){int k=(f.trails%TRAILS)*8;f.trails+=1;List<int> t=f.trail;t[k]=x;t[k+1]=y;t[k+2]=z;t[k+3]=tx;t[k+4]=ty;t[k+5]=tz;t[k+6]=1;t[k+7]=side;}
+export void flash_(Field f,int x,int y,int z,int kind){int k=(f.flashes%FLASHES)*5;f.flashes+=1;List<int> t=f.flash;t[k]=x;t[k+1]=y;t[k+2]=z;t[k+3]=1;t[k+4]=kind;}
+// ---- walking
+export void walk_(Field f,Man m,bool climbs){m.x+=m.vx;m.z+=m.vz;f.c.push_out(m,WIDE);int g=f.c.floor(m.x,m.z,m.y);if(m.y>g+30&&m.y-g>460){m.fall+=3;m.y=m_max(m.y-m.fall,g);}else{m.fall=0;m.y+=m_clamp(g-m.y,-60,70);if(m_abs(g-m.y)<4){m.y=g;}}int v=far_(m.vx,m.vz);m.gait+=v;}
+export void steer_(Man m,int wx,int wz,int quick){m.vx+=m_clamp(wx-m.vx,-quick,quick);m.vz+=m_clamp(wz-m.vz,-quick,quick);}
+export void turn_to_(Man m,int face,int most){int d=turn_between(m.face,face);m.face=(m.face+m_clamp(d,-most,most))&65535;}
+// Towards a place in sight, at so many mm a tick. True when he is there.
+bool go_to_(Man m,int x,int z,int pace){int dx=x-m.x;int dz=z-m.z;int d=far_(dx,dz);if(d<350){steer_(m,0,0,6);return true;}steer_(m,dx*pace/d,dz*pace/d,5);turn_to_(m,bearing(dx,dz),900);return false;}
+// Round everything towards one of the players.
+export bool find_(Field f,Man m,int hero,int pace,bool looks){int k=f.c.toward(hero,m.x,m.z);if(k<0){Man h=f.men[hero];int dx=h.x-m.x;int dz=h.z-m.z;int d=m_max(far_(dx,dz),1);steer_(m,dx*pace/d,dz*pace/d,5);return false;}int dx=eighth_(k)*1000;int dz=eighth_(k+6)*1000;int d=far_(dx,dz);
+    // Drawn to the middle of the squares, so that nobody drags along a wall.
+    int cx=mid_(m.x)-m.x;int cz=mid_(m.z)-m.z;int wx=dx*pace/d;int wz=dz*pace/d;if(dx==0){wx=m_clamp(cx/8,-20,20);}if(dz==0){wz=m_clamp(cz/8,-20,20);}steer_(m,wx,wz,6);if(looks){turn_to_(m,bearing(wx,wz),1100);}return true;}
+int mid_(int x){int i=x/1000;if(x<0&&i*1000!=x){i-=1;}return i*1000+500;}
+export void kept_apart_(Field f,int i){Man m=f.men[i];if(m.state==HELD||m.hold_>0){return;}for(int j=0;j<MEN;j+=1){Man o=f.men[j];if(j==i||!o.up()||o.state==HELD||m_abs(o.y-m.y)>1500){continue;}int dx=m.x-o.x;int dz=m.z-o.z;if(m_abs(dx)>620||m_abs(dz)>620){continue;}int d=far_(dx,dz);if(d>=620||d<1){continue;}int k=(620-d)/3;m.x+=dx*k/d;m.z+=dz*k/d;}}
+// ---- being hurt
+export void strike_(Field f,int i,int by,int much,int fx,int fz){Man m=f.men[i];if(!m.up()||m.state==CAGED){return;}m.life-=much;m.hurt=0;m.struck=8;m.lx=fx;m.lz=fz;
+    if(i<HEROES){f.pains[i*2]=14;f.pains[i*2+1]=bearing(fx-m.x,fz-m.z);}if(by>=0&&by<HEROES){f.marks[by]=8;if(m.life<=0){f.marks[by]=16;}}
+    if(m.life<=0){m.life=0;m.vx=0;m.vz=0;m.other=0;if(turn_between(m.face,bearing(fx-m.x,fz-m.z))>-16384&&turn_between(m.face,bearing(fx-m.x,fz-m.z))<16384){m.other=1;}m.becomes(DOWN);m.load=0;return;}
+    if(m.side==THEIRS&&m.state!=HELD){m.becomes(FIGHT);m.foe=by;alarm_(f,m.x,m.z,32000);}}
+// Everybody near enough hears it, and knows where from.
+export void alarm_(Field f,int x,int z,int far){for(int i=HEROES+SQUAD;i<MEN;i+=1){Man o=f.men[i];if((o.state==POST||o.state==WARY)&&far_(o.x-x,o.z-z)<far){o.becomes(FIGHT);o.lx=x;o.lz=z;o.wait=30+m_abs(dice_(f,i,1))%50;}}}
+// ---- a shot: along where he looks, less how badly he holds it
+export bool shoot_(Field f,int i,int dx,int dy,int dz,int loose){Man m=f.men[i];if(m.gun==BARE||m.wait>0||m.load>0||m.rounds<=0){return false;}m.rounds-=1;m.wait=between_(m.gun);m.kick=m_min(m.kick+90,260);int s=spread_(m.gun)+loose+m.kick/3;
+    int ux=dx+dice_(f,i,11)*s/32768;int uy=dy+dice_(f,i,12)*s/32768;int uz=dz+dice_(f,i,13)*s/32768;int l=m_max(m_isqrt(ux*ux+uy*uy+uz*uz),1);ux=ux*16384/l;uy=uy*16384/l;uz=uz*16384/l;int x=m.x;int y=m.eye()-60;int z=m.z;
+    int far=f.c.shot(x,y,z,ux,uy,uz,240000);int hit=-1;bool head=false;
+    for(int j=0;j<MEN;j+=1){Man o=f.men[j];if(j==i||!o.up()||o.side==m.side||o.state==CAGED){continue;}int mx=o.x-x;int mz=o.z-z;int flat=m_max((ux*ux+uz*uz)/16384,1);int t=(mx*ux+mz*uz)/flat;if(t<200||t>far){continue;}int px=ux*t/16384-mx;int pz=uz*t/16384-mz;int off=far_(px,pz);int h=y+uy*t/16384-o.y;int tall=1790;if(o.low){tall=1250;}if(off>270||h<0||h>tall){continue;}far=t;hit=j;head=h>tall-270&&off<150;}
+    // Out of the weapon and not out of his eyes.
+    int rx=sin_fine(m.face);int rz= -cos_fine(m.face);int sx=x+ux*700/16384+rx*130/16384;int sy=y+uy*700/16384-130;int sz=z+uz*700/16384+rz*130/16384;int tx=x+ux*far/16384;int ty=y+uy*far/16384;int tz=z+uz*far/16384;if(far>900){trail_(f,sx,sy,sz,tx,ty,tz,m.side);}flash_(f,sx,sy,sz,0);
+    if(hit>=0){int d=damage_(m.gun);if(head){d=d*5/2;}if(hit<HEROES){d=8;if(f.men[hit].seated){d=2;}}else if(hit<HEROES+SQUAD){d=m_min(d,30);}else if(i>=1&&(i>=HEROES||f.players<2)){d=d*6/10;}strike_(f,hit,i,d,m.x,m.z);flash_(f,tx,ty,tz,2);}else if(far<240000){flash_(f,tx,ty,tz,1);}
+    if(m.side==OURS){f.heard=60;alarm_(f,m.x,m.z,75000);
+        // One that cracks past close makes a man keep his head down.
+        for(int j=HEROES+SQUAD;j<MEN;j+=1){Man o=f.men[j];if(o.state==FIGHT&&far_(o.x-tx,o.z-tz)<1600&&o.side_step==0){o.side_step=24;}}}return true;}
+// ---- what the Brotherhood does about it. A man on his beat sees ahead of him and hears what runs close behind.
+int noticed_(Field f,Man m,int h){Man o=f.men[h];if(!o.up()||o.seated){return 0;}int dx=o.x-m.x;int dz=o.z-m.z;int d=far_(dx,dz);if(d>42000){return 0;}int v=far_(o.vx,o.vz);int off=m_abs(turn_between(m.face,bearing(dx,dz)));int k=0;
+    if(d<3600&&v>45&&!o.low){k=10;}if(d<1500&&v>30){k=m_max(k,4);}int see=26000;if(o.low){see=15000;}if(m.state==WARY){see+=8000;}if(off<11500&&d<see&&f.c.sees(m.x,m.eye(),m.z,o.x,o.chest(),o.z)){k=m_max(k,3+(see-d)*26/see);if(d<5000){k+=24;}}return k;}
+export void sentry_(Field f,int i){Man m=f.men[i];int seen=0;int who=-1;if((f.ticks+i)%4==0){for(int h=0;h<HEROES;h+=1){int k=noticed_(f,m,h);if(k>seen){seen=k;who=h;}}if(seen>0){m.notice+=seen*2;m.foe=who;m.lx=f.men[who].x;m.lz=f.men[who].z;}else{m.notice=m_max(m.notice-3,0);}}
+    if(m.notice>=240){m.becomes(FIGHT);m.wait=36;alarm_(f,m.x,m.z,38000);f.loud=true;return;}
+    if(m.state==POST){if(m.notice>90){m.becomes(WARY);return;}if(m.idle>0){m.idle-=1;steer_(m,0,0,4);if(m.idle%170==60){m.side_step=m.face+dice_(f,i,3)/4;}if(m.idle%170<60&&m.idle%170>0){turn_to_(m,m.side_step&65535,260);}return;}int x=m.ax;int z=m.az;if(m.to_b){x=m.bx;z=m.bz;}if(go_to_(m,x,z,20)){m.to_b=!m.to_b;m.idle=200+m_abs(dice_(f,i,4))%160;m.side_step=m.face;}return;}
+    // Wary: he looks, then goes to see.
+    int dx=m.lx-m.x;int dz=m.lz-m.z;turn_to_(m,bearing(dx,dz),700);if(m.since>70&&far_(dx,dz)>1500){int d=m_max(far_(dx,dz),1);steer_(m,dx*24/d,dz*24/d,3);}else{steer_(m,0,0,4);}if(m.since>420&&m.notice<40){m.becomes(POST);m.idle=0;}}
+// Nearest of the other side that he can see; the one he has already, if he still can.
+export int target_(Field f,int i,int far){Man m=f.men[i];int best=far;int who=-1;for(int j=0;j<MEN;j+=1){Man o=f.men[j];if(o.side==m.side||!o.up()||o.state==HELD||o.state==CAGED){continue;}if(m.side==OURS&&o.state!=FIGHT&&!f.loud){continue;}int d=far_(o.x-m.x,o.z-m.z)+m_abs(o.y-m.y);if(j==m.foe){d=d*7/10;}if(o.side==OURS&&j<HEROES){d=d*8/10;}if(d>=best){continue;}if(!f.c.sees(m.x,m.eye(),m.z,o.x,o.chest(),o.z)){continue;}best=d;who=j;}return who;}
+export void fights_(Field f,int i,int leader,int hold){Man m=f.men[i];if((f.ticks+i*7)%12==0){int t=target_(f,i,90000);if(t!=m.foe){m.foe=t;m.aim_up=0;m.burst=0;}}
+    if(m.gun!=BARE&&m.rounds==0&&m.load==0){m.load=reloading(m.gun)+30;}
+    if(m.foe>=0){Man o=f.men[m.foe];if(!o.up()){m.foe=-1;return;}int dx=o.x-m.x;int dz=o.z-m.z;int dy=o.chest()-m.eye()+60;int d=m_max(far_(dx,dz),1);m.lx=o.x;m.lz=o.z;turn_to_(m,bearing(dx,dz),1300);m.pitch=m_clamp(dy*10430/d,-9000,9000);m.aim_up+=1;
+        // Never still for long: a few steps to one side, or nearer if he is far off.
+        if(m.side_step==0&&m.aim_up%200==150){m.side_step=30+m_abs(dice_(f,i,5))%50;if(dice_(f,i,6)<0){m.side_step=-m.side_step;}m.low=dice_(f,i,7)>6000;}
+        if(m.side_step!=0){int s=1;if(m.side_step<0){s=-1;}m.side_step-=s;int wx= -dz*s*44/d;int wz=dx*s*44/d;steer_(m,wx,wz,5);}else if(d>hold){steer_(m,dx*42/d,dz*42/d,4);}else if(d<3500){steer_(m,-dx*30/d,-dz*30/d,4);}else{steer_(m,0,0,6);}
+        if(m.side==OURS&&leader>=0&&far_(m.x-f.men[leader].x,m.z-f.men[leader].z)>14000){bool _w=find_(f,m,leader,64,false);}
+        if(m.aim_up>38&&m_abs(turn_between(m.face,bearing(dx,dz)))<1400&&m.gun!=BARE){int l=m_max(m_isqrt(d*d+dy*dy),1);if(m.burst==0){m.burst=3+m_abs(dice_(f,i,8))%4;}int loose=430;if(m.side==OURS){loose=330;}else if(m.foe>=HEROES){loose=250;}if(m.since<120){loose+=300;}if(far_(o.vx,o.vz)>50){loose+=260;}if(o.low){loose+=120;}
+            if(shoot_(f,i,dx*16384/l,dy*16384/l,dz*16384/l,loose)){m.burst-=1;if(m.burst==0){m.wait=50+m_abs(dice_(f,i,9))%70;}}}return;}
+    // Nobody in sight: go and look, or keep with whoever leads.
+    m.aim_up=0;m.low=false;m.pitch=0;if(m.side==THEIRS){int h=0;Man a=f.men[0];Man b=f.men[1];if(!a.up()||(f.players>1&&b.up()&&far_(b.x-m.x,b.z-m.z)<far_(a.x-m.x,a.z-m.z))){h=1;}if(f.players<2){h=0;}int n=f.c.steps(h,m.x,m.z);if(n<0||n>110){steer_(m,0,0,5);turn_to_(m,bearing(f.men[h].x-m.x,f.men[h].z-m.z),500);return;}bool _g=find_(f,m,h,50,true);return;}
+    if(leader>=0){follow_man_(f,i,leader);}}
+// Keeps near somebody, crouching when they crouch, and out of their way.
+export void follow_man_(Field f,int i,int leader){Man m=f.men[i];Man l=f.men[leader];int d=far_(l.x-m.x,l.z-m.z);int near=2000+i*650;m.low=l.low&&!f.loud;int pace=48;if(m.low){pace=30;}if(d>9000){pace=84;}else if(d>5000&&!m.low){pace=70;}if(m_abs(l.y-m.y)>2500&&d<9000){steer_(m,0,0,6);return;}
+    if(d>near){bool _w=find_(f,m,leader,pace,true);}else{steer_(m,0,0,6);if((f.ticks+i*50)%240<80){turn_to_(m,(l.face+(i*2-5)*3600)&65535,300);}}}
+// ---- the clocks everybody has
+export void ages_(Field f,Man m){m.since+=1;m.hurt+=1;if(m.wait>0){m.wait-=1;}if(m.kick>0){m.kick=m_max(m.kick-9,0);}if(m.struck>0){m.struck-=1;}if(m.load>0){m.load-=1;if(m.load==0){int want=magazine(m.gun)-m.rounds;if(m.side==OURS&&m.kind<HEROES){want=m_min(want,m.spare);m.spare-=want;}m.rounds+=want;}}}
+export void fades_(Field f){for(int i=0;i<TRAILS;i+=1){int k=i*8+6;if(f.trail[k]>0){f.trail[k]=f.trail[k]+1;if(f.trail[k]>6){f.trail[k]=0;}}}for(int i=0;i<FLASHES;i+=1){int k=i*5+3;if(f.flash[k]>0){f.flash[k]=f.flash[k]+1;if(f.flash[k]>26){f.flash[k]=0;}}}for(int p=0;p<HEROES;p+=1){if(f.marks[p]>0){f.marks[p]=f.marks[p]-1;}if(f.pains[p*2]>0){f.pains[p*2]=f.pains[p*2]-1;}}}

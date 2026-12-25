@@ -1,0 +1,49 @@
+// The Big Wet: figures. Puts a man's bones where what he is doing would have them, for the page to bend his skin by.
+//
+//   stands_(list,man,model,tint,...)   in_hand_(list,...)   what you see of yourself
+//
+// Bones, joints and the way a walk goes are Keel's (keel-k7/lib/people); how a rifle is carried is ours, by eye. Everything here is made for one
+// picture and dropped, and nothing in it changes the game.
+export struct Set3 { P3 o;P3 x;P3 y;P3 z; }                                         // a place, mm, and three ways, 1/16384
+P3 by_(Set3 t,P3 p){return p3((t.x.x*p.x+t.y.x*p.y+t.z.x*p.z)/16384,(t.x.y*p.x+t.y.y*p.y+t.z.y*p.z)/16384,(t.x.z*p.x+t.y.z*p.y+t.z.z*p.z)/16384);}
+P3 to_(Set3 t,P3 p){P3 q=by_(t,p);return p3(q.x+t.o.x,q.y+t.o.y,q.z+t.o.z);}
+Set3 after_(Set3 a,Set3 b){return new Set3{o:to_(a,b.o),x:by_(a,b.x),y:by_(a,b.y),z:by_(a,b.z)};}
+export Set3 facing_(int x,int y,int z,int face){int c=cos_fine(face);int s=sin_fine(face);return new Set3{o:p3(x,y,z),x:p3(c,0,s),y:p3(0,16384,0),z:p3(-s,0,c)};}
+// Nose up by so much, about the middle.
+Set3 tipped_(int pitch){int c=cos_fine(pitch);int s=sin_fine(pitch);return new Set3{o:p3(0,0,0),x:p3(c,-s,0),y:p3(s,c,0),z:p3(0,0,16384)};}
+void way3_(List<int> l,P3 a){l.push(a.x*1024);l.push(a.y*1024);l.push(a.z*1024);}
+void bones_(List<int> l,int model,int tint,Set3 t,List<int> m){l.push(model);l.push(tint);for(int b=0;b<13;b+=1){int k=b*12;P3 o=p3(m[k+3]*16,m[k+7]*16,m[k+11]*16);P3 q=by_(t,o);l.push(q.x+t.o.x*16);l.push(q.y+t.o.y*16);l.push(q.z+t.o.z*16);way3_(l,by_(t,p3(m[k],m[k+4],m[k+8])));way3_(l,by_(t,p3(m[k+1],m[k+5],m[k+9])));way3_(l,by_(t,p3(m[k+2],m[k+6],m[k+10])));}}
+export void set_down_(List<int> l,int model,int tint,Set3 t){l.push(model);l.push(t.o.x*16);l.push(t.o.y*16);l.push(t.o.z*16);way3_(l,t.x);way3_(l,t.y);way3_(l,t.z);l.push(tint);}
+// A weapon by its grip, muzzle along d. Its drawing has the muzzle towards -x.
+Set3 held_(P3 grip,P3 d){P3 a=p_unit(p3(-d.x,-d.y,-d.z));P3 z=p_cross(a,p3(0,16384,0));z=p_unit(p3(z.x/16384,z.y/16384,z.z/16384));P3 y=p_cross(z,a);return new Set3{o:grip,x:a,y:p_unit(p3(y.x/16384,y.y/16384,y.z/16384)),z:z};}
+export const int AK_MODEL=1010;export const int RIFLE_MODEL=1011;export const int PISTOL_MODEL=1012;
+export int gun_model(int gun){if(gun==AK){return AK_MODEL;}if(gun==RIFLE){return RIFLE_MODEL;}return PISTOL_MODEL;}
+int fore_(int gun){if(gun==AK){return 330;}if(gun==RIFLE){return 235;}return 10;}
+void grips_(Posture p,Set3 w,int gun,int load){P3 r=to_(w,p3(70,-55,-8));P3 q=p3(-fore_(gun)+45,-95,25);if(gun==PISTOL){q=p3(62,-85,45);}
+    if(load>0){int k=m_sin(m_clamp(load*2048/reloading(gun),0,2048));int mx=-70;if(gun==RIFLE){mx=170;}q=p3(q.x+(mx-q.x)*k/16384,q.y-150*k/16384,q.z);}p.right=r;p.left=to_(w,q);}
+Posture stance_(Man m,Actor a,int t){int v=m_isqrt(m.vx*m.vx+m.vz*m.vz);
+    if(m.low){int u=(m.gait*1024/1100)%1024;int k=m_clamp(v*40,0,1024);int l=stride(u,0)*k/1024*6/10;int r=stride((u+512)%1024,0)*k/1024*6/10;Posture p=posture(p3(90,500,0),p3(-90,905,0),0,p3(-330,850,120),p3(-330,850,-120),p3(-150+l,90+(stride(u,1)-90)*k/1024/2,130),p3(230+r,120+(stride((u+512)%1024,1)-90)*k/1024/2,-130));p.toe_r=60;return p.gaze(0,0);}
+    Posture s=a.work(STAND,t+m.kind*400,p3(0,0,0));if(v<4){return s;}Posture w=a.walk(m.gait*78/100);if(v>55){int k=m_min((v-55)*12,300);w.chest=p_add(w.chest,-60*k/300,-25*k/300,0);w.hip=p_add(w.hip,10,-20*k/300,0);w.foot_l=p_add(w.foot_l,0,(w.foot_l.y-90)*k/300,0);w.foot_r=p_add(w.foot_r,0,(w.foot_r.y-90)*k/300,0);w.left=p3(w.chest.x-200+(w.left.x-w.chest.x)*9/10,w.chest.y-250,190);w.right=p3(w.chest.x-200+(w.right.x-w.chest.x)*9/10,w.chest.y-250,-190);}return s.blend(w,m_clamp(v*50,0,1024));}
+// Somebody whole, and what he carries.
+export void stands_(List<int> people,List<int> things,Field f,int i,Build b,int model,int tint,int hidden){Man m=f.men[i];Actor a=actor(m.kind,b);Posture p=stance_(m,a,f.ticks*100/60);Set3 t=facing_(m.x,m.y,m.z,m.face);bool gun=m.gun!=BARE;Set3 w=facing_(0,0,0,0);
+    if(m.state==DOWN){int k=ease(m_clamp(m.since*1024/46,0,1024));int over=16384*k/1024;p=posture(p3(20,900-120*k/1024,0),p3(-10,1340-130*k/1024,20),60,p3(-120,1180,430),p3(-60,1000,-420),p3(60,120+90*k/1024,190),p3(-190*k/1024,170+110*k/1024,-130));if(m.other!=0){over=-over;}
+        // Knees go first, and he comes to rest on the ground and not in it.
+        Set3 tip=tipped_(over);tip.o=p3(0,135*k/1024,0);t=after_(t,tip);gun=false;
+        if(m.gun!=BARE&&k>900){Set3 g=facing_(m.x+sin_fine(m.face)*700/16384,m.y+35,m.z-cos_fine(m.face)*700/16384,m.face+9000);Set3 flat=new Set3{o:g.o,x:g.x,y:g.z,z:p3(0,-16384,0)};set_down_(things,gun_model(m.gun),hidden|0xFFFFFF,flat);}}
+    else if(m.state==HELD){int k=m_clamp(m.since*1024/90,0,1024);int kick=m_sin((m.since*150)&4095)*(1024-k)/1024*70/16384;p=posture(p3(-60,900-170*k/1024,kick/2),p3(60,1330-190*k/1024,kick),kick*2,p3(-110,1420-430*k/1024*k/1024,60+100*k/1024),p3(-110,1430-460*k/1024*k/1024,-50-110*k/1024),p3(-120+kick,90,130),p3(60-kick,90,-130)).gaze(0,40-120*k/1024);gun=false;}
+    else if(m.hold_>0){p=posture(p3(60,900,0),p3(20,1360,0),0,p3(-300,1440,-60),p3(-330,1400,110),p3(-140,90,150),p3(230,90,-150));gun=false;}
+    else if(gun){bool aims=(m.state==FIGHT&&m.foe>=0)||(i<HEROES&&(f.loud||m.wait>0||m.kick>0||m.seated)&&m_isqrt(m.vx*m.vx+m.vz*m.vz)<90);P3 c=p.chest;P3 d=p3(-9500,-7600,10500);P3 g=p_add(c,-215,-190,-110);if(aims){int cp=cos_fine(m.pitch);int sp=sin_fine(m.pitch);int out_=300;int up=70;if(m.gun==PISTOL){out_=470;up=120;}g=p_add(c,-(out_*cp-up*sp)/16384+m.kick/8,(up*cp+out_*sp)/16384,-85);d=p3(-cp,sp,0);p.twist=-200;}w=held_(g,d);grips_(p,w,m.gun,m.load);}
+    if(m.struck>0&&m.up()){p.chest=p_add(p.chest,m.struck*9,-m.struck*3,m.struck*4);}
+    List<int> j=new List<int>(54,0);p.solve(j,0,b);bones_(people,model,tint|hidden,t,bone_matrices(j,0));if(gun){set_down_(things,gun_model(m.gun),hidden|0xFFFFFF,after_(t,w));}}
+// Your own two arms and what is in them, as you see them: the body stands where the eye is and tips with it.
+export void in_hand_(List<int> people,List<int> things,Field f,int i,Build b,int model,int only,P3 eye,int zoom){Man m=f.men[i];if(!m.up()||(m.gun==BARE&&m.hold_==0)){return;}Posture p=posture(p3(0,950,0),p3(0,1400,0),0,p3(0,950,240),p3(0,950,-240),p3(0,90,120),p3(0,90,-120));
+    int sway=m_sin((m.gait*4096/1500)&4095);int bob=m_cos((m.gait*8192/1500)&4095);int v=m_clamp(m_isqrt(m.vx*m.vx+m.vz*m.vz),0,110);P3 g=p3(0,0,0);Set3 w=facing_(0,0,0,0);
+    if(m.hold_>0){int k=ease(m_clamp((105-m.hold_)*1024/18,0,1024));int out_=ease(m_clamp(m.hold_*1024/14,0,1024));k=k*out_/1024;p.left=p3(-250-90*k/1024,1190+290*k/1024,120-190*k/1024);p.right=p3(-250-80*k/1024,1190+250*k/1024,-140+250*k/1024);}
+    else{int ex=-385;int ey=-188;int ez=-135;if(m.gun==PISTOL){ex=-450;ey=-160;ez=-70;}int ax=-300;int ay=-128;if(m.gun==AK){ay=-122;}if(m.gun==PISTOL){ax=-430;ay=-96;}g=p3(ex+(ax-ex)*zoom/1000,1620+ey+(ay-ey)*zoom/1000,ez*(1000-zoom)/1000);int loose=1000-zoom*8/10;
+        g=p_add(g,m.kick/5,bob*v/16384/8*loose/1000+m_sin((f.ticks*18)&4095)*3/16384,sway*v/16384/6*loose/1000);int lift=m.kick*3;P3 d=p3(-16384,lift/4-bob*v/900,sway*v/1100);
+        if(m.load>0){int k=ease(m_min(m_clamp(m.load*1024/20,0,1024),m_clamp((reloading(m.gun)-m.load)*1024/20,0,1024)));g=p_add(g,30*k/1024,-70*k/1024,30*k/1024);d=p3(-15000,4200*k/1024,5200*k/1024);}
+        else if(m.wait>12){int k=m_min(m.wait-12,24)*1024/24;g=p_add(g,0,-260*k/1024,0);}
+        else if(v>90&&zoom==0){g=p_add(g,40,-60,50);d=p3(-11000,-5200,11000);}
+        w=held_(g,d);grips_(p,w,m.gun,m.load);}
+    Set3 t=after_(facing_(eye.x,eye.y,eye.z,m.face),tipped_(m.pitch));P3 back=by_(t,p3(0,-1620,0));t.o=p_add(t.o,back.x,back.y,back.z);
+    List<int> j=new List<int>(54,0);p.solve(j,0,b);bones_(people,model,only|0xFFFFFF,t,bone_matrices(j,0));if(m.gun!=BARE&&m.hold_==0){set_down_(things,gun_model(m.gun),only|0xFFFFFF,after_(t,w));}}

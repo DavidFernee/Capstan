@@ -1,0 +1,146 @@
+// The Big Wet: camp. Camp Freedom, an invented base: what stands in it, what stops a body or a shot, and the way round it.
+//
+//   Camp c=camp(valley);   c.shot(x,y,z,dx,dy,dz,far)   c.floor(x,z,y)   c.push_out(man)   c.toward(hero,x,z)
+//
+// THE LAYOUT IS MADE UP FOR A GAME. It copies no base, and nothing here says how a real one is built, guarded or laid out.
+// Everything is boxes, and the same box is seen, walked into and shot at, so there is no wall that is only a picture. World millimetres.
+export const int FLOOR_Y=4200;                                             // the camp's ground, mm
+const int EACH=7;                                                          // x0 y0 z0 x1 y1 z1, and what it stops
+export const int BODIES_ONLY=0;export const int SHOTS_TOO=1;
+export const int NAV_X=-582;export const int NAV_Z=214;export const int NAV_W=572;export const int NAV_D=212;      // the squares men find their way by, one metre each
+const int REACHES=150;const int POPS=5000;
+export struct Part { int x;int z;Shape s; }
+export struct Camp { Valley g;List<int> box;List<Part> parts;List<int> shut;List<int> far_;List<int> queue;List<int> head;List<int> tail;List<int> live;List<int> age;
+    int boxes(){return self.box.len()/EACH;}
+    // How far a straight line goes before something stops it, mm. The direction is in 1/16384.
+    int shot(int x,int y,int z,int dx,int dy,int dz,int far){int best=far;List<int> b=self.box;int n=b.len();
+        for(int i=0;i<n;i+=EACH){if(b[i+6]!=SHOTS_TOO||b[i+4]<=b[i+1]){continue;}int lo=0;int hi=best;
+            if(dx==0){if(x<b[i]||x>b[i+3]){continue;}}else{int p=(b[i]-x)*16384/dx;int q=(b[i+3]-x)*16384/dx;lo=m_max(lo,m_min(p,q));hi=m_min(hi,m_max(p,q));if(lo>hi){continue;}}
+            if(dz==0){if(z<b[i+2]||z>b[i+5]){continue;}}else{int p=(b[i+2]-z)*16384/dz;int q=(b[i+5]-z)*16384/dz;lo=m_max(lo,m_min(p,q));hi=m_min(hi,m_max(p,q));if(lo>hi){continue;}}
+            if(dy==0){if(y<b[i+1]||y>b[i+4]){continue;}}else{int p=(b[i+1]-y)*16384/dy;int q=(b[i+4]-y)*16384/dy;lo=m_max(lo,m_min(p,q));hi=m_min(hi,m_max(p,q));if(lo>hi){continue;}}
+            best=lo;}
+        // The ground, felt for a stride at a time and then closely.
+        if(dy<0||y<FLOOR_Y+30000){int step=m_max(best/24,2500);int t=0;while(t<best){int u=m_min(t+step,best);if(y+dy*u/16384<self.g.height(x+dx*u/16384,z+dz*u/16384)){int a=t;int c=u;for(int k=0;k<8;k+=1){int m=(a+c)/2;if(y+dy*m/16384<self.g.height(x+dx*m/16384,z+dz*m/16384)){c=m;}else{a=m;}}return c;}t=u;}}
+        return best;}
+    bool sees(int x,int y,int z,int tx,int ty,int tz){int dx=tx-x;int dy=ty-y;int dz=tz-z;int d=m_max(m_isqrt(dx*dx+dy*dy+dz*dz),1);return self.shot(x,y,z,dx*16384/d,dy*16384/d,dz*16384/d,d)>=d-60;}
+    // What is underfoot for somebody whose feet are about this high: the ground, or the top of anything low enough to step up on.
+    int floor(int x,int z,int y){int h=self.g.height(x,z);List<int> b=self.box;int n=b.len();for(int i=0;i<n;i+=EACH){if(b[i+4]>h&&b[i+4]<=y+460&&x>b[i]-120&&x<b[i+3]+120&&z>b[i+2]-120&&z<b[i+5]+120&&b[i+4]>b[i+1]){h=b[i+4];}}return h;}
+    // Moves a body clear of whatever it has walked into.
+    void push_out(Man m,int wide){List<int> b=self.box;int n=b.len();for(int i=0;i<n;i+=EACH){if(m.x<b[i]-wide||m.x>b[i+3]+wide||m.z<b[i+2]-wide||m.z>b[i+5]+wide||b[i+4]<=m.y+460||b[i+1]>=m.y+1650||b[i+4]<=b[i+1]){continue;}
+            int cx=m_clamp(m.x,b[i],b[i+3]);int cz=m_clamp(m.z,b[i+2],b[i+5]);int dx=m.x-cx;int dz=m.z-cz;int dd=dx*dx+dz*dz;
+            if(dd==0){int l=m.x-b[i];int r=b[i+3]-m.x;int u=m.z-b[i+2];int d=b[i+5]-m.z;int least=m_min(m_min(l,r),m_min(u,d));if(least==l){m.x=b[i]-wide;}else if(least==r){m.x=b[i+3]+wide;}else if(least==u){m.z=b[i+2]-wide;}else{m.z=b[i+5]+wide;}continue;}
+            if(dd<wide*wide){int d=m_max(m_isqrt(dd),1);m.x=cx+dx*wide/d;m.z=cz+dz*wide/d;}}}
+    int square(int x,int z){int i=x/1000;if(x<0&&i*1000!=x){i-=1;}int k=z/1000;i=i-NAV_X;k=k-NAV_Z;if(i<1||k<1||i>=NAV_W-1||k>=NAV_D-1){return -1;}return k*NAV_W+i;}
+    bool blocked(int x,int z){int s=self.square(x,z);return s<0||self.shut[s]!=0;}
+    // Steps to walk from everywhere to one of the players, worked out a little each tick and then swapped in whole.
+    void spread(int hero,int x,int z){int all=NAV_W*NAV_D;int next=hero*2+1-self.live[hero];int base=next*all;int q=hero*all;
+        if(self.tail[hero]<0){int s=self.square(x,z);if(s<0){return;}for(int i=0;i<all;i+=1){self.far_[base+i]=-1;}self.far_[base+s]=0;self.queue[q]=s;self.head[hero]=0;self.tail[hero]=1;return;}
+        for(int n=0;n<POPS;n+=1){if(self.head[hero]>=self.tail[hero]){self.live[hero]=1-self.live[hero];self.tail[hero]=-1;self.age[hero]=self.age[hero]+1;return;}
+            int s=self.queue[q+self.head[hero]];self.head[hero]=self.head[hero]+1;int d=self.far_[base+s]+1;if(d>REACHES){continue;}
+            for(int k=0;k<4;k+=1){int t=s+1;if(k==1){t=s-1;}if(k==2){t=s+NAV_W;}if(k==3){t=s-NAV_W;}int i=t%NAV_W;if(i==0||i==NAV_W-1||t<NAV_W||t>=all-NAV_W||self.shut[t]!=0||self.far_[base+t]>=0){continue;}self.far_[base+t]=d;self.queue[q+self.tail[hero]]=t;self.tail[hero]=self.tail[hero]+1;}}}
+    int steps(int hero,int x,int z){int s=self.square(x,z);if(s<0||self.age[hero]==0){return -1;}return self.far_[(hero*2+self.live[hero])*NAV_W*NAV_D+s];}
+    // Which of the eight squares about this one is nearest to that player: 0 to 7 by eighths of a turn from +x to +z, or -1.
+    int toward(int hero,int x,int z){int s=self.square(x,z);if(s<0||self.age[hero]==0){return -1;}int base=(hero*2+self.live[hero])*NAV_W*NAV_D;int here=self.far_[base+s];int best=1<<30;if(here>=0){best=here*10;}int way=-1;
+        for(int k=0;k<8;k+=1){int dx=eighth_(k);int dz=eighth_(k+6);int t=s+dx+dz*NAV_W;int d=self.far_[base+t];if(d<0){continue;}if(dx!=0&&dz!=0&&(self.far_[base+s+dx]<0||self.far_[base+s+dz*NAV_W]<0)){continue;}int c=d*10;if(dx!=0&&dz!=0){c+=4;}if(c<best){best=c;way=k;}}return way;}
+}
+export int eighth_(int k){k=k&7;if(k==0||k==1||k==7){return 1;}if(k==2||k==6){return 0;}return -1;}
+// ---- building it ----
+struct Yard_ { List<int> box;List<Part> parts;Shape s;int x;int z;
+    void at_(int x,int z){self.x=x*1000;self.z=z*1000;self.s=shape();self.parts.push(new Part{x:self.x,z:self.z,s:self.s});}
+    // Corners in mm from the part's own middle, on the camp's ground.
+    void seen_(int x0,int y0,int z0,int x1,int y1,int z1,int rgb,int stuff){self.s.crate(p3((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),(x1-x0)/2,(y1-y0)/2,(z1-z0)/2,rgb,stuff);}
+    void stops_(int x0,int y0,int z0,int x1,int y1,int z1,int how){List<int> b=self.box;b.push(self.x+x0);b.push(FLOOR_Y+y0);b.push(self.z+z0);b.push(self.x+x1);b.push(FLOOR_Y+y1);b.push(self.z+z1);b.push(how);}
+    void solid(int x0,int y0,int z0,int x1,int y1,int z1,int rgb,int stuff){self.seen_(x0,y0,z0,x1,y1,z1,rgb,stuff);self.stops_(x0,y0,z0,x1,y1,z1,SHOTS_TOO);}
+    // A wall along x or z from a to b with gaps in it: from, to, sill and head of each. Outside in one stuff, inside in another.
+    void wall(bool along_x,int fixed,int a,int b,int high,List<int> gaps,int rgb,int side){int t=110;int from=a;
+        for(int i=0;i<=gaps.len()/4;i+=1){int to=b;if(i<gaps.len()/4){to=gaps[i*4];}self.piece_(along_x,fixed,from,to,0,high,t,rgb,side);if(i<gaps.len()/4){int c=gaps[i*4+1];if(gaps[i*4+2]>0){self.piece_(along_x,fixed,to,c,0,gaps[i*4+2],t,rgb,side);}self.piece_(along_x,fixed,to,c,gaps[i*4+3],high,t,rgb,side);from=c;}}}
+    void piece_(bool along_x,int fixed,int a,int b,int lo,int hi,int t,int rgb,int side){if(b<=a||hi<=lo){return;}int inner=0x8F9688;int x0=a;int x1=b;int z0=fixed-t;int z1=fixed+t;if(!along_x){x0=fixed-t;x1=fixed+t;z0=a;z1=b;}self.stops_(x0,lo,z0,x1,hi,z1,SHOTS_TOO);
+        // Two skins, so that the inside is not lit by the sky.
+        if(along_x){int m=fixed-side*50;self.seen_(x0,lo,m_min(m,fixed+side*t),x1,hi,m_max(m,fixed+side*t),rgb,SHEET);self.seen_(x0,lo,m_min(m,fixed-side*t),x1,hi,m_max(m,fixed-side*t),inner,INDOORS);}
+        else{int m=fixed-side*50;self.seen_(m_min(m,fixed+side*t),lo,z0,m_max(m,fixed+side*t),hi,z1,rgb,SHEET);self.seen_(m_min(m,fixed-side*t),lo,z0,m_max(m,fixed-side*t),hi,z1,inner,INDOORS);}}
+    // A hut: four walls with their gaps, a floor and a low ribbed roof. hx, hz: half its size, mm.
+    void hut(int hx,int hz,int high,List<int> north,List<int> south,List<int> west,List<int> east,int rgb,int roof){
+        self.wall(true,-hz,-hx,hx,high,north,rgb,-1);self.wall(true,hz,-hx,hx,high,south,rgb,1);self.wall(false,-hx,-hz,hz,high,west,rgb,-1);self.wall(false,hx,-hz,hz,high,east,rgb,1);
+        self.seen_(-hx,-150,-hz,hx,18,hz,0x6E6A60,INDOORS);self.seen_(-hx,high-40,-hz,hx,high,hz,0x7E8078,INDOORS);self.stops_(-hx-500,high,-hz-600,hx+500,high+260,hz+600,SHOTS_TOO);
+        int n=hx*2/500;for(int i=0;i<n;i+=1){int x0=-hx-500+(hx*2+1000)*i/n;int x1=-hx-500+(hx*2+1000)*(i+1)/n;int d=i%2*35;for(int k=-1;k<=1;k+=2){P3 a=p3(x0,high+40+d,(hz+600)*k);P3 b=p3(x1,high+40+d,(hz+600)*k);P3 c=p3(x1,high+900+d,0);P3 e=p3(x0,high+900+d,0);self.s.face(a,b,c,e,shade_by(roof,94+i%2*12),SHEET);}}
+        for(int k=-1;k<=1;k+=2){self.s.face(p3(hx*k,high,-hz),p3(hx*k,high,hz),p3(hx*k,high+820,0),p3(hx*k,high+820,0),rgb,SHEET);self.seen_(-hx-500,high-90,(hz+600)*k-40,hx+500,high+60,(hz+600)*k+40,0xB9BDB6,STEEL);}
+        for(int i=-1;i<=1;i+=2){for(int k=-1;k<=1;k+=2){self.seen_(hx*i-140,-100,hz*k-140,hx*i+140,high,hz*k+140,0xC3C5BC,STEEL);}}}
+    void lamp_(int x,int y,int z){self.seen_(x-600,y-40,z-70,x+600,y+10,z+70,0xFFE9C0,GLOWS);}
+    void crates(int x,int z,int n){for(int i=0;i<n;i+=1){int a=x+toss(i,x+z,3)*600/32768;int b=z+(i%2)*1250;int y=i/2*960;self.solid(a-600,y,b-580,a+600,y+930,b+580,shade_by(0x6A6A4A,90+i*7),DULL);self.seen_(a-620,y+180,b-600,a+620,y+240,b+600,0x4A4A36,DULL);self.seen_(a-620,y+690,b-600,a+620,y+750,b+600,0x4A4A36,DULL);}}
+    void bags(int x0,int z0,int x1,int z1){self.stops_(x0,0,z0,x1,1020,z1,SHOTS_TOO);bool long_=x1-x0>z1-z0;int l=z1-z0;if(long_){l=x1-x0;}int n=l/520;for(int r=0;r<6;r+=1){for(int i=0;i<n;i+=1){int o=i*520+(r%2)*170;int a=o+500;if(a>l+120){continue;}int in_=r*22;int tone=shade_by(0xA08C62,86+(i*7+r*5)%5*6);if(long_){self.seen_(x0+o,r*170,z0+in_,x0+a,r*170+158,z1-in_,tone,DULL);}else{self.seen_(x0+in_,r*170,z0+o,x1-in_,r*170+158,z0+a,tone,DULL);}}}}
+    void wedge_block(int x0,int z0,int x1,int z1){self.stops_(x0,0,z0,x1,900,z1,SHOTS_TOO);self.seen_(x0,0,z0,x1,260,z1,0x9C9A92,DULL);int ix=0;int iz=0;if(x1-x0>z1-z0){iz=(z1-z0)/4;}else{ix=(x1-x0)/4;}self.seen_(x0+ix,260,z0+iz,x1-ix,900,z1-iz,0xA6A49C,DULL);}
+    void box_(int x,int z,bool along_x,int rgb){int hx=3030;int hz=1220;if(!along_x){hx=1220;hz=3030;}self.solid(x-hx,120,z-hz,x+hx,2590,z+hz,rgb,SHEET);for(int i=-1;i<=1;i+=2){for(int k=-1;k<=1;k+=2){self.seen_(x+hx*i-90,0,z+hz*k-90,x+hx*i+90,2640,z+hz*k+90,shade_by(rgb,70),STEEL);}}}
+}
+List<int> none_(){return new List<int>();}
+export const int SHEET=8;export const int INDOORS=9;export const int GLOWS=10;                  // more of keel-live's stuffs: ribbed iron, walls no sky reaches, lamps
+export const int TOWER_TOP=8400;export const int DOOR_BOX=0;export const int CAGE_BOX=1;       // the first boxes are the ones that open
+export const int GATE_X=-85;export const int GATE_Z=345;
+const int GREEN=0x7C8570;const int CREAM=0xB9B49E;const int GREY=0x8D938F;const int RUST=0x9A5A3C;
+export Camp camp(Valley g){Yard_ y=new Yard_{box:new List<int>(),parts:new List<Part>(),s:shape(),x:0,z:0};
+    // The two that open: the dormitory's door, and the cage in the armoury.
+    y.at_(-385,392);y.stops_(-60,0,-1000,60,2150,800,SHOTS_TOO);y.at_(-310,342);y.stops_(3800,0,-800,4100,2600,1000,BODIES_ONLY);
+    // 2: the dormitory. You start in its west room.
+    y.at_(-385,392);y.hut(14000,5000,2900,figures("-12500 -11300 1500 2300 -8000 -6800 1500 2300 1500 2700 1100 2200 7900 9700 0 2200"),figures("-12000 -10800 1500 2300 -6000 -4800 1500 2300 5000 6200 1100 2200"),none_(),figures("-600 600 1100 2200"),CREAM,GREEN);
+    y.wall(false,0,-5000,5000,2900,figures("-1000 800 0 2150"),CREAM,1);for(int i=0;i<5;i+=1){int x=-13000+i*2500;y.stops_(x,0,2700,x+950,560,4700,SHOTS_TOO);y.seen_(x,300,2700,x+950,360,4700,0x5A5E5C,STEEL);y.seen_(x+20,360,2720,x+930,520,4680,0x8C8E7C,DULL);y.seen_(x+100,520,4150,x+850,610,4600,0xC9C7B8,DULL);for(int k=0;k<4;k+=1){int px=x+30+k%2*880;int pz=2740+k/2*1900;y.seen_(px-25,0,pz-25,px+25,620,pz+25,0x4A4E4C,STEEL);}}
+    for(int i=0;i<4;i+=1){int x=-12800+i*900;y.solid(x-400,0,-4800,x+400,1850,-4300,0x6B7468,STEEL);}y.solid(4000,0,-300,5700,760,500,0x7A6A50,DULL);y.solid(4500,0,900,5000,460,1400,0x3A3E40,DULL);y.lamp_(-7000,2860,0);y.lamp_(7000,2860,0);
+    // 3: the mess hall. 4: the medical post.
+    y.at_(-390,345);y.hut(11000,5000,3100,figures("-8000 -6000 1000 2200 -2000 0 1000 2200 4900 6700 0 2200"),figures("-7000 -5000 1000 2200 2900 4700 0 2200"),none_(),figures("-1500 1500 1000 2200"),CREAM,GREY);for(int i=0;i<4;i+=1){int x=-8500+i*4600;y.solid(x,700,-900,x+2400,760,700,0x9C917A,DULL);y.stops_(x,0,-900,x+2400,760,700,SHOTS_TOO);y.seen_(x+300,0,-200,x+400,700,0,0x4A4E4C,STEEL);y.seen_(x+2000,0,-200,x+2100,700,0,0x4A4E4C,STEEL);}y.lamp_(0,3060,0);
+    y.at_(-325,395);y.hut(10000,4500,3000,figures("-7100 -5300 0 2200 -2000 -400 1100 2200 3000 4600 1100 2200"),figures("0 1600 1100 2200"),figures("-600 1200 0 2200"),figures("-700 700 1100 2200"),0xC4C6BE,GREEN);y.seen_(5600,2300,-4680,7200,3000,-4600,0xE8E8E0,DULL);y.seen_(6250,2350,-4720,6550,2950,-4680,0xB03028,DULL);y.seen_(5950,2500,-4720,6850,2800,-4680,0xB03028,DULL);y.lamp_(0,2960,0);
+    // 5: the armoury: racks along the back, and the cage where the others are.
+    y.at_(-310,342);y.hut(9000,5000,3300,none_(),figures("-1950 -150 0 2250"),none_(),none_(),GREY,GREY);y.lamp_(-3000,3250,0);y.lamp_(6500,3250,0);
+    for(int i=0;i<4;i+=1){int x=-8000+i*2700;y.stops_(x,0,-4850,x+2300,2000,-4300,SHOTS_TOO);y.seen_(x,0,-4850,x+2300,2000,-4760,0x3E463E,STEEL);y.seen_(x,560,-4850,x+2300,620,-4320,0x4C564C,STEEL);y.seen_(x,1280,-4850,x+2300,1340,-4500,0x4C564C,STEEL);y.seen_(x-30,0,-4850,x+30,2000,-4320,0x4C564C,STEEL);y.seen_(x+2270,0,-4850,x+2330,2000,-4320,0x4C564C,STEEL);}
+    y.crates(-7600,1800,4);y.solid(-4600,0,1500,-2700,900,2500,0x59604E,DULL);
+    for(int i=0;i<=36;i+=1){int z=-4900+i*272;if(z>-800&&z<1000){continue;}y.seen_(3925,0,z-14,3975,2600,z+14,0x9AA09A,STEEL);}y.stops_(3800,0,-4900,4100,2600,-800,BODIES_ONLY);y.stops_(3800,0,1000,4100,2600,4900,BODIES_ONLY);y.seen_(3910,2560,-4900,3990,2620,4900,0x9AA09A,STEEL);y.seen_(3910,1250,-4900,3990,1300,-700,0x9AA09A,STEEL);y.seen_(3910,1250,900,3990,1300,4900,0x9AA09A,STEEL);
+    // 6: the control tower: a square stem, stairs up two sides of it in one easy flight each, and a glass room on top.
+    y.at_(-310,295);int top=TOWER_TOP;y.solid(-2600,0,-2600,2600,top-150,2600,0xB4B2A6,DULL);y.solid(-4600,top-150,-4600,4600,top,4600,0x86887F,DULL);
+    // Up the south side going east, then up the east side going north, and on to the platform by a gap in its rail.
+    int steps=21;int rise=top/2/steps;for(int i=0;i<steps;i+=1){int x0=-3600+i*330;y.solid(x0,(i+1)*rise-180,4700,x0+360,(i+1)*rise,6300,0x7A8078,STEEL);}y.solid(3330,top/2-160,4700,6400,top/2,6300,0x7A8078,STEEL);
+    for(int i=0;i<steps;i+=1){int z1=4700-i*330;y.solid(4700,top/2+(i+1)*rise-180,z1-360,6300,top/2+(i+1)*rise,z1,0x7A8078,STEEL);}y.solid(4560,top-160,-3900,6300,top,-2200,0x7A8078,STEEL);
+    y.stops_(-3700,0,6300,6400,top/2+1100,6400,BODIES_ONLY);y.stops_(6300,0,-3900,6400,top+1100,6400,BODIES_ONLY);y.stops_(4600,0,-4000,6400,top+1100,-3900,BODIES_ONLY);y.stops_(-3600,1500,4600,4700,top-200,4700,BODIES_ONLY);
+    for(int i=0;i<=5;i+=1){int x=-3400+i*1900;int h=top/2;if(i<4){h=(x+3600)*top/2/6930;}y.seen_(x-25,m_max(h-100,0),6300,x+25,h+1050,6350,0xB8BCB6,STEEL);}y.seen_(3300,top/2+1000,6300,6400,top/2+1050,6350,0xB8BCB6,STEEL);
+    for(int i=0;i<=4;i+=1){int z=6200-i*2300;y.seen_(6300,m_max(top/2-100+m_clamp((4700-z)*top/2/6930,0,top/2),0),z-25,6350,top/2+1050+m_clamp((4700-z)*top/2/6930,0,top/2),z+25,0xB8BCB6,STEEL);}for(int i=0;i<2;i+=1){y.solid(6150-i*2700,0,6050,6350-i*2700,top/2-150,6250,0x8A908A,STEEL);}y.solid(6150,0,-3800,6350,top-150,-3600,0x8A908A,STEEL);
+    // The rail of the platform, with a gap at its south-east corner's stair head.
+    for(int s=-1;s<=1;s+=2){y.stops_(-4600,top,4500*s-60,4600,top+1100,4500*s+60,BODIES_ONLY);y.seen_(-4600,top+1000,4500*s-25,4600,top+1050,4500*s+25,0xB8BCB6,STEEL);y.seen_(-4600,top+500,4500*s-15,4600,top+530,4500*s+15,0xB8BCB6,STEEL);}y.stops_(-4600,top,-4600,-4500,top+1100,4600,BODIES_ONLY);y.seen_(-4560,top+1000,-4600,-4510,top+1050,4600,0xB8BCB6,STEEL);y.stops_(4500,top,-2150,4600,top+1100,4600,BODIES_ONLY);y.seen_(4510,top+1000,-2150,4560,top+1050,4600,0xB8BCB6,STEEL);
+    for(int i=0;i<=8;i+=1){int a=-4500+i*1125;for(int s=-1;s<=1;s+=2){y.seen_(a-20,top,4500*s-20,a+20,top+1040,4500*s+20,0xB8BCB6,STEEL);}y.seen_(-4555,top,a-20,-4515,top+1040,a+20,0xB8BCB6,STEEL);if(a>-2200){y.seen_(4515,top,a-20,4555,top+1040,a+20,0xB8BCB6,STEEL);}}
+    y.solid(-3000,top,-3000,3000,top+950,-2880,CREAM,SHEET);y.solid(-3000,top,2880,3000,top+950,3000,CREAM,SHEET);y.solid(-3000,top,-3000,-2880,top+950,3000,CREAM,SHEET);y.solid(2880,top,-3000,3000,top+950,-900,CREAM,SHEET);y.solid(2880,top,700,3000,top+950,3000,CREAM,SHEET);
+    for(int i=-1;i<=1;i+=2){for(int k=-1;k<=1;k+=2){y.seen_(2940*i-70,top+950,2940*k-70,2940*i+70,top+2500,2940*k+70,0x5E6460,STEEL);}y.seen_(-40,top+950,2940*i-40,40,top+2500,2940*i+40,0x5E6460,STEEL);}y.solid(-3500,top+2500,-3500,3500,top+2720,3500,GREEN,SHEET);y.seen_(-2900,top+2470,-2900,2900,top+2500,2900,0x9A9C92,INDOORS);y.lamp_(0,top+2460,0);
+    y.solid(-2850,top,-2850,-1900,top+980,2400,0x59615E,DULL);y.seen_(-2700,top+980,-1200,-2300,top+1420,-300,0x23292A,STEEL);y.seen_(-2290,top+1040,-1120,-2280,top+1370,-380,0x6BD4B0,GLOWS);y.seen_(-2700,top+980,300,-2300,top+1300,1300,0x2A3032,STEEL);y.seen_(-2290,top+1060,420,-2280,top+1100,520,0xFF5040,GLOWS);
+    y.seen_(-30,top+2700,-30,30,top+6200,30,0xB8BCB6,STEEL);y.seen_(1500,top+2700,-1200,1540,top+4600,-1160,0xB8BCB6,STEEL);y.seen_(-90,top+6200,-90,90,top+6340,90,0xFF4030,GLOWS);
+    // 7 to 9: the aircraft shelters, open to the runway, with nothing in them but what was left.
+    for(int i=0;i<3;i+=1){y.at_(-250+i*36,302);for(int s=-1;s<=1;s+=2){y.solid(8600*s-500,0,-11000,8600*s+500,3300,11000,0x9A978C,DULL);int n=6;for(int k=0;k<n;k+=1){int a=k*1024/n;int b=(k+1)*1024/n;P3 p=p3(s*9000*m_cos(a)/16384,3200+4300*m_sin(a)/16384,0);P3 q=p3(s*9000*m_cos(b)/16384,3200+4300*m_sin(b)/16384,0);y.s.face(p3(p.x,p.y,-11000),p3(q.x,q.y,-11000),p3(q.x,q.y,11000),p3(p.x,p.y,11000),shade_by(0x8E8C82,88+k*4),DULL);y.s.face(p3(p.x*95/100,p.y-350,-11000),p3(q.x*95/100,q.y-350,-11000),p3(q.x*95/100,q.y-350,11000),p3(p.x*95/100,p.y-350,11000),0x6E6E66,INDOORS);y.s.face(p,p,p,p,0,DULL);
+                y.s.face(p3(p.x,p.y,-11000),p3(q.x,q.y,-11000),p3(q.x*95/100,q.y-350,-11000),p3(p.x*95/100,p.y-350,-11000),0xA5A298,DULL);y.s.face(p3(p.x,p.y,11000),p3(q.x,q.y,11000),p3(q.x,0,11000),p3(p.x,0,11000),0x96948A,DULL);}}
+        y.stops_(-9000,6000,-11000,9000,7600,11000,SHOTS_TOO);y.solid(-9000,0,10800,9000,3200,11200,0x96948A,DULL);y.lamp_(0,6600,4000);if(i!=1){y.crates(-5500,6500,5);}if(i==1){y.solid(3000,0,-2000,6000,1700,2500,0xC8B23C,STEEL);y.solid(3600,1700,-1500,5400,2300,0,0xC8B23C,STEEL);}y.crates(5200,8000,3);}
+    // 10: the fuel farm.
+    y.at_(-402,300);for(int i=0;i<3;i+=1){int x=-14000+i*14000;List<P3> p=new List<P3>();List<int> r=new List<int>();List<int> h=figures("0 20 2200 2240 2300 4600 4640 5200");List<int> w=figures("4800 4850 4850 4950 4850 4850 4900 0");for(int k=0;k<h.len();k+=1){p.push(p3(x,h[k],0));r.push(w[k]);}y.s.limb(p,r,40,0xD6D5CA,0x9A8468,STEEL,0,1);y.stops_(x-3500,0,-4500,x+3500,5200,4500,SHOTS_TOO);y.stops_(x-4500,0,-3500,x+4500,5200,3500,SHOTS_TOO);}
+    y.wedge_block(-21000,7000,21000,7600);y.wedge_block(-21000,-7600,21000,-7000);y.wedge_block(-21600,-7600,-21000,7600);
+    // 11: the motor pool: a long open shed and what is parked under it.
+    y.at_(-235,376);for(int i=0;i<=5;i+=1){for(int k=-1;k<=1;k+=2){y.solid(-15000+i*6000-90,0,6000*k-90,-15000+i*6000+90,4100,6000*k+90,0x7E847C,STEEL);}}y.stops_(-15500,4100,-6500,15500,4300,6500,SHOTS_TOO);for(int i=0;i<62;i+=1){int x0=-15500+i*500;int d=i%2*40;y.s.face(p3(x0,4120+d,-6600),p3(x0+500,4120+d,-6600),p3(x0+500,4650+d,6600),p3(x0,4650+d,6600),shade_by(GREY,92+i%2*12),SHEET);}
+    y.solid(-15000,0,5850,15000,4500,6100,GREY,SHEET);lorry_(y,-9000,-500);lorry_(y,3000,-300);y.crates(10500,1000,6);y.lamp_(-6000,4050,0);y.lamp_(8000,4050,0);
+    // 12: the runway, worn, with its marks.
+    y.at_(-330,250);int half=STRIP_HALF;y.seen_(-half,-200,-15000,half,30,15000,0x55544F,TARMAC);for(int i=0;i<16;i+=1){int x=-half+14000+i*29000;y.seen_(x,20,-220,x+15000,36,220,0xB9B7AC,DULL);}for(int s=-1;s<=1;s+=2){y.seen_(-half,20,14200*s-120,half,36,14200*s+120,0xB9B7AC,DULL);for(int i=0;i<8;i+=1){y.seen_(half*s-4000*s-6000,20,-12600+i*3400,half*s-4000*s+6000,36,-11200+i*3400,0xB9B7AC,DULL);}}
+    // 13 on: what lies about: boxes to hide behind, bags and blocks, in places men will fight over.
+    y.at_(-350,368);y.box_(-6000,2000,true,0x55684E);y.box_(5000,6500,false,RUST);y.crates(14000,3000,4);y.crates(-15000,-4000,3);y.box_(17000,-8000,true,0x6E7478);
+    y.at_(-300,322);y.box_(-14000,-2000,true,0x55684E);y.box_(4000,3500,false,0x6E7478);y.crates(-3000,-3000,5);y.bags(12000,-6000,12700,1000);y.crates(19000,6000,4);
+    y.at_(-255,345);y.wedge_block(-6000,-6000,-5400,-2000);y.wedge_block(-6000,3000,-5400,7000);y.box_(4000,9000,true,RUST);y.crates(8000,-9000,5);y.bags(12000,-1000,18000,-300);
+    y.at_(-200,345);lorry_(y,-4000,-6500);y.wedge_block(4000,-2500,4600,1500);y.wedge_block(4000,4500,4600,8500);y.bags(14000,-9000,14700,-3000);y.crates(12000,7000,5);y.box_(24000,8500,true,0x55684E);
+    y.at_(-135,345);y.wedge_block(-9000,-9000,-8400,-5000);y.bags(0,4000,6000,4700);y.crates(6000,-9000,4);y.box_(18000,-12000,false,RUST);y.wedge_block(20000,6000,20600,10000);y.bags(30000,-8500,30700,-4500);
+    // The gate: a hut, a boom that has been driven through, and blocks to weave between.
+    y.at_(GATE_X,GATE_Z);y.solid(-5200,0,5200,-2800,2600,8200,CREAM,SHEET);y.seen_(-5500,2600,4900,-2500,2740,8500,GREEN,SHEET);y.solid(-120,0,4400,120,1200,4640,0xC8B23C,STEEL);y.seen_(-60,1000,-1500,60,1120,4500,0xD8D4C8,DULL);for(int i=0;i<3;i+=1){y.seen_(-65,995,-1200+i*1900,65,1125,-500+i*1900,0xB03028,DULL);}y.wedge_block(6000,-4500,6600,-500);y.wedge_block(12000,1000,12600,5000);
+    // Masts with lamps.
+    List<int> mast=masts();for(int i=0;i+1<mast.len();i+=2){y.at_(mast[i],mast[i+1]);y.solid(-110,0,-110,110,9000,110,0x9AA09A,STEEL);for(int s=-1;s<=1;s+=2){y.seen_(700*s-400,8950,-160,700*s+400,9250,160,0xFFF0CC,GLOWS);y.seen_(700*s-440,9250,-200,700*s+440,9320,200,0x5E6460,STEEL);}}
+    // The wire, panel by panel; it stops a man and not a shot. The way in faces east.
+    int x0=-578;int x1=GATE_X;int z0=226;int z1=417;for(int x=x0;x+12<=x1+4;x+=12){wire_(y,x,z0,true);wire_(y,x,z1,true);}for(int z=z0;z+12<=z1+4;z+=12){wire_(y,x0,z,false);if(z+12>GATE_Z-5&&z<GATE_Z+5){continue;}wire_(y,x1,z,false);}
+    y.at_(0,0);y.stops_(x0*1000-100,0,z0*1000-100,x1*1000,3000,z0*1000+100,BODIES_ONLY);y.stops_(x0*1000-100,0,z1*1000-100,x1*1000,3000,z1*1000+100,BODIES_ONLY);y.stops_(x0*1000-100,0,z0*1000,x0*1000+100,3000,z1*1000,BODIES_ONLY);y.stops_(x1*1000-100,0,z0*1000,x1*1000+100,3000,(z0+108)*1000,BODIES_ONLY);y.stops_(x1*1000-100,0,(z0+132)*1000,x1*1000+100,3000,z1*1000,BODIES_ONLY);
+    List<Part> made=new List<Part>();for(int i=0;i<y.parts.len();i+=1){if(y.parts[i].s.t.len()>0){made.push(y.parts[i]);}}int all=NAV_W*NAV_D;Camp c=new Camp{g:g,box:y.box,parts:made,shut:new List<int>(all,0),far_:new List<int>(all*4,-1),queue:new List<int>(all*2,0),head:new List<int>(2,0),tail:new List<int>(2,-1),live:new List<int>(2,0),age:new List<int>(2,0)};
+    for(int i=0;i<c.boxes();i+=1){shut_(c,i,1);}return c;}
+export List<int> masts(){return figures("-360 380 -326 356 -290 335 -372 330 -262 322 -215 352 -165 336 -120 356 -90 334");}
+export const int TARMAC=11;
+void lorry_(Yard_ y,int x,int z){int g=0x5C6650;y.solid(x-3200,0,z-1150,x-1500,2500,z+1150,g,STEEL);y.seen_(x-3260,1500,z-950,x-3190,2250,z+950,0x141A1C,PANE);for(int s=-1;s<=1;s+=2){y.seen_(x-2900,1500,z+1140*s-20,x-1900,2200,z+1140*s+20,0x141A1C,PANE);}y.solid(x-1400,900,z-1200,x+3300,1150,z+1200,shade_by(g,80),STEEL);y.solid(x-1350,1150,z-1200,x+3300,2750,z+1200,0x6E6C50,DULL);
+    for(int i=0;i<3;i+=1){int w=x-2500+i*2000+i/2*600;for(int s=-1;s<=1;s+=2){List<P3> p=new List<P3>();List<int> r=new List<int>();p.push(p3(w,520,z+s*820));p.push(p3(w,520,z+s*830));p.push(p3(w,520,z+s*1130));p.push(p3(w,520,z+s*1140));r.push(0);r.push(520);r.push(520);r.push(0);y.s.limb(p,r,18,0x23211F,0x23211F,RUBBER_,0,1);}}y.stops_(x-1400,0,z-1000,x+3300,900,z+1000,BODIES_ONLY);}
+void wire_(Yard_ y,int x,int z,bool along_x){y.at_(x,z);int l=12000;for(int i=0;i<4;i+=1){int a=i*4000;if(along_x){y.seen_(a-40,0,-40,a+40,2600,40,0x9AA09A,STEEL);}else{y.seen_(-40,0,a-40,40,2600,a+40,0x9AA09A,STEEL);}}
+    for(int i=0;i<9;i+=1){int h=140+i*290;if(along_x){y.seen_(0,h-6,-6,l,h+6,6,0xA8AEA8,STEEL);}else{y.seen_(-6,h-6,0,6,h+6,l,0xA8AEA8,STEEL);}}for(int i=0;i<24;i+=1){int a=i*500+250;if(along_x){y.seen_(a-5,0,-5,a+5,2500,5,0xA8AEA8,STEEL);}else{y.seen_(-5,0,a-5,5,2500,a+5,0xA8AEA8,STEEL);}}}
+// Counts a box in or out of the squares men may walk on. The margin is a little under half a square less a thin wall's half, so no wall can stand unseen
+// between two squares, and a gap has to be 1.8 m wide to have a square in it.
+void shut_(Camp c,int i,int by){List<int> b=c.box;int o=i*EACH;if(b[o+1]>FLOOR_Y+1650||b[o+4]<FLOOR_Y+460){return;}int w=405;for(int k=0;k<NAV_D;k+=1){int z=(k+NAV_Z)*1000+500;if(z<b[o+2]-w||z>b[o+5]+w){continue;}int i0=m_clamp((b[o]-w)/1000-NAV_X-2,0,NAV_W-1);int i1=m_clamp((b[o+3]+w)/1000-NAV_X+2,0,NAV_W-1);for(int j=i0;j<=i1;j+=1){int x=(j+NAV_X)*1000+500;if(x>=b[o]-w&&x<=b[o+3]+w){int s=k*NAV_W+j;c.shut[s]=c.shut[s]+by;}}}}
+// Opens one of the two doors, for good; or shuts it again.
+export void swing(Camp c,int i,bool open){int o=i*EACH;bool is=c.box[o+4]<=c.box[o+1];if(is==open){return;}if(open){shut_(c,i,-1);c.box[o+1]=c.box[o+1]+100000;}else{c.box[o+1]=c.box[o+1]-100000;shut_(c,i,1);}}

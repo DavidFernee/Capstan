@@ -19,6 +19,8 @@ static int32_t *flat(CapList *l) {
 API(open) void open_(int seed, int players) {
     static uintptr_t start; if (!ready_) { start = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; ready_ = true; }
     cap_sealed = false; cap_top = start; cap_init_globals(); the = cv_fn_live_open(seed, players); mark_ = cap_top;
+    /* Room for the busiest picture, asked for now and not in the middle of a game. */
+    cap_alloc((size_t)6 << 20); cap_top = mark_;
 }
 API(press) void press(int player, int what, int much) { fresh(); cap_sealed = true; cv_fn_live_press(the, player, what, much); cap_sealed = false; }
 API(step) void step(void) { fresh(); cap_sealed = true; cv_fn_live_step(the); cap_sealed = false; }
