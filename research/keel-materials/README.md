@@ -796,8 +796,39 @@ Each bolt is a spring until it bears all that it can; then it slips on, bearing 
 
 - **Not known: how far a ship's bolt slips before it gives out.** In tests of [bolted timber](https://research.chalmers.se/publication/525380/file/525380_Fulltext.pdf) many slipped less than two or three times as far as when they first gave, and were a third to a quarter as stiff as the rule used here. By the rule's stiffness that is 2 to 3 mm; by the tests', some 7 to 13.
 - **ASSUMED:** the frames are held still by the other planks; each bolt is in fresh wood, far enough from the next that the timber does not split between them, as it does when bolts are close; rust softens a joint as rot does.
-- **Left out:** the plank itself parting; the grip of caulked seams; pulls to and fro, which loosen bolts; trenails; a pull across the plank or off it.
+- **Left out:** the plank itself parting; the grip of caulked seams; pulls to and fro, which loosen bolts (stage 4w has when they fail); trenails; a pull across the plank or off it.
 - **Not for deciding whether a real plank is sound.**
+
+## Stage 4w: a joint worked by the waves (`lib/waves.cap`)
+
+`wood_gives` is how many times a load can be put on a bolted joint before the wood round the bolt gives, and `bolt_snaps` how many before the bolt breaks. A `Working` adds up how much of a joint's life is gone: `waves` for so many waves alike, `sea` for a sea of every size, few great and many small. Loads are shares of what the joint bears, from stage 4u, so the same waves tire a weaker joint faster.
+
+**The wood** goes by the [European bridge code's rule](https://www.bfh.ch/dam/jcr:727819b5-bc88-4348-b386-4c71cbc79023/28-ictb2021-malo.pdf), made from Norwegian tests of 12 mm dowels. **The bolt** goes by [Portuguese tests](https://www.redalyc.org/journal/485/48564116007/html/) of 16 mm dowels between pine and concrete, which failed under light loads hundreds of times sooner than that rule allows.
+
+| Held against | Measured | This says |
+|---|---|---|
+| How long it lasts at 0.6 of its strength, over 0.4, which sets the bolt's rule | 0.143 | 0.130 |
+| At 0.8, over 0.4, which sets it too | 0.026 | 0.034 |
+| At 0.2, not used to set anything | whole after 7 million | 57 million |
+| Where failing passes [from wood to steel](https://www.neueholzbau.ch/files/pdf1/ictb2021-maurer_paper.pdf), not used: glued rods in ash | 10,000 to 100,000 times | 65,000 |
+
+**A jarrah joint, 20 mm bolt, Melbourne:** years until it fails, by the worst wave she would meet in 100 million, as a share of what the joint bore new. The waves do not change as the joint weakens.
+
+| Worst wave | Kept dry: at sea a tenth of the year | a third | always | Under a leaking seam: no waves but the worst | a tenth | a third | always |
+|---|---|---|---|---|---|---|---|
+| 0.2 | over 100 | over 100 | over 100 | 62 | 56 | 49 | 43 |
+| 0.3 | over 100 | over 100 | 46 | 48 | 46 | 39 | 28 |
+| 0.4 | over 100 | 44 | 15 | 42 | 39 | 27 | 13 |
+| 0.5 | 59 | 19 | 7 | 38 | 31 | 15 | 6 |
+
+It is nearly always the bolt that breaks, not the wood. How hard she is driven counts most: half as much load again is five times the wear.
+
+- **How loose the joint works was not found measured,** so this says when it fails and not how much play it has before. What there is: joints at 0.6 of their strength were [two fifths softer](https://www.redalyc.org/journal/485/48564116007/html/) just before they failed, and at 0.4 no softer than new; a 12 mm dowel keeps some [0.2 mm of play](https://api.repository.cam.ac.uk/server/api/core/bitstreams/9d0980e6-156c-4102-8292-088529c6b044/content) after one load of 0.4. Play can be given to a `Row` of stage 4v by hand.
+- **The bolt's life is the longest it is likely to be.** The tests as read give only that all at 0.6 failed before 100,000 times; that bound is used as if it were the life.
+- **ASSUMED:** a ship's iron bolt tires as those steel dowels did, and pushed both ways as when pushed one, by its whole swing; damage adds up in any order (Miner); 4.4 million waves in a year always at sea, which is for [ships of today](https://safety4sea.com/wp-content/uploads/2016/06/Fatigue_Guide_e-Mar18.pdf), and far more than a sailing ship on day trips would meet.
+- **Left out, and it matters:** rust. Pits in a bolt start cracks, and wet salt makes steel tire far faster. Rust here only thins it. Also bolts loose in their holes, which are struck and not pushed.
+- **What load a real ship's waves put on one bolt is not here.** That is for the ship physics to say.
+- **Not for deciding whether a real ship is fit for sea.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

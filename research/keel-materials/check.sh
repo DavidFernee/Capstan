@@ -95,6 +95,10 @@ make_ row_checks $MORE $PROOF "$N/programs/row_checks.cap"
 "$N/build/row_checks" || bad=1
 short=$(bytes row_checks short); long=$(bytes row_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a row of bolts pulled 10 times and 1,000: the same $short bytes allocated"; else echo "FAIL: 10 pulls allocate '$short' bytes and 1,000 '$long'"; bad=1; fi
+make_ waves_checks $MORE $PROOF "$N/programs/waves_checks.cap"
+"$N/build/waves_checks" || bad=1
+short=$(bytes waves_checks short); long=$(bytes waves_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a joint worked by 1,000 seas and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 seas allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
