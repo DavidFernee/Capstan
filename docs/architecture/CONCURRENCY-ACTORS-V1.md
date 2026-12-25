@@ -312,6 +312,10 @@ rule of §6.3 and checks that unreachable actors appear.
   steps, with several spawned actors, links, requests, notices and stops, and prints its whole state after each.
   `tests/actors/replay.cap` checks that the machine allows each step. The same test breaks seven
   rules of the runtime, one at a time, and must find each.
+- **Every small program (P7):** `tests/actors/stress.py` has the same driver try every action in every state,
+  up to five actions (six in a full run) with at most three actors and three links, and the machine checks
+  each step. It also runs the actor programs with ThreadSanitizer, seeds and collections, and refuses each
+  credit, slot, split, message, answer and spawn in turn.
 - **Not a proof:** it is a check of these rules within those bounds, and of the runtime on the programs
   that were run.
 

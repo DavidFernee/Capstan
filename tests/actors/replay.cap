@@ -2,7 +2,8 @@
 //
 // tests/actors/running.py joins this file to verification/actor_machine.cap. It reads the
 // states the runtime went through and checks that each is one the machine can reach, in one step,
-// from the one before: the runtime does nothing the rules do not allow.
+// from the one before: the runtime does nothing the rules do not allow. A line `back` takes the last state
+// away, so that the next one follows the one before it.
 
 AmConfig am_replay_config() {
     return new AmConfig{
@@ -15,7 +16,7 @@ AmConfig am_replay_config() {
 
 int main() {
     AmConfig cfg = am_replay_config();
-    AmState s = am_start(cfg);
+    List<AmState> path = new List<AmState>();
     bool begun = false;
     int steps = 0;
     int episodes = 0;
@@ -26,7 +27,7 @@ int main() {
             line += 1;
             if (text == "start") {
                 episodes += 1;
-                s = am_start(cfg);
+                path = new List<AmState>();
                 begun = true;
                 continue;
             }
@@ -34,7 +35,15 @@ int main() {
                 println($"{episodes} programs, {steps} steps: each one the machine allows");
                 return 0;
             }
+            if (text == "back") {
+                if (path.len() == 0) { break; }
+                path.pop();
+                begun = path.len() == 0;
+                continue;
+            }
             // The first state of a program is the machine's own.
+            AmState s = am_start(cfg);
+            if (path.len() > 0) { s = path[path.len() - 1]; }
             bool found = begun && text == am_key(s);
             begun = false;
             if (!found) {
@@ -55,6 +64,7 @@ int main() {
                 println(escape_log(text));
                 return 1;
             }
+            path.push(s);
             steps += 1;
         } else {
             break;

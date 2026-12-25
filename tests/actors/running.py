@@ -113,15 +113,19 @@ def run_fed(args, env, given, limit, place):
         f.write(data[:3])
 
         def rest():
-            for part in (data[3:9], data[9:]):
-                time.sleep(0.01)
-                f.write(part)
+            try:
+                for part in (data[3:9], data[9:]):
+                    time.sleep(0.01)
+                    f.write(part)
+            except BrokenPipeError:
+                pass    # the program ended without reading it
             f.close()
         writer = threading.Thread(target=rest)
         writer.start()
         try:
             return run(args, env, end, limit, place)
         finally:
+            end.close()
             writer.join()
 
 

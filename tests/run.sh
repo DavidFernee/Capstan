@@ -1744,6 +1744,9 @@ section "actors: what an actor may declare, hold, run, read, send and spawn (con
 if out="$($PY "$ROOT/tests/actors/run.py" "$C" 2>&1)"; then ok "$out"; else bad "actor declarations" "$out"; fi
 # Concurrency P4: actors on one worker, with seeds, and against the reference machine (S2).
 if out="$(HOST_CC="$HOST_CC" $PY "$ROOT/tests/actors/running.py" "$C" 2>&1)"; then ok "$out"; else bad "actor programs" "$out"; fi
+# Concurrency P7: every small program, races, collections, many seeds, and each reservation refused in turn.
+ACTOR_STRESS=""; (( FULL )) && ACTOR_STRESS="--long"
+if out="$(HOST_CC="$HOST_CC" $PY "$ROOT/tests/actors/stress.py" "$C" $ACTOR_STRESS 2>&1)"; then ok "$out"; else bad "actors under stress" "$out"; fi
 if out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/x.py" "$ROOT/tests/actors/accept.cap" 2>&1)"; then bad "actor declarations" "stage 0 accepted an actor"
 elif grep -qF "stage 0 does not support actors" <<<"$out"; then ok "stage 0 refuses actors"
 else bad "actor declarations" "stage 0: $out"; fi

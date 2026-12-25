@@ -4,11 +4,17 @@
  * code calls, and writes the runtime's whole state after every step, in the words of
  * verification/actor_machine.cap (am_key). tests/actors/replay.cap then checks that each state is
  * one the machine allows after the one before it. Usage: differential FIRST_SEED EPISODES
+ *
+ * With `differential all ACTIONS` nothing is left to chance (step P7): the handlers of one program do
+ * everything they could, in every order the scheduler could run them, up to that many actions in all and
+ * with at most FEW actors and links. Wherever there is a choice the process forks, and each child makes one
+ * of them. A state that was seen before, with as many actions left, is not followed again. The line `back`
+ * says that the state after it follows not the last one, but the one before that.
  */
 #include "capstan_actors.h"
 #include <sys/wait.h>
 
-enum { ACTORS = 5, LINKS = 7, SLOTS = 3, REPLIES = 3, STEPS = 24, CREDITS = SLOTS };
+enum { ACTORS = 5, LINKS = 7, SLOTS = 3, REPLIES = 3, STEPS = 24, CREDITS = SLOTS, FEW = 3 };
 
 /* What an actor holds, in the order the machine uses it up when the actor is stopped. */
 typedef struct {
@@ -24,6 +30,40 @@ static uint64_t dice;
 static unsigned roll(unsigned n) {
     dice = dice * 6364136223846793005ULL + 1442695040888963407ULL;
     return (unsigned)(dice >> 33) % n;
+}
+
+/* Exploring: how many actions are left, and what all the processes share. */
+enum { SEEN = 1 << 22 };
+static int exploring, actions_left, depth;
+static struct { int printed; uint64_t states; uint64_t seen[SEEN]; } *shared;
+
+/* One of n choices, each made by a process of its own. */
+static int choose(int n) {
+    for (int i = 1; i < n; i++) {
+        int status = 0;
+        fflush(stdout);
+        pid_t child = fork();
+        if (child == 0) return i;
+        if (child < 0 || waitpid(child, &status, 0) != child) _exit(3);
+        if (!WIFEXITED(status) || WEXITSTATUS(status)) _exit(1);
+    }
+    return 0;
+}
+
+/* Prints a state, or ends this process if there is nothing new after it. */
+static void explored(const char *state) {
+    uint64_t hash = 14695981039346656037ULL + (uint64_t)actions_left;
+    for (const char *c = state; *c; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211ULL;
+    if (!hash) hash = 1;
+    depth++;
+    for (; shared->printed >= depth; shared->printed--) printf("back\n");
+    fputs(state, stdout);
+    shared->printed = depth;
+    uint64_t at = hash % SEEN;
+    while (shared->seen[at] && shared->seen[at] != hash) at = (at + 1) % SEEN;
+    if (shared->seen[at]) { fflush(stdout); _exit(0); }
+    if (++shared->states > SEEN / 2) { fprintf(stderr, "too many states\n"); _exit(4); }
+    shared->seen[at] = hash;
 }
 
 /* The machine names actors and links by the lowest free place. */
@@ -57,13 +97,16 @@ static int running_size, steps_left;
 /* am_key: the numbers of AM_ABSENT, AM_IDLE and so on are its own. */
 static void show(int me) {
     places(me);
-    printf("0");
+    char *text = NULL;
+    size_t size;
+    FILE *out = exploring ? open_memstream(&text, &size) : stdout;
+    fprintf(out, "0");
     for (int i = 0; i < ACTORS; i++) {
         CapActor *a = actor_at[i];
         int64_t owes[ACTORS] = {0}, reserved = 0;
         if (!a) {
-            printf(";a0,0,0,0,0,0;0,false,0,0,0,-1");
-            for (int j = 0; j < ACTORS; j++) printf(";0");
+            fprintf(out, ";a0,0,0,0,0,0;0,false,0,0,0,-1");
+            for (int j = 0; j < ACTORS; j++) fprintf(out, ";0");
             continue;
         }
         Held *h = (Held *)a->self;
@@ -72,22 +115,22 @@ static void show(int me) {
         int64_t budget = i ? a->budget->actors : cap_budget_program.actors + (h && h->budget ? h->budget->actors : 0);
         int run = a == running;
         int status = a->status == CAP_ACTOR_STOPPED ? 3 : run ? 2 : 1;
-        printf(";a%d,0,%lld,%lld,%d,%lld", status, (long long)budget, (long long)a->retired, run ? running_size : 0, (long long)reserved);
-        printf(";%lld,false,%lld,%d,%d,%d", (long long)a->waiting, (long long)a->hops, run ? steps_left : 0, run ? running_size : 0,
+        fprintf(out, ";a%d,0,%lld,%lld,%d,%lld", status, (long long)budget, (long long)a->retired, run ? running_size : 0, (long long)reserved);
+        fprintf(out, ";%lld,false,%lld,%d,%d,%d", (long long)a->waiting, (long long)a->hops, run ? steps_left : 0, run ? running_size : 0,
                run ? place_of_link(running_credit) : -1);
-        for (int j = 0; j < ACTORS; j++) printf(";%lld", (long long)owes[j]);
+        for (int j = 0; j < ACTORS; j++) fprintf(out, ";%lld", (long long)owes[j]);
         for (CapMessage *m = a->head; m; m = m->next) {
             const Call *c = m->credit ? (const Call *)m->parcel.root : NULL;
             int kind = m->credit ? 1 : m->slot ? 2 : m->about ? 3 : 0;
-            printf(";m%d,%d,%lld,%d,%d,%d,%d", kind, place_of_link(m->credit), (long long)m->hops, kind == 1,
+            fprintf(out, ";m%d,%d,%lld,%d,%d,%d,%d", kind, place_of_link(m->credit), (long long)m->hops, kind == 1,
                    c && c->reply ? place_of_actor(c->reply->asker) : -1, c ? place_of_link(c->link) : -1, place_of_link(m->about));
         }
     }
     for (int i = 0; i < LINKS; i++) {
         CapLink *l = link_at[i];
         if (!l) {
-            printf(";l0,0,0,0,-1");
-            for (int j = 0; j < ACTORS; j++) printf(";0");
+            fprintf(out, ";l0,0,0,0,-1");
+            for (int j = 0; j < ACTORS; j++) fprintf(out, ";0");
             continue;
         }
         int held = 0;
@@ -98,17 +141,21 @@ static void show(int me) {
             if (h->to[i].link) held = 1;
             for (int k = 0; k < CREDITS; k++) hands[j] += h->to[i].credit[k] != NULL;
         }
-        printf(";l%d,%d,%d,%lld,%lld", l->released ? 3 : held ? 1 : 2, place_of_actor(l->target), link_owner[i], (long long)l->free, (long long)l->asked_hops);
-        for (int j = 0; j < ACTORS; j++) printf(";%lld", (long long)hands[j]);
+        fprintf(out, ";l%d,%d,%d,%lld,%lld", l->released ? 3 : held ? 1 : 2, place_of_actor(l->target), link_owner[i], (long long)l->free, (long long)l->asked_hops);
+        for (int j = 0; j < ACTORS; j++) fprintf(out, ";%lld", (long long)hands[j]);
     }
-    printf("\n");
+    fprintf(out, "\n");
+    if (!exploring) return;
+    fclose(out);
+    explored(text);
+    free(text);
 }
 
 static CapActorType type_main, type_node;
 static CapStr *some_text(void) {
-    int n = (int)roll(40);
+    int n = exploring ? 9 : (int)roll(40);
     char text[40];
-    memset(text, 'a' + (int)roll(26), sizeof text);
+    memset(text, exploring ? 'x' : 'a' + (int)roll(26), sizeof text);
     return cap_str_new(text, n);
 }
 
@@ -139,72 +186,86 @@ static void send_one(Held *h, int l, int request, int carries) {
     }
 }
 
-static int act(CapActor *a, Held *h) {
-    int me = place_of_actor(a), l = (int)roll(LINKS), free_links = 0, free_actors = 0;
+/* What a handler can do. `to` is a link, or the actor whose request it answers. */
+enum { CREDIT, SEND, GIVE_BACK, SPLIT, RELEASE, NOTIFY, ANSWER, REFUSE, SPAWN, KINDS };
+enum { ALONE = -1, REQUEST = -2 };       /* `with` of a send, or the link that it carries */
+typedef struct { int kind, to, with; } Act;
+
+static CapReply *owed(const Held *h, int asker) {
+    for (int k = REPLIES - 1; k >= 0; k--) if (h->reply[asker][k]) return h->reply[asker][k];
+    return NULL;
+}
+
+/* Whether the machine would try this. */
+static int can(const CapActor *a, const Held *h, Act x) {
+    int free_links = exploring ? FEW - LINKS : 0, free_actors = exploring ? FEW - ACTORS : 0;
     for (int i = 0; i < LINKS; i++) free_links += !link_at[i];
     for (int i = 0; i < ACTORS; i++) free_actors += !actor_at[i];
-    CapLink *link = h->to[l].link;
-    switch (roll(12)) {
-    case 0: case 1:                                      /* link.credit() */
-        if (!link || !link->free) return 0;
-        *hand(h, l) = (CapLink *)cap_link_credit(link);
-        return 1;
-    case 2: case 3: case 4: {
-        int request = (int)roll(2), carries = roll(3) ? -1 : (int)roll(LINKS);
-        if (!h->to[l].credit[0]) return 0;
-        if (carries >= 0 && !h->to[carries].link) carries = -1;
-        if (carries >= 0) request = 0;                   /* the machine sends one or the other */
-        if (request && a->waiting == REPLIES) return 0;  /* and does not try a request without a slot */
-        send_one(h, l, request, carries);
-        return 1;
+    const CapLink *link = x.to < LINKS ? h->to[x.to].link : NULL;
+    switch (x.kind) {
+    case CREDIT: return link && link->free > 0;
+    case SEND:
+        if (!h->to[x.to].credit[0]) return 0;
+        return x.with == REQUEST ? a->waiting < REPLIES : x.with == ALONE || h->to[x.with].link != NULL;
+    case GIVE_BACK: return h->to[x.to].credit[0] != NULL;
+    case SPLIT: return link && link->free > 0 && free_links > 0;
+    case RELEASE: return link != NULL;
+    /* Asking for the same again would change nothing, so the machine leaves it out. */
+    case NOTIFY: return link && a->hops > 0 && link->asked_hops != a->hops - 1;
+    case ANSWER: case REFUSE: return owed(h, x.to) != NULL;
+    default: return h->budget && h->budget->actors > 0 && free_actors > 0 && free_links > 0 && a->hops > 0;
     }
-    case 5:
-        if (!h->to[l].credit[0] || roll(3)) return 0;
-        cap_give_back(take_hand(h, l));
-        return 1;
-    case 6: {
-        if (!link || link->free < 1 || !free_links) return 0;
+}
+
+static void act(int me, Held *h, Act x) {
+    CapLink *link = x.to < LINKS ? h->to[x.to].link : NULL;
+    switch (x.kind) {
+    case CREDIT: *hand(h, x.to) = (CapLink *)cap_link_credit(link); return;
+    case SEND: send_one(h, x.to, x.with == REQUEST, x.with >= 0 ? x.with : -1); return;
+    case GIVE_BACK: cap_give_back(take_hand(h, x.to)); return;
+    case SPLIT: {
         CapLink *part = (CapLink *)cap_link_split(link, 1);
         places(me);
         h->to[place_of_link(part)].link = part;
-        return 1;
+        return;
     }
-    case 7:
-        if (!link || roll(6)) return 0;
-        h->to[l].link = NULL;
+    case RELEASE:
+        h->to[x.to].link = NULL;
         cap_release(link);
-        return 1;
-    case 8:
-        if (!link || a->hops < 1) return 0;
-        if (link->asked_hops == a->hops - 1) return 0;   /* would change nothing, so the machine leaves it out */
+        return;
+    case NOTIFY:
         if (cap_link_notify(link)) cap_panic("a notice was refused with hops left", "CWE-682", 0);
-        return 1;
-    case 9: {
-        int asker = (int)roll(ACTORS);
-        for (int k = REPLIES - 1; k >= 0; k--) {
-            CapReply *r = h->reply[asker][k];
-            if (!r) continue;
-            h->reply[asker][k] = NULL;
-            if (roll(2)) { cap_refuse(r); return 1; }
-            Answer *v = (Answer *)cap_alloc(sizeof(Answer));
-            Answered m = {v};
-            v->value = 7;
-            cap_answer(r, &m);
-            return 1;
-        }
-        return 0;
+        return;
+    case ANSWER: case REFUSE: {
+        CapReply *r = owed(h, x.to);
+        for (int k = 0; k < REPLIES; k++) if (h->reply[x.to][k] == r) h->reply[x.to][k] = NULL;
+        if (x.kind == REFUSE) { cap_refuse(r); return; }
+        Answer *v = (Answer *)cap_alloc(sizeof(Answer));
+        Answered m = {v};
+        v->value = 7;
+        cap_answer(r, &m);
+        return;
     }
     default: {
-        if (!h->budget || h->budget->actors < 1 || !free_actors || !free_links || a->hops < 1) return 0;
         CapBudget *b = (CapBudget *)cap_budget_take(h->budget, 1, 1 << 20, SLOTS);
         int64_t why;
         CapLink *made = (CapLink *)cap_spawn(&type_node, b, NULL, &why);
         if (!made) cap_panic("a spawn was refused", "CWE-682", 0);
         places(me);
         h->to[place_of_link(made)].link = made;
-        return 1;
     }
     }
+}
+
+/* Something at random; a handler gives back or releases less often than it uses. */
+static Act any(void) {
+    static const int kinds[] = {CREDIT, CREDIT, SEND, SEND, SEND, GIVE_BACK, SPLIT, RELEASE, NOTIFY, ANSWER, SPAWN, SPAWN};
+    Act x = {kinds[roll(12)], (int)roll(LINKS), ALONE};
+    if (x.kind == SEND && roll(3) == 0) x.with = (int)roll(LINKS);
+    else if (x.kind == SEND && roll(2)) x.with = REQUEST;
+    if (x.kind == ANSWER) { x.kind = roll(2) ? ANSWER : REFUSE; x.to = (int)roll(ACTORS); }
+    if ((x.kind == GIVE_BACK && roll(3)) || (x.kind == RELEASE && roll(6))) x.kind = KINDS;
+    return x;
 }
 
 static int holds_nothing(const Held *h) {
@@ -220,14 +281,31 @@ static void handle(void) {
     running = a;
     steps_left = STEPS;
     show(place_of_actor(a));
-    int turns = (int)roll(8 * STEPS);
+    int turns = exploring ? STEPS : (int)roll(8 * STEPS);
     for (int t = 0; t < turns && steps_left; t++) {
-        if (!act(a, h)) continue;
+        Act x;
+        if (exploring) {
+            /* All that can be done now; the last choice is to do no more. */
+            Act all[KINDS * LINKS * (LINKS + 2)];
+            int n = 0;
+            for (int kind = 0; kind < KINDS && actions_left; kind++)
+                for (int to = 0; to < (kind == ANSWER || kind == REFUSE ? (int)ACTORS : kind == SPAWN ? 1 : (int)LINKS); to++)
+                    for (int with = kind == SEND ? REQUEST : ALONE; with < (kind == SEND ? (int)LINKS : 0); with++)
+                        if (can(a, h, (Act){kind, to, with})) all[n++] = (Act){kind, to, with};
+            int k = choose(n + 1);
+            if (k == n) break;
+            x = all[k];
+            actions_left--;
+        } else {
+            x = any();
+            if (x.kind == KINDS || !can(a, h, x)) continue;
+        }
+        act(place_of_actor(a), h, x);
         cap_gc_wb(h);
         steps_left--;
         show(place_of_actor(a));
     }
-    if (roll(3)) return;
+    if (exploring ? choose(2) : (int)roll(3)) return;
     CapBudget *b = h->budget;            /* only Main has one */
     h->budget = NULL;
     if (holds_nothing(h)) {
@@ -279,7 +357,7 @@ static void episode(uint64_t seed) {
     cap_sched_seeded = 1;
     cap_sched_state = seed;
     cap_sched_verify = 1;
-    printf("start\n");
+    if (!exploring) printf("start\n");
     CapActor *a = cap_actor_make(&type_main, &cap_gc);
     cap_actor_main = a;
     if (!cap_heap_reserve((size_t)64 << 20) || cap_heap_promise(a->heap, cap_state_bytes(&type_main)) != CAP_FITS) cap_gc_oom();
@@ -294,6 +372,12 @@ static void episode(uint64_t seed) {
     cap_heap = NULL;
     cap_lock();                      /* cap_turn gives it up while the handler runs */
     while (cap_nready) {
+        if (exploring) {
+            /* A state of the generator from which it makes the choice that this process has to. */
+            uint64_t k = (uint64_t)choose((int)cap_nready), from = 0;
+            do { cap_sched_state = ++from; } while (cap_sched_next() % cap_nready != k);
+            cap_sched_state = from;
+        }
         a = cap_ready_take();
         places(0);
         running_credit = a->head->credit;
@@ -344,6 +428,23 @@ int main(int argc, char **argv) {
     type_node.name = "Node";
     type_node.behaviours = node_does;
     if (argc != 3) return 2;
+    if (strcmp(argv[1], "all") == 0) {
+        shared = mmap(NULL, sizeof *shared, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+        if (shared == MAP_FAILED) return 3;
+        exploring = 1;
+        actions_left = atoi(argv[2]);
+        printf("start\n");
+        fflush(stdout);
+        cap_gc_init();
+        cap_gc.barriered = 1;
+        int status = 0;
+        pid_t child = fork();
+        if (child == 0) { episode(1); fflush(stdout); _exit(0); }
+        if (child < 0 || waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status)) return 1;
+        fprintf(stderr, "%llu states\n", (unsigned long long)shared->states);
+        printf("end\n");
+        return 0;
+    }
     uint64_t first = strtoull(argv[1], NULL, 10), episodes = strtoull(argv[2], NULL, 10);
     cap_gc_init();
     cap_gc.barriered = 1;

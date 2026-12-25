@@ -51,3 +51,6 @@
 - Concurrency P6: actors run on several threads, as many as the machine has cores or as `CAPSTAN_WORKERS`
   says. One actor is never run by two at a time, and actors share no memory. When several fail a check at
   once, one is reported. With `CAPSTAN_SCHED_SEED` one thread runs, as before. ThreadSanitizer checks it.
+- Concurrency P7: the tests now try every small actor program against the reference machine, run the actor
+  programs with many seeds, thread counts and collections, and refuse each reservation in turn. The memory of
+  a used-up link, credit, budget or reply never becomes part of an actor's heap.

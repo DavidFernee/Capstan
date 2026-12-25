@@ -640,6 +640,57 @@ typedef struct CapActor {
 #define CAP_TIMER_MAX_MS INT64_C(31622400000)    /* 366 days */
 #define CAP_SEEDED_START_MS 1000000  /* what the clock says when a seeded run starts */
 
+/* ---- records a program holds the addresses of ----
+
+   A link, a credit, a budget and a reply are addresses of the runtime's own records. The program
+   cannot use one again once it is used up, but the word may stay in an object of its heap until
+   the object goes. So the memory of such a record is never given back to the allocator, which could
+   make it part of a heap: a word left over never refers to program data, neither for the collector
+   nor for anything else. It is kept for the next record of its size (rounded up to a power of
+   two). The lock is held. */
+
+typedef union CapRecord {
+    struct { union CapRecord *next; int size_class; } head;
+    max_align_t align;
+} CapRecord;
+
+static CapRecord *cap_records_free[64];
+
+#ifdef CAP_ASAN
+void __asan_poison_memory_region(void const volatile *at, size_t size);
+void __asan_unpoison_memory_region(void const volatile *at, size_t size);
+#else
+#define __asan_poison_memory_region(at, size) ((void)0)
+#define __asan_unpoison_memory_region(at, size) ((void)0)
+#endif
+
+static void *cap_record_new(size_t count, size_t element_size) {
+    size_t need = cap_gc_checked_mul(count, element_size);
+    int k = 5;
+    while (k < 62 && ((size_t)1 << k) < need) k++;
+    size_t size = (size_t)1 << k;
+    CapRecord *rec = cap_records_free[k];
+    if (rec) {
+        cap_records_free[k] = rec->head.next;
+        __asan_unpoison_memory_region(rec + 1, size);
+        memset(rec + 1, 0, size);
+    } else {
+        rec = (CapRecord *)cap_gc_meta(cap_gc_checked_add(sizeof(CapRecord), size));
+        rec->head.size_class = k;
+    }
+    rec->head.next = NULL;
+    return rec + 1;
+}
+
+static void cap_record_free(void *at) {
+    if (!at) return;
+    CapRecord *rec = (CapRecord *)at - 1;
+    int k = rec->head.size_class;
+    rec->head.next = cap_records_free[k];
+    cap_records_free[k] = rec;
+    __asan_poison_memory_region(at, (size_t)1 << k);
+}
+
 /* The steps left to the handler that runs. Code that runs before any actor does is not limited. */
 static _Thread_local int64_t cap_steps = INT64_MAX;
 static _Thread_local CapActor *cap_actor_now = NULL;
@@ -836,7 +887,7 @@ static void cap_settle(void) {
         cap_budget_give_back(a->budget);
         if (a->next) a->next->prev = a->prev;
         if (a->prev) a->prev->next = a->next; else cap_actors = a->next;
-        free(a->slots);
+        cap_record_free(a->slots);
         /* Main's heap stays, and with it the roots it was given. */
         while (a->held && a != cap_actor_main) {
             CapInUse *next = a->held->next;
@@ -873,7 +924,7 @@ static void cap_budget_used(CapBudget *b) {
 }
 
 static CapBudget *cap_budget_part(CapBudget *b, int64_t actors, size_t heap, int64_t slots) {
-    CapBudget *part = (CapBudget *)cap_gc_meta(sizeof(CapBudget));
+    CapBudget *part = (CapBudget *)cap_record_new(1, sizeof(CapBudget));
     b->actors -= actors; part->actors = actors;
     b->heap -= heap; part->heap = heap;
     b->slots -= slots; part->slots = slots;
@@ -899,13 +950,13 @@ static void cap_budget_give_back(CapBudget *b) {
     p->actors += b->actors;
     p->slots += b->slots;
     p->heap = cap_gc_checked_add(p->heap, b->heap);
-    free(b);
+    cap_record_free(b);
 }
 
 /* ---- links and credits (4) ---- */
 
 static CapLink *cap_link_new(CapActor *target, int64_t credits) {
-    CapLink *l = (CapLink *)cap_gc_meta(sizeof(CapLink));
+    CapLink *l = (CapLink *)cap_record_new(1, sizeof(CapLink));
     l->target = target;
     l->free = credits;
     l->asked_hops = -1;
@@ -922,7 +973,7 @@ static void cap_link_done(CapLink *l) {
     if (l->prev) l->prev->next = l->next; else cap_links = l->next;
     l->target->links--;
     cap_check(l->target);
-    free(l);
+    cap_record_free(l);
 }
 
 static void *cap_link_credit(void *link) {
@@ -1027,7 +1078,7 @@ static void *cap_reply_to(int behaviour) {
         cap_unlock();
         return &cap_reply_none;
     }
-    if (!me->slots) me->slots = (CapReply *)cap_gc_meta_array((size_t)me->type->replies, sizeof(CapReply));
+    if (!me->slots) me->slots = (CapReply *)cap_record_new((size_t)me->type->replies, sizeof(CapReply));
     CapReply *r = me->slots;
     while (r->used) r++;
     r->asker = me;
