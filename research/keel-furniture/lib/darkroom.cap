@@ -50,7 +50,7 @@ export struct Darkroom { Room room;Grain grain;List<int> bell;List<int> flip_;Li
             self.seek(ox,oy,oz,dx,dy,dz);int d=self.at_;int lamp=-1;
             for(int i=0;i<np;i+=1){Panel p=r.panels[i];int down=(dx*p.n.x+dy*p.n.y+dz*p.n.z)>>14;if(down> -64){continue;}int up=(p.at_.x-ox)*p.n.x+(p.at_.y-oy)*p.n.y+(p.at_.z-oz)*p.n.z;int t=(up>>14)*WHOLE/down;if(t<8||t>=d){continue;}int x=ox+((dx*t)>>20)-p.at_.x;int y=oy+((dy*t)>>20)-p.at_.y;int z=oz+((dz*t)>>20)-p.at_.z;int a=x*p.u.x+y*p.u.y+z*p.u.z;int b=x*p.v.x+y*p.v.y+z*p.v.z;if(a>=0&&b>=0&&a<=p.uu&&b<=p.vv){d=t;lamp=i;}}
             if(lamp>=0){if(see){Panel p=r.panels[lamp];int k=1024;if(p.sky){k=sky_(dy);}self.add(first,p.r*k/1024,p.g*k/1024,p.b*k/1024,tr,tg,tb,depth);}return;}
-            if(self.hit<0){if(depth>0||see){self.add(first,r.env_r,r.env_g,r.env_b,tr,tg,tb,depth);}return;}
+            if(self.hit<0){if(depth>0||see){int er=r.env_r;int eg=r.env_g;int eb=r.env_b;if(r.open){int k=1024-m_clamp(dy>>10,0,1024);k=k*k/1024;k=k*k/1024*k/1024;er+=(r.rim.x-er)*k/1024;eg+=(r.rim.y-eg)*k/1024;eb+=(r.rim.z-eb)*k/1024;}self.add(first,er,eg,eb,tr,tg,tb,depth);}return;}
             int vx=dx>>6;int vy=dy>>6;int vz=dz>>6;gone+=d;self.surface(vx,vy,vz,m_max(((gone>>8)*spread)>>12,1),depth==0);
             int nx=self.nx;int ny=self.ny;int nz=self.nz;int ar=g.r;int ag=g.g;int ab=g.b;int rough=g.rough;bool metal=g.metal;
             if(depth==0){self.a0=ar;self.a1=ag;self.a2=ab;self.m0=nx;self.m1=ny;self.m2=nz;self.far0=d;self.gloss0=rough;}

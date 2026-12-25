@@ -10,7 +10,7 @@ Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, p
 
 ```java
 LivingHand h=living_hand(bones(1000,1000),1000,resting());   // size, thickness and strength, in thousandths
-Will k=will_();List<Held> things=new List<Held>();           // things: what is there to touch
+Will k=will_();List<Solid_> things=new List<Solid_>();           // things: what is there to touch
 for(int t=0;t<1000;t+=1){                                    // a thousand milliseconds
     if(t%4==0){k.order(h,fist().thumb(-10,40,5,5),4);}       // what is wished for becomes nerve signals
     h.live(things);}                                         // muscles, bones and touch, one millisecond
@@ -60,7 +60,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | Rope | Asked for 80 N, could hold 106; slips 18 mm as the hand closes, then stays |
 | Lift | 24 kg on one hand, fingers straight; the wrist is pushed back to 77 degrees |
 | Punch | Lands with 1263 N; the wrist gives 4 degrees |
-| Skin | 750 open edges in 961,728 triangles: nearly closed, not quite |
+| Skin | 754 open edges in 961,730 triangles: nearly closed, not quite |
 | Étude, 8 bars at ♩ = 44 | 137 of 142 notes, 17 other keys grazed |
 | Étude at ♩ = 88 | 120 of 142, 98 grazed. Not good enough to be a check |
 
@@ -87,6 +87,6 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 - A fist closes fingers first and then the thumb. Asked for all at once, the index finger is caught under the thumb.
 - Shapes, colour and poses are judged by eye. No anatomist, pianist, dancer or martial artist has looked at them.
 - `lib/studio` repeats parts of `keel-athletes/lib/paints`; they should become one.
-- Pictures take minutes, and none of this is in CI.
+- Pictures take minutes, and none of this is in CI. Those shown were taken before #1280 began leaving some grain in; new ones are a little grainier at the same samples.
 
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. Everybody here is an invented adult.

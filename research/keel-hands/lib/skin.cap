@@ -17,7 +17,7 @@ export int kept_(int metres){return (metres*4000)>>25;}                         
 export At_ seat_in(Seat_ s,At_ base,int side){int k=1-2*side;P3 o=base.put(k*kept_(s.o.x),kept_(s.o.y),kept_(s.o.z));return new At_{o:o,x:way_in(s.x,base,k),y:way_in(s.y,base,k),z:way_in(s.z,base,k)};}
 P3 way_in(P3 d,At_ base,int k){int a=k*(d.x>>8);int b=d.y>>8;int c=d.z>>8;return p3((base.x.x*a+base.y.x*b+base.z.x*c)>>20,(base.x.y*a+base.y.y*b+base.z.y*c)>>20,(base.x.z*a+base.y.z*b+base.z.z*c)>>20);}
 export P3 place_in(P3 p,At_ base,int side){return base.put((1-2*side)*kept_(p.x),kept_(p.y),kept_(p.z));}
-export struct Fleshed { LivingHand h;At_ base;int side;Person_ p;Clay c;List<At_> f;int k;int stout;Carved skin;List<Carved> nails;List<Held> against;Carved? inside;
+export struct Fleshed { LivingHand h;At_ base;int side;Person_ p;Clay c;List<At_> f;int k;int stout;Carved skin;List<Carved> nails;List<Solid_> against;Carved? inside;
     int u(int t){return t*PER_MM*self.k/10000;}
     P3 at_(int s,int x,int y,int z){return self.f[s].put(self.u(x),self.u(y),self.u(z));}
     void bar(int s,int x1,int y1,int z1,int r1,int x2,int y2,int z2,int r2,int belly){self.c.bar(self.at_(s,x1,y1,z1),self.at_(s,x2,y2,z2),self.u(r1),self.u(r2),self.u(belly));}
@@ -25,12 +25,12 @@ export struct Fleshed { LivingHand h;At_ base;int side;Person_ p;Clay c;List<At_
     void lump(int s,int x,int y,int z,int r){self.c.lump(self.at_(s,x,y,z),self.u(r));}
     void flat(int s,int to){self.c.flatten(self.f[s].x,to);}
     P3 on_arm(int y,int z,int v){int r=262+m_max(y-480,0)*138/1420;int x=root_of(m_max(r*r-z*z,0))*72/100;return self.at_(ON_ARM,x-v/3,y,z);}
-    P3 end_of(Held t,P3 p){P3 q=t.now(p);if(t.carried){q=self.h.laid_().at_[0].put(q);}return place_in(q,self.base,self.side);}
+    P3 end_of(Solid_ t,P3 p){P3 q=t.now(p);if(t.carried){q=self.h.laid_().at_[0].put(q);}return place_in(q,self.base,self.side);}
     int work(int m){return q_to(self.h.awake_(m),1000);}                                    // how awake a muscle is, thousandths
     int tight(int m){return m_min(self.h.pull(m)/(1<<18),1000*40)/40;}                      // how hard its tendon is pulled: 1000 at forty newtons
     void stand(Camera_ c){if(let i=self.inside){c.stand(i);return;}c.stand(self.skin);if(self.p.hairy){c.stand(down_of(self));}for(int i=0;i<self.nails.len();i+=1){c.stand(self.nails[i]);}}
 }
-export Fleshed fleshed(LivingHand h,At_ base,int side,Person_ p,int cell,List<Held> against){
+export Fleshed fleshed(LivingHand h,At_ base,int side,Person_ p,int cell,List<Solid_> against){
     Bones b=h.bones_();Laid l=h.laid_();List<At_> f=new List<At_>();for(int i=0;i<PIECES;i+=1){f.push(seat_in(l.at_[i],base,side));}f.push(seat_in(plain_seat(),base,side));
     Fleshed s=new Fleshed{h:h,base:base,side:side,p:p,c:clay(),f:f,k:q_to(b.size,1000),stout:b.stout,skin:carved(),nails:new List<Carved>(),against:against,inside:none};
     modelled(s);P3 lo=p3(1<<40,1<<40,1<<40);P3 hi=p3(-(1<<40),-(1<<40),-(1<<40));int far=30*PER_MM;for(int i=0;i<f.len();i+=1){P3 a=f[i].o;P3 e=a;if(i==ON_ARM){e=f[i].put(0,s.u(ARM_SHOWN),0);}else{e=f[i].put(0,-kept_(b.long_[i]),0);}
@@ -101,7 +101,7 @@ void thumb_flesh(Fleshed s){Clay c=s.c;c.start(5,0,s.f[2].o,s.u(150),s.u(460));i
 // A shallow bed cut for the nail, so that the skin stands round it as it does.
 void nail_bed(Fleshed s,int a,int l,int w){Clay c=s.c;c.cut=true;c.k=s.u(5);s.flat(a,330);int x=w*102/100;if(a==3){x=w*92/100;}s.bar(a,x,-l*60/100,0,w*62/100,x-w*4/100,-l*90/100,0,w*62/100,0);c.cut=false;c.round_();}
 // Flesh gives way to what it presses on: whatever is held is cut out of it, by a little less than the bones know it to be deep.
-void pressed(Fleshed s){Clay c=s.c;c.cut=true;c.k=s.u(16);for(int i=0;i<s.against.len();i+=1){Held t=s.against[i];if(t.kind!=A_BAR||t.touch==0){continue;}P3 a=s.end_of(t,t.a);P3 b=s.end_of(t,t.b);int keep=c.stout;c.stout=1000;for(int g=0;g<6;g+=1){c.again(g);c.bar(a,b,kept_(t.r),kept_(t.r),0);}c.stout=keep;}c.cut=false;c.again(0);}
+void pressed(Fleshed s){Clay c=s.c;c.cut=true;c.k=s.u(16);for(int i=0;i<s.against.len();i+=1){Solid_ t=s.against[i];if(t.kind!=A_BAR||t.touch==0){continue;}P3 a=s.end_of(t,t.a);P3 b=s.end_of(t,t.b);int keep=c.stout;c.stout=1000;for(int g=0;g<6;g+=1){c.again(g);c.bar(a,b,kept_(t.r),kept_(t.r),0);}c.stout=keep;}c.cut=false;c.again(0);}
 // A nail: a thin curved plate, sunk at the root and the sides, free at the tip.
 export Carved nail_of(Fleshed s,int d){Bones b=s.h.bones_();int a=3;if(d>0){a=piece(d-1,2);}int per=s.k*s.stout/1000;int w=q_to(b.thick[a],10000)*1000/per*s.stout/1000;int l=q_to(b.long_[a],10000)*1000/s.k;int flat_=860;int wide=w*80/100;if(a==3){flat_=800;}
     Carved f=carved();int part=f.part(OF_NAIL,s.p.melanin,s.p.seed+d);At_ t=s.f[a];int n=20;int m=16;int rad=w*106/100;
@@ -157,4 +157,4 @@ void creased(Fleshed s,Cast m){
     faced(f);}
 // How deep a line in the skin is, at so far from its middle: tenths of a millimetre.
 int line_(int away,int wide,int strong){away=m_abs(away);if(away>wide){return 0;}int t=(wide-away)*1000/wide;return t*t/1000*wide*strong/1000000;}
-int near_held(Fleshed s,int x,int y,int z){int best=9999;for(int i=0;i<s.against.len();i+=1){Held t=s.against[i];if(t.touch==0||t.kind!=A_BAR){continue;}P3 a=s.end_of(t,t.a);P3 b=s.end_of(t,t.b);int ux=b.x-a.x;int uy=b.y-a.y;int uz=b.z-a.z;int l=m_max(ux*ux+uy*uy+uz*uz,1);int e=m_clamp(((x-a.x)*ux+(y-a.y)*uy+(z-a.z)*uz)*4096/l,0,4096);int dx=x-a.x-ux*e/4096;int dy=y-a.y-uy*e/4096;int dz=z-a.z-uz*e/4096;best=m_min(best,root_of(dx*dx+dy*dy+dz*dz)-kept_(t.r));}return best;}
+int near_held(Fleshed s,int x,int y,int z){int best=9999;for(int i=0;i<s.against.len();i+=1){Solid_ t=s.against[i];if(t.touch==0||t.kind!=A_BAR){continue;}P3 a=s.end_of(t,t.a);P3 b=s.end_of(t,t.b);int ux=b.x-a.x;int uy=b.y-a.y;int uz=b.z-a.z;int l=m_max(ux*ux+uy*uy+uz*uz,1);int e=m_clamp(((x-a.x)*ux+(y-a.y)*uy+(z-a.z)*uz)*4096/l,0,4096);int dx=x-a.x-ux*e/4096;int dy=y-a.y-uy*e/4096;int dz=z-a.z-uz*e/4096;best=m_min(best,root_of(dx*dx+dy*dy+dz*dz)-kept_(t.r));}return best;}

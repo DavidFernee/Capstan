@@ -28,14 +28,14 @@ export struct Part_ { int side;List<Note_> n;LivingHand h;Will k;List<int> when;
             for(int j=from;j<to;j+=1){w.n[j]=a.n[j];}}
         return w;} }
 export struct Blow { int at_;int midi;int hard;int side;bool meant;int late;int finger; }          // a key struck: hard in millimetres a second
-export struct Pianist { List<Held> keys;List<Part_> parts;int t;int beat;int bars;List<Blow> blows;int struck;int wrong;int due;Bones b;List<Held> close_;
+export struct Pianist { List<Solid_> keys;List<Part_> parts;int t;int beat;int bars;List<Blow> blows;int struck;int wrong;int due;Bones b;List<Solid_> close_;
     void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
     void tick(){int t=self.t;self.t+=1;List<bool> moved=new List<bool>(KEYS,false);for(int s=0;s<self.parts.len();s+=1){Part_ p=self.parts[s];p.arm=p.track(p.where,t);int fore=p.track(p.fore,t);int sign=1;if(p.side==1){sign=-1;}
-            List<Held> l=self.close_;l.clear();List<int> which=new List<int>();List<int> was=new List<int>();
-            for(int i=0;i<KEYS;i+=1){int z=sign*(self.x_of(i)-p.arm);if(m_abs(z)>1500){continue;}Held k=self.keys[i];int y=key_front(p.side)-790;int x=key_top(p.side);if(is_black(i+LOWEST)){y=key_front(p.side)-1090;x=key_top(p.side)+150;}k.a=v_(x,y+fore,z);l.push(k);moved[i]=true;which.push(i);was.push(k.slid);}
+            List<Solid_> l=self.close_;l.clear();List<int> which=new List<int>();List<int> was=new List<int>();
+            for(int i=0;i<KEYS;i+=1){int z=sign*(self.x_of(i)-p.arm);if(m_abs(z)>1500){continue;}Solid_ k=self.keys[i];int y=key_front(p.side)-790;int x=key_top(p.side);if(is_black(i+LOWEST)){y=key_front(p.side)-1090;x=key_top(p.side)+150;}k.a=v_(x,y+fore,z);l.push(k);moved[i]=true;which.push(i);was.push(k.slid);}
             if(t%2==0){p.k.order(p.h,p.wanted(t),2);}p.h.live(l);
             for(int i=0;i<l.len();i+=1){int s6=l[i].far*6/10;if(was[i]<s6&&l[i].slid>=s6&&l[i].going>SOUNDS){self.heard_(p,which[i]+LOWEST,t,q_to(l[i].going,1000));}}}
-        for(int i=0;i<KEYS;i+=1){Held k=self.keys[i];if(k.slid>0&&!moved[i]){k.push=p3(0,0,0);k.settle();}}}
+        for(int i=0;i<KEYS;i+=1){Solid_ k=self.keys[i];if(k.slid>0&&!moved[i]){k.push=p3(0,0,0);k.settle();}}}
     int x_of(int i){return self.close_x[i];} List<int> close_x;
     void heard_(Part_ p,int midi,int t,int hard){bool meant=false;int late=0;for(int i=0;i<p.n.len();i+=1){Note_ n=p.n[i];if(!n.done&&n.midi==midi&&m_abs(t-n.at_)<m_max(self.beat/4,90)){n.done=true;n.heard=t;meant=true;late=t-n.at_;self.struck+=1;break;}}if(!meant){self.wrong+=1;}int near=0;int best=99999;int sign=1;if(p.side==1){sign=-1;}for(int f=0;f<5;f+=1){int z=q_to(p.h.tip(f).z,10000);int e=m_abs(z-sign*(key_at(midi)-p.arm));if(e<best){best=e;near=f+1;}}self.blows.push(new Blow{finger:near,at_:t,midi:midi,hard:hard,side:p.side,meant:meant,late:late});}
 }
@@ -49,16 +49,16 @@ List<int> numbers_(string s){List<int> l=new List<int>();int n=0;for(int i=0;i<s
 // A bar of semiquavers: up, or down.
 void bar_(List<Note_> l,string s,int bar,int beat,int third){List<int> w=numbers_(s);int n=w.len();bool up=n==15;int first=16-n;for(int i=0;i<n;i+=1){int k=(i+first)%4;int f=0;if(up){if(k==0){f=5;}if(k==1){f=1;}if(k==2){f=2;}if(k==3){f=third;}}else{if(k==0){f=5;}if(k==1){f=third;}if(k==2){f=2;}if(k==3){f=1;}}note_(l,(bar*16+i+first)*beat/4+LEAD_IN,0,w[i],f);}}
 export const int LEAD_IN=900;
-export Pianist pianist(int tempo,int bars,int strength){int beat=60000/tempo;Bones b=bones(1060,980);List<Held> keys=new List<Held>();List<int> at_=new List<int>();
-    for(int i=0;i<KEYS;i+=1){int m=i+LOWEST;int half=790;int wide=109;if(is_black(m)){half=490;wide=48;}Held k=held_top(p3(0,0,0),p3(Q_ONE,0,0),p3(0,Q_ONE,0),mm_(half),mm_(wide));k.way=p3(-Q_ONE,0,0);k.far=mm_(100);k.mass=qn(8,100);k.weight=qn(5,10);k.spring=15*Q_ONE;k.drag=2*Q_ONE;keys.push(k);at_.push(key_at(m));}
+export Pianist pianist(int tempo,int bars,int strength){int beat=60000/tempo;Bones b=bones(1060,980);List<Solid_> keys=new List<Solid_>();List<int> at_=new List<int>();
+    for(int i=0;i<KEYS;i+=1){int m=i+LOWEST;int half=790;int wide=109;if(is_black(m)){half=490;wide=48;}Solid_ k=held_top(p3(0,0,0),p3(Q_ONE,0,0),p3(0,Q_ONE,0),mm_(half),mm_(wide));k.way=p3(-Q_ONE,0,0);k.far=mm_(100);k.mass=qn(8,100);k.weight=qn(5,10);k.spring=15*Q_ONE;k.drag=2*Q_ONE;keys.push(k);at_.push(key_at(m));}
     List<Note_> r=new List<Note_>();bar_(r,"48 55 60 64 60 67 72 76 72 79 84 88 84 91 96",0,beat,4);if(bars>1){bar_(r,"100 96 91 84 88 84 79 72 76 72 67 60 64 60 55 48",1,beat,4);}if(bars>2){bar_(r,"48 57 60 65 60 69 72 77 72 81 84 89 84 93 96",2,beat,3);}if(bars>3){bar_(r,"100 96 93 84 88 84 81 72 76 72 69 60 62 60 57 48",3,beat,4);}if(bars>4){bar_(r,"47 55 59 62 59 67 71 74 71 79 83 86 83 91 93",4,beat,4);}if(bars>5){bar_(r,"98 93 90 84 86 81 78 72 74 69 66 60 62 57 54 48",5,beat,4);}if(bars>6){bar_(r,"48 53 56 62 60 65 68 74 72 77 80 86 84 89 92",6,beat,3);}if(bars>7){bar_(r,"98 91 89 83 86 79 77 71 74 67 65 59 63 55 53 47",7,beat,4);}
     List<Note_> l=new List<Note_>();
     octave_(l,0,8,48,beat);if(bars>2){octave_(l,8,4,41,beat);}if(bars>3){octave_(l,12,4,42,beat);}if(bars>4){octave_(l,16,1,43,beat);octave_(l,17,1,42,beat);octave_(l,18,2,40,beat);}if(bars>5){octave_(l,20,4,38,beat);}if(bars>6){octave_(l,24,4,43,beat);}if(bars>7){octave_(l,28,4,43,beat);}
     List<Part_> parts=new List<Part_>();for(int s=0;s<2;s+=1){List<Note_> n=l;if(s==1){n=r;}parts.push(part_(b,s,n,strength));}
-    return new Pianist{keys:keys,parts:parts,t:0,beat:beat,bars:bars,blows:new List<Blow>(),struck:0,wrong:0,due:l.len()+r.len(),b:b,close_:new List<Held>(),close_x:at_};}
+    return new Pianist{keys:keys,parts:parts,t:0,beat:beat,bars:bars,blows:new List<Blow>(),struck:0,wrong:0,due:l.len()+r.len(),b:b,close_:new List<Solid_>(),close_x:at_};}
 void octave_(List<Note_> l,int from,int beats,int midi,int beat){int hold=beats*beat*78/100;if(beats==1){hold=beat*58/100;}int low=hold;if(midi==48){hold=beat/7;}note_(l,from*beat+LEAD_IN,low,midi-12,5);note_(l,from*beat+LEAD_IN,hold,midi,1);}         // the right hand needs this C again at once
 // How far out a nearly straight thumb comes down, for a height and a place along the keys: a thumb plays on its side, long, not bent.
-int thumb_out(Bones b,Wish w,int x,int z){Laid l=laid();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);P3 o=l.mid[2];int r=q_mul(b.long_[1]+b.long_[2]+b.long_[3]-b.thick[3],qn(985,1000));int dx=x-o.x;int dz=z-o.z;return o.y-q_sqrt(q_max(q_mul(r,r)-q_mul(dx,dx)-q_mul(dz,dz),0));}
+int thumb_out(Bones b,Wish w,int x,int z){Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);P3 o=l.mid[2];int r=q_mul(b.long_[1]+b.long_[2]+b.long_[3]-b.thick[3],qn(985,1000));int dx=x-o.x;int dz=z-o.z;return o.y-q_sqrt(q_max(q_mul(r,r)-q_mul(dx,dx)-q_mul(dz,dz),0));}
 // Works out where the arm goes, and what each finger must be asked for, before a note is played.
 Part_ part_(Bones b,int side,List<Note_> n,int strength){int sign=1;if(side==1){sign=-1;}int c=n.len();List<int> raw=new List<int>();for(int i=0;i<c;i+=1){int lie=ease_z(n[i].finger);if(side==1&&n[i].finger==5&&is_black(n[i].midi)){lie=-520;}raw.push(key_at(n[i].midi)-sign*lie);}
     List<int> when=new List<int>();List<int> where=new List<int>();List<int> fore=new List<int>();

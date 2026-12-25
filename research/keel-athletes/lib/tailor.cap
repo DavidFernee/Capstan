@@ -8,7 +8,7 @@
 export const int PIN=16;                            // cloth is worked in 1/512 mm: sixteen to one of 1/32
 export struct Sewn { Cast cast;Rig fit;List<int> x;List<int> old_;List<int> rest;List<int> ea;List<int> eb;List<int> len;int threads;List<int> bone;List<int> share;List<int> held;List<int> hang;int off;int stiff;
     int points(){return self.x.len()/3;}
-    void link(int a,int b,int scale){self.ea.push(a);self.eb.push(b);int dx=self.x[a*3]-self.x[b*3];int dy=self.x[a*3+1]-self.x[b*3+1];int dz=self.x[a*3+2]-self.x[b*3+2];self.len.push(m_max(root_of(dx*dx+dy*dy+dz*dz)*scale/1000,1));}
+    void link(int a,int b,int scale){self.ea.push(a);self.eb.push(b);int dx=self.x[a*3]-self.x[b*3];int dy=self.x[a*3+1]-self.x[b*3+1];int dz=self.x[a*3+2]-self.x[b*3+2];self.len.push(m_max(root_of(dx*dx+dy*dy+dz*dz)*scale/1000,16));}
     // Moves every point as the bones nearest it move from one rig to the next.
     void carry(Rig a,Rig b){List<At_> p=a.all();List<At_> q=b.all();int n=self.points();
         for(int i=0;i<n;i+=1){int x=self.x[i*3];int y=self.x[i*3+1];int z=self.x[i*3+2];int mx=0;int my=0;int mz=0;for(int k=0;k<3;k+=1){int w=self.share[i*3+k];if(w==0){continue;}int o=self.bone[i*3+k];At_ u=p[o];At_ v=q[o];P3 l=u.back(p3(x/2-u.o.x*8+u.o.x,y/2-u.o.y*8+u.o.y,z/2-u.o.z*8+u.o.z));P3 r=v.put(l.x,l.y,l.z);mx+=((r.x-v.o.x+v.o.x*8)*2-x)*w;my+=((r.y-v.o.y+v.o.y*8)*2-y)*w;mz+=((r.z-v.o.z+v.o.z*8)*2-z)*w;}
@@ -18,7 +18,7 @@ export struct Sewn { Cast cast;Rig fit;List<int> x;List<int> old_;List<int> rest
         int n=self.points();List<int> x=self.x;List<int> old_=self.old_;List<int> ea=self.ea;List<int> eb=self.eb;List<int> len=self.len;int per=60*steps;int ax=air.x*512/per/per;int ay=air.y*512/per/per;int az=air.z*512/per/per;int m=ea.len();
         for(int s=0;s<steps;s+=1){
             for(int i=0;i<n*3;i+=3){for(int c=0;c<3;c+=1){int a=ax;if(c==1){a=ay;}if(c==2){a=az;}int v=m_clamp((x[i+c]-old_[i+c])*drag/1000,-3000,3000);old_[i+c]=x[i+c];x[i+c]=x[i+c]+v+a;}}
-            for(int e=0;e<m;e+=1){int a=ea[e]*3;int b=eb[e]*3;int dx=x[b]-x[a];int dy=x[b+1]-x[a+1];int dz=x[b+2]-x[a+2];int l=m_max(root_of(dx*dx+dy*dy+dz*dz),1);int go=l-len[e];int k=500;if(e>=self.threads){k=self.stiff;}else if(go<0){k=330;}int w=go*k*1024/1000/l;int px=(dx*w)>>10;int py=(dy*w)>>10;int pz=(dz*w)>>10;x[a]=x[a]+px;x[a+1]=x[a+1]+py;x[a+2]=x[a+2]+pz;x[b]=x[b]-px;x[b+1]=x[b+1]-py;x[b+2]=x[b+2]-pz;}
+            for(int e=0;e<m;e+=1){int a=ea[e]*3;int b=eb[e]*3;int dx=x[b]-x[a];int dy=x[b+1]-x[a+1];int dz=x[b+2]-x[a+2];int rest=len[e];int ll=dx*dx+dy*dy+dz*dz;int l=(rest+ll/rest)/2;if(l>rest*9/8){l=(l+ll/l)/2;}int go=l-rest;int k=500;if(e>=self.threads){k=self.stiff;}else if(go<0){k=330;}int w=go*k*1024/1000/l;int px=(dx*w)>>10;int py=(dy*w)>>10;int pz=(dz*w)>>10;x[a]=x[a]+px;x[a+1]=x[a+1]+py;x[a+2]=x[a+2]+pz;x[b]=x[b]-px;x[b+1]=x[b+1]-py;x[b+2]=x[b+2]-pz;}
             for(int i=0;i<n;i+=1){int o=i*3;int w=self.held[i];if(w>0){for(int c=0;c<3;c+=1){x[o+c]=x[o+c]+(self.hang[o+c]-x[o+c])*w/1000;}}
                 f.feel(x[o]/PIN,x[o+1]/PIN,x[o+2]/PIN);int d=f.d-self.off;if(d<0){int go=m_min(-d,900)*PIN;int l=m_max(root_of(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);x[o]=x[o]+f.gx*go/l;x[o+1]=x[o+1]+f.gy*go/l;x[o+2]=x[o+2]+f.gz*go/l;for(int c=0;c<3;c+=1){old_[o+c]=old_[o+c]+(x[o+c]-old_[o+c])*700/1000;}}}
         }}
@@ -37,10 +37,10 @@ export struct Sewn { Cast cast;Rig fit;List<int> x;List<int> old_;List<int> rest
                 int i0=tri[t];int i1=tri[t+1];int i2=tri[t+2];put3_(t2,i0,m[0],m[2]);put3_(t2,i1,m[1],m[0]);put3_(t2,i2,m[2],m[1]);put3_(t2,m[0],m[1],m[2]);}
             tri=t2;for(int i=0;i<pos.len();i+=3){f.feel(pos[i],pos[i+1],pos[i+2]);int d=f.d-self.off*7/10;if(d<0&&d> -900){int l=m_max(root_of(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);pos[i]=pos[i]-f.gx*d/l;pos[i+1]=pos[i+1]-f.gy*d/l;pos[i+2]=pos[i+2]-f.gz*d/l;}}}
         if(let g=beneath){for(int turn=0;turn<2;turn+=1){for(int i=0;i<pos.len();i+=3){int go=above_(f,g,pos[i],pos[i+1],pos[i+2],62);if(go>0){int l=m_max(root_of(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);pos[i]=pos[i]+f.gx*go/l;pos[i+1]=pos[i+1]+f.gy*go/l;pos[i+2]=pos[i+2]+f.gz*go/l;}}}}
-        Carved o=carved();int part=o.part(OF_CLOTH,kit,0);if(numbered){o.parts[part].extra=1;}List<int> nor=slopes_(pos,tri);for(int i=0;i<pos.len();i+=1){o.pos.push(pos[i]);o.nor.push(nor[i]);o.grain.push(rest[i]);}for(int t=0;t<tri.len();t+=3){o.face_(part,tri[t],tri[t+1],tri[t+2],false);}
+        Carved o=carved();int part=o.part(OF_CLOTH,kit,0);if(numbered){o.parts[part].extra=1;}int trim=o.part(OF_CLOTH,kit,0);o.parts[trim].extra=2;List<int> nor=slopes_(pos,tri);for(int i=0;i<pos.len();i+=1){o.pos.push(pos[i]);o.nor.push(nor[i]);o.grain.push(rest[i]);}for(int t=0;t<tri.len();t+=3){o.face_(part,tri[t],tri[t+1],tri[t+2],false);}
         // the turned edge: a thin roll along every open side
         Table_ seen=pairs_(tri.len());for(int t=0;t<tri.len();t+=3){for(int e=0;e<3;e+=1){int i=tri[t+e];int j=tri[t+(e+1)%3];int lo=m_min(i,j);int hi=m_max(i,j);if(seen.find(lo,hi)<0){seen.put(lo,hi,1);}else{seen.put(lo,hi,2);}}}
-        for(int t=0;t<tri.len();t+=3){for(int e=0;e<3;e+=1){int i=tri[t+e];int j=tri[t+(e+1)%3];if(seen.find(m_min(i,j),m_max(i,j))==1){hem_(o,part,i,j);}}}
+        for(int t=0;t<tri.len();t+=3){for(int e=0;e<3;e+=1){int i=tri[t+e];int j=tri[t+(e+1)%3];if(seen.find(m_min(i,j),m_max(i,j))==1){hem_(o,trim,i,j);}}}
         size_up(o);return o;}
 }
 // Everything somebody wears, from the fitting room to the pose, and then let hang. Inner clothes first.
@@ -52,7 +52,7 @@ export Felt under_them(Physique b,Rig now){P3 o=now.waist.o;return felt(body_cla
 export int above_(Felt f,Glade g,int x,int y,int z,int clear){f.feel(x,y,z);int d=f.d;if(d>3200||d< -600){return 0;}int l=m_max(root_of(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);int ux=f.gx*WHOLE/l;int uy=f.gy*WHOLE/l;int uz=f.gz*WHOLE/l;int back=d+40;g.nearest(x-((ux*back)>>20),y-((uy*back)>>20),z-((uz*back)>>20),ux,uy,uz,2600);if(g.hit<0){return 0;}return m_max(g.at_-back+clear,0);}
 export void put3_(List<int> l,int a,int b,int c){l.push(a);l.push(b);l.push(c);}
 export void hem_(Carved o,int part,int i,int j){P3 a=p3(o.pos[i*3],o.pos[i*3+1],o.pos[i*3+2]);P3 b=p3(o.pos[j*3],o.pos[j*3+1],o.pos[j*3+2]);int base=o.pos.len()/3;
-    for(int q=0;q<2;q+=1){int k=i;P3 p=a;if(q==1){k=j;p=b;}P3 n=one_long(p3(o.nor[k*3]*64,o.nor[k*3+1]*64,o.nor[k*3+2]*64));P3 run=one_long(less(b,a));P3 out=one_long(across_both(run,n));for(int s=0;s<6;s+=1){int c=fine_cos(s*10923);int d=fine_sin(s*10923);P3 w=one_long(p3((n.x*(c>>10)+out.x*(d>>10))>>10,(n.y*(c>>10)+out.y*(d>>10))>>10,(n.z*(c>>10)+out.z*(d>>10))>>10));P3 r=along_by(p,w,30);o.pos.push(r.x);o.pos.push(r.y);o.pos.push(r.z);o.nor.push(w.x>>6);o.nor.push(w.y>>6);o.nor.push(w.z>>6);for(int c2=0;c2<3;c2+=1){o.grain.push(o.grain[k*3+c2]);}}}
+    for(int q=0;q<2;q+=1){int k=i;P3 p=a;if(q==1){k=j;p=b;}P3 n=one_long(p3(o.nor[k*3]*64,o.nor[k*3+1]*64,o.nor[k*3+2]*64));P3 run=one_long(less(b,a));P3 out=one_long(across_both(run,n));for(int s=0;s<6;s+=1){int c=fine_cos(s*10923);int d=fine_sin(s*10923);P3 w=one_long(p3((n.x*(c>>10)+out.x*(d>>10))>>10,(n.y*(c>>10)+out.y*(d>>10))>>10,(n.z*(c>>10)+out.z*(d>>10))>>10));P3 r=along_by(p,w,50);o.pos.push(r.x);o.pos.push(r.y);o.pos.push(r.z);o.nor.push(w.x>>6);o.nor.push(w.y>>6);o.nor.push(w.z>>6);for(int c2=0;c2<3;c2+=1){o.grain.push(o.grain[k*3+c2]);}}}
     for(int s=0;s<6;s+=1){int t=(s+1)%6;o.face_(part,base+s,base+6+s,base+t,false);o.face_(part,base+t,base+6+s,base+6+t,false);}}
 export List<int> slopes_(List<int> pos,List<int> tri){List<int> n=new List<int>(pos.len(),0);for(int t=0;t<tri.len();t+=3){int a=tri[t]*3;int b=tri[t+1]*3;int c=tri[t+2]*3;int ux=pos[b]-pos[a];int uy=pos[b+1]-pos[a+1];int uz=pos[b+2]-pos[a+2];int vx=pos[c]-pos[a];int vy=pos[c+1]-pos[a+1];int vz=pos[c+2]-pos[a+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;for(int e=0;e<3;e+=1){int k=tri[t+e]*3;n[k]=n[k]+x;n[k+1]=n[k+1]+y;n[k+2]=n[k+2]+z;}}
     for(int i=0;i<n.len();i+=3){int l=m_max(root_of(n[i]*n[i]+n[i+1]*n[i+1]+n[i+2]*n[i+2]),1);n[i]=n[i]*16384/l;n[i+1]=n[i+1]*16384/l;n[i+2]=n[i+2]*16384/l;}return n;}
@@ -96,10 +96,10 @@ export int cut_at_(List<Edge_> l,P3 p){int most=-(1<<30);for(int i=0;i<l.len();i
 export int mm_of(int n){return n*PER_MM;}
 // A top. ease: how far it stands off, mm. sleeve: its length from the shoulder, mm; 0 for none. hem: mm above the hip joints. neck: its opening, mm.
 export Sewn cut_top(Physique b,int ease,int sleeve,int hem,int neck){
-    Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;int spine=b.tall*(1000-b.legs)/1000*PER_MM;int sy=spine*340/1000;int sx=b.shoulder*b.tall/2000*PER_MM;At_ t=r.chest;List<Edge_> l=new List<Edge_>();int round=0;int rib=150+b.muscle*8/1000+b.fat*17/1000;if(b.woman){rib=130+b.muscle*7/1000+b.fat*20/1000;}
+    Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;int spine=b.tall*(1000-b.legs)/1000*PER_MM;int sy=spine*340/1000;int sx=b.shoulder*b.tall/2000*PER_MM;At_ t=r.chest;List<Edge_> l=new List<Edge_>();int round=0;int rib=145+b.muscle*10/1000+b.fat*19/1000;if(b.woman){rib=124+b.muscle*8/1000+b.fat*23/1000;}
     q.again(IN_TRUNK);q.k=70*per;q.flatten(t.z,730);q.bar(r.pelvis.put(0,-40*per,2*per),t.put(0,110*per,4*per),(rib+8)*per,(rib+4)*per,0);q.round_();if(b.woman){q.k=50*per;q.bar(t.put(-60*per,sy-122*per,58*per),t.put(60*per,sy-122*per,58*per),56*per,56*per,0);}
     l.push(new Edge_{kind:1,f:r.pelvis,g:r.pelvis,a:mm_of(hem)*b.tall/1750,b:0,c:0,d:0,r:0});l.push(new Edge_{kind:2,f:t,g:t,a:neck*per,b:sy+26*per,c:0,d:-52*per,r:0});
-    for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];int long_=sleeve*per;int in_=sx-16*per;round=(92+b.fat*14/1000+b.muscle*8/1000)*per;if(b.woman){round-=13*per;}if(sleeve>0){round+=60*per;q.again(ARM_L+i);q.k=30*per;int w=70+b.muscle*8/1000+b.fat*14/1000;if(b.woman){w-=12;}q.bar(u.put(0,-20*per,0),u.put(0,-long_-30*per,0),(w+4)*per,w*per,0);if(sleeve>330){At_ f=r.fore[i];q.bar(f.put(0,0,0),f.put(0,-r.forearm,0),(w-8)*per,(w-22)*per,0);l.push(new Edge_{kind:3,f:f,g:t,a:-(long_-r.arm),b:in_,c:4,d:s,r:0});continue;}}else{long_=-6*per;}
+    for(int i=0;i<2;i+=1){int s=1-2*i;At_ u=r.upper[i];int long_=sleeve*per;int in_=sx-16*per;round=(94+b.fat*14/1000+b.muscle*14/1000)*per;if(b.woman){round-=13*per;}if(sleeve>0){round+=60*per;q.again(ARM_L+i);q.k=30*per;int w=70+b.muscle*8/1000+b.fat*14/1000;if(b.woman){w-=12;}q.bar(u.put(0,-20*per,0),u.put(0,-long_-30*per,0),(w+4)*per,w*per,0);if(sleeve>330){At_ f=r.fore[i];q.bar(f.put(0,0,0),f.put(0,-r.forearm,0),(w-8)*per,(w-22)*per,0);l.push(new Edge_{kind:3,f:f,g:t,a:-(long_-r.arm),b:in_,c:4,d:s,r:0});continue;}}else{long_=-6*per;}
         l.push(new Edge_{kind:3,f:u,g:t,a:-long_,b:in_,c:3,d:s,r:round});}
     P3 o=r.waist.o;Sewn g=sewn_from(b,r,q,ease*per,224,p3(o.x-30000,o.y-9000,o.z-11000),p3(o.x+30000,o.y+24000,o.z+11000),l,1000);
     // It hangs from the tops of the shoulders and the back of the neck.
@@ -116,5 +116,5 @@ export Sewn cut_shorts(Physique b,int ease,int long_,int loose){
     P3 o=p.o;Sewn g=sewn_from(b,r,q,ease*per,224,p3(o.x-22000,o.y-36000,o.z-12000),p3(o.x+22000,o.y+6000,o.z+12000),l,1000);
     // the waistband holds on
     for(int i=0;i<g.points();i+=1){P3 v=p.back(p3(g.x[i*3]/PIN,g.x[i*3+1]/PIN,g.x[i*3+2]/PIN));if(v.y>top-34*per){g.held[i]=260;}}
-    for(int e=0;e<g.threads;e+=1){if(g.held[g.ea[e]]>0&&g.held[g.eb[e]]>0){g.len[e]=g.len[e]*88/100;}}return g;}                 // elastic
+    for(int e=0;e<g.threads;e+=1){if(g.held[g.ea[e]]>0&&g.held[g.eb[e]]>0){g.len[e]=m_max(g.len[e]*88/100,16);}}return g;}                 // elastic
 export int down_(int long_,int per){return long_*per;}
