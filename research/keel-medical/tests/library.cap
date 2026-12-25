@@ -2258,3 +2258,50 @@ test "a muscle that crosses the standing hip is drawn from its attachments and n
     assert(faces>=20&&faces<=40);
     assert(built.len()==148);
 }
+
+// Whether a danced body stays on the floor. The body in this library is rooted at the pelvis: every joint turns
+// about the one above it, and nothing holds the whole of it up. A pose that points the foot hard enough therefore
+// puts the toe through the floor, and through the danced phrase it did - 82 mm under, in a figure 1750 mm tall.
+test "a danced body stands on the floor and does not sink through it" {
+    Atlas a=skeleton_of(1750);GrownUp g=grown_up(25);assert(a.many()>10);
+    int rest=floor_of(a,upright(),g);
+    int worst=0;int lifted=0;
+    for(int ph=0;ph<=PHRASE;ph+=50){
+        Hold h=danced_at(developpe_phrase(),ph);
+        Pose q=posed(h.left,h.right,h.back);
+        int low=floor_of(a,q,g);
+        if(rest-low>worst){worst=rest-low;}
+        // What the lift puts back. Measured in tenths of a millimetre, as the places in the shapes are.
+        int lift=floor_lift(a,q,false,g);
+        int after=low*10+lift;
+        if(fx_abs(after-rest*10)>20){lifted+=1;}
+    }
+    // Somewhere in the phrase the foot goes well below where it started, which is the fault this is about. If this
+    // assertion ever fails it means the phrase has stopped pointing its foot, not that the floor has been fixed.
+    assert(worst>50);
+    // And with the lift applied, every frame of the phrase has its lowest foot back on the floor it started on, to
+    // within two tenths of a millimetre.
+    assert(lifted==0);
+    // The lift weighs the feet and nothing else. Grounding on the lowest part of the whole body would lift it
+    // whenever a hand dipped below the ankles, which is exactly what a cambre forward does on purpose - and a
+    // dancer's fingers do not hold them up. Reaching down does not raise this body off the floor.
+    List<Hold> b=ballet_forms();
+    Hold fold=held_hold(b,"cambre forward");
+    Pose fp=posed(fold.left,fold.right,fold.back);
+    assert(fx_abs(floor_lift(a,fp,false,g))<50);
+    // A body standing still needs no lift at all, which is the check that the measure is of the pose and not of some
+    // constant offset between two ways of asking where the floor is.
+    assert(floor_lift(a,upright(),false,g)==0);
+}
+export int floor_of(Atlas a,Pose p,GrownUp g){
+    List<Solid> now=stood(a,p,false,g);
+    int ankle=joint_side(a,2,a.tall,1).y/10;
+    int low=(1<<29);
+    for(int i=0;i<a.many();i+=1){
+        List<int> r=span_(a.parts[i].shape);
+        if((r[1]+r[4])/2>ankle){continue;}
+        List<int> q=span_(now[i]);
+        if(q[1]<low){low=q[1];}
+    }
+    return low;
+}

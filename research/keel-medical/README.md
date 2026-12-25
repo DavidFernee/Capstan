@@ -1257,6 +1257,37 @@ not offer that, so it does now: `holding` takes a position's name as well as its
 or it does not.
 
 
+## Standing on the floor
+
+The body here is rooted at the pelvis: every joint turns about the one above it, and nothing holds the whole of it
+up. So a pose that points the foot hard enough simply puts the toe through the floor. Across the danced phrase the
+lowest foot reached **82 mm below** the floor it started on, which in a figure 1750 mm tall is the difference
+between a dancer and a dancer sinking.
+
+`floor_lift` says how far a posed body must be raised to stand on the floor again, and every posed view applies it.
+The library's own places are left rooted at the pelvis — this is the drawing's business, because a picture of a
+dancer standing 82 mm into the floor is wrong in a way a table of joint angles is not.
+
+Only the feet are weighed. Grounding on the lowest part of the whole body would lift it whenever a hand dipped
+below the ankles, which is exactly what a cambré forward does on purpose, and a dancer's fingers do not hold them
+up. The feet are picked out by where they rest rather than by a list of names: anything whose middle sits below the
+ankle joint in the unposed body is foot, which is a fact of the skeleton and so cannot fall out of step with it.
+
+This knows nothing about jumps. Every position in the repertoire has a foot on the floor; a body in the air would
+have to be told not to be lifted, and the day there is a jump this is the thing that has to learn about it. That is
+written here rather than discovered later.
+
+### A bound that was quietly too small
+
+Rendering the plate again then produced three blank frames and no error. The program takes a position by name now,
+and its limit on the length of a command-line argument was 40 bytes' worth of nothing in particular — ample for the
+numbers it was written for, and silently too small for "developpe a la seconde". The three longest positions in the
+repertoire were refused, and a script asking for twelve of them got nine pictures and three empty files.
+
+A bound that silently truncates the work is worse than one that is too large. It is now checked against the longest
+name the repertoire actually holds — "yee jee kim yeung ma (the stance)", at 33 characters — rather than guessed.
+
+
 ## Sources
 
 - Breathing: the alveolar ventilation equation and round textbook stores and drives. Sugar: R. Bergman and others' minimal model (1979). Warmth: the two-node model of A. P. Gagge and others (1971), with 5.28 W/K through the flesh and 1.163 W/K for each litre an hour of skin blood.

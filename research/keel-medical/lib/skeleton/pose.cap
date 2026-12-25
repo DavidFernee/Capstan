@@ -397,3 +397,32 @@ export Spot moved_on(Atlas a,Pose p,bool woman,GrownUp age,Spot at_,List<int> bo
     }
     return spot(x,y,z);
 }
+
+// How far a posed body must be lifted to stand on the floor, in tenths of a millimetre, and nought if it already
+// does. The body in this library is rooted at the pelvis: every joint turns about the one above it and nothing holds
+// the whole of it up, so a pose that points the foot hard enough simply puts the toe through the floor. Through the
+// danced phrase the lowest foot reached 82 mm below the floor it started on, which is not a small error in a figure
+// that is 1750 mm tall - it is the difference between a dancer and a dancer sinking.
+//
+// Only the feet are weighed. Grounding on the lowest part of the whole body would lift it whenever a hand dipped
+// below the ankles, which is what a cambre forward does on purpose, and a dancer's fingers do not hold them up. The
+// feet are picked out by where they rest rather than by their names: anything whose middle sits below the ankle
+// joint in the unposed body is foot, which is a fact of the skeleton and needs no list to be kept in step.
+//
+// This does not know about jumps. Every position in the repertoire has a foot on the floor, and a body in the air
+// would have to be told not to be lifted. The day there is a jump, this is the thing that has to learn about it.
+export int floor_lift(Atlas a,Pose p,bool woman,GrownUp age){
+    List<Solid> now=stood(a,p,woman,age);
+    int tall=a.tall;
+    int ankle=joint_side(a,2,tall,1).y/10;
+    int rest=(1<<29);int low=(1<<29);
+    for(int i=0;i<a.many();i+=1){
+        List<int> r=span_(a.parts[i].shape);
+        if((r[1]+r[4])/2>ankle){continue;}
+        if(r[1]<rest){rest=r[1];}
+        List<int> q=span_(now[i]);
+        if(q[1]<low){low=q[1];}
+    }
+    if(rest>=(1<<28)||low>=(1<<28)){return 0;}
+    return (rest-low)*10;
+}

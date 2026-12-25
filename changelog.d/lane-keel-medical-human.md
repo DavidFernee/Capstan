@@ -38,3 +38,6 @@
   move differently; the pelvis made that happen for every muscle crossing the standing hip, which were being drawn up
   to 145 mm from their attachments in an arabesque. The anatomy program now takes a position's name as well as its
   number, because the numbers shift whenever the repertoire grows.
+- A posed body is put back on the floor it was lifted off. Rooted at the pelvis, nothing held the whole body up, so a
+  pointed foot went through the floor - 82 mm under at the deepest point of the danced phrase. Only the feet are
+  weighed, so reaching down in a cambre does not raise the body. Jumps are not handled and the code says so.

@@ -112,7 +112,18 @@ export opaque struct Patient {
             if(found>=0){keep.push(now[found].shape);}else{keep.push(all_[i]);}
         }
         if(keep.len()==0){return none;}
+        keep=self.stood_on_floor(self.parts,p,woman,self.looks.age,keep);
         return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
+    }
+    // A posed body put back on the floor it was lifted off. The library's own places are rooted at the pelvis and are
+    // left alone; this is the drawing's business, because a picture of a dancer standing 82 mm into the floor is
+    // wrong in a way a table of joint angles is not.
+    List<Solid> stood_on_floor(Atlas parts,Pose p,bool woman,GrownUp age,List<Solid> keep){
+        int lift=floor_lift(parts,p,woman,age);
+        if(lift==0){return keep;}
+        List<Solid> out_=new List<Solid>();
+        for(int i=0;i<keep.len();i+=1){out_.push(moved_(keep[i],spot(0,lift,0)));}
+        return out_;
     }
     // The bones and the muscles that work them, bent at the joints: the skeleton as stood() leaves it, and the six
     // muscles that cross a joint built again along their own attachments, in place of the ones carried along rigidly.
@@ -129,6 +140,7 @@ export opaque struct Patient {
             if(found>=0){keep.push(now[found].shape);}
         }
         if(keep.len()==0){return none;}
+        keep=self.stood_on_floor(self.parts,p,woman,self.looks.age,keep);
         return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
     }
     Shot? show(string what,int turn,int lean){
