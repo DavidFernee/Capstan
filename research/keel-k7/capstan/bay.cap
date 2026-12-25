@@ -69,6 +69,14 @@ export void ground(Soup s,Shore sh){
         quad(s,g,GROUND,rgb,p,q,r,t,0,0,0,0);
     }}
 }
+// Earth under all the rest, 0.58 m above the water: squares, each wholly ashore by the coast's own line, large ones inland and smaller towards the
+// water. The host lets no sea be drawn where ground stands out of the water, so this is what says where the sea ends; and it is what shows, and not
+// water, wherever the ground and wharves above it leave a gap.
+void shore_square(Soup s,int g,Shore sh,int e,int n,int half){
+    int d=inland(sh,e,n);int reach=half*1449/1024;if(d< -reach+4){return;}if(d>=reach+4){quad(s,g,GROUND,0x59603F,p3((e-half)*1000,580,-(n-half)*1000),p3((e+half)*1000,580,-(n-half)*1000),p3((e+half)*1000,580,-(n+half)*1000),p3((e-half)*1000,580,-(n+half)*1000),0,0,0,0);return;}
+    if(half<10){return;}int h=half/2;shore_square(s,g,sh,e-h,n-h,h);shore_square(s,g,sh,e+h,n-h,h);shore_square(s,g,sh,e-h,n+h,h);shore_square(s,g,sh,e+h,n+h,h);
+}
+export void shore_sheet(Soup s,Shore sh){int g=group(s);for(int i=0;i<16;i+=1){for(int j=0;j<16;j+=1){shore_square(s,g,sh,-8700+i*1280,-8700+j*1280,640);}}}
 // The river's banks in 20 m squares, just under the wharves and verges, so that no bend in the bank is left open.
 export void banks(Soup s,Shore sh){
     int g=group(s);int step=20;
@@ -165,7 +173,7 @@ export void edge(Soup s,Shore sh,Line l,bool rock){
             P3 a=p[i*w+k];P3 b=p[(i+1)*w+k];P3 c=p[(i+1)*w+k+1];P3 e=p[i*w+k+1];
             if(rock){
                 if(k<6){quad(s,g,ROCK,0x57534A,a,b,c,e,0,0,0,0);}
-                else if(k==8){quad(s,g2,MASONRY,0x8D8A80,a,b,c,e,0,0,0,0);}
+                else if(k==8&&(b.x-a.x)*(p[(i+1)*w+2].x-p[i*w+2].x)+(b.z-a.z)*(p[(i+1)*w+2].z-p[i*w+2].z)>0){quad(s,g2,MASONRY,0x8D8A80,a,b,c,e,0,0,0,0);} // where the shore turns in on itself the path would double back
                 else{quad(s,g2,GRASS,0x5B6B33,a,b,c,e,0,0,0,0);}
             }else{
                 if(k<5){quad(s,g,GROUND,0xC2AE86,a,b,c,e,0,0,0,0);}
@@ -190,22 +198,8 @@ export void verge(Town t,Line l,int every){
     for(int i=8;i<n-8;i+=every){
         int k=dice(i,77);int wave=soft(l.e[i]/10,l.n[i]/10,240);if(wave<430){continue;}
         int dx=l.e[i+4]-l.e[i-4];int dy=l.n[i+4]-l.n[i-4];int len=m_max(m_isqrt(dx*dx+dy*dy),1);int o=300+dice(i,5)*330/1024;
-        gum(t,(l.e[i]-dy*o/len)/10,(l.n[i]+dx*o/len)/10,k,2450);
-    }
-}
-// A yacht at a berth or a mooring, of those in lib/ships/yacht: the first from her number on that is no longer than len.
-export Yacht yacht_within(int number,int len){for(int i=0;i<12;i+=1){Yacht y=club_boat(number+i*131);if(y.loa<=len){return y;}}return keelboat(ETCHELLS);}
-// The two that are out sailing (capstan/regatta): an America's Cup boat on her foils, and one person in a 2.4mR.
-export Soup cup_boat(int side){Soup s=soup();keelboat(CUP_FOILER).flying(side,13).draw(s,p3(0,0,0),0);return s;}
-export Soup small_boat(int side){Soup s=soup();keelboat(TWO_FOUR).painted(0xC23A22).sailing(side,24).heeled(14).draw(s,p3(0,0,0),0);return s;}
-// At swinging moorings.
-export void moorings(Shore sh,Soup s,int e0,int n0,int e1,int n1,int count,int seed){
-    for(int i=0;i<count;i+=1){
-        int e=e0+(e1-e0)*dice(seed,i)/1023;int n=n0+(n1-n0)*dice(seed+1,i)/1023;
-        if(inland(sh,e,n)>-45){continue;}
-        int k=dice(seed+2,i);
-        // All lie head to the same wind, give or take.
-        yacht_within(seed*17+i,12500).draw_far(s,at(e,n,0),680+k/14);
+        int e=(l.e[i]-dy*o/len)/10;int m=(l.n[i]+dx*o/len)/10;if(e> -968&&e< -868&&m> -90&&m<30){continue;} // the yacht club's yard is kept clear
+        gum(t,e,m,k,2450);
     }
 }
 // ---- buildings ----
@@ -291,7 +285,7 @@ export void suburbs(Town t){
     List<int> taken=lots();for(int j=0;j<310;j+=1){for(int i=0;i<310;i+=1){
         int e=-7600+i*46+dice(i,j)/36;int n=-7600+j*46+dice(j+900,i)/36;
         // Only cells near the shoreline are visited in full.
-        if((e>1250&&e<3150&&n>3980&&n<5650)||(e> -1130&&e< -400&&n> -200&&n<60)){continue;}  // built by hand
+        if((e>1250&&e<3150&&n>3980&&n<5650)||(e> -1130&&e< -400&&n> -200&&n<60)||(e> -1345&&e<= -1130&&n> -140&&n<60)){continue;}  // built by hand
         if(e> -1520&&e< -400&&n> -440&&n<800&&(on_a_lot_(taken,e,n)||(e> -960&&n<60))){continue;}   // the real lots, and the dockyard
         int d=inland_fast(t.sh,e,n);if(d<60||d>1500){continue;}
         int keep=1024;if(d>260){keep=820;}if(d>700){keep=520;}

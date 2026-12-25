@@ -23,6 +23,7 @@ layout(std140) uniform Frame {
   vec4 uShip2;       // the same as uShip for the largest other vessel under way
   vec4 uHull2;       // half length, half beam, speed m/s
   vec4 uClip;        // nearest and farthest that is drawn, metres
+  vec4 uLand;        // the map of the land: its middle (x, z), half its side, one over its texels
 };
 const float PI=3.14159265;
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}

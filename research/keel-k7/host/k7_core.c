@@ -26,17 +26,18 @@ enum{P_SKYBAKE,P_OCEAN,P_MESH,P_DEPTH,P_AO,P_SKY,P_WATER,P_DOWN,P_POST,P_LAY,P_F
 #define OCT 256
 #define NW 64
 static const float CASC[4]={113.f,29.f,6.7f,1.63f};
-typedef struct{float vp[16],svp[16],svp2[16],eye[4],fwd[4],right[4],up[4],sun[4],suncol[4],water[4],ship[4],hull[4],cfg[4],res[4],casc[4],ship2[4],hull2[4],clip[4];}ubo_t;
+#define SET(a,x,y,z,w) do{(a)[0]=(x);(a)[1]=(y);(a)[2]=(z);(a)[3]=(w);}while(0)
+typedef struct{float vp[16],svp[16],svp2[16],eye[4],fwd[4],right[4],up[4],sun[4],suncol[4],water[4],ship[4],hull[4],cfg[4],res[4],casc[4],ship2[4],hull2[4],clip[4],land[4];}ubo_t;
 typedef struct{int used,lost,tier,phone,present,profile,sw,sh;uint32_t epoch;
-    GLuint prog[P_N],ubo,noise,sky,skyfb,shadow,shadowfb,shadow2,shadow2fb,od,os,ofb[4],gvao,gvbo,gibo,evao;int gcount;
+    GLuint prog[P_N],ubo,noise,sky,skyfb,shadow,shadowfb,shadow2,shadow2fb,land,landfb,od,os,ofb[4],gvao,gvbo,gibo,evao;int gcount;
     int skyw,skyh,shadown;int32_t skykey[12];int skyvalid;
     float press[K7_MAX_PRESS*3][4];int npress;
-    float app[3],farkey[19];uint32_t farage;int32_t wavekey[2];float wave[4][NW][4];float omega[4][NW];int wavevalid;
+    float app[3],farkey[19];uint32_t landkey;int landn;uint32_t farage;int32_t wavekey[2];float wave[4][NW][4];float omega[4][NW];int wavevalid;
     uint64_t base;}k7dev;
 static k7dev D;static k7_stats S;static char err[1024];
 enum{K_NONE,K_PACK,K_TARGET};
 typedef struct{int kind,sess;uint32_t gen;uint64_t bytes,lastfence;
-    k7_pack pk;GLuint vbo,ibo,vao[K7_MAX_MESH];uint32_t solid[K7_MAX_MESH]; /* solid: how many of a mesh's indices, from the first, are of surfaces without holes or soft edges */
+    k7_pack pk;GLuint vbo,ibo,vao[K7_MAX_MESH];uint32_t solid[K7_MAX_MESH];uint8_t land[K7_MAX_MESH]; /* land: has some ground or grass in it */ /* solid: how many of a mesh's indices, from the first, are of surfaces without holes or soft edges */
     uint32_t w,h,samples;GLuint msfb,mscol,msdep,hdrfb,hdr,preb,pre,aofb,ao,rfb,rcol,rdep,bfb[5],btex[5],outfb,out;int bw[5],bh[5],rw,rh;}slot_t;
 static slot_t T[K7_MAX_SLOT];static uint32_t nextgen=1;
 typedef struct{int used;uint32_t rights;uint64_t budget,bytes;struct{uint64_t id;GLsync sync;}fl[K7_IN_FLIGHT];uint64_t done;}sess_t;
@@ -60,7 +61,7 @@ static GLuint collect(GLuint p){
     if(!ok){GLuint s[2];GLsizei n=0;err[0]=0;glGetAttachedShaders(p,2,&n,s);for(int i=0;i<n&&!err[0];i++){GLint c=1;glGetShaderiv(s[i],GL_COMPILE_STATUS,&c);if(!c){int k=snprintf(err,64,"shader: ");glGetShaderInfoLog(s[i],(GLsizei)(sizeof err-k),NULL,err+k);}}
         if(!err[0])glGetProgramInfoLog(p,sizeof err,NULL,err);glDeleteProgram(p);return 0;}
     GLuint i=glGetUniformBlockIndex(p,"Frame");if(i!=GL_INVALID_INDEX)glUniformBlockBinding(p,i,0);
-    static const struct{const char*n;int u;}tx[]={{"uSky",0},{"uShadow",1},{"uD",2},{"uS",3},{"uRefl",4},{"uAO",5},{"uNoise",6},{"uDepth",7},{"uHDR",8},{"uT",8},{"uB0",9},{"uB1",10},{"uB2",11},{"uShadow2",12}};
+    static const struct{const char*n;int u;}tx[]={{"uSky",0},{"uShadow",1},{"uD",2},{"uS",3},{"uRefl",4},{"uAO",5},{"uNoise",6},{"uDepth",7},{"uHDR",8},{"uT",8},{"uB0",9},{"uB1",10},{"uB2",11},{"uShadow2",12},{"uLandMap",13}};
     glUseProgram(p);for(unsigned k=0;k<sizeof tx/sizeof*tx;k++){GLint l=glGetUniformLocation(p,tx[k].n);if(l>=0)glUniform1i(l,tx[k].u);}
     return p;
 }
@@ -118,6 +119,7 @@ int k7_dev_open(int tier,int present){
     D.shadow2=tex2d(GL_DEPTH_COMPONENT24,D.phone?16:D.shadown,D.phone?16:D.shadown,1,GL_LINEAR,GL_LINEAR,GL_CLAMP_TO_EDGE,GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_MODE,GL_COMPARE_REF_TO_TEXTURE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_FUNC,GL_LEQUAL);
     D.shadow2fb=fbtex(D.shadow2,GL_DEPTH_ATTACHMENT,-1);glDrawBuffers(1,&none);ok=ok&&fbok("wide shadow");
+    D.landn=D.phone?1024:2048;D.land=tex2d(GL_DEPTH_COMPONENT24,D.landn,D.landn,1,GL_NEAREST,GL_NEAREST,GL_CLAMP_TO_EDGE,GL_CLAMP_TO_EDGE);D.landfb=fbtex(D.land,GL_DEPTH_ATTACHMENT,-1);glDrawBuffers(1,&none);ok=ok&&fbok("map of the land");
     GLuint*oa[2]={&D.od,&D.os};
     for(int i=0;i<2;i++){glGenTextures(1,oa[i]);tex(15,GL_TEXTURE_2D_ARRAY,*oa[i]);glTexStorage3D(GL_TEXTURE_2D_ARRAY,9,GL_RGBA16F,OCT,OCT,4);
         glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MAG_FILTER,GL_LINEAR);}
@@ -149,8 +151,8 @@ static void drop(slot_t*t,int gl){
 static void clear_all(int gl){for(int i=0;i<K7_MAX_SLOT;i++)if(T[i].kind)drop(&T[i],gl);
     for(int i=0;i<K7_MAX_SESS;i++)for(int k=0;k<K7_IN_FLIGHT;k++)if(Q[i].fl[k].id){if(gl)glDeleteSync(Q[i].fl[k].sync);Q[i].fl[k].id=0;Q[i].fl[k].sync=0;}}
 void k7_dev_close(void){if(!D.used)return;int gl=!D.lost;clear_all(gl);
-    if(gl){for(int i=0;i<P_N;i++)if(D.prog[i])glDeleteProgram(D.prog[i]);GLuint t[]={D.noise,D.sky,D.shadow,D.shadow2,D.od,D.os};glDeleteTextures(6,t);
-        GLuint f[]={D.skyfb,D.shadowfb,D.shadow2fb,D.ofb[0],D.ofb[1],D.ofb[2],D.ofb[3]};glDeleteFramebuffers(7,f);GLuint b[]={D.ubo,D.gvbo,D.gibo};glDeleteBuffers(3,b);GLuint v[]={D.gvao,D.evao};glDeleteVertexArrays(2,v);}
+    if(gl){for(int i=0;i<P_N;i++)if(D.prog[i])glDeleteProgram(D.prog[i]);GLuint t[]={D.noise,D.sky,D.shadow,D.shadow2,D.od,D.os,D.land};glDeleteTextures(7,t);
+        GLuint f[]={D.landfb,D.skyfb,D.shadowfb,D.shadow2fb,D.ofb[0],D.ofb[1],D.ofb[2],D.ofb[3]};glDeleteFramebuffers(8,f);GLuint b[]={D.ubo,D.gvbo,D.gibo};glDeleteBuffers(3,b);GLuint v[]={D.gvao,D.evao};glDeleteVertexArrays(2,v);}
     S.bytes-=D.base;D.base=0;D.used=0;}
 int k7_dev_lost(void){if(!D.used)return K7_E_ARG;if(!D.lost){D.lost=1;S.losses++;clear_all(0);}return K7_OK;}
 void k7_dev_forget(void){memset(asked,0,sizeof asked);if(D.used){k7_dev_lost();S.bytes-=D.base;D.base=0;D.used=0;}}
@@ -189,6 +191,7 @@ int k7_pack_create(int s,const uint8_t*p,size_t n,uint32_t*h){
         glBufferSubData(GL_ARRAY_BUFFER,(GLintptr)v,m->nv*24,p+m->voff);
         static uint16_t ord[1200001];uint32_t at=0;for(int cut=0;cut<2;cut++){for(uint32_t j=0;j+2<m->ni;j+=3){uint16_t q[3];memcpy(q,p+m->ioff+j*2ul,6);
             if(cuts(p[m->voff+q[2]*24ul+23])==cut){memcpy(ord+at,q,6);at+=3;}}if(!cut)t->solid[i]=at;}
+        t->land[i]=0;for(uint32_t j=0;j<m->nv&&!t->land[i]&&!m->stray;j++){int q=p[m->voff+j*24ul+23];t->land[i]=q==11||q==15;}
         ord[at]=0;glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,(GLintptr)x,(GLsizeiptr)isz,ord);
         glBindVertexArray(t->vao[i]);glBindBuffer(GL_ARRAY_BUFFER,t->vbo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,t->ibo);
         glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_INT,0,24,(void*)v);glEnableVertexAttribArray(1);glVertexAttribPointer(1,2,GL_SHORT,1,24,(void*)(v+12));
@@ -287,6 +290,14 @@ static void draw_all(int which,int part,inst*in,uint32_t n,int pass,const float*
                 glUniform1i(l[L_PRESSED],in[i].aboard?D.npress:0);glUniform1f(l[L_LUFF],in[i].sway==2?1.f:0.f);glUniform1f(l[L_SPAN],sp?(in[i].sway-K7_SPAN)*.001f:-1.f);}
             glBindVertexArray(in[i].p->vao[g]);glDrawElements(GL_TRIANGLES,(GLsizei)many,GL_UNSIGNED_SHORT,(void*)((uintptr_t)k->mesh[g].ioff+from*2ul));t->draws++;t->tris+=many/3;}}
 }
+/* The map of the land about the eye, three metres to the texel, from straight above. Drawn again only when the eye has gone some way or the packs have changed. */
+#define LAND_R 3072.f
+static uint32_t land_key(const inst*in,uint32_t n,const float*c){uint32_t h=2166136261u;int32_t q[2]={(int32_t)c[0],(int32_t)c[1]};h=(h^(uint32_t)q[0])*16777619u;h=(h^(uint32_t)q[1])*16777619u;
+    for(uint32_t i=0;i<n;i++){int any=0;if(in[i].sway||in[i].bone)continue;for(uint32_t j=0;j<in[i].p->pk.nmesh&&!any;j++)any=in[i].p->land[j];if(any){h=(h^in[i].p->vbo)*16777619u;for(int k=0;k<16;k++){uint32_t b;memcpy(&b,&in[i].m[k],4);h=(h^b)*16777619u;}}}return h|1u;}
+static void draw_land(const inst*in,uint32_t n,k7_timing*t){static const float none[4]={0};
+    const GLint*l=where_[P_LAY];glUseProgram(D.prog[P_LAY]);glUniform1i(l[L_PASS],5);glUniform1i(l[L_SKIN],0);glUniform1i(l[L_PRESSED],0);glUniform1f(l[L_LUFF],0);glUniform1f(l[L_SPAN],-1);glUniform4fv(l[L_DROP],1,none);glUniform3fv(l[L_GAFF],1,none);
+    for(uint32_t i=0;i<n;i++){if(in[i].sway||in[i].bone)continue;const k7_pack*k=&in[i].p->pk;glUniformMatrix4fv(l[L_MODEL],1,0,in[i].m);
+        for(uint32_t j=0;j<k->nmesh;j++)if(in[i].p->land[j]&&in[i].p->solid[j]){glBindVertexArray(in[i].p->vao[j]);glDrawElements(GL_TRIANGLES,(GLsizei)in[i].p->solid[j],GL_UNSIGNED_SHORT,(void*)(uintptr_t)k->mesh[j].ioff);t->draws++;t->tris+=in[i].p->solid[j]/3;}}}
 static void mark(k7_timing*t,int i,double*at){if(D.profile)glFinish();double n=now_ms();t->ms[i]=n-*at;*at=n;}
 int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     double start=now_ms(),at=start;static k7_timing dummy;if(!tm)tm=&dummy;memset(tm,0,sizeof*tm);
@@ -322,7 +333,7 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     /* Depth is only as fine as the nearest thing drawn allows. Whoever looks from well off the ship needs nothing drawn at arm's length, and
      * the walls and windows of a town a mile away then keep their order; from her deck a rope may pass close by. */
     float zn=.3f;if(f->ndraw){v3 o=sub(V(f->draw[f->ndraw-1].x*.001f,2,f->draw[f->ndraw-1].z*.001f),eye);zn=fminf(fmaxf((sqrtf(dot(o,o))-12)*.08f,.3f),2.5f);}
-    u.clip[0]=zn;u.clip[1]=zf;
+    u.clip[0]=zn;u.clip[1]=zf;SET(u.land,floorf(eye.x/256+.5f)*256,floorf(eye.z/256+.5f)*256,LAND_R,1.f/D.landn);
     float vw[16]={R.x,Up.x,-F.x,0,R.y,Up.y,-F.y,0,R.z,Up.z,-F.z,0,-dot(R,eye),-dot(Up,eye),dot(F,eye),1};
     float pj[16]={1/(th*as),0,0,0,0,1/th,0,0,0,0,-(zf+zn)/(zf-zn),-1,0,0,-2*zf*zn/(zf-zn),0};mul(u.vp,pj,vw);
     float az=v[7]*.001f*PI/180,el=v[8]*.001f*PI/180;v3 L=V(cosf(az)*cosf(el),sinf(el),sinf(az)*cosf(el));
@@ -334,7 +345,6 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
         float x2=floorf(dot(SR,c2)/t2)*t2,y2=floorf(dot(SU,c2)/t2)*t2,z2=dot(L,c2);
         float s2[16]={SR.x/r2,SU.x/r2,-L.x/(4*r2),0,SR.y/r2,SU.y/r2,-L.y/(4*r2),0,SR.z/r2,SU.z/r2,-L.z/(4*r2),0,-x2/r2,-y2/r2,z2/(4*r2),1};memcpy(u.svp2,s2,64);u.sun[3]=2*r2/D.shadown;}
     float cl=v[9]*.001f,hz=v[10]*.001f,st=v[23]*.001f,wind=fmaxf(v[11]*.01f,.5f),waz=v[12]*.001f*PI/180;v3 sc=sun_light(L,hz);float dim=1-.45f*st;
-#define SET(a,x,y,z,w) do{(a)[0]=(x);(a)[1]=(y);(a)[2]=(z);(a)[3]=(w);}while(0)
     SET(u.eye,eye.x,eye.y,eye.z,time);SET(u.fwd,F.x,F.y,F.z,th);SET(u.right,R.x,R.y,R.z,as);SET(u.up,Up.x,Up.y,Up.z,tx);SET(u.sun,L.x,L.y,L.z,u.sun[3]);
     SET(u.suncol,sc.x*dim,sc.y*dim,sc.z*dim,v[13]*.001f*.52f);SET(u.water,v[14]*.001f,v[15]*.001f,v[16]*.001f,wind);
     float hd=f->ndraw?f->draw[f->ndraw-1].heading*.001f*PI/180:0;SET(u.ship,f->ndraw?f->draw[f->ndraw-1].x*.001f:0,f->ndraw?f->draw[f->ndraw-1].z*.001f:0,cosf(hd),sinf(hd));
@@ -371,7 +381,9 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     float fk[19];memcpy(fk,u.svp2,64);fk[16]=L.x;fk[17]=L.y;fk[18]=(float)f->ndraw;int stale=!D.present||memcmp(fk,D.farkey,sizeof fk)||++D.farage>=4||upto<99;
     if(stale){memcpy(D.farkey,fk,sizeof fk);D.farage=0;tex(12,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,D.shadow2fb);if(D.phone)glViewport(0,0,16,16);glClear(GL_DEPTH_BUFFER_BIT);}
     if(stale&&!D.phone){draw_all(P_LAY,SOLID,in,f->ndraw,4,u.svp2,&far_,tm);draw_all(P_DEPTH,CUT,in,f->ndraw,4,u.svp2,&far_,tm);}
-    glDisable(GL_POLYGON_OFFSET_FILL);tex(1,GL_TEXTURE_2D,D.shadow);tex(12,GL_TEXTURE_2D,D.shadow2);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    {uint32_t lk=land_key(in,f->ndraw,u.land);if(lk!=D.landkey||upto<99){D.landkey=upto<99?0:lk;tex(13,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,D.landfb);glViewport(0,0,D.landn,D.landn);glClear(GL_DEPTH_BUFFER_BIT);draw_land(in,f->ndraw,tm);}tex(13,GL_TEXTURE_2D,D.land);}
+    tex(1,GL_TEXTURE_2D,D.shadow);tex(12,GL_TEXTURE_2D,D.shadow2);
     mark(tm,2,&at);if(upto<3)goto enough;
     /* ---- mirrored view for the water ---- */
     tex(0,GL_TEXTURE_2D,D.sky);tex(4,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,t->rfb);glViewport(0,0,t->rw,t->rh);glClearColor(0,0,0,0);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);

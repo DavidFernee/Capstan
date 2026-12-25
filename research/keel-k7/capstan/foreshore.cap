@@ -1,0 +1,103 @@
+// The foreshore at Williamstown beside Gem Pier: Nelson Place, Syme Street running down to the pier, Commonwealth Reserve between them and the
+// water, and the yacht club's yard on the other side of the street.
+// Where they are is surveyed: the two streets, the rotunda, the visitor centre and the playground are Vicmap's (CC BY 4.0, read on 25 December
+// 2026), and the old Customs House is at the corner its heritage record gives. The rotunda's shape is after the council's photograph of it. The
+// rest is by eye: how big each building is, where the paths run, and where the tide gauge house, the anchor and the smaller things stand.
+// How high the ground lies, mm, so many metres in from the water: the bank's own profile (capstan/bay: bank_points), and the plain behind it.
+int lie_of(Shore sh,int e,int n){int d=inland(sh,e,n)*10;if(d<56){return 2400;}if(d<90){return 2400+(d-56)*280/34;}if(d<230){return 2680+(d-90);}if(d<700){return 2830-(d-230)*210/470;}if(d<1300){return 2620-(d-700)*420/600;}return m_max(ground_height(sh,e,n),2200);}
+int ground_height(Shore sh,int e,int n){return relief(e,n,inland(sh,e,n))*100;}
+P3 stand(Shore sh,int e,int n){return spot(e,n,lie_of(sh,e,n));}
+// A line of places brought down to the ground, with more of them so that it follows the rise and fall.
+List<P3> laid_out(Shore sh,List<P3> l){List<P3> q=new List<P3>();for(int i=0;i<l.len()-1;i+=1){int n=m_max(m_len(p_sub(l[i+1],l[i]))/9000,1);for(int k=0;k<n;k+=1){P3 a=p_mix(l[i],l[i+1],k,n);q.push(p3(a.x,lie_of(sh,a.x/1000,-a.z/1000),a.z));}}P3 e=l[l.len()-1];q.push(p3(e.x,lie_of(sh,e.x/1000,-e.z/1000),e.z));return q;}
+P3 grounded(Shore sh,P3 a){return p3(a.x,lie_of(sh,a.x/1000,-a.z/1000),a.z);}
+List<P3> nelson_line(Shore sh){List<P3> l=new List<P3>();l.push(spot(-1352,-39,0));l.push(spot(-1317,-62,0));l.push(spot(-1306,-69,0));l.push(spot(-1289,-77,0));l.push(spot(-1153,-134,0));l.push(spot(-1106,-154,0));l.push(spot(-893,-243,0));return laid_out(sh,l);}
+List<P3> syme_line(Shore sh){List<P3> l=new List<P3>();l.push(spot(-1153,-134,0));l.push(spot(-1131,-66,0));l.push(spot(-1121,-30,0));l.push(spot(-1115,-7,0));List<P3> q=laid_out(sh,l);P3 e=q[q.len()-1];q[q.len()-1]=p3(e.x,2155,e.z);return q;}     // down to the pier's own deck
+// Part of a line, from one distance along it to another.
+List<P3> stretch_of(List<P3> l,int from,int to){List<P3> q=new List<P3>();int n=m_max((to-from)/8000,1);for(int i=0;i<=n;i+=1){q.push(street_at(l,from+(to-from)*i/n,0));}return q;}
+// A street: bitumen, a footpath each side with a break where another street comes in, and the line down the middle.
+void walk_(Port p,List<P3> l,int k,int half,int walk,int from,int to){int a=k*half;int b=k*(half+walk);strip(p.quay,MASONRY,0xA49E93,laid_out(p.sh,stretch_of(l,from,to)),m_min(a,b),m_max(a,b),230);}
+void street_(Port p,List<P3> l,int half,int walk,int gap,int wide){
+    strip(p.quay,ROAD,0x3C3D3E,l,-half,half,110);int end=length_of(l)-200;walk_(p,l,1,half,walk,0,end);
+    if(gap>0){walk_(p,l,-1,half,walk,0,gap-wide);walk_(p,l,-1,half,walk,gap+wide,end);}else{walk_(p,l,-1,half,walk,0,end);}
+    int all=length_of(l);for(int d=4000;d<all-3000;d+=9000){P3 a=street_at(l,d,0);P3 b=street_at(l,d+3000,0);List<P3> q=new List<P3>();q.push(a);q.push(b);strip(p.quay,MASONRY,0xD9D7CF,q,-60,60,118);}
+}
+void path_(Port p,int e0,int n0,int e1,int n1,int wide){List<P3> l=new List<P3>();l.push(spot(e0,n0,0));l.push(spot((e0+e1)/2+(n1-n0)/16,(n0+n1)/2-(e1-e0)/16,0));l.push(spot(e1,n1,0));strip(p.quay,MASONRY,0x9C958A,laid_out(p.sh,smooth_path(l,6)),-wide/2,wide/2,70);}
+// The band rotunda: six sides, a floor to climb to, cream panels between dark red posts, a wide low roof of red iron and a little one above it.
+void rotunda(Port p,P3 c){
+    Soup s=p.build;int r=5200;int floor_=1000;int cream=0xDCD3B4;int red=0x4E1C1C;int iron=0x7C2F2A;List<P3> f=new List<P3>();List<P3> e=new List<P3>();List<P3> u=new List<P3>();List<P3> v=new List<P3>();List<P3> w=new List<P3>();
+    for(int i=0;i<=6;i+=1){int a=i*4096/6+341;int x=m_cos(a);int z=m_sin(a);f.push(p_add(c,r*x/16384,0,r*z/16384));e.push(p_add(c,(r+900)*x/16384,floor_+2950,(r+900)*z/16384));u.push(p_add(c,1500*x/16384,floor_+4550,1500*z/16384));v.push(p_add(c,1250*x/16384,floor_+5000,1250*z/16384));w.push(p_add(c,1750*x/16384,floor_+4900,1750*z/16384));}
+    P3 mid=p_add(c,0,floor_,0);P3 top=p_add(c,0,floor_+5750,0);
+    for(int i=0;i<6;i+=1){P3 a=f[i];P3 b=f[i+1];quad(s,0,MASONRY,cream,a,b,p_add(b,0,floor_,0),p_add(a,0,floor_,0),0,0,9,9);tri(s,0,DECKING,0x8B7355,p_add(a,0,floor_,0),0,0,p_add(b,0,floor_,0),0,0,mid,0,0);
+        quad(s,0,PAINT,iron,e[i],e[i+1],u[i+1],u[i],0,0,9,9);quad(s,0,PAINT,0x3A2420,p_add(e[i],0,-20,0),p_add(e[i+1],0,-20,0),p_add(u[i+1],0,-20,0),p_add(u[i],0,-20,0),0,0,9,9);quad(s,0,PAINT,red,u[i],u[i+1],v[i+1],v[i],0,0,9,9);tri(s,0,PAINT,iron,w[i],0,0,w[i+1],0,0,top,0,0);
+        tube(s,PAINT,red,e[i],e[i+1],90,90,4,false);tube(s,PAINT,red,p_add(a,0,0,0),p_add(a,0,floor_+3050,0),105,95,8,false);
+        for(int k=-1;k<=1;k+=2){P3 t=p_mix(a,b,12,100);if(k<0){t=p_mix(f[(i+5)%6],a,88,100);}tube(s,PAINT,red,p_add(a,0,floor_+2350,0),p_add(t,0,floor_+3000,0),50,50,4,false);}
+        if(i==1){for(int k=0;k<6;k+=1){P3 g=p_mix(a,b,1,2);P3 o=p_unit(p3(g.x-c.x,0,g.z-c.z));int t=angle_of(b.x-a.x,b.z-a.z);block(s,red,0x6A4A3C,PAINT,p_add(g,o.x*(300*k+150)/16384,0,o.z*(300*k+150)/16384),850,floor_-(k+1)*floor_/7,160,m_cos(t),m_sin(t));}
+            for(int k=0;k<2;k+=1){P3 g=p_mix(a,b,35+k*30,100);P3 o=p_unit(p3(g.x-c.x,0,g.z-c.z));tube(s,PAINT,red,p_add(g,0,floor_+900,0),p_add(g,o.x*1900/16384,900,o.z*1900/16384),40,40,5,true);tube(s,PAINT,red,p_add(g,o.x*1900/16384,0,o.z*1900/16384),p_add(g,o.x*1900/16384,950,o.z*1900/16384),45,45,5,true);}}
+        for(int k=0;k<2;k+=1){int g=4+k*48;int h=48+k*48;if(i==1){g=4+k*62;h=34+k*62;}P3 a2=p_mix(a,b,g,100);P3 b2=p_mix(a,b,h,100);quad(s,0,PAINT,cream,p_add(a2,0,floor_+80,0),p_add(b2,0,floor_+80,0),p_add(b2,0,floor_+860,0),p_add(a2,0,floor_+860,0),0,0,9,9);tube(s,PAINT,red,p_add(a2,0,floor_+910,0),p_add(b2,0,floor_+910,0),60,60,4,true);tube(s,PAINT,red,p_add(a2,0,floor_+60,0),p_add(b2,0,floor_+60,0),45,45,4,true);}}
+}
+// The visitor centre and the block of toilets joined to it: low, with one roof sloping up towards the water over both, and a deep verandah.
+void visitor_centre(Port p,P3 c,int turn_){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);Soup s=p.build;int hx=8200;int hz=3700;int wall=0xCFC6B2;int dark=0x39484E;
+    block(s,wall,dark,PLANKED,c,hx,2900,hz,cs,sn);P3 t=turn(c,hx+4700,0,0,cs,sn);block(s,0x8A5A46,dark,MASONRY,t,4300,2700,hz-300,cs,sn);
+    // Glass to the park, a door in it; high louvres and three doors for the toilets.
+    block(p.glass,0x1B282E,0x1B282E,GLASS,turn(c,-1500,350,hz,cs,sn),5600,2150,45,cs,sn);block(p.glass,0x1B282E,0x1B282E,GLASS,turn(c,-hx,350,900,cs,sn),45,2150,2200,cs,sn);for(int i=0;i<7;i+=1){block(s,0xE9E5D8,0xE9E5D8,PAINT,turn(c,-7000+i*1830,300,hz+50,cs,sn),45,2250,40,cs,sn);}
+    for(int i=0;i<3;i+=1){block(s,0x2E5F6E,0x2E5F6E,PAINT,turn(t,-2600+i*2600,80,hz-290,cs,sn),480,2080,40,cs,sn);}for(int side=-1;side<=1;side+=2){block(s,0x5B6468,0x5B6468,PAINT,turn(t,0,2250,side*(hz-290),cs,sn),3900,330,40,cs,sn);}
+    P3 a=turn(c,-hx-900,3050,-hz-700,cs,sn);P3 b=turn(c,hx+9700,3050,-hz-700,cs,sn);P3 d=turn(c,hx+9700,4050,hz+2600,cs,sn);P3 e=turn(c,-hx-900,4050,hz+2600,cs,sn);quad(s,0,PAINT,0x8E979A,a,b,d,e,0,0,9,9);quad(s,0,PAINT,0xD9D4C6,p_add(b,0,-160,0),p_add(a,0,-160,0),p_add(e,0,-160,0),p_add(d,0,-160,0),0,0,9,9);
+    List<P3> q=new List<P3>();q.push(a);q.push(b);q.push(d);q.push(e);q.push(a);for(int i=0;i<4;i+=1){quad(s,0,PAINT,dark,q[i],q[i+1],p_add(q[i+1],0,-200,0),p_add(q[i],0,-200,0),0,0,9,9);}
+    for(int i=0;i<6;i+=1){P3 g=turn(c,-hx-400+i*5200,0,hz+2200,cs,sn);tube(p.steel,PAINT,dark,g,p_add(g,0,3880,0),70,70,8,false);}
+    block(s,wall,wall,PLANKED,turn(c,0,2900,hz-200,cs,sn),hx,830,180,cs,sn);block(s,0xA39C90,0xA39C90,MASONRY,turn(c,4300,-40,1200,cs,sn),14200,130,hz+2500,cs,sn);
+}
+// The memorial fountain at the corner: a bluestone step, four thin iron columns, arches and a domed iron canopy.
+void old_fountain(Port p,P3 c){Soup s=p.build;int iron=0x2F4A3E;block(s,0x4A4E50,0x4A4E50,MASONRY,c,1050,320,1050,16384,0);block(s,0x55595B,0x55595B,MASONRY,p_add(c,0,320,0),280,750,280,16384,0);tube(s,PAINT,iron,p_add(c,0,1070,0),p_add(c,0,1250,0),380,520,14,true);
+    for(int i=0;i<4;i+=1){int x=720;int z=720;if(i==1||i==2){x=-x;}if(i>1){z=-z;}P3 q=p_add(c,x,320,z);tube(s,PAINT,iron,q,p_add(q,0,2150,0),62,48,8,false);}block(s,iron,iron,PAINT,p_add(c,0,2470,0),880,260,880,16384,0);
+    int last=900;for(int i=0;i<6;i+=1){int a=(i+1)*1024/6;int r=900*m_cos(a)/16384;tube(s,PAINT,iron,p_add(c,0,2730+780*m_sin(a-170)/16384,0),p_add(c,0,2730+780*m_sin(a)/16384,0),last,m_max(r,40),14,false);last=m_max(r,40);}tube(s,PAINT,0xB08A3A,p_add(c,0,3500,0),p_add(c,0,3820,0),70,20,8,true);}
+// A small square house of bluestone with a hipped roof: the tide gauge's.
+void gauge_house(Port p,P3 c,int turn_){int cs=m_cos(turn_);int sn=m_sin(turn_);Soup s=p.build;int hx=1500;int h=2700;block(s,0x55595A,0x5E6568,MASONRY,c,hx,h,hx,cs,sn);block(s,0x6A6E6E,0x6A6E6E,MASONRY,p_add(c,0,h-200,0),hx+130,200,hx+130,cs,sn);block(s,0x2F3E38,0x2F3E38,PAINT,turn(c,0,60,hx+8,cs,sn),420,1950,30,cs,sn);
+    P3 top=p_add(c,0,h+1300,0);List<P3> q=new List<P3>();q.push(turn(c,-1750,h,-1750,cs,sn));q.push(turn(c,1750,h,-1750,cs,sn));q.push(turn(c,1750,h,1750,cs,sn));q.push(turn(c,-1750,h,1750,cs,sn));for(int i=0;i<4;i+=1){tri(s,0,ROAD,0x5E6568,q[i],0,0,q[(i+1)%4],0,0,top,0,0);}}
+// A big old anchor set up on blocks.
+void anchor_shown(Port p,P3 c,int turn_){int cs=m_cos(turn_);int sn=m_sin(turn_);Soup s=p.steel;int iron=0x1E2123;block(p.build,0x8E8A80,0x8E8A80,MASONRY,c,2900,260,1100,cs,sn);P3 a=turn(c,-2300,1560,0,cs,sn);P3 b=turn(c,2100,1750,0,cs,sn);tube(s,METAL,iron,turn(c,1600,240,0,cs,sn),turn(c,1600,1700,0,cs,sn),70,70,8,false);tube(s,METAL,iron,a,b,150,115,10,true);tube(s,METAL,iron,turn(b,-150,0,-1500,cs,sn),turn(b,-150,0,1500,cs,sn),120,120,10,true);
+    for(int k=-1;k<=1;k+=2){P3 last=a;for(int i=1;i<=6;i+=1){P3 q=turn(a,i*i*32,k*i*250*m_cos(i*90)/16384,0,cs,sn);tube(s,METAL,iron,last,q,165-i*10,155-i*10,8,true);last=q;}block(s,iron,iron,METAL,turn(last,200,-250,0,cs,sn),60,500,330,cs,sn);}}
+void bench_(Port p,P3 c,int turn_){int cs=m_cos(turn_);int sn=m_sin(turn_);block(p.deck,0x7A5A3A,0x7A5A3A,PAINT,p_add(c,0,430,0),850,50,220,cs,sn);block(p.deck,0x7A5A3A,0x7A5A3A,PAINT,turn(c,0,560,-230,cs,sn),850,330,30,cs,sn);for(int k=-1;k<=1;k+=2){block(p.steel,0x2A2E31,0x2A2E31,PAINT,turn(c,k*650,0,-40,cs,sn),40,560,220,cs,sn);}}
+void playground(Port p,P3 c){
+    Soup s=p.steel;strip(p.quay,CLOTH,0x8A5A3A,two_ends(p_add(c,-9000,0,0),p_add(c,9000,0,0)),-6500,6500,60);
+    for(int k=0;k<2;k+=1){for(int side=-1;side<=1;side+=2){tube(s,PAINT,0xC8322A,p_add(c,-6500+k*4200,60,side*1100),p_add(c,-6500+k*4200,2500,0),55,55,8,true);}}tube(s,PAINT,0xC8322A,p_add(c,-6500,2500,0),p_add(c,-2300,2500,0),55,55,8,true);for(int i=0;i<2;i+=1){for(int k=-1;k<=1;k+=2){tube(s,METAL,0x9BA0A2,p_add(c,-5400+i*2000+k*220,2480,0),p_add(c,-5400+i*2000+k*220,560,0),9,9,4,false);}block(p.craft,0x1C1E20,0x1C1E20,CLOTH,p_add(c,-5400+i*2000,520,0),240,40,110,16384,0);}
+    for(int i=0;i<4;i+=1){int x=2500;int z=-900;if(i%2==1){x=4300;}if(i>1){z=900;}tube(s,PAINT,0x2E6E88,p_add(c,x,60,z),p_add(c,x,3000,z),60,60,8,true);}block(p.craft,0xE0B02A,0xE0B02A,PAINT,p_add(c,3400,1500,0),950,70,950,16384,0);tri(p.craft,0,CLOTH,0xC8322A,p_add(c,2300,3000,-1100),0,0,p_add(c,4500,3000,-1100),0,0,p_add(c,3400,4000,0),0,0);tri(p.craft,0,CLOTH,0xC8322A,p_add(c,4500,3000,1100),0,0,p_add(c,2300,3000,1100),0,0,p_add(c,3400,4000,0),0,0);
+    P3 a=p_add(c,4350,1560,-350);P3 b=p_add(c,7200,320,-350);quad(p.craft,0,PAINT,0xD8DAD8,a,b,p_add(b,0,0,700),p_add(a,0,0,700),0,0,9,9);for(int k=0;k<2;k+=1){tube(p.craft,PAINT,0xE0B02A,p_add(a,0,80,k*700),p_add(b,0,80,k*700),60,60,6,true);}
+}
+List<P3> two_ends(P3 a,P3 b){List<P3> l=new List<P3>();l.push(a);l.push(b);return l;}
+void reserve(Port p){
+    List<P3> along=nelson_line(p.sh);int corner=0;for(int d=0;d<length_of(along);d+=500){if(street_at(along,d,0).x< -1150500){corner=d;}}
+    street_(p,along,6600,3300,corner,5000);List<P3> down=syme_line(p.sh);street_(p,stretch_of(down,7000,length_of(down)),4300,2300,0,0);
+    block(p.quay,0x6B675E,0x9C968A,MASONRY,spot(-1118,-15,900),6300,1270,7600,m_cos(angle_of(944,329)),m_sin(angle_of(944,329)));     // what the street stands on where it leaves the shore for the pier
+    // Paths: from the corner to the rotunda, on to the far end and the playground, along the water, and across to the visitor centre.
+    path_(p,-1159,-119,-1185,-69,2600);path_(p,-1190,-59,-1296,-46,2600);path_(p,-1184,-53,-1160,-23,2200);path_(p,-1296,-34,-1160,-20,3000);path_(p,-1160,-20,-1120,-22,3000);path_(p,-1238,-94,-1192,-62,2400);path_(p,-1255,-46,-1255,-24,2000);path_(p,-1172,-86,-1137,-80,2400);
+    rotunda(p,stand(p.sh,-1185,-61));visitor_centre(p,p_add(stand(p.sh,-1161,-94),0,40,0),angle_of(330,944)+2048);
+    old_fountain(p,stand(p.sh,-1163,-122));gauge_house(p,stand(p.sh,-1141,-42),angle_of(944,329));anchor_shown(p,stand(p.sh,-1134,-24),angle_of(944,-300));playground(p,stand(p.sh,-1255,-36));
+    for(int i=0;i<9;i+=1){bench_(p,stand(p.sh,-1284+i*15,-30+i-i/6),2048);}for(int i=0;i<12;i+=1){P3 q=street_at(nelson_line(p.sh),9000+i*21000,-8900);lamp(p.steel,p_add(grounded(p.sh,q),0,230,0));}for(int i=0;i<4;i+=1){lamp(p.steel,p_add(grounded(p.sh,street_at(syme_line(p.sh),14000+i*27000,-5600)),0,230,0));}
+    // Elms along Nelson Place and by the paths; the old blue gum near the fountain; pines by the water.
+    Town t=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:p.green,port:soup(),sh:p.sh};
+    for(int i=0;i<10;i+=1){P3 q=street_at(nelson_line(p.sh),26000+i*16500,-13500);if(q.x> -1172000){continue;}elm(t,q.x/1000,-q.z/1000,dice(i,1201),0);}
+    elm(t,-1204,-52,300,0);elm(t,-1222,-63,700,0);elm(t,-1205,-80,520,0);elm(t,-1240,-52,900,0);elm(t,-1209,-41,410,0);elm(t,-1270,-56,610,0);gum_tree(t,-1176,-114,1010,2650,true);pine(t,-1216,-32,300);pine(t,-1246,-18,600);pine(t,-1284,-40,480);pine(t,-1152,-36,760);
+    // Cars nose in along the park side of Nelson Place and down Syme Street.
+    for(int i=0;i<34;i+=1){int r=dice(i,1213);if(r<330){continue;}int d=8000+i*4300;if(d>146000&&d<176000){continue;}P3 q=street_at(nelson_line(p.sh),d,-4300);int b=bearing_at(nelson_line(p.sh),d);car(p.craft,p_add(grounded(p.sh,q),0,110,0),m_cos(b+700),m_sin(b+700),car_rgb(r));}
+    for(int i=0;i<13;i+=1){int r=dice(i,1217);if(r<300){continue;}int d=17000+i*6300;int b=bearing_at(syme_line(p.sh),d);car(p.craft,p_add(grounded(p.sh,street_at(syme_line(p.sh),d,3200)),0,110,0),m_cos(b),m_sin(b),car_rgb(r));}
+}
+// The yacht club's side of Syme Street: bitumen from the street to the water, the clubhouse on its lawn, boats out of the water, and the hoist.
+void club_yard(Port p){
+    // Swept along Nelson Place from Syme Street eastwards: at each step from the footpath to nine metres short of the water, in strips that follow the ground.
+    List<P3> n=nelson_line(p.sh);int from=0;for(int d=0;d<length_of(n);d+=2000){if(street_at(n,d,0).x< -1153000){from=d;}}List<P3> was=new List<P3>();
+    for(int i=0;i<=52;i+=1){P3 a=street_at(n,from+9500+i*4400,-9900);P3 dir=street_at(n,from+9500+i*4400,-10900);P3 u=p3(dir.x-a.x,0,dir.z-a.z);int far=0;int deep=220;if(a.x< -1022000){deep=34;}for(int k=2;k<deep;k+=2){P3 q=p_add(a,u.x*k,0,u.z*k);if(inland(p.sh,q.x/1000,-q.z/1000)<10){break;}far=k;}
+        List<P3> now=new List<P3>();for(int k=0;k<=16;k+=1){now.push(grounded(p.sh,p_add(a,u.x*far*k/16,0,u.z*far*k/16)));}
+        if(was.len()>0&&far>16&&i!=0){for(int k=0;k<16;k+=1){quad(p.quay,0,ROAD,0x3F4142,p_add(was[k],0,75,0),p_add(now[k],0,75,0),p_add(now[k+1],0,75,0),p_add(was[k+1],0,75,0),0,0,9,9);}}was=now;}
+    render_hall(p,p_add(stand(p.sh,-1128,-122),0,60,0),angle_of(920,390),10500,8000,0xD6CCB2);      // the Customs House, at the corner
+    // Boats on the hard, in rows with room between for the hoist; the small classes at the water's end.
+    for(int row=0;row<4;row+=1){for(int i=0;i<9;i+=1){int e=-951+i*7+row*2;int m=-48+row*17+i/4;if(inland(p.sh,e,m)<8||inland(p.sh,e,m+5)<6){continue;}int k=row*20+i;if(k==42){continue;}Yacht y=yard_boat(300+k);if(y.loa>12500||y.twin>0){y=yard_boat(900+k*3);}if(y.loa>12500||y.twin>0){y=keelboat(DIAMOND);}
+        int t=angle_of(330,-944)+dice(k,1231)/12;if(row%2==1){t+=2048;}y.on_the_hard().draw_berthed(p.fleet,p_add(stand(p.sh,e,m),0,50,0),t);}}
+    P3 h=p_add(stand(p.sh,-897,-22),0,50,0);travel_hoist(p.craft,h,angle_of(944,329),7600,6400,8600,0x2C5C9A);cruiser(9400,6).painted(0xE6DFC8).striped(0x5E1F1C).on_the_hard().draw_berthed(p.fleet,p_add(h,0,500,0),angle_of(944,329));
+    for(int i=0;i<16;i+=1){int r=dice(i,1237);if(r<280){continue;}car(p.craft,p_add(stand(p.sh,-1090+i*3,-132-i),0,50,0),m_cos(3400),m_sin(3400),car_rgb(r));}
+    // Dinghies and masts on racks along the lawn.
+    for(int i=0;i<10;i+=1){boat(p.craft,p_add(stand(p.sh,-1012+i*3,-34-i),0,350,0),angle_of(330,944),3900);}for(int i=0;i<5;i+=1){tube(p.steel,METAL,0xC2C6C6,p_add(stand(p.sh,-960,-61),0,900+i*180,0),p_add(stand(p.sh,-944,-67),0,900+i*180,0),75,55,8,true);}
+    // The Water Police's catamaran, at the end of the arm nearest the shore. Which berth is really hers is not known here.
+    P3 c=p_add(spot(-962,28,0),1050,0,-370);int t=angle_of(-334,943);patrol_catamaran(p.fleet,turn(c,-8350,0,0,m_cos(t),m_sin(t)),t);
+}
+export void foreshore(Port p){reserve(p);club_yard(p);}

@@ -70,7 +70,7 @@ By size, the source is 810 KB of Capstan (which includes the shoreline table), 8
 - `lib/people/skin.cap` turns a person's joints into the matrices that bend them on the card.
 - `capstan/gpu_frame.cap` has the passes: two shadow maps, the mirrored view, depth, then the picture with four samples a pixel.
 
-It is a trial. It borrows `host_display()` to open the socket; [GPU-CAPABILITY.md](GPU-CAPABILITY.md) proposes a permission of its own, which needs a decision before anything ships. It has been run only on a software driver on Linux.
+It is a trial. It borrows `host_display()` to open the socket; [GPU-CAPABILITY.md](GPU-CAPABILITY.md) proposes a permission of its own, which needs a decision before anything ships. It has been run only on a software driver on Linux. It leaves out Williamstown's front, which would take the program over the compiler's limit.
 
 Still behind the C renderer: clouds are a flat layer, not volumes; the sea is flat with painted waves, so nothing rises and falls on it; hair does not move in the wind; containers, ship's steel, the bell's brass and the fine wear on boots and faces are plainer; and there is no glow round bright things.
 
@@ -144,7 +144,8 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Bodies (`tests/test_anatomy.py`) | Three hundred measured as a survey measures, heads included: every mean from 4.5% under to 5.5% over ANSUR II's (and NIOSH's for the neck) |
 | Joints (`tests/test_reach.py`) | However far they are asked to reach, shoulders and elbows stay inside what a healthy adult's can do |
 | Clothes (`tests/test_covered.py`) | No skin in front of the cloth over it, for every guest, on the dance floor |
-| Yachts (`tests/test_yachts.py`) | Seven classes within 2% of their published length and beam and 6% of their draught; boats of 56 odd lengths and beams all whole; one tack the mirror of the other. |
+| Yachts (`tests/test_yachts.py`) | Nine classes within 2% of their published length and beam and 6% of their draught; the Water Police's catamaran within 1% of her length and 3% of her beam; boats of 56 odd lengths and beams all whole; one tack the mirror of the other. |
+| The shore (`tests/test_shore.py`) | No sea under ground that stands out of it; the sea beyond unchanged |
 | The boats out sailing (`tests/regatta.c`) | Through the whole voyage, at least 67 m from *Enterprize*, 77 m from anyone else under way, 36 m from a beacon and 436 m from each other. |
 | Pulls (`tests/test_pulls.py`) | Each of the thirteen muscles changes over 100 square millimetres of a face, where it should; lifted or grieving, the middle of the brow moves too; brows leave the mouth alone, and the mouth the brows. |
 | Aloft (`tests/test_aloft.py`) | On the ratlines three of hands and feet are fast at every moment. Against the ropes as drawn, bent by whoever is on them, a hand that holds is within 6 mm of its shroud and a boot within 14 mm of its ratline. No leg is longer than it is, one hand at least is on something between rail and yard, and nobody is on the topsail yard while it moves |
@@ -217,6 +218,7 @@ K7 takes longer per frame here because it does much more shading. The saving is 
 
 - **Ships:** published length, beam and mast height, shaped by eye from David's photographs. *Enterprize*'s stern, colours and companionway also follow one of his photographs and a public video he pointed to; nothing from the video is included. "Melbourne" on her lower name board is read from a blurred photograph. *Enterprize* has a tiller. Her deck follows David's description: forward house with the galley door aft and the fo'c'sle door to port, grated centre hatch, mainmast (placed by measuring one of his photographs, to about half a metre; the hatch's length is a guess), clear deck, the after house behind it with its entrance and instruments facing the helm, a mooring post at each corner, and three pin boards a side, abreast each mast and amidships (six pins to a board is assumed). The mooring lines are black braided synthetic; all her other rope is tarred. *Alma Doepel*'s helm and deck layout still need checking by someone who knows the ships.
 - **Shoreline:** Victorian locality boundaries (Geoscape Australia, CC BY 4.0), joined and thinned to about 25 m. `tools/make_coast.py` regenerates it. Rock and sand along the edge are generated.
+- **Williamstown foreshore** (`capstan/foreshore.cap`): Nelson Place, Syme Street down to Gem Pier, and the places of the rotunda, visitor centre and playground are Vicmap's (CC BY 4.0, read on 25 December 2026); the old Customs House is at the corner its heritage record gives. The rotunda is after the council's photograph of it. The look of the visitor centre and its toilets, the tide gauge house's place, the paths and the trees are by eye.
 - **Williamstown:** shoreline, wharves, marinas, dockyard buildings and land lots from Victoria's open data (CC BY 4.0), read on 24 December 2026; `tools/data/williamstown.json`, put in place by `tools/make_williamstown.py`. The houses and shops on the lots are invented.
 - **Beacons:** the 11 positions published in the K5 work. See the voyage section for the Williamstown and Yarra channels.
 - **City:** 24 named towers with published heights, placed to about a city block. Other buildings, houses and trees are generated.
@@ -246,6 +248,14 @@ Lifting the brows used to move their ends and leave the skin between them still,
 carries the whole of the lower forehead. Grief raises the inner ends of the brows and lets the outer ends droop. The hollow under the cheekbone and the
 groove above the lip are shallower, nostrils are dark inside, and the red of the lips reaches the corners of the mouth.
 
+## Where the sea ends
+
+The host lets no sea be drawn where ground stands out of the water. Whatever is made of `GROUND` or `GRASS` is drawn once from straight above into a map of
+heights, 6 km square about the eye and 3 m to the texel; the sea's shader leaves out every point where that map has land 0.45 m or more above the water, on all
+four sides of it. It is drawn again only when the eye has gone some way or the packs have changed. `shore_sheet` (`capstan/bay.cap`) lays earth under
+everything ashore by the coast's own line, so that a gap between a wharf and the land shows earth and not water. The last few metres, down the beach or the
+rocks, are still decided by which of the two is in front. `tests/test_shore.py` checks it.
+
 ## Yachts
 
 `lib/ships/yacht.cap` draws a sailing yacht from one line:
@@ -265,16 +275,25 @@ for the same number. `draw_berthed` and `draw_far` draw the same boat with about
 | 2.4mR, one person, sailed on equal terms by people with and without disabilities | 4.16, 0.81, 1.0 | class association |
 | Flying Fifteen | 6.10, 1.54, 0.76 | not looked up again |
 | Etchells | 9.30, 2.13, 1.37 | keelindex.com |
+| Bluebird 22 | 6.71, 2.23, 1.17 | sailwiki.org |
+| YW Diamond, hard chined, built of plywood | 9.18, 2.03, 1.30 | Wikipedia |
 | Adams 10 | 10.06, 2.64, 1.8 | listings and class pages |
 | Sydney 38 | 11.74, 3.75, 2.65 | Wikipedia; its sail plan too |
 | 34 ft cruiser | 10.40, 3.45, 1.85 | no one design |
 | 12 Metre of 1983, with a winged keel | 19.21, 3.64, 2.72 | *Australia II*'s figures, Wikipedia |
 | America's Cup foiler, to the AC75 rule | 20.7, 5.0, up to 5.0; mast 26.5 | class rule, by way of Sail-World and Wikipedia |
 
+The rest are general types and nobody's designs: S80, couta boat, long-keeled cruiser, double-ender, ketch, pilothouse sloop, cruising catamaran, flybridge
+cruiser, sports cruiser, half-cabin boat and trawler. `club_boat(n)` mixes them all; `yard_boat(n)` gives a boat for the hard, with her keel showing. Cruising boats
+collect biminis, solar arches, tenders, ensigns and wind generators (`carrying`).
+
+`lib/ships/patrol.cap` is the Water Police's catamaran *VP01*: 16.7 × 6.0 × 0.82 m, bare aluminium, by the figures of Q-West of Whanganui, New Zealand, who built her,
+and by eye from their photographs. The force's badge is left off. She is berthed at the end of a yacht club arm; which berth is really hers is not known here.
+
 Between those figures the shapes are by eye. They are not the builders' lines, and carry no makers', teams' or sponsors' marks. A foiler has a mainsail
 of two skins, a wing mast, and two arms, the one to leeward down.
 
-The Royal Yacht Club of Victoria's arms, the marinas round it, its hardstand, the moorings and Docklands are berthed with these; which boat lies where is
+About thirty boats stand ashore on cradles in the yacht club's yard, one of them in the slings of a travelling hoist. The Royal Yacht Club of Victoria's arms, the marinas round it, its hardstand, the moorings and Docklands are berthed with these; which boat lies where is
 invented. The yearbooks name the Adams 10 and the Sydney 38 among the boats raced there, and the club's by-laws the 2.4mR and the Flying Fifteen. The Cup
 boat and a 2.4mR are out sailing in Hobsons Bay (`capstan/regatta.cap`). The Cup boat does 25 knots, gentle for her; no regard is had to speed limits in
 the bay. Neither throws spray or leaves a wake yet.
