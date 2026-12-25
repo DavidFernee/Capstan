@@ -2479,6 +2479,28 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   else bad "end-to-end translation validation" "$(grep -v 'bytes equal' <<<"$out" | head -5)"; fi
 fi
 
+section "native concurrency challenge: Watch inventory workload against an independent FIFO model (tests/concurrency_challenge/)"
+# GPT's challenge (verify.py says what it shows and what it does not: a single-threaded, cooperative
+# workload, no parallel or data-race claim). Every pull request runs --quick: the exhaustive
+# four-action traces, seeded campaigns, collector settings, generated C, malformed command lines and
+# seven compiled mutants. --full (the nightly and merge trains) adds a million submissions and four
+# concurrent processes. The natively built compiler is the one N2-N4 above built (capn1), else one
+# built here.
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  ccn="$tmp/capn1"
+  if [[ ! -x "$ccn" ]]; then
+    ccn="$tmp/cc-native"
+    "$C" native -o "$ccn" --rt "$ROOT/lib/native/rt.cap" $SRCF >"$tmp/cc-native.err" 2>&1 && chmod +x "$ccn" && launch_wrap "$ccn" || ccn=""
+  fi
+  ccq=(--quick); (( FULL )) && ccq=()
+  if [[ -z "$ccn" ]]; then bad "native concurrency challenge" "the native compiler did not build: $(head -3 "$tmp/cc-native.err")"
+  elif out="$($PY "$ROOT/tests/concurrency_challenge/verify.py" ${ccq[@]+"${ccq[@]}"} --native-compiler "$ccn" --compiler "$C" 2>&1)"; then
+    ok "native concurrency challenge${ccq:+ (quick)}: $(tail -1 <<<"$out" | sed 's/^ALL CHALLENGE CHECKS PASSED: //')"
+  else bad "native concurrency challenge" "$(tail -20 <<<"$out")"; fi
+else
+  echo "  skip  native concurrency challenge runs on Linux x86-64"
+fi
+
 fi  # shard native
 if in_shard rest; then  # shard rest
 section "io: standard input and files, native and stage 0"
