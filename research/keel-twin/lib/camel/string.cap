@@ -1,0 +1,27 @@
+// Keel library: camel/string. Camels in company: a string of them on the march, each tied to the one before, or a line of them couched.
+//
+//   CamelString m=camel_string();  m.add(camel,x,z);   Scene s=m.marches(speed,ms,roots,cell,locks);   Scene s=m.rests(ms,roots,cell,locks);
+//
+// Each has its own step, its own way of looking about, and chews in its own time. What sets one off from another is drawn from its number and is supposed.
+// m.seats holds, for each camel of the last scene, where a saddle would sit and where the head rope is tied.
+export struct CamelString { List<Camel> all;List<int> x;List<int> z;List<P3> seats;List<P3> ropes;List<P3> tails;
+    void add(Camel c,int x,int z){self.all.push(c);self.x.push(x);self.z.push(z);}
+    Scene marches(Speed v,int ms,Roots root,int cell,int locks){Scene s=empty_scene();self.seats=new List<P3>();self.ropes=new List<P3>();self.tails=new List<P3>();
+        for(int i=0;i<self.all.len();i+=1){Camel c=self.all[i];self.set_down_(s,i,c.carried(c.goes(v),step_of_(c,c.goes(v),ms),idling(c,ms,true)),root,cell,locks);if(i>0){head_rope_(s,self.ropes[i],self.tails[i-1]);}}bound(s);return s;}
+    Scene rests(int ms,Roots root,int cell,int locks){Scene s=empty_scene();self.seats=new List<P3>();self.ropes=new List<P3>();self.tails=new List<P3>();for(int i=0;i<self.all.len();i+=1){Camel c=self.all[i];self.set_down_(s,i,c.barracked_as(1000,idling(c,ms,false)),root,cell,locks);}bound(s);return s;}
+    void set_down_(Scene s,int i,Stance b,Roots root,int cell,int locks){int x=self.x[i];int z=self.z[i];CamelPortrait p=camel_bodied(b.c,b,cell,locks,root);laid_in_(s,p.s,x,z);if(p.skin>0){self.seats.push(p_add(b.saddle,x,0,z));self.ropes.push(p_add(b.rope,x,0,z));self.tails.push(p_add(b.body(700,1560,0),x,0,z));}}
+}
+export CamelString camel_string(){return new CamelString{all:new List<Camel>(),x:new List<int>(),z:new List<int>(),seats:new List<P3>(),ropes:new List<P3>(),tails:new List<P3>()};}
+// Camels of one string go at one speed, so each has the step that its own height gives it, and starts it where it likes.
+int step_of_(Camel c,Going g,int ms){return (g.milli*ms/1000*65536/1000+dice(c.seed,3)*64)&65535;}
+void laid_in_(Scene s,Scene o,int x,int z){int base=s.pos.len()/3;for(int i=0;i<o.pos.len();i+=3){s.pos.push(o.pos[i]+x);s.pos.push(o.pos[i+1]);s.pos.push(o.pos[i+2]+z);}for(int i=0;i<o.nor.len();i+=1){s.nor.push(o.nor[i]);}for(int i=0;i<o.col.len();i+=1){s.col.push(o.col[i]);}for(int i=0;i<o.tex.len();i+=1){s.tex.push(o.tex[i]);}for(int i=0;i<o.tri.len();i+=1){s.tri.push(o.tri[i]+base);}}
+// A rope that hangs by its own weight between two places, as near as a parabola goes: 14 mm through.
+void head_rope_(Scene s,P3 a,P3 b){int n=16;int first=s.pos.len()/3;int sag=60+gap_(a,b)/9;for(int i=0;i<=n;i+=1){P3 p=p_mix(a,b,i,n);p.y-=sag*4*i*(n-i)/(n*n);for(int k=0;k<6;k+=1){int q=k*683;int v=vertex(s,p3(p.x,p.y+m_cos(q)*7/16384,p.z+m_sin(q)*7/16384),p3(0,m_cos(q),m_sin(q)),tint(ROAD,0x5B4A36));if(i>0){int e=first+(i-1)*6+k;int g=first+(i-1)*6+(k+1)%6;put3(s,e,v,g);put3(s,g,v,first+i*6+(k+1)%6);}}}}
+// What a camel does with its head when nothing asks anything of it. Lying or standing it chews the cud: the jaw goes to one side and the other by turns,
+// then stops while it swallows and brings up the next. It looks about slowly, blinks, and flicks an ear.
+export Bearing idling(Camel c,int ms,bool going){Bearing b=at_ease();int t=ms+c.seed*3719;int own=c.seed;
+    int look=sin_fine((t*(5+own%4)/10)&65535)*7/10+sin_fine((t*(13+own%5)/10+own*900)&65535)*3/10;int most=deg(34);if(going){most=deg(12);}b.turn=most*look/16384;
+    b.high+=deg(5)*sin_fine((t*7/10+own*500)&65535)/16384;b.nose+=deg(4)*sin_fine((t*9/10+own*1300)&65535)/16384;
+    int cud=t%46000;if(!going&&cud<39000){int k=(cud*65536/1150)&65535;b.jaw=500-500*cos_fine(k)/16384;b.jaw=b.jaw*6/10;b.grind=1000*sin_fine(k)/16384;if(((cud/1150)&1)==1){b.grind=-b.grind;}}
+    int wink=t%(3700+own*13%1900);if(wink<260){b.lid=m_clamp(1000-m_abs(wink-130)*6,b.lid,1000);}int flick=t%(5100+own*29%3000);if(flick<400){b.ear+=600*m_sin(flick*2048/400)/16384;}
+    b.breath=1000*sin_fine((t*12/10)&65535)/16384;b.tail=700*sin_fine((t*3+own*700)&65535)/16384*m_clamp(sin_fine((t/3)&65535)-6000,0,10000)/10000;return b;}

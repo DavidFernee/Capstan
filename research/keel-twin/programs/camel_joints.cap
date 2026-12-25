@@ -1,0 +1,9 @@
+// Where a camel's joints go, through a stride or on the way down, and by how much any leg fails to reach.
+//   camel_joints KIND MMS STEPS       MMS 0: from standing to couched
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+Stance at_step_(Camel c,Going g,int mms,int i,int n){if(mms==0){return c.barracked(i*1000/n);}return c.posed(g,(i*65536/n)&65535);}
+void tell_(Stance s,int i){println($"-- {i}: rise {s.rise} pitch {s.pitch/182}, poll {s.neck[NECKS].x} {s.neck[NECKS].y}");for(int f=0;f<4;f+=2){Limb l=s.legs[f];println($"   {f}: root {l.root.x} {l.root.y}  s {l.s.x} {l.s.y}  a {l.a.x} {l.a.y}  b {l.b.x} {l.b.y}  c {l.c.x} {l.c.y}  toe {l.toe.x} {l.toe.y} tip {l.tip/182}  short {l.short_} bones {gap_(l.root,l.a)} {gap_(l.a,l.b)} {gap_(l.b,l.c)}");}}
+int main(){List<Tainted> a=args(3,8,24);if(a.len()!=3){return 2;}int k=number_(a[0],CAMEL_KINDS-1);int mms=number_(a[1],20000);int n=number_(a[2],100);if(k<0||mms<0||n<1){return 2;}
+    match(camel(camel_number(k),years(9),camel_stamp(camel_number(k)).weighed_at)){case Unfit(why){println(why);return 1;}case Calved(c){Going g=c.goes(millimetres_a_second(mms));println(c.kind.name+": "+g.name+$", stride {g.stride().as_mm()} mm, {g.milli} a thousand s, down {g.fore*1000/65536}, Froude {g.froude}; leg {c.leg} trunk {c.trunk}");
+        for(int i=0;i<=n;i+=1){tell_(at_step_(c,g,mms,i,n),i);}}}
+    return 0;}

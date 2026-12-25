@@ -1,0 +1,42 @@
+// Keel library: camel/thirst. What a camel spends and keeps from minute to minute: water, heat, the fat in its hump, and its breath.
+//
+//   Thirst w=thirst_of(camel);   w.goes_on(minutes,mms,load,Desert{...});   w.drinks(minutes)   Bearing b=w.shows()
+//
+// Held to six dromedaries kept 19 days without water, in 38 to 46 degrees by day and 20 to 25 by night (Physiol. Rep. 2, 2014, e12151): they lost 23.4% of
+// their weight (19.9 to 28.0); their temperature went from 35.4 in the morning to 37.8 in the evening when watered, and to 39.2 when dry; given water they
+// drank 53 to 61 litres in 2 to 10 minutes. The rule is the one Schmidt-Nielsen found: a dry camel lets itself grow hot by day in place of sweating, and gives the
+// heat back to the night. The sums that carry it are ordinary ones; the rates in them (heat made, how fast heat crosses the coat, what breath, dung and
+// water cost) were chosen until those figures came out, so agreeing with them proves little. Not for the care of a living camel.
+export struct Desert { int cool;int hot;int sun; }     // thousandths of a degree at dawn and at the day's hottest; sun: watts for each tonne at noon
+export Desert sinai_summer(){return new Desert{cool:20000,hot:36000,sun:600};}
+export Desert the_trial(){return new Desert{cool:22000,hot:42000,sun:0};}
+export Desert autumn_1917(){return new Desert{cool:15000,hot:29000,sun:420};}
+export struct Thirst { int full;int short_;int heat;int left_;int fat;int fat_full;int clock;int sweated;int drunk;int coolest;int hottest;int tired;
+    // full: grams it weighs when watered; short_: grams of water it lacks; heat: thousandths of a degree; left_: joules not yet a thousandth of a degree; fat: grams in the hump;
+    // clock: minutes from midnight; coolest, hottest: since midnight; tired: thousandths
+    int dry(){return self.short_*1000/self.full;}                                             // thousandths of its weight
+    // How hot it lets itself grow before it sweats: the drier, the hotter.
+    int bears(){return 37750+m_clamp(self.dry()*2-40,0,320)*52/10;}
+    int air(Desert d){int m=self.clock%1440;int f=16384-cos_fine((m-300)*65536/1440);return d.cool+(d.hot-d.cool)*f/32768;}         // coolest at five, hottest at five in the afternoon
+    int sun(Desert d){int m=self.clock%1440;if(m<360||m>1080){return 0;}return d.sun*sin_fine((m-360)*32768/720)/16384;}
+    // Minutes pass, at a speed (mm/s), under a load (kg), with or without grazing.
+    void goes_on(int minutes,int mms,int load,Desert d,bool fed){for(int i=0;i<minutes;i+=1){self.minute_(mms,load,d,fed);}}
+    void minute_(int mms,int load,Desert d,bool fed){int kg=(self.full-self.short_)/1000;
+        // Watts. At rest 0.85 a kilogram, less by up to a quarter as it dries; going, 1.5 joules more for each kilogram carried a metre, a fifth of it work done.
+        int made=kg*(850-m_clamp(self.dry()*9/10,0,210))/1000;int work=(kg+load)*mms/1000*15/10;int through=(self.air(d)-self.heat)/100*kg*75/10000;int shone=self.sun(d)*kg/1000;
+        int breath=kg*150/1000+work/14;int gain=made+work*8/10+through+shone-breath;int sweat=0;int most=self.bears();
+        if(self.heat>=most){sweat=m_clamp(gain+(self.heat-most)*kg/900,0,kg*42/10);}gain-=sweat;
+        self.left_+=gain*60;int step=kg*347/100;int by=self.left_/m_max(step,1);self.left_-=by*step;self.heat=m_max(self.heat+by,34000);
+        // A gram of sweat or breath carries off 2,430 joules. Dung and water take four litres a day from a watered camel, and a quarter of that from a dry one.
+        int lost=sweat*60*100/2430;lost+=breath*60*100/2430;lost+=277-m_clamp(self.dry()*2,0,200);self.sweated+=lost;self.short_+=(self.sweated/100);self.sweated=self.sweated%100;
+        // Unfed it lives on its hump: 39 kilojoules a gram.
+        if(!fed&&self.clock%60==0){self.fat=m_max(self.fat-(made+work)*3600/39000,0);}else if(fed&&self.clock%60==0){self.fat=m_min(self.fat+12,self.fat_full);}
+        if(mms>300){int hard=(mms*mms/1000000)*(kg+load)/kg;self.tired=m_min(self.tired+hard/9+((self.clock*7)%10)/9,1000);}else if(self.clock%3==0){self.tired=m_max(self.tired-3,0);}
+        self.clock+=1;if(self.clock%1440==0){self.coolest=self.heat;self.hottest=self.heat;}self.coolest=m_min(self.coolest,self.heat);self.hottest=m_max(self.hottest,self.heat);}
+    // At a trough: ten litres a minute, until it has made good about half of what it lacks. The rest it takes over the next day or two. Gives the litres drunk.
+    int drinks(int minutes){int want=self.short_/2;int got=m_min(minutes*10000,want);self.short_-=got;self.drunk+=got;self.heat-=got*(self.heat-22000)/m_max(self.full,1)*12/10/2;return got/1000;}
+    // How it looks for all that: lids, ears and neck, the flank fallen in, and the coat damp.
+    Bearing shows(){Bearing b=at_ease();b.gaunt=m_clamp((self.dry()-60)*5,0,1000);b.lid=m_clamp(200+self.tired/3+self.dry()*12/10,0,900);b.ear=m_clamp(300+self.tired/2,0,1000);b.high-=deg(16)*m_clamp(self.tired+self.dry()*2,0,1000)/1000;b.low-=deg(8)*self.tired/1000;if(self.heat>=self.bears()){b.sweat=500;}return b;}
+    void onto(Camel c){c.fat=self.fat*1000/m_max(self.fat_full,1);}
+}
+export Thirst thirst_of(Camel c){int kg=c.expected().as_kg();int f=kg*120;return new Thirst{full:kg*1000,short_:0,heat:36600,left_:0,fat:f*c.fat/1000,fat_full:f,clock:480,sweated:0,drunk:0,coolest:36600,hottest:36600,tired:0};}

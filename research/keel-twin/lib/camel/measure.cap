@@ -1,0 +1,28 @@
+// Keel library: camel/measure. A tape put round a camel as it is drawn, at the places where surveys put theirs.
+//
+//   CamelTape t=camel_tape(camel,roots);      all in mm but the weight
+export struct CamelTape { int withers;int top;int chest;int belly;int neck_round;int neck_long;int head;int long_;int pad_fore;int pad_hind;int litres;int kg;int hump_kg;int yagil; }
+// Round the skin in the plane through o, across (z) and along up: straight in from outside, 72 ways. A tape is pulled tight, so hollows are bridged: the
+// length is that of the smallest rounded line that holds every point, found from how far it reaches in each of the 72 directions.
+int round_(Flesh f,List<int> all,P3 o,P3 up,P3 side,int far){int n=72;List<P3> l=new List<P3>();for(int i=0;i<n;i+=1){int a=i*65536/n;int c=cos_fine(a);int s=sin_fine(a);P3 w=p3((up.x*c+side.x*s)/16384,(up.y*c+side.y*s)/16384,(up.z*c+side.z*s)/16384);P3 e=p3(o.x+w.x*far/16384,o.y+w.y*far/16384,o.z+w.z*far/16384);int r=far*F-f.meet_fine(all,e,p3(-w.x,-w.y,-w.z),far);l.push(p3(c*r/16384,s*r/16384,0));}
+    int sum=0;for(int i=0;i<n;i+=1){int a=i*65536/n;int c=cos_fine(a);int s=sin_fine(a);int most=0;for(int k=0;k<n;k+=1){most=m_max(most,(l[k].x*c+l[k].y*s)/16384);}sum+=most;}return sum*6283/n/1000/F;}
+// The barrel alone, with the hump or without. A tape goes round behind the elbow, under the muscle that overhangs it, and the girth is taken in front of the hump.
+List<int> barrel_only_(Flesh f,bool humped){List<int> l=new List<int>();List<int> all=f.every_of(1);for(int i=0;i<all.len();i+=1){int t=f.l[all[i]+13]%100;if(t==1||t==12||(t==2&&humped)){l.push(all[i]);}}return l;}
+List<int> one_leg_(Flesh f,int g){List<int> l=new List<int>();List<int> all=f.every();for(int i=0;i<all.len();i+=1){if(f.l[all[i]]==g){l.push(all[i]);}}return l;}
+// The room inside a closed skin, cubic centimetres, by adding up a thin wedge for every triangle.
+int inside_(Flesh f,P3 lo,P3 hi,int cell){Scene s=empty_scene();Skin k=skin_of(f,s,lo,hi,cell,lo,p3(16384,0,0),0,lo,lo);int v=0;for(int i=0;i<s.tri.len();i+=3){int a=s.tri[i]*3;int b=s.tri[i+1]*3;int c=s.tri[i+2]*3;int ax=s.pos[a]-lo.x;int ay=s.pos[a+1]-lo.y;int az=s.pos[a+2]-lo.z;int bx=s.pos[b]-lo.x;int by=s.pos[b+1]-lo.y;int bz=s.pos[b+2]-lo.z;int cx=s.pos[c]-lo.x;int cy=s.pos[c+1]-lo.y;int cz=s.pos[c+2]-lo.z;v+=ax*(by*cz-bz*cy)-ay*(bx*cz-bz*cx)+az*(bx*cy-by*cx);}if(k.tags.len()==0){return 0;}return m_abs(v)/6000;}
+int all_inside_(Camel c,Roots r){Stance s=c.posed(c.goes(millimetres_a_second(0)),0);int n=c.now;return inside_(camel_fleshed(c,s,r),p3(-n*115/100,-30,-n*30/100),p3(n*62/100,n*140/100,n*30/100),16);}
+export CamelTape camel_tape(Camel c,Roots r){return taped_(c,c.posed(c.goes(millimetres_a_second(0)),0),r);}
+CamelTape taped_(Camel c,Stance s,Roots r){Flesh f=camel_fleshed(c,s,r);List<int> all=f.every_of(1);int n=c.now;P3 up=p3(0,16384,0);P3 dn=p3(0,-16384,0);
+    P3 w=s.body(-420,1850,0);int high=n*3/2;int wy=high-f.meet(all,p3(w.x,high,0),dn,high);int top=wy;for(int x=-400;x<=520;x+=20){top=m_max(top,high-f.meet(all,p3(s.body(x,1800,0).x,high,0),dn,high));}
+    P3 o=s.body(-340,1410,0);int chest=round_(f,barrel_only_(f,false),o,up,p3(0,0,16384),n);o=s.body(20,1560,0);if(c.kind.two){o=s.body(-214,1560,0);}int belly=round_(f,barrel_only_(f,true),o,up,p3(0,0,16384),n);
+    P3 a=s.neck[NECKS/2-1];P3 b=s.neck[NECKS/2+1];P3 d=p_unit(p3((b.x-a.x)*64,(b.y-a.y)*64,0));int neck=round_(f,f.near_to(s.neck[NECKS/2],n*20/100),s.neck[NECKS/2],p3(d.y,-d.x,0),p3(0,0,16384),n*17/100);int nl=0;for(int i=0;i<NECKS;i+=1){nl+=gap_(s.neck[i],s.neck[i+1]);}
+    P3 h=s.face(200,100,0);P3 along=p_unit(p3((s.face(400,0,0).x-s.face(0,0,0).x)*16,(s.face(400,0,0).y-s.face(0,0,0).y)*16,0));P3 e=p3(h.x+along.x*700/16384,h.y+along.y*700/16384,0);int nose_=700-f.meet(all,e,p3(-along.x,-along.y,0),700);int poll=gap_(s.face(200,0,0),s.face(-30,0,0));int hd=nose_+poll;
+    P3 bk=s.body(1100,1470,0);int long_=(bk.x-f.meet(all,p3(bk.x,s.body(0,1470,0).y,80*c.trunk/1000),p3(-16384,0,0),900))-(s.legs[LF].s.x-60*c.trunk/1000);
+    int fat=c.fat;int whole=all_inside_(c,r);c.fat=0;int bare=all_inside_(c,r);c.fat=fat;
+    int kg=whole/1000;return new CamelTape{withers:wy,top:top,chest:chest,belly:belly,neck_round:neck,neck_long:nl,head:hd,long_:long_,pad_fore:pad_round_(f,s.legs[LF],c.trunk,1),pad_hind:pad_round_(f,s.legs[LH],c.trunk,3),litres:whole/1000,kg:kg,hump_kg:m_max(whole-bare,0)*92/100/1000,yagil:wy*chest/1000*belly/1000*50/1000};}
+// Round a print: the sole where it is broadest, seen from above.
+int pad_round_(Flesh f,Limb l,int k,int g){return round_(f,one_leg_(f,g),p3(l.toe.x+88*k/1000,33*k/1000,l.pad.z),p3(16384,0,0),p3(0,0,16384),240);}
+// The line of the back, pattern x from -460 to 700 by 20: heights above the ground, mm.
+export List<int> camel_back(Camel c,Roots r){return back_of_(c,c.posed(c.goes(millimetres_a_second(0)),0),r);}
+List<int> back_of_(Camel c,Stance s,Roots r){Flesh f=camel_fleshed(c,s,r);List<int> all=f.every_of(1);int high=c.now*3/2;List<int> l=new List<int>();for(int x=-460;x<=700;x+=20){l.push(high-f.meet(all,p3(s.body(x,1800,0).x,high,0),p3(0,-16384,0),high));}return l;}

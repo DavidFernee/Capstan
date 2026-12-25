@@ -1,0 +1,14 @@
+// A picture of one camel, made by the constructor.
+//   camel_photo KIND MONTHS CM COAT FAT MMS PHASE DOWN VIEW LIGHT WIDE       writes camel.png
+//   COAT 6 is the kind's own; FAT 0 to 1000; PHASE 0 to 99 of a stride; DOWN 0 standing to 1000 couched; VIEW 0 side, 1 front three-quarter, 2 head, 3 front, 4 behind, 5 head from the side, 6 feet
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+Lens camel_view_(Camel c,Stance b,int view,int wide){int n=c.now;int x=-n*17/100;P3 e=b.looked(b.face(230,60,0));Lens q=lens(p3(x,n*70/100,n*430/100),p3(x,n*60/100,0),480,wide,wide*3/4);
+    if(view==1){q=lens(p3(-n*270/100,n*85/100,n*310/100),p3(-n*18/100,n*60/100,0),430,wide,wide*3/4);}if(view==2){q=lens(p3(e.x-n*62/100,e.y+n*3/100,n*74/100),e,400,wide,wide*3/4);}if(view==3){q=lens(p3(-n*460/100,n*85/100,n*30/100),p3(0,n*62/100,0),360,wide,wide*3/4);}
+    if(view==4){q=lens(p3(n*300/100,n*90/100,n*270/100),p3(-n*8/100,n*60/100,0),440,wide,wide*3/4);}if(view==5){q=lens(p3(e.x,e.y+n*2/100,n*92/100),e,360,wide,wide*3/4);}if(view==6){P3 f=b.legs[LF].pad;q=lens(p3(f.x-n*55/100,n*34/100,n*85/100),p3(f.x,n*8/100,f.z),330,wide,wide*3/4);}return q;}
+int main(){List<Tainted> a=args(11,16,60);if(a.len()!=11){return 2;}int k=number_(a[0],CAMEL_KINDS-1);int m=number_(a[1],600);int cm=number_(a[2],230);int coat=number_(a[3],CAMEL_COATS);int fat=number_(a[4],1000);int mms=number_(a[5],20000);int phase=number_(a[6],99);int down=number_(a[7],1000);int view=number_(a[8],6);int light=number_(a[9],2);int wide=number_(a[10],1150);
+    if(k<0||m<0||cm<0||coat<0||fat<0||mms<0||phase<0||down<0||view<0||light<0||wide<64){return 2;}
+    if(let dir=host_start_directory("write,create")){Roots root=roots();match(camel(camel_number(k),months(m),millimetres(cm*10))){case Unfit(why){println(why);return 1;}case Calved(c){if(coat<CAMEL_COATS){c.coated(coat);}c.fat=fat;
+        Bearing w=at_ease();w.gaunt=m_clamp((300-fat)*3,0,1000);Stance b=stood_(c,mms,phase*65536/100,down,w);CamelPortrait p=camel_bodied(c,b,12,700,root);Day d=studio_day();if(light==1){d=morning();}if(light==2){d=dusk();}if(light>0){sown(p.s,0,0,4600,0,3);bound(p.s);}
+        Field f=field(p.s,d);Pixmap pm=f.take(camel_view_(c,b,view,wide));println(c.kind.name+", "+c.age.said()+$", {c.now} mm at the withers, "+b.g.name+$": {p.s.tri.len()/3} triangles, {p.skin/3} of them skin");if(!png_write(dir,"camel.png",pm)){return 4;}}}}
+    return 0;}
+Stance stood_(Camel c,int mms,int phase,int down,Bearing w){if(down>0){return c.barracked_as(down,w);}return c.carried(c.goes(millimetres_a_second(mms)),phase,w);}

@@ -1,0 +1,43 @@
+// Keel library: camel/kind. What kinds of camel there are, how big, and how a calf grows into one.
+//
+//   Made_camel m=camel(CamelKind.Bikaner,years(9),millimetres(1830));       the height is that of the withers, when grown
+//
+// Published heights and weights carry their sources (CAMELS.md). The pattern is a dromedary of 1,850 mm; how each kind departs from it is by eye
+// wherever no survey is named. Ages are those of animal/breed.
+export const int CAMEL_KINDS=4;
+export enum CamelKind { Bikaner, Egyptian, Majaheem, Bactrian }
+export CamelKind camel_number(int i){if(i==1){return CamelKind.Egyptian;}if(i==2){return CamelKind.Majaheem;}if(i==3){return CamelKind.Bactrian;}return CamelKind.Bikaner;}
+export const int CAMEL_PATTERN=1850;
+// Proportions in thousandths of the pattern. two: has two humps; thick: how stout the neck is; wool: how long the hair; hump: how high it stands when full.
+export struct CamelStamp { string name;Published<Length> least;Published<Length> most;Published<Mass> weight;Length weighed_at;bool two;
+    int leg;int bone;int long_;int wide;int deep;int neck;int thick;int head;int hump;int wool;int cannon;int coat; }
+CamelStamp camel_stamp_(string name,int lo,int hi,string who,int kg,int at_,string says,bool two,string shape){List<int> n=nums(shape);
+    return new CamelStamp{name:name,least:published(millimetres(lo),who,Doubt.Unknown),most:published(millimetres(hi),who,Doubt.Unknown),weight:published(kilograms(kg),says,Doubt.Unknown),weighed_at:millimetres(at_),two:two,
+        leg:n[0],bone:n[1],long_:n[2],wide:n[3],deep:n[4],neck:n[5],thick:n[6],head:n[7],hump:n[8],wool:n[9],cannon:n[10],coat:n[11]};}
+//                                                          leg bone long wide deep neck thick head hump wool cannon coat
+export CamelStamp camel_stamp(CamelKind k){match(k){
+    case Bikaner{return camel_stamp_("Bikaner camel",1740,1960,"four Indian breeds, 10 females of each: 1,764 to 1,896 mm",586,1824,"Indian camels grown, four groups: 553 to 599 kg",false,"1000 1010 1000 965 1000 1000 930 940 1000 300 1000 0 ");}
+    case Egyptian{return camel_stamp_("Egyptian riding camel",1650,1950,"Algerian Sahraoui and Steppe camels: 1,673 and 1,845 mm; no survey of Egyptian ones was found",470,1780,"supposed: lighter than the Bikaner, as nzhistory.govt.nz says of the Corps' mounts",false,"1015 930 1000 930 940 1010 870 940 850 260 1010 1 ");}
+    case Majaheem{return camel_stamp_("Majaheem camel",1880,2100,"Frontiers in Animal Science 4 (2023) 1270230: grown females 1,950 to 2,050 mm",700,2000,"the same: 700 kg or more",false,"1005 1020 1000 985 985 1020 940 945 1050 380 1000 4 ");}
+    case Bactrian{return camel_stamp_("Bactrian camel",1650,2050,"477 camels in Kazakhstan: 1,813 mm grown, 1,878 over ten years",601,1813,"four camels in Kazakhstan weighed over six months: mean 601 kg",true,"950 1120 890 960 930 980 1540 915 1000 1000 930 3 ");}
+}}
+// ---- growing ----
+// How much of its grown self a camel is at each age. Held to: 35 kg at birth and 175 kg at six months (crossbred calves in Turkey); height, neck, head and
+// girth from seven months to two years and at three to four, against five to ten years (477 Bactrian camels); weight still rising at eight years (Indian
+// camels). Height at birth, and how the legs keep ahead of the trunk, are supposed.
+export struct CamelGrowth { int height;int weight;int leg;int head;int neck;int bone;int hump;int wool;int old; }
+export CamelGrowth camel_grown(Age a){int m=a.as_months();
+    return new CamelGrowth{height:curve(nums("0 600 6 805 12 895 24 950 42 985 72 1000 ")).at(m),weight:curve(nums("0 58 6 292 12 420 24 590 42 790 72 950 96 1000 ")).at(m),
+        leg:curve(nums("0 740 6 875 12 940 24 975 42 995 72 1000 ")).at(m),head:curve(nums("0 640 6 850 15 939 42 991 72 1000 ")).at(m),neck:curve(nums("0 480 6 730 15 830 42 930 72 1000 ")).at(m),
+        bone:curve(nums("0 700 6 840 12 900 24 950 72 1000 ")).at(m),hump:curve(nums("0 60 6 420 12 560 24 760 60 1000 ")).at(m),wool:curve(nums("0 1350 12 1250 36 1000 ")).at(m),old:curve(nums("0 0 216 0 300 500 420 1000 ")).at(m)};}
+// ---- coats ----
+export const int CAMEL_COATS=6;
+export struct CamelCoat { string name;int body;int under;int dark;int tuft;int skin; }      // dark: along the back and hump; tuft: the long hair; skin: pads and lips
+export CamelCoat camel_coat(int i){
+    if(i==1){return new CamelCoat{name:"cream",body:0x9C8B74,under:0xB0A18B,dark:0x877460,tuft:0x8A7761,skin:0x4A4039};}
+    if(i==2){return new CamelCoat{name:"red-brown",body:0x6B4C39,under:0x826552,dark:0x503729,tuft:0x483125,skin:0x332A24};}
+    if(i==3){return new CamelCoat{name:"dark brown",body:0x594536,under:0x6C5847,dark:0x3E2F25,tuft:0x33261E,skin:0x2E2722};}
+    if(i==4){return new CamelCoat{name:"black",body:0x262120,under:0x342E2B,dark:0x191615,tuft:0x161312,skin:0x1E1A18};}
+    if(i==5){return new CamelCoat{name:"white",body:0xB8AE9E,under:0xC4BBAD,dark:0xA99D8B,tuft:0xAFA492,skin:0x6A5E53};}
+    return new CamelCoat{name:"sand",body:0x836B54,under:0x9A846D,dark:0x685140,tuft:0x584333,skin:0x3C342D};
+}

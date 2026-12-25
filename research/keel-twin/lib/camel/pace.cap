@@ -1,0 +1,38 @@
+// Keel library: camel/pace. Which foot is down, and when, for a camel at any speed. A camel does not trot: it paces, both legs of a side together.
+//
+//   Going g=going_at(speed,height);     g.stride()  g.part(LF,phase)        feet are numbered as in animal/gait
+//
+// What is published, and what is not:
+//  - camels walk with the hind foot followed closely by the forefoot of the same side, carried for much of each stride on two left or two right legs; pace
+//    often, never trot, and gallop rarely (Dagg, J. Zool. 174, 1974);
+//  - they turn from walking to pacing near a Froude number of one half (Alexander and Jayes 1983, as given by Pfau and others, J. Zool. 283, 2011).
+//    It is put at 0.44 here, so that the 9.5 km/h the Imperial Camel Corps rode at, faster than a walk, is a pace;
+//  - alpacas' feet are down for three quarters of a slow stride and about a third of a fast one (Pfau), and a gait whose fore and hind feet of a side land
+//    within a sixteenth of a stride counts as a pace.
+// How long the stride is comes from the rule that animals of different size move alike at one Froude number: up to 1 from Alexander and Jayes' line, as we
+// have it, 2.4 hip heights times the 0.34th power; above that from galloping horses (Witte and others 2006) brought to a camel's height. No measured
+// camel's stride was found to hold it to. The order of the feet at the gallop, and where pacing gives way to it, are supposed.
+export enum CamelPace { Stand, Walk, Pace, Gallop }
+export const int CAMEL_HIP=811;                     // the hip above the ground, thousandths of the withers
+export struct Going { CamelPace pace;string name;int mms;int milli;int fore;int hind;List<int> lands;int froude;       // milli: strides in a thousand seconds; fore, hind: share of the stride on the ground, 65536ths; froude: thousandths
+    Length stride(){if(self.milli==0){return millimetres(0);}return millimetres(self.mms*1000/self.milli);}
+    int duty(int foot){if(foot<LH){return self.fore;}return self.hind;}
+    bool pace_is_gallop(){match(self.pace){case Gallop{return true;}case Stand{}case Walk{}case Pace{}}return false;}
+    // Where a foot is in its round: 0 to 65535 while it is down, 65536 to 131071 while it swings.
+    int part(int foot,int phase){int d=self.duty(foot);int p=(phase-self.lands[foot])&65535;if(p<d){return p*65536/d;}return 65536+(p-d)*65536/m_max(65536-d,1);}
+    bool on(int foot,int phase){return self.part(foot,phase)<65536;}
+    // Shares of the stride, thousandths: carried by two legs of one side and no others; by two that stand crosswise; by none.
+    int one_sided(){int n=0;for(int i=0;i<500;i+=1){int p=i*131;bool a=self.on(LF,p);bool b=self.on(RF,p);bool c=self.on(LH,p);bool d=self.on(RH,p);if((a&&c&&!b&&!d)||(b&&d&&!a&&!c)){n+=1;}}return n*2;}
+    int crosswise(){int n=0;for(int i=0;i<500;i+=1){int p=i*131;bool a=self.on(LF,p);bool b=self.on(RF,p);bool c=self.on(LH,p);bool d=self.on(RH,p);if((a&&d&&!b&&!c)||(b&&c&&!a&&!d)){n+=1;}}return n*2;}
+    int flying(){int n=0;for(int i=0;i<500;i+=1){int p=i*131;if(!self.on(LF,p)&&!self.on(RF,p)&&!self.on(LH,p)&&!self.on(RH,p)){n+=1;}}return n*2;}
+}
+List<int> lands_of_(int lf,int rf,int lh,int rh){List<int> l=new List<int>();l.push(lf*TURN/1000);l.push(rf*TURN/1000);l.push(lh*TURN/1000);l.push(rh*TURN/1000);return l;}
+export Going going_at(Speed v,Length withers){int hip=withers.as_mm()*CAMEL_HIP/1000;int s=v.as_mms();        // Froude number: speed squared over gravity times the hip
+    int fr=s*s/m_max(9810*hip/1000,1);
+    Going g=new Going{pace:CamelPace.Stand,name:"standing",mms:s,milli:0,fore:TURN,hind:TURN,lands:lands_of_(0,0,0,0),froude:fr};if(s<250){return g;}
+    int hips=curve(nums("0 420 10 500 20 640 40 805 80 1015 120 1165 180 1340 250 1500 350 1680 450 1830 600 2020 800 2230 1000 2400 2000 2900 3500 3200 8200 3830 14000 4300 22000 4750 ")).at(fr);
+    g.milli=s*1000/m_max(hip*hips/1000,1);
+    if(fr<440){g.pace=CamelPace.Walk;g.name="walk";g.fore=curve(nums("0 740 40 700 120 650 250 600 440 560 ")).at(fr)*TURN/1000;g.hind=g.fore-TURN*15/1000;int lag=curve(nums("0 170 120 125 250 100 440 70 ")).at(fr);g.lands=lands_of_(lag,500+lag,0,500);}
+    else if(fr<3500){g.pace=CamelPace.Pace;g.name="pace";g.fore=curve(nums("440 455 1000 365 2000 305 3500 285 ")).at(fr)*TURN/1000;g.hind=g.fore-TURN*10/1000;g.lands=lands_of_(40,540,0,500);}
+    else{g.pace=CamelPace.Gallop;g.name="gallop";g.fore=curve(nums("3500 285 8200 245 14000 205 22000 185 ")).at(fr)*TURN/1000;g.hind=g.fore+TURN*10/1000;g.lands=lands_of_(430,560,0,140);}
+    return g;}
