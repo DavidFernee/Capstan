@@ -1,0 +1,44 @@
+// Keel football: roam. Somebody who goes wherever the match takes her: any path, any speed, turning, slowing, going backwards, with her eyes on the ball; and the moves she does on the way, a mark or a kick, blended in when they come.
+//
+//   Roam r=roam_of(able,body,who);
+//   List<Stance> l=r.goes_by(path,ball,doing,40);          path, ball: where her hips and the ball are, mm, every 40 ms;  doing: her moves, each with the moment the ball is met
+//
+// Her stride comes from her own run (training/doing.cap): at a speed between two that are worked out she does something between, and below a jog a smaller stride. Its length follows how fast she is really going, so the
+// foot that is down is nearly still, and football/match/footing does the rest. ASSUMED, by eye: how quickly she can turn, how far a head goes round before the shoulders do, how much she leans into a turn.
+export struct Doing_ { int at_;int move;P3 to; }                        // at_: which moment, counted from the first; to: what she faces while she does it, mm
+export struct Pace_ { Strides_ s;int fast;int far; }                           // how fast it goes, mm a second, and how far each two steps take her, mm
+export struct Roam { Able p;Physique b;int who;Pace_ jog;Pace_ run;Stance still;Stance holding;List<int> faced; }
+Pace_ pace_(Able p,Physique b,int hard){Strides_ s=strides_(p,b,false,hard);int far=whole_root_(s.gone.x*s.gone.x+s.gone.z*s.gone.z)/PER_MM;return new Pace_{s:s,fast:far*1000/s.long_,far:far};}
+export Roam roam_of(Able p,Physique b,int who){Strides_ c=strides_(p,b,true,850);return new Roam{p:p,b:b,who:who,jog:pace_(p,b,450),run:pace_(p,b,850),still:waiting(who),holding:footy_at(b,c.f,c.g,0),faced:new List<int>()};}
+int heading_(int x,int z){return angle_of_(x*1024,z*1024)*3600/WHOLE_TURN;}             // tenths of a degree to the left of +z
+int within_half_(int a){a=a%3600;if(a>1800){a-=3600;}if(a<-1800){a+=3600;}return a;}
+P3 middle_about_(List<P3> l,int i,int wide){int x=0;int y=0;int z=0;int n=0;for(int j=-wide;j<=wide;j+=1){int w=wide+1-m_abs(j);P3 q=l[m_clamp(i+j,0,l.len()-1)];x+=q.x*w;y+=q.y*w;z+=q.z*w;n+=w;}return p3(x/n,y/n,z/n);}
+export List<P3> smoothed(List<P3> l,int wide){List<P3> o=new List<P3>();for(int i=0;i<l.len();i+=1){o.push(middle_about_(l,i,wide));}return o;}
+// Her legs at one part of a stride, 0 to 1023, going at v. back: she goes backwards, and the stride is run the other way.
+Stance legs_at_(Roam r,int part,int v){Strides_ j=r.jog.s;Strides_ k=r.run.s;Stance a=j.g.at(r.b,part*j.long_/1024);Stance c=k.g.at(r.b,part*k.long_/1024);Stance p=stance_between(a,c,m_clamp((v-r.jog.fast)*1024/m_max(r.run.fast-r.jog.fast,1),0,1100),1024);
+    int small=small_(r,v);if(small<1024){p=stance_between(r.still,p,small,1024);}return p;}
+int small_(Roam r,int v){if(v>=r.jog.fast){return 1024;}return whole_root_(v*1024/r.jog.fast*1024);}
+int stride_far_(Roam r,int v){int w=m_clamp(v-r.jog.fast,0,(r.run.fast-r.jog.fast)*11/10);return m_max((r.jog.far+(r.run.far-r.jog.far)*w/m_max(r.run.fast-r.jog.fast,1))*small_(r,v)/1024,250);}
+// Arms that hold a ball, whatever the legs are doing.
+void arms_hold_(Stance p,Stance q){for(int s=0;s<2;s+=1){int o=12+s*27;for(int k=0;k<12;k+=1){p.n[o+k]=q.n[o+k];}for(int k=21;k<24;k+=1){p.n[o+k]=q.n[o+k];}}}
+const int IN_BY=260;const int OUT_BY=320;const int LEADS=900;const int TRAILS=800;                // ms, over which a move takes over and lets go; and the most of it that is used before the ball is met and after
+struct Part_ { Doing_ d;Go go; }
+// has: at which moments she has the ball and no move of hers says how.
+export List<Stance> goes_by(Roam r,List<P3> path,List<P3> ball,List<Doing_> doing,List<bool> has,int step){int n=path.len();List<P3> q=smoothed(path,240/step);List<P3> look=smoothed(ball,120/step);List<Stance> l=new List<Stance>();List<Part_> parts=new List<Part_>();for(int i=0;i<doing.len();i+=1){Go g=goes(r.p,doing[i].move,flat_out(),r.who+1);parts.push(new Part_{d:doing[i],go:g});}
+    // Which way she faces: along her way when she is quick, to the ball when she is slow, and what she is doing before either.
+    List<int> want=new List<int>();List<int> fast=new List<int>();for(int i=0;i<n;i+=1){P3 a=q[m_max(i-2,0)];P3 c=q[m_min(i+2,n-1)];int t=(m_min(i+2,n-1)-m_max(i-2,0))*step;int vx=(c.x-a.x)*1000/t;int vz=(c.z-a.z)*1000/t;int v=whole_root_(vx*vx+vz*vz);fast.push(v);P3 b=look[i];int to=heading_(b.x-q[i].x,b.z-q[i].z);if(m_abs(b.x-q[i].x)+m_abs(b.z-q[i].z)<1500&&i>0){to=want[i-1];}int h=to;
+            if(v>1200){int w=heading_(vx,vz);int off=within_half_(to-w);int keep=m_clamp((3600-v)*1024/2400,0,1024);h=w+off*keep/1024;}
+            for(int k=0;k<parts.len();k+=1){int ms=(i-parts[k].d.at_)*step;if(ms>-LEADS&&ms<200){P3 e=parts[k].d.to;h=heading_(e.x-q[i].x,e.z-q[i].z);}}want.push(h);}
+    List<int> face=new List<int>();int now=want[0];int rate=0;for(int i=0;i<n;i+=1){int off=within_half_(want[m_min(i+4,n-1)]-now);int most=3600*step/1000;int go=m_clamp(off*step/160,-most,most);rate=(rate*2+go)/3;now=now+rate;face.push(now);}
+    int part=(r.who*389)&1023;int phase=part*1024;
+    for(int i=0;i<n;i+=1){int v=fast[i];P3 a=q[m_max(i-2,0)];P3 c=q[m_min(i+2,n-1)];int goes_to=heading_(c.x-a.x,c.z-a.z);int off=within_half_(goes_to-face[i]);int along=1;if(m_abs(off)>1000){along=-1;}
+        phase+=along*v*step/1000*1024*1024/stride_far_(r,v);Stance p=legs_at_(r,((phase>>10)%1024+1024)%1024,v);p.n[0]=0;p.n[2]=0;
+        if(has[i]){arms_hold_(p,r.holding);}
+        // She leans into a turn, forwards as she sets off and back as she stops.
+        int turn_=0;if(i>1&&i<n-2){turn_=within_half_(face[i+2]-face[i-2])*1000/(4*step);}int lean=m_clamp(v*turn_/98100,-18,18);p.n[5]=p.n[5]-lean;p.n[8]=p.n[8]-lean;int more=0;if(i>3&&i<n-4){more=(fast[i+4]-fast[i-4])*1000/(8*step);}more=m_clamp(more/700,-7,9)*along;p.n[4]=p.n[4]+more;p.n[7]=p.n[7]+more;
+        // Her eyes are on the ball.
+        P3 b=look[i];int gx=b.x-q[i].x;int gz=b.z-q[i].z;int flat=whole_root_(gx*gx+gz*gz);if(flat>1200&&!has[i]){int side=m_clamp(within_half_(heading_(gx,gz)-face[i])/10,-105,105);int chest=side*35/100;p.n[6]=p.n[6]+chest;p.n[9]=m_clamp(side,-95,95);int up=angle_of_((b.y-r.b.tall*92/100)*1024,flat*1024)*360/WHOLE_TURN;p.n[10]=-m_clamp(up,-30,50)*8/10;}
+        // What she is doing.
+        for(int k=0;k<parts.len();k+=1){Part_ d=parts[k];int ms=(i-d.d.at_)*step;Movement m=d.go.f.m;int from_=m_max(-LEADS,-m.strikes);int to=m_min(TRAILS,m.lasts()-m.strikes);if(ms<=from_||ms>=to){continue;}int w=m_min(1024,m_min((ms-from_)*1024/IN_BY,(to-ms)*1024/OUT_BY));w=(w*w/1024*(3072-2*w))/1024;Stance u=footy_at(r.b,d.go.f,d.go.g,m.strikes+ms);u.n[0]=0;u.n[2]=0;p=stance_between(p,u,w,1024);}
+        p=turned_round(p,((face[i]+36000000)%3600)/10);p.n[0]=q[i].x;p.n[2]=q[i].z;l.push(p);}
+    r.faced=face;stands_firm(r.b,l,step);return l;}

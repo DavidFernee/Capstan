@@ -8,10 +8,7 @@
 //        tackler meets her. SIDE2 and WHO2 are then the other of the two: their skins
 //        are kept out of each other (apart.cap), so both must be written with the same COARSE, FEW, STEP, BEFORE and AFTER. They run in as they were running when their contact was worked out, and rucks walk up to it. The first of them has the ball, or it is in the air above them.
 //
-// THE FILE. The least byte comes first; places are 1/32 mm. "KFM1"; how many moments, two bytes, and how many of them come before the one that matters; ms between them, two bytes. For each: what crowd/lib/flock
-// has for a pose, 64 bones of twelve numbers; a byte, 1 if the ball is in sight; its middle, three bytes each with 2^23 added, and the way its long axis lies, four bytes each with 2^31 added, of 2^20.
-// Her place on the ground at that moment is the origin, and she faces +z; of two in contact, it is the origin of the take. Then the room she takes up on the ground: how far from the origin she comes, mm, two bytes. Then her body, as flock has one.
-// The other of the two is made as well, and the skins of both kept apart; whichever of them this is, the same is worked out.
+// THE FILE is as sent.cap has it. The other of the two is made as well, and the skins of both kept apart; whichever of them this is, the same is worked out.
 void contact_(Paints p,Borne w,Pair q,int take,bool second,List<int> n,List<Stance> mine,List<Now_> now_,int before,int after){Physique b=q.second;if(second){b=q.first;}Athlete a=footballer_of(p,n[8],n[9],b.tall,b.weight);a.coarse=m_clamp(n[4],1000,6000);a.few=m_clamp(n[5],1,60);Borne o=borne_of(a,p);
     List<Now_> l=a_take_(q,o.b,take,!second,n[3],before,after);List<Stance> theirs=new List<Stance>();for(int i=0;i<l.len();i+=1){theirs.push(l[i].s);}stands_firm(o.b,theirs,n[3]);
     List<bool> busy=busy_with(q,take,n[3],before,after);List<Held> balls=new List<Held>();List<Now_> first=now_;if(second){first=l;}for(int i=0;i<first.len();i+=1){balls.push(ball_held(first[i].ball,first[i].along));}
@@ -25,8 +22,5 @@ int main(){
         List<Now_> all_now=new List<Now_>();if(let q=two){all_now=a_take_(q,w.b,take,second,n[3],before,after);}else if(chain){all_now=a_chain_(who,w.b,n[2]/100%100,n[2]%100,n[2]/10000,n[3],before,after);if(all_now.len()==0){return 6;}}else if(n[2]==WAITING){all_now=a_wait_(n[1],n[3],before,after);}else if(n[2]==JOGGING){all_now=a_run_(who,w.b,450,n[3],before,after);}else if(n[2]==AT_A_RUN){all_now=a_run_(who,w.b,850,n[3],before,after);}else if(n[2]==THROWING_UP){all_now=a_throw_(w.b,n[3],before,after);}else{all_now=a_move_(who,w.b,n[2],n[3],before,after);}
         List<Stance> poses=new List<Stance>();for(int i=0;i<all_now.len();i+=1){poses.push(all_now[i].s);}stands_firm(w.b,poses,n[3]);
         if(n.len()==10){if(let q=two){if(n[8]<0||n[8]>2||n[9]<0||n[9]>15){return 2;}contact_(p,w,q,take,second,n,poses,all_now,before,after);}}
-        o.bytes(0x314D464B,4);o.bytes(all_now.len(),2);o.bytes(before,2);o.bytes(n[3],2);int far=0;
-        for(int i=0;i<all_now.len();i+=1){Now_ b=all_now[i];Rig r=w.rigged_in(b.s);send_moves_(o,moves_between(w.rest,r));far=m_max(far,(m_abs(r.pelvis.o.x)+m_abs(r.pelvis.o.z))/PER_MM);if(b.shown){o.byte_(1);}else{o.byte_(0);}send_place_(o,b.ball);P3 u=b.along;o.bytes(u.x+2147483648,4);o.bytes(u.y+2147483648,4);o.bytes(u.z+2147483648,4);}
-        o.bytes(m_clamp(far,0,65535),2);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Flock_ all_=flock_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){gather_in_(all_,w.l[i],c,w.rest.head.o,-1,-1,-1);}}
-        if(a.few>1){all_=thinned_but_hair(all_,a.coarse*48/1000);}send_flock_(o,all_);o.flush_();return o.bad*3;}
+        send_player(o,w,a,p,all_now,before,n[3]);return o.bad*3;}
     return 5;}
