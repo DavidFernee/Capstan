@@ -80,7 +80,7 @@ camera.stand(hair_on(k,sculptor,h.cut_,h.is_,h.rgb,seed,p3(0,0,0)));
 
 It keeps the hairline that their own face has, and hangs as it should from a head that is turned, bowed or leaned. All 187 named styles can be asked for; brows, lashes and beards are still theirs. `sources.sh` lists the files as `ONTO`, to go after their `PHOTO`.
 
-**These files are not built by `check.sh` here,** because the people they need are on #1367's branch and not on this one. They were built and run against that branch at `afca97150`. `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 257,081 hairs went through** head, body or shirt, 428 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: hair moving from one picture of a film to the next, helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
+**These files are not built by `check.sh` here,** because the people they need are on #1367's branch and not on this one. They were built and run against that branch at `dc44c769`. `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 255,957 hairs went through** head, body or shirt, 454 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: hair moving from one picture of a film to the next, helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
 
 ## Use it
 
@@ -214,7 +214,7 @@ Also before them, `programs/through.cap` put the 187 named styles on 94 people, 
 
 **On these heads**, the same run: **none of 5,990,377 hairs went through**; 3,970, one in 1,500, were ended or left out. A first run had found seven, all of long beards, through the thin rim of the collar, which is now taken thicker. `sweep` has not been run on them in full.
 
-**Since locks, soft hairlines and the finer light** (C back end), only samples have been run: `sweep 7 100` made 125 styles, none at fault; in `through 3 12`, 48 looks, none of 521,905 hairs went through, and 371, one in 1,400, were ended or left out. The full runs above are of the code before.
+**Since locks, soft hairlines and the finer light** (C back end), only samples have been run: `sweep 7 100` made 125 styles, none at fault; in `through 3 12`, 48 looks, none of 521,905 hairs went through, and 371, one in 1,400, were ended or left out. The full runs above are of the code before. `checks` passes with both back ends, 105 of 105.
 
 `check.sh` makes one style in a hundred; `check.sh all`, every one, and runs `through`.
 
