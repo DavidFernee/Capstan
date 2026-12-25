@@ -1,0 +1,35 @@
+// A copy of research/keel-physics/lib/thunder.cap (pull request #1358, c1d06f8a), laid out by capstanfmt. To be dropped for the original once that is on main.
+//
+// Keel physics: thunder. The sound of one flash of lightning, worked out from the shape of its channel. Nothing recorded.
+//
+//   List<int> p=thunder(away,rate,samples,seed);               metres to the foot of the channel; its loudest is Q_ONE; begins a tenth of a second before the first of it is heard
+//
+// Numbers are science/real's. The channel is crooked at every size. Each two metres of it sends out the push and pull of a hot gas that bursts outwards (Few, 1969), here 4 thousandths of a second long.
+// They are heard one after another as the sound from each arrives: where the channel lies across the line to the ear much of it comes at once, a clap; where it runs away from the ear it comes strung out, a rumble.
+// Air takes the top off what comes from far: by the square of the pitch, 10 dB in a kilometre at 1,500 a second (about what damp warm air does). A flash is usually three to five strokes down one channel, 40 to 80
+// thousandths of a second apart, the later ones weaker (Rakov and Uman), and the first has branches.
+//
+// LEFT OUT: hills and buildings that send it back, wind and warm layers that bend it. How crooked, how long and how strong each part is are drawn by lot within what is usual, so no two are alike.
+const int ROUND_T = 1686629713; const int BINS = 6;
+struct Dice_t { int s;
+    int one() { self.s = (self.s * 1103515245 + 12345) % 2147483648; return (self.s >> 8) * 32; }
+    int both() { return self.one() * 2 - Q_ONE; }
+}
+// From a point, in a direction, so many two-metre pieces; what is heard is put into one of six lists by how far it came.
+void channel_(List<List<int>> to, Dice_t d, int x, int y, int z, int lean, int side, int down, int pieces, int loud, int first, int rate) {
+    int wx = 0; int wz = 0; int mx = 0; int mz = 0; int cloud = q_int(4500);
+    for (int i = 0; i < pieces; i += 1) {
+        if (i % 60 == 0) { wx = d.both() * 8 / 10; wz = d.both() * 8 / 10; } if (i % 8 == 0) { mx = d.both() * 6 / 10; mz = d.both() * 6 / 10; } int ux = lean + wx + mx + d.both() * 4 / 10; int uz = side + wz + mz + d.both() * 4 / 10; int uy = down + d.both() * 3 / 10;
+        if (y > cloud) { uy = uy / 8; ux = ux * 2; } int l = q_sqrt(q_mul(ux, ux) + q_mul(uy, uy) + q_mul(uz, uz)); x += q_div(2 * ux, l); y += q_div(2 * uy, l); z += q_div(2 * uz, l); if (y < 0) { return; }
+        int r = q_sqrt(q_mul(x, x) + q_mul(y, y) + q_mul(z, z)); int at = q_to(r, rate) / 343 - first; int bin = q_min(q_to(r, 1) / 900, BINS - 1); List<int> l_ = to[bin]; if (at < 0 || at >= l_.len()) { continue; } l_[at] = l_[at] + q_mul(loud, q_div(q_int(100), r));
+        if (loud > Q_ONE * 9 / 10 && y < cloud && d.one() < Q_ONE / 220) { channel_(to, d, x, y, z, ux + d.both() * 3 / 2, uz + d.both() * 3 / 2, -Q_ONE * 6 / 10, 60 + q_to(d.one(), 240), loud / 3, first, rate); } }
+}
+export List<int> thunder(int away, int rate, int samples, int seed) {
+    Dice_t d = new Dice_t{s: seed * 7919 + 17}; List<List<int>> to = new List<List<int>>(); for (int i = 0; i < BINS; i += 1) { to.push(new List<int>(samples, 0)); }
+    int first = q_to(away * 9 / 10, rate) / 343 - rate / 10; channel_(to, d, away, Q_ONE, 0, d.both() / 3, d.both() / 3, Q_ONE, 3600, Q_ONE, q_max(first, 1), rate);
+    List<int> sum = new List<int>(samples, 0); for (int b = 0; b < BINS; b += 1) { int km = 2 * b + 1; int hz = q_div(q_int(1500), q_sqrt(q_int(km) * 45 / 100)); int k = Q_ONE - q_exp(-q_mul(ROUND_T, hz) / rate); int a = 0; int c = 0; List<int> l = to[b]; for (int i = 0; i < samples; i += 1) { a += q_mul(l[i] - a, k); c += q_mul(a - c, k); sum[i] = sum[i] + c; } }
+    // Its later strokes, down the same channel without the branches: near enough the same again.
+    List<int> all = new List<int>(samples, 0); int strokes = 3 + q_to(d.one(), 2); int at = 0; int loud = Q_ONE; for (int s = 0; s < strokes; s += 1) { for (int i = at; i < samples; i += 1) { all[i] = all[i] + q_mul(sum[i - at], loud); } at += rate * 4 / 100 + q_to(d.one(), rate * 4 / 100); loud = qn(35, 100) + d.one() * 35 / 100; }
+    // The push and the pull: a straight fall from high to low.
+    int n = rate * 4 / 1000; int most = 1; List<int> whole = new List<int>(samples, 0); for (int i = 0; i < samples; i += 1) { int p = 0; for (int k = 0; k < n && k <= i; k += 1) { p += q_mul(all[i - k], Q_ONE - 2 * Q_ONE * k / n); } whole[i] = p; most = q_max(most, q_abs(p)); }
+    for (int i = 0; i < samples; i += 1) { whole[i] = q_div(whole[i], most); int left = samples - i; if (left < samples / 5) { whole[i] = q_mul(whole[i], qn(left * 5, samples)); } } return whole; }

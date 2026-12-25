@@ -1,0 +1,97 @@
+// A copy of research/keel-physics/lib/propeller.cap (pull request #1358, c1d06f8a), laid out by capstanfmt. One change: a turn is added where the first blade could sit before the start of the list and stop the program. To be dropped for the original once that is on main.
+//
+// Keel physics: propeller. The sound of a propeller, worked out from its blades, its speed and its pull. Nothing recorded.
+//
+//   Screw s=screw_of(5,qn(1194,1000),qn(20,100));             blades; radius, m; how wide a blade is, m
+//   Beat b=s.beat(rpm,pull,power,flying,ahead,aside);         or beat_on(...,uneven), on an aircraft; newtons, watts, how fast it flies, m/s, and where the ear is that flies along with it: metres ahead of the blades' plane (less than nothing: behind) and off the shaft
+//   b.tone(k)                                                 how strong the k-th multiple of the blades' beat is if all blades were alike: greatest push, Pa
+//   List<int> p=b.sounds(rate,samples,seed,rough);            Pascals. rough: by how much of itself a blade's pull wanders in broken air; Q_ONE/20 is a calm day
+//   List<int> q=s.washes(rpm,flying,back,off,rate,samples,seed);   the push on what stands in the blades' wash, such as a canopy, as each blade's wake goes by. Pascals, on its outside
+//   List<int> h=rushing(flying,along,area,rate,samples,seed);      the push of air rubbing along a skin, evened out over a pane of so many square metres, so far along from the nose
+//   List<int> p=behind_a_wall(p,rate,kg);                     the same as heard through a wall or canopy of so many kilograms a square metre
+//
+// Numbers are science/real's. A blade makes sound in two ways. It pushes on the air, and an ear feels that push come and go as the blade goes round. And it has thickness, so it shoves air
+// aside in front and lets it back behind. Both are Ffowcs Williams and Hawkings's formula (1969) for things small beside the length of the sound, added up over six places along the blade.
+// For each multiple n of the turning, w = n x turning:
+//   P = 1/(2 pi) x sum over the turn of [ (i w / c + 1/r) Fr / (4 pi r) - w w x density x volume / (4 pi r) ] x e^(-i w (time of leaving + r/c))
+// r is the way the sound went, from where the blade was to where the ear will be, both flying along; Fr the push towards the ear. Close by and far off are both in it. Standing still and far off
+// it is Gutin's formula of 1936 for the push and Deming's of 1938 for the thickness.
+//
+// LEFT OUT: the engine and its exhaust, the gears, what the body and the ground send back, and shock waves, so the tips must stay slower than sound. The hiss of air leaving the blades is
+// Brooks, Pope and Marcolini's (1989), at its strongest place along the blade only. How the pull and the thickness are spread along a blade is a plain guess at a usual one.
+const int SPOTS = 6; const int ROUND_P = 1686629713; const int STEPS_P = 640; const int AIR_P = 322122547; const int SOUND_P = 343;
+export int far_out(int k) { return qn(35 + 12 * k + k / 5 * 2, 100); }                                              // parts of the radius
+export int pulls_there(int k) { int x = far_out(k); return q_mul3(x, x, q_sqrt(Q_ONE - q_mul(x, x))); }
+int thick_there(int k) { return qn(16 - 2 * k, 100); }                                          // of its width
+export struct Screw { int blades; int radius; int wide;
+    Beat beat(int rpm, int pull, int power, int flying, int ahead, int aside) { return self.beat_on(rpm, pull, power, flying, ahead, aside, 0); }
+    // On an aircraft. The nose and the wings slow and bend the air ahead of them, so a blade pulls harder as it passes in front of each wing: by `uneven` of itself, SUPPOSED, over about 20 degrees.
+    Beat beat_on(int rpm, int pull, int power, int flying, int ahead, int aside, int uneven) {
+        int turning = ROUND_P * rpm / 60; int most = 7000 * 60 / rpm + 1; List<int> pr = new List<int>(most + 1, 0); List<int> pi = new List<int>(most + 1, 0); int all = 0; for (int k = 0; k < SPOTS; k += 1) { all += pulls_there(k); }
+        int mach = flying / SOUND_P; int slow = Q_ONE - q_mul(mach, mach); List<int> way = new List<int>(STEPS_P, 0); List<int> push = new List<int>(STEPS_P, 0); List<int> ang = new List<int>(STEPS_P, 0);
+        for (int k = 0; k < SPOTS; k += 1) {
+            int x = q_mul(far_out(k), self.radius); int share = q_div(pulls_there(k), all); int ft = q_mul(share, pull) / self.blades; int fq = q_div(q_mul(share, q_div(power, turning)), x) / self.blades;
+            int volume = q_mul(q_mul3(thick_there(k), self.wide, self.wide) * 68 / 100, self.radius * 12 / 100); int speed = q_sqrt(q_mul(q_mul(turning, x) / 64, q_mul(turning, x) / 64) + q_mul(flying / 64, flying / 64)) * 64;
+            for (int s = 0; s < STEPS_P; s += 1) {
+                int a = ROUND_P * s / STEPS_P; int dy = aside - q_mul(x, q_cos(a)); int dz = -q_mul(x, q_sin(a)); int dd = q_mul(ahead, ahead) + q_mul(dy, dy) + q_mul(dz, dz); int md = q_mul(mach, ahead);
+                int r = q_div(md + q_sqrt(q_mul(md, md) + q_mul(slow, dd)), slow); int ex = q_div(ahead + q_mul(mach, r), r); int ey = q_div(dy, r); int ez = q_div(dz, r);
+                // The air is pushed backwards by the pull, and along with the blade by the turning.
+                push[s] = q_mul(crossing_(a, uneven), q_mul(fq, q_mul(ez, q_cos(a)) - q_mul(ey, q_sin(a))) - q_mul(ft, ex)); way[s] = r; ang[s] = a + q_mul(turning, r) / SOUND_P; }
+            for (int n = 1; n <= most; n += 1) { int w = turning * n; int half = q_div(q_mul(w, self.wide) / 2, speed); int spread = lift_seen(half); int bulk = q_mul3(q_mul(w, AIR_P), volume, bulk_seen(half)); int re = 0; int im = 0;
+                for (int s = 0; s < STEPS_P; s += 1) { int r = way[s]; int by = q_div(Q_ONE, 2 * ROUND_P) / STEPS_P; int f = q_mul(push[s], spread); int near = q_div(f, q_mul(r, r)) - q_mul(q_div(bulk, r), w); int away = q_mul(q_div(f, r), w) / SOUND_P;
+                    int c = q_cos(ang[s] * n); int d = q_sin(ang[s] * n); re += q_mul(q_mul(near, c) + q_mul(away, d), by); im += q_mul(q_mul(away, c) - q_mul(near, d), by); }
+                pr[n] = pr[n] + 2 * re; pi[n] = pi[n] + 2 * im; } }
+        int tip = q_mul(turning, self.radius); return new Beat{blades: self.blades, turning: turning, pr: pr, pi: pi, hiss: self.hisses(tip, q_sqrt(q_mul(ahead, ahead) + q_mul(aside, aside))), hiss_hz: self.hiss_at(tip)}; }
+    // Behind a blade hangs a thin sheet of slowed air, as deep as 0.98 x root(drag x width / how far back) and as wide as a quarter of root(drag x width x how far back) (Schlichting). A canopy cuts
+    // through one after another. No two are alike: the sheets sway and tear. How much of the lost push a sloping canopy feels, 3 parts in 10, is SUPPOSED, and so is how much they sway.
+    List<int> washes(int rpm, int flying, int back, int off, int rate, int samples, int seed) {
+        int turning = ROUND_P * rpm / 60; int round_ = q_mul(turning, off); int drag = q_mul(qn(12, 1000), self.wide); int past = q_sqrt(q_mul(round_ / 64, round_ / 64) + q_mul(flying / 64, flying / 64)) * 64;
+        int lost = q_mul(past, q_mul(qn(98, 100), q_sqrt(q_div(drag, back)))); int wide_ = q_max(q_div(q_sqrt(q_mul(drag, back)) / 4, round_) * rate, Q_ONE); int most = q_mul(q_mul(q_mul(flying, AIR_P), lost), qn(3, 10));
+        List<int> out = new List<int>(samples, 0); int dice = seed * 7919 + 17; int beats = q_max(q_to(q_div(q_mul(turning / 64, qn(samples, rate)), ROUND_P / 64), 1), 1) * self.blades;
+        List<int> own = new List<int>(); for (int b = 0; b < self.blades; b += 1) { dice = (dice * 1103515245 + 12345) % 2147483648; own.push(Q_ONE + ((dice >> 8) - 4194304) * 64 * 15 / 100); }
+        for (int k = 0; k < beats; k += 1) { dice = (dice * 1103515245 + 12345) % 2147483648; int sway = ((dice >> 8) - 4194304) * 64; dice = (dice * 1103515245 + 12345) % 2147483648; int torn = ((dice >> 8) - 4194304) * 64; int at = q_int(samples) / beats * k + q_mul(q_int(samples) / beats, sway) * 3 / 100; int loud = q_mul3(most, own[k % self.blades], Q_ONE + torn * 3 / 10); int w = q_mul(wide_, Q_ONE + sway * 3 / 10);
+            int reach = q_to(w * 3, 1) + 1; int mid = at / Q_ONE; for (int i = mid - reach; i <= mid + reach; i += 1) { int d = q_div(q_int(i) - at, w); int j = ((i % samples) + samples) % samples; out[j] = out[j] - q_mul(loud, q_exp(-q_mul(d, d) * 7 / 10)); } }
+        return out; }
+    // The skin of slowed air at the back of the blade, near the tip.
+    int skin(int tip) { int re = q_div(q_mul(tip * 8 / 10, self.wide), qn(150, 10000000) / 64) / 64; return q_mul(self.wide, q_div(qn(46, 1000), q_pow(re, Q_ONE / 5))); }
+    int hiss_at(int tip) { int m = tip * 8 / 10 / SOUND_P; return q_mul(q_div(q_mul(qn(2, 100), q_pow(m, -Q_ONE * 6 / 10)), self.skin(tip)), tip * 8 / 10); }
+    // Root of the mean square, Pa. The middle band is 10 log(skin x M^5 x length x 2 / r2) + 125 dB, and the bands beside it add about 6 dB.
+    int hisses(int tip, int r) { int m = tip * 8 / 10 / SOUND_P; int s = q_div(q_mul3(self.skin(tip), q_pow(m, 5 * Q_ONE), self.radius * 3 / 10) * 2 * self.blades, q_mul(r, r)); return q_mul(q_sqrt(s) * 2, q_int(36)); }
+}
+// A wing out to each side, a quarter and three quarters of a turn round.
+int crossing_(int a, int uneven) { if (uneven == 0) { return Q_ONE; } int c = q_mul(q_cos(a), q_cos(a)); return Q_ONE + q_mul(uneven, q_exp(-c * 6)); }
+export Screw screw_of(int blades, int radius, int wide) { return new Screw{blades: blades, radius: radius, wide: wide}; }
+// A push, or a thickness, spread over the width of a blade goes by an ear over a while, which dulls the top.
+int lift_seen(int half) { if (half < Q_ONE / 50) { return Q_ONE; } return q_div(q_sin(half), half); }
+int bulk_seen(int half) { if (half < Q_ONE / 5) { return Q_ONE; } return q_div(3 * (q_sin(half) - q_mul(half, q_cos(half))), q_mul3(half, half, half)); }
+export struct Beat { int blades; int turning; List<int> pr; List<int> pi; int hiss; int hiss_hz;
+    int tone(int k) { int n = k * self.blades; return self.blades * q_sqrt(q_mul(self.pr[n], self.pr[n]) + q_mul(self.pi[n], self.pi[n])); }
+    // One blade's push on the ear through one turn.
+    List<int> once(int points) { List<int> o = new List<int>(points, 0); int most = q_min(self.pr.len(), points / 2); for (int n = 1; n < most; n += 1) { for (int i = 0; i < points; i += 1) { int a = ROUND_P * ((i * n) % points) / points; o[i] = o[i] + q_mul(self.pr[n], q_cos(a)) - q_mul(self.pi[n], q_sin(a)); } } return o; }
+    // No two blades are set quite alike: a few parts in a thousand in place and in a hundred in pull. That is the slow growl under the beat.
+    List<int> sounds(int rate, int samples, int seed, int rough) {
+        List<int> one = self.once(1024); int turns = q_to(q_div(q_mul(self.turning / 64, q_div(q_int(samples), q_int(rate))), ROUND_P / 64), 1); if (turns < 1) { turns = 1; }
+        List<int> out = new List<int>(samples, 0); int dice = seed * 7919 + 17; List<int> gust = new List<int>(turns * 4, 0); List<int> air = new List<int>(samples, 0);
+        for (int i = 0; i < gust.len(); i += 1) { dice = (dice * 1103515245 + 12345) % 2147483648; gust[i] = q_mul(((dice >> 8) - 4194304) * 64, rough); }
+        // Broken air hangs in one place while blade after blade cuts it, so a gust is felt by all of them in turn.
+        for (int b = 0; b < self.blades; b += 1) { dice = (dice * 1103515245 + 12345) % 2147483648; int off = ((dice >> 8) - 4194304) * 4 / 1000; dice = (dice * 1103515245 + 12345) % 2147483648; int own = Q_ONE + ((dice >> 8) - 4194304) * 64 * 2 / 100;
+            for (int i = 0; i < samples; i += 1) { int at = q_int(turns) * i / samples + Q_ONE * b / self.blades + off * 16 + Q_ONE; int whole = (at % Q_ONE) * 1024; int j = whole >> 28; int u = whole & (Q_ONE - 1); int g = (q_int(turns) * 4) * i / samples; int e = (g >> 28) % gust.len(); int v = g & (Q_ONE - 1);
+                int k = q_mul(own, Q_ONE + gust[e] + q_mul(gust[(e + 1) % gust.len()] - gust[e], v)); out[i] = out[i] + q_mul(k, one[j % 1024] + q_mul(one[(j + 1) % 1024] - one[j % 1024], u)); } }
+        // The hiss, a broad hump of noise that swells as each blade comes round. Gone through twice, so that its end runs into its beginning.
+        int w = q_mul(ROUND_P, q_min(self.hiss_hz, q_int(rate) / 4)) / rate; int k1 = Q_ONE - q_exp(-w); int k2 = Q_ONE - q_exp(-w / 4); int a = 0; int c = 0; int sum = 0;
+        for (int i = 0; i < samples; i += 1) { dice = (dice * 1103515245 + 12345) % 2147483648; air[i] = ((dice >> 8) - 4194304) * 64; }
+        for (int i = -samples; i < samples; i += 1) { int j = i; if (j < 0) { j += samples; } a += q_mul(air[j] - a, k1); c += q_mul(a - c, k2); if (i >= 0) { sum += q_mul(a - c, a - c) / samples; out[i] = out[i] * 16; } }
+        int loud = q_div(self.hiss, q_max(q_sqrt(sum), 1)) * 16; a = 0; c = 0;
+        for (int i = -samples; i < samples; i += 1) { int j = i; if (j < 0) { j += samples; } a += q_mul(air[j] - a, k1); c += q_mul(a - c, k2); if (i >= 0) { int t = ROUND_P * ((turns * self.blades * i) % samples) / samples; out[i] = (out[i] + q_mul(q_mul(a - c, loud), Q_ONE + q_cos(t) / 2)) / 16; } }
+        return out; }
+}
+// Air rubbing along a skin beats on it with 7 thousandths of the push of the wind (Willmarth), about evenly at every pitch up to the wind's speed / (2 pi x the slowed skin of air). A pane feels many
+// small eddies at once, which even out: an eddy holds together for 1 / 0.12 of its length along the wind and 1 / 0.7 across it (Corcos), so above the pitch where one is as big as the pane it is felt less and less.
+export List<int> rushing(int flying, int along, int area, int rate, int samples, int seed) {
+    int skin = q_mul(along, q_div(qn(46, 1000), q_pow(q_div(q_mul(flying, along), qn(150, 10000000) / 64) / 64, Q_ONE / 5))); int top = q_min(q_div(flying, skin), q_int(rate) * 2); int big = q_div(q_mul(flying * 7 / 10, qn(345, 100)), q_sqrt(area));
+    int rms = q_mul(q_mul(q_mul(flying, flying), AIR_P / 2), qn(7, 1000)); List<int> out = new List<int>(samples, 0); int dice = seed * 7919 + 17; for (int i = 0; i < samples; i += 1) { dice = (dice * 1103515245 + 12345) % 2147483648; out[i] = ((dice >> 8) - 4194304) * 64; }
+    out = dulled(out, rate, top); int sum = 0; for (int i = 0; i < samples; i += 1) { sum += q_mul(out[i], out[i]) / 16; } int k = q_div(rms, q_max(q_sqrt(sum / samples * 16), 1)); for (int i = 0; i < samples; i += 1) { out[i] = q_mul(out[i], k); } return dulled(out, rate, big); }
+// A wall that only its weight holds still lets through 1 / (1 + i w kg / (2 x density x c)): the higher, the less. For a sound that goes round.
+export List<int> behind_a_wall(List<int> p, int rate, int kg) { return dulled(p, rate, q_div(q_int(2 * SOUND_P) * 12 / 10, kg)); }
+// Less and less above a pitch, told in radians a second. For a sound that goes round: gone through twice, so that its end runs into its beginning.
+List<int> dulled(List<int> p, int rate, int w) { int k = Q_ONE - q_exp(-w / rate); int a = 0; int n = p.len(); List<int> o = new List<int>(n, 0); for (int i = -n; i < n; i += 1) { int j = i; if (j < 0) { j += n; } a += q_mul(p[j] - a, k); if (i >= 0) { o[i] = a; } } return o; }

@@ -539,7 +539,7 @@ def main():
         if r.returncode != 0:
             sys.exit(f"stage and relief:\n{r.stdout}{r.stderr}")
         report.append("stage and relief: " + r.stdout.strip().split("\n")[-1])
-        parts = [f"examples/shroud/menus/sound/{n}.cap" for n in ("real", "struck", "numbers", "noises")]
+        parts = [f"examples/shroud/menus/sound/{n}.cap" for n in ("real", "struck", "thunder", "propeller", "numbers", "noises")]
         r = run(build(capstanc, cc, cflags, tmp, "tests/shroud/noises.cap", "noises", parts), check=False)
         if r.returncode != 0:
             sys.exit(f"menu sounds:\n{r.stdout}{r.stderr}")

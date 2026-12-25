@@ -20,13 +20,13 @@ runtime stand-in from `research/keel-live` (not on `main` yet). It is not the Ca
 
 ## Sound
 
-Nothing is recorded. `sound/noises.cap` works out each sound when the page opens, about a quarter of a second for all of them, from what
+Nothing is recorded. `sound/noises.cap` works out each sound when the page opens, one after another, about a second and a half for all of them, from what
 the thing is made of: the pitches of a steel door, a panel or a matchbox; the push of a bolt, a switch or a raindrop landing; a hinge that
-sticks and slips; bubbles in puddles; a crooked lightning channel; a propeller's tones; the echo of a bare cell. It builds on the physics
-library's `struck.cap` and `real.cap`, copied here until they are on `main`. `web/sound.js` only plays, and knows nothing of menus, so a
+sticks and slips; bubbles in puddles; a crooked lightning channel; a propeller's blades and their wakes; the echo of a bare cell. It builds on the physics
+library's `struck.cap`, `thunder.cap`, `propeller.cap` and `real.cap`, copied here until they are on `main`. `web/sound.js` only plays, and knows nothing of menus, so a
 game may use it for its own sounds.
 
-`tests/shroud/noises.cap` checks pitches, drop speeds, bubbles, tones and echo against formulas and published figures. No finished sound
+`tests/shroud/noises.cap` checks pitches, drop speeds, bubbles, echo and how rough thunder and the propeller are against formulas and published figures. No finished sound
 has been compared with the real thing. Damping, sizes, speeds, and how loud each is beside the others, are our choices. A browser stays
 silent until the first click, tap or key, and does not count a gamepad's button as one.
 

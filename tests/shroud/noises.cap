@@ -28,6 +28,42 @@ int loudest(List<int> s, int from, int to) {
     return m;
 }
 
+void between(Count c, int got, int least, int most, string name) {
+    if (got >= least && got <= most) { c.passed += 1; } else {
+        c.failed += 1;
+        println($"FAIL {name}: got {got}, want {least} to {most}");
+    }
+}
+
+// Kurtosis: the mean fourth power over the square of the mean square, to the nearest whole.
+int peaky(List<int> s, int from, int n) {
+    int two = 0;
+    int four = 0;
+    for (int i = from; i < from + n; i += 1) {
+        int v = s[i] / 16;
+        two += v * v;
+        four += v * v * v * v / 1024;
+    }
+    int mean = int_max(1, two / n);
+    return (four / n * 1024 + mean * mean / 2) / (mean * mean);
+}
+
+// How far the strengths of stretches of `step` lie from their mean, hundredths of it.
+int uneven(List<int> s, int step) {
+    List<int> l = new List<int>();
+    int sum = 0;
+    for (int i = 2; i + step <= s.len(); i += step) {
+        int e = 0;
+        for (int k = 0; k < step; k += 1) { e += s[i + k] * s[i + k]; }
+        l.push(isqrt(e / step));
+        sum += isqrt(e / step);
+    }
+    int mean = sum / l.len();
+    int off = 0;
+    for (int i = 0; i < l.len(); i += 1) { off += int_abs(l[i] - mean); }
+    return off * 100 / l.len() / mean;
+}
+
 int main() {
     Count c = new Count{failed: 0, passed: 0};
     // Steel, 1 by 0.5 m, 5 mm: D = 2289.4 N m, 39.25 kg/m2, so pi/2 x 7.6373 x (1 + 4) = 59.98 Hz, and
@@ -48,9 +84,13 @@ int main() {
     near(c, q_to(drop_speed(q_int(2)), 100), 649, 200, "a 2 mm drop, cm/s");
     near(c, q_to(drop_speed(q_int(4)), 100), 883, 200, "a 4 mm drop, cm/s");
     near(c, bubble_hz(1000), 3260, 1, "a bubble 1 mm in radius");
-    // From tables: J1(1) = 0.440051, J4(2) = 0.033996.
-    near(c, q_to(bessel(1, Q_ONE), 1000000), 440051, 1, "J1(1)");
-    near(c, q_to(bessel(4, q_int(2)), 1000000), 33996, 2, "J4(2)");
+    // Recordings of thunder have a kurtosis of 7 to 32 over five seconds: neither one bang nor a hiss, which has 3.
+    List<int> t = noise(NOISE_THUNDER, 1);
+    between(c, peaky(t, 2, 24000 * 5), 7, 32, "how peaky thunder is");
+    // A pure hum has 1.5. The propeller beats 100 times a second, and each beat is unlike the last.
+    List<int> b = noise(NOISE_BLADES, 1);
+    between(c, peaky(b, 2, 24000 * 4), 2, 5, "how peaky a propeller is");
+    between(c, uneven(b, 24000 / 100), 8, 60, "how much its beats differ, hundredths");
     // 0.161 x 23.328 / (49.68 x 0.02 + 0.8) = 2.0941 s.
     near(c, q_to(cell_seconds(), 1000), 2094, 10, "how long the cell echoes, ms");
     // All of them: as loud as they may be and no louder, the same each time, and no seam where one goes round.
