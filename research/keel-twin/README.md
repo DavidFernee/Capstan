@@ -143,7 +143,7 @@ Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own spri
 - **Supposed, not published:** axle places except the Bushmaster's, wheel sizes, springs, drag, rolling resistance and the height and place of the centre of gravity.
 - **Outside only:** guns and turrets are plain shapes, with nothing inside and no performance. The camouflage has the colours and scale of the Army's, in shapes of its own.
 - **Rolling:** all four can be pictured moving at a steady 12 m/s. Each wheel turns by exactly the ground that passes under it, and a check requires that it does not slip. The Abrams' tracks run: each link goes straight along the runs and round the idler and sprocket, and stays within 25 mm of the true line of the track (31 mm is the most its length allows). The camera travels with her, so ground and grass blur. The springs do not move meanwhile.
-- **Not yet:** steering, braking, acceleration and bouncing over bumps belong to the physics engine, which is to be built separately.
+- **Not yet:** the Army's vehicles do not steer, brake or bounce here. The road vehicles below do, and so does the physics session's Abrams.
 
 ## Road vehicles
 
@@ -199,6 +199,62 @@ Size, weight, tyres and power are as printed, or marked in `road/fleet` as suppo
 - **Printed figures that disagree** are noted in `road/fleet`: the hatch's turning circle (10.2 and 11 m), the light truck's (10.2 and 12.4 m), and a turning circle for the medium SUV that is really its radius.
 
 This is a model of each kind. It is not yet a twin in the full sense, which follows one vehicle through its life with that vehicle's own data (stage T5 of [PROGRAMME.md](PROGRAMME.md)). Not for design, repair, loading or any decision about a real vehicle.
+
+### On the move
+
+![The dual-cab ute hard round a bend](images/road-cornering.jpg)
+
+![Five engine bays and an electric car's front boot](images/road-bonnets.jpg)
+
+Every kind but the motorcycle can be driven, on the physics engine of `research/keel-physics`. Nothing moves a vehicle but the ground pushing its tyres.
+
+- **She needs fuel, or charge.** An engine burns what its work and its own friction take out of the tank, and stops when the tank is empty. A hybrid, a battery vehicle and the hydrogen bus draw on batteries too, and take some back in braking. Nothing starts without a key and a sound 12-volt battery (`land/works`).
+- **She does no more than friction allows.** Tyres pull, brake and corner out of one share of grip, and slide past it. She leans, dips and squats on her springs. Brakes let go of a wheel about to lock, and the engine is held back when its wheels spin, as on new cars; both can be turned off (`road/driving`).
+- **Trailers** hang on their couplings, cut corners, and share their weight as the regulator's limits have it.
+- **Bonnets open** on the ten cars, utes and van: a petrol engine, hybrid or diesel, lying across or along, a van's service points, or an electric car's front boot (`land/enginebay`). They are generic and no maker's.
+
+```
+World w=road_world(DRY);   Moving m=on_the_road(w,6,0,0,100);        // the dual-cab ute, with a driver
+int put=m.k.fill(60000);   m.k.key=true;   int why=m.k.start();   m.k.way=1;
+m.pedals(700,0);   m.wheel(-250);   rolls_on(m,480);                 // thousandths of pedal and of lock; one second
+```
+
+| Driven | Model | Known |
+|---|---|---|
+| Small hatch to 100 km/h | 9.4 s | 11.0 s printed |
+| Medium sedan | 7.0 s | 7.2 s printed |
+| Small SUV | 9.4 s | 10.28 s timed, on a damp road |
+| Medium SUV | 8.6 s | 8.0 s printed |
+| Electric SUV | 6.1 s | 5.83 s timed |
+| Four-wheel drive wagon | 10.9 s | 10.7 to 10.85 s timed |
+| Dual-cab ute | 9.8 s | 10.7 s printed |
+| Electric SUV, 100 km/h to rest | 39.8 m | 35.0 m timed |
+| Four-wheel drive wagon, 100 km/h to rest | 43.9 m | 41.25 m timed |
+| Turning circles of ten vehicles | within 0.4% | printed |
+
+**The fuel test, driven.** `drive_day` drives a vehicle round the ADR 81/02 cycle on the pedals and reads the tank. It is a second road to the same figure, and a harder one than the sums above:
+
+| | Driven | Known | |
+|---|---|---|---|
+| Small hatch | 3.5 L/100 km | 4.0 printed | -12% |
+| Medium sedan | 3.6 L/100 km | 4.0 printed | -9% |
+| Small SUV | 7.9 L/100 km | 7.3 printed | +7% |
+| Medium SUV | 4.1 L/100 km | 4.5 printed | -8% |
+| Electric SUV | 143 Wh/km | 149 printed, on another cycle | -4% |
+| Four-wheel drive wagon | 9.5 L/100 km | 7.6 printed | +25% |
+| Dual-cab ute | 8.5 L/100 km | 7.1 printed | +20% |
+| People mover | 7.4 L/100 km | 6.5 printed | +13% |
+| Delivery van | 8.7 L/100 km | 8.0 printed | +9% |
+| Tray ute | 8.5 L/100 km | 7.4 printed | +14% |
+| Battery-electric bus | 862 Wh/km | 1180 measured in Victoria | -26% |
+| Hydrogen bus | 5.4 kg hydrogen/100 km | 6.2 measured in Victoria | -12% |
+
+- **The diesels with automatic gearboxes are too thirsty.** The first drive was 35% over. Two unreal habits were put right: holding low gears on a light pedal, and churning the converter while held at a red light. What is left is not explained and has not been tuned away. At a steady speed the power at the wagon's wheels agrees with a sum by hand within 3%.
+- **Supposed, for want of figures:** most gear ratios, every height of the centre of gravity, springs, dampers and tyre stiffness, tyre friction (1.0 for cars, 0.9 for utes and vans, 0.7 for heavy vehicles, on dry bitumen), the hybrids' pull from rest, and the hydrogen bus's cell and battery.
+- **Two printed torques** for the electric SUV disagree, 420 and 350 Nm. 420 is used.
+- **Not here:** stability control, brakes that fade, grip that falls as load rises, wind, damage; engine covers and tilting cabs on trucks and buses; a trailer that resists its truck's leaning. An articulated truck can be driven but not yet drawn in motion. No motorcycle, which would have to be balanced.
+
+Not for teaching anybody to drive, judging a real vehicle's safety, or reconstructing a crash.
 
 ## The twin on trial
 
@@ -307,7 +363,8 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 295 pass |
-| Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed (`programs/road_checks.cap`) | 82 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
+| Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed, and that nothing beneath a bonnet stands through it (`programs/road_checks.cap`) | 92 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
+| The same vehicles in motion: fuel and batteries, speed, braking, bends, hills, trailers and drawn where the physics has them (`programs/drive_checks.cap`) | 35 pass. |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.

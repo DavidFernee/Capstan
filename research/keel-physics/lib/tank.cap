@@ -1,0 +1,41 @@
+// Keel physics: tank. The M1A2 Abrams of the digital twin programme (research/keel-twin/army/vehicles.cap, #1228) standing on this engine's
+// springs and tracks. Its outward shape and its wheels are theirs, read and not changed; the way it moves is ours.
+//
+//   Tank t=abrams(world,x,y,z);   t.v.drive(...)  t.v.act()  world.step()      y: how high its centre stands
+//   List<Soup> l=t.drawn();                                                     ten times life, as show.cap
+//
+// Published (#1228's SOURCES.md): 67 tonnes, 1,119 kW, 67 km/h, 9.7 x 3.7 x 3.09 m. The places of its wheels are the twin's, supposed.
+// ASSUMED here: a hull of three welded blocks, 55 tonnes and 3.4 at each end, which sets how she pitches; centre of gravity 1.2 m up over the middle of the road wheels; springs that settle 150 mm, and their dampers; 300 kg a road
+// wheel, 250 kg an end wheel, 2 tonnes a track; seven tenths of the power reaching the tracks; 400 kN the most pull; grip and rolling drag.
+// As research/keel-twin/SCOPE.md has it: how it moves, from published figures. No armour, weapon, sensor or performance in a fight.
+export const int STANDS=80530637;                 // 1.2 m
+export const int FASTEST_=1249010620;             // 67 km/h, m/s
+export struct Tank { Vehicle v;Soup hull;List<Soup> wheels;
+    // Keeps to a speed, m/s, as a driver would, and never more than the published 67 km/h.
+    void keep(int speed){int want=f_least(speed,FASTEST_);int d=want-self.v.speed();self.v.brake(0);self.v.drive(f_least(f_most(d*4+F_ONE/20,0),F_ONE));if(d< -F_ONE){self.v.brake(f_least(-d/4,F_ONE));}}
+    // Straight up on her tracks, and on her belly where a crest touches it, N.
+    int on_tracks(){int n=0;for(int i=0;i<self.v.wheels.len();i+=1){n+=self.v.wheels[i].lifts;}return n;}
+    int on_belly(){World w=self.v.w;int n=0;for(int k=0;k<w.met;k+=1){Meeting m=w.pool[w.now_[k]];if(m.b!=0){continue;}int mass=f_to_q(w.bodies[m.a].mass);for(int i=0;i<m.count;i+=1){Touch t=m.t[i];int up_=f_mul(t.n1+t.n2,t.ny)+f_mul(t.u1+t.u2,t.uy)+f_mul(t.t1+t.t2,t.ty);n+=q_mul(mass,f_to_q(up_))*w.hz;}}return n;}
+    List<Soup> drawn(){Vehicle v=self.v;Rigid h=v.w.bodies[v.hull];List<Soup> l=new List<Soup>();Soup a=soup();List<int> t=self.hull.t;
+        for(int k=0;k<t.len();k+=18){for(int i=0;i<3;i+=1){a.t.push(t[k+i]);}for(int c=0;c<3;c+=1){int o=k+3+c*5;corner(a,clear_(v,on_it(h,si(t[o],1000),si(t[o+1],1000),si(t[o+2],1000)),5),t[o+3],t[o+4]);}}a.next=self.hull.next;l.push(a);
+        Soup b=soup();for(int i=0;i<self.wheels.len();i+=1){Rigid r=v.w.bodies[v.centre(i)];List<int> q=self.wheels[i].t;int g=b.next;
+            for(int k=0;k<q.len();k+=18){int o0=q[k];if(o0!=0){o0+=g;}b.t.push(o0);b.t.push(q[k+1]);b.t.push(q[k+2]);for(int c=0;c<3;c+=1){int o=k+3+c*5;corner(b,clear_(v,on_it(r,si(q[o],1000),-si(q[o+2],1000),si(q[o+1],1000)),480),q[o+3],q[o+4]);}}b.next=g+self.wheels[i].next+1;}l.push(b);
+        for(int i=0;i<v.tracks.len();i+=1){Soup s=soup();belting(s,v,v.tracks[i]);l.push(s);}return l;}
+}
+export Tank abrams(World w,Country g,int x,int y,int z){
+    // The belly is 0.44 m off the ground as far as her second wheel; before that the bow slopes up to a knife edge a metre up, and behind the
+    // last wheel the stern overhangs. Three blocks, welded, the two ends balancing. How heavy each is is ASSUMED: it sets how she pitches.
+    Rigid h=solid_block(si(55000,1),si(275,100),si(76,100),si(10,10));int k=w.add(h);h.put(x,y,z);h.grip=si(4,10);
+    for(int e=0;e<2;e+=1){int up_=si(3,100);int out_=si(-34,10);int thick=si(25,100);if(e==1){up_=-si(38,100);out_=-out_;thick=si(38,100);}Rigid end_block=solid_block(si(3400,1),si(60,100),thick,si(10,10));int j=w.add(end_block);end_block.put(x+out_,y+up_,z);end_block.grip=si(4,10);Joint _w=w.weld(k,j,x+out_*8/10,y+up_,z);}
+    Vehicle v=vehicle(w,k);v.aboard=si(6800,1);v.link=si(194,1000);
+    for(int s=-1;s<=1;s+=2){for(int i=0;i<9;i+=1){int px=300+76*i;int py=370;int r=375;int kg=300;int f=0;int stiff=q_int(313000);if(i==7){px=230;py=760;r=355;}if(i==8){px=842;py=800;r=370;}if(i>6){kg=250;f=RAISED;stiff=q_int(4000000);}
+            Tyre t=tyre(si(r,1000),si(635,1000),si(kg,1));t.stiff=q_int(9000000);t.damp=q_int(40000);t.along=q_int(1500000);t.across=q_int(900000);t.relax=si(40,100);t.drag=qn(35,1000);int damping=q_int(24000);if(i>6){damping=q_int(40000);}
+            int _n=v.wheel(si(px-528,100),si(py-1200,1000),si(1460*s,1000),t,stiff,damping,si(25,100),si(12,100),f);}int _t=v.track((s+1)/2*9,(s+1)/2*9+8,si(2000,1));}
+    v.engine(q_int(783000),q_int(400000));v.brakes(q_int(12000));v.settle();
+    // The twin's own hull, lifted off the ground it was settled on.
+    Parked p=set_down(3,g,1);Soup a=soup();for(int m=0;m<2;m+=1){List<int> t=p.parts[m].t;int from=a.next;for(int e=0;e<t.len();e+=18){int o0=t[e];if(o0!=0){o0+=from;}a.t.push(o0);a.t.push(t[e+1]);a.t.push(t[e+2]);for(int c=0;c<3;c+=1){int o=e+3+c*5;int q=t[o]+4850-5280;int up_=(p.r.lift+(p.r.nose*q+p.r.lean*t[o+2])/4096)/256;corner(a,p3(q,t[o+1]-up_-1200,t[o+2]),t[o+3],t[o+4]);}}a.next=from+p.parts[m].next+1;}
+    List<Soup> l=new List<Soup>();for(int i=0;i<p.wheels.len();i+=1){l.push(p.wheels[i].s);}return new Tank{v:v,hull:a,wheels:l};}
+// Sampled from the twin's own country, so that one rule gives the ground under the tracks and the ground in the picture. Metres; its millimetres.
+export Land sampled(Country g,int half,int cells){List<int> h=new List<int>();int step=half*2/cells;for(int k=0;k<=cells;k+=1){for(int i=0;i<=cells;i+=1){h.push(si(g.height(f_to(i*step-half,1000),f_to(k*step-half,1000)),1000));}}return new Land{x0:-half,z0:-half,cell:step,nx:cells+1,nz:cells+1,high:h,friction:si(8,10)};}
+// Mounds and hollows on the scale of so long a vehicle. ASSUMED.
+export Land broad(){List<int> h=new List<int>();int nx=300;int nz=140;for(int k=0;k<nz;k+=1){for(int i=0;i<nx;i+=1){int x=qn(i*4,10);int z=qn(k*4,10);int y=q_mul(qn(34,100),q_sin(q_mul(qn(62,100),x)+q_mul(qn(12,100),z)))+q_mul(qn(16,100),q_cos(q_mul(qn(145,100),x)-q_mul(qn(50,100),z)))+qn(rut_(i,k)*50/1023,1000);int far=q_int(108)-x;if(far<q_int(8)){y=q_mul(y,q_div(q_max(far,0),q_int(8)));}h.push(q_to_f(y));}}return new Land{x0:si(-110,1),z0:si(-28,1),cell:si(4,10),nx:nx,nz:nz,high:h,friction:si(8,10)};}

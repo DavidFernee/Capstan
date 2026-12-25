@@ -1,0 +1,38 @@
+// The damage checks: timber.cap against hand calculation, siding.cap against what a ship of 72 tonnes must do. Tolerances were set before the first run.
+struct Trial { World w;Rigid b;Siding s; }
+Trial trial_of(int hz,int vx,int vz){World w=world(hz);w.gravity(0,0,0);Rigid b=afloat();Siding s=siding(hull_enterprize(),1);int _i=w.add(b);b.moving(vx,0,vz);w.load();return new Trial{w:w,b:b,s:s};}
+void goes(Trial t,Post p,int steps,bool water){for(int i=0;i<steps;i+=1){t.s.sits=f_to_q(t.b.y());t.s.bear(t.b,p,t.w.hz);if(water){water_on(t.b);}t.w.step();}}
+// With the word short or long it only runs her along a pile for 4,000 or 12,000 steps, touching from the first: check.sh asks the runtime how much was allocated in each.
+int main(){
+    List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=4000;if(words_[0]=="long"){n=12000;}Trial y=trial_of(1920,-si(3,10),si(5,100));Post at_=pile(q_int(-3),qn(24,10),qn(175,1000),5);goes(y,at_,n,true);if(y.s.hardest==0){return 1;}return 0;}
+    Tester t=new Tester{passed:0,failed:0};
+    // A beam over ten bays worked by the three-moment equation, M(i-1)+4M(i)+M(i+1) = -3FL/8 beside the loaded bay, with F = L = EI = 1.
+    int bays=11;int mid=5;List<int> d=new List<int>();List<int> r=new List<int>();for(int i=1;i<bays;i+=1){int load=0;if(i==mid||i==mid+1){load=-qn(3,8);}int dd=q_int(4);int rr=load;if(i>1){int f=q_div(Q_ONE,d[i-2]);dd-=f;rr-=q_mul(f,r[i-2]);}d.push(dd);r.push(rr);}
+    List<int> m=new List<int>(bays+1,0);for(int i=bays-1;i>=1;i-=1){m[i]=q_div(r[i-1]-m[i+1],d[i-1]);}
+    t.near(MOMENT_K,qn(1,4)+(m[mid]+m[mid+1])/2,100,"bending moment under a load on a plank over many frames");
+    t.near(GIVE_K,Q_ONE/48+(m[mid]+m[mid+1])/16,300,"give under that load");
+    // Huon pine 150 by 45 mm, 0.3556 m between frames, by hand: breaks at 62e6 x 5.0625e-5 / (0.170753 x 0.3556) = 51,692 N; and gives 51,692 / k.
+    int w=qn(150,1000);int f=breaks_at(huon_pine(),w,THICK,BAY);t.near(f/1000,qn(51692,1000),200,"load that breaks a plank, kN");t.near(strain_on(f,w,THICK,BAY),huon_pine().rupture,200,"its stress then is the rupture stress");
+    t.near(yields_by(huon_pine(),w,THICK,BAY)/1000000,qn(19704,1000),500,"its stiffness, MN/m");
+    // A cone in dry sliding ploughs f / (pi/2 . H) of volume for each metre, times tan: Rabinowicz's form of Archard's law. 100 N, tan 0.5, 57 MPa, 2 m.
+    int deep=score_depth(q_int(100),Q_ONE/2,hardness(jarrah()));t.near(deep*1000,qn(528415,1000000),500,"depth of a groove, mm");t.near(ploughed(deep,Q_ONE/2,q_int(2)),qn(1116890,1000000),1500,"volume ploughed in 2 m, ml");
+    // Square on to a pile at 0.2 m/s, no water: the pile and planks are springs in line, so the greatest load is v root(k m), a little less for the planks' give and her roll.
+    Trial a=trial_of(960,0,si(2,10));Post p=pile(0,qn(2715+175+10,1000),qn(175,1000),5);p.top=qn(30,100);p.x=0;goes(a,p,2000,false);
+    int want=q_sqrt(q_mul(p.stiff/1000,q_int(72))/1)*200;t.near(a.s.hardest/1000,want/1000,30000,"greatest load, coming on to a pile at 0.2 m/s, kN");
+    t.that(f_to_q(a.b.vz)<0&&f_to_q(a.b.vz)>-qn(2,10),"she comes off again slower than she came on");t.that(a.s.broken()==0,"no plank is broken at 0.2 m/s");
+    // Light: a tenth of that speed.
+    Trial l=trial_of(960,0,si(2,100));Post q=pile(0,qn(2676+175+2,1000),qn(175,1000),5);q.top=qn(30,100);goes(l,q,6000,false);t.that(q_abs(l.s.hardest*10-a.s.hardest)<a.s.hardest/10,$"a tenth the speed gives a tenth the load, within a tenth: {q_to(l.s.hardest,1)} N");
+    // Energy: what the side took from her is what she lost, on a rock at 1 m/s with no water to help or hinder.
+    List<int> sums=new List<int>();int loss=0;int took=0;int parts_=0;for(int run_=0;run_<2;run_+=1){Trial e=trial_of(1920,-si(1,1),0);Post k=boulder(q_int(-9),-qn(11,10),qn(215,100),qn(45,100),9);loss=q_int(36000)-moving_joules(e.b);goes(e,k,12000,false);loss=q_int(36000)-moving_joules(e.b);took=e.s.work;parts_=e.s.broken();sums.push(e.s.checksum()^e.w.checksum());}
+    t.near(loss/1000,took/1000,20000,"energy lost by the ship on a rock, against work done on her side, kJ");t.that(parts_>0,"the rock at 1 m/s breaks planks");t.that(sums[0]==sums[1],"the same accident twice is the same to the last bit");
+    // Halving the step.
+    Trial c=trial_of(3840,-si(1,1),0);goes(c,boulder(q_int(-9),-qn(11,10),qn(215,100),qn(45,100),9),24000,false);t.near((q_int(36000)-moving_joules(c.b))/1000,loss/1000,50000,"energy lost with half the step, kJ");
+    println($"NOTE: bays broken {parts_} at 1/1920 s and {c.s.broken()} at 1/3840 s");
+    // Missing the pile leaves no mark.
+    Trial z=trial_of(960,-si(1,1),0);goes(z,pile(q_int(-3),qn(33,10),qn(175,1000),5),4000,false);t.that(z.s.hardest==0&&z.s.survey().len()==0,"a pile she misses leaves no mark");
+    if(t.failed>0){return 1;}return 0;
+}
+// Along and turning together, joules.
+int moving_joules(Rigid b){int u=f_to_q(b.vx);int v=f_to_q(b.vy);int w=f_to_q(b.vz);int e=36000*(q_mul(u,u)+q_mul(v,v)+q_mul(w,w));b.inward(b.wx,b.wy,b.wz);int x=f_to_q(b.h1);int y=f_to_q(b.h2);int z=f_to_q(b.h3);
+    // The box afloat() is: a third of m(b2+c2) with half sides 6.5, 1.5 and 2.2 m.
+    return e+12000*(q_mul(qn(709,100),q_mul(x,x))+q_mul(qn(4709,100),q_mul(y,y))+q_mul(qn(445,10),q_mul(z,z)));}

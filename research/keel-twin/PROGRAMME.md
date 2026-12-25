@@ -26,7 +26,7 @@ Three helicopters are drawn with working rotors. In order: blade pitch that chan
 
 ## On the road
 
-Eighteen kinds of civil vehicle are drawn, with clear glass and cabins, and their fuel, turning and springs foretold from published figures. In order: tyres that bear weight; bonnets, boots, tailgates and bus doors that open; lamps that light; lighter copies for traffic; trailers that swing at their couplings, with the physics engine of #1241. A road car is also the easiest first subject for T5: somebody who owns one can agree to it.
+Eighteen kinds of civil vehicle are drawn, with clear glass and cabins, and their fuel, turning and springs foretold from published figures. All but the motorcycle can be driven on the physics engine, using fuel or charge, and ten have bonnets that open. In order: stability control; tyres that bear weight; boots, tailgates, bus doors and engine covers that open; lamps that light; lighter copies for traffic; trailers that swing at their couplings, with the physics engine of #1241. A road car is also the easiest first subject for T5: somebody who owns one can agree to it.
 
 ## Libraries first
 

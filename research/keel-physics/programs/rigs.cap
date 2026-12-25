@@ -1,0 +1,18 @@
+// Two made-up vehicles for the checks and the pictures: neither is any real vehicle, and every figure is ASSUMED.
+//   truck(w,ahead)    1,600 kg on four wheels of 40 kg, all driven and braked, front pair steered; ahead: how far the front axle is before the hull's centre, the axles being 2.8 m apart
+//   crawler(w)        9,000 kg on two tracks, each round five road wheels of 90 kg and a raised wheel of 60 kg at either end
+export Vehicle truck(World w,int ahead,int y,int speed){Rigid h=solid_block(si(1600,1),si(22,10),si(5,10),si(8,10));int k=w.add(h);h.put(0,y,0);Vehicle v=vehicle(w,k);
+    for(int i=0;i<4;i+=1){int x=si(28*(i/2),10)-ahead;int z=si(-75+150*(i%2),100);int f=DRIVEN|BRAKED;if(i<2){f=f|STEERS;}int _n=v.wheel(x,si(-5,10),z,tyre(si(4,10),si(25,100),si(40,1)),q_int(35000),q_int(3000),si(14,100),si(14,100),f);}
+    v.engine(q_int(100000),q_int(8000));v.brakes(q_int(4000));v.settle();set_rolling(v,speed);return v;}
+// Everything already moving ahead, wheels turning to match.
+export void set_rolling(Vehicle v,int speed){for(int i=1;i<v.w.bodies.len();i+=1){v.w.bodies[i].vx=-speed;}for(int i=0;i<v.wheels.len();i+=1){v.w.bodies[v.centre(i)].spinning(0,0,f_div(speed,v.stands(i)));}for(int i=0;i<v.tracks.len();i+=1){v.tracks[i].speed=speed;}}
+export Vehicle crawler(World w,int y,int speed){Rigid h=solid_block(si(9000,1),si(24,10),si(6,10),si(9,10));int k=w.add(h);h.put(0,y,0);Vehicle v=vehicle(w,k);
+    for(int s=0;s<2;s+=1){for(int i=0;i<5;i+=1){Tyre t=tyre(si(35,100),si(40,100),si(90,1));t.stiff=q_int(3000000);t.damp=q_int(9000);t.along=q_int(300000);t.across=q_int(200000);t.relax=si(30,100);t.drag=qn(30,1000);int _n=v.wheel(si(-16+8*i,10),si(-6,10),si(-105+210*s,100),t,q_int(120000),q_int(9000),si(15,100),si(15,100),0);}
+        for(int e=0;e<2;e+=1){Tyre t=tyre(si(28,100),si(40,100),si(60,1));t.stiff=q_int(3000000);t.damp=q_int(8000);t.along=q_int(300000);t.across=q_int(200000);t.relax=si(30,100);t.drag=qn(30,1000);int _m=v.wheel(si(-245+490*e,100),si(-32,100),si(-105+210*s,100),t,q_int(900000),q_int(12000),si(5,100),si(5,100),RAISED);}}
+    int _a=v.track(0,6,si(400,1));int _b=v.track(7,13,si(400,1));v.engine(q_int(200000),q_int(50000));v.brakes(q_int(3000));v.settle();set_rolling(v,speed);return v;}
+export World flat_world(int hz,int friction){World w=world(hz);w.slope(0,friction);return w;}
+// Rough country: mounds half a metre high and ruts, a height every quarter metre. ASSUMED.
+export Land country(){List<int> h=new List<int>();int nx=260;int nz=80;for(int k=0;k<nz;k+=1){for(int i=0;i<nx;i+=1){int x=qn(i,4);int z=qn(k,4);int y=q_mul(qn(16,100),q_sin(q_mul(qn(9,10),x)))+q_mul(qn(9,100),q_cos(q_mul(qn(13,10),z)+q_mul(qn(21,10),x)))+qn(rut_(i,k)*35/1023,1000);
+        int far=q_int(56)-x;if(far<q_int(6)){y=q_mul(y,q_div(q_max(far,0),q_int(6)));}h.push(q_to_f(y));}}return new Land{x0:si(-58,1),z0:si(-10,1),cell:si(1,4),nx:nx,nz:nz,high:h,friction:si(8,10)};}
+export int rut_(int a,int b){int h=wrapping_mul(a*7919+b*104729+77,0x2545F4914F6CDD1D);return (h>>>40)&1023;}
+export Vehicle rig_of(World w,int kind){if(kind==0){return truck(w,si(14,10),si(125,100),0);}Vehicle v=crawler(w,si(13,10),0);v.engine(q_int(200000),q_int(120000));return v;}

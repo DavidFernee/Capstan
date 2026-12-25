@@ -1,0 +1,98 @@
+// Road vehicles that move, on the physics engine of research/keel-physics: sprung wheels, tyres that slide when friction has no more to give, and
+// engines that need fuel (land/works). Nothing here moves a vehicle by hand. It goes where the ground pushes its tyres.
+//
+//   World w=road_world(DRY);                             flat; DRY, WET, LOOSE and ICY are its friction. Or world(480) with a Land or a slope
+//   Moving m=on_the_road(w,6,0,0,0);  w.load();          which vehicle, where its middle stands (m, 1/2^26), kg of load
+//   m.k.fill(60000);  m.k.key=true;  int why=m.k.start();  m.k.way=1;
+//   m.pedals(700,0);  m.wheel(-250);                      thousandths: accelerator, brake; steering wheel, + to her left
+//   rolls_on(m,480);                                      a second of it, 480 steps
+//   m.kmh()  m.k.litres_left()  m.sliding(i)
+//
+// The driver is helped as the law has it for new cars: brakes that let go of a wheel about to lock, and an engine held back when its wheels
+// spin. m.helped=false takes both away. NOT here: stability control, brakes that fade, tyres that lose a share of their grip as the load rises,
+// wind, a motorcycle (it must be balanced), damage.
+export const int DRY=53687091;export const int WET=33554432;export const int LOOSE=26843546;export const int ICY=6710886;      // 0.8, what the engine calls ordinary; 0.5; 0.4; 0.1: a tyre's own friction is multiplied by this over 0.8
+export const int MM=67109;                         // a millimetre, 1/2^26 m
+export struct Axle_ { int x;int track;bool steers;bool pulls;int hz; }          // mm from the front; between wheels; how fast its springs swing, 1/100 a second
+export struct Moving { int which;Works k;Vehicle v;List<Vehicle> behind;int body_x;int body_y;int radius;                                       // behind: trailers. body_x, body_y: from the drawing's front and road to the hull's centre, mm
+    int go;int stop;int aim;int now_;int lock;List<int> eased;List<int> brake_most;int held;bool helped;int bar0;int bar1;int metres;int kg;
+    void pedals(int go,int stop){self.go=f_least(f_most(go,0),1000);self.stop=f_least(f_most(stop,0),1000);}
+    void wheel(int share){self.aim=f_least(f_most(share,-1000),1000);}
+    int kmh(){return f_to(self.v.speed(),36000)/1000;}                    // tenths
+    // How fast each tyre's tread goes over the ground, mm/s.
+    int sliding(int i){return f_to(self.v.wheels[i].slipping,1000);}
+    // The driven wheels' mean speed, thousandths of a radian a second.
+    int axle_(){int n=0;int s=0;for(int i=0;i<self.v.wheels.len();i+=1){Runner o=self.v.wheels[i];if((o.flags&DRIVEN)!=0){World w=self.v.w;s+=f_to(f_div(self.v.rim(o,w.bodies[o.body],w.bodies[o.hub]),o.t.radius),1000);n+=1;}}return s/f_most(n,1);}
+    void act(){World w=self.v.w;int hz=w.hz;
+        // The steering wheel takes time: from the middle to full lock in eight tenths of a second.
+        int most=1000*1000/(hz*8/10);int want=self.aim*1000;self.now_+=f_least(f_most(want-self.now_,-most),most);self.v.steer(f_mul(self.lock,si(self.now_,1000000)));
+        int axle=self.axle_();int speed=self.v.speed();self.k.waiting=self.stop>200&&f_abs(speed)<si(1,2);int t=self.k.turn(self.go,axle,hz);
+        // Spin: how much faster the driven tread goes than the road, a tenth allowed.
+        int tread=f_mul(si(axle,1000),(self.radius-22)*MM);if(self.helped&&t!=0){int over=f_abs(tread)-f_abs(speed)-f_abs(speed)/10-F_ONE/3;int let_=1000;if(over>0){let_=f_most(1000-f_to(f_div(over,f_abs(speed)/10+F_ONE/2),1000),100);}self.held+=(let_-self.held)/f_most(hz/60,1);t=t*self.held/1000;}else{self.held=1000;}
+        int pull=q_div(q_int(f_abs(t)/1000),q_int(self.radius))*1000;self.v.engine(q_int(100000000),pull);self.v.drive(F_ONE);if(t<0){self.v.drive(-F_ONE);}
+        self.v.act();self.sway_();
+        // Braking by generator first, as far as it goes, then each wheel's own brake.
+        int all=0;for(int i=0;i<self.brake_most.len();i+=1){all+=self.brake_most[i];}int soft=self.stop;int regen=0;int lift=0;if(self.go==0&&self.k.motor_too()&&speed>si(3,1)){lift=all*6/100;}if((soft>0||lift>0)&&speed>si(2,1)){regen=self.k.regain(all/1000*soft+lift,axle,hz);if(self.held<900){regen=0;}}
+        int driven=0;for(int i=0;i<self.v.wheels.len();i+=1){if((self.v.wheels[i].flags&DRIVEN)!=0){driven+=1;}}
+        for(int i=0;i<self.v.wheels.len();i+=1){int need=self.brake_most[i]/1000*soft;if((self.v.wheels[i].flags&DRIVEN)!=0){int from=regen/f_most(driven,1);if(from>need&&lift==0){from=need;}need=f_most(from,need);}self.hold_(self.v,i,i,need,hz);}
+        int at_=self.v.wheels.len();for(int b=0;b<self.behind.len();b+=1){Vehicle u=self.behind[b];u.act();for(int i=0;i<u.wheels.len();i+=1){self.hold_(u,i,at_,self.brake_most[at_]/1000*soft,hz);at_+=1;}}
+        self.metres+=f_over(f_abs(speed),hz);}
+    // One wheel's brake, mN m, let go for a moment when its tread falls more than an eighth behind the road.
+    void hold_(Vehicle u,int i,int e,int torque,int hz){Runner o=u.wheels[i];World w=u.w;Rigid hub=w.bodies[o.hub];int road=f_abs(f_dot(o.fx,o.fy,o.fz,hub.vx,hub.vy,hub.vz));int tread=f_abs(u.rim(o,w.bodies[o.body],hub));
+        if(self.helped&&road>si(2,1)&&torque>0){if(tread<road-road/8){self.eased[e]=f_most(self.eased[e]-1000*30/hz,0);}else{self.eased[e]=f_least(self.eased[e]+1000*8/hz,1000);}torque=torque/1000*self.eased[e];}else{self.eased[e]=1000;}
+        o.turn.motor(0,q_mul(q_mul(o.t.drag,o.load),f_to_q(o.tall))+q_int(torque)/1000);}
+    // Bars that tie the two sides of an axle together: a push down on the side that is higher on its spring, and up on the other.
+    void sway_(){Rigid h=self.v.w.bodies[self.v.hull];for(int a=0;a<2;a+=1){int stiff=self.bar0;if(a==1){stiff=self.bar1;}if(stiff==0){continue;}Runner p=self.v.wheels[a*2];Runner q=self.v.wheels[a*2+1];int d=p.slide.travel()-q.slide.travel();int f=q_mul(stiff,f_to_q(d));
+            for(int s=0;s<2;s+=1){Runner o=p;int g=q_to_f(f);if(s==1){o=q;g=-g;}h.arm(0,F_ONE,0);int ux=h.h1;int uy=h.h2;int uz=h.h3;Rigid b=self.v.w.bodies[o.hub];b.push(-scaled_(ux,g),-scaled_(uy,g),-scaled_(uz,g));h.push_at(b.x()-h.x(),b.y()-h.y(),b.z()-h.z(),scaled_(ux,g),scaled_(uy,g),scaled_(uz,g));}}}
+}
+// A share (under one) of a push of many newtons.
+int scaled_(int share,int push){return q_to_f(q_mul(f_to_q(share),f_to_q(push)));}
+// Where the axles are, as road/shapes and road/working draw them.
+List<Axle_> axles_of(int i,int pulls){Measure z=measure_of(i);List<Axle_> l=new List<Axle_>();int fx_=1060;if(i<CARS){fx_=shape_of(i).front;}if(i==11){fx_=1380;}if(i==12){fx_=1290;}if(i==13){fx_=1400;}if(i==14||i>15){fx_=2500;}int hz=130;int hz1=165;if(i>=10){hz=160;hz1=200;}
+    l.push(new Axle_{x:fx_,track:z.track0,steers:true,pulls:pulls!=BACK_WHEELS,hz:hz});if(i>=11&&i<=13){for(int k=-1;k<=1;k+=2){l.push(new Axle_{x:fx_+z.base+660*k,track:z.track1,steers:false,pulls:true,hz:hz1});}}else{l.push(new Axle_{x:fx_+z.base,track:z.track1,steers:false,pulls:pulls!=FRONT_WHEELS,hz:hz1});}return l;}
+// A half size of a block of even weight whose pull against turning is that of the vehicle: gyration squared, mm2, is the distances from the centre of gravity to its axles multiplied. An old rule of thumb for cars.
+int even_half_(int a,int b,int hz){return m_isqrt(m_max(3*a*b-hz*hz,250000));}
+// One hull on its axles. cg, up: middle of the whole weight, mm from the front and above the road; bears: kg on each axle, all told, with whatever a
+// trailer's coupling presses. The wheels weigh something where they are, so the hull's own middle lies a little higher and further along.
+Vehicle laid_(World w,int kg,int cg,int up,int front_x,int half_wide,List<Axle_> ax,List<int> bears,int wide,int radius,int wheel_kg,int grip,int roll,int turned_z0,int half_long){
+    int n=ax.len();int hull_kg=kg-wheel_kg*n*2;int turn_=kg*cg;for(int a=0;a<n;a+=1){turn_-=wheel_kg*2*ax[a].x;}cg=turn_/hull_kg;up=(kg*up-wheel_kg*n*2*radius)/hull_kg;Rigid h=solid_block(si(hull_kg,1),si(half_long,1000),si(up*45/100,1000),si(half_wide*80/100,1000));int k=w.add(h);h.put(si(front_x+cg,1000),si(up,1000),si(turned_z0,1000));h.grip=si(4,10);Vehicle v=vehicle(w,k);int mean=0;int loose=0;
+    for(int a=0;a<n;a+=1){Axle_ q=ax[a];int on=bears[a]/2;int sprung=on-wheel_kg;
+        Tyre t=tyre(si(radius,1000),si(wide,1000),si(wheel_kg,1));int newtons=on*9807/1000;t.stiff=q_int(newtons)*1000/22;t.damp=t.stiff/800;t.along=q_int(newtons*24);t.across=q_int(newtons*19);t.grip=qn(grip,1000);t.relax=si(m_max(radius*9/10,300),1000);t.drag=qn(roll,1000);
+        int stiff=sprung*395/10*q.hz/100*q.hz/100;int damping=2*30*m_isqrt(stiff*sprung)/100;int flags=BRAKED;if(q.steers){flags=flags|STEERS;}if(q.pulls){flags=flags|DRIVEN;}
+        for(int s=-1;s<=1;s+=2){int i=v.wheel(si(q.x-cg,1000),si(radius-22-up,1000),si(q.track/2*s,1000),t,q_int(stiff),q_int(damping),si(110,1000),si(110,1000),flags);Runner o=v.wheels[i];o.slide.rest=-q_to_f(q_div(q_int(sprung*9807)/1000,o.slide.stiff));o.rest_load=q_int(newtons);}
+        if(!q.steers){mean+=si(q.x-cg,1000);loose+=1;}}
+    v.pivot=mean/m_max(loose,1);return v;}
+// What an axle carries: two groups under one weight at cg, both at mm from the front.
+int behind_share_(int kg,int cg,int front,int rear){return kg*(cg-front)/(rear-front);}
+export Moving on_the_road(World w,int which,int x,int z,int load){Roadster r=roadster(which);Going g=going_of(which);Measure m=measure_of(which);List<Axle_> ax=axles_of(which,g.pulls);int kerb=told(r.kerb).as_kg();int kg=kerb+load;RoadTyre t=tyre_of(m.tyre);int radius=t.radius();int half=m.length/2;int front_x=f_to(x,1000)-half;int rear=ax[0].x+m.base;int up=m.height*g.high/1000;
+    int cg=rear-m.base*r.front/1000;List<Vehicle> behind=new List<Vehicle>();int wheel_kg=m_max(kerb*18/1000,26);int body=kg;List<int> bears=new List<int>();int wide=t.wide;int pair=1;if(which>=11){wheel_kg=110;}
+    if(which==12||which==13){return coupled_(w,which,front_x,f_to(z,1000),load);}
+    if(load>0){int at_=ax[0].x+m.base*g.load_at/1000;int load_up=up+m.height*8/100;if(which==11){load_up=1750;}cg=(cg*kerb+at_*load)/kg;up=(up*kerb+load_up*load)/kg;}
+    int back=behind_share_(kg,cg,ax[0].x,rear);bears.push(kg-back);for(int a=1;a<ax.len();a+=1){bears.push(back/(ax.len()-1));}if(which>=11){pair=2;}
+    Vehicle v=laid_(w,body,cg,up,front_x,m.width/2,ax,bears,wide*pair,radius,wheel_kg,g.grip,r.roll,f_to(z,1000),even_half_(cg-ax[0].x,rear-cg,m.width*40/100));return ready_to_go_(which,g,v,behind,m,r,front_x,radius,kg,ahead_mm_(which,m));}
+// Seen from ahead, 1/1000 m2: what road_checks measured from each drawing, 25 December 2026; the test compares them again.
+export int ahead_mm_(int i,Measure m){List<int> l=nums("2174 2316 2556 2619 2687 3208 2937 2987 3366 2967 4043 6700 10300 10300 7500 300 7800 7800");return l[i];}
+Moving ready_to_go_(int which,Going g,Vehicle v,List<Vehicle> behind,Measure m,Roadster r,int front_x,int radius,int kg,int area){Rigid hull_=v.w.bodies[v.hull];int hull_x=f_to(hull_.x(),1000);int hull_y=f_to(hull_.y(),1000);v.air(qn(area*r.drag/1000,1000));
+    // Full lock, from the printed turning circle: the outer front tyre rolls round it, the middle of the back axle abreast of the middle of the turn.
+    int run_=told(r.circle).as_mm()/2-tyre_of(m.tyre).wide/2;int across=m_isqrt(m_max(run_*run_-m.base*m.base,1000000))-m.track0/2;int lock=f_angle(si(m.base,1000),si(across,1000));
+    List<int> most=new List<int>();List<int> eased=new List<int>();int wheels=v.wheels.len();for(int i=0;i<wheels;i+=1){int n=q_to(v.wheels[i].rest_load,1);int keen=140;if(i>1){keen=105;}most.push(n*radius/10*g.grip/1000*keen/10);eased.push(1000);}
+    for(int b=0;b<behind.len();b+=1){for(int i=0;i<behind[b].wheels.len();i+=1){most.push(q_to(behind[b].wheels[i].rest_load,1)*radius/100*g.grip/1000*105);eased.push(1000);}}
+    int bar=0;int bar1=0;if(which<11||which==14||which>15){bar=v.wheels[0].slide.stiff*7/10;bar1=v.wheels[2].slide.stiff*3/10;}
+    return new Moving{which:which,k:g.k,v:v,behind:behind,body_x:hull_x-front_x,body_y:hull_y,radius:radius,go:0,stop:0,aim:0,now_:0,lock:lock,eased:eased,brake_most:most,held:1000,helped:true,bar0:bar,bar1:bar1,metres:0,kg:kg};}
+// Truck and trailers. Loaded to the regulator's limits, the groups bear 6.0, 16.5 and 20.0 t; empty, the same in proportion. The trailers hang on ball
+// joints where the couplings are, so a trailer may lean without the truck, which a real coupling resists.
+Moving coupled_(World w,int which,int front_x,int z,int load){Roadster r=roadster(which);Going g=going_of(which);Measure m=measure_of(which);List<Axle_> ax=axles_of(which,BACK_WHEELS);int radius=tyre_of(m.tyre).radius();int wide=tyre_of(m.tyre).wide*2;int kerb=told(r.kerb).as_kg();int gross=told(r.gross).as_kg();int full=load*1000/(gross-kerb);full=m_min(full,1000);
+    int fx_=ax[0].x;int drive=fx_+m.base;int steer_kg=5200+800*full/1000;int drive_kg=6400+10100*full/1000;int count=1;if(which==13){count=2;}int tri=(kerb-11600)/count;tri+=(20000-tri)*full/1000;int truck=9000;int cg=fx_+m.base*380/1000;int up=1050;
+    // From the balance of the truck: what the coupling presses, and where it must be to share it so.
+    int pin=steer_kg+drive_kg-truck;int pin_x=(steer_kg*fx_+drive_kg*drive-truck*cg)/pin;List<int> b0=new List<int>();b0.push(steer_kg);b0.push(drive_kg/2);b0.push(drive_kg/2);
+    Vehicle v=laid_(w,truck,cg,up,front_x,m.width/2,ax,b0,wide,radius,220,g.grip,r.roll,z,even_half_(cg-fx_,drive-cg,1000));List<Vehicle> behind=new List<Vehicle>();int hull=v.hull;int at_=pin_x;int press=pin;
+    for(int k=0;k<count;k+=1){bool last=k==count-1;int axle=m.length-1500;int next_press=0;if(!last){axle=2760+7600+2420;next_press=2600+9900*full/1000;}int body=tri+press-next_press;int hitch=axle-150;
+        // Its middle of weight, so that the coupling ahead bears what it should.
+        int mid=(tri*axle+press*at_-next_press*hitch)/body;int tall=1450+650*full/1000;List<Axle_> tx=new List<Axle_>();List<int> bt=new List<int>();for(int q=-1;q<=1;q+=1){tx.push(new Axle_{x:axle+1230*q,track:m.track1,steers:false,pulls:false,hz:200});bt.push(tri/3);}
+        behind.push(laid_(w,body,mid,tall,front_x,m.width/2,tx,bt,wide,radius,220,g.grip,r.roll,z,(axle-at_)*50/100));int next_=w.bodies.len()-1-tx.len()*4;Joint _j=w.ball(hull,next_,si(front_x+at_,1000),si(1250,1000),si(z,1000),0,F_ONE,0);hull=next_;at_=hitch;press=next_press;}
+    return ready_to_go_(which,g,v,behind,m,r,front_x,radius,kerb+load,ahead_mm_(which,m));}
+// So many steps with the controls left as they are.
+export void rolls_on(Moving m,int steps){for(int i=0;i<steps;i+=1){m.act();m.v.w.step();}}
+// Level ground, 480 steps a second. Going twice round the joints and not ten times gives the same path within a millimetre in five seconds, for these
+// joints make a tree that the engine solves whole each time round (road tests check it).
+export World road_world(int friction){World w=world(480);w.passes=2;w.slope(0,friction);return w;}

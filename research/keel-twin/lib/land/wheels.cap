@@ -1,15 +1,15 @@
-// Keel library: land/wheels. Road wheels to the size printed on the tyre: 225/45R17 is Tyre{wide:225,share:45,rim:17}.
+// Keel library: land/wheels. Road wheels to the size printed on the tyre: 225/45R17 is RoadTyre{wide:225,share:45,rim:17}.
 //
-//   Tyre t=tyre("215/55R17");   t.radius()                  mm
+//   RoadTyre t=tyre_of("215/55R17");   t.radius()                  mm
 //   shod(soup,t,style,hand,turned);                         one wheel about its own hub, axle along z, hand 1 if it faces +z
 //   set_wheel(into,wheel,hub,steer);                        steer in 1/4096 of a turn, positive to her left
-export struct Tyre { int wide;int share;int rim;int radius(){return self.rim*127/10+self.wide*self.share/100;}int rim_radius(){return self.rim*127/10;} }
-export Tyre tyre(string s){string t="";for(int i=0;i<s.len();i+=1){string c=s.slice(i,i+1);if(c=="/"||c=="R"){t=t+" ";}else{t=t+c;}}List<int> q=nums(t);return new Tyre{wide:q[0],share:q[1],rim:q[2]};}
+export struct RoadTyre { int wide;int share;int rim;int radius(){return self.rim*127/10+self.wide*self.share/100;}int rim_radius(){return self.rim*127/10;} }
+export RoadTyre tyre_of(string s){string t="";for(int i=0;i<s.len();i+=1){string c=s.slice(i,i+1);if(c=="/"||c=="R"){t=t+" ";}else{t=t+c;}}List<int> q=nums(t);return new RoadTyre{wide:q[0],share:q[1],rim:q[2]};}
 export const int FIVE_TWIN=0;export const int TEN_FINE=1;export const int SIX_BLOCK=2;export const int STEEL_WHEEL=3;export const int TRUCK_WHEEL=4;export const int DISC_COVER=5;export const int BIKE_WHEEL=6;
 // A flat-sided bar with its front edges taken off, from r0 to r1 out along angle a: half widths, and where its face stands along the axle at each end.
 void spoke_(Soup s,int rgb,int dark,int a,int r0,int r1,int w0,int w1,int f0,int f1,int deep,int hand){int c=m_cos(a);int d=m_sin(a);List<P3> p=new List<P3>();for(int e=0;e<2;e+=1){int r=r0;int w=w0;int f=f0;if(e==1){r=r1;w=w1;f=f1;}for(int k=0;k<6;k+=1){int side=w;int z=f;if(k==0){side=-w;z=f-deep;}if(k==1){side=-w;z=f-6;}if(k==2){side=-w*70/100;}if(k==3){side=w*70/100;}if(k==4){z=f-6;}if(k==5){z=f-deep;}p.push(p3((r*c-side*d)/16384,(r*d+side*c)/16384,z*hand));}}
     for(int k=0;k<5;k+=1){int col=rgb;if(k==0||k==4){col=dark;}quad(s,0,ALLOY,col,p[k],p[k+1],p[k+7],p[k+6],0,0,9,9);}}
-export void shod(Soup s,Tyre t,int style,int hand,int turned){int r=t.radius();int m=t.rim_radius();int h=t.wide/2;P3 o=p3(0,0,0);int wall=r-m;
+export void shod(Soup s,RoadTyre t,int style,int hand,int turned){int r=t.radius();int m=t.rim_radius();int h=t.wide/2;P3 o=p3(0,0,0);int wall=r-m;
     // The tyre, from bead to bead: walls that bulge, shoulders, and grooves round the tread.
     List<int> l=new List<int>();List<int> half=nums("0 780 12 860 30 940 48 985 62 1000 76 990 88 955 95 900 98 860");for(int i=0;i<half.len();i+=2){l.push((m+wall*half[i]/100)*1000/r);l.push(-half[i+1]);}
     if(style==BIKE_WHEEL){l=new List<int>();for(int i=0;i<=16;i+=1){int q=m_abs(i-8);int lie=1000-q*q*(wall*1000/r)*84/100/64;l.push(lie);l.push((i-8)*125);}}
