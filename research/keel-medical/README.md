@@ -518,8 +518,8 @@ when the part lies beyond it, which for a muscle that spans the joint means swin
 its length and parting company with one of its bones. Measured, a bent knee left the quadriceps behind in the thigh
 with its tendon nowhere near the tibia it pulls on.
 
-`motion/pull.cap` keeps each of those muscles as a line of attachment points rather than a finished shape, and every
-point names **the bone it is fixed to**. That, and not where the point happens to lie, is what carries it: deciding by
+`motion/pull.cap` keeps each muscle as a line of attachment points rather than a finished shape, and every point names
+**the bone it is fixed to**. That, and not where the point happens to lie, is what carries it: deciding by
 height moved nothing at all, because a muscle and the joint it works are not at the same height. The biceps lies above
 the elbow and so did its insertion, so a height test left the muscle standing still while the forearm swung away.
 
@@ -541,6 +541,30 @@ shape after the joints move are one muscle and not two drawings that may drift a
 **What this is not.** Six muscles a side, not the hundreds that work a leg. Nothing here is driven by a muscle: the
 joints are posed and the muscles follow, which is the opposite of how a body does it. And the thickening is a volume
 argument, not a measurement of any particular belly.
+
+### Every muscle declared by its bones
+
+Twenty-five a side now, which is every muscle that works a limb: deltoid, pectoralis major, latissimus dorsi, biceps,
+triceps, brachialis, brachioradialis, the forearm flexors and extensors; gluteus maximus and medius, iliopsoas,
+quadriceps, hamstrings, adductors, sartorius, gracilis, tensor fasciae latae, the calf, soleus, tibialis anterior and
+posterior, the peroneals, and the long flexor and extensor of the toes.
+
+None of them is placed by coordinates. Each is declared as the bones it runs between and where on each — *the back of
+the thigh bone, nine tenths of the way up, at its outer edge* — and `on_bone()` works the point out from where that
+bone actually is. That is what makes this accurate rather than merely plentiful: an attachment cannot be typed
+somewhere its bone is not, and if a bone is ever redrawn every muscle on it follows. A test walks all fifty and checks
+each point lies inside the box of the bone it names, that each muscle runs between two different bones — one that
+began and ended on the same bone could not move it — and that none is shorter than three centimetres or absurdly long.
+
+`organs/muscles.cap` draws the resting muscles from this same table, and the test that compares the two now requires
+them to agree within a millimetre rather than twelve, because they are no longer two drawings of one muscle: they are
+one declaration drawn twice.
+
+**What is still not declared this way.** The face, the neck, the trunk wall and the muscles of the eye are still laid
+out as shapes in `organs/muscles.cap`, because they work the skull, the spine and the ribs rather than the limbs, and
+none of those joints bends here yet. Within the limbs, a group is still one muscle where the body has several: the
+quadriceps is one belly and not four heads, the hamstrings one and not three. Each would attach where the group does,
+so splitting them is more declarations rather than new machinery.
 
 ## The muscles driving the joint
 

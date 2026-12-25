@@ -60,12 +60,6 @@ export void muscles_of(Atlas a){
     }
     // The chest, the belly wall and the back.
     for(int q=1;q>=-1;q-=2){
-        Solid c=a.part($"{side_name(q)}pectoralis major",q,System.Muscular,MUSCLE);
-        c.limb(a.at_(-76,1390,8*q),a.size(24),a.at_(-20,1382,174*q),a.size(27),70);c.limb(a.at_(-78,1300,10*q),a.size(27),a.at_(-20,1376,172*q),a.size(24),70);c.limb(a.at_(-60,1420,30*q),a.size(19),a.at_(-20,1390,170*q),a.size(21),60);c.turned_egg(a.at_(-70,1360,88*q),a.at_(22,60,74),0,0,0,70);flesh_(c);
-        Solid d=a.part($"{side_name(q)}deltoid",q,System.Muscular,MUSCLE);
-        d.limb(a.at_(-30,1440,120*q),a.size(24),a.at_(6,1300,206*q),a.size(30),70);d.limb(a.at_(40,1436,120*q),a.size(24),a.at_(10,1302,206*q),a.size(30),70);d.limb(a.at_(0,1452,186*q),a.size(33),a.at_(6,1310,208*q),a.size(33),70);flesh_(d);
-        Solid l=a.part($"{side_name(q)}latissimus dorsi",q,System.Muscular,MUSCLE);
-        l.limb(a.at_(40,1050,20*q),a.size(27),a.at_(26,1330,124*q),a.size(33),80);l.limb(a.at_(46,1180,16*q),a.size(30),a.at_(20,1352,150*q),a.size(27),80);l.limb(a.at_(20,1352,150*q),a.size(27),a.at_(-6,1372,176*q),a.size(19),60);flesh_(l);
         Solid e=a.part($"{side_name(q)}erector spinae",q,System.Muscular,MUSCLE);
         e.run_(way5(a.at_(50,1000,20*q),a.at_(56,1120,24*q),a.at_(48,1260,22*q),a.at_(34,1400,20*q),a.at_(20,1520,16*q)),a.size(30),a.size(16),60);flesh_(e);
         Solid r=a.part($"{side_name(q)}rectus abdominis",q,System.Muscular,MUSCLE);
@@ -75,30 +69,15 @@ export void muscles_of(Atlas a){
         Solid i=a.part($"{side_name(q)}intercostal muscles",q,System.Muscular,MUSCLE);
         for(int k=0;k<9;k+=1){int y=1440-k*26;i.run_(way4(a.at_(26,y-6,26*q),a.at_(-10,y-14,96*q),a.at_(-60,y-22,96*q),a.at_(-86,y-30,30*q)),a.size(10),a.size(10),20);}flesh_(i);
     }
-    // The arm.
-    for(int q=1;q>=-1;q-=2){
-        Solid f=a.part($"{side_name(q)}flexors of the forearm",q,System.Muscular,MUSCLE);
-        f.run_(way4(a.at_(-6,1100,212*q),a.at_(-14,1030,222*q),a.at_(-16,950,230*q),a.at_(-12,880,234*q)),a.size(24),a.size(10),50);flesh_(f);
-        Solid e=a.part($"{side_name(q)}extensors of the forearm",q,System.Muscular,MUSCLE);
-        e.run_(way4(a.at_(20,1100,222*q),a.at_(26,1030,232*q),a.at_(24,950,238*q),a.at_(16,880,240*q)),a.size(22),a.size(10),50);flesh_(e);
-    }
-    // The hip and the leg.
-    for(int q=1;q>=-1;q-=2){
-        Solid g=a.part($"{side_name(q)}gluteus maximus",q,System.Muscular,MUSCLE);
-        g.turned_egg(a.at_(66,930,86*q),a.at_(44,72,60),0,0,160*q,60);g.limb(a.at_(60,990,40*q),a.size(33),a.at_(50,880,120*q),a.size(36),70);flesh_(g);
-        Solid d=a.part($"{side_name(q)}gluteus medius",q,System.Muscular,MUSCLE);d.turned_egg(a.at_(26,980,110*q),a.at_(30,40,20),0,0,0,50);flesh_(d);
-        Solid i=a.part($"{side_name(q)}iliopsoas",q,System.Muscular,MUSCLE);
-        i.run_(way4(a.at_(40,1140,26*q),a.at_(24,1040,50*q),a.at_(-2,944,78*q),a.at_(14,880,114*q)),a.size(24),a.size(16),50);flesh_(i);
-        Solid d2=a.part($"{side_name(q)}adductors of the thigh",q,System.Muscular,MUSCLE);
-        d2.run_(way3(a.at_(-6,880,58*q),a.at_(-6,740,70*q),a.at_(-4,580,76*q)),a.size(30),a.size(18),60);flesh_(d2);
-    }
-    // The six that cross a joint are laid along the lines motion/pull keeps, so that the shape standing still and the
-    // shape after the joints move are the same muscle and not two drawings of one that may drift apart.
-    List<Pull> ps=crossing_pulls();
+
+    // Every muscle that works a limb is laid along the lines motion/pull keeps, each declared by the bones it runs
+    // between, so that the shape standing still and the shape after the joints move are the same muscle and not two
+    // drawings of one that may drift apart.
+    List<Pull> ps=crossing_pulls(a);
     for(int i=0;i<ps.len();i+=1){
         Pull w=ps[i];
         Solid m=a.part(w.name,w.q,System.Muscular,MUSCLE);
-        lay_belly(a,m,pull_at(a,w.way),w.r0,w.r1,w.melt,1,1);
+        lay_belly(a,m,pull_at(a,w.way,w.built),w.r0,w.r1,w.melt,1,1);
         flesh_(m);
     }
 }

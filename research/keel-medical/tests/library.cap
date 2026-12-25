@@ -131,8 +131,8 @@ test "the organs lie where they belong" { // where the pieces of each part actua
     // The biceps reaches from the shoulder blade down past the elbow onto the radius, and the quadriceps from the
     // hip bone down past the knee onto the tibia. Both used to stop at the joint, which is why these two bands were
     // narrower: a muscle that does not cross its joint cannot work it.
-    assert(inside_(p,"left biceps brachii",1030,1340,120,245));assert(inside_(p,"left cochlea",1595,1630,25,45));
-    assert(inside_(p,"thymus",1370,1410,-20,20));assert(inside_(p,"left quadriceps femoris",400,890,55,115));}
+    assert(inside_(p,"left biceps brachii",1040,1370,100,265));assert(inside_(p,"left cochlea",1595,1630,25,45));
+    assert(inside_(p,"thymus",1370,1410,-20,20));assert(inside_(p,"left quadriceps femoris",405,915,40,160));}
 bool inside_(Patient p,string name,int low,int high,int right,int left){
     if(let e=p.part_named(name)){if(named(e.system)==""){return false;}List<int> b=pieces_(e.shape);return b[1]>=low&&b[4]<=high&&b[2]>=right&&b[5]<=left;}
     return false;}
@@ -929,12 +929,15 @@ int part_i(Atlas a,string name){for(int i=0;i<a.many();i+=1){if(a.parts[i].name=
 test "the lines the crossing muscles are kept as agree with the muscles the atlas draws" {
     Patient p=grown_man(1750);Atlas a=p.atlas_();GrownUp g=grown_up(30);
     List<Pulled> rest=pulled_muscles(a,upright(),false,g);
-    assert(rest.len()==12);                                                    // six a side
+    assert(rest.len()>=40&&rest.len()%2==0);                                   // every limb muscle, the same on each side
     for(int i=0;i<rest.len();i+=1){
         int k=part_i(a,rest[i].name);assert(k>=0);                             // the name is one the atlas knows
         // Built from the table at rest, a belly must lie on the belly the atlas drew. The numbers live in two files
         // and this is what stops them drifting apart: the table is not the drawing, but it must agree with it.
-        assert(apart_(a.parts[k].shape,rest[i].shape)<=12);
+        // Built from the table at rest, a belly must lie on the belly the atlas drew. Since the atlas now draws them
+        // from this same table the two should coincide exactly, and a drift of even a millimetre would mean they had
+        // come apart somewhere.
+        assert(apart_(a.parts[k].shape,rest[i].shape)<=1);
         assert(rest[i].was==rest[i].now);                                      // nothing has moved, so nothing has shortened
     }
 }
@@ -962,10 +965,10 @@ test "a muscle that crosses a joint shortens when the joint closes, and stays on
     int hip=part_i(a,"left hip bone");int tib=part_i(a,"left tibia");int scap=part_i(a,"left shoulder blade");
     int rad=part_i(a,"left radius");
     assert(hip>=0&&tib>=0&&scap>=0&&rad>=0);
-    assert(apart_(bones[hip],now[hamstring].shape)<50&&apart_(bones[tib],now[hamstring].shape)<40);
+    assert(apart_(bones[hip],now[hamstring].shape)<60&&apart_(bones[tib],now[hamstring].shape)<40);
     // The shoulder blade is a thin curved plate, so the nearest lump centre to a point lying on it can be a long way
     // off; the radius is a shaft and gives a tight answer. Hence the two different margins.
-    assert(apart_(bones[scap],now[biceps].shape)<130&&apart_(bones[rad],now[biceps].shape)<40);
+    assert(apart_(bones[scap],now[biceps].shape)<90&&apart_(bones[rad],now[biceps].shape)<40);
 }
 test "the moment arms, got as they are got in people, come out the size the measurements say" {
     Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);GrownUp g=grown_up(30);
@@ -1005,4 +1008,32 @@ test "the muscles turn the joint, and which one is pulling harder decides it" {
     Effort kick=new Effort{biceps:0,triceps:0,quadriceps:900,hamstrings:100,shin_:0,calf:0};
     Effort curl=new Effort{biceps:0,triceps:0,quadriceps:100,hamstrings:900,shin_:0,calf:0};
     assert(settles_at(a,false,g,kick,1)<settles_at(a,false,g,curl,1));
+}
+test "every muscle in the table ends on the bones it names, and spans something" {
+    Patient p=grown_man(1750);Atlas a=p.atlas_();assert(a.many()>10);
+    List<Pull> ps=every_pull(a);
+    assert(ps.len()>=40);
+    int worst=0;
+    for(int i=0;i<ps.len();i+=1){
+        Pull w=ps[i];
+        int n=w.way.len()/3;
+        assert(n>=3&&w.on.len()==n);
+        // Each point is worked out from the bone it names, so it must lie inside that bone's own box. This is what
+        // the machinery buys: an attachment cannot be typed somewhere the bone is not, and if a bone is ever redrawn
+        // the attachment follows it.
+        for(int k=0;k<n;k+=1){
+            int b=part_i(a,w.on[k]);assert(b>=0);                              // the bone exists under that name
+            List<int> box=span_(a.parts[b].shape);
+            int x=w.way[k*3]/10;int y=w.way[k*3+1]/10;int z=w.way[k*3+2]/10;
+            assert(x>=box[0]-1&&x<=box[3]+1);
+            assert(y>=box[1]-1&&y<=box[4]+1);
+            assert(z>=box[2]-1&&z<=box[5]+1);
+        }
+        // A muscle runs between two different bones. One that began and ended on the same bone could not move it.
+        assert(w.on[0]!=w.on[n-1]);
+        int len=laid_length(pull_at(a,w.way,w.built));
+        assert(len>300);                                                       // at least three centimetres of muscle
+        if(len>worst){worst=len;}
+    }
+    assert(worst<8000);                                                        // and none of them absurdly long
 }
