@@ -50,7 +50,7 @@ export struct Holding { int kind;MovingPerson w;Stance p;P3 hold;P3 at_;P3 z;P3 
     int arm_wrong(Played l,int s,int degrees){int bad=0;int n=l.l.len();for(int k=0;k<36;k+=1){bad+=self.wrong_at_(l.l[n*(k*2+1)/72],s,degrees*WHOLE_TURN/360,self.swing[1-s]);}return bad;}
     int wrong_at_(Touch_ m,int s,int by,int other){int bad=m_abs(by)*60/WHOLE_TURN;Rig r=self.body();P3 top=r.upper[s].o;for(int e=0;e<2;e+=1){At_ h=place_through_(self.v,m.palm[e]);if(e==1){h.x=less_(h.x);}int turn=other;if(e==s){turn=by;}arm_to_(self.w.rest,r,e,h,way_through_(self.v,m.fore[e].y),turn);}
         // An elbow hangs, for whoever has no bow to draw: one held up near the shoulder tires in a minute.
-        if(self.kind>BASS_){bad+=m_max(r.fore[s].o.y-top.y+110*PER_MM,0)/PER_MM;}List<int> j=joint_angles_of(r);for(int i=10+s*10;i<15+s*10;i+=1){bad+=12*m_max(m_max(j[i]-most_of(i)+3,least_of(i)+3-j[i]),0);}List<BodyRod> d=body_rods_of(self.w.b,r);for(int x=5+s*6;x<7+s*6;x+=1){for(int y=0;y<d.len();y+=1){if(!parts_joined_(x,y)&&(y<5||y>6+s*6||y<5+s*6)){bad+=12*m_max(deep_in(d[x],d[y])/PER_MM-8,0);}}}
+        if(self.kind>BASS_){bad+=m_max(r.fore[s].o.y-top.y+110*PER_MM,0)/PER_MM;}List<int> j=joint_angles_of(r);for(int i=10+s*10;i<15+s*10;i+=1){bad+=12*m_max(m_max(j[i]-most_for(self.w.b,i)+3,least_for(self.w.b,i)+3-j[i]),0);}List<BodyRod> d=body_rods_of(self.w.b,r);for(int x=5+s*6;x<7+s*6;x+=1){for(int y=0;y<d.len();y+=1){if(!parts_joined_(x,y)&&(y<5||y>6+s*6||y<5+s*6)){bad+=12*m_max(deep_in(d[x],d[y])/PER_MM-8,0);}}}
         // Nor does an arm go through the instrument; the last of the forearm is left out, for a hand is meant to touch it.
         BodyRod ua=d[5+s*6];BodyRod fa=d[6+s*6];P3 end=partly_to(fa.a,fa.b,768);int into=14;for(int i=0;i<self.wood.len();i+=6){P3 p=through_(self.v,self.wood[i]);into=m_max(into,m_max(far_in_(p,ua.a,ua.b,ua.rad),far_in_(p,fa.a,end,fa.rad))/PER_MM);}return bad+(into-14)*16;}
     // Where one swing will not do for the whole piece, as for a cellist whose bow arm turns one way at the heel of the bow and another at the point, the elbow rides from one to the next. Every SWAYS_
@@ -83,8 +83,10 @@ P3 rolled_with_(Rig as_was,int s,P3 y,P3 hand){At_ f=as_was.fore[s];P3 d=as_was.
 export void arm_to_(Rig as_was,Rig r,int s,At_ h,P3 way,int swing){At_ u=r.upper[s];P3 so=u.o;P3 wrist=h.o;int d=far_apart(so,wrist);int most=r.arm+r.forearm-16;if(d>most){wrist=along_by(so,one_long(less(wrist,so)),most);}P3 e=elbow_(so,wrist,along_by(wrist,way,r.forearm),r.arm,r.forearm,swing);P3 ua=one_long(less(e,so));P3 fa=one_long(less(wrist,e));P3 bend=across_both(fa,ua);int fold=m_abs(bend.x)+m_abs(bend.y)+m_abs(bend.z);P3 side=r.chest.x;if(fold>4000){side=partly_to(r.chest.x,one_long(bend),m_clamp(fold/600,0,1024));}
     r.upper[s]=hung_(so,ua,one_long(side));r.fore[s]=hung_(e,fa,rolled_with_(as_was,s,less_(fa),h.x));r.hand[s]=new At_{o:wrist,x:h.x,y:h.y,z:h.z};r.elbow[s]=WHOLE-dot_(ua,fa);}
 // ---- how each sits
-// The front of the lips, in the frame of the head: before the teeth, wherever this player's are.
-P3 lips_(MovingPerson w){P3 o=p3(0,-60*PER_MM,95*PER_MM);for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()>0&&f.parts[0].matter==OF_TOOTH&&f.parts[0].extra==0){P3 q=w.rest.head.back(p3((f.lo.x+f.hi.x)/2,(f.lo.y+f.hi.y)/2,f.hi.z));o=p3(0,q.y,q.z+11*PER_MM);}}return o;}
+// The front of the lips, in the frame of the head, wherever this player's are: the red of them is written in the skin, and half way between its upper and its lower edge they meet. Every face has a length of its own, so nothing else says where.
+const int LIP_RED_=500;
+P3 lips_(MovingPerson w){int high=-(1<<20);int low=1<<20;int out=0;for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()==0||f.parts[0].matter!=OF_SKIN){continue;}for(int k=0;k<f.pos.len();k+=3){if(f.grain[k+1]<LIP_RED_){continue;}P3 q=w.rest.head.back(p3(f.pos[k],f.pos[k+1],f.pos[k+2]));if(m_abs(q.x)>6*PER_MM||q.z<50*PER_MM||m_abs(q.y)>130*PER_MM){continue;}high=m_max(high,q.y);low=m_min(low,q.y);out=m_max(out,q.z);}}
+    if(high<low){return p3(0,-60*PER_MM,95*PER_MM);}return p3(0,(high+low)/2,out);}
 void leg_out_(Stance p,int s,int wide){int a=1-2*s;p.thigh(s,a*wide,-5,97);p.shin(s,a*(3+wide/6),-99,-6+a*7);p.foot(s,a*(12+wide/3),0,97);p.knee(s,a*wide,99,10);}
 Stance on_a_chair(int kind){Stance p=standing_pose();p.pelvis(0,2,0);p.chest(0,5,0);p.head(0,8,0);int wide=17;if(kind==CELLO_){wide=46;}for(int s=0;s<2;s+=1){leg_out_(p,s,wide);}
     if(kind==BASS_||kind==DRUMS_||kind==CONDUCTING_){for(int s=0;s<2;s+=1){int a=1-2*s;p.thigh(s,a*8,-99,3);p.shin(s,a*3,-99,-3);p.foot(s,a*20,0,97);p.knee(s,a*14,0,99);}p.pelvis(0,1,0);}
@@ -94,7 +96,7 @@ export Holding holding_of(int kind,MovingPerson w){Stance p=on_a_chair(kind);Rig
     if(kind<=VIOLA_){h.left_handed=true;int k=100;if(kind==VIOLA_){k=113;}h.hold=p3(-20*PER_MM,8*PER_MM,-438*k/100*PER_MM);h.at_=r.chest.put(62*PER_MM,0,0);P3 n=r.neck.o;h.at_=p3(n.x+66*PER_MM,n.y+18*PER_MM,n.z+92*PER_MM);h.z=p3(620,70,800);h.y=p3(-320,930,170);}
     if(kind==CELLO_){h.left_handed=true;h.hold=p3(0,-60*PER_MM,-1220*PER_MM);h.at_=p3(-10*PER_MM,0,470*PER_MM);h.z=p3(90,940,-330);h.y=p3(-60,335,940);}
     if(kind==BASS_){h.left_handed=true;h.hold=p3(0,-60*PER_MM,-1930*PER_MM);h.at_=p3(60*PER_MM,0,520*PER_MM);h.z=p3(120,965,-230);h.y=p3(-420,240,875);}
-    if(kind==OBOE_){h.z=p3(0,700,-714);h.y=p3(0,714,700);}if(kind==FLUTE_){h.z=p3(1000,80,-40);h.y=p3(-60,900,430);h.hold=p3(0,8*PER_MM,0);}if(kind==TRUMPET_){h.z=p3(0,90,-1000);h.y=p3(-160,985,90);h.hold=p3(0,0,28*PER_MM);}
+    if(kind==OBOE_){h.z=p3(0,700,-714);h.y=p3(0,714,700);}if(kind==FLUTE_){h.z=p3(1000,80,-40);h.y=p3(-60,900,430);h.hold=p3(0,15*PER_MM,0);}if(kind==TRUMPET_){h.z=p3(0,90,-1000);h.y=p3(-160,985,90);h.hold=p3(0,0,28*PER_MM);}
     if(kind==BASSOON_){h.z=p3(330,900,-260);h.y=p3(-100,300,950);h.hold=bassoons_lip_();}if(kind==HORN_){h.z=p3(-150,380,-900);h.y=p3(420,850,300);h.hold=p3(0,0,4*PER_MM);}
     if(kind==DRUMS_){h.z=p3(0,0,1000);h.y=p3(0,1000,0);h.at_=p3(0,0,640*PER_MM);}h.z=one_long(h.z);h.y=one_long(h.y);return h;}
 P3 bassoons_lip_(){return p3(0,-250*PER_MM,-570*PER_MM);}
