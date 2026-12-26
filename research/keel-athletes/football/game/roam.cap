@@ -24,8 +24,8 @@ bool by_hand_(int move){return move==FOOTY_HANDBALL||move==FOOTY_CHEST_MARK||mov
 Stance above_of_(Stance legs,Stance arms){Stance p=stance_between(legs,arms,0,1024);for(int k=3;k<9;k+=1){p.n[3+k]=arms.n[3+k];p.n[66+k]=arms.n[66+k];}arms_hold_(p,arms);return p;}
 const int BLENDS=240;const int LEADS=1000;const int TRAILS=900;                // ms: how long a move takes to take over or let go; and the most of it that is used before the ball is met and after
 // Where, from `from_` to `to`, two lists of stances have their feet most alike: under the hips, and going the same way. u starts at a-1.
-P3 under_(Rig r,int s){return less(r.foot[s].o,r.pelvis.o);}
-int most_alike_(Physique b,List<Stance> l,List<Stance> u,int a,int from_,int to,int lean){int best=from_;int least=1<<40;for(int i=from_;i<=to;i+=1){int far=0;for(int k=-1;k<=1;k+=2){int j=m_clamp(i+k,1,l.len()-2);int c=m_clamp(j-a+1,0,u.len()-1);Rig x=rigged(b,l[j]);Rig y=rigged(b,u[c]);for(int s=0;s<2;s+=1){far+=long_(less(under_(x,s),under_(y,s)))/PER_MM;}}
+P3 beneath_(Rig r,int s){return less(r.foot[s].o,r.pelvis.o);}
+int most_alike_(Physique b,List<Stance> l,List<Stance> u,int a,int from_,int to,int lean){int best=from_;int least=1<<40;for(int i=from_;i<=to;i+=1){int far=0;for(int k=-1;k<=1;k+=2){int j=m_clamp(i+k,1,l.len()-2);int c=m_clamp(j-a+1,0,u.len()-1);Rig x=rigged(b,l[j]);Rig y=rigged(b,u[c]);for(int s=0;s<2;s+=1){far+=long_(less(beneath_(x,s),beneath_(y,s)))/PER_MM;}}
     // Of two as good, the one that leaves more of the move.
     int late=i-from_;if(lean<0){late=to-i;}far+=late*6;if(far<least){least=far;best=i;}}return best;}
 // In contact with somebody: what a take has her do, already where and which way the match has it, from moment `from_` on. The path given goes where these do.

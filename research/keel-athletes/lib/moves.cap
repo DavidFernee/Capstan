@@ -33,7 +33,7 @@ export struct Movement { string name;bool strict;List<P3> way;int maker;List<Bea
     int lasts(){return self.l[self.l.len()-1].at;}
     int on_at(int ms){int o=self.l[0].on;for(int i=0;i<self.l.len();i+=1){if(self.l[i].at<=ms){o=self.l[i].on;}}return o;}
     // The pose at a moment, with nothing said yet of where it is.
-    Stance posed(int ms){List<Beat> l=self.l;int n=l.len();int i=0;while(i<n-2&&l[i+1].at<=ms){i+=1;}int t0=l[i].at;int t1=l[i+1].at;ms=m_clamp(ms,t0,t1);int before=m_max(i-1,0);int after=m_min(i+2,n-1);Stance p=standing_pose();p.n[75]=l[i].s.n[75]+(l[i+1].s.n[75]-l[i].s.n[75])*(ms-t0)/m_max(t1-t0,1);
+    Stance posed(int ms){List<Beat> l=self.l;int n=l.len();int i=0;while(i<n-2&&l[i+1].at<=ms){i+=1;}int t0=l[i].at;int t1=l[i+1].at;ms=m_clamp(ms,t0,t1);int before=m_max(i-1,0);int after=m_min(i+2,n-1);Stance p=standing_pose();for(int k=75;k<78;k+=1){p.n[k]=l[i].s.n[k]+(l[i+1].s.n[k]-l[i].s.n[k])*(ms-t0)/m_max(t1-t0,1);}
         for(int k=0;k<66;k+=1){if(k>2&&k<12){p.turn_(k-3,eased_(l[before].s.fine(k-3),l[i].s.fine(k-3),l[i+1].s.fine(k-3),l[after].s.fine(k-3),l[before].at,t0,t1,l[after].at,ms));}else{p.n[k]=eased_(l[before].s.n[k],l[i].s.n[k],l[i+1].s.n[k],l[after].s.n[k],l[before].at,t0,t1,l[after].at,ms);}}
         for(int s=0;s<2;s+=1){for(int w=0;w<9;w+=1){if(w==7){continue;}int o=12+s*27+w*3;P3 v=swept_(three_of_(l[before].s,o),three_of_(l[i].s,o),three_of_(l[i+1].s,o),three_of_(l[after].s,o),l[before].at,t0,t1,l[after].at,ms);p.n[o]=v.x;p.n[o+1]=v.y;p.n[o+2]=v.z;}}return p;}
     Lead led_at(int ms){List<Lead> l=self.led;int n=l.len();int i=0;while(i<n-2&&l[i+1].at<=ms){i+=1;}int t0=l[i].at;int t1=l[i+1].at;ms=m_clamp(ms,t0,t1);Lead a=l[m_max(i-1,0)];Lead b=l[i];Lead c=l[i+1];Lead d=l[m_min(i+2,n-1)];
@@ -128,7 +128,7 @@ Played along_its_way_(Physique b,Movement m){int long_=b.tall*b.legs;int n=m.las
         int span=m_max(m.l[i+1].at-m.l[i].at,1);P3 a=m.way[i];P3 c=m.way[i+1];int t=m_clamp(ms-m.l[i].at,0,span);h.push(p3((a.x+(c.x-a.x)*t/span)*long_/m.maker,(a.y+(c.y-a.y)*t/span)*long_/m.maker,(a.z+(c.z-a.z)*t/span)*long_/m.maker));}
     return new Played{m:m,hips:h,step:EACH_,bend:none_};}
 // Where a sole would touch the ground first: 0 its heel, 1 the ball of the foot. From the hips, 1/32 mm.
-P3 sole_at_(Physique b,Rig r,int s,int which){int h=b.tall*PER_MM;int z=-h*152/1000*26/100;if(which==1){z=h*152/1000*70/100;}P3 q=r.foot[s].put(0,-h*46/1000,z);P3 o=r.pelvis.o;return p3(q.x-o.x,q.y-o.y,q.z-o.z);}
+P3 sole_at_(Physique b,Rig r,int s,int which){P3 q=sole_of(b,r,s,which);P3 o=r.pelvis.o;return p3(q.x-o.x,q.y-o.y,q.z-o.z);}
 int lower_end_(Physique b,Rig r,int s){if(sole_at_(b,r,s,1).y<sole_at_(b,r,s,0).y){return 1;}return 0;}
 const int EACH_=10;                                               // ms
 export const int EARTH=9810;                                             // mm/s^2
