@@ -1,0 +1,343 @@
+// cap_sem related to CCAM v0.1 by proof: concrete instances of `ssim` and `fsim`
+// (docs/architecture/CCAM-CORRESPONDENCE.md).
+//
+// As ccam_inst.cap does for expressions: every hypothesis of `ssim` and of `fsim` is discharged
+// for a concrete program, and the conclusion is worked out to a statement about the machine's
+// final state alone.
+//
+//     ssim_loop    x = 0; while (x < 2) { x = x + 1; } if (x == 2) { x = 1; } else { x = 0; }
+//                  with fuel 6, one register set aside for the variable x (declared by the first
+//                  assignment) and the temporaries after it. The loop goes round twice. After
+//                  STEPS steps (a number, worked out) the machine is running at the end of the
+//                  code, has counted exactly that many steps, and register 0 is initialised and
+//                  holds the word 1.
+//     fsim_ret     the entry function  x = 1; return x + 2;  with fuel 3: from the frame with
+//                  every register uninitialised, after STEPS steps the machine has halted with
+//                  Halt(Int64 3).
+//
+// The code and the register types are not written by hand: they are read off SAT's own unfolding
+// for the program (each `code k = instruction` and each bool register it asks for), made into
+// functions, and SAT is then proved of them like every other hypothesis. EXEC and STEPS are
+// evaluated by the kernel, constructor by constructor.
+// Untrusted, like the other libraries.
+
+import "ccam_fn.cap";
+import "ccam_inst.cap";
+
+export struct CcamProg {
+    CcamFn f;
+    CcamInst c;
+    HolContext ctx;
+    List<Thm> rules;
+    List<Thm> basic;
+    List<Thm> shape;
+    Map<Thm> memo;
+    Thm? ssim_loop;
+    Thm? fsim_ret;
+}
+
+// A program's code and register types, read off SAT.
+struct PgLayout {
+    HolTerm? code;
+    HolTerm? tys;
+    List<HolTerm> bools;
+}
+
+HolTerm pgt(CcamProg p, string s) { return atm(p.ctx, s); }
+
+// t as head applied to arguments, outermost last.
+List<HolTerm> pg_spine(HolTerm t) {
+    List<HolTerm> rev = new List<HolTerm>();
+    HolTerm head = t;
+    bool more = true;
+    while (more) {
+        more = false;
+        if (let f = hol_rator(head)) {
+            if (let a = hol_rand(head)) {
+                rev.push(a);
+                head = f;
+                more = true;
+            }
+        }
+    }
+    List<HolTerm> out = new List<HolTerm>();
+    out.push(head);
+    for (int i = rev.len() - 1; i >= 0; i -= 1) { out.push(rev[i]); }
+    return out;
+}
+
+bool pg_is_call(HolTerm t) {
+    List<HolTerm> sp = pg_spine(t);
+    if (sp.len() != 4 || !hol_is_const(sp[0])) { return false; }
+    return hol_name(sp[0]) == "EXEC" || hol_name(sp[0]) == "STEPS";
+}
+
+bool pg_has_call(HolTerm t) {
+    if (pg_is_call(t)) { return true; }
+    if (let f = hol_rator(t)) {
+        if (let a = hol_rand(t)) { return pg_has_call(f) || pg_has_call(a); }
+    }
+    return false;
+}
+
+// A call of EXEC or STEPS in t none of whose arguments has another.
+HolTerm? pg_find(HolTerm t) {
+    if (pg_is_call(t)) {
+        List<HolTerm> sp = pg_spine(t);
+        if (!pg_has_call(sp[1]) && !pg_has_call(sp[2]) && !pg_has_call(sp[3])) { return t; }
+    }
+    if (let f = hol_rator(t)) {
+        if (let a = hol_rand(t)) {
+            if (let x = pg_find(f)) { return x; }
+            return pg_find(a);
+        }
+    }
+    return none;
+}
+
+// |- t = its value, for t a call of EXEC or STEPS with numeral fuel: one constructor's rule,
+// then the calls it leaves, innermost first.
+Thm? pg_eval(CcamProg p, HolTerm t) {
+    string key = hol_tm_string(t);
+    if (let m = p.memo.get(key)) { return m; }
+    Thm? th = none;
+    for (int i = 0; i < p.rules.len(); i += 1) {
+        if (let _t = th) { } else { th = rewr_conv(p.rules[i], t); }
+    }
+    if (let _t = th) { } else { println("ccam_prog: no rule for " + key); }
+    int guard = 0;
+    bool more = true;
+    while (more && guard < 100) {
+        more = false;
+        guard += 1;
+        th = ccm_rhs(p.basic, th);
+        if (let c = concl_of(th)) {
+            if (let r = rhs_of(c)) {
+                if (let u = pg_find(r)) {
+                    Thm? eu = pg_eval(p, u);
+                    if (let _e = eu) {
+                        th = ccm_rhs(clo_l1(eu), th);
+                        more = true;
+                    }
+                }
+            }
+        }
+    }
+    if (let x = th) { p.memo.set(key, x); }
+    return th;
+}
+
+// The rule for STEPS (SUC n) of one statement constructor.
+Thm? pg_steps_rule(CcamProg p, Thm? def, string con) {
+    CcamStmt z = p.f.z;
+    CapSem cs = z.k.cs;
+    Thm? uc = unfold_norm(def, pgt(p, con));
+    if (con == "SKIP") { uc = def; }
+    List<Thm> rw = clo_join(thms(uc, conjunct2(z.steps_spec), z.sstp_def, none), cs.rw);
+    add_all(rw, z.k.m.rw);
+    Thm? th = rewrite_with(rw, pgt(p, "STEPS (SUC n) (" + con + ") stz"));
+    // the loop's own statement is folded back to WHILE e s
+    Thm? out = ccm_rhs(clo_l1(sym(uc)), th);
+    if (let _o = out) { } else { println("ccam_prog: no STEPS rule for " + con); }
+    return out;
+}
+
+export CcamProg ccam_prog() { return ccam_prog_from(ccam_fn()); }
+
+export CcamProg ccam_prog_from(CcamFn f) {
+    CcamStmt z = f.z;
+    CcamInst c = ccam_inst_kit(z.q);
+    CapSem cs = z.k.cs;
+    HolContext ctx = f.ctx;
+    tdeclare(ctx, "ka9 tb9 tc9", hol_type_of(atm(ctx, "0")));
+    tdeclare(ctx, "ia9 ib9", hol_type_of(atm(ctx, "code 0")));
+    CcamProg p = new CcamProg{f: f, c: c, ctx: ctx, rules: new List<Thm>(), basic: new List<Thm>(), shape: new List<Thm>(), memo: new Map<Thm>(), ssim_loop: none, fsim_ret: none};
+    // evaluation of expressions and sizes; one rule per statement constructor for EXEC and STEPS
+    p.basic = ci_rules(c);
+    List<Thm> ex = thms(cs.exec_0, cs.exec_skip, cs.exec_assign, cs.exec_seq);
+    add_all(ex, thms(cs.exec_if, cs.exec_while, cs.exec_return, none));
+    for (int i = 0; i < ex.len(); i += 1) { add_all(p.rules, clo_l1(spec_all(ex[i]))); }
+    add_all(p.rules, clo_l1(rewrite_with(clo_l1(conjunct1(z.steps_spec)), pgt(p, "STEPS 0 tz stz"))));
+    add_all(p.rules, clo_l1(pg_steps_rule(p, cs.skip_def, "SKIP")));
+    add_all(p.rules, clo_l1(pg_steps_rule(p, cs.assign_def, "ASSIGN ka9 e1z")));
+    add_all(p.rules, clo_l1(pg_steps_rule(p, cs.seq_def, "SEQ e1z e2z")));
+    add_all(p.rules, clo_l1(pg_steps_rule(p, cs.if_def, "IF e1z u1z u2z")));
+    add_all(p.rules, clo_l1(pg_steps_rule(p, cs.while_def, "WHILE e1z e2z")));
+    add_all(p.rules, clo_l1(pg_steps_rule(p, cs.return_def, "RETURN e1z")));
+    if (p.rules.len() != 14) { println("ccam_prog: " + int_to_str(14 - p.rules.len()) + " rules are missing"); }
+    pg_shape(p);
+    pg_loop(p);
+    pg_ret(p);
+    return p;
+}
+
+// The lowering's definitions on each statement constructor (PAIR, SN, SRN, DV, SAT, SOK of SKIP,
+// ASSIGN, SEQ, IF, WHILE and RETURN), each with its case already chosen. Unfolding the
+// definitions themselves on a concrete program would work every case of every node out before
+// choosing one.
+void pg_shape(CcamProg p) {
+    CcamStmt z = p.f.z;
+    CapSem cs = z.k.cs;
+    List<string> fs = ccm_strs("PAIR;SN;SRN;DV;SAT;SOK");
+    List<string> as = ccm_strs("; ; ; dvz; code tys kz rz; nvz dvz");
+    List<string> cons = ccm_strs("SKIP;ASSIGN ka9 e1z;SEQ e1z e2z;IF e1z u1z u2z;WHILE e1z e2z;RETURN e1z");
+    List<Thm> defs = thms(cs.skip_def, cs.assign_def, cs.seq_def, cs.if_def);
+    add_all(defs, thms(cs.while_def, cs.return_def, none, none));
+    for (int j = 0; j < cons.len() && j < defs.len(); j += 1) {
+        Thm? uc = unfold_norm(defs[j], pgt(p, cons[j]));
+        if (j == 0) { uc = defs[j]; }
+        List<Thm> rw = clo_join(clo_l1(uc), z.defs);
+        add_all(rw, cs.rw);
+        add_all(rw, z.k.m.rw);
+        add_all(rw, z.k.simps);
+        add_all(rw, thms(taut(pgt(p, "(~T) = F")), taut(pgt(p, "(~F) = T")), none, none));
+        for (int i = 0; i < fs.len(); i += 1) { clo_push(p.shape, rewrite_with(rw, pgt(p, fs[i] + " (" + cons[j] + ") " + as[i])), fs[i] + " of " + cons[j]); }
+    }
+    if (p.shape.len() != 36) { println("ccam_prog: " + int_to_str(36 - p.shape.len()) + " shape rules are missing"); }
+}
+
+// The rules that work a hypothesis out: evaluation, and the lowering's definitions on each
+// constructor.
+List<Thm> pg_hyp_rules(CcamProg p) {
+    List<Thm> rw = clo_join(p.basic, p.shape);
+    add_all(rw, p.f.acc);
+    return rw;
+}
+
+void pg_leaves(CcamProg p, HolTerm t, List<HolTerm> out) {
+    if (let f = hol_rator(t)) {
+        if (let g = hol_rator(f)) {
+            if (hol_is_const(g) && hol_name(g) == "/\\") {
+                if (let l = hol_rand(f)) { pg_leaves(p, l, out); }
+                if (let r = hol_rand(t)) { pg_leaves(p, r, out); }
+                return;
+            }
+        }
+    }
+    out.push(t);
+}
+
+// \v. COND (v = k1) x1 (COND (v = k2) x2 ... last), from the keys and values.
+HolTerm? pg_table(CcamProg p, string v, string tmpl, string val, string rest, List<HolTerm> keys, List<HolTerm> vals, string last) {
+    HolTerm acc = pgt(p, last);
+    for (int i = keys.len() - 1; i >= 0; i -= 1) {
+        List<HolTerm> vars = vars_of(p.ctx, "ka9 " + val + " " + rest);
+        List<HolTerm> tms = new List<HolTerm>();
+        tms.push(keys[i]);
+        tms.push(vals[i]);
+        tms.push(acc);
+        if (let r = hol_refl(pgt(p, tmpl))) {
+            if (let inst = hol_inst(vars, tms, r)) {
+                if (let l = lhs_of(hol_concl(inst))) { acc = l; }
+            }
+        }
+    }
+    return hol_mk_abs(pgt(p, v), acc);
+}
+
+// The code and the register types SAT asks of the program at instruction 0, register 1.
+PgLayout pg_layout(CcamProg p, string prog) {
+    PgLayout out = new PgLayout{code: none, tys: none, bools: new List<HolTerm>()};
+    Thm? th = rewrite_with(pg_hyp_rules(p), pgt(p, "SAT " + prog + " code tys 0 (SUC 0)"));
+    List<HolTerm> leaves = new List<HolTerm>();
+    if (let c = concl_of(th)) {
+        if (let r = rhs_of(c)) { pg_leaves(p, r, leaves); }
+    }
+    List<HolTerm> ks = new List<HolTerm>();
+    List<HolTerm> is = new List<HolTerm>();
+    List<HolTerm> two = new List<HolTerm>();
+    HolTerm code = pgt(p, "code");
+    HolTerm tys = pgt(p, "tys");
+    for (int i = 0; i < leaves.len(); i += 1) {
+        if (let l = lhs_of(leaves[i])) {
+            if (let r = rhs_of(leaves[i])) {
+                if (let h = hol_rator(l)) {
+                    if (let a = hol_rand(l)) {
+                        if (hol_tm_eq(h, code)) {
+                            ks.push(a);
+                            is.push(r);
+                        }
+                        if (hol_tm_eq(h, tys)) {
+                            out.bools.push(a);
+                            two.push(r);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out.code = pg_table(p, "kz", "COND (kz = ka9) ia9 ib9", "ia9", "ib9", ks, is, "K_TRAP 0");
+    List<HolTerm> twos = new List<HolTerm>();
+    for (int i = 0; i < two.len(); i += 1) { twos.push(pgt(p, "SUC (SUC 0)")); }
+    out.tys = pg_table(p, "qz", "COND (qz = ka9) tb9 tc9", "tb9", "tc9", out.bools, twos, "SUC 0");
+    return out;
+}
+
+// x = 0; while (x < 2) { x = x + 1; } if (x == 2) { x = 1; } else { x = 0; }
+void pg_loop(CcamProg p) {
+    CcamStmt z = p.f.z;
+    HolContext ctx = p.ctx;
+    string w0 = "(n2w 0)";
+    string w1 = "(n2w (SUC 0))";
+    string w2 = "(n2w (SUC (SUC 0)))";
+    string x = "(VAR 0)";
+    string loop = "(WHILE (LTE " + x + " (LIT " + w2 + ")) (ASSIGN 0 (ADDE " + x + " (LIT " + w1 + "))))";
+    string last = "(IF (EQE " + x + " (LIT " + w2 + ")) (ASSIGN 0 (LIT " + w1 + ")) (ASSIGN 0 (LIT " + w0 + ")))";
+    string prog = "(SEQ (ASSIGN 0 (LIT " + w0 + ")) (SEQ " + loop + " " + last + "))";
+    string fuel = "(" + clo_su(6) + ")";
+    PgLayout lay = pg_layout(p, prog);
+    Thm? er = pg_eval(p, pgt(p, "EXEC " + fuel + " " + prog + " stz"));
+    Thm? es = pg_eval(p, pgt(p, "STEPS " + fuel + " " + prog + " stz"));
+    if (let code = lay.code) {
+        if (let tys = lay.tys) {
+            List<HolTerm> args = int_tms(ctx, fuel + ";" + prog);
+            args.push(code);
+            args.push(pgt(p, "SN " + prog));
+            args.push(tys);
+            add_all_tm(args, int_tms(ctx, "SUC 0 + SRN " + prog + ";STEPS " + fuel + " " + prog + " stz;stz;SUC 0;0;0;SUC 0;" + ci_s0()));
+            List<Thm> rw = pg_hyp_rules(p);
+            Thm? inst = ci_instance(p.c, z.ssim, args, rw, lay.bools, "ssim at the loop");
+            // it ends normally
+            Thm? normal = eqt_elim(ccm_rhs(p.basic, rewrite_with(clo_l1(er), pgt(p, "FST (EXEC " + fuel + " " + prog + " stz) = 0"))));
+            List<Thm> o = ss_list(mp(conjunct1(inst), normal), 5, "the loop's normal end");
+            if (o.len() == 5) {
+                Thm? sp = spec(pgt(p, "0"), th_of(o[4]));
+                Thm? at0 = none;
+                if (let c = concl_of(sp)) {
+                    if (let a = hol_rand_opt(hol_rator(c))) { at0 = mp(sp, ci_prove(p.c, rw, lay.bools, a)); }
+                }
+                Thm? all = conj(th_of(o[0]), conj(th_of(o[1]), conj(th_of(o[2]), at0)));
+                p.ssim_loop = gen(pgt(p, "stz"), rewrite_rule(rw, rewrite_rule(thms(er, es, none, none), all)));
+            }
+        }
+    }
+    if (let _t = p.ssim_loop) { } else { println("ccam_prog: ssim at the loop failed"); }
+}
+
+// x = 1; return x + 2;
+void pg_ret(CcamProg p) {
+    CcamFn f = p.f;
+    HolContext ctx = p.ctx;
+    string w1 = "(n2w (SUC 0))";
+    string w2 = "(n2w (SUC (SUC 0)))";
+    string prog = "(SEQ (ASSIGN 0 (LIT " + w1 + ")) (RETURN (ADDE (VAR 0) (LIT " + w2 + "))))";
+    string fuel = "(" + clo_su(3) + ")";
+    PgLayout lay = pg_layout(p, prog);
+    Thm? er = pg_eval(p, pgt(p, "EXEC " + fuel + " " + prog + " stz"));
+    Thm? es = pg_eval(p, pgt(p, "STEPS " + fuel + " " + prog + " stz"));
+    if (let code = lay.code) {
+        if (let tys = lay.tys) {
+            List<HolTerm> args = int_tms(ctx, fuel + ";" + prog);
+            args.push(code);
+            args.push(pgt(p, "SUC (SN " + prog + ")"));
+            args.push(tys);
+            add_all_tm(args, int_tms(ctx, "SUC 0 + SRN " + prog + ";STEPS " + fuel + " " + prog + " stz;stz;SUC 0;0;0"));
+            List<Thm> rw = pg_hyp_rules(p);
+            Thm? inst = ci_instance(p.c, f.fsim, args, rw, lay.bools, "fsim at the function");
+            Thm? returns = eqt_elim(ccm_rhs(p.basic, rewrite_with(clo_l1(er), pgt(p, "FST (EXEC " + fuel + " " + prog + " stz) = SUC 0"))));
+            Thm? halt = mp(conjunct1(inst), returns);
+            p.fsim_ret = gen(pgt(p, "stz"), rewrite_rule(rw, rewrite_rule(thms(er, es, none, none), halt)));
+        }
+    }
+    if (let _t = p.fsim_ret) { } else { println("ccam_prog: fsim at the function failed"); }
+}
