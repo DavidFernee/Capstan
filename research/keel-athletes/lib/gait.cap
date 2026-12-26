@@ -22,6 +22,7 @@ export struct Kick { int s;int on;int at;int to;                            // f
     int stands;int when;int air;int low;int near;                                    // how long the standing foot is down, when in that the ball is met, how long after it both feet are off the ground, how much lower the hips are than running, and how much nearer under them the standing foot lands, mm
     int back;int fold;int thigh;int knee;int rate;int point;int high;int out;int tip; }     // the furthest back the thigh goes and the most the knee bends; thigh and knee at the ball and how fast the knee is opening then, degrees a second; toes pointed; how high the thigh follows through; how far out to the side the thigh is at the ball, and how far the body leans away from it
 // More turning of the trunk than a runner has, degrees, from a moment on: the pelvis and the chest to the left, forward and to the left again, and the head forward.
+const int ROUND_ON_IT_=28;                                                 // degrees
 export struct Twist { int at;int yaw;int pitch;int roll;int cy;int cp;int cr;int look; }
 // A leap off one foot at a run. rise: from take-off to the top, mm; ball: how long after take-off the ball is met, ms. Degrees, as the foot leaves, a little before the ball and at it: the free thigh
 // forward (up0 to up2) and its knee bent (fold0 to fold2), the thigh that pushed off (back1, back2) and its knee (hang1, hang2). Filled in: s, on, off.
@@ -62,7 +63,8 @@ const int CROSSES=70;
 const int VAULTS=400;                      // how far of the way, of 1024, set so that the knee bends as much as was measured
 // A footfall no further from the hips than a leg can reach.
 P3 drawn_in_(P3 a,P3 h,int most){int x=a.x-h.x;int z=a.z-h.z;int d=whole_root_(x*x+z*z);if(d<=most){return a;}return p3(h.x+x*most/d,0,h.z+z*most/d);}
-export struct Goer { Physique b;int at;int vx;int vz;int face;int side;List<Fall_> falls;List<P3> hips;int px;int pz;bool stood;int thigh_;int shank;int wide;int sole;int long_;int begun;int rested;int later;int near;int sharp;int flies;int exact;int pair;List<Leap> leapt;List<Kick> kicked;List<Twist> twists;int bends;
+export struct Goer { Physique b;int at;int vx;int vz;int face;int side;List<Fall_> falls;List<P3> hips;int px;int pz;bool stood;int thigh_;int shank;int wide;int sole;int long_;int begun;int rested;int later;int near;int sharp;int flies;int exact;int pair;int opens;                    // opens: how far a leg in the air swings where the hips face and not the way they are going, thousandths
+    List<Leap> leapt;List<Kick> kicked;List<Twist> twists;int bends;
     // One more footfall: how fast to be going once it is done, mm a second along x and z, and so which way.
     void step(int vz,int vx){self.steps(vx,vz,angle_way_(vx,vz,self.face),0,0);}
     // How they would really be going after a step that is asked to leave them going (vx, vz), looking `face` degrees.
@@ -96,7 +98,7 @@ export struct Goer { Physique b;int at;int vx;int vz;int face;int side;List<Fall
     bool springs_(Fall_ f){return self.leapt.len()>0&&self.leapt[0].on==f.on;}
     // Pushed up off one foot: from sinking a little as it lands to all the speed the leap needs as it leaves, and the knee never bending past about 41 degrees (Sugiyama and others 2014, 27 basketball players).
     int sprung_(Fall_ f,int ms,int next){int all_=f.next-f.off;int d=f.off-f.on;int go=(next-f.leaves)*1000/all_+G_*all_/2000*PER_MM;
-        if(self.pair>0){int mid=f.on+d*30/100;int deep=self.above_(f,mid,self.pair);int y=0;if(ms<mid){y=bridged_(f.level,deep,0-900*PER_MM,0,ms-f.on,mid-f.on);}else{y=bridged_(deep,f.leaves,0,go,ms-mid,f.off-mid);}return m_min(y,self.above_(f,ms,4));}
+        if(self.pair>0){int mid=f.on+d*30/100;int deep=self.above_(f,mid,self.pair);int y=0;if(ms<mid){y=bridged_(f.level,deep,0-200*PER_MM,0,ms-f.on,mid-f.on);}else{y=bridged_(deep,f.leaves,0,go,ms-mid,f.off-mid);}return m_min(y,self.above_(f,ms,4));}
         int y=bridged_(f.level,f.leaves,0-450*PER_MM,go,ms-f.on,d);int least=self.above_(f,ms,9+32*soft_step_(ms,f.on-20,f.on+d*45/100)/1024);int s=30*PER_MM;int by=least-y+s;if(by>0){if(by>=2*s){y=least;}else{y+=by*by/(4*s);}}return m_min(y,self.above_(f,ms,4));}
     // A leg in the air during a leap: the free one is driven up in front, the other trails.
     int leapt_(int which,int ms,bool free,int off,int p,int sp,int on,int q,int sq){Leap k=self.leapt[0];int met=k.off+k.ball;int top=met-130;List<int> l=new List<int>();
@@ -125,8 +127,8 @@ export struct Goer { Physique b;int at;int vx;int vz;int face;int side;List<Fall
     P3 hip_at_(int ms){int i=m_clamp(ms/GT,0,self.hips.len()-1);return self.hips[i];}
     // The ankle over a foot that is down, and which way that foot points.
     int pitch_at_(Fall_ f,int ms){int d=f.off-f.on;int t=(ms-f.on)*1000/m_max(d,1);if(f.stays){return f.hit*(1024-soft_step_(t,0,220))/1024;}int rise=520-m_clamp(f.speed-3500,0,5500)*200/5500;int p=f.flat+(f.hit-f.flat)*(1024-soft_step_(t,0,200))/1024;if(t>rise){int u=(t-rise)*1024/(1000-rise);p+=((f.push-f.flat)*((u*u)>>10))>>10;}return p;}
-    // The way a planted foot points: one that lands turned out comes round on the ball of the foot as its heel lifts.
-    int out_(Fall_ f,int p){return f.aside*(1024-soft_step_(0-p,8*64,48*64))/1024;}
+    // The way a planted foot points: one that lands turned out comes round on the ball of the foot as its heel lifts, by no more than 28 degrees.
+    int out_(Fall_ f,int p){return f.aside-m_clamp(f.aside,-ROUND_ON_IT_*64,ROUND_ON_IT_*64)*soft_step_(0-p,8*64,48*64)/1024;}
     P3 ankle_at_(Fall_ f,int p){P3 o=flat_way_(f.face+f.aside);P3 w=flat_way_(f.face+self.out_(f,p));
         if(p<0){int k=self.long_*70/100;int back=rolled_over_(self.b.tall*PER_MM,0-p,toes_bend_(0-p)).z-k;return p3(f.at.x+((o.x*k)>>20)+((w.x*back)>>20),rolled_over_(self.b.tall*PER_MM,0-p,toes_bend_(0-p)).y,f.at.z+((o.z*k)>>20)+((w.z*back)>>20));}
         int s=si64_(p);int c=co64_(p);P3 ft=p3((w.x>>10)*(c>>10),s,(w.z>>10)*(c>>10));P3 fy=p3(0-(w.x>>10)*(s>>10),c,0-(w.z>>10)*(s>>10));int k=0-self.long_*26/100;
@@ -139,7 +141,7 @@ export struct Goer { Physique b;int at;int vx;int vz;int face;int side;List<Fall
     // How high the hips can be over each foot, and how far they sink while it carries them.
     void levels_(){for(int i=0;i<self.falls.len();i+=1){Fall_ f=self.falls[i];int up=m_max(f.next-f.off,0);int before=up;if(i>0){before=m_max(f.on-self.falls[i-1].off,0);}int d=m_min(f.off,f.next)-f.on;int air=(up+before)/2;f.dip=G_*air/1000*d/6283*PER_MM*88/100*self.b.tall/1800*(1000-m_clamp(f.speed-7000,0,2000)/10)/1000;if(f.stays||f.speed==0){f.dip=0;}if(self.kicked.len()>0&&self.kicked[0].on==f.on){f.dip=f.dip*45/100;}
             int most=1<<40;for(int t=f.on;t<=f.off;t+=GT){if((f.stays||(self.pair>0&&i<self.last_()&&self.springs_(self.falls[i+1])))&&t>f.next){break;}P3 a=self.ankle_at_(f,self.pitch_at_(f,t));P3 h=self.hip_at_(t);P3 q=left_of_(flat_way_(self.face_at_(t)+self.twisted_(t,0)));int o=(1-2*f.s)*self.wide;int x=h.x+((q.x*o)>>20)-a.x;int z=h.z+((q.z*o)>>20)-a.z;int brake=m_clamp(whole_root_(f.ax*f.ax+f.az*f.az)/1000,0,6);int bend=15-m_clamp(f.speed-7000,0,2000)/400+brake;if(t<=f.on+GT*2){bend=14+brake*3;}int l=self.leg_(bend);int y=a.y+whole_root_(m_max(l*l-x*x-z*z,0));int sag=(f.dip*(turn_sine_(m_clamp((t-f.on)*32768/m_max(d,1),0,32768))>>10))>>10;most=m_min(most,y+sag);}
-            if(i>0&&self.springs_(self.falls[i-1])){f.dip=f.dip*75/100;}f.level=most+f.level*PER_MM;f.leaves=f.level;if(self.springs_(f)){f.dip=0;int soft=9;int last=6;if(self.pair>0){soft=self.pair*60/100;last=13;}f.level=self.above_(f,f.on,soft);f.leaves=self.above_(f,f.off,last);if(self.pair>0){f.leaves=m_min(f.leaves,self.above_(self.falls[i-1],f.off,12));}}}
+            if(i>0&&self.springs_(self.falls[i-1])){f.dip=f.dip*75/100;}f.level=most+f.level*PER_MM;f.leaves=f.level;if(self.springs_(f)){f.dip=0;int soft=9;int last=6;if(self.pair>0){soft=self.pair*60/100;last=13;}f.level=self.above_(f,f.on,soft);if(self.pair>0){f.level=m_min(f.level,m_max(self.falls[i-1].level,self.above_(f,f.on+d*30/100,self.pair)+20*PER_MM));}f.leaves=self.above_(f,f.off,last);if(self.pair>0){f.leaves=m_min(f.leaves,self.above_(self.falls[i-1],f.off,12));}}}
         for(int i=0;i<self.last_();i+=1){Fall_ f=self.falls[i];if(f.stiff>0){int next=self.falls[i+1].level;f.level=self.over_pole_(f,f.on,next);f.leaves=self.over_pole_(f,m_min(f.off,f.next),next);}}
         if(self.stood){int most=1<<40;P3 h=self.hips[self.hips.len()-1];for(int i=self.falls.len()-2;i<self.falls.len();i+=1){Fall_ f=self.falls[i];P3 q=left_of_(flat_way_(self.face*64));int o=(1-2*f.s)*self.wide;int x=h.x+((q.x*o)>>20)-f.at.x;int z=h.z+((q.z*o)>>20)-f.at.z;int l=self.leg_(self.bends);most=m_min(most,self.sole+whole_root_(m_max(l*l-x*x-z*z,0)));}self.rested=most;}}
     int which_(int ms){int i=0;while(i<self.last_()&&self.falls[i+1].on<=ms){i+=1;}return i;}
@@ -155,7 +157,9 @@ export struct Goer { Physique b;int at;int vx;int vz;int face;int side;List<Fall
     int about_(Fall_ f,int what){if(what==0){return f.face-(1-2*f.s)*6*64;}if(what==1){return f.ax;}if(what==2){return f.az;}return f.speed;}
     int face_at_(int ms){return self.blended_(ms,0);}
     // Which leg is in front, from -1024, the left, to 1024, the right: the middle of the time in the air is when they are furthest apart.
-    int split_(int ms){int i=self.which_(ms);int a=self.falls[i].on;int s=self.falls[i].s;if(i>0){a=(self.falls[i-1].off+self.falls[i].on)/2;}else{a-=20;}int b=self.falls[i].next-20;if(i<self.last_()){b=(self.falls[i].off+self.falls[i+1].on)/2;}if(ms>b&&i<self.last_()){a=b;s=1-s;b=self.falls[i+1].next-20;if(i+2<=self.last_()){b=(self.falls[i+1].off+self.falls[i+2].on)/2;}}int c=turn_cosine_(m_clamp((ms-a)*32768/m_max(b-a,1),0,32768))>>10;return (2*s-1)*c;}
+    int split_(int ms){int i=self.which_(ms);int a=self.falls[i].on;int s=self.falls[i].s;if(i>0){a=(self.gone_by_(i-1)+self.falls[i].on)/2;}else{a-=20;}int b=self.falls[i].next-20;if(i<self.last_()){b=(self.gone_by_(i)+self.falls[i+1].on)/2;}if(ms>b&&i<self.last_()){a=b;s=1-s;b=self.falls[i+1].next-20;if(i+2<=self.last_()){b=(self.gone_by_(i+1)+self.falls[i+2].on)/2;}}int c=turn_cosine_(m_clamp((ms-a)*32768/m_max(b-a,1),0,32768))>>10;return (2*s-1)*c;}
+    // When a foot's turn is over: as it leaves, or as the next lands where both stay down together for longer than they do in a walk.
+    int gone_by_(int i){int off=self.falls[i].off;int on=self.falls[i+1].on;if(off-on>200){return on;}return off;}
     // Thigh, shin and foot of a leg whose ankle is held: the knee goes over the toes.
     Leg_ held_leg_(P3 hip,P3 ankle,P3 toward,P3 foot){P3 v=less(ankle,hip);int d=m_max(whole_root_(v.x*v.x+v.y*v.y+v.z*v.z),1);P3 u=one_long(v);int l=m_min(d,self.leg_(3));int c=(self.thigh_*self.thigh_-self.shank*self.shank+l*l)/(2*l);int h=whole_root_(m_max(self.thigh_*self.thigh_-c*c,0));int e=dot_(toward,u);P3 q=one_long(p3(toward.x-((u.x*e)>>20),toward.y-((u.y*e)>>20),toward.z-((u.z*e)>>20)));
         P3 t=p3(((u.x*c)>>20)+((q.x*h)>>20),((u.y*c)>>20)+((q.y*h)>>20),((u.z*c)>>20)+((q.z*h)>>20));return new Leg_{thigh:one_long(t),shin:one_long(p3(((u.x*l)>>20)-t.x,((u.y*l)>>20)-t.y,((u.z*l)>>20)-t.z)),foot:foot};}
@@ -172,7 +176,8 @@ export struct Goer { Physique b;int at;int vx;int vz;int face;int side;List<Fall
         for(int k=0;k<5;k+=1){int p=self.angle_in_(a,f.off,k);int q=self.angle_in_(b,g.on,k);if(k>2){int w=p+(q-p)*soft_step_(t,0,all_)/1024;if(kicks_){w+=(1-2*f.s)*self.kick_adds_(ms,4,self.kicked[0].out,-6)*(1024-soft_step_(ms,g.on-120,g.on))/1024;}o.push(w);continue;}int sp=self.pace_(f,f.off,-GT,k);int sq=self.pace_(g,g.on,GT,k);if(kicks_){o.push(self.kicked_(k,ms,f.off,p,sp,g.on,q,sq));continue;}if(leaps_){o.push(self.leapt_(k,ms,f.off<self.leapt[0].off,f.off,p,sp,g.on,q,sq));continue;}int top=0;int when_=0;
             if(k==0){sp=m_clamp(sp,-120*64,120*64);top=m_max(thigh_most_(v)*64,q+3*64);when_=all_*78/100;sq=m_clamp(sq,-150*64,0);}if(k==1){top=m_max(knee_most_(v)*64,m_max(p,q)+8*64);when_=all_*51/100;sq=m_clamp(sq,0,150*64);}if(k==2){top=2*64;when_=all_*45/100;}
             if(t<when_){o.push(bridged_(p,top,sp,0,t,when_));}else{o.push(bridged_(top,q,0,sq,t-when_,all_-when_));}}
-        P3 w=flat_way_(self.face_at_(ms));P3 l=left_of_(w);int now=self.face_at_(ms);P3 way_=flat_way_(now+(f.face+self.out_(f,f.push)-now)*(1024-soft_step_(t,0,all_*45/100))/1024+(g.face+g.aside-now)*soft_step_(t,all_*60/100,all_)/1024);int more=0;Leg_ k=self.carried_(w,l,way_,o,more);
+        // Half-way through the thigh swings where the hips face, as far as they are turned off the way they are going.
+        int part=turn_sine_(m_clamp(t*32768/m_max(all_,1),0,32768))>>10;P3 w=flat_way_(self.face_at_(ms)+self.twisted_(ms,0)*part/1024*self.opens/1000);P3 l=left_of_(w);int now=self.face_at_(ms)+self.twisted_(ms,0);P3 way_=flat_way_(now+(f.face+self.out_(f,f.push)-now)*(1024-soft_step_(t,0,all_*45/100))/1024+(g.face+g.aside-now)*soft_step_(t,all_*60/100,all_)/1024);int more=0;Leg_ k=self.carried_(w,l,way_,o,more);
         // It lets go of the way it was turned on the ground, and takes up the way it will land.
         // The foot passes clear of the ground: the hip and knee fold as much more as that needs.
         int hip=self.hip_joint_(ms,f.s).y;int clear=(20*PER_MM*(turn_sine_(m_clamp(t*32768/m_max(all_,1),0,32768))>>10))>>10;if(kicks_){clear=clear/5;}for(int i=0;i<14;i+=1){int low=self.lowest_(hip,k,self.toes_there_(f.s,ms))-clear;if(low>=0){break;}more+=m_max((0-low)/PER_MM*20,8);k=self.carried_(w,l,way_,o,more);}return k;}
@@ -211,7 +216,7 @@ int one_of_(Twist t,int k){if(k==0){return t.yaw;}if(k==1){return t.pitch;}if(k=
 void key_(List<int> l,int at,int value,int speed){l.push(at);l.push(value);l.push(speed);}
 // Somebody of this body, going towards +Z at a steady speed, mm a second, with the right foot about to land; or standing, for one who sets off. The left foot is about to land if `side` says so.
 export Goer goer(Physique b,int speed){return goer_on(b,speed,RIGHT_SIDE);}
-export Goer goer_on(Physique b,int speed,int side){int h=b.tall*PER_MM;Goer g=new Goer{b:b,at:0,vx:0,vz:speed,face:0,side:side,falls:new List<Fall_>(),hips:new List<P3>(),px:0,pz:0,stood:false,thigh_:h*b.legs*462/1000000,shank:h*b.legs*464/1000000,wide:b.hip*h/2000,sole:h*46/1000,long_:h*152/1000,begun:0,rested:0,later:0,near:0,sharp:0,flies:0,exact:0,pair:0,leapt:new List<Leap>(),kicked:new List<Kick>(),twists:new List<Twist>(),bends:14};
+export Goer goer_on(Physique b,int speed,int side){int h=b.tall*PER_MM;Goer g=new Goer{b:b,at:0,vx:0,vz:speed,face:0,side:side,falls:new List<Fall_>(),hips:new List<P3>(),px:0,pz:0,stood:false,thigh_:h*b.legs*462/1000000,shank:h*b.legs*464/1000000,wide:b.hip*h/2000,sole:h*46/1000,long_:h*152/1000,begun:0,rested:0,later:0,near:0,sharp:0,flies:0,exact:0,pair:0,opens:0,leapt:new List<Leap>(),kicked:new List<Kick>(),twists:new List<Twist>(),bends:14};
     if(speed>0){for(int i=0;i<4;i+=1){g.steps(0,speed,0,0,0);}g.begun=g.at;}return g;}
 // How long two steps take at a steady speed, ms: a run_at repeats after this.
 export int stride_ms(int v){return m_max(step_ms(v)/GT*GT,80)*2;}

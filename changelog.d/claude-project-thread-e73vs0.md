@@ -47,3 +47,5 @@
 - Keel athletes: people turn and stop no harder than the ground lets them. `lib/possible.cap` only looked for that in movements sampled coarsely, so it had missed it in every drill; looking properly found about a hundred in fifty-five
   sessions, and two are left. Beside a mark they turn back over, the foot has the chest to turn as well as the hips, so they brake sooner and leave it more gently. Setting off sideways they no longer sink nearly to the ground, and a
   step that lands late lands further on. A match is also told of hips that drop faster than a fall and of running in a crouch.
+- Keel athletes: the throw's back foot lands side on, and the leading leg swings where the hips face. A fast bowler's arm no longer passes through the belly, a rugby pass is thrown without the legs going through each other, and the hips
+  no longer bounce as a spiker plants both feet. Over the seventeen sports moves 50 things that no body can do are asked for, from 66.
