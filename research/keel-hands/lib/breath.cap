@@ -5,9 +5,17 @@
 // Louder is more breath and, on a reed, lips that let go a little. Notes joined together are one breath, and only the fingers move. A tongued note starts when the tongue
 // leaves the reed: lightly, for a moment, with the breath going on behind it, or firmly, shut for longer with the breath grown behind it, which comes out as a stronger
 // beginning. Between phrases the breath dies away, stops, and is there again before the tongue lets the next note go. Held breath is never quite steady.
+//
+// A CLARINET'S MOUTH. Lips and breath go together: a firmer lip leaves the reed less room, so what sets how loud it is is how hard it is blown for each newton of lip. BLOWN and
+// LIPPED are that plan, for seven loudnesses from nothing to all there is, and the only place to change if the reed answers otherwise. A note starts with a push that is
+// more than it needs, and settles as it speaks; the tongue is on the reed 40 to 50 ms before an ordinary note, less for one said lightly inside a breath, and
+// stays there where a short note has stopped (measured on players: Pamies-Vila and others 2018; Li and others, UNSW). At the end of a phrase the breath falls away until
+// the reed stops by itself, the lips let go, air is taken in, and the lips are set again before the tongue lets go.
+//
 // No lungs, lips or tongue are modelled: all this is planned, and the numbers are ours, chosen by what teachers describe.
-export struct Breath { Phrasing p;int swells;int wave;          // swells: how much more breath the loudest takes than the quietest, hundredths; wave: how much it is shaken for warmth, thousandths
-    int press(int whole,int t){int i=self.p.note_at(t);Said_ o=self.p.l[i];int u=t-o.at_;if(t<self.p.l[0].at_-READY||t>=self.p.ends){return 0;}
+export struct Breath { Phrasing p;int swells;int wave;          // swells: how much more breath the loudest takes than the quietest, hundredths; wave: how much it is shaken for warmth, thousandths; mouth: whether it is a clarinet's
+    bool mouth;
+    int press(int whole,int t){if(self.mouth){return self.lips_at(t)/1000*self.blown_at(t);}int i=self.p.note_at(t);Said_ o=self.p.l[i];int u=t-o.at_;if(t<self.p.l[0].at_-READY||t>=self.p.ends){return 0;}
         int level=self.p.level_in(i,m_max(t,o.at_));int part=1000-self.swells*5+self.swells*level/100;
         if(!o.joined&&u<PUSHES){part+=o.firm*110/1000*(PUSHES-u)/PUSHES;}
         // Uneven, slowly, by a hundredth or so; and shaken on the longer notes, more as the note goes on.
@@ -15,15 +23,39 @@ export struct Breath { Phrasing p;int swells;int wave;          // swells: how m
         int left=o.at_+o.long_-o.rest-t;if(o.rest>0||i==self.p.l.len()-1){int dies=DIES;if(o.rest==0){dies=DIES*4;}if(left<=0){int again_=o.at_+o.long_-t;if(o.rest==0||again_>READY){return 0;}part=part*(READY-again_)/READY;}else if(left<dies){part=part*eased_to(left*1024/dies,1024)/1024;}}
         return whole/1000*part;}
     // The lips let go for loud notes and take hold for quiet ones, and lean in a little on the way into a joined note.
-    int bite(int whole,int t){int i=self.p.note_at(t);int level=self.p.level_in(i,m_max(t,self.p.l[i].at_));int loose=(500-level)*LETS_GO_/1000;
+    int bite(int whole,int t){if(self.mouth){return self.lips_at(t);}int i=self.p.note_at(t);int level=self.p.level_in(i,m_max(t,self.p.l[i].at_));int loose=(500-level)*LETS_GO_/1000;
         // A loud note that is tongued starts with the lips still firm, or it would come out in the register below.
         if(!self.p.l[i].joined&&loose<0){loose=loose*eased_to(m_clamp((t-self.p.l[i].at_-FIRM_FOR)*1024/60,0,1024),1024)/1024;}int part=1000+loose+q_to(q_sin(turned_(t,113,1)),8);if(self.p.l[i].joined){int u=t-self.p.l[i].at_;if(u<80){part+=25*(80-u)/80;}}return whole/1000*part;}
     // 1 off the reed, 0 on it, 1024 in between.
-    int tongue(int t){for(int j=0;j<2;j+=1){int i=m_min(self.p.note_at(t)+j,self.p.l.len()-1);Said_ o=self.p.l[i];if(o.joined){continue;}int shut=SHUT+o.firm*SHUT_FIRM/1000;if(t>=o.at_-shut&&t<o.at_){return 0;}}return 1024;}
+    int tongue(int t){if(self.mouth){return self.tongue_at(t);}for(int j=0;j<2;j+=1){int i=m_min(self.p.note_at(t)+j,self.p.l.len()-1);Said_ o=self.p.l[i];if(o.joined){continue;}int shut=SHUT+o.firm*SHUT_FIRM/1000;if(t>=o.at_-shut&&t<o.at_){return 0;}}return 1024;}
+    // The loudness meant, 0 to 1000, put right for how the notes of the pipe differ, as a player who listens does.
+    int meant(int i,int t){Said_ o=self.p.l[i];return m_clamp(self.p.level_in(i,m_max(t,o.at_))+tells(o.midi),0,1000);}
+    // Lips, newtons as 1/2^28: open while air is taken in.
+    int lips_at(int t){int i=self.p.note_at(t);Said_ o=self.p.l[i];int n=on_a_line(LIPPED,self.meant(i,t))*1000+q_to(q_sin(turned_(t,113,1)),4000);if(o.joined&&t-o.at_<80){n+=n*20/1000*(80-(t-o.at_))/80;}
+        int left=o.at_+o.long_-t;int gone=t-(o.at_+o.long_-o.rest);if((o.rest>0||i==self.p.l.len()-1)&&gone>LETS_END){int open_=m_min((gone-LETS_END)*1024/90,1024);if(o.rest>0){open_=m_min(open_,m_max(left-SET_BY,0)*1024/90);}n=n*(1024-open_*7/8)/1024;}
+        return Q_ONE/1000*n/1000;}
+    // How hard it is blown, thousandths of a pascal for each newton of lip.
+    int blown_at(int t){int i=self.p.note_at(t);Said_ o=self.p.l[i];int u=t-o.at_;if(t<self.p.l[0].at_-SET_BY){return 0;}int r=on_a_line(BLOWN,self.meant(i,t));int quiet=on_a_line(BLOWN,0);
+        if(!o.joined){r=m_max(r,pushed(r,o,u));}
+        int end=o.at_+o.long_-o.rest;if(o.rest>0||i==self.p.l.len()-1){int left=end-t;if(left<=0){int again_=o.at_+o.long_-t;if(o.rest==0||again_>SET_BY){return 0;}int next=self.p.l[i+1].level;r=on_a_line(BLOWN,next);r=pushed(r,self.p.l[i+1],0)*(SET_BY-again_)/SET_BY;r=m_min(r*2,pushed(on_a_line(BLOWN,next),self.p.l[i+1],0));}
+            else if(left<FALLS_FOR){int e=left*1024/FALLS_FOR;r=quiet*55/100+(r-quiet*55/100)*eased_to(e,1024)/1024;}}
+        r=r*1000+r*(q_to(q_sin(turned_(t,71,0)),3000)+q_to(q_sin(turned_(t,193,2)),2000))/1000;return r;}
+    // Where the tongue is: 1024 off the reed, 0 on it.
+    int tongue_at(int t){int i=self.p.note_at(t);Said_ o=self.p.l[i];if(t<self.p.l[0].at_){return 0;}if(o.gap>0&&t>=o.at_+o.long_-o.rest-o.gap){return 0;}if(i+1>=self.p.l.len()){return 1024;}Said_ n=self.p.l[i+1];if(n.joined){return 1024;}
+        int shut=TOUCHES+n.firm*TOUCHES_FIRM/1000;if(n.carried){shut=TOUCHES_LIGHT;}if(o.rest>0){shut=SET_BY;}if(t>=n.at_-shut){return 0;}return 1024;}
 }
+// What a tongued note is blown with, so many ms after the tongue has let go: more than it needs, the more the firmer, dying away as it speaks.
+int pushed(int r,Said_ o,int u){int start=PUSHED_AT+o.firm*PUSHED_FIRM/1000;if(u<=0){return m_max(r,start);}return r+m_max(start-r,0)*eased_to(m_clamp((SPEAKS_IN-u)*1024/SPEAKS_IN,0,1024),1024)/1024;}
+// Off a line of numbers evenly spread from 0 to 1000.
+int on_a_line(string line,int at_){List<int> l=signed_(line);int n=l.len()-1;int k=m_min(at_*n/1000,n-1);int part=at_*n-k*1000;return l[k]+(l[k+1]-l[k])*part/1000;}
+const string BLOWN="1790 1830 1870 1940 2040 2230 2750";const string LIPPED="1900 1870 1800 1690 1550 1420 1280";          // pascals for each newton of lip; thousandths of a newton
+int tells(int midi){return 0;}
+const int PUSHED_AT=2050;const int PUSHED_FIRM=1100;const int SPEAKS_IN=110;const int TOUCHES=38;const int TOUCHES_FIRM=14;const int TOUCHES_LIGHT=26;const int SET_BY=90;const int FALLS_FOR=170;const int LETS_END=30;          // pascals a newton; ms
 // How far round it is after so long, so many hundredths of a turn a second; the start is somewhere of its own.
 int turned_(int t,int often,int from){int n=t*often+from*31000;return q_mul(Q_ONE/100000*(n%100000),qn(62831853,10000000));}
 const int READY=70;const int PUSHES=110;const int DIES=130;const int LETS_GO_=220;const int FIRM_FOR=120;const int SHUT=12;const int SHUT_FIRM=24;          // ms, but LETS_GO_, thousandths
-export Breath breath_of(Phrasing p,int swells,int wave){return new Breath{p:p,swells:swells,wave:wave};}
+export Breath breath_of(Phrasing p,int swells,int wave){return new Breath{p:p,swells:swells,wave:wave,mouth:false};}
+// A clarinet's.
+export Breath mouth_of(Phrasing p){Breath b=breath_of(p,0,0);b.mouth=true;return b;}
 // Whoever plays pipe `which` of lib/woodwind, saying the tune: a flute, an oboe and a bassoon are shaken for warmth, a clarinet and a horn by custom are not.
-export Winder winder_of(int which,Phrasing p,List<List<int>> by){Pipe_ m=wind(which);Winder w=winder(m,tune_of(p,12*signed_("1 1 0 1 -1 0 -2")[which]),1000,by);w.said.push(breath_of(p,signed_("100 20 62 34 40 62 62")[which],signed_("0 70 12 45 40 0 0")[which]));return w;}
+export Winder winder_of(int which,Phrasing p,List<List<int>> by){Pipe_ m=wind(which);Winder w=winder(m,tune_of(p,12*signed_("1 1 0 1 -1 0 -2")[which]),1000,by);if(which==0){w.said.push(mouth_of(p));return w;}w.said.push(breath_of(p,signed_("100 20 62 34 40 62 62")[which],signed_("0 70 12 45 40 0 0")[which]));return w;}

@@ -6,7 +6,8 @@
 // waits a little at its end; notes are joined in twos and threes; some begin firmly and others with nothing to hear; a warm note is rocked more
 // than a passing one. All of this is a choice of ours, as any player's is, written as one line of numbers for each phrase. What a tune's hands,
 // bow and breath do with it is in lib/bowed and lib/breath.
-export struct Said_ { int at_;int long_;int midi;bool joined;int level;int firm;int warm;int rest; }          // ms; joined: to the note before; the rest thousandths: how loud it begins, how firmly, how much it is rocked; rest: ms of quiet at its end
+export struct Said_ { int at_;int long_;int midi;bool joined;int level;int firm;int warm;int rest;          // ms; joined: to the note before; the rest thousandths: how loud it begins, how firmly, how much it is rocked; rest: ms of quiet at its end
+    bool carried;int gap; }          // carried: spoken again without turning the bow or stopping the breath; gap: ms of its end left out, to stand clear of the next
 export struct Phrasing { List<Said_> l;int ends;
     int note_at(int t){int now=0;for(int i=0;i<self.l.len();i+=1){if(self.l[i].at_<=t){now=i;}}return now;}
     // How loud it is meant to be at a moment, 0 to 1000: on the way from this note's loudness to the next one's, a long note swelling a little on the way.
@@ -14,24 +15,29 @@ export struct Phrasing { List<Said_> l;int ends;
     int level_in(int i,int t){Said_ o=self.l[i];int next=o.level*FALLS/100;if(i+1<self.l.len()&&o.rest==0){next=self.l[i+1].level;}else if(i+1<self.l.len()){next=o.level*82/100;}
         int u=m_clamp((t-o.at_)*1024/m_max(o.long_-o.rest,1),0,1024);int v=o.level+(next-o.level)*eased_to(u,1024)/1024;if(o.long_>700){v+=o.level*SWELLS/100*(u*(1024-u)/256)/1024;}return m_clamp(v,0,1000);}
 }
-const int FALLS=22;const int SWELLS=11;                                 // hundredths: what is left at the end of the last note; how much a long note swells
+const int FALLS=15;const int SWELLS=13;                                 // hundredths: what is left at the end of the last note; how much a long note swells
 // The same number every time for the same place, from -100 to 100: nobody plays two notes quite alike.
 int unlike(int i,int salt){int x=(i*7919+salt*104729+12345)%65521;x=(x*x+i*31+salt)%65521;return x%201-100;}
 void phrase_(List<int> to,string s){List<int> l=signed_(s);for(int i=0;i<l.len();i+=1){to.push(l[i]);}}
-// The tune in lib/fiddler, said by a player who takes it as four phrases: quietly, a little warmer, growing from quiet to the held low A, then full, and dying away.
-export Phrasing ode_said(int tempo){Air_ air=ode_to_joy(tempo);List<int> loud=new List<int>();phrase_(loud,"40 42 48 58 63 58 51 45 41 43 50 57 59 48 40");phrase_(loud,"47 48 55 66 71 65 57 50 45 47 54 61 55 46 41");phrase_(loud,"37 40 47 43 45 51 56 54 48 52 58 64 63 58 58 66 74");phrase_(loud,"86 85 91 97 98 91 82 74 69 71 78 85 76 63 54");
+// The tune in lib/fiddler, said by a player who takes it as four phrases, each with a character of its own:
+//   1 quietly and smoothly, a bar to a bow, up to its third bar and away;          2 the same thing warmer and nearer, two notes to a bow;
+//   3 lightly, the notes standing clear of each other, from very little to a great swell on the low A;          4 full and broad, each note its own bow, then giving way, to nothing.
+// How each note is reached: 0 a new bow or tongue; 1 slurred, only the finger moves; 2 carried, said again inside the same bow or breath.
+export Phrasing ode_said(int tempo){Air_ air=ode_to_joy(tempo);List<int> loud=new List<int>();phrase_(loud,"24 25 30 38 41 38 32 26 22 24 31 40 43 33 23");phrase_(loud,"36 39 47 58 62 57 48 40 37 41 51 63 65 50 34");phrase_(loud,"24 26 32 25 29 33 37 36 29 36 41 46 48 44 50 60 68");phrase_(loud,"92 90 95 99 100 95 86 76 70 73 82 90 79 58 34");
     // How long each lasts, hundredths of what is written.
-    List<int> slow=new List<int>();phrase_(slow,"104 100 99 97 98 99 101 102 101 99 98 99 101 104 111");phrase_(slow,"102 100 98 97 100 100 100 102 100 99 98 99 102 104 113");phrase_(slow,"102 99 98 101 99 98 98 98 101 98 97 97 98 100 101 104 114");phrase_(slow,"106 101 99 98 101 99 99 101 101 100 100 101 106 113 122");
-    List<int> tied=new List<int>();string whole="0 0 0 1 0 1 0 1 0 0 0 1 0 1 0";phrase_(tied,whole);phrase_(tied,whole);phrase_(tied,"0 0 0 1 0 0 1 1 0 0 0 1 1 0 0 1 0");phrase_(tied,whole);
-    List<int> firm=new List<int>();phrase_(firm,"35 20 15 0 25 0 15 0 25 20 15 0 30 0 15");phrase_(firm,"40 20 20 0 35 0 20 0 25 20 15 0 30 0 15");phrase_(firm,"25 20 15 0 20 15 0 0 15 25 20 0 0 25 25 0 45");phrase_(firm,"95 70 60 0 70 0 45 0 45 45 40 0 45 0 20");
-    List<Said_> l=new List<Said_>();int t=air.l[0].at_*1024;for(int i=0;i<air.l.len();i+=1){Bowed_ o=air.l[i];int at_=t/1024;t+=o.long_*1024*slow[i]/100;int long_=t/1024-at_;int off=0;if(i>0&&tied[i]==0){off=unlike(i,1)*7/100;}int rest=0;if(i==14||i==29||i==46){rest=REST_;}
-        int warm=0;if(long_>=330){warm=400+loud[i]*6+unlike(i,2);if(long_>900){warm+=120;}}l.push(new Said_{at_:at_+off,long_:long_-off,midi:o.midi,joined:tied[i]==1,level:loud[i]*10+unlike(i,3)*18/100,firm:firm[i]*10,warm:m_clamp(warm,0,1100),rest:rest});if(i>0){l[i-1].long_=l[i].at_-l[i-1].at_;}}
-    return new Phrasing{l:l,ends:t/1024};}
-const int REST_=90;
+    List<int> slow=new List<int>();phrase_(slow,"105 100 98 97 98 99 101 103 101 99 98 98 102 106 116");phrase_(slow,"102 100 98 96 99 99 101 103 101 98 97 98 103 106 117");phrase_(slow,"101 99 98 101 99 98 97 98 101 97 96 95 96 98 101 106 118");phrase_(slow,"108 102 100 98 102 99 100 102 102 101 101 103 110 120 134");
+    List<int> reached=new List<int>();phrase_(reached,"0 2 1 1 0 1 1 1 0 2 1 1 0 1 0");phrase_(reached,"0 0 1 1 0 1 0 1 0 0 1 1 0 1 0");phrase_(reached,"0 0 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0");phrase_(reached,"0 0 0 0 0 0 0 1 0 0 0 0 0 1 0");
+    List<int> firm=new List<int>();phrase_(firm,"5 0 0 0 5 0 0 0 5 0 0 0 10 0 0");phrase_(firm,"30 20 0 0 35 0 15 0 20 15 0 0 40 0 10");phrase_(firm,"35 30 35 25 30 30 0 30 25 35 35 0 40 35 40 45 55");phrase_(firm,"100 75 80 85 100 70 60 0 50 40 45 50 45 0 0");
+    // How much of each is left out at its end, hundredths.
+    List<int> clear_=new List<int>();phrase_(clear_,"0 0 0 0 0 0 0 0 0 0 0 0 0 0 0");phrase_(clear_,"4 0 0 0 0 0 0 0 5 0 0 0 0 0 0");phrase_(clear_,"32 30 26 34 28 0 14 26 34 26 0 12 20 16 12 6 0");phrase_(clear_,"10 8 7 6 5 5 4 4 6 4 0 5 0 0 0");
+    List<Said_> l=new List<Said_>();int t=air.l[0].at_*1024;for(int i=0;i<air.l.len();i+=1){Bowed_ o=air.l[i];int at_=t/1024;t+=o.long_*1024*slow[i]/100;int long_=t/1024-at_;int off=0;if(i>0&&reached[i]!=1){off=unlike(i,1)*7/100;}int rest=0;if(i==14||i==29||i==46){rest=REST_;}
+        int warm=0;if(long_>=330){warm=250+loud[i]*8+unlike(i,2);if(long_>900){warm+=120;}}l.push(new Said_{at_:at_+off,long_:long_-off,midi:o.midi,joined:reached[i]==1,carried:reached[i]==2,gap:0,level:loud[i]*10+unlike(i,3)*18/100,firm:firm[i]*10,warm:m_clamp(warm,0,1100),rest:rest});if(i>0){l[i-1].long_=l[i].at_-l[i-1].at_;}}
+    for(int i=0;i<l.len();i+=1){l[i].gap=l[i].long_*clear_[i]/100;}return new Phrasing{l:l,ends:t/1024};}
+const int REST_=170;
 // The tune's strings and fingers, at the times it is said.
 export Air_ air_said(Phrasing p,int tempo){return said_on(p,ode_to_joy(tempo));}
 export Air_ said_on(Phrasing p,Air_ a){for(int i=0;i<a.l.len();i+=1){a.l[i].at_=p.l[i].at_;a.l[i].long_=p.l[i].long_;}a.ends=p.ends;return a;}
-// The same tune, joined as it lies under the breath instead of the bow, and with time to breathe at the end of each phrase.
-export Phrasing ode_breathed(int tempo){Phrasing p=ode_said(tempo);List<int> tied=new List<int>();string whole="0 0 1 1 0 1 1 1 1 0 1 1 0 1 0";phrase_(tied,whole);phrase_(tied,whole);phrase_(tied,"0 0 1 1 0 1 1 1 1 0 1 1 1 1 1 1 1");phrase_(tied,whole);for(int i=0;i<p.l.len();i+=1){p.l[i].joined=tied[i]==1;if(p.l[i].rest>0){p.l[i].rest=BREATHES;}if(!p.l[i].joined&&p.l[i].firm==0){p.l[i].firm=180;}}return p;}
-const int BREATHES=230;
+// The same tune for a player who has to breathe: time to do it at the end of each phrase, and every tongued note with a beginning of its own.
+export Phrasing ode_breathed(int tempo){Phrasing p=ode_said(tempo);for(int i=0;i<p.l.len();i+=1){if(p.l[i].rest>0){p.l[i].rest=BREATHES;}if(!p.l[i].joined){p.l[i].firm=m_max(p.l[i].firm,60);}}return p;}
+const int BREATHES=380;
 export Tune_ tune_of(Phrasing p,int higher){List<Tone_> l=new List<Tone_>();for(int i=0;i<p.l.len();i+=1){Said_ o=p.l[i];l.push(new Tone_{at_:o.at_,long_:o.long_-o.rest,midi:o.midi+higher,tongued:!o.joined});}return new Tune_{l:l,ends:p.ends,name:"Ode to Joy"};}

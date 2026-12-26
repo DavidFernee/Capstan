@@ -2,34 +2,53 @@
 //
 //   Stroked b=stroked(air,phrasing);   Drawn_ d=b.drawn_at(t);
 //
-// Louder is a quicker bow, a heavier one and one nearer the bridge, all three together, as players do it. Notes joined together share one stroke, and the bow
-// goes on through the change of finger. Where the bow turns it slows, stops and goes back without leaving the string, lighter while it turns; a firm
-// note bites first, the weight there before the speed. At the end of a phrase it leaves the string for a moment.
+// Louder is a quicker bow, a heavier one and one nearer the bridge, all three together, as players do it: from 0.09 m/s 42 mm out for the quietest to 0.77 m/s 17 mm out
+// for the loudest. Askenfelt measured 0.1 to 1.5 m/s, 10 to 50 mm, half a newton to two and a half, and 37 dB between a player's quietest and loudest (KTH, 1989).
+// The weight goes with the speed and the place, since a string takes only so much before it grates: in keel-physics's string about 95 N for each m/s and mm of distance
+// from the bridge. A soft bow uses two fifths of that and a full one three.
 //
-// How fast and how heavy, 0.15 to 0.62 m/s and 0.3 to 1.25 N at 41 to 23 mm, is chosen from the ordinary range of violin playing, and kept to where keel-physics's
-// string speaks and does not scratch; no player was measured.
+// Notes joined together share one stroke, and the bow goes on through the change of finger. A note carried is said again by easing the bow and leaning on it, without
+// turning. Where the bow is short for what is wanted of it, it goes slower and nearer the bridge. Where it turns it slows and goes back without leaving the string. A note that stands clear is let ring when the next is light, and stopped by the bow's own
+// weight when the next is firm, which then bites: weight first, then a quick start that settles. At the end of a phrase it leaves the string for a moment.
+//
+// A violin does not answer every note alike, and a player who listens gives a dull note more bow and a ringing one less: `ear`.
 export struct Stroked { List<int> place;List<int> speed;List<int> force;List<int> bridge;List<int> lean;List<int> string_;
     Drawn_ drawn_at(int t){int i=m_clamp(t,0,self.place.len()-1);return new Drawn_{string_:self.string_[i],place:self.place[i]/1024,speed:self.speed[i],force:self.force[i],bridge:self.bridge[i],lean:self.lean[i]};}
 }
 int part_of(int u,int whole){return eased_to(m_clamp(u*1024/m_max(whole,1),0,1024),1024);}
-export Stroked stroked(Air_ air,Phrasing p){int all=p.ends+700;Stroked b=new Stroked{place:new List<int>(all,1200*1024),speed:new List<int>(all,0),force:new List<int>(all,0),bridge:new List<int>(all,mm_(320)),lean:new List<int>(all,air.l[0].string_*1024),string_:new List<int>(all,air.l[0].string_)};
-    int n=p.l.len();int i=0;int way=1;int place=1200*1024;int done=0;while(i<n){int j=i+1;while(j<n&&p.l[j].joined){j+=1;}Said_ first=p.l[i];Said_ last=p.l[j-1];int from=first.at_;int to=last.at_+last.long_-last.rest;bool lifts=last.rest>0||j==n;bool lands=i==0||p.l[i-1].rest>0;int in_=TURN_IN-first.firm*(TURN_IN-24)/1000;int out=TURN_OUT;if(j==n){out=260;}
-        // How quick it wants to be, and so how far it wants to go, tenths of a millimetre times 1024; and what there is room for.
-        List<int> quick=new List<int>();int far=0;for(int t=from;t<to;t+=1){int v=(QUICK_LEAST+p.level_at(t)*(QUICK_MOST-QUICK_LEAST)/1000)*part_of(t-from+2,in_)/1024;v=v*part_of(to-t,out)/1024;quick.push(v);far+=v*1024/100;}
-        int room=(HAIR_LONG-600)*1024-place;if(way<0){room=place-400*1024;}if(room<far*6/10){way=-way;room=(HAIR_LONG-600)*1024-place;if(way<0){room=place-400*1024;}}int saved=1024;if(far>room){saved=room*1024/far;}
-        for(int t=done;t<from;t+=1){b.place[t]=place;}
-        for(int t=from;t<to;t+=1){int v=quick[t-from]*saved/1024;place+=way*v*1024/100;b.place[t]=place;b.speed[t]=way*Q_ONE/1000*v;int level=p.level_at(t);int f=FORCE_LEAST+level*(FORCE_MOST-FORCE_LEAST)/1000;
-            // A firm note bites; a turn is light; a bow that lands comes down over a moment, and one that lifts goes up over one.
-            int since=t-from;if(since<BITES){f+=f*first.firm/1000*BITE_BY/100*(BITES-since)/BITES;}if(!lands&&since<LIGHT){f=f*(1024-(1000-first.firm)*LIGHT_BY/1000*(1024-part_of(since,LIGHT))/1024)/1024;}if(lands&&since<LANDS){f=f*(since+1)/LANDS;}
-            int left=to-t;if(!lifts&&left<LIGHT){f=f*(1024-LIGHT_BY*(1024-part_of(left,LIGHT))/1024)/1024;}if(lifts&&left<LANDS*2){f=f*left/(LANDS*2);}int s=air.l[p.note_at(t)].string_;f=f*(118-s*6)/100;b.force[t]=Q_ONE/1000*f;b.bridge[t]=mm_(BRIDGE_FAR-level*(BRIDGE_FAR-BRIDGE_NEAR)/1000);}
+// How much louder than the rest a violin of keel-physics gives each note bowed alike, tenths of a decibel, by its place in the tune: A below, D, E, F sharp, G, A. Heard in the sound itself.
+int rings_out(int midi){if(midi==57){return 12;}if(midi==62){return 78;}if(midi==64){return 32;}if(midi==66){return -64;}if(midi==67){return -46;}return -14;}
+const int EVENS=80;const int SPAN=290;                                 // hundredths of that a player puts right; how many tenths of a decibel there are between the quietest bow and the loudest
+int bow_quick(int level){return q_to(q_exp(Q_ONE/1000*level/100*214),90);}          // mm/s
+int bow_near(int level){return q_to(q_exp(-Q_ONE/1000*level/100*90),420);}          // tenths of a millimetre
+int bow_weight(int level,int quick,int near_){return m_clamp(quick*950/m_max(near_,1)*(400+level*200/1000)/1000,0,WEIGHT_MOST);}          // thousandths of a newton
+export Stroked stroked(Air_ air,Phrasing p){return heard_(air,p,false);}
+export Stroked heard_(Air_ air,Phrasing p,bool listens){int all=p.ends+700;Stroked b=new Stroked{place:new List<int>(all,1200*1024),speed:new List<int>(all,0),force:new List<int>(all,0),bridge:new List<int>(all,mm_(420)),lean:new List<int>(all,air.l[0].string_*1024),string_:new List<int>(all,air.l[0].string_)};
+    // What is wanted of the bow at each moment, evened out by ear; it passes from one note's need to the next's over the change.
+    List<int> want=new List<int>(all,0);int leans=0;for(int t=0;t<all;t+=1){int i=p.note_at(t);if(listens){int to=-rings_out(p.l[i].midi)*EVENS/100*1000/SPAN*1024;leans+=(to-leans)/12;}want[t]=m_clamp(p.level_at(t)+leans/1024,0,1000);}
+    int n=p.l.len();int i=0;int way=1;int place=900*1024;int done=0;while(i<n){int j=i+1;while(j<n&&(p.l[j].joined||p.l[j].carried)){j+=1;}Said_ first=p.l[i];Said_ last=p.l[j-1];int from=first.at_;int to=last.at_+last.long_-last.rest-last.gap;bool lifts=last.rest>0||j==n;bool lands=i==0||p.l[i-1].rest>0;
+        bool stops=!lifts&&last.gap>0&&p.l[j].firm>=STOPS_FROM;int in_=TURN_IN-first.firm*(TURN_IN-16)/1000;int out=TURN_OUT;if(j==n){out=520;}else if(lifts){out=150;}else if(stops){out=22;}else if(last.gap>0){out=90;}
+        List<int> quick=new List<int>();int far=0;int k=i;for(int t=from;t<to;t+=1){int v=bow_quick(want[t])*part_of(t-from+2,in_)/1024;v=v*part_of(to-t,out)/1024;
+            if(t-from<STARTS&&first.firm>0){v+=v*first.firm/1000*STARTS_BY/100*(STARTS-t+from)/STARTS;}
+            while(k+1<j&&p.l[k+1].at_<=t){k+=1;}int near_=m_min(m_abs(t-p.l[k].at_),EASES_);if(k>i&&p.l[k].carried&&near_<EASES_){v=v*(1024-EASED_BY*(EASES_-near_)/EASES_)/1024;}if(k+1<j&&p.l[k+1].carried&&p.l[k+1].at_-t<EASES_){v=v*(1024-EASED_BY*(EASES_-p.l[k+1].at_+t)/EASES_)/1024;}
+            quick.push(v);far+=v*1024/100;}
+        int room=(HAIR_LONG-300)*1024-place;if(way<0){room=place-250*1024;}if(room<far*7/10){way=-way;room=(HAIR_LONG-300)*1024-place;if(way<0){room=place-250*1024;}}int saved=1024;if(far>room){saved=room*1024/far;}
+        for(int t=done;t<from;t+=1){b.place[t]=place;b.bridge[t]=mm_(bow_near(want[t]));}
+        for(int t=from;t<to;t+=1){int v=quick[t-from]*saved/1024;place+=way*v*1024/100;b.place[t]=place;b.speed[t]=way*Q_ONE/1000*v;int level=want[t];int near_=bow_near(level);near_=near_*(saved+1024)/2048;int f=bow_weight(level,v,near_);int since=t-from;int left=to-t;
+            // The least it lies with; a firm note's weight is there before its speed is.
+            int least=60+level*120/1000;if(lands&&since<LANDS){least=least*since/LANDS;}if(lifts&&left<LANDS*3){least=least*left/(LANDS*3);}f=m_max(f,least);
+            if(since<BITES){f=m_max(f,bow_weight(level,bow_quick(level),near_)*first.firm/1000*(BITES-since)/BITES*BITE_BY/100);}if(stops&&left<30){f=m_max(f,300+level*400/1000);}
+            b.force[t]=Q_ONE/1000*f;b.bridge[t]=mm_(near_);}
+        // In the gap it rests on the string with its weight, and stops it, or hardly at all.
+        if(j<n&&!lifts){int next=p.l[j].at_;for(int t=to;t<next;t+=1){int f=12;if(stops){f=300+want[t]*400/1000;}b.force[t]=Q_ONE/1000*f;b.bridge[t]=mm_(bow_near(want[t]));}}
         done=to;way=-way;i=j;}
     for(int t=done;t<all;t+=1){b.place[t]=place;}
     // Where the bow is among the strings: it goes from one's height to the next one's about the moment the note changes.
     for(int k=0;k<n;k+=1){int end_=all;if(k+1<n){end_=p.l[k+1].at_;}for(int t=p.l[k].at_;t<end_;t+=1){b.string_[t]=air.l[k].string_;b.lean[t]=air.l[k].string_*1024;}}
     for(int k=1;k<n;k+=1){int s=air.l[k].string_-air.l[k-1].string_;if(s==0){continue;}int at_=p.l[k].at_;for(int t=at_-OVER_;t<at_+OVER_;t+=1){b.lean[t]=air.l[k-1].string_*1024+s*part_of(t-at_+OVER_,OVER_*2);}}
     return b;}
-const int TURN_IN=62;const int TURN_OUT=44;const int QUICK_LEAST=140;const int QUICK_MOST=600;const int FORCE_LEAST=270;const int FORCE_MOST=950;const int BITES=70;const int BITE_BY=55;const int LIGHT=38;const int LIGHT_BY=420;const int LANDS=26;const int BRIDGE_FAR=420;const int BRIDGE_NEAR=230;const int OVER_=28;          // ms; mm/s; thousandths of a newton; hundredths; parts of 1024; tenths of a millimetre
-export Violinist violinist_of(Phrasing p,int tempo){Air_ air=air_said(p,tempo);Fiddler f=fiddler(air,1000,by_ear());f.sways=ROCKS_WARM;for(int i=0;i<p.l.len();i+=1){f.warm.push(p.l[i].warm);}return new Violinist{left:f,right:bow_hand(1000),strokes:bowing(air),said:stroked(air,p)};}
+const int TURN_IN=44;const int TURN_OUT=30;const int WEIGHT_MOST=1900;const int BITES=60;const int BITE_BY=105;const int LANDS=26;const int STOPS_FROM=300;const int STARTS=170;const int STARTS_BY=45;const int EASES_=60;const int EASED_BY=620;const int OVER_=28;          // ms; mm/s; thousandths of a newton; hundredths; parts of 1024
+export Violinist violinist_of(Phrasing p,int tempo){Air_ air=air_said(p,tempo);Fiddler f=fiddler(air,1000,by_ear());f.sways=ROCKS_WARM;for(int i=0;i<p.l.len();i+=1){f.warm.push(p.l[i].warm);}BowHand r=bow_hand(1000);r.leaning=true;return new Violinist{left:f,right:r,strokes:bowing(air),said:heard_(air,p,true)};}
 // The same for any of the four. What a bigger instrument wants of its bow, against a violin's: `slow` its speed and `hard` its weight, hundredths; and the bow is as much further from the
 // bridge as the string is longer. These are guesses, for whoever makes the sound to correct.
 export struct Bowed4_ { Necked_ n;int higher;int slow;int hard; }

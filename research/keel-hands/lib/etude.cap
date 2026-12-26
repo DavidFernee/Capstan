@@ -20,6 +20,7 @@ export bool is_black(int midi){int k=midi%12;return k==1||k==3||k==6||k==8||k==1
 export int key_at(int midi){int white=0;for(int i=LOWEST;i<midi;i+=1){if(!is_black(i)){white+=1;}}if(is_black(midi)){return white*KEY_WIDE-KEY_WIDE/2;}return white*KEY_WIDE;}
 // A note, and how its finger must lie to be over its key (three wishes) or pressing it (three more), as the arm passes from from_ by arm to to_.
 export struct Note_ { int at_;int long_;int written;int aim;int deep;int hover;int want;int hit;int off_;       // what practice has taught (lib/practice): how far to one side to aim, tenths of a millimetre; how much further to press, and to stay clear, 1024ths; how hard the key should be struck, mm/s; how hard it was; how far off its middle
+    int place;       // notes of the same place, from 1 up, are played with the hand kept where it is; 0 for a note that has the hand to itself
     int midi;int finger;List<Wish> lie;bool quiet;int arm;int from_;int to_;int ahead;bool done;int heard;int takes;       // takes: how long a quiet finger is about it, ms; at_: when it is due, ms; heard: when it sounded; quiet: to be put down without sounding
     // Joint j's angle when the arm is at a and the finger is pressed down by press, 0 to 1024.
     int angle(int j,int a,int press){int k=0;int u=0;int first=self.arm-self.from_;int then=self.to_-self.arm;int go=a-self.arm;
@@ -97,7 +98,7 @@ int ease_y(int finger,int way){if(way>0){if(finger==1){return -830;}if(finger==2
 // How far to its thumb's side, and to the other, a finger can be asked to strike, tenths of a millimetre from the hand's middle line.
 int reach_in(int finger){if(finger==1){return 950;}if(finger==2){return 480;}if(finger==3){return 220;}if(finger==4){return -60;}return -300;}
 int reach_out(int finger){if(finger==1){return 220;}if(finger==2){return 20;}if(finger==3){return -200;}if(finger==4){return -480;}return -720;}
-void note_(List<Note_> l,int at_,int long_,int midi,int finger){l.push(new Note_{at_:at_,long_:long_,written:long_,aim:0,deep:0,hover:0,want:0,hit:0,off_:0,midi:midi,finger:finger,lie:new List<Wish>(),quiet:false,arm:0,from_:0,to_:0,ahead:AHEAD,done:false,heard:0,takes:QUIETLY});}
+void note_(List<Note_> l,int at_,int long_,int midi,int finger){l.push(new Note_{at_:at_,long_:long_,written:long_,aim:0,deep:0,hover:0,want:0,hit:0,off_:0,midi:midi,finger:finger,lie:new List<Wish>(),quiet:false,arm:0,from_:0,to_:0,ahead:AHEAD,done:false,heard:0,takes:QUIETLY,place:0});}
 export List<int> numbers_(string s){List<int> l=new List<int>();int n=0;for(int i=0;i<s.len();i+=1){if(s.at(i)==32){l.push(n);n=0;}else{n=n*10+s.at(i)-48;}}l.push(n);return l;}
 // A bar of semiquavers: up, or down.
 void bar_(List<Note_> l,string s,int bar,int beat,int third){List<int> w=numbers_(s);int n=w.len();bool up=n==15;int first=16-n;for(int i=0;i<n;i+=1){int k=(i+first)%4;int f=0;if(up){if(k==0){f=5;}if(k==1){f=1;}if(k==2){f=2;}if(k==3){f=third;}}else{if(k==0){f=5;}if(k==1){f=third;}if(k==2){f=2;}if(k==3){f=1;}}note_(l,(bar*16+i+first)*beat/4+LEAD_IN,beat/4+12,w[i],f);}}
@@ -158,8 +159,10 @@ Part_ part_close(Bones b,int side,int way,List<Note_> n,int strength,int bunch,i
     if(way==CHORDS){ // the arm goes where every finger of the chord, and any still held from the last, is as nearly at ease as may be
         for(int i=0;i<c;i+=1){int sum=0;int many=0;for(int j=0;j<c;j+=1){if(n[j].at_<=n[i].at_&&n[j].at_+n[j].long_>n[i].at_+60){int w=2;if(n[j].at_<n[i].at_){w=1;}sum+=raw[j]*w;many+=w;}}int a=sum/m_max(many,1);int lo=0-(1<<30);int hi=1<<30;for(int j=0;j<c;j+=1){if(n[j].at_<=n[i].at_&&n[j].at_+n[j].long_>n[i].at_+60){int k=key_at(n[j].midi);int in_=reach_in(n[j].finger);int out_=reach_out(n[j].finger);if(n[j].finger==1){out_+=bunch;}else{in_+=bunch;}int near_=k-sign*in_;int far_=k-sign*out_;lo=m_max(lo,m_min(near_,far_));hi=m_min(hi,m_max(near_,far_));}}
             if(lo<=hi){a=m_clamp(a,lo,hi);}else{a=(lo+hi)/2;}where[i]=a;n[i].arm=where[i];rise[i]=0;fore[i]=0;if(is_black(n[i].midi)){fore[i]=into;if(n[i].finger==1){fore[i]=INTO;}}}
+        // A hand that keeps its place lies where all the notes of that place are nearest to being at ease, and as far in as its black keys want.
+        for(int i=0;i<c;i+=1){if(n[i].place<1){continue;}int sum=0;int many=0;int in_=0;for(int j=0;j<c;j+=1){if(n[j].place==n[i].place){sum+=raw[j];many+=1;if(is_black(n[j].midi)){in_=into;}}}where[i]=sum/many;n[i].arm=where[i];fore[i]=in_;}
         // Between chords the whole arm is lifted and let down again, further for a longer way, unless some finger is to hold on.
-        for(int i=0;i+1<c;i+=1){int next=n[i+1].at_;if(next<=n[i].at_){continue;}bool holds=false;for(int j=0;j<=i;j+=1){if(n[j].at_+n[j].long_>next+60){holds=true;}}if(holds){continue;}
+        for(int i=0;i+1<c;i+=1){int next=n[i+1].at_;if(next<=n[i].at_){continue;}bool holds=n[i].place>0&&n[i].place==n[i+1].place;for(int j=0;j<=i;j+=1){if(n[j].at_+n[j].long_>next+60){holds=true;}}if(holds){continue;}
             int gap=next-n[i].at_;int late_=m_min(gap*62/100,LEAP);rise[i]=m_min(LIFTED+m_abs(where[i+1]-where[i])/8,260);for(int j=0;j<=i;j+=1){if(n[j].at_+n[j].long_>next-late_){n[j].long_=m_max(next-late_+30-n[j].at_,120);}}}
         for(int i=1;i<c;i+=1){if(n[i].at_==n[i-1].at_){fore[i]=m_max(fore[i],fore[i-1]);}}for(int i=c-2;i>=0;i-=1){if(n[i].at_==n[i+1].at_){fore[i]=m_max(fore[i],fore[i+1]);}}}
     if(way==BROKEN){for(int i=0;i<c;i+=1){int f=n[i].finger;int before=0;int then=0;if(i>0&&n[i].at_-n[i-1].at_<n[i-1].long_+40){before=n[i-1].finger;}if(i+1<c&&n[i+1].at_-n[i].at_<n[i].long_+40){then=n[i+1].finger;}

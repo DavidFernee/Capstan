@@ -6,17 +6,27 @@
 // against it from the other side, across from the middle finger; the ring finger lies over the frog and the little fingertip stands on top.
 // The muscles hold it there by pressing. The wrist gives with the stroke, one way at the frog and the other at the tip.
 //
-// HOW IT IS DRAWN. The arm carries the hand, and has no muscles here, as everywhere in these hands: how fast the bow goes, how hard it lies and
-// how near the bridge are planned, not felt. Bows go down and up in turn, and twice the same way where there would be too little hair left.
+// HOW HARD IT LIES. The bow's weight on the string comes from the first finger, which leans on the stick 39 mm in front of the thumb: the string feels that push times
+// 39 mm over how far off it is along the bow. So the same loudness takes a light finger at the frog and a heavy one at the tip, and what the string gets is what the
+// finger's muscles manage, late and uneven as they are, not what was planned. The finger is told a little early, feels its own push and corrects it a little at a time. All of its push
+// is counted as if it were straight down on the stick, and the arm's own turning, which helps a player at the tip, is left out.
+//
+// HOW IT IS DRAWN. The arm carries the hand, and has no muscles here, as everywhere in these hands: how fast the bow goes and how near the bridge are planned, not felt. Bows go down and up in turn, and twice the same way where there would be too little hair left.
 //
 // The bow is 745 mm long with 650 mm of hair and weighs 60 g (Askenfelt's and Guettler's measurements, knutsacoustics.com); the stick is 8.6 mm thick at the
 // frog, as is usual. The frog is 50 mm long, 14 wide and 20 deep, taken as usual, with no source.
 export const int STICK_R=43;export const int HAIR_LONG=6500;              // tenths of a millimetre
-export struct BowHand { LivingHand h;Will k;Bones b;Wish hold;List<Held_> stick;P3 at_;P3 along;P3 up_;int t;         // in the palm's frame: where the stick is behind the middle finger; the way its tip is; the way its top is
+export struct BowHand { LivingHand h;Will k;Bones b;Wish hold;List<Held_> stick;P3 at_;P3 along;P3 up_;int t;int lean;int knuckle_;int middle_;int rests;bool leaning;         // in the palm's frame: where the stick is behind the middle finger; the way its tip is; the way its top is; lean: how much further than at rest the first finger is asked to bend, 1/64 of a sixteenth of a degree, from knuckle_ and middle_; rests: what it pushes when it only holds, newtons; leaning: whether the weight on the string is this finger's doing, or as planned
     void run(int ms){for(int i=0;i<ms;i+=1){if(self.t%2==0){self.k.order(self.h,self.hold,2);}self.h.live(self.stick);self.t+=1;}}
-    // The wrist, for a place on the bow in tenths of a millimetre from the frog: bent most at the frog, and turned to the thumb's side at the tip.
-    void gives(int place){int u=m_clamp(place,0,HAIR_LONG)-HAIR_LONG/2;self.hold.wrist(4-u*WRIST_BENDS/(HAIR_LONG/2),-u*WRIST_TURNS/(HAIR_LONG/2));}
+    // The wrist, in sixteenths of a degree so that it goes over smoothly, for a place on the bow in tenths of a millimetre from the frog: bent most at the frog, and turned to the thumb's side at the tip.
+    void gives(int place){int u=m_clamp(place,0,HAIR_LONG)-HAIR_LONG/2;self.hold.n[WRIST_BEND]=64-u*WRIST_BENDS*16/(HAIR_LONG/2);self.hold.n[WRIST_LEAN]=-u*WRIST_TURNS*16/(HAIR_LONG/2);}
+    // Leans on the stick for a weight on the string of force, 1/2^28 N, at a place on the bow; asked every other millisecond.
+    void leans(int force,int place){int push=self.rests+q_mul(force,q_div(mm_(m_max(place,300)),mm_(LEVER)));if(force==0){push=self.rests*95/100;}push=q_min(push,PUSH_MOST*Q_ONE);int now=self.h.felt_by(piece(INDEX,1))+self.h.felt_by(piece(INDEX,2));
+        int plain=q_to(push-self.rests,1000)*PER_NEWTON/1000;self.lean=m_clamp(self.lean+m_clamp(q_to(push-now,1000),-MENDS_MOST,MENDS_MOST)*MENDS_LEAN/1000,-LEANS_BY,LEANS_BY);int by=(plain+self.lean)/64;self.hold.n[knuckle(INDEX)]=self.knuckle_+by;self.hold.n[middle(INDEX)]=self.middle_+by;}
+    // What the string gets of it.
+    int weight(int place){return q_max(q_mul(self.h.felt_by(piece(INDEX,1))+self.h.felt_by(piece(INDEX,2))-self.rests,q_div(mm_(LEVER),mm_(m_max(place,300)))),0);}
 }
+const int LEVER=390;const int PUSH_MOST=26;const int PER_NEWTON=1900;const int MENDS_LEAN=22;const int MENDS_MOST=500;const int LEANS_BY=9000;export const int EARLY=12;          // tenths of a millimetre; newtons; 1/64 of a sixteenth of a degree for each newton, at once and every other millisecond after, by no more than for so many thousandths of a newton; ms
 const int WRIST_BENDS=12;const int WRIST_TURNS=7;                    // degrees, each way
 export const int FROG_AT=-150;                                       // where the frog's front is, tenths of a millimetre from behind the middle finger
 P3 behind_(Bones b,Laid l,int f){Seat_ s=l.at_[piece(f,1)];return v_on(v_on(s.o,s.y,-b.long_[piece(f,1)]*7/10),s.x,-b.thick[piece(f,1)]-mm_(STICK_R));}
@@ -30,7 +40,7 @@ export BowHand bow_hand(int strength){Bones b=bones(1000,1000);Wish w=at_rest().
     P3 end=v_on(v_on(at_,along,-mm_(330)),up_,mm_(STICK_R-20)+b.thick[piece(LITTLE,2)]);Wish li=reaching(b,w,4,end);for(int j=knuckle(LITTLE);j<knuckle(LITTLE)+4;j+=1){hold.n[j]=li.n[j];}
     // The stick is given in the palm's own frame.
     Seat_ p=l.at_[0];P3 a=back_in(p,at_);P3 d=p3(v_dot(along,p.x),v_dot(along,p.y),v_dot(along,p.z));P3 u=p3(v_dot(up_,p.x),v_dot(up_,p.y),v_dot(up_,p.z));Held_ s=held_bar(v_on(a,d,-mm_(500)),v_on(a,d,mm_(6000)),mm_(STICK_R));s.carried=true;List<Held_> stick=new List<Held_>();stick.push(s);Held_ frog=held_bar(v_on(v_on(a,d,mm_(FROG_AT-430)),u,-mm_(120)),v_on(v_on(a,d,mm_(FROG_AT-70)),u,-mm_(120)),mm_(70));frog.carried=true;stick.push(frog);
-    LivingHand h=living_hand(b,strength,w.degrees());h.upright(p3(Q_ONE*9/10,Q_ONE*43/100,0));return new BowHand{h:h,k:will_(),b:b,hold:hold,stick:stick,at_:a,along:d,up_:u,t:0};}
+    LivingHand h=living_hand(b,strength,w.degrees());h.upright(p3(Q_ONE*9/10,Q_ONE*43/100,0));return new BowHand{h:h,k:will_(),b:b,hold:hold,stick:stick,at_:a,along:d,up_:u,t:0,lean:0,knuckle_:hold.n[knuckle(INDEX)],middle_:hold.n[middle(INDEX)],rests:qn(42,10),leaning:false};}
 // One stroke: from where on the hair, how far, and which way: tenths of a millimetre from the frog.
 export struct Stroke2_ { int at_;int long_;int from_;int far;int string_; }
 export List<Stroke2_> bowing(Air_ air){List<Stroke2_> l=new List<Stroke2_>();int place=1200;int way=1;for(int i=0;i<air.l.len();i+=1){Bowed_ o=air.l[i];int far=m_clamp(o.long_*3,800,3600);int room=HAIR_LONG-700-place;if(way<0){room=place-500;}if(room<far*6/10){way=-way;room=HAIR_LONG-700-place;if(way<0){room=place-500;}}far=m_min(far,room);l.push(new Stroke2_{at_:o.at_,long_:o.long_,from_:place,far:far*way,string_:o.string_});place+=far*way;way=-way;}return l;}
@@ -45,9 +55,9 @@ const int TURNS=60;const int CROSSES=60;
 const int ROCKS=24;                                                     // how far the hand rocks for a warm note, sixteenths of a degree: the fingertip goes about 1.5 mm to and fro
 // Both hands together, in step.
 export struct Violinist { Fiddler left;BowHand right;List<Stroke2_> strokes;Stroked said;          // said: the bow's part when there is a phrase to play, or empty
-    Drawn_ bow(){if(self.said.place.len()>0){return self.said.drawn_at(self.now());}return drawn(self.strokes,self.now());}
+    Drawn_ bow(){if(self.said.place.len()>0){Drawn_ d=self.said.drawn_at(self.now());if(self.right.leaning&&d.force>0){d.force=q_max(self.right.weight(d.place),Q_ONE/100);}return d;}return drawn(self.strokes,self.now());}
     int now(){return self.left.t;}
-    void run(int ms){for(int i=0;i<ms;i+=1){if(self.now()%20==0){self.right.gives(self.bow().place);}self.left.tick();self.right.run(1);}}
+    void run(int ms){for(int i=0;i<ms;i+=1){if(self.now()%20==0){self.right.gives(self.bow().place);}if(self.right.leaning&&self.now()%2==0){Drawn_ soon_=self.said.drawn_at(self.now()+EARLY);self.right.leans(soon_.force,soon_.place);}self.left.tick();self.right.run(1);}}
 }
 export Violinist violinist(Air_ air,List<int> by){Fiddler f=fiddler(air,1000,by);f.sways=ROCKS;return new Violinist{left:f,right:bow_hand(1000),strokes:bowing(air),said:unsaid()};}
 export Stroked unsaid(){return new Stroked{place:new List<int>(),speed:new List<int>(),force:new List<int>(),bridge:new List<int>(),lean:new List<int>(),string_:new List<int>()};}
