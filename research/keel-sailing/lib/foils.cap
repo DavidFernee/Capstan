@@ -1,0 +1,59 @@
+// Keel sailing: foils. What air does to a sail and water to a keel, by how far each points off its flow.
+//
+//   sail_lift(SOFT,a)  sail_drag(SOFT,a)      a: radians between the wind and the sail, 0 to a quarter turn
+//   Push f=sail_push(SOFT,area,ways,ax,ay,tx,ty);     the wind as the sail feels it, and the line of its foot; newtons ahead and to starboard
+//   Push f=fin_push(fin,u,v);                 the same for a keel, a centreboard, a rudder or a stretch of hull
+//
+// Everything is in science/real's numbers: metres, seconds, newtons, radians. Ahead is x and starboard is y, all through this library.
+//
+// A sail's figures here are by its own angle to the wind, not by the boat's: so a sail sheeted wrongly draws badly, and trimming is worth doing. The published
+// figures (Offshore Racing Congress, as printed in Day 2017, table 1) are for a mainsail already trimmed as well as it can be. programs/foil_checks trims
+// this one as well as it can be at each of those winds and holds the two against each other.
+export const int SEA_TURN=1686629713;                                     // a whole turn, radians
+export const int AIR_HALF=164416717;export const int WATER_HALF=512;                     // half of 1.225 kg/m3; half of 1025, whole
+export const int EARTHS_PULL=qn(980665,100000);
+export int degrees(int d){return SEA_TURN/360*d;}
+export int in_degrees(int a){return q_to(q_div(a,SEA_TURN/360),1);}
+// The angle whose tangent is y over x, from less than half a turn to half a turn.
+export int bearing_of(int y,int x){int a=q_abs(x);int b=q_abs(y);if(a==0&&b==0){return 0;}int t=q_div(q_min(a,b),q_max(a,b));for(int i=0;i<2;i+=1){t=q_div(t,Q_ONE+q_sqrt(Q_ONE+q_mul(t,t)));}int z=q_mul(t,t);int s=Q_ONE/9;for(int n=7;n>=1;n-=2){s=Q_ONE/n-q_mul(z,s);}int r=4*q_mul(t,s);if(b>a){r=SEA_TURN/4-r;}if(x<0){r=SEA_TURN/2-r;}if(y<0){r=-r;}return r;}
+// Between less than half a turn and half a turn.
+export int turned_to(int a){a=a%SEA_TURN;if(a>SEA_TURN/2){a-=SEA_TURN;}if(a<=-SEA_TURN/2){a+=SEA_TURN;}return a;}
+export int long_of(int x,int y){return q_sqrt(q_mul(x,x)+q_mul(y,y));}
+export int nearer_to(int now,int want,int most){return now+q_clamp(want-now,-most,most);}
+
+// ---- sails
+export const int SOFT=0;export const int SQUARE=1;export const int BALLOON=2;                            // a fore and aft sail; a square sail on its yard; a spinnaker
+// Every five degrees from 0 to 90, thousandths. ASSUMED in shape, and set so that the best trim gives the published figures.
+List<int> lifts_(int c){
+    if(c==SOFT){return whole_row("0 480 950 1240 1370 1390 1330 1240 1160 1090 1020 940 850 750 640 510 360 190 0");}
+    if(c==SQUARE){return whole_row("0 120 420 820 1120 1300 1380 1390 1350 1280 1190 1080 960 820 680 520 350 180 0");}
+    return whole_row("0 0 150 420 700 910 1040 1100 1110 1090 1040 970 880 770 640 500 340 170 0");}
+List<int> drags_(int c){
+    if(c==SOFT){return whole_row("70 45 25 28 45 90 170 270 380 490 600 710 820 930 1030 1130 1220 1300 1345");}
+    if(c==SQUARE){return whole_row("160 140 120 130 170 240 340 450 570 690 800 900 990 1070 1140 1200 1240 1270 1290");}
+    return whole_row("150 130 110 120 160 220 310 410 510 620 720 820 910 990 1060 1120 1170 1200 1210");}
+export List<int> whole_row(string s){List<int> l=new List<int>();int n=0;bool on=false;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c>='0'&&c<='9'){n=n*10+c-'0';on=true;}else if(on){l.push(n);n=0;on=false;}}if(on){l.push(n);}return l;}
+// The rows are read out once and kept, since a step asks for them thousands of times.
+export struct Figures { List<int> lift;List<int> drag; }
+export Figures figures_of(int c){return new Figures{lift:lifts_(c),drag:drags_(c)};}
+export int read_row(List<int> l,int each,int a){int n=l.len()-1;int k=q_div(q_max(a,0),each);int i=k/Q_ONE;if(i>=n){return l[n]*Q_ONE/1000;}int w=k-i*Q_ONE;return (l[i]*(Q_ONE-w)+l[i+1]*w)/1000;}
+export int sail_lift(Figures f,int a){return read_row(f.lift,SEA_TURN/72,a);}
+export int sail_drag(Figures f,int a){return read_row(f.drag,SEA_TURN/72,a);}
+export struct Push { int x;int y;int angle;bool aback; }                        // newtons; the angle the wind met it at; the wind on its forward side
+// ax, ay: how the air goes past, m/s, ahead and to starboard. tx, ty: the line of the foot, one long. spread: pi times the aspect ratio that counts, for what lifting costs.
+export Push sail_push(Figures f,int area,int spread,int ax,int ay,int tx,int ty){int v=long_of(ax,ay);if(v<Q_ONE/1000||area<=0){return new Push{x:0,y:0,angle:0,aback:false};}
+    int nx=-ty;int ny=tx;int through=q_mul(ax,nx)+q_mul(ay,ny);if(through<0){nx=-nx;ny=-ny;through=-through;}          // square to the sail, on the side the wind blows it to
+    int a=bearing_of(through,q_abs(q_mul(ax,tx)+q_mul(ay,ty)));int l=sail_lift(f,a);bool aback=nx<0;if(aback){l=l*7/10;}                              // against the mast it sets badly: ASSUMED
+    int d=sail_drag(f,a)+q_div(q_mul(l,l),spread);int q=q_mul3(AIR_HALF,area,v);
+    int px=-q_div(ay,v);int py=q_div(ax,v);if(q_mul(px,nx)+q_mul(py,ny)<0){px=-px;py=-py;}int lift=q_mul(q_mul(q,v),l);int drag=q_mul(q,d);
+    return new Push{x:q_mul(lift,px)+q_mul(drag,ax),y:q_mul(lift,py)+q_mul(drag,ay),angle:a,aback:aback};}
+
+// ---- what is under water
+// area m2; along: how far ahead of her middle; down: below the water; slope: how fast lift grows with angle, for each radian; spread as for a sail; thin: drag with no lift; let_go: the angle at which it stalls.
+export struct Fin { int area;int along;int down;int slope;int spread;int thin;int let_go; }
+export Fin board_of(int area,int span,int along,int down,int let_go){int ar=2*q_div(q_mul(span,span),area);return new Fin{area:area,along:along,down:down,slope:q_div(q_mul(SEA_TURN,ar),ar+2*Q_ONE),spread:q_mul(SEA_TURN/2,ar),thin:qn(9,1000),let_go:let_go};}   // the hull above it is a mirror: twice the span
+// u, v: how the fin goes through the water, ahead and to starboard.
+export Push fin_push(Fin f,int u,int v){int s=long_of(u,v);if(s<Q_ONE/1000){return new Push{x:0,y:0,angle:0,aback:false};}int c=q_div(u,s);int n=q_div(v,s);int a=bearing_of(q_abs(v),q_abs(u));
+    int holds=Q_ONE-q_clamp(q_div(a-f.let_go,f.let_go/2),0,Q_ONE);int l=q_mul(q_mul(f.slope,holds),q_mul(n,q_abs(c)));int across=q_mul(q_mul(n,q_abs(n)),qn(11,10));                              // stalled, or square across the flow, it is a plate
+    int q=WATER_HALF*q_mul(q_mul(f.area,s),s);int lift=q_mul(q,l);int drag=q_mul(q,f.thin+q_div(q_mul(l,l),f.spread));
+    return new Push{x:q_mul(lift,n)-q_mul(drag,c),y:-q_mul(lift,c)-q_mul(drag,n)-q_mul(q,across),angle:a,aback:u<0};}

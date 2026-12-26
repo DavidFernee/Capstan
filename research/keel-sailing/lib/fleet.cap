@@ -1,0 +1,31 @@
+// Keel sailing: fleet. The boats the skills are learnt in. None is a make: no brand, class mark or sail number is drawn or named.
+//
+// THE DINGHY is a single-handed one, one sail and a daggerboard, 4.2 m long: the size of the Olympic single-handers, whose figures are published. Waterline 3.81 m,
+// sail 7.06 m2, and 79.5 kg without her sail (Taylor 2016; Day 2017). Her drag runs from 0.010 to 0.026 m2 as Day's figure 2 does; where between is ASSUMED, since
+// only the figure's ends could be read. How she stands up by herself is ASSUMED: a flat dinghy's, lying steady on her side with the mast floating, and steady upside down.
+export Boat dinghy(){Boat b=blank_("dinghy",80);b.length=qn(381,100);b.beam=qn(139,100);b.turns_like=qn(115,100);b.rolls_like=qn(74,100);b.crew=80;
+    Sail m=sail_of("mainsail",SOFT,qn(706,100),qn(35,100),qn(255,100),qn(27,10),qn(51,10));b.sails.push(m);
+    b.fins.push(board_of(qn(13,100),qn(62,100),-qn(195,100),qn(30,100),degrees(18)));b.fins.push(board_of(qn(27,100),qn(75,100),qn(15,100),qn(50,100),degrees(15)));
+    b.fins.push(hull_side_(qn(20,100),qn(95,100)));b.fins.push(hull_side_(qn(20,100),-qn(95,100)));
+    b.drags=thousandths("10 10 10 14 22 26 25 23 21 20 19 19 19",1000);
+    // The righting arms go with her own 80 kg; the sailor's weight is laid on separately.
+    b.rights=signed_("0 190 330 370 300 60 0 120 90 0 200 230 0","+++++-++++---");b.side_air=qn(12,10);b.front_air=qn(90,100);b.air_up=qn(5,10);return b;}
+// A short, handy cruiser and racer of about 9.5 m with four aboard: fin keel, mainsail, jib, spinnaker. Sizes are the usual ones for her length, ASSUMED.
+export const int MAIN_=0;export const int JIB_=1;export const int KITE_=2;
+export Boat keelboat(){Boat b=blank_("keelboat",4300);b.length=qn(83,10);b.beam=qn(31,10);b.turns_like=qn(23,10);b.rolls_like=qn(12,10);b.crew=320;
+    Sail m=sail_of("mainsail",SOFT,q_int(29),-qn(8,10),qn(66,10),qn(41,10),qn(121,10));b.sails.push(m);Sail j=sail_of("jib",SOFT,q_int(24),qn(20,10),qn(52,10),qn(36,10),qn(112,10));b.sails.push(j);Sail k=sail_of("spinnaker",BALLOON,q_int(78),qn(30,10),qn(68,10),qn(68,10),qn(122,10));k.set=0;b.sails.push(k);
+    b.fins.push(board_of(qn(42,100),qn(13,10),-qn(38,10),qn(8,10),degrees(18)));b.fins.push(board_of(qn(15,10),qn(15,10),qn(5,100),qn(12,10),degrees(15)));b.fins.push(hull_side_(qn(17,10),qn(20,10)));b.fins.push(hull_side_(qn(17,10),-qn(20,10)));
+    b.drags=thousandths("85 80 78 90 210 420 620 760 860",1000);b.rights=signed_("0 270 490 610 640 600 500 370 210 40 130 170 0","++++++++++---");b.side_air=q_int(13);b.front_air=q_int(5);b.air_up=qn(17,10);return b;}
+// A bark of 550 tonnes like the collier that Cook took: waterline 30.9 m, beam 8.9, draught 3.6, about 930 m2 of sail, as the Australian National Maritime Museum prints for
+// the replica Endeavour. How the canvas is shared out, how stiffly she stands and what holds her back are ASSUMED. Her shape is drawn by the tall ships' own library, not here.
+export const int FORE_=0;export const int MAIN_YARDS=1;export const int MIZZEN_YARD=2;export const int HEADSAILS=3;export const int STAYSAILS=4;export const int DRIVER=5;
+export Boat bark(){Boat b=blank_("bark",550000);b.length=qn(309,10);b.beam=qn(89,10);b.turns_like=qn(82,10);b.rolls_like=qn(34,10);
+    b.sails.push(yards_("fore yards",270,95,142));b.sails.push(yards_("main yards",320,-12,155));b.sails.push(yards_("mizzen topsail",60,-108,160));
+    Sail h=sail_of("headsails",SOFT,q_int(115),qn(175,10),qn(108,10),q_int(9),q_int(17));b.sails.push(h);Sail s=sail_of("staysails",SOFT,q_int(85),qn(20,10),q_int(12),q_int(8),q_int(13));b.sails.push(s);Sail d=sail_of("driver",SOFT,q_int(70),-qn(118,10),qn(80,10),q_int(9),qn(95,10));b.sails.push(d);
+    // The hull is one long low foil, taken in six lengths so that it feels a turn; and a rudder on a deep sternpost.
+    b.fins.push(new Fin{area:qn(48,10),along:-qn(152,10),down:qn(17,10),slope:qn(26,10),spread:q_int(5),thin:qn(12,1000),let_go:degrees(28)});for(int i=0;i<6;i+=1){b.fins.push(new Fin{area:qn(171,10),along:qn(125-50*i,10),down:qn(17,10),slope:qn(55,100),spread:qn(9,10),thin:0,let_go:degrees(40)});}
+    b.drags=thousandths("1700 1650 1800 2900 8200 20000",1000);b.rights=signed_("0 230 420 510 480 370 200 20 180 330 380 250 0","++++++++-----");b.side_air=q_int(130);b.front_air=q_int(75);b.air_up=q_int(5);return b;}
+Sail yards_(string name,int area,int along,int up){Sail s=sail_of(name,SQUARE,q_int(area),qn(along,10),qn(up,10),q_int(14),q_sqrt(q_mul(q_int(area),qn(16,10))));return s;}
+Fin hull_side_(int area,int along){return new Fin{area:area,along:along,down:qn(6,100),slope:qn(5,10),spread:Q_ONE,thin:0,let_go:degrees(40)};}
+List<int> signed_(string s,string signs){List<int> l=thousandths(s,1000);for(int i=0;i<l.len();i+=1){if(signs.at(i)=='-'){l[i]=-l[i];}}return l;}
+Boat blank_(string name,int kg){return new Boat{name:name,kg:kg,length:Q_ONE,beam:Q_ONE,turns_like:Q_ONE,rolls_like:Q_ONE,sails:new List<Sail>(),fins:new List<Fin>(),drags:new List<int>(),rights:new List<int>(),side_air:0,front_air:0,air_up:0,crew:0,hands_out:0,pulled:0,wind:0,blows:0,rudder:0,east:0,north:0,heading:0,u:0,v:0,turning:0,heel:0,rolling:0,ax:0,ay:0};}
