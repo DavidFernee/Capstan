@@ -4,5 +4,5 @@
 - Research: `research/keel-athletes/football`, Keel Football: the moves of Australian rules for
   the women's game (carrying, bouncing, marks, handballs, kicks, spoiling, evading and umpires'
   signals), held to published figures where there are any, and tackles, bumps, ruck and marking
-  contests between two players with weight, who see each other coming, brace, fall, get up again
-  and step apart.
+  contests between two players with weight, who see each other coming, shuffle into line, brace on a
+  held breath, fall, get up again and step apart.

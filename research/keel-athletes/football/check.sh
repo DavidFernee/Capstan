@@ -12,7 +12,7 @@ make_ bouts $BOUTS "$N/programs/bouts.cap"
 make_ pair $BOUTS "$N/programs/pair.cap"
 make_ keep $BOUTS "$N/programs/keep.cap"
 make_ film $FILM "$N/programs/film.cap"
-# The contests in six parts at once: tackles of three kinds, rucks and bumps, the ball in a tackle, marks.
+# The contests in eight parts at once: tackles of three kinds, rucks and bumps, the ball held in a tackle, marks, the ball got away in a tackle, more pairs of players.
 all_=""; for k in 0 1 2 3 4 5 6 7; do "$N/build/bouts" $k >"$N/build/bouts_$k.txt" & all_="$all_ $!"; done
 bad=0; for p in $all_; do wait "$p" || bad=1; done; cat "$N"/build/bouts_?.txt; [ $bad = 0 ]
 i=0
