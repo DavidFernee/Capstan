@@ -34,7 +34,9 @@ DRESSED=$(printf '%s' "$DRESSED" | sed "s|[^ ]*/land/airfield\.cap|$N/lib/land/n
 CIVIL="$DRAWING $N/lib/air/flight.cap $N/lib/air/rotor.cap $N/lib/air/whirl.cap $N/lib/air/airframe.cap $N/lib/air/undercarriage.cap $N/lib/air/hangar.cap $N/civil/airliners.cap $N/lib/land/airport.cap $N/civil/airports.cap $N/civil/cruise.cap"
 CIVIL_SHEET="$CIVIL $TEXT"
 # Road vehicles.
+KERB_="$N/lib/land/dust.cap $N/lib/land/boarding.cap $N/lib/land/touching.cap $N/lib/land/able.cap $N/lib/land/kerbside.cap $N/lib/land/lids.cap $N/lib/land/walk_on.cap $N/lib/land/climb.cap $N/lib/land/carried.cap $N/road/ways.cap"
 ROAD="$DRAWING $N/lib/land/ride.cap $N/lib/land/running.cap $N/lib/land/coachwork.cap $N/lib/land/wheels.cap $N/lib/land/cabin.cap $N/lib/land/motorcar.cap $N/lib/land/duty.cap $N/road/fleet.cap $N/road/shapes.cap $N/road/cars.cap $N/road/working.cap $N/road/twin.cap"
+KERBSIDE="$ROAD $KERB_"          # people at a car's doors
 # How materials behave, from the materials library: record, sources, the materials, loads, pairs, and what time and damp do.
 M_=research/keel-materials/lib
 STUFFS_="$M_/record.cap $M_/origins.cap $M_/stuffs.cap $M_/timbers.cap $M_/makings.cap $M_/load.cap $M_/crosswise.cap $M_/pairs.cap $M_/change.cap $M_/force.cap"
