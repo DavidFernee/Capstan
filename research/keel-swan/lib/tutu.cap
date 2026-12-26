@@ -2,7 +2,7 @@
 //
 //   Tutu t=tutu(clay,body,rest);   t.settle(rig);   t.on(rig,ms);   t.nets()   t.feathers()
 //
-// THE MOVEMENT. One sheet stands for all the layers: 9 rings of 64 points from the hip line out. The first ring is sewn to her. Every other point
+// THE MOVEMENT. One sheet stands for all the layers: 9 rings of 64 points from the waist out. The first ring is sewn to her. Every other point
 // is drawn back to where the stiff net would hold it, about two and a half swings a second at the hem and quicker near the hip; it keeps its
 // distance from its neighbours; and it is put outside any part of her or the floor that it has come into. The layers are then hung from the sheet, each a little
 // lower and shorter than the one above, with ruffles of its own. Two hundred steps a second. Stiffness and damping are set by eye.
@@ -36,20 +36,21 @@ export struct Tutu { int per;List<int> rest;List<int> x;List<int> v;List<int> la
             for(int j=0;j<=rows;j+=1){for(int i=0;i<FINE_A;i+=1){P3 e=less(self.at_(o.pos,base+m_min(j+1,rows)*FINE_A+i),self.at_(o.pos,base+m_max(j-1,0)*FINE_A+i));P3 w=less(self.at_(o.pos,base+j*FINE_A+(i+1)%FINE_A),self.at_(o.pos,base+j*FINE_A+(i+FINE_A-1)%FINE_A));P3 n=one_long(across_both(one_long(w),one_long(e)));o.nor.push(n.x>>6);o.nor.push(n.y>>6);o.nor.push(n.z>>6);}}
             for(int j=0;j<rows;j+=1){for(int i=0;i<FINE_A;i+=1){int a=base+j*FINE_A+i;int b=base+j*FINE_A+(i+1)%FINE_A;o.face_(part,a,b,b+FINE_A,false);o.face_(part,a,b+FINE_A,a+FINE_A,false);}}}
         size_up(o);return o;}
-    // Feathers laid as a bird's are, each row over the roots of the next: call nets first.
-    Carved feathers(){Carved o=carved();int part=o.part(OF_FEATHER,0,5);int p=self.per;List<int> many=new List<int>();many.push(46);many.push(54);many.push(60);many.push(54);
-        for(int row=3;row>=0;row-=1){int n=many[row];for(int i=0;i<n;i+=1){int own=row*100+i;int a=((i*2+row%2)*FINE_A/(n*2)+dice(own,1)*9/1024-4+FINE_A)%FINE_A;int j=m_max(row*3-1+dice(own,2)*2/1024,0);int q=(j*FINE_A+a)*3;int q2=(m_min(j+4,FINE_R)*FINE_A+(a+dice(own,4)*11/1024-5+FINE_A)%FINE_A)*3;
+    // Feathers laid as a bird's are, each row over the roots of the next, and the last ends two thirds of the way out, so that the net shows to the hem: call nets first.
+    Carved feathers(){Carved o=carved();int part=o.part(OF_FEATHER,0,5);int p=self.per;List<int> many=new List<int>();many.push(46);many.push(54);many.push(60);
+        for(int row=2;row>=0;row-=1){int n=many[row];for(int i=0;i<n;i+=1){int own=row*100+i;int a=((i*2+row%2)*FINE_A/(n*2)+dice(own,1)*9/1024-4+FINE_A)%FINE_A;int j=m_max(row*3-1+dice(own,2)*2/1024,0);int q=(j*FINE_A+a)*3;int q2=(m_min(j+4,FINE_R)*FINE_A+(a+dice(own,4)*11/1024-5+FINE_A)%FINE_A)*3;
                 P3 n0=p3(self.g[q],self.g[q+1],self.g[q+2]);P3 root=along_by(p3(self.f[q],self.f[q+1],self.f[q+2]),n0,(5+(3-row)*2+dice(own,5)*3/1024)*p);P3 to=along_by(p3(self.f[q2],self.f[q2+1],self.f[q2+2]),p3(self.g[q2],self.g[q2+1],self.g[q2+2]),(9+(3-row)*3)*p);P3 along=one_long(less(to,root));
                 int long_=(104+row*17+dice(own,6)*34/1024)*p;feather(o,part,root,along,n0,long_,(31+row*3+dice(own,8)*9/1024)*p,(6+dice(own,9)*17/1024)*p,own);}}
         for(int i=1;i<o.pos.len();i+=3){if(o.pos[i]<3*p){o.pos[i]=3*p;}}size_up(o);return o;}
 }
 // One that has not been cut yet.
 export Tutu bare_tutu(Physique b){int per=PER_MM*(b.tall*1000/1750)/1000;int n=RINGS*AROUND;return new Tutu{per:per,rest:new List<int>(n*3,0),x:new List<int>(n*3,0),v:new List<int>(n*3,0),last:new List<int>(n*3,0),spoke:new List<int>(n,0),hoop:new List<int>(RINGS,0),plumes:0,f:new List<int>((FINE_R+1)*FINE_A*3,0),g:new List<int>((FINE_R+1)*FINE_A*3,0)};}
-// Sewn round her at the hip line, from the body she has in her rest pose.
+// Sewn round her just under the waist, from the body she has in her rest pose, as the skirts of professional dancers of this dance are: lower down, the waist is
+// lost in a long tube of bodice.
 export Tutu tutu(Clay q,Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;int n=RINGS*AROUND;Tutu t=bare_tutu(b);q.all_bars();
-    for(int a=0;a<AROUND;a+=1){int an=a*WHOLE_TURN/AROUND;int s=turn_sine_(an);int c=turn_cosine_(an);int y=72*per;int out=230*per;
+    for(int a=0;a<AROUND;a+=1){int an=a*WHOLE_TURN/AROUND;int s=turn_sine_(an);int c=turn_cosine_(an);int y=125*per;int out=230*per;
         for(int k=0;k<20;k+=1){P3 p=r.pelvis.put((c*(out>>4))>>16,y,(s*(out>>4))>>16);int d=q.look(p.x,p.y,p.z)/FINE_-5*per;if(d<8&&d>-8){break;}out-=d*9/10;out=m_max(out,50*per);}
-        // It goes out nearly level and turns down towards the hem, as a soft bell.
-        int far=out;int h=y;for(int j=0;j<RINGS;j+=1){int i=(j*AROUND+a)*3;t.rest[i]=(c*(far>>4))>>16;t.rest[i+1]=h;t.rest[i+2]=(s*(far>>4))>>16;int down=(12+j*6)*WHOLE_TURN/360;far+=((turn_cosine_(down)>>10)*44*per)>>10;h-=((turn_sine_(down)>>10)*44*per)>>10;}}
+        // It falls outwards over the hips, steeper towards the hem, as a soft bell.
+        int far=out;int h=y;for(int j=0;j<RINGS;j+=1){int i=(j*AROUND+a)*3;t.rest[i]=(c*(far>>4))>>16;t.rest[i+1]=h;t.rest[i+2]=(s*(far>>4))>>16;int down=(22+j*5)*WHOLE_TURN/360;far+=((turn_cosine_(down)>>10)*50*per)>>10;h-=((turn_sine_(down)>>10)*50*per)>>10;}}
     for(int i=AROUND;i<n;i+=1){t.spoke[i]=far_apart(t.at_(t.rest,i),t.at_(t.rest,i-AROUND))*U;}for(int j=0;j<RINGS;j+=1){int sum=0;for(int a=0;a<AROUND;a+=1){sum+=far_apart(t.at_(t.rest,j*AROUND+a),t.at_(t.rest,j*AROUND+(a+1)%AROUND));}t.hoop[j]=sum/AROUND*U;}
     return t;}

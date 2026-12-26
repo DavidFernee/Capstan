@@ -6,8 +6,8 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
   mirror: a ray goes on from it, and the light it throws back into the room is there too (`lib/daylight.cap`).
 - **The people** are the shared ones: bodies, heads and faces, hair, hands and skin come from `research/keel-athletes`, `keel-visage`, `keel-hair` and
   `keel-hands`, by `adult_of` and `dancer_of`, so that what is mended there is mended here at the next merge. Only what a ballet class needs is added, in
-  `lib/performer.cap`: what they wear, how it lies on them (`lib/clinging.cap`), and legs that turn out from the hip (`lib/turnout.cap`). A dancer's back is
-  `keel-swan`'s. All six are invented adults and nobody's likeness. There is no body under the clothes at all: skin ends a finger's breadth inside each edge.
+  `lib/performer.cap`: what they wear, how it lies on them (`lib/clinging.cap`), and legs that turn out from the hip (`lib/turnout.cap`). What
+  any dancer needs who is made once and then carried by their bones is `keel-swan`'s `lib/carried.cap`. All six are invented adults and nobody's likeness. There is no body under the clothes at all: skin ends a finger's breadth inside each edge.
 - **What they wear** (`lib/studiocloth.cap`): leotards of a warp knit with bound edges, tights so fine that skin shows through where one looks straight at them,
   and slippers of creased kid or plain canvas with a split sole. The knit's sizes are a real one's; how it takes the light is judged by eye.
 - **The class** (`lib/barre.cap`) is sixteen bars of a slow three: demi-pliés with a rise, a grand plié, battements tendus and a développé. Each dancer has their own
@@ -51,4 +51,7 @@ They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two
 - The faces and hair are as good as the shared ones are, and will follow them.
 - Skirts, wraps and pointe shoes are not made. Cloth lies on the body and does not swing.
 - The pianist reads, breathes and plays, but does not pedal.
+- Skin tone, face and hair are chosen apart in `cast_of`, so a dancer's features do not always belong with their skin. They are to come together from the shared people.
+- A leotard is pinched into a point at the hip when a leg goes much above it, so nobody lifts a leg that high.
+- Nobody teaches the class yet: a teacher should name each step, at the barre and then on the floor.
 - The knee of a leg held high is a little too square under tights.
