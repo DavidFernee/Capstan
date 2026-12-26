@@ -14,12 +14,16 @@ Rigid thing_(int kind){
     if(kind==BALL){return solid_ball(si(1000,1),si(312,1000));}if(kind==TIMBER){return solid_block(si(4,1),si(8,10),si(25,1000),si(5,100));}if(kind==FOOTBALL){return solid_ball(si(4,10),si(11,100));}
     return craft_cabin();}
 int bears_(int kind){if(kind==CAR){return 200000;}if(kind==TRUCK){return 500000;}if(kind==BALL){return 5000000;}if(kind==TIMBER){return 60000;}return 2000;}
+Building stood_(World w,int house_){if(house_==CONCRETE_PILLAR){return lone_pillar(w,0,0,0,3200);}return house(w,house_,0,0,0,si(45,10),si(3,1),0,si(27,10));}
 export Trial trial(int house_,int kind,int speed,int high,int way){
-    World w=world(480);w.slope(0,si(6,10));Building b=house(w,house_,0,0,0,si(45,10),si(3,1),0,si(27,10));Rigid c=thing_(kind);c.crew=1;c.grip=si(3,10);int hx=c.reach;int hy=c.reach;int hz=c.reach;
+    World w=world(480);w.slope(0,si(6,10));int deep_x=si(45,10);int deep_z=si(3,1);bool post=house_==CONCRETE_PILLAR;if(post){deep_x=si(15,100);deep_z=deep_x;}Building b=stood_(w,house_);
+    // A pillar has no long wall: from that side it is struck off the middle instead.
+    bool aside=post&&way>1500;if(aside){way=0;}Rigid c=thing_(kind);c.crew=1;c.grip=si(3,10);int hx=c.reach;int hy=c.reach;int hz=c.reach;
     if(kind==CAR){hx=si(22,10);hy=si(65,100);hz=si(9,10);}if(kind==TRUCK){hx=si(40,10);hy=si(14,10);hz=si(12,10);}if(kind==AIRCRAFT){hx=si(15,10);hy=si(6,10);hz=si(55,100);}if(kind==TIMBER){hx=si(8,10);hy=si(25,1000);hz=si(5,100);}
-    bool flies=kind>=AIRCRAFT;int nose_=hx;if(kind==AIRCRAFT){nose_=si(325,100);}int a=q_int(way)/1000;int dx=q_to_f(q_cos(a));int dz=q_to_f(q_sin(a));int v=si(speed,1000);int off=f_mul(si(45,10),f_abs(dx))+f_mul(si(30,10),f_abs(dz))+nose_+f_most(si(2,1),f_least(v*4/10,si(18,1)));int y=hy+si(1,100);if(flies){y=f_most(y,si(high,1000));}if(kind==AIRCRAFT){y=f_most(y,si(13,10));}
+    bool flies=kind>=AIRCRAFT;int nose_=hx;if(kind==AIRCRAFT){nose_=si(325,100);}int a=q_int(way)/1000;int dx=q_to_f(q_cos(a));int dz=q_to_f(q_sin(a));int v=si(speed,1000);int run=f_most(si(2,1),f_least(v*4/10,si(18,1)));int off=f_mul(deep_x,f_abs(dx))+f_mul(deep_z,f_abs(dz))+nose_+run;int y=hy+si(1,100);if(flies){y=f_most(y,si(high,1000));}if(kind==AIRCRAFT){y=f_most(y,si(13,10));}
     // Struck a little off the middle, for the middle of an end wall is where its post is.
-    int side=0;if(kind!=CAR&&kind!=TRUCK){side=si(9,10);}c.put(-f_mul(off,dx)-f_mul(side,dz),y,-f_mul(off,dz)+f_mul(side,dx));c.turned(0,F_ONE,0,-q_to_f(a));int up=0;if(flies&&v>0){up=f_least(f_div(off-nose_,v)*5,si(8,1));}c.moving(f_mul(v,dx),up,f_mul(v,dz));
+    int side=0;if(!post&&kind!=CAR&&kind!=TRUCK){side=si(9,10);}if(aside){side=si(12,100);if(kind==CAR){side=si(55,100);}if(kind==TRUCK){side=si(8,10);}if(kind==AIRCRAFT){side=si(24,10);}if(kind==BALL){side=si(3,10);}}c.put(-f_mul(off,dx)-f_mul(side,dz),y,-f_mul(off,dz)+f_mul(side,dx));c.turned(0,F_ONE,0,-q_to_f(a));int up=0;if(flies&&v>0){up=f_least(f_div(off-nose_,v)*5,si(8,1));}// The boxes that stand for a car and a truck slide on the ground, and it slows them by 5.9 m/s each second: so they set out that much faster, and arrive at the speed asked for.
+    if(!flies){v=q_to_f(q_sqrt(q_mul(f_to_q(v),f_to_q(v))+q_mul(qn(118,10),f_to_q(run))));}c.moving(f_mul(v,dx),up,f_mul(v,dz));
     List<Craft> planes=new List<Craft>();if(kind==AIRCRAFT){Craft p=craft(w,b,c);p.strikes();planes.push(p);return new Trial{w:w,b:b,thing:p.cabin,hx:hx,hy:hy,hz:hz,planes:planes};}
     int s=w.add(c);w.load();b.striker(s,q_int(bears_(kind)),kind==FOOTBALL);if(kind==CAR){Stiffness k=modern_car(1500);b.crumples(hx,hy,hz,k.front_a,k.front_b,si(11,10));}if(kind==TRUCK){Stiffness k=modern_car(2000);b.crumples(hx,hy,hz,k.front_a*2,k.front_b*2,si(9,10));}
     return new Trial{w:w,b:b,thing:s,hx:hx,hy:hy,hz:hz,planes:planes};}

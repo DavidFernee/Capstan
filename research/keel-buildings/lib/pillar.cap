@@ -85,7 +85,8 @@ export struct Pillar { int hx;int hz;int tall;bool round;int mpa;int cover;int t
         if(f>cut*9/10){int reach=least_((f-cut*9/10)*300/cut,150);if(reach>12){this_bursts_(self,reach);if(self.state<BURST){self.state=BURST;}}}
         if(f>cut*13/10){self.state=GIVES;}}
     // How high the main crack is there: where it was struck in front, near the foot behind.
-    int slant_at(int s){int high=self.low;int low=most_(self.low-2*self.depth_(),40);if(low>=high){low=high/3;}return low+(high-low)*(self.lean(s)+1024)/2048;}
+    int slant_foot(){int low=most_(self.low-2*self.depth_(),40);if(low>=self.low){low=self.low/3;}return low;}
+    int slant_at(int s){int high=self.low;int low=self.slant_foot();return low+(high-low)*(self.lean(s)+1024)/2048;}
     // Cracks along it, and beside it.
     void aslant(int which,int wide){int n=self.about/14;Crack c=new Crack{s:new List<int>(),y:new List<int>(),wide:wide,seed:which+7};int l=self.about;
         for(int i=0;i<=n;i+=1){int s=i*l/n;int f=self.lean(s);int y=self.slant_at(s)+which*95+(cloud_(s,which*999+500,60,31)-512)*50/512+(hash_(i,which+5,77)-512)*7/512;
@@ -102,7 +103,9 @@ void this_bursts_(Pillar p,int reach){int size=70;List<int> sum=new List<int>((p
 // Cosine, 16384, of 65536 to the turn.
 int turn_x_(int a){a=((a%65536)+65536)%65536;if(a>32768){a=65536-a;}int s=1;if(a>16384){a=32768-a;s=-1;}int x=a*25736/16384;int q=x*x/16384;int r=16384-q/2+q*q/16384/24-q*q/16384*q/16384/720;return s*most_(r,0);}
 // 32 MPa, 40 mm of cover, 20 mm bars, three to a face, and 10 mm links every 150: an ordinary pillar in a car park. A GUESS at which one was hit.
-export Pillar pillar(int hx,int hz,int tall,bool round){int about=4*(hx+hz);if(round){about=hx*6283/1000;}about=about/ROW*ROW;if(!round){about=4*(hx+hz);}int rows=least_(tall,1600)/ROW+1;int cols=(about+ROW-1)/ROW;
+export Pillar pillar(int hx,int hz,int tall,bool round){return pillar_to(hx,hz,tall,round,1600);}
+// The same, that can be damaged up to a given height: 1600 mm is enough for a car.
+export Pillar pillar_to(int hx,int hz,int tall,bool round,int upto){int about=4*(hx+hz);if(round){about=hx*6283/1000;}about=about/ROW*ROW;if(!round){about=4*(hx+hz);}int rows=least_(tall,upto)/ROW+1;int cols=(about+ROW-1)/ROW;
     return new Pillar{hx:hx,hz:hz,tall:tall,round:round,mpa:32,cover:40,tie:10,pitch:150,bar:20,bars:3,yield:500,state:WHOLE,mean:0,most:0,to_x:1024,to_z:0,low:1,high:0,slid:0,colour:0x888888,seed:hx*7+hz,rows:rows,about:about,chips:new List<int>(4*rows,ARRIS),deep:new List<int>(cols*rows,0),cols:cols,cracks:new List<Crack>(),flakes:new List<Flake>(),lost:0,shed_:0};}
 // The most that something of a given weight pushes with, if it is hard and the pillar is what gives: up to what cracks or cuts it.
 export int hard_blow(int kg,int mm_s,int newtons_mm){return pillar_root(newtons_mm*1000*kg)*mm_s/1000;}

@@ -1,0 +1,404 @@
+// Keel buildings: upright. A pillar of reinforced concrete (lib/pillar.cap) that stands in a World, is hit there, and may lean or be cut through.
+//
+//   int i=stands_pillar(b,p,x,foot,z);             in a building b that is still being made, before b.stands_up(): Pillar p, its middle and its foot
+//   b.uprights[k].p                                what has been done to it: its state, chips, cracks and paint
+//   b.uprights[k].piece  .cut_                     which piece it is; and how high up it has been cut through, mm, or 0: below that it stands where it was, and only the rest is that piece
+//   b.uprights[k].whole                            false once all of it has come out of the ground
+//   b.uprights[k].changes                          one more each time that it looks different
+//
+// lib/pillar.cap says what a push does to the concrete. This says how hard the push is, step by step: what a folding front bears where it meets the pillar, and what the engine's own blows come to.
+// A thing with no front that folds is as hard as the concrete it strikes, so its blow lasts as long as the pillar takes to spring: hard_blow in pillar.cap.
+// The box that stands for a car or a truck reaches the ground, and a real one does not: its hard front meets a pillar some way up. So the lowest 450 mm of the pillar is a piece of its own (`stub`), that cars and trucks pass over
+// and everything else meets, and the piece that a front pushes begins above it, though it is held at the ground.
+// Then what the pillar does. Pushed over harder than the steel at its foot can hold, it leans on that steel, which stretches. Cut through, its upper part goes over, still tied on by its bars until they part.
+//
+// It stands alone, with nothing on top of it, set in the ground: one in a car park has a floor to hold its head and would stand better.
+// Struck higher up than two and a half times its depth it bends and is not cut: below that it is as strong in bending as aslant, a usual rule for short and long beams.
+// GUESSES: how far the bars at its foot bend before they part (half a radian), and how high up a car's or a truck's front its hard part is (24 to 48 hundredths).
+export struct Upright {
+    int piece;
+    int stub;
+    int cut_;
+    bool whole;
+    bool short_;                                // its piece is still without its lowest part
+    Pillar p;
+    List<int> bank;                             // for each striker: N s that the engine has stopped it by, and that the pillar has not yet felt; science/real's numbers
+    List<int> was;                              // and how fast it was going, x and z, when that was last looked at
+    int fx;                                     // what folding fronts press on it with in this step, N
+    int fz;
+    int told;                                   // the hardest it had been pushed when its damage was last worked out, N
+    int changes;
+    bool leans;
+    int way_x;                                  // which way it was last pushed
+    int way_z;
+    int by;                                     // and by which striker
+    // What the engine did to a striker in the step just gone, if it is against the pillar. Not what the ground's drag took.
+    void feels(Building g,int k,Rigid b,bool touching){
+        int dx=self.was[k*2]-b.vx;
+        int dz=self.was[k*2+1]-b.vz;
+        if(!touching){
+            self.bank[k]=0;
+            return;
+        }
+        int lost=f_length(dx,0,dz)-si(125,10000);
+        if(lost>0){
+            self.bank[k]=self.bank[k]+q_mul(f_to_q(b.mass),f_to_q(lost));
+        }
+    }
+    bool touches(Building g,Rigid b){
+        return g.w.close_by(b,g.piece(self.piece),si(3,100));
+    }
+    // N/mm: a post of this breadth, cracked, pushed that high up. Nearer its foot than 400 mm it is no stiffer.
+    int springs(int y){
+        int l=f_most(y,400);
+        int h=self.p.hx*2;
+        return h*h*h/12*h/l*10000*3/l/l;
+    }
+}
+export int stands_pillar(Building b,Pillar p,int x,int foot,int z){
+    Make m=concrete_post(q_int(p.hx*2)/1000,q_int((p.bars*4-4)*(p.bar*p.bar*785/1000)*p.yield),q_int(p.stretches_at()/1000));
+    int i=b.post(m,x,foot+LOW,z,x,foot+si(p.tall,1000),z);
+    b.join(i,-1,x,foot,z,m.ties,m.gives,m.bend*7/10,m.turns,true);
+    int stub=b.post(m,x,foot,z,x,foot+LOW-si(5,1000),z);
+    b.foot(stub,x,foot,z);
+    b.uprights.push(new Upright{piece:i,stub:stub,cut_:0,whole:true,short_:true,p:p,bank:new List<int>(),was:new List<int>(),fx:0,fz:0,told:0,changes:0,leans:false,way_x:F_ONE,way_z:0,by:0});
+    return i;
+}
+const int LOW=si(45,100);
+// Whether it goes on the ground with a front that folds: a car or a truck.
+bool rolls_(Building b,Striker s){
+    Rigid r=b.w.bodies[s.body];
+    return s.shell>=0&&f_to(r.y()-extent(r,0,F_ONE,0)-b.foot_,1000)<300;
+}
+// How high up a front presses on it: 36 hundredths of the way up a car or a truck.
+int front_height(Building b,Rigid r){
+    int half=extent(r,0,F_ONE,0);
+    if(f_to(r.y()-half-b.foot_,1000)>300){
+        return r.y();
+    }
+    return r.y()-half+half*72/100;
+}
+// A folding front against the pillars: each strip across it goes in as far as it must for the pillar not to be inside it, bears what clash.cap's law says, and pushes the pillar with as much.
+export void fronts_press(Building b,Shell h,Rigid r){
+    for(int u=0;u<b.uprights.len();u+=1){
+        Upright o=b.uprights[u];
+        Rigid q=b.piece(o.piece);
+        if(b.w.close_by(r,q,si(3,10))&&f_abs(q.m22)>si(3,10)&&f_abs(r.m22)>si(6,10)){
+            meets_front(b,o,h,r,q);
+        }
+    }
+}
+void meets_front(Building b,Upright o,Shell h,Rigid r,Rigid q){
+    int y=front_height(b,r);
+    int up=f_div(y-q.y(),q.m22);
+    if(f_abs(up)>b.pieces[o.piece].hv+h.hy){
+        return;
+    }
+    // Where its middle is at that height, and how it is turned, as the vehicle sees them.
+    int cx=q.x()+f_mul(q.m12,up);
+    int cz=q.z()+f_mul(q.m32,up);
+    r.inward(cx-r.x(),0,cz-r.z());
+    int px=r.h1;
+    int pz=r.h3;
+    r.inward(q.m11,0,q.m31);
+    int nx=r.h1;
+    int nz=r.h3;
+    int half=b.pieces[o.piece].hu;
+    int strip=h.strip();
+    for(int k=0;k<FOLDS;k+=1){
+        int across=h.across(k);
+        int dz=m_within(pz,across-strip/2,across+strip/2)-pz;
+        // How far before its middle it begins, on that line: the nearer sides of both its pairs of faces.
+        int one=reaches_(nx,nz,half,dz);
+        int two_=reaches_(nz,-nx,half,dz);
+        if(one<0||two_<0){
+            continue;
+        }
+        int near=px-f_least(one,two_);
+        q.speed_at(cx-q.x(),y-q.y(),cz-q.z());
+        int v=f_dot(r.vx-q.h1,r.vy-q.h2,r.vz-q.h3,r.m11,r.m21,r.m31);
+        int go=h.front(k)-near+v/b.hz+si(3,1000);
+        if(v<=0||go<=0||go>si(6,10)){
+            continue;
+        }
+        int d=f_least(h.dent[k]+go,h.most);
+        int bears=q_mul(f_to_q(strip),h.a+q_mul(h.b,f_to_q((d+h.dent[k])/2)));
+        h.takes(k,d);
+        int dv=f_least(q_to_f(q_div(bears,f_to_q(r.mass))/b.hz),v);
+        bears=q_mul(f_to_q(dv),f_to_q(r.mass))*b.hz;
+        r.arm(h.front(k),0,across);
+        r.blow(r.h1,0,r.h3,-f_mul(dv,r.m11),-f_mul(dv,r.m21),-f_mul(dv,r.m31));
+        o.fx+=q_mul(bears,f_to_q(r.m11));
+        o.fz+=q_mul(bears,f_to_q(r.m31));
+        if(!q.held){
+            int push=q_to_f(q_div(bears,f_to_q(q.mass))/b.hz);
+            q.on_skin(cx-q.x(),y-q.y(),cz-q.z());
+            q.blow(q.h1,q.h2,q.h3,f_mul(push,r.m11),f_mul(push,r.m21),f_mul(push,r.m31));
+        }
+    }
+}
+// How far from the middle of a slab, along x, its near side is on the line z=dz: |x nx+z nz| is at most half in it. Less than 0: that line misses it.
+int reaches_(int nx,int nz,int half,int dz){
+    int off=f_mul(dz,nz);
+    if(f_abs(nx)<si(1,100)){
+        if(f_abs(off)>half){
+            return -1;
+        }
+        return si(9,1);
+    }
+    if(nx<0){
+        nx=-nx;
+        off=-off;
+    }
+    // The least x is at (-half-off)/nx.
+    return f_div(half+off,nx);
+}
+// Each step, before anything else is worked out.
+export void uprights_feel(Building b){
+    for(int u=0;u<b.uprights.len();u+=1){
+        Upright o=b.uprights[u];
+        while(o.bank.len()<b.strikers.len()){
+            Rigid s=b.w.bodies[b.strikers[o.bank.len()].body];
+            o.bank.push(0);
+            o.was.push(s.vx);
+            o.was.push(s.vz);
+            if(rolls_(b,b.strikers[o.bank.len()-1])){
+                b.piece(o.stub).crew=s.crew;
+            }
+        }
+        o.fx=0;
+        o.fz=0;
+        for(int k=0;k<b.strikers.len();k+=1){
+            Rigid s=b.w.bodies[b.strikers[k].body];
+            if(!s.held){
+                o.feels(b,k,s,o.touches(b,s));
+            }
+        }
+    }
+}
+// Each step, once what presses on it is known.
+export void uprights_bear(Building b){
+    for(int u=0;u<b.uprights.len();u+=1){
+        bears_up(b,b.uprights[u]);
+    }
+}
+void bears_up(Building b,Upright o){
+    Pillar p=o.p;
+    int fx=o.fx;
+    int fz=o.fz;
+    int best=q_sqrt(q_mul(fx/1024,fx/1024)+q_mul(fz/1024,fz/1024));
+    int who=-1;
+    int most=0;
+    int foot=b.foot_;
+    for(int k=0;k<b.strikers.len();k+=1){
+        Striker s=b.strikers[k];
+        Rigid r=b.w.bodies[s.body];
+        if(o.bank[k]>0){
+            // It goes on for as long as a blow of that size must, and no harder than either side can bear.
+            int y=f_to(r.y()-foot,1000);
+            int v=f_length(o.was[k*2],0,o.was[k*2+1]);
+            int bears=s.bears;
+            if(s.shell>=0){
+                b.z0=-si(9,1);
+                b.z1=si(9,1);
+                bears=b.able(s)*3/2;
+            }
+            int peak=q_min(bears,q_int(hard_blow(f_to(r.mass,1),f_to(v,1000),o.springs(y))));
+            int f=q_min(q_mul(o.bank[k],q_int(b.hz)),peak);
+            o.bank[k]=o.bank[k]-f/b.hz;
+            int l=f_length(r.x()-b.piece(o.piece).x(),0,r.z()-b.piece(o.piece).z());
+            int dx=-f_div(r.x()-b.piece(o.piece).x(),l);
+            int dz=-f_div(r.z()-b.piece(o.piece).z(),l);
+            if(v>si(5,10)){
+                dx=f_div(o.was[k*2],v);
+                dz=f_div(o.was[k*2+1],v);
+            }
+            fx+=q_mul(f,f_to_q(dx));
+            fz+=q_mul(f,f_to_q(dz));
+            if(f>most){
+                most=f;
+                who=k;
+            }
+        }
+        if(best>0&&who<0&&s.shell>=0&&o.touches(b,r)){
+            who=k;
+        }
+        o.was[k*2]=r.vx;
+        o.was[k*2+1]=r.vz;
+    }
+    int push=q_sqrt(q_mul(fx/1024,fx/1024)+q_mul(fz/1024,fz/1024));
+    int newtons=q_to(push,1024);
+    if(newtons<=0||who<0){
+        p.mean-=p.mean/3;
+    }else if(o.whole&&o.cut_==0){
+        Striker s=b.strikers[who];
+        Rigid r=b.w.bodies[s.body];
+        int half=extent(r,0,F_ONE,0);
+        int low=f_to(r.y()-half-foot,1000);
+        int high=f_to(r.y()+half-foot,1000);
+        if(s.shell>=0&&low<300){
+            int size=high-low;
+            low+=size*24/100;
+            high=low+size*24/100;
+        }else if(s.shell<0&&r.kind>0){
+            int middle=(low+high)/2;
+            low=middle-(high-low)/6;
+            high=middle+(high-low)/6;
+        }
+        low=m_within(low,20,p.tall-60);
+        high=m_within(high,low+20,p.tall-20);
+        // Lighter knocks later on do not spread the damage of the hardest one.
+        if(p.most>0&&newtons<p.most*9/10&&p.low<p.high){
+            low=p.low;
+            high=p.high;
+        }
+        // Struck higher than two and a half times its depth, a pillar bends at its foot before it can be cut.
+        int middle_=(low+high)/2;
+        if(middle_>p.depth_()*5/2){
+            newtons=q_min(newtons,p.cut_at(middle_)*12/10);
+        }
+        int to_x=q_to(q_div(fx/1024,push),1024);
+        int to_z=q_to(q_div(fz/1024,push),1024);
+        o.by=who;
+        o.way_x=q_to_f(q_div(fx/1024,push));
+        o.way_z=q_to_f(q_div(fz/1024,push));
+        int slid=f_to(f_length(r.vx,0,r.vz),1000)/b.hz*3/10;
+        p.presses(newtons,to_x,to_z,low,high,slid,1000000/b.hz);
+        // More than the steel at its foot can hold up against.
+        if(!o.leans&&p.mean*((low+high)/2)>p.stretches_at()){
+            hands_back(b,o);
+            o.leans=true;
+            b.wakes(o.piece);
+            says_of(b,o,FOLD,push);
+        }
+    }
+    // What that has done, when it has been pushed a twentieth harder than when it was last looked at.
+    if(o.cut_==0&&b.ticks%4==0&&p.most>o.told+o.told/20+1000){
+        int state=p.state;
+        int n=p.flakes.len();
+        o.told=p.most;
+        p.settles();
+        o.changes+=1;
+        Rigid q=b.piece(o.piece);
+        sheds(p,q.x(),q.z(),b.crumbs);
+        if(p.state>state||p.flakes.len()>n+3){
+            says_of(b,o,CRACK,push);
+        }
+        if(p.state==GIVES){
+            cuts(b,o,push);
+        }
+    }
+    if(o.leans&&o.short_&&b.ticks%8==0){
+        parts_(b,o);
+    }
+}
+// The engine stopped them against something that could not move. Now it can: so what the pillar had not yet felt of that is theirs again, and the engine finds afresh what each does to the other.
+// One that leans already has moved for them all along, so nothing of theirs is owed.
+void hands_back(Building b,Upright o){
+    for(int k=0;k<b.strikers.len();k+=1){
+        Rigid r=b.w.bodies[b.strikers[k].body];
+        if(o.bank[k]>0&&!r.held&&!o.leans){
+            int d=q_to_f(q_div(o.bank[k],f_to_q(r.mass)));
+            r.blow(0,0,0,f_mul(d,o.way_x),0,f_mul(d,o.way_z));
+            o.was[k*2]=r.vx;
+            o.was[k*2+1]=r.vz;
+        }
+        o.bank[k]=0;
+    }
+}
+void says_of(Building b,Upright o,int kind,int push){
+    Rigid q=b.piece(o.piece);
+    b.again=false;
+    b.says(q.x(),b.foot_+si((o.p.low+o.p.high)/2,1000),q.z(),kind,b.pieces[o.piece].make,push/50);
+}
+// The fixing that holds it to what is under it, or -1.
+int held_by(Building b,Upright o){
+    for(int k=0;k<b.ties.len();k+=1){
+        Tie t=b.ties[k];
+        if(t.on&&t.a==o.piece){
+            return k;
+        }
+    }
+    return -1;
+}
+// Cut through aslant, from where it was struck in front to the far side of its foot. For the physics that is level, half way up the slant; how it really runs is for the picture.
+// From then on only the bars hold it there, each by its own thickness: d cubed over 6, times what the steel bears.
+void cuts(Building b,Upright o,int push){
+    Pillar p=o.p;
+    int k=held_by(b,o);
+    if(k<0){
+        return;
+    }
+    o.cut_=(p.low+p.slant_foot())/2;
+    b.ties[k].on=false;
+    Rigid q=b.piece(o.piece);
+    Piece c=b.pieces[o.piece];
+    q.arm(0,si(o.cut_,1000)-si(p.tall,1000)+c.hv,0);
+    int bars=p.bars*4-4;
+    b.join(o.piece,-1,q.x()+q.h1,q.y()+q.h2,q.z()+q.h3,c.make.ties,c.make.gives,q_int(bars*p.bar*p.bar*p.bar/6*p.yield/1000),qn(13,10),true);
+    c.cut=true;
+    // What is left standing.
+    Piece s=b.pieces[o.stub];
+    Rigid was=b.piece(o.stub);
+    Rigid n=solid_block(was.mass,s.hu,si(o.cut_,2000),s.hw);
+    n.put(was.x(),b.foot_+si(o.cut_,2000),was.z());
+    n.held=true;
+    n.asleep=true;
+    n.crew=was.crew;
+    n.grip=was.grip;
+    s.hv=si(o.cut_,2000);
+    s.cut=true;
+    b.changes(s.body,n);
+    b.wakes(o.piece);
+    hands_back(b,o);
+    o.leans=true;
+    b.struck=b.ticks;
+    says_of(b,o,SNAP,push);
+}
+// Once nothing holds it any more, and it lies clear of what struck it, its piece is as long as what is left of it.
+void parts_(Building b,Upright o){
+    if(held_by(b,o)>=0){
+        return;
+    }
+    if(o.whole&&o.cut_==0){
+        o.whole=false;
+        b.gone(o.stub);
+    }
+    lengthens(b,o,b.piece(o.piece));
+}
+void lengthens(Building b,Upright o,Rigid q){
+    Piece c=b.pieces[o.piece];
+    if(f_abs(q.m22)>si(3,10)||q.held){
+        return;
+    }
+    for(int k=0;k<b.strikers.len();k+=1){
+        if(b.w.close_by(b.w.bodies[b.strikers[k].body],q,si(6,10))){
+            return;
+        }
+    }
+    int more_=(LOW-si(o.cut_,1000))/2;
+    q.arm(0,-more_,0);
+    int ax=q.h1;
+    int ay=q.h2;
+    int az=q.h3;
+    Rigid n=solid_block(f_big(q.mass,f_div(c.hv+more_,c.hv)),c.hu,c.hv+more_,c.hw);
+    n.px=q.px+ax*FINE_PER_F;
+    n.py=q.py+ay*FINE_PER_F;
+    n.pz=q.pz+az*FINE_PER_F;
+    n.tw=q.qw;
+    n.tx=q.qx;
+    n.ty=q.qy;
+    n.tz=q.qz;
+    n.adopt();
+    // What joins it was still at rest: so it goes on that much slower, and turns slower as the cube of how much longer it is.
+    q.speed_at(ax,ay,az);
+    int by=f_div(c.hv,c.hv+more_);
+    n.moving(f_mul(q.h1,by),f_mul(q.h2,by),f_mul(q.h3,by));
+    by=f_mul(by,f_mul(by,by));
+    n.spinning(f_mul(q.wx,by),f_mul(q.wy,by),f_mul(q.wz,by));
+    n.crew=q.crew;
+    n.grip=q.grip;
+    c.hv+=more_;
+    o.short_=false;
+    b.changes(c.body,n);
+}

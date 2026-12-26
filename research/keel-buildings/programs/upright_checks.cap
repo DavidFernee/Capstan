@@ -1,0 +1,122 @@
+// What must hold when something hits the concrete pillar that stands in a World (lib/upright.cap), and where broken bits of any building come to lie.   upright_checks
+export struct Seen { int state;int cut_;bool whole;int lean;int fast;int dent;int rose;int deep;int most;int under;int bits; }
+// Moving, turning and height, J, of the thing, of the pillar and of every loose bit.
+int all_energy(Trial t){
+    int e=t.b.crumbs.energy();
+    for(int k=0;k<t.w.bodies.len();k+=1){
+        e+=energy_of(t.w.bodies[k],k==t.thing);
+    }
+    // What the engine has just taken off a thing against a pillar that cannot move, and what the pillar has still to feel of that, are on their way: it may yet get them back.
+    Upright u=t.b.uprights[0];
+    for(int k=0;k<u.bank.len();k+=1){
+        Rigid q=t.w.bodies[t.b.strikers[k].body];
+        int owed=0;
+        if(u.bank[k]>0&&!u.leans){
+            owed=q_div(u.bank[k],f_to_q(q.mass));
+        }
+        if(!u.leans){
+            owed+=q_max(0,q_mul(f_to_q(u.was[k*2]-q.vx),f_to_q(u.way_x))+q_mul(f_to_q(u.was[k*2+1]-q.vz),f_to_q(u.way_z)));
+        }
+        if(!q.held){
+            e+=q_mul(f_to_q(q.mass),q_mul(owed,q_mul(f_to_q(q.vx),f_to_q(u.way_x))+q_mul(f_to_q(q.vz),f_to_q(u.way_z)))+q_mul(owed,owed)/2);
+        }
+    }
+    return e;
+}
+int energy_of(Rigid q,bool always){
+    if(q.y()<si(-100,1)){
+        return 0;
+    }
+    int e=q_mul(q_mul(f_to_q(q.mass),qn(980665,100000)),f_to_q(q.y()));
+    if(!q.held||always){
+        e+=q.of_moving()+q.of_turning();
+    }
+    return e;
+}
+int bits_of(Crumbs c){
+    int n=0;
+    for(int k=0;k<c.all.len();k+=1){
+        if(c.all[k].on){
+            n+=1;
+        }
+    }
+    return n;
+}
+Seen runs_for(Trial t,int steps){
+    Seen o=new Seen{state:0,cut_:0,whole:true,lean:0,fast:0,dent:0,rose:0,deep:0,most:0,under:0,bits:0};
+    int least=all_energy(t);
+    for(int i=0;i<steps;i+=1){
+        t.run(1);
+        // All that is not counted here is lost for good: bent metal, broken concrete, heat. So it can only fall.
+        int e=all_energy(t);
+        o.rose=q_max(o.rose,e-least);
+        least=q_min(least,e);
+        o.deep=f_most(o.deep,t.w.inside(t.thing,t.b.pieces[t.b.uprights[0].piece].body,-1));
+    }
+    Upright u=t.b.uprights[0];
+    o.state=u.p.state;
+    o.cut_=u.cut_;
+    o.whole=u.whole;
+    o.most=u.p.most/1000;
+    o.lean=f_to(t.b.piece(u.piece).m22,1000);
+    o.fast=f_to(t.w.bodies[t.thing].vx,100);
+    o.under=f_to(t.b.crumbs.lowest(),1000);
+    o.bits=bits_of(t.b.crumbs);
+    if(t.b.shells.len()>0){
+        o.dent=f_to(t.b.shells[0].worst(),1000);
+    }
+    return o;
+}
+Seen hits(int kind,int kmh,int high,int way,int seconds){
+    return runs_for(trial(CONCRETE_PILLAR,kind,kmh*10000/36,high,way),seconds*480);
+}
+string told_of(Seen o){
+    return $"state {o.state}, pushed with {o.most} kN, upright to {o.lean} in 1000, front in by {o.dent} mm, then at {o.fast} cm/s";
+}
+void sound_(Tester t,string what,Seen o){
+    t.that(o.rose<q_int(400),$"{what}: no energy comes from nowhere; the most it has risen is {q_to(o.rose,1)} J");
+    t.that(o.deep<si(4,100),$"{what}: nothing goes into the pillar; at most {f_to(o.deep,1000)} mm");
+    t.that(o.bits==0||o.under> -15,$"{what}: its {o.bits} bits lie on the ground, not under it; the lowest is at {o.under} mm");
+}
+int main(){
+    Tester t=new Tester{passed:0,failed:0};
+    Seen slow=hits(CAR,10,0,0,2);
+    // It stops in 10 cm, so it pushes with some 80 kN: enough to open fine cracks at the foot, 40 kNm against the 10 or so that plain concrete of this size bears, and nothing worse.
+    t.that(slow.most>40&&slow.most<120&&slow.state==CRACKED&&slow.lean==1000,$"a car at 10 km/h cracks it finely, and no more: {told_of(slow)}");
+    Seen town=hits(CAR,60,0,0,4);
+    t.that(town.state>=CRACKED&&town.cut_==0&&town.lean>990&&f_abs(town.fast)<20,$"a car at 60 km/h cracks it and is stopped by it: {told_of(town)}");
+    t.that(town.dent>300&&town.dent<900,"and its front goes in by between 30 and 90 cm");
+    sound_(t,"a car at 60",town);
+    Seen road=hits(CAR,100,0,0,6);
+    t.that(road.cut_>0&&road.lean<500,$"a car at 100 km/h cuts it through and it falls: {told_of(road)}");
+    sound_(t,"a car at 100",road);
+    Seen edge=hits(CAR,80,0,785,3);
+    t.that(edge.dent>300&&edge.state>=CRACKED,$"so does one that meets it on its edge, or nearly: {told_of(edge)}");
+    sound_(t,"a car on its edge",edge);
+    Seen truck=hits(TRUCK,60,0,0,6);
+    t.that(!truck.whole&&truck.lean<100,$"a truck of 8 tonnes at 60 km/h tears it off at its foot: {told_of(truck)}");
+    sound_(t,"a truck at 60",truck);
+    Seen ball=hits(BALL,30,1500,0,4);
+    t.that(ball.cut_==0&&ball.whole&&ball.lean<999&&ball.lean>800,$"a ball of a tonne at 30 km/h, half way up, leaves it leaning: {told_of(ball)}");
+    sound_(t,"a ball",ball);
+    Seen foot=hits(FOOTBALL,130,1500,0,2);
+    t.that(foot.state<=SCUFFED&&foot.lean==1000,"a football does nothing to it");
+    Seen plane=hits(AIRCRAFT,160,2000,0,5);
+    t.that(plane.lean<500,$"a light aircraft at 160 km/h, 2 m up, knocks it over: {told_of(plane)}");
+    Seen again=hits(CAR,100,0,0,6);
+    t.that(again.most==road.most&&again.fast==road.fast&&again.lean==road.lean,"the same crash does the same again");
+    // Wherever a building is told that its foot is, that is where its bits come to rest.
+    for(int k=0;k<HOUSES;k+=1){
+        lies_(t,k,trial(k,TRUCK,16667,0,1571));
+    }
+    println($"{t.passed} passed, {t.failed} failed");
+    if(t.failed>0){
+        return 1;
+    }
+    return 0;
+}
+void lies_(Tester t,int kind,Trial r){
+    r.run(480*4);
+    int n=bits_of(r.b.crumbs);
+    t.that(n==0||(f_to(r.b.crumbs.lowest(),1000)> -15&&r.b.crumbs.floor>si(-11,1000)),$"{house_name(kind)}: {n} bits broken off by a truck lie on the ground; the lowest is at {f_to(r.b.crumbs.lowest(),1000)} mm");
+}

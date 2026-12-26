@@ -5,11 +5,12 @@
 //   TIN_SHED     corrugated steel on a light steel frame          TIMBER_HOUSE   boards on timber posts, windows, a tiled roof
 //   BRICK_HOUSE  one skin of brick, windows, a tiled roof         CONCRETE_HALL  150 mm concrete panels stood up, a steel roof
 //   GLASS_HOUSE  6 mm glass on a light steel frame
+//   Building b=lone_pillar(w,x,z,foot,tall);                           no house: one pillar of reinforced concrete, 300 mm square, as in a car park (lib/upright.cap); tall in mm
 //
 // Some 25 to 50 pieces each, however big: a bigger building has bigger bays. Sizes of bays, posts and roofs are what is usual (GUESSES), not any real building's.
 export const int TIN_SHED=0;export const int TIMBER_HOUSE=1;export const int BRICK_HOUSE=2;export const int CONCRETE_HALL=3;export const int GLASS_HOUSE=4;
-export const int HOUSES=5;const int QUARTER=105414357;             // a quarter turn, radians, the engine's numbers
-export string house_name(int kind){if(kind==0){return "tin shed";}if(kind==1){return "timber house";}if(kind==2){return "brick house";}if(kind==3){return "concrete hall";}return "glasshouse";}
+export const int HOUSES=5;export const int CONCRETE_PILLAR=5;const int QUARTER=105414357;             // a quarter turn, radians, the engine's numbers
+export string house_name(int kind){if(kind==0){return "tin shed";}if(kind==1){return "timber house";}if(kind==2){return "brick house";}if(kind==3){return "concrete hall";}if(kind==CONCRETE_PILLAR){return "concrete pillar";}return "glasshouse";}
 struct Builder { Building b;Make wall;Make post;Make roof;Make glass;bool framed;int kind;int foot;int tall;List<int> bay;List<int> of;List<int> lo;List<int> hi;List<int> ex;List<int> ez; }        // wall pieces: which bay, from what height to what; and where each bay begins
 Builder builder(World w,int kind,int foot,int tall,int broad){
     int size=q_clamp(f_to_q(broad)/8,Q_ONE,q_int(6));Make wall=sheet_steel(qn(42,100));Make post=steel_post(size);Make roof=sheet_steel(qn(42,100));bool framed=true;int spares=26;
@@ -31,6 +32,13 @@ void bonds(Builder k){int bays=k.ex.len();for(int i=0;i<k.of.len();i+=1){for(int
 int under_(Builder k,int x,int z){int best=k.of[0];int least=1<<50;for(int i=0;i<k.of.len();i+=1){if(k.hi[i]<k.tall){continue;}Rigid b=k.b.piece(k.of[i]);int d=f_length(b.x()-x,0,b.z()-z);if(d<least){least=d;best=k.of[i];}}return best;}
 int bays_for(int long_,int least,int most){int n=long_/si(3,1);if(n<least){return least;}if(n>most){return most;}return n;}
 
+export Building lone_pillar(World w,int x,int z,int foot,int tall){
+    Building b=building(w,3);
+    int _p=stands_pillar(b,pillar_to(150,150,tall,false,tall),x,foot,z);
+    b.stands_up();
+    b.crumbs.floor=foot;
+    return b;
+}
 export Building house(World w,int kind,int x,int z,int foot,int half_x,int half_z,int turn,int tall){
     // Its ridge runs along its longer way.
     if(half_x<half_z){int c=half_x;half_x=half_z;half_z=c;turn+=QUARTER;}int c=q_to_f(q_cos(f_to_q(turn)));int s=-q_to_f(q_sin(f_to_q(turn)));Builder k=builder(w,kind,foot,tall,half_z*2);Building b=k.b;

@@ -48,10 +48,32 @@ export struct Crumbs { World w;List<Crumb> all;List<Obstacle> solids;int solids_
         int tx=vx-f_mul(vn,nx);int ty=vy-f_mul(vn,ny);int tz=vz-f_mul(vn,nz);int t=f_length(tx,ty,tz);if(t>si(1,1000)){int g=f_least(f_div(t*2/5,F_ONE+heavy),f_mul(l,rub));g=f_div(g,t);jx-=f_mul(tx,g);jy-=f_mul(ty,g);jz-=f_mul(tz,g);}
         c.vx+=jx;c.vy+=jy;c.vz+=jz;c.wx+=whirled(f_mul(ry,jz)-f_mul(rz,jy),c.ik);c.wy+=whirled(f_mul(rz,jx)-f_mul(rx,jz),c.ik);c.wz+=whirled(f_mul(rx,jy)-f_mul(ry,jx),c.ik);self.px=jx;self.py=jy;self.pz=jz;return l;}
     void own(Crumb c,int a,int b,int d){self.cx=f_dot(c.m11,c.m12,c.m13,a,b,d);self.cy=f_dot(c.m21,c.m22,c.m23,a,b,d);self.cz=f_dot(c.m31,c.m32,c.m33,a,b,d);}
+    // How low any corner of any of them is.
+    int lowest(){
+        int low=si(1000,1);
+        for(int k=0;k<self.all.len();k+=1){
+            Crumb c=self.all[k];
+            int n=c.shape.len()/2;
+            for(int i=0;i<f_most(n*2,8)&&c.on;i+=1){
+                int d=c.hn;
+                if(i%2==1){
+                    d=-d;
+                }
+                if(n>2){
+                    self.own(c,c.shape[i/2%n*2],c.shape[i/2%n*2+1],d);
+                }else{
+                    self.corner(c,i);
+                }
+                low=f_least(low,c.y+self.cy);
+            }
+        }
+        return low;
+    }
     // One of its eight corners, from its middle: of its box, or of its outline if it is a splinter.
     void corner(Crumb c,int k){int a=c.hu;int b=c.hv;int d=c.hn;if(k>3){d=-d;}int n=c.shape.len()/2;if(n>2){int i=k%4*n/4;a=c.shape[i*2];b=c.shape[i*2+1];}else{if(k%2==1){a=-a;}if(k/2%2==1){b=-b;}}self.own(c,a,b,d);}
     void on_ground(Crumb c){if(c.y-c.reach>=self.floor){return;}int deep=0;
-        for(int k=0;k<8;k+=1){self.corner(c,k);int y=c.y+self.cy-self.floor;if(y>si(2,1000)){continue;}deep=f_most(deep,-y);int _l=self.touch(c,self.cx,self.cy,self.cz,0,F_ONE,0,0,0,0,0,si(6,10));c.under=true;}
+        // Every corner that a splinter has: four of them would do for a blow, but not to lie on.
+        int corners=f_most(c.shape.len(),8);for(int k=0;k<corners;k+=1){if(corners==8){self.corner(c,k);}else{int i=k/2;int d=c.hn;if(k%2==1){d=-d;}self.own(c,c.shape[i*2],c.shape[i*2+1],d);}int y=c.y+self.cy-self.floor;if(y>si(2,1000)){continue;}deep=f_most(deep,-y);int _l=self.touch(c,self.cx,self.cy,self.cz,0,F_ONE,0,0,0,0,0,si(6,10));c.under=true;}
         c.y+=deep;}
     // Against a box: through which of its faces it came, then each of its corners that is past that face.
     void on_block(Crumb c,Obstacle o){Rigid b=o.b;int far=o.reach+c.reach;int x=c.x-b.x();int y=c.y-b.y();int z=c.z-b.z();if(x>far||x< -far||y>far||y< -far||z>far||z< -far){return;}

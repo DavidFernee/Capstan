@@ -8,10 +8,10 @@
 // WHERE THE FIGURES COME FROM. Each is marked F (fitted to a published test), P (published) or G (a GUESS). STRENGTHS.md gives the sources, and
 // programs/strength_trials.cap compares what comes of them with published tests that they were not fitted to.
 export const int SHEET=0;export const int BOARDS=1;export const int GLASS=2;export const int BRICK=3;export const int CONCRETE=4;export const int TILES=5;export const int STEEL_POST=6;export const int TIMBER_POST=7;
-export const int MAKES=8;
+export const int CONCRETE_POST=8;export const int MAKES=9;
 // How a thing fails: TEARS, sheet that folds and tears; SPLITS, boards; SHATTERS, all at once; CRUMBLES, lumps held by mortar; CRACKS, lumps held by the steel in them; HOLES, only where it is struck;
-// BENDS, a post that stays bent; SNAPS, a post that breaks in two.
-export const int TEARS=0;export const int SPLITS=1;export const int SHATTERS=2;export const int CRUMBLES=3;export const int CRACKS=4;export const int HOLES=5;export const int BENDS=6;export const int SNAPS=7;
+// BENDS, a post that stays bent; SNAPS, a post that breaks in two; STANDS, a concrete pillar, which upright.cap sees to.
+export const int TEARS=0;export const int SPLITS=1;export const int SHATTERS=2;export const int CRUMBLES=3;export const int CRACKS=4;export const int HOLES=5;export const int BENDS=6;export const int SNAPS=7;export const int STANDS=8;
 export struct Make { int id;int way;
     int kg;                                       // of a square metre, or of a metre of post
     int thick;int skin;                           // m; what is touched is no thinner than twice skin (the engine's numbers), so that the engine can count it
@@ -47,3 +47,13 @@ export Make roof_tiles(){Make m=blank(TILES,HOLES,q_int(55),qn(2,100),si(25,1000
 export Make steel_post(int size){Make m=blank(STEEL_POST,BENDS,q_mul(qn(36,10),size),qn(15,1000),si(5,100),F_ONE);m.bend=q_mul(q_int(7600),size);m.turns=qn(12,10);m.seam=q_int(150000);m.ties=q_mul(q_int(20000),size);m.gives=qn(6,100);return m;}
 // Sawn pine, a square of `mm`. Clear dry pine breaks at some 90 MPa and structural sizes, with their knots, at about half that: 45 MPa (G).
 export Make timber_post(int mm){int s=mm/1000;Make m=blank(TIMBER_POST,SNAPS,q_mul(q_mul(s,s),q_int(550)),s,q_to_f(s/2),F_ONE);m.bend=q_mul(q_mul3(s,s,s),q_int(45000000))/6;m.turns=qn(1,10);m.seam=q_int(30000);m.ties=q_int(9000);m.gives=qn(3,100);return m;}
+// A square pillar of reinforced concrete for lib/upright.cap: how broad, m; what all its bars bear, N; and what they hold at its foot, N m. (A foot takes seven tenths of `bend`.) How far they stretch and bend before they part, 6 cm and half a radian, is a GUESS.
+export Make concrete_post(int broad,int bars,int holds){
+    Make m=blank(CONCRETE_POST,STANDS,q_mul(q_mul(broad,broad),q_int(2400)),broad,q_to_f(broad/2),F_ONE);
+    m.bend=holds*10/7;
+    m.turns=qn(5,10);
+    m.seam=bars;
+    m.ties=bars;
+    m.gives=qn(6,100);
+    return m;
+}
