@@ -1,0 +1,25 @@
+// Keel buildings: trial. One thing sent into one building, for the page in web/ and for anything else that wants a whole trial at once.
+//
+//   Trial t=trial(TIN_SHED,CAR,15000,0,0);   which building; which thing; mm/s; how high its middle is to strike, mm (only what flies); from which way, in thousandths of a radian: 0 at an end wall, 1571 at a long wall
+//   t.run(8);                                so many steps, 480 to the second
+//   t.b  t.w  t.thing                        the building, the World, and which body the thing is
+//
+// The sizes, weights and crushing forces of the things are round figures for their kind (GUESSES), not any real maker's. They do not crumple: what crushes them is only a limit on what they can push through.
+export const int CAR=0;export const int TRUCK=1;export const int AIRCRAFT=2;export const int BALL=3;export const int TIMBER=4;export const int FOOTBALL=5;
+export struct Trial { World w;Building b;int thing;int hx;int hy;int hz;
+    void run(int steps){for(int i=0;i<steps;i+=1){if(self.b.awake>0||self.b.near()){self.b.before();}self.w.step();}}
+}
+Rigid thing_(int kind){
+    if(kind==CAR){return solid_block(si(1500,1),si(22,10),si(65,100),si(9,10));}if(kind==TRUCK){return solid_block(si(8000,1),si(40,10),si(14,10),si(12,10));}
+    if(kind==BALL){return solid_ball(si(1000,1),si(312,1000));}if(kind==TIMBER){return solid_block(si(4,1),si(8,10),si(25,1000),si(5,100));}if(kind==FOOTBALL){return solid_ball(si(4,10),si(11,100));}
+    // The body of a light aircraft, narrowing to its tail; its wings are left out.
+    List<int> p=new List<int>();for(int k=0;k<4;k+=1){int y=si(6,10);int z=si(55,100);if(k%2==1){y=-y;}if(k>1){z=-z;}p.push(si(24,10));p.push(y*8/10);p.push(z*8/10);p.push(si(5,10));p.push(y);p.push(z);p.push(-si(35,10));p.push(y/4+si(2,10));p.push(z/4);}
+    if(let b=solid_hull(si(1200,1),p)){return b;}return solid_block(si(1200,1),si(30,10),si(6,10),si(55,100));}
+int bears_(int kind){if(kind==CAR){return 200000;}if(kind==TRUCK){return 500000;}if(kind==AIRCRAFT){return 150000;}if(kind==BALL){return 5000000;}if(kind==TIMBER){return 60000;}return 2000;}
+export Trial trial(int house_,int kind,int speed,int high,int way){
+    World w=world(480);w.slope(0,si(6,10));Building b=house(w,house_,0,0,0,si(45,10),si(3,1),0,si(27,10));Rigid c=thing_(kind);c.crew=1;c.grip=si(3,10);int hx=c.reach;int hy=c.reach;int hz=c.reach;
+    if(kind==CAR){hx=si(22,10);hy=si(65,100);hz=si(9,10);}if(kind==TRUCK){hx=si(40,10);hy=si(14,10);hz=si(12,10);}if(kind==TIMBER){hx=si(8,10);hy=si(25,1000);hz=si(5,100);}
+    bool flies=kind>=AIRCRAFT;int a=q_int(way)/1000;int dx=q_to_f(q_cos(a));int dz=q_to_f(q_sin(a));int v=si(speed,1000);int off=f_mul(si(45,10),f_abs(dx))+f_mul(si(30,10),f_abs(dz))+hx+f_most(si(2,1),f_least(v*4/10,si(18,1)));int y=hy+si(1,100);if(flies){y=f_most(y,si(high,1000));}
+    // Struck a little off the middle, for the middle of an end wall is where its post is.
+    int side=0;if(kind!=CAR&&kind!=TRUCK){side=si(9,10);}c.put(-f_mul(off,dx)-f_mul(side,dz),y,-f_mul(off,dz)+f_mul(side,dx));c.turned(0,F_ONE,0,-a);int up=0;if(flies&&v>0){up=f_least(f_div(off-hx,v)*5,si(8,1));}c.moving(f_mul(v,dx),up,f_mul(v,dz));
+    int s=w.add(c);w.load();b.striker(s,q_int(bears_(kind)),kind==FOOTBALL);return new Trial{w:w,b:b,thing:s,hx:hx,hy:hy,hz:hz};}

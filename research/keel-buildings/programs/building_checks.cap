@@ -3,6 +3,8 @@ struct Shot { World w;Building b;int thing; }
 Shot shot(int kind,int kg,int hx,int hy,int hz,int x,int y,int z,int vx,int vy,int vz,int bears,bool soft){World w=world(480);w.slope(0,si(6,10));Building b=house(w,kind,0,0,0,si(45,10),si(3,1),0,si(27,10));Rigid c=solid_block(si(kg,10),si(hx,100),si(hy,100),si(hz,100));c.crew=1;c.put(si(x,100),si(y,100),si(z,100));c.moving(si(vx,1),si(vy,1),si(vz,1));int s=w.add(c);w.load();b.striker(s,q_int(bears),soft);return new Shot{w:w,b:b,thing:s};}
 void runs(Shot s,int n){for(int i=0;i<n;i+=1){s.b.before();s.w.step();}}
 int main(){List<Tainted> a=args(1,1,8);int kind=0;if(let v=validate_int(a[0])){kind=v;}Tester t=new Tester{passed:0,failed:0};if(kind==9){apart(t);}else if(kind>=0&&kind<HOUSES){whole(t,kind);}else{return 2;}println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
+// Moving, turning and height, J, of the thing and of every piece there is, still or not.
+int holds(Shot s){int e=0;for(int i= -1;i<s.b.pieces.len();i+=1){int k=s.thing;if(i>=0){Piece p=s.b.pieces[i];if(!p.on){continue;}k=p.body;}Rigid q=s.w.bodies[k];if(!q.held){e+=q.of_moving()+q.of_turning();}e+=q_mul(q_mul(f_to_q(q.mass),qn(980665,100000)),f_to_q(q.y()));}return e;}
 void whole(Tester t,int kind){string name=house_name(kind);
     // Every piece let go at once: its own fixings must hold it up.
     Shot s=shot(kind,10,10,10,10,-9000,20,0,0,0,0,1000,false);runs(s,480);t.that(s.b.awake==0&&s.b.standing()==s.b.made&&s.b.ticks==480,$"{name}: with nothing near, nothing is worked out");
@@ -14,9 +16,9 @@ void whole(Tester t,int kind){string name=house_name(kind);
     if(kind==GLASS_HOUSE){s=shot(kind,800,20,60,20,-520,100,-140,5,0,0,8000,true);runs(s,480*2);t.that(s.b.standing()<s.b.made,$"{name}: but someone running into it at 5 m/s goes through");}
     s=shot(kind,4,11,11,11,-520,130,-140,10,0,0,2000,true);runs(s,480);t.that(s.b.standing()==s.b.made,$"{name}: nor does a football");
     // An aeroplane's weight, 1,200 kg at 45 m/s, coming down on to the roof: David's shed.
-    s=shot(kind,12000,150,50,60,-1000,470,-60,45,-8,0,200000,false);int fast=s.w.bodies[s.thing].of_moving();int worst=0;int deep=0;int e=fast;int up=0;for(int i=0;i<960;i+=1){s.b.before();s.w.step();worst=f_most(worst,s.b.awake);Rigid c=s.w.bodies[s.thing];int now=c.of_moving()+c.of_turning();up=q_max(up,now-e);e=now;if(-c.y()>deep){deep=-c.y();}}
+    s=shot(kind,12000,150,50,60,-1000,470,-60,45,-8,0,200000,false);int fast=s.w.bodies[s.thing].of_moving();int worst=0;int deep=0;int e=holds(s);int up=0;for(int i=0;i<960;i+=1){s.b.before();s.w.step();worst=f_most(worst,s.b.awake);Rigid c=s.w.bodies[s.thing];int now=holds(s);up=q_max(up,now-e);e=now;if(-c.y()>deep){deep=-c.y();}}
     int left=s.b.made-s.b.standing();t.that(left>0,$"{name}: 1,200 kg at 45 m/s down on to the roof: {left} of {s.b.made} pieces broken or gone, {s.b.loose} fixings lost, {worst} pieces moving at once; it keeps {f_to(f_length(s.w.bodies[s.thing].vx,s.w.bodies[s.thing].vy,s.w.bodies[s.thing].vz),1)} m/s after 2 seconds");
-    t.that(up<fast/50,$"{name}: it is never given speed by what it breaks: the most its energy rises in a step is {q_to(up,1)} J of {q_to(fast,1)}");t.that(deep<=0,$"{name}: and it does not go into the ground");
+    t.that(up<fast/500,$"{name}: the energy of the thing and all the pieces together only goes down: the most it rises in a step is {q_to(up,1)} J of the {q_to(fast,1)} it came with");t.that(deep<=0,$"{name}: and it does not go into the ground");
     int c1=s.w.checksum();Shot r=shot(kind,12000,150,50,60,-1000,470,-60,45,-8,0,200000,false);runs(r,960);t.that(r.w.checksum()==c1,$"{name}: the same again comes out the same to the last bit");
     runs(s,480*13);t.that(s.b.awake==0,$"{name}: fifteen seconds on it has all come to rest ({s.b.awake} moving)");}
 // Panels by themselves in space: what a blow must conserve.

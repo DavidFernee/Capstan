@@ -1,0 +1,17 @@
+// Works out a whole crash beside the page, as fast as it can, and sends it a picture at a time: 120 to the second. What happens is in buildings.wasm, made from lib/.
+'use strict';
+let R, run = 0; const ready = (async () => { const none = () => 0, wasi = new Proxy({}, { get: () => none }); const b = await (await fetch('buildings.wasm')).arrayBuffer(); const m = await WebAssembly.instantiate(b, { wasi_snapshot_preview1: wasi }); R = m.instance.exports; if (R._initialize) R._initialize(); })();
+const floats = (at, n) => new Float32Array(R.memory.buffer, at, n);
+const pose = () => { const at = R.b_pose(), n = floats(at, 1)[0]; return floats(at, 16 + n * 16).slice(); };
+onmessage = async ({ data: d }) => {
+  const mine = ++run; try {
+    await ready; if (mine !== run) return; R.b_start(d.house, d.thing, d.speed, d.high, d.way); let heard = 0, still = 0; const first = pose(); postMessage({ run: d.run, frame: 0, pose: first, state: floats(R.b_state(), 5).slice(), heard: [], marks: null }, [first.buffer]); if (d.look) return;
+    for (let f = 1; f <= d.frames; f++) {
+      R.b_run(4); const state = floats(R.b_state(), 5).slice(), p = pose(), all = state[4], l = []; if (all > heard) { const h = floats(R.b_heard(), 64 * 7); for (let i = Math.max(heard, all - 64); i < all; i++) l.push(Array.from(h.slice(i % 64 * 7, i % 64 * 7 + 7))); heard = all; }
+      postMessage({ run: d.run, frame: f, pose: p, state, heard: l, marks: l.length ? floats(R.b_marks(), 48 * 7).slice() : null }, [p.buffer]);
+      const v = Math.hypot(p[11], p[12], p[13]); still = state[2] === 0 && v < .05 ? still + 1 : 0; if (still > 60) break;
+      if (f % 6 === 0) { await new Promise(r => setTimeout(r)); if (mine !== run) return; }
+    }
+    postMessage({ run: d.run, done: true });
+  } catch (e) { postMessage({ run: d.run, failed: String(e.message || e), at: R ? R.b_where() : 0 }); }
+};

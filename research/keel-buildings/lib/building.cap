@@ -27,9 +27,9 @@ const int ROUNDS=8;
 const int PULLS=33554432;                        // 0.5 m/s: how fast, at most, a fixing draws its two sides together again; faster, and things that swing would be given speed by it
 const int SOFT=268435;                           // a thousandth: so that nothing is quite too light to be counted
 export struct Piece { int body;Make make;int form;int hu;int hv;int hw;bool on;bool live;bool adrift;bool cut;bool tied;int stands;int load;int over;int quiet;int since;int from;int gu;int gv; }
-// hu hv hw: half its breadth, height and thickness, along its own x, y and z. adrift: it has come away from everything; tied: something that stands still has hold of it. from: the piece it broke off; gu gv: where its middle was in that one.
+// hu hv hw: half its breadth, height and thickness, along its own x, y and z. adrift: it has come away from everything; tied: something that stands still has hold of it. from: the piece it is broken from, as first built; gu gv: where its middle was in that one.
 export struct Tie { int a;int b;int ax;int ay;int az;int bx;int by_;int bz;int pull;int gives;int bends;int turns;bool props;      // pieces, -1 for the ground; places along the axes of each; props: a is carried by b
-    Weigh pull_w;Weigh turn_w;int ma;int mb;int limit;bool gone;bool bowed;int rx;int ry;int rz;int sx;int sy;int sz;int ex;int ey;int ez;int ux;int uy;int uz;int jx;int jy;int jz;int tx;int ty;int tz;int ox;int oy;int oz;int gave;int bent;int px;int py;int pz;bool on;bool fresh; }
+    int l1;int l2;int l3;int n1;int n2;int n3;Weigh pull_w;Weigh turn_w;int ma;int mb;int limit;bool gone;bool bowed;int rx;int ry;int rz;int sx;int sy;int sz;int ex;int ey;int ez;int ux;int uy;int uz;int jx;int jy;int jz;int tx;int ty;int tz;int ox;int oy;int oz;int gave;int bent;int px;int py;int pz;bool on;bool fresh; }
 // How two things joined at a place yield there, as three rows, the same either way across; turned over, what it takes to move them.
 export struct Weigh { int a;int b;int c;int d;int e;int f;int x;int y;int z;                          // a b c / b d e / c e f
     void clear_(){self.a=0;self.b=0;self.c=0;self.d=0;self.e=0;self.f=0;}
@@ -68,7 +68,9 @@ export struct Building { World w;int hz;int crew;List<Piece> pieces;List<Tie> ti
     void foot(int a,int x,int y,int z){Make m=self.pieces[a].make;int bends=0;int turns=0;if(is_post(m)){bends=m.bend*7/10;turns=m.turns;}self.join(a,-1,x,y,z,self.fixed_by(a),m.gives,bends,turns,true);}
     void join(int a,int b,int x,int y,int z,int pull,int gives,int bends,int turns,bool props){
         Rigid p=self.piece(a);self.w.own(p,x,y,z);int ax=p.h1;int ay=p.h2;int az=p.h3;int bx=x;int by_=y;int bz=z;if(b>=0){Rigid q=self.piece(b);self.w.own(q,x,y,z);bx=q.h1;by_=q.h2;bz=q.h3;}
-        self.ties.push(new Tie{a:a,b:b,ax:ax,ay:ay,az:az,bx:bx,by_:by_,bz:bz,pull:pull,gives:gives,bends:bends,turns:turns,props:props,pull_w:weigh(),turn_w:weigh(),ma:0,mb:0,limit:0,gone:false,bowed:false,rx:0,ry:0,rz:0,sx:0,sy:0,sz:0,ex:0,ey:0,ez:0,ux:0,uy:0,uz:0,jx:0,jy:0,jz:0,tx:0,ty:0,tz:0,ox:0,oy:0,oz:0,gave:0,bent:0,px:0,py:0,pz:0,on:true,fresh:true});}
+        // How a lies as b sees it, so that it can be told when it has been turned right out of its fixing.
+        int l1=p.m12;int l2=p.m22;int l3=p.m32;int n1=p.m13;int n2=p.m23;int n3=p.m33;if(b>=0){Rigid q=self.piece(b);q.inward(l1,l2,l3);l1=q.h1;l2=q.h2;l3=q.h3;q.inward(n1,n2,n3);n1=q.h1;n2=q.h2;n3=q.h3;}
+        self.ties.push(new Tie{l1:l1,l2:l2,l3:l3,n1:n1,n2:n2,n3:n3,a:a,b:b,ax:ax,ay:ay,az:az,bx:bx,by_:by_,bz:bz,pull:pull,gives:gives,bends:bends,turns:turns,props:props,pull_w:weigh(),turn_w:weigh(),ma:0,mb:0,limit:0,gone:false,bowed:false,rx:0,ry:0,rz:0,sx:0,sy:0,sz:0,ex:0,ey:0,ez:0,ux:0,uy:0,uz:0,jx:0,jy:0,jz:0,tx:0,ty:0,tz:0,ox:0,oy:0,oz:0,gave:0,bent:0,px:0,py:0,pz:0,on:true,fresh:true});}
     // Everything is there: room for what will break off, and how far the building reaches.
     void stands_up(){
         int x0=1<<50;int x1=-x0;int y0=x0;int y1=x1;int z0=x0;int z1=x1;for(int i=0;i<self.pieces.len();i+=1){Rigid b=self.piece(i);x0=f_least(x0,b.x()-b.reach);x1=f_most(x1,b.x()+b.reach);y0=f_least(y0,b.y()-b.reach);y1=f_most(y1,b.y()+b.reach);z0=f_least(z0,b.z()-b.reach);z1=f_most(z1,b.z()+b.reach);}
@@ -94,7 +96,7 @@ export struct Building { World w;int hz;int crew;List<Piece> pieces;List<Tie> ti
         int gy=self.w.gy/(self.hz*2);for(int r=0;r<ROUNDS;r+=1){int most=0;for(int k=0;k<self.pull_.len();k+=1){Tie t=self.ties[self.pull_[k]];if(t.on){most=f_most(most,self.presses(t,gy));}}if(most<si(1,1000)){break;}}
         for(int k=0;k<self.pull_.len();k+=1){Tie t=self.ties[self.pull_[k]];if(!t.on){continue;}int f=self.long_(t.jx,t.jy,t.jz)*self.hz;self.pieces[t.a].load+=f;if(t.b>=0){self.pieces[t.b].load+=f;}}
         for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];if(!p.on){continue;}if(!p.live){if(p.load>p.stands){p.over+=1;if(p.over>self.hz/50){self.wakes(i);}}else if(p.over>0){p.over-=1;}}}
-        if(self.ticks%8==0){self.drifts();}
+        if(self.ticks%8==0){for(int k=0;k<self.pull_.len();k+=1){Tie t=self.ties[self.pull_[k]];if(t.on){self.wrenched(t);}}self.drifts();}
     }
     // One thing that may hit against every piece it could touch in this step, the nearest first, for what is behind is met only after what is before it is broken.
     void looks(Striker s,Rigid b){
@@ -173,13 +175,13 @@ export struct Building { World w;int hz;int crew;List<Piece> pieces;List<Tie> ti
     int spare_count(){int n=0;for(int i=0;i<self.pieces.len();i+=1){if(!self.pieces[i].on){n+=1;}}return n;}
     // Piece i becomes several, each a box within it: middles cu cv and halves hu hv along its breadth and height. The first of `now` is any spare; i itself must be one of them. Fixings go to whichever has their place.
     void takes_place(List<int> now,int i,List<int> cu,List<int> cv,List<int> hu,List<int> hv){
-        Piece p=self.pieces[i];Rigid q=self.w.bodies[p.body];Make m=p.make;int n=now.len();bool live=p.live;
+        Piece p=self.pieces[i];Rigid q=self.w.bodies[p.body];Make m=p.make;int n=now.len();bool live=p.live;int of=p.from;if(of<0){of=i;}int gu=p.gu;int gv=p.gv;
         List<Rigid> fresh=new List<Rigid>();for(int k=0;k<n;k+=1){Rigid b=cut_from(m,hu[k],hv[k]);q.arm(cu[k],cv[k],0);int ax=q.h1;int ay=q.h2;int az=q.h3;b.px=q.px+ax*FINE_PER_F;b.py=q.py+ay*FINE_PER_F;b.pz=q.pz+az*FINE_PER_F;b.tw=q.qw;b.tx=q.qx;b.ty=q.qy;b.tz=q.qz;b.adopt();
             if(!q.held){q.speed_at(ax,ay,az);b.moving(q.h1,q.h2,q.h3);b.spinning(q.wx,q.wy,q.wz);}b.held=!live;b.asleep=!live;b.crew=q.crew;b.grip=si(45,100);fresh.push(b);}
         for(int k=0;k<self.ties.len();k+=1){Tie t=self.ties[k];if(!t.on||(t.a!=i&&t.b!=i)){continue;}int u=t.ax;int v=t.ay;if(t.b==i){u=t.bx;v=t.by_;}int best=0;int least=1<<60;
             for(int j=0;j<n;j+=1){int du=f_most(f_abs(u-cu[j])-hu[j],0);int dv=f_most(f_abs(v-cv[j])-hv[j],0);if(du+dv<least){least=du+dv;best=j;}}
             t.fresh=true;t.jx=0;t.jy=0;t.jz=0;t.tx=0;t.ty=0;t.tz=0;if(t.a==i){t.a=now[best];t.ax-=cu[best];t.ay-=cv[best];}else{t.b=now[best];t.bx-=cu[best];t.by_-=cv[best];}}
-        for(int k=0;k<n;k+=1){int j=now[k];Piece c=self.pieces[j];c.make=m;c.form=BOX;c.hu=hu[k];c.hv=hv[k];c.hw=p.hw;c.on=true;c.live=live;c.adrift=p.adrift;c.stands=stands_of(m,hu[k],hv[k]);c.load=0;c.quiet=0;c.since=self.ticks;self.seen[j]=self.stamp;if(j!=i){c.from=i;c.gu=cu[k];c.gv=cv[k];}
+        for(int k=0;k<n;k+=1){int j=now[k];Piece c=self.pieces[j];c.make=m;c.form=BOX;c.hu=hu[k];c.hv=hv[k];c.hw=p.hw;c.on=true;c.live=live;c.adrift=p.adrift;c.stands=stands_of(m,hu[k],hv[k]);c.load=0;c.quiet=0;c.since=self.ticks;self.seen[j]=self.stamp;c.from=of;c.gu=gu+cu[k];c.gv=gv+cv[k];
             if(live&&j!=i){self.awake+=1;}self.changes(c.body,fresh[k]);}}
     // Another body in the same place in the World.
     void changes(int k,Rigid b){World w=self.w;w.bodies[k]=b;w.thin[k]=FREELY;w.moves[k]=!b.held;w.going[k]=false;w.back[k]=false;w.mark(k);w.stir_[k]=!b.held;self.anew(k);}
@@ -220,7 +222,7 @@ export struct Building { World w;int hz;int crew;List<Piece> pieces;List<Tie> ti
         // Rocking and creeping die away in grass, dust and bent metal.
         if(s<si(2,1)||p.tied){int g=b.mass*2;b.push(-f_big(g,b.vx),0,-f_big(g,b.vz));}
         // So does swinging on what still holds it.
-        if(s<si(2,1)||p.tied){int t=q_to_f(easiest(b)*4);b.twist(-f_big(t,b.wx),-f_big(t,b.wy),-f_big(t,b.wz));}
+        if(s<si(2,1)||p.tied){int t=q_to_f(easiest(b)*4);if(p.tied){t=t*5/2;}b.twist(-f_big(t,b.wx),-f_big(t,b.wy),-f_big(t,b.wz));}
         // What came down on it earlier was only lying there, and goes when it goes.
         if(s>si(3,10)&&(self.ticks+i)%16==0){for(int j=0;j<self.pieces.len();j+=1){Piece o=self.pieces[j];if(o.on&&!o.live&&o.adrift&&j!=i&&self.w.close_by(b,self.w.bodies[o.body],si(2,100))){self.wakes(j);}}}
         // The longer since the last blow, the sooner it is taken to be at rest: from 8 cm a second to 30 after eight seconds, and more after that.
@@ -234,6 +236,9 @@ export struct Building { World w;int hz;int crew;List<Piece> pieces;List<Tie> ti
             p.tied=fast;if(fast){continue;}bool clear_=true;for(int a=0;a<all.len()&&clear_;a+=1){int k=self.pieces[all[a]].body;for(int j=0;j<n;j+=1){Piece o=self.pieces[j];if(o.on&&!has(all,j)&&self.w.bodies[o.body].crew==self.crew&&self.inside_(k,o.body)){clear_=false;self.eases(k,o.body);}}}
             if(clear_){for(int a=0;a<all.len();a+=1){Piece o=self.pieces[all[a]];o.adrift=true;self.w.bodies[o.body].crew=self.crew*1000+i+1;}}}}
     bool inside_(int a,int b){if(a>b){int c=a;a=b;b=c;}World w=self.w;Rigid p=w.bodies[a];Rigid q=w.bodies[b];if(!w.close_by(p,q,0)){return false;}int t=w.f.tick;w.f.tick=-9;p.fresh=-1;q.fresh=-1;bool in_=w.inside(a,b,-1)>si(2,1000);w.f.tick=t;p.fresh=-1;q.fresh=-1;return in_;}
+    // Screws and nails are no hinges: what has been turned more than 80 degrees from how it was fixed has come off.
+    void wrenched(Tie t){Rigid a=self.w.bodies[self.pieces[t.a].body];int x=t.l1;int y=t.l2;int z=t.l3;int u=t.n1;int v=t.n2;int n=t.n3;if(t.b>=0){Rigid b=self.w.bodies[self.pieces[t.b].body];b.arm(x,y,z);x=b.h1;y=b.h2;z=b.h3;b.arm(u,v,n);u=b.h1;v=b.h2;n=b.h3;}
+        if(f_dot(a.m12,a.m22,a.m32,x,y,z)<si(17,100)||f_dot(a.m13,a.m23,a.m33,u,v,n)<si(17,100)){self.lets_go(t);}}
     // Still caught in something it came off: pushed gently out.
     void eases(int a,int b){Rigid p=self.w.bodies[a];Rigid q=self.w.bodies[b];int x=p.x()-q.x();int z=p.z()-q.z();int d=f_most(f_length(x,0,z),si(1,10));p.push(f_big(p.mass*8,f_div(x,d)),0,f_big(p.mass*8,f_div(z,d)));}
 
