@@ -1,0 +1,526 @@
+// The native backend's 64-bit ARM instructions (docs/schooner/RFC-schooner-robot.md section 9.1, RB-6), for
+// Schooner's kernel and its programs (`capstanc native --arm64`).
+//
+// native.cap writes every program with a small set of operations: move, load, compare, jump, call. Each is
+// written here a second time, for ARM, with the same meaning. Everything above them, and so every check the
+// language makes, is the same code for both processors.
+//
+// Registers. The sixteen names of native.cap are x0 to x15, except the stack pointer, which is x28, and the
+// frame pointer, x29. The processor's own `sp` is not used: it must be a multiple of 16 where it is, and
+// this stack moves by 8. x27 always holds the address of the data segment, x16 and x17 are for the inside of
+// one operation, x30 holds a return address only from a call to the first instruction of what is called, and
+// x18 is not used at all, because platforms reserve it.
+//
+// No address is written in the code. Data is reached from x27, and code from where it is, so the code can be
+// put anywhere and nobody ever has to write in it.
+//
+// Flags. A comparison is a subtraction on both processors, but they disagree about the carry, and ARM sets no
+// flags for some operations that do on x86-64. So the backend remembers which operation set the flags, and a
+// jump that asks for something this operation did not say is an error when the program is built.
+
+const int A_DATA = 27;
+const int A_STACK = 28;
+const int A_LINK = 30;
+const int A_ZERO = 31;
+const int A_T0 = 16;
+const int A_T1 = 17;
+
+export const int FLAGS_NONE = 0;
+const int FLAGS_SUB = 1;                    // a subtraction or comparison: everything can be asked
+const int FLAGS_ADD = 2;                    // an addition: the carry is the other way round
+const int FLAGS_LOGIC = 3;                  // zero and sign
+const int FLAGS_MUL = 4;                    // whether a product fits, and nothing else
+
+// One instruction.
+export void a_word(NGen g, int w) { for (int i = 0; i < 4; i += 1) { nb(g, (w >>> (8 * i)) & 255); } }
+
+// One instruction, as eight hexadecimal digits, for those that no operation of native.cap stands for. The comment
+// beside it says what it is, and tests/helm/arm_words.py has an assembler check that.
+export void arm_code(NGen g, string hex) {
+    int w = 0;
+    for (int i = 0; i < 8; i += 1) {
+        int d = hex.at(i) - '0';
+        if (d > 9) { d -= 39; }
+        w = w * 16 + d;
+    }
+    a_word(g, w);
+}
+
+int a_reg(int r) {
+    if (r == RSP) { return A_STACK; }
+    if (r == RBP) { return 29; }
+    return r;
+}
+
+// op Xd, Xn, Xm, for the instructions with these three fields.
+export void a_ddd(NGen g, int op, int d, int n, int m) { a_word(g, op | (m << 16) | (n << 5) | d); }
+
+void a_mov(NGen g, int d, int n) { a_ddd(g, 2852127712, d, 0, n); }             // orr d, xzr, n
+
+// Xd = a number, in as few instructions as it takes.
+export void a_number(NGen g, int d, int v) {
+    int fill = 0;
+    if (v < 0) { fill = 65535; }
+    bool first = true;
+    for (int i = 0; i < 4; i += 1) {
+        int part = (v >>> (16 * i)) & 65535;
+        if (part == fill) { continue; }
+        if (!first) {
+            a_word(g, 4068474880 | (i << 21) | (part << 5) | d);                 // movk
+        } else if (v < 0) {
+            a_word(g, 2457862144 | (i << 21) | ((65535 - part) << 5) | d);       // movn
+        } else {
+            a_word(g, 3531603968 | (i << 21) | (part << 5) | d);                 // movz
+        }
+        first = false;
+    }
+    if (!first) { return; }
+    if (v < 0) { a_word(g, 2457862144 | d); } else { a_word(g, 3531603968 | d); }
+}
+
+// Xd = the address `off` bytes into the data segment.
+void a_data(NGen g, int d, int off) {
+    if (off < 16777216) {
+        int from = A_DATA;
+        if (off >= 4096) {
+            a_word(g, 2436890624 | ((off >> 12) << 10) | (from << 5) | d);       // add d, from, off >> 12, lsl 12
+            from = d;
+        }
+        if (off < 4096 || (off & 4095) != 0) { a_word(g, 2432696320 | ((off & 4095) << 10) | (from << 5) | d); }   // add d, from, off & 4095
+        return;
+    }
+    a_number(g, A_T0, off);
+    a_ddd(g, 2332033024, d, A_DATA, A_T0);   // add d, x27, x16
+}
+
+export void arm_mov_ri(NGen g, int dst, int v) {
+    int d = a_reg(dst);
+    if (v >= g.data_base && v <= g.data_base + 268435455) {
+        a_data(g, d, v - g.data_base);
+    } else if (v >= g.text_base && v <= g.text_base + 268435455) {
+        // from where this instruction is: the page, then the place in it
+        int here = g.text_base + NX_HDR + g.code.len();
+        int pages = v / 4096 - here / 4096;
+        a_word(g, 2415919104 | ((pages & 3) << 29) | (((pages >> 2) & 524287) << 5) | d);   // adrp
+        a_word(g, 2432696320 | ((v & 4095) << 10) | (d << 5) | d);                          // add d, d, v & 4095
+    } else {
+        a_number(g, d, v);
+    }
+}
+
+// A load or store: `scaled` is the form with an unsigned offset in units of `size`, from which the other
+// two forms follow.
+void a_memory(NGen g, int scaled, int size, int t, int base, int disp) {
+    int n = a_reg(base);
+    if (disp >= 0 && disp < 4096 * size && disp % size == 0) {
+        a_word(g, scaled | ((disp / size) << 10) | (n << 5) | t);
+    } else if (disp >= -256 && disp < 256) {
+        a_word(g, (scaled - 16777216) | ((disp & 511) << 12) | (n << 5) | t);
+    } else {
+        a_number(g, A_T0, disp);
+        a_word(g, (scaled - 16777216) | 2123776 | (A_T0 << 16) | (n << 5) | t);  // [n, x16]
+    }
+}
+
+export void arm_load(NGen g, int dst, int base, int disp) { a_memory(g, 4181721088, 8, a_reg(dst), base, disp); }
+
+export void arm_store(NGen g, int base, int disp, int src) { a_memory(g, 4177526784, 8, a_reg(src), base, disp); }
+
+export void arm_loadb(NGen g, int dst, int base, int disp) { a_memory(g, 960495616, 1, a_reg(dst), base, disp); }
+
+export void arm_storeb(NGen g, int base, int disp, int src) { a_memory(g, 956301312, 1, a_reg(src), base, disp); }
+
+export void arm_load32(NGen g, int dst, int base, int disp) { a_memory(g, 3107979264, 4, a_reg(dst), base, disp); }
+
+// native.cap's op_rr: `op` is the number of the x86-64 instruction.
+export void arm_op(NGen g, int op, int d, int m) {
+    if (op == 137) {
+        a_mov(g, d, m);
+    } else if (op == 1) {
+        a_ddd(g, 2868903936, d, d, m);       // adds
+        g.flags = FLAGS_ADD;
+    } else if (op == 41) {
+        a_ddd(g, 3942645760, d, d, m);       // subs
+        g.flags = FLAGS_SUB;
+    } else if (op == 57) {
+        a_ddd(g, 3942645760, A_ZERO, d, m);
+        g.flags = FLAGS_SUB;
+    } else if (op == 33) {
+        a_ddd(g, 3925868544, d, d, m);       // ands
+        g.flags = FLAGS_LOGIC;
+    } else if (op == 133) {
+        a_ddd(g, 3925868544, A_ZERO, d, m);
+        g.flags = FLAGS_LOGIC;
+    } else if (op == 9 || op == 49) {
+        if (op == 9) { a_ddd(g, 2852126720, d, d, m); } else { a_ddd(g, 3388997632, d, d, m); }   // orr, eor
+        a_ddd(g, 3925868544, A_ZERO, d, d);
+        g.flags = FLAGS_LOGIC;
+    } else {
+        arm_error(g, "an operation");
+    }
+}
+
+export void arm_op_rr(NGen g, int op, int dst, int src) { arm_op(g, op, a_reg(dst), a_reg(src)); }
+
+// op reg, [base + disp]: 139 load, 3 add, 43 sub, 59 compare
+export void arm_op_rm(NGen g, int op, int reg, int base, int disp) {
+    if (op == 139) {
+        arm_load(g, reg, base, disp);
+        return;
+    }
+    a_memory(g, 4181721088, 8, A_T1, base, disp);
+    arm_op(g, op - 2, a_reg(reg), A_T1);
+}
+
+// native.cap's alu_ri: 0 add, 1 or, 4 and, 5 sub, 6 xor, 7 compare
+export void arm_alu_ri(NGen g, int ext, int reg, int v) {
+    int r = a_reg(reg);
+    if ((ext == 0 || ext == 5 || ext == 7) && v >= 0 && v < 4096) {
+        int d = r;
+        if (ext == 7) { d = A_ZERO; }
+        int op = 4043309056;                 // subs d, n, number
+        g.flags = FLAGS_SUB;
+        if (ext == 0) {
+            op = 2969567232;                 // adds
+            g.flags = FLAGS_ADD;
+        }
+        a_word(g, op | (v << 10) | (r << 5) | d);
+        return;
+    }
+    a_number(g, A_T0, v);
+    int ops = 1;
+    if (ext == 1) { ops = 9; }
+    if (ext == 4) { ops = 33; }
+    if (ext == 5) { ops = 41; }
+    if (ext == 6) { ops = 49; }
+    if (ext == 7) { ops = 57; }
+    arm_op(g, ops, r, A_T0);
+}
+
+export void arm_push(NGen g, int r) { a_push(g, a_reg(r)); }
+
+void a_push(NGen g, int t) { a_word(g, 4162817024 | (A_STACK << 5) | t); }      // str t, [x28, -8]!
+
+export void arm_pop(NGen g, int r) { a_pop(g, a_reg(r)); }
+
+void a_pop(NGen g, int t) { a_word(g, 4164977664 | (A_STACK << 5) | t); }       // ldr t, [x28], 8
+
+export void arm_push_data(NGen g, int address) {
+    a_data(g, A_T1, address - g.data_base);
+    a_push(g, A_T1);
+}
+
+export void arm_imul(NGen g, int dst, int src) {
+    int d = a_reg(dst);
+    int m = a_reg(src);
+    a_ddd(g, 2604694528, A_T1, d, m);                                            // smulh x17, d, m: the upper half of the product
+    a_ddd(g, 2600500224, d, d, m);                                               // mul d, d, m
+    a_word(g, 3951098880 | (d << 16) | (A_T1 << 5) | A_ZERO);                    // cmp x17, d, asr 63
+    g.flags = FLAGS_MUL;
+}
+
+// native.cap's unary: 2 not, 3 negate, 6 and 7 rax divided by r, without and with a sign: rax the quotient
+// and rdx the remainder. Every division is of 64 bits: rdx is 0, or the sign of rax, before it.
+export void arm_unary(NGen g, int ext, int reg) {
+    int r = a_reg(reg);
+    if (ext == 2) {
+        a_ddd(g, 2854224864, r, 0, r);       // mvn
+    } else if (ext == 3) {
+        a_ddd(g, 3942646752, r, 0, r);       // negs
+        g.flags = FLAGS_SUB;
+    } else {
+        int op = 2596276224;                 // udiv
+        if (ext == 7) { op = 2596277248; }   // sdiv
+        a_ddd(g, op, A_T1, RAX, r);
+        a_word(g, 2600501248 | (r << 16) | (RAX << 10) | (A_T1 << 5) | RDX);     // msub rdx, x17, r, rax
+        a_mov(g, RAX, A_T1);
+        g.flags = FLAGS_NONE;
+    }
+}
+
+// 4 left, 5 right, 7 right with the sign: by cl, or by a number
+export void arm_shift_cl(NGen g, int ext, int reg) {
+    int r = a_reg(reg);
+    int op = 2596282368;                     // lslv
+    if (ext == 5) { op = 2596283392; }       // lsrv
+    if (ext == 7) { op = 2596284416; }       // asrv
+    a_ddd(g, op, r, r, RCX);
+    g.flags = FLAGS_NONE;
+}
+
+export void arm_shift_ri(NGen g, int ext, int reg, int n) {
+    int r = a_reg(reg);
+    if (n < 1 || n > 63) { arm_error(g, "a shift"); }
+    if (ext == 4) {
+        a_word(g, 3544186880 | ((64 - n) << 16) | ((63 - n) << 10) | (r << 5) | r);
+    } else if (ext == 5) {
+        a_word(g, 3544251392 | (n << 16) | (r << 5) | r);
+    } else {
+        a_word(g, 2470509568 | (n << 16) | (r << 5) | r);
+    }
+    g.flags = FLAGS_NONE;
+}
+
+// ARM's number for a condition of native.cap, after the operation that set the flags.
+int a_condition(NGen g, int cc) {
+    if (g.flags == FLAGS_MUL && cc <= CC_O + 1) { return 1 - cc; }               // whether the halves disagree
+    if (g.flags == FLAGS_NONE || g.flags == FLAGS_MUL) {
+        arm_error(g, "a condition");
+        return 0;
+    }
+    if (cc == CC_E) { return 0; }
+    if (cc == CC_NE) { return 1; }
+    if (cc == CC_GE) { return 10; }
+    if (cc == CC_L) { return 11; }
+    if (cc == CC_G) { return 12; }
+    if (cc == CC_LE) { return 13; }
+    if (cc == CC_O) { return 6; }
+    if (cc == CC_O + 1) { return 7; }        // no overflow
+    if (g.flags == FLAGS_ADD) {
+        if (cc == CC_B) { return 2; }
+        if (cc == CC_AE) { return 3; }
+    }
+    if (g.flags == FLAGS_SUB) {
+        if (cc == CC_B) { return 3; }
+        if (cc == CC_AE) { return 2; }
+        if (cc == CC_A) { return 8; }
+        if (cc == CC_BE) { return 9; }
+    }
+    arm_error(g, "a condition");
+    return 0;
+}
+
+export void arm_setcc(NGen g, int cc) { a_word(g, 2594113504 | ((a_condition(g, cc) ^ 1) << 12)); }   // cset x0
+
+void a_to(NGen g, int op, int lab) {
+    g.fix_at.push(g.code.len());
+    g.fix_lab.push(lab);
+    a_word(g, op);
+}
+
+export void arm_jmp(NGen g, int lab) { a_to(g, 335544320, lab); }
+
+// What is called from elsewhere may be far away, further than a conditional jump goes.
+export void arm_jcc(NGen g, int cc, int lab) {
+    int c = a_condition(g, cc);
+    if (g.called[lab]) {
+        a_word(g, 1409286208 | (c ^ 1));     // b.not +8
+        arm_jmp(g, lab);
+    } else {
+        a_to(g, 1409286144 | c, lab);
+    }
+}
+
+// A call puts the return address in x30, and the first instruction there puts it on the stack, where an
+// x86-64 call would have. A jump to the same place leaves that instruction out: see arm_patch.
+export void arm_call(NGen g, int lab) {
+    if (!g.called[lab]) { arm_error(g, "a call"); }
+    a_to(g, 2483027968, lab);
+    g.flags = FLAGS_NONE;
+}
+
+export void arm_ret(NGen g) {
+    a_pop(g, A_LINK);
+    a_word(g, 3596551104);                   // ret
+}
+
+export void arm_stop(NGen g) { a_word(g, 3558866944); }                          // brk 0
+
+// The place of a label. One that is called begins with the push that a call needs; code that would run into
+// it from above goes round that.
+export void arm_bind(NGen g, int lab) {
+    g.flags = FLAGS_NONE;
+    if (!g.called[lab]) {
+        g.lab_pos[lab] = g.code.len();
+        return;
+    }
+    if (falls_through(g)) { a_word(g, 335544322); }                              // b +8
+    g.lab_pos[lab] = g.code.len();
+    a_push(g, A_LINK);
+}
+
+// Whether the last instruction goes on to the next.
+bool falls_through(NGen g) {
+    int at = g.code.len() - 4;
+    if (at < 0) { return false; }
+    int w = a_word_at(g.code, at);
+    return (w & 4227858432) != 335544320 && w != 3596551104 && w != 3558866944;
+}
+
+export int a_word_at(List<int> code, int at) { return code[at] + 256 * code[at + 1] + 65536 * code[at + 2] + 16777216 * code[at + 3]; }
+
+export void a_set_word(List<int> code, int at, int w) { for (int i = 0; i < 4; i += 1) { code[at + i] = (w >>> (8 * i)) & 255; } }
+
+// Fill in where every jump goes.
+export bool arm_patch(NGen g) {
+    for (int i = 0; i < g.fix_at.len(); i += 1) {
+        int at = g.fix_at[i];
+        int to = g.lab_pos[g.fix_lab[i]];
+        int w = a_word_at(g.code, at);
+        if (to < 0) {
+            arm_error(g, "a label without a place");
+            return false;
+        }
+        if ((w & 4227858432) == 335544320 || (w & 4227858432) == 2483027968) {   // b, bl
+            if (g.called[g.fix_lab[i]] && (w & 4227858432) == 335544320) { to += 4; }
+            int far = (to - at) / 4;
+            if (far < -33554432 || far > 33554431) { return too_far(g); }
+            a_set_word(g.code, at, w | (far & 67108863));
+        } else if ((w & 4278190096) == 1409286144) {                             // b.condition
+            int far = (to - at) / 4;
+            if (far < -262144 || far > 262143) { return too_far(g); }
+            a_set_word(g.code, at, w | ((far & 524287) << 5));
+        } else {                                                                 // adr
+            int far = to - at;
+            if (far < -1048576 || far > 1048575) { return too_far(g); }
+            a_set_word(g.code, at, w | ((far & 3) << 29) | (((far >> 2) & 524287) << 5));
+        }
+    }
+    return true;
+}
+
+bool too_far(NGen g) {
+    report(g.c.ctx, 0, 0, true, "", "native backend: a function is too large for this processor's jumps");
+    g.failed = true;
+    return false;
+}
+
+// reg = the address of a label
+export void arm_lea(NGen g, int reg, int lab) { a_to(g, 268435456 | a_reg(reg), lab); }
+
+export void arm_error(NGen g, string what) {
+    if (!g.failed) { report(g.c.ctx, 0, 0, true, "", "internal error: " + what + " that the ARM backend does not know"); }
+    g.failed = true;
+}
+
+// ---- the operations on blocks of memory ----
+
+// Copy rcx bytes from [rsi] to [rdi], forward: rsi and rdi go past them and rcx becomes 0. Eight at a time is
+// the same as one at a time unless the target begins less than eight bytes after the source, which nothing asks for.
+export void arm_copy(NGen g) {
+    arm_code(g, "f1002021");                    // subs x1, x1, 8
+    arm_code(g, "54000083");                    // b.lo +16
+    arm_code(g, "f84084d0");                    // ldr x16, [x6], 8
+    arm_code(g, "f80084f0");                    // str x16, [x7], 8
+    arm_code(g, "17fffffc");                    // b -16
+    arm_code(g, "b1002021");                    // adds x1, x1, 8
+    arm_code(g, "540000a0");                    // b.eq +20
+    arm_code(g, "384014d0");                    // ldrb w16, [x6], 1
+    arm_code(g, "380014f0");                    // strb w16, [x7], 1
+    arm_code(g, "f1000421");                    // subs x1, x1, 1
+    arm_code(g, "54ffffa1");                    // b.ne -12
+    g.flags = FLAGS_NONE;
+}
+
+// Fill rcx bytes from [rdi] with zeros, or rcx words with rax.
+export void arm_fill_bytes(NGen g) {
+    arm_code(g, "f1002021");                    // subs x1, x1, 8
+    arm_code(g, "54000063");                    // b.lo +12
+    arm_code(g, "f80084ff");                    // str xzr, [x7], 8
+    arm_code(g, "17fffffd");                    // b -12
+    arm_code(g, "b1002021");                    // adds x1, x1, 8
+    arm_code(g, "54000080");                    // b.eq +16
+    arm_code(g, "380014ff");                    // strb wzr, [x7], 1
+    arm_code(g, "f1000421");                    // subs x1, x1, 1
+    arm_code(g, "54ffffc1");                    // b.ne -8
+    g.flags = FLAGS_NONE;
+}
+
+export void arm_fill_words(NGen g) {
+    a_ddd(g, 3925868544, A_ZERO, RCX, RCX);    // tst x1, x1
+    arm_code(g, "54000080");                   // b.eq +16
+    arm_code(g, "f80084e0");                   // str x0, [x7], 8
+    arm_code(g, "f1000421");                   // subs x1, x1, 1
+    arm_code(g, "54ffffc1");                   // b.ne -8
+    g.flags = FLAGS_NONE;
+}
+
+// Compare rcx bytes, at least one, at [rsi] and [rdi], until two differ: then the flags are theirs.
+export void arm_compare(NGen g) {
+    arm_code(g, "384014d0");                    // ldrb w16, [x6], 1
+    arm_code(g, "384014f1");                    // ldrb w17, [x7], 1
+    a_ddd(g, 3942645760, A_ZERO, A_T0, A_T1);
+    arm_code(g, "54000061");                   // b.ne +12
+    arm_code(g, "d1000421");                   // sub x1, x1, 1
+    arm_code(g, "b5ffff61");                   // cbnz x1, -20
+    a_ddd(g, 3942645760, A_ZERO, A_T0, A_T1);
+    g.flags = FLAGS_SUB;
+}
+
+// Set bit rcx, from 0, of the memory at [rdx].
+export void arm_set_bit(NGen g) {
+    arm_code(g, "9346fc30");                                                     // asr x16, x1, 6
+    arm_code(g, "8b100c50");                                                     // add x16, x2, x16, lsl 3
+    arm_code(g, "d280003e");                                                     // movz x30, 1
+    a_ddd(g, 2596282368, A_LINK, A_LINK, RCX);                                   // lsl x30, x30, x1
+    arm_code(g, "f9400211");                                                     // ldr x17, [x16]
+    a_ddd(g, 2852126720, A_T1, A_T1, A_LINK);
+    arm_code(g, "f9000211");                   // str x17, [x16]
+}
+
+export void arm_add_memory(NGen g, int base, int disp, int src) {
+    a_memory(g, 4181721088, 8, A_T1, base, disp);
+    a_ddd(g, 2332033024, A_T1, A_T1, a_reg(src));
+    a_memory(g, 4177526784, 8, A_T1, base, disp);
+}
+
+// ---- a function's frame: what is not known until its end is filled in then ----
+
+// movz x16; movk x16: a number below 2^32
+int a_later(NGen g) {
+    int at = g.code.len();
+    a_word(g, 3531603968 | A_T0);
+    a_word(g, 4068474880 | 2097152 | A_T0);
+    return at;
+}
+
+void a_now(NGen g, int at, int v) {
+    a_set_word(g.code, at, 3531603968 | ((v & 65535) << 5) | A_T0);
+    a_set_word(g.code, at + 4, 4068474880 | 2097152 | (((v >> 16) & 65535) << 5) | A_T0);
+}
+
+export int arm_frame_descriptor(NGen g) {
+    int at = a_later(g);
+    a_ddd(g, 2332033024, A_T1, A_DATA, A_T0);
+    a_push(g, A_T1);
+    return at;
+}
+
+export int arm_frame_size(NGen g) {
+    int at = a_later(g);
+    a_ddd(g, 3405774848, A_STACK, A_STACK, A_T0);                                // sub x28, x28, x16
+    return at;
+}
+
+// A jump to where the frame's references are set to nothing, or no operation.
+export int arm_frame_jump(NGen g) {
+    int at = g.code.len();
+    a_word(g, 3573751839);                   // nop
+    return at;
+}
+
+export void arm_frame_known(NGen g, int descriptor_at, int descriptor, int size_at, int size) {
+    a_now(g, descriptor_at, descriptor - g.data_base);
+    a_now(g, size_at, size);
+}
+
+export void arm_frame_jump_to(NGen g, int at, int lab) {
+    a_set_word(g.code, at, 335544320);
+    g.fix_at.push(at);
+    g.fix_lab.push(lab);
+}
+
+// ---- for the kernel ----
+
+// A word of the page that the processor's own stack pointer leads to: Xt = it, or it = Xt.
+export void arm_kept(NGen g, int t, int word, bool take) {
+    int op = 4177526784;
+    if (take) { op = 4181721088; }
+    a_word(g, op | (word << 10) | (31 << 5) | t);
+}
+
+// The number of a register of native.cap.
+export int arm_number_of(int reg) { return a_reg(reg); }
+
+// The flags are a comparison's, from an instruction given by its digits.
+export void arm_compared(NGen g) { g.flags = FLAGS_LOGIC; }

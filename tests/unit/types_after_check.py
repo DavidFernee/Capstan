@@ -48,7 +48,7 @@ import tempfile
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FILES = ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap",
-         "compiler/ranges.cap", "compiler/codegen.cap", "compiler/native.cap", "compiler/native_schooner.cap", "compiler/main.cap",
+         "compiler/ranges.cap", "compiler/codegen.cap", "compiler/native.cap", "compiler/native_arm.cap", "compiler/native_schooner.cap", "compiler/native_schooner_arm.cap", "compiler/main.cap",
          "compiler/seachest_embed.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap",
          "lib/seachest/sha256.cap"]
 ENTRIES = ["generate_lines", "native_generate", "native_program"]
@@ -320,7 +320,7 @@ def dynamic(capstanc_test):
     """Build the compiler's sources and the accepted programs with the test compiler, whose
     compile() compares every node's type fingerprint before and after code generation."""
     srcs = [os.path.join(ROOT, f) for f in ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap",
-            "compiler/ranges.cap", "compiler/codegen.cap", "compiler/native.cap", "compiler/native_schooner.cap", "compiler/seachest_embed.cap",
+            "compiler/ranges.cap", "compiler/codegen.cap", "compiler/native.cap", "compiler/native_arm.cap", "compiler/native_schooner.cap", "compiler/native_schooner_arm.cap", "compiler/seachest_embed.cap",
             "lib/seachest/sha256.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap",
             "build/privileged_table_test.cap", "compiler/authority_test.cap", "compiler/main.cap"]]
     runs, bad = 0, []

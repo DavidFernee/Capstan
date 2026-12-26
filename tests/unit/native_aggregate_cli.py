@@ -11,7 +11,7 @@ import tempfile
 
 SOURCE_FILES = (
     "compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap",
-    "compiler/checker.cap", "compiler/ranges.cap", "compiler/codegen.cap", "compiler/native.cap", "compiler/native_schooner.cap",
+    "compiler/checker.cap", "compiler/ranges.cap", "compiler/codegen.cap", "compiler/native.cap", "compiler/native_arm.cap", "compiler/native_schooner.cap", "compiler/native_schooner_arm.cap",
     "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap",
     "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/authority_production.cap", "compiler/main.cap",
 )

@@ -1,0 +1,581 @@
+// The parts of Schooner's kernel that only a 64-bit ARM processor has (docs/schooner/RFC-schooner-robot.md
+// section 9.1, RB-6): how it starts on QEMU's `virt` board, the processor's settings, coming back from a
+// program, the timer and the serial port. native_schooner.cap has what both processors share: the random
+// places, the maps' shape, the rules a program is run by.
+//
+// Differences from x86-64 that matter for safety:
+//   - The kernel's code holds no address at all, and nothing ever writes in it. Where its data is, is in a
+//     register that no program can read.
+//   - The processor itself refuses to run any page that can be written (SCTLR_EL1.WXN).
+//   - Every map has a number of its own (an ASID), so what the processor learned about branches and addresses
+//     while one program ran is not used for another, on processors that promise this (CSV2 and CSV3). A
+//     processor that does not promise it is refused.
+//
+// Every raw instruction has its text beside it, and tests/helm/arm_words.py has an assembler check them all.
+
+export const int NK_ARM_RAM = 1073741824;          // 0x40000000: where the board's memory begins
+export const int NK_ARM_DEVICES = 134217728;       // 0x08000000: the interrupt controller, and 16 MiB on the serial port
+const int NK_ARM_SERIAL = 16777216;
+const int NK_ARM_CONTROLLER = 65536;        // the part of the interrupt controller that belongs to the processor
+export const int NK_ARM_DEVICE_BLOCKS = 9;  // of 2 MiB
+
+// Entries of tables: see kernel/helm/space.cap, whose names these are.
+const int A_ORDINARY = 1797;                // 0x705: used, seen alike by every core, cached, a block of 2 MiB
+const int A_DEVICE = 1025;                  // 0x401: used, never cached, a block
+const int A_ONE_MAP = 2048;                 // of this map alone
+const int A_READ_ONLY = 128;
+const int A_KERNEL_NEVER = 9007199254740992;        // the kernel never runs it
+const int A_PROGRAMS_NEVER = 18014398509481984;     // programs never run it
+
+// The words of a program's registers beyond those of x86-64 (native_schooner.cap, NK_REG_*).
+const int NK_ARM_X4 = 23;                   // x4 and x5
+const int NK_ARM_X16 = 25;                  // x16 to x27; the last is where its data is
+const int NK_ARM_X30 = 37;
+const int NK_ARM_SP = 38;
+const int NK_ARM_THREAD = 39;
+export const int NK_ARM_REGISTERS = 40;
+
+const int NK_ARM_CLASS = 64;                // vectors from here on: the processor's class of an exception
+
+// Where memory begins: the kernel's places in memory are counted from there.
+export int ram(NGen g) {
+    if (g.arm) { return NK_ARM_RAM; }
+    return 0;
+}
+
+// The entry for the first of the pages of 4 KiB that hold the kernel's code.
+export int arm_code_page(int at) { return at + A_ORDINARY + 2 + A_READ_ONLY + A_PROGRAMS_NEVER; }
+
+// ... for a page or a block of 2 MiB that the kernel alone reads and writes.
+export int arm_private_page(int at) { return at + A_ORDINARY + 2 + A_ONE_MAP + A_KERNEL_NEVER + A_PROGRAMS_NEVER; }
+
+export int arm_private_block(int at) { return at + A_ORDINARY + A_ONE_MAP + A_KERNEL_NEVER + A_PROGRAMS_NEVER; }
+
+export int arm_device_block(int at) { return at + A_DEVICE + A_ONE_MAP + A_KERNEL_NEVER + A_PROGRAMS_NEVER; }
+
+// ---- starting ----
+
+// Where the board begins to run: one core, no maps, interrupts off, at the level of a kernel. The registers say
+// nothing. The board's description of itself lies where memory begins.
+export void arm_kernel_entry(NGen g) {
+    int over = new_label(g);
+    int other_level = new_label(g);
+    int too_old = new_label(g);
+    int no_chance = new_label(g);
+    int no_memory = new_label(g);
+    arm_vectors(g);
+    g.k_entry = g.code.len();
+    arm_code(g, "d5034fdf");       // msr daifset, #15
+    a_number(g, 27, NK_ARM_RAM + NX_DATA_BASE);
+    arm_code(g, "aa1f03fa");       // mov x26, xzr
+    mov_ri(g, RSP, NK_ARM_RAM + NK_STACK_TOP);
+    arm_code(g, "d50041bf");       // msr spsel, #1
+    arm_serial_on(g);
+    arm_code(g, "d5384240");       // mrs x0, CurrentEL
+    alu_ri(g, 7, RAX, 4);
+    jcc_l(g, CC_NE, other_level);
+    arm_vectors_here(g);
+    arm_wants(g, too_old, no_chance);
+    arm_first_map(g);                        // before the next: it clears the page that keeps the answer
+    arm_find_memory(g, no_memory);
+    arm_settings(g);
+    jmp_l(g, over);
+    refuse(g, other_level, "Helm: the board did not start at the kernel's level (EL1); halted\n", 2);
+    refuse(g, too_old, "Helm: this CPU lacks PAN, CSV2, CSV3 or 16-bit ASIDs; halted\n", 2);
+    refuse(g, no_chance, "Helm: this CPU gives no random numbers; halted\n", 2);
+    refuse(g, no_memory, "Helm: the board's description has no usable memory for the kernel; halted\n", 4);
+    bind(g, over);
+}
+
+// The processor's exception vectors, where they are now.
+export void arm_vectors_here(NGen g) {
+    arm_lea(g, RAX, rt_label(g, "machine_vectors"));
+    arm_code(g, "d518c000");       // msr vbar_el1, x0
+    arm_code(g, "d5033fdf");       // isb
+}
+
+void arm_serial_on(NGen g) {
+    mov_ri(g, RDX, NK_ARM_DEVICES + NK_ARM_SERIAL);
+    mov_ri(g, RAX, 112);
+    arm_code(g, "b9002c40");       // str w0, [x2, #44]
+    mov_ri(g, RAX, 769);
+    arm_code(g, "b9003040");       // str w0, [x2, #48]
+}
+
+// Refuse a processor without what the kernel relies on, so that no machine runs with less.
+void arm_wants(NGen g, int too_old, int no_chance) {
+    arm_code(g, "d5380600");                 // mrs x0, ID_AA64ISAR0_EL1
+    arm_at_least(g, 60, 1, no_chance);       // RNDR: random numbers
+    arm_code(g, "d5380720");                 // mrs x0, ID_AA64MMFR1_EL1
+    arm_at_least(g, 20, 1, too_old);         // PAN: the kernel cannot touch programs' pages through their addresses
+    arm_code(g, "d5380400");                 // mrs x0, ID_AA64PFR0_EL1
+    arm_at_least(g, 60, 1, too_old);         // CSV3: what may not be read is not used even in passing
+    arm_code(g, "d5380400");                 // mrs x0, ID_AA64PFR0_EL1
+    arm_at_least(g, 56, 1, too_old);         // CSV2: one map's branches do not steer another's
+    arm_code(g, "d5380700");                 // mrs x0, ID_AA64MMFR0_EL1
+    arm_at_least(g, 4, 2, too_old);          // a number for every map
+}
+
+// Go to `lacking` unless the four bits of rax from `bit` on are at least `least`.
+void arm_at_least(NGen g, int bit, int least, int lacking) {
+    shift_ri(g, 5, RAX, bit);
+    alu_ri(g, 4, RAX, 15);
+    alu_ri(g, 7, RAX, least);
+    jcc_l(g, CC_B, lacking);
+}
+
+// reg = the 4-byte number at [base + disp], whose highest byte comes first.
+void arm_big(NGen g, int reg, int base, int disp) {
+    load32(g, reg, base, disp);
+    if (reg == RAX) {
+        arm_code(g, "5ac00800");       // rev w0, w0
+    } else if (reg == RCX) {
+        arm_code(g, "5ac00821");       // rev w1, w1
+    } else {
+        arm_code(g, "5ac00842");       // rev w2, w2
+    }
+}
+
+// Read how much memory there is from the board's description (a flattened device tree): the `reg` of the
+// node memory@4... directly below the root, which must begin where memory does. Memory is then used to its end or to
+// 1 GiB, whichever comes first, and that end is recorded at NK_STATE + 8. Anything unexpected is a refusal.
+void arm_find_memory(NGen g, int bad) {
+    int next = new_label(g);
+    int node = new_label(g);
+    int name_end = new_label(g);
+    int property = new_label(g);
+    int skip = new_label(g);
+    int end_node = new_label(g);
+    int within = new_label(g);
+    mov_ri(g, RDI, NK_ARM_RAM);
+    arm_big(g, RAX, RDI, 0);
+    mov_ri(g, RCX, 3490578157);              // 0xd00dfeed
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_NE, bad);
+    arm_big(g, RCX, RDI, 4);                 // its size
+    alu_ri(g, 7, RCX, NX_TEXT_BASE);
+    jcc_l(g, CC_AE, bad);
+    mov_rr(g, R9, RDI);
+    op_rr(g, 1, R9, RCX);                    // r9 = its end
+    arm_big(g, RAX, RDI, 8);
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_AE, bad);
+    mov_rr(g, RSI, RDI);
+    op_rr(g, 1, RSI, RAX);                   // rsi = where in the tree
+    arm_big(g, RAX, RDI, 12);
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_AE, bad);
+    mov_rr(g, R8, RDI);
+    op_rr(g, 1, R8, RAX);                    // r8 = the names of properties
+    mov_ri(g, R10, 0);                       // r10 = how deep
+    mov_ri(g, RBX, 0);                       // rbx = whether this is the memory's node
+
+    bind(g, next);
+    op_rr(g, 57, RSI, R9);
+    jcc_l(g, CC_AE, bad);
+    alu_ri(g, 4, RSI, -4);
+    arm_big(g, RAX, RSI, 0);
+    alu_ri(g, 7, RAX, 1);
+    jcc_l(g, CC_E, node);
+    alu_ri(g, 7, RAX, 3);
+    jcc_l(g, CC_E, property);
+    alu_ri(g, 0, RSI, 4);
+    alu_ri(g, 7, RAX, 2);
+    jcc_l(g, CC_E, end_node);
+    alu_ri(g, 7, RAX, 4);
+    jcc_l(g, CC_E, next);
+    jmp_l(g, bad);
+
+    bind(g, end_node);
+    alu_ri(g, 5, R10, 1);
+    mov_ri(g, RBX, 0);
+    jmp_l(g, next);
+
+    bind(g, node);
+    alu_ri(g, 0, RSI, 4);
+    alu_ri(g, 0, R10, 1);
+    mov_ri(g, RBX, 0);
+    alu_ri(g, 7, R10, 2);
+    jcc_l(g, CC_NE, name_end);
+    load32(g, RAX, RSI, 0);
+    mov_ri(g, RCX, 1869440365);              // "memo"
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_NE, name_end);
+    load32(g, RAX, RSI, 4);
+    mov_ri(g, RCX, 876640626);               // "ry@4"
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_NE, name_end);
+    mov_ri(g, RBX, 1);
+    bind(g, name_end);
+    op_rr(g, 57, RSI, R9);
+    jcc_l(g, CC_AE, bad);
+    loadb(g, RAX, RSI, 0);
+    alu_ri(g, 0, RSI, 1);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_NE, name_end);
+    alu_ri(g, 0, RSI, 3);
+    jmp_l(g, next);
+
+    bind(g, property);
+    arm_big(g, RCX, RSI, 4);                 // its size
+    arm_big(g, RDX, RSI, 8);                 // its name
+    alu_ri(g, 0, RSI, 12);
+    op_rr(g, 133, RBX, RBX);
+    jcc_l(g, CC_E, skip);
+    alu_ri(g, 7, RCX, 16);
+    jcc_l(g, CC_B, skip);
+    op_rr(g, 1, RDX, R8);
+    op_rr(g, 57, RDX, R9);
+    jcc_l(g, CC_AE, bad);
+    List<int> reg = new List<int>();
+    reg.push('r');
+    reg.push('e');
+    reg.push('g');
+    reg.push(0);
+    for (int i = 0; i < 4; i += 1) {
+        loadb(g, RAX, RDX, i);
+        alu_ri(g, 7, RAX, reg[i]);
+        jcc_l(g, CC_NE, skip);
+    }
+    arm_big(g, RAX, RSI, 0);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_NE, bad);
+    arm_big(g, RAX, RSI, 4);
+    op_rr(g, 57, RAX, RDI);
+    jcc_l(g, CC_NE, bad);
+    arm_big(g, RAX, RSI, 8);
+    arm_big(g, RCX, RSI, 12);
+    shift_ri(g, 4, RAX, 32);
+    op_rr(g, 9, RAX, RCX);
+    mov_ri(g, RCX, NK_MAPPED);
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_BE, within);
+    mov_rr(g, RAX, RCX);
+    bind(g, within);
+    mov_ri(g, RCX, NK_REGION + NK_REGION_MIN);
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_B, bad);
+    op_rr(g, 1, RAX, RDI);
+    mov_ri(g, RCX, NK_ARM_RAM + NK_STATE);
+    store(g, RCX, 8, RAX);   // heap-store: scalar
+    int found = new_label(g);
+    jmp_l(g, found);
+
+    bind(g, skip);
+    op_rr(g, 1, RSI, RCX);
+    alu_ri(g, 0, RSI, 3);
+    jmp_l(g, next);
+    bind(g, found);
+}
+
+// The first map shows devices and memory as they are: the kernel's code to run, and the rest of memory to
+// read and write. The kernel uses it only until it has moved.
+void arm_first_map(NGen g) {
+    mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES);
+    mov_ri(g, RAX, 0);
+    mov_ri(g, RCX, 30 * 512);
+    rep_stosq(g);   // heap-copy: nonheap (tables)
+    mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES);
+    mov_ri(g, RAX, NK_ARM_RAM + NK_TABLES + 4096 + 3);
+    store(g, RDI, 0, RAX);   // heap-store: scalar
+    mov_ri(g, RAX, arm_device_block(0));
+    store(g, RDI, 4096, RAX);   // heap-store: scalar
+    mov_ri(g, RAX, NK_ARM_RAM + NK_TABLES + 8192 + 3);
+    store(g, RDI, 4096 + 8, RAX);   // heap-store: scalar
+    alu_ri(g, 0, RDI, 8192);
+    mov_ri(g, RAX, arm_private_block(NK_ARM_RAM));
+    mov_ri(g, RCX, 512);
+    table_fill(g, NK_PAGE_2M);
+    mov_ri(g, RDI, NK_ARM_RAM + NK_TABLES + 8192 + 8 * (NX_TEXT_BASE / NK_PAGE_2M));
+    mov_ri(g, RAX, arm_code_page(NK_ARM_RAM + NX_TEXT_BASE) - 2);
+    kernel_words(g, RCX);
+    load(g, RCX, RCX, NKW_CODE_PAGES);
+    alu_ri(g, 0, RCX, 511);
+    shift_ri(g, 5, RCX, 9);
+    table_fill(g, NK_PAGE_2M);
+}
+
+void arm_settings(NGen g) {
+    mov_ri(g, RAX, 65280);                   // memory of kind 0 is a device's, of kind 1 ordinary
+    arm_code(g, "d518a200");                 // msr mair_el1, x0
+    // Addresses of 48 bits, pages of 4 KiB, 40 bits of memory, map numbers of 16 bits; the upper half of
+    // addresses leads nowhere, and what an upper table forbids stays forbidden below it.
+    mov_ri(g, RAX, 77317813520);             // 0x1200803510
+    arm_code(g, "d5182040");                 // msr tcr_el1, x0
+    mov_ri(g, RAX, NK_ARM_RAM + NK_TABLES);
+    arm_code(g, "d5182000");       // msr ttbr0_el1, x0
+    arm_forget_maps(g);
+    // SCTLR_EL1: maps (M), caches (C, I), a stack pointer that is a multiple of 16 (SA, SA0), and no
+    // page both written and run (WXN). Left out, so refused to programs: cache instructions (UCI, UCT, DZE), waiting
+    // for interrupts (nTWI, nTWE), changing the interrupt mask (UMA). SPAN is 0: PAN is on after every exception.
+    mov_ri(g, RAX, 811079709);               // 0x3058181d
+    arm_code(g, "d5181000");                 // msr sctlr_el1, x0
+    arm_code(g, "d5033fdf");                 // isb
+    arm_code(g, "d500419f");                 // msr pan, #1
+    // A program that uses floating point is stopped, so none finds another's numbers there; it may not read
+    // the clock or the processor's counters; and there are no breakpoints.
+    arm_code(g, "d518105f");       // msr cpacr_el1, xzr
+    arm_code(g, "d518e11f");       // msr cntkctl_el1, xzr
+    arm_code(g, "d51b9e1f");       // msr pmuserenr_el0, xzr
+    arm_code(g, "d510025f");       // msr mdscr_el1, xzr
+    arm_code(g, "d51bd07f");       // msr tpidrro_el0, xzr
+    arm_code(g, "d51be33f");       // msr cntv_ctl_el0, xzr
+    arm_code(g, "d5033fdf");       // isb
+    // The interrupt controller: the processor's own timer, which is number 27, and nothing else.
+    mov_ri(g, RDX, NK_ARM_DEVICES);
+    mov_ri(g, RAX, -1);
+    arm_code(g, "b9018040");       // str w0, [x2, #384]
+    mov_ri(g, RAX, 134217728);
+    arm_code(g, "b9010040");       // str w0, [x2, #256]
+    mov_ri(g, RAX, 1);
+    arm_code(g, "b9000040");       // str w0, [x2]
+    alu_ri(g, 0, RDX, NK_ARM_CONTROLLER);
+    arm_code(g, "b9000040");       // str w0, [x2]
+    mov_ri(g, RAX, 255);
+    arm_code(g, "b9000440");       // str w0, [x2, #4]
+}
+
+// Nothing learned from any map before this point is used after it.
+void arm_forget_maps(NGen g) {
+    arm_code(g, "d5033f9f");       // dsb sy
+    arm_code(g, "d5033fdf");       // isb
+    arm_code(g, "d508871f");       // tlbi vmalle1
+    arm_code(g, "d508751f");       // ic iallu
+    arm_code(g, "d5033f9f");       // dsb sy
+    arm_code(g, "d5033fdf");       // isb
+}
+
+// The kernel has drawn its places: r13 its code's, r8 its data's, r15 the gates'. Go there.
+export void arm_go_there(NGen g) {
+    int there = new_label(g);
+    moved_label(g, RAX, there);
+    arm_code(g, "d61f0000");       // br x0
+    bind(g, there);
+    mov_ri(g, RAX, NK_ARM_RAM + NK_HOME);
+    arm_code(g, "d5182000");                 // msr ttbr0_el1, x0
+    arm_forget_maps(g);                      // the old places are gone
+    arm_code(g, "aa0803fb");                 // mov x27, x8
+    arm_code(g, "d518d09b");                 // msr tpidr_el1, x27
+    arm_vectors_here(g);
+    kernel_words(g, RAX);
+    load(g, RAX, RAX, NKW_CONTEXT);
+    arm_code(g, "9100001f");       // mov sp, x0
+}
+
+// ---- exceptions ----
+
+// Sixteen places of 128 bytes. The first eight are for the kernel's own: whatever happens there is the end. The next
+// four are a program's: something it did, the timer, and two that nothing here should cause. The last are for
+// programs of 32 bits, which there are none of.
+void arm_vectors(NGen g) {
+    while ((NX_HDR + g.code.len()) % 2048 != 0) { arm_stop(g); }
+    int from = g.code.len();
+    g.lab_pos[rt_label(g, "machine_vectors")] = from;
+    for (int v = 0; v < 16; v += 1) {
+        while (g.code.len() < from + 128 * v) { arm_stop(g); }
+        if (v < 8 || v > 11) {
+            // one from the code that stops the kernel would come back here for ever
+            arm_code(g, "b400007a");       // cbz x26, .+12
+            arm_code(g, "d503207f");       // wfi
+            arm_code(g, "17ffffff");       // b .-4
+            jmp_l(g, rt_label(g, "machine_fatal"));
+            continue;
+        }
+        arm_code(g, "d50322df");       // hint #22
+        arm_kept(g, 0, NK_REG_RAX, false);
+        mov_ri(g, RAX, v - 8);
+        jmp_l(g, rt_label(g, "machine_trap"));
+    }
+    while (g.code.len() < from + 2048) { arm_stop(g); }
+}
+
+// A program has stopped, for the reason in x0: keep its registers and go back to the kernel's map and data.
+// Then rdx = the page of its registers, whose word NK_REG_VECTOR says why.
+export void arm_come_back(NGen g) {
+    arm_registers(g, false);
+    arm_code(g, "d5384021");       // mrs x1, elr_el1
+    arm_kept(g, 1, NK_REG_RIP, false);
+    arm_code(g, "d5384001");       // mrs x1, spsr_el1
+    arm_kept(g, 1, NK_REG_FLAGS, false);
+    arm_code(g, "d5384101");       // mrs x1, sp_el0
+    arm_kept(g, 1, NK_ARM_SP, false);
+    arm_code(g, "d53bd041");       // mrs x1, tpidr_el0
+    arm_kept(g, 1, NK_ARM_THREAD, false);
+    arm_code(g, "d5386001");       // mrs x1, far_el1
+    arm_kept(g, 1, NK_REG_FAULT, false);
+    arm_code(g, "d5385203");       // mrs x3, esr_el1
+    arm_kept(g, 3, NK_REG_VECTOR + 1, false);
+    mov_ri(g, RCX, NK_ARM_RAM + NK_HOME);
+    arm_code(g, "d5182001");       // msr ttbr0_el1, x1
+    arm_code(g, "d5033fdf");       // isb
+    arm_code(g, "d538d09b");       // mrs x27, tpidr_el1
+    arm_code(g, "aa1f03fa");       // mov x26, xzr
+
+    int timer = new_label(g);
+    int known = new_label(g);
+    int does = new_label(g);
+    int asks = new_label(g);
+    alu_ri(g, 7, RAX, 1);
+    jcc_l(g, CC_E, timer);
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_E, does);
+    alu_ri(g, 0, RAX, 2 * NK_ARM_CLASS);     // higher than any class
+    jmp_l(g, known);
+    bind(g, does);
+    mov_rr(g, RAX, RBX);
+    mov_ri(g, RCX, 1442840624);              // class 0x15 of a 4-byte instruction, number 48: svc #48
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_E, asks);
+    shift_ri(g, 5, RAX, 26);
+    alu_ri(g, 4, RAX, 63);
+    alu_ri(g, 0, RAX, NK_ARM_CLASS);
+    jmp_l(g, known);
+    bind(g, asks);
+    mov_ri(g, RAX, NK_ASK);
+    jmp_l(g, known);
+    bind(g, timer);
+    arm_code(g, "d51be33f");       // msr cntv_ctl_el0, xzr
+    devices(g, RDX);
+    alu_ri(g, 0, RDX, NK_ARM_CONTROLLER);
+    arm_code(g, "b9400c40");       // ldr w0, [x2, #12]
+    arm_code(g, "b9001040");       // str w0, [x2, #16]
+    mov_ri(g, RAX, NK_TIMER);
+    bind(g, known);
+    arm_code(g, "910003e2");                 // mov x2, sp
+    store(g, RDX, 8 * NK_REG_VECTOR, RAX);   // heap-store: scalar
+}
+
+// Keep a program's registers in the page that sp leads to, or take them from there. x0 is kept by the
+// exception's own code, and is taken last.
+void arm_registers(NGen g, bool take) {
+    List<int> regs = saved_registers();
+    for (int i = 1; i < regs.len(); i += 1) { arm_kept(g, arm_number_of(regs[i]), NK_REG_RAX - i, take); }
+    arm_kept(g, arm_number_of(RSP), NK_REG_RSP, take);
+    arm_kept(g, 4, NK_ARM_X4, take);
+    arm_kept(g, 5, NK_ARM_X4 + 1, take);
+    for (int i = 0; i < 12; i += 1) { arm_kept(g, 16 + i, NK_ARM_X16 + i, take); }
+    arm_kept(g, 30, NK_ARM_X30, take);
+    if (take) { arm_kept(g, 0, NK_REG_RAX, take); }
+}
+
+// The timer counts down once, for rax microseconds. Changes rax, rcx and rdx.
+export void arm_set_timer(NGen g) {
+    arm_code(g, "d53be001");       // mrs x1, cntfrq_el0
+    imul_rr(g, RAX, RCX);
+    mov_ri(g, RCX, 1000000);
+    mov_ri(g, RDX, 0);
+    unary(g, 6, RCX);
+    alu_ri(g, 0, RAX, 1);
+    arm_code(g, "d51be300");       // msr cntv_tval_el0, x0
+    mov_ri(g, RAX, 1);
+    arm_code(g, "d51be320");       // msr cntv_ctl_el0, x0
+}
+
+// Go to the program whose map starts at r9 in memory and whose registers lie in the page that sp leads to.
+export void arm_go(NGen g) {
+    // The map's number is the low part of its page's.
+    arm_code(g, "aa099129");       // orr x9, x9, x9, lsl #36
+    arm_code(g, "d5182009");       // msr ttbr0_el1, x9
+    arm_forget_maps(g);
+    arm_kept(g, 1, NK_REG_RIP, true);
+    arm_code(g, "d5184021");       // msr elr_el1, x1
+    arm_kept(g, 1, NK_REG_FLAGS, true);
+    arm_code(g, "d5184001");       // msr spsr_el1, x1
+    arm_kept(g, 1, NK_ARM_SP, true);
+    arm_code(g, "d5184101");       // msr sp_el0, x1
+    arm_kept(g, 1, NK_ARM_THREAD, true);
+    arm_code(g, "d51bd041");       // msr tpidr_el0, x1
+    arm_registers(g, true);
+    arm_code(g, "d69f03e0");       // eret
+    arm_code(g, "d503379f");       // dsb nsh
+    arm_code(g, "d5033fdf");       // isb
+}
+
+// ---- the board ----
+
+// reg = where the kernel finds the board's devices.
+void devices(NGen g, int reg) {
+    kernel_words(g, reg);
+    load(g, reg, reg, NKW_DEVICES);
+}
+
+// Send the byte in rax over the serial port. Changes rdx.
+export void arm_put_byte(NGen g) {
+    devices(g, RDX);
+    alu_ri(g, 0, RDX, NK_ARM_SERIAL);
+    arm_code(g, "b9401850");       // ldr w16, [x2, #24]
+    arm_code(g, "372ffff0");       // tbnz w16, #5, .-4
+    arm_code(g, "39000040");       // strb w0, [x2]
+}
+
+// Print the text at rsi, which ends with a 0.
+export void arm_print(NGen g) {
+    int next = new_label(g);
+    int done = new_label(g);
+    bind(g, next);
+    loadb(g, RAX, RSI, 0);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_E, done);
+    arm_put_byte(g);
+    alu_ri(g, 0, RSI, 1);
+    jmp_l(g, next);
+    bind(g, done);
+}
+
+// The end, with the number in rdi: say it in three digits, and switch the board off. A board has no other way to
+// hand a number to whoever started it.
+export void arm_emit_off(NGen g) {
+    int text = k_message(g, "Helm: off ");
+    bind(g, rt_label(g, "machine_off"));
+    arm_code(g, "d280003a");       // mov x26, #1
+    mov_ri(g, RSI, g.text_base + NX_HDR + text);
+    arm_print(g);
+    mov_rr(g, R8, RDI);
+    alu_ri(g, 4, R8, 255);
+    for (int unit = 100; unit > 0; unit = unit / 10) {
+        mov_rr(g, RAX, R8);
+        mov_ri(g, RCX, unit);
+        mov_ri(g, RDX, 0);
+        unary(g, 6, RCX);
+        mov_rr(g, R8, RDX);
+        alu_ri(g, 0, RAX, '0');
+        arm_put_byte(g);
+    }
+    mov_ri(g, RAX, 10);
+    arm_put_byte(g);
+    int wait = new_label(g);
+    arm_code(g, "d5384240");       // mrs x0, CurrentEL
+    alu_ri(g, 7, RAX, 4);
+    jcc_l(g, CC_NE, wait);                   // not the level it should have started at: the firmware may not hear it
+    mov_ri(g, RAX, 2214592520);              // 0x84000008: SYSTEM_OFF
+    arm_code(g, "d4000002");                 // hvc #0
+    bind(g, wait);
+    arm_code(g, "d503207f");       // wfi
+    arm_code(g, "17ffffff");       // b .-4
+}
+
+// rax = a random number, or go to `none_yet`. Changes nothing else.
+export void arm_chance(NGen g, int none_yet) {
+    arm_code(g, "d53b2400");       // mrs x0, rndr
+    arm_compared(g);
+    jcc_l(g, CC_E, none_yet);
+}
+
+// rax = the clock.
+export void arm_clock(NGen g) {
+    arm_code(g, "d5033fdf");       // isb
+    arm_code(g, "d53be040");       // mrs x0, cntvct_el0
+}
+
+// rax = how far it moves in 10 milliseconds.
+export void arm_clock_rate(NGen g) {
+    arm_code(g, "d53be000");       // mrs x0, cntfrq_el0
+    mov_ri(g, RCX, 100);
+    mov_ri(g, RDX, 0);
+    unary(g, 6, RCX);
+}
+
+// What was just written at [rax] may be a program's code: let the processor find it when it fetches that.
+export void arm_written(NGen g) {
+    arm_code(g, "d50b7b20");       // dc cvau, x0
+}

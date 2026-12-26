@@ -152,22 +152,21 @@ build spin "$ROOT/tests/helm/spin.cap" && {
 
 # 10. At every start each part of the kernel is at another random place, nothing else is mapped, no page is
 #     both writable and executable, and the processor's protections are on, by QEMU's own account.
-if out="$($PY "$ROOT/tests/helm/kernel_places.py" "$tmp/helm.elf" "$QEMU" 2>&1)"; then pass; else fail "the kernel's places: $out"; fi
+if out="$($PY "$ROOT/tests/helm/kernel_places.py" "$tmp/helm.elf" x86 "$QEMU" 2>&1)"; then pass; else fail "the kernel's places: $out"; fi
 
 # 11. The robot image starts from a checked plan and refuses an insecure one. Its eight programs run in
 #     memory of their own and reach each other only through the kernel's messages. A planner overruns, a
 #     network program tries every capability it has, and the controller crashes: the arm stays on time,
 #     is lowered and stops. At the same time (12), hostile programs try what they may not do.
-$PY "$ROOT/tests/helm/robot.py" "$ROOT" "$C" "$QEMU" >"$tmp/robot.out" 2>&1 &
+$PY "$ROOT/tests/helm/robot.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/robot.out" 2>&1 &
 robot=$!
-$PY "$ROOT/tests/helm/isolation.py" "$ROOT" "$C" "$QEMU" >"$tmp/isolation.out" 2>&1 &
+$PY "$ROOT/tests/helm/isolation.py" "$ROOT" "$C" x86 "$QEMU" >"$tmp/isolation.out" 2>&1 &
 isolation=$!
 if wait "$robot"; then pass; else fail "the robot: $(tail -25 "$tmp/robot.out")"; fi
 if wait "$isolation"; then pass; else fail "isolation: $(tail -25 "$tmp/isolation.out")"; fi
 
 # 13. The page tables themselves: a test program loads them and lets user-mode code try every page that is
-#     not its own. The kernel does not run on ARM yet, but its page tables for ARM are held against such a
-#     processor too.
+#     not its own, on both processors.
 missing=""
 if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trace" 2>"$tmp/space.err" &&
     QEMU="$QEMU" $PY "$ROOT/tests/helm/space.py" "$ROOT" "$tmp/space.trace" x86 >"$tmp/space.out" 2>&1; then
@@ -177,6 +176,14 @@ if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trac
     if (( status == 0 )); then pass
     elif (( status == 3 )); then missing="$(cat "$tmp/space.out")"
     else fail "programs' memory maps on ARM: $(tail -12 "$tmp/space.out")"; fi
+
+    # 14. Schooner on a 64-bit ARM board: everything above again, and Capstan programs that must give the same
+    #     results there as here.
+    status=0
+    $PY "$ROOT/tests/helm/arm.py" "$ROOT" "$C" >"$tmp/arm.out" 2>&1 || status=$?
+    if (( status == 0 )); then pass; tail -1 "$tmp/arm.out"
+    elif (( status == 3 )); then missing="$(cat "$tmp/arm.out")"
+    else fail "Schooner on ARM: $(tail -25 "$tmp/arm.out")"; fi
 else
     fail "programs' memory maps: $(tail -12 "$tmp/space.err" "$tmp/space.out" 2>&1)"
 fi
@@ -186,7 +193,7 @@ if (( fails > 0 )); then
     exit 1
 fi
 if [[ -n "$missing" ]]; then
-    echo "the ARM memory maps were not tried ($missing); the other $passed checks pass"
+    echo "Schooner on ARM was not tried ($missing); the other $passed checks pass"
     exit 3
 fi
-echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, hostile programs kept in, page tables that keep programs apart on x86-64 and on 64-bit ARM)"
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, a kernel at random places with no writable executable page, a robot whose programs each run in memory of their own, hostile programs kept in, page tables that keep programs apart on x86-64 and on 64-bit ARM; the same kernel, robot and hostile programs on 64-bit ARM)"

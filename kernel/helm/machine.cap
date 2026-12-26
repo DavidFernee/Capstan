@@ -5,13 +5,15 @@
 // address: memory is named by a page set aside for programs, and a page or word outside them stops the
 // kernel. So nothing written with them can touch the kernel's own code, stack or heap.
 
-export const int MACHINE_FIRST_FRAME = 16384;       // the pages set aside for programs: 64 MiB to 256 MiB
+const int MACHINE_FIRST_FRAME = 16384;              // the pages set aside for programs: 64 MiB to 256 MiB
 export const int MACHINE_FRAMES = 49152;
-export const int MACHINE_KERNEL_TABLE = 4104;       // the table that shows a program's map the little it needs of the kernel
+const int MACHINE_KERNEL_TABLE = 4104;              // the table that shows a program's map the little it needs of the kernel
+const int MACHINE_ARM_MEMORY = 262144;              // the page where memory begins on ARM: 1 GiB
 export const int MACHINE_PAGE_WORDS = 512;
 export const int MACHINE_LONGEST = 50000;           // microseconds: the longest one run
 
-// The registers of a program, as words of the page that holds them.
+// The registers of a program, as words of the page that holds them. On ARM the names stand for the registers
+// that native_arm.cap gives them, and one more says where the program's data is.
 export const int REG_R10 = 5;
 export const int REG_R9 = 6;
 export const int REG_R8 = 7;
@@ -21,13 +23,26 @@ export const int REG_RDX = 12;
 export const int REG_RAX = 14;
 export const int REG_FAULT_CODE = 16;
 export const int REG_RIP = 17;
+export const int REG_FLAGS = 19;
 export const int REG_RSP = 20;
 export const int REG_FAULT_AT = 22;                 // the address of a page fault
-export const int REG_COUNT = 23;
+export const int REG_DATA = 36;                     // x27, on ARM
+export const int REG_COUNT = 40;                    // x86-64 has the first 23
 
 // Why a program stopped running. Any other number is the processor's own, for something it may not do.
 export const int STOPPED_BY_TIMER = 32;
 export const int STOPPED_TO_ASK = 48;
+
+// The first page set aside for programs, and the table that shows the kernel, on this processor.
+export int first_frame() { return memory_first() + MACHINE_FIRST_FRAME; }
+
+export int kernel_table() { return memory_first() + MACHINE_KERNEL_TABLE; }
+
+// The page where memory begins.
+export int memory_first() {
+    if (machine_arm() != 0) { return MACHINE_ARM_MEMORY; }
+    return 0;
+}
 
 int only_in_a_kernel() {
     println("capstan: this function exists only in Schooner's kernel");
@@ -45,6 +60,9 @@ export int machine_clear(int page) { return only_in_a_kernel(); }
 // Run the program whose map starts from page `root`, with the registers in the first REG_COUNT words of
 // page `registers`, for at most that long. Returns why it stopped, with its registers in that page.
 export int machine_enter(int root, int registers, int microseconds) { return only_in_a_kernel(); }
+
+// Whether the kernel was made for a 64-bit ARM processor: 1 or 0.
+export int machine_arm() { return only_in_a_kernel(); }
 
 // The processor's clock, and how far it moves in 10 milliseconds.
 export int machine_clock() { return only_in_a_kernel(); }

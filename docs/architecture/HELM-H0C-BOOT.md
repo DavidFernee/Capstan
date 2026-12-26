@@ -2,7 +2,8 @@
 
 **Status:** H0-C evidence in place: the kernel image boots in QEMU, runs Capstan code in 64-bit
 kernel mode, reports over the serial port and halts, with an automated boot test
-(`tests/helm/boot.sh` is wired into `tests/run.sh`). This is H0-C, not H1: there is no user mode,
+(`tests/helm/boot.sh` is wired into `tests/run.sh`). The same kernel for 64-bit ARM is described in
+[the robot RFC](../schooner/RFC-schooner-robot.md), section 9.1. This is H0-C, not H1: there is no user mode,
 no isolation between programs, no interrupts and no devices beyond the serial port.
 **Date:** 2026-12-07
 **Decision:** David, 7 December 2026: Helm boots without Limine or any other third-party boot

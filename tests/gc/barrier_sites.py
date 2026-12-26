@@ -374,18 +374,18 @@ NATIVE_ALLOW = {
     "emit_start": "the collector's fixed words in the data segment",
     "emit_gates": "the kernel's processor tables, outside the heap",
     "emit_protections": "one of the kernel's own words, an integer",
-    "emit_machine_trap": "the kernel's page of saved registers, outside the heap",
+    "x86_come_back": "the kernel's page of saved registers, outside the heap",
     "emit_machine_enter": "the kernel's page of saved registers, outside the heap",
     "emit_program_start": "a program's own words in its data segment, all integers",
     "emit_program_syscalls": "a program's own words, and buffers the runtime gave on its stack or in fixed words",
 }
-NATIVE_FILES = ("native.cap", "native_schooner.cap")
+NATIVE_FILES = ("native.cap", "native_schooner.cap", "native_schooner_arm.cap")
 NATIVE_TAGS = {"scalar", "null", "atomic", "collector"}
 NATIVE_COPY_TAGS = {"atomic", "fresh", "null", "nonheap", "stack", "collector"}
 
 
 def native_check(src=None, name="native.cap"):
-    """compiler/native.cap and compiler/native_schooner.cap (`name`): every store(g, ...) not through store_heap is to the stack, to
+    """the files of NATIVE_FILES (`name`): every store(g, ...) not through store_heap is to the stack, to
     the fixed data words, in an allowlisted function, or tagged with why it needs no barrier.
     A store whose base is not a register name (a variable) is reported, since what it
     addresses cannot be read from the call (rv33 item 6). Byte stores (storeb) and block
@@ -416,8 +416,8 @@ def native_check(src=None, name="native.cap"):
                 continue
             errors.append(f"compiler/{name}:{n}: store into [{base} + {disp.strip()}] in {fn} is not through store_heap "
                           "and not tagged '// heap-store: scalar|null|atomic|collector'")
-        copy = re.search(r"(?<![\w])(storeb\(g,|rep_movsb\(g\)|nb\(g, 243\);)", line)
-        if copy and fn not in NATIVE_ALLOW and fn not in ("storeb", "rep_movsb", "repe_cmpsb"):
+        copy = re.search(r"(?<![\w])(storeb\(g,|rep_movsb\(g\)|rep_stos[bq]\(g\)|nb\(g, 243\);)", line)
+        if copy and fn not in NATIVE_ALLOW and fn not in ("storeb", "rep_movsb", "rep_stosb", "rep_stosq", "repe_cmpsb"):
             if copy.group(1) == "nb(g, 243);" and "nb(g, 170)" not in src.split("\n")[n] and "170" not in line:
                 continue          # a rep prefix for something other than stosb (repe cmpsb)
             count += 1

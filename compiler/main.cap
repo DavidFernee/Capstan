@@ -10,6 +10,7 @@
 //                   docs/architecture/HELM-H0C-BOOT.md)
 //   capstanc native --program -o NAME.cap ...  (a program for Schooner, as Capstan source that a
 //                   kernel imports: compiler/native_schooner.cap)
+//   --arm64 with either makes it for a 64-bit ARM processor (compiler/native_arm.cap)
 //
 // The native executable records each input's name, for run-time check messages. The name is
 // path_text() of the file's RelPath, relative by construction (SINK-TYPES-PATHS-V0.1 section
@@ -162,7 +163,7 @@ string dir_of(string path) {
 export void usage() {
     println("Capstan " + VERSION);
     println("usage: capstanc (check|build|test) [-o out.c] [--sendable] [--strict] [--release] [--keep-checks] [--stdlib DIR] [--root DIR] [--net-ipv4] file.cap...");
-    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [--kernel | --program] [--strict] [--release] [--net-ipv4] file.cap...");
+    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [(--kernel | --program) [--arm64]] [--strict] [--release] [--net-ipv4] file.cap...");
     println("       capstanc check (--blocks | --blocks-as-actor FUNCTION | --blocks-as-main-new FUNCTION) file.cap...");
     println("       capstanc check (--const-reads | --const-reads-as-actor FUNCTION) file.cap...");
 }
@@ -200,6 +201,7 @@ int main() {
     List<int> path_at = new List<int>();
     bool kernel = false;
     bool program = false;
+    bool arm = false;
     bool net_ipv4 = false;
     bool privileged_tests = false;
     string query = "";
@@ -228,6 +230,8 @@ int main() {
             kernel = true;
         } else if (arg == "--program") {
             program = true;
+        } else if (arg == "--arm64") {
+            arm = true;
         } else if (arg == "--const-reads" || arg == "--const-reads-as-actor") {
             // Concurrency A5: report which constants are confined and which functions read them,
             // or apply A9's rule to one function as if it were an actor's behaviour (check only).
@@ -351,6 +355,10 @@ int main() {
         println("capstanc: --kernel applies to native only");
         return 2;
     }
+    if (arm && !kernel && !program) {
+        println("capstanc: --arm64 applies only to native with --kernel or --program: Schooner is all that Capstan compiles to for that processor");
+        return 2;
+    }
     // A program for Schooner is written as Capstan source, whose one function has the file's name.
     string program_name = "";
     if (program) {
@@ -415,7 +423,7 @@ int main() {
     Emitted em = new Emitted{c_source: new List<CChunk>(), image: "", map: new List<string>()};
     int privileged_named = 0;
     if (privileged_tests) { privileged_named = operands; }
-    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, query, program_name, em);
+    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, query, program_name, arm, em);
     if (status != 0 || cmd == "check") { return status; }
     // The symbol map (--map) and a native executable are the code generator's FileBytes, written
     // to the files the operator named (arg_write); C is its CSource, from the emitter to the file
@@ -484,7 +492,7 @@ string recorded_name(Source s) {
 // goes into em, for main to write. 0 on success.
 // privileged_named: under --privileged-tests, the number of leading sources (the files the operator
 // named, not --rt) that have every privilege; 0 otherwise.
-export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, string query, string program_name, Emitted em) {
+export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, string query, string program_name, bool arm, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -708,9 +716,9 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         }
         string? made = none;
         if (program_name != "") {
-            made = native_program(c, decls, rt_file, map_file.name, em.map, names, program_name);
+            made = native_program(c, decls, rt_file, map_file.name, em.map, names, program_name, arm);
         } else {
-            made = native_generate(c, decls, rt_file, map_file.name, em.map, names, kernel);
+            made = native_generate(c, decls, rt_file, map_file.name, em.map, names, kernel, arm);
         }
         if (let image = made) {
             em.image = image;

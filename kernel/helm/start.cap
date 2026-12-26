@@ -1,4 +1,4 @@
-// Schooner: programs in memory of their own, on an x86-64 processor (RFC-schooner-robot.md, RB-2, RB-5).
+// Schooner: programs in memory of their own, on an x86-64 or 64-bit ARM processor (RFC-schooner-robot.md, RB-2, RB-5).
 //
 // Every program starts here and in no other way: its image is read, its map is built and checked by
 // space.cap from the processor's own chance, and it is put where the map says. What a program is to the
@@ -18,20 +18,22 @@ export enum Begun { Programs(List<Running> programs), Not(string reason) }
 
 const int REGISTER_PAGES = 32;          // one for each program: the kernel's, like the tables
 const int TABLE_PAGES = 256;
-const int KERNEL_MEMORY = 262144;       // pages: the kernel's own map ends at 1 GiB
+const int KERNEL_MEMORY = 262144;       // pages: the kernel uses the first 1 GiB
 
 export Machine this_machine() {
+    Processor processor = Processor.X86;
+    if (machine_arm() != 0) { processor = Processor.Arm; }
     return new Machine{
-        processor: Processor.X86, kernel_first: 0, kernel_end: MACHINE_FIRST_FRAME + REGISTER_PAGES, kernel_table: MACHINE_KERNEL_TABLE,
-        first_table: MACHINE_FIRST_FRAME + REGISTER_PAGES, table_pages: TABLE_PAGES,
-        programs_end: MACHINE_FIRST_FRAME + MACHINE_FRAMES, memory_end: KERNEL_MEMORY
+        processor: processor, kernel_first: memory_first(), kernel_end: first_frame() + REGISTER_PAGES, kernel_table: kernel_table(),
+        first_table: first_frame() + REGISTER_PAGES, table_pages: TABLE_PAGES,
+        programs_end: first_frame() + MACHINE_FRAMES, memory_end: memory_first() + KERNEL_MEMORY
     };
 }
 
 // The images' pages, one after another behind the tables; or none if an image cannot be read.
 List<Loaded>? pages_of(List<string> images) {
     List<Loaded> all = new List<Loaded>();
-    int next = MACHINE_FIRST_FRAME + REGISTER_PAGES + TABLE_PAGES;
+    int next = first_frame() + REGISTER_PAGES + TABLE_PAGES;
     for (int i = 0; i < images.len(); i += 1) {
         if (let image = program_image(images[i])) {
             Loaded l = program_pages(image, next);
@@ -54,7 +56,7 @@ Begun put_in_place(Spaces s, List<Loaded> loaded) {
     List<Running> programs = new List<Running>();
     for (int i = 0; i < loaded.len(); i += 1) {
         if (let registers = program_load(loaded[i], s.places[i])) {
-            Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: MACHINE_FIRST_FRAME + i, ran: 0};
+            Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: first_frame() + i, ran: 0};
             for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, registers[k]); }
             programs.push(r);
         } else {

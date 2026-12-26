@@ -8,8 +8,10 @@
   guards the motors and lowers a balancing robot when it stops (`kernel/robot/motion_gate.cap`), and an
   image that runs it all in QEMU with a simulated arm.
 - Schooner: programs run in user mode, each in memory of its own at random addresses, for its own time,
-  and are stopped by a timer (x86-64, tested on an emulated processor). `capstanc native --program` builds
-  one. `tests/helm/isolation.py` runs 56 hostile programs against it.
+  and are stopped by a timer (tested on emulated processors). `capstanc native --program` builds
+  one. `tests/helm/isolation.py` runs 56 hostile programs against it, and 58 on 64-bit ARM.
+- Schooner on 64-bit ARM: `capstanc native --kernel --arm64` and `--program --arm64` build the kernel and its programs
+  for QEMU's `virt` board, with every check, random place and wall that x86-64 has. The robot image runs there too.
 - HOL: `lib/hol/authority.cap` and `lib/hol/authority_kernel.cap` prove that a Schooner system started
   within its programs' roles stays within them, so only the motion gate can ever reach the motors. The
   proof is about the kernel's operations as `tools/hol_kernel_ops.py` reads them from
@@ -20,7 +22,7 @@
 - Helm: page tables that give each program its own memory (`kernel/helm/space.cap`,
   `kernel/helm/system_space.cap`), with DEP and ASLR that nothing can turn off, and the motors' registers
   only for the program that holds them. They are written for x86-64 and 64-bit ARM and tested on QEMU's
-  processors of both kinds; Schooner uses them on x86-64.
+  processors of both kinds, and Schooner uses them on both.
 - HOL: `lib/hol/motion_gate.cap` proves that a stopped robot has no power, or is halted or lowered within
   the limits for a person near for at most ten seconds, and that only a reset starts it again. The proof is
   about the motion gate as `tools/hol_gate_ops.py` reads it from its source; a test checks that reading

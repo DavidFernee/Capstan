@@ -34,7 +34,8 @@ FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
 # internals by its pinned text, with no option.
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
-           "compiler/codegen.cap", "compiler/native.cap", "compiler/native_schooner.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
+           "compiler/codegen.cap", "compiler/native.cap", "compiler/native_arm.cap", "compiler/native_schooner.cap",
+           "compiler/native_schooner_arm.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
            "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
            "compiler/authority_production.cap", "compiler/main.cap")
 SRC = [os.path.join(ROOT, f) for f in SOURCES]
@@ -276,7 +277,7 @@ def compiler(work, counts, branches=None):
     for f in tests("tests/fs", "tests/net"):
         jobs += [["build", "--strict", "-o", out, f], ["build", "--strict", "--net-ipv4", "-o", out, f],
                  ["native", "--strict", "--rt", nrt, "-o", out, f], ["native", "--strict", "--net-ipv4", "--rt", nrt, "-o", out, f]]
-    jobs += [["native", "--kernel", "-o", out, "--rt", nrt, f] for f in tests("tests/helm")]
+    jobs += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, f] for arm in ([], ["--arm64"]) for f in tests("tests/helm", "tests/runtime")]
     must_pass = [["build", "--strict", "--stdlib", lib, "-o", out, uses_std], ["check", "--stdlib", lib + "/", uses_std],
                  ["native", "--stdlib", lib, "--rt", nrt, "-o", out, uses_std],
                  ["native", "--kernel", "-o", out, "--rt", nrt, os.path.join(ROOT, "tests/helm/spin.cap")],
@@ -286,12 +287,14 @@ def compiler(work, counts, branches=None):
     robot = [os.path.join(ROOT, "kernel", "robot_%s.cap" % n) for n in
              ("gate", "driver", "sensors", "reset", "lowerer", "controller", "planner", "network")]
     parts = {f: os.path.join(work, os.path.basename(f)) for f in robot + [os.path.join(ROOT, "kernel", "honest_program.cap")]}
-    must_pass += [["native", "--program", "-o", image, "--rt", nrt, f] for f, image in parts.items()]
-    must_pass += [["native", "--kernel", "-o", out, "--rt", nrt, os.path.join(ROOT, "kernel", "robot_image.cap")] + [parts[f] for f in robot]]
+    for arm in ([], ["--arm64"]):
+        must_pass += [["native", "--program", *arm, "-o", image, "--rt", nrt, f] for f, image in parts.items()]
+        must_pass += [["native", "--kernel", *arm, "-o", out, "--rt", nrt, os.path.join(ROOT, "kernel", "robot_image.cap")] + [parts[f] for f in robot]]
     must_reject = [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
                    ["check", uses_std], ["check", "--stdlib", lib, os.path.join(std, "missing.cap")]]
     must_refuse = [["native", "--program", "--kernel", "-o", os.path.join(work, "both.cap"), "--rt", nrt, r42],
                    ["native", "--program", "-o", os.path.join(work, "Not-a-name.cap"), "--rt", nrt, r42],
+                   ["native", "--arm64", "-o", out, "--rt", nrt, r42],
                    ["check", uses_std, "--stdlib"], ["check", "--stdlib", "", uses_std], ["build", "--kernel", "-o", out, r42],
                    ["native", "-o", out, "--rt", nrt, r42, "--root"], ["native", "-o", out, "--rt", nrt, "--root", "", r42],
                    ["native", "-o", out, "--rt", nrt, "--root", ROOT, r42],

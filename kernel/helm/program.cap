@@ -30,7 +30,8 @@ export const int PROGRAM_STACK_PAGES = 256;
 export const int PROGRAM_PARTS = 4;
 export const int PROGRAM_BUFFER_WORDS = 128;
 
-const int IMAGE_MARK = 5999718634057778514;         // "SCHOONER"
+const int IMAGE_MARK = 5999718634057778514;         // "SCHOONER", for x86-64
+const int IMAGE_MARK_ARM = 5999718634056929869;     // "SCHOOARM", for 64-bit ARM
 const int IMAGE_HEAD = 6;
 const int OWN_MESSAGE = 64;                         // where the two buffers are, from own_words
 const int OWN_TEXT = 1088;
@@ -55,7 +56,9 @@ bool whole_words(int bytes) { return bytes > 0 && bytes <= SPACE_MAX_PART * SPAC
 
 // Read an image's first words, or none if they do not fit together.
 export ProgramImage? program_image(string hex) {
-    if (hex.len() < 16 * IMAGE_HEAD || hex.len() % 16 != 0 || image_word(hex, 0) != IMAGE_MARK) { return none; }
+    int mark = IMAGE_MARK;
+    if (machine_arm() != 0) { mark = IMAGE_MARK_ARM; }
+    if (hex.len() < 16 * IMAGE_HEAD || hex.len() % 16 != 0 || image_word(hex, 0) != mark) { return none; }
     ProgramImage p = new ProgramImage{hex: hex, start: image_word(hex, 1), code: image_word(hex, 2), data: image_word(hex, 3), own_words: image_word(hex, 4), places: image_word(hex, 5)};
     if (!whole_words(p.code) || !whole_words(p.data) || p.start < 0 || p.start >= p.code) { return none; }
     if (p.own_words < 0 || p.own_words % 8 != 0 || p.own_words + OWN_BYTES > p.data) { return none; }
@@ -137,6 +140,7 @@ export List<int>? program_load(Loaded l, List<int> places) {
     fill_pages(l.stack_first, PROGRAM_STACK_PAGES, empty);
     List<int> registers = new List<int>(REG_COUNT, 0);
     registers[REG_RIP] = code_at + p.start;
+    registers[REG_DATA] = data_at;
     registers[REG_R8] = places[2] * SPACE_PAGE;
     registers[REG_R9] = (places[2] + PROGRAM_HEAP_PAGES) * SPACE_PAGE;
     registers[REG_R10] = PROGRAM_STACK_PAGES * SPACE_PAGE;

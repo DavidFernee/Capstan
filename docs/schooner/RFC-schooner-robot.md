@@ -2,11 +2,11 @@
 
 **Status:** draft; David settled the decisions in §10 on 25 and 26 December 2026. The processor schedule (§4),
 the motion gate (§5), the checked plan a system starts from (§6) and the kernel's objects and messages
-(§9, RB-1) are written and tested. In QEMU, on an emulated x86-64 processor, each of the robot's eight
+(§9, RB-1) are written and tested. In QEMU, on emulated x86-64 and 64-bit ARM processors, each of the robot's eight
 programs runs in memory of its own and for its own time, and moves a simulated arm (§8).
 Three things are proved of the source: authority never grows, no insecure plan starts, and a stopped
 robot has no power or is lowered gently (§6.1 says what that rests on). Nothing else is proved, and
-nothing has run on a real processor, on ARM or on a robot.
+nothing has run on a real processor or on a robot.
 **Date:** 2026-12-25
 **Programme:** Schooner / Helm
 **Builds on:** [kernel core](RFC-schooner-kernel-core.md) (domains, scheduling contexts, badges),
@@ -260,7 +260,7 @@ it is tested.
 ### 6.2 Each program's own memory
 
 `kernel/helm/space.cap` builds the page tables that keep programs apart on an x86-64 or a 64-bit ARM
-processor, and `kernel/helm/system_space.cap` builds them for a system that a plan started. On x86-64
+processor, and `kernel/helm/system_space.cap` builds them for a system that a plan started.
 `kernel/helm/start.cap` puts them in memory and runs every program in its own. An insecure map is kept from
 being built:
 
@@ -296,7 +296,7 @@ code (`compiler/native_schooner.cap`).
 - **Random numbers** come from the processor's own generator. Without one the kernel does not start.
 - **Starting.** The kernel refuses a processor without any of the features this rests on (no-execute, and
   what stops the kernel from running or reading a program's pages by accident: SMEP and SMAP).
-- **What else is closed to a program:** the clock's fast counter, the floating point unit, debug registers,
+- **What else is closed to a program** (on x86-64; §9.1 has ARM)**:** the clock's fast counter, the floating point unit, debug registers,
   ports, and the processor's older ways into the kernel. A program gets a fault for each.
 - **Leaks between programs (Meltdown and its relatives).** A program's map shows only the kernel's code, the
   processor's tables and the page its own registers are kept in. The kernel's data is absent, not merely
@@ -307,7 +307,7 @@ code (`compiler/native_schooner.cap`).
 They are told where the kernel is, which no program can find out by itself, so that they hit something.
 Each tries one thing it may not do: to reach the kernel or another program, to run its own data, to change
 its map, to stop interrupts, to run for ever, or to pass the kernel false requests. All are stopped or
-refused, and an honest program beside each one finishes its work.
+refused, and an honest program beside each one finishes its work. Another 58 do the same on ARM.
 
 This is tested, not proved. `tests/helm/space.py` loads the tables into QEMU's x86-64 and ARM processors
 and lets each of four programs, in user mode, try to read, write and run every page of every program, the
@@ -330,9 +330,9 @@ The aim is that none can. These are the places where that is not yet true.
 
 | Gap | Closed by |
 |---|---|
-| ASLR and isolation are used on x86-64 only. Schooner does not run on ARM yet, so nothing is open there, but nothing is shown either. | RB-6 |
 | The kernel trusts the processor's generator to be good. A failure it reports stops the start, but bad numbers that look good cannot be noticed. | mixing in a second source |
-| Many ARM processors have no random number instruction. The kernel must then ask the board's own generator or its firmware, and refuse to start if neither answers. A board without any cannot run Schooner. | RB-6 |
+| Many ARM processors in today's robots have no random number instruction, among them the Cortex-A76 and A78 families. Schooner refuses to start on them, so nothing is open, but it does not run there either. The kernel must ask the board's own generator or its firmware instead. | a port to each board (RB-7) |
+| On ARM, what one program taught the branch predictor is kept from another by the processor's own promise (CSV2), which an emulated processor cannot show to be kept. A processor that does not promise it is refused. Nor can it show that the kernel throws away what the processor remembers of the maps: the emulated one forgets them by itself, and the test does not notice when that instruction is left out. | a real processor (RB-7) |
 | Which memory page is a device's comes from the description of the board. A wrong one could give the motor driver a page of some other device. | a board description checked and signed with the image |
 | The kernel's code is in every program's map, closed to it. A processor with the Meltdown fault could leak it, and exact timing could give away where it is (programs have no clock for that, but two programs together might make one). Neither gives a program anything it may use, only the kernel's place. | a map for coming and going that has only a few instructions of the kernel; timing needs a real processor |
 | The kernel's parts have 25 to 27 bits of chance in their places, fewer than a program's 33. A wrong guess from inside the kernel stops the machine, so nobody guesses twice. | nothing planned |
@@ -369,9 +369,10 @@ robot is refused in rehearsal too.
 | An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | PC-5 and PC-6 |
 | Authority never grows | proved for every kernel operation, read from its source (`lib/hol/authority.cap`, `lib/hol/authority_kernel.cap`, §6.1) | the reading of the source and the starting state, which are tested; the compiled code |
 | Page tables keep programs apart, with DEP and ASLR | 4,644 attempts on QEMU's x86-64 processor and 5,328 on its ARM processors, in 3 random layouts each, all ending as worked out from the list of parts alone (`tests/helm/space.py`); a change to any one bit of a table is noticed (`kernel/helm/space_tests.cap`) | a proof; a real processor and its leaks |
-| A hostile program is kept in | 56 programs in machine code, each trying one thing it may not do, beside an honest one that always finishes (`tests/helm/isolation.py`) | a proof; attacks not thought of; a real processor and its leaks; ARM |
-| The kernel is somewhere else at each start | six starts read from the emulated processor: every part moves by itself, nothing else is mapped, no page is both written and run (`tests/helm/kernel_places.py`); ten faults planted in the code that moves it were all noticed | a proof; a real processor |
-| They work together | `kernel/robot_image.cap` boots in QEMU from a checked plan, after refusing one that links the network to the motors. Its eight programs run in memory of their own at random places, and talk only by kernel messages. The controller keeps its 1 ms cycle while a planner is cut off 1,000 times and a network program tries every capability it has and is refused 2,000 times. When the controller crashes, the arm begins to stop about 8 ms later, is lowered to rest and loses power (`tests/helm/robot.py`) | a real processor, a real motor |
+| A hostile program is kept in | 56 programs in machine code on an emulated x86-64 processor and 58 on a 64-bit ARM one, each trying one thing it may not do, beside an honest one that always finishes (`tests/helm/isolation.py`) | a proof; attacks not thought of; a real processor and its leaks |
+| Programs mean the same on ARM | 217 of the compiler's test programs, among them one for each check made while running, say the same and end the same as on x86-64 (`tests/helm/arm.py`); an assembler agrees with every instruction that is written in the compiler as a number (`tests/helm/arm_words.py`) | a proof; programs that use files or the network, which a kernel cannot run |
+| The kernel is somewhere else at each start | six starts read from the emulated processor: every part moves by itself, nothing else is mapped, no page is both written and run (`tests/helm/kernel_places.py`); ten faults planted in the code that moves it were all noticed. The same six starts on ARM, where the processor's settings are read as well, after firmware that left them all wrong. Of 19 faults planted in the ARM parts, the tests notice 18 (the other is in section 6.3) | a proof; a real processor |
+| They work together | on x86-64 and on 64-bit ARM, `kernel/robot_image.cap` boots in QEMU from a checked plan, after refusing one that links the network to the motors. Its eight programs run in memory of their own at random places, and talk only by kernel messages. The controller keeps its 1 ms cycle while a planner is cut off 1,000 times and a network program tries every capability it has and is refused 2,000 times. When the controller crashes, the arm begins to stop about 8 ms later, is lowered to rest and loses power (`tests/helm/robot.py`) | a real processor, a real motor |
 
 ## 9. Finishing the microkernel, and what follows
 
@@ -380,11 +381,11 @@ In order:
 | ID | Work | Needs |
 |---|---|---|
 | RB-1 | Kernel objects as tested Capstan code: capability tables, typed memory, messages and replies, revocation (KC-1). **Written and tested.** Address spaces, mappings and faults are the kernel's alone (§6.2), not objects that a program can hold | nothing |
-| RB-2 | Gate H1: a timer interrupt and a separate address space for each program. **Done on x86-64, in QEMU** (§6.2) | |
+| RB-2 | Gate H1: a timer interrupt and a separate address space for each program. **Done in QEMU**, on x86-64 (§6.2) and 64-bit ARM (§9.1) | |
 | RB-3 | The schedule driven by the real timer, with measured switch costs and worst delays. **The timer drives it**, and the costs are measured on an emulated processor only (§4) | a real processor |
 | RB-4 | Bounded or no garbage collection in threads with deadlines | RB-2 |
-| RB-5 | The programs of the robot image isolated, with the gate reached only by message. **Done on x86-64, in QEMU** (§8) | |
-| RB-6 | Helm on 64-bit ARM (RB-D7). **The memory maps are written and tested** (§6.2); the rest is planned in §9.1 | RB-2; ARM64 in the native backend |
+| RB-5 | The programs of the robot image isolated, with the gate reached only by message. **Done in QEMU**, on both processors (§8) | |
+| RB-6 | Helm on 64-bit ARM (RB-D7). **Done on QEMU's emulated board** (§9.1) | a real board |
 | RB-7 | A motor bus driver (CAN first, then EtherCAT) and a real joint on a bench | RB-5, RB-6 |
 | RB-8 | Proofs: admitted threads meet deadlines; PC-5 and PC-6; the gate's rules beyond PC-4, such as each lease's limits while the robot runs. **PC-1 to PC-4 are done for the source** (§6.1) | the HOL model of KC-2 for messages and memory; RB-2 for PC-5 and PC-6 |
 | RB-9 | Load the kernel at a random address, with no way to turn that off. **Done on x86-64, in QEMU** (§6.2) | |
@@ -403,18 +404,25 @@ support, and whether to run it in a sandbox (SF1), is left open.
 Most robots have an ARM processor, so this is the one that matters most here (RB-D7). It is developed on
 QEMU's `virt` board, which costs nothing. A real board comes later.
 
-The kernel objects, the schedule, the start plan and the motion gate are ordinary Capstan code and do not
-depend on the processor. These parts do:
+`capstanc native --kernel --arm64` and `--program --arm64` build for it. The kernel objects, the schedule,
+the start plan, the motion gate and the robot's programs are the same Capstan code on both processors. These parts differ:
 
-| Part | On ARM | Waits for |
-|---|---|---|
-| Memory maps | **written and tested** (`kernel/helm/space.cap`) | |
-| Code generation | 64-bit ARM instructions from `compiler/native.cap`, with the same checks as on x86-64: overflow, bounds and stack use | RB-2. Files are agreed with the work on concurrency: the backend refuses programs with actors until ARM's memory order is settled |
-| Starting | firmware or QEMU enters the kernel with the tables off. It checks the processor, drops to the kernel's level (EL1) if it was entered above it, builds its own map with no page both writable and executable (`SCTLR_EL1.WXN` too), makes the settings of §6.2 and only then turns the tables on. A missing feature stops the start | code generation |
-| Random numbers | the processor's instruction if it has one, otherwise the board's generator or its firmware. Without one it refuses to start | starting |
-| Entering and leaving programs | one table of entry points for calls, faults and interrupts; a change of map is a change of `TTBR0_EL1`, with a number for each map so that old entries need not be thrown away | starting |
-| Timer and interrupts | the processor's own timer and the interrupt controller (GIC), which drive the schedule of §4 | entering and leaving programs |
-| Switching off | through the firmware's standard call (PSCI) | starting |
+| Part | On ARM |
+|---|---|
+| Memory maps | the same shape, other bits (`kernel/helm/space.cap`, §6.2) |
+| Code generation | `compiler/native.cap` writes every program with a small set of operations, and `compiler/native_arm.cap` writes each of those in ARM instructions. So every check of the language is made by the same code of the compiler. A condition that the last comparison does not answer on ARM is an error when a program is built, not a wrong jump |
+| Addresses | none is in the code. Data is reached from a register, and code from where it is, so nothing ever writes in code, not even while the kernel moves |
+| Starting | the kernel starts at a kernel's level (EL1), reads how much memory there is from the board's description, and refuses a processor without random numbers, PAN (which keeps the kernel off programs' pages), CSV2 and CSV3 (which promise that one map's branches and closed memory do not leak into another's work) or map numbers of 16 bits. It refuses to start above EL1 |
+| DEP | besides the page tables, the processor refuses to run any page that can be written (`SCTLR_EL1.WXN`) |
+| ASLR | as on x86-64, for the same parts, and for the board's devices too. Where the kernel's data is, is kept in a register that no program can read, so it is not in the code that every map shows |
+| Entering and leaving programs | one table of entry points; each map has its own number, and what the processor remembers of the maps is thrown away before every run of a program all the same. That costs time and leaves less to go wrong |
+| Timer and interrupts | the processor's own timer and the interrupt controller (GIC version 2), with only the timer let through |
+| Switching off | the firmware's standard call (PSCI). There is no way to hand a number to whoever started the board, so the kernel prints it |
+
+Not done: a real board. Each needs its serial port, its interrupt controller (many have GIC version 3), its random
+number generator, often a start at EL2, and care for caches that the emulated processor does not have. The
+backend for ARM serves Schooner alone: there are no ARM programs for Linux. Programs with actors will be refused
+when the work on concurrency is joined with this, until ARM's memory order is settled.
 
 Memory order is the main thing that ARM makes harder: it lets one core see another's writes in a
 different order. Helm starts on one core, and code for more waits for the language's rules on concurrency.
