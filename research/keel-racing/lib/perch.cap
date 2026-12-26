@@ -1,0 +1,105 @@
+// Keel racing: perch. A jockey on a racehorse: where the whole body is, given where the irons and the reins are.
+//
+//   Stance p=perched(body,seat,level,drive);      seat: lib/stable's places at this moment; level: the same places averaged over a stride; drive: 0 sitting still, 1000 riding hard
+//
+// A jockey stands in short irons with the knees bent and hardly touches the saddle. The horse goes up and down underneath, and the legs take it up, so that
+// the jockey goes along nearly level: Pfau and others, Science 325 (2009) 289, found that this way of riding made races 5 to 7 in a hundred faster. So the hips are
+// put at one height over the ground, whatever the horse does, and the knees and elbows bend to reach the irons and the reins.
+//
+// SUPPOSED: how high the hips are held, how far the back leans, and how much lower and further forward they go when they drive. No published joint angles of
+// jockeys were found.
+//
+// PLACES are 1/32 mm, and the rider faces +z with their left at +x and up at +y. The horse's own axes are mm with x behind and z to its left.
+export struct Seated { P3 withers;P3 iron_l;P3 iron_r;P3 hand_l;P3 hand_r; }
+P3 in_riders(int x,int y,int z){return p3(z*PER_MM,y*PER_MM,-x*PER_MM);}
+export Seated seated_at(List<int> n,int from){
+    return new Seated{withers:in_riders(n[from],n[from+1],n[from+2]),iron_l:in_riders(n[from+3],n[from+4],n[from+5]),iron_r:in_riders(n[from+6],n[from+7],n[from+8]),
+        hand_l:in_riders(n[from+9],n[from+10],n[from+11]),hand_r:in_riders(n[from+12],n[from+13],n[from+14])};
+}
+const int HIPS_OVER=222;                     // mm over the withers
+const int HIPS_BEHIND=322;                   // and behind them
+const int DRIVE_LOWER=36;                    // how much lower riding hard
+const int BACK_LEAN=88;                      // degrees the chest leans forward, and riding hard
+const int BACK_DRIVE=92;
+const int GOES_WITH=120;                     // thousandths of the horse's rise and fall that the hips do take
+const int PUSHES=-1100;                      // thousandths of the rise and fall of the withers that driving hands go back and forward along the neck
+const int ANKLE_UP=66;                       // mm: the ankle over the tread of the iron, and behind it
+const int ANKLE_BEHIND=62;
+struct Reach { P3 upper;P3 lower;int short_; }
+// Two bones from one place to another, bending towards a side.
+Reach arm_or_leg(P3 from,P3 to,int first,int second,P3 bends){
+    int all_=far_apart(from,to);int far=m_clamp(all_,m_abs(first-second)+64,first+second-8);
+    P3 w=one_long(less(to,from));int k=dot_(bends,w);
+    P3 side=one_long(p3(bends.x-((w.x*k)>>20),bends.y-((w.y*k)>>20),bends.z-((w.z*k)>>20)));
+    int along=(first*first-second*second+far*far)/(2*far);
+    P3 mid=along_by(along_by(from,w,along),side,whole_root_(m_max(first*first-along*along,0)));
+    P3 end=along_by(from,w,far);
+    return new Reach{upper:one_long(less(mid,from)),lower:one_long(less(end,mid)),short_:m_max(all_-far,0)};
+}
+export struct Perched { Rig g;Stance p;int short_; }        // short_: how far a hand or foot is from where it should be, 1/32 mm
+export Perched perched(Physique b,Seated q,Seated level,int drive){
+    int per=b.tall*1000/1620;
+    Stance p=standing_pose();
+    int lean=BACK_LEAN+(BACK_DRIVE-BACK_LEAN)*drive/1000;
+    p.pelvis(0,lean-14,0);p.chest(0,lean,0);p.head(0,24,0);
+    int rise=(q.withers.y-level.withers.y)*GOES_WITH/1000;
+    P3 hips=p3(0,level.withers.y+(HIPS_OVER-DRIVE_LOWER*drive/1000)*per/1000*PER_MM+rise,level.withers.z-(HIPS_BEHIND-20*drive/1000)*PER_MM);
+    // The hands go with the horse's neck. Riding hard they push along it.
+    int push=(q.withers.y-level.withers.y)*PUSHES/1000*drive/1000;
+    P3 hand_l=p3(q.hand_l.x,q.hand_l.y,q.hand_l.z+push);P3 hand_r=p3(q.hand_r.x,q.hand_r.y,q.hand_r.z+push);
+    for(int s=0;s<2;s+=1){
+        int a=1-2*s;
+        p.upper_arm(s,a*24,-90,34);p.forearm(s,-a*8,-40,90);p.hand(s,-a*10,-34,93);p.palm(s,-a*82,-50,-26);p.fingers(s,900,40,820);
+        p.thigh(s,a*22,-20,95);p.shin(s,-a*4,-70,-70);p.foot(s,a*14,-8,98);p.knee(s,a*20,0,98);
+    }
+    int miss=0;Rig g=rigged(b,p);
+    for(int turn_=0;turn_<5;turn_+=1){
+        g=rigged(b,p);
+        P3 d=less(hips,g.pelvis.o);g.shift(d.x,d.y,d.z);miss=0;
+        for(int s=0;s<2;s+=1){
+            int a=1-2*s;P3 iron=q.iron_l;P3 rein=hand_l;if(s==1){iron=q.iron_r;rein=hand_r;}
+            // Ball of the foot on the iron, heel a little down.
+            P3 ankle=p3(iron.x-a*6*PER_MM,iron.y+ANKLE_UP*PER_MM,iron.z-ANKLE_BEHIND*PER_MM);
+            Reach leg=arm_or_leg(g.thigh[s].o,ankle,g.leg,g.shank,p3(a*300,150,1000));
+            p.thigh(s,leg.upper.x>>10,leg.upper.y>>10,leg.upper.z>>10);p.shin(s,leg.lower.x>>10,leg.lower.y>>10,leg.lower.z>>10);
+            p.knee(s,a*26,20,96);
+            // The fist closes on the rein a hand's length past the wrist.
+            P3 fore=one_long(less(rein,g.fore[s].o));
+            P3 wrist=along_by(rein,fore,-80*PER_MM*b.tall/1750);
+            Reach arm=arm_or_leg(g.upper[s].o,wrist,g.arm,g.forearm,p3(a*420,-1000,-260));
+            p.upper_arm(s,arm.upper.x>>10,arm.upper.y>>10,arm.upper.z>>10);p.forearm(s,arm.lower.x>>10,arm.lower.y>>10,arm.lower.z>>10);
+            p.hand(s,arm.lower.x>>10,arm.lower.y>>10,arm.lower.z>>10);
+            miss=m_max(miss,m_max(leg.short_,arm.short_));
+        }
+    }
+    g=rigged(b,p);P3 d=less(hips,g.pelvis.o);g.shift(d.x,d.y,d.z);
+    return new Perched{g:g,p:p,short_:miss};
+}
+// Everybody who rides: a different person on every horse, all invented. Heights and weights are spread as licensed riders' are, 156 to 168 cm and 50 to 55 kg.
+export const int RIDERS=24;
+export bool rides_as_woman(int n){return n%4==2;}
+export Physique jockey_build(int n){
+    Grown k=Grown.Man;int tall=1625+dice(n*7+3,1)*70/1023-20;int kg=51+dice(n*7+3,2)*4/1023;
+    if(rides_as_woman(n)){k=Grown.Woman;tall-=30;kg-=1;}
+    return adult_of(k,tall,kg,21+dice(n*7+3,3)*22/1023).trained(520+dice(n*7+3,4)*200/1023);
+}
+export Athlete jockey(int n,Paints p){
+    Athlete a=person_for(jockey_build(n),n*41+2027,p);
+    a.hairdo=barbered(CROP,a.hair,a.grey,0,n);          // all of it is up under the cap, where nobody sees it, so no more is made
+    int plain=kit_(p,0,0xE0E0E0,0xE0E0E0,0xE0E0E0,0,0);
+    a.top=plain;a.bottoms=plain;a.under=plain;a.socks=plain;a.leg=150;a.loose=2;a.sock_top=290;a.beard=0;
+    return a;
+}
+// Whole numbers apart by commas or new lines, as web/seats.py writes them. Stops at anything else.
+export List<int> numbers_in(Tainted t,int most){
+    List<int> l=new List<int>();int v=0;bool any=false;bool minus=false;
+    for(int i=0;i<=t.len()&&l.len()<most;i+=1){
+        int c=10;if(i<t.len()){c=t.at(i);}
+        if(c>=48&&c<=57){v=m_min(v*10+c-48,1000000);any=true;continue;}
+        if(c==45&&!any){minus=true;continue;}
+        if(c!=44&&c!=10&&c!=13){break;}
+        if(any){if(minus){v=-v;}l.push(v);}
+        v=0;any=false;minus=false;
+    }
+    return l;
+}

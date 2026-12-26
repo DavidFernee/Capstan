@@ -54,7 +54,7 @@ export struct Sharer { bool cloth;Rig r;List<int> at_;int per;int hu;int thick;i
     // What goes with a foot goes partly with its toes, past the ball.
     void toes(int i,P3 p){int o=FIRST_SIDE+i*SIDE_BONES+IN_FOOT;int all_=self.all_[o];if(all_==0){return;}int go=all_*with_the_toes(self.r.foot[i].back(p),self.r.whose.tall*PER_MM*152/1000,self.per)/1024;self.all_[o]=all_-go;self.give(IN_TOES+i,go);}
     void trunk(P3 p,int w){Rig r=self.r;int per=self.per;int yw=r.waist.o.y;int yc=r.chest.o.y;if(p.y<yc+self.at_[18]*per){self.three(0,1,2,(gently_(p.y,yw-self.at_[17]*per,(yw+yc)/2)+gently_(p.y,(yw+yc)/2,yc+self.at_[18]*per))/2,w);return;}
-        P3 h=r.head.back(p);int hu=self.hu;int top=gently_(h.y+40*hu+(h.z+60*hu)*48/100,-self.at_[21]*hu,self.at_[22]*hu);self.give(OF_HEAD_,w*top/1024);w=w*(1024-top)/1024;if(w==0){return;}
+        P3 h=r.head.back(p);int hu=self.hu;int top=gently_(h.y+40*hu+(h.z+60*hu)*48/100+m_max(h.z,0)*self.at_[24]/100,-self.at_[21]*hu,self.at_[22]*hu);self.give(OF_HEAD_,w*top/1024);w=w*(1024-top)/1024;if(w==0){return;}
         // the neck: how far up it, joint by joint, and how near it
         int near=1<<40;int up=0;P3 a=r.chest.back(r.nape[0].o);a=along_by(r.nape[0].o,less_(r.nape[0].y),40*per);for(int k=0;k<=JOINTS_;k+=1){P3 b=r.head.o;if(k<JOINTS_){b=r.nape[k].o;}int l=m_max(far_apart(a,b),1);int t=m_clamp(onward_(p,a,b)*1024/l,0,1024);int d=far_apart(p,partly_to(a,b,t));if(d<near){near=d;up=k*1024+t;}a=b;}
         int on=1024-gently_(near,self.thick+self.at_[19]*per,self.thick+(self.at_[19]+self.at_[20])*per);int k=up>>10;int t=up&1023;if(k>JOINTS_){k=JOINTS_;t=1023;}int from=2+k;int to=3+k;self.give(2,w*(1024-on)/1024);w=w*on/1024;self.give(from,w*(1024-t)/1024);self.give(to,w*t/1024);}
@@ -75,7 +75,8 @@ export List<int> reaches_(){List<int> l=new List<int>();
     l.push(42);l.push(38);l.push(68);l.push(12);                // elbow; wrist: from where on the forearm, hundredths, to how far into the hand
     l.push(60);l.push(60);l.push(80);l.push(16);l.push(74);     // knee; ankle, and how it slopes
     l.push(48);l.push(48);l.push(0);l.push(56);l.push(30);l.push(8);     // the small of the back; the root of the neck; the edge of the jaw
-    l.push(-48);return l;}                                        // hip: the same behind
+    l.push(-48);                                                  // hip: the same behind
+    l.push(60);return l;}                                        // the edge of the jaw again: how much steeper it is in front of the ears, hundredths, so that a chin goes with the skull and the throat does not
 export Sharer sharer(Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;return new Sharer{cloth:false,r:r,at_:reaches_(),per:per,hu:head_unit(b),thick:(40+b.muscle*8/1000+b.fat*8/1000)*per,fat:(b.fat*16/1000)*per,all_:new List<int>(BORNE_BONES,0),bone:new List<int>(),share:new List<int>()};}
 // Which of a side's folds pose t teaches a corner that follows a bone most; -1 for none.
 int joint_of_(int bone,int t){int k= -1;if(bone>=IN_TOES){return -1;}if(bone>=FIRST_SIDE){k=(bone-FIRST_SIDE)%SIDE_BONES;}if(t<HIPS_){if(bone<2||k==IN_HIP||k==IN_THIGH){return t;}if(bone<OF_HEAD_||k==IN_SHOULDER||k==IN_UPPER){return HIPS_+t;}return -1;}if(k>=IN_THIGH&&k<=IN_SHIN){return ARMS_+t;}if(k>=IN_UPPER&&k<=IN_FORE){return ARMS_+BENDS_+t;}return -1;}

@@ -1,0 +1,104 @@
+// Keel racing: grounds. What is built round a racecourse, as flat four-sided pieces, and where people stand and sit in it.
+//
+//   Built o=built();  o.box(...);  o.wall(...);          each piece says what it is made of and its colour
+//   Front f=front(ax,an,bx,bn);                          a line that faces the track on its right hand as you walk from a to b
+//   f.at(along,out,up)                                   a place measured from it
+//   banked(o,f,...)                                      rows of seats, and the people in them
+//
+// Millimetres: x east, y up, z south.
+export const int PAINTED_=1;export const int CONCRETE=2;export const int GLASSED_=3;export const int SEATS=4;export const int PETAL=5;export const int STEEL=6;
+export const int GOLD=7;export const int HEDGE=8;export const int ROSES=9;export const int CANVASED_=10;export const int PAVING=11;export const int SCREEN=12;
+export const int RAIL=13;export const int LIT=14;export const int PLANTS=15;
+export const int SITS=0;export const int STANDS=1;
+export struct Built {
+    List<int> n;                                // for each piece: what of, red, green, blue, and four corners
+    List<int> who;                              // for each person: x y z, which way they face (degrees round from east towards south), SITS or STANDS
+    void four(int of_,int colour,P3 a,P3 b,P3 c,P3 d){
+        self.n.push(of_);self.n.push(colour>>16);self.n.push((colour>>8)&255);self.n.push(colour&255);
+        List<P3> l=new List<P3>();l.push(a);l.push(b);l.push(c);l.push(d);
+        for(int i=0;i<4;i+=1){self.n.push(l[i].x);self.n.push(l[i].y);self.n.push(l[i].z);}
+    }
+    // Something with straight sides, given its eight corners: four beneath, going round, and the four over them.
+    void block(int of_,int colour,List<P3> l,List<P3> h){
+        int n=l.len();
+        for(int i=0;i<n;i+=1){int j=(i+1)%n;self.four(of_,colour,l[i],l[j],h[j],h[i]);}
+        if(n==4){self.four(of_,colour,h[0],h[1],h[2],h[3]);self.four(of_,colour,l[3],l[2],l[1],l[0]);}
+    }
+    void person(P3 p,int faces,int how){self.who.push(p.x);self.who.push(p.y);self.who.push(p.z);self.who.push(faces);self.who.push(how);}
+}
+export Built built(){return new Built{n:new List<int>(),who:new List<int>()};}
+export struct Front {
+    P3 a;int ux;int uz;                         // where it begins, and the way it runs, 1/16384
+    int long_;                                  // mm
+    int faces;                                  // degrees round from east towards south that somebody looking out of it looks
+    P3 at(int along,int out,int up){
+        return p3(self.a.x+(along*self.ux-out*self.uz)/16384,self.a.y+up,self.a.z+(along*self.uz+out*self.ux)/16384);
+    }
+    // A box in its own measure: from one along to another, one out to another, one height to another.
+    void box(Built o,int of_,int colour,int l0,int l1,int o0,int o1,int y0,int y1){
+        List<P3> l=new List<P3>();List<P3> h=new List<P3>();
+        l.push(self.at(l0,o0,y0));l.push(self.at(l1,o0,y0));l.push(self.at(l1,o1,y0));l.push(self.at(l0,o1,y0));
+        h.push(self.at(l0,o0,y1));h.push(self.at(l1,o0,y1));h.push(self.at(l1,o1,y1));h.push(self.at(l0,o1,y1));
+        o.block(of_,colour,l,h);
+    }
+    // A plate whose height changes from its back edge to its front, so thick.
+    void plate(Built o,int of_,int colour,int l0,int l1,int back,int front_,int y_back,int y_front,int thick){
+        List<P3> l=new List<P3>();List<P3> h=new List<P3>();
+        l.push(self.at(l0,back,y_back));l.push(self.at(l1,back,y_back));l.push(self.at(l1,front_,y_front));l.push(self.at(l0,front_,y_front));
+        for(int i=0;i<4;i+=1){h.push(p3(l[i].x,l[i].y+thick,l[i].z));}
+        o.block(of_,colour,l,h);
+    }
+}
+// Metres and tenths, x east and n north, as the map gives them.
+export Front front(int ax,int an,int bx,int bn){
+    int dx=(bx-ax)*100;int dz=(an-bn)*100;int long_=m_max(m_isqrt(dx*dx+dz*dz),1);
+    int ux=dx*16384/long_;int uz=dz*16384/long_;
+    int best=0;int most=-999999999;
+    for(int d=0;d<360;d+=1){int c=-uz*cos_fine(d*65536/360)+ux*sin_fine(d*65536/360);if(c>most){most=c;best=d;}}
+    return new Front{a:p3(ax*100,0,-an*100),ux:ux,uz:uz,long_:long_,faces:best};
+}
+export const int ROW_DEEP=820;
+// Rows of seats that go up from front to back. y0: the floor of the lowest; front_: how far out the lowest is; full: people to a hundred places.
+export void banked(Built o,Front f,int l0,int l1,int front_,int y0,int rows,int rise,int full,int seed,int colour){
+    for(int r=0;r<rows;r+=1){
+        int y=y0+r*rise;int out=front_-r*ROW_DEEP;
+        o.four(CONCRETE,0xA9A8A2,f.at(l0,out,y-rise),f.at(l1,out,y-rise),f.at(l1,out,y),f.at(l0,out,y));
+        o.four(CONCRETE,0xB4B2AB,f.at(l0,out,y),f.at(l1,out,y),f.at(l1,out-ROW_DEEP,y),f.at(l0,out-ROW_DEEP,y));
+        // Seats in blocks with stairs between.
+        for(int a=l0+500;a<l1-1500;a+=13400){
+            int b=m_min(a+12000,l1-500);
+            o.four(SEATS,colour,f.at(a,out-430,y+420),f.at(b,out-430,y+420),f.at(b,out-680,y+440),f.at(a,out-680,y+440));
+            o.four(SEATS,colour,f.at(a,out-680,y+440),f.at(b,out-680,y+440),f.at(b,out-760,y+820),f.at(a,out-760,y+820));
+            int k=0;
+            for(int x=a+280;x<b-200;x+=520){
+                k+=1;
+                if(dice(seed+r*977,k+a/100)*100/1024>=full){continue;}
+                int how=SITS;if(dice(seed+r*31,k+a/77)*100/1024<30){how=STANDS;}
+                o.person(f.at(x,out-520,y),f.faces,how);
+            }
+        }
+    }
+}
+// A long glass front with a floor over and under it and posts between.
+export void glazed(Built o,Front f,int l0,int l1,int out,int y0,int y1,int bay){
+    o.four(GLASSED_,0x5E7C86,f.at(l0,out,y0),f.at(l1,out,y0),f.at(l1,out,y1),f.at(l0,out,y1));
+    int many=m_max((l1-l0)/bay,1);
+    for(int i=0;i<=many;i+=1){int x=l0+(l1-l0)*i/many;f.box(o,STEEL,0xDADDDD,x-50,x+50,out,out+110,y0,y1);}
+}
+// A fence of glass or bars along the front of a floor.
+export void balustrade(Built o,Front f,int l0,int l1,int out,int y){
+    o.four(GLASSED_,0x9DB6BA,f.at(l0,out,y),f.at(l1,out,y),f.at(l1,out,y+1000),f.at(l0,out,y+1000));
+    f.box(o,STEEL,0xE4E6E4,l0,l1,out-30,out+30,y+1000,y+1060);
+}
+// A crowd on a piece of ground with four straight sides, a..d going round: so many people, thicker towards the side from a to b, which is where they look.
+export void gathered(Built o,P3 a,P3 b,P3 c,P3 d,int many,int thick,int faces,int seed){
+    for(int i=0;i<many;i+=1){
+        int u=dice(seed,i*2);int v=dice(seed+7,i*2+1);
+        for(int k=0;k<thick;k+=1){v=v*(400+dice(seed+k,i)*624/1024)/1024;}
+        P3 p=p_mix_(p_mix_(a,b,u),p_mix_(d,c,u),v);
+        int look=faces+(dice(seed+3,i)-512)*50/512;
+        if(dice(seed+5,i)<150+v/3){look=dice(seed+9,i)*360/1024;}          // some have their backs to it, talking
+        o.person(p,(look+360)%360,STANDS);
+    }
+}
+P3 p_mix_(P3 a,P3 b,int t){return p3(a.x+(b.x-a.x)*t/1024,a.y+(b.y-a.y)*t/1024,a.z+(b.z-a.z)*t/1024);}

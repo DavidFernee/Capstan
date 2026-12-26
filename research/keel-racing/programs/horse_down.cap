@@ -1,0 +1,40 @@
+// A racehorse in its tack at one moment of its stride, written down for the page.
+//   horse_down WHICH PACE STEP STEPS        PACE 0 standing, 1 off the mark, 2 racing; STEP of STEPS through the stride. web/pack.py reads what it prints:
+//
+//   stride MM            how far one stride goes
+//   seat ...             twenty-four places: withers, irons, hands, bits and back (lib/stable), left before right, mm
+//   v x y z nx ny nz colour dx dy dz        a corner, which way it faces, its matter and marks, and how far it goes before the next step
+//   t a b c
+int number_(Tainted a,int most){
+    for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}
+    return -1;
+}
+string said_(P3 p){return $" {p.x} {p.y} {p.z}";}
+int main(){
+    List<Tainted> a=args(4,4,8);
+    if(a.len()!=4){return 2;}
+    int which=number_(a[0],STABLED-1);int pace=number_(a[1],2);int step_=number_(a[2],63);int steps=number_(a[3],64);
+    if(which<0||pace<0||step_<0||steps<1||step_>=steps){return 2;}
+    Horse h=racehorse(which);
+    int mms=0;if(pace==1){mms=OFF_THE_MARK;}if(pace==2){mms=RACE_PACE;}
+    Gait g=h.gaits(millimetres_a_second(mms));Roots root=roots();
+    Bones b=h.posed(g,step_*65536/steps);Bones after=h.posed(g,(step_+1)%steps*65536/steps);
+    Portrait p=bodied_moving(h,b,after,15,150,root);Flesh f=fleshed(h,b,root);
+    Tack t=tacked(h,b,f);Tack next=tacked(h,after,fleshed(h,after,root));
+    println($"stride {g.stride().as_mm()}");
+    Seat q=t.seat;
+    println("seat"+said_(q.withers)+said_(q.iron_l)+said_(q.iron_r)+said_(q.hand_l)+said_(q.hand_r)+said_(q.bit_l)+said_(q.bit_r)+said_(q.back));
+    Scene s=p.s;int n=s.pos.len()/3;
+    for(int i=0;i<n;i+=1){
+        int o=i*3;
+        println($"v {s.pos[o]} {s.pos[o+1]} {s.pos[o+2]} {s.nor[o]} {s.nor[o+1]} {s.nor[o+2]} {s.col[i]} {p.flow[o]} {p.flow[o+1]} {p.flow[o+2]}");
+    }
+    Scene w=t.s;Scene x=next.s;
+    for(int i=0;i<w.pos.len()/3;i+=1){
+        int o=i*3;
+        println($"v {w.pos[o]} {w.pos[o+1]} {w.pos[o+2]} {w.nor[o]} {w.nor[o+1]} {w.nor[o+2]} {w.col[i]} {x.pos[o]-w.pos[o]} {x.pos[o+1]-w.pos[o+1]} {x.pos[o+2]-w.pos[o+2]}");
+    }
+    for(int i=0;i<s.tri.len();i+=3){println($"t {s.tri[i]} {s.tri[i+1]} {s.tri[i+2]}");}
+    for(int i=0;i<w.tri.len();i+=3){println($"t {n+w.tri[i]} {n+w.tri[i+1]} {n+w.tri[i+2]}");}
+    return 0;
+}

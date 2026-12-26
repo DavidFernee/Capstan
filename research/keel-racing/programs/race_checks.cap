@@ -1,0 +1,84 @@
+// Holds the race to what has been published about real ones.      race_checks       Reads rail.csv where it is started (it is in web/).
+// Sections: the 2017 Cup, as anzbloodstocknews.com gave them; README.md says where everything else is from. A line that says NOT YET is one where we are wrong.
+const int DAYS=6;
+const int WITHIN=30;                            // thousandths either way
+List<int> bends_in(Tainted t){
+    List<int> l=new List<int>();int v=0;bool any=false;bool minus=false;
+    for(int i=0;i<t.len();i+=1){
+        int c=t.at(i);
+        if(c>=48&&c<=57){v=within(v*10+c-48,0,1000000);any=true;}
+        else if(c==45){minus=true;}
+        else if(c==10&&any){if(minus){v=-v;}l.push(v);v=0;any=false;minus=false;}
+    }
+    return l;
+}
+struct Run { List<int> passes;List<int> order;int overlaps;int first;int second;int tail;int wildest; }
+Run run_on(int day,List<int> bends){
+    Race r=race_of(field_of(24,1,day),bends,3200,day);
+    Run o=new Run{passes:new List<int>(),order:new List<int>(),overlaps:0,first:0,second:0,tail:0,wildest:0};
+    int next=200;
+    while(r.runs()&&r.ms<420000){
+        r.step();o.overlaps+=r.overlaps();int s=r.l[r.leads()].s;
+        if(next<=3200&&s>=next*1000){o.passes.push(r.ms);next+=200;}
+        for(int i=0;i<r.l.len();i+=1){o.wildest=within(r.l[i].v,o.wildest,99999);}
+    }
+    List<bool> told=new List<bool>(r.l.len(),false);
+    for(int n=0;n<r.l.len();n+=1){
+        int best=-1;
+        for(int i=0;i<r.l.len();i+=1){if(!told[i]&&r.l[i].home>0&&(best<0||r.l[i].home<r.l[best].home)){best=i;}}
+        if(best<0){break;}
+        told[best]=true;o.order.push(best+1);
+        if(n==0){o.first=r.l[best].home;}
+        if(n==1){o.second=r.l[best].home;}
+        o.tail=r.l[best].home;
+    }
+    return o;
+}
+string places_of(int v){string s=$"{v%100}";if(v%100<10){s=$"0{v%100}";}return $"{v/100}.{s}";}
+int wrong(string what,int ours,int theirs){
+    int off=(ours-theirs)*1000/theirs;string says="ok     ";int bad=0;
+    if(off>WITHIN||off< -WITHIN){says="NOT YET";bad=1;}
+    println($"{says} {what}: {places_of(ours/10)} s, published {places_of(theirs/10)}");
+    return bad;
+}
+int said(string what,bool good){
+    if(good){println($"ok      {what}");return 0;}
+    println($"NOT YET {what}");return 1;
+}
+int holds(List<int> bends){
+    List<Run> l=new List<Run>();
+    for(int d=1;d<=DAYS;d+=1){l.push(run_on(d,bends));}
+    int bad=0;
+    List<int> sums=new List<int>(7,0);
+    for(int i=0;i<DAYS;i+=1){
+        List<int> p=l[i].passes;
+        if(p.len()!=16){println("NOT YET a leader did not get home");return 1;}
+        sums[0]+=p[3];sums[1]+=p[10]-p[3];sums[2]+=p[15]-p[10];sums[3]+=p[15]-p[12];sums[4]+=p[15]-p[13];sums[5]+=p[15]-p[14];sums[6]+=p[15];
+    }
+    List<string> names=new List<string>();names.push("first 800 m");names.push("middle 1,400 m");names.push("last 1,000 m");names.push("last 600 m");names.push("last 400 m");names.push("last 200 m");names.push("3,200 m");
+    List<int> real=new List<int>();real.push(48860);real.push(92910);real.push(59420);real.push(35630);real.push(24050);real.push(12200);real.push(201190);
+    for(int i=0;i<7;i+=1){bad+=wrong(names[i],sums[i]/DAYS,real[i]);}
+    int through=0;int home=0;int different=0;int close=0;int fast=0;
+    for(int i=0;i<DAYS;i+=1){
+        through+=l[i].overlaps;home+=l[i].order.len();close=within(l[i].second-l[i].first,close,999999);fast=within(l[i].wildest,fast,99999);
+        bool seen=false;for(int j=0;j<i;j+=1){if(l[j].order[0]==l[i].order[0]){seen=true;}}
+        if(!seen){different+=1;}
+    }
+    bad+=said($"no horse is ever where another is: {through} times",through==0);
+    bad+=said($"all of them get home: {home} of {24*DAYS}",home==24*DAYS);
+    bad+=said($"{different} different winners in {DAYS} days",different>=3);
+    bad+=said($"the widest winning margin is {close} ms, under two seconds",close<2000);
+    bad+=said($"nobody goes faster than 19.5 m/s, the record over two furlongs: {fast} mm/s",fast<=19540);
+    Run again=run_on(1,bends);bool same=again.order.len()==l[0].order.len();
+    for(int i=0;i<again.order.len()&&same;i+=1){if(again.order[i]!=l[0].order[i]){same=false;}}
+    bad+=said("the same day gives the same race",same&&again.first==l[0].first);
+    if(bad>0){println($"{bad} NOT YET");return 1;}
+    println("All as published.");return 0;
+}
+int main(){
+    if(let here=host_start_directory("read")){
+        if(let t=dir_read(here,"rail.csv",1<<16)){return holds(bends_in(t));}
+    }
+    println("There is no rail.csv here: start this in research/keel-racing/web.");
+    return 1;
+}

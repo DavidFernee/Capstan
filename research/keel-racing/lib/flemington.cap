@@ -1,0 +1,275 @@
+// Keel racing: flemington. The stands, the lawn, the winning post and the rest, on the outlines that open maps give.
+//
+//   Built o=flemington();
+//
+// FROM THE MAP (Overture, 16 December 2026): where every stand is and its outline, the mounting yard, the lawns and the track.
+// PUBLISHED: the Club Stand of 2018 (Bates Smart) is an oval of five levels with a garden on the fourth, wrapped in white concrete petals that reach out over the lawn at
+// every floor, frameless curved glass behind them and one deck of outdoor seats down to the lawn. The Grandstand of 2000 has seven levels, five of them seats behind
+// glass, a sloping glass roof, posts 9 metres apart and one outdoor bank. The Hill Stand of 1979 is one wide bank with floors of boxes over it. The winning post is
+// ornate metal with a gold middle. More than 17,000 roses.
+// SUPPOSED: every height, since none was found; the shapes of roofs and petals between the published facts; the colours; which part of the long building is
+// which stand; tents, screens and flags. No sponsor's or club's name or mark is on anything.
+const int WHITE=0xECEBE6;const int STONE=0xC9C4B8;const int DARK=0x3A3F42;const int GREEN=0x2E4A34;
+// ---- the long building ----
+void hill_stand(Built o){
+    // Its front, west to east, in the two pieces that the map shows.
+    Front w=front(-5912,-1438,-5447,-1145);Front m=front(-5381,-1237,-4476,-655);
+    wide_stand(o,w,26,2,21000,17);
+    wide_stand(o,m,34,3,27000,41);
+    // The great body of the building behind.
+    w.box(o,PAINTED_,STONE,0,w.long_,-70000,-26000,0,21000);
+    m.box(o,PAINTED_,STONE,0,m.long_-6000,-66000,-31000,0,27500);
+    m.box(o,GLASSED_,0x4F666E,4000,m.long_-10000,-66200,-31000,4500,8000);
+    // Stair towers at the ends and the middle.
+    for(int i=0;i<3;i+=1){int x=i*(m.long_-9000)/2;m.box(o,PAINTED_,WHITE,x,x+9000,-44000,-29500,0,33500);}
+}
+// One wide bank, floors of boxes over the back of it, and a roof held from behind that reaches out over the seats.
+void wide_stand(Built o,Front f,int rows,int floors,int top,int seed){
+    int l=f.long_;int deep=rows*ROW_DEEP;
+    f.box(o,PAINTED_,WHITE,0,l,-1000,0,0,2200);
+    banked(o,f,300,l-300,-1100,2600,rows,470,74,seed,0x35506B);
+    balustrade(o,f,300,l-300,-1050,2600);
+    int y=2600+rows*470;
+    f.box(o,CONCRETE,0xA7A49C,0,l,-1100-deep-9000,-1100-deep,0,y);
+    for(int k=0;k<floors;k+=1){
+        int out=-1100-deep+5200-k*300;int at=y+900+k*3700;
+        f.plate(o,PAINTED_,WHITE,0,l,out-9000,out+1600,at-420,at-420,420);
+        glazed(o,f,300,l-300,out-1600,at,at+3280,4500);
+        balustrade(o,f,300,l-300,out+1500,at);
+        gathered(o,f.at(600,out+1100,at),f.at(l-600,out+1100,at),f.at(l-600,out-900,at),f.at(600,out-900,at),l/900,1,f.faces,seed+k*5);
+    }
+    int back=-1100-deep-7000;
+    // The roof goes up towards the track. Ribs are over it.
+    f.plate(o,PAINTED_,WHITE,-600,l+600,back,-5000,top+900,top+4300,380);
+    f.box(o,PAINTED_,0xD9D6CE,-600,l+600,-5200,-4700,top+3700,top+4900);
+    for(int x=0;x<=l;x+=l/(l/9000)){
+        f.box(o,STEEL,0xD8DAD8,x-180,x+180,back,back+700,0,top+900);
+        f.plate(o,STEEL,0xE2E3E0,x-160,x+160,back,-5000,top+2500,top+4700,520);
+    }
+}
+void grandstand_2000(Built o){
+    Front f=front(-4450,-570,-3711,-256);int l=f.long_;
+    f.box(o,PAINTED_,WHITE,0,l,-900,0,0,3000);
+    banked(o,f,400,l-400,-1000,3400,15,480,78,83,0x4B3A5E);
+    balustrade(o,f,400,l-400,-950,3400);
+    int y=3400+15*480;
+    // Five floors of seats behind glass, each set back a little from the one beneath, and a kitchen of plant over them.
+    for(int k=0;k<5;k+=1){
+        int out=-10800-k*1500;int at=y+600+k*4100;
+        f.plate(o,PAINTED_,WHITE,0,l,-52000,out+1700,at-500,at-500,500);
+        glazed(o,f,200,l-200,out,at,at+3600,3000);
+        for(int r=0;r<3;r+=1){for(int x=900;x<l-900;x+=1100){if(dice(k*31+r,x)<600){o.person(f.at(x,out-900-r*900,at+r*250),f.faces,SITS);}}}
+        o.four(LIT,0xF2E6CC,f.at(200,out-5200,at),f.at(l-200,out-5200,at),f.at(l-200,out-5200,at+3600),f.at(200,out-5200,at+3600));
+    }
+    int top=y+600+5*4100;
+    f.box(o,PAINTED_,0xD5D4CE,0,l,-52000,-24000,0,top-400);
+    // The sloping glass roof on steel arms.
+    f.plate(o,GLASSED_,0x86A2A8,-800,l+800,-30000,-3500,top-300,top+4600,220);
+    for(int i=0;i<=l/9000;i+=1){
+        int x=i*l/(l/9000);
+        f.plate(o,STEEL,0xE6E8E6,x-150,x+150,-31000,-3400,top-1000,top+3900,620);
+        f.box(o,STEEL,0xE6E8E6,x-220,x+220,-19500,-19000,y,top+1000);
+        f.plate(o,STEEL,0xE6E8E6,x-90,x+90,-19200,-7000,top-7500,top+3100,240);
+    }
+}
+// ---- the Club Stand ----
+const int ROUND=144;                            // how many pieces go round it
+const int HALF_LONG=55500;const int HALF_DEEP=28500;
+// A place on an oval that is a little square at the shoulders, so much bigger than the building. t: of ROUND.
+P3 oval(int t,int more,int y){
+    int a=t*65536/ROUND;int c=cos_fine(a);int s=sin_fine(a);
+    int x=(HALF_LONG+more)*shouldered(c)/16384;int z=(HALF_DEEP+more)*shouldered(s)/16384;
+    // Its long way runs a little north of east, as the track does.
+    int uc=15795;int us=4366;
+    return p3(-307700+(x*uc+z*us)/16384,y,-14500+(z*uc-x*us)/16384);
+}
+int shouldered(int c){int m=m_abs(c);int r=m_isqrt(m*16384);int v=(m*3+r)/4;if(c<0){return -v;}return v;}
+void ring(Built o,int of_,int colour,int out0,int y0,int out1,int y1,int from,int upto){
+    for(int t=from;t<upto;t+=1){o.four(of_,colour,oval(t,out0,y0),oval(t+1,out0,y0),oval(t+1,out1,y1),oval(t,out1,y1));}
+}
+// How far the edge of a floor reaches out at a place round it: petals, wider over the lawn, each floor's turned from the last's.
+int petal(int t,int floor_){
+    int w=sin_fine((t*12+floor_*6)*65536/ROUND/2);w=m_abs(w);
+    int lawn=m_max(sin_fine(t*65536/ROUND),0);
+    return 1500+w*1700/16384+lawn*(4200-floor_*350)/16384;
+}
+void club_stand(Built o){
+    // t runs from the east round by the south, which is the lawn's side.
+    int floors=5;int high=4600;
+    for(int k=0;k<=floors;k+=1){
+        int y=k*high;int in_=-2200-k*900;if(k==floors){in_=-9000;}
+        for(int t=0;t<ROUND&&k>0;t+=1){
+            int a=petal(t,k)+in_;int b=petal(t+1,k)+in_;
+            // The edge is a lip that curls up, thin at the outside.
+            o.four(PETAL,WHITE,oval(t,a,y-120),oval(t+1,b,y-120),oval(t+1,b,y+620),oval(t,a,y+620));
+            o.four(PETAL,WHITE,oval(t,in_-400,y-1100),oval(t+1,in_-400,y-1100),oval(t+1,b,y-120),oval(t,a,y-120));
+            o.four(PETAL,WHITE,oval(t,a,y+620),oval(t+1,b,y+620),oval(t+1,b-260,y+560),oval(t,a-260,y+560));
+            o.four(PAVING,0xB7AFA0,oval(t,a-260,y),oval(t+1,b-260,y),oval(t+1,-14000,y),oval(t,-14000,y));
+            o.four(PETAL,WHITE,oval(t+1,b-260,y),oval(t,a-260,y),oval(t,a-260,y+560),oval(t+1,b-260,y+560));
+        }
+        if(k<floors){
+            ring(o,GLASSED_,0x546F78,in_-500,y,in_-500,y+high-1000,0,ROUND);
+            ring(o,LIT,0xEFE2C8,in_-7000,y,in_-7000,y+high-1100,0,ROUND);
+            for(int t=0;t<ROUND;t+=6){P3 p=oval(t,in_-900,y);o.block(STEEL,0xD9DBD8,round_(p,170,0),round_(p,170,high-1000));}
+        }
+        if(k>0&&k<floors){
+            for(int t=2;t<ROUND/2-2;t+=1){for(int j=0;j<3;j+=1){if(dice(k*7+j,t)<430){P3 p=oval(t,petal(t,k)+in_-900-j*900,y);o.person(p,75+(dice(t,k+j)-512)*60/512,STANDS);}}}
+        }
+    }
+    // The garden: planting round the fourth floor's roof, and a white shade over the middle.
+    int y=floors*high;
+    ring(o,PLANTS,0x476B35,-9500,y,-9500,y+900,0,ROUND);ring(o,PLANTS,0x55793D,-9500,y+900,-11500,y+900,0,ROUND);
+    for(int t=0;t<ROUND;t+=1){o.four(PAVING,0xB7AFA0,oval(t,-11500,y+60),oval(t+1,-11500,y+60),p3(-307700,y+60,-14500),p3(-307700,y+60,-14500));}
+    for(int t=0;t<ROUND;t+=1){
+        o.four(PETAL,WHITE,oval(t,-13000,y+4300),oval(t+1,-13000,y+4300),oval(t+1,-24000,y+5000),oval(t,-24000,y+5000));
+        o.four(PETAL,WHITE,oval(t,-13000,y+4300),oval(t+1,-13000,y+4300),oval(t+1,-13000,y+3900),oval(t,-13000,y+3900));
+    }
+    for(int t=0;t<ROUND;t+=12){P3 p=oval(t,-14500,y);o.block(STEEL,0xE6E8E6,round_(p,140,0),round_(p,140,4300));}
+    for(int t=4;t<ROUND/2-4;t+=1){if(dice(91,t)<700){o.person(oval(t,-12200,y+60),75,STANDS);}}
+    // The deck of seats down to the lawn, on the south side.
+    for(int r=0;r<11;r+=1){
+        int out=8200-r*ROW_DEEP;int h=500+r*400;
+        for(int t=11;t<ROUND/2-11;t+=1){
+            o.four(CONCRETE,0xD2CEC4,oval(t,out,h-400),oval(t+1,out,h-400),oval(t+1,out,h),oval(t,out,h));
+            o.four(CONCRETE,0xD9D5CB,oval(t,out,h),oval(t+1,out,h),oval(t+1,out-ROW_DEEP,h),oval(t,out-ROW_DEEP,h));
+            if(t%9==0){continue;}
+            o.four(SEATS,0xE3DDD0,oval(t,out-430,h+420),oval(t+1,out-430,h+420),oval(t+1,out-700,h+440),oval(t,out-700,h+440));
+            o.four(SEATS,0xE3DDD0,oval(t,out-700,h+440),oval(t+1,out-700,h+440),oval(t+1,out-770,h+820),oval(t,out-770,h+820));
+            P3 p=oval(t,out-540,h);P3 q=oval(t+1,out-540,h);
+            for(int j=0;j<3;j+=1){if(dice(r*5+j,t)<760){o.person(p_part(p,q,j*340+150),75+(ROUND/4-t)*2,SITS);}}
+        }
+    }
+}
+P3 p_part(P3 a,P3 b,int t){return p3(a.x+(b.x-a.x)*t/1024,a.y+(b.y-a.y)*t/1024,a.z+(b.z-a.z)*t/1024);}
+List<P3> round_(P3 p,int r,int up){
+    List<P3> l=new List<P3>();
+    for(int i=0;i<8;i+=1){l.push(p3(p.x+r*cos_fine(i*8192)/16384,p.y+up,p.z+r*sin_fine(i*8192)/16384));}
+    return l;
+}
+void post_round(Built o,int of_,int colour,P3 p,int r0,int y0,int r1,int y1){
+    List<P3> l=round_(p,r0,y0);List<P3> h=round_(p,r1,y1);o.block(of_,colour,l,h);
+}
+void knob(Built o,int of_,int colour,P3 p,int r,int y){
+    for(int k=-3;k<3;k+=1){
+        int a=k*16384/3;int b=(k+1)*16384/3;
+        post_round(o,of_,colour,p,r*cos_fine(a)/16384,y+r*sin_fine(a)/16384,r*cos_fine(b)/16384,y+r*sin_fine(b)/16384);
+    }
+}
+// ---- the straight ----
+// Its rail is this line: the post is at nought, and `along` goes back up the straight towards the barrier. Out is to the north, over the track.
+Front straight(){return front(-4440,-1514,-4440+8570,-1514+2326);}
+const int TRACK_WIDE=30000;
+// The straight's own measure, with out turned to the north side.
+P3 on_straight(Front f,int along,int out,int up){return f.at(along,-out,up);}
+void winning_post(Built o,Front f){
+    int out=TRACK_WIDE+1600;
+    for(int side=0;side<2;side+=1){
+        P3 p=on_straight(f,0,out,0);if(side==1){p=on_straight(f,0,-1500,0);}
+        post_round(o,PAINTED_,WHITE,p,620,0,620,350);post_round(o,PAINTED_,WHITE,p,470,350,430,700);
+        post_round(o,GOLD,0xD9A83A,p,150,700,130,4300);
+        for(int k=0;k<4;k+=1){post_round(o,GOLD,0xE4B94E,p,230,1300+k*880,230,1400+k*880);}
+        // Four light arms curl round the gold.
+        for(int q=0;q<8;q+=1){
+            for(int k=0;k<8;k+=1){
+                int a=q*8192+k*3000;int b=a+3000;int r=330;int s=330;if(k==7){s=150;}
+                P3 u=p3(p.x+r*cos_fine(a)/16384,700+k*450,p.z+r*sin_fine(a)/16384);P3 v=p3(p.x+s*cos_fine(b)/16384,1150+k*450,p.z+s*sin_fine(b)/16384);
+                o.block(STEEL,0xF2F2EE,round_(u,28,0),round_(v,28,0));
+            }
+        }
+        knob(o,GOLD,0xE8C05A,p,300,4620);post_round(o,GOLD,0xE8C05A,p,60,4900,10,5700);
+    }
+    // A post every two hundred metres, white with a dark band, on the inside.
+    for(int k=1;k<7;k+=1){
+        P3 p=on_straight(f,k*200000,-1700,0);
+        post_round(o,PAINTED_,WHITE,p,110,0,110,3600);post_round(o,PAINTED_,0x8E1F2B,p,116,2500,116,3200);knob(o,PAINTED_,WHITE,p,170,3700);
+    }
+}
+// Clipped hedge, roses in front of it, and the crowd's fence, all down the lawn side.
+void lawn_edge(Built o,Front f){
+    for(int a=-190000;a<430000;a+=10000){
+        int b=a+10000;int w=TRACK_WIDE+900;
+        piece(o,f,HEDGE,0x33532B,a,b,w+300,w+1100,0,950);
+        int kind=(a/10000+100)%4;int colour=0xC22338;if(kind==1){colour=0xE9A2B4;}if(kind==2){colour=0xF0E7DA;}if(kind==3){colour=0xE8B53C;}
+        piece(o,f,ROSES,colour,a+300,b-300,w+1100,w+2500,0,1150);
+        piece(o,f,PAINTED_,WHITE,a,b,w+3300,w+3360,1000,1070);piece(o,f,PAINTED_,WHITE,a,b,w+3310,w+3350,500,550);
+        for(int k=0;k<4;k+=1){piece(o,f,PAINTED_,WHITE,a+k*2500,a+k*2500+70,w+3300,w+3370,0,1000);}
+    }
+}
+void piece(Built o,Front f,int of_,int colour,int a,int b,int out0,int out1,int y0,int y1){f.box(o,of_,colour,a,b,-out1,-out0,y0,y1);}
+void lawns(Built o,Front f){
+    int fence=TRACK_WIDE+4700;
+    // The lawn before the long building, before the Club Stand, and up the straight.
+    gathered(o,on_straight(f,-150000,fence,0),on_straight(f,20000,fence,0),on_straight(f,20000,fence+40000,0),on_straight(f,-150000,fence+10000,0),4600,2,f.faces+180,201);
+    gathered(o,on_straight(f,20000,fence,0),on_straight(f,215000,fence,0),on_straight(f,215000,fence+30000,0),on_straight(f,20000,fence+30000,0),5200,2,f.faces+180,202);
+    gathered(o,on_straight(f,215000,fence,0),on_straight(f,420000,fence,0),on_straight(f,420000,fence+24000,0),on_straight(f,215000,fence+24000,0),2600,2,f.faces+180,203);
+}
+// White tents with pointed roofs, behind the lawn further up the straight.
+void tents(Built o,Front f){
+    for(int i=0;i<14;i+=1){for(int j=0;j<2;j+=1){
+        int a=232000+i*12500;int w=TRACK_WIDE+42000+j*22000;int s=10000;
+        piece(o,f,CANVASED_,0xF4F2EC,a,a+s,w,w+s,2700,3100);
+        for(int k=0;k<4;k+=1){piece(o,f,STEEL,0xE8E8E4,a+(k%2)*(s-120),a+(k%2)*(s-120)+120,w+(k/2)*(s-120),w+(k/2)*(s-120)+120,0,2700);}
+        P3 top=on_straight(f,a+s/2,w+s/2,6400);
+        List<P3> l=new List<P3>();l.push(on_straight(f,a,w,3100));l.push(on_straight(f,a+s,w,3100));l.push(on_straight(f,a+s,w+s,3100));l.push(on_straight(f,a,w+s,3100));
+        List<P3> mid=new List<P3>();for(int k=0;k<4;k+=1){mid.push(p3((l[k].x+top.x*2)/3,4100,(l[k].z+top.z*2)/3));}
+        o.block(CANVASED_,0xF4F2EC,l,mid);
+        for(int k=0;k<4;k+=1){o.four(CANVASED_,0xF4F2EC,mid[k],mid[(k+1)%4],top,top);}
+        if(j==0){gathered(o,on_straight(f,a,w-6000,0),on_straight(f,a+s,w-6000,0),on_straight(f,a+s,w,0),on_straight(f,a,w,0),26,0,f.faces+180,300+i);}
+    }}
+}
+void flag(Built o,P3 p,int high,int colour){
+    post_round(o,STEEL,0xF0F0EC,p,90,0,50,high);
+    for(int k=0;k<6;k+=1){
+        int a=sin_fine(k*13000)*260/16384;int b=sin_fine((k+1)*13000)*260/16384;
+        o.four(CANVASED_,colour,p3(p.x+k*400,high-1500,p.z+k*150+a),p3(p.x+k*400+400,high-1500,p.z+k*150+150+b),p3(p.x+k*400+400,high,p.z+k*150+150+b),p3(p.x+k*400,high,p.z+k*150+a));
+    }
+}
+void infield(Built o,Front f){
+    // Two screens across from the lawns, and the long hedge inside the rail.
+    for(int i=0;i<2;i+=1){
+        int a=30000+i*170000;int in_=-52000;
+        piece(o,f,STEEL,DARK,a-9500,a+9500,in_-900,in_-200,3000,14200);piece(o,f,SCREEN,0x20303A,a-9000,a+9000,in_-200,in_-150,3500,13700);
+        for(int k=0;k<4;k+=1){piece(o,f,STEEL,0x6A7073,a-8500+k*5600,a-8100+k*5600,in_-900,in_-400,0,3000);}
+        piece(o,f,ROSES,0xC22338,a-10500,a+10500,in_+800,in_+3000,0,800);
+    }
+    for(int k=0;k<12;k+=1){flag(o,on_straight(f,-20000+k*38000,-9000,0),9000,0x5B2A86);}
+    for(int a=-60000;a<420000;a+=20000){piece(o,f,ROSES,0xE9A2B4,a,a+12000,-6400,-4600,0,800);piece(o,f,HEDGE,0x33532B,a,a+12000,-7200,-6400,0,700);}
+}
+// The yard where the horses walk before the race: a hedge and a rail round it, and roses.
+void mounting_yard(Built o){
+    List<int> l=new List<int>();
+    l.push(-3924);l.push(-455);l.push(-3802);l.push(-703);l.push(-3741);l.push(-716);l.push(-3222);l.push(-505);l.push(-3221);l.push(-431);l.push(-3306);l.push(-245);l.push(-3657);l.push(-374);
+    for(int i=0;i<l.len();i+=2){
+        int j=(i+2)%l.len();Front f=front(l[i],l[i+1],l[j],l[j+1]);
+        f.box(o,HEDGE,0x33532B,0,f.long_,-800,0,0,800);f.box(o,ROSES,0xC22338,300,m_max(f.long_-300,400),-1700,-800,0,650);
+        f.box(o,PAINTED_,WHITE,0,f.long_,600,660,1000,1070);
+        for(int x=0;x<f.long_;x+=650){if(dice(i,x)<800){o.person(f.at(x,1100+dice(i+3,x),0),(f.faces+180)%360,STANDS);}}
+    }
+}
+export Built flemington(){
+    Built o=built();Front f=straight();
+    hill_stand(o);grandstand_2000(o);club_stand(o);
+    winning_post(o,f);lawn_edge(o,f);lawns(o,f);tents(o,f);infield(o,f);mounting_yard(o);
+    for(int k=0;k<9;k+=1){flag(o,on_straight(f,-120000+k*42000,TRACK_WIDE+46000,0),11000,0xE9E4D6);}
+    return o;
+}
+// Twenty-four stalls on wheels, at the end of a line, for horses that leave towards the line's beginning. Kept apart, since they are towed away.
+export Built stalls(){
+    Built o=built();
+    for(int i=0;i<=24;i+=1){
+        int z=-(175+i*1150);
+        box_(o,PAINTED_,0xE9ECEA,0,3300,900,2300,z-60,z+60);
+        box_(o,STEEL,0x9AA2A4,-40,40,0,3100,z-60,z+60);box_(o,STEEL,0x9AA2A4,3260,3340,0,3100,z-60,z+60);
+        box_(o,HEDGE,0x24583A,0,3300,2300,2380,z-90,z+90);
+        if(i<24){box_(o,PAINTED_,WHITE,-60,-30,2650,3050,z-1000,z-150);}
+    }
+    box_(o,PAINTED_,GREEN,-200,3500,3100,3260,-28100,0);box_(o,STEEL,0xC8CCCA,-300,3600,3260,3340,-28100,0);
+    for(int i=0;i<5;i+=1){box_(o,STEEL,0x33383A,3500,4500,0,900,-900-i*6500,-300-i*6500);}
+    return o;
+}
+void box_(Built o,int of_,int colour,int x0,int x1,int y0,int y1,int z0,int z1){
+    List<P3> l=new List<P3>();List<P3> h=new List<P3>();
+    l.push(p3(x0,y0,z0));l.push(p3(x1,y0,z0));l.push(p3(x1,y0,z1));l.push(p3(x0,y0,z1));
+    for(int i=0;i<4;i+=1){h.push(p3(l[i].x,y1,l[i].z));}
+    o.block(of_,colour,l,h);
+}

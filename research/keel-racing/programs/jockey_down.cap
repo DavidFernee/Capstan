@@ -1,0 +1,80 @@
+// A jockey, whole, on the horse that carries them, written down for the page.
+//   jockey_down WHO        0 to 23. Reads seats.csv where it is started, which web/seats.py makes from what horse_down prints: for one build of horse, eight moments of a gallop and then one standing, fifteen numbers each
+//
+//   v x y z nx ny nz r g b matter bone        a corner in the first pose; places 1/32 mm, slopes 1/16384, colours 1/4096 of white; bone: which one of the forty-odd in `borne` moves it most
+//   head ...                                  twelve numbers a pose: where the head is, and its three ways, for a helmet
+//   t a b c
+//   pose KIND PLACE                           KIND 0 sitting still, 1 riding hard, 2 standing in the gates; then for each corner a line x y z
+const int MOMENTS=8;const int EACH=15;
+string three(P3 p){return $" {p.x} {p.y} {p.z}";}
+void written(MovingPerson w,List<Carved> l,int kind,int place){
+    At_ h=w.rig.head;
+    println($"pose {kind} {place}");
+    println("head"+three(h.o)+three(h.x)+three(h.y)+three(h.z));
+    for(int i=0;i<l.len();i+=1){
+        List<int> p=l[i].pos;
+        for(int k=0;k<p.len();k+=3){println($"{p[k]} {p[k+1]} {p[k+2]}");}
+    }
+}
+void corners(MovingPerson w,List<Carved> l,Paints p){
+    int base=0;
+    for(int i=0;i<l.len();i+=1){
+        Carved f=l[i];int n=f.pos.len()/3;List<int> of=new List<int>(n,-1);
+        for(int t=0;t<f.of_.len();t+=1){for(int c=0;c<3;c+=1){of[f.tri[t*3+c]]=f.of_[t];}}
+        for(int k=0;k<n;k+=1){
+            int o=k*3;int m=0;
+            Look_ q=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0,dent_x:0,dent_y:0,dent_z:0};
+            if(of[k]>=0){
+                Stock_ s=f.parts[of[k]];m=s.matter;
+                if(m==OF_HAIR){hair_look(q,s,f.grain[o],f.grain[o+1],f.grain[o+2]);}
+                else{seen_as(p,q,s,f.grain[o],f.grain[o+1],f.grain[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],200,false);}
+            }
+            println($"v {f.pos[o]} {f.pos[o+1]} {f.pos[o+2]} {f.nor[o]} {f.nor[o+1]} {f.nor[o+2]} {q.r} {q.g} {q.b} {m} {w.l[i].bone[k*4]}");
+        }
+        for(int t=0;t<f.tri.len();t+=3){println($"t {base+f.tri[t]} {base+f.tri[t+1]} {base+f.tri[t+2]}");}
+        base+=n;
+    }
+}
+Seated averaged(List<int> n){
+    List<int> l=new List<int>(EACH,0);
+    for(int i=0;i<MOMENTS;i+=1){for(int k=0;k<EACH;k+=1){l[k]=l[k]+n[i*EACH+k];}}
+    for(int k=0;k<EACH;k+=1){l[k]=l[k]/MOMENTS;}
+    return seated_at(l,0);
+}
+int ride(int who,List<int> n){
+    Paints p=paints();Athlete a=jockey(who,p);a.coarse=2000;
+    MovingPerson w=moving_person(a,p);Seated level=averaged(n);bool begun=false;
+    for(int kind=0;kind<3;kind+=1){
+        int many=MOMENTS;if(kind==2){many=1;}
+        for(int i=0;i<many;i+=1){
+            int at_=i*EACH;Seated mean=level;if(kind==2){at_=MOMENTS*EACH;mean=seated_at(n,at_);}
+            int drive=0;if(kind==1){drive=1000;}
+            Perched q=perched(w.b,seated_at(n,at_),mean,drive);
+            q.g.held.push(new Held{mid:p3(0,0,0),along:p3(WHOLE,0,0),rad:6*PER_MM,half:20*PER_MM});
+            lay_fingers(w.b,q.g);
+            List<Carved> l=w.at_rig(q.g);
+            if(!begun){corners(w,l,p);begun=true;}
+            written(w,l,kind,i);
+            println($"# short by {q.short_/PER_MM} mm; "+w.limits().says());
+        }
+    }
+    return 0;
+}
+int number_(Tainted a,int most){
+    for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}
+    return -1;
+}
+int main(){
+    List<Tainted> a=args(1,2,4);
+    if(a.len()!=1){return 2;}
+    int who=number_(a[0],RIDERS-1);
+    if(who<0){return 2;}
+    if(let here=host_start_directory("read")){
+        if(let t=dir_read(here,"seats.csv",1<<16)){
+            List<int> n=numbers_in(t,200);
+            if(n.len()==(MOMENTS+1)*EACH){return ride(who,n);}
+        }
+    }
+    println("There is no whole seats.csv here: web/seats.py makes one.");
+    return 1;
+}
