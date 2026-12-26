@@ -27,10 +27,14 @@ make_ shape_checks $(without "likeness anyone outline scenes") "$N/programs/shap
 make_ borne_checks $(without "likeness anyone outline tape scenes") "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ fat_checks $(without "likeness anyone outline touch") "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ swell_checks $(without "likeness anyone outline touch") "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
+make_ breath_checks $(without "likeness anyone outline touch") "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
+make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
 make_ carried $(without "likeness outline tape touch") "$N/programs/carried.cap"
 make_ borne_fit $(without "likeness anyone outline tape scenes") "$N/programs/borne_fit.cap"
 make_ minding $(without "likeness anyone tape outline touch") $EASEL "$N/programs/minding.cap"
 make_ chins $(without "likeness anyone tape touch") $EASEL "$N/programs/chins.cap"
+make_ sheet $(without "likeness anyone tape touch") $EASEL "$N/programs/sheet.cap"
+make_ jog $(without "likeness anyone tape touch") $EASEL "$N/programs/jog.cap"
 make_ turns $(without "likeness anyone outline touch") "$N/programs/turns.cap"
 make_ glance $(without "likeness outline tape touch") "$N/programs/glance.cap"
 make_ faces $(without "likeness outline tape touch") "$N/programs/faces.cap"
