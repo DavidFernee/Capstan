@@ -36,7 +36,21 @@ Nothing in the program says how wide a shirt opens. Seven buttons are seven thre
 be asked for. Where buttons are missing a hand draws the fronts apart for three tenths of a second and lets go. The cloth's weight, the slope of the shoulders, the chest, friction, and the
 stiffness of the bands and collar do the rest.
 
-FIGURES
+How far apart the fronts of a dry shirt stand, mm, at the top button and 100, 200, 300 and 500 mm below it (`programs/checks.cap`):
+
+| Buttons done up | Man | Woman |
+| --- | --- | --- |
+| All seven | 22, 9, 5, 5, 13 | 17, 8, 5, 5, 16 |
+| All but the first | 37, 10, 5, 5, 13 | |
+| All but the first two | 81, 33, 10, 5, 13 | |
+| All but the first three | 122, 123, 25, 5, 12 | |
+| All but the first four | 130, 186, 116, 13, 10 | 93, 73, 35, 6, 14 |
+| None | 140, 231, 251, 233, 229 | 110, 131, 149, 178, 222 |
+| Only the fourth | 118, 124, 29, 18, 28 | |
+| Second, fourth and sixth | 37, 13, 11, 15, 24 | |
+
+After a minute of heavy rain the man's shirt weighs 1.76 times as much as dry and the woman's 1.82 times, and with the first three undone the man's fronts stand 110, 121, 22, 5 and 13 mm apart. These come from the
+model and have not been compared with a real shirt.
 
 ## Outfits
 
