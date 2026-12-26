@@ -14,6 +14,7 @@ make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_ch
 make_ shuffle_checks $MOVING $SHUFFLE "$N/programs/watching.cap" "$N/programs/shuffle_checks.cap"; "$N/build/shuffle_checks" || bad=1
 make_ footwork_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/footwork_checks.cap"; "$N/build/footwork_checks" || bad=1
 make_ going_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/going_checks.cap"; "$N/build/going_checks" || bad=1
+make_ possible_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/possible_checks.cap"; "$N/build/possible_checks" || bad=1
 make_ sport_checks $MOVING "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
 "$N/build/sport_checks" > "$N/build/sport_checks.txt" & sports=$!
 "$N/build/gait_checks" || bad=1
