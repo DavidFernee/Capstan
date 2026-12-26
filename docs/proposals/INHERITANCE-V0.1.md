@@ -56,6 +56,7 @@ The offer David accepted had three rules. Two do not hold as they were worded.
 | A replacement returns untrusted data where trusted was promised | An override with a looser signature | No overriding. If it is ever added, signatures must be compared with labels: `type_eq` in `compiler/ast.cap` treats `Tainted int` and `int` as equal, and would let this through by itself (section 7) |
 | **A new method on the parent opens a door on the child** | `KeelPerson` gains `tall(mm)`; now anyone can change the height of an athlete whose training was worked out for the old one | A child that guards anything inherits only what it names (R7). *None of the three starting rules covers this.* |
 | **Someone keeps hold of the parent and changes it behind the child's back** | The parent object was made first and is still held elsewhere | The parent must be new, and the compiler must see that nobody else holds it (R6). *Not covered by the starting rules. Section 9 shows it working against today's hand-written form.* |
+| **A parent's own method hands the parent out** | An inherited method ends in `return self;` with result `Person`, or puts `self` in a list. Outside code now holds the parent and can call what the child did not offer | Only methods that do not keep `self` can be called on a guarded child's parent (R7). *Not covered by the starting rules. Found by the proofs thread, by reading.* |
 | **A child's new fields are less protected than its parent's** | A `sensitive` parent, and a child that adds a diagnosis anyone may read | Parents with such rules cannot be extended (R5). *Not covered by the starting rules; section 9.* |
 | A linear value is lost or released twice | A copy or a view of a resource | `linear` structs cannot be extended (R5) |
 | A lock is bypassed | A child's field, or a parent's method, reached without the lock | `lockable` structs cannot be extended (R5) |
@@ -129,6 +130,10 @@ export open opaque struct KeelAthlete extends KeelPerson offering wearing, doing
   `c as P` are not available there.
 - Inside `C`'s file everything is, and `C` may declare a method with the name of one it does not offer.
   This is not overriding: the parent's code never calls it (R3), and outside only one is visible.
+- **A parent's method may be offered, or called on the child by its own file, only if it does not keep `self`**
+  (R6 defines this, and it reaches every method that one calls on `self`). If a later parent begins to keep `self`,
+  the build stops at the child. In the child's file `c as P` is the one deliberate way to hand the parent on, and what
+  the file does with it is its own responsibility, as with any private field.
 - There is no "offer everything". An improvement to an offered method reaches the child by itself. A
   *new* method reaches it when the child's author adds the name.
 - A guarded child can be a parent too. Its own children in other files see what anyone there sees: what it
@@ -204,10 +209,14 @@ and the compiler's own sources and Seachest do not use it.
    closures, actors, sendability, public routes, input labels, and constants read too early, each accepted
    or refused as this document says.
 4. **Two files.** A guarded child used from a second file, through both backends and in the CCAM corpus.
-5. **R6 from both sides.** Every way of keeping the parent (a field, a list, a closure, a returned value,
-   a second name, a call that stores it) is refused.
-6. A model of the rewriting, with a proof that no accepted program can reach a guarded child's parent from
-   outside, or get a child from a parent. The proofs thread decides whether it is written in HOL or Lean.
+5. **R6 and R7 from every side.** Every way of keeping the parent is refused, before the child is made and through
+   an offered method: a field, a list, a closure, an argument, a returned value, a second name, and a method called by
+   the method.
+6. A model in Lean, building on `Visibility.lean`, the model of private fields there already. Two statements:
+   - in every state an accepted program can reach, the parent object inside a guarded child is referred to only by
+     that child, by code in the child's file (and what that code hands on with `c as P`), or by a parent's method while
+     it runs. This needs R6, R7 and the rule on keeping `self` together, and is false without any one of them;
+   - no accepted expression turns a `P` into a `C`.
 7. The CWE catalogue says that inheritance does not exist (CWE-1045, 1055, 1062, 1074, 1086, 1087 and
    1091). Those entries must be rewritten with the reason that then applies, or say honestly that it no
    longer is one: a class with many children (CWE-1086) becomes expressible.
