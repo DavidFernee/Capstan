@@ -26,6 +26,9 @@ BODIES=$(without "viewing touch feeling weather curl weathered rod solid skull a
 # Whole people, dressed, in the poses of plays.cap and not the measured movements.
 DRESSED=$(without "touch feeling crowd gait outline holding three sports")
 FOOTWORK="$N/lib/footwork.cap $N/lib/bearing.cap $N/lib/rising.cap $N/lib/errand.cap"                                           # going along any path, facing any way: after any of these
+SQUATS="$N/lifting/named.cap $N/lib/squats.cap"          # the squat, the lunge and a stance with one foot in front, for any sport: after $PULLS and $FOOTWORK
+STRETCHED="$N/lib/stretches.cap"                                          # stretches: after $BRAWN and $SQUATS
+LIFTING="$SQUATS $N/lifting/places.cap $N/training/lifts.cap $STRETCHED"          # lifting weights, and stretching: after $SKILLED $PULLS $FOOTWORK $BRAWN; a program that only draws a lift needs named.cap and gym.cap
 DRILLS="$N/lib/drills.cap"                                               # training sessions with witches hats, timed and looked over: after $FOOTWORK and $POSSIBLE
 POSSIBLE="$N/lib/possible.cap $N/lib/doable.cap"                                          # whether what somebody did is something a body can do, and the nearest thing that is: after any of these that has holding
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
