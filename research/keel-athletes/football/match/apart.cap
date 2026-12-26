@@ -1,7 +1,7 @@
 // Keel football: apart. Two players in contact touch, and neither goes into the other, nor into the ball or the ground.
 //
 //   Hide_ s=hide_drawn(borne);                                         the skin and clothes as they are drawn, a point every 14 mm or so
-//   keeps_apart(s,l,t,m,40,busy,balls);                             40 ms from one moment to the next;  l, m: the stance of each at the same moments, which are changed;  busy: at which of them the first has the ball in her hands
+//   keeps_apart(s,l,t,m,busy,balls);                             40 ms from one moment to the next;  l, m: the stance of each at the same moments, which are changed;  busy: at which of them the first has the ball in her hands
 //
 // WHY. Their contact was worked out with fourteen solid parts each (moves/bodies.cap), which are thinner than people, have no hands, and are let sink a little into one another as flesh does.
 // Drawn people would go a few centimetres into each other. Here the two skins themselves are compared, moment by moment. Where a point of one is inside the other it is pushed out by the shortest
@@ -105,4 +105,4 @@ void once_apart_(Hide_ a,List<Stance> l,Hide_ b,List<Stance> m,List<bool> busy,L
 P3 evener_(List<Pushed_> l,int i,int k){P3 a=l[i-1].by_[k];P3 b=l[i].by_[k];P3 c=l[i+1].by_[k];return p3((a.x+2*b.x+c.x)/4,(a.y+2*b.y+c.y)/4,(a.z+2*b.z+c.z)/4);}
 void put_into_(Stance a,Stance b){for(int i=0;i<a.n.len();i+=1){a.n[i]=b.n[i];}a.up=b.up;a.on=b.on;}
 // The mend moves feet that were standing, and standing them firm again brings a little of it back, so each is done twice; what is left after that is mended last, and there a foot that is pushed gives a little.
-export void keeps_apart(Hide_ a,List<Stance> l,Hide_ b,List<Stance> m,int step,List<bool> busy,List<Held> balls){for(int k=0;k<2;k+=1){once_apart_(a,l,b,m,busy,balls);stands_firm(a.w.b,l,step);stands_firm(b.w.b,m,step);}once_apart_(a,l,b,m,busy,balls);}
+export void keeps_apart(Hide_ a,List<Stance> l,Hide_ b,List<Stance> m,List<bool> busy,List<Held> balls){List<List<bool> > on=feet_still(a.w.b,l);List<List<bool> > on2=feet_still(b.w.b,m);for(int k=0;k<2;k+=1){once_apart_(a,l,b,m,busy,balls);holds_firm(a.w.b,l,on);holds_firm(b.w.b,m,on2);}once_apart_(a,l,b,m,busy,balls);}
