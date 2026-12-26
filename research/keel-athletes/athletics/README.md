@@ -4,7 +4,7 @@ Track and field, by the shared Keel people. The rule is the one the swimmers and
 written down**. They come out of a body, what its muscles can do, and Newton's laws, and are then held beside published studies.
 
 So far: a flat-out sprint from the blocks and its training (strides, high knees, A skips, heel flicks); the long jump from three steps
-to eighteen; the shot put, standing and after a glide; and the high hurdles, with low hurdles and walkovers before them.
+to eighteen; the high jump, with scissors and short run-ups; the shot put, standing and after a glide; and the high hurdles, with low hurdles and walkovers before them.
 
 ## The sprint
 
@@ -192,6 +192,35 @@ The first step after a hurdle is too long for men (1.8 m, not 1.4) and the secon
 No hurdle is ever hit or knocked over.
 **By eye:** the shape over the bar, the arms, and the pace and rhythm of the walkover.
 
+## The high jump
+
+`lib/flop`: `high_jump(p,seed)` goes off the long jumper's leg, with the strength fitted there and nothing refitted, and over on the back. `lib/curve` is the run-up: the sprint's own steps bent round a curve that tightens from 12 m to 7 (32), leaning in as that curve
+takes, lower over the last two steps, with a quick last one. In the air they turn with what every part of them had as the foot left, and that stays to the last figure (Keel gymnastics' `lib/aloft`). When to arch, when to fold and how to
+come up out of the lean is practice: they try many ways and keep the one that clears the most without landing on the neck. The bed is foam that pushes back on whatever sinks in it, and `lib/bed` draws the dent.
+
+**Given:** how fast they come in, 7.61 and 6.70 m/s, and which way they are going as the foot lands and leaves (29, 30). Off this leg they would go higher still faster, and real jumpers do not run so fast; we cannot say why.
+
+| two men and two women | ours | finalists (29, 30) |
+|---|---|---|
+| bar cleared, men and women | 2.20, 1.93 m | 2.25, 1.95 |
+| highest the middle of the body goes | 2.44, 2.10 m | 2.33, 2.01 |
+| speed upwards as they leave | 4.63, 4.1 m/s | 4.64, 3.96 |
+| on the ground, men | 170 ms | 160 to 169 |
+| knee as the foot lands, and bent furthest, men | 159, 136 degrees | 163, 140 |
+| the same, women | 157, 135 | 163, 139 |
+| middle of the body as they leave | 1.35, 1.25 m | 1.33 to 1.35, 1.25 |
+
+**Training first.** *Short run-ups*: at 5.0, 6.5 and 7.6 m/s a man clears 1.73, 1.98 and about 2.2 m. *Scissors*: over it sitting up, one leg and then the other, and down on the feet; at the same speed they clear 6 to 18 cm less than the flop.
+What the drills and the whole body showed: the foot that jumps slid 11 cm under a body turning over it, until the knee was let turn between the hips and the foot; legs brushed on the curve until a foot in the air leaned in with the leg;
+an arm swung back for the jump goes through the hips unless it is kept in front, as many jumpers keep it; and a slow jumper has to take off close to the bar.
+
+No part touches the bar, a foot on the ground stays where it came down to 5 mm, no joint goes past where joints stop and no part is inside another.
+
+**Wrong.** The middle of the body is 0.77 to 0.81 m high as the foot lands and was measured at 0.88 to 0.90, so they run in too low. Women are on the ground 174 ms, not 150. Men leave with 3.2 m/s along, not 4.3: the leg costs them too much speed.
+They rise higher than finalists and clear no more, so their shape over the bar is worse: 17 to 24 cm of what they rise is lost, against 6 to 8. The last step's flight is 80 ms, not 50. The thigh, knee and ankle of the jumping leg turn faster than anybody's was measured to for a few hundredths of a second.
+The bar never shakes or falls, and everybody jumps off the left foot.
+**By eye:** the poses, how far the trunk leans, how low they go before the jump, how the foam gives, and how far down a head may be as they land.
+
 ## Sources
 
 Most were read as web pages through a summarising reader, not in print.
@@ -227,8 +256,12 @@ Most were read as web pages through a summarising reader, not in print.
 26. World Athletics competition rules: 13.72 m to the first hurdle and 9.14 m between for men, 13.00 and 8.50 for women, ten of them; rule 22 for how a hurdle is made.
 27. Katsuragi and Durian 2013, https://ar5iv.labs.arxiv.org/html/1304.4212: how hard grains push back on a ball dropped into them.
 28. Uehara, Ambroso, Ojha and Durian 2003, https://arxiv.org/abs/cond-mat/0301549: how deep and how wide the craters are.
+29. Nicholson and others 2024, https://doi.org/10.3389/fspor.2024.1352725: the men's high jump final at the 2018 World Indoor Championships.
+30. Frontiers in Sports and Active Living 2022, https://www.frontiersin.org/articles/10.3389/fspor.2022.873526/full: men and women at the 2017 World Championships.
+31. Dapena, https://ojs.ub.uni-konstanz.de/cpa/article/view/2670/2502: what the curve is for, and where the turn over the bar comes from.
+32. Tan and Yeadon 2005, https://core.ac.uk/download/288388479.pdf: the radius of the curve, and how far jumpers lean.
 
 ## Building
 
 `check.sh`, after `make native`. `leap_table.cap` prints jumps, `leap_strip.cap` draws one with a wooden figure and `jumpers.cap` photographs one. `programs/sprint_table.cap WOMAN BORN` prints one runner's steps, `drills_table.cap` the drills;
-`hurdlers.cap` photographs a hurdler; `sprinters.cap` makes a picture, and `sprint_strip.cap` and `drill_strip.cap` a strip of moments with a wooden figure.
+`hurdlers.cap` photographs a hurdler; `high_jumpers.cap` a high jumper, with `$RACING $LEAP $(leaving no_turf $FLYING) $FLOP lib/bed.cap`, which is too big for the native compiler and is built through C; `sprinters.cap` makes a picture, and `sprint_strip.cap` and `drill_strip.cap` a strip of moments with a wooden figure.

@@ -7,32 +7,46 @@
 // In the last steps the hips come down to where the jump begins. A foot on the ground stays where it came down: the leg is worked out again for it.
 // BY EYE: how the last flight turns running into the jump's first pose.
 const int TIGHT_=7000;const int WIDE_=12000;const int BENDS_FOR_=8000;const int STRAIGHT_FROM_=11000;       // mm
-const int LAST_STEP_=15;const int SINKS_IN_=620000;const int ALONG_BY_=25;
+const int PLANTS_=120;                                           // BY EYE: how long the foot for the jump takes to stop going along with the body, ms
+const int JOINS_=200000;                                         // BY EYE: how long before the jump they begin to gather for it
+const int SHORT_=50000;                                          // the last step is quick: the flight in it was measured as 50 ms, against 130 or so at that speed on the straight, and ours is 80
+const int FLIES_LAST_=80000;
+const int LAST_STEP_=15;const int SINKS_IN_=400000;const int ALONG_BY_=25;
+const int PASSES_=90;                                            // BY EYE: how far out a foot swings to go by the other leg when they lean, mm
 // How somebody lies, as angles: what lib/shapes would need to be told to draw the same. The arms' own turn is left out.
 export Joints joints_from(Rig r){Joints s=straight();At_ h=r.pelvis;At_ c=r.chest;P3 y=into_(h,c.y);P3 z=into_(h,c.z);P3 n=into_(c,r.head.y);s.a[CURL]=to_64ths_(y.z,y.y);s.a[BEND]=to_64ths_(-y.x,y.y);s.a[WRING]=to_64ths_(z.x,z.z);s.a[NOD]=to_64ths_(n.z,n.y);
     for(int i=0;i<2;i+=1){int a=1-2*i;P3 v=less_(into_(h,r.thigh[i].y));P3 w=less_(into_(h,r.shin[i].y));P3 e=into_(h,r.foot[i].z);int hip=to_64ths_(v.z,-v.y);int low=to_64ths_(w.z,-w.y);s.a[HIP+i]=hip;s.a[KNEE+i]=m_max(hip-low,0);s.a[APART+i]=90*G64-arc_(a*v.x);s.a[POINT+i]=low-to_64ths_(e.y,e.z);
         P3 u=less_(into_(c,r.upper[i].y));P3 f=less_(into_(c,r.fore[i].y));int k=1;if(u.z<0){k=-1;}int round=to_64ths_(k*a*u.x,k*u.z);int up=arc_(-u.y)*k;P3 out=p3(a*si64_(round),0,co64_(round));P3 on=p3((out.x*(co64_(up)>>10))>>10,si64_(up),(out.z*(co64_(up)>>10))>>10);s.a[RAISE+i]=up;s.a[WIDE+i]=round;s.a[ELBOW+i]=m_max(to_64ths_(dot_(f,on),dot_(f,u)),0);s.a[WRIST+i]=0;}
     return s;}
 export struct Bend_ { P3 at_;int face; }
-export opaque struct RunIn { Flopped j;Physique b;Sprinting m;Sprint s;List<Bend_> line;int td;int z;int sinks;Joints first;
+export opaque struct RunIn { Flopped j;Physique b;Sprinting m;Sprint s;List<Bend_> line;int td;int z;int sinks;Rig first;
     // The line they run, so far before the jump, 1/32 mm.
     Bend_ line_(int d){int k=m_clamp(d/(ALONG_BY_*PER_MM),0,self.line.len()-2);Bend_ a=self.line[k];Bend_ c=self.line[k+1];int u=(d-k*ALONG_BY_*PER_MM)*1024/(ALONG_BY_*PER_MM);return new Bend_{at_:p3(a.at_.x+(c.at_.x-a.at_.x)*u/1024,0,a.at_.z+(c.at_.z-a.at_.z)*u/1024),face:a.face+(c.face-a.face)*u/1024};}
     // How far they lean in there, 64ths of a degree: what the curve takes, given up in the last step as the outside foot goes down.
     int leans_(int d){int v=self.j.speed();int r=radius_(d/PER_MM);int l=to_64ths_(v*1000/r*v/1000,EARTH);l=eased_64_(l,0,d/PER_MM,BENDS_FOR_,STRAIGHT_FROM_);return eased_64_(self.j.leans()*G64,l,d/PER_MM,0,2300);}
     // The frame of the run there: x to their left, y up along the lean, z the way they go.
     At_ frame_at_(int d,bool leaning){Bend_ q=self.line_(d);P3 t=flat_way_(q.face);P3 n=left_of_(t);int a=0;if(leaning){a=self.leans_(d);}int si=si64_(a)>>10;int co=co64_(a)>>10;return new At_{o:q.at_,x:p3((n.x*co)>>10,-si*1024,(n.z*co)>>10),y:p3((n.x*si)>>10,co*1024,(n.z*si)>>10),z:t};}
-    Posed_ running_(int us){int t=self.td+us;Rig r=self.m.rig(t);P3 mid=whole_of(parts_of(self.b,r)).mid;int d=self.z-mid.z;At_ a=self.frame_at_(d,true);P3 w=out_of_(a,p3(mid.x,mid.y-eased_64_(0,self.sinks,us,-SINKS_IN_,0),0));w=p3(w.x+a.o.x,w.y+a.o.y,w.z+a.o.z);
-        At_ f=new At_{o:p3(0,0,0),x:out_of_(a,r.pelvis.x),y:out_of_(a,r.pelvis.y),z:out_of_(a,r.pelvis.z)};Joints s=joints_from(r);
-        for(int i=0;i<self.s.treads();i+=1){Tread q=self.s.tread(i);if(q.on<=t&&t<=q.off&&i<LAST_STEP_){P3 toe=self.m.toe_at_(q.s,i);At_ g=self.frame_at_(self.z-toe.z,false);P3 on=out_of_(g,p3(toe.x,0,0));int heel=to_64ths_(-r.foot[q.s].z.y,whole_root_(m_max((1<<40)-r.foot[q.s].z.y*r.foot[q.s].z.y,0)));Joints up=self.off_ground_(s,1-q.s,f,w);return stands_on_(self.b,up,q.s,f,w,p3(on.x+g.o.x,0,on.z+g.o.z),g.z,m_max(heel,0),true);}}
-        return new Posed_{is_:self.off_ground_(self.off_ground_(s,0,f,w),1,f,w),f:f,mid:w};}
-    // A foot in the air is folded up by as much as it would otherwise be under the ground.
-    Joints off_ground_(Joints was,int side,At_ f,P3 mid){Joints s=as_they_are_(was);for(int i=0;i<24;i+=1){Rig r=boned(self.b,stance_of_joints(s));P3 m=whole_of(parts_of(self.b,r)).mid;int low=1<<40;int h=self.b.tall*PER_MM;for(int e=0;e<2;e+=1){int z=h*152/1000*70/100;if(e==1){z=-h*152/1000*26/100;}low=m_min(low,out_of_(f,less(r.foot[side].put(0,-h*46/1000,z),m)).y+mid.y);}if(low>=0){break;}int more=m_clamp(-low/PER_MM/6,1,6)*G64;s.a[KNEE+side]=s.a[KNEE+side]+more;s.a[HIP+side]=s.a[HIP+side]+more*6/10;}return s;}
-    Posed_ coming_(int us){Posed_ a=self.running_(us);int from_=self.s.tread(LAST_STEP_-1).off-self.td;if(us<=from_){return a;}int w=eased_64_(0,4096,us,from_,0);Joints g=self.j.gathering_at_(us);Joints s=as_they_are_(a.is_);for(int i=0;i<ANGLES;i+=1){int to=g.a[i];if(i==HIP||i==KNEE||i==POINT||i==APART){to=self.first.a[i];}s.a[i]=s.a[i]+(to-s.a[i])*w/4096;}
-        At_ u=self.j.upright_(0);P3 y=one_long(mixed_(a.f.y,u.y,w));P3 z=mixed_(a.f.z,u.z,w);z=one_long(along_by(z,y,-dot_(z,y)));P3 m=self.j.middle_(0);P3 v=self.j.comes_at_();int ms=us/1000;P3 q=p3(m.x+v.x*ms/1000*PER_MM,m.y+v.y*ms/1000*PER_MM-fell_(us)*PER_MM,m.z+v.z*ms/1000*PER_MM);return new Posed_{is_:s,f:new At_{o:p3(0,0,0),x:across_both(y,z),y:y,z:z},mid:mixed_(a.mid,q,w)};}
-    Rig rig(int us){if(us>=0){return self.j.rig(us);}Posed_ a=self.coming_(us);Rig r=boned(self.b,stance_of_joints(a.is_));return borne_off(r,whole_of(parts_of(self.b,r)).mid,a.mid,a.f);}
+    // At a moment of the run-up: the trunk and arms as they run, leaning and lower, gathering for the jump over the last steps; and both feet where the run has them on the line, so that one that is down stays where it came down.
+    Caught_ comes_(int us){Physique b=self.b;int t=self.td+us;Stance was=standing_pose();Rig r=self.m.rig_and(was,t);P3 mid=whole_of(parts_of(b,r)).mid;At_ a=self.frame_at_(self.z-mid.z,true);P3 m=out_of_(a,p3(mid.x,mid.y-eased_64_(0,self.sinks,us,-SINKS_IN_,0),0));m=p3(m.x+a.o.x,m.y+a.o.y,m.z+a.o.z);
+        P3 y=out_of_(a,r.pelvis.y);P3 z=out_of_(a,r.pelvis.z);Stance p=stance_of_joints(joints_from(r));for(int s=0;s<2;s+=1){for(int k=0;k<=8;k+=1){if(k!=7){this_way_(p,s,k,into_(r.pelvis,one_long(was.w(s,k))));}}}
+        int w=eased_64_(0,4096,us,-JOINS_,0);int w2=eased_64_(0,4096,us,self.s.tread(LAST_STEP_-1).off-self.td,0);P3 v=self.j.comes_at_();int ms=us/1000;int up_=m_max(us,-FLIES_LAST_);
+        if(w>0){Stance g=stance_of_joints(self.j.gathering_at_(us));for(int s=0;s<2;s+=1){for(int k=0;k<4;k+=1){this_way_(g,s,k,one_long(g.w(s,k)));}}p=stance_between(p,g,w,4096);At_ u=self.j.upright_(0);y=one_long(mixed_(y,u.y,w));z=mixed_(z,u.z,w);z=one_long(along_by(z,y,-dot_(z,y)));P3 n=self.j.middle_(0);m=mixed_(m,p3(n.x+v.x*ms/1000*PER_MM,n.y+v.y*(up_/1000)/1000*PER_MM-fell_(up_)*PER_MM,n.z+v.z*ms/1000*PER_MM),w);}
+        At_ f=new At_{o:p3(0,0,0),x:across_both(y,z),y:y,z:z};List<P3> to=new List<P3>();List<P3> e=new List<P3>();for(int s=0;s<2;s+=1){to.push(self.on_line_(r.foot[s].o,1-2*s,m_max(r.foot[s].put(0,-b.tall*PER_MM*46/1000,b.tall*PER_MM*152/1000*70/100).y,0)));e.push(self.way_on_line_(r.foot[s].o,r.foot[s].z));}
+        P3 l=self.first.foot[0].o;int slows=ms*m_min(-ms,PLANTS_)/PLANTS_;to[0]=mixed_(to[0],p3(l.x+v.x*slows/1000*PER_MM,l.y,l.z+v.z*slows/1000*PER_MM),w);e[0]=one_long(mixed_(e[0],self.first.foot[0].z,w));P3 o=self.first.foot[1].o;to[1]=mixed_(to[1],p3(o.x+v.x*ms/1000*PER_MM,o.y,o.z+v.z*ms/1000*PER_MM),w2);e[1]=one_long(mixed_(e[1],self.first.foot[1].z,w2));
+        for(int go=0;go<2;go+=1){leg_goes_(b,p,0,f,m,to[0],e[0],mixed_(out_of_(a,knee_way_(r,0)),knee_way_(self.first,0),w));leg_goes_(b,p,1,f,m,to[1],e[1],mixed_(out_of_(a,knee_way_(r,1)),knee_way_(self.first,1),w2));}
+        Rig g=boned(b,p);g=borne_off(g,whole_of(parts_of(b,g)).mid,m,f);lies_flat_(g,0,4096);lies_flat_(g,1,4096-w2);return new Caught_{p:p,r:g};}
+    // A place beside the straight that they would have run, on the curve instead. A foot in the air, its ball so `high`, leans in with the leg; and a sole is flat though the leg leans, so a foot is a little further in than on the straight.
+    P3 on_line_(P3 q,int side,int high){int d=self.z-q.z;At_ g=self.frame_at_(d,false);int in_=(self.b.tall*46/1000+high/PER_MM)*(si64_(self.leans_(m_max(d,0)))>>10)/1024;int past=m_min(high/PER_MM/4,PASSES_)*self.leans_(m_max(d,0))/(20*G64);P3 o=out_of_(g,p3(q.x+(in_+side*past)*PER_MM,q.y,0));return p3(o.x+g.o.x,o.y,o.z+g.o.z);}
+    P3 way_on_line_(P3 q,P3 way){return out_of_(self.frame_at_(self.z-q.z,false),way);}
+    Rig rig(int us){return self.caught(us).r;}
+    Caught_ caught(int us){if(us>=0){return self.j.caught(us);}return self.comes_(us);}
+    // Which foot is on the ground then: 0 left, 1 right, less than nothing when neither is.
+    int foot_down(int us){if(us>=0){if(us<=self.j.push_ms()*1000){return 0;}return -1;}int t=self.td+us;for(int i=0;i<LAST_STEP_;i+=1){Tread q=self.s.tread(i);if(q.on<=t&&t<=q.off){return q.s;}}return -1;}
     // How long before the jump the step so many before it landed, microseconds, less than nothing.
     int step_on(int before){return self.s.tread(LAST_STEP_-before).on-self.td;}
 }
+// Which way a knee goes when it bends more.
+P3 knee_way_(Rig r,int s){P3 a=r.thigh[s].z;P3 c=r.shin[s].z;return one_long(p3((a.x+c.x)/2,(a.y+c.y)/2,(a.z+c.z)/2));}
 int radius_(int mm){return m_clamp(TIGHT_+(WIDE_-TIGHT_)*mm/BENDS_FOR_,TIGHT_,WIDE_);}
 export RunIn? runs_in(Able p,Flopped j){Sprint? s=strides(p,j.speed(),6);if(let q=s){Physique b=p.body();Sprinting m=sprinting(b,q);List<Bend_> l=new List<Bend_>();int a=j.came_()*G64*64;P3 at_=j.starts_under_();int x=at_.x*1024;int z=at_.z*1024;for(int d=0;d<24000;d+=ALONG_BY_){l.push(new Bend_{at_:p3(x/1024,0,z/1024),face:a/64});P3 t=flat_way_(a/64);x-=(t.x>>10)*ALONG_BY_*PER_MM;z-=(t.z>>10)*ALONG_BY_*PER_MM;if(d<STRAIGHT_FROM_){int turn=ALONG_BY_*3667*64/radius_(d);a-=eased_64_(turn,0,d,BENDS_FOR_,STRAIGHT_FROM_);}}
-        int td=q.tread(LAST_STEP_).on;Rig r=m.rig(td);P3 mid=whole_of(parts_of(b,r)).mid;Posed_ first=j.pushing_(0);RunIn w=new RunIn{j:j,b:b,m:m,s:q,line:l,td:td,z:mid.z,sinks:0,first:first.is_};int co=co64_(j.leans()*G64);w.sinks=mid.y-first.mid.y*1024/(co>>10);return w;}return none;}
+        int td=q.tread(LAST_STEP_).on-SHORT_;Rig r=m.rig(td);P3 mid=whole_of(parts_of(b,r)).mid;Rig first=j.rig(0);P3 low=j.middle_(0);RunIn w=new RunIn{j:j,b:b,m:m,s:q,line:l,td:td,z:mid.z,sinks:0,first:first};int co=co64_(j.leans()*G64);w.sinks=mid.y-low.y*1024/(co>>10);return w;}return none;}

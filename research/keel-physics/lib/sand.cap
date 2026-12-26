@@ -47,6 +47,7 @@ export opaque struct SandPit { int across;int along;int cell;int lies;int dice;L
     void falls_on_(int i,int k,int much){if(i<0||k<0||i>=self.across||k>=self.along){self.out+=much;return;}int o=self.at_(i,k);self.high[o]=self.high[o]+much;self.near_(i,k);}
     // How far down a round part from p to q reaches over a cell, thousandths of a mm, or a great height where it is not over it.
     int under_(SandSpot p,SandSpot q,int r,int x,int z){int dx=q.x-p.x;int dz=q.z-p.z;int l=dx*dx+dz*dz;int t=0;if(l>0){t=sand_least_(sand_most_(((x-p.x)*dx+(z-p.z)*dz)*1024/l,0),1024);}int ex=x-p.x-dx*t/1024;int ez=z-p.z-dz*t/1024;int d=r*r-ex*ex-ez*ez;if(d<=0){return 1<<40;}return (p.y*1000+(q.y-p.y)*1000*t/1024)-sand_root_(d*1000000);}
+    // CALL IT OFTEN: it clears only where the part is now, not the way there, so a part may go no further than one cell from one call to the next. In cells of 20 mm, a heel at 9 m a second needs a call every 2 ms.
     // The sand makes way for a part of something going at v. Some of it is thrown and the rest shoved to where the part is not. How much was moved, thousandths of a mm in one cell.
     int sand_takes(SandSpot p,SandSpot q,int r,SandSpot v,int heavy){int c=self.cell;int all_=0;int half=self.across*c/2;int fast=sand_root_(v.x*v.x+v.y*v.y+v.z*v.z);int level=sand_root_(v.x*v.x+v.z*v.z);
         int i0=sand_most_((sand_least_(p.x,q.x)-r+half)/c,0);int i1=sand_least_((sand_most_(p.x,q.x)+r+half)/c,self.across-1);int k0=sand_most_((sand_least_(p.z,q.z)-r)/c,0);int k1=sand_least_((sand_most_(p.z,q.z)+r)/c,self.along-1);
@@ -64,7 +65,8 @@ export opaque struct SandPit { int across;int along;int cell;int lies;int dice;L
     void sand_goes(int us){List<SandGrains> still=new List<SandGrains>();int half=self.across*self.cell/2;for(int j=0;j<self.air.len();j+=1){SandGrains g=self.air[j];int x=g.x+g.vx*us/1000;int y=g.y+g.vy*us/1000-SAND_FALLS_*us/1000*us/2000000;int z=g.z+g.vz*us/1000;int vy=g.vy-SAND_FALLS_*us/1000000;int fast=sand_root_(g.vx*g.vx+g.vy*g.vy+g.vz*g.vz);int keeps=1000000-sand_least_(SAND_FALLS_*fast/SAND_SINKS_*us/SAND_SINKS_,200000);int vx=g.vx*keeps/1000000;int vz=g.vz*keeps/1000000;vy=vy*keeps/1000000;
             int i=(x/1000+half)/self.cell;int k=z/1000/self.cell;if(z<0||x/1000+half<0||i>=self.across||k>=self.along){if(y<=0){self.out+=g.much;}else{still.push(new SandGrains{x:x,y:y,z:z,vx:vx,vy:vy,vz:vz,much:g.much});}continue;}
             if(vy<0&&y<=self.high[self.at_(i,k)]){self.falls_on_(i,k,g.much);}else{still.push(new SandGrains{x:x,y:y,z:z,vx:vx,vy:vy,vz:vz,much:g.much});}}
-        self.air=still;self.slides_(m_rounds_(us));}
+        self.air=still;self.slides_(sand_rounds_(us));}
+    // A round is half a millisecond whatever the size of the cells, and sand goes one cell a round at most: in finer cells the same slope slides more slowly.
     // Whatever is too steep goes down the steepest way until it is not, or for so many rounds: sand takes time to run.
     int slides_(int rounds){int moved=0;for(int n=0;n<rounds;n+=1){int some=0;int a0=sand_most_(self.x0-1,0);int a1=sand_least_(self.x1+1,self.across-1);int b0=sand_most_(self.z0-1,0);int b1=sand_least_(self.z1+1,self.along-1);if(a1<a0||b1<b0){return moved;}
             for(int kk=b0;kk<=b1;kk+=1){int k=kk;if(n%2==1){k=b0+b1-kk;}for(int ii=a0;ii<=a1;ii+=1){int i=ii;if(n%4>1){i=a0+a1-ii;}int o=self.at_(i,k);int h=self.high[o];int best=0;int to=-1;int ti=0;int tk=0;
@@ -78,7 +80,7 @@ export opaque struct SandPit { int across;int along;int cell;int lies;int dice;L
 }
 const List<int> SAND_ROUND_X_=sand_eight_(1,-1,0,0,1,1,-1,-1);const List<int> SAND_ROUND_Z_=sand_eight_(0,0,1,-1,1,-1,1,-1);
 List<int> sand_eight_(int a,int b,int c,int d,int e,int f,int g,int h){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);return l;}
-int m_rounds_(int us){return sand_most_(us/500,1);}
+int sand_rounds_(int us){return sand_most_(us/500,1);}
 export SandPit sand_pit(int wide,int long_,int cell,int seed){return sand_pit_lying(wide,long_,cell,SAND_LIES,seed);}
 // Damp sand lies steeper than dry: how much nobody we found has measured for a pit, so whoever asks for it says.
 export SandPit sand_pit_lying(int wide,int long_,int cell,int lies,int seed){int a=sand_most_(wide/cell,4);int b=sand_most_(long_/cell,4);return new SandPit{across:a,along:b,cell:cell,lies:lies,dice:(seed*7919+17)&2147483647,high:new List<int>(a*b,0),air:new List<SandGrains>(),out:0,x0:a,x1:-1,z0:b,z1:-1};}
