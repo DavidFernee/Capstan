@@ -12,14 +12,14 @@
 // Q is what the muscles manage. At every angle and every speed of the oar the pull on the handle is what the first joint to give out can bear, of ankles, knees, hips, back, shoulders and
 // elbows, by lib/brawn: so the pull rises while the knees open out, and falls as the arms take over.
 //
-// WRITTEN DOWN, and not found: how many strokes a minute; the ends of the arc; that a blade takes 5 degrees to go in and 10 to come out; 45 ms for a muscle to come on; and
+// WRITTEN DOWN, and not found: how many strokes a minute; the ends of the arc; that a blade takes 5 degrees to go in and 10 to come out; 100 ms for a muscle to come most of the way on; and
 // that hands and body come forward again smoothly in the time that is left. What a back can hold up, and how hard
 // a shoulder pulls down and back, are stand-ins, as they are in lifting: brawn's own shoulder is known to be too weak at that.
 //
 // Real numbers are 1/2^28 (keel-twin lib/science/real): metres, seconds, kilograms, newtons, radians.
 export const int PLACES_=33;const int QUICK_STEPS_=13;                               // speeds of the oar, half a radian a second apart
 const int BACK_BEARS=400;const int SHOULDERS_BEAR=110;                         // newton metres, each arm's for the second, for 61 kg that is not fat
-const int GOES_IN=5;const int COMES_OUT=10;const int BRAKES=60;                    // degrees, degrees, ms
+const int GOES_IN=5;const int COMES_OUT=10;const int BRAKES=60;const int COMES_ON=100;   // degrees, degrees, ms
 // The force square to a blade, over half the water's density, its area and speed squared, by the sine of the angle it is met at, tenths: Caplan and Gardner's lift and drag put together.
 const List<int> SQUARE_ON=square_on_table();List<int> square_on_table(){List<int> l=six_(0,220,430,650,850,1130);l.push(1450);l.push(1660);l.push(1760);l.push(1820);l.push(1850);return l;}
 export struct Oarsman { Able who;Physique body;Rower_ seat;int kg;List<int> mid;List<List<int>> pulls;List<List<int>> first_; }      // kg: real; mid: where their weight is, metres to the bow; pulls: newtons at the middle of the hands, by place and speed, flat out; first_: which joint gives out
@@ -65,6 +65,7 @@ export Crew_ crew_of(Shell shell,List<Oarsman> l,int cox_grams){int crew=0;for(i
     return new Crew_{shell:shell,l:l,mass:all_,crew:crew,drag:drag,area:qn(shell.blade_long*shell.blade_high*82/100,1000000),reach:qn(shell.out_(),1000),hold:qn(shell.in_(),1000),turns_:one_*n};}
 export struct Moment_ { int ms;int turn;int speed;int wet;int pull;int slip;int along; }                 // turn: 1/65536; speed: mm/s; wet: thousandths; pull: newtons on one pin, square to the boat's side; slip: mm/s of the blade; along: mm the boat has gone
 export struct Row_ { int rate;int effort;int speed;int range;int lowest_at;int drive;int watts;int work;int mean;int peak;int peak_at;int peak_turn;int catch_slip;int finish_slip;int metres;int good;List<Moment_> at_; }
+// As Holt and others 2020 count them: the drive is from the oar furthest forward to it furthest back, so it takes in the 60 ms in which it is stopped; the catch slips until a pin feels 196 N, the finish from when it feels less than 98.
 // speed, range: mm/s; times ms; watts: at the pins, each rower; work: watts of muscle, each; metres: mm a stroke; good: thousandths of the blades' work that moves the boat
 int within_(List<int> l,int u){int i=m_clamp(u>>Q_BITS,0,l.len()-2);return l[i]+q_mul(l[i+1]-l[i],u-i*Q_ONE);}
 int slope_(List<int> l,int u){int k=q_clamp(u,Q_ONE,q_int(l.len()-2));int i=m_clamp(k>>Q_BITS,1,l.len()-3);int f=k-i*Q_ONE;int a=(l[i+1]-l[i-1])/2;int b=(l[i+2]-l[i])/2;return a+q_mul(b-a,f);}
@@ -74,7 +75,7 @@ int pull_at_(Oarsman o,int u,int w){int i=m_clamp(u>>Q_BITS,0,PLACES_-2);int f=u
 int comes_back_(List<int> l,int u){return (u/(PLACES_-1)+q_div(within_(l,u)-l[0],l[l.len()-1]-l[0]))/2;}
 int place_back_(List<int> l,int part){int low=0;int high=q_int(PLACES_);while(high-low>8){int m=(low+high)/2;if(comes_back_(l,m)<part){low=m;}else{high=m;}}return low;}
 // The legs start the stroke hard and the arms finish it easily: how much of the effort asked for is used, thousandths, from the catch to the finish.
-const int HARD_AT_FIRST=1500;const int EASY_AT_LAST=400;
+const int HARD_AT_FIRST=1350;const int EASY_AT_LAST=550;
 int shared_(int effort,int u){int far=q_to(q_clamp(u/(PLACES_-1),0,Q_ONE),1000);return m_min(effort*(HARD_AT_FIRST+(EASY_AT_LAST-HARD_AT_FIRST)*far/1000)/1000,1000);}
 export int on_blade_(Crew_ c,int square,int along){int all_=q_mul(square,square)+q_mul(along,along);if(all_<Q_ONE/10000){return 0;}int s=q_div(q_abs(square),q_sqrt(all_))*10;int i=m_clamp(s>>Q_BITS,0,9);int k=(SQUARE_ON[i]*Q_ONE+(SQUARE_ON[i+1]-SQUARE_ON[i])*(s-i*Q_ONE))/1000;int f=q_mul(q_mul(c.area,k)*500,all_);if(square<0){return -f;}return f;}
 export Row_ rows(Crew_ c,int rate,int effort){int stroke=60000000/rate;Shell sh=c.shell;Rower_ seat=c.l[0].seat;int n=c.l.len();Oarsman o0=c.l[0];int oars=sh.oars();int two_pi=6*Q_ONE+76006567;int from_=seat.catch_*Q_ONE/WHOLE_TURN*6283185/1000000;int to=seat.finish*Q_ONE/WHOLE_TURN*6283185/1000000;int step=(to-from_)/(PLACES_-1);
@@ -85,18 +86,18 @@ export Row_ rows(Crew_ c,int rate,int effort){int stroke=60000000/rate;Shell sh=
             for(int i=0;i<n;i+=1){Oarsman o=c.l[i];c1=q_div(slope_(o.mid,u),step);c2=q_div(q_div(bend_of_places_(o.mid,u),step),step);mc+=q_mul(o.kg,c1);mcc+=q_mul(o.kg,q_mul(c1,c1));mc2+=q_mul(o.kg,c2);}
             int q=0;int dv=0;
             if(drive){wet=q_min(q_div(a-from_,GOES_IN*deg),q_div(to-3*deg-a,COMES_OUT*deg));wet=q_clamp(wet,0,Q_ONE);slip=q_mul(c.reach,w)-q_mul(v,cosa);force=q_mul(on_blade_(c,slip,q_mul(v,sina)),wet);force_n=force*oars;
-                on+=(Q_ONE-on)/45;for(int i=0;i<n;i+=1){q+=pull_at_(c.l[i],u,w)/1000*shared_(effort,u);}q=q_mul(q_mul(q,on),c.hold);muscle+=q_mul(q,w);
+                on+=(Q_ONE-on)/COMES_ON;for(int i=0;i<n;i+=1){q+=pull_at_(c.l[i],u,w)/1000*shared_(effort,u);}q=q_mul(q_mul(q,on),c.hold);muscle+=q_mul(q,w);
                 int r1=q_mul(force_n,cosa)-q_mul(c.drag,q_mul(v,v))-q_mul(mc2,q_mul(w,w));int r2=q-q_mul(force_n,c.reach)-q_mul(q_mul(mc,q_div(c2,Q_ONE)),q_mul(w,w));int d=mcc+c.turns_;int det=q_mul(c.mass/16,d)-q_mul(mc/16,mc);dv=q_div(q_mul(r1/16,d)-q_mul(mc/16,r2),det);acc=q_div(q_mul(c.mass/16,r2)-q_mul(mc/16,r1),det);
                 if(a>=to-3*deg||(w<0&&t>150)){drive=false;brake=BRAKES;w0=w;r.drive=t;acc=0;}}
-            if(!drive){if(brake>0){brake-=1;w=w0*brake/BRAKES;if(brake==0){back_from=a;letting=t+1;}}else{int go=q_div(q_int(t+1-letting),q_int(stroke-letting));int part=q_mul(comes_back_(o0.mid,q_div(back_from-from_,step)),(Q_ONE+q_cos(q_mul(go,two_pi/2)))/2);w=(from_+q_mul(place_back_(o0.mid,part),step)-a)*1000;}
+            if(!drive){if(brake>0){brake-=1;count+=1;w=w0*brake/BRAKES;if(brake==0){back_from=a;letting=t+1;}}else{int go=q_div(q_int(t+1-letting),q_int(stroke-letting));int part=q_mul(comes_back_(o0.mid,q_div(back_from-from_,step)),(Q_ONE+q_cos(q_mul(go,two_pi/2)))/2);w=(from_+q_mul(place_back_(o0.mid,part),step)-a)*1000;}
                 // nobody pushes on the water now, so what the boat and crew have between them only drag takes away
                 if(!coasts){coasts=true;have=q_mul(c.mass,v)+q_mul(mc,w0);}have-=q_mul(c.drag,q_mul(v,v))/1000;dv=(q_div(have-q_mul(mc,w),c.mass)-v)*1000;}
             // what the pin feels, square to the boat's side: the blade's push and the hands' together
-            int pin=q_mul(q_mul(force,gate),cosa);if(drive){work+=q_mul(q_mul(force,c.reach),w)*oars;useful+=q_mul(q_mul(force,cosa),v)*oars;sum+=pin;count+=1;if(pin>r.peak*Q_ONE){r.peak=pin>>Q_BITS;r.peak_at=t;r.peak_turn=q_to(q_div(a,deg),10);}if(!bit&&pin>q_int(100)){bit=true;r.catch_slip=q_to(q_div(a-from_,deg),10);}if(pin>q_int(100)){let_go=a;}}
+            int pin=q_mul(q_mul(force,gate),cosa);if(drive){work+=q_mul(q_mul(force,c.reach),w)*oars;useful+=q_mul(q_mul(force,cosa),v)*oars;sum+=pin;count+=1;if(pin>r.peak*Q_ONE){r.peak=pin>>Q_BITS;r.peak_at=t;r.peak_turn=q_to(q_div(a,deg),10);}if(!bit&&pin>q_int(196)){bit=true;r.catch_slip=q_to(q_div(a-from_,deg),10);}if(pin>q_int(100)){let_go=a;}}
             r.at_.push(new Moment_{ms:t,turn:q_to(q_div(a,two_pi),WHOLE_TURN),speed:q_to(v,1000),wet:q_to(wet,1000),pull:pin>>Q_BITS,slip:q_to(slip,1000),along:q_to(gone,1000)});
             if(v>most){most=v;}if(v<least){least=v;r.lowest_at=t;}
             v+=dv/1000;w+=acc/1000;a+=w/1000;gone+=v/1000;}
-        r.metres=q_to(gone,1000);r.speed=r.metres*1000/stroke;r.range=q_to(most-least,1000);r.watts=q_to(work/stroke/n,1);r.work=q_to(muscle/stroke/n,1);r.mean=q_to(sum/m_max(count,1),1);r.good=q_to(q_div(useful,q_max(work,Q_ONE)),1000);r.finish_slip=q_to(q_div(to-let_go,deg),10);if(m_abs(r.speed-before)<2){break;}before=r.speed;}
+        r.metres=q_to(gone,1000);r.speed=r.metres*1000/stroke;r.range=q_to(most-least,1000);r.watts=q_to(work/stroke/n,1);r.work=q_to(muscle/stroke/n,1);r.mean=q_to(sum/m_max(count,1),1);r.good=q_to(q_div(useful,q_max(work,Q_ONE)),1000);r.finish_slip=q_to(q_div(back_from-let_go,deg),10);if(m_abs(r.speed-before)<2){break;}before=r.speed;}
     return r;}
 // The effort that puts so many watts on the pins at so many strokes a minute.
 export Row_ rows_at(Crew_ c,int rate,int watts){int low=150;int high=1000;Row_ r=rows(c,rate,high);if(r.watts<=watts){return r;}for(int i=0;i<7;i+=1){int m=(low+high)/2;r=rows(c,rate,m);if(r.watts<watts){low=m;}else{high=m;}}return r;}
@@ -108,7 +109,7 @@ export Pulled_ pulls_on(Oarsman o,int rate,int effort,int drag_factor){int strok
     int heavy=q_div(q_div(qn(WHEEL_TURNS,10000),cog),cog);int slows=qn(drag_factor,1000000)*16;Pulled_ r=new Pulled_{rate:rate,effort:effort,watts:0,peak:0,peak_at:0,drive:0,ratio:0,long_:q_to(to-from_,1000),split:0,at_:new List<Moment_>()};int before=0;
     for(int k=0;k<60;k+=1){int a=from_;int w=0;int on=0;bool drive=true;int from_back=0;int since=0;int brake=0;int w0=0;int lost=0;r.at_=new List<Moment_>();r.peak=0;
         for(int t=0;t<stroke;t+=1){int u=q_div(a-from_,step);int drag=q_mul(slows,q_mul(wheel,wheel))/16;int spin=-q_div(drag,qn(WHEEL_TURNS,10000));lost+=q_mul(drag,wheel);int chain=0;
-            if(drive){on+=(Q_ONE-on)/45;int pull=q_mul(pull_at_(o,u,w)/1000*shared_(effort,u),on);int c1=q_div(slope_(o.mid,u),step);int c2=q_div(q_div(bend_of_places_(o.mid,u),step),step);int own=q_mul(o.kg,q_mul(c1,c1))+q_int(1);int swing=q_mul(q_mul(o.kg,q_mul(c1,c2)),q_mul(w,w));int acc=0;
+            if(drive){on+=(Q_ONE-on)/COMES_ON;int pull=q_mul(pull_at_(o,u,w)/1000*shared_(effort,u),on);int c1=q_div(slope_(o.mid,u),step);int c2=q_div(q_div(bend_of_places_(o.mid,u),step),step);int own=q_mul(o.kg,q_mul(c1,c1))+q_int(1);int swing=q_mul(q_mul(o.kg,q_mul(c1,c2)),q_mul(w,w));int acc=0;
                 if(w>=q_mul(wheel,cog)){acc=q_div(pull-swing-q_div(drag,cog),own+heavy);chain=q_mul(heavy,acc)+q_div(drag,cog);if(chain<0){chain=0;acc=q_div(pull-swing,own);}else{spin=q_div(acc,cog);}}else{acc=q_div(pull-swing,own);}
                 w+=acc/1000;if(chain>r.peak*Q_ONE){r.peak=chain>>Q_BITS;r.peak_at=t;}if(a>=to-qn(20,1000)){drive=false;w0=w;brake=BRAKES;r.drive=t;}}
             else if(brake>0){brake-=1;w=w0*brake/BRAKES;if(brake==0){from_back=a;since=t+1;}}
