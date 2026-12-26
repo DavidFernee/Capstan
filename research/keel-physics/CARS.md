@@ -51,6 +51,8 @@ A Toyota Yaris into a wall at 56.3 km/h: 394 mm dented on the mean stiffness of 
 - Tests 4 and 12 end far from where they should: up to twice the way they went. In test 4 both cars veer late, and how they were steered is not known.
 - The backs and sides of small cars are dented too little: 17 inches against 36 in test 4.
 - One corner in test 6 is dented 45 inches where the real one has 2.
+- Both come of the stiffnesses more than of the working. In the side and rear tests the real striking front is hardly marked (2 to 6 inches) while the other car goes in 19 to 36. By the published figures a full-size front would be in 31 inches by the time a small car's side is in 19. Softer sides and backs would cure it, but fitting them to these twelve crashes would leave nothing to test against, so they stand.
+- Tried and taken out: metal that drags its neighbours in with it, so that no dent slopes more steeply than 1 in 2, 1 in 1 or 2 in 1. Jolts and resting places came out no better, head-on dents worse.
 - Turning in empty space drifts by 3 parts in 1,000 at 480 steps a second, and under 1 in 1,000 at 1,920. It comes from the wheels' joints.
 
 ## Tyres and brakes
