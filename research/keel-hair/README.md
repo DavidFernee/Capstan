@@ -67,9 +67,16 @@ A drawn ribbon stands for several hairs, so a white one is not all white, and a 
 The hair does not need #1219's people. `onto/any_head` takes any head and body as triangles, with the heights of its chin, mouth, nose and crown, and where its hairline runs. `onto/athlete` does that for the people of `research/keel-athletes`, whose head is Keel's shared one (`research/keel-visage`, #1367):
 
 ```
-Skull k=skull_on(clay,sculptor,worn);                                                   // worn: their clothes, for long hair to lie on
-camera.stand(hair_on(k,sculptor,find_style("Long layers"),dry_hair(hair_type(2)),natural(8),seed,p3(0,0,0)));
+Haircut c=find_style("Short, brushed up in front");Brows b=full_brows();                // or natural_brows()
+roots_painted(head,sculptor,c,b,520);                                                   // after their paint_head: the skin under hair, brows and stubble. 520 with stubble, 200 for a shaven man, 0 for a woman
+Skull k=skull_for_cut(clay,sculptor,worn,c);                                            // worn: their clothes, for long hair to lie on
+camera.stand(hair_on(k,sculptor,c,dry_hair(hair_type(2)),0x4A3629,seed,p3(0,0,0)));
+camera.stand(face_hair_on(head,sculptor,clay,b,8,0x4A3629,0,seed));                     // brows, and stubble 0.8 mm long
 ```
+
+**Hair grows out of the skin (`onto/face.cap`).** One line, `grows_in`, says where hair begins. The colour of the skin, the hairs and how they thin, shorten and grow finer over the last 13 mm all go by it. A cut can set it back over the temples (`set_back`) and say how low it comes before the ears (`burned`). Brows are single hairs in short pieces, up at the inner end and over at the outer. Stubble is some 8,000 hairs, placed by the area of skin, as thick as a beard's. `skull_on` is still there for a cut that leaves the line alone.
+
+A portrait must be focused on the eyes. Focused on the middle of the head, at a wide stop, the face is smeared by millimetres and none of this can be seen.
 
 Or let the library choose, from whether they are a woman, their age, how dark their skin is (`melanin`, 0 to 1000) and their number:
 
@@ -82,7 +89,9 @@ camera.stand(hair_on(k,sculptor,h.cut_,h.is_,h.rgb,seed,p3(0,0,0)));
 
 For a film, keep one `Hairdo`, step it with `moved` and `live`, and stand `ribbons_of(d.grown(130,seed),sculptor,rgb,seed)` for each picture, with the same seed. The fashion library (#1361) swings its runners' ponytails so.
 
-It keeps the hairline that their own face has, and hangs as it should from a head that is turned, bowed or leaned. All 187 named styles can be asked for; brows, lashes and beards are still theirs. `sources.sh` lists the files as `ONTO`, to go after their `PHOTO`; `MORE` has what only `fits` and the catalogue's numbers need.
+Otherwise it keeps the hairline that their own face has. It hangs as it should from a head that is turned, bowed or leaned. All 188 named styles can be asked for; lashes and long beards are still theirs. `sources.sh` lists the files as `ONTO`, to go after their `PHOTO`; `MORE` has what only `fits` and the catalogue's numbers need.
+
+**Since `onto/face.cap`,** built against #1367 at `dfd350c9`, `fits` has been run on 28 people, a few of them again after a mend to the stubble. No hair of the head went through anybody, and brows and stubble start at the skin on all of them. **One is at fault:** on number 7, who bows and leans their head, 18 of 201 long locks of "Long hippie hair, 1960s" do not hang. The code before gives the same.
 
 **These files are not built by `check.sh` here,** because the people they need are on #1367's branch and not on this one. They were built and run against that branch at `05c7d479`, with one change to its camera (below). `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 256,023 hairs went through** head, body or shirt, 450 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: hair moving from one picture of a film to the next, helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
 
@@ -98,7 +107,7 @@ png_write(here,"hello_hair.png",portrait_of(d,downpour(),head_view(d,330,440,400
 
 | To choose | Write |
 |---|---|
-| A style | `find_style("Box braids")`; `style_number(4211)`, one of 12,461; or your own: `cut("Mine",WORN_LOOSE,120,300,320,300,260).parted(-30).fringed(CURTAIN)` |
+| A style | `find_style("Box braids")`; `style_number(4211)`, one of 12,464; or your own: `cut("Mine",WORN_LOOSE,120,300,320,300,260).parted(-30).fringed(CURTAIN)` |
 | Hair | `hair_type(1)` to `hair_type(8)`; then `.coarse()` `.fine_()` `.thickly(130)` `.coloured_as(dye(7))` `.grey(40)` `.worn(600)` |
 | A beard | `d.bearded(find_beard("Full beard"))`, or `beard_number(37)`, one of 230; or your own: `whiskers("Mine").lips(150,310,98,LIP_DOWN).chins(260,150)`. Brows fuller or thinner: `d.browed(130)` |
 | Weather | Keel cloth's: `fine` `breeze` `gale` `downpour` `hard_frost`. Here: `snowfall` `sea_spray` `sticky_heat` `dry_heat` `sea_fog` `drizzle` |
@@ -111,7 +120,7 @@ png_write(here,"hello_hair.png",portrait_of(d,downpour(),head_view(d,330,440,400
 ![Braids, twists, locs, rows, knots and afros](images/styles-3.jpg)
 ![Shaped curls, and styles of their time](images/styles-4.jpg)
 
-**187 named styles** in nine families, and **12,461** when each is worn in every parting, fringe, length and finish that makes sense for it. So the thousands are
+**188 named styles** in nine families, and **12,464** when each is worn in every parting, fringe, length and finish that makes sense for it. So the thousands are
 variations on 187 cuts, not thousands of separate designs. Any of them can go on any of the eight types of hair, in any colour, which is not counted.
 `programs/list_styles.cap` prints them.
 
@@ -219,6 +228,8 @@ Also before them, `programs/through.cap` put the 187 named styles on 94 people, 
 **On these heads**, the same run: **none of 5,990,377 hairs went through**; 3,970, one in 1,500, were ended or left out. A first run had found seven, all of long beards, through the thin rim of the collar, which is now taken thicker. `sweep` has not been run on them in full.
 
 **Since locks, soft hairlines and the finer light** (C back end), only samples have been run: `sweep 7 100` made 125 styles, none at fault; in `through 3 12`, 48 looks, none of 521,905 hairs went through, and 374, one in 1,400, were ended or left out. The full runs above are of the code before. `checks` passes with both back ends, 105 of 105.
+
+**Since the softer edge, the strands of tied hair and the cut brushed up in front**, `checks` passes 105 of 105, `sweep 7 100` has no style at fault, and in `through 3 12` none of 515,285 hairs went through; all with the C back end only. The native back end has not been run again.
 
 `check.sh` makes one style in a hundred; `check.sh all`, every one, and runs `through`.
 

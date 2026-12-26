@@ -6,3 +6,6 @@
 - Research prototype (`research/keel-hair/`): a person's style, curl, colour and grey can be picked from their number (`onto/picker.cap`), so a
   crowd does not share one head of hair. Quiffs lie down behind, an afro with faded sides has no ledge, and short grey hair is no
   longer patchy. Long braids, twists and locs hang close to the head and thicker, and each goes grey as one.
+- Research prototype (`research/keel-hair/`): hair, brows and stubble on Keel's athletes grow out of the skin. The edge of the hair is thin and
+  uneven, the skin beneath it darkens gradually, and brows and stubble are single hairs (`onto/face.cap`). There is a short men's cut brushed up in
+  front, with the temples set back, and tied hair lies in strands with some body, not smooth as a cap.
