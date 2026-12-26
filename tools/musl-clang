@@ -4,7 +4,8 @@
 # start files, links. Each argument goes where it belongs, so that a compile never sees a linker
 # option (Clang warns about one, which -Werror makes an error) and the link never loses one:
 #   compile only  -I -D -U -include -isystem -iquote -idirafter -x (with a joined or separate
-#                 value), -W... (not -Wl,), -w, -std=, -pedantic...
+#                 value), -W... (not -Wl,), -w, -std=, -pedantic..., -fbracket-depth= (GCC, which
+#                 links, does not know it)
 #   link only     -Wl,... -Xlinker X, -l -L (joined or separate), -static..., -pie, -no-pie,
 #                 -shared, -rdynamic, -nostdlib, -nostartfiles, objects and archives
 #   both          everything else (-O, -f..., -g..., -m..., -pthread, --coverage, ...)
@@ -27,7 +28,7 @@ while (( i < n )); do
     -Xlinker|-l|-L) link+=("$a" "${args[i+1]}"); i=$((i + 2)); continue ;;
     -c|-S|-E|-M|-MM|-fsyntax-only|--version|-dumpversion|-dumpmachine|-v|-print-*) link_mode=0; compile+=("$a") ;;
     -Wl,*|-l*|-L*|-static|-static-*|-pie|-no-pie|-shared|-rdynamic|-nostdlib|-nostartfiles) link+=("$a") ;;
-    -I*|-D*|-U*|-W*|-w|-std=*|-pedantic*|-ansi|-trigraphs|-MD|-MMD|-MP) compile+=("$a") ;;
+    -I*|-D*|-U*|-W*|-w|-std=*|-pedantic*|-ansi|-trigraphs|-MD|-MMD|-MP|-fbracket-depth=*) compile+=("$a") ;;
     *.o|*.a|*.so) link+=("$a") ;;
     -) sources+=("$a") ;;
     -*) both+=("$a") ;;

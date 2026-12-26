@@ -156,6 +156,23 @@ About six to eight weeks of focused work (#861). Alongside, for every row:
 - Publish a per-row disposition and count only rows meeting the declared threshold. Preserve
   separate counts for scoped guarantees and full-entry executable guarantees.
 
+## The severity gate at freeze (23 December 2026)
+
+The v1.0 severity gate David adopted on 23 December 2026 applies to every row
+([release scorecard](assurance/V1-RELEASE-SCORECARD.md#severity-gate)). At the release-candidate
+freeze:
+
+- **Every row not PREVENTED or FORMALLY ESTABLISHED needs a rating.** A row in any other
+  scorecard state (SAFELY REJECTED/CONTAINED, RESIDUAL or UNKNOWN) carries a CVSS v4.0 Base
+  (CVSS-B) vector and score for the reasonable worst case of the weakness in an admitted program,
+  scored as library code under the gate's definitions. A row at 4.0 or higher, or without a vector,
+  blocks the 1.0 release until it is fixed and retested; there is no waiver, and RESIDUAL is not
+  available at 4.0 or higher.
+- **The atlas classifications are frozen at the candidate.** The standing and layer of each row
+  are taken from the atlas at the candidate's commit and recorded with it. Reclassifying a row
+  after the freeze, or narrowing its scope, to clear it under the gate needs David's recorded
+  decision, and the feature that carries the weakness must actually be removed.
+
 ## Already done from the 4 December list
 
 CWE-798 extended to comments (CWE-615, #888); CWE-72 and six relatives (#890); CWE-1389 (#887);

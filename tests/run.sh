@@ -2,8 +2,9 @@
 # Capstan test suite.
 #
 #   tests/run.sh          standard run (about an hour and a half on four cores; CAPSTAN_SHARD=hol,
-#                         hol2, native, rest or rest2 runs one of its five parts)
-#   tests/run.sh --full   adds long fuzzing campaigns and the benchmark gate
+#                         hol2, native, rest or rest2 runs one of its five shards)
+#   tests/run.sh --full   adds long fuzzing campaigns and the benchmark gate (in CI as shards
+#                         linux1 to linux5 on Linux and macos1 to macos3 on macOS; see shard_parts)
 #
 # Sections:
 #   spec         every area of docs/SPEC.md is covered by tagged tests
@@ -112,14 +113,41 @@ tflags() { sed -n 's|^// flags: ||p' "$1" | head -1; }
 # The compiler for a test file: the test compiler if its flags hold a test option, else production.
 cfor() { case " $(tflags "$1") " in *" --privileged-tests "*|*" --seachest-tests "*) echo "$CT" ;; *) echo "$C" ;; esac; }
 
-# Shards. CI runs the pull-request suite as five parallel jobs: CAPSTAN_SHARD=hol, hol2, native, rest
-# or rest2.
-# Together they are exactly the whole suite: every section is in one shard block (`if in_shard X`
-# ... `fi  # shard X`), which tests/unit/run_shards.py checks. The default, all, runs everything
-# (the nightly --full run, releases and local runs).
+# Shards. Every section is in one shard block (`if in_shard X; then  # shard X` ... `fi  # shard X`),
+# and each block belongs to one part, X. A shard is a set of parts, listed in shard_parts below, and
+# CAPSTAN_SHARD=<shard> runs the blocks of its parts, in the order they appear here. CI runs the
+# suite as parallel jobs, one per shard, in three families, each of which divides the parts exactly
+# (every part in one shard of the family):
+#   - pull requests and pushes: hol, hol2, native, rest and rest2;
+#   - a full run (tests/run.sh --full: the nightly, merge trains, a dispatch with full: true) on
+#     Linux: linux1 to linux5, about an hour each;
+#   - a full run on macOS, whose runners are scarce: macos1 to macos3.
+# tests/unit/run_shards.py checks all of this, and that ci.yml runs each family where it should.
+# The default, all, runs everything at once (releases and local runs).
+shard_parts() {   # shard_parts NAME: the parts of shard NAME (one line per shard, in this exact form)
+  case "$1" in
+    hol) echo "hol" ;;
+    hol2) echo "hol2" ;;
+    native) echo "native native2" ;;
+    rest) echo "rest" ;;
+    rest2) echo "rest2 rest3 rest4 rest5" ;;
+    linux1) echo "native2" ;;
+    linux2) echo "hol hol2 native" ;;
+    linux3) echo "rest rest2" ;;
+    linux4) echo "rest3 rest4" ;;
+    linux5) echo "rest5" ;;
+    macos1) echo "rest4" ;;
+    macos2) echo "rest2 rest3" ;;
+    macos3) echo "rest hol hol2 native native2 rest5" ;;
+    *) return 1 ;;
+  esac
+}
 SHARD="${CAPSTAN_SHARD:-all}"
-case "$SHARD" in all|hol|hol2|native|rest|rest2) ;; *) echo "CAPSTAN_SHARD must be all, hol, hol2, native, rest or rest2, not $SHARD" >&2; exit 2 ;; esac
-in_shard() { [[ "$SHARD" == all || "$SHARD" == "$1" ]]; }
+if [[ "$SHARD" == all ]]; then PARTS=""
+elif ! PARTS="$(shard_parts "$SHARD")"; then
+  echo "CAPSTAN_SHARD must be all or a shard that shard_parts lists (hol, hol2, native, rest, rest2, linux1 to linux5, macos1 to macos3), not $SHARD" >&2; exit 2
+fi
+in_shard() { [[ "$SHARD" == all || " $PARTS " == *" $1 "* ]]; }
 # Generated reports (docs/CONFORMANCE.md, docs/CWE-ATLAS.md, docs/CWE-CATALOGUE.md) are regenerated
 # by the merge train in its own mechanical commit, so pull requests leave them alone and never
 # conflict over them. CAPSTAN_GENERATED=check (the default; trains, main, the nightly, releases and
@@ -750,7 +778,7 @@ fi
 out2=""
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/build/ccam_modules.cap" 2>&1)" &&
    out2="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/verification/ccam_lowering_m_reserved_tests.cap" "$ROOT/verification/fixtures/ccam_modules_fixture.cap" 2>&1)"; then
-  ok "v0.2-M lowering (step 2.1): modules by text (a reserved one refused without its pin), exports, the v0.2-M validator, scalar programs as under v0.1 (M-SUB-01)"
+  ok "v0.2-M lowering (steps 2.1, 2.3): modules by text (a reserved one refused without its pin), exports, the v0.2-M validator, scalar programs lowered to v0.1's instructions and run as under v0.1 (M-SUB-01), strings and their diagnostics, gated builtins refused"
 else
   bad "CCAM v0.2-M lowering" "$out${out2:-}"
 fi
@@ -783,6 +811,21 @@ if out="$($PY "$ROOT/tests/test_ccam_m_eval_driver.py" 2>&1)"; then
   while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
 else
   bad "CCAM v0.2-M driver (step 2.2)" "$out"
+fi
+# CCAM migration plan step 2.3: the one lowering emits the v0.1 lowering's instructions on the
+# scalar subset (the v0.1 lowering's test programs and generated programs, negative controls).
+if out="$($PY "$ROOT/tests/test_ccam_m_scalar_parity.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M scalar parity (step 2.3)" "$out"
+fi
+# CCAM migration plan step 2.3: strings and their run-time checks in the one lowering, through
+# the driver, against a build of each program (tests/accept, tests/runtime, generated programs),
+# with negative controls and the gated builtins refused.
+if out="$($PY "$ROOT/tests/test_ccam_m_strings.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M strings and run-time checks (step 2.3)" "$out"
 fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
@@ -857,6 +900,19 @@ if out="$(python3 -I "$ROOT/tests/std/collections_diff.py" "$ROOT" $coll_native 
   while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
 else
   bad "std/collections differential test" "$out"
+fi
+
+section "std/json: strict, bounded RFC 8259 / I-JSON parsing and writing (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/std/json_tests.cap" 2>&1)"; then
+  ok "std/json: $(tail -n 1 <<<"$out")"
+else
+  bad "std/json tests" "$out"
+fi
+# shellcheck disable=SC2086  # coll_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/json_diff.py" "$ROOT" $coll_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/json differential test" "$out"
 fi
 
 section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/std/chronometer.cap)"
@@ -2024,7 +2080,7 @@ if (( FULL )) && grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; t
 fi
 
 fi  # shard hol2
-if in_shard native; then  # shard native
+if in_shard native2; then  # shard native2
 section "native backend: x86-64 executables with no C compiler, differential against the C backend"
 # compiler/native.cap. Each program is built by both backends; standard output,
 # standard error and status must be identical. Programs using what the native
@@ -2454,6 +2510,30 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   else bad "end-to-end translation validation" "$(grep -v 'bytes equal' <<<"$out" | head -5)"; fi
 fi
 
+fi  # shard native2
+if in_shard native; then  # shard native
+section "native concurrency challenge: Watch inventory workload against an independent FIFO model (tests/concurrency_challenge/)"
+# GPT's challenge (verify.py says what it shows and what it does not: a single-threaded, cooperative
+# workload, no parallel or data-race claim). Every pull request runs --quick: the exhaustive
+# four-action traces, seeded campaigns, collector settings, generated C, malformed command lines and
+# seven compiled mutants. --full (the nightly and merge trains) adds a million submissions and four
+# concurrent processes. The natively built compiler is the one N2-N4 above built (capn1), else one
+# built here.
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  ccn="$tmp/capn1"
+  if [[ ! -x "$ccn" ]]; then
+    ccn="$tmp/cc-native"
+    "$C" native -o "$ccn" --rt "$ROOT/lib/native/rt.cap" $SRCF >"$tmp/cc-native.err" 2>&1 && chmod +x "$ccn" && launch_wrap "$ccn" || ccn=""
+  fi
+  ccq=(--quick); (( FULL )) && ccq=()
+  if [[ -z "$ccn" ]]; then bad "native concurrency challenge" "the native compiler did not build: $(head -3 "$tmp/cc-native.err")"
+  elif out="$($PY "$ROOT/tests/concurrency_challenge/verify.py" ${ccq[@]+"${ccq[@]}"} --native-compiler "$ccn" --compiler "$C" 2>&1)"; then
+    ok "native concurrency challenge${ccq:+ (quick)}: $(tail -1 <<<"$out" | sed 's/^ALL CHALLENGE CHECKS PASSED: //')"
+  else bad "native concurrency challenge" "$(tail -20 <<<"$out")"; fi
+else
+  echo "  skip  native concurrency challenge runs on Linux x86-64"
+fi
+
 fi  # shard native
 if in_shard rest; then  # shard rest
 section "io: standard input and files, native and stage 0"
@@ -2626,6 +2706,8 @@ else
   ok "generational collection fits the compiler within its full-collection peak heap ($(( genpeak / 1048576 )) MiB)"
 fi
 
+fi  # shard rest2
+if in_shard rest3; then  # shard rest3
 section "limits"
 $PY -c "n=100000; open('$tmp/deep.cap','w').write('int main() { return ' + '('*n + '1' + ')'*n + '; }\n')"
 $PY -c "n=1000; open('$tmp/blocks.cap','w').write('int main() { ' + 'if (true) { '*n + '}'*n + ' return 0; }\n')"
@@ -2644,6 +2726,9 @@ out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/interp0.py" "$tmp/interp.cap" 2>&
 if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out" && ! grep -q Traceback <<<"$out"; then ok "interpolation nesting gives a diagnostic in stage 0"; else bad "interpolation nesting (stage 0)" "exit $code: $(tail -1 <<<"$out")"; fi
 $PY -c "open('$tmp/wide.cap','w').write('int main() {\n' + ''.join('    int _v%d = %d;\n' % (i, i) for i in range(20000)) + '    return _v19999 - 19999;\n}\n')"
 if "$C" build -o "$tmp/wide.c" "$tmp/wide.cap" && "$CC" -O0 -std=gnu11 -w -I"$ROOT/runtime" "$tmp/wide.c" -o "$tmp/wide" && "$tmp/wide"; then ok "20,000-statement function"; else bad "wide" "failed"; fi
+# What the compiler accepts at its nesting limit, GCC and Clang accept too (Clang refuses C more than
+# 256 brackets deep unless tools/capstan-cc raises its limits).
+if out="$($PY "$ROOT/tests/unit/deep_nesting.py" "$ROOT" "$C" "$tmp/deep-nesting" 2>&1)"; then ok "$out"; else bad "nesting at the limit" "$out"; fi
 
 section "cwe atlas: red-team attempt for every code-level CWE"
 if out="$($PY "$ROOT/tests/cwe/atlas.py" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "cwe atlas" "$out"; fi
@@ -2656,6 +2741,8 @@ if out="$($PY "$ROOT/tests/fuzz/mutate.py" $MUT_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"
 WIT_N=5; (( FULL )) && WIT_N=200
 if out="$($PY "$ROOT/tests/fuzz/witness.py" $WIT_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "witness fuzz" "$out"; fi
 
+fi  # shard rest3
+if in_shard rest4; then  # shard rest4
 section "sanitizers"
 # Capstan programs (the compiler, the conformance programs, the examples, the formatter, and in
 # their own sections shroud, net, shackle and the language server) run under UBSan in trap mode,
@@ -2871,6 +2958,8 @@ else
   echo "  skip  UBSan in trap mode not available for $HOST_CC"
 fi
 
+fi  # shard rest4
+if in_shard rest5; then  # shard rest5
 if (( FULL )); then
   section "coverage"
   if [[ "$(uname)" != Linux ]] || ! command -v gcov >/dev/null || ! command -v gcc >/dev/null; then echo "  skip  coverage and compiler mutation run on Linux with gcc and gcov"
@@ -3037,6 +3126,6 @@ if [[ "$(uname -s)" == "Linux" ]]; then
   done
 fi
 
-fi  # shard rest2
+fi  # shard rest5
 echo "$pass passed, $fail failed$([[ "$SHARD" != all ]] && echo " (shard $SHARD)")"
 [[ $fail -eq 0 ]]
