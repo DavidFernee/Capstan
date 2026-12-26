@@ -6,3 +6,5 @@
   She has real pointe shoes: arched, with a long vamp, a flat stitched platform, pleats, a sole, tight crossed ribbons, and satin that shines along its weave.
   The shoes taper to the platform, their edge is drawn against the foot and tied in a small bow, and the ribbons run into the shoe and hold together where the ankle turns.
   Her knees straighten on pointe, and her tights are drawn smooth over them. Her feathers are long and follow the skirt.
+  Her shoes are now made on a last measured from photographs of empty pointe shoes, and can be drawn with nobody in them.
+  Her arms, hands, legs and feet no longer go through each other (`programs/mend` and `lib/apart_from`), low arms are held over the skirt, and the skirt lies over a raised leg.
