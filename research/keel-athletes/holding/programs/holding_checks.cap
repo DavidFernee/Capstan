@@ -1,0 +1,14 @@
+// How everything held is held, beside what was measured of people who are good at it.
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}}
+int side_deg_(int s){int v=m_clamp(m_abs(s),0,1024)*1024;int a=0;while(a<90&&turn_sine_((a+1)*WHOLE_TURN/360)<=v+400){a+=1;}if(s<0){return -a;}return a;}
+int main(){Tally t=new Tally{good:0,bad:0};
+    for(int k=0;k<3;k+=1){int which=GOLF_DRIVE;if(k==1){which=BAT_SWING;}if(k==2){which=HOCKEY_HIT;}Holding h=hold_of(which);Movement m=sport(which);
+        for(int w=0;w<2;w+=1){Physique b=adult_of(Grown.Woman,1660,62,26).trained(700);string who="a woman of 1660 mm";if(w==1){b=adult_of(Grown.Man,1840,82,26).trained(700);who="a man of 1840 mm";}Played g=played(b,m);
+            List<Reading> l=h.measured(b,g);for(int i=0;i<l.len();i+=1){Reading r=l[i];t.that(r.ok,$"{h.name}, {who}, {when_name(r.w.when_)}: {what_name(r.w.what)}, {r.got}, wanted {r.w.low} to {r.w.high}");}
+            // The wrists, all the way through: no further than wrists go; and the palms where the grip says.
+            int back=0;int fore=0;int down=0;int up=0;int twist=0;int off=0;int out=0;for(int ms=0;ms<=m.lasts();ms+=20){Stance p=g.at(b,ms);Lead ld=m.led_at(ms);off=m_max(off,led_arms(b,m,m.posed(ms),ms)/PER_MM);
+                for(int s=0;s<2;s+=1){Wrist q=wrist_of(s,one_long(p.w(s,0)),one_long(p.w(s,1)),one_long(p.w(s,2)),one_long(p.w(s,3)));back=m_max(back,side_deg_(q.back));fore=m_max(fore,-side_deg_(q.back));down=m_max(down,side_deg_(q.down));up=m_max(up,-side_deg_(q.down));twist=m_max(twist,m_abs(side_deg_(q.twist)));out=m_max(out,angle_of(p.w(s,3),palm_on(s,m.grips[s],one_long(ld.along),ld.face)));}}
+            t.that(back<=70&&fore<=70&&down<=40&&up<=30,$"{h.name}, {who}: wrists go {back} degrees back, {fore} forward, {down} to the little finger and {up} to the thumb");t.that(off<=20,$"{h.name}, {who}: hands within {off} mm of the handle");t.that(out<=3,$"{h.name}, {who}: palms within {out} degrees of where the grip puts them");}}
+    Holding e=golf_hold();int n=e.asked.len();e.wants(FRONT_KNEE,AT_READY,0,1,"");t.that(e.asked.len()==n,"a range that does not say where it comes from is not taken");
+    t.that(v_points(0)==90&&v_points(90)==180&&v_points(-90)==0,"a V down the back of the bat has the palm a quarter turn round");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

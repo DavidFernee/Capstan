@@ -23,7 +23,7 @@ export struct Life { int sun;int smoke;int tired;int smiles;int frowns; }
 export struct Hide { int melanin;int oil;int freckles;int ruddy;int smooth; }
 export const int SHAVEN=0;export const int CROPPED=1;export const int TIED_BACK=2;export const int COILED=3;export const int FALLING=4;export const int BRAIDED_=5;export const int ROWS_=6;
 export const int PLAITED_=0;export const int TWISTED_=1;export const int LOCKED_=2;   // what braided hair is made into: plaits of three, twists of two, or locs
-export struct Mane { int style;int red;int green;int blue;int grey;int recede;int beard;int beard_long;int lash;int long_;int wave;int fringe;int part;int fade;int rope;int apart; }   // beard: how thick, in hundredths; beard_long: tenths of a millimetre; lash: how much longer the lashes are, in hundredths
+export struct Mane { int style;int red;int green;int blue;int grey;int recede;int beard;int beard_long;int lash;int long_;int wave;int fringe;int part;int fade;int rope;int apart;int high; }   // beard: how thick, in hundredths; beard_long: tenths of a millimetre; lash: how much longer the lashes are, in hundredths; high: how much further up the forehead it starts, tenths of a millimetre
 // Of hair that falls: long_, its length in millimetres; wave, how much it waves, 0 to 100; fringe, 1 for one; part, how far to a side it parts, in tenths of a millimetre.
 // A wave over 100 is a ringlet. Of cropped and coiled hair: fade, 0 to 100, how close it is clipped at the sides. Of braids and of rows, which are braided
 // flat to the head from the brow to the nape: rope, what they are made into; apart, how far from one to the next, in tenths of a millimetre; long_, how far they hang.
@@ -31,11 +31,11 @@ export struct Mane { int style;int red;int green;int blue;int grey;int recede;in
 // How a feeling reaches the face. shows: hundredths of the usual. brow and mouth: how much of it goes to each half, in
 // hundredths. lopsided: how much less the right side does. guarded: how hard the lips are held against it.
 export struct Manner { int shows;int brow;int mouth;int lopsided;int guarded; }
-export struct Looks_ { Years age;Shaping shape;Life life;Hide hide;Mane mane;Manner manner;int iris;int seed;bool she;Ear left;Ear right;
+export struct Looks_ { Years age;Shaping shape;Life life;Hide hide;Mane mane;Manner manner;int iris;int seed;bool she;Ear left;Ear right;Setting? set;      // set: their own measured face, if there is one (lib/settle)
     void given_ears(int number){self.left=own_ear(number,1);self.right=own_ear(number,2);}
 }
 export Looks_ plain_looks(int years){
-    return new Looks_{age:years_old(years),shape:middling(),life:new Life{sun:30,smoke:0,tired:10,smiles:40,frowns:30},hide:new Hide{melanin:55,oil:0,freckles:10,ruddy:0,smooth:0},mane:new Mane{style:CROPPED,red:1900,green:1130,blue:720,grey:0,recede:0,beard:0,beard_long:8,lash:0,long_:0,wave:0,fringe:0,part:0,fade:0,rope:0,apart:0},manner:new Manner{shows:100,brow:100,mouth:100,lopsided:0,guarded:0},iris:0,seed:3,she:false,left:plain_ear(),right:plain_ear()};
+    return new Looks_{age:years_old(years),shape:middling(),life:new Life{sun:30,smoke:0,tired:10,smiles:40,frowns:30},hide:new Hide{melanin:55,oil:0,freckles:10,ruddy:0,smooth:0},mane:new Mane{style:CROPPED,red:1900,green:1130,blue:720,grey:0,recede:0,beard:0,beard_long:8,lash:0,long_:0,wave:0,fringe:0,part:0,fade:0,rope:0,apart:0,high:0},manner:new Manner{shows:100,brow:100,mouth:100,lopsided:0,guarded:0},iris:0,seed:3,she:false,left:plain_ear(),right:plain_ear(),set:none};
 }
 // Where a woman's face starts from. Beside a man's, on the average: a smoother brow under a more upright forehead, brows that
 // are finer, higher and more arched, a smaller nose, fuller lips, a narrower jaw and chin, larger eyes for the face, a slimmer
@@ -69,7 +69,7 @@ int temple(int f){
 export int within_hair(Mane mn,int seed,Spot p,int f,int py,int pz){
     int gone=mn.recede;bool long_=mn.style==TIED_BACK||mn.style>=FALLING;int out_=fx_max(pz-250,0);int line=790+pz*4/100-out_*out_*14/10000;
     // Under long hair the line is rounder: about 58 mm up from between the brows at the middle, as measured in women.
-    if(long_){line=775-pz*pz*9/10000;}line+=gone*fx_min(140+pz,420)*9/1000;
+    if(long_){line=775-pz*pz*9/10000;}line+=gone*fx_min(140+pz,420)*9/1000+mn.high;
     if(f>=150){int low=-190;if(long_){low=62;}line=fx_min(line,fx_max(temple(f-gone/2),low));}
     else{line=130;if(f>-130&&pz<700){line=-60;if(long_){line=20;}}}
     if(f<-130){line=60-(-130-f)*70/100;}line=fx_max(line,-620);
