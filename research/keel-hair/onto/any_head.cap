@@ -60,13 +60,15 @@ int most_up(Skull k){return EYES_AT+height_here(k.whose,17760)*16/10-k.cy-4;}
 export Root root_at(Skull k,int y,int turn_){int up=m_min(EYES_AT+height_here(k.whose,y)*16/10-k.cy,most_up(k));P3 a=skin_at(k,up,turn_);return new Root{y:y,turn_:turn_,at_:a,out_:way_off(k,up,turn_,a),back:(a.x-k.cx)*10/16-20,side:a.z*10/16};}
 export P3 head_at(Person p,int y,int turn_){int w=760;if(y<16000){w=760-(16000-y)*30/100;}return p3(-w*m_cos(turn_)/16384,y,w*m_sin(turn_)/16384);}       // near enough, for how far from the middle a beard's edges are
 export int hair_edge(Person p,int turn_){int f=turn_&4095;if(f>2048){f=4096-f;}int i=m_min(f/32,63);return p.edge[i]+(p.edge[i+1]-p.edge[i])*(f-i*32)/32;}
+// The edge of hair wanders: a millimetre or two up and down, every centimetre or so.
+int edge_wander(int a){int i=(a&4095)/64;int f=(a&4095)%64;int one=dice(77,i);int two=dice(77,(i+1)%64);return (one+(two-one)*f/64-512)*22/512;}
 int flat_at(Skull k,int y){int up=m_min(EYES_AT+height_here(k.whose,y)*16/10-k.cy,most_up(k));P3 a=skin_at(k,up,1024);return m_max(a.z*10/16,6);}
 export List<Root> roots(Skull k,int spacing,int seed){
     List<Root> l=new List<Root>();Person p=k.whose.who;int n=0;int y=15800;
     while(y<17758){
         int w=flat_at(k,m_min(y,17750));int w2=flat_at(k,m_min(y+10,17755));int lean_=root_of(100+(w-w2)*(w-w2))+2;int dy=m_max(spacing/10*10/m_max(lean_,10),1);
         int round_=w*710/100*10;int m=m_max(round_*(dy*lean_)/m_max(spacing*spacing,1),1);           // a head is longer than it is wide
-        for(int i=0;i<m;i+=1){n+=1;int a=(i*4096+dice(seed+11,n)*4)/m+dice(seed+13,y)*4;a=a&4095;int yy=m_min(y+dice(seed+17,n)*dy/1024,17756);int soft=(dice(seed+19,n)-300)/14;if(yy<hair_edge(p,a)+soft){continue;}l.push(root_at(k,yy,a));}
+        for(int i=0;i<m;i+=1){n+=1;int a=(i*4096+dice(seed+11,n)*4)/m+dice(seed+13,y)*4;a=a&4095;int yy=m_min(y+dice(seed+17,n)*dy/1024,17756);int soft=(dice(seed+19,n)-420)/14+edge_wander(a);int by=a+(dice(seed+23,n)-512)/11;if(yy<hair_edge(p,by)+soft){continue;}l.push(root_at(k,yy,a));}
         y+=dy;}
     return l;
 }

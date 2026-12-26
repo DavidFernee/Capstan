@@ -6,7 +6,9 @@
 export const int HAND_BONE=1000;
 const int WRIST_MELTS=8;                      // mm over which hand and arm run into each other; more of it and the wrist swells
 // The hand of one side in this rig's pose, before it is flesh.
-LivingHand posed_hand_(Physique b,Rig r,int i,int per){int size=per*1000/PER_MM;if(b.woman){size=size*915/1000;}int stout=1000+b.fat*120/1000;if(r.wishes.len()>i){return hand_posed(size,stout,r.wishes[i]);}Wish w=rested_(r.grip[i*3],r.grip[i*3+1],r.grip[i*3+2]);if(r.held.len()>0){w=closed_on_(size,stout,w,r.held[0],r.hand[i],i);}return hand_posed(size,stout,w);}
+// Which of the things held is in this hand: the one that passes nearest its palm.
+int nearest_held_(Rig r,int i){int best=0;int least=1<<40;P3 o=r.hand[i].o;for(int k=0;k<r.held.len();k+=1){Held h=r.held[k];P3 d=less(o,h.mid);int t=m_clamp((d.x*h.along.x+d.y*h.along.y+d.z*h.along.z)>>20,-h.half,h.half);P3 p=along_by(h.mid,h.along,t);int f=far_apart(p,o);if(f<least){least=f;best=k;}}return best;}
+LivingHand posed_hand_(Physique b,Rig r,int i,int per){int size=per*1000/PER_MM;if(b.woman){size=size*915/1000;}int stout=1000+b.fat*120/1000;if(r.wishes.len()>i){return hand_posed(size,stout,r.wishes[i]);}Wish w=rested_(r.grip[i*3],r.grip[i*3+1],r.grip[i*3+2]);if(r.held.len()>0){w=closed_on_(size,stout,w,r.held[nearest_held_(r,i)],r.hand[i],i);}return hand_posed(size,stout,w);}
 // What a pose asks for. In a hand left alone, neither spread nor shut nor reaching over the palm, the thumb lies in beside the first finger.
 const int THUMB_NEAR=26;                      // degrees nearer than Keel's hands have it
 Wish rested_(int curl,int fan,int thumb){Wish w=wished(curl,fan,thumb);int left_alone=m_clamp(1000-m_max(fan*10/7,m_max(m_max(curl,0)*10/7,thumb)),0,1000);w.n[THUMB_LIFT]=w.n[THUMB_LIFT]-THUMB_NEAR*16*left_alone/1000;w.n[THUMB_MID]=w.n[THUMB_MID]+10*16*left_alone/1000;return w;}

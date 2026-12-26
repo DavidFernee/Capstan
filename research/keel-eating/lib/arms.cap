@@ -1,12 +1,12 @@
 // Keel eating: arms. A hand put where a meal wants it, with what it holds pointing the right way, and no joint bent further than it goes.
 //
-//   Grip g=stick_grip(b,64);                          the hand closed by its muscles, and where in it the thing lies
+//   Grasp g=stick_grip(b,64);                          the hand closed by its muscles, and where in it the thing lies
 //   At_ h=hand_for(side,g.at,g.along,g.across,place,way,near);         the wrist that puts that place of the hand at `place`, `along` along `way`
 //   arm_to(b,pose,side,h,elbow);                      bends that arm to it
 //   Bent k=bent(rig,side);                            how far wrist and forearm are then bent, degrees
 //
 // A grip is in a hand's own frame, whichever hand it is: x out of the back, y to the elbow, z to the thumb. Places are 1/32 mm, ways 1/2^20.
-export struct Grip { Wish shut;Wish open;P3 at;P3 along;P3 across; }              // along: the way the thing lies; across: from the thumb's pad to the fingers'
+export struct Grasp { Wish shut;Wish open;P3 at;P3 along;P3 across; }              // along: the way the thing lies; across: from the thumb's pad to the fingers'
 // How far a wrist goes, degrees: to the palm 80, back 70, to the thumb 20 (American Academy of Orthopaedic Surgeons' usual values); and the forearm 80 either
 // way from the thumb being up. To the little finger the usual value is 30, but people go further: 28 in 120 Korean adults, 39 by goniometer (doi
 // 10.1177/1558944717730604), and 40 in everyday tasks (40 adults, Mayo Clinic, "Functional ranges of motion of the wrist joint"). So 36, about their mean.
@@ -53,8 +53,8 @@ export Bones hand_bones(Physique b){return bones(hand_size(b),1000+b.fat*120/100
 export P3 kept_place_(P3 p){return p3(kept_(p.x),kept_(p.y),kept_(p.z));}
 export P3 kept_way_(P3 a){return one_long(p3(a.x>>8,a.y>>8,a.z>>8));}
 // A stick, `thick` tenths of a millimetre, between the pads of thumb, index and middle finger (keel-hands/lib/pinch), as muscles come to hold it.
-export Grip stick_grip(Physique b,int thick){Pinched q=pinching(hand_bones(b),1000,thick,1000);q.run(700);Wish w=q.lies().wrist(0,0);
+export Grasp stick_grip(Physique b,int thick){Pinched q=pinching(hand_bones(b),1000,thick,1000);q.run(700);Wish w=q.lies().wrist(0,0);
     Wish o=w.again_();for(int f=0;f<2;f+=1){o.n[knuckle(f)]=o.n[knuckle(f)]-15*16;}o.n[THUMB_SWING]=o.n[THUMB_SWING]-10*16;o.n[THUMB_MID]=o.n[THUMB_MID]-6*16;
-    return new Grip{shut:w,open:o,at:kept_place_(q.at_),along:kept_way_(q.along),across:kept_way_(q.face)};}
+    return new Grasp{shut:w,open:o,at:kept_place_(q.at_),along:kept_way_(q.along),across:kept_way_(q.face)};}
 // How far n has gone from a to b, 0 to 1024, leaving and arriving gently.
 export int softly(int n,int a,int b){int t=m_clamp((n-a)*1024/m_max(b-a,1),0,1024);return (t*t*(3072-2*t))>>20;}
