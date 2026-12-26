@@ -9,3 +9,4 @@
   Her shoes are now made on a last measured from photographs of empty pointe shoes, and can be drawn with nobody in them.
   Her arms, hands, legs and feet no longer go through each other (`programs/mend` and `lib/apart_from`), low arms are held over the skirt, and the skirt lies over a raised leg.
   Her legs move the skirt aside and no longer fling it, and her bodice breathes with her.
+  Her tutu tilts as one stiff disc and never blows up like a loose skirt, and her tights and ribbons stay whole when she flexes her foot.
