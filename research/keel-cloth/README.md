@@ -44,6 +44,44 @@ What it does **not** do: find a garment, an object or a person in a picture. A p
 
 *Square neck, halter with a slit, one shoulder, and three tiers. General styles, not anybody's designs.*
 
+## Finery
+
+![Eight evening dresses on dress forms](images/evening.jpg)
+
+*Gilded velvet, velvet scrolls on satin, butterflies in satin, peacock embroidery; cloth of gold, spangles, shot taffeta, watered silk. The dresses are a plain general cut; the period cuts are under Great gowns, below.*
+
+```
+o.wear(longer(sundress(peacock_embroidery()),140));
+Fabric f=spangled(silk_satin().dyed(0x101820),6,0xE8D9A8,700);     // 6 mm spangles over seven tenths of any cloth
+Fabric g=figured(silk_satin(),velvet(),SCROLLS,230);               // one cloth woven into another, in a pattern
+photo_of(o,gallery(),here,"picture.png");                          // a photographer's lamps instead of a sky
+```
+
+`lib/finery.cap` has twelve stuffs, and what they are made with goes on any fabric: `of_metal`, `shot_with`, `watered`, `figured`, `fading`, `spangled`, `beaded`, `jewelled`, `sewn_with`, `with_vines` and, over those, `swagged`. Metal shows its surroundings in its own colour; pile stands above its ground and shades it; a shot cloth changes colour as it turns; a net is open and what is behind it is seen through it.
+
+![Eight of them close to](images/finery.jpg)
+
+**What prompted them.** Celebrated pieces of about 1898 to 1925. `lib/finery.cap` says beside each what it was, who made it, where, when and the source. Every pattern is drawn here by rule and none is copied from a picture. No house's name or mark is on anything, and none has approved this. A piece is used only if it was shown or published before 1931 and its known designer died before 1955, which is a careful reading of the rules of the United States, Australia and the European Union, not legal advice. Left out for that reason: the Delphos gown (Henriette Negrin, its credited designer, died in 1965).
+
+**Limits.** Weight and stiffness of these stuffs are usual or estimated, not measured, and how they shine was set by eye. The light, and the green and apricot silks of the 1887 gown, have been set beside a museum's photograph of the real dress; the rest have not. Embroidery and beads are shaded, not solid, so they do not stand out at the edge of a fold. Cut stones do not bend light through themselves. Patterns run straight on over a seam. `programs/finery.cap` and `programs/gowns.cap` draw the pictures; `programs/finery_checks.cap` has five checks. The sheets above come from one run of each program for every stuff.
+
+## Great gowns
+
+![Eight gowns of 1887 to 1924 on a stand](images/great-gowns.jpg)
+
+*After Charles Frederick Worth 1887, Jean-Philippe Worth 1898, the House of Worth 1898 to 1900, the peacock dress of 1903, Poiret 1912, Callot Soeurs about 1914, Gallenga about 1920 and Lanvin 1924.*
+
+```
+Outfit o=on_a_gown_stand();dress_in(o,DAMASK_1887);o.stand(rest_joints());
+Garment g=evening_gown(a_gown().trained(700).belled(800).necked(13050,13550,13300).scooped(700),moire_silk());
+```
+
+`lib/gown.cap` cuts a gown: a boned bodice with its neckline and point, a skirt over petticoats with its bell or dome, bustle, folds and train, a frill, and sleeves. `lib/great_gowns.cap` holds the eight, each with what it is, who made it, where, when, its background and the source written above it. They are studies and not copies. `house WHICH VIEW TALL` draws one.
+
+![The 1887 gown beside the real one](images/gown-beside-photograph.jpg)
+
+*Left: the Metropolitan Museum of Art's own photograph of [155770](https://www.metmuseum.org/art/collection/search/155770), public domain. Right: ours. Not yet photorealistic: the real silk has finer creases, richer weaving and far more handwork. The leaves and cords stand up to a millimetre and a half off the cloth on the newer people, and lie flat in this folder's own renderer.*
+
 ## Uniforms
 
 ```
@@ -106,7 +144,7 @@ Sweat comes out where people sweat most, soaks through, and dries by the weather
 
 ## Under women's clothes
 
-![Twelve bras on dress forms, before and behind](images/bras.jpg)
+![Bras on dress forms, before and behind](images/bras.jpg)
 
 **Every garment hangs over a bra.** A woman has one on from the start, and every garment is measured, hung and moved over it, so cloth goes straight across from the fullest part of one side to the other and falls from there. It is never drawn in round each breast, dry or soaked. This is in the measurements themselves (`over_a_bra` in `lib/wearer`), so somebody cutting a new garment need not think of it. The layer under everything goes straight across too.
 
@@ -118,17 +156,114 @@ BraSize s=bra_size(o.wearer_());              // s.label() is "12C"
 Outfit f=on_a_form(person_from(12));          // a dress form with her measurements
 ```
 
-`lib/bra.cap` cuts twelve, to whoever is to wear them: moulded, full cup, balconette, wire-free, longline, strapless and front-closing for every day; studio, compression, high impact, zip-front and high-neck for sport. `programs/bras.cap` draws them on dress forms and on four athletes. They are general shapes that many makers use, copied from no maker, with no name or mark. They go on over the layer that is under everything, which stays where it is.
+`lib/bra.cap` cuts nineteen, to whoever is to wear them: moulded, full cup, balconette, wire-free, longline, strapless, front-closing, soft and square-necked for every day; studio, compression, high impact, zip-front, high-neck, panelled, longline and cross-strap for sport; a nursing one, and one pocketed to hold a form after a mastectomy. `programs/bras.cap` draws them on dress forms and on four athletes. They are general shapes that many makers use, copied from no maker, with no name or mark. They go on over the layer that is under everything, which stays where it is.
 
 ![Each of the twelve on six sizes](images/bra-sizes.jpg)
 
 *Each kind on six sizes, smallest at the left; every other one is turned to the side (`programs/sizes.cap`).*
 
+**Any woman.** `programs/sizes.cap` puts every kind on bands 8 to 42 and cups AA to past K, heights from 1.40 to 1.95 m, ages from eighteen to ninety, every pairing of wide or close, high or low, round or long, uneven sides, after a mastectomy on one side or both, and with child: 1,932 in all. `shaped()`, `uneven_bust()` and `expecting()` in `people/build` say which. Before this a stout woman's bust was set inside her ribs, and the skin was measured no further than 36 cm from the spine.
+
 **Straps are in tension.** Each finds its way over the shoulder as a string would, lying on what stands out and going straight across hollows. Everyday ones have a slider and a ring; those for sport are padded and bound. The sports ones have mesh at the throat, under the cups and between the shoulder blades; a full cup, a balconette, a longline and a strapless one are seamed or boned where such things are.
 
-**Some movement is left, as in life.** A weight on a spring and a damper follows the movement of the chest. The figures for the body alone are published ones; what a bra adds is worked out from its cloth, the width and stretch of its straps, the depth of its band and its cut. The bra, what is under it and what is over it go together. `goes_by()` measures it.
+**How each one holds.** Each side is a weight on springs and dampers, moved by the chest in all three directions, for only about half of the movement is up and down. A body holds it less firmly along one slanting line than across it, and more firmly the larger it is. What a bra adds is worked out from its cloth, the width and stretch of its straps, the depth of its band and its cut, and it only holds up; nothing is taken to push sideways. `goes_in(a_side(grams,holds),RUNNING)` measures it, and `programs/support.cap` prints it for every bra and swimsuit, in three sizes, walking and running. The bra, what is under it and what is over it go together; `programs/film.cap` has three women at an easy run on the spot, moved by the same sums.
+
+From end to end, ahead by outwards by up, in millimetres:
+
+| Women, running | Measured | Here |
+|---|---|---|
+| D cup, nothing (9 km/h, ten women) | 41 by 50 by 60 | 41 by 51 by 62 |
+| D cup, everyday bra | 34 by 36 by 34 | 34 by 40 by 33 |
+| D cup, sports bra | 24 by 26 by 18 | 23 by 26 by 18 |
+| A to C cups, nothing (10 km/h, fifteen women) | 32 by 45 by 58 | 35 by 43 by 55 |
+| 32F to 36E, nothing (10 km/h, twenty-four women) | 60 by 77 by 85 | 55 by 68 by 90 |
+| D cup, nothing, walking: all three together | 42, give or take 10 | 34 |
+
+**The first five rows were fitted to and are no test of it; only the last was not.** The spring that the fit gave for a body alone is 268 N/m, where Cai and others measured 245. The weights of the three groups (250, 450 and 850 g a side) and the way the chest moves are ours, for the studies give bra sizes only. No garment here has been worn or measured. It is a figure for clothes and sport, not a medical one.
 
 **The bodies under all this were put right as well,** in `lib/people/anatomy` of #1219: the upper back was a ledge five centimetres deep and is now an even slope from the nape over the shoulder blades, the chest slopes down from the collarbone, and the hip runs into the thigh. `tests/test_anatomy.py` still passes on three hundred bodies.
+
+## To go with a bra
+
+`lib/lower.cap` has seven kinds of brief, from low on the hip to one over a bump and a soft high one for after a birth or an operation. `o.wear(to_match(NURSING,jersey()))` picks the kind that goes with a bra; `briefs(HIGH_BRIEF,f)` chooses one. They are cut like the lower half of the swimwear, and are shown on shop forms. On people they go over the layer that is under everything, which stays.
+
+![Bras with the briefs that go with them](images/bra-sets.jpg)
+
+## For swimming
+
+![Swimsuits](images/swimwear.jpg)
+
+`lib/swim.cap` has sixteen, from a triangle tied at the hips to a racing suit and a zipped one for surfing, with one pocketed for a form and one to go over a bump: `o.wear(swimsuit(ONE_PIECE,ribbed_swim()))`. The front runs down and right under in one piece, lined and flat, 67 mm wide or more between the legs. The leg is one curve from the hip, down the fold of the groin and up over the seat. The only seam across is underneath, towards the back. They are shown on shop forms (`on_a_long_form`). On people they go on over the layer that is under everything, which stays: that is Keel's rule, not a style.
+
+**The cloths** (`lib/fabric`): swim knit, ribbed, crinkle, honeycomb, marl and fluted, and five prints drawn here (`printed(f,OF_LEAVES,...)`). Close to, plain knits show their columns of loops and swim knit its finer warp knitting; edges are turned over elastic and sewn with two rows of stitches, side panels are seamed, and zips have teeth. Elastane cloth has a soft shine that runs across the stitches, pales a little where it is stretched, and shows long shallow lines the way it is pulled.
+
+![New, wet, drying and worn out](images/swim-conditions.jpg)
+
+*New; fresh from the sea; eight minutes later; after 300 hours in a pool and 40 in the sea. Below, the same close to.*
+
+**What becomes of it.** `o.swims(35)` puts it in the sea (0 for a pool): it darkens, shines, and water stands on it in beads. It stays opaque, being lined. It dries by the weather, and the salt stays. `after_use(f,pool,sea,sunned)` gives it hours of use: how much pull it has left follows two published studies; how far it fades is by eye, because neither measured colour.
+
+## On other people
+
+`onto/` puts these garments on the people of `research/keel-athletes` (#1367), with the hands of `research/keel-hands` and the hair of `research/keel-hair` (#1378): newer faces, bodies and skin than #1219's. The two libraries of people cannot be in one program, because some of their names are the same and together they pass the compiler's limit on size. So a garment travels as whole numbers.
+
+```
+build/pattern_book 0 18 250 > top0.csv     # a bra as it is cut: kind, style, bust in tenths of a millimetre
+build/pattern_book 3 18 250 > run0.csv     # a stride in it: joints, and how far each breast has moved
+onto/build.sh && build/runners 6 48 1280 3 # reads those files for each of three women, and writes runners.png
+build/running_film 0 24 540 0 17           # a stride of one of them in 18 pictures, frame00.png on
+build/shown 0 48 640 2060152 3104058       # garments on one of them, standing, and the colour of each: reads top00.csv on, writes shown00.png on
+```
+
+`onto/athlete.cap` finds each stitch's place on the new body at rest, moves it with the bones and the breast under it, then sets it down at its own thickness off whatever skin is there; straps are pulled straight over the shoulder, cloth goes straight across the hollow beneath an arm, from the armpit down it is fitted to the trunk without its arms, and arms are opened as far as it takes to keep hands off hips of another width. `onto/drawn.cap` draws the person: close shorts unless a garment covers the hips, and a close top unless one covers the chest, both looked for from the body itself. There is no setting that leaves either out. Skin well inside the edges of a garment is not drawn, so none can poke through it.
+
+`onto/swinging.cap` makes the ponytails swing. The tail is keel-hair's own elastic rod, pulled by her weight less how her head speeds up, stride after stride until one is like the next; then the hair is grown again for each picture. Nothing tells it to go from side to side: that comes of the head going up and down, twice for each time the tail goes over and back. Left out are the turning of her head and a raised arm reaching the tail.
+
+Uniforms go the other way about, because loose cloth has to hang: the person is measured, and the clothes are cut to that measure and hung over here.
+
+```
+build/sized_up 0                           # writes body.csv: the measure of one of the eight people in onto/people.cap, and how they stand
+build/dressmaker 46 0 27                   # reads it, hangs an order of `uniforms()` on it, and writes worn.csv
+build/uniformed 0 24 540 0                 # draws them in it: uniformed.png
+build/handed_over 0 3600 0                 # or writes them down whole, for a program too full to have them in it: dressed.csv
+```
+
+A `poses.csv` beside them, in the form that `research/keel-twin/programs/boarding_poses.cap` writes, says how they sit, climb or reach; the last number of each command says which of its moments. Wrists and ankles go to within a few millimetres of where it has them. The eight are the sizes of the ships' crew of #1219, who make those movements.
+
+`programs/dressmaker.cap` lists the orders when given none. A hat is made to the head's own size; the feet of boots are the athletes' own shoes, in the colour ordered, with this library's shaft above. For `handed_over`, give the dressmaker 70 in place of 27, or the file is several times the size.
+
+Gowns go the same way. An ORDER of 1000 or more is one of the eight in `lib/great_gowns.cap`, and the people from 8 on are three women for them:
+
+```
+build/sized_up 8 && build/dressmaker 1006 0 40   # the gilded velvet of about 1920
+build/gowned 8 24 560 -30                        # in a photographer's room, seen from 30 degrees round: gowned.png
+```
+
+![The eight gowns on newer people](images/gowns-worn.jpg)
+
+Team clothes are cut and hung on the new people themselves, and swing: `onto/teamwear.cap`. It starts from a cut by that library's own tailor, or one of its own without sleeves, makes the net twice as fine, and steps the cloth 1,200 times a second. Gravity, the threads next to it, the air, and the skin it rubs on are all that move it, so a hem lags behind a hip that turns. `onto/teams.cap` has four kits, for teams that do not exist, with no maker's or sponsor's mark. Everybody has close shorts under theirs.
+
+```
+build/kitted 3 1 1290 0 35 24 560          # the third invented person, in the shirt with sleeves, 1.29 s into a run at 5 m/s, all of them, from 35 degrees round
+build/kit_checks 3 1                       # a quarter of a second of that run: is anything in the body, stretched, slack or climbing?
+```
+
+![Team clothes](images/team-kit.jpg)
+
+- Between two parts of the body with less than about 14 mm between them, such as the thighs as they pass, there is no room for cloth, and it goes into one or the other. The check counts those times and leaves them out.
+- Arms are held a little further out than `lib/gait.cap` has them (`clear_of_cloth`), or a wrist would pin the shirt to the hip.
+- The air is given a fifth of its push, and folds their stiffness, by eye. Nothing here has been measured against a filmed runner.
+- With three programs at once on four cores, somebody took one and a half to two minutes to dress for a standing picture, and about 3 seconds more for each sixtieth of a second they then moved. It is for pictures and films, not for a game as it is played.
+
+A net is not a cloth with a thin look: `onto/netted.cap` lays every thread of its six-sided holes, 2.5 mm from one hole to the next, over the triangles it is handed, so that an arm shows through a net sleeve and the sleeve closes up where it is seen along its edge. Skin under a net is kept, and a net is not counted as covering anybody. Rumpled cloth has fine creases (`crease_at` in `lib/finery.cap`): long soft lines a little off the thread, others across them, and short sharp ones here and there. How high they stand was judged by eye.
+
+Each corner then also says whether it is velvet, satin or metal thread, and `onto/knit.cap` has a look for each, judged by eye. The second of the three holds her hands before her waist, for skirts so wide that an arm at her side would go through them: 1000, 1004 and 1007. In the pairs drawn, no hand or forearm comes nearer to a skirt than 29 mm. Nobody here is laced, so waists are the women's own and not those of 1887. Net is drawn as if it were close cloth. The slippers are the athletes' lightest boot, cut down.
+
+- `onto/build.sh` needs a tree that has all four folders. This branch has one, so `check.sh` does not build it.
+- keel-hair has to be at fcb63ed7 or later, for `ribbons_of`, and keel-athletes at 05c7d479 or later; before 40214719c its camera whitens rough cloth in a low sun.
+- The movement is worked out on one of #1219's women with about the same bust, not on the woman drawn.
+- `onto/knit.cap` is the look of stretch knit there: columns of stitches, sewn edges, zip teeth. It shows only once `kit_look` in that library's `lib/paints.cap` calls `knit_look` for cloths numbered 5 and up; until then the cloth is drawn as that library's smooth jersey.
+- All 16 swimsuits and 19 bras have been fitted to three women, standing: of those 105 fittings none has a stitch drawn out longer than 18 mm. Each has been drawn on one of them. Each of the eight gowns has been put on one of three women, and of the uniforms only three have been put on anybody: the Army's field and general duty camouflage and a flying dress, on a man standing, sitting and climbing. The others are untried there. Each pose is hung afresh, so its corners are not those of the pose before. The lower half of a suit is cut afresh on the new body, from the pattern's own height at the leg and waist.
 
 ## Mounting a horse
 
@@ -158,6 +293,7 @@ The under layer is opaque and has no way to be taken off. It goes from neck to w
 | File | What it has |
 |---|---|
 | `lib/fabric` | Weight, bending length, stretch, openness, water held and shed, friction on and inside, weave and shine of each cloth |
+| `lib/finery` | Cloth of gold, figured, gilded, shot and watered silks, net, spangles, beads, stones and embroidery |
 | `lib/weather` | Wind with gusts that travel, rain, spray, sun, drying (Penman 1948) and frost |
 | `lib/cloth` | A sheet of cloth: extended position-based dynamics in steps of a millisecond, in whole numbers |
 | `lib/shape`, `lib/wearer` | What cloth lies on: the skin of #1219's people, carried by their joints |
@@ -194,7 +330,7 @@ Clothes are smoothed down as they are put on, so nothing sticks until they are s
 
 ![Fourteen cloths in one colour](images/cloths.jpg)
 
-`programs/swatches.cap` shows every cloth in one colour over one stand, so that only the cloth tells one from another. An edge has the cloth's real thickness, twice over at a hem, and stitches sink deeper into thicker cloth. Linen, duck and denim have thick and thin places along their threads, felted wool is cloudy, velvet is dark looked straight into and bright along its sides, and light comes through thin cloth.
+`programs/swatches.cap` shows every cloth in one colour over one stand, so that only the cloth tells one from another. An edge has the cloth's real thickness, twice over at a hem, and stitches sink deeper into thicker cloth. Close to, every woven cloth is drawn thread by thread: over and under as its weave has it, plain, twill or satin, each thread wandering a little, twisted, thick and thin, with loose fibres standing off it (`programs/fabric_near.cap` and `programs/cloth_near.cap`). Linen, duck and denim have thick and thin places along their threads, felted wool is cloudy, velvet is dark looked straight into and bright along its sides, and light comes through thin cloth.
 
 Sources:
 
@@ -234,19 +370,23 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Twelve riders mounting | The ball of each foot within 12 mm of its iron; their legs go round the horse, at most 1 mm further in than flesh gives (22 mm at the thigh, 10 at the shin, 6 at the boot) at any of 32,664 moments; no joint moves more than 66 mm in a hundredth of a second |
 | 1,493 legs thrown at a horse and saddle | 1,492 pushed out, 1 reported as stuck; none left inside unreported |
 | Shirts, jumpers, tunics, tees and dresses on eight women, dry, and soaked in a gale | The front never goes in between the breasts: it stands out by 3 mm or more on the average. A loose coat has folds of up to 6 mm |
-| Twelve bras on twelve women | No cloth inside anybody; straps and a size on each |
-| Running at 10 km/h: how much less moves than with nothing | Everyday 34 to 50 percent; for the gym 62; for running 70 and 71. Stretchier or narrower straps, softer cloth and a shallower band each hold less |
-| Nine busts, four frames, twelve bras: 432, by `programs/sizes.cap` | 426 right. Five on the largest bust of the slightest frame have coarse places where the cloth turns under, and one size label comes out a letter low |
+| Nineteen bras on nineteen women | None of 107,455 places inside whoever wears it; straps and a size on each |
+| Sixteen swimsuits and seven briefs on twenty-three women, slight to very full | None of 384,011 places inside anybody by more than about a millimetre; front meets back in one seam underneath, without a break; at least 66 mm wide between the legs; the layer beneath is whole |
+| A suit out of the sea | Holds 99 ml; 22 after eight minutes of sun and breeze, 1 after half an hour more |
+| The movement of five measured groups of women at a run, fitted; and walking, not fitted | Within 12 parts in a hundred of each published figure; 34 mm against 42, give or take 10 |
+| Running, D cup: how much less moves up and down than with nothing | Everyday 35 to 49 percent (measured, one bra: 43); for the studio 48; for sport 55 to 62 (measured: 56 in one study, 70 in another). Stretchier or narrower straps, softer cloth and a shallower band each hold less |
+| 2,622 women and bras: every size in the grid, heights, ages, shapes, uneven, after surgery, with child | Bands 8 to 42 and cups AA to M; none out of order. 20 wrong, where a few places come inside or a row of cloth is pulled apart: all on the largest bust (cup M), eighteen of them on the slightest body |
 
-77 checks in all. Tolerances were chosen here, not taken from a standard.
+81 checks in all. Tolerances were chosen here, not taken from a standard.
 
 ## Known limits
 
 - **Only some of the fabric figures are measured.** Shear and inner friction of the cotton, linen, silk and wool cloths follow the published means below. Jersey, viscose, velvet, knitted wool, oilskin and wool coating, and every figure for stretch, wind, water and thickness, are still typical values from general knowledge.
 - **The drape figures were read through a tool that summarises a page,** not copied from the thesis by hand. Check a number against the thesis before relying on it.
+- **A trouser leg can shake itself to pieces when a thigh is raised against the belly.** Of 27 moments of people climbing into machines, two stopped the dressmaker, both within 16 hundredths of a second of a pilot's thigh passing 20 degrees above level. The cause is not mended: take a moment just before or after.
 - **Stiff fabrics come out a little too stiff:** of 59 fabrics fourteen miss by 15 to 38 points, every one of them too stiff.
 - **Creases do not fall out with time, damp or ironing.** Published work says they do, sooner in wool and silk than in cotton.
-- **Plain light cloths are alike from a distance:** poplin, viscose and serge in one colour differ in how they fall and shine, and little else, until their threads can be seen. How uneven, cloudy or shiny each cloth is was set by eye.
+- **Plain light cloths are alike from a distance:** poplin, viscose and serge in one colour differ in how they fall and shine, and little else, until their threads can be seen. How uneven six of them look was set against scans of real cloth; how cloudy or shiny was set by eye. Denim has no fuzz yet and looks too regular.
 - **A headcloth worn over a thick cloak** bunches at the sides of the head; the fronts of one or two tunics still swing open below the belt; and a small dark speck shows at the knee of some breeches.
 - **A loose jumper tucked into a skirt makes the skirt stand out at the waist.**
 - **Slow.** On one processor core, through the C back end, a uniform is cut, hung and drawn in 3 to 5 seconds; it was about 14 before the wearer was measured once instead of at every stitch. The native compiler's code takes about twice as long. This is not for live display.
@@ -258,7 +398,9 @@ After `make native`: `research/keel-cloth/check.sh`.
 - **Freezing stiffens a cloth but does not keep its shape.**
 - **Lapelled coats** open only below the lapels, and the shirt front they show is painted on.
 - **Only cloth gets dirty.** Faces, hands, hats, boots and leggings stay clean.
-- **Bras:** how much a cloth shares in holding is one number set by hand, so that the kinds fall in the range that published measurements give; nobody has worn these. Movement is up and down only. A sports bra does not press the figure flatter, as a real one does. The cup on the label is worked out from what the bust itself adds, because #1219's ribs widen more towards the shoulders than a size chart expects.
+- **Briefs and the lower half of swimwear:** on some women a faint line shows across the front at hip level, and the short has small puckers at the leg. They are cut standing: how they ride up in a stride is not worked out.
+- **Swimwear:** water, stretch, thickness and weight of the swim cloths are usual ones, not measured; fading is judged by eye; crinkle does not flatten when wet; a print breaks at the join down the back of an upper part.
+- **Bras:** how much a cloth shares in holding is one number set by hand, so that the kinds fall in the range that published measurements give; nobody has worn these. Three directions of movement are worked out, but each side is one weight that keeps its shape, and a bra is taken only to hold up. A sports bra does not press the figure flatter, as a real one does. The cup on the label is worked out from what the bust itself adds, because #1219's ribs widen more towards the shoulders than a size chart expects.
 - **Mounting:** hands close on what they hold by the clock, not by touch, and the horse does not feel the weight. The drill has the right hand on the rear arch before he springs; here it gets there on the way up, because with the iron so high his arm is not long enough.
 - **Not photorealistic.** Hands are stiff, hair looks cut in locks from close to, and seams, darts and zips are drawn on, not sewn.
 - Everybody walks in place. Everybody looks straight ahead, and faces do not yet show feeling.
@@ -271,7 +413,9 @@ After `make native`: `research/keel-cloth/check.sh`.
 ## Sources
 
 - S. Haake and J. Scurr, *A dynamic model of the breast during exercise* (Sports Engineering, 2010), and Y. Cai and others, *A piecewise mass-spring-damper model of the human breast* (J. Biomechanics, 2018): the spring and damper. Abstracts only.
+- A. Milligan, C. Mills and J. Scurr (ISBS): ten women of a D cup, running 5 km with nothing, an everyday bra and a sports bra, https://ojs.ub.uni-konstanz.de/cpa/article/view/5917/5400. A. Milligan and J. Scurr (ISBS, 2015): twenty-four women of 32F to 36E, https://ojs.ub.uni-konstanz.de/cpa/article/view/6486/5853. X. Chen and others, *Fibres & Textiles in Eastern Europe* 29 (2021), no. 2, https://doi.org/10.5604/01.3001.0014.6088: fifteen of A to C cups. J. Scurr, J. White and W. Hedger, *J. Sports Sciences* (2011), https://doi.org/10.1080/02640414.2010.521944: walking to running, D cup. The movement that the springs are fitted to and compared with.
 - M. Norris and others (2020), accepted manuscript at the University of Portsmouth: how much 98 sports bras take off, and what in their making does it. J. Zhou and others, *Identifying effective design features of commercial sports bras* (2013): neckline, strap width and side depth. An excerpt and an abstract.
+- *The Impact of Chlorinated Water and Sun Exposure on the Durability and Performance of Swimwear Materials* (PMC11548456, 2024) and *Seawater and Sunlight as Critical Ageing Factors Affecting the Mechanical Performance of Knitted Swimwear Fabrics* (PMC12692783, 2025): strength and thickness of nine swim fabrics after 200 and 300 hours. Read through a tool that summarises a page.
 - Triumph's and Bonds's Australian size charts: bands and cups.
 - M. Macklin, M. Müller and N. Chentanez, *XPBD* (2016); M. Macklin and others, *Small Steps in Physics Simulation* (2019).
 - M. Bergou and others, *A Quadratic Bending Model for Inextensible Surfaces* (2006).
@@ -281,4 +425,5 @@ After `make native`: `research/keel-cloth/check.sh`.
 - Sweat: L. B. Baker, *Physiol. Rep.* 8 (2020) e14524; C. J. Smith and G. Havenith, *Eur. J. Appl. Physiol.* 111 (2011) 1391. Soiling of collars: S. Rajaganesh and others (2013), after M. J. Schick (1977).
 - Mounting drill: Australian Light Horse Association, sections 75 to 77 (lighthorse.org.au). Smooth paths through set places: F. N. Fritsch and R. E. Carlson (1980).
 - PNG: RFC 2083; DEFLATE: RFC 1951; JPEG: ITU-T T.81.
+- How uneven a cloth looks from close to (swim knit, jersey, satin, poplin, linen, denim) is set against scans of real cloth from Poly Haven (polyhaven.com), all CC0. None is in this repository, and none is drawn from: only the spread of light and dark was compared.
 - The brick photograph is scikit-image's `brick` sample, which that project lists as CC0. It is not in this repository.

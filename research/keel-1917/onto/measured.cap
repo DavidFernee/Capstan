@@ -1,0 +1,11 @@
+// measured WHO        a trooper's measure, for programs/gallopers.cap to cut his uniform by and to seat him: writes body.csv where it is started
+// First how many girths, how many rods and how many lengths; then those, tenths of a millimetre; then five numbers of his brow, for a hat, and his skin's place on Keel's scale.
+// Lengths, mm: hip to chest, thigh, shin, upper arm, forearm, from the middle to a hip and to a shoulder, and from sole to ankle.
+int main(){List<Tainted> a=args(1,2,2);if(a.len()!=1){return 2;}int who=-1;if(let v=validate_int(a[0])){if(v>=0&&v<=63){who=v;}}if(who<0){return 2;}
+    Turnout w=turned_out(who);Physique b=w.b;Rig f=rigged(b,arms_out());P3 still=p3(0,0,0);Dressing d=dressing(b,f,12700,0,still,still);List<int> l=girths_of(d,f);List<int> k=rods_of(b,f);List<int> e=brow_of(w,f,60);if(e.len()!=5){println("no brow");return 1;}
+    List<int> j=joints_of(d,f,f);CsvText t=$"{l.len()},{k.len()},8\n";for(int i=0;i<l.len();i+=1){t+=$"{l[i]}";if(i%64==63){t+="\n";}else{t+=",";}}for(int i=0;i<k.len();i+=1){t+=$"{k[i]},";}t+="\n";
+    P3 hip=joint_there(j,0);P3 chest=joint_there(j,1);int up=whole_root_((hip.x-chest.x)*(hip.x-chest.x)+(hip.y-chest.y)*(hip.y-chest.y)+(hip.z-chest.z)*(hip.z-chest.z));
+    List<int> m=new List<int>();m.push(up);m.push(f.leg/PER_MM);m.push(f.shank/PER_MM);m.push(f.arm/PER_MM);m.push(f.forearm/PER_MM);m.push(m_abs(f.thigh[0].o.x-f.pelvis.o.x)/PER_MM);m.push(m_abs(f.upper[0].o.x-f.chest.o.x)/PER_MM);m.push(f.foot[0].o.y/PER_MM);
+    for(int i=0;i<8;i+=1){t+=$"{m[i]},";}t+="\n";for(int i=0;i<5;i+=1){t+=$"{e[i]},";}t+=$"{b.melanin}\n";
+    println($"{who}: {b.tall} mm, {b.weight} kg; hip to chest {m[0]}, thigh {m[1]}, shin {m[2]}, upper arm {m[3]}, forearm {m[4]}, hip {m[5]} and shoulder {m[6]} from the middle, ankle {m[7]} up");
+    if(let here=host_start_directory("write,create")){if(let name=validate_path("body.csv")){if(dir_write_csv(here,name,t)==0){return 0;}}}return 1;}

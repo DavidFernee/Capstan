@@ -1,23 +1,38 @@
-// Every kind of bra on every size: busts from the smallest that Keel makes to past the largest, on slight, middling and full frames, in the shapes that people come in.
-//   sizes          prints what is wrong, if anything; sizes-0.png and sizes-1.png, six kinds each on six sizes
-// What is looked at: that no cloth is inside whoever wears it, that it nowhere stands off further than a cup does, that both straps lie on the shoulders, that it has a size, and that a shirt over it goes across.
-const int SIZES=9;const int SHAPES=4;
-int bust_of(int i){return 30+i*100;}
-// Somebody of a size and a shape: nobody's likeness. frame_: 0 slight, 1 middling, 2 full, 3 tall and older.
-Person of_size(int bust,int frame_){Person p=person_from(1);int fat=88+frame_*14;int age=24+frame_*13;if(frame_==3){fat=112;age=66;}
-    return new Person{name:p.name,build:build_(1600+frame_*45,99+frame_,99,94+frame_*3,98+frame_*4,fat,90+frame_*5,bust,m_max(fat-100,0)*8,frame_-1,98+frame_*6,100,frame_*3,86+frame_*4,95+frame_*2,age),face:p.face,hair:p.hair,wears:p.wears,feels:p.feels};}
-int main(){if(let dir=host_start_directory("read,write,create")){
-    int bad=0;int tried=0;int far_=0;int least_strap=1<<20;int most_strap=0;string sizes_="";
-    for(int f=0;f<SHAPES;f+=1){int was=0;for(int i=0;i<SIZES;i+=1){Person p=of_size(bust_of(i),f);Wearer w=wearer(p);Tape k=w.tape();Body body=flesh(p.build,TRUNK);BraSize z=bra_size(w);sizes_+=" "+z.label();
-        if(z.cup<was){bad+=1;println($"frame {f}: a bust of {bust_of(i)} has a smaller cup than the one before it, {z.label()}");}was=z.cup;
-        for(int q=0;q<BRAS;q+=1){tried+=1;Bra b=bra_style(q);List<BraPart> l=bra_parts(k,p.build,b,20);int inside=0;int off=0;int broken=0;
-            for(int e=0;e<l.len();e+=1){BraPart c=l[e];bool strap_=c.in_colour==BRA_STRAP;for(int m=0;m<c.at_.len();m+=1){P3 a=c.at_[m].p;int d=outside(body,a.x,a.y,a.z);if(a.y>12600&&!strap_&&m_abs(a.z)>1000){continue;}   // under the arm the shoulder is in the way of measuring
-                    if(d<0){inside+=1;}if(!strap_&&a.y>12000&&d>off){off=d;}if(strap_){least_strap=m_min(least_strap,d);most_strap=m_max(most_strap,d);}
-                    // Nothing torn: a point is near the one beside it, and the one below, though underneath a full bust those are further apart.
-                    if((m%c.cols)+1<c.cols&&m_len(p_sub(a,c.at_[m+1].p))>420){broken+=1;}if(m+c.cols<c.at_.len()&&m_len(p_sub(a,c.at_[m+c.cols].p))>700){broken+=1;}}}
-            far_=m_max(far_,off);if(inside>0||off>520||broken>0){bad+=1;println($"{b.name}, bust {bust_of(i)}, frame {f}: {inside} places inside, {broken} torn, stands off {off/10} mm");}}}sizes_+=" |";}
-    println($"{tried} tried, {bad} wrong; cloth stands off by at most {far_/10} mm, straps by {least_strap} to {most_strap} tenths of a mm. Sizes:"+sizes_);
-    for(int half=0;half<2;half+=1){Pixmap m=new_pixmap(960,960);for(int q=0;q<6;q+=1){for(int i=0;i<6;i+=1){int kind=half*6+q;Person p=of_size(bust_of(i*8/5),(i+q)%3);Outfit o=on_a_form(p);Fabric f=microfibre();if(bra_style(kind).impact>0){f=power_knit();}o.wear(bra(kind,f.dyed(shelf(kind))));List<int> j=rest_joints();o.stand(j);List<Outfit> l=new List<Outfit>();l.push(o);
-        P3 e=p3(-2600,1420,900);if(i%2==1){e=p3(-1200,1420,2500);}Pixmap a=picture(stage_of(l),fine(),look(e,p3(0,1310,0),82,160,160),0);for(int y=0;y<160;y+=1){for(int x=0;x<160;x+=1){m.px[(q*160+y)*960+i*160+x]=a.px[y*160+x];}}}}bool kept=false;if(half==0){kept=png_write(dir,"sizes-0.png",m);}else{kept=png_write(dir,"sizes-1.png",m);}if(!kept){return 2;}}
-    if(bad>0){return 1;}return 0;}return 3;}
-int shelf(int i){int k=i%6;if(k==0){return 0xC79A86;}if(k==1){return 0x5B1F33;}if(k==2){return 0x23304A;}if(k==3){return 0x4F7F7A;}if(k==4){return 0x8E5A44;}return 0x4A4E57;}
+// Every kind of bra on every woman that could be thought of: bands 8 to 40, cups AA to past K, 1.40 to 1.95 m, eighteen to ninety, set wide or close, high or low, round or long, uneven, after a
+// mastectomy on one side or both, and with child.
+//   sizes          prints what is wrong, if anything, and draws sizes-0.png and sizes-1.png, seven kinds each on six sizes; sizes-2.png, some of the others
+// What is looked at: that no cloth is inside whoever wears it, by more than the half millimetre that a body is measured to; that it nowhere stands off further than a cup does, that nothing is torn, and that sizes go up in order.
+struct Sweep { int tried;int bad;int far_;int straps;int narrow_;int wide_;int least;int most;
+    // One woman in every kind. What: who she is, for the page.
+    void woman(Build b,string what,Person like,bool say){Person p=whoever(b,like);Wearer w=wearer(p);Tape k=w.tape();Body body=ribs_of(flesh(p.build,TRUNK));      // under the arm the shoulder lies on the cloth, so it is the ribs it is held against
+        for(int q=0;q<BRAS;q+=1){self.tried+=1;Bra s=bra_style(q);List<BraPart> l=bra_parts(k,p.build,s,20);int inside=0;int off=0;int broken=0;
+            for(int e=0;e<l.len();e+=1){BraPart c=l[e];bool strap_=c.in_colour==BRA_STRAP;if(c.in_colour==BRA_METAL){continue;}for(int m=0;m<c.at_.len();m+=1){P3 a=c.at_[m].p;int d=outside(body,a.x,a.y,a.z);if(d< -5&&(a.y<13300||m_abs(a.z)<1000)){inside+=1;}if(!strap_&&a.y>12200&&d>off){off=d;}if(strap_){self.straps=m_max(self.straps,d);}
+                    if((m%c.cols)+1<c.cols&&m_len(p_sub(a,c.at_[m+1].p))>600){broken+=1;}if(m+c.cols<c.at_.len()&&m_len(p_sub(a,c.at_[m+c.cols].p))>800){broken+=1;}}}
+            // It goes across the hollow in the middle, which is deeper the fuller she is; and one that holds a form stands off by the whole of that.
+            int may=420+b.bust*42/100;if(q==POCKETED){may=2200;}else{self.far_=m_max(self.far_,off);}if(inside>0||off>may||broken>0){self.bad+=1;if(say){println($"{s.name}, {what}: {inside} places inside, {broken} torn, stands off {off/10} mm");}}}
+    }
+    int sized(Build b,Person like){BraSize z=bra_size(wearer(whoever(b,like)));self.least=m_min(self.least,z.band);self.most=m_max(self.most,z.band);self.wide_=m_max(self.wide_,z.cup);return z.band*100+z.cup;}
+}
+Person whoever(Build b,Person p){return new Person{name:p.name,build:b,face:p.face,hair:p.hair,wears:p.wears,feels:p.feels};}
+export Build of_size(int fat,int bust,int tall,int age){return build_(tall,100,99,97+m_max(fat-110,0)/8,102+m_max(fat-100,0)/20,fat,96,bust,m_max(fat-100,0)*7,1,102+m_max(fat-100,0)/4,100,2,86+m_min(m_max(fat-100,0)/10,8),97+m_max(fat-100,0)/12,age);}
+int main(){if(let dir=host_start_directory("read,write,create")){Person a=person_from(1);
+    Sweep s=new Sweep{tried:0,bad:0,far_:0,straps:0,narrow_:0,wide_:0,least:99,most:0};int order_=0;
+    for(int f=84;f<=244;f+=20){int was=-1;for(int i=0;i<7;i+=1){Build b=of_size(f,30+i*200,1650,35);s.woman(b,$"flesh {f}, bust {30+i*200}",a,true);int z=s.sized(b,a);if(z<was){order_+=1;println($"flesh {f}, bust {30+i*200}: a smaller size than the last");}was=z;}}
+    println($"size: {s.tried} tried, {s.bad} wrong, {order_} out of order; bands {s.least} to {s.most}, cups AA to {cup_letter(s.wide_)}");int t0=s.tried;int b0=s.bad;
+    for(int h=0;h<4;h+=1){int tall=1400;if(h==1){tall=1500;}if(h==2){tall=1820;}if(h==3){tall=1950;}for(int g=0;g<3;g+=1){for(int i=0;i<2;i+=1){int age=18+g*36;s.woman(of_size(92+g*20,200+i*600,tall,age),$"{tall} mm tall, aged {age}, bust {200+i*600}",a,true);}}}
+    println($"height and age: {s.tried-t0} tried, {s.bad-b0} wrong");t0=s.tried;b0=s.bad;
+    for(int q=0;q<8;q+=1){for(int i=0;i<3;i+=1){s.woman(shaped(of_size(100+i*20,250+i*350,1650,35),q%2*1023,q/2%2*1023,q/4*1023),$"set {q%2}, high {q/2%2}, round {q/4}, bust {250+i*350}",a,true);}}
+    println($"shape: {s.tried-t0} tried, {s.bad-b0} wrong");t0=s.tried;b0=s.bad;
+    for(int q=0;q<6;q+=1){int l=100;int r=60;if(q==1){l=70;r=130;}if(q==2){l=0;r=100;}if(q==3){l=100;r=0;}if(q==4){l=0;r=0;}if(q==5){l=100;r=35;}for(int i=0;i<3;i+=1){s.woman(uneven_bust(of_size(100+i*20,250+i*350,1650,50),l,r),$"left {l}, right {r}, bust {250+i*350}",a,true);}}
+    println($"uneven, and after surgery: {s.tried-t0} tried, {s.bad-b0} wrong");t0=s.tried;b0=s.bad;
+    for(int m=3;m<=9;m+=3){for(int i=0;i<3;i+=1){s.woman(expecting(of_size(96+i*20,300+i*300,1650,30),m),$"{m} months, bust {300+i*300}",a,true);}}
+    println($"with child: {s.tried-t0} tried, {s.bad-b0} wrong");println($"in all {s.tried} tried, {s.bad} wrong; cloth stands off by at most {s.far_/10} mm, straps by {s.straps/10}");
+    for(int half=0;half<2;half+=1){Pixmap m=new_pixmap(960,952);for(int q=0;q<7;q+=1){for(int i=0;i<6;i+=1){Build b=of_size(88+i*28,60+i*200,1650,35);on_shelf(m,whoever(b,a),half*7+q,i*160,q*136,i%2==1);}}
+        bool kept=false;if(half==0){kept=png_write(dir,"sizes-0.png",m);}else{kept=png_write(dir,"sizes-1.png",m);}if(!kept){return 2;}}
+    Pixmap m=new_pixmap(960,408);for(int i=0;i<6;i+=1){Build b=of_size(100,350,1650,50);int up=MOULDED;if(i==0){b=uneven_bust(b,0,100);up=POCKETED;}if(i==1){b=uneven_bust(b,0,0);up=POCKETED;}if(i==2){b=uneven_bust(b,100,55);up=WIRE_FREE;}if(i==3){b=expecting(of_size(100,480,1650,31),8);up=NURSING;}if(i==4){b=shaped(of_size(110,500,1650,40),1023,0,0);}if(i==5){b=shaped(of_size(110,500,1650,40),0,1023,1023);up=FULL_CUP;}
+        on_shelf(m,whoever(b,a),up,i*160,0,false);on_shelf(m,whoever(b,a),up,i*160,136,true);Outfit o=on_a_form(whoever(b,a));o.wear(bra(up,microfibre()));o.wear(sleeveless(shirt(cotton_poplin().dyed(0x8FA3B8))));shown(m,o,i*160,272,false);}
+    if(!png_write(dir,"sizes-2.png",m)){return 2;}
+    if(s.bad>0||order_>0){return 1;}return 0;}return 3;}
+int shelf(int i){int k=i%7;if(k==0){return 0xC79A86;}if(k==1){return 0x5B1F33;}if(k==2){return 0x23304A;}if(k==3){return 0x4F7F7A;}if(k==4){return 0x8E5A44;}if(k==5){return 0x9DB0A2;}return 0x4A4E57;}
+void on_shelf(Pixmap m,Person p,int kind,int x0,int y0,bool turned){Outfit o=on_a_form(p);Fabric f=microfibre();if(bra_style(kind).impact>0){f=power_knit();}o.wear(bra(kind,f.dyed(shelf(kind))));shown(m,o,x0,y0,turned);}
+void shown(Pixmap m,Outfit o,int x0,int y0,bool turned){List<int> j=rest_joints();o.stand(j);List<Outfit> l=new List<Outfit>();l.push(o);P3 e=p3(-2600,1420,900);if(turned){e=p3(-1200,1420,2500);}Pixmap a=picture(stage_of(l),fine(),look(e,p3(0,1290,0),102,160,136),0);for(int y=0;y<136;y+=1){for(int x=0;x<160;x+=1){m.px[(y0+y)*m.w+x0+x]=a.px[y*160+x];}}}

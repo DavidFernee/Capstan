@@ -109,6 +109,8 @@ export Body flesh(Build f,int which){
         add_muscle(b,680,13300,s*200,610,10600,s*270,380*v/100,420*v/100,100);
         shoulder(b,s,sv,q);
     }
+    // With child: highest and furthest forward a little above the navel, and lower again in the last month.
+    if(f.shape.months>0){int m=f.shape.months;int drop=m_max(m-8,0)*160;add_muscle(b,-330-m*62-(w-100)*6,11250-drop,0,-330-m*66-(w-100)*6,10650-drop,0,(640+m*32)*(100+w)/200,(660+m*36)*(100+w)/200,104);}
     if(f.belly>0){add_muscle(b,-420-f.belly*8/10,11050,0,-380-f.belly*9/10,10500,0,820+f.belly*4/10,800+f.belly*4/10,100);}
     // The neck: a column, with the muscle that turns the head running down each side of it to the notch between the collarbones.
     // It is narrower from in front than from the side: about 98 mm by 128 in a lean man. The
@@ -127,9 +129,11 @@ export Body flesh(Build f,int which){
 // A breast is soft. It lies on the ribs, thin above and full below, hangs a little lower with size and with years, and no two
 // women's are alike: set wide or close, high or low, round or long.
 void breast(Body b,Build f,int s,int years){
-    int c=f.bust;int wide=f.own(1)*160/1023-80;int high=f.own(2)*240/1023-100;int round_=f.own(3);int one=(f.own(4)-512)*s/40;
-    int low=12750+high-c/3-years*c/90;int out_=-540-c*78/100;int r=440+c*42/100+one;
-    add_muscle(b,-560-c/8,13450+high/2,s*(600+wide/2),out_+c*20/100,low+230,s*(720+wide),250+c/10,r*(70+round_*14/1023)/100,100);firm(b,360);
+    int side_=f.shape.left;if(s<0){side_=f.shape.right;}if(side_<=0){return;}int c=f.bust*side_/100;int wide=said(f.shape.set_,f.own(1))*160/1023-80;int high=said(f.shape.high,f.own(2))*240/1023-100;int round_=said(f.shape.round_,f.own(3));int one=(f.own(4)-512)*s/40;
+    // It lies on the ribs, however stout they are; and a full one is set further out to the side, or the two would be in one place.
+    int stout=m_max(f.trunk()*(100+f.frame)/200-104,0);int ahead=stout*82/10;wide+=stout*3+m_max(c-450,0)*32/100;
+    int low=12750+high-c/3-years*c/90;int out_=-540-c*78/100-ahead;int r=440+c*42/100+one;
+    add_muscle(b,-560-c/8-ahead*8/10,13450+high/2,s*(600+wide/2),out_+c*20/100,low+230,s*(720+wide),250+c/10,r*(70+round_*14/1023)/100,100);firm(b,360);
     add_muscle(b,out_+c*10/100,low+90,s*(735+wide),out_,low,s*(745+wide),r*90/100,r*(88+round_*8/1023)/100,100);firm(b,300);
 }
 // How far a point is outside the body, about; below nothing, inside.
@@ -145,7 +149,7 @@ export int outside(Body b,int x,int y,int z){
 export int to_skin(Body b,int x,int y,int z,int cx,int cz,int reach){return skin_along(b,x,y,z,cx,0,cz,reach);}
 export int skin_along(Body b,int x,int y,int z,int cx,int cy,int cz,int reach){
     int lo=0;int hi=reach;if(outside(b,x+cx*reach/16384,y+cy*reach/16384,z+cz*reach/16384)<=0){return reach;}
-    for(int i=0;i<9;i+=1){int m=(lo+hi)/2;if(outside(b,x+cx*m/16384,y+cy*m/16384,z+cz*m/16384)<=0){lo=m;}else{hi=m;}}return (lo+hi)/2;
+    for(int i=0;i<11;i+=1){int m=(lo+hi)/2;if(outside(b,x+cx*m/16384,y+cy*m/16384,z+cz*m/16384)<=0){lo=m;}else{hi=m;}}return (lo+hi)/2;
 }
 // A garment or bare skin over part of the body. Its hems, nine numbers each in millimetres: a place inside (x y z), how far
 // to look for the surface, the same towards the middle of the body, how loose, the bones, their weight, and how far the
