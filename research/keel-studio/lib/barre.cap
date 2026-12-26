@@ -42,8 +42,8 @@ export Exercise morning_class(){Exercise e=new Exercise{l:new List<Line_>()};   
     e.l.push(music_line("-15 60 0 200 30 120 60 220 105 40 120 200 178 90 238 240 300 60 330 230 390 100 425 250 445 230 480 60",420));    // C_HEAD: to the right, tenths of a degree
     e.l.push(music_line("-15 20 30 70 60 0 105 -70 122 0 178 110 238 0 390 30 425 -60 445 -40 480 40",420));              // C_BOW: down
     // The right arm: how much of each of four ways, a line for each.
-    string low="-15 1000 -4 0 14 0 28 1000 36 1000 46 0 124 0 150 0 176 1000 190 1000 208 0 360 0 372 800 380 0 466 0 480 1000";
-    string fore="-15 0 -6 1000 0 100 8 0 36 0 46 1000 58 0 72 0 92 1000 100 0 188 0 208 1000 228 0 374 0 384 1000 396 700 408 0 464 0 472 300 480 0";
+    string low="-15 1000 -4 0 14 0 28 780 36 740 46 0 124 0 148 0 168 420 184 380 202 0 360 0 372 260 380 0 466 0 480 1000";
+    string fore="-15 0 -6 1000 0 100 8 0 14 0 28 220 36 260 46 1000 58 0 72 0 92 1000 100 0 148 0 168 580 184 620 202 1000 228 0 360 0 372 740 384 1000 396 700 408 0 464 0 472 300 480 0";
     string side="-6 0 4 1000 14 1000 26 0 48 0 60 1000 76 1000 90 0 122 0 130 1000 148 1000 172 0 212 0 234 1000 358 1000 370 0 446 0 458 1000 466 1000 478 0";
     string over="92 0 102 1000 114 1000 128 0 388 0 412 1000 440 1000 456 0";
     e.l.push(music_line(low,300));e.l.push(music_line(fore,300));e.l.push(music_line(side,300));e.l.push(music_line(over,300));return e;}
@@ -68,6 +68,11 @@ export void with_head(Rig r,Physique b,At_ pel,At_ mid,At_ ch,int turned,int bow
     r.pelvis=pel;r.waist=mid;r.chest=ch;r.neck=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};r.head=hd;r.nape=nape;r.level=upright[JOINTS_];r.straight=upright[4];}
 // Where a shoulder is when the arm goes the way `ua`: it rises with a lifted arm and comes forward with one held forward.
 export P3 shoulder_at(Physique b,At_ ch,int s,P3 ua){int h=b.tall*PER_MM;int spine=h*(1000-b.legs)/1000;int sx=b.shoulder*h/2000;int sy=spine*338/1000;if(b.woman){sy=spine*326/1000;}sy-=shoulder_drop(b)*h/1750;int up=m_clamp(dot_(ua,ch.y)+WHOLE*7/10,0,WHOLE*17/10);int ahead=dot_(ua,ch.z);return ch.put((1-2*s)*(sx-((sx*up)>>20)*12/100),sy+((h*up)>>20)*30/1000,-spine*30/1000+((h*ahead)>>20)*11/1000);}
+// The way a stretched foot points at the end of a leg whose knee goes towards `out`.
+P3 pointed_way(P3 hr,P3 an,Rig r,P3 out){P3 th=first_bone(hr,an,r.leg,r.shank,out);P3 shin=one_long(less(an,along_by(hr,th,r.leg)));int d=dot_(out,shin);P3 instep=one_long(p3(out.x-((shin.x*d)>>20),out.y-((shin.y*d)>>20),out.z-((shin.z*d)>>20)));return one_long(spun_(shin,instep,turn_sine_(deg(20)),turn_cosine_(deg(20))));}
+// How far a foot has to be moved out to pass a straight leg from hip to ankle, by the flesh round both: from nothing to all of it by a curve, so that it is not a jolt.
+int way_past(P3 an,P3 way_,P3 top,P3 foot,int per){P3 l=one_long(less(foot,top));int long_=m_max(far_apart(top,foot),1);int least=1<<30;for(int i=0;i<=10;i+=1){P3 a=along_by(an,way_,i*15*per);P3 g=less(a,top);int t=m_clamp(((g.x*(l.x>>4)+g.y*(l.y>>4)+g.z*(l.z>>4))>>16),0,long_);int thick=86-48*t/long_;least=m_min(least,far_apart(a,along_by(top,l,t))-(thick+30)*per);}
+    int soft_=40*per;if(least>=soft_){return 0;}if(least<=-soft_){return -least;}return (soft_-least)*(soft_-least)/(4*soft_);}
 export Rig at_barre(Performer d,Exercise e,Habit n,int ms,int place){
     Physique b=d.b;Rig r=rigged(b,standing_pose());int per=PER_MM*(b.tall*1000/1750)/1000;int h=b.tall*PER_MM;int spine=h*(1000-b.legs)/1000;int fl=foot_long(b);int t=ms-n.late;List<int> v=new List<int>();
     for(int i=0;i<e.l.len();i+=1){int lag=0;if(i==C_LEAN||i==C_TILT){lag=60;}if(i==C_HEAD||i==C_BOW){lag=130;}if(i>=C_ARM){lag=90;}v.push(e.l[i].at(t-lag));}
@@ -92,7 +97,9 @@ export Rig at_barre(Performer d,Exercise e,Habit n,int ms,int place){
         // The way the knee points goes up with the leg.
         int reach=(out.x*(w.x>>4)+out.z*(w.z>>4))>>16;int rise_=turn_sine_(lift);int less_far=WHOLE-turn_cosine_(lift);out=one_long(p3(out.x-((((w.x*reach)>>20)*less_far)>>20),(reach*rise_)>>20,out.z-((((w.z*reach)>>20)*less_far)>>20)));
         if(air>0){P3 g=less(an,hr);int down=-g.y;int along=((g.x*(w.x>>4)+g.z*(w.z>>4))>>16);P3 rest=p3(g.x-((w.x*along)>>20),0,g.z-((w.z*along)>>20));int s=turn_sine_(lift);int co=turn_cosine_(lift);int a2=((along*co+down*s)>>20);int d2=((down*co-along*s)>>20);int keep=turn_cosine_(m_min(lift,16384));P3 q=p3(((w.x*a2)>>20)+((rest.x*keep)>>20),-d2,((w.z*a2)>>20)+((rest.z*keep)>>20));int sh=fold/1000;an=p3(hr.x+q.x*sh/1024,hr.y+q.y*sh/1024,hr.z+q.z*sh/1024);
-            P3 th=first_bone(hr,an,r.leg,r.shank,out);P3 shin=one_long(less(an,along_by(hr,th,r.leg)));P3 instep=one_long(p3(out.x-((shin.x*dot_(out,shin))>>20),out.y-((shin.y*dot_(out,shin))>>20),out.z-((shin.z*dot_(out,shin))>>20)));way_=mix_way(way_,one_long(spun_(shin,instep,turn_sine_(deg(20)),turn_cosine_(deg(20)))),air);}
+            way_=mix_way(way_,pointed_way(hr,an,r,out),air);
+            // Past the leg that is stood on it goes close, but not through.
+            int aside_=way_past(an,way_,pel.put(hip,0,0),feet[0].ankle,per)*m_min(air*2,1024)/1024;if(aside_>0){an=along_by(an,w,aside_);way_=mix_way(f.way,pointed_way(hr,an,r,out),air);}}
         feet[1]=new Foot_{ankle:an,way:way_,side:f.side,toes:f.toes*(1024-air)/1024};}
     // The trunk over the hips, the chest upright over tilted hips, breathing.
     int lean=(v[C_LEAN]*WHOLE_TURN/3600)>>10;int breath=turn_sine_((ms+n.late*40+90000)*WHOLE_TURN/3900)>>10;int chest_roll=-roll*18/100;At_ ch=fine_turned(pel.o,-deg(2),lean-deg(2)+breath*deg(1)/2048,chest_roll);At_ mid=fine_turned(pel.o,-deg(1),lean/2,(roll+chest_roll)/2);mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
