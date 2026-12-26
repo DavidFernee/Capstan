@@ -29,6 +29,7 @@ export struct Under {
     int gain_r;                                          // the film's gain for each colour, thousandths, as a diver sets the white balance
     int gain_g;
     int gain_b;
+    int flash;                                           // the photographer's two lamps: how bright a white sheet is 1 m off, thousandths of full sun. 0 for none
     int shafts;                                          // how strong the shafts of light are, thousandths
     int what;                                            // of the last find: 0 nothing, 1 a thing, 2 the reef, 3 a bubble, 4 the top of the water
     int at_;
@@ -480,6 +481,20 @@ export struct Under {
             c.m_r += SUNLIT * self.s_r / 1000 * w.r / 65536;
             c.m_g += SUNLIT * self.s_g / 1000 * w.g / 65536;
             c.m_b += SUNLIT * self.s_b / 1000 * w.b / 65536;
+            if (self.flash > 0) {
+                // the lamps are held a little above and to each side, so what faces the camera is lit most; their light crosses the same water twice
+                int far = m_max(gone / PER_MM, 400);
+                int facing = m_max(-((self.nx * vx + self.ny * (vy - 3500) + self.nz * vz) >> 14), 0);
+                w.passes(0, far * 2);
+                int e = SUNLIT * self.flash / 1000 * 1000 / far * 1000 / far * facing / 16384;
+                c.o_r += e * k.r / 4096 * w.r / 65536;
+                c.o_g += e * k.g / 4096 * w.g / 65536;
+                c.o_b += e * k.b / 4096 * w.b / 65536;
+                int e2 = e * lobe_(m_min(facing, 16384), 4) / 16384 * k.shine / 16384 * 1000 / m_max(k.rough, 150) * 2;
+                c.m_r += e2 * w.r / 65536;
+                c.m_g += e2 * w.g / 65536;
+                c.m_b += e2 * w.b / 65536;
+            }
             c.a0 = k.r;
             c.a1 = k.g;
             c.a2 = k.b;
@@ -732,5 +747,5 @@ export Under under(Camera_ c, ReefWorld w, ReefSea sea, Water water) {
     P3 in_ = one_long(p3(x / 64, whole_root_(m_max(268435456 - (x / 64) * (x / 64) - (z / 64) * (z / 64), 0)), z / 64));
     c.field = ON_COURT;
     c.sun = in_;
-    return new Under{c: c, reef: w, sea: sea, water: water, ms: 4000, sun_in: in_, sun_out: s, bubble: new List<int>(), bunch: new List<int>(), gain_r: 6200, gain_g: 1100, gain_b: 1280, shafts: 260, what: 0, at_: 0, which: 0, nx: 0, ny: 0, nz: 0, gx: 0, gy: 0, gz: 0, l_r: 0, l_g: 0, l_b: 0, s_r: 0, s_g: 0, s_b: 0, turned_x: 0, turned_y: 0, turned_z: 0};
+    return new Under{c: c, reef: w, sea: sea, water: water, ms: 4000, sun_in: in_, sun_out: s, bubble: new List<int>(), bunch: new List<int>(), gain_r: 2600, gain_g: 1000, gain_b: 1180, flash: 0, shafts: 260, what: 0, at_: 0, which: 0, nx: 0, ny: 0, nz: 0, gx: 0, gy: 0, gz: 0, l_r: 0, l_g: 0, l_b: 0, s_r: 0, s_g: 0, s_b: 0, turned_x: 0, turned_y: 0, turned_z: 0};
 }

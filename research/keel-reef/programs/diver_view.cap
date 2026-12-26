@@ -1,0 +1,82 @@
+// A diver on the reef, photographed.      diver_view VIEW SAMPLES WIDE BAND BANDS        writes diver.png, that band of it
+// VIEW 0 both divers over the reef; 1 one diver near by, from the side; 2 the face and gear; 3 the back. From 4 on, the same with nothing round them.
+int diver_whole_(Tainted a, int most) {
+    for (int i = 0; i <= most; i += 1) {
+        if (a == $"{i}") {
+            return i;
+        }
+    }
+    return -1;
+}
+int main() {
+    List<Tainted> l = args(5, 6, 40);
+    if (l.len() != 5) {
+        return 2;
+    }
+    int view = diver_whole_(l[0], 7);
+    int n = diver_whole_(l[1], 256);
+    int wide = diver_whole_(l[2], 1920);
+    int band = diver_whole_(l[3], 63);
+    int bands = diver_whole_(l[4], 64);
+    if (view < 0 || n < 1 || wide < 64 || band < 0 || bands < 1 || band >= bands) {
+        return 2;
+    }
+    if (let here = host_start_directory("write,create")) {
+        Paints p = paints();
+        bool plain = view > 3;
+        view = view % 4;
+        P3 at_ = reef_mm(-2300, 9300, 8200);
+        int round = 70;
+        int t = round * WHOLE_TURN / 360;
+        P3 ahead = p3(turn_sine_(t), 0, turn_cosine_(t));
+        P3 side = p3(turn_cosine_(t), 0, -turn_sine_(t));
+        // 1 from their right, a little ahead; 2 nearer; 3 from above and behind
+        P3 mid = along_by(at_, ahead, 100 * PER_MM);
+        P3 from_ = along_by(along_by(mid, side, 2300 * PER_MM), ahead, 900 * PER_MM);
+        int lens = 32;
+        if (view == 2) {
+            mid = along_by(at_, ahead, 620 * PER_MM);
+            from_ = along_by(along_by(mid, side, 620 * PER_MM), ahead, 760 * PER_MM);
+        }
+        if (view == 3) {
+            from_ = along_by(along_by(p3(mid.x, mid.y + 1300 * PER_MM, mid.z), side, -1500 * PER_MM), ahead, -900 * PER_MM);
+        }
+        Camera_ c = camera_at(from_, mid, lens, 0, p);
+        Dive d = dive_at(4700);
+        d.fins(39, 406);
+        d.runs(11200);
+        Athlete a = person_for(adult_of(Grown.Woman, 1700, 62, 31).trained(480), 14, p);
+        a.cut = BUN;
+        Diver v = diver(a, 0);
+        v.kick = d.kick;
+        v.pose = finning(d.kick, 406);
+        v.lies = heading(at_, round, 8, 0);
+        v.bar10 = d.gauge() / 100;
+        v.air_ml = d.jacket * 1013 / pressure_at(d.down);
+        if (n < 8) {
+            v.fine = 1500;
+        }
+        v.enter(c);
+        ReefWorld w = reef_world(7);
+        if (plain) {
+            w.stood.clear();
+            grows(w, MASSIVE, 0, 40000, 300, 3);
+        }
+        w.ready();
+        Under u = under(c, w, lee_of_reef(), water_of(outer_reef()));
+        u.flash = 700;
+        List<int> b = d.bubble;
+        for (int i = 0; i < b.len(); i += BUBBLE_HAS) {
+            int across = bubble_across(b[i + 3] * 1013 / pressure_at(b[i + 1]));
+            int up = (d.down - b[i + 1]) * PER_MM;
+            P3 q = along_by(along_by(v.mouth, ahead, (b[i + 2] - d.gone - 160) * PER_MM), side, b[i] * PER_MM);
+            u.blow(q.x, q.y + up - 120 * PER_MM, q.z, across * PER_MM * 6 / 10, m_clamp(1024 - across * 16, 420, 1000));
+        }
+        println($"{b.len() / BUBBLE_HAS} bubbles, {d.gauge()} mbar");
+        int tall = wide * 5 / 8;
+        if (!png_write(here, "diver.png", u.take(wide, tall, n, tall * band / bands, tall * (band + 1) / bands))) {
+            return 1;
+        }
+    }
+    return 0;
+}

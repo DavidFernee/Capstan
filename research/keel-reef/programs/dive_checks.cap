@@ -1,0 +1,82 @@
+// Holds the diver against published figures and against plain physics; nobody is drawn.       dive_checks
+struct DiveTally {
+    int good;
+    int bad;
+    void near(string what, int is, int should, int within) {
+        if (m_abs(is - should) <= within) {
+            self.good += 1;
+            println($"  ok    {what}: {is}, wanted {should} give or take {within}");
+        } else {
+            self.bad += 1;
+            println($"  FAIL  {what}: {is}, wanted {should} give or take {within}");
+        }
+    }
+}
+int main() {
+    DiveTally t = new DiveTally{good: 0, bad: 0};
+    t.near("pressure 10 m down, mbar", pressure_at(10000), 2018, 10);
+    // the cylinder, by itself, from how the whole diver floats with it full and nearly empty
+    Dive d = dive_at(10000);
+    t.near("a full cylinder's gauge, mbar", d.gauge(), 207000, 300);
+    int full = d.floats();
+    int kept = d.holds;
+    d.holds = kept * 35 / 207;
+    t.near("lighter by, from 207 to 35 bar, g (published 2340; air weighed as at 15 C gives less)", d.floats() - full, 2340, 200);
+    d.holds = kept;
+    println($"  lead {d.lead} g, jacket {d.jacket} ml");
+    // trim: a minute hovering, minding the jacket
+    d.runs(60000);
+    int least = d.down;
+    int most = d.down;
+    for (int i = 0; i < 6000; i += 1) {
+        d.steps();
+        least = m_min(least, d.down);
+        most = m_max(most, d.down);
+    }
+    t.near("hovering at 10 m: depth in the second minute, mm", (least + most) / 2, 10000, 700);
+    t.near("and how far the breath lifts and lowers, mm", most - least, 200, 190);
+    // air
+    d = dive_at(10800);
+    d.blows = false;
+    d.runs(600000);
+    t.near("air breathed in ten minutes, litres at the surface (published 17.6 a minute, times 2.07 bar; steering with the lungs costs a little)", d.used / 1000, 366, 11);
+    int minutes = 0;
+    while (d.gauge() > KEPT_BACK && minutes < 200) {
+        d.runs(60000);
+        minutes += 1;
+    }
+    println($"  ten minutes and then {minutes} more at 10.8 m before 50 bar");
+    t.near("minutes at 10.8 m, against 77.4 cubic feet less 50 bar, over 17.6 l and 2.1 bar", minutes + 10, 45, 4);
+    t.near("jacket and lead right for the end of it: ml left in the jacket", d.jacket, 1500, 1500);
+    // finning
+    d = dive_at(8000);
+    d.fins(39, 406);
+    d.runs(20000);
+    t.near("39 kicks of 406 mm, mm a second (published 510)", d.ahead, 510, 30);
+    d.fins(47, 464);
+    d.runs(20000);
+    t.near("47 kicks of 464 mm (published 680)", d.ahead, 680, 40);
+    d.fins(59, 432);
+    d.runs(20000);
+    t.near("59 kicks of 432 mm (published 890)", d.ahead, 890, 75);
+    d.fins(0, 0);
+    d.runs(6000);
+    t.near("six seconds after the last kick", d.ahead, 160, 100);
+    // a breath held: a diver who holds the lungs full goes up
+    d = dive_at(10000);
+    d.minds = false;
+    int low = d.floats();
+    d.lung += 1400;
+    t.near("a full breath lifts by, g", d.floats() - low, 1435, 5);
+    // suit and bubbles
+    t.near("a 3 mm suit 10 m down, thousandths of a mm", suit_at(10000), 1527, 10);
+    t.near("a bubble 40 mm across rises, mm a second (0.707 root g d)", bubble_rises(33510), 443, 8);
+    t.near("and is, mm across", bubble_across(33510), 40, 1);
+    int deep = 1000000 * 1013 / pressure_at(10000);
+    t.near("a litre let go 10 m down starts as, ml", deep / 1000, 502, 5);
+    println($"{t.good} passed, {t.bad} failed");
+    if (t.bad > 0) {
+        return 1;
+    }
+    return 0;
+}
