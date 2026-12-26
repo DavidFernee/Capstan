@@ -19,7 +19,8 @@ research/keel-athletes/basketball/check.sh        # after `make native`: builds 
 | `lib/play.cap` | a play worked out whole: four men, one ball, a pass to the wing and a three over a defender running out |
 | `lib/team.cap` | the same men as they are drawn |
 | `venues/arenas.cap` | the court laid in nine arenas |
-| `venues/outsides.cap` | what seven of them look like from the street |
+| `venues/outsides.cap` | what each of them looks like from outside |
+| `venues/surroundings.cap` | the kind of place each stands in: streets, bush, beach, river, hills, trees and cars |
 
 The people are keel-athletes' own: bodies, faces, hair, hands, clothes, running, shuffling and the jump shot all come from the shared files, so what is improved there is improved here. Only what is basketball's alone is in this folder.
 
@@ -45,6 +46,6 @@ John Cain Arena and Rod Laver Arena (Melbourne), the Sydney SuperDome, Perth Are
 - Only men are drawn so far, though the squad and the match take women too.
 - The dribble is measured for somebody standing. Its heights at a run, the layup, the hand up at a shot and the rebound are shaped by eye.
 - The net hangs still as the ball goes through it, and no picture is a film.
-- Of the arenas, only seat numbers, places and a few sizes are published. Rows, heights and most measurements are ours. Seats, walls and seven outsides are shaped by eye from photographs; Cairns and Wollongong have a plain outside, because no photograph of theirs was found. They stand in a park, not in their own streets.
+- Of the arenas, only seat numbers, places and a few sizes are published. Rows, heights and most measurements are ours. Seats, walls and outsides are shaped by eye from photographs. What stands round each arena is the right kind of place and no map: a hill, a beach or a railway is there, but only roughly where it really is, and no house or tower is a real one. Nobody walks in the streets yet, and from outside the arenas are only drawn by day.
 
 What is published and what is supposed is in [SOURCES.md](SOURCES.md).
