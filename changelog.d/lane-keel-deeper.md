@@ -37,3 +37,4 @@
   halyards belayed turn by turn (`research/keel-sailing/lib/belaying.cap`); a line no longer goes through the pier.
 - Research prototype (`research/keel-k7/`): her crew are the newest of Keel's people, in the library's polo (`research/keel-modern`) with its collar open, and the finer
   skin round their eyes and lips now settles with the rest of the face, which it had torn away from.
+- Research prototype (`research/keel-k7/`): *Enterprize* is browner, her hanging fenders and boards are drawn as one, and skipping ahead on the page fetches first what she waits for.
