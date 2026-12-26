@@ -14,3 +14,5 @@
   sideways, and shorts no longer come open between the legs in a long stride.
   Players go backwards, sideways and on the slant with legs of their own (`lib/footwork.cap`), held to published measurements,
   where the games' runners used to swing their legs forwards while going backwards.
+  A trained footballer is now drawn with the muscle and fat they carry: a list of women matches a tape put round 173 professionals
+  at waist, hips, arm, thigh and calf, where they had been drawn with under half that muscle.

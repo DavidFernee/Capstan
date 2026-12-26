@@ -25,12 +25,14 @@ make_ doing_checks $SKILLED "$N/training/programs/doing_checks.cap"
 "$N/build/breathing_checks" || bad=1
 "$N/build/doing_checks" 1 || bad=1
 wait $half || bad=1; cat "$N/build/doing_0.txt"
+make_ squad_checks $(hairless "viewing outline scenes anyone likeness crowd feeling oval touch borne") $TRAINING "$N/training/programs/squad_checks.cap"; "$N/build/squad_checks" || bad=1
 make_ holding_checks $MOVING "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
 make_ borne_checks $(without "likeness anyone outline tape viewing scenes feeling crowd oval png gait holding three sports") "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
+make_ build_checks $BODIES "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ swell_checks $(without "likeness anyone outline tape viewing scenes touch feeling crowd oval png gait holding three sports") "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1

@@ -11,8 +11,9 @@ int taller_(int r){if(r==RUCK){return 150;}if(r==KEY_FORWARD){return 110;}if(r==
 int stocky_(int r){if(r==DISTANCE_RUNNER){return 208;}if(r==WING||r==HALF_BACK){return 218;}if(r==RUCK||r==TENNIS_PLAYER){return 220;}if(r==GOAL_UMPIRE||r==BEGINNER){return 240;}return 224;}
 // No two are the same shape either: how broad the shoulders and hips are for the height, and how long the legs. Spreads are about those of grown people measured (README).
 Physique built_(Physique b,int born){b.shoulder+=bell_curve_(born,23)*7/1000;b.hip+=bell_curve_(born,24)*5/1000;b.legs+=bell_curve_(born,25)*9/1000;return b;}
+// Football makes its own legs, so what a footballer is born with there leaves room for what the training adds.
 export Able key_athlete(Grown k,int role,int born){
-    bool w=false;match(k){case Woman {w=true;}case Man {}}int t=1770;if(w){t=1640;}if(!w&&role>=RUCK&&role<=DEFENDER){t+=35;}t+=taller_(role)+bell_curve_(born,21)*58/1000;int bmi=stocky_(role)+bell_curve_(born,22)*15/1000;int strong=280;if(w){strong=100;bmi-=3;}else{bmi+=4;}if(w&&role==DISTANCE_RUNNER){bmi-=9;}int kg=bmi*(t*t/10000)/1000;Physique at_first=built_(adult_of(k,t,kg,19).trained(strong),born);at_first.own=1+m_abs(born)%900*32+role;Able p=comer(at_first,born);
+    bool w=false;match(k){case Woman {w=true;}case Man {}}int t=1770;if(w){t=1640;}if(!w&&role>=RUCK&&role<=DEFENDER){t+=35;}t+=taller_(role)+bell_curve_(born,21)*58/1000;int bmi=stocky_(role)+bell_curve_(born,22)*15/1000;int strong=280;if(w){strong=100;bmi-=3;}else{bmi+=4;}if(w&&role==DISTANCE_RUNNER){bmi-=9;}int kg=bmi*(t*t/10000)/1000;Physique at_first=built_(adult_of(k,t,kg,19).trained(strong),born);at_first.own=1+m_abs(born)%900*32+role;if(role>=RUCK&&role<=DEFENDER){at_first.shares=footballer_of(k,t,kg,19,at_first.own).shares;for(int i=M_THIGHS;i<=M_CALVES;i+=1){at_first.shares[i]=at_first.shares[i]*900/1000;}}Able p=comer(at_first,born);
     if(role==BEGINNER){p.trains(week().runs(1),8);return p;}
     if(role==GOAL_UMPIRE){p.trains(week().runs(1).lifts(ALL_OVER,1),700);return p;}
     if(role==FIELD_UMPIRE){p.trains(week().runs(7).sprints(1).lifts(ALL_OVER,1),400);return p;}
