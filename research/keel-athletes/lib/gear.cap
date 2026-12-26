@@ -44,7 +44,15 @@ export Carved batting_pad(Physique b,Rig r,int i,int rgb){
     for(int k=-3;k<=3;k+=1){int x=k*25;int in_=x*x/170;int back=0;if(m_abs(k)==3){back=8;}c.bar(s.put(x*per,-r.shank+(26+back)*per,(72-in_)*per),s.put(x*per,-30*per,(86-in_)*per),14*per,15*per,0);P3 top=partly_to(s.put(x*per,110*per,(96-in_)*per),t.put(x*per,-r.leg+135*per,(96-in_)*per),420);c.bar(s.put(x*per,-26*per,(88-in_)*per),top,15*per,13*per,0);}
     for(int q=0;q<3;q+=1){c.bar(s.put(-70*per,(-46+q*32)*per,(70+q*4)*per),s.put(70*per,(-46+q*32)*per,(70+q*4)*per),17*per,17*per,10*per);c.bar(s.put(-58*per,(-46+q*32)*per,(84+q*4)*per),s.put(58*per,(-46+q*32)*per,(84+q*4)*per),17*per,17*per,6*per);}
     int l=r.shank;Cast m=c.mould(80,0,p3(mid.x-l,mid.y-l,mid.z-l),p3(mid.x+l,mid.y+l,mid.z+l));m.f.parts[0]=stock_of(OF_PLAIN,rgb,3,760);size_up(m.f);return m.f;}
-// A cloth cap: the skull's own shape a little larger, cut off level, and a peak.
+// A cloth cap: the skull's own shape a little larger and cut off level, six panels sewn together under a button, and a curved peak.
 export Carved cap_on(Sculptor s,Clay q,int rgb){
-    int u=s.u;P3 o=s.p(0,700,-300);At_ h=s.f;Cast m=q.mould(44,17*u,p3(o.x-5200,o.y-5200,o.z-5200),p3(o.x+5200,o.y+5200,o.z+5200));List<int> g=new List<int>();for(int i=0;i<m.near.len();i+=1){P3 v=h.back(p3(m.f.pos[i*3],m.f.pos[i*3+1],m.f.pos[i*3+2]));g.push(52*u-v.y+(v.z+90*u)*m_clamp(v.z+90*u,-200*u,200*u)/(1400*u));}
-    Cast c=cut_along(m,g);c.f.parts[0]=stock_of(OF_PLAIN,rgb,3,860);Clay k=clay();k.k=6*u;k.flatten(h.y,300);for(int e=-3;e<=3;e+=1){P3 a=s.p(e*175,600-e*e*8,600-e*e*34);P3 b=s.p(e*190,500-e*e*13,1420-e*e*46);k.bar(a,b,17*u,14*u,0);}P3 p=s.p(0,520,900);Cast w=k.mould(44,0,p3(p.x-4600,p.y-4600,p.z-4600),p3(p.x+4600,p.y+4600,p.z+4600));w.f.parts[0]=stock_of(OF_PLAIN,rgb,3,860);c.f.take(w.f,0,0,0);size_up(c.f);return c.f;}
+    int u=s.u;P3 o=s.p(0,700,-300);At_ h=s.f;Cast m=q.mould(36,12*u,p3(o.x-5200,o.y-5200,o.z-5200),p3(o.x+5200,o.y+5200,o.z+5200));List<int> g=new List<int>();P3 top=p3(0,0,0);for(int i=0;i<m.near.len();i+=1){P3 v=h.back(p3(m.f.pos[i*3],m.f.pos[i*3+1],m.f.pos[i*3+2]));if(v.y>top.y){top=v;}g.push(35*u-v.y+(v.z+90*u)/11);}
+    Cast c=cut_along(m,g);P3 mid=p3(0,0,top.z);List<int> in_=new List<int>();
+    // Where two panels meet the cloth dips by a millimetre, less towards the button; and it is taken in a little at the band.
+    for(int i=0;i<c.f.pos.len();i+=3){P3 v=h.back(p3(c.f.pos[i],c.f.pos[i+1],c.f.pos[i+2]));int x=v.x-mid.x;int z=v.z-mid.z;int out=m_max(whole_root_(x*x+z*z),1);int near=1<<30;for(int k=0;k<3;k+=1){int a=(k*2+1)*WHOLE_TURN/12;near=m_min(near,m_abs((x*(turn_cosine_(a)>>8)-z*(turn_sine_(a)>>8))>>12));}
+        int dip=m_max(5*u-near,0)*1000/(5*u);in_.push(dip*dip/1000*u*15/10000*m_min(out,30*u)/(30*u));}
+    for(int i=0;i<in_.len();i+=1){for(int k=0;k<3;k+=1){c.f.pos[i*3+k]=c.f.pos[i*3+k]-((c.f.nor[i*3+k]*in_[i])>>14);}}turned_again_(c.f,in_);
+    c.f.parts[0]=stock_of(OF_PLAIN,rgb,3,860);
+    Clay k=clay();k.k=5*u;k.flatten(h.y,300);for(int i=-15;i<=15;i+=1){int e=i*i;P3 a=s.p(i*41,610-e/2,640-e*19/10);P3 b=s.p(i*45,500-e*3/4,1330-e*25/10);k.bar(a,b,9*u,8*u,0);}
+    P3 p=s.p(0,520,900);Cast w=k.mould(32,0,p3(p.x-4600,p.y-4600,p.z-4600),p3(p.x+4600,p.y+4600,p.z+4600));w.f.parts[0]=stock_of(OF_PLAIN,rgb,3,860);c.f.take(w.f,0,0,0);
+    Clay n=clay();n.flatten(h.y,500);P3 e=h.put(0,top.y,top.z);n.bar(e,e,6*u,6*u,0);Cast d=n.mould(24,0,p3(e.x-600,e.y-600,e.z-600),p3(e.x+600,e.y+600,e.z+600));d.f.parts[0]=stock_of(OF_PLAIN,rgb,3,860);c.f.take(d.f,0,0,0);size_up(c.f);return c.f;}
