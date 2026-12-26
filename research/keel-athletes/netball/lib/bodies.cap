@@ -63,7 +63,7 @@ void arms_of_(Stance p,Stance q,int w){for(int s=0;s<2;s+=1){for(int k=0;k<4;k+=
 void trunk_of_(Stance p,Stance q,int w){for(int k=0;k<9;k+=1){p.turn_(k,p.fine(k)+(q.fine(k)-p.fine(k))*w/1024);}}
 void bends_by_(Stance p,int k,int deg64){p.turn_(k,p.fine(k)+deg64);}
 struct Running_ { Pace2_ slow;Pace2_ quick;int at_slow;int at_quick;Stance ready;Stance easy; }
-Running_ running_(Physique b,int top){Pace2_ a=paced_(b,m_min(2900,top*6/10));Pace2_ c=paced_(b,m_max(top*88/100,4200));return new Running_{slow:a,quick:c,at_slow:lands_(b,a),at_quick:lands_(b,c),ready:waits_(),easy:stands_()};}
+Running_ running_(Physique b,int top){Pace2_ a=paced_(b,m_min(2900,top*6/10));Pace2_ c=paced_(b,m_max(top*88/100,4200));return new Running_{slow:a,quick:c,at_slow:lands_(b,a),at_quick:lands_(b,c),ready:waits_(),easy:stands_ready_()};}
 Stance runs_so_(Physique b,Running_ r,int phase,int v,bool live,int who,int ms){Stance a=r.slow.g.at(b,((phase+r.at_slow)&1023)*r.slow.long_/1024);Stance c=r.quick.g.at(b,((phase+r.at_quick)&1023)*r.quick.long_/1024);Stance p=stance_between(a,c,m_clamp((v-r.slow.fast)*1024/m_max(r.quick.fast-r.slow.fast,1),0,1024),1024);
     int full=m_clamp((v-350)*1024/2100,0,1024);if(full<1024){Stance s=r.easy;if(live){s=stance_between(r.ready,r.easy,300,1024);}p=stance_between(s,p,full,1024);
         // Nobody stands quite still: she breathes, and shifts her weight.
@@ -84,7 +84,7 @@ export Her her(Tape t,int w){Able a=t.able[w];Physique b=a.body();int n=t.many;L
     pinned_down_(h.t,h.pins);off_the_floor_(h.t,q,h.face,b,h.air);
     // ---- her throws, each worked out once
     List<Nb> throws=new List<Nb>();List<Played> plays_=new List<Played>();List<int> stood=new List<int>();for(int k=0;k<mine.len();k+=1){Span s=mine[k];Nb f=as_thrown_(b,s,apart_flat_(q[s.until],s.to));throws.push(f);Played g=f.on(b);plays_.push(g);stood.push(boned(b,g.at(b,0)).pelvis.o.y);}
-    Running_ r=running_(b,a.top_speed());Stance raised=waits_();arms_(raised,118,44,26,118,44,26);Stance lower=waits_();arms_(lower,52,66,24,52,66,24);Stance over_=stands_();arms_(over_,132,18,18,126,22,20);over_.fingers(0,60,600,60);over_.fingers(1,60,600,60);
+    Running_ r=running_(b,a.top_speed());Stance raised=waits_();arms_(raised,118,44,26,118,44,26);Stance lower=waits_();arms_(lower,52,66,24,52,66,24);Stance over_=stands_ready_();arms_(over_,132,18,18,126,22,20);over_.fingers(0,60,600,60);over_.fingers(1,60,600,60);
     List<int> guard=new List<int>();for(int i=0;i<n;i+=1){int c=0;for(int k=-4;k<=4;k+=1){if(t.up[w][m_clamp(i+k,0,n-1)]){c+=1;}}guard.push(smooth_(c,9));}
     for(int i=0;i<n;i+=1){int ms=i*TAPE_MS;int v=h.t.fast[i];bool live=t.state[i]!=DEAD;Stance p=runs_so_(b,r,h.t.phase[i],v,live,w,ms);p.n[0]=0;p.n[2]=0;int y=h.t.high[i];int near=0;P3 ball=in_mm_(t.ball[i]);if(live){near=m_clamp((15000-apart_flat_(ball,q[i]))*1024/9000,0,1024);}y=y*(1000-m_max(1500-v,0)*near/1024*60/1500)/1000;
         // She leans the way she is pushed.
