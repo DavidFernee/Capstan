@@ -1,0 +1,55 @@
+// Keel eating: dinner. Food on a plate, held down with a fork, cut with a knife, and eaten.
+//
+//   Dinner d=dining(b,face,base,1,p3(...),4,3,60,seed);      the knife in the right hand; where the middle of the plate's foot stands; ml a mouthful; how many; how hard it is
+//   Dining e=d.at(base,ms);           the pose, the hands, the mouth, the fork and the knife, and how wide the food still is
+//
+// Fork and knife are held alike (keel-hands/lib/guided), index finger along the top, so tines and blade point down. The fork stays in its hand, as in Australia, and
+// goes to the mouth with its tines still down. Each cut is made beside the fork, on the side away from its hand, so what is on the fork is always the piece cut off.
+// GUESSED: every size and time here, how steeply knife and fork are held within what the arms find easy, and how many strokes a cut takes. The food is a slab that gets
+// narrower by each piece; how hard it is to cut is not worked out.
+export const int KNIFE_LONG=2150;export const int BLADE=1000;export const int BLADE_TALL=180;          // tenths of a millimetre
+export const int PIECE=28;                       // mm that each piece is wide
+export const int SLAB=84;                        // mm that the food is wide to begin with
+const int KNIFE_PAD=1050;                        // from a knife's tip to where the index finger presses
+export const int FLOOR=50;                      // how thick a plate is under the food
+const int FORK_IN=11;                         // mm from the food's edge that the tines go in
+const int CUTS_AT=60;                           // from its tip to the part of the edge that is over the cut
+const int RESTS=90;                           // mm to its own side that the knife waits
+const int STROKES=4;const int STROKE=280;const int SAWS=11;          // there and back; ms each; mm to either side
+export Tool a_table_fork(){return new Tool{long_:1900,head:640,wide:250,deep:50,thick:80,held:880,rises:0,goes_in:290,pierces:true};}
+export struct Dining { Stance pose;List<Wish> hands;Jawing jaw;At_ fork;At_ knife;bool full;int wide;int off; }       // fork: as a Spooning's spoon; knife: on its edge, CUTS_AT from the tip, z to the tip, y up from the edge; wide: mm of food left
+export struct Dinner { Spooned eats;Grasp grip;Track arm;List<int> cut;int slab;          // eats: the fork and the mouth
+    Dining at(Stance base,int ms){Spooning e=self.eats.at(base,ms);Stance p=e.pose;Rig r=boned(self.eats.b,p);List<At_> on=new List<At_>();on.push(chest_frame(self.eats.b,r));on.push(mouth_frame(r,self.eats.lips));on.push(room_frame());on.push(room_frame());int off=self.arm.bring(p,on,r,ms);int s=1-self.eats.side;
+        List<Wish> hands=new List<Wish>();for(int i=0;i<2;i+=1){if(i==s){hands.push(self.grip.shut);}else{hands.push(e.hands[i]);}}At_ h=boned(self.eats.b,p).hand[s];P3 z=way_in_world(h,s,self.grip.along);P3 y=square_to(way_in_world(h,s,self.grip.across),z);
+        int wide=self.slab;for(int i=0;i<self.cut.len();i+=1){if(ms>=self.cut[i]){wide-=PIECE;}}
+        return new Dining{pose:p,hands:hands,jaw:e.jaw,fork:e.spoon,knife:new At_{o:in_world(h,s,self.grip.at),x:across_both(y,z),y:y,z:z},full:e.full,wide:m_max(wide,0),off:m_max(off,e.off)};}
+}
+// Where on a handle held so a tool has the part that matters, so far ahead of the index finger and so far below the handle's middle, tenths of a millimetre.
+export Grasp guided_grip_(Guided c,int ahead_,int below){Wish w=c.lies().wrist(0,0);P3 along=kept_way_(c.along);P3 up=square_to(kept_way_(c.face),along);return new Grasp{shut:w,open:w,at:along_by(along_by(kept_place_(c.at_),along,ahead_*PER_MM/10),up,-below*PER_MM/10),along:along,across:up};}
+struct Leant_ { int yaw;int down;int strain; }
+// Which way to point something held at two places over the plate, one above the other, so that the arm is easiest.
+Leant_ leant_(Physique b,Stance p,int s,Grasp g,P3 low,P3 high,P3 ahead,int from_,int to,int least_down,int most_down){Leant_ z=new Leant_{yaw:from_,down:least_down,strain:1<<40};for(int y=from_;y<=to;y+=10){for(int d=least_down;d<=most_down;d+=6){int yaw=(2*s-1)*y;int w=m_max(spoon_at_(b,p,s,g,low,ahead,yaw,d).strain,spoon_at_(b,p,s,g,high,ahead,yaw,d).strain);if(w<z.strain){z=new Leant_{yaw:yaw,down:d,strain:w};}}}return z;}
+export Dinner dining(Physique b,Countenance l,Stance base,int knife,P3 stands,int ml,int many,int hard,int seed){many=m_clamp(many,1,SLAB/PIECE);int f=1-knife;Tool tool=a_table_fork();Dish dish=a_plate();Guided c=guided(hand_bones(b),1000,tool.thick,800);c.run(1000);
+    Grasp g=guided_grip_(c,tool.held-tool.head/2,0);Grasp k=guided_grip_(c,KNIFE_PAD-CUTS_AT,BLADE_TALL/2);
+    Spooned d=new Spooned{tool:tool,dish:dish,b:b,lips:lips_of(b,l),side:f,grip:g,stands:stands,arm:track(b,f,g),taken:new List<Spoonful>(),ends:0};Track blade=track(b,knife,k);List<int> cut=new List<int>();
+    Stance low=d.leaning(base,0);Stance to=d.leaning(base,1024);At_ ch=chest_frame(b,boned(b,low));Rig q=boned(b,to);At_ c2=chest_frame(b,q);At_ mo=mouth_frame(q,d.lips);int a=1-2*f;P3 up=p3(0,WHOLE,0);At_ room=room_frame();P3 ahead=one_long(p3(ch.z.x,0,ch.z.z));P3 aside=one_long(p3(ch.x.x,0,ch.x.z));P3 into=less_(one_long(p3(mo.z.x,0,mo.z.z)));
+    P3 top=p3(stands.x,stands.y+dish.full*PER_MM/10,stands.z);P3 lips_=along_by(mo.o,into,tool.goes_in*PER_MM/10-tool.head*PER_MM/20);
+    // How the fork goes in, how it comes to the mouth, and how the knife lies, once for the whole meal.
+    Leant_ stab=leant_(b,low,f,g,along_by(top,up,10*PER_MM),along_by(top,up,60*PER_MM),ahead,25,65,34,58);Leant_ saw=leant_(b,low,knife,k,along_by(top,up,-10*PER_MM),along_by(top,up,45*PER_MM),ahead,25,65,22,40);
+    // It comes from below, its tip up, and a little rolled, or the wrist would not do it.
+    int in_=0;int tilt=0;Placed bite=new Placed{h:room,elbow:up,strain:1<<40};for(int y=0;y<=36;y+=12){for(int dn=0;dn<=36;dn+=6){for(int roll=0;roll<=40;roll+=10){P3 way=turned_about(into,up,a*y);P3 wide=across_both(up,way);P3 dip=turned_about(way,wide,-dn);
+        Placed z=easiest(b,to,f,g.at,g.along,g.across,lips_,dip,turned_about(turned_about(up,wide,-dn),dip,-a*roll),1,60*PER_MM);z.strain+=dn;if(z.strain<bite.strain){bite=z;in_=a*y;tilt=-dn;}}}}
+    Key eats=key_(0,ON_MOUTH,mo,c2,bite,1024);P3 way=turned_about(into,up,in_);P3 back=way_seen_(mo,less_(turned_about(way,across_both(up,way),tilt)));P3 cuts=turned_about(ahead,up,saw.yaw);
+    // A cut ends with the knife's tip two millimetres off the plate; what little is left then pulls apart.
+    int sine=turn_sine_(stab.down*WHOLE_TURN/360);int cosine=turn_cosine_(stab.down*WHOLE_TURN/360);int t=400+by_seed_(seed,1,500);int deepest=(dish.full-FLOOR-20-((turn_sine_(saw.down*WHOLE_TURN/360)*CUTS_AT)>>20))*PER_MM/10;Key over=ease_key_(0);Key waits=ease_key_(0);
+    for(int i=0;i<many;i+=1){P3 tines=along_by(top,aside,a*(SLAB/2-FORK_IN-i*PIECE)*PER_MM);P3 line=along_by(top,aside,a*(SLAB/2-(i+1)*PIECE)*PER_MM);P3 on=along_by(tines,turned_about(ahead,up,stab.yaw),-(((cosine*(tool.head/2))>>20)*PER_MM/10));P3 deep=along_by(on,up,((sine*(tool.head/2))>>20)*PER_MM/10-9*PER_MM);
+        Key above=key_(0,ON_ROOM,room,ch,spoon_at_(b,low,f,g,along_by(deep,up,45*PER_MM),ahead,stab.yaw,stab.down),1024);Key in_it=key_(0,ON_ROOM,room,ch,spoon_at_(b,low,f,g,deep,ahead,stab.yaw,stab.down),1024);
+        Key held=key_(0,ON_ROOM,room,ch,spoon_at_(b,low,knife,k,along_by(line,up,45*PER_MM),ahead,saw.yaw,saw.down),1024);
+        Key rest=key_(0,ON_ROOM,room,ch,spoon_at_(b,low,knife,k,along_by(along_by(line,up,50*PER_MM),aside,-a*RESTS*PER_MM),ahead,saw.yaw,saw.down),1024);
+        if(i==0){d.arm.push(above);blade.push(rest);}else{d.arm.push(stays_(over,t-500,1024));blade.push(stays_(waits,t-500,1024));}
+        d.arm.push(stays_(above,t,1024));d.arm.push(stays_(in_it,t+400,1024));blade.push(stays_(rest,t,1024));blade.push(stays_(held,t+400,1024));int at_=t+750;
+        for(int n=0;n<=STROKES;n+=1){int far=SAWS;if(n%2==1){far=-SAWS;}P3 edge=along_by(along_by(line,cuts,far*PER_MM),up,-n*deepest/STROKES);blade.push(stays_(key_(0,ON_ROOM,room,ch,spoon_at_(b,low,knife,k,edge,ahead,saw.yaw,saw.down),1024),at_+n*STROKE,1024));}
+        int through=at_+STROKES*STROKE;cut.push(through);blade.push(stays_(held,through+250,1024));blade.push(stays_(rest,through+650,1024));int dug=through+300;d.arm.push(stays_(in_it,dug,1024));d.arm.push(stays_(above,dug+300,1024));int there=dug+300+CUP_UP;
+        d.arm.push(further_(eats,there-300,back,60*PER_MM,1024));d.arm.push(stays_(eats,there,1024));d.arm.push(stays_(eats,there+320,1024));int out=there+620;d.arm.push(further_(eats,out,back,60*PER_MM,1024));d.arm.push(stays_(above,out+950,1024));over=above;waits=rest;
+        Mouthful goes=mouthful(seed+i*7,ml*100,hard,1-2*((seed+i)%2));d.taken.push(new Spoonful{dug:dug,there:there,out:out,goes:goes});t=out+m_max(1500,goes.ends)+by_seed_(seed,i*5+3,600);}
+    d.arm.push(stays_(over,t,1024));blade.push(stays_(waits,t,1024));d.ends=t;return new Dinner{eats:d,grip:k,arm:blade,cut:cut,slab:SLAB};}

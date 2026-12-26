@@ -14,6 +14,7 @@ Drinks d=drinking(b,face,base,1,stands,150,24,2,seed);   Drinking g=d.at(base,ms
 
 Spooned y=spooning(b,face,base,1,stands,6,3,SWALLOWED,seed);     // yogurt from a bowl; `stands` is where the middle of the bowl's foot is
 Spooned f=forking(b,face,base,1,stands,4,3,40,seed);             // food of hardness 40 from a plate, chewed
+Dinner k=dining(b,face,base,1,stands,4,3,60,seed);  Dining c=k.at(base,ms);     // food on a plate, cut with a knife in the right hand and eaten from a fork in the left
 Spooning e=y.at(base,ms);                                        // the pose, both hands, the jaw, where the spoon is, and whether there is food on it
 ```
 
@@ -24,10 +25,11 @@ Spooning e=y.at(base,ms);                                        // the pose, bo
 | `lib/floss`, `lib/meal` | Fairy floss that gets smaller where it is taken, and somebody eating it |
 | `lib/sip` | Drinking from a tumbler that is tilted as far as the water in it needs |
 | `lib/spoon` | Eating from a bowl with a spoon, or from a plate with a fork |
+| `lib/dinner` | Food held down with a fork, cut with a knife and eaten, both hands at once |
 | `lib/clear` | How near anything is to the face and to anything else, and how a face squeezes floss |
 | `lib/laid`, `served`, `tableware` | Food, tumbler, spoon and bowl as things to photograph |
 | `../keel-visage/lib/chew` | Biting, chewing, melting and swallowing, as numbers over time |
-| `../keel-hands/lib/pinch`, `cupped`, `penned` | A stick between thumb and two fingers, a hand round a tumbler, and a handle held as a pen is, each held by muscle until the forces balance |
+| `../keel-hands/lib/pinch`, `cupped`, `penned`, `guided` | A stick between thumb and two fingers, a hand round a tumbler, a handle held as a pen is, and a knife's with the index finger along the top, each held by muscle until the forces balance |
 
 ## Measured, and guessed
 
@@ -44,23 +46,23 @@ Spooning e=y.at(base,ms);                                        // the pose, bo
 
 No measurement was found for these, so they are guesses, and marked as such in the code: how long floss takes to melt in a mouth and how it tears; how deep a
 bite of it goes; how the number of chews goes with the size of a mouthful; how far a cheek fills; what the tongue does; how far a head tips back; the shape and size of the fork and the plate, how steeply
-a fork goes in (52 degrees) and how far past the lips; how far
+a fork goes in (52 degrees); everything about the knife, the cutting and the food cut and how far past the lips; how far
 a tumbler leans in a hand (17 degrees, which is what lets the elbow stay down). A tumbler goes faster on its way than the twenty adults' did: up to 830 mm a second
 against their 273 to the mouth, though the times taken are theirs.
 
 ## What is checked
 
-`sh research/keel-eating/check.sh`, about two minutes on four cores. It goes through whole meals and drinks of women and men, either hand, standing and sitting, and fails if
+`sh research/keel-eating/check.sh`, a little over two minutes on four cores. It goes through whole meals and drinks of women and men, either hand, standing and sitting, and fails if
 
 - a wrist, forearm or elbow is bent further than people's go, or an arm does not reach;
-- a hand, stick, tumbler, spoon or fork is in the face, a spoon or fork goes through its dish, a full spoon tips more than 12 degrees, a finger is in the tumbler or the table, or floss is in the face once squeezed;
+- a hand, stick, tumbler, spoon or fork is in the face, a spoon, fork or knife goes through its dish, the knife, the fork or either hand goes through another, a full spoon tips more than 12 degrees, a finger is in the tumbler or the table, or floss is in the face once squeezed;
 - a drop would be spilt on the way, or the water is not at the lip while it is drunk;
 - chewing is off the measured counts, the lips part while chewing, or any part of the mouth jumps.
 
 ## Size
 
 The compiler takes 250,000 syntax nodes in a program, and the shared people nearly fill that. So `sources.sh` has three lists: `CHECKING` (bodies, faces and hands,
-with nothing to photograph), `EATING` (pictures with floss and tumbler) and `SPOONING` (pictures with spoon and bowl).
+with nothing to photograph), `EATING` (pictures with floss and tumbler) and `SPOONING` (pictures with spoon and bowl). There is no list yet for a picture of knife and fork.
 
 ## What is not done
 
@@ -71,4 +73,5 @@ with nothing to photograph), `EATING` (pictures with floss and tumbler) and `SPO
 - A spoon turns the forearm further than the 45 adults did, and bends the wrist back up to 51 degrees against their 25 to 32.
 - Inside the mouth itself, within 32 mm of the middle of the lips, nothing checks a spoon or fork against teeth or cheeks.
 - The fork and plate have no picture yet, and food on a plate does not get less.
-- Knife, and a cup by its handle; and the same holding and lifting by the robot hands.
+- How hard food is to cut is not worked out: a cut takes four strokes, stops about 4 mm above the plate, and what is left is taken to pull apart.
+- A cup by its handle; and the same holding and lifting by the robot hands.
