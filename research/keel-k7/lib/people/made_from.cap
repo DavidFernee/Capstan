@@ -28,6 +28,22 @@ Held_bones held_as(Numbers f){
 int to_mm_(int v){if(v<0){return -((16-v)/32);}return (v+16)/32;}
 // The same from the beginning of a table, without the rest of it.
 export Held_bones? bones_held(Tainted t){Numbers f=new Numbers{t:t,i:0,ended:false};int n=f.next(MOST_CORNERS);int _tris=f.next(MOST_CORNERS*2);int _hairs=f.next(MOST_HAIRS);if(n<3){return none;}Held_bones h=held_as(f);if(f.ended){return none;}return h;}
+// The inside of a nostril is too small for any light here to know that it is inside, so it is painted dark: whatever of the nose has more nose before it, seen
+// from straight ahead. p: across the line of sight twice, and along it towards whoever looks.
+bool nose_before(P3 p,List<P3> t){
+    for(int i=0;i<t.len();i+=3){P3 a=t[i];P3 b=t[i+1];P3 c=t[i+2];int w=(b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y);if(w==0){continue;}int u=(b.x-p.x)*(c.y-p.y)-(c.x-p.x)*(b.y-p.y);int v=(c.x-p.x)*(a.y-p.y)-(a.x-p.x)*(c.y-p.y);if(w<0){w=-w;u=-u;v=-v;}
+        if(u<0||v<0||u+v>w){continue;}if((a.z*u+b.z*v+c.z*(w-u-v))/w>p.z+16){return true;}}
+    return false;
+}
+P3 seen_level(P3 p){return p3(p.y,p.z,-p.x);}
+void in_the_nose(Made o){
+    int top_=(o.land[0].y+o.land[1].y)/2-1000;int foot=o.land[4].y+160;int back=o.land[2].x+200;List<int> in_=new List<int>(o.what.len(),0);List<bool> of=new List<bool>();List<P3> level=new List<P3>();
+    for(int i=0;i<o.what.len();i+=1){of.push(o.what[i]==IS_SKIN&&(o.code[i]&15)==2&&o.at_[i*3]<back&&o.at_[i*3+1]<top_&&o.at_[i*3+1]>foot&&m_abs(o.at_[i*3+2])<720);}
+    for(int i=0;i<o.tri.len();i+=3){if(of[o.tri[i]]&&of[o.tri[i+1]]&&of[o.tri[i+2]]){for(int k=0;k<3;k+=1){int a=o.tri[i+k]*3;P3 p=p3(o.at_[a],o.at_[a+1],o.at_[a+2]);level.push(seen_level(p));}}}
+    for(int i=0;i<of.len();i+=1){if(!of[i]){continue;}P3 p=p3(o.at_[i*3],o.at_[i*3+1],o.at_[i*3+2]);if(nose_before(seen_level(p),level)){in_[i]=2;}}
+    for(int i=0;i<o.tri.len();i+=3){bool by=false;for(int k=0;k<3;k+=1){if(in_[o.tri[i+k]]==2){by=true;}}if(by){for(int k=0;k<3;k+=1){in_[o.tri[i+k]]=m_max(in_[o.tri[i+k]],1);}}}      // and its rim, by half
+    for(int i=0;i<in_.len();i+=1){if(in_[i]==2){o.rgb[i]=shade_by(o.rgb[i],12);}else if(in_[i]==1){o.rgb[i]=shade_by(o.rgb[i],50);}}
+}
 export Made? made_from(Tainted t){
     Numbers f=new Numbers{t:t,i:0,ended:false};int n=f.next(MOST_CORNERS);int tris=f.next(MOST_CORNERS*2);int hairs=f.next(MOST_HAIRS);if(n<3||tris<1||hairs<0){return none;}
     Held_bones bones=held_as(f);List<int> m=bones.m;
@@ -45,6 +61,7 @@ export Made? made_from(Tainted t){
     for(int i=0;i<o.hair.len();i+=4){int a=o.hair[i]*3;int k=root_cell(o.strand[a],o.strand[a+1],o.strand[a+2]);if(k>=0){roots[k]=roots[k]+o.hair[i+3];tint[k]=o.hair[i+2];}}
     for(int i=0;i<n;i+=1){if(o.what[i]!=IS_SKIN||(o.code[i]&15)!=2){continue;}int near_=0;int rgb=0;for(int dx=-1;dx<=1;dx+=1){for(int dy=-1;dy<=1;dy+=1){for(int dz=-1;dz<=1;dz+=1){int k=root_cell(o.at_[i*3]+dx*ROOTS,o.at_[i*3+1]+dy*ROOTS,o.at_[i*3+2]+dz*ROOTS);if(k>=0&&roots[k]>0){int by=1;if(dx==0){by=by*2;}if(dy==0){by=by*2;}if(dz==0){by=by*2;}near_+=roots[k]*by;rgb=tint[k];}}}}
         int w=m_clamp((near_-60)*820/500,0,820);if(w>0){int c=o.rgb[i];int red=((c>>16)&255)+(((rgb>>16)&255)*7/10-((c>>16)&255))*w/1024;int green=((c>>8)&255)+(((rgb>>8)&255)*7/10-((c>>8)&255))*w/1024;int blue=(c&255)+((rgb&255)*7/10-(c&255))*w/1024;o.rgb[i]=(red<<16)|(green<<8)|blue;}}
+    in_the_nose(o);
     for(int i=0;i<o.tri.len();i+=3){int w=o.what[o.tri[i]];if(w==IS_SKIN||w==IS_CLOTH||w==IS_SOCK){o.lay(i);}}
     return o;
 }
