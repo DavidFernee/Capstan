@@ -14,7 +14,7 @@ PHOTO="$BODY $N/lib/camera.cap $N/lib/skin_tone.cap $N/lib/paints.cap research/k
 leaving() { gone_=" $1 "; shift; kept_=""; for f in "$@"; do case "$gone_" in *" $(basename "$f" .cap) "*) ;; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
 without() { leaving "$1" $PHOTO; }
 #   $(bare FILES...)                     those files, but for the furniture and materials, which are about a seventh of it: for people and nothing round them
-bare() { kept_=""; for f in "$@"; do case "$f" in research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap) ;; */darkroom.cap) kept_="$kept_ $N/lib/aside.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
+bare() { kept_=""; for f in "$@"; do case "$f" in research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap|*/darkroom.cap) ;; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
 # Those files with nobody drawn, to work out only where people go: hair, faces, clothes and pictures left out.
 undrawn() { echo "research/keel-athletes/football/game/undrawn.cap $(leaving "measured relief face viewing flesh neck palms ear visage folk head hide belly tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts cap swell felt carriers tailor shod oval person borne scenes apart sent bundle squad carry tape plain_hair" "$@")"; }
 # The same with nobody's hair, for a program that dresses people and draws none of them.
