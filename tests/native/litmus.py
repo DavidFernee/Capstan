@@ -38,6 +38,11 @@ def counts(path, rounds):
     return {k: int(v) for k, v in (line.split() for line in r.stdout.splitlines())}
 
 
+def shows(path, rounds, name):
+    """Whether what may happen does, in a few tries: on a busy computer the threads seldom run at once."""
+    return any(counts(path, rounds)[name] for _ in range(20))
+
+
 def main():
     root, work = sys.argv[1:3]
     rounds = int(sys.argv[3]) if len(sys.argv) > 3 else 1000000
@@ -47,21 +52,21 @@ def main():
     os.makedirs(work, exist_ok=True)
     with open(os.path.join(root, "lib", "hol", "x64atomic_tests.cap"), encoding="utf-8") as f:
         codes = dict(re.findall(r'^const string (\w+) = "([0-9a-f]+)";$', f.read(), re.M))
-    seen = counts(build(root, work, "litmus", codes), rounds)
+    exe = build(root, work, "litmus", codes)
+    seen = counts(exe, rounds)
     wrong = {k: v for k, v in seen.items() if v and k != "SB"}
     if wrong:
         return f"outcomes that must never be: {wrong}"
     several = len(os.sched_getaffinity(0)) > 1
     if several:
         # A lock that is only looked at and then stored to, not taken in one step.
-        weak = counts(build(root, work, "weak", {**codes, "LOCK_CMPXCHG": MOV + "31c0"}), rounds)
-        if not weak["lock"]:
+        if not shows(build(root, work, "weak", {**codes, "LOCK_CMPXCHG": MOV + "31c0"}), rounds, "lock"):
             return "a lock that lets two in at once loses no addition here, so this test shows nothing"
-        bare = counts(build(root, work, "bare", {**codes, "MFENCE": NOP}), rounds)
-        if not seen["SB"] or not bare["SB+mfence"]:
+        bare = build(root, work, "bare", {**codes, "MFENCE": NOP})
+        if not (seen["SB"] or shows(exe, rounds, "SB")) or not shows(bare, rounds, "SB+mfence"):
             return "a store and a later load never change places here, so this test shows nothing"
     print(f"native memory order: 8 tests, {rounds} rounds each, never what they forbid"
-          + (f"; without a fence {seen['SB']} rounds show a load before an earlier store" if several else " (one processor: no two threads at once)"))
+          + ("; without a lock or a fence, what they rule out shows" if several else " (one processor: no two threads at once)"))
     return 0
 
 
