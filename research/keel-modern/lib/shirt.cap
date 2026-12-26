@@ -21,7 +21,7 @@ export ShirtCut polo_shirt(bool man){int neck=33;int sleeve=-5;int tail=78;if(!m
 export const int PLACKET=118;export const int POLO_SLEEVE=235;export const int POLO_BUTTONS=3;      // how far the front opens, below its top, and how long a sleeve is from the shoulder, mm
 // A sailing jacket: a shell of coated cloth to the hips, straight round the hem, with a zip under a flap, a collar that stands 68 mm, and a hood that lies down behind.
 export ShirtCut sailing_jacket(bool man){int neck=54;if(!man){neck=49;}return new ShirtCut{ease:15,sleeve:12,tail:70,neck:neck,collar:210,point:70,left_over:man,limp:90,firm:260,stand:68,from_:70,over_:190,curve:0,fuller:260,zip:true,polo:false};}
-const int IS_SLEEVE=5;const int GAP=12;                                  // half of what is cut out of the middle of the front, mm; the bands are sewn to its two sides
+export const int IS_SLEEVE=5;const int GAP=12;                                  // half of what is cut out of the middle of the front, mm; the bands are sewn to its two sides
 export struct Shirt { ShirtCut cut_;Hanging h;Rig stood;List<int> over_at;List<int> under_at;int mask;int threads;int high;int per;List<int> teeth;int low_;int solid;List<int> lain;     // where each button and its hole are: corners of the front that lies over, and of the other
     void done_up(int mask){self.mask=mask;Hanging h=self.h;List<int> a=new List<int>();List<int> b=new List<int>();List<int> l=new List<int>();List<int> p=new List<int>();for(int i=0;i<self.threads;i+=1){a.push(h.ea[i]);b.push(h.eb[i]);l.push(h.len[i]);p.push(h.pull[i]);}h.ea=a;h.eb=b;h.len=l;h.pull=p;if(!self.cut_.zip){for(int i=0;i<BUTTONS;i+=1){if(((mask>>i)&1)==1){h.button(self.over_at[i],self.under_at[i]);}}}}
     // Between two buttons that are done up a band lies flat on the one beneath, as it was ironed to. The threads
@@ -38,6 +38,7 @@ export struct Shirt { ShirtCut cut_;Hanging h;Rig stood;List<int> over_at;List<i
     P3 outside_(Glade g,P3 p){At_ h=self.stood.pelvis;P3 q=h.back(p);int up=170;if(self.cut_.polo){up=260;}if(q.y>up*self.per||q.y< -260*self.per){return p;}P3 u=h.way(q.x,0,q.z);int back=2*self.per;g.nearest(p.x-((u.x*back)>>20),p.y-((u.y*back)>>20),p.z-((u.z*back)>>20),u.x,u.y,u.z,2000);if(g.hit<0){return p;}return along_by(p,u,g.at_);}
     void over_(Glade g){Hanging h=self.h;for(int i=0;i<h.points();i+=1){if(h.kind[i]!=IS_BODY&&h.kind[i]!=IS_BAND){continue;}P3 v=h.placed(i);if(self.past_armhole(v,0)>0||self.past_armhole(v,1)>0){continue;}P3 a=h.at_(i);P3 b=self.outside_(g,a);if(a.x==b.x&&a.y==b.y&&a.z==b.z){continue;}int o=i*3;h.x[o]=b.x*PIN;h.x[o+1]=b.y*PIN;h.x[o+2]=b.z*PIN;for(int c=0;c<3;c+=1){h.was[o+c]=h.x[o+c];}}}
     // A polo is one piece below its placket: there the outer front comes down gently to the other and goes in beneath it, so that no edge shows.
+    void let_in(){Hanging h=self.h;List<int> pos=new List<int>();for(int i=0;i<h.x.len();i+=1){pos.push(h.x[i]/PIN);}self.let_in_(pos);for(int i=0;i<self.lain.len();i+=2){int v=self.lain[i]*3;for(int c=0;c<3;c+=1){h.x[v+c]=pos[v+c]*PIN;}}}
     void let_in_(List<int> pos){Hanging h=self.h;if(self.lain.len()==0){return;}List<int> nor=slopes_(pos,h.tri);List<int> to=new List<int>();int mid=h.fit.chest.o.x;
         for(int k=0;k<self.lain.len();k+=2){int i=self.lain[k];int j=self.lain[k+1];int off=m_abs(h.rest[i*3]-mid)/self.per;int most=4*PER_MM;if(off>4){most=PER_MM*3/2;}if(off>13){most=-PER_MM*3/2;}int l=0;for(int c=0;c<3;c+=1){l+=(pos[i*3+c]-pos[j*3+c])*nor[j*3+c];}l=l/16384;for(int c=0;c<3;c+=1){to.push(pos[i*3+c]-(l-most)*nor[j*3+c]/16384);}}
         for(int k=0;k<self.lain.len();k+=2){for(int c=0;c<3;c+=1){pos[self.lain[k]*3+c]=to[k/2*3+c];}}}
@@ -87,7 +88,7 @@ struct Lines_ { Rig r;int per;int sy;int neck;int tail;int curve;bool short_;int
         // the tail: a shallow curve, highest at the sides
         int side=m_clamp(m_abs(h.x)*1000/m_max(m_abs(h.x)+m_abs(h.z)*7/10,1),0,1000);int up=rise_(side,520,1000)*self.curve*per/1000;self.most((-self.tail*per+up)-h.y,BY_HEM);
         if(q.z>0&&m_abs(p.x-r.chest.o.x)<60*per){self.most(GAP*per-m_abs(p.x-r.chest.o.x),BY_FRONT);}
-        for(int i=0;i<2;i+=1){At_ f=r.fore[i];P3 k=f.back(p);P3 u=r.upper[i].back(p);if(self.short_){if(u.y< -120*per&&whole_root_(u.x*u.x+u.z*u.z)<260*per){self.most(-POLO_SLEEVE*per-u.y,BY_WRIST);}}else if(u.y< -120*per&&whole_root_(u.x*u.x+u.z*u.z)<260*per){self.most(-(r.forearm-4*per)-k.y,BY_WRIST);}}}
+        for(int i=0;i<2;i+=1){At_ f=r.fore[i];P3 k=f.back(p);P3 u=r.upper[i].back(p);if(self.short_){if(u.y< -120*per&&whole_root_(u.x*u.x+u.z*u.z)<140*per){self.most(-POLO_SLEEVE*per-u.y,BY_WRIST);}}else if(u.y< -120*per&&whole_root_(u.x*u.x+u.z*u.z)<260*per){self.most(-(r.forearm-4*per)-k.y,BY_WRIST);}}}
 }
 export Shirt cut_shirt(Physique b,ShirtCut w){
     Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;int spine=b.tall*(1000-b.legs)/1000*PER_MM;int sy=spine*340/1000;int sx=b.shoulder*b.tall/2000*PER_MM;At_ t=r.chest;
