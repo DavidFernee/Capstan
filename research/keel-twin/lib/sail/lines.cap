@@ -16,12 +16,13 @@ export struct Moulds {                            // mm; permille of the half br
     int bluff;                                    // how round the bow is at the rail: 200 fine, 400 apple-cheeked
     bool clipper;                                 // the stem hollow, reaching forward at the top, and not rounded into the keel
     int counter;                                  // nought: the stern stands straight up from the tuck. Otherwise how much of the overhang the counter has made, permille, a foot or two above it; the planking then rounds in under the wing transom. See sail/bark
+    string lofted;                                // "", or her own lines, read off a published plan by tallships/loft.py: then the figures above only label her, and the shape is the plan's
 }
 export enum Lines { Drawn(Hull h,int full,int litres), Refused_lines(string why) }
 // K7's table has eleven stations, too few to turn a round bow in: between the stem and the first station it could only draw a wedge. What the
 // table leaves out is put back here: a swelling that is steep at the stem and has died away, value and slope, by the first station. How much
 // comes from the table itself: a bow already broad there compared with the next station is a round one.
-export int breadth_at(Hull h,int level,int t){int z=half_breadth(h,level,t);if(t>=1024||t<0){return z;}int k=m_clamp(level/1024,0,6);int f=level-k*1024;int one=tab_at(h,k,1)+(tab_at(h,k+1,1)-tab_at(h,k,1))*f/1024;int two=tab_at(h,k,2)+(tab_at(h,k+1,2)-tab_at(h,k,2))*f/1024;
+export int breadth_at(Hull h,int level,int t){if(has_loft(h)){return half_breadth(h,level,t);}int z=half_breadth(h,level,t);if(t>=1024||t<0){return z;}int k=m_clamp(level/1024,0,6);int f=level-k*1024;int one=tab_at(h,k,1)+(tab_at(h,k+1,1)-tab_at(h,k,1))*f/1024;int two=tab_at(h,k,2)+(tab_at(h,k+1,2)-tab_at(h,k,2))*f/1024;
     int round_=m_clamp(one*1000/m_max(two,1)-420,0,500);int up=1024-t;int swell=t*up/1024*up/1024;return z+one*h.half/16000*round_/1000*swell*38/10/1024;}
 export P3 shell_at(Hull h,int level,int t,int side,int inset){P3 p=hull_at(h,level,t,1,0);return p3(p.x,p.y,side*m_max(breadth_at(h,level,t)-inset,0));}
 export P3 railing_at(Hull h,int x,int side,int out_){P3 p=shell_at(h,0,t_of_x(h,x),side,-out_);p.x=x;return p;}       // the rail, so far outside it
@@ -48,7 +49,13 @@ export int displaced(Hull h){int s=0;int rows=24;int n=40;
     for(int j=0;j<rows;j+=1){int l=4096+(2*j+1)*3072/(2*rows);int high=shell_at(h,4096+j*3072/rows,5000,1,0).y-shell_at(h,4096+(j+1)*3072/rows,5000,1,0).y;int long_=curve8(h.post,l)-curve8(h.stem,l);int w=0;
         for(int i=0;i<n;i+=1){w+=breadth_at(h,l,(2*i+1)*5120/n);}s+=w/n*2*long_/1000*high/1000;}
     return s;}
+// A hull with a plan of its own is not bent to fit a weight: it is refused if the plan and the weight are more than three parts in a hundred apart.
+export Hull from_plan(Moulds q){List<int> l=nums(q.lofted);Hull h=new Hull{id:0,half:q.beam/2,bow:0,stern:0,draft:l[1],bulwark:q.bulwark,rail_mid:0,rail_bow:0,rail_stern:0,tab:new List<int>(),stem:new List<int>(),post:new List<int>(),paint_top:0,paint_wale:0x2A1C12,paint_low:0,paint_deck:0,paint_inner:0,spar:0,tuck:0};
+    for(int k=0;k<8;k+=1){h.stem.push(l[2+k]);h.post.push(l[10+k]);}h.bow=h.stem[0];h.stern=h.post[0];List<int> plain=new List<int>();for(int i=0;i<88;i+=1){h.tab.push(0);}for(int i=0;i<l.len();i+=1){h.tab.push(l[i]);}
+    // The plain table is filled in too, for whoever reads it straight.
+    for(int k=0;k<8;k+=1){for(int i=0;i<=10;i+=1){plain.push(half_breadth(h,k*1024,i*1024)*1000/h.half);}}for(int i=0;i<88;i+=1){h.tab[i]=plain[i];}h.rail_mid=rail_y(h,5400);h.rail_bow=rail_y(h,0);h.rail_stern=rail_y(h,10240);return h;}
 export Lines lines_for(Moulds q,Mass m){
+    if(q.lofted!=""){Hull h=from_plan(q);int l=displaced(h);int w=m.in_water(sea_water()).as_litres();if(m_abs(l-w)*100>w*3){return Lines.Refused_lines($"her plan displaces {l/1000} m3 at that draught, and {w/1000} m3 is asked of it");}return Lines.Drawn(h,0,l);}
     int want=m.in_water(sea_water()).as_litres();int low=displaced(hull_of(q,0));int high=displaced(hull_of(q,1000));
     if(want<low){return Lines.Refused_lines($"{want/1000} m3 is less than the leanest hull of this length, breadth and draught, {low/1000} m3");}
     if(want>high){return Lines.Refused_lines($"{want/1000} m3 is more than the fullest hull of this length, breadth and draught, {high/1000} m3");}

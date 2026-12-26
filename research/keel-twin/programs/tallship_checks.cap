@@ -4,6 +4,8 @@ bool as_said(int a,int b,int permille){return m_abs(a-b)*1000<=m_abs(b)*permille
 SailCut sheet(int w,int h){return new SailCut{a:p3(0,h,0),b:p3(0,h,w),c:p3(0,0,w),d:p3(0,0,0),cx:16384,cy:0,cz:0,depth:0,leech:0,foot:0,square:true};}
 int planks_of(int i,Stuff s){Tallship q=tallship(i);q.built.bottom=s;q.built.topsides=s;int kg=0;match(lines_of(q)){case Drawn(h,_full,_l){kg=weighed(q,h,afloat(h)).planks;}case Refused_lines(_why){}}return kg;}
 bool refuses(int t){bool no=false;Tallship q=tallship(0);match(lines_at(q,tonnes(t))){case Drawn(_h,_full,_l){}case Refused_lines(_why){no=true;}}return no;}
+// From stem to sternpost at the height of the longest deck she has below.
+int on_lower_deck(Tallship q,Hull h){int up=0;int most=0;for(int i=0;i<q.below.len();i+=1){Floor f=q.below[i];if(f.to-f.from>most){most=f.to-f.from;up=f.up_from;}}int fore=0;int aft=0;for(int l=0;l<7168;l+=8){if(shell_at(h,l,0,1,0).y>=up){fore=curve8(h.stem,l);}if(shell_at(h,l,10240,1,0).y>=up){aft=curve8(h.post,l);}}return aft-fore;}
 int main(){
     Score t=new Score{bad:0,good:0};
     int a=spread_flat(sheet(10000,8000));t.that(as_said(a,80000,5),$"a flat sail 10 m by 8 m is {a/1000} m2");
@@ -17,6 +19,8 @@ int main(){
     for(int i=0;i<TALLSHIPS;i+=1){Tallship q=tallship(i);match(lines_of(q)){case Refused_lines(why){t.that(false,q.name+": "+why);}case Drawn(h,_full,litres_){
         int want=q.mass.said().in_water(sea_water()).as_litres();t.that(as_said(litres_,want,5),q.name+$": the drawn hull displaces {litres_/1000} m3, {want/1000} wanted");
         int wide=0;for(int k=0;k<=60;k+=1){for(int j=0;j<=40;j+=1){wide=m_max(wide,shell_at(h,j*7168/40,k*10240/60,1,0).z*2);}}t.that(as_said(wide,q.shape.beam,15),$"  greatest breadth {wide} mm, {q.shape.beam} printed");
+        // A hull taken from her own plan is held to the length the plan prints, between the rabbets at the height of her lower deck.
+        if(has_loft(h)){int deck=on_lower_deck(q,h);t.that(as_said(deck,q.shape.stem_to_post,10),$"  length on her lower deck {deck} mm, {q.shape.stem_to_post} printed on her plan");}
         if(q.overall>0){int long_=h.stern-h.bow+q.beak;t.that(as_said(long_,q.overall,15),$"  length over all {long_} mm, {q.overall} printed");}
         Loads k=weighed(q,h,afloat(h));t.that(k.left>0&&k.hull*5>q.mass.said().as_kg(),"  weighs "+tonnes_of(k.hull)+", less than she displaces");t.that(k.gm>300,$"  and stands up: {k.gm} mm of stiffness");
         if(let s=q.sail_area){int m=sail_area_of(q,h);t.that(as_said(m,s.said().as_cm2()/10,100),$"  sails {m/1000} m2, within a tenth of the {s.said().as_cm2()/10000} printed");}

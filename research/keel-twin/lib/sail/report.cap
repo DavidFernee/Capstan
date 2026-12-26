@@ -1,6 +1,8 @@
 // Digital twins: sail/report. What is known of a Tallship, who says so, and what follows from it.
 export Kind wooden(){return new Kind{name:"wooden sailing ship",cm:760,transom:80,run_:60,counter:300,fine:1300,low:300,high:640,wall:200};}
-export Kind built_as(Tallship q){if(q.plated){return new Kind{name:"iron sailing ship",cm:900,transom:80,run_:60,counter:300,fine:1300,low:400,high:760,wall:200};}return wooden();}
+// A ship with a plan of her own: how full her broadest section is, off the plan. A collier's flat floor fills more of its box than wooden() allows.
+int fullest(Hull h){int most=0;for(int i=2;i<=8;i+=1){int a=0;for(int j=0;j<24;j+=1){int up=4096+j*128;a+=(half_breadth(h,up,i*1024)+half_breadth(h,up+128,i*1024))*(hull_at(h,up,i*1024,1,0).y-hull_at(h,up+128,i*1024,1,0).y);}most=m_max(most,a/1000);}return most*1000/(2*h.half*h.draft/1000);}
+export Kind built_as(Tallship q){if(q.shape.lofted!=""){Kind k=wooden();k.cm=m_clamp(fullest(from_plan(q.shape)),700,980);return k;}if(q.plated){return new Kind{name:"iron sailing ship",cm:900,transom:80,run_:60,counter:300,fine:1300,low:400,high:760,wall:200};}return wooden();}
 string gm_(int mm){if(mm<0){return "-"+show_2(-mm/10);}return show_2(mm/10);}
 // ---- under sail ----
 // Before the wind: the pull of her cloth against the drag of her hull (Holtrop 1984, which was made for longer, narrower ships: it says so itself).

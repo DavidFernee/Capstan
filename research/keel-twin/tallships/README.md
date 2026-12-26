@@ -5,7 +5,7 @@ Replicas, and restored ships, drawn, weighed and sailed from their published fig
 | Ship | Where | Length, beam, draught, weight printed | Timber weight worked out | Before a 10 m/s wind |
 |---|---|---|---|---|
 | Duyfken, 1999 | Sydney | 25.2 m, 6.01 m, 2.45 m, 110 t | 33 t | 8.0 kn |
-| Endeavour, 1993 | Sydney | 33.3 m, 8.89 m, 3.60 m, 550 t | 119 t | 7.9 kn |
+| Endeavour, 1993 | Sydney | 29.77 m on the lower deck (1768 plan), 8.89 m, 3.40 m (plan), 550 t | 119 t | 7.9 kn |
 | Lady Nelson, 1988 | Hobart | 16.7 m, 5.4 m, none, 60 t | 16 t | 7.8 kn |
 | Notorious, 2011 | Victoria | 17.5 m, 5.5 m, 2.1 m, 58 t | 12 t | 6.3 kn |
 | James Craig, 1874 | Sydney | 54.7 m, 9.54 m, 3.7 m, 1,500 t loaded | 229 t of iron and timber | 9.1 kn |
@@ -85,6 +85,10 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
    A square-sterned wooden ship of the 1700s takes `counter` in her moulds and `livery.bark=georgian(...)` (`../lib/sail/bark.cap`): round tuck, counter, arched and
    carved stern, wales with their own sheer, low channels, hung rudder. `tallship_photo SHIP 21` to `24` stand any ship on a slip, sails stowed, to hold against a dry-dock photograph.
    `tallship_photo SHIP 9` or `19` looks at the bow, `20` at the stern.
+   **If her lines plan can be found, use it instead.** Read it into `plans/SHIP.txt` (scale, water, keel, edges of the side, sections), run `loft.py`, and give the table to `lofted` in
+   her moulds. She is then drawn to her own sections, not to the family's, and refused if plan and weight disagree by more than three parts in a hundred. Keep the readings, never the picture.
+   With deck plans, `../lib/sail/below.cap` puts up walls, doors, beams, ladders and furniture; `endeavour_inside.cap` is the pattern. `endeavour_decks` lifts her decks off one by one, and
+   `name_decks.py` writes the names of the rooms round the pictures.
 7. **Run the checks and look at her.** Every ship in `fleet.cap` is held to her printed figures automatically.
 
 ## What each one taught
@@ -92,7 +96,10 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
 - **Duyfken** needed the yard itself: about ten minutes by a Claude session from an empty file to the first picture. Her printed sail area, 2,902, has no unit that makes
   sense, so it is read as square feet (269 m2). Her other spars were first drawn by eye. The spar table of a kit of the replica then put them within reach of
   that: 268 m2 as laid out. Look for a kit's instructions before guessing a spar.
-- **Endeavour** needed masts in three pieces. Her main and fore courses are held to their printed areas, within 5%, and her lower masts to the Woolwich dockyard figures.
+- **Endeavour** needed masts in three pieces. Her main and fore courses are held to their printed areas, within 5%.
+  Since 27 December 2026 she is drawn from the Admiralty draughts at Royal Museums Greenwich: hull and decks of 1768, masts and yards of 1771. Colours, stern, bowsprit and propellers follow the
+  replica. Her own sections displace 555 t at the draughts' load line against 550 t printed for the replica, which nothing was bent to give. Readings are good to about 40 to 80 mm.
+  What stands in her rooms is a guess: the plans only name them.
 - **Lady Nelson** and **Notorious** needed no new parts. The three ships after Duyfken took about five minutes together, reading included.
 - **Fitting them out** (guns, boats, deck gear, blocks, crew) was done once, for the first four; the next ship only lists what she has.
 - A deck was planked only 3.2 m either side of the middle, so Endeavour's showed black at the edges. Look at the widest ship as well as the first.
@@ -136,7 +143,7 @@ Two programs hold every ship to it, in all six sets, and `check.sh` runs both: `
   mizzen topsail, Matthew's bare foremast, South Passage's boat at the stern. Shades are by eye. Carved and gilded work is drawn only for Cutty Sark, Golden Hinde, HMS Trincomalee,
   HMS Warrior, Pelican of London and Endeavour: our own drawings after photographs, close in place and size and plainer than the real ones.
   Matthew is seen under sail without a topsail, but keeps hers: the printed area cannot be reached without it.
-- **Deck layouts are by eye.** What each ship carries is partly printed; where it stands is not.
+- **Deck layouts are by eye**, except Endeavour's. What each ship carries is partly printed; where it stands is not.
 - **How hard the sails pull at each angle to the wind is by eye**, and so is how fast each ship turns. Weight, drag and stiffness are worked out. The wind on the bay is made up.
 - **The live page has been tried only in Chromium, without a graphics card.** Speed on a real computer or telephone is not known.
 - Running lines are not held clear of the shrouds or each other, and yards change from one trim to the next at a step. The tiller and wheel do not turn.
@@ -151,5 +158,5 @@ the later seventeen from the pages each ship's own file names, among them the [A
 [Lady Nelson](https://ladynelson.org.au/ship/todays-lady-nelson), [Notorious](https://www.tradeaboat.com.au/news-reviews/5273-notorious-replica-of-a-15th-century-caravel).
 Lady Nelson's length with her bowsprit: tallship-fan.de.
 Fittings and spars: [Duyfken kit guide](https://www.modelerscentral.com/wp-content/uploads/2021/04/Duyfken-Instructions-V1.2.pdf),
-[HMS Endeavour](https://en.wikipedia.org/wiki/HMS_Endeavour), [Notorious's finish and ballast](https://boatgoldcoast.com.au/notorious-a-noble-story/).
+[Endeavour's draughts, ZAZ6587 to ZAZ6594](https://collections.rmg.co.uk/), [HMS Endeavour](https://en.wikipedia.org/wiki/HMS_Endeavour), [Notorious's finish and ballast](https://boatgoldcoast.com.au/notorious-a-noble-story/).
 The museums and owners have not seen this work.

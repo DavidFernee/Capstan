@@ -7,7 +7,8 @@ export enum Gear {
     Wheel(int x), Tiller(int x,int long_), Binnacle(int x), Bitts(int x,int half), Pump(int x,int z), Cask(int x,int z), Stair(int x,int z,int from,int to),
     Boat(int x,int z,int long_,int up,int rgb), Gun(int x,int long_), Port(int x), Swivel(int x), Anchor(int x,int size), Lights(int n,int y,int half,int high), Lantern(int y), Ensign(int y,int high), Lion(int rgb), Dove(int y), Prince(int mast_,int long_,int high),
     Pins(int mid,int n), Hand(int who,int x,int z,int turned,int kind),
-    Rails(int from,int to,int high), Lady(int rgb), Fife(int mast_), Gallows(int x,int high), Funnel(int x,int half,int high,int rgb), Staff(int y,int high,British flag), Davits(int y,int rgb), Figurehead(Carved_figure who,int x,int y,int size)
+    Rails(int from,int to,int high), Lady(int rgb), Fife(int mast_), Gallows(int x,int high), Funnel(int x,int half,int high,int rgb), Staff(int y,int high,British flag), Davits(int y,int rgb), Figurehead(Carved_figure who,int x,int y,int size),
+    Flue(int x,int half,int high), Bare_yard(int mast_,int y,int half), Breast_rail(int x,int half,int high)      // the chimney of the galley fire; a yard that carries no sail; a rail across the deck
 }
 export const int FENDER_GAP=550;                 // keel-k7's fender boards ask their scene for this: K7's own scenes have it in capstan/ships.cap
 const int IRON=0x17181A;const int DARK=0x0C0908;const int ELM=0x5A3B22;const int RED_=0x7E2018;
@@ -104,13 +105,16 @@ void dove(Soup s,P3 o){int w=0xE2DED2;ball(s,PAINT,w,o,45,110,150);ball(s,PAINT,
 export P3 helm_hold(Tallship q,Hull h){P3 at_=p3(0,0,0);for(int i=0;i<q.gear.len();i+=1){match(q.gear[i]){case Tiller(x,long_){at_=p3(x+140-long_*6/8,deck_under(q,h,x,0)+640+36*4+75,0);}case Wheel(x){at_=p3(x,deck_under(q,h,x,0)+860+235,610);}else{}}}return at_;}
 export List<Person> nobody(){return new List<Person>();}
 void sailor(Soup s,Person k,int who,P3 at_,int turned,int kind,P3 hold,int grain){Actor a=actor(who,k.build);Posture p=at_task(a,kind,who*317+90,at_,turned,hold);if(kind==WALK){p=a.walk(who*431);}List<int> j=new List<int>(54,0);p.solve(j,0,k.build);posed(s,for_a_picture(scalped(within_reach(k),k)),j,at_,turned,grain);}
+// A companion: a low house of oiled boards over the way below, with a hatch that slides along its roof and two doors at its forward end.
+void companion_(Soup s,Tallship q,int from,int to,int half,int y,int high){int n=m_max((to-from)/210,4);for(int e=-1;e<=1;e+=2){for(int i=0;i<n;i+=1){box(s,TIMBER,shade_by(0x8A5A30,92+dice(i,e+9)*16/1023),p3(from+(to-from)*(2*i+1)/(2*n),y+high/2,e*half),(to-from)/(2*n)-3,high/2,28);}}int m=m_max(half*2/210,3);for(int e=0;e<2;e+=1){for(int i=0;i<m;i+=1){box(s,TIMBER,shade_by(0x8A5A30,92+dice(i,e+5)*16/1023),p3(from+(to-from)*e,y+high/2,-half+half*(2*i+1)/m),28,high/2,half/m-3);}}
+    box(s,TIMBER,q.dress.rail,p3((from+to)/2,y+high+25,0),(to-from)/2+70,28,half+70);box(s,TIMBER,0x6E4422,p3(from+(to-from)*30/100,y+high+85,0),(to-from)*24/100,34,half*62/100);for(int e=-1;e<=1;e+=2){box(s,TIMBER,0x6E4422,p3(from-34,y+high*52/100,e*half*31/100),12,high*42/100,half*28/100);box(s,TIMBER,0x6E4422,p3((from+to)/2,y+high+62,e*half*66/100),(to-from)/2,14,22);ball(s,BRASS,0xB08A3A,p3(from-52,y+high*52/100,e*60),20,20,20);}}
 // ---- all of it ----
 export void fit_out(Vessel v,Tallship q,Hull h,List<Person> crew){Soup s=v.gear;Ship k=ship_empty(h);k.gear=s;for(int i=0;i<q.gear.len();i+=1){match(q.gear[i]){
     case Windlass(x,half){windlass(s,x,deck_under(q,h,x,0)-60,half,0x6E4828);}
     case Drum(x){drum(s,p3(x,deck_under(q,h,x,0),0));}
     case Grating(x,hx,hz){grated_hatch(s,x,deck_under(q,h,x,hz)-20,hx,hz);}
     case Cover(x,hx,hz){int y=deck_under(q,h,x,hz)-20;hatch(s,x,y,hx,hz);box(s,CANVAS,0x8E8468,p3(x,y+365,0),hx-30,16,hz-30);for(int e=-1;e<=1;e+=1){tube(s,METAL,IRON,p3(x+e*hx*6/10,y+386,-hz),p3(x+e*hx*6/10,y+386,hz),20,20,6,true);}}
-    case Cabin(from,to,half,low,high,ports){if(q.late){panelled_house(s,from,to,half,m_min(deck_under(q,h,from,half),deck_under(q,h,to,half))-30,low+high,ports);continue;}deck_house(s,from,to,half,m_min(deck_under(q,h,from,half),deck_under(q,h,to,half))-30,low,high,ports);}
+    case Cabin(from,to,half,low,high,ports){if(let _b=q.livery.bark){companion_(s,q,from,to,half,m_min(deck_under(q,h,from,half),deck_under(q,h,to,half))-30,low+high);continue;}if(q.late){panelled_house(s,from,to,half,m_min(deck_under(q,h,from,half),deck_under(q,h,to,half))-30,low+high,ports);continue;}deck_house(s,from,to,half,m_min(deck_under(q,h,from,half),deck_under(q,h,to,half))-30,low,high,ports);}
     case Skylight(x){skylight(s,p3(x,deck_under(q,h,x,0)-30,0));}
     case Wheel(x){wheel(s,x,deck_under(q,h,x,0)+860,620);}
     case Tiller(x,long_){helm_stick(s,p3(x,deck_under(q,h,x,0),0),long_);}
@@ -120,7 +124,7 @@ export void fit_out(Vessel v,Tallship q,Hull h,List<Person> crew){Soup s=v.gear;
     case Cask(x,z){barrel(s,x,deck_under(q,h,x,z)-10,z);}
     case Stair(x,z,from,to){steps(s,x,z,from,to);}
     case Boat(x,z,long_,up,rgb){int y=deck_under(q,h,x,z)+up;for(int e=-1;e<=1;e+=2){int cx=x+e*long_*24/100;int lift=long_/100;box(s,TIMBER,ELM,p3(cx,y-40+lift,z),70,95+lift,long_*9/100);for(int u=-1;u<=1;u+=2){rope(s,p3(cx,y+long_*15/100,z+u*long_*16/100),p3(cx,deck_under(q,h,cx,z)+20,z+u*long_*12/100),11,0,RUNNING);}if(up>200){box(s,TIMBER,0x8A6236,p3(cx,y-140,0),90,60,side_half(q,h,cx,y-140)-60);}}rowboat(s,p3(x,y,z),0,long_,rgb);}
-    case Gun(x,long_){for(int e=-1;e<=1;e+=2){int half=side_half(q,h,x,planks_at(q,x));int z=e*(half-long_*42/100);P3 o=p3(x,deck_under(q,h,x,z)-20,z);gun(s,o,e,long_,RED_);int y=o.y+long_*30/100+0;gun_port(s,q,h,x,y,e);for(int u=-1;u<=1;u+=2){P3 a=p_add(o,u*long_*9/100,long_*20/100,0);P3 b=p3(x+u*420,o.y+long_*24/100,e*(half-60));rope(s,a,b,11,20,RUNNING);tackle(s,p_mix(a,b,1,4),90);tackle(s,p_mix(a,b,3,4),90);rope(s,p_add(o,u*60,long_*30/100,-e*long_*36/100),p_add(b,u*60,0,0),16,90,TARRED);}}}
+    case Gun(x,long_){for(int e=-1;e<=1;e+=2){int half=side_half(q,h,x,planks_at(q,x));int z=e*(half-long_*42/100);P3 o=p3(x,deck_under(q,h,x,z)-20,z);gun(s,o,e,long_,RED_);int y=o.y+long_*30/100+0;if(let _b=q.livery.bark){}else{gun_port(s,q,h,x,y,e);}for(int u=-1;u<=1;u+=2){P3 a=p_add(o,u*long_*9/100,long_*20/100,0);P3 b=p3(x+u*420,o.y+long_*24/100,e*(half-60));rope(s,a,b,11,20,RUNNING);tackle(s,p_mix(a,b,1,4),90);tackle(s,p_mix(a,b,3,4),90);rope(s,p_add(o,u*60,long_*30/100,-e*long_*36/100),p_add(b,u*60,0,0),16,90,TARRED);}}}
     case Port(x){for(int e=-1;e<=1;e+=2){gun_port(s,q,h,x,planks_at(q,x)-900,e);}}
     case Swivel(x){for(int e=-1;e<=1;e+=2){P3 r=foot_at(q,h,x,e,0);box(s,TIMBER,q.dress.wale,p_add(r,0,150,-e*60),95,190,95);tube(s,METAL,IRON,p_add(r,0,330,-e*60),p_add(r,0,450,-e*60),24,18,8,true);P3 a=p_add(r,0,480,-e*480);P3 b=p_add(r,0,530,e*380);tube(s,METAL,0x1C1D1F,a,b,58,42,14,true);tube(s,METAL,0x1C1D1F,p_mix(a,b,94,100),b,54,56,14,true);tube(s,METAL,0x1C1D1F,p_add(a,0,0,-e*300),a,14,20,8,true);ball(s,METAL,0x1C1D1F,a,62,62,50);}}
     case Anchor(x,size){bower(s,q,h,x,-1,size);bower(s,q,h,x,1,size);}
@@ -137,6 +141,9 @@ export void fit_out(Vessel v,Tallship q,Hull h,List<Person> crew){Soup s=v.gear;
     // A steamer's funnel, a little raked, with a black top, a steam pipe behind it and four guys to the deck.
     case Funnel(x,half,high,rgb){P3 o=p3(x,deck_under(q,h,x,0)-30,0);P3 t=p_add(o,high/24,high,0);P3 m=p_mix(o,t,17,20);tube(s,METAL,rgb,o,m,half,half,24,false);tube(s,METAL,IRON,m,t,half+8,half+8,24,false);tube(s,METAL,DARK,p_mix(o,t,18,20),p_mix(o,t,181,200),half,half,24,true);tube(s,METAL,rgb,o,p_add(o,0,220,0),half+110,half+60,24,true);
         tube(s,METAL,rgb,p_add(o,half+130,0,0),p_add(t,half+130,-high/9,0),70,70,10,true);for(int e=-1;e<=1;e+=2){for(int u=-1;u<=1;u+=2){P3 f=p_add(o,u*half*2,120,e*half*5/2);rope(s,p_add(p_mix(o,t,16,20),u*half*7/10,0,e*half*7/10),f,9,10,TARRED);}}}
+    case Flue(x,half,high){P3 o=p3(x,deck_under(q,h,x,0)-30,0);box(s,METAL,0x1E1F22,p_add(o,0,high*45/100,0),half,high*45/100,half);box(s,METAL,0x26272A,p_add(o,0,high*95/100,0),half+45,high*5/100,half+45);box(s,TIMBER,ELM,p_add(o,0,90,0),half+110,110,half+110);}
+    case Bare_yard(m,y,half){Trimmed w=bare_trim(q,h,m,y,half);P3 o=slung(q.masts[m],y,half);int wood=either(q.livery.yards,q.dress.spar);spar(v.yards,w,o,half,wood);for(int e=-1;e<=1;e+=2){rope(v.yards,yard_of(w,o,half,e*960),mast_top(q.masts[m],q.masts[m].hounds+400),9,0,RUNNING);horse(v.yards,w,o,half,e,RUNNING);}}
+    case Breast_rail(x,half,high){for(int e=-2;e<=2;e+=1){int z=half*e/2*94/100;box(s,TIMBER,ELM,p3(x,deck_under(q,h,x,z)+high/2-30,z),55,high/2,55);}box(s,TIMBER,q.dress.rail,p3(x,deck_under(q,h,x,0)+high,0),75,55,half);}
     case Gallows(x,high){gallows(s,p3(x,deck_under(q,h,x,0)-30,0),high,q.dress.rail);}
     case Fife(m){P3 a=mast_top(q.masts[m],2500);fife(s,p3(a.x,deck_under(q,h,a.x,0)-30,0));}
     case Lady(rgb){lady_(s,q,h,rgb);}

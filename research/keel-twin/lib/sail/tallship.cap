@@ -15,7 +15,7 @@ export struct Built { int planking_low;int planking_high;int frame_wide;int fram
 export struct Dress { int low;int side;int upper;int band;int wale;int rail;int inside_;int deck;int spar;int cloth; }
 export struct Tallship {
     string name;string launched;string home;Moulds shape;Published<Mass> mass;List<Published<Length>> printed;Published<Area>? sail_area;string rig;Trimmed trimmed;Settled worked;                        // late: rigged as ships were after about 1700, with footropes under the yards and reef points in the sails; overall: the printed length it is held to, 0 if none
-    Built built;Dress dress;ShipPaint livery;List<Stick> masts;int overall;int bowsprit;int steeve;bool late;bool plated;int beak;List<Sailplan> sails;List<Floor> floors;List<Castle> castles;List<Gear> gear;List<Assumed<string>> supposed;List<string> gaps;
+    Built built;Dress dress;ShipPaint livery;List<Stick> masts;int overall;int bowsprit;int steeve;bool late;bool plated;int beak;List<Sailplan> sails;List<Floor> floors;List<Castle> castles;List<Gear> gear;List<Assumed<string>> supposed;List<string> gaps;List<Floor> below;                         // below: decks nobody sees from outside, which are weighed; what stands on them is a program of its own
     int foremost(){return -self.shape.stem_to_post/2;}
 }
 export Published<Length> said_m(int mm,string by){return published(millimetres(mm),by,Doubt.Unknown);}
@@ -42,7 +42,7 @@ export Loads weighed(Tallship q,Hull h,Hydro_ w){
         int thick=b.planking_low;Stuff s=b.bottom;if(l<4096){thick=b.planking_high;s=b.topsides;}int one=heavy(s,area*thick/1000);int two=heavy(b.frames,area*b.frame_deep/1000*b.frame_wide/b.frame_space);p+=one;fr+=two;mp+=(one+two)*((a.y+c.y)/2+keel)/1000;}}
     int k=heavy(b.frames,(q.shape.stem_to_post+keel*2)*350/1000*300/1000);if(q.plated){k=heavy(b.frames,q.shape.stem_to_post*(190*57+1550*16)/1000000);}     // an iron ship has a bar and a keelson of plates for a keel
     mp+=k*150/1000;
-    int d=0;for(int i=0;i<q.floors.len();i+=1){Floor f=q.floors[i];int wide=0;for(int e=0;e<10;e+=1){int x=f.from+(f.to-f.from)*(2*e+1)/20;wide+=inside(h,x,m_min(f.up_from,rail_y(h,t_of_x(h,x))),b.planking_high);}int one=heavy(b.decking,(f.to-f.from)/1000*wide/10*2*(b.deck*2)/1000);d+=one;mp+=one*((f.up_from+f.up_to)/2+keel)/1000;}   // twice the boards: beams and carlings
+    int d=0;List<Floor> all_=new List<Floor>();for(int i=0;i<q.floors.len();i+=1){all_.push(q.floors[i]);}for(int i=0;i<q.below.len();i+=1){all_.push(q.below[i]);}for(int i=0;i<all_.len();i+=1){Floor f=all_[i];int wide=0;for(int e=0;e<10;e+=1){int x=f.from+(f.to-f.from)*(2*e+1)/20;wide+=inside(h,x,m_min(f.up_from,rail_y(h,t_of_x(h,x))),b.planking_high);}int one=heavy(b.decking,(f.to-f.from)/1000*wide/10*2*(b.deck*2)/1000);d+=one;mp+=one*((f.up_from+f.up_to)/2+keel)/1000;}   // twice the boards: beams and carlings
     int s=0;for(int i=0;i<q.masts.len();i+=1){Stick m=q.masts[i];int one=heavy(b.spars,(m.top-m.step)*(m.r*314/100*m.r/1000)*62/100/1000);s+=one;mp+=one*((m.top+m.step)*45/100+keel)/1000;}
     int c=0;for(int i=0;i<q.sails.len();i+=1){int one=heavy(b.cloth,spread_flat(cut_of(q,h,i))*12/10000);c+=one;mp+=one*8;}     // 1.2 mm flax
     int hull=p+fr+k+d+s+c;int left=q.mass.said().as_kg()-hull;int bare=mp*1000/m_max(hull,1);int up=(mp+left*(keel*30/100)/1000)*1000/m_max(q.mass.said().as_kg(),1);

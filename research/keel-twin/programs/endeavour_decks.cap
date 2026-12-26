@@ -1,0 +1,27 @@
+// Endeavour opened up: everything above a deck taken off, or her port half taken away, to look inside. Writes ship.png.
+//   endeavour_decks DECK            0 the weather decks, 1 the after and foremost falls, 2 the lower deck, 3 the hold, 4 a cut down her middle, seen from starboard
+//   endeavour_decks DECK SAMPLES STRIP STRIPS       photo0.png ..., 3000 wide, by following light, as tallship_photo does; four strips from the top make one picture
+// Seen from above and to starboard from far off, her bow to the right, as her plans are drawn. tallships/name_decks.py puts the names on.
+const int LIFTED=12000;const int WIDE_=1400;const int HIGH_=740;const int BROAD=3000;const int TALL=1080;const int FAR_OFF=231000;const int NARROW=100;
+int pick_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+List<int> cut_line(int deck){if(deck==0){return nums("-16000 7600 -9000 5600 250 5600 251 6600 9000 7400 17000 8600");}if(deck==1){return nums("-16000 3600 -8950 3600 -8949 2150 1590 2150 1591 3560 6500 3820 11944 4090 16500 4500");}if(deck==2){return nums("-16000 1860 16000 1860");}if(deck==3){return nums("-16000 430 16000 430");}return nums("-16000 7900 16000 7900");}
+// From so far off that her sides look all but parallel. tallships/name_decks.py works out the same lens to place the names.
+Lens looking_in(int deck,int w,int high){int up=LIFTED;P3 to=p3(900,up+1500,0);if(deck==3){to=p3(900,up-1500,0);}
+    if(deck==4){P3 side=p3(900,up+2300,0);return lens(p3(900,up+2300,-FAR_OFF),side,NARROW,w,high);}return lens(p_add(to,0,FAR_OFF*84/100,-FAR_OFF*54/100),to,NARROW,w,high);}
+// A soup without what is made of one material: her shrouds, sawn off short, would only be in the way.
+Soup without(Soup s,int mat){Soup o=soup();for(int k=0;k<s.t.len();k+=18){if(s.t[k+1]!=mat){for(int i=0;i<18;i+=1){o.t.push(s.t[k+i]);}}}return o;}
+int main(){List<Tainted> a=args(4,8,40);if(a.len()!=1&&a.len()!=4){return 2;}int deck=pick_(a[0],4);if(deck<0){return 2;}Tallship q=endeavour();
+    match(lines_of(q)){case Refused_lines(why){println(why);return 1;}case Drawn(h,_full,_l){
+        Vessel v=drawn(q,h,nobody());List<Soup> l=new List<Soup>();l.push(v.wood);l.push(v.rig);l.push(v.gear);if(deck>0){l.push(endeavour_inside(q,h));}List<int> line=cut_line(deck);int beyond=0;if(deck==4){beyond=60;}
+        if(deck>0&&deck!=4){l[2]=soup();}
+        if(deck!=4){l[1]=without(l[1],LAID);}for(int i=0;i<l.len();i+=1){cut_away(l[i],line,beyond);}Soup edge=soup();if(deck>0&&deck!=4){sawn_edge(edge,h,line);}l.push(edge);
+        for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){t[k+4+c*5]=t[k+4+c*5]+LIFTED;}}}
+        Soup ground=soup();for(int i=-6;i<=6;i+=1){for(int j=-5;j<=9;j+=1){quad(ground,0,PAINT,0xD9D3C4,p3(i*6000-3000,LIFTED-3700,j*6000-3000),p3(i*6000-3000,LIFTED-3700,j*6000+3000),p3(i*6000+3000,LIFTED-3700,j*6000+3000),p3(i*6000+3000,LIFTED-3700,j*6000-3000),0,0,9,9);}}
+        if(deck==4){for(int i=-6;i<=6;i+=1){for(int j=-2;j<=3;j+=1){quad(ground,0,PAINT,0xD9D3C4,p3(i*6000-3000,LIFTED+j*6000,9000),p3(i*6000+3000,LIFTED+j*6000,9000),p3(i*6000+3000,LIFTED+j*6000+6000,9000),p3(i*6000-3000,LIFTED+j*6000+6000,9000),0,0,9,9);}}}
+        l.push(ground);
+        match(form_for(millimetres(h.post[4]-h.stem[4]),millimetres(q.shape.beam),millimetres(q.shape.draught),q.mass.said(),built_as(q))){case No_such_hull(_cb,why){println(why);return 1;}case Hull(f,_cb){
+        if(let clock=host_clock()){if(let dir=host_start_directory("read,write,create")){int t0=clock_now_ms(clock);int w=WIDE_;int high=HIGH_;if(a.len()==4){w=BROAD;high=TALL;}Lens z=looking_in(deck,w,high);if(let s=scene(l)){
+            if(a.len()==1){Studio st=studio(s,fair());if(!png_write(dir,"ship.png",st.take(z,new Wake{f:f,speed:0}))){return 4;}println($"deck {deck}: {s.tri.len()/3} triangles, {clock_now_ms(clock)-t0} ms");return 0;}
+            int n=pick_(a[1],1024);int strip=pick_(a[2],7);int of_=pick_(a[3],8);if(n<1||strip<0||of_<1){return 2;}Eye e=eye(s,f,0,heaven(p_unit(p3(-6500,9400,-7000)),330,330),sea(800,900));int from=z.h*strip/of_;int to=z.h*(strip+1)/of_;int ex=e.meter(z);Pixmap p=e.develop(z,e.gather(z,n,from,to),ex,from);
+            bool ok=false;if(strip==0){ok=png_write(dir,"photo0.png",p);}if(strip==1){ok=png_write(dir,"photo1.png",p);}if(strip==2){ok=png_write(dir,"photo2.png",p);}if(strip==3){ok=png_write(dir,"photo3.png",p);}if(!ok){return 4;}return 0;}println("no scene");return 3;}}}}
+    }}return 1;}
