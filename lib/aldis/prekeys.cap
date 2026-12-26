@@ -161,6 +161,14 @@ AldisSignedKey aldis_take_record(AldisReader r, int role) {
 
 // --- Identities ------------------------------------------------------------------------------
 
+// Nothing keeps the keys of an identity that could not be finished.
+private AldisIdentityResult aldis_identity_failed(SeachestSigningKey sig, SeachestKemKey dh, SeachestKemKey kem, string why) {
+    seachest_signing_key_zeroise(sig);
+    seachest_kem_key_zeroise(dh);
+    seachest_kem_key_zeroise(kem);
+    return AldisIdentityResult.Error(why);
+}
+
 // A new identity: IKsig, and IKdh and IKkem signed by it with the given ids, valid until expiry.
 export AldisIdentityResult aldis_identity_new(SeachestModule m, int dh_id, int kem_id, int expiry) {
     match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
@@ -176,16 +184,23 @@ export AldisIdentityResult aldis_identity_new(SeachestModule m, int dh_id, int k
                                             AldisPublicIdentity pub = new AldisPublicIdentity{sig_pub: seachest_signing_public_key(sig), dh: dh_rec, kem: kem_rec};
                                             return AldisIdentityResult.Ok(new AldisIdentity{sig: sig, dh: dh, kem: kem, pub: pub});
                                         }
-                                        case Error(why) { return AldisIdentityResult.Error(why); }
+                                        case Error(why) { return aldis_identity_failed(sig, dh, kem, why); }
                                     }
                                 }
-                                case Error(why) { return AldisIdentityResult.Error(why); }
+                                case Error(why) { return aldis_identity_failed(sig, dh, kem, why); }
                             }
                         }
-                        case Error(why) { return AldisIdentityResult.Error("P4: ML-KEM key generation refused: " + why); }
+                        case Error(why) {
+                            seachest_signing_key_zeroise(sig);
+                            seachest_kem_key_zeroise(dh);
+                            return AldisIdentityResult.Error("P4: ML-KEM key generation refused: " + why);
+                        }
                     }
                 }
-                case Error(why) { return AldisIdentityResult.Error("P4: P-384 key generation refused: " + why); }
+                case Error(why) {
+                    seachest_signing_key_zeroise(sig);
+                    return AldisIdentityResult.Error("P4: P-384 key generation refused: " + why);
+                }
             }
         }
         case Error(why) { return AldisIdentityResult.Error("P4: signing key generation refused: " + why); }
@@ -245,30 +260,46 @@ private AldisPrekeyResult aldis_prekey_new(SeachestModule m, SeachestSigningKey 
     }
 }
 
+// Nothing keeps the prekeys of a store that could not be finished.
+private AldisStoreResult aldis_prekeys_failed(List<AldisPrekey> made, string why) {
+    for (int i = 0; i < made.len(); i += 1) { seachest_kem_key_zeroise(made[i].key); }
+    return AldisStoreResult.Error(why);
+}
+
 // A new store for owner: an SPK, n_opk OPKs, n_pq PQOPKs and a PQLR, with ids first_id,
 // first_id + 1, ... in that order, all valid until expiry.
 export AldisStoreResult aldis_prekeys_new(SeachestModule m, AldisIdentity owner, int first_id, int n_opk, int n_pq, int expiry) {
     if (first_id < 0 || n_opk < 0 || n_pq < 0) { return AldisStoreResult.Error("P4: negative prekey ids or counts"); }
     int id = first_id;
+    List<AldisPrekey> made = new List<AldisPrekey>();
     AldisPrekey? spk = none;
     match (aldis_prekey_new(m, owner.sig, SEACHEST_ECDH_P384, ALDIS_TAG_SPK, id, expiry)) {
-        case Ok(p) { spk = p; }
-        case Error(why) { return AldisStoreResult.Error(why); }
+        case Ok(p) {
+            spk = p;
+            made.push(p);
+        }
+        case Error(why) { return aldis_prekeys_failed(made, why); }
     }
     id += 1;
     List<AldisPrekey> opks = new List<AldisPrekey>();
     for (int i = 0; i < n_opk; i += 1) {
         match (aldis_prekey_new(m, owner.sig, SEACHEST_ECDH_P384, ALDIS_TAG_OPK, id, expiry)) {
-            case Ok(p) { opks.push(p); }
-            case Error(why) { return AldisStoreResult.Error(why); }
+            case Ok(p) {
+                opks.push(p);
+                made.push(p);
+            }
+            case Error(why) { return aldis_prekeys_failed(made, why); }
         }
         id += 1;
     }
     List<AldisPrekey> pqopks = new List<AldisPrekey>();
     for (int i = 0; i < n_pq; i += 1) {
         match (aldis_prekey_new(m, owner.sig, SEACHEST_MLKEM_1024, ALDIS_TAG_PQOPK, id, expiry)) {
-            case Ok(p) { pqopks.push(p); }
-            case Error(why) { return AldisStoreResult.Error(why); }
+            case Ok(p) {
+                pqopks.push(p);
+                made.push(p);
+            }
+            case Error(why) { return aldis_prekeys_failed(made, why); }
         }
         id += 1;
     }
@@ -279,7 +310,7 @@ export AldisStoreResult aldis_prekeys_new(SeachestModule m, AldisIdentity owner,
             }
             return AldisStoreResult.Error("P4: no signed prekey");
         }
-        case Error(why) { return AldisStoreResult.Error(why); }
+        case Error(why) { return aldis_prekeys_failed(made, why); }
     }
 }
 

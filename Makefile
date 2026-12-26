@@ -126,7 +126,8 @@ PRIV_DEPENDENCIES = lib/std/core.cap \
 # (PRIV_NET_RECEIVE_TESTS, option B), so no production program can use one as a back door.
 PRIV_NET_RECEIVE = lib/net/address.cap lib/net/net_errors.cap lib/net/sealed.cap
 PRIV_NET_RECEIVE_TESTS = tests/net/tcp4_client.cap tests/net/tcp_client.cap tests/net/udp_client.cap \
-                  tests/net/tcp_client_ipv4.cap tests/net/udp_client_ipv4.cap
+                  tests/net/tcp_client_ipv4.cap tests/net/udp_client_ipv4.cap tests/net/aldis_phone.cap \
+                  tests/net/aldis_phone_ipv4.cap
 # The files that may reach Seachest's internals, pinned by content (compiler/checker.cap,
 # seachest_internals_granted): the compiler modules that call sc_sha256 (a production privilege),
 # and Seachest's own tests that need its internals, its test services or its clock and jitter
@@ -160,16 +161,16 @@ PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
                   tests/seachest/zeroise/zeroise.cap
 # The Aldis known-answer tests need Seachest's known-answer-test handle (a test service, CWE-489:
 # its DRBG is seeded from their own bytes) to make reproducible keys, and secrets of chosen bytes
-# (seachest_secret_import_for_test, made in tests/aldis/agree_double.cap), and nothing else of
+# (seachest_secret_import_for_test, made in tests/aldis/secrets_help.cap), and nothing else of
 # Seachest's test authority: pinned in the test table only, for the test services alone
 # (PRIV_SEACHEST_TEST_SERVICES), not Seachest's internals, clock or jitter controls.
-PRIV_SEACHEST_TEST_SERVICES = tests/aldis/agree_double.cap tests/aldis/p4_fail_closed.cap tests/aldis/p4_handshake.cap \
-                  tests/aldis/p4_kat.cap tests/aldis/p5_kat.cap tests/aldis/p5_ratchet.cap \
+PRIV_SEACHEST_TEST_SERVICES = tests/aldis/secrets_help.cap tests/aldis/p4_agree.cap tests/aldis/p4_handshake.cap \
+                  tests/aldis/p4_kat.cap tests/aldis/p5_kat.cap tests/aldis/p5_ratchet.cap tests/aldis/p8_call.cap tests/aldis/p8_kat.cap \
                   tests/seachest/secrets/secrets.cap
 # What the Aldis known-answer tests run besides Seachest: pinned, in the test table only, as
 # dependencies without a privilege of their own (PRIV_DEPENDENCY), so that the tests keep their
 # Seachest test role under the closure rule (compiler/checker.cap, privilege_closure).
-PRIV_SEACHEST_TEST_DEPENDENCIES = lib/aldis/agree.cap lib/aldis/bytes.cap lib/aldis/encoding.cap \
+PRIV_SEACHEST_TEST_DEPENDENCIES = lib/aldis/agree.cap lib/aldis/bytes.cap lib/aldis/call.cap lib/aldis/call_state.cap lib/aldis/encoding.cap \
                   lib/aldis/handshake.cap lib/aldis/prekeys.cap lib/aldis/ratchet.cap \
                   lib/aldis/schedule.cap lib/aldis/validate.cap
 PRIV_TABLE      = build/privileged_table.cap

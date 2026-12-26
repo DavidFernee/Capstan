@@ -1114,6 +1114,54 @@
       ],
       "keyPurpose": null
     },
+    "key-agree-secret": {
+      "algorithms": [
+        "KAS-ECC-SSC",
+        "KDA-OneStep",
+        "SHA2-384"
+      ],
+      "bounds": {
+        "infoBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_INFO",
+            "value": 1024
+          },
+          "refuse": ">",
+          "subject": "info.len()",
+          "unit": "bytes"
+        },
+        "longSecretBytes": {
+          "limit": {
+            "constant": "SEACHEST_LONG_SECRET_BYTES",
+            "value": 48
+          },
+          "refuse": "!=",
+          "subject": "length",
+          "unit": "bytes"
+        },
+        "publicKeyBytes": {
+          "limit": {
+            "expression": "seachest_kem_public_len(SEACHEST_ECDH_P384)"
+          },
+          "refuse": "!=",
+          "subject": "peer_public.len()",
+          "unit": "bytes"
+        },
+        "shortSecretBytes": {
+          "limit": {
+            "constant": "SEACHEST_SECRET_BYTES",
+            "value": 32
+          },
+          "refuse": "!=",
+          "subject": "length",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_key_agree_secret"
+      ],
+      "keyPurpose": null
+    },
     "mac": {
       "algorithms": [
         "HMAC-SHA2",
@@ -1206,6 +1254,77 @@
         "seachest_mac_key_generate"
       ],
       "keyPurpose": "message-authentication"
+    },
+    "media-frames": {
+      "algorithms": [
+        "AES-256-GCM",
+        "CTR_DRBG",
+        "ENTROPY",
+        "HKDF",
+        "HMAC-SHA2",
+        "SHA2-512"
+      ],
+      "bounds": {
+        "invocationsPerKeyMax": {
+          "limit": {
+            "constant": "SEACHEST_GCM_MAX_USES",
+            "value": 4294967296
+          },
+          "refuse": ">=",
+          "subject": "sender.uses",
+          "unit": "invocations"
+        },
+        "metadataBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_FRAME_METADATA",
+            "value": 1024
+          },
+          "refuse": ">",
+          "subject": "metadata.len()",
+          "unit": "bytes"
+        },
+        "numberedSealedBytesMin": {
+          "limit": {
+            "expression": "26 + c"
+          },
+          "refuse": "<",
+          "subject": "frame.len()",
+          "unit": "bytes"
+        },
+        "plaintextBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_FRAME",
+            "value": 16777216
+          },
+          "refuse": ">",
+          "subject": "plaintext.len()",
+          "unit": "bytes"
+        },
+        "sealedBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_SEALED_FRAME",
+            "value": 16777245
+          },
+          "refuse": ">",
+          "subject": "frame.len()",
+          "unit": "bytes"
+        },
+        "sealedBytesMin": {
+          "limit": {
+            "literal": 25
+          },
+          "refuse": "<",
+          "subject": "frame.len()",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_frame_sender",
+        "seachest_frame_seal",
+        "seachest_frame_receiver",
+        "seachest_frame_open"
+      ],
+      "keyPurpose": "key-derivation"
     },
     "open": {
       "algorithms": [
@@ -1902,7 +2021,9 @@
         "seachest_kem_key_zeroise",
         "seachest_wrap_key_zeroise",
         "seachest_cmac_key_zeroise",
-        "seachest_secret_zeroise"
+        "seachest_secret_zeroise",
+        "seachest_frame_sender_zeroise",
+        "seachest_frame_receiver_zeroise"
       ],
       "keyPurpose": null,
       "stateOnly": [

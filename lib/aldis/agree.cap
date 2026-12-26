@@ -1,27 +1,19 @@
-// Aldis: elliptic-curve key agreement, the one operation the library cannot yet perform.
+// Aldis: elliptic-curve key agreement, the contribution every handshake and ratchet step needs.
 //
 // P4 needs ECDH P-384 static-static (DH1 = DH(IKdh_A, SPK_B)) and one ephemeral against three
-// keys (DH2..DH4 share EK_A); P5 needs ephemeral-ephemeral (DH(DHs, DHr)). Seachest's public
-// API offers ECDH only in KEM form, where every encapsulation makes and wipes its own
-// ephemeral key, and seachest_kem_decapsulate's derivation is not symmetric in the two public
-// keys, so neither gives both parties the same bytes. The service this function needs was
-// requested from the Seachest lane on the coordination issue (#25): seachest_key_agree, ECDH
-// between a held key and a validated peer public key through HKDF-SHA-384, with the two public
-// keys bound in canonical order.
+// keys (DH2..DH4 share EK_A); P5 needs ephemeral-ephemeral (DH(DHs, DHr)). All three are
+// Seachest's seachest_key_agree_secret: ECDH between a held key and a peer's public key, fully
+// validated again there, through the one-step KDF with the two public keys bound in byte order.
 //
-// Until it exists, aldis_agree fails closed, so every handshake and ratchet step refuses
-// rather than run without its elliptic-curve contribution. The tests link a deterministic
-// test double from tests/aldis/agree_double.cap in place of this file; that double is not
-// cryptography and is never part of the library.
-//
-// Contract, for the real implementation and the double alike: given an operation's work, own (a SEACHEST_ECDH_P384
-// key pair), a peer public key (96 bytes, already validated by aldis_check_p384) and a
-// derivation label, return a Shared secret of 48 bytes, owned by the work (aldis_own), that the
-// peer derives identically from its own key pair and own's public key, or an error. The bytes
-// never leave the module.
+// Given an operation's work, own (a SEACHEST_ECDH_P384 key pair), a peer public key (96 bytes)
+// and a derivation label, aldis_agree returns a Shared secret of ALDIS_DH_LEN bytes, owned by the
+// work (aldis_own), that the peer derives identically from its own key pair and own's public
+// key, or an error. The bytes never leave the module. It refuses own's own public key as the
+// peer's, so a reflected ratchet key is never agreed with.
 
-export const string ALDIS_AGREE_MISSING = "ECDH P-384 key agreement is not available: Seachest has no seachest_key_agree service yet (requested on #25)";
-
-export AldisSecretResult aldis_agree(AldisWork _w, SeachestKemKey _own, List<Tainted int> _peer_public, List<Tainted int> _info) {
-    return AldisSecretResult.Error(ALDIS_AGREE_MISSING);
+export AldisSecretResult aldis_agree(AldisWork w, SeachestKemKey own, List<Tainted int> peer_public, List<Tainted int> info) {
+    match (seachest_key_agree_secret(w.session, own, peer_public, info, ALDIS_DH_LEN)) {
+        case Ok(z, _approved) { return AldisSecretResult.Ok(aldis_own(w, z)); }
+        case Error(why) { return AldisSecretResult.Error("ECDH P-384 key agreement refused: " + why); }
+    }
 }

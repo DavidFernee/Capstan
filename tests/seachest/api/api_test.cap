@@ -157,6 +157,23 @@ void failure_lines() {
         case Error(why) { println("pct-kem error " + why); }
     }
     println("pct-kem-after " + status(q));
+    // The error state wipes the module's secrets, whoever still holds a handle to one.
+    SeachestModule w = seachest_open_for_failure_test(SEACHEST_FAIL_PCT);
+    match (seachest_session_open(w)) {
+        case Ok(session, _a) {
+            match (seachest_secret_import_for_test(session, SeachestUsage.Root, counting(48, 5))) {
+                case Ok(_secret, _b) {}
+                case Error(why) { println("fail-secret error " + why); }
+            }
+            int before = seachest_session_live(session);
+            match (seachest_kem_key_generate(w, SEACHEST_MLKEM_1024)) {
+                case Ok(_k, _c) { println("fail-secret kem ok"); }
+                case Error(_why) {}
+            }
+            println("fail-secrets-live " + to_text(before) + " then " + to_text(seachest_session_live(session)));
+        }
+        case Error(why) { println("fail-session error " + why); }
+    }
     // A key is bound to the handle that made it: once that handle fails the key is
     // refused there, and it is refused on every other handle in any case.
     SeachestModule a = seachest_open_for_failure_test(SEACHEST_CAST_DRBG);

@@ -411,11 +411,12 @@ them. Each secret has a usage, fixed when it is made, and each service takes onl
 
 | Usage | Made by | Used by |
 | --- | --- | --- |
-| `Shared` | `seachest_kem_encapsulate_secret`, `seachest_kem_decapsulate_secret` | input of `seachest_hkdf_secrets` |
+| `Shared` | `seachest_kem_encapsulate_secret`, `seachest_kem_decapsulate_secret`, `seachest_key_agree_secret` | input of `seachest_hkdf_secrets` |
 | `Root` | `seachest_hkdf_secrets` | input or salt of `seachest_hkdf_secrets` |
 | `Chain` | `seachest_hkdf_secrets`, `seachest_hmac_secret` | key of `seachest_hmac_secret` |
 | `Header` | `seachest_hkdf_secrets` | `seachest_aead_key_from_secret` (an AES-256-GCM key) |
 | `Message` | `seachest_hkdf_secrets`, `seachest_hmac_secret` | `seachest_aead_key_derive` (one AES-256-GCM key) |
+| `Media` | `seachest_hkdf_secrets` | `seachest_frame_sender`, `seachest_frame_receiver` |
 
 So the same bytes never key two primitives (an HMAC chain and GCM, say). A derivation names
 the usage and length of each output (`SeachestPart`), so one HKDF call can give a root key, a
@@ -430,7 +431,7 @@ that differ in any of them never give the same bytes, and no output is a prefix 
 - `seachest_aead_key_derive` uses HKDF with info `info || "Seachest secret v1" || 6 || 32 || 0`;
 
 where `"Seachest secret v1"` is those 18 ASCII bytes, `code` is one byte (1 Root, 2 Chain,
-3 Header, 4 Message, 6 an AES-256-GCM key), `L` is the output length as two bytes,
+3 Header, 4 Message, 6 an AES-256-GCM key, 7 Media), `L` is the output length as two bytes,
 big-endian, and the index is one byte. The suffix has a fixed length (22 bytes), so it reads
 unambiguously from the end. A protocol that specifies its own HKDF or HMAC inputs therefore
 gets different bytes from these services than from a plain HKDF or HMAC: its specification
@@ -478,6 +479,36 @@ as a secret in a program: `seachest_secret_import_for_test` exists for Seachest'
 known-answer tests and is refused without `--seachest-tests` (CWE-489), so a hard-coded key
 can never become a secret (CWE-321).
 
+**Key agreement between two long-lived key pairs.** Use the KEM services to send to a public key.
+A protocol whose key schedule needs one key pair in several agreements, as Aldis's does, calls
+`seachest_key_agree_secret(session, own, peer_public, info, length)`, with an ECDH P-384 key the
+module holds. The other side gets the same `Shared` secret from its own key. The one-step KDF with
+SHA-384 takes the shared point with fixed information `"Seachest key agreement v1" || 12 || L ||
+the two public keys, the lesser first in byte order || info`. The peer's key is validated in full,
+and `own`'s own public key is refused. The result is never approved: the module's validated scheme
+makes its ephemeral key itself and uses it once.
+
+### Media frames for calls
+
+A call sends many small packets, and some are lost or late. `seachest_frame_sender(m, base)` and
+`seachest_frame_receiver(m, base)` take the same `Media` secret, one for each direction of a call.
+`seachest_frame_seal(m, sender, metadata, media)` gives the next frame, and
+`seachest_frame_open(m, receiver, metadata, frame)` opens it. `metadata` is authenticated and not
+sent. The format is SFrame (RFC 9605) with cipher suite 5, AES_256_GCM_SHA512_128.
+
+- **No nonce is the caller's.** The module numbers the frames and draws a random 62-bit key id for
+  each sender. SFrame binds the key id into the key, so a second sender from the same secret has a
+  key of its own.
+- **Each frame opens once.** The receiver refuses a repeated frame, one more than 1,024 behind the
+  newest, one from another sender, and any header not in its shortest form. A refusal changes
+  nothing.
+- A receiver remembers frames for as long as it exists. Make one for each secret; a second one
+  would accept the same frames again.
+- Zeroise both when the call ends (`seachest_frame_sender_zeroise`,
+  `seachest_frame_receiver_zeroise`). They are separate from the secret they were made from.
+
+Frames are never approved, like everything sealed under a key made from a secret.
+
 ## What you cannot do, by design
 
 - **Read a key's bytes.** Keys are `opaque`. To move a key between processes, agree a new
@@ -505,6 +536,7 @@ can never become a secret (CWE-321).
 | HKDF input, salt, info (withdrawn) | up to 64 KiB each; output 16–1024 bytes |
 | KEM `info` | up to 1024 bytes; derived key 16–1024 bytes |
 | `SeachestSecret` | 32 or 48 bytes (`Header` exactly 32); 1–8 inputs and 1–8 outputs per HKDF call, info up to 1024 bytes; 8,192 live per session, 65,536 per handle, 32 of them set aside for each open session |
+| Media frame | up to 16 MiB, metadata up to 1,024 bytes; 2^32 frames per sender |
 | Signature context | up to 255 bytes |
 | RSA public key | modulus 2048–4096 bits, odd; exponent odd, 2^16 < e < 2^256; signature exactly as long as the modulus |
 | Random bytes | up to 65,536 per call |

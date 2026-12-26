@@ -1,7 +1,9 @@
 # Aldis
 
-Status: design draft, 7 December 2026. Nothing here is implemented yet, and no security claim is
-made beyond the machine-checked theorems listed in [THEOREMS.md](THEOREMS.md).
+Status: design draft, 7 December 2026. P4, P5 and P8's calls between two people are implemented in
+[lib/aldis/](../../lib/aldis/README.md) (25 December 2026) and not independently reviewed. There is
+no app. No security claim is made beyond the machine-checked theorems in [THEOREMS.md](THEOREMS.md),
+which are about the design and, for the call state machine, its code.
 
 Aldis is a secure messenger written in Capstan for iOS and Android: messages, voice and video calls,
 and file transfer, for journalists and the general public. It uses only ASD-approved cryptography

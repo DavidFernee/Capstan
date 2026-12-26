@@ -1,5 +1,4 @@
-// Aldis P5: the ratchet end to end. Links tests/aldis/agree_double.cap for the elliptic-curve
-// agreement (see that file); everything else is real Seachest cryptography.
+// Aldis P5: the ratchet end to end, all of its cryptography Seachest's own.
 
 const int T0 = 1800000000;
 const int LATER = 1900000000;
@@ -191,7 +190,7 @@ test "the first reply must encapsulate to Alice's identity KEM key" {
     assert(snapshot(p.alice) == before);
 }
 
-test "KEM epochs open at the first change of speaker after 50 messages, or after 24 hours" {
+test "each side opens a KEM epoch when it next speaks after 50 messages or 24 hours with one key" {
     SeachestModule m = module();
     Pair p = pair(m);
     Sent r = send(m, p.bob, "reply", T0);
@@ -203,18 +202,29 @@ test "KEM epochs open at the first change of speaker after 50 messages, or after
         alice = a.session;
         bob = recv(m, bob, a.message, "x", T0, 0);
     }
-    assert(alice.epoch_count == 50);
+    // Alice's key is older than Bob's by her first message.
+    assert(bob.epoch_count == 50 && alice.epoch_count == 51);
     Sent b = send(m, bob, "turn", T0);
     assert(present(b.session.epoch_target));
     assert(b.session.epoch_count == 1);
     bob = b.session;
     alice = recv(m, alice, b.message, "turn", T0, 0);
-    assert(alice.epoch_count == 1);
-    // Next change of speaker: too soon, no epoch.
-    Sent a2 = send(m, alice, "soon", T0 + 10);
-    assert(!present(a2.session.epoch_target));
+    // Bob's epoch replaced his key, not Alice's: hers is as old as the conversation, so she opens
+    // one too, and has a new key.
+    List<Tainted int> old_key = alice.kem_pub;
+    Sent a2 = send(m, alice, "mine too", T0 + 10);
+    assert(present(a2.session.epoch_target));
+    assert(!aldis_same(a2.session.kem_pub, old_key));
     alice = a2.session;
-    bob = recv(m, bob, a2.message, "soon", T0 + 10, 0);
+    bob = recv(m, bob, a2.message, "mine too", T0 + 10, 0);
+    // Next changes of speaker: too soon, no epoch from either.
+    Sent b1 = send(m, bob, "soon", T0 + 10);
+    assert(!present(b1.session.epoch_target));
+    alice = recv(m, alice, b1.message, "soon", T0 + 10, 0);
+    Sent a4 = send(m, alice, "soon", T0 + 10);
+    assert(!present(a4.session.epoch_target));
+    alice = a4.session;
+    bob = recv(m, b1.session, a4.message, "soon", T0 + 10, 0);
     // A day later: an epoch, to Bob's newest ratchet key.
     Sent b2 = send(m, bob, "a day later", T0 + DAY);
     assert(present(b2.session.epoch_target));
@@ -222,6 +232,56 @@ test "KEM epochs open at the first change of speaker after 50 messages, or after
     Sent a3 = send(m, alice, "and back", T0 + DAY);
     bob = recv(m, b2.session, a3.message, "and back", T0 + DAY, 0);
     assert(aldis_same(alice.th, bob.th));
+}
+
+test "one side always speaking at length does not keep the other's ML-KEM key in use" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    Sent r = send(m, p.bob, "reply", T0);
+    AldisSession bob = r.session;
+    AldisSession alice = recv(m, p.alice, r.message, "reply", T0, 0);
+    // Three rounds of 50 messages from Alice and one reply: each round replaces both keys.
+    for (int round = 0; round < 3; round += 1) {
+        List<Tainted int> alice_key = alice.kem_pub;
+        List<Tainted int> bob_key = bob.kem_pub;
+        for (int i = 0; i < 50; i += 1) {
+            Sent a = send(m, alice, "x", T0);
+            alice = a.session;
+            bob = recv(m, bob, a.message, "x", T0, 0);
+        }
+        Sent b = send(m, bob, "reply", T0);
+        bob = b.session;
+        alice = recv(m, alice, b.message, "reply", T0, 0);
+        assert(!aldis_same(bob.kem_pub, bob_key));
+        assert(round == 0 || !aldis_same(alice.kem_pub, alice_key));
+    }
+}
+
+test "keys are stored for late messages of at most 200 chains; the oldest chain's go first" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    Sent r = send(m, p.bob, "reply", T0);
+    AldisSession bob = r.session;
+    AldisSession alice = recv(m, p.alice, r.message, "reply", T0, 0);
+    List<List<Tainted int>> late = new List<List<Tainted int>>();
+    // In each round the first of Alice's two messages is late.
+    for (int i = 0; i < 202; i += 1) {
+        Sent a0 = send(m, alice, "late", T0);
+        late.push(a0.message);
+        Sent a1 = send(m, a0.session, "on time", T0);
+        bob = recv(m, bob, a1.message, "on time", T0, 0);
+        Sent b = send(m, bob, "turn", T0);
+        bob = b.session;
+        alice = recv(m, a1.session, b.message, "turn", T0, 0);
+    }
+    assert(aldis_session_stored(bob) == 200);
+    // No secret is left behind by the chains given up: two for each stored key, and the few in use.
+    assert(seachest_session_live(bob.secrets) <= 200 * 2 + 8);
+    assert(refusal(m, bob, late[0], T0, 0) == "P5: the message does not authenticate in this session");
+    assert(refusal(m, bob, late[1], T0, 0) == "P5: the message does not authenticate in this session");
+    bob = recv(m, bob, late[2], "late", T0, 0);
+    bob = recv(m, bob, late[201], "late", T0, 0);
+    assert(aldis_session_stored(bob) == 198);
 }
 
 test "out-of-order delivery within a chain and across chains" {
@@ -485,7 +545,8 @@ test "an epoch survives the loss of its chain's first message: every message of 
     Sent b1 = send(m, b0.session, "second of the epoch", T0 + DAY);
     assert(present(b1.session.epoch_target));
     alice = recv(m, a.session, b1.message, "second of the epoch", T0 + DAY, 0);
-    assert(alice.epoch_count == 1);
+    if (let theirs = alice.peer_ek) { assert(aldis_same(theirs, b1.session.kem_pub)); }
+    assert(present(alice.peer_ek));
     alice = recv(m, alice, b0.message, "first of the epoch", T0 + DAY, 0);
     Sent a2 = send(m, alice, "and on", T0 + DAY);
     bob = recv(m, b1.session, a2.message, "and on", T0 + DAY, 0);

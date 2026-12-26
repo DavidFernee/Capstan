@@ -170,8 +170,9 @@ threshold. It encapsulates to the peer's latest key, sends the ciphertext with a
 key of its own, and mixes the secret into the root as ss_pq. The receiver decapsulates, mixes in the
 same secret, and erases the old KEM private key.
 
-**Threshold.** A new epoch opens at the first change of speaker after 50 messages or 24 hours,
-whichever comes first. The threshold does not change how hard the cryptography is to break; it
+**Threshold.** Each party opens a new epoch when it next starts to speak after holding the same
+KEM key for 50 messages or 24 hours, whichever comes first. Each party counts for its own key: a
+shared count would let one party open every epoch while the other's key was never replaced. The threshold does not change how hard the cryptography is to break; it
 bounds how long a session stays exposed after a device is compromised. The proof must hold for any
 threshold.
 
