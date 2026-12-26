@@ -21,10 +21,10 @@ int how_far_up_(Rise r,int ms){return m_clamp((ms-r.from_)*1000/m_max(r.away-r.f
 // Feet for somebody who lies until ms. The run's own footsteps are kept from the second one on; the first is put down under them; and before that both lie on their toes.
 export Rise rises(Physique b,Tread t,int ms){int best=1<<40;int second=0;for(int s=0;s<2;s+=1){List<Footstep_> l=t.feet[s];for(int k=0;k<l.len();k+=1){if(l[k].from_>=ms+900&&l[k].from_<best){best=l[k].from_;second=s;}}}
     int first=1-second;P3 o=path_at_(t.path,t.step,ms);int yaw=face_in_(t.face,t.step,ms);Rise r=new Rise{from_:ms,lands:best-m_clamp((best-ms)*42/100,380,460),away:best,first:first,at_:o};
-    for(int s=0;s<2;s+=1){int out=1-2*s;List<Footstep_> l=new List<Footstep_>();int back=leg_mm_(b)*995/1000+b.tall*150/1000;l.push(new Footstep_{from_:-9000,to:-8000,at_:o,yaw:yaw,fast:0});
-        int leaves=best-150;if(s==first){leaves=ms+(r.lands-ms)*48/100;}l.push(new Footstep_{from_:-7900,to:leaves,at_:to_her_side_(o,yaw,out*b.hip*b.tall*12/20000,0-back),yaw:yaw,fast:1500});if(s==second){while(l[1].to>ms+300&&!on_its_toes_(b,t,r,s,l[1],l[1].to)){Footstep_ g=l[1];g.to=g.to-10;l[1]=g;}}
+    for(int s=0;s<2;s+=1){int out=1-2*s;List<Footstep_> l=new List<Footstep_>();int back=leg_mm_(b)*995/1000+b.tall*150/1000;l.push(new Footstep_{from_:-9000,to:-8000,at_:o,yaw:yaw,fast:0,own:no_step_()});
+        int leaves=best-150;if(s==first){leaves=ms+(r.lands-ms)*48/100;}l.push(new Footstep_{from_:-7900,to:leaves,at_:to_her_side_(o,yaw,out*b.hip*b.tall*12/20000,0-back),yaw:yaw,fast:1500,own:no_step_()});if(s==second){while(l[1].to>ms+300&&!on_its_toes_(b,t,r,s,l[1],l[1].to)){Footstep_ g=l[1];g.to=g.to-10;l[1]=g;}}
         int next=1<<40;List<Footstep_> old=t.feet[s];for(int k=0;k<old.len();k+=1){if(old[k].from_>=best){next=m_min(next,old[k].from_);}}
-        if(s==first){P3 h=path_at_(t.path,t.step,r.lands);l.push(new Footstep_{from_:r.lands,to:m_min(best+20,next-160),at_:to_her_side_(h,yaw,out*b.tall*55/1000,b.tall*30/1000),yaw:yaw+out*70,fast:2300});}
+        if(s==first){P3 h=path_at_(t.path,t.step,r.lands);l.push(new Footstep_{from_:r.lands,to:m_min(best+20,next-160),at_:to_her_side_(h,yaw,out*b.tall*55/1000,b.tall*30/1000),yaw:yaw+out*70,fast:2300,own:no_step_()});}
         for(int k=0;k<old.len();k+=1){if(old[k].from_>=best){l.push(old[k]);}}t.feet[s]=l;}
     for(int i=0;i<t.high.len();i+=1){int now=i*t.step;if(now<r.away+400){int y=leg_mm_(b)*PER_MM*keyed_(RISE_AT_,RISE_HIPS_,how_far_up_(r,now))/1000;t.high[i]=y+(t.high[i]-y)*soft_step_(now,r.away-120,r.away+400)/1024;}}return r;}
 // Whether a leg still reaches its toes, which are where they lay.
