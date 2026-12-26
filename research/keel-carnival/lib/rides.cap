@@ -1,0 +1,64 @@
+// Keel carnival: rides. Those that turn and swing: a Ferris wheel, hanging chairs, a swinging ship and the gallopers. Each hangs free where the real one does, and goes where its weight takes it.
+//
+//   Wheel w=wheel();  w.tick();      w.turn, w.lean[i]          how far round it is, and how far each gondola hangs from upright, 1/2^28 of a radian
+//   Chairs c=chairs();  c.tick();    c.turn, c.out_[k]          how far round, and how far out the inner and outer chairs fly
+//   Ship b=ship();  b.tick();        b.lean
+//   Round g=round_();  g.tick();     g.turn, g.rises(row,i)     a horse's height on its crank, m
+//
+// Ticks are coaster's, TICKS a second. Every ride stops by itself to let people off and on, and then goes again; stopped says so.
+// PUBLISHED: a wheel 20 m high of 15 gondolas that turns 3.5 times a minute at most (Chance Century Wheel); chairs hung on a ring 7.6 m across that fly out to 9.2 m at 8 turns a minute, 6.3 m high
+// (Bertazzon); gallopers three abreast, 24 horses (Hollycombe, about 1912).
+// WORKED OUT from them: the chairs' chains. To fly from 3.8 m out to 4.6 at 8 turns a minute they have to be 2.56 m from the ring to the rider's middle.
+// SUPPOSED: how long a gondola hangs, every ride's friction and how gently it starts, the ship's size, its swing and the wheels under it that push it, how fast the gallopers go round, their cranks' throw.
+export const int RI_PI2=1686629713;               // 2 pi
+const int RI_DT=2236962;                          // 1/120 s
+export int ri_round(int a){if(a>=RI_PI2){return a-RI_PI2;}if(a<0){return a+RI_PI2;}return a;}
+// So many turns a minute, in radians a second.
+int ri_rpm(int tenths){return RI_PI2/600*tenths;}
+// Nearer to a speed by no more than so much a second.
+int ri_towards(int v,int want,int rate){int d=q_mul(rate,RI_DT);return v+q_clamp(want-v,-d,d);}
+// How fast a thing hung long metres below a moving pin begins to swing: ax and ay are how the pin itself is being hurried across and up; drag is what the pin's rubbing and the air take, a second.
+int ri_swing(int lean,int rate,int ax,int ay,int long_,int drag){return -q_div(q_mul(CO_G+ay,q_sin(lean))+q_mul(ax,q_cos(lean)),long_)-q_mul(rate,drag);}
+
+export const int GONDOLAS=15;export const int WHEEL_R=8300;export const int WHEEL_HUB=11000;export const int WHEEL_HANG=1000;                // mm: hub to pin, ground to hub, pin to where a gondola's weight is
+export struct Wheel { int turn;int rate;List<int> lean;List<int> swing;int ticks;bool stopped;
+    // Filled one gondola at a time: a third of a minute standing, then round. After that, four whole minutes of turning.
+    void tick(){self.ticks+=1;int want=ri_rpm(35);int t=self.ticks%(TICKS*300);bool load=t<TICKS*60;if(load&&t%(TICKS*20)<TICKS*12){want=0;}self.stopped=load&&self.rate==0;
+        int was=self.rate;self.rate=ri_towards(self.rate,want,Q_ONE/16);self.turn=ri_round(self.turn+q_mul(self.rate,RI_DT));int push=q_div(self.rate-was,RI_DT);int r=qn(WHEEL_R,1000);
+        for(int i=0;i<GONDOLAS;i+=1){int a=self.turn+RI_PI2/GONDOLAS*i;int c=q_cos(a);int s=q_sin(a);int in_=q_mul3(self.rate,self.rate,r);int on=q_mul(push,r);
+            int ax=-q_mul(in_,c)-q_mul(on,s);int ay=-q_mul(in_,s)+q_mul(on,c);self.swing[i]=self.swing[i]+q_mul(ri_swing(self.lean[i],self.swing[i],ax,ay,qn(WHEEL_HANG,1000),qn(35,100)),RI_DT);self.lean[i]=self.lean[i]+q_mul(self.swing[i],RI_DT);}}
+}
+export Wheel wheel(){return new Wheel{turn:0,rate:0,lean:new List<int>(GONDOLAS,0),swing:new List<int>(GONDOLAS,0),ticks:TICKS*61,stopped:false};}
+
+export const int CHAINS=2560;                     // mm
+export List<int> chair_rings(){return nums("3800 2750");}
+export const int CHAIRS_OUT=16;export const int CHAIRS_IN=8;
+export struct Chairs { int turn;int rate;List<int> out_;List<int> swing;int ticks;bool stopped;
+    // A minute and a half of flying, half a minute to change riders.
+    void tick(){self.ticks+=1;int t=self.ticks%(TICKS*120);int want=ri_rpm(80);if(t>TICKS*86||t<TICKS*8){want=0;}self.rate=ri_towards(self.rate,want,Q_ONE/12);self.stopped=self.rate==0;self.turn=ri_round(self.turn+q_mul(self.rate,RI_DT));
+        List<int> rings=chair_rings();int l=qn(CHAINS,1000);for(int k=0;k<2;k+=1){int r=qn(rings[k],1000);int a=self.out_[k];int far=r+q_mul(l,q_sin(a));int g=q_div(q_mul3(q_mul(self.rate,self.rate),far,q_cos(a))-q_mul(CO_G,q_sin(a)),l)-q_mul(self.swing[k],qn(45,100));self.swing[k]=self.swing[k]+q_mul(g,RI_DT);self.out_[k]=a+q_mul(self.swing[k],RI_DT);}}
+}
+export Chairs chairs(){return new Chairs{turn:0,rate:0,out_:new List<int>(2,0),swing:new List<int>(2,0),ticks:TICKS*8,stopped:true};}
+
+export const int SHIP_LONG=9000;                  // mm from the pin to the middle of the ship's weight
+export const int SHIP_MOST=60;                    // degrees
+export struct Ship { int lean;int swing;int ticks;bool stopped;int most;                        // most: how far it got on its last swing
+    // A wheel under the keel pushes it, only as it goes by the bottom and only the way it is going, until it swings as high as is wanted; then the same wheel brakes it.
+    void tick(){self.ticks+=1;int t=self.ticks%(TICKS*130);bool go=t<TICKS*85;int a=ri_swing(self.lean,self.swing,0,0,qn(SHIP_LONG,1000),qn(2,100));bool low=q_abs(self.lean)<qn(30,100);
+        if(low){int k=1;if(self.swing<0){k=-1;}int high=q_mul(self.swing,self.swing)/2+q_mul(q_div(CO_G,qn(SHIP_LONG,1000)),Q_ONE-q_cos(self.lean));int want=q_mul(q_div(CO_G,qn(SHIP_LONG,1000)),Q_ONE-q_cos(RI_PI2/360*SHIP_MOST));if(go&&high<want){a+=k*qn(16,100);}if(!go){a-=k*q_min(qn(28,100),q_abs(self.swing)*3/2);}}
+        int was=self.swing;self.swing+=q_mul(a,RI_DT);self.lean+=q_mul(self.swing,RI_DT);if((was>0)!=(self.swing>0)){self.most=q_abs(self.lean);}self.stopped=!go&&q_abs(self.swing)<qn(1,100)&&q_abs(self.lean)<qn(3,100);}
+    // What somebody feels sitting so far along from the middle, mm, in gravities up through the deck.
+    int press(int along){int r=qn(m_isqrt(SHIP_LONG*SHIP_LONG+along*along),1000);int off=q_div(qn(along,1000),qn(SHIP_LONG,1000));return q_cos(self.lean+off-q_mul3(off,off,off)/3)+q_div(q_mul3(self.swing,self.swing,r),CO_G);}
+}
+export Ship ship(){return new Ship{lean:0,swing:qn(1,20),ticks:0,stopped:false,most:0};}
+
+export const int ROWS_=3;export const int ABREAST=8;                                             // eight threes: 24 horses
+export const int THROW_=160;                      // mm, of the crank a horse hangs from: it rises and falls twice this
+export List<int> horse_rows(){return nums("4700 3800 2900");}
+export struct Round { int turn;int rate;int ticks;bool stopped;int geared;                        // geared: how far round the cranks are
+    void tick(){self.ticks+=1;int t=self.ticks%(TICKS*150);int want=ri_rpm(50);if(t>TICKS*118){want=0;}self.rate=ri_towards(self.rate,want,Q_ONE/20);self.stopped=self.rate==0;int on=q_mul(self.rate,RI_DT);self.turn=ri_round(self.turn+on);self.geared=ri_round(self.geared+on*7/2);}
+    // Every crank turns with the platform through one pair of gears, seven turns of it to two of the platform.
+    int crank(int row_,int i){return RI_PI2/ABREAST*(i*3+row_*2)+self.geared;}
+    int rises(int row_,int i){return q_mul(qn(THROW_,1000),q_sin(self.crank(row_,i)));}
+}
+export Round round_(){return new Round{turn:0,rate:0,ticks:0,stopped:true,geared:0};}

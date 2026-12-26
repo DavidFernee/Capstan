@@ -1,0 +1,48 @@
+// Keel carnival: dodgems. Cars on a steel floor that steer, slide and knock into one another, with momentum kept.
+//
+//   Floor f=floor_(10);   f.drive(who,power,wheel);   f.tick();        power 0 to 1000; wheel, how far the front wheel is turned, degrees, + to the right, all the way round if wanted
+//   f.x[i] f.z[i] f.head[i]        metres from the middle of the floor, and which way the car points; f.hit: how hard the hardest knock of this tick was, m/s
+//
+// A car is a round rubber bumper with one driven wheel in front that turns right round on its post, and two that trail behind. The wheel pushes the way it points and rubber grips only so much, so
+// a car knocked sideways slides until its wheels hold it again. Two cars push each other apart along the line between them: what one loses the other gains; rubbing at the bumper turns both.
+// SUPPOSED, for no maker's sheet was found: every number here. A car and its driver 300 kg, 1.9 m long, 7 km/h at the most, the bumper giving back half the speed of a knock.
+export const int FLOOR_X=9500;export const int FLOOR_Z=5500;                                       // mm, from the middle to the rail
+export const int DODGEM_R=850;                    // mm, the bumper's reach
+const int DO_DT=2236962;const int DO_MOST=523000000;                                             // 1.95 m/s
+export struct Floor { int n;List<int> x;List<int> z;List<int> vx;List<int> vz;List<int> head;List<int> spin;List<int> power;List<int> wheel;List<int> bored;int hit;int hit_a;int hit_b;int ticks;int luck;bool live;
+    void drive(int i,int power,int wheel){self.power[i]=m_clamp(power,0,1000);self.wheel[i]=wheel;}
+    int chance(int n){self.luck=(self.luck*48271)%2147483647;return self.luck%n;}
+    // The other drivers: each chases whoever is nearest for a few seconds, then somebody else, and backs out of a corner by turning the wheel right round.
+    void drivers(int from){for(int i=from;i<self.n;i+=1){self.bored[i]=self.bored[i]-1;if(self.bored[i]>0&&self.ticks%12!=i%12){continue;}
+        if(self.bored[i]<=0){self.bored[i]=TICKS*2+self.chance(TICKS*5);int aim=self.chance(self.n);if(aim==i){aim=(i+1)%self.n;}self.wheel[i]=aim*1000;}
+        int aim=(self.wheel[i]+500)/1000;if(aim<0||aim>=self.n){aim=(i+1)%self.n;}int dx=self.x[aim]-self.x[i];int dz=self.z[aim]-self.z[i];int c=q_cos(self.head[i]);int s=q_sin(self.head[i]);
+        int ahead=q_mul(dx,c)+q_mul(dz,s);int right=q_mul(dz,c)-q_mul(dx,s);int turn=q_clamp(q_div(right,q_max(q_abs(ahead),Q_ONE/4)),-Q_ONE,Q_ONE)/(Q_ONE/60);if(ahead<0){if(right>0){turn=75;}else{turn=-75;}}
+        // Nose to the rail and not moving: the wheel right round.
+        int v2=q_mul(self.vx[i],self.vx[i])+q_mul(self.vz[i],self.vz[i]);if(v2<Q_ONE/50&&self.bored[i]%240<120){turn=150;}self.wheel[i]=aim*1000+turn;self.power[i]=850;}}
+    int steer_(int i){if(i==0&&self.live){return self.wheel[0];}int aim=(self.wheel[i]+500)/1000;return self.wheel[i]-aim*1000;}
+    void tick(){self.ticks+=1;self.hit=0;if(self.live){self.drivers(1);}else{self.drivers(0);}
+        for(int i=0;i<self.n;i+=1){
+            int c=q_cos(self.head[i]);int s=q_sin(self.head[i]);int st=RI_PI2/360*self.steer_(i);int wc=q_cos(self.head[i]+st);int ws=q_sin(self.head[i]+st);int arm=qn(6,10);
+            // At the front wheel: how that place moves, along the wheel and across it.
+            int px=self.vx[i]-q_mul(self.spin[i],q_mul(arm,s));int pz=self.vz[i]+q_mul(self.spin[i],q_mul(arm,c));int along=q_mul(px,wc)+q_mul(pz,ws);int across=q_mul(pz,wc)-q_mul(px,ws);
+            int push=q_mul(qn(self.power[i],1000),DO_MOST)-along;push=q_clamp(push*2,-qn(12,10),qn(14,10));if(self.power[i]==0){push=q_clamp(-along*2,-qn(12,10),qn(12,10));}int hold=q_clamp(-across*9,-qn(26,10),qn(26,10));
+            int fx=q_mul(push,wc)-q_mul(hold,ws);int fz=q_mul(push,ws)+q_mul(hold,wc);
+            // At the back wheels, which only roll the way the car points.
+            int bx=self.vx[i]+q_mul(self.spin[i],q_mul(arm,s));int bz=self.vz[i]-q_mul(self.spin[i],q_mul(arm,c));int slip=q_mul(bz,c)-q_mul(bx,s);int back=q_clamp(-slip*9,-qn(26,10),qn(26,10));int gx=-q_mul(back,s);int gz=q_mul(back,c);
+            // Pushes are per kilogram; what turns a car is a third of a square metre to the kilogram.
+            int twist=q_mul(arm,q_mul(fz,c)-q_mul(fx,s))-q_mul(arm,q_mul(gz,c)-q_mul(gx,s));
+            self.vx[i]=self.vx[i]+q_mul(fx+gx,DO_DT);self.vz[i]=self.vz[i]+q_mul(fz+gz,DO_DT);self.spin[i]=self.spin[i]+q_mul(twist*3-self.spin[i],DO_DT);
+            self.x[i]=self.x[i]+q_mul(self.vx[i],DO_DT);self.z[i]=self.z[i]+q_mul(self.vz[i],DO_DT);self.head[i]=ri_round(self.head[i]+q_mul(self.spin[i],DO_DT));}
+        int r=qn(DODGEM_R,1000);
+        for(int i=0;i<self.n;i+=1){for(int j=i+1;j<self.n;j+=1){int dx=self.x[j]-self.x[i];int dz=self.z[j]-self.z[i];if(q_abs(dx)>r*2||q_abs(dz)>r*2){continue;}int d2=q_mul(dx,dx)+q_mul(dz,dz);if(d2>=q_mul(r*2,r*2)||d2==0){continue;}int d=q_sqrt(d2);self.knock(i,j,q_div(dx,d),q_div(dz,d),r*2-d);}
+            int ex=qn(FLOOR_X,1000)-r;int ez=qn(FLOOR_Z,1000)-r;if(self.x[i]>ex){self.knock(i,-1,Q_ONE,0,self.x[i]-ex);}if(self.x[i]< -ex){self.knock(i,-1,-Q_ONE,0,-ex-self.x[i]);}if(self.z[i]>ez){self.knock(i,-1,0,Q_ONE,self.z[i]-ez);}if(self.z[i]< -ez){self.knock(i,-1,0,-Q_ONE,-ez-self.z[i]);}}}
+    // Two bumpers meet, or one and the rail: i towards j along nx, nz.
+    void knock(int i,int j,int nx,int nz,int deep){
+        int ux=self.vx[i];int uz=self.vz[i];int spins=self.spin[i];if(j>=0){ux-=self.vx[j];uz-=self.vz[j];spins+=self.spin[j];}int v=q_mul(ux,nx)+q_mul(uz,nz);int r=qn(DODGEM_R,1000);int slide=q_mul(uz,nx)-q_mul(ux,nz)+q_mul(spins,r);
+        int half=2;if(j<0){half=1;}self.x[i]=self.x[i]-q_mul(nx,deep)/half;self.z[i]=self.z[i]-q_mul(nz,deep)/half;if(j>=0){self.x[j]=self.x[j]+q_mul(nx,deep)/2;self.z[j]=self.z[j]+q_mul(nz,deep)/2;}
+        if(v<=0){return;}if(v>self.hit){self.hit=v;self.hit_a=i;self.hit_b=j;}int push=q_mul(v,qn(15,10))/half;int rub=q_clamp(slide/(half*3),-push*3/10,push*3/10);int tx=-nz;int tz=nx;
+        self.vx[i]=self.vx[i]-q_mul(push,nx)-q_mul(rub,tx);self.vz[i]=self.vz[i]-q_mul(push,nz)-q_mul(rub,tz);self.spin[i]=self.spin[i]-q_mul(rub,r)*3;
+        if(j>=0){self.vx[j]=self.vx[j]+q_mul(push,nx)+q_mul(rub,tx);self.vz[j]=self.vz[j]+q_mul(push,nz)+q_mul(rub,tz);self.spin[j]=self.spin[j]-q_mul(rub,r)*3;}}
+}
+export Floor floor_(int n){Floor f=new Floor{n:n,x:new List<int>(n,0),z:new List<int>(n,0),vx:new List<int>(n,0),vz:new List<int>(n,0),head:new List<int>(n,0),spin:new List<int>(n,0),power:new List<int>(n,0),wheel:new List<int>(n,0),bored:new List<int>(n,0),hit:0,hit_a:0,hit_b:0,ticks:0,luck:1912,live:false};
+    for(int i=0;i<n;i+=1){f.x[i]=qn((i%5)*3400-6800,1000);f.z[i]=qn((i/5)*4400-2200,1000);f.head[i]=RI_PI2/4+RI_PI2/2*(i/5);f.wheel[i]=((i+3)%n)*1000;f.bored[i]=60+i*17;}return f;}

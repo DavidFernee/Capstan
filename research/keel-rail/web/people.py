@@ -77,6 +77,9 @@ def person(path):
                     k_ = len(q); mid = q[np.unique(e)].mean(0); q = np.vstack([q, mid]); near_ = np.unique(e)[0]; src = {x: np.concatenate([y, y[near_:near_ + 1]]) for x, y in src.items()}; f = np.vstack([f, np.column_stack([e, np.full(len(e), k_)])])
                     w_ = f[:, 2] == k_; t_ = np.cross(q[f[:, 1]] - q[f[:, 0]], q[f[:, 2]] - q[f[:, 0]])[:, 0] > 0; f[w_ & t_] = f[w_ & t_][:, [1, 0, 2]]
             e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1); u, n = np.unique(e, axis=0, return_counts=True); hold = np.zeros(len(q), bool); hold[u[n == 1]] = True; A = coo_matrix((np.ones(len(u) * 2), (np.r_[u[:, 0], u[:, 1]], np.r_[u[:, 1], u[:, 0]])), shape=(len(q),) * 2).tocsr(); deg = np.maximum(A.sum(1).A1 if hasattr(A.sum(1), 'A1') else np.asarray(A.sum(1)).ravel(), 1)
+            # A hem is cut through the figure's triangles, which leaves it ragged: it is drawn straight by smoothing it along itself first.
+            hem = u[n == 1]; E = coo_matrix((np.ones(len(hem) * 2), (np.r_[hem[:, 0], hem[:, 1]], np.r_[hem[:, 1], hem[:, 0]])), shape=(len(q),) * 2).tocsr(); ends = np.asarray(E.sum(1)).ravel(); run = ends > 1
+            for _ in range(24): q = np.where(run[:, None], q + .55 * (E @ q / np.maximum(ends, 1)[:, None] - q), q)
             for _ in range(14 if stuff == SHIRT else 5): q = np.where(hold[:, None], q, q + .6 * (A @ q / deg[:, None] - q))
             n = smooth_normals(q, f); src['n'] = np.where((n * src['n']).sum(1, keepdims=True) < 0, -n, n); tree = cKDTree(q)
         for k, want in enumerate(sizes): u, g = fewer(q, f, want, src['n'], 1. if care is None else care); add(k, u, g, src, tree, stuff)

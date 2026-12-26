@@ -1,0 +1,79 @@
+// Keel carnival: coaster. A wooden scenic railway ridden live: the train spread over the track, the cable, the wheels, the air, and a brakeman who holds it back.
+//
+//   Rail r=rail(luna_railway());   Ride q=ride(r);   q.release(r);   q.tick(brake,r);       TICKS times a second; brake from 0 (off) to 1000 (all of it)
+//   q.at_, q.speed                 metres along the line of the middle of the front car, and m/s
+//   q.felt(bench,r)                what somebody on a bench feels, in gravities: up through the seat, across to the right, and from behind. Benches 0 to 9 from the front
+//
+// Works on any line lib/buildings/scenic makes. Forces along the track: the weight of every bench and of the brakeman on the slope under each, wheels that drag by how hard they are pressed on the
+// rail, side wheels that are pressed by the bends, air by the square of speed, and brake shoes. Nothing pushes the train once the cable lets go.
+// PUBLISHED, Luna Park's railway: 967 m, 16 m high, 60 km/h, a cable lift, a brakeman on the train, two cars, about 2 t a train (Wikipedia, "The Great Scenic Railway"; rcdb.com/1136.htm).
+// SUPPOSED: what the wheels and air take, how strong the brake is and how fast it comes on, the cable's speed, 75 kg a rider, and the push out of the station. Left out: wind, wear, heat in the shoes,
+// and the give of the timber. It is a game that keeps to the physics; it is not for judging a real ride.
+// Numbers are science/real's, 1/2^28, in metres, seconds and kilograms.
+export const int TICKS=120;
+const int CO_DT=2236962;                          // 1/120 s
+export const int CO_G=2632478900;                 // 9.80665 m/s2
+export const int BENCHES=10;
+const int CO_BENCH=335;                           // kg: a tenth of 1,850 kg of cars, and two riders
+const int CO_MAN=230;                             // kg: the brakeman and what they stand on
+export const int CO_WHOLE=3580;                          // all of it
+const int CO_WHEELS=8;const int CO_SIDE=12;       // thousandths of the load: road wheels, and side wheels against their board
+const int CO_AIR=950;                             // half the air's weight times drag area, g to the m
+const int CO_CABLE=22;                            // tenths of a m/s
+const int CO_SHOES=300;                           // thousandths of a gravity, brake hard on
+export const int CO_WAITING=0;export const int CO_CLIMBING=1;export const int CO_RUNNING=2;export const int CO_HOME=3;
+// ---- the line, made ready: everything at every quarter of a metre in plan ----
+export struct Rail { int n;int long_;int hook;int drop;int stop;int around;                     // long_, hook, drop, stop: metres along; around: the same for a whole circuit in mm
+    List<int> along;List<int> slope;List<int> dip;List<int> bend;List<int> high;                // mm along; rise in a metre; 1/m, + where the track curves up; 1/m, + to the right; mm
+    // The step a place lies in, and how far past it, 1/2^28 of a step.
+    int step_of(int s){int mm=q_to(s,1000)%self.around;if(mm<0){mm+=self.around;}int lo=0;int hi=self.n;while(hi-lo>1){int m=(lo+hi)/2;if(self.along[m]<=mm){lo=m;}else{hi=m;}}return lo;}
+    int past(int s,int i){int whole=self.around*(Q_ONE/1000);int u=s%whole;if(u<0){u+=whole;}int a=self.along[i]*(Q_ONE/1000);int b=self.along[i+1]*(Q_ONE/1000);return q_clamp(q_div(u-a,b-a),0,Q_ONE);}
+    int of_(List<int> l,int i,int f){return l[i]+q_mul(l[(i+1)%self.n]-l[i],f);}
+}
+export Rail rail(Scenic s){
+    int n=s.at.len();Rail r=new Rail{n:n,long_:0,hook:0,drop:0,stop:0,around:0,along:new List<int>(),slope:new List<int>(),dip:new List<int>(),bend:new List<int>(),high:new List<int>()};int gone=0;
+    for(int i=0;i<=n;i+=1){r.along.push(gone);gone+=m_len(p_sub(s.at[(i+1)%n],s.at[i%n]));}r.around=r.along[n];r.long_=qn(r.around,1000);r.hook=qn(r.along[s.hook],1000);r.drop=qn(r.along[s.drop],1000);r.stop=qn(r.along[66],1000);
+    for(int i=0;i<n;i+=1){r.high.push(s.at[i].y);P3 a=s.at[(i+n-2)%n];P3 b=s.at[(i+2)%n];r.slope.push(qn(b.y-a.y,m_len(p_sub(b,a))));
+        // How sharply it bends, by how far the chords two metres each way differ: heights are whole millimetres, and a shorter chord would feel them.
+        P3 u=s.at[(i+n-8)%n];P3 o=s.at[i];P3 v=s.at[(i+8)%n];int long_=m_len(p3(v.x-u.x,0,v.z-u.z))/2;r.dip.push(qn((u.y+v.y-2*o.y)*1000,long_*long_));
+        P3 k=p3(u.x+v.x-2*o.x,0,u.z+v.z-2*o.z);r.bend.push(qn((k.x*s.right[i].x+k.z*s.right[i].z)/16384*1000,long_*long_));}
+    return r;}
+// Where each bench is behind the middle of the front car, mm, and the brakeman's stand.
+export int bench_back(int b){if(b<5){return b*760-1490;}return 4250+(b-5)*760-1490;}
+const int CO_STAND=2000;
+// ---- the ride ----
+export struct Ride { int at_;int speed;int gain;int shoes;int stage;int ticks;                    // gain: m/s2 now; shoes: how hard the brake is on now, 0 to 1
+    int top;int air;int light;int heavy;int side_;int heat;int laps;                             // the best of this ride: speed; ticks lighter than half; least and most pressed; hardest sideways; joules into the shoes
+    void release(Rail r){if(self.stage==CO_WAITING||self.stage==CO_HOME){if(self.at_>r.long_){self.at_-=r.long_;}self.stage=CO_CLIMBING;self.ticks=0;self.top=0;self.air=0;self.light=Q_ONE;self.heavy=0;self.side_=0;self.heat=0;}}
+    // Weight along the slope and what holds the train back, newtons, on something of so many kg so many mm behind.
+    int pull_(Rail r,int kg,int back){int s=self.at_-qn(back,1000);int i=r.step_of(s);int f=r.past(s,i);return -q_mul(CO_G,r.of_(r.slope,i,f))*kg;}
+    int drag_(Rail r,int kg,int back){int s=self.at_-qn(back,1000);int i=r.step_of(s);int f=r.past(s,i);int v2=q_mul(self.speed,self.speed);int m=r.of_(r.slope,i,f);
+        int press=q_abs(q_mul(CO_G,Q_ONE-q_mul(m,m)/2)+q_mul(v2,r.of_(r.dip,i,f)));int side=q_abs(q_mul(v2,r.of_(r.bend,i,f)));return (press*CO_WHEELS+side*CO_SIDE)/1000*kg;}
+    int left(Rail r){return r.stop+r.long_-self.at_;}                                           // metres still to go to the mark in the station
+    void tick(int brake,Rail r){
+        if(self.stage==CO_WAITING||self.stage==CO_HOME){return;}self.ticks+=1;int v=self.speed;
+        // The lever's work reaches the shoes in about a third of a second.
+        int want=qn(m_clamp(brake,0,1000),1000);self.shoes+=(want-self.shoes)*3/TICKS;
+        int pull=self.pull_(r,CO_MAN,CO_STAND);int drag=self.drag_(r,CO_MAN,CO_STAND);for(int b=0;b<BENCHES;b+=1){pull+=self.pull_(r,CO_BENCH,bench_back(b));drag+=self.drag_(r,CO_BENCH,bench_back(b));}
+        int shoe=q_mul(self.shoes,CO_G*CO_SHOES/1000)*CO_WHOLE;int hold=drag+q_mul(q_mul(v,v),qn(CO_AIR,1000))+shoe;
+        int a=0;if(v>0){a=(pull-hold)/CO_WHOLE;}else if(v<0){a=(pull+hold)/CO_WHOLE;}else if(q_abs(pull)>hold){if(pull>0){a=(pull-hold)/CO_WHOLE;}else{a=(pull+hold)/CO_WHOLE;}}
+        int next=v+q_mul(a,CO_DT);if((v>0&&next<0)||(v<0&&next>0)){next=0;}
+        if(self.stage==CO_CLIMBING){
+            // Pushed off by hand; then the cable, which only ever takes hold of a train slower than itself, and dogs that let nothing run back.
+            int cable=qn(CO_CABLE,10);int s=self.at_-r.stop;if(self.at_<r.hook&&next<Q_ONE){next=q_min(v+q_mul(Q_ONE/2,CO_DT),Q_ONE);}
+            if(self.at_>=r.hook&&next<cable){next=q_min(q_max(next,v+q_mul(Q_ONE*8/10,CO_DT)),cable);}
+            if(self.at_>=r.drop){self.stage=CO_RUNNING;}s=0;}
+        self.gain=q_div(next-v,CO_DT);self.heat+=q_mul(shoe/1000,q_mul(q_abs(v),CO_DT));self.speed=next;self.at_+=q_mul((v+next)/2,CO_DT);
+        if(self.stage==CO_RUNNING){self.top=q_max(self.top,self.speed);P3 e=self.felt(9,r);P3 h=self.felt(0,r);self.light=q_min(self.light,q_min(e.y,h.y));self.heavy=q_max(self.heavy,q_max(e.y,h.y));self.side_=q_max(self.side_,q_max(q_abs(e.x),q_abs(h.x)));if(e.y<Q_ONE/2){self.air+=1;}
+            // Home when it stands in the station. Past the end of it, away it goes again.
+            int left=self.left(r);if(left<q_int(9)&&left>q_int(-5)&&self.speed<qn(4,100)){self.stage=CO_HOME;self.speed=0;self.gain=0;}
+            if(left<q_int(-6)){self.at_-=r.long_;self.stage=CO_CLIMBING;self.laps+=1;}}}
+    // Stood still where it can't start by itself: a trough it hasn't the speed to climb out of.
+    bool stuck(Rail r){return self.stage==CO_RUNNING&&q_abs(self.speed)<qn(2,100)&&self.left(r)>=q_int(9);}
+    P3 felt(int bench,Rail r){int s=self.at_-qn(bench_back(bench),1000);int i=r.step_of(s);int f=r.past(s,i);int v2=q_mul(self.speed,self.speed);int m=r.of_(r.slope,i,f);int c=q_sqrt(q_max(Q_ONE-q_mul(m,m),0));
+        return p3(q_div(q_mul(v2,r.of_(r.bend,i,f)),CO_G),c+q_div(q_mul(v2,r.of_(r.dip,i,f)),CO_G),m+q_div(self.gain,CO_G));}
+}
+export Ride ride(Rail r){return new Ride{at_:r.stop,speed:0,gain:0,shoes:0,stage:CO_WAITING,ticks:0,top:0,air:0,light:Q_ONE,heavy:0,side_:0,heat:0,laps:0};}
+// A brakeman who knows the line: takes the edge off nothing on the way round, and stops at the mark. 0 to 1000.
+export int brakeman(Ride q,Rail r){int left=q.left(r);if(q.stage!=CO_RUNNING||left>q_int(60)){return 0;}
+    if(left<=0){return 1000;}int need=q_div(q_mul(q.speed,q.speed),left*2);return m_clamp(q_to(q_div(need,CO_G),1000)*1000/CO_SHOES+(q_to(need,100)-90)*14,0,1000);}

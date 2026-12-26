@@ -1,0 +1,65 @@
+// Eight invented people in street clothes for the fairground: made by Keel's one library of people (research/keel-athletes), written down by keel-k7's people/crew_down, and dressed here.
+//   visitors WHO          prints somebody at rest, triangle by triangle, and then every way they hold themselves
+//   After its thirteen bones a pose gives where shoulder, elbow and wrist are, left and right, mm; `rest` gives elbow and wrist of the left, and all three of the right, as the figure is made.
+// It is built in a tree that has those libraries (people/visitors.sh says how); keel-rail's web/people.py makes the page's people from what it prints. Nobody here is a likeness of anyone.
+// Clothes and the way of printing are keel-rail's people/passengers.cap; the ways of holding themselves are this file's. Seats are 430 mm over the floor their feet are on; people face -x.
+const int TOP_RGB=0xB4B4B4;                      // the page gives every top a colour of its own
+Clothes street(int i){
+    // top: 0 jumper, 1 loose jumper, 2 T-shirt, 3 polo shirt. legs: 0 trousers, 1 shorts
+    int top=2;int legs=0;int trousers=0x26324A;int boots=0xD8D6D0;
+    if(i==0){top=3;trousers=0x8A7C62;boots=0x3A2616;}if(i==1){trousers=0x1C1E24;}if(i==2){trousers=0x34445E;boots=0x26282C;}if(i==3){top=2;trousers=0x2A2C32;boots=0x1D1712;}
+    if(i==4){trousers=0x5B7190;}if(i==5){top=3;trousers=0x3C4048;boots=0x4A3220;}if(i==6){legs=1;trousers=0x6A6250;}if(i==7){top=3;trousers=0x23293A;boots=0x241A12;}
+    return new Clothes{top:top,legs:legs,shirt:TOP_RGB,trousers:trousers,boots:boots,vest:0,hat:0,hat_rgb:0,back:new List<string>()};}
+Person visitor(Tainted? t,int i){Person k=crew_member(i);k.wears=street(i);if(let q=t){if(let m=made_from(q)){
+    // Of the hair, a third is enough: the page wants its outline.
+    List<int> h=new List<int>();for(int j=0;j<m.hair.len();j+=4){if(j%12==0||m.hair[j+3]==1){for(int c=0;c<4;c+=1){h.push(m.hair[j+c]);}}}m.hair=h;k.build.made=m;}}return k;}
+Tainted? table_of(Directory here,int i){
+    if(i==0){return dir_read(here,"build/people/crew0.csv",MADE_MOST);}if(i==1){return dir_read(here,"build/people/crew1.csv",MADE_MOST);}if(i==2){return dir_read(here,"build/people/crew2.csv",MADE_MOST);}if(i==3){return dir_read(here,"build/people/crew3.csv",MADE_MOST);}
+    if(i==4){return dir_read(here,"build/people/crew4.csv",MADE_MOST);}if(i==5){return dir_read(here,"build/people/crew5.csv",MADE_MOST);}if(i==6){return dir_read(here,"build/people/crew6.csv",MADE_MOST);}return dir_read(here,"build/people/crew7.csv",MADE_MOST);}
+void posed_(string name,Posture p,Build b){List<int> j=new List<int>(54,0);p.solve(j,0,b);List<int> m=bone_matrices(j,0);string s=$"pose {name}";for(int k=0;k<156;k+=1){s=s+$" {m[k]}";}for(int k=15;k<27;k+=1){s=s+$" {j[k]}";}println(s);}
+const int SEAT_=430;
+// Sitting, the feet so far ahead; hands wherever they are wanted.
+Posture sat(int lean,P3 left,P3 right,int feet){return posture(p3(0,SEAT_+92,0),p3(lean,SEAT_+545,0),0,left,right,p3(-feet,90,105),p3(-feet+30,90,-105));}
+// Where keel-eating's people had their wrists, mm from the head's joint, right and then left (people/floss_down.cap, pack.py): the same places here, from this head.
+P3 beside_head(Posture p,Build b,List<int> t,int o){List<int> j=new List<int>(54,0);p.solve(j,0,b);return p3(j[6]+t[o],j[7]+t[o+1],j[8]+t[o+2]);}
+Posture with_floss(Posture p,Build b,List<int> t,int f,bool both){P3 r=beside_head(p,b,t,f*7+1);if(both){p.left=beside_head(p,b,t,f*7+4);}p.right=r;return p;}
+string EATS(int kind){if(kind==0){return "floss";}if(kind==1){return "floss_bite";}return "floss_tuft";}
+struct Way { string name;Posture p; }
+void way(List<Way> l,string name,Posture p){l.push(new Way{name:name,p:p});}
+List<Way> ways(int who,Build b){
+    List<Way> l=new List<Way>();Actor w=actor(who,b);P3 none_=p3(-420,1010,-60);
+    for(int v=0;v<3;v+=1){way(l,"stand",w.work(STAND,300+v*(1100+who*130),none_).gaze(v*180-180,v*30-30));}
+    Posture p=w.work(STAND,500,none_);p.right=p3(p.chest.x-285,p.chest.y-190,-70);way(l,"phone",p.gaze(40,-330));
+    p=w.work(STAND,2100,none_);p.right=p3(p.chest.x-215,p.chest.y-430,-30);p.left=p3(p.chest.x-225,p.chest.y-420,35);way(l,"hands",p.gaze(160,-20));
+    p=w.work(STAND,700,none_);p.right=p3(p.chest.x-430,p.chest.y+200,-170);way(l,"point",p.gaze(-60,70));
+    for(int f=0;f<8;f+=1){way(l,"walk",w.walk(f*STRIDE*b.legs()/8000));}
+    // Fairy floss, by keel-eating: held ready, bitten, and pulled off in a tuft with the other hand, a pose for every quarter of a second; and held on the move.
+    List<int> t=meal_table(who);int n=t.len()/7;for(int f=0;f<n;f+=1){way(l,EATS(t[f*7]),with_floss(w.work(STAND,1300,none_),b,t,f,t[f*7]==2).gaze(-10,-40));}
+    for(int f=0;f<8;f+=1){way(l,"floss_walk",with_floss(w.walk(f*STRIDE*b.legs()/8000),b,t,0,false));}
+    // Riding: hands in the lap, on the bar, in the air; at a dodgem's wheel; astride a wooden horse with both hands on its pole; in a hanging chair; at the brake.
+    way(l,"sit",sat(10,p3(-265,SEAT_+185,85),p3(-255,SEAT_+185,-85),430));way(l,"sit_look",sat(20,p3(-275,SEAT_+180,95),p3(-90,SEAT_+190,-290),400).gaze(520,-30));
+    p=sat(-25,p3(-455,SEAT_+345,190),p3(-455,SEAT_+345,-190),470);way(l,"bar",p);p=sat(45,p3(-440,SEAT_+345,190),p3(-440,SEAT_+345,-190),470);way(l,"bar_back",p.gaze(0,60));
+    p=sat(15,p3(-130,SEAT_+1130,260),p3(-140,SEAT_+1120,-265),470);p.wide=700;way(l,"up",p.gaze(60,70));p=sat(0,p3(-60,SEAT_+1080,360),p3(-200,SEAT_+1090,-230),470);p.wide=700;way(l,"up_other",p.gaze(-90,40));
+    p=sat(60,p3(-380,SEAT_+400,165),p3(-385,SEAT_+390,-165),560);way(l,"wheel",p);
+    p=posture(p3(0,SEAT_+88,0),p3(-10,SEAT_+540,0),0,p3(-215,SEAT_+430,20),p3(-215,SEAT_+560,-20),p3(-40,60,265),p3(-40,60,-265));p.frog=430;way(l,"astride",p.gaze(120,20));
+    p=posture(p3(0,SEAT_+92,0),p3(55,SEAT_+540,0),0,p3(-30,SEAT_+640,275),p3(-30,SEAT_+640,-275),p3(-430,150,90),p3(-400,140,-90));p.toe_l=40;p.toe_r=40;p.wide=300;way(l,"chair",p.gaze(-120,-60));
+    p=posture(p3(-10,935,0),p3(-60,1375,0),-80,p3(-330,1010,60),p3(-330,1000,-70),p3(-130,90,130),p3(130,90,-130));way(l,"brake",p.gaze(0,20));
+    // Sitting on a bench with floss; and the one who spins it, over the bowl.
+    for(int f=0;f<n;f+=1){if(t[f*7]==2){continue;}string name="floss_sit";if(t[f*7]==1){name="floss_sit_bite";}way(l,name,with_floss(sat(12,p3(-265,SEAT_+185,85),p3(-300,SEAT_+415,-90),430),b,t,f,false).gaze(20,-40));}
+    p=w.work(STAND,1500,none_);p.right=p3(p.chest.x-430,1120,-60);p.left=p3(p.chest.x-250,1090,190);way(l,"spin",p.gaze(-20,-260));p=w.work(STAND,1500,none_);p.right=p3(p.chest.x-430,1130,120);p.left=p3(p.chest.x-250,1090,190);way(l,"spin_other",p.gaze(30,-260));
+    p=w.work(STAND,1100,none_);p.left=p3(p.chest.x-90,p.chest.y+580,230);p.right=p3(p.chest.x-100,p.chest.y+570,-235);p.wide=700;way(l,"cheer",p.gaze(0,120));
+    p=w.work(STAND,1700,none_);p.right=p3(p.chest.x-120,p.chest.y+480,-330);p.wide=600;way(l,"wave",p.gaze(-60,90));
+    return l;}
+int main(){
+    List<Tainted> a=args(1,5,8);if(a.len()<1){return 2;}int who=-1;for(int i=0;i<8;i+=1){if(a[0]==$"{i}"){who=i;}}if(who<0){return 2;}
+    if(let here=host_start_directory("read")){
+        Person k=visitor(table_of(here,who),who);Build b=k.build;List<Way> l=ways(who,b);
+        List<int> z=rest_joints();string rest="rest";for(int i=12;i<27;i+=1){rest=rest+$" {z[i]}";}println(rest);
+        Soup s=body_of(k);
+        if(let d=shade_soup(s)){int n=0;for(int i=0;i<d.gone.len();i+=1){if(d.gone[i]==0){n+=1;}}println($"body {who} {n}");
+            for(int i=0;i<d.gone.len();i+=1){if(d.gone[i]!=0){continue;}int o=i*18;int mat=s.t[o+1];string line=$"{mat}";
+                for(int c=0;c<3;c+=1){int q=o+3+c*5;int rgb=s.t[o+2];int u=s.t[q+3];if(mat==LIVING){rgb=s.paint[s.t[o+2]+c*2];}line+=$" {s.t[q]} {s.t[q+1]} {s.t[q+2]} {u&15} {(u>>8)&15} {s.t[q+4]} {d.normal[i*3+c]} {rgb}";}println(line);}
+        }else{return 3;}
+        for(int i=0;i<l.len();i+=1){posed_(l[i].name,l[i].p,b);}
+        return 0;}
+    return 5;}
