@@ -7,7 +7,7 @@
 // distance from its neighbours; and it is put outside any part of her or the floor that it has come into. The layers are then hung from the sheet, each a little
 // lower and shorter than the one above, with ruffles of its own. Two hundred steps a second. Stiffness and damping are set by eye.
 export const int RINGS=9;export const int AROUND=64;const int FINE_R=16;const int FINE_A=384;const int U=128;      // U: finer units, to one of 1/32 mm
-export const int NETS=6;const int GIRTHS=9;const int HIPS_LOW=-90;const int HIPS_HIGH=110;const int HIPS_AT=6;const int CHEST_LOW=-240;const int CHEST_HIGH=210;const int CHEST_AT=10;
+export const int NETS=6;const int GIRTHS=9;const int HIPS_LOW=-90;const int HIPS_HIGH=110;const int HIPS_AT=6;const int CHEST_LOW=-240;const int CHEST_HIGH=210;const int CHEST_AT=10;const int MOST_ASIDE=8;const int FLING=2;
 export struct Bar_ { P3 a;P3 b;int ra;int rb; }
 export struct Tutu { int per;List<int> rest;List<int> x;List<int> v;List<int> last;List<int> spoke;List<int> hoop;int plumes;List<int> f;List<int> g;List<Bar_> were;List<int> sides;
     P3 at_(List<int> l,int i){return p3(l[i*3],l[i*3+1],l[i*3+2]);}
@@ -32,12 +32,15 @@ export struct Tutu { int per;List<int> rest;List<int> x;List<int> v;List<int> la
         for(int s=1;s<=steps;s+=1){for(int i=0;i<n*3;i+=1){was[i]=x[i];int ring=i/(AROUND*3);int go=(to[i]-from[i])/steps;int aim=from[i]+(to[i]-from[i])*s/steps;if(ring==0){x[i]=aim;continue;}
                 int pull=2400/ring+130;int vel=go+(v[i]-go)*985/1000;x[i]=x[i]+vel+(((aim-x[i])*pull)>>16);}
             for(int e=0;e<3;e+=1){for(int i=AROUND;i<n;i+=1){int a=i%AROUND;int ring=i/AROUND;self.hold(i-AROUND,i,self.spoke[i],440,ring==1);self.hold(i,ring*AROUND+(a+1)%AROUND,self.hoop[ring],200,false);}}
-            self.clear(self.between(l,s,steps),r);for(int i=0;i<n*3;i+=1){v[i]=x[i]-was[i];}}
+            for(int i=0;i<n*3;i+=1){v[i]=x[i];}self.clear(self.between(l,s,steps),r);
+            // She moves the net out of her way and does not fling it: no point is put aside faster than MOST_ASIDE, and it keeps none of what brought it in.
+            for(int i=0;i<n;i+=1){int o=i*3;P3 by=p3((x[o]-v[o])/U,(x[o+1]-v[o+1])/U,(x[o+2]-v[o+2])/U);int far=far_apart(by,p3(0,0,0));int most=MOST_ASIDE*self.per;P3 go=p3((v[o]-was[o])/U,(v[o+1]-was[o+1])/U,(v[o+2]-was[o+2])/U);int in_=0;int lift=0;if(far>0){in_=m_min((go.x*by.x+go.y*by.y+go.z*by.z)/far,0);lift=m_min(far,FLING*self.per);}
+                for(int k=0;k<3;k+=1){int push=x[o+k]-v[o+k];int before=v[o+k];if(far>most){push=push/far*most;x[o+k]=before+push;}v[o+k]=before-was[o+k];if(far>0){v[o+k]=v[o+k]+push/m_min(far,most)*(lift-in_);}}}}
         self.were=l;for(int i=0;i<n*3;i+=1){from[i]=to[i];}}
-    // The sheet drawn finer: places and slopes.
+    // The sheet drawn finer: places and slopes. The shares are rounded, so they are divided by what they add up to: by what they should, and the sheet jumps, the more the further she is from the middle of the stage.
     void refine(){List<int> x=self.x;List<int> f=self.f;List<int> g=self.g;int step=FINE_A/AROUND;
-        for(int j=0;j<=FINE_R;j+=1){int r0=j/2;bool half=j%2==1;for(int i=0;i<FINE_A;i+=1){int a=i/step;int t=(i%step)*1024/step;for(int c=0;c<3;c+=1){int y=0;for(int k=0;k<4;k+=1){int b=(a+k-1+AROUND)%AROUND;int w=0;if(k==0){w=((-t*t/1024*t/1024)+2*t*t/1024-t)/2;}if(k==1){w=(3*t*t/1024*t/1024-5*t*t/1024+2048)/2;}if(k==2){w=(-3*t*t/1024*t/1024+4*t*t/1024+t)/2;}if(k==3){w=(t*t/1024*t/1024-t*t/1024)/2;}
-                    int p=x[(r0*AROUND+b)*3+c];if(half){int r1=r0+1;int before=m_max(r0-1,0);int after=m_min(r0+2,RINGS-1);p=(9*(p+x[(r1*AROUND+b)*3+c])-x[(before*AROUND+b)*3+c]-x[(after*AROUND+b)*3+c])/16;}y+=p*w;}f[(j*FINE_A+i)*3+c]=y/1024/U;}}}
+        for(int j=0;j<=FINE_R;j+=1){int r0=j/2;bool half=j%2==1;for(int i=0;i<FINE_A;i+=1){int a=i/step;int t=(i%step)*1024/step;for(int c=0;c<3;c+=1){int y=0;int all_=0;for(int k=0;k<4;k+=1){int b=(a+k-1+AROUND)%AROUND;int w=0;if(k==0){w=((-t*t/1024*t/1024)+2*t*t/1024-t)/2;}if(k==1){w=(3*t*t/1024*t/1024-5*t*t/1024+2048)/2;}if(k==2){w=(-3*t*t/1024*t/1024+4*t*t/1024+t)/2;}if(k==3){w=(t*t/1024*t/1024-t*t/1024)/2;}
+                    int p=x[(r0*AROUND+b)*3+c];if(half){int r1=r0+1;int before=m_max(r0-1,0);int after=m_min(r0+2,RINGS-1);p=(9*(p+x[(r1*AROUND+b)*3+c])-x[(before*AROUND+b)*3+c]-x[(after*AROUND+b)*3+c])/16;}y+=p*w;all_+=w;}f[(j*FINE_A+i)*3+c]=y/all_/U;}}}
         for(int j=0;j<=FINE_R;j+=1){for(int i=0;i<FINE_A;i+=1){P3 e=less(self.at_(f,m_min(j+1,FINE_R)*FINE_A+i),self.at_(f,m_max(j-1,0)*FINE_A+i));P3 w=less(self.at_(f,j*FINE_A+(i+1)%FINE_A),self.at_(f,j*FINE_A+(i+FINE_A-1)%FINE_A));P3 n=one_long(across_both(one_long(w),one_long(e)));int o=(j*FINE_A+i)*3;g[o]=n.x;g[o+1]=n.y;g[o+2]=n.z;}}}
     Carved nets(){self.refine();Carved o=carved();int p=self.per;for(int k=0;k<NETS;k+=1){int part=o.part(OF_NET,0,k);o.parts[part].extra=330;int rows=FINE_R-k;int base=o.pos.len()/3;
             for(int j=0;j<=rows;j+=1){for(int i=0;i<FINE_A;i+=1){int u=j*1024/FINE_R;int a=(i*WHOLE_TURN/FINE_A*(58+k*5)+k*9000+(soft(i*40+k*7000,j*30+900,700)-512)*46)&65535;int ruffle=(turn_sine_(a)>>10)*(2+u*9/1024)*p/1024;int off=-(k*6*u/1024)*p-3*p*k/2+ruffle;if(j==0){off=-k*p/2;}int q=(j*FINE_A+i)*3;P3 at_=along_by(self.at_(self.f,j*FINE_A+i),p3(self.g[q],self.g[q+1],self.g[q+2]),off);o.pos.push(at_.x);o.pos.push(m_max(at_.y,2*p));o.pos.push(at_.z);o.grain.push(i);o.grain.push(j);o.grain.push(m_max(240-u,0)+(ruffle*30/p));}}
