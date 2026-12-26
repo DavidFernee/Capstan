@@ -21,6 +21,7 @@ research/keel-athletes/netball/check.sh        # after `make native`: builds eve
 | `lib/cast.cap` | the four women of the single play, drawn at a moment or carried through it |
 | `lib/tape.cap` | a stretch of a match kept moment by moment, 40 ms apart, with what players do while the ball is dead, and room between them |
 | `lib/bodies.cap` | everybody in that stretch as real bodies: football's planted feet, turning about the landed foot, reaching, catching, throwing, shooting, arms over a throw |
+| `lib/giving_way.cap` | the fourteen together: arms go round other people, the post and the ball, and nobody is past what a body can do (`../lib/limits.cap`) |
 | `lib/umpires.cap` | the two umpires, who go up and down the side lines and round behind the goals with the play, whistle, and signal what they gave |
 | `lib/drills.cap` | seventeen drills any netball side trains with, thrown and caught by the same players: passes in pairs, corner spry, lead, land and pivot, cross ball, box, arms over the pass, shoot and rebound, weave, dodge and drive, shadowing, intercept, shooting round the circle, centre pass play |
 | `lib/moving.cap` | those bodies as bones and turns, 93 bytes a moment, for a browser; and the ball, with its spin, every 10 ms |

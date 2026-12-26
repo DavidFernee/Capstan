@@ -6,4 +6,4 @@
   all quarter: it goes out, is fetched and thrown in, and comes back to the centre after a goal by hand. Nets swing. Two
   umpires follow the play, signal, and blow a whistle whose sound is worked out from the air in it.
   The page also plays seventeen training drills, and every drill is put through the training library's check for what no body
-  can do.
+  can do. Arms give way to other players, the post and the ball.
