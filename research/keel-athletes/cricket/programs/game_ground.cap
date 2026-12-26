@@ -2,57 +2,19 @@
 // BALL: its number, or 1000000 and more for that ball told in words. WHO: 0 the batter and the bat, 1 the bowler, 2 both wickets and the ball, 3 the batter at the other end, 10 to 20 a fielder by number: 10 the keeper, 12 slip, 13 point and on (lib/field). The rest is as in programs/on_ground.
 // What it writes is lib/told's. The game and the people together are more than the compiler takes, so the one is worked out here and the other drawn there.      game_ground 102 0 980 1052 40000 2300 | dressed 200
 int count_(Tainted a){if(let v=validate_int(a)){return v;}return -1;}
-// The batter at the other end faces down the pitch, as a batter's own frame does, on the far side of it from the bowler and just behind their crease.
 const int DRESSES=20;
-const int OTHER_X=-1500;const int OTHER_Z=-20250;
-Stance across_to(Stance a){a.n[0]+=OTHER_X;a.n[2]+=OTHER_Z;return a;}
-Lead lead_there(Lead l){return new Lead{at:l.at,grip:p3(l.grip.x+OTHER_X*PER_MM,l.grip.y,l.grip.z+OTHER_Z*PER_MM),along:l.along,face:l.face};}
-const int LANE=1700;                                           // mm to the off side: where each batter runs, clear of the other and of a bowler on the pitch
-int gone_in(List<int> d,int ms){if(d.len()<2||ms<=0){return 0;}int i=m_min(ms/STEP,d.len()-2);return d[i]+(d[i+1]-d[i])*(ms%STEP)/STEP;}
-const int TURNS_TO_IT=320;                                                 // ms for a bowler to come out of the follow-through to a catch
-// Whoever it is, at any moment of the ball.
-struct Seen_ { int who;Ball_ ball;Runner_ run;Fielding_ k;List<int> gone;Keeping_? keeper;Receiving_? takes;Catching_? holds;bool chases;int moves;int span;int full;       // takes: at the stumps for a throw; holds: catching it; moves: when a fielder first does, ms after the hand
-    bool runs_yet(int ms){return self.run.legs.len()>0&&ms>=self.run.legs[0].from;}
-    Stance at(int ms){if(let q=self.takes){int s=ms-self.moves+SEES;if(s>=SEES){return q.at(s);}}if(let q=self.keeper){if(self.who==10){return q.at(ms);}}if(let q=self.holds){int s=ms-self.moves+SEES;if(self.who!=1){return q.at(s);}if(s>=SEES){Stance a=q.at(s);if(s-SEES>=TURNS_TO_IT){return a;}Stance was=self.ball.bowler_at(self.moves);Stance p=stance_between(was,a,s-SEES,TURNS_TO_IT);p.up=a.up*(s-SEES)/TURNS_TO_IT;return p;}}if(self.who==0){if(self.runs_yet(ms)){return self.run.at(ms);}return self.ball.batter_at(ms);}if(self.who==3){return self.run.at(ms);}int s=ms-self.moves;if(self.who==1){if(self.chases&&s>=0){return self.k.at(s,gone_in(self.gone,s)*self.span/self.full);}return self.ball.bowler_at(ms);}if(!self.chases){s=-1;}return self.k.at(s,gone_in(self.gone,s));}
-    Lead bat(int ms){if(self.who==0&&!self.runs_yet(ms)){return self.ball.bat_at(ms);}return self.run.bat_at(ms);}
-}
-const int OFF_HANDS=qn(15,100);                                             // how much of its way a dropped ball keeps: assumed
-// How long the hands press on once the ball is on the bails, ms.
-const int STRUCK_FOR=60;
-// One wicket standing, or lying, as another does, so much further down the pitch.
-void stands_as(Wicket to,Wicket as_,int back){for(int i=0;i<3;i+=1){P3 a=as_.stumps[i].at_;to.stumps[i].at_=p3(a.x,a.y,a.z-back);to.stumps[i].axis=as_.stumps[i].axis;}for(int i=0;i<2;i+=1){P3 a=as_.bails[i].at_;to.bails[i].at_=p3(a.x,a.y,a.z-back);to.bails[i].axis=as_.bails[i].axis;}}
 int main(){List<Tainted> l=args(6,8,64);if(l.len()!=6){return 2;}List<int> n=new List<int>();for(int i=0;i<6;i+=1){n.push(count_(l[i]));}int ball=n[0];int who=n[1];int first=n[2];int last=n[3];int each=n[4];int coarse=n[5];bool told=ball>=1000000;if(told){ball-=1000000;}
     if(ball<0||ball>=1000000||who<0||who>20||(who>3&&who<10)||who==11||first<0||last<first||last>9000||each<100||each>100000||coarse<1000||coarse>6000){return 2;}
-    Game_ g=a_game();Ended e=g.bowled(ball);Ball_ d=g.c.strokes[m_max(e.stroke,0)];bool by_=g.got_past(e)&&e.stroke>=0;if(!g.in_play(e)&&!by_){println(e.said());return 3;}List<int> d_one=dash(g.facing,PADDED,20000);List<int> d_two=dash(g.other,PADDED,20000);int legs_=BOWLER;if(who>=10){legs_=who-10;}List<int> gone=dash(g.side[legs_],1000,6000);Play_ y=g.fielded(e,ball);        // how fast each of them is, before running for this ball tires them
-    
-    int met_=e.met_ms;if(by_){met_=e.past_ms;}Ground strip=cricket_pitch();                                 // when lib/field takes the ball over: off the bat, or as it goes past
-    if(told){println(e.said()+$" at {q_to(far_of(e.left),1000)*36/10000} km/h, {met_} ms after the hand: "+y.said()+$", met at {y.met_at.x},{y.met_at.y},{y.met_at.z} mm after {y.met_ms} ms; the ball leaves at {q_to(e.left.x,1000)},{q_to(e.left.y,1000)},{q_to(e.left.z,1000)} mm/s");if(by_){println(y.taken());}return 0;}
-    Told_ tells=told_as(1+each/33334,coarse);Physique b=d.bat_.b;if(who==3){b=g.other.body();}if(who==1){b=d.bowler;}if(who>=10){b=g.side[who-10].body();}Ball_ rest=ball_to(d.bowler,batter(b,FORWARD_DEFENCE),35,0,500,440,0);if(who==3){rest.lead=0;}
-    if(who==0){tells.somebody(b,58,d.batter_at(-d.lead),0x203A63,0xD9D6CB);}else if(who==3){tells.somebody(b,63,rest.batter_at(0),0x203A63,0xD9D6CB);}else if(who!=2&&who!=10){tells.somebody(b,20+who,none,0x5A1F2E,0);}
-    P3 to=y.met_at;Fielding_ k=fielding(b,g.f.stood[0],to,y.met_ms-SEES);if(who>=10){k=fielding(b,g.f.stood[who-10],to,y.met_ms-SEES);}
-    int held_=met_+y.met_ms;Keeping_? keeper=none;         // a keeper wears pads, and gloves cast round open hands
-    if(by_&&y.who==KEEPER&&(who==2||who==10)){Keeping_ q=keeping(g.side[KEEPER].body(),g.f.stood[KEEPER],y.path,met_);keeper=q;held_=q.meets;if(who==10){tells.somebody(q.b,30,q.at(q.meets),0x5A1F2E,0xD9D6CB);}}else if(who==10){tells.somebody(b,30,none,0x5A1F2E,0);}
-    // The batters between the wickets, and the bowler after a ball that is his to field.
-    Runner_ run_=striker_runs(d,met_,y,d_one,LANE);if(who==3){Stance f=across_to(rest.batter_own(0));run_=other_runs(b,f,lead_there(rest.bat_.bat(rest.batter_own(0),0)),met_,y,d_two,other_lane(y));}
-    bool chases=who==1&&y.who==BOWLER;if(chases){k=after_bowling(b,d.bowler_at(met_+SEES),to,y.met_ms-SEES);}int full=m_max(gone_in(gone,y.met_ms-SEES),1);k.in_time(full);bool sends=y.leaves_ms>=0&&!y.dropped&&!by_;P3 aims=y.aims();if(sends){k.throws_in(aims,y.leaves_ms-y.met_ms,y.steps,y.quick);}if(chases){k.runs_it(gone,BOWLER_GOES);}if(who>=10&&who-10==y.who&&who!=10){k.runs_it(gone,0);}
-    // Whoever has the ball, to draw it in their hands and coming in from them.
-    bool taking=false;if(let q=y.taker){taking=sends&&((who==1&&q.who==BOWLER)||(who>=10&&who-10==q.who));}Fielding_? has=none;if(sends&&(who==2||taking)){int w_=y.who;Physique o=g.side[w_].body();Fielding_ h=fielding(o,g.f.stood[w_],to,y.met_ms-SEES);int coming_=0;List<int> run__=dash(g.side[w_],1000,6000);if(w_==BOWLER){h=after_bowling(o,d.bowler_at(met_+SEES),to,y.met_ms-SEES);coming_=BOWLER_GOES;}h.in_time(m_max(gone_in(run__,y.met_ms-SEES),1));h.throws_in(aims,y.leaves_ms-y.met_ms,y.steps,y.quick);h.runs_it(run__,coming_);has=h;}
-    // And whoever is at the stumps to take it, who sees the ball hit when the rest do.
-    Receiving_? takes=none;if(let h=has){if(let q=y.taker){Physique o=g.side[q.who].body();Stance stands=fielding(o,g.f.stood[q.who],to,1000).at(-1,0);int coming_=0;if(q.who==BOWLER){stands=d.bowler_at(met_+SEES);coming_=BOWLER_GOES;}P3 a=h.held_at(h.lets_go);Comes_ c=reaches_them(q,p3(a.x/PER_MM,a.y/PER_MM,a.z/PER_MM),aims,y.quick);q.takes=h.lets_go+SEES+c.ms;takes=receiving(o,stands,coming_,q,aims,c.at_,stumps_at(y.end),dash(g.side[q.who],1000,8000),SEES);}}
-    // Or it is in the air, and somebody is under it.
-    Catching_? holds=none;bool up_=!by_&&y.who>=0&&(y.path.bounced<0||y.path.bounced>y.met_ms);if(up_&&(who==2||(who==1&&y.who==BOWLER)||(who>=10&&who-10==y.who))){P3 o=g.f.stood[y.who];if(y.who==BOWLER){Stance q=d.bowler_at(met_+SEES);o=p3(q.n[0],0,q.n[2]);}holds=catching(g.side[y.who].body(),o,y.path,y.met_ms,dash(g.side[y.who],1000,12000));}
-    int span=m_max(whole_root_((k.to.x-k.from.x)*(k.to.x-k.from.x)+(k.to.z-k.from.z)*(k.to.z-k.from.z)),1);
-    Wicket w=wicket(20,plain_stump());Wicket far=wicket(20,plain_stump());Wicket hit_=wicket(20,plain_stump());bool hits_=false;stands_as(far,hit_,PITCH);Ball o_=ball_from(d.aim_.from,d.aim_.going,d.aim_.spin,d.aim_.slant);int now_=0;
-    bool goes_for=chases;if(who>=10){goes_for=who-10==y.who;}Seen_ one=new Seen_{who:who,ball:d,run:run_,k:k,gone:gone,keeper:keeper,takes:takes,holds:holds,chases:goes_for,moves:met_+SEES,span:span,full:full};
+    Game_ g=a_game();Ended e=g.bowled(ball);if(let s=scene_of(g,ball,e)){return tells_(s,told,who,first,last,each,coarse);}println(e.said());return 3;}
+int tells_(Scene_ s,bool told,int who,int first,int last,int each,int coarse){Ended e=s.e;Play_ y=s.y;Ball_ d=s.d;
+    if(told){println(e.said()+$" at {q_to(far_of(e.left),1000)*36/10000} km/h, {s.met_} ms after the hand: "+y.said()+$", met at {y.met_at.x},{y.met_at.y},{y.met_at.z} mm after {y.met_ms} ms; the ball leaves at {q_to(e.left.x,1000)},{q_to(e.left.y,1000)},{q_to(e.left.z,1000)} mm/s");if(s.past){println(y.taken());}return 0;}
+    Told_ tells=told_as(1+each/33334,coarse);
+    if(who==2){Loose_things_ o=loose_things(s);for(int i=first;i<=last;i+=1){o.to((i-1000)*each/1000);tells.wicket(o.w);tells.wicket(o.far);if(o.held){tells.ball_held(o.in_hands);}else{tells.ball_at(o.o_.at_,o.o_.lies);}}return 0;}
+    // A keeper wears pads, and gloves cast round open hands.
+    Seen_ one=s.one(who);Physique b=one.b;if(who==0){tells.somebody(b,58,d.batter_at(-d.lead),0x203A63,0xD9D6CB);}else if(who==3){tells.somebody(b,63,s.rest.batter_at(0),0x203A63,0xD9D6CB);}else if(who!=10){tells.somebody(b,20+who,none,0x5A1F2E,0);}else if(let q=one.keeper){tells.somebody(b,30,q.at(q.meets),0x5A1F2E,0xD9D6CB);}else{tells.somebody(b,30,none,0x5A1F2E,0);}
     // The batter is dressed standing, arms clear of the body, and then brought to where the film begins: dressed in the guard, with the back arm against the chest, a sleeve can be left empty.
-    int start=(first-1000)*each/1000;int now=start;if(who!=2){if(who==0||who==3){Stance f=one.at(start);Stance o=standing_pose();if(who==0){o=about_face(o);}o.n[0]=f.n[0];o.n[2]=f.n[2];for(int i=0;i<=DRESSES;i+=1){Stance z=stance_between(o,f,i,DRESSES);z.up=f.up*i/DRESSES;tells.goes(z);}}
-        // And nobody jumps to where the film begins: clothes come with them, a little at a time.
-        while(now>start+25){now-=25;tells.goes(one.at(now));}while(now<start-25){now+=25;tells.goes(one.at(now));}}
-    for(int i=first;i<=last;i+=1){int ms=(i-1000)*each/1000;
-        if(who!=2){Lead? bat=none;if(who==0||who==3){bat=one.bat(ms);}tells.stands(one.at(ms),bat);continue;}
-        while(now_<ms){now_+=1;if(hits_){hit_.run(1);}if(let r=takes){int s=now_-met_;if(s==r.strikes_at()){r.strikes(hit_);}if(s>r.strikes_at()){hit_.run(1);if(s>r.strikes_at()+STRUCK_FOR){hit_.on_=false;}}}if(now_<met_){through_air(o_,strip,d.aim_.wear);}else if(now_==met_){o_=e.off.twin();}else if(let h=has){int s=now_-met_-SEES;if(s==h.lets_go){P3 a=h.held_at(s);P3 f=p3(a.x/PER_MM,a.y/PER_MM,a.z/PER_MM);o_=thrown_ball(f,aims,y.quick);}else if(!hits_&&(now_<held_||s>h.lets_go)){goes_on(o_);if(y.shies&&s>h.lets_go){P3 a=p3(o_.at_.x,o_.at_.y,o_.at_.z);if(y.end==1){a.z+=PITCH;}if(q_abs(a.z)<qn(9,100)&&q_abs(a.x)<qn(2,10)&&a.y<qn(8,10)){hits_=true;hit_.meets(a,o_.speed,o_.spin,o_.lies);}}}}else if(y.who<0||now_<held_||(up_&&y.dropped)){if(up_&&y.dropped&&now_==held_){o_.speed=p3(q_mul(o_.speed.x,OFF_HANDS),q_mul(o_.speed.y,OFF_HANDS),q_mul(o_.speed.z,OFF_HANDS));}goes_on(o_);}}
-        bool there_=false;P3 in_hands=p3(0,0,0);if(let r=takes){int s=ms-met_;if(s>=r.takes_()){there_=true;in_hands=r.ball_at(s);}if(s>r.strikes_at()){if(y.end==1){stands_as(far,hit_,PITCH);}else{stands_as(w,hit_,0);}}}if(hits_){int back=0;if(y.end==1){back=PITCH;stands_as(far,hit_,PITCH);}else{stands_as(w,hit_,0);}P3 a=hit_.ball.at_;o_.at_=p3(a.x,a.y,a.z-back);o_.lies=hit_.ball.axis;}tells.wicket(w);tells.wicket(far);
-        if(there_){tells.ball_held(p3(in_hands.x*PER_MM,in_hands.y*PER_MM,in_hands.z*PER_MM));continue;}if(ms<0){tells.ball_held(ball_in_hand(b,boned(b,d.bowler_at(ms))));continue;}
-        if(let q=holds){if(ms>=held_){if(!y.dropped){P3 h=q.ball_at(ms-met_);tells.ball_held(p3(h.x*PER_MM,h.y*PER_MM,h.z*PER_MM));continue;}}}if(let q=keeper){if(ms>=q.meets){P3 h=q.ball_at(ms);tells.ball_held(p3(h.x*PER_MM,h.y*PER_MM,h.z*PER_MM));continue;}}else if(let h=has){int s=ms-met_-SEES;if(ms>=held_&&s<h.lets_go){tells.ball_held(h.held_at(s));continue;}}
-        tells.ball_at(o_.at_,o_.lies);}
+    int start=(first-1000)*each/1000;int now=start;if(who==0||who==3){Stance f=one.at(start);Stance o=standing_pose();if(who==0){o=about_face(o);}o.n[0]=f.n[0];o.n[2]=f.n[2];for(int i=0;i<=DRESSES;i+=1){Stance z=stance_between(o,f,i,DRESSES);z.up=f.up*i/DRESSES;tells.goes(z);}}
+    // And nobody jumps to where the film begins: clothes come with them, a little at a time.
+    while(now>start+25){now-=25;tells.goes(one.at(now));}while(now<start-25){now+=25;tells.goes(one.at(now));}
+    for(int i=first;i<=last;i+=1){int ms=(i-1000)*each/1000;Lead? bat=none;if(who==0||who==3){bat=one.bat(ms);}tells.stands(one.at(ms),bat);}
     return 0;}
