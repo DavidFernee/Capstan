@@ -10,6 +10,14 @@ Nobody chose the turquoise. Water takes red light within a metre or two and gree
 |---|---|---|
 | On the beach | Ankle deep | From the air, looking south over Hill Inlet |
 
+## Swimmers
+
+![Two swimmers off the beach](images/swimmers.jpg)
+
+![The same two from above](images/swimmers-from-above.jpg)
+
+*Both swimmers are invented.* Their bodies, stroke, stinger suits and the water they stir are [Keel swimming's](https://github.com/DavidFernee/Capstan/pull/1415), swimming in this library's sea. `swimmer.sh FOLDER` writes each of them to a file, in eight minutes, because a person and this beach together are more than the compiler takes in one program. `lib/company.cap` reads the files back, and the photograph does the rest: the part of a body under water is seen bent and tinted, its shadow falls on the sand, and the waves carry its wake. Then run `photo 5` or `photo 6` in that folder, with a real copy of the map there: files that are links are refused.
+
 ## Libraries
 
 | Library | What it does | Draws |
@@ -17,6 +25,7 @@ Nobody chose the turquoise. Water takes red light within a metre or two and gree
 | `lib/optics.cap` | Water's color from what is in it and how deep it is, by wavelength and as red, green and blue. Whitehaven, clear reef and muddy inlet water | nothing |
 | `lib/sea.cap` | One sea for the eye, for swimmers and for divers: `at`, `flow` and `depth` | nothing |
 | `lib/place.cap` | A real piece of coast: height, depth and color | nothing |
+| `lib/company.cap` | Swimmers from their files: what a line of sight meets, and the water they stir | nothing |
 | `lib/photo.cap` | The photograph: refraction to the real sea floor, the net of light on the sand, sky, sun and forest | pictures |
 
 ```java
@@ -47,6 +56,7 @@ Two numbers, the stain and the particles, were fitted to the fading and to deep 
 - **The beach's own slope** is assumed: 6 in 100, to about 3 m high. No survey was found, nor the size of the grains.
 - **Waves** are assumed: 0.26 m high, up to 3.9 s apart. So is the tidal current, 0.15 m/s at most. Waves do not bend round points, pile up water or run up the sand.
 - **Trees** have the satellite's color and height, but their crowns are invented and no kind of tree is told from another. Close to, they look wrong.
+- **Swimmers**: skin and cloth are lit by a simpler rule than Keel people's own camera uses, and how much they shine when wet is by eye. Color is kept at the corners of a mesh made for some metres off, so they will not stand a close-up. How white water breaks into threads is drawn, not worked out. `swimmer.sh` needs a tree that also holds Keel swimming.
 - **Below the surface** there is only sand: no weed, coral or fish.
 - The light the plants absorb (`WATER_PLANTS`) was carried from memory of Prieur and Sathyendranath, 1981, and not checked at the page.
 - The pictures were compared with satellite pictures. They were not yet compared with photographs from the ground.
