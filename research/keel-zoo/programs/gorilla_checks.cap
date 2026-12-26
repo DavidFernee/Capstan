@@ -1,0 +1,27 @@
+// The gorilla's bones, weight and walk against what was published (sources in ape/bones and SOURCES.md), and that it stands on the ground.
+int close_to(string what,int got,int want,int most){if(m_abs(got-want)<=most){println($"PASS {what}: {got}, published {want}");return 0;}println($"FAILED {what}: {got}, published {want}, allowed {most} either way");return 1;}
+int ranges_(string what,int got,int a,int b){if(got>=a-12&&got<=b+12){println($"PASS {what} through a stride, degrees: {got}, published {a} to {b}");return 0;}println($"FAILED {what} through a stride, degrees: {got}, published {a} to {b}");return 1;}
+// The turn from one direction to another in the plane of the walk, degrees.
+int leans_(P3 a,P3 b){int x=b.x-a.x;int y=b.y-a.y;return angle_of(-x,-y)*360/65536;}                                                      // of a bone hanging from a to b: how far forward of straight down
+int signed_(int d){d=((d%360)+360)%360;if(d>180){d-=360;}return d;}
+struct Swing { int least;int most;void saw(int v){self.least=m_min(self.least,v);self.most=m_max(self.most,v);} }
+Swing swing_(){return new Swing{least:999,most:-999};}
+int main(){int bad=0;Swing hip=swing_();Swing knee=swing_();Swing shoulder=swing_();Swing elbow=swing_();int worst=0;int under=0;
+    for(int i=0;i<52;i+=1){ApePose q=ape_walking(i*1310);if(i==50){q=ape_stood();}if(i==51){q=ape_sat();}ApeFrame f=ape_framed(q);
+        for(int k=0;k<2;k+=1){ApeLimb l=f.legs[k];ApeLimb a=f.arms[k];worst=m_max(worst,m_max(m_abs(far_apart(l.s,l.e)-APE_FEMUR),m_abs(far_apart(l.e,l.w)-APE_TIBIA)));worst=m_max(worst,m_max(m_abs(far_apart(a.s,a.e)-APE_HUMERUS),m_abs(far_apart(a.e,a.w)-APE_RADIUS)));under=m_min(under,m_min(m_min(l.b.y,l.t.y),m_min(a.b.y,a.t.y)));}
+        if(i<50){ApeLimb l=f.legs[0];ApeLimb a=f.arms[0];int trunk=f.body.lean[6]*360/65536;int thigh=signed_(leans_(l.s,l.e));int shin=signed_(leans_(l.e,l.w));int arm=signed_(leans_(a.s,a.e));int fore=signed_(leans_(a.e,a.w));
+            hip.saw(90-trunk+thigh);knee.saw(thigh-shin);shoulder.saw(90-trunk+arm);elbow.saw(fore-arm);}}
+    // While a hand or foot is down it should stay where it is on the ground, which slides back under the animal at the pace of the walk.
+    int slide=0;for(int k=0;k<4;k+=1){int most=-9999;int least=9999;for(int i=0;i<60;i+=1){ApeFrame f=ape_framed(ape_walking((i*650+65536-(k%2)*32768-k/2*7864)&65535));ApeLimb l=f.legs[0];if(k<2){l=f.legs[k];}else{l=f.arms[k-2];}int at=l.b.x/U-APE_STRIDE*i*650/65536;most=m_max(most,at);least=m_min(least,at);}slide=m_max(slide,most-least);}
+    if(slide>12){println($"FAILED a hand or foot slides {slide} mm along the ground while it is down");bad+=1;}else{println($"PASS no hand or foot slides more than {slide} mm while it is down");}
+    if(worst>4){println($"FAILED a bone stretches by {worst} mm");bad+=1;}else{println($"PASS no bone stretches by more than {worst} mm in 52 poses");}if(under<0){println($"FAILED a joint is {-under/U} mm under the ground");bad+=1;}else{println("PASS no joint is under the ground in 52 poses");}
+    // The joints of the two males, GT and MT, through a stride (149 and 185 kg; Ito and others, 2026): the least and most each one bends, with 12 degrees' grace.
+    bad+=ranges_("hip, least",hip.least,53,54);bad+=ranges_("hip, most",hip.most,101,101);bad+=ranges_("knee, least",knee.least,-3,-2);bad+=ranges_("knee, most",knee.most,28,50);
+    bad+=ranges_("shoulder, least",shoulder.least,55,56);bad+=ranges_("shoulder, most",shoulder.most,102,109);bad+=ranges_("elbow, least",elbow.least,-4,-2);bad+=ranges_("elbow, most",elbow.most,22,34);
+    // Weighed by filling it with blocks of 20 mm at the density of water: the whole, and the parts of its limbs.
+    Roots root=roots();ApeFrame f=ape_framed(ape_stood());Flesh g=ape_flesh(f,root);List<P3> box=pelt_box(g);List<int> all=g.every();List<int> none_=new List<int>();List<int> parts=new List<int>(20,0);int whole=0;
+    for(int x=box[0].x;x<box[1].x;x+=60){for(int y=box[0].y;y<box[1].y;y+=60){for(int z=-60*6-30;z<box[1].z;z+=60){if(z<0){continue;}if(g.far(all,none_,x*F,y*F,z*F)<0){Touch t=g.touch(all,x*F,y*F,z*F);parts[t.tag]=parts[t.tag]+8;whole+=16;}}}}
+    bad+=close_to("whole weight, kg",whole/1000,185,25);bad+=close_to("one thigh, hundredths of a kg",parts[AT_THIGH]/10,981,300);bad+=close_to("one leg below the knee",parts[AT_SHIN]/10,398,150);bad+=close_to("one foot",parts[AT_FOOT]/10,192,70);bad+=close_to("one upper arm",parts[AT_ARM]/10,702,250);bad+=close_to("one forearm",parts[AT_FOREARM]/10,475,150);bad+=close_to("one hand",parts[AT_HAND]/10,163,60);
+    int round_=0;P3 last=p3(0,0,0);for(int i=0;i<=64;i+=1){int a=i*1024;int lo=0;int hi=400;P3 c=f.body.at_(420,-10,0);P3 up=f.body.along(420,0,16384,0);for(int k=0;k<10;k+=1){int r=(lo+hi)/2;P3 p=p3(c.x+up.x*r/16384*U*sin_fine(a)/16384,c.y+up.y*r/16384*U*sin_fine(a)/16384,c.z+r*U*cos_fine(a)/16384);List<int> body=g.every_of(1);if(g.far(body,none_,p.x*F,p.y*F,p.z*F)<0){lo=r;}else{hi=r;}}P3 p=p3(c.x+up.x*lo*U/16384*sin_fine(a)/16384,c.y+up.y*lo*U/16384*sin_fine(a)/16384,c.z+lo*U*cos_fine(a)/16384);if(i>0){round_+=far_apart(p,last);}last=p;}
+    bad+=close_to("round the chest, mm (eastern lowland males)",round_,1540,160);
+    if(bad>0){println($"{bad} failed");return 1;}return 0;}

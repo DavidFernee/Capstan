@@ -1,0 +1,162 @@
+// Keel zoo: cat/coat. A tiger's skin and fur: what colour each hair is, which way it lies, how long it grows; the eyes, ears and whiskers.
+//
+//   CatPortrait t=tiger(BENGAL,cat_walking(20000),2400,roots);        t.s: its triangles, in thirds of a millimetre
+//
+// Two tigers. The Bengal is the size of the animals Day and Jayne measured. The Sumatran is built alike and brought down to its own size: smaller, darker,
+// with more and closer stripes that end in rows of spots, and a longer ruff (Mazak 1981, Pocock 1929 and Kitchener 1999, as quoted in SOURCES.md).
+//
+// Every hair takes its colour where it is rooted, so a stripe ends in hairs and not in a line. The stripes are strokes laid over the animal at rest,
+// each with a width and a taper of its own, and are different on its two sides, as a tiger's are. They are invented: no living tiger is copied.
+export const int BENGAL=0;export const int SUMATRAN=1;const int SUMATRAN_SIZE=880;                       // thousandths of the Bengal, so that its weight falls by a third
+export int tiger_size(int breed){if(breed==SUMATRAN){return SUMATRAN_SIZE;}return 1000;}
+export struct CatPortrait { Scene s;CatFrame f;int skin;int size; P3 at_(P3 p){return p3(p.x*self.size/1000,p.y*self.size/1000,p.z*self.size/1000);} }
+export const int CT_EAR=15;export const int CT_EAR_IN=16;
+// The same place on the same animal at rest, by the muscles and bones near it.
+struct Settled { Flesh now;Flesh then;List<int> c;List<int> s;P3 r;int co;int si;
+    void at_(P3 p){List<int> l=self.now.l;List<int> m=self.then.l;int x=p.x*F;int y=p.y*F;int z=p.z*F;int least=1<<40;int group=0;List<int> d=new List<int>();List<int> f=new List<int>();
+        for(int o=0;o<l.len();o+=15){int near=1<<40;if(m_abs(l[o+3]+l[o+6]/2-z)<m_abs(l[o+6])+200*U*F){near=self.now.from_(l,o,x,y,z);}d.push(near);f.push(self.now.near_t);if(near<least){least=near;group=l[o];}}
+        int wx=0;int wy=0;int wz=0;int all=0;int co=0;int si=0;int soft=64*U*F;
+        for(int i=0;i<d.len();i+=1){int w=1000-(d[i]-least)*1000/soft;if(w<=0){continue;}int o=i*15;if(group>0&&l[o]>0&&l[o]!=group){continue;}w=w*w/1000+1;int t=f[i];int vx=x-l[o+1]-l[o+4]*t/4096;int vy=y-l[o+2]-l[o+5]*t/4096;int vz=z-l[o+3]-l[o+6]*t/4096;int c=self.c[i];int s=self.s[i];
+            wx+=w*(m[o+1]+m[o+4]*t/4096+(vx*c-vy*s)/16384);wy+=w*(m[o+2]+m[o+5]*t/4096+(vx*s+vy*c)/16384);wz+=w*(m[o+3]+m[o+6]*t/4096+vz);co+=w*c;si+=w*s;all+=w;}
+        self.r=p3(wx/all/F,wy/all/F,wz/all/F);P3 u=p_unit(p3(co/all,si/all,0));self.co=u.x;self.si=u.y;} }
+Settled settled_(Flesh now,Flesh then){Settled q=new Settled{now:now,then:then,c:new List<int>(),s:new List<int>(),r:p3(0,0,0),co:16384,si:0};
+    for(int o=0;o<now.l.len();o+=15){int ax=now.l[o+4]/16;int ay=now.l[o+5]/16;int bx=then.l[o+4]/16;int by=then.l[o+5]/16;P3 u=p3(16384,0,0);if(ax*ax+ay*ay>400&&bx*bx+by*by>400){u=p_unit(p3((ax*bx+ay*by)*4,(ax*by-ay*bx)*4,0));}q.c.push(u.x);q.s.push(u.y);}return q;}
+// Markings: strokes through space, near the skin. Nine numbers to a piece of one: from x, y, z, half as wide as w; to the same; and which side it is on. Tenths of a mm.
+export struct Strokes { List<int> l;List<List<int>> bins;
+    // Which pieces come near each two centimetres of the way along, so that a hair need ask only those.
+    void sorted(){self.bins=new List<List<int>>();for(int i=0;i<160;i+=1){self.bins.push(new List<int>());}for(int o=0;o<self.l.len();o+=9){int a=(m_min(self.l[o],self.l[o+4])+15780)/200;int b=(m_max(self.l[o],self.l[o+4])+16220)/200;for(int i=m_max(a,0);i<=m_min(b,159);i+=1){self.bins[i].push(o);}}}
+    void stroke(List<int> p,int side){int n=p.len()/4;for(int i=0;i+1<n;i+=1){for(int k=0;k<8;k+=1){self.l.push(p[i*4+k]);}self.l.push(side);}}
+    // How deep inside a marking a place is, in tenths of a mm; below nought outside.
+    int inside(P3 p,P3 n,int side,bool flat_){int best=-9999;List<int> l=self.l;List<int> some_=self.bins[m_clamp((p.x+16000)/200,0,159)];for(int i=0;i<some_.len();i+=1){int o=some_[i];if(l[o+8]!=0&&l[o+8]!=side){continue;}int ax=l[o];int ex=l[o+4]-ax;int px=p.x-ax;if(px<m_min(ex,0)-420||px>m_max(ex,0)+420){continue;}int ay=l[o+1];int ey=l[o+5]-ay;int py=p.y-ay;if(py<m_min(ey,0)-420||py>m_max(ey,0)+420){continue;}
+            int az=l[o+2];int ez=l[o+6]-az;int pz=p.z-az;if(flat_){az=0;ez=0;pz=0;}int t=m_clamp((px*ex+py*ey+pz*ez)*1024/m_max(ex*ex+ey*ey+ez*ez,1),0,1024);px-=ex*t/1024;py-=ey*t/1024;pz-=ez*t/1024;int k=0;if(!flat_){k=(px*n.x+py*n.y+pz*n.z)/16384;if(m_abs(k)>500){continue;}}px-=k*n.x/16384;py-=k*n.y/16384;pz-=k*n.z/16384;
+            int d=l[o+3]+(l[o+7]-l[o+3])*t/1024-m_isqrt(px*px+py*py+pz*pz);if(d>best){best=d;}}return best;} }
+// Which way stripes run over the body, seen from its side: straight down the flank, swinging round to lie across the thigh.
+P3 runs_(int x,int y){int turn_1=m_clamp((x-250)*4,0,1000)*m_clamp((690-y)*5,0,1000)/1000;int lean=6+m_clamp((x+100)/40,-4,8);return p3(-(1000-turn_1)*lean/100-turn_1*88/100,-(1000-turn_1*55/100),0);}
+Strokes tiger_strokes_(CatFrame rest,int breed){int close_=1000;int fine=1000;if(breed==SUMATRAN){close_=690;fine=800;}Strokes k=new Strokes{l:new List<int>(),bins:new List<List<int>>()};int seed=0;
+    for(int side=-1;side<2;side+=2){
+        // Down from the spine, one after another. Many are a pair of thin stripes that part and close again round a darker patch; others run single and fork;
+        // hardly any on the shoulder, and closer and closer together over the loins and rump.
+        int x=-330;while(x<560){seed+=1;int shy=m_clamp((x+330)*3,120,1000);int long_=(260+dice(seed,1)*230/1023)*(shy+260)/1260;if(x>330){long_=160+dice(seed,1)*120/1023;}int wide=(48+dice(seed,2)*40/1023)*(shy+700)/1700*fine/1000;int bow=some(seed+side*50,3,12);int top=7950-dice(seed,12)/3;
+            if(dice(seed,4)<560){int apart=95+dice(seed,5)*110/1023;lens_stripe_(k,x*10,top,long_,apart,wide*78/100,bow,side,seed);x+=apart/9;}
+            else{stripe_run_(k,x*10,top,long_,wide,bow,side,seed);if(dice(seed,9)<500){stripe_run_(k,x*10+70,top-long_*4,long_*55/100,wide*60/100,-22,side,seed+500);}}
+            if(dice(seed,8)<620){int at_=top-long_*10-300-dice(seed,9)/3;P3 d=runs_(x,at_/10);stripe_run_(k,x*10+d.x*long_/110,at_,50+dice(seed,10)*110/1023,wide*7/10,bow,side,seed+900);}
+            if(breed==SUMATRAN&&dice(seed,45)<700){P3 d=runs_(x+20,600);int y=top-dice(seed,46)*2;for(int j=0;j<4+dice(seed,47)/300;j+=1){int sx=x*10+190+d.x*j*26/100;int sy=y-j*270;List<int> spot=new List<int>();for(int e=0;e<3;e+=1){spot.push(sx+some(seed+j,48,16)+d.x*e*5/100);spot.push(sy-e*48);spot.push(side*1400);spot.push(m_max(18+dice(seed+j,49)*22/1023-m_abs(e-1)*12,4));}k.stroke(spot,side);}}
+            x+=(38+dice(seed,11)*26/1023-m_clamp((x-150)/20,0,12)+(1000-shy)*50/1000)*close_/1000;}
+        // Up from the belly between them.
+        x=-190;while(x<270){seed+=1;int long_=60+dice(seed,1)*130/1023;stripe_run_(k,x*10+long_*2,3700+long_*10,long_,50+dice(seed,2)*36/1023,some(seed,3,10),side,seed+1300);x+=(58+dice(seed,11)*44/1023)*close_/1000;}
+        // The neck and shoulder: few and thin.
+        for(int i=0;i<5;i+=1){seed+=1;P3 a=rest.neck[1+i];int ax=a.x*10/U+260+some(seed,1,120);stripe_run_(k,ax,a.y*10/U+1150,150+dice(seed,2)/9,44+dice(seed,3)/40,some(seed,4,16),side,seed+1700);if(i%2==0){stripe_run_(k,ax+330,a.y*10/U+200,90,38,20,side,seed+1800);}}
+        stripe_run_(k,-3300,6600,90,34,14,side,seed+1801);stripe_run_(k,-2700,5700,110,40,-12,side,seed+1802);
+        for(int q=0;q<2;q+=1){ // the hind leg, outside and then inside: bars across it, from its back edge and from its front by turns
+            CatLeg l=rest.legs[(1-side)/2+2];for(int i=0;i<13;i+=1){seed+=1;int f=(i*1000+500+some(seed,1,300))/13;P3 a=l.s;P3 b=l.e;int u=f*2;if(f>=500){a=l.e;b=l.w;u=(f-500)*2;}int half=112-f*78/1000;if(f<290||(q==0&&f<400)){continue;}across_(k,a,b,u,half,96-f*40/1000,f<560||dice(seed,2)<560,seed,side,q);}
+            // Over the haunch they come round from behind, steep at the top and flatter lower down.
+            if(q==0){for(int i=0;i<5;i+=1){seed+=1;haunch_(k,l.s,i,seed,side);}}
+            l=rest.legs[(1-side)/2];if(q==1){for(int i=0;i<6;i+=1){seed+=1;across_(k,l.e,l.w,i*170-120+some(seed,1,50),46,58-i*4,i%2==0,seed,side,q);}}else{for(int i=0;i<3;i+=1){seed+=1;across_(k,l.s,l.e,520+i*210,60,30,true,seed,side,q);}}}
+    }
+    k.sorted();return k;}
+// Two thin stripes that leave the spine together, bow apart and close to one point, one of them running on.
+void lens_stripe_(Strokes k,int x,int y,int long_,int apart,int wide,int bow,int side,int seed){int n=m_max(long_/14,6);int on=1+dice(seed,41)%2;for(int half=1;half<3;half+=1){int way=half*2-3;int cx=x;int cy=y;int last=n;if(half!=on){last=n*(700+dice(seed,42)/8)/1000;}List<int> p=new List<int>();
+        for(int i=0;i<=last;i+=1){int f=i*1000/n;int swell=0;if(f<830){swell=m_sin(f*2048/830)*1000/16384;}int full=1000-m_abs(f-380)*m_abs(f-380)/420;if(f<380){full=1000-(380-f)*12/10;}int w=wide*m_max(full,30)/1000*(820+dice(seed+i,43+half)*36/100)/1000;p.push(cx+way*(apart*swell/2000+6)+m_sin((i*330+seed*700)&4095)*14/16384);p.push(cy);p.push(side*1400);p.push(m_max(w*145/100,2));P3 d=runs_(cx/10,cy/10);int bend=bow*(500-f)/500;cx+=long_*10/n*d.x/1000+bend*50/n;cy+=long_*10/n*d.y/1000;}k.stroke(p,side);}}
+// One stripe, let run from a place at the top of the side. Tenths of a mm; long_ in mm.
+void stripe_run_(Strokes k,int x,int y,int long_,int wide,int bow,int side,int seed){List<int> p=new List<int>();int n=m_max(long_/16,4);for(int i=0;i<=n;i+=1){int f=i*1000/n;int full=m_isqrt(m_max(1000-m_abs(f-330)*m_abs(f-330)/449,0)*1000);if(f<330){full=(full+1400)/2;if(full>1000){full=1000;}}int w=wide*full/1000*(780+dice(seed+i,31)*44/100)/1000;int z=side*1400;
+        p.push(x);p.push(y);p.push(z);p.push(m_max(w*145/100,2));P3 d=runs_(x/10,y/10);int bend=bow*(500-f)/500;x+=long_*10/n*d.x/1000+bend*50/n+some(seed+i,33,26);y+=long_*10/n*d.y/1000;}k.stroke(p,side);}
+void haunch_(Strokes k,P3 hip,int i,int seed,int side){int x=hip.x*10/U+1150-i*70;int y=hip.y*10/U+330-i*560;int long_=1250+dice(seed,1)*500/1023+i*60;List<int> p=new List<int>();int dx=-620-i*75;int dy=-780+i*110;int w=54+dice(seed,2)*34/1023;for(int j=0;j<=6;j+=1){int full=1000-m_abs(j*1000/6-300)*m_abs(j*1000/6-300)/620;p.push(x);p.push(y);p.push(side*1400);p.push(m_max(w*full/1000,3));x+=long_*dx/6000+some(seed+j,3,24);y+=long_*(dy+j*45)/6000;}k.stroke(p,side);}
+void across_(Strokes k,P3 a,P3 b,int f,int half,int wide,bool behind,int seed,int side,int inner){int dx=b.x-a.x;int dy=b.y-a.y;int l=m_max(m_isqrt(dx*dx+dy*dy),1);int cx=(a.x+dx*f/1000)*10/U;int cy=(a.y+dy*f/1000)*10/U;int nx=dy*1000/l;int ny=-dx*1000/l;if(ny>0&&false){nx=-nx;}
+    int from=-half*12;int to_=half*(2+dice(seed,5)*9/1023);if(!behind){from=half*12;to_=-half*(1+dice(seed,5)*7/1023);}int z=a.z*10/U+side*(500-inner*1000);List<int> p=new List<int>();for(int i=0;i<=5;i+=1){int o=from+(to_-from)*i/5;int w=wide*(1000-i*i*32)/1000*(800+dice(seed+i,7)*4/10)/1000;p.push(cx+nx*o/1000);p.push(cy+ny*o/1000-(o-from)*(dice(seed,8)-300)/3600);p.push(z);p.push(m_max(w,3));}k.stroke(p,side*(1+inner*2));}
+Strokes face_strokes_(){Strokes k=new Strokes{l:new List<int>(),bins:new List<List<int>>()};
+    // On the head, in mm forward, up and out, and half its width in tenths: laid once for each side, and never quite alike.
+    List<string> t=new List<string>();
+    t.push("190 26 72 30 172 24 90 46 150 14 104 62 128 -2 112 40 116 -10 116 10 ");                    // back from the corner of the eye
+    t.push("178 66 66 26 152 52 92 50 126 16 112 66 116 -26 114 74 128 -64 102 52 150 -88 80 16 ");      // round the cheek
+    t.push("124 80 60 30 94 56 98 60 72 10 112 78 70 -40 112 66 90 -84 90 26 ");                         // and again behind it
+    t.push("170 0 90 16 158 -26 96 44 156 -52 90 44 168 -76 74 14 ");
+    t.push("205 58 24 20 190 72 38 36 170 76 56 30 160 70 68 10 ");                                       // over the white above the eye
+    t.push("182 72 2 26 160 82 16 40 140 86 34 46 124 82 54 30 116 76 66 8 ");
+    t.push("150 88 2 24 128 94 18 42 108 94 38 50 94 84 60 30 ");t.push("112 94 4 30 88 94 22 46 68 88 44 48 54 74 66 20 ");
+    t.push("206 56 4 14 180 74 6 26 150 86 5 24 120 94 5 10 ");
+    t.push("222 24 34 26 232 12 33 22 244 -2 33 10 ");                                                    // the dark corner by the nose
+    t.push("50 60 80 20 36 20 100 50 34 -30 100 56 48 -74 84 20 ");
+    t.push("216 40 32 20 212 46 44 26 204 47 58 26 194 40 68 24 ");t.push("220 26 33 26 212 14 46 22 202 14 60 22 194 24 69 24 ");                  // the dark rims of the lids
+    t.push("214 66 14 10 200 76 18 26 178 86 28 34 156 90 40 20 ");t.push("100 100 2 30 78 100 4 50 52 92 6 40 ");
+    for(int side=-1;side<2;side+=2){for(int i=0;i<t.len();i+=1){List<int> p=nums(t[i]);for(int j=0;j+3<p.len();j+=4){int j0=j+i*40+side*7;p[j]=p[j]*10+some(j0,71,45);p[j+1]=p[j+1]*10+some(j0,72,45);p[j+2]=p[j+2]*10*side;p[j+3]=p[j+3]*(850+dice(j0,73)*3/10)/1000;}k.stroke(p,side);}}
+    k.sorted();return k;}
+// Everything the painting of a place needs.
+struct Dyed { int tag;P3 r;P3 h;P3 n;P3 m;int side; }                                                       // r: at rest, mm tenths; h: on the head, mm; n: which way the skin faces at rest; m: the same on the head
+struct Dyer { Strokes body;Strokes face;CatFrame rest;int breed;
+    int white(Dyed a){int t=a.tag;int y=a.r.y/10;int x=a.r.x/10;
+        if(t==CT_TRUNK||t==CT_FORE||t==CT_HIND||t==CT_SHANK||t==CT_PAW||t==CT_NECK){int low=0;int reach=1000;if(t==CT_FORE){reach=640;}if(t==CT_TRUNK||t==CT_NECK){low=m_clamp((-a.n.y-3500)/7,0,1000);}if(t==CT_TRUNK){low=low*m_clamp((560-y)*8,0,1000)/1000;}int in_=m_clamp((-a.n.z*a.side-2500)/10,0,900)*m_clamp((520-y)*8,0,1000)/1000;if(t==CT_NECK||t==CT_TRUNK){in_=0;}if(t==CT_NECK||((t==CT_TRUNK||t==CT_FORE)&&x< -380&&y>340)){low=m_max(low,m_clamp((-a.n.y*6/10-a.n.x*8/10-8000)/6,0,1000)*m_clamp((reach-m_abs(a.r.z))*3,0,1000)/1000);}
+            int flank=0;if(t==CT_TRUNK){flank=m_clamp((450-y)*7,0,850);}if(t==CT_HIND&&x<360){flank=m_clamp((470-y)*3,0,300);}if(t==CT_PAW){in_=in_/2;}return m_max(m_max(low,in_),flank);}
+        if(t==CT_TAIL){return m_clamp((-a.n.y-3000)/9,0,700);}
+        if(t==CT_JAW||t==CT_LID){if(t==CT_JAW){return 1000;}}
+        if(t==CT_PAD||t==CT_CLAW||t==CT_NOSE||t>=CT_EAR){return 0;}
+        int o=m_abs(a.h.z);int w=patch_(a.h.x-194,a.h.y-57,o-46,31);w=m_max(w,patch_(a.h.x-208,a.h.y+1,o-60,35)*90/100);w=m_max(w,m_clamp((-a.h.y-24-m_max(a.h.x-250,0)/9)*60,0,1000));if(a.h.x>216){w=m_max(w,m_clamp((-a.h.y+5)*50,0,1000)*m_clamp((o-27)*60,0,1000)/1000*m_clamp((a.h.x-216)*30,0,1000)/1000);}if(a.h.x<200){w=m_max(w,m_clamp((-a.h.y+4)*30,0,900)*m_clamp((o-70)*50,0,1000)/1000);}if(t==CT_MUZZLE&&o<24&&a.h.y> -22){w=0;}return w;}
+    // A few broken bars on either side of the breast, seen from in front.
+    int breast(Dyed a){if((a.tag!=CT_NECK&&a.tag!=CT_TRUNK)||a.r.x> -3600){return 0;}int o=m_abs(a.r.z);int wave=m_sin((a.r.y*4096/780+(drift(a.r.z/3+4000,a.r.y/6+900,60)-500)*4+o)&4095);return m_clamp((wave-11200)/4,0,1000)*m_clamp((-a.n.x-7000)/4,0,1000)/1000*m_clamp((o-280)*4,0,1000)/1000*m_clamp((1250-o)*4,0,1000)/1000*m_clamp((drift(a.r.y/8+300,a.r.z/8+3000,50)-380)*6,0,800)/1000;}
+    int black(Dyed a){int t=a.tag;if(t==CT_PAD||t==CT_NOSE||t==CT_CLAW){return 0;}if(t==CT_EAR){int spot=patch_(a.h.x*10/7,a.h.y,a.h.z,24);return 1000-spot;}if(t==CT_EAR_IN){return 0;}
+        if(t==CT_TAIL){int f=tail_(self.rest.tail,p3(a.r.x*U/10,a.r.y*U/10,a.r.z*U/10));if(f>925){return 1000;}int wave=m_sin(((f*4096/104)+(drift(f*3,a.r.z/10+400,90)-500)*2)&4095);int d=wave-7600+f*4;return m_clamp(500+d/9,0,1000)*m_clamp((a.n.y+13000)/8,0,1000)/1000;}
+        int bend=(drift(a.r.x/10+3000,a.r.y/10+a.r.z/20,70)-500)*70/500;int bend2=(drift(a.r.x/10+5000,a.r.y/10+a.r.z/20,24)-500)*22/500;int d=-9999;
+        if(t==CT_HEAD||t==CT_JAW||t==CT_LID||t==CT_MUZZLE){d=self.face.inside(p3(a.h.x*10+bend/3,a.h.y*10+bend2,a.h.z*10),a.m,a.side,false);if(t==CT_MUZZLE&&a.h.x<326){int row=(a.h.y+66)%11;int o=m_abs(a.h.z);if(o>32&&a.h.y< -20&&a.h.y> -56&&a.h.x>250){d=m_max(d,(14-m_abs(row*10-50))*3/2);}}
+            // the lips are dark
+            int o2=m_abs(a.h.z);int line_=-65+m_clamp((a.h.x-250)/12,0,6)*0-m_max(235-a.h.x,0)/5;if(a.h.x>204&&o2>18){d=m_max(d,(4-m_max(222-a.h.x,0)/5-m_abs(a.h.y-line_))*8);}}
+        else{int code=a.side;if((t==CT_FORE||t==CT_HIND||t==CT_SHANK||t==CT_PAW)&&a.n.z*a.side< -2000){code=a.side*3;}d=self.body.inside(p3(a.r.x+bend+bend2,a.r.y+bend2*2,0),a.n,code,true);}
+        return m_max(m_clamp(500+d*22,0,1000),self.breast(a));}
+    int dyed(Dyed a){int y=a.r.y/10;int back=m_clamp((y-480)*3,0,1000);int c=mixed(0xA2764A,0x804E2C,back);if(a.tag==CT_HEAD||a.tag==CT_MUZZLE||a.tag==CT_LID){c=0x8A5E40;}if(a.tag==CT_PAW||a.tag==CT_SHANK||a.tag==CT_FORE||a.tag==CT_HIND){c=mixed(c,0x9C7C5C,m_clamp((330-y)*2,0,450));}
+        if(self.breed==SUMATRAN){c=mixed(c,0x7A3E1C,330);}int blotch=drift(a.r.x/10+7000,a.r.y/10+a.r.z/15+2000,130)-500;if(blotch>0){c=mixed(c,0xB08858,blotch/2);}else{c=mixed(c,0x6E4222,-blotch/2);}int cream=0xC4B69C;if(on_head_(a.tag)){cream=0xD2C8B6;}c=mixed(c,cream,self.white(a)*92/100);int dark=0x15110E;c=mixed(c,dark,self.black(a));if(a.tag==CT_NOSE){c=mixed(0x8E6058,0x4A302C,m_clamp((drift(a.h.z*30+900,a.h.y*30+900,40)-540)*2,0,500));}if(a.tag==CT_PAD){c=0x4A3A36;}if(a.tag==CT_EAR){c=mixed(0xE8E0D0,0x100E0C,self.black(a));}if(a.tag==CT_EAR_IN){c=0xB89A86;}
+        return c;}
+    // How long the hair is, mm.
+    int grows(Dyed a){int t=a.tag;int y=a.r.y/10;if(t==CT_NOSE||t==CT_PAD||t==CT_CLAW){return 0;}if(t==CT_TRUNK){return 15+m_clamp((470-y)/5,0,22);}if(t==CT_NECK){return 20+m_clamp((-a.n.y+3000)/600,0,24);}if(t==CT_FORE||t==CT_HIND){int in_=m_clamp(-a.n.z*a.side/1600,0,6);return 13+in_;}if(t==CT_SHANK){return 10;}if(t==CT_PAW){return 9;}if(t==CT_TAIL){return 17;}if(t==CT_EAR){return 8;}if(t==CT_EAR_IN){return 26;}
+        int o=m_abs(a.h.z);if(t==CT_LID){return 3;}if(t==CT_MUZZLE){return 5;}if(t==CT_JAW||t==CT_HEAD){int lip=m_abs(a.h.y+65+m_max(235-a.h.x,0)/5);if(a.h.x>196&&lip<9){return 4;}}if(t==CT_JAW){return 9+m_clamp((262-a.h.x)/3,0,9);}int near=patch_(a.h.x-205,a.h.y-30,o-52,34);if(near>300){return 4;}if(a.h.x>215){return 5;}int ruff=34;int from=80;if(self.breed==SUMATRAN){ruff=62;from=72;}return 8+m_clamp((o-from)*(ruff+4)/29,0,ruff)*m_clamp((92-a.h.y)*9,0,1000)/1000+m_clamp((150-a.h.x)/8,0,12)+m_clamp((-a.h.y-10)/3,0,14);}
+    // Which way it lies at rest, before the skin tips it.
+    P3 lies(Dyed a){int t=a.tag;if(t==CT_TRUNK){return p3(15000,-5200-m_max(700-a.r.y/10,0)*8,a.side*600);}if(t==CT_NECK){return p3(13000,-7600,a.side*1500);}if(t==CT_FORE||t==CT_HIND){int lx=4500;int ly=-15000;if(t==CT_HIND){lx=9000;ly=-12500;}int over=m_clamp((a.r.y/10-300)*4,0,1000);return p3(lx+(15000-lx)*over/1000,ly+(-5200-m_max(700-a.r.y/10,0)*8-ly)*over/1000,a.side*600*over/1000);}      // on the shoulder and haunch it lies as it does on the flank, and turns down the legif(t==CT_SHANK){return p3(1500,-16000,0);}if(t==CT_PAW||t==CT_PAD){return p3(-14000,-7000,0);}
+        if(t==CT_TAIL){int f=tail_(self.rest.tail,p3(a.r.x*U/10,a.r.y*U/10,a.r.z*U/10));int i=m_clamp(f*12/1000,0,11);P3 d=p_sub(self.rest.tail[i+1],self.rest.tail[i]);return p3(d.x*60,d.y*60,0);}
+        return p3(15000,-3000,0);}
+    P3 lies_on_head(CatFrame b,Dyed a){int back=16000;int up=1500;int out_=2500*a.side;int o=m_abs(a.h.z);if(a.tag==CT_MUZZLE||a.tag==CT_JAW){up=-5000;out_=7000*a.side;if(a.tag==CT_JAW){up=-15000;back=9000;out_=3000*a.side;}if(a.h.x>318){back=2000;up=-13000;out_=6000*a.side;}}if(a.tag==CT_HEAD){int side_=m_clamp((44-a.h.y)*22,0,1000)*m_clamp((o-44)*30,0,1000)/1000;up=4000-side_*13;out_=(4000+side_*5)*a.side;}if(a.h.x>230&&o<26){up=3000;out_=1500*a.side;}
+        int c=cos_fine(b.face);int s=sin_fine(b.face);return p3((back*c-up*s)/16384,(back*s+up*c)/16384,out_);} }
+int patch_(int x,int y,int z,int r){return m_clamp((r*r-(x*x+y*y+z*z))*1400/(r*r),0,1000);}
+int tail_(List<P3> l,P3 p){int best=1<<40;int o=0;int n=l.len()-1;for(int i=0;i<n;i+=1){P3 a=l[i];int ex=l[i+1].x-a.x;int ey=l[i+1].y-a.y;int f=m_clamp(((p.x-a.x)*ex+(p.y-a.y)*ey)*1024/m_max(ex*ex+ey*ey,1),0,1024);int dx=p.x-a.x-ex*f/1024;int dy=p.y-a.y-ey*f/1024;int d=dx*dx+dy*dy;if(d<best){best=d;o=(i*1024+f)*1000/(n*1024);}}return o;}
+bool on_head_(int t){return t==CT_HEAD||t==CT_MUZZLE||t==CT_NOSE||t==CT_LID||t==CT_JAW||t==CT_EAR||t==CT_EAR_IN;}
+// Every corner of the skin, at rest: its place in tenths of a mm, how it is turned, what it is part of.
+struct Hides { List<int> x;List<int> y;List<int> z;List<int> co;List<int> si;List<int> tag; }
+Dyed place_(CatFrame b,P3 p,P3 n,P3 r,int co,int si,int tag){Dyed a=new Dyed{tag:tag,r:r,h:p3(0,0,0),n:p3((n.x*co-n.y*si)/16384,(n.x*si+n.y*co)/16384,n.z),m:n,side:1};if(r.z<0){a.side=-1;}if(on_head_(tag)){a.h=b.unhead(p);int c=cos_fine(b.face);int s=sin_fine(b.face);a.m=p3((-n.x*c-n.y*s)/16384,(-n.x*s+n.y*c)/16384,n.z);}return a;}
+int swapped_(int c){return ((c&255)<<16)|(c&0xFF00)|((c>>16)&255);}
+P3 fur_flows_(CatFrame b,Dyer d,Dyed a,int co,int si){if(on_head_(a.tag)){return d.lies_on_head(b,a);}P3 f=d.lies(a);return p3((f.x*co+f.y*si)/16384,(f.y*co-f.x*si)/16384,f.z);}
+void coated_(Scene s,Skin k,Settled q,CatFrame b,Dyer d,Hides h){for(int i=0;i<k.tags.len();i+=1){int v=k.first+i;P3 p=p3(s.pos[v*3],s.pos[v*3+1],s.pos[v*3+2]);P3 n=p3(s.nor[v*3],s.nor[v*3+1],s.nor[v*3+2]);int t=k.tags[i];if(t==CT_NOSE){P3 o=b.unhead(p);if(o.y>5||m_abs(o.z)>25){t=CT_MUZZLE;}}if(on_head_(t)){q.r=p;q.co=16384;q.si=0;}else{q.at_(p);}
+        P3 r=p3(q.r.x*10/U,q.r.y*10/U,q.r.z*10/U);h.x.push(r.x);h.y.push(r.y);h.z.push(r.z);h.co.push(q.co);h.si.push(q.si);h.tag.push(t);Dyed a=place_(b,p,n,r,q.co,q.si,t);int c=d.dyed(a);int mat=HIDE;if(t==CT_NOSE||t==CT_PAD||t==CT_CLAW){mat=HORN;}else{c=mixed(c,0x1A120C,140);}
+        s.col[v]=tint(mat,c);P3 f=fur_flows_(b,d,a,q.co,q.si);s.tex[v]=lie(0,p3(m_clamp(q.r.x,-4000,4000),m_clamp(q.r.y,0,4000),m_clamp(q.r.z,-2000,2000)),p_unit(p3(f.x+n.x/9,f.y+n.y/9,f.z+n.z/9)));}}
+// Fur: hairs rooted anywhere on the skin, so many to a square centimetre.
+void furred_(Scene s,int t0,int t1,int first,Hides h,CatFrame b,Dyer d,int thick){int seed=0;for(int t=t0;t<t1;t+=3){int i=s.tri[t];int j=s.tri[t+1];int k=s.tri[t+2];int tag=h.tag[i-first];if(tag==CT_NOSE||tag==CT_PAD||tag==CT_CLAW){continue;}P3 a=p3(s.pos[i*3],s.pos[i*3+1],s.pos[i*3+2]);P3 u=p3(s.pos[j*3]-a.x,s.pos[j*3+1]-a.y,s.pos[j*3+2]-a.z);P3 v=p3(s.pos[k*3]-a.x,s.pos[k*3+1]-a.y,s.pos[k*3+2]-a.z);
+        int cx=u.y*v.z-u.z*v.y;int cy=u.z*v.x-u.x*v.z;int cz=u.x*v.y-u.y*v.x;int area=m_isqrt(cx*cx+cy*cy+cz*cz)/2;int dense=thick;if(on_head_(tag)){dense=thick*22/10;}if(tag==CT_PAW||tag==CT_SHANK){dense=thick*14/10;}int want=area*dense;seed+=1;int many=want/100000;if(dice(seed,61)*100000/1024<want%100000){many+=1;}
+        for(int q=0;q<many;q+=1){int id=seed*7+q*7919;int f=dice(id,62);int g=dice(id,63);if(f+g>1023){f=1023-f;g=1023-g;}int e=1023-f-g;P3 p=p3(a.x+(u.x*f+v.x*g)/1023,a.y+(u.y*f+v.y*g)/1023,a.z+(u.z*f+v.z*g)/1023);P3 n=p_unit(p3(s.nor[i*3]*e+s.nor[j*3]*f+s.nor[k*3]*g,s.nor[i*3+1]*e+s.nor[j*3+1]*f+s.nor[k*3+1]*g,s.nor[i*3+2]*e+s.nor[j*3+2]*f+s.nor[k*3+2]*g));
+            int I=i-first;int J=j-first;int K=k-first;P3 r=p3((h.x[I]*e+h.x[J]*f+h.x[K]*g)/1023,(h.y[I]*e+h.y[J]*f+h.y[K]*g)/1023,(h.z[I]*e+h.z[J]*f+h.z[K]*g)/1023);Dyed y=place_(b,p,n,r,h.co[I],h.si[I],tag);int long_=d.grows(y);if(long_<2){continue;}
+            if(on_head_(tag)&&tag!=CT_EAR&&tag!=CT_EAR_IN){P3 eye=b.head(EYE_A,EYE_U,EYE_S*y.side);P3 w=p_sub(p,eye);if(m_isqrt(w.x*w.x+w.y*w.y+w.z*w.z)<(CAT_EYE+5)*HEAD/10){continue;}}
+            long_=long_*U*(600+dice(id,64)*7/10)/1000;P3 flow=fur_flows_(b,d,y,h.co[I],h.si[I]);int into=(flow.x*n.x+flow.y*n.y+flow.z*n.z)/16384;P3 along=p_unit(p3(flow.x-n.x*into/16384+some(id,65,1100),flow.y-n.y*into/16384+some(id,66,1100),flow.z-n.z*into/16384+some(id,67,1100)));
+            int stand=1700;if(long_>25*U){stand=3600;}List<P3> way=new List<P3>();int joints=2;if(long_>14*U){joints=3;}P3 at_=p3(p.x*16-n.x*10/16384,p.y*16-n.y*10/16384,p.z*16-n.z*10/16384);int seg=long_*16/joints;
+            for(int m=0;m<=joints;m+=1){way.push(p3((at_.x+8)>>4,m_max((at_.y+8)>>4,1),(at_.z+8)>>4));int lift=stand*(joints-m)/joints+500;int fall=0;if(long_>20*U){fall=m*2600;}P3 w=p_unit(p3(along.x+n.x*lift/16384,along.y+n.y*lift/16384-fall,along.z+n.z*lift/16384));at_=p3(at_.x+w.x*seg/16384,at_.y+w.y*seg/16384,at_.z+w.z*seg/16384);}
+            int c=d.dyed(y);if(tag==CT_EAR_IN){c=0xEEE6D8;}int shade=dice(id,68);c=mixed(c,0xFFF2DC,shade*7/100);if(shade<300){c=mixed(c,0x120C08,(300-shade)*3/10);}int wide=1;if(long_>30*U||dice(id,69)<180){wide=2;}lock_(s,way,wide,n,tint(MANE,c),id);}}}
+// A ball under each brow, the dark wet edge of its lids, and lashes too short to see.
+void eyes_(Scene s,CatFrame b){for(int side=-1;side<2;side+=2){zoo_ball_eye_(s,b.head(EYE_A,EYE_U,EYE_S*side),CAT_EYE*HEAD/10,b.face*4/10,deg(90-EYE_OUT+13),0,310,0xBC9A56,side);
+        for(int e=0;e<2;e+=1){List<P3> l=new List<P3>();for(int i=-12;i<=12;i+=1){int a=i*82;l.push(cat_on_eye(b,side,a,cat_slit(a*100/99,e==0),112));}tube_(s,l,11,6,tint(HORN,0x0E0B0A));}}}
+export void tube_(Scene s,List<P3> l,int r,int ends,int col){int first=s.pos.len()/3;int n=l.len();for(int i=0;i<n;i+=1){P3 t=p_unit(p3((l[m_min(i+1,n-1)].x-l[m_max(i-1,0)].x)*64,(l[m_min(i+1,n-1)].y-l[m_max(i-1,0)].y)*64,(l[m_min(i+1,n-1)].z-l[m_max(i-1,0)].z)*64));P3 u=p_unit(p3(t.y,-t.x,1));P3 v=p3((t.y*u.z-t.z*u.y)/16384,(t.z*u.x-t.x*u.z)/16384,(t.x*u.y-t.y*u.x)/16384);int w=r;if(i==0||i==n-1){w=ends;}
+        for(int k=0;k<8;k+=1){int c=m_cos(k*512);int d=m_sin(k*512);P3 q=p3((u.x*c+v.x*d)/16384,(u.y*c+v.y*d)/16384,(u.z*c+v.z*d)/16384);vertex(s,p3(l[i].x+q.x*w/16384,l[i].y+q.y*w/16384,l[i].z+q.z*w/16384),q,col);}
+        if(i>0){for(int k=0;k<8;k+=1){int a=first+(i-1)*8+k;int e=first+(i-1)*8+(k+1)%8;zoo_face_(s,a,e,e+8,a+8);zoo_face_(s,a,a+8,e+8,e);}}}}
+// An ear: short, broad and round, cupped, its mouth turned forward and out.
+void ear_(Scene s,CatFrame b,int side,Hides h,Dyer d){Curve wide=curve(nums("0 860 200 980 450 1000 660 930 800 800 890 610 950 400 985 200 1000 70 "));int rows=20;int cols=18;P3 o=p3(62,58,74);P3 e=p_unit(p3(-3600,11000,11400));P3 g=p_unit(p3(12600,-2600,10200));P3 w=p_unit(p3((e.y*g.z-e.z*g.y)/16384,(e.z*g.x-e.x*g.z)/16384,(e.x*g.y-e.y*g.x)/16384));
+    for(int face_=0;face_<2;face_+=1){for(int i=0;i<=rows;i+=1){int f=i*1000/rows;int half=58*wide.at(f)/100;for(int j=0;j<=cols;j+=1){int v=(j*2-cols)*1000/cols;int cup=(260-f*150/1000)*(v*v/1000-1000)/1000+f*f/1000*50/1000;int back=0;if(face_==1){back=-45*(1050-v*v/1000)/1000;}int in_=cup+back;int a=f*61/100;int q=v*half/1000;
+        int ha=(e.x*a+w.x*q+g.x*in_)/16384;int hu=(e.y*a+w.y*q+g.y*in_)/16384;int ho=(e.z*a+w.z*q+g.z*in_)/16384;int slope=-v*12/10;P3 m=p_unit(p3(g.x*8/10+w.x*slope/1000,g.y*8/10+w.y*slope/1000,g.z*8/10+w.z*slope/1000));if(face_==1){m=p3(-m.x,-m.y,-m.z);}
+        int c=cos_fine(b.face);int n=sin_fine(b.face);P3 base=b.head(o.x,o.y,o.z*side);P3 p=p3(base.x+(-ha*c-hu*n)/16384*U/10,base.y+(-ha*n+hu*c)/16384*U/10,base.z+ho*side*U/10);P3 nn=p3((-m.x*c-m.y*n)/16384,(-m.x*n+m.y*c)/16384,m.z*side);
+        int tag=CT_EAR;if(face_==0){tag=CT_EAR_IN;}int rgb=0x100E0C;if(face_==0){rgb=mixed(0x4A3A32,0xCDBCAC,m_clamp(m_abs(v)*12/10-150+f/6,0,1000));}int id=vertex(s,p,nn,tint(HIDE,rgb));P3 up=p3((-e.x*c-e.y*n)/16384,(-e.x*n+e.y*c)/16384,e.z*side);s.tex[id]=lie(0,p,p_unit(up));
+        if(i>0&&j>0){int r=cols+1;if((side>0)==(face_==1)){zoo_face_(s,id,id-r,id-r-1,id-1);}else{zoo_face_(s,id,id-1,id-r-1,id-r);}}
+        // its hair: short and black behind with a pale spot, long and pale from the edges within
+        int many=5;if(face_==0){many=0;if(v< -350){many=7;}else if(m_abs(v)>760){many=4;}else if(f<250){many=2;}}for(int z=0;z<many;z+=1){int who=i*977+j*131+z*17+face_*50021+side*7;int long_=11*U;int rgb2=0x15110E;if(face_==1){int away=(f-560)*(f-560)/900+v*v/900;if(away<120){rgb2=0xE6DCC8;}if(m_abs(v)>940||f>970){rgb2=mixed(0x15110E,0xD8C8AC,400);}}else{long_=(12+dice(who,3)*24/1023)*U;rgb2=mixed(0xE8DECE,0xA08C78,dice(who,4)*6/10);if(f>860){long_=12*U;}}
+            P3 dir=p_unit(p3(up.x+nn.x*4/10+some(who,5,2600),up.y+nn.y*4/10+some(who,6,2600),up.z+nn.z*4/10+some(who,7,2600)));if(face_==0){int in2=-v*9/1000;if(v>0){in2=-4;}P3 ww=p3((-w.x*c-w.y*n)/16384,(-w.x*n+w.y*c)/16384,w.z*side);dir=p_unit(p3(up.x*10/10+ww.x*in2/14+nn.x*5/10+some(who,5,4200),up.y*10/10+ww.y*in2/14+nn.y*5/10+some(who,6,4200),up.z*10/10+ww.z*in2/14+nn.z*5/10+some(who,7,4200)));}
+            List<P3> way=new List<P3>();P3 root=p3(p.x+some(who,8,6),p.y+some(who,9,6),p.z+some(who,10,6));for(int m2=0;m2<=3;m2+=1){way.push(p3(root.x+dir.x*long_*m2/49152,root.y+dir.y*long_*m2/49152-m2*m2*long_/90,root.z+dir.z*long_*m2/49152));}lock_(s,way,1+dice(who,11)/700,nn,tint(MANE,rgb2),who);}}}}}
+void whiskers_(Scene s,CatFrame b){for(int side=-1;side<2;side+=2){for(int row=0;row<4;row+=1){for(int i=0;i<6;i+=1){int who=side*100+row*10+i+500;int a=314-i*10+some(who,1,2);int u=-24-row*10;int o=46+i*3-row*2;P3 p=b.head(a,u,(o+8)*side);int long_=(60+i*16+dice(who,2)/28)*U;P3 n=b.head(a-14-i*13+some(who,3,6),u+16-row*9+some(who,4,7),(o+8+60)*side);P3 d=p_unit(p3((n.x-p.x)*16,(n.y-p.y)*16,(n.z-p.z)*16));
+        List<P3> way=new List<P3>();P3 q=p;for(int k=0;k<=9;k+=1){way.push(q);d=p_unit(p3(d.x+500,d.y-450,d.z));q=p3(q.x+d.x*long_/147456,q.y+d.y*long_/147456,q.z+d.z*long_/147456);}lock_(s,way,3,p3(0,16384,0),tint(MANE,0xF4F0E8),who);}}}}
+void looks_round_(Scene s,CatFrame b){if(b.q.turn==0){return;}P3 o=b.neck[0];P3 e=b.neck[6];int lx=e.x-o.x;int ly=e.y-o.y;int ll=m_max(lx*lx+ly*ly,1);int all=deg(b.q.turn);for(int i=0;i<s.pos.len()/3;i+=1){int x=s.pos[i*3];int y=s.pos[i*3+1];int t=((x-o.x)*lx+(y-o.y)*ly)*1000/ll;if(t<=0||y<o.y-150*U||x>o.x){continue;}t=zoo_soft_step_(m_min(t,1000));int a=all*t/1000;int px=x-o.x-lx*t/2000;int pz=s.pos[i*3+2];int c=cos_fine(a);int n=sin_fine(a);
+        s.pos[i*3]=o.x+lx*t/2000+(px*c+pz*n)/16384;s.pos[i*3+2]=(pz*c-px*n)/16384;int nx=s.nor[i*3];int nz=s.nor[i*3+2];s.nor[i*3]=(nx*c+nz*n)/16384;s.nor[i*3+2]=(nz*c-nx*n)/16384;}}
+export CatPortrait tiger(int breed,CatPose q,int fur,Roots root){CatFrame b=cat_framed(q);Flesh f=cat_flesh(b,root);Scene s=empty_scene();P3 lo=cat_at(-1120,-6,-260);P3 hi=cat_at(1180,960,260);CatPose r=cat_stood();r.going=2;CatFrame rest=cat_framed(r);
+    P3 mid=b.head(180,0,0);P3 h0=p3(mid.x-270*U,mid.y-250*U,lo.z);P3 h1=p3(mid.x+200*U,mid.y+230*U,hi.z);P3 a=b.neck[5];P3 way=p_unit(p3((mid.x-a.x)*16,(mid.y-a.y)*16,0));P3 from=b.head(-10,0,0);
+    Skin k=skin_of(f,s,lo,hi,14,from,way,-1,h0,h1);Skin e=skin_of(f,s,h0,h1,7,from,way,1,h0,h1);int skin=s.tri.len();if(fur<0){for(int i=0;i<s.col.len();i+=1){s.col[i]=tint(HORN,0xA89C8C);}}
+    else{Settled z=settled_(f,cat_flesh(rest,root));Dyer d=new Dyer{body:tiger_strokes_(rest,breed),face:face_strokes_(),rest:rest,breed:breed};Hides h=new Hides{x:new List<int>(),y:new List<int>(),z:new List<int>(),co:new List<int>(),si:new List<int>(),tag:new List<int>()};coated_(s,k,z,b,d,h);coated_(s,e,z,b,d,h);
+        if(fur>0){furred_(s,0,skin,0,h,b,d,fur);}ear_(s,b,1,h,d);ear_(s,b,-1,h,d);whiskers_(s,b);}
+    eyes_(s,b);looks_round_(s,b);int size=tiger_size(breed);if(size!=1000){for(int i=0;i<s.pos.len();i+=1){s.pos[i]=s.pos[i]*size/1000;}}bound(s);return new CatPortrait{s:s,f:b,skin:skin,size:size};}

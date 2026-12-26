@@ -1,0 +1,104 @@
+// Keel zoo: cat/muscle. A tiger's flesh: each muscle that shows, hung between the bones it joins, with fat and loose skin over it.
+//
+//   Flesh f=cat_flesh(frame,roots);
+//
+// Named and placed from general knowledge of a cat's anatomy, by eye; nothing measured them, and no vet has seen them.
+export const int CT_TRUNK=1;export const int CT_FORE=2;export const int CT_HIND=3;export const int CT_PAW=4;export const int CT_PAD=5;export const int CT_NECK=6;export const int CT_HEAD=7;export const int CT_MUZZLE=8;export const int CT_NOSE=9;export const int CT_LID=10;export const int CT_JAW=11;export const int CT_TAIL=12;export const int CT_SHANK=13;export const int CT_CLAW=14;
+struct Hung { Flesh f;CatFrame b;int g;int side;int tag;
+    // From a to b, half widths (across the animal) and half depths, all in mm.
+    void bar(P3 a,P3 c,int wa,int wb,int ha,int hb,int melt){self.f.bar(self.g,a,c,wa*U,wb*U,ha*U,hb*U,melt*U,self.tag);}
+    // A muscle: thin at its ends, full at its belly, which lies so many thousandths along and is so wide and deep.
+    void muscle(P3 a,P3 c,int belly,int wide,int deep,int end,int melt){P3 m=p3(a.x+(c.x-a.x)*belly/1000,a.y+(c.y-a.y)*belly/1000,a.z+(c.z-a.z)*belly/1000);self.bar(a,m,wide*end/1000,wide,deep*end/1000,deep,melt);self.bar(m,c,wide,wide*end/1000,deep,deep*end/1000,melt);}
+    P3 body(int x,int y,int z){P3 p=cat_at(x,y,z*self.side);p.y+=self.b.rise;return p;}
+    void skull(int a0,int u0,int s0,int a1,int u1,int s1,int wa,int wb,int ha,int hb,int melt,int tag){self.f.bar(0,self.b.head(a0,u0,s0*self.side),self.b.head(a1,u1,s1*self.side),wa*HEAD/10,wb*HEAD/10,ha*HEAD/10,hb*HEAD/10,melt*HEAD/10,tag);}
+    void cut(int a0,int u0,int s0,int a1,int u1,int s1,int wa,int wb,int ha,int hb,int melt){self.f.hollow(self.b.head(a0,u0,s0*self.side),self.b.head(a1,u1,s1*self.side),wa*HEAD/10,wb*HEAD/10,ha*HEAD/10,hb*HEAD/10,melt*HEAD/10);} }
+// A place part of the way along a bone, then so many mm in front of it (towards -x for a bone that hangs down) and out to the side.
+export P3 by_(P3 a,P3 c,int f,int fwd,int out_){int dx=c.x-a.x;int dy=c.y-a.y;int l=m_max(m_isqrt(dx*dx+dy*dy),1);return p3(a.x+dx*f/1000+dy*fwd*U/l,a.y+dy*f/1000-dx*fwd*U/l,a.z+(c.z-a.z)*f/1000+out_*U);}
+export Flesh cat_flesh(CatFrame b,Roots root){Hung m=new Hung{f:flesh(root),b:b,g:0,side:1,tag:CT_TRUNK};trunk_(m);for(int i=0;i<4;i+=1){CatLeg l=b.legs[i];m.side=l.side;if(i<2){cat_fore_(m,l,i+1);}else{cat_hind_(m,l,i+1);}}m.g=0;m.side=1;nape_(m);cat_skull_(m);m.tag=CT_TAIL;
+    for(int i=0;i<12;i+=1){int a=41-i*14/12;int c=41-(i+1)*14/12;if(i==0){a=54;}int k=2;if(i==0){k=26;}m.bar(b.tail[i],b.tail[i+1],a,c,a,c,k);}return m.f;}
+void trunk_(Hung m){m.side=1;m.tag=CT_TRUNK;
+    // Along the body: x, the height of its middle, half its width and half its depth.
+    List<int> s=nums("-452 557 97 131 -380 557 132 181 -280 544 163 218 -150 541 174 223 0 542 176 210 130 551 169 193 250 574 156 180 340 611 143 169 440 657 128 143 530 673 88 95 ");
+    for(int i=0;i+7<s.len();i+=4){m.bar(m.body(s[i],s[i+1],0),m.body(s[i+4],s[i+5],0),s[i+2],s[i+6],s[i+3],s[i+7],40);}
+    // The long muscles on either side of the spine, a shallow groove between them; the loose fold of the belly.
+    for(int q=-1;q<2;q+=2){m.side=q;m.muscle(m.body(-250,728,34),m.body(420,752,40),620,44,32,700,40);
+        m.muscle(m.body(-90,690,96),m.body(-300,470,120),500,26,64,500,46);                                                             // latissimus: from the back down behind the shoulder
+        for(int i=0;i<5;i+=1){m.muscle(m.body(-196+i*52,560+i*10,142-i),m.body(-226+i*52,420+i*8,126-i*2),500,9,14,500,34);}                 // the last ribs, just to be made out
+        m.muscle(m.body(80,600,136),m.body(330,560,104),500,16,74,500,40);}                                                            // the oblique, to the flank
+    m.side=1;m.muscle(m.body(40,398,0),m.body(330,456,0),560,50,34,600,60);m.muscle(m.body(-430,430,0),m.body(-190,364,0),450,56,40,700,46);         // the pouch; the breast
+    m.bar(m.body(400,770,0),m.body(530,722,0),66,48,44,40,40);}
+void cat_fore_(Hung m,CatLeg l,int g){int o=l.side;m.g=0;m.tag=CT_FORE;P3 top=l.blade;P3 s=l.s;P3 e=l.e;P3 w=l.w;
+    P3 back=p3(top.x+70*U,top.y-50*U,top.z+14*U*o);                                                                                     // the hind corner of the blade
+    P3 elbow=by_(s,e,1000,-34,0);elbow.y+=20*U;                                                                                          // the point of the elbow
+    m.muscle(by_(top,s,40,26,8*o),by_(top,s,960,30,6*o),480,36,46,520,12);                                                               // supraspinatus, before the blade's ridge
+    m.muscle(by_(top,s,60,-34,14*o),by_(top,s,980,-14,16*o),430,34,52,460,11);                                                           // infraspinatus, behind it
+    m.bar(p3(top.x-6*U,top.y-16*U,top.z),by_(top,s,320,0,10*o),32,34,42,50,64);                                                                                      // the edge of the blade, which stands up between the shoulders
+    m.muscle(by_(top,s,480,-26,28*o),by_(s,e,430,6,20*o),520,28,38,420,9);                                                              // deltoid
+    m.muscle(back,elbow,560,46,70,460,13);m.muscle(by_(top,s,800,-34,22*o),by_(s,e,960,-24,18*o),520,38,48,440,9);                         // triceps: the long head, and the outer one over it
+    m.muscle(by_(s,e,0,26,2*o),by_(s,e,1000,24,-6*o),480,36,38,560,18);                                                                  // biceps and brachialis, before the arm
+    m.bar(by_(s,e,-20,8,0),by_(s,e,1000,0,0),42,40,44,46,22);m.bar(by_(s,e,-40,16,2*o),by_(s,e,140,16,2*o),36,34,36,34,24);                       // the arm bone; the point of the shoulder
+    m.muscle(p3(s.x-20*U,s.y-30*U,20*U*o),by_(s,e,620,8,-22*o),420,42,58,560,28);                                                          // pectorals, from the breast to the arm
+    m.g=g;m.bar(by_(s,e,760,-4,0),by_(e,w,120,0,0),50,50,60,57,26);m.bar(elbow,by_(e,w,140,-20,0),17,20,19,24,12);
+    m.tag=CT_FORE;m.muscle(by_(s,e,860,24,14*o),by_(e,w,880,12,2*o),270,41,42,560,18);                                                         // extensor carpi radialis: the bulge at the top of the forearm
+    m.muscle(by_(s,e,960,2,26*o),by_(e,w,940,2,12*o),300,32,37,560,16);                                                                 // the long extensor of the toes, on the outer side
+    m.muscle(by_(e,w,-30,-22,14*o),by_(e,w,960,-16,8*o),320,36,43,540,14);m.muscle(by_(e,w,-20,-16,-16*o),by_(e,w,960,-14,-6*o),330,37,45,540,14);     // the flexors behind, outer and inner
+    m.bar(by_(e,w,60,0,0),by_(e,w,1000,0,0),42,42,46,40,16);
+    m.tag=CT_SHANK;m.bar(by_(e,w,860,0,0),by_(w,l.b,120,2,0),45,48,43,40,14);m.bar(by_(e,w,960,-28,8*o),by_(w,l.b,60,-26,8*o),11,12,12,12,8);       // the wrist, and the stopper pad behind it
+    m.bar(by_(w,l.b,0,0,0),by_(w,l.b,1000,2,0),48,55,40,34,14);
+    m.muscle(by_(w,l.b,-80,-10,-30*o),by_(w,l.b,560,14,-38*o),600,13,15,700,7);                                                           // the dew claw's toe, on the inner side
+    paw_(m,l,62,CAT_FINGERS,o);}
+void cat_hind_(Hung m,CatLeg l,int g){int o=l.side;m.g=0;m.tag=CT_HIND;P3 h=l.s;P3 k=l.e;P3 w=l.w;P3 crest=m.body(352,764,62);P3 seat=m.body(536,650,46);P3 heel=by_(l.b,w,1000,0,0);heel=p3(heel.x+34*U,heel.y+14*U,heel.z);
+    m.muscle(crest,by_(h,k,60,-14,28*o),480,48,66,520,20);                                                                              // gluteus medius
+    m.muscle(m.body(470,730,56),by_(h,k,420,-30,34*o),480,38,60,500,16);                                                                 // gluteus superficialis
+    m.muscle(by_(h,k,-60,28,24*o),by_(h,k,1010,24,18*o),450,50,66,500,15);m.muscle(crest,by_(h,k,980,34,-10*o),560,28,52,480,28);                       // vastus lateralis; sartorius and rectus along the front
+    m.muscle(seat,by_(k,w,130,-14,24*o),520,44,78,480,13);m.muscle(p3(seat.x-10*U,seat.y+30*U,seat.z),by_(h,k,900,-10,34*o),540,36,62,520,15);           // biceps femoris: a broad sheet from the seat to the knee and shin
+    m.muscle(p3(seat.x+12*U,seat.y-6*U,seat.z-4*U*o),by_(k,w,280,-34,0),470,32,46,460,16);                                                // semitendinosus: the back edge of the thigh
+    m.muscle(p3(seat.x-20*U,seat.y-20*U,seat.z-30*U*o),by_(k,w,200,-10,-24*o),450,34,76,500,24);                                             // semimembranosus and gracilis, inside
+    m.muscle(m.body(300,540,106),by_(h,k,880,42,8*o),500,16,44,560,30);                                                                 // the fold of loose skin before the thigh
+    m.g=g;m.tag=CT_HIND;m.bar(by_(h,k,820,4,0),by_(k,w,40,4,0),40,40,46,42,18);m.bar(by_(h,k,985,30,0),by_(k,w,70,26,0),23,22,20,20,10);                       // the knee and its cap
+    m.muscle(by_(k,w,-40,-34,10*o),by_(k,w,640,-34,2*o),300,41,46,380,18);m.muscle(by_(k,w,-20,-30,-16*o),by_(k,w,600,-32,-2*o),330,35,43,400,18);              // gastrocnemius, two heads
+    m.muscle(by_(k,w,40,20,14*o),by_(k,w,900,14,2*o),260,23,26,420,10);m.muscle(by_(k,w,80,-6,22*o),by_(k,w,960,-8,14*o),340,17,22,480,9);                    // tibialis cranialis; the peroneals
+    m.bar(by_(k,w,40,4,0),by_(k,w,1000,4,0),36,31,41,34,16);m.tag=CT_SHANK;m.bar(by_(k,w,560,-36,0),heel,16,22,19,22,12);                                        // the shin; the tendon to the heel
+    m.bar(by_(k,w,900,0,0),by_(w,l.b,160,0,0),34,36,36,34,14);m.bar(heel,by_(w,l.b,260,-12,0),23,30,22,28,12);m.bar(by_(w,l.b,60,0,0),by_(w,l.b,960,0,0),35,42,33,30,12);
+    paw_(m,l,55,CAT_TOES,o);}
+// Four toes, the middle two in front, each arched at its knuckle and coming down on a pad; the claws are drawn in.
+void paw_(Hung m,CatLeg l,int half,int long_,int o){m.tag=CT_PAW;P3 b=l.b;P3 t=l.t;int dx=t.x-b.x;int dy=t.y-b.y;int far=m_max(m_isqrt(dx*dx+dy*dy),1);P3 up=p3(-dy*U/far*1,dx*U/far*-1,0);if(up.y<0){up=p3(-up.x,-up.y,0);}
+    m.bar(by_(l.w,b,700,4,0),p3(b.x+up.x*12,b.y+up.y*12,b.z),half*84/100,half,24,25,12);
+    for(int i=0;i<4;i+=1){int z=(i*2-3)*o;int out_=z*half*30/100;int short_=0;if(i==0||i==3){short_=long_*20/100;}int r=half*37/100;
+        P3 k0=p3(b.x+dx*8/100+up.x*13,b.y+dy*8/100+up.y*13,b.z+out_*U*92/100);int f1=(long_-short_)*600/long_-60;P3 k1=p3(b.x+dx*f1/1000+up.x*21,b.y+dy*f1/1000+up.y*21,b.z+out_*U*112/100);int f2=(long_-short_)*1000/long_-130;P3 k2=p3(b.x+dx*f2/1000+up.x*7,b.y+dy*f2/1000+up.y*7,b.z+out_*U*118/100);
+        m.tag=CT_PAW;m.bar(k0,k1,r,r,21,18,8);m.bar(k1,k2,r,r*96/100,18,15,7);
+        m.tag=CT_PAD;m.bar(p3(k2.x+12*U,k2.y-up.y*12,k2.z),p3(k2.x+1*U,k2.y-up.y*12,k2.z),r*70/100,r*62/100,8,7,3);}
+    m.tag=CT_PAD;m.bar(p3(b.x+12*U,b.y-up.y*8,b.z),p3(b.x-14*U,b.y-up.y*9,b.z),half*62/100,half*46/100,10,10,4);}
+void nape_(Hung m){CatFrame b=m.b;m.tag=CT_NECK;List<int> w=nums("104 106 104 98 92 88 84 ");List<int> d=nums("140 134 126 116 106 98 88 ");for(int i=0;i<6;i+=1){m.bar(b.neck[i],b.neck[i+1],w[i],w[i+1],d[i],d[i+1],34);}
+    P3 crest=b.neck[4];crest.y+=54*U;m.bar(m.body(-300,742,0),crest,52,50,40,40,46);P3 low=b.neck[4];low.y-=50*U;m.bar(m.body(-440,500,0),low,70,52,64,48,46);                 // the nape; the throat's loose skin
+    for(int q=-1;q<2;q+=2){m.side=q;P3 a=b.neck[5];a.z+=72*U*q;P3 s=m.body(-452,520,92);m.muscle(a,s,560,34,56,560,26);}m.side=1;}                                    // brachiocephalicus: from the skull to the arm
+void cat_skull_(Hung m){int jaw=m.b.q.jaw;m.side=1;
+    // the braincase and brow; the bridge of the nose
+    m.skull(18,-6,0,110,10,0,72,84,66,72,30,CT_HEAD);m.skull(110,10,0,196,4,0,84,66,72,60,26,CT_HEAD);m.skull(120,56,0,196,38,0,52,42,34,30,26,CT_HEAD);m.skull(200,24,0,300,2,0,35,33,30,27,16,CT_HEAD);m.skull(290,2,0,326,-4,0,32,27,25,22,10,CT_MUZZLE);
+    m.skull(200,-20,0,296,-34,0,62,56,48,42,20,CT_MUZZLE);
+    m.skull(110,-66,0,230,-86,0,52,40,30,24,20,CT_JAW);m.skull(230,-84-jaw/3,0,300,-83-jaw,0,50,42,28,27,13,CT_JAW);m.skull(300,-83-jaw,0,321,-79-jaw,0,40,34,26,22,10,CT_JAW);
+    for(int q=-1;q<2;q+=2){m.side=q;
+        m.skull(40,34,40,120,30,56,34,30,34,32,24,CT_HEAD);                                         // the muscle that shuts the jaw, over the temple
+        m.skull(52,26,56,74,-22,80,36,40,36,40,34,CT_HEAD);                                         // fat and skin that carry the cheek up to the ear without a step
+        m.skull(96,-14,92,196,-16,70,32,20,34,20,24,CT_HEAD);                                      // the cheek bone
+        m.skull(76,-34,78,176,-60,64,44,30,54,36,28,CT_HEAD);                                       // masseter
+        m.skull(236,-32,46,300,-35,41,32,37,36,36,14,CT_MUZZLE);m.skull(300,-36,38,319,-38,26,36,28,34,27,9,CT_MUZZLE);        // the pads the whiskers grow from
+        m.skull(206,-58,52,262,-70,44,16,14,15,11,12,CT_JAW);                                       // the lower lip
+        m.skull(168,54,56,226,46,34,15,12,13,11,24,CT_HEAD);                                        // the brow over the eye
+        m.skull(196,2,60,236,-6,46,15,14,15,13,12,CT_HEAD);}                                        // the cheek below it
+    m.side=1;m.skull(330,-1,0,346,-8,0,27,24,12,12,6,CT_NOSE);for(int q=-1;q<2;q+=2){m.side=q;m.skull(334,-12,21,346,-17,17,12,11,11,10,5,CT_NOSE);}m.side=1;m.skull(347,-16,0,345,-34,0,14,5,9,6,4,CT_NOSE);
+    for(int q=-1;q<2;q+=2){m.side=q;m.cut(349,-15,15,372,-15,18,7,9,6,8,2);m.cut(350,-19,20,352,-19,36,4,4,3,3,2);
+        // the line of the mouth, back to its corner
+        m.cut(334,-64,2,300,-67,34,30,14,1,1,3);m.cut(300,-67,42,250,-64,66,26,24,1,1,3);m.cut(250,-64,60,206,-72,80,28,18,1,1,3);
+        // the hollow the eye lies in
+        eye_hole_(m,q);}
+    m.side=1;m.cut(356,-36,0,344,-64,0,1,1,14,9,3);}
+// The eye: a ball 19 mm in radius, looking forward and a little out, under lids whose slit slopes up from the nose.
+export const int CAT_EYE=22;export const int EYE_A=205;export const int EYE_U=30;export const int EYE_S=50;export const int EYE_OUT=30;
+// A place on the ball seen from in front of it: along the slit (out from the nose), up across it, thousandths of the radius; how far out from its middle, in 1/100 of the radius.
+export P3 cat_on_eye(CatFrame b,int side,int along,int up,int far){int ca=cos_fine(deg(9));int sa=sin_fine(deg(9));int l=(along*ca-up*sa)/16384;int v=(along*sa+up*ca)/16384;int w=m_isqrt(m_max(1000000-l*l-v*v,0));int co=cos_fine(deg(EYE_OUT));int so=sin_fine(deg(EYE_OUT));
+    int fwd=(w*co-l*so)/16384;int out_=(w*so+l*co)/16384;int c=cos_fine(b.face);int s=sin_fine(b.face);P3 e=b.head(EYE_A,EYE_U,EYE_S*side);int r=CAT_EYE*HEAD/10*far;return p3(e.x+(-fwd*c/16384-v*s/16384)*r/100000,e.y+(-fwd*s/16384+v*c/16384)*r/100000,e.z+out_*side*r/100000);}
+// How far the slit opens above and below its middle line, at a place along it (-1000 at the nose to 1000).
+export int cat_slit(int along,bool upper){int q=1000-along*along/1000;if(upper){return m_isqrt(q*1000)*(620-along*8/100)/1000;}return -q*(430+along*10/100)/1000;}
+void eye_hole_(Hung m,int side){CatFrame b=m.b;P3 e=b.head(EYE_A,EYE_U,EYE_S*side);P3 f=cat_on_eye(b,side,0,0,30);m.tag=CT_LID;m.f.bar(0,e,f,(CAT_EYE+4)*HEAD/10,(CAT_EYE+3)*HEAD/10,(CAT_EYE+4)*HEAD/10,(CAT_EYE+3)*HEAD/10,9*HEAD/10,CT_LID);
+    for(int i=-5;i<6;i+=1){int a=i*165;int hi=cat_slit(a*100/92,true);int lo=cat_slit(a*100/92,false);int mid=(hi+lo)/2;int half=(hi-lo)*CAT_EYE*HEAD/20000;P3 p=cat_on_eye(b,side,a,mid,70);P3 q=cat_on_eye(b,side,a,mid,190);m.f.hollow(p,q,m_max(half*8/10,4),m_max(half*17/10,8),m_max(half,4),m_max(half*22/10,8),4);}}

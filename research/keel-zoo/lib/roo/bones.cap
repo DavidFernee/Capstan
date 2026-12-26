@@ -1,0 +1,53 @@
+// Keel zoo: roo/bones. The skeleton of a big male red kangaroo, set in a pose.
+//
+//   RooFrame f=roo_framed(roo_hopping(20000));     f.legs[0].e: the left knee; lengths are in thirds of a millimetre
+//
+// The bones are those of one red kangaroo of 72.5 kg (Natural History Museum ZD 2010.8), measured by Doube and others, "Limb bone scaling in hopping
+// macropods and quadrupedal artiodactyls", R. Soc. Open Sci. 5, 180152, 2018, table 1. Ear, tail and hind foot are within the ranges for males in
+// "Osphranter rufus", Mammalian Species 52, 143, 2020. A foot's time on the ground is the fit in figure 2 of Thornton and others, eLife 96437, 2025.
+export const int ROO_HUMERUS=212;export const int ROO_RADIUS=311;export const int ROO_PALM=36;export const int ROO_FEMUR=300;export const int ROO_TIBIA=573;                  // mm, as measured
+export const int ROO_FOOT=235;export const int ROO_TOE=92;export const int ROO_HEEL=53;                                          // the 180 mm metatarsal and 55 of ankle bones before it; the long fourth toe; the heel behind. 380 in all: the longest foot recorded
+export const int ROO_EAR=150;export const int ROO_TAIL=1104;
+export const int HOP_SPEED=6000;export const int HOP_BEAT=400;export const int HOP_DOWN=146;                                      // mm/s; ms from one landing to the next (2.5 a second: Dawson and Taylor, 1973); ms on the ground: 342 x (m/s) to the power -0.477, which is 146
+export const int GIRTH=712;                                                                       // how thick the trunk and thighs are drawn, thousandths of their pattern: set so that the whole animal weighs what the measured one did
+export const int CRAWL_LONG=1100;                                                                                               // mm a stride at a slow walk: a guess
+// going: 0 upright, 1 hopping, 3 grazing, 4 walking slowly on hands, feet and tail. phase: 0 to 65535 from one landing to the next.
+export struct RooPose { int going;int phase;int turn;int nod; }
+export RooPose roo_stood(){return new RooPose{going:0,phase:0,turn:0,nod:0};}
+export RooPose roo_hopping(int phase){return new RooPose{going:1,phase:phase,turn:0,nod:0};}
+export RooPose roo_grazing(){return new RooPose{going:3,phase:0,turn:0,nod:0};}
+export RooPose roo_walking(int phase){return new RooPose{going:4,phase:phase,turn:0,nod:0};}
+export struct RooFrame { RooPose q;List<P3> spine;List<int> lean;List<CatLeg> legs;List<CatLeg> arms;List<P3> neck;List<P3> tail;Headset head;
+    // In the trunk: mm forward from the hips along the spine, towards the back, and out to the left.
+    P3 body(int a,int u,int o){u=u*GIRTH/1000;o=o*GIRTH/1000;int i=m_clamp((a+150)/50,0,15);int f=a+150-i*50;int c=cos_fine(self.lean[i]);int s=sin_fine(self.lean[i]);P3 p=self.spine[i];return p3(p.x+(-f*c+u*s)*U/16384,p.y+(f*s+u*c)*U/16384,o*U);}
+    P3 unbody(P3 p){int best=1<<50;P3 r=p3(0,0,0);for(int i=0;i<16;i+=1){int x=p.x-self.spine[i].x;int y=p.y-self.spine[i].y;int c=cos_fine(self.lean[i]);int s=sin_fine(self.lean[i]);int f=(-x*c+y*s)/16384/U;int u=(x*s+y*c)/16384/U;int over=0;if(i>0&&f<0){over=-f;}if(i<15&&f>50){over=f-50;}int d=over*1000+m_abs(u);if(d<best){best=d;r=p3(i*50-150+f,u*1000/GIRTH,p.z*1000/GIRTH/U);}}return r;}
+    // Which way a trunk's own direction (forward, towards the back, out) points in the world, there.
+    P3 along(int a,int fwd,int up,int out_){int i=m_clamp((a+150)/50,0,15);int c=cos_fine(self.lean[i]);int s=sin_fine(self.lean[i]);return p_unit(p3((-fwd*c+up*s)/16384,(fwd*s+up*c)/16384,out_));} }
+struct RooStep { int x;int y;int steep;int toe;int hip;int lean;int tail; }
+int wrap_(List<int> l,int t){return cat_eased_(l,m_clamp(t,0,1000));}
+RooStep roo_step_(int phase){int f=phase*1000/65536;int d=HOP_DOWN*1000/HOP_BEAT;int run=HOP_SPEED*HOP_DOWN/1000;RooStep t=new RooStep{x:0,y:22,steep:0,toe:0,hip:0,lean:0,tail:0};
+    t.tail=cos_fine(m_clamp(f*180/d,0,180)*65536/360)/1024;if(f>=d){t.tail=-cos_fine((f-d)*180/(1000-d)*65536/360)/1024;}t.lean=-t.tail/4;                                   // in the air the tail rises as the legs swing forward, and the trunk rocks against it: nothing else can take up the turn
+    if(f<=d){int g=f*1000/d;t.x=-run*42/100+HOP_SPEED*HOP_BEAT/1000*phase/65536;t.steep=wrap_(nums("0 34 260 48 520 62 800 88 1000 114 "),g);t.toe=wrap_(nums("0 0 800 0 1000 26 "),g);t.y=wrap_(nums("0 24 700 22 1000 32 "),g);t.hip=wrap_(nums("0 752 450 648 1000 812 "),g);return t;}
+    int g=(f-d)*1000/(1000-d);int off=run*58/100;t.x=wrap_(nums("0 509 160 610 430 372 700 -50 880 -372 1000 -368 "),g)*off/508;t.y=wrap_(nums("0 32 180 220 430 300 700 160 880 84 1000 24 "),g);t.steep=wrap_(nums("0 114 180 140 430 122 700 70 880 36 1000 34 "),g);t.toe=wrap_(nums("0 26 200 80 480 60 760 18 1000 0 "),g);
+    int air=HOP_BEAT-HOP_DOWN;t.hip=812+981*air/1000*air/1000*4/8*g/1000*(1000-g)/1000-60*zoo_soft_step_(g)/1000;return t;}
+export RooFrame roo_framed(RooPose q){RooFrame f=new RooFrame{q:q,spine:new List<P3>(),lean:new List<int>(),legs:new List<CatLeg>(),arms:new List<CatLeg>(),neck:new List<P3>(),tail:new List<P3>(),head:new Headset{poll:p3(0,0,0),face:0,size:1000}};
+    RooStep t=new RooStep{x:-150,y:22,steep:5,toe:0,hip:536,lean:0,tail:0};int hx=-34;int low=40;int high=68;int neck=54;int curl=-14;int face=6;List<int> bend=nums("-42 -50 -54 -52 -44 -32 -18 -8 -2 0 0 0 ");int wx=-150;int wy=-425;int hand=248;int hand_x=0;bool down=false;
+    if(q.going==1){t=roo_step_(q.phase);hx=0;low=22+t.lean;high=30+t.lean;neck=46;curl=-10;face=4+t.lean/2;wx=-262;wy=-196;hand=226;bend=nums("-10 -5 0 3 5 6 6 5 3 0 -3 -6 ");for(int i=0;i<12;i+=1){bend[i]=bend[i]+t.tail*(i+3)/14;}}
+    if(q.going==3){t.hip=560;hx=-10;low=2;high=-34;neck=-46;curl=-6;face=62;down=true;t.x=-150;bend=nums("-34 -56 -62 -58 -46 -30 -14 -4 0 0 0 0 ");}
+    if(q.going==4){int g=q.phase*1000/65536;int long_=CRAWL_LONG;t.hip=600;hx=0;low=14;high=-16;neck=30;curl=8;face=14;down=true;
+        // The feet swing forward together while the hands and tail hold the body up; then the hands reach out in their turn.
+        if(g<340){int k=zoo_soft_step_(g*1000/340);t.x=long_*33/100-120-long_*66/100*k/1000;t.y=22+m_sin(g*2048/340)*62/16384;t.hip+=m_sin(g*2048/340)*96/16384;t.steep=wrap_(nums("0 62 300 78 700 24 1000 8 "),g*1000/340);t.toe=wrap_(nums("0 6 300 40 700 10 1000 0 "),g*1000/340);}
+        else{int k=(g-340)*1000/660;t.x=-long_*33/100-120+long_*66/100*k/1000;t.steep=wrap_(nums("0 8 600 12 1000 62 "),k);}
+        int h=(g+430)%1000;if(h<650){hand_x=-long_*325/1000+long_*65/100*h/650;}else{int k=(h-650)*1000/350;hand_x=long_*325/1000-long_*65/100*zoo_soft_step_(k)/1000;wy=m_sin(k*2048/1000)*70/16384;}
+        if(h<650){wy=0;}int set=g;int lift=0;if(set<400){lift=0;}else{lift=m_sin((set-400)*2048/600)*10/16384;}bend=nums("-34 -56 -64 -60 -46 -28 -12 -4 0 0 0 0 ");for(int i=1;i<6;i+=1){bend[i]=bend[i]+lift;}}
+    // The spine bends evenly from the hips to the chest.
+    List<int> a=new List<int>();for(int i=0;i<16;i+=1){a.push(deg(low+(high-low)*i/15));}f.lean=a;P3 h=cat_at(hx,t.hip,0);P3 p=h;for(int i=2;i>=0;i-=1){p=p3(p.x+50*U*cos_fine(a[i])/16384,p.y-50*U*sin_fine(a[i])/16384,0);}for(int i=0;i<16;i+=1){f.spine.push(p);p=p3(p.x-50*U*cos_fine(a[i])/16384,p.y+50*U*sin_fine(a[i])/16384,0);}
+    for(int side=1;side>-2;side-=2){CatLeg l=new CatLeg{blade:f.body(70,96,58*side),s:f.body(0,-16,76*side),e:p3(0,0,0),w:p3(0,0,0),b:cat_at(hx+t.x-hx*1,t.y,82*side),t:p3(0,0,0),side:side,slope:t.steep};l.w=polar_(l.b,ROO_FOOT,t.steep);
+        int far=m_isqrt((l.w.x-l.s.x)*(l.w.x-l.s.x)+(l.w.y-l.s.y)*(l.w.y-l.s.y))/U;int most=(ROO_FEMUR+ROO_TIBIA)*99/100;if(far>most){int k=far-most;l.w.x+=(l.s.x-l.w.x)*k/far;l.w.y+=(l.s.y-l.w.y)*k/far;}l.e=cat_knee_(l.s,l.w,ROO_FEMUR*U,ROO_TIBIA*U,-1);l.e.z=l.s.z+44*U*side;l.t=polar_(l.b,ROO_TOE,180+t.toe);l.t.y=m_max(l.t.y,15*U);f.legs.push(l);
+        CatLeg r=new CatLeg{blade:f.body(520,112,58*side),s:f.body(592,-58,122*side),e:p3(0,0,0),w:p3(0,0,0),b:p3(0,0,0),t:p3(0,0,0),side:side,slope:0};if(down){r.w=p3(r.s.x+(hand_x-70)*U,(46+m_max(wy,0))*U,78*U*side);}else{r.w=p3(r.s.x+wx*U,r.s.y+wy*U,(66-q.going*10)*U*side);}
+        int away=m_isqrt((r.w.x-r.s.x)*(r.w.x-r.s.x)+(r.w.y-r.s.y)*(r.w.y-r.s.y))/U;int reach=(ROO_HUMERUS+ROO_RADIUS)*985/1000;if(away>reach){int k=away-reach;r.w.x+=(r.s.x-r.w.x)*k/away;r.w.y+=(r.s.y-r.w.y)*k/away;}r.e=cat_knee_(r.s,r.w,ROO_HUMERUS*U,ROO_RADIUS*U,1);r.e.z=r.s.z+20*U*side;if(down){hand=212;}r.b=polar_(r.w,ROO_PALM,hand);int tips=hand+8;if(down){tips=188;}r.t=polar_(r.b,62,tips);r.t.y=m_max(r.t.y,8*U);f.arms.push(r);}
+    P3 n=f.body(668,34,0);f.neck.push(n);for(int i=0;i<5;i+=1){n=polar_(n,37,180-(neck+curl*(i-2)));f.neck.push(n);}f.head.poll=p3(n.x,n.y,0);f.head.face=deg(face+q.nod);
+    P3 r=f.body(-70,14,0);f.tail.push(r);List<int> thin=nums("80 76 69 62 55 48 42 36 31 27 23 19 15 ");
+    // On all fours the tail comes down as steeply as it must to lie on the ground from its middle on.
+    if(down){for(int k=60;k<170;k+=5){int y=r.y/U;for(int i=0;i<7;i+=1){y+=ROO_TAIL/12*sin_fine(deg(m_max(bend[i]*k/100,-86)))/16384;}if(y<48||k==165){for(int i=0;i<12;i+=1){bend[i]=m_max(bend[i]*k/100,-86);}break;}}}
+    for(int i=0;i<12;i+=1){P3 to_=polar_(r,ROO_TAIL/12,bend[i]);int low_=(thin[i+1]+1)*U;if(to_.y<low_){int dy=r.y-low_;int l=ROO_TAIL/12*U;to_=p3(r.x+m_isqrt(m_max(l*l-dy*dy,0)),low_,0);}r=to_;f.tail.push(r);}return f;}

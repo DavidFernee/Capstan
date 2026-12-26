@@ -1,0 +1,33 @@
+// Keel zoo: plan. An animal said in a few words: how its body is made, in thousandths of its height at the shoulder, and its colours.
+//
+//   match(beast_plan("dingo",570,"hip 1010 long 1080 ear 130 ... body #B9793F")){case Drawn(p){...}case Misdrawn(why){...}}
+//
+// What is not said is a plain cat's. A word that is not in the list is refused, so a misspelt measure cannot pass as a default.
+// Heights at the shoulder come from published figures (SOURCES.md). The proportions are by eye, and no vet or keeper has seen them.
+export enum Planned { Drawn(BeastPlan plan), Misdrawn(string why) }
+export const int MS_HIP=0;export const int MS_LONG=1;export const int MS_CHEST=2;export const int MS_CHESTW=3;export const int MS_WAIST=4;export const int MS_WAISTW=5;export const int MS_RUMP=6;export const int MS_RUMPW=7;export const int MS_ARCH=8;
+export const int MS_NECK=9;export const int MS_NECKUP=10;export const int MS_NECKD=11;export const int MS_NECKTOP=12;export const int MS_NECKW=13;export const int MS_NECKTW=14;
+export const int MS_HEAD=15;export const int MS_HEADW=16;export const int MS_HEADH=17;export const int MS_MUZZLE=18;export const int MS_MUZZLEW=19;export const int MS_MUZZLEH=20;export const int MS_DROP=21;
+export const int MS_EAR=22;export const int MS_EARW=23;export const int MS_EARUP=24;export const int MS_ROUND=25;export const int MS_EARBACK=26;
+export const int MS_ARM=27;export const int MS_SHIN=28;export const int MS_PAW=29;export const int MS_PAWLONG=30;export const int MS_FOOT=31;export const int MS_THIGH=32;export const int MS_HOCK=33;export const int MS_WRIST=34;export const int MS_HINDSHIN=35;
+export const int MS_TAIL=36;export const int MS_TAILT=37;export const int MS_TAILTIP=38;export const int MS_TAILHANG=39;export const int MS_TAILCURL=40;
+export const int MS_FUR=41;export const int MS_SHAG=42;export const int MS_COAT=43;export const int MS_EYE=44;export const int MS_EYEX=45;export const int MS_EYEUP=46;export const int MS_PUPIL=47;export const int MS_SPECIAL=48;export const int MS_STANCE=49;export const int MS_MANELONG=50;export const int MS_BROW=51;export const int MS_SPLAY=52;export const int MS_EYEOUT=53;
+export const int MS_BODY=54;export const int MS_BELLY=55;export const int MS_DARK=56;export const int MS_EXTRA=57;export const int MS_NOSE=58;export const int MS_IRIS=59;export const int MS_SKINTONE=60;export const int MEASURES=61;
+List<string> zoo_measure_names_(){return zoo_words_("hip long chest chestw waist waistw rump rumpw arch neck neckup neckd necktop neckw necktw head headw headh muzzle muzzlew muzzleh drop ear earw earup round earback arm shin paw pawlong foot thigh hock wrist hindshin tail tailt tailtip tailhang tailcurl fur shag coat eye eyex eyeup pupil special stance mane brow splay eyeout body belly dark extra nose iris skin ");}
+export List<string> zoo_words_(string s){List<string> l=new List<string>();int from=0;for(int i=0;i<s.len();i+=1){if(s.slice(i,i+1)==" "){if(i>from){l.push(s.slice(from,i));}from=i+1;}}if(from<s.len()){l.push(s.slice(from,s.len()));}return l;}
+int zoo_digit_(string c,string all){for(int i=0;i<all.len();i+=1){if(all.slice(i,i+1)==c){return i;}}return -1;}
+// A whole number, or a colour as #RRGGBB; nothing for anything else.
+export int? zoo_said_(string w){if(w.len()==0){return none;}int base=10;int i=0;int sign=1;if(w.slice(0,1)=="#"){if(w.len()!=7){return none;}base=16;i=1;}else if(w.slice(0,1)=="-"){sign=-1;i=1;}if(i>=w.len()||w.len()>8){return none;}int v=0;string digits="0123456789ABCDEF".slice(0,base);
+    while(i<w.len()){int d=zoo_digit_(w.slice(i,i+1),digits);if(d<0){return none;}v=v*base+d;i+=1;}return v*sign;}
+export struct BeastPlan { string name;int stands;List<int> v;       // stands: height at the shoulder, mm
+    int of(int k){return self.v[k];} }
+// An animal told by how it differs from its kin.
+export Planned beast_kin(string name,int stands,Planned kin,string text){match(kin){case Misdrawn(why){return Planned.Misdrawn(name+", after "+why);}case Drawn(p){List<int> v=new List<int>();for(int i=0;i<p.v.len();i+=1){v.push(p.v[i]);}return zoo_told_(name,stands,v,text);}}}
+export Planned beast_plan(string name,int stands,string text){
+    List<int> v=nums("960 1060 460 300 340 260 390 270 0 380 25 300 200 220 160 330 210 200 45 120 115 20 90 85 50 800 14 170 95 135 180 0 330 230 130 90 900 75 50 55 45 20 250 0 20 40 24 420 0 0 0 0 0 40 ");
+    v.push(0xB08050);v.push(0xD8C8A8);v.push(0x201810);v.push(0xF0EAE0);v.push(0x2A1C18);v.push(0x9A6A20);v.push(0x3A2A24);return zoo_told_(name,stands,v,text);}
+Planned zoo_told_(string name,int stands,List<int> v,string text){
+    if(stands<20||stands>6000){return Planned.Misdrawn(name+$": {stands} mm is not a height this can draw");}
+    List<string> w=zoo_words_(text);List<string> names=zoo_measure_names_();if(w.len()%2!=0){return Planned.Misdrawn(name+": a measure without its number");}
+    for(int i=0;i<w.len();i+=2){int k=-1;for(int j=0;j<names.len();j+=1){if(names[j]==w[i]){k=j;}}if(k<0){return Planned.Misdrawn(name+": there is no measure called "+w[i]);}if(let n=zoo_said_(w[i+1])){v[k]=n;}else{return Planned.Misdrawn(name+": "+w[i]+" is not a number: "+w[i+1]);}}
+    return Planned.Drawn(new BeastPlan{name:name,stands:stands,v:v});}
