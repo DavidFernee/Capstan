@@ -22,7 +22,10 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
   the skirt is sewn just under the waist and falls as a bell to 55 hundredths of her height, long feathers cover four fifths of it, and net shows at the hem.
 - **Her pointe shoes** (`lib/pointe.cap`) are made on a last measured off shops' photographs of shoes with nobody in them (Bloch and Limbers, 26 December 2026; looked at, none kept):
   a flat platform, a box that widens to the ball, straight sides, a curved edge bound in twill, a leather sole that is scored and stitched, side seams, a lining and an insole. `programs/shoes`
-  draws a pair by themselves, to be held beside such photographs, and the same shoes on her feet. Two ribbons cross over the instep and go round the ankle. Foot, shoe and ribbons share one arch, so that nothing comes through.
+  draws a pair by themselves, to be held beside such photographs, and the same shoes on her feet. Two ribbons cross over the instep and go round the ankle. Foot, shoe and ribbons share one arch, so that nothing comes through. Shin and foot part at the joint in front and above the
+  shoe's edge behind, for tights and ribbons alike (`held_in`).
+- **Her skirt is a disc.** A real one is ten or twelve layers of net tacked together, so it bounces and tips as one. What a thigh lifts on one side goes down on the other
+  (`leans` in `lib/tutu.cap`), and with nothing against it it lies level round her hips and trembles. It is not blown up like a loose skirt.
 - **Her feathers** lie along the skirt and take its curve, and their loose ends lag about a twenty-fifth of a second behind it.
 - **She moves without jerks** (`Dance.on` in `lib/placed.cap`). The feet, the hips and every turn are carried from one state to the next; the file says how.
 - **Nothing of hers goes through anything else of hers.** `programs/mend` reads a dance, measures every limb against every other by her own shape (`lib/apart_from.cap`: nine places along each limb and
@@ -63,7 +66,9 @@ are bent to reach it from the hips. A knee that is on the floor sets the height 
 | Lowest knee or toe, under the floor | 0.7 mm | 3 mm |
 | The most sudden change of speed in 20 ms: hips, head, hands | 1.2, 1.3 and 2.8 mm each 20 ms | 4, 6 and 15 |
 | The skirt's nearest to a leg or an arm | 15 mm outside | 0 |
-| The farthest any point of the skirt goes in 20 ms; 770 mm before 27 December, when her legs flung it | 55 mm | 80 mm |
+| The farthest any point of the skirt goes in 20 ms; 770 mm before 27 December, when her legs flung it | 50 mm | 80 mm |
+| How far the hem rises above where it rests, with her legs down and her arms clear of it | 28 mm | 45 mm |
+| Moments when a thigh lifts one side of the skirt in which the far side goes down | all of 2,756 | four in five |
 | The deepest any limb is in another, which is two shoes for 40 ms; 80 mm, and 403 places, before `mend` | 13 mm | 20 mm |
 | Her eyes, how far from straight ahead | 28 degrees | 28 degrees |
 | Pictures in which her eyes are at rest | 92 of 100 | over 50 |
