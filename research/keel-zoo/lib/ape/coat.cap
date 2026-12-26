@@ -1,0 +1,27 @@
+// Keel zoo: ape/coat. A silverback's skin and hair: black, nearly bare skin on the face, chest, hands and feet; a brown crown; a silver-grey saddle that runs down over the
+// rump and thighs, as in western lowland males; long black hair hanging from the arms. Colours and lengths are by eye, from general knowledge.
+export struct ApePortrait { Scene s;ApeFrame f;int skin; }
+const int APE_SKIN=0x211D1D;const int APE_HAIR=0x1D1917;const int APE_SILVER=0x767370;const int APE_CROWN=0x261A16;
+Tuft ape_tuft_(ApeFrame b,int tag,P3 p,P3 n){Tuft t=new Tuft{rgb:APE_HAIR,flow:p3(16384,-4000,0),long_:420,stand:4200,thick:55,bare:false};int side=1;if(p.z<0){side=-1;}Trunk k=b.body;
+    if(tag==AT_TRUNK||tag==AT_CHEST||tag==AT_NECK){P3 r=k.back(p);int blot=(drift(r.x*3+4000,r.y*3+r.z*2+4000,120)-500)/8;int silver=fade_(r.y+blot,-110,90)*fade_(r.x+blot*2,560,190)/1000;t.rgb=mixed(APE_HAIR,APE_SILVER,silver);t.long_=420-silver*230/1000;t.flow=k.along(r.x,-15000,-3500,side*2500);if(tag==AT_NECK||r.x>640){t.long_=380;t.flow=k.along(r.x,-14000,-5000,side*3500);}
+        int chest=fade_(-r.y+blot,70,130)*fade_(r.x,250,360)/1000*fade_(r.x,700,640)/1000;if(tag==AT_CHEST){chest=m_max(chest,fade_(-r.y+blot,40,90));}t.thick=55-chest*49/1000;t.long_=t.long_*(1000-chest*6/10)/1000;if(chest>850){t.thick=4;}t.stand=3000;return t;}
+    if(tag==AT_THIGH){P3 r=k.back(p);ApeLimb l=b.legs[(1-side)/2];int blot3=(drift(r.x*3+4000,r.y*3+4000,90)-500)/6;int away=far_apart(p,l.e);int silver=fade_(away+blot3,130,390)*fade_(n.z*side,-6000,4000)/1000;t.rgb=mixed(APE_HAIR,APE_SILVER,silver*8/10);t.long_=330;P3 d=p_sub(l.e,l.s);P3 e=p_unit(p3(d.x*8,d.y*8,d.z*8));P3 a=k.along(0,-15000,-6000,0);int f=fade_(r.y,40,-60);t.flow=p_unit(p3((e.x*f+a.x*(1000-f))/1000,(e.y*f+a.y*(1000-f))/1000,(e.z*f+a.z*(1000-f))/1000));return t;}
+    if(tag==AT_SHIN){ApeLimb l=b.legs[(1-side)/2];P3 d=p_sub(l.w,l.e);t.flow=p_unit(p3(d.x*8,d.y*8,d.z*8));t.long_=380;return t;}
+    if(tag==AT_ARM||tag==AT_FOREARM){ApeLimb l=b.arms[(1-side)/2];P3 d=p_sub(l.e,l.s);if(tag==AT_FOREARM){d=p_sub(l.w,l.e);}t.flow=p_unit(p3(d.x*8+3000,d.y*8-3000,d.z*8+side*1200));t.long_=620;t.thick=60;if(tag==AT_FOREARM){t.long_=820;t.stand=5200;int near_wrist=fade_(far_apart(p,l.w),110,20);t.long_=t.long_-near_wrist*520/1000;}return t;}
+    if(tag==AT_HAND){ApeLimb l=b.arms[(1-side)/2];int far=far_apart(p,l.w);if(far<52&&n.x<9000){t.flow=p3(-4000,-15000,0);t.long_=170;t.thick=26;return t;}t.bare=true;t.rgb=APE_SKIN;return t;}
+    if(tag==AT_FOOT){ApeLimb l=b.legs[(1-side)/2];if(p.y>l.w.y-14*U&&n.y> -2000){t.flow=p3(-9000,-12000,0);t.long_=200;t.thick=36;return t;}t.bare=true;t.rgb=APE_SKIN;return t;}
+    P3 h=b.head.back(p);int o=m_abs(h.z);t.rgb=APE_HAIR;t.flow=b.head.way(-15000,3000,side*2500);
+    // Where the face is bare: in front of a line from over the brow, down before the ear, to under the jaw.
+    int blot2=(drift(h.x*7+2000,h.y*7+h.z*5+3000,70)-500)/60;int edge=132;if(h.y>40){edge=132+(h.y-40)*6/10;}if(h.y< -10){edge=132+(h.y+10)*3/10;}int bare=fade_(h.x+blot2-o/7,edge-22,edge-6);
+    t.rgb=mixed(APE_HAIR,APE_CROWN,fade_(h.y+blot2*2,52,84)*fade_(h.x,-10,50)/1000);t.long_=230-m_clamp((h.x-20)*12/10,0,150);t.thick=80;if(h.y< -40){t.flow=b.head.way(-9000,-12000,side*3000);t.long_=230;}
+    if(bare>500||tag==AT_NOSE||tag==AT_LID){t.bare=true;t.rgb=APE_SKIN;if(tag==AT_LID){t.rgb=0x2C2524;}}else{t.long_=t.long_*(1000-bare)/1000;}return t;}
+export ApePortrait gorilla(ApePose q,int fur,Roots root){ApeFrame b=ape_framed(q);Flesh f=ape_flesh(b,root);Scene s=empty_scene();List<P3> box=pelt_box(f);box[0]=p3(box[0].x,-2*U,box[0].z);
+    P3 mid=b.head.at_(110,0,0);P3 h0=p3(mid.x-170*U,mid.y-190*U,-140*U);P3 h1=p3(mid.x+190*U,mid.y+190*U,140*U);P3 way=b.head.way(16000,-1500,0);P3 from=b.head.at_(44,0,0);
+    Skin k=skin_of(f,s,box[0],box[1],16,from,way,-1,h0,h1);Skin e=skin_of(f,s,h0,h1,6,from,way,1,h0,h1);int skin=s.tri.len();Pelt p=pelt();
+    for(int part=0;part<2;part+=1){Skin w=k;if(part==1){w=e;}for(int i=0;i<w.tags.len();i+=1){int v=w.first+i;P3 at_=p3(s.pos[v*3],s.pos[v*3+1],s.pos[v*3+2]);P3 n=p3(s.nor[v*3],s.nor[v*3+1],s.nor[v*3+2]);int tag=w.tags[i];
+        if(fur<0){s.col[v]=tint(HORN,0xA89C8C);continue;}if(tag==AT_NAIL){s.col[v]=tint(HORN,0x2A2422);p.corner(0,p3(16384,0,0),0,0,0);continue;}
+        Tuft t=ape_tuft_(b,tag,at_,n);if(t.bare){int c=t.rgb;c=mixed(c,0x3A3231,m_clamp(drift(at_.x*5+90000,at_.y*5+at_.z*3+90000,60)-420,0,500));s.col[v]=tint(HORN,c);p.corner(c,p3(16384,0,0),0,0,0);continue;}
+        int under=mixed(APE_SKIN,t.rgb,m_clamp(t.thick*14,0,800));s.col[v]=tint(HIDE,under);s.tex[v]=lie(0,p3(m_clamp(at_.x,-4000,4000),m_clamp(at_.y,0,4000),m_clamp(at_.z,-2000,2000)),p_unit(p3(t.flow.x+n.x/9,t.flow.y+n.y/9,t.flow.z+n.z/9)));p.corner(t.rgb,t.flow,t.long_,t.thick,t.stand);}}
+    Lids lids=ape_lids(b);if(fur>0){pelt_grow(s,0,skin,0,p,fur,new List<P3>(),0);}
+    if(fur>=0){for(int side=-1;side<2;side+=2){EarPlan r=new EarPlan{root:p3(76,-14,84),up:p3(-3000,15500,2600),mouth:p3(9000,0,13500),long_:50,half:17,line:"0 620 150 760 400 900 700 1000 880 820 1000 380 ",skin_in:0x2A2322,back_:0x241F1E,rim:0x2E2725,fringe:0,hair:10,bend:10};pelt_ear(s,b.head,r,side,false);}}
+    lids.ball(s,1,0x2C1A10,420,5);lids.ball(s,-1,0x2C1A10,420,5);pelt_turn(s,b.neck[0],b.neck[3],q.turn,b.neck[0].y-200*U);bound(s);return new ApePortrait{s:s,f:b,skin:skin};}

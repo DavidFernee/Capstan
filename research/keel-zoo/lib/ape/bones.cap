@@ -1,0 +1,35 @@
+// Keel zoo: ape/bones. The skeleton of a silverback western lowland gorilla, set in a pose.
+//
+//   ApeFrame f=ape_framed(ape_walking(20000));     f.legs[0].e: the left knee; f.arms[0].w: the left wrist; thirds of a millimetre
+//
+// Arm: means of 16 male mountain gorillas, in "Gorilla beringei", Mammalian Species 50, 119, 2018; none in millimetres was found for western males. Leg: the 683 mm from hip
+// to ankle of MT, a western male of 185 kg walking at Kyoto City Zoo (Ito and others, Am. J. Biol. Anthropol., 2026), shared between thigh and shin, and hand and
+// foot set beside them, by the shares Zihlman and McFarland found in four western males (Anat. Rec. 294, 1842, 2011). The walk is MT's too.
+export const int APE_HUMERUS=419;export const int APE_RADIUS=349;export const int APE_HAND=282;export const int APE_FEMUR=375;export const int APE_TIBIA=308;export const int APE_FOOT=298;      // mm
+export const int APE_STRIDE=1000;export const int APE_BEAT=1670;                                                       // mm; ms a stride: as MT walked
+const int APE_DOWN=40600;                                                                                              // the share of a stride a hand or foot is down, 65536ths: 62 in the hundred, a guess
+export const int APE_GIRTH=1000;const int KNUCKLE=150;const int ANKLE=74;                                                       // the wrist's height over the knuckles it walks on; the ankle's over the sole
+export struct ApePose { int going;int phase;int turn;int nod; }                                                           // going: 0 standing on its knuckles, 1 walking, 2 sitting
+export ApePose ape_stood(){return new ApePose{going:0,phase:0,turn:0,nod:0};}
+export ApePose ape_walking(int phase){return new ApePose{going:1,phase:phase,turn:0,nod:0};}
+export ApePose ape_sat(){return new ApePose{going:2,phase:0,turn:0,nod:0};}
+// s, e, w: shoulder, elbow, wrist, or hip, knee, ankle; b: the knuckles of the palm, or the ball of the foot; t: the first joint of the fingers, or the toes; lift: how far the foot's heel is up, degrees.
+export struct ApeLimb { P3 s;P3 e;P3 w;P3 b;P3 t;int side;int lift;bool planted; }
+export struct ApeFrame { ApePose q;Trunk body;List<ApeLimb> legs;List<ApeLimb> arms;List<P3> neck;Headset head; }
+struct ApeTread { int x;int y;int f;bool down;int g; }
+ApeTread ape_tread_(int phase,int ahead,int high){int go=APE_STRIDE*(APE_DOWN/64)/1024;ApeTread t=new ApeTread{x:0,y:0,f:0,down:phase<APE_DOWN,g:0};if(t.down){t.f=phase*1000/APE_DOWN;t.x=-ahead+APE_STRIDE*phase/65536;return t;}t.g=(phase-APE_DOWN)*1000/(65536-APE_DOWN);t.f=1000;t.x=-ahead+go-go*zoo_soft_step_(t.g)/1000;t.y=m_sin(t.g*2048/1000)*high/16384;return t;}
+export ApeFrame ape_framed(ApePose q){bool walks=q.going==1;bool sits=q.going==2;int bob=0;if(walks){bob=-cos_fine((q.phase*2+4000)&65535)*14/16384;}
+    P3 hip=cat_at(0,765+bob,0);int low=14;int high=9;int neck=34;int face=14;if(sits){hip=cat_at(0,176,0);low=62;high=74;neck=70;face=8;}
+    ApeFrame f=new ApeFrame{q:q,body:trunk_bent(hip,low,high,17,APE_GIRTH),legs:new List<ApeLimb>(),arms:new List<ApeLimb>(),neck:new List<P3>(),head:new Headset{poll:p3(0,0,0),face:deg(face+q.nod),size:1000}};
+    for(int i=0;i<2;i+=1){int side=1-i*2;ApeLimb l=new ApeLimb{s:f.body.at_(0,-28,112*side),e:p3(0,0,0),w:p3(0,0,0),b:p3(0,0,0),t:p3(0,0,0),side:side,lift:0,planted:true};int x=-40+i*96;P3 pole=p3(-16000,2500,3800*side);int foot_out=150;int turned=14;
+        ApeTread t=new ApeTread{x:0,y:0,f:0,down:true,g:0};if(walks){t=ape_tread_((q.phase+i*32768)&65535,244,26);int yaw=cos_fine((q.phase+i*32768)&65535)*40/16384;l.s.x-=yaw*U;x=t.x;l.planted=t.down;foot_out=122+m_sin(t.g*2048/1000)*60/16384;if(t.down){l.lift=m_max(t.f-690,0)*38/310;}else{l.lift=38-t.g*60/1000;if(t.g>800){l.lift=(1000-t.g)*-10/200;}}}
+        if(sits){x=-352;pole=p3(-9000,12000,9500*side);foot_out=205;turned=34;}
+        // The foot turns about its ball as the heel comes up.
+        int ball_x=x-112;int c=cos_fine(deg(l.lift));int s=sin_fine(deg(l.lift));l.b=cat_at(ball_x,24+t.y,(foot_out+112*turned/60)*side);l.w=p3(l.b.x+(112*c-50*s)*U/16384,l.b.y+(112*s+50*c)*U/16384,foot_out*U*side);l.w=no_further(l.s,l.w,(APE_FEMUR+APE_TIBIA-1)*U);
+        l.e=joint_between(l.s,l.w,APE_FEMUR*U,APE_TIBIA*U,pole);int toes=l.lift*3/10;if(!l.planted){toes=-l.lift*4/10;}int tc=cos_fine(deg(toes));int ts=sin_fine(deg(toes));if(l.planted){tc=16384;ts=0;}l.t=p3(l.b.x-112*U*tc/16384,m_max(l.b.y-112*U*ts/16384-6*U,14*U),l.b.z+30*U*side);f.legs.push(l);
+        ApeLimb r=new ApeLimb{s:f.body.at_(604,4,205*side),e:p3(0,0,0),w:p3(0,0,0),b:p3(0,0,0),t:p3(0,0,0),side:side,lift:0,planted:true};int hx=-20-i*84;int hy=0;P3 back=p3(15000,-1500,5200*side);int curl=0;
+        if(walks){ApeTread h=ape_tread_((q.phase+7864+i*32768)&65535,310,44);hx=h.x;hy=h.y;int glide=cos_fine((q.phase+7864+i*32768)&65535)*44/16384;r.s.x-=glide*U;r.s.y+=m_sin(h.g*2048/1000)*46/16384*U+bob*U/3;hx+=glide;r.planted=h.down;if(!h.down){curl=m_sin(h.g*2048/1000)*46/16384;}else{curl=m_max(h.f-820,0)*14/180;hx-=97*sin_fine(deg(curl))/16384;}}
+        if(sits){r.planted=false;P3 k=f.legs[i].e;r.w=p3(k.x+30*U,k.y+96*U,k.z-34*U*side);r.w=no_further(r.s,r.w,(APE_HUMERUS+APE_RADIUS-8)*U);r.e=joint_between(r.s,r.w,APE_HUMERUS*U,APE_RADIUS*U,p3(9000,-9000,9000*side));r.b=p3(r.w.x-92*U,r.w.y-20*U,r.w.z);r.t=p3(r.b.x-50*U,r.b.y-34*U,r.b.z+4*U*side);f.arms.push(r);continue;}
+        r.w=p3(r.s.x+hx*U,(KNUCKLE+hy)*U,(172-walks_(walks)*18)*U*side);r.w=no_further(r.s,r.w,(APE_HUMERUS+APE_RADIUS-1)*U);r.e=joint_between(r.s,r.w,APE_HUMERUS*U,APE_RADIUS*U,back);
+        r.b=p3(r.w.x+97*U*sin_fine(deg(curl))/16384+6*U,r.w.y-97*U*cos_fine(deg(curl))/16384,r.w.z);r.t=p3(r.b.x-44*U*cos_fine(deg(curl*2))/16384,m_max(r.b.y-32*U-24*U*sin_fine(deg(curl*2))/16384,19*U),r.b.z);f.arms.push(r);}
+    P3 n=f.body.at_(655,44,0);f.neck.push(n);for(int i=0;i<3;i+=1){n=polar_(n,46,180-neck);f.neck.push(n);}f.head.poll=p3(n.x,n.y+22*U,0);return f;}

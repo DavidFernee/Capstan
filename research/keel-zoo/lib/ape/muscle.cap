@@ -1,0 +1,51 @@
+// Keel zoo: ape/muscle. A silverback's flesh: each muscle that shows, hung between the bones it joins, over a belly that is mostly gut.
+//
+// Named and placed from general knowledge of an ape's anatomy, by eye; the checks weigh its limbs against Zihlman and McFarland's.
+export const int AT_TRUNK=1;export const int AT_ARM=2;export const int AT_FOREARM=3;export const int AT_HAND=4;export const int AT_THIGH=5;export const int AT_SHIN=6;export const int AT_FOOT=7;export const int AT_NECK=8;export const int AT_HEAD=9;export const int AT_FACE=10;export const int AT_NOSE=11;export const int AT_LID=12;export const int AT_NAIL=13;export const int AT_CHEST=14;export const int AT_BROW=15;
+export Lids ape_lids(ApeFrame b){return new Lids{h:b.head,at_:p3(158,30,37),r:14,out_:14,slant:3,high:470,low:400};}
+export Flesh ape_flesh(ApeFrame b,Roots root){Meat m=new Meat{f:flesh(root),g:0,side:1,tag:AT_TRUNK,h:b.head};Trunk t=b.body;
+    List<int> s=nums("-100 6 126 122 -10 -8 192 187 120 -36 233 231 270 -42 253 253 420 -20 239 235 550 6 210 206 660 36 150 157 ");
+    for(int i=0;i+7<s.len();i+=4){m.bar(t.at_(s[i],s[i+1],0),t.at_(s[i+4],s[i+5],0),s[i+2],s[i+6],s[i+3],s[i+7],50);}
+    for(int q=-1;q<2;q+=2){m.side=q;m.muscle(t.at_(0,128,52*q),t.at_(560,168,70*q),500,62,40,640,50);                                                    // the long muscles of the back
+        m.muscle(t.at_(120,90,150*q),t.at_(580,10,215*q),560,56,120,460,40);                                                                          // latissimus, from the loins to the arm
+        m.muscle(t.at_(700,90,56*q),t.at_(560,120,190*q),480,64,58,560,44);m.muscle(t.at_(700,90,40*q),t.at_(440,168,70*q),450,60,42,560,44);             // trapezius
+        m.tag=AT_CHEST;m.muscle(t.at_(400,-150,60*q),t.at_(610,-88,190*q),470,104,58,620,60);m.tag=AT_TRUNK;                                                 // pectorals
+        m.muscle(t.at_(-40,70,96*q),t.at_(60,30,150*q),500,62,76,700,60);}                                                                            // the small buttocks
+    m.side=1;for(int i=0;i<2;i+=1){ape_leg_(m,b,b.legs[i],i+1);ape_arm_(m,b,b.arms[i],i+3);}m.g=0;m.side=1;
+    m.tag=AT_NECK;List<int> w=nums("132 116 98 88 ");List<int> d=nums("136 122 110 98 ");for(int i=0;i<3;i+=1){m.bar(b.neck[i],b.neck[i+1],w[i],w[i+1],d[i],d[i+1],50);}
+    // From the crest of the skull down to the shoulders: 75 mm of skin and fat over the nape of one male, says Zihlman.
+    m.bar(b.head.at_(6,84,0),t.at_(600,150,0),46,96,50,56,70);m.bar(b.head.at_(60,-70,0),t.at_(600,-110,0),74,110,54,64,60);ape_skull_(m,b);return m.f;}
+void ape_leg_(Meat m,ApeFrame b,ApeLimb l,int g){int o=l.side;m.side=o;Trunk t=b.body;m.g=0;m.tag=AT_THIGH;P3 h=l.s;P3 k=l.e;P3 w=l.w;
+    m.bar(by_(h,k,-20,0,0),by_(h,k,1000,0,0),84,54,92,60,40);m.muscle(by_(h,k,0,30,20*o),by_(h,k,1010,18,8*o),420,62,70,560,24);                              // quadriceps
+    m.muscle(by_(h,k,-20,-40,10*o),by_(k,w,120,-20,12*o),400,56,66,520,26);m.muscle(t.at_(-50,-60,60*o),by_(h,k,900,-4,-30*o),420,64,84,520,34);              // hamstrings; adductors
+    m.muscle(t.at_(60,40,140*o),by_(h,k,340,0,40*o),480,54,84,600,34);
+    m.g=g;m.bar(by_(h,k,820,2,0),by_(k,w,60,0,0),55,50,60,52,24);m.tag=AT_SHIN;m.muscle(by_(k,w,-20,-26,14*o),by_(k,w,880,-20,2*o),400,52,64,600,18);m.muscle(by_(k,w,0,-22,-18*o),by_(k,w,860,-20,-4*o),360,48,60,600,18);          // the calf runs low, as an ape's does
+    m.muscle(by_(k,w,30,18,8*o),by_(k,w,960,12,-4*o),300,36,42,600,14);m.bar(by_(k,w,0,0,0),by_(k,w,1000,0,0),57,49,60,49,16);
+    m.tag=AT_FOOT;P3 f=l.b;int c=cos_fine(deg(l.lift));int s=sin_fine(deg(l.lift));P3 heel=p3(w.x+(58*c+36*s)*U/16384,w.y+(58*s-36*c)*U/16384,w.z);m.bar(by_(k,w,960,0,0),heel,42,40,45,38,18);m.bar(heel,f,40,50,36,27,18);m.bar(p3(w.x,w.y-8*U,w.z),f,44,52,40,26,18);
+    // Four toes together, and a great toe set apart like a thumb.
+    P3 n=l.t;for(int i=0;i<4;i+=1){int z=(-20+i*18)*U*o;int far=100-(i-1)*(i-1)*5;P3 a=p3(f.x,f.y-1*U,f.z+z);P3 e=p3(f.x+(n.x-f.x)*far*62/10000,f.y+(n.y-f.y)*62/100+9*U,f.z+(n.z-f.z)*62/100+z*108/100);P3 tip=p3(f.x+(n.x-f.x)*far/100,m_max(n.y,12*U),n.z+z*112/100);m.bar(a,e,15,14,17,15,7);m.bar(e,tip,14,12,15,12,5);nail_(m,e,tip,9);}
+    P3 r=p3(w.x+(f.x-w.x)*38/100,m_max(f.y+(w.y-f.y)*22/100,20*U),w.z-30*U*o);P3 e2=p3(r.x-62*U,m_max(l.b.y+2*U,17*U),r.z-46*U*o);P3 tip2=p3(e2.x-58*U,m_max(l.b.y-4*U,15*U),e2.z-14*U*o);m.bar(r,e2,30,23,28,21,12);m.bar(e2,tip2,21,17,19,15,6);nail_(m,e2,tip2,13);}
+void nail_(Meat m,P3 a,P3 t,int wide){int was=m.tag;m.tag=AT_NAIL;int dx=t.x-a.x;int dy=t.y-a.y;int dz=t.z-a.z;int l=m_max(m_isqrt(dx*dx+dy*dy+dz*dz),1);m.bar(p3(t.x+dx*2*U/l,t.y+dy*2*U/l+7*U,t.z+dz*2*U/l),p3(t.x+dx*9*U/l,t.y+dy*9*U/l+4*U,t.z+dz*9*U/l),wide,wide*8/10,5,3,2);m.tag=was;}
+void ape_arm_(Meat m,ApeFrame b,ApeLimb l,int g){int o=l.side;m.side=o;Trunk t=b.body;m.g=0;m.tag=AT_ARM;P3 s=l.s;P3 e=l.e;P3 w=l.w;
+    m.muscle(t.at_(640,40,170*o),by_(s,e,520,6,26*o),440,62,78,620,28);m.muscle(t.at_(560,90,190*o),by_(s,e,480,-26,20*o),460,54,64,600,30);                         // deltoid, front and back
+    m.muscle(t.at_(560,-130,130*o),by_(s,e,420,22,-10*o),480,52,60,600,30);m.muscle(t.at_(420,70,196*o),by_(s,e,220,-30,-6*o),460,54,88,560,40);                       // pectoral and teres to the arm
+    m.g=g;m.muscle(by_(s,e,120,-34,8*o),by_(s,e,1000,-30,4*o),440,47,50,600,18);m.muscle(by_(s,e,180,30,0),by_(e,w,60,24,-4*o),540,43,45,580,18);                     // triceps; biceps
+    m.bar(by_(s,e,0,0,0),by_(s,e,1000,0,0),58,50,60,50,30);m.tag=AT_FOREARM;
+    m.muscle(by_(s,e,760,26,26*o),by_(e,w,820,12,8*o),350,57,65,580,18);m.muscle(by_(e,w,-40,-18,-16*o),by_(e,w,900,-12,-4*o),340,70,75,560,18);m.muscle(by_(e,w,-30,-20,18*o),by_(e,w,920,-8,6*o),360,58,64,560,16);   // brachioradialis, very large in an ape; the flexors; the extensors
+    m.bar(by_(e,w,0,0,0),by_(e,w,1000,0,0),68,52,72,48,18);
+    m.tag=AT_HAND;P3 f=l.b;P3 k=l.t;m.bar(by_(e,w,940,0,0),by_(w,f,300,0,0),38,46,32,30,16);m.bar(by_(w,f,200,0,0),f,54,62,34,32,14);
+    // The fingers fold under: down and forward to the first joint, then back along the ground, so that their middle bones carry the weight.
+    for(int i=0;i<4;i+=1){int z=(-42+i*28)*U*o;int far=100-(i*2-3)*(i*2-3)*2;P3 a=p3(f.x,f.y,f.z+z);P3 e1=p3(f.x+(k.x-f.x)*far/100,k.y,k.z+z*104/100);m.bar(a,e1,19,18,23,21,8);P3 e2=p3(e1.x+42*U,m_max(e1.y-2*U,15*U),e1.z);if(!l.planted&&b.q.going==2){e2=p3(e1.x-12*U,e1.y-36*U,e1.z);}m.bar(e1,e2,16,14,17,14,6);P3 e3=p3(e2.x+10*U,e2.y+22*U,e2.z);if(b.q.going==2){e3=p3(e2.x+10*U,e2.y-22*U,e2.z);}m.bar(e2,e3,13,11,13,11,5);}
+    P3 r=by_(w,f,250,2,-40*o);P3 r1=by_(w,f,760,10,-62*o);P3 r2=by_(w,f,1080,14,-60*o);m.bar(r,r1,17,13,18,14,10);m.bar(r1,r2,12,10,13,10,5);}                               // a short thumb
+void ape_skull_(Meat m,ApeFrame b){m.side=1;
+    m.skull("20 26 0 104 40 0 74 70 68 58 34 ",AT_HEAD);m.skull("-14 66 0 56 112 0 40 34 44 34 40 ",AT_HEAD);m.skull("56 112 0 126 84 0 34 44 34 26 34 ",AT_HEAD);                      // the braincase, and the crest over it
+    m.skull("100 14 0 172 0 0 66 46 56 42 24 ",AT_FACE);m.skull("160 -26 0 206 -48 0 48 43 42 35 20 ",AT_FACE);m.skull("60 -56 0 184 -90 0 66 38 40 25 24 ",AT_FACE);m.skull("184 -84 0 208 -84 0 36 30 24 19 10 ",AT_FACE);
+    m.skull("166 16 0 204 -14 0 13 16 12 12 10 ",AT_NOSE);
+    for(int q=-1;q<2;q+=2){m.side=q;m.skull("26 48 52 112 46 54 34 24 58 40 30 ",AT_HEAD);m.skull("58 -28 62 128 -62 52 34 24 54 36 26 ",AT_HEAD);                                  // temporalis; masseter
+        m.skull("166 58 6 160 60 50 13 14 14 14 8 ",AT_BROW);m.skull("160 60 50 132 48 72 14 13 14 16 12 ",AT_BROW);                                                               // the bar of bone over the eyes
+        m.skull("154 4 52 116 6 74 17 18 18 24 16 ",AT_FACE);m.skull("172 -22 34 198 -46 32 20 18 26 22 14 ",AT_FACE);
+        m.skull("196 -10 15 209 -22 21 14 13 12 12 7 ",AT_NOSE);m.skull("209 -22 21 198 -34 25 12 9 11 8 6 ",AT_NOSE);                                                                // the wide rims of its nostrils
+        m.cut("232 -27 14 200 -22 16 11 8 9 6 5 ");m.cut("188 -2 25 194 -30 40 4 4 4 4 6 ");
+        m.cut("250 -73 0 236 -73 22 14 22 2 2 4 ");m.cut("236 -73 22 206 -77 48 20 14 2 2 4 ");
+        ape_lids(b).hole(m.f,q,AT_LID);}
+    m.side=1;}
