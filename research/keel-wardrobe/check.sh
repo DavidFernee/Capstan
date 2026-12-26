@@ -4,6 +4,8 @@ cd "$(dirname "$0")/../.."; . research/keel-wardrobe/sources.sh; B=$D/build; bad
 make_() { build/capstanc build --release -o $B/$1.c $2 $D/programs/$1.cap > $B/$1.log 2>&1 || { grep -A3 error $B/$1.log; return 1; }; gcc -O3 -std=gnu11 -w -Iruntime $B/$1.c -o $B/$1 -lm; }
 rm -f $B/loose $B/hats $B/weighed; make_ loose "$GARMENTS" & make_ hats "$HEADWEAR" & make_ weighed "$LOOSE" & wait
 [ -x $B/loose ] && [ -x $B/hats ] && [ -x $B/weighed ] || { echo "FAIL: not built"; exit 1; }
+# Both have to stay small enough for the native compiler too.
+for p in loose hats; do S=$GARMENTS; [ $p = loose ] || S=$HEADWEAR; if build/capstanc native --rt lib/native/rt.cap -o $B/native_$p $S $D/programs/$p.cap > $B/native_$p.log 2>&1; then echo "PASS $p by the native compiler"; else echo "FAIL $p by the native compiler"; bad=1; fi; done
 # name, size, woman, undone; mm from corner to corner when light; between how many grams it has to be, our idea of an ordinary one and wide on purpose; and how many openings it has, 0 for one or more (a glove has slits where its fingers were parted, and the brim of a cap runs out to nothing behind)
 one() { f=$1_$2_$3; if [ "$2" = head ]; then $B/hats $1 $3 0 > $B/$f.klg && $B/hats $1 $3 $5 > $B/${f}_light.klg; else $B/loose $1 $2 $3 $4 0 > $B/$f.klg && $B/loose $1 $2 $3 $4 $5 > $B/${f}_light.klg; fi || { echo "FAIL $f: not made"; return; }
     a=$(cd $B; ./weighed $f.klg); b=$(cd $B; ./weighed ${f}_light.klg); g=${a%% g,*}; h=${b%% g,*}; n=$(sed 's/.*metre, \([0-9]*\) corners.*/\1/' <<< "$b"); o=$(sed 's/.* ties, \(-*[0-9]*\) openings.*/\1/' <<< "$a"); d=$((g-h)); ok=1
