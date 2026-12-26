@@ -15,7 +15,7 @@ export Channel channel(){
     Channel c=new Channel{line:new List<int>(),reach:new List<int>(),beacon:new List<int>()};
     // Outbound. Each leg: start, then decimetres and metres wide up to the next start.
     leg(c,2290,5010,0,120);leg(c,1900,4960,0,120);leg(c,1225,4784,101,110);leg(c,560,4712,146,140);leg(c,-280,4650,146,153);leg(c,-1010,4400,150,153);
-    leg(c,-1480,3905,150,153);leg(c,-1765,3500,150,153);leg(c,-1840,3040,150,153);leg(c,-1828,2800,155,153);leg(c,-1735,2300,155,153);leg(c,-1560,1800,155,153);leg(c,-1480,1630,155,153);leg(c,-1330,1440,155,160);leg(c,-898,1190,155,160);leg(c,-760,1122,155,240);
+    leg(c,-1480,3905,150,153);leg(c,-1765,3500,150,153);leg(c,-1840,3040,150,153);leg(c,-1828,2800,155,153);leg(c,-1735,2300,155,153);leg(c,-1500,1800,155,153);leg(c,-1410,1630,155,153);leg(c,-1250,1440,155,160);leg(c,-898,1190,155,160);leg(c,-760,1122,155,240);
     leg(c,201,-225,155,240);leg(c,590,-770,155,184);leg(c,640,-1200,155,184);
     // Port Melbourne Channel, as in K5.
     mark_at(c,3,883,-6201,1);mark_at(c,6,695,-5227,1);mark_at(c,7,942,-3949,1);mark_at(c,8,728,-3943,1);mark_at(c,9,974,-2712,1);mark_at(c,73,1013,1,1);mark_at(c,74,882,785,1);mark_at(c,76,807,1146,1);mark_at(c,78,581,1507,1);mark_at(c,79,1316,1598,1);
@@ -25,7 +25,7 @@ export Channel channel(){
     // Williamstown Channel, 324.5 degrees, 240 m wide.
     mark_at(c,14,474,-835,0);mark_at(c,16,250,-520,0);mark_at(c,19,8,273,0);mark_at(c,21,-238,618,0);mark_at(c,20,-253,184,0);mark_at(c,22,-568,626,0);
     // River Yarra: 23 and 24 at the entrance, 38A and 38B under the West Gate Bridge.
-    mark_at(c,23,-835,1258,1);mark_at(c,24,-960,1123,1);mark_at(c,25,-1202,1472,0);mark_at(c,26,-1378,1362,0);mark_at(c,29,-1478,1835,0);mark_at(c,30,-1646,1777,0);mark_at(c,31,-1637,2287,0);mark_at(c,32,-1903,2577,1);
+    mark_at(c,23,-835,1258,1);mark_at(c,24,-960,1123,1);mark_at(c,25,-1210,1532,0);mark_at(c,26,-1258,1330,0);mark_at(c,29,-1444,1868,0);mark_at(c,30,-1578,1790,0);mark_at(c,31,-1637,2287,0);mark_at(c,32,-1903,2577,1);
     mark_at(c,33,-1737,2796,0);mark_at(c,34,-1917,2806,0);mark_at(c,35,-1730,3167,0);mark_at(c,36,-1905,3188,0);mark_at(c,37,-1684,3447,0);mark_at(c,40,-1560,3945,0);mark_at(c,42,-1076,4459,0);mark_at(c,46,-300,4736,0);
     return c;
 }
@@ -46,12 +46,14 @@ export int channel_at(Channel c,int e,int n,int what){
 // some 155 m out from Nelson Place at 019 degrees, by Vicmap. Ship centres in millimetres.
 export int berth_read(int which,int what){
     if(which==0){if(what==0){return 2374570;}if(what==1){return 4998980;}if(what==2){return 3411;}return 1950;}
+    // Workshops Pier, her berth at Seaworks: the far, eastern side, bow out. The pier runs out at 022.6 degrees, by Vicmap.
+    if(which==2){if(what==0){return -824570;}if(what==1){return 148400;}if(what==2){return 226;}return 2600;}
     if(what==0){return -1068000;}if(what==1){return 108000;}if(what==2){return 192;}return 2250;
 }
 export P3 berth_point(int which,int along,int out,int up){
     // From the ship's centre: along towards the bow, out towards the quay. Millimetres.
     int h=berth_read(which,2);int s=t_sin(h);int c=t_cos(h);
-    if(which==1){c=-c;s=-s;along=-along;}   // the pier is to port: out is to port, along still towards the bow
+    if(which>0){c=-c;s=-s;along=-along;}   // a pier is to port: out is to port, along still towards the bow
     return p3(berth_read(which,0)+(along*s+out*c)/1000,up,-(berth_read(which,1)+(along*c-out*s)/1000));
 }
 // Tenths of a degree, scaled 1000: the same curve the game rules use.

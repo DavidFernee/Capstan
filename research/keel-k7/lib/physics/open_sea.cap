@@ -1,0 +1,26 @@
+// The sound of a quiet sea with nothing going through it: small waves breaking here and there, each a patch of white that shuts in air as it topples and is silent when its bubbles have gone.
+// How much of the sea is white at any moment goes with the wind (Monahan and O'Muircheartaigh, 1980): 3.84 in a million, by the wind in m/s to the power 3.41.
+//   List<List<int>> y=open_sea(wind,ms,seed,rate_)     the left ear and the right; wind in tenths of a m/s
+int root_(int x){return m_isqrt(x*1000000);}                                                               // of millionths
+// Of a thousand million. The odd 0.41 of the power is a quarter, an eighth and a thirty-second.
+export int whiteness(int wind){int a=root_(root_(wind*100000));int b=root_(a);int c=root_(root_(b));return wind*wind*wind*(a*b/1000000*c/1000000/100)*384/10000/100;}
+const int WHITE=1000000;                        // square mm: one breaker's patch. Assumed; and that it lasts about as long as a wave of that size takes to pass
+const int LASTS=1100;                           // ms
+const int WHITE_DEEP=60;                              // mm: how far down its air goes, and a twentieth of that is air. Assumed
+const int NEAREST=5000;const int FARTHEST=90000;   // mm: beyond this the many run together, too faint to add
+struct Crest { int when;int left_;int right_;int big; }
+// How many breakers begin each hour within hearing: what is white, over how much one makes white and how long.
+export int crests(int wind){int m2=FARTHEST/1000*(FARTHEST/1000)*3142/1000;return whiteness(wind)*m2/1000000*(1000000/WHITE)*(3600000/LASTS)/1000;}
+export List<List<int>> open_sea(int wind,int ms,int seed,int rate_){
+    Water w=still_water(rate_);Dicer d=new Dicer{s:seed*6007+31};List<int> l=new List<int>(rate_/1000*ms,0);List<int> r=new List<int>(rate_/1000*ms,0);List<Crest> c=new List<Crest>();
+    int many=crests(wind)*(ms+LASTS)/3600000+1;
+    for(int i=0;i<many;i+=1){                      // anywhere on the water alike, so more of them far off than near: the distance goes as the square root of chance
+        int far=m_max(m_isqrt((d.toss()>>10))*FARTHEST/1024,NEAREST);int way=(d.toss()>>20)*4;int side=m_sin(way);int k=65536*1000/far;
+        c.push(new Crest{when:(d.toss()>>10)*(ms+LASTS)/(1<<20)-LASTS,left_:k*(16384-side*6/10)/16384,right_:k*(16384+side*6/10)/16384,big:300+(d.toss()>>20)*(d.toss()>>20)/600});}
+    for(int t=0;t<ms;t+=1){
+        for(int i=0;i<c.len();i+=1){Crest q=c[i];int at_=t-q.when;if(at_<0||at_>=LASTS){continue;}
+            int x=at_*1024/LASTS;int e=x*4;if(x>250){e=(1024-x)*1024/774;}e=e*(300+dice(seed+i*7,at_/45))/1000;                    // it topples in lumps along its length
+            int air=WHITE/1000*WHITE_DEEP/20*q.big/1024*e/LASTS*2/1024;int n=air*1000/m_max(w.kind.mean,1)+1;int g=1024;if(n>24){g=m_isqrt(n*1048576/24);n=24;}  // cubic mm this millisecond; past so many each stands for several
+            for(int j=0;j<n;j+=1){w.bubble(d,9000,q.left_*g/1024,q.right_*g/1024);}}
+        w.ring();for(int j=0;j<AT_ONCE;j+=1){int o=t*AT_ONCE+j;if(o<l.len()){l[o]=w.left[j];r[o]=w.right[j];}}}
+    List<List<int>> both=new List<List<int>>();both.push(l);both.push(r);return both;}

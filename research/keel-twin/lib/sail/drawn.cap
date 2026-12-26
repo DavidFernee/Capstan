@@ -1,7 +1,7 @@
 // Digital twins: sail/drawn. A Tallship drawn: plank by plank, spar by spar, cloth by cloth. The hull is the one that was weighed.
 //
 //   Vessel v=drawn(q,h);      v.parts()      for scene()
-export struct Vessel { Soup wood;Soup rig;Soup yards;Soup cloth;Soup gear;Soup folk;Soup flags;List<Soup> parts(){List<Soup> l=new List<Soup>();l.push(self.wood);l.push(self.rig);l.push(self.yards);l.push(self.cloth);l.push(self.gear);l.push(self.folk);l.push(self.flags);return l;} }
+export struct Vessel { Soup wood;Soup rig;Soup yards;Soup cloth;Soup gear;List<Soup> folk;Soup flags;List<Soup> parts(){List<Soup> l=new List<Soup>();l.push(self.wood);l.push(self.rig);l.push(self.yards);l.push(self.cloth);l.push(self.gear);l.push(self.flags);for(int i=0;i<self.folk.len();i+=1){l.push(self.folk[i]);}return l;} }
 const int STRAKES=30;
 // Which paint a strake has: bottom, bare side, wale, or the painted work above.
 int coat(Tallship q,int l){Dress d=q.dress;int rgb=d.side;if(l>=4096-110){rgb=d.low;}if(l<700){rgb=d.upper;}else{if(l<1024){rgb=d.band;}}return painted(q.livery,l,false,rgb);}
@@ -149,11 +149,11 @@ export void british_flag(Soup s,P3 o,int w,int h,British which){
     match(which){case Red_ensign{ground=FLAG_RED;cross=false;}case White_ensign{}case Blue_ensign{ground=FLAG_BLUE;cross=false;}case Saint_george{corner=false;}}
     field(s,o,w,h,ground);if(corner){union_(s,o,w,h);}
     if(cross){sewn_on(s,o,w,h,FLAG_RED,12,nums("467 0 533 0 533 1000 467 1000"));sewn_on(s,o,w,h,FLAG_RED,12,nums("0 433 1000 433 1000 567 0 567"));}}
-// crewed: with her people, who take some ten seconds each to grow and clothe.
-export Vessel drawn(Tallship q,Hull h,bool crewed){
-    Vessel v=new Vessel{wood:soup(),rig:soup(),yards:soup(),cloth:soup(),gear:soup(),folk:soup(),flags:soup()};Soup s=v.wood;if(q.plated){plates(s,q,h,-1);plates(s,q,h,1);round_stern(s,q,h);}else{skin(s,q,h,-1);skin(s,q,h,1);if(counter_round(q)){round_stern(s,q,h);}else{stern_board(s,q,h);}}spine(s,q,h);head_(s,q,h);
+// crew: her people, or nobody() to leave them ashore.
+export Vessel drawn(Tallship q,Hull h,List<Person> crew){
+    Vessel v=new Vessel{wood:soup(),rig:soup(),yards:soup(),cloth:soup(),gear:soup(),folk:new List<Soup>(),flags:soup()};Soup s=v.wood;if(q.plated){plates(s,q,h,-1);plates(s,q,h,1);round_stern(s,q,h);}else{skin(s,q,h,-1);skin(s,q,h,1);if(counter_round(q)){round_stern(s,q,h);}else{stern_board(s,q,h);}}spine(s,q,h);head_(s,q,h);
     for(int i=0;i<q.castles.len();i+=1){castle(s,q,h,q.castles[i],i);}
     for(int i=0;i<q.floors.len();i+=1){floor_(s,q,h,q.floors[i]);for(int k=0;k<q.floors.len();k+=1){Floor a=q.floors[i];Floor b=q.floors[k];if(b.up_from>a.up_to+500&&b.from>a.from&&b.from<=a.to+200){bulkhead(s,q,h,b.from,a.up_to-20,b.up_from+20,-1);}if(b.up_to>a.up_from+500&&b.to>=a.from-200&&b.to<a.to&&b.from<a.from+1500){bulkhead(s,q,h,b.to,a.up_from-20,b.up_to+20,1);}}}
     for(int i=0;i<q.masts.len();i+=1){raise_(v.rig,q,q.masts[i]);stand(v.rig,q,h,q.masts[i]);}stays_up(v.rig,q,h);if(has_jibboom(q)){ahead(v.rig,q,h);}for(int i=0;i<q.sails.len();i+=1){sail_set(v.yards,v.cloth,q,h,i);}
-    fit_out(v,q,h,crewed);return v;
+    fit_out(v,q,h,crew);return v;
 }

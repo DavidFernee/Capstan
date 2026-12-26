@@ -84,25 +84,37 @@ export void anchor(Soup s,P3 p,int side,int k){
     tube(s,TIMBER,0x3A2418,p_add(a,60,-k/2,0),p_add(a,60,k/2,0),55,55,8,true);
     tube(s,METAL,0x141517,b,p_add(b,-k/3,k*45/100,0),50,30,8,true);tube(s,METAL,0x141517,b,p_add(b,-k/3,-k*45/100,0),50,30,8,true);
 }
+// An anchor at the cathead: its long wooden stock upright and bound with iron, its shank level along the side, its arms flat against it. p: the middle of the stock.
+export void anchor_up(Soup s,P3 p,int side,int k){
+    int iron=0x16171A;tube(s,TIMBER,0x33180E,p,p_add(p,0,k*62/100,side*30),92,62,8,true);tube(s,TIMBER,0x33180E,p,p_add(p,0,-k*62/100,-side*20),92,62,8,true);
+    for(int i=-2;i<=2;i+=1){if(i!=0){P3 q=p_add(p,0,k*i*26/100,side*i*8);tube(s,METAL,iron,p_add(q,0,-22,0),p_add(q,0,22,0),94-m_abs(i)*8,94-m_abs(i)*8,8,true);}}
+    P3 a=p_add(p,-190,0,0);P3 b=p_add(p,k,-30,side*40);tube(s,METAL,iron,a,b,44,58,10,true);
+    for(int i=0;i<10;i+=1){int t=i*4096/10;int u=(i+1)*4096/10;tube(s,METAL,iron,p_add(a,-95+95*m_cos(t)/16384,95*m_sin(t)/16384,0),p_add(a,-95+95*m_cos(u)/16384,95*m_sin(u)/16384,0),20,20,6,true);}
+    for(int i=-1;i<=1;i+=2){P3 last=b;for(int j=1;j<=4;j+=1){P3 q=p_add(b,-k*j*j/62,i*k*j*11/100,0);tube(s,METAL,iron,last,q,58-j*7,58-(j+1)*7,8,true);last=q;}box(s,METAL,iron,p_add(last,40,-i*60,0),20,95,62);}
+}
 // A staved deck bucket with two hoops and a rope handle.
 export void bucket(Soup s,P3 p){
     tube(s,TIMBER,0xC2A878,p,p_add(p,0,290,0),125,158,14,false);tube(s,TIMBER,0x4A3A28,p_add(p,0,40,0),p_add(p,0,41,0),124,124,14,true);tube(s,TIMBER,0x8D7550,p_add(p,0,45,0),p_add(p,0,75,0),134,138,14,false);tube(s,TIMBER,0x8D7550,p_add(p,0,215,0),p_add(p,0,245,0),154,157,14,false);
     P3 last=p_add(p,-155,275,0);for(int k=1;k<=8;k+=1){int a=2048-k*256;P3 q=p_add(p,155*m_cos(a)/16384,275+150*m_sin(a)/16384,60*m_sin(a)/16384);rope(s,last,q,9,0,0xA08D6A);last=q;}
 }
-// A cylindrical fender with an eye at its head, below the origin.
+// A cylindrical fender with an eye at its head, below the origin: white, with a blue stripe round it near the top and the bottom. David.
 void fender_(Soup s,int x,int z){
-    tube(s,PAINT,0x1A1C1F,p3(x,-1500,z),p3(x,-1420,z),115,178,20,true);tube(s,PAINT,0x20242A,p3(x,-1420,z),p3(x,-640,z),180,180,20,false);tube(s,PAINT,0x1A1C1F,p3(x,-640,z),p3(x,-560,z),178,105,20,true);
-    rope(s,p3(x,-565,z),p3(x,-450,z),13,0,0xC9B98F);ball(s,LAID,0xC9B98F,p3(x,-450,z),24,30,24);
+    List<int> c=new List<int>();pair_(c,-1505,40);pair_(c,-1492,100);pair_(c,-1462,146);pair_(c,-1418,172);pair_(c,-1370,180);pair_(c,-1290,180);pair_(c,-770,180);pair_(c,-690,180);pair_(c,-642,172);pair_(c,-598,146);pair_(c,-568,100);pair_(c,-552,52);pair_(c,-505,46);
+    int g=group(s);int n=20;for(int i=0;i<c.len()/2-1;i+=1){int rgb=0xE3E3DC;if(i==4||i==6){rgb=0x1F4C97;}for(int k=0;k<n;k+=1){int a=k*4096/n;int b=(k+1)*4096/n;int y=c[i*2];int r=c[i*2+1];int y2=c[i*2+2];int r2=c[i*2+3];
+        quad(s,g,PAINT,rgb,p3(x+r*m_cos(b)/16384,y,z+r*m_sin(b)/16384),p3(x+r*m_cos(a)/16384,y,z+r*m_sin(a)/16384),p3(x+r2*m_cos(a)/16384,y2,z+r2*m_sin(a)/16384),p3(x+r2*m_cos(b)/16384,y2,z+r2*m_sin(b)/16384),0,0,99,99);}}
+    rope(s,p3(x,-525,z),p3(x,-450,z),13,0,0xC9B98F);ball(s,LAID,0xC9B98F,p3(x,-450,z),24,30,24);
 }
+void pair_(List<int> c,int a,int b){c.push(a);c.push(b);}
 export Soup fender(){Soup s=soup();fender_(s,0,0);return s;}
-// A fender board with its three fenders behind it, as Enterprize carries them on her shrouds: David, who sails in her. The fenders go
-// between the shrouds, and the board lies outside them all. Outboard is -Z.
+// A fender board about its middle, with its two lanyards' eyes: three fenders hang between it and the ship. Outboard is -Z.
 export Soup board(){
-    Soup s=soup();for(int k=-1;k<=1;k+=1){fender_(s,k*FENDER_GAP,0);}
-    box(s,TIMBER,0x8A6A42,p3(0,-1040,-214),1300,150,32);for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x5E452A,p3(k*1000,-1040,-222),50,160,40);rope(s,p3(k*1080,-890,-214),p3(k*1080,-840,-214),13,0,0xC9B98F);ball(s,LAID,0xC9B98F,p3(k*1080,-840,-214),24,28,24);}return s;
+    Soup s=soup();box(s,TIMBER,0x8A6A42,p3(0,0,0),1300,150,32);for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x5E452A,p3(k*1000,0,-8),50,160,40);rope(s,p3(k*1080,150,0),p3(k*1080,200,0),13,0,0xC9B98F);ball(s,LAID,0xC9B98F,p3(k*1080,200,0),24,28,24);}return s;
 }
 // One metre of line for the engine to stretch: see K7_SPAN. 22 mm, in 40 pieces.
 export Soup strand(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=40;i+=1){c.push(p3(i*25,0,0));}line_along(s,BRAIDED,c,16,WARP);return s;}
+// The same of a heaving line: light, pale and a quarter as thick; and the monkey's fist that weights its end, about its middle.
+export Soup heaving_line(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=40;i+=1){c.push(p3(i*25,0,0));}line_along(s,LAID,c,5,0xD8C9A0);return s;}
+export Soup monkeys_fist(){Soup s=soup();ball(s,LAID,0xD8C9A0,p3(0,0,0),40,40,40);for(int k=0;k<3;k+=1){for(int j=-1;j<=1;j+=1){List<P3> c=new List<P3>();for(int i=0;i<=16;i+=1){int a=i*256;int r=43-m_abs(j)*4;int x=r*m_cos(a)/16384;int y=r*m_sin(a)/16384;P3 q=p3(x,y,j*17);if(k==1){q=p3(j*17,x,y);}if(k==2){q=p3(y,j*17,x);}c.push(q);}line_along(s,LAID,smooth_path(c,2),6,0xD8C9A0);}}return s;}
 // The eye of a line dropped over a bollard: a turn of rope with its splice.
 export Soup line_eye(){Soup s=soup();List<P3> c=new List<P3>();for(int i=0;i<=16;i+=1){int a=2048+140+i*(4096-280)/16;c.push(p3(222*m_cos(a)/16384,24*m_sin(a)/16384,190*m_sin(a)/16384));}line_along(s,BRAIDED,smooth_path(c,3),16,WARP);
     // The splice, tapering, where the two parts come together.
@@ -119,19 +131,30 @@ export void grated_hatch(Soup s,int x,int y,int hx,int hz){
     for(int i=0;i<=gz;i+=1){int pz=-hz+2*t+(hz-2*t)*2*i/gz;box(s,TIMBER,shade(0x8A6236,i+50),p3(x,y+high-26,pz),hx-2*t,19,17);}
 }
 // The forward house, as high as the after one: a door facing aft to the galley, and one facing port to the
-// foc'sle. Each has a sliding hatch in the roof above it, drawn part way back, and a sill to step over.
+// foc'sle, where the fenders and the climbing gear are kept. Each has a sliding hatch in the roof above it, drawn back, and a sill to step over.
+export const int COMPANION_DEEP=1060;export const int LADDER_HEAD=660;export const int LADDER_FOOT=300;       // the ladder: how far down it goes, and how far out its head and foot are
+// Its ladder, against the forward side. x: the middle of the door; deck: what whoever goes down it steps off.
+export void companion_ladder(Soup s,int x,int deck){for(int i=1;i<6;i+=1){box(s,TIMBER,0x8A6236,p3(x-282,deck-COMPANION_DEEP*i/6,LADDER_FOOT),14,16,170);}for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x7A5228,p3(x-284,deck-COMPANION_DEEP/2,LADDER_FOOT+k*180),12,COMPANION_DEEP/2,22);}}
 export void forward_house(Soup s,int x,int y,int hx,int hy,int hz,int rgb,int roof){
-    house(s,x,y,hx,hy,hz,rgb,roof);int top=y+2*hy+70;int dw=300;int dark=0x0C0908;int door=0x8E4A20;int panel=0xA55A2A;
+    int top=y+2*hy+70;int dw=300;int dark=0x0C0908;int door=0x8E4A20;int panel=0xA55A2A;int fx=x-hx+dw+190;int az=hz;
+    // The house itself, built round the companionway, which is a real hole: through its side, its roof and, where the planks stop short, the deck.
+    int a0=fx-dw;int a1=fx+dw;int back=-150;int open_=180;
+    box(s,PLANKED,rgb,p3((x-hx+a0)/2,y+hy,0),(a0-x+hx)/2,hy,hz);box(s,PLANKED,rgb,p3((a1+x+hx)/2,y+hy,0),(x+hx-a1)/2,hy,hz);box(s,PLANKED,rgb,p3(fx,y+hy,(back-hz)/2),dw,hy,(back+hz)/2);
+    box(s,DECKING,roof,p3((x-hx-90+a0)/2,y+2*hy+35,0),(a0-x+hx+90)/2,38,hz+90);box(s,DECKING,roof,p3((a1+x+hx+90)/2,y+2*hy+35,0),(x+hx+90-a1)/2,38,hz+90);box(s,DECKING,roof,p3(fx,y+2*hy+35,(open_-hz-90)/2),dw,38,(open_+hz+90)/2);
+    for(int side=-1;side<=1;side+=2){for(int k=-1;k<=1;k+=1){if(side>0&&k<1){continue;}
+        box(s,GLASS,0x10181C,p3(x+k*hx*6/10,y+hy*12/10,side*(hz+6)),hx/5,hy*38/100,14);box(s,TIMBER,0x2C1A10,p3(x+k*hx*6/10,y+hy*12/10,side*(hz+2)),hx/5+45,hy*38/100+45,12);}}
+    // The well under it, lined and dark.
+    int foot=y-COMPANION_DEEP;int lined=0x2A1A12;int mid=(back+hz)/2;int half_=(hz-back)/2;int up=(y+2*hy-foot)/2;
+    for(int k=-1;k<=1;k+=2){box(s,TIMBER,lined,p3(fx+k*(dw+2),foot+up,mid-8),4,up,half_-12);}box(s,TIMBER,lined,p3(fx,foot+up,back+4),dw,up,4);box(s,TIMBER,lined,p3(fx,(foot+y-24)/2,790),dw,(y-24-foot)/2,6);box(s,TIMBER,lined,p3(fx,foot-6,mid),dw,6,half_);
     // Galley, facing aft (+X): frame, dark opening, two leaves folded back against the house, the slide.
     int ax=x+hx;box(s,CLOTH,dark,p3(ax+4,y+hy+30,0),6,hy-20,dw);
     for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x3A1C10,p3(ax+16,y+hy+30,k*(dw+32)),26,hy,34);box(s,TIMBER,door,p3(ax+30,y+hy+20,k*(dw+72+dw/2)),16,hy-60,dw/2-6);for(int q=0;q<2;q+=1){box(s,TIMBER,panel,p3(ax+48,y+hy*(6+q*8)/10+20,k*(dw+72+dw/2)),6,hy*3/10,dw/2-52);}ball(s,METAL,0xB08A3A,p3(ax+62,y+hy,k*(dw+92)),20,20,20);}
     box(s,TIMBER,0x3A1C10,p3(ax+18,y+60,0),30,34,dw+60);box(s,TIMBER,0x6E3A1C,p3(x+hx-420,top+22,0),330,26,dw+40);for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x3A1C10,p3(x+hx-370,top+10,k*(dw+66)),470,28,24);}
     box(s,CLOTH,dark,p3(x+hx-50,top-20,0),60,24,dw);
     // Foc'sle, facing port (+Z), at the forward end.
-    int fx=x-hx+dw+190;int az=hz;box(s,CLOTH,dark,p3(fx,y+hy+30,az+4),dw,hy-20,6);
     for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x3A1C10,p3(fx+k*(dw+32),y+hy+30,az+16),34,hy,26);}
     box(s,TIMBER,door,p3(fx+dw*2+40,y+hy+20,az+30),dw-30,hy-60,16);for(int q=-1;q<=1;q+=2){box(s,TIMBER,panel,p3(fx+dw*2+40+q*(dw-30)/2,y+hy+20,az+48),(dw-30)*38/100,hy-120,6);}ball(s,METAL,0xB08A3A,p3(fx+dw+60,y+hy,az+58),20,20,20);
-    box(s,TIMBER,0x3A1C10,p3(fx,y+60,az+18),dw+60,34,30);box(s,TIMBER,0x6E3A1C,p3(fx,top+22,hz-400),dw+40,26,300);for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x3A1C10,p3(fx+k*(dw+66),top+10,hz-350),24,28,440);}
+    box(s,TIMBER,0x3A1C10,p3(fx,y+28,az+18),dw+60,34,30);box(s,TIMBER,0x6E3A1C,p3(fx,top+22,open_-300),dw+40,26,300);for(int k=-1;k<=1;k+=2){box(s,TIMBER,0x3A1C10,p3(fx+k*(dw+66),top+10,hz-630),24,28,650);}   // slid right back, for whoever goes down
     // Handrails along the roof, on turned stands.
     for(int side=-1;side<=1;side+=2){int rz=side*(hz-40);int from=x-hx+100;int to=x+hx-100;if(side>0){from=fx+dw+160;}tube(s,TIMBER,0x8A4E24,p3(from,top+70,rz),p3(to,top+70,rz),21,21,10,true);for(int i=0;i<=3;i+=1){int q=from+60+(to-from-120)*i/3;tube(s,TIMBER,0x6A3818,p3(q,top-6,rz),p3(q,top+62,rz),24,17,8,false);}}
 }
@@ -166,9 +189,13 @@ export Soup made_fast(){
     // The locking turn: once more round and rising, then down across its own part and over the three below, which pin it.
     for(int i=1;i<=9;i+=1){int a=2048+i*4096/10;c.push(p3(133*m_cos(a)/16384,440+i*7,133*m_sin(a)/16384));}
     c.push(p3(-104,486,104));c.push(p3(-46,452,152));c.push(p3(24,392,166));
-    c.push(p3(130,240,215));c.push(p3(40,80,330));c.push(p3(-60,20,470));c.push(p3(-86,17,640));c.push(p3(-30,17,800));
-    // The coil: its middle at (330,0,580).
-    int cx=330;int cz=580;int turns=0;
+    c.push(p3(130,240,215));c.push(p3(-60,80,340));c.push(p3(-300,20,440));c.push(p3(-416,17,640));c.push(p3(-380,17,820));coil_down(s,c);return s;
+}
+// The same line before it is taken to the post, or when it is home again: only the coil.
+export Soup coiled(){Soup s=soup();List<P3> c=new List<P3>();c.push(p3(-416,17,640));c.push(p3(-380,17,820));coil_down(s,c);return s;}
+export const int COIL_IN=640;                    // its middle, straight inboard of the post
+void coil_down(Soup s,List<P3> c){
+    int cx=0;int cz=COIL_IN;int turns=0;
     for(int layer=0;layer<5;layer+=1){int wide=4-layer/2;for(int t=0;t<wide;t+=1){
         for(int k=0;k<16;k+=1){int a=1500+k*256;int f=t*16+k;int r=404-f*34/16-layer*5;if(layer%2==1){r=404-(wide*16-f)*34/16-layer*5;}
             r+=soft(turns*400+k*90,layer*500,170)*64/1024-32;int y=17+layer*27+soft(k*70+turns*237,900,150)*20/1024;
@@ -181,5 +208,4 @@ export Soup made_fast(){
     // Its end: cut square, sealed, and whipped with dark twine for a couple of fingers' breadth.
     int n=path.len();P3 end=path[n-1];List<P3> band=new List<P3>();P3 back=p_unit(p_sub(path[n-3],end));band.push(p_add(end,back.x*46/16384,back.y*46/16384,back.z*46/16384));band.push(p_add(end,back.x*8/16384,back.y*8/16384,back.z*8/16384));
     line_along(s,LAID,band,17,0x3A342C);tube(s,CLOTH,0x111112,p_add(end,back.x*10/16384,back.y*10/16384,back.z*10/16384),p_add(end,-back.x*4/16384,-back.y*4/16384,-back.z*4/16384),16,13,12,true);
-    return s;
 }

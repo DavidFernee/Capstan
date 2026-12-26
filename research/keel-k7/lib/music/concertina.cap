@@ -1,0 +1,46 @@
+// Keel library: music/concertina. An Anglo concertina: two six-sided ends of rosewood, a rail, a strap and ten bone buttons to each, and
+// five folds of black leather between, with gold stars on them. Made to the size of the one that the hands library plays (research/keel-hands,
+// lib/squeezed), which follows no one maker's drawing.
+//
+// Two bones carry it: 0 the left end, 1 the right. Every ring of the bellows is so much of the way from one to the other, so they open, shut
+// and bend with the ends. `squeezed` is its pose for a frame. Sizes in the drawing are fortieths of a millimetre, as people's are.
+const int FOLDS=5;const int WALL=26;                       // half across the flats; folds; how wide a wall of one is
+P3 of_mm(int x10,int y10,int z10){return p3(x10*4,y10*4,z10*4);}
+// Corner i of a six-sided ring, flats above and below: tenths of a millimetre.
+P3 hexed(int half10,int i,int z10){int a=(i%6)*4096/6;int r=half10*1182;int c=m_cos(a);int s=m_sin(a);return of_mm(r/1024*c/16384,r/1024*s/16384,z10);}
+void ring_(Soup s,int mat,int rgb,int h0,int z0,int h1,int z1){for(int i=0;i<6;i+=1){quad(s,0,mat,rgb,hexed(h0,i,z0),hexed(h0,i+1,z0),hexed(h1,i+1,z1),hexed(h1,i,z1),0,0,0,0);}}
+void lid_(Soup s,int mat,int rgb,int half,int z,int way){for(int i=0;i<6;i+=1){P3 a=hexed(half,i,z);P3 b=hexed(half,i+1,z);if(way<0){P3 t=a;a=b;b=t;}tri(s,0,mat,rgb,of_mm(0,0,z),0,0,a,0,0,b,0,0);}}
+// One end, its inner face at half the gap. side: 1 left, -1 right.
+void an_end(Soup s,int side){
+    int z=BOX_GAP*5;int out_=z+END_DEEP*10;Soup t=soup();
+    ring_(t,PAINT,ROSEWOOD,775,z,775,out_-40);ring_(t,PAINT,ROSEWOOD,775,out_-40,735,out_);lid_(t,PAINT,ROSEWOOD,735,out_,1);lid_(t,PAINT,0x17100C,775,z,-1);
+    ring_(t,PAINT,0x8A6A3A,779,z+60,779,z+75);ring_(t,PAINT,0x8A6A3A,779,out_-95,779,out_-80);                                // two strings of boxwood let into it
+    // The pierced work: what shows through is the dark of the inside.
+    for(int i=0;i<30;i+=1){int a=i*4096/30;int r=640;int l=52;int w=15;if(i%2==1){l=34;w=21;}leaf_(t,r*m_cos(a)/16384,r*m_sin(a)/16384,a,l,w,out_);}
+    for(int i=0;i<18;i+=1){int a=i*4096/18;int x=540*m_cos(a)/16384;if(x>120){continue;}leaf_(t,x,540*m_sin(a)/16384,a+512,36,12,out_);}
+    // The rail, the strap over the hand from one end of it to the other, and its two brass screws.
+    box(t,PAINT,ROSEWOOD,of_mm(RAIL_AT*10,0,out_+RAIL_OUT*5),60*4,560*4,RAIL_OUT*5*4);
+    P3 was=p3(0,0,0);for(int i=0;i<=14;i+=1){int a=i*2048/14;P3 q=p3(0,-585*m_cos(a)/16384,out_+40+470*m_sin(a)/16384);if(i>0){for(int k=0;k<2;k+=1){int in_=k*22;P3 a0=strap_(was,-125,in_);P3 a1=strap_(was,125,in_);P3 b0=strap_(q,-125,in_);P3 b1=strap_(q,125,in_);if(k==0){quad(t,0,CLOTH,HIDE_,a0,a1,b1,b0,0,0,0,0);}else{quad(t,0,CLOTH,HIDE_,a1,a0,b0,b1,0,0,0,0);}}
+            for(int k=-1;k<=1;k+=2){P3 a0=strap_(was,k*125,0);P3 a1=strap_(was,k*125,22);P3 b0=strap_(q,k*125,0);P3 b1=strap_(q,k*125,22);if(k>0){quad(t,0,CLOTH,HIDE_,a0,a1,b1,b0,0,0,0,0);}else{quad(t,0,CLOTH,HIDE_,a1,a0,b0,b1,0,0,0,0);}}}was=q;}
+    for(int k=-1;k<=1;k+=2){tube(t,BRASS,0xB08A3E,of_mm(RAIL_AT*10,k*592,out_+20),of_mm(RAIL_AT*10,k*612,out_+20),36*4,30*4,8,true);}
+    // Two rows of five buttons.
+    for(int r=0;r<2;r+=1){for(int i=0;i<5;i+=1){tube(t,PAINT,0xE9DFC6,of_mm(-300-r*165,(i-2)*165+r*30,out_-10),of_mm(-300-r*165,(i-2)*165+r*30,out_+62),26*4,24*4,8,true);}}
+    // The other end is the same in a mirror.
+    for(int i=0;i<t.t.len();i+=18){for(int k=0;k<3;k+=1){s.t.push(t.t[i+k]);}for(int c=0;c<3;c+=1){int k=c;if(side<0){k=2-c;}int o=i+3+k*5;s.t.push(t.t[o]);s.t.push(t.t[o+1]);s.t.push(t.t[o+2]*side);s.t.push(0);s.t.push(0);}}
+}
+const int ROSEWOOD=0x4A2114;const int HIDE_=0x3A2418;
+P3 strap_(P3 q,int x,int in_){int far=m_max(m_isqrt(q.y*q.y+400*400),1);return of_mm(RAIL_AT*10+x,q.y-q.y*in_/far,q.z-in_*400/far);}
+void leaf_(Soup t,int x,int y,int a,int l,int w,int z){int c=m_cos(a);int s=m_sin(a);quad(t,0,PAINT,0x0B0807,of_mm(x+l*c/16384,y+l*s/16384,z+2),of_mm(x-w*s/16384,y+w*c/16384,z+2),of_mm(x-l*c/16384,y-l*s/16384,z+2),of_mm(x+w*s/16384,y-w*c/16384,z+2),0,0,0,0);}
+export Soup concertina(){
+    Soup s=soup();an_end(s,1);an_end(s,-1);
+    int long_=BOX_GAP*10/FOLDS;int run=long_*3/8;int deep=m_isqrt(WALL*WALL*100-run*run);int top=740;int low=740-deep;
+    for(int f=0;f<FOLDS;f+=1){int z=-BOX_GAP*5+f*long_;int a=long_/8;
+        ring_(s,CLOTH,LEATHER_,top,z,top,z+a);ring_(s,CLOTH,LEATHER_,top,z+a,low,z+long_/2);ring_(s,CLOTH,LEATHER_,low,z+long_/2,top,z+long_-a);ring_(s,CLOTH,LEATHER_,top,z+long_-a,top,z+long_);
+        // A star on each face of each wall, half a millimetre proud of it.
+        for(int i=0;i<6;i+=1){for(int w=0;w<2;w+=1){int z0=z+a;int z1=z+long_/2;int h0=top;int h1=low;if(w==1){z0=z1;z1=z+long_-a;h0=low;h1=top;}for(int q=0;q<2;q+=1){star_(s,i,h0,z0,h1,z1,q);}}}}
+    for(int i=0;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+3+c*5;s.t[o+3]=bones_of(0,1);s.t[o+4]=m_clamp((BOX_GAP*20-s.t[o+2])*1024/(BOX_GAP*40),0,1024)*65535/1024;}}
+    return s;
+}
+const int LEATHER_=0x181410;
+P3 on_wall(int i,int h0,int z0,int h1,int z1,int along,int up){P3 a=p_mix(hexed(h0,i,z0),hexed(h0,i+1,z0),along,1000);P3 b=p_mix(hexed(h1,i,z1),hexed(h1,i+1,z1),along,1000);P3 p=p_mix(a,b,up,1000);int off=22;if(h1>h0){off=-22;}return p3(p.x+p.x*9/2900,p.y+p.y*9/2900,p.z+off);}
+void star_(Soup s,int i,int h0,int z0,int h1,int z1,int q){int a=95;int b=60;if(q==1){a=30;b=380;}quad(s,0,CLOTH,0xC79A3C,on_wall(i,h0,z0,h1,z1,500-a,500),on_wall(i,h0,z0,h1,z1,500,500-b),on_wall(i,h0,z0,h1,z1,500+a,500),on_wall(i,h0,z0,h1,z1,500,500+b),0,0,0,0);}

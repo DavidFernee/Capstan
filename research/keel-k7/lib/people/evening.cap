@@ -11,7 +11,7 @@ export Guest guest(int i){
     // Only grown men and women come to this party. The numbers are chosen for it; if ever one is not, somebody of a proper age comes instead.
     while(p.face.age.years()<YOUNGEST||p.face.age.years()>OLDEST){seed+=101;p=person_from(seed);}
     p.wears.hat=0;p.wears.vest=0;int st=hair_done(i);if(st>=0){p.hair.style=st;}if(i==1||i==10){p.hair.long_=LET_DOWN+280;}if(i==6){p.hair.long_=LET_DOWN+90;}
-    return new Guest{who:p,wears:guest_wears(i)};
+    p.build=as_made(p.build);return new Guest{who:p,wears:guest_wears(i)};
 }
 // Hair done for the evening: worn down, a bob, a low bun, tied back; below nothing, as it usually is.
 int hair_done(int i){if(i==11||i==13){return 8;}if(i==12){return 6;}return eleven(i,-1,2,8,-1,4,-1,2,2,4,-1,2);}
@@ -19,7 +19,7 @@ export bool of_age(Guest g){return g.who.face.age.years()>=YOUNGEST&&g.who.face.
 // ---- cloth ----
 // The shader paints evening cloths by name. The name goes in the last bits of the colour: 3 in blue, then two in green and two in red.
 int stuffed(int rgb,int stuff){return (rgb&0xFCFCFC)|3|((stuff&3)<<8)|(((stuff>>2)&3)<<16)|(3<<24);}
-int dye(Evening e){return stuffed(e.rgb,e.stuff);}
+int cloth_dye(Evening e){return stuffed(e.rgb,e.stuff);}
 int as_shirt(Evening e,int rgb){if(e.under==POLO){return stuffed(rgb,CREPE);}return stuffed(rgb,POPLIN);}      // a polo is knitted
 int ramp_of(int y,int a,int b,int u,int v){return u+(v-u)*(m_clamp(y,a,b)-a)/(b-a);}
 int hump(int x,int half){int k=m_max(1024-m_abs(x)*1024/m_max(half,1),0);return ease(k);}                 // 1024 at nothing, gone at half
@@ -31,7 +31,7 @@ int hip_skin(Body b,Body l,int x,int y,int d,int c,int reach){
 }
 // A band laid over the body from place to place: a strap, a lapel's edge, the welt of a pocket. at_: places inside the
 // body, to_: which way to look from each for the skin, across: which way the band is wide. Tenths of a millimetre.
-void band(Soup s,Body b,int mat,int rgb,List<P3> at_,List<P3> to_,List<P3> across,List<int> half,int proud,int thick,int bones,int weight){
+void ring_band(Soup s,Body b,int mat,int rgb,List<P3> at_,List<P3> to_,List<P3> across,List<int> half,int proud,int thick,int bones,int weight){
     int n=at_.len();int q=4;int m=q*2+2;List<P3> p=new List<P3>();
     for(int i=0;i<n;i+=1){for(int k=0;k<m;k+=1){int step_=k;int up=0;if(k>q){step_=m-1-k;up=thick;if(step_==0||step_==q){up=thick*7/10;}}int w=half[i]*(step_*2-q)/q;P3 a=across[i];P3 o=p_add(at_[i],a.x*w/16384,a.y*w/16384,a.z*w/16384);P3 d=to_[i];int e=skin_along(b,o.x,o.y,o.z,d.x,d.y,d.z,2600)+proud+up;p.push(p_add(o,d.x*e/16384,d.y*e/16384,d.z*e/16384));}}
     int g=group(s);for(int k=0;k<m;k+=1){int j=(k+1)%m;for(int i=0;i<n-1;i+=1){P3 c=p[i*m+k];P3 d=p[i*m+j];P3 e=p[i*m+m+j];P3 f=p[i*m+m+k];bound(s,g,mat,rgb,c,bones,weight,e,bones,weight,d,bones,weight);bound(s,g,mat,rgb,c,bones,weight,f,bones,weight,e,bones,weight);}}
@@ -86,7 +86,7 @@ void collar(Soup s,Coat c,int rgb,int back,int front,int fall,int point,int gap,
         for(int k=0;k<=m;k+=1){int off_=gap+(2060-gap)*(k*k/m+k)/(2*m);int e=ease(m_min(off_*1024/1300,1024));int top=front+(back-front)*e/1024;int near=1024-ease(m_clamp((off_-gap)*1024/560,0,1024));int deep=fall+point*near/1024;
             for(int i=0;i<=n+2;i+=1){int v=m_min(i,n)*1024/n;int lean=slant*near/1024*v/1024;int y=top-deep*v/1024;int out_=off_neck+v*62/1024;if(i==0){y=top-22;out_=off_neck-22;}if(i==1){y=top+4;out_=off_neck-6;}if(i==2){y=top-14;out_=off_neck+10;}if(i>n){out_-=16;y+=4+(i-n-1)*60;}
                 p.push(round_neck(c,y,3072+side*(off_+lean),out_,clear_+v*14/1024-m_max(i-n,0)*8));}
-            for(int i=0;i<5;i+=1){int low=14700+(15060-14700)*e/1024;int y=low+(top-14-low)*i/4;w.push(round_neck(c,y,3072+side*m_max(off_-8,0),off_neck-34,30));}}
+            for(int i=0;i<5;i+=1){int low=14700+80*e/1024;int y=low+(top-14-low)*i/4;w.push(round_neck(c,y,3072+side*m_max(off_-8,0),off_neck-34,30));}}
         int g=group(s);int r=n+3;for(int k=0;k<m;k+=1){for(int i=0;i<r-1;i+=1){Place a=p[k*r+i];Place b=p[k*r+r+i];Place d=p[k*r+r+i+1];Place e2=p[k*r+i+1];if(side>0){patch(s,g,CLOTH,rgb,a,d,b);patch(s,g,CLOTH,rgb,a,e2,d);}else{patch(s,g,CLOTH,rgb,a,b,d);patch(s,g,CLOTH,rgb,a,d,e2);}}}
         if(stand){int g2=group(s);for(int k=0;k<m;k+=1){for(int i=0;i<4;i+=1){Place a=w[k*5+i];Place b=w[k*5+5+i];Place d=w[k*5+6+i];Place e3=w[k*5+1+i];if(side>0){patch(s,g2,CLOTH,rgb,a,b,d);patch(s,g2,CLOTH,rgb,a,d,e3);}else{patch(s,g2,CLOTH,rgb,a,d,b);patch(s,g2,CLOTH,rgb,a,e3,d);}}}}}
 }
@@ -143,7 +143,7 @@ void trouser(Soup s,Skin b,int rgb,int side,Build f,int heel){
     for(int i=first;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int y=i+4+c*5;if(s.t[y]<1100){s.t[y]=s.t[y]-(1100-s.t[y])*6/10;}}}
 }
 void bare_leg(Soup s,Skin b,Person k,int side,int lining){ // with shorts of the dress's own cloth under the skirt
-    int o=0;if(side<0){o=4;}sheath(s,b,ON_THIGH_L+o,0,330,10,28,16,CLOTH,lining);int g=group(s);limb_skin(s,b,g,ON_THIGH_L+o,310,1000,24,30,k.face.skin,0);limb_skin(s,b,g,ON_SHIN_L+o,0,1000,32,30,k.face.skin,0);
+    int o=0;if(side<0){o=4;}sheath(s,b,ON_THIGH_L+o,0,330,10,28,16,CLOTH,lining);if(let _m=k.build.made){return;}int g=group(s);limb_skin(s,b,g,ON_THIGH_L+o,310,1000,24,30,k.face.skin,0);limb_skin(s,b,g,ON_SHIN_L+o,0,1000,32,30,k.face.skin,0);
     // The ankle itself, which turns with the foot inside the end of the shin.
     Place q=b.at(ON_SHIN_L+o,1000,3072,0);Place r=b.at(ON_SHIN_L+o,1000,1024,0);Place w=b.at(ON_SHIN_L+o,1000,0,0);int fo=9;if(side<0){fo=12;}blob(s,SKIN,k.face.skin,(q.p.x+r.p.x)/20,78,side*110,m_abs(r.p.x-q.p.x)/20,48,m_abs(m_abs(w.p.z)-1100)/10,fo);
 }
@@ -200,21 +200,21 @@ void bow_tie(Soup s,int rgb,List<int> r){int n=r.len()/7;int g=group(s);int m=12
 P3 bow_at(List<int> r,int i,int k,int m){int a=k*4096/m;int o=i*7;return p3(r[o]*10+r[o+3]*m_cos(a)*10/16384,r[o+1]*10+r[o+4]*m_sin(a)*10/16384,r[o+2]*10);}
 // How far the front edge of a jacket is from the middle, on a bearing, at a height (tenths): together at the button, open in a V
 // above it, cut away below. A double-breasted one crosses over, and hangs straight.
-const int BUTTON=10650;
+const int STUD=10650;
 int opening(int y,int cut_,bool lady){
-    int o=-14;if(cut_==DOUBLE){o=-250;if(y>BUTTON){o=-250+(y-BUTTON)*640/3300;}}
-    else{if(y>BUTTON){o=-14+(y-BUTTON)*350/3300;}if(y<BUTTON-900){int d=(BUTTON-900-y)/10;o=-14+d*d/95;}if(lady&&y>BUTTON){o=-14+(y-BUTTON)*330/3300;}}
+    int o=-14;if(cut_==DOUBLE){o=-250;if(y>STUD){o=-250+(y-STUD)*640/3300;}}
+    else{if(y>STUD){o=-14+(y-STUD)*350/3300;}if(y<STUD-900){int d=(STUD-900-y)/10;o=-14+d*d/95;}if(lady&&y>STUD){o=-14+(y-STUD)*330/3300;}}
     if(y>14000){o+=(y-14000)*330/860;}return o;
 }
 void jacket(Soup s,Coat c,Person k,Evening e){
-    bool lady=k.build.bust>0;int rgb=dye(e);int slack=0;if(lady){slack=30;}c.thick=32;c.fold=12;int low=8440;if(lady){low=8300;}
+    bool lady=k.build.bust>0;int rgb=cloth_dye(e);int slack=0;if(lady){slack=30;}c.thick=32;c.fold=12;int low=8440;if(lady){low=8300;}
     // The body: hardly any waist, soft shoulders. The left front lies over the right.
     for(int side=-1;side<=1;side+=2){List<int> r=new List<int>();for(int i=0;i<=46;i+=1){int y=low+i*(14862-low)/46;int ez=190-slack;if(y<9800){if(lady){ez+=(9800-y)/20;}else{ez-=(9800-y)*60/1360;}}if(y>10300&&y<11700){ez-=22;}if(y>13200){ez=190-slack-(y-13200)*50/1660;if(lady){ez+=(y-13200)*110/1660;}}if(side<0&&e.cut==DOUBLE){ez-=22;}
             coat_row(r,y,ez,opening(y,e.cut,lady),2064);}half_coat(s,c,CLOTH,rgb,r,34,side);}
     c.fold=0;
     // Lapels: the front turned back on itself, lying flat, narrow at the button and widest at the notch; a dinner jacket's is one smooth shawl of satin.
-    int sheen=dye(e);if(e.cut==DINNER){sheen=stuffed(0x101412,SATIN);}List<int> t=new List<int>();
-    for(int i=0;i<=25;i+=1){int y=BUTTON+60+i*145;int wide=22+m_min(i,22)*17+m_max(i-22,0)*30;if(lady){wide=wide*85/100;}if(e.cut==DINNER){wide=30+m_sin(m_min(i,14)*70)*250/16384;}else if(e.cut==DOUBLE){wide=60+i*16;if(i>=19&&i<23){wide+=(i-18)*26;}}else if(i>=20&&i<23){wide-=(i-19)*60;}
+    int sheen=cloth_dye(e);if(e.cut==DINNER){sheen=stuffed(0x101412,SATIN);}List<int> t=new List<int>();
+    for(int i=0;i<=25;i+=1){int y=STUD+60+i*145;int wide=22+m_min(i,22)*17+m_max(i-22,0)*30;if(lady){wide=wide*85/100;}if(e.cut==DINNER){wide=30+m_sin(m_min(i,14)*70)*250/16384;}else if(e.cut==DOUBLE){wide=60+i*16;if(i>=19&&i<23){wide+=(i-18)*26;}}else if(i>=20&&i<23){wide-=(i-19)*60;}
         int o=opening(y,e.cut,lady)-20;coat_row(t,y,222-slack+m_min(i,4)*3-m_max(y-13200,0)*84/1660,o,o+wide);}
     both_halves(s,c,CLOTH,sheen,t,8);
     collar(s,c,sheen,15290,14760,430,190,330,170,74,206-slack,false);
@@ -223,15 +223,15 @@ void jacket(Soup s,Coat c,Person k,Evening e){
     t=new List<int>();for(int i=0;i<=2;i+=1){coat_row(t,12960+i*90,212-slack,440,650);}half_coat(s,c,CLOTH,rgb,t,6,1);
     if(e.extras/SQUARE%2==1){int square=0xE8E6E0;if(e.tie==1){square=e.tie_rgb;}t=new List<int>();for(int i=0;i<=3;i+=1){coat_row(t,13080+i*75,202-i*4,465+i*12,625-i*34);}half_coat(s,c,CLOTH,stuffed(square,SATIN),t,5,1);}
     int dark=shade_by(e.rgb,45)|0x0A0808;
-    if(e.cut==DOUBLE){for(int i=0;i<3;i+=1){for(int q=-1;q<=1;q+=2){stud(s,c,dark,BUTTON-900+i*980,q*(170+m_max(i-1,0)*60),232-slack,11);}}}else{stud(s,c,dark,BUTTON,0,232-slack,11);if(!lady&&e.cut!=DINNER){stud(s,c,dark,BUTTON-920,24,238,11);}}
+    if(e.cut==DOUBLE){for(int i=0;i<3;i+=1){for(int q=-1;q<=1;q+=2){stud(s,c,dark,STUD-900+i*980,q*(170+m_max(i-1,0)*60),232-slack,11);}}}else{stud(s,c,dark,STUD,0,232-slack,11);if(!lady&&e.cut!=DINNER){stud(s,c,dark,STUD-920,24,238,11);}}
     t=new List<int>();for(int i=0;i<=8;i+=1){coat_row(t,low+20+i*190,240-slack,1965,2056);}half_coat(s,c,CLOTH,rgb,t,3,1);
 }
 void waistcoat(Soup s,Coat c,Evening e){ // close to the body, with a V, points at its hem, and satin behind
-    c.thick=26;c.fold=5;int rgb=dye(e);int lining=stuffed(shade_by(e.rgb,70),SATIN);for(int side=-1;side<=1;side+=2){List<int> t=new List<int>();for(int i=0;i<=20;i+=1){int y=9560+i*158;int o=-12;if(y>12000){o=-12+(y-12000)*250/2100;}if(i<4){o+=(4-i)*(4-i)*5;}int l=96+m_max(y-12600,0)*70/1400;if(side<0){l-=8;}coat_row(t,y,l,o,1000);}half_coat(s,c,CLOTH,rgb,t,22,side);
+    c.thick=26;c.fold=5;int rgb=cloth_dye(e);int lining=stuffed(shade_by(e.rgb,70),SATIN);for(int side=-1;side<=1;side+=2){List<int> t=new List<int>();for(int i=0;i<=20;i+=1){int y=9560+i*158;int o=-12;if(y>12000){o=-12+(y-12000)*250/2100;}if(i<4){o+=(4-i)*(4-i)*5;}int l=96+m_max(y-12600,0)*70/1400;if(side<0){l-=8;}coat_row(t,y,l,o,1000);}half_coat(s,c,CLOTH,rgb,t,22,side);
         t=new List<int>();for(int i=0;i<=20;i+=1){coat_row(t,9760+i*148,88,980,2060);}half_coat(s,c,CLOTH,lining,t,18,side);
         // Over the shoulder, front and back.
         t=new List<int>();for(int i=0;i<=11;i+=1){int y=12700+i*155;int o=-12+(y-12000)*250/2100;coat_row(t,y,98+i*7,o,1000-i*26-m_max(i-7,0)*36);}half_coat(s,c,CLOTH,rgb,t,12,side);
-        t=new List<int>();for(int i=0;i<=11;i+=1){coat_row(t,12700+i*160,94+i*7,1000+i*22,2060);}half_coat(s,c,CLOTH,lining,t,14,side);}
+        t=new List<int>();for(int i=0;i<=11;i+=1){coat_row(t,12700+i*160,100+i*10,1000+i*22,2060);}half_coat(s,c,CLOTH,lining,t,14,side);}
     c.fold=0;for(int i=0;i<5;i+=1){stud(s,c,shade_by(e.rgb,40)|0x0A0808,10150+i*440,0,112,9);}
     List<int> w=new List<int>();for(int i=0;i<=2;i+=1){coat_row(w,10240+i*70,108,360,600);}both_halves(s,c,CLOTH,rgb,w,6);
 }
@@ -287,13 +287,13 @@ void as_skin(Soup s,int first){for(int i=first;i<s.t.len();i+=18){for(int c=0;c<
 void over_shoulder(Soup s,Body b,int mat,int rgb,int side,int z,int z2,int half,int yf,int yb,int ruffle){
     List<P3> a=new List<P3>();List<P3> d=new List<P3>();List<P3> x=new List<P3>();List<int> w=new List<int>();int n=44;if(ruffle>0){n=90;}
     for(int i=0;i<=n;i+=1){int u=i*1024/n;int t=u*2;int mid=m_sin(t);int zz=side*(z*10+(z2-z)*10*u/1024+mid*20/16384);int y0=yf;if(i>n/2){y0=yb;}int y=y0+(13300-y0)*mid/16384;a.push(p3(60,y,zz));d.push(p3(-m_cos(t),m_sin(t),0));x.push(p3(0,0,16384));w.push(half+m_sin(i*1450)*ruffle/3/16384);}
-    int first=s.t.len();band(s,b,mat,rgb,a,d,x,w,24,20,257,0);
+    int first=s.t.len();ring_band(s,b,mat,rgb,a,d,x,w,24,20,257,0);
     // Elastic draws the cloth up: folds run straight across, from edge to edge, none quite alike.
     if(ruffle>0){for(int i=first;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+3+c*5;P3 q=p3(s.t[o]-60,s.t[o+1]-13300,0);int len=m_max(m_len(q),1);int along_=turned_to(m_abs(q.y),m_max(m_abs(q.x),1));if(q.x>0){along_=2048-along_;}int f=(m_sin(along_*46)+m_sin(along_*71+s.t[o+2]/3))*ruffle/32768;s.t[o]=s.t[o]+q.x*f/len;s.t[o+1]=s.t[o+1]+q.y*f/len;}}}
     as_skin(s,first);
 }
 void straps(Soup s,Coat c,Evening e){
-    int mat=CLOTH;int rgb=dye(e);Body b=c.trunk;if(e.style==TROUSER_SUIT){for(int side=-1;side<=1;side+=2){over_shoulder(s,b,mat,stuffed(e.shirt,SATIN),side,78,66,24,13440,12250,0);}return;}
+    int mat=CLOTH;int rgb=cloth_dye(e);Body b=c.trunk;if(e.style==TROUSER_SUIT){for(int side=-1;side<=1;side+=2){over_shoulder(s,b,mat,stuffed(e.shirt,SATIN),side,78,66,24,13440,12250,0);}return;}
     if(e.cut==ONE_SHOULDER){over_shoulder(s,b,mat,rgb,1,92,90,270,13640,13560,7);return;}
     for(int side=-1;side<=1;side+=2){
         if(e.cut==SLIP){over_shoulder(s,b,mat,rgb,side,78,66,24,13440,12250,0);}
@@ -332,29 +332,29 @@ export Soup evening_skirt(Guest g){
     List<P3> p=new List<P3>();List<int> tie_=new List<int>();List<int> way_=new List<int>();int rows=n+6;
     for(int q=0;q<m;q+=1){int a=q*4096/m;int d=m_sin(a);int c=m_cos(a);int top=e.seam*10;int most=hip_skin(b,l,x0,top,d,c,2600)+58;List<int> col=new List<int>();List<int> high=new List<int>();
         for(int i=0;i<=n;i+=1){int down=(top-e.hem*10)*i/n;if(e.cut==SHIRRED){if(i<=5){down=i*150;}else if(i<=14){down=750+(i-5)*137;}else if(i<=16){down=1983+(i-14)*70;}else if(i<=22){down=2123+(i-16)*110;}else{down=2783+(top-e.hem*10-2783)*(i-22)/(n-22);}}
-            int y=top-down;most=m_max(most,hip_skin(b,l,x0,y,d,c,2600)+80);int u=down/10*1024/(e.seam-e.hem);int full=e.flare*10*u/1024;if(e.cut==TIED||e.cut==SHIRRED){full=full*(u+1024)/2048;}
+            int y=top-down;most=m_max(most,hip_skin(b,l,x0,m_max(y,2600),d,c,2600)+80);int u=down/10*1024/(e.seam-e.hem);int full=e.flare*10*u/1024;if(e.cut==TIED||e.cut==SHIRRED){full=full*(u+1024)/2048;}
             col.push(most+full+hanging(e,a,down/10,e.seam-e.hem,seed));int wavy=0;if(i==n){wavy=m_sin(a*7+seed*53)*60/16384+m_sin(a*3+seed)*70/16384;}high.push(y+wavy);}
         // Outside down to the hem, round its edge, and a little way up the inside, where it is turned and stitched.
         for(int I=0;I<rows;I+=1){int i=m_min(I,n);int in_=0;if(I>n){in_=1;}if(I>n+1){in_=2;i=n-(I-n-2)*2;}int e2=col[i]-thick*in_/2;int y=high[i];if(I==n+1){y-=10;}if(in_==2){e2-=6;}p.push(p3(x0+e2*d/16384,y+SKIRT_UP*10,e2*c/16384));}
         int k=q/per;tie_.push(k+256*((k+1)%PANELS));way_.push((q%per)*65535/per);}
-    int gg=group(s);int rgb=dye(e);for(int q=0;q<m;q+=1){int j=(q+1)%m;for(int i=0;i<rows-1;i+=1){int A=q*rows+i;int B=j*rows+i;int ua=tie_[q];int uj=tie_[j];int va=way_[q];int vj=way_[j];
+    int gg=group(s);int rgb=cloth_dye(e);for(int q=0;q<m;q+=1){int j=(q+1)%m;for(int i=0;i<rows-1;i+=1){int A=q*rows+i;int B=j*rows+i;int ua=tie_[q];int uj=tie_[j];int va=way_[q];int vj=way_[j];
         bound(s,gg,CLOTH,rgb,p[A],ua,va,p[A+1],ua,va,p[B+1],uj,vj);bound(s,gg,CLOTH,rgb,p[A],ua,va,p[B+1],uj,vj,p[B],uj,vj);}}
     finer(s,0);return s;
 }
 // Tenths of a millimetre become fortieths, and what a cloth is woven as goes into the last bits of its colour, where the shader reads it.
-void finer(Soup s,int first){for(int i=first;i<s.t.len();i+=18){if(s.t[i+1]==CLOTH){int c=s.t[i+2];if(((c>>24)&3)!=3){s.t[i+2]=(c&0xFFFFFC)|((c>>24)&3);}else{s.t[i+2]=c&0xFFFFFF;}}for(int c=0;c<3;c+=1){int o=i+3+c*5;s.t[o]=s.t[o]*4;s.t[o+1]=s.t[o+1]*4;s.t[o+2]=s.t[o+2]*4;}}}
+void finer(Soup s,int first){for(int i=first;i<s.t.len();i+=18){if(s.t[i+1]==CLOTH){int c=s.t[i+2];if(((c>>24)&3)!=3){s.t[i+2]=woven_as(c,false);}else{s.t[i+2]=c&0xFFFFFF;}}for(int c=0;c<3;c+=1){int o=i+3+c*5;s.t[o]=s.t[o]*4;s.t[o+1]=s.t[o+1]*4;s.t[o+2]=s.t[o+2]*4;}}}
 // ---- what else they have on ----
 // The finer things: a string of pearls, a stone on a chain, long earrings, rings.
 int stone_of(int x,int rgb){if(x/SILVER%2==1){return 0xDCE4EC;}int g=(rgb>>8)&255;if(g>90&&(rgb>>16)<60){return 0x0E8A58;}if((rgb&255)>90&&(rgb>>16)<120){return 0x1C3C9A;}return 0xC4283C;}
-void jewels(Soup s,Skin b,Evening e,int metal){
+void jewels(Soup s,Skin b,Evening e,int metal,bool own,P3 lobe){
     int x=e.extras;int pearl=stuffed(0xEDE6DA,PEARL);int stone=stuffed(stone_of(x,e.rgb),GEM);
     if(x/PEARLS%2==1){int n=58;for(int i=0;i<n;i+=1){int off_=(i*2-n)*2048/n;int f=m_abs(off_)/2;int y=14290+ease(m_min(f*2,1024))*560/1024+f*230/1024;Place q=b.at(ON_TRUNK,y,3072+off_,46);int r=5;if(f>420){r=4;}int from=s.t.len();blob(s,CLOTH,pearl,q.p.x/10,q.p.y/10,q.p.z/10,r,r,r,1);same_bones(s,from,q);}
         for(int side=-1;side<=1;side+=2){blob(s,CLOTH,pearl,6,1595,side*77,5,5,5,514);}}
     if(x/PENDANT%2==1){List<int> y=new List<int>();List<int> t=new List<int>();List<int> l=new List<int>();for(int i=-28;i<=28;i+=1){int f=m_abs(i)*1024/28;y.push(13760+ease(f*2)*1080/1024+f*190/1024);t.push(3072+i*2048/28);l.push(m_clamp(1024-hump(m_abs(i)-10,9)*500/1024,0,1024));}ribbon(s,b,CLOTH,metal,y,t,l,7,6,10);
         Place q=b.at(ON_TRUNK,13680,3072,26);int from=s.t.len();blob(s,CLOTH,metal,q.p.x/10+1,q.p.y/10,0,3,10,8,1);blob(s,CLOTH,stone,q.p.x/10-1,q.p.y/10,0,3,8,6,1);same_bones(s,from,q);}
-    if(x/DROPS%2==1){for(int side=-1;side<=1;side+=2){P3 q=p3(60,15960,side*745);blob(s,CLOTH,metal,q.x/10,q.y/10,q.z/10+side*2,3,3,3,514);int from=s.t.len();tube(s,CLOTH,metal,p_add(q,0,-20,side*20),p_add(q,0,-400,side*45),7,7,6,true);bind_from(s,from,514);
+    if(x/DROPS%2==1){for(int side=-1;side<=1;side+=2){P3 q=p3(lobe.x,lobe.y,side*lobe.z);blob(s,CLOTH,metal,q.x/10,q.y/10,q.z/10+side*2,3,3,3,514);int from=s.t.len();tube(s,CLOTH,metal,p_add(q,0,-20,side*20),p_add(q,0,-400,side*45),7,7,6,true);bind_from(s,from,514);
         blob(s,CLOTH,stone,q.x/10,q.y/10-18,q.z/10+side*4,4,5,4,514);blob(s,CLOTH,metal,q.x/10,q.y/10-41,q.z/10+side*5,4,9,5,514);blob(s,CLOTH,stone,q.x/10-1,q.y/10-42,q.z/10+side*7,4,8,4,514);}}
-    if(x/RINGS%2==1){bool lady=e.style==DRESS||e.style==TROUSER_SUIT;worn_ring(s,metal,stone,1,2,lady);if(lady){worn_ring(s,metal,stone,-1,1,false);worn_ring(s,metal,stone,-1,2,false);}}   // his is one plain band
+    if(x/RINGS%2==1&&!own){bool lady=e.style==DRESS||e.style==TROUSER_SUIT;worn_ring(s,metal,stone,1,2,lady);if(lady){worn_ring(s,metal,stone,-1,1,false);worn_ring(s,metal,stone,-1,2,false);}}   // his is one plain band
 }
 // A ring on a finger, counted from the first; the hand is people/figure's hand_, and this must agree with it.
 void worn_ring(Soup s,int metal,int stone,int side,int i,bool set){
@@ -365,9 +365,9 @@ void worn_ring(Soup s,int metal,int stone,int side,int i,bool set){
     int bone=4;if(side<0){bone=6;}Place q=new Place{p:o,bones:bone*257,weight:0};tape(s,CLOTH,metal,l,f,17,16,q);
     if(set){int from=s.t.len();P3 top=p_add(o,-palm.x*112/16384,-palm.y*112/16384,-palm.z*112/16384);blob(s,CLOTH,stone,top.x/10,top.y/10,top.z/10,4,4,4,bone*257);same_bones(s,from,q);}
 }
-void trinkets(Soup s,Skin b,Evening e){
-    int x=e.extras;int gold=0xD2A548;if(x/SILVER%2==1){gold=0xC6C8CC;}gold=stuffed(gold,BRIGHT);jewels(s,b,e,gold);
-    if(x/EARRINGS%2==1||x/HOOPS%2==1){for(int side=-1;side<=1;side+=2){P3 q=p3(60,15960,side*745);
+void trinkets(Soup s,Skin b,Evening e,bool own,P3 lobe){
+    int x=e.extras;int gold=0xD2A548;if(x/SILVER%2==1){gold=0xC6C8CC;}gold=stuffed(gold,BRIGHT);jewels(s,b,e,gold,own,lobe);
+    if(x/EARRINGS%2==1||x/HOOPS%2==1){for(int side=-1;side<=1;side+=2){P3 q=p3(lobe.x,lobe.y,side*lobe.z);
         if(x/HOOPS%2==1){ // an oval of woven straw on a small stud
             int straw=0xD8C7A0;blob(s,CLOTH,straw,q.x/10,q.y/10,q.z/10+side*3,8,8,4,514);List<P3> l=new List<P3>();for(int i=0;i<=16;i+=1){int a=i*4096/16+1024;l.push(p3(q.x+130*m_cos(a)/16384,q.y-310+210*m_sin(a)/16384,q.z+side*50));}Place at_=new Place{p:q,bones:514,weight:0};tape(s,CLOTH,straw,l,p3(0,0,16384),28,95,at_);}
         else{blob(s,CLOTH,gold,q.x/10,q.y/10,q.z/10+side*2,3,3,2,514);int from=s.t.len();tube(s,CLOTH,gold,p_add(q,0,-20,side*20),p_add(q,0,-330,side*30),6,6,6,true);bind_from(s,from,514);blob(s,CLOTH,stuffed(0xE8E2D8,PEARL),q.x/10,q.y/10-36,q.z/10+side*3,4,7,4,514);}}}
@@ -394,35 +394,36 @@ void let_down(Soup s,Person k,int len){
 }
 // The whole person as they came, but for a skirt: first without the head, tenths of a millimetre. ruled: the skin is kept behind
 // the cloth, as people/covered has it. Only a test asks for it otherwise.
-export Soup dressed(Guest g,bool ruled){
-    Soup s=soup();Person k=g.who;Evening e=g.wears;Skin b=skin_of(k.build);Coat c=coat_of(b,k,24,0);int skin=k.face.skin;bool jacketed=e.style==SUIT||e.style==TROUSER_SUIT;int cloth_=dye(e);
+export Soup in_evening_dress(Guest g,bool ruled){
+    Soup s=soup();Person k=g.who;Evening e=g.wears;Skin b=skin_of(k.build);Coat c=coat_of(b,k,24,0);int skin=k.face.skin;bool jacketed=e.style==SUIT||e.style==TROUSER_SUIT;int cloth_=cloth_dye(e);bool own=false;if(let m=k.build.made){own=true;k.face.skin=made_tone(m);}
     if(e.style==DRESS){sheath(s,b,ON_TRUNK,8650,e.seam*10+60,16,44,20,CLOTH,shade_by(e.rgb,60));}
     else{List<int> t=new List<int>();for(int i=0;i<=16;i+=1){one_row(t,ON_TRUNK,8620+i*94,84-i*2,200);}tailored(s,b,CLOTH,cloth_,t,48,12,3,30,0);}
-    if(e.style==SUIT||e.style==WAISTCOAT){shirt_front(s,c,e);sheath(s,b,ON_TRUNK,14900,15900,16,40,-12,SKIN,skin);}
-    if(e.style==DRESS||e.style==TROUSER_SUIT){int from=11300;if(e.style==TROUSER_SUIT){from=12200;}int under_=0;if(e.style==TROUSER_SUIT){under_=-60;}sheath(s,b,ON_TRUNK,from,15900,(15900-from)/110,64,under_,SKIN,skin);int rgb=cloth_;if(e.style==TROUSER_SUIT){rgb=stuffed(e.shirt,SATIN);}bodice(s,c,e,k,CLOTH,rgb);straps(s,c,e);}
+    if(e.style==SUIT||e.style==WAISTCOAT){shirt_front(s,c,e);if(!own){sheath(s,b,ON_TRUNK,14900,15900,16,40,-12,SKIN,skin);}}
+    if(e.style==DRESS||e.style==TROUSER_SUIT){int from=11300;if(e.style==TROUSER_SUIT){from=12200;}int under_=0;if(e.style==TROUSER_SUIT){under_=-60;}if(!own){sheath(s,b,ON_TRUNK,from,15900,(15900-from)/110,64,under_,SKIN,skin);}int rgb=cloth_;if(e.style==TROUSER_SUIT){rgb=stuffed(e.shirt,SATIN);}bodice(s,c,e,k,CLOTH,rgb);straps(s,c,e);}
     if(e.style==WAISTCOAT){waistcoat(s,c,e);}if(jacketed){jacket(s,c,k,e);}
-    hair(s,k);if(k.hair.long_>LET_DOWN){let_down(s,k,(k.hair.long_-LET_DOWN)*10);}trinkets(s,b,e);
+    if(!own){hair(s,k);}if(!own&&k.hair.long_>LET_DOWN){let_down(s,k,(k.hair.long_-LET_DOWN)*10);}P3 lobe=p3(60,15960,745);if(let m=k.build.made){lobe=lobe_of(m);}trinkets(s,b,e,own,lobe);
     for(int side=-1;side<=1;side+=2){int o=0;int fo=4;if(side<0){o=4;fo=6;}
-        if(e.style==DRESS){bare_arms(s,b,k,side);}
-        else if(e.style==WAISTCOAT){sleeve(s,b,as_shirt(e,e.shirt),side,13,1,46,20);bare_arms(s,b,k,side);}
-        else{int ez=17;if(k.build.bust>0){ez=13;}sleeve(s,b,cloth_,side,ez,0,30,30);sheath(s,b,ON_FOREARM_L+o,600,985,10,24,0,SKIN,skin);
+        if(e.style==DRESS){if(!own){bare_arms(s,b,k,side);}}
+        else if(e.style==WAISTCOAT){sleeve(s,b,as_shirt(e,e.shirt),side,13,1,46,20);if(!own){bare_arms(s,b,k,side);}}
+        else{int ez=17;if(k.build.bust>0){ez=13;}sleeve(s,b,cloth_,side,ez,0,30,30);if(!own){sheath(s,b,ON_FOREARM_L+o,600,985,10,24,0,SKIN,skin);}
             if(e.style==SUIT&&e.under==SHIRT){List<int> t=new List<int>();for(int i=0;i<=3;i+=1){one_row(t,ON_FOREARM_L+o,846+i*42,70,0);}tailored(s,b,CLOTH,as_shirt(e,e.shirt),t,26,0,1,18,0);}
             for(int i=0;i<3;i+=1){Place q=b.at(ON_FOREARM_L+o,900-i*55,700,ez*10+60);blob(s,PAINT,shade_by(e.rgb,45)|0x0A0808,q.p.x/10,q.p.y/10,q.p.z/10,4,5,4,fo*257);}}
-        hand_(s,k,side,fo*257);
+        if(!own){hand_(s,k,side,fo*257);}
         if(e.style==DRESS){bare_leg(s,b,k,side,shade_by(e.rgb,60));lady_shoe(s,k,e,side);}
         else{trouser(s,b,cloth_,side,k.build,e.heel);if(k.build.bust>0){lady_shoe(s,k,e,side);}else{gent_shoe(s,e.shoes,side,e.shoe);}}}
+    if(let m=k.build.made){int low=14900;int up=11400;if(e.style==DRESS){low=11300;up=15300;}if(e.style==TROUSER_SUIT){low=12200;}if(e.style==WAISTCOAT){up=12600;}made_evening(s,m,low,up,e.style==DRESS,cloth_);}
     if(e.extras/GLASS_IN_HAND%2==1){flute(s,-1);}
     if(ruled){return under_cloth(s,true);}return s;
 }
 // A skirt is a thing by itself, and a knee that comes up would come out through the front of it. So under a skirt there is no leg at all but
 // for the last thirteen centimetres above the hem, where one is seen as it swings. What is not there cannot show, from any side.
 Soup below_skirt(Soup s,Evening e){
-    if(e.style!=DRESS){return s;}Soup o=soup();o.next=s.next;o.bad=s.bad;int from=e.hem*10+1300;
+    if(e.style!=DRESS){return s;}Soup o=soup();o.next=s.next;o.paint=s.paint;o.bad=s.bad;int from=e.hem*10+1300;
     for(int i=0;i<s.t.len();i+=18){bool under_=limb_of(s.t[i+6])==3;for(int k=0;k<3&&under_;k+=1){int y=cloth_nook(s,i,k).y;if(y<from){under_=false;}}
         if(!under_){for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}}}
     return o;
 }
-export Soup evening_body(Guest g){Soup s=below_skirt(dressed(g,true),g.wears);finer(s,0);int crown=s.t.len();head(s,g.who);return thinned(s,crown,132);}
+export Soup evening_body(Guest g){Soup s=below_skirt(in_evening_dress(g,true),g.wears);finer(s,0);if(let m=g.who.build.made){raise_features(s);made_head(s,m);within_lips(s,g.who,m);made_hair(s,m,1<<20);return s;}int crown=s.t.len();head(s,g.who);return thinned(s,crown,132);}
 // A champagne flute held in the fingers: it stands across the hand, so it is upright when the forearm is level.
 void flute(Soup s,int side){int bone=6;if(side>0){bone=4;}int first=s.t.len();P3 e=p3(0,11700,side*2900);P3 w=p3(0,9200,side*3700);P3 d=p_unit(p_sub(w,e));P3 h=p_add(w,d.x*900/16384-330,d.y*900/16384,d.z*900/16384);P3 up=p3(-16384,0,0);
     int g=0;for(int i=0;i<9;i+=1){int y0=pick8(i,-900,-880,-860,-200,60,260,560,900);int y1=pick8(m_min(i+1,7),-900,-880,-860,-200,60,260,560,900);if(i>=7){continue;}int r0=pick8(i,330,330,40,38,60,210,260,235);int r1=pick8(i+1,330,330,40,38,60,210,260,235);g+=1;

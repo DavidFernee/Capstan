@@ -21,8 +21,8 @@ export Underway set_out(Make m){
         joint:new List<int>(54,0),moods:new List<Feeling>(),f:new List<int>(8+CREW_LONG*(8+POSE_SIZE),0)};
     for(int i=0;i<m.people.len();i+=1){u.moods.push(feeling(m.people[i].who));}return u;
 }
-int within(int a){int v=a%36000;if(v<0){v+=36000;}return v;}
-int short_(int a){int v=within(a);if(v>18000){v-=36000;}return v;}
+int round_compass(int a){int v=a%36000;if(v<0){v+=36000;}return v;}
+int short_(int a){int v=round_compass(a);if(v>18000){v-=36000;}return v;}
 int heading_of(Underway u){return u.heading/10;}
 // The wind she feels: how strong, and from where on the bow, positive to starboard.
 int felt(Underway u){int r=g_signed(u.wind-heading_of(u));int v=u.fast/1000;int ax=u.gale*g_cos(r)/1000+v;int ay=u.gale*g_sin(r)/1000;return m_isqrt(ax*ax+ay*ay);}
@@ -33,13 +33,13 @@ export int drawing(Underway u){int off=m_abs(u.angle-trim_for(u.rel));return m_c
 // 1 helm by v tenths of a degree, 2 trim by v, 3 tack, 4 the crew trim for you, 5 helm to v, 6 wear round: stern through the wind.
 export void order(Underway u,int what,int v){
     if(u.status!=0){return;}
-    if(what==1&&u.turning==STEADY){u.target=within(u.target+m_clamp(v,-300,300)*10);}
+    if(what==1&&u.turning==STEADY){u.target=round_compass(u.target+m_clamp(v,-300,300)*10);}
     if(what==2){u.helped=false;u.trim=m_clamp(u.trim+m_clamp(v,-200,200),80,850);}
     if(what==4){u.helped=v!=0;}
-    if(what==5&&u.turning==STEADY){u.target=within(v*10);}
+    if(what==5&&u.turning==STEADY){u.target=round_compass(v*10);}
     if((what==3||what==6)&&u.turning==STEADY){int r=g_signed(u.wind-heading_of(u));int now=1;if(r<0){now=-1;}u.from_side=now;u.missed=0;
         // The new course has the wind as far on the other bow as this kind of rig can hold it.
-        u.target=within((u.wind+now*close_hauled(u.make))*10);u.turning=TACKING;if(what==6){u.turning=WEARING;}}
+        u.target=round_compass((u.wind+now*close_hauled(u.make))*10);u.turning=TACKING;if(what==6){u.turning=WEARING;}}
 }
 // Which way, and how far, the helm still has to take her: through the wind when tacking, away from it when wearing.
 int still_to_go(Underway u){
@@ -52,10 +52,10 @@ export void sail_on(Underway u){
     u.gale=6400+(soft(u.time,40,310)-512)*1700/1024;u.wind=2050+(soft(u.time,900,900)-512)*110/1024;
     // She turns in a circle some two and a half lengths in radius, so the slower she goes the slower she turns.
     int v=u.fast/1000;int way=m_max(m_abs(v)*229/m.long_,2);int left=still_to_go(u);
-    u.heading=within(u.heading+m_clamp(left,-way,way));if(u.turning!=STEADY&&m_abs(left)<=way){u.turning=STEADY;}
+    u.heading=round_compass(u.heading+m_clamp(left,-way,way));if(u.turning!=STEADY&&m_abs(left)<=way){u.turning=STEADY;}
     u.rel=felt_from(u);int a=m_abs(u.rel);
     // Missing stays: she has stopped before her bow was through the wind, and falls back on the tack she came from.
-    if(u.turning==TACKING&&v<260&&u.missed==0){int r=g_signed(u.wind-heading_of(u));bool through=(r>0)!=(u.from_side>0);if(!through){u.missed=u.time;u.turning=STEADY;u.target=within((u.wind-u.from_side*close_hauled(m))*10);}}
+    if(u.turning==TACKING&&v<260&&u.missed==0){int r=g_signed(u.wind-heading_of(u));bool through=(r>0)!=(u.from_side>0);if(!through){u.missed=u.time;u.turning=STEADY;u.target=round_compass((u.wind-u.from_side*close_hauled(m))*10);}}
     if(u.helped){u.trim=trim_for(u.rel);}int side=-1;if(u.rel>0){side=1;}
     if(side!=u.side&&a>40&&a<1760){u.side=side;u.braced_at=u.time;}
     u.angle=g_toward(u.angle,u.trim,4);int cut=2;if(u.angle<275){cut=0;}else if(u.angle<500){cut=1;}
@@ -64,9 +64,9 @@ export void sail_on(Underway u){
     int blow=felt(u);int force=driven_by(m,blow,a,drawing(u));int hold=drag_at(m,m_abs(v));if(v<0){hold=-hold*3;}
     // A tenth more than her own weight: the water that goes with her.
     u.fast=m_clamp(u.fast+(force-hold)*90909/(m.kg/1000+1)/1000,-600000,6000000);v=u.fast/1000;
-    int push=blow/100*(blow/100)/100;int lies=m_clamp(m.lean*push/100*sideways(a)/1000*(300+drawing(u)*7/10)/1000,0,330);u.heel=u.heel+(lies*573/10*u.side-u.heel)/18;
+    int push=blow/100*(blow/100)/100;int lies=m_clamp(m.lean*push/100*made_good(a)/1000*(300+drawing(u)*7/10)/1000,0,330);u.heel=u.heel+(lies*573/10*u.side-u.heel)/18;
     // A round old ship slides away to leeward when she is close to the wind, the more the slower she goes.
-    u.leeway=m_clamp(sideways(a)*push/m_max(v/20+20,20)*170/1000,0,250)*-u.side;
+    u.leeway=m_clamp(made_good(a)*push/m_max(v/20+20,20)*170/1000,0,250)*-u.side;
     int track=g_norm(heading_of(u)+u.leeway);int ne=u.ce+v*g_sin(track);int nn=u.cn+v*g_cos(track);u.e+=ne/10000;u.n+=nn/10000;u.ce=ne%10000;u.cn=nn%10000;
     if(u.time%10==0){u.offing=-inland(u.shore,u.e/1000,u.n/1000);if(u.offing<60){u.status=2;u.fast=0;}if(m_abs(u.e)>6500000||m_abs(u.n)>6500000){u.status=3;}}
 }

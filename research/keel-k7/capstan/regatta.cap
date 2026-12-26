@@ -1,0 +1,17 @@
+// Two boats out sailing in Hobsons Bay while Enterprize comes down: an America's Cup boat on her foils and one person in a 2.4mR (lib/ships/yacht).
+// Each sails the same round over and over: a reach one way, a gybe, a reach back, a gybe. The reaches point up a little, by as much as the gybes
+// lose, so the round closes. The wind is the voyage's, from 333 degrees. Where they sail was searched for: tests/regatta.c holds them clear of
+// every vessel under way, the beacons, the shore and each other for the whole of it. The Cup boat's speed is a gentle one for her.
+export struct Round { int e;int n;int early;int speed;int radius;int leg;int up; }       // middle of the round, mm; started so many hundredths of a second early; mm/s; of a gybe, mm; of a reach, mm; how far it points up, 1/10000 degree
+export Round cup_round(){return new Round{e:-250000,n:750000,early:2000,speed:13000,radius:70000,leg:658648,up:120000};}
+export Round small_round(){return new Round{e:-740000,n:810000,early:6000,speed:1800,radius:10000,leg:286013,up:40000};}
+// what: 0 metres east and 1 north, in mm; 2 her heading, 1/10000 degree; 3 which side her sails are, 1 to port.
+export int sailed(Round r,int centi,int what){
+    int gybe=1800000+2*r.up;int half_=r.leg+r.radius*(gybe/100)/5730;int d=(centi+r.early)*r.speed/100;d=d-d/(2*half_)*(2*half_);bool back=d>=half_;if(back){d-=half_;}
+    int h=2430000+r.up;int way=-1;int side=1;if(back){h=630000-r.up;way=1;side=-1;}
+    int a=near_cos(r.up)*(r.leg/2)/16384;int b=near_sin(r.up)*(r.leg/2)/16384;
+    int e=r.e+(-side*a*near_sin(2430000)-b*near_sin(3330000))/16384;int n=r.n+(-side*a*near_cos(2430000)-b*near_cos(3330000))/16384;int go=m_min(d,r.leg);
+    e+=go*near_sin(h)/16384;n+=go*near_cos(h)/16384;int now=h;
+    if(d>r.leg){now=h+way*((d-r.leg)*57300/r.radius*10);e+=way*r.radius*(near_cos(h)-near_cos(now))/16384;n+=way*r.radius*(near_sin(now)-near_sin(h))/16384;}
+    if(what==0){return e;}if(what==1){return n;}if(what==2){return (now+3600000)%3600000;}if(now>1530000&&now<3330000){return 1;}return 0;
+}

@@ -11,7 +11,7 @@ int main(void){return cap_trace_main(0,NULL);}
 #define EMSCRIPTEN_KEEPALIVE
 #endif
 #define MOST 512
-static cv_St_Underway*U;static int32_t given[MOST],folk[8+12*(8+185)];
+static cv_St_Underway*U;static int32_t given[MOST],folk[8+12*(8+211)];
 #define SCRATCH(x) size_t keep=cap_used;x;cap_used=keep
 EMSCRIPTEN_KEEPALIVE int32_t*t_given(void){return given;}
 /* A new voyage, for the ship whose n numbers (sail/figures) are in given. */
@@ -23,5 +23,5 @@ EMSCRIPTEN_KEEPALIVE int32_t*t_people(int centi){if(U){SCRATCH(cv_fn_people_at(U
 EMSCRIPTEN_KEEPALIVE int t_line(int i,int end,int axis){int r=0;if(U){SCRATCH(r=(int)cv_fn_line_of(U,i,end,axis));}return r;}
 /* Dolphins (0 to 2) and an albatross (3) that keep her company: keel-k7's windward. */
 EMSCRIPTEN_KEEPALIVE int t_wild(int who,int what,int centi){int r=0;if(U){SCRATCH(r=(int)cv_fn_company(U,who,what,centi));}return r;}
-EMSCRIPTEN_KEEPALIVE int32_t*t_wild_pose(int who,int centi){static int32_t p[185];if(U){size_t keep=cap_used;CapList*l=cv_fn_company_pose(U,who,centi);for(int i=0;i<185;i++)p[i]=(int32_t)cap_list_get(l,i,0).i;cap_used=keep;}return p;}
+EMSCRIPTEN_KEEPALIVE int32_t*t_wild_pose(int who,int centi){static int32_t p[211];if(U){size_t keep=cap_used;CapList*l=cv_fn_company_pose(U,who,centi);for(int i=0;i<211;i++)p[i]=(int32_t)cap_list_get(l,i,0).i;cap_used=keep;}return p;}
 #endif
