@@ -32,6 +32,8 @@ export const int CARRIAGE_WIDE=400;                                             
 export const int KNUCKLES_UP=570;export const int KNUCKLES_IN=-380;                    // where the knuckles are with the wrist straight, above the thing and in from its front edge
 export const int CARRIAGE_G=600;export const int SLIDE_G=400;export const int WRIST_G=400;export const int PALM_G=250;export const int TURN_G=150;export const int KNUCKLE_G=150;        // grams
 export const int ARM_UPPER=2800;export const int ARM_FORE=2500;export const int ARM_THICK=350;export const int WRIST_THICK=280;          // shoulder to elbow, elbow to wrist; half as thick; and round the wrist
+// A flat blade along the palm's back, on edge to it: how far out from the palm's middle, from and to how far on from the wrist, half as wide and half as thick.
+export const int TOOL_ASIDE=500;export const int TOOL_FROM=600;export const int TOOL_LONG=4500;export const int TOOL_WIDE=300;export const int TOOL_THIN=30;export const int TOOL_G=150;
 export const int SHOULDER_G=2500;export const int ARM_UPPER_G=1000;export const int ARM_FORE_G=700;
 export int upper_of(int f){if(f%FINGERS==0){return THUMB_UPPER;}return UPPER;} export int lower_of(int f){if(f%FINGERS==0){return THUMB_LOWER;}return LOWER;}
 export int upper_g(int f){if(f%FINGERS==0){return 30;}return 25;} export int lower_g(int f){if(f%FINGERS==0){return 25;}return 20;}
@@ -86,9 +88,9 @@ export Axes3 axes3(){return new Axes3{a1:F_ONE,a2:0,a3:0,b1:0,b2:F_ONE,b3:0,c1:0
 export int cos_of(int a){return q_to_f(q_cos(f_to_q(a)));} export int sin_of(int a){return q_to_f(q_sin(f_to_q(a)));}
 // Where every part of one hand is, worked out from its joints alone, as a real robot would have to. Places and directions are three numbers
 // each: 0 to 19 where each joint is, 20 to 24 the middles of the fingertips, 25 to 29 the back end of the bone of the palm behind each finger;
-// and on an arm 30 the shoulder and 31 the elbow.
-export const int TIP_AT=20;export const int BONE_AT=25;export const int SHOULDER_AT=30;export const int ELBOW_AT=31;
-export struct HandShape { int side;int elbow;int sx;int sy;int sz;List<int> at;List<int> axis;Axes3 palm;Axes3 u;
+// and on an arm 30 the shoulder and 31 the elbow, and 32 and 33 the two ends of a tool, if it has one bolted to the back of its palm.
+export const int TIP_AT=20;export const int BONE_AT=25;export const int SHOULDER_AT=30;export const int ELBOW_AT=31;export const int TOOL_BACK=32;export const int TOOL_EDGE=33;
+export struct HandShape { int side;int elbow;int sx;int sy;int sz;int floor;bool tool;List<int> at;List<int> axis;Axes3 palm;Axes3 u;
     void place(int i,int x,int y,int z){self.at[3*i]=x;self.at[3*i+1]=y;self.at[3*i+2]=z;}
     // A joint's axis, from a direction in a right hand: in a mirror a turn goes the other way.
     void turns(int j,int x,int y,int z){self.axis[3*j]=x;self.axis[3*j+1]=y*self.side;self.axis[3*j+2]=z*self.side;}
@@ -98,7 +100,7 @@ export struct HandShape { int side;int elbow;int sx;int sy;int sz;List<int> at;L
     void hold_palm(List<int> q,int o){Axes3 p=self.palm;p.set(axes3());if(self.elbow>=0){self.hold_arm(q,o);}else{for(int j=0;j<4;j+=1){self.place(j,q[o],mm(KNUCKLES_UP),mm(KNUCKLES_IN-WRIST_TO_KNUCKLES)+q[o+SLIDE_IN]);}self.axis[0]=F_ONE;}
         self.turns(ROLL,p.c1,p.c2,p.c3);p.roll(q[o+ROLL]);self.turns(BEND,p.a1,p.a2,p.a3);p.bend(q[o+BEND]);self.turns(TURN,p.b1,p.b2,p.b3);p.swing(q[o+TURN]);
         self.turns(THUMB_TURN,p.c1,p.c2,p.c3);for(int f=0;f<FINGERS;f+=1){int x=mm(root_along(f));int y=mm(root_up(f));int z=mm(root_on(f));self.from_wrist(5+3*f,x,y,z);self.from_wrist(6+3*f,x,y,z);self.from_wrist(BONE_AT+f,x,y,mm(200));}
-        for(int i=0;i<3;i+=1){self.at[3*THUMB_TURN+i]=self.at[15+i];}}
+        for(int i=0;i<3;i+=1){self.at[3*THUMB_TURN+i]=self.at[15+i];}if(self.tool){self.from_wrist(TOOL_BACK,0,mm(TOOL_ASIDE),mm(TOOL_FROM));self.from_wrist(TOOL_EDGE,0,mm(TOOL_ASIDE),mm(TOOL_LONG));}}
     // The arm, as far as the wrist. The palm's axes are left as the forearm lies.
     void hold_arm(List<int> q,int o){Axes3 p=self.palm;int a=mm(ARM_UPPER);int b=mm(ARM_FORE);self.place(SHOULDER_AT,self.sx,self.sy,self.sz);self.turns(0,p.b1,p.b2,p.b3);p.swing(q[o]);self.turns(SHOULDER_LIFT,p.a1,p.a2,p.a3);p.bend(q[o+SHOULDER_LIFT]);
         int x=self.sx+f_mul(p.c1,a)*self.side;int y=self.sy+f_mul(p.c2,a);int z=self.sz+f_mul(p.c3,a);self.place(ELBOW_AT,x,y,z);self.turns(ELBOW,p.a1,p.a2,p.a3);p.bend(q[self.elbow]);
@@ -122,10 +124,10 @@ export struct HandShape { int side;int elbow;int sx;int sy;int sz;List<int> at;L
     // The furthest anything of this hand is to the right (way 1) or to the left (way -1).
     int edge(int way){int e=self.at[0]*way+mm(CARRIAGE_WIDE);for(int i=5;i<BONE_AT+FINGERS;i+=1){e=f_most(e,self.at[3*i]*way+mm(thick_at(i)));}return e;}
 }
-export HandShape hand_shape(int side){return new HandShape{side:side,elbow:-1,sx:0,sy:0,sz:0,at:new List<int>(96,0),axis:new List<int>(3*(JOINTS+1),0),palm:axes3(),u:axes3()};}
+export HandShape hand_shape(int side){return new HandShape{side:side,elbow:-1,sx:0,sy:0,sz:0,floor:0,tool:false,at:new List<int>(102,0),axis:new List<int>(3*(JOINTS+1),0),palm:axes3(),u:axes3()};}
 // One on an arm, whose elbow is that number among all the joints, and whose shoulder is there.
 export HandShape arm_shape(int side,int elbow,int x,int y,int z){HandShape s=hand_shape(side);s.elbow=elbow;s.sx=x;s.sy=y;s.sz=z;return s;}
-export HandShape like(HandShape s){return arm_shape(s.side,s.elbow,s.sx,s.sy,s.sz);}
+export HandShape like(HandShape s){HandShape t=arm_shape(s.side,s.elbow,s.sx,s.sy,s.sz);t.floor=s.floor;t.tool=s.tool;return t;}
 int thick_at(int i){if(i>=BONE_AT||(i%3!=1&&i<TIP_AT)){return PALM_THICK;}return THICK;}
 // Thousandths of a newton at so many metres.
 export int pulls(int mn,int arm){return q_mul(qn(mn,1000),f_to_q(arm));}

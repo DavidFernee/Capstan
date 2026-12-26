@@ -44,6 +44,7 @@ export struct World {
     // Motors are worked out together with the joints they turn, as long as they are strong enough for it, and not in turn with them. A hand's
     // wrist then feels the whole hand it carries; taken in turn, ten times round is far too few for that, and its motor swung from one end of
     // its strength to the other while the hand stood still. Off unless asked for: it changes, a little, how everything with a motor moves.
+    bool brisk;                                  // nothing touching, two times round are enough: off unless set, as it changes the last digits
     bool firm;
     List<int> pose;List<int> goal;List<int> last;List<int> thin;List<int> way;int ox;int oy;int oz;List<bool> going;List<bool> stir_;List<bool> back;List<bool> moves;Meeting probe;   // see NOTHING GOES THROUGH ANYTHING, below
     int deep;int parted;int stopped;int tangled;                                                                   // pushed apart so far; put back so far; pairs that stand in each other and never were clear
@@ -259,6 +260,7 @@ export struct World {
         for(int k=0;k<self.acting;k+=1){Meeting m=self.pool[self.act[k]];m.moving=true;m.done=self.count_;}
         // A few meetings can be solved to the end for next to nothing: at least four hundred looks a half step, whoever is there.
         int most=self.passes;if(np==0){most=f_most(most,f_least(400/f_most(self.acting,1),100)/2*2);}
+        if(self.brisk&&self.acting==0){most=2;}
         for(int g=0;g<most;g+=1){bool any=np>0;
             self.joints_hold(second);for(int i=0;i<self.pins.len();i+=1){if(second){self.still(self.pins[i]);}else{self.close_(self.pins[i]);}}
             for(int e=0;e<self.acting;e+=1){int k=e;if(g%2==1){k=self.acting-1-e;}Meeting m=self.pool[self.act[k]];Rigid a=self.bodies[m.a];Rigid b=self.bodies[m.b];if(np==0&&!m.moving&&a.stirred<=m.done&&b.stirred<=m.done){continue;}
@@ -378,4 +380,4 @@ int f_down(int a,int b){int q=a/b;if(a<0&&q*b!=a){q-=1;}return q;}
 int cell_of(int x,int y,int z){int h=((x&0xFFFFF)*73856093)^((y&0xFFFFF)*19349663)^((z&0xFFFFF)*83492791);return h^(h>>17);}
 int part_of(int a,int b){return q_to_f(q_div(a,b));}                            // a over b, where a may be thousands
 int stir(int h,int a){int x=wrapping_mul(h^a,1099511628211);return x^(x>>>29);}
-export World world(int hz){List<Rigid> b=new List<Rigid>();b.push(ground_());return new World{firm:false,hz:hz,passes:10,gx:0,gy:-si(980665,100000),gz:0,bodies:b,slabs:new List<Slab>(),lands:new List<Land>(),pins:new List<Pin>(),joints:new List<Joint>(),struts:new List<Strut>(),limbs:new List<Limb>(),rings:new List<int>(),rest:false,pool:new List<Meeting>(),free_:new List<int>(),spare:0,now_:new List<int>(),met:0,table:new List<int>(),lost:0,head:new List<int>(),next:new List<int>(),big:new List<int>(),cell:F_ONE,peaks:new List<int>(),act:new List<int>(),acting:0,hot:new List<int>(),count_:0,bounced:0,eased:0,f:finder(),ticks:0,loaded:false,pose:new List<int>(7,0),goal:new List<int>(3,0),last:new List<int>(3,0),thin:new List<int>(1,F_ONE*500),way:new List<int>(3,0),ox:0,oy:0,oz:0,going:new List<bool>(1,false),stir_:new List<bool>(1,false),back:new List<bool>(1,false),moves:new List<bool>(1,false),probe:meeting_(),deep:0,parted:0,stopped:0,tangled:0};}
+export World world(int hz){List<Rigid> b=new List<Rigid>();b.push(ground_());return new World{brisk:false,firm:false,hz:hz,passes:10,gx:0,gy:-si(980665,100000),gz:0,bodies:b,slabs:new List<Slab>(),lands:new List<Land>(),pins:new List<Pin>(),joints:new List<Joint>(),struts:new List<Strut>(),limbs:new List<Limb>(),rings:new List<int>(),rest:false,pool:new List<Meeting>(),free_:new List<int>(),spare:0,now_:new List<int>(),met:0,table:new List<int>(),lost:0,head:new List<int>(),next:new List<int>(),big:new List<int>(),cell:F_ONE,peaks:new List<int>(),act:new List<int>(),acting:0,hot:new List<int>(),count_:0,bounced:0,eased:0,f:finder(),ticks:0,loaded:false,pose:new List<int>(7,0),goal:new List<int>(3,0),last:new List<int>(3,0),thin:new List<int>(1,F_ONE*500),way:new List<int>(3,0),ox:0,oy:0,oz:0,going:new List<bool>(1,false),stir_:new List<bool>(1,false),back:new List<bool>(1,false),moves:new List<bool>(1,false),probe:meeting_(),deep:0,parted:0,stopped:0,tangled:0};}
