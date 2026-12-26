@@ -18,14 +18,17 @@ export struct Lesson { Tread t;Phrase_ look;Phrase_ marks;List<Call> calls;
 }
 // Tenths of a beat, as the lines of the class.
 void calls_(List<Call> l,int at_,int many,string name,string means){l.push(new Call{ms:at_*60,beats:many,name:name,means:means});}
+// Somebody who stands still for a while stands straighter than somebody about to walk: the hips go up 2.5 mm, which takes a knee from 11 degrees to 6.
+const int STANDS_UP=80;
+Tread upright_(Tread t){int n=t.high.len();int wide=300/LESSON_STEP;List<int> up=new List<int>();for(int i=0;i<n;i+=1){int sum=0;for(int k=-wide;k<=wide;k+=1){sum+=m_clamp(150-t.fast[m_clamp(i+k,0,n-1)],0,150);}up.push(STANDS_UP*sum/(150*(2*wide+1)));}for(int i=0;i<n;i+=1){t.high[i]=t.high[i]+up[i];}return t;}
 export Lesson lesson(Physique b){
     Phrase_ x=music_line("-60 3700 48 3700 123 1200 158 1200 238 -1500 292 -1500 392 1450 500 1450",420);Phrase_ z=music_line("-60 -1750 238 -1750 275 -1450 500 -1400",600);
     // Which way she faces, tenths of a degree to the left of the wall with the windows: along the barre as she walks, and to the class when she stands.
-    Phrase_ face=music_line("-60 -1250 38 -1250 56 -900 114 -900 130 -1500 146 -1500 166 -900 230 -900 246 -1700 276 -1700 302 -2700 384 -2700 404 -2050 500 -2000",260);
+    Phrase_ face=music_line("-60 -1250 38 -1250 56 -900 114 -900 128 -1500 138 -1500 156 -900 230 -900 246 -1700 276 -1700 302 -2700 384 -2700 404 -2050 500 -2000",260);
     List<P3> path=new List<P3>();List<int> way=new List<int>();for(int ms=LESSON_FROM;ms<=CLASS_MS;ms+=LESSON_STEP){path.push(p3(x.at(ms)/1024,0,z.at(ms)/1024));way.push(face.at(ms)/1024);}
     List<Call> l=new List<Call>();calls_(l,-30,3,"Demi-plié","knees bend, heels stay down");calls_(l,48,3,"Demi-plié","knees bend, heels stay down");calls_(l,78,2,"Relevé","up on to the toes");calls_(l,106,3,"Grand plié","all the way down");
     calls_(l,224,5,"Battement tendu devant","the foot slides out to the front");calls_(l,256,4,"À la seconde","to the side");calls_(l,287,2,"Derrière","behind");calls_(l,316,4,"À la seconde","to the side");calls_(l,346,7,"Développé à la seconde","the leg unfolds to the side");
-    return new Lesson{t:treads(path,way,LESSON_STEP,b,3),look:music_line("-60 2700 60 1700 114 1450 140 1450 150 0 166 0 176 -600 230 -1450 246 -1450 256 -2900 276 -2900 300 -1450 330 -400 384 1450 404 1450 414 0 500 0",300),
+    return new Lesson{t:upright_(treads(path,way,LESSON_STEP,b,3)),look:music_line("-60 2700 60 1700 114 1450 140 1450 150 0 166 0 176 -600 230 -1450 246 -1450 256 -2900 276 -2900 300 -1450 330 -400 384 1450 404 1450 414 0 500 0",300),
         marks:music_line("-40 0 -20 900 34 900 50 0 126 0 136 900 146 900 160 0 242 0 254 800 270 800 284 0 398 0 412 1000 440 1000 462 0",300),calls:l};}
 P3 round_to_(P3 v,int yaw){return to_her_side_(p3(0,v.y,0),yaw,v.x,v.z);}
 export Rig teaching(Performer d,Lesson l,Exercise e,int ms){

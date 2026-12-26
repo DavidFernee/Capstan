@@ -33,11 +33,12 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 After `make native`, `research/keel-swan/draft.sh film` builds the film program through C, which is the quicker one to run. In a folder
 that holds the movement as `dance.txt`, and the theatre's `regent-*.csv` if you have them:
 
-    film FROM TO EVERY SAMPLES WIDE COARSE SHOT FACE        for example: film 0 8674 2 10 640 1500 0 12
+    film FROM TO EVERY SAMPLES WIDE COARSE SHOT FACE        for example: film 0 8674 2 10 640 1500 0 40
 
 It writes one picture for each moment, 50 to the second. The dancer takes two minutes to make the first time. She is then kept in
 `kept-dancer.txt` and `kept-dancer-2.txt`, which take about fifteen seconds to read; delete them when the code that makes her changes.
 `look` draws her by herself in one pose; with `fit` after its numbers it keeps her as she was made and makes only her costume again, in seconds. `draft.sh faces` draws her face near, doing one thing after another.
+`draft.sh knees` tells how far her knees bend and straighten in the dance.
 
 ## The movement file
 
@@ -50,14 +51,17 @@ are bent to reach it from the hips. A knee that is on the floor sets the height 
 
 | What | Found | Allowed |
 |---|---|---|
-| A foot that stays down, how far it slides between pictures | 0.4 mm | 3 mm |
-| A foot that is down, how far from its mark | 0.4 mm | 8 mm |
+| A foot that stays down, how far it slides between pictures | 1.0 mm | 3 mm |
+| A foot that is down, how far from its mark | 1.3 mm | 8 mm |
 | Lowest knee or toe, under the floor | 0.3 mm | 3 mm |
 | The most sudden change of speed in 20 ms: hips, head, hands | 1.3, 1.5 and 3.0 mm each 20 ms | 4, 6 and 15 |
 | The skirt's nearest to a leg or an arm | 9 mm outside | 0 |
 | Her eyes, how far from straight ahead | 28 degrees | 28 degrees |
 | Pictures in which her eyes are at rest | 92 of 100 | over 50 |
 | Her lids and breath at the end | shut, none | shut, none |
+
+On pointe her knees are within 5 degrees of straight a third of the time, and within 10 degrees nearly two thirds; before, the legs were never let out to their full length, and
+no knee came nearer than 5 degrees. A dancer locks the leg she stands on, so this is still too seldom.
 
 The same measure gave 31, 72 and 72 mm before (26 December). Two things were ours: a foot in the air and a foot on the floor were worked out in two ways that did not
 meet, which threw a knee up to 12 cm at each small step, and a waist that turned the long way round when she faced away. Knees and feet are told by `checks` and not judged, because
@@ -79,5 +83,6 @@ The skirt's stiffness, how much she feels and when, how long she looks at anythi
 - What her eyes do is a rule of ours and nobody's study of a dancer. The hands are not kept off her face or each other.
 - The seams of the bodice do not end in points and it has no hooks.
 - The arch of her foot is made in and does not flatten when she stands on the whole foot. No knot or elastic is made for her ribbons.
-- Her face looks worried at rest, and her skin is not yet a photograph's.
+- Her face is plain and a little blank from in front, and her skin is not yet a photograph's. There are small rough patches of shade at her armpits.
+- The satin of her shoes has folds and shines along its warp, but wears no creases that come and go as she rises.
 - It is not photorealistic.
