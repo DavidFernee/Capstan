@@ -3,7 +3,8 @@
 Track and field, by the shared Keel people. The rule is the one the swimmers and gymnasts follow: **no time, distance or speed is
 written down**. They come out of a body, what its muscles can do, and Newton's laws, and are then held beside published studies.
 
-So far: the physics of a flat-out sprint from the blocks.
+So far: a flat-out sprint from the blocks, the whole body through it, dressed sprinters, and their training: strides, high knees, A
+skips and heel flicks.
 
 ## The sprint
 
@@ -25,29 +26,30 @@ and the compiler refuses each.
 
 ### What was fitted, and what came out
 
-Seven numbers were **fitted**, by a throwaway Python script outside the repository: how hard and how fast legs work, how much
-leverage is left when a leg is nearly straight, three for how high the body rides early and late, and how much the back leg gives in
-the blocks. Agreement on steps 3, 9 and 19 and on the speed out of the blocks is therefore **no evidence**. How long a leg takes to
-come round was read off the same runners. Everything marked "came out" was not aimed at.
+These were **fitted**, by a throwaway Python script outside the repository: how hard and how fast legs work, how much leverage is left
+when a leg is nearly straight, three for how high the body rides early and late, and how much the back leg gives in the blocks. Where
+the foot lands and leaves at speed was fitted to world championship finalists [9]. Agreement on steps 3, 9 and 19 and on the speed out
+of the blocks is therefore **no evidence**. How long a leg takes to come round was read off the same runners, and how much earlier in a
+step sprinters push hardest is taken from [10]. Everything marked "came out" was not aimed at.
 
 Fourteen invented sprinters, nine men and five women as in the group measured:
 
 | | Ours | Measured |
 |---|---|---|
 | **Steps 3, 9, 19** (fitted) | | 28 trained sprinters [1] |
-| foot down, ms | 143, 109, 96 | 152 ± 13, 116 ± 11, 102 ± 9 |
-| in the air, ms | 82, 113, 127 | 79 ± 15, 107 ± 12, 125 ± 15 |
-| length, m | 1.32, 1.86, 2.19 | 1.32 ± 0.09, 1.86 ± 0.14, 2.21 ± 0.20 |
-| speed, m/s | 5.68, 8.26, 9.76 | 5.72 ± 0.23, 8.37 ± 0.38, 9.74 ± 0.48 |
-| share of the push going forward, % | 31, 14, 6.9 | 31 ± 3, 13.5 ± 2, 4.2 ± 1.6 |
-| out of the blocks at, m/s | 3.17 | 3.36 [2] |
+| foot down, ms | 144, 108, 94 | 152 ± 13, 116 ± 11, 102 ± 9 |
+| in the air, ms | 81, 113, 128 | 79 ± 15, 107 ± 12, 125 ± 15 |
+| length, m | 1.31, 1.85, 2.17 | 1.32 ± 0.09, 1.86 ± 0.14, 2.21 ± 0.20 |
+| speed, m/s | 5.66, 8.24, 9.70 | 5.72 ± 0.23, 8.37 ± 0.38, 9.74 ± 0.48 |
+| share of the push going forward, % | 32, 14, 6.6 | 31 ± 3, 13.5 ± 2, 4.2 ± 1.6 |
+| out of the blocks at, m/s | 3.10 | 3.36 [2] |
 | **Came out** | | |
-| 60 m without the reaction, s | men 6.92, women 7.63 | 6.92 ± 0.13, 7.71 ± 0.18 [1] |
+| 60 m without the reaction, s | men 6.93, women 7.68 | 6.92 ± 0.13, 7.71 ± 0.18 [1] |
 | pushing on the blocks for, s | 0.32 | about 0.35 [3], 0.42 [2] |
-| 10 to 20, 20 to 30, 30 to 40 m, men, s | 1.14, 1.03, 0.98 | 1.15, 1.04, 1.04 [4] |
-| the same, women | 1.25, 1.14, 1.09 | 1.24, 1.15, 1.12 [4] |
-| men's steps to 100 m | 45 | 44.5 to 45.7 [5] |
-| 2 m/s of wind behind, s | **0.16 (too much)** | about 0.10 for men [6] |
+| 10 to 20, 20 to 30, 30 to 40 m, men, s | 1.14, 1.03, 0.99 | 1.15, 1.04, 1.04 [4] |
+| the same, women | 1.25, 1.15, 1.10 | 1.24, 1.15, 1.12 [4] |
+| men's steps to 100 m | 46 | 44.5 to 45.7 [5] |
+| 2 m/s of wind behind, s | **0.15 (too much)** | about 0.10 for men [6] |
 
 From the gun, these men run 100 m in 10.6 to 10.9 s and the women in 11.8 to 12.4 s.
 
@@ -55,12 +57,48 @@ From the gun, these men run 100 m in 10.6 to 10.9 s and the women in 11.8 to 12.
 
 - Wind helps half as much again as it should. Near top speed our runners have too little push in hand, so a small change in the air
   matters too much. It is printed by the checks and was not tuned away.
-- A little too much of the push still goes forward at step 19, and feet are down about 6 ms too briefly throughout.
+- A little too much of the push still goes forward at step 19, and feet are down about 8 ms too briefly throughout.
 - Nobody slows in the last 30 m as much as real sprinters do.
 - A finish is judged by the chest. Ours is timed by the middle of the body, a few hundredths later.
-- The body is one weight on two legs here: arms and trunk carry no swing of their own, and there are no bends yet.
+- The run is worked out as one weight on two legs: arms and trunk carry no swing of their own, and there are no bends yet.
 - Chosen, not measured of our people: a reaction of about 0.155 s (the mean of eight finalists [7]) with a spread of our own; and
   the set position, 0.54 and 0.82 m behind the line, from published means [2, 7].
+
+## The whole body
+
+`lib/sprinting.cap` puts every bone where the run needs it. The middle of the body's weight, worked out from every part as it lies,
+follows the physics to 2 mm, and a planted foot stays where it came down. The hips, knee and ankle of the standing leg follow from
+those two. How the trunk leans, how high the free knee comes and how the ankle rolls are chosen near what was measured; the arms are
+by eye. `programs/sprinting_checks.cap` passes every moment to `../lib/possible.cap`.
+
+Known wrong: in mid-step the standing knee is bent about 64 degrees, where sprinters show about 42 [11]; the thigh is 11 degrees back
+as the foot leaves; and in four runners' first 5.4 s there is one moment when a hip goes faster than anybody's was measured to.
+
+## Training
+
+Everybody goes through their training as well as the race, because a drill shows what a race hides. `strides`, `drilled` and `skipping`
+in `lib/sprint.cap` use the same legs and rules. One **effort** serves both legs: so much of the standing leg's strength, and so much of
+the pull on the free one, which then comes round more slowly by the root of it. Strides take the least effort that keeps the speed up.
+Nothing was fitted to these figures, for 40 runners of all kinds [12]:
+
+| Strides at | Foot down, ms: ours | Measured | Steps a second: ours | Measured |
+|---|---|---|---|---|
+| 5 m/s | 185 | 186 | 3.04 | 3.13 |
+| 6 m/s | 160 | 158 | 3.28 | 3.44 |
+| 7 m/s | 139 | 138 | 3.48 | 3.75 |
+| 8 m/s | 111 | 123 | 3.76 | 4.06 |
+
+Above 8 m/s strides come too easily and the foot is down too briefly: use `sprint`. How high the thigh comes and how far the knee folds
+in skips and high knees, and how often an A skip comes round, are given, from 12 college sprinters [13]. How hard each drill is done is by eye.
+
+What the drills showed, now put right:
+
+- One term in the body's path was counted twice while a foot was down, so everybody sank about twice as far as their push allows. A
+  race's times did not show it, because the term is nothing at both ends of a step.
+- The foot snapped flat on landing, faster than an ankle can. It now gives quickly at first and then slower.
+- The free thigh stopped short behind them and did not come high enough in front.
+
+Together these took the moments no real joint could manage in the race from about 25 to 1.
 
 ## Sources
 
@@ -75,7 +113,16 @@ Most were read as web pages through a summarising reader, not in print.
 7. Bezodis and others 2019, eight finalists over 60 m, doi 10.3389/fspor.2019.00023.
 8. The rules a sprint obeys, and how pushes turn as speed grows: Morin 2012, doi 10.1007/s00421-012-2379-8; Rabita 2015,
    doi 10.1111/sms.12389; Samozino 2016, doi 10.1111/sms.12490 (found through PubMed).
+9. Bissas and others 2022, world championship finalists, doi 10.1111/sms.14068.
+10. Clark and Weyand 2014, doi 10.1152/japplphysiol.00174.2014.
+11. Nine sprinters at full and 95 per cent speed, ISBS conference archive, Konstanz, article 6610. The free thigh's 76 degrees: *Frontiers in Sports and
+    Active Living* 2025, 1535798.
+12. Clark, Meng and Stearne 2020, doi 10.1242/bio.053546: their lines for time on the ground and step rate against speed.
+13. Cappadona 2013, an undergraduate thesis at Sacred Heart University: A skips and B skips. That knees do in heel flicks as in a sprint: a University
+    of Limerick thesis on running drills, 19823143.
+14. Shares of weight and where each part's middle is: de Leva 1996.
 
 ## Building
 
-`check.sh`, after `make native`. `programs/sprint_table.cap WOMAN BORN` prints one runner's steps.
+`check.sh`, after `make native`. `programs/sprint_table.cap WOMAN BORN` prints one runner's steps, `drills_table.cap` the drills;
+`sprinters.cap` makes a picture, and `sprint_strip.cap` and `drill_strip.cap` a strip of moments with a wooden figure.

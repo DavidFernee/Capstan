@@ -11,7 +11,7 @@
 // UNITS. Angles in 64ths of a degree: a thigh or shin from straight down, forwards more than nothing; times in microseconds.
 const int G64=64;
 export struct Bent_ { int a;int knee;int point;int out; }                           // the thigh; the knee's bend; the foot pointed, 0 square to the shin; and the whole leg out to the left
-export struct Swing_ { int from_;int to;int c0;int c1;Bent_ a;Bent_ ra;Bent_ b;Bent_ rb;int v; }              // a leg in the air: when it left and lands, the other foot's time on the ground, how it was and how fast its angles went (a second) at either end
+export struct Swing_ { int from_;int to;int c0;int c1;Bent_ a;Bent_ ra;Bent_ b;Bent_ rb;int v;int high;int most;int top; }              // a leg in the air: when it left and lands, the other foot's time on the ground, how it was and how fast its angles went (a second) at either end; how high the thigh comes and how far the knee folds; and when it is highest
 int eased_64_(int p,int q,int t,int a,int b){int u=m_clamp((t-a)*4096/m_max(b-a,1),0,4096);return p+((q-p)*((((u*u)>>12)*(12288-2*u))>>12))/4096;}
 // From p to q between two moments, setting out and arriving at given rates a second.
 int across_(int p,int q,int sp,int sq,int t,int a,int b){int h=m_max(b-a,1);int u=m_clamp((t-a)*4096/h,0,4096);int most=m_abs(q-p)*3+640;int m1=m_clamp(sp*(h/100)/10000,-most,most);int m2=m_clamp(sq*(h/100)/10000,-most,most);int uu=(u*u)>>12;int uuu=(uu*u)>>12;return p+(((3*uu-2*uuu)*(q-p)+(uuu-2*uu+u)*m1+(uuu-uu)*m2)>>12);}
@@ -20,10 +20,10 @@ int arc_(int c){c=m_clamp(c,-WHOLE,WHOLE);return to_64ths_(whole_root_((1<<40)-c
 P3 mixed_(P3 a,P3 b,int w){return p3(a.x+(b.x-a.x)*w/4096,a.y+(b.y-a.y)*w/4096,a.z+(b.z-a.z)*w/4096);}
 // How somebody is seen to lie from the side, degrees and mm: each leg left and right; the trunk from upright; where the middle of the weight is; and what each foot is on, a tread, -1 or -2 a block, or -9 the air.
 export struct Lies { List<int> thigh;List<int> knee;List<int> ankle;List<int> heel;List<int> on;List<P3> toe;int trunk;P3 mid;P3 hips; }
-export opaque struct Sprinting { Physique b;Sprint s;int thigh_;int shin_;int fore;int heel_;int sole;int wide;List<Swing_> swings;List<List<int>> of_;List<int> leans;List<P3> held;
+export opaque struct Sprinting { Physique b;Sprint s;int thigh_;int shin_;int fore;int heel_;int sole;int wide;List<Swing_> swings;List<List<int>> of_;List<int> leans;List<P3> held;List<int> lands;
     P3 middle_at_(int us){Going_ g=self.s.at(us);return p3(0,g.y*PER_MM,g.z*PER_MM);}
     // How far the trunk leans from upright.
-    int lean_(int us){int n=self.leans.len();if(us<=self.s.reacts()){return 114*G64;}if(us<self.s.clears()){return eased_64_(114*G64,self.leans[0],us,self.s.reacts(),self.s.clears());}
+    int lean_(int us){if(let h=self.s.manner()){if(h.lean>=0){return h.lean*G64;}}int n=self.leans.len();if(us<=self.s.reacts()){return 114*G64;}if(us<self.s.clears()){return eased_64_(114*G64,self.leans[0],us,self.s.reacts(),self.s.clears());}
         int i=self.s.which(us);Tread f=self.s.tread(i);int m=(f.on+f.off)/2;if(us<m){int w=self.s.clears();int was=self.leans[0];if(i>0){Tread e=self.s.tread(i-1);w=(e.on+e.off)/2;was=self.leans[i-1];}return was+(self.leans[i]-was)*((us-w)/10)/m_max((m-w)/10,1);}
         if(i+1>=n){return self.leans[i];}Tread g=self.s.tread(i+1);int w=(g.on+g.off)/2;return self.leans[i]+(self.leans[i+1]-self.leans[i])*((us-m)/10)/m_max((w-m)/10,1);}
     // How far to its own side a foot comes down: wide at first, and nearly under them at speed.
@@ -32,10 +32,10 @@ export opaque struct Sprinting { Physique b;Sprint s;int thigh_;int shin_;int fo
     P3 toe_at_(int s,int i){if(i== -1){return p3(self.aside_(s,-1),25*PER_MM,(self.s.front_block()+45)*PER_MM);}if(i== -2){return p3(self.aside_(s,-1),25*PER_MM,(self.s.back_block()+45)*PER_MM);}return p3(self.aside_(s,i),0,(self.s.tread(i).at+10)*PER_MM);}
     // How far the foot means to be pointed, at a moment of its time on the ground.
     int means_(int i,int us){if(i<0){int a=self.s.reacts();int b=self.s.clears();int p0=2*G64;int p1=-6*G64;if(i== -2){b=self.s.back_clears();p0=-3*G64;p1=-8*G64;}int m=a+(b-a)*45/100;if(us<m){return eased_64_(p0,p1,us,a,m);}return eased_64_(p1,40*G64,us,m,b);}
-        Tread f=self.s.tread(i);int m=f.on+(f.off-f.on)*40/100;int quick=m_clamp(f.v-5000,0,5000);int p0=(-2*G64)+26*G64*quick/5000;int p1=(-15*G64)+12*G64*quick/5000;int p2=(40*G64)+6*G64*quick/5000;if(us<m){return eased_64_(p0,p1,us,f.on,m);}return eased_64_(p1,p2,us,m,f.off);}
+        Tread f=self.s.tread(i);int quick=m_clamp(f.v-5000,0,5000);int p0=m_max((-2*G64)+26*G64*quick/5000,self.lands[i]);int m=f.on+(f.off-f.on)*(36+m_max(p0,10*G64)*4/(10*G64))/100;int p1=(-14*G64)+6*G64*quick/5000;int p2=(40*G64)+4*G64*quick/5000;if(us<m){int u=(m-us)*1024/m_max(m-f.on,1);return p1+(p0-p1)*u/1024*u/1024;}return eased_64_(p1,p2,us,m,f.off);}      // it gives quickly at first as the weight comes on, then slower
     // The leg from a hip to the end of a sole on the ground, the knee in front. The foot points by as much more as the leg needs to reach, or the heel to stay off the ground.
     Bent_ planted_(P3 hip,P3 toe,int point){int o=90*G64-arc_((toe.x-hip.x)*WHOLE/(self.thigh_+self.shin_));int co=co64_(o);int t=(self.thigh_*co)>>20;int dz=toe.z-hip.z;int dy=hip.y-toe.y;int far=whole_root_(dz*dz+dy*dy);
-        int lo=point;int hi=68*G64;Bent_ l=self.bent_(t,co,far,dz,dy,lo,o);if(self.serves_(l,t,co,far)){return l;}for(int k=0;k<11;k+=1){int m=(lo+hi)/2;l=self.bent_(t,co,far,dz,dy,m,o);if(self.serves_(l,t,co,far)){hi=m;}else{lo=m;}}return self.bent_(t,co,far,dz,dy,hi,o);}
+        int lo=point;int hi=64*G64;Bent_ l=self.bent_(t,co,far,dz,dy,lo,o);if(self.serves_(l,t,co,far)){return l;}for(int k=0;k<11;k+=1){int m=(lo+hi)/2;l=self.bent_(t,co,far,dz,dy,m,o);if(self.serves_(l,t,co,far)){hi=m;}else{lo=m;}}return self.bent_(t,co,far,dz,dy,hi,o);}
     int down_(int co,int point){return ((self.shin_*co)>>20)+((self.fore*si64_(point)+self.sole*co64_(point))>>20);}
     int forth_(int point){return (self.fore*co64_(point)-self.sole*si64_(point))>>20;}
     bool serves_(Bent_ l,int t,int co,int far){int a=self.down_(co,l.point);int b=self.forth_(l.point);return far*1000<=(t+whole_root_(a*a+b*b))*998&&l.a-l.knee-l.point<=-1*G64;}
@@ -47,11 +47,11 @@ export opaque struct Sprinting { Physique b;Sprint s;int thigh_;int shin_;int fo
     Bent_ cleared_(Bent_ l,int hip,int want){Bent_ k=l;for(int i=0;i<30;i+=1){int e=k.a-k.knee-k.point;int an=hip-((self.thigh_*co64_(k.a)+self.shin_*co64_(k.a-k.knee))>>20)-((self.sole*co64_(e))>>20);int low=an+m_min((self.fore*si64_(e))>>20,-((self.heel_*si64_(e))>>20));if(low>=want){break;}k=new Bent_{a:k.a+40,knee:k.knee+128,point:m_max(k.point-64,-12*G64),out:k.out};}return k;}
     int clear_by_(int s,int us){Swing_ w=self.swings[self.swing_of_(s,us)];return (14*PER_MM*(turn_sine_(m_clamp((us-w.from_)*8192/m_max(w.to-w.from_,1)*4,0,32768))>>10))>>10;}
     int swing_of_(int s,int us){int best=s;for(int k=s;k<self.swings.len();k+=2){if(us>=self.swings[k].from_){best=k;}}return best;}
-    Bent_ swung_(Swing_ w,int us){int t=us;int top=w.c1+(w.to-w.c1)*12/100;int quick=m_clamp(w.v-3000,0,6500);int high=m_max(69*G64,w.b.a+4*G64);int most=(102*G64)+quick*26*G64/6500;int fold=m_max(w.from_+(w.to-w.from_)*30/100,w.c0+(w.c1-w.c0)*20/100);
+    Bent_ swung_(Swing_ w,int us){int t=us;int top=w.top;int high=m_max(w.high,w.b.a+4*G64);int most=w.most;int fold=m_min(m_max(w.from_+(w.to-w.from_)*30/100,w.c0+(w.c1-w.c0)*20/100),w.from_+(w.to-w.from_)*70/100);
         int a=0;if(t<top){a=across_(w.a.a,high,w.ra.a,0,t,w.from_,top);}else{a=across_(high,w.b.a,0,w.rb.a,t,top,w.to);}
         int k=0;if(t<fold){k=across_(w.a.knee,most,w.ra.knee,0,t,w.from_,fold);}else{k=across_(most,w.b.knee,0,w.rb.knee,t,fold,w.to);}
         int p=0;int mid=(w.from_+w.to)/2;if(t<mid){p=eased_64_(w.a.point,2*G64,t,w.from_,mid);}else{p=eased_64_(2*G64,w.b.point,t,mid,w.to);}
-        return new Bent_{a:a,knee:m_max(k,10*G64),point:p,out:eased_64_(w.a.out,w.b.out,t,w.from_,w.to)};}
+        return new Bent_{a:a,knee:m_max(k,m_min(10*G64,m_min(w.a.knee,w.b.knee))),point:p,out:eased_64_(w.a.out,w.b.out,t,w.from_,w.to)};}
     void put_leg_(Stance p,int s,Bent_ l){int low=l.a-l.knee;int co=co64_(l.out);int so=si64_(l.out);this_way_(p,s,4,p3(so,-((co64_(l.a)*co)>>20),(si64_(l.a)*co)>>20));this_way_(p,s,5,p3(so,-((co64_(low)*co)>>20),(si64_(low)*co)>>20));int e=low-l.point;this_way_(p,s,6,p3(0,si64_(e),co64_(e)));p.knee(s,(1-2*s)*8,0,99);}
     // Straight arms down to the ground behind the line, before the hands come off it.
     void on_hands_(Stance p,Rig r){for(int s=0;s<2;s+=1){int k=1-2*s;P3 a=r.upper[s].o;P3 w=p3(a.x+k*35*PER_MM,168*PER_MM,-95*PER_MM);P3 v=less(w,a);int d=m_max(far_apart(w,a),1);int l=r.arm;int f=r.forearm;int reach=m_min(d,(l+f)*998/1000);P3 u=one_long(v);int c=(l*l-f*f+reach*reach)/(2*reach);int h=whole_root_(m_max(l*l-c*c,0));P3 out=p3(k*WHOLE*8/10,0,-WHOLE*6/10);int e=dot_(out,u);P3 q=one_long(p3(out.x-((u.x*e)>>20),out.y-((u.y*e)>>20),out.z-((u.z*e)>>20)));
@@ -81,7 +81,7 @@ export opaque struct Sprinting { Physique b;Sprint s;int thigh_;int shin_;int fo
     Rig rig_and(Stance p,int us){p.n[75]=0;return self.seen_(p,us,self.guess_(us));}
     // How a leg on the ground is at a moment, and where the hips were for it.
     Bent_ leg_then_(int s,int us){int i=self.under_(s,us);Stance p=standing_pose();p.n[75]=0;Rig r=self.seen_(p,us,self.guess_(us));P3 toe=self.toe_at_(s,i);return self.planted_(r.thigh[s].o,toe,self.means_(i,us));}
-    void learns_(){for(int k=0;k<self.swings.len();k+=1){Swing_ w=self.swings[k];int s=k%2;Bent_ a=self.leg_then_(s,w.from_);Bent_ b=self.leg_then_(s,w.from_-6000);Bent_ c=self.leg_then_(s,w.to);Bent_ d=self.leg_then_(s,w.to+6000);w.a=a;w.ra=pace_of_(b,a,6000);w.b=c;w.ra.a=m_max(w.ra.a,-220*G64);w.ra.knee=m_max(w.ra.knee,-120*G64);w.rb=pace_of_(c,d,6000);w.rb.knee=m_clamp(w.rb.knee,0,250*G64);w.rb.a=m_clamp(w.rb.a,-450*G64,0);}}
+    void learns_(){for(int k=0;k<self.swings.len();k+=1){Swing_ w=self.swings[k];int s=k%2;Bent_ a=self.leg_then_(s,w.from_);Bent_ b=self.leg_then_(s,w.from_-6000);Bent_ c=self.leg_then_(s,w.to);Bent_ d=self.leg_then_(s,w.to+6000);w.a=a;w.ra=pace_of_(b,a,6000);w.b=c;if(k/2<self.of_[s].len()){self.lands[self.of_[s][k/2]]=c.point;}w.ra.a=m_max(w.ra.a,-420*G64);w.ra.knee=m_max(w.ra.knee,-120*G64);w.rb=pace_of_(c,d,6000);w.rb.knee=m_clamp(w.rb.knee,0,250*G64);w.rb.a=m_clamp(w.rb.a,-450*G64,0);}}
 }
 // The middle of somebody's weight, from every part of them as it lies. Shares of weight and where along each part it is: de Leva 1996, 100 men and 15 women, rounded.
 export P3 weight_middle(Physique b,Rig r){List<P3> q=new List<P3>();List<int> w=new List<int>();int h=b.tall*PER_MM;P3 up=one_long(less(r.neck.o,r.pelvis.o));
@@ -93,9 +93,14 @@ P3 in_mm_(P3 p){return p3(p.x/PER_MM,p.y/PER_MM,p.z/PER_MM);}
 Bent_ pace_of_(Bent_ a,Bent_ b,int us){int k=1000000/us;return new Bent_{a:(b.a-a.a)*k,knee:(b.knee-a.knee)*k,point:(b.point-a.point)*k,out:0};}
 void this_way_(Stance p,int s,int k,P3 v){int o=12+s*27+k*3;p.n[o]=v.x;p.n[o+1]=v.y;p.n[o+2]=v.z;}
 Bent_ limb_(int a,int k,int p){return new Bent_{a:a*G64,knee:k*G64,point:p*G64,out:0};}
-export Sprinting sprinting(Physique b,Sprint s){Rig r=boned(b,standing_pose());int h=b.tall*PER_MM;Sprinting m=new Sprinting{b:b,s:s,thigh_:r.leg,shin_:r.shank,fore:h*152/1000*70/100,heel_:h*152/1000*26/100,sole:h*46/1000,wide:b.hip*h/2000,swings:new List<Swing_>(),of_:new List<List<int>>(),leans:new List<int>(),held:new List<P3>()};
+export Sprinting sprinting(Physique b,Sprint s){Rig r=boned(b,standing_pose());int h=b.tall*PER_MM;Sprinting m=new Sprinting{b:b,s:s,thigh_:r.leg,shin_:r.shank,fore:h*152/1000*70/100,heel_:h*152/1000*26/100,sole:h*46/1000,wide:b.hip*h/2000,swings:new List<Swing_>(),of_:new List<List<int>>(),leans:new List<int>(),held:new List<P3>(),lands:new List<int>(s.treads(),-99*G64)};
     m.of_.push(new List<int>());m.of_.push(new List<int>());for(int i=0;i<s.treads();i+=1){Tread f=s.tread(i);m.of_[f.s].push(i);m.leans.push((8*G64)+f.forward*92*G64/1000);}
-    // Of both feet in turn: left out of the front block to the second tread, right out of the back one to the first, and so on.
-    for(int k=0;k<s.treads()/2-1;k+=1){for(int side=0;side<2;side+=1){int to=k*2+1-side;Tread n=s.tread(to);Swing_ w=new Swing_{from_:s.clears(),to:n.on,c0:s.back_clears(),c1:s.clears(),a:limb_(-25,15,40),ra:limb_(0,0,0),b:limb_(40,60,0),rb:limb_(0,0,0),v:n.v};
-            if(side==1&&k==0){w.from_=s.back_clears();}if(to>0){Tread o=s.tread(to-1);w.c0=o.on;w.c1=o.off;}if(k>0){w.from_=s.tread(to-2).off;}m.swings.push(w);}}
+    // Of both feet in turn: left out of the front block to its first tread, right out of the back one to its own, and so on.
+    for(int k=0;k<m_min(m.of_[0].len(),m.of_[1].len());k+=1){for(int side=0;side<2;side+=1){int to=m.of_[side][k];Tread n=s.tread(to);int quick=m_clamp(n.v-3000,0,6500);Swing_ w=new Swing_{from_:s.clears(),to:n.on,c0:s.back_clears(),c1:s.clears(),a:limb_(-25,15,40),ra:limb_(0,0,0),b:limb_(40,60,0),rb:limb_(0,0,0),v:n.v,high:THIGH_COMES*G64,most:(102*G64)+quick*26*G64/6500,top:0};
+            if(side==1&&k==0){w.from_=s.back_clears();}int was=-1;if(k>0){was=m.of_[side][k-1];w.from_=s.tread(was).off;}if(to>0&&was<to-1){w.c0=s.tread(was+1).on;w.c1=s.tread(to-1).off;}w.top=w.c1+(w.to-w.c1)*12/100;
+            if(let how=s.manner()){if(k==0){w.from_=n.on-400000;w.c0=w.from_+100000;w.c1=n.on-100000;w.top=n.on-150000;}if(how.high>=0){w.high=how.high*G64;w.most=how.most*G64;}
+                if(k>0&&was==to-1){w.c0=w.from_;w.c1=w.to;w.top=(w.from_+w.to)/2;w.high=20*G64;w.most=34*G64;}                       // a hop: the same foot again
+                else if(k>0&&to-was>2){w.top=(s.tread(was+1).off+s.tread(was+2).on)/2;}}                                        // the knee is highest in the middle of the other foot's hop
+            m.swings.push(w);}}
     m.learns_();m.learns_();return m;}
+const int THIGH_COMES=76;                                     // degrees, at speed: 28 college sprinters (Frontiers in Sports and Active Living 2025, 1535798)
