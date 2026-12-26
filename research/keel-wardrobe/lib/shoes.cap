@@ -1,0 +1,126 @@
+// Keel wardrobe: shoes. The plain kinds, to colour, size and put on, or to have by themselves.
+//
+//   PlainShoe g=trainer();                       or leather_shoe(), boot(), sandal(), slipper()
+//   shoe_coloured(g,0x203A5C,0xFFFFFF,0x222222);  upper, sole, lining
+//   shoe_in(g,SUEDE);                            what the upper is made of; the kinds are listed in keel-sneakers' sneaker.cap
+//   Carved c=shoe_made(g);                       a left shoe to draw, every stitch of it, for a foot 266 mm long. The slow part: make it once
+//   Carved c=shoe_plain(g,16);                   the same shoe in a few hundred triangles, for a crowd; 8 to 40 corners round it
+//   LooseShoe s=shoe_alone(g,266);               by itself for physics, for a foot of so many mm: see lib/loose_shoe
+//   wears(a,g,0);                                on one of the shared people: see lib/shoes_on
+//
+// HOW IT IS MADE. On the last of research/keel-sneakers and with its cutting and stitching, where the fourteen special sneakers stay. That last has 10 mm beneath the foot. Here the sole is drawn out to its own thickness and the heel
+// lifted, as a last maker would tilt the foot, and a shoe with a heel has a block built under it and stands hollow at the arch.
+//
+// WHERE THE FIGURES COME FROM. Weight is not set: it is worked out from the size of each part and what its stuff weighs, and then held beside shoes that were weighed (check_shoes.sh). What a stuff weighs is supposed, in the usual range for it.
+//   bend    Simeonov and others, as given in table 3 of PMC9518076: running shoe 0.17 N m a degree, tennis and basketball 0.35, low work shoe 0.42, work boot 0.47, safety boot 0.54. The sandal and the slipper are supposed.
+//   grip    Sigler and others, J. Res. Natl. Bur. Stand. 40 (1948) 339: on linoleum scrubbed clean, a rubber heel 0.68 dry and 0.19 wet, a leather heel 0.32 and 0.10. By a swinging heel, so good for comparing floors and shoes, not exact.
+//   give, back    supposed.
+// The designs are our own and as plain as they come: no maker's mark, and none copied from a shoe on sale.
+export struct PlainShoe { string name;Sneaker look;bool straps;List<Piece> bands;            // look: the shoe as keel-sneakers cuts it; straps: only the bands, over a bare foot
+    int thick;int drop;int block;                                                            // thick: sole under the ball of the foot, mm; drop: how much higher the heel sits, mm; block: how far back from the ankle a heel block begins, mm, or 0 for a sole of one piece
+    int room;int skin;int dense;int more;                                                             // room: how high it stands over the toes, thousandths; skin: the upper with its lining, g/m2; dense: the sole all through, kg/m3; more: laces, stiffeners, glue, thousandths
+    int grip;int wet;int bend;int give;int back; }                                           // as in ShoeFigures
+const int SHOE_FOOT_=266;const int SHOE_BED_= -54;                                           // the foot the last was made for, and where its bottom is below the ankle, mm
+PlainShoe shoe_of_(string name,Sneaker w,int thick,int drop,int block){w.name=name;return new PlainShoe{name:name,look:w,straps:false,bands:new List<Piece>(),thick:thick,drop:drop,block:block,room:1000,skin:1500,dense:300,more:100,grip:680,wet:190,bend:350,give:120,back:600};}
+Sneaker shoe_look_(string rim,int throat,int eyelets,int stuff,int colour,int lining,int sole,Tread t){return new Sneaker{name:"",rim:shoe_smooth_(whole_list(rim)),throat:throat,eyelets:eyelets,stuff:stuff,colour:colour,tongue:colour,lining:lining,lace:0xF2F0EA,thread:colour,panels:new List<Piece>(),wall:whole_list("0 0 10 30 8 100 0 160 -30 190 -70 200"),wall2:whole_list("0 0 10 25 8 70 0 110 -30 130 -70 140"),walls:sole,walls_stuff:SOLING,stripe:-1,under:sole,spring:8,pull:0,toe_cap:0,tread:t,zigzag:0,swoop:0,creased:0,padded:0};}
+// The line of the opening, z and y by turns, without corners.
+List<int> shoe_smooth_(List<int> l){List<P3> a=new List<P3>();for(int i=0;i<l.len();i+=2){a.push(p3(l[i]*4096,l[i+1]*4096,0));}List<P3> b=eased_line(a,4);List<int> o=new List<int>();for(int i=0;i<b.len();i+=1){o.push((b[i].x+2048)>>12);o.push((b[i].y+2048)>>12);}return o;}
+// A last for plain shoes: one smooth form from the toes up over the instep, with nothing of the foot's own knuckles. room: how high it stands over the toes, thousandths of the usual.
+Clay shoe_last_(int high,int room){Clay c=clay();int m=32;c.k=34*m;c.flatten(p3(0,WHOLE,0),830);c.bar(p3(0,-8*m,-35*m),p3(0,-24*m,-39*m),32*m,32*m,0);c.bar(p3(0,-6*m,-8*m),p3(-2*m,-26*m,72*m),36*m,34*m,0);c.flatten(p3(0,WHOLE,0),600*room/1000);c.bar(p3(-1*m,-33*m,64*m),p3(-5*m,-41*m,150*m),42*m,31*m,0);c.round_();to_the_edge(c);
+    int low=m_min(high,34);c.k=30*m;c.bar(p3(0,-4*m,-13*m),p3(0,(high+24)*m,-9*m),37*m,37*m,0);c.bar(p3(-1*m,(low+10)*m,2*m),p3(-2*m,-6*m,84*m),29*m,17*m,0);return c;}
+Piece shoe_piece_(string edge,int side,int stuff,int colour,int tenths,int seam){return new Piece{edge:whole_list(edge),side:side,stuff:stuff,colour:colour,lift:tenths*32/10,seam:seam*32/10};}
+const string SHOE_LOW_="-80 24 -62 22 -40 10 -12 4 8 8 30 24 60 34";
+const string SHOE_BACK_="-95 -62 -95 16 -66 14 -48 0 -36 -20 -22 -42 -16 -62";
+// Knit and suede on foam, with thin rubber under it. 
+export PlainShoe trainer(){int c=0xE9E7E1;Sneaker w=shoe_look_(SHOE_LOW_,97,7,MESHED,c,0x3A3D45,0xF4F2EC,tread_(65,14,10,40,65,15,20,150));w.walls_stuff=FOAMED;w.under=0x6B6E75;w.padded=30;w.lace=0xF2F0EA;w.zigzag=9;w.swoop=6;w.spring=11;w.panels.push(shoe_piece_("205 -62 205 -6 186 -14 160 -22 128 -29 104 -38 88 -50 84 -62",0,SUEDE,0xB9BCC2,12,26));w.panels.push(shoe_piece_(SHOE_BACK_,0,SUEDE,0xB9BCC2,12,26));w.panels.push(shoe_piece_("",1,SUEDE,0xB9BCC2,13,24));
+    PlainShoe g=shoe_of_("trainer",w,19,6,0);g.skin=1300;g.dense=320;g.more=150;g.bend=170;g.give=90;g.back=650;return g;}
+// Five eyelets, a stitched cap over the toes, a leather sole 9 mm thick on a welt, and a heel of stacked leather.
+export PlainShoe leather_shoe(){int c=0x3A2014;Sneaker w=shoe_look_("-80 26 -62 22 -40 6 -12 -2 8 4 30 22 60 32",92,5,SMOOTH,c,0xB48A5E,0x2A1A12,tread_(90,1,9,20,4000,40,4,900));w.lace=0x24140D;w.spring=7;w.thread=0x5A3524;w.panels.push(shoe_piece_("",2,SMOOTH,c,8,20));w.panels.push(shoe_piece_("-95 -62 -95 40 -62 40 -20 30 16 40 54 46 84 6 80 -8 62 -26 54 -62",0,SMOOTH,c,8,20));w.panels.push(shoe_piece_("",1,SMOOTH,c,9,20));
+    w.wall=whole_list("0 0 22 14 26 52 22 88 -15 96 -70 96");w.wall2=whole_list("0 0 22 14 26 52 22 88 -15 96 -70 96");
+    PlainShoe g=shoe_of_("leather shoe",w,9,14,14);g.skin=2200;g.dense=1000;g.more=160;g.grip=320;g.wet=100;g.bend=420;g.give=300;g.back=400;return g;}
+// To above the ankle, in thick oiled leather, on lugs of rubber.
+export PlainShoe boot(){int c=0x6B4526;Sneaker w=shoe_look_("-80 104 -62 104 -40 100 -14 100 8 106 30 112 60 116",92,9,TUMBLED,c,0x7A6248,0x26221E,tread_(68,34,30,100,170,40,8,900));w.lace=0xC9A35C;w.creased=16;w.padded=35;w.spring=7;w.zigzag=16;w.pull=0x4A2F1A;w.thread=0xD8B878;w.panels.push(shoe_piece_("",2,TUMBLED,c,16,24));w.panels.push(shoe_piece_("-95 -62 -95 30 -64 28 -46 8 -34 -16 -20 -36 -12 -62",0,TUMBLED,c,14,24));w.panels.push(shoe_piece_("",1,TUMBLED,c,14,24));
+    w.wall=whole_list("0 0 30 14 36 60 32 112 -15 122 -70 122");w.wall2=whole_list("0 0 30 14 36 60 32 112 -15 122 -70 122");w.stripe=0xB08A50;
+    PlainShoe g=shoe_of_("boot",w,16,10,14);g.skin=2900;g.dense=920;g.more=180;g.bend=470;g.give=200;g.back=450;return g;}
+// A shaped bed of cork, two bands over the foot and one behind the heel.
+export PlainShoe sandal(){int c=0x7A4A2A;Sneaker w=shoe_look_(SHOE_LOW_,-20,0,SMOOTH,c,0xC9A67A,0x2E2925,tread_(60,20,15,40,80,20,18,300));w.walls=0xB08455;w.walls_stuff=SUEDE;w.zigzag=10;w.spring=5;w.thread=0xE0C49A;w.wall=whole_list("0 0 6 30 6 130 0 178 -26 178 -48 120");w.wall2=whole_list("0 0 6 30 6 100 0 136 -26 136 -48 106");
+    PlainShoe g=shoe_of_("sandal",w,17,3,0);g.straps=true;g.bands.push(shoe_piece_("142 -62 136 -20 128 20 96 20 90 -20 98 -62",0,SMOOTH,c,16,28));g.bands.push(shoe_piece_("58 -62 54 -20 60 30 64 92 34 92 24 30 16 -10 14 -62",0,SMOOTH,c,16,28));g.bands.push(shoe_piece_("-95 10 -60 8 -20 0 26 -16 26 -36 -20 -20 -60 -14 -95 -12",0,SMOOTH,c,13,24));
+    g.skin=1900;g.dense=360;g.more=60;g.bend=200;g.give=150;g.back=450;return g;}
+// Felt outside, fleece inside, and a thin soft sole.
+export PlainShoe slipper(){int c=0x55607A;Sneaker w=shoe_look_("-80 14 -62 12 -40 0 -12 -8 8 -4 30 10 52 18 70 26",-20,0,SUEDE,c,0xE9DFC8,0x3B3A3C,tread_(45,10,20,25,50,10,5,200));w.padded=45;w.spring=4;w.wall=whole_list("0 0 4 20 5 70 0 110 -30 122 -70 122");w.wall2=whole_list("0 0 4 20 5 70 0 100 -30 112 -70 112");
+    PlainShoe g=shoe_of_("slipper",w,9,0,0);g.skin=1100;g.dense=330;g.more=60;g.bend=60;g.give=70;g.back=350;g.grip=560;g.wet=170;return g;}
+export const int PLAIN_SHOES=5;
+export PlainShoe plain_shoe(int which){if(which==1){return leather_shoe();}if(which==2){return boot();}if(which==3){return sandal();}if(which==4){return slipper();}return trainer();}
+export void shoe_coloured(PlainShoe g,int upper,int sole,int lining){Sneaker w=g.look;int was=w.colour;w.colour=upper;w.tongue=upper;w.walls=sole;w.lining=lining;for(int i=0;i<w.panels.len();i+=1){w.panels[i].colour=shoe_shade_(upper,w.panels[i].colour!=was);}for(int i=0;i<g.bands.len();i+=1){g.bands[i].colour=upper;}}
+int shoe_shade_(int c,bool dark){if(!dark){return c;}return ((((c>>16)&255)*80/100)<<16)|((((c>>8)&255)*80/100)<<8)|((c&255)*80/100);}      // a piece that stood out from the rest still does
+export void shoe_in(PlainShoe g,int stuff){g.look.stuff=stuff;for(int i=0;i<g.look.panels.len();i+=1){g.look.panels[i].stuff=stuff;}for(int i=0;i<g.bands.len();i+=1){g.bands[i].stuff=stuff;}}
+// How high the last goes above the ankle: hardly at all under straps, which lie close on the instep.
+int shoe_high_(PlainShoe g){if(g.straps){return 4;}return tallest(g.look);}
+// ---- the sole
+// How far the foot is lifted at z, 1/32 mm: nothing at the toes, all of it from 25 mm behind the ankle.
+int shoe_rise_(PlainShoe g,int z){int u=m_clamp((85*32-z)*1024/(110*32),0,1024);u=u*u/1024*(3072-2*u)/1024;return g.drop*32*u/1024;}
+// The bottom of the sole below the ankle, 1/32 mm.
+export int shoe_ground(PlainShoe g){return (SHOE_BED_-g.thick)*32-shoe_rise_(g,0);}
+// From the sneakers' last to this shoe: how high a place comes to be.
+int shoe_level_(PlainShoe g,int y,int z){int bed=SHOE_BED_*32;int up=shoe_rise_(g,z)-shoe_rise_(g,0);if(y>=bed){return y+up;}if(g.block>0){return bed+(y-bed)*g.thick/(SHOE_BED_-GROUND_)+up;}return bed+up+(y-bed)*(bed+up-shoe_ground(g))/((SHOE_BED_-GROUND_)*32);}
+// The part of the outline behind the breast of the heel, closed straight across.
+List<int> shoe_heel_(PlainShoe g){List<int> l=closed_line(PLAN,5);List<int> o=new List<int>();int n=l.len()/2;int far= -g.block*32;for(int i=0;i<n;i+=1){int x=l[i*2]*ROOM/1000;int z=l[i*2+1]*ROOM/1000;int k=(i+1)%n;int x1=l[k*2]*ROOM/1000;int z1=l[k*2+1]*ROOM/1000;if(z<=far){o.push(x);o.push(z);}if((z<=far)!=(z1<=far)){int a=x+(x1-x)*(far-z)/(z1-z);if(z<=far){for(int e=0;e<5;e+=1){o.push(a-a*2*e/5);o.push(far);}}else{o.push(a);o.push(far);}}}return o;}
+// ---- to draw
+Carved shoe_strapped_(PlainShoe g){Sneaker w=g.look;Carved o=carved();int m=32;Clay last=shoe_last_(shoe_high_(g),g.room);Cast skin=last.mould(46,0,p3(-60*m,-70*m,-90*m),p3(64*m,84*m,200*m));Carved f=skin.f;int n=f.pos.len()/3;int th=o.part(OF_PLAIN,w.thread,CORDED);o.parts[th].extra=700;
+    for(int k=0;k<g.bands.len();k+=1){Piece p=g.bands[k];List<int> line=closed_line(p.edge,6);List<int> d=new List<int>();for(int i=0;i<n;i+=1){d.push(m_max(off_line(line,f.pos[i*3+2],f.pos[i*3+1]),-f.pos[i*3+1]-56*m));}Cast c=laid_over(skin,d,p.lift+k*12,p.seam);c.f.parts[0]=stock_of(OF_PLAIN,p.colour,p.stuff,rough_of(p.stuff));o.take(c.f,0,0,0);
+        Cast u=cut_along(skin,d);drawn_in(u.f,-k*6);u.f.parts[0]=stock_of(OF_PLAIN,w.lining,SUEDE,800);o.take(u.f,0,0,0);stitched(o,th,traced(f,d,-p.seam),p.lift+k*12-m/3);}
+    // A buckle on the outside of the band over the instep: a ring of metal.
+    last.all_bars();P3 at_=dropped(last,90*m,4*m,44*m,p3(-WHOLE,0,0),2*m+m/2);P3 out=slope_at(last,at_);P3 along=one_long(across_both(p3(0,WHOLE,0),out));P3 up=across_both(out,along);List<P3> a=new List<P3>();List<P3> b=new List<P3>();for(int i=0;i<=24;i+=1){int t=i*WHOLE_TURN/24;P3 q=along_by(along_by(at_,along,(17*m*turn_cosine_(t))>>20),up,(12*m*turn_sine_(t))>>20);q=along_by(q,slope_at(last,q),2*m+m/2-last.look(q.x,q.y,q.z)/FINE_);a.push(p3(q.x*16,q.y*16,q.z*16));b.push(slope_at(last,q));}int bp=o.part(OF_PLAIN,0xC9B27A,MOULDED);o.parts[bp].extra=260;cord_(o,bp,a,b,m*3/2,m,m,2,true);
+    shoe_bottom_(g,o);return roomy(o);}
+void shoe_bottom_(PlainShoe g,Carved o){Sneaker w=g.look;int m=32;List<int> plan=closed_line(PLAN,5);int bottom=GROUND_*m;int deep=q_to(w.tread.deep*1000,32);int base=q_to(w.tread.base*1000,32);int wp=o.part(OF_RUBBER,w.walls,w.walls_stuff);o.parts[wp].extra=rough_of(w.walls_stuff);List<int> rows=new List<int>();for(int i=0;i<w.wall.len();i+=2){rows.push(-w.wall[i]*m/10);rows.push(bottom+deep+base+w.wall[i+1]*m/10);rows.push(-w.wall2[i]*m/10);rows.push(bottom+deep+base+w.wall2[i+1]*m/10);}walled(o,wp,plan,rows,true,0);
+    int up=o.part(OF_RUBBER,w.under,SOLING);o.parts[up].extra=560;List<int> under=whole_list("");for(int i=0;i<4;i+=1){int y=bottom+deep;if(i>1){y+=base+m/2;}int in_=m/2;if(i==0||i==3){in_=m;}for(int e=0;e<2;e+=1){under.push(in_);under.push(y);}}walled(o,up,plan,under,true,0);treaded(o,up,w,plan,bottom);for(int i=0;i<o.pos.len();i+=3){o.pos[i+1]=o.pos[i+1]+ends_up(w,o.pos[i+2]);}}
+export Carved shoe_made(PlainShoe g){Carved o=carved();if(g.straps){o=shoe_strapped_(g);}else{o=cobbled_on(g.look,shoe_last_(shoe_high_(g),g.room));}int m=32;for(int i=0;i<o.pos.len();i+=3){o.pos[i+1]=shoe_level_(g,o.pos[i+1],o.pos[i+2]);}
+    if(g.block>0){int hp=o.part(OF_RUBBER,g.look.under,SOLING);o.parts[hp].extra=480;int top=SHOE_BED_*m-g.thick*m+g.drop*m-shoe_rise_(g,0)+m;int low=shoe_ground(g);List<int> rows=new List<int>();for(int i=0;i<5;i+=1){int y=low;int in_=0;if(i==1){y=low+m*3/2;in_= -m;}if(i==2){y=low+(top-low)/2;in_= -m*5/4;}if(i==3){y=top-m;in_= -m*2;}if(i==4){y=top;in_= -m*2;}for(int e=0;e<2;e+=1){rows.push(in_);rows.push(y);}}walled(o,hp,shoe_heel_(g),rows,true,0);}
+    size_up(o);return o;}
+// ---- in few triangles
+// Rings of corners from the sole up over the last and down inside to the foot bed, which ends short of the toes. what: 0 sole, 1 upper, 2 inside, one to a triangle.
+struct ShoeHull_ { List<int> pos;List<int> tri;List<int> what;List<int> mass;int round_;
+    void corner(int x,int y,int z){self.pos.push(x);self.pos.push(y);self.pos.push(z);self.mass.push(0);}
+    void face(int a,int b,int c,int w){self.tri.push(a);self.tri.push(b);self.tri.push(c);self.what.push(w);}
+    // Between two rings.
+    void band(int lo,int hi,int w){int n=self.round_;for(int j=0;j<n;j+=1){int k=(j+1)%n;self.face(lo*n+j,lo*n+k,hi*n+j,w);self.face(lo*n+k,hi*n+k,hi*n+j,w);}}
+    // Across a ring, from side to side.
+    void lid(int r,int w,bool up){int n=self.round_;int a=0;int b=n-1;bool left=true;while(b-a>1){int c=a+1;if(!left){c=b-1;}if(up){self.face(r*n+a,r*n+c,r*n+b,w);}else{self.face(r*n+a,r*n+b,r*n+c,w);}if(left){a=c;}else{b=c;}left=!left;}}
+    int area(int t){int i=self.tri[t*3]*3;int j=self.tri[t*3+1]*3;int k=self.tri[t*3+2]*3;List<int> p=self.pos;int ux=p[j]-p[i];int uy=p[j+1]-p[i+1];int uz=p[j+2]-p[i+2];int vx=p[k]-p[i];int vy=p[k+1]-p[i+1];int vz=p[k+2]-p[i+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;return whole_root_(x*x+y*y+z*z)/2;}        // 1/1024 mm2
+}
+// From a place inside the last, the way (dx,dz) level, to `lift` outside its skin.
+P3 shoe_reach_(Clay last,int y,int dx,int dz,int lift){P3 d=one_long(p3(dx,0,dz));P3 p=p3(0,y,-8*32);for(int i=0;i<60;i+=1){int e=lift-last.look(p.x,p.y,p.z)/FINE_;if(m_abs(e)<8){break;}p=along_by(p,d,e*9/10);}return p;}
+ShoeHull_ shoe_hull_(PlainShoe g,int round_){Sneaker w=g.look;int m=32;int n=m_clamp(round_,8,40);ShoeHull_ h=new ShoeHull_{pos:new List<int>(),tri:new List<int>(),what:new List<int>(),mass:new List<int>(),round_:n};List<int> plan=closed_line(PLAN,5);int many=plan.len()/2;Clay last=shoe_last_(shoe_high_(g),g.room);last.all_bars();int low=shoe_ground(g);int q=w.wall.len();int rings=3;if(!g.straps){rings=7+m_max(tallest(w)-30,0)/30;}
+    int base=q_to((w.tread.deep+w.tread.base)*1000,32)+GROUND_*m;
+    for(int r=0;r<=rings+1;r+=1){for(int j=0;j<n;j+=1){int k=j*many/n;P3 e=on_plan(plan,k,0);int px=e.x/16;int pz=e.z/16;P3 v=p3(0,0,0);
+            if(r==0){e=on_plan(plan,k,3*m);v=p3(e.x/16,GROUND_*m,e.z/16);}
+            else if(r==1){e=on_plan(plan,k,-w.wall[4]*m/10);v=p3(e.x/16,GROUND_*m+4*m,e.z/16);}
+            else if(r==2){e=on_plan(plan,k,0);v=p3(e.x/16,base+(w.wall[q-3]*m/10+(w.wall2[q-3]-w.wall[q-3])*m/10*m_clamp(pz+30*m,0,150*m)/(150*m)),e.z/16);}
+            else if(g.straps){e=on_plan(plan,k,5*m);v=p3(e.x/16,SHOE_BED_*m,e.z/16);}
+            else if(r<rings){int u=(r-2)*1024/(rings-3);u=(u+u*u/1024)/2;int y=SHOE_BED_*m+8*m;v=shoe_reach_(last,y,px,pz+8*m,2*m);for(int t=0;t<12;t+=1){int to=(SHOE_BED_+10)*m+(along_(w.rim,v.z)-(SHOE_BED_+10)*m)*u/1024;y=(y+to)/2;v=shoe_reach_(last,y,px,pz+8*m,2*m);}}
+            else if(r==rings){int o=((rings-1)*n+j)*3;P3 d=one_long(p3(px,0,pz+8*m));v=p3(h.pos[o]*1000/ROOM-((d.x*4*m)>>20),h.pos[o+1]-m,h.pos[o+2]*1000/ROOM-((d.z*4*m)>>20));}
+            else{int far=h.pos[(rings*n+j)*3+2]*960/ROOM;v=shoe_reach_(last,-44*m,px,pz+8*m,-5*m);if(v.z>far&&v.z>0){v=p3(v.x*(far+8*m)/(v.z+8*m),0,far);}v=p3(v.x,SHOE_BED_*m,v.z);}
+            h.corner(v.x*ROOM/1000,v.y,v.z*ROOM/1000);}}
+    int top=rings+1;if(g.straps){top=3;h.pos=shoe_first_(h.pos,4*n*3);h.mass=shoe_first_(h.mass,4*n);}h.lid(0,0,false);h.band(0,1,0);h.band(1,2,0);if(g.straps){h.band(2,3,0);h.lid(3,0,true);}else{for(int r=2;r<rings-1;r+=1){h.band(r,r+1,1);}h.band(rings-1,rings,1);h.band(rings,top,2);h.lid(top,2,true);}
+    // The toe turns up, the heel is lifted, and a heel block goes down to the ground.
+    int skirt=2*n*3;for(int i=0;i<h.pos.len();i+=3){int z=h.pos[i+2];int y=shoe_level_(g,h.pos[i+1]+ends_up(w,z*1000/ROOM),z);if(g.block>0&&i<skirt&&z< -g.block*m+6*m){y=low;if(i>=n*3){y+=4*m;}}h.pos[i+1]=y;}
+    // What it weighs: the sole by the depth of it between the foot bed and the ground, the upper by its area.
+    for(int t=0;t<n-2;t+=1){int d=0;int a=h.tri[t*3];int b=h.tri[t*3+1];int c=h.tri[t*3+2];List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);for(int e=0;e<3;e+=1){int i=l[e]*3;d+=shoe_level_(g,SHOE_BED_*m,h.pos[i+2])-h.pos[i+1];}
+        // The lids lie in from the edge: let out to the whole outline, which is 3 mm further on every side at the ground.
+        int w_=h.area(t)*d/3/32*g.dense/1024*(1000+g.more)/1000*108/100;for(int e=0;e<3;e+=1){h.mass[l[e]]=h.mass[l[e]]+w_/6;int up=l[e]+2*n;h.mass[up]=h.mass[up]+w_/6;}}
+    // The side of the sole that stands above the foot bed, 7 mm through.
+    for(int j=0;j<n;j+=1){int a=(2*n+j)*3;int b=(2*n+(j+1)%n)*3;int tall=m_max(h.pos[a+1]-shoe_level_(g,SHOE_BED_*m,h.pos[a+2]),0);int dx=h.pos[b]-h.pos[a];int dz=h.pos[b+2]-h.pos[a+2];int w_=whole_root_(dx*dx+dz*dz)*tall*7/1024*g.dense;h.mass[2*n+j]=h.mass[2*n+j]+w_;}
+    if(!g.straps){for(int t=0;t<h.what.len();t+=1){if(h.what[t]==1){shoe_weigh_(h,t,g);}}}
+    else{Cast skin=last.mould(560,2*m,p3(-70*m,-70*m,-95*m),p3(70*m,84*m,200*m));Carved f=skin.f;for(int k=0;k<g.bands.len();k+=1){List<int> line=closed_line(g.bands[k].edge,2);List<int> d=new List<int>();for(int i=0;i<f.pos.len();i+=3){d.push(m_max(off_line(line,f.pos[i+2],f.pos[i+1]),-f.pos[i+1]-56*m));}Carved c=cut_along(skin,d).f;int first=h.pos.len()/3;for(int i=0;i<c.pos.len();i+=3){int z=c.pos[i+2]*ROOM/1000;h.corner(c.pos[i]*ROOM/1000,shoe_level_(g,c.pos[i+1],z),z);}for(int t=0;t<c.of_.len();t+=1){h.face(first+c.tri[t*3],first+c.tri[t*3+1],first+c.tri[t*3+2],1);shoe_weigh_(h,h.what.len()-1,g);}}}
+    return h;}
+void shoe_weigh_(ShoeHull_ h,int t,PlainShoe g){int w=h.area(t)*g.skin/1024*(1000+g.more)/1000;for(int e=0;e<3;e+=1){int i=h.tri[t*3+e];h.mass[i]=h.mass[i]+w/3;}}
+List<int> shoe_first_(List<int> l,int n){List<int> o=new List<int>();for(int i=0;i<n;i+=1){o.push(l[i]);}return o;}
+export Carved shoe_plain(PlainShoe g,int round_){ShoeHull_ h=shoe_hull_(g,round_);Sneaker w=g.look;Carved o=carved();for(int k=0;k<3;k+=1){int c=w.walls;int s=w.walls_stuff;if(k==1){c=w.colour;s=w.stuff;}if(k==2){c=w.lining;s=KNITTED;}int p=o.part(OF_PLAIN,c,s);o.parts[p].extra=rough_of(s);List<int> own=new List<int>(h.mass.len(),-1);List<P3> way=new List<P3>();int first=o.pos.len()/3;
+        for(int t=0;t<h.what.len();t+=1){if(h.what[t]!=k){continue;}List<int> i=new List<int>();for(int e=0;e<3;e+=1){int v=h.tri[t*3+e];if(own[v]<0){own[v]=way.len();way.push(p3(0,0,0));for(int a=0;a<3;a+=1){o.pos.push(h.pos[v*3+a]);o.grain.push(h.pos[v*3+a]);o.nor.push(0);}}i.push(first+own[v]);}
+            int a=i[0]*3;int b=i[1]*3;int d=i[2]*3;P3 u=p3(o.pos[b]-o.pos[a],o.pos[b+1]-o.pos[a+1],o.pos[b+2]-o.pos[a+2]);P3 v=p3(o.pos[d]-o.pos[a],o.pos[d+1]-o.pos[a+1],o.pos[d+2]-o.pos[a+2]);P3 q=p3(u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x);for(int e=0;e<3;e+=1){way[i[e]-first]=plus(way[i[e]-first],q);o.tri.push(i[e]);}o.of_.push(p);}
+        for(int i=0;i<way.len();i+=1){P3 q=one_long(way[i]);if(q.x==0&&q.y==0&&q.z==0){q=p3(0,WHOLE,0);}o.nor[(first+i)*3]=q.x>>6;o.nor[(first+i)*3+1]=q.y>>6;o.nor[(first+i)*3+2]=q.z>>6;}}
+    size_up(o);return o;}
+// ---- by itself
+// Leather and foam are as thick in a small shoe as in a big one, but the sole is not: it is let grow with the foot, and so its weight goes by the cube of the length and the upper's by the square.
+export LooseShoe shoe_alone(PlainShoe g,int foot){int f=m_clamp(foot,100,360);ShoeHull_ h=shoe_hull_(g,16);List<int> p=new List<int>();for(int i=0;i<h.pos.len();i+=1){p.push(h.pos[i]*f/SHOE_FOOT_);}int big=f*1000/SHOE_FOOT_;PlainShoe s=g;int was=s.dense;s.dense=was*big/1000;h=shoe_hull_(s,16);s.dense=was;List<int> w=new List<int>();for(int i=0;i<h.mass.len();i+=1){w.push(h.mass[i]*big/1000*big/1000);}
+    return new LooseShoe{figures:new ShoeFigures{grip:g.grip,wet:g.wet,bend:g.bend,give:g.give,back:g.back,ball:BALL_*f/SHOE_FOOT_},pos:p,tri:h.tri,mass:w};}
