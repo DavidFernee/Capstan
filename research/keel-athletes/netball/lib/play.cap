@@ -14,19 +14,19 @@ export struct On_ { Able who;int team;int pos;Physique b;List<Part_> parts;List<
     void then(Nb f,int at,int turn){Part_ q=self.parts[self.parts.len()-1];Stance e=set_down_(q,self.b,at-q.from_);Played g=f.on(self.b);Stance s=turned_(g.at(self.b,0),q.turn+turn);self.parts.push(new Part_{f:f,g:g,from_:at,x:e.n[0]-s.n[0],z:e.n[2]-s.n[2],turn:q.turn+turn});}
 }
 // As a move has her, turned and set down on the court.
-Stance turned_(Stance s,int turn){Stance p=turned_round(s,turn);int a=turn*WHOLE_TURN/360;int c=turn_cosine_(a);int d=turn_sine_(a);p.n[0]=(s.n[0]*c+s.n[2]*d)>>20;p.n[2]=(s.n[2]*c-s.n[0]*d)>>20;return p;}
-Stance set_down_(Part_ q,Physique b,int ms){Stance p=turned_(q.g.at(b,ms),q.turn);p.n[0]=p.n[0]+q.x;p.n[2]=p.n[2]+q.z;return p;}
+export Stance turned_(Stance s,int turn){Stance p=turned_round(s,turn);int a=turn*WHOLE_TURN/360;int c=turn_cosine_(a);int d=turn_sine_(a);p.n[0]=(s.n[0]*c+s.n[2]*d)>>20;p.n[2]=(s.n[2]*c-s.n[0]*d)>>20;return p;}
+export Stance set_down_(Part_ q,Physique b,int ms){Stance p=turned_(q.g.at(b,ms),q.turn);p.n[0]=p.n[0]+q.x;p.n[2]=p.n[2]+q.z;return p;}
 On_ on_(int team,int pos,int born,Nb f,int at,int turn){Able a=netballer(pos,born);Physique b=a.body();On_ o=new On_{who:a,team:team,pos:pos,b:b,parts:new List<Part_>(),l:new List<Stance>()};o.parts.push(new Part_{f:f,g:f.on(b),from_:at,x:0,z:0,turn:turn});return o;}
 // Set down so that at one moment of her first move her hips are over a place.
-void hips_over_(On_ o,int ms,int x,int z){Part_ q=o.parts[0];Stance s=set_down_(q,o.b,ms-q.from_);q.x=q.x+x-s.n[0];q.z=q.z+z-s.n[2];}
+export void hips_over_(On_ o,int ms,int x,int z){Part_ q=o.parts[0];Stance s=set_down_(q,o.b,ms-q.from_);q.x=q.x+x-s.n[0];q.z=q.z+z-s.n[2];}
 const int BLENDS=240;                                                                    // ms from the end of one move into the next
 Stance blended_(Stance a,Stance b,int w){Stance p=stance_between(a,b,w,1024);p.on=b.on;for(int s=0;s<2;s+=1){for(int k=0;k<9;k+=1){int o=12+s*27+k*3;if(k!=7&&m_abs(p.n[o])+m_abs(p.n[o+1])+m_abs(p.n[o+2])>200){p.way_(s,k,p.n[o],p.n[o+1],p.n[o+2]);}}}return p;}
 // Every moment of her: the moves, then the feet held still, then her hands on the ball.
-void worked_out_(On_ o,int lasts){List<int> on=new List<int>();for(int t=0;t<=lasts;t+=MOMENT){Part_ q=o.part_at(t);Stance p=set_down_(q,o.b,t-q.from_);for(int k=1;k<o.parts.len();k+=1){Part_ w=o.parts[k];if(t>=w.from_&&t<w.from_+BLENDS){Part_ v=o.parts[k-1];int up=(t-w.from_)*1024/BLENDS;up=(up*up*(3072-2*up))>>20;p=blended_(set_down_(v,o.b,t-v.from_),p,up);}}o.l.push(p);on.push(q.f.m.on_at(t-q.from_));}stands_as(o.b,o.l,MOMENT,on);stands_as(o.b,o.l,MOMENT,on);
+export void worked_out_(On_ o,int lasts){List<int> on=new List<int>();for(int t=0;t<=lasts;t+=MOMENT){Part_ q=o.part_at(t);Stance p=set_down_(q,o.b,t-q.from_);for(int k=1;k<o.parts.len();k+=1){Part_ w=o.parts[k];if(t>=w.from_&&t<w.from_+BLENDS){Part_ v=o.parts[k-1];int up=(t-w.from_)*1024/BLENDS;up=(up*up*(3072-2*up))>>20;p=blended_(set_down_(v,o.b,t-v.from_),p,up);}}o.l.push(p);on.push(q.f.m.on_at(t-q.from_));}stands_as(o.b,o.l,MOMENT,on);stands_as(o.b,o.l,MOMENT,on);
     for(int i=0;i<o.l.len();i+=1){int t=i*MOMENT;Part_ q=o.part_at(t);int _s=nb_hands(o.b,q.f,o.l[i],t-q.from_);}}
-P3 in_hand_(On_ o,int ms){Part_ q=o.part_at(ms);return held_place(o.b,stance_of_(o,ms),q.f.hold(ms-q.from_));}
+export P3 in_hand_(On_ o,int ms){Part_ q=o.part_at(ms);return held_place(o.b,stance_of_(o,ms),q.f.hold(ms-q.from_));}
 export Stance stance_of_(On_ o,int ms){int i=m_clamp(ms/MOMENT,0,o.l.len()-1);return o.l[i];}
-P3 to_q_(P3 a){return p3(qn(a.x,1000*PER_MM),qn(a.y,1000*PER_MM),qn(a.z,1000*PER_MM));}
+export P3 to_q_(P3 a){return p3(qn(a.x,1000*PER_MM),qn(a.y,1000*PER_MM),qn(a.z,1000*PER_MM));}
 export struct Play_ { List<On_> who;List<P3> at_;List<P3> spun;int lasts;int thrown;int caught;int shot;int scored;P3 pass_;P3 shoots;Post_ post;
     Stance stance(int i,int ms){return stance_of_(self.who[i],ms);}
     // Between one moment and the next her hands, and the ball in them, go evenly.
@@ -54,4 +54,4 @@ export Play_ the_play(){int lasts=5400;int caught=1660;int flies=600;
         y.at_.push(b.at_);y.spun.push(b.spin);}
     return y;}
 // Which way a place lies, degrees, 0 along z and 90 along x.
-int way_to_(int dx,int dz){int best=0;int most=-(1<<60);for(int a=-180;a<180;a+=1){int v=dx*(turn_sine_(a*WHOLE_TURN/360)>>10)+dz*(turn_cosine_(a*WHOLE_TURN/360)>>10);if(v>most){most=v;best=a;}}return best;}
+export int way_to_(int dx,int dz){int best=0;int most=-(1<<60);for(int a=-180;a<180;a+=1){int v=dx*(turn_sine_(a*WHOLE_TURN/360)>>10)+dz*(turn_cosine_(a*WHOLE_TURN/360)>>10);if(v>most){most=v;best=a;}}return best;}

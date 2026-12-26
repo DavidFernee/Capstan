@@ -16,7 +16,7 @@ without() { leaving "$1" $PHOTO; }
 #   $(bare FILES...)                     those files, but for the furniture and materials, which are about a seventh of it: for people and nothing round them
 bare() { kept_=""; for f in "$@"; do case "$f" in research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap|*/darkroom.cap) ;; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
 # Those files with nobody drawn, to work out only where people go: hair, faces, clothes and pictures left out.
-undrawn() { echo "research/keel-athletes/football/game/undrawn.cap $(leaving "measured relief face viewing flesh neck palms ear visage folk head hide belly tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts cap swell felt carriers tailor shod oval person borne scenes apart sent bundle squad carry tape plain_hair" "$@")"; }
+undrawn() { echo "research/keel-athletes/football/game/undrawn.cap $(leaving "measured relief face viewing flesh neck palms ear visage folk head hide belly tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts knit cap swell felt carriers tailor shod oval person borne scenes apart sent bundle squad carry tape plain_hair" "$@")"; }
 # The same with nobody's hair, for a program that dresses people and draws none of them.
 hairless() { bald_=""; for f in $(without "$1 weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; */barber.cap) ;; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
 # Only what moves somebody: the bones, the hands that hold things, breath and every movement, and no flesh, face, hair or clothes. For a program that measures and draws nobody.
@@ -47,7 +47,7 @@ MOVER_="$MATCH_ $N/crowd/lib/bundle.cap $N/football/match/moments.cap $N/footbal
 GAME_="$N/training/temper.cap $N/football/game/game.cap"                 # a whole match thought out: after $MATCH_
 ROAM_="$GAME_ $N/football/game/gait.cap $N/football/game/roam.cap"       # and played by lifelike people: after $MOVER_
 # The same with nobody drawn: hair, faces, clothes and pictures left out, to think a match out and work out how everybody in it moves. In place of $MOVER_ and $ROAM_.
-ACTS_="$N/football/game/undrawn.cap $N/football/game/acted.cap $(leaving "measured relief face viewing flesh neck palms ear visage folk head hide belly tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts cap swell felt carriers tailor shod oval person borne scenes apart sent bundle squad carry" $MOVER_ $ROAM_)"
+ACTS_="$N/football/game/undrawn.cap $N/football/game/acted.cap $(leaving "measured relief face viewing flesh neck palms ear visage folk head hide belly tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts knit cap swell felt carriers tailor shod oval person borne scenes apart sent bundle squad carry" $MOVER_ $ROAM_)"
 # One player who has been told what to do, dressed: the other half of that.
 DRESSED_="$(leaving "apart" $MOVER_) $N/football/game/acted.cap"
 CROWD="$N/lib/sender.cap $N/lib/carry.cap $N/crowd/lib/fan.cap $N/crowd/lib/bundle.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_

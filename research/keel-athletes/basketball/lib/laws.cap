@@ -1,0 +1,95 @@
+// Keel basketball: laws. A referee who is told what happened and says what it means, from FIBA's Official Basketball Rules of 2026.
+//
+//   Referee r=referee();   r.starts_quarter();   r.gains(who,x,z);   int c=r.goes(20);   if(c!=GO_ON){println(r.told());}
+//
+// Whoever plays says what somebody did; nobody says what it was worth. Anything called stops play and sets `next`: how it begins again, for whom and
+// where. A player is team*ROSTER and the number on the list; the first five of each list start. Places are court.cap's, mm, z towards team 0's basket.
+export const int ROSTER=10;
+export const int GO_ON=0;export const int BASKET=1;export const int TRAVEL=2;export const int DOUBLE_DRIBBLE=3;export const int BACK_COURT=4;export const int OUT_OF_BOUNDS=5;export const int EIGHT_SECONDS=6;export const int SHOT_CLOCK=7;export const int THREE_SECONDS=8;export const int FIVE_SECONDS=9;export const int GOALTENDING=10;export const int FOUL=11;export const int OFFENSIVE_FOUL=12;export const int HELD_JUMP=13;export const int QUARTER_OVER=14;export const int FREE_THROW_IN=15;export const int FREE_THROW_OUT=16;export const int HOOP_CALLS=17;
+export const int THROWN_IN=0;export const int FREE_THROWS=1;export const int TIP_OFF=2;
+export const int TEN_MINUTES=600000;export const int EXTRA_TIME=300000;export const int FULL_CLOCK=24000;export const int SHORT_CLOCK=14000;const int TO_CROSS=8000;const int IN_THE_KEY=3000;const int TO_PASS=5000;        // ms
+const int FOULS_OUT=5;const int FOULS_SHOOT=5;                                                              // a player's fifth sends him off; a team's fifth of a quarter and each after it is two free throws
+export int side_of(int who){return who/ROSTER;}
+export string call_said(int c){if(c==BASKET){return "basket";}if(c==TRAVEL){return "travelling";}if(c==DOUBLE_DRIBBLE){return "double dribble";}if(c==BACK_COURT){return "back court";}if(c==OUT_OF_BOUNDS){return "out of bounds";}if(c==EIGHT_SECONDS){return "eight seconds";}if(c==SHOT_CLOCK){return "shot clock";}if(c==THREE_SECONDS){return "three seconds";}if(c==FIVE_SECONDS){return "five seconds";}if(c==GOALTENDING){return "goaltending";}if(c==FOUL){return "foul";}if(c==OFFENSIVE_FOUL){return "offensive foul";}if(c==HELD_JUMP){return "jump ball";}if(c==QUARTER_OVER){return "end of the quarter";}if(c==FREE_THROW_IN){return "free throw";}if(c==FREE_THROW_OUT){return "free throw missed";}return "play on";}
+// How play begins again. shooter, shots: for free throws, who and how many are left; live_last: whether the last is played on from, if it stays out.
+export struct Again { int kind;int team;int x;int z;int shooter;int shots; }
+export struct Referee { List<int> points;int quarter;int left;int shot_left;bool live;bool runs_on;int arrow;Again next;            // left, shot_left: ms on the two clocks; runs_on: whether the first goes on running though play has stopped, as it does after a basket but for the last two minutes; arrow: whose the next held ball is, -1 before the tip
+    int side;int holder;bool dribbling;bool dribbled;bool front;int in_back;int held_ms;int standing;int steps_;int pivot;bool pivot_up;       // side: whose ball it is, -1 neither; dribbled: he has had his dribble; in_back: ms since they had it in their own half
+    int last_touch;int thrower;int worth;bool shot;bool hit_ring;bool late;int shooter;bool beaten;                                   // of a shot in the air: who, what it is worth, whether the clock ran out behind it; beaten: a hand has been at it that may not
+    List<int> fouls;List<int> team_fouls;List<int> key_ms;List<int> calls;int last_call;int last_by;int called_on;
+    // ---- beginning
+    void starts_quarter(){self.quarter+=1;self.left=TEN_MINUTES;if(self.quarter>4){self.left=EXTRA_TIME;}self.live=false;self.team_fouls_new_();self.nobody_();if(self.quarter==1){self.next=new Again{kind:TIP_OFF,team:-1,x:0,z:0,shooter:-1,shots:0};}else{int t=self.arrow;self.arrow=1-t;self.next=new Again{kind:THROWN_IN,team:t,x:BC_WIDE/2,z:0,shooter:-1,shots:0};}self.shot_left=FULL_CLOCK;}
+    // Extra time counts as the fourth quarter going on, so its fouls carry over.
+    void team_fouls_new_(){if(self.quarter<=4){self.team_fouls[0]=0;self.team_fouls[1]=0;}}
+    void nobody_(){self.side=-1;self.holder=-1;self.shot=false;self.late=false;self.hit_ring=false;self.dribbling=false;self.dribbled=false;self.beaten=false;self.thrower=-1;self.worth=0;for(int i=0;i<2*ROSTER;i+=1){self.key_ms[i]=0;}}
+    // Whoever throws it in has it behind the line. The clocks start when somebody on the court touches it.
+    void has_it_to_throw(int who){self.nobody_();self.side=side_of(who);self.holder=who;self.held_ms=0;self.thrower=who;self.last_touch=who;self.front=false;self.in_back=0;}
+    void tips(int who){self.nobody_();self.live=true;self.last_touch=who;}
+    // ---- the ball
+    // Somebody has it in both hands, or stops a dribble with it.  running: he was, so he has two steps from here
+    int gains(int who,int x,int z,bool running){int t=side_of(who);int was=self.side;bool thrown_in=!self.live;if(thrown_in&&self.next.kind!=FREE_THROWS){self.live=true;}
+        if(self.shot&&self.hit_ring){self.shot_left=FULL_CLOCK;if(t==side_of(self.shooter)){self.shot_left=SHORT_CLOCK;}self.in_back=0;self.front=false;}
+        else if(was!=t&&!thrown_in){self.shot_left=FULL_CLOCK;self.in_back=0;self.front=false;}
+        if(self.arrow<0){self.arrow=1-t;}bool same=self.last_touch>=0&&side_of(self.last_touch)==t;self.runs_on=false;int c=self.over_the_line_(who,z,same&&!thrown_in);if(c!=GO_ON){return c;}
+        bool own=self.holder==who&&self.dribbling;self.shot=false;self.late=false;self.hit_ring=false;self.side=t;self.holder=who;self.dribbling=false;if(!own){self.dribbled=false;}self.held_ms=0;self.steps_=0;self.pivot=-1;self.pivot_up=false;self.standing=1;if(running){self.standing=0;}self.last_touch=who;self.thrower=-1;if(was!=t){for(int i=0;i<2*ROSTER;i+=1){self.key_ms[i]=0;}}return GO_ON;}
+    int over_the_line_(int who,int z,bool same){int far=z*way_up(side_of(who));if(in_front_court(far)){self.front=true;return GO_ON;}if(self.front&&same&&self.side==side_of(who)){return self.turns_over_(BACK_COURT,who,0,z);}return GO_ON;}
+    // He puts it on the floor.
+    int bounces(int who,int x,int z){if(!self.live||who!=self.holder){return GO_ON;}if(!self.dribbling){if(self.dribbled){return self.turns_over_(DOUBLE_DRIBBLE,who,x,z);}if(self.pivot_up||self.steps_>1){return self.turns_over_(TRAVEL,who,x,z);}self.dribbling=true;self.dribbled=true;}self.held_ms=0;return self.over_the_line_(who,z,true);}
+    // A foot comes down, 0 the left and 1 the right, of whoever holds it and is not dribbling.
+    int treads(int who,int foot,int x,int z){if(!self.live||who!=self.holder||self.dribbling){return GO_ON;}
+        if(self.standing==0){self.steps_+=1;if(self.steps_==1){self.pivot=foot;}if(self.steps_>2){return self.turns_over_(TRAVEL,who,x,z);}return GO_ON;}
+        if(self.pivot<0){self.pivot=1-foot;return GO_ON;}if(foot==self.pivot){return self.turns_over_(TRAVEL,who,x,z);}return GO_ON;}
+    // The foot he turns on leaves the floor: he may pass or shoot before it is down, and may not begin to dribble.
+    void lifts(int who,int foot){if(who==self.holder&&foot==self.pivot){self.pivot_up=true;}}
+    // It leaves his hands. shot: at the basket, with his feet where he left the floor.
+    void sends(int who,int x,int z,bool shot){if(who!=self.holder){return;}self.thrower=who;self.holder=-1;self.dribbling=false;self.last_touch=who;self.shot=shot;self.hit_ring=false;self.late=false;self.beaten=false;self.shooter=who;self.worth=2;if(beyond_the_arc(x,z*way_up(side_of(who)))){self.worth=3;}if(shot){for(int i=0;i<2*ROSTER;i+=1){self.key_ms[i]=0;}}}
+    void at_the_ring(){if(self.shot){self.hit_ring=true;self.late=false;}}
+    // A hand to it that does not hold it. falling: it was a shot on its way down and wholly above the ring, or on the ring.
+    int touches(int who,int x,int z,bool falling){if(self.shot&&falling&&self.live){if(side_of(who)==side_of(self.shooter)){return self.turns_over_(GOALTENDING,who,x,z);}self.beaten=true;return self.scores_(GOALTENDING);}
+        if(!self.live&&self.next.kind==THROWN_IN){self.live=true;}self.last_touch=who;return GO_ON;}
+    // It, or whoever has it, is on or over a line.
+    int out(int x,int z){int by=self.last_touch;if(self.holder>=0){by=self.holder;}return self.turns_over_(OUT_OF_BOUNDS,by,x,z);}
+    int through(int end){if(self.next.kind==FREE_THROWS&&!self.live){return self.free_throw(true);}if(!self.live){return GO_ON;}int by=self.shooter;if(self.worth==0||way_up(side_of(by))!=end){return GO_ON;}self.late=false;return self.scores_(BASKET);}
+    int scores_(int c){int t=side_of(self.shooter);self.points[t]=self.points[t]+self.worth;self.stops_(new Again{kind:THROWN_IN,team:1-t,x:1500,z:BC_LONG/2*way_up(t),shooter:-1,shots:0});self.shot_left=FULL_CLOCK;self.runs_on=self.quarter<4||self.left>120000;return self.call_(c,self.shooter);}
+    // ---- free throws, with the clock stopped
+    int free_throw(bool in_){Again n=self.next;int t=side_of(n.shooter);n.shots-=1;if(in_){self.points[t]=self.points[t]+1;}int c=FREE_THROW_OUT;if(in_){c=FREE_THROW_IN;}
+        if(n.shots==0){if(in_){self.next=new Again{kind:THROWN_IN,team:1-t,x:1500,z:BC_LONG/2*way_up(t),shooter:-1,shots:0};self.shot_left=FULL_CLOCK;self.nobody_();}else{self.nobody_();self.live=true;self.next=new Again{kind:THROWN_IN,team:1-t,x:0,z:0,shooter:-1,shots:0};self.shot=true;self.hit_ring=true;self.shooter=n.shooter;self.worth=0;self.last_touch=n.shooter;}}
+        return self.call_(c,n.shooter);}
+    // ---- people
+    // `by` ran into, held or struck somebody. shooting: the other was in the act of a shot, worth so many; went_in: and it went in.
+    int fouls_on(int by,int on,int x,int z,bool shooting,int worth,bool went_in){int t=side_of(by);self.fouls[by]=self.fouls[by]+1;self.team_fouls[t]=self.team_fouls[t]+1;bool attacking=self.side==t&&!self.shot;self.called_on=on;
+        if(went_in&&shooting){self.points[1-t]=self.points[1-t]+worth;}
+        if(attacking){self.stops_at_(1-t,x,z);self.shot_left=FULL_CLOCK;return self.call_(OFFENSIVE_FOUL,by);}
+        int n=0;if(shooting){n=worth;if(went_in){n=1;}}else if(self.team_fouls[t]>=FOULS_SHOOT){n=2;}
+        if(n>0){self.stops_(new Again{kind:FREE_THROWS,team:1-t,x:0,z:(BC_LONG/2-KEY_LONG)*way_up(1-t),shooter:on,shots:n});}
+        else{self.stops_at_(1-t,x,z);if(!in_front_court(z*way_up(1-t))){self.shot_left=FULL_CLOCK;}else{self.shot_left=m_max(self.shot_left,SHORT_CLOCK);}}
+        return self.call_(FOUL,by);}
+    bool sent_off(int who){return self.fouls[who]>=FOULS_OUT;}
+    // Two have it at once: the arrow says whose it is, and turns.
+    int held(int x,int z){int t=self.arrow;if(t<0){t=0;}self.arrow=1-t;int had=self.side;self.stops_at_(t,x,z);if(had!=t){self.shot_left=FULL_CLOCK;}return self.call_(HELD_JUMP,self.last_touch);}
+    // Where somebody of the side that has it stands, every step of play.
+    int stands(int who,int x,int z,int ms){int far=z*way_up(side_of(who));if(!self.live||self.shot||side_of(who)!=self.side||!self.front||!in_the_key(x,far)){self.key_ms[who]=0;return GO_ON;}self.key_ms[who]=self.key_ms[who]+ms;if(self.key_ms[who]>IN_THE_KEY&&who!=self.holder){return self.turns_over_(THREE_SECONDS,who,x,z);}return GO_ON;}
+    // ---- the clocks
+    // So many ms pass. crowded: a defender stands within a metre of whoever holds it.
+    int goes(int ms,bool crowded){int x=0;int z=self.next.z;if(!self.live){if(self.runs_on){self.left-=ms;if(self.left<=0){return self.ends_();}}if(self.holder>=0){self.held_ms+=ms;if(self.held_ms>TO_PASS){return self.turns_over_(FIVE_SECONDS,self.holder,self.next.x,self.next.z);}}return GO_ON;}
+        self.left-=ms;if(self.left<=0&&!(self.shot&&self.holder<0)){return self.ends_();}
+        if(self.side<0){return GO_ON;}int by=self.last_touch;int e=way_up(self.side);if(self.hit_ring){return GO_ON;}
+        if(!self.front){self.in_back+=ms;if(self.in_back>TO_CROSS&&!self.shot){return self.turns_over_(EIGHT_SECONDS,by,BC_WIDE/2,-2000*e);}}
+        if(self.shot_left>0){self.shot_left-=ms;if(self.shot_left<=0){if(self.shot){self.late=true;}else{return self.turns_over_(SHOT_CLOCK,by,BC_WIDE/2,6000*e);}}}
+        if(self.holder>=0&&!self.dribbling&&crowded){self.held_ms+=ms;if(self.held_ms>TO_PASS){return self.turns_over_(FIVE_SECONDS,self.holder,x,z);}}else{self.held_ms=0;}return GO_ON;}
+    // A shot that missed ring and all after its clock had run out.
+    int missed_it_all(int x,int z){if(self.live&&self.shot&&self.late){return self.turns_over_(SHOT_CLOCK,self.shooter,x,z);}return GO_ON;}
+    int ends_(){self.live=false;self.runs_on=false;self.nobody_();self.left=0;return self.call_(QUARTER_OVER,self.last_touch);}
+    // A shot that was in the air when time ran out has come to nothing.
+    int over_if_done(){if(self.live&&self.left<=0){return self.ends_();}return GO_ON;}
+    // ---- what is given
+    int call_(int c,int by){self.last_call=c;self.last_by=by;if(by>=0){int k=side_of(by)*HOOP_CALLS+c;self.calls[k]=self.calls[k]+1;}return c;}
+    void stops_(Again n){self.live=false;self.runs_on=false;self.next=n;self.nobody_();}
+    // Out at the nearest place on the sideline or, from in front of a basket, on the endline to a side of it.
+    void stops_at_(int team,int x,int z){int w=BC_WIDE/2;int l=BC_LONG/2;int side=w-m_abs(x);int back=l-m_abs(z);int ax=w;if(x<0){ax=-w;}int az=m_clamp(z,-l+300,l-300);if(back<side){az=l;if(z<0){az=-l;}ax=x;if(m_abs(x)<BOARD_ROOM){ax=BOARD_ROOM;if(x<0){ax=-BOARD_ROOM;}}}self.stops_(new Again{kind:THROWN_IN,team:team,x:ax,z:az,shooter:-1,shots:0});}
+    int turns_over_(int c,int by,int x,int z){int t=1-side_of(by);self.stops_at_(t,x,z);self.shot_left=FULL_CLOCK;return self.call_(c,by);}
+    int called(int team,int c){return self.calls[team*HOOP_CALLS+c];}
+    string told(){return $"{call_said(self.last_call)}, team {side_of(m_max(self.last_by,0))+1}; {self.points[0]} to {self.points[1]}";}
+}
+const int BOARD_ROOM=1200;                                                                                  // mm to a side of the middle: nobody throws in from behind the backboard
+export Referee referee(){return new Referee{points:new List<int>(2,0),quarter:0,left:0,shot_left:FULL_CLOCK,live:false,runs_on:false,arrow:-1,next:new Again{kind:TIP_OFF,team:-1,x:0,z:0,shooter:-1,shots:0},side:-1,holder:-1,dribbling:false,dribbled:false,front:false,in_back:0,held_ms:0,standing:1,steps_:0,pivot:-1,pivot_up:false,last_touch:0,thrower:-1,worth:0,shot:false,hit_ring:false,late:false,shooter:0,beaten:false,fouls:new List<int>(2*ROSTER,0),team_fouls:new List<int>(2,0),key_ms:new List<int>(2*ROSTER,0),calls:new List<int>(2*HOOP_CALLS,0),last_call:GO_ON,last_by:0,called_on:-1};}

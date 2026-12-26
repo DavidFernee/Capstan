@@ -1,0 +1,29 @@
+// Keel basketball: holds. Hands on a basketball, and the passes it is sent with. How a move says where the ball is and which way each palm meets it is netball's (`Nb` and `Hold_`, netball/lib/moves.cap); how the hands get there is ours, since a dribbling
+// or shooting hand bends further back at the wrist than a netballer's ever does, and the ball is bigger.
+//
+//   int short=bb_hands_on_(b,f,p,ms);            the hands of stance p put on the ball of move f as it is held at ms; gives how far short of it the worse hand falls, mm
+//   hand_to_by_(b,p,s,ball,f,a,rad,curl,much,elbow)            one hand, with which way its elbow would rather go
+const int SETS_OUT=200;const int GOES_BACK=170;                                                   // ms before a catch that hands set out for the ball, and after a release that they are back to what the arms were doing
+// One hand on the ball at a place, its palm facing f and its fingers along a; much: how far on its way there it is, 0 to 1024. Gives how far short of it the hand falls, mm.
+const int WRIST_MOST=145000;                                                                   // the cosine of 82 degrees, of WHOLE: about as far as a hand bends back or over
+export int hand_to_(Physique b,Stance p,int s,P3 ball,P3 f,P3 a,int rad,int curl,int much){return hand_to_by_(b,p,s,ball,f,a,rad,curl,much,p3(600,-700,-300));}
+export int hand_to_by_(Physique b,Stance p,int s,P3 ball,P3 f,P3 a,int rad,int curl,int much,P3 elbow){if(much<=0){return 0;}Stance q=stance_between(p,p,0,1);int off=palm_to_by(b,q,s,along_by(ball,f,-rad*PER_MM),f,a,elbow);
+    // A wrist bends only so far: past that the hand goes round the ball until the forearm is far enough in line with it.
+    P3 af=a;P3 ff=f;for(int go=0;go<4;go+=1){Rig r=boned(b,q);P3 fore=one_long(less(r.hand[s].o,r.fore[s].o));P3 al=one_long(less(r.hand[s].put(0,-1000,0),r.hand[s].o));int c=dot_(fore,al);if(c>=WRIST_MOST){break;}af=one_long(partly_to(al,fore,m_min((WRIST_MOST-c)*1024/(WHOLE-c)*13/10+8,700)));int w=dot_(ff,af);ff=one_long(p3(ff.x-((af.x*w)>>20),ff.y-((af.y*w)>>20),ff.z-((af.z*w)>>20)));off=palm_to_by(b,q,s,along_by(ball,ff,-rad*PER_MM),ff,af,elbow);}
+    q.fingers(s,curl,380,curl/3);
+    for(int k=0;k<4;k+=1){P3 v=p.w(s,k);P3 u=q.w(s,k);P3 e=one_long(partly_to(one_long(p3(v.x*1000,v.y*1000,v.z*1000)),one_long(p3(u.x*1000,u.y*1000,u.z*1000)),much));p.way_(s,k,e.x>>10,e.y>>10,e.z>>10);}P3 v=p.w(s,7);P3 u=q.w(s,7);p.fingers(s,v.x+(u.x-v.x)*much/1024,v.y+(u.y-v.y)*much/1024,v.z+(u.z-v.z)*much/1024);if(much>1000){return off;}return 0;}
+// Both hands on the ball at a place; w: how far on their way there they are, 0 to 1024. Gives how far short of it the worse hand falls, mm.
+export int both_to_(Physique b,Stance p,Hold_ h,P3 ball,int curl,int w){Rig r=boned(b,p);int l=hand_to_(b,p,LEFT_SIDE,along_by(ball,r.chest.x,h.wide*PER_MM),chest_way_(r,h.lf),chest_way_(r,h.la),BB_RAD,curl,w*h.left/1024);return m_max(l,hand_to_(b,p,RIGHT_SIDE,along_by(ball,r.chest.x,-h.wide*PER_MM),chest_way_(r,h.rf),chest_way_(r,h.ra),BB_RAD,curl,w));}
+export int bb_hands_on_(Physique b,Nb f,Stance p,int ms){if(f.gets<0||f.h.len()==0){return 0;}int w=0;int at=ms;if(f.has(ms)){w=1024;}else if(ms<f.gets){at=f.gets;w=m_clamp((ms-f.gets+SETS_OUT)*1024/SETS_OUT,0,1024);}else{at=f.lets;w=m_clamp((f.lets+GOES_BACK-ms)*1024/GOES_BACK,0,1024);}
+    w=(w*w*(3072-2*w))>>20;if(w==0){return 0;}Hold_ h=f.hold(at);return both_to_(b,p,h,held_place(b,p,h),f.curl,w);}
+// ---- passes, each from both hands with a step on to the left foot
+// The last tenth of a second of every pass is a push that gets quicker and is still going as the ball leaves: the place after the release is where the hands would have gone with it.
+export Nb two_hand_pass_(){Movement m=movement("a chest pass",BY_HAND,RIGHT_SIDE,520);Stance a=braced_(14,26,14,26);trunk(a,0,4,0,0,4,0,0,-4);m.beat(0,a,BOTH_FEET);m.beat(100,a,RIGHT_SIDE);Stance b=braced_(34,46,0,16);trunk(b,0,6,0,0,2,0,0,-4);m.beat(200,b,RIGHT_SIDE);
+    Stance c=braced_(38,40,-20,16);trunk(c,0,8,0,0,8,0,0,-10);m.beat(420,c,LEFT_SIDE);Stance d=braced_(26,30,-26,20);trunk(d,0,12,0,0,14,0,0,-18);d.foot(RIGHT_SIDE,-100,-640,760);arms_(d,78,14,16,78,14,16);m.beat(520,d,LEFT_SIDE);m.beat(760,d,LEFT_SIDE);Stance e=waits_();m.beat(1000,braced_(30,48,-6,34),LEFT_SIDE);m.beat(1200,e,BOTH_FEET);
+    Nb f=nb_(m);f.gets=0;f.lets=520;f.both(0,0,-110,270,38,30);f.both(280,0,-120,225,46,22);f.both(416,0,-105,235,48,24);f.both(468,0,-75,322,52,30);f.both(520,0,-10,560,60,42);f.both(560,0,50,840,62,46);return f;}
+// The same step, the ball sent at the floor from lower.
+export Nb off_the_floor_pass_(){Nb f=two_hand_pass_();f.m.name="a bounce pass";for(int i=2;i<5;i+=1){Stance s=f.m.l[i].s;s.n[7]=s.n[7]+8;s.n[4]=s.n[4]+6;}f.h=new List<Hold_>();f.both(0,0,-110,270,38,30);f.both(280,0,-150,230,46,24);f.both(416,0,-150,240,48,28);f.both(468,0,-165,310,52,38);f.both(520,0,-220,520,46,74);f.both(560,0,-300,760,58,90);return f;}
+// Both hands above the head, over whoever is in front.
+export Nb over_them_pass_(){Movement m=movement("an overhead pass",BY_HAND,RIGHT_SIDE,560);Stance a=braced_(14,26,14,26);trunk(a,0,4,0,0,4,0,0,-4);m.beat(0,a,BOTH_FEET);m.beat(100,a,RIGHT_SIDE);Stance b=braced_(24,34,2,14);trunk(b,0,0,0,0,-8,0,0,0);m.beat(300,b,RIGHT_SIDE);Stance c=braced_(26,26,-14,10);trunk(c,0,6,0,0,-4,0,0,-4);m.beat(450,c,LEFT_SIDE);
+    Stance d=braced_(18,20,-22,14);trunk(d,0,10,0,0,12,0,0,-12);d.foot(RIGHT_SIDE,-100,-700,700);arms_(d,120,20,20,120,20,20);m.beat(560,d,LEFT_SIDE);m.beat(740,d,LEFT_SIDE);m.beat(1000,braced_(28,44,0,30),LEFT_SIDE);m.beat(1200,waits_(),BOTH_FEET);
+    Nb f=nb_(m);f.gets=0;f.lets=560;f.both(0,0,-110,270,38,30);f.both(320,0,440,170,40,-14);f.both(450,0,450,130,46,-18);f.both(505,0,465,200,50,-4);f.both(560,0,470,400,56,20);f.both(600,0,440,640,56,34);return f;}

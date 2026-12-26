@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
-make_ checks $(without "png neck touch feeling relief tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts shod oval moves gait gear person borne holding three sports viewing scenes anyone likeness") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $(without "png neck touch feeling relief tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts shod oval moves gait gear cap person borne holding three sports viewing scenes anyone likeness") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $MOVING "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"

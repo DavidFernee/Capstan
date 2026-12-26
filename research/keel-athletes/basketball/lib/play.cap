@@ -1,0 +1,67 @@
+// Keel basketball: a play. A dribble at the top, a pass to the wing, a defender running out, and a jump shot for three, worked out whole: four people and one ball.
+//
+//   Set_ y=the_set();   y.stance(i,ms)   y.ball(ms)   y.lasts        who is where, court mm, and where the ball is, court q-metres, at every moment
+//
+// People come from lib/moves on bodies made by their own training, joined and kept on their feet as netball's play does it. The ball is in a hand, or bouncing, or thrown: it leaves
+// a hand where that hand is, at the speed that will bring it to the next hands or to the ring, and after that it is only the ball, the floor, the ring, the glass and the net.
+export struct Hand_ { On_ o;List<Bb> bb;List<P3> put; }                                             // somebody in a play, and basketball's side of each of his moves; put: how far the ball is, at each moment, from where they have it, as it is thrown and caught
+export Hand_ hand_(int i,Bb f,int at,int turn){int team=set_side(i);int pos=set_place(i);Able a=set_man(i);Physique b=a.body();On_ o=new On_{who:a,team:team,pos:pos,b:b,parts:new List<Part_>(),l:new List<Stance>()};o.parts.push(new Part_{f:f.f,g:f.f.on(b),from_:at,x:0,z:0,turn:turn});List<Bb> l=new List<Bb>();l.push(f);return new Hand_{o:o,bb:l,put:new List<P3>()};}
+// Moves all he does so that at one moment his hips are over a place.
+export void hips_at_(Hand_ h,int ms,int x,int z){Part_ q=h.o.part_at(ms);Stance s=set_down_(q,h.o.b,ms-q.from_);int dx=x-s.n[0];int dz=z-s.n[2];for(int i=0;i<h.o.parts.len();i+=1){Part_ w=h.o.parts[i];w.x=w.x+dx;w.z=w.z+dz;}}
+export void goes_on_(Hand_ h,Bb f,int at,int turn){h.o.then(f.f,at,turn);h.bb.push(f);}
+export int part_no_(Hand_ h,int ms){int k=0;for(int i=0;i<h.o.parts.len();i+=1){if(h.o.parts[i].from_<=ms){k=i;}}return k;}
+const int JOINS=300;                                                                    // ms over which one move becomes the next
+int gone_over_(Part_ q,int ms){int u=m_clamp((ms-q.from_)*1024/JOINS,0,1024);return (u*u*(3072-2*u))>>20;}
+// Where the ball is in one of his moves.
+P3 ball_in_(Hand_ h,int k,Stance p,int ms){Bb f=h.bb[k];Part_ q=h.o.parts[k];if(f.by==ON_FLOOR){return set_at_(f.ball_[m_clamp(ms-q.from_,0,f.ball_.len()-1)],q.turn,q.x,q.z);}return held_place(h.o.b,p,f.f.hold(ms-q.from_));}
+// Every moment of him: the moves and the feet, as in netball, and then his hands and the ball in them, which go over from one move to the next together.
+export void all_of_him_(Hand_ h,int lasts){On_ o=h.o;for(int k=1;k<h.bb.len();k+=1){if(h.bb[k-1].by==ON_FLOOR){h.bb[k].f.gets=-1;}}worked_out_(o,lasts);for(int k=1;k<h.bb.len();k+=1){if(h.bb[k-1].by==ON_FLOOR){h.bb[k].f.gets=0;}}      // out of a dribble the hands are put to the ball below
+    for(int i=0;i<o.l.len();i+=1){int t=i*MOMENT;int k=part_no_(h,t);Bb f=h.bb[k];Part_ q=o.parts[k];Stance p=o.l[i];int u=1024;if(k>0){u=gone_over_(q,t);}int ms=t-q.from_;
+        if(f.by==ON_FLOOR){int _a=over_the_ball_(o.b,f,p,ms,q.turn,q.x,q.z);}
+        else if(f.by==FROM_THE_ARM){Hold_ e=f.f.hold(ms);if(u<1024){e=between_holds_(h.bb[k-1].f.hold(t-o.parts[k-1].from_),e,u);}int _c=hands_of_a_shot_(o.b,f,p,ms,e,held_place(o.b,p,e));}
+        else if(both_held_(h,k,t)){Hold_ e=between_holds_(h.bb[k-1].f.hold(t-o.parts[k-1].from_),f.f.hold(ms),u);int _c=both_to_(o.b,p,e,held_place(o.b,p,e),f.f.curl,1024);}
+        else if(k>0&&h.bb[k-1].by==ON_FLOOR){if(f.f.has(ms)){int _c=both_to_(o.b,p,new_hold_(f.f.hold(ms),u),has_it_at_(h,t),f.f.curl,1024);}else{int _c=bb_hands_on_(o.b,f.f,p,ms);}}}}
+// Going over from one hold of the ball into the next, with it in his hands all the while.
+bool both_held_(Hand_ h,int k,int t){if(k==0||gone_over_(h.o.parts[k],t)>=1024){return false;}Bb a=h.bb[k-1];Bb c=h.bb[k];return a.by==HELD_BY_NB&&c.by!=ON_FLOOR&&c.f.has(t-h.o.parts[k].from_)&&a.f.has(t-h.o.parts[k-1].from_);}
+// Whoever stands on a foot has one on the floor: where one move goes over into the next, standing up faster than a foot can follow lifted him off it.
+export void on_the_floor_(Hand_ h){On_ o=h.o;for(int i=0;i<o.l.len();i+=1){int t=i*MOMENT;Part_ q=o.part_at(t);if(q.f.m.on_at(t-q.from_)==IN_AIR){continue;}Rig r=rigged(o.b,o.l[i]);int low=m_min(footfall_(o.b,r,0).low,footfall_(o.b,r,1).low)/PER_MM;if(low>0){o.l[i].up=o.l[i].up-low;}}}
+// And then the nearest to all that which a body can do (the athletes' lib/doable). A hand with the ball in it stays on the ball from `from_` to `to`, and at `true_at` nobody is moved.
+export void only_what_he_can_(Hand_ h,int from_,int to,int true_at,int hands){on_the_floor_(h);List<int> has=new List<int>();for(int i=0;i<h.o.l.len();i+=1){int t=i*MOMENT;int k=0;if(t>=from_&&t<=to){k=hands;}has.push(k);}Doable d=doable_holding(h.o.b,h.o.l,MOMENT,has,true_at);for(int i=0;i<d.many();i+=1){h.o.l[i]=d.at(i);}}
+Hold_ between_holds_(Hold_ a,Hold_ b,int u){return new Hold_{wide:a.wide+(b.wide-a.wide)*u/1024,at:b.at,ball:partly_to(a.ball,b.ball,u),lf:one_long(partly_to(a.lf,b.lf,u)),la:one_long(partly_to(a.la,b.la,u)),rf:one_long(partly_to(a.rf,b.rf,u)),ra:one_long(partly_to(a.ra,b.ra,u)),left:a.left+(b.left-a.left)*u/1024};}
+export Hold_ new_hold_(Hold_ h,int u){return new Hold_{wide:h.wide,at:h.at,ball:h.ball,lf:h.lf,la:h.la,rf:one_long(partly_to(way(0,-1000,260),h.rf,u)),ra:one_long(partly_to(way(160,-260,1000),h.ra,u)),left:h.left*u/1024};}
+export P3 mm_s_(P3 v){return p3(q_to(v.x,1000),q_to(v.y,1000),q_to(v.z,1000));}
+// The ball does not go from still to thrown, or from flying to still, in no time. For so long before it is let go, and after it is caught, it is moved from where the move has it by as much as gives it the speed it leaves with, or came
+// with, and the hands with it: nothing at both ends of that time. v: mm a second.
+const int SENDS=140;const int TAKES=160;const int MEETS=120;                                      // ms: supposed
+P3 moved_by_(P3 v,int all_,int k){return p3(v.x*all_/1000*PER_MM*k/1024,v.y*all_/1000*PER_MM*k/1024,v.z*all_/1000*PER_MM*k/1024);}
+P3 mm_a_second_(P3 a,P3 c){P3 d=less(c,a);return p3(d.x*1000/MOMENT/PER_MM,d.y*1000/MOMENT/PER_MM,d.z*1000/MOMENT/PER_MM);}
+void put_at_(Hand_ h,int i,P3 by_){while(h.put.len()<=i){h.put.push(p3(0,0,0));}h.put[i]=by_;}
+void hands_after_(Hand_ h,int i,P3 by_,int much){int t=i*MOMENT;int k=part_no_(h,t);Bb f=h.bb[k];Part_ q=h.o.parts[k];Stance p=h.o.l[i];int ms=t-q.from_;if(ms<0){return;}Hold_ e=f.f.hold(m_max(ms,f.f.gets));P3 a=held_place(h.o.b,p,e);if(much>=1024){a=has_it_at_(h,t);}P3 o=p3(a.x+by_.x,a.y+by_.y,a.z+by_.z);if(f.by==FROM_THE_ARM){int _s=hands_of_a_shot_(h.o.b,f,p,ms,e,o);}else{int _s=both_to_(h.o.b,p,e,o,f.f.curl,much);}}
+export void lets_go_so_(Hand_ h,int at,P3 v){P3 was=mm_a_second_(has_it_at_(h,at-MOMENT),has_it_at_(h,at));P3 more=less(v,was);for(int i=(at-SENDS)/MOMENT+1;i<at/MOMENT;i+=1){int u=(i*MOMENT-at+SENDS)*1024/SENDS;P3 by_=moved_by_(more,SENDS,u*u/1024*(u-1024)/1024);hands_after_(h,i,by_,1024);put_at_(h,i,by_);}}
+export void takes_it_so_(Hand_ h,int at,P3 v){P3 was=mm_a_second_(has_it_at_(h,at),has_it_at_(h,at+MOMENT));P3 more=less(p3(v.x*6/10,v.y*6/10,v.z*6/10),was);for(int i=at/MOMENT+1;i<(at+TAKES)/MOMENT;i+=1){int u=(i*MOMENT-at)*1024/TAKES;P3 by_=moved_by_(more,TAKES,u*(1024-u)/1024*(1024-u)/1024);hands_after_(h,i,by_,1024);put_at_(h,i,by_);}
+    P3 gives=p3(v.x*35/100,v.y*35/100,v.z*35/100);for(int i=(at-MEETS)/MOMENT+1;i<at/MOMENT;i+=1){int u=(i*MOMENT-at+MEETS)*1024/MEETS;int w=1024-(at-i*MOMENT)*1024/200;hands_after_(h,i,moved_by_(gives,MEETS,u*u/1024*(u-1024)/1024),(w*w*(3072-2*w))>>20);}}
+export P3 has_it_at_(Hand_ h,int ms){P3 a=as_the_move_has_it_(h,ms);int i=ms/MOMENT;if(i>=h.put.len()){return a;}return p3(a.x+h.put[i].x,a.y+h.put[i].y,a.z+h.put[i].z);}
+P3 as_the_move_has_it_(Hand_ h,int ms){int k=part_no_(h,ms);Stance p=stance_of_(h.o,ms);P3 a=ball_in_(h,k,p,ms);if(both_held_(h,k,ms)){return held_place(h.o.b,p,between_holds_(h.bb[k-1].f.hold(ms-h.o.parts[k-1].from_),h.bb[k].f.hold(ms-h.o.parts[k].from_),gone_over_(h.o.parts[k],ms)));}if(k==0){return a;}int u=gone_over_(h.o.parts[k],ms);if(u>=1024||h.bb[k-1].by!=ON_FLOOR){return a;}return partly_to(ball_in_(h,k-1,p,ms),a,u);}
+export struct Set_ { List<Hand_> who;List<P3> at_;List<P3> spun;int lasts;int picked;int thrown;int caught;int shot;int scored;P3 pass_;P3 shoots;Hoop ring;
+    Stance stance(int i,int ms){return stance_of_(self.who[i].o,ms);}
+    void has_(Ball b,Hand_ h,int t){int k=part_no_(h,t);if(h.bb[k].by==ON_FLOOR){b.put(metres_of_(has_it_at_(h,t)));return;}int i=t/MOMENT*MOMENT;P3 a=has_it_at_(h,i);if(i+MOMENT<=self.lasts){a=partly_to(a,has_it_at_(h,i+MOMENT),(t-i)*1024/MOMENT);}b.put(metres_of_(a));}
+    P3 ball(int ms){return self.at_[m_clamp(ms,0,self.at_.len()-1)];} }                         // a place for every ms
+export Set_ the_set(){int lasts=5900;int flies=560;Hoop ring=hoop(0);
+    // The dribbler, at the top and turned half way to the wing. He takes up his dribble with the ball in his hand, and passes.
+    int face=58;Bb d=bb_dribble(adult_of(Grown.Man,1880,86,25),2400);Hand_ a=hand_(HAS_IT,d,0,face);d=bb_dribble(a.o.b,2400);a=hand_(HAS_IT,d,0,face);hips_over_(a.o,0,-300,4700);int picked=(d.touch[6]+100)/MOMENT*MOMENT;Bb c=plain_(two_hand_pass_());goes_on_(a,c,picked,0);int thrown=picked+c.f.lets;int caught=thrown+flies;goes_on_(a,plain_(waiting_low_()),thrown+640,0);
+    // The shooter, on the wing, turned between the ball and the basket; he has it, squares up and shoots.
+    int bx=5050;int bz=7100;int to=way_to_(0-bx,BASKET_FAR-bz);Bb k=plain_(caught_ready_());Hand_ s=hand_(SHOOTS_IT,k,caught-k.f.gets,to-8);hips_over_(s.o,caught,bx,bz);Bb j=shoots_it_();int begins=caught+500;goes_on_(s,j,begins,8);int shot=begins+j.f.lets;
+    all_of_him_(a,lasts);all_of_him_(s,lasts);P3 from_=metres_of_(has_it_at_(a,thrown));P3 into=metres_of_(has_it_at_(s,caught));P3 sent=throw_to(basketball(),from_,into,flies,p3(0,0,0));lets_go_so_(a,thrown,mm_s_(sent));Ball gone_=basketball();gone_.put(from_);gone_.going(sent);for(int t=0;t<flies;t+=1){gone_.live(boards());}takes_it_so_(s,caught,mm_s_(gone_.speed));
+    gone_=basketball();gone_.put(metres_of_(has_it_at_(s,shot)));Aim up_=aimed(gone_,gone_.at_,ring,up_for(gone_.at_,ring),p3(0,0,0),false);lets_go_so_(s,shot,mm_s_(up_.going));only_what_he_can_(a,0,picked,-1,2);only_what_he_can_(a,picked,thrown,thrown,3);only_what_he_can_(s,caught,shot,shot,3);
+    // The first defender between the dribbler and the basket; the second from the edge of the key, out to the shooter and up.
+    int off=2000;int g=way_to_(300,BASKET_FAR-4700);Bb w=plain_(waiting_low_());Hand_ e=hand_(GUARDS_HIM,w,0,g+180);hips_over_(e.o,0,-300+off*turn_sine_(g*WHOLE_TURN/360)/WHOLE,4700+off*turn_cosine_(g*WHOLE_TURN/360)/WHOLE);goes_on_(e,plain_(slides_low_(e.o.b,-900,1500)),thrown-200,0);
+    Hand_ f=hand_(RUNS_OUT,plain_(waiting_low_()),0,0);int far=1500;int ex=bx+far*turn_sine_(to*WHOLE_TURN/360)/WHOLE;int ez=bz+far*turn_cosine_(to*WHOLE_TURN/360)/WHOLE;int run=way_to_(bx-900,bz-9300);int sees=run+m_clamp(nearest_way_(way_to_(-300-2600,4700-9600)-run),-40,40);        // half turned to the ball, half to the man he will have to run at
+    f=hand_(RUNS_OUT,plain_(closes_low_(f.o.b,thrown+60,nearest_way_(sees-run),1000,4000)),0,run);Bb up=plain_(goes_up_at_it_(f.o.b,f.o.who.leap()*6/10));int jumps=shot+60-up.f.lets;goes_on_(f,up,jumps,nearest_way_(to+180-run));hips_at_(f,shot,ex,ez);
+    all_of_him_(e,lasts);all_of_him_(f,lasts);only_what_he_can_(e,1,0,-1,0);only_what_he_can_(f,1,0,-1,0);List<Hand_> who=new List<Hand_>();who.push(a);who.push(e);who.push(s);who.push(f);
+    Set_ y=new Set_{who:who,at_:new List<P3>(),spun:new List<P3>(),lasts:lasts,picked:picked,thrown:thrown,caught:caught,shot:shot,scored:-1,pass_:p3(0,0,0),shoots:p3(0,0,0),ring:ring};
+    Ball b=basketball();P3 catch_=metres_of_(has_it_at_(s,caught));for(int t=0;t<=lasts;t+=1){if(t<=thrown){y.has_(b,a,t);if(t==thrown){y.pass_=throw_to(b,b.at_,catch_,flies,p3(0,0,0));b.going(y.pass_);}}
+        else if(t<caught){with_hoop(b,ring);}else if(t<=shot){y.has_(b,s,t);if(t==shot){int deg=up_for(b.at_,ring);Aim m=aimed(b,b.at_,ring,deg,p3(0,0,0),false);b.spin=backspin(m.going,20);m=aimed(b,b.at_,ring,deg,b.spin,false);y.shoots=m.going;b.going(m.going);ring.ready();}}
+        else{with_hoop(b,ring);if(ring.scored&&y.scored<0){y.scored=t;}}
+        y.at_.push(b.at_);y.spun.push(b.spin);}
+    return y;}
+export int nearest_way_(int a){while(a>180){a-=360;}while(a< -180){a+=360;}return a;}

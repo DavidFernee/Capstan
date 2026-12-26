@@ -1,0 +1,12 @@
+// Checks the arenas: that everybody could sit and see, that they hold about what is published, and that the court drawn in them is the court the referee judges by.       arena_checks [HALL]
+struct Told_ { int good;int bad;void says(string what,bool ok){if(ok){self.good+=1;println($"PASS  {what}");}else{self.bad+=1;println($"FAIL  {what}");}} }
+int main(){Told_ t=new Told_{good:0,bad:0};List<Tainted> l=args(1,2,2);int only=-1;if(l.len()>0){if(let v=validate_int(l[0])){only=v;}}
+    for(int k=0;k<HALLS;k+=1){if(only>=0&&k!=only){continue;}Hall h=hall(k);h.a.cams=hall_cameras(h);List<string> wrong=h.a.faults();for(int i=0;i<wrong.len();i+=1){println(wrong[i]);}t.says($"{h.a.name}: everybody can sit and see over the head in front",wrong.len()==0);
+        int n=h.a.count();int off=m_abs(n-h.said)*1000/h.said;t.says($"{h.a.name}: {n} seats, {h.said} published",off<=60);
+        // The roof is over every head, and over the highest ball.
+        int least=1<<40;for(int q=0;q<h.a.b.tiers.len();q+=1){Tier u=h.a.b.tiers[q];for(int i=0;i<WAY;i+=BAY){if(h.a.b.has(u,i)){P3 p=h.a.b.at_(i,u.back+(u.rows-1)*u.run,u.level[u.rows-1]);least=m_min(least,ceiling(h,p.x,p.z)-2050-p.y);}}}t.says($"{h.a.name}: the trusses clear the back row's floor by {least} mm",least>=2300);
+        t.says($"{h.a.name}: {ceiling(h,0,0)-2050} mm clear over the court, 7000 asked for",ceiling(h,0,0)-2050>=7000);}
+    // The middle of every straight line and of pieces of every curve, and a little to either side.
+    int missed=0;int looked=0;List<Patch> p=patches(1);for(int i=0;i<p.len();i+=1){Patch a=p[i];int want=2;if(a.line){want=1;}int x=(a.x0+a.x1)/2;int z=(a.z0+a.z1)/2;looked+=1;if(painted_at(x,z)!=want&&!(want==2&&painted_at(x,z)==1)){missed+=1;println($"{x} {z}: {painted_at(x,z)} where {want} is drawn");}}
+    List<Curve> c=curves();for(int i=0;i<c.len();i+=1){for(int j=1;j<40;j+=1){P3 a=on_curve(c[i],c[i].rad-BC_LINE/2,j,40);looked+=1;if(painted_at(a.x,a.z)!=1){missed+=1;println($"curve {i} at {a.x} {a.z}: not a line to the referee");}}}
+    t.says($"the lines drawn are the lines judged by: {looked} places looked at, {missed} wrong",missed==0);println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

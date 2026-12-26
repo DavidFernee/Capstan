@@ -1,0 +1,40 @@
+// Keel basketball: court. The lines and what is inside them, from FIBA's Official Basketball Rules of 2026 and its book of equipment.
+//
+//   beyond_the_arc(x,far)     whether a shot with both feet about there is worth three; far: mm towards the basket he attacks, from the middle of the court
+//
+// Millimetres, on netball's axes: the middle of the court is 0, x is to the left of whoever faces +z, y is up, and z runs from one endline to the
+// other. Team 0 attacks +z and team 1 -z. The court is measured to the inner edge of its boundary lines, which are out; every other line is part of
+// what it bounds, but for the three-point line, which is part of the two-point ground.
+export const int BC_LONG=28000;export const int BC_WIDE=15000;export const int BC_LINE=50;export const int BC_ROUND=2000;                   // and the clear ground round it
+export const int BASKET_IN=1575;export const int BOARD_IN=1200;                                                                     // from the inner edge of the endline to under the middle of the ring, and to the face of the board
+export const int ARC_RAD=6750;export const int ARC_SIDE=BC_WIDE/2-900;export const int KEY_WIDE=4900;export const int KEY_LONG=5800;export const int THROW_WIDE=3600;       // to outer edges
+export const int RING_ROUND=1800;export const int NO_CHARGE=1300;export const int NO_CHARGE_BACK=375;                                      // the centre circle and the half circles at the free-throw lines; the half circle under each basket, to its inner edge, and how far its straight ends run back towards the board
+export const int THROW_IN_LINE=8325;export const int LINE_OUT=150;                                                                    // from the endline to the short line outside the sideline; how far that and the centre line stick out
+export const int RIM_IN=225;export const int RIM_ROD=18;export const int RIM_GAP=150;export const int RIM_HIGH=3050;               // the ring's inside, its rod, from its inside to the board, and its top
+export const int BOARD_WIDE=1800;export const int BOARD_LOW=2900;export const int BOARD_TALL=1050;export const int BOARD_THICK=50;       // the glass is 12 and the frame behind it the rest
+export const int BOX_WIDE=590;export const int BOX_TALL=450;export const int CORD_DEEP=425;                                        // the rectangle on the board, and how long the net is
+export const int BASKET_FAR=BC_LONG/2-BASKET_IN;
+export const int POINT_GUARD=0;export const int SHOOTING_GUARD=1;export const int WING_MAN=2;export const int POWER_FORWARD=3;export const int CENTRE_MAN=4;export const int A_SIDE=5;
+export string plays_at(int pos){if(pos==POINT_GUARD){return "point guard";}if(pos==SHOOTING_GUARD){return "shooting guard";}if(pos==WING_MAN){return "small forward";}if(pos==POWER_FORWARD){return "power forward";}return "centre";}
+// The long side of a right triangle, squared, whole.
+int hyp_(int n){if(n<=0){return 0;}int r=1;while(r*r<n){r=r*2;}for(int i=0;i<40;i+=1){int s=(r+n/r)/2;if(s>=r){return r;}r=s;}return r;}
+// How far a place is from under the middle of the ring attacked.
+export int from_basket(int x,int far){return hyp_(x*x+(BASKET_FAR-far)*(BASKET_FAR-far));}
+export bool beyond_the_arc(int x,int far){if(far>BC_LONG/2){return false;}if(m_abs(x)>ARC_SIDE){return true;}return far<=BASKET_FAR&&from_basket(x,far)>ARC_RAD;}
+export bool in_the_key(int x,int far){return m_abs(x)<=KEY_WIDE/2&&far>=BC_LONG/2-KEY_LONG&&far<=BC_LONG/2;}
+export bool under_the_basket(int x,int far){if(far>BASKET_FAR){return m_abs(x)<=NO_CHARGE&&far<=BASKET_FAR+NO_CHARGE_BACK;}return from_basket(x,far)<=NO_CHARGE;}
+export bool in_front_court(int far){return far>BC_LINE/2;}                                                                               // the centre line is part of the back court
+export bool in_bounds(int x,int far){return m_abs(x)<BC_WIDE/2&&m_abs(far)<BC_LONG/2;}
+bool band_(int v,int from){return v>=from&&v<from+BC_LINE;}
+// Whether a place on the floor is painted: 1 a line, 2 the key's own colour if it has one, 0 bare boards.
+export int painted_at(int x,int z){int a=m_abs(x);int d=m_abs(z);int w=BC_WIDE/2;int l=BC_LONG/2;if(a>w+LINE_OUT||d>l+BC_LINE){return 0;}
+    if(d<=BC_LINE/2){return 1;}if(a>w+BC_LINE){if(x>0&&band_(l-d,THROW_IN_LINE)){return 1;}return 0;}if(a>=w||d>=l){return 1;}
+    int e=l-d;int r=hyp_(x*x+z*z);if(r<=RING_ROUND&&r>RING_ROUND-BC_LINE){return 1;}
+    if(a<=KEY_WIDE/2&&e<=KEY_LONG){if(a>KEY_WIDE/2-BC_LINE){return 1;}if(e>KEY_LONG-BC_LINE){return 1;}}
+    int f=hyp_(x*x+(e-KEY_LONG+BC_LINE/2)*(e-KEY_LONG+BC_LINE/2));if(e>=KEY_LONG&&f<=RING_ROUND&&f>RING_ROUND-BC_LINE){return 1;}
+    // Where people line up for a free throw: two of 0.85 m, a block of 0.40, two more.
+    if(a>KEY_WIDE/2&&a<=KEY_WIDE/2+100){if(band_(e,1750)||(e>=2650&&e<3050)||band_(e,3900)||band_(e,4750)){return 1;}}
+    int b=hyp_(x*x+(e-BASKET_IN)*(e-BASKET_IN));if(e>=BASKET_IN){if(b>=NO_CHARGE&&b<NO_CHARGE+BC_LINE){return 1;}if(b<=ARC_RAD&&b>ARC_RAD-BC_LINE&&a<=ARC_SIDE){return 1;}}
+    else if(e>=BASKET_IN-NO_CHARGE_BACK&&a>=NO_CHARGE&&a<NO_CHARGE+BC_LINE){return 1;}
+    if(a<=ARC_SIDE&&a>ARC_SIDE-BC_LINE&&(e<BASKET_IN||b<=ARC_RAD)){return 1;}
+    if(a<=KEY_WIDE/2&&e<=KEY_LONG){return 2;}return 0;}
