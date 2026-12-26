@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Flinders Street to Hawthorn</title>
+<meta name="claude:search" content="A train simulator in the browser. Drive a six-car Melbourne suburban train from Flinders Street through Richmond, East Richmond and Burnley to Hawthorn over real track from open maps, with signals, speed limits, doors, a timetable and a score. Seen from the driver's cab, beside the train or beside the line; played with keys or touch.">
+<style>
+  :root { --ink: #F3F5F2; --hot: #F5B21A; --deep: #0B1A26; --line: rgba(243, 245, 242, .28); --pane: rgba(9, 22, 33, .74); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: linear-gradient(#5b86ad, #c9d6da 55%, #4c5146 56%, #23282a); color: var(--ink); font: 500 16px/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .card { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; gap: 16px; padding: 24px max(24px, 7vw); background: linear-gradient(90deg, rgba(7, 18, 28, .92) 0, rgba(7, 18, 28, .70) 44%, rgba(7, 18, 28, 0) 80%); overflow: auto; }
+  h1 { font-size: clamp(38px, 6.4vw, 82px); line-height: .98; font-weight: 800; letter-spacing: -.03em; } h1 span { display: block; color: var(--hot); }
+  .card p { max-width: 46ch; }
+  .go { display: flex; flex-wrap: wrap; gap: 10px; } .go button { padding: 12px 22px; min-height: 48px; border: 1.5px solid var(--line); border-radius: 6px; font-weight: 650; } .go button.first { background: var(--hot); border-color: var(--hot); color: #1C1302; } .go button:hover { border-color: var(--ink); } [inert] { opacity: .45; }
+  .days { display: flex; flex-wrap: wrap; gap: 4px 18px; } .days button { padding: 8px 0; min-height: 44px; opacity: .75; border-bottom: 2px solid transparent; } .days button[aria-pressed=true] { opacity: 1; border-color: var(--hot); }
+  .keys { display: grid; grid-template-columns: repeat(2, auto); gap: 4px 26px; font-size: 14.5px; } .keys div { display: flex; gap: 10px; align-items: baseline; } .keys kbd { min-width: 6.6em; font: 650 13.5px/1.4 ui-monospace, Menlo, Consolas, monospace; color: var(--hot); }
+  .card small { max-width: 66ch; font-size: 12.5px; line-height: 1.5; opacity: .75; } .card a { color: inherit; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; } td { padding: 5px 26px 5px 0; border-bottom: 1px solid var(--line); } td:last-child { text-align: right; padding-right: 0; font-weight: 700; }
+  #drive { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; } #drive button, #hand { pointer-events: auto; }
+  #trip { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); display: grid; grid-template-columns: auto auto; gap: 0 14px; padding: 8px 14px; background: var(--pane); border-radius: 6px; font-size: 14px; } #trip strong { font-size: 19px; } #trip span { opacity: .85; } #trip > :nth-child(2n) { text-align: right; }
+  #corner { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 46vw; } .small { padding: 8px 12px; min-height: 44px; min-width: 44px; background: var(--pane); border-radius: 6px; font-size: 14px; } .small:hover { background: rgba(9, 22, 33, .92); }
+  #said { position: absolute; top: max(84px, calc(env(safe-area-inset-top) + 80px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(92vw, 560px); padding: 8px 18px; background: var(--pane); border-radius: 6px; text-align: center; font-size: clamp(15px, 1.5vw, 18px); } #said b { color: var(--hot); }
+  #now { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 6px 16px; background: var(--pane); border-radius: 6px; } #speed { font-size: 40px; font-weight: 750; line-height: 1.1; min-width: 2.1ch; text-align: right; } #now i { font-style: normal; font-size: 13px; opacity: .8; margin-left: -8px; }
+  #limit { display: grid; place-items: center; width: 42px; height: 42px; background: #F2C81C; color: #111; font-weight: 800; font-size: 19px; border-radius: 3px; border: 2px solid #111; } #limit.over { background: #E8301C; color: #fff; } #lamp { width: 26px; height: 26px; border-radius: 50%; border: 3px solid #0B0D0E; } #lamp.red { background: #FF2A18; } #lamp.yellow { background: #FFB020; } #lamp.green { background: #28E07C; }
+  #hand { position: absolute; left: max(16px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); width: 74px; height: clamp(190px, 38vh, 270px); background: var(--pane); border-radius: 8px; touch-action: none; cursor: ns-resize; } #hand::before { content: ""; position: absolute; left: 35px; top: 10%; bottom: 10%; width: 4px; border-radius: 2px; background: linear-gradient(#46D888 0 46%, #fff 46% 54%, #FFB020 54%); } #hand span { position: absolute; left: 0; right: 0; text-align: center; font-size: 11.5px; font-weight: 650; pointer-events: none; } #grip { position: absolute; left: 6px; right: 6px; height: 40px; margin-top: -20px; display: grid; place-items: center; background: #E9ECEA; color: #10181E; border-radius: 6px; font-weight: 750; pointer-events: none; }
+  #taps { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: grid; gap: 8px; } #taps button { padding: 10px 16px; min-height: 50px; min-width: 112px; background: var(--pane); border-radius: 6px; font-weight: 650; } #taps #doors.call { background: var(--hot); color: #1C1302; } #taps #stop_now { background: rgba(150, 24, 14, .85); }
+  @media (max-width: 620px) { .card { background: rgba(7, 18, 28, .78); } .keys { grid-template-columns: auto; } #corner { flex-direction: column; } #trip { font-size: 13px; } #now { gap: 10px; padding: 4px 10px; } #speed { font-size: 32px; } #now i { display: none; } #limit { width: 34px; height: 34px; font-size: 16px; } #taps button { min-width: 92px; padding: 8px 10px; font-size: 14.5px; } #said { top: 200px; } }
+  @media (max-height: 480px) { .card { gap: 9px; padding-top: 14px; padding-bottom: 14px; align-content: start; } h1 { font-size: 34px; } h1 span { display: inline; } #said { top: max(12px, env(safe-area-inset-top)); max-width: 38vw; font-size: 14px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="The view of the line"></canvas>
+<section id="drive" hidden>
+  <div id="trip"><strong id="stop"></strong><strong id="far"></strong><span>Next stop</span><span id="due"></span></div>
+  <div id="corner"><button class="small" id="eye">View</button><button class="small" id="hush">Sound off</button><button class="small" id="hold">Pause</button><button class="small" id="leave">Menu</button></div>
+  <div id="said" role="status" hidden></div>
+  <div id="hand" aria-label="Power and brake handle"><span style="top:5px">POWER</span><div id="grip">Off</div><span style="bottom:5px">BRAKE</span></div>
+  <div id="now"><span id="speed">0</span><i>km/h</i><span id="limit"></span><span id="lamp"></span></div>
+  <div id="taps"><button id="doors">Shut doors</button><button id="horn">Horn</button><button id="stop_now">Emergency</button></div>
+</section>
+<section class="card" id="start">
+  <h1>Flinders Street <span>to Hawthorn</span></h1>
+  <p>Drive a six-car train out of the city, through Richmond, East Richmond and Burnley, over the Yarra and into Hawthorn. About nine minutes, with a timetable to keep.</p>
+  <p id="wait" role="status">Bringing the train in…</p>
+  <div class="go" id="go" inert><button class="first" data-own="0">Drive</button><button data-own="1">Sit back and watch</button></div>
+  <div class="days" role="group" aria-label="Weather and time"><button data-day="17.6" data-wet="0" aria-pressed="true">Late afternoon</button><button data-day="9.2" data-wet="0" aria-pressed="false">Morning</button><button data-day="14" data-wet="1" aria-pressed="false">Overcast, wet rails</button></div>
+  <div class="keys" id="keys"><div><kbd>W S or ↑ ↓</kbd>power, brake</div><div><kbd>X</kbd>handle to off</div><div><kbd>D</kbd>doors</div><div><kbd>Space</kbd>emergency brake</div><div><kbd>H</kbd>horn</div><div><kbd>C</kbd>change view</div><div><kbd>drag, wheel</kbd>look round, zoom</div><div><kbd>P</kbd>pause</div></div>
+  <p id="thumbs" hidden>Slide the handle on the left: up for power, down to brake. Drag anywhere else to look round, and pinch to zoom.</p>
+  <small>A game, not made or approved by any railway, and not for training. Tracks, platforms, bridges, buildings and trees stand where open maps have them. Signals, speed limits, the timetable, the cab and the look of most buildings are made up. Map data © OpenStreetMap contributors and Overture Maps Foundation (ODbL). Heights: Copernicus DEM © DLR e.V. and Airbus, provided under Copernicus by the European Union and ESA. Trees’ heights: Meta and World Resources Institute (CC BY 4.0). Surfaces and tree models: Poly Haven (CC0).</small>
+</section>
+<section class="card" id="end" hidden><h1 id="verdict"></h1><p id="why"></p><table id="sums"></table><div class="go"><button class="first" id="again">Drive again</button><button id="menu">Menu</button></div></section>
+<script src="light.js"></script>
+<script src="shaders.js"></script>
+<script src="world.js"></script>
+<script src="draw.js"></script>
+<script src="train.js"></script>
+<script src="sound.js"></script>
+<script src="play.js"></script>
+</body>
+</html>

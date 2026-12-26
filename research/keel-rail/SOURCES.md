@@ -1,0 +1,17 @@
+# Where it comes from
+
+Read or fetched on 25 and 26 December 2026.
+
+| What | Source |
+|---|---|
+| Track, platforms, bridges, roads, buildings' outlines and heights, water, fences, lamps | © OpenStreetMap contributors and [Overture Maps Foundation](https://overturemaps.org/), release 2026-12-16.0, [ODbL](https://opendatacommons.org/licenses/odbl/) |
+| Heights of the ground | [Copernicus DEM](https://registry.opendata.aws/copernicus-dem/) © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved |
+| Trees: where and how high | [Canopy height](https://registry.opendata.aws/dataforgood-fb-forests/) © Meta and World Resources Institute, CC BY 4.0 |
+| Surfaces and tree models | [Poly Haven](https://polyhaven.com/), CC0. The ballast is made in `web/stuffs.py` |
+| The train's weights, power, acceleration, braking and top speed | [Wikipedia, X'Trapolis 100](https://en.wikipedia.org/wiki/X%27Trapolis_100) |
+| The carriages and Flinders Street's building | `../keel-twin/metro/REGISTER.md` |
+
+**Supposed or invented:** where signals stand and what they show, every speed limit, the timetable, the train ahead and the trains the other way, how high rails and bridges lie (fitted to the
+ground's heights), the cab, Richmond's platforms (laid in the gaps between its tracks, since the map has no outlines for them), platform roofs, seats, lamps and name boards, masts and wire, the
+look of every building but Flinders Street's, bushes, cars, the hall under Federation Square, the kinds of the trees, and every tooth count, inverter step and loudness in the sound. Limits and
+signals are a game's, not the railway's. No operator's mark is shown, and no operator or manufacturer made or approved this.

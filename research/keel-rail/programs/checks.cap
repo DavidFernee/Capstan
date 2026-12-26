@@ -1,0 +1,27 @@
+// Checks the train against what is published of it and against plain mechanics, and drives the whole line. Ends with status 1 if any fails.
+struct Tester { int passed;int failed;
+    void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}}
+    void near(int got,int want,int slack,string what){self.that(q_abs(got-want)<=slack,what+$": {got} against {want}, within {slack}");}}
+// A level road without end, to try the train on by itself.
+Way flat_way(){List<Stop> l=new List<Stop>();l.push(new Stop{name:"A",from:0,to:160,side:1,due:0,leave:0});l.push(new Stop{name:"B",from:90000,to:90160,side:1,due:9000,leave:9000});return new Way{long_:90000,stops:l,high:new List<int>(9100,5000),caps:limits(),posts:signals()};}
+Run off_(Way w,int at_,int speed){Run r=run(w);r.stage=RUNNING;r.next=1;r.doors=0;r.at_=q_int(at_);r.speed=speed;r.brake=0;return r;}
+void pulls(Tester t){Way w=flat_way();Run r=off_(w,20000,0);int most=0;int to40=0;int n=0;while(r.kmh()<100&&n<STEPS*300){r.tick(1000,w);most=q_max(most,r.felt);n+=1;if(to40==0&&r.kmh()>=40){to40=n;}}
+    t.that(most>qn(105,100)&&most<qn(122,100),$"away from a stand at {q_to(most,100)} hundredths of a metre a second each second; empty, 120 is published");t.that(to40*10/STEPS<130,$"40 km/h after {to40*10/STEPS} tenths of a second");
+    for(int i=0;i<STEPS*400;i+=1){r.tick(1000,w);}t.near(r.kmh(),130,1,"km/h at most on the level; 130 is published");}
+void stops_(Tester t){Way w=flat_way();for(int k=0;k<2;k+=1){Run r=off_(w,30000,qn(80,1)*10/36);int s=r.at_;int n=0;int h=-1000;int want=100;if(k==1){h=EMERGENCY;want=120;}int most=0;while(r.speed>0&&n<STEPS*200){r.tick(h,w);n+=1;most=q_max(most,-r.felt);}
+        // From 80 km/h, v squared over twice the slowing, and what is run while the brakes come on (time constant 0.6 s).
+        int far=q_to(r.at_-s,1);int plain_=24691/want+13;t.near(far,plain_,18,$"metres to stop from 80 km/h, brake {-h}");}}
+void rolls(Tester t){Way w=flat_way();Run r=off_(w,30000,q_int(20));for(int i=0;i<STEPS*60;i+=1){r.tick(0,w);}t.that(r.speed<q_int(20)&&r.speed>q_int(17),$"coasting for a minute from 72 km/h leaves {r.kmh()} km/h");
+    // Down a hill of one in fifty with nothing on, she gathers speed as a thing sliding with that much drag would.
+    for(int i=0;i<w.high.len();i+=1){w.high[i]=2000000-i*200;}r=off_(w,30000,q_int(5));for(int i=0;i<STEPS*30;i+=1){r.tick(0,w);}t.near(q_to(r.speed,10),50+300*98/500*100/108,6,"tenths of m/s after half a minute down one in fifty");
+    r=off_(w,30000,0);for(int i=0;i<STEPS*20;i+=1){r.tick(-400,w);}t.that(r.speed==0,"and held on it by less than half the brake");}
+void wet_(Tester t){Way w=flat_way();Run r=off_(w,30000,0);r.wet=true;bool slid=false;for(int i=0;i<STEPS*10;i+=1){r.tick(1000,w);slid=slid||r.slipping;}Run d=off_(w,30000,0);for(int i=0;i<STEPS*10;i+=1){d.tick(1000,w);}t.that(slid&&r.speed<d.speed,"on wet rails full power slips and gains less than on dry");
+    r=off_(w,30000,0);r.wet=true;slid=false;for(int i=0;i<STEPS*10;i+=1){r.tick(450,w);slid=slid||r.slipping;}t.that(!slid,"and less than half power does not slip");}
+void whole_line(Tester t){Way w=to_hawthorn();for(int k=0;k<2;k+=1){Run r=run(w);r.wet=k==1;int n=0;int top=0;while(r.stage!=DONE&&n<STEPS*1500){if(r.can_shut(w)||(r.can_open(w)&&r.left(w)<1500)){r.press(w);}r.tick(steady_hand(r,w),w);r.look_back(w);n+=1;top=q_max(top,r.kmh());}
+        for(int i=0;i<r.marks.len();i+=1){Mark m=r.marks[i];println($"    {w.stops[m.stop].name}: {m.off} cm from the mark, {m.late} s late");t.that(m.made&&q_abs(m.off)<100,"stops within a metre of the mark");}
+        t.that(r.stage==DONE&&r.marks.len()==4,$"drives to Hawthorn in {r.clock()} s, {top} km/h at most, {r.used/3600000} kWh");t.that(r.passed==0,"passes nothing at red");println($"    over the limit {r.over} steps, rough {r.rough} steps");t.that(r.points()>=90,$"and is given {r.points()} points");}
+    Run r=run(w);bool ok=!r.can_shut(w);r.press(w);t.that(ok&&r.stage==BOARDING,"doors do not shut before it is time");
+    // Straight past everything: the platforms count as missed, and a signal at red stops her.
+    r=run(w);int n=0;while(!r.can_shut(w)){r.tick(0,w);}r.press(w);while(r.stage!=DONE&&n<STEPS*1500){r.tick(1000,w);r.look_back(w);n+=1;}t.that(r.points()<20,$"a driver who never brakes is given {r.points()} points, having passed {r.passed} signals at red");}
+void anything(Tester t){Way w=to_hawthorn();Run r=run(w);int d=77;for(int i=0;i<STEPS*900&&r.stage!=DONE;i+=1){if(i%47==0){d=(d*1103+12345)%65536;}r.tick(d*3000/65536-1500,w);if(d%7==0){r.press(w);}r.look_back(w);if(r.speed<0||r.doors<0||r.doors>1000){t.that(false,"no speed below nought");return;}}t.that(true,"any handling at all leaves her on the way");}
+int main(){Tester t=new Tester{passed:0,failed:0};pulls(t);stops_(t);rolls(t);wet_(t);whole_line(t);anything(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
