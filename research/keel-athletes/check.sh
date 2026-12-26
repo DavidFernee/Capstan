@@ -41,8 +41,9 @@ make_ squad_checks $(leaving apart $MOVER_) "$N/football/match/checks.cap"; "$N/
 make_ contact_checks $MOVER_ "$N/football/match/contact_checks.cap"; for k in 1 3; do ( cd "$N/football/takes"; ../../build/contact_checks $k ) || bad=1; done
 # A whole match: the score, the running and the temperaments, about a minute through C and several in the native compiler's program.
 make_ whole_match $ACTS_ "$N/football/game/match.cap"
-make_ cast $ACTS_ "$N/football/game/cast.cap"
+make_ cast $ACTS_ "$N/football/game/cast.cap"; ( cd "$N/football/takes"; ../../build/cast 8 1124300 100 97 && ../../build/cast 8 1040200 60 97 ) || bad=1
 make_ dressed $DRESSED_ "$N/football/game/dressed.cap"
+make_ parted $MOVER_ "$N/football/game/acted.cap" "$N/football/game/parted.cap"
 make_ game_checks $ACTS_ "$N/football/game/checks.cap"; ( cd "$N/football/takes"; ../../build/game_checks ) || bad=1
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")

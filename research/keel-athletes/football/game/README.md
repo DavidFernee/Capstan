@@ -20,7 +20,8 @@ How wide kicks go, how often a tackle holds and how often players handball were 
 
 ## Limits
 
-- Contests are the same fifteen every time, worked out for two particular bodies and placed on whoever meets. The skins of two in contact are not yet kept apart in a match, as `../match/apart.cap` does for a take by itself.
-- The umpire does not yet pick the ball up or throw it in; running bounces are counted but not acted.
+- Contests are the same fifteen every time, worked out for two particular bodies and placed on whoever meets.
+- `parted.cap` keeps the skins of two in contact out of each other, as `../match/apart.cap` does for a take. In the one tackle measured, 95 mm deep became 21 mm. It takes about five minutes for four seconds.
+- An umpire has the ball in both hands at a stoppage and throws it, but is not seen to pick it up. A running bounce is acted only where nothing else is done with the ball within 1.2 seconds.
 - Three players never meet in one tackle.
 - How quickly somebody turns, how early a head goes round and how long moves take to blend are judged by eye.

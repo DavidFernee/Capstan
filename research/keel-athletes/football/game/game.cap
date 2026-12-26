@@ -53,6 +53,7 @@ Spot_ stands_(int k,int e,int w){List<int> x=these_(-e+6200,-e+15500,-e+17000,-e
 export struct Contest_ { int at_;int take;int first;int second;int x;int z;int fx;int fz;bool flip;int ends;int ball_till; }
 // Where a tackle leaves the two of them, mm, from where she who had the ball was when they met: hers to the left and on, then the other's. From the takes; checks.cap holds these to them.
 export List<int> comes_to_rest(int take){List<int> l=new List<int>();int a=774;int b=646;int c=-284;int d=741;if(take==TACKLE_SIDE||take==TACKLE_HANDBALL_SIDE){a=-1555;b=1525;c=-608;d=940;}if(take==TACKLE_BEHIND){a=-270;b=3827;c=383;d=2971;}l.push(a);l.push(b);l.push(c);l.push(d);return l;}
+const int THROWN_FROM=8400;                    // mm a boundary umpire throws the ball in, as in the takes
 const int THROWN_UP=0;const int OUT_BY_HAND=1;const int FREE_TO_HER=2;const int FREE_AGAINST=3;const int SPILLED=4;        // what comes of a tackle
 const int OUT_BY_HAND_OF=300;                  // of a thousand tackles from the front or the side, how many times she gets a handball away
 const int RUCKS_LAND=900;const int THEY_LAND=900;       // ms after the ball is touched
@@ -197,7 +198,7 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
     // ---- the umpires: three in the field, four on the boundary, one at each goal
     void umpires(){for(int k=0;k<UMPIRES;k+=1){int x=self.ux[k];int z=self.uz[k];int gx=x;int gz=z;int most=5200;
             if(k<3){int part=self.e*2/3;int from_=(k-1)*part;gx=m_clamp(self.bx,from_-part/2,from_+part/2);gz=self.bz-sign_(self.bz)*13000;if(m_abs(self.bx-from_)>part/2){gz=self.bz/3;}if(self.state==IT_IS_DEAD&&self.again<=FROM_BALL_UP&&m_abs(self.bx-from_)<=part/2){gx=self.bx;gz=self.bz+1000;}}
-            else if(k<7){int side=1;if(k<5){side=-1;}int half=-1;if(k%2==0){half=1;}gx=m_clamp(self.bx,m_min(0,half*self.e)+6000,m_max(0,half*self.e)-6000);gz=side*self.w;while(self.out_by(gx,gz)>1200){gz-=side*500;}}
+            else if(k<7){int side=1;if(k<5){side=-1;}int half=-1;if(k%2==0){half=1;}gx=m_clamp(self.bx,m_min(0,half*self.e)+6000,m_max(0,half*self.e)-6000);gz=side*self.w;while(self.out_by(gx,gz)>1200){gz-=side*500;}if(self.state==IT_IS_DEAD&&self.again==FROM_THROW_IN&&side==sign_(self.bz)&&m_abs(self.bx-gx)<m_max(1,self.e/2)){gx=self.bx;gz=self.bz+side*THROWN_FROM;}}
             else{int end=(k-7)*2-1;gx=end*(self.e+900);gz=m_clamp(self.bz/9,-GOAL_HALF,GOAL_HALF);most=3800;}
             int d=far_off_(x,z,gx,gz);int go=m_min(d,most*BEAT_MS/1000);if(d>400){self.ux[k]=x+(gx-x)*go/d;self.uz[k]=z+(gz-z)*go/d;}}}
     // Those who have run most come off, when the ball is nowhere near: she who is on the bench longest of those who play the same part of the ground goes on.
@@ -212,7 +213,10 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
         if(self.siren){bool last=self.state==IT_IS_IN_FLIGHT||(self.state==IT_IS_DEAD&&(self.again==FROM_MARK||self.again==FROM_FREE)&&self.kicker>=0&&self.shoots(self.kicker,48000));if(!last){self.ends_quarter();}}
         self.breath+=BEAT_MS;if(self.breath>=5000){for(int i=0;i<self.all_.len();i+=1){self.all_[i].breathes(self.breath);}self.breath=0;if(self.luck.chance(75)){self.changes_one();}}
         return self.quarter<=3;}
-    int in_whose_hands(){if(self.state!=IT_IS_DEAD||self.again<FROM_FREE){return self.holder;}Her h=self.on_(self.kicker);if(far_off_(h.x,h.z,self.bx,self.bz)<2800){return self.kicker;}return -1;}
+    int in_whose_hands(){if(self.state!=IT_IS_DEAD){return self.holder;}
+        // Dead, and to be thrown up or in: an umpire who is there has it.
+        if(self.again<FROM_FREE){int k=0;int most=7;if(self.again==FROM_THROW_IN){k=3;}else{most=3;}int best=-1;int near=1500;int x=self.bx;int z=self.bz;if(self.again==FROM_THROW_IN){z+=sign_(z)*THROWN_FROM;}while(k<most){int d=far_off_(self.ux[k],self.uz[k],x,z);if(d<near){near=d;best=2*A_SIDE+k;}k+=1;}return best;}
+        Her h=self.on_(self.kicker);if(far_off_(h.x,h.z,self.bx,self.bz)<2800){return self.kicker;}return -1;}
     void keeps(){List<int> x=new List<int>();List<int> z=new List<int>();List<int> who=new List<int>();for(int i=0;i<2*A_SIDE;i+=1){Her h=self.on_(i);x.push(h.x);z.push(h.z);who.push(h.who);}for(int k=0;k<UMPIRES;k+=1){x.push(self.ux[k]);z.push(self.uz[k]);who.push(k);}self.film.push(new Moment{ms:self.now,quarter:self.quarter,clock:self.clock,ball:self.state,bx:self.bx,by:self.by,bz:self.bz,holder:self.in_whose_hands(),x:x,z:z,who:who});}
     // Until the last siren, or until to_ms. kept: a moment is kept every so many tenths of a second, or none if it is 0.
     void plays_on(int kept){int n=0;while(self.step()){if(self.now>self.to_ms){break;}if(kept>0&&n%kept==0&&self.now>=self.from_ms){self.keeps();}n+=1;if(n>120000){break;}}}
