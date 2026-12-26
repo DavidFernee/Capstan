@@ -17,7 +17,7 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 - **Her build** (`dancing_body` and `dancers_back` in `lib/dancer.cap`) is a ballet dancer's and not an athlete's. It is held against tapes of
   professionals, not against any one dancer: ten women of the Cuban National Ballet ([Apunts 13135384](https://www.apunts.org/en-download-pdf-13135384)) and
   thirty of the Croatian ([Hrčak 44645](https://hrcak.srce.hr/file/44645)). Before that she was 86 to 91 cm round under the arms, where the Cuban dancers have
-  76.7 (spread 1.9) and are 3 cm shorter. Now she is 74 at the armpit and 80 where the breast is, and 61 round the waist, where they have 60.7.
+  76.7 (spread 1.9) and are 3 cm shorter. Now she is 76 at the armpit and 81 where the breast is, and 61 round the waist, where they have 60.7.
 - **She moves without jerks** (`Dance.on` in `lib/placed.cap`). The feet, the hips and every turn are carried from one state to the next; the file says how.
 - **Her shoulders** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
   and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
@@ -41,7 +41,7 @@ are bent to reach it from the hips. A knee that is on the floor sets the height 
 
 ## What is measured
 
-`check.sh` measures two pieces of the dance in `sample/`. Run over the whole 173.5 seconds, the same program found (26 December 2026, on the medical library's smoother movement of that day):
+`check.sh` measures two pieces of the dance in `sample/`, taken from the mended movement. Run over the whole 173.5 seconds, the same program found (26 December 2026, on the medical library's smoother movement of that day):
 
 | What | Found | Allowed |
 |---|---|---|
@@ -56,7 +56,8 @@ are bent to reach it from the hips. A knee that is on the floor sets the height 
 
 The same measure gave 31, 72 and 72 mm before (26 December). Two things were ours: a foot in the air and a foot on the floor were worked out in two ways that did not
 meet, which threw a knee up to 12 cm at each small step, and a waist that turned the long way round when she faced away. Knees and feet are told by `checks` and not judged, because
-a foot takes the floor and leaves it seven times a second; a knee still moves suddenly, by 4 cm, as it leaves the floor at 34.6 and 64.2 seconds.
+a foot takes the floor and leaves it seven times a second. A knee that rises from the floor swings from one side of the leg to the other; the hips are
+held a few millimetres higher then, so that it has room to.
 
 The skirt is measured against the bars it is kept off, which stand for her limbs and are a little stouter, and not against her skin. The
 hands against the bodice, the feathers, and one limb against another are not measured.

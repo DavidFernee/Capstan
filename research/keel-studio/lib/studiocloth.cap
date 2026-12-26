@@ -15,6 +15,9 @@ export const int WALE=14;export const int COURSE=11;
 void set_(Look_ k,int rough,int shine,int sheen,int bump){k.rough=rough;k.shine=shine;k.sheen=sheen;k.bump=bump;}
 void times_all_(Look_ k,int m){k.r=k.r*m/1000;k.g=k.g*m/1000;k.b=k.b*m/1000;}
 void towards_rgb_(Look_ k,int r,int g,int b,int w){k.r+=(r-k.r)*w/1000;k.g+=(g-k.g)*w/1000;k.b+=(b-k.b)*w/1000;}
+// How high the edge of a slipper's opening is at a place in the foot's own frame, `big` being the length of the foot: high behind the heel, dropping in one long
+// curve below the ankle bone, level along the arch, and up over the toes in a U.
+export int slipper_rim(int x,int z,int big){int u=big*16/266;int t=m_clamp((z*16+50*u)*1024/(105*u),0,1024);t=(t*t*(3072-2*t))>>20;int rim=12*u-26*u*t/1024;int toe=z*16-big*16*41/100+x*x*256/(36*u);int soft_=14*u;if(toe>=soft_){rim+=toe*3;}else if(toe>-soft_){rim+=(toe+soft_)*(toe+soft_)*3/(4*soft_);}return rim/16;}
 // The loops of a knit, 1000 on the average: columns, rows, and the two legs of each loop, the left one leaning and the right.
 int loops_(int u,int v,int wale,int course){int h=u%wale*1024/wale;int side=m_abs(h-512);int y=(v+side*course/1400)%course*1024/course;int groove=m_max(side-400,0);return 1035+(256-m_abs(side-230))*220/1024-groove*2-m_max(m_abs(y-512)-330,0)/2;}
 // How much of what is smaller than a dot of the picture is still to be seen, of 1024.
@@ -42,8 +45,8 @@ export void studio_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int px,in
         else{set_(k,430,560,0,330);int grain_=(soft(g0*2,g2*2+g1,34)-512)*60/512;if(near){times_all_(k,1000+grain_);}int far=(soft(g0,g2,700)-512)*60/512;times_all_(k,1000+far);
             // creased where it bends, over the ball of the foot
             int at_=z*1000/m_max(big,1);if(at_>330&&at_<520&&under<250){int w=95-m_abs(at_-425);int c=soft(g0/5,g2*2+(soft(g0,7000,300)-512),34);if(c<400){times_all_(k,1000-(400-c)*m_max(w,0)/260);}}}
-        // The opening: a folded casing with the drawstring in it, sewn down 5 mm from the edge. Its line is lib/performer's shoe_at.
-        int per=big*1000/266;int rim=12*per;if(z*1000>-20*per){int t=m_clamp((z*1000+20*per)*1024/(60*per),0,1024);rim=12*per-26*per*t/1024;}rim=rim/1000;if(z>big*39/100){rim+=(z-big*39/100)*3;}int in_=rim-y;if(in_>=0&&in_<200){int off=m_abs(in_-150);if(off<9){times_all_(k,640);}else if(in_<150){times_all_(k,1090-m_abs(in_-75)*2);}}
+        // The opening: a folded casing with the drawstring in it, sewn down 5 mm from the edge.
+        int in_=slipper_rim(x,z,big)-y;if(in_>=0&&in_<200){int off=m_abs(in_-150);if(off<9){times_all_(k,640);}else if(in_<150){times_all_(k,1090-m_abs(in_-75)*2);}}
         // gathered under the toes
         int toe=z*1000/m_max(big,1);if(toe>600&&under>215){int fan=x*2600/m_max(z-big*52/100,300);int c=m_abs((fan+90000)%210-105);if(c<38){times_all_(k,1000-(38-c)*8);}}
         return;}

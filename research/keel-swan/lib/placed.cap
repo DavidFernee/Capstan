@@ -46,6 +46,12 @@ export struct Dance { List<int> n;List<int> mend;int rate;
     void roll(int s){int k=self.moments();int o=M_FEET+s*3;List<int> was=new List<int>();for(int i=0;i<k;i+=1){was.push(self.n[i*MOMENT+o]);}
         int i=1;while(i<k){int to=i;while(to<k&&was[to]==was[i]){to+=1;}if(to<k&&to-i<=ROLLS&&was[i]!=DOWN_NOT&&was[i-1]!=DOWN_NOT&&was[to]!=DOWN_NOT&&was[to]==was[i-1]){for(int e=i;e<to;e+=1){was[e]=was[i-1];self.n[e*MOMENT+o]=was[e];for(int c=1;c<3;c+=1){int u=self.n[(i-1)*MOMENT+o+c];self.n[e*MOMENT+o+c]=u+(self.n[to*MOMENT+o+c]-u)*(e-i+1)/(to-i+1);}}}i=to;}
         for(int j=1;j<k;j+=1){if(was[j]==was[j-1]||was[j]==DOWN_NOT||was[j-1]==DOWN_NOT){continue;}for(int e=m_max(j-ROLLS,1);e<m_min(j+ROLLS,k-1);e+=1){self.n[e*MOMENT+o]=DOWN_NOT;}}}
+    // What each foot in the air is off by, from what it was put right by when it was last down and will be when it next is.
+    void carry(List<int> o,List<Moment> all_,Physique b,List<Fit> fit){int k=self.moments();
+        for(int s=0;s<2;s+=1){int c=1+s*6;for(int i=0;i<k;i+=1){Moment m=all_[i];if(m.n[M_FEET+s*3]==DOWN_NOT){continue;}m.mend=new List<int>(MENDS,0);m.mend[0]=o[i*MENDS];m.mend[13+s]=o[i*MENDS+13+s];Rig r=placed(b,m,fit);P3 by=less(r.foot[s].o,as_said(b,r,m,s));P3 turn=less(r.foot[s].z,m.way_at(s,6));o[i*MENDS+c]=by.x;o[i*MENDS+c+1]=by.y;o[i*MENDS+c+2]=by.z;o[i*MENDS+c+3]=turn.x;o[i*MENDS+c+4]=turn.y;o[i*MENDS+c+5]=turn.z;}
+            // From one time on the floor to the next; a foot that is long in the air gives it up in 400 ms, and takes up the next as long before.
+            int i=0;while(i<k){if(all_[i].n[M_FEET+s*3]!=DOWN_NOT){i+=1;continue;}int to=i;while(to<k&&all_[to].n[M_FEET+s*3]==DOWN_NOT){to+=1;}int gap=to-i+1;for(int j=i;j<to;j+=1){int a=j-i+1;int z=to-j;int near_=1024-slow_in_(a*1024/m_min(gap,20));int far=1024-slow_in_(z*1024/m_min(gap,20));if(i==0){near_=0;}if(to==k){far=0;}
+                    for(int e=0;e<6;e+=1){int sum=0;if(near_>0){sum+=o[(i-1)*MENDS+c+e]*near_/1024;}if(far>0){sum+=o[to*MENDS+c+e]*far/1024;}o[j*MENDS+c+e]=sum;}}i=to;}}}
     // Makes it ready for one body: how far the hips are from where the text has them, and for each foot in the air how far its ankle and its way are, so that nothing jumps when a foot comes down or leaves.
     void on(Physique b,List<Fit> fit){int k=self.moments();self.mend=new List<int>();if(k<2){return;}List<int> low=new List<int>();List<int> knees=new List<int>();List<Moment> all_=new List<Moment>();int leg=0;
         for(int i=0;i<k;i+=1){Moment m=self.at(self.n[i*MOMENT]);all_.push(m);Rig r=placed(b,m,fit);leg=r.leg+r.shank;int by=knees_ask(b,r,m,hips_mm(m,2,leg));knees.push(by);low.push(r.pelvis.o.y-hips_mm(m,2,leg)-by);}
@@ -54,10 +60,12 @@ export struct Dance { List<int> n;List<int> mend;int rate;
         // A knee that kneels lies to one side of the line from hip to ankle: the same side as long as it is down, whichever way the text has it lean at a moment.
         for(int s=0;s<2;s+=1){int i=0;while(i<k){Moment m=all_[i];int rest=m.down_l;if(s==1){rest=m.down_r;}if(rest==0){i+=1;continue;}int to=i;int sum=0;while(to<k){Moment e=all_[to];int still=e.down_l;if(s==1){still=e.down_r;}if(still==0){break;}P3 th=e.way_at(s,4);P3 sh=e.way_at(s,5);P3 kn=e.way_at(s,8);int x=(th.x+sh.x)>>11;int z=(th.z+sh.z)>>11;sum+=(z*(kn.x>>10)-x*(kn.z>>10))>>10;to+=1;}int side=1;if(sum<0){side=-1;}for(int e=m_max(i-20,0);e<m_min(to+20,k);e+=1){o[e*MENDS+13+s]=side;}i=to;}}
         for(int s=0;s<2;s+=1){self.roll(s);}for(int i=0;i<k;i+=1){for(int s=0;s<2;s+=1){all_[i].n[M_FEET+s*3]=self.n[i*MOMENT+M_FEET+s*3];}}
-        for(int s=0;s<2;s+=1){int c=1+s*6;for(int i=0;i<k;i+=1){Moment m=all_[i];if(m.n[M_FEET+s*3]==DOWN_NOT){continue;}m.mend=new List<int>(MENDS,0);m.mend[0]=o[i*MENDS];m.mend[13+s]=o[i*MENDS+13+s];Rig r=placed(b,m,fit);P3 by=less(r.foot[s].o,as_said(b,r,m,s));P3 turn=less(r.foot[s].z,m.way_at(s,6));o[i*MENDS+c]=by.x;o[i*MENDS+c+1]=by.y;o[i*MENDS+c+2]=by.z;o[i*MENDS+c+3]=turn.x;o[i*MENDS+c+4]=turn.y;o[i*MENDS+c+5]=turn.z;}
-            // From one time on the floor to the next; a foot that is long in the air gives it up in 400 ms, and takes up the next as long before.
-            int i=0;while(i<k){if(all_[i].n[M_FEET+s*3]!=DOWN_NOT){i+=1;continue;}int to=i;while(to<k&&all_[to].n[M_FEET+s*3]==DOWN_NOT){to+=1;}int gap=to-i+1;for(int j=i;j<to;j+=1){int a=j-i+1;int z=to-j;int near_=1024-slow_in_(a*1024/m_min(gap,20));int far=1024-slow_in_(z*1024/m_min(gap,20));if(i==0){near_=0;}if(to==k){far=0;}
-                    for(int e=0;e<6;e+=1){int sum=0;if(near_>0){sum+=o[(i-1)*MENDS+c+e]*near_/1024;}if(far>0){sum+=o[to*MENDS+c+e]*far/1024;}o[j*MENDS+c+e]=sum;}}i=to;}}
+        self.carry(o,all_,b,fit);
+        // As a kneeling leg swings, its knee goes from one side of the line from hip to ankle to the other, and lowest on the way. Where the hips are too low for that it would have to go
+        // through the floor, and jumped across instead, by 7 cm: so they are a few millimetres higher then. What is lacking after once is made up the second time.
+        for(int twice=0;twice<2;twice+=1){List<int> up=new List<int>();for(int i=0;i<k;i+=1){Moment m=all_[i];int by=0;if(m.down_l>0||m.down_r>0){m.mend=new List<int>();for(int e=0;e<MENDS;e+=1){m.mend.push(o[i*MENDS+e]);}Rig r=placed(b,m,fit);if(m.down_l>0){by=knee_lacks(b,r,0);}if(m.down_r>0){by=m_max(by,knee_lacks(b,r,1));}}up.push(by);}
+            List<int> most=new List<int>();for(int i=0;i<k;i+=1){int v=0;for(int e=-7;e<=7;e+=1){v=m_max(v,up[m_clamp(i+e,0,k-1)]);}most.push(v);}
+            for(int i=0;i<k;i+=1){int sum=0;for(int e=-7;e<=7;e+=1){sum+=most[m_clamp(i+e,0,k-1)]*(8-m_abs(e));}o[i*MENDS]=o[i*MENDS]+sum/64;}self.carry(o,all_,b,fit);}
         self.mend=o;}
     // The middle of the ground the hips cover, x and z, thousandths of the leg: so that a dance can be put in the middle of whatever stage there is.
     P3 middle(){int k=self.moments();if(k==0){return p3(0,0,0);}int a=self.n[1];int b=a;int c=self.n[3];int d=c;for(int i=0;i<k;i+=1){int x=self.n[i*MOMENT+1];int z=self.n[i*MOMENT+3];a=m_min(a,x);b=m_max(b,x);c=m_min(c,z);d=m_max(d,z);}return p3((a+b)/(2*HIPS_FINE),0,(c+d)/(2*HIPS_FINE));}
@@ -90,6 +98,10 @@ int hips_mm(Moment m,int k,int leg){return m.n[k]*leg/(1000*HIPS_FINE);}
 int slow_in_(int u){u=m_clamp(u,0,1024);return (u*u/1024)*(3072-2*u)/1024;}
 // A knee that rests on the floor says how high the hips are: as far above it as the thigh stands up. How much higher that is than `high`.
 int knees_ask(Physique b,Rig r,Moment m,int high){int from=high;At_ pel=turned_by(p3(0,high,0),m.n[4],m.n[5],m.n[6]);for(int s=0;s<2;s+=1){int rest=m.down_l;if(s==1){rest=m.down_r;}if(rest==0||m.n[M_FEET+s*3]!=DOWN_NOT){continue;}P3 hj=pel.put((1-2*s)*b.hip*(b.tall*PER_MM)/2000,0,0);int knee=hj.y+((r.leg*(m.way_at(s,4).y>>4))>>16);pel.o=p3(0,pel.o.y+(b.tall*PER_MM*31/1000-knee)*rest/1024,0);}return pel.o.y-from;}
+// How much under the floor a knee would come, and 1 mm so that it does not flicker between the two sides, if it hung straight below the line from hip to ankle, 1/32 mm. Past 12 mm it is less again, and past 24 none:
+// that knee lies well out to the side, as when she folds to the floor, and does not cross.
+int knee_lacks(Physique b,Rig r,int s){P3 hj=r.thigh[s].o;P3 k=r.foot[s].o;int far=m_max(far_apart(k,hj),1);P3 way_=one_long(less(k,hj));int c=m_clamp(((r.leg*r.leg+far*far-r.shank*r.shank)<<20)/(2*r.leg*far),-WHOLE,WHOLE);int e=whole_root_(WHOLE*WHOLE-c*c);
+    int level=whole_root_(m_max(WHOLE*WHOLE-way_.y*way_.y,0));int along=(r.leg*(c>>4))>>16;int off=(r.leg*(e>>4))>>16;int y=hj.y+((way_.y*(along>>2))>>18)-((level*(off>>2))>>18);int lacks=b.tall*PER_MM*31/1000+PER_MM-y;return m_clamp(m_min(lacks,24*PER_MM-lacks),0,12*PER_MM);}
 // Where the ankle would be by the ways of thigh and shin alone.
 P3 as_said(Physique b,Rig r,Moment m,int s){P3 hj=r.pelvis.put((1-2*s)*b.hip*(b.tall*PER_MM)/2000,0,0);return along_by(along_by(hj,m.way_at(s,4),r.leg),m.way_at(s,5),r.shank);}
 export Rig placed(Physique b,Moment m,List<Fit> fit){
@@ -124,7 +136,7 @@ export Rig placed(Physique b,Moment m,List<Fit> fit){
                         if(more>0&&more*128>rest){int few=m_max(rest,(more-1)*128);int many=more*128;for(int half=0;half<6;half+=1){int mid_=(few+many)/2;out=one_long(partly_to(plain,low,mid_));if(along_by(hj,spun_(way_,out,e,c),r.leg).y>=thick-2){many=mid_;}else{few=mid_;}}out=one_long(partly_to(plain,low,many));}break;}}
                 th=one_long(spun_(way_,out,e,c));P3 knee=along_by(hj,th,r.leg);sh=one_long(less(k,knee));}}
         else{int thick=b.tall*PER_MM*31/1000;for(int turn=0;turn<4;turn+=1){int under=thick-along_by(hj,th,r.leg).y;if(under<=0){break;}th=one_long(p3(th.x,th.y+under*WHOLE/r.leg,th.z));}}
-        P3 kx=one_long(across_both(less_(th),kn));At_ tf=hung_(hj,th,kx);r.thigh[s]=tf;At_ sf=hung_(tf.put(0,-r.leg,0),sh,tf.x);r.shin[s]=sf;P3 heel=sf.put(0,-r.shank,0);
+        r.knee[s]=WHOLE-dot_(th,sh);P3 kx=one_long(across_both(less_(th),kn));At_ tf=hung_(hj,th,kx);r.thigh[s]=tf;At_ sf=hung_(tf.put(0,-r.leg,0),sh,tf.x);r.shin[s]=sf;P3 heel=sf.put(0,-r.shank,0);
         // A foot that nothing is said of may trail along the floor, but its toe does not go into it: it is drawn up as far as it must be.
         if(down==DOWN_NOT){for(int turn=0;turn<10;turn+=1){P3 toe=footed_(heel,sh,ft,tf.x).put(fit[s].tip.x,fit[s].tip.y,fit[s].tip.z);if(toe.y>=0){break;}ft=one_long(p3(ft.x,ft.y+WHOLE*-toe.y/m_max(fit[s].tip.z,1),ft.z));}}
         r.foot[s]=footed_(heel,sh,ft,tf.x);}

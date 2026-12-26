@@ -1,0 +1,48 @@
+# Keel studio
+
+A ballet studio with a mirror and a barre, five adult dancers doing their exercises, and a pianist at a grand piano whose hands play what is heard.
+
+- **The room** (`lib/studio.cap`) is twelve metres by eight, with a sprung maple floor, tall windows, five panes of mirror and a beech barre. The mirror is a
+  mirror: a ray goes on from it, and the light it throws back into the room is there too (`lib/daylight.cap`).
+- **The people** are the shared ones: bodies, heads and faces, hair, hands and skin come from `research/keel-athletes`, `keel-visage`, `keel-hair` and
+  `keel-hands`, by `adult_of` and `dancer_of`, so that what is mended there is mended here at the next merge. Only what a ballet class needs is added, in
+  `lib/performer.cap`: what they wear, how it lies on them (`lib/clinging.cap`), and legs that turn out from the hip (`lib/turnout.cap`). A dancer's back is
+  `keel-swan`'s. All six are invented adults and nobody's likeness. There is no body under the clothes at all: skin ends a finger's breadth inside each edge.
+- **What they wear** (`lib/studiocloth.cap`): leotards of a warp knit with bound edges, tights so fine that skin shows through where one looks straight at them,
+  and slippers of creased kid or plain canvas with a split sole. The knit's sizes are a real one's; how it takes the light is judged by eye.
+- **The class** (`lib/barre.cap`) is sixteen bars of a slow three: demi-pliés with a rise, a grand plié, battements tendus and a développé. Each dancer has their own
+  turnout, depth, height of leg and lateness. Every line of movement is a smooth curve, so a jolt cannot be written.
+- **The music** (`lib/minuet.cap`) is the first half of Petzold's Minuet in G from the Anna Magdalena Bach notebook of 1725, a fifth lower, in C. The two hands
+  of `research/keel-hands` learnt it by practice. `programs/record` writes down where every joint and key was, and the pianist here (`lib/pianist.cap`) is put
+  round those hands.
+- **The sound** (`programs/minuet_sound.cap`) is worked out from the piano's strings, hammers and board and the walls of this room. There is no recording.
+
+## Running it
+
+After `make native`, `./draft.sh NAME` builds one of the programs through C into `build/`. `./check.sh` builds them all and
+measures how one dancer moves.
+
+    scene SHOT FROM STEP COUNT SAMPLES WIDE COARSE WHO       the class at some moments      scene 0 14000 40 1 8 960 1500 63
+    pose WHO MS VIEW SAMPLES WIDE COARSE STEP COUNT          one of them in the studio      pose 3 14000 0 8 400 1500 0 1
+    cloth WHO TURN VIEW SAMPLES WIDE COARSE                  what one of them wears         cloth 0 30 3 16 900 1500
+    film FROM TO SAMPLES WIDE COARSE                         the film, 25 pictures a second
+
+They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two to four minutes to make the first time and is then kept in `kept-N.txt` and
+`kept-N-more.txt`; delete those when the code that makes them changes. A whole class takes about 9 GB of memory.
+
+`practise` and `record` need the hands library as it is on #1312, and `sound.sh` that and the sound library of #1247.
+
+## What is measured
+
+| What | Found |
+|---|---|
+| Notes of the minuet struck by the simulated hands | 98 of 99, and no wrong key |
+@MOTION@
+
+## What is wrong
+
+- One note of the left hand is missed, and its first chord is played as a single note: chords are what the hands do least well.
+- The faces and hair are as good as the shared ones are, and will follow them.
+- Skirts, wraps and pointe shoes are not made. Cloth lies on the body and does not swing.
+- The pianist reads, breathes and plays, but does not pedal.
+- The knee of a leg held high is a little too square under tights.
