@@ -14,9 +14,9 @@ without() { leaving "$1" $PHOTO; }
 bare() { kept_=""; for f in "$@"; do case "$f" in research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap) ;; */darkroom.cap) kept_="$kept_ $N/lib/aside.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
-MATCHES="$(bare $(without "likeness feeling tape outline anyone touch crowd")) $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
+MATCHES="$(bare $(without "likeness feeling tape outline anyone touch crowd borne")) $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/roles.cap"                                # what training does to somebody, and what they can then do: after $PHOTO or $LEAN_
-TRAINED="$(bare $(without "outline scenes anyone likeness crowd feeling tape oval touch png")) $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
+TRAINED="$(bare $(without "outline scenes anyone likeness crowd feeling tape oval touch png borne")) $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
 # People alone, for the largest programs: no furniture and no materials, which with hair and hands take a match past the compiler's limit on size.
 LEAN_="$(bare $(without "likeness feeling tape outline"))"
 # Keel football's match: its sides, and players written out for a stadium.

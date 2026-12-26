@@ -5,5 +5,6 @@
   Golf clubs, baseball bats and hockey sticks are gripped, and stood ready with, as published measurements and coaching have it.
   Running, sprinting, stopping, turning and jumping are worked out step by step from each body and its speed
   (`lib/gait.cap`), held to published measurements of real runners, and `lib/pulls.cap` says which muscles are pulling when.
-  The drop punt, the shot at goal, fast bowling, a running mark and a header are worked out the same way and held to
-  measurements of players.
+  The drop punt, the shot at goal, fast bowling, a running mark and a header, an overarm throw, a jump shot, a spike and a
+  spin pass are worked out the same way and held to measurements of players. A lifted foot no longer jumps a few centimetres
+  sideways, and shorts no longer come open between the legs in a long stride.

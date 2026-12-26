@@ -10,7 +10,11 @@ bad=0
 make_ checks $(without "likeness feeling anyone oval scenes touch") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $(bare $(without "likeness feeling anyone tape outline oval scenes png touch")) "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $(without "likeness anyone outline tape touch") "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
-make_ gait_checks $(bare $(without "likeness feeling anyone tape outline oval scenes png")) $PULLS "$N/programs/gait_checks.cap"; "$N/build/gait_checks" || bad=1
+make_ gait_checks $(bare $(without "likeness feeling anyone tape outline oval scenes png")) $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
+make_ sport_checks $(bare $(without "likeness feeling anyone tape outline oval scenes png")) "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
+"$N/build/sport_checks" > "$N/build/sport_checks.txt" & sports=$!
+"$N/build/gait_checks" || bad=1
+wait $sports || bad=1; cat "$N/build/sport_checks.txt"
 make_ ability_checks $TRAINED "$N/training/programs/ability_checks.cap"
 make_ doing_checks $TRAINED "$N/training/programs/doing_checks.cap"
 "$N/build/doing_checks" 0 > "$N/build/doing_0.txt" & half=$!
