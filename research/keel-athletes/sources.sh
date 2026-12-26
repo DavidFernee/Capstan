@@ -45,7 +45,7 @@ MOVER_="$(leaving "plays three sports scenes viewing gear oval breathing" $(blin
 GAME_="$N/training/temper.cap $N/football/game/game.cap"                 # a whole match thought out: after $MATCH_
 ROAM_="$GAME_ $N/lib/footwork.cap $N/football/game/roam.cap"       # and played by lifelike people: after $MOVER_
 # The same with nobody drawn: hair, faces, clothes and pictures left out, to think a match out and work out how everybody in it moves. In place of $MOVER_ and $ROAM_.
-ACTS_="$N/football/game/undrawn.cap $N/football/game/acted.cap $(leaving "swell flesh neck palms ear visage measured settle folk head hide belly relief tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts felt tailor shod oval person borne scenes anyone hometown apart sent bundle squad guernsey carry" $MOVER_ $ROAM_)"
+ACTS_="$N/football/game/undrawn.cap $N/football/game/acted.cap $(leaving "swell flesh neck palms ear visage measured settle folk head hide belly relief tail tresses curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts felt tailor shod oval person borne scenes anyone hometown apart sent bundle squad guernsey carry" $MOVER_ $ROAM_) $POSSIBLE"
 # One player who has been told what to do, dressed: the other half of that.
 DRESSED_="$(leaving "apart" $MOVER_) $N/football/game/acted.cap"
 CROWD="$N/lib/sender.cap $N/lib/carry.cap $N/lib/hometown.cap $N/crowd/lib/fan.cap $N/crowd/lib/bundle.cap research/keel-modern/lib/unpacked.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_

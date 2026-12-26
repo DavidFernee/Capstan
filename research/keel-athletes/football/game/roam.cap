@@ -28,6 +28,7 @@ int most_alike_(Physique b,List<Stance> l,List<Stance> u,int a,int from_,int to,
 export struct Contact_ { int from_;List<Stance> l; }
 struct Part_ { Doing_ d;Go go; }
 int turns_to_(int move){if(move==FOOTY_GROUND_BALL){return 350;}if(move==FOOTY_CHEST_MARK||move==FOOTY_OVERHEAD_MARK){return 900;}if(move==FOOTY_CONTESTED_MARK||move==FOOTY_SPOIL){return 1000;}return 1800;}
+const int LOOKS=400;                         // degrees a second: how quickly she looks round after the ball
 const int IDLES=700;                         // mm a second: slower than this her arms and her trunk are more and more as she waits
 // How far from the way she goes she can face, tenths of a degree: any way at a walk, half round at a shuffle, and no more than a little when she runs.
 const List<int> SIDES_ON_=of_nine_(1800,1800,1800,1800,900,450,200,100,100);
@@ -42,13 +43,15 @@ export List<Stance> goes_by(Roam r,List<P3> path,List<P3> ball,List<Doing_> doin
                 int most=turns_to_(parts[k].d.move);if(v>1200&&most<1800){int w=heading_(vx,vz);h=w+m_clamp(within_half_(h-w),-most,most);}}}for(int k=0;k<meets.len();k+=1){Contact_ u=meets[k];int j=i-u.from_;if(j>=0&&j<u.l.len()){h=u.l[j].n[3]*10;}}want.push(h);}
     List<int> face=new List<int>();int now=want[0];int rate=0;for(int i=0;i<n;i+=1){int off=within_half_(want[m_min(i+4,n-1)]-now);int most=3600*step/1000;int go=m_clamp(off*step/160,-most,most);rate=(rate*2+go)/3;now=now+rate;face.push(now);}
     Tread t=treads(q,face,step,r.b,r.who);List<int> most=new List<int>();
+    int eyes=0;
     for(int i=0;i<n;i+=1){int v=t.fast[i];P3 o=look[i];int away=whole_root_((o.x-q[i].x)*(o.x-q[i].x)+(o.z-q[i].z)*(o.z-q[i].z));int round=((face[i]+36000000)%3600)/10;Stance p=going_there(r.b,t,i,m_clamp((22000-away)*1024/14000,0,1024));
         // As many whole turns as she has made are taken off, so that a move can be blended in.
         int turns=face[i]/10-round;for(int k=0;k<3;k+=1){p.n[3+k*3]=p.n[3+k*3]-turns;}
         if(v<IDLES){p=stance_between(p,above_of_(p,turned_round(r.still,round)),(IDLES-v)*1024/IDLES,1024);}
         if(has[i]){arms_hold_(p,turned_round(r.holding,round));}
-        // Her eyes are on the ball.
-        P3 b=look[i];int gx=b.x-q[i].x;int gz=b.z-q[i].z;int flat=whole_root_(gx*gx+gz*gz);if(flat>1200&&!has[i]){int side=m_clamp(within_half_(heading_(gx,gz)-face[i])/10,-105,105);int chest=side*35/100;p.n[6]=p.n[6]+chest;p.n[9]=round+m_clamp(side,-95,95);int up=angle_of_((b.y-r.b.tall*92/100)*1024,flat*1024)*360/WHOLE_TURN;p.n[10]=-m_clamp(up,-30,50)*8/10;}
+        // Her eyes are on the ball: no further round than a neck goes, no quicker than a head turns, and when it goes by behind her she stays with the shoulder she had it over.
+        P3 b=look[i];int gx=b.x-q[i].x;int gz=b.z-q[i].z;int flat=whole_root_(gx*gx+gz*gz);int raw=within_half_(heading_(gx,gz)-face[i])/10;int to_=m_clamp(raw,-105,105);if(m_abs(raw)>120&&eyes!=0&&(raw>0)!=(eyes>0)){to_=105;if(eyes<0){to_=-105;}}if(has[i]){to_=0;}else if(flat<=1200){to_=eyes;}if(i==0){eyes=to_;}else{eyes+=m_clamp(to_-eyes,-LOOKS*step/1000,LOOKS*step/1000);}
+        if((flat>1200&&!has[i])||eyes!=0){int side=eyes;int chest=side*35/100;p.n[6]=p.n[6]+chest;p.n[9]=round+m_clamp(side,-95,95);}if(flat>1200&&!has[i]){int up=angle_of_((b.y-r.b.tall*92/100)*1024,flat*1024)*360/WHOLE_TURN;p.n[10]=-m_clamp(up,-30,50)*8/10;}
         most.push(0);l.push(p);}
     // What she is doing. Each move takes over, and lets go, where its feet are most nearly where hers are already.
     for(int k=0;k<parts.len();k+=1){Part_ d=parts[k];Movement m=d.go.f.m;int o=d.d.at_;int a=m_max(o-m_min(LEADS,m.strikes)/step,1);int z=m_min(o+m_min(TRAILS,m.lasts()-m.strikes)/step,n-2);if(z-a<6){continue;}List<Stance> u=new List<Stance>();for(int i=a-1;i<=z+1;i+=1){Stance v=turned_round(footy_at(r.b,d.go.f,d.go.g,m_clamp(m.strikes+(i-o)*step,0,m.lasts())),((face[i]+36000000)%3600)/10);v.n[0]=q[i].x;v.n[2]=q[i].z;u.push(v);}
