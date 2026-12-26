@@ -27,7 +27,7 @@ body{margin:0;background:#071a1f;color:var(--foam);font:16px/1.35 "Saira Semi Co
 #gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;background:linear-gradient(#5b7f9b,#c9c0a4 55%,#12363c 55.4%,#0b2429)}
 button{font:inherit;font-weight:500;color:inherit;cursor:pointer;min-height:48px;min-width:48px;border:0;background:var(--sea);padding:0 16px}
 button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}:focus-visible{outline:2px solid var(--foam);outline-offset:-3px}
-.hud{position:fixed;pointer-events:none;text-shadow:0 1px 6px #000a}
+.hud{position:fixed;pointer-events:none;text-shadow:0 0 2px #000d,0 1px 4px #000c,0 0 14px #000a}
 #top{left:18px;top:14px;display:flex;gap:26px;flex-wrap:wrap;right:200px}
 .n{display:block;font-size:34px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}.n small{font-size:16px;font-weight:500}
 #say{left:18px;top:86px;max-width:min(46ch,60vw);font-size:18px}
@@ -180,7 +180,7 @@ function chart(){const g=$('chart').getContext('2d'),K=.0715,x=e=>158+e*K,y=n=>4
   g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();track.forEach((p,i)=>i?g.lineTo(x(p[0]),y(p[1])):g.moveTo(x(p[0]),y(p[1])));g.stroke();
   g.save();g.translate(x(R(0)/1000),y(R(1)/1000));g.rotate(R(2)/1800*Math.PI);g.fillStyle='#fff';g.strokeStyle='#0b252b';g.lineWidth=2;g.beginPath();g.moveTo(0,-14);g.lineTo(8,10);g.lineTo(-8,10);g.closePath();g.fill();g.stroke();g.restore()}
 // Far down the river before her sails or the pier have come: she waits for them a moment.
-const short=()=>[...bare].some(n=>!lost.has(n))||['set6','gem','ladycutler'].some(n=>{const t=R(4);return !H[PACK.indexOf(n)]&&!lost.has(n)&&t>=wants(n)&&!(n=='set6'&&t>T.hand+2700)&&!(n=='ladycutler'&&t>9000)}),lost=new Set();
+const awaited=n=>{const t=R(4);return ['set6','gem','ladycutler'].includes(n)&&!H[PACK.indexOf(n)]&&!lost.has(n)&&t>=wants(n)&&!(n=='set6'&&t>T.hand+2700)&&!(n=='ladycutler'&&t>9000)},short=()=>[...bare].some(n=>!lost.has(n))||['set6','gem','ladycutler'].some(awaited),lost=new Set();
 // The concertina, worked out reed by reed (tools/shanty.sh), heard from wherever the camera is: near by it fills the ear, and a ship's length off it is
 // faint. A browser lets nothing sound until it has been touched, so it is made ready at the first touch, and it is fetched when the tune is near.
 const LAP=22.4,tuning=()=>R(26)>=0;let air=null,reeds=null,sent=false,voice=null,swell=null,side_=null,quiet=false;
@@ -271,7 +271,7 @@ window.voyage={weather,film(on){film=on;if(on&&!touched_)cam=-1},read:R,jump,sta
   coast=await(await asked['coast.json']).json();mark('models');marks();if(first)weather(first);
   ready=true;hud();say('','');if(PHONE&&!film)await gently();if(day)cam=-1;voyage.whole=true;mark('sail');if(!FEW||film||fell)arrive();if(!wanted&&fell)say('','Last time it stopped at: '+fell+'. This time with less ('+spare+').');
   // Everything else, while she sails: one at a time, always the one wanted soonest from where she is now.
-  const rest=PACK.filter(n=>n&&!/^reef/.test(n)&&!SMALL.includes(n)&&(FEW?!(QUICK.includes(n)&&spare>1):LATER.test(n))&&!(spare>2&&LATER.test(n)&&n!='ladycutler')),soon=n=>{if(!live&&BETTER.test(n))return -1e6;if(bare.has(n))return -1e5;const d=wants(n)-R(4),had=H[PACK.indexOf(n)]?600:0;return(d<0?-d*.02:d)+had};
+  const rest=PACK.filter(n=>n&&!/^reef/.test(n)&&!SMALL.includes(n)&&(FEW?!(QUICK.includes(n)&&spare>1):LATER.test(n))&&!(spare>2&&LATER.test(n)&&n!='ladycutler')),soon=n=>{if(!live&&BETTER.test(n))return -1e6;if(bare.has(n)||awaited(n))return -1e5;const d=wants(n)-R(4),had=H[PACK.indexOf(n)]?600:0;return(d<0?-d*.02:d)+had};
   const behind=async()=>{await few(Array(rest.length).fill(0),FEW?1:6,async()=>{rest.sort((a,b)=>soon(a)-soon(b));const n=rest.shift();try{if(PHONE)step('bringing in '+n);await load(n);if(ready){upload(n,PACK.indexOf(n));fresh=20}if(!live&&!rest.some(n=>BETTER.test(n)))arrive()}catch(e){lost.add(n);console.warn(e.message);if(BETTER.test(n))arrive()}if(PHONE)await new Promise(f=>setTimeout(f,60))});mark('all');voyage.all=true;if(PHONE)setTimeout(()=>step(''),45000)};
   setTimeout(()=>behind().catch(e=>console.warn(e.message)),wanted?900:0);
   // One picture is drawn behind the screen before it lifts, so that the first one seen is not the slow one.
