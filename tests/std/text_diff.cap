@@ -1,17 +1,14 @@
-// Differential driver for lib/std/text.cap (run by tests/std/text_diff.py). Input: records of a
-// one-byte haystack length, the haystack, a one-byte needle length and the needle. Output, one
+// Differential driver for lib/std/text.cap (run by tests/std/text_diff.py). Input: one record per
+// line, the haystack and the needle in hexadecimal separated by a space (decoded by
+// lib/std/encoding: byte access to input is for decoders, IMPLICIT-FLOW-V0.1 R1). Output, one
 // line per record:
 //   find0 find3 count starts ends eqic | parts-or-none | trimmed | lower | upper
-// where the byte strings are printed as comma-separated decimal values.
-string show(Tainted t) {
-    List<string> parts = new List<string>();
-    for (int i = 0; i < t.len(); i += 1) { parts.push(int_to_str(t.at(i))); }
-    return join(parts, ",");
-}
+// where the flags are true or false and the byte strings are printed in hexadecimal.
+LogText show(Tainted t) { return escape_log(enc_hex(t)); }
 
-string flag(bool b) {
-    if (b) { return "1"; }
-    return "0";
+Tainted unhex(Tainted h) {
+    if (let b = enc_hex_decode(h, 4096)) { return b; }
+    return taint("?");
 }
 
 int main() {
@@ -20,24 +17,26 @@ int main() {
     Tainted? arg_file_0 = none;
     if (let arg_dir_0 = host_arg_parent(0, "read")) { if (let arg_name_0 = arg_name(0)) { arg_file_0 = dir_read(arg_dir_0, arg_name_0, 16777216); } }
     if (let data = arg_file_0) {
-        int i = 0;
-        while (i < data.len()) {
-            int hn = data.at(i);
-            Tainted hay = data.slice(i + 1, i + 1 + hn);
-            int nn = data.at(i + 1 + hn);
-            Tainted needle = data.slice(i + 2 + hn, i + 2 + hn + nn);
-            i = i + 2 + hn + nn;
-            string split = "none";
-            if (let ps = text_split(hay, 44, 8)) {
-                List<string> shown = new List<string>();
-                for (int k = 0; k < ps.len(); k += 1) { shown.push("[" + show(ps[k]) + "]"); }
-                split = join(shown, "");
+        if (let lines = text_split(data, 10, 1048576)) {
+            // The input ends with a line break, so its last part is empty.
+            for (int r = 0; r + 1 < lines.len(); r += 1) {
+                Tainted hay = taint("");
+                Tainted needle = taint("");
+                if (let fields = text_split(lines[r], 32, 2)) {
+                    hay = unhex(fields[0]);
+                    needle = unhex(fields[fields.len() - 1]);
+                }
+                LogText split = escape_log("none");
+                if (let ps = text_split(hay, 44, 8)) {
+                    split = escape_log("");
+                    for (int k = 0; k < ps.len(); k += 1) { split = split + "[" + show(ps[k]) + "]"; }
+                }
+                println(int_to_str(text_find(hay, needle, 0)) + " " + int_to_str(text_find(hay, needle, 3)) + " "
+                    + int_to_str(text_count(hay, needle)) + " " + $"{text_starts_with(hay, needle)}" + " "
+                    + $"{text_ends_with(hay, needle)}" + " " + $"{text_ascii_eq_ignore_case(hay, needle)}"
+                    + " | " + split + " | " + show(text_trim_ascii(hay)) + " | " + show(text_ascii_lower(hay))
+                    + " | " + show(text_ascii_upper(hay)));
             }
-            println(int_to_str(text_find(hay, needle, 0)) + " " + int_to_str(text_find(hay, needle, 3)) + " "
-                + int_to_str(text_count(hay, needle)) + " " + flag(text_starts_with(hay, needle)) + " "
-                + flag(text_ends_with(hay, needle)) + " " + flag(text_ascii_eq_ignore_case(hay, needle))
-                + " | " + split + " | " + show(text_trim_ascii(hay)) + " | " + show(text_ascii_lower(hay))
-                + " | " + show(text_ascii_upper(hay)));
         }
         return 0;
     }

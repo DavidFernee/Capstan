@@ -1,0 +1,956 @@
+// CCAM v0.2-M: text that input chooses (IMPLICIT-FLOW-V0.1, R3 to R6, decision 15 and I8;
+// obligation M-LABEL-02).
+//
+// The labels say which values are input. They do not say what a branch on one can do: a loop that
+// branches on each byte of the input and joins the program's own "<" to a text writes the input out
+// again as the program's text. This pass is the validator's own form of the source checker's rule
+// (compiler/checker.cap, check_choices) and shares nothing with it: it works on the control-flow
+// graph of the lowered program, not on statements.
+//
+//   Where control repeats (in a loop, in a function called from one, in a recursive function, in one
+//   that two places call), a literal that the sink's encoder would have changed is not written, returned,
+//   stored or joined into a text under a choice that input made; nor is a text joined or written that
+//   may be such a literal or another in its place, as input chose (`label_choice`).
+//
+// CCAM has one rule more than the source needs. `bytes trusted` is one label for fixed and computed
+// text, and `write` and `html` take it as it stands, so trusted text that carries the origin mark
+// (rebuilt under such choices) reaches neither (`label_origin`). The source refuses a computed string
+// at those places by its type (S6).
+//
+// The origin mark (decision 15) is kept per register, record field, array descriptor, global and
+// result: it is on every value of a tainted type, on what is computed from one, and on what is
+// written under a choice one made. The analysis covers the whole program, without regard to order
+// or calling context, so a mark is never lost and one may be added where none is needed.
+//
+// A choice is a `branch`, `branch_none` or `match_tag` on a marked value in repeated code. What it
+// decides is what lies between it and its immediate post-dominator, in one pass of the outermost loop
+// of a function that runs once, or in the whole body of a function that may run again. An arm that
+// leaves that loop, or that ends the program, runs once and decides nothing else (R5).
+//
+// Work is counted and bounded: a program that would need more is refused (`label_choice_budget`).
+import "ccam_m.cap";
+
+const int CCAM_M_CH_IN = 1;         // computed from input, or chosen by it
+const int CCAM_M_CH_LOG = 2;        // may be fixed text that escape_log would change
+const int CCAM_M_CH_TEXT = 4;       // may be fixed text with a byte other than a letter, digit, "_" or space
+const int CCAM_M_CH_PICK = 8;       // of a slot: input chose, in a repetition, whether to write it
+// (LOG << 3 and TEXT << 3 mark a value so chosen, by the literal it may be)
+export const int CCAM_M_CH_BUDGET = 200000000;
+
+struct CCAMMLoop {
+    int function;
+    int parent;             // the loop around it, or -1
+    int header;             // the one instruction control enters it by, or -1 if there are several
+    bool counted;           // input decides how often it runs
+}
+
+// What one function's graph gives, computed once.
+struct CCAMMChFn {
+    List<int> inner;        // per instruction: the innermost loop that holds it, or -1
+    List<int> def_count;    // per register
+    List<int> def_at;       // per register: its one definition, or the last found
+    List<bool> chosen;      // per instruction: runs only as input chose, in a repetition
+    List<int> done;         // per instruction: a marked branch already spread, 1 in its loop, 2 in the function
+    List<int> branches;     // the marked branches
+    List<int> pdom;         // per instruction: post-dominator in the scope pdom_scope; the length is the exit
+    int pdom_scope;         // a loop, -1 for the whole function, or -2 for none computed
+    bool under;             // input chose, in a repetition, to call it
+    bool repeated;
+    bool counted;
+}
+
+struct CCAMMChoices {
+    List<CCAMMDesc> descs;
+    List<CCAMMRFunction> functions;
+    List<int> literals;     // per literal: its marks
+    int globals;
+    List<CCAMMLoop> loops;
+    List<CCAMMChFn> fns;
+    // Slots: registers, then fields, then one per descriptor for array elements, then results.
+    List<int> reg_base;
+    List<int> field_base;
+    int element_base;
+    int result_base;
+    List<int> bits;
+    List<List<int>> late;   // per slot: the counted loops that change it
+    bool changed;
+    int work;
+    string error;
+    int function;
+    int pc;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Literals.
+
+// How many bytes the character at s[i] has, for one beyond ASCII that escape_log writes as it stands;
+// or 0: for bytes that are not UTF-8, and for the controls, separators and marks that it escapes.
+int ccam_m_ch_letter(List<int> s, int i) {
+    int a = s[i];
+    int n = 0;
+    int cp = 0;
+    int least = 0;
+    if (a >= 0xC2 && a <= 0xDF) { n = 2; cp = a - 0xC0; least = 0x80; }
+    if (a >= 0xE0 && a <= 0xEF) { n = 3; cp = a - 0xE0; least = 0x800; }
+    if (a >= 0xF0 && a <= 0xF4) { n = 4; cp = a - 0xF0; least = 0x10000; }
+    if (n == 0 || i + n > s.len()) { return 0; }
+    for (int k = 1; k < n; k += 1) {
+        if (s[i + k] < 0x80 || s[i + k] > 0xBF) { return 0; }
+        cp = cp * 64 + (s[i + k] - 0x80);
+    }
+    if (cp < least || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF) { return 0; }
+    if (cp <= 0x9F || cp == 0x061C || cp == 0x200E || cp == 0x200F || cp == 0xFEFF) { return 0; }
+    if ((cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x2069)) { return 0; }
+    return n;
+}
+
+export int ccam_m_ch_literal(List<int> s) {
+    int bits = 0;
+    int i = 0;
+    while (i < s.len()) {
+        int b = s[i];
+        bool word = (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b == 32;
+        if (!word) { bits = bits | CCAM_M_CH_TEXT; }
+        if (b < 32 || b == 127 || b == 92) { bits = bits | CCAM_M_CH_LOG; }
+        int step = 1;
+        if (b >= 128) {
+            step = ccam_m_ch_letter(s, i);
+            if (step == 0) { return bits | CCAM_M_CH_LOG; }
+        }
+        i += step;
+    }
+    return bits;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Graphs.
+
+bool ccam_m_ch_spend(CCAMMChoices s, int n) {
+    s.work += n;
+    if (s.work > CCAM_M_CH_BUDGET && s.error == "") { s.error = "label_choice_budget"; }
+    return s.error == "";
+}
+
+// The successors that can still run something: none after an exit or a trap.
+List<int> ccam_m_ch_successors(CCAMMRFunction f, int pc) {
+    CCAMMInstr ins = f.instructions[pc];
+    List<int> out = new List<int>();
+    if (ins.op == "effect" && ins.name == "exit") { return out; }
+    List<int> all = ccam_m_successors(f, pc);
+    for (int i = 0; i < all.len(); i += 1) {
+        bool seen = all[i] < 0;
+        for (int k = 0; k < out.len(); k += 1) { if (out[k] == all[i]) { seen = true; } }
+        if (!seen) { out.push(all[i]); }
+    }
+    return out;
+}
+
+// The loops of function fi, outermost first: the strongly connected parts of its graph, then those
+// of each part without its header, and so on.
+void ccam_m_ch_loops(CCAMMChoices s, int fi, List<List<int>> succ, CCAMMChFn g) {
+    int n = succ.len();
+    List<int> owner = new List<int>(n, 0);          // the part each instruction is still in; -1 for none
+    List<List<int>> parts = new List<List<int>>();
+    List<int> parents = new List<int>();
+    List<int> all = new List<int>();
+    for (int i = 0; i < n; i += 1) { all.push(i); }
+    parts.push(all);
+    parents.push(-1);
+    List<int> index = new List<int>(n, -1);
+    List<int> low = new List<int>(n, 0);
+    List<bool> on = new List<bool>(n, false);
+    List<int> edge = new List<int>(n, 0);
+    // The edges into each instruction from what can run.
+    List<List<int>> pred = new List<List<int>>();
+    for (int i = 0; i < n; i += 1) { pred.push(new List<int>()); }
+    List<bool> runs = new List<bool>(n, false);
+    List<int> work = new List<int>();
+    work.push(0);
+    while (work.len() > 0) {
+        int v = work[work.len() - 1];
+        work.pop();
+        if (runs[v]) { continue; }
+        runs[v] = true;
+        for (int k = 0; k < succ[v].len(); k += 1) { pred[succ[v][k]].push(v); work.push(succ[v][k]); }
+    }
+    for (int p = 0; p < parts.len(); p += 1) {
+        List<int> nodes = parts[p];
+        for (int i = 0; i < nodes.len(); i += 1) { index[nodes[i]] = -1; edge[nodes[i]] = 0; }
+        int count = 0;
+        List<int> stack = new List<int>();
+        for (int i = 0; i < nodes.len(); i += 1) {
+            if (index[nodes[i]] >= 0 || owner[nodes[i]] != p) { continue; }
+            List<int> path = new List<int>();
+            path.push(nodes[i]);
+            while (path.len() > 0) {
+                if (!ccam_m_ch_spend(s, 1)) { return; }
+                int v = path[path.len() - 1];
+                if (index[v] < 0) {
+                    index[v] = count;
+                    low[v] = count;
+                    count += 1;
+                    stack.push(v);
+                    on[v] = true;
+                }
+                bool down = false;
+                while (edge[v] < succ[v].len() && !down) {
+                    int w = succ[v][edge[v]];
+                    if (owner[w] != p) { edge[v] += 1; continue; }
+                    if (index[w] < 0) { path.push(w); down = true; continue; }
+                    if (on[w] && low[w] < low[v]) { low[v] = low[w]; }
+                    edge[v] += 1;
+                }
+                if (down) { continue; }
+                path.pop();
+                if (low[v] != index[v]) { continue; }
+                List<int> part = new List<int>();
+                int w = -1;
+                while (w != v) {
+                    w = stack[stack.len() - 1];
+                    stack.pop();
+                    on[w] = false;
+                    part.push(w);
+                }
+                bool loops = part.len() > 1;
+                for (int k = 0; k < succ[v].len(); k += 1) { if (succ[v][k] == v) { loops = true; } }
+                if (loops) { ccam_m_ch_loop(s, fi, part, parents[p], parts, parents, pred, g); }
+            }
+        }
+        // The parts found take their instructions, less their headers, to be taken apart in turn.
+        for (int q = p + 1; q < parts.len(); q += 1) {
+            if (owner[parts[q][0]] != p) { continue; }
+            int header = s.loops[parents[q]].header;
+            for (int i = 0; i < parts[q].len(); i += 1) { owner[parts[q][i]] = q; }
+            if (header >= 0) { owner[header] = -1; } else { owner[parts[q][0]] = -1; }
+        }
+    }
+}
+
+// A loop of these instructions. Its header is the one instruction that control enters it by.
+void ccam_m_ch_loop(CCAMMChoices s, int fi, List<int> part, int parent, List<List<int>> parts, List<int> parents, List<List<int>> pred, CCAMMChFn g) {
+    int id = s.loops.len();
+    for (int i = 0; i < part.len(); i += 1) { g.inner[part[i]] = id; }
+    int header = -1;
+    int entries = 0;
+    for (int i = 0; i < part.len(); i += 1) {
+        // The function is entered at its first instruction.
+        bool entered = part[i] == 0;
+        for (int k = 0; k < pred[part[i]].len(); k += 1) { if (g.inner[pred[part[i]][k]] != id) { entered = true; } }
+        if (entered) { entries += 1; header = part[i]; }
+    }
+    if (entries != 1) { header = -1; }
+    s.loops.push(new CCAMMLoop{function: fi, parent: parent, header: header, counted: false});
+    parts.push(part);
+    parents.push(id);
+}
+
+// Is instruction pc of function fi in loop l?
+bool ccam_m_ch_inside(CCAMMChoices s, int fi, int pc, int l) {
+    int at = s.fns[fi].inner[pc];
+    while (at >= 0) {
+        if (at == l) { return true; }
+        at = s.loops[at].parent;
+    }
+    return false;
+}
+
+int ccam_m_ch_outermost(CCAMMChoices s, int fi, int pc) {
+    int at = s.fns[fi].inner[pc];
+    while (at >= 0 && s.loops[at].parent >= 0) { at = s.loops[at].parent; }
+    return at;
+}
+
+// The successors of pc in a scope: the whole function (-1), or one pass of an outermost loop, where
+// going back to its header ends the pass. The function's length stands for the end.
+List<int> ccam_m_ch_scoped(CCAMMChoices s, int fi, int scope, int pc) {
+    CCAMMRFunction f = s.functions[fi];
+    int end = f.instructions.len();
+    List<int> out = new List<int>();
+    string op = f.instructions[pc].op;
+    if (scope < 0 && (op == "ret" || op == "ret_void")) { out.push(end); return out; }
+    List<int> all = ccam_m_ch_successors(f, pc);
+    for (int i = 0; i < all.len(); i += 1) {
+        if (scope < 0) { out.push(all[i]); continue; }
+        if (all[i] == s.loops[scope].header) { out.push(end); continue; }
+        if (ccam_m_ch_inside(s, fi, all[i], scope)) { out.push(all[i]); }
+    }
+    return out;
+}
+
+// Immediate post-dominators in a scope (Cooper, Harvey and Kennedy), or -1 for an instruction from
+// which the end is not reached.
+void ccam_m_ch_post_dominators(CCAMMChoices s, int fi, int scope) {
+    CCAMMChFn g = s.fns[fi];
+    if (g.pdom_scope == scope) { return; }
+    int end = s.functions[fi].instructions.len();
+    List<List<int>> succ = new List<List<int>>();
+    List<List<int>> pred = new List<List<int>>();
+    for (int i = 0; i <= end; i += 1) { pred.push(new List<int>()); }
+    for (int i = 0; i < end; i += 1) {
+        List<int> to = new List<int>();
+        if (scope < 0 || ccam_m_ch_inside(s, fi, i, scope)) { to = ccam_m_ch_scoped(s, fi, scope, i); }
+        succ.push(to);
+        for (int k = 0; k < to.len(); k += 1) { pred[to[k]].push(i); }
+    }
+    succ.push(new List<int>());
+    // Post-order of the reversed graph from the end.
+    List<int> number = new List<int>(end + 1, -1);
+    List<int> order = new List<int>();
+    List<int> edge = new List<int>(end + 1, 0);
+    List<bool> seen = new List<bool>(end + 1, false);
+    List<int> path = new List<int>();
+    path.push(end);
+    seen[end] = true;
+    while (path.len() > 0) {
+        int v = path[path.len() - 1];
+        if (edge[v] < pred[v].len()) {
+            int w = pred[v][edge[v]];
+            edge[v] += 1;
+            if (!seen[w]) { seen[w] = true; path.push(w); }
+        } else {
+            path.pop();
+            number[v] = order.len();
+            order.push(v);
+        }
+    }
+    List<int> dom = new List<int>(end + 1, -1);
+    dom[end] = end;
+    bool more = true;
+    while (more) {
+        more = false;
+        if (!ccam_m_ch_spend(s, order.len() + 1)) { return; }
+        for (int i = order.len() - 2; i >= 0; i -= 1) {
+            int v = order[i];
+            int best = -1;
+            for (int k = 0; k < succ[v].len(); k += 1) {
+                int w = succ[v][k];
+                if (dom[w] < 0) { continue; }
+                if (best < 0) { best = w; continue; }
+                int a = w;
+                while (a != best) {
+                    if (!ccam_m_ch_spend(s, 1)) { return; }
+                    if (number[a] < number[best]) { a = dom[a]; } else { best = dom[best]; }
+                }
+            }
+            if (best >= 0 && dom[v] != best) { dom[v] = best; more = true; }
+        }
+    }
+    g.pdom = dom;
+    g.pdom_scope = scope;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Choices.
+
+bool ccam_m_ch_repeats(CCAMMChoices s, int fi, int pc) { return s.fns[fi].repeated || s.fns[fi].inner[pc] >= 0; }
+
+bool ccam_m_ch_chosen(CCAMMChoices s, int fi, int pc) { return s.fns[fi].under || s.fns[fi].chosen[pc]; }
+
+// Does input decide how often pc runs?
+bool ccam_m_ch_counted(CCAMMChoices s, int fi, int pc) {
+    if (s.fns[fi].counted) { return true; }
+    int at = s.fns[fi].inner[pc];
+    while (at >= 0) {
+        if (s.loops[at].counted) { return true; }
+        at = s.loops[at].parent;
+    }
+    return false;
+}
+
+// What the branch at pc decides, in its scope: per instruction.
+List<bool> ccam_m_ch_region(CCAMMChoices s, int fi, int pc) {
+    int end = s.functions[fi].instructions.len();
+    List<bool> in = new List<bool>(end + 1, false);
+    int scope = -1;
+    if (!s.fns[fi].repeated) { scope = ccam_m_ch_outermost(s, fi, pc); }
+    List<int> stay = ccam_m_ch_scoped(s, fi, scope, pc);
+    if (stay.len() < 2 || !ccam_m_ch_spend(s, end)) { return in; }
+    int join = -1;
+    if (scope >= 0 && s.loops[scope].header < 0) {
+        // Entered at several places: no pass can be told from the next, so all of it is decided.
+    } else {
+        ccam_m_ch_post_dominators(s, fi, scope);
+        if (s.error != "") { return in; }
+        join = s.fns[fi].pdom[pc];
+    }
+    List<int> work = new List<int>();
+    for (int i = 0; i < stay.len(); i += 1) { work.push(stay[i]); }
+    while (work.len() > 0) {
+        int v = work[work.len() - 1];
+        work.pop();
+        if (v == join || v == end || in[v]) { continue; }
+        in[v] = true;
+        List<int> to = ccam_m_ch_scoped(s, fi, scope, v);
+        for (int i = 0; i < to.len(); i += 1) { work.push(to[i]); }
+    }
+    return in;
+}
+
+// Input decides that control gets to pc, or which way it goes from there: the loops that control can
+// leave there run as often as input says.
+void ccam_m_ch_leaves(CCAMMChoices s, int fi, int pc) {
+    List<int> all = ccam_m_successors(s.functions[fi], pc);
+    int at = s.fns[fi].inner[pc];
+    while (at >= 0) {
+        bool out = all.len() == 0;
+        for (int i = 0; i < all.len(); i += 1) {
+            if (all[i] < 0 || !ccam_m_ch_inside(s, fi, all[i], at)) { out = true; }
+        }
+        if (out && !s.loops[at].counted) { s.loops[at].counted = true; s.changed = true; }
+        at = s.loops[at].parent;
+    }
+}
+
+// The branch at pc is on a marked value.
+void ccam_m_ch_branch(CCAMMChoices s, int fi, int pc) {
+    CCAMMChFn g = s.fns[fi];
+    if (!ccam_m_ch_repeats(s, fi, pc)) { return; }
+    int state = 1;
+    if (g.repeated) { state = 2; }
+    if (g.done[pc] >= state) { return; }
+    if (g.done[pc] == 0) {
+        g.branches.push(pc);
+        ccam_m_ch_leaves(s, fi, pc);
+    }
+    g.done[pc] = state;
+    s.changed = true;
+    List<bool> in = ccam_m_ch_region(s, fi, pc);
+    for (int i = 0; i < g.chosen.len(); i += 1) { if (in[i]) { g.chosen[i] = true; } }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Slots.
+
+int ccam_m_ch_reg(CCAMMChoices s, int fi, int r) { return s.reg_base[fi] + r; }
+
+void ccam_m_ch_add(CCAMMChoices s, int slot, int bits) {
+    if ((s.bits[slot] | bits) != s.bits[slot]) { s.bits[slot] = s.bits[slot] | bits; s.changed = true; }
+}
+
+// The marks of a value read from a slot with marks b. One that holds a literal, and that input chose to
+// write or not to write, holds a text that input picked, even if what it chose to write is harmless.
+int ccam_m_ch_seen(int b) {
+    if ((b & CCAM_M_CH_PICK) == 0) { return b; }
+    return (b & ~CCAM_M_CH_PICK) | ((b & (CCAM_M_CH_LOG | CCAM_M_CH_TEXT)) << 3);
+}
+
+// The marks of what `slot` holds, read at pc: a count is input's once the loop it counts is over. (In
+// a loop entered at several places no pass can be told from the next, so it is input's there too.)
+int ccam_m_ch_read(CCAMMChoices s, int slot, int fi, int pc) {
+    int b = ccam_m_ch_seen(s.bits[slot]);
+    for (int i = 0; i < s.late[slot].len(); i += 1) {
+        int l = s.late[slot][i];
+        if (s.loops[l].function != fi || s.loops[l].header < 0 || !ccam_m_ch_inside(s, fi, pc, l)) { b = b | CCAM_M_CH_IN; }
+    }
+    return b;
+}
+
+int ccam_m_ch_value(CCAMMChoices s, int fi, int pc, int r) {
+    int b = ccam_m_ch_read(s, ccam_m_ch_reg(s, fi, r), fi, pc);
+    CCAMMType t = s.functions[fi].types[r];
+    if (t.label == CCAM_M_LABEL_TAINTED) { b = b | CCAM_M_CH_IN; }
+    // Written only where input chooses, and read where it did not: what an earlier pass left there.
+    int at = s.fns[fi].def_at[r];
+    if (s.fns[fi].def_count[r] == 1 && at >= 0 && ccam_m_ch_chosen(s, fi, at) && !ccam_m_ch_chosen(s, fi, pc)) {
+        b = b | ((b & (CCAM_M_CH_LOG | CCAM_M_CH_TEXT)) << 3);
+    }
+    return b;
+}
+
+// The literal marks a text of type t may keep: html is taken to hold only whole elements (no
+// sink of the profile takes it), and tainted text is encoded wherever it goes.
+int ccam_m_ch_mask(CCAMMType t) {
+    if (t.kind != CCAM_M_BYTES) { return 0; }
+    if (t.label == CCAM_M_LABEL_LOG) { return CCAM_M_CH_LOG; }
+    if (t.label == CCAM_M_LABEL_CSV || t.label == CCAM_M_LABEL_TRUSTED) { return CCAM_M_CH_TEXT; }
+    return 0;
+}
+
+// The marks a value of type t may keep.
+int ccam_m_ch_kept(CCAMMType t) { return CCAM_M_CH_IN | ccam_m_ch_mask(t) | (ccam_m_ch_mask(t) << 3); }
+
+// A type whose literals are refused where they are stored; trusted text is judged at the sink.
+bool ccam_m_ch_stored(CCAMMType t) {
+    return t.kind == CCAM_M_BYTES && (t.label == CCAM_M_LABEL_LOG || t.label == CCAM_M_LABEL_CSV);
+}
+
+// A value with marks `bits` is written to a slot of type t at pc. `pick`: input chose between it and what the slot held.
+void ccam_m_ch_write(CCAMMChoices s, int slot, CCAMMType t, int bits, bool pick, int fi, int pc) {
+    int b = bits & ccam_m_ch_kept(t);
+    if (ccam_m_ch_chosen(s, fi, pc)) { b = b | CCAM_M_CH_IN; }
+    if (pick) { b = b | CCAM_M_CH_IN | CCAM_M_CH_PICK; }
+    // Even a constant says that the loop or the function that writes it has run.
+    if (s.fns[fi].counted) { b = b | CCAM_M_CH_IN; }
+    int at = s.fns[fi].inner[pc];
+    while (at >= 0) {
+        if (s.loops[at].counted) {
+            bool has = false;
+            for (int i = 0; i < s.late[slot].len(); i += 1) { if (s.late[slot][i] == at) { has = true; } }
+            if (!has) { s.late[slot].push(at); s.changed = true; }
+        }
+        at = s.loops[at].parent;
+    }
+    ccam_m_ch_add(s, slot, b);
+}
+
+bool ccam_m_ch_constant(string op) { return op == "const_i" || op == "const_b" || op == "const_none" || op == "bytes_lit"; }
+
+// The destination register of the instruction at pc gets `bits`.
+void ccam_m_ch_set(CCAMMChoices s, int fi, int pc, int r, int bits) { ccam_m_ch_set_as(s, fi, pc, r, bits, false); }
+
+// The same; `grows`: the text there is what the register held, and more.
+void ccam_m_ch_set_as(CCAMMChoices s, int fi, int pc, int r, int bits, bool grows) {
+    CCAMMChFn g = s.fns[fi];
+    bool same = ccam_m_ch_constant(s.functions[fi].instructions[pc].op);
+    int slot = ccam_m_ch_reg(s, fi, r);
+    CCAMMType t = s.functions[fi].types[r];
+    if (same && g.def_count[r] == 1) {
+        // Whenever it can be read (an unset register stops the program) it holds the one constant.
+        ccam_m_ch_add(s, slot, bits & ccam_m_ch_kept(t));
+        return;
+    }
+    // A register does not outlive the call, so being in a function that input counts says nothing.
+    bool counted = g.counted;
+    g.counted = false;
+    ccam_m_ch_write(s, slot, t, bits, g.def_count[r] > 1 && !grows && ccam_m_ch_chosen(s, fi, pc), fi, pc);
+    g.counted = counted;
+}
+
+int ccam_m_ch_field(CCAMMChoices s, int d, int k) { return s.field_base[d] + k; }
+
+int ccam_m_ch_element(CCAMMChoices s, int d) { return s.element_base + d; }
+
+// ---------------------------------------------------------------------------------------------
+// Refusals, in the last round only.
+
+void ccam_m_ch_refuse(CCAMMChoices s, bool report, string e, int fi, int pc) {
+    if (!report || s.error != "") { return; }
+    s.error = e;
+    s.function = fi;
+    s.pc = pc;
+}
+
+// The place r was read from, as text that is the same for the same place: a variable ("r" and its
+// register) or a field of one ("f", the slot and the place of the object). Joins are followed to
+// their left end: `x + a + b` starts at x.
+string ccam_m_ch_place(CCAMMChoices s, int fi, int r, int depth) {
+    CCAMMRFunction f = s.functions[fi];
+    int at = r;
+    int steps = 0;
+    while (s.fns[fi].def_count[at] == 1 && steps < 4096) {
+        steps += 1;
+        CCAMMInstr d = f.instructions[s.fns[fi].def_at[at]];
+        if (d.op == "move" || (depth == 0 && d.op == "bytes_concat")) { at = d.regs[1]; continue; }
+        if (d.op == "get_field" && depth < 64) { return ccam_m_ch_member(s, fi, d.regs[1], d.imm, depth); }
+        break;
+    }
+    return "r" + int_to_str(at);
+}
+
+string ccam_m_ch_member(CCAMMChoices s, int fi, int object, int field, int depth) {
+    return "f" + int_to_str(ccam_m_ch_field(s, s.functions[fi].types[object].desc, field)) + "." + ccam_m_ch_place(s, fi, object, depth + 1);
+}
+
+// The instruction that first reads the place r comes from.
+int ccam_m_ch_origin(CCAMMChoices s, int fi, int r) {
+    int at = r;
+    int from = -1;
+    int steps = 0;
+    while (s.fns[fi].def_count[at] == 1 && steps < 4096) {
+        steps += 1;
+        from = s.fns[fi].def_at[at];
+        CCAMMInstr d = s.functions[fi].instructions[from];
+        if (d.op != "move" && d.op != "bytes_concat" && d.op != "get_field") { return from; }
+        at = d.regs[1];
+    }
+    return from;
+}
+
+// Is the text in r, stored at pc in `to`, joins to what `to` held (x = x + ...)? What is new is then
+// only what was added, which each join is judged on. The whole must be one straight run of
+// instructions, in which no variable the place is named by changes.
+bool ccam_m_ch_grown(CCAMMChoices s, int fi, int pc, int r, string to) {
+    CCAMMRFunction f = s.functions[fi];
+    if (s.fns[fi].def_count[r] != 1 || f.instructions[s.fns[fi].def_at[r]].op != "bytes_concat") { return false; }
+    if (ccam_m_ch_place(s, fi, r, 0) != to) { return false; }
+    return ccam_m_ch_straight(s, fi, ccam_m_ch_origin(s, fi, r), pc);
+}
+
+// Do the instructions from..pc-1 run one after the other, and change no variable?
+bool ccam_m_ch_straight(CCAMMChoices s, int fi, int from, int pc) {
+    CCAMMRFunction f = s.functions[fi];
+    if (from < 0 || from > pc || !ccam_m_ch_spend(s, pc - from + 1)) { return false; }
+    for (int k = from; k < pc; k += 1) {
+        if (ccam_m_terminal(f.instructions[k].op)) { return false; }
+        List<int> defs = ccam_m_ch_defines(f.instructions[k]);
+        for (int i = 0; i < defs.len(); i += 1) { if (s.fns[fi].def_count[defs[i]] != 1) { return false; } }
+    }
+    return true;
+}
+
+// Is the join at pc part of one that grows a place, as above?
+bool ccam_m_ch_added(CCAMMChoices s, int fi, int pc) {
+    CCAMMRFunction f = s.functions[fi];
+    int at = f.instructions[pc].regs[0];
+    if (s.fns[fi].def_count[at] != 1) {
+        // Joined straight into a variable: what it held is on the left, itself or read just before.
+        int left = f.instructions[pc].regs[1];
+        if (left == at) { return true; }
+        return ccam_m_ch_place(s, fi, left, 0) == "r" + int_to_str(at) && ccam_m_ch_straight(s, fi, ccam_m_ch_origin(s, fi, left), pc);
+    }
+    for (int k = pc + 1; k < f.instructions.len(); k += 1) {
+        if (!ccam_m_ch_spend(s, 1)) { return false; }
+        CCAMMInstr ins = f.instructions[k];
+        if (ccam_m_terminal(ins.op)) { return false; }
+        if (ins.op == "bytes_concat" && ins.regs[1] == at) { at = ins.regs[0]; continue; }
+        if (ins.op == "move" && ins.regs[1] == at) { return ccam_m_ch_grown(s, fi, k, at, "r" + int_to_str(ins.regs[0])); }
+        if (ins.op == "set_field" && ins.regs[1] == at) { return ccam_m_ch_grown(s, fi, k, at, ccam_m_ch_member(s, fi, ins.regs[0], ins.imm, 0)); }
+    }
+    return false;
+}
+
+// The text in r is stored in, or leaves by, the instruction at pc.
+void ccam_m_ch_text(CCAMMChoices s, bool report, int fi, int pc, int r, int bits) {
+    CCAMMType t = s.functions[fi].types[r];
+    if (!report || !ccam_m_ch_chosen(s, fi, pc)) { return; }
+    if ((bits & ccam_m_ch_mask(t)) != 0) { ccam_m_ch_refuse(s, report, "label_choice", fi, pc); }
+}
+
+// One of several texts, picked by input in a repetition.
+void ccam_m_ch_pick(CCAMMChoices s, bool report, int fi, int pc, CCAMMType t, int by, int bits) {
+    if ((by & CCAM_M_CH_IN) == 0 || !ccam_m_ch_stored(t) || !ccam_m_ch_repeats(s, fi, pc)) { return; }
+    if ((bits & ccam_m_ch_mask(t)) != 0) { ccam_m_ch_refuse(s, report, "label_choice", fi, pc); }
+}
+
+// A text with marks `bits` is joined to a text of type t, or written, at pc.
+void ccam_m_ch_picked(CCAMMChoices s, bool report, int fi, int pc, CCAMMType t, int bits) {
+    if (!ccam_m_ch_stored(t) || !ccam_m_ch_repeats(s, fi, pc)) { return; }
+    if ((bits & (ccam_m_ch_mask(t) << 3)) != 0) { ccam_m_ch_refuse(s, report, "label_choice", fi, pc); }
+}
+
+// ---------------------------------------------------------------------------------------------
+// One instruction.
+
+void ccam_m_ch_call(CCAMMChoices s, int fi, int pc) {
+    CCAMMRFunction f = s.functions[fi];
+    CCAMMInstr ins = f.instructions[pc];
+    int k = f.callees[pc];
+    CCAMMChFn callee = s.fns[k];
+    for (int a = 0; a < ins.args.len(); a += 1) {
+        int b = ccam_m_ch_value(s, fi, pc, ins.args[a]);
+        if (ccam_m_ch_chosen(s, fi, pc)) { b = b | CCAM_M_CH_IN; }
+        ccam_m_ch_add(s, ccam_m_ch_reg(s, k, a), b & ccam_m_ch_kept(s.functions[k].types[a]));
+    }
+    if (ccam_m_ch_repeats(s, fi, pc) && !callee.repeated) { callee.repeated = true; s.changed = true; }
+    if (ccam_m_ch_chosen(s, fi, pc) && !callee.under) { callee.under = true; s.changed = true; }
+    if (ccam_m_ch_counted(s, fi, pc) && !callee.counted) { callee.counted = true; s.changed = true; }
+    if (ins.has_dst) { ccam_m_ch_set(s, fi, pc, ins.regs[0], ccam_m_ch_seen(s.bits[s.result_base + k])); }
+}
+
+void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
+    CCAMMRFunction f = s.functions[fi];
+    CCAMMInstr ins = f.instructions[pc];
+    string op = ins.op;
+    List<int> g = ins.regs;
+    if (ccam_m_ch_chosen(s, fi, pc)) { ccam_m_ch_leaves(s, fi, pc); }
+    if (op == "jump" || op == "ret_void" || op == "trap" || op == "destroy" || op == "check") { return; }
+    if (op == "branch" || op == "branch_none") {
+        if ((ccam_m_ch_value(s, fi, pc, g[0]) & CCAM_M_CH_IN) != 0) { ccam_m_ch_branch(s, fi, pc); }
+        return;
+    }
+    if (op == "match_tag") {
+        int b = ccam_m_ch_value(s, fi, pc, g[0]) & CCAM_M_CH_IN;
+        if (b != 0) { ccam_m_ch_branch(s, fi, pc); }
+        for (int k = 0; k < ins.args.len(); k += 1) { ccam_m_ch_set(s, fi, pc, ins.args[k], b); }
+        return;
+    }
+    if (op == "call") { ccam_m_ch_call(s, fi, pc); return; }
+    if (op == "ret") {
+        int b = ccam_m_ch_value(s, fi, pc, g[0]);
+        if (ccam_m_ch_stored(f.types[g[0]])) { ccam_m_ch_text(s, report, fi, pc, g[0], b); }
+        b = b & ccam_m_ch_kept(f.return_type);
+        if (ccam_m_ch_chosen(s, fi, pc)) { b = b | CCAM_M_CH_IN | CCAM_M_CH_PICK; }
+        ccam_m_ch_add(s, s.result_base + fi, b);
+        return;
+    }
+    if (op == "effect") {
+        int by = 0;
+        for (int a = 0; a < ins.args.len(); a += 1) { by = by | ccam_m_ch_value(s, fi, pc, ins.args[a]); }
+        if (ins.name == "print" || ins.name == "write") {
+            ccam_m_ch_text(s, report, fi, pc, ins.args[0], by);
+            ccam_m_ch_picked(s, report, fi, pc, f.types[ins.args[0]], by);
+            if (ins.name == "write" && (by & CCAM_M_CH_IN) != 0) { ccam_m_ch_refuse(s, report, "label_origin", fi, pc); }
+        }
+        // Any other effect looks at the world outside, where the program may have left itself a note.
+        if (ins.name != "print" && ins.name != "write" && ins.name != "flush" && ins.name != "random_bytes") { by = CCAM_M_CH_IN; }
+        if (ins.has_dst) { ccam_m_ch_set(s, fi, pc, g[0], by & CCAM_M_CH_IN); }
+        return;
+    }
+    if (op == "bytes_lit") {
+        ccam_m_ch_set(s, fi, pc, g[0], s.literals[ins.imm]);
+        if (s.fns[fi].def_count[g[0]] > 1 && ccam_m_ch_stored(f.types[g[0]])) { ccam_m_ch_text(s, report, fi, pc, g[0], s.literals[ins.imm]); }
+        return;
+    }
+    if (op == "new_record") {
+        int d = f.types[g[0]].desc;
+        for (int a = 0; a < ins.args.len(); a += 1) {
+            ccam_m_ch_write(s, ccam_m_ch_field(s, d, a), s.descs[d].field_types[a], ccam_m_ch_value(s, fi, pc, ins.args[a]), ccam_m_ch_chosen(s, fi, pc), fi, pc);
+        }
+        ccam_m_ch_set(s, fi, pc, g[0], 0);
+        return;
+    }
+    if (op == "get_field") {
+        int slot = ccam_m_ch_field(s, f.types[g[1]].desc, ins.imm);
+        int base = ccam_m_ch_value(s, fi, pc, g[1]) & CCAM_M_CH_IN;
+        int b = ccam_m_ch_read(s, slot, fi, pc);
+        ccam_m_ch_pick(s, report, fi, pc, f.types[g[0]], base, b);
+        ccam_m_ch_set(s, fi, pc, g[0], b | base);
+        return;
+    }
+    if (op == "set_field" || op == "init_global") {
+        int src = g[0];
+        int slot = 0;
+        CCAMMType t = f.types[src];
+        int b = 0;
+        if (op == "set_field") {
+            src = g[1];
+            t = f.types[src];
+            slot = ccam_m_ch_field(s, f.types[g[0]].desc, ins.imm);
+            // Which object is written is part of what is written.
+            b = ccam_m_ch_value(s, fi, pc, g[0]) & CCAM_M_CH_IN;
+        } else { slot = ccam_m_ch_field(s, s.globals, ins.imm); }
+        int v = ccam_m_ch_value(s, fi, pc, src);
+        bool grown = ccam_m_ch_stored(t) && op == "set_field" && ccam_m_ch_grown(s, fi, pc, src, ccam_m_ch_member(s, fi, g[0], ins.imm, 0));
+        if (ccam_m_ch_stored(t) && !grown) { ccam_m_ch_text(s, report, fi, pc, src, v); }
+        // Choosing to add to a text what could be added anyway picks no text.
+        ccam_m_ch_write(s, slot, t, v | b, b != 0 || (ccam_m_ch_chosen(s, fi, pc) && !grown), fi, pc);
+        return;
+    }
+    if (op == "get_global") {
+        ccam_m_ch_set(s, fi, pc, g[0], ccam_m_ch_read(s, ccam_m_ch_field(s, s.globals, ins.imm), fi, pc));
+        return;
+    }
+    if (op == "new_array") {
+        int d = f.types[g[0]].desc;
+        ccam_m_ch_write(s, ccam_m_ch_element(s, d), s.descs[d].element, ccam_m_ch_value(s, fi, pc, g[2]), ccam_m_ch_chosen(s, fi, pc), fi, pc);
+        // Its length belongs to the reference: whoever holds the array can read it.
+        ccam_m_ch_set(s, fi, pc, g[0], ccam_m_ch_value(s, fi, pc, g[1]) & CCAM_M_CH_IN);
+        return;
+    }
+    if (op == "array_get") {
+        int by = (ccam_m_ch_value(s, fi, pc, g[1]) | ccam_m_ch_value(s, fi, pc, g[2])) & CCAM_M_CH_IN;
+        int b = ccam_m_ch_read(s, ccam_m_ch_element(s, f.types[g[1]].desc), fi, pc);
+        ccam_m_ch_pick(s, report, fi, pc, f.types[g[0]], by, b);
+        ccam_m_ch_set(s, fi, pc, g[0], b | by);
+        return;
+    }
+    if (op == "array_set") {
+        int by = (ccam_m_ch_value(s, fi, pc, g[0]) | ccam_m_ch_value(s, fi, pc, g[1])) & CCAM_M_CH_IN;
+        int v = ccam_m_ch_value(s, fi, pc, g[2]);
+        if (ccam_m_ch_stored(f.types[g[2]])) { ccam_m_ch_text(s, report, fi, pc, g[2], v); }
+        ccam_m_ch_write(s, ccam_m_ch_element(s, f.types[g[0]].desc), f.types[g[2]], v | by, by != 0 || ccam_m_ch_chosen(s, fi, pc), fi, pc);
+        return;
+    }
+    if (op == "array_copy") {
+        int by = 0;
+        for (int k = 0; k < g.len(); k += 1) { by = by | (ccam_m_ch_value(s, fi, pc, g[k]) & CCAM_M_CH_IN); }
+        int d = f.types[g[0]].desc;
+        int b = ccam_m_ch_read(s, ccam_m_ch_element(s, d), fi, pc);
+        bool pick = (ccam_m_ch_chosen(s, fi, pc) || (by != 0 && ccam_m_ch_repeats(s, fi, pc))) &&
+            ccam_m_ch_stored(s.descs[d].element) && !ccam_m_ch_fresh(s, fi, pc, g[0]);
+        if (s.error != "") { return; }
+        if (report && pick && (b & ccam_m_ch_mask(s.descs[d].element)) != 0) {
+            ccam_m_ch_refuse(s, report, "label_choice", fi, pc);
+        }
+        ccam_m_ch_write(s, ccam_m_ch_element(s, d), s.descs[d].element, b | by, pick, fi, pc);
+        return;
+    }
+    if (op == "bytes_concat") {
+        int a = ccam_m_ch_value(s, fi, pc, g[1]);
+        int b = ccam_m_ch_value(s, fi, pc, g[2]);
+        CCAMMType t = f.types[g[0]];
+        if (t.label == CCAM_M_LABEL_HTML) {
+            for (int k = 1; k < 3; k += 1) {
+                if (f.types[g[k]].label == CCAM_M_LABEL_TRUSTED && (ccam_m_ch_value(s, fi, pc, g[k]) & CCAM_M_CH_IN) != 0) {
+                    ccam_m_ch_refuse(s, report, "label_origin", fi, pc);
+                }
+            }
+        }
+        // What was built so far is not chosen again by adding to it.
+        bool stored = ccam_m_ch_stored(t);
+        bool added = stored && ((a & (ccam_m_ch_mask(t) | (ccam_m_ch_mask(t) << 3))) != 0 || ccam_m_ch_chosen(s, fi, pc)) && ccam_m_ch_added(s, fi, pc);
+        if (report && stored) {
+            ccam_m_ch_text(s, report, fi, pc, g[2], b);
+            ccam_m_ch_picked(s, report, fi, pc, t, b);
+            if (!added) {
+                ccam_m_ch_text(s, report, fi, pc, g[1], a);
+                ccam_m_ch_picked(s, report, fi, pc, t, a);
+            }
+        }
+        ccam_m_ch_set_as(s, fi, pc, g[0], a | b, added);
+        return;
+    }
+    if (op == "move" || op == "some" || op == "unwrap" || op == "box" || op == "unbox" || op == "as_group") {
+        int v = ccam_m_ch_value(s, fi, pc, g[1]);
+        // A register written in several places is a variable: what it is given is stored.
+        bool variable = s.fns[fi].def_count[g[0]] > 1 && ccam_m_ch_stored(f.types[g[1]]);
+        bool grown = variable && ccam_m_ch_grown(s, fi, pc, g[1], "r" + int_to_str(g[0]));
+        if (variable && !grown) { ccam_m_ch_text(s, report, fi, pc, g[1], v); }
+        ccam_m_ch_set_as(s, fi, pc, g[0], v, grown);
+        return;
+    }
+    if (op == "bytes_slice") {
+        // A part of a literal is a literal, and one cut where input chose is one that input picked.
+        int from = ccam_m_ch_value(s, fi, pc, g[1]);
+        int cut = (ccam_m_ch_value(s, fi, pc, g[2]) | ccam_m_ch_value(s, fi, pc, g[3])) & CCAM_M_CH_IN;
+        if (cut != 0) { from = from | cut | ((from & (CCAM_M_CH_LOG | CCAM_M_CH_TEXT)) << 3); }
+        ccam_m_ch_set(s, fi, pc, g[0], from);
+        return;
+    }
+    // Every other instruction computes regs[0] from the rest (or from nothing).
+    int by = 0;
+    for (int k = 1; k < g.len(); k += 1) { by = by | (ccam_m_ch_value(s, fi, pc, g[k]) & CCAM_M_CH_IN); }
+    if (g.len() > 0) { ccam_m_ch_set(s, fi, pc, g[0], by); }
+}
+
+// Is the array in r made in this function, under every choice the copy at pc is made under? Then the
+// copy fills a new array whole, as growing a list does, and chooses nothing in it.
+bool ccam_m_ch_fresh(CCAMMChoices s, int fi, int pc, int r) {
+    CCAMMChFn g = s.fns[fi];
+    if (g.def_count[r] != 1) { return false; }
+    int at = g.def_at[r];
+    if (s.functions[fi].instructions[at].op != "new_array" || g.inner[at] != g.inner[pc]) { return false; }
+    for (int i = 0; i < g.branches.len(); i += 1) {
+        List<bool> in = ccam_m_ch_region(s, fi, g.branches[i]);
+        if (s.error != "") { return false; }
+        if (in[pc] && !in[at]) { return false; }
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The whole program.
+
+// The registers an instruction defines.
+List<int> ccam_m_ch_defines(CCAMMInstr ins) {
+    List<int> out = new List<int>();
+    string op = ins.op;
+    if (op == "match_tag") { for (int k = 0; k < ins.args.len(); k += 1) { out.push(ins.args[k]); } return out; }
+    if (op == "jump" || op == "branch" || op == "branch_none" || op == "ret" || op == "ret_void" || op == "trap" ||
+        op == "set_field" || op == "array_set" || op == "array_copy" || op == "init_global" || op == "check" || op == "destroy") { return out; }
+    if ((op == "call" || op == "effect") && !ins.has_dst) { return out; }
+    if (ins.regs.len() > 0) { out.push(ins.regs[0]); }
+    return out;
+}
+
+CCAMMChFn ccam_m_ch_function(CCAMMChoices s, int fi) {
+    CCAMMRFunction f = s.functions[fi];
+    int n = f.instructions.len();
+    CCAMMChFn g = new CCAMMChFn{
+        inner: new List<int>(n, -1), def_count: new List<int>(f.types.len(), 0), def_at: new List<int>(f.types.len(), -1),
+        chosen: new List<bool>(n, false), done: new List<int>(n, 0), branches: new List<int>(), pdom: new List<int>(),
+        pdom_scope: -2, under: false, repeated: false, counted: false
+    };
+    // A parameter is defined by the call.
+    for (int r = 0; r < f.parameter_count; r += 1) { g.def_count[r] = 1; }
+    List<List<int>> succ = new List<List<int>>();
+    for (int pc = 0; pc < n; pc += 1) {
+        List<int> to = ccam_m_ch_successors(f, pc);
+        succ.push(to);
+        List<int> defs = ccam_m_ch_defines(f.instructions[pc]);
+        for (int k = 0; k < defs.len(); k += 1) {
+            g.def_count[defs[k]] = g.def_count[defs[k]] + 1;
+            g.def_at[defs[k]] = pc;
+        }
+    }
+    // A parameter written again is a variable; one that is not has no instruction to look at.
+    for (int r = 0; r < f.parameter_count; r += 1) { g.def_count[r] += 1; }
+    ccam_m_ch_loops(s, fi, succ, g);
+    s.fns.push(g);
+    return g;
+}
+
+// The functions that may call themselves: what is left when functions that call nothing left are
+// taken away. (Those that only call one of them are left too, which refuses more and never less.)
+void ccam_m_ch_recursive(CCAMMChoices s) {
+    int n = s.functions.len();
+    List<int> open = new List<int>(n, 0);
+    List<List<int>> callers = new List<List<int>>();
+    for (int i = 0; i < n; i += 1) { callers.push(new List<int>()); }
+    for (int i = 0; i < n; i += 1) {
+        for (int pc = 0; pc < s.functions[i].callees.len(); pc += 1) {
+            int k = s.functions[i].callees[pc];
+            if (k >= 0) { open[i] += 1; callers[k].push(i); }
+        }
+    }
+    List<int> work = new List<int>();
+    for (int i = 0; i < n; i += 1) { if (open[i] == 0) { work.push(i); } }
+    List<bool> left = new List<bool>(n, true);
+    while (work.len() > 0) {
+        int v = work[work.len() - 1];
+        work.pop();
+        left[v] = false;
+        for (int i = 0; i < callers[v].len(); i += 1) {
+            open[callers[v][i]] = open[callers[v][i]] - 1;
+            if (open[callers[v][i]] == 0) { work.push(callers[v][i]); }
+        }
+    }
+    // Of those left, the ones no other left function calls run once.
+    bool more = true;
+    while (more) {
+        more = false;
+        for (int i = 0; i < n; i += 1) {
+            if (!left[i]) { continue; }
+            bool called = false;
+            for (int k = 0; k < callers[i].len(); k += 1) { if (left[callers[i][k]]) { called = true; } }
+            if (!ccam_m_ch_spend(s, callers[i].len() + 1)) { return; }
+            if (!called) { left[i] = false; more = true; }
+        }
+    }
+    // And a function called from two places runs twice, what it calls four times if it does the same:
+    // a chain of such calls repeats as a loop does.
+    for (int i = 0; i < n; i += 1) { s.fns[i].repeated = left[i] || callers[i].len() > 1; }
+}
+
+void ccam_m_ch_round(CCAMMChoices s, bool report) {
+    for (int i = 0; i < s.functions.len(); i += 1) {
+        if (!ccam_m_ch_spend(s, s.functions[i].instructions.len() + 1)) { return; }
+        for (int pc = 0; pc < s.functions[i].instructions.len(); pc += 1) {
+            ccam_m_ch_instruction(s, i, pc, report);
+            if (s.error != "") {
+                if (s.function < 0) { s.function = i; s.pc = pc; }
+                return;
+            }
+        }
+    }
+}
+
+// The first text that input chooses in the resolved program, or ok. `globals` is the globals
+// record's descriptor or -1.
+export CCAMMLabelResult ccam_m_check_choices(List<CCAMMDesc> descs, List<CCAMMRFunction> functions, List<List<int>> literals, int globals) {
+    CCAMMChoices s = new CCAMMChoices{
+        descs: descs, functions: functions, literals: new List<int>(), globals: globals, loops: new List<CCAMMLoop>(),
+        fns: new List<CCAMMChFn>(), reg_base: new List<int>(), field_base: new List<int>(), element_base: 0, result_base: 0,
+        bits: new List<int>(), late: new List<List<int>>(), changed: true, work: 0, error: "", function: -1, pc: -1
+    };
+    for (int i = 0; i < literals.len(); i += 1) { s.literals.push(ccam_m_ch_literal(literals[i])); }
+    int slots = 0;
+    for (int i = 0; i < functions.len(); i += 1) { s.reg_base.push(slots); slots += functions[i].types.len(); }
+    for (int d = 0; d < descs.len(); d += 1) { s.field_base.push(slots); slots += descs[d].field_types.len(); }
+    s.element_base = slots;
+    slots += descs.len();
+    s.result_base = slots;
+    slots += functions.len();
+    for (int i = 0; i < slots; i += 1) { s.bits.push(0); s.late.push(new List<int>()); }
+    for (int i = 0; i < functions.len(); i += 1) {
+        CCAMMChFn _g = ccam_m_ch_function(s, i);
+        if (s.error != "") { return new CCAMMLabelResult{ok: false, error: s.error, function: i, pc: -1}; }
+    }
+    ccam_m_ch_recursive(s);
+    while (s.changed && s.error == "") {
+        s.changed = false;
+        ccam_m_ch_round(s, false);
+    }
+    if (s.error == "") { ccam_m_ch_round(s, true); }
+    return new CCAMMLabelResult{ok: s.error == "", error: s.error, function: s.function, pc: s.pc};
+}

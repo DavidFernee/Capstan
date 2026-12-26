@@ -9,33 +9,38 @@
 export const int FX = 256;             // one pixel
 export const int FX_HALF = 128;
 
+// Of the program's own number; a coordinate that is input is multiplied by FX where it is used.
 export int fx(int px) { return px * FX; }
 
 // Whole pixels, rounding down (toward minus infinity) or up.
-export int fx_floor(int v) { return v >> 8; }
-export int fx_ceil(int v) { return (v + 255) >> 8; }
-export int fx_round(int v) { return (v + FX_HALF) >> 8; }
+export Tainted int fx_floor(Tainted int v) { return v >> 8; }
+export Tainted int fx_ceil(Tainted int v) { return (v + 255) >> 8; }
+export Tainted int fx_round(Tainted int v) { return (v + FX_HALF) >> 8; }
 
 // a * b and a / b for fixed-point values, rounding to nearest.
-export int fx_mul(int a, int b) {
-    int p = a * b;
+export Tainted int fx_mul(Tainted int a, Tainted int b) {
+    Tainted int p = a * b;
     if (p >= 0) { return (p + FX_HALF) / FX; }
     return -((FX_HALF - p) / FX);
 }
 
-int fx_div(int a, int b) {
+Tainted int fx_div(int a, int b) {
     int n = a * FX;
-    if ((n >= 0) == (b > 0)) { return (n + int_abs(b) / 2) / b; }
-    return (n - int_abs(b) / 2) / b;
+    if ((n >= 0) == (b > 0)) { return (n + abs_in(b) / 2) / b; }
+    return (n - abs_in(b) / 2) / b;
 }
 
 // v * num / den, rounded to nearest; den must be positive.
-export int mul_div(int v, int num, int den) {
-    int p = v * num;
+export Tainted int mul_div(Tainted int v, Tainted int num, Tainted int den) {
+    Tainted int p = v * num;
     if (p >= 0) { return (p + den / 2) / den; }
     return -((den / 2 - p) / den);
 }
 
+// Shroud works on coordinates and colours that may come from input: a pointer, a window's size, a
+// font or a picture. So its own arithmetic (the names ending _in, and Rect's) takes numbers that
+// may be input, and gives numbers that count as input. The four below with plain names are the
+// same operations for a program's own numbers, which stay its own.
 export int int_abs(int v) {
     if (v < 0) { return -v; }
     return v;
@@ -57,11 +62,32 @@ export int clamp(int v, int lo, int hi) {
     return v;
 }
 
+export Tainted int abs_in(Tainted int v) {
+    if (v < 0) { return -v; }
+    return v;
+}
+
+export Tainted int min_in(Tainted int a, Tainted int b) {
+    if (a < b) { return a; }
+    return b;
+}
+
+export Tainted int max_in(Tainted int a, Tainted int b) {
+    if (a > b) { return a; }
+    return b;
+}
+
+export Tainted int clamp_in(Tainted int v, Tainted int lo, Tainted int hi) {
+    if (v < lo) { return lo; }
+    if (v > hi) { return hi; }
+    return v;
+}
+
 // Integer square root: the largest r with r * r <= n (n >= 0).
-export int isqrt(int n) {
-    if (n < 2) { return int_max(n, 0); }
-    int x = n;
-    int y = (x + 1) / 2;
+export Tainted int isqrt(Tainted int n) {
+    if (n < 2) { return max_in(n, 0); }
+    Tainted int x = n;
+    Tainted int y = (x + 1) / 2;
     while (y < x) {
         x = y;
         y = (x + n / x) / 2;
@@ -70,96 +96,96 @@ export int isqrt(int n) {
 }
 
 export struct Point {
-    int x;
-    int y;
+    Tainted int x;
+    Tainted int y;
 }
 
-export Point pt(int x, int y) { return new Point{x: x, y: y}; }
+export Point pt(Tainted int x, Tainted int y) { return new Point{x: x, y: y}; }
 
 export struct Size {
-    int w;
-    int h;
+    Tainted int w;
+    Tainted int h;
 }
 
-export Size size_of(int w, int h) { return new Size{w: w, h: h}; }
+export Size size_of(Tainted int w, Tainted int h) { return new Size{w: w, h: h}; }
 
 export struct Insets {
-    int left;
-    int top;
-    int right;
-    int bottom;
+    Tainted int left;
+    Tainted int top;
+    Tainted int right;
+    Tainted int bottom;
 }
 
-export Insets insets_all(int v) { return new Insets{left: v, top: v, right: v, bottom: v}; }
-export Insets insets_xy(int x, int y) { return new Insets{left: x, top: y, right: x, bottom: y}; }
+export Insets insets_all(Tainted int v) { return new Insets{left: v, top: v, right: v, bottom: v}; }
+export Insets insets_xy(Tainted int x, Tainted int y) { return new Insets{left: x, top: y, right: x, bottom: y}; }
 
 export struct Rect {
-    int x;
-    int y;
-    int w;
-    int h;
+    Tainted int x;
+    Tainted int y;
+    Tainted int w;
+    Tainted int h;
 
-    int right() { return self.x + self.w; }
-    int bottom() { return self.y + self.h; }
-    bool empty() { return self.w <= 0 || self.h <= 0; }
+    Tainted int right() { return self.x + self.w; }
+    Tainted int bottom() { return self.y + self.h; }
+    Tainted bool empty() { return self.w <= 0 || self.h <= 0; }
 
-    bool contains(int px, int py) {
+    Tainted bool contains(Tainted int px, Tainted int py) {
         return px >= self.x && py >= self.y && px < self.x + self.w && py < self.y + self.h;
     }
 
     Rect inset(Insets i) {
-        return new Rect{x: self.x + i.left, y: self.y + i.top, w: int_max(0, self.w - i.left - i.right), h: int_max(0, self.h - i.top - i.bottom)};
+        return new Rect{x: self.x + i.left, y: self.y + i.top, w: max_in(0, self.w - i.left - i.right), h: max_in(0, self.h - i.top - i.bottom)};
     }
 
-    Rect grow(int d) {
+    Rect grow(Tainted int d) {
         return new Rect{x: self.x - d, y: self.y - d, w: self.w + 2 * d, h: self.h + 2 * d};
     }
 
     Rect intersect(Rect o) {
-        int x0 = int_max(self.x, o.x);
-        int y0 = int_max(self.y, o.y);
-        int x1 = int_min(self.right(), o.right());
-        int y1 = int_min(self.bottom(), o.bottom());
-        return new Rect{x: x0, y: y0, w: int_max(0, x1 - x0), h: int_max(0, y1 - y0)};
+        Tainted int x0 = max_in(self.x, o.x);
+        Tainted int y0 = max_in(self.y, o.y);
+        Tainted int x1 = min_in(self.right(), o.right());
+        Tainted int y1 = min_in(self.bottom(), o.bottom());
+        return new Rect{x: x0, y: y0, w: max_in(0, x1 - x0), h: max_in(0, y1 - y0)};
     }
 
-    Rect offset(int dx, int dy) { return new Rect{x: self.x + dx, y: self.y + dy, w: self.w, h: self.h}; }
+    Rect offset(Tainted int dx, Tainted int dy) { return new Rect{x: self.x + dx, y: self.y + dy, w: self.w, h: self.h}; }
 }
 
-export Rect rect(int x, int y, int w, int h) { return new Rect{x: x, y: y, w: w, h: h}; }
+export Rect rect(Tainted int x, Tainted int y, Tainted int w, Tainted int h) { return new Rect{x: x, y: y, w: w, h: h}; }
 
 // Rect in whole pixels, for convenience in application code and tests.
-export Rect rect_px(int x, int y, int w, int h) { return new Rect{x: x * FX, y: y * FX, w: w * FX, h: h * FX}; }
+export Rect rect_px(Tainted int x, Tainted int y, Tainted int w, Tainted int h) { return new Rect{x: x * FX, y: y * FX, w: w * FX, h: h * FX}; }
 
 // Layout constraints, as in Flutter: a parent tells a child the smallest and largest
 // size it may take; the child chooses a size within them. UNBOUNDED marks no limit.
 export const int UNBOUNDED = 0x3FFFFFFFFFFFFFFF;
 
 export struct Constraints {
-    int min_w;
-    int min_h;
-    int max_w;
-    int max_h;
+    Tainted int min_w;
+    Tainted int min_h;
+    Tainted int max_w;
+    Tainted int max_h;
 
-    int fit_w(int w) { return clamp(w, self.min_w, self.max_w); }
-    int fit_h(int h) { return clamp(h, self.min_h, self.max_h); }
+    Tainted int fit_w(Tainted int w) { return clamp_in(w, self.min_w, self.max_w); }
+    Tainted int fit_h(Tainted int h) { return clamp_in(h, self.min_h, self.max_h); }
 
     Constraints loosen() { return new Constraints{min_w: 0, min_h: 0, max_w: self.max_w, max_h: self.max_h}; }
 
     Constraints deflate(Insets i) {
-        int dw = i.left + i.right;
-        int dh = i.top + i.bottom;
-        return new Constraints{min_w: int_max(0, self.min_w - dw), min_h: int_max(0, self.min_h - dh), max_w: sub_bound(self.max_w, dw), max_h: sub_bound(self.max_h, dh)};
+        Tainted int dw = i.left + i.right;
+        Tainted int dh = i.top + i.bottom;
+        return new Constraints{min_w: max_in(0, self.min_w - dw), min_h: max_in(0, self.min_h - dh), max_w: sub_bound(self.max_w, dw), max_h: sub_bound(self.max_h, dh)};
     }
 }
 
-export int sub_bound(int bound, int d) {
+export Tainted int sub_bound(Tainted int bound, Tainted int d) {
     if (bound >= UNBOUNDED) { return UNBOUNDED; }
-    return int_max(0, bound - d);
+    return max_in(0, bound - d);
 }
 
-export Constraints tight(int w, int h) { return new Constraints{min_w: w, min_h: h, max_w: w, max_h: h}; }
-export Constraints loose(int w, int h) { return new Constraints{min_w: 0, min_h: 0, max_w: w, max_h: h}; }
+export Constraints tight(Tainted int w, Tainted int h) { return new Constraints{min_w: w, min_h: h, max_w: w, max_h: h}; }
+export Constraints loose(Tainted int w, Tainted int h) { return new Constraints{min_w: 0, min_h: 0, max_w: w, max_h: h}; }
 
 // ---- checked arithmetic for public geometry boundaries ------------------------------
 // Optional results let callers reject invalid geometry without triggering the
@@ -169,19 +195,19 @@ export Constraints loose(int w, int h) { return new Constraints{min_w: 0, min_h:
 export const int SHROUD_INT_MAX = 0x7FFFFFFFFFFFFFFF;
 export const int SHROUD_INT_MIN = -0x7FFFFFFFFFFFFFFF - 1;
 
-export int? checked_add(int a, int b) {
+export Tainted int? checked_add(Tainted int a, Tainted int b) {
     if (b > 0 && a > SHROUD_INT_MAX - b) { return none; }
     if (b < 0 && a < SHROUD_INT_MIN - b) { return none; }
     return a + b;
 }
 
-export int? checked_sub(int a, int b) {
+export Tainted int? checked_sub(Tainted int a, Tainted int b) {
     if (b > 0 && a < SHROUD_INT_MIN + b) { return none; }
     if (b < 0 && a > SHROUD_INT_MAX + b) { return none; }
     return a - b;
 }
 
-export int? checked_mul(int a, int b) {
+export Tainted int? checked_mul(Tainted int a, int b) {
     if (a == 0 || b == 0) { return 0; }
     if ((a == -1 && b == SHROUD_INT_MIN) ||
         (b == -1 && a == SHROUD_INT_MIN)) { return none; }
@@ -203,11 +229,11 @@ export int? checked_abs(int v) {
 
 // Signed division rounded to nearest, with exact ties away from zero.
 // The denominator may have either sign but must not be zero.
-export int? checked_round_div(int numerator, int denominator) {
+export Tainted int? checked_round_div(Tainted int numerator, int denominator) {
     if (denominator == 0) { return none; }
     if (numerator == SHROUD_INT_MIN && denominator == -1) { return none; }
-    int q = numerator / denominator;
-    int r = numerator % denominator;
+    Tainted int q = numerator / denominator;
+    Tainted int r = numerator % denominator;
     if (r == 0) { return q; }
     int halfway = 0;
     if (denominator == SHROUD_INT_MIN) {
@@ -219,7 +245,7 @@ export int? checked_round_div(int numerator, int denominator) {
         if (denominator_magnitude < 0) { denominator_magnitude = -denominator_magnitude; }
         halfway = denominator_magnitude / 2 + denominator_magnitude % 2;
     }
-    int remainder_magnitude = r;
+    Tainted int remainder_magnitude = r;
     if (remainder_magnitude < 0) { remainder_magnitude = -remainder_magnitude; }
     if (remainder_magnitude >= halfway) {
         if ((numerator < 0) == (denominator < 0)) { return q + 1; }
@@ -228,19 +254,19 @@ export int? checked_round_div(int numerator, int denominator) {
     return q;
 }
 
-export int? checked_fx(int pixels) {
+export Tainted int? checked_fx(int pixels) {
     if (let scaled = checked_mul(pixels, FX)) { return scaled; }
     return none;
 }
 
-export int? checked_fx_mul(int a, int b) {
+export Tainted int? checked_fx_mul(int a, int b) {
     if (let product = checked_mul(a, b)) {
         return checked_round_div(product, FX);
     }
     return none;
 }
 
-export int? checked_fx_div(int a, int b) {
+export Tainted int? checked_fx_div(int a, int b) {
     if (b == 0) { return none; }
     if (let numerator = checked_mul(a, FX)) {
         return checked_round_div(numerator, b);
@@ -250,7 +276,7 @@ export int? checked_fx_div(int a, int b) {
 
 // v * numerator / denominator, rounded to nearest, ties away from zero.
 // A positive denominator is required to keep the public contract unambiguous.
-export int? checked_mul_div(int v, int numerator, int denominator) {
+export Tainted int? checked_mul_div(int v, int numerator, int denominator) {
     if (denominator <= 0) { return none; }
     if (let product = checked_mul(v, numerator)) {
         return checked_round_div(product, denominator);
@@ -268,17 +294,17 @@ export bool checked_rect_valid(Rect r) {
     return false;
 }
 
-int? checked_rect_right(Rect r) {
+Tainted int? checked_rect_right(Rect r) {
     if (r.w < 0) { return none; }
     return checked_add(r.x, r.w);
 }
 
-int? checked_rect_bottom(Rect r) {
+Tainted int? checked_rect_bottom(Rect r) {
     if (r.h < 0) { return none; }
     return checked_add(r.y, r.h);
 }
 
-export Rect? checked_rect_offset(Rect r, int dx, int dy) {
+export Rect? checked_rect_offset(Rect r, Tainted int dx, Tainted int dy) {
     if (!checked_rect_valid(r)) { return none; }
     if (let x = checked_add(r.x, dx)) {
         if (let y = checked_add(r.y, dy)) {
@@ -291,18 +317,18 @@ export Rect? checked_rect_offset(Rect r, int dx, int dy) {
 
 export Rect? checked_rect_intersect(Rect a, Rect b) {
     if (!checked_rect_valid(a) || !checked_rect_valid(b)) { return none; }
-    int ax1 = 0;
-    int ay1 = 0;
-    int bx1 = 0;
-    int by1 = 0;
+    Tainted int ax1 = 0;
+    Tainted int ay1 = 0;
+    Tainted int bx1 = 0;
+    Tainted int by1 = 0;
     if (let edge = checked_rect_right(a)) { ax1 = edge; } else { return none; }
     if (let edge = checked_rect_bottom(a)) { ay1 = edge; } else { return none; }
     if (let edge = checked_rect_right(b)) { bx1 = edge; } else { return none; }
     if (let edge = checked_rect_bottom(b)) { by1 = edge; } else { return none; }
-    int x0 = int_max(a.x, b.x);
-    int y0 = int_max(a.y, b.y);
-    int x1 = int_min(ax1, bx1);
-    int y1 = int_min(ay1, by1);
+    Tainted int x0 = max_in(a.x, b.x);
+    Tainted int y0 = max_in(a.y, b.y);
+    Tainted int x1 = min_in(ax1, bx1);
+    Tainted int y1 = min_in(ay1, by1);
     if (x1 <= x0 || y1 <= y0) { return rect(x0, y0, 0, 0); }
     if (let w = checked_sub(x1, x0)) {
         if (let h = checked_sub(y1, y0)) { return rect(x0, y0, w, h); }
@@ -313,18 +339,18 @@ export Rect? checked_rect_intersect(Rect a, Rect b) {
 export Rect? checked_rect_inset(Rect r, Insets i) {
     if (!checked_rect_valid(r) || i.left < 0 || i.top < 0 ||
         i.right < 0 || i.bottom < 0) { return none; }
-    int right = 0;
-    int bottom = 0;
+    Tainted int right = 0;
+    Tainted int bottom = 0;
     if (let edge = checked_rect_right(r)) { right = edge; } else { return none; }
     if (let edge = checked_rect_bottom(r)) { bottom = edge; } else { return none; }
     if (let x1 = checked_add(r.x, i.left)) {
         if (let y1 = checked_add(r.y, i.top)) {
             if (let dx = checked_add(i.left, i.right)) {
                 if (let dy = checked_add(i.top, i.bottom)) {
-                    int x = int_min(x1, right);
-                    int y = int_min(y1, bottom);
-                    int w = 0;
-                    int h = 0;
+                    Tainted int x = min_in(x1, right);
+                    Tainted int y = min_in(y1, bottom);
+                    Tainted int w = 0;
+                    Tainted int h = 0;
                     if (dx < r.w) { w = r.w - dx; }
                     if (dy < r.h) { h = r.h - dy; }
                     return rect(x, y, w, h);
@@ -335,7 +361,7 @@ export Rect? checked_rect_inset(Rect r, Insets i) {
     return none;
 }
 
-export Rect? checked_rect_grow(Rect r, int d) {
+export Rect? checked_rect_grow(Rect r, Tainted int d) {
     if (!checked_rect_valid(r)) { return none; }
     if (let twice = checked_mul(d, 2)) {
         if (let x = checked_sub(r.x, d)) {
@@ -364,10 +390,10 @@ export Constraints? checked_constraints_deflate(Constraints c, Insets i) {
         i.right < 0 || i.bottom < 0) { return none; }
     if (let dw = checked_add(i.left, i.right)) {
         if (let dh = checked_add(i.top, i.bottom)) {
-            int min_w = 0;
-            int min_h = 0;
-            int max_w = UNBOUNDED;
-            int max_h = UNBOUNDED;
+            Tainted int min_w = 0;
+            Tainted int min_h = 0;
+            Tainted int max_w = UNBOUNDED;
+            Tainted int max_h = UNBOUNDED;
             if (dw < c.min_w) { min_w = c.min_w - dw; }
             if (dh < c.min_h) { min_h = c.min_h - dh; }
             if (c.max_w != UNBOUNDED) {
@@ -386,3 +412,22 @@ export Constraints? checked_constraints_deflate(Constraints c, Insets i) {
     }
     return none;
 }
+
+// A map key made of numbers that input may have shaped, such as $"k{glyph}_{size}": the text is an
+// identifier or it is no key ("", which is never set).
+export string number_key(Tainted text) {
+    if (let key = validate_ident(text)) { return key; }
+    return "";
+}
+
+// ---- text and font bytes ----------------------------------------------------------------
+//
+// Shroud reads what people type and the fonts it is given byte by byte. These two are the only
+// places that take such input apart, and they keep its mark (IMPLICIT-FLOW-V0.1 R1): a byte or
+// a part of untrusted text is untrusted. This file is an audited decoder (decoder_pins).
+
+// The byte of t at i, which the caller has checked is inside t.
+export Tainted int byte_at(Tainted t, Tainted int i) { return t.at(i); }
+
+// The bytes [from, to) of t; the caller has checked both positions.
+export Tainted part_of(Tainted t, Tainted int from, Tainted int to) { return t.slice(from, to); }

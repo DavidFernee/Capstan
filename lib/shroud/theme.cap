@@ -9,29 +9,29 @@
 
 export struct Theme {
     bool dark;
-    int window;             // window background
-    int surface;            // controls and cards
-    int surface_hover;
-    int surface_pressed;
-    int surface_disabled;
-    int text;
-    int text_secondary;
-    int text_disabled;
-    int accent;
-    int accent_hover;
-    int accent_pressed;
-    int on_accent;          // text on the accent colour
-    int danger;
-    int danger_hover;
-    int on_danger;
-    int border;             // control outlines (3:1 against the window, WCAG 1.4.11)
-    int divider;
-    int focus;              // keyboard focus ring
-    int track;              // slider and progress tracks, unchecked switches
-    int radius;             // dp
-    int font_size;          // dp
-    int control_height;     // dp
-    int focus_width;        // dp
+    Tainted int window;             // window background
+    Tainted int surface;            // controls and cards
+    Tainted int surface_hover;
+    Tainted int surface_pressed;
+    Tainted int surface_disabled;
+    Tainted int text;
+    Tainted int text_secondary;
+    Tainted int text_disabled;
+    Tainted int accent;
+    Tainted int accent_hover;
+    Tainted int accent_pressed;
+    Tainted int on_accent;          // text on the accent colour
+    Tainted int danger;
+    Tainted int danger_hover;
+    Tainted int on_danger;
+    Tainted int border;             // control outlines (3:1 against the window, WCAG 1.4.11)
+    Tainted int divider;
+    Tainted int focus;              // keyboard focus ring
+    Tainted int track;              // slider and progress tracks, unchecked switches
+    int radius;                     // dp
+    int font_size;                  // dp
+    int control_height;             // dp
+    int focus_width;                // dp
 }
 
 export Theme light_theme() {
@@ -42,21 +42,21 @@ export Theme dark_theme() {
     return new Theme{dark: true, window: hex_rgb(0x202020), surface: hex_rgb(0x2D2D2D), surface_hover: hex_rgb(0x323232), surface_pressed: hex_rgb(0x272727), surface_disabled: hex_rgb(0x2A2A2A), text: hex_rgb(0xFFFFFF), text_secondary: hex_rgb(0xC5C5C5), text_disabled: hex_rgb(0x8F8F8F), accent: hex_rgb(0x60CDFF), accent_hover: hex_rgb(0x5BBDEA), accent_pressed: hex_rgb(0x56A9D3), on_accent: hex_rgb(0x000000), danger: hex_rgb(0xFF99A4), danger_hover: hex_rgb(0xF08A96), on_danger: hex_rgb(0x000000), border: hex_rgb(0x9A9A9A), divider: hex_rgb(0x3D3D3D), focus: hex_rgb(0xFFFFFF), track: hex_rgb(0x9A9A9A), radius: 4, font_size: 14, control_height: 32, focus_width: 2};
 }
 
-void check_pair(List<string> out, string what, int fg, int bg, int need) {
-    int c = contrast_x100(fg, bg);
+void check_pair(List<Tainted> out, string what, Tainted int fg, Tainted int bg, int need) {
+    Tainted int c = contrast_x100(fg, bg);
     if (c < need) { out.push($"{what}: contrast {c / 100}.{pad2(c % 100)}:1, needs {need / 100}.{pad2(need % 100)}:1"); }
 }
 
-export string pad2(int v) {
-    if (v < 10) { return "0" + int_to_str(v); }
+export Tainted pad2(Tainted int v) {
+    if (v < 10) { return taint("0") + int_to_str(v); }
     return int_to_str(v);
 }
 
 // Every pairing the widgets draw, checked against WCAG 2.2 (text 4.5:1, 1.4.3;
 // control boundaries and focus indicators 3:1, 1.4.11). Disabled controls are
 // exempt from contrast requirements, as WCAG allows.
-export List<string> theme_problems(Theme t) {
-    List<string> out = new List<string>();
+export List<Tainted> theme_problems(Theme t) {
+    List<Tainted> out = new List<Tainted>();
     check_pair(out, "text on window", t.text, t.window, 450);
     check_pair(out, "text on surface", t.text, t.surface, 450);
     check_pair(out, "text on hovered surface", t.text, t.surface_hover, 450);

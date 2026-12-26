@@ -13,11 +13,14 @@ import hashlib, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, os.path.dirname(HERE))
+from katfile import KAT, kat_input  # requests on standard input (IMPLICIT-FLOW-V0.1 decision 19)
 VEC = os.path.join(HERE, "vectors")
 
 
 def build(capstanc, cc, flags, d, name, sources):
     c, exe = os.path.join(d, name + ".c"), os.path.join(d, name)
+    sources = sources + [KAT]
     p = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + sources, capture_output=True, text=True)
     if p.returncode != 0:
         raise SystemExit(f"FAIL {name} does not compile with --strict:\n" + (p.stdout + p.stderr)[-2000:])
@@ -26,7 +29,7 @@ def build(capstanc, cc, flags, d, name, sources):
 
 
 def run(exe, requests, want, what):
-    p = subprocess.run([exe], input="".join(r + "\n" for r in requests), capture_output=True, text=True, timeout=900)
+    p = subprocess.run([exe], input=kat_input(requests), capture_output=True, text=True, timeout=900)
     got = p.stdout.splitlines()
     # An expected line "sha256:H" stands for any line whose SHA-256 is H (vectors/ stores
     # long outputs, such as key pairs, that way).
@@ -195,16 +198,16 @@ def main():
     lib = os.path.join(ROOT, "lib/seachest")
     summary = []
     with tempfile.TemporaryDirectory() as d:
-        exe = build(capstanc, cc, flags, d, "keccak", [os.path.join(lib, "keccak.cap"), os.path.join(HERE, "keccak_test.cap")])
         req, want, counts = keccak_cases()
+        exe = build(capstanc, cc, flags, d, "keccak", [os.path.join(lib, "keccak.cap"), os.path.join(HERE, "keccak_test.cap")])
         run(exe, req, want, "SHA-3/SHAKE")
         summary.append("keccak " + ", ".join(f"{k} {v}" for k, v in counts.items()))
-        exe = build(capstanc, cc, flags, d, "mlkem", [os.path.join(lib, "mlkem.cap"), os.path.join(HERE, "mlkem_test.cap")])
         req, want, counts = mlkem_cases()
+        exe = build(capstanc, cc, flags, d, "mlkem", [os.path.join(lib, "mlkem.cap"), os.path.join(HERE, "mlkem_test.cap")])
         run(exe, req, want, "ML-KEM")
         summary.append("ML-KEM " + ", ".join(f"{k} {v}" for k, v in counts.items()))
-        exe = build(capstanc, cc, flags, d, "mldsa", [os.path.join(lib, "mldsa.cap"), os.path.join(HERE, "mldsa_test.cap")])
         req, want, counts = mldsa_cases()
+        exe = build(capstanc, cc, flags, d, "mldsa", [os.path.join(lib, "mldsa.cap"), os.path.join(HERE, "mldsa_test.cap")])
         run(exe, req, want, "ML-DSA")
         summary.append("ML-DSA " + ", ".join(f"{k} {v}" for k, v in counts.items()))
     print("seachest l5-pqc: ACVP vectors pass: " + "; ".join(summary))

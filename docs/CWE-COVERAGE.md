@@ -38,14 +38,14 @@ each is tested by the atlas or assessed, with what Capstan could do about it.
 | 2 | 787 | Out-of-bounds write | **Prevented** | No pointers; every list write is bounds-checked, except where the compiler proves the index in range (see *Checks proved unnecessary* below) |
 | 3 | 89 | SQL injection | **Prevented** | Query text must be a string literal; values are bound parameters |
 | 4 | 352 | CSRF | Not yet | A framework concern (roadmap: web framework with built-in tokens) |
-| 5 | 22 | Path traversal | **Prevented** (except through audited `trust()`) | File paths must be `string`; `validate_path()` rejects `..` and absolute paths; imports are checked the same way |
+| 5 | 22 | Path traversal | **Prevented** | File paths must be `string`; `validate_path()` rejects `..` and absolute paths; imports are checked the same way |
 | 6 | 125 | Out-of-bounds read | **Prevented** | Bounds-checked strings and lists (checks are left out only where proved unnecessary) |
 | 7 | 78 | OS command injection | **Prevented** | No shell exists; `run()` takes a literal program and separate arguments |
 | 8 | 416 | Use after free | **Prevented** | Garbage-collected memory; programs cannot free memory themselves |
 | 9 | 862 | Missing authorisation | **Prevented** for `protected` functions and `sensitive` data | Protected functions require a `Grant`, which only `authorize` can create; fields of a `sensitive struct` can only be touched under a grant. *Gap:* the type must be declared sensitive (once per type) |
 | 10 | 434 | Unrestricted file upload | Not yet | Roadmap: typed upload handling in the web framework |
 | 11 | 94 | Code injection | **Prevented** | No `eval`. The compiler itself only emits source text through `escape_c()` |
-| 12 | 20 | Improper input validation | **Prevented** as a type error | Input sources return `Tainted`. Leaving it requires a validator or an audited `trust()` |
+| 12 | 20 | Improper input validation | **Prevented** as a type error | Input sources return `Tainted`. Leaving it requires a validator or an escaper |
 | 13 | 77 | Command injection | **Prevented** | As CWE-78 |
 | 14 | 287 | Improper authentication | Partial | `Secret`, `secret_eq()` and `hash_password()` make the parts safe. *Gap:* no built-in session/auth framework |
 | 15 | 269 | Improper privilege management | Partial | Policies and grants. *Gap:* policy meaning is the developer's |

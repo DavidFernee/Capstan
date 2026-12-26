@@ -73,13 +73,13 @@ MUST_FAIL = {
     "forge-handle": ("void main() { SeachestModule m = new SeachestModule{failed: false, zeroised: false, reason: \"\", passed: 1, corrupt: 0}; println(seachest_status(m).name); }", "CAP-PRIVATE"),
     # Test services (CWE-489): a production program cannot open a handle whose DRBG it seeds itself
     # (every key, nonce and IV would be its choice), nor one that fails on purpose.
-    "known-answer-handle": ("void main() { SeachestModule m = seachest_open_known_answer_test(new List<int>(), new List<int>()); println(seachest_status(m).name); }", "CWE-489"),
+    "known-answer-handle": ("void main() { SeachestModule m = seachest_open_known_answer_test(new List<Tainted int>(), new List<Tainted int>()); println(seachest_status(m).name); }", "CWE-489"),
     "failure-handle": ("void main() { SeachestModule m = seachest_open_for_failure_test(0); println(seachest_status(m).name); }", "CWE-489"),
     # A route names its loader and handler without calling them; they run all the same, so the
     # module boundary applies: no route may serve one of Seachest's internals or test services.
     "route-handler-internal": ("struct Request { string user; int id; } struct HArgs { List<int> data; } public policy Anyone(List<int> data) { return true; } HArgs? load_h(Request r) { return new HArgs{data: new List<int>()}; } route GET \"/\" public policy Anyone load load_h handle sc_sha256;", "CWE-284"),
     "route-handler-test-service": ("struct Request { string user; int id; } struct HArgs { List<int> entropy; List<int> nonce; } public policy Anyone(List<int> entropy, List<int> nonce) { return true; } HArgs? load_h(Request r) { return new HArgs{entropy: new List<int>(), nonce: new List<int>()}; } route GET \"/\" public policy Anyone load load_h handle seachest_open_known_answer_test;", "CWE-489"),
-    "ignore-error": ("void main() { SeachestModule m = seachest_open(); match (seachest_sha256(m, new List<int>())) { case Ok(d, a) { println(to_text(d.len()) + to_text(a)); } } }", "CWE-478"),
+    "ignore-error": ("void main() { SeachestModule m = seachest_open(); match (seachest_sha256(m, new List<Tainted int>())) { case Ok(d, a) { println(to_text(d.len()) + to_text(a)); } } }", "CWE-478"),
 }
 
 

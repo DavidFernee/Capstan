@@ -7,7 +7,7 @@ const int SMALL_MAX = 64;
 
 void show(string what, Tainted? t) {
     if (let v = t) {
-        println(what + " " + int_to_str(v.len()) + " " + trust(v, "test output: bytes from the test's own memfd"));
+        println(what + " " + int_to_str(v.len()) + " " + escape_log(v));
     } else {
         println(what + " none");
     }
@@ -35,7 +35,7 @@ int main() {
         // is still open (the test sees "R"), else on standard input (the test sees the
         // connection close).
         if (display_status(c) == 0) {
-            int sent = display_send(c, "R", none, 5000);
+            int sent = display_send(c, bytes("R"), none, 5000);
             if (sent == 0) {
                 Tainted? end = display_receive(c, 8, 5000);
                 if (let e = end) { println("end " + int_to_str(e.len())); }
