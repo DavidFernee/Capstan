@@ -8,4 +8,4 @@ BOUTS="$K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap research
 MOVES=""; for f_ in $BOUTS; do case $f_ in */keel-physics/*|*/moves/bodies.cap|*/moves/alive.cap|*/moves/tackle.cap|*/moves/bump.cap|*/moves/ruck.cap|*/moves/pack.cap) ;; *) MOVES="$MOVES $f_" ;; esac; done; MOVES="$MOVES $N/moves/taken.cap"
 TAKES="tackle_front tackle_side tackle_behind ruck_leap ruck_wrestle ruck_throw_in ruck_leap_second ruck_wrestle_second ruck_throw_in_second bump tackle_spill tackle_handball_front tackle_handball_side mark_held mark_spoiled"
 # A film of the moves on lifelike people: the match's list without what only the older films need, or it is more than the compiler takes.
-N=research/keel-athletes; FILM=""; for f_ in $MATCH_; do case $f_ in */lib/carry.cap|*/lib/matches.cap|*/lib/easel.cap|*/lib/outline.cap) ;; *) FILM="$FILM $f_" ;; esac; done; N=$FOOT_
+N=research/keel-athletes; FILM="lib/shroud/png.cap"; for f_ in $MATCH_; do case $f_ in */lib/carry.cap|*/lib/matches.cap|*/lib/easel.cap|*/lib/outline.cap) ;; *) FILM="$FILM $f_" ;; esac; done; N=$FOOT_
