@@ -11,7 +11,7 @@ export struct At_ { P3 o;P3 x;P3 y;P3 z;
     P3 way(int a,int b,int c){return one_long(p3((self.x.x*a+self.y.x*b+self.z.x*c)>>4,(self.x.y*a+self.y.y*b+self.z.y*c)>>4,(self.x.z*a+self.y.z*b+self.z.z*c)>>4));}
 }
 export struct Stance { List<int> n;                  // 0 to 2 place of the hips in mm; 3 to 11 turns of pelvis, chest, head in degrees; then ways, twelve a side
-    // Turns are whole degrees in 3 to 11, and what is over, in 64ths of a degree, in 66 to 74, and in 75 how far the ankles roll to keep the soles level, thousandths: a trunk that went round a degree at a time would jerk.
+    // Turns are whole degrees in 3 to 11, and what is over, in 64ths of a degree, in 66 to 74, and in 75 how far the ankles roll to keep the soles level, thousandths; 76 and 77, how far the toes of the left and right foot are bent up at the ball, 64ths of a degree: a trunk that went round a degree at a time would jerk.
     void turns(int o,int yaw,int pitch,int roll){self.finely(o,yaw*64,pitch*64,roll*64);}
     void finely(int o,int yaw,int pitch,int roll){self.turn_(o*3,yaw);self.turn_(1+o*3,pitch);self.turn_(2+o*3,roll);}
     void turn_(int k,int v){self.n[3+k]=v/64;self.n[66+k]=v-v/64*64;}
@@ -34,7 +34,7 @@ export struct Stance { List<int> n;                  // 0 to 2 place of the hips
     P3 w(int s,int k){int o=12+s*27+k*3;return p3(self.n[o],self.n[o+1],self.n[o+2]);}
     int up;int on;                                  // up: how high the lower sole is off the ground, mm; on: the foot it is measured from, or -1 for whichever is lower
 }
-export Stance standing_pose(){Stance p=new Stance{n:new List<int>(76,0),up:0,on:-1};
+export Stance standing_pose(){Stance p=new Stance{n:new List<int>(78,0),up:0,on:-1};
     for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*52,-84,4);p.forearm(s,a*40,-88,22);p.hand(s,a*30,-90,24);p.palm(s,-a*92,-20,10);p.thigh(s,a*9,-99,2);p.shin(s,a*3,-99,-3);p.foot(s,a*20,0,98);p.knee(s,a*14,0,99);p.fingers(s,260,120,300);}return p;}
 export Stance stance_between(Stance a,Stance b,int i,int n){Stance p=new Stance{n:new List<int>(),on:b.on,up:a.up+(b.up-a.up)*i/n};for(int k=0;k<a.n.len();k+=1){p.n.push(a.n[k]+(b.n[k]-a.n[k])*i/n);}for(int k=0;k<9;k+=1){p.turn_(k,a.fine(k)+(b.fine(k)-a.fine(k))*i/n);}return p;}
 // Something round held in a hand: its middle, the way of its long axis, its thickness and half its length, 1/32 mm.
@@ -42,8 +42,8 @@ export struct Held { P3 mid;P3 along;int rad;int half;
     // About how far a place is from its surface.
     int off(P3 p){int x=p.x-self.mid.x;int y=p.y-self.mid.y;int z=p.z-self.mid.z;P3 a=self.along;int l=((x*(a.x>>4)+y*(a.y>>4)+z*(a.z>>4))>>16);int more=l*self.rad/self.half-l;x+=(a.x*more)>>20;y+=(a.y*more)>>20;z+=(a.z*more)>>20;return whole_root_(x*x+y*y+z*z)-self.rad;}
 }
-export struct Rig { At_ pelvis;At_ waist;At_ chest;At_ neck;At_ head;List<At_> nape;At_ level;At_ straight;List<At_> upper;List<At_> fore;List<At_> hand;List<At_> thigh;List<At_> shin;List<At_> foot;List<int> raise;List<int> elbow;List<int> knee;
-    int arm;int forearm;int leg;int shank;List<Held> held;List<int> grip;List<P3> joints;List<int> joint_of;List<P3> rods;List<Fleshed> wears;List<int> working;List<P3> felt;List<int> pulls;List<int> strain;List<int> swell;int air;                // working: how hard each muscle of the neck pulls, thousandths (lib/thews); grip: curl, spread and thumb, each side; nape: the joints of the neck, lowest first; level: where the head would be if it looked straight ahead of the chest; straight: where the fifth joint would be then; felt: which way each soft part is pulled (lib/fat); pulls: how hard each muscle works, if known; swell: how full each is, if it is not to be worked out (lib/swell)
+export struct Rig { At_ pelvis;At_ waist;At_ chest;At_ neck;At_ head;List<At_> nape;At_ level;At_ straight;List<At_> upper;List<At_> fore;List<At_> hand;List<At_> thigh;List<At_> shin;List<At_> foot;List<At_> toes;List<int> raise;List<int> elbow;List<int> knee;
+    int arm;int forearm;int leg;int shank;List<Held> held;List<int> grip;List<P3> joints;List<int> joint_of;List<P3> rods;List<Fleshed> wears;List<int> working;List<P3> felt;List<int> pulls;List<int> strain;List<int> swell;int air;Physique whose;                // working: how hard each muscle of the neck pulls, thousandths (lib/thews); whose: the body it was made for; grip: curl, spread and thumb, each side; nape: the joints of the neck, lowest first; level: where the head would be if it looked straight ahead of the chest; straight: where the fifth joint would be then; felt: which way each soft part is pulled (lib/fat); pulls: how hard each muscle works, if known; swell: how full each is, if it is not to be worked out (lib/swell)
     // Breath: `shows` is how full the lungs look, from Lungs.shows (lib/breath): 0 at rest, 1000 full, -1000 emptied. The trunk's clay fills by it, and the shoulders ride up and
     // take the arms with them, about 8 mm for a whole breath. A deep breath also straightens the back below the shoulder blades, and one blown right out rounds it: the chest tips, the
     // shoulders and neck go with it, and the head stays level. This is what is seen of a hard breath from far off. Any time after `rigged`.
@@ -54,7 +54,8 @@ export struct Rig { At_ pelvis;At_ waist;At_ chest;At_ neck;At_ head;List<At_> n
     // How far a place goes when the chest tips forward about its foot.
     P3 tipped_(P3 p,int si,int co){P3 q=self.chest.back(p);return less_to_(self.chest.put(q.x,(q.y*co-q.z*si)>>20,(q.z*co+q.y*si)>>20),p);}
     void shift(int x,int y,int z){List<At_> l=self.all();for(int i=0;i<l.len();i+=1){l[i].o=p3(l[i].o.x+x,l[i].o.y+y,l[i].o.z+z);}for(int i=0;i<self.rods.len();i+=1){self.rods[i]=and_to_(self.rods[i],p3(x,y,z));}for(int i=0;i<self.joints.len();i+=1){self.joints[i]=and_to_(self.joints[i],p3(x,y,z));}}
-    List<At_> all(){List<At_> l=new List<At_>();l.push(self.pelvis);l.push(self.waist);l.push(self.chest);l.push(self.neck);l.push(self.head);for(int s=0;s<2;s+=1){l.push(self.upper[s]);l.push(self.fore[s]);l.push(self.hand[s]);l.push(self.thigh[s]);l.push(self.shin[s]);l.push(self.foot[s]);}for(int i=0;i<self.nape.len();i+=1){l.push(self.nape[i]);}l.push(self.level);l.push(self.straight);return l;}
+    // Six bones a side, then the neck. What wears clothes counts them (lib/tailor), so a new bone goes on the end.
+    List<At_> all(){List<At_> l=new List<At_>();l.push(self.pelvis);l.push(self.waist);l.push(self.chest);l.push(self.neck);l.push(self.head);for(int s=0;s<2;s+=1){l.push(self.upper[s]);l.push(self.fore[s]);l.push(self.hand[s]);l.push(self.thigh[s]);l.push(self.shin[s]);l.push(self.foot[s]);}for(int i=0;i<self.nape.len();i+=1){l.push(self.nape[i]);}l.push(self.level);l.push(self.straight);l.push(self.toes[0]);l.push(self.toes[1]);return l;}
 }
 export P3 and_to_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
 P3 less_to_(P3 a,P3 b){return p3(a.x-b.x,a.y-b.y,a.z-b.z);}
@@ -103,7 +104,7 @@ export Rig rigged_(Physique b,Stance p,At_ hd,List<int> working){
     mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
     // The root of the neck is the joint below the seventh vertebra. From there the neck leans forward, so that the ears come over the front of the shoulders.
     P3 root=ch.put(0,spine*432/1000,-spine*64/1000);List<At_> nape=necked_(root,ch,hd,spine*145/1000,spine*74/1000,b.head);hd=nape[JOINTS_];nape.pop();At_ nk=new At_{o:root,x:nape[2].x,y:nape[2].y,z:nape[2].z};List<At_> upright=necked_(root,ch,ch,spine*145/1000,spine*74/1000,b.head);At_ level=upright[JOINTS_];At_ straight=upright[4];
-    Rig r=new Rig{pelvis:pel,waist:mid,chest:ch,neck:nk,head:hd,nape:nape,level:level,straight:straight,upper:new List<At_>(),fore:new List<At_>(),hand:new List<At_>(),thigh:new List<At_>(),shin:new List<At_>(),foot:new List<At_>(),raise:new List<int>(),elbow:new List<int>(),knee:new List<int>(),arm:h*184/1000,forearm:h*148/1000,leg:h*b.legs*462/1000000,shank:h*b.legs*464/1000000,held:new List<Held>(),grip:new List<int>(),joints:new List<P3>(),rods:new List<P3>(),wears:new List<Fleshed>(),joint_of:new List<int>(),working:working,felt:pads_at_rest(),pulls:new List<int>(),strain:new List<int>(),swell:new List<int>(),air:0};for(int s=0;s<2;s+=1){for(int k=0;k<3;k+=1){r.grip.push(p.n[12+s*27+21+k]);}}
+    Rig r=new Rig{pelvis:pel,waist:mid,chest:ch,neck:nk,head:hd,nape:nape,level:level,straight:straight,upper:new List<At_>(),fore:new List<At_>(),hand:new List<At_>(),thigh:new List<At_>(),shin:new List<At_>(),foot:new List<At_>(),toes:new List<At_>(),raise:new List<int>(),elbow:new List<int>(),knee:new List<int>(),arm:h*184/1000,forearm:h*148/1000,leg:h*b.legs*462/1000000,shank:h*b.legs*464/1000000,held:new List<Held>(),grip:new List<int>(),joints:new List<P3>(),rods:new List<P3>(),wears:new List<Fleshed>(),joint_of:new List<int>(),working:working,felt:pads_at_rest(),pulls:new List<int>(),strain:new List<int>(),swell:new List<int>(),air:0,whose:b};for(int s=0;s<2;s+=1){for(int k=0;k<3;k+=1){r.grip.push(p.n[12+s*27+21+k]);}}
     int low=1<<40;
     for(int s=0;s<2;s+=1){int a=1-2*s;
         P3 ua=one_long(p.w(s,0));P3 fa=one_long(p.w(s,1));P3 hn=one_long(p.w(s,2));P3 pm=one_long(p.w(s,3));
@@ -118,13 +119,34 @@ export Rig rigged_(Physique b,Stance p,At_ hd,List<int> working){
         if(dot_(bk,pel.x)<0&&kf<WHOLE*6/10&&dot_(th,sh)>0){kf=0;if(dot_(stand,pel.x)<0){stand=less_(stand);}}P3 kx=stand;if(kf>4000){kx=partly_to(stand,one_long(bk),m_clamp(kf/400,0,1024));}
         At_ tf=hung_(pel.put(a*b.hip*h/2000,0,0),th,one_long(kx));r.thigh.push(tf);At_ sf=hung_(tf.put(0,-r.leg,0),sh,tf.x);r.shin.push(sf);r.knee.push(WHOLE-dot_(th,sh));
         P3 ao=sf.put(0,-r.shank,0);P3 fx=one_long(across_both(less_(sh),ft));if(p.n[75]>0){fx=soled_(fx,ft,p.n[75]);}P3 fy=one_long(across_both(ft,fx));r.foot.push(new At_{o:ao,x:fx,y:fy,z:ft});
-        int sole=h*46/1000;int fl=h*152/1000;P3 heel=r.foot[s].put(0,-sole,-fl*26/100);P3 toe=r.foot[s].put(0,-sole,fl*70/100);if(p.on<0||p.on==s){low=m_min(low,m_min(heel.y,toe.y));}}
+        r.toes.push(toes_of_(r.foot[s],h,p.n[76+s]));if(p.on<0||p.on==s){for(int e=0;e<3;e+=1){low=m_min(low,sole_of(b,r,s,e).y);}}}
     r.shift(0,p.up*PER_MM-low,0);return r;}
+// The toes go up and down about the ball of the foot: a joint 43 hundredths of the foot's length ahead of the ankle and 8 thousandths of height above the sole. Their frame points along them, and is the foot's own when they are straight.
+export const int BALL_AHEAD=43;export const int BALL_UP=8;
+At_ toes_of_(At_ f,int h,int up){int t=(up*WHOLE_TURN/(360*64)+WHOLE_TURN)%WHOLE_TURN;int s=turn_sine_(t);int c=turn_cosine_(t);return new At_{o:f.put(0,-h*(46-BALL_UP)/1000,h*152/1000*BALL_AHEAD/100),x:f.x,y:spun_(f.y,less_(f.z),s,c),z:spun_(f.z,f.y,s,c)};}
+export At_ toes_on(Physique b,At_ foot,int up){return toes_of_(foot,b.tall*PER_MM,up);}
+// Where the sole is: 0 under the heel, 1 under the end of the toes, 2 under the ball of the foot.
+export const int HEEL_END=0;export const int TOE_END=1;export const int BALL_END=2;
+export P3 sole_of(Physique b,Rig r,int s,int which){int h=b.tall*PER_MM;int fl=h*152/1000;if(which==TOE_END){return r.toes[s].put(0,-h*BALL_UP/1000,fl*(70-BALL_AHEAD)/100);}int z=-fl*26/100;if(which==BALL_END){z=fl*BALL_AHEAD/100;}return r.foot[s].put(0,-h*46/1000,z);}
+// How far the toes bend, 64ths of a degree, under a planted foot whose heel is up by `down` of the same, or whose toes are up where that is less than nothing. They lie flat and bend as the heel comes up, until they will bend no more; then they are on their ends. Before a heel lands they are drawn up, and let down with the foot.
+export const int TOES_ROLL=46;
+export int toes_bend_(int down){if(down<=0){return m_min((0-down)*6/10,14*64);}return m_min(down,TOES_ROLL*64)+m_clamp(down-70*64,0,30*64);}
+// And under one in the air, `t` ms after it left the ground and `left` before it lands: they let go, stay a little up to clear the ground, and are ready before it lands.
+export int toes_in_air_(int was,int next,int t,int left){int up=was+(6*64-was)*eased_part_(t,110)/1024;return next+(up-next)*eased_part_(left,90)/1024;}
+int eased_part_(int t,int all_){int u=m_clamp(t*1024/all_,0,1024);return (((u*u)>>10)*(3072-2*u))>>10;}
+// Where the ankle is when a foot rolls forward over its toes, of a body `h` high: z ahead of where it stands with the foot flat, and y above the ground, in the units of h.
+export P3 rolled_over_(int h,int down,int up){int e=m_max(down-up,0);int a=(down*WHOLE_TURN/(360*64)+WHOLE_TURN)%WHOLE_TURN;int o=(e*WHOLE_TURN/(360*64)+WHOLE_TURN)%WHOLE_TURN;int s=turn_sine_(a);int c=turn_cosine_(a);int se=turn_sine_(o);int ce=turn_cosine_(o);int fl=h*152/1000;int joint=fl*BALL_AHEAD/100;int tip=fl*(70-BALL_AHEAD)/100;int high=h*BALL_UP/1000;int rest=h*(46-BALL_UP)/1000;
+    return p3(0,((tip*se)>>20)+((high*ce)>>20)+((joint*s)>>20)+((rest*c)>>20),joint+tip-((tip*ce)>>20)+((high*se)>>20)-((joint*c)>>20)+((rest*s)>>20));}
+// How far below the ankle the lowest of heel, ball and toes is, in the units of h.
+export int lowest_under_(int h,int down,int up){int e=down-up;int a=((down*WHOLE_TURN/(360*64))%WHOLE_TURN+WHOLE_TURN)%WHOLE_TURN;int o=((e*WHOLE_TURN/(360*64))%WHOLE_TURN+WHOLE_TURN)%WHOLE_TURN;int s=turn_sine_(a);int c=turn_cosine_(a);int fl=h*152/1000;int joint=fl*BALL_AHEAD/100;int sole=(h*46/1000*c)>>20;int ball=sole+((joint*s)>>20);int heel=sole-((fl*26/100*s)>>20);
+    int toe=((h*(46-BALL_UP)/1000*c)>>20)+((joint*s)>>20)+((h*BALL_UP/1000*turn_cosine_(o))>>20)+((fl*(70-BALL_AHEAD)/100*turn_sine_(o))>>20);return m_max(m_max(ball,heel),toe);}
 // How far along the way from a to b a place is, from a; and how far from the line between them.
 export int onward_(P3 p,P3 a,P3 b){P3 w=one_long(less(b,a));return dot_(less(p,a),w);}
 export int off_line_(P3 p,P3 a,P3 b){int l=m_max(far_apart(a,b),1);int t=m_clamp(onward_(p,a,b)*1024/l,0,1024);return far_apart(p,partly_to(a,b,t));}
 // What had to be put right, over everything somebody was asked to do.
-export struct BodyLimits { int poses;int mended;int most;string worst;int at;int bent;                    // most: degrees, of the part that was turned furthest; bent: rigs that somebody altered by hand after that
-    string says(){if(self.bent>0){return $"{self.bent} rigs were bent out of what a body can do after they were made; {self.mended} of {self.poses} poses were put right";}if(self.mended==0){return $"{self.poses} poses, all within what a body can do";}return $"{self.mended} of {self.poses} poses were put right, the worst the {self.worst}, by {self.most} degrees, in pose {self.at}";}
+export struct BodyLimits { int poses;int mended;int most;string worst;int at;int bent;string excuse;       // most: degrees, of the part that was turned furthest; bent: how many times they were given as bones that no body could have, and those were put right
+    // The one way to have somebody drawn as they were asked to stand, whatever that is. It says so in `says()` from then on.
+    void draw_even_what_no_body_can_do(string because){self.excuse=because;}
+    string says(){if(self.excuse!=""){return $"NOT held to what a body can do: {self.excuse}";}string bones_="";if(self.bent>0){bones_=$"; {self.bent} times the bones they were given had to be put right";}if(self.mended==0){return $"{self.poses} poses, all within what a body can do{bones_}";}return $"{self.mended} of {self.poses} poses were put right, the worst the {self.worst}, by {self.most} degrees, in pose {self.at}{bones_}";}
 }
-export BodyLimits body_limits(){return new BodyLimits{poses:0,mended:0,most:0,worst:"",at:0,bent:0};}
+export BodyLimits body_limits(){return new BodyLimits{poses:0,mended:0,most:0,worst:"",at:0,bent:0,excuse:""};}
