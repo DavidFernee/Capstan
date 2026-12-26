@@ -1,0 +1,365 @@
+// Keel reef: reef fish. Eight fish of the Great Barrier Reef, each lofted from its outline and coloured by its own rule.
+//
+//   Carved f = reef_fish(CHROMIS, 1);        swim: 0 tail to the left, 1 straight, 2 to the right
+//
+// A fish faces +z, up is +y, and its middle is at nought. `grain` says where on the fish a corner is: how far from nose to tail, thousandths;
+// how far up its side, -1000 at the belly to 1000 at the back; and which piece it is of (FISH_BODY and so on).
+//
+// Lengths are those of ordinary grown fish, not the largest recorded. The blue-green chromis is half as deep as it is long and grows to
+// 10 cm (https://fishesofaustralia.net.au/home/species/329). The other outlines and all colours are by eye from general knowledge and
+// were not measured.
+export const int OF_FISH = 50;
+export const int CHROMIS = 0;                // blue-green chromis
+export const int FUSILIER = 1;               // yellowtail fusilier
+export const int SERGEANT = 2;               // sergeant major
+export const int ANTHIAS = 3;                // orange basslet
+export const int BUTTERFLY = 4;              // a yellow butterflyfish
+export const int PARROT = 5;                 // a green parrotfish
+export const int TROUT = 6;                  // coral trout
+export const int CLOWN = 7;                  // a clown anemonefish
+export const int FISH_KINDS = 8;
+const int FISH_BODY = 0;
+const int FISH_FIN = 1;
+const int FISH_TAIL = 2;
+const int FISH_SIDE_FIN = 3;
+
+struct FishCut {
+    int long_;                               // mm, nose to the end of the tail
+    List<int> back;                          // thousandths of the length, at each station
+    List<int> belly;
+    List<int> wide;                          // half the breadth
+    int fin_high;                            // thousandths of the length
+    int fin_from;
+    int fin_to;
+    int fork;                                // how deep the tail is cut in
+    int spread;                              // half the spread of the tail
+}
+const List<int> FISH_AT = water_figures("0 25 70 130 210 310 420 530 640 730 800");
+FishCut fish_cut_(int kind) {
+    if (kind == FUSILIER) {
+        return new FishCut{long_: 270, back: water_figures("0 38 72 100 124 138 138 122 92 60 36"), belly: water_figures("0 34 66 96 120 134 132 114 84 54 34"), wide: water_figures("0 22 42 56 66 70 66 56 40 24 13"), fin_high: 52, fin_from: 300, fin_to: 740, fork: 110, spread: 150};
+    }
+    if (kind == SERGEANT) {
+        return new FishCut{long_: 140, back: water_figures("0 60 116 170 222 254 254 220 152 88 60"), belly: water_figures("0 46 92 140 188 220 222 190 126 74 54"), wide: water_figures("0 30 52 66 76 78 72 58 40 24 14"), fin_high: 84, fin_from: 260, fin_to: 760, fork: 70, spread: 150};
+    }
+    if (kind == ANTHIAS) {
+        return new FishCut{long_: 95, back: water_figures("0 50 92 128 158 172 164 138 102 72 54"), belly: water_figures("0 40 78 112 142 156 150 126 92 62 48"), wide: water_figures("0 26 44 56 64 66 60 48 34 22 13"), fin_high: 100, fin_from: 250, fin_to: 760, fork: 130, spread: 160};
+    }
+    if (kind == BUTTERFLY) {
+        return new FishCut{long_: 150, back: water_figures("0 26 66 150 252 318 332 300 206 96 58"), belly: water_figures("0 22 52 120 206 268 284 256 170 80 54"), wide: water_figures("0 14 30 46 56 58 52 42 30 20 12"), fin_high: 74, fin_from: 250, fin_to: 790, fork: 12, spread: 110};
+    }
+    if (kind == PARROT) {
+        return new FishCut{long_: 360, back: water_figures("0 58 104 142 170 184 182 164 128 88 64"), belly: water_figures("0 52 92 126 152 168 168 150 114 78 60"), wide: water_figures("0 38 62 76 84 86 80 68 50 32 18"), fin_high: 56, fin_from: 260, fin_to: 780, fork: 26, spread: 116};
+    }
+    if (kind == TROUT) {
+        return new FishCut{long_: 480, back: water_figures("0 40 74 104 130 144 142 124 96 70 54"), belly: water_figures("0 46 80 108 128 138 134 114 84 60 50"), wide: water_figures("0 34 58 74 84 86 78 64 44 28 17"), fin_high: 62, fin_from: 310, fin_to: 760, fork: 14, spread: 108};
+    }
+    if (kind == CLOWN) {
+        return new FishCut{long_: 80, back: water_figures("0 64 116 156 186 198 192 172 140 104 78"), belly: water_figures("0 52 100 142 172 186 182 160 126 94 74"), wide: water_figures("0 34 58 74 84 86 80 66 48 32 18"), fin_high: 84, fin_from: 250, fin_to: 780, fork: 0, spread: 104};
+    }
+    return new FishCut{long_: 85, back: water_figures("0 52 104 154 200 226 222 188 130 82 58"), belly: water_figures("0 46 92 138 180 206 204 174 118 72 52"), wide: water_figures("0 28 48 62 70 72 66 54 38 24 14"), fin_high: 78, fin_from: 260, fin_to: 760, fork: 120, spread: 160};
+}
+export int fish_long(int kind) {
+    return fish_cut_(kind).long_;
+}
+// How far to the side the body is thrown there, thousandths of the length. Little at the head and most at the tail.
+int fish_swung_(int at_, int swim) {
+    int u = m_max(at_ - 250, 0);
+    return (swim - 1) * u * u / 1000 * 120 / 562 + (1 - swim) * (1000 - u) * 6 / 1000;
+}
+int fish_corner_(Carved o, FishCut c, int swim, int at_, int up, int out_, P3 n, int g1, int piece) {
+    int l = c.long_ * PER_MM;
+    P3 p = p3((out_ + fish_swung_(at_, swim)) * l / 1000, up * l / 1000, (480 - at_) * l / 1000);
+    return coral_corner(o, p, n, at_, g1, piece);
+}
+int fish_through_(List<int> l, int at_) {
+    int i = 0;
+    while (i < FISH_AT.len() - 2 && FISH_AT[i + 1] <= at_) {
+        i += 1;
+    }
+    return l[i] + (l[i + 1] - l[i]) * (m_clamp(at_, FISH_AT[i], FISH_AT[i + 1]) - FISH_AT[i]) / (FISH_AT[i + 1] - FISH_AT[i]);
+}
+export Carved reef_fish(int kind, int swim) {
+    Carved o = carved();
+    int part = o.part(OF_FISH, kind, swim);
+    FishCut c = fish_cut_(kind);
+    List<int> along = eased_through(FISH_AT, 3);
+    List<int> back = eased_through(c.back, 3);
+    List<int> belly = eased_through(c.belly, 3);
+    List<int> wide = eased_through(c.wide, 3);
+    int m = 26;
+    int rows = along.len();
+    for (int i = 0; i < rows; i += 1) {
+        int b = m_max(i - 1, 0);
+        int f = m_min(i + 1, rows - 1);
+        int run = m_max(along[f] - along[b], 1);
+        for (int j = 0; j < m; j += 1) {
+            int a = j * 65536 / m;
+            int x = turn_cosine_(a) >> 10;
+            int y = turn_sine_(a) >> 10;
+            int high = back[i];
+            int grows = back[f] - back[b];
+            if (y < 0) {
+                high = belly[i];
+                grows = belly[f] - belly[b];
+            }
+            high = m_max(high, 2);
+            int broad = m_max(wide[i], 2);
+            // a fish is keeled above and below: thinner there than an oval
+            int thin = 1024 - y * y / 1024 * 160 / 1024;
+            P3 n = one_long(p3(x * high * 64, y * broad * 64, (grows * m_abs(y) / 1024 * broad + (wide[f] - wide[b]) * m_abs(x) / 1024 * high) * 65536 / run));
+            int _c = fish_corner_(o, c, swim, along[i], y * high / 1024, x * broad / 1024 * thin / 1024, n, y * 1000 / 1024, FISH_BODY);
+        }
+    }
+    for (int i = 0; i < rows - 1; i += 1) {
+        for (int j = 0; j < m; j += 1) {
+            int a = i * m + j;
+            int b = i * m + (j + 1) % m;
+            o.face_(part, a, b, a + m, false);
+            o.face_(part, b, b + m, a + m, false);
+        }
+    }
+    // the fins along the back and under the tail
+    for (int s = 0; s < 2; s += 1) {
+        int from_ = c.fin_from;
+        int sign = 1;
+        if (s == 1) {
+            from_ = 540;
+            sign = -1;
+        }
+        int first = o.pos.len() / 3;
+        int n = 20;
+        for (int i = 0; i <= n; i += 1) {
+            int at_ = from_ + (c.fin_to - from_) * i / n;
+            int root = fish_through_(c.back, at_);
+            if (s == 1) {
+                root = fish_through_(c.belly, at_);
+            }
+            int e = i * 1000 / n;
+            int high = c.fin_high * (m_min(e * 6, 1000) * (720 + e * 280 / 1000) / 1000) / 1000;
+            if (e > 850) {
+                high = high * (1000 - (e - 850) * 4) / 1000;
+            }
+            high = high * (960 + (i & 1) * 80) / 1000;
+            for (int k = 0; k < 3; k += 1) {
+                int _c = fish_corner_(o, c, swim, at_ + k * high / 4, sign * (root * 94 / 100 + high * k / 2), 0, p3(WHOLE, 0, 0), k * 500, FISH_FIN);
+            }
+        }
+        for (int i = 0; i < n; i += 1) {
+            for (int k = 0; k < 2; k += 1) {
+                int a = first + i * 3 + k;
+                o.face_(part, a, a + 1, a + 3, false);
+                o.face_(part, a + 1, a + 4, a + 3, false);
+            }
+        }
+    }
+    // the tail
+    int first = o.pos.len() / 3;
+    int n = 24;
+    for (int i = 0; i <= n; i += 1) {
+        int t = i * 2000 / n - 1000;
+        int root = back[rows - 1];
+        for (int k = 0; k < 4; k += 1) {
+            int end_ = 1000 - c.fork * (1000 - m_abs(t)) / 1000 - m_max(m_abs(t) - 860, 0) / 3;
+            int at_ = 785 + (end_ - 785) * k / 3;
+            int up = t * (root * 9 / 10 + (c.spread - root * 9 / 10) * k * (6 - k) / 9) / 1000;
+            int _c = fish_corner_(o, c, swim, at_, up, 0, p3(WHOLE, 0, 0), t, FISH_TAIL);
+        }
+    }
+    for (int i = 0; i < n; i += 1) {
+        for (int k = 0; k < 3; k += 1) {
+            int a = first + i * 4 + k;
+            o.face_(part, a, a + 1, a + 4, false);
+            o.face_(part, a + 1, a + 5, a + 4, false);
+        }
+    }
+    // the two fins at its sides, out like oars, and the pair under the chest
+    for (int s = -1; s <= 1; s += 2) {
+        for (int low = 0; low < 2; low += 1) {
+            int f = o.pos.len() / 3;
+            int out0 = fish_through_(c.wide, 270) * 9 / 10;
+            int from_ = 270;
+            int drop = -fish_through_(c.belly, 270) * 2 / 10;
+            int size = 150;
+            if (low == 1) {
+                from_ = 330;
+                drop = -fish_through_(c.belly, 330) * 92 / 100;
+                out0 = out0 / 4;
+                size = 120;
+            }
+            for (int i = 0; i <= 8; i += 1) {
+                int a = i * 1000 / 8 - 500;
+                for (int k = 0; k < 2; k += 1) {
+                    int far = size * k * (1000 - m_abs(a) * 6 / 10) / 1000;
+                    int up = drop + a * (22 + far / 2) / 1000 - low * far * 5 / 10;
+                    int _c = fish_corner_(o, c, swim, from_ + far * 8 / 10, up, s * (out0 + far * (6 - low * 4) / 10), one_long(p3(s * WHOLE, 0, WHOLE / 2)), k * 1000, FISH_SIDE_FIN);
+                }
+            }
+            for (int i = 0; i < 8; i += 1) {
+                int a = f + i * 2;
+                o.face_(part, a, a + 1, a + 2, false);
+                o.face_(part, a + 1, a + 3, a + 2, false);
+            }
+        }
+    }
+    size_up(o);
+    return o;
+}
+// Colours, 1/4096 of the light that falls. at_, up and piece are the grain; own: a number of the fish's own.
+export void fish_look(Paints p, Look_ k, int kind, int at_, int up, int piece, int own) {
+    k.rough = 330;
+    k.shine = 1500;
+    k.through = 0;
+    if (piece != FISH_BODY) {
+        k.through = 420;
+        k.rough = 500;
+        k.shine = 600;
+    }
+    FishCut c = FISH_CUTS[kind];
+    int y = up * fish_through_(c.back, at_) / 1000;                 // thousandths of the length above the middle
+    if (up < 0) {
+        y = up * fish_through_(c.belly, at_) / 1000;
+    }
+    if (kind == CHROMIS) {
+        fish_rgb_(k, 0x7FE0C8);
+        if (up > 100) {
+            fish_to_(k, 0x4FB6D8, m_min((up - 100) * 2, 900));
+        }
+        fish_to_(k, 0xD8F4EA, m_clamp(-up - 200, 0, 600));
+    } else if (kind == FUSILIER) {
+        fish_rgb_(k, 0x6FA6CC);
+        fish_to_(k, 0xE6E9E4, m_clamp(-up * 11 / 10, 0, 900));
+        if ((piece == FISH_BODY && up * 10 > 9000 - at_ * 11) || piece == FISH_TAIL) {
+            fish_to_(k, 0xF2C81E, 940);
+        }
+    } else if (kind == SERGEANT) {
+        fish_rgb_(k, 0xDDE4DA);
+        if (up > 250) {
+            fish_to_(k, 0xE8CF3A, m_min((up - 250) * 2, 850));
+        }
+        int band = (at_ + 40) % 135;
+        if (piece == FISH_BODY && at_ > 170 && band < 58) {
+            fish_to_(k, 0x1B2230, 930);
+        }
+        if (piece == FISH_TAIL) {
+            fish_rgb_(k, 0xAEB9B4);
+        }
+    } else if (kind == ANTHIAS) {
+        fish_rgb_(k, 0xF08A3A);
+        fish_to_(k, 0xF4B49A, m_clamp(-up, 0, 700));
+        if (piece != FISH_BODY) {
+            fish_to_(k, 0xF6A84A, 500);
+        }
+    } else if (kind == BUTTERFLY) {
+        fish_rgb_(k, 0xF4CE1C);
+        if (up < 0) {
+            fish_to_(k, 0xF6E27A, m_min(-up, 500));
+        }
+        if (piece == FISH_BODY && at_ > 78 && at_ < 142) {
+            fish_to_(k, 0x15161C, 950);
+        }
+        if (piece == FISH_BODY && ((y + at_ / 2) % 34) < 6 && at_ > 170) {
+            fish_to_(k, 0xD89A18, 500);
+        }
+        if (at_ > 770 && at_ < 810) {
+            fish_to_(k, 0x15161C, 900);
+        }
+    } else if (kind == PARROT) {
+        fish_rgb_(k, 0x2FA796);
+        // each scale edged with pink
+        int row = (y + 2000) / 26;
+        int cell = (at_ + (row % 2) * 17) % 34;
+        if (piece == FISH_BODY && at_ > 200 && (cell < 7 || (y + 2000) % 26 < 5)) {
+            fish_to_(k, 0xE58A8C, 560);
+        }
+        if (at_ < 200) {
+            fish_to_(k, 0x3FC7B0, 500);
+        }
+        if (piece == FISH_FIN && up > 300 && up < 800) {
+            fish_to_(k, 0xE87A92, 800);
+        }
+    } else if (kind == TROUT) {
+        fish_rgb_(k, 0xB0472E);
+        fish_to_(k, 0xD9A287, m_clamp(-up, 0, 700));
+        int i = at_ / 30;
+        int j = (y + 1000) / 26;
+        int dx = at_ - i * 30 - 9 - dice(i, j) * 12 / 1023;
+        int dy = y + 1000 - j * 26 - 8 - dice(i, j + 90) * 10 / 1023;
+        if (dx * dx + dy * dy < 13) {
+            fish_to_(k, 0x4FB4F0, 950);
+        }
+    } else {
+        fish_rgb_(k, 0xE9671A);
+        bool white = (at_ > 205 && at_ < 285) || (at_ > 480 && at_ < 580 - up / 30) || (at_ > 745 && at_ < 800);
+        bool edge = (at_ > 193 && at_ < 297) || (at_ > 468 && at_ < 592 - up / 30) || (at_ > 733 && at_ < 812);
+        if (piece == FISH_BODY && edge) {
+            fish_to_(k, 0x15130F, 930);
+        }
+        if (piece == FISH_BODY && white) {
+            fish_rgb_(k, 0xF1F0EA);
+        }
+        if (piece != FISH_BODY && (up > 860 || up < -860)) {
+            fish_to_(k, 0x15130F, 900);
+        }
+    }
+    if (piece == FISH_BODY) {
+        int ex = at_ - 84;
+        int ey = y - 22;
+        int r = whole_root_(ex * ex + ey * ey);
+        int size = 24;
+        if (kind == TROUT || kind == PARROT || kind == FUSILIER) {
+            size = 17;
+        }
+        if (r < size) {
+            fish_rgb_(k, 0xC8C4A8);
+            k.rough = 120;
+        }
+        if (r < size * 62 / 100) {
+            fish_rgb_(k, 0x08090B);
+        }
+        // the edge of the gill cover
+        int g = m_abs(whole_root_((at_ - 120) * (at_ - 120) + y * y) - 85);
+        if (at_ > 120 && g < 4) {
+            fish_dim_(k, 720);
+        }
+        // scales: a fine sheen, no two rows quite alike
+        fish_dim_(k, 900 + dice(at_ / 12, (y + 1000) / 12 + own) * 200 / 1023);
+    } else {
+        fish_dim_(k, 800 + dice((at_ + up / 6) / 9, 5) * 260 / 1023);
+    }
+}
+const List<FishCut> FISH_CUTS = fish_cuts_();
+List<FishCut> fish_cuts_() {
+    List<FishCut> l = new List<FishCut>();
+    for (int i = 0; i < FISH_KINDS; i += 1) {
+        l.push(fish_cut_(i));
+    }
+    return l;
+}
+export int reef_line(int v) {                    // a screen's 0 to 255 as light, 1/4096
+    return REEF_LINES[v & 255];
+}
+const List<int> REEF_LINES = reef_lines_();
+List<int> reef_lines_() {
+    List<int> l = new List<int>();
+    for (int i = 0; i < 256; i += 1) {
+        l.push(q_to(q_pow(qn(i + 14, 269), qn(24, 10)), 4096));
+    }
+    l[0] = 6;
+    return l;
+}
+export void fish_rgb_(Look_ k, int c) {
+    k.r = reef_line(c >> 16);
+    k.g = reef_line(c >> 8);
+    k.b = reef_line(c);
+}
+export void fish_to_(Look_ k, int c, int w) {
+    k.r += (reef_line(c >> 16) - k.r) * w / 1000;
+    k.g += (reef_line(c >> 8) - k.g) * w / 1000;
+    k.b += (reef_line(c) - k.b) * w / 1000;
+}
+export void fish_dim_(Look_ k, int w) {
+    k.r = k.r * w / 1000;
+    k.g = k.g * w / 1000;
+    k.b = k.b * w / 1000;
+}

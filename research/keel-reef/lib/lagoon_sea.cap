@@ -1,0 +1,131 @@
+// Keel reef: lagoon sea. The top of the water over the reef: how high it stands, how it slopes and how it moves. It draws nothing.
+//
+//   ReefSea sea = lee_of_reef();
+//   sea.at(x, z, ms);          how high the water stands above its rest there and then, 1/32 mm
+//   sea.flow(x, y, z, ms);     how fast the water goes there, y below its rest: sea.vx sea.vy sea.vz, 1/32 mm a second
+//
+// The three calls are the ones agreed with Whitehaven Beach's sea and with the swimmers, so that either sea can stand in for the other.
+// `depth` belongs to the ground under it: reef_depth in lib/reef.
+//
+// Sixteen trains of waves, each a sine, running at the speed deep water gives a wave of that length. The sizes are by eye: a light trade
+// wind on water sheltered by a reef, about 15 cm from trough to crest. Places 1/32 mm, x and z level, y up.
+export const int SEA_TRAINS = 16;
+const int SEA_EACH = 6;
+export struct ReefSea {
+    List<int> t;                  // for each: which way, 1/1024, x and z; length mm; height mm/100; where it begins; its speed mm a second
+    int stream_x;                 // the tide's stream, mm a second
+    int stream_z;
+    int vx;
+    int vy;
+    int vz;
+    int nx;                       // the slope, as a way straight out of the water, 1/2^14
+    int ny;
+    int nz;
+    int hxx;                      // how it curves, thousandths to a metre
+    int hxz;
+    int hzz;
+    int turn_(int o, int x, int z, int ms) {
+        List<int> t = self.t;
+        return (((x * t[o] + z * t[o + 1]) - t[o + 5] * ms / 1000 * 1024) * 64) / t[o + 2] + t[o + 4];
+    }
+    int at(int x, int z, int ms) {
+        x = x / 32;
+        z = z / 32;
+        int h = 0;
+        for (int i = 0; i < SEA_TRAINS; i += 1) {
+            int o = i * SEA_EACH;
+            h += self.t[o + 3] * (turn_sine_(self.turn_(o, x, z, ms)) >> 10) / 1024;
+        }
+        return h * 32 / 100;
+    }
+    void flow(int x, int y, int z, int ms) {
+        x = x / 32;
+        z = z / 32;
+        y = m_max(-y, 0) / 32;
+        int fx = self.stream_x * 100;
+        int fy = 0;
+        int fz = self.stream_z * 100;
+        for (int i = 0; i < SEA_TRAINS; i += 1) {
+            int o = i * SEA_EACH;
+            int a = self.turn_(o, x, z, ms);
+            int fall = q_to(q_exp(-qn(y * 6283 / 1000, self.t[o + 2])), 1024);
+            int v = self.t[o + 3] * 6283 / 1000 * self.t[o + 5] / self.t[o + 2] * fall / 1024;
+            int s = turn_sine_(a) >> 10;
+            fx += v * s / 1024 * self.t[o] / 1024;
+            fz += v * s / 1024 * self.t[o + 1] / 1024;
+            fy -= v * (turn_cosine_(a) >> 10) / 1024;
+        }
+        self.vx = fx * 32 / 100;
+        self.vy = fy * 32 / 100;
+        self.vz = fz * 32 / 100;
+    }
+    // The slope and the curve of it. down: mm of water beneath; the sun is not a point, so waves shorter than its spread down there have no say.
+    void ripple(int x, int z, int ms, int down) {
+        x = x / 32;
+        z = z / 32;
+        int gx = 0;
+        int gz = 0;
+        int a = 0;
+        int b = 0;
+        int d = 0;
+        List<int> t = self.t;
+        for (int i = 0; i < SEA_TRAINS; i += 1) {
+            int o = i * SEA_EACH;
+            int long_ = t[o + 2];
+            int say = 1024;
+            if (down > 0) {
+                say = m_clamp((long_ * 1024 / m_max(down, 1) - 30) * 1024 / 110, 0, 1024);
+                if (say == 0) {
+                    break;
+                }
+            }
+            int cx = t[o];
+            int cz = t[o + 1];
+            int n = self.turn_(o, x, z, ms);
+            int s = t[o + 3] * 1029 * (turn_cosine_(n) >> 10) / long_ / 1024 * say / 1024;
+            gx += s * cx / 1024;
+            gz += s * cz / 1024;
+            int h = -t[o + 3] * 394784 / long_ * 1024 / long_ * (turn_sine_(n) >> 10) / 1024 * say / 1048576;
+            a += h * cx / 1024 * cx / 1024;
+            b += h * cx / 1024 * cz / 1024;
+            d += h * cz / 1024 * cz / 1024;
+        }
+        int l = whole_root_(268435456 + gx * gx + gz * gz);
+        self.nx = -gx * 16384 / l;
+        self.ny = 16384 * 16384 / l;
+        self.nz = -gz * 16384 / l;
+        self.hxx = a;
+        self.hxz = b;
+        self.hzz = d;
+    }
+    // How many times brighter than even the sun is `down` mm below that place, thousandths: the waves are lenses.
+    int gathers(int x, int z, int ms, int down) {
+        if (down <= 0) {
+            return 1000;
+        }
+        self.ripple(x, z, ms, down);
+        int k = down / 4;
+        int a = 1000 + self.hxx * k / 1000;
+        int b = self.hxz * k / 1000;
+        int d = 1000 + self.hzz * k / 1000;
+        int e = m_abs((a * d - b * b) / 1000);
+        return m_clamp(1000000 / m_max(e, 160), 260, 5200);
+    }
+}
+export ReefSea lee_of_reef() {
+    List<int> t = new List<int>();
+    int long_ = 8600;
+    for (int i = 0; i < SEA_TRAINS; i += 1) {
+        // Most run with the wind, within some 50 degrees of it; the shortest go every way.
+        int off = (dice(i, 41) - 512) * (9000 + i * 1500) / 512;
+        int a = 11000 + off;
+        t.push(turn_cosine_(a & 65535) >> 10);
+        t.push(turn_sine_(a & 65535) >> 10);
+        t.push(long_);
+        t.push(long_ * 58 / 100 * (60 + dice(i, 47) * 60 / 1023) / 100);        // hundredths of a mm: about a hundred and seventieth of its length
+        t.push(dice(i, 43) * 64);
+        t.push(whole_root_(9810 * long_ / 6283 * 1000));
+        long_ = long_ * 77 / 100;
+    }
+    return new ReefSea{t: t, stream_x: 40, stream_z: 90, vx: 0, vy: 0, vz: 0, nx: 0, ny: 16384, nz: 0, hxx: 0, hxz: 0, hzz: 0};
+}

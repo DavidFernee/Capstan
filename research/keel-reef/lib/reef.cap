@@ -1,0 +1,771 @@
+// Keel reef: reef. The ground of a reef, what grows on it and what swims over it, and finding what a line of sight meets there.
+//
+//   ReefWorld w = reef_world(7);                    the slope, its corals and its fish, from the number 7
+//   w.school(FUSILIER, 60, reef_mm(0, 8000, 9000), 1500, 90, 12, 5);   sixty of them, 1.5 m about there, heading 90 degrees
+//   w.ready();                                      after the last thing is put in
+//   if (w.seek(ox, oy, oz, dx, dy, dz, far, false)) { w.at_ ... w.surface(paints, look, ...); }
+//
+// A colony is made once and stood in hundreds of places, each turned, sized and coloured its own way. So the whole reef, some fifteen
+// thousand colonies, takes no more room than two dozen of them.
+//
+// THE PLACE is invented. It is laid out like the front of a reef in the outer Whitsundays: a flat top 4 m down, a slope cut into spurs and
+// grooves, and white sand at 12 to 13 m. How much of it is coral follows the Institute of Marine Science's surveys of 2021: 35 to 60 per cent
+// at Hardy, Hyde and Rebe reefs (https://www.aims.gov.au/reef-monitoring/whitsundays-sector-2021). Which coral grows where is by eye.
+//
+// Places 1/32 mm, y up from the deepest ground; the water stands at REEF_TOP. mm where a name ends in _mm.
+export const int REEF_TOP_MM = 14000;
+export const int REEF_TOP = REEF_TOP_MM * PER_MM;
+const int REEF_X0 = -26000;
+const int REEF_X1 = 26000;
+const int REEF_Z0 = -12000;
+const int REEF_Z1 = 50000;
+const int REEF_STEP = 110;
+const int REEF_ONE = 15;                         // numbers to each thing stood in the reef
+export const int GROUND_LOT = -2;
+
+int reef_ease_(int t) {
+    t = m_clamp(t, 0, 1024);
+    return t * t / 1024 * (3072 - 2 * t) / 1024;
+}
+int reef_wave_(int x, int z, int cell, int own) {
+    return soft(x + own * 1000003, z + own * 700001, cell) - 512;
+}
+// How much of a place is reef and not sand, 1/1024.
+export int reef_part(int x, int z) {
+    int e = x + reef_wave_(z, 0, 9000, 1) * 4200 / 512 + (turn_cosine_((z * 5 + 9000) & 65535) >> 10) * 1700 / 1024;
+    int s = reef_ease_((e + 5200) * 1024 / 11000);
+    for (int i = 0; i < REEF_LUMPS.len(); i += 4) {
+        int dx = x - REEF_LUMPS[i];
+        int dz = z - REEF_LUMPS[i + 1];
+        int r = REEF_LUMPS[i + 2] * (1000 + reef_wave_(x, z, 1900, 9) * 330 / 512) / 1000;
+        int t = 1024 - (dx * dx / 1024 + dz * dz / 1024) * 1024 / (r * r / 1024);
+        s = m_max(s, reef_ease_(t * 5 / 4) * REEF_LUMPS[i + 3] / 1000);
+    }
+    return s;
+}
+// Coral heads out on the sand: where, how wide and how high, thousandths of the reef's own height.
+const List<int> REEF_LUMPS = water_figures("-7600 15500 2300 640 -3900 23500 1700 480 -12500 25000 3100 760 -9000 5200 1100 260 -5400 9800 900 230");
+export int reef_ground_mm(int x, int z) {
+    int s = reef_part(x, z);
+    int y = 1300 + s * 8500 / 1024;
+    y += reef_wave_(x, z, 9000, 2) * 260 / 512;
+    y += s * (reef_wave_(x, z, 2900, 3) * 1000 / 512 + reef_wave_(x, z, 1150, 4) * 420 / 512 + reef_wave_(x, z, 420, 5) * 170 / 512) / 1024;
+    // ripples the swell leaves in the sand
+    int bent = x * 3 + z + reef_wave_(x, z, 1500, 6) * 900 / 512;
+    y += (1024 - s) * (turn_sine_((bent * 58) & 65535) >> 10) / 1024 * 11 / 1024;
+    return y;
+}
+// The agreed call: how deep the water is at rest there, 1/32 mm.
+export int reef_depth(int x, int z) {
+    return REEF_TOP - reef_ground_mm(x / PER_MM, z / PER_MM) * PER_MM;
+}
+P3 reef_slope_(int x, int z) {
+    int d = 160;
+    int a = reef_ground_mm(x + d, z) - reef_ground_mm(x - d, z);
+    int b = reef_ground_mm(x, z + d) - reef_ground_mm(x, z - d);
+    return one_long(p3(-a * 4096, d * 2 * 4096, -b * 4096));
+}
+Carved reef_floor_() {
+    Carved o = carved();
+    int part = o.part(OF_CORAL, 99, 1);
+    int nx = (REEF_X1 - REEF_X0) / REEF_STEP + 1;
+    int nz = (REEF_Z1 - REEF_Z0) / REEF_STEP + 1;
+    List<int> high = new List<int>();
+    for (int j = 0; j < nz; j += 1) {
+        for (int i = 0; i < nx; i += 1) {
+            high.push(reef_ground_mm(REEF_X0 + i * REEF_STEP, REEF_Z0 + j * REEF_STEP));
+        }
+    }
+    for (int j = 0; j < nz; j += 1) {
+        for (int i = 0; i < nx; i += 1) {
+            int x = REEF_X0 + i * REEF_STEP;
+            int z = REEF_Z0 + j * REEF_STEP;
+            int a = high[j * nx + m_min(i + 1, nx - 1)] - high[j * nx + m_max(i - 1, 0)];
+            int b = high[m_min(j + 1, nz - 1) * nx + i] - high[m_max(j - 1, 0) * nx + i];
+            P3 n = one_long(p3(-a * 4096, REEF_STEP * 2 * 4096, -b * 4096));
+            int _c = coral_corner(o, reef_mm(x, high[j * nx + i], z), n, reef_part(x, z), 0, 1000);
+        }
+    }
+    for (int j = 0; j < nz - 1; j += 1) {
+        for (int i = 0; i < nx - 1; i += 1) {
+            int a = j * nx + i;
+            o.face_(part, a, a + nx, a + 1, false);
+            o.face_(part, a + 1, a + nx, a + nx + 1, false);
+        }
+    }
+    size_up(o);
+    return o;
+}
+
+export struct ReefWorld {
+    List<Carved> made;                           // each colony and fish, once
+    List<Glade> tree;
+    List<int> stood;                             // REEF_ONE numbers for each place one stands: which, x, y, z, size 1/1024, nine for how it is turned 1/2^14, colour and own number
+    List<int> node;
+    List<int> todo;
+    Carved floor;
+    Glade under;
+    int lot;                                     // what was met: GROUND_LOT, or which thing
+    int tri;
+    int at_;
+    int wb;
+    int wc;
+    int nx;                                      // from `surface`: the lit slope and the true one, 1/2^14
+    int ny;
+    int nz;
+    int gx;
+    int gy;
+    int gz;
+    int makes(Carved f) {
+        self.made.push(f);
+        self.tree.push(glade(f));
+        return self.made.len() - 1;
+    }
+    int things() {
+        return self.stood.len() / REEF_ONE;
+    }
+    // One more of number `which`, in a frame, `size` 1/1024 as large.
+    void stand(int which, At_ f, int size, int rgb, int own) {
+        List<int> l = self.stood;
+        l.push(which);
+        l.push(f.o.x);
+        l.push(f.o.y);
+        l.push(f.o.z);
+        l.push(size);
+        l.push(f.x.x >> 6);
+        l.push(f.x.y >> 6);
+        l.push(f.x.z >> 6);
+        l.push(f.y.x >> 6);
+        l.push(f.y.y >> 6);
+        l.push(f.y.z >> 6);
+        l.push(f.z.x >> 6);
+        l.push(f.z.y >> 6);
+        l.push(f.z.z >> 6);
+        l.push((rgb << 12) | (own & 4095));
+    }
+    // Fish of one kind, `spread` mm about a middle, going one way: degrees round from +z. mess: how far each may differ from that, degrees.
+    void school(int kind, int many, P3 mid, int spread, int way, int mess, int seed) {
+        int first = self.fish_from_ + kind * 3;
+        List<P3> been = new List<P3>();
+        int apart_mm = fish_long(kind) * 11 / 10;
+        for (int i = 0; i < many * 6 && been.len() < many; i += 1) {
+            int h = mix_hash(seed, i + 31) & 1048575;
+            int x = (dice(h, 1) + dice(h, 2) - 1023) * spread / 1023;
+            int y = (dice(h, 3) + dice(h, 4) - 1023) * spread * 42 / 102300;
+            int z = (dice(h, 5) + dice(h, 6) - 1023) * spread * 15 / 10230;
+            P3 p = p3(mid.x + x * PER_MM, mid.y + y * PER_MM, mid.z + z * PER_MM);
+            bool ok = p.y < REEF_TOP - 300 * PER_MM && p.y > (reef_ground_mm(p.x / PER_MM, p.z / PER_MM) + 350) * PER_MM;
+            for (int k = 0; k < been.len() && ok; k += 1) {
+                if (far_apart(been[k], p) < apart_mm * PER_MM) {
+                    ok = false;
+                }
+            }
+            if (!ok) {
+                continue;
+            }
+            been.push(p);
+            int turn = way + (dice(h, 7) + dice(h, 8) - 1023) * mess / 1023;
+            At_ f = turned_frame(p, turn, (dice(h, 9) - 512) * m_min(mess, 24) / 512, 0);
+            self.stand(first + dice(h, 10) * 3 / 1024, f, 860 + dice(h, 11) * 300 / 1023, 0, h);
+        }
+    }
+    int fish_from_;
+    // Puts everything in a tree of boxes. Nothing can be stood after it.
+    void ready() {
+        int n = self.things();
+        List<int> box = new List<int>();
+        List<int> own = new List<int>();
+        List<int> s = self.stood;
+        for (int i = 0; i < n; i += 1) {
+            own.push(i);
+            int o = i * REEF_ONE;
+            Carved f = self.made[s[o]];
+            for (int c = 0; c < 3; c += 1) {
+                // each side of a turned box
+                int lo = s[o + 1 + c];
+                int hi = lo;
+                for (int a = 0; a < 3; a += 1) {
+                    int w = s[o + 5 + a * 3 + c] * s[o + 4];
+                    int low = f.lo.x;
+                    int high = f.hi.x;
+                    if (a == 1) {
+                        low = f.lo.y;
+                        high = f.hi.y;
+                    }
+                    if (a == 2) {
+                        low = f.lo.z;
+                        high = f.hi.z;
+                    }
+                    lo += m_min(low * w, high * w) >> 24;
+                    hi += m_max(low * w, high * w) >> 24;
+                }
+                box.push(lo - 24);
+                box.push(hi + 24);
+            }
+        }
+        List<int> node = new List<int>();
+        List<int> todo = new List<int>();
+        todo.push(0);
+        todo.push(n);
+        todo.push(-1);
+        while (todo.len() > 0) {
+            int into = -1;
+            int c = 0;
+            int a = 0;
+            if (let p = todo.pop()) {
+                into = p;
+            }
+            if (let p = todo.pop()) {
+                c = p;
+            }
+            if (let p = todo.pop()) {
+                a = p;
+            }
+            // cut across the widest way the middles spread
+            int axis = 0;
+            int wide = -1;
+            int least = 0;
+            for (int x = 0; x < 3; x += 1) {
+                int lo = 1 << 40;
+                int hi = -(1 << 40);
+                for (int i = a; i < a + c; i += 1) {
+                    int m = box[own[i] * 6 + x * 2] + box[own[i] * 6 + x * 2 + 1];
+                    lo = m_min(lo, m);
+                    hi = m_max(hi, m);
+                }
+                if (hi - lo > wide) {
+                    wide = hi - lo;
+                    axis = x;
+                    least = lo;
+                }
+            }
+            int cut = a + c / 2;
+            if (wide > 4) {
+                int i = a;
+                int j = a + c - 1;
+                int mid = least + wide / 2;
+                while (i <= j) {
+                    int t = own[i];
+                    if (box[t * 6 + axis * 2] + box[t * 6 + axis * 2 + 1] <= mid) {
+                        i += 1;
+                    } else {
+                        own[i] = own[j];
+                        own[j] = t;
+                        j -= 1;
+                    }
+                }
+                if (i > a && i < a + c) {
+                    cut = i;
+                }
+            }
+            int me = node.len();
+            for (int i = 0; i < 14; i += 1) {
+                node.push(0);
+            }
+            if (into >= 0) {
+                node[into] = me;
+            }
+            for (int side = 0; side < 2; side += 1) {
+                int from_ = a;
+                int many = cut - a;
+                if (side == 1) {
+                    from_ = cut;
+                    many = a + c - cut;
+                }
+                for (int x = 0; x < 3; x += 1) {
+                    int lo = 1 << 30;
+                    int hi = -(1 << 30);
+                    for (int i = from_; i < from_ + many; i += 1) {
+                        lo = m_min(lo, box[own[i] * 6 + x * 2]);
+                        hi = m_max(hi, box[own[i] * 6 + x * 2 + 1]);
+                    }
+                    node[me + side * 6 + x] = lo;
+                    node[me + side * 6 + 3 + x] = hi;
+                }
+                if (many == 1) {
+                    node[me + 12 + side] = -own[from_] - 1;
+                } else if (many > 1) {
+                    todo.push(from_);
+                    todo.push(many);
+                    todo.push(me + 12 + side);
+                } else {
+                    node[me + 12 + side] = -1;
+                }
+            }
+        }
+        self.node = node;
+    }
+    // What a line meets first. Ways are 1/2^20.
+    bool seek(int ox, int oy, int oz, int dx, int dy, int dz, int far, bool any) {
+        self.lot = -1;
+        int best = far;
+        Glade g = self.under;
+        g.walk(ox, oy, oz, dx, dy, dz, far, any);
+        if (g.hit >= 0) {
+            self.lot = GROUND_LOT;
+            self.tri = g.own[g.hit];
+            self.wb = g.wb;
+            self.wc = g.wc;
+            best = g.at_;
+            if (any) {
+                self.at_ = best;
+                return true;
+            }
+        }
+        List<int> n = self.node;
+        if (n.len() == 0) {
+            self.at_ = best;
+            return self.lot != -1;
+        }
+        List<int> todo = self.todo;
+        int ix = inv_(dx);
+        int iy = inv_(dy);
+        int iz = inv_(dz);
+        int nx = 0;
+        int fx_ = 3;
+        int ny = 1;
+        int fy_ = 4;
+        int nz = 2;
+        int fz_ = 5;
+        if (ix < 0) {
+            nx = 3;
+            fx_ = 0;
+        }
+        if (iy < 0) {
+            ny = 4;
+            fy_ = 1;
+        }
+        if (iz < 0) {
+            nz = 5;
+            fz_ = 2;
+        }
+        int top = 0;
+        int k = 0;
+        while (true) {
+            if (k < 0) {
+                best = self.met_(-k - 1, ox, oy, oz, dx, dy, dz, best, any);
+                if (any && self.lot >= 0) {
+                    self.at_ = best;
+                    return true;
+                }
+                if (top == 0) {
+                    break;
+                }
+                top -= 1;
+                k = todo[top];
+                continue;
+            }
+            int o = k;
+            int a = (n[o + nx] - ox) * ix;
+            int b = (n[o + fx_] - ox) * ix;
+            a = m_max(a, m_max((n[o + ny] - oy) * iy, (n[o + nz] - oz) * iz));
+            b = m_min(b, m_min((n[o + fy_] - oy) * iy, (n[o + fz_] - oz) * iz));
+            o += 6;
+            int a2 = (n[o + nx] - ox) * ix;
+            int b2 = (n[o + fx_] - ox) * ix;
+            a2 = m_max(a2, m_max((n[o + ny] - oy) * iy, (n[o + nz] - oz) * iz));
+            b2 = m_min(b2, m_min((n[o + fy_] - oy) * iy, (n[o + fz_] - oz) * iz));
+            int reach = best << 16;
+            bool l = b >= 0 && a <= b && a < reach;
+            bool r = b2 >= 0 && a2 <= b2 && a2 < reach;
+            if (l && r) {
+                if (a <= a2) {
+                    todo[top] = n[o + 7];
+                    k = n[o + 6];
+                } else {
+                    todo[top] = n[o + 6];
+                    k = n[o + 7];
+                }
+                top += 1;
+            } else if (l) {
+                k = n[o + 6];
+            } else if (r) {
+                k = n[o + 7];
+            } else {
+                if (top == 0) {
+                    break;
+                }
+                top -= 1;
+                k = todo[top];
+            }
+        }
+        self.at_ = best;
+        return self.lot != -1;
+    }
+    int met_(int i, int ox, int oy, int oz, int dx, int dy, int dz, int best, bool any) {
+        List<int> s = self.stood;
+        int o = i * REEF_ONE;
+        int size = s[o + 4];
+        int px = ox - s[o + 1];
+        int py = oy - s[o + 2];
+        int pz = oz - s[o + 3];
+        // begin near it, so that nothing is lost to rounding
+        int skip = 0;
+        int near = -((px >> 4) * (dx >> 6) + (py >> 4) * (dy >> 6) + (pz >> 4) * (dz >> 6)) >> 10;
+        if (near > 90000) {
+            skip = near - 80000;
+            px += (dx * skip) >> 20;
+            py += (dy * skip) >> 20;
+            pz += (dz * skip) >> 20;
+        }
+        int lx = ((px * s[o + 5] + py * s[o + 6] + pz * s[o + 7]) >> 4) / size;
+        int ly = ((px * s[o + 8] + py * s[o + 9] + pz * s[o + 10]) >> 4) / size;
+        int lz = ((px * s[o + 11] + py * s[o + 12] + pz * s[o + 13]) >> 4) / size;
+        int ex = (dx * s[o + 5] + dy * s[o + 6] + dz * s[o + 7]) >> 14;
+        int ey = (dx * s[o + 8] + dy * s[o + 9] + dz * s[o + 10]) >> 14;
+        int ez = (dx * s[o + 11] + dy * s[o + 12] + dz * s[o + 13]) >> 14;
+        Glade g = self.tree[s[o]];
+        g.walk(lx, ly, lz, ex, ey, ez, (best - skip) * 1024 / size + 1, any);
+        if (g.hit >= 0) {
+            int d = g.at_ * size / 1024 + skip;
+            if (d < best || any) {
+                self.lot = i;
+                self.tri = g.own[g.hit];
+                self.wb = g.wb;
+                self.wc = g.wc;
+                return d;
+            }
+        }
+        return best;
+    }
+    // The looks and the lie of the place last met. v: the way of the line, 1/2^14. foot: how wide a dot is there, 1/32 mm.
+    void surface(Paints paints, Look_ k, int px, int py, int pz, int vx, int vy, int vz, int foot) {
+        k.sheen = 0;
+        k.through = 0;
+        k.bump = 0;
+        k.shine = 400;
+        k.rough = 850;
+        Carved f = self.floor;
+        if (self.lot >= 0) {
+            f = self.made[self.stood[self.lot * REEF_ONE]];
+        }
+        int t = self.tri;
+        int a = f.tri[t * 3] * 3;
+        int b = f.tri[t * 3 + 1] * 3;
+        int c = f.tri[t * 3 + 2] * 3;
+        int wb = self.wb;
+        int wc = self.wc;
+        int wa = WHOLE - wb - wc;
+        List<int> p = f.pos;
+        P3 g = one_long(across_both(one_long(p3(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2])), one_long(p3(p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]))));
+        List<int> n = f.nor;
+        P3 m = p3((n[a] * wa + n[b] * wb + n[c] * wc) >> 14, (n[a + 1] * wa + n[b + 1] * wb + n[c + 1] * wc) >> 14, (n[a + 2] * wa + n[b + 2] * wb + n[c + 2] * wc) >> 14);
+        List<int> r = f.grain;
+        int g0 = (r[a] * wa + r[b] * wb + r[c] * wc) >> 20;
+        int g1 = (r[a + 1] * wa + r[b + 1] * wb + r[c + 1] * wc) >> 20;
+        int g2 = (r[a + 2] * wa + r[b + 2] * wb + r[c + 2] * wc) >> 20;
+        int rough_ = 0;                                       // how much its skin is broken up, and how finely
+        int cell = 90;
+        if (self.lot < 0) {
+            ground_of_reef_(k, g0, px, py, pz, foot);
+            rough_ = 7000 - g0 * 2;
+            cell = 60;
+            if (g0 > 300) {
+                rough_ = 9000;
+                cell = 420;
+            }
+        } else {
+            int o = self.lot * REEF_ONE;
+            List<int> s = self.stood;
+            g = p3((g.x * s[o + 5] + g.y * s[o + 8] + g.z * s[o + 11]) >> 14, (g.x * s[o + 6] + g.y * s[o + 9] + g.z * s[o + 12]) >> 14, (g.x * s[o + 7] + g.y * s[o + 10] + g.z * s[o + 13]) >> 14);
+            m = p3((m.x * s[o + 5] + m.y * s[o + 8] + m.z * s[o + 11]) >> 14, (m.x * s[o + 6] + m.y * s[o + 9] + m.z * s[o + 12]) >> 14, (m.x * s[o + 7] + m.y * s[o + 10] + m.z * s[o + 13]) >> 14);
+            Stock_ stock = f.parts[f.of_[t]];
+            if (stock.matter == OF_FISH) {
+                fish_look(paints, k, stock.which, g0, g1, r[a + 2], s[o + 14] & 7);
+            } else {
+                int lx = (p[a] * wa + p[b] * wb + p[c] * wc) >> 20;
+                int ly = (p[a + 1] * wa + p[b + 1] * wb + p[c + 1] * wc) >> 20;
+                int lz = (p[a + 2] * wa + p[b + 2] * wb + p[c + 2] * wc) >> 20;
+                rough_ = coral_look_(k, stock.matter, stock.which, s[o + 14] >> 12, s[o + 14] & 4095, g0, r[a + 1], g2, lx, ly, lz);
+                cell = 100;
+                if (stock.which == 4 || stock.which == 0) {
+                    cell = 60;
+                }
+            }
+        }
+        if (rough_ > 0 && foot < cell) {
+            int w = rough_ * (cell - foot) / cell;
+            m = p3(m.x + (soft3(px, py, pz, cell) - 512) * w / 8, m.y + (soft3(px + 911111, py, pz, cell) - 512) * w / 8, m.z + (soft3(px, py, pz + 911111, cell) - 512) * w / 8);
+        }
+        g = one_long(g);
+        m = one_long(m);
+        int gx = g.x >> 6;
+        int gy = g.y >> 6;
+        int gz = g.z >> 6;
+        int nx = m.x >> 6;
+        int ny = m.y >> 6;
+        int nz = m.z >> 6;
+        if (gx * vx + gy * vy + gz * vz > 0) {
+            gx = -gx;
+            gy = -gy;
+            gz = -gz;
+        }
+        if (nx * gx + ny * gy + nz * gz < 0) {
+            nx = -nx;
+            ny = -ny;
+            nz = -nz;
+        }
+        int look = -(nx * vx + ny * vy + nz * vz) >> 14;
+        if (look < 500) {
+            P3 q = one_long(p3((nx - vx * (560 - look) / 16384) * 64, (ny - vy * (560 - look) / 16384) * 64, (nz - vz * (560 - look) / 16384) * 64));
+            nx = q.x >> 6;
+            ny = q.y >> 6;
+            nz = q.z >> 6;
+        }
+        self.nx = nx;
+        self.ny = ny;
+        self.nz = nz;
+        self.gx = gx;
+        self.gy = gy;
+        self.gz = gz;
+    }
+}
+// Bare ground: broken white coral sand, or old reef rock under a skin of turf and pink crust.
+int ground_spots_(int x, int y, int z, int cell, int own) {
+    return soft3(x + own * 1000003, y, z + own * 700001, cell) - 512;
+}
+void ground_of_reef_(Look_ k, int reef, int px, int py, int pz, int foot) {
+    int x = px / PER_MM;
+    int y = py / PER_MM;
+    int z = pz / PER_MM;
+    int edge = reef + ground_spots_(x, y, z, 700, 21) * 300 / 512 + ground_spots_(x, y, z, 160, 22) * 160 / 512;
+    int rock = m_clamp((edge - 130) * 4, 0, 1000);
+    fish_rgb_(k, 0xD8CDB4);
+    fish_dim_(k, 1000 + ground_spots_(x, y, z, 2600, 23) * 160 / 512 + ground_spots_(x, y, z, 90, 24) * 120 / 512);
+    if (rock > 0) {
+        int turf = m_clamp(560 + ground_spots_(x, y, z, 330, 25) * 2, 0, 1000);
+        int crust = m_clamp((ground_spots_(x, y, z, 260, 26) - 90) * 5, 0, 900);
+        int sr = k.r;
+        int sg = k.g;
+        int sb = k.b;
+        fish_rgb_(k, 0x857A5C);
+        fish_to_(k, 0x5A5636, turf);
+        fish_to_(k, 0xA9727E, crust);
+        fish_dim_(k, 860 + ground_spots_(x, y, z, 45, 27) * 420 / 512 + ground_spots_(x, y, z, 120, 28) * 300 / 512);
+        k.r = sr + (k.r - sr) * rock / 1000;
+        k.g = sg + (k.g - sg) * rock / 1000;
+        k.b = sb + (k.b - sb) * rock / 1000;
+    }
+}
+// Living coral. Gives back how rough its skin is.
+int coral_look_(Look_ k, int matter, int which, int rgb, int own, int tip, int branch, int out_, int x, int y, int z) {
+    fish_rgb_(k, rgb);
+    int v = 1000 + (dice(branch, own) - 512) * 200 / 512 + (soft3(x, y, z, 1500) - 512) * 260 / 512;
+    int rough_ = 5200;
+    if (matter == OF_BRAIN) {
+        // valleys wind where a slow wave of the surface passes through nought
+        int w = m_abs(soft3(x, y, z, 380) - 512 + (soft3(x + 70000, y, z, 210) - 512) * 6 / 10);
+        int deep = m_clamp(1000 - w * 9, 0, 1000);
+        fish_to_(k, 0x9DB36A, deep * 7 / 10);
+        v = v * (1080 - deep * 300 / 1000) / 1000;
+        rough_ = 7500;
+    } else if (matter == OF_CLAM) {
+        int s = soft3(x, y, z, 220);
+        fish_rgb_(k, 0x1D3FB8);
+        fish_to_(k, 0x36C2C9, m_clamp((s - 470) * 6, 0, 900));
+        fish_to_(k, 0x6B4A1E, m_clamp(900 - tip * 2, 0, 900));
+        if (tip > 930) {
+            fish_to_(k, 0x101A48, 700);
+        }
+        k.rough = 420;
+        k.shine = 900;
+        rough_ = 1500;
+    } else if (matter == OF_SOFT) {
+        k.through = 160;
+        rough_ = 3200;
+        if (which == 0) {
+            // out feeding: a fuzz of tiny flowers over the cap
+            int f = soft3(x, y, z, 70);
+            v += (f - 512) * 420 / 512;
+            fish_to_(k, 0xE9E2C2, tip * 5 / 10);
+        }
+        if (which == 1) {
+            k.through = 60;
+        }
+        if (which == 2) {
+            fish_to_(k, 0xC98BC4, m_clamp(tip - 640, 0, 360) * 2);
+        }
+    } else {
+        // the growing ends are nearly white
+        fish_to_(k, 0xE8DCC4, tip * 62 / 100);
+        if (which == 3) {
+            v += (soft3(x, y, z, 60) - 512) * 240 / 512;
+        }
+    }
+    v = v * (340 + m_clamp(out_, 0, 1000) * 66 / 100) / 1000;
+    fish_dim_(k, m_max(v, 120));
+    return rough_;
+}
+// Colours of each way of growing, as they look in white light: living coral is mostly brown, because of the algae in it.
+const List<List<int>> CORAL_SHADES = coral_shades_();
+List<int> shades_of_(string s) {
+    List<int> l = new List<int>();
+    int v = 0;
+    for (int i = 0; i < s.len(); i += 1) {
+        int c = s.at(i);
+        if (c == 32) {
+            l.push(v);
+            v = 0;
+        } else {
+            int d = c - 48;
+            if (c >= 65) {
+                d = c - 55;
+            }
+            v = v * 16 + d;
+        }
+    }
+    l.push(v);
+    return l;
+}
+List<List<int>> coral_shades_() {
+    List<List<int>> l = new List<List<int>>();
+    l.push(shades_of_("A98A58 8E7A4A B09A6C 7C86A8 9C8246 A67C52"));        // branching: tan, olive, now and then blue
+    l.push(shades_of_("C08A8E A87A62 B59A62 C67C98"));                     // bushy: pink, tan
+    l.push(shades_of_("9C8A4E 8A9A5E 8E78A6 B0935C"));                     // fingers
+    l.push(shades_of_("A89862 8C8A52 9A8068 A8A070"));                     // massive
+    l.push(shades_of_("9A8052 8C7448 A08C64 7E8A5A"));                     // tables
+    l.push(shades_of_("A89048 8A8A4E B09A78 9A6E48"));                     // leafy
+    l.push(shades_of_("C4B48C A89A6C B8A878"));                            // leather
+    l.push(shades_of_("C8482E D9822E A83A5E C99A3A"));                     // fans
+    l.push(shades_of_("A08C58"));                                          // brains
+    l.push(shades_of_("C8BC9C"));                                          // clams
+    l.push(shades_of_("B89A6E"));                                          // anemones
+    return l;
+}
+const List<int> CORAL_MODELS = water_figures("3 2 2 2 2 2 2 2 1 1 1");        // how many different colonies of each are made
+export const int BRANCHING = 0;
+export const int BUSHY = 1;
+export const int STUBBY = 2;
+export const int MASSIVE = 3;
+export const int TABLES = 4;
+export const int LEAFY = 5;
+export const int LEATHER = 6;
+export const int FANS = 7;
+export const int BRAINS = 8;
+export const int CLAMS = 9;
+export const int ANEMONES = 10;
+Carved coral_of_(int kind, int seed) {
+    if (kind == BRANCHING) {
+        return staghorn(seed);
+    }
+    if (kind == BUSHY) {
+        return bushy(seed);
+    }
+    if (kind == STUBBY) {
+        return fingers(seed);
+    }
+    if (kind == MASSIVE) {
+        return boulder_coral(seed);
+    }
+    if (kind == TABLES) {
+        return table_coral(seed);
+    }
+    if (kind == LEAFY) {
+        return leafy(seed);
+    }
+    if (kind == LEATHER) {
+        return leather_coral(seed);
+    }
+    if (kind == FANS) {
+        return sea_fan(seed);
+    }
+    if (kind == BRAINS) {
+        return brain_coral(seed);
+    }
+    if (kind == CLAMS) {
+        return giant_clam(seed);
+    }
+    return anemone(seed);
+}
+int coral_model(int kind) {
+    int o = 0;
+    for (int i = 0; i < kind; i += 1) {
+        o += CORAL_MODELS[i];
+    }
+    return o;
+}
+// One colony of a kind on the ground at x, z (mm). size 1/1024.
+export void grows(ReefWorld w, int kind, int x, int z, int size, int seed) {
+    P3 up = reef_slope_(x, z);
+    int lean = 260;                                            // most corals grow for the light and not straight out from a slope
+    if (kind == MASSIVE || kind == BRAINS || kind == STUBBY || kind == LEATHER) {
+        lean = 800;
+    }
+    if (kind == TABLES) {
+        lean = 120;
+    }
+    P3 y = one_long(p3(up.x * lean / 1000 + (dice(seed, 1) - 512) * 90, WHOLE * (1000 - lean) / 1000 + up.y * lean / 1000, up.z * lean / 1000 + (dice(seed, 2) - 512) * 90));
+    int a = dice(seed, 3) * 64;
+    if (kind == FANS) {
+        a = 2500 + (dice(seed, 3) - 512) * 6;
+    }
+    P3 side = one_long(p3(turn_cosine_(a & 65535), 0, turn_sine_(a & 65535)));
+    P3 f = one_long(across_both(side, y));
+    At_ at_ = new At_{o: reef_mm(x, reef_ground_mm(x, z) - 14, z), x: across_both(y, f), y: y, z: f};
+    List<int> shades = CORAL_SHADES[kind];
+    w.stand(coral_model(kind) + dice(seed, 4) * CORAL_MODELS[kind] / 1024, at_, size, shades[dice(seed, 5) * shades.len() / 1024], seed);
+}
+// How common each kind is, out of a hundred: on the top, down the slope, and at its foot.
+const List<int> CORAL_SHARES = water_figures("20 22 26 6 13 2 5 0 5 1 0 28 13 9 9 16 11 7 2 4 1 0 14 6 4 16 6 24 18 7 5 0 0");
+export ReefWorld reef_world(int seed) {
+    Carved floor = reef_floor_();
+    ReefWorld w = new ReefWorld{made: new List<Carved>(), tree: new List<Glade>(), stood: new List<int>(), node: new List<int>(), todo: new List<int>(200, 0), floor: floor, under: glade(floor), lot: -1, tri: 0, at_: 0, wb: 0, wc: 0, nx: 0, ny: 0, nz: 0, gx: 0, gy: 0, gz: 0, fish_from_: 0};
+    for (int k = 0; k < CORAL_MODELS.len(); k += 1) {
+        for (int i = 0; i < CORAL_MODELS[k]; i += 1) {
+            int _m = w.makes(coral_of_(k, seed * 17 + k * 5 + i));
+        }
+    }
+    w.fish_from_ = w.made.len();
+    for (int k = 0; k < FISH_KINDS; k += 1) {
+        for (int i = 0; i < 3; i += 1) {
+            int _m = w.makes(reef_fish(k, i));
+        }
+    }
+    int step = 300;
+    for (int z = REEF_Z0 + 400; z < REEF_Z1 - 400; z += step) {
+        for (int x = REEF_X0 + 400; x < REEF_X1 - 400; x += step) {
+            int h = mix_hash(mix_hash(seed, x + 999999), z) & 1048575;
+            int px = x + dice(h, 1) * step / 1023;
+            int pz = z + dice(h, 2) * step / 1023;
+            int part = reef_part(px, pz);
+            int cover = 8;                                     // on sand, a few small heads
+            if (part > 260) {
+                cover = 720 + reef_wave_(px, pz, 2100, 31) * 420 / 512;
+            }
+            if (dice(h, 3) > cover) {
+                continue;
+            }
+            int deep = REEF_TOP_MM - reef_ground_mm(px, pz);
+            int zone = 0;
+            if (deep > 5600) {
+                zone = 1;
+            }
+            if (deep > 9200) {
+                zone = 2;
+            }
+            // neighbours are often of one kind: half the choice is the place's, half the colony's
+            int pick = (dice(h, 4) * 5 + m_clamp((reef_wave_(px, pz, 1700, 32) * 5 / 3 + 512), 0, 1023) * 5) / 10 * 100 / 1024;
+            if (dice(h, 8) > 600) {
+                pick = dice(h, 9) * 100 / 1024;
+            }
+            int kind = 0;
+            int sum = CORAL_SHARES[zone * 11];
+            while (kind < 9 && sum <= pick) {
+                kind += 1;
+                sum += CORAL_SHARES[zone * 11 + kind];
+            }
+            int size = 520 + dice(h, 5) * 480 / 1023;
+            if (dice(h, 6) > 870) {
+                size = size * 15 / 10;
+            }
+            if (kind == MASSIVE && dice(h, 7) > 930) {
+                size = size * 2;
+            }
+            if (kind == LEATHER || kind == BUSHY || kind == STUBBY) {
+                size = size * 12 / 10;
+            }
+            grows(w, kind, px, pz, size, h);
+        }
+    }
+    return w;
+}

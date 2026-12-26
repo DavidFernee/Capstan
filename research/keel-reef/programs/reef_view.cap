@@ -1,0 +1,56 @@
+// The reef by itself, photographed.      reef_view VIEW SAMPLES WIDE BAND BANDS        writes reef.png, that band of it
+// VIEW 0 along the slope, 1 a coral head on the sand, 2 up at the surface, 3 near a coral.
+int reef_whole_(Tainted a, int most) {
+    for (int i = 0; i <= most; i += 1) {
+        if (a == $"{i}") {
+            return i;
+        }
+    }
+    return -1;
+}
+int main() {
+    List<Tainted> l = args(5, 6, 40);
+    if (l.len() != 5) {
+        return 2;
+    }
+    int view = reef_whole_(l[0], 3);
+    int n = reef_whole_(l[1], 256);
+    int wide = reef_whole_(l[2], 1920);
+    int band = reef_whole_(l[3], 63);
+    int bands = reef_whole_(l[4], 64);
+    if (view < 0 || n < 1 || wide < 64 || band < 0 || bands < 1 || band >= bands) {
+        return 2;
+    }
+    if (let here = host_start_directory("write,create")) {
+        ReefWorld w = reef_world(7);
+        w.school(CHROMIS, 70, reef_mm(-1600, 8900, 10000), 900, 60, 40, 3);
+        w.school(FUSILIER, 60, reef_mm(-4500, 9800, 15000), 2200, 200, 10, 4);
+        w.school(ANTHIAS, 40, reef_mm(-2600, 8000, 9000), 700, 90, 60, 5);
+        w.school(BUTTERFLY, 3, reef_mm(-2500, 7600, 7600), 400, 100, 50, 6);
+        w.school(PARROT, 3, reef_mm(1200, 9000, 12500), 1500, 40, 60, 8);
+        w.ready();
+        P3 from_ = reef_mm(-3600, 8600, 4000);
+        P3 to = reef_mm(-600, 7600, 13000);
+        int lens = 20;
+        if (view == 1) {
+            from_ = reef_mm(-5200, 4200, 9800);
+            to = reef_mm(-7600, 4300, 15500);
+        }
+        if (view == 2) {
+            from_ = reef_mm(-3600, 5200, 6000);
+            to = reef_mm(-1200, 10500, 11000);
+        }
+        if (view == 3) {
+            from_ = reef_mm(-3600, 7600, 7000);
+            to = reef_mm(-1200, 6600, 9500);
+            lens = 32;
+        }
+        Under u = under(camera_at(from_, to, lens, 0, paints()), w, lee_of_reef(), water_of(outer_reef()));
+        println($"{w.things()} things stand in the reef");
+        int tall = wide * 5 / 8;
+        if (!png_write(here, "reef.png", u.take(wide, tall, n, tall * band / bands, tall * (band + 1) / bands))) {
+            return 1;
+        }
+    }
+    return 0;
+}
