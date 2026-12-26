@@ -31,6 +31,7 @@ make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ swell_checks $(bare $(without "likeness feeling anyone outline tape girths scenes touch")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
+make_ build_checks $(bare $(without "likeness feeling anyone outline scenes touch")) "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
 make_ carried $DRESSED "$N/programs/carried.cap"
 make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes")) "$N/programs/borne_fit.cap"
