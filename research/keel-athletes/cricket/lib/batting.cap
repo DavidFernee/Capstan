@@ -18,7 +18,7 @@ export struct Batter { Physique b;Movement m;Played g;List<P3> kept;
 // FEET THAT STAY WHERE THEY ARE PUT. A stroke says how the legs go, and the body is carried over the foot it stands on; the other one, standing too, would creep. So how far each foot has to be moved for whatever part of its sole is
 // down to be where it was is worked out through the whole stroke, given back while the foot is in the air, and the hip and knee do the rest.
 const int FEET_MS=10;const int FOOT_DOWN=9;const int GIVEN_BACK=12;                      // ms; mm off the ground that still counts as standing on it; what part of what is left goes in a step in the air, 1 in so many
-export P3 sole_tip_(Physique b,Rig r,int s,int e){int h=b.tall*PER_MM;int z=-h*152/1000*26/100;if(e==1){z=h*152/1000*70/100;}return r.foot[s].put(0,-h*46/1000,z);}
+export P3 sole_tip_(Physique b,Rig r,int s,int e){return sole_of(b,r,s,e);}
 export void leg_moved_(Physique b,Stance p,int s,P3 off){if(m_abs(off.x)+m_abs(off.y)+m_abs(off.z)<PER_MM/2){return;}Rig r=boned(b,p);P3 hip=r.thigh[s].o;P3 knee=less(r.shin[s].o,hip);int one=far_apart(r.shin[s].o,hip);int two=far_apart(r.foot[s].o,r.shin[s].o);P3 to=less(p3(r.foot[s].o.x+off.x,r.foot[s].o.y+off.y,r.foot[s].o.z+off.z),hip);
     P3 u=one_long(to);int far=m_min(whole_root_(to.x*to.x+to.y*to.y+to.z*to.z),(one+two)*999/1000);int c=(far*far+one*one-two*two)/(2*far);int h=whole_root_(m_max(one*one-c*c,0));int in_=dot_(knee,u);P3 w=p3(knee.x-((u.x*in_)>>20),knee.y-((u.y*in_)>>20),knee.z-((u.z*in_)>>20));
     if(w.x*w.x+w.y*w.y+w.z*w.z<PER_MM*PER_MM*4){P3 f=r.thigh[s].z;int g=dot_(f,u);w=p3(f.x-((u.x*g)>>20),f.y-((u.y*g)>>20),f.z-((u.z*g)>>20));}w=one_long(w);

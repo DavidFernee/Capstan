@@ -28,14 +28,13 @@ export struct Player_ { MovingPerson w;Athlete a;List<Sewn> worn;Rig stood;Carve
 // A way as one hand has it, had by another.
 P3 from_hand_(At_ was,At_ now,P3 v){int x=dot_(was.x,v);int y=dot_(was.y,v);int z=dot_(was.z,v);return now.way(x>>4,y>>4,z>>4);}
 // fist: a stance in which both hands are closed, for casting gloves round; or none, for bare hands.
-export Player_ dressed(Athlete a,Paints paints,Stance? fist){
+Player_ dressed(Athlete a,Paints paints,Stance? fist){
     // Skin is kept wherever these clothes may leave it, so it is made with a short shirt on, which is then taken off with the trousers.
     int sleeve=a.sleeve;int hem=a.hem;int neck=a.neck;a.sleeve=90;a.neck=neck+20;a.pads=0;a.gloved=false;if(let _s=fist){a.gloved=true;}MovingPerson w=moving_person(a,paints);List<Borne_> bare=new List<Borne_>();for(int i=0;i<w.l.len();i+=1){Borne_ e=w.l[i];if(e.f.parts.len()>0&&(e.f.parts[0].matter==OF_CLOTH||(e.f.parts[0].matter==OF_PLAIN&&e.f.parts[0].which==GLOVE_))){continue;}bare.push(e);}w.l=bare;
     a.sleeve=sleeve;a.hem=hem;a.neck=neck;Physique b=w.b;Sewn low=cut_shorts(b,7,a.leg,a.loose);low.off=64;Sewn high=cut_top(b,a.ease,a.sleeve,a.hem,a.neck);high.off=130;if(a.tucked){for(int i=0;i<high.points();i+=1){if(high.rest[i*3+1]<(a.hem+45)*PER_MM){high.held[i]=260;}}}List<Sewn> worn=new List<Sewn>();worn.push(low);worn.push(high);
     Player_ o=new Player_{w:w,a:a,worn:worn,stood:w.rest,cap:none,gloves:new List<Carved>(),fist:w.rest,pads:0,since:1,fresh:true};
     if(let s=fist){Rig r=rigged(b,s);Clay q=body_clay(b,r);o.fist=r;int per=PER_MM*(b.tall*1000/1750)/1000;for(int i=0;i<2;i+=1){P3 g=r.hand[i].put(0,-90*per,0);Cast m=trimmed_by(q.mould(48,GLOVE_THICK*PER_MM,p3(g.x-5200,g.y-5200,g.z-5200),p3(g.x+5200,g.y+5200,g.z+5200)),r,1+i,false,per);m.f.parts[0]=stock_of(OF_PLAIN,GLOVE_,3,820);o.gloves.push(m.f);}}
     return o;}
-// The two who meet when somebody is bowled through the gate. COARSE: 1000 as fine as can be.
 int flannel_(Paints p,int stripe_,int shade_,int cloth){return p.kit(new Strip_{style:0,a:shade_,b:shade_,c:stripe_,number:0,cloth:cloth});}
 // Face, skin, hair and eyes come together, from one place or two: lib/anyone.cap picks them. The hair is tied back, to go under a cap.
 // A cap presses hair out sideways where sport alone would leave it loose: anything past the jaw that hangs is tied low behind, and long twists are plaited close.
@@ -48,7 +47,5 @@ void capped_(Player_ q,Athlete a,int rgb){q.cap=cap_on(a.face,a.clay,rgb);At_ h=
     for(int i=0;i<q.w.l.len();i+=1){Carved f=q.w.l[i].f;if(f.parts.len()<1||f.parts[0].matter!=OF_HAIR){continue;}List<int> tri=new List<int>();List<int> of_=new List<int>();
         for(int t=0;t<f.of_.len();t+=1){bool out=true;for(int k=0;k<3;k+=1){int e=f.tri[t*3+k]*3;P3 v=h.back(p3(f.pos[e],f.pos[e+1],f.pos[e+2]));if(v.y>(35+TUCKED)*u+(v.z+90*u)/11){out=false;}}if(out){for(int k=0;k<3;k+=1){tri.push(f.tri[t*3+k]);}of_.push(f.of_[t]);}}
         f.tri=tri;f.of_=of_;}}
-export Player_ opener_in_whites(Paints p,Stance fist,int coarse){Physique b=opening_batter();b.own=59;Athlete a=whites(p,b,58,0x203A63);a.feels(0,60,320,240);a.air=p3(0,-9800,0);a.coarse=coarse;Player_ q=dressed(a,p,fist);capped_(q,a,0x1F3A2C);q.pads=0xD9D6CB;return q;}
-export Player_ quick_in_whites(Paints p,int coarse){Physique b=fast_bowler();b.own=24;Athlete a=whites(p,b,23,0x5A1F2E);a.feels(0,120,300,320);a.air=p3(0,-9800,-3000);a.coarse=coarse;return dressed(a,p,none);}
-// Anybody else in whites: `look` picks who they are. pads: 0 for a fielder; fist: as `dressed` has it.
+// Anybody in whites: `look` picks who they are. pads: 0 for a fielder; fist: as `dressed` has it.
 export Player_ somebody_in_whites(Paints p,Physique b,int look,Stance? fist,int trim,int pads,int coarse){b.own=look+3;Athlete a=whites(p,b,look*7+31,trim);a.feels(0,60,280,240);a.air=p3(0,-9800,0);a.coarse=coarse;a.few=m_max(coarse/1000,1);Player_ q=dressed(a,p,fist);int green=0x1F3A2C;if(trim!=0x203A63){green=0x4A1626;}capped_(q,a,green);q.pads=pads;return q;}

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Draws Keel cricket's films, a few frames at a time side by side, and joins them if ffmpeg is there.
-#   research/keel-athletes/cricket/film.sh stumps|clean|ground|drive|single OUT          after check.sh, and for `ground`, `drive` and `single`, on the Melbourne Cricket Ground, after research/keel-sport/check.sh. `stumps` takes about half an hour on four cores, the others some hours
+#   research/keel-athletes/cricket/film.sh stumps|ground|drive|single OUT          after check.sh, and for `ground`, `drive` and `single`, on the Melbourne Cricket Ground, after research/keel-sport/check.sh. `stumps` takes about half an hour on four cores, the others some hours
 set -eu
 what=$1; mkdir -p "$2"; out=$(cd "$2" && pwd); cd "$(dirname "$0")"; b=$PWD/build; cd "$out"
 number() { od -An -tu"$3" -j"$2" -N"$3" "$1" | tr -d ' '; }                         # a whole number of $3 bytes, the least first, as od reads it on the machines this is for
@@ -47,6 +47,5 @@ elif [ "$what" = single ]; then                                # ball 32: droppe
         n=18; [ $1 -lt 1096 ] || [ $0 = B ] || n=15; if [ $0 = A ]; then view="19058 2200 6000 5150 490 400 8000"; who="A0 A1 A2 A3 A5"; else view="11500 900 8000 8200 750 2500 5000"; who="B3 B1 B2"; fi
         "$moments" 200 $view 960 540 18 60 705 10058 0 270 $1 $n -1 $who > $0_$1.raw'
     ! command -v ffmpeg >/dev/null || cat $(ls A_*.raw | sort -t_ -k2 -n) $(ls B_*.raw | sort -t_ -k2 -n) | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s 960x540 -framerate 25 -i - -c:v libx264 -crf 17 -pix_fmt yuv420p single.mp4
-else                                                           # the bowler from the off side, then the batter and the wicket, at half speed
-    { seq 960 4 1007 | sed 's/^/2 /'; seq 1010 4 1041 | sed 's/^/1 /'; } | xargs -P 4 -L 1 sh -c "'$b/clean' \$0 \$1 \$(( \$1 + 3 )) 20000 16 960 1000"
+else echo "film.sh: there is no film called $what" >&2; exit 2
 fi

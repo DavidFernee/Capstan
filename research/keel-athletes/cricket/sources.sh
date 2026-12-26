@@ -6,8 +6,8 @@ LAWS="$S_ $HAPPENS $N/lib/laws.cap"                             # and what it me
 WICKET="$S_ $HAPPENS"                                          # what happens: the balls of keel-ball, and the wicket
 KEEP_=$N; N=research/keel-athletes; . "$N/sources.sh"; N=$KEEP_
 WHO_=""; for f in $LEAN_; do case "$f" in */shroud/png.cap|*/lib/easel.cap|*/lib/outline.cap|*/lib/tape.cap|*/lib/touch.cap|*/lib/feeling.cap|*/lib/crowd.cap|*/keel-athletes/lib/viewing.cap|*/keel-athletes/lib/scenes.cap|*/lib/likeness.cap|*/keel-athletes/lib/matches.cap) ;; *) WHO_="$WHO_ $f";; esac; done      # the people, without what cricket never asks of them: all of it together is more than the compiler takes
-PEOPLE="$WHO_ $MOVES_ research/keel-athletes/lib/possible.cap $N/lib/drawn.cap $N/lib/batting.cap $N/lib/cricketers.cap $N/lib/bowling.cap $N/lib/whites.cap"
-OVER_="$SKILLED $MOVES_ $POSSIBLE $N/lib/batting.cap $N/lib/cricketers.cap $N/lib/bowling.cap $N/lib/contact.cap $N/lib/laws.cap $N/lib/over.cap"      # two people with their own abilities, playing: how they move, with nobody drawn, so that a whole match is far from what the compiler takes
+PEOPLE="$WHO_ $MOVES_ research/keel-athletes/lib/possible.cap $N/lib/drawn.cap $N/lib/batting.cap $N/lib/bowling.cap $N/lib/whites.cap"
+OVER_="$SKILLED $MOVES_ $POSSIBLE $N/lib/batting.cap $N/lib/bowling.cap $N/lib/contact.cap $N/lib/laws.cap $N/lib/over.cap"      # two people with their own abilities, playing: how they move, with nobody drawn, so that a whole match is far from what the compiler takes
 FIELD_="$OVER_ $N/lib/field.cap $N/lib/plan.cap $N/lib/game.cap"                                  # and with nine more, a field
 DRESSED_=""; for f in $PEOPLE research/keel-athletes/lib/carry.cap $N/lib/told.cap; do case "$f" in */lib/sports.cap|*/holding/three.cap|*/lib/batting.cap|*/lib/bowling.cap|*/lib/possible.cap) ;; *) DRESSED_="$DRESSED_ $f";; esac; done                             # whoever those numbers tell of, dressed and written out
 SEEN_="$WHO_ $MOVES_ $N/lib/drawn.cap"                       # and what it looks like: Keel's athletes and their camera
