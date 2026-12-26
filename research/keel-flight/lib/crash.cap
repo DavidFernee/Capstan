@@ -47,13 +47,15 @@ export struct Wreck { World w;Land land;List<Bit> bits;List<Joint> joints;List<S
 
     // at_x and at_z: where she meets it, from its middle, along its own sides.
     void light(int x,int z,int foot,int hx,int hz,int turn,int eave,int top,bool house,int at_x,int at_z){
-        int t=f_to_q(turn);int c=q_cos(t);int s=q_sin(t);Frame_ f=new Frame_{x:x,z:z,foot:foot,c:c,s:s};self.lights+=1;int wall=si(20,1);int roof=si(16,1);if(house){wall=si(110,1);roof=si(48,1);}
+        int t=f_to_q(turn);int c=q_cos(t);int s=q_sin(t);Frame_ f=new Frame_{x:x,z:z,foot:foot,c:c,s:s};self.lights+=1;int wall=si(20,1);int roof=si(16,1);if(house){wall=si(250,1);roof=si(48,1);}
         Rigid b=solid_block(si(1000,1),hx,(eave+top)/4,hz);b.held=true;b.put(x,foot+(eave+top)/4,z);b.turned(0,-F_ONE,0,turn);int box=self.w.add(b);self.sheds.push(box);self.boxes.push(box);
         List<int> cx=cuts_(hx,at_x);List<int> cz=cuts_(hz,at_z);int rise=top-eave;int slope=f_length(hz,rise,0);int nu=cx.len()-1;int nz=cz.len()-1;int up=f_to(slope,1)/6+1;if(up>3){up=3;}int cu=f_to_q(f_div(hz,slope));int su=f_to_q(f_div(rise,slope));
         // Walls along the sides, then at the ends; then the roof, from each eave up to the ridge.
         List<int> side=new List<int>();for(int e=0;e<2;e+=1){int o=2*e-1;for(int i=0;i<nu;i+=1){int l=(cx[i+1]-cx[i])/2;int m=(cx[i+1]+cx[i])/2;side.push(self.sheet(f,m,eave/2,o*hz,Q_ONE,0,0, 0,0,Q_ONE, l,eave/2,wall,0));self.stands(f,m,o*hz);}}
         for(int e=0;e<2;e+=1){int o=2*e-1;int was=-1;for(int i=0;i<nz;i+=1){int l=(cz[i+1]-cz[i])/2;int m=(cz[i+1]+cz[i])/2;int k=self.sheet(f,o*hx,eave/2,m,0,0,Q_ONE, Q_ONE,0,0, l,eave/2,wall,0);self.stands(f,o*hx,m);if(was>=0){self.tie(f,was,k,o*hx,eave/2,cz[i]);}was=k;}}
         for(int e=0;e<2;e+=1){for(int i=1;i<nu;i+=1){self.tie(f,side[e*nu+i-1],side[e*nu+i],cx[i],eave/2,(2*e-1)*hz);}}
+        // A house has rooms: a wall across it and one along it, as heavy as thin walls and all that stands between them.
+        if(house){for(int i=0;i<nz;i+=1){int m=(cz[i+1]+cz[i])/2;int _a=self.sheet(f,0,eave/2,m,0,0,Q_ONE, Q_ONE,0,0, (cz[i+1]-cz[i])/2,eave/2,si(70,1),0);self.stands(f,0,m);}for(int i=0;i<nu;i+=1){int m=(cx[i+1]+cx[i])/2;int _b=self.sheet(f,m,eave/2,hz*35/100,Q_ONE,0,0, 0,0,Q_ONE, (cx[i+1]-cx[i])/2,eave/2,si(70,1),0);self.stands(f,m,hz*35/100);}}
         List<int> on=new List<int>();for(int e=0;e<2;e+=1){int o=2*e-1;for(int j=0;j<up;j+=1){int k=j*2+1;int y=eave+rise*k/(2*up);int w=hz-hz*k/(2*up);for(int i=0;i<nu;i+=1){int l=(cx[i+1]-cx[i])/2;int m=(cx[i+1]+cx[i])/2;
             int q=self.sheet(f,m,y+si(6,100),o*w,Q_ONE,0,0, 0,cu,o*su, l,slope/(2*up),roof,1);on.push(q);if(i>0){self.tie(f,on[on.len()-2],q,cx[i],y,o*w);}
             if(j==0){self.tie(f,side[e*nu+i],q,m,eave,o*hz);}else{self.tie(f,on[on.len()-1-nu],q,m,eave+rise*j/up,o*(hz-hz*j/up));}if(e==1&&j==up-1){self.tie(f,on[(up-1)*nu+i],q,m,top,0);}}}}
@@ -152,8 +154,8 @@ export struct Wreck { World w;Land land;List<Bit> bits;List<Joint> joints;List<S
             t.arm(u,q.bow[e],v);int rx=t.h1;int ry=t.h2;int rz=t.h3;int sx=t.x()+rx-b.x();int sy=t.y()+ry-b.y();int sz=t.z()+rz-b.z();t.speed_at(rx,ry,rz);int vx=t.h1;int vy=t.h2;int vz=t.h3;b.speed_at(sx,sy,sz);vx=b.h1-vx;vy=b.h2-vy;vz=b.h3-vz;int go=f_length(vx,vy,vz);if(go<F_ONE/200){continue;}
             // Straight on it bears all it can; slid along, less.
             int in_=f_dot(vx,vy,vz,t.m12,t.m22,t.m32);int most=q.bears;if(i==0||i==PATCHES-1){most=q.frame;}int slide=Q_ONE*35/100+q_mul(Q_ONE*65/100,f_to_q(f_div(f_abs(in_),go)));most=q_mul(most,slide);
-            // And its own weight has to be flung aside, which at speed is by far the most of it.
-            int fast=f_to_q(go);most+=q_div(q_mul(f_to_q(t.mass)/(PATCHES*PATCHES),q_mul(fast,fast)),f_to_q(q.gives)*2);
+            // And its own weight has to be flung aside, which at speed is by far the most of it: brought up to her speed it takes twice from her what it ends up with, the rest going in heat.
+            int fast=f_to_q(go);most+=q_div(q_mul(f_to_q(t.mass)/(PATCHES*PATCHES),q_mul(fast,fast)),f_to_q(q.gives));
             int f=q_min(q_min(q_div(most,qn(3,10)),light),q_div(most,f_to_q(go)));int fx=q_to_f(q_mul(f,f_to_q(vx)));int fy=q_to_f(q_mul(f,f_to_q(vy)));int fz=q_to_f(q_mul(f,f_to_q(vz)));t.push_at(rx,ry,rz,fx,fy,fz);b.push_at(sx,sy,sz,-fx,-fy,-fz);
             q.bow[e]=f_least(f_most(q.bow[e]+in_/CRASH_HZ,-q.gives*2),q.gives*2);q.used[e]=q.used[e]+(f_abs(in_)*2+go)/(3*CRASH_HZ);self.scrape=q_max(self.scrape,f_to_q(go)/3);
             if(q.used[e]>=q.gives){q.ripped+=1;q.whole();self.weaker(q.body);self.bang=q_max(self.bang,q_min(f_to_q(go)*2,q_int(60)));if(go>si(5,1)){self.puff(t.x()+rx,t.y()+ry,t.z()+rz,b,f_least(go/30+si(3,10),si(2,1)),1);}}}}}
