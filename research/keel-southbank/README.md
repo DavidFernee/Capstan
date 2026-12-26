@@ -56,4 +56,4 @@ Metres from the street to the top, taken off what is drawn. Ours come from the s
 - Sandridge and Queens Bridges.
 
 In the rowing page the river stops at the footbridge, so Southbank is made to be seen from upstream, over Princes Bridge. A drawing made in
-software took 12 to 30 parts in 100 longer with it than without; no phone has been tried.
+software took 12 to 32 parts in 100 longer with it than without; no phone has been tried.
