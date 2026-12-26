@@ -1,0 +1,32 @@
+// Keel hands: bowed. What the bow does with a phrase: how fast, how hard and how near the bridge, a number for every thousandth of a second.
+//
+//   Stroked b=stroked(air,phrasing);   Drawn_ d=b.drawn_at(t);
+//
+// Louder is a quicker bow, a heavier one and one nearer the bridge, all three together, as players do it. Notes joined together share one stroke, and the bow
+// goes on through the change of finger. Where the bow turns it slows, stops and goes back without leaving the string, lighter while it turns; a firm
+// note bites first, the weight there before the speed. At the end of a phrase it leaves the string for a moment.
+//
+// How fast and how heavy, 0.15 to 0.62 m/s and 0.4 to 1.5 N at 41 to 23 mm, is chosen from the ordinary range of violin playing, not measured from a player.
+export struct Stroked { List<int> place;List<int> speed;List<int> force;List<int> bridge;List<int> lean;List<int> string_;
+    Drawn_ drawn_at(int t){int i=m_clamp(t,0,self.place.len()-1);return new Drawn_{string_:self.string_[i],place:self.place[i]/1024,speed:self.speed[i],force:self.force[i],bridge:self.bridge[i],lean:self.lean[i]};}
+}
+int part_of(int u,int whole){return eased_to(m_clamp(u*1024/m_max(whole,1),0,1024),1024);}
+export Stroked stroked(Air_ air,Phrasing p){int all=p.ends+700;Stroked b=new Stroked{place:new List<int>(all,1200*1024),speed:new List<int>(all,0),force:new List<int>(all,0),bridge:new List<int>(all,mm_(320)),lean:new List<int>(all,air.l[0].string_*1024),string_:new List<int>(all,air.l[0].string_)};
+    int n=p.l.len();int i=0;int way=1;int place=1200*1024;int done=0;while(i<n){int j=i+1;while(j<n&&p.l[j].joined){j+=1;}Said_ first=p.l[i];Said_ last=p.l[j-1];int from=first.at_;int to=last.at_+last.long_-last.rest;bool lifts=last.rest>0||j==n;bool lands=i==0||p.l[i-1].rest>0;int in_=TURN_IN-first.firm*(TURN_IN-24)/1000;int out=TURN_OUT;if(j==n){out=260;}
+        // How quick it wants to be, and so how far it wants to go, tenths of a millimetre times 1024; and what there is room for.
+        List<int> quick=new List<int>();int far=0;for(int t=from;t<to;t+=1){int v=(QUICK_LEAST+p.level_at(t)*(QUICK_MOST-QUICK_LEAST)/1000)*part_of(t-from+2,in_)/1024;v=v*part_of(to-t,out)/1024;quick.push(v);far+=v*1024/100;}
+        int room=(HAIR_LONG-600)*1024-place;if(way<0){room=place-400*1024;}if(room<far*6/10){way=-way;room=(HAIR_LONG-600)*1024-place;if(way<0){room=place-400*1024;}}int saved=1024;if(far>room){saved=room*1024/far;}
+        for(int t=done;t<from;t+=1){b.place[t]=place;}
+        for(int t=from;t<to;t+=1){int v=quick[t-from]*saved/1024;place+=way*v*1024/100;b.place[t]=place;b.speed[t]=way*Q_ONE/1000*v;int level=p.level_at(t);int f=FORCE_LEAST+level*(FORCE_MOST-FORCE_LEAST)/1000;
+            // A firm note bites; a turn is light; a bow that lands comes down over a moment, and one that lifts goes up over one.
+            int since=t-from;if(since<BITES){f+=f*first.firm/1000*BITE_BY/100*(BITES-since)/BITES;}if(!lands&&since<LIGHT){f=f*(1024-(1000-first.firm)*LIGHT_BY/1000*(1024-part_of(since,LIGHT))/1024)/1024;}if(lands&&since<LANDS){f=f*(since+1)/LANDS;}
+            int left=to-t;if(!lifts&&left<LIGHT){f=f*(1024-LIGHT_BY*(1024-part_of(left,LIGHT))/1024)/1024;}if(lifts&&left<LANDS*2){f=f*left/(LANDS*2);}int s=air.l[p.note_at(t)].string_;f=f*(118-s*6)/100;b.force[t]=Q_ONE/1000*f;b.bridge[t]=mm_(BRIDGE_FAR-level*(BRIDGE_FAR-BRIDGE_NEAR)/1000);}
+        done=to;way=-way;i=j;}
+    for(int t=done;t<all;t+=1){b.place[t]=place;}
+    // Where the bow is among the strings: it goes from one's height to the next one's about the moment the note changes.
+    for(int k=0;k<n;k+=1){int end_=all;if(k+1<n){end_=p.l[k+1].at_;}for(int t=p.l[k].at_;t<end_;t+=1){b.string_[t]=air.l[k].string_;b.lean[t]=air.l[k].string_*1024;}}
+    for(int k=1;k<n;k+=1){int s=air.l[k].string_-air.l[k-1].string_;if(s==0){continue;}int at_=p.l[k].at_;for(int t=at_-OVER_;t<at_+OVER_;t+=1){b.lean[t]=air.l[k-1].string_*1024+s*part_of(t-at_+OVER_,OVER_*2);}}
+    return b;}
+const int TURN_IN=62;const int TURN_OUT=44;const int QUICK_LEAST=140;const int QUICK_MOST=600;const int FORCE_LEAST=380;const int FORCE_MOST=1350;const int BITES=70;const int BITE_BY=55;const int LIGHT=38;const int LIGHT_BY=420;const int LANDS=26;const int BRIDGE_FAR=420;const int BRIDGE_NEAR=230;const int OVER_=28;          // ms; mm/s; thousandths of a newton; hundredths; parts of 1024; tenths of a millimetre
+export Violinist violinist_of(Phrasing p,int tempo){Air_ air=air_said(p,tempo);Fiddler f=fiddler(air,1000,by_ear());f.sways=ROCKS_WARM;for(int i=0;i<p.l.len();i+=1){f.warm.push(p.l[i].warm);}return new Violinist{left:f,right:bow_hand(1000),strokes:bowing(air),said:stroked(air,p)};}
+const int ROCKS_WARM=56;                                                // sixteenths of a degree, for the warmest note

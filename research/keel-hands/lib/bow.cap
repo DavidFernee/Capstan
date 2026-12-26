@@ -44,8 +44,10 @@ export Drawn_ drawn(List<Stroke2_> l,int t){int i=0;while(i+1<l.len()&&l[i+1].at
 const int TURNS=60;const int CROSSES=60;
 const int ROCKS=24;                                                     // how far the hand rocks for a warm note, sixteenths of a degree: the fingertip goes about 1.5 mm to and fro
 // Both hands together, in step.
-export struct Violinist { Fiddler left;BowHand right;List<Stroke2_> strokes;
+export struct Violinist { Fiddler left;BowHand right;List<Stroke2_> strokes;Stroked said;          // said: the bow's part when there is a phrase to play, or empty
+    Drawn_ bow(){if(self.said.place.len()>0){return self.said.drawn_at(self.now());}return drawn(self.strokes,self.now());}
     int now(){return self.left.t;}
-    void run(int ms){for(int i=0;i<ms;i+=1){if(self.now()%20==0){self.right.gives(drawn(self.strokes,self.now()).place);}self.left.tick();self.right.run(1);}}
+    void run(int ms){for(int i=0;i<ms;i+=1){if(self.now()%20==0){self.right.gives(self.bow().place);}self.left.tick();self.right.run(1);}}
 }
-export Violinist violinist(Air_ air,List<int> by){Fiddler f=fiddler(air,1000,by);f.sways=ROCKS;return new Violinist{left:f,right:bow_hand(1000),strokes:bowing(air)};}
+export Violinist violinist(Air_ air,List<int> by){Fiddler f=fiddler(air,1000,by);f.sways=ROCKS;return new Violinist{left:f,right:bow_hand(1000),strokes:bowing(air),said:unsaid()};}
+export Stroked unsaid(){return new Stroked{place:new List<int>(),speed:new List<int>(),force:new List<int>(),bridge:new List<int>(),lean:new List<int>(),string_:new List<int>()};}

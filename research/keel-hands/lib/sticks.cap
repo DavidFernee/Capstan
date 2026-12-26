@@ -12,7 +12,7 @@
 // out for a felt end 30 mm across: assumed, with no measurement behind it.
 export struct Beat_ { int at_;int drum;int loud; }                           // ms; drum 0 the left hand's, 1 the right's; loud: thousandths
 export struct Struck_ { int ms;int drum;int speed;int felt;int long_; }                 // metres a second and newtons at the hardest, 1/2^28; long_: ms on the skin
-export struct StickHand { int side;LivingHand h;Will k;Wish hold;List<Held_> stick;P3 end_;P3 along;P3 at_;int skin;int was;bool on;int most;int quick;int met; }     // end_: the stick's end in the palm's frame; skin: how high the drum is, along the forearm's x
+export struct StickHand { int side;LivingHand h;Will k;Wish hold;List<Held_> stick;P3 end_;P3 along;P3 at_;P3 lies;int skin;int was;bool on;int most;int quick;int met; }     // end_: the stick's end in the palm's frame; lies: where its end is in the forearm's frame with the hand level; skin: how high the drum is, along the forearm's x
 export struct Drummer { List<Beat_> part;List<StickHand> hands;List<Struck_> struck;int t;int ends;
     void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
     void tick(){int t=self.t;self.t+=1;for(int s=0;s<2;s+=1){StickHand g=self.hands[s];
@@ -35,7 +35,7 @@ StickHand stick_hand(Bones b,int side,int strength){Wish w=at_rest().wrist(0,0).
     P3 along=v_unit(v_sub(at_,v_on(heel,p3(0,Q_ONE,0),mm_(HEEL))));P3 face=l.at_[piece(INDEX,1)].x;face=v_unit(v_on(face,along,-v_dot(face,along)));
     Wish hold=w.again_();for(int f=0;f<4;f+=1){int k0=knuckle(f);int k1=middle(f);hold.n[k0]=hold.n[k0]+1*16;hold.n[k1]=hold.n[k1]+1*16;}Wish th=reaching(b,w,0,v_on(v_on(at_,face,-mm_(STICK_HALF+60)),along,-mm_(100)));for(int j=2;j<6;j+=1){hold.n[j]=th.n[j];}
     Held_ s=held_bar(v_on(at_,along,-mm_(1000)),v_on(at_,along,mm_(STICK_OUT)),mm_(STICK_HALF));s.carried=true;List<Held_> l2=new List<Held_>();l2.push(s);P3 end_=v_on(at_,along,mm_(STICK_OUT));
-    LivingHand h=living_hand(b,strength,w.degrees());h.upright(p3(Q_ONE,0,0));int skin=p.put(end_).x-mm_(150);return new StickHand{side:side,h:h,k:will_(),hold:hold,stick:l2,end_:end_,along:along,at_:at_,skin:skin,was:Q_ONE,on:false,most:0,quick:0,met:-1};}
+    LivingHand h=living_hand(b,strength,w.degrees());h.upright(p3(Q_ONE,0,0));int skin=p.put(end_).x-mm_(150);return new StickHand{side:side,h:h,k:will_(),hold:hold,stick:l2,end_:end_,along:along,at_:at_,lies:p.put(end_),skin:skin,was:Q_ONE,on:false,most:0,quick:0,met:-1};}
 const int HEEL=900;
 // Plays the part, hears how early or late each beat came, and next time starts it that much later or sooner.
 export List<Beat_> in_time(List<Beat_> part,int strength,int rounds){List<int> by=new List<int>(part.len(),0);for(int r=0;r<rounds;r+=1){Drummer d=drummer(started(part,by),strength);d.run(d.ends+200);for(int i=0;i<part.len();i+=1){int best=1<<40;for(int k=0;k<d.struck.len();k+=1){int off=part[i].at_-d.struck[k].ms;if(d.struck[k].drum==part[i].drum&&m_abs(off)<m_abs(best)){best=off;}}if(m_abs(best)<120){by[i]=by[i]+best;}}}return started(part,by);}
