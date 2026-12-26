@@ -17,6 +17,8 @@ export const int FACES=7;
 // How far out of its place anything may be at each detail, 1/32 mm; how long a side may get, mm; and how many hairs there are, and steps along each.
 export int width_at(int rung){if(rung==0){return PER_MM/2;}if(rung==1){return PER_MM*5/4;}if(rung==2){return 3*PER_MM;}if(rung==3){return 9*PER_MM;}return 26*PER_MM;}
 int longest_at_(int rung){if(rung==0){return 30*PER_MM;}if(rung==1){return 60*PER_MM;}if(rung==2){return 100*PER_MM;}return 260*PER_MM;}
+// A face is written once for each feeling, so its triangles are held to a number: the most needless go first.
+int face_most_(int rung){if(rung==0){return 44000;}if(rung==1){return 16000;}return 0;}
 int hairs_at_(int rung){if(rung==0){return 9000;}if(rung==1){return 3500;}if(rung==2){return 1200;}if(rung==3){return 350;}return 60;}
 int rows_at_(int rung){if(rung==0){return 9;}if(rung==1){return 5;}if(rung==2){return 3;}return 2;}
 // Whose face stands for several ways of sitting that feel much the same.
@@ -112,6 +114,6 @@ export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Pa
     o.bytes(0x314E464B,4);int sex=0;if(woman){sex=1;}o.byte_(sex);o.bytes(poses_of_all(),2);
     for(int how=0;how<MANNERS;how+=1){for(int step=0;step<moments_of(how);step+=1){for(int g=0;g<GAZES;g+=1){send_moves_(o,moves_between(r,in_seat(a.b,how,step,(g-GAZES/2)*GAZE_STEP,n)));}}}
     send_place_(o,r.hand[1].o);send_place_(o,r.fore[1].o);send_place_(o,r.hand[0].o);for(int how=0;how<MANNERS;how+=1){o.byte_(face_for(how));}
-    for(int rung=0;rung<DETAILS;rung+=1){int by=width_at(rung);int far=longest_at_(rung);int most=0;if(rung==DETAILS-1){most=FAR_ONES_;}body=combed(eased_flock(body,by,far,most*3/4,rung<2),hairs_at_(rung),rows_at_(rung));for(int k=0;k<faces.len();k+=1){faces[k]=combed(eased_flock(faces[k],by*2/5,far,most/4,rung<2),hairs_at_(rung)/4,rows_at_(rung));}
+    for(int rung=0;rung<DETAILS;rung+=1){int by=width_at(rung);int far=longest_at_(rung);int most=0;if(rung==DETAILS-1){most=FAR_ONES_;}body=combed(eased_flock(body,by,far,most*3/4,rung<2),hairs_at_(rung),rows_at_(rung));for(int k=0;k<faces.len();k+=1){faces[k]=combed(eased_flock(faces[k],by*4/5,far,m_max(most/4,face_most_(rung)),rung<2),hairs_at_(rung)/4,rows_at_(rung));}
         send_flock_(o,body);for(int k=0;k<faces.len();k+=1){if(rung<3||k==0){send_flock_(o,faces[k]);}}}
     o.flush_();}
