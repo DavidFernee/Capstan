@@ -284,11 +284,15 @@ Nine that Victoria drives and flies: the electric pumper that Fire Rescue Victor
 
 ![An ambulance, open](images/emergency-ambulance.jpg)
 
+![The room in the back of the ambulance](images/emergency-ambulance-room.jpg)
+
+The ambulance is the first to be taken further: outline from the maker's drawing, markings and fittings from photographs, a back room with its lockers, seats, oxygen and stretcher, an engine and what hangs under the floor. `emergency/AMBULANCE.md` says part by part what is measured, what is from a photograph and what is a guess.
+
 **Tanks are real sizes.** A tank is drawn as long as its litres need, with a twentieth left for air. The checks refuse one that lies outside the vehicle, in a wheel or in another tank.
 
 ![The rescue helicopter, open](images/emergency-helicopter.jpg)
 
-What the checks say (`programs/emergency_checks.cap`, 41 pass):
+What the checks say (`programs/emergency_checks.cap`, 42 pass):
 
 | | Printed | Model |
 |---|---|---|
@@ -301,7 +305,7 @@ What the checks say (`programs/emergency_checks.cap`, 41 pass):
 
 **Compared with photographs, not plans,** except the ambulance, which follows the maker's own drawing of the van. Photographs of the real vehicles were looked at and none is kept.
 
-**Not real:** no badge, crest, fleet number or number plate is drawn. Colours and chequers are of the usual kind and are no service's exact markings. What is in the lockers, the inside of the ambulance and the helicopter, the engines' shapes, the undersides, and the sizes marked as supposed in `emergency/fleet` are by eye. Nothing is drawn or said of police methods, weapons, or how anybody is kept secure. They do not drive yet, and their hoses carry no water.
+**Not real:** no badge, crest, fleet number or number plate is drawn. Colours and chequers are of the usual kind and are no service's exact markings, except the ambulance's, which follow photographs closely but leave out the crest, the service's name and its numbers. What is in the lockers, the inside of the helicopter, the engines' shapes, the undersides, and the sizes marked as supposed in `emergency/fleet` are by eye. Nothing is drawn or said of police methods, weapons, or how anybody is kept secure. They do not drive yet, and their hoses carry no water.
 
 ## Buildings
 
@@ -755,7 +759,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Great places on the Victorian register: published sizes, rain, and every room walked to (`programs/great_checks.cap`) | 83 pass |
 | Luna Park, Coop's Shot Tower and the Customs House: the same, a train run round the Scenic Railway, and 327 steps climbed (`programs/landmark_checks.cap`) | 18 pass |
 | Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed (`programs/road_checks.cap`) | 99 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
-| Emergency vehicles: size, everything that opens, tanks, the ladder platform's height, level and footing, the electric pumper's range (`programs/emergency_checks.cap`) | 41 pass |
+| Emergency vehicles: size, everything that opens, tanks, the ladder platform's height, level and footing, the electric pumper's range (`programs/emergency_checks.cap`) | 42 pass |
 | Buildings: openings, sun, town, shared models, walking, rain (`programs/build_checks.cap`) | 47 pass. The sun is within 0.02 degrees of PyEphem at two places and dates |
 | The Victorian buildings against their published sizes, where there are any, walked and rained on, and 56 churches, terraces, houses, shops, stations and schools nobody built, to try the types (`programs/vic_checks.cap`) | 82 pass: every published size within 180 mm, no leaks, every room reached |
 | Structure against known answers (`programs/experiments.cap`) | 12 pass, against answers worked by hand or published |

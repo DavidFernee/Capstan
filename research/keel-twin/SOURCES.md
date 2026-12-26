@@ -134,7 +134,7 @@ Looked up on 26 December 2026. Which figure came from which is in `emergency/fle
 - Pumper and tanker sizes: Western Australia's Department of Fire and Emergency Services. Tanks and pumps: Fire Rescue Victoria and the Country Fire Authority. The tanker's truck: [Iveco Australia's data sheets](https://resource.digitaldealer.com.au).
 - Rescue truck: Hino Australia's sheet for the FE 1424 crew cab, hino.com.au.
 - Ladder platform: [Bronto Skylift's F-XR brochure](https://brontoskylift.com/wp-content/uploads/2026/11/F-XR_EN.pdf). The 22.4 m reach with 500 kg is Angloco's figure for the FL45XR, a sister machine with a ladder.
-- Ambulance: Mercedes-Benz Australia's technical drawings of the Sprinter. Police van: Ford Australia. Highway patrol car: BMW Australia. Helicopter: Leonardo, with Ambulance Victoria's and Victoria Police's own pages.
+- Ambulance: Mercedes-Benz Australia's technical drawings of the Sprinter (2022, page 18). Back room: pictures shown by the builder, mader.com.au. Stretcher: Stryker's Australian specification sheet for the Power-PRO XT, stryker.com. Part by part: `emergency/AMBULANCE.md`. Police van: Ford Australia. Highway patrol car: BMW Australia. Helicopter: Leonardo, with Ambulance Victoria's and Victoria Police's own pages.
 - Photographs were looked at on adamsvehiclepics.com. None is kept or copied.
 
 ## People
