@@ -3,4 +3,5 @@
   her eyes following her hands, and her breath.
   Her build is held against published measurements of professional ballet dancers, and she moves without jerks: feet, hips and turns are carried from one state to the next.
   She takes the shared people as they are now, with slimmer calves, and her skirt starts at the waist as professional dancers' do.
-  She has real pointe shoes: arched, with pleats, a sole and ribbons. Her feathers are long and follow the skirt.
+  She has real pointe shoes: arched, with a long vamp, a flat stitched platform, pleats, a sole, tight crossed ribbons, and satin that shines along its weave.
+  Her knees straighten on pointe, and her tights are drawn smooth over them. Her feathers are long and follow the skirt.
