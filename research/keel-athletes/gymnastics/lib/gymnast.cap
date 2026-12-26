@@ -1,0 +1,14 @@
+// Keel gymnastics: gymnast. Grown gymnasts, all of them invented, each made by the training that makes one, on the shared bodies; and how hard their joints can work, from the muscle they carry.
+//
+//   Able p=gymnast(Grown.Woman,3);     p.body()     holds_at(p,AT_KNEE)       newton metres one knee can hold while it is being bent
+//
+// SIZE. Grown women gymnasts at European level were 1584 mm (give or take 51) and 52.6 kg at 20.5 years; men on floor and vault 1680 mm (53) and 66.0 kg at 21.8, with 9.7 parts in 100 of them fat (README, Sources). Women gymnasts
+// were not always grown women when they were measured. These are: nobody here is under eighteen, and the type of an age cannot say so.
+export const int AT_ANKLE=0;export const int AT_KNEE=1;export const int AT_HIP=2;export const int AT_SHOULDER=3;
+export Able gymnast(Grown k,int born){bool w=false;match(k){case Woman {w=true;}case Man {}}int t=1680;if(w){t=1590;}t+=bell_curve_(born,31)*45/1000;int bmi=182;if(!w){bmi=205;}bmi+=bell_curve_(born,32)*7/1000;int start=250;if(w){start=140;}
+    Physique b=adult_of(k,t,bmi*(t*t/10000)/1000,19).trained(start);b.shoulder+=5+bell_curve_(born,33)*5/1000;b.hip-=2;b=b.limbered(1000);b.own=1+m_abs(born)%900*32+17;Able p=comer(b,born);p.played_before("tumbling",LEAPING,2500);p.played_before("vaulting",LEAPING,1200);p.played_before("running",RUNNING,500);
+    p.trains(week().lifts(ALL_OVER,5).sprints(2).drills("tumbling",LEAPING,7).drills("vaulting",LEAPING,4).drills("rings, bars and beam",THROWING,4),160);return p;}
+// How hard one joint can be held against what bends it, newton metres. A muscle pulls with 25 newtons for each square centimetre across its fibres, half as much again while it is being stretched, and more with training, as `nerve_of` has it; it is as thick
+// across its fibres as its weight over their length; and it pulls so far from the joint. Six tenths of a thigh's muscle straightens the knee, and three quarters of a calf's points the foot. Fibre lengths (cm) and those distances (mm) are round figures for grown people, chosen here: thighs 8 and 42, calves 4.5 and 50, seat and hamstrings 11 and 62, shoulder and back 11 and 38.
+export int holds_at(Able p,int joint){int g=p.part_grams(PART_THIGHS)*60/100;int long_=80;int far=42;int n=p.nerve_of(PART_THIGHS);if(joint==AT_ANKLE){g=p.part_grams(PART_CALVES)*75/100;long_=45;far=50;n=p.nerve_of(PART_CALVES);}if(joint==AT_HIP){g=p.part_grams(PART_GLUTES)+p.part_grams(PART_HAMS);long_=110;far=62;n=p.nerve_of(PART_HAMS);}if(joint==AT_SHOULDER){g=p.part_grams(PART_SHOULDERS)+p.part_grams(PART_BACK)/2+p.part_grams(PART_CHEST);long_=110;far=38;n=p.nerve_of(PART_SHOULDERS);}
+    return g/2*1000/106*10/long_*25*far/10000*3/2*n/1000;}

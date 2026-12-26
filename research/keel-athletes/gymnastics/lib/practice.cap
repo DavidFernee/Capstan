@@ -1,0 +1,22 @@
+// Keel gymnastics: practice. How a gymnast finds the numbers a skill is done by: tries it a little differently, keeps what goes better, and tries smaller changes as it comes right.
+//
+//   List<int> q=practise(p,DOUBLE_TUCK,learnt(DOUBLE_TUCK,true),500,1,GO_MS);       500 goes; the 1 picks which changes are tried
+//
+// Every go is the whole skill, worked out from the first touch to standing still. Nothing is put right by hand on the way.
+export const int SKILLS=4;export const int GO_MS=3000;
+export string skill_name(int what){if(what==DOUBLE_TUCK){return "double back somersault, tucked";}if(what==STRAIGHT_FULL){return "back somersault, straight, with a full twist";}if(what==HANDSPRING){return "handspring vault";}return "handspring vault with a half twist";}
+export Done go_at(Able p,int what,List<int> q){return go_for(p,what,q,GO_MS);}
+// Only the first of it, up to `ms`.
+export Done go_for(Able p,int what,List<int> q,int ms){Physique b=p.body();if(what==DOUBLE_TUCK||what==STRAIGHT_FULL){return tumble(b,limits_of(p),what,out_of_round_off(b.woman),q,ms);}return vault(b,limits_of(p),p.top_speed(),what,q,ms);}
+export int how_ill(Done d,Physique b,int what,int ms){if(what==DOUBLE_TUCK||what==STRAIGHT_FULL){return tumbled_ill(d,b,what,ms);}return vaulted_ill(d,b,what,ms);}
+// What a body and a hall allow each number to be, lowest and highest in turn; the landing's eight are the same for all.
+List<int> range_(int what){List<int> l=new List<int>();if(what==DOUBLE_TUCK||what==STRAIGHT_FULL){six_more_(l,10,75,0,100,20,85);six_more_(l,70,150,-40,40,0,60);six_more_(l,90,185,80,320,300,1200);six_more_(l,800,1060,0,0,0,0);l.pop();l.pop();l.pop();l.pop();}
+    else{six_more_(l,40,180,6800,8700,10,70);six_more_(l,20,75,60,140,-25,30);six_more_(l,-10,60,60,185,-30,60);six_more_(l,-35,40,100,185,30,200);six_more_(l,90,185,-35,30,180,950);}
+    six_more_(l,0,80,5,60,100,320);six_more_(l,0,50,10,250,-25,25);six_more_(l,-30,50,40,180,0,100);six_more_(l,-40,170,300,900,0,70);six_more_(l,-40,120,100,122,-9999,9999);return l;}
+// How far beyond them any are.
+export int beyond(int what,List<int> q){List<int> l=range_(what);int c=0;for(int i=0;i<q.len();i+=1){int lo=0;int hi=200;if(i<q.len()-6){if(i*2+1>=l.len()){continue;}lo=l[i*2];hi=l[i*2+1];}c+=m_max(lo-q[i],0)+m_max(q[i]-hi,0);}return c*1000;}
+export List<int> beginnings(int what,bool woman){if(what==DOUBLE_TUCK||what==STRAIGHT_FULL){return first_tumble(what);}return first_vault(what,woman);}
+export List<int> practise(Able p,int what,List<int> from_,int goes,int seed,int ms){Physique b=p.body();List<int> best=from_;int ill=how_ill(go_for(p,what,best,ms),b,what,ms)+beyond(what,best);int wide=300;int n=from_.len();
+    for(int k=0;k<goes;k+=1){List<int> q=new List<int>();for(int i=0;i<n;i+=1){int v=best[i];int h=mix_hash(mix_hash(seed*7919+k,i),411)>>>8;if(h%100<30){int far=m_max(m_min(m_max(m_abs(v),25),250),1);if(v>1000){far=250;}int by=((h>>>10)%2001-1000)*far/1000*wide/1000;v+=by;if(by==0){v+=(h>>>30)%3-1;}}q.push(v);}
+        int c=how_ill(go_for(p,what,q,ms),b,what,ms)+beyond(what,q);if(c<ill){ill=c;best=q;wide=m_min(wide*3/2,500);}else{wide=m_max(wide*98/100,15);}}
+    println($"after {goes} goes: {ill}");return best;}

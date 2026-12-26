@@ -1,0 +1,58 @@
+// Keel gymnastics: routine. Something done from its first touch of the ground to standing still: what the joints do at each stage, and an account of what became of the body.
+//
+//   Done d=perform(going,stages,3000);     d.first(OFF)        when and how they first left the ground
+//
+// Leaving the ground counts only on the way up: feet that go light in sitting down have not taken off.
+// A stage begins when something happens and not by the clock: a gymnast bends the knees when the mat is felt, whenever that is.
+export const int AT_ONCE=0;export const int OFF=1;export const int ON_FEET=2;export const int ON_HANDS=3;
+export struct Stage { int when_;Plan does;Legs by; }
+export Stage by_plan_(int when_,Plan does){return new Stage{when_:when_,does:does,by:no_legs()};}
+// What had become of them as they touched or left something. angle: of the middle of the body over what touches, 64ths of a degree, foot: how far along the run the middle of the feet is; under 90 while the middle is still behind along the way they travel; over, round: thousandths of a somersault and of a twist since the start.
+export struct Event { int us;int what;P3 mid;P3 v;P3 l;int over;int round;int angle;int foot;Joints is_; }
+export struct Done { Going g;List<Event> l;List<int> asked;int most;
+    Event? nth(int what,int n){for(int i=0;i<self.l.len();i+=1){if(self.l[i].what==what){if(n==0){return self.l[i];}n-=1;}}return none;}
+}
+int angle_over_(Going g,int what){int e=TOES;if(what==ON_HANDS){e=PALMS;}P3 a=g.arm_now_(e);P3 b=g.arm_now_(e+1);int y=-(a.y+b.y)/2;int z=-(a.z+b.z)/2;if(g.v.z>0){z=-z;}return angle_of_(y,z)*(360*D)/WHOLE_TURN;}
+export const int CHATTERS_US=6000;
+export Done perform(Going g,List<Stage> stages,int ms){List<Event> l=new List<Event>();int at_=0;int was=AT_ONCE;int since=0;int touched=0;int feet=TOES;
+    if(stages.len()>0&&stages[0].when_==AT_ONCE){g.plan=stages[0].does;g.kept=new List<Moment_>();if(stages[0].by.j.len()>0){g.by_muscle(stages[0].by);}at_=1;}
+    while(g.us<ms*1000){g.step();int is_=OFF;if(g.on_hands()){is_=ON_HANDS;}else if(g.on_feet()){is_=ON_FEET;}if(is_!=OFF){touched=g.us;}
+        // off means off for good: a hand or foot that chatters on its mat for a few thousandths of a second has not left it
+        if(is_!=was&&(is_!=OFF||(g.us-since>8000&&g.us-touched>=CHATTERS_US))){l.push(new Event{us:g.us,what:is_,mid:p3(g.c.x/FINE,g.c.y/FINE,g.c.z/FINE),v:p3(g.v.x/FINE/PER_MM,g.v.y/FINE/PER_MM,g.v.z/FINE/PER_MM),l:g.l,over:g.turns.somersaults(),round:g.turns.twists(),angle:angle_over_(g,m_max(is_,feet)),foot:g.c.z/FINE+(g.arm_now_(TOES).z+g.arm_now_(TOES+1).z+g.arm_now_(HEELS).z+g.arm_now_(HEELS+1).z)/4,is_:g.kept[g.kept.len()-1].is_});feet=is_;was=is_;since=g.us;
+            if(at_<stages.len()&&stages[at_].when_==is_&&(is_!=OFF||g.v.y>0)){g.now(stages[at_].does);if(stages[at_].by.j.len()>0){g.by_muscle(stages[at_].by);}else{g.by_plan();}at_+=1;}}
+        if(g.fallen()){break;}}
+    return new Done{g:g,l:l,asked:g.asked,most:g.most};}
+// ---- coming down, the same for everything. Eight numbers from `o` on: how far 0 the hips and 1 the knees are bent as the feet come down, 2 how deep the middle of the body may sink in stopping, mm, 3 how far the trunk comes forward with it, degrees, 4 how hard the muscles already pull, thousandths, 5 the feet's tilt, 6 how much the hips are still opening just then, 7 the arms.
+// From the first touch the legs are nobody's plan: the pull of the muscles and the push of the mat bend them (lib/pushing).
+export const int LANDING_NUMBERS=8;
+// On the hands by the pull of the muscles: wrists, shoulders and hips go after the plan as far as they can.
+export Stage on_arms_(Limits can,Plan does,int tone){return new Stage{when_:ON_HANDS,does:does,by:can.arms(aim_(300,0,700,tone).after_the_plan())};}
+export Joints ready_(List<int> q,int o){return straight().both(HIP,q[o]).both(KNEE,q[o+1]).both(POINT,10+q[o+5]).both(RAISE,q[o+7]).both(WIDE,50).both(APART,9).with(CURL,10);}
+// Ready by `at_` ms after leaving whatever they left.
+export void make_ready_(Plan f,List<int> q,int o,int at_){Joints r=ready_(q,o);f.key(at_,r);f.key(at_+120,r.both(HIP,q[o]-q[o+6]));f.key(6000,r.both(HIP,q[o]-q[o+6]));}
+Plan arms_landing_(List<int> q,int o){Plan p=plan();Joints r=ready_(q,o);p.key(0,r);p.key(300,r.both(RAISE,m_min(q[o+7],100)).with(CURL,20));p.key(1300,upright());p.key(9000,upright());return p;}
+export const int STANDS_UP_MS=750;
+// `k`: where in q the six gains are by which they keep their balance in this landing.
+export Stage landing_(Limits can,List<int> q,int o,int k){Aim a=aim_(m_max(q[o+2],60),q[o+3],STANDS_UP_MS,m_max(q[o+4],0));a.keen=new List<int>();for(int i=0;i<6;i+=1){a.keen.push(m_max(q[k+i],0));}return new Stage{when_:ON_FEET,does:arms_landing_(q,o),by:can.legs(a)};}
+// What somebody's joints can hold. Only limits_of makes one, and only from a trained body: nobody can be written down as stronger than they are.
+// The six gains of lib/pushing's Aim, learnt in drop landings from 0.3, 0.8 and 1.5 m, forward and back (lib/training).
+List<int> balance_learnt(bool woman){List<int> k=new List<int>();if(woman){six_more_(k,43,9,36,10,23,9);}else{six_more_(k,68,19,21,3,54,3);}return k;}
+export opaque struct Limits { List<int> l;List<int> keeps;void hold(Going g){g.can=new List<int>();for(int j=0;j<self.l.len();j+=1){g.can.push(self.l[j]);}}
+    // Legs with these limits, for lib/pushing.
+    Legs legs(Aim aim){return legs_of(self.l,aim);}Legs arms(Aim aim){return arms_of(self.l,aim);}
+    // How they keep their balance on their feet, as their own drop landings taught them.
+    List<int> steady(){return self.keeps;} }
+export Limits limits_of(Able p){List<int> l=new List<int>();for(int j=0;j<4;j+=1){l.push(holds_at(p,j));}return new Limits{l:l,keeps:balance_learnt(p.body().woman)};}
+// Spin as somersaults a second of the same body held straight, thousandths, near enough for judging.
+export int spins_(Physique b,P3 l){return l.x*1000/(b.weight*TURN_*105/100);}
+// How near the hands came to a place, mm, between two moments.
+export int hands_near(Going g,int from_,int to,P3 at_){int best=100000;for(int k=0;k<g.shown.len();k+=2){Shown s=g.shown[k];if(s.us<from_||s.us>to||k>=g.kept.len()){continue;}Moment_ m=g.kept[k];P3 h=out_of_(s.f,less(m.ends[PALMS],m.mid));best=m_min(best,far_apart(p3(0,s.mid.y+h.y,s.mid.z+h.z),at_)/PER_MM);}return best;}
+// How far the middle of the body was from a place at a moment, mm.
+export int middle_by(Going g,int us,P3 at_){Shown s=g.shown[m_clamp(us/SHOWN_US,0,g.shown.len()-1)];return far_apart(p3(0,s.mid.y,s.mid.z),at_)/PER_MM;}
+// ---- how far from well done, 0 for perfect
+// The landing: the last thing gone up to is the event e. A third of a second after it, how far the middle of the body will pass beyond the feet if nothing more is done, and what spin is left; then whether they are standing still over their feet at the end.
+export int landed_ill(Done d,Physique b,Event e,int ms){Going g=d.g;int c=m_max(m_abs(e.angle-75*D)-20*D,0)*6;int one=b.weight*TURN_*15/100;List<Shown> l=g.shown;Shown s=l[m_min((e.us+330000)/SHOWN_US,l.len()-1)];c+=m_abs(s.mid.z-e.foot+s.v.z*30/100)/PER_MM*5+m_abs(s.l.x)*500/one+m_abs(s.l.z)*500/one+m_max(600-s.mid.y/PER_MM,0)*10+m_abs(s.mid.x)/PER_MM*2;
+    for(int j=0;j<4;j+=1){c+=m_max(d.asked[j]*1000/g.can[j]-1300,0);}
+    c+=m_max(g.most*100/b.weight-9000,0)/10;if(g.us<ms*1000){return c+20000+(ms-g.us/1000)*4;}int foot=0;for(int k=0;k<4;k+=1){foot+=g.arm_now_(k).z;}int high=b.tall*58/100;int hops=0;int hop=0;c+=(WHOLE-g.f.y.y)/100;for(int i=0;i<d.l.len();i+=1){if(d.l[i].us>e.us){hops+=1;if(d.l[i].what==ON_HANDS){c+=6000;}if(d.l[i].what==OFF){hop+=m_max(d.l[i].v.y,0);}}}return c+hops*150+hop*2+m_abs(foot/4)/PER_MM*6+m_abs(high-(g.c.y-0)/FINE/PER_MM+g.ground())*4+(m_abs(g.v.y)+m_abs(g.v.z)+m_abs(g.v.x))/FINE/PER_MM*3;}
+// What happened, in words.
+export void account(Done d,Physique b){int one=spin_for(b,straight().both(RAISE,5),tipped(0),1000).x;for(int k=0;k<d.l.len();k+=1){Event e=d.l[k];string w="off";if(e.what==ON_FEET){w="feet";}if(e.what==ON_HANDS){w="hands";}println($"  {e.us/1000} ms {w}: up {e.v.y} along {e.v.z} mm/s, middle {e.mid.y/PER_MM} high {e.mid.z/PER_MM} along, over {e.over} round {e.round}, {e.angle/D} degrees, spin {e.l.x*1000/one}");}Going g=d.g;println($"  {g.us/1000} ms end: middle {g.c.y/FINE/PER_MM} high, up {g.v.y/FINE/PER_MM} along {g.v.z/FINE/PER_MM}, up way {g.f.y.y>>10}; asked {d.asked[0]} {d.asked[1]} {d.asked[2]} {d.asked[3]} of {g.can[0]} {g.can[1]} {g.can[2]} {g.can[3]}, most on the ground {d.most} N");}

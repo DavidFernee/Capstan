@@ -1,0 +1,25 @@
+// Checks on flight alone: what a body weighs and how hard it is to turn, that spin is kept, and that a twist comes of the arms and nothing else.
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(string what,int v,int lo,int hi){self.that(v>=lo&&v<=hi,$"{what}: {v}, wanted {lo} to {hi}");}}
+int hundredths_(int v){return v*100/TURN_;}
+Whole_ body_as_(Physique b,Joints s){return whole_of(parts_of(b,boned(b,stance_by_joints(s))));}
+int turn_of_sine_(int s){int c=whole_root_(m_max((1<<40)-s*s,0));return angle_of_(s,c)*3600/WHOLE_TURN;}
+// Something rigid, turning by itself: how many thousandths of a twist it makes for each somersault, leant `tilt` tenths of a degree.
+int twists_each_(Sluggish t,int tilt){At_ f=turned_finely(p3(0,0,0),0,0,tilt*64/10);P3 l=p3(t.xx*6,0,0);Counted n=counted();int us=250;for(int i=0;i<8000;i+=1){At_ h=spun_on_(f,out_of_(f,t.spin(into_(f,l))),us/2);P3 w=out_of_(h,t.spin(into_(h,l)));n.add(f,w,us);f=spun_on_(f,w,us);}return m_abs(n.twists())*1000/n.somersaults();}
+int main(){Tally t=new Tally{good:0,bad:0};
+    // A man of the size and weight of the elite vaulter of Hiley and others (2015): 10.7 kg m2 with the body straight and the arms by the sides.
+    Physique man=adult_of(Grown.Man,1730,70,24).trained(800);Whole_ down=body_as_(man,straight().both(RAISE,3).both(WIDE,90));Whole_ out=body_as_(man,straight().both(RAISE,90).both(WIDE,90));Whole_ up=body_as_(man,straight());
+    t.near("a man of 1.73 m and 69.9 kg, straight, arms down, is as hard to somersault as this, hundredths of a kg m2",hundredths_(down.t.xx),1000,1140);t.near("and to twist",hundredths_(down.t.yy),60,95);
+    t.that(up.t.xx>out.t.xx&&out.t.xx>down.t.xx&&out.t.yy>down.t.yy*2,$"arms out and arms up make a body harder to turn: {hundredths_(down.t.xx)}, {hundredths_(out.t.xx)}, {hundredths_(up.t.xx)}");t.that(down.grams==70000,"the parts add up to the whole");
+    Whole_ ball=body_as_(man,straight().both(HIP,120).both(KNEE,140).both(RAISE,40).both(WIDE,10).with(CURL,40).with(NOD,20));t.near("tucked, that many times easier to turn over than stretched with arms up, hundredths",up.t.xx*100/ball.t.xx,300,480);
+    // Yeadon's rigid body (1993, Part I): 11.01, 10.56 and 0.70, leaning between 10 and 10.5 degrees, twists 2.57 times to a somersault. It leans least with the 10.56 across, so it is begun so.
+    Sluggish y=new Sluggish{xx:1056*TURN_/100,yy:70*TURN_/100,zz:1101*TURN_/100,xy:0,xz:0,yz:0};t.near("Yeadon's rigid body, leant 10 degrees: thousandths of a twist to a somersault, 2570 in his paper",twists_each_(y,100),2500,2640);
+    // An arm brought down through half a turn, with no spin at all: the body leans over the other way. 8.6, 8.5 and 7.1 degrees for three ways of doing it (Part III).
+    List<int> lean=new List<int>();for(int two=0;two<2;two+=1){Plan p=plan();Joints a=straight().both(WIDE,90).both(RAISE,178);Joints z=a.with(RAISE,2);if(two==1){a=a.with(RAISE+1,2);z=z.with(RAISE+1,178);}p.key(0,a);p.key(250,z);p.key(600,z);Going g=going(man,p,new List<Pad>(),p3(0,60000,0),p3(0,0,0),tipped(0),p3(0,0,0));while(g.us<300000){g.step();}lean.push(m_abs(turn_of_sine_(g.f.y.x)));t.that(m_abs(g.f.y.z)<20000&&m_abs(g.f.x.z)<30000,"and only to the side");}
+    t.near("one arm down through half a turn leans the body, tenths of a degree",lean[0],70,100);t.near("both arms, one up and one down, twice as much (16 degrees)",lean[1],140,200);
+    // The same in a somersault: the body starts to twist, though its spin never changes.
+    Physique she=adult_of(Grown.Woman,1600,55,21).trained(700);int least=0;for(int arm=0;arm<2;arm+=1){Plan p=plan();Joints a=straight().both(WIDE,90);Joints z=a.both(RAISE,60).both(WIDE,45).both(ELBOW,100);p.key(0,a);p.key(60,a);if(arm==1){p.key(260,a.with(RAISE,8));p.key(420,z);}else{p.key(420,z);}p.key(2000,z);
+        At_ f=tipped(0);P3 l=spin_for(she,a,f,1000);Going g=going(she,p,new List<Pad>(),p3(0,1000*PER_MM,0),p3(0,4400,0),f,l);while(g.us<900000){g.step();}int twist=g.turns.twists();
+        t.that(g.l.x==l.x&&g.l.y==l.y&&g.l.z==l.z,"spin is kept in the air to the last figure");int fell=(g.c.y/FINE/PER_MM-1000);t.near("she rises and falls at the pull of the earth: mm above where she began after 0.9 s",fell,4400*9/10-3973-12,4400*9/10-3973+12);
+        if(arm==0){t.that(m_abs(twist)<20,"with both arms brought in together there is no twist at all");}else{least=m_abs(twist);t.that(least>800,$"one arm first, and she twists: {least} thousandths of a turn while she goes over {g.turns.somersaults()}");}}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
