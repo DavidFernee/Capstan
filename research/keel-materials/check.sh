@@ -237,7 +237,7 @@ if cmp -s "$N/build/FIGURES.md" "$N/FIGURES.md"; then echo "PASS: FIGURES.md is 
 # stand-ins for, and the other the ships' crews. Every file of theirs must be in one or the other. They meet each other in keel-furniture's check.
 OURS=$(ls "$N"/lib/*.cap); HERE=$N; N=research/keel-physics; . "$N/sources.sh"; drawing; THEIRS="$PICTURES $DEMOS $ABOARD"; N=$HERE
 one_() { printf '%s\n' "$@" | awk '!seen[$0]++'; }
-CREWED=$(one_ $THEIRS | sed "s|/buildings/fabric\.cap|/buildings/no_buildings.cap|;s|/land/airfield\.cap|/land/no_airfield.cap|" | grep -Ev '/render/(estate|indoors)\.cap|/land/groundplan\.cap')
+CREWED=$(one_ $THEIRS | sed "s|/buildings/fabric\.cap|/buildings/no_buildings.cap|;s|/land/airfield\.cap|/land/no_airfield.cap|" | grep -Ev '/render/(estate|indoors|path|film|clean)\.cap|/land/groundplan\.cap')
 BUILT="$(one_ $THEIRS | grep -Ev '/(people|motion|yard|twin|navy)/') research/keel-twin/lib/yard/loft.cap"
 for f in $(one_ $THEIRS); do one_ $CREWED $BUILT | grep -qx "$f" || { echo "FAIL: $f meets the materials in neither program"; bad=1; }; done
 for half in "$CREWED" "$BUILT"; do

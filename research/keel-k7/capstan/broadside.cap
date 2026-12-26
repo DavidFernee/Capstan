@@ -1,0 +1,73 @@
+// Victory's port broadside. Fired deck by deck from forward aft, a third of a deck at a time, as the smoke would let the captains see.
+// Published: the number and weight of her guns and shot, 1,148 lb of iron from one side. Assumed, and plausible for the time: the speed of
+// the shot, the weight of powder, the drag of a rough iron ball, how fast a carriage is stopped, and her stability. It is a picture of a
+// thing two hundred years gone, and no use for anything but a picture.
+export const int GROUPS=4;const int THIRDS=3;export const int DIVISIONS=12;   // decks (the quarterdeck and forecastle count as one), by thirds of her length
+export struct Piece { int tier;int x;int division;int delay;int shot;int speed;int powder;int weight;int bore; }   // delay: hundredths of a second after the first; grams, m/s, grams, kg, mm
+export Piece piece_of(int tier,int k){
+    Tier q=vic_tier(tier);int x=q.from+k*q.gap;int third=m_clamp((x+24000)*3/49000,0,2);int deck=m_min(tier,3);
+    Piece p=new Piece{tier:tier,x:x,division:deck*THIRDS+third,delay:third*70+deck*24+dice(tier*31+k,77)*11/1023,shot:14515,speed:487,powder:4840,weight:3250,bore:157};
+    if(tier==1){p.shot=10886;p.speed=487;p.powder=3630;p.weight=2850;p.bore=143;}
+    if(tier==2){p.shot=5443;p.speed=475;p.powder=1810;p.weight=1960;p.bore=113;}if(tier==3){p.shot=5443;p.speed=430;p.powder=1810;p.weight=1500;p.bore=113;}
+    if(tier==4){p.shot=5443;p.speed=440;p.powder=1810;p.weight=1700;p.bore=113;if(k==1){p.shot=30844;p.speed=335;p.powder=2490;p.weight=2300;p.bore=201;}}
+    return p;
+}
+export List<Piece> port_battery(){List<Piece> l=new List<Piece>();for(int t=0;t<TIERS;t+=1){for(int k=0;k<vic_tier(t).count;k+=1){l.push(piece_of(t,k));}}return l;}
+// The guns of one division, run out, on the port side.
+export Soup division_guns(int d){Soup s=soup();FirstRate f=first_rate_victory();List<Piece> l=port_battery();for(int i=0;i<l.len();i+=1){if(l[i].division==d){fr_barrel(s,f,vic_tier(l[i].tier),l[i].x,1);}}return s;}
+export int division_fires(int d){int least=100000;List<Piece> l=port_battery();for(int i=0;i<l.len();i+=1){if(l[i].division==d){least=m_min(least,l[i].delay);}}return least;}
+// ---- recoil ----
+// What each gun throws forward it throws back: the shot, and the powder gas, which leaves half as fast again.
+export int kick(Piece p){return (p.shot*p.speed+p.powder*p.speed*3/2)/1000;}                       // newton seconds
+// How far a gun has run in, mm, so many hundredths of a second after it fired: its trucks drag, the tackles run out, and the breeching brings it up.
+export const int BREECHING=2350;
+export int run_in(Piece p,int centi){if(centi<=0){return 0;}int v=kick(p)*1000/p.weight;int stop=v/42;int t=m_min(centi,stop);int x=v*t/100-42*t*t/200;return m_min(x,BREECHING);}
+export int division_run_in(int d,int centi){List<Piece> l=port_battery();int n=0;int sum=0;for(int i=0;i<l.len();i+=1){if(l[i].division==d){n+=1;sum+=run_in(l[i],centi-l[i].delay);}}return sum/m_max(n,1);}
+// ---- what it does to the ship ----
+// Every kick turns her about her centre of gravity, taken to be at the water, and she rolls it off slowly. Thousandths of a degree, bow on; she
+// heels away from the side that fires, so to starboard, which is up on the port side.
+export const int ROLL_PERIOD=950;                // hundredths of a second: from her breadth and an assumed metacentric height of 1.6 m
+export const int GYRATION=6000;                  // mm: how far from the middle line her weight is, on the whole
+export int kick_all(){List<Piece> l=port_battery();int s=0;for(int i=0;i<l.len();i+=1){s+=kick(l[i]);}return s;}
+export int broadside_heel(int centi){
+    List<Piece> l=port_battery();int heel=0;
+    for(int i=0;i<l.len();i+=1){int t=centi-l[i].delay;if(t<=0){continue;}
+        // Turning speed, millionths of a radian a second: moment over her moment of inertia, 3,556 t by the square of 6 m.
+        int up=vic_tier(l[i].tier).h;int w=kick(l[i])*up/(3556*GYRATION/1000*GYRATION/1000);int most=w*ROLL_PERIOD/628;                            // millionths of a radian
+        int fade=1000000/(1000+t*1000/2600)*1;heel+=most*m_sin(t*4096/ROLL_PERIOD)/16384*fade/1000;}
+    return heel*573/10000;
+}
+// ---- the shot ----
+export struct Fall { int range;int time;int again;int again_time;int speed; }                     // mm and hundredths of a second to where it first strikes the sea, and to where it strikes after that
+// A round shot from so high, laid so many thousandths of a radian above the level: gravity, and a drag that is greater near and above the speed of sound.
+export Fall fall_of_shot(Piece p,int height,int lay){
+    int vx=p.speed*1000;int vy=p.speed*lay;int x=0;int y=height;Fall f=new Fall{range:0,time:0,again:0,again_time:0,speed:0};int graze=0;int area=p.bore*p.bore*785/1000;                 // mm2
+    for(int t=1;t<1500&&graze<2;t+=1){
+        int v=m_isqrt(vx*vx+vy*vy);int c=470;if(v>270000){c=470+(m_min(v,410000)-270000)*400/140000;}                // drag coefficient, thousandths
+        int slow=c*area/1000*(v/1000)*(v/1000)/2*1225/1000/1000/m_max(p.shot,1);                                          // m/s2: half rho c A v2 over the mass
+        vx-=vx/1000*slow*10/m_max(v/1000,1);vy-=vy/1000*slow*10/m_max(v/1000,1)+98;x+=vx/100;y+=vy/100;
+        if(y<=0){graze+=1;if(graze==1){f.range=x;f.time=t;f.speed=v/1000;vx=vx*62/100;vy=m_max(-vy*55/100,vx/60);y=0;}else{f.again=x;f.again_time=t;}}}
+    return f;
+}
+export const int GUN_LAY=8;                         // thousandths of a radian above the level: a little under half a degree
+export Fall falls(Piece p){Muzzle m=fr_muzzle(first_rate_victory(),vic_tier(p.tier),p.x,1);return fall_of_shot(p,m.at_.y,GUN_LAY+dice(p.x,p.tier)*4/1023);}
+// ---- the smoke, and what is thrown up ----
+export void puff(Soup s,P3 p,int side,int number,int which,int when){ // see shaders/smoke.vert
+    int rgb=(number&255)*65536+(which&255)*256+m_clamp(when/2,0,255);int a=12;P3 z=p3(p.x,p.y,m_max(m_abs(p.z),40)*side);quad(s,0,PAINT,rgb,p_add(z,-a,-a,0),p_add(z,a,-a,0),p_add(z,a,a,0),p_add(z,-a,a,0),0,0,65535,65535);
+}
+export const int PUFFS=9;
+export Soup broadside_smoke(){
+    Soup s=soup();FirstRate f=first_rate_victory();List<Piece> l=port_battery();
+    // Every gun's first, so that near ones are laid over far ones about as they should be; and the flame of all of them last, over the smoke.
+    for(int k=PUFFS-1;k>=0;k-=1){for(int i=0;i<l.len();i+=1){puff(s,fr_muzzle(f,vic_tier(l[i].tier),l[i].x,1).at_,1,(i*5+k)&255,k,l[i].delay);}}
+    for(int i=0;i<l.len();i+=1){for(int k=0;k<3;k+=1){puff(s,fr_muzzle(f,vic_tier(l[i].tier),l[i].x,1).at_,1,(i*5+k)&255,16+k,l[i].delay);}}return s;
+}
+export Soup broadside_spouts(){
+    Soup s=soup();FirstRate f=first_rate_victory();List<Piece> l=port_battery();
+    for(int i=0;i<l.len();i+=1){Muzzle m=fr_muzzle(f,vic_tier(l[i].tier),l[i].x,1);Fall q=falls(l[i]);int wide=dice(i,501)*16/1023-8;P3 a=p3(m.at_.x+q.range/1000*(m.way.x*1000/16384+wide),0,m.at_.z+q.range*m.way.z/16384);
+        for(int k=0;k<6;k+=1){puff(s,a,1,(i*7+k)&255,128+k,l[i].delay+q.time);}
+        P3 b=p3(m.at_.x+q.again/1000*(m.way.x*1000/16384+wide),0,m.at_.z+q.again*m.way.z/16384);if(l[i].delay+q.again_time<500){for(int k=0;k<6;k+=1){puff(s,b,1,(i*11+k)&255,128+k,l[i].delay+q.again_time);}}}
+    return s;
+}
+// How long it is all worth watching.
+export const int BROADSIDE_LONG=1400;

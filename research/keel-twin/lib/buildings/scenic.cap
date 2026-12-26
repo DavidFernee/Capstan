@@ -1,0 +1,97 @@
+// Keel library: buildings/scenic. Wooden scenic railways: a track laid twice round a park, the trestle under it, and a train that runs on its weight.
+//
+//   Scenic r=scenic(corners,17000,nums("0 260 22 260 76 170 126 1600 ..."),76,126);       corners in plan, their radius; how high the rails are: metres along, centimetres up; where the cable takes hold and lets go
+//   r.build(s,keep);                                                                         rails, decks, handrails and posts; keep: how far either side of x=0 is left clear of posts, for a way in under it
+//   Running q=r.run(3500,12,264);                                                            kg; drag of the wheels, thousandths of the weight; drag area times half the air's weight, kg to the m, thousandths
+//   q.speed[i], q.felt[i]                                                                    mm/s, and thousandths of a gravity pressing on the seat, every quarter of a metre
+//   r.car(s,i,part,rgb,front)                                                                          a car on the track there
+//
+// The two laps lie side by side on one trestle, and change places once: the first passes over the second just after the top, which is what lets one closed line go round twice.
+// Heights between those given follow half a cosine, so that no crest or dip has a corner in it. The train: weight along the slope, less the wheels, less the air. Nothing pushes it once the cable
+// lets go. Left out: the drag of the side wheels in a curve, how the train is spread over the track's shape, wind, and the brakeman, who takes speed off and never adds any. mm.
+const int SC_STEP=250;const int SC_APART=1400;
+export struct Running { List<int> speed;List<int> felt;int top;int top_at;int least;int light;int heavy;int seconds;bool home; }
+export struct Scenic { List<P3> at;List<P3> right;int lap;int hook;int drop;int timber;                       // one lap in steps; timber: how much of it has been used, mm of length
+    int steps(){return self.lap*2;}
+    // Along the line itself, slopes and all, mm.
+    int long_(){int l=0;int n=self.at.len();for(int i=0;i<n;i+=1){l+=m_len(p_sub(self.at[(i+1)%n],self.at[i]));}return l;}
+    int highest(){int h=0;for(int i=0;i<self.at.len();i+=1){h=m_max(h,self.at[i].y);}return h;}
+    P3 beside(int i,int across,int up){P3 p=self.at[i];P3 r=self.right[i];return p3(p.x+r.x*across/16384,p.y+up,p.z+r.z*across/16384);}
+    Running run(int kg,int wheels,int air){
+        int n=self.at.len();Running q=new Running{speed:new List<int>(),felt:new List<int>(),top:0,top_at:0,least:99999,light:99999,heavy:0,seconds:0,home:true};int v2=1000000;int ms=0;
+        for(int i=0;i<n;i+=1){int a=self.at[i].y;int b=self.at[(i+1)%n].y;int l=m_isqrt(SC_STEP*SC_STEP+(b-a)*(b-a));
+            if(i<self.hook){v2=m_max(v2,1000000);}
+            if(i>=self.hook&&i<self.drop){v2=4000000;}else{v2+=2*9810*(a-b)-2*9810*wheels*SC_STEP/1000-v2/1000*air/kg*l*2/1000;}
+            if(i<self.hook){v2=m_max(v2,1000000);}
+            if(v2<=0){q.home=false;v2=1;}
+            int v=m_isqrt(v2);q.speed.push(v);ms+=l*1000/m_max(v,50);int bend=self.at[(i+4)%n].y-a*2+self.at[(i+n-4)%n].y;int press=1000+v2*bend/(SC_STEP*SC_STEP*16)*1000/9810;      // over two metres, for heights are whole millimetres
+            q.felt.push(press);
+            if(i>=self.drop){if(v>q.top){q.top=v;q.top_at=i;}q.least=m_min(q.least,v);q.light=m_min(q.light,press);q.heavy=m_max(q.heavy,press);}}
+        q.seconds=ms/1000;return q;}
+    // A piece of squared timber.
+    void stick(Soup s,P3 a,P3 b,int half,int rgb){tube(s,PAINT,rgb,a,b,half*1414/1000,half*1414/1000,4,false);self.timber+=m_len(p_sub(b,a));}
+    // One half of a bent, from the middle posts out to the side posts: two posts, rails between them every 2.4 m, and a brace across each bay. from: none of those below this, where the other lap goes through.
+    void half_bent(Soup s,int i,int side_,int top,int from,int rgb){P3 m=p3((self.at[i].x+self.at[(i+self.lap)%self.at.len()].x)/2,0,(self.at[i].z+self.at[(i+self.lap)%self.at.len()].z)/2);P3 r=self.right[i];P3 o=p3(m.x+r.x*side_*2700/16384,0,m.z+r.z*side_*2700/16384);
+        P3 f=p3(o.x+r.x*side_*top/14/16384,-200,o.z+r.z*side_*top/14/16384);P3 h=p3(o.x,top,o.z);self.stick(s,f,h,75,rgb);int n=m_max((top+1200)/2400,1);
+        for(int k=1;k<=n;k+=1){int y0=top*(k-1)/n;if(y0<from){continue;}int y1=top*k/n;P3 a=p_mix(f,h,y0+200,top+200);P3 b=p_mix(f,h,y1+200,top+200);self.stick(s,p3(m.x,y1-60,m.z),p3(b.x,y1-60,b.z),50,rgb);if((k+i/8)%2==0){self.stick(s,p3(m.x,y0,m.z),b,40,rgb);}else{self.stick(s,a,p3(m.x,y1,m.z),40,rgb);}}}
+    // keep: no post stands nearer than this to x=0 on the front of the park; beams carry the track over.
+    void build(Soup s,int keep,int white){
+        int n=self.at.len();int l=self.lap;int each=10;int rail=0x8A8A8C;int deck=0xCFC6B0;
+        for(int i=0;i<n;i+=2){int j=(i+2)%n;int up=self.at[i].y;
+            for(int e=-1;e<=1;e+=2){
+                // Rail on its bearer; the board at each side the wheels lean on; the walk outside it and its handrail.
+                P3 a=self.beside(i,e*470,0);P3 b=self.beside(j,e*470,0);tube(s,METAL,rail,p_add(a,0,-25,0),p_add(b,0,-25,0),32,32,4,false);tube(s,PAINT,deck,p_add(a,0,-135,0),p_add(b,0,-135,0),110,110,4,false);self.timber+=500;
+                quad(s,0,PAINT,white,self.beside(i,e*760,-60),self.beside(j,e*760,-60),self.beside(j,e*760,190),self.beside(i,e*760,190),0,0,9,9);quad(s,0,PAINT,white,self.beside(i,e*810,-60),self.beside(j,e*810,-60),self.beside(j,e*810,190),self.beside(i,e*810,190),0,0,9,9);quad(s,0,PAINT,white,self.beside(i,e*760,190),self.beside(j,e*760,190),self.beside(j,e*810,190),self.beside(i,e*810,190),0,0,9,9);self.timber+=1000;
+                quad(s,0,PAINT,deck,self.beside(i,e*470,-150),self.beside(j,e*470,-150),self.beside(j,e*1330,-150),self.beside(i,e*1330,-150),0,0,9,9);self.timber+=2000;}
+            // Sleepers.
+            self.stick(s,self.beside(i,-1330,-260),self.beside(i,1330,-260),60,deck);
+            // The handrail is on the side away from the other lap.
+            int m=(i+l)%n;P3 d=p_sub(self.at[i],self.at[m]);int away=1;if(d.x*self.right[i].x+d.z*self.right[i].z<0){away=-1;}
+            for(int k=1;k<3;k+=1){self.stick(s,self.beside(i,away*1330,k*480-150),self.beside(j,away*1330,k*480-150),28,white);}if(i%8==0){self.stick(s,self.beside(i,away*1330,-260),self.beside(i,away*1330,850),38,white);}up=0;}
+        // The bents, every two and a half metres, and the long rails that tie them.
+        List<P3> last=new List<P3>();int was=0;
+        for(int i=0;i<=l;i+=each){int a=i%l;int b=a+l;P3 p=self.at[a];P3 q=self.at[b];P3 r=self.right[a];int off=((p.x-q.x)*r.x+(p.z-q.z)*r.z)/16384;P3 m=p3((p.x+q.x)/2,0,(p.z+q.z)/2);bool clear=m_abs(m.x)<keep&&m.z<20000;
+            int right_=q.y;int left=p.y;if(off>0){right_=p.y;left=q.y;}bool crossing=m_abs(off)<2300;if(crossing){right_=m_max(p.y,q.y);left=right_;}int most=m_max(p.y,q.y)-320;
+            if(!clear){int from=0;if(crossing){from=m_min(p.y,q.y)+2600;}self.half_bent(s,a,1,right_-320,from,white);self.half_bent(s,a,-1,left-320,from,white);if(!crossing){self.stick(s,p3(m.x,-200,m.z),p3(m.x,most,m.z),75,white);}}
+            self.stick(s,p3(m.x+r.x*2700/16384,right_-330,m.z+r.z*2700/16384),p3(m.x,right_-330,m.z),70,white);self.stick(s,p3(m.x-r.x*2700/16384,left-330,m.z-r.z*2700/16384),p3(m.x,left-330,m.z),70,white);
+            // Tied to the bent before it: a rail along each side every 2.4 m that both reach, and a brace now and then.
+            List<P3> now=new List<P3>();now.push(p3(m.x+r.x*2700/16384,right_-330,m.z+r.z*2700/16384));now.push(p3(m.x-r.x*2700/16384,left-330,m.z-r.z*2700/16384));
+            if(last.len()==2){for(int e=0;e<2;e+=1){P3 u=last[e];P3 v=now[e];self.stick(s,u,v,60,white);if(clear||was==1){for(int k=1;k<3;k+=1){self.stick(s,p_add(u,0,-k*260,0),p_add(v,0,-k*260,0),110,white);}continue;}int low=m_min(u.y,v.y);for(int y=2400;y<low-900;y+=2400){self.stick(s,p3(u.x,y,u.z),p3(v.x,y,v.z),42,white);if((i/each+y/2400)%3==0){self.stick(s,p3(u.x,y-2400,u.z),p3(v.x,y,v.z),38,white);}}}}
+            last=now;was=0;if(clear){was=1;}}
+    }
+    // The axes of a car with its middle part mm past step i: ahead, to the right, up.
+    Carriage_ stand(int i,int part){int n=self.at.len();int half=7;P3 a=p_mix(self.at[(i+half)%n],self.at[(i+half+1)%n],part,SC_STEP);P3 b=p_mix(self.at[(i+n-half)%n],self.at[(i+n-half+1)%n],part,SC_STEP);P3 f=p_unit(p_sub(a,b));P3 r=p_unit(p_mix(self.right[i%n],self.right[(i+1)%n],part,SC_STEP));P3 u=p_unit(p_cross(f,p3(r.x/4,0,r.z/4)));if(u.y<0){u=p3(-u.x,-u.y,-u.z);}return new Carriage_{o:p_mix(a,b,1,2),f:f,r:r,u:u};}
+    // Where the train is after ms from the top, in steps and the mm past one.
+    P3 after(Running q,int ms){int gone=0;int n=self.at.len();for(int i=self.drop;i<n;i+=1){int l=m_len(p_sub(self.at[(i+1)%n],self.at[i]));int t=l*1000000/m_max(q.speed[i],50);if(gone+t>ms*1000){return p3(i,(ms*1000-gone)*SC_STEP/t,0);}gone+=t;}return p3(n-1,0,0);}
+    // A car of five benches, its middle part mm past step i: a boat of a body, gilt along the edge, on four wheels. front: it leads, and carries a dragon each side.
+    void car(Soup s,int i,int part,int rgb,bool front){
+        Carriage_ c=self.stand(i,part);P3 u=c.u;int gold=0xD8A83C;int seat=0x7A2A24;
+        c.box(s,PAINT,rgb,-1900,1900,-640,640,190,420);for(int e=-1;e<=1;e+=2){c.box(s,PAINT,rgb,-1900,1900,e*640-30,e*640+30,420,820);c.box(s,PAINT,gold,-1920,1920,e*670-20,e*670+20,800,860);c.box(s,PAINT,gold,-1920,1920,e*670-20,e*670+20,190,240);
+            for(int k=0;k<2;k+=1){P3 w=c.at_(k*2300-1150,e*470,175);P3 x=c.at_(k*2300-1150,e*530,175);tube(s,METAL,0x3A3A3C,w,x,170,170,16,true);}
+            if(front){// The dragon: a long body in humps, a head thrown up at the front, a jaw, and scales of gold.
+                P3 last=c.at_(-1700,e*700,420);for(int k=1;k<=26;k+=1){int d=-1700+k*3700/26;int y=520+110*m_sin(k*4096/9)/16384;if(k>18){y=540+(k-18)*(k-18)*11;}int fat=40+m_min(k,26-k)*8;P3 p=c.at_(d,e*705,y);tube(s,PAINT,0x2F7A4A,last,p,fat,fat,8,false);if(k%2==0){P3 t=p_add(p,u.x*(fat+70)/16384,u.y*(fat+70)/16384,u.z*(fat+70)/16384);tube(s,PAINT,gold,p,t,45,4,5,false);}last=p;}
+                ball(s,PAINT,0x2F7A4A,c.at_(2090,e*705,1240),150,120,150);tube(s,PAINT,0x2F7A4A,c.at_(2100,e*705,1260),c.at_(2420,e*705,1290),95,45,8,true);tube(s,PAINT,0xB03A2A,c.at_(2100,e*705,1180),c.at_(2380,e*705,1130),60,30,8,true);ball(s,PAINT,0xF4F0E0,c.at_(2170,e*790,1330),38,38,38);}}
+        for(int k=0;k<5;k+=1){int d=-1700+k*760;c.box(s,PAINT,seat,d,d+420,-600,600,420,640);c.box(s,PAINT,rgb,d-60,d,-600,600,420,1130);c.box(s,PAINT,gold,d-70,d+10,-600,600,1130,1170);if(k>0){P3 p=c.at_(d-90,-520,1010);P3 q=c.at_(d-90,520,1010);tube(s,METAL,0xC8C8CC,p,q,18,18,8,true);}}
+        // A nose, rounded.
+        if(front){for(int k=0;k<6;k+=1){int w=640-k*k*14;c.box(s,PAINT,rgb,1900+k*60,1960+k*60,-w,w,230+k*20,820-k*22);}}}
+}
+// A set of axes on the move: ahead, to the right, up.
+export struct Carriage_ { P3 o;P3 f;P3 r;P3 u;
+    P3 at_(int a,int b,int c){return p3(self.o.x+(self.f.x*a+self.r.x*b+self.u.x*c)/16384,self.o.y+(self.f.y*a+self.r.y*b+self.u.y*c)/16384,self.o.z+(self.f.z*a+self.r.z*b+self.u.z*c)/16384);}
+    void box(Soup s,int mat,int rgb,int a0,int a1,int b0,int b1,int c0,int c1){for(int k=0;k<2;k+=1){int a=a0;int b=b0;int c=c0;if(k==1){a=a1;b=b1;c=c1;}
+        quad(s,0,mat,rgb,self.at_(a,b0,c0),self.at_(a,b1,c0),self.at_(a,b1,c1),self.at_(a,b0,c1),0,0,9,9);quad(s,0,mat,rgb,self.at_(a0,b,c0),self.at_(a1,b,c0),self.at_(a1,b,c1),self.at_(a0,b,c1),0,0,9,9);quad(s,0,mat,rgb,self.at_(a0,b0,c),self.at_(a1,b0,c),self.at_(a1,b1,c),self.at_(a0,b1,c),0,0,9,9);}}
+}
+// Half a cosine between the heights given: k holds metres along and centimetres up by turns; d in mm; long_ is how far the table goes, stretched to fit.
+int sc_high(List<int> k,int d,int long_){int n=k.len()/2;int whole=k[n*2-2]*1000;int u=d*whole/long_;for(int i=0;i+1<n;i+=1){int a=k[i*2]*1000;int b=k[i*2+2]*1000;if(u<=b){int p=k[i*2+1]*10;int q=k[i*2+3]*10;return p+(q-p)*(16384-m_cos((u-a)*2048/m_max(b-a,1)))/32768;}}return k[n*2-1]*10;}
+// corners: x and z by turns, tenths of a metre, going round in the train's direction, which is anticlockwise as seen on a map with z to the north. start: how far before the first corner's curve the line begins, mm.
+export Scenic scenic(List<int> corners,int radius,int start,List<int> heights,int hook,int drop){
+    int n=corners.len()/2;List<P3> l=new List<P3>();
+    for(int i=0;i<n;i+=1){P3 a=sc_corner(corners,(i+n-1)%n);P3 b=sc_corner(corners,i);P3 c=sc_corner(corners,(i+1)%n);P3 u=p_unit(p_sub(a,b));P3 w=p_unit(p_sub(c,b));int co=m_len(p3(u.x+w.x,0,u.z+w.z))/2;int si=m_len(p3(u.x-w.x,0,u.z-w.z))/2;int t=radius*co/si;int d=radius*16384/si;P3 m=p_unit(p3(u.x+w.x,0,u.z+w.z));P3 o=p3(b.x+m.x*d/16384,0,b.z+m.z*d/16384);
+        P3 p=p3(b.x+u.x*t/16384-o.x,0,b.z+u.z*t/16384-o.z);P3 q=p3(b.x+w.x*t/16384-o.x,0,b.z+w.z*t/16384-o.z);for(int k=0;k<=24;k+=1){P3 r=p_unit(p_mix(p,q,k,24));l.push(p3(o.x+r.x*radius/16384,0,o.z+r.z*radius/16384));}}
+    // One lap at even steps, beginning a little before the first curve.
+    int round_=0;for(int i=0;i<l.len();i+=1){round_+=m_len(p_sub(l[(i+1)%l.len()],l[i]));}int lap=round_/SC_STEP;List<P3> c=new List<P3>();int i=0;int gone=0;for(int k=0;k<lap;k+=1){int want=(round_-start+k*round_/lap)%round_;while(true){int d=m_len(p_sub(l[(i+1)%l.len()],l[i]));if(want>=gone&&want<gone+d){c.push(p_mix(l[i],l[(i+1)%l.len()],want-gone,d));break;}gone+=d;i+=1;if(i==l.len()){i=0;gone=0;}}}
+    Scenic r=new Scenic{at:new List<P3>(),right:new List<P3>(),lap:lap,hook:0,drop:0,timber:0};int whole=heights[heights.len()-2];r.hook=hook*lap*2/whole;r.drop=drop*lap*2/whole;int change=r.drop+24;
+    for(int k=0;k<lap*2;k+=1){int j=k%lap;P3 f=p_unit(p3(c[(j+2)%lap].x-c[(j+lap-2)%lap].x,0,c[(j+2)%lap].z-c[(j+lap-2)%lap].z));P3 side_=p3(f.z,0,-f.x);int o=-SC_APART;if(k>=change){o=-SC_APART+SC_APART*(16384-m_cos(m_min((k-change)*2048/96,2048)))/16384;}if(k>=change+lap){o=SC_APART-SC_APART*(16384-m_cos(m_min((k-change-lap)*2048/96,2048)))/16384;}
+        r.right.push(side_);r.at.push(p3(c[j].x+side_.x*o/16384,sc_high(heights,k*SC_STEP,lap*2*SC_STEP),c[j].z+side_.z*o/16384));}
+    return r;}
+P3 sc_corner(List<int> c,int i){return p3(c[i*2]*100,0,c[i*2+1]*100);}

@@ -1,0 +1,115 @@
+// Keel athletes: paints. What everything looks like close to: skin by its melanin and blood, eyes, hair, cloth, balls, turf, trees.
+// Colours are how much light comes back, 1/4096, before any light is put on them. Judged by eye, except where a source is named.
+export struct Strip_ { int style;int a;int b;int c;int number;int cloth; }       // a strip: how it is laid out, three colours 0xRRGGBB, the number on it, 0 smooth 1 mesh 2 drill 3 jersey
+export struct Paints { List<Strip_> kits;List<int> lin;int court_a;int court_b;int stripe;List<OwnSkin> hides;
+    int kit(Strip_ k){self.kits.push(k);return self.kits.len()-1;}
+    void rgb(Look_ k,int c){k.r=self.lin[(c>>16)&255];k.g=self.lin[(c>>8)&255];k.b=self.lin[c&255];}
+}
+export Paints paints(){List<int> l=new List<int>();for(int i=0;i<256;i+=1){int x=qn(i,255);if(i<11){l.push(q_to(q_div(x,qn(1292,100)),4096));}else{l.push(q_to(q_pow(q_div(x+qn(55,1000),qn(1055,1000)),qn(24,10)),4096));}}return new Paints{kits:new List<Strip_>(),lin:l,court_a:0x3B6E8F,court_b:0x4F8A5C,stripe:1,hides:new List<OwnSkin>()};}
+export int soft3(int x,int y,int z,int cell){return (soft(x+z/3,y+5000000,cell)+soft(z-x/4+3000000,y+5000000,cell))/2;}
+export void times_(Look_ k,int r,int g,int b){k.r=k.r*r/1000;k.g=k.g*g/1000;k.b=k.b*b/1000;}
+export void tint_to(Look_ k,int r,int g,int b,int w){k.r+=(r-k.r)*w/1000;k.g+=(g-k.g)*w/1000;k.b+=(b-k.b)*w/1000;}
+// Skin from pale to deep: the logarithm of what comes back falls evenly with melanin, blue fastest. Tables are 1/4096 at melanin 0, 125 ... 1000.
+export const List<int> TONE_R=nine_tones(2330,2170,1960,1690,1330,930,600,375,235);
+export const List<int> TONE_G=nine_tones(1430,1240,1030,810,595,412,280,196,146);
+export const List<int> TONE_B=nine_tones(1050,860,660,475,320,214,156,122,102);
+export List<int> nine_tones(int a,int b,int c,int d,int e,int f,int g,int h,int i){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);l.push(i);return l;}
+export int tone_at(List<int> l,int m){m=m_clamp(m,0,999);int i=m/125;return l[i]+(l[i+1]-l[i])*(m-i*125)/125;}
+export void skin_look(Look_ k,Stock_ s,int red,int lip,int shadow,int px,int py,int pz,int foot,bool near){
+    int m=s.which+(soft3(px,py,pz,900)-512)*24/512+(soft3(px,py,pz,170)-512)*13/512;int blush=red+(soft3(px,py+70000,pz,130)-512)*45/512;
+    if(near&&foot<40){m+=(soft3(px,py,pz,46)-512)*16/512;}
+    // Freckles and sun spots: a few on everybody, more here than there, fainter against deep skin.
+    if(near){int spot=(fx_noise(px*32,py*32,pz*32,11,s.seed+3)-43000)/170+(soft3(px,py+50000,pz,1500)-512)*60/512;if(spot>0){m+=m_min(spot*2,130)*(1100-m_min(s.which,1000))/1000;}}
+    if(lip<0){m+=-lip;}
+    k.r=tone_at(TONE_R,m);k.g=tone_at(TONE_G,m);k.b=tone_at(TONE_B,m);blush+=(soft3(px+90000,py,pz,420)-512)*70/512;blush=m_max(blush,-60);
+    times_(k,1000-blush*40/1000,1000-blush*260/1000,1000-blush*215/1000);
+    if(lip>0){int w=m_min(lip,1000);times_(k,1000-w*170/1000,1000-w*480/1000,1000-w*400/1000);}
+    if(shadow>0){int w=m_min(shadow,1000);tint_to(k,k.r*45/100,k.g*48/100,k.b*56/100,w);}
+    k.rough=490-m_max(lip,0)*120/1000+(soft3(px,py,pz,300)-512)*50/512;k.shine=480;k.through=-1;if(near&&foot<30){k.bump=430;}}
+export void eye_look(Look_ k,Stock_ s,int x,int y,int z){
+    k.rough=70;k.shine=560;int r=whole_root_(x*x+y*y);if(z<0){r=1000;}int iris=198;int pupil=56;
+    if(r>iris){k.r=1520;k.g=1390;k.b=1300;int w=m_clamp((r-iris-60)*3,0,500);tint_to(k,1600,1020,880,w);int v=soft(x*3+y,y*2,60);if(v>700){tint_to(k,1600,700,620,(v-700)*w/900);}int l=m_clamp((iris+26-r)*30,0,700);tint_to(k,700,650,650,l);}
+    else if(r>pupil){int a=0;if(r>0){a=(x*1000/r+1000)*40+(y*1000/r+1000)*7;}int v=dice(a/2600,s.seed)/3+500+(r-pupil)*2;int c=s.which;k.r=((c>>16)&255)*((c>>16)&255)*4096/65025*v/800;k.g=((c>>8)&255)*((c>>8)&255)*4096/65025*v/800;k.b=(c&255)*(c&255)*4096/65025*v/800;int grey=(k.r+k.g+k.b)/3;tint_to(k,grey,grey,grey,120);times_(k,640,640,640);int edge=m_clamp((r-iris+44)*20,0,640);times_(k,1000-edge,1000-edge,1000-edge);}
+    else{k.r=22;k.g=20;k.b=20;}}
+// Hair: which is its colour, g0 what is this one hair's own, g1 how far along from the root.
+export void hair_look(Look_ k,Stock_ s,int g0,int g1,int g2){int c=s.which;int v=640+g0*1150/1000;if(g1<120){v=v*(700+g1*300/120)/1000;}k.r=((c>>16)&255)*((c>>16)&255)*4096/65025*v/1000;k.g=((c>>8)&255)*((c>>8)&255)*4096/65025*v/1000;k.b=(c&255)*(c&255)*4096/65025*v/1000;if(g2>0){int w=m_min(g2,1000);k.r=(k.r*(1000-w)+2300*w)/1000;k.g=(k.g*(1000-w)+2280*w)/1000;k.b=(k.b*(1000-w)+2260*w)/1000;}k.rough=600;k.shine=0;k.sheen=-1;}
+export void blade_look(Paints p,Look_ k,int px,int py,int pz,int high,int own,int foot){
+    int v=(soft(px+9000000,pz+9000000,26000)-512)*220/512+(soft(px+7000000,pz+9000000,5200)-512)*200/512+own*380/1000-190;k.r=330;k.g=500;k.b=150;int band=((px+pz/9+64000000)/112000)&1;if(p.stripe==0){band=0;}if(band==1){times_(k,1130,1110,1080);}else{times_(k,900,920,900);}
+    times_(k,1000+v,1000+v*8/10,1000+v/2);if(own>930){tint_to(k,900,760,330,700);}int dark=520+high*480/1000;times_(k,dark,dark,dark);if(high>900){tint_to(k,520,540,190,(high-900)*3);}k.rough=480;k.shine=520;k.through=640;}
+export void ground_look(Paints p,Look_ k,int field,int px,int pz,int foot){
+    k.shine=400;k.rough=900;
+    if(field==ON_GRASS){k.r=270;k.g=380;k.b=140;int v=(soft(px+9000000,pz+9000000,600)-512)*300/512;times_(k,900+v,900+v,900+v);return;}
+    // A court: rolled acrylic over asphalt, with sand in it, worn, and two inch lines.
+    int x=px/PER_MM;int z=pz/PER_MM;p.rgb(k,p.court_a);bool key=x>-2450&&x<2450&&z>-1500&&z<4300;if(key){p.rgb(k,p.court_b);}int r=whole_root_(x*x+(z+1500)*(z+1500));
+    bool line=(m_abs(m_abs(x)-2450)<26&&z>-1500&&z<4326)||(m_abs(z-4300)<26&&m_abs(x)<2476)||(m_abs(r-6750)<26&&z>-1500)||(z< -1450&&z> -1500)||(m_abs(whole_root_(x*x+(z-4300)*(z-4300))-1800)<26);
+    if(line){tint_to(k,2900,2900,2850,900-soft(px,pz,900)/5);}int v=(soft(px,pz,48)-512)*110/512+(soft(px+77777,pz,2600)-512)*130/512+(soft(px+7777,pz,16000)-512)*120/512;times_(k,1000+v,1000+v,1000+v);k.rough=560;k.shine=560;}
+export int k_bump_(int x,int y,int z,int matter,int g0,int g1,int g2,int axis){int cell=34;int m=5200;if(matter==OF_BALL){cell=52;m=6400;x=g0;y=g1;z=g2;}if(matter==OF_CLOTH){cell=70;m=2600;}int o=axis*911111;return (soft3(x+o,y+o,z,cell)-512)*m/512;}
+export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay,int az,int px,int py,int pz,int foot,bool near){
+    int m=s.matter;
+    if(m==OF_SKIN&&s.extra>0){own_look(k,p.hides[(s.extra-1)/32],(s.extra-1)%32,g0,g1,g2,px,py,pz,foot,near);return;}
+    if(m==OF_SKIN){skin_look(k,s,g0,g1,g2,px,py,pz,foot,near);return;}
+    if(m==OF_FINGERNAIL){ // g0 across, g1 along: a pale half moon at the root, pink over its bed, white where it is free
+        int w=m_min(s.which,500)*40/100;k.r=2250-w*2;k.g=1330-w*13/10;k.b=1090-w;tint_to(k,tone_at(TONE_R,s.which),tone_at(TONE_G,s.which),tone_at(TONE_B,s.which),430);int moon=m_clamp((250-g1-g0*g0/7000)*4,0,330);tint_to(k,2250,1600,1400,moon*7/10);int free=m_clamp((g1-880+(1000-g0*g0/1000)*20/1000)*22,0,850);tint_to(k,2450,2150,1800,free);if(m_abs(g0)>930){times_(k,900,820,800);}
+        int rib=(soft(g0*4+90000,g1/6+9000,60)-512)*24/512;times_(k,1000+rib,1000+rib,1000+rib);k.rough=300;k.shine=640;return;}
+    if(m==OF_TOOTH){int q=s.which;k.r=((q>>16)&255)*((q>>16)&255)*4096/65025;k.g=((q>>8)&255)*((q>>8)&255)*4096/65025;k.b=(q&255)*(q&255)*4096/65025;k.rough=170;k.shine=540;return;}
+    if(m==OF_EYEBALL){eye_look(k,s,g0,g1,g2);return;}
+    if(m==OF_CLOTH){kit_look(p,k,p.kits[s.which],s,g0,g1,g2,foot,near);return;}
+    if(m==OF_SOCK){Strip_ c=p.kits[s.which];int down=-(g1+s.seed)/PER_MM;p.rgb(k,c.a);if(c.style==1&&down>14&&down<70&&(down/14)%2==1){p.rgb(k,c.b);}if(c.style==2&&down<46){p.rgb(k,c.b);}if(near&&foot<60){int u=(g0*3/2+g2+400000)%96;if(u<34){times_(k,760,760,760);}}k.rough=850;k.shine=420;k.sheen=2200;k.bump=500;return;}
+    if(m==OF_BALL){ball_look(p,k,s,g0,g1,g2);return;}
+    if(m==OF_TIMBER){p.rgb(k,s.which);int v=(soft(g0/14,g1+g2/2,34)-512)*330/512+(soft(g0/5,g1+g2/3,150)-512)*200/512;times_(k,1000+v,1000+v*11/10,1000+v*12/10);k.rough=600;k.shine=560;k.bump=500;return;}
+    if(m==OF_STEEL){p.rgb(k,s.which);k.rough=350;k.shine=9000;return;}
+    p.rgb(k,s.which);k.rough=s.extra;k.shine=600;int v=(soft3(px,py,pz,400)-512)*60/512;times_(k,1000+v,1000+v,1000+v);if(m==OF_RUBBER){k.bump=400;}if(m==OF_PLAIN&&near&&s.extra<700&&foot<70){int u=(px+pz+8000000)%70;int w=(py+800000)%70;if(u<30&&w<30){times_(k,800,800,800);}}
+}
+// A ball: 0 an Australian football, 1 a basketball, 2 a cricket ball. g is where on it, along its own axes, 1/32 mm; the long axis is y.
+export void ball_look(Paints p,Look_ k,Stock_ s,int x,int y,int z){
+    k.shine=620;
+    if(s.which==0){k.r=1500;k.g=190;k.b=120;int v=(soft3(x,y,z,500)-512)*200/512;times_(k,1000+v,1000+v,1000+v);k.rough=430;k.bump=900;int seam=m_min(m_abs(x),m_abs(z));if(seam<40){times_(k,480,480,480);}else if(seam<78){times_(k,840,800,800);}
+        if(z>0&&m_abs(y)<1700){if(m_abs(x)<60){tint_to(k,1300,1150,950,850);}if(m_abs(x)<300){int q=(y+1700)%425;if(q>130&&q<260){tint_to(k,2700,2600,2350,950);k.bump=0;}}}
+        if(m_abs(y)>3650){times_(k,820,800,800);}return;}
+    if(s.which==1){k.r=1650;k.g=560;k.b=165;int v=(soft3(x,y,z,700)-512)*160/512;times_(k,1000+v,1000+v,1000+v);k.rough=540;k.bump=2400;int bend=whole_root_(x*x+(z)*(z));int w=m_min(m_abs(x),m_min(m_abs(z),m_abs(whole_root_((m_abs(y)-5000)*(m_abs(y)-5000)+z*z)-3300)));if(bend>=0&&w<92){k.r=70;k.g=62;k.b=58;k.bump=0;k.rough=500;}return;}
+    if(s.which==9){k.r=2900;k.g=2880;k.b=2780;k.rough=520;k.bump=1700;if(m_abs(y)>2500){k.r=180;k.g=420;k.b=1500;}if(m_abs(y)>2500&&m_abs(y)<2760){k.r=2000;k.g=260;k.b=180;}if(m_min(m_abs(x),m_abs(z))<34){times_(k,700,700,700);}return;}
+    if(s.which==3||s.which==6||s.which==5){int l=m_max(whole_root_(x*x+y*y+z*z),1);int best=-(1<<30);int next=-(1<<30);int own=0;k.r=2850;k.g=2840;k.b=2780;k.rough=420;k.bump=260;
+        if(s.which==6){int a=x;int b=y;if(m_abs(y)>m_abs(a)){a=y;b=z;}if(m_abs(z)>m_abs(a)){a=z;b=x;}int band=(b*1000/m_max(m_abs(a),1)+1000)/667;int edge=(b*1000/m_max(m_abs(a),1)+1000)%667;if(band==1){k.r=2600;k.g=1900;k.b=260;}if(a<0&&band!=1){k.r=140;k.g=380;k.b=1300;}int second=0;if(m_abs(x)!=m_abs(a)){second=m_max(second,m_abs(x));}if(m_abs(y)!=m_abs(a)){second=m_max(second,m_abs(y));}if(m_abs(z)!=m_abs(a)){second=m_max(second,m_abs(z));}if(edge<16||edge>651||m_abs(a)-second<44){times_(k,560,560,560);}return;}
+        for(int i=0;i<12;i+=1){int e=1;if(i%2==1){e=-1;}int f=1;if((i/2)%2==1){f=-1;}int px=0;int py=538*e;int pz=871*f;if(i>=4&&i<8){px=538*e;py=871*f;pz=0;}if(i>=8){px=871*f;py=0;pz=538*e;}int d=(x*px+y*py+z*pz)/l;if(d>best){next=best;best=d;own=i;}else if(d>next){next=d;}}
+        if(s.which==3){if(best>922){k.r=150;k.g=170;k.b=250;}if(best>914&&best<=926){times_(k,620,620,620);}if(best-next<16&&best<914){times_(k,620,620,620);}}
+        else{if(own%3==0){k.r=1900;k.g=230;k.b=620;}if(best-next<20){times_(k,520,520,520);}k.bump=1900;}return;}
+    if(s.which==4){k.r=2350;k.g=2900;k.b=330;k.rough=950;k.shine=150;k.sheen=2600;k.bump=2200;int l=m_max(whole_root_(x*x+y*y+z*z),1);int seam=(x*1000/l)*(y*1000/l)/1000-(z*1000/l)*52/100;if(m_abs(seam)<34){k.r=2900;k.g=2900;k.b=2700;}return;}
+    if(s.which==7||s.which==8){k.r=3000;k.g=3000;k.b=2950;k.rough=240;k.bump=500;return;}
+    if(s.which==10){k.r=2300;k.g=2700;k.b=180;k.rough=420;k.bump=500;int l=m_max(whole_root_(x*x+y*y+z*z),1);int seam=(x*1000/l)*(y*1000/l)/1000-(z*1000/l)*52/100;if(m_abs(seam)<46&&(m_abs(x+y+z)/40)%2==0){k.r=1700;k.g=120;k.b=100;}else if(m_abs(seam)<10){times_(k,600,600,600);}return;}
+    k.r=1150;k.g=70;k.b=52;k.rough=250;k.bump=250;if(z>0){k.rough=480;times_(k,860,900,900);}int a=m_abs(y);if(a<330){int row=a/110;int u=0;if(m_abs(x)>m_abs(z)){u=z;}else{u=x;}if(a%110<62&&((u+100000+row*40)%110)<66){tint_to(k,2700,2600,2350,900);k.bump=0;}else if(a<30){times_(k,500,500,500);}}
+}
+export int digit_on(int n,int x,int y){                 // is a place inside figure n? x 0 to 600 across, y 0 to 1000 up
+    if(x<0||y<0||x>600||y>1000){return 0;}int t=150;bool l=x<t;bool r=x>600-t;bool top=y>1000-t;bool bot=y<t;bool mid=y>500-t/2&&y<500+t/2;bool up=y>=500;bool on=false;
+    if(n==0){on=l||r||top||bot;}if(n==1){on=x>225&&x<375;}if(n==2){on=top||bot||mid||(r&&up)||(l&&!up);}if(n==3){on=top||bot||mid||r;}if(n==4){on=mid||r||(l&&up);}if(n==5){on=top||bot||mid||(l&&up)||(r&&!up);}if(n==6){on=top||bot||mid||l||(r&&!up);}if(n==7){on=top||r;}if(n==8){on=top||bot||mid||l||r;}if(n==9){on=top||bot||mid||r||(l&&up);}
+    if(on){return 1;}return 0;}
+export bool number_on(int n,int x,int y,int high){int u=0;if(n<10){return digit_on(n,x*1000/high+300,y*1000/high)==1;}u=x*1000/high;if(u<0){return digit_on(n/10,u+660,y*1000/high)==1;}return digit_on(n%10,u-60,y*1000/high)==1;}
+// Clothes: x to the wearer's left, y up from the hip joints, z to the front, 1/32 mm, as they hung in the fitting room on a body of usual height.
+export void kit_look(Paints p,Look_ k,Strip_ c,Stock_ s,int gx,int gy,int gz,int foot,bool near){
+    int x=gx/PER_MM;int y=gy/PER_MM;bool front=gz>0;p.rgb(k,c.a);k.rough=640;k.shine=520;k.sheen=2600;k.through=0;int i=c.style;
+    if(s.extra==2){p.rgb(k,c.c);k.bump=260;return;}                                                         // the band round every edge
+    if(i==1){if(y>250){p.rgb(k,c.b);}if(m_abs(y-250)<26){p.rgb(k,c.c);}}                                    // a yoke
+    if(i==2){int q=m_abs(x*8+y*10-2300);if(front&&q<900){p.rgb(k,c.b);}if(front&&q>=900&&q<1080){p.rgb(k,c.c);}}      // a sash
+    if(i==3){if(m_abs(x)<150&&(((x+3131)/62)&1)==1){p.rgb(k,c.b);}}                                                      // stripes down
+    if(i==4){if(y>110&&y<260){p.rgb(k,c.b);}if(m_abs(y-110)<9||m_abs(y-260)<9){p.rgb(k,c.c);}}              // a hoop
+    if(i==5){if(m_abs(gz)<1500&&m_abs(x)>100){p.rgb(k,c.b);}}                                              // side panels
+    if(i==6){if(m_abs(gz)<340&&m_abs(x)>90){p.rgb(k,c.b);}if(m_abs(gz)>=340&&m_abs(gz)<460&&m_abs(x)>90){p.rgb(k,c.c);}}    // a stripe down the side of shorts
+    if(i==7){int w=m_abs(x)*9/10-(420-y);if(front&&w>-46&&w<46){p.rgb(k,c.b);}if(front&&w>=46&&w<66){p.rgb(k,c.c);}}   // a vee
+    if(c.number>0&&s.extra==1){int high=230;int base=120;if(front){high=100;base=250;}int xx=x;if(!front){xx=-x;}if(!front||i==5){if(number_on(c.number,xx,y-base,high)){p.rgb(k,c.c);}}}
+    if(c.cloth==4){int v=(soft(gx,gy,26)-512)*230/512+(soft(gx/3,gy/9,150)-512)*200/512;times_(k,1000+v,1000+v,1000+v);k.rough=850;k.sheen=0;k.bump=600;return;}      // denim
+    if(near&&foot<44){if(c.cloth==1){int u=(gx+320000)%84;int w=(gy+320000)%84;if(u>26&&u<62&&w>26&&w<62){times_(k,560,560,560);}}else{int v=(soft(gx*2,gy,20)-512)*90/512;times_(k,1000+v,1000+v,1000+v);}}
+    int v=(soft3(gx,gy,gz,2400)-512)*50/512;times_(k,1000+v,1000+v,1000+v);k.bump=260;k.through=90;if(c.cloth==2){k.sheen=800;k.rough=800;k.through=40;}
+}
+// The sky, and what stands round the ground. The first look from the camera sees trees, a fence and a few people, all far out of focus.
+export void heaven_(Camera_ c,int dx,int dy,int dz,int ox,int oy,int oz,bool first){
+    int up=dy>>10;int toward=((dx>>10)*(c.sun.x>>10)+(dy>>10)*(c.sun.y>>10)+(dz>>10)*(c.sun.z>>10))>>10;
+    if(up<0&&!first){c.r=105;c.g=165;c.b=62;return;}
+    int h=m_clamp(1024-up,0,1024);int h2=(h*h)>>10;h2=(h2*h2)>>10;c.r=128+h2*430/1024;c.g=235+h2*400/1024;c.b=500+h2*220/1024;if(toward>0){int q=(toward*toward)>>10;q=(q*q)>>10;q=(q*q)>>10;c.r+=q*560/1024;c.g+=q*500/1024;c.b+=q*400/1024;}
+    if(!first){ // the trees all round hide the lowest sky from the sides
+        if(up<130){c.r=c.r*3/10;c.g=c.g*4/10;c.b=c.b*25/100;}return;}
+    int flat=m_max(whole_root_((dx>>4)*(dx>>4)+(dz>>4)*(dz>>4)),1);int t=(2700000*65536/flat);int x=ox+((dx*(t>>4))>>16);int z=oz+((dz*(t>>4))>>16);int y=oy+((dy*(t>>4))>>16);int a=(x*2+z*3)/2+40000000;int mm=y/PER_MM;
+    int crown=9500+(soft(a,3000,150000)-512)*3600/512+(soft(a,9000,42000)-512)*1500/512+(soft(a,19000,9000)-512)*500/512;
+    if(mm<crown){int v=(soft(a,y+900000,30000)-512)*380/512+(soft(a+7777,y+900000,8000)-512)*420/512+(soft(a+5777,y+900000,2200)-512)*420/512;int lit=520+v+mm*300/9000;c.r=150*lit/520;c.g=205*lit/520;c.b=92*lit/520;if(soft(a,500000,60000)>620){c.r=c.r*12/10;c.b=c.b*14/10;}c.r=m_max(c.r,16);c.g=m_max(c.g,24);c.b=m_max(c.b,14);
+        int gap=soft(a+99999,y+900000,3600);if(gap>850&&mm>2600){c.r+=330;c.g+=400;c.b+=480;}
+        if(mm<2300){c.r=c.r*6/10;c.g=c.g*6/10;c.b=c.b*6/10;int who=a/19000;int q=dice(who,5);if(q>560){int mid=(a%19000)-9500;int tall=1500+dice(who,6)*300/1024;if(mm<tall&&m_abs(mid)<7000){int rgb=dice(who,7)*16381+dice(who,8)*911;c.r=140+((rgb>>16)&255)*3;c.g=130+((rgb>>8)&255)*3;c.b=130+(rgb&255)*3;if(mm>tall-250){if(m_abs(mid)<2800){c.r=700;c.g=440;c.b=330;}else{c.r=80;c.g=100;c.b=50;}}}}}
+        if(mm<950){c.r=760;c.g=740;c.b=680;}}
+}

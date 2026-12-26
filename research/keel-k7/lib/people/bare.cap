@@ -42,7 +42,7 @@ export opaque struct Skin {
     int muscle(Body b,int bones,P3 p,int loose){return bones+muscle_under(b,p.x,p.y,p.z,m_max(loose,0)+90);}
 }
 // The trunk alone, as if the arms were lifted away: what lies inside the armpit.
-export Body ribs_of(Body b){List<Muscle> l=new List<Muscle>();for(int i=0;i<b.parts.len();i+=1){Muscle m=b.parts[i];if(m.name!=SHOULDER&&m.name!=SHOULDER+1){l.push(m);}}return new Body{parts:l,melt:b.melt};}
+export Body ribs_of(Body b){List<Muscle> l=new List<Muscle>();for(int i=0;i<b.parts.len();i+=1){Muscle m=b.parts[i];if(m.name!=SHOULDER&&m.name!=SHOULDER+1){l.push(m);}}return new Body{made:b.made,hangs:b.hangs,parts:l,melt:b.melt};}
 export Skin skin_of(Build b){Body t=flesh(b,TRUNK);return new Skin{trunk:t,ribs:ribs_of(t),limbs:flesh(b,LIMBS),build:b};}
 // How much of the arm's movement a place at the shoulder has: nothing on the chest, most of it over the joint.
 export int with_arm(P3 p){int z=m_abs(p.z);return ease_n(m_clamp((z-1050)*1024/1050,0,1024)*m_clamp((p.y-12300)*1024/900,0,1024)/1024)*50000/1024;}
@@ -64,7 +64,7 @@ export void patch(Soup s,int g,int mat,int rgb,Place a,Place b,Place c){bound(s,
 // Somebody in a plain close-fitting top without sleeves, short shorts and slippers, for looking at the body rather than at
 // clothes: tests/bodies.py.
 export Soup bare_of(Person dressed){
-    Clothes w0=dressed.wears;Person k=new Person{name:dressed.name,build:dressed.build,face:dressed.face,hair:dressed.hair,wears:new Clothes{top:w0.top,legs:w0.legs,shirt:w0.shirt,trousers:w0.trousers,boots:w0.boots,vest:0,hat:0,hat_rgb:0},feels:dressed.feels};   // hair lies otherwise under a hat
+    Clothes w0=dressed.wears;Person k=new Person{name:dressed.name,build:dressed.build,face:dressed.face,hair:dressed.hair,wears:new Clothes{top:w0.top,legs:w0.legs,shirt:w0.shirt,trousers:w0.trousers,boots:w0.boots,vest:0,hat:0,hat_rgb:0,back:w0.back},feels:dressed.feels};   // hair lies otherwise under a hat
     Soup s=soup();Skin b=skin_of(k.build);int skin=k.face.skin;int cover=(0x2C3E54&0xFFFFFC)|2;   // a colour no skin is
     sheath(s,b,ON_TRUNK,8700,13500,64,96,14,CLOTH,cover);sheath(s,b,ON_TRUNK,13380,16280,60,96,0,SKIN,skin);
     for(int side=0;side<2;side+=1){int o=side*4;int z=1-side*2;int fore=(4+side*2)*257;int foot_=(9+side*3)*257;

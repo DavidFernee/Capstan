@@ -1,0 +1,144 @@
+// Keel athletes: camera. A long lens on a sunny afternoon: light followed from the picture back to the sun and the sky.
+//
+//   Camera_ c=camera_at(eye,to,lens_mm,stop);  c.stand(thing);  Pixmap p=c.take(wide,tall,samples);
+//
+// The method is lib/darkroom's of keel-furniture (paths of light, with one shadow ray to the sun at each surface, and the grain of
+// chance polished out of the light but not out of the colour), out of doors and with four things of its own: skin, whose light spreads
+// beneath the surface before it comes out, red furthest; hair, lit along its length; grass, a tile of real blades laid over the field;
+// and a backdrop far out of focus. Light 1024 is a white sheet in soft light. Colours 1/4096. Places 1/32 mm.
+export const int OF_SKIN=1;export const int OF_EYEBALL=2;export const int OF_HAIR=3;export const int OF_CLOTH=4;export const int OF_RUBBER=5;export const int OF_BALL=6;export const int OF_TIMBER=7;export const int OF_BLADE=8;export const int OF_PLAIN=9;export const int OF_STEEL=10;export const int OF_SOCK=11;export const int OF_TOOTH=12;export const int OF_FINGERNAIL=18;
+export const int ON_GRASS=0;export const int ON_COURT=1;
+export const int TILE_=8192;                        // a quarter of a metre and a little, in 1/32 mm
+export struct Thing { Carved f;Glade t;P3 blur;    // blur: how far it moves while the shutter is open
+}
+export Thing thing(Carved f){return new Thing{f:f,t:glade(f),blur:p3(0,0,0)};}
+export struct Look_ { int r;int g;int b;int rough;int shine;int sheen;int bump;int through; }    // what a place on something looks like
+export struct Camera_ { P3 from;P3 to;int lens;int stop;List<Thing> l;Thing? lawn;int field;P3 sun;int sun_r;int sun_g;int sun_b;Paints paints;int backdrop;
+    List<int> bell;List<int> flip_;List<int> sobol;List<int> ring;int seed;int turn;int dim;int two;int cut_;int time;
+    int hit;int at_;int lot;int wb;int wc;int tx;int tz;int spin;int nx;int ny;int nz;int gx;int gy;int gz;Look_ k;int r;int g;int b;
+    int o_r;int o_g;int o_b;int m_r;int m_g;int m_b;int far0;int a0;int a1;int a2;int n0;int n1;int n2;int gloss0;int skin0;int lot0;int fussy;int taken;List<int> aside;List<int> fell;List<int> gleam;
+    void stand(Carved f){self.l.push(thing(f));}
+    void moving(Carved f,P3 blur){Thing t=thing(f);t.blur=blur;self.l.push(t);}
+    int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*60493)&0x3FFFFFFF;h=h^(h>>15);int i=self.turn^(h&self.cut_);self.two=self.sobol[i]^((h>>7)&65535);return self.flip_[i]^((h>>14)&65535);}
+    // What a ray meets first among the things, starting it near each so that nothing is lost to rounding.
+    bool seek(int ox,int oy,int oz,int dx,int dy,int dz,int far,bool any){
+        List<Thing> l=self.l;int best=far;int hit=-1;int lot=-1;int wb=0;int wc=0;int ix=inv_(dx);int iy=inv_(dy);int iz=inv_(dz);
+        for(int i=0;i<l.len();i+=1){Thing q=l[i];Carved f=q.f;P3 bl=q.blur;int px=ox-((bl.x*self.time)>>16);int py=oy-((bl.y*self.time)>>16);int pz=oz-((bl.z*self.time)>>16);
+            int a=(f.lo.x-64-px)*ix;int b=(f.hi.x+64-px)*ix;if(a>b){int t=a;a=b;b=t;}int c=(f.lo.y-64-py)*iy;int d=(f.hi.y+64-py)*iy;if(c>d){int t=c;c=d;d=t;}if(c>a){a=c;}if(d<b){b=d;}c=(f.lo.z-64-pz)*iz;d=(f.hi.z+64-pz)*iz;if(c>d){int t=c;c=d;d=t;}if(c>a){a=c;}if(d<b){b=d;}
+            if(b<0||a>b||(a>>16)>=best){continue;}int skip=0;if(a>0){skip=m_max((a>>16)-256,0);}Glade t=q.t;t.walk(px+((dx*skip)>>20),py+((dy*skip)>>20),pz+((dz*skip)>>20),dx,dy,dz,best-skip,any);
+            if(t.hit>=0){if(any){return true;}hit=t.own[t.hit];best=t.at_+skip;lot=i;wb=t.wb;wc=t.wc;}}
+        self.hit=hit;self.at_=best;self.lot=lot;self.wb=wb;self.wc=wc;return hit>=0;}
+    // Blades of grass: the ray is walked from tile to tile while it is no higher than the tallest.
+    bool mown(int ox,int oy,int oz,int dx,int dy,int dz,int far,int most,bool any){
+        if(let q=self.lawn){int top=q.f.hi.y;int t0=0;if(oy>top){if(dy>=0){return false;}t0=(oy-top)*WHOLE/-dy;}int t1=far;if(dy<0){t1=m_min(t1,oy*WHOLE/-dy);}else if(dy>0){t1=m_min(t1,(top-oy)*WHOLE/dy);}if(t0>=t1){return false;}
+            int t=t0;Glade g=q.t;for(int n=0;n<most;n+=1){int x=ox+((dx*t)>>20);int y=oy+((dy*t)>>20);int z=oz+((dz*t)>>20);int cx=x>>13;int cz=z>>13;int h=mix_hash(mix_hash(771,cx),cz)>>>13;int spin=h&7;
+                int lx=x-(cx<<13);int lz=z-(cz<<13);int rx=lx;int rz=lz;int ex=dx;int ez=dz;if((spin&1)!=0){rx=TILE_-rx;ex=-ex;}if((spin&2)!=0){rz=TILE_-rz;ez=-ez;}if((spin&4)!=0){int s=rx;rx=rz;rz=s;s=ex;ex=ez;ez=s;}
+                // how far to the edge of this tile
+                int go=1<<26;if(dx>32){go=(TILE_-lx)*WHOLE/dx;}else if(dx< -32){go=lx*WHOLE/-dx;}int go2=1<<26;if(dz>32){go2=(TILE_-lz)*WHOLE/dz;}else if(dz< -32){go2=lz*WHOLE/-dz;}go=m_min(go,go2)+3;
+                int back=m_min(t,700);g.walk(rx-((ex*back)>>20),y-((dy*back)>>20),rz-((ez*back)>>20),ex,dy,ez,m_min(go,t1-t)+back+400,any);
+                if(g.hit>=0){int a=t-back+g.at_;if(a<far&&a>=6){if(any){return true;}self.hit=g.own[g.hit];self.at_=a;self.lot=-2;self.wb=g.wb;self.wc=g.wc;self.spin=spin;self.tx=cx;self.tz=cz;return true;}}
+                t+=go;if(t>=t1){break;}}}
+        return false;}
+    bool dark(int ox,int oy,int oz,int dx,int dy,int dz){if(self.seek(ox,oy,oz,dx,dy,dz,1<<22,true)){return true;}if(self.field==ON_GRASS&&oy<1400){return self.mown(ox,oy,oz,dx,dy,dz,1<<20,3,true);}return false;}
+    void face(int x,int y,int z){int l=m_max(whole_root_(x*x+y*y+z*z),1);self.nx=x*16384/l;self.ny=y*16384/l;self.nz=z*16384/l;}
+    void true_face(int x,int y,int z){int m=m_max(m_abs(x),m_max(m_abs(y),m_abs(z)));int k=0;while(m>1000000000){m=m>>2;k+=2;}self.face(x>>k,y>>k,z>>k);self.gx=self.nx;self.gy=self.ny;self.gz=self.nz;}
+    // The surface at hand: its true and its shaded slope, and its looks. v: the ray's way, 1/2^14.
+    void surface(int px,int py,int pz,int vx,int vy,int vz,int foot,bool near){
+        Look_ k=self.k;k.sheen=0;k.through=0;k.bump=0;
+        if(self.lot==-1){ground_look(self.paints,k,self.field,px,pz,foot);self.nx=0;self.ny=16384;self.nz=0;self.gx=0;self.gy=16384;self.gz=0;if(self.field==ON_COURT){int b=300;self.face((soft(px,pz,40)-512)*b/1024,16384,(soft(pz,px+99999,40)-512)*b/1024);}return;}
+        Thing q=thing_none_;Carved f=nothing_;if(self.lot>=0){q=self.l[self.lot];f=q.f;}else if(let w=self.lawn){f=w.f;}
+        int t=self.hit;int a=f.tri[t*3]*3;int b=f.tri[t*3+1]*3;int c=f.tri[t*3+2]*3;int wb=self.wb;int wc=self.wc;int wa=WHOLE-wb-wc;Stock_ s=f.parts[f.of_[t]];List<int> p=f.pos;
+        int e1x=p[b]-p[a];int e1y=p[b+1]-p[a+1];int e1z=p[b+2]-p[a+2];int e2x=p[c]-p[a];int e2y=p[c+1]-p[a+1];int e2z=p[c+2]-p[a+2];self.true_face(e1y*e2z-e1z*e2y,e1z*e2x-e1x*e2z,e1x*e2y-e1y*e2x);
+        List<int> n=f.nor;int x=(n[a]*wa+n[b]*wb+n[c]*wc)>>20;int y=(n[a+1]*wa+n[b+1]*wb+n[c+1]*wc)>>20;int z=(n[a+2]*wa+n[b+2]*wb+n[c+2]*wc)>>20;List<int> r=f.grain;int g0=(r[a]*wa+r[b]*wb+r[c]*wc)>>20;int g1=(r[a+1]*wa+r[b+1]*wb+r[c+1]*wc)>>20;int g2=(r[a+2]*wa+r[b+2]*wb+r[c+2]*wc)>>20;
+        if(s.matter==OF_HAIR){ // x,y,z is the way the hair runs; it is lit as a thread
+            hair_look(k,s,g0,g1,g2);int d=(x*vx+y*vy+z*vz)>>14;int fx_=-vx+((x*d)>>14);int fy_=-vy+((y*d)>>14);int fz_=-vz+((z*d)>>14);self.gx=x;self.gy=y;self.gz=z;self.face(fx_,fy_,fz_);return;}
+        if(self.lot==-2){int sp=self.spin;if((sp&4)!=0){int m=x;x=z;z=m;m=self.gx;self.gx=self.gz;self.gz=m;}if((sp&1)!=0){x=-x;self.gx=-self.gx;}if((sp&2)!=0){z=-z;self.gz=-self.gz;}
+            blade_look(self.paints,k,px,py,pz,g0,g1,foot);}
+        else{seen_as(self.paints,k,s,g0,g1,g2,p[a],p[a+1],p[a+2],px,py,pz,foot,near);}
+        if(x*self.gx+y*self.gy+z*self.gz<0){self.gx=-self.gx;self.gy=-self.gy;self.gz=-self.gz;}
+        if(k.bump>0&&near){int m=k.bump;x+=k_bump_(px,py,pz,s.matter,g0,g1,g2,0)*m/1024;y+=k_bump_(px,py,pz,s.matter,g0,g1,g2,1)*m/1024;z+=k_bump_(px,py,pz,s.matter,g0,g1,g2,2)*m/1024;}
+        self.face(x,y,z);if(self.gx*vx+self.gy*vy+self.gz*vz>0){self.gx=-self.gx;self.gy=-self.gy;self.gz=-self.gz;self.nx=-self.nx;self.ny=-self.ny;self.nz=-self.nz;}
+        int look=-(self.nx*vx+self.ny*vy+self.nz*vz)>>14;if(look<400){self.face(self.nx-vx*(460-look)/16384,self.ny-vy*(460-look)/16384,self.nz-vz*(460-look)/16384);}
+    }
+    void add(int into,int r,int g,int b,int tr,int tg,int tb,int depth){r=(r*tr)>>16;g=(g*tg)>>16;b=(b*tb)>>16;if(depth>0){int m=m_max(r,m_max(g,b));if(m>6000){r=r*6000/m;g=g*6000/m;b=b*6000/m;}}if(into==1){self.o_r+=r;self.o_g+=g;self.o_b+=b;}else{self.m_r+=r;self.m_g+=g;self.m_b+=b;}}
+    void follow(int ox,int oy,int oz,int dx,int dy,int dz,int spread){
+        int tr=65536;int tg=65536;int tb=65536;int first=2;self.o_r=0;self.o_g=0;self.o_b=0;self.m_r=0;self.m_g=0;self.m_b=0;self.far0=1<<24;self.a0=0;self.a1=0;self.a2=0;self.n0=0;self.n1=0;self.n2=0;self.gloss0=0;self.skin0=0;self.lot0=-3;int gone=0;Look_ k=self.k;int bx0=self.sun.x;int by0=self.sun.y;int bz0=self.sun.z;
+        for(int depth=0;depth<4;depth+=1){
+            bool found=self.seek(ox,oy,oz,dx,dy,dz,1<<24,false);if(!found){self.lot=-3;self.at_=1<<24;}
+            if(self.field==ON_GRASS&&depth==0){int keep=self.at_;if(self.mown(ox,oy,oz,dx,dy,dz,self.at_,40,false)){found=true;}else{self.at_=keep;}}
+            if(dy< -8){int t=oy*WHOLE/-dy;if(t<self.at_&&t<2000000){self.at_=t;self.lot=-1;found=true;}}
+            if(!found){heaven_(self,dx,dy,dz,ox,oy,oz,depth==0);self.add(first,self.r,self.g,self.b,tr,tg,tb,depth);return;}
+            int d=self.at_;int vx=dx>>6;int vy=dy>>6;int vz=dz>>6;gone+=d;int px=ox+((dx*d)>>20);int py=oy+((dy*d)>>20);int pz=oz+((dz*d)>>20);self.surface(px,py,pz,vx,vy,vz,m_max(((gone>>6)*spread)>>14,1),depth==0);
+            int nx=self.nx;int ny=self.ny;int nz=self.nz;int ar=k.r;int ag=k.g;int ab=k.b;int rough=k.rough;bool hair=self.lot>=0&&k.sheen<0;
+            if(depth==0){self.lot0=self.lot;self.a0=ar;self.a1=ag;self.a2=ab;self.n0=nx;self.n1=ny;self.n2=nz;self.far0=d;self.gloss0=rough;if(k.through==-1){self.skin0=1;}}
+            int a=self.chance();int w=whole_root_(self.two*4)*19;int lx=bx0+((self.ring[a>>6]*w)>>10);int ly=by0+((self.ring[((a>>6)+256)&1023]*w)>>10);int lz=bz0;int into=first;if(depth==0){into=1;}
+            if(hair){ // Kajiya and Kay's thread, with a second, coloured gleam further along it (after Marschner and others 2003)
+                int hx=self.gx;int hy=self.gy;int hz=self.gz;int tl=(hx*lx+hy*ly+hz*lz)>>20;int tv=-(hx*vx+hy*vy+hz*vz)>>14;int sl=whole_root_(m_max(268435456-tl*tl,0));int sv=whole_root_(m_max(268435456-tv*tv,0));int nl=(nx*lx+ny*ly+nz*lz)>>20;
+                ox=px+((nx*24)>>14);oy=py+((ny*24)>>14);oz=pz+((nz*24)>>14);if(!self.dark(ox,oy,oz,lx,ly,lz)){int wrap=m_clamp((nl+9000)*16384/25384,0,16384);int e=sl*wrap/16384*13/16;self.add(into,((self.sun_r*e)>>14)*ar/4096,((self.sun_g*e)>>14)*ag/4096,((self.sun_b*e)>>14)*ab/4096,tr,tg,tb,depth);
+                    int c1=(sl*sv-tl*(tv-1100))>>14;int c2=(sl*sv-tl*(tv+1500))>>14;int g1=lobe_(c1,6);int g2=lobe_(c2,3);int go2=2;if(depth>0){go2=first;}int s1=g1*wrap/16384*46/1000;int s2=g2*wrap/16384*330/1000;self.add(go2,((self.sun_r*(s1+s2*ar/2600))>>14),((self.sun_g*(s1+s2*ag/2600))>>14),((self.sun_b*(s1+s2*ab/2600))>>14),tr,tg,tb,depth);}
+                if(depth==0){first=1;}tr=tr*ar/4096;tg=tg*ag/4096;tb=tb*ab/4096;}
+            else{
+                int nv=m_max(-(nx*vx+ny*vy+nz*vz)>>14,200);int graze=16384-nv;int q2=(graze*graze)>>14;int q5=(((q2*q2)>>14)*graze)>>14;int fr=k.shine+(16384-k.shine)*q5/16384*(1000-rough*8/10)/1000;
+                ox=px+((self.gx*12)>>14);oy=py+((self.gy*12)>>14);oz=pz+((self.gz*12)>>14);int nl=(nx*lx+ny*ly+nz*lz)>>20;int gl=(self.gx*lx+self.gy*ly+self.gz*lz)>>20;
+                if(k.through>0&&gl<0){ // light through a blade, or thin cloth
+                    int fx_=px-((self.gx*12)>>14);int fy_=py-((self.gy*12)>>14);int fz_=pz-((self.gz*12)>>14);if(!self.dark(fx_,fy_,fz_,lx,ly,lz)){int e=-gl*k.through/1024;self.add(into,((self.sun_r*e)>>14)*ar/4096,((self.sun_g*e)>>14)*ag/4096,((self.sun_b*e)>>14)*ab/4096,tr,tg,tb,depth);}}
+                else if(nl>0&&gl>0){if(!self.dark(ox,oy,oz,lx,ly,lz)){int e=(16384-fr)*nl/16384;if(k.sheen>0){e+=k.sheen*q5/16384*nl/16384;}self.add(into,((self.sun_r*e)>>14)*ar/4096,((self.sun_g*e)>>14)*ag/4096,((self.sun_b*e)>>14)*ab/4096,tr,tg,tb,depth);
+                    int hx=(lx>>6)-vx;int hy=(ly>>6)-vy;int hz=(lz>>6)-vz;int l=m_max(whole_root_(hx*hx+hy*hy+hz*hz),1);int nh=(nx*hx+ny*hy+nz*hz)/l;if(nh>0){int al=m_max(rough*rough/1000,20);int a2=m_max(al*al*16384/1000000,8);int q=(nh*nh)>>14;int den=16384-((q*(16384-a2))>>14);int dd=a2*5215/m_max((den*den)>>14,1);int cap=90000;if(depth>0){cap=900;}int e2=m_min(((dd*fr)>>14)*4096/m_max(4*nv,2400),cap)*nl/16384;int go2=2;if(depth>0){go2=first;}self.add(go2,(self.sun_r*e2)>>12,(self.sun_g*e2)>>12,(self.sun_b*e2)>>12,tr,tg,tb,depth);}}}
+                if(depth==3){return;}
+                // On from here: mirrored off the surface, or in and out again anywhere.
+                int keep=m_clamp(fr,700,15000);if(depth==0){keep=m_clamp(fr,2600,12000);}int pick=self.chance()>>2;
+                if(pick<keep){if(depth==0){first=2;}tr=tr*fr/keep;tg=tg*fr/keep;tb=tb*fr/keep;int al=rough*rough/1000;int a3=self.chance();int u=self.bell[self.two>>6]*al/1000;int e1=(u*self.ring[a3>>6])>>10;int e2=(u*self.ring[((a3>>6)+256)&1023])>>10;
+                    int bx=0;int by=nz;int bz=-ny;if(m_abs(nx)>12000){bx=-nz;by=0;bz=nx;}int l=m_max(whole_root_(bx*bx+by*by+bz*bz),1);bx=bx*16384/l;by=by*16384/l;bz=bz*16384/l;int cx=(ny*bz-nz*by)>>14;int cy=(nz*bx-nx*bz)>>14;int cz=(nx*by-ny*bx)>>14;
+                    self.face(nx+((bx*e1+cx*e2)>>14),ny+((by*e1+cy*e2)>>14),nz+((bz*e1+cz*e2)>>14));int k2=(-2*(vx*self.nx+vy*self.ny+vz*self.nz))>>14;int ex=vx+((k2*self.nx)>>14);int ey=vy+((k2*self.ny)>>14);int ez=vz+((k2*self.nz)>>14);if(ex*self.gx+ey*self.gy+ez*self.gz<=0){return;}l=m_max(whole_root_(ex*ex+ey*ey+ez*ez),1);dx=ex*WHOLE/l;dy=ey*WHOLE/l;dz=ez*WHOLE/l;continue;}
+                if(depth==0){first=1;}int rest=16384-keep;int w2=16384-fr;tr=((tr*ar)>>12)*w2/rest;tg=((tg*ag)>>12)*w2/rest;tb=((tb*ab)>>12)*w2/rest;}
+            int a4=self.chance();int up=self.two/2-16384;int side=whole_root_(m_max(268435456-up*up,0));int ex=nx+((side*self.ring[a4>>6])>>10);int ey=ny+up*16350/16384;int ez=nz+((side*self.ring[((a4>>6)+256)&1023])>>10);if(!hair&&ex*self.gx+ey*self.gy+ez*self.gz<=0){return;}int l=m_max(whole_root_(ex*ex+ey*ey+ez*ez),1);dx=ex*WHOLE/l;dy=ey*WHOLE/l;dz=ez*WHOLE/l;
+            if(m_max(tr,m_max(tg,tb))<900){return;}
+        }
+    }
+    void expose(int wide,int tall,int samples,int from,int to){
+        P3 f=one_long(less(self.to,self.from));P3 rt=one_long(across_both(f,p3(0,WHOLE,0)));P3 up=across_both(rt,f);int half=18*WHOLE/self.lens;int spread=2*18*16384*64/(self.lens*wide);int sharp=m_max(far_apart(self.to,self.from),1);int hole=0;if(self.stop>0){hole=self.lens*10*PER_MM/(2*self.stop);}
+        int bits=1;while(bits<samples){bits=bits*2;}self.cut_=bits-1;self.aside=new List<int>();self.fell=new List<int>();self.gleam=new List<int>();
+        for(int y=from;y<to;y+=1){for(int x=0;x<wide;x+=1){self.seed=y*wide+x+1;int d0=0;int d1=0;int d2=0;int s0=0;int s1=0;int s2=0;int a0=0;int a1=0;int a2=0;int m0=0;int m1=0;int m2=0;int far=0;int gloss=0;int skin=0;int v0=0;int v1=0;int v2=0;int v3=0;int hard=0;
+            int n=samples;
+            for(int i=0;i<samples;i+=1){
+                // A dot whose light has already settled is left at that, and the time goes to the ones that have not.
+                if(i==8||i==16||i==32||i==64){int g1=v1/i-(v0/i)*(v0/i);int g2=v3/i-(v2/i)*(v2/i);int all_=(d0+d1*2+d2+s0+s1*2+s2)/4/i;int ok=(all_+90)*self.fussy/1000;if(hard*8>i){ok=ok*2/5;}if((g1+g2)/i<ok*ok){n=i;break;}}
+                self.turn=i;self.dim=0;int j=self.chance();int k=self.two;int u=((x*2-wide)*65536+j*2)/wide;int v=((tall-y*2)*65536-k*2)/wide;int hu=(u*half)>>16;int hv=(v*half)>>16;self.time=self.chance()-32768;
+                int dx=f.x+((rt.x*hu+up.x*hv)>>20);int dy=f.y+((rt.y*hu+up.y*hv)>>20);int dz=f.z+((rt.z*hu+up.z*hv)>>20);int ox=self.from.x;int oy=self.from.y;int oz=self.from.z;
+                if(hole>0){int a=self.chance();int rad=whole_root_(self.two*16384)*hole/32768;int e=(rad*self.ring[a>>6])>>10;int q=(rad*self.ring[((a>>6)+256)&1023])>>10;int ex=(rt.x*e+up.x*q)>>20;int ey=(rt.y*e+up.y*q)>>20;int ez=(rt.z*e+up.z*q)>>20;dx=((dx*sharp)>>20)-ex;dy=((dy*sharp)>>20)-ey;dz=((dz*sharp)>>20)-ez;ox+=ex;oy+=ey;oz+=ez;}
+                int l=1;if(hole>0){l=whole_root_(dx*dx+dy*dy+dz*dz);dx=dx*WHOLE/l;dy=dy*WHOLE/l;dz=dz*WHOLE/l;}else{l=whole_root_((dx>>4)*(dx>>4)+(dy>>4)*(dy>>4)+(dz>>4)*(dz>>4))*16;dx=dx*WHOLE/l;dy=dy*WHOLE/l;dz=dz*WHOLE/l;}
+                self.follow(ox,oy,oz,dx,dy,dz,spread);int dr=m_min(self.o_r,30000);int dg=m_min(self.o_g,30000);int db=m_min(self.o_b,30000);int sr=m_min(self.m_r,16000);int sg=m_min(self.m_g,16000);int sb=m_min(self.m_b,16000);
+                if(self.lot0>=0){hard+=1;}d0+=dr;d1+=dg;d2+=db;s0+=sr;s1+=sg;s2+=sb;a0+=self.a0;a1+=self.a1;a2+=self.a2;m0+=self.n0;m1+=self.n1;m2+=self.n2;far+=self.far0;gloss+=self.gloss0;skin+=self.skin0;int lum=(dr+dg*2+db)/4*4096/((self.a0+self.a1*2+self.a2)/4+60);v0+=lum;v1+=lum*lum;int q=(sr+sg*2+sb)/4;v2+=q;v3+=q*q;}
+            List<int> o=self.aside;self.taken+=n;o.push(a0/n);o.push(a1/n);o.push(a2/n);o.push(m0/n);o.push(m1/n);o.push(m2/n);o.push(far/n);o.push(gloss/n);o.push(m_max(v1/n-(v0/n)*(v0/n),0)/m_max(n-1,1));o.push(m_max(v3/n-(v2/n)*(v2/n),0)/m_max(n-1,1));o.push(skin*1024/n);for(int k=11;k<ASIDE;k+=1){o.push(0);}
+            self.fell.push(d0*4096/(a0+n*30));self.fell.push(d1*4096/(a1+n*30));self.fell.push(d2*4096/(a2+n*30));self.gleam.push(s0/n);self.gleam.push(s1/n);self.gleam.push(s2/n);}}
+    }
+    // Everything a finished picture needs, as numbers, so that a picture may be taken in bands on several processors and joined.
+    Pixmap develop(int wide,int tall){
+        List<int> light=polished(self.fell,self.aside,wide,8);List<int> gleam=polished(self.gleam,self.aside,wide,9);int mm=far_apart(self.to,self.from)/PER_MM*36*1024/(self.lens*wide);for(int i=0;i<light.len();i+=1){light[i]=(light[i]*7+self.fell[i]*3)/10;}light=soaked(light,self.aside,wide,mm);       // a little of the grain is left in, as film leaves it: polish takes the pores out with it
+               // mm: size of a dot at the subject, 1/1024 mm
+        List<int> film=film_tones();Pixmap p=new_pixmap(wide,tall);for(int i=0;i<wide*tall;i+=1){int u=(i%wide*2-wide)*1000/tall;int v=(i/wide*2-tall)*1000/tall;int e=1024*(1000-(u*u+v*v)/1000*70/1000)/1000;
+            int r=(light[i*3]*(self.aside[i*ASIDE]+30)/4096+gleam[i*3])*e/1024;int g=(light[i*3+1]*(self.aside[i*ASIDE+1]+30)/4096+gleam[i*3+1])*e/1024;int b=(light[i*3+2]*(self.aside[i*ASIDE+2]+30)/4096+gleam[i*3+2])*e/1024;
+            int m=m_max(r,m_max(g,b));if(m>2200){int k=m_min((m-2200)/14,700);r+=(m-r)*k/1000;g+=(m-g)*k/1000;b+=(m-b)*k/1000;}int noise=(dice(i,77)+dice(i,78))/2-512;p.px[i]=(255<<24)|(tone_of_(film,r,noise)<<16)|(tone_of_(film,g,noise)<<8)|tone_of_(film,b,noise);}
+        return p;}
+    Pixmap take(int wide,int tall,int samples){self.taken=0;self.expose(wide,tall,samples,0,tall);return self.develop(wide,tall);}
+}
+export const Carved nothing_=carved();export const Thing thing_none_=new Thing{f:nothing_,t:new Glade{node:new List<int>(),tri:new List<int>(),own:new List<int>(),todo:new List<int>(),hit:-1,at_:0,wb:0,wc:0},blur:p3(0,0,0)};
+export int inv_(int d){if(d>=0&&d<16){d=16;}if(d<0&&d> -16){d=-16;}return 68719476736/d;}
+export int lobe_(int c,int times){if(c<=0){return 0;}c=m_min(c,16384);for(int i=0;i<times;i+=1){c=(c*c)>>14;}return c;}
+export List<int> film_tones(){List<int> film=new List<int>();for(int i=0;i<4096;i+=1){int x=qn(i*i,1048576);x=q_mul(x,qn(88,100));int y=q_div(q_mul(x,q_mul(x,qn(251,100))+qn(3,100)),q_mul(x,q_mul(x,qn(243,100))+qn(59,100))+qn(14,100));y=q_clamp(y,0,Q_ONE);if(y<qn(31308,10000000)){y=q_mul(y,qn(1292,100));}else{y=q_mul(qn(1055,1000),q_pow(y,qn(4167,10000)))-qn(55,1000);}film.push(q_to(y,4080));}return film;}
+export int tone_of_(List<int> film,int v,int noise){return m_clamp((film[m_clamp(whole_root_(m_max(v,0)*1024),0,4095)]+noise*22/512+8)>>4,0,255);}
+// Light that enters skin comes out a little way off: red about 1.6 mm on average, green 0.6, blue 0.35 (after Jensen and others 2001). A little way
+// through the skin, that is, so how much further off one place is than another counts as well: a lit jaw does not lighten the throat behind it.
+export List<int> soaked(List<int> light,List<int> aside,int wide,int mm){
+    int n=light.len()/3;int tall=n/wide;List<int> o=light;List<int> reach=new List<int>();reach.push(1700);reach.push(700);reach.push(400);
+    for(int pass=0;pass<2;pass+=1){List<int> p=new List<int>();int sx=1;int sy=wide;if(pass==1){sx=0;}
+        for(int i=0;i<n;i+=1){if(aside[i*ASIDE+10]<300){for(int c=0;c<3;c+=1){p.push(o[i*3+c]);}continue;}int x=i%wide;int y=i/wide;int d0=aside[i*ASIDE+6];
+            for(int c=0;c<3;c+=1){int r=reach[c]*1024/m_max(mm,1);int k=m_clamp(r*5/2048+1,1,24);int s=o[i*3+c]*1024;int w=1024;
+                for(int j=1;j<=k;j+=1){int t=j*1024*1000/m_max(r,1);int e0=1024*1000/(1000+t*t/1000*(1000+t/2)/1000);if(e0<12){break;}for(int q=-1;q<=1;q+=2){int a=x;int b=y;if(sx==1){a+=q*j;}else{b+=q*j;}if(a<0||b<0||a>=wide||b>=tall){continue;}int at_=b*sy+a;if(aside[at_*ASIDE+10]<300){continue;}int deep=m_abs(aside[at_*ASIDE+6]-d0);if(deep>500){continue;}int e=e0;if(deep>8){int z=deep*31250/reach[c];int far=whole_root_(t*t+z*z);e=1024*1000/(1000+far*far/1000*(1000+far/2)/1000);}s+=o[at_*3+c]*e;w+=e;}}
+                p.push(s/w);}}
+        o=p;}
+    return o;}
+export Camera_ camera_at(P3 from,P3 to,int lens,int stop,Paints paints){
+    List<int> bell=new List<int>();for(int i=0;i<1024;i+=1){bell.push(q_to(q_sqrt(-q_ln(qn(2*i+1,2048))),16384));}List<int> ring=new List<int>();for(int i=0;i<1024;i+=1){ring.push(turn_cosine_(i*64)>>10);}
+    List<int> flip_=new List<int>();List<int> sobol=new List<int>();for(int i=0;i<1024;i+=1){int a=0;int b=0;int v=32768;int k=i;for(int j=0;j<10;j+=1){if((k&1)==1){a=a|(32768>>j);b=b^v;}v=v^(v>>1);k=k>>1;}flip_.push(a);sobol.push(b);}
+    return new Camera_{from:from,to:to,lens:lens,stop:stop,l:new List<Thing>(),lawn:none,field:ON_GRASS,sun:one_long(p3(-62,58,52)),sun_r:2250,sun_g:2010,sun_b:1660,paints:paints,backdrop:0,bell:bell,flip_:flip_,sobol:sobol,ring:ring,seed:0,turn:0,dim:0,two:0,cut_:1,time:0,hit:-1,at_:0,lot:0,wb:0,wc:0,tx:0,tz:0,spin:0,nx:0,ny:0,nz:0,gx:0,gy:0,gz:0,k:new Look_{r:0,g:0,b:0,rough:500,shine:600,sheen:0,bump:0,through:0},r:0,g:0,b:0,o_r:0,o_g:0,o_b:0,m_r:0,m_g:0,m_b:0,far0:0,a0:0,a1:0,a2:0,n0:0,n1:0,n2:0,gloss0:0,skin0:0,lot0:-3,fussy:80,taken:0,aside:new List<int>(),fell:new List<int>(),gleam:new List<int>()};}

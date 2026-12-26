@@ -1,6 +1,6 @@
 # Which files make up each program. Sourced by build.sh; $N is this folder. All Capstan.
 K=research/keel-k7/lib
-BODY="$K/materials/materials.cap $K/core/mesh.cap $K/core/noise.cap $K/motion/skeleton.cap $K/people/build.cap $K/people/names.cap $K/people/person.cap $K/people/face.cap $K/people/hair.cap $K/people/anatomy.cap $K/people/figure.cap $K/people/bare.cap $K/people/covered.cap $K/people/skin.cap $K/people/motion.cap $K/people/expression.cap $K/people/feeling.cap $K/people/guests.cap $K/people/dance.cap"
+BODY="$K/materials/materials.cap $K/core/mesh.cap $K/core/noise.cap $K/core/letters.cap $K/motion/skeleton.cap $K/people/build.cap research/keel-twin/lib/yard/no_made.cap $K/people/names.cap $K/people/person.cap $K/people/face.cap $K/people/hair.cap $K/people/anatomy.cap $K/people/figure.cap $K/people/bare.cap $K/people/covered.cap $K/people/skin.cap $K/people/motion.cap $K/people/expression.cap $K/people/feeling.cap $K/people/guests.cap $K/people/dance.cap"
 CLOTH="$BODY $N/lib/fabric.cap $N/lib/weather.cap $N/lib/shape.cap $N/lib/cloth.cap"
 OUTFIT="$CLOTH $N/lib/wearer.cap $N/lib/outfit.cap"
 PHOTO="$OUTFIT $N/lib/photo.cap"
