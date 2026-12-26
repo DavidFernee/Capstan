@@ -41,8 +41,11 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 | `lib/spread`, `programs/spread_checks` | Sails and clothes kept clear of what they hang near |
 | `lib/propeller`, `lib/footfall`, `lib/room`, `lib/thunder`, `lib/wheels` | Aircraft, tyres, boots and stones, echoes and thunder, worked out from what makes them ([SOUND.md](SOUND.md)) |
 | `lib/orchestra`, `programs/rows_sound`, `programs/orchestra_checks` | A violin and its bigger sisters, a clarinet and a hall, played live from what the hands, lips and lungs do ([SOUND.md](SOUND.md#a-violin-a-clarinet-and-the-hall-they-play-in)); `check_orchestra.sh` |
+| `lib/orchestra/piano`, `programs/piano_sound`, `programs/piano_checks` | A grand piano and an upright, with both pedals ([SOUND.md](SOUND.md#a-piano)); `check_piano.sh` |
 | `lib/whistle`, `programs/whistle_sound`, `programs/whistle_checks` | An umpire's whistle, with a pea and without, blown by a player's lungs ([SOUND.md](SOUND.md#an-umpires-whistle)); `check_whistle.sh` |
+| `lib/plash`, `programs/plash_sound`, `programs/plash_checks` | The sound of broken water (a stroke, an oar, a dive) from the bubbles it shuts in ([SOUND.md](SOUND.md#broken-water)); `check_plash.sh` |
 | `lib/church`, `programs/echoes` | The echo of a cathedral, from its plan and materials ([SOUND.md](SOUND.md#the-echo-of-a-cathedral)); `check_church.sh` |
+| `lib/apart`, `programs/apart_checks` | Nothing goes through anything, for games that do not use the engine; `check_apart.sh` |
 | `lib/crew`, `programs/clear_checks` | A person of many pieces stopped as one; that nothing goes through anything |
 | `lib/pileup`, `programs/pileup_trials`, `programs/pileup_checks` | Whole trains into one another, into a car or the buffers, live ([CRASH.md](CRASH.md#whole-trains-live)); `check_pileup.sh` |
 | `lib/dummy`, `programs/dummy_trials` | A crash test dummy struck by a tram, for safety research only, not for games ([CRASH.md](CRASH.md#a-crash-test-dummy-and-a-tram)) |
@@ -321,6 +324,25 @@ What it does not cover:
 - Rope and water, which have their own programs, unless they are made of bodies here. Cloth has its own rule, below.
 - Things that begin inside each other with no room to part. `w.tangled` counts them, and it should be 0.
 - Moving something out of the way takes no account of its weight, so what is squeezed by hand can jump by a few millimetres.
+
+### Games that do not use the engine
+
+`lib/apart.cap` gives any game the same rule with nothing else to load: people, bats, balls and posts, all as rods with round ends, in the units of `keel-athletes`.
+
+```
+Apart f=keep_apart();   int post=f.fixed("the post");   int her=f.owner("goal attack",70000);   int r=f.rod(her,rad,give);     // once; grams, and 1/32 mm
+f.at(r,x,y,z,x2,y2,z2);   f.look();   f.push(r,end,axis);          // every frame: where the game would have it, and how far each end is asked to yield, for a body to bend by
+Clear c=f.settle();   c.x(her);   c.stays(her);                     // where she can be: moved this far, or, seldom, drawn as she was drawn last
+f.says(20);                                                         // what had to be put right, the worst first, so that whoever wrote the movement can mend it
+```
+
+`Clear` is sealed: only `settle()` can make one, so a game that draws what a `Clear` says cannot draw one thing going through another. Each thing is followed along its way from the frame before, however fast it goes. The lighter gives way more. What cannot be parted is put back where it was drawn last, which was clear.
+
+`apart_checks`: a ball at 160 km/h a thousand ways past a stump, 566 of them through it, and none went through; a bat through a hanging ball 200 times; two people who run into each other; eighteen people pressing into one place too small for them. Distances are measured there another way. Thirty-six people take about 1 ms a frame on one core of this cloud machine; a crush like the eighteen takes far longer.
+
+A bat is an owner too: `f.carries(her,bat)` takes it where she goes, and it is kept out of all of her but the hands and forearms that `f.holds()` names.
+
+It does not cover one body's own limbs, which `keel-athletes` keeps right; and things that begin inside each other with no room to part are only counted, in `f.tangled`.
 
 ### Sails and clothes
 

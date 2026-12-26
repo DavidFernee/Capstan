@@ -12,3 +12,12 @@
 - Research prototype: Keel's ship planking works from the middle of whatever hull it is given, so a ship drawn off her own middle can be run onto a rock.
 - Research prototype: Keel works out an umpire's whistle from the player's breath, the jet, the chamber and the pea, and one without a pea from its three pipes.
 - Research prototype: in Keel's physics engine, things that meet too fast for one step to see keep between them the push they brought; before, something light could stop something heavy dead.
+- Research prototype: Keel's clarinet is tuned as a maker tunes one, to within 5 cents on the notes tried with the register key, and its holes open and close smoothly, without clicks.
+- Research prototype: a stopped string on Keel's violin now dies as quickly as a real one does under a fingertip, and the listener sits nearer, so that one note no longer blurs the next.
+- Research prototype: Keel works out a grand piano and an upright from their hammers, strings, dampers and board: loudness and tone follow the key's speed, with a sustain pedal, half pedalling and both kinds of left pedal.
+- Research prototype: `lib/apart.cap` lets any Keel game keep people, bats, balls and posts from going through each other, however fast they move, and says what had to be put right.
+- Research prototype: the tongue on Keel's clarinet now stops a note, as a player's does; before, the reed went on sounding under it.
+- Research prototype: Keel works out the sound of broken water, such as a swimmer's stroke, from the bubbles it shuts in, each ringing at the pitch of its size.
+- Research prototype: two blocks that overlap while turned at about 45 degrees now always touch in Keel's physics engine; about one such pair in several thousand sank into each other unseen until they were thrown apart.
+- Research prototype: Keel's clarinet no longer crackles: the player's sway, closing fingers and landing tongue made faint clicks.
+- Research prototype: the reed of Keel's clarinet now pushes air as it moves and lands softly, so its high overtones fall away as a real player's do.

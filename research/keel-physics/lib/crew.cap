@@ -7,16 +7,83 @@
 //
 // Without this an arm that meets a wall stops, as it must, and the shoulder walks on. x y z stay for the next frame: whoever walks into a wall stays in front of it. Set them back to 0,
 // or part of the way each frame, when they are to try again. The whole is set back, not turned, and an arm does not bend out of the way: that is for whoever makes the pose.
-const int NEAR_C=F_ONE/2000;const int TRIES_C=12;
-export struct Crew { World w;int number;List<int> of;List<int> ends;int x;int y;int z;
-    int piece(int radius,int half){Rigid b=solid_pill(F_ONE,radius,half);b.held=true;b.crew=self.number;int i=self.w.add(b);self.of.push(i);for(int k=0;k<6;k+=1){self.ends.push(0);}return self.of.len()-1;}
-    void to(int k,int x,int y,int z,int x2,int y2,int z2){List<int> e=self.ends;int o=k*6;e[o]=x;e[o+1]=y;e[o+2]=z;e[o+3]=x2;e[o+4]=y2;e[o+5]=z2;self.ask(k);}
-    void ask(int k){List<int> e=self.ends;int o=k*6;self.w.carry_pill(self.of[k],e[o]+self.x,e[o+1]+self.y,e[o+2]+self.z,e[o+3]+self.x,e[o+4]+self.y,e[o+5]+self.z);}
+const int NEAR_C = F_ONE / 2000; const int TRIES_C = 12;
+export struct Crew {
+    World w;
+    int number;
+    List<int> of;
+    List<int> ends;
+    int x;
+    int y;
+    int z;
+    int piece(int radius, int half) {
+        Rigid b = solid_pill(F_ONE, radius, half);
+        b.held = true;
+        b.crew = self.number;
+        int i = self.w.add(b);
+        self.of.push(i);
+        for (int k = 0; k < 6; k += 1) { self.ends.push(0); }
+        return self.of.len() - 1;
+    }
+    void to(int k, int x, int y, int z, int x2, int y2, int z2) {
+        List<int> e = self.ends;
+        int o = k * 6;
+        e[o] = x;
+        e[o + 1] = y;
+        e[o + 2] = z;
+        e[o + 3] = x2;
+        e[o + 4] = y2;
+        e[o + 5] = z2;
+        self.ask(k);
+    }
+    void ask(int k) {
+        List<int> e = self.ends;
+        int o = k * 6;
+        self.w.carry_pill(self.of[k], e[o] + self.x, e[o + 1] + self.y, e[o + 2] + self.z, e[o + 3] + self.x, e[o + 4] + self.y,
+            e[o + 5] + self.z);
+    }
     // The first time: they are there, and did not sweep through what lies between.
-    void appear(){for(int k=0;k<self.of.len();k+=1){Rigid b=self.w.bodies[self.of[k]];List<int> e=self.ends;int o=k*6;b.along_z(e[o+3]-e[o],e[o+4]-e[o+1],e[o+5]-e[o+2]);b.put((e[o]+e[o+3])/2+self.x,(e[o+1]+e[o+4])/2+self.y,(e[o+2]+e[o+5])/2+self.z);self.w.appear(self.of[k]);self.ask(k);}}
+    void appear() {
+        for (int k = 0; k < self.of.len(); k += 1) {
+            Rigid b = self.w.bodies[self.of[k]];
+            List<int> e = self.ends;
+            int o = k * 6;
+            b.along_z(e[o + 3] - e[o], e[o + 4] - e[o + 1], e[o + 5] - e[o + 2]);
+            b.put((e[o] + e[o + 3]) / 2 + self.x, (e[o + 1] + e[o + 4]) / 2 + self.y, (e[o + 2] + e[o + 5]) / 2 + self.z);
+            self.w.appear(self.of[k]);
+            self.ask(k);
+        }
+    }
     // The most that any piece was held back, each way.
-    int furthest_back(){int x=0;int y=0;int z=0;for(int k=0;k<self.of.len();k+=1){int i=self.of[k];self.w.held_back(i);Rigid b=self.w.bodies[i];if(f_abs(b.h1)>f_abs(x)){x=b.h1;}if(f_abs(b.h2)>f_abs(y)){y=b.h2;}if(f_abs(b.h3)>f_abs(z)){z=b.h3;}}
-        int most=f_most(f_most(f_abs(x),f_abs(y)),f_abs(z));if(most>NEAR_C){self.x+=x;self.y+=y;self.z+=z;}return most;}
-    bool whole(){for(int r=0;r<TRIES_C;r+=1){if(self.furthest_back()<=NEAR_C){return true;}for(int k=0;k<self.of.len();k+=1){self.ask(k);}self.w.settle_now();}return self.furthest_back()<=NEAR_C;}
+    int furthest_back() {
+        int x = 0;
+        int y = 0;
+        int z = 0;
+        for (int k = 0; k < self.of.len(); k += 1) {
+            int i = self.of[k];
+            self.w.held_back(i);
+            Rigid b = self.w.bodies[i];
+            if (f_abs(b.h1) > f_abs(x)) { x = b.h1; }
+            if (f_abs(b.h2) > f_abs(y)) { y = b.h2; }
+            if (f_abs(b.h3) > f_abs(z)) { z = b.h3; }
+        }
+        int most = f_most(f_most(f_abs(x), f_abs(y)), f_abs(z));
+        if (most > NEAR_C) {
+            self.x += x;
+            self.y += y;
+            self.z += z;
+        }
+        return most;
+    }
+    bool whole() {
+        for (int r = 0; r < TRIES_C; r += 1) {
+            if (self.furthest_back() <= NEAR_C) { return true; }
+            for (int k = 0; k < self.of.len(); k += 1) { self.ask(k); }
+            self.w.settle_now();
+        }
+        return self.furthest_back() <= NEAR_C;
+    }
 }
-export Crew crew_in(World w,int number){return new Crew{w:w,number:number,of:new List<int>(),ends:new List<int>(),x:0,y:0,z:0};}
+export Crew crew_in(World w, int number) {
+    return new Crew{w: w, number: number, of: new List<int>(), ends: new List<int>(), x: 0, y: 0, z: 0};
+}

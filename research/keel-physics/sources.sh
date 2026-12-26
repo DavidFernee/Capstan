@@ -17,6 +17,7 @@ SIDED="$N/programs/sided.cap"
 # Trains into trains, cars and buffers, live.
 PILEUP="$N/lib/crumple.cap $N/lib/pileup.cap"
 ORCHESTRA="$N/lib/orchestra/player.cap $N/lib/orchestra/strings.cap $N/lib/orchestra/reeds.cap $N/lib/orchestra/hall.cap"
+PIANO="$ORCHESTRA $N/lib/orchestra/piano.cap"
 # The clarinet player's lungs, the same as every Keel body's.
 LUNGS="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap research/keel-athletes/lib/lungs.cap $N/lib/orchestra/winded.cap"
 CHURCH="$N/lib/orchestra/player.cap $N/lib/church.cap"
@@ -25,3 +26,4 @@ ROLLING="$N/programs/rigs.cap $N/lib/rolling.cap"
 # The Abrams of #1228 on this engine: the twin's vehicle files, unchanged, and ours.
 TWIN=research/keel-twin
 ARMY="$TWIN/lib/land/ride.cap $TWIN/lib/land/running.cap $TWIN/lib/land/plates.cap $TWIN/army/vehicles.cap $N/lib/tank.cap"
+PLASH="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap $K/lib/physics/bubbles.cap $N/lib/plash.cap"      # broken water, from its bubbles

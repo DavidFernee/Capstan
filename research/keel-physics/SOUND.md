@@ -118,29 +118,58 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 | Bow on string (`strings.cap`) | Rosin that grips by bristles, softens as it warms and stiffens as it cools | van Walstijn and others, Acta Acustica 2026, measured on a cello |
 | Violin's box | Five lowest swings of a real violin | Leung, McGill, 2015 |
 | The box above 750 a second | Drawn by lot; how loud by pitch is **fitted to the tone of real violins**, not worked out from the wood; raised by about 9 dB near 2.3 kHz on 26 December 2026 | ours |
-| Clarinet's bore and 24 holes (`reeds.cap`) | Air in slices, with loss at the walls and in the holes, and the air inside closed holes. The bell is the paper's model, a catenary that opens by e in 85 mm: the diameters its table gives near the bell leave the lowest note 60 cents flatter. The mouthpiece is cut 4 mm shorter than theirs, for tune | a Buffet Crampon measured in [arXiv physics/0309051](https://arxiv.org/abs/physics/0309051), table 3 and section 3.5 |
-| Clarinet's reed | A spring that beats on the mouthpiece. Firmer lips close it: 4 N shut it, and a note starts at about 4.8 kPa less 1.1 for each newton, near the 4 falling to 2 kPa measured | [Li and others, UNSW](https://www.phys.unsw.edu.au/jw/reprints/PlayingParameters.pdf); its width and spring are ours |
+| Clarinet's bore and 24 holes (`reeds.cap`) | Air in slices, with loss at the walls and in the holes, and the air inside closed holes. The bell is the paper's model, a catenary that opens by e in 85 mm: the diameters its table gives near the bell leave the lowest note 60 cents flatter. The mouthpiece is cut shorter than theirs, for tune (`SHORT`). On 26 December 2026 it was tuned as a maker tunes: the bell pulled out 4.5 mm and five holes opened by 5 to 7% | a Buffet Crampon measured in [arXiv physics/0309051](https://arxiv.org/abs/physics/0309051), table 3 and section 3.5 |
+| Clarinet's reed | A spring that beats on the mouthpiece. Firmer lips close it: 4 N shut it, and a note starts at about 4.8 kPa less 1.1 for each newton (tried before the reed was made a little softer on 27 December 2026), near the 4 falling to 2 kPa measured | [Li and others, UNSW](https://www.phys.unsw.edu.au/jw/reprints/PlayingParameters.pdf); its width and spring are ours |
 | The player's lungs (`winded.cap`) | Every cubic millimetre through the reed leaves the lungs, and an empty player falls silent. Breath comes back only when the rows ask for a pause with loose lips | the lungs every Keel body has, `research/keel-athletes/lib/lungs.cap` |
 | The hiss, and warmth of air | Set beside recordings, and a guess | ours |
 | Hall (`hall.cap`) | The first echo of each wall by mirrors (Allen and Berkley, 1979), then sixteen delays that feed each other (Jot, 1991), each blurred twice on its way round so that no single echo is heard, as loud as Sabine's rule says | |
 
 **Live.** `eases()` is a setting for games. As WebAssembly on a cloud machine, with the hall, the violin takes 31% of real time on one core and the clarinet 20%. `web/build.sh` builds it, `web/time.mjs` times it and `web/page.py` makes a page that plays both; in Chromium the page kept up with no gaps. No phone has been tried.
 
-**How loud.** Played softly to loudly by Keel's hands, in the hall, with the listener 4.7 m away (2.4 m in `rows_sound` since 26 December 2026), single notes of the violin run from 54 to 87 dB and of the clarinet from 49 to 84. Before the reed was turned to answer the lips as measured, the clarinet had only 80 to 91.
+**How loud.** Played softly to loudly by Keel's hands, in the hall, with the listener 4.7 m away (1.3 m in `rows_sound` and on the page since 26 December 2026, where a microphone for a soloist stands; at 2.4 m the last note, still in the hall, blurred the pitch of the next for a tenth of a second), single notes of the violin run from 54 to 87 dB and of the clarinet from 49 to 84. Before the reed was turned to answer the lips as measured, the clarinet had only 80 to 91.
 
-**In tune.** The violin's open strings come within 11 cents (hundredths of a semitone), and in a 36-second tune from Keel's hands no note is more than 23 out, the loudest and quickest most. The clarinet, tried on 15 notes over both its registers, is within 20 cents on all but one, the open G.
+**In tune.** The violin's open strings come within 11 cents (hundredths of a semitone), and in a 36-second tune from Keel's hands no note is more than 23 out, the loudest and quickest most. The clarinet's six fingerings with the register key that the tune uses are within 5 cents, where they were 0 to 23 sharp before it was tuned; the same six without the key are 5 to 20 flat, and the open G 35. A real clarinet's twelfths are not true either. Real sustained notes (VSCO 2 CE, a yardstick only) begin within 5 cents of where they settle, half of the time, and within 11 nine times in ten, for the violin; 4 and 7 for the clarinet.
 
-**Like a real clarinet.** On the D of 587 Hz its first twelve tones are 3.5 dB from a real one's at middling loudness, on average; before the reed's opening was halved they were 7. One player, one note; the recording is only for comparison.
+**How a note ends.** A stopped string loses its sound to the fingertip that holds it. Since 26 December 2026 that loss is **set from a real violin**: 25 plucked notes of VSCO 2 CE (the recordings are measured, never heard) whose swings, from 200 to 12,000 a second, die by a factor of e in 1/(13 + w/3,500) seconds, w in radians a second. Before, ours rang about ten times as long in its low tones, and a short stroke took 580 thousandths of a second to fall by 20 dB. In the hall it now takes about 280, where a real solo violin's short strokes, in their own room, take about 185. Open strings were already near the real ones.
+
+**The keys.** No noise of keys, pads or springs is made here. Until 26 December 2026 holes opened and closed in jumps a thousandth of a second apart, and each slurred note began with a click of up to 30 dB over the hiss above 5,000 a second. Fingers now move smoothly between rows, and half of the note changes add nothing there. How loud a real clarinet's keys are at that distance was not found.
+
+**The static.** On 27 December 2026 David heard static in the clarinet. It was clicks: 26.7 times a second in the clip, where three recorded players (Bach10, for comparison only) have 0.1 to 0.2. Three things jumped that should glide. The sway of the player moved each hole's sound by whole samples; now by parts of one. A hole that closed cut its flow off; now it chokes it, since the push behind it stays while the mass in the way grows, and a soft fingertip seals over some thousandths of a second (supposed). The tongue landed all at once; now over the last half of its way. The same rows now give none in the hall and 0.1 a second dry. `orchestra_checks` plays six seconds of all three and counts.
+
+**The tongue.** It presses the reed all but shut and takes the ring out of it. Until 26 December 2026 it was far too weak: with the tongue on the reed for good, a held note fell by 10 to 110 dB a second or went on. Now it falls by 200, 215, 225 and 290 dB a second on the written C4, G4, B4 and G5. Players' notes fall by 340, 400, 380 (C5) and 520 ([Li and others](https://www.phys.unsw.edu.au/jw/reprints/LiArticulationEcology.pdf), table III), and a blowing machine's C4 by about 200 ([the same group](https://www.phys.unsw.edu.au/jw/reprints/LiArticulationRobot.pdf)). So ours still rings on too long against players, most of all on high notes, where the pipe itself loses too little.
+
+**The reed's own breath.** Until 27 December 2026 the reed was only a valve. A real one also pushes air: as it closes it drives air into the pipe, and as it opens it draws some out. A player's reed gives about 7e-12 cubic metres a pascal ([Chen and others](https://www.phys.unsw.edu.au/jw/reprints/ChenetalJASA09.pdf)), which at 600 Hz is as much air as the breath that blows past it. Ours now sweeps 50 square millimetres (`SWEEP`), two thirds of that figure. It also lands softly: past six tenths of the way less of it is free to bend and the air caught under it must be squeezed out. How hard, from where, and its swing of 2,000 a second are ours, chosen against recordings. The walls take 1.4 times what they did, for the pipe rang 1.6 to 1.9 times too long against published widths; that has not been measured again since. Beside one player on every note, very soft to very loud ([Philharmonia samples](https://github.com/skratchdot/philharmonia-samples), for comparison only), the tones past the seventh of notes from D5 to A5 (as sounded) now fall away as the player's do when loud, where ours stayed level near 35 to 40 dB under the first. Blown hard, the octave above is 1 to 9 dB stronger than it was.
+
+**Like a real clarinet (measured before the change above).** On the D of 587 Hz its first twelve tones are 3.5 dB from a real one's at middling loudness, on average; before the reed's opening was halved they were 7. One player, one note; the recording is only for comparison.
 
 **Not right yet**
 
-- The clarinet's open G, with every hole open, is 28 cents flat. Real players hold it nearer: [measured at the University of New South Wales](https://www.phys.unsw.edu.au/jw/reprints/PlayingParameters.pdf). Notes above the written B of its second register have not been tried.
-- After a rest some clarinet notes take 0.1 to 0.2 seconds to reach half their loudness.
-- An open violin string rings long after the bow leaves it, about 8 seconds for the A to fall 60 dB. How heavy the box's swings are is ours, and that sets it. It has not been compared with a real one.
+- The clarinet's open G, with every hole open, is 35 cents flat. Real players hold it nearer: [measured at the University of New South Wales](https://www.phys.unsw.edu.au/jw/reprints/PlayingParameters.pdf). Notes above the written B of its second register have not been tried.
+- The clarinet's octave above is still weak on high notes: played loud, 5 to 16 dB under a real player's from E5 to A5. And its soft notes are too bright: a real player's fourth tone and up fall 10 to 40 dB lower when very soft.
+- After a rest a clarinet note takes about 0.1 seconds to reach half its loudness, and a low note some 20 dB weaker sounds before it for a few hundredths of a second.
+- An open violin string rings long after the bow leaves it, about 8 seconds for the A to fall 60 dB. How heavy the box's swings are is ours, and that sets it. Beside a real violin's plucked open A and E (VSCO 2 CE), most of its tones die at about the same pace.
 - The violin's wood below 750 a second loses twice as much here as the one it was measured on, which hung from a thread: a chin and a shoulder damp it. That holding does so is measured; twice is supposed.
 - The viola, cello and double bass are the violin's box made larger, which is a guess, and nobody has compared them with real ones.
 - The strings in this library before 26 December 2026 lacked a factor of pi in the string's shape under the bow, which made their tone wrong.
 - The hall is a plain box. Balconies, seats and people are only in the times to fade that it is given.
+
+# A piano
+
+`lib/orchestra/piano.cap`, a grand and an upright; `piano_sound` plays a file of what the fingers and feet do, and `check_piano.sh` holds what must always be so. Nothing is recorded. It began as `wire.cap` in `research/keel-hands`, whose string and hammer figures it keeps.
+
+| Part | How | From |
+|---|---|---|
+| Hammer | Felt, force = K x^p, thrown at five times the speed of the key's front (supposed), so a harder press is louder and brighter | Chaigne and Askenfelt's hammers for C2, C4 and C7, in [Bank and others 2003](https://home.mit.bme.hu/~bank/publist/jasp03.pdf) and [Euphonics 12.2](https://euphonics.org/11-2-hitting-strings-the-piano-and-its-relatives/) |
+| Strings | One, two or three to a note, each as all its swings up to 12,000 a second, stiff, and a little out of tune with each other | [Bensa and others 2003](https://core.ac.uk/download/28975049.pdf), table I. What a string loses without its board, and the lengths of the lowest, are ours |
+| Bridge | The strings' only meeting place, so a note falls fast and then slowly, and an open string answers others | the way of it: Weinreich, "Coupled piano strings", 1977; how easily the bridge gives is set so that notes die as Bensa's did |
+| Dampers | Felt an eighth of the way along, lifted by the key or the right pedal, lightly touching at half pedal; none on the top nineteen notes | how fast they stop a note is **set from real releases** |
+| Left pedal, grand | Hammers shift across: past six tenths they miss one string of three; the felt they use is up to half as hard | half is ours |
+| Left pedal, upright | Hammers start nearer, and arrive at up to 26% less speed | 26% is ours |
+| Board, and the knock of the key | Some 280 swings drawn by lot; how loud by pitch is **fitted to real pianos** | ours |
+
+Held beside a Steinway B and a Knight upright (both [VCSL](https://github.com/sgossner/VCSL), CC0; a yardstick only), nine notes from the lowest C to the C of 2,093 Hz, struck hard: in each octave band from 60 to 5,600 a second the middle difference is 6 dB or less for the grand and 3 for the upright. Our keys ran at 0.64 metres a second; how fast theirs went is not known. A key struck 4.6 times as fast is 14 or 15 dB louder.
+
+**Not right yet.** On the grand, two F sharps are far too bright and die too fast, by the luck of the lot, and the grand is dull above 6,000. The highest C dies about twice as fast as real ones. The upright's low notes are thin. Strings swing up and down only; a real one also turns sideways and stretches, which is part of a bass note's growl. The top strings answer less than they might. It is not fast enough for a live game: a chord with the pedal down takes two to three times as long to work out as it lasts.
 
 # An umpire's whistle
 
@@ -200,3 +229,16 @@ Ours is 10 to 19% too long everywhere. The vault's figures were tuned by those a
 | Supposed | aisles 9 m high, the middle 10 m wide, a tenth of the wall glass, a timber roof, walls a metre thick, the organ's front 6 m up, half a square metre a person, and the 8,000 band |
 
 Left out: sound bending round pillars, and the shape of vaults and carvings.
+
+# Broken water
+
+`lib/plash.cap` makes the sound of a stroke, an oar or a dive from the bubbles it shuts in. `lib/splash.cap` (from the swimming work) says how many of what size are made and when; the ringing of each is the ships' `keel-k7/lib/physics/bubbles.cap`, by Minnaert's pitch and published damping. `check_plash.sh` checks it, and `programs/plash_sound` writes the sound of a list of bubbles, in the open or in an indoor pool.
+
+| What | Beside what | Came out |
+|---|---|---|
+| A man's front crawl at 1.78 m/s, a metre off under water, with the surface's upside-down echo | 110 to 131 dB re 1 micropascal for swimmers, surfers and others ([Erbe and others](https://acoustics.org/1aao5-underwater-sound-from-recreational-swimmers-divers-surfers-and-kayakers-christine-erbe)) | 143 dB with the ships' figure for how hard a new bubble is squeezed; 131 with a quarter of it. **Fitted**, by that one number, to the loudest |
+| Share of the sound in the octaves round 250, 500, 1,000, 2,000, 4,000 and 8,000 a second | The middle of 40 clips of waves on a beach (ESC-50, for comparison only): -9 -6 -5 -8 -12 -17 dB. Of water poured: -21 -10 -4 -8 -10 -10 | -24 -6 -4 -7 -11 -17 dB. Not fitted |
+
+No recording of a swimmer heard from the poolside has been set beside it. Still missing: the low gulp of a big hole closing (the swimmers measured had a peak under 100 a second), the slap of a flat hand, and the sound that air already in the water swallows.
+
+Drops that fall back are heard too (`Plash.falls`). The hole each one digs follows from its energy, but the size of the bubble left and how many drops leave one are guesses. With them, and with feet that break the surface, the quietest moments between two hands are 21 dB under the loudest; they were 28.

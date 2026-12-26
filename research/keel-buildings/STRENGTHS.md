@@ -28,6 +28,10 @@ The sign post test is set up as the real one was: a car on wheels, posts 1.07 m 
 stood in. Until 26 December it was set up wrongly, with the posts 0.6 m apart and a car that dragged along the ground, and was out by 37% and 27%. The car takes the project's one crush law
 (`research/keel-physics/lib/clash.cap`), and none of it was set from this test. In one brick test there was plywood behind the brick.
 
+Since 26 December 2026 the cars' own crush law (`keel-physics/lib/clash.cap`) lets a front go in 1.39 times as far as the dent it keeps, by a fit to wall tests of cars from 2004 on.
+Tried here, it makes the sign posts worse: 74%, 54% and 21% out, against 20%, 33% and 6%. A softer front takes more work to press hard enough to break a post. So fronts that meet
+buildings keep the older form, with the same figures. The test car is older than 2004, so this does not say the newer form is wrong for newer cars against walls.
+
 ## A concrete pillar
 
 `lib/pillar.cap` has its strengths from published building codes, not from tests: shear and cracking from ACI 318-19, a blow near the foot from Eurocode 2, 1.3 times as much because it is quick

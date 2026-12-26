@@ -7,6 +7,20 @@ int cents(int got,int want){if(got<=0){return 9999;}return q_to(q_div(q_ln(q_div
 int loud(List<int> x,int from,int n){int s=0;for(int i=from;i<from+n;i+=1){s+=q_mul(x[i],x[i]);}return q_sqrt(s/n);}
 List<int> bowed(Fiddle f,int string_,int speed,int force,int ms){f.sways=0;List<int> o=new List<int>();int l=f.cords[string_].whole;f.stops(string_,l,0);f.bows(string_,speed,force,l/10);for(int i=0;i<ms;i+=1){f.run(o);}return o;}
 List<int> blown(Reeded c,int low_e,int register,int kpa,int ms){c.sways=0;List<int> up=new List<int>(6,0);List<int> o=new List<int>();c.fingers(0,up,0,register,0,low_e);c.blows(qn(kpa,10),qn(15,10),0);for(int i=0;i<60;i+=1){c.run(o);}c.blows(qn(kpa,10),qn(15,10),Q_ONE);for(int i=0;i<ms;i+=1){c.run(o);}return o;}
+// How many five thousandths of a second hold a click: a change, by its fourth difference, three times as sharp as any in those just before and after.
+int clicks(List<int> x) {
+    List<int> sharp = new List<int>();
+    int i = 4;
+    while (i + 240 <= x.len()) {
+        int most = 0;
+        for (int k = i; k < i + 240; k += 1) { most = q_max(most, q_abs(x[k] - 4 * x[k - 1] + 6 * x[k - 2] - 4 * x[k - 3] + x[k - 4])); }
+        sharp.push(most);
+        i += 240;
+    }
+    int n = 0;
+    for (int k = 1; k + 1 < sharp.len(); k += 1) { if (sharp[k] > 3 * q_max(sharp[k - 1], sharp[k + 1])) { n += 1; } }
+    return n;
+}
 int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=500;if(words_[0]=="long"){n=2000;}Fiddle f=violin();Reeded c=clarinet();List<int> up=new List<int>(6,0);List<int> o=new List<int>();f.bows(1,qn(3,10),qn(6,10),qn(32,1000));f.stops(1,qn(3,10),q_int(2));c.fingers(0,up,0,0,0,0);c.blows(q_int(4),qn(15,10),Q_ONE);for(int i=0;i<n;i+=1){o.clear();f.run(o);o.clear();c.run(o);}return 0;}
     Tester t=new Tester{passed:0,failed:0};List<int> hz=numbers_("19600 29366 44000 65926");
     for(int i=0;i<4;i+=1){List<int> o=bowed(violin(),i,qn(3,10),qn(8,10),420);int c=cents(pitch(o,hz[i]/100),qn(hz[i],100));t.that(q_abs(c)<=15,$"violin, open string {i+1} from the lowest, bowed: {c} cents off");}
@@ -16,6 +30,28 @@ int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=500;if(wo
     int e3=cents(pitch(blown(clarinet(),Q_ONE,0,40,500),143),qn(14683,100));t.that(q_abs(e3)<=30,$"its lowest note, the written E: {e3} cents off");
     Reeded r2=clarinet();r2.eases();int low2=cents(pitch(blown(r2,0,0,40,500),175),qn(17461,100));t.that(q_abs(low2-low)<=10,$"the same in the live setting, {low2}: within 10 cents of it");
     Reeded r3=clarinet();r3.sways=0;List<int> all=new List<int>(6,q_int(8));List<int> og=new List<int>();r3.fingers(q_int(8),all,0,0,0,0);r3.blows(q_int(4),qn(15,10),0);for(int i=0;i<60;i+=1){r3.run(og);}r3.blows(q_int(4),qn(15,10),Q_ONE);for(int i=0;i<400;i+=1){r3.run(og);}int open=cents(pitch(og,349),qn(34923,100));t.that(q_abs(open)<=35,$"every finger lifted, the open G: {open} cents off");
+    // The tongue touches the reed of that open G and stays there, the breath still on: the note must die.
+    r3.blows(q_int(4), qn(15, 10), 0);
+    og.clear();
+    for (int i = 0; i < 80; i += 1) { r3.run(og); }
+    int before = loud(og, 480, 960);
+    int after = loud(og, 2880, 960);
+    t.that(before > 5 * after / 2, $"the tongue stops a note: in 50 ms it falls to {100 * after / before} parts in 100 of its loudness");
+    // Six seconds of a swaying player who lifts and lays a finger and tongues: nothing may jump.
+    Reeded r4 = clarinet();
+    List<int> five = new List<int>(6, 0);
+    List<int> song = new List<int>();
+    for (int i = 0; i < 6000; i += 1) {
+        // A finger lands from 4 mm at half a metre a second.
+        int at = i % 600;
+        five[5] = q_clamp(qn(q_min(at - 200, 500 - at), 2), 0, q_int(4));
+        int tongue = q_clamp(q_abs(qn(i % 750 - 40, 20)) - Q_ONE / 2, 0, Q_ONE);
+        r4.fingers(0, five, 0, 0, 0, 0);
+        r4.blows(q_int(4), qn(23, 10), tongue);
+        r4.run(song);
+    }
+    int jumps = clicks(song);
+    t.that(jumps <= 2, $"a clarinettist who sways, fingers and tongues for six seconds makes {jumps} clicks");
     int high=cents(pitch(blown(clarinet(),Q_ONE,Q_ONE,45,500),440),q_int(440));t.that(q_abs(high)<=30,$"the lowest with the register key jumps a twelfth, to the written B: {high} cents off");
     List<int> soft=blown(clarinet(),Q_ONE,0,10,300);t.that(loud(soft,soft.len()-4800,4800)<loud(q,q.len()-4800,4800)/30,"blown at a kilopascal the reed does not speak");
     List<int> a=bowed(violin(),1,qn(3,10),qn(8,10),100);List<int> b=bowed(violin(),1,qn(3,10),qn(8,10),100);bool same=a.len()==b.len();for(int i=0;i<a.len()&&same;i+=1){same=a[i]==b[i];}t.that(same,"the same bow stroke twice is the same to the last bit");
