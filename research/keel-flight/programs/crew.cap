@@ -1,0 +1,119 @@
+// The two in her: people of Keel's athletes (research/keel-athletes), who are made from bones, muscle, skin and cloth, sat in her seats and dressed for flying. When the shared bodies are
+// made better, so are they: run web/bake.sh again.
+//
+//   crew WHICH COARSE           0 the pilot, 1 the one behind. COARSE is how rough, up to 4000: the page uses 2200, and it takes two minutes. 1000 only says where the head comes
+//
+// Prints shapes as programs/bake.cap does, in the aircraft's own places: x aft of her nose, y up, z to her left, mm. The pilot comes in pieces, for each hand moves with what it holds and each foot
+// with its pedal: NAME, NAME_head, and NAME_0 to NAME_3 for the left and right arm and the left and right leg. "list NAME_line" has for each limb the joint it hangs from and what it holds.
+//
+// INVENTED: who they are, their suits, gloves, boots, helmets and straps. Nobody is a likeness, nothing is copied from any maker's helmet, and no force's dress, badge or name is on them.
+const int UP_MM=32;const int CLOTH_=17;const int SKIN_=2;const int GLASS_=8;const int FRAMES_=24;const int HANGS_=16;const int PAINT_=10;
+// From the aircraft's places to a person's, who faces +z with their left at +x, 1/32 mm; and back again.
+P3 to_them(int x,int y,int z){return p3(z*UP_MM,y*UP_MM,-x*UP_MM);}
+P3 to_her(P3 p){return p3(-p.z,p.y,p.x);}
+struct Seat { int which;int x;int y;P3 stick;P3 lever;P3 left;P3 right; }
+Seat seat_of(int i){int dx=1420*i;int dy=90*i;return new Seat{which:i,x:4240+dx,y:1560+dy,stick:to_them(3749+dx,1696+dy,0),lever:to_them(3790+dx,1790+dy,288),left:to_them(3352+dx,1448+dy/2,118),right:to_them(3352+dx,1448+dy/2,-118)};}
+int kit_(Paints p,int rgb,int trim){return p.kit(new Strip_{style:0,a:rgb,b:rgb,c:trim,number:0,cloth:2});}
+Athlete flyer(int i,Paints p,int coarse){
+    Grown g=Grown.Woman;int tall=1720;int kg=66;int age=29;int seed=512;int skin=430;if(i==1){g=Grown.Man;tall=1740;kg=76;age=41;seed=77;skin=210;}
+    Physique b=adult_of(g,tall,kg,age).trained(640);b.melanin=skin;b.own=seed;Athlete a=athlete(b,seed);Somebody s=somebody(seed).aged(age).skin(26+skin*330/1000);if(i==0){s=s.woman();}else{s=s.man();}a.l.given=s.done();
+    a.cut=CROP;a.hair=0x1C1512;a.eyes=0x4A3220;a.shadow=0;if(i==1){a.hair=0x4A3A2C;a.eyes=0x5E7A82;a.shadow=260;}a.l.frown=20;a.l.squint=120;a.l.smile=90;
+    int suit=0x2F4054;a.top=kit_(p,suit,0x26354A);a.bottoms=kit_(p,suit,0x26354A);a.under=kit_(p,0x22262B,0x22262B);a.socks=a.under;a.sock_top=100;
+    a.sleeve=575;a.hem=-70;a.neck=68;a.ease=14;a.leg=815;a.loose=6;a.shoe=new Shoe{upper:0x1E1C1A,sole:0x15140F,trim:0x181614,kind:2};a.coarse=coarse;return a;}
+// Hip, knee and ankle, so that the ankle comes where it is wanted, the knee up and a little out.
+void leg_to(Physique b,Stance p,int s,P3 ankle){for(int k=0;k<3;k+=1){Rig r=boned(b,p);P3 o=r.thigh[s].o;P3 v=less(ankle,o);int d=m_min(far_apart(ankle,o),(r.leg+r.shank)*995/1000);P3 u=one_long(v);P3 hint=one_long(p3((1-2*s)*220,1000,250));
+        int c=(r.leg*r.leg-r.shank*r.shank+d*d)/(2*d);int h=whole_root_(m_max(r.leg*r.leg-c*c,0));int e=dot_(hint,u);P3 q=one_long(p3(hint.x-((u.x*e)>>20),hint.y-((u.y*e)>>20),hint.z-((u.z*e)>>20)));P3 kn=p3(((u.x*c)>>20)+((q.x*h)>>20),((u.y*c)>>20)+((q.y*h)>>20),((u.z*c)>>20)+((q.z*h)>>20));
+        P3 f=p3(((u.x*d)>>20)-kn.x,((u.y*d)>>20)-kn.y,((u.z*d)>>20)-kn.z);p.thigh(s,kn.x/16,kn.y/16,kn.z/16);p.shin(s,f.x/16,f.y/16,f.z/16);}}
+// Sat with the hips at a place: each hand round what it holds, the balls of the feet on the pedals.
+Stance sat_in(Physique b,Seat t,P3 hips){Stance p=standing_pose();p.on=-1;p.pelvis(0,-16,0);p.chest(0,-7,0);p.head(0,3,0);p.n[0]=hips.x/UP_MM;p.n[2]=hips.z/UP_MM;int per=UP_MM*b.tall/1750;
+    for(int s=0;s<2;s+=1){p.foot(s,(1-2*s)*8,800,600);p.thigh(s,(1-2*s)*10,20,97);p.shin(s,0,-70,70);}
+    for(int turn=0;turn<3;turn+=1){raised(b,p,hips.y);for(int s=0;s<2;s+=1){P3 on=t.left;if(s==1){on=t.right;}leg_to(b,p,s,p3(on.x,on.y-52*per,on.z-146*per));}}
+    raised(b,p,hips.y);for(int s=0;s<2;s+=1){int side=1-2*s;P3 want=t.lever;P3 along=p3(-WHOLE,0,0);int rad=20*UP_MM;if(s==1){want=t.stick;along=one_long(p3(0,1000,60));rad=22*UP_MM;}int off=reach_(b,p,s,want,along,one_long(p3(side*(100-250*(1-s)),-1000,-200)),rad);p.fingers(s,760,60,620);raised(b,p,hips.y);eprint_far(s,off);}
+    return p;}
+void eprint_far(int s,int off){println($"# hand {s} short by {off/UP_MM} mm");}
+void raised(Physique b,Stance p,int y){p.up=0;Rig r=boned(b,p);p.up=(y-r.pelvis.o.y)/UP_MM;}
+// Which limb a place on them is of: 0 1 the arms, 2 3 the legs, 4 the trunk. The nearest, by how thick each is; but trousers and boots are of no arm, and a shirt and a hand of no leg.
+int limb_at(Rig r,P3 p,int per,bool arms,bool legs){int best=(far_from(p,r.pelvis.o,r.chest.put(0,60*per,0))-125*per);int m=4;for(int s=0;s<2;s+=1){int arm=m_min(far_from(p,r.upper[s].put(0,-40*per,0),r.fore[s].o),m_min(far_from(p,r.fore[s].o,r.hand[s].o),far_from(p,r.hand[s].o,r.hand[s].put(0,-190*per,0))))-45*per;if(arms&&arm<best){best=arm;m=s;}
+        int leg=m_min(far_from(p,r.thigh[s].put(0,-60*per,0),r.shin[s].o),far_from(p,r.shin[s].o,r.foot[s].put(0,-60*per,60*per)))-75*per;if(legs&&leg<best){best=leg;m=2+s;}}return m;}
+int far_from(P3 p,P3 a,P3 b){int l=m_max(far_apart(a,b),1);int t=m_clamp(dot_(less(p,a),one_long(less(b,a))),0,l);return far_apart(p,partly_to(a,b,t*1024/l));}
+// Whether the cloth at a place faces away from the limb it is on. The two sides of a fold lie close, and drawn as one corner they would face nowhere.
+bool faces_out(Rig r,P3 p,P3 n,int m,int per){P3 a=r.pelvis.o;P3 b=r.chest.put(0,60*per,0);if(m<2){a=r.upper[m].o;b=r.fore[m].o;if(far_from(p,b,r.hand[m].o)<far_from(p,a,b)){a=b;b=r.hand[m].o;}}else if(m<4){a=r.thigh[m-2].o;b=r.shin[m-2].o;if(far_from(p,b,r.foot[m-2].o)<far_from(p,a,b)){a=b;b=r.foot[m-2].o;}}
+    int l=m_max(far_apart(a,b),1);int t=m_clamp(dot_(less(p,a),one_long(less(b,a))),0,l);return dot_(n,one_long(less(p,partly_to(a,b,t*1024/l))))>=0;}
+// Dressed as the athletes are (tailor.cap's dress_in), but let hang for a shorter while: from standing into the seat, the cloth following all the way, so that it folds at the hips, knees and elbows by itself.
+void dressed_sat(Athlete a,Stance to){Physique b=a.b;Sewn low=cut_shorts(b,7,a.leg,a.loose);low.off=64;Sewn high=cut_top(b,a.ease,a.sleeve,a.hem,a.neck);high.off=130;a.worn.push(low);a.worn.push(high);Stance from=fitting_pose();Rig was=low.fit;
+    for(int i=1;i<=FRAMES_;i+=1){Rig now=rigged(b,stance_between(from,to,i,FRAMES_));Felt f=under_them(b,now);for(int g=0;g<2;g+=1){a.worn[g].carry(was,now);a.worn[g].live(f,a.air,12,985);}was=now;if(i==FRAMES_){for(int k=0;k<HANGS_;k+=1){for(int g=0;g<2;g+=1){a.worn[g].live(f,a.air,24,980);if(g>0&&k%4==3){a.worn[g].over(f,a.worn[0].plain());}}}}}}
+// ---- triangles
+struct Corner_ { int x;int y;int z;int nx;int ny;int nz;int r;int g;int b;int n;int stuff; }
+struct Heap_ { List<Corner_> c;List<int> tri;List<int> slot;List<int> key;
+    int at_(int own,int gx,int gy,int gz,int stuff){int m=self.slot.len()-1;int a=own*65536+gx+20000;int b=(gy+20000)*65536+gz+20000;int h=(mix_hash(mix_hash(31,a),b)>>>12)&m;while(self.slot[h]>=0){int e=self.slot[h];if(self.key[e*2]==a&&self.key[e*2+1]==b){return e;}h=(h+1)&m;}
+        self.slot[h]=self.c.len();self.key.push(a);self.key.push(b);self.c.push(new Corner_{x:0,y:0,z:0,nx:0,ny:0,nz:0,r:0,g:0,b:0,n:0,stuff:stuff});return self.c.len()-1;}
+    void add(int e,P3 p,P3 n,int rgb){Corner_ c=self.c[e];c.x+=p.x;c.y+=p.y;c.z+=p.z;c.nx+=n.x;c.ny+=n.y;c.nz+=n.z;c.r+=(rgb>>16)&255;c.g+=(rgb>>8)&255;c.b+=rgb&255;c.n+=1;}
+    void face(int a,int b,int c){if(a!=b&&b!=c&&a!=c){self.tri.push(a);self.tri.push(b);self.tri.push(c);}}
+    // As programs/bake.cap writes a shape, each triangle once.
+    void told(string name){Table_ seen=pairs_(self.tri.len()/3+8);List<int> keep=new List<int>();for(int t=0;t<self.tri.len();t+=3){int a=self.tri[t];int b=self.tri[t+1];int c=self.tri[t+2];int lo=m_min(a,m_min(b,c));int hi=m_max(a,m_max(b,c));int two=lo*400000+a+b+c-lo-hi;if(seen.find(two,hi)<0){seen.put(two,hi,1);keep.push(t);}}
+        println($"shape {name} {keep.len()}");for(int i=0;i<keep.len();i+=1){int t=keep[i];string l=$"{self.c[self.tri[t]].stuff}";for(int e=0;e<3;e+=1){Corner_ c=self.c[self.tri[t+e]];P3 p=to_her(p3(crew_mm(c.x,c.n),crew_mm(c.y,c.n),crew_mm(c.z,c.n)));P3 n=to_her(p3(c.nx/c.n,c.ny/c.n,c.nz/c.n));l+=$" {p.x} {p.y} {p.z} {oct_of(n.x,n.y,n.z)} {((c.r/c.n)<<16)|((c.g/c.n)<<8)|(c.b/c.n)}";}println(l);}}
+}
+int crew_mm(int v,int n){int d=n*UP_MM;if(v<0){return -((d/2-v)/d);}return (v+d/2)/d;}
+Heap_ heap_(){return new Heap_{c:new List<Corner_>(),tri:new List<int>(),slot:new List<int>(1<<18,-1),key:new List<int>()};}
+int cut_to(int v,int g){int d=g*UP_MM;return (v+d*1000)/d-1000;}
+struct Dressed { Paints paints;List<int> tone;List<Heap_> to;
+    int light(int v){return self.tone[m_clamp(v,0,4095)];}
+    void take(Rig r,List<Carved> l){int per=UP_MM;Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};int face=-1;
+        for(int i=0;i<l.len();i+=1){Carved f=l[i];Carved c=f;int n=f.pos.len()/3;if(n==0||f.parts.len()==0){continue;}int matter=f.parts[0].matter;if(matter==OF_SKIN&&face<0){face=i;}if(matter==OF_HAIR||matter==OF_SOCK||matter==OF_FINGERNAIL){continue;}
+            List<int> kind=new List<int>(n,0);for(int t=0;t<f.of_.len();t+=1){for(int j=0;j<3;j+=1){kind[f.tri[t*3+j]]=f.of_[t];}}List<int> to=new List<int>(n,-1);List<int> limb=new List<int>(n,4);
+            for(int v=0;v<n;v+=1){int o=v*3;P3 at_=p3(f.pos[o],f.pos[o+1],f.pos[o+2]);bool shod_=matter==OF_RUBBER||matter==OF_PLAIN;int m=limb_at(r,at_,per,i==1||matter==OF_SKIN||!(shod_||matter==OF_CLOTH),i!=1&&matter!=OF_SKIN);int hand=0;if(m<2&&r.hand[m].back(at_).y<12*per){hand=1024;}if(i==face||matter==OF_EYEBALL||matter==OF_TOOTH){m=5;}
+                // Skin under the suit is not there at all, but for what a cuff or a collar lets one see.
+                if(matter==OF_SKIN&&i!=face){P3 q=r.chest.back(at_);bool cuff=m<2&&r.hand[m].back(at_).y<55*per&&limb_at(r,at_,per,true,true)<2;bool collar=at_.y>r.upper[0].o.y+25*per&&m_abs(q.x)<95*per;if(!cuff&&!collar){continue;}}limb[v]=m;
+                seen_as(self.paints,k,f.parts[kind[v]],f.grain[o],f.grain[o+1],f.grain[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],f.pos[o],f.pos[o+1],f.pos[o+2],40,true);int rgb=(self.light(k.r)<<16)|(self.light(k.g)<<8)|self.light(k.b);int stuff=CLOTH_;int g=20;
+                if(matter==OF_SKIN){stuff=SKIN_;g=7;if(i!=face){stuff=CLOTH_;g=7;rgb=0x8C8A74;if(hand<300){rgb=0x263548;g=11;}}}if(matter==OF_EYEBALL){stuff=PAINT_;g=2;}if(matter==OF_TOOTH){stuff=PAINT_;g=4;}if(matter==OF_RUBBER||matter==OF_PLAIN){stuff=PAINT_;g=14;if(((rgb>>16)&255)>90){rgb=0x2A2826;}}
+                P3 p=p3(c.pos[o],c.pos[o+1],c.pos[o+2]);Heap_ h=self.to[m];int own=i;if(matter==OF_CLOTH&&!faces_out(r,p,p3(c.nor[o],c.nor[o+1],c.nor[o+2]),m_min(m,4),per)){own=i+500;}int e=h.at_(own,cut_to(p.x,g),cut_to(p.y,g),cut_to(p.z,g),stuff);to[v]=e;h.add(e,p,p3(c.nor[o],c.nor[o+1],c.nor[o+2]),rgb);}
+            for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t];int b=f.tri[t+1];int d=f.tri[t+2];if(to[a]<0||to[b]<0||to[d]<0){continue;}int m=limb[a];if(limb[b]==m&&limb[d]==m){self.to[m].face(to[a],to[b],to[d]);continue;}
+                // Where two pieces meet, the corners of both are in the one that has more of the triangle.
+                if(limb[b]==limb[d]){m=limb[b];}List<int> x=new List<int>();for(int e=0;e<3;e+=1){int v=f.tri[t+e];if(limb[v]==m){x.push(to[v]);continue;}Corner_ q=self.to[limb[v]].c[to[v]];P3 p=p3(q.x/q.n,q.y/q.n,q.z/q.n);Heap_ h=self.to[m];int s=h.at_(1000+i,to[v],limb[v],0,q.stuff);if(h.c[s].n>0){x.push(s);continue;}h.add(s,p,p3(q.nx/q.n,q.ny/q.n,q.nz/q.n),((q.r/q.n)<<16)|((q.g/q.n)<<8)|(q.b/q.n));x.push(s);}self.to[m].face(x[0],x[1],x[2]);}}}
+}
+// A place on something round: from the middle, so far each way, at an angle round from the front and one up, tenths of a degree.
+P3 on_round(At_ h,P3 o,int a,int b,int c,int round,int up){int k=WHOLE_TURN;int cu=turn_cosine_(up*k/3600);int x=((turn_sine_(round*k/3600)*cu)>>20);int z=((turn_cosine_(round*k/3600)*cu)>>20);return h.put(o.x+((a*x)>>20),o.y+((b*turn_sine_(up*k/3600))>>20),o.z+((c*z)>>20));}
+int rim_ease(int v,int a,int b){int t=m_clamp((v-a)*1000/(b-a),0,1000);return t*t*(3000-2*t)/1000000;}
+// A helmet of our own: a round shell, open from the brow to the chin, with a soft rim, a cup over each ear, a dark visor, a strap and a microphone on an arm.
+void helmet(Heap_ h,Rig r,Carved face,bool visor_down){At_ hd=r.head;P3 lo=p3(1<<30,1<<30,1<<30);P3 hi=p3(-(1<<30),-(1<<30),-(1<<30));for(int i=0;i<face.pos.len();i+=3){P3 p=hd.back(p3(face.pos[i],face.pos[i+1],face.pos[i+2]));if(p.y< -20*UP_MM){continue;}lo=p3(m_min(lo.x,p.x),0,m_min(lo.z,p.z));hi=p3(m_max(hi.x,p.x),m_max(hi.y,p.y),m_max(hi.z,p.z));}
+    int a=(hi.x-lo.x)/2+20*UP_MM;int c=(hi.z-lo.z)/2+18*UP_MM;int b=130*UP_MM;P3 o=p3((lo.x+hi.x)/2,hi.y+27*UP_MM-b,(lo.z+hi.z)/2-4*UP_MM);P3 mid=hd.put(o.x,o.y,o.z);int white=0xDDDDD6;
+    int cols=48;int rows=12;for(int skin=0;skin<2;skin+=1){int in_=skin*14*UP_MM;List<int> id=new List<int>();for(int i=0;i<=cols;i+=1){int round=i*3600/cols-1800;int rim=300-rim_ease(m_abs(round),480,840)*860/1000;for(int j=0;j<=rows;j+=1){int up=rim+(900-rim)*j/rows;P3 p=on_round(hd,o,a-in_,b-in_,c-in_,round,up);P3 n=one_long(less(p,mid));int rgb=white;if(skin==1){n=less_(n);rgb=0x17181A;}else if(m_abs(round)>1500&&up>-300){rgb=white;}
+                int e=h.at_(2000+skin,i,j,0,PAINT_);h.add(e,p,p3(n.x>>6,n.y>>6,n.z>>6),rgb);id.push(e);}}
+        for(int i=0;i<cols;i+=1){for(int j=0;j<rows;j+=1){int k=i*(rows+1)+j;h.face(id[k],id[k+rows+1],id[k+1]);h.face(id[k+1],id[k+rows+1],id[k+rows+2]);}}}
+    List<P3> edge=new List<P3>();for(int i=0;i<=cols;i+=1){int round=i*3600/cols-1800;edge.push(on_round(hd,o,a-7*UP_MM,b-7*UP_MM,c-7*UP_MM,round,300-rim_ease(m_abs(round),480,840)*860/1000));}piped(h,2010,edge,9*UP_MM,0x1B1C1E,CLOTH_);
+    for(int s=0;s<2;s+=1){int side=1-2*s;P3 ear=p3(o.x+side*(a-3*UP_MM),-4*UP_MM,o.z-2*UP_MM);round_lump(h,2020+s,hd,ear,17*UP_MM,46*UP_MM,38*UP_MM,white,PAINT_);}
+    // The visor, up over the brow or down over the eyes.
+    int low=330;int top=720;if(visor_down){low=-150;top=340;}List<int> id=new List<int>();for(int i=0;i<=20;i+=1){int round=i*1360/20-680;for(int j=0;j<=6;j+=1){int up=low+(top-low)*j/6;P3 p=on_round(hd,o,a+7*UP_MM,b+7*UP_MM,c+9*UP_MM,round,up);P3 n=one_long(less(p,mid));int e=h.at_(2030,i,j,0,GLASS_);h.add(e,p,p3(n.x>>6,n.y>>6,n.z>>6),0x14181C);id.push(e);}}for(int i=0;i<20;i+=1){for(int j=0;j<6;j+=1){int k=i*7+j;h.face(id[k],id[k+7],id[k+1]);h.face(id[k+1],id[k+7],id[k+8]);}}
+    // The suit's collar, round the neck.
+    List<P3> neck=new List<P3>();for(int i=0;i<=24;i+=1){int t=i%24*150;int k=WHOLE_TURN;int z=(turn_cosine_(t*k/3600)*62*UP_MM)>>20;neck.push(out_of_skin(face,hd,p3((turn_sine_(t*k/3600)*62*UP_MM)>>20,-112*UP_MM-z/4,z-18*UP_MM)));}for(int turn=0;turn<2;turn+=1){List<P3> o2=pulled_(neck);P3 join=partly_to(o2[1],o2[23],512);o2[0]=join;o2[24]=join;neck=o2;}piped(h,2070,neck,11*UP_MM,0x263548,CLOTH_);
+    // Under the chin, on the skin; and the microphone, from the left cup to before the mouth.
+    List<P3> strap=new List<P3>();for(int i=0;i<=16;i+=1){int t=i*1800/16-900;int k=WHOLE_TURN;int x=(turn_sine_(t*k/3600)*(a-16*UP_MM))>>20;int z=(turn_cosine_(t*k/3600)*62*UP_MM)>>20;int y=-((turn_cosine_(t*k/3600)*68*UP_MM)>>20)-44*UP_MM;strap.push(out_of_skin(face,hd,p3(x,y,z)));}piped(h,2040,strap,5*UP_MM,0x202224,CLOTH_);
+    List<P3> arm=new List<P3>();P3 m0=p3(o.x+a+6*UP_MM,-30*UP_MM,o.z+14*UP_MM);P3 m2=hd.back(front_of(face,hd,-64*UP_MM,16*UP_MM));P3 m3=p3(m2.x,m2.y,m2.z+15*UP_MM);P3 m1=p3(m0.x-14*UP_MM,-66*UP_MM,m3.z-12*UP_MM);for(int i=0;i<=10;i+=1){P3 u=partly_to(partly_to(m0,m1,i*102),partly_to(m1,m3,i*102),i*102);arm.push(hd.put(u.x,u.y,u.z));}piped(h,2050,arm,3*UP_MM,0x1B1C1E,PAINT_);round_lump(h,2060,hd,m3,13*UP_MM,8*UP_MM,8*UP_MM,0x141516,CLOTH_);}
+// The skin's furthest place to the front at a height, near a place across.
+P3 front_of(Carved f,At_ h,int y,int x){int best=-(1<<30);P3 o=h.put(x,y,90*UP_MM);for(int i=0;i<f.pos.len();i+=3){P3 p=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));if(m_abs(p.y-y)<5*UP_MM&&m_abs(p.x-x)<8*UP_MM&&p.z>best){best=p.z;o=h.put(p.x,p.y,p.z);}}return o;}
+// The nearest skin to a place, and a little out from it.
+P3 out_of_skin(Carved f,At_ h,P3 at_){P3 w=h.put(at_.x,at_.y,at_.z);int best=1<<40;int k=0;for(int i=0;i<f.pos.len();i+=3){int d=far_apart(w,p3(f.pos[i],f.pos[i+1],f.pos[i+2]));if(d<best){best=d;k=i;}}return p3(f.pos[k]+f.nor[k]*4*UP_MM/16384,f.pos[k+1]+f.nor[k+1]*4*UP_MM/16384,f.pos[k+2]+f.nor[k+2]*4*UP_MM/16384);}
+void piped(Heap_ h,int own,List<P3> l,int rad,int rgb,int stuff){List<int> id=new List<int>();for(int i=0;i<l.len();i+=1){P3 w=one_long(less(l[m_min(i+1,l.len()-1)],l[m_max(i-1,0)]));P3 u=p3(WHOLE,0,0);if(m_abs(w.x)>WHOLE*8/10){u=p3(0,WHOLE,0);}u=one_long(across_both(w,u));P3 v=one_long(across_both(w,u));
+        for(int j=0;j<8;j+=1){int s=turn_sine_(j*WHOLE_TURN/8);int c=turn_cosine_(j*WHOLE_TURN/8);P3 n=spun_(u,v,s,c);int e=h.at_(own,i,j,0,stuff);h.add(e,p3(l[i].x+((n.x*rad)>>20),l[i].y+((n.y*rad)>>20),l[i].z+((n.z*rad)>>20)),p3(n.x>>6,n.y>>6,n.z>>6),rgb);id.push(e);}}
+    for(int i=0;i+1<l.len();i+=1){for(int j=0;j<8;j+=1){int a=i*8+j;int b=i*8+(j+1)%8;h.face(id[a],id[b],id[a+8]);h.face(id[b],id[b+8],id[a+8]);}}}
+void round_lump(Heap_ h,int own,At_ f,P3 o,int a,int b,int c,int rgb,int stuff){P3 mid=f.put(o.x,o.y,o.z);List<int> id=new List<int>();for(int i=0;i<=16;i+=1){for(int j=0;j<=8;j+=1){P3 p=on_round(f,o,a,b,c,i%16*225,j*225-900);P3 n=one_long(less(p,mid));int w=i%16;if(j==0||j==8){w=0;}int e=h.at_(own,w,j,0,stuff);h.add(e,p,p3(n.x>>6,n.y>>6,n.z>>6),rgb);id.push(e);}}for(int i=0;i<16;i+=1){for(int j=0;j<8;j+=1){int k=i*9+j;h.face(id[k],id[k+9],id[k+1]);h.face(id[k+1],id[k+9],id[k+10]);}}}
+// Straps that lie on what is worn: down from each shoulder to a buckle at the waist, and across the lap.
+void strapped(Heap_ h,Heap_ body,Rig r){At_ c=r.chest;int per=UP_MM;P3 hip=c.back(r.pelvis.o);for(int s=0;s<2;s+=1){int side=1-2*s;List<P3> l=new List<P3>();for(int i=0;i<=16;i+=1){int y=250*per+(hip.y+120*per-250*per)*i/16;int x=side*(88-i*78/16)*per;l.push(on_body(body,c,x,y));}ribbon(h,2100+s,pulled_(l),c,19*per);}
+    List<P3> lap=new List<P3>();for(int i=0;i<=20;i+=1){int x=(i*2-20)*165*per/20;lap.push(on_body(body,c,x,hip.y+112*per-m_abs(i*2-20)*60*per/20));}ribbon(h,2110,pulled_(lap),c,19*per);P3 k=c.back(on_body(body,c,0,hip.y+116*per));round_lump(h,2120,c,p3(0,k.y,k.z+5*per),32*per,32*per,11*per,0x8E9496,6);}
+// A strap is pulled tight: it lies along what is under it without following every fold.
+List<P3> pulled_(List<P3> l){for(int turn=0;turn<5;turn+=1){List<P3> o=new List<P3>();for(int i=0;i<l.len();i+=1){if(i==0||i==l.len()-1){o.push(l[i]);continue;}P3 a=l[i-1];P3 b=l[i];P3 c=l[i+1];o.push(p3((a.x+2*b.x+c.x)/4,(a.y+2*b.y+c.y)/4,(a.z+2*b.z+c.z)/4));}l=o;}return l;}
+P3 on_body(Heap_ b,At_ c,int x,int y){int best=-(1<<30);for(int i=0;i<b.c.len();i+=1){Corner_ q=b.c[i];P3 p=c.back(p3(q.x/q.n,q.y/q.n,q.z/q.n));if(m_abs(p.x-x)<24*UP_MM&&m_abs(p.y-y)<24*UP_MM&&p.z>best){best=p.z;}}if(best< -(1<<29)){best=80*UP_MM;}return c.put(x,y,best+7*UP_MM);}
+void ribbon(Heap_ h,int own,List<P3> l,At_ c,int half){List<int> id=new List<int>();for(int i=0;i<l.len();i+=1){P3 w=one_long(less(l[m_min(i+1,l.len()-1)],l[m_max(i-1,0)]));P3 u=one_long(across_both(w,c.z));P3 n=one_long(across_both(u,w));for(int j=0;j<4;j+=1){int x=half;int z=0;if(j==0||j==3){x=-half;}if(j>1){z=-9*UP_MM;}P3 p=p3(l[i].x+((u.x*x+n.x*z)>>20),l[i].y+((u.y*x+n.y*z)>>20),l[i].z+((u.z*x+n.z*z)>>20));int e=h.at_(own,i,j,0,CLOTH_);h.add(e,p,p3(n.x>>6,n.y>>6,n.z>>6),0x5B5F55);id.push(e);}}
+    for(int i=0;i+1<l.len();i+=1){for(int j=0;j<3;j+=1){int a=i*4+j;h.face(id[a],id[a+1],id[a+4]);h.face(id[a+1],id[a+5],id[a+4]);}}}
+int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> l=args(2,8,48);if(l.len()!=2){return 2;}int i=whole_(l[0],1);int coarse=whole_(l[1],4000);if(i<0||coarse<1000){return 2;}Paints paints=paints();Seat t=seat_of(i);
+    Athlete a=flyer(i,paints,coarse);Physique b=a.b;P3 hips=to_them(t.x-135,t.y+100,0);
+    if(coarse==1000){Rig r=boned(b,sat_in(b,t,hips));P3 h=to_her(r.head.o);println($"# head {h.x/32} {h.y/32}");return 0;}
+    Stance p=sat_in(b,t,hips);dressed_sat(a,p);a.pose=p;a.minded=none;a.whole=true;Camera_ see=camera_at(p3(0,0,100000),p3(0,0,0),100,20,paints);a.enter(see);Rig r=a.rig;List<Carved> c=new List<Carved>();for(int k=0;k<see.l.len();k+=1){c.push(see.l[k].f);}
+    // How far down into the cushion and back into the seat the cloth goes, to be seen by whoever changes them: `down` and `aft` in seat_of are set by it.
+    int low=1<<30;int aft=1<<30;for(int k=0;k<c.len();k+=1){if(c[k].parts.len()==0||c[k].parts[0].matter!=OF_CLOTH){continue;}List<int> q=c[k].pos;for(int v=0;v<q.len();v+=3){if(m_abs(q[v])>150*UP_MM){continue;}if(q[v+2]<hips.z+120*UP_MM){low=m_min(low,q[v+1]);}aft=m_min(aft,q[v+2]);}}println($"# lowest {low/32} of {t.y}, furthest back {-aft/32} of {t.x}");
+    List<int> tone=new List<int>();for(int v=0;v<4096;v+=1){tone.push(q_to(q_pow(qn(m_max(v,1),4096),qn(4545,10000)),255));}
+    Dressed d=new Dressed{paints:paints,tone:tone,to:new List<Heap_>()};for(int k=0;k<6;k+=1){d.to.push(heap_());}d.take(r,c);strapped(d.to[4],d.to[4],r);
+    for(int k=0;k<c.len();k+=1){if(c[k].parts.len()>0&&c[k].parts[0].matter==OF_SKIN){helmet(d.to[5],r,c[k],true);break;}}
+    string name="pilot";if(i==1){name="mate";}d.to[4].told(name);d.to[5].told(name+"_head");for(int k=0;k<4;k+=1){d.to[k].told($"{name}_{k}");}
+    P3 h=to_her(r.head.o);println($"# head {h.x/32} {h.y/32}");println($"list {name}_line 24");for(int k=0;k<4;k+=1){P3 o=r.upper[k%2].o;P3 g=t.lever;if(k==1){g=t.stick;}if(k>1){o=r.thigh[k-2].o;g=t.left;if(k==3){g=t.right;}}o=to_her(o);g=to_her(g);print($"{o.x/32} {o.y/32} {o.z/32} {g.x/32} {g.y/32} {g.z/32} ");}println("");return 0;}

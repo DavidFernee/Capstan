@@ -10,7 +10,7 @@ index, blobs, at = {}, [], 0
 def put(a):
     global at
     b = a.tobytes(); b += b'\0' * (-len(b) % 4); blobs.append(b); at += len(b); return at - len(b)
-lines = open(f'{src}/solid.txt').read().split('\n'); i = 0
+lines = [l for f in ('solid', 'crew0', 'crew1') for l in open(f'{src}/{f}.txt').read().split('\n') if not l.startswith('#')]; i = 0
 while i < len(lines):
     w = lines[i].split(); i += 1
     if not w: continue

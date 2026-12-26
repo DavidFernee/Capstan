@@ -19,3 +19,5 @@ CRASH="$N/lib/science/real.cap $P/number.cap $P/solid.cap $P/body.cap $P/contact
 
 # What she sounds like, live.
 HEARD="$N/lib/science/real.cap $P/propeller.cap $F/lib/heard.cap"
+# The two in her, from the shared people. A program of its own, for it takes minutes and nearly all of Keel's athletes. What only their pictures need is left out.
+crew_of() { local was=$N; N=research/keel-athletes; . $N/sources.sh; CREW="$(without "likeness matches easel outline tape touch scenes sports three holding plays gait oval anyone png crowd feeling") $F/programs/crew.cap"; N=$was; }

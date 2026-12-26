@@ -3,12 +3,15 @@
 'use strict';
 const VERT = COMMON + `
 layout(location=0) in vec3 aAt; layout(location=1) in vec2 aLook; layout(location=2) in vec4 aPaint;
-uniform mat4 uView; uniform mat4 uPart; uniform vec3 uOff; uniform float uGrow; uniform vec4 uDent[10]; uniform vec3 uPush[10]; uniform int uDents; out vec3 vAt; out vec3 vLook; out vec4 vPaint; out vec3 vOwn;
+uniform mat4 uView; uniform mat4 uPart; uniform vec3 uOff; uniform float uGrow; uniform vec4 uDent[10]; uniform vec3 uPush[10]; uniform int uDents; uniform bool uHeld; uniform mat4 uHold; uniform vec3 uFrom; uniform vec3 uTo; out vec3 vAt; out vec3 vLook; out vec4 vPaint; out vec3 vOwn;
 vec3 unfold(vec2 e) { vec3 n = vec3(e.x, 1. - abs(e.x) - abs(e.y), e.y); if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x < 0. ? -1. : 1., n.z < 0. ? -1. : 1.); return normalize(n); }
 // Where she has been struck the skin goes in, most at the middle of the blow, and folds round about it. How it folds is INVENTED; how deep it goes is not.
 float fold(vec3 p) { vec3 q = p * vec3(5.3, 7.1, 6.7); return sin(q.x + 2. * sin(q.y * .7)) * sin(q.y + 1.7 * sin(q.z * .8)) * .6 + sin(q.z * 2.3 + q.x * 1.9) * .4; }
 vec3 struck(vec3 p) { vec3 o = p; for (int i = 0; i < uDents; i++) { float near = 1. - smoothstep(.15, 1.25, length(p - uDent[i].xyz)); o += uPush[i] * uDent[i].w * near * (1. + .5 * fold(p)) + vec3(fold(p.zxy), fold(p.yzx), fold(p)) * min(uDent[i].w, .25) * near * .38; } return o; }
-void main() { vec3 p = aAt, n = unfold(aLook); if (uDents > 0) p = struck(p * uGrow) / uGrow; vPaint = vec4(pow(aPaint.rgb / 255., vec3(2.2)), aPaint.a); vOwn = aAt; vec4 w = uPart * vec4(p * uGrow, 1.); vAt = w.xyz + uOff; vLook = mat3(uPart) * n; gl_Position = uView * vec4(vAt, 1.); }`;
+void main() { vec3 p = aAt, n = unfold(aLook); if (uDents > 0) p = struck(p * uGrow) / uGrow;
+  // An arm or a leg goes with what is held: all the way at the hand, and not at all at the shoulder.
+  if (uHeld) { vec3 l = uTo - uFrom; float k = smoothstep(.36, .92, dot(p - uFrom, l) / dot(l, l)); p = mix(p, (uHold * vec4(p * uGrow, 1.)).xyz / uGrow, k); n = normalize(mix(n, mat3(uHold) * n, k)); }
+  vPaint = vec4(pow(aPaint.rgb / 255., vec3(2.2)), aPaint.a); vOwn = aAt; vec4 w = uPart * vec4(p * uGrow, 1.); vAt = w.xyz + uOff; vLook = mat3(uPart) * n; gl_Position = uView * vec4(vAt, 1.); }`;
 // Things: paint, metal, cloth and glass, lit by the sun, the sky and the ground.
 const FRAG = COMMON + `
 in vec3 vAt; in vec3 vLook; in vec4 vPaint; in vec3 vOwn; out vec4 oOut; uniform bool uInside; uniform float uClear; uniform vec3 uHigh; uniform float uLean; uniform bool uFar; uniform float uHurt;
@@ -16,7 +19,7 @@ float shape_(float c, float a) { float d = c * c * (a * a - 1.) + 1.; return a *
 void main() {
   vec3 n = normalize(vLook), e = normalize(-vAt); bool within = dot(n, e) < 0.; if (within) n = -n; if (uHurt >= 0.) { vec3 f = normalize(cross(dFdx(vAt), dFdy(vAt))); if (dot(f, e) < 0.) f = -f; n = normalize(mix(n, f, min(uHurt * 2.5, .8))); } int m = int(vPaint.a + .5); vec3 c = vPaint.rgb, f0 = vec3(.04);
   float rough = .55; if (m == 6 || m == 44) { rough = .34; f0 = c * .8 + .1; c *= .15; } if (m == 17) rough = .95; if (m == 8) rough = .06; if (m >= 40 && m <= 42) { rough = .20; f0 = vec3(.045); }
-  if (uInside && m != 8) { float g = lumps(vOwn.xy * .9 + vOwn.z * .7) + lumps(vOwn.zy * 2.3); c *= .90 + .10 * g; if (m == 17) { vec2 w = vOwn.xy + vOwn.z * vec2(.6, .3); c *= .84 + .16 * sin(w.x * 2.1) * sin(w.y * 2.1) + .08 * lumps(w * .05); } n = normalize(n + (vec3(lumps(vOwn.xy * .8), lumps(vOwn.yz * .8), lumps(vOwn.zx * .8)) - .5) * .05); }
+  if (uInside && m != 8) { float g = lumps(vOwn.xy * .9 + vOwn.z * .7) + lumps(vOwn.zy * 2.3); c *= .90 + .10 * g; if (m == 17) { vec2 w = vOwn.xy + vOwn.z * vec2(.6, .3); vec2 fine = fwidth(w); c *= .84 + .16 * sin(w.x * 2.1) * sin(w.y * 2.1) * (1. - smoothstep(.25, .9, max(fine.x, fine.y))) + .08 * lumps(w * .05); } n = normalize(n + (vec3(lumps(vOwn.xy * .8), lumps(vOwn.yz * .8), lumps(vOwn.zx * .8)) - .5) * .05); }
   // Outside: joints between the skin's sheets and rows of rivets, no finer than the picture can show. Where they run is INVENTED.
   if (!uInside && !uFar && m >= 40 && m <= 42 && uClear <= 0.) { float slant = vOwn.x - vOwn.y * .55; bool trim = vOwn.x < 799. || (vOwn.y > 2600. && vOwn.x > 9000.) || abs(vOwn.z) > 3700. || (abs(vOwn.z) < 700. && ((slant > 6700. && slant < 7150.) || (slant > 7260. && slant < 7340.))); c = trim ? vec3(.60, .085, .012) : vec3(.55, .57, .58); if (vOwn.x > 860. && vOwn.x < 3250. && vOwn.y > 1700. && abs(vOwn.z) < 215.) c = vec3(.018, .022, .026); vec2 w = abs(vOwn.z) > 700. ? vec2(vOwn.z, vOwn.x) : vec2(vOwn.x, vOwn.y); w /= vec2(620., 430.); vec2 d = abs(fract(w) - .5) * vec2(620., 430.), wide = max(fwidth(w) * vec2(620., 430.), vec2(2.)); vec2 s = (1. - smoothstep(vec2(1.5), wide + 1.5, vec2(310., 215.) - d)) * min(vec2(1.), 5. / wide); c *= 1. - .42 * max(s.x, s.y * .7); c *= .95 + .08 * dice(floor(w)); rough = .36; }
   // In a wreck: dark inside where she is torn open, and earth rubbed into what has been pushed in.
@@ -82,7 +85,7 @@ class Painter {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.shade = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.shade); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.dark, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.panes = []; const p = this.list('panes'); for (let i = 0; i < p.length; i += 12) this.panes.push({ at: [p[i], p[i + 1], p[i + 2]], right: [p[i + 3] / 65536, p[i + 4] / 65536, p[i + 5] / 65536], up: [p[i + 6] / 65536, p[i + 7] / 65536, p[i + 8] / 65536] }); this.eye = Array.from(this.list('eye'));
-    this.pins = {}; for (const n of ['stick', 'lever', 'wheel_lever', 'flap_lever', 'left_pedal', 'right_pedal', 'left_leg', 'right_leg', 'nose_leg', 'whirl0']) this.pins[n] = Array.from(this.list(n + '_pin')).slice(0, 3);
+    this.limbs = {}; for (const n of ['pilot', 'mate']) if (pack.index[n + '_line']) this.limbs[n] = Array.from(this.list(n + '_line')); this.pins = {}; for (const n of ['stick', 'lever', 'wheel_lever', 'flap_lever', 'left_pedal', 'right_pedal', 'left_leg', 'right_leg', 'nose_leg', 'whirl0']) this.pins[n] = Array.from(this.list(n + '_pin')).slice(0, 3);
     this.sheet = gl.createVertexArray(); gl.bindVertexArray(this.sheet); this.sheet_ = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.sheet_); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 12, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 12, 8); gl.bindVertexArray(null);
   }
   program(v, f) {
@@ -139,7 +142,7 @@ class Painter {
     const eye = s.eye, rel = V.add(s.place, eye, -1), her = M.mul(M.basis(s.back, s.up, s.left, rel), M.move(-PIVOT[0] / 1000, -PIVOT[1] / 1000, 0)), C = this.country; C.attend(eye, s.way, dt);
     // The light's own view of her, for shadows on her, in her and under her.
     const light = M.look(V.add([0, 0, 0], SUN, -1), [0, 1, 0]); this.shadow = M.mul(M.mul(M.box(s.wreck ? 13 : 7.6, -60, 60), light), M.move(-rel[0], -rel[1], -rel[2]));
-    const wreck = s.wreck, parts = wreck ? wreck.parts(this, eye) : this.parts(s, her), side = this.shade_size; gl.activeTexture(gl.TEXTURE0 + UNIT.uDark); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, this.shade); gl.viewport(0, 0, side, side); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthRange(0, 1); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); for (const [shape, m, , run, dents] of parts) { this.use(this.none, this.shadow, m, [0, 0, 0]); this.dented(this.none, dents); this.draw(this.none, shape, 1, run); }
+    const wreck = s.wreck, parts = wreck ? wreck.parts(this, eye) : this.parts(s, her), side = this.shade_size; gl.activeTexture(gl.TEXTURE0 + UNIT.uDark); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, this.shade); gl.viewport(0, 0, side, side); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthRange(0, 1); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); for (const [shape, m, , run, dents, , , hold] of parts) { this.use(this.none, this.shadow, m, [0, 0, 0]); this.dented(this.none, dents); this.held(this.none, hold); this.draw(this.none, shape, 1, run); } this.held(this.none, null);
     this.film.open(w, h); gl.viewport(0, 0, w, h); C.hold(); const put = (n, kind, t) => { gl.activeTexture(gl.TEXTURE0 + UNIT[n]); gl.bindTexture(kind, t); }; put('uDark', gl.TEXTURE_2D, this.dark); put('skymap', gl.TEXTURE_2D, this.air.map); put('skysoft', gl.TEXTURE_2D, this.air.soft); put('look', gl.TEXTURE_2D_ARRAY, this.grain.look); put('feel', gl.TEXTURE_2D_ARRAY, this.grain.feel); put('uFacing', gl.TEXTURE_2D, C.pics[1]); put('uLeaves', gl.TEXTURE_2D, C.pics[0]);
     const turn = M.look(s.way, s.over), wide = w / h, view = M.mul(M.lens(s.field, wide, 1.2, 160000), turn), nearest = s.outside ? .4 : .06, close = M.mul(M.lens(s.field, wide, nearest, 160), turn), still = M.move(0, 0, 0), zero = [0, 0, 0], off = [-eye[0], -eye[1], -eye[2]];
     gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthRange(FRONT, 1); C.draw(s, view); if (wreck) wreck.felled(this, view, eye);
@@ -154,7 +157,7 @@ class Painter {
     if (wreck) this.wrecked(s, view, parts); else {
     // Herself, in a slice of the depths kept for what is close.
     gl.depthRange(0, FRONT); this.use(t, close, her, zero); gl.uniform1i(t.u.uFar, 0); gl.uniform1f(t.u.uLean, .0009); gl.uniform3fv(t.u.uHigh, [2100, 0, 0]);
-    for (const [shape, m, inside] of parts) { gl.uniform1i(t.u.uInside, inside ? 1 : 0); this.use(t, null, m); this.draw(t, shape); }
+    for (const [shape, m, inside, , , , , hold] of parts) { gl.uniform1i(t.u.uInside, inside ? 1 : 0); this.use(t, null, m); this.held(t, hold); this.draw(t, shape); } this.held(t, null);
     if (!s.outside) this.screens(s, close, her);
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
     const hub = this.pins.whirl0, d = this.disc; this.use(d, close, M.mul(her, M.move(hub[0] / 1000, hub[1] / 1000, 0)), zero); gl.uniform1f(d.u.uAlpha, s.outside ? .55 : .055); this.draw(d, this.whole);
@@ -163,6 +166,8 @@ class Painter {
     gl.disable(gl.BLEND); gl.depthMask(true); gl.depthRange(0, 1); gl.bindVertexArray(null); const up = Math.tan(s.field / 2);
     this.film.close([{ at: [0, 0, w, h], lens: [1.2, 160000, up * wide, up] }], { front: FRONT, held: [nearest, 160], exposure: 1.0, glow: .05, grainy: s.seconds, contrast: 1.14 }); this.now = null;
   }
+  // An arm or a leg, and how what it holds has moved: { by: a matrix, from, to }, mm.
+  held(g, h) { const gl = this.gl; if (!g.held_ && !h) return; g.held_ = !!h; gl.uniform1i(g.u.uHeld, h ? 1 : 0); if (h) { gl.uniformMatrix4fv(g.u.uHold, false, h.by); gl.uniform3fv(g.u.uFrom, h.from); gl.uniform3fv(g.u.uTo, h.to); } }
   dented(g, l) { const gl = this.gl, n = l ? Math.min(l.at.length / 4, 10) : 0; if (g.dents_ === 0 && !n) return; g.dents_ = n; gl.uniform1i(g.u.uDents, n); if (n) { gl.uniform4fv(g.u.uDent, l.at, 0, n * 4); gl.uniform3fv(g.u.uPush, l.push, 0, n * 3); } }
   // What is left of her, among the trees and buildings and behind them; then the dust.
   wrecked(s, view, parts) {
@@ -184,13 +189,16 @@ class Painter {
   }
   // Everything solid of hers, each with where it has moved to.
   parts(s, her) {
-    const S = this.shapes, P = this.pins, l = [], at = n => P[n].map(v => v / 1000), put = (n, m, inside) => { if (S[n]) l.push([S[n], m ? M.mul(her, m) : her, inside]); };
+    const S = this.shapes, P = this.pins, l = [], at = n => P[n].map(v => v / 1000), put = (n, m, inside, hold) => { if (S[n]) l.push([S[n], m ? M.mul(her, m) : her, inside, null, null, 0, false, hold]); };
     put('skin'); put('fine'); put('cockpit', null, true); put('rear', null, true); const [pull, roll] = s.stick;
     const stick = p => M.mul(M.turn(-pull * .20, [0, 0, 1], p), M.turn(roll * .20, [1, 0, 0], p)); put('stick', stick(at('stick')), true); if (S.rear_stick) put('rear_stick', stick(V.add(at('stick'), [1.42, .09, 0])), true);
     put('lever', M.turn(.42 - s.throttle * .95, [0, 0, -1], at('lever')), true); put('flap_lever', M.turn(.30 - s.lever_flaps * .6, [0, 0, 1], at('flap_lever')), true); put('wheel_lever', M.turn(s.wheels ? -.42 : .42, [0, 0, 1], at('wheel_lever')), true);
     put('left_pedal', M.move(s.push * .06, 0, 0), true); put('right_pedal', M.move(-s.push * .06, 0, 0), true);
     if (s.gear > .02) { const up = 1 - s.gear; put('left_leg', M.turn(up * 1.5, [1, 0, 0], at('left_leg'))); put('right_leg', M.turn(-up * 1.5, [1, 0, 0], at('right_leg'))); put('nose_leg', M.turn(up * 1.5, [0, 0, 1], at('nose_leg'))); }
-    if (s.outside) { put('crew'); put('cord'); } return l;
+    // The pilot from the seat is what a pilot sees: arms, legs and lap, and not the head it is seen from.
+    const both = pull || roll ? 1 : 0, lever = M.turn(.42 - s.throttle * .95, [0, 0, -1], at('lever')), feet = [M.move(s.push * .06, 0, 0), M.move(-s.push * .06, 0, 0)]; for (const [who, x, y] of [['pilot', 0, 0], ['mate', 1.42, .09]]) { const q = this.limbs[who], aft = n => V.add(at(n), [x, y, 0]); if (!q) continue; put(who, null, true); if (who !== 'pilot' || s.outside) put(who + '_head', null, true);
+      [who === 'pilot' ? lever : null, both ? stick(aft('stick')) : null, ...(who === 'pilot' ? feet : [null, null])].forEach((by, i) => put(`${who}_${i}`, null, true, by && { by, from: q.slice(i * 6, i * 6 + 3), to: q.slice(i * 6 + 3, i * 6 + 6) })); }
+    if (s.outside) put('cord'); return l;
   }
   screens(s, view, her) {
     const gl = this.gl, g = this.glass, into = p => [0, 1, 2].map(r => (her[r] * p[0] + her[4 + r] * p[1] + her[8 + r] * p[2]) / 1000), from = [her[12], her[13], her[14]]; gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -4); this.use(g, view); gl.uniform1f(g.u.uAlpha, 1); gl.uniform1f(g.u.uGlow, 1.15); gl.uniform4f(g.u.uFar4, ...this.country.box.far);
