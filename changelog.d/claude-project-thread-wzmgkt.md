@@ -5,3 +5,4 @@
   in-game physics only, from openly published material; what is invented is marked.
   Trees, buildings and the bay stop the aircraft, and a crash is worked out as it happens by Keel's physics engine, with invented
   strengths, then shown again slowly.
+  Her engine, propeller, gears, cabin and crashes are heard as they are worked out, sample by sample; nothing is recorded.

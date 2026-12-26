@@ -1,0 +1,169 @@
+// Keel flight: heard. What she sounds like, worked out sample by sample as she flies. Nothing recorded, and nothing goes round.
+//
+//   Heard h=heard(48000,seed);      once: it takes a moment, for the propeller's push on the ear is worked out here
+//   h.power=..; h.air=..;           how she is flying: see the fields. Set them as often as you like
+//   h.run(1920);                    makes so many more samples: h.left and h.right, Pascals at the ear
+//   h.hit(hard,kind); h.scrape=..;  she has struck something; she slides along
+//
+// Numbers are science/real's. Everything is told in Pascals at the ear, so how loud one thing is beside another follows from the sums and not from a hand on a knob, but for what is marked SUPPOSED.
+//
+// PROPELLER. Ffowcs Williams and Hawkings's push and thickness of each blade, from keel-physics' propeller.cap, for this ear. Each blade cuts gusts that hang in the air and change as she flies on.
+// Behind it hangs its wake, and the canopy cuts through one wake after another, no two alike. The shaft turns as fast as the power in and the power taken make it, and a governor changes the blades'
+// angle to hold it: so it surges a little when the lever is moved, and sinks when she idles.
+// ENGINE. The fire's rumble has its hump at 400 Hz, and its strength follows c2 x flow x (heating/heat)2 x (pressure)2 (the SAE's rule for turboshafts, read in NASA 20120013872). The shaft hums at its
+// own turning, and its first ring of blades sings many times higher. The gears mesh so many times a turn, harder with the torque, and each planet wheel makes it swell as it passes.
+// AIR. Rubbing on the canopy, 7 thousandths of the push of the wind (Willmarth), evened out over a pane (Corcos). The legs shed whirls at 0.2 x speed / width and sound as the cube of the speed.
+// CABIN. A wall lets through 1/(1 + i w kg/(2 x density x c)). The air inside rings at the pitches of a box that size, and the hull at its own.
+// A CRASH. Sheet metal buckles in thousands of small snaps, more and louder the harder it is crushed, and each makes the panels ring. Scraping is the same metal catching and letting go.
+//
+// PUBLISHED: 5 blades 2.388 m across (type certificate F 56-35); engines of this family have a free turbine, a gas generator that turns 37,500 times a minute at its fastest and two stages of planet gears.
+// SUPPOSED: 1,190 kW, the 2,000 turns a minute, how heavy the propeller is to turn, all teeth and blade counts inside the engine, how loudly shafts and gears reach the cabin, the canopy's weight, the cabin's
+// size, the hull's and panels' pitches, and every strength in a crash. She wears no sound proofing and the pilot no helmet.
+const int ROUND_H=1686629713;const int AIR_H=322122547;const int BLADES=5;const int TABLE=1024;const int BEAT_=32;
+const int KW=1190;
+export const int MOST_H=8192;
+export struct Dice_h { int s;
+    int both(){self.s=(self.s*1103515245+12345)%2147483648;return ((self.s>>8)-4194304)*64;}
+    int one(){self.s=(self.s*1103515245+12345)%2147483648;return (self.s>>8)*32;}
+}
+// A weight on a spring: it rings at a pitch, and dies by `loss` of critical damping.
+export struct Ring { int c;int l;int s;int a;int b;
+    void tune(int hz,int loss,int rate){int w=q_mul(ROUND_H,hz)/rate;int keep=q_exp(-q_mul(w,loss));self.c=2*q_mul(keep,q_cos(w));self.l=q_mul(keep,keep);self.s=q_sin(w);}
+    int go(int push){int now=q_mul(self.c,self.a)-q_mul(self.l,self.b)+push;self.b=self.a;self.a=now;return now;}
+    // Pushed steadily rather than struck: a push that does not change comes out as strong as it went in.
+    int driven(int push){return self.go(q_mul(q_mul(push,self.s),self.s));}
+}
+Ring ring_h(int hz,int loss,int rate){Ring r=new Ring{c:0,l:0,s:0,a:0,b:0};r.tune(hz,loss,rate);return r;}
+// Noise with a hump at a pitch, and as strong as asked whatever its pitch and width: the sum of a ring's squares is 1/(4 x width x sin2), near enough.
+export struct Hum { Ring r;int k;
+    void tune(int hz,int loss,int rate){self.r.tune(hz,loss,rate);int w=q_mul(ROUND_H,hz)/rate;self.k=q_mul(q_sqrt(q_mul(4*loss,w)*3),self.r.s);}
+    int go(int noise){return q_mul(self.r.go(q_mul(noise,self.k)),Q_ONE);}
+}
+Hum hum_h(int hz,int loss,int rate){Hum h=new Hum{r:ring_h(hz,loss,rate),k:0};h.tune(hz,loss,rate);return h;}
+// Duller above a pitch, told in radians a second.
+int dull_(int w,int rate){return Q_ONE-q_exp(-w/rate);}
+// By how much white noise from -1 to 1 must be made stronger to come out of such a dulling with a mean square of 1.
+int lift_(int k){return q_sqrt(q_div(3*(2*Q_ONE-k),q_max(k,qn(1,4000))));}
+export const int CRUMPLE=0;export const int SPLASH=1;export const int THUMP=2;export const int CLUNK=3;
+export struct Heard {
+    int rate;Dice_h d;List<int> left;List<int> right;
+    // How she is flying, set from outside. power: 0 to 1; air: m/s; along: how fast she rolls, m/s; legs and flaps: how far out, 0 to 1; torn: how much of the wing's air is broken; ground: how much weight is on the wheels;
+    // slide: tyres dragged; scrape: metal over ground, m/s; outside and off: heard from out there, and how far, m; stopped: the propeller has struck something.
+    int power;int air;int along;int legs;int flaps;int torn;int ground;int scrape;bool outside;int off;bool stopped;
+    // What follows from it.
+    int turns;int angle;int gas;int pull;int wash;int at;List<int> own;List<int> place;List<int> gust;int gust_i;int gust_t;
+    List<int> p0;List<int> t0;List<int> p1;List<int> t1;List<int> po;List<int> to;List<int> bell;
+    int slap_n;int slap_sway;int slap_hard;int slap_wide;List<int> slap_k;int slap_most;
+    int k1;int k2;int rub;int a1;int a2;int c1;int c2;int wall;int wl;int wr;int stiff;int hl;int hr;int jl;int jr;
+    Hum fire;int fire_loud;int g_at;int g_step;int g_loud;int m_loud;int n_step;int n_at;int drift;int drift_to;
+    Hum leg_a;Hum leg_b;int leg_loud;Hum flap_;int flap_loud;List<Ring> box;List<Ring> hull;List<int> hull_g;int bump_k;int bump_a;int bump_b;int bump_loud;int beat_at;int beat_step;int beat_loud;int beat_own;
+    List<Ring> panel;List<int> panel_g;List<int> panel_hz;int crush;int snap;int spray;Hum water;Hum water2;int thump;int thump_t;int thump_long;int skid;int skid_at;int skid_loud;int grind;int g_air;int g_legs;int count;
+
+    // Once in 32 samples: what the engine, the propeller and the air are doing now.
+    void think(){
+        int r=self.rate;int dt=q_int(BEAT_)/r;Dice_h d=self.d;int p=q_clamp(self.power,0,Q_ONE);if(self.stopped){p=0;}
+        // The air speed is told only now and then; it slides from one to the next so that nothing steps.
+        self.g_air+=q_mul(self.air-self.g_air,dt*8);int v=q_max(self.g_air,0);self.g_legs+=q_mul(self.legs-self.g_legs,dt*8);
+        // The gas generator takes a second or so to follow the fuel.
+        int want=qn(62,100)+q_mul(qn(38,100),q_sqrt(p));if(self.stopped){want=0;}int quick=dt*3/2;if(self.stopped){quick=dt/3;}self.gas+=q_mul(want-self.gas,quick);
+        // The shaft: power in, less power taken, against the weight that turns. 20 kg m2 at 209 a second holds 877 kJ. The governor turns the blades, as far as their fine stop.
+        int shaft=qn(3,100)+q_mul(qn(97,100),p);int cube=q_mul3(self.turns,self.turns,self.turns);int change=q_div(q_mul(shaft-q_mul(self.angle,cube),qn(KW,877)),q_max(self.turns,Q_ONE/5));if(self.stopped){change=-6*self.turns;}
+        self.turns=q_clamp(self.turns+q_mul(change,dt),0,qn(115,100));int fine=q_div(qn(11,100),Q_ONE+q_mul(v/45,v/45));self.angle=q_clamp(self.angle+q_mul(14*(self.turns-Q_ONE)+3*change,dt),fine,2*Q_ONE);
+        int given=q_mul(self.angle,cube);int turn=q_mul(self.turns,qn(2000,60));
+        self.pull=q_div(q_mul(given,q_int(KW*800/62)),Q_ONE+v/62);self.wash=q_sqrt(q_mul(v,v)+self.pull*2/549*100);
+        // Gusts hang in the air for as long as it takes to fly through one, some 2 m.
+        self.gust_t+=q_mul(dt,q_max(self.wash,q_int(8))/2);while(self.gust_t>Q_ONE/4){self.gust_t-=Q_ONE/4;self.gust_i=(self.gust_i+1)%self.gust.len();self.gust[self.gust_i]=self.gust[self.gust_i]*6/10+q_mul(d.both(),qn(5,100)+self.torn/6);}
+        // The wakes on the canopy, by Schlichting: see propeller.cap, washes().
+        int back=qn(26,10);int side=q_mul(turn*9/10,ROUND_H);int drag=qn(24,10000);int past=q_sqrt(q_mul(side/64,side/64)+q_mul(self.wash/64,self.wash/64))*64;int lost=q_mul(past,q_mul(qn(98,100),q_sqrt(q_div(drag,back))));
+        self.slap_most=q_mul(q_mul(q_mul(self.wash,AIR_H),lost),qn(3,10));self.slap_wide=q_mul(q_div(q_sqrt(q_mul(drag,back))/4,q_max(side,Q_ONE)),turn*BLADES);
+        // Air rubbing on the canopy.
+        int w=q_max(self.wash,q_int(3));int skin=3*q_div(qn(46,1000),q_pow(q_div(w*3,qn(150,10000000)/64)/64,Q_ONE/5));self.k1=dull_(q_min(q_div(w,skin),q_int(r)*2),r);self.k2=dull_(w*7*345/1000,r);
+        self.rub=q_mul(q_mul(q_mul(w,w),AIR_H/2),qn(7,1000));self.rub=q_mul(self.rub,lift_(self.k1));
+        // The fire: at full power 93 W by the SAE's rule, of which the turbine lets 1 part in 20 by; heard 3 m off that is 3.9 Pa. The flow, the heating and the pressure all go with the gas generator.
+        int g2=q_mul(self.gas,self.gas);int g4=q_mul(g2,g2);self.fire_loud=q_mul(qn(39,10),q_mul(g4,qn(3,10)+p*7/10));if(self.stopped){self.fire_loud=0;}
+        if((self.count/BEAT_)%64==0){self.drift_to=d.both()/900;}self.drift+=(self.drift_to-self.drift)/400;int g_hz=q_mul(self.gas,Q_ONE+self.drift);
+        self.g_step=g_hz*625/r;self.g_loud=q_mul(qn(18,100),g2);self.n_step=q_mul(turn,q_int(102))/r;int torque=q_div(given,q_max(self.turns,Q_ONE/4));self.m_loud=q_mul(qn(12,100),q_min(torque,Q_ONE)+qn(5,100));
+        // Legs and flaps in the wind: density x speed cubed x 0.2 x 0.3 x length / (5.7 x c x how far off).
+        int v3=q_mul3(v/50,v/50,v/50);self.leg_loud=q_mul(q_mul(v3,q_int(4)),self.g_legs);self.flap_loud=q_mul(q_mul(v3,Q_ONE*3/2),self.flaps);
+        if((self.count/BEAT_)%16==0){int f=q_max(v*2,q_int(20));self.leg_a.tune(f,qn(12,100),r);self.leg_b.tune(f*18/10,qn(14,100),r);self.flap_.tune(q_max(v*6,q_int(60)),qn(6,10),r);}
+        // Tyres: the runway's ups and downs, evened out by the patch that touches.
+        int u=q_max(self.along,0);self.bump_k=dull_(q_div(u,qn(18,100)),r);self.bump_loud=q_mul(q_mul(self.ground,q_sqrt(u/40)),q_int(5));
+        // Broken air off the wing beats at 0.2 x speed / (chord x how far it leans).
+        self.beat_step=v/r*43/100;self.beat_loud=q_mul(q_mul(self.torn,q_mul(v/45,v/45)),q_int(5));
+        self.grind+=q_mul(q_min(self.scrape,q_int(60))/40-self.grind,dt*20);if(self.crush>0){self.crush-=q_mul(self.crush,dt*5);}if(self.spray>0){self.spray-=q_mul(self.spray,dt*5/2);}
+        // Metal that is being bent changes its shape, and its pitch with it.
+        if((self.crush>Q_ONE/20||self.grind>Q_ONE/10)&&d.one()<Q_ONE/8){int m=(d.one()/32)%self.panel.len();self.panel[m].tune(q_mul(self.panel_hz[m],Q_ONE+d.both()*30/100),qn(15,1000)+d.one()*3/100,r);}
+        self.at=self.at%(Q_ONE*BLADES*64);}
+    int read(List<int> t,int turn){int w=(turn&(Q_ONE-1))*TABLE;int j=w>>28;return t[j]+q_mul(t[(j+1)&(TABLE-1)]-t[j],w&(Q_ONE-1));}
+
+    // At most MOST_H at a time.
+    void run(int n){
+        Dice_h d=self.d;int fast=0;int thin=0;int strong=0;int step=0;int whole=0;
+        for(int i=0;i<n;i+=1){
+            if(self.count%BEAT_==0){self.think();fast=q_clamp(q_div(self.g_air-q_int(20),q_int(110)),0,Q_ONE);thin=q_mul(self.turns,self.turns);strong=q_div(self.pull,q_int(5000));step=q_mul(self.turns,qn(2000,60))/self.rate;whole=0;}
+            self.count+=1;self.at+=step;int blades=0;
+            for(int b=0;b<BLADES;b+=1){int a=self.at+self.place[b];int s=((a&(Q_ONE-1))*4);int e=s>>28;int g=self.gust[(self.gust_i+e)%8];g+=q_mul(self.gust[(self.gust_i+(e+1)%4)%8]-g,s&(Q_ONE-1));int push=0;int fat=0;
+                if(self.outside){push=self.read(self.po,a);fat=self.read(self.to,a);}else{push=self.read(self.p0,a);push+=q_mul(self.read(self.p1,a)-push,fast);fat=self.read(self.t0,a);fat+=q_mul(self.read(self.t1,a)-fat,fast);}
+                blades+=q_mul(self.own[b],q_mul(q_mul(push,strong),Q_ONE+g)+q_mul(fat,thin));}
+            // One wake after another.
+            int pass=self.at*BLADES;int k=(pass+Q_ONE/2)>>28;if(k!=self.slap_n){self.slap_n=k;self.slap_sway=d.both();self.slap_hard=q_mul(self.slap_own_(k),Q_ONE+d.both()*3/10);}
+            int slap=0;if(self.slap_wide>0&&!self.outside){int x=q_div(pass-q_int(k)-self.slap_sway*3/100,q_mul(self.slap_wide,Q_ONE+self.slap_sway*3/10));x=q_abs(x)*32;if(x<q_int(127)){slap=-q_mul(q_mul(self.slap_most,self.slap_hard),self.bell[x>>28]);}}
+            int n1=d.both();int n2=d.both();int fire=q_mul(self.fire.go(n1),self.fire_loud);
+            // Shaft, first ring of 16 blades, and the two meshes of the gears, swelling as each of 5 planets goes by.
+            self.g_at=(self.g_at+self.g_step)&(Q_ONE*16-1);int ga=q_mul(ROUND_H,self.g_at&(Q_ONE-1));int hum=q_mul(q_sin(ga)+q_sin(2*(ga%(ROUND_H/2)))/3,self.g_loud);int sing=q_mul(q_sin(q_mul(ROUND_H,(self.g_at*16)&(Q_ONE-1))),self.g_loud);
+            self.n_at=(self.n_at+self.n_step)&(Q_ONE-1);int na=q_mul(ROUND_H,self.n_at);int planets=Q_ONE+q_mul(q_sin(q_mul(ROUND_H,(self.at*5)&(Q_ONE-1))),qn(35,100))+q_mul(q_sin(q_mul(ROUND_H,self.at&(Q_ONE-1))),qn(20,100));
+            int mesh=q_mul(q_mul(q_sin(na)+q_sin(2*(na%(ROUND_H/2)))/2+q_sin(3*(na%(ROUND_H/3)))/4,self.m_loud),planets);
+            int legs=q_mul(self.leg_a.go(n2)+self.leg_b.go(n1)*6/10,self.leg_loud)+q_mul(self.flap_.go(n2),self.flap_loud);
+            // The hull: tyres, broken air, bumps and blows come through it.
+            int into=0;if(self.bump_loud>0){self.bump_a+=q_mul(n1-self.bump_a,self.bump_k);self.bump_b+=q_mul(self.bump_a-self.bump_b,self.bump_k);into+=q_mul(self.bump_b,self.bump_loud);}
+            if(self.beat_loud>0){self.beat_at+=q_mul(self.beat_step,self.beat_own);if(self.beat_at>=Q_ONE){self.beat_at-=Q_ONE;self.beat_own=Q_ONE+d.both()*45/100;}into+=q_mul(q_mul(q_sin(q_mul(ROUND_H,self.beat_at)),self.beat_loud),q_mul(self.beat_own,self.beat_own))/40+q_mul(n2,self.beat_loud)/90;}
+            if(self.thump_t>0){int t=self.thump_long-self.thump_t;self.thump_t-=1;into+=q_mul(self.thump,q_sin(ROUND_H/2/self.thump_long*t))/16;}
+            int drum=0;int drum2=0;for(int m=0;m<self.hull.len();m+=1){int o=q_mul(self.hull[m].driven(into),self.hull_g[m]);drum+=o;if(m%2==0){drum2+=o;}else{drum2-=o;}}
+            // Rubber that sticks and lets go, until the wheel has been spun up.
+            int squeal=0;if(self.skid>0){self.skid-=1;self.skid_at=(self.skid_at+q_mul(q_int(860),Q_ONE+self.slap_sway/30)/self.rate)&(Q_ONE-1);int y=q_mul(ROUND_H,self.skid_at);squeal=q_mul(q_mul(q_sin(y)+q_sin(2*(y%(ROUND_H/2)))/2+n1/2,self.skid_loud),q_min(qn(self.skid*8,self.rate),Q_ONE));}
+            // Metal.
+            int metal=0;if(self.crush>Q_ONE/500||self.grind>Q_ONE/200||self.snap>0){int hot=0;if(d.one()<q_min(self.crush*2/100,Q_ONE/25)*48000/self.rate){int z=d.one();hot=q_mul(q_mul3(z,z,z),q_min(self.crush,q_int(6)))*3;}
+                if(self.grind>0){int z=d.one();if(z<q_mul(self.grind,qn(12,100))){hot+=q_mul(d.both(),self.grind)*2;}hot+=q_mul(n2,self.grind)/12;}
+                for(int m=0;m<self.panel.len();m+=1){metal+=q_mul(self.panel[m].go(q_mul(hot,self.panel[m].s)),self.panel_g[m]);}self.snap=self.rate/2;if(self.crush<Q_ONE/500&&self.grind<Q_ONE/200){self.crush=0;self.snap=0;}}
+            int splash=0;if(self.spray>Q_ONE/300){splash=q_mul(self.water.go(n1)*2+self.water2.go(n2),self.spray);}
+            // To the ear.
+            int l=0;int e=0;
+            if(self.outside){int near=q_div(q_int(12),q_max(self.off,q_int(4)));int all=q_mul(blades*2+fire*3+hum+sing*2+mesh+legs*2,near)+drum*2+drum2;l=all+squeal*2+metal*4+splash*4;e=all-drum2+squeal*2+metal*4+splash*3;self.wl=0;self.wr=0;}
+            else{// Rubbing air is a different noise at each ear; the rest comes to both through the same wall.
+                self.a1+=q_mul(n1-self.a1,self.k1);self.a2+=q_mul(self.a1-self.a2,self.k2);self.c1+=q_mul(n2-self.c1,self.k1);self.c2+=q_mul(self.c1-self.c2,self.k2);int al=q_mul(self.a2+(self.a1-self.a2)/5,self.rub);int ar=q_mul(self.c2+(self.c1-self.c2)/5,self.rub);
+                int both=blades+slap+fire+legs+sing/2;self.wl+=q_mul(both+al+ar/2-self.wl,self.wall);self.wr+=q_mul(both+ar+al/2-self.wr,self.wall);
+                // The canopy's own stiffness holds it against slow pushes.
+                self.hl+=q_mul(self.wl-self.hl,self.stiff);self.hr+=q_mul(self.wr-self.hr,self.stiff);int hl=self.wl-self.hl;int hr=self.wr-self.hr;self.jl+=q_mul(hl-self.jl,self.stiff);self.jr+=q_mul(hr-self.jr,self.stiff);hl-=self.jl;hr-=self.jr;
+                int air=(hl+hr)/2;int room=0;int room2=0;for(int m=0;m<self.box.len();m+=1){int o=0;if(m<self.box.len()-4){o=self.box[m].driven(air/8);}else{o=self.box[m].driven(air/3);}room+=o;if(m%2==0){room2+=o;}else{room2-=o;}}
+                int own=hum+mesh+drum+squeal/3+metal+splash;l=hl+room+own+drum2/3;e=hr+room2+own-drum2/3;}
+            self.left[i]=l;self.right[i]=e;}}
+    int slap_own_(int k){return self.slap_k[k%BLADES];}
+    // Whole again, and idling.
+    void fresh(){self.turns=qn(65,100);self.gas=qn(62,100);self.angle=qn(11,100);self.crush=0;self.spray=0;self.grind=0;self.scrape=0;self.thump_t=0;self.skid=0;self.stopped=false;}
+    // hard: 1 is a firm landing or a heavy fold of metal, 6 about as hard as she can hit.
+    void hit(int hard,int kind){
+        if(kind==CRUMPLE){self.crush=q_min(self.crush+hard,q_int(8));self.thump_(hard*3,qn(18,1000));}
+        if(kind==SPLASH){self.spray=q_min(self.spray+hard/2,q_int(3));self.thump_(hard,qn(40,1000));}
+        if(kind==THUMP){self.thump_(hard*2,qn(45,1000));self.skid=q_to(q_min(self.along/250,qn(3,10)),self.rate);self.skid_loud=hard/3;}
+        if(kind==CLUNK){self.thump_(hard,qn(6,1000));}}
+    void thump_(int hard,int long_){if(self.thump_t>0&&hard<self.thump){return;}self.thump=hard;self.thump_long=q_to(long_,self.rate);self.thump_t=self.thump_long;}
+}
+List<int> less_(List<int> a,List<int> b){List<int> o=new List<int>();for(int i=0;i<a.len();i+=1){o.push(a[i]-b[i]);}return o;}
+export Heard heard(int rate,int seed){
+    Dice_h d=new Dice_h{s:seed*7919+17};Screw s=screw_of(BLADES,qn(1194,1000),qn(20,100));List<List<int>> t=new List<List<int>>();
+    // What one blade does to the ear through a turn: pulling 5,000 N with 900 kW, and only by its thickness; slow, fast, and from outside.
+    for(int k=0;k<3;k+=1){int v=q_int(20);int ahead=-qn(26,10);int aside=qn(9,10);if(k==1){v=q_int(130);}if(k==2){v=q_int(60);ahead=-q_int(9);aside=q_int(8);}
+        List<int> fat=s.beat(2000,0,0,v,ahead,aside).once(TABLE);List<int> all=s.beat_on(2000,q_int(5000),q_int(900000),v,ahead,aside,Q_ONE/8).once(TABLE);t.push(less_(all,fat));t.push(fat);}
+    List<int> own=new List<int>();List<int> place=new List<int>();List<int> slap=new List<int>();for(int b=0;b<BLADES;b+=1){own.push(Q_ONE+d.both()*2/100);place.push(Q_ONE*b/BLADES+d.both()*4/1000/6);slap.push(Q_ONE+d.both()*15/100);}
+    List<int> bell=new List<int>();for(int i=0;i<128;i+=1){int x=qn(i,32);bell.push(q_exp(-q_mul(x,x)*7/10));}
+    // The cabin: a box 2.9 m long, 1.2 m high and 0.8 m wide.
+    List<Ring> box=new List<Ring>();for(int i=1;i<=3;i+=1){for(int j=0;j<2;j+=1){int x=qn(i*10,58);int y=qn(j*10,24);box.push(ring_h(q_mul(q_int(343),q_sqrt(q_mul(x,x)+q_mul(y,y))),qn(9,100),rate));}}box.push(ring_h(q_int(143),qn(9,100),rate));box.push(ring_h(q_int(214),qn(7,100),rate));
+    // and the canopy's panes, which ring too.
+    for(int i=0;i<4;i+=1){box.push(ring_h(q_int(187+i*83+i*i*3),qn(4,100),rate));}
+    List<Ring> hull=new List<Ring>();List<int> hull_g=new List<int>();for(int m=0;m<22;m+=1){int f=q_mul(q_int(18),q_exp(q_mul(qn(3912,1000),(q_int(m)+d.one())/22)));hull.push(ring_h(f,qn(4,100),rate));hull_g.push(q_mul(q_sqrt(f/100),Q_ONE*6/10+d.one()*8/10));}
+    List<Ring> panel=new List<Ring>();List<int> panel_g=new List<int>();List<int> panel_hz=new List<int>();for(int m=0;m<18;m+=1){int f=q_mul(q_int(140),q_exp(q_mul(qn(34,10),(q_int(m)+d.one())/18)));panel_hz.push(f);panel.push(ring_h(f,qn(12,1000)+d.one()*2/100,rate));panel_g.push(Q_ONE*4/10+d.one()*8/10);}
+    return new Heard{rate:rate,d:d,left:new List<int>(MOST_H,0),right:new List<int>(MOST_H,0),power:0,air:0,along:0,legs:Q_ONE,flaps:0,torn:0,ground:0,scrape:0,outside:false,off:q_int(15),stopped:false,
+        turns:qn(65,100),angle:qn(11,100),gas:qn(62,100),pull:0,wash:0,at:0,own:own,place:place,gust:new List<int>(8,0),gust_i:0,gust_t:0,p0:t[0],t0:t[1],p1:t[2],t1:t[3],po:t[4],to:t[5],bell:bell,slap_n:0,slap_sway:0,slap_hard:Q_ONE,slap_wide:0,slap_k:slap,slap_most:0,
+        k1:0,k2:0,rub:0,a1:0,a2:0,c1:0,c2:0,wall:dull_(q_int(2*343*12/10/14),rate),wl:0,wr:0,stiff:dull_(q_int(500),rate),hl:0,hr:0,jl:0,jr:0,fire:hum_h(q_int(400),qn(55,100),rate),fire_loud:0,g_at:0,g_step:0,g_loud:0,m_loud:0,n_step:0,n_at:0,drift:0,drift_to:0,
+        leg_a:hum_h(q_int(100),qn(12,100),rate),leg_b:hum_h(q_int(180),qn(14,100),rate),leg_loud:0,flap_:hum_h(q_int(300),qn(6,10),rate),flap_loud:0,box:box,hull:hull,hull_g:hull_g,bump_k:0,bump_a:0,bump_b:0,bump_loud:0,beat_at:0,beat_step:0,beat_loud:0,beat_own:Q_ONE,
+        panel:panel,panel_g:panel_g,panel_hz:panel_hz,crush:0,snap:0,spray:0,water:hum_h(q_int(500),qn(7,10),rate),water2:hum_h(q_int(1900),qn(8,10),rate),thump:0,thump_t:0,thump_long:1,skid:0,skid_at:0,skid_loud:0,grind:0,g_air:0,g_legs:Q_ONE,count:0};}

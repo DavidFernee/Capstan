@@ -1,10 +1,6 @@
-// What she sounds like, worked out from the propeller, the air and the wheels by ../../keel-physics/lib, propeller.cap and wheels.cap. Nothing recorded. web/pack.py makes the page's files of it.
-// Passing a ring is a game's sound, and is a steel bar struck, by the menus' struck.cap.
-// 5 blades, 2.388 m across: PUBLISHED, Swiss type certificate data sheet F 56-35. 2,000 turns a minute, blades 20 cm wide, a canopy of 14 kg a square metre and the ear's place: SUPPOSED.
-// 3,100 kg on wheels of 0.3 m radius, a wing 1.67 m from front to back and leaning 16 degrees as it stalls; how loud these are beside the rest is not known, and play.js sets it.
-// Each is 3 s that goes round for ever, but for the landing and the chimes, which are heard once: a name, samples a second, how many, then the numbers. From the seat the blades and the air are told in the same measure, so the page can weigh one
-// against the other: both as they are at 130 m/s with nearly all her power.
-const int NOISE_RATE=32000;const int NOISE_LONG=96000;
+// The two notes for passing a ring: a game's sound, and a steel bar struck, by the menus' struck.cap. Nothing recorded; web/pack.py makes the page's files of it. The aircraft's own sounds are lib/heard.cap's.
+// Told as a name, samples a second, how many, then the numbers.
+const int NOISE_RATE=32000;
 int noise_most(List<int> p,int m){for(int i=0;i<p.len();i+=1){m=q_max(m,q_abs(p[i]));}return m;}
 void noise_told(string name,List<int> p,int most){println($"{name} {NOISE_RATE} {p.len()}");for(int i=0;i<p.len();i+=1){println($"{q_to(q_div(p[i],most),32000)}");}}
 // A bar of mild steel, 40 mm by 10 mm and so long, tapped near its end by a hard wooden ball of 50 g: 200 GPa, 7,820 kg a cubic metre and 5 parts in 10,000 of critical damping.
@@ -12,11 +8,4 @@ void chime(string name,int long_){
     Blow b=blow_(qn(50,1000),Q_ONE,qn(15,1000),stiff_of(q_int(12000),qn(3,10),q_int(200000),qn(3,10)),NOISE_RATE);
     List<int> p=bar_rings(q_int(200000),q_int(7820),qn(5,10000),long_,qn(40,1000),qn(10,1000),Q_ONE/20,Q_ONE).sounds(b.push,NOISE_RATE,NOISE_RATE*3/2);noise_told(name,p,noise_most(p,1));}
 int main(){
-    Screw s=screw_of(5,qn(1194,1000),qn(20,100));int canopy=q_int(14);
-    List<int> outside=s.beat_on(2000,q_int(9000),q_int(800000),q_int(60),q_int(-20),q_int(30),Q_ONE/4).sounds(NOISE_RATE,NOISE_LONG,1,Q_ONE/8);noise_told("outside",outside,noise_most(outside,1));
-    List<int> blades=s.beat(2000,q_int(5000),q_int(900000),q_int(130),qn(-26,10),qn(9,10)).sounds(NOISE_RATE,NOISE_LONG,2,Q_ONE/20);
-    List<int> wash=s.washes(2000,q_int(130),qn(26,10),qn(9,10),NOISE_RATE,NOISE_LONG,3);for(int i=0;i<NOISE_LONG;i+=1){blades[i]=blades[i]+wash[i];}blades=behind_a_wall(blades,NOISE_RATE,canopy);
-    List<int> air=behind_a_wall(rushing(q_int(130),q_int(3),Q_ONE,NOISE_RATE,NOISE_LONG,4),NOISE_RATE,canopy);int most=noise_most(air,noise_most(blades,1));
-    noise_told("blades",blades,most);noise_told("air",air,most);Wheels g=wheels_of(q_int(3100),qn(3,10));List<int> l=g.rolling(q_int(40),NOISE_RATE,NOISE_LONG,1);noise_told("rolling",l,noise_most(l,1));
-    l=g.landing(q_int(55),Q_ONE,NOISE_RATE,NOISE_RATE*12/10,1);noise_told("landing",l,noise_most(l,1));l=buffet(q_int(45),qn(167,100),qn(279,1000),NOISE_RATE,NOISE_LONG,1);noise_told("buffet",l,noise_most(l,1));
     chime("ring",qn(243,1000));chime("ring2",qn(198,1000));return 0;}
