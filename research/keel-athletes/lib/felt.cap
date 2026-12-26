@@ -1,6 +1,6 @@
 // Keel athletes: felt. The clay's distances kept on a grid that fills itself where it is touched, for asking many times over: by cloth
 // that must lie on a body, and by hair that must lie on a head.
-export struct Felt { Clay c;P3 lo;int nx;int ny;int nz;int cell;List<int> where;List<int> v;int d;int gx;int gy;int gz;
+export struct Felt { Clay c;P3 lo;int nx;int ny;int nz;int cell;List<int> where;List<int> v;int d;int gx;int gy;int gz;List<Felt> parts;P3 near_lo;P3 near_hi;int tox;int toy;int toz;            // the last six are for lib/cloth_rules
     // How far (x,y,z) is from the skin, 1/32 mm, in d, and the way out in gx, gy, gz (about 1/2^10 long). Outside the grid: far.
     void feel(int x,int y,int z){
         int cell=self.cell;int ux=x-self.lo.x;int uy=y-self.lo.y;int uz=z-self.lo.z;if(ux<0||uy<0||uz<0){self.d=1<<20;return;}int ix=ux/cell;int iy=uy/cell;int iz=uz/cell;int bx=ix>>3;int by=iy>>3;int bz=iz>>3;if(bx>=self.nx||by>=self.ny||bz>=self.nz){self.d=1<<20;return;}
@@ -11,4 +11,4 @@ export struct Felt { Clay c;P3 lo;int nx;int ny;int nz;int cell;List<int> where;
         int k1=(b-a)+((((d-c)-(b-a))*fy)>>10);int k2=(f-e)+((((h-g)-(f-e))*fy)>>10);self.gx=(k1+(((k2-k1)*fz)>>10))*128/cell;self.gy=((q-p)+((((s-r)-(q-p))*fz)>>10))*128/cell;self.gz=(n-m)*128/cell;}
     int fill(int at_,int bx,int by,int bz){int cell=self.cell;int x0=self.lo.x+bx*cell*8;int y0=self.lo.y+by*cell*8;int z0=self.lo.z+bz*cell*8;Clay c=self.c;c.choose(x0+cell*4,y0+cell*4,z0+cell*4,cell*7+2600);int w=self.v.len();self.where[at_]=w;for(int k=0;k<9;k+=1){for(int j=0;j<9;j+=1){for(int i=0;i<9;i+=1){self.v.push(m_min(c.look(x0+i*cell,y0+j*cell,z0+k*cell),1<<20));}}}return w;}
 }
-export Felt felt(Clay c,P3 lo,P3 hi,int cell){int nx=(hi.x-lo.x)/(cell*8)+1;int ny=(hi.y-lo.y)/(cell*8)+1;int nz=(hi.z-lo.z)/(cell*8)+1;return new Felt{c:c,lo:lo,nx:nx,ny:ny,nz:nz,cell:cell,where:new List<int>(nx*ny*nz,-1),v:new List<int>(),d:0,gx:0,gy:0,gz:0};}
+export Felt felt(Clay c,P3 lo,P3 hi,int cell){int nx=(hi.x-lo.x)/(cell*8)+1;int ny=(hi.y-lo.y)/(cell*8)+1;int nz=(hi.z-lo.z)/(cell*8)+1;return new Felt{c:c,lo:lo,nx:nx,ny:ny,nz:nz,cell:cell,where:new List<int>(nx*ny*nz,-1),v:new List<int>(),d:0,gx:0,gy:0,gz:0,parts:new List<Felt>(),near_lo:lo,near_hi:hi,tox:0,toy:0,toz:0};}

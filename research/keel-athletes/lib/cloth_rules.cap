@@ -1,0 +1,92 @@
+// Keel athletes: cloth rules. What cloth cannot do, built into everything the tailor cuts. A garment knows what is inside it and what is not: a shirt goes round a trunk
+// and a sleeve round one arm; the other arm, and both hands, are outside. So cloth is kept out of all of them, and on its own side of each.
+//
+// The rules, in the order they are kept:
+//   1. Cloth stays outside what it is worn round.
+//   2. An arm or a hand that is not in a garment stays outside it, and presses it in towards the body. Cloth never comes out on the far side of an arm.
+//   3. Where an arm lies against the body with cloth between, the cloth is held between them, half way, and is not squeezed out.
+//   4. Cloth is not drawn out by more than an eighth, whatever takes hold of it.
+//   5. One fold lies on another and does not go through it, and an outer garment lies over an inner one.
+//
+// Nobody has to ask for this. `Sewn.live`, `Sewn.over` and `Sewn.sewn` (lib/tailor) keep to it by themselves. For cloth of your own:
+//   List<int> whose=cloth_whose(sewn);                      once for a garment: what each point is worn round
+//   if(cloth_kept(f,x,y,z,whose[i],off)){ f.tox f.toy f.toz }   1/512 mm; off: how far off the skin, 1/32 mm. True if it had to be moved, and there it goes
+//   cloth_parted(x,old_,rest,gap)                           folds kept `gap` apart, 1/512 mm
+export const int ROUND_TRUNK=0;export const int ROUND_LEFT=1;export const int ROUND_RIGHT=2;export const int ON_SHOULDER=3;export const int IN_ARMPIT=5;        // the last two take a side: 3 and 4, 5 and 6
+const int CLOTH_UNIT=16;                           // 1/512 mm to 1/32
+const int CLOTH_REACH=60*32;                      // how near an arm has to be to matter, 1/32 mm
+const int CLOTH_ARM_OFF=32;                       // cloth is kept a millimetre off an arm that is outside it
+// The trunk with the legs and neck, the left arm and the right, each a clay by itself.
+Clay cloth_part_(Clay c,int which){Clay q=clay();q.knit=c.knit;q.wide=c.wide;q.join_=c.join_;q.at_=new List<int>(c.at_.len(),0);List<int> b=c.b;for(int o=0;o<b.len();o+=BAR){int g=b[o+15];int w=ROUND_TRUNK;if(g==ARM_L||(g>=HAND_L&&g<HAND_L+6)){w=ROUND_LEFT;}else if(g==ARM_R||(g>=HAND_L+6&&g<HAND_L+12)){w=ROUND_RIGHT;}if(w==which){for(int k=0;k<BAR;k+=1){q.b.push(b[o+k]);}}}return q;}
+void cloth_parts_(Felt f){
+    for(int w=0;w<3;w+=1){Clay q=cloth_part_(f.c,w);Felt p=felt(q,f.lo,p3(f.lo.x+(f.nx*8-1)*f.cell,f.lo.y+(f.ny*8-1)*f.cell,f.lo.z+(f.nz*8-1)*f.cell),f.cell);P3 lo=p3(1<<40,1<<40,1<<40);P3 hi=p3(-(1<<40),-(1<<40),-(1<<40));List<int> b=q.b;
+        for(int o=0;o<b.len();o+=BAR){int r=b[o+21]/FINE_+CLOTH_REACH;int x=b[o+18]/FINE_;int y=b[o+19]/FINE_;int z=b[o+20]/FINE_;lo=p3(m_min(lo.x,x-r),m_min(lo.y,y-r),m_min(lo.z,z-r));hi=p3(m_max(hi.x,x+r),m_max(hi.y,y+r),m_max(hi.z,z+r));}
+        p.near_lo=lo;p.near_hi=hi;f.parts.push(p);}}
+// How far from one of the three, 1/32 mm, with the way out made 1/2^14 long; far, when it is nowhere near.
+int cloth_feel_(Felt p,int x,int y,int z){if(x<p.near_lo.x||y<p.near_lo.y||z<p.near_lo.z||x>p.near_hi.x||y>p.near_hi.y||z>p.near_hi.z){return 1<<20;}p.feel(x,y,z);if(p.d<CLOTH_REACH){int l=m_max(whole_root_(p.gx*p.gx+p.gy*p.gy+p.gz*p.gz),64);p.gx=p.gx*16384/l;p.gy=p.gy*16384/l;p.gz=p.gz*16384/l;}return p.d;}
+void cloth_go_(Felt f,Felt way,int by){f.tox+=way.gx*by*CLOTH_UNIT/16384;f.toy+=way.gy*by*CLOTH_UNIT/16384;f.toz+=way.gz*by*CLOTH_UNIT/16384;}
+// Where a place on a garment can be, that somebody's solver has put at (x,y,z). A place far inside is brought out over several calls, 28 mm at a time.
+export bool cloth_kept(Felt f,int x,int y,int z,int whose,int off){
+    f.tox=x;f.toy=y;f.toz=z;if(f.parts.len()==0){cloth_parts_(f);}bool moved=false;
+    for(int go=0;go<3;go+=1){int px=f.tox/CLOTH_UNIT;int py=f.toy/CLOTH_UNIT;int pz=f.toz/CLOTH_UNIT;
+        // The arm that is outside and nearest, if there is one: for the armpit, its own.
+        Felt arm=f.parts[1];int a=1<<20;for(int k=1;k<3;k+=1){if(whose==k||whose==ON_SHOULDER+k-1){continue;}Felt q=f.parts[k];int d=cloth_feel_(q,px,py,pz)-CLOTH_ARM_OFF;if(d<a){a=d;arm=q;}}
+        Felt in_=f.parts[0];if(whose==ROUND_LEFT||whose==ROUND_RIGHT){in_=f.parts[whose];int t=cloth_feel_(f.parts[0],px,py,pz)-CLOTH_ARM_OFF;if(t<a){a=t;arm=f.parts[0];}}
+        if(a>=0){ // nothing but what it is worn round, and that is the whole skin, melted together at the shoulder
+            f.feel(px,py,pz);int d=f.d-off;if(d>=0){return moved;}int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);int by=m_min(-d,900);if(a<CLOTH_REACH/4&&whose<ON_SHOULDER){int e=cloth_feel_(in_,px,py,pz)-off;if(e>=0){return moved;}cloth_go_(f,in_,m_min(-e,900));moved=true;continue;}
+            f.tox+=f.gx*by*CLOTH_UNIT/l;f.toy+=f.gy*by*CLOTH_UNIT/l;f.toz+=f.gz*by*CLOTH_UNIT/l;return true;}
+        int e=cloth_feel_(in_,px,py,pz)-off;moved=true;
+        if(e<0){int by=m_abs(e-a)/2;if(by<8){return true;}by=m_min(by,900);if(a<e){cloth_go_(f,arm,by);}else{cloth_go_(f,in_,by);}continue;}
+        // Out of the arm by the nearest way, unless that is the way over it: then back towards what it is worn round, and no further than to there.
+        int with_=(arm.gx*in_.gx+arm.gy*in_.gy+arm.gz*in_.gz)>>14;if(e<(1<<19)&&with_>2000){cloth_go_(f,in_,-m_min(m_min(-a,900),e+16));}else{cloth_go_(f,arm,m_min(-a,900));}}
+    return moved;}
+// Somebody without their arms: what lies under a shirt.
+export Felt cloth_trunk(Felt f){if(f.parts.len()==0){cloth_parts_(f);}return f.parts[0];}
+// What each point of a garment is worn round, by where it was when it was cut, with the arms held out.
+export List<int> cloth_whose(Sewn s){List<int> l=new List<int>();List<int> p=s.cast.f.pos;if(p.len()!=s.x.len()){p=s.rest;}Rig r=s.fit;int up=r.arm*22/100;P3 mid=r.chest.back(r.upper[0].o);
+    for(int i=0;i<p.len();i+=3){P3 q=p3(p[i],p[i+1],p[i+2]);P3 v=r.chest.back(q);int e=0;if(v.x<0){e=1;}P3 k=r.upper[e].back(q);int far=whole_root_(k.x*k.x+k.z*k.z);int whose=ROUND_TRUNK;bool level=v.y>mid.y-r.arm;
+        if(level&&-k.y>up&&m_abs(v.x)>mid.x+m_min(up,far/2)/2){whose=ROUND_LEFT+e;}else if(level&&m_abs(v.x)>mid.x*2/3){if(v.y>mid.y-r.arm/12){whose=ON_SHOULDER+e;}else if(v.y>mid.y-r.arm/2){whose=IN_ARMPIT+e;}}
+        l.push(whose);}
+    return l;}
+// Half way between two places on a garment.
+export int cloth_between(int a,int b){if(a==b){return a;}return m_max(a,b);}
+// Folds of one garment kept `gap` apart, 1/512 mm: points that were not near each other when it was cut are moved apart, without a bounce. Cloth that is `gap` from fold to fold cannot be put through itself by a step shorter than that.
+export void cloth_parted(List<int> x,List<int> old_,List<int> rest,int gap){int n=x.len()/3;int size=4096;while(size<n*2){size=size*2;}int mask=size-1;List<int> head=new List<int>(size,-1);List<int> after=new List<int>(n,-1);int gg=gap*gap;int near=gap*2/CLOTH_UNIT;near=near*near;
+    for(int i=0;i<n;i+=1){int o=i*3;int cx=(x[o]+(1<<29))/gap;int cy=(x[o+1]+(1<<29))/gap;int cz=(x[o+2]+(1<<29))/gap;
+        for(int k=0;k<27;k+=1){int j=head[cloth_slot_(cx+k%3-1,cy+k/3%3-1,cz+k/9-1)&mask];while(j>=0){int e=j*3;int dx=x[o]-x[e];int dy=x[o+1]-x[e+1];int dz=x[o+2]-x[e+2];int ll=dx*dx+dy*dy+dz*dz;
+            if(ll<gg&&ll>0){int rx=rest[o]-rest[e];int ry=rest[o+1]-rest[e+1];int rz=rest[o+2]-rest[e+2];if(rx*rx+ry*ry+rz*rz>near){int l=m_max(whole_root_(ll),1);int go=(gap-l)*2/5;int px=dx*go/l;int py=dy*go/l;int pz=dz*go/l;x[o]=x[o]+px;x[o+1]=x[o+1]+py;x[o+2]=x[o+2]+pz;x[e]=x[e]-px;x[e+1]=x[e+1]-py;x[e+2]=x[e+2]-pz;old_[o]=old_[o]+px;old_[o+1]=old_[o+1]+py;old_[o+2]=old_[o+2]+pz;old_[e]=old_[e]-px;old_[e+1]=old_[e+1]-py;old_[e+2]=old_[e+2]-pz;}}
+            j=after[j];}}
+        int q=cloth_slot_(cx,cy,cz)&mask;after[i]=head[q];head[q]=i;}}
+int cloth_slot_(int a,int b,int c){int h=(a*73856093)^(b*19349663)^(c*83492791);return h^(h>>17);}
+// ---- a garment as it is drawn: triangles, and whether one goes through another
+int cloth_solid_(List<int> p,int a,int b,int c,int d){int ax=p[a]-p[d];int ay=p[a+1]-p[d+1];int az=p[a+2]-p[d+2];int bx=p[b]-p[d];int by=p[b+1]-p[d+1];int bz=p[b+2]-p[d+2];int cx=p[c]-p[d];int cy=p[c+1]-p[d+1];int cz=p[c+2]-p[d+2];return ax*(by*cz-bz*cy)+ay*(bz*cx-bx*cz)+az*(bx*cy-by*cx);}
+bool cloth_stabs_(List<int> p,int a,int b,int i,int j,int k){int u=cloth_solid_(p,a,i,j,k);int v=cloth_solid_(p,b,i,j,k);if((u>0)==(v>0)||u==0||v==0){return false;}int s=cloth_solid_(p,a,b,i,j);int t=cloth_solid_(p,a,b,j,k);int w=cloth_solid_(p,a,b,k,i);return (s>0&&t>0&&w>0)||(s<0&&t<0&&w<0);}
+// Which triangles go through another, each with the one it goes through: two numbers a crossing, the triangle's place in tri. only: look at no triangle but those with a corner marked here; empty for all of them. cell: about as long as an edge.
+export List<int> cloth_crossings(List<int> pos,List<int> tri,List<bool> only,int cell){
+    List<int> found=new List<int>();int size=4096;while(size<tri.len()){size=size*2;}int mask=size-1;List<int> head=new List<int>(size,-1);List<int> next_=new List<int>();List<int> who=new List<int>();List<int> seen=new List<int>(tri.len()/3,-1);int far=1<<24;
+    for(int t=0;t<tri.len();t+=3){int a=tri[t]*3;int b=tri[t+1]*3;int c=tri[t+2]*3;if(only.len()>0&&!only[a/3]&&!only[b/3]&&!only[c/3]){continue;}
+        int x0=(m_min(pos[a],m_min(pos[b],pos[c]))+far)/cell;int x1=(m_max(pos[a],m_max(pos[b],pos[c]))+far)/cell;int y0=(m_min(pos[a+1],m_min(pos[b+1],pos[c+1]))+far)/cell;int y1=(m_max(pos[a+1],m_max(pos[b+1],pos[c+1]))+far)/cell;int z0=(m_min(pos[a+2],m_min(pos[b+2],pos[c+2]))+far)/cell;int z1=(m_max(pos[a+2],m_max(pos[b+2],pos[c+2]))+far)/cell;
+        for(int x=x0;x<=x1;x+=1){for(int y=y0;y<=y1;y+=1){for(int z=z0;z<=z1;z+=1){int h=cloth_slot_(x,y,z)&mask;int q=head[h];
+            while(q>=0){int o=who[q];q=next_[q];if(seen[o/3]==t||o==t){continue;}seen[o/3]=t;int d=tri[o]*3;int e=tri[o+1]*3;int f=tri[o+2]*3;if(a==d||a==e||a==f||b==d||b==e||b==f||c==d||c==e||c==f){continue;}
+                if(cloth_stabs_(pos,a,b,d,e,f)||cloth_stabs_(pos,b,c,d,e,f)||cloth_stabs_(pos,c,a,d,e,f)||cloth_stabs_(pos,d,e,a,b,c)||cloth_stabs_(pos,e,f,a,b,c)||cloth_stabs_(pos,f,d,a,b,c)){found.push(t);found.push(o);}}
+            who.push(t);next_.push(head[h]);head[h]=who.len()-1;}}}}
+    return found;}
+// Where a fold still goes through itself, the cloth about it is let out flat, a little more each time, until it does not. cell: about as long as an edge, 1/32 mm. How many crossings are left.
+export int cloth_untangled(List<int> pos,List<int> tri,int cell,int turns){
+    int n=pos.len()/3;List<bool> mark=new List<bool>();int left_=0;
+    for(int go=0;go<=turns;go+=1){List<int> l=cloth_crossings(pos,tri,mark,cell);left_=l.len()/2;if(left_==0||go==turns){return left_;}mark=new List<bool>(n,false);for(int i=0;i<l.len();i+=1){for(int e=0;e<3;e+=1){mark[tri[l[i]+e]]=true;}}
+        for(int ring=0;ring<2;ring+=1){List<int> more=new List<int>();for(int t=0;t<tri.len();t+=3){if(mark[tri[t]]||mark[tri[t+1]]||mark[tri[t+2]]){for(int e=0;e<3;e+=1){more.push(tri[t+e]);}}}for(int i=0;i<more.len();i+=1){mark[more[i]]=true;}}
+        for(int k=0;k<3+go;k+=1){cloth_eased_(pos,tri,mark);}}
+    return left_;}
+// Every marked corner goes most of the way to the middle of its neighbours. A corner on an open edge minds only its neighbours along the edge.
+void cloth_eased_(List<int> pos,List<int> tri,List<bool> mark){int n=pos.len()/3;List<int> sum=new List<int>(n*3,0);List<int> many=new List<int>(n,0);List<int> round=new List<int>(n,0);
+    for(int t=0;t<tri.len();t+=3){if(!mark[tri[t]]&&!mark[tri[t+1]]&&!mark[tri[t+2]]){continue;}for(int e=0;e<3;e+=1){int a=tri[t+e];int b=tri[t+(e+1)%3];int c=tri[t+(e+2)%3];round[a]=round[a]+b-c;many[a]=many[a]+2;for(int k=0;k<3;k+=1){sum[a*3+k]=sum[a*3+k]+pos[b*3+k]+pos[c*3+k];}}}
+    for(int i=0;i<n;i+=1){if(!mark[i]||many[i]==0||round[i]!=0){continue;}for(int k=0;k<3;k+=1){pos[i*3+k]=pos[i*3+k]+(sum[i*3+k]/many[i]-pos[i*3+k])*3/4;}}}
+// An outer garment laid over an inner one: every corner of it that is under the inner cloth, or nearer to it than `gap`, goes out over it. nor: the inner one's slopes, 1/16384. Up to 10 mm at a time. Lengths 1/32 mm.
+const int LAYER_CELL=320;
+export int cloth_laid_over(List<int> pos,List<int> under,List<int> nor,int gap){int n=under.len()/3;int size=4096;while(size<n*2){size=size*2;}int mask=size-1;List<int> head=new List<int>(size,-1);List<int> after=new List<int>(n,-1);int far=1<<24;int moved=0;
+    for(int i=0;i<n;i+=1){int q=cloth_slot_((under[i*3]+far)/LAYER_CELL,(under[i*3+1]+far)/LAYER_CELL,(under[i*3+2]+far)/LAYER_CELL)&mask;after[i]=head[q];head[q]=i;}
+    for(int o=0;o<pos.len();o+=3){int x=pos[o];int y=pos[o+1];int z=pos[o+2];int cx=(x+far-LAYER_CELL/2)/LAYER_CELL;int cy=(y+far-LAYER_CELL/2)/LAYER_CELL;int cz=(z+far-LAYER_CELL/2)/LAYER_CELL;int least=LAYER_CELL*LAYER_CELL;int best=-1;
+        for(int k=0;k<8;k+=1){int j=head[cloth_slot_(cx+(k&1),cy+((k>>1)&1),cz+(k>>2))&mask];while(j>=0){int dx=x-under[j*3];int dy=y-under[j*3+1];int dz=z-under[j*3+2];int ll=dx*dx+dy*dy+dz*dz;if(ll<least){least=ll;best=j;}j=after[j];}}
+        if(best<0){continue;}int b=best*3;int h=((x-under[b])*nor[b]+(y-under[b+1])*nor[b+1]+(z-under[b+2])*nor[b+2])>>14;if(h>=gap){continue;}moved+=1;int by=gap-h;pos[o]=x+((nor[b]*by)>>14);pos[o+1]=y+((nor[b+1]*by)>>14);pos[o+2]=z+((nor[b+2]*by)>>14);}
+    return moved;}
