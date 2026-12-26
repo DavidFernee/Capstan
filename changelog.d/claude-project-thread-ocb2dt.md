@@ -30,3 +30,6 @@
 - Helm: the kernel puts each part of itself at a random address at every start, and refuses a processor
   that has no random numbers. Its map then holds nothing but those parts, so a stack that overflows, or an
   address that is wrong, meets unmapped memory. A kernel that uses Seachest is refused for now.
+- HOL: `lib/hol/space.cap` proves that memory maps which pass the kernel's check keep programs apart: no
+  shared page, nothing that can be written can be run, and no table in reach. The proof is about the check as
+  `tools/hol_space_check.py` reads it from its source; a test holds that reading against real maps.

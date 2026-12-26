@@ -137,7 +137,7 @@ string images_fault(List<Image> images, Machine on) {
             if (overlap(p.first, part_end(p), on.first_table, on.first_table + on.table_pages)) { return "a part lies in the memory of the tables"; }
             for (int j = 0; j <= i; j += 1) {
                 for (int m = 0; m < images[j].parts.len(); m += 1) {
-                    if (j == i && m >= n) { break; }
+                    if (j == i && m >= n) { continue; }
                     Part q = images[j].parts[m];
                     if (overlap(p.first, part_end(p), q.first, part_end(q))) { return "a page is given twice"; }
                 }
@@ -288,7 +288,7 @@ bool root_safe(Tables t, Machine on, int root) {
 // it that no page is given twice, or holds a table or the kernel. So no program can reach another's
 // memory, or a table, and no page can be written by anyone and run by anyone.
 export bool spaces_safe(Spaces s, List<Image> images, Machine on) {
-    if (s.tables.first != on.first_table || s.tables.pages != on.table_pages) { return false; }
+    if (s.tables.first != on.first_table || s.tables.pages != on.table_pages || s.tables.taken > s.tables.pages) { return false; }
     if (s.roots.len() != images.len() || images_fault(images, on) != "") { return false; }
     for (int i = 0; i < images.len(); i += 1) {
         if (!root_safe(s.tables, on, s.roots[i]) || !table_safe(on.processor, s.tables, images[i], s.roots[i], SPACE_LEVELS)) { return false; }

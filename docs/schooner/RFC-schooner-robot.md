@@ -4,8 +4,9 @@
 the motion gate (§5), the checked plan a system starts from (§6) and the kernel's objects and messages
 (§9, RB-1) are written and tested. In QEMU, on emulated x86-64 and 64-bit ARM processors, each of the robot's eight
 programs runs in memory of its own and for its own time, and moves a simulated arm (§8).
-Three things are proved of the source: authority never grows, no insecure plan starts, and a stopped
-robot has no power or is lowered gently (§6.1 says what that rests on). Nothing else is proved, and
+Four things are proved of the source: authority never grows, no insecure plan starts, a stopped
+robot has no power or is lowered gently, and programs are kept apart in memory, where nothing that can be
+written can be run (§6.1 says what that rests on). Nothing else is proved, and
 nothing has run on a real processor or on a robot.
 **Date:** 2026-12-25
 **Programme:** Schooner / Helm
@@ -169,8 +170,8 @@ a running one, and it works in four steps.
 
 ### 6.1 What must be proved
 
-PC-1 to PC-4 are proved in Capstan's own proof checker, of the kernel, the start and the motion gate as
-their source writes them. PC-5 and PC-6 are not yet proved.
+PC-1 to PC-5 are proved in Capstan's own proof checker, of the kernel, the start, the motion gate and the
+memory maps as their source writes them. PC-6 is proved in part.
 
 | ID | Statement |
 |---|---|
@@ -235,11 +236,32 @@ Two limits. The gate decides when it is asked, by the clock it is given, so the 
 motor driver keeps asking and lets go when nobody answers. And the proof says how fast and how hard a
 joint may move while it is lowered, not where it goes: the range of positions is tested only.
 
+**Memory maps** (`lib/hol/space.cap`, PC-5). The kernel hands out maps in one place, straight after its
+function `spaces_safe` has read them back and passed them. `tools/hol_space_check.py` reads that function
+from the source, for x86-64 and 64-bit ARM alike, and these are proved of every map that passes:
+
+- What a program reaches is a page of its own, with the entry that the page's one use calls for.
+- If two programs reach the same page, they are the same program.
+- If any program can write a page, no program can run it.
+- No program reaches a table that the processor reads for any map, or the kernel's memory.
+
+The last is why this holds from a program's first instruction to its last: what could change it is out of
+every program's reach. The tool also refuses a source that writes the tables a second time, gives a program
+another map, or takes a map's places from anything but the processor's random numbers. So a program has no
+way to turn DEP off, and the kernel has no operation that does. That is PC-6 for the programs. That the places are
+random is a matter of that reading, not a theorem. The kernel's own map is made by machine code, and is
+tested only (§6.2).
+
+A fault planted in the check showed that the theorem was first too weak. It took for granted that the
+processor follows every entry above the last table, but some entries stand for a large page instead. The
+theorem now covers those, and the fault makes the proof fail.
+
 **What this still rests on.**
 
 | Relied on | How it is checked |
 |---|---|
-| The three tools read the source rightly. They cover a small part of the language and refuse the rest. | Tested: 6,000 random requests to the running kernel are held against the terms (`tests/helm/kernel_ops.py`), and so are the answers of `starts_safely` for about 600 systems, most of them spoiled on purpose (`tests/helm/plan_check.py`), and about 32,000 random requests to 530 gates (`tests/helm/gate_check.py`). |
+| The four tools read the source rightly. They cover a small part of the language and refuse the rest. | Tested: 6,000 random requests to the running kernel are held against the terms (`tests/helm/kernel_ops.py`), and so are the answers of `starts_safely` for about 600 systems, most of them spoiled on purpose (`tests/helm/plan_check.py`), and about 32,000 random requests to 530 gates (`tests/helm/gate_check.py`), and the answers of `spaces_safe` for about 1,000 sets of maps, most of them spoiled (`tests/helm/space_check.py`). |
+| What each bit of a memory map's entry means to the processor, and that the kernel's other writes miss the tables. | The tool has the bits from the manuals. Programs try every page on emulated processors (`tests/helm/space.py`, `tests/helm/isolation.py`). |
 | The role table says the right thing: who may use which service is a decision. | Read it: it is short. A test repeats it independently, and the theorems above say what it means for the motors, the reset and the registers. |
 | That a system can keep its deadlines is decided by the schedule's own admission test, not by this proof. | Tested (`kernel/helm/sched_tests.cap`). |
 | The compiler, and the processor. | Not covered. Isolation (gate H1) is what makes a program use the kernel's operations at all. |
@@ -254,8 +276,7 @@ where the capabilities move. It is now checked there. Neither was a way in that 
 thread cannot run, and a waiting thread's rights cannot change.
 
 PC-3 has one limit: a runtime check that fails while a system is being set up stops the kernel, and then
-nothing runs. PC-5 and PC-6 are not proved. What they are about now exists, and the next section says how
-it is tested.
+nothing runs.
 
 ### 6.2 Each program's own memory
 
@@ -309,7 +330,8 @@ Each tries one thing it may not do: to reach the kernel or another program, to r
 its map, to stop interrupts, to run for ever, or to pass the kernel false requests. All are stopped or
 refused, and an honest program beside each one finishes its work. Another 58 do the same on ARM.
 
-This is tested, not proved. `tests/helm/space.py` loads the tables into QEMU's x86-64 and ARM processors
+What the maps allow is proved (§6.1). That the processor and the kernel's machine code keep to them is
+tested, not proved. `tests/helm/space.py` loads the tables into QEMU's x86-64 and ARM processors
 and lets each of four programs, in user mode, try to read, write and run every page of every program, the
 empty pages around them, the kernel's memory and the tables. On ARM it also lets the kernel try to run the
 program's pages, which it may never do.
@@ -366,9 +388,9 @@ robot is refused in rehearsal too.
 | The gate's rules hold | a case that breaks each rule, and 60 random runs of 1,500 requests, some hostile, half of them with a stop controller (`kernel/robot/motion_gate_tests.cap`) | a proof of the rules for a robot that is running |
 | A stopped robot has no power, or is halted or lowered gently for at most ten seconds | proved for every gate and any requests, read from its source (`lib/hol/motion_gate.cap`, §6.1) | the reading of the source, which is tested; how often the gate is asked; the compiled code |
 | Authority only moves as the kernel's rules say | long random runs compared with an independent model after every request (`kernel/helm/objects_tests.cap`) | a proof; address spaces, mappings and faults |
-| An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | PC-5 and PC-6 |
+| An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | that each program is what its role says |
 | Authority never grows | proved for every kernel operation, read from its source (`lib/hol/authority.cap`, `lib/hol/authority_kernel.cap`, §6.1) | the reading of the source and the starting state, which are tested; the compiled code |
-| Page tables keep programs apart, with DEP and ASLR | 4,644 attempts on QEMU's x86-64 processor and 5,328 on its ARM processors, in 3 random layouts each, all ending as worked out from the list of parts alone (`tests/helm/space.py`); a change to any one bit of a table is noticed (`kernel/helm/space_tests.cap`) | a proof; a real processor and its leaks |
+| Page tables keep programs apart, with DEP and ASLR | 4,644 attempts on QEMU's x86-64 processor and 5,328 on its ARM processors, in 3 random layouts each, all ending as worked out from the list of parts alone (`tests/helm/space.py`); a change to any one bit of a table is noticed (`kernel/helm/space_tests.cap`). Proved of every map that passes the kernel's check (`lib/hol/space.cap`, §6.1) | the kernel's own map; a real processor and its leaks |
 | A hostile program is kept in | 56 programs in machine code on an emulated x86-64 processor and 58 on a 64-bit ARM one, each trying one thing it may not do, beside an honest one that always finishes (`tests/helm/isolation.py`) | a proof; attacks not thought of; a real processor and its leaks |
 | Programs mean the same on ARM | 217 of the compiler's test programs, among them one for each check made while running, say the same and end the same as on x86-64 (`tests/helm/arm.py`); an assembler agrees with every instruction that is written in the compiler as a number (`tests/helm/arm_words.py`) | a proof; programs that use files or the network, which a kernel cannot run |
 | The kernel is somewhere else at each start | six starts read from the emulated processor: every part moves by itself, nothing else is mapped, no page is both written and run (`tests/helm/kernel_places.py`); ten faults planted in the code that moves it were all noticed. The same six starts on ARM, where the processor's settings are read as well, after firmware that left them all wrong. Of 19 faults planted in the ARM parts, the tests notice 18 (the other is in section 6.3) | a proof; a real processor |
@@ -387,8 +409,8 @@ In order:
 | RB-5 | The programs of the robot image isolated, with the gate reached only by message. **Done in QEMU**, on both processors (§8) | |
 | RB-6 | Helm on 64-bit ARM (RB-D7). **Done on QEMU's emulated board** (§9.1) | a real board |
 | RB-7 | A motor bus driver (CAN first, then EtherCAT) and a real joint on a bench | RB-5, RB-6 |
-| RB-8 | Proofs: admitted threads meet deadlines; PC-5 and PC-6; the gate's rules beyond PC-4, such as each lease's limits while the robot runs. **PC-1 to PC-4 are done for the source** (§6.1) | the HOL model of KC-2 for messages and memory; RB-2 for PC-5 and PC-6 |
-| RB-9 | Load the kernel at a random address, with no way to turn that off. **Done on x86-64, in QEMU** (§6.2) | |
+| RB-8 | Proofs: admitted threads meet deadlines; PC-6 for the kernel's own map; the gate's rules beyond PC-4, such as each lease's limits while the robot runs. **PC-1 to PC-5 are done for the source** (§6.1) | the HOL model of KC-2 for messages |
+| RB-9 | Load the kernel at a random address, with no way to turn that off. **Done in QEMU**, on both processors (§6.2) | |
 
 **Two choices in RB-1 differ from the [kernel core RFC](RFC-schooner-kernel-core.md)** and need its
 owner's agreement. KC-D3 has a resumable walk that withdraws a capability's descendants. Here a
