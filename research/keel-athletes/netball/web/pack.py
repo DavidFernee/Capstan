@@ -11,7 +11,7 @@ rounded, put in an order that packs well, and compressed.
   ball.bin                the ball every 10 ms: where, 1/16 mm, and how it is turned, four numbers of 1/4096; written as moveN is
   moveN.bin               a minute of everybody: each number's change of change from moment to moment, low bytes and then high bytes
 """
-import sys, os, json, gzip, base64, numpy as np
+import sys, os, json, gzip, base64, multiprocessing, numpy as np
 SK, MV, OUT = sys.argv[1:4]; os.makedirs(OUT, exist_ok=True); MINUTE = 1500
 def u24(b): return b[..., 0].astype(np.int64) | b[..., 1].astype(np.int64) << 8 | b[..., 2].astype(np.int64) << 16
 def write(name, data): open(f'{OUT}/{name}', 'wb').write(gzip.compress(data, 9, mtime=0)); print(name, len(data), os.path.getsize(f'{OUT}/{name}'), flush=True)
@@ -46,11 +46,14 @@ def skin(path):
     # near ones first, so that a graphics card finds corners it has just used
     return n, t, rest, v, tri
 def body(n, t, rest, v, tri): return np.array([n, t], '<u4').tobytes() + rest.astype('<i4').tobytes() + v.T.tobytes() + tri.astype('<u4').tobytes()
+def far_one(w): return body(*skin(f'{SK}/f{w}.kns'))
+def near_one(w): return body(*skin(f'{SK}/n{w}.kns'))
 far = b''
-for team in range(3) if SK != '-' else []:
-    for pos in range(7 if team < 2 else 2):
-        far += body(*skin(f'{SK}/f{team}{pos}.kns'))
-        if os.path.exists(f'{SK}/n{team}{pos}.kns'): write(f'near{team}{pos}.bin', body(*skin(f'{SK}/n{team}{pos}.kns')))
+if SK != '-':
+    all_ = [f'{t}{p}' for t in range(3) for p in range(7 if t < 2 else 2)]
+    with multiprocessing.Pool(min(4, os.cpu_count())) as pool:
+        far = b''.join(pool.map(far_one, all_, 1)); near = [w for w in all_ if os.path.exists(f'{SK}/n{w}.kns')]
+        for w, b in zip(near, pool.imap(near_one, near, 1)): write(f'near{w}.bin', b)
 if far: write('far.bin', far)
 if MV == '-': sys.exit()
 def turns(b, n):                                             # so many turns of five bytes, a moment to a row, each going on from the one before

@@ -51,7 +51,7 @@ It is the same ball all quarter. When it goes out it rolls on or comes off the w
 
 ## Limits
 
-- `possible_drills` counts what `lib/possible.cap` says no body can do. In the twelve drills together it finds about 20, each a few centimetres or a moment, and about 94 in 28 seconds of a match among sixteen people: a forearm brushing the other, a thigh too far out, a hard stop, sometimes an arm in somebody else or in a post.
+- `possible_drills` counts what `lib/possible.cap` says no body can do. In the twelve drills together it finds 5, each under 4 cm (a thigh against a forearm, a forehead against a ball held overhead), and about 94 in 28 seconds of a match among sixteen people: a forearm brushing the other, a thigh too far out, a hard stop, sometimes an arm in somebody else or in a post.
 - A quarter has about 30 goals for both sides together, against 25 to 32 in the British Superleague, and shots go in about 83 times in a hundred, against 86 to 90. The two sides together lose the ball about 24 times a quarter, against 12 to 14: still too often. That is 48 quarters from different beginnings: 23 to 37 goals, 29 on average.
 - The match is decided by round pillars with reaching arms; the bodies follow it afterwards. So a hand sometimes meets the ball a little aside of where the pillar caught it, legs that run side by side can brush, and an elbow can swing faster than it should for a moment as a catch begins. `acted_checks` counts all of these.
 - In the page muscles do not bulge and flesh does not sway, though the shared bodies now can: the page moves skin by bones only. Faces do not change and nobody blinks. The crowd are flat pictures. The sounds are the umpires' whistle and the ball; nobody has compared either with real ones by ear. Shoes are silent.

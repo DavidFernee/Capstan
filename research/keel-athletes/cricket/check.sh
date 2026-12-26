@@ -1,14 +1,15 @@
 #!/bin/sh
-# Builds Keel cricket with the native Capstan compiler (no C compiler, no other language) and runs what can be measured, side by side.
+# Builds Keel cricket with the native Capstan compiler (six that hold the whole people go through C) and runs what can be measured, side by side.
 #   research/keel-athletes/cricket/check.sh          after `make native`, from anywhere
 set -eu
 cd "$(dirname "$0")/../../.."; N=research/keel-athletes/cricket; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; "${CAPSTANC:-build/capstanc-native}" native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
+big_() { out=$1; shift; bin/capstan build "$@" -o "$N/build/$out" --release --strict; }      # the whole people are now more than the native compiler takes (250,000 nodes), so what draws or measures them goes through C
 make_ wicket_checks $WICKET "$N/programs/wicket_checks.cap"
 make_ laws_checks $LAWS "$N/programs/laws_checks.cap"
 make_ air_checks $WICKET "$N/programs/air_checks.cap"
-make_ contact_checks $PEOPLE "$N/programs/contact_checks.cap"
+big_ contact_checks $PEOPLE "$N/programs/contact_checks.cap"
 make_ over_checks $OVER_ "$N/programs/over_checks.cap"
 make_ field_checks $FIELD_ "$N/programs/field_checks.cap"
 make_ game_checks $FIELD_ "$N/programs/game_checks.cap"
@@ -17,13 +18,13 @@ make_ keep_checks $RUNS_ "$N/programs/keep_checks.cap"
 make_ catch_checks $RUNS_ research/keel-athletes/programs/watching.cap "$N/programs/catch_checks.cap"
 make_ throw_checks $RUNS_ "$N/programs/throw_checks.cap"
 make_ run_checks $RUNS_ "$N/programs/run_checks.cap"
-make_ people_checks $PEOPLE "$N/programs/people_checks.cap"
+big_ people_checks $PEOPLE "$N/programs/people_checks.cap"
 make_ bowl $WICKET "$N/programs/bowl.cap"
-make_ stumps $SEEN_ "$N/programs/stumps.cap"
-make_ clean $PEOPLE "$N/programs/clean.cap"
-make_ on_ground $GROUND_ "$N/programs/on_ground.cap"
+big_ stumps $SEEN_ "$N/programs/stumps.cap"
+big_ clean $PEOPLE "$N/programs/clean.cap"
+big_ on_ground $GROUND_ "$N/programs/on_ground.cap"
 make_ game_ground $TOLD_ "$N/programs/game_ground.cap"
-make_ dressed $DRESSED_ "$N/programs/dressed.cap"
+big_ dressed $DRESSED_ "$N/programs/dressed.cap"
 run_() { if "$N/build/$1" "$2" >"$N/build/$2.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/$2.ended"; }
 for p in still blow bowled; do run_ wicket_checks $p & done; for p in bat bowl; do run_ people_checks $p & done; run_ air_checks air & run_ laws_checks laws & run_ run_checks run & run_ keep_checks keep & run_ catch_checks catch & run_ throw_checks throws & run_ plan_checks plan & run_ contact_checks contact & for p in good raw; do run_ over_checks $p & done; wait
 run_ field_checks field & for p in 1 2 3; do { if "$N/build/game_checks" 120 $p >"$N/build/game$p.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/game$p.ended"; } & done; wait
