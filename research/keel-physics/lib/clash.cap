@@ -46,7 +46,7 @@ export Stiffness modern_car(int kg){List<int> t=figures_of("5315,711,6904,1016,8
     int a=q_mul(qn(t[k],100),qn(980665,1000));int b=q_mul(qn(t[k+1],100),qn(980665,10));return new Stiffness{front_a:a,front_b:b,side_a:q_mul(a,qn(546,1000)),side_b:q_mul(b,qn(1021,1000)),back_a:q_mul(a,qn(1293,1000)),back_b:q_mul(b,qn(780,1000))};}
 
 export struct Bodywork { Rigid body;bool hard;int low;int high;      // low, high: of what meets, from the body's centre, m
-    List<int> px;List<int> pz;List<int> deep;List<int> a;List<int> b;          // the outline, going round: where each point is, in the body's own axes; how far it is pushed in; its law
+    List<int> px;List<int> pz;List<int> was_x;List<int> was_z;List<int> deep;List<int> a;List<int> b;          // the outline, going round: where each point is and was at first, in the body's own axes; how far it is pushed in; its law
     List<int> nx;List<int> nz;                                                  // which way its faces look
     List<int> ps;List<int> ph;List<int> want;                                   // this step: along and across the push; how far to go in
     int took;int reach;
@@ -54,11 +54,11 @@ export struct Bodywork { Rigid body;bool hard;int low;int high;      // low, hig
     int worst(){int m=0;for(int i=0;i<self.deep.len();i+=1){m=f_most(m,self.deep[i]);}return m;}
     // Whether a place, in the body's own axes, is still inside its outline: how many times a line from it crosses that.
     bool holds(int x,int z){bool in_=false;int n=self.px.len();int j=n-1;for(int i=0;i<n;i+=1){int a=self.pz[i];int b=self.pz[j];if((a>z)!=(b>z)&&x<self.px[i]+f_mul(f_div(z-a,b-a),self.px[j]-self.px[i])){in_=!in_;}j=i;}return in_;}
-    void face(int x0,int z0,int x1,int z1,int a,int b){int l=f_length(x1-x0,z1-z0,0);int n=f_most(l/SPACED,1);for(int i=0;i<n;i+=1){self.px.push(x0+(x1-x0)*i/n);self.pz.push(z0+(z1-z0)*i/n);self.deep.push(0);self.a.push(a);self.b.push(b);self.ps.push(0);self.ph.push(0);self.want.push(0);}
+    void face(int x0,int z0,int x1,int z1,int a,int b){int l=f_length(x1-x0,z1-z0,0);int n=f_most(l/SPACED,1);for(int i=0;i<n;i+=1){self.px.push(x0+(x1-x0)*i/n);self.pz.push(z0+(z1-z0)*i/n);self.was_x.push(x0+(x1-x0)*i/n);self.was_z.push(z0+(z1-z0)*i/n);self.deep.push(0);self.a.push(a);self.b.push(b);self.ps.push(0);self.ph.push(0);self.want.push(0);}
         // Outwards, for an outline that goes round from -x -z to +x -z.
         self.nx.push(f_div(z1-z0,l));self.nz.push(-f_div(x1-x0,l));}
 }
-Bodywork bodywork(Rigid b,int low,int high){return new Bodywork{body:b,hard:false,low:low,high:high,px:new List<int>(),pz:new List<int>(),deep:new List<int>(),a:new List<int>(),b:new List<int>(),nx:new List<int>(),nz:new List<int>(),ps:new List<int>(),ph:new List<int>(),want:new List<int>(),took:0,reach:0};}
+Bodywork bodywork(Rigid b,int low,int high){return new Bodywork{body:b,hard:false,low:low,high:high,px:new List<int>(),pz:new List<int>(),was_x:new List<int>(),was_z:new List<int>(),deep:new List<int>(),a:new List<int>(),b:new List<int>(),nx:new List<int>(),nz:new List<int>(),ps:new List<int>(),ph:new List<int>(),want:new List<int>(),took:0,reach:0};}
 
 export struct Clash { World w;List<Bodywork> cars;List<int> facing;int rub;int digs;int force;int hits;      // facing: for each pair, whose face they press along, while they touch
     List<int> ha;List<int> hb;List<int> ia;List<int> ib;List<int> ta;List<int> tb;int from_;int wide;int count;

@@ -1,0 +1,20 @@
+// Road vehicles crashed on the physics engine, and pictured as the crash leaves them.
+//   crash_photo WHAT WHEN SAMPLES ACROSS        writes crash0.png
+//   WHAT  0 a sedan into a wall at 56 km/h; 1 a sedan and a four-wheel drive wagon head on, half across, each at 60; 2 the sedan struck in her side at 50; 3 a hatch into a post at 50
+//   WHEN  thousandths of a second after the start; they meet at about 50 to 100
+int told_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> a=args(4,8,40);if(a.len()!=4){return 2;}int what=told_(a[0],3);int when=told_(a[1],9000);int n=told_(a[2],512);int wide=told_(a[3],1360);if(what<0||when<0||n<1||wide<300){return 2;}
+    World w=road_world(DRY);Clash c=clash(w);c.act();List<Moving> l=new List<Moving>();List<int> kinds=new List<int>();kinds.push(1);if(what==1||what==2){kinds.push(5);}if(what==3){kinds[0]=0;}List<int> on=new List<int>();
+    for(int i=0;i<kinds.len();i+=1){Moving m=on_the_road(w,kinds[i],-7*i,0,100);m.pedals(0,0);l.push(m);on.push(crushable(c,m));}
+    if(what==0){int _b=c.block(-si(33,10),0,si(15,100),si(12,10),-si(1,1),si(4,1));}if(what==3){int _b=c.block(-si(31,10),si(35,100),si(15,100),si(15,100),-si(1,1),si(4,1));}
+    w.load();int turn=0;int fast=15556;if(what==1){fast=16667;}if(what>1){fast=13889;}sent_off(l[0].v,w.bodies[l[0].v.hull].x(),0,turn,si(fast,1000));
+    if(what==1){sent_off(l[1].v,-si(65,10),si(9,10),si(314159265,100000000),si(fast,1000));}if(what==2){sent_off(l[1].v,-si(26,10),si(55,10),-si(157079633,100000000),si(fast,1000));}
+    for(int s=0;s<when*480/1000;s+=1){for(int i=0;i<l.len();i+=1){l[i].act();}c.act();w.step();if(s==150){for(int i=0;i<l.len();i+=1){wrecked(c,l[i],on[i]);l[i].pedals(0,1000);}}}
+    int mid_x=0;int mid_z=0;for(int i=0;i<l.len();i+=1){Rigid h=w.bodies[l[i].v.hull];mid_x+=f_to(h.x(),1000)/l.len();mid_z+=f_to(h.z(),1000)/l.len();}
+    P3 e=p3(-3000,2300,-6300);P3 to=p3(-900,650,0);if(what==3){e=p3(-5200,2700,-3300);to=p3(-900,600,100);}if(l.len()>1){e=p3(-2500,3900,-8600);if(what==1){e=p3(-1900,2600,6900);}to=p3(0,500,0);}Country g=land(sea(700,900),900,330);g.paved=90000;List<Spin> all=new List<Spin>();
+    for(int i=0;i<l.len();i+=1){if(let q=seen_with(l[i],vehicle_of(kinds[i],i*2),c.cars[on[i]])){q.at_x=mid_x;q.at_z=mid_z;q.pose(0);for(int k=0;k<q.parts.len();k+=1){all.push(q.parts[k]);}}else{return 5;}}
+    if(let dir=host_start_directory("write,create")){List<Soup> parts=new List<Soup>();for(int k=0;k<4;k+=1){parts.push(scrub(g,k*18,k*18+18));}
+        Soup z=soup();if(what==0||what==3){Bodywork b=c.cars[c.cars.len()-1];int x0=1<<40;int x1=-(1<<40);int z0=1<<40;int z1=-(1<<40);for(int i=0;i<b.px.len();i+=1){int x=f_to(b.px[i]+b.body.x(),1000)-mid_x;int y=f_to(b.pz[i]+b.body.z(),1000)-mid_z;x0=m_min(x0,x);x1=m_max(x1,x);z0=m_min(z0,y);z1=m_max(z1,y);}int hi=1500;if(what==3){hi=3200;}
+            List<P3> p=new List<P3>();for(int i=0;i<8;i+=1){int x=x0;int y=0;int q=z0;if((i&1)>0){x=x1;}if((i&2)>0){y=hi;}if((i&4)>0){q=z1;}p.push(p3(x,y,q));}int gray=0x8E8C88;quad(z,0,0,gray,p[0],p[2],p[3],p[1],0,0,0,0);quad(z,0,0,gray,p[4],p[5],p[7],p[6],0,0,0,0);quad(z,0,0,gray,p[0],p[4],p[6],p[2],0,0,0,0);quad(z,0,0,gray,p[1],p[3],p[7],p[5],0,0,0,0);quad(z,0,0,gray,p[2],p[6],p[7],p[3],0,0,0,0);}parts.push(z);
+        if(let s=scene(parts)){Eye y=ashore(s,heaven(p_unit(p3(-6200,7600,-10500)),330,330),g);y.spins=all;int tall=wide*768/1360/8*8;Lens k=lens(e,to,520,wide,tall);int ex=y.meter(k);Pixmap p=y.develop(k,clean(y.gather(k,n,0,tall),y.guide,wide),ex,0);if(!png_write(dir,"crash0.png",p)){return 4;}}}
+    return 0;}

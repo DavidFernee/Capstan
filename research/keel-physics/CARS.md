@@ -29,7 +29,7 @@ v.act();  c.act();  w.step();                                          // each s
 | wheels that the metal has reached | `c.lames(v,a)` |
 | push for a dent of d, for each metre of width | `k.front_a+q_mul(k.front_b,d)`, `k` a `Stiffness` |
 
-A road vehicle of keel-twin: `crushable(c,m)` once, `wrecked(c,m,a)` after.
+A road vehicle of keel-twin: `crushable(c,m)` once, `wrecked(c,m,a)` after, and `seen_with(m,vehicle_of(i,0),c.cars[a])` to draw her as the crash left her. `keel-twin/programs/crash_photo.cap` does all three.
 
 ## Against real crashes
 
@@ -81,4 +81,4 @@ Each is marked ASSUMED or SUPPOSED where it stands in the code.
 
 ## Not here
 
-Nothing folds, tears or comes off. Nothing rides up over anything. Trucks with trailers cannot be crushed. Glass, engines and people are not in it. The drawn cars do not show their dents yet.
+Nothing folds, tears or comes off. Nothing rides up over anything. Trucks with trailers cannot be crushed. Glass, engines and people are not in it. In the pictures, how far the metal is in is the crash's; its waves and how the roof follows are for the look of it. Windows do not break.

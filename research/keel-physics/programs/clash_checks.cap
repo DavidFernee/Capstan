@@ -5,7 +5,9 @@ int metres(int mm){return si(mm,1000);}
 List<int> small_car(){List<int> m=new List<int>();m.push(metres(1000));m.push(metres(1550));m.push(metres(1480));m.push(metres(1830));m.push(metres(2470));m.push(metres(845));return m;}
 void a_car(List<Vehicle> v,World w,Clash c,int x,int z,int angle,int speed){car_of(v,w,c,si(12706,10),q_int(2000),small_car(),15,si(29,100),modern_car(1271));sent_off(v[v.len()-1],x,z,angle,speed);}
 int joules_of(World w){int e=0;for(int i=1;i<w.bodies.len();i+=1){Rigid b=w.bodies[i];int u=f_to_q(f_length(b.vx,b.vy,b.vz));int r=q_mul(f_to_q(b.wy),q_div(f_to_q(si(1,1)),Q_ONE));e+=q_mul(f_to_q(b.mass),q_mul(u,u))/2;if(!b.ghost){e+=q_mul(q_int(1850),q_mul(r,r))/2;}}return e;}
-int main(){
+// With "short" or "long" it only crashes two cars, for 200 steps or 5,000, so that what they allocate can be compared.
+int main(){List<Tainted> a=args(1,8,16);if(a.len()==1){int n=200;if(a[0]=="long"){n=5000;}World w=world(480);w.passes=2;w.slope(0,si(8,10));Clash c=clash(w);List<Vehicle> v=new List<Vehicle>();a_car(v,w,c,0,0,0,si(15,1));a_car(v,w,c,-si(45,10),metres(900),si(29,10),si(12,1));w.load();go_all(v,c,n);println($"{c.cars[0].took>0}");return 0;}
+
     Tester t=new Tester{passed:0,failed:0};walls(t);posts(t);freely(t);twelve(t,480);twelve(t,240);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
 int work_(Stiffness k,int c){return q_mul(k.front_a+q_mul(k.front_b,c)/2,c);}      // for each metre of width
 void walls(Tester t){
