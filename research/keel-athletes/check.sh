@@ -9,7 +9,7 @@ make_() { out=$1; shift; build/capstanc-native native --strict --release --root 
 bad=0
 make_ checks $(without "likeness feeling anyone oval scenes touch") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
-make_ move_checks $(without "likeness anyone outline tape touch") "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
+make_ move_checks $MOVING "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
 make_ shuffle_checks $MOVING $SHUFFLE "$N/programs/watching.cap" "$N/programs/shuffle_checks.cap"; "$N/build/shuffle_checks" || bad=1
 make_ sport_checks $MOVING "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
@@ -27,7 +27,7 @@ wait $half || bad=1; cat "$N/build/doing_0.txt"
 make_ holding_checks $MOVING "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
-make_ borne_checks $(without "likeness anyone outline tape scenes") "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
+make_ borne_checks $(without "likeness anyone outline tape scenes feeling crowd oval png") "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ swell_checks $(without "likeness anyone outline tape scenes touch") "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1

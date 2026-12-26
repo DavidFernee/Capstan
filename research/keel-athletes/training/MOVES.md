@@ -8,7 +8,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Sprinting, to 10.6 m/s | checked to 9 m/s | `run_at` | the same; above 9 m/s only the timing is measured |
 | Setting off from a stand | feet and ground checked; timing by eye | `sets_off` | no figures found yet for the first steps of a field player |
 | Stopping hard | checked | `stops` | time, distance, how far the braking knee gives |
-| Turning a corner, 90 degrees | partly | `steps` | how far the chest tips, how long the feet are down; the standing knee bends about 90 degrees where 63 was measured |
+| Turning a corner, 90 degrees | partly | `steps` | how far the chest tips, how long the feet are down, how far the knee they turn on bends. The knee of the step before bends more, 90 degrees; that it bends more was measured, how much was not found |
 | Jump off both feet, and landing | checked | `jump_up` | time down and up, time in the air, knee at landing and at its deepest |
 | Golf, baseball and hockey strokes | grip, stance and speed checked | `holding/` | see `holding/README.md` |
 | Drop punt, with its run-up | checked; the arms, and when the ball is let go, by eye | `drop_punt`, `lib/sports.cap`, by way of `Goer.kicks` | last step, speed coming in and at the ball, both knees, how fast the knee opens, speed of the foot |
@@ -29,7 +29,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Shuffling sideways, 1 to 4 m/s, setting off, changing direction and stopping | order of the feet, time down and the turning knee checked; arms, trunk, how far apart the feet go and how long a stride takes, by eye | `shuffle_at`, `shuffled`, `lib/shuffle.cap` | which foot lands where and when both are down or off the ground, how much of the body the measured pushes hold up, how long the turning foot is down and how far its knee gives |
 | Walking, jogging backwards, getting up | not made here yet | | |
 
-Next, in this order: the turning player's standing knee; walking and jogging backwards; getting up from the ground; handball; then the swings of bat, racket, stick and club.
+Next, in this order: walking and jogging backwards; getting up from the ground; handball; then the swings of bat, racket, stick and club.
 
 ## Where the figures come from
 
@@ -43,7 +43,9 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Thigh 34 degrees back to 64 forward at top speed in team players; how far in front the foot lands | [Clark 2025](https://doi.org/10.3389/fspor.2025.1535798), found on the web |
 | How far somebody travels while a foot is down hardly changes with speed: about 0.97 m | [Clark 2020](https://doi.org/10.1242/bio.053546), 40 people |
 | Stopping from 7.05 m/s: 1.97 s, 6.87 m, about seven steps; the first braking knee bends to 93 degrees | [Lin 2025](https://doi.org/10.1002/ejsc.70014), 32 men |
-| Turning through 90 degrees: 4.6 m/s in, 3.3 out; the last foot down 0.31 s and planted 0.31 m to the side; the trunk tips 15 to 27 degrees | [Dos'Santos 2021](https://doi.org/10.1007/s40279-021-01448-3), 61 men |
+| Turning through 90 degrees: 4.6 m/s in, 3.3 out; the last foot down 0.31 s and planted 0.31 m to the side; the trunk tips 15 to 27 degrees; the knee of the last foot 23 degrees as it lands and 62.5 (spread 7.2) at most | [Dos'Santos 2021](https://doi.org/10.1007/s40279-021-01448-3), 61 men |
+| The knee bends more in the step before a turn than in the turn itself, at 90 degrees and at 180 | Jones and others 2016 (not read), as [a review](https://e-space.mmu.ac.uk/626016/3/The%20role%20of%20the%20PFC%20-%20R2.pdf) reports it, found on the web |
+| Before a sidestep they knew was coming, footballers put the foot of the step before across the middle of the body | [Byrne 2022](https://doi.org/10.1111/sms.14194) (not read in full), 60 men who play Australian football, found through PubMed. How far across, 70 thousandths of height, is by eye |
 | Landing from their own jump: knee 19 to 22 degrees as the toes touch, 69 to 80 at the deepest | [Mancini 2022](https://doi.org/10.1016/j.smhs.2022.07.003), eight women |
 | A standing jump: down for 0.53 to 0.58 s, up for 0.36 to 0.37 | [Seki 2023](https://doi.org/10.5114/jhk/159285), twelve men |
 | A drop punt at goal from 30 m: last step 1.42 m; standing knee 23 degrees as the foot lands and 38 to 48 at the ball; kicking knee folded to 116, bent 64 to 69 at the ball and opening at 1430 to 1540 degrees a second; foot 18.0 to 19.4 m/s | [Blair 2020](https://doi.org/10.1371/journal.pone.0241969), 18 young men, found on the web |

@@ -49,14 +49,17 @@ P3 left_of_(P3 f){return p3(f.z,0,-f.x);}
 P3 sum_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
 P3 share_(P3 a,int k){return p3((a.x*k)>>20,(a.y*k)>>20,(a.z*k)>>20);}
 int d64_(int s,int c){return angle_of_(s,c)*(360*64)/WHOLE_TURN;}
-int si64_(int a){return turn_sine_((a*WHOLE_TURN/(360*64)+WHOLE_TURN*4)&65535);}
-int co64_(int a){return turn_cosine_((a*WHOLE_TURN/(360*64)+WHOLE_TURN*4)&65535);}
+export int si64_(int a){return turn_sine_((a*WHOLE_TURN/(360*64)+WHOLE_TURN*4)&65535);}
+export int co64_(int a){return turn_cosine_((a*WHOLE_TURN/(360*64)+WHOLE_TURN*4)&65535);}
 // From 0 to 1024 as t goes from a to b, gently.
 export int soft_step_(int t,int a,int b){int u=m_clamp((t-a)*1024/m_max(b-a,1),0,1024);return (u*u*(3072-2*u))>>20;}
 // From a to b over h ms, setting out at sa and arriving at sb, in units a second.
 int bridged_(int a,int b,int sa,int sb,int t,int h){int u=(m_clamp(t,0,h)<<10)/m_max(h,1);int most=m_abs(b-a)*3+640;int m1=m_clamp(sa*h/1000,-most,most);int m2=m_clamp(sb*h/1000,-most,most);int uu=(u*u)>>10;int uuu=(uu*u)>>10;return a+(((3*uu-2*uuu)*(b-a)+(uuu-2*uu+u)*m1+(uuu-uu)*m2)>>10);}
 // A step that changes much is a short quick one, however slowly they are going: 0.28 s each in stopping from 7 m/s (Lin and others 2025).
 int by_change_(int change,int usual,int quick){return usual+(quick-usual)*m_clamp(change-350,0,450)/450;}
+// The furthest a foot is put past the middle of the body to the other side, with the little it is usually out on its own side, thousandths of height. By eye.
+const int CROSSES=70;
+const int VAULTS=400;                      // how far of the way, of 1024, set so that the knee bends as much as was measured
 // A footfall no further from the hips than a leg can reach.
 P3 drawn_in_(P3 a,P3 h,int most){int x=a.x-h.x;int z=a.z-h.z;int d=whole_root_(x*x+z*z);if(d<=most){return a;}return p3(h.x+x*most/d,0,h.z+z*most/d);}
 export struct Goer { Physique b;int at;int vx;int vz;int face;int side;List<Fall_> falls;List<P3> hips;int px;int pz;bool stood;int thigh_;int shank;int wide;int sole;int long_;int begun;int rested;int later;int near;int sharp;int flies;int exact;int pair;List<Leap> leapt;List<Kick> kicked;List<Twist> twists;
@@ -64,6 +67,8 @@ export struct Goer { Physique b;int at;int vx;int vz;int face;int side;List<Fall
     void step(int vz,int vx){self.steps(vx,vz,angle_way_(vx,vz,self.face),0,0);}
     // The same with everything said. face: which way they look, degrees; ms: how long the foot is down, or 0 for what is usual; low: how much lower the hips are than running, mm.
     void steps(int vx,int vz,int face,int ms,int low){
+        // The foot on the side they are turning to can be put across the body only so far, so there is only so much it can push them that way. The rest is left for the next foot, which is on the right side for it.
+        P3 beside=left_of_(flat_way_(face*64));int own=1-2*self.side;int gain=own*(((vx-self.vx)*(beside.x>>10)+(vz-self.vz)*(beside.z>>10))>>10);int can=self.b.tall*CROSSES/1000*G_/1000*280/(self.b.tall*392/1000);if(gain>can&&self.near==0&&self.later==0&&self.exact==0){int less_=gain-can;vx-=own*((less_*(beside.x>>10))>>10);vz-=own*((less_*(beside.z>>10))>>10);}
         int f64=face*64;int was=whole_root_(self.vx*self.vx+self.vz*self.vz);int now=whole_root_(vx*vx+vz*vz);int v=(was+now)/2;int down=down_ms(v);int each=step_ms(v);int dx=vx-self.vx;int dz=vz-self.vz;int change=whole_root_(dx*dx+dz*dz);if(change>350){down=m_min(down,by_change_(change,down,225));each=m_min(each,by_change_(change,each,280));}if(ms>0){each=m_max(each+ms-down,ms);down=ms;}each+=self.later;self.later=0;down=m_max(down/GT*GT,60);each=m_max(each/GT*GT,80);if(self.flies>0){each=down+self.flies;self.flies=0;}if(self.exact>0){each=self.exact;self.exact=0;}int work=m_min(down,each);if(self.sharp>0){work=m_min(work,self.sharp);self.sharp=0;}
         int on=self.at;P3 from_=p3(self.px/1000,0,self.pz/1000);P3 to=from_;P3 mid=p3(0,0,0);
         // the hips meanwhile: speed changes while the foot is down and not after
@@ -134,7 +139,11 @@ export struct Goer { Physique b;int at;int vx;int vz;int face;int side;List<Fall
     int which_(int ms){int i=0;while(i<self.last_()&&self.falls[i+1].on<=ms){i+=1;}return i;}
     int height_(int ms){int i=self.which_(ms);Fall_ f=self.falls[i];int y=f.level;int next=y;if(i<self.last_()){next=self.falls[i+1].level;}int d=m_min(f.off,f.next);if(self.stood&&i==self.last_()){return y+(self.rested-y)*soft_step_(ms,f.on+120,f.next+420)/1024;}
         if(self.springs_(f)){int all_=f.next-f.off;if(ms<=f.off){return self.sprung_(f,ms,next);}int t=ms-f.off;return f.leaves+(next-f.leaves)*t/all_+G_*PER_MM/1000*t/1000*(all_-t)/2;}if(f.stiff>0&&ms<=f.off){return self.over_pole_(f,ms,next);}if(f.next-f.off>=20){if(ms>f.off){int t=ms-f.off;int all_=f.next-f.off;y=f.leaves+(next-f.leaves)*soft_step_(ms,f.off,f.next)/1024+G_*PER_MM/1000*t/1000*(all_-t)/2;}}else{y=f.level+(next-f.level)*soft_step_(ms,f.on,f.next)/1024;}
+        // Round a corner the foot is so far out to the side that hips kept level would fold the leg as they pass it. They ride up over it some of the way instead.
+        int turns_=self.turning_(f);if(turns_>0&&ms<=d&&f.stiff==0&&!f.stays){int rides=m_max(self.above_(f,ms,20)-f.level,0);y+=((rides*turns_/1024)*(turn_sine_(m_clamp((ms-f.on)*32768/m_max(d-f.on,1),0,32768))>>10))>>10;}
         if(ms<=d){y-=(f.dip*(turn_sine_(m_clamp((ms-f.on)*32768/m_max(d-f.on,1),0,32768))>>10))>>10;}return y;}
+    // How hard a step turns them, up to VAULTS: nothing for one that only quickens or slows them.
+    int turning_(Fall_ f){if(self.kicked.len()>0||self.leapt.len()>0){return 0;}P3 a=self.hip_at_(f.on);P3 c=self.hip_at_(f.next);P3 w=p3(c.x-a.x,0,c.z-a.z);int l=m_max(whole_root_(w.x*w.x+w.z*w.z),1);int side=m_abs(f.ax*w.z-f.az*w.x)/l;return m_clamp((side-4000)*VAULTS/6000,0,VAULTS);}
     // Something that is one thing over each foot, going smoothly from one to the next.
     int blended_(int ms,int what){int i=self.which_(ms);Fall_ f=self.falls[i];int m0=(f.on+f.off)/2;int j=i+1;if(ms<m0){j=i-1;}if(j<0||j>self.last_()){return self.about_(f,what);}Fall_ g=self.falls[j];int m1=(g.on+g.off)/2;int a=self.about_(f,what);return a+(self.about_(g,what)-a)*soft_step_(m_abs(ms-m0),0,m_abs(m1-m0))/1024;}
     int about_(Fall_ f,int what){if(what==0){return f.face-(1-2*f.s)*6*64;}if(what==1){return f.ax;}if(what==2){return f.az;}return f.speed;}
