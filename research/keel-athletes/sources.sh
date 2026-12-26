@@ -54,3 +54,4 @@ DRESSED_="$(leaving "apart" $MOVER_) $N/football/game/acted.cap"
 CROWD="$N/lib/sender.cap $N/lib/carry.cap $N/lib/hometown.cap $N/crowd/lib/fan.cap $N/lib/ease.cap $N/crowd/lib/bundle.cap research/keel-modern/lib/unpacked.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_
 # The umpires' whistles in a match, from physics: a program of its own.
 P_=research/keel-physics/lib; WHISTLES_="$AIR research/keel-twin/lib/science/real.cap research/keel-furniture/lib/carved.cap $N/lib/sender.cap $P_/orchestra/player.cap $P_/whistle.cap"
+RECORDED="$N/lib/recording.cap"                                          # a movement in a file of 81 columns kept to what a body can do, for whoever sends one out: after any of these that has holding
