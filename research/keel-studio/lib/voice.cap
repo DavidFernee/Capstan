@@ -5,7 +5,7 @@
 // Pressure is in thousandths of a pascal, a width in hundredths of a square millimetre, air's speed in millimetres a second.
 // How wide each piece is for a vowel was found by fitting, so that the tube rings where Frenchwomen's do (Gendrot and Adda-Decker, 2005: the first two from their reference table, the third as they measured it).
 // Our own guesses, by eye and ear of measurement: how wide the nose is, how long each consonant takes, how rough her breath is.
-export const int VOICE_RATE=48000;const int THROAT=20;const int NOSE=15;const int PALATE=9;const int LUNGS=900000;const int AIR_=399;
+export const int VOICE_RATE=48000;const int THROAT=20;const int NOSE=15;const int PALATE=9;const int LUNGS=1400000;const int AIR_=399;
 List<int> nums_(string s){List<int> l=new List<int>();int v=0;bool any=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c>47&&c<58){v=v*10+c-48;any=true;}else if(any){l.push(v);v=0;any=false;}}return l;}
 const string VOWELS_="iyeEa@OoAQ";
 List<int> mouth_(int v){
@@ -26,10 +26,10 @@ Shut_ shut_(int c){
     if(c==109){return new Shut_{at_:19,to:0,nose:9000,apart:30,sounds:1000,ms:70};}    // m
     if(c==116){return new Shut_{at_:17,to:0,nose:0,apart:1400,sounds:0,ms:86};}        // t
     if(c==100){return new Shut_{at_:17,to:0,nose:0,apart:30,sounds:1000,ms:62};}       // d
-    if(c==103){return new Shut_{at_:12,to:0,nose:0,apart:30,sounds:1000,ms:66};}       // g
+    if(c==103){return new Shut_{at_:13,to:0,nose:0,apart:30,sounds:1000,ms:66};}       // g
     if(c==115){return new Shut_{at_:17,to:900,nose:0,apart:2600,sounds:0,ms:105};}     // s
     if(c==118){return new Shut_{at_:19,to:1100,nose:0,apart:250,sounds:850,ms:66};}    // v
-    if(c==108){return new Shut_{at_:17,to:3200,nose:0,apart:30,sounds:1000,ms:58};}    // l
+    if(c==108){return new Shut_{at_:17,to:1600,nose:0,apart:30,sounds:1000,ms:58};}    // l
     if(c==106){return new Shut_{at_:14,to:3000,nose:0,apart:30,sounds:1000,ms:60};}    // y, as in plié
     return new Shut_{at_:9,to:1700,nose:0,apart:260,sounds:850,ms:64};}                // r, at the back of the mouth
 struct Said_ { int ms;int long_;int vowel;Shut_ c; }                            // vowel -1 for a consonant
@@ -43,7 +43,7 @@ int within_(Said_ a,int t10,int soft_){int s=soft_*10;int in_=eased_(t10-a.ms*10
 // The pitch of a call: up a little to the last syllable but one, struck there, then falling. A beat of it is `beat` ms.
 int pitch_(int hz,int t,int all_){int u=t*1024/all_;int h=0;if(u<560){h=960+u*230/560;}else{h=1190-(u-560)*470/464;}return hz*h/1024;}
 struct Dice_ { int s;int next(){self.s=(self.s*1103515245+12345)&2147483647;return ((self.s>>8)&65535)-32768;} }
-int root_i(int n){if(n<=0){return 0;}int x=n;int y=(x+1)/2;while(y<x){x=y;y=(x+n/x)/2;}return x;}
+export int root_i(int n){if(n<=0){return 0;}int x=n;int y=(x+1)/2;while(y<x){x=y;y=(x+n/x)/2;}return x;}
 int c_most(int a,int b){if(a>b){return a;}return b;}
 // How far apart the folds are, of 1024, at a place in their beat, of 65536: they part over 0.36 of it, come together over 0.2 and stay shut.
 int folds_(int u){if(u<23600){int t=u*1024/23600;return (t*t*(3072-2*t))>>20;}if(u<36700){int t=(u-23600)*1024/13100;return 1024-((t*t)>>10);}return 0;}
@@ -62,7 +62,7 @@ export List<int> spoken(string words,int beat,int hz,int seed){
             for(int i=0;i<l.len();i+=1){Said_ s=l[i];if(s.vowel>=0){if(s.vowel>=8){velum=c_most(velum,within_(s,t10-250,70)*7);}if(t10>=s.ms*10&&t10<(s.ms+s.long_)*10){sounds_to=1000;apart_to=30;}continue;}
                 int e=within_(s,t10,34);Shut_ c=s.c;if(c.nose>0){velum=c_most(velum,within_(s,t10,60)*c.nose/1024);}if(t10>=s.ms*10&&t10<(s.ms+s.long_)*10-60){sounds_to=c.sounds;apart_to=c.apart;}
                 if(e>0){for(int d=-2;d<=2;d+=1){int j=c.at_+d;if(j<0||j>=THROAT){continue;}int w=e;if(d==1||d==-1){w=e*650/1024;}if(d==2||d==-2){w=e*250/1024;}if(want[j]>c.to){want[j]=want[j]-(want[j]-c.to)*w/1024;}}}}
-            if(t<40){sounds_to=0;}if(t>=end.ms+end.long_-20){sounds_to=0;apart_to=120;}
+            if(t<20){sounds_to=0;apart_to=0;}if(t>=end.ms+end.long_-20+let_go_(end)){sounds_to=0;apart_to=120;}
             tight=3;narrow=1000000;for(int i=0;i<THROAT;i+=1){want[i]=c_most(want[i],12);if(n==0){was[i]=want[i];}if(i>2&&want[i]<narrow){narrow=want[i];tight=i;}}
             drift=drift*996/1000+dice.next()/90;hz1000=pitch_(hz,t,all_)*(1000+drift/260);press=c_most(1024-eased_(t10-(all_-90)*10,450),0)*eased_(t10-220,220)/1024;}
         int part=n%48;for(int i=0;i<THROAT;i+=1){a[i]=was[i]+(want[i]-was[i])*part/48;}na[0]=velum_was+(velum-velum_was)*part/48+2;
@@ -87,5 +87,7 @@ export List<int> spoken(string words,int beat,int hz,int seed){
         // A shut mouth still hums a little through the cheeks and throat.
         int hum=g[5]+back[5];int thud=(hum-wall)/90;wall+=(hum-wall)/90;hiss2+=(thud*WALL_-hiss2)/4;out.push(heard*3+hiss2);}
     return out;}
-const int LOSS_=1021;const int NLOSS_=1008;const int ROUGH_=5;const int WALL_=60;
+const int LOSS_=1021;const int NLOSS_=1008;const int ROUGH_=9;const int WALL_=60;
 // The letters of a call: @ as in de, E as in père, A as in dans, Q as in bon, O as in port, y as in tu, j as in plié; the rest as they are written.
+// A last consonant is let go of with the voice still on, as the d of seconde.
+int let_go_(Said_ e){if(e.vowel<0){return 60;}return 0;}

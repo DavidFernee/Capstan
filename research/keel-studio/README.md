@@ -24,7 +24,7 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
 - **The sound** (`programs/minuet_sound.cap`) is worked out from the piano's strings, hammers and board and the walls of this room. There is no recording.
 - **Her voice** (`lib/voice.cap`) is worked out too: air from the lungs, folds that open and shut, a throat and mouth shaped for each French
   vowel, and a nose. It has no recording and is nobody's voice. `lib/calls.cap` says what she calls and when; `sound.sh HANDS SOUND barre` (or
-  `floor`) puts it over the piano, from where she stands in the room.
+  `floor`) puts it over the piano, in the room: she is heard from a metre in front of her, the piano from beside the class, and the pianist strikes the keys more softly while she calls.
 
 ## Running it
 
@@ -52,9 +52,10 @@ They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two
 ## What is measured
 
 `./check.sh` measures one dancer; these are all five, 50 times a second through the class (27 December 2026), at the barre and on the floor.
-The teacher's voice: a small speech recogniser (PocketSphinx, English sounds) that was given 25 ballet terms to choose from picked the right one for all nine
-calls from the voice alone. With this room's echo it picked 6 of 9 at the barre and 2 of 10 on the floor, and with the piano as well 1 of 9 and 1 of 10. By the measure of how well a
-listener follows speech (the speech transmission index, worked out in a simplified way from this room's echoes with the piano 8 to 12 dB under her) it is 0.63 to 0.72, where 0.6 and over is called good.
+The teacher's voice: a small speech recogniser (PocketSphinx, English sounds), choosing among 25 ballet terms, gets all 19 calls right in the finished sound of both classes, with
+the room's echo and the piano. It got 1 of 19 when she was heard from across the room over the piano at its usual strength. The voice was tuned with this same recogniser, so it is no fresh
+test, and it says nothing of whether she sounds natural. How her loudness is shared out from 500 to 8000 Hz is within 2 dB of what was measured of six women (Hopkins, Graetzer and Seiffert, 2026).
+The room's echo dies away in about 0.5 s; school acoustics guidance (batod.org.uk, Acoustic Toolkit, Appendix B) allows a dance studio 1.2 s, so a real one may ring longer.
 
 The teacher's flat feet move 1.3 mm or less in 40 ms, 95 times in 100, and 10 mm at the worst, as one lands in a turn.
 
