@@ -66,6 +66,8 @@ Physique b=body_of(Grown.Man,1800,80,28,600,250,0,shares);   // or a body with t
 ```java
 Physique b=weighed(adult_of(Grown.Woman,1640,88,44).trained(250));   // where her fat lies follows from sex, weight and her own number
 Physique d=weighed(dancer_of(1650,49,27));                           // a ballerina: slight above, long and strong in the leg
+Physique e=weighed(male_dancer_of(1760,68,25));                      // a man who dances: fuller than she is, and still long
+Physique h=built_for(IN_SWIMMING,Grown.Man,7);                       // the seventh of a list of swimmers (`lib/bysport`, `$BYSPORT`)
 Physique f=weighed(footballer_of(Grown.Woman,1690,66,25,7));         // a footballer, build number 7: fuller hips, seat, thighs and calves, under a layer of fat
 Athlete a=somebody_with(player_of(Grown.Woman,7),7,p);               // number 7 of a whole list, height, weight, face and skin and all
 Swaying w=swaying();   w.live(b,r,17);                               // before each body_clay of a film: what is soft lags and settles
@@ -73,6 +75,10 @@ Girths g=girths(b);Girths e=expected(b);                             // what a t
 ```
 
 **Fat** (`lib/fat`). Men lay it down first at the belly, women at hips, thighs, breasts and the backs of the arms, and each person leans one way or the other by their own number. A heavy belly hangs over the groin, a heavy man has a chest, and skin folds where a trunk bends. Soft parts hang towards the ground whichever way a body is turned, and with `Swaying` they bounce on a spring: about three swings a second, settled within three.
+
+**Dancers.** Muscle on a leg used to stop short, so a thigh was thinnest above the knee instead of at it, on everybody. The two heads beside the straight muscle, and the hamstrings, now run to the knee, and every thigh tapers all the way. `long_` in a `Physique` says how evenly a leg's muscle is carried along it: 0 usual, 1000 a ballerina, 500 a man who dances. Their builds are held to measured dancers; how much `long_` changes a shape is by eye.
+
+**By sport** (`lib/bysport`). `built_for(sport,sex,n)` makes the nth player of twelve sports, with the height, weight and girths of players who were measured. How big each group of muscles is was then found by fitting, so these are sizes that explain the tape and not measured muscles. `taped_players` says who was measured: men in all but water polo, women in soccer, distance running, lifting and water polo. **Women in the other sports are our estimate**, because we found no such measurements. Rowers' and swimmers' broad back muscles are larger by what is known of the sport and not by a figure.
 
 **Three layers** (`lib/layers`, `lib/muscles`). The skin is the body everybody wears. Beneath it the muscles can be had by themselves, and the fat is what lies between the two:
 
@@ -156,7 +162,7 @@ Loose cloth does not swing when carried. `programs/borne_fit` found how far the 
 | `lib/outline`, `lib/easel` | The line of chin and throat, measured; and plain clay, for looking at a shape |
 | `lib/tape` | A tailor's tape, for holding a body against published girths |
 | `lib/felt`, `lib/tailor`, `lib/shod` | Clothes cut round the body in a fitting room, then carried on it into the pose by extended position-based dynamics; shoes and socks |
-| `lib/tresses`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
+| `lib/tresses`, `lib/combed`, `lib/person_parts` | Hair by the strand, brows, lashes, beards; the colouring of skin and eyes |
 | `lib/camera`, `lib/paints`, `lib/oval` | Paths of light from a sun and sky, light spreading under skin, hair lit along its length, a lawn of real blades, balls and a bench |
 | `lib/moves`, `lib/sports` | Movements through time, and the seventeen written so far |
 | `lib/gait` | Running, sprinting, stopping, setting off, turning and jumping, worked out step by step for one body |
@@ -351,17 +357,21 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Somebody standing still | Nothing sways, and what hangs is where it was put |
 | At a jog | The pull a belly feels changes by four tenths of the ground's; three seconds later nothing is left of it. A woman's chest, in a bra, feels a third of what a bare man's does |
 | 25 pictures a second or 50 | The same sway, to 3 percent |
-| A ballerina's calf | 338 mm round (ten of the Cuban National Ballet, 336, spread 13), and 351 on her toes |
+| A ballerina's calf | 336 mm round (ten of the Cuban National Ballet, 336, spread 13), and 351 on her toes |
 
-`programs/build_checks` has 14 on whole lists of players, twelve women of 1692 mm and 62 kg with a build each:
+`programs/build_checks` has 23 on whole lists of players, twelve women of 1692 mm and 62 kg with a build each:
 
 | What | Found |
 |---|---|
-| The average of the twelve, against 173 women of the Italian first division | Waist 673 mm (692), hips 956 (940), flexed arm 285 (280), thigh 548 (536), calf 361 (359) |
+| The average of the twelve, against 173 women of the Italian first division | Waist 694 mm (692), hips 944 (940), flexed arm 282 (280), thigh 539 (536), calf 363 (359) |
 | From one to the next | Girths differ by 10 to 20 mm at one weight; real players, who differ in weight too, by 20 to 48 |
 | Where fat sits | Waist against hips runs from about 0.68 to 0.74: some carry it high, some low |
 | Three hundred on paper | Fat from the least a woman player is given to twice the average; fewer than one in sixteen at the least |
 | Against a ballerina | Thigh, hips and arm all much rounder |
+| Women and men of the Cuban National Ballet and the Bolshoi school | Thigh and calf within about 12 mm of the average measured |
+| Thighs of a ballerina, a man who dances, a footballer, a strong man and a woman in the street | Never wider lower down: 340, 378, 365, 397 and 366 mm just above the knee and 310, 336, 339, 370 and 352 at it |
+
+`programs/bysport_checks` has 29 on the players of twelve sports. Where players were measured, the girths of limbs and hips agree with them, to a few millimetres, but for a gymnast's thigh and calf, about 1 cm too big, and road cyclists' hips, about 3 cm too wide. Waists come out 1 to 5 cm slimmer than most of those players'. No two of a list are alike, and a sprinter's thigh is 64 mm bigger round than a distance runner's.
 
 `programs/breath_checks` has 36 and `programs/lung_checks` 21 on breathing:
 
@@ -409,7 +419,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Toes up | 122 to 158 |
 | Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
 
-1,101 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,574 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
@@ -445,6 +455,8 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - Lungs, all found with PubMed: how much they hold, 5,371 healthy Austrians (Mraz and others 2024, [doi 10.1186/s12931-024-02782-6](https://doi.org/10.1186/s12931-024-02782-6)); how far a chest widens, 53 adults with a tape (Debouche and others 2016, [doi 10.1016/j.jmpt.2016.05.004](https://doi.org/10.1016/j.jmpt.2016.05.004)); the shares of ribs and belly in a quiet breath, 83 adults (Mendes and others 2020, [doi 10.1016/j.bjpt.2019.02.007](https://doi.org/10.1016/j.bjpt.2019.02.007)); breaths a minute sitting (Kaneko and Horie 2012, [doi 10.4187/respcare.01655](https://doi.org/10.4187/respcare.01655), abstract only); the hardest people blow and draw at each filling, 48 adults (Lausted and others 2006, [doi 10.1186/1475-925X-5-29](https://doi.org/10.1186/1475-925X-5-29)). The spring of the chest, 4,000 Pa full and -2,000 emptied, is read off the curve in Zhang 2016 ([doi 10.1016/j.jvoice.2015.09.015](https://doi.org/10.1016/j.jvoice.2015.09.015)), through an automatic summary.
 - Women footballers, found with PubMed: the girths of 173 players of the Italian first division (2024, [doi 10.3390/sports12030069](https://doi.org/10.3390/sports12030069)). Height, weight and fat of 22 players of one Australian football club (2022, [doi 10.3389/fspor.2022.963946](https://doi.org/10.3389/fspor.2022.963946)).
 - Ballet dancers: ten women of the Cuban National Ballet (apunts.org, 13135384) and thirty Croatian professionals (hrcak.srce.hr, file 44645). The Cuban paper's English table, as we could read it, gives 33.6 cm as a "maximum thigh" under a mid-thigh of 48.1; we take it for the calf. The Croatian calves are 34.2 and 34.9 cm on women some 4 kg heavier.
+- More dancers: Ferrari and others, *Collegium Antropologicum* (2013), seven women and six men of the Bolshoi school (hrcak.srce.hr, 102455). The largest head of the thigh's front muscle a third of the way up the bone is the inner one, found with PubMed ([doi 10.1016/j.joca.2014.06.002](https://doi.org/10.1016/j.joca.2014.06.002)).
+- Players by sport: women in soccer as above; swimmers and others in *Journal of Human Sport and Exercise* (2022, [doi 10.14198/jhse.2022.171.14](https://doi.org/10.14198/jhse.2022.171.14)); basketball ([doi 10.3390/sports6010009](https://doi.org/10.3390/sports6010009), PMC4519226); runners ([doi 10.1038/s41598-023-45064-9](https://doi.org/10.1038/s41598-023-45064-9), hrcak 42790 and 245536); gymnasts (periodicos.ufsc.br, 3932); women in water polo (Martínez, 2015); road cyclists (*Applied Sciences* 13(1), 224, whose waist and hip labels are swapped). Size of single muscles in sprinters ([doi 10.1249/MSS.0000000000002522](https://doi.org/10.1249/MSS.0000000000002522)).
 - Necks: girth of 8 women who play university football ([PMC5349392](https://pmc.ncbi.nlm.nih.gov/articles/PMC5349392)); the angle from neck to ear, 98 young adults standing ([PMC11042887](https://pmc.ncbi.nlm.nih.gov/articles/PMC11042887)); the upper neck's share of a turn ([PMC6467451](https://pmc.ncbi.nlm.nih.gov/articles/PMC6467451)); how far a neck goes, Celik and others (2023), as given in Keel's medical library (#1223), not read again here.
 - Chins: 3 measures of Nepalese adults ([Orthodontic Journal of Nepal](https://nepjol.info/index.php/OJN/article/view/51048/40642)); how a bend is shared, a review ([doi 10.1007/s10439-022-03088-8](https://link.springer.com/article/10.1007/s10439-022-03088-8)).
 - Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.

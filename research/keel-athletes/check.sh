@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
-make_ checks $(without "png neck touch feeling relief tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts shod oval moves gait gear person borne holding three sports viewing scenes anyone likeness") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $(without "png neck touch feeling relief tail tresses combed weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts shod oval moves gait gear person borne holding ready three sports viewing scenes anyone likeness") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $MOVING "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
@@ -37,22 +37,22 @@ make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks"
 make_ vein_checks $DRESSED "$N/programs/vein_checks.cap"; "$N/build/vein_checks" || bad=1
 make_ wrist_checks $DRESSED "$N/programs/wrist_checks.cap"; "$N/build/wrist_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
-make_ borne_checks $(without "likeness anyone outline tape viewing scenes feeling crowd oval png gait holding three sports") "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
+make_ borne_checks $(without "likeness anyone outline tape viewing scenes feeling crowd oval png gait holding ready three sports") "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done
 make_ brawn_checks $SKILLED $BRAWN "$N/programs/brawn_checks.cap"; "$N/build/brawn_checks" || bad=1
 make_ build_checks $BODIES "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ bysport_checks $BODIES $BYSPORT "$N/programs/bysport_checks.cap"; "$N/build/bysport_checks" || bad=1
-make_ swell_checks $(without "likeness anyone outline tape viewing scenes touch feeling crowd oval png gait holding three sports") "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
+make_ swell_checks $(without "likeness anyone outline tape viewing scenes touch feeling crowd oval png gait holding ready three sports") "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
 make_ carried $DRESSED "$N/programs/carried.cap"
-make_ borne_fit $(without "likeness anyone outline tape viewing scenes feeling crowd oval png gait holding three sports") "$N/programs/borne_fit.cap"
+make_ borne_fit $(without "likeness anyone outline tape viewing scenes feeling crowd oval png gait holding ready three sports") "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
 make_ sheet $DRESSED $BYSPORT $EASEL "$N/programs/sheet.cap"
-make_ peeled $PEELED $BYSPORT "$N/programs/peeled.cap"
+make_ peeled $PEELED "$N/programs/peeled.cap"
 make_ layered $DRESSED $BYSPORT $LAYERS "$N/programs/layered.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
 make_ turns $BODIES "$N/programs/turns.cap"
