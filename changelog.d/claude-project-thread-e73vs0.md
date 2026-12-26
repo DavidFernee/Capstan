@@ -36,3 +36,8 @@
   front to be kept one way, and going over a mark and back costs what a stop costs; and somebody getting up brings a knee through between their arms.
 - Keel athletes: no Keel body can be drawn in a pose no body can be in (`lib/limits.cap`). However a game asks somebody to stand, joints stop where they stop and no arm or leg goes through its owner; what had to be put right is
   counted and said, for whoever wrote the movement to mend. `yielding` lets an arm or a leg give way to somebody else, a bat or a post.
+- Keel athletes: feet bend at the ball. People jump by dipping, driving the hips and knees, coming up on to the balls of their feet and pushing off their toes last, and land on the ball of the foot before the heel. Dancers and gymnasts can be given
+  looser joints (`limbered`).
+- Keel athletes: nobody can be drawn round the body rules any more. People placed bone by bone, and the bones a web page or a game is sent, are put right like poses, and the only way round it has to be asked for in plain words.
+  `lib/recording.cap` keeps a whole recorded movement to what a body can do, smoothly, before it is handed to another program.
+- Keel athletes: feet bend at the ball in running, walking, turning and getting up, not only in a jump.

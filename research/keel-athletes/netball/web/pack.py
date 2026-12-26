@@ -35,8 +35,8 @@ def under_hair(p, rgb, kind):
     for axis in range(3): c = np.cumsum(np.concatenate([np.zeros_like(np.take(g, range(4), axis)), g, np.zeros_like(np.take(g, range(3), axis))], axis), axis); n = N[axis]; g = np.take(c, range(6, n + 6), axis) - np.take(c, range(0, n), axis)      # a sum over 15 mm each way
     q = g[at(bare)]; w = np.clip(q[:, 3] / 36 * 1.5 - .25, 0, 1); w = w * w * (3 - 2 * w); rgb[bare] += (q[:, :3] / np.maximum(q[:, 3:], 1e-6) * .3 - rgb[bare]) * (w * .85)[:, None]; return rgb
 def skin(path):
-    b = np.fromfile(path, np.uint8); assert bytes(b[:4]) == b'KNS1'; n, t = (int(x) for x in b[4:12].view('<u4')); rest = u24(b[12:12 + 576].reshape(64, 3, 3)) - 2**23
-    c = b[588:588 + n * 35].reshape(n, 35); tri = u24(b[588 + n * 35:588 + n * 35 + t * 9].reshape(t, 3, 3)).astype(np.uint32); p = u24(c[:, :9].reshape(n, 3, 3)) - 2**23
+    b = np.fromfile(path, np.uint8); assert bytes(b[:4]) == b'KNS1'; n, t = (int(x) for x in b[4:12].view('<u4')); rest = u24(b[12:12 + 594].reshape(66, 3, 3)) - 2**23
+    c = b[606:606 + n * 35].reshape(n, 35); tri = u24(b[606 + n * 35:606 + n * 35 + t * 9].reshape(t, 3, 3)).astype(np.uint32); p = u24(c[:, :9].reshape(n, 3, 3)) - 2**23
     v = np.zeros((n, 32), np.uint8); v[:, 0:6] = np.clip(np.round(p / 2), -32768, 32767).astype('<i2').view(np.uint8).reshape(n, 6); v[:, 6] = c[:, 19]; v[:, 7] = c[:, 26]
     s = c[:, 9:15].copy().view('<u2').astype(float) - 32768; s /= np.maximum(np.linalg.norm(s, axis=1, keepdims=True), 1); v[:, 8:11] = np.round(s * 127).astype(np.int8).view(np.uint8)
     ink = c[:, 15:19].copy().view('<u4')[:, 0]; rgb = np.stack([(ink >> k) & 1023 for k in (0, 10, 20)], 1) / 1023; v[:, 12:15] = np.round(np.clip(rgb, 0, 1) ** (1 / 2.2) * 255)
@@ -69,8 +69,8 @@ def written(name, m):                                      # each number's chang
     write(name, (z & 255).astype(np.uint8).tobytes() + ((z >> 8) & 255).astype(np.uint8).tobytes() + ((z >> 16) & 255).astype(np.uint8).tobytes())
 meta = json.load(open(f'{MV}/m16')); many = meta['many']; cols = []; meta['who'] = []
 for w in [*range(14), 17, 18]:
-    b = np.fromfile(f'{MV}/m{w}', np.uint8); meta['who'].append([int(x) for x in b[:6].view('<u2')]); f = b[6:].reshape(-1, 93); assert len(f) == many, (w, len(f), many)
-    cols.append(np.concatenate([places(f[:, :9]), turns(f[:, 9:89], 16), f[:, 89:93].astype(np.int64)], 1))
+    b = np.fromfile(f'{MV}/m{w}', np.uint8); meta['who'].append([int(x) for x in b[:6].view('<u2')]); f = b[6:].reshape(-1, 95); assert len(f) == many, (w, len(f), many)
+    cols.append(np.concatenate([places(f[:, :9]), turns(f[:, 9:89], 16), f[:, 89:95].astype(np.int64)], 1))
 a = np.concatenate(cols, 1); print('columns', a.shape)
 b = np.fromfile(f'{MV}/m14', np.uint8).reshape(-1, 14); assert len(b) == (many - 1) * 4 + 1; written('ball.bin', np.concatenate([places(b[:, :9]), turns(b[:, 9:], 1)], 1))
 fingers = np.fromfile(f'{MV}/m15', np.uint8); meta['fingers'] = base64.b64encode(fingers.tobytes()).decode(); meta['minute'] = MINUTE

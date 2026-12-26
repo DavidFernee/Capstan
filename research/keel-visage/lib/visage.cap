@@ -202,11 +202,14 @@ export Mouth mouth_of(Face_ h){
 }
 // ---- the eyes ----
 export struct Lids { int mid;int half;int in_;int m;int out_;int up;int down;int skew; }
+// n up to `most`, and above it only so many hundredths of the rest.
+int slower_(int n,int most,int part){if(n<=most){return n;}return most+(n-most)*part/100;}
 export Lids lids_of(Face_ h,int side){
     Pulls p=h.p;Shaping q=h.who.shape;int wide=p.on(side,AU_WIDE);int droop=p.on(side,AU_DROOP);int tight=p.on(side,AU_LIDS);int cheek=p.on(side,AU_CHEEK);int look=p.on(side,AU_DOWN);
     // At rest the upper lid lies a millimetre or two over the top of the iris; one that clears it is a stare.
-    int up=50+q.eye_open/2-slack(h.who)*7/100-h.who.life.tired*5/100+wide*24/100-droop*34/100-cheek*13/100-tight*12/100-fx_max(look,0)*60/100-p.on(side,AU_KNIT)*4/100+p.on(side,AU_OUTER)*4/100;
-    int down=54+q.eye_open/3+slack(h.who)*4/100-tight*20/100-cheek*20/100+fx_max(look,0)*30/100+wide*2/100-p.on(side,AU_NOSE)*8/100;
+    // However open somebody's eyes are, no white shows above the iris, and hardly any below: past that, only a little of what is asked is given.
+    int up=slower_(50+q.eye_open/2,58,20)-slack(h.who)*7/100-h.who.life.tired*5/100+wide*24/100-droop*34/100-cheek*13/100-tight*12/100-fx_max(look,0)*60/100-p.on(side,AU_KNIT)*4/100+p.on(side,AU_OUTER)*4/100;
+    int down=slower_(54+q.eye_open/3,59,35)+slack(h.who)*4/100-tight*20/100-cheek*20/100+fx_max(look,0)*30/100+wide*2/100-p.on(side,AU_NOSE)*8/100;
     return new Lids{mid:(h.eye_z()-12+q.fold/10)*side,half:168+q.eye_wide/2-q.fold/10,in_:-20-q.eye_tilt/4-q.fold/14,m:-2,out_:4+q.eye_tilt-slack(h.who)*8/100-p.on(side,AU_DROOP)*4/100,up:up,down:down,skew:0};
 }
 const int BACK=0;

@@ -8,10 +8,11 @@ async function fetched(name, told) {                      // a gzip file, opened
   if (b[0] !== 0x1f || b[1] !== 0x8b) return b;            // a server that has opened it already
   return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
+const BONES = 66;
 // ---- one body: its rest bones, corners and triangles, from place o of a file
 function bodyIn(b, o) {
   const d = new DataView(b.buffer, b.byteOffset), n = d.getUint32(o, true), t = d.getUint32(o + 4, true); o += 8;
-  const rest = new Float32Array(192); for (let i = 0; i < 192; i++) rest[i] = d.getInt32(o + i * 4, true) / 32000; o += 768;
+  const rest = new Float32Array(BONES * 3); for (let i = 0; i < BONES * 3; i++) rest[i] = d.getInt32(o + i * 4, true) / 32000; o += BONES * 12;
   const v = new Uint8Array(n * 32); for (let k = 0; k < 32; k++) for (let i = 0, q = o + k * n; i < n; i++) v[i * 32 + k] = b[q + i]; o += n * 32;
   const tri = new Uint32Array(b.slice(o, o + t * 12).buffer); return { n, t, rest, v, tri, end: o + t * 12 };
 }
@@ -23,7 +24,7 @@ const tmpP = new Float32Array(3);
 const spin = (q, i, x, y, z) => { const w = q[i], a = q[i + 1], b = q[i + 2], c = q[i + 3], tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); tmpP[0] = x + w * tx + b * tz - c * ty; tmpP[1] = y + w * ty + c * tx - a * tz; tmpP[2] = z + w * tz + a * ty - b * tx; return tmpP; };
 const BENT = [.08, .24, .43, .6, .73, .8], WRUNG = [.04, .1, .17, .24, .32, .4];
 // ---- where everybody is: a minute at a time
-const COLS = 71, ALL = 16;
+const COLS = 73, ALL = 16;
 class Moves {
   constructor(meta) { this.meta = meta; this.minutes = []; this.asked = []; const f = Uint8Array.from(atob(meta.fingers), c => c.charCodeAt(0)), u = new Uint16Array(f.buffer); this.close = new Float32Array(u.length); for (let i = 0; i < u.length; i++) this.close[i] = (u[i] - 32768) / 32768; }
   async want(k) { if (k < 0 || k * this.meta.minute >= this.meta.many || this.asked[k]) return this.asked[k]; return this.asked[k] = fetched(`${this.meta.folder || ''}move${k}.bin`).then(b => {
@@ -41,8 +42,8 @@ class Flight {
   turn(m) { mixQ(this.q, this.a, this.o + 3, this.a, this.o + 10, this.t, 0); const [w, x, y, z] = this.q; m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y + w * z); m[2] = 2 * (x * z - w * y); m[3] = 2 * (x * y - w * z); m[4] = 1 - 2 * (x * x + z * z); m[5] = 2 * (y * z + w * x); m[6] = 2 * (x * z + w * y); m[7] = 2 * (y * z - w * x); m[8] = 1 - 2 * (x * x + y * y); }
 }
 class Bones {
-  constructor() { this.q = new Float32Array(256); this.p = new Float32Array(192); this.out = new Float32Array(64 * 12); this.s = new Float32Array(64); this.f = new Float32Array(120); this.x = new Float32Array(12); }
-  // Everything for player w at moment f: 64 rows of a turn and a shift, written to `out`.
+  constructor() { this.q = new Float32Array(BONES * 4); this.p = new Float32Array(BONES * 3); this.out = new Float32Array(BONES * 12); this.s = new Float32Array(64); this.f = new Float32Array(120); this.x = new Float32Array(12); }
+  // Everything for player w at moment f: BONES rows of a turn and a shift, written to `out`.
   at(moves, w, f, rest) {
     const s = moves.spot(f), { q, p, s: m, x } = this, a = s.a, o = s.o + w * COLS, c = s.c, t = s.t, who = moves.meta.who[w], tall = who[0] / 1000, wide = tall * who[1] / 2000;
     for (let k = 0; k < 16; k++) { let l = 0, i = o + 3 + k * 4; let d = 0; for (let e = 0; e < 4; e++) d += a[i + e] * a[i + c + e]; const g = d < 0 ? -t : t; for (let e = 0; e < 4; e++) { const v = a[i + e] * (1 - t) + a[i + c + e] * g; m[k * 4 + e] = v; l += v * v; } l = 1 / Math.sqrt(l); for (let e = 0; e < 4; e++) m[k * 4 + e] *= l; }
@@ -60,8 +61,11 @@ class Bones {
       const h = spin(q, 8, rest[b * 3 + 3] - rest[6] - side * wide * rise * .12, rest[b * 3 + 4] - rest[7] + tall * rise * .03, rest[b * 3 + 5] - rest[8] + tall * ahead * .011); for (let e = 0; e < 3; e++) p[b * 3 + 3 + e] = p[6 + e] + h[e];
       on(b + 3, b + 1); on(b + 5, b + 3); on(b + 7, 0); on(b + 9, b + 7); on(b + 11, b + 9);
       const half = (j, one, two) => { mixQ(q, q, one * 4, q, two * 4, .5, j * 4); for (let e = 0; e < 3; e++) p[j * 3 + e] = p[two * 3 + e]; }; half(b, 2, b + 1); half(b + 2, b + 1, b + 3); half(b + 4, b + 3, b + 5); half(b + 6, 0, b + 7); half(b + 8, b + 7, b + 9); half(b + 10, b + 9, b + 11);
-      this.fingers(moves, a, o + 67 + i * 2, c, t, i, b, on); }
-    const out = this.out; for (let b = 0; b < 64; b++) { const i = b * 4, w = q[i], X = q[i + 1], Y = q[i + 2], Z = q[i + 3], j = b * 12, r0 = 1 - 2 * (Y * Y + Z * Z), r1 = 2 * (X * Y - w * Z), r2 = 2 * (X * Z + w * Y), r3 = 2 * (X * Y + w * Z), r4 = 1 - 2 * (X * X + Z * Z), r5 = 2 * (Y * Z - w * X), r6 = 2 * (X * Z - w * Y), r7 = 2 * (Y * Z + w * X), r8 = 1 - 2 * (X * X + Y * Y), x0 = rest[b * 3], y0 = rest[b * 3 + 1], z0 = rest[b * 3 + 2];
+      this.fingers(moves, a, o + 67 + i * 2, c, t, i, b, on);
+      // The toes, up about the ball of the foot, across the way it points.
+      const f = b + 11, g = 64 + i, up = ((a[o + 71 + i] * (1 - t) + a[o + 71 + i + c] * t) / 2 - 32) * Math.PI / 360, zx = rest[g * 3] - rest[f * 3], zz = rest[g * 3 + 2] - rest[f * 3 + 2], zl = Math.hypot(zx, zz);
+      x[0] = Math.cos(up); x[1] = -Math.sin(up) * zz / zl; x[2] = 0; x[3] = Math.sin(up) * zx / zl; mulQ(q, q, f * 4, x, 0, g * 4); on(g, f); }
+    const out = this.out; for (let b = 0; b < BONES; b++) { const i = b * 4, w = q[i], X = q[i + 1], Y = q[i + 2], Z = q[i + 3], j = b * 12, r0 = 1 - 2 * (Y * Y + Z * Z), r1 = 2 * (X * Y - w * Z), r2 = 2 * (X * Z + w * Y), r3 = 2 * (X * Y + w * Z), r4 = 1 - 2 * (X * X + Z * Z), r5 = 2 * (Y * Z - w * X), r6 = 2 * (X * Z - w * Y), r7 = 2 * (Y * Z + w * X), r8 = 1 - 2 * (X * X + Y * Y), x0 = rest[b * 3], y0 = rest[b * 3 + 1], z0 = rest[b * 3 + 2];
       out[j] = r0; out[j + 1] = r1; out[j + 2] = r2; out[j + 3] = p[b * 3] - r0 * x0 - r1 * y0 - r2 * z0; out[j + 4] = r3; out[j + 5] = r4; out[j + 6] = r5; out[j + 7] = p[b * 3 + 1] - r3 * x0 - r4 * y0 - r5 * z0; out[j + 8] = r6; out[j + 9] = r7; out[j + 10] = r8; out[j + 11] = p[b * 3 + 2] - r6 * x0 - r7 * y0 - r8 * z0; }
     return out; }
   // Six curls by three spreads were written out; between them, in proportion.
