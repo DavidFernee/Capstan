@@ -8,9 +8,15 @@ grep '^export int kit_(' "$N/lib/viewing.cap" > "$M/build/kits.cap" || { echo "F
 # The compiler takes a program of a certain size and no more, so what these programs do not use is left out: sport, films and likenesses.
 ours() { kept_=""; for f in $(bare $(without "$1")); do if [ "$f" = "$N/lib/paints.cap" ]; then f=$M/build/paints.cap; fi; kept_="$kept_ $f"; done; echo "$kept_"; }
 WARDROBE="research/keel-wardrobe/lib/cuts.cap research/keel-wardrobe/lib/hats.cap research/keel-wardrobe/lib/carried.cap"
-CLOTHES="$M/build/kits.cap $M/lib/hanging.cap $M/lib/shirt.cap $M/lib/cottons.cap $M/lib/drops.cap $M/lib/fewer.cap $M/lib/fabrics.cap $M/lib/wardrobe.cap $WARDROBE $M/lib/outfit.cap"
+# The plain garments an outfit is a list of. What a cloth is made of comes from research/keel-cloth; its finery, which would clash with the people's own names, is left out but for one type.
+W=research/keel-wardrobe
+sed -n '/^export struct Finish {/,/^}/p' research/keel-cloth/lib/finery.cap > "$M/build/finish.cap"
+grep -q 'Fabric? other' "$M/build/finish.cap" || { echo "FAIL: Finish has moved; sources.sh must be mended"; exit 1; }
+CLOTH="$M/build/finish.cap research/keel-cloth/lib/fabric.cap"
+RACK="$W/lib/loose.cap $W/lib/garment.cap $W/lib/shirts.cap $W/lib/trousers.cap $W/lib/skirts.cap $W/lib/jackets.cap"
+CLOTHES="$M/build/kits.cap $M/lib/hanging.cap $M/lib/shirt.cap $M/lib/cottons.cap $M/lib/drops.cap $M/lib/fewer.cap $M/lib/fabrics.cap $M/lib/wardrobe.cap $WARDROBE $CLOTH $RACK $M/lib/outfit.cap $M/lib/dressing.cap"
 MODERN="$(ours "viewing likeness outline tape girths touch feeling crowd sports gait borne oval three scenes plays") $CLOTHES"      # with the people themselves
 HANDED="$(ours "viewing likeness outline tape girths touch feeling crowd sports gait three scenes plays") $CLOTHES"                             # and with the 64 bones that carry them
-ALL_="$HANDED $N/lib/ease.cap $M/lib/packed.cap"; PACKED=""; HANDED=""; for f in $ALL_; do case $f in */drops.cap|*/anyone.cap) ;; *) HANDED="$HANDED $f";; esac; done
+ALL_="$HANDED $N/lib/ease.cap $M/lib/packed.cap"; PACKED=""; HANDED=""; for f in $ALL_; do case $f in */drops.cap|*/anyone.cap) ;; *) HANDED="$HANDED $f";; esac; done; HANDED=$(blind $HANDED)
 for f in $ALL_; do case $f in */drops.cap|*/fewer.cap|*/anyone.cap) ;; *) PACKED="$PACKED $f";; esac; done; PACKED=$(blind $PACKED)      # outfits written down, for a crowd
 SEATED="$(without "viewing likeness outline tape girths touch feeling crowd sports gait three scenes plays") $M/build/kits.cap $N/lib/hometown.cap $N/crowd/lib/fan.cap $M/lib/unpacked.cap"      # and read again, on the crowd's own builds, with none of this library but the reader

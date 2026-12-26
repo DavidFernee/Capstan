@@ -1,0 +1,128 @@
+// Keel modern: dressing. Puts an Outfit, which is a list of plain garments, on somebody.
+//
+//   dress(a,o,p);                            on an Athlete, before it is entered: what is pulled on
+//   List<Carved> l=over_it(a,o,p,f);         after: the jacket, scarf, bag and hat, to be stood beside it
+//
+// It asks each garment for its cut, cloth and colours and knows none of them itself.
+int dyed_as_(Paints p, Physique b, PlainGarment g, Pattern cut) {
+    return dyed(p, b, cut, g.paint, g.pattern, g.ink[0], g.ink[1], g.ink[2]);
+}
+Pattern copied_(Pattern p) {
+    return new Pattern{kind: p.kind, ease: p.ease, sleeve: p.sleeve, hem: p.hem, neck: p.neck, leg: p.leg, loose: p.loose,
+        flare: p.flare};
+}
+export void dress(Athlete a, Outfit o, Paints p) {
+    Physique b = a.b;
+    PlainGarment legs = o.legs();
+    PlainGarment on_top = o.top();
+    Pattern low = legs.cut;
+    Pattern top = copied_(on_top.cut);
+    int opening = top.neck;
+    if (closed_(o)) { opening = 30; }
+    top.neck = neck_for(b, top.ease, opening);
+    // Under a jacket a sleeve would only be in the way.
+    if (o.covered() && top.kind == Kind.Top) { top.sleeve = m_min(top.sleeve, 60); }
+    Sewn over = pulled_on(b, top);
+    over.off = 130;
+    Sewn under = over;
+    int skirt = o.skirt_at();
+    if (skirt >= 0) {
+        PlainGarment s = o.clothes[skirt];
+        a.bottoms = dyed_as_(p, b, s, s.cut);
+        under = pulled_on(b, s.cut);
+        under.off = 80;
+    } else {
+        a.bottoms = dyed_as_(p, b, legs, low);
+        under = pulled_on(b, low);
+        under.off = 64;
+    }
+    a.top = dyed_as_(p, b, on_top, top);
+    a.under = dyed(p, b, low, DRILL, 0, 0x1C1D21, 0x1C1D21, 0x1C1D21);
+    a.leg = low.leg;
+    a.sleeve = m_max(top.sleeve, 1);
+    a.whole = true;
+    a.worn = new List<Sewn>();
+    a.worn.push(under);
+    a.worn.push(over);
+    dress_in(a.worn, b, a.pose, a.air, 14);
+    a.shoe = plain_shoe_(o, on_top.ink);
+    a.socks = p.kit(new Strip_{style: 0, a: 0xE6E5E0, b: on_top.ink[1], c: on_top.ink[1], number: 0, cloth: 0});
+    a.sock_top = 150;
+    if (low.leg > 600) { a.sock_top = 200; }
+}
+Shoe plain_shoe_(Outfit o, List<int> ink) {
+    Shoe s = new Shoe{upper: 0x2B2A2C, sole: 0xD8D6D0, trim: 0x55565C, kind: 1};
+    int k = pick_(o.set, 31, 5);
+    if (k == 1) {
+        s.upper = 0xE7E4DA;
+        s.trim = ink[1];
+    }
+    if (k == 2) {
+        s.upper = ink[2];
+        s.trim = 0xEDEAE0;
+    }
+    if (k == 3) {
+        s.upper = 0x6B4429;
+        s.trim = 0x3E2718;
+        s.sole = 0x2C2320;
+    }
+    if (k == 4) {
+        s.upper = ink[0];
+        s.trim = 0xF1EEE6;
+    }
+    return s;
+}
+// A polo or a shirt done up: worn next the skin, but for a bra, and not hanging open.
+export bool closed_(Outfit o) {
+    int i = o.over_at();
+    if (i < 0) { return false; }
+    ShirtCut w = cut_of_(o, false);
+    return !w.zip && o.clothes[i].open <= 3 && w.ease <= 10;
+}
+ShirtCut cut_of_(Outfit o, bool woman) {
+    int i = o.over_at();
+    if (i >= 0) { if (let w = front_of(o.clothes[i], woman)) { return w; } }
+    return mans_shirt();
+}
+int paint_over_(Outfit o) {
+    int i = o.over_at();
+    if (i < 0) { return -1; }
+    return o.clothes[i].paint;
+}
+int open_over_(Outfit o) {
+    int i = o.over_at();
+    if (i < 0) { return 0; }
+    return o.clothes[i].open;
+}
+int shade_(Outfit o, int k) { return colour_of(o.set, k); }
+// The top as it shows under a jacket. What the jacket covers is left out, or in some pose it would come through (under a woman's polo a bra's worth of it is left, close to the skin; under a man's nothing, so what comes back may be empty): all but the front of the body, the neck, and the foot where the jacket is shorter; where a jacket is zipped up over it, its last 45 mm are left out, which the jacket's foot is drawn in to.
+export Carved under_jacket(Outfit o,Carved top,Physique b){int up=sized_for(b,a_top(0,0,0,0))/1000/2000%1000*PER_MM;Pattern worn=o.top().cut;int open=open_over_(o);int foot=worn.hem*PER_MM;ShirtCut over=cut_of_(o,b.woman);int deep=84;if(over.zip){deep=150;}Carved r=carved();r.parts=top.parts;r.pos=top.pos;r.nor=top.nor;r.grain=top.grain;
+    for(int t=0;t<top.of_.len();t+=1){int v=top.tri[t*3]*3;int x=m_abs(top.grain[v]);int y=top.grain[v+1];int z=top.grain[v+2];bool shown=(z>0&&x<132*PER_MM&&y<up-20*PER_MM)||(y>=up-70*PER_MM&&x<62*PER_MM)||(!over.zip&&over.tail<40&&y<foot+58*PER_MM)||(worn.kind==Kind.Dress&&y<(deep-over.tail+over.curve)*PER_MM);if(over.zip&&y<foot+45*PER_MM&&y<up-(open-40)*PER_MM){shown=false;}if(closed_(o)){shown=b.woman&&z>0&&x<110*PER_MM&&y<up-130*PER_MM&&y>up-250*PER_MM;}if(!shown){continue;}for(int q=0;q<3;q+=1){r.tri.push(top.tri[t*3+q]);}r.of_.push(top.of_[t]);}// Close to the skin under a polo; under what hangs open, from the middle outward, so that the edges of the opening lie on it and not in it, and close to the skin again below where a zip is open to.
+    r.pos=new List<int>();for(int v=0;v*3<top.pos.len();v+=1){int in_=(worn.ease-1)*PER_MM;if(!closed_(o)){in_=m_max(worn.ease-3,0)*PER_MM*gently_(m_abs(top.grain[v*3]),30*PER_MM,85*PER_MM)/1024;}if(over.zip&&top.grain[v*3+1]<up-(open-40)*PER_MM){in_=(worn.ease-1)*PER_MM;}for(int c=0;c<3;c+=1){r.pos.push(top.pos[v*3+c]-top.nor[v*3+c]*in_/16384);}}size_up(r);return r;}
+// Trousers or a skirt as they show: without the 45 mm at the waist, which every top here covers and which would come through it as a line.
+export Carved below_top(Carved low){return below_top_by_(low,45);}
+// The same, but a short top without sleeves is tucked in, and all of the skirt shows, or skin would between them. Under an open jacket the top is drawn in, so what a skirt, or the shorts beneath a dress, has behind it is left out too.
+export Carved below_top_of(Outfit o,Carved low){if(tucked_(o)){return low;}Carved r=below_top(low);if(!o.skirted()||!o.covered()||closed_(o)){return r;}int foot=o.top().cut.hem+4;if(o.top().cut.kind==Kind.Dress){foot=-70;}return from_below_(r,foot*PER_MM);}
+// The part of it that is lower than `most`, from the hip joints.
+Carved from_below_(Carved low,int most){Carved r=carved();r.parts=low.parts;r.pos=low.pos;r.nor=low.nor;r.grain=low.grain;for(int t=0;t<low.of_.len();t+=1){if(low.grain[low.tri[t*3]*3+1]>most){continue;}for(int q=0;q<3;q+=1){r.tri.push(low.tri[t*3+q]);}r.of_.push(low.of_[t]);}size_up(r);return r;}
+bool tucked_(Outfit o){return o.skirt_at()>=0&&o.top().cut.sleeve==0&&!o.covered();}
+Carved below_top_by_(Carved low,int mm){int high=low.grain[low.tri[0]*3+1];for(int i=0;i<low.tri.len();i+=1){high=m_max(high,low.grain[low.tri[i]*3+1]);}
+    return from_below_(low,high-mm*PER_MM);}
+// The ends of a scarf, laid on whatever hangs open beneath them: wherever some of it would be inside, that much of it and what is round it comes out by as much, front and back alike.
+const int SQUARE_=20*PER_MM;const int ACROSS_=24;const int DOWN_=48;
+int square_of_(At_ chest,P3 at){P3 q=chest.back(at);int x=q.x/SQUARE_+ACROSS_/2;int y=DOWN_/2-q.y/SQUARE_;if(q.z<0||x<1||y<1||x>ACROSS_-2||y>DOWN_-2){return -1;}return y*ACROSS_+x;}
+void laid_over_(Carved r,At_ chest,Felt f,Glade g,int clear){List<int> out=new List<int>(ACROSS_*DOWN_,0);List<int> where=new List<int>();
+    for(int i=0;i<r.pos.len();i+=3){int k=square_of_(chest,p3(r.pos[i],r.pos[i+1],r.pos[i+2]));where.push(k);if(k>=0){out[k]=m_max(out[k],above_(f,g,r.pos[i],r.pos[i+1],r.pos[i+2],clear));}}
+    for(int pass=0;pass<2;pass+=1){List<int> was=out;out=new List<int>(ACROSS_*DOWN_,0);for(int y=1;y<DOWN_-1;y+=1){for(int x=1;x<ACROSS_-1;x+=1){int most=0;int sum=0;for(int dy=-1;dy<=1;dy+=1){for(int dx=-1;dx<=1;dx+=1){int v=was[(y+dy)*ACROSS_+x+dx];most=m_max(most,v);sum+=v;}}if(pass==0){out[y*ACROSS_+x]=most;}else{out[y*ACROSS_+x]=sum/9;}}}}
+    for(int v=0;v<where.len();v+=1){if(where[v]<0){continue;}int d=out[where[v]];P3 q=along_by(p3(r.pos[v*3],r.pos[v*3+1],r.pos[v*3+2]),chest.z,d);r.pos[v*3]=q.x;r.pos[v*3+1]=q.y;r.pos[v*3+2]=q.z;}size_up(r);}
+// What is worn over the rest, or a polo. `a` has been entered; `under`: what it wears on top, as it hangs.
+export List<Carved> over_it(Athlete a,Outfit o,Paints p,Felt f){List<Carved> l=new List<Carved>();Physique b=a.b;int two=shade_(o,1);int three=shade_(o,2);
+    int over=o.over_at();if(over>=0){PlainGarment g=o.clothes[over];if(let c=front_of(g,b.woman)){Shirt s=shirt_worn(c,g.open,b);Glade beneath=a.worn[1].plain();if(closed_(o)){beneath=a.worn[0].plain();}s.put_on(b,a.pose,40,f,beneath);
+        int button=0x3A332C;if(closed_(o)){button=mixed_(g.ink[0],0xE8E4DA);}if(g.paint==DENIM){button=0xB08A4E;}Carved made=s.sewn(p.kit(new Strip_{style:g.pattern,a:g.ink[0],b:g.ink[1],c:g.ink[2],number:0,cloth:g.paint}),p.kit(new Strip_{style:0,a:button,b:0x222222,c:0,number:0,cloth:SHIRT_BUTTON}),f,beneath);if(g.paint==QUILTED){puffed(made,s.solid,13);}l.push(made);}}
+    if(o.scarf>=0){int thick=16;if(o.top().cut.kind!=Kind.Dress){thick=14+o.top().cut.ease;}if(o.covered()){thick=36;}if(paint_over_(o)==QUILTED){thick=50;}Carved scarf=scarf_on(a,f,p.kit(new Strip_{style:o.scarf,a:three,b:two,c:shade_(o,0),number:0,cloth:JUMPER_KNIT}),thick,330+pick_(o.set,32,120),o.set);if(l.len()>0){laid_over_(scarf,a.rig.chest,f,glade(l[0]),4*PER_MM);}l.push(scarf);}
+    int over_=o.top().cut.ease+3;if(o.covered()){over_=26;}if(closed_(o)){over_=16;}if(paint_over_(o)==QUILTED||paint_over_(o)==WOOLLEN){over_=44;}
+    if(o.bag>=0){int dye=0x4A3A2C;int m=pick_(o.set*7+o.swap,70,4);if(m==1){dye=0x24262B;}if(m==2){dye=shade_(o,2);}if(m==3){dye=0x6B7056;}List<Carved> bag=bag_on(a,f,p.kit(new Strip_{style:0,a:dye,b:dye,c:dye,number:0,cloth:DRILL}),o.bag,over_);for(int i=0;i<bag.len();i+=1){l.push(bag[i]);}}
+    if(o.shaded){l.push(sunglasses_on(a,p.kit(new Strip_{style:0,a:0x17181B,b:0x17181B,c:0x17181B,number:0,cloth:DRILL})));}
+    if(o.hat>=CAP){int c=three;if(o.hat==SUN_HAT){c=0xD9C8A2;}if(o.hat==BUCKET&&o.swap==0){c=shade_(o,1);}l.push(hat_on(a,p.kit(new Strip_{style:0,a:c,b:c,c:c,number:0,cloth:DRILL}),o.hat));}
+    else if(o.hat>=0){int c=three;if(o.scarf>=0&&o.swap==1){c=two;}l.push(beanie_on(a,p.kit(new Strip_{style:o.hat,a:c,b:shade_(o,0),c:two,number:0,cloth:JUMPER_KNIT})));}return l;}
+export int mixed_(int a,int b){return (((((a>>16)&255)+((b>>16)&255))/2)<<16)|(((((a>>8)&255)+((b>>8)&255))/2)<<8)|(((a&255)+(b&255))/2);}
