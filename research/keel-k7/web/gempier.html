@@ -234,7 +234,7 @@ $('menu').onkeydown=e=>{const b=[...$('menu').children],i=b.indexOf(document.act
 addEventListener('pointerdown',e=>{if(!$('menu').hidden&&!$('menu').contains(e.target)&&!$('pad').contains(e.target))menu(null,false)});
 const label=()=>{if(!$('menu').hidden)menu(page,false)};
 const pause=()=>{if(reel>=0)return;if(!$('card').hidden)return start();if(R(4)>=T.end-2)return start();play=!play;$('p').textContent=play?'Pause':'Continue'},spd=()=>{rate={1:4,4:16,16:1}[rate];label()},look=()=>{cam=cam>=8?-1:cam+1;label()};
-$('p').onclick=pause;$('go').onclick=start;$('wet').onclick=()=>{if(T.end)weather(1);else first=1;start()};
+$('p').onclick=pause;$('go').onclick=start;$('wet').onclick=()=>{first=1;if(voyage.whole)weather(1);start()};
 addEventListener('keydown',e=>{const b=e.target.tagName=='BUTTON';if(e.key==' '&&!b){e.preventDefault();pause()}else if(!e.repeat)({c:look,x:spd})[e.key.toLowerCase()]?.();if(ready&&reel<0&&(e.key=='ArrowRight'||e.key=='ArrowLeft')){e.preventDefault();$('card').hidden=true;jump(R(4)+(e.key=='ArrowRight'?300:-300))}});
 const bar=$('bar');let sl=false;const at=e=>{if(!ready)return;$('card').hidden=true;jump(T.end*(e.clientX/innerWidth))};bar.onpointerdown=e=>{sl=true;bar.setPointerCapture(e.pointerId);at(e)};bar.onpointermove=e=>{if(sl)at(e)};bar.onpointerup=bar.onpointercancel=()=>{sl=false;play=true;$('p').textContent='Pause'};
 // Safari would make the whole page larger with the same two fingers.
@@ -293,7 +293,7 @@ window.voyage={weather,film(on){film=on;if(on&&!touched_)cam=-1},read:R,jump,sta
   const got=async(n,as)=>{await load(n,as);if(M.GL.currentContext.GLctx.isContextLost())throw Error('the graphics stopped.');upload(n,PACK.indexOf(n));arrived(n)};
   if(FEW){await few([...SMALL,...QUICK],3,n=>got(n,QUICK.includes(n)?'f_':''))}else{let k=0;await few(PACK.filter(n=>n&&!LATER.test(n)),8,async n=>{await got(n);say('',`Loading the harbour… ${++k}`)})}
   coast=await(await asked['coast.json']).json();mark('models');marks();if(first){await few(PACK.filter(n=>/^jacket/.test(n)),3,n=>got(n).catch(e=>lost.add(n)));weather(first)}
-  ready=true;hud();if(reel<0)say('','');if(PHONE&&!film)await gently();if(day)cam=-1;voyage.whole=true;mark('sail');if(!FEW||film||fell)arrive();if(!wanted&&fell&&reel<0)say('','Last time it stopped at: '+fell+'. This time with less ('+spare+').');
+  ready=true;hud();if(reel<0)say('','');if(PHONE&&!film)await gently();if(first&&!day)weather(first);if(day)cam=-1;voyage.whole=true;mark('sail');if(!FEW||film||fell)arrive();if(!wanted&&fell&&reel<0)say('','Last time it stopped at: '+fell+'. This time with less ('+spare+').');
   // Everything else, while she sails: one at a time, always the one wanted soonest from where she is now.
   const rest=PACK.filter(n=>n&&!FOUL.test(n)&&!SMALL.includes(n)&&(FEW?!(QUICK.includes(n)&&spare>1):LATER.test(n))&&!(spare>2&&LATER.test(n)&&n!='ladycutler')),soon=n=>{if(!live&&BETTER.test(n))return -1e6;if(bare.has(n)||awaited(n))return -1e5;const d=wants(n)-R(4),had=H[PACK.indexOf(n)]?600:0;return(d<0?-d*.02:d)+had};
   const behind=async()=>{await few(Array(rest.length).fill(0),FEW?1:6,async()=>{rest.sort((a,b)=>soon(a)-soon(b));const n=rest.shift();try{if(PHONE)step('bringing in '+n);await load(n);if(ready){upload(n,PACK.indexOf(n));fresh=20}if(!live&&!rest.some(n=>BETTER.test(n)))arrive()}catch(e){lost.add(n);console.warn(e.message);if(BETTER.test(n))arrive()}if(PHONE)await new Promise(f=>setTimeout(f,60))});mark('all');voyage.all=true;if(PHONE)setTimeout(()=>step(''),45000)};
