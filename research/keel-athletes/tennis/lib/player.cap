@@ -1,32 +1,8 @@
-// Keel tennis: players. Somebody at a stroke on a blue hard court, for lib/camera of the athletes library.
+// Keel tennis: player. The players as people: the face, hair and kit that go with each body of lib/who. They are invented and are nobody.
 //
-//   Act x=player_at(FOREHAND_DRIVE,p);   Camera_ c=x.view();   court_round(c);   x.stand_in(c,ms);   Pixmap q=c.take(960,1200,48);
-//   Camera_ c=grip_view(x,ms,-60);                                  the same moment from close by the hand on the racquet
-//
-// The players are invented and are nobody. The court is Rod Laver Arena's blue; its wall and the crowd beyond it are far out of focus, so they are put in as patches of colour only.
-const int COURT_BLUE=0x2C5C9E;const int EDGE_BLUE=0x2F76B2;const int CHALK=0xF1F2EF;
-void slab_(Carved f,int part,P3 a,P3 b,P3 c,P3 d,P3 n){int base=f.pos.len()/3;List<P3> l=new List<P3>();l.push(a);l.push(b);l.push(c);l.push(d);for(int i=0;i<4;i+=1){P3 q=l[i];f.pos.push(q.x);f.pos.push(q.y);f.pos.push(q.z);f.nor.push(n.x>>6);f.nor.push(n.y>>6);f.nor.push(n.z>>6);f.grain.push(q.x);f.grain.push(q.y);f.grain.push(q.z);}f.face_(part,base,base+1,base+2,false);f.face_(part,base,base+2,base+3,false);}
-void lay_flat_(Carved f,int part,int x0,int z0,int x1,int z1,int y){int k=PER_MM;slab_(f,part,p3(x0*k,y,z0*k),p3(x0*k,y,z1*k),p3(x1*k,y,z1*k),p3(x1*k,y,z0*k),p3(0,WHOLE,0));}
-// A player stands just behind the baseline, facing +z, where the net is.
-export void court_round(Camera_ c){Carved f=carved();int in_=f.part(OF_PLAIN,COURT_BLUE,3);int edge=f.part(OF_PLAIN,EDGE_BLUE,3);int chalk=f.part(OF_PLAIN,CHALK,3);for(int i=0;i<3;i+=1){f.parts[i].extra=900;}
-    int line=700;int half=DOUBLES_WIDE/2;lay_flat_(f,edge,-14000,-14000,14000,14000,2);lay_flat_(f,in_,-half,line,half,14000,5);lay_flat_(f,chalk,-half,line-BASELINE_WIDE,half,line,8);
-    for(int e=-1;e<=1;e+=2){int s=e*SINGLES_WIDE/2;lay_flat_(f,chalk,m_min(s,s-e*LINE_WIDE),line,m_max(s,s-e*LINE_WIDE),14000,8);int d=e*half;lay_flat_(f,chalk,m_min(d,d-e*LINE_WIDE),line,m_max(d,d-e*LINE_WIDE),14000,8);}lay_flat_(f,chalk,-LINE_WIDE/2,line,LINE_WIDE/2,line+100,8);
-    size_up(f);c.stand(f);
-    // the wall, and people in rows above it, only where this camera looks
-    Carved g=carved();int wall=g.part(OF_PLAIN,0x1F4F8F,3);g.parts[wall].extra=700;List<int> dress=nums("1513758 5001045 5914160 1780292 7035472 2500910 6053990 2833715 1316121 4860460");for(int i=0;i<dress.len();i+=1){g.parts[g.part(OF_PLAIN,dress[i],3)].extra=900;}
-    P3 way=one_long(p3(c.to.x-c.from.x,0,c.to.z-c.from.z));P3 side=p3(way.z,0,-way.x);int per=PER_MM;if((way.x>>10)*(c.sun.x>>10)>0){c.sun=p3(-c.sun.x,c.sun.y,c.sun.z);}     // the sun is behind whoever takes the picture
-    P3 foot=along_by(p3(c.to.x,0,c.to.z),way,11500*per);P3 back=p3(-way.x,0,-way.z);
-    P3 l=along_by(foot,side,-9000*per);P3 r=along_by(foot,side,9000*per);slab_(g,wall,l,r,p3(r.x,1300*per,r.z),p3(l.x,1300*per,l.z),back);
-    for(int row=0;row<9;row+=1){P3 at_=along_by(foot,way,(500+row*800)*per);int y0=1000+row*420;for(int i=0;i<40;i+=1){int x=-9200+i*460+(row&1)*230;int part=1+dice(row*41+i,3)%10;P3 a=along_by(at_,side,x*per);P3 b=along_by(at_,side,(x+400)*per);int high=y0+620+dice(row*41+i,4)*90/1023;slab_(g,part,p3(a.x,y0*per,a.z),p3(b.x,y0*per,b.z),p3(b.x,high*per,b.z),p3(a.x,high*per,a.z),back);
-            P3 u=along_by(at_,side,(x+110)*per);P3 v=along_by(at_,side,(x+290)*per);int skin=5;if(dice(row*41+i,5)>400){skin=2;}if(dice(row*41+i,6)>800){skin=3;}slab_(g,skin,p3(u.x,high*per,u.z),p3(v.x,high*per,v.z),p3(v.x,(high+230)*per,v.z),p3(u.x,(high+230)*per,u.z),back);}
-        P3 e=along_by(at_,way,300*per);P3 a=along_by(e,side,-9200*per);P3 b=along_by(e,side,9200*per);slab_(g,9,p3(a.x,y0*per,a.z),p3(b.x,y0*per,b.z),p3(b.x,(y0+950)*per,b.z),p3(a.x,(y0+950)*per,a.z),back);}
-    size_up(g);c.stand(g);}
+//   Athlete a=player_like(IN_WHITE,p);       the two who play the rally are dressed as the two women at a stroke
 export void whites_(Athlete a,Paints p,int trim){a.socks=kit_(p,0,0xF3F1EA,0,0,0,0);a.sock_top=260;a.shoe=new Shoe{upper:0xE4E4DF,sole:0xDAD6CA,trim:trim,kind:1};a.air=p3(1200,-9400,-1800);}
-Act on_court_(Athlete a,int which,Paints p){Movement m=to_send(a.b,stroke(which),usual_speed(which),usual_face(which));Played g=played(a.b,m);P3 h=g.hip_at(m.strikes);return new Act{a:a,m:m,g:g,p:p,gear:RACQUET,ball:4,bounce:100,home:p3(h.x,0,h.z),middle:p3(0,950,150),field:ON_COURT,turn:-30,far:10000,up:1100,lens:150,high:125,hood:-1,lead:new Lead{at:0,grip:p3(0,0,0),along:p3(0,WHOLE,0),face:p3(0,0,WHOLE)}};}
-// Who plays which stroke in the pictures.
-export Act player_at(int which,Paints p){
-    if(which==BACKHAND_DRIVE||which==FOREHAND_VOLLEY){Athlete a=athlete(adult_of(Grown.Woman,1770,68,25).trained(820),53);a.feels(0,160,280,260);a.under=kit_(p,0,0x16171B,0x16171B,0x16171B,0,0);a.b.melanin=820;a.hair=0x120E0D;a.cut=BUN;a.b.own=211;colours_(a,p,2,0xE8B93A,0x1D2433,0xF4F3EE,0,0);a.leg=150;a.loose=24;whites_(a,p,0xE8B93A);Act x=on_court_(a,which,p);x.turn=34;x.middle=p3(120,950,150);return x;}
-    if(which==FLAT_SERVE||which==SMASH){Athlete a=athlete(adult_of(Grown.Woman,1810,72,28).trained(800),19);a.feels(0,300,240,240);a.under=kit_(p,0,0x16171B,0x16171B,0x16171B,0,0);a.b.melanin=300;a.hair=0x5A3A22;a.cut=PONYTAIL;a.b.own=212;colours_(a,p,2,0xF2F2EE,0x18707A,0x18707A,0,0);a.leg=150;a.loose=24;whites_(a,p,0x18707A);Act x=on_court_(a,which,p);x.turn=-34;x.middle=p3(0,1450,40);x.lens=122;return x;}
-    Athlete a=athlete(adult_of(Grown.Man,1860,82,26).trained(780),64);a.feels(0,160,300,260);a.b.melanin=560;a.b.own=213;a.hair=0x1C1512;a.shadow=350;a.cut=SHORT;a.top=kit_(p,0,0xF3F4F0,0xF3F4F0,0xC8452E,0,0);a.sleeve=200;a.neck=66;a.bottoms=kit_(p,6,0x1D2F4F,0xF3F4F0,0xF3F4F0,0,0);a.leg=230;a.loose=24;whites_(a,p,0xC8452E);Act x=on_court_(a,which,p);if(which==BACKHAND_SLICE||which==BACKHAND_VOLLEY){x.turn=34;}return x;}
-// Close by the hand on the racquet. turn: degrees round from straight in front.
-export Camera_ grip_view(Act x,int ms,int turn){Stance s=x.g.at(x.a.b,ms);s.n[0]=s.n[0]-x.home.x/PER_MM;s.n[2]=s.n[2]-x.home.z/PER_MM;Rig r=boned(x.a.b,s);Lead l=x.g.gear_in(x.a.b,r,x.m.led_at(ms));Camera_ c=view_(x.p,along_by(l.grip,l.along,40*PER_MM),turn,6000,l.grip.y/PER_MM+500,440,11);c.field=ON_COURT;return c;}
+export Athlete player_like(int who,Paints p){Physique b=player_build(who);Athlete a=athlete(b,64);
+    if(who==IN_YELLOW||who==FAR_ONE){a=athlete(b,53);a.feels(0,160,280,260);a.under=kit_(p,0,0x16171B,0x16171B,0x16171B,0,0);a.b.melanin=820;a.hair=0x120E0D;a.cut=BUN;a.b.own=211;colours_(a,p,2,0xE8B93A,0x1D2433,0xF4F3EE,0,0);a.leg=150;a.loose=24;whites_(a,p,0xE8B93A);return a;}
+    if(who==IN_WHITE||who==NEAR_ONE){a=athlete(b,19);a.feels(0,300,240,240);a.under=kit_(p,0,0x16171B,0x16171B,0x16171B,0,0);a.b.melanin=300;a.hair=0x5A3A22;a.cut=PONYTAIL;a.b.own=212;colours_(a,p,2,0xF2F2EE,0x18707A,0x18707A,0,0);a.leg=150;a.loose=24;whites_(a,p,0x18707A);return a;}
+    a.feels(0,160,300,260);a.b.melanin=560;a.b.own=213;a.hair=0x1C1512;a.shadow=350;a.cut=SHORT;a.top=kit_(p,0,0xF3F4F0,0xF3F4F0,0xC8452E,0,0);a.sleeve=200;a.neck=66;a.bottoms=kit_(p,6,0x1D2F4F,0xF3F4F0,0xF3F4F0,0,0);a.leg=230;a.loose=24;whites_(a,p,0xC8452E);return a;}

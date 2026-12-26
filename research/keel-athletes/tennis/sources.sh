@@ -1,6 +1,15 @@
 # Which files make up each program. Sourced by check.sh, from the repository's top; $T is this folder. The players come from Keel's athletes and the arena from Keel sport, whose own sources.sh are used.
 # The two are never built into one program: they share names.
 COURT="$T/lib/court.cap $T/lib/flight.cap $T/lib/strings.cap $T/lib/aim.cap $T/lib/score.cap"
-N=research/keel-athletes; . "$N/sources.sh"; PLAYED="$(leaving "png crowd three" $LEAN_) $N/holding/none.cap $N/lib/sender.cap $N/lib/carry.cap $N/lib/matches.cap $COURT $T/lib/strokes.cap $T/lib/clear.cap $T/lib/running.cap $T/lib/rally.cap $T/lib/player.cap $T/lib/cast.cap $T/lib/crew.cap"; PICTURED="$PLAYED lib/shroud/png.cap"       # PICTURED: for a program that writes a picture
-O=research/keel-cloth/onto; KITTED="$(leaving "no_knit" $PICTURED) $O/knit.cap $O/teamwear.cap $T/lib/kit.cap"       # KITTED: for one whose players wear clothes that hang and swing
+N=research/keel-athletes; . "$N/sources.sh"
+# Working out how somebody moves and drawing them are programs apart, with a file between (lib/told): together they are past the compiler's limit on size.
+# MEASURED: the strokes, the running and the rally, by the bones, with nobody drawn.
+RALLY="$COURT $T/lib/strokes.cap $T/lib/clear.cap $T/lib/running.cap $T/lib/who.cap $T/lib/rally.cap $T/lib/cast.cap"; ROWS=$N/football/moves/taken.cap
+MEASURED="$(leaving "sports three" $MOVING) $RALLY $ROWS $T/lib/told.cap"
+# KITTED: the players drawn, in clothes that hang and swing (keel-cloth), with nothing that works a rally out.
+O=research/keel-cloth/onto; PEOPLE_="$(leaving "crowd feeling three sports plays scenes gait anyone png no_knit" $LEAN_)"
+KITTED="$PEOPLE_ $O/knit.cap $O/teamwear.cap $ROWS $T/lib/court.cap $T/lib/stage.cap $T/lib/who.cap $T/lib/told.cap $T/lib/player.cap $T/lib/kit.cap"
+# CREWED: the umpire and the ball crew, worked out and drawn.
+CREWED="$(leaving "png crowd three sports scenes oval" $LEAN_) $N/lib/sender.cap $N/lib/carry.cap $(leaving clear $RALLY) $T/lib/stage.cap $T/lib/player.cap $T/lib/crew.cap"
+FIGURE_="$N/lib/sender.cap $N/lib/carry.cap $T/lib/actor.cap"            # after $KITTED: for one that writes people out for the arena
 S=research/keel-sport; N=research/keel-twin; . "$S/sources.sh"; ARENA="$SPORT $T/lib/court.cap $T/venues/rod_laver.cap"
