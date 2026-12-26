@@ -1,0 +1,29 @@
+// expect: error[CWE-252]: 'slot' may hold, passed with it to stash(), the Saved that save() returned
+// spec: types.enum types.list stmt.match decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A data enum whose payload is a list of results is a container too (decision of 23 December
+// 2026): stash() may store the result in that list, so slot holds it afterwards and must be read.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+data enum Slot { Many(List<Saved> xs), Empty }
+void stash(Slot slot, Saved v) {
+    match (slot) {
+        case Many(xs) { xs.push(v); }
+        case Empty {}
+    }
+}
+int main() {
+    Slot slot = Slot.Many(new List<Saved>());
+    stash(slot, save(-1));
+    return 0;
+}

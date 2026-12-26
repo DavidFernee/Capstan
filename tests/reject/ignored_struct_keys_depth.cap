@@ -1,0 +1,46 @@
+// expect: error[CWE-252]: 'x' holds the L1 that make() returned
+// spec: types.enum types.struct decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A struct is followed field by field to four levels of nesting; below that a struct field is
+// held whole. Reading the two results six levels down one by one does not read it.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+struct L6 {
+    Saved a;
+    Saved b;
+}
+struct L5 {
+    L6 l6;
+}
+struct L4 {
+    L5 l5;
+}
+struct L3 {
+    L4 l4;
+}
+struct L2 {
+    L3 l3;
+}
+struct L1 {
+    L2 l2;
+}
+L1 make() {
+    return new L1{l2: new L2{l3: new L3{l4: new L4{l5: new L5{l6: new L6{a: save(1), b: save(-1)}}}}}};
+}
+int main() {
+    L1 x = make();
+    int n = 0;
+    if (x.l2.l3.l4.l5.l6.a == Saved.Written) { n += 1; }
+    if (x.l2.l3.l4.l5.l6.b == Saved.Written) { n += 1; }
+    return n;
+}
