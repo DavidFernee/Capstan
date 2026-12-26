@@ -7,8 +7,8 @@
 # PVH note. Exit codes reach the harness through QEMU's isa-debug-exit device: QEMU exits
 # with (code << 1) | 1, so a clean halt (code 0) is 1 and a failed run-time check (101) is 203.
 #
-# Exit status: 0 all cases passed; 1 a case failed; 3 QEMU is not installed (the caller
-# reports the gate as deferred rather than passed).
+# Exit status: 0 all cases passed; 1 a case failed; 3 QEMU, or a tool for the ARM case, is not
+# installed (the caller reports the gate as deferred rather than passed).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -180,10 +180,17 @@ build robot "$ROOT/kernel/robot_image.cap" && {
 }
 
 # 12. The page tables that will keep programs apart (gate H1). The image above does not load them yet, so
-#     a test program does, and lets user-mode code try every page that is not its own.
+#     a test program does, and lets user-mode code try every page that is not its own. The kernel does
+#     not run on ARM yet, but its page tables for ARM are held against such a processor too.
+missing=""
 if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trace" 2>"$tmp/space.err" &&
-    QEMU="$QEMU" $PY "$ROOT/tests/helm/space.py" "$ROOT" "$tmp/space.trace" >"$tmp/space.out" 2>&1; then
+    QEMU="$QEMU" $PY "$ROOT/tests/helm/space.py" "$ROOT" "$tmp/space.trace" x86 >"$tmp/space.out" 2>&1; then
     pass
+    status=0
+    $PY "$ROOT/tests/helm/space.py" "$ROOT" "$tmp/space.trace" arm >"$tmp/space.out" 2>&1 || status=$?
+    if (( status == 0 )); then pass
+    elif (( status == 3 )); then missing="$(cat "$tmp/space.out")"
+    else fail "programs' memory maps on ARM: $(tail -12 "$tmp/space.out")"; fi
 else
     fail "programs' memory maps: $(tail -12 "$tmp/space.err" "$tmp/space.out" 2>&1)"
 fi
@@ -192,4 +199,8 @@ if (( fails > 0 )); then
     echo "Helm H0-C: $fails case(s) failed, $passed passed"
     exit 1
 fi
-echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, no writable executable page, the robot image, page tables that keep programs apart)"
+if [[ -n "$missing" ]]; then
+    echo "the ARM memory maps were not tried ($missing); the other $passed checks pass"
+    exit 3
+fi
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, no writable executable page, the robot image, page tables that keep programs apart on x86-64 and on 64-bit ARM)"

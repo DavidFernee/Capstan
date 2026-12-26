@@ -1,0 +1,40 @@
+// Run only in a logging build (see tests/run.sh): the theorems about the motion gate are re-derived by
+// the checker that shares no code with the proof kernel, and what it derived is the proof kernel's
+// statement. The rules about single operations are re-derived one at a time, and the rest from them:
+// all at once needs more memory than a test machine has.
+import "motion_gate.cap";
+import "replay.cap";
+import "serialise.cap";
+import "thm_stmt.cap";
+
+// The serialiser's marks must be above those it left before, so written counts the lines so far.
+bool rederived(Thm th, List<int> written) {
+    Replay st = replay_new();
+    List<string> lines = serialise(th, written[0]);
+    written[0] = written[0] + lines.len();
+    return replay_cert(st, lines, "th") == "ok" && replay_statement(st, "th") == thm_statement(th);
+}
+
+test "replay: a stopped robot has no power or is lowered gently, and only a reset starts it again" {
+    assert(hol_logging());
+    GateProof g = gate_words(authority_kernel_words());
+    List<Thm> rules = new List<Thm>();
+    List<int> written = new List<int>();
+    written.push(0);
+    for (int i = 0; i < gate_rule_count(); i += 1) {
+        if (let rule = gate_rule(g, i)) {
+            assert(hol_hyp_count(rule) == 0 && rederived(rule, written));
+            // from here on it is assumed, so the proof just checked can be forgotten
+            add_all(rules, thms(hol_assume(hol_concl(rule)), none, none, none));
+        }
+    }
+    assert(rules.len() == gate_rule_count());
+    gate_conclude(g, rules);
+    if (let th = g.powerless) {
+        // every hypothesis is one of the rules
+        assert(rederived(th, written));
+        Thm? left = th;
+        for (int i = 0; i < rules.len(); i += 1) { left = disch(hol_concl(rules[i]), left); }
+        if (let whole = left) { assert(hol_hyp_count(whole) == 0); } else { assert(false); }
+    } else { assert(false); }
+}

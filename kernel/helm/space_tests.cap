@@ -6,6 +6,13 @@ const int KERNEL_END = 2048;
 const int KERNEL_TABLE = 768;
 const int TABLES = 2048;
 
+// Both machines have the same memory here; on a real ARM board the kernel's does not start at 0.
+Machine machine(bool arm, int table_pages) {
+    Processor processor = Processor.X86;
+    if (arm) { processor = Processor.Arm; }
+    return new Machine{processor: processor, kernel_first: 0, kernel_end: KERNEL_END, kernel_table: KERNEL_TABLE, first_table: TABLES, table_pages: table_pages};
+}
+
 Image image_of(int first, Use last) {
     List<Part> parts = new List<Part>();
     parts.push(new Part{use: Use.Code, first: first, pages: 2});
@@ -45,10 +52,12 @@ List<int> chance_for(int parts, int seed) {
     return chance;
 }
 
-Built build(List<Image> images, int seed) {
+Built build(List<Image> images, int seed) { return build_on(images, machine(false, 64), seed); }
+
+Built build_on(List<Image> images, Machine on, int seed) {
     int parts = 0;
     for (int i = 0; i < images.len(); i += 1) { parts += images[i].parts.len(); }
-    return spaces_build(images, TABLES, 64, KERNEL_TABLE, KERNEL_END, chance_for(parts, seed));
+    return spaces_build(images, on, chance_for(parts, seed));
 }
 
 string refusal(Built b) {
@@ -126,7 +135,7 @@ test "the largest part fits wherever chance puts it, with empty pages around it"
     images.push(new Image{parts: parts});
     // 254 is the largest draw there is for the last table; -1 has every bit set
     for (int c = -1; c < 256; c += 1) {
-        match (spaces_build(images, TABLES, 4, KERNEL_TABLE, KERNEL_END, new List<int>(SPACE_CHANCE, c))) {
+        match (spaces_build(images, machine(false, 4), new List<int>(SPACE_CHANCE, c))) {
             case Refused(why) { assert(why == "built"); }
             case Safe(s) {
                 int at = s.places[0][0];
@@ -159,61 +168,100 @@ test "programs that would share a page, or hold the kernel's or a table, are ref
 
 test "without chance for every part, or memory for every table, nothing is built" {
     List<Image> images = two();
-    assert(refusal(spaces_build(images, TABLES, 64, KERNEL_TABLE, KERNEL_END, new List<int>())) == "not enough chance to place every part");
-    assert(refusal(spaces_build(images, TABLES, 64, KERNEL_TABLE, KERNEL_END, chance_for(5, 1))) == "not enough chance to place every part");
+    assert(refusal(spaces_build(images, machine(false, 64), new List<int>())) == "not enough chance to place every part");
+    assert(refusal(spaces_build(images, machine(false, 64), chance_for(5, 1))) == "not enough chance to place every part");
     for (int pages = 1; pages < 20; pages += 1) {
-        assert(refusal(spaces_build(images, TABLES, pages, KERNEL_TABLE, KERNEL_END, chance_for(6, 1))) == "no memory for the tables");
+        assert(refusal(spaces_build(images, machine(false, pages), chance_for(6, 1))) == "no memory for the tables");
     }
-    assert(refusal(spaces_build(images, TABLES, 20, KERNEL_TABLE, KERNEL_END, chance_for(6, 1))) == "built 2");
-    assert(refusal(spaces_build(images, KERNEL_END - 1, 64, KERNEL_TABLE, KERNEL_END, chance_for(6, 1))) == "no memory for the tables");
-    assert(refusal(spaces_build(images, TABLES, 64, KERNEL_END, KERNEL_END, chance_for(6, 1))) == "the kernel's table is not in its memory");
+    assert(refusal(spaces_build(images, machine(false, 20), chance_for(6, 1))) == "built 2");
+    Machine odd = machine(false, 64);
+    odd.first_table = KERNEL_END - 1;
+    assert(refusal(spaces_build(images, odd, chance_for(6, 1))) == "no memory for the tables");
+    odd = machine(false, 64);
+    odd.kernel_table = KERNEL_END;
+    assert(refusal(spaces_build(images, odd, chance_for(6, 1))) == "the kernel's table is not in its memory");
+    odd = machine(true, 64);
+    odd.kernel_first = KERNEL_TABLE + 1;
+    assert(refusal(spaces_build(images, odd, chance_for(6, 1))) == "the kernel's table is not in its memory");
 }
 
-test "a change to any one bit of a map is noticed, unless it leads to the program's own page of the same use" {
+// Change every bit of every entry in use, and of a sample of the empty ones. Returns how many changes
+// still pass: those that lead to another of the same program's pages, of the same use.
+int unnoticed(Spaces s, List<Image> images, Machine on) {
+    int tried = 0;
+    int same = 0;
+    for (int w = 0; w < s.tables.taken * SPACE_ENTRIES; w += 1) {
+        int was = s.tables.words[w];
+        if (was == 0 && w % 97 != 0) { continue; }
+        int bit = 1;
+        for (int b = 0; b < 64; b += 1) {
+            s.tables.words[w] = was ^ bit;
+            if (spaces_safe(s, images, on)) {
+                assert((was ^ s.tables.words[w]) >= SPACE_PAGE && (was ^ s.tables.words[w]) < 4 * SPACE_PAGE);
+                same += 1;
+            }
+            if (b < 62) { bit = bit * 2; } else { bit = NEVER_RUN; }
+            tried += 1;
+        }
+        s.tables.words[w] = was;
+    }
+    assert(tried > 5000);
+    return same;
+}
+
+bool any_change_is_noticed(bool arm) {
     List<Image> images = two();
-    match (build(images, 3)) {
+    Machine on = machine(arm, 64);
+    match (build_on(images, on, 3)) {
         case Refused(why) { assert(why == "built"); }
         case Safe(s) {
-            assert(spaces_safe(s, images));
-            int tried = 0;
-            int same = 0;
-            for (int w = 0; w < s.tables.taken * SPACE_ENTRIES; w += 1) {
-                int was = s.tables.words[w];
-                // every entry in use, and a sample of the empty ones
-                if (was == 0 && w % 97 != 0) { continue; }
-                int bit = 1;
-                for (int b = 0; b < 64; b += 1) {
-                    s.tables.words[w] = was ^ bit;
-                    if (spaces_safe(s, images)) {
-                        // still one of the same program's pages, for the same use
-                        assert((was ^ s.tables.words[w]) >= SPACE_PAGE && (was ^ s.tables.words[w]) < 4 * SPACE_PAGE);
-                        same += 1;
-                    }
-                    if (b < 62) { bit = bit * 2; } else { bit = NEVER_RUN; }
-                    tried += 1;
-                }
-                s.tables.words[w] = was;
-            }
-            assert(tried > 5000);
+            assert(spaces_safe(s, images, on));
             // 8192 and 8193; 8195 to 8197; 8198 and 8199; 8201 to 8203: a pair one bit apart counts twice
-            assert(same == 10);
-            assert(spaces_safe(s, images));
+            assert(unnoticed(s, images, on) == 10);
+            assert(spaces_safe(s, images, on));
             int root = s.roots[0];
             s.roots[0] = s.roots[1];
-            assert(!spaces_safe(s, images));
+            assert(!spaces_safe(s, images, on));
             s.roots[0] = root;
-            // the kernel's memory opened to programs in every map, and recorded as if that were meant
-            int closed = s.kernel_entry;
-            s.kernel_entry = closed | FOR_PROGRAMS;
-            for (int i = 0; i < s.roots.len(); i += 1) { s.tables.words[(s.roots[i] - TABLES) * SPACE_ENTRIES] = s.kernel_entry; }
-            assert(!spaces_safe(s, images));
-            s.kernel_entry = closed;
-            for (int i = 0; i < s.roots.len(); i += 1) { s.tables.words[(s.roots[i] - TABLES) * SPACE_ENTRIES] = closed; }
-            assert(spaces_safe(s, images));
-            // the same maps for programs that would share a page
-            assert(!spaces_safe(s, changed(1, 1, Use.Data, 8197, 1)));
-            s.kernel_end = 8193;
-            assert(!spaces_safe(s, images));
+            assert(spaces_safe(s, images, on));
+            // the same maps for programs that would share a page, for the other processor, and for a
+            // machine whose kernel or tables lie elsewhere
+            assert(!spaces_safe(s, changed(1, 1, Use.Data, 8197, 1), on));
+            assert(!spaces_safe(s, images, machine(!arm, 64)));
+            assert(!spaces_safe(s, images, machine(arm, 65)));
+            on.kernel_end = 8193;
+            assert(!spaces_safe(s, images, on));
+            return true;
         }
     }
+    return false;
+}
+
+test "a change to any one bit of a map is noticed, unless it leads to the program's own page of the same use" { assert(any_change_is_noticed(false)); }
+
+test "the same on ARM" { assert(any_change_is_noticed(true)); }
+
+test "on ARM each page allows what its use allows, and only devices may lie below the kernel" {
+    List<Image> images = two();
+    Machine on = machine(true, 64);
+    match (build_on(images, on, 7)) {
+        case Refused(why) { assert(why == "built"); }
+        case Safe(s) {
+            for (int i = 0; i < images.len(); i += 1) {
+                assert((entry_at(s.tables, s.roots[i], 0) & ARM_CLOSED) == ARM_CLOSED);
+                for (int n = 0; n < images[i].parts.len(); n += 1) {
+                    int entry = walk(s, i, s.places[i][n]);
+                    assert((entry & ARM_FOR_PROGRAMS) != 0 && (entry & ARM_KERNEL_NEVER_RUNS) != 0);
+                    assert(((entry & ARM_READ_ONLY) != 0) == (n < 2));
+                    assert(((entry & ARM_PROGRAMS_NEVER_RUN) == 0) == (n == 0));
+                    assert(((entry & ARM_ORDINARY) == ARM_ORDINARY) == (n < 2 || i == 0));
+                    assert(walk(s, i, s.places[i][n] - 1) == 0 && walk(s, i, s.places[i][n] + images[i].parts[n].pages) == 0);
+                }
+            }
+        }
+    }
+    on.kernel_first = 512;
+    assert(refusal(build_on(changed(0, 1, Use.Data, 100, 1), on, 1)) == "a part that is not a device lies below the kernel");
+    assert(refusal(build_on(changed(0, 1, Use.Registers, 100, 1), on, 1)) == "built 2");
+    assert(refusal(build_on(changed(0, 1, Use.Registers, 511, 2), on, 1)) == "a part lies in the kernel's memory or beyond the machine's");
 }

@@ -1,0 +1,509 @@
+// A stopped robot has no power, or is being let down gently (docs/schooner/RFC-schooner-robot.md section 6,
+// theorem PC-4).
+//
+// The gate, kernel/robot/motion_gate.cap, is the only program that tells the motors what to do.
+// tools/hol_gate_ops.py reads each of its operations into terms, and its first lines say what the names
+// in them mean. Here W stands for a gate's limits, `st tm jn ns nt ht`, and A for what an operation is
+// given and answers, `now n cs ct x o os oq`.
+//
+//     GATE_RULES W        what gate_new requires of the limits
+//     GATE_BEGINS k       the state gate_new makes
+//     OP_gate_tick W A k t    gate_tick takes state k to state t; and the same for each operation
+//     GATE_RUN W k u      any number of operations, except a reset, with any arguments
+//     GATE_LIFE W k u     any number of operations, resets too
+//     GENTLE jn ns nt k   no joint's command is above its speed and torque with a person near
+//     SAFE_GATE W k       the state is one of three; the clock is within the time a gate accepts; only a
+//                         stopping gate lowers, and gently; and its stop time has not passed
+//
+//     |- a new gate is safe, and off                                                    (begins)
+//     |- every state that a gate can ever reach is safe                                 (always)
+//     |- no operation but a reset leaves a gate that was stopped running, and each keeps the
+//        time at which the stop began                                                   (keeps)
+//     |- a reset sets a stopped gate running only once its stop time has passed         (reset)
+//     |- after a stop the gate is not running                                           (stop)
+//     |- take any state that a gate can reach and that is not running. After any operations but a
+//        reset, whatever the gate then tells any motor is: no power; or, if the gate was stopping,
+//        and less than its stop time, so less than ten seconds, after the stop began, to halt or to
+//        follow the lowering, with no more speed and torque than are allowed near a person   (powerless)
+//
+// The gate decides when it is asked: the time is the one it is given. That the motor driver asks often,
+// and lets go when nobody answers, is not proved here. Nor is where a joint goes while it is lowered,
+// only how fast and how hard. This is about the source, like authority_kernel.cap: it relies on the
+// tool's reading of it and on the compiler.
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+
+import "arith_dp.cap";
+import "authority_kernel.cap";
+import "facts.cap";
+import "gate_ops.cap";
+
+export struct GateProof {
+    AuthorityKernel a;
+    List<Thm> numbers;      // the choices as numbers, which tell them apart, and simple facts
+    List<Thm> limits;       // the parts of GATE_RULES
+    List<Thm> safe;         // the parts of SAFE_GATE W k
+    Thm? short;             // |- (st + x <= x) = F
+    Thm? begins;
+    List<Thm> keeps;        // for each operation but the reset, in the order of gate_ops()
+    Thm? reset;
+    Thm? stop;
+    Thm? step;              // the same for any of them
+    Thm? answer;            // what one gate_output says
+    Thm? always;
+    Thm? stays;             // a run from a stopped gate
+    Thm? powerless;
+}
+
+const string W = "st tm jn ns nt ht";
+const string A = "now n cs ct x o os oq";
+const string RESET = "gate_reset";
+const string RULES = "GATE_RULES " + W;
+const string SAFE = "SAFE_GATE " + W + " k";
+const string OFF = "k Gate_state 0 = STATE_Off";
+const string STOPPING = "k Gate_state 0 = STATE_Stopping";
+const string RUNNING = "k Gate_state 0 = STATE_Running";
+
+string op_of(string name, string from, string to) { return "OP_" + name + " " + W + " " + A + " " + from + " " + to; }
+
+export GateProof gate_proof() { return gate_proof_from(authority_kernel_words()); }
+
+export GateProof gate_proof_from(AuthorityKernel a) {
+    GateProof g = gate_words(a);
+    List<Thm> rules = new List<Thm>();
+    for (int i = 0; i < gate_rule_count(); i += 1) { add_all(rules, thms(gate_rule(g, i), none, none, none)); }
+    gate_conclude(g, rules);
+    return g;
+}
+
+// The definitions, and what follows from them alone.
+export GateProof gate_words(AuthorityKernel a) {
+    GateProof g = new GateProof{
+        a: a, numbers: new List<Thm>(), limits: new List<Thm>(), safe: new List<Thm>(), short: none, begins: none, keeps: new List<Thm>(), reset: none, stop: none,
+        step: none, answer: none, always: none, stays: none, powerless: none
+    };
+    gp_words(g);
+    gp_begins(g);
+    return g;
+}
+
+string joined(List<string> from, string joiner) {
+    string out = "";
+    for (int i = 0; i < from.len(); i += 1) {
+        if (i > 0) { out = out + joiner; }
+        out = out + from[i];
+    }
+    return out;
+}
+
+void number(GateProof g, string name, int n) {
+    define(g.a, name, numeral(n));
+    add_all(g.numbers, thms(definition(g.a, name), none, none, none));
+}
+
+void gp_words(GateProof g) {
+    AuthorityKernel a = g.a;
+    ctx_vars(a.ctx, "st tm jn now n x w o os oq", "num");
+    ctx_vars(a.ctx, "ns nt ht cs ct", "num -> num");
+    ctx_vars(a.ctx, "s", "num -> num -> num");
+    List<string> fields = gate_fields();
+    for (int i = 0; i < fields.len(); i += 1) { define(a, fields[i], numeral(i)); }
+    List<string> choices = texts("STATE_Off", "STATE_Running", "STATE_Stopping", "");
+    for (int i = 0; i < choices.len(); i += 1) { number(g, choices[i], i); }
+    choices = texts("OUT_Unpowered", "OUT_Halt", "OUT_Follow", "");
+    for (int i = 0; i < choices.len(); i += 1) { number(g, choices[i], i); }
+    add_all(g.numbers, a.rw);
+    if (let least = a.num.nm.et.dt.ot.le_0) { add_all(g.numbers, thms(gen(ak(a, "n"), eqt_intro(at(a, "n", least))), none, none, none)); }
+
+    define(a, "GATE_RULES", "\\" + W + ". " + gate_rules());
+    define(a, "GATE_BEGINS", "\\k. " + gate_start());
+    List<string> ops = gate_ops();
+    List<string> calm = new List<string>();
+    List<string> all = new List<string>();
+    for (int i = 0; i < ops.len(); i += 1) {
+        define(a, "OP_" + ops[i], "\\" + W + " " + A + " k t. " + joined(gate_cases(ops[i]), " \\/ "));
+        if (ops[i] != RESET) { calm.push(op_of(ops[i], "k", "t")); }
+        all.push(op_of(ops[i], "k", "t"));
+    }
+    define(a, "GATE_STEP", "\\" + W + " " + A + " k t. " + joined(calm, " \\/ "));
+    define(a, "GATE_ANY", "\\" + W + " " + A + " k t. GATE_STEP " + W + " " + A + " k t \\/ " + op_of(RESET, "k", "t"));
+    define(a, "GATE_RUN", "\\" + W + " k u. !Q. Q k /\\ (!" + A + " k t. Q k /\\ GATE_STEP " + W + " " + A + " k t ==> Q t) ==> Q u");
+    define(a, "GATE_LIFE", "\\" + W + " k u. !Q. Q k /\\ (!" + A + " k t. Q k /\\ GATE_ANY " + W + " " + A + " k t ==> Q t) ==> Q u");
+    define(a, "GENTLE", "\\jn ns nt k. !w. ~(jn <= w) ==> k Joint_speed w <= ns w /\\ k Joint_torque w <= nt w");
+    define(a, "SAFE_GATE", "\\" + W + " k. (" + OFF + " \\/ " + RUNNING + " \\/ " + STOPPING + ") /\\ k Gate_clock 0 <= tm /\\ (k Gate_lowering 0 = YES ==> " + STOPPING + ") /\\ (k Gate_lowering 0 = YES ==> GENTLE jn ns nt k) /\\ (" + STOPPING + " ==> ~(st + k Gate_stop_began 0 <= k Gate_clock 0))");
+    define(a, "KEEPS", "\\" + W + " k t. SAFE_GATE " + W + " t /\\ k Gate_clock 0 <= t Gate_clock 0 /\\ (" + OFF + " ==> t Gate_state 0 = STATE_Off) /\\ (" + STOPPING + " ==> t Gate_state 0 = STATE_Off \\/ (t Gate_state 0 = STATE_Stopping /\\ t Gate_stop_began 0 = k Gate_stop_began 0)) /\\ (" + RUNNING + " ==> t Gate_state 0 = STATE_Stopping ==> t Gate_stop_began 0 = t Gate_clock 0)");
+    define(a, "RESETS", "\\" + W + " k t. SAFE_GATE " + W + " t /\\ k Gate_clock 0 <= t Gate_clock 0 /\\ (t Gate_state 0 = STATE_Running ==> " + RUNNING + " \\/ " + OFF + " \\/ (" + STOPPING + " /\\ st + k Gate_stop_began 0 <= t Gate_clock 0))");
+    define(a, "CALM_ANSWER", "\\jn ns nt x o os oq. ~(jn <= x) /\\ (o = OUT_Halt \\/ (o = OUT_Follow /\\ os <= ns x)) /\\ oq <= nt x");
+    define(a, "ANSWERS", "\\" + W + " now x o os oq t. (t Gate_state 0 = STATE_Off ==> o = OUT_Unpowered) /\\ (t Gate_state 0 = STATE_Stopping ==> o = OUT_Unpowered \\/ (CALM_ANSWER jn ns nt x o os oq /\\ t Gate_clock 0 = now))");
+
+    g.limits = parts_of(unfolded(a, "GATE_RULES", RULES));
+    g.safe = parts_of(unfolded(a, "SAFE_GATE", SAFE));
+    ArithDP dp = arith_dp_from(a.num);
+    g.short = eqf_intro(mp(arith_prove(dp, ak(a, "SUC 0 <= st ==> ~(st + x <= x)")), g.limits[0]));
+}
+
+void gp_begins(GateProof g) {
+    AuthorityKernel a = g.a;
+    List<Thm> rules = parts_of(unfolded(a, "GATE_BEGINS", "GATE_BEGINS k"));
+    add_all(rules, g.numbers);
+    add_all(rules, thms(definition(a, "SAFE_GATE"), none, none, none));
+    Thm? safe = eqt_elim(rewrite_with(rules, ak(a, SAFE + " /\\ " + OFF)));
+    g.begins = rule(a, W + " k", texts("GATE_BEGINS k", "", "", ""), safe);
+}
+
+// ---- One operation ----
+
+// Whether a fact says something of every joint.
+bool for_all(GateProof g, Thm fact) {
+    if (let _one = at(g.a, "w", fact)) { return true; }
+    return false;
+}
+
+// Each fact as a rule to rewrite with: an equation as it is, ~p as p = F, and anything else as p = T.
+List<Thm> as_rules(GateProof g, List<Thm> facts) {
+    List<Thm> out = new List<Thm>();
+    for (int i = 0; i < facts.len(); i += 1) {
+        HolTerm c = hol_concl(facts[i]);
+        if (same(truth_tm(), c)) { continue; }
+        if (for_all(g, facts[i])) { continue; }
+        if (let _eq = lhs_of(c)) { add_all(out, thms(facts[i], none, none, none)); }
+        else {
+            Thm? no = eqf_intro(facts[i]);
+            if (let _n = no) { add_all(out, thms(no, none, none, none)); } else { add_all(out, thms(eqt_intro(facts[i]), none, none, none)); }
+        }
+    }
+    return out;
+}
+
+List<Thm> rewritten(List<Thm> rules, List<Thm> facts) {
+    List<Thm> out = new List<Thm>();
+    for (int i = 0; i < facts.len(); i += 1) { add_all(out, parts_of(rewrite_rule(rules, facts[i]))); }
+    return out;
+}
+
+Thm? impossible(List<Thm> facts) {
+    for (int i = 0; i < facts.len(); i += 1) {
+        if (same(false_tm(), hol_concl(facts[i]))) { return facts[i]; }
+    }
+    return none;
+}
+
+bool says_so(string text, string part) {
+    for (int i = 0; i + part.len() <= text.len(); i += 1) {
+        if (text.slice(i, i + part.len()) == part) { return true; }
+    }
+    return false;
+}
+
+// What an operation's case says of the joints, as a fact about GENTLE: its last two parts say what
+// became of each speed and each torque.
+Thm? gentle(GateProof g, string case_text, List<Thm> says) {
+    AuthorityKernel a = g.a;
+    string now = "GENTLE jn ns nt t";
+    int last = says.len() - 1;
+    if (says_so(case_text, "(!w. t Joint_speed w = k Joint_speed w)")) {
+        List<Thm> rules = thms(definition(a, "GENTLE"), says[last - 1], says[last], none);
+        return trans(rewrite_with(rules, ak(a, now)), sym(rewrite_with(rules, ak(a, "GENTLE jn ns nt k"))));
+    }
+    if (!says_so(case_text, "t Joint_speed w")) { return none; }
+    Thm? speed = at(a, "w", says[last - 1]);
+    Thm? torque = at(a, "w", says[last]);
+    Thm? real = given(a, "~(jn <= w)");
+    Thm? limit = mp(at(a, "w", g.limits[2]), real);
+    Thm? both = none;
+    string goal = "t Joint_speed w <= ns w /\\ t Joint_torque w <= nt w";
+    if (says_so(case_text, "(!w. ~(jn <= w) ==> (t Joint_speed w")) {
+        List<Thm> rules = thms(mp(speed, real), mp(torque, real), eqt_intro(conjunct1(conjunct2(limit))), none);
+        add_all(rules, g.numbers);
+        return folded(a, "GENTLE", now, rule(a, "w", texts("~(jn <= w)", "", "", ""), eqt_elim(rewrite_with(rules, ak(a, goal)))));
+    }
+    // every command sent is within the limits, so a joint has one that is or keeps what it had
+    Thm? sent = none;
+    for (int i = 0; i < last - 1; i += 1) {
+        if (for_all(g, says[i])) { sent = at(a, "w", says[i]); }
+    }
+    Thm? was = mp(at(a, "w", unfolded(a, "GENTLE", "GENTLE jn ns nt k")), real);
+    List<string> what = texts("speed", "torque", "", "");
+    List<string> most = texts("ns w", "nt w", "", "");
+    List<Thm> each = new List<Thm>();
+    for (int i = 0; i < 2; i += 1) {
+        string field = "t Joint_" + what[i] + " w";
+        Thm? choice = says[last - 1 + i];
+        choice = at(a, "w", choice);
+        if (let c = concl_of(choice)) {
+            if (let ways = dest_binop(or_const(), c)) {
+                Thm? kept = conjunct1(was);
+                if (i == 1) { kept = conjunct2(was); }
+                List<Thm> new_one = parts_of(hol_assume(ways.body));
+                Thm? allowed = mp(sent, new_one[0]);
+                if (i == 0) { allowed = conjunct1(allowed); } else { allowed = conjunct2(allowed); }
+                Thm? stay = eq_mp(sym(rewrite_with(thms(hol_assume(ways.var), none, none, none), ak(a, field + " <= " + most[i]))), kept);
+                Thm? moved = eq_mp(sym(rewrite_with(thms(new_one[1], none, none, none), ak(a, field + " <= " + most[i]))), allowed);
+                add_all(each, thms(disj_cases(choice, stay, moved), none, none, none));
+            }
+        }
+    }
+    if (each.len() != 2) { return none; }
+    both = conj(each[0], each[1]);
+    return disch(ak(a, "GENTLE jn ns nt k"), folded(a, "GENTLE", now, rule(a, "w", texts("~(jn <= w)", "", "", ""), both)));
+}
+
+// |- goal, from one case of an operation, the limits and a safe state
+Thm? from_case(GateProof g, string case_text, string goal, List<Thm> means, List<Thm> more) {
+    AuthorityKernel a = g.a;
+    List<Thm> says = parts_of(given(a, case_text));
+    Thm? joints = gentle(g, case_text, says);
+    List<string> states = texts(OFF, RUNNING, STOPPING, "");
+    List<Thm> done = new List<Thm>();
+    for (int i = 0; i < states.len(); i += 1) {
+        List<Thm> known = thms(given(a, states[i]), g.short, none, none);
+        add_all(known, g.numbers);
+        List<Thm> tests = rewritten(known, says);
+        // a case's own tests may contradict one another, or the safe state, once its equations are used
+        List<Thm> equations = new List<Thm>();
+        List<Thm> others = new List<Thm>();
+        for (int j = 0; j < tests.len(); j += 1) {
+            if (is_equation(tests[j])) { add_all(equations, thms(tests[j], none, none, none)); }
+            else { add_all(others, thms(tests[j], none, none, none)); }
+        }
+        List<Thm> rules = as_rules(g, tests);
+        add_all(equations, known);
+        others = rewritten(equations, others);
+        add_all(rules, as_rules(g, others));
+        add_all(rules, known);
+        List<Thm> facts = rewritten(rules, g.safe);
+        add_all(others, facts);
+        Thm? never = impossible(others);
+        if (let no = never) {
+            add_all(done, thms(contr(ak(a, goal), no), none, none, none));
+            continue;
+        }
+        add_all(facts, rewritten(rules, more));
+        List<Thm> of_joints = new List<Thm>();
+        if (let j = joints) {
+            if (let _eq = lhs_of(hol_concl(j))) { add_all(of_joints, thms(j, none, none, none)); }
+            else { add_all(facts, thms(j, none, none, none)); }
+        }
+        add_all(of_joints, means);
+        add_all(of_joints, rules);
+        Thm? short = rewrite_with(of_joints, ak(a, goal));
+        if (let s = concl_of(short)) {
+            if (let left = rhs_of(s)) {
+                List<Thm> needed = new List<Thm>();
+                for (int j = 0; j < facts.len(); j += 1) {
+                    if (!same(truth_tm(), hol_concl(facts[j]))) { add_all(needed, thms(facts[j], none, none, none)); }
+                }
+                Thm? rest = truth();
+                if (!same(truth_tm(), left)) { rest = follows(needed, left); }
+                add_all(done, thms(eq_mp(sym(short), rest), none, none, none));
+            }
+        }
+    }
+    if (done.len() != 3) { return none; }
+    return disj_cases(g.safe[0], done[0], disj_cases(given(a, "(" + RUNNING + ") \\/ (" + STOPPING + ")"), done[1], done[2]));
+}
+
+bool is_equation(Thm th) {
+    if (let _eq = lhs_of(hol_concl(th))) { return true; }
+    return false;
+}
+
+// |- RULES ==> SAFE ==> the operation takes k to t ==> goal
+Thm? of_operation(GateProof g, string op, string goal, List<Thm> means, List<Thm> more) {
+    AuthorityKernel a = g.a;
+    List<string> cases = gate_cases(op);
+    Thm? ways = unfolded(a, "OP_" + op, op_of(op, "k", "t"));
+    Thm? out = none;
+    if (let any = concl_of(ways)) {
+        List<HolTerm> rests = new List<HolTerm>();
+        HolTerm rest = any;
+        for (int i = 0; i + 1 < cases.len(); i += 1) {
+            rests.push(rest);
+            if (let two = dest_binop(or_const(), rest)) { rest = two.body; }
+        }
+        out = from_case(g, cases[cases.len() - 1], goal, means, more);
+        for (int i = cases.len() - 2; i >= 0; i -= 1) {
+            out = disj_cases(hol_assume(rests[i]), from_case(g, cases[i], goal, means, more), out);
+        }
+        out = mp(disch(any, out), ways);
+    }
+    return rule(a, W + " " + A + " k t", texts(RULES, SAFE, op_of(op, "k", "t"), ""), out);
+}
+
+// The rules about single operations: what each keeps, in the order of gate_ops(), then what the emergency
+// stop does, then what the gate answers.
+export int gate_rule_count() { return gate_ops().len() + 2; }
+
+// They are proved one by one, because all of them together need much memory while proofs are logged.
+export Thm? gate_rule(GateProof g, int i) {
+    AuthorityKernel a = g.a;
+    List<string> ops = gate_ops();
+    List<Thm> nothing = new List<Thm>();
+    if (i == ops.len()) { return of_operation(g, "gate_stop", "~(t Gate_state 0 = STATE_Running)", nothing, nothing); }
+    if (i > ops.len()) {
+        Thm? here = disch(ak(a, "GENTLE jn ns nt k"), at(a, "x", unfolded(a, "GENTLE", "GENTLE jn ns nt k")));
+        List<Thm> means = thms(definition(a, "ANSWERS"), definition(a, "CALM_ANSWER"), none, none);
+        return of_operation(g, "gate_output", "ANSWERS " + W + " now x o os oq t", means, thms(at(a, "x", g.limits[2]), here, none, none));
+    }
+    string says = "KEEPS";
+    if (ops[i] == RESET) { says = "RESETS"; }
+    return of_operation(g, ops[i], says + " " + W + " k t", thms(definition(a, says), definition(a, "SAFE_GATE"), none, none), nothing);
+}
+
+// The rest follows from those rules.
+export void gate_conclude(GateProof g, List<Thm> rules) {
+    List<string> ops = gate_ops();
+    if (rules.len() != gate_rule_count()) { return; }
+    for (int i = 0; i < ops.len(); i += 1) {
+        if (ops[i] == RESET) { g.reset = rules[i]; } else { g.keeps.push(rules[i]); }
+    }
+    g.stop = rules[ops.len()];
+    g.answer = rules[ops.len() + 1];
+    gp_always(g);
+    gp_powerless(g);
+}
+
+// ---- Any number of operations ----
+
+string from_to(string name, string k, string t) { return name + " " + W + " " + k + " " + t; }
+
+string safe_at(string k) { return "SAFE_GATE " + W + " " + k; }
+
+string step_of(string name) { return name + " " + W + " " + A + " k t"; }
+
+// |- the conclusion of a rule about an operation, RULES ==> SAFE_GATE W k ==> OP ==> ..., with OP assumed
+Thm? applied(GateProof g, Thm? th, string k, string t, Thm? safe, Thm? step) {
+    Thm? out = at(g.a, W + " " + A + " " + k + " " + t, th);
+    return mp(mp(mp(out, given(g.a, RULES)), safe), step);
+}
+
+// |- RULES ==> SAFE ==> GATE_STEP ==> KEEPS W k t
+Thm? every_step(GateProof g) {
+    AuthorityKernel a = g.a;
+    List<string> ops = gate_ops();
+    List<string> calm = new List<string>();
+    for (int i = 0; i < ops.len(); i += 1) {
+        if (ops[i] != RESET) { calm.push(op_of(ops[i], "k", "t")); }
+    }
+    Thm? out = none;
+    string rest = "";
+    for (int i = calm.len() - 1; i >= 0; i -= 1) {
+        Thm? one = applied(g, g.keeps[i], "k", "t", given(a, SAFE), given(a, calm[i]));
+        if (rest == "") {
+            out = one;
+            rest = calm[i];
+        } else {
+            rest = calm[i] + " \\/ " + rest;
+            out = disj_cases(given(a, rest), one, out);
+        }
+    }
+    out = mp(disch(ak(a, rest), out), unfolded(a, "GATE_STEP", step_of("GATE_STEP")));
+    return rule(a, W + " " + A + " k t", texts(RULES, SAFE, step_of("GATE_STEP"), ""), out);
+}
+
+// |- holds of u, if it holds of k and every step keeps it
+Thm? through(GateProof g, string run, string step, string holds, Thm? first, Thm? next) {
+    AuthorityKernel a = g.a;
+    Thm? both = given(a, "(" + holds + ") /\\ " + step_of(step));
+    Thm? kept = mp(disch(ak(a, holds), next), conjunct1(both));
+    kept = mp(disch(ak(a, step_of(step)), kept), conjunct2(both));
+    kept = rule(a, A + " k t", texts("(" + holds + ") /\\ " + step_of(step), "", "", ""), kept);
+    Thm? all = beta_all(spec(ak(a, "\\k. " + holds), run_means(g, run)));
+    return mp(all, conj(first, kept));
+}
+
+Thm? run_means(GateProof g, string run) {
+    Tokens t = tokenize(run);
+    return unfolded(g.a, t.toks[0], run);
+}
+
+void gp_always(GateProof g) {
+    AuthorityKernel a = g.a;
+    g.step = every_step(g);
+    Thm? calm = applied(g, g.step, "k", "t", given(a, SAFE), given(a, step_of("GATE_STEP")));
+    calm = conjunct1(eq_mp(meaning(a, "KEEPS", from_to("KEEPS", "k", "t")), calm));
+    Thm? reset = applied(g, g.reset, "k", "t", given(a, SAFE), given(a, op_of(RESET, "k", "t")));
+    reset = conjunct1(eq_mp(meaning(a, "RESETS", from_to("RESETS", "k", "t")), reset));
+    Thm? next = disj_cases(unfolded(a, "GATE_ANY", step_of("GATE_ANY")), calm, reset);
+    Thm? first = conjunct1(mp(at(a, W + " h", g.begins), given(a, "GATE_BEGINS h")));
+    Thm? end = through(g, from_to("GATE_LIFE", "h", "u"), "GATE_ANY", SAFE, first, next);
+    g.always = rule(a, W + " h u", texts(RULES, "GATE_BEGINS h", from_to("GATE_LIFE", "h", "u"), ""), end);
+}
+
+// h is the state in which the gate was found stopped, and k any state after it.
+const string STOPPED = "~(h Gate_state 0 = STATE_Running)";
+const string AT_REST = "k Gate_state 0 = STATE_Off \\/ (h Gate_state 0 = STATE_Stopping /\\ k Gate_state 0 = STATE_Stopping /\\ k Gate_stop_began 0 = h Gate_stop_began 0)";
+
+// With k, a state reached from the stopped state h, at rest: |- the same of t, from |- KEEPS W k t.
+Thm? still_at_rest(GateProof g, Thm? keeps) {
+    AuthorityKernel a = g.a;
+    List<Thm> says = parts_of(eq_mp(meaning(a, "KEEPS", from_to("KEEPS", "k", "t")), keeps));
+    string off = "t Gate_state 0 = STATE_Off";
+    string stopping = "h Gate_state 0 = STATE_Stopping /\\ t Gate_state 0 = STATE_Stopping /\\ t Gate_stop_began 0 = h Gate_stop_began 0";
+    Thm? was_off = disj1(mp(says[2], given(a, OFF)), ak(a, stopping));
+    List<Thm> was = parts_of(given(a, "h Gate_state 0 = STATE_Stopping /\\ k Gate_state 0 = STATE_Stopping /\\ k Gate_stop_began 0 = h Gate_stop_began 0"));
+    List<Thm> now = parts_of(given(a, "t Gate_state 0 = STATE_Stopping /\\ t Gate_stop_began 0 = k Gate_stop_began 0"));
+    Thm? on = disj2(ak(a, off), conj(was[0], conj(now[0], trans(now[1], was[2]))));
+    Thm? was_stopping = disj_cases(mp(says[3], was[1]), disj1(given(a, off), ak(a, stopping)), on);
+    return disj_cases(given(a, AT_REST), was_off, was_stopping);
+}
+
+void gp_powerless(GateProof g) {
+    AuthorityKernel a = g.a;
+    string holds = SAFE + " /\\ (" + AT_REST + ")";
+    Thm? keeps = applied(g, g.step, "k", "t", given(a, SAFE), given(a, step_of("GATE_STEP")));
+    Thm? safe = conjunct1(eq_mp(meaning(a, "KEEPS", from_to("KEEPS", "k", "t")), keeps));
+    Thm? next = conj(safe, still_at_rest(g, keeps));
+    next = mp(disch(ak(a, SAFE), next), conjunct1(given(a, holds)));
+    next = mp(disch(ak(a, AT_REST), next), conjunct2(given(a, holds)));
+
+    // where it is found stopped: off, or stopping
+    Thm? state = conjunct1(unfolded(a, "SAFE_GATE", safe_at("h")));
+    string first_rest = "h Gate_state 0 = STATE_Off \\/ (h Gate_state 0 = STATE_Stopping /\\ h Gate_state 0 = STATE_Stopping /\\ h Gate_stop_began 0 = h Gate_stop_began 0)";
+    Thm? found = follows(thms(state, given(a, STOPPED), hol_refl(ak(a, "h Gate_stop_began 0")), none), ak(a, first_rest));
+    string run = from_to("GATE_RUN", "h", "u");
+    Thm? end = through(g, run, "GATE_STEP", holds, conj(given(a, safe_at("h")), found), next);
+    g.stays = rule(a, W + " h u", texts(RULES, safe_at("h"), STOPPED, run), end);
+
+    // and then the gate is asked what a motor may do
+    Thm? here = mp(mp(mp(mp(at(a, W + " h k", g.stays), given(a, RULES)), given(a, safe_at("h"))), given(a, STOPPED)), given(a, from_to("GATE_RUN", "h", "k")));
+    string asked = op_of("gate_output", "k", "t");
+    Thm? output = applied(g, output_keeps(g), "k", "t", conjunct1(here), given(a, asked));
+    Thm? now = mp(disch(ak(a, AT_REST), still_at_rest(g, output)), conjunct2(here));
+    Thm? answer = applied(g, g.answer, "k", "t", conjunct1(here), given(a, asked));
+    List<Thm> says = parts_of(eq_mp(meaning(a, "ANSWERS", "ANSWERS " + W + " now x o os oq t"), answer));
+    string calm = "h Gate_state 0 = STATE_Stopping /\\ ~(st + h Gate_stop_began 0 <= now) /\\ ~(10000000 + h Gate_stop_began 0 <= now) /\\ (o = OUT_Halt \\/ (o = OUT_Follow /\\ os <= ns x)) /\\ oq <= nt x";
+    Thm? off = disj1(mp(says[0], given(a, "t Gate_state 0 = STATE_Off")), ak(a, calm));
+    string rest = "h Gate_state 0 = STATE_Stopping /\\ t Gate_state 0 = STATE_Stopping /\\ t Gate_stop_began 0 = h Gate_stop_began 0";
+    List<Thm> r = parts_of(given(a, rest));
+    string told = "CALM_ANSWER jn ns nt x o os oq /\\ t Gate_clock 0 = now";
+    List<Thm> c = parts_of(eq_mp(meaning(a, "CALM_ANSWER", "CALM_ANSWER jn ns nt x o os oq"), conjunct1(given(a, told))));
+    Thm? safe_now = conjunct1(eq_mp(meaning(a, "KEEPS", from_to("KEEPS", "k", "t")), output));
+    List<Thm> s = parts_of(eq_mp(meaning(a, "SAFE_GATE", safe_at("t")), safe_now));
+    Thm? soon = rewrite_rule(thms(r[2], conjunct2(given(a, told)), none, none), mp(s[4], r[1]));
+    ArithDP dp = arith_dp_from(a.num);
+    Thm? ten = rule(a, "m b", new List<string>(), arith_prove(dp, ak(a, "st <= m /\\ ~(st + b <= now) ==> ~(m + b <= now)")));
+    ten = spec(ak(a, "h Gate_stop_began 0"), spec(ak(a, "10000000"), ten));
+    ten = mp(ten, conj(g.limits[1], soon));
+    Thm? on = disj2(ak(a, "o = OUT_Unpowered"), conj(r[0], conj(soon, conj(ten, conj(c[1], c[2])))));
+    on = disj_cases(mp(says[1], r[1]), disj1(given(a, "o = OUT_Unpowered"), ak(a, calm)), on);
+    Thm? quiet = disj_cases(now, off, on);
+
+    // for any state that a gate can reach
+    Thm? reached = mp(mp(mp(at(a, W + " s h", g.always), given(a, RULES)), given(a, "GATE_BEGINS s")), given(a, from_to("GATE_LIFE", "s", "h")));
+    quiet = mp(disch(ak(a, safe_at("h")), quiet), reached);
+    List<string> from = texts(RULES, "GATE_BEGINS s", from_to("GATE_LIFE", "s", "h"), STOPPED);
+    from.push(from_to("GATE_RUN", "h", "k"));
+    from.push(asked);
+    g.powerless = rule(a, W + " " + A + " s h k t", from, quiet);
+}
+
+Thm? output_keeps(GateProof g) {
+    List<string> ops = gate_ops();
+    int at_place = 0;
+    for (int i = 0; i < ops.len(); i += 1) {
+        if (ops[i] == "gate_output") { return g.keeps[at_place]; }
+        if (ops[i] != RESET) { at_place += 1; }
+    }
+    return none;
+}

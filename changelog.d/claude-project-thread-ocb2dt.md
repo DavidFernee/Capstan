@@ -17,4 +17,9 @@
   and stays there, and that a robot starts with its safety parts connected.
 - Helm: page tables that give each program its own memory (`kernel/helm/space.cap`,
   `kernel/helm/system_space.cap`), with DEP and ASLR that nothing can turn off, and the motors' registers
-  only for the program that holds them. They are tested on QEMU's processor; Schooner does not load them yet.
+  only for the program that holds them. They are written for x86-64 and 64-bit ARM and tested on QEMU's
+  processors of both kinds; Schooner does not load them yet.
+- HOL: `lib/hol/motion_gate.cap` proves that a stopped robot has no power, or is halted or lowered within
+  the limits for a person near for at most ten seconds, and that only a reset starts it again. The proof is
+  about the motion gate as `tools/hol_gate_ops.py` reads it from its source; a test checks that reading
+  against running gates.

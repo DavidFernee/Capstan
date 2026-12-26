@@ -1,11 +1,11 @@
 # RFC: Schooner for Robots, and Schooner's Editions
 
-**Status:** draft; David settled the decisions in §10 on 25 December 2026. The processor schedule (§4),
+**Status:** draft; David settled the decisions in §10 on 25 and 26 December 2026. The processor schedule (§4),
 the motion gate (§5), the checked plan a system starts from (§6) and the kernel's objects and messages
 (§9, RB-1) are written and tested, and run in kernel mode in QEMU on a simulated clock and arm (§8).
-The rule that authority never grows is proved of the kernel's operations as its source writes them
-(§6.1 says what that rests on). Nothing else is proved,
-and nothing is isolated by hardware or run on a robot.
+Three things are proved of the source: authority never grows, no insecure plan starts, and a stopped
+robot has no power or is lowered gently (§6.1 says what that rests on). Nothing else is proved, and
+nothing is isolated by hardware or run on a robot.
 **Date:** 2026-12-25
 **Programme:** Schooner / Helm
 **Builds on:** [kernel core](RFC-schooner-kernel-core.md) (domains, scheduling contexts, badges),
@@ -161,8 +161,8 @@ a running one, and it works in four steps.
 
 ### 6.1 What must be proved
 
-PC-1, PC-2 and PC-3 are proved in Capstan's own proof checker, of the kernel and of the start as their
-source writes them. The rest are not yet proved.
+PC-1 to PC-4 are proved in Capstan's own proof checker, of the kernel, the start and the motion gate as
+their source writes them. PC-5 and PC-6 are not yet proved.
 
 | ID | Statement |
 |---|---|
@@ -210,11 +210,28 @@ is proved of any system that passes, whatever its plan and however it was set up
 The setting-up code is not trusted in any of this. A fault in it can stop a good plan from starting. It
 cannot start a bad system.
 
+**The motion gate** (`lib/hol/motion_gate.cap`). `tools/hol_gate_ops.py` reads every operation of
+`kernel/robot/motion_gate.cap` into terms (`lib/hol/gate_ops.cap`), and refuses a source in which a motor
+could be told anything by another function, or a gate made or changed in another way. It is proved of
+every gate, whatever its limits, and of any requests in any order, hostile ones included:
+
+- Take any state that the gate can reach in which it is not running. Until a reset, whatever it tells any
+  motor is one of three things: no power; or, while it is stopping, to halt or to follow the lowering.
+- Halting and lowering use no more torque than is allowed near a person, and lowering no more speed. They
+  end with the robot's stop time, counted from when the stop began, and that is never more than ten
+  seconds. A second stop does not start the count again.
+- After an emergency stop the gate is not running.
+- Only a reset sets a stopped gate running, and only once its stop time has passed.
+
+Two limits. The gate decides when it is asked, by the clock it is given, so the ten seconds hold if the
+motor driver keeps asking and lets go when nobody answers. And the proof says how fast and how hard a
+joint may move while it is lowered, not where it goes: the range of positions is tested only.
+
 **What this still rests on.**
 
 | Relied on | How it is checked |
 |---|---|
-| The two tools read the source rightly. They cover a small part of the language and refuse the rest. | Tested: 6,000 random requests to the running kernel are held against the terms (`tests/helm/kernel_ops.py`), and so are the answers of `starts_safely` for about 600 systems, most of them spoiled on purpose (`tests/helm/plan_check.py`). |
+| The three tools read the source rightly. They cover a small part of the language and refuse the rest. | Tested: 6,000 random requests to the running kernel are held against the terms (`tests/helm/kernel_ops.py`), and so are the answers of `starts_safely` for about 600 systems, most of them spoiled on purpose (`tests/helm/plan_check.py`), and about 32,000 random requests to 530 gates (`tests/helm/gate_check.py`). |
 | The role table says the right thing: who may use which service is a decision. | Read it: it is short. A test repeats it independently, and the theorems above say what it means for the motors, the reset and the registers. |
 | That a system can keep its deadlines is decided by the schedule's own admission test, not by this proof. | Tested (`kernel/helm/sched_tests.cap`). |
 | The compiler, and the processor. | Not covered. Isolation (gate H1) is what makes a program use the kernel's operations at all. |
@@ -229,13 +246,13 @@ where the capabilities move. It is now checked there. Neither was a way in that 
 thread cannot run, and a waiting thread's rights cannot change.
 
 PC-3 has one limit: a runtime check that fails while a system is being set up stops the kernel, and then
-nothing runs. PC-4 is tested. PC-5 and PC-6 need the page tables of gate H1 in use; the next section says
+nothing runs. PC-5 and PC-6 need the page tables of gate H1 in use; the next section says
 how far those are.
 
 ### 6.2 Each program's own memory
 
-`kernel/helm/space.cap` builds the page tables that keep programs apart on an x86-64 processor, and
-`kernel/helm/system_space.cap` builds them for a system that a plan started. **Nothing loads them into
+`kernel/helm/space.cap` builds the page tables that keep programs apart on an x86-64 or a 64-bit ARM
+processor, and `kernel/helm/system_space.cap` builds them for a system that a plan started. **Nothing loads them into
 Schooner yet**, because that needs `compiler/native.cap` to generate code for user mode. What is settled
 already is how an insecure map is kept from being built:
 
@@ -253,9 +270,20 @@ already is how an insecure map is kept from being built:
 - **The result is checked.** `spaces_safe` reads back every entry of every table and accounts for every bit
   of it before the maps may be used.
 
-This is tested, not proved. `tests/helm/space.py` loads the
-tables into QEMU's processor and lets each of four programs, in user mode, try to read, write and run every
-page of every program, the empty pages around them, the kernel's memory and the tables.
+This is tested, not proved. `tests/helm/space.py` loads the tables into QEMU's x86-64 and ARM processors
+and lets each of four programs, in user mode, try to read, write and run every page of every program, the
+empty pages around them, the kernel's memory and the tables. On ARM it also lets the kernel try to run the
+program's pages, which it may never do.
+
+**On ARM** the tables have the same shape, and three things differ:
+
+- A program may run any page that does not forbid it, even one it may not read. So the kernel's memory is
+  closed twice, against reading and against running. The test leaves each out in turn and sees the hole.
+- Every page of a program forbids the kernel to run it.
+- Settings outside the tables decide what the tables mean, so the kernel must set them before it uses a
+  map and never change them: memory kind 0 is a device's and kind 1 ordinary memory (`MAIR_EL1`); what an
+  upper table forbids stays forbidden below it (`TCR_EL1.HPD0` is 0); no second set of tables
+  (`TCR_EL1.EPD1` is 1).
 
 ### 6.3 Where a vulnerability can still be expressed
 
@@ -267,6 +295,8 @@ The aim is that none can. These are the places where that is not yet true.
 | The kernel is loaded at a fixed address, so it has no ASLR. The [closure RFC](RFC-schooner-attack-class-closure.md) (C-INFO) says kernel ASLR is not needed as a secret. David's rule has no such exception, so this RFC treats it as a gap. | RB-9 |
 | Programs have no ASLR in Schooner, because the maps of §6.2 are built and tested but not in use. DEP is enforced for the kernel: it refuses to start on a processor without it, and has no page that is both writable and executable. | RB-2 |
 | The random numbers that place a program are given to `space.cap`, which cannot tell good ones from fixed ones. The kernel must draw them from the processor's generator and refuse to start without one. | RB-2 |
+| Many ARM processors have no random number instruction. The kernel must then ask the board's own generator or its firmware, and refuse to start if neither answers. A board without any cannot run Schooner. | RB-6 |
+| Which memory page is a device's comes from the description of the board. A wrong one could give the motor driver a page of some other device. | a board description checked and signed with the image |
 | The kernel's memory is in every program's map, closed to it. Some processors have leaked such memory (Meltdown). Taking it out costs time at every kernel entry. | RB-2: a decision for each processor |
 | A device that moves memory by itself does not go through a program's map. | IOMMU (driver model RFC) |
 | A plan knows one device, the motors' registers. The screen and the network have none yet, and an image that asks for one is refused. | driver model RFC |
@@ -291,11 +321,12 @@ robot is refused in rehearsal too.
 |---|---|---|
 | Admitted threads meet their bound | 300 random systems: every job within the bound it was admitted with (`kernel/helm/sched_tests.cap`) | a proof; the cost of a context switch inside a domain |
 | A domain's timing does not depend on another | the same trace with a quiet and a greedy neighbour | caches, buses and other hardware sharing |
-| The gate's rules hold | a case that breaks each rule, and 60 random runs of 1,500 requests, some hostile, half of them with a stop controller (`kernel/robot/motion_gate_tests.cap`) | a proof |
+| The gate's rules hold | a case that breaks each rule, and 60 random runs of 1,500 requests, some hostile, half of them with a stop controller (`kernel/robot/motion_gate_tests.cap`) | a proof of the rules for a robot that is running |
+| A stopped robot has no power, or is halted or lowered gently for at most ten seconds | proved for every gate and any requests, read from its source (`lib/hol/motion_gate.cap`, §6.1) | the reading of the source, which is tested; how often the gate is asked; the compiled code |
 | Authority only moves as the kernel's rules say | long random runs compared with an independent model after every request (`kernel/helm/objects_tests.cap`) | a proof; address spaces, mappings and faults |
-| An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | PC-4 to PC-6 as proofs |
+| An insecure plan does not start | all 77 forbidden pairs of role and service refused, each missing safety part refused, and 40 runs in which every program sends random requests and none reaches beyond its role (`kernel/helm/plan_tests.cap`) | PC-5 and PC-6 |
 | Authority never grows | proved for every kernel operation, read from its source (`lib/hol/authority.cap`, `lib/hol/authority_kernel.cap`, §6.1) | the reading of the source and the starting state, which are tested; the compiled code |
-| Page tables keep programs apart, with DEP and ASLR | 4,644 attempts by user-mode programs in 3 random layouts on QEMU's processor, each ending as worked out from the list of parts alone (`tests/helm/space.py`); a change to any one bit of a table is noticed (`kernel/helm/space_tests.cap`) | a proof; use by Schooner itself; a real processor and its leaks |
+| Page tables keep programs apart, with DEP and ASLR | 4,644 attempts on QEMU's x86-64 processor and 5,328 on its ARM processors, in 3 random layouts each, all ending as worked out from the list of parts alone (`tests/helm/space.py`); a change to any one bit of a table is noticed (`kernel/helm/space_tests.cap`) | a proof; use by Schooner itself; a real processor and its leaks |
 | They work together in kernel mode | `kernel/robot_image.cap` boots in QEMU from a checked plan, after refusing one that links the network to the motors. Its eight programs talk only by kernel messages. The controller keeps its timing while a planner overruns and a network program tries every capability it has. When the controller crashes, the arm stops about 6 ms later, is lowered to rest and loses power (`tests/helm/boot.sh`) | a real clock, a real motor, isolation between the programs |
 
 ## 9. Finishing the microkernel, and what follows
@@ -309,9 +340,9 @@ The kernel boots (gate H0-C) but has no user mode, interrupts or timer. In order
 | RB-3 | The schedule driven by the real timer, with measured switch costs and worst delays | RB-2 |
 | RB-4 | Bounded or no garbage collection in threads with deadlines | RB-2 |
 | RB-5 | The programs of the robot image isolated, with the gate reached only by message | RB-1, RB-2 |
-| RB-6 | Helm on ARM64. Menlo's robot in §3 has an ARM processor | RB-2; ARM64 in the native backend |
+| RB-6 | Helm on 64-bit ARM (RB-D7). **The memory maps are written and tested** (§6.2); the rest is planned in §9.1 | RB-2; ARM64 in the native backend, after merge train 5 |
 | RB-7 | A motor bus driver (CAN first, then EtherCAT) and a real joint on a bench | RB-5, RB-6 |
-| RB-8 | Proofs: admitted threads meet deadlines; no output breaks the gate's rules; PC-4 to PC-6. **PC-1 to PC-3 are done for the source** (§6.1) | the HOL model of KC-2 for messages and memory; RB-2 for PC-5 and PC-6 |
+| RB-8 | Proofs: admitted threads meet deadlines; PC-5 and PC-6; the gate's rules beyond PC-4, such as each lease's limits while the robot runs. **PC-1 to PC-4 are done for the source** (§6.1) | the HOL model of KC-2 for messages and memory; RB-2 for PC-5 and PC-6 |
 | RB-9 | Load the kernel at a random address, with no way to turn that off | changes to `compiler/native.cap`, so with RB-2 |
 
 **Two choices in RB-1 differ from the [kernel core RFC](RFC-schooner-kernel-core.md)** and need its
@@ -323,7 +354,28 @@ the thread that takes a call owes one answer, and cannot take another call until
 Robots rely on a large body of existing Linux software, mostly around ROS 2. How much of it to
 support, and whether to run it in a sandbox (SF1), is left open.
 
-## 10. Decisions (David, 25 December 2026)
+### 9.1 64-bit ARM
+
+Most robots have an ARM processor, so this is the one that matters most here (RB-D7). It is developed on
+QEMU's `virt` board, which costs nothing. A real board comes later.
+
+The kernel objects, the schedule, the start plan and the motion gate are ordinary Capstan code and do not
+depend on the processor. These parts do:
+
+| Part | On ARM | Waits for |
+|---|---|---|
+| Memory maps | **written and tested** (`kernel/helm/space.cap`) | |
+| Code generation | 64-bit ARM instructions from `compiler/native.cap`, with the same checks as on x86-64: overflow, bounds and stack use | merge train 5, and agreement with the work on concurrency in the same files |
+| Starting | firmware or QEMU enters the kernel with the tables off. It checks the processor, drops to the kernel's level (EL1) if it was entered above it, builds its own map with no page both writable and executable (`SCTLR_EL1.WXN` too), makes the settings of §6.2 and only then turns the tables on. A missing feature stops the start | code generation |
+| Random numbers | the processor's instruction if it has one, otherwise the board's generator or its firmware. Without one it refuses to start | starting |
+| Entering and leaving programs | one table of entry points for calls, faults and interrupts; a change of map is a change of `TTBR0_EL1`, with a number for each map so that old entries need not be thrown away | starting |
+| Timer and interrupts | the processor's own timer and the interrupt controller (GIC), which drive the schedule of §4 | entering and leaving programs |
+| Switching off | through the firmware's standard call (PSCI) | starting |
+
+Memory order is the main thing that ARM makes harder: it lets one core see another's writes in a
+different order. Helm starts on one core, and code for more waits for the language's rules on concurrency.
+
+## 10. Decisions (David, 25 and 26 December 2026)
 
 | ID | Decision |
 |---|---|
@@ -333,6 +385,7 @@ support, and whether to run it in a sandbox (SF1), is left open.
 | RB-D4 | A robot that must balance may hold or lower itself with a small stop controller inside the safety domain before power goes, for at most ten seconds. Without one, such a robot falls when it stops, so a plan for a robot that balances is refused without it. **Approved by David on 25 December 2026, with ten seconds as the limit.** |
 | RB-D5 | No version of Schooner can be put into an insecure configuration, and proofs of that are to be worked out (§6). **Stated by David on 25 December 2026.** |
 | RB-D6 | ASLR and DEP cannot be turned off. **Stated by David on 25 December 2026.** |
+| RB-D7 | Robots come first on ARM, because most robots have it. **Stated by David on 26 December 2026.** That this means 64-bit ARM, tested on an emulated board until there is money for real ones, is our reading of it. |
 
 [menlo]: https://developer.arm.com/community/arm-community-blogs/b/internet-of-things-blog/posts/rethinking-humanoid-control-how-menlo-research-built-asimov-s-real-time-motion-stack-on-arm
 [redhat]: https://www.redhat.com/en/blog/research-lab-factory-floor-why-humanoid-robots-need-enterprise-grade-foundation

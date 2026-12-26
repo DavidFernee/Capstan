@@ -1,0 +1,209 @@
+// Random gates and requests, good and bad, printed for tests/helm/gate_check.py. That holds what the
+// gate did against lib/hol/gate_ops.cap: the terms the proofs of lib/hol/motion_gate.cap are about.
+//
+//     gate ST NS,.. NT,.. HT,..           a gate that gate_new accepted, with these limits
+//     state STATE CLOCK BEGAN LOWERING SPEED,.. TORQUE,..     as it starts, and after each request
+//     op NAME NAME=VALUE ...              a request, under the names the terms have for what it was given
+//
+// STATE is 0 for off, 1 for running and 2 for stopping. cs and ct are lists, one number for each command, and
+// yes is whether it was accepted, which the terms do not say.
+
+import "motion_gate.cap";
+
+const int GATES = 700;
+const int REQUESTS = 60;
+const int BADGE = 7;
+const int LATE = 0x4000000000000000;        // after the last time a gate accepts
+
+struct Random { int state; }
+
+int below(Random r, int n) {
+    r.state = (r.state * 1103515245 + 12345) % 2147483648;
+    return r.state / 65536 % n;
+}
+
+bool one_in(Random r, int n) { return below(r, n) == 0; }
+
+// A number near the edge of what is allowed, now and then past it.
+int around(Random r, int most) {
+    if (one_in(r, 12)) { return most + 1; }
+    if (one_in(r, 12)) { return -1; }
+    if (one_in(r, 6)) { return most; }
+    return below(r, most + 1);
+}
+
+string listed(List<int> of) {
+    string out = "";
+    for (int i = 0; i < of.len(); i += 1) {
+        if (i > 0) { out = out + ","; }
+        out = out + int_to_str(of[i]);
+    }
+    return out;
+}
+
+JointLimits some_limits(Random r) {
+    int near = 200 + below(r, 200);
+    int hold = below(r, near + 1);
+    if (one_in(r, 30)) { hold = near + 1; }
+    if (one_in(r, 30)) { hold = -1; }
+    int slow = 200 + below(r, 200);
+    if (one_in(r, 40)) { slow = 0; }
+    return new JointLimits{
+        lowest: -1000000, highest: 1000000, speed: slow + below(r, 300), torque: near + below(r, 300), near_speed: slow, near_torque: near,
+        speed_gain: 1000000000, runaway_speed: 100000 + below(r, 2) * 100000, most_lag: 50, hold_torque: hold, brake: one_in(r, 2)
+    };
+}
+
+void show(Gate g) {
+    int state = 0;
+    if (g.state == GateState.Running) { state = 1; }
+    if (g.state == GateState.Stopping) { state = 2; }
+    int lowering = 0;
+    if (g.lowering) { lowering = 1; }
+    List<int> speeds = new List<int>();
+    List<int> torques = new List<int>();
+    for (int i = 0; i < g.joints.len(); i += 1) {
+        speeds.push(g.joints[i].speed);
+        torques.push(g.joints[i].torque);
+    }
+    println("state " + int_to_str(state) + " " + int_to_str(g.clock) + " " + int_to_str(g.stop_began) + " " + int_to_str(lowering) + " " + listed(speeds) + " " + listed(torques));
+}
+
+int when(Random r, Gate g) {
+    if (one_in(r, 90)) { return g.clock - 1 - below(r, 3); }
+    if (one_in(r, 400)) { return -5; }
+    if (one_in(r, 400)) { return LATE; }
+    if (one_in(r, 8)) { return g.clock; }
+    if (one_in(r, 40)) { return g.clock + 3000 + below(r, 3000); }
+    return g.clock + 100 + below(r, 300);
+}
+
+string answered(string told, GateAnswer answer) {
+    match (answer) {
+        case Accepted { return told + " yes=1"; }
+        case Refused(_reason) { return told + " yes=0"; }
+    }
+}
+
+string request(Gate g, Random r, int now) {
+    string at = "now=" + int_to_str(now);
+    int pick = below(r, 100);
+    if (pick < 4) {
+        gate_tick(g, now);
+        return "gate_tick " + at;
+    }
+    if (pick < 7) {
+        gate_stop(g, now);
+        return "gate_stop " + at;
+    }
+    if (pick < 12) {
+        gate_people(g, now, one_in(r, 2));
+        return "gate_people " + at;
+    }
+    if (pick < 30) {
+        List<int> positions = new List<int>();
+        for (int i = 0; i < g.joints.len(); i += 1) { positions.push(g.joints[i].target + below(r, 3)); }
+        if (one_in(r, 40)) { positions[0] = 60 + g.joints[0].target; }
+        if (one_in(r, 60)) { positions[0] = GATE_MAX_POSITION + 1; }
+        if (one_in(r, 80)) { positions.push(0); }
+        List<int> forces = new List<int>();
+        forces.push(below(r, 100));
+        if (one_in(r, 60)) { forces[0] = 1000; }
+        return answered("gate_sense " + at, gate_sense(g, now, positions, forces));
+    }
+    if (pick < 42) {
+        return answered("gate_reset " + at, gate_reset(g, now));
+    }
+    if (pick < 50) {
+        int first = below(r, g.joints.len());
+        return answered("gate_grant " + at, gate_grant(g, now, BADGE + below(r, 2), first, 1 + below(r, g.joints.len() - first), 100, 100, 500 + below(r, 2000), false));
+    }
+    if (pick < 52) {
+        return answered("gate_release " + at, gate_release(g, now, BADGE));
+    }
+    if (pick < 60) {
+        return answered("gate_take_over " + at, gate_take_over(g, now));
+    }
+    if (pick < 76) { return ordered(g, r, now, at); }
+    int joint = below(r, g.joints.len() + 1);
+    if (one_in(r, 30)) { joint = -1; }
+    string told = "gate_output " + at + " x=" + int_to_str(joint) + " ";
+    match (gate_output(g, now, joint)) {
+        case Unpowered { return told + "o=0"; }
+        case Halt(torque) { return told + "o=1 oq=" + int_to_str(torque); }
+        case Follow(_position, speed, torque) { return told + "o=2 os=" + int_to_str(speed) + " oq=" + int_to_str(torque); }
+    }
+}
+
+// Commands from a controller or from the stop controller, mostly ones that will be accepted.
+string ordered(Gate g, Random r, int now, string at) {
+    bool lower = g.lowering != one_in(r, 10);
+    int first = 0;
+    int count = g.joints.len();
+    int badge = BADGE;
+    if (!lower && g.leases.len() > 0) {
+        GateLease l = g.leases[below(r, g.leases.len())];
+        first = l.first;
+        count = l.count;
+        badge = l.badge;
+    }
+    bool bold = one_in(r, 4);
+    List<JointCommand> commands = new List<JointCommand>();
+    List<int> speeds = new List<int>();
+    List<int> torques = new List<int>();
+    for (int i = first; i < first + count; i += 1) {
+        JointLimits l = g.joints[i].limits;
+        int speed = below(r, l.near_speed + 1);
+        int torque = below(r, l.near_torque + 1);
+        if (bold) {
+            speed = around(r, l.near_speed);
+            torque = around(r, l.near_torque);
+        }
+        commands.push(new JointCommand{position: g.joints[i].target, speed: speed, torque: torque});
+        speeds.push(speed);
+        torques.push(torque);
+    }
+    if (one_in(r, 30)) {
+        commands.push(new JointCommand{position: 0, speed: 0, torque: 0});
+        speeds.push(0);
+        torques.push(0);
+    }
+    string sent = at + " n=" + int_to_str(commands.len()) + " cs=" + listed(speeds) + " ct=" + listed(torques);
+    if (lower) {
+        return answered("gate_lower " + sent, gate_lower(g, now, commands));
+    }
+    return answered("gate_command " + sent, gate_command(g, now, badge, commands));
+}
+
+int main() {
+    Random r = new Random{state: 2026};
+    for (int round = 0; round < GATES; round += 1) {
+        List<JointLimits> limits = new List<JointLimits>();
+        List<int> slow = new List<int>();
+        List<int> weak = new List<int>();
+        List<int> hold = new List<int>();
+        for (int i = 0; i <= round % 4; i += 1) {
+            JointLimits l = some_limits(r);
+            limits.push(l);
+            slow.push(l.near_speed);
+            weak.push(l.near_torque);
+            hold.push(l.hold_torque);
+        }
+        List<TouchLimits> touch = new List<TouchLimits>();
+        touch.push(new TouchLimits{force: 200, near_force: 100});
+        int stop = 500 + below(r, 4000);
+        if (one_in(r, 20)) { stop = GATE_MAX_STOP + below(r, 2); }
+        if (one_in(r, 20)) { stop = 1 - below(r, 2); }
+        GateTimes times = new GateTimes{stop_time: stop, people_timeout: 2000, sense_timeout: 2500, lower_timeout: 2000};
+        if (let g = gate_new(limits, touch, times)) {
+            println("gate " + int_to_str(stop) + " " + listed(slow) + " " + listed(weak) + " " + listed(hold));
+            show(g);
+            for (int i = 0; i < REQUESTS; i += 1) {
+                println("op " + request(g, r, when(r, g)));
+                show(g);
+            }
+        }
+    }
+    println("end");
+    return 0;
+}

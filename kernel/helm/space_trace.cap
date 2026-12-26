@@ -1,7 +1,7 @@
 // The memory maps of a few programs, printed for tests/helm/space.py, which loads them into an emulated
 // processor. The numbers that stand in for chance are fixed, so a failure can be repeated.
 //
-//     maps KERNEL_TABLE       a fresh set of maps
+//     maps x86 KERNEL_TABLE   a fresh set of maps, for this processor; or `arm`
 //     program ROOT            a program, whose map starts from page ROOT
 //     part USE FIRST PAGES AT     0 code, 1 constants, 2 data, 3 registers; AT is its address page
 //     word PAGE INDEX VALUE   an entry of a table that is not 0
@@ -9,10 +9,13 @@ import "space.cap";
 
 const int PROGRAMS = 4;
 const int LAYOUTS = 3;
-const int KERNEL_TABLE = 768;
+const int KERNEL_TABLE = 768;       // these three count from where the machine's memory starts
 const int KERNEL_END = 2048;
+const int PROGRAM_PAGES = 4096;
 const int TABLE_PAGES = 128;
-const int CLOCK = 1043712;      // the page of the HPET's registers, 0xFED00000
+const int X86_CLOCK = 1043712;      // the page of the HPET's registers, 0xFED00000
+const int ARM_MEMORY = 262144;      // QEMU's ARM board has its memory from 1 GiB on, and devices below
+const int ARM_CLOCK = 36880;        // the page of its clock's registers, 0x09010000
 
 int number_of(Use use) {
     match (use) {
@@ -23,9 +26,16 @@ int number_of(Use use) {
     }
 }
 
-void main() {
+Machine x86() { return new Machine{processor: Processor.X86, kernel_first: 0, kernel_end: KERNEL_END, kernel_table: KERNEL_TABLE, first_table: KERNEL_END, table_pages: TABLE_PAGES}; }
+
+Machine arm() {
+    int first = ARM_MEMORY;
+    return new Machine{processor: Processor.Arm, kernel_first: first, kernel_end: first + KERNEL_END, kernel_table: first + KERNEL_TABLE, first_table: first + KERNEL_END, table_pages: TABLE_PAGES};
+}
+
+void show(string name, Machine on, int clock) {
     List<Image> images = new List<Image>();
-    int next = 4096;
+    int next = on.kernel_first + PROGRAM_PAGES;
     int parts = 0;
     for (int i = 0; i < PROGRAMS; i += 1) {
         // the pages of one program lie next to another's, so a map one page too long shows
@@ -34,7 +44,7 @@ void main() {
         of.push(new Part{use: Use.Constants, first: next + 2, pages: 1});
         of.push(new Part{use: Use.Data, first: next + 3, pages: 2 + i});
         next += 5 + i;
-        if (i == 0) { of.push(new Part{use: Use.Registers, first: CLOCK, pages: 1}); }
+        if (i == 0) { of.push(new Part{use: Use.Registers, first: clock, pages: 1}); }
         parts += of.len();
         images.push(new Image{parts: of});
     }
@@ -45,10 +55,10 @@ void main() {
             x = (x * 1103515245 + 12345) % 2147483648;
             chance.push(x / 8);
         }
-        match (spaces_build(images, KERNEL_END, TABLE_PAGES, KERNEL_TABLE, KERNEL_END, chance)) {
+        match (spaces_build(images, on, chance)) {
             case Refused(why) { println("refused " + why); }
             case Safe(s) {
-                println("maps " + int_to_str(KERNEL_TABLE));
+                println("maps " + name + " " + int_to_str(on.kernel_table));
                 for (int i = 0; i < PROGRAMS; i += 1) {
                     println("program " + int_to_str(s.roots[i]));
                     for (int n = 0; n < images[i].parts.len(); n += 1) {
@@ -57,9 +67,14 @@ void main() {
                     }
                 }
                 for (int w = 0; w < s.tables.taken * SPACE_ENTRIES; w += 1) {
-                    if (s.tables.words[w] != 0) { println("word " + int_to_str(KERNEL_END + w / SPACE_ENTRIES) + " " + int_to_str(w % SPACE_ENTRIES) + " " + int_to_str(s.tables.words[w])); }
+                    if (s.tables.words[w] != 0) { println("word " + int_to_str(on.first_table + w / SPACE_ENTRIES) + " " + int_to_str(w % SPACE_ENTRIES) + " " + int_to_str(s.tables.words[w])); }
                 }
             }
         }
     }
+}
+
+void main() {
+    show("x86", x86(), X86_CLOCK);
+    show("arm", arm(), ARM_CLOCK);
 }

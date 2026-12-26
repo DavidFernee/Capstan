@@ -6,7 +6,7 @@ import "system_space.cap";
 
 const int MOTORS = 1043712;
 
-Machine machine() { return new Machine{kernel_table: 768, kernel_end: 2048, first_table: 2048, table_pages: 64, motor_page: MOTORS}; }
+Machine machine() { return new Machine{processor: Processor.X86, kernel_first: 0, kernel_end: 2048, kernel_table: 768, first_table: 2048, table_pages: 64}; }
 
 // The smallest robot that starts: gate, driver, sensors, reset, and the network beside them.
 Plan robot() {
@@ -46,12 +46,12 @@ string answer(List<Image> images, int chance) {
     match (plan_start(robot())) {
         case Refused(why) { return "no system: " + why; }
         case Running(s) {
-            match (system_spaces(s, images, machine(), new List<int>(chance, 5))) {
+            match (system_spaces(s, images, machine(), MOTORS, new List<int>(chance, 5))) {
                 case Refused(why) { return why; }
                 case Safe(maps) {
                     string out = "";
                     if (let all = images_with_devices(s, images, MOTORS)) {
-                        if (!spaces_safe(maps, all)) { return "not safe"; }
+                        if (!spaces_safe(maps, all, machine())) { return "not safe"; }
                         for (int i = 0; i < all.len(); i += 1) {
                             int devices = 0;
                             for (int n = 0; n < all[i].parts.len(); n += 1) {
@@ -96,7 +96,7 @@ test "a television's programs cannot hold the motors' registers either" {
         case Refused(why) { assert(why == ""); }
         case Running(s) {
             string said = "";
-            match (system_spaces(s, images_for(1, 0, Use.Data, MOTORS, 1), machine(), new List<int>(3 * SPACE_CHANCE, 5))) {
+            match (system_spaces(s, images_for(1, 0, Use.Data, MOTORS, 1), machine(), MOTORS, new List<int>(3 * SPACE_CHANCE, 5))) {
                 case Refused(why) { said = why; }
                 case Safe(maps) { said = "built " + int_to_str(maps.roots.len()); }
             }

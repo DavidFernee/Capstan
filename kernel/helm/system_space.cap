@@ -8,15 +8,6 @@ import "objects.cap";
 import "plan.cap";
 import "space.cap";
 
-// The machine: where the kernel, the tables and the motors' registers are.
-export struct Machine {
-    int kernel_table;
-    int kernel_end;
-    int first_table;
-    int table_pages;
-    int motor_page;
-}
-
 // What each program's map has to hold, or none if an image asks for a device.
 export List<Image>? images_with_devices(Started s, List<Image> images, int motor_page) {
     List<Image> all = new List<Image>();
@@ -46,11 +37,11 @@ bool someone_holds(List<Image> images, int page) {
 
 // Build the maps of a started system, or say why not. `chance` as in space.cap: four numbers for each
 // part, the motor driver's registers included.
-export Built system_spaces(Started s, List<Image> images, Machine m, List<int> chance) {
+export Built system_spaces(Started s, List<Image> images, Machine on, int motor_page, List<int> chance) {
     if (images.len() != s.threads.len()) { return Built.Refused("not one image for each program"); }
-    if (someone_holds(images, m.motor_page)) { return Built.Refused("an image holds the motors' registers"); }
-    if (let all = images_with_devices(s, images, m.motor_page)) {
-        return spaces_build(all, m.first_table, m.table_pages, m.kernel_table, m.kernel_end, chance);
+    if (someone_holds(images, motor_page)) { return Built.Refused("an image holds the motors' registers"); }
+    if (let all = images_with_devices(s, images, motor_page)) {
+        return spaces_build(all, on, chance);
     }
     return Built.Refused("an image asks for a device");
 }
