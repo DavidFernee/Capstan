@@ -8,6 +8,9 @@
 #   research/keel/keel files people physics     the files those libraries are made of
 #   research/keel/keel together people physics  can these be used in one program?
 #   research/keel/keel tidy my.cap ...          opens out crowded code, one statement to a line; no word is changed
+#   research/keel/keel stale                    which programs have changed underneath since they were last built
+#   research/keel/keel rebuild [NAME ...]       makes those again, and checks each
+#   research/keel/keel lacks BRANCH             what a branch improved in the shared folders that has not come back here
 #   research/keel/keel merge BRANCH             merges a branch whose code is tidied, or not, without conflicts over spacing
 #
 # Build the compiler once first, with `make native`. This only finds files and hands them to the compiler: every rule is the compiler's.
@@ -15,6 +18,8 @@ set -eu
 from=$(pwd -P); cd "$(dirname "$0")/../.."; top=$(pwd -P)
 KEEL=research/keel
 CARDS=$KEEL/libraries
+PROGRAMS=${KEEL_PROGRAMS:-$KEEL/programs}
+STORE=${KEEL_STORE:-$top/build/keel-store}      # what is made once and used by many, and what was last built from what
 COMPILER="build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap"
 
 stop() { echo "keel: $*" >&2; exit 1; }
@@ -56,7 +61,7 @@ files_of() {
                 case " $leaves " in *" $(basename "$file" .cap) "*) ;; *) printf '%s\n' "$file" ;; esac
             done
         done
-        [ -n "$door" ] && printf '%s\n' "$door"
+        for one in $door; do printf '%s\n' "$one"; done
         exit 0
     )
 }
@@ -80,6 +85,21 @@ compile() {      # PROGRAM WHERE-TO
 }
 # Whether any of these libraries is too large for the native compiler: its card then says "by: c".
 by_way_of_c() { for library in "$@"; do [ "$(about "$library" by)" != c ] || return 0; done; return 1; }
+
+# A program's card, in programs/: what it uses, and how it is made and checked.
+told() { sed -n "s/^$2: *//p" "$1"; }
+programs_named() { if [ $# -eq 0 ]; then ls "$PROGRAMS"/*; else for one in "$@"; do [ -f "$PROGRAMS/$one" ] || stop "there is no program called '$one'"; echo "$PROGRAMS/$one"; done; fi; }
+ready() { [ -e "$(told "$1" own)" ] || return 1; for library in $(told "$1" uses); do here "$library" || return 1; done; }
+# One number for everything a program is made from: its own files, its card, every file of every library it uses, and the compiler. When any of them changes, so does this.
+stamp_of() {
+    made_from=$(files_of_all $(told "$1" uses)) || exit 1
+    {
+        cat "$1"
+        find "$(told "$1" own)" -type f ! -path '*/build/*' | LC_ALL=C sort | while IFS= read -r file; do cat "$file"; done
+        printf '%s\n' "$made_from" | awk '!seen[$0]++' | while IFS= read -r file; do cat "$file"; done
+        for one in build/capstanc-native.bin build/capstanc.bin lib/native/rt.cap; do [ ! -f "$one" ] || cat "$one"; done
+    } | sha256sum | cut -d' ' -f1
+}
 
 case "${1:-help}" in
 list)
@@ -123,6 +143,36 @@ tidy)
         file=$(from_top "$file"); case "$file" in *.cap) ;; *) stop "$file is not Capstan" ;; esac
         python3 -I $KEEL/tidy.py "$file"; build/capstanfmt "$file"
     done ;;
+stale)
+    for card in $(programs_named); do
+        name=$(basename "$card")
+        if ready "$card"; then
+            if [ "$(cat "$STORE/built/$name" 2>/dev/null || true)" = "$(stamp_of "$card")" ]; then echo "up to date  $name"; else echo "to rebuild  $name"; fi
+        else echo "elsewhere   $name  (on $(told "$card" branch))"; fi
+    done ;;
+rebuild)
+    shift; mkdir -p "$STORE/built" "$STORE/said"; bad=0
+    for card in $(programs_named "$@"); do
+        name=$(basename "$card"); ready "$card" || { echo "elsewhere   $name  (on $(told "$card" branch))"; continue; }
+        now=$(stamp_of "$card"); [ "$(cat "$STORE/built/$name" 2>/dev/null || true)" != "$now" ] || { echo "up to date  $name"; continue; }
+        said=$STORE/said/$name; : > "$said"
+        # Nothing is marked as built unless it was made and its own check passed; until then what was there before stays marked with its old stamp.
+        if KEEL_STORE=$STORE sh -c "$(told "$card" make)" >> "$said" 2>&1 && KEEL_STORE=$STORE sh -c "$(told "$card" check)" >> "$said" 2>&1
+        then echo "$now" > "$STORE/built/$name"; echo "rebuilt     $name"
+        else echo "FAILED      $name: see $said"; tail -5 "$said"; bad=1; fi
+    done; exit "$bad" ;;
+lacks)
+    [ $# -eq 2 ] || stop "which branch?"
+    git rev-parse --verify --quiet "$2^{commit}" > /dev/null || stop "there is no branch $2 here; fetch it first"
+    # What a branch did to the shared folders that this copy does not have, under whoever looks after each folder.
+    found=0
+    while IFS='|' read -r folder class who; do
+        case $folder in ''|'#'*) continue ;; esac
+        folder=$(echo $folder)
+        lines=$(git log --no-merges --cherry-pick --right-only --format='    %h %s' "HEAD...$2" -- "$folder")
+        [ -z "$lines" ] || { found=1; echo "$folder ($(echo $class), looked after by: $(echo $who))"; printf '%s\n' "$lines"; }
+    done < "$KEEL/shared"
+    [ "$found" = 1 ] || echo "nothing: every change $2 made to the shared folders is here" ;;
 merge)
     [ $# -eq 2 ] || stop "which branch?"
     [ -x build/capstanfmt ] || stop "build the formatter first: make build/capstanfmt"
