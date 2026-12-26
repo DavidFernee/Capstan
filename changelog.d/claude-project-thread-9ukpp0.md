@@ -6,4 +6,4 @@
   clothes of everybody on court hang and swing as cloth does. Everybody is drawn only in stances a body can do: no foot slides, no joint goes
   past where it stops and nothing goes through anything, checked through every stroke and a whole point.
   Players also train: five drills with a ball feeder, serves at targets, a ladder and the spider run, each checked for balls missed, pushes
-  too hard and anything a body cannot do.
+  too hard and anything a body cannot do. Their feet bend at the toes as they push off.

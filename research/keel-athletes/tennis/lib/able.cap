@@ -52,7 +52,16 @@ export List<Moment> stepped(Physique b,List<Moment> l,List<int> mets){int n=l.le
     List<Moment> o=new List<Moment>();for(int i=0;i<n;i+=1){int sink=0;for(int k=-12;k<=12;k+=1){if(i+k>=0&&i+k<n){sink=m_max(sink,sinks[i+k]*(1024-k*k*7)/1024);}}for(int k=0;k<mets.len();k+=1){sink=sink*m_min(m_abs(mets[k]-i*LOOKS_)*1024/150,1024)/1024;}
         Moment m=l[i];P3 h=p3(m.hip.x,m.hip.y-sink,m.hip.z);List<int> j=joints_of(boned(b,placed_(b,m)));bool any=sink>PER_MM||m_abs(j[7])>TURNED_||m_abs(j[17])>TURNED_;for(int s=0;s<2;s+=1){any=any||far_apart(put[i][s].ball,wrote[i][s].ball)>PER_MM||far_apart(put[i][s].toe,wrote[i][s].toe)>WHOLE/200;}if(!any){o.push(m);continue;}
         Stance p=placed_(b,m);for(int s=0;s<2;s+=1){int _short=leg_to(b,p,s,h,put[i][s],knees[i*2+s],held[i][s]);}settled_(b,p,h);unwound_(b,p,h,put[i],knees,i,held[i]);o.push(new Moment{p:p,l:m.l,hip:h,on:m.on});}
+    // A foot that has to come down on its toes to reach the ground points them before it is there.
+    for(int s=0;s<2;s+=1){for(int i=1;i<n;i+=1){if(!held[i][s]||held[i-1][s]){continue;}P3 to=pointed_(o[i].p,s);if(dot_(to,pointed_(o[i-1].p,s))>=POINTS_FOR){continue;}
+        for(int k=1;k<POINTS_IN&&i-k>=0&&!held[i-k][s];k+=1){Moment m=o[i-k];Stance p=placed_(b,m);Print_ was=prints_(b,p,m.hip)[s];int _short=leg_to(b,p,s,m.hip,new Print_{ball:was.ball,toe:one_long(partly_to(was.toe,to,smooth_((POINTS_IN-k)*1024/POINTS_IN)))},knees[(i-k)*2+s],false);settled_(b,p,m.hip);o[i-k]=new Moment{p:p,l:m.l,hip:m.hip,on:m.on};}}}
+    // And one that is let go at full stretch does not flick up on its toes for its last moment on the ground.
+    for(int s=0;s<2;s+=1){for(int i=1;i+1<n;i+=1){if(!held[i][s]||held[i+1][s]){continue;}P3 was=pointed_(o[i-1].p,s);P3 now=pointed_(o[i].p,s);P3 then=pointed_(o[i+1].p,s);if(dot_(was,now)>=FLICKED_||dot_(now,then)>=POINTS_FOR){continue;}
+        Moment m=o[i];Stance p=placed_(b,m);int _short=leg_to(b,p,s,m.hip,new Print_{ball:prints_(b,p,m.hip)[s].ball,toe:one_long(partly_to(was,then,512))},knees[i*2+s],false);settled_(b,p,m.hip);o[i]=new Moment{p:p,l:m.l,hip:m.hip,on:m.on};}}
     return o;}
+const int FLICKED_=WHOLE*961/1000;                                                              // the cosine of sixteen degrees
+const int POINTS_FOR=WHOLE*988/1000;const int POINTS_IN=9;                                       // the cosine of nine degrees; hundredths of a second
+P3 pointed_(Stance p,int s){P3 f=p.w(s,6);return one_long(p3(f.x*1000,f.y*1000,f.z*1000));}
 // Twice, for what putting one thing right does to the next.
 export Doable doable_twice(Physique b,List<Stance> l,int ms,List<int> holds,int met){Doable d=doable_holding(b,l,ms,holds,met);List<Stance> again=new List<Stance>();for(int i=0;i<d.many();i+=1){again.push(d.at(i));}return doable_holding(b,again,ms,holds,met);}
 Able able_(Physique b,List<Moment> written,List<int> holds,List<int> mets){List<Moment> asked=stepped(b,written,mets);int met=-1;if(mets.len()==1){met=mets[0];}List<Stance> l=new List<Stance>();for(int i=0;i<asked.len();i+=1){l.push(placed_(b,asked[i]));}return new Able{b:b,d:doable_twice(b,l,LOOKS_,holds,met),asked:asked};}

@@ -56,6 +56,8 @@ A rally hides how somebody moves behind the ball. So the player is put through w
 
 It showed what the rally had not: a stroke has to run over into the running, or the change of direction asks for more push than shoes give; with time to spare people stand and wait and do not march on the spot; they go back under a lob side on; and the last two feet of a run wait until the body is near enough to stand over them. ![A smash in the overheads drill, just before the ball is met](images/smash.jpg)
 
+Feet bend at the toes: a heel that comes up leaves them flat on the court, and they let go as the foot leaves it. A foot that has to come down at full stretch points its toes before it is there. Everybody on court is a different person (`lib/who`, `lib/player`).
+
 In every drill with a ball every ball is played in time and goes in, nobody pushes harder than 9.5 m/s², and nothing is left that a body cannot do.
 
 The spider run is run by the athletes' shared footwork, and its turns straight back still whip the head and thighs round too fast. `programs/agility_checks` counts those, 27 in two runs, and the count may only come down.

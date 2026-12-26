@@ -23,6 +23,7 @@ const int CLEAR_BY=170;const int CLEAR_MORE=130;const int CLEAR_RUNNING=230;    
 const int CLOSEST=230;
 const int MOST_TURNED=95;                                                            // degrees the hips are turned from the net at a run; the head is still on the ball
 const int STANDS_BY=500;const int NEAR_TO_STAND=420;                                      // mm a second and mm
+const int SKIMS=22;                                                                  // mm: a foot that swings through is no nearer the court than this until it comes down
 const int LOWEST=30;                                                                 // hundredths of their height: the hips go no lower than this for a foot that is out of reach
 const int CROUCH=45;                                                                 // mm, how much lower than at a jog somebody goes who is ready for a ball. SUPPOSED
 const int EASY_PACE=3400;                                                            // mm a second, the run without the setting off and stopping, when there is no hop to be ready for
@@ -77,7 +78,7 @@ export struct Run { Physique b;Movement m;End_ a;End_ r;End_ z;List<Leg_of_way> 
             int u=(t-f.off)*1024/m_max(g.falls[n].on-f.off,1);P3 b=partly_to(self.down[i].ball,self.down[n].ball,smooth_(u));int round=self.round_by_(i,n)*u/256*(1024-u)/1024;P3 on_way=one_long(less(self.down[n].ball,self.down[i].ball));P3 side=p3(on_way.z,0,-on_way.x);if(round==0){side=p3(0,0,0);}b=p3(b.x+((side.x*round)>>20),b.y,b.z+((side.z*round)>>20));int high=30+m_min(far_apart(self.down[i].ball,self.down[n].ball)/PER_MM/8,45);return new Print_{ball:p3(b.x,b.y+high*PER_MM*u/1024*(1024-u)/256,b.z),toe:one_long(partly_to(g.toes_at_(f,g.pitch_at_(f,f.off)),g.toes_at_(g.falls[n],g.falls[n].flat),smooth_(u)))};}
         Print_ q=self.swung_(s,t);if(n>=self.g.falls.len()){return q;}int w=smooth_((t-f.off)*1024/m_max(g.falls[n].on-f.off,1));Print_ e=self.swung_(s,f.off);Print_ o=self.swung_(s,g.falls[n].on);P3 a=less(self.down[i].ball,e.ball);P3 b=less(self.down[n].ball,o.ball);P3 c=partly_to(a,b,w);P3 d=partly_to(less(g.toes_at_(f,g.pitch_at_(f,f.off)),e.toe),less(g.toes_at_(g.falls[n],g.falls[n].flat),o.toe),w);
         int u=m_clamp((t-f.off)*1024/m_max(g.falls[n].on-f.off,1),0,1024);int round=self.round_by_(i,n)*u/256*(1024-u)/1024;if(round!=0){P3 on_way=one_long(less(self.down[n].ball,self.down[i].ball));c=p3(c.x+((on_way.z*round)>>20),c.y,c.z-((on_way.x*round)>>20));}
-        return new Print_{ball:p3(q.ball.x+c.x,m_max(q.ball.y+c.y,0),q.ball.z+c.z),toe:one_long(p3(q.toe.x+d.x,q.toe.y+d.y,q.toe.z+d.z))};}
+        int clears=SKIMS*PER_MM*m_min(m_min(u,1024-u),160)/160;return new Print_{ball:p3(q.ball.x+c.x,m_max(q.ball.y+c.y,clears),q.ball.z+c.z),toe:one_long(p3(q.toe.x+d.x,q.toe.y+d.y,q.toe.z+d.z))};}
     // Not put down on top of the other foot, but out to its own side of it.
     Print_ off_the_other_(int s,Print_ q,int on){int j=self.g.falls.len()-1;while(j>0&&self.g.falls[j].s==s){j-=1;}P3 o=self.down[j].ball;P3 out=yawed_(p3((1-2*s)*WHOLE,0,0),self.facing(on));P3 b=q.ball;for(int k=0;k<24&&far_apart(b,o)<CLOSEST*PER_MM;k+=1){b=p3(b.x+((out.x*(10*PER_MM))>>20),b.y,b.z+((out.z*(10*PER_MM))>>20));}return new Print_{ball:b,toe:q.toe};}
     // How far to one side of the straight way, 1/32 mm, a foot has to swing, going from one place to the next, to pass clear of the one that is stood on: to the left of its way if more than nothing.
@@ -132,7 +133,7 @@ export int leg_to(Physique b,Stance p,int s,P3 h,Print_ f,P3 knee,bool held){int
         if(!held||(short_<=0&&joints_of(boned(b,p))[9+s*10]<=FOLDS_)){return short_;}}
     return short_;}
 // How far the toes of a foot that points down are bent up, 64ths of a degree: flat on the ground while they are on it, and let go as the foot leaves it. up: how high their ends are, 1/32 mm.
-export int toes_on_ground_(Stance p,int s,int up){P3 f=p.w(s,6);int down=angle_of_(0-f.y,whole_root_(f.x*f.x+f.z*f.z))*(360*64)/WHOLE_TURN;if(down<=0){return 0;}return toes_bend_(down)*m_clamp((90*PER_MM-up)*1024/(80*PER_MM),0,1024)/1024;}
+export int toes_on_ground_(Stance p,int s,int up){P3 f=p.w(s,6);int down=angle_of_(0-f.y,whole_root_(f.x*f.x+f.z*f.z))*(360*64)/WHOLE_TURN;if(down<=0){return 0;}return toes_bend_(down)*m_clamp((230*PER_MM-up)*1024/(220*PER_MM),0,1024)/1024;}
 // A pose put with its hips at a place, 1/32 mm, as near as whole millimetres go.
 export void settled_(Physique b,Stance p,P3 h){p.on=-1;p.up=0;p.n[0]=h.x/PER_MM;p.n[2]=h.z/PER_MM;p.up=(h.y-boned(b,p).pelvis.o.y)/PER_MM;}
 export List<Print_> prints_(Physique b,Stance p,P3 h){Rig r=boned(b,p);put_hips_(r,h);List<Print_> l=new List<Print_>();for(int s=0;s<2;s+=1){P3 f=p.w(s,6);l.push(new Print_{ball:ball_of_foot_(b,r,s),toe:one_long(p3(f.x*1000,f.y*1000,f.z*1000))});}return l;}
