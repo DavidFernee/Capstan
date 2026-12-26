@@ -1,6 +1,6 @@
 // Keel tour: leathers. Somebody on a motorcycle: a jacket that creases where it bends, trousers, boots, gloves and a helmet that covers the whole head.
 //
-//   Rig g=astride(b,PILOT);   Borne w=leathers_of(a,p,CLOTHES);      the pose, and the person dressed
+//   Rig g=astride(b,PILOT);   MovingPerson w=leathers_of(a,p,CLOTHES);      the pose, and the person dressed
 //
 // As on the bicycles (keel-cycle, saddled), nothing is a drawing of a pose: hips rest on the seat, each foot on its peg, each hand round its grip, and the bones between find the one way they fit.
 // Places are mm from the ground, +z the way the motorcycle goes and +x the rider's left, z=0 a metre behind the front of the machine; they are where keel-twin's motorcycle (road/working) has its seats, pegs and grips.
@@ -15,10 +15,10 @@ P3 way_side_(P3 p,int a){return one_long(p3(p.x*a,p.y,p.z));}
 export Rig astride(Physique b,Post w){int per=PER_MM*(b.tall*1000/1750)/1000;int tall=b.tall*PER_MM;int leg=tall*b.legs/1000;P3 h=p3(0,w.seat.y*PER_MM+SEATED*per,w.seat.z*PER_MM);
     Stance p=standing_pose();p.pelvis(0,w.lean/2-4,0);p.chest(0,w.lean,0);p.head(0,w.look,0);
     for(int s=0;s<2;s+=1){int a=1-2*s;P3 way=one_long(p3(a*180,-60,980));P3 an=on_side_(w.peg,a);an.y+=tall*46/1000+UNDERFOOT*PER_MM;an.z-=tall*42/1000;P3 hip=shift_by(h,a*b.hip*tall/2000,0,0);Bent k=two_bones(hip,an,leg*462/1000,leg*464/1000,way_side_(w.knee,a));
-        p.thigh(s,k.first.x,k.first.y,k.first.z);p.shin(s,k.second.x,k.second.y,k.second.z);p.foot(s,way.x,way.y,way.z);p.knee(s,a*w.knee.x,0,900);P3 hd=way_side_(w.hand,a);P3 pm=square_to_(way_side_(w.palm,a),hd);p.hand(s,hd.x,hd.y,hd.z);p.palm(s,pm.x,pm.y,pm.z);p.upper_arm(s,a*10,-70,70);p.forearm(s,0,-20,98);p.fingers(s,420,80,350);}
-    Rig g=rigged(b,p);for(int k=0;k<3;k+=1){for(int s=0;s<2;s+=1){int a=1-2*s;P3 so=plus(g.upper[s].o,less(h,g.pelvis.o));P3 hd=way_side_(w.hand,a);P3 e=along_by(along_by(on_side_(w.grip,a),square_to_(way_side_(w.palm,a),hd),-36*PER_MM),hd,-84*per);Bent m=two_bones(so,e,g.arm,g.forearm,way_side_(w.elbow,a));p.upper_arm(s,m.first.x,m.first.y,m.first.z);p.forearm(s,m.second.x,m.second.y,m.second.z);}g=rigged(b,p);}
+        p.thigh(s,k.first.x,k.first.y,k.first.z);p.shin(s,k.second.x,k.second.y,k.second.z);p.foot(s,way.x,way.y,way.z);p.knee(s,a*w.knee.x,0,900);P3 hd=way_side_(w.hand,a);P3 pm=squared_off_(way_side_(w.palm,a),hd);p.hand(s,hd.x,hd.y,hd.z);p.palm(s,pm.x,pm.y,pm.z);p.upper_arm(s,a*10,-70,70);p.forearm(s,0,-20,98);p.fingers(s,420,80,350);}
+    Rig g=rigged(b,p);for(int k=0;k<3;k+=1){for(int s=0;s<2;s+=1){int a=1-2*s;P3 so=plus(g.upper[s].o,less(h,g.pelvis.o));P3 hd=way_side_(w.hand,a);P3 e=along_by(along_by(on_side_(w.grip,a),squared_off_(way_side_(w.palm,a),hd),-36*PER_MM),hd,-84*per);Bent m=two_bones(so,e,g.arm,g.forearm,way_side_(w.elbow,a));p.upper_arm(s,m.first.x,m.first.y,m.first.z);p.forearm(s,m.second.x,m.second.y,m.second.z);}g=rigged(b,p);}
     P3 d=less(h,g.pelvis.o);g.shift(d.x,d.y,d.z);for(int s=0;s<2;s+=1){int a=1-2*s;g.held.push(new Held{mid:on_side_(w.grip,a),along:way_side_(w.grip_way,a),rad:19*PER_MM,half:60*PER_MM});}lay_fingers(b,g);return g;}
-P3 square_to_(P3 p,P3 h){int k=dot_(h,p);return one_long(p3(p.x-((h.x*k)>>20),p.y-((h.y*k)>>20),p.z-((h.z*k)>>20)));}
+P3 squared_off_(P3 p,P3 h){int k=dot_(h,p);return one_long(p3(p.x-((h.x*k)>>20),p.y-((h.y*k)>>20),p.z-((h.z*k)>>20)));}
 // A whole helmet: one smooth shell to below the jaw, a chin that stands forward, and a dark visor.
 const int ROUND_U=96;const int DOWN_V=64;
 Carved whole_helmet_(Rig r,int per,P3 mid,P3 need){Carved f=carved();int shell=made_of(f,lacquer_(0xF0F0EC,140));int visor=made_of(f,lacquer_(0x0B0C0E,60));int edge=made_of(f,lacquer_(0x17181A,520));At_ h=r.head;List<P3> out=new List<P3>();int row=DOWN_V+1;
@@ -38,7 +38,7 @@ Carved creased_(Carved f,Rig r,int per){List<At_> at_=new List<At_>();List<int> 
     List<int> m=new List<int>(f.pos.len(),0);for(int t=0;t+2<f.tri.len();t+=3){int a=f.tri[t]*3;int b=f.tri[t+1]*3;int c=f.tri[t+2]*3;P3 u=p3(f.pos[b]-f.pos[a],f.pos[b+1]-f.pos[a+1],f.pos[b+2]-f.pos[a+2]);P3 w=p3(f.pos[c]-f.pos[a],f.pos[c+1]-f.pos[a+1],f.pos[c+2]-f.pos[a+2]);int x=u.y*w.z-u.z*w.y;int y=u.z*w.x-u.x*w.z;int z=u.x*w.y-u.y*w.x;for(int k=0;k<3;k+=1){int e=f.tri[t+k]*3;m[e]=m[e]+x;m[e+1]=m[e+1]+y;m[e+2]=m[e+2]+z;}}
     for(int v=0;v<m.len();v+=3){int l=whole_root_(m[v]*m[v]+m[v+1]*m[v+1]+m[v+2]*m[v+2]);if(l==0){continue;}int s=1;if(m[v]*f.nor[v]+m[v+1]*f.nor[v+1]+m[v+2]*f.nor[v+2]<0){s=-1;}for(int k=0;k<3;k+=1){f.nor[v+k]=s*m[v+k]*16384/l;}}size_up(f);return f;}
 Carved boot_shaft_(Clay q,Rig r,int i,int per,int cell){At_ s=r.shin[i];At_ d=r.foot[i];List<Edge_> l=new List<Edge_>();l.push(new Edge_{kind:0,f:s,g:s,a:-r.shank+230*per,b:0,c:0,d:0,r:0});P3 m=d.o;return largest_(worn_tight(q,19*PER_MM,cell,p3(m.x-6000,m.y-1800,m.z-7000),p3(m.x+6000,m.y+9500,m.z+8000),l)).f;}
-export struct Leathers { Borne w;int suit;int boots;List<int> dark;int helmet; }
+export struct Leathers { MovingPerson w;int suit;int boots;List<int> dark;int helmet; }
 // Somebody dressed for a motorcycle. Jacket and trousers are cut from the body itself, thick enough that no muscle shows; the skin beneath is taken away.
 export Leathers leathers_of(Athlete a,Paints paints){
     a.pose=rest_pose();a.minded=none;a.bare=true;a.cut=CROP;a.hairdo=none;a.socks=kit_(paints,0,0x101010,0x101010,0x101010,0,0);a.sock_top=170;a.under=kit_(paints,0,0x101010,0x101010,0x101010,0,0);a.bottoms=a.under;
@@ -49,7 +49,7 @@ export Leathers leathers_of(Athlete a,Paints paints){
     for(int i=0;i<2;i+=1){u.push(new Edge_{kind:3,f:r.fore[i],g:t,a:-r.forearm+6*per,b:out,c:3,d:1-2*i,r:0});d.push(new Edge_{kind:3,f:r.shin[i],g:r.pelvis,a:-(r.shank-70*per),b:0,c:8,d:1-2*i,r:0});}
     P3 mid_=r.pelvis.o;P3 lo_=p3(mid_.x-36000,mid_.y-36000,mid_.z-12000);P3 hi_=p3(mid_.x+36000,mid_.y+26000,mid_.z+14000);Cast su=largest_(worn_tight(q,24*PER_MM,cell,lo_,hi_,u));Cast le=largest_(worn_tight(q,13*PER_MM,cell,lo_,hi_,d));su.f=creased_(su.f,r,per);le.f=creased_(le.f,r,per);
     int suit=kit_(paints,0,0x202020,0x202020,0x202020,0,2);int boots=kit_(paints,0,0x101010,0x101010,0x101010,0,0);su.f.parts[0]=stock_of(OF_CLOTH,suit,0,0);le.f.parts[0]=stock_of(OF_CLOTH,boots,0,0);
-    List<Glade> worn=new List<Glade>();worn.push(glade(su.f));worn.push(glade(le.f));Sharer s=sharer(b,r);Borne w=new Borne{b:b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying()};List<int> dark=new List<int>();P3 low=p3(1<<40,0,1<<40);P3 top=p3(-(1<<40),0,-(1<<40));
+    List<Glade> worn=new List<Glade>();worn.push(glade(su.f));worn.push(glade(le.f));Sharer s=sharer(b,r);MovingPerson w=new MovingPerson{b:b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying(),lungs:lungs_of(b)};List<int> dark=new List<int>();P3 low=p3(1<<40,0,1<<40);P3 top=p3(-(1<<40),0,-(1<<40));
     for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;if(f.parts.len()==0||f.of_.len()==0){continue;}int m=f.parts[0].matter;if(m!=OF_SKIN){continue;}
         for(int v=0;v<f.pos.len();v+=3){P3 e=r.head.back(p3(f.pos[v],f.pos[v+1],f.pos[v+2]));if(e.y>45*per&&e.y<200*per&&m_abs(e.x)<130*per){low=p3(m_min(low.x,e.x),0,m_min(low.z,e.z));top=p3(m_max(top.x,e.x),m_max(top.y,e.y),m_max(top.z,e.z));}}
         Borne_ e=borne_by(s,gloves_only_(uncovered(f,worn),s));if(e.f.of_.len()>0){dark.push(w.l.len());w.l.push(e);}}
