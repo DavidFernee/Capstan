@@ -1,0 +1,105 @@
+// Schooner: what a program's request does (RFC-schooner-kernel-core.md, RFC-schooner-robot.md RB-2).
+//
+// A program asks with a number and at most four more, and its message lies in its buffer. This file turns
+// that into one of the operations of objects.cap, in the name of the thread that the kernel itself knows
+// is running. Nothing a program says is taken as an address, a thread or an object: only as a slot of its
+// own table, a count, or words to pass on.
+import "ask.cap";
+import "machine.cap";
+import "objects.cap";
+import "program.cap";
+import "start.cap";
+
+export enum After { GoesOn, Rests, Ended, Other }       // Other: a request that is not the kernel's
+
+// Two lists that every request uses again, so that asking makes no garbage.
+export struct Desk { List<int> words; List<int> no_caps; }
+
+export Desk new_desk() { return new Desk{words: new List<int>(), no_caps: new List<int>()}; }
+
+export int said(KResult r) {
+    match (r) {
+        case Done { return 0; }
+        case Blocked { return 1; }
+        case WouldBlock { return 2; }
+        case Again { return 3; }
+        case More { return 4; }
+        case NoCapability { return 5; }
+        case NotAllowed { return 6; }
+        case BadArgument { return 7; }
+        case SlotInUse { return 8; }
+        case OutOfMemory { return 9; }
+        case TooDeep { return 10; }
+        case HasChildren { return 11; }
+        case OwesReply { return 12; }
+        case NotRunning { return 13; }
+        case Cancelled { return 14; }
+    }
+}
+
+// The message a program sends. The count is checked before.
+void take_words(Desk d, Running r, int count) {
+    while (d.words.len() > 0) { d.words.pop(); }
+    for (int i = 0; i < count; i += 1) { d.words.push(message_word(r.loaded, i)); }
+}
+
+// Put what the thread received into its buffer.
+export void give_message(Kernel k, int me, Running r) {
+    ObjPage t = k.pages[me];
+    for (int i = 0; i < t.count; i += 1) { set_message_word(r.loaded, i, t.words[i]); }
+    set_message_word(r.loaded, MESSAGE_COUNT, t.count);
+    set_message_word(r.loaded, MESSAGE_BADGE, t.badge);
+}
+
+// After a wait: the program learns how it ended, and has its message.
+export void end_wait(Kernel k, int me, Running r) {
+    set_register(r, REG_RAX, said(k.pages[me].result));
+    give_message(k, me, r);
+}
+
+// Tell the program the result, by its number. One that waits rests; one that received has its message.
+After settle(Kernel k, int me, Running r, int result, bool received) {
+    set_register(r, REG_RAX, result);
+    if (result == SAID_BLOCKED) { return After.Rests; }
+    if (received && result == SAID_DONE) { give_message(k, me, r); }
+    return After.GoesOn;
+}
+
+// Do what program `r`, which is thread `me`, asks. A program that has to wait rests: `end_wait` is due
+// once the kernel's records say it may run again.
+export After answer_request(Kernel k, int me, Running r, Desk d, int now) {
+    int what = register_of(r, REG_RAX);
+    int a = register_of(r, REG_RDI);
+    int b = register_of(r, REG_RSI);
+    bool c = register_of(r, REG_RDX) != 0;
+    bool wait = register_of(r, REG_R10) != 0;
+    if (what == ASK_END) { return After.Ended; }
+    if (what == ASK_WRITE || what >= ASK_OWN) { return After.Other; }
+    set_register(r, REG_RAX, 0);
+    if (what == ASK_REST) { return After.Rests; }
+    if (what == ASK_CHANCE) {
+        give_chance(r.loaded);
+        return After.GoesOn;
+    }
+    if (what == ASK_TIME) {
+        set_register(r, REG_RAX, now);
+        return After.GoesOn;
+    }
+    if ((what == ASK_SEND && (b < 0 || b > OBJ_WORDS)) || (what == ASK_REPLY && (a < 0 || a > OBJ_WORDS))) {
+        set_register(r, REG_RAX, SAID_BAD_ARGUMENT);
+        return After.GoesOn;
+    }
+    int result = SAID_NO_SUCH_REQUEST;
+    if (what == ASK_SEND) {
+        take_words(d, r, b);
+        result = said(k_send(k, me, a, d.words, d.no_caps, c, wait));
+    }
+    if (what == ASK_RECEIVE) { result = said(k_receive(k, me, a, OBJ_NONE, b != 0)); }
+    if (what == ASK_REPLY) {
+        take_words(d, r, a);
+        result = said(k_reply(k, me, d.words));
+    }
+    if (what == ASK_SIGNAL) { result = said(k_signal(k, me, a)); }
+    if (what == ASK_WAIT) { result = said(k_wait(k, me, a, b != 0)); }
+    return settle(k, me, r, result, what == ASK_RECEIVE || what == ASK_WAIT);
+}

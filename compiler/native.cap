@@ -1391,6 +1391,8 @@ void emit_output(NGen g) {
     mov_ri(g, RAX, g.data_base + ND_CHARS + 16 * 10);
     push_r(g, RAX);
     call_rt(g, "print", 1);
+    // A program for Schooner seldom ends, so what it says must not wait for that.
+    if (g.program) { call_l(g, rt_label(g, "flush")); }
     epilogue(g);
 }
 
@@ -4685,9 +4687,27 @@ int enum_words(NGen g, string name) {
     return 1 + most;
 }
 
+int enum_static(NGen g, string name, int tag) {
+    string key = "enum value:" + name + ":" + int_to_str(tag);
+    if (let a = g.descs.get(key)) { return a; }
+    d_align8(g);
+    int at = d_here(g);
+    d64(g, tag);
+    for (int i = 1; i < enum_words(g, name); i += 1) { d64(g, 0); }
+    g.descs.set(key, at);
+    return at;
+}
+
 void nx_enum_value(NGen g, Node e) {
     if (let en = g.c.enums.get(e.s2)) {
         Node vn = en.kids[e.n];
+        // In a kernel or a program for Schooner, a variant that carries nothing is one value in the data
+        // segment, which nothing writes: the kernel compares such values at every request, and must not
+        // make garbage doing it.
+        if (vn.kids.len() == 0 && (g.kernel || g.program)) {
+            mov_ri(g, RAX, enum_static(g, e.s2, e.n));
+            return;
+        }
         // Each variant has its own descriptor: the tag word, then its payload's references.
         List<int> offs = new List<int>();
         for (int f = 0; f < vn.kids.len(); f += 1) {

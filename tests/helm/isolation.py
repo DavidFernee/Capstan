@@ -3,7 +3,7 @@
 
 A Capstan program cannot contain these instructions, so they are written here as machine code, put into
 program images like those `capstanc native --program` writes, and built into the kernel of
-kernel/isolation_image.cap. Beside each runs an honest Capstan program (kernel/programs/honest.cap), which must
+kernel/isolation_image.cap. Beside each runs an honest Capstan program (kernel/honest_program.cap), which must
 finish its work whatever the other does.
 
 Usage: isolation.py ROOT CAPSTANC [QEMU]. Prints one line; exits with 0 if every program was stopped as
@@ -139,7 +139,7 @@ def main():
         with open(os.path.join(tmp, "hostile.cap"), "w") as f:
             f.write(hostile_source())
         honest, kernel = os.path.join(tmp, "honest.cap"), os.path.join(tmp, "isolation.elf")
-        for command in (["--program", "-o", honest, "--rt", runtime, os.path.join(kernels, "programs", "honest.cap")],
+        for command in (["--program", "-o", honest, "--rt", runtime, os.path.join(kernels, "honest_program.cap")],
                         ["--kernel", "-o", kernel, "--rt", runtime, os.path.join(kernels, "isolation_image.cap"), honest, os.path.join(tmp, "hostile.cap")]):
             status, out = run(capstanc, "native", *command)
             if status != 0:

@@ -10,19 +10,20 @@ import "space.cap";
 export struct Running {
     Loaded loaded;
     int root;                   // the page its map starts from
-    List<int> registers;
+    int registers;              // the page that keeps its registers while it does not run
     int ran;                    // how long it has run, on the processor's clock
 }
 
 export enum Begun { Programs(List<Running> programs), Not(string reason) }
 
+const int REGISTER_PAGES = 32;          // one for each program: the kernel's, like the tables
 const int TABLE_PAGES = 256;
 const int KERNEL_MEMORY = 262144;       // pages: the kernel's own map ends at 1 GiB
 
 export Machine this_machine() {
     return new Machine{
-        processor: Processor.X86, kernel_first: 0, kernel_end: MACHINE_FIRST_FRAME, kernel_table: MACHINE_KERNEL_TABLE,
-        first_table: MACHINE_FIRST_FRAME, table_pages: TABLE_PAGES,
+        processor: Processor.X86, kernel_first: 0, kernel_end: MACHINE_FIRST_FRAME + REGISTER_PAGES, kernel_table: MACHINE_KERNEL_TABLE,
+        first_table: MACHINE_FIRST_FRAME + REGISTER_PAGES, table_pages: TABLE_PAGES,
         programs_end: MACHINE_FIRST_FRAME + MACHINE_FRAMES, memory_end: KERNEL_MEMORY
     };
 }
@@ -30,7 +31,7 @@ export Machine this_machine() {
 // The images' pages, one after another behind the tables; or none if an image cannot be read.
 List<Loaded>? pages_of(List<string> images) {
     List<Loaded> all = new List<Loaded>();
-    int next = MACHINE_FIRST_FRAME + TABLE_PAGES;
+    int next = MACHINE_FIRST_FRAME + REGISTER_PAGES + TABLE_PAGES;
     for (int i = 0; i < images.len(); i += 1) {
         if (let image = program_image(images[i])) {
             Loaded l = program_pages(image, next);
@@ -53,7 +54,9 @@ Begun put_in_place(Spaces s, List<Loaded> loaded) {
     List<Running> programs = new List<Running>();
     for (int i = 0; i < loaded.len(); i += 1) {
         if (let registers = program_load(loaded[i], s.places[i])) {
-            programs.push(new Running{loaded: loaded[i], root: s.roots[i], registers: registers, ran: 0});
+            Running r = new Running{loaded: loaded[i], root: s.roots[i], registers: MACHINE_FIRST_FRAME + i, ran: 0};
+            for (int k = 0; k < REG_COUNT; k += 1) { set_register(r, k, registers[k]); }
+            programs.push(r);
         } else {
             return Begun.Not("an image names a place that it does not have");
         }
@@ -63,6 +66,7 @@ Begun put_in_place(Spaces s, List<Loaded> loaded) {
 
 // Start programs from their images.
 export Begun start_programs(List<string> images) {
+    if (images.len() > REGISTER_PAGES) { return Begun.Not("too many programs"); }
     if (let loaded = pages_of(images)) {
         List<Image> parts = new List<Image>();
         List<int> chance = new List<int>();
@@ -78,12 +82,14 @@ export Begun start_programs(List<string> images) {
     return Begun.Not("an image cannot be read");
 }
 
+export int register_of(Running r, int i) { return machine_read(r.registers, i); }
+
+export void set_register(Running r, int i, int value) { machine_write(r.registers, i, value); }
+
 // Let a program run on, for at most that long. Returns why it stopped.
 export int run(Running r, int microseconds) {
-    for (int i = 0; i < REG_COUNT; i += 1) { machine_set_context(i, r.registers[i]); }
     int from = machine_clock();
-    int why = machine_enter(r.root, microseconds);
+    int why = machine_enter(r.root, r.registers, microseconds);
     r.ran += machine_clock() - from;
-    for (int i = 0; i < REG_COUNT; i += 1) { r.registers[i] = machine_context(i); }
     return why;
 }

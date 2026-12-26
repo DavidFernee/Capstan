@@ -14,25 +14,15 @@ const int ASK_END = 3;
 const int ASK_SUM = 17;
 const int ASK_TURN = 18;            // turn round the words of the message
 
-// What a program prints, each line under its name, so that none can pass for the kernel's.
-void say(string name, string text) {
-    int from = 0;
-    for (int i = 0; i <= text.len(); i += 1) {
-        if (i < text.len() && text.at(i) != 10) { continue; }
-        if (i > from) { println(name + " says " + text.slice(from, i)); }
-        from = i + 1;
-    }
-}
-
 // Answer a request. False if the program has ended.
 bool answer(string name, Running r) {
-    int what = r.registers[REG_RAX];
-    int a = r.registers[REG_RDI];
+    int what = register_of(r, REG_RAX);
+    int a = register_of(r, REG_RDI);
     if (what == ASK_END) { return false; }
-    r.registers[REG_RAX] = 0;
+    set_register(r, REG_RAX, 0);
     if (what == ASK_WRITE) { say(name, program_text(r.loaded, a)); }
     if (what == ASK_CHANCE) { give_chance(r.loaded); }
-    if (what == ASK_SUM) { r.registers[REG_RAX] = a + r.registers[REG_RSI] + r.registers[REG_RDX] + r.registers[REG_R10]; }
+    if (what == ASK_SUM) { set_register(r, REG_RAX, a + register_of(r, REG_RSI) + register_of(r, REG_RDX) + register_of(r, REG_R10)); }
     if (what == ASK_TURN) {
         List<int> words = new List<int>();
         for (int i = 0; i < a && i < PROGRAM_BUFFER_WORDS; i += 1) { words.push(message_word(r.loaded, i)); }
@@ -52,9 +42,9 @@ void run_all(List<string> names, List<Running> programs, int rate) {
             if (why == STOPPED_TO_ASK && answer(names[i], programs[i])) { continue; }
             over[i] = true;
             if (why == STOPPED_TO_ASK) {
-                println(names[i] + ": ended " + int_to_str(programs[i].registers[REG_RDI]));
+                println(names[i] + ": ended " + int_to_str(register_of(programs[i], REG_RDI)));
             } else {
-                println(names[i] + ": stopped " + int_to_str(why) + " " + int_to_str(programs[i].registers[REG_FAULT_CODE]));
+                println(names[i] + ": stopped " + int_to_str(why) + " " + int_to_str(register_of(programs[i], REG_FAULT_CODE)));
             }
         }
     }
@@ -82,8 +72,8 @@ int main() {
                 return 1;
             }
             case Programs(p) {
-                p[0].registers[0] = p[1].registers[REG_R8];
-                println("places " + int_to_str(p[0].registers[REG_RIP]) + " " + int_to_str(p[0].registers[REG_R8]) + " " + int_to_str(p[0].registers[REG_RSP]));
+                set_register(p[0], 0, register_of(p[1], REG_R8));
+                println("places " + int_to_str(register_of(p[0], REG_RIP)) + " " + int_to_str(register_of(p[0], REG_R8)) + " " + int_to_str(register_of(p[0], REG_RSP)));
                 run_all(called, p, rate);
             }
         }

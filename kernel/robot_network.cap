@@ -1,0 +1,21 @@
+// Schooner for robots: a network program that somebody has taken over. It sends an order to move the arm to
+// everything it can name, asks for what only others may, and starts again.
+import "helm/ask.cap";
+import "robot/arm.cap";
+
+int main() {
+    int slot = 0;
+    while (true) {
+        for (int i = 0; i < 4; i += 1) {
+            schooner_set_word(0, ARM_FOLLOW);
+            schooner_set_word(1, 1500000);
+            send_now(slot, 2);
+            receive_now(slot);
+            slot = (slot + 1) % 64;
+        }
+        schooner_ask(ASK_ARM_MOVE, ARM_FOLLOW, 1500000, 0, 0);
+        schooner_ask(ASK_ARM_LOOK, 0, 0, 0, 0);
+        rest();
+    }
+    return 0;
+}

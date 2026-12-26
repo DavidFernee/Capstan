@@ -101,11 +101,8 @@ void move_place(List<int> words, int at, int by) {
 
 // Write words to the pages from `first` on, and zeros to the rest of `pages`.
 void fill_pages(int first, int pages, List<int> words) {
-    for (int i = 0; i < pages * MACHINE_PAGE_WORDS; i += 1) {
-        int value = 0;
-        if (i < words.len()) { value = words[i]; }
-        machine_write(first + i / MACHINE_PAGE_WORDS, i % MACHINE_PAGE_WORDS, value);
-    }
+    for (int i = 0; i < pages; i += 1) { machine_clear(first + i); }
+    for (int i = 0; i < words.len(); i += 1) { machine_write(first + i / MACHINE_PAGE_WORDS, i % MACHINE_PAGE_WORDS, words[i]); }
 }
 
 // Put a program in its pages, for the address pages that its map gives its parts. Returns its registers
@@ -175,6 +172,16 @@ export string program_text(Loaded l, int bytes) {
         out.push(char_str(ch));
     }
     return join(out, "");
+}
+
+// What a program prints, each line under its name, so that none can pass for the kernel's.
+export void say(string name, string text) {
+    int from = 0;
+    for (int i = 0; i <= text.len(); i += 1) {
+        if (i < text.len() && text.at(i) != 10) { continue; }
+        if (i > from) { println(name + " says " + text.slice(from, i)); }
+        from = i + 1;
+    }
 }
 
 // Fill the text buffer with chance.

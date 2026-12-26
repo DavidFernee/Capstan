@@ -167,21 +167,20 @@ PYEOF
 )"; then pass; else fail "page permissions: $out"; fi
 fi
 
-# 11. The robot image starts from a checked plan and refuses an insecure one. Its programs reach each
-#     other only through the kernel's messages. A planner overruns, a network program tries every
-#     capability it has, and the controller crashes: the arm stays on time, is lowered and stops.
-build robot "$ROOT/kernel/robot_image.cap" && {
-    st="$(boot robot max)"
-    expect robot "$st" 1 \
-        "Robot: a plan was refused: a program is linked to a door its role may not use" \
-        "Robot: controller had 498 commands accepted, 0 refused" \
-        "Robot: planner cut off 1000 times; network program reached the arm 0 times" \
-        "Robot: self-test passed (timing kept, intruder contained, lowered and stopped safely)"
-}
+# 11. The robot image starts from a checked plan and refuses an insecure one. Its eight programs run in
+#     memory of their own and reach each other only through the kernel's messages. A planner overruns, a
+#     network program tries every capability it has, and the controller crashes: the arm stays on time,
+#     is lowered and stops. At the same time (12), hostile programs try what they may not do.
+$PY "$ROOT/tests/helm/robot.py" "$ROOT" "$C" "$QEMU" >"$tmp/robot.out" 2>&1 &
+robot=$!
+$PY "$ROOT/tests/helm/isolation.py" "$ROOT" "$C" "$QEMU" >"$tmp/isolation.out" 2>&1 &
+isolation=$!
+if wait "$robot"; then pass; else fail "the robot: $(tail -25 "$tmp/robot.out")"; fi
+if wait "$isolation"; then pass; else fail "isolation: $(tail -25 "$tmp/isolation.out")"; fi
 
-# 12. The page tables that will keep programs apart (gate H1). The image above does not load them yet, so
-#     a test program does, and lets user-mode code try every page that is not its own. The kernel does
-#     not run on ARM yet, but its page tables for ARM are held against such a processor too.
+# 13. The page tables themselves: a test program loads them and lets user-mode code try every page that is
+#     not its own. The kernel does not run on ARM yet, but its page tables for ARM are held against such a
+#     processor too.
 missing=""
 if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_trace.cap" >"$tmp/space.trace" 2>"$tmp/space.err" &&
     QEMU="$QEMU" $PY "$ROOT/tests/helm/space.py" "$ROOT" "$tmp/space.trace" x86 >"$tmp/space.out" 2>&1; then
@@ -203,4 +202,4 @@ if [[ -n "$missing" ]]; then
     echo "the ARM memory maps were not tried ($missing); the other $passed checks pass"
     exit 3
 fi
-echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, no writable executable page, the robot image, page tables that keep programs apart on x86-64 and on 64-bit ARM)"
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, a heap sized from the memory map, exception handler, no writable executable page, a robot whose programs each run in memory of their own, hostile programs kept in, page tables that keep programs apart on x86-64 and on 64-bit ARM)"

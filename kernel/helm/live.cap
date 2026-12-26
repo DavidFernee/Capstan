@@ -1,0 +1,170 @@
+// Schooner: a started system, running (RFC-schooner-robot.md, RB-2 and RB-5).
+//
+// The schedule of sched.cap decides who runs and for how long; the timer enforces it; each program runs
+// in its own memory; and what it asks goes through calls.cap. A program that does something it may not,
+// or stops itself, never runs again. Its time is still its own: nobody runs early because of it.
+//
+// The schedule's clock follows the processor's. When the kernel itself makes a decision late, the next one
+// has that much less time, and `latest` keeps the worst such delay. The first microseconds of each slot,
+// which the schedule sets aside for the switch, take it up.
+import "ask.cap";
+import "calls.cap";
+import "machine.cap";
+import "objects.cap";
+import "plan.cap";
+import "program.cap";
+import "sched.cap";
+import "start.cap";
+
+export const int STILL_RUNNING = -1;
+const int READY_RUNS = 4;
+
+export struct Live {
+    Started system;
+    List<Running> programs;     // in the plan's order
+    List<int> domains;          // of each program, and its number there: the schedule's names for it
+    List<int> threads;
+    List<bool> waits;           // whether it will learn how a wait ended when it next runs
+    List<bool> asked;           // whether its request from before the start is still to be answered
+    List<int> ended;            // STILL_RUNNING, or why it stopped
+    List<int> slowest;          // the longest it took to finish a period's work, from the period's start
+    Desk desk;
+    int began;                  // on the processor's clock
+    int rate;                   // how far that moves in 10 milliseconds
+    int current;                // the program that has the processor, or -1
+    int until;                  // when its time is up
+    int latest;                 // the worst delay of a decision
+}
+
+export Live live_new(Started system, Plan p, List<Running> programs) {
+    Live l = new Live{
+        system: system, programs: programs, domains: new List<int>(), threads: new List<int>(),
+        waits: new List<bool>(programs.len(), false), asked: new List<bool>(programs.len(), false), ended: new List<int>(programs.len(), STILL_RUNNING),
+        slowest: new List<int>(programs.len(), 0), desk: new_desk(), began: 0, rate: machine_clock_rate(),
+        current: -1, until: 0, latest: 0
+    };
+    List<int> seen = new List<int>(SCHED_MAX_DOMAINS, 0);
+    for (int i = 0; i < p.programs.len(); i += 1) {
+        int d = domain_of(p.programs[i].role);
+        l.domains.push(d);
+        l.threads.push(seen[d]);
+        seen[d] += 1;
+    }
+    for (int i = 0; i < programs.len(); i += 1) { get_ready(l, i); }
+    l.began = machine_clock();
+    return l;
+}
+
+// Before the clock starts, each program gets its memory and its first values in order, as far as its first
+// request to anyone but itself. Nothing is answered here that touches another program, so the order in which
+// they get ready makes no difference. One that never
+// asks for anything, as a planner that only thinks, is stopped here and goes on in its own time.
+void get_ready(Live l, int i) {
+    Running r = l.programs[i];
+    for (int n = 0; n < READY_RUNS; n += 1) {
+        int why = run(r, MACHINE_LONGEST);
+        if (why == STOPPED_BY_TIMER) { continue; }
+        int what = register_of(r, REG_RAX);
+        if (why == STOPPED_TO_ASK && what == ASK_CHANCE) {
+            give_chance(r.loaded);
+            set_register(r, REG_RAX, 0);
+            continue;
+        }
+        if (why == STOPPED_TO_ASK && what != ASK_END) {
+            l.asked[i] = true;
+            r.ran = 0;
+            return;
+        }
+        l.ended[i] = why;
+        return;
+    }
+    r.ran = 0;
+}
+
+// Microseconds since the start.
+export int live_time(Live l) { return (machine_clock() - l.began) * 10000 / l.rate; }
+
+int program_at(Live l, int domain, int thread) {
+    for (int i = 0; i < l.domains.len(); i += 1) { if (l.domains[i] == domain && l.threads[i] == thread) { return i; } }
+    return -1;
+}
+
+// End a decision: charge the time that has passed, or all that was allowed.
+void decision_over(Live l, bool done) {
+    Scheduler s = l.system.schedule;
+    int used = live_time(l) - s.now;
+    if (used > s.allowed) { used = s.allowed; }
+    if (used < 1) { used = 1; }
+    if (l.current >= 0 && done) {
+        SchedContext c = sched_context(s, s.domain, s.thread);
+        int took = s.now + used - (c.next_release - c.period);
+        if (took > l.slowest[l.current]) { l.slowest[l.current] = took; }
+    }
+    l.current = -1;
+    if (!sched_charge(s, used, done)) { println("Schooner: the schedule and the clock disagree"); }
+    int late = live_time(l) - s.now;
+    if (late > l.latest) { l.latest = late; }
+}
+
+// Decide who runs next, and let time pass if nobody does.
+void decide(Live l) {
+    Scheduler s = l.system.schedule;
+    sched_pick(s);
+    l.until = s.now + s.allowed;
+    if (s.thread == SCHED_IDLE) {
+        while (live_time(l) < l.until) {}
+        decision_over(l, false);
+        return;
+    }
+    int i = program_at(l, s.domain, s.thread);
+    int me = l.system.threads[i];
+    if (l.ended[i] != STILL_RUNNING || !runnable(l.system.kernel, me)) {
+        decision_over(l, true);
+        return;
+    }
+    if (l.waits[i]) {
+        l.waits[i] = false;
+        end_wait(l.system.kernel, me, l.programs[i]);
+    }
+    l.current = i;
+}
+
+// Run the system until time `end`, and return -1; or until a program asks for something that the kernel
+// does not know, and return which. The caller answers it, in the program's registers, and calls again.
+export int live_until(Live l, int end) {
+    while (true) {
+        if (l.current < 0) {
+            if (l.system.schedule.now >= end) { return -1; }
+            decide(l);
+            continue;
+        }
+        int now = live_time(l);
+        if (now >= l.until) {
+            decision_over(l, false);
+            continue;
+        }
+        int i = l.current;
+        int why = STOPPED_TO_ASK;
+        if (l.asked[i]) { l.asked[i] = false; } else {
+            why = run(l.programs[i], l.until - now);
+        }
+        if (why == STOPPED_BY_TIMER) { continue; }
+        if (why != STOPPED_TO_ASK) {
+            l.ended[i] = why;
+            decision_over(l, true);
+            continue;
+        }
+        match (answer_request(l.system.kernel, l.system.threads[i], l.programs[i], l.desk, live_time(l))) {
+            case GoesOn {}
+            case Rests {
+                l.waits[i] = !runnable(l.system.kernel, l.system.threads[i]);
+                decision_over(l, true);
+            }
+            case Ended {
+                l.ended[i] = why;
+                decision_over(l, true);
+            }
+            case Other { return i; }
+        }
+    }
+}

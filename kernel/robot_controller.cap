@@ -1,0 +1,33 @@
+// Schooner for robots: a controller that moves the arm, and half way through goes wrong. It gathers speed
+// to 0.1 radians a second; then it reads past the end of a list, as a program with a mistake might, and
+// the runtime stops it.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "robot/arm.cap";
+
+int main() {
+    int target = 0;
+    int accepted = 0;
+    int refused = 0;
+    List<int> steps = new List<int>();
+    for (int i = 1; i <= 10; i += 1) { steps.push(10 * i); }
+    // not before a person has pressed the button
+    while (time_now() < 6000) { rest(); }
+    while (true) {
+        int at = accepted;
+        if (at > 9) { at = 9; }
+        if (time_now() >= CRASH) {
+            println("controller: accepted " + int_to_str(accepted) + " refused " + int_to_str(refused));
+            at = 10;
+        }
+        schooner_set_word(0, target + steps[at]);
+        schooner_set_word(1, 200000);
+        if (call(door_number(Door.Command), 2) == SAID_DONE && schooner_word(0) == 1) {
+            accepted += 1;
+            target += steps[at];
+        } else {
+            refused += 1;
+        }
+    }
+    return 0;
+}

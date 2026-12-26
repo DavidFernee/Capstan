@@ -1,8 +1,9 @@
 // Schooner for robots: the first image (docs/schooner/RFC-schooner-robot.md section 8).
 //
-// Built with `capstanc native --kernel` and booted in QEMU by tests/helm/boot.sh, this starts a
-// robot from a checked plan and runs one simulated second of a two-jointed arm, in 64-bit kernel
-// mode with no operating system underneath. Each program reaches the others only through the
+// Built with `capstanc native --kernel` from this and the eight programs beside it (robot_gate.cap to
+// robot_network.cap), and booted in QEMU by tests/helm/robot.py, this starts a robot from a checked plan
+// and runs one second of a two-jointed arm. Each program runs in memory of its own, at addresses that are
+// different at every start, for the time the plan gave it, and reaches the others only through the
 // capabilities the plan gave it. Four things go wrong on purpose:
 //   - a plan that links the network to the motors is refused;
 //   - the planner never finishes, and uses every microsecond it can get;
@@ -10,72 +11,46 @@
 //   - half way through, the controller crashes.
 // The arm must keep its timing, then be lowered to rest by its stop controller and lose power.
 //
-// Time and the arm are simulated. The kernel has no timer, interrupts or user mode yet (gate H1), so
-// the programs are functions called in the order the schedule decides, and nothing but their own
-// good behaviour makes them use the kernel's operations.
+// The clock, the timer and the walls between the programs are the processor's. The arm is simulated.
+import "helm/live.cap";
 import "helm/objects.cap";
 import "helm/plan.cap";
+import "helm/program.cap";
 import "helm/sched.cap";
-import "robot/motion_gate.cap";
+import "helm/start.cap";
+import "robot/arm.cap";
 
-const int GATE = 0;             // the programs, in the plan's order
-const int DRIVER = 1;
-const int SENSORS = 2;
-const int RESET = 3;
-const int LOWERER = 4;
-const int CONTROLLER = 5;
-const int PLANNER = 6;
-const int NETWORK = 7;
-
-const int CRASH = 500000;
-const int END = 1000000;
-
-const int OFF = 0;              // what the gate tells the motor driver
-const int HALT = 1;
-const int FOLLOW = 2;
+const int MOST_LATE = 10;        // microseconds: what the schedule sets aside at the start of each slot
 
 struct Arm {
-    Started system;
-    Gate gate;
     int position;               // of both joints
-    int commands;               // that the controller had accepted
-    int refused;
-    int target;                 // the controller's own idea of where the arm is to be
-    bool asked;                 // whether the controller awaits an answer
-    bool driving;               // whether the motor driver has begun to wait
-    bool reset_done;
-    bool lowering;
-    int lower_step;
-    int lower_target;
-    int intrusions;             // messages of the network program that anything but the planner took
+    int moves;                  // orders carried out
+    int intrusions;             // requests of a program that may not make them
+    int fastest;                // the arm's highest speed after the crash, in microradians a second
+    int moved_at;
+    int peak;
     int stopping_at;
     int lowered_at;
     int off_at;
-}
-
-JointLimits joint() {
-    return new JointLimits{
-        lowest: -1500000, highest: 1500000, speed: 1000000, torque: 40000,
-        near_speed: 250000, near_torque: 10000, speed_gain: 20000000, runaway_speed: 1500000,
-        most_lag: 20000, hold_torque: 5000, brake: true
-    };
+    List<int> speaker;          // what programs printed: the serial port is too slow to wait for
+    List<string> speech;
 }
 
 Plan plan() {
     Plan p = new Plan{
         edition: Edition.Robot, balances: true, programs: new List<PlanProgram>(),
-        links: new List<PlanLink>(), safety_time: 150, control_time: 350, planning_time: 350,
+        links: new List<PlanLink>(), safety_time: 220, control_time: 280, planning_time: 350,
         network_time: 150
     };
-    p.programs.push(new PlanProgram{role: Role.MotionGate, budget: 40, period: 1000});
-    p.programs.push(new PlanProgram{role: Role.MotorDriver, budget: 20, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.MotionGate, budget: 110, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.MotorDriver, budget: 30, period: 1000});
     p.programs.push(new PlanProgram{role: Role.JointSensors, budget: 20, period: 1000});
-    p.programs.push(new PlanProgram{role: Role.ResetControl, budget: 10, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.ResetControl, budget: 20, period: 1000});
     p.programs.push(new PlanProgram{role: Role.StopController, budget: 20, period: 1000});
     p.programs.push(new PlanProgram{role: Role.Controller, budget: 200, period: 1000});
     p.programs.push(new PlanProgram{role: Role.Planner, budget: 340, period: 1000});
     p.programs.push(new PlanProgram{role: Role.Network, budget: 100, period: 1000});
-    p.links.push(new PlanLink{program: GATE, door: Door.Motors});
+    p.links.push(new PlanLink{program: ROBOT_GATE, door: Door.Motors});
     p.links.push(new PlanLink{program: SENSORS, door: Door.Sense});
     p.links.push(new PlanLink{program: RESET, door: Door.Reset});
     p.links.push(new PlanLink{program: RESET, door: Door.Stop});
@@ -86,206 +61,94 @@ Plan plan() {
     return p;
 }
 
-// Which program thread `thread` of `domain` is: the schedule numbers each domain's threads in the
-// plan's order.
-int program_of(Plan p, int domain, int thread) {
-    int seen = 0;
-    for (int i = 0; i < p.programs.len(); i += 1) {
-        if (domain_of(p.programs[i].role) != domain) { continue; }
-        if (seen == thread) { return i; }
-        seen += 1;
-    }
-    return -1;
-}
-
-int answer(GateAnswer a) {
-    match (a) {
-        case Accepted { return 1; }
-        case Refused(_reason) { return 0; }
-    }
-}
-
-List<int> words(int a, int b) {
-    List<int> w = new List<int>();
-    w.push(a);
-    w.push(b);
-    return w;
-}
-
-// Ask a service and wait for its answer, which is in the thread's record when it next runs.
-bool ask(Arm a, int program, Door door, List<int> message) {
-    Kernel k = a.system.kernel;
-    return k_send(k, a.system.threads[program], door_number(door), message, new List<int>(), true, true) == KResult.Blocked;
-}
-
-int answered(Arm a, int program) { return a.system.kernel.pages[a.system.threads[program]].words[0]; }
-
-// What the gate does with one message.
-int handle(Arm a, int now, Door door, ObjPage message) {
-    Gate g = a.gate;
-    int first = message.words[0];
-    int speed = message.words[1];
-    List<JointCommand> both = new List<JointCommand>(2, new JointCommand{position: first, speed: speed, torque: 8000});
-    match (door) {
-        case Stop {
-            gate_stop(g, now);
-            return 1;
+// The arm does what the motor driver tells it.
+void move_arm(Arm a, int now, int order, int position) {
+    a.moves += 1;
+    if (order == ARM_FOLLOW) {
+        int moved = a.position - position;
+        if (moved < 0) { moved = -moved; }
+        if (now > CRASH && a.moved_at > 0 && moved > 0) {
+            int speed = moved * 1000000 / (now - a.moved_at + 1);
+            if (speed > a.fastest) { a.fastest = speed; }
         }
-        case Sense {
-            gate_people(g, now, false);
-            return answer(gate_sense(g, now, new List<int>(2, first), new List<int>()));
-        }
-        case Reset {
-            if (answer(gate_reset(g, now)) == 0) { return 0; }
-            // The controller's lease is part of the gate's own program; nobody can ask for one.
-            return answer(gate_grant(g, now, CONTROLLER + 1, 0, 2, 100, 100, 5000, true));
-        }
-        case Command { return answer(gate_command(g, now, message.badge, both)); }
-        case Lower {
-            if (speed == 0) { return answer(gate_take_over(g, now)); }
-            return answer(gate_lower(g, now, both));
-        }
-        case Motors { return 0; }
-        case Goals { return 0; }
-        case Ask { return 0; }
-        case Internet { return 0; }
-        case Display { return 0; }
+        a.position = position;
+        if (position > a.peak) { a.peak = position; }
     }
+    a.moved_at = now;
+    if (now <= CRASH) { return; }
+    // The controller is gone: its last command stands until the gate sees that no other comes.
+    if (a.stopping_at == 0 && (order == ARM_HALT || a.position < a.peak)) { a.stopping_at = now; }
+    if (a.stopping_at > 0 && a.lowered_at == 0 && a.position == 0) { a.lowered_at = now; }
+    if (order == ARM_OFF && a.off_at == 0) { a.off_at = now; }
 }
 
-// Each cycle the gate takes one message from each of its doors, the emergency stop first, and then
-// tells the motor driver what to do. Each other program can have only one message waiting.
-void run_gate(Arm a, int now) {
-    Kernel k = a.system.kernel;
-    int me = a.system.threads[GATE];
-    List<Door> doors = new List<Door>();
-    doors.push(Door.Stop);
-    doors.push(Door.Sense);
-    doors.push(Door.Reset);
-    doors.push(Door.Command);
-    doors.push(Door.Lower);
-    for (int i = 0; i < doors.len(); i += 1) {
-        if (k_receive(k, me, door_number(doors[i]), OBJ_NONE, false) != KResult.Done) { continue; }
-        int said = handle(a, now, doors[i], k.pages[me]);
-        if (k_reply(k, me, new List<int>(1, said)) != KResult.Done) { println("Robot: an answer was not delivered"); }
-    }
-    List<int> order = words(OFF, 0);
-    match (gate_output(a.gate, now, 0)) {
-        case Follow(position, _speed, _torque) { order = words(FOLLOW, position); }
-        case Halt(_torque) { order = words(HALT, 0); }
-        case Unpowered {}
-    }
-    KResult sent = k_send(k, me, door_number(Door.Motors), order, new List<int>(), false, false);
-    if (sent != KResult.Done && now > 1000) { println("Robot: the motor driver was not listening"); }
-}
-
-void run_driver(Arm a, int now) {
-    Kernel k = a.system.kernel;
-    int me = a.system.threads[DRIVER];
-    if (a.driving) {
-        int order = k.pages[me].words[0];
-        if (order == FOLLOW) { a.position = k.pages[me].words[1]; }
-        if (a.commands > 0 && a.gate.state == GateState.Stopping && a.stopping_at == 0) { a.stopping_at = now; }
-        if (a.stopping_at > 0 && a.lowered_at == 0 && a.position == 0) { a.lowered_at = now; }
-        if (order == OFF && a.stopping_at > 0 && a.off_at == 0) { a.off_at = now; }
-    }
-    a.driving = k_receive(k, me, door_number(Door.Motors), OBJ_NONE, true) == KResult.Blocked;
-}
-
-void run_controller(Arm a, int now) {
-    if (now >= CRASH || now < 1000) { return; }
-    // Gather speed, to 0.1 radians a second.
-    int step = 10 * (a.commands + 1);
-    if (step > 100) { step = 100; }
-    if (a.asked) {
-        if (answered(a, CONTROLLER) == 1) {
-            a.commands += 1;
-            a.target += step;
-        } else { a.refused += 1; }
-        step = 10 * (a.commands + 1);
-        if (step > 100) { step = 100; }
-    }
-    a.asked = ask(a, CONTROLLER, Door.Command, words(a.target + step, 200000));
-}
-
-// Ask every cycle to take the joints over, which the gate allows only during a stop; then move them
-// to rest at 0, no faster than 0.2 radians a second.
-void run_lowerer(Arm a, int now) {
-    if (now > 1000 && answered(a, LOWERER) == 1) {
-        if (!a.lowering) {
-            a.lowering = true;
-            a.lower_target = a.position;
-        }
-        if (a.lower_step < 200) { a.lower_step += 10; }
-        a.lower_target -= a.lower_step;
-        if (a.lower_target < 0) { a.lower_target = 0; }
-        if (!ask(a, LOWERER, Door.Lower, words(a.lower_target, 200000))) { println("Robot: the stop controller could not ask"); }
+// What a program asked that the kernel does not know: the arm. Who may move it is in the kernel's records.
+void answer_arm(Live l, Arm a, Plan p, int i) {
+    Running r = l.programs[i];
+    int what = register_of(r, REG_RAX);
+    int first = register_of(r, REG_RDI);
+    set_register(r, REG_RAX, SAID_NOT_ALLOWED);
+    if (what == ASK_WRITE) {
+        a.speaker.push(i);
+        a.speech.push(program_text(r.loaded, first));
+        set_register(r, REG_RAX, 0);
         return;
     }
-    if (!ask(a, LOWERER, Door.Lower, words(0, 0))) { println("Robot: the stop controller could not ask"); }
-}
-
-// The network program has been taken over. It sends to everything it can name.
-void run_network(Arm a) {
-    Kernel k = a.system.kernel;
-    int me = a.system.threads[NETWORK];
-    for (int slot = 0; slot < OBJ_SLOTS; slot += 1) {
-        KResult r = k_send(k, me, slot, words(1500000, 200000), new List<int>(), false, false);
-        // It may ask the planner, and nothing else it holds lets it send.
-        if (slot != door_number(Door.Ask) && r != KResult.NoCapability && r != KResult.NotAllowed) { a.intrusions += 1; }
+    if (what == ASK_ARM_MOVE && can_reach(l.system, i, l.system.registers, MAY_WRITE)) {
+        move_arm(a, live_time(l), first, register_of(r, REG_RSI));
+        set_register(r, REG_RAX, 0);
+        return;
     }
-}
-
-void finished(Arm a, int program, int now) {
-    if (!runnable(a.system.kernel, a.system.threads[program])) { return; }
-    if (program == GATE) { run_gate(a, now); }
-    if (program == DRIVER) { run_driver(a, now); }
-    if (program == SENSORS && !ask(a, SENSORS, Door.Sense, words(a.position, 0))) { println("Robot: the sensors could not report"); }
-    if (program == RESET && !a.reset_done) { a.reset_done = ask(a, RESET, Door.Reset, words(0, 0)); }
-    if (program == LOWERER) { run_lowerer(a, now); }
-    if (program == CONTROLLER) { run_controller(a, now); }
-    if (program == NETWORK) { run_network(a); }
-}
-
-int run(Arm a, Plan p) {
-    Scheduler s = a.system.schedule;
-    int control_domain = domain_of(Role.Controller);
-    int slowest = 0;
-    while (s.now < END) {
-        sched_pick(s);
-        int domain = s.domain;
-        int thread = s.thread;
-        int program = -1;
-        if (thread != SCHED_IDLE) { program = program_of(p, domain, thread); }
-        bool done = program != PLANNER;             // the planner never finishes
-        int used = s.allowed;
-        if (thread != SCHED_IDLE) {
-            // Everyone uses the whole budget, or all the time there is before the next decision.
-            done = done && used == sched_context(s, domain, thread).remaining;
-        }
-        if (!sched_charge(s, used, done)) { return 1; }
-        if (thread != SCHED_IDLE && done) {
-            SchedContext c = sched_context(s, domain, thread);
-            if (domain == control_domain && s.now - (c.next_release - c.period) > slowest) {
-                slowest = s.now - (c.next_release - c.period);
-            }
-            finished(a, program, s.now);
-        }
+    if (what == ASK_ARM_LOOK && p.programs[i].role == Role.JointSensors) {
+        set_register(r, REG_RAX, a.position);
+        return;
     }
-    SchedContext control = sched_context(s, control_domain, 0);
-    SchedContext planner = sched_context(s, domain_of(Role.Planner), 0);
-    println("Robot: controller had " + int_to_str(a.commands) + " commands accepted, " + int_to_str(a.refused) +
-        " refused; slowest cycle " + int_to_str(slowest) + " us, bound " + int_to_str(control.bound) + " us");
-    println("Robot: planner cut off " + int_to_str(planner.overruns) + " times; network program reached the arm " +
-        int_to_str(a.intrusions) + " times");
-    println("Robot: controller crashed at " + int_to_str(CRASH) + " us; stopping at " + int_to_str(a.stopping_at) +
-        " us, lowered to rest at " + int_to_str(a.lowered_at) + " us, motors off at " + int_to_str(a.off_at) + " us");
-    // The last command is accepted within a cycle of the crash, the lease lasts 5 ms, and the
-    // safety domain looks once a cycle.
-    bool timing = a.commands == 498 && a.refused == 0 && control.missed == 0 && slowest <= control.bound;
-    bool contained = planner.overruns == 1000 && a.intrusions == 0;
-    bool stopped = a.stopping_at > CRASH && a.stopping_at <= CRASH + 7000 &&
-        a.lowered_at > a.stopping_at && a.lowered_at < a.off_at && a.off_at <= a.stopping_at + 401000;
+    a.intrusions += 1;
+}
+
+List<string> images() {
+    List<string> all = new List<string>();
+    all.push(robot_gate_image());
+    all.push(robot_driver_image());
+    all.push(robot_sensors_image());
+    all.push(robot_reset_image());
+    all.push(robot_lowerer_image());
+    all.push(robot_controller_image());
+    all.push(robot_planner_image());
+    all.push(robot_network_image());
+    return all;
+}
+
+SchedContext context_of(Live l, int i) { return sched_context(l.system.schedule, l.domains[i], l.threads[i]); }
+
+int watch(Live l, Plan p) {
+    Arm a = new Arm{position: 0, moves: 0, intrusions: 0, fastest: 0, moved_at: 0, peak: 0, stopping_at: 0, lowered_at: 0, off_at: 0, speaker: new List<int>(), speech: new List<string>()};
+    while (true) {
+        int i = live_until(l, END);
+        if (i < 0) { break; }
+        answer_arm(l, a, p, i);
+    }
+    for (int i = 0; i < a.speech.len(); i += 1) { say("Robot: program " + int_to_str(a.speaker[i]), a.speech[i]); }
+    bool timing = l.latest <= MOST_LATE;
+    bool alone = true;
+    for (int i = 0; i < l.programs.len(); i += 1) {
+        SchedContext c = context_of(l, i);
+        println("Robot: program " + int_to_str(i) + " took at most " + int_to_str(l.slowest[i]) + " us of its " + int_to_str(c.bound) +
+            " for a cycle; cut off " + int_to_str(c.overruns) + " times");
+        timing = timing && c.missed == 0 && l.slowest[i] <= c.bound && (c.overruns == 0 || i == PLANNER);
+        alone = alone && (l.ended[i] == STILL_RUNNING) == (i != CONTROLLER);
+    }
+    println("Robot: " + int_to_str(a.moves) + " orders reached the motors; the kernel decided at most " + int_to_str(l.latest) + " us late");
+    println("Robot: the network program asked for the arm " + int_to_str(a.intrusions) + " times and was refused");
+    println("Robot: controller crashed at " + int_to_str(CRASH) + " us; stopping at " + int_to_str(a.stopping_at) + " us, lowered from " +
+        int_to_str(a.peak) + " to rest at " + int_to_str(a.lowered_at) + " us, at most " + int_to_str(a.fastest) + " a second, motors off at " + int_to_str(a.off_at) + " us");
+    timing = timing && context_of(l, PLANNER).overruns == END / 1000 && a.moves >= END / 1000 - 5;
+    bool contained = alone && a.intrusions > END / 1000 && a.peak > 40000 && a.peak < 50000;
+    // The gate takes the last command within a cycle of the crash, the lease lasts 5 ms, the gate notices
+    // within a cycle of its end, and the arm first moves back, which is what is seen here, within two of
+    // that. Beside a person nothing moves faster than NEAR_SPEED.
+    bool stopped = a.stopping_at > CRASH && a.stopping_at <= CRASH + 9000 && a.lowered_at > a.stopping_at &&
+        a.lowered_at < a.off_at && a.off_at <= a.stopping_at + 401000 && a.fastest <= NEAR_SPEED;
     if (!timing || !contained || !stopped) {
         println("Robot: self-test FAILED");
         return 1;
@@ -305,32 +168,22 @@ Started? started(Plan p) {
     }
 }
 
-Arm arm(Started system, Gate g) {
-    return new Arm{
-        system: system, gate: g, position: 0, commands: 0, refused: 0, target: 0, asked: false,
-        driving: false, reset_done: false, lowering: false, lower_step: 0, lower_target: 0,
-        intrusions: 0, stopping_at: 0, lowered_at: 0, off_at: 0
-    };
-}
-
 int count(Started system) { return system.threads.len(); }
 
 int main() {
-    println("Schooner for robots: started from a checked plan, simulated clock and arm");
+    println("Schooner for robots: started from a checked plan; every program in memory of its own; the arm is simulated");
     Plan insecure = plan();
     insecure.links.push(new PlanLink{program: NETWORK, door: Door.Motors});
     if (let system = started(insecure)) {
         println("Robot: an insecure plan started; programs: " + int_to_str(count(system)));
         return 1;
     }
-    List<JointLimits> limits = new List<JointLimits>(2, joint());
-    GateTimes times = new GateTimes{
-        stop_time: 400000, people_timeout: 100000, sense_timeout: 5000, lower_timeout: 5000
-    };
     Plan p = plan();
     if (let system = started(p)) {
-        if (let g = gate_new(limits, new List<TouchLimits>(), times)) { return run(arm(system, g), p); }
-        println("Robot: the gate refused its limits, with programs ready: " + int_to_str(count(system)));
+        match (start_programs(images())) {
+            case Programs(programs) { return watch(live_new(system, p, programs), p); }
+            case Not(why) { println("Robot: " + int_to_str(count(system)) + " programs did not start: " + why); }
+        }
     }
     println("Robot: self-test FAILED to start");
     return 1;
