@@ -36,3 +36,5 @@ Tennis and cricket put their own grips in their own folders, through the same `H
 | Hockey, at the ball: right wrist at 0.38 of height | [Brétigny and others 2008](https://doi.org/10.1123/jab.24.3.215) (not read in full), found through PubMed |
 
 The wrist limits in the checks (70° back or forward, 40° to the little finger, 30° to the thumb) are round figures for a healthy wrist, chosen here and not taken from one paper. The ranges without a spread in their source were given one by us; the text beside each in `three.cap` says so.
+
+**What is not right yet.** A loose shirt can hang over an arm that is held close in front of it, as a golfer's front arm is when standing ready: the clothes do not yet know that the arm belongs outside. As they are written, the three strokes meet the ball at 25 to 32 m/s; a professional's bat goes at about 31, and a good golfer's club well above that, so the golf drive is still the slow one.
