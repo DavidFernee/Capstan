@@ -27,3 +27,5 @@
   furnished. The road and the grass no longer run through the floors of huts, and lamps far overhead no longer shine through a roof.
 - Keel, research: the outback game's compass, objective, health, rounds, speech and speed are drawn by Shroud's displays (`examples/shroud/huds`), one for
   each player; the page's plain boxes are there if a display cannot open.
+- Keel, research: the outback game's people are remade from the newest shared people: Keel's own hands, open eyes, lighter brows and measured skin.
+- Keel, research: rain leaves less glare on skin in the outback game.
