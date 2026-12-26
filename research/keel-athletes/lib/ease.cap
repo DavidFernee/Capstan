@@ -20,7 +20,7 @@ export struct Easing { List<int> pos;List<int> nor;List<int> ink;List<int> tag;L
                 // The cheapest neighbour to go to.
                 int best=allow+1;int who=-1;for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;for(int e=0;e<3;e+=1){int i=self.tri[f+e];if(i==j||busy[i]||(rim[j]&&!rim[i]&&!self.loose)){continue;}int cost=self.costs_(q,j,i,longest);if(cost<best){best=cost;who=i;}}}
                 if(who<0){continue;}
-                stamp+=2;if(!self.may_(at_,fan,mark,stamp,busy,j,who,rim[j])){continue;}
+                stamp+=2;if(!self.may_(at_,fan,mark,stamp,busy,j,who,rim[j],m_max(tolerance*2,BLUR_))){continue;}
                 to[j]=who;joined_to_(q,j,who,p3(self.pos[who*3]-self.pos[j*3],self.pos[who*3+1]-self.pos[j*3+1],self.pos[who*3+2]-self.pos[j*3+2]));
                 for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;bool goes=false;for(int e=0;e<3;e+=1){busy[self.tri[f+e]]=true;if(self.tri[f+e]==who){goes=true;}}if(goes){gone+=1;}}}
             if(gone==0){if(part>=1000){break;}continue;}
@@ -43,15 +43,19 @@ export struct Easing { List<int> pos;List<int> nor;List<int> ink;List<int> tag;L
         return m_max(planes,0)+far*m_clamp(turned,0,16384)/16384/TURNS_COST_+far*hue/1023*HUES_COST_;}
     // How far two corners' colours are apart, of 1023; those of different tags are as far apart as can be.
     int hue_(int a,int b){if(self.tag[a]!=self.tag[b]){return 1023;}int m=0;for(int e=0;e<30;e+=10){m=m_max(m,m_abs(((self.ink[a]>>e)&1023)-((self.ink[b]>>e)&1023)));}return m;}
-    bool may_(List<int> at_,List<int> fan,List<int> mark,int stamp,List<bool> busy,int j,int i,bool edge){
+    bool may_(List<int> at_,List<int> fan,List<int> mark,int stamp,List<bool> busy,int j,int i,bool edge,int blur){
         for(int a=at_[i];a<at_[i+1];a+=1){int f=fan[a]*3;for(int e=0;e<3;e+=1){mark[self.tri[f+e]]=stamp;}}int shared=0;int common=0;
         for(int a=at_[j];a<at_[j+1];a+=1){int f=fan[a]*3;int p=self.tri[f];int q=self.tri[f+1];int r=self.tri[f+2];if(busy[p]||busy[q]||busy[r]){return false;}if(p==i||q==i||r==i){shared+=1;}
             for(int e=0;e<3;e+=1){int v=self.tri[f+e];if(v!=i&&v!=j&&mark[v]==stamp){mark[v]=stamp+1;common+=1;}}
-            if(p==i||q==i||r==i){continue;}P3 was=self.faces_(p,q,r);if(p==j){p=i;}if(q==j){q=i;}if(r==j){r=i;}P3 is_=self.faces_(p,q,r);if((was.x>>10)*(is_.x>>10)+(was.y>>10)*(is_.y>>10)+(was.z>>10)*(is_.z>>10)<300000&&!self.loose){return false;}}
+            if(p==i||q==i||r==i){continue;}int thick=self.between_(f,-1,i);P3 was=self.faces_(p,q,r);if(p==j){p=i;}if(q==j){q=i;}if(r==j){r=i;}P3 is_=self.faces_(p,q,r);if((was.x>>10)*(is_.x>>10)+(was.y>>10)*(is_.y>>10)+(was.z>>10)*(is_.z>>10)<300000&&!self.loose){return false;}
+            if(self.between_(f,j,i)>m_max(blur,thick)){return false;}}
         int due=2;if(edge){due=1;}return self.loose||(shared==due&&common==due);}
+    // The longest side of a triangle that goes from one colour to another, over which the one runs into the other. -1 if it is all of a colour. j: the place that is to be i.
+    int between_(int f,int j,int i){int far=-1;for(int e=0;e<3;e+=1){int d=(e+1)%3;int a=self.tri[f+e];int b=self.tri[f+d];int u=self.own[f+e];int v=self.own[f+d];if(a==j){a=i;u=self.like_(u,i);}if(b==j){b=i;v=self.like_(v,i);}if(u<0||v<0||self.hue_(u,v)<=LINE_){continue;}far=m_max(far,far_apart(p3(self.pos[a*3],self.pos[a*3+1],self.pos[a*3+2]),p3(self.pos[b*3],self.pos[b*3+1],self.pos[b*3+2])));}return far;}
     P3 faces_(int a,int b,int c){P3 u=p3((self.pos[b*3]-self.pos[a*3])*1024,(self.pos[b*3+1]-self.pos[a*3+1])*1024,(self.pos[b*3+2]-self.pos[a*3+2])*1024);P3 v=p3((self.pos[c*3]-self.pos[a*3])*1024,(self.pos[c*3+1]-self.pos[a*3+1])*1024,(self.pos[c*3+2]-self.pos[a*3+2])*1024);return one_long(across_both(u,v));}
 }
 export const int LINE_=90;                                // of 1023
+const int BLUR_=128;                               // how wide a colour may run into the next, 1/32 mm
 const int PASSES_=60;const int TURNS_COST_=6;const int HUES_COST_=2;
 export Easing easing(List<int> pos,List<int> nor,List<int> ink,List<int> tag,List<int> tri){
     int n=tag.len();List<int> as_=new List<int>();List<int> next=new List<int>(n,-1);List<bool> used=new List<bool>(n,false);for(int t=0;t<tri.len();t+=1){used[tri[t]]=true;}Table_ here=pairs_(n+16);
