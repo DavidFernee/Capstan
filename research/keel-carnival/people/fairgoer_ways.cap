@@ -1,0 +1,71 @@
+// Every way that one of the people at the fair holds themselves: standing, sitting, on each ride, walking, and eating fairy floss as keel-eating has people eat it.
+//   fairgoer_ways NUMBER WOMAN > ways.kfg        in the form that people/fairgoer.cap gives
+//   fairgoer_ways NUMBER WOMAN say               instead, in words, what keel-athletes' lib/limits had to put right for a body to be able to do it
+int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+const int SAT=430;                                // every seat in the park is so far over the floor its feet are on, mm
+const int PACE=1200;const int BEAT_=10;const int STEPS_SHOWN=16;
+// How somebody holds themselves: places in mm, turns in degrees. hand, foot: left and then right; palm: the way a palm looks, or nought for how it falls; hangs: that arm is let down.
+struct Way_ { P3 hip;int lean;int turn;int roll;int gaze;int nod;List<P3> hand;List<P3> palm;List<bool> hangs;List<P3> foot;P3 knees;P3 elbows;int curl;int toe; }
+List<P3> both_(P3 a,P3 b){List<P3> l=new List<P3>();l.push(a);l.push(b);return l;}
+Way_ way_at(P3 hip,int lean){return new Way_{hip:hip,lean:lean,turn:0,roll:0,gaze:0,nod:4,hand:both_(p3(0,0,0),p3(0,0,0)),palm:both_(p3(0,0,0),p3(0,0,0)),hangs:new List<bool>(2,true),foot:both_(p3(110,88,0),p3(-110,88,0)),knees:p3(14,0,99),elbows:p3(50,-100,-33),curl:300,toe:0};}
+Way_ to_hands(Way_ w,P3 l,P3 r,P3 pl,P3 pr,int curl){w.hand=both_(l,r);w.palm=both_(pl,pr);w.hangs=new List<bool>(2,false);w.curl=curl;return w;}
+Rig over_there(Physique b,Way_ w,Rig r){P3 hip=mm_at_(w.hip);r.shift(hip.x-r.pelvis.o.x,hip.y-r.pelvis.o.y,hip.z-r.pelvis.o.z);return r;}
+Stance stance_of(Physique b,Way_ w){
+    Stance p=standing_pose();p.pelvis(w.turn/3,w.lean*7/10,w.roll);p.chest(w.turn,w.lean,-w.roll);p.head(w.gaze,w.nod,-w.roll/2);P3 hip=mm_at_(w.hip);Rig r=boned(b,p);r.shift(hip.x-r.pelvis.o.x,hip.y-r.pelvis.o.y,hip.z-r.pelvis.o.z);
+    for(int s=0;s<2;s+=1){int a=1-2*s;
+        if(w.hangs[s]){p.upper_arm(s,a*17,-100,-4);p.forearm(s,a*7,-100,16);p.hand(s,a*2,-100,18);p.palm(s,-a*100,0,-28);}
+        else{Bend_ m=bend_to_(r.upper[s].o,mm_at_(w.hand[s]),r.arm,r.forearm,one_long(p3(a*w.elbows.x*WHOLE/100,w.elbows.y*WHOLE/100,w.elbows.z*WHOLE/100)));p.upper_arm(s,m.one.x/16,m.one.y/16,m.one.z/16);p.forearm(s,m.two.x/16,m.two.y/16,m.two.z/16);P3 to=one_long(m.two);p.hand(s,to.x/10000,to.y/10000,to.z/10000);P3 l=w.palm[s];if(l.x==0&&l.y==0&&l.z==0){l=p3(-a*60,-80,0);}p.palm(s,l.x,l.y,l.z);}
+        p.fingers(s,w.curl,140,m_min(w.curl,520));
+        Bend_ g=bend_to_(r.thigh[s].o,mm_at_(w.foot[s]),r.leg,r.shank,one_long(p3(a*w.knees.x*WHOLE/100,w.knees.y*WHOLE/100,w.knees.z*WHOLE/100)));p.thigh(s,g.one.x/16,g.one.y/16,g.one.z/16);p.shin(s,g.two.x/16,g.two.y/16,g.two.z/16);p.foot(s,a*14,w.toe,98);p.knee(s,a*14,0,99);}
+    return p;}
+// Nothing is written that a body can't do: what is asked for goes through lib/limits first.
+struct Told_ { Sender o;Rig rest;Physique b;bool aloud;
+    Rig can(string name,Stance p,bool holds){BodyLimits k=body_limits();Stance q=within_limits(self.b,p,holds,holds,k);if(self.aloud){println(name+": "+k.says());}return boned(self.b,q);}
+    void say(string name,Rig r){if(self.aloud){return;}self.o.byte_(2);self.o.byte_(name.len());self.o.part+=self.o.bit+name;self.o.bit="";send_moves_(self.o,moves_between(self.rest,r));}
+}
+void told(Told_ t,string name,Physique b,Way_ w){Rig r=over_there(b,w,t.can(name,stance_of(b,w),!w.hangs[0]||!w.hangs[1]));lay_fingers(b,r);t.say(name,r);}
+// Whoever spins it holds the stick down into the bowl: the floss is ahead of that hand and below it.
+void told_stick(Told_ t,P3 hand){if(t.aloud){return;}P3 on=p3(hand.x*PER_MM,(hand.y-100)*PER_MM,(hand.z+165)*PER_MM);t.o.byte_(4);send_place_(t.o,on);send_place_(t.o,p3(0,-4246,7006));send_place_(t.o,on);}
+// On their feet with the weight on one leg, 1 the left or -1 the right: the hips go over it and drop on the other side. The feet are always in the same places, so that nobody slides from one of these to another.
+Way_ stood(Physique b,int on,int gaze,int nod){int leg=b.tall*b.legs*926/1000000;Way_ w=way_at(p3(on*40,leg+88-14,16),1);w.roll=on*4;w.gaze=gaze;w.nod=nod;w.foot=both_(p3(112,88,42),p3(-112,88,-4));return w;}
+// Their bare shape as they stand, for clothes to be laid on by whoever packs them (people/pack_people.py): a byte, 6, how many corners, and for each a place and which way it looks.
+void told_shape(Told_ t,Physique b){Way_ w=stood(b,1,-9,3);Rig r=over_there(b,w,t.can("stand",stance_of(b,w),false));Clay q=body_clay(b,r);Carved f=q.mould(9*PER_MM,0,p3(-420*PER_MM,b.tall*45/100*PER_MM,-300*PER_MM),p3(420*PER_MM,b.tall*90/100*PER_MM,300*PER_MM)).f;
+    t.o.byte_(6);t.o.bytes(f.pos.len()/3,4);for(int i=0;i<f.pos.len();i+=3){send_place_(t.o,p3(f.pos[i],f.pos[i+1],f.pos[i+2]));send_place_(t.o,p3(f.nor[i],f.nor[i+1],f.nor[i+2]));}}
+void told_standing(Told_ t,Physique b){if(!t.aloud){told_shape(t,b);}
+    told(t,"stand",b,stood(b,1,-9,3));told(t,"stand_other",b,stood(b,-1,14,2));int hy=stood(b,1,0,0).hip.y;int up=b.tall;
+    Way_ w=stood(b,-1,-6,26);w.hangs[1]=false;w.hand[1]=p3(-70,up*66/100,270);w.palm[1]=p3(60,30,-80);w.curl=430;told(t,"phone",b,w);w=stood(b,-1,-2,22);w.hangs[1]=false;w.hand[1]=p3(-66,up*665/1000,264);w.palm[1]=p3(60,30,-80);w.curl=430;told(t,"phone_other",b,w);
+    int out=m_clamp((b.fat-250)/8,0,70);w=to_hands(stood(b,1,8,2),p3(62,hy-30,212+out),p3(-50,hy-22,222+out),p3(-60,-20,-100),p3(60,-20,-100),430);w.elbows=p3(100,-30,-30);told(t,"hands",b,w);w=to_hands(stood(b,-1,-16,4),p3(62,hy-28,212+out),p3(-50,hy-20,222+out),p3(-60,-20,-100),p3(60,-20,-100),430);w.elbows=p3(100,-30,-30);told(t,"hands_other",b,w);
+    // A hand resting on the front of the hip, as if by a pocket.
+    int wide=b.hip*up/2000+75;w=stood(b,1,20,0);w.hangs[0]=false;w.hand[0]=p3(wide+30+out*8/10,hy-25,75+out/3);w.palm[0]=p3(-100,0,-40);w.elbows=p3(100,0,-45);w.curl=330;told(t,"hip",b,w);w=stood(b,1,-12,3);w.hangs[0]=false;w.hand[0]=p3(wide+30+out*8/10,hy-25,75+out/3);w.palm[0]=p3(-100,0,-40);w.elbows=p3(100,0,-45);w.curl=330;told(t,"hip_other",b,w);
+    w=stood(b,1,-22,-6);w.hangs[1]=false;w.hand[1]=p3(-250,up*84/100,460);w.palm[1]=p3(40,-90,0);w.curl=380;told(t,"point",b,w);
+    w=to_hands(stood(b,1,0,-12),p3(250,up*108/100,60),p3(-255,up*107/100,70),p3(-30,0,90),p3(30,0,90),330);w.elbows=p3(100,-25,25);told(t,"cheer",b,w);
+    w=stood(b,-1,-8,-7);w.hangs[1]=false;w.hand[1]=p3(-330,up*98/100,130);w.palm[1]=p3(10,0,100);w.curl=130;w.elbows=p3(100,-40,0);told(t,"wave",b,w);w=stood(b,-1,-8,-7);w.hangs[1]=false;w.hand[1]=p3(-215,up,140);w.palm[1]=p3(10,0,100);w.curl=130;w.elbows=p3(100,-40,0);told(t,"wave_other",b,w);
+    w=to_hands(stood(b,1,4,20),p3(190,1090,330),p3(-60,1120,410),p3(0,-100,0),p3(20,-90,0),500);w.hip.z=-30;w.lean=6;told(t,"spin",b,w);told_stick(t,p3(-60,1120,410));w=to_hands(stood(b,1,4,20),p3(190,1090,330),p3(120,1130,420),p3(0,-100,0),p3(20,-90,0),500);w.hip.z=-30;w.lean=6;told(t,"spin_other",b,w);told_stick(t,p3(120,1130,420));}
+Way_ sat(Physique b,int lean,int feet){int stout=m_clamp((b.fat-400)/22,0,60);Way_ w=way_at(p3(0,SAT+88+stout/2,0),lean);int apart=95;if(!b.woman){apart=135;}w.foot=both_(p3(apart,88,feet),p3(-apart,88,feet-30));w.knees=p3(20,100,33);w.nod=6;return w;}
+void told_riding(Told_ t,Physique b){int up=b.tall;int sho=SAT+88+up*(1000-b.legs)/1000*62/100;int lap=SAT+88+80;int kx=up*b.legs/1000*36/100;P3 down=p3(0,-100,0);
+    told(t,"sit",b,to_hands(sat(b,-6,410),p3(85,lap+20,kx),p3(-85,lap+20,kx-14),down,down,330));Way_ w=to_hands(sat(b,-9,390),p3(85,lap+20,kx),p3(-240,lap-60,40),down,down,360);w.gaze=36;w.nod=0;told(t,"sit_look",b,w);
+    w=to_hands(sat(b,9,470),p3(190,SAT+345,455),p3(-190,SAT+345,455),down,down,800);told(t,"bar",b,w);w=to_hands(sat(b,-10,470),p3(190,SAT+345,440),p3(-190,SAT+345,440),down,down,800);w.nod=-3;told(t,"bar_back",b,w);
+    w=to_hands(sat(b,-4,470),p3(260,sho+470,110),p3(-262,sho+462,120),p3(-20,0,100),p3(20,0,100),230);w.elbows=p3(100,-30,30);w.nod=-5;told(t,"up",b,w);w=to_hands(sat(b,0,470),p3(340,sho+430,60),p3(-230,sho+440,190),p3(-20,0,100),p3(20,0,100),230);w.elbows=p3(100,-30,30);w.nod=-3;w.gaze=8;told(t,"up_other",b,w);
+    told(t,"wheel",b,to_hands(sat(b,-9,560),p3(165,SAT+400,380),p3(-165,SAT+390,385),p3(-60,-60,40),p3(60,-60,40),760));
+    w=to_hands(sat(b,2,40),p3(20,SAT+430,215),p3(-20,SAT+560,215),p3(-100,0,-20),p3(100,0,-20),860);w.foot=both_(p3(265,60,40),p3(-265,60,40));w.knees=p3(90,40,80);w.hip.y=SAT+90;w.gaze=-7;told(t,"astride",b,w);
+    w=to_hands(sat(b,-8,430),p3(275,SAT+640,30),p3(-275,SAT+640,30),p3(-100,0,20),p3(100,0,20),820);w.foot=both_(p3(90,150,430),p3(-90,140,400));w.elbows=p3(70,-100,20);w.toe=-20;w.gaze=7;w.nod=-2;told(t,"chair",b,w);
+    int leg=b.tall*b.legs*926/1000000;w=to_hands(way_at(p3(0,leg+88-45,10),12),p3(60,1010,330),p3(-70,1000,330),p3(-90,-30,0),p3(90,-30,0),850);w.foot=both_(p3(130,90,130),p3(-130,90,-130));w.nod=2;told(t,"brake",b,w);}
+// Walking as keel-athletes has people walk: sixteen moments of one stride, over the origin but for the way they sway.
+void told_walking(Told_ t,Physique b,Countenance face_,int who){List<P3> path=new List<P3>();List<int> face=new List<int>();for(int ms=0;ms<=5000;ms+=BEAT_){path.push(p3(0,0,PACE*ms/1000));face.push(0);}
+    Tread d=treads(path,face,BEAT_,b,who);int first=0;int next=0;for(int i=120;i<d.phase.len();i+=1){if(d.phase[i]<d.phase[i-1]){if(first==0){first=i;}else if(next==0){next=i;}}}
+    for(int k=0;k<STEPS_SHOWN;k+=1){int i=first+(next-first)*k/STEPS_SHOWN;Rig r=t.can("walk",going_there(b,d,i,0),false);r.shift(0,0,-PACE*i*BEAT_/1000*PER_MM);lay_fingers(b,r);t.say("walk",r);}
+    if(!t.aloud){t.o.byte_(3);t.o.bytes(PACE*(next-first)*BEAT_/1000,2);}
+    Meal m=eating_floss(b,face_,standing_pose(),1,floss(who*5+3,FLOSS_WIDE,FLOSS_TALL),BOTH_WAYS,who*5+3,1500);for(int k=0;k<STEPS_SHOWN;k+=1){int i=first+(next-first)*k/STEPS_SHOWN;told_eating(t,"floss_walk",m.at(going_there(b,d,i,0),0),b,p3(0,0,-PACE*i*BEAT_/1000*PER_MM));}}
+// Eating fairy floss, as keel-eating has people eat it: the stick in the right hand; a moment for every 250 ms of one bite and of one tuft; and carried along.
+const int SHOWS=250;
+void told_eating(Told_ t,string name,Eating e,Physique b,P3 by){Rig r=t.can(name,e.pose,true);r.shift(by.x,by.y,by.z);r.wishes=e.hands;lay_fingers(b,r);t.say(name,r);if(t.aloud){return;}t.o.byte_(4);send_place_(t.o,p3(e.food.o.x+by.x,e.food.o.y+by.y,e.food.o.z+by.z));send_place_(t.o,p3(e.food.y.x>>7,e.food.y.y>>7,e.food.y.z>>7));send_place_(t.o,p3(e.tuft_at.x+by.x,e.tuft_at.y+by.y,e.tuft_at.z+by.z));}
+P3 shift_for(Physique b,Way_ w,Stance p){Rig r=boned(b,p);P3 hip=mm_at_(w.hip);return p3(hip.x-r.pelvis.o.x,hip.y-r.pelvis.o.y,hip.z-r.pelvis.o.z);}
+void told_meals(Told_ t,Physique b,Countenance face_,int who){
+    for(int sits=0;sits<2;sits+=1){Way_ w=stood(b,1,0,4);string add="";if(sits==1){w=sat(b,-4,410);w.hangs[0]=false;w.hand[0]=p3(85,SAT+188,300);w.palm[0]=p3(0,-100,0);add="_sit";}Stance p=stance_of(b,w);P3 by=shift_for(b,w,p);bool bites=false;bool tufts=sits==1;bool rests=false;
+        for(int seed=who*5+3;seed<who*5+60&&!(bites&&tufts);seed+=1){Meal m=eating_floss(b,face_,p,1,floss(seed,FLOSS_WIDE,FLOSS_TALL),BOTH_WAYS,seed,1500);if(m.taken.len()==0){continue;}Morsel q=m.taken[0];
+            if(!rests){rests=true;told_eating(t,"floss"+add,m.at(p,0),b,by);}
+            if(q.bitten&&!bites){bites=true;if(!t.aloud){t.o.byte_(5);t.o.byte_(1);t.o.bytes(q.at-q.there+1250,2);}for(int k=0;k<12;k+=1){told_eating(t,"floss"+add+"_bite",m.at(p,q.there-1250+k*SHOWS),b,by);}}
+            if(!q.bitten&&!tufts){tufts=true;if(!t.aloud){t.o.byte_(5);t.o.byte_(2);t.o.bytes(1750,2);}for(int k=0;k<19;k+=1){told_eating(t,"floss_tuft",m.at(p,q.at-1750+k*SHOWS),b,by);}}}}}
+int main(){List<Tainted> l=args(3,80,240);if(l.len()<2){return 2;}int who=whole_(l[0],5000);int woman=whole_(l[1],1);if(who<0||woman<0){return 2;}
+    if(let to=host_stdout()){Sender o=sender(to);bool aloud=l.len()==3;if(!aloud){o.bytes(0x3147464B,4);}Physique b=fan_build(who,woman==1);Countenance l_=looks(who*7+3);l_.home=hometown(who/50);Rig r=boned(b,rest_pose());lay_fingers(b,r);Told_ t=new Told_{o:o,rest:r,b:b,aloud:aloud};told_standing(t,b);told_riding(t,b);told_walking(t,b,l_,who);told_meals(t,b,l_,who);if(!aloud){o.byte_(0);o.flush_();}return o.bad*3;}return 5;}
+

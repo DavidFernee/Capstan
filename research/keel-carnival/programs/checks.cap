@@ -1,0 +1,33 @@
+// Checks of the rides' rules against what is published and against sums that can be done by hand. Prints each, and fails if one does.
+struct Tally { int right;int wrong;
+    void near(string what,int got,int want,int within){bool ok=m_abs(got-want)<=within;if(ok){self.right+=1;}else{self.wrong+=1;}string w="ok  ";if(!ok){w="WRONG";}println($"{w} {what}: {got}, wanted {want} give or take {within}");}
+    void that(string what,bool ok){string w="ok  ";if(ok){self.right+=1;}else{self.wrong+=1;w="WRONG";}println($"{w} {what}");}}
+void coaster_checks(Tally t){
+    Scenic s=luna_railway();Rail r=rail(s);Ride q=ride(r);t.near("length of the railway, m (published 967)",q_to(r.long_,1),967,12);t.near("its highest, mm (published 16,000)",s.highest(),16000,100);
+    q.release(r);int n=0;int start=0;int most_gain=0;
+    while(q.stage!=CO_HOME&&n<TICKS*400){int was=q.stage;q.tick(brakeman(q,r),r);n+=1;if(was==CO_CLIMBING&&q.stage==CO_RUNNING){start=n;}if(q.stage==CO_RUNNING){most_gain=q_max(most_gain,q.gain);}}
+    println($"ride: {n/TICKS} s, the climb {start/TICKS} s; top {q_to(q.top,360)/100} km/h; air {q.air*10/TICKS} tenths of a second; pressed {q_to(q.light,100)} to {q_to(q.heavy,100)} hundredths; sideways {q_to(q.side_,100)}; off the mark {q_to(q.left(r),100)} cm; shoes took {q_to(q.heat,1)} kJ");
+    t.that("the train gets home",q.stage==CO_HOME);t.near("fastest, km/h (published 60)",q_to(q.top,36)/10,60,4);t.near("stops at the mark, cm",q_to(q.left(r),100),0,60);
+    // Nobody ever gains height for nothing: the drop from the top is worth more than what is left at the fastest.
+    int most=q_sqrt(q_mul(CO_G*2,qn(16000-1600,1000)));t.that("slower than a fall from the top with nothing holding it",q.top<most);t.that("nowhere faster along the track than a fall",most_gain<CO_G);
+    // Braked too much on the way, it stands in a trough and stays there.
+    Ride b=ride(r);b.release(r);n=0;while(!b.stuck(r)&&b.stage!=CO_HOME&&n<TICKS*600){int k=0;if(b.stage==CO_RUNNING&&b.speed>q_int(3)){k=700;}b.tick(k,r);n+=1;}t.that("braked too much, it can't climb the next hill",b.stuck(r));
+    q.release(r);for(int i=0;i<TICKS*30;i+=1){q.tick(0,r);}t.that("let go a second time, it sets out from the station again",q.at_>r.stop+q_int(12)&&q.at_<r.drop);
+    // Never braked at all, it goes through the station and round again.
+    Ride c=ride(r);c.release(r);n=0;while(c.laps==0&&n<TICKS*400){c.tick(0,r);n+=1;}t.that("never braked, it runs through the station",c.laps==1);}
+void hanging_checks(Tally t){
+    // The chairs, held at their full speed, against the balance of a hung weight done by hand: tan(out) = w w (ring + chain sin out) / g.
+    Chairs c=chairs();for(int i=0;i<TICKS*60;i+=1){c.tick();}int out_=c.out_[0];int far=q_mul(qn(CHAINS,1000),q_sin(out_))+qn(3800,1000);int want=q_div(q_mul3(c.rate,c.rate,far),CO_G);
+    t.near("chairs fly out to, mm across (published 9,200)",q_to(far,1000)*2,9200,30);t.near("tangent of how far they hang out, thousandths",q_to(q_div(q_sin(out_),q_cos(out_)),1000),q_to(want,1000),4);t.that("the inner chairs hang nearer upright",c.out_[1]<out_);
+    // A gondola let go leaning swings as a pendulum of its length does: 2 pi root(long/g).
+    Wheel w=wheel();t.near("height of the wheel, mm (published 20,000)",WHEEL_HUB+WHEEL_R,20000,800);w.ticks=0;w.rate=0;w.lean[0]=qn(5,100);int cross=0;int first=0;int last=0;for(int i=0;i<TICKS*9;i+=1){int was=w.lean[0];w.tick();if(was>0&&w.lean[0]<=0){if(cross==0){first=i;}last=i;cross+=1;}}t.near("a gondola swings once in, ms",(last-first)*1000/TICKS/m_max(cross-1,1),2006,30);
+    int most=0;int fast=0;w=wheel();for(int i=0;i<TICKS*300;i+=1){w.tick();fast=q_max(fast,w.rate);for(int k=0;k<GONDOLAS;k+=1){most=q_max(most,q_abs(w.lean[k]));}}t.near("wheel at its fastest, hundredths of a turn a minute (published 350)",q_to(fast,955),350,3);t.that("no gondola ever leans ten degrees",most<qn(175,1000));
+    Ship b=ship();int high=0;int press=Q_ONE;int heavy=0;for(int i=0;i<TICKS*85;i+=1){b.tick();high=q_max(high,q_abs(b.lean));press=q_min(press,b.press(4200));heavy=q_max(heavy,b.press(0));}println($"ship: {q_to(high,573)/10} degrees, seats {q_to(press,100)} to {q_to(heavy,100)} hundredths of a gravity");t.near("the ship swings to, degrees",q_to(high,573)/10,SHIP_MOST,4);
+    // At the bottom of a swing from 60 degrees everybody weighs 1 + 2 (1 - cos 60) = twice as much.
+    t.near("weight at the bottom of its swing, hundredths",q_to(heavy,100),200,8);while(!b.stopped&&b.ticks<TICKS*129){b.tick();}t.that("and it is brought to rest",b.stopped);
+    Round g=round_();for(int i=0;i<TICKS*60;i+=1){g.tick();}t.near("a horse of the outside row goes, cm a second",q_to(q_mul(g.rate,qn(4700,1000)),100),246,3);}
+void dodgem_checks(Tally t){
+    Floor f=floor_(2);f.live=true;f.x[0]=-2*Q_ONE;f.z[0]=0;f.vx[0]=Q_ONE*2;f.head[0]=0;f.x[1]=0;f.z[1]=0;f.vx[1]=0;f.vz[1]=0;int nx=Q_ONE;f.knock(0,1,nx,0,0);t.near("two cars' speeds together after a knock, mm/s",q_to(f.vx[0]+f.vx[1],1000),2000,1);t.near("the struck car goes off at, mm/s",q_to(f.vx[1],1000),1500,1);
+    f=floor_(10);int hits=0;int fast=0;bool in_=true;int deep=0;for(int i=0;i<TICKS*120;i+=1){f.tick();if(f.hit>Q_ONE/3){hits+=1;}for(int k=0;k<f.n;k+=1){fast=q_max(fast,q_mul(f.vx[k],f.vx[k])+q_mul(f.vz[k],f.vz[k]));if(q_abs(f.x[k])>qn(FLOOR_X-DODGEM_R+60,1000)||q_abs(f.z[k])>qn(FLOOR_Z-DODGEM_R+60,1000)){in_=false;}for(int j=k+1;j<f.n;j+=1){int dx=f.x[k]-f.x[j];int dz=f.z[k]-f.z[j];if(q_abs(dx)<2*Q_ONE&&q_abs(dz)<2*Q_ONE){deep=q_max(deep,qn(DODGEM_R*2,1000)-q_sqrt(q_mul(dx,dx)+q_mul(dz,dz)));}}}}
+    println($"dodgems: {hits} good knocks in two minutes, fastest {q_to(q_sqrt(fast),100)} cm/s, deepest one into another {q_to(deep,1000)} mm");t.that("they do knock into one another",hits>40);t.that("nobody leaves the floor",in_);t.that("no car gets further into another than its rubber gives, 80 mm",deep<qn(80,1000));}
+int main(){Tally t=new Tally{right:0,wrong:0};coaster_checks(t);hanging_checks(t);dodgem_checks(t);println($"{t.right} right, {t.wrong} wrong");if(t.wrong>0){return 1;}return 0;}

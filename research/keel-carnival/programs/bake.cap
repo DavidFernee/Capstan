@@ -1,0 +1,27 @@
+// Prints everything solid that the page draws, as triangles, for keel-rail's web/pack_shapes.py, in the form that file gives.
+//   bake front | railway0..3 | rides | stalls | ghosts
+void shape(string name,Soup s){
+    if(let d=shade_soup(s)){int n=0;for(int i=0;i<d.gone.len();i+=1){if(d.gone[i]==0){n+=1;}}println($"shape {name} {n}");
+        for(int i=0;i<d.gone.len();i+=1){if(d.gone[i]!=0){continue;}int o=i*18;int mat=s.t[o+1];string line=$"{mat}";
+            for(int k=0;k<3;k+=1){int q=o+3+k*5;int rgb=s.t[o+2];line+=$" {s.t[q]} {s.t[q+1]} {s.t[q+2]} {d.normal[i*3+k]} {rgb}";}println(line);}
+    }else{println($"shape {name} 0");}}
+// The trestle in quarters by where they stand, so that the page need only draw what is in sight.
+Soup quarter_(Soup s,int which){Soup r=soup();r.next=s.next;for(int o=0;o+17<s.t.len();o+=18){int x=s.t[o+3];int z=s.t[o+5];int k=0;if(x>0){k=1;}if(z>80000){k+=2;}if(k==which){for(int j=0;j<18;j+=1){r.t.push(s.t[o+j]);}}}return r;}
+// A straight piece of line, to draw a car on by itself: ahead is +x, and its middle is at the origin.
+Scenic flat_line(){Scenic r=new Scenic{at:new List<P3>(),right:new List<P3>(),lap:32,hook:0,drop:0,timber:0};for(int i=0;i<64;i+=1){r.at.push(p3((i-32)*250,0,0));r.right.push(p3(0,0,-16384));}return r;}
+void railway(int which){Soup s=soup();Scenic r=luna_railway();r.build(s,3600,0xEDEAE0);if(which<4){shape($"railway{which}",quarter_(s,which));}}
+void rides(){
+    Soup s=soup();Scenic f=flat_line();f.car(s,32,0,0xC02A28,true);shape("car_front",s);s=soup();f.car(s,32,0,0x1E5AA8,false);shape("car_back",s);s=soup();Carriage_ c=f.stand(32,0);c.box(s,PAINT,0xF0BE2C,-250,250,-300,300,300,420);c.box(s,PAINT,0xC02A28,-270,-250,-320,320,300,1150);c.box(s,METAL,0x3A3C40,150,190,-330,-290,420,1250);tube(s,METAL,0xD8B25A,p3(170,420,0),p3(330,1420,0),22,18,8,true);ball(s,PAINT,0x1A1A1C,p3(330,1430,0),45,45,45);shape("stand",s);
+    s=soup();ferris_stand(s);shape("ferris_stand",s);s=soup();ferris_rim(s);shape("ferris_rim",s);s=soup();gondola(s);shape("gondola",s);
+    s=soup();swing_base(s);shape("swing_base",s);s=soup();swing_top(s);shape("swing_top",s);s=soup();swing_chair(s);shape("swing_chair",s);
+    s=soup();ship_stand(s);shape("ship_stand",s);s=soup();ship_hull(s);shape("ship_hull",s);
+    s=soup();gallopers_base(s);shape("gallopers_base",s);s=soup();gallopers_top(s);shape("gallopers_top",s);for(int i=0;i<3;i+=1){s=soup();galloper(s,i,false);shape($"horse{i}",s);s=soup();galloper(s,i,true);shape($"horse_far{i}",s);}
+    s=soup();dodgem_hall(s);shape("dodgem_hall",s);s=soup();dodgem(s);shape("dodgem",s);}
+void ghosts(){Soup s=soup();ghost_house(s);shape("ghost_house",s);s=soup();ghost_car(s);shape("ghost_car",s);s=soup();ghost_sheet(s);shape("ghost_sheet",s);s=soup();town(s);shape("town",s);}
+void stalls(){Soup s=soup();floss_stall(s);shape("floss_stall",s);s=soup();spinner(s);shape("spinner",s);s=soup();floss_stick(s);shape("floss_stick",s);
+    s=soup();booth(s,"TICKETS",1700,0xF6EBCB,0x1E5AA8);shape("booth_tickets",s);s=soup();booth(s,"HOT CHIPS",2200,0xF6EBCB,0xC5281F);shape("booth_chips",s);s=soup();booth(s,"HOOPLA",2200,0xBFE0E8,0x1F7A55);for(int k=0;k<4;k+=1){for(int j=0;j<7;j+=1){int c=0xC5281F;if((k+j)%3==1){c=0xE0AE3A;}if((k+j)%3==2){c=0x1E5AA8;}turned(s,PAINT,c,p3(-1500+j*500,1030-k*0+k*230,900+k*300),nums("55 0 70 60 70 170 30 240 30 300 0 300"),12,true);}block_of(s,JOINERY,0xA8804E,-1900,1000+k*230,780+k*300,1900,1030+k*230,1060+k*300);}shape("booth_hoopla",s);
+    s=soup();bench_(s);shape("bench",s);s=soup();fair_lamp(s);shape("lamp_post",s);s=soup();bin_(s);shape("bin",s);for(int i=0;i<2;i+=1){s=soup();palm(s,i,false);shape($"palm{i}",s);s=soup();palm(s,i,true);shape($"palm_far{i}",s);}
+    // Strings of lights over the way in.
+    s=soup();for(int k=0;k<5;k+=1){int z=14000+k*4900;lights_(s,p3(-9000,5200,z),p3(9000,5200,z),900,700);if(k<4){lights_(s,p3(-9000,5200,z),p3(9000,5200,z+4900),1100,800);}for(int e=-1;e<=1;e+=2){tube(s,PAINT,0xF6EBCB,p3(e*9000,0,z),p3(e*9000,5300,z),75,55,8,true);ball(s,PAINT,0xE0AE3A,p3(e*9000,5380,z),120,120,120);}}shape("lights",s);}
+int main(){List<Tainted> w=args(1,10,20);if(w.len()<1){return 2;}if(w[0]=="front"){Soup s=soup();luna_front(s);shape("front",s);s=soup();luna_station(s,luna_railway());shape("station",s);return 0;}
+    for(int i=0;i<4;i+=1){if(w[0]==$"railway{i}"){railway(i);return 0;}}if(w[0]=="rides"){rides();return 0;}if(w[0]=="stalls"){stalls();return 0;}if(w[0]=="ghosts"){ghosts();return 0;}return 2;}

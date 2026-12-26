@@ -13,7 +13,7 @@ from skimage import measure
 from meshoptimizer._loader import lib
 
 SHIRT, CLOTH, SKIN, HAIR, SHOE, EYE = 27, 28, 29, 30, 31, 32          # what the shaders are told; a shirt takes its colour from whoever wears it
-EYES = [0x6E8C9A, 0x6B7A5A, 0x3A2616, 0x4A3220]
+EYES = [0x6E8C9A, 0x6B7A5A, 0x3A2616, 0x4A3220, 0x4F3622]
 rgb_of = lambda c: np.column_stack([c >> 16 & 255, c >> 8 & 255, c & 255]).astype(float)
 
 def unfold(v):
@@ -30,13 +30,13 @@ def smooth_normals(p, f):
     for k in range(3): np.add.at(n, f[:, k], a)
     return n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
 
-def fewer(p, f, want, n=None, care=1.):
-    """Fewer triangles out of the same corners; n and care: keep to the way the surface faces, and more so in some places."""
+def fewer(p, f, want, n=None, care=1., still=None):
+    """Fewer triangles out of the same corners; n and care: keep to the way the surface faces, and more so in some places; still: which corners are left as they are."""
     if len(f) <= want: return p, f
     if n is None: n = smooth_normals(p, f)
     a = np.ascontiguousarray(n * np.reshape(care, (-1, 1)), dtype=np.float32); o = np.zeros(f.size, np.uint32); pts = np.ascontiguousarray(p, dtype=np.float32)
     w = np.array([.6] * 3, np.float32); src = f.astype(np.uint32).ravel(); go = lib.meshopt_simplifyWithAttributes; V, Z, U = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint; go.argtypes = [V, V, Z, V, Z, Z, V, Z, V, Z, V, Z, ctypes.c_float, U, V]; go.restype = Z
-    k = go(o.ctypes.data, src.ctypes.data, src.size, pts.ctypes.data, len(pts), 12, a.ctypes.data, 12, w.ctypes.data, 3, None, int(want) * 3, 1., 0, None)
+    k = go(o.ctypes.data, src.ctypes.data, src.size, pts.ctypes.data, len(pts), 12, a.ctypes.data, 12, w.ctypes.data, 3, None if still is None else still.ctypes.data, int(want) * 3, 1., 0, None)
     if k > want * 3.3:                                                   # too many places where skins meet badly: another way, which minds less
         if want < 1100: c_ = 5 if want > 450 else 11; _, a_, b_ = np.unique(np.round(p / c_).astype(int), axis=0, return_index=True, return_inverse=True); p, f = p[a_], b_.ravel()[f]; f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; f = f[np.unique(np.sort(f, 1), axis=0, return_index=True)[1]]
         q, g = fast_simplification.simplify((p / 1000).astype(np.float32), f.astype(np.int32), target_count=int(want), agg=5); return q.astype(float) * 1000, g.astype(int)
@@ -54,11 +54,11 @@ def person(path):
     eye &= p[:, :, 0].mean(1) < np.where(p[:, :, 2].mean(1) > 0, centres[1, 0], centres[0, 0]) - 2                                    # the back of an eyeball is never seen
     kinds = []                                                           # (which triangles, what the shaders call them, how many to keep in each size)
     head = (mat == 32) & ~ball & (p[:, :, 1].mean(1) > 1475); shoe = (mat == 17) & (p[:, :, 1].max(1) < 150); top = (mat == 17) & (cloth >> 16 == 0xB4) & ~shoe; edge = (mat == 17) & (cloth >> 16 > 0xB4) & (cloth >> 16 < 0xC4) & (np.abs((cloth >> 16) - (cloth & 255)) < 6) & ~shoe; top |= edge
-    kinds += [(head, SKIN, (5600, 1700, 280)), (eye, EYE, (240, 90, 20)), ((mat == 32) & ~ball & ~head, SKIN, (3000, 900, 170)), (top, SHIRT, (2600, 1000, 200)), ((mat == 17) & ~top & ~shoe, CLOTH, (1700, 700, 150)), (shoe, SHOE, (700, 280, 70))]
+    kinds += [(head, SKIN, (8600, 2000, 280)), (eye, EYE, (240, 90, 20)), ((mat == 32) & ~ball & ~head, SKIN, (3000, 900, 170)), (top, SHIRT, (2600, 1000, 200)), ((mat == 17) & ~top & ~shoe, CLOTH, (1700, 700, 150)), (shoe, SHOE, (700, 280, 70))]
     out = [[], [], []]
-    def add(k, q, f, src, tree, stuff):
+    def add(k, q, f, src, tree, stuff, of_eye=0):
         i = tree.query(q)[1]; rgb = src['rgb'][i].copy()
-        if stuff == EYE: m = centres[(q[:, 2] > centres.mean(0)[2]).astype(int)]; rgb = np.column_stack([128 + (q[:, 1] - m[:, 1]) * 10, 128 + (q[:, 2] - m[:, 2]) * 10, np.full(len(q), 128)])          # where on the eye: the shader draws the rest
+        if stuff == EYE: m = centres[(q[:, 2] > centres.mean(0)[2]).astype(int)]; rgb = np.column_stack([128 + (q[:, 1] - m[:, 1]) * 10, 128 + (q[:, 2] - m[:, 2]) * 10, np.full(len(q), 20 + 40 * EYES.index(of_eye))])          # where on the eye, and which colour of eye: the shader draws the rest
         elif stuff == SKIN: hid = np.clip((roots.query_ball_point(q, np.where((q[:, 0] < -55) & (q[:, 1] < centres[0, 1] + 32), 2.6, 5.5), return_length=True) - 4) / np.where((q[:, 0] < -55) & (q[:, 1] < centres[0, 1] + 32), 40., 22.), 0, np.where((q[:, 0] < -55) & (q[:, 1] < centres[0, 1] + 32), .62, .85)) * (q[:, 1] > 1500); rgb = rgb * (1 - hid[:, None]) + np.where((q[:, 0] < -55) & (q[:, 1] < centres[0, 1] + 32), .8, .62)[:, None] * hue * hid[:, None]
         out[k].append((q, src['n'][i], src['bone'][i], np.clip(rgb, 0, 255), np.full(len(q), stuff), f))
     # Skin is made of patches that do not quite meet. Corners less than 0.8 mm apart are one, or the cracks between them hold the simplifier back and a face loses its shape.
@@ -66,9 +66,14 @@ def person(path):
         if not m.any(): continue
         a = p[m].reshape(-1, 3); d = c[m].reshape(-1, 8); grid = 1.25 if stuff == SKIN else 4.; v, first, back = np.unique(np.round(a * grid).astype(int), axis=0, return_index=True, return_inverse=True); f = back.reshape(-1, 3); f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
         part = connected_components(coo_matrix((np.ones(len(f) * 2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), shape=(len(v),) * 2))[1][f[:, 0]]; f = f[np.bincount(part)[part] > 30]                        # crumbs
-        src = dict(n=unfold(d[first, 6]), bone=np.column_stack([np.minimum(d[first, 3], 12), np.minimum(d[first, 4], 12), np.where(d[first, 3] < 13, d[first, 5], 0) // 257]), rgb=rgb_of(d[first, 7])); tree = cKDTree(v / grid); q = v / grid; care = None
+        src = dict(n=unfold(d[first, 6]), bone=np.column_stack([np.minimum(d[first, 3], 12), np.minimum(d[first, 4], 12), np.where(d[first, 3] < 13, d[first, 5], 0) // 257]), rgb=rgb_of(d[first, 7])); of_eye = int(d[0, 7]); tree = cKDTree(v / grid); q = v / grid; care = still = None
         if m is head:                                                    # the face counts for most: eyes, nose, mouth and ears
             care = .6 + 3 * np.exp(-((q[:, 0] + 85) / 28) ** 2 - ((q[:, 1] - centres[0, 1] + 35) / 55) ** 2); skull = (q, src['n'])
+            # Round the eyes and the mouth a finer piece of skin meets the rest. Close to where they meet, the way they face is taken from both, or a line shows; and near by nothing there is moved.
+            e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1); u, n = np.unique(e, axis=0, return_counts=True); i = np.unique(u[n == 1]); i = i[(q[i, 0] < -40) & (q[i, 1] > 1530)]; rim_ = q[i]; still = np.zeros(len(q), np.uint8); still[i] = 1
+            if len(rim_):
+                off = cKDTree(rim_).query(q)[0]; band = np.flatnonzero(off < 9); near_ = cKDTree(q[band]); mean = np.array([src['n'][band[l]].mean(0) for l in near_.query_ball_point(q[band], 5.)]); mean /= np.maximum(np.linalg.norm(mean, axis=1), 1e-6)[:, None]; w = np.clip(1.2 - off[band] / 7.5, 0, 1)[:, None] * ((mean * src['n'][band]).sum(1) > .75)[:, None]
+                mixed = src['n'].copy(); mixed[band] = mean * w + mixed[band] * (1 - w); src['n'] = mixed / np.linalg.norm(mixed, axis=1)[:, None]
         if stuff in (SHIRT, CLOTH):                                      # cloth hangs over what is under it: smoothed, its edges left where they are
             if stuff == SHIRT:                                           # the belly's hollow leaves a ring of holes in the cloth over it: cut out and covered
                 def rim(f): e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1); u, n = np.unique(e, axis=0, return_counts=True); return u[n == 1]
@@ -78,9 +83,12 @@ def person(path):
                     k_ = len(q); mid = q[np.unique(e)].mean(0); q = np.vstack([q, mid]); near_ = np.unique(e)[0]; src = {x: np.concatenate([y, y[near_:near_ + 1]]) for x, y in src.items()}; f = np.vstack([f, np.column_stack([e, np.full(len(e), k_)])])
                     w_ = f[:, 2] == k_; t_ = np.cross(q[f[:, 1]] - q[f[:, 0]], q[f[:, 2]] - q[f[:, 0]])[:, 0] > 0; f[w_ & t_] = f[w_ & t_][:, [1, 0, 2]]
             e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1); u, n = np.unique(e, axis=0, return_counts=True); hold = np.zeros(len(q), bool); hold[u[n == 1]] = True; A = coo_matrix((np.ones(len(u) * 2), (np.r_[u[:, 0], u[:, 1]], np.r_[u[:, 1], u[:, 0]])), shape=(len(q),) * 2).tocsr(); deg = np.maximum(A.sum(1).A1 if hasattr(A.sum(1), 'A1') else np.asarray(A.sum(1)).ravel(), 1)
+            # A hem is cut through the figure's triangles, which leaves it ragged: it is drawn straight by smoothing it along itself first.
+            hem = u[n == 1]; E = coo_matrix((np.ones(len(hem) * 2), (np.r_[hem[:, 0], hem[:, 1]], np.r_[hem[:, 1], hem[:, 0]])), shape=(len(q),) * 2).tocsr(); ends = np.asarray(E.sum(1)).ravel(); run = ends > 1
+            for _ in range(24): q = np.where(run[:, None], q + .55 * (E @ q / np.maximum(ends, 1)[:, None] - q), q)
             for _ in range(14 if stuff == SHIRT else 5): q = np.where(hold[:, None], q, q + .6 * (A @ q / deg[:, None] - q))
             n = smooth_normals(q, f); src['n'] = np.where((n * src['n']).sum(1, keepdims=True) < 0, -n, n); tree = cKDTree(q)
-        for k, want in enumerate(sizes): u, g = fewer(q, f, want, src['n'], 1. if care is None else care); add(k, u, g, src, tree, stuff)
+        for k, want in enumerate(sizes): u, g = fewer(q, f, want, src['n'], 1. if care is None else care, still if k == 0 else None); add(k, u, g, src, tree, stuff, of_eye)
     # Hair: solid from inside the skull out to where its strands lie, and never less than 3 mm above the skin it grows from.
     q, normal = skull; many = roots.query_ball_point(q, 8, return_length=True); grows = (many > 10) & ~((q[:, 0] < -55) & (q[:, 1] < centres[0, 1] + 32)); scalp = q[grows & (q[:, 1] > centres[0, 1] - 60)]; mid = np.array([5., centres[0, 1] + 25, 0]); fill = np.concatenate([mid + (scalp - mid) * k for k in np.arange(.5, 1.0, .06)])
     lock = hair[(hair[:, 0] > -60) | (hair[:, 1] > centres[0, 1] + 50)]; far = cKDTree(q).query(lock)[0]; pts = np.concatenate([lock, fill]); mop = np.median(far) > 12 and np.mean(lock[:, 1] < centres[0, 1] - 40) < .08          # thick hair that stays up: one round shape, not a spike for every curl

@@ -1,0 +1,170 @@
+// Keel carnival: fairground. The shapes of the rides, each in pieces that move by themselves, mm, y up.
+//
+//   ferris_stand(s) ferris_rim(s) gondola(s)     swing_base(s) swing_top(s) swing_chair(s)     ship_stand(s) ship_hull(s)     gallopers_base(s) gallopers_top(s)     dodgem_hall(s) dodgem(s)
+//   ghost_house(s) ghost_car(s) ghost_sheet(s)
+//
+// A piece that turns is made about its own pin, so the page only turns it by what lib/rides says. Everybody who rides sits with their feet on y=0 of a seat 430 high, looking to -x
+// (people/visitors.cap), so each piece's seats are listed in seats_of_ functions as x, y, z and the way it looks, 1/4096 of a turn.
+// All of it is SUPPOSED but the sizes lib/rides gives: no maker's drawing was found, and none is copied. Colours, signs and ornament are ours.
+export const int BULB=241;                        // a lamp, in its own colour, on after dark
+export const int TINT=242;                        // paint whose colour each one of a kind has for itself
+export const int SPUN=243;                        // striped canvas: the colour and white by turns, along the piece
+export const int MIRROR_=90;
+const int F_RED=0xC5281F;const int F_CREAM=0xF6EBCB;const int F_GOLD=0xE0AE3A;const int F_BLUE=0x1E5AA8;const int F_SKY=0x7CC0DE;const int F_GREEN=0x1F7A55;const int F_PINK=0xEE7FA6;const int F_STEEL=0x9DA3A8;const int F_DARK=0x26282C;
+const int WARM=0xFFD79A;
+// ---- small things ----
+export void lamp_(Soup s,int rgb,P3 p,int r){P3 a=p_add(p,0,r,0);P3 b=p_add(p,0,-r,0);int g=group(s);for(int i=0;i<4;i+=1){P3 c=p_add(p,r*m_cos(i*1024)/16384,0,r*m_sin(i*1024)/16384);P3 d=p_add(p,r*m_cos(i*1024+1024)/16384,0,r*m_sin(i*1024+1024)/16384);tri(s,g,BULB,rgb,a,0,0,d,0,0,c,0,0);tri(s,g,BULB,rgb,b,0,0,c,0,0,d,0,0);}}
+// Lamps along a line, so many mm apart.
+void lamps(Soup s,int rgb,P3 a,P3 b,int apart,int r){int n=m_max(m_len(p_sub(b,a))/apart,1);for(int i=0;i<=n;i+=1){lamp_(s,rgb,p_mix(a,b,i,n),r);}}
+P3 about_(P3 o,int r,int turn){return p3(o.x+r*m_cos(turn)/16384,o.y+r*m_sin(turn)/16384,o.z);}      // upright circle
+P3 flat_(P3 o,int r,int turn){return p3(o.x+r*m_cos(turn)/16384,o.y,o.z+r*m_sin(turn)/16384);}         // level circle
+void bar_(Soup s,int rgb,P3 a,P3 b,int r){tube(s,METAL,rgb,a,b,r,r,6,false);}
+void post_(Soup s,int mat,int rgb,P3 a,P3 b,int r){tube(s,mat,rgb,a,b,r,r,10,true);}
+// Letters of our own, all capitals, drawn with a broad brush on a grid 4 wide and 6 high.
+string strokes_(string c){
+    if(c=="A"){return "0 0 2 6 2 6 4 0 1 2 3 2";}if(c=="B"){return "0 0 0 6 0 6 3 6 3 6 3 3 0 3 3 3 3 3 4 2 4 2 4 1 4 1 3 0 3 0 0 0";}if(c=="C"){return "4 5 3 6 3 6 1 6 1 6 0 5 0 5 0 1 0 1 1 0 1 0 3 0 3 0 4 1";}if(c=="D"){return "0 0 0 6 0 6 3 6 3 6 4 5 4 5 4 1 4 1 3 0 3 0 0 0";}
+    if(c=="E"){return "4 6 0 6 0 6 0 0 0 0 4 0 0 3 3 3";}if(c=="F"){return "4 6 0 6 0 6 0 0 0 3 3 3";}if(c=="G"){return "4 5 3 6 3 6 1 6 1 6 0 5 0 5 0 1 0 1 1 0 1 0 3 0 3 0 4 1 4 1 4 3 4 3 2 3";}if(c=="H"){return "0 0 0 6 4 0 4 6 0 3 4 3";}if(c=="I"){return "2 0 2 6";}
+    if(c=="K"){return "0 0 0 6 4 6 0 2 1 3 4 0";}if(c=="L"){return "0 6 0 0 0 0 4 0";}if(c=="M"){return "0 0 0 6 0 6 2 2 2 2 4 6 4 6 4 0";}if(c=="N"){return "0 0 0 6 0 6 4 0 4 0 4 6";}if(c=="O"){return "1 0 0 1 0 1 0 5 0 5 1 6 1 6 3 6 3 6 4 5 4 5 4 1 4 1 3 0 3 0 1 0";}
+    if(c=="P"){return "0 0 0 6 0 6 3 6 3 6 4 5 4 5 4 4 4 4 3 3 3 3 0 3";}if(c=="R"){return "0 0 0 6 0 6 3 6 3 6 4 5 4 5 4 4 4 4 3 3 3 3 0 3 2 3 4 0";}if(c=="S"){return "4 5 3 6 3 6 1 6 1 6 0 5 0 5 0 4 0 4 1 3 1 3 3 3 3 3 4 2 4 2 4 1 4 1 3 0 3 0 1 0 1 0 0 1";}if(c=="T"){return "0 6 4 6 2 6 2 0";}
+    if(c=="U"){return "0 6 0 1 0 1 1 0 1 0 3 0 3 0 4 1 4 1 4 6";}if(c=="V"){return "0 6 2 0 2 0 4 6";}if(c=="W"){return "0 6 1 0 1 0 2 4 2 4 3 0 3 0 4 6";}if(c=="Y"){return "0 6 2 3 2 3 4 6 2 3 2 0";}if(c=="Z"){return "0 6 4 6 4 6 0 0 0 0 4 0";}return "";}
+// A word in the middle of a board, high mm tall, facing whichever way across x up points; with lamps along its strokes if bright.
+export void word(Soup s,int rgb,string w,P3 mid,P3 across,int high,int fat,bool bright){int pitch=high*92/100;int x0=-(w.len()*pitch-pitch*3/10)/2;P3 out_=p3(-across.z,0,across.x);
+    for(int i=0;i<w.len();i+=1){List<int> l=nums(strokes_(w.slice(i,i+1)));for(int k=0;k+3<l.len();k+=4){int a=x0+i*pitch+l[k]*high/6*95/100;int b=x0+i*pitch+l[k+2]*high/6*95/100;P3 p=p3(mid.x+across.x*a/16384,mid.y+l[k+1]*high/6-high/2,mid.z+across.z*a/16384);P3 q=p3(mid.x+across.x*b/16384,mid.y+l[k+3]*high/6-high/2,mid.z+across.z*b/16384);
+        tube(s,PAINT,rgb,p,q,fat,fat,6,true);if(bright){P3 o=p3(out_.x*fat/16384,0,out_.z*fat/16384);lamps(s,WARM,p_add(p,o.x,0,o.z),p_add(q,o.x,0,o.z),high/5,22);}}}}
+// A board round a circle, cut in panels painted by turns, a gilt edge above and below and a lamp on every join.
+void rim_board(Soup s,int r,int y0,int y1,int panels,int a_rgb,int b_rgb,int lean,int lamps_){
+    for(int i=0;i<panels;i+=1){int t=i*4096/panels;int u=(i+1)*4096/panels;int rgb=a_rgb;if(i%2==1){rgb=b_rgb;}int n=3;int g=group(s);for(int k=0;k<n;k+=1){int c=t+(u-t)*k/n;int d=t+(u-t)*(k+1)/n;P3 o0=p3(0,y0,0);P3 o1=p3(0,y1,0);quad(s,g,PAINT,rgb,flat_(o0,r,d),flat_(o0,r,c),flat_(o1,r+lean,c),flat_(o1,r+lean,d),0,0,9,9);quad(s,g,PAINT,shade_by(rgb,80),flat_(o0,r-40,c),flat_(o0,r-40,d),flat_(o1,r+lean-40,d),flat_(o1,r+lean-40,c),0,0,9,9);
+            tube(s,PAINT,F_GOLD,flat_(o0,r+10,c),flat_(o0,r+10,d),45,45,6,false);tube(s,PAINT,F_GOLD,flat_(o1,r+lean+10,c),flat_(o1,r+lean+10,d),55,55,6,false);}
+        // A gilt garland hung from the panel's upper corners, with a boss in the middle. (Two arches side by side, as it once was, read as a well-known company's sign.)
+        int m=(t+u)/2;P3 c=flat_(p3(0,(y0+y1)/2,0),r+lean/2+25,m);ball(s,PAINT,F_GOLD,c,80,(y1-y0)*22/100,80);for(int e=-1;e<=1;e+=2){P3 last=c;for(int k=1;k<8;k+=1){int w=(u-t)*k/17;P3 p=flat_(p3(0,(y0+y1)/2+(y1-y0)*(k*k*30/49)/100,0),r+lean/2+22,m+e*w);tube(s,PAINT,F_GOLD,last,p,32-k*2,30-k*2,5,false);last=p;}}
+        for(int k=0;k<lamps_;k+=1){int w=t+(u-t)*k/lamps_;lamp_(s,WARM,flat_(p3(0,y0-30,0),r+70,w),36);lamp_(s,WARM,flat_(p3(0,y1+30,0),r+lean+70,w),36);}}}
+// A tent roof over a circle, gored in two colours.
+void tent(Soup s,int r,int y0,int y1,int top_r,int gores,int a_rgb,int b_rgb){for(int i=0;i<gores;i+=1){int t=i*4096/gores;int u=(i+1)*4096/gores;int rgb=a_rgb;if(i%2==1){rgb=b_rgb;}int g=group(s);for(int k=0;k<5;k+=1){int f0=k*205;int f1=(k+1)*205;if(k==4){f1=1024;}int r0=r-(r-top_r)*f0/1024;int r1=r-(r-top_r)*f1/1024;int h0=y0+(y1-y0)*f0/1024*f0/1024*45/100+(y1-y0)*f0/1024*55/100;int h1=y0+(y1-y0)*f1/1024*f1/1024*45/100+(y1-y0)*f1/1024*55/100;for(int e=0;e<2;e+=1){int c=t+(u-t)*e/2;int d=t+(u-t)*(e+1)/2;quad(s,g,CANVAS,rgb,flat_(p3(0,h0,0),r0,d),flat_(p3(0,h0,0),r0,c),flat_(p3(0,h1,0),r1,c),flat_(p3(0,h1,0),r1,d),0,0,9,9);quad(s,g,CANVAS,shade_by(rgb,70),flat_(p3(0,h0-30,0),r0,c),flat_(p3(0,h0-30,0),r0,d),flat_(p3(0,h1-30,0),r1,d),flat_(p3(0,h1-30,0),r1,c),0,0,9,9);}}}}
+void drum(Soup s,int mat,int rgb,int r,int y0,int y1,int sides){turned(s,mat,rgb,p3(0,0,0),nums($"{r} {y0} {r} {y1}"),sides,sides>16);}
+// A round deck with a skirt and steps' height.
+void round_deck(Soup s,int r,int y,int rgb,int skirt){int n=48;P3 o=p3(0,y,0);for(int i=0;i<n;i+=1){int t=i*4096/n;int u=(i+1)*4096/n;tri(s,0,JOINERY,rgb,o,0,0,flat_(o,r,u),0,0,flat_(o,r,t),0,0);quad(s,0,PAINT,skirt,flat_(p3(0,0,0),r,u),flat_(p3(0,0,0),r,t),flat_(o,r,t),flat_(o,r,u),0,0,9,9);tube(s,PAINT,F_GOLD,flat_(o,r,t),flat_(o,r,u),30,30,5,false);}}
+// Railings round a rectangle of ground, with a way in on the front.
+void fence_(Soup s,int x0,int z0,int x1,int z1,int rgb,int gate){for(int i=0;i<4;i+=1){P3 a=p3(x0,0,z0);P3 b=p3(x1,0,z0);if(i==1){a=b;b=p3(x1,0,z1);}if(i==2){a=p3(x1,0,z1);b=p3(x0,0,z1);}if(i==3){a=p3(x0,0,z1);b=p3(x0,0,z0);}int n=m_len(p_sub(b,a))/1500;for(int k=0;k<n;k+=1){P3 p=p_mix(a,b,k,n);P3 q=p_mix(a,b,k+1,n);if(i==0&&m_abs((p.x+q.x)/2)<gate){continue;}post_(s,PAINT,rgb,p,p_add(p,0,1100,0),26);post_(s,PAINT,rgb,q,p_add(q,0,1100,0),26);tube(s,PAINT,rgb,p_add(p,0,1080,0),p_add(q,0,1080,0),24,24,6,false);tube(s,PAINT,rgb,p_add(p,0,180,0),p_add(q,0,180,0),18,18,6,false);for(int j=1;j<9;j+=1){P3 c=p_mix(p,q,j,9);tube(s,PAINT,rgb,p_add(c,0,180,0),p_add(c,0,1080,0),9,9,4,false);}}}}
+// ---- the Ferris wheel. The axle runs along z ----
+const int FE_HALF=1150;
+export void ferris_stand(Soup s){
+    int h=WHEEL_HUB;for(int e=-1;e<=1;e+=2){int z=e*(FE_HALF+750);P3 top=p3(0,h,z);for(int f=-1;f<=1;f+=2){P3 foot=p3(f*4600,250,e*3300);tube(s,PAINT,F_CREAM,foot,top,210,150,10,false);P3 mid=p_mix(foot,top,2,5);P3 on=p_mix(p3(-f*4600,250,e*3300),top,2,5);if(f==1){tube(s,PAINT,F_CREAM,mid,on,95,95,8,false);P3 u=p_mix(foot,top,7,10);P3 v=p_mix(p3(-f*4600,250,e*3300),top,7,10);tube(s,PAINT,F_CREAM,u,v,80,80,8,false);tube(s,PAINT,F_RED,mid,v,55,55,6,false);tube(s,PAINT,F_RED,on,u,55,55,6,false);}block_of(s,FLOATED,0x8E8B84,foot.x-600,0,foot.z-600,foot.x+600,260,foot.z+600);lamps(s,WARM,p_add(foot,0,300,e*170),p_add(top,0,-300,e*170),620,38);}
+        ball(s,PAINT,F_GOLD,p3(0,h,z+e*120),420,420,160);}
+    post_(s,METAL,F_STEEL,p3(0,h,-FE_HALF-800),p3(0,h,FE_HALF+800),170);
+    // Where people get on: a stage under the lowest gondola, up three steps.
+    block_of(s,BOARDS,0x8A6A48,-2300,0,-3000,2300,560,3000);block_of(s,PAINT,F_BLUE,-2340,0,-3040,2340,500,3040);for(int k=0;k<3;k+=1){block_of(s,BOARDS,0x8A6A48,-1300,0,-3040-(3-k)*300,1300,140+k*140,-3040);}fence_(s,-7000,-5200,7000,5200,F_BLUE,1700);
+    block_of(s,PAINT,F_CREAM,4900,0,-4900,6300,2300,-3500);block_of(s,PAINT,F_RED,4750,2300,-5050,6450,2520,-3350);quad(s,0,CLEAR,0xBFD4D8,p3(6000,1000,-4905),p3(5200,1000,-4905),p3(5200,1950,-4905),p3(6000,1950,-4905),0,0,9,9);
+}
+export void ferris_rim(Soup s){
+    int n=GONDOLAS;int r=WHEEL_R;for(int e=-1;e<=1;e+=2){P3 o=p3(0,0,e*FE_HALF);int m=n*4;for(int i=0;i<m;i+=1){int t=i*4096/m;int u=(i+1)*4096/m;bar_(s,F_CREAM,about_(o,r,t),about_(o,r,u),62);bar_(s,F_CREAM,about_(o,r-900,t),about_(o,r-900,u),48);bar_(s,F_CREAM,about_(o,r*45/100,t),about_(o,r*45/100,u),40);if(i%2==0){bar_(s,F_RED,about_(o,r-900,t),about_(o,r,u),26);}else{bar_(s,F_RED,about_(o,r,t),about_(o,r-900,u),26);}lamp_(s,WARM,p_add(about_(o,r-60,t+17),0,0,e*85),48);}
+        for(int i=0;i<n;i+=1){int t=i*4096/n;bar_(s,F_CREAM,about_(o,300,t),about_(o,r,t),58);int k0=t+4096/n/2;bar_(s,F_RED,about_(o,300,t),about_(o,r-900,k0),26);bar_(s,F_RED,about_(o,300,t+4096/n),about_(o,r-900,k0),26);
+            // Spokes of light, in turn red, gold, green and blue; and a star in the middle.
+            int c=0xFF5A3C;if(i%4==1){c=0xFFC24A;}if(i%4==2){c=0x59E08A;}if(i%4==3){c=0x5AA8FF;}lamps(s,c,p_add(about_(o,900,t),0,0,e*85),p_add(about_(o,r-1100,t),0,0,e*85),420,46);for(int k=0;k<4;k+=1){lamp_(s,0xFFE7B0,p_add(about_(o,450+k*170,k0),0,0,e*85),44);}}
+        ball(s,PAINT,F_RED,p3(0,0,e*FE_HALF),380,380,90);}
+    for(int i=0;i<n;i+=1){int t=i*4096/n;P3 a=about_(p3(0,0,-FE_HALF),r,t);P3 b=about_(p3(0,0,FE_HALF),r,t);bar_(s,F_STEEL,a,b,55);bar_(s,F_CREAM,about_(p3(0,0,-FE_HALF),r*45/100,t),about_(p3(0,0,FE_HALF),r*45/100,t),34);}
+}
+// Hung from its pin: a round tub, two benches that face each other, and a striped top.
+export void gondola(Soup s){
+    int f=-2080;for(int e=-1;e<=1;e+=2){bar_(s,F_STEEL,p3(0,0,e*820),p3(0,f+950,e*890),28);bar_(s,F_STEEL,p3(0,0,e*820),p3(0,0,e*700),40);}
+    turned(s,TINT,0xFFFFFF,p3(0,f,0),nums("0 -60 520 -60 760 60 870 380 900 860 930 900 900 930 860 900 830 400 720 90 0 90"),20,true);for(int k=0;k<20;k+=1){int t=k*4096/20;tube(s,PAINT,F_GOLD,flat_(p3(0,f+905,0),915,t),flat_(p3(0,f+905,0),915,t+205),26,26,5,false);if(k%2==0){lamp_(s,WARM,flat_(p3(0,f+820,0),915,t),26);}}
+    for(int e=-1;e<=1;e+=2){block_of(s,PAINT,0x7A2A24,m_min(e*330,e*720),f+90,-560,m_max(e*330,e*720),f+520,560);}
+    for(int k=0;k<12;k+=1){int t=k*4096/12;int rgb=F_CREAM;int g=group(s);P3 o=p3(0,-140,0);P3 top=p3(0,240,0);int mat=PAINT;if(k%2==0){mat=TINT;rgb=0xFFFFFF;}tri(s,g,mat,rgb,top,0,0,flat_(o,1080,t+4096/12),0,0,flat_(o,1080,t),0,0);tri(s,g,mat,shade_by(rgb,70),p_add(top,0,-40,0),0,0,flat_(o,1080,t),0,0,flat_(o,1080,t+4096/12),0,0);quad(s,0,mat,rgb,flat_(p3(0,-270,0),1080,t+341),flat_(p3(0,-270,0),1080,t),flat_(o,1080,t),flat_(o,1080,t+341),0,0,9,9);}
+    ball(s,PAINT,F_GOLD,p3(0,270,0),70,90,70);}
+// ---- hanging chairs ----
+export const int RING_Y=3560;
+export void swing_base(Soup s){
+    round_deck(s,5600,120,0x9A7A54,F_BLUE);turned(s,PAINT,F_RED,p3(0,120,0),nums("1500 0 1500 500 1250 700 900 760 760 1200 700 3000 0 3000"),16,false);for(int k=0;k<16;k+=1){int t=k*256;tube(s,PAINT,F_GOLD,flat_(p3(0,880,0),790,t),flat_(p3(0,3100,0),715,t),24,24,5,false);lamps(s,WARM,flat_(p3(0,960,0),800,t+128),flat_(p3(0,2900,0),735,t+128),300,30);}
+    for(int k=0;k<32;k+=1){int t=k*128;if(k>26&&k<30){continue;}P3 a=flat_(p3(0,0,0),6900,t);P3 b=flat_(p3(0,0,0),6900,t+128);post_(s,PAINT,F_RED,a,p_add(a,0,1100,0),28);tube(s,PAINT,F_RED,p_add(a,0,1080,0),p_add(b,0,1080,0),24,24,6,false);tube(s,PAINT,F_RED,p_add(a,0,600,0),p_add(b,0,600,0),18,18,6,false);}}
+export void swing_top(Soup s){
+    // Turned about the middle: sweeps out to the ring the chairs hang from, painted boards, looking-glasses, and the tent above.
+    List<int> rings=chair_rings();for(int k=0;k<CHAIRS_OUT;k+=1){int t=k*4096/CHAIRS_OUT;P3 hub=p3(0,RING_Y+420,0);bar_(s,F_CREAM,flat_(hub,650,t),flat_(p3(0,RING_Y,0),rings[0]+120,t),46);for(int j=0;j<2;j+=1){P3 a=flat_(p3(0,RING_Y,0),rings[j],t);P3 b=flat_(p3(0,RING_Y,0),rings[j],t+4096/CHAIRS_OUT);bar_(s,F_CREAM,a,b,42);}}
+    drum(s,MIRROR_,0xE8ECEE,720,RING_Y+100,RING_Y+900,16);rim_board(s,rings[0]+260,RING_Y+80,RING_Y+1000,16,F_RED,F_CREAM,180,4);rim_board(s,1500,RING_Y-260,RING_Y+260,8,F_SKY,F_GOLD,120,3);tent(s,rings[0]+430,RING_Y+1010,6180,220,32,F_RED,F_CREAM);ball(s,PAINT,F_GOLD,p3(0,6260,0),240,170,240);
+    for(int k=0;k<16;k+=1){lamps(s,WARM,flat_(p3(0,RING_Y+1080,0),rings[0]+440,k*256),flat_(p3(0,6050,0),300,k*256),560,34);}}
+// Hung from its pin on four chains: seat at the foot, looking to -x.
+export const int CHAIR_SEAT=-2780;
+export void swing_chair(Soup s){int y=CHAIR_SEAT;for(int e=-1;e<=1;e+=2){P3 k=p3(0,y+760,e*250);for(int f=0;f<2;f+=1){tube(s,METAL,0xB9BDC2,p3(0,0,e*170),k,9,9,4,false);tube(s,METAL,0xB9BDC2,k,p3(-200+f*400,y+30,e*250),8,8,4,false);}tube(s,METAL,0xB9BDC2,p3(-210,y+230,e*255),p3(200,y+230,e*255),14,14,6,true);}
+    block_of(s,TINT,0xFFFFFF,-220,y-45,-250,210,y,250);block_of(s,TINT,0xFFFFFF,195,y,-250,235,y+420,250);for(int e=-1;e<=1;e+=2){block_of(s,TINT,0xE0E0E0,-200,y,e*245-12,200,y+130,e*245+12);}tube(s,METAL,F_STEEL,p3(-215,y+235,-250),p3(-215,y+235,250),12,12,6,true);tube(s,METAL,F_STEEL,p3(-330,y-330,-160),p3(-330,y-330,160),12,12,6,true);for(int e=-1;e<=1;e+=2){tube(s,METAL,F_STEEL,p3(-210,y-20,e*160),p3(-330,y-330,e*160),11,11,6,false);}}
+// ---- the swinging ship. The pin runs along z ----
+export const int SHIP_PIN=10900;const int SHIP_HALF=1350;
+export void ship_stand(Soup s){for(int e=-1;e<=1;e+=2){P3 top=p3(0,SHIP_PIN,e*(SHIP_HALF+650));for(int f=-1;f<=1;f+=2){P3 foot=p3(f*4700,200,e*(SHIP_HALF+2100));tube(s,PAINT,F_BLUE,foot,top,260,190,12,false);lamps(s,WARM,p_add(foot,0,300,e*230),p_add(top,0,-200,e*200),560,40);block_of(s,FLOATED,0x8E8B84,foot.x-700,0,foot.z-600,foot.x+700,240,foot.z+600);}P3 a=p_mix(p3(-4700,200,e*(SHIP_HALF+2100)),top,2,5);P3 b=p_mix(p3(4700,200,e*(SHIP_HALF+2100)),top,2,5);tube(s,PAINT,F_BLUE,a,b,120,120,8,false);ball(s,PAINT,F_GOLD,p_add(top,0,0,e*160),380,380,170);}post_(s,METAL,F_STEEL,p3(0,SHIP_PIN,-SHIP_HALF-700),p3(0,SHIP_PIN,SHIP_HALF+700),150);
+    for(int e=-1;e<=1;e+=2){block_of(s,BOARDS,0x8A6A48,-3400,0,m_min(e*1750,e*3050),900,m_max(e*1750,e*3050),900);}
+    for(int e=-1;e<=1;e+=2){block_of(s,BOARDS,0x8A6A48,-3400,0,m_min(e*1700,e*2900),3400,820,m_max(e*1700,e*2900));block_of(s,PAINT,F_RED,-3440,0,m_min(e*1680,e*2940),3440,760,m_max(e*1680,e*2940));}
+    block_of(s,METAL,F_DARK,-700,0,-400,700,560,400);fence_(s,-8200,-5000,8200,5000,F_BLUE,2200);}
+int keel_(int x){return SHIP_LONG+1050-x*x/21000;}
+export void ship_hull(Soup s){
+    // Planked in strakes from the keel to the rail, sheer rising to both ends; a figurehead at each, for it sails both ways.
+    int n=18;List<int> half=nums("0 480 900 1130 1250 1300");List<int> up=nums("0 90 330 720 1180 1650");
+    for(int e=-1;e<=1;e+=2){for(int j=0;j<5;j+=1){int rgb=0x6E3B1C;if(j==3){rgb=F_CREAM;}if(j==4){rgb=F_RED;}if(j<2){rgb=0x26313A;}int g=group(s);for(int i=0;i<n;i+=1){List<P3> q=new List<P3>();for(int c=0;c<4;c+=1){int ii=i;if(c==1||c==2){ii+=1;}int jj=j;if(c>1){jj+=1;}int x=-5400+10800*ii/n;int thin=1024-m_max(m_abs(x)-2200,0)*1024/3200*m_max(m_abs(x)-2200,0)/3200*96/100;int y=-keel_(x)+up[jj]*(1024+m_abs(x)/14)/1024;q.push(p3(x+x*jj*3/100,y,e*half[jj]*thin/1024));}
+            quad(s,g,PAINT,rgb,q[0],q[1],q[2],q[3],0,0,9,9);quad(s,g,PAINT,0x5A3A22,p_add(q[1],0,0,-e*50),p_add(q[0],0,0,-e*50),p_add(q[3],0,0,-e*50),p_add(q[2],0,0,-e*50),0,0,9,9);if(j==4){tube(s,PAINT,F_GOLD,q[3],q[2],62,62,8,false);if(i%2==0){lamp_(s,WARM,p_add(q[3],0,-150,e*50),42);}}}}
+        for(int i=0;i<9;i+=1){int x=-3200+i*800;ball(s,PAINT,F_GOLD,p3(x,-keel_(x)+1300,e*1275),150,150,60);}
+        // Hangers, from the pin down to the hull.
+        for(int f=-1;f<=1;f+=2){tube(s,PAINT,F_CREAM,p3(0,0,e*(SHIP_HALF+130)),p3(f*3300,-keel_(3300)+1700,e*1290),110,90,8,false);lamps(s,WARM,p3(f*120,-400,e*(SHIP_HALF+240)),p3(f*3200,-keel_(3300)+1900,e*1400),620,40);}tube(s,PAINT,F_CREAM,p3(-1650,-4300,e*(SHIP_HALF+90)),p3(1650,-4300,e*(SHIP_HALF+90)),70,70,8,false);}
+    for(int f=-1;f<=1;f+=2){List<int> neck=nums("5300 1900 5750 2700 5900 3500 5650 4150 5150 4350 4700 4150");P3 last=p3(f*5000,-keel_(5000)+1200,0);for(int k=0;k<6;k+=1){P3 p=p3(f*neck[k*2],-keel_(5000)+neck[k*2+1],0);tube(s,PAINT,F_GREEN,last,p,m_max(310-k*32,120),m_max(280-k*32,110),10,true);ball(s,PAINT,F_GREEN,p,m_max(290-k*32,110),m_max(290-k*32,110),m_max(280-k*32,110));last=p;}ball(s,PAINT,F_GREEN,p3(f*4850,-keel_(5000)+4330,0),380,250,230);for(int e=-1;e<=1;e+=2){ball(s,PAINT,F_CREAM,p3(f*4900,-keel_(5000)+4480,e*170),70,70,50);ball(s,PAINT,F_DARK,p3(f*4870,-keel_(5000)+4490,e*210),34,34,20);}}
+    // The deck in steps, eight benches that face the middle.
+    for(int f=-1;f<=1;f+=2){for(int k=0;k<4;k+=1){int x=1150+k*930;int y=ship_floor(k);int w=ship_wide(k);block_of(s,JOINERY,0x8A6240,m_min(f*(x-560),f*(x+370)),y-60,-w-40,m_max(f*(x-560),f*(x+370)),y,w+40);block_of(s,PAINT,0x7A2A24,m_min(f*(x-190),f*(x+230)),y,-w,m_max(f*(x-190),f*(x+230)),y+430,w);block_of(s,PAINT,F_RED,m_min(f*(x+200),f*(x+260)),y+300,-w,m_max(f*(x+200),f*(x+260)),y+980,w);tube(s,METAL,0xC8CCD0,p3(f*(x-440),y+760,-w),p3(f*(x-440),y+760,w),22,22,8,true);}}block_of(s,JOINERY,0x8A6240,-600,-keel_(0)+480,-1000,600,-keel_(0)+540,1000);}
+// Half the length of a bench: the hull narrows.
+export int ship_wide(int k){return 1000-k*k*30;}
+export int ship_floor(int k){int x=1150+k*930;return -keel_(x)+560+k*k*14;}
+// ---- the gallopers ----
+export const int DECK_Y=420;
+export void gallopers_base(Soup s){turned(s,PAINT,F_BLUE,p3(0,0,0),nums("5000 0 5000 300 0 300"),48,true);turned(s,PAINT,F_CREAM,p3(0,0,0),nums("900 300 900 4300 0 4300"),12,false);}
+export void gallopers_top(Soup s){
+    round_deck(s,5500,DECK_Y,0xA07A4E,F_RED);for(int k=0;k<36;k+=1){int t=k*4096/36;lamp_(s,WARM,flat_(p3(0,DECK_Y-110,0),5530,t),30);}
+    // The middle: twelve painted panels with looking-glasses between gilt posts, and a cornice.
+    for(int k=0;k<12;k+=1){int t=k*4096/12;int u=(k+1)*4096/12;P3 o=p3(0,DECK_Y,0);P3 h=p3(0,3700,0);int rgb=F_SKY;if(k%2==1){rgb=F_PINK;}quad(s,0,PAINT,rgb,flat_(o,1750,u),flat_(o,1750,t),flat_(p3(0,1300,0),1750,t),flat_(p3(0,1300,0),1750,u),0,0,9,9);quad(s,0,MIRROR_,0xE8ECEE,flat_(p3(0,1300,0),1750,u),flat_(p3(0,1300,0),1750,t),flat_(p3(0,3100,0),1750,t),flat_(p3(0,3100,0),1750,u),0,0,9,9);quad(s,0,PAINT,F_CREAM,flat_(p3(0,3100,0),1750,u),flat_(p3(0,3100,0),1750,t),flat_(h,2000,t),flat_(h,2000,u),0,0,9,9);tube(s,PAINT,F_GOLD,flat_(o,1790,t),flat_(h,1830,t),70,55,8,false);tube(s,PAINT,F_GOLD,flat_(p3(0,1300,0),1775,t),flat_(p3(0,1300,0),1775,u),45,45,6,false);tube(s,PAINT,F_GOLD,flat_(p3(0,3100,0),1775,t),flat_(p3(0,3100,0),1775,u),55,55,6,false);lamps(s,WARM,flat_(p3(0,1450,0),1870,t),flat_(p3(0,3000,0),1870,t),260,30);}
+    // Overhead: sweeps, the cranks the poles hang from, boards with rounding ends, the tent.
+    for(int k=0;k<ABREAST*2;k+=1){int t=k*4096/ABREAST/2;bar_(s,F_CREAM,flat_(p3(0,3820,0),1500,t),flat_(p3(0,3820,0),5480,t),52);lamps(s,WARM,flat_(p3(0,3740,0),2100,t),flat_(p3(0,3740,0),5350,t),330,30);}
+    rim_board(s,5450,3560,4350,24,F_RED,F_CREAM,220,3);tent(s,5650,4360,6100,260,24,F_CREAM,F_RED);turned(s,PAINT,F_GOLD,p3(0,6050,0),nums("260 0 330 140 200 320 90 460 130 620 40 900 0 1150"),12,true);
+    for(int k=0;k<24;k+=1){P3 a=flat_(p3(0,3560,0),5450,k*4096/24);tri(s,0,PAINT,F_GOLD,flat_(p3(0,3560,0),5455,k*4096/24),0,0,flat_(p3(0,3260,0),5455,k*4096/24+85),0,0,flat_(p3(0,3560,0),5455,k*4096/24+170),0,0);tri(s,0,PAINT,F_GOLD,flat_(p3(0,3560,0),5445,k*4096/24+170),0,0,flat_(p3(0,3260,0),5445,k*4096/24+85),0,0,a,0,0);}}
+// ---- dodgems ----
+export void dodgem_hall(Soup s){
+    int x=FLOOR_X;int z=FLOOR_Z;block_of(s,METAL,0x6C7277,-x,0,-z,x,300,z);for(int e=-1;e<=1;e+=2){block_of(s,BOARDS,0x8A6A48,-x-1500,0,m_min(e*z,e*(z+1500)),x+1500,300,m_max(e*z,e*(z+1500)));block_of(s,BOARDS,0x8A6A48,m_min(e*x,e*(x+1500)),0,-z,m_max(e*x,e*(x+1500)),300,z);
+        block_of(s,RUBBER_,0x1C1D20,-x,300,m_min(e*z,e*(z+130)),x,640,m_max(e*z,e*(z+130)));block_of(s,RUBBER_,0x1C1D20,m_min(e*x,e*(x+130)),300,-z,m_max(e*x,e*(x+130)),640,z);}
+    for(int i=0;i<4;i+=1){for(int e=-1;e<=1;e+=2){P3 p=p3(-x-300+i*(x*2+600)/3,300,e*(z+300));tube(s,PAINT,F_CREAM,p,p_add(p,0,3500,0),110,110,12,false);lamps(s,WARM,p_add(p,0,400,e*130),p_add(p,0,3300,e*130),340,34);}}
+    // The live net overhead and the lamps under the roof; boards round it; a low roof.
+    for(int i=0;i<=20;i+=1){int u=-x+x*2*i/20;bar_(s,0x8A8F94,p3(u,3350,-z),p3(u,3350,z),10);}for(int i=0;i<=12;i+=1){int u=-z+z*2*i/12;bar_(s,0x8A8F94,p3(-x,3350,u),p3(x,3350,u),10);}
+    for(int i=0;i<9;i+=1){for(int j=0;j<5;j+=1){int c=0xFF4F7A;if((i+j)%3==1){c=0x4FA8FF;}if((i+j)%3==2){c=0xFFC04A;}lamps(s,c,p3(-x+1100+i*x*2/10,3520,-z+900+j*z*2/5),p3(-x+1700+i*x*2/10,3520,-z+900+j*z*2/5),200,50);}}
+    int w=x+1500;int d=z+1500;block_of(s,PAINT,F_CREAM,-w+100,3640,-d+100,w-100,3700,d-100);block_of(s,PAINT,F_BLUE,-w,3700,-d,w,4700,d);for(int i=0;i<4;i+=1){Side f=of_box(i,-w,-d,w,d,3700);int l=f.long_/2;for(int k=0;k<l*2/500;k+=1){lamp_(s,WARM,f.at_(-l+250+k*500,60,70),42);lamp_(s,WARM,f.at_(-l+250+k*500,940,70),42);}for(int k=0;k<l/900;k+=1){int m=-l+900+k*1800;if(i==0&&m_abs(m)<4300){continue;}P3 o=f.at_(m,500,40);tri(s,0,PAINT,F_GOLD,f.at_(m-330,500,30),0,0,f.at_(m+330,500,30),0,0,f.at_(m,860,30),0,0);tri(s,0,PAINT,F_RED,f.at_(m+330,500,30),0,0,f.at_(m-330,500,30),0,0,f.at_(m,140,30),0,0);ball(s,PAINT,F_CREAM,o,90,90,60);}}
+    word(s,F_CREAM,"DODGEMS",p3(0,4200,-d-60),p3(-16384,0,0),720,62,true);
+    for(int k=0;k<3;k+=1){block_of(s,BOARDS,0x8A6A48,-2200,0,-d-(3-k)*260,2200,75+k*75,-d);}}
+export const int RUBBER_=244;
+// Looks to -x. The seat is 430 over a floor 170 up; bumper from 170 to 400.
+export const int DODGEM_FLOOR=130;
+export void dodgem(Soup s){
+    int n=28;List<P3> a=new List<P3>();for(int k=0;k<=n;k+=1){int t=k*4096/n;int c=m_cos(t);int v=m_sin(t);int r=DODGEM_R-90;a.push(p3(c*(r+90)/16384,0,v*(r-160)/16384));}
+    int g=group(s);int h=group(s);for(int k=0;k<n;k+=1){P3 p=a[k];P3 q=a[k+1];tube(s,RUBBER_,0x17181A,p_add(p,0,250,0),p_add(q,0,250,0),95,95,8,false);
+        P3 u=p3(p.x*92/100,400,p.z*92/100);P3 v=p3(q.x*92/100,400,q.z*92/100);int up=660;int vp=660;if(p.x<0){up=660-p.x/9;}if(q.x<0){vp=660-q.x/9;}if(p.x>300){up=660+(p.x-300)*6/10;}if(q.x>300){vp=660+(q.x-300)*6/10;}P3 w=p3(p.x*84/100,up,p.z*88/100);P3 x=p3(q.x*84/100,vp,q.z*88/100);
+        quad(s,g,TINT,0xFFFFFF,p_add(p,0,150,0),p_add(q,0,150,0),v,u,0,0,9,9);quad(s,g,TINT,0xFFFFFF,u,v,x,w,0,0,9,9);quad(s,h,PAINT,F_DARK,p_add(x,-x.x*7/100,0,-x.z*7/100),p_add(w,-w.x*7/100,0,-w.z*7/100),p3(w.x*70/100,DODGEM_FLOOR+30,w.z*78/100),p3(x.x*70/100,DODGEM_FLOOR+30,x.z*78/100),0,0,9,9);tube(s,METAL,0xD5D9DC,w,x,24,24,6,false);tri(s,0,PAINT,F_DARK,p3(0,DODGEM_FLOOR,0),0,0,p3(x.x*70/100,DODGEM_FLOOR,x.z*78/100),0,0,p3(w.x*70/100,DODGEM_FLOOR,w.z*78/100),0,0);
+        // The bonnet over the front, sloping up to the dash.
+        if(p.x< -180&&q.x< -180){quad(s,g,TINT,0xFFFFFF,w,x,p3(-230,820,x.z*80/100),p3(-230,820,w.z*80/100),0,0,9,9);}}
+    block_of(s,PAINT,0x2A2A2E,60,DODGEM_FLOOR,-470,420,DODGEM_FLOOR+430,470);block_of(s,PAINT,0x7A2A24,40,DODGEM_FLOOR+390,-480,430,DODGEM_FLOOR+450,480);block_of(s,PAINT,0x7A2A24,350,DODGEM_FLOOR+430,-480,450,DODGEM_FLOOR+850,480);
+    // Wheel and column, headlamps, a stripe, the pole up to the net.
+    tube(s,METAL,0x3A3C40,p3(-300,780,0),p3(-190,900,0),20,20,6,false);P3 o=p3(-195,905,0);for(int k=0;k<14;k+=1){int t=k*4096/14;int v=(k+1)*4096/14;tube(s,PAINT,F_DARK,p3(o.x+110*m_cos(t)/16384*6/10,o.y+150*m_cos(t)/16384*8/10,150*m_sin(t)/16384),p3(o.x+110*m_cos(v)/16384*6/10,o.y+150*m_cos(v)/16384*8/10,150*m_sin(v)/16384),16,16,6,false);}
+    for(int e=-1;e<=1;e+=2){ball(s,METAL,0xD5D9DC,p3(-690,600,e*330),80,80,80);lamp_(s,0xFFE9C0,p3(-745,605,e*330),52);}tube(s,METAL,0x8A8F94,p3(560,700,0),p3(620,3340,0),22,16,8,false);tube(s,METAL,0xC08A3C,p3(620,3330,0),p3(500,3352,0),12,12,4,true);
+    for(int k=0;k<2;k+=1){P3 u=p3(-240,826,-60+k*90);P3 v=p3(-240,826,-30+k*90);quad(s,0,PAINT,F_CREAM,p3(-640,742,-60+k*90),u,v,p3(-640,742,-30+k*90),0,0,9,9);}}
+// ---- the ghost train: a long shed with a painted front, two doors, a track that goes in at one and out at the other ----
+export const int GHOST_X=8000;export const int GHOST_Z=9000;
+export List<int> ghost_track(){return nums("-4400 -1700 -4400 2000 -5600 5200 -3000 7200 -600 5000 800 2400 3000 3600 5200 6800 6300 4200 4400 1200 4400 -1700 2600 -2900 -2600 -2900");}
+export void ghost_house(Soup s){
+    int x=GHOST_X;int z=GHOST_Z;int black=0x141318;List<Gap> g=no_gaps();for(int e=-1;e<=1;e+=2){g.push(gap(e*4400,1700,0,1500,ROUND,EMPTY));}
+    Side f=of_box(0,-x,0,x,z,0);f.wall(s,PAINT,0x3B2A5C,5200,g);Side b=side(p3(-x,0,160),p3(x,0,160),0);List<Gap> h=no_gaps();for(int e=-1;e<=1;e+=2){h.push(gap(e*4400,1700,0,1500,ROUND,EMPTY));}b.wall(s,PAINT,black,3300,h);
+    for(int i=1;i<4;i+=1){Side w=of_box(i,-x,0,x,z,0);w.sheet(s,SHEET_IRON,0x4A4E55,-w.long_/2,w.long_/2,0,4200,0);}block_of(s,SHEET_IRON,0x4A4E55,-x,4150,0,x,4250,z);
+    quad(s,0,PAINT,black,p3(-x+60,3300,160),p3(x-60,3300,160),p3(x-60,3300,z-60),p3(-x+60,3300,z-60),0,0,9,9);quad(s,0,PAINT,black,p3(-x+60,0,z-60),p3(x-60,0,z-60),p3(x-60,3300,z-60),p3(-x+60,3300,z-60),0,0,9,9);for(int e=-1;e<=1;e+=2){quad(s,0,PAINT,black,p3(e*(x-60),0,160),p3(e*(x-60),0,z),p3(e*(x-60),3300,z),p3(e*(x-60),3300,160),0,0,9,9);}quad(s,0,PAINT,0x1C1B22,p3(-x,12,0),p3(x,12,0),p3(x,12,z),p3(-x,12,z),0,0,9,9);
+    // Inside: a wall between the two halves with a way through, to hide what is coming.
+    block_of(s,PAINT,black,-300,0,160,-180,3300,3600);block_of(s,PAINT,black,-2000,0,2700,-300,3300,2820);block_of(s,PAINT,black,1700,0,4700,1820,3300,z-60);
+    // The front: a ragged ridge of roofs against a green moon, windows lit from behind, and the name.
+    List<int> r=nums("-8000 5200 -7100 6900 -6200 5200 -5300 5200 -4400 7800 -3500 5200 -2300 5200 -2300 6100 2300 6100 2300 5200 3500 5200 4400 7800 5300 5200 6200 5200 7100 6900 8000 5200");for(int k=0;k+3<r.len();k+=2){P3 a=p3(r[k],r[k+1],0);P3 c=p3(r[k+2],r[k+3],0);if(a.x==c.x){continue;}quad(s,0,PAINT,0x2A1E45,p3(c.x,5190,0),p3(a.x,5190,0),a,c,0,0,9,9);quad(s,0,PAINT,0x2A1E45,p3(a.x,5190,40),p3(c.x,5190,40),p_add(c,0,0,40),p_add(a,0,0,40),0,0,9,9);tube(s,PAINT,0x6FD08A,a,c,60,60,6,false);lamps(s,0x7CFFA0,p_add(a,0,40,-60),p_add(c,0,40,-60),420,36);}
+    for(int k=0;k<20;k+=1){tri(s,0,PAINT,0xCBE8A0,p3(0,4350,-30),0,0,p3(1900*m_cos(k*205+205)/16384,4350+1900*m_sin(k*205+205)/16384,-30),0,0,p3(1900*m_cos(k*205)/16384,4350+1900*m_sin(k*205)/16384,-30),0,0);}
+    for(int e=-1;e<=1;e+=2){for(int k=0;k<3;k+=1){int cx=e*(6600-k*1500);int cy=3600+k%2*500;if(k==1){cy=4400;}quad(s,0,BULB,0xFF9A3C,p3(cx+260,cy-380,-20),p3(cx-260,cy-380,-20),p3(cx-260,cy+260,-20),p3(cx+260,cy+260,-20),0,0,9,9);block_of(s,PAINT,F_DARK,cx-25,cy-400,-60,cx+25,cy+280,-20);block_of(s,PAINT,F_DARK,cx-280,cy-60,-60,cx+280,cy-10,-20);}
+        for(int k=0;k<14;k+=1){int t=k*2048/13;P3 p=p3(e*4400+1020*m_cos(t)/16384,1500+1020*m_sin(t)/16384,-60);ball(s,PAINT,0x8D9A8C,p,140,140,120);}}
+    // Bats across the moon.
+    for(int k=0;k<5;k+=1){int cx=-1300+k*620;int cy=4900-(k%2)*700+k*60;for(int e=-1;e<=1;e+=2){tri(s,0,PAINT,0x171420,p3(cx,cy,-60),0,0,p3(cx+e*330,cy+130,-60),0,0,p3(cx+e*190,cy-90,-60),0,0);tri(s,0,PAINT,0x171420,p3(cx,cy,-60),0,0,p3(cx+e*190,cy-90,-60),0,0,p3(cx+e*330,cy+130,-60),0,0);}ball(s,PAINT,0x171420,p3(cx,cy,-60),50,80,40);}
+    block_of(s,PAINT,F_DARK,-3500,2500,-160,3500,3350,-40);word(s,0x9CFFB4,"GHOST TRAIN",p3(0,2930,-190),p3(-16384,0,0),520,44,true);
+    // The stage in front, and the track.
+    block_of(s,BOARDS,0x5A4A3C,-x,0,-4300,x,10,0);List<P3> t=track_();for(int i=0;i<t.len();i+=1){P3 a=t[i];P3 c=t[(i+1)%t.len()];tube(s,METAL,0x8A8F94,p_add(a,0,30,0),p_add(c,0,30,0),28,28,6,false);}}
+export List<P3> track_(){List<int> c=ghost_track();List<P3> l=new List<P3>();int n=c.len()/2;for(int i=0;i<n+3;i+=1){l.push(p3(c[(i%n)*2],0,c[(i%n)*2+1]));}List<P3> a=smooth_path(l,8);List<P3> o=new List<P3>();for(int i=8;i<8+n*8;i+=1){o.push(a[i]);}return o;}
+export void ghost_car(Soup s){block_of(s,TINT,0xFFFFFF,-720,90,-560,560,180,560);for(int e=-1;e<=1;e+=2){block_of(s,TINT,0xFFFFFF,-300,180,m_min(e*520,e*570),560,700,m_max(e*520,e*570));for(int k=0;k<2;k+=1){tube(s,METAL,F_DARK,p3(-480+k*800,100,e*430),p3(-480+k*800,100,e*500),100,100,12,true);}}
+    block_of(s,TINT,0xFFFFFF,500,180,-570,570,1250,570);block_of(s,PAINT,0x7A2A24,-60,180,-500,500,540,500);tube(s,TINT,0xE0E0E0,p3(-720,420,-570),p3(-720,420,570),260,260,14,true);tube(s,METAL,0xC8CCD0,p3(-440,870,-540),p3(-440,870,540),22,22,8,true);for(int e=-1;e<=1;e+=2){tube(s,METAL,0xC8CCD0,p3(-440,870,e*540),p3(-60,560,e*545),20,20,6,false);ball(s,PAINT,F_CREAM,p3(-900,500,e*260),120,120,120);ball(s,PAINT,F_RED,p3(-1000,510,e*250),50,50,50);}}
+// Somebody's bed sheet on a hook, with two holes and a mouth.
+export void ghost_sheet(Soup s){int n=24;int g=group(s);List<int> r=nums("0 260 330 360 420 520 640");List<int> y=nums("2050 1960 1700 1450 1100 700 260");for(int j=0;j<6;j+=1){for(int i=0;i<n;i+=1){List<P3> q=new List<P3>();for(int c=0;c<4;c+=1){int ii=i;if(c==1||c==2){ii+=1;}int jj=j;if(c>1){jj+=1;}int t=(ii%n)*4096/n;int k=r[jj]+m_sin(t*6+jj*300)*jj*jj*3/16384;int drop=m_sin(t*3)*jj*12/16384;q.push(p3(k*m_cos(t)/16384,y[jj]+drop,k*m_sin(t)/16384));}quad(s,g,CANVAS,0xE9F2EC,q[0],q[1],q[2],q[3],0,0,9,9);quad(s,g,CANVAS,0x9FB0A8,q[1],q[0],q[3],q[2],0,0,9,9);}}
+    for(int e=-1;e<=1;e+=2){ball(s,PAINT,0x0C0C10,p3(-280,1800,e*95),60,80,46);}ball(s,PAINT,0x0C0C10,p3(-318,1590,0),50,95,80);}
