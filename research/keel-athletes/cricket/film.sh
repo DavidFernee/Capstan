@@ -37,15 +37,16 @@ elif [ "$what" = drive ]; then                                 # ball 102 of lib
 elif [ "$what" = single ]; then                                # ball 32: dropped at the batter's feet and a run taken, in real time from behind square, then the other batter's bat slid in, four times slower
     one_of() { "$b/game_ground" 32 "$@"; }; export moments=$b/../../../keel-sport/build/moments CAPSTAN_MAX_HEAP=5000000000
     cp "$b"/../../../keel-sport/build/figures/crowd_*.kfn .
-    posed A2 2 980 1112 40000 1000 0; posed B2 2 1320 1380 10000 1000 0; posed A5 15 980 980 40000 2500 200
-    posed A0 0 980 1112 40000 2500 200 & posed A3 3 980 1112 40000 2500 200 & posed A1 1 980 1112 40000 3000 250 & wait
-    posed B3 3 1320 1380 10000 2000 120 & posed B1 1 1320 1380 10000 3000 250 & wait
-    f=981; while [ "$f" -le 1112 ]; do cp A5_980.kfg A5_$f.kfg; f=$((f+1)); done                # mid-off only waits
-    export CAPSTAN_MAX_HEAP=6000000000
-    printf '%s\n' 'A 980 34' 'A 1014 33' 'A 1047 33' 'A 1080 33' 'B 1320 31' 'B 1351 30' | xargs -P 2 -L 1 sh -c '
-        if [ $0 = A ]; then view="19058 2200 6000 5150 490 400 8000"; who="A0 A1 A2 A3 A5"; else view="11500 900 8000 8200 750 2500 5000"; who="B3 B1 B2"; fi
-        "$moments" 200 $view 960 540 18 60 705 10058 0 270 $1 $2 -1 $who > $0_$1.raw'
-    ! command -v ffmpeg >/dev/null || cat A_980.raw A_1014.raw A_1047.raw A_1080.raw B_1320.raw B_1351.raw | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s 960x540 -framerate 25 -i - -c:v libx264 -crf 17 -pix_fmt yuv420p single.mp4
+    posed A2 2 988 1110 40000 1000 0; posed B2 2 1320 1373 10000 1000 0; posed A5 15 988 988 40000 3000 250
+    posed A0 0 988 1110 40000 4500 250 & posed A3 3 988 1110 40000 4500 250 & posed A1 1 988 1110 40000 4500 250 & wait
+    posed B3 3 1320 1373 10000 2000 120 & posed B1 1 1320 1373 10000 4000 250 & wait
+    f=989; while [ "$f" -le 1110 ]; do cp A5_988.kfg A5_$f.kfg; f=$((f+1)); done                # mid-off only waits
+    export CAPSTAN_MAX_HEAP=5500000000
+    # Each run of `moments` keeps more in memory the longer it goes: so eighteen pictures at a time.
+    { seq 988 18 1110 | sed 's/^/A /'; seq 1320 18 1373 | sed 's/^/B /'; } | xargs -P 1 -L 1 sh -c '
+        n=18; [ $1 -lt 1096 ] || [ $0 = B ] || n=15; if [ $0 = A ]; then view="19058 2200 6000 5150 490 400 8000"; who="A0 A1 A2 A3 A5"; else view="11500 900 8000 8200 750 2500 5000"; who="B3 B1 B2"; fi
+        "$moments" 200 $view 960 540 18 60 705 10058 0 270 $1 $n -1 $who > $0_$1.raw'
+    ! command -v ffmpeg >/dev/null || cat $(ls A_*.raw | sort -t_ -k2 -n) $(ls B_*.raw | sort -t_ -k2 -n) | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s 960x540 -framerate 25 -i - -c:v libx264 -crf 17 -pix_fmt yuv420p single.mp4
 else                                                           # the bowler from the off side, then the batter and the wicket, at half speed
     { seq 960 4 1007 | sed 's/^/2 /'; seq 1010 4 1041 | sed 's/^/1 /'; } | xargs -P 4 -L 1 sh -c "'$b/clean' \$0 \$1 \$(( \$1 + 3 )) 20000 16 960 1000"
 fi

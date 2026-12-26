@@ -2,7 +2,7 @@
 // BALL: its number, or 1000000 and more for that ball told in words. WHO: 0 the batter and the bat, 1 the bowler, 2 both wickets and the ball, 3 the batter at the other end, 10 to 20 a fielder by number: 10 the keeper, 12 slip, 13 point and on (lib/field). The rest is as there.
 int count_(Tainted a){if(let v=validate_int(a)){return v;}return -1;}
 // The batter at the other end faces down the pitch, as a batter's own frame does, on the far side of it from the bowler and just behind their crease.
-const int BAT_UP=384;
+const int DRESSES=20;
 const int OTHER_X=-1500;const int OTHER_Z=-20250;
 Stance across_to(Stance a){a.n[0]+=OTHER_X;a.n[2]+=OTHER_Z;return a;}
 Lead lead_there(Lead l){return new Lead{at:l.at,grip:p3(l.grip.x+OTHER_X*PER_MM,l.grip.y,l.grip.z+OTHER_Z*PER_MM),along:l.along,face:l.face};}
@@ -35,8 +35,8 @@ int main(){List<Tainted> l=args(7,8,64);if(l.len()!=7){return 2;}List<int> n=new
     bool chases=who==1&&y.who==BOWLER;if(chases){k=after_bowling(b,d.bowler_at(met_+SEES),to,y.met_ms-SEES);}int span=m_max(whole_root_((k.to.x-k.from.x)*(k.to.x-k.from.x)+(k.to.z-k.from.z)*(k.to.z-k.from.z)),1);int full=m_max(gone_in(gone,y.met_ms-SEES),1);
     Wicket w=wicket(20,plain_stump());Wicket far=wicket(20,plain_stump());for(int i=0;i<3;i+=1){far.stumps[i].at_.z-=PITCH;}for(int i=0;i<2;i+=1){far.bails[i].at_.z-=PITCH;}Ball o_=ball_from(d.aim_.from,d.aim_.going,d.aim_.spin,d.aim_.slant);int now_=0;
     bool goes_for=chases;if(who>=10){goes_for=who-10==y.who;}Seen_ one=new Seen_{who:who,ball:d,run:run_,k:k,gone:gone,keeper:keeper,chases:goes_for,moves:met_+SEES,span:span,full:full};
-    // The batter is dressed with the bat up, arms clear of the body, and then taken back down to where the film begins: dressed in the guard, with the back arm against the chest, a sleeve can be left empty.
-    int start=(first-1000)*each/1000;int now=start;if(let q=who_){q.since=2;if(who==0){now=BAT_UP;}if(who==3){now=0;for(int ms=rest.bat_.m.strikes-200;ms>0;ms-=25){q.goes(across_to(rest.batter_own(ms)));}}
+    // The batter is dressed standing, arms clear of the body, and then brought to where the film begins: dressed in the guard, with the back arm against the chest, a sleeve can be left empty.
+    int start=(first-1000)*each/1000;int now=start;if(let q=who_){q.since=2;if(who==0||who==3){Stance f=one.at(start);Stance o=standing_pose();if(who==0){o=about_face(o);}o.n[0]=f.n[0];o.n[2]=f.n[2];for(int i=0;i<=DRESSES;i+=1){Stance z=stance_between(o,f,i,DRESSES);z.up=f.up*i/DRESSES;q.goes(z);}}
         // And nobody jumps to where the film begins: clothes come with them, a little at a time.
         while(now>start+25){now-=25;q.goes(one.at(now));}while(now<start-25){now+=25;q.goes(one.at(now));}q.since=1+each/33334;}
     if(let out_=host_stdout()){Sender o=sender(out_);for(int i=first;i<=last;i+=1){int ms=(i-1000)*each/1000;Camera_ c=camera_at(p3(0,1700*PER_MM,-9000*PER_MM),p3(0,900*PER_MM,0),165,6,p);
