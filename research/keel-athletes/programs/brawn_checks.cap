@@ -7,6 +7,8 @@ int long_when_(Brawn m,int joint,int angle){int h=200;int k=200;int a=0;if(joint
 void turned_(Sum_ t,string who,List<Brawn> l,string what,int joint,int way,int hip,int knee,int ankle,List<int> at,List<int> want,int least,int most){string said="";bool ok=true;for(int i=0;i<at.len();i+=1){int h=hip;int k=knee;int a=ankle;if(joint==AT_HIP){h=at[i];}if(joint==AT_KNEE){k=at[i];}if(joint==AT_ANKLE){a=at[i];}
         int is_=joint_turns_at(l,joint,way,h,k,a);int of_=is_*1000/want[i];if(of_<least||of_>most){ok=false;}said+=$" {is_}/{want[i]}";}t.that(ok,$"{who}, {what}, newton metres, here and measured:{said}");}
 List<int> few_(int a,int c,int d,int e){List<int> l=new List<int>();l.push(a);l.push(c);l.push(d);l.push(e);return l;}
+// the most a raised arm is brought down with while it turns 60 degrees a second, 1047 thousandths of a radian
+int most_turning_(List<Brawn> l){int best=0;for(int a=0;a<=1200;a+=100){int sum=0;for(int i=0;i<ARM_MUSCLES;i+=1){int r=-l[i].lever(AT_SHOULDER,a);if(r>0){sum+=l[i].held(1000,a,100,0)*quick_at(r*1047/m_max(l[i].best,1)/l[i].quick)/1000*r/PER_MM;}}best=m_max(best,sum/1000);}return best;}
 int main(){Sum_ t=new Sum_{good:0,bad:0};Physique then_=adult_of(Grown.Man,1700,75,25);then_.legs=522;List<Brawn> l=leg_brawn(then_);
     println($"A man of 1700 mm and 75 kg, {lean_grams(then_)/1000} kg of him lean:");for(int i=0;i<LEG_MUSCLES;i+=1){Brawn m=l[i];println($"  {CALLED_[i]}: {m.most} N, fibres {m.best/PER_MM} mm, tendon {m.slack/PER_MM} mm, {m.quick} lengths a second");}
     // levers as measured
@@ -52,10 +54,14 @@ int main(){Sum_ t=new Sum_{good:0,bad:0};Physique then_=adult_of(Grown.Man,1700,
 }
     // fourteen men of 1810 mm lifted an arm forward (Aronis and others 2026)
     turned_(t,"a man of 37",arm_brawn(adult_of(Grown.Man,1810,88,37),ARM_FORWARD),"arm forward at 90, 100, 120, 140 from the chest",AT_SHOULDER,1,0,0,0,few_(blade_less(900),blade_less(1000),blade_less(1200),blade_less(1400)),few_(77,72,65,52),700,1450);
-    // Circus acrobats pulled back at 54.4 newton metres, spread 14.6 (Huberman and others 2020, as Kritzer and others 2024 give it). Ten young men and women pulled down to the side at 67.9, spread 28.4
+    // Pulled down and back while turning 60 degrees a second, which is how the two largest studies measured it: 116 men of 17 to 24, 1786 mm and 71.5 kg, brought a raised arm down in front with 87.2
+    // newton metres, spread 19.8 (Lategan 2011); 93 men of 53, 1780 mm and 80 kg, and 85 women of 52, 1670 mm and 62 kg, brought it down to the side with 83.1 and 45.7, spreads 17.7 and 9.1 (Harbo and others 2012)
+    int down_=most_turning_(arm_brawn(adult_of(Grown.Man,1786,72,21),ARM_FORWARD));t.that(m_abs(down_-87)<=20,$"a young man's raised arm brought down in front, moving: {down_} newton metres (measured 87, spread 20)");
+    int aside_=most_turning_(arm_brawn(adult_of(Grown.Man,1780,80,53),ARM_SIDEWAYS));int aside2=most_turning_(arm_brawn(adult_of(Grown.Woman,1670,62,52),ARM_SIDEWAYS));t.that(m_abs(aside_-83)<=18&&m_abs(aside2-46)<=9,$"brought down to the side, moving: a man {aside_} and a woman {aside2} (measured 83 and 46, spreads 18 and 9)");
+    // Ten young men and women pulled down to the side, holding still, at 67.9, spread 28.4
     // (Holzbaur and others 2007): here, the middle of one man and one woman
-    Physique m1=adult_of(Grown.Man,1780,76,25);Physique w1=adult_of(Grown.Woman,1650,62,25);int back_=0;int down=0;for(int a=0;a<=900;a+=150){back_=m_max(back_,joint_turns_at(arm_brawn(m1,ARM_FORWARD),AT_SHOULDER,-1,a,100,0));down=m_max(down,(joint_turns_at(arm_brawn(m1,ARM_SIDEWAYS),AT_SHOULDER,-1,a,100,0)+joint_turns_at(arm_brawn(w1,ARM_SIDEWAYS),AT_SHOULDER,-1,a,100,0))/2);}
-    t.that(m_abs(back_-54)<=15,$"a man's arm pulled back: {back_} newton metres (measured 54, spread 15)");t.that(m_abs(down-68)<=28,$"an arm pulled down to the side, a man's and a woman's together: {down} (measured 68, spread 28)");
+    Physique m1=adult_of(Grown.Man,1780,76,25);Physique w1=adult_of(Grown.Woman,1650,62,25);int down=0;for(int a=0;a<=900;a+=150){down=m_max(down,(joint_turns_at(arm_brawn(m1,ARM_SIDEWAYS),AT_SHOULDER,-1,a,100,0)+joint_turns_at(arm_brawn(w1,ARM_SIDEWAYS),AT_SHOULDER,-1,a,100,0))/2);}
+    t.that(m_abs(down-68)<=28,$"an arm pulled down to the side, a man's and a woman's together: {down} (measured 68, spread 28)");
     int up_=joint_turns_at(arm_brawn(m1,ARM_SIDEWAYS),AT_SHOULDER,1,600,100,0);int up2=joint_turns_at(arm_brawn(w1,ARM_SIDEWAYS),AT_SHOULDER,1,600,100,0);t.that(m_abs(up_-61)<=14&&m_abs(up2-38)<=9,$"an arm lifted to the side: a man {up_} and a woman {up2} (Harbo and others 2012 measured 61 and 38, spreads 14 and 9)");
     int far_=joint_turns_at(arm_brawn(m1,ARM_FORWARD),AT_ELBOW,1,300,1350,0);int far2=joint_turns_at(arm_brawn(m1,ARM_FORWARD),AT_ELBOW,-1,300,1350,0);t.that(far_>=30&&far2>=30,$"with the elbow bent 135 degrees, as low in a press or high in a chin-up, it still bends with {far_} and straightens with {far2}");
     List<Brawn> roll_=arm_roll_brawn(adult_of(Grown.Man,1744,72,21));int in_=joint_turns_at(roll_,AT_SHOULDER,1,0,0,0);int out_=joint_turns_at(roll_,AT_SHOULDER,-1,0,0,0);t.that(m_abs(out_-28)<=6&&in_>=34&&in_<=65,$"a man's upper arm turned out with {out_} and in with {in_} (19 men measured moving: 24 to 30, and 30 to 34)");
