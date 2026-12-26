@@ -6,6 +6,7 @@ HOOPERS="$MATCH $N/lib/court.cap $N/lib/hoop.cap $N/lib/laws.cap $N/lib/squad.ca
 GAME="$HOOPERS $N/lib/match.cap"                                                              # and playing
 MOVES="$BODIES $N/lib/court.cap $N/lib/hoop.cap $N/lib/laws.cap $N/lib/squad.cap $N/lib/moves.cap"      # real bodies doing it
 case "$MOVES" in *lib/sports.cap*) ;; *) MOVES="$MOVES research/keel-athletes/lib/sports.cap research/keel-athletes/football/moves/bare.cap";; esac   # the jump shot is in the athletes' sports, which netball leaves out
+MOVES="$MOVES research/keel-athletes/lib/shuffle.cap"                                          # and going sideways
 SKETCHED="$MOVES research/keel-athletes/football/moves/sketch.cap"
 SET="$MOVES research/keel-athletes/football/match/footing.cap $NET_/lib/play.cap $N/lib/play.cap"
 SETTLED="$SET research/keel-athletes/football/moves/sketch.cap"
