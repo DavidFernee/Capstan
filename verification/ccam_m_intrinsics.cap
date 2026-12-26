@@ -33,6 +33,18 @@ int ccam_m_utf8_length(List<int> s, int i) {
     return n;
 }
 
+// text_of_bytes: is s text, which is UTF-8 with no NUL?
+export bool ccam_m_is_text(List<int> s) {
+    int i = 0;
+    while (i < s.len()) {
+        int n = 1;
+        if (s[i] >= 128) { n = ccam_m_utf8_length(s, i); }
+        if (s[i] == 0 || n == 0) { return false; }
+        i += n;
+    }
+    return true;
+}
+
 // escape_log: a backslash is doubled; printable ASCII and valid
 // UTF-8 but for the controls, separators and marks that disguise a line are kept; every other byte
 // is `\xHH`.

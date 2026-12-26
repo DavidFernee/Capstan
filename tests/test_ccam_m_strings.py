@@ -127,14 +127,15 @@ def without_files(out):
     return b"\n".join(kept)
 
 
-def run_driver(driver, path, args=(), stdin=b""):
+def run_driver(driver, path, args=(), stdin=b"", env=()):
+    """env: the program's variables, each "NAME=VALUE"; the driver gives it no others."""
     d, f = os.path.dirname(path), os.path.basename(path)
-    given = ["--"] + list(args) if args else []
+    given = [x for v in env for x in ("--env", v)] + (["--"] + list(args) if args else [])
     r = subprocess.run(LAUNCH + [driver, f] + given, cwd=d, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=600)
     return r.returncode, plain(without_files(r.stdout).decode("latin-1")), r.stderr.decode("latin-1")
 
 
-def run_build(path, args=(), stdin=b""):
+def run_build(path, args=(), stdin=b"", env=()):
     """`bin/capstan build`, then the program run as `bin/capstan run` runs it (through the
     launcher, from the file's directory); the compiler's own diagnostics are kept apart from the
     program's output. Status -1 if the program does not compile."""
@@ -145,7 +146,7 @@ def run_build(path, args=(), stdin=b""):
     if r.returncode != 0:
         return -1, r.stdout.decode("latin-1"), ""
     r = subprocess.run(LAUNCH + [prog] + list(args), cwd=d, input=stdin, stdout=subprocess.PIPE,
-                       stderr=subprocess.PIPE, check=False, timeout=600)
+                       stderr=subprocess.PIPE, check=False, timeout=600, env=dict(os.environ, **dict(v.split("=", 1) for v in env)))
     shutil.rmtree(os.path.dirname(prog), ignore_errors=True)
     return r.returncode, r.stdout.decode("latin-1"), r.stderr.decode("latin-1")
 
@@ -160,8 +161,11 @@ def outcome_line(text):
 MESSAGELESS = {
     "integer_overflow": ("runtime check failed: integer overflow in ", ("CWE-190", "CWE-191")),
     "division_by_zero": ("runtime check failed: division by zero", ("CWE-369",)),
-    # Not a scalar trap: the line is measured inside the effect that reads it.
-    "effect_failed": ("runtime check failed: read_line() input exceeds explicit byte limit", ("CWE-789",)),
+    # Not scalar traps: what stops inside the effect, a line that is too long and an environment that may not be read.
+    "effect_failed": (("runtime check failed: read_line() input exceeds explicit byte limit",
+                       "runtime check failed: env_get() on a closed Environment",
+                       "runtime check failed: env_get() reads a variable this Environment does not grant"),
+                      ("CWE-789", "CWE-672", "CWE-862")),
     "call_depth_exceeded": ("runtime check failed: stack overflow, recursion too deep", ("CWE-674",)),
 }
 
@@ -179,7 +183,7 @@ def compare(driver_result, build_result, scalar_traps=False):
     if line.startswith("@@ccam trap ") and line not in ("@@ccam trap check_failed", "@@ccam trap exit_status"):
         known = MESSAGELESS.get(line[len("@@ccam trap "):])
         if (known and scalar_traps and ms == 101 and bs == 101 and head == bo + "\n" and be.count("\n") == 1 and
-                known[0] in be and any("[%s prevented]" % c in be for c in known[1])):
+                any(k in be for k in ((known[0],) if isinstance(known[0], str) else known[0])) and any("[%s prevented]" % c in be for c in known[1])):
             return "messageless"
         return "trap %s (status %d) against the build's status %d, stderr %r" % (line, ms, bs, be)
     if line == "@@ccam trap exit_status":

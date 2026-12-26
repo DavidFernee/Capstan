@@ -410,6 +410,51 @@ test "v0.2-M G2-6: escape_log keeps every character that a name may hold, so a p
     assert(held > 140000);
 }
 
+// The verdicts are those of Python's strict UTF-8 decoder, but for a NUL, which is not text either.
+test "v0.2-M G2-16: text_of_bytes takes well-formed UTF-8 with no NUL, as it stands" {
+    List<string> text = new List<string>();
+    text.push(""); text.push("706c61696e"); text.push("636166c3a920e282ac20f09d849e");
+    text.push("c3a97f"); text.push("e0a080"); text.push("ed9fbf"); text.push("ee8080");
+    text.push("f0908080"); text.push("f48fbfbf");
+    for (int i = 0; i < text.len(); i += 1) { assert(ccam_m_is_text(hex(text[i]))); }
+    List<string> data = new List<string>();
+    data.push("610062"); data.push("c0af"); data.push("c1bf"); data.push("e09fbf"); data.push("eda080");
+    data.push("f08fbfbf"); data.push("f4908080"); data.push("f5808080"); data.push("e282");
+    data.push("e28261"); data.push("80"); data.push("ff"); data.push("61c3"); data.push("f09f98");
+    data.push("c328"); data.push("00");
+    for (int i = 0; i < data.len(); i += 1) { assert(!ccam_m_is_text(hex(data[i]))); }
+}
+
+// bytes_of_text and then text_of_bytes, in the machine: the bytes it was given, or -1 for none.
+int through_binary(string bytes) {
+    Prog g = prog(names("stdout", "", "", ""), names("bytes tainted", "bytes binary", "bytes tainted?", "int"), "int");
+    g.p.literals.push(hex(bytes));
+    g.f.register_types.push("bool tainted");
+    emit(g, ccam_m_bytes_lit(1, 0));
+    emit(g, ccam_m_intrinsic(2, "bytes_of_text", ccam_m_ints1(1)));
+    emit(g, ccam_m_intrinsic(3, "text_of_bytes", ccam_m_ints1(2)));
+    emit(g, ccam_m_branch_none(3, 5, 4));
+    emit(g, ccam_m_jump(7));
+    emit(g, ccam_m_const_i(4, -1));
+    emit(g, ccam_m_op1("ret", 4));
+    // Its bytes are those it began with.
+    emit(g, ccam_m_op2("unwrap", 6, 3));
+    emit(g, ccam_m_op3("bytes_eq", 5, 6, 1));
+    emit(g, ccam_m_const_i(4, 7));
+    emit(g, ccam_m_check(5, 0));
+    emit(g, ccam_m_op1("ret", 4));
+    g.f.register_types.push("bytes tainted");
+    g.p.diagnostics.push(new CCAMMDiagnostic{message: "other bytes", cwe: 704, location: "a:1"});
+    CCAMMOutcome o = ccam_m_outcome(run(g.p));
+    if (o.kind != CCAM_M_OUT_HALT) { return -2; }
+    return o.value;
+}
+
+test "v0.2-M G2-16: the machine runs bytes_of_text and text_of_bytes" {
+    assert(through_binary("") == 7 && through_binary("616263") == 7 && through_binary("e282ac") == 7);
+    assert(through_binary("ff") == -1 && through_binary("6100") == -1);
+}
+
 test "v0.2-M R1: an intrinsic's name, arguments and types are checked" {
     assert(refusal("escape_log", ccam_m_ints1(1), 2) == "ok");
     assert(refusal("unmark", ccam_m_ints1(1), 2) == "unmark_not_pinned");

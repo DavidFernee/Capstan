@@ -142,6 +142,23 @@ test "v0.2-M choices: a literal chosen byte by byte does not join text or reach 
     assert(refused(bytewise("log", just(ccam_m_bytes_lit(OUT, NL)), nothing(), just(sink("print", OUT))), "label_choice", 0, 11));
 }
 
+// The same program over binary data and the numbers read out of it.
+Prog over_binary(Prog g) {
+    g.f.register_types[U] = "bytes binary";
+    g.f.register_types[N] = "int binary";
+    g.f.register_types[C] = "int binary";
+    return g;
+}
+
+test "v0.2-M choices: binary data chooses as any input does (G2-16)" {
+    List<CCAMMInstr> grow = code(ccam_m_bytes_lit(LIT, NL), cat(OUT, OUT, LIT));
+    assert(refused(over_binary(bytewise("log", grow, nothing(), just(sink("print", OUT)))), "label_choice", 0, 12));
+    grow = code(ccam_m_bytes_lit(LIT, X), cat(OUT, OUT, LIT));
+    assert(accepted(over_binary(bytewise("log", grow, nothing(), just(sink("print", OUT))))));
+    // Trusted text that it spells out is not the program's own.
+    assert(refused(over_binary(bytewise("trusted", grow, nothing(), just(sink("write", OUT)))), "label_origin", 0, 16));
+}
+
 test "v0.2-M choices: a literal the encoder would not change is input's to choose (R4)" {
     assert(accepted(bytewise("log", code(ccam_m_bytes_lit(LIT, X), cat(OUT, OUT, LIT)), nothing(), just(sink("print", OUT)))));
     assert(accepted(bytewise("log", code(ccam_m_bytes_lit(LIT, LT), cat(OUT, OUT, LIT)), nothing(), just(sink("print", OUT)))));

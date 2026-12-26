@@ -16,7 +16,7 @@
 //
 // It relies on ccam_m_parse_type (ccam_m.cap) for every type it inspects: the structural
 // validator has already parsed each register, field and return type through it, so a label here
-// of a byte string is always one of the eight, and a byte-string operand of each checked instruction is known to
+// of a byte string is always one of the nine, and a byte-string operand of each checked instruction is known to
 // be a non-optional `bytes L` (review, LOW).
 //
 // Open points (docs/architecture/CCAM-V02-VALIDATOR.md §4) are rejected as undecided.
@@ -53,6 +53,8 @@ export int ccam_m_concat_label(int a, int b) {
     if (b == CCAM_M_LABEL_HTML && a == t) { return CCAM_M_LABEL_HTML; }
     if (a == CCAM_M_LABEL_LOG && b == CCAM_M_LABEL_LOG) { return CCAM_M_LABEL_LOG; }
     if (a == CCAM_M_LABEL_CSV && b == CCAM_M_LABEL_CSV) { return CCAM_M_LABEL_CSV; }
+    // Binary data joins nothing but binary data (G2-16).
+    if (a == CCAM_M_LABEL_BINARY && b == CCAM_M_LABEL_BINARY) { return CCAM_M_LABEL_BINARY; }
     if ((a == CCAM_M_LABEL_LOG || a == CCAM_M_LABEL_CSV) && b == t) { return -1; }
     if ((b == CCAM_M_LABEL_LOG || b == CCAM_M_LABEL_CSV) && a == t) { return -1; }
     return 0;
@@ -60,19 +62,29 @@ export int ccam_m_concat_label(int a, int b) {
 
 int ccam_m_label_at(CCAMMRFunction f, int r) { return f.types[r].label; }
 
-// Is the scalar or text in r input?
-bool ccam_m_label_input(CCAMMRFunction f, int r) { return f.types[r].label == CCAM_M_LABEL_TAINTED; }
+bool ccam_m_label_binary(CCAMMRFunction f, int r) { return ccam_m_label_at(f, r) == CCAM_M_LABEL_BINARY; }
+
+// Is the scalar, text or data in r input? Binary data always counts as input (G2-16).
+bool ccam_m_label_input(CCAMMRFunction f, int r) { return ccam_m_label_at(f, r) == CCAM_M_LABEL_TAINTED || ccam_m_label_binary(f, r); }
 
 // A value of label `l` may be the source of a computed scalar: text that was escaped holds input too.
 bool ccam_m_label_reads_input(CCAMMRFunction f, int r) {
     return f.types[r].label != 0 && f.types[r].label != CCAM_M_LABEL_TRUSTED;
 }
 
+// May a value of `type` hold what the one in r says? A number computed from binary data stays such a
+// number, so that text is not rebuilt from it; a truth value has only the label of input.
+bool ccam_m_label_holds(CCAMMType type, CCAMMRFunction f, int r) {
+    if (type.kind == CCAM_M_INT && ccam_m_label_binary(f, r)) { return type.label == CCAM_M_LABEL_BINARY; }
+    if (!ccam_m_label_reads_input(f, r)) { return true; }
+    return type.label == CCAM_M_LABEL_TAINTED || type.label == CCAM_M_LABEL_BINARY;
+}
+
 // The scalar regs[0] is computed from the registers from..to-1 of regs: it is labelled if one of them
 // is input (decisions 9 and 19). A result may always carry the label: that only loses trust.
 string ccam_m_label_result_of(CCAMMRFunction f, List<int> g, int from, int to) {
     for (int k = from; k < to; k += 1) {
-        if (ccam_m_label_reads_input(f, g[k]) && !ccam_m_label_input(f, g[0])) { return "label_scalar"; }
+        if (!ccam_m_label_holds(f.types[g[0]], f, g[k])) { return "label_scalar"; }
     }
     return "";
 }
@@ -132,7 +144,7 @@ void ccam_m_label_define(CCAMMRFunction f, CCAMMInstr ins, CCAMMLabelBlock b) {
 
 // Is `bytes_eq` of the two a decision about the untrusted text in `whole`?
 bool ccam_m_label_decides(CCAMMRFunction f, CCAMMLabelBlock b, int whole, int fixed) {
-    return ccam_m_label_input(f, whole) && ccam_m_label_at(f, fixed) == CCAM_M_LABEL_TRUSTED &&
+    return ccam_m_label_at(f, whole) == CCAM_M_LABEL_TAINTED && ccam_m_label_at(f, fixed) == CCAM_M_LABEL_TRUSTED &&
         ccam_m_label_origin(b, whole) != CCAM_M_LABEL_PART && ccam_m_label_origin(b, fixed) == CCAM_M_LABEL_FIXED;
 }
 
@@ -155,7 +167,11 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         return ccam_m_label_result_of(f, g, 1, g.len());
     }
     if (op == "bytes_len" || op == "bytes_slice") {
-        if (ccam_m_label_at(f, g[1]) == secret) { return "undecided:Q-S1"; }
+        // G2-7 (Q-S1): how long a secret is, is public; a part of one is not to be had.
+        if (ccam_m_label_at(f, g[1]) == secret) {
+            if (op == "bytes_len") { return ""; }
+            return "label_secret_read";
+        }
         if (op == "bytes_len") { return ccam_m_label_result_of(f, g, 1, 2); }
         // A position that input made selects only input (decision 19).
         if ((ccam_m_label_input(f, g[2]) || ccam_m_label_input(f, g[3])) && !ccam_m_label_input(f, g[1])) { return "label_position"; }
@@ -167,24 +183,27 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         return ccam_m_label_result_of(f, g, 1, g.len());
     }
     if (op == "array_get") {
-        if (!ccam_m_label_input(f, g[2])) { return ""; }
         // The register has the element's type, so what a labelled position selects must be labelled.
-        if (!ccam_m_label_input(f, g[0])) { return "label_position"; }
+        if (!ccam_m_label_holds(f.types[g[0]], f, g[2])) { return "label_position"; }
         return "";
     }
     if (op == "array_set") {
-        if (ccam_m_label_input(f, g[1]) && !ccam_m_label_input(f, g[2])) { return "label_position"; }
+        if (!ccam_m_label_holds(f.types[g[2]], f, g[1])) { return "label_position"; }
         return "";
     }
     if (op == "array_copy") {
-        if ((ccam_m_label_input(f, g[1]) || ccam_m_label_input(f, g[3]) || ccam_m_label_input(f, g[4])) &&
-            descs[f.types[g[0]].desc].element.label != CCAM_M_LABEL_TAINTED) { return "label_position"; }
+        CCAMMType element = descs[f.types[g[0]].desc].element;
+        if (!ccam_m_label_holds(element, f, g[1]) || !ccam_m_label_holds(element, f, g[3]) || !ccam_m_label_holds(element, f, g[4])) {
+            return "label_position";
+        }
         return "";
     }
     if (op == "int_to_bytes") {
         // Decision 11: a labelled number turned into text is tainted text. The digits of a plain one
         // are a CSV field as they stand: escape_csv would quote them, which the source does not.
         int l = ccam_m_label_at(f, g[0]);
+        // Those of a number read out of binary data are for display, or input's text.
+        if (ccam_m_label_binary(f, g[1]) && l == CCAM_M_LABEL_LOG) { return ""; }
         if (l != CCAM_M_LABEL_TAINTED && l != CCAM_M_LABEL_TRUSTED && l != CCAM_M_LABEL_CSV) { return "label_result"; }
         if (ccam_m_label_input(f, g[1]) && l != CCAM_M_LABEL_TAINTED) { return "label_result"; }
         return "";
@@ -199,12 +218,17 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         // A byte read from input is an `int tainted` (Q-L6, decided: I3), so a plain one is the
         // program's own; whether input chose it is the origin mark's (ccam_m_choices.cap).
         int l = ccam_m_label_at(f, g[0]);
+        if (l == CCAM_M_LABEL_BINARY) { return ""; }
         if (l != CCAM_M_LABEL_TAINTED && l != CCAM_M_LABEL_TRUSTED) { return "label_result"; }
         if (ccam_m_label_input(f, g[1]) && l != CCAM_M_LABEL_TAINTED) { return "label_result"; }
         return "";
     }
     if (op == "secret_eq") {
-        if (ccam_m_label_at(f, g[1]) != secret || ccam_m_label_at(f, g[2]) != secret) { return "undecided:Q-S2"; }
+        // G2-8 (Q-S2): a secret, compared with another or with the program's or input's text.
+        int with = ccam_m_label_at(f, g[2]);
+        if (ccam_m_label_at(f, g[1]) != secret || (with != secret && with != CCAM_M_LABEL_TRUSTED && with != CCAM_M_LABEL_TAINTED)) {
+            return "label_operand";
+        }
         return "";
     }
     if (op == "intrinsic") {
@@ -218,6 +242,8 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         }
         int of = ccam_m_label_at(f, ins.args[0]);
         if (of == secret) { return "label_secret_read"; }
+        // G2-16: text_of_bytes is the one way from binary data to text, and what it gives is untrusted.
+        if ((of == CCAM_M_LABEL_BINARY) != (ins.name == "text_of_bytes")) { return "label_operand"; }
         bool own = of == CCAM_M_LABEL_TRUSTED && ccam_m_intrinsic_of_path(ins.name);
         if (ccam_m_intrinsic_validates(ins.name) && of != CCAM_M_LABEL_TAINTED && !own) { return "label_operand"; }
         int to = CCAM_M_LABEL_TRUSTED;
@@ -225,6 +251,8 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         if (ins.name == "escape_html") { to = CCAM_M_LABEL_HTML; }
         if (ins.name == "escape_csv") { to = CCAM_M_LABEL_CSV; }
         if (ins.name == "validate_int" || ins.name == "validate_range") { to = 0; }
+        if (ins.name == "bytes_of_text") { to = CCAM_M_LABEL_BINARY; }
+        if (ins.name == "text_of_bytes") { to = CCAM_M_LABEL_TAINTED; }
         if (ccam_m_label_at(f, g[0]) != to) { return "label_result"; }
         return "";
     }

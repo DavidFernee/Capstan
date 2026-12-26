@@ -146,6 +146,8 @@ export const int CCAM_M_LABEL_LOG = 5;
 export const int CCAM_M_LABEL_CSV = 6;
 export const int CCAM_M_LABEL_SQL = 7;
 export const int CCAM_M_LABEL_SHELL = 8;
+// Data that is not text, and the numbers read out of it (amendment 1, G2-16: the source's Bytes and ByteInt).
+export const int CCAM_M_LABEL_BINARY = 9;
 
 // Amendment 1, G2-2 part a: the language's own authorities replace the profile's eight kinds
 // (`out`, `in`, `fs_read` and `fs_write` are gone: no string names a place, D1).
@@ -160,6 +162,7 @@ export const int CCAM_M_CAP_RANDOM = 8;
 // directory, which only the effects of `host` and of another directory give.
 export const int CCAM_M_CAP_HOST = 9;
 export const int CCAM_M_CAP_DIRECTORY = 10;
+export const int CCAM_M_CAP_ENVIRONMENT = 11;
 
 export const int CCAM_M_DESC_RECORD = 1;
 export const int CCAM_M_DESC_ARRAY = 2;
@@ -427,6 +430,7 @@ List<string> ccam_m_intrinsic_names() {
     l.push("escape_log"); l.push("escape_html"); l.push("escape_csv"); l.push("escape_json"); l.push("escape_c");
     l.push("validate_ident"); l.push("validate_int"); l.push("validate_range"); l.push("validate_path"); l.push("validate_name");
     l.push("unmark"); l.push("c_ident"); l.push("c_string"); l.push("c_concat");
+    l.push("bytes_of_text"); l.push("text_of_bytes");
     return l;
 }
 
@@ -532,6 +536,7 @@ export int ccam_m_label_of(string s) {
     if (s == "csv") { return CCAM_M_LABEL_CSV; }
     if (s == "sql") { return CCAM_M_LABEL_SQL; }
     if (s == "shell") { return CCAM_M_LABEL_SHELL; }
+    if (s == "binary") { return CCAM_M_LABEL_BINARY; }
     return 0;
 }
 
@@ -545,8 +550,13 @@ export int ccam_m_cap_of(string s) {
     if (s == "random") { return CCAM_M_CAP_RANDOM; }
     if (s == "host") { return CCAM_M_CAP_HOST; }
     if (s == "directory") { return CCAM_M_CAP_DIRECTORY; }
+    if (s == "environment") { return CCAM_M_CAP_ENVIRONMENT; }
     return 0;
 }
+
+// The kinds whose values come only from an operation of `host`: no manifest asks for one, asking for one can
+// fail, and one is a value like any other.
+export bool ccam_m_cap_given(int k) { return k == CCAM_M_CAP_DIRECTORY || k == CCAM_M_CAP_ENVIRONMENT; }
 
 bool ccam_m_name_start(int c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
@@ -669,6 +679,9 @@ export CCAMMTypeResult ccam_m_parse_type(string s, Map<int> names, bool allow_vo
     if (s == "bool tainted") { return ccam_m_type_ok(ccam_m_type(CCAM_M_BOOL, false, -1, CCAM_M_LABEL_TAINTED, 0)); }
     if (s == "int tainted?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_INT, true, -1, CCAM_M_LABEL_TAINTED, 0)); }
     if (s == "bool tainted?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_BOOL, true, -1, CCAM_M_LABEL_TAINTED, 0)); }
+    // A number read out of binary data (G2-16). A comparison of one gives a `bool tainted`.
+    if (s == "int binary") { return ccam_m_type_ok(ccam_m_type(CCAM_M_INT, false, -1, CCAM_M_LABEL_BINARY, 0)); }
+    if (s == "int binary?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_INT, true, -1, CCAM_M_LABEL_BINARY, 0)); }
     if (s == "bool?") { return ccam_m_type_ok(ccam_m_type(CCAM_M_BOOL, true, -1, 0, 0)); }
     if (s == "void") {
         if (allow_void) { return ccam_m_type_ok(ccam_m_t_void()); }
@@ -693,8 +706,8 @@ export CCAMMTypeResult ccam_m_parse_type(string s, Map<int> names, bool allow_vo
     }
     if (body.len() > 4 && body.slice(0, 4) == "cap ") {
         int k = ccam_m_cap_of(body.slice(4, body.len()));
-        // Asking for a directory can fail; the others are there or not when the program is validated.
-        if (optional && k != CCAM_M_CAP_DIRECTORY) { return ccam_m_type_error("invalid_type"); }
+        // Asking for one of these can fail; the others are there or not when the program is validated.
+        if (optional && !ccam_m_cap_given(k)) { return ccam_m_type_error("invalid_type"); }
         if (k == 0) { return ccam_m_type_error("invalid_capability_kind"); }
         return ccam_m_type_ok(ccam_m_type(CCAM_M_CAP, optional, -1, 0, k));
     }
@@ -831,8 +844,9 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
             if (d.fields.len() != 0 || d.members.len() != 0) { return ccam_m_fail(c, "descriptor_shape"); }
             CCAMMTypeResult t = ccam_m_parse_type(d.element, names, false);
             if (!t.ok) { return ccam_m_fail(c, t.error); }
-            // §8: a capability is stored in the heap only in a record that declares the field.
-            if (t.type.kind == CCAM_M_CAP) { return ccam_m_fail(c, "capability_in_array"); }
+            // §8: a capability is stored in the heap only in a record that declares the field, or, if it is one
+            // that the program asked for (a directory, an environment), in an array of them.
+            if (t.type.kind == CCAM_M_CAP && !ccam_m_cap_given(t.type.cap)) { return ccam_m_fail(c, "capability_in_array"); }
             if (ccam_m_is_grant(out, t.type)) { return ccam_m_fail(c, "grant_stored"); }
             r.element = t.type;
         }
@@ -965,6 +979,94 @@ export string ccam_m_rights_text(int bits) {
     return s.slice(1, s.len());
 }
 
+// The effects on the environment (G2-2 part c, §8). Which variables an operation concerns is part of its name too,
+// `host_env:HOME,LANG`, `env_get:LANG`, `secret_env:KEY`: a reader of the program sees every one it can read.
+export bool ccam_m_effect_of_env(string op) {
+    string base = ccam_m_effect_base(op);
+    return base == "host_env" || base == "env_get" || base == "secret_env";
+}
+
+// The variables in the name: 1 to 32, each once, each a portable name of at most 128 bytes. None if they are not
+// that, or more than one for an operation that reads one.
+export List<string> ccam_m_effect_names(string op) {
+    List<string> none_there = new List<string>();
+    List<string> names = new List<string>();
+    int from = ccam_m_effect_base(op).len() + 1;
+    if (from > op.len()) { return none_there; }
+    for (int i = from; i <= op.len(); i += 1) {
+        if (i < op.len()) { if (op.at(i) != ',') { continue; } }
+        string name = op.slice(from, i);
+        if (!ccam_m_variable_name(name) || ccam_m_listed(names, name) || names.len() == 32) { return none_there; }
+        names.push(name);
+        from = i + 1;
+    }
+    if (names.len() > 1 && ccam_m_effect_base(op) != "host_env") { return none_there; }
+    return names;
+}
+
+bool ccam_m_variable_name(string s) {
+    if (s.len() < 1 || s.len() > 128) { return false; }
+    for (int i = 0; i < s.len(); i += 1) {
+        int c = s.at(i);
+        if (!ccam_m_name_start(c) && !(i > 0 && c >= '0' && c <= '9')) { return false; }
+    }
+    return true;
+}
+
+export bool ccam_m_listed(List<string> names, string name) {
+    for (int i = 0; i < names.len(); i += 1) { if (names[i] == name) { return true; } }
+    return false;
+}
+
+bool ccam_m_validate_env_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins, int k) {
+    string op = ccam_m_effect_base(ins.name);
+    if (k == CCAM_M_CAP_ENVIRONMENT && ins.name == "host_close") {
+        if (ins.has_dst || ins.args.len() != 0) { return ccam_m_fail(c, "effect_signature"); }
+        return true;
+    }
+    if (!ccam_m_effect_of_env(op) || (op == "env_get") != (k == CCAM_M_CAP_ENVIRONMENT)) { return ccam_m_fail(c, "unknown_effect"); }
+    if (ccam_m_effect_names(ins.name).len() == 0) { return ccam_m_fail(c, "effect_names"); }
+    if (op == "host_env") {
+        if (!ins.has_dst || ins.args.len() != 0) { return ccam_m_fail(c, "effect_signature"); }
+        return ccam_m_is(c, f, ins.regs[0], ccam_m_type(CCAM_M_CAP, true, -1, 0, CCAM_M_CAP_ENVIRONMENT));
+    }
+    // A value longer than the bound stops the program, and the bound is not input's choice.
+    if (!ins.has_dst || ins.args.len() != 1) { return ccam_m_fail(c, "effect_signature"); }
+    if (!ccam_m_is_int(c, f, ins.args[0])) { return false; }
+    int label = CCAM_M_LABEL_TAINTED;
+    if (op == "secret_env") { label = CCAM_M_LABEL_SECRET; }
+    return ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(label, true));
+}
+
+// Every variable that the program reads as text is granted somewhere in it, and none that it reads as a secret is
+// (CWE-862, CWE-200). The kind `env` names its variable in a register, so a program with it grants none.
+bool ccam_m_validate_env_names(CCAMMCheck c, CCAMMResolved r) {
+    Map<int> granted = new Map<int>();
+    for (int pass = 0; pass < 2; pass += 1) {
+        for (int i = 0; i < r.functions.len(); i += 1) {
+            List<CCAMMInstr> is = r.functions[i].instructions;
+            for (int pc = 0; pc < is.len(); pc += 1) {
+                if (is[pc].op != "effect" || !ccam_m_effect_of_env(is[pc].name)) { continue; }
+                string op = ccam_m_effect_base(is[pc].name);
+                if ((op == "host_env") != (pass == 0)) { continue; }
+                List<string> names = ccam_m_effect_names(is[pc].name);
+                c.function = i;
+                c.pc = pc;
+                if (pass == 0) {
+                    if (ccam_m_manifest_has(r, CCAM_M_CAP_ENV)) { return ccam_m_fail(c, "env_secret_granted"); }
+                    for (int k = 0; k < names.len(); k += 1) { granted.set(names[k], 1); }
+                } else if (names.len() == 1) {
+                    if (op == "env_get" && !granted.has(names[0])) { return ccam_m_fail(c, "env_not_granted"); }
+                    if (op == "secret_env" && granted.has(names[0])) { return ccam_m_fail(c, "env_secret_granted"); }
+                }
+            }
+        }
+    }
+    c.function = -1;
+    c.pc = -1;
+    return true;
+}
+
 // The label of the text that a writing operation writes, or 0 for any other operation.
 export int ccam_m_effect_writes(string op) {
     if (op == "dir_write" || op == "dir_create") { return CCAM_M_LABEL_TRUSTED; }
@@ -1053,6 +1155,7 @@ bool ccam_m_validate_effect(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction 
     CCAMMType ct = f.types[capreg];
     if (ct.kind != CCAM_M_CAP || ct.optional) { return ccam_m_fail(c, "type_mismatch"); }
     int k = ct.cap;
+    if (k == CCAM_M_CAP_ENVIRONMENT || (k == CCAM_M_CAP_HOST && ccam_m_effect_of_env(ins.name))) { return ccam_m_validate_env_effect(c, f, ins, k); }
     if (k == CCAM_M_CAP_HOST || k == CCAM_M_CAP_DIRECTORY) { return ccam_m_validate_file_effect(c, descs, f, ins, k); }
     string op = ins.name;
     bool known = false;
@@ -1332,7 +1435,15 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         }
         int d = ccam_m_ref_of(c, r.descs, f.types[arr], CCAM_M_DESC_ARRAY);
         if (d < 0) { return false; }
-        return ccam_m_any_int(c, f, idx) && ccam_m_is(c, f, val, r.descs[d].element);
+        CCAMMType element = r.descs[d].element;
+        CCAMMType got = f.types[val];
+        // A plain number or truth value of the program's that a labelled position selects is read with a
+        // label (decision 19), which the label checker asks for.
+        bool scalar = element.kind == CCAM_M_INT || element.kind == CCAM_M_BOOL;
+        if (op == "array_get" && scalar && element.label == 0 && f.types[idx].label != 0 && got.label != 0) {
+            element = ccam_m_type(element.kind, element.optional, -1, got.label, 0);
+        }
+        return ccam_m_any_int(c, f, idx) && ccam_m_is(c, f, val, element);
     }
     if (op == "array_copy") {
         if (!ccam_m_shape(c, ins, 5, false, 0, false, false, false)) { return false; }
@@ -1544,7 +1655,8 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         CCAMMType to = f.types[g[0]];
         int kind = CCAM_M_BYTES;
         if (range || ins.name == "validate_int") { kind = CCAM_M_INT; }
-        if (to.kind != kind || to.optional != (range || ccam_m_intrinsic_validates(ins.name))) { return ccam_m_fail(c, "type_mismatch"); }
+        bool refuses = ccam_m_intrinsic_validates(ins.name) || ins.name == "text_of_bytes";
+        if (to.kind != kind || to.optional != refuses) { return ccam_m_fail(c, "type_mismatch"); }
         return true;
     }
     return ccam_m_fail(c, "unknown_opcode");
@@ -2172,9 +2284,10 @@ bool ccam_m_validate_prologue(CCAMMCheck c, CCAMMResolved r, Map<int> fnames, CC
     }
     for (int x = 1; x < f.parameter_count; x += 1) {
         // A capability is the program's authority to act and not something that P decides about, so it needs
-        // no role: the source's function has none in its parameters (G1-11). A directory is a value, and does.
+        // no role: the source's function has none in its parameters (G1-11). A directory or an environment is a
+        // value, and does.
         CCAMMType given = f.types[x];
-        if (given.kind == CCAM_M_CAP && given.cap != CCAM_M_CAP_DIRECTORY && !given.optional) { continue; }
+        if (given.kind == CCAM_M_CAP && !ccam_m_cap_given(given.cap) && !given.optional) { continue; }
         if (!compared[x]) { return ccam_m_fail(c, "protected_roles"); }
     }
     CCAMMInstr cp = is[asks];
@@ -3285,7 +3398,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     if (p.manifest.len() > 8) { return ccam_m_fail(c, "invalid_manifest"); }
     for (int i = 0; i < p.manifest.len(); i += 1) {
         int k = ccam_m_cap_of(p.manifest[i]);
-        if (k == 0 || k == CCAM_M_CAP_DIRECTORY) { return ccam_m_fail(c, "invalid_capability_kind"); }
+        if (k == 0 || ccam_m_cap_given(k)) { return ccam_m_fail(c, "invalid_capability_kind"); }
         for (int j = 0; j < r.manifest.len(); j += 1) {
             if (r.manifest[j] == k) { return ccam_m_fail(c, "invalid_manifest"); }
         }
@@ -3492,6 +3605,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         c.function = -1;
         return true;
     }
+    if (!ccam_m_validate_env_names(c, r)) { return false; }
     // Text that input chooses (R3 to R6), on a program whose labels hold.
     lr = ccam_m_check_choices(r.descs, r.functions, r.literals, r.globals);
     if (!lr.ok) {
@@ -3503,10 +3617,10 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     return true;
 }
 
-// Can a value of capability kind k exist? A directory's can wherever a function handles one: only `host`
+// Can a value of capability kind k exist? A directory's or an environment's can wherever a function handles one: only `host`
 // begins with one, so without it such a function is never reached with a value.
 bool ccam_m_kind_in(List<int> manifest, int k) {
-    if (k == CCAM_M_CAP_DIRECTORY) { return true; }
+    if (ccam_m_cap_given(k)) { return true; }
     for (int i = 0; i < manifest.len(); i += 1) {
         if (manifest[i] == k) { return true; }
     }

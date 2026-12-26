@@ -1,6 +1,6 @@
 // capstan-ccam-m-eval: run a checked program in the CCAM v0.2-M reference evaluator.
 //
-//   ccam_m_eval program.cap... [-- argument...]
+//   ccam_m_eval program.cap... [--env NAME=VALUE]... [-- argument...]
 //   ccam_m_eval --describe program.cap...
 //
 // Step 2.2 of the CCAM v0.2-M migration plan (docs/architecture/CCAM-V02-MIGRATION-PLAN.md),
@@ -14,7 +14,8 @@
 // standard input (all of it, before the program starts, at most 16 MiB). Its directories are this
 // command's too (plan section 3.1): the start directory, and those that the launcher
 // (bin/capstan-launch) opened for the arguments after "--". What is in them is read as the program asks
-// for it. The program never changes them: what it writes is printed. The environment is still to come.
+// for it. The program never changes them: what it writes is printed. Its environment is what `--env` gives,
+// and never this command's own.
 //
 // Standard output gets the program's standard output and the run-time check's message, encoded as
 // escape_log() encodes text (a line feed is \x0a), then, for each change the program made to files, a line
@@ -69,7 +70,7 @@ const int M_EVAL_MAX_STDIN = 16777216;
 int main() {
     List<Tainted> a = args(4096, 1048576, 16777216);
     if (a.len() < 1) {
-        println("usage: ccam_m_eval program.cap... [-- argument...]");
+        println("usage: ccam_m_eval program.cap... [--env NAME=VALUE]... [-- argument...]");
         return 2;
     }
     CCAMMInput input = ccam_m_input();
@@ -92,6 +93,19 @@ int main() {
             context.sources.push(taint(""));
             continue;
         }
+        // The variables follow the files, whose numbers are their places on this command line.
+        int rest = i;
+        while (rest + 1 < a.len()) {
+            if (a[rest] != "--env") { break; }
+            m_eval_variable(input, m_eval_bytes(a[rest + 1]));
+            rest += 2;
+        }
+        if (rest == a.len()) { break; }
+        if (rest > i && a[rest] != "--") {
+            println("ccam_m_eval: after --env NAME=VALUE only another, or -- and the arguments, may follow");
+            return 2;
+        }
+        i = rest;
         if (a[i] == "--") {
             first = i + 1;
             for (int k = first; k < a.len(); k += 1) { input.args.push(m_eval_bytes(a[k])); }
@@ -352,6 +366,21 @@ List<int> m_eval_bytes(Tainted t) {
         out.push(c);
     }
     return out;
+}
+
+// One variable of the program's environment, NAME=VALUE.
+void m_eval_variable(CCAMMInput input, List<int> text) {
+    string name = "";
+    int at = 0;
+    while (at < text.len()) {
+        if (text[at] == '=') { break; }
+        name += char_str(text[at]);
+        at += 1;
+    }
+    List<int> value = new List<int>();
+    for (int i = at + 1; i < text.len(); i += 1) { value.push(text[i]); }
+    input.env_names.push(name);
+    input.env_values.push(value);
 }
 
 void m_eval_print_bytes(List<int> bytes) {

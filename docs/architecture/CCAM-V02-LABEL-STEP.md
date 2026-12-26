@@ -2,7 +2,7 @@
 
 **Status:** design notes, written on 14 December 2026 by the review session's CCAM sub-agent.
 **Partly superseded (25 December 2026).** Scalar labels and the pc rule are implemented as the
-source rule was built, not as sketched here: the label is one, `tainted` (no `int binary` yet); the
+source rule was built, not as sketched here: the labels are `tainted` and, for integers, `binary`; the
 origin mark is derived by an analysis and is not written in a type; and the pc rule is the choice
 analysis of `CCAM-V02-VALIDATOR.md` §3c. Of the intrinsics, those of section 3 but `taint` (which
 the lowering writes as `bytes_concat`) are implemented (steps 2.10 and 2.11), without the `derived` mark. The declared decision of §5, a whole value compared with a literal in the

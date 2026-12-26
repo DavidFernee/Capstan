@@ -91,6 +91,9 @@ export const string CCAM_LOWER_M_STRING = "bytes trusted";
 // (`Tainted int`, `Tainted bool`).
 export const string CCAM_LOWER_M_TAINTED = "bytes tainted";
 const string CCAM_LOWER_M_INPUT = " tainted";
+// Binary data (Bytes), and what the type of a number read out of it (ByteInt) ends with.
+export const string CCAM_LOWER_M_BINARY = "bytes binary";
+const string CCAM_LOWER_M_OF_BINARY = " binary";
 // LogText: fixed text, and computed text that escape_log() has encoded.
 export const string CCAM_LOWER_M_LOG = "bytes log";
 // Html and CsvText: fixed text, and what escape_html() and escape_csv() have encoded.
@@ -122,6 +125,14 @@ List<string> ccam_lower_m_caps() {
     l.push("stdout"); l.push("exit"); l.push("stdin"); l.push("args"); l.push("host");
     return l;
 }
+// Binary data (cap_bytes_*, cap_bbuf_* and cap_byte_buffer).
+export const string CCAM_LOWER_M_MSG_BYTES_AT = "Bytes index out of bounds";
+export const string CCAM_LOWER_M_MSG_BYTES_SLICE = "Bytes slice out of bounds";
+export const string CCAM_LOWER_M_MSG_BYTES_LIST = "bytes_of_list() list longer than 2^30";
+export const string CCAM_LOWER_M_MSG_BUFFER_NEW = "byte_buffer() capacity outside 0..2^30";
+export const string CCAM_LOWER_M_MSG_BUFFER_AT = "ByteBuffer index out of bounds";
+export const string CCAM_LOWER_M_MSG_BUFFER_BYTE = "byte value outside 0..255";
+export const string CCAM_LOWER_M_MSG_BUFFER_FULL = "ByteBuffer length exceeds 2^30 bytes";
 // What the program reads, and its bounds (cap_read_line_max, cap_read_bytes, cap_args_bounded).
 export const string CCAM_LOWER_M_MSG_LINE = "read_line() limit outside 0..1 MiB";
 export const string CCAM_LOWER_M_MSG_BYTES = "read_bytes() count outside 0..2^30";
@@ -135,6 +146,12 @@ const int CCAM_LOWER_M_ARGS_MAX = 4096;
 const int CCAM_LOWER_M_ARGS_BYTES_MAX = 16777216;
 // A directory, and the limits on reading one (cap_dir_read, cap_dir_list).
 export const string CCAM_LOWER_M_DIRECTORY = "cap directory";
+const string CCAM_LOWER_M_ENVIRONMENT = "cap environment";
+const string CCAM_LOWER_M_CONFINED = "bytes secret";
+export const string CCAM_LOWER_M_MSG_ENV_LIMIT = "env_get() limit outside 0..1 MiB";
+export const string CCAM_LOWER_M_MSG_ENV_LONG = "environment value exceeds explicit byte limit";
+export const string CCAM_LOWER_M_MSG_CONFINED_LIMIT = "secret_env() limit outside 0..1 MiB";
+export const string CCAM_LOWER_M_MSG_CONFINED_LONG = "secret environment value exceeds explicit byte limit";
 export const string CCAM_LOWER_M_MSG_DIR_READ = "dir_read() limit outside 0..2^30";
 export const string CCAM_LOWER_M_MSG_DIR_LIST = "dir_list() limit outside 1..2^20";
 const int CCAM_LOWER_M_DIR_LIST_MAX = 1048576;
@@ -339,11 +356,14 @@ CCAMMLowerPart? ccam_lower_m_part(CCAMMLowerShared sh, Type t) {
     string key = type;
     if (el.k == TY_TAINT) { key = "string:tainted"; }
     if (is_labelled(el)) { key = ccam_lower_m_plain(type) + ":tainted"; }
-    if (el.k == TY_PATH) { key = el.name; }
+    if (is_byteint(el)) { key = "int:binary"; }
+    if (el.k == TY_BYTES) { key = "Bytes"; }
+    if (el.k == TY_PATH || el.k == TY_HOST) { key = el.name; }
+    if (el.k == TY_SECRET) { key = "Secret"; }
     if (el.k == TY_CSRC) { key = "CSource"; }
     if (el.k == TY_STR) { key = "string"; }
     if (ccam_lower_m_is_typed_text(type)) { key = "string:" + type.slice(6, type.len()); }
-    if (el.k == TY_STRUCT || el.k == TY_ENUM || el.k == TY_LIST || el.k == TY_MAP) { key = type.slice(4, type.len()); }
+    if (el.k == TY_STRUCT || el.k == TY_ENUM || el.k == TY_LIST || el.k == TY_MAP || el.k == TY_BBUF) { key = type.slice(4, type.len()); }
     return new CCAMMLowerPart{type: type, key: key, module: "", exported: true};
 }
 
@@ -375,29 +395,41 @@ void ccam_lower_m_part_home(CCAMMLowerShared sh, CCAMMLowerPart part, Type t, st
 CCAMMLowerList? ccam_lower_m_list(CCAMMLowerShared sh, Type t) {
     if (t.k != TY_LIST) { return none; }
     if (let part = ccam_lower_m_part(sh, t)) {
-        string name = "core.list:" + part.key;
-        if (let known = sh.lists.get(name)) { return known; }
+        if (let known = sh.lists.get("core.list:" + part.key)) { return known; }
         ccam_lower_m_part_home(sh, part, t, CCAM_LOWER_M_LIST_MODULE);
-        bool scalar = ccam_lower_m_is_scalar(part.type);
-        string cell = part.type;
-        if (!scalar) { cell = part.type + "?"; }
-        CCAMMLowerList li = new CCAMMLowerList{
-            name: name, cells: "core.cells:" + part.key, elem: part.type, cell: cell, scalar: scalar, module: part.module, exported: part.exported
-        };
-        sh.lists.set(name, li);
-        CCAMMDescriptor cells = ccam_m_array(li.cells, cell);
-        cells.module = li.module;
-        cells.exported = li.exported;
-        CCAMMDescriptor record = ccam_m_record(name);
-        record.module = li.module;
-        record.exported = li.exported;
-        ccam_m_add_field(record, "int", true);
-        ccam_m_add_field(record, "ref " + li.cells, true);
-        sh.program.descriptors.push(cells);
-        sh.program.descriptors.push(record);
-        return li;
+        return ccam_lower_m_list_made(sh, part);
     }
     return none;
+}
+
+// The type of a ByteBuffer: a list of numbers of binary data, apart from the program's own List<ByteInt>.
+CCAMMLowerList ccam_lower_m_buffer(CCAMMLowerShared sh) {
+    if (let known = sh.lists.get("core.list:ByteBuffer")) { return known; }
+    string byte = "int" + CCAM_LOWER_M_OF_BINARY;
+    return ccam_lower_m_list_made(sh, new CCAMMLowerPart{type: byte, key: "ByteBuffer", module: CCAM_LOWER_M_LIST_MODULE, exported: true});
+}
+
+// Declares the list type of what part says.
+CCAMMLowerList ccam_lower_m_list_made(CCAMMLowerShared sh, CCAMMLowerPart part) {
+    string name = "core.list:" + part.key;
+    bool scalar = ccam_lower_m_is_scalar(part.type);
+    string cell = part.type;
+    if (!scalar) { cell = part.type + "?"; }
+    CCAMMLowerList li = new CCAMMLowerList{
+        name: name, cells: "core.cells:" + part.key, elem: part.type, cell: cell, scalar: scalar, module: part.module, exported: part.exported
+    };
+    sh.lists.set(name, li);
+    CCAMMDescriptor cells = ccam_m_array(li.cells, cell);
+    cells.module = li.module;
+    cells.exported = li.exported;
+    CCAMMDescriptor record = ccam_m_record(name);
+    record.module = li.module;
+    record.exported = li.exported;
+    ccam_m_add_field(record, "int", true);
+    ccam_m_add_field(record, "ref " + li.cells, true);
+    sh.program.descriptors.push(cells);
+    sh.program.descriptors.push(record);
+    return li;
 }
 
 // The map type t of the program, made (its record and its entries' record) when it is first met;
@@ -438,7 +470,9 @@ Node? ccam_lower_m_declared(CCAMMLowerShared sh, Type t) {
 
 // The v0.2-M register type of a source type, or "" where this lowering has none.
 string ccam_lower_m_type(CCAMMLowerShared sh, Type t) {
-    if (is_byteint(t)) { return ""; }
+    if (is_byteint(t)) { return "int" + CCAM_LOWER_M_OF_BINARY; }
+    if (t.k == TY_BYTES) { return CCAM_LOWER_M_BINARY; }
+    if (t.k == TY_BBUF) { return "ref " + ccam_lower_m_buffer(sh).name; }
     if (is_labelled(t)) { return ccam_lower_m_type(sh, mk_type(t.k)) + CCAM_LOWER_M_INPUT; }
     if (t.k == TY_INT) { return "int"; }
     if (t.k == TY_BOOL) { return "bool"; }
@@ -459,6 +493,8 @@ string ccam_lower_m_type(CCAMMLowerShared sh, Type t) {
     // The program's own bytes for a file (file_bytes). Input's never become this (S2).
     if (t.k == TY_FMT && t.name == "FileBytes") { return CCAM_LOWER_M_STRING; }
     if (t.k == TY_HOST && t.name == "Directory") { return CCAM_LOWER_M_DIRECTORY; }
+    if (t.k == TY_HOST && t.name == "Environment") { return CCAM_LOWER_M_ENVIRONMENT; }
+    if (t.k == TY_SECRET) { return CCAM_LOWER_M_CONFINED; }
     // Every category of markup (Html<Flow> and the rest) has the one label; a Url is not markup (G2-6).
     if (t.k == TY_HTML && t.name != "Url") { return CCAM_LOWER_M_HTML; }
     if (t.k == TY_STRUCT || t.k == TY_ENUM) {
@@ -578,15 +614,21 @@ int ccam_lower_m_move(CCAMMLower l, int dst, int src) {
 
 // ---- Input's labels (step 2.14) ----
 
-// Is `type` that of input: untrusted text, or a number or truth value computed from it?
-bool ccam_lower_m_is_input(string type) {
-    int n = CCAM_LOWER_M_INPUT.len();
-    return type.len() > n && type.slice(type.len() - n, type.len()) == CCAM_LOWER_M_INPUT;
+bool ccam_lower_m_ends(string type, string label) {
+    int n = label.len();
+    return type.len() > n && type.slice(type.len() - n, type.len()) == label;
 }
+
+// Is `type` that of binary data or a number read out of it?
+bool ccam_lower_m_is_binary(string type) { return ccam_lower_m_ends(type, CCAM_LOWER_M_OF_BINARY); }
+
+// Is `type` that of input: untrusted text, or a number or truth value computed from it? Binary data
+// always counts as input.
+bool ccam_lower_m_is_input(string type) { return ccam_lower_m_ends(type, CCAM_LOWER_M_INPUT) || ccam_lower_m_is_binary(type); }
 
 // A number's or truth value's type without the label; any other type as it is.
 string ccam_lower_m_plain(string type) {
-    if (type == "int tainted") { return "int"; }
+    if (type == "int tainted" || type == "int binary") { return "int"; }
     if (type == "bool tainted") { return "bool"; }
     return type;
 }
@@ -597,9 +639,13 @@ bool ccam_lower_m_is_text(string type) { return type == CCAM_LOWER_M_STRING || t
 
 // The type of the number or truth value that an instruction computes from a and b (b may be -1): it
 // has the label if one of them does, as the source's operators give it (label_join) and the label
-// checker requires (label_scalar). Text that was encoded still holds input.
+// checker requires (label_scalar). Text that was encoded still holds input. A number computed from one
+// of binary data is such a number too.
 string ccam_lower_m_result(CCAMMLower l, string type, int a, int b) {
     if (type != "int" && type != "bool") { return type; }
+    if (type == "int" && ((a >= 0 && ccam_lower_m_is_binary(l.types[a])) || (b >= 0 && ccam_lower_m_is_binary(l.types[b])))) {
+        return type + CCAM_LOWER_M_OF_BINARY;
+    }
     if (ccam_lower_m_reads_input(l, a) || ccam_lower_m_reads_input(l, b)) { return type + CCAM_LOWER_M_INPUT; }
     return type;
 }
@@ -634,8 +680,10 @@ int ccam_lower_m_as(CCAMMLower l, int v, string want) {
         int empty = ccam_lower_m_own_text(l, mk_node(N_STR, 0, 0), "", 0, want);
         return ccam_lower_m_op(l, "bytes_concat", want, v, empty);
     }
-    if (have + CCAM_LOWER_M_INPUT != want) { return v; }
-    if (have == "int") {
+    // A number of input's is one of binary data where the source wants that (a ByteInt), and not the other way.
+    bool to_binary = want == "int" + CCAM_LOWER_M_OF_BINARY && ccam_lower_m_plain(have) == "int";
+    if (have + CCAM_LOWER_M_INPUT != want && !to_binary) { return v; }
+    if (to_binary || have == "int") {
         int zero = ccam_lower_m_const_i(l, 0);
         int d = ccam_lower_m_reg(l, want);
         ccam_lower_m_emit(l, ccam_m_op3("add_i", d, v, zero));
@@ -658,7 +706,7 @@ int ccam_lower_m_expr(CCAMMLower l, Node e) {
     int r = ccam_lower_m_expr_at(l, e);
     l.depth -= 1;
     Type t = ty_of(e);
-    if (is_labelled(t)) { return ccam_lower_m_as(l, r, ccam_lower_m_type(l.shared, t)); }
+    if (carries_input(t)) { return ccam_lower_m_as(l, r, ccam_lower_m_type(l.shared, t)); }
     return r;
 }
 
@@ -777,7 +825,7 @@ int ccam_lower_m_builtin_authority(string name) {
     if (name == "read_line" || name == "read_bytes") { return CCAM_LOWER_M_CAP_STDIN; }
     if (name == "args" || name == "arg_name") { return CCAM_LOWER_M_CAP_ARGS; }
     if (name == "arg_write" || name == "arg_write_c") { return CCAM_LOWER_M_CAP_ARGS | CCAM_LOWER_M_CAP_HOST; }
-    if (ccam_lower_m_issues(name)) { return CCAM_LOWER_M_CAP_HOST; }
+    if (ccam_lower_m_issues(name) || name == "host_env" || name == "secret_env") { return CCAM_LOWER_M_CAP_HOST; }
     return 0;
 }
 
@@ -1029,7 +1077,7 @@ int ccam_lower_m_directory(CCAMMLower l, Node e) {
         }
     }
     if (l.error != "") { return -1; }
-    if (l.types[d] != CCAM_LOWER_M_DIRECTORY) {
+    if (l.types[d] != CCAM_LOWER_M_DIRECTORY && !(op == "host_close" && l.types[d] == CCAM_LOWER_M_ENVIRONMENT)) {
         ccam_lower_m_err(l, "operand_type_mismatch");
         return -1;
     }
@@ -1041,6 +1089,50 @@ int ccam_lower_m_directory(CCAMMLower l, Node e) {
     int r = ccam_lower_m_reg(l, type);
     if (r >= 0) { ccam_lower_m_emit(l, ccam_m_effect(r, true, d, op, args)); }
     return r;
+}
+
+// ---- The environment (step 2.10) and secrets ----
+//
+// An Environment is a capability as a Directory is, and what it grants is part of the name of the operation that
+// gives it (G2-2 part c). A Secret is text with the label `secret`: nothing but secret_eq() looks into it.
+
+// host_env("A,B"), env_get(e, "A", max) and secret_env("A", max). The value is read with the largest bound there is,
+// and then measured, so that the program stops with the source's message where its own bound is passed. A closed
+// Environment, or one that does not grant the variable, stops inside the effect, before the bound is looked at.
+int ccam_lower_m_variable(CCAMMLower l, Node e) {
+    if (e.s == "host_env") {
+        return ccam_lower_m_ask(l, CCAM_LOWER_M_CAP_HOST, "host_env:" + e.kids[0].s, ccam_m_ints0(), CCAM_LOWER_M_ENVIRONMENT + "?");
+    }
+    bool secret = e.s == "secret_env";
+    string type = CCAM_LOWER_M_TAINTED;
+    string limit = CCAM_LOWER_M_MSG_ENV_LIMIT;
+    string long = CCAM_LOWER_M_MSG_ENV_LONG;
+    int from = -1;
+    int at = 1;
+    if (secret) {
+        type = CCAM_LOWER_M_CONFINED;
+        limit = CCAM_LOWER_M_MSG_CONFINED_LIMIT;
+        long = CCAM_LOWER_M_MSG_CONFINED_LONG;
+        from = ccam_lower_m_authority(l, CCAM_LOWER_M_CAP_HOST);
+    } else {
+        from = ccam_lower_m_expr(l, e.kids[0]);
+        at = 2;
+    }
+    int max = ccam_lower_m_as(l, ccam_lower_m_expr(l, e.kids[at]), "int");
+    int found = ccam_lower_m_reg(l, type + "?");
+    if (from < 0 || max < 0 || found < 0) { return -1; }
+    if (l.types[max] != "int") { ccam_lower_m_err(l, "gated: a limit on input that comes from input"); }
+    ccam_lower_m_emit(l, ccam_m_effect(found, true, from, e.s + ":" + e.kids[at - 1].s, ccam_m_ints1(ccam_lower_m_const_i(l, CCAM_LOWER_M_INPUT_MAX))));
+    ccam_lower_m_check_upto(l, max, CCAM_LOWER_M_INPUT_MAX, ccam_lower_m_diagnostic(l, e, limit, CCAM_LOWER_M_CWE_INPUT));
+    int there = ccam_lower_m_label(l);
+    int done = ccam_lower_m_label(l);
+    ccam_lower_m_emit(l, ccam_m_branch_none(found, done, there));
+    ccam_lower_m_place(l, there);
+    int size = ccam_lower_m_unary(l, "bytes_len", "int", ccam_lower_m_unary(l, "unwrap", type, found));
+    ccam_lower_m_check_not_lt(l, max, size, ccam_lower_m_diagnostic(l, e, long, CCAM_LOWER_M_CWE_INPUT));
+    ccam_lower_m_goto(l, done);
+    ccam_lower_m_place(l, done);
+    return found;
 }
 
 // The type of the text that a builtin writes to a file, or "" for one that writes none (or that a later
@@ -1211,9 +1303,9 @@ int ccam_lower_m_digits(CCAMMLower l, Node e, string plain) {
         ccam_lower_m_err(l, "operand_type_mismatch");
         return -1;
     }
-    // The digits of input's number are input's (decision 11).
+    // The digits of input's number are input's (decision 11); those of one read out of binary data are LogText.
     string type = plain;
-    if (ccam_lower_m_is_input(l.types[v])) { type = CCAM_LOWER_M_TAINTED; }
+    if (ccam_lower_m_is_input(l.types[v]) && !(ccam_lower_m_is_binary(l.types[v]) && plain == CCAM_LOWER_M_LOG)) { type = CCAM_LOWER_M_TAINTED; }
     return ccam_lower_m_unary(l, "int_to_bytes", type, v);
 }
 
@@ -1257,6 +1349,7 @@ int ccam_lower_m_typed(CCAMMLower l, Node e, string to) {
 // The number e in text of type `to`. A plain number's digits are a CSV field as they stand, which
 // escape_csv would put in quotation marks; elsewhere the encoder leaves them as they are.
 int ccam_lower_m_spelt(CCAMMLower l, Node e, string to) {
+    if (to == CCAM_LOWER_M_LOG && is_byteint(ty_of(e))) { return ccam_lower_m_digits(l, e, to); }
     if (to != CCAM_LOWER_M_CSV) { return ccam_lower_m_encoded(l, ccam_lower_m_encoder(to), to, ccam_lower_m_digits(l, e, CCAM_LOWER_M_STRING)); }
     int digits = ccam_lower_m_digits(l, e, to);
     if (digits < 0 || l.types[digits] == to) { return digits; }
@@ -1338,8 +1431,10 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
             if (is_labelled(from)) { type = CCAM_LOWER_M_TAINTED; }
             return ccam_lower_m_bool_text(l, e, ccam_lower_m_expr(l, e.kids[0]), type);
         }
+        if (is_byteint(from)) { return ccam_lower_m_digits(l, e.kids[0], CCAM_LOWER_M_LOG); }
         return ccam_lower_m_digits(l, e.kids[0], CCAM_LOWER_M_STRING);
     }
+    if (ccam_lower_m_is_binary_builtin(e.s)) { return ccam_lower_m_binary(l, e); }
     if (n == 1 && (e.s == "escape_json" || e.s == "escape_c")) {
         return ccam_lower_m_encoded(l, e.s, CCAM_LOWER_M_STRING, ccam_lower_m_expr(l, e.kids[0]));
     }
@@ -1348,6 +1443,16 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
     }
     if (ccam_lower_m_issues(e.s)) { return ccam_lower_m_issue(l, e); }
     if (n >= 1 && (e.s == "host_close" || (e.s.len() > 4 && e.s.slice(0, 4) == "dir_"))) { return ccam_lower_m_directory(l, e); }
+    if (e.s == "host_env" || e.s == "env_get" || e.s == "secret_env") { return ccam_lower_m_variable(l, e); }
+    if (n == 2 && e.s == "secret_eq") {
+        int secret = ccam_lower_m_expr(l, e.kids[0]);
+        int with = ccam_lower_m_expr(l, e.kids[1]);
+        // The answer is the program's own, whatever the text came from (G2-8).
+        int same = ccam_lower_m_reg(l, "bool");
+        if (secret < 0 || with < 0 || same < 0) { return -1; }
+        ccam_lower_m_emit(l, ccam_m_op3("secret_eq", same, secret, with));
+        return same;
+    }
     if (n == 1 && e.s == "arg_name") { return ccam_lower_m_arg_name(l, ccam_lower_m_expr(l, e.kids[0])); }
     if (n == 2 && (e.s == "arg_write" || e.s == "arg_write_c")) { return ccam_lower_m_arg_write(l, e); }
     if (e.s == "c_ident" || e.s == "c_digits" || e.s == "c_string") { return ccam_lower_m_c_token(l, e); }
@@ -1397,6 +1502,108 @@ int ccam_lower_m_validated(CCAMMLower l, Node e) {
     if (d < 0) { return -1; }
     ccam_lower_m_emit(l, ccam_m_intrinsic(d, e.s, args));
     return d;
+}
+
+// ---- Binary data (step 2.14, G2-16) ----
+//
+// Bytes is a byte string with the label `binary`, which no sink and no text operation takes, and ByteInt a
+// number with that label. A ByteBuffer is a list of such numbers (ccam_lower_m_buffer) of a type of its own:
+// push() has checked that each is a byte, and freeze() joins them. The checks have the runtime's messages
+// and order.
+
+bool ccam_lower_m_is_binary_builtin(string name) {
+    if (name.len() > 6 && name.slice(0, 6) == "Bytes.") { return true; }
+    if (name.len() > 11 && name.slice(0, 11) == "ByteBuffer.") { return true; }
+    return name == "bytes" || name == "bytes_of_text" || name == "bytes_of_list" || name == "text_of_bytes" || name == "byte_buffer";
+}
+
+int ccam_lower_m_binary(CCAMMLower l, Node e) {
+    string op = e.s;
+    if (op == "bytes_of_list") { return ccam_lower_m_bytes_of_list(l, e); }
+    string byte = "int" + CCAM_LOWER_M_OF_BINARY;
+    List<int> a = new List<int>();
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        int v = ccam_lower_m_expr(l, e.kids[i]);
+        if (v < 0) { return -1; }
+        a.push(v);
+    }
+    if (a.len() == 0) { return -1; }
+    if (op == "bytes" || op == "bytes_of_text") {
+        string from = l.types[a[0]];
+        if (from.len() < 6 || from.slice(0, 6) != "bytes ") {
+            ccam_lower_m_err(l, "gated: bytes_of_text() of " + type_str(ty_of(e.kids[0])));
+            return -1;
+        }
+        return ccam_lower_m_encoded(l, "bytes_of_text", CCAM_LOWER_M_BINARY, a[0]);
+    }
+    if (op == "text_of_bytes") { return ccam_lower_m_encoded(l, op, CCAM_LOWER_M_TAINTED + "?", a[0]); }
+    if (op == "Bytes.len") { return ccam_lower_m_unary(l, "bytes_len", "int", a[0]); }
+    if (op == "Bytes.eq") { return ccam_lower_m_op(l, "bytes_eq", "bool", a[0], a[1]); }
+    if (op == "Bytes.at") {
+        int diag = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_BYTES_AT, CCAM_LOWER_M_CWE_READ);
+        ccam_lower_m_check_not_lt(l, a[1], ccam_lower_m_const_i(l, 0), diag);
+        ccam_lower_m_emit_check(l, ccam_lower_m_less(l, a[1], ccam_lower_m_unary(l, "bytes_len", "int", a[0])), diag);
+        return ccam_lower_m_op(l, "bytes_at", "int", a[0], a[1]);
+    }
+    if (op == "Bytes.slice") {
+        int diag = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_BYTES_SLICE, CCAM_LOWER_M_CWE_READ);
+        ccam_lower_m_check_not_lt(l, a[1], ccam_lower_m_const_i(l, 0), diag);
+        ccam_lower_m_check_not_lt(l, a[2], a[1], diag);
+        ccam_lower_m_check_not_lt(l, ccam_lower_m_unary(l, "bytes_len", "int", a[0]), a[2], diag);
+        int d = ccam_lower_m_reg(l, CCAM_LOWER_M_BINARY);
+        if (d < 0) { return -1; }
+        ccam_lower_m_emit(l, ccam_m_op4("bytes_slice", d, a[0], a[1], a[2]));
+        return d;
+    }
+    CCAMMLowerList li = ccam_lower_m_buffer(l.shared);
+    if (op == "byte_buffer") {
+        ccam_lower_m_check_upto(l, a[0], CCAM_LOWER_M_BYTES_MAX, ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_BUFFER_NEW, CCAM_LOWER_M_CWE_INPUT));
+        int zero = ccam_lower_m_const_i(l, 0);
+        return ccam_lower_m_list_record(l, li, zero, ccam_lower_m_new_items(l, li, zero, ccam_lower_m_blank(l, li)));
+    }
+    if (op == "ByteBuffer.len") { return ccam_lower_m_length(l, a[0]); }
+    if (op == "ByteBuffer.at") {
+        ccam_lower_m_check_index(l, a[0], a[1], ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_BUFFER_AT, CCAM_LOWER_M_CWE_READ), false);
+        return ccam_lower_m_element(l, li, a[0], a[1]);
+    }
+    if (op == "ByteBuffer.freeze") { return ccam_lower_m_list_call(l, li, "freeze", a, CCAM_LOWER_M_BINARY); }
+    int full = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_BUFFER_FULL, CCAM_LOWER_M_CWE_INPUT);
+    int most = ccam_lower_m_const_i(l, CCAM_LOWER_M_BYTES_MAX);
+    if (op == "ByteBuffer.append") {
+        int room = ccam_lower_m_minus(l, most, ccam_lower_m_length(l, a[0]));
+        ccam_lower_m_check_not_lt(l, room, ccam_lower_m_unary(l, "bytes_len", "int", a[1]), full);
+        return ccam_lower_m_list_call(l, li, "append", a, "");
+    }
+    int value = a[a.len() - 1];
+    int not_byte = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_BUFFER_BYTE, CCAM_LOWER_M_CWE_CHAR);
+    if (op == "ByteBuffer.push") {
+        ccam_lower_m_check_byte(l, value, not_byte);
+        ccam_lower_m_emit_check(l, ccam_lower_m_less(l, ccam_lower_m_length(l, a[0]), most), full);
+        return ccam_lower_m_list_call(l, li, "push", ccam_m_ints2(a[0], ccam_lower_m_as(l, value, byte)), "");
+    }
+    if (op == "ByteBuffer.set") {
+        ccam_lower_m_check_index(l, a[0], a[1], ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_BUFFER_AT, CCAM_LOWER_M_CWE_WRITE), false);
+        ccam_lower_m_check_byte(l, value, not_byte);
+        int items = ccam_lower_m_items(l, li, a[0]);
+        value = ccam_lower_m_as(l, value, byte);
+        if (items < 0 || value < 0) { return -1; }
+        ccam_lower_m_emit(l, ccam_m_op3("array_set", items, a[1], value));
+        return 0;
+    }
+    ccam_lower_m_err(l, "gated: the builtin " + op);
+    return -1;
+}
+
+int ccam_lower_m_bytes_of_list(CCAMMLower l, Node e) {
+    if (e.kids.len() != 1) { return -1; }
+    if (let li = ccam_lower_m_list_of(l, ty_of(e.kids[0]))) {
+        int list = ccam_lower_m_expr(l, e.kids[0]);
+        if (list < 0) { return -1; }
+        int diag = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_BYTES_LIST, CCAM_LOWER_M_CWE_INPUT);
+        ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, CCAM_LOWER_M_BYTES_MAX), ccam_lower_m_length(l, list), diag);
+        return ccam_lower_m_list_call(l, li, "bytes", ccam_m_ints1(list), CCAM_LOWER_M_BINARY + "?");
+    }
+    return -1;
 }
 
 // The check that v is in 0..255.
@@ -2059,7 +2266,7 @@ int ccam_lower_m_list_method(CCAMMLower l, Node e) {
         if (m == "push" && args.len() == 2) { return ccam_lower_m_list_call(l, li, m, args, ""); }
         if (m == "pop" && args.len() == 1) { return ccam_lower_m_list_call(l, li, m, args, li.elem + "?"); }
         if (m == "clear" && args.len() == 1) { return ccam_lower_m_list_call(l, li, m, args, ""); }
-        if (m == "sort" && args.len() == 1 && (li.elem == "int" || li.elem == CCAM_LOWER_M_STRING)) {
+        if (m == "sort" && args.len() == 1 && (ccam_lower_m_plain(li.elem) == "int" || li.elem == CCAM_LOWER_M_STRING)) {
             return ccam_lower_m_list_call(l, li, m, args, "");
         }
         if (m == "remove_at" && args.len() == 2) {
@@ -2892,7 +3099,7 @@ void ccam_lower_m_sort_body(CCAMMLower l, CCAMMLowerList li) {
     int a = ccam_lower_m_from_cell(l, li, ccam_lower_m_op(l, "array_get", li.cell, from, i));
     int b = ccam_lower_m_from_cell(l, li, ccam_lower_m_op(l, "array_get", li.cell, from, j));
     int right_less = -1;
-    if (li.elem == "int") {
+    if (ccam_lower_m_plain(li.elem) == "int") {
         right_less = ccam_lower_m_less(l, b, a);
     } else {
         right_less = ccam_lower_m_less(l, ccam_lower_m_op(l, "bytes_cmp", "int", b, a), zero);
@@ -2969,6 +3176,89 @@ void ccam_lower_m_join_range_body(CCAMMLower l, CCAMMLowerList li) {
     ccam_lower_m_emit(l, ccam_m_op1("ret", ccam_lower_m_op(l, "bytes_concat", li.elem, text, right)));
 }
 
+// joined_bytes(list): the numbers of the list, which are bytes, as binary data.
+int ccam_lower_m_joined_bytes(CCAMMLower l, CCAMMLowerList li) {
+    int d = ccam_lower_m_own_text(l, mk_node(N_STR, 0, 0), "", 0, CCAM_LOWER_M_BINARY);
+    int some = ccam_lower_m_label(l);
+    int done = ccam_lower_m_label(l);
+    int zero = ccam_lower_m_const_i(l, 0);
+    int n = ccam_lower_m_length(l, 0);
+    ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, zero, n), some, done));
+    ccam_lower_m_place(l, some);
+    ccam_lower_m_move(l, d, ccam_lower_m_list_call(l, li, "bytes_range", ccam_m_ints3(0, zero, n), CCAM_LOWER_M_BINARY));
+    ccam_lower_m_place(l, done);
+    return d;
+}
+
+// bytes_range(list, from, to), from < to: each half joined and then the two, as join_range does.
+void ccam_lower_m_bytes_range_body(CCAMMLower l, CCAMMLowerList li) {
+    int many = ccam_lower_m_label(l);
+    int single = ccam_lower_m_label(l);
+    int count = ccam_lower_m_minus(l, 2, 1);
+    ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, ccam_lower_m_const_i(l, 1), count), many, single));
+    ccam_lower_m_place(l, single);
+    int byte = ccam_lower_m_element(l, li, 0, 1);
+    ccam_lower_m_emit(l, ccam_m_op1("ret", ccam_lower_m_unary(l, "bytes_from_byte", CCAM_LOWER_M_BINARY, byte)));
+    ccam_lower_m_place(l, many);
+    int half = ccam_lower_m_plus(l, 1, ccam_lower_m_op(l, "div_i", "int", count, ccam_lower_m_const_i(l, 2)));
+    int left = ccam_lower_m_list_call(l, li, "bytes_range", ccam_m_ints3(0, 1, half), CCAM_LOWER_M_BINARY);
+    int right = ccam_lower_m_list_call(l, li, "bytes_range", ccam_m_ints3(0, half, 2), CCAM_LOWER_M_BINARY);
+    ccam_lower_m_emit(l, ccam_m_op1("ret", ccam_lower_m_op(l, "bytes_concat", CCAM_LOWER_M_BINARY, left, right)));
+}
+
+// bytes(list): the numbers as binary data, or none if one of them is not a byte.
+void ccam_lower_m_bytes_body(CCAMMLower l, CCAMMLowerList li) {
+    int head = ccam_lower_m_label(l);
+    int body = ccam_lower_m_label(l);
+    int small = ccam_lower_m_label(l);
+    int next = ccam_lower_m_label(l);
+    int refused = ccam_lower_m_label(l);
+    int done = ccam_lower_m_label(l);
+    int n = ccam_lower_m_length(l, 0);
+    int zero = ccam_lower_m_const_i(l, 0);
+    int most = ccam_lower_m_const_i(l, 255);
+    int one = ccam_lower_m_const_i(l, 1);
+    int i = ccam_lower_m_const_i(l, 0);
+    ccam_lower_m_place(l, head);
+    ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, i, n), body, done));
+    ccam_lower_m_place(l, body);
+    int v = ccam_lower_m_element(l, li, 0, i);
+    ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, v, zero), refused, small));
+    ccam_lower_m_place(l, small);
+    ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, most, v), refused, next));
+    ccam_lower_m_place(l, next);
+    ccam_lower_m_move(l, i, ccam_lower_m_plus(l, i, one));
+    ccam_lower_m_goto(l, head);
+    ccam_lower_m_place(l, refused);
+    ccam_lower_m_emit(l, ccam_m_op1("ret", ccam_lower_m_none(l, CCAM_LOWER_M_BINARY + "?")));
+    ccam_lower_m_place(l, done);
+    ccam_lower_m_emit(l, ccam_m_op1("ret", ccam_lower_m_present(l, ccam_lower_m_joined_bytes(l, li))));
+}
+
+// freeze(buffer): its bytes, leaving it empty.
+void ccam_lower_m_freeze_body(CCAMMLower l, CCAMMLowerList li) {
+    int made = ccam_lower_m_joined_bytes(l, li);
+    ccam_lower_m_list_call(l, li, "clear", ccam_m_ints1(0), "");
+    ccam_lower_m_emit(l, ccam_m_op1("ret", made));
+}
+
+// append(buffer, bytes): one push for each, since the buffer's length is a number of the program's own.
+void ccam_lower_m_append_body(CCAMMLower l, CCAMMLowerList li) {
+    int head = ccam_lower_m_label(l);
+    int body = ccam_lower_m_label(l);
+    int done = ccam_lower_m_label(l);
+    int one = ccam_lower_m_const_i(l, 1);
+    int n = ccam_lower_m_unary(l, "bytes_len", "int", 1);
+    int i = ccam_lower_m_const_i(l, 0);
+    ccam_lower_m_place(l, head);
+    ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, i, n), body, done));
+    ccam_lower_m_place(l, body);
+    ccam_lower_m_list_call(l, li, "push", ccam_m_ints2(0, ccam_lower_m_op(l, "bytes_at", "int", 1, i)), "");
+    ccam_lower_m_move(l, i, ccam_lower_m_plus(l, i, one));
+    ccam_lower_m_goto(l, head);
+    ccam_lower_m_place(l, done);
+}
+
 // Adds the function of one list operation to the document; the error, or "".
 string ccam_lower_m_list_function(CCAMMLowerShared shared, CCAMMLowerListOp made) {
     CCAMMLowerList li = made.list;
@@ -2986,11 +3276,14 @@ string ccam_lower_m_list_function(CCAMMLowerShared shared, CCAMMLowerListOp made
         ccam_lower_m_reg(l, li.elem);
     }
     if (op == "pop") { ret = li.elem + "?"; }
+    if (op == "bytes") { ret = CCAM_LOWER_M_BINARY + "?"; }
+    if (op == "freeze" || op == "bytes_range") { ret = CCAM_LOWER_M_BINARY; }
+    if (op == "append") { ccam_lower_m_reg(l, CCAM_LOWER_M_BINARY); }
     if (op == "join" || op == "join_range") {
         ccam_lower_m_reg(l, li.elem);
         ret = li.elem;
     }
-    if (op == "join_range") {
+    if (op == "join_range" || op == "bytes_range") {
         ccam_lower_m_reg(l, "int");
         ccam_lower_m_reg(l, "int");
     }
@@ -3001,6 +3294,10 @@ string ccam_lower_m_list_function(CCAMMLowerShared shared, CCAMMLowerListOp made
     else if (op == "insert") { ccam_lower_m_insert_body(l, li); }
     else if (op == "clear") { ccam_lower_m_clear_body(l, li); }
     else if (op == "sort") { ccam_lower_m_sort_body(l, li); }
+    else if (op == "bytes") { ccam_lower_m_bytes_body(l, li); }
+    else if (op == "bytes_range") { ccam_lower_m_bytes_range_body(l, li); }
+    else if (op == "freeze") { ccam_lower_m_freeze_body(l, li); }
+    else if (op == "append") { ccam_lower_m_append_body(l, li); }
     else if (op == "join") { ccam_lower_m_join_body(l, li); }
     else if (op == "join_range") { ccam_lower_m_join_range_body(l, li); }
     else { ccam_lower_m_err(l, "unknown_list_operation"); }
@@ -4821,6 +5118,22 @@ test "CCAM v0.2-M lowering: what is written to a file carries the operation's la
     assert(ccam_lower_m_writes(chosen, "dir_write") == "label_origin" && ccam_lower_m_writes(chosen, "dir_create") == "label_origin");
 }
 
+test "CCAM v0.2-M lowering: the environment and secrets (step 2.10)" {
+    CCAMMLoweringResult m = ccam_lower_m_text("struct K { Secret s; } string look(Environment e) { if (let t = env_get(e, \"A\", 9)) { return \"set\"; } return \"unset\"; }\n" +
+        "bool right(K k, Tainted t) { return secret_eq(k.s, t); }\n" +
+        "int main() { if (let e = host_env(\"A,B\")) { println(look(e)); host_close(e); } if (let s = secret_env(\"C\", 8)) { if (right(new K{s: s}, taint(\"x\"))) { return 1; } } return 0; }\n");
+    assert(m.ok && ccam_m_validate(m.program).ok);
+    // Which variables is in the operation's name, and only main has the right to begin.
+    assert(ccam_lower_m_performs(m.program, "main") == "host_env:A,B println host_close secret_env:C");
+    assert(ccam_lower_m_performs(m.program, "look") == "env_get:A");
+    assert(ccam_lower_m_parameters(m.program, "look") == "cap environment" && ccam_lower_m_parameters(m.program, "main") == "cap stdout, cap host");
+    // The answer is the program's own, though input was compared; a secret has its label wherever it is held.
+    assert(ccam_lower_m_find_function(m.program, "right").return_type == "bool");
+    assert(ccam_lower_m_find(m.program, "K").fields[0].type == "bytes secret");
+    assert(ccam_lower_m_error("int main() { if (let n = read_line(9)) { if (let s = secret_env(\"C\", n.len())) { return 1; } } return 0; }") ==
+        "gated: a limit on input that comes from input");
+}
+
 test "CCAM v0.2-M lowering: what no step has reached is refused, not mis-lowered" {
     assert(ccam_lower_m_error("int main() { string s = hash(\"a\"); return s.len(); }") == "gated: the builtin hash");
     // A gated builtin deep in an expression is refused as such, in output too.
@@ -4829,12 +5142,9 @@ test "CCAM v0.2-M lowering: what no step has reached is refused, not mis-lowered
     // A constant is set before main has its capabilities.
     assert(ccam_lower_m_error("int f() { println(\"x\"); return 1; } const int A = f(); int main() { return A; }") ==
         "gated: input, output or exit in a constant's initialiser (step 2.10)");
-    // What no step has opened yet is refused: binary data, wherever it is held.
-    assert(ccam_lower_m_error("int main() { ByteInt b = 1; return 0; }") == "unsupported_local_type");
-    assert(ccam_lower_m_error("struct P { ByteInt x; } int main() { return 0; }") == "unsupported_field_type");
-    assert(ccam_lower_m_error("enum E { A(ByteInt x) } int main() { return 0; }") == "unsupported_payload_type");
-    assert(ccam_lower_m_error("int main() { List<ByteInt> l = new List<ByteInt>(); l.push(1); return 0; }") == "unsupported_local_type");
-    assert(ccam_lower_m_error("int main() { ByteInt? b = none; return 0; }") == "unsupported_local_type");
+    // What no step has opened yet is refused, wherever it is held.
+    assert(ccam_lower_m_error("struct P { StandardOutput x; } int main() { return 0; }") == "unsupported_field_type");
+    assert(ccam_lower_m_error("enum E { A(StandardOutput x) } int main() { return 0; }") == "unsupported_payload_type");
     // The callers' fixed text cannot be seen where it is compared (R6).
     assert(ccam_lower_m_error("bool is(Tainted t, const string s) { return t == s; } int main() { if (is(taint(\"a\"), \"a\")) { return 1; } return 0; }") ==
         "gated: input compared with a constant parameter");
@@ -4844,6 +5154,32 @@ test "CCAM v0.2-M lowering: what no step has reached is refused, not mis-lowered
         "gated: a const string parameter of a protected function");
     // The plain programs around them lower.
     assert(ccam_lower_m_error("int main() { string s = \"v\"; return s.len(); }") == "");
+}
+
+// The types of the fields of the record `name`, or none of them if there is no such record.
+List<string> ccam_lower_m_field_types(CCAMMProgram p, string name) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < p.descriptors.len(); i += 1) {
+        if (p.descriptors[i].name != name) { continue; }
+        for (int k = 0; k < p.descriptors[i].fields.len(); k += 1) { out.push(p.descriptors[i].fields[k].type); }
+    }
+    return out;
+}
+
+test "CCAM v0.2-M lowering: binary data has a label of its own (G2-16)" {
+    CCAMMLoweringResult m = ccam_lower_m_text("struct P { Bytes b; ByteInt n; ByteInt? o; List<ByteInt> l; ByteBuffer f; List<Bytes> s; } " +
+        "ByteInt f(Bytes b, List<int> table) { return table[b.at(0) & 1] + b.len(); } int main() { return 0; }");
+    assert(m.error == "" && ccam_m_validate(m.program).error == "");
+    // A buffer's numbers are bytes, so it is not a List<ByteInt>.
+    assert(join(ccam_lower_m_field_types(m.program, "P"), ", ") ==
+        "bytes binary, int binary, int binary?, ref core.list:int:binary, ref core.list:ByteBuffer, ref core.list:Bytes");
+    assert(m.program.functions[0].return_type == "int binary");
+    // Text goes into it and comes out by the two intrinsics alone.
+    m = ccam_lower_m_text("int main() { Bytes b = bytes_of_text(taint(\"a\")); if (let t = text_of_bytes(b)) { println(escape_log(t)); } return 0; }");
+    assert(ccam_m_validate(m.program).error == "" && ccam_lower_m_uses(m.program, "bytes_of_text") == 1 && ccam_lower_m_uses(m.program, "text_of_bytes") == 1);
+    // The digits of a number read out of it are LogText as they stand; one byte of it is untrusted text.
+    m = ccam_lower_m_text("int main() { Bytes b = bytes(\"a\"); println(int_to_str(b.at(0))); println(escape_log(char_str(b.at(0)))); return 0; }");
+    assert(ccam_m_validate(m.program).error == "" && ccam_lower_m_uses(m.program, "escape_log") == 1);
 }
 
 test "CCAM v0.2-M lowering: a string program runs in the v0.2-M evaluator" {

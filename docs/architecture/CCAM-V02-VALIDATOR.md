@@ -336,6 +336,10 @@ The profile's rules, with the reading taken where the text needs one:
   stops and asks for what it needs to know (`ccam_m_wanted`, `ccam_m_supply`), once for each thing, and
   keeps the program's changes to itself. Vectors: `verification/ccam_m_files_tests.cap`; whole programs against
   their build, with the files each leaves, in `tests/test_ccam_m_files.py`.
+- **The environment** (G2-2c). `ccam_m_effect_names` reads the variables from an operation's name (`effect_names`), and
+  `ccam_m_validate_env_names` checks over the whole program that every variable read as text is granted and none read as a
+  secret is (`env_not_granted`, `env_secret_granted`). Vectors: `verification/ccam_m_env_tests.cap`; whole programs
+  against their build in `tests/test_ccam_m_data.py`.
 
 ## 3a. Evaluator
 
@@ -403,26 +407,27 @@ run begins with, whose files are asked for as they are needed.
 shares nothing with the compiler's checker (RFC §21.1 item 2). It runs after structural
 validation, on the resolved program. It relies on the structural validator's type parser
 (`ccam_m_parse_type`): every type it inspects has been parsed and checked there, so a byte string's label is
-always one of the eight and the checked operands are non-optional byte strings.
+always one of the nine and the checked operands are non-optional byte strings.
 
 A pass over the instructions is enough for the labels. Types are exact and labels are part of them,
 so moves, calls, fields, cells and optionals carry a label unchanged. Integers and booleans have
 one label, `tainted` (`int tainted`, `bool tainted`; the source's `Tainted int` and `Tainted bool`,
-decisions 9 and 19). Only these instructions make a value with a label different from their
+decisions 9 and 19), and integers a second, `binary` (`int binary`; the source's `ByteInt`, G2-16). Only these instructions make a value with a label different from their
 operands', read a byte string's bytes, or hand one to a sink:
 
 | Rule | Instructions | Error |
 |---|---|---|
 | Sinks accept only their labels (§4.2) | `print`, `println`: `log`; `write`: `trusted` | `label_sink` |
 | Secrets are not read (§4.3) | `bytes_at`, `bytes_eq`, `bytes_cmp` on `secret` | `label_secret_read` |
-| | `bytes_len`, `bytes_slice` on `secret` | `undecided:Q-S1` |
-| | `secret_eq` needs two `secret` operands | `undecided:Q-S2` otherwise |
+| | `bytes_len` on `secret` gives an `int` (G2-7); `bytes_slice` on `secret` | `label_secret_read` |
+| | `secret_eq` needs a `secret` and then a `secret`, `trusted` or `tainted` text (G2-8) | `label_operand` |
 | Concatenation (§4.4, SPEC's `+`) | `trusted+trusted` → `trusted`; `tainted` with `trusted`/`tainted` → `tainted`; `html+html`, `html+trusted`, `trusted+html` → `html`; `log+log` → `log`; `csv+csv` → `csv`. The result register must have the table's label | `label_concat`; `log`/`csv` with `trusted`: `undecided:Q-L1` |
 | Literals (Q-L4) | `bytes_lit` into `secret` | `label_secret_literal` |
 | Scalars from input (I3, decision 19) | `bytes_at`, `bytes_len`, `bytes_eq`, `bytes_cmp` of any text but `trusted`, and arithmetic, bit operations (G2-1), `eq_i`, `lt_i` and `not_b` with a labelled operand: the result is labelled. A result may always carry the label, which only loses trust | `label_scalar` |
 | Decisions (R6) | `bytes_eq` of a `tainted` value with `trusted` fixed text may give a plain `bool`. Fixed: defined in the same block by `bytes_lit`, or by `bytes_concat` of two such. The `tainted` operand may not be defined in that block by `bytes_slice` of input, or by `bytes_concat` with one: a part is not the whole value | `label_scalar` otherwise |
-| Positions (decision 19) | A labelled bound of `bytes_slice` only on `tainted`; a labelled index of `array_get`, `array_set` or `array_copy` only where the elements are labelled. An array's length is a plain `int` | `label_position` |
-| New bytes (§6, decision 11) | `bytes_from_byte` and `int_to_bytes` of a labelled integer only into `tainted`; of a plain one, into `trusted` or `tainted`, and `int_to_bytes` also into `csv`, since digits need no quoting | `label_result` |
+| Binary data (G2-16) | `binary` counts as input in every rule here. An `int` computed from `binary` bytes or an `int binary` is an `int binary`; a `bool` is a `bool tainted`, and never a decision (R6). `binary+binary` → `binary`, and nothing else joins it. `text_of_bytes` takes only `binary` and gives `bytes tainted?`; `bytes_of_text` takes any text but `secret`; no other intrinsic takes `binary` | `label_scalar`, `label_concat`, `label_operand`, `label_result` |
+| Positions (decision 19) | A labelled bound of `bytes_slice` only on `tainted` or `binary`; a labelled index of `array_get`, `array_set` or `array_copy` only where the elements are labelled, and an `int binary` one, among integers, only where they are `int binary`. `array_get` at a labelled index may read a plain element into a register with that label. An array's length is a plain `int` | `label_position` |
+| New bytes (§6, decision 11) | `bytes_from_byte` and `int_to_bytes` of a labelled integer only into `tainted`, but that `bytes_from_byte` of any integer goes into `binary`, and `int_to_bytes` of an `int binary` also into `log`; of a plain one, into `trusted` or `tainted`, and `int_to_bytes` also into `csv`, since digits need no quoting | `label_result` |
 | No rule exists (Q-L5) | any type with `sql` or `shell` | `undecided:Q-L5` |
 | Escapers (R1) | `escape_log`, `escape_html` and `escape_csv` take any text but `secret` and give `log`, `html` and `csv`; `escape_json` and `escape_c` give `trusted`. Each makes new bytes, encoded | `label_secret_read`, `label_result` |
 | Validators (R1) | `validate_ident` takes `tainted` text and gives `bytes trusted?`, `validate_path` and `validate_name` `trusted` text too; `validate_int` and `validate_range` give a plain `int?` | `label_secret_read`, `label_operand`, `label_result` |
@@ -502,8 +507,8 @@ in force is fail-closed.
 | Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | **Decided** (G1-12): no audited relabel |
 | Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | **Decided** (G1-10): `trusted`, `tainted`, `html`, `log`, `csv` (not `secret`) |
 | Q-L5 | `sql` and `shell` have no source type left (sink types; `sql_query`/`run` take literals) and no rule in the profile | Rejected wherever they appear |
-| Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? Note (review finding M1): a secret's length is observable regardless, through the heap envelope, since its abstract size is `16 + length` rounded up to 8 and whether an allocation traps `heap_exhausted` depends on it; SPEC already treats secret lengths as public | Rejected for `secret` |
-| Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | (Label checker) both `secret` |
+| Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? Note (review finding M1): a secret's length is observable regardless, through the heap envelope, since its abstract size is `16 + length` rounded up to 8 and whether an allocation traps `heap_exhausted` depends on it; SPEC already treats secret lengths as public | Decided (G2-7): `bytes_len` is allowed; slices and joins of a `secret` are refused |
+| Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | Decided (G2-8): the first `secret`, the second `secret`, `trusted` or `tainted` |
 | Q-E3 | `exit(code)` with a code outside 0..255: the profile does not say what the status is | **Decided** (G2-17): trap `exit_status` (CWE-681), status 101 with the language's message (the fixed trap code, rather than `check_failed`, is approved: decision 20 of 20 December 2026, #1176); a main result outside 0..255 is the same check at the process boundary (`ccam_m_status`) |
 | Q-L6 | May `bytes_from_byte` make `trusted` bytes? Without a label on integers, the byte may have been read from tainted text (`bytes_at`), and SPEC's rule (`char_str` of an untrusted byte is `Tainted`) needs it | **Decided and implemented** (decision 9 I3, decisions 11 and 19 of 13 December): integers and booleans drawn from input are `int tainted` and `bool tainted`; `bytes_from_byte` and `int_to_bytes` make `trusted` text only from a plain `int` |
 | Q-L7 | **Implicit flow to sinks** (review, MEDIUM). A program can branch on a tainted byte and write a trusted literal it chose (`bytes_at` of tainted → `eq_i` → `branch` → `bytes_lit` "<" → output), rebuilding attacker-chosen output character by character | **Decided and implemented** (decision 9, I1 and I8; R3 to R6): §3c, "Text that input chooses", in the same release as the source rule |

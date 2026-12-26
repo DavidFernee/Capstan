@@ -902,6 +902,11 @@ if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_files_tests.c
 else
   bad "CCAM v0.2-M files and directories (G2-2b)" "$out"
 fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_env_tests.cap" 2>&1)"; then
+  ok "v0.2-M environment and secrets (amendment 1, G2-2c, G2-7, G2-8): the variables in an operation's name, what grants them, and what a secret gives"
+else
+  bad "CCAM v0.2-M environment and secrets (G2-2c)" "$out"
+fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_bits_tests.cap" 2>&1)"; then
   ok "v0.2-M bit operations and wrapping arithmetic (amendment 1, G2-1): values and traps against Python's integers"
 else

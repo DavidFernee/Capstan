@@ -19,6 +19,8 @@ const int SQ = 10;  // bytes secret?
 const int S2 = 11;  // bytes secret
 const int TI = 12;  // int tainted
 const int TB = 13;  // bool tainted
+const int D = 14;   // bytes binary
+const int BI = 15;  // int binary
 
 // A program with one register of each label; its body is `body` then `ret 0`.
 Prog labelled(List<CCAMMInstr> body) {
@@ -29,6 +31,8 @@ Prog labelled(List<CCAMMInstr> body) {
     g.f.register_types.push("bytes secret");
     g.f.register_types.push("int tainted");
     g.f.register_types.push("bool tainted");
+    g.f.register_types.push("bytes binary");
+    g.f.register_types.push("int binary");
     g.p.literals.push(ccam_m_ascii("x"));
     for (int i = 0; i < body.len(); i += 1) { emit(g, body[i]); }
     emit(g, ccam_m_const_i(I, 0));
@@ -160,11 +164,13 @@ test "v0.2-M labels: secret bytes are never read" {
     assert(label_verdict(ccam_m_op3("bytes_eq", B, S, T)) == "label_secret_read");
     assert(label_verdict(ccam_m_op3("bytes_eq", B, T, S)) == "label_secret_read");
     assert(label_verdict(ccam_m_op3("bytes_cmp", I, S, S2)) == "label_secret_read");
-    assert(label_verdict(ccam_m_op2("bytes_len", I, S)) == "undecided:Q-S1");
-    assert(label_verdict(ccam_m_op4("bytes_slice", S, S, I, I)) == "undecided:Q-S1");
+    // Its length is public (G2-7); a part of it is not to be had.
+    assert(label_verdict(ccam_m_op2("bytes_len", I, S)) == "ok");
+    assert(label_verdict(ccam_m_op4("bytes_slice", S, S, I, I)) == "label_secret_read");
     assert(label_verdict(ccam_m_op3("bytes_eq", TB, U, T)) == "ok");
     assert(label_verdict(ccam_m_op3("secret_eq", B, S, S2)) == "ok");
-    assert(label_verdict(ccam_m_op3("secret_eq", B, S, T)) == "undecided:Q-S2");
+    assert(label_verdict(ccam_m_op3("secret_eq", B, S, T)) == "ok");
+    assert(label_verdict(ccam_m_op3("secret_eq", B, T, S)) == "label_operand");
     assert(label_verdict(ccam_m_op3("secret_eq", I, S, S2)) == "type_mismatch");
     // No register of another label can hold a secret: types are exact.
     assert(label_verdict(ccam_m_op2("move", T, S)) == "type_mismatch");
@@ -292,10 +298,11 @@ string validates(string name, int from, string type) {
     List<int> args = ccam_m_ints1(from);
     if (name == "validate_range") { args.push(I); args.push(TI); }
     Prog g = labelled(new List<CCAMMInstr>());
+    int result = g.f.register_types.len();
     g.f.register_types.push(type);
     List<CCAMMInstr> body = new List<CCAMMInstr>();
     body.push(ccam_m_const_i(I, 0));
-    body.push(ccam_m_intrinsic(TB + 1, name, args));
+    body.push(ccam_m_intrinsic(result, name, args));
     body.push(ccam_m_op1("ret", I));
     g.f.instructions = body;
     CCAMMValidation v = ccam_m_validate(g.p);
@@ -328,6 +335,108 @@ test "v0.2-M labels: a validator of paths takes the program's own text too, and 
         assert(validates(of[i], C, "bytes trusted?") == "label_operand" && validates(of[i], S, "bytes trusted?") == "label_secret_read");
         assert(validates(of[i], U, "int?") == "type_mismatch");
     }
+}
+
+// ---- Binary data is not text (G2-16) ----
+
+test "v0.2-M labels: binary data joins only binary data, and no sink takes it (G2-16)" {
+    assert(label_verdict(ccam_m_bytes_lit(D, 0)) == "ok");
+    assert(label_verdict(cat(D, D, D)) == "ok");
+    for (int r = T; r <= C; r += 1) {
+        assert(label_verdict(cat(r, D, D)) == "label_concat");
+        assert(label_verdict(cat(r, D, r)) != "ok" && label_verdict(cat(r, r, D)) != "ok");
+        assert(label_verdict(cat(D, D, r)) == "label_concat" && label_verdict(cat(D, r, D)) == "label_concat");
+        assert(label_verdict(ccam_m_op2("move", r, D)) == "type_mismatch" && label_verdict(ccam_m_op2("move", D, r)) == "type_mismatch");
+        assert(label_verdict(ccam_m_op4("bytes_slice", r, D, I, I)) == "type_mismatch");
+    }
+    assert(label_verdict(out(D)) == "label_sink" && label_verdict(prt(D)) == "label_sink" && label_verdict(line(D)) == "label_sink");
+    assert(label_verdict(ccam_m_op4("bytes_slice", D, D, BI, TI)) == "ok");
+}
+
+test "v0.2-M labels: text_of_bytes is the one way from binary data to text (G2-16)" {
+    for (int k = 0; k < CCAM_M_INTRINSICS.len(); k += 1) {
+        string name = CCAM_M_INTRINSICS[k];
+        if (name == "text_of_bytes") { continue; }
+        for (int r = T; r <= D; r += 1) { assert(label_verdict(ccam_m_intrinsic(r, name, ccam_m_ints1(D))) != "ok"); }
+        assert(validates(name, D, "bytes trusted?") != "ok" && validates(name, D, "bytes tainted?") != "ok" && validates(name, D, "int?") != "ok");
+    }
+    assert(validates("text_of_bytes", D, "bytes tainted?") == "ok");
+    assert(validates("text_of_bytes", D, "bytes trusted?") == "label_result" && validates("text_of_bytes", D, "bytes log?") == "label_result");
+    assert(validates("text_of_bytes", D, "bytes tainted") == "type_mismatch" && validates("text_of_bytes", D, "int tainted?") == "type_mismatch");
+    // It decodes only binary data; bytes_of_text takes any text but a secret.
+    for (int r = T; r <= C; r += 1) {
+        string wanted = "ok";
+        if (r == S) { wanted = "label_secret_read"; }
+        assert(validates("text_of_bytes", r, "bytes tainted?") != "ok");
+        assert(label_verdict(ccam_m_intrinsic(D, "bytes_of_text", ccam_m_ints1(r))) == wanted);
+        assert(label_verdict(ccam_m_intrinsic(U, "bytes_of_text", ccam_m_ints1(r))) != "ok");
+    }
+    assert(label_verdict(ccam_m_intrinsic(D, "bytes_of_text", ccam_m_ints1(D))) == "label_operand");
+}
+
+test "v0.2-M labels: a number read out of binary data stays one (G2-16)" {
+    assert(label_verdict(ccam_m_op3("bytes_at", BI, D, I)) == "ok" && label_verdict(ccam_m_op2("bytes_len", BI, D)) == "ok");
+    assert(label_verdict(ccam_m_op3("bytes_at", TI, D, I)) == "label_scalar" && label_verdict(ccam_m_op3("bytes_at", I, D, I)) == "label_scalar");
+    assert(label_verdict(ccam_m_op2("bytes_len", TI, D)) == "label_scalar" && label_verdict(ccam_m_op3("bytes_cmp", TI, D, D)) == "label_scalar");
+    List<string> sums = names("add_i", "sub_i", "mul_i", "div_i");
+    sums.push("rem_i"); sums.push("and_i"); sums.push("xor_i"); sums.push("shl_i"); sums.push("wrapping_add");
+    for (int k = 0; k < sums.len(); k += 1) {
+        assert(label_verdict(ccam_m_op3(sums[k], BI, BI, TI)) == "ok" && label_verdict(ccam_m_op3(sums[k], BI, I, I)) == "ok");
+        assert(label_verdict(ccam_m_op3(sums[k], TI, BI, I)) == "label_scalar" && label_verdict(ccam_m_op3(sums[k], TI, TI, BI)) == "label_scalar");
+        assert(label_verdict(ccam_m_op3(sums[k], I, I, BI)) == "label_scalar");
+    }
+    assert(label_verdict(ccam_m_op2("not_i", TI, BI)) == "label_scalar" && label_verdict(ccam_m_op1("ret", BI)) == "type_mismatch");
+    // A comparison gives a truth value that is input's; two pieces of data are never a decision (R6).
+    assert(label_verdict(ccam_m_op3("lt_i", TB, BI, I)) == "ok" && label_verdict(ccam_m_op3("eq_i", B, BI, I)) == "label_scalar");
+    assert(label_verdict(ccam_m_op3("bytes_eq", TB, D, D)) == "ok" && label_verdict(ccam_m_op3("bytes_eq", B, D, D)) == "label_scalar");
+    assert(body_verdict(then(ccam_m_bytes_lit(D, 0), one(ccam_m_op3("bytes_eq", B, D, D)))) == "label_scalar");
+    assert(body_verdict(then(ccam_m_bytes_lit(T, 0), one(ccam_m_op3("bytes_eq", B, D, T)))) == "label_scalar");
+    // One byte of it as text is untrusted text, and its digits are that or LogText.
+    assert(label_verdict(ccam_m_op2("bytes_from_byte", U, BI)) == "ok" && label_verdict(ccam_m_op2("bytes_from_byte", D, BI)) == "ok");
+    assert(label_verdict(ccam_m_op2("bytes_from_byte", D, I)) == "ok" && label_verdict(ccam_m_op2("bytes_from_byte", D, TI)) == "ok");
+    assert(label_verdict(ccam_m_op2("bytes_from_byte", T, BI)) == "label_result" && label_verdict(ccam_m_op2("bytes_from_byte", L, BI)) == "label_result");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", U, BI)) == "ok" && label_verdict(ccam_m_op2("int_to_bytes", L, BI)) == "ok");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", T, BI)) == "label_result" && label_verdict(ccam_m_op2("int_to_bytes", C, BI)) == "label_result");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", D, BI)) == "label_result" && label_verdict(ccam_m_op2("int_to_bytes", L, TI)) == "label_result");
+    // Only numbers have the label.
+    Prog g = labelled(new List<CCAMMInstr>());
+    g.f.register_types.push("bool binary");
+    assert(ccam_m_validate(g.p).error == "invalid_type");
+}
+
+// The verdict on reading (or, with `set`, writing) an element of type `element`, at a position in register
+// `index`, into (or from) a register of type `value`.
+string element_verdict(string element, int index, string value, bool set) {
+    Prog g = labelled(new List<CCAMMInstr>());
+    g.p.descriptors.push(t_array("Row", element));
+    int row = g.f.register_types.len();
+    g.f.register_types.push("ref Row");
+    g.f.register_types.push(value);
+    List<CCAMMInstr> body = one(ccam_m_op3("array_get", row + 1, row, index));
+    if (set) { body = one(ccam_m_op3("array_set", row, index, row + 1)); }
+    body.push(ccam_m_const_i(I, 0));
+    body.push(ccam_m_op1("ret", I));
+    g.f.instructions = body;
+    CCAMMValidation v = ccam_m_validate(g.p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+test "v0.2-M labels: a number that a labelled position selects is labelled as it is read (decision 19, G2-16)" {
+    assert(element_verdict("int", I, "int", false) == "ok" && element_verdict("int", I, "int tainted", false) == "type_mismatch");
+    assert(element_verdict("int", TI, "int", false) == "label_position" && element_verdict("int", TI, "int tainted", false) == "ok");
+    assert(element_verdict("int", TI, "int binary", false) == "ok" && element_verdict("bool", TI, "bool tainted", false) == "ok");
+    // One of binary data gives a number of binary data.
+    assert(element_verdict("int", BI, "int", false) == "label_position" && element_verdict("int", BI, "int tainted", false) == "label_position");
+    assert(element_verdict("int", BI, "int binary", false) == "ok" && element_verdict("bool", BI, "bool tainted", false) == "ok");
+    assert(element_verdict("int tainted", BI, "int tainted", false) == "label_position" && element_verdict("int binary", BI, "int binary", false) == "ok");
+    // A label is never dropped or changed on the way, and text is not given one.
+    assert(element_verdict("int tainted", TI, "int", false) == "type_mismatch" && element_verdict("int binary", TI, "int tainted", false) == "type_mismatch");
+    assert(element_verdict("bytes trusted", TI, "bytes trusted", false) == "label_position" && element_verdict("bytes trusted", TI, "bytes tainted", false) == "type_mismatch");
+    assert(element_verdict("bytes tainted", BI, "bytes tainted", false) == "ok");
+    // Where a value lands says what the position was.
+    assert(element_verdict("int", BI, "int", true) == "label_position" && element_verdict("int tainted", BI, "int tainted", true) == "label_position");
+    assert(element_verdict("int binary", BI, "int binary", true) == "ok" && element_verdict("int", TI, "int tainted", true) == "type_mismatch");
 }
 
 test "v0.2-M labels: errors are located, in every function" {
@@ -364,6 +473,11 @@ test "v0.2-M labels: the concatenation table is closed" {
     want.push(ints8(-1, 0, 0, 0, 0, c, 0, 0));      // csv
     want.push(ints8(0, 0, 0, 0, 0, 0, 0, 0));       // sql
     want.push(ints8(0, 0, 0, 0, 0, 0, 0, 0));       // shell
+    // Binary data joins itself alone.
+    for (int k = 1; k <= 8; k += 1) {
+        assert(ccam_m_concat_label(k, CCAM_M_LABEL_BINARY) == 0 && ccam_m_concat_label(CCAM_M_LABEL_BINARY, k) == 0);
+    }
+    assert(ccam_m_concat_label(CCAM_M_LABEL_BINARY, CCAM_M_LABEL_BINARY) == CCAM_M_LABEL_BINARY);
     for (int a = 1; a <= 8; a += 1) {
         for (int b = 1; b <= 8; b += 1) {
             int r = ccam_m_concat_label(a, b);

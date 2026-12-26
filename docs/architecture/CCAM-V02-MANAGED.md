@@ -58,6 +58,7 @@ A register type is one of:
 | `bytes L?` | `None` or such a string |
 | `int?`, `bool?` | `None` or an integer / boolean (boxed: see section 5) |
 | `int tainted`, `bool tainted`, `int tainted?`, `bool tainted?` | The same, computed from input (section 4) |
+| `int binary`, `int binary?` | An integer read out of binary data, or computed from one (section 4) |
 | `cap K` | an effect capability of kind `K` (section 8) |
 
 There are no other types and no implicit conversions. `ref D` and `ref D?` are distinct;
@@ -303,6 +304,8 @@ the following, whatever the program says:
 | `tainted`, `trusted` | `html` / `log` / `csv` | `escape_html` / `escape_log` / `escape_csv` |
 | `tainted`, `trusted` | `trusted` (JSON or C text) | `escape_json` / `escape_c` |
 | any | `tainted` | `taint` (always allowed: it only loses trust) |
+| any but `secret` | `binary` | `bytes_of_text` |
+| `binary` | `tainted` | `text_of_bytes` (result `bytes tainted?`) |
 | `trusted` | `secret` | `secret_env` and the hashing intrinsics |
 
 **Integers and booleans.** Scalars drawn from input stay labelled (`int tainted`, `bool tainted`; the
@@ -312,7 +315,14 @@ numbers keep their label everywhere (decision 19). The entry's result, `exit`'s 
 length and every bound of an input effect are plain `int`. One result is not labelled: `bytes_eq` of a
 whole `tainted` value with fixed text that the same block spells out, which is a decision the program
 names (`IMPLICIT-FLOW-V0.1.md`, R6; `CCAM-V02-VALIDATOR.md` §3c). A position computed from input selects only
-labelled values.
+labelled values, and a plain number or truth value that it selects from an array is read with a label.
+
+**Binary data** (amendment 1, G2-16). `bytes binary` is data that is not text (the source's `Bytes`): it
+joins only binary data, no sink takes it, and it becomes text only through `text_of_bytes`, which
+gives `tainted` text of well-formed UTF-8 with no NUL, or `None`. An integer read out of it or
+computed from one is an `int binary` (`ByteInt`), and never an `int` or an `int tainted`; a comparison
+of one is a `bool tainted`. One such integer as a byte of text is `tainted`, and its digits are
+`tainted` or `log`. Wherever a rule speaks of input, binary data and its integers are input.
 
 **Choices.** A branch may test a labelled value. Where control repeats, what such a branch decides may
 not write, print, store, return or join fixed `log` or `csv` text that its encoder would have changed,
@@ -430,8 +440,8 @@ the first failing check determines the trap.
 | `init_global` | `field, src` | §5a; only in init; a second write is a validation error (defensive trap `already_initialised`). |
 | `ref_same` | `dst, a, b` | identity equality of two non-optional references of one descriptor, giving `bool`; only in policies and authorize (G2-5; SPEC: struct identity is not a general `==`). |
 | `check` | `cond, diag` | if `cond` is false, trap `check_failed` with detail `diag` (section 10). |
-| `secret_eq` | `dst, a, b` | constant-time comparison obligation (section 11). |
-| `intrinsic` | `dst, name, args` | a closed table of library primitives that are not expressible more cheaply in the machine (hashing, key derivation, `validate_*`, `escape_*`); each has a reference definition in Capstan and a declared label signature. Admitted: `escape_log`, `escape_html`, `escape_csv`, `escape_json`, `escape_c`, `validate_ident`, `validate_int`, `validate_path`, `validate_name` (one operand) and `validate_range` (the text and two integers). An escaper takes any text but `secret`; a validator takes `tainted` text, and one of paths `trusted` text too, and gives an optional (amendment 1, R1). Three more, `c_ident`, `c_string` and `c_concat`, only in the module of C source (G2-6), and `unmark`, only in the program that the validator pins whole (G2-15). |
+| `secret_eq` | `dst, a, b` | `a` is a `secret`, and `b` a `secret`, `trusted` or `tainted` (G2-8); the result is a `bool`, the program's own. Constant-time comparison obligation (section 11). A secret's `bytes_len` is public (G2-7). |
+| `intrinsic` | `dst, name, args` | a closed table of library primitives that are not expressible more cheaply in the machine (hashing, key derivation, `validate_*`, `escape_*`); each has a reference definition in Capstan and a declared label signature. Admitted: `escape_log`, `escape_html`, `escape_csv`, `escape_json`, `escape_c`, `validate_ident`, `validate_int`, `validate_path`, `validate_name` (one operand), `bytes_of_text` and `text_of_bytes` (one operand, G2-16), and `validate_range` (the text and two integers). An escaper takes any text but `secret`; a validator takes `tainted` text, and one of paths `trusted` text too, and gives an optional (amendment 1, R1). Three more, `c_ident`, `c_string` and `c_concat`, only in the module of C source (G2-6), and `unmark`, only in the program that the validator pins whole (G2-15). |
 | `effect` | `dst, cap, op, args` | section 8. |
 
 Globals are the record of §5a; there are no other globals.
@@ -464,17 +474,18 @@ A program can affect or observe the world only through `effect` instructions, an
 needs a capability value of the right kind. The entry function receives one capability
 of each kind the program's manifest declares; capabilities cannot be created any other
 way, cannot be stored in the heap except in records whose descriptor declares a
-capability field, and cannot be converted to anything.
+capability field (or, a `directory` or an `environment`, in an array of them), and cannot be converted to anything.
 
 | Kind | Operations |
 |---|---|
 | `stdout`, `stderr` | `print(bytes log)`, `println(bytes log)`, `write(bytes trusted)`, `flush` |
 | `stdin` | `read_line(max)`, `read_bytes(n)` (results `bytes tainted?`) |
 | `args` | `arg_count` (result `int tainted`), `arg(i, max)` (result `bytes tainted?`) |
-| `env` | `env(name, max)` (result `tainted?`), `secret_env(name)` (result `secret?`) |
+| `env` | `env(name, max)` (result `tainted?`; not admitted), `secret_env(name)` (result `secret?`); the lowering uses the operations of `host` instead |
 | `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17; decision 20 of 20 December 2026) |
 | `random` | `random_bytes(n)` |
-| `host` | `host_start_directory:R`, `host_temp_directory`, `host_arg_directory:R(i)`, `host_arg_parent:R(i)` (results `cap directory?`) |
+| `environment` | `env_get:NAME(max)` (result `bytes tainted?`), `host_close` |
+| `host` | `host_env:NAMES` (result `cap environment?`), `secret_env:NAME(max)` (result `bytes secret?`), `host_start_directory:R`, `host_temp_directory`, `host_arg_directory:R(i)`, `host_arg_parent:R(i)` (results `cap directory?`) |
 | `directory` | `dir_sub:R(path)` (result `cap directory?`); `dir_read(path, max)` (result `bytes tainted?`); `dir_list(max)`, `dir_list(path, max)` (result an optional reference to an array of `bytes tainted?`); `dir_error`; `dir_write`, `dir_create` (`path`, `bytes trusted`); `dir_write_html`, `dir_write_csv`, `dir_write_log` (`path`, `bytes` of that label); `dir_write_c`, `arg_write_c` (`path`, a `CSource`), only in the program that the validator pins whole; `dir_make(path)`, `dir_remove(path)`, `dir_remove_dir(path)` (results `int`); `host_close` |
 
 The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 December):
@@ -486,15 +497,31 @@ takes trusted text only. An argument longer than `max`, a line longer than its b
 bound of `arg` or `read_line` outside 0..2^20, or a count of `read_bytes` outside 0..2^30 is
 `effect_failed` (CWE-789), as in SPEC and the runtime; an index out of range and end of input
 give `None`, except that `read_bytes(0)` is always the empty string, even at end of input.
-The environment and random operations (G2-2c) are not yet admitted.
+The random operations (G2-2c) are not yet admitted.
+
+**The environment (G2-2c).** `host_env:LANG,HOME` gives an `environment`, which grants those variables and no
+others. The names are part of the operation's name, as a directory's rights are, so a reader of the document sees
+every variable a program can read, and no value chooses one. They are 1 to 32, each once, each a letter or `_`
+and then letters, digits and `_`, at most 128 bytes (`effect_names`). `env_get:LANG(max)` gives input's text, or
+`None` if the variable is not set. `secret_env:KEY(max)`, an operation of `host`, gives a secret.
+
+- A program that reads a variable grants it somewhere (`env_not_granted`), and none that it reads as a secret is
+  also granted (`env_secret_granted`, CWE-200). The older kind `env` names its variable in a register, so a
+  program with that kind grants nothing.
+- Whether the environment at hand grants the variable is asked when the program runs: a closed one stops it with
+  `effect_failed` (CWE-672), and one that does not grant it with CWE-862, in that order and before the bound. A
+  bound outside 0..2^20 or a longer value is `effect_failed` (CWE-789).
+- An `environment`, like a `directory`, may be none, may be held in a record or an array, and is a value that a
+  policy's roles must cover.
+- The record of a run gives the variables. It has no set-user-ID process, in which the runtimes give `None`.
 
 **Directories (G2-2b).** The language opens a file only beneath a directory it was given, by a path that has
 no way out of it. So does the profile, and nothing in it turns text into a place.
 
 - `host` is the right to begin with a directory. Only the entry is given it, as the source allows only
   `main` to begin with one. `directory` is one directory. No manifest can ask for one: a value of that kind
-  comes only from the operations above. It is the one kind that has an optional type, since asking for a
-  directory can fail.
+  comes only from the operations above. It and `environment` are the kinds that have an optional type, since asking
+  for one can fail.
 - `R` is the rights, one or more of `read`, `write`, `create` and `list` in that order, joined by dots
   (`dir_sub:read.list`). They are part of the operation's name because the language requires fixed text: a
   reader of the document, or a tool, sees every right a program can have. `dir_sub` cannot give a right that its

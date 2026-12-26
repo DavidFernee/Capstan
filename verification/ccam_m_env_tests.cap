@@ -1,0 +1,192 @@
+// The environment of CCAM v0.2-M (amendment 1, G2-2 part c; migration plan step 2.10), and what may be asked of
+// a secret (G2-7, G2-8): the variables in an operation's name, what the program may read of them, and a machine
+// that reads them. Whole programs are compared with their build in tests/test_ccam_m_data.py.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+
+// Registers: 0 the host, 1 an environment that may be none, 2 one that is there, 3 text and 4 a secret that may be
+// none, 5 a number, 6 a truth value, 7 to 10 text of the program's, of input, a secret and markup.
+Prog blank() {
+    List<string> types = names("cap environment?", "cap environment", "bytes tainted?", "bytes secret?");
+    types.push("int");
+    types.push("bool");
+    types.push("bytes trusted");
+    types.push("bytes tainted");
+    types.push("bytes secret");
+    types.push("bytes html");
+    return prog(names("host", "", "", ""), types, "int");
+}
+
+string said(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+// A program whose one instruction of interest is this, with every register given a value first.
+string said_of(CCAMMInstr ins) {
+    Prog g = blank();
+    given(g, "A,B");
+    emit(g, ins);
+    emit(g, ccam_m_op1("ret", 5));
+    return said(g.p);
+}
+
+// Asks for an environment with these variables and one secret, and ends with status 7 if either is none.
+void given(Prog g, string granted) {
+    g.p.literals.push(ccam_m_ascii("abc"));
+    emit(g, ccam_m_const_i(5, 3));                                                     // 0
+    emit(g, ccam_m_bytes_lit(7, 0));                                                   // 1
+    emit(g, ccam_m_bytes_lit(8, 0));                                                   // 2
+    emit(g, ccam_m_effect(1, true, 0, "host_env:" + granted, ccam_m_ints0()));         // 3
+    emit(g, ccam_m_effect(4, true, 0, "secret_env:K", ccam_m_ints1(5)));               // 4
+    emit(g, ccam_m_branch_none(1, 7, 6));                                              // 5
+    emit(g, ccam_m_branch_none(4, 7, 9));                                              // 6
+    emit(g, ccam_m_const_i(5, 7));                                                     // 7
+    emit(g, ccam_m_op1("ret", 5));                                                     // 8
+    emit(g, ccam_m_op2("unwrap", 2, 1));                                               // 9
+    emit(g, ccam_m_op2("unwrap", 9, 4));                                               // 10
+}
+
+CCAMMInput world(string a, string k) {
+    CCAMMInput input = ccam_m_input();
+    input.env_names.push("AA");
+    input.env_values.push(ccam_m_ascii("wrong"));
+    input.env_names.push("A");
+    input.env_values.push(ccam_m_ascii(a));
+    input.env_names.push("A");
+    input.env_values.push(ccam_m_ascii("the second"));
+    input.env_names.push("K");
+    input.env_values.push(ccam_m_ascii(k));
+    return input;
+}
+
+test "v0.2-M environment: the variables are in the operation's name" {
+    assert(ccam_m_effect_names("host_env:A").len() == 1 && ccam_m_effect_names("host_env:A,_b9,C").len() == 3);
+    assert(ccam_m_effect_names("host_env:A,_b9,C")[1] == "_b9" && ccam_m_effect_names("env_get:LANG")[0] == "LANG");
+    List<string> bad = new List<string>();
+    bad.push("host_env"); bad.push("host_env:"); bad.push("host_env:A,"); bad.push("host_env:,A"); bad.push("host_env:A,,B");
+    bad.push("host_env:A,A"); bad.push("host_env:9A"); bad.push("host_env:A B"); bad.push("host_env:A=B"); bad.push("host_env:A:B");
+    bad.push("host_env:*"); bad.push("env_get:A,B"); bad.push("secret_env:A,B");
+    for (int i = 0; i < bad.len(); i += 1) { assert(ccam_m_effect_names(bad[i]).len() == 0); }
+    // At most 128 bytes in a name, and 32 names.
+    string long = "";
+    for (int i = 0; i < 128; i += 1) { long += "x"; }
+    assert(ccam_m_effect_names("env_get:" + long).len() == 1 && ccam_m_effect_names("env_get:" + long + "x").len() == 0);
+    string many = "host_env:V0";
+    for (int i = 1; i < 32; i += 1) { many += ",V" + int_to_str(i); }
+    assert(ccam_m_effect_names(many).len() == 32 && ccam_m_effect_names(many + ",V32").len() == 0);
+    assert(said_of(ccam_m_effect(1, true, 0, "host_env:A,A", ccam_m_ints0())) == "effect_names");
+    assert(said_of(ccam_m_effect(3, true, 2, "env_get", ccam_m_ints1(5))) == "effect_names");
+}
+
+test "v0.2-M environment: signatures" {
+    assert(said_of(ccam_m_effect(1, true, 0, "host_env:C", ccam_m_ints0())) == "ok");
+    assert(said_of(ccam_m_effect(3, true, 2, "env_get:A", ccam_m_ints1(5))) == "ok");
+    assert(said_of(ccam_m_effect(4, true, 0, "secret_env:L", ccam_m_ints1(5))) == "ok");
+    assert(said_of(ccam_m_effect(0, false, 2, "host_close", ccam_m_ints0())) == "ok");
+    assert(said_of(ccam_m_effect(1, true, 0, "host_env:C", ccam_m_ints1(5))) == "effect_signature");
+    assert(said_of(ccam_m_effect(3, true, 2, "env_get:A", ccam_m_ints0())) == "effect_signature");
+    assert(said_of(ccam_m_effect(0, false, 2, "env_get:A", ccam_m_ints1(5))) == "effect_signature");
+    assert(said_of(ccam_m_effect(5, true, 2, "host_close", ccam_m_ints0())) == "effect_signature");
+    // What is read is input's text or a secret, and nothing else.
+    assert(said_of(ccam_m_effect(4, true, 2, "env_get:A", ccam_m_ints1(5))) == "type_mismatch");
+    assert(said_of(ccam_m_effect(3, true, 0, "secret_env:L", ccam_m_ints1(5))) == "type_mismatch");
+    assert(said_of(ccam_m_effect(3, true, 2, "env_get:A", ccam_m_ints1(7))) == "type_mismatch");
+    // Each belongs to its own authority, and an environment that may be none reads nothing.
+    assert(said_of(ccam_m_effect(3, true, 0, "env_get:A", ccam_m_ints1(5))) == "unknown_effect");
+    assert(said_of(ccam_m_effect(4, true, 2, "secret_env:L", ccam_m_ints1(5))) == "unknown_effect");
+    assert(said_of(ccam_m_effect(1, true, 2, "host_env:A", ccam_m_ints0())) == "unknown_effect");
+    assert(said_of(ccam_m_effect(3, true, 2, "dir_error", ccam_m_ints0())) == "unknown_effect");
+    assert(said_of(ccam_m_effect(3, true, 1, "env_get:A", ccam_m_ints1(5))) == "type_mismatch");
+    assert(said(prog(names("environment", "", "", ""), none_list(), "void").p) == "invalid_capability_kind");
+}
+
+test "v0.2-M environment: what is read as text is granted, and what is secret is not" {
+    assert(said_of(ccam_m_effect(3, true, 2, "env_get:C", ccam_m_ints1(5))) == "env_not_granted");
+    assert(said_of(ccam_m_effect(3, true, 2, "env_get:K", ccam_m_ints1(5))) == "env_not_granted");
+    assert(said_of(ccam_m_effect(4, true, 0, "secret_env:A", ccam_m_ints1(5))) == "env_secret_granted");
+    assert(said_of(ccam_m_effect(1, true, 0, "host_env:C,K", ccam_m_ints0())) == "env_secret_granted");
+    // `env` names a secret's variable in a register, where nobody can see which it is.
+    Prog g = prog(names("host", "env", "", ""), names("cap environment?", "int", "", ""), "int");
+    emit(g, ccam_m_const_i(3, 0));
+    emit(g, ccam_m_effect(2, true, 0, "host_env:A", ccam_m_ints0()));
+    emit(g, ccam_m_op1("ret", 3));
+    assert(said(g.p) == "env_secret_granted");
+}
+
+// Reads A and compares it with the secret: 1 if they are the same, 2 if not, and 9 if A is not set.
+CCAMMMachine reads(string granted, int max, bool closed, CCAMMInput input) {
+    Prog g = blank();
+    given(g, granted);
+    // The program grants A somewhere, so that whether this environment does is asked when it runs.
+    emit(g, ccam_m_effect(1, true, 0, "host_env:A", ccam_m_ints0()));                  // 11
+    emit(g, ccam_m_const_i(5, max));                                                   // 12
+    if (closed) { emit(g, ccam_m_effect(0, false, 2, "host_close", ccam_m_ints0())); } else { emit(g, ccam_m_const_i(5, max)); }
+    emit(g, ccam_m_effect(3, true, 2, "env_get:A", ccam_m_ints1(5)));                  // 14
+    emit(g, ccam_m_branch_none(3, 16, 18));                                            // 15
+    emit(g, ccam_m_const_i(5, 9));                                                     // 16
+    emit(g, ccam_m_op1("ret", 5));                                                     // 17
+    emit(g, ccam_m_op2("unwrap", 8, 3));                                               // 18
+    emit(g, ccam_m_op3("secret_eq", 6, 9, 8));                                         // 19
+    emit(g, ccam_m_branch(6, 21, 23));                                                 // 20
+    emit(g, ccam_m_const_i(5, 1));                                                     // 21
+    emit(g, ccam_m_op1("ret", 5));                                                     // 22
+    emit(g, ccam_m_const_i(5, 2));                                                     // 23
+    emit(g, ccam_m_op1("ret", 5));                                                     // 24
+    return run_with(g.p, cfg(), input);
+}
+
+test "v0.2-M environment: a machine reads what it was given" {
+    assert(halts(reads("A,B", 3, false, world("abc", "abc")), 1));
+    assert(halts(reads("A", 5, false, world("hello", "abc")), 2));
+    assert(halts(reads("A", 0, false, world("", "")), 1));
+    // Not set is none; one whose name only begins so is another.
+    CCAMMInput unset = world("", "abc");
+    unset.env_names[1] = "a";
+    unset.env_names[2] = "A=";
+    assert(halts(reads("A", 5, false, unset), 9));
+    // No secret: the program sees that it is none.
+    CCAMMInput none_there = world("", "");
+    none_there.env_names[3] = "L";
+    assert(halts(reads("A", 5, false, none_there), 7));
+    CCAMMMachine m = reads("A", 4, false, world("hello", "abc"));
+    assert(traps(m, "effect_failed", 14) && ccam_m_outcome(m).detail == "CWE-789");
+    assert(traps(reads("A", -1, false, world("", "abc")), "effect_failed", 14));
+    assert(traps(reads("A", 1048577, false, world("", "abc")), "effect_failed", 14));
+    m = reads("B,AB", 5, false, world("", "abc"));
+    assert(traps(m, "effect_failed", 14) && ccam_m_outcome(m).detail == "CWE-862");
+    // A closed one is closed for good, whatever it granted and whatever the bound.
+    m = reads("B", -1, true, world("", "abc"));
+    assert(traps(m, "effect_failed", 14) && ccam_m_outcome(m).detail == "CWE-672");
+    // The secret's bound is 3.
+    m = reads("A", 5, false, world("", "abcd"));
+    assert(traps(m, "effect_failed", 4) && ccam_m_outcome(m).detail == "CWE-789");
+}
+
+test "v0.2-M secrets: a length and a comparison are all that a secret gives" {
+    assert(said_of(ccam_m_op2("bytes_len", 5, 9)) == "ok");
+    assert(said_of(ccam_m_op4("bytes_slice", 9, 9, 5, 5)) == "label_secret_read");
+    assert(said_of(ccam_m_op3("secret_eq", 6, 9, 9)) == "ok");
+    assert(said_of(ccam_m_op3("secret_eq", 6, 9, 7)) == "ok" && said_of(ccam_m_op3("secret_eq", 6, 9, 8)) == "ok");
+    // The secret comes first, and is not compared with text of a sink's.
+    assert(said_of(ccam_m_op3("secret_eq", 6, 7, 9)) == "label_operand" && said_of(ccam_m_op3("secret_eq", 6, 7, 8)) == "label_operand");
+    assert(said_of(ccam_m_op3("secret_eq", 6, 9, 10)) == "label_operand");
+    assert(compares("abc") && !compares("abd") && !compares("ab") && !compares(""));
+}
+
+// Does the machine find the secret k equal to "abc"?
+bool compares(string k) {
+    Prog g = blank();
+    given(g, "A");
+    emit(g, ccam_m_op3("secret_eq", 6, 9, 8));                                         // 11
+    emit(g, ccam_m_branch(6, 13, 15));                                                 // 12
+    emit(g, ccam_m_const_i(5, 1));                                                     // 13
+    emit(g, ccam_m_op1("ret", 5));                                                     // 14
+    emit(g, ccam_m_const_i(5, 0));                                                     // 15
+    emit(g, ccam_m_op1("ret", 5));                                                     // 16
+    CCAMMMachine m = run_with(g.p, cfg(), world("", k));
+    assert(ccam_m_outcome(m).kind == CCAM_M_OUT_HALT);
+    return halts(m, 1);
+}

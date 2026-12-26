@@ -122,10 +122,10 @@ question.
 | I8: CCAM mirrors each source rule in the same release | the label checker | The rule for steps 2.14 and 2.11: no CCAM label rule lands before, or after, its source rule |
 | `join` | Library function over `bytes_concat` | Library; lowered for `string` (2.4) and `Tainted` (2.14) |
 | `Tainted` | `bytes tainted` | Direct; lowered (2.14, first part). Its sources are the rest of 2.10 |
-| `Secret`, `secret_eq` | `bytes secret`, `secret_eq` | Direct; `secret_env` admitted; `Secret` being Move is not represented (P7) |
+| `Secret`, `secret_eq` | `bytes secret`, `secret_eq` | Direct, wherever a `Secret` may stand; `secret_env:NAME`. `Secret` being Move is not represented (P7), and matters only to actors |
 | `Html`, `LogText`, `CsvText` | labels `html`, `log`, `csv` | Labels direct; joins as G1-9 (accepted); `LogText` lowered (2.10) |
 | `escape_*`, `validate_*` | intrinsics that compute their result (R1) | Lowered (2.10, 2.11), but for `url`, whose result is a restricted record (G2-6) |
-| `Bytes`, `ByteBuffer`, `ByteInt` (S2: binary data is not text) | `bytes` with a **binary** label (P16), or a restricted descriptor; `ByteInt` as a labelled integer | **Blocked (P16, step 2.14)**: nothing in CCAM today stops binary data from becoming text; S2's rules (no sink, no conversion but the `text_of_bytes` decoder, which gives `tainted?`) need a label or a descriptor the validator checks |
+| `Bytes`, `ByteBuffer`, `ByteInt` (S2: binary data is not text) | `bytes` with a **binary** label (P16), or a restricted descriptor; `ByteInt` as a labelled integer | Yes (step 2.14): `bytes binary` and `int binary`, whose rules are S2's (no sink, no conversion but the `text_of_bytes` decoder, which gives `tainted?`), checked by the label checker; a `ByteBuffer` is a list of `int binary` |
 | `Box<T>` and other generic library structs | records after monomorphisation (G1-14) | Direct |
 | `print`/`println` (the compiler encodes computed parts), `flush`, `exit` | `print` and `println` of `log` after `escape_log` (G1-11), `flush`, `exit` | Lowered (2.10, 2.14) |
 | `stdout_write` (data channel) | `write` of `trusted` (G1-11) | Direct once the output split lands |
@@ -146,7 +146,7 @@ question.
 | `args()` | `Args`: `arg_count`, `arg` (G2-2) | Lowered (2.10) |
 | `read_line`, `read_bytes` | `StandardInput` (G2-2) | Lowered (2.10) |
 | Path types (`Directory`, `RelPath`, `PathName`), `dir_*`, `host_*`, `arg_name` | `Directory` capabilities from the input record's preopens (§3.1); `RelPath`/`PathName` as restricted descriptors (G2-6) | Lowered (2.10), but for the writers of `Bytes` and JSON |
-| `host_env`/`env_get` (`Environment`) | `env.env` | Blocked (Q-E1, P4) |
+| `host_env`/`env_get` (`Environment`) | `host_env:NAMES`, `env_get:NAME` on a `cap environment` | Direct (step 2.10) |
 | `StandardOutput`, clock | capabilities (G2-2) | Blocked on implementation (group 2 stack) |
 | Display, shared memory, TCP/UDP, `NetAddress` | capabilities (G2-2) | **Rejected fail-closed** by the validator until something lowered needs them (the compiler uses none); each is a **gate on step 3.7** |
 | `hash`, `hash_verify`, Seachest's built-ins, `os_random_bytes` | library code (G1-8); `Random` | Blocked (P1, Q-E1); Seachest's labelled interface (decision 1 of 14 December) and compare-only digests (14b) |
@@ -219,7 +219,7 @@ question.
   other than `api.cap` is `seachest_internal`, but for the one program that the validator pins whole
   (G2-15), whose digest covers those calls and what they reach.
 - **Secret.** The label, `secret_env`, `secret_eq`, confinement and wiping are done. Still
-  missing: Move semantics (P7, step 2.15) and the length question (Q-S1, G2-7).
+  missing: Move semantics (P7, step 2.15). (The length question, Q-S1, is decided: G2-7.)
 - **Tainted labels.** The label and its sink rules are done, but no source of tainted bytes is
   admitted yet: every input effect is open (Q-E1, G2-2). The sanitisers are decided as
   intrinsics (R1, which replaces G1-7). They have landed (steps 2.10 and 2.11), each with its rule in
@@ -358,7 +358,7 @@ programs of two modules and of generated ones, and requires eight wrong lowering
 `tests/accept` gains almost nothing, since nearly every program there prints (2.10).
 
 Limits, each refused rather than lowered some other way, except the last two:
-- Binary data (`ByteInt`, `Bytes`) waits for P16 (2.14). (Numbers labelled as input, refused when
+- Binary data (`ByteInt`, `Bytes`) waited for P16 (2.14, below). (Numbers labelled as input, refused when
   this was written, are lowered since the first part of 2.14.)
 - Names private to two modules cannot meet in one function: constants whose types are private to
   two different modules, and in a program of several modules a closure that captures a private type
@@ -433,8 +433,24 @@ capability for each of `args` and `stdin` passed as output's is.
 - **The driver** (`tools/ccam_m_eval.cap`) runs a program on the arguments after `--` and on its own standard
   input.
 - **Checked by** four programs run on 39 command lines and inputs, as builds and in the evaluator.
-- **Still to come in 2.10:** the environment (`secret_env`, whose result is a `Secret` and so waits for
-  2.15).
+- **The environment** came last, on 26 December 2026 (below).
+
+**Step 2.10, last part (26 December 2026): the environment and secrets (G2-2c, G2-7, G2-8).** `Environment`, `host_env`,
+`env_get`, `secret_env`, `Secret` and `secret_eq` are lowered.
+- **The variables are in the operation's name,** `host_env:A,B`, as a directory's rights are. The validator checks over the
+  whole program that no variable is both granted and read as a secret, as the source's checker does (CWE-200).
+- **A `Secret`** is `bytes secret` wherever it may stand. It has no other form in CCAM, so nothing but `secret_eq` and its
+  length can be asked of it. That it is Move matters only to actors, which come with concurrency.
+- **Bounds.** A variable is read with the largest bound and then measured, so that the message is the source's. A closed
+  `Environment`, or one that does not grant the variable, stops inside the effect, with the same status and CWE and
+  without the message.
+- **Changes to the validator, to review.** A capability that a program asks for (a directory, an environment) may be
+  held in an array; before, only a record could hold one. `secret_eq` takes text as its second operand, and
+  `bytes_len` a secret, as decided.
+- **The driver** gives the program the variables named with `--env NAME=VALUE` and never its own.
+- **Not modelled:** a set-user-ID process, in which the runtimes give `None`.
+- **Checked by** vectors (`verification/ccam_m_env_tests.cap`), three programs on 14 environments, one of them the
+  program that the C and native backends and stage 0 are compared on, and two wrong lowerings.
 
 **Step 2.11 (26 December 2026): escapers and validators.** `escape_html`, `escape_csv`, `escape_json`,
 `escape_c`, `validate_ident`, `validate_int` and `validate_range` are intrinsics of the profile, and `Html` and
@@ -483,8 +499,8 @@ and `validate_path`, `validate_name`, `path_join`, `path_name`, `path_parent`, `
 - **Checked by** a program of every operation run on 12 command lines and 40 generated programs of 40
   operations, against their builds: output, status, and the names, kinds and bytes left on the disk. Nine
   deliberately wrong models are each told apart.
-- **Refused for now:** the writers of `Bytes` and JSON, until those types are lowered. (`dir_write_c`, `arg_write` and
-  `arg_write_c` came with step 2.13.)
+- **Refused for now:** the writers of JSON, until that type is lowered. No writer takes `Bytes`, which is not a file's
+  content. (`dir_write_c`, `arg_write` and `arg_write_c` came with step 2.13.)
 - **Known limits of the driver, not of the profile.** One directory that is named in two ways, by a link, `..` or an
   absolute path as well as from the start directory, is two to the machine, so a change through one name is not
   seen through the other. Every file is taken to be one the user may write. The run stops, saying that it is
@@ -511,7 +527,24 @@ results, fields, payloads, elements, optionals, and the elements of lists and ma
 - **Checked by** seven programs written for a rule each, 40 generated ones over labelled values, and four more
   wrong lowerings that must be told from the build (`tests/test_ccam_m_data.py`), and by vectors for
   each rule of the label checker.
-- **Still to come in 2.14:** `ByteInt` and `Bytes` (P16) and compare-only digests.
+- **Still to come in 2.14:** compare-only digests. (`ByteInt` and `Bytes` came with its second part, below.)
+
+**Step 2.14, second part (26 December 2026): binary data (P16, G2-16).** `Bytes`, `ByteBuffer` and `ByteInt` are
+lowered wherever a value may stand. Every program of `tests/accept` and `tests/runtime` about them ends as its
+build does, with the same message, line and CWE.
+- **The label.** `bytes binary` and `int binary`, as approved. It counts as input wherever a rule speaks of input. A
+  number computed from binary data never becomes an `int` or an `int tainted`, so text is not rebuilt from it but as
+  untrusted text; `CCAM-V02-MANAGED.md` §4 has the rules.
+- **Two intrinsics,** `bytes_of_text` and `text_of_bytes`. The second is the only way from binary data to text.
+- **A `ByteBuffer`** is a list of `int binary` of a type of its own, `core.list:ByteBuffer`. `push` and `set` check each value, and
+  `freeze` joins them, each half and then the two. `append` pushes one byte at a time, since the length of an array is
+  a number of the program's own (decision 19).
+- **One change to the validator, to review.** `array_get` at a labelled position could read only labelled elements. A
+  plain number or truth value may now be read there too, into a register with the label, as SPEC gives
+  `table[t.len()]`. The label checker still asks for the label, so this only loses trust.
+- **Checked by** vectors for each rule of the label checker and for the decoder (against Python's), programs written for
+  a rule each, 24 generated ones over buffers, slices and numbers, and four wrong lowerings that must be told from
+  the build (`tests/test_ccam_m_data.py`).
 
 **Step 2.12 (26 December 2026): policies, grants and sensitive structs.** Every program of `tests/accept` and
 `tests/runtime` about them that uses no other step's features lowers and ends as its build does, with the

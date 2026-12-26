@@ -36,6 +36,7 @@ export const int CCAM_M_V_NONE = 4;
 export const int CCAM_M_V_CAP = 5;
 // G2-2b: a directory the program holds, by its number among those of the run.
 export const int CCAM_M_V_DIRECTORY = 6;
+export const int CCAM_M_V_ENVIRONMENT = 7;
 
 export const int CCAM_M_OBJ_RECORD = 1;
 export const int CCAM_M_OBJ_ARRAY = 2;
@@ -103,6 +104,12 @@ export struct CCAMMInput {
     List<CCAMMPlace> places;
 }
 
+// An environment that the program was given: the variables it may read, until it is closed.
+struct CCAMMEnvironment {
+    List<string> names;
+    bool closed;
+}
+
 export struct CCAMMConfig {
     int max_steps;
     int max_depth;
@@ -160,6 +167,8 @@ export opaque struct CCAMMMachine {
     // The files, and whether the machine waits to be told of one (G2-2b).
     CCAMMFiles files;
     bool waiting;
+    // The environments it was given, by number (G2-2c).
+    List<CCAMMEnvironment> environments;
     CCAMMConfig config;
     CCAMMInput input;
     List<CCAMMFrame> frames;
@@ -268,7 +277,7 @@ CCAMMMachineResult ccam_m_machine_of(CCAMMValidated v, CCAMMConfig config, CCAMM
         max_steps: config.max_steps, max_depth: config.max_depth,
         heap_guarantee: config.heap_guarantee, collect_every: config.collect_every
         },
-        globals_obj: -1, in_init: false, stdin_pos: 0, files: files, waiting: false,
+        globals_obj: -1, in_init: false, stdin_pos: 0, files: files, environments: new List<CCAMMEnvironment>(), waiting: false,
         input: own, frames: new List<CCAMMFrame>(), depth: 0, heap: new List<CCAMMObject>(),
         steps: 0, halted: false, outcome: ccam_m_running(), trace: new List<CCAMMEvent>(),
         peak_reachable: 0, mark: new List<int>(), epoch: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), exit_wipes: 0, collector_defect: false
@@ -1117,8 +1126,10 @@ bool ccam_m_exec_intrinsic(CCAMMMachine m, string name, int dst, List<int> args)
         ccam_m_put(m, dst, ccam_m_vnone());
         return true;
     }
-    if (name == "validate_ident" || ccam_m_intrinsic_of_path(name)) {
+    if (name == "bytes_of_text") { return ccam_m_new_bytes(m, dst, s); }
+    if (name == "validate_ident" || name == "text_of_bytes" || ccam_m_intrinsic_of_path(name)) {
         bool valid = false;
+        if (name == "text_of_bytes") { valid = ccam_m_is_text(s); }
         if (name == "validate_ident") { valid = ccam_m_is_ident(s); }
         if (name == "validate_path") { valid = ccam_m_is_path(s); }
         if (name == "validate_name") { valid = ccam_m_is_name(s, 0, s.len()); }
@@ -1250,6 +1261,8 @@ bool ccam_m_exec_ret(CCAMMMachine m, CCAMMFrame f, CCAMMInstr ins, bool value) {
 // The largest bound arg and read_line accept (SPEC: a single argument, or a line, at most 2^20
 // bytes).
 export const int CCAM_M_MAX_INPUT_BOUND = 1048576;
+// How many environments a run may be given.
+const int CCAM_M_MAX_ENVIRONMENTS = 65536;
 
 // The largest count read_bytes accepts (SPEC and the runtime's cap_read_bytes: 0..2^30). The
 // machine allocates only the bytes it reads, never the count.
@@ -1284,6 +1297,13 @@ bool ccam_m_put_directory(CCAMMMachine m, int dst, CCAMMFileResult r) {
 bool ccam_m_exec_host(CCAMMMachine m, CCAMMInstr ins) {
     string op = ccam_m_effect_base(ins.name);
     int dst = ins.regs[0];
+    if (op == "secret_env") { return ccam_m_exec_variable(m, ins); }
+    if (op == "host_env") {
+        if (m.environments.len() >= CCAM_M_MAX_ENVIRONMENTS) { return ccam_m_fault(m, "heap_exhausted"); }
+        m.environments.push(new CCAMMEnvironment{names: ccam_m_effect_names(ins.name), closed: false});
+        ccam_m_put(m, dst, ccam_m_v(CCAM_M_V_ENVIRONMENT, m.environments.len() - 1, false));
+        return true;
+    }
     if (ccam_m_files_full(m.files)) { return ccam_m_fault(m, "heap_exhausted"); }
     if (op == "host_temp_directory") {
         ccam_m_put(m, dst, ccam_m_v(CCAM_M_V_DIRECTORY, ccam_m_files_temporary(m.files), false));
@@ -1309,6 +1329,35 @@ bool ccam_m_exec_host(CCAMMMachine m, CCAMMInstr ins) {
         return true;
     }
     return ccam_m_put_directory(m, dst, ccam_m_files_issue(m.files, kind, i, rights));
+}
+
+// An operation on environment e (ENV-CAPABILITY-V0.1). A closed one, and a variable that it does not grant, stop
+// the program, in that order and before anything is read.
+bool ccam_m_exec_environment(CCAMMMachine m, CCAMMInstr ins, int e) {
+    if (ins.name == "host_close") {
+        m.environments[e].closed = true;
+        return true;
+    }
+    if (m.environments[e].closed) { ccam_m_fault_at(m, "effect_failed", "CWE-672"); return false; }
+    if (!ccam_m_listed(m.environments[e].names, ccam_m_effect_names(ins.name)[0])) { ccam_m_fault_at(m, "effect_failed", "CWE-862"); return false; }
+    return ccam_m_exec_variable(m, ins);
+}
+
+// The variable that the operation's name gives: None if it is not set. The first of that name counts, as for
+// getenv(). One longer than the bound stops the program (CWE-789).
+bool ccam_m_exec_variable(CCAMMMachine m, CCAMMInstr ins) {
+    string name = ccam_m_effect_names(ins.name)[0];
+    int max = ccam_m_get(m, ins.args[0]).i;
+    if (max < 0 || max > CCAM_M_MAX_INPUT_BOUND) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+    for (int i = 0; i < m.input.env_names.len(); i += 1) {
+        if (m.input.env_names[i] != name) { continue; }
+        if (m.input.env_values[i].len() > max) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+        List<int> b = new List<int>();
+        for (int k = 0; k < m.input.env_values[i].len(); k += 1) { b.push(m.input.env_values[i][k]); }
+        return ccam_m_new_bytes(m, ins.regs[0], b);
+    }
+    ccam_m_put(m, ins.regs[0], ccam_m_vnone());
+    return true;
 }
 
 // The text of byte string o.
@@ -1436,6 +1485,7 @@ bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
     int capreg = ins.regs[ins.regs.len() - 1];
     if (!ccam_m_readable(m, capreg) || !ccam_m_read_all(m, ins.args)) { return false; }
     if (ccam_m_get(m, capreg).kind == CCAM_M_V_DIRECTORY) { return ccam_m_exec_directory(m, ins, ccam_m_get(m, capreg).i); }
+    if (ccam_m_get(m, capreg).kind == CCAM_M_V_ENVIRONMENT) { return ccam_m_exec_environment(m, ins, ccam_m_get(m, capreg).i); }
     if (ccam_m_get(m, capreg).kind != CCAM_M_V_CAP) { return ccam_m_fault(m, "invalid_reference"); }
     if (ccam_m_get(m, capreg).i == CCAM_M_CAP_HOST) { return ccam_m_exec_host(m, ins); }
     string op = ins.name;

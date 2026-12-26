@@ -40,6 +40,7 @@ GENERATED = 60
 MAPS = 16
 PRINTING = 40
 LABELLED = 40
+BINARY = 24
 
 RESULT = "enum Result<T, E> { Ok(T value), Err(E error) }\n"
 # Shared by the programs below: a trace of the order things happen in, and lists to fail on.
@@ -114,6 +115,42 @@ T pass<T>(T x) { T y = x; return y; }
 Result<Ref, string> try_get(Obj o, int i) { if (i % 2 == 1) { return Result<Ref, string>.Err($"busy {i}"); } return Result.Ok(get(o)); }
 Pair swap(Pair p, Ref with) { Ref old = p.a; p.a = with; if (let b = p.b) { put(b); } p.b = old; return p; }
 """),
+    "binary": main_of("""    ByteBuffer b = byte_buffer(l_of(3).len());
+    for (int i = 0; i < 21; i += 1) { b.push(i * 12); }
+    Bytes all = b.freeze();
+    b.append(all.slice(3, all.at(1)));
+    b.append(b.freeze());
+    b.set(b.len() - 1, 255);
+    b.set(0, all.at(2));
+    println($"{b.len()} {b.at(0)} {b.at(b.len() - 1)} {all.len()}");
+    Bytes text = bytes("a\\0" + "é");
+    if (text == bytes_of_text("a" + char_str(0) + "é")) { println("same"); }
+    if (text != text.slice(0, 2)) { println("other"); }
+    if (let t = text_of_bytes(text.slice(2, 4))) { println(escape_log(t) + escape_log(char_str(text.at(0)))); }
+    if (let t = text_of_bytes(text)) { println("text"); }
+    List<ByteInt> seen = new List<ByteInt>();
+    for (int i = 0; i < all.len(); i += 5) { seen.push(all.at(i) ^ 85); }
+    seen.sort();
+    seen.push(-1);
+    if (let none_of = bytes_of_list(seen)) { println("a byte"); }
+    if (let last = seen.pop()) { println(int_to_str(last) + "," + int_to_str(sum(seen, l_of(9)))); }
+    if (let some = bytes_of_list(seen)) { println(int_to_str(some.at(0)) + " " + int_to_str(some.len())); }
+    if (let some = bytes_of_list(l_of(256))) { println(int_to_str(some.at(255))); }
+    if (let some = bytes_of_list(l_of(257))) { println("too much"); }
+    if (let some = bytes_of_list(l_of(0))) { println("empty " + int_to_str(some.len())); }
+    return 0;""", """List<int> l_of(int n) { List<int> l = new List<int>(); for (int i = 0; i < n; i += 1) { l.push(i); } return l; }
+ByteInt sum(List<ByteInt> l, List<int> table) {
+    ByteInt s = 0;
+    for (int i = 0; i < l.len(); i += 1) { s = s * 3 + table[l[i] % table.len()]; }
+    return s;
+}
+"""),
+    "binary_position_first": failing("ByteBuffer b = byte_buffer(9); b.push(1); b.set(\n        x, 300);"),
+    "binary_byte": failing("ByteBuffer b = byte_buffer(9); b.push(1); b.set(x - 1, x - 2);"),
+    "binary_push": failing("ByteBuffer b = byte_buffer(9); b.push(255); b.push(255 + x);"),
+    "binary_capacity": failing("ByteBuffer b = byte_buffer((1 << 30) + x); b.push(1);"),
+    "binary_reversed": failing("Bytes b = bytes(\"abcd\").slice(x + 2, x + 1); println(int_to_str(b.len()));"),
+    "binary_part_of_a_part": failing("Bytes b = bytes(\"abcd\").slice(x, 3); println(int_to_str(b.at(1))); println(int_to_str(b.at(2)));"),
     "grant_every_kind": roles('f(g, u, S.D(T.Y(4), true), 5, true, "x", u, l)'),
     "grant_other_object": roles('f(g, w, S.D(T.Y(4), true), 5, true, "x", u, l)'),
     "grant_other_variant": roles('f(g, u, S.C, 5, true, "x", u, l)'),
@@ -570,6 +607,36 @@ def mixed(k):
 
 # Programs that read input (step 2.10), with the command lines and standard input each is run with.
 READING = {
+    "binary_input": ("""struct Kept { Bytes b; Tainted t; ByteInt? first; }
+LogText show(Bytes b) {
+    LogText out = "";
+    for (int i = 0; i < b.len(); i += 1) { out += int_to_str(b.at(i)) + " "; }
+    return out;
+}
+int main() {
+    List<int> table = new List<int>();
+    for (int i = 0; i < 7; i += 1) { table.push(i * i); }
+    for (int line = 0; line < 9; line += 1) {
+        if (let t = read_line(99)) { one(t, table); }
+    }
+    return 0;
+}
+void one(Tainted t, List<int> table) {
+    Kept k = new Kept{b: bytes_of_text(t), t: t, first: none};
+    if (k.b.len() > 0) { k.first = k.b.at(0); }
+    if (let f = k.first) { println($"first {f} picks {table[f % 7]}"); }
+    println($"{t.len()} picks {table[t.len() % 7]}");
+    println(show(k.b));
+    List<Tainted int> sizes = new List<Tainted int>(3, t.len());
+    if (let n = bytes_of_list(sizes)) { println(show(n)); }
+    List<ByteInt> back = new List<ByteInt>();
+    for (int i = 0; i < k.b.len(); i += 1) { back.push(k.b.at(k.b.len() - 1 - i)); }
+    if (let r = bytes_of_list(back)) {
+        if (let u = text_of_bytes(r)) { println(escape_log(u)); } else { println("not text"); }
+        if (r == k.b) { println("reads the same both ways"); }
+    }
+}
+""", [([], b"abc\nabba\n\n\xc3\xa9\na\x00\n"), ([], b"\xff\xfe\n")]),
     "arguments": ("""Tainted text(Tainted t) { return t + "!"; }
 int main() {
     List<Tainted> a = args(4, 10, 20);
@@ -724,6 +791,62 @@ int main() {
 """, [((), b""), ((), b"one\ntwo\r\n\xe2\x80\xae\nlast"), ((), b"a\nquit\nb\n")]),
 }
 
+# The environment, and secrets: name: (program, [(arguments, variables)]).
+ENVIRONMENT = {
+    "environment": ("""struct Keys { Secret main; Secret? spare; List<Secret> old; }
+void show(Environment e, string label, Tainted? v) {
+    if (let t = v) { println(label + " " + int_to_str(t.len()) + " [" + escape_log(t) + "]"); } else { println(label + " none"); }
+}
+bool right(Secret k, Tainted t) { return secret_eq(k, t); }
+int main() {
+    if (let e = host_env("A,B,C")) {
+        show(e, "a", env_get(e, "A", 5)); show(e, "b", env_get(e, "B", 0)); show(e, "c", env_get(e, "C", 1048576));
+        if (let k = secret_env("K", 64)) {
+            Keys ks = new Keys{main: k, spare: none, old: new List<Secret>()};
+            ks.spare = k; ks.old.push(k);
+            string answer = "no";
+            if (right(ks.main, taint("X=hunter2"))) { answer = "yes"; }
+            println(answer + " " + to_text(secret_eq(ks.old[0], "x")) + to_text(secret_eq(ks.main, ks.old[0])));
+        } else { println("no key"); }
+        host_close(e);
+    }
+    return 0;
+}
+""", [
+        ((), ("A=hello", "B=", "K=X=hunter2")), ((), ("A=hello",)), ((), ("A=hello!",)), ((), ("A=1", "B=1")),
+        ((), ("A=1", "K=" + "s" * 64)), ((), ("A=1", "K=" + "s" * 65)),
+    ]),
+    "environments": ("""enum Got { Key(Secret k), Env(Environment e), Nothing }
+Got pick(Environment e, Secret? k) { if (let s = k) { return Got.Key(s); } return Got.Env(e); }
+int main() {
+    List<Environment> all = new List<Environment>();
+    Map<Secret> keys = new Map<Secret>();
+    if (let e = host_env("A")) { all.push(e); }
+    if (let e = host_env("B,A")) { all.push(e); }
+    if (let k = secret_env("K", 8)) { keys.set("k", k); }
+    if (let d = host_start_directory("read")) { List<Directory> ds = new List<Directory>(); ds.push(d); println(int_to_str(ds.len())); }
+    for (int i = 0; i < all.len(); i += 1) {
+        if (let t = env_get(all[i], "A", 9)) { println(int_to_str(i) + escape_log(t)); }
+        match (pick(all[i], keys.get("k"))) {
+            case Key(k) { println(to_text(secret_eq(k, "abc"))); }
+            case Env(e) { if (let b = env_get(e, "B", 9)) { println("b" + escape_log(b)); } else { println("no b"); } }
+            case Nothing { }
+        }
+        host_close(all[i]);
+        host_close(all[i]);
+    }
+    int most = 1048577;
+    if (let t = env_get(all[0], "A", most)) { println("late"); }
+    return 0;
+}
+""", [((), ("A=x", "B=y", "K=abc")), ((), ("A=x", "K=abd")), ((), ("A=x", "B=y"))]),
+    # The program that the C and native backends and stage 0 are compared on.
+    "environment_agreement": (open(os.path.join(ROOT, "tests", "env", "env_ops.cap"), encoding="utf-8").read(), [
+        (a, ("CAP_ENV_SETX=wrong", "CAP_ENV_SET=h\u00e9llo", "CAP_ENV_EMPTY=", "CAP_ENV_BIG=12345", "CAP_ENV_OTHER=other", "CAP_ENV_SECRET=X=hunter2"))
+        for a in ((), ("big",), ("limit",), ("closed",), ("other",))
+    ]),
+}
+
 # Programs of two files: main.cap imports other.cap. The driver takes no imports, so it is given both
 # files, with the import (always line 1) taken out.
 MODULES = {
@@ -841,6 +964,14 @@ export int at(List<int> l, int i) { return l[i]; }
 # Deliberately wrong lowerings: (name, text in the lowering, replacement).
 MUTANTS = [
     ("a number in quotation marks in CsvText", "    if (to != CCAM_LOWER_M_CSV) {", "    if (to != \"\") {"),
+    ("a buffer that keeps its bytes when it is frozen", '    ccam_lower_m_list_call(l, li, "clear", ccam_m_ints1(0), "");\n', ""),
+    ("halves of binary data joined the wrong way round", '"bytes_concat", CCAM_LOWER_M_BINARY, left, right)', '"bytes_concat", CCAM_LOWER_M_BINARY, right, left)'),
+    ("a number of 256 taken for a byte", "int most = ccam_lower_m_const_i(l, 255);", "int most = ccam_lower_m_const_i(l, 256);"),
+    ("a buffer's position checked after the byte", """        ccam_lower_m_check_index(l, a[0], a[1], ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_BUFFER_AT, CCAM_LOWER_M_CWE_WRITE), false);
+        ccam_lower_m_check_byte(l, value, not_byte);
+""", """        ccam_lower_m_check_byte(l, value, not_byte);
+        ccam_lower_m_check_index(l, a[0], a[1], ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_BUFFER_AT, CCAM_LOWER_M_CWE_WRITE), false);
+"""),
     ("the escaper of JSON for that of C", "return ccam_lower_m_encoded(l, e.s, CCAM_LOWER_M_STRING,", "return ccam_lower_m_encoded(l, \"escape_json\", CCAM_LOWER_M_STRING,"),
     ("a list index check that admits the length",
      'ccam_lower_m_emit_check(l, ccam_lower_m_op(l, "lt_i", "bool", i, length), diag);\n    }',
@@ -869,7 +1000,7 @@ MUTANTS = [
     ("println without its line feed", "ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, e.s, ccam_m_ints1(text));",
      'ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, "print", ccam_m_ints1(text));'),
     ("a truth value turned over when it is labelled", "    return ccam_lower_m_not(l, opposite);\n", "    return opposite;\n"),
-    ("a number changed when it is labelled", '    if (have == "int") {\n        int zero = ccam_lower_m_const_i(l, 0);', '    if (have == "int") {\n        int zero = ccam_lower_m_const_i(l, 1);'),
+    ("a number changed when it is labelled", '    if (to_binary || have == "int") {\n        int zero = ccam_lower_m_const_i(l, 0);', '    if (to_binary || have == "int") {\n        int zero = ccam_lower_m_const_i(l, 1);'),
     ("a decision that ignores !=", '    ccam_lower_m_emit(l, ccam_m_op3("bytes_eq", d, v[0], v[1]));\n    if (e.s == "!=") {', '    ccam_lower_m_emit(l, ccam_m_op3("bytes_eq", d, v[0], v[1]));\n    if (e.s == "") {'),
     ("a list of a labelled size with one element too few", "\n    int i = ccam_lower_m_move(l, ccam_lower_m_reg(l, \"int\"), zero);", "\n    int i = ccam_lower_m_move(l, ccam_lower_m_reg(l, \"int\"), ccam_lower_m_const_i(l, 1));"),
     ("an argument's length that is not taken from the total", "        ccam_lower_m_move(l, left, ccam_lower_m_minus(l, left, size));\n", ""),
@@ -880,13 +1011,15 @@ MUTANTS = [
     ("a linear value whose end is left out", '            if (v >= 0) { ccam_lower_m_emit(l, ccam_m_op1("destroy", v)); }\n', ""),
     ("a receiver that is taken and not borrowed", "        made.borrowed = borrowed;\n", ""),
     ("a field that is lent and not put back", "    ccam_lower_m_give_back(l, back);\n    return dst;\n", "    return dst;\n"),
+    ("a variable longer than its bound let through", "    ccam_lower_m_check_not_lt(l, max, size, ccam_lower_m_diagnostic(l, e, long,", "    ccam_lower_m_check_not_lt(l, size, size, ccam_lower_m_diagnostic(l, e, long,"),
+    ("a secret compared with itself", 'ccam_m_op3("secret_eq", same, secret, with)', 'ccam_m_op3("secret_eq", same, secret, secret)'),
     ("true and false swapped", "ccam_m_branch(b, yes, no)", "ccam_m_branch(b, no, yes)"),
     ("a status and a character of 256 let through", "ccam_lower_m_check_upto(l, v, 255, diag);", "ccam_lower_m_check_upto(l, v, 256, diag);"),
 ]
 
 # (name, program, what the driver says, after "ccam: unsupported: ").
 REFUSED = [
-    ("a byte of binary data", "int main() { ByteInt b = 5; return 0; }\n", "unsupported_local_type"),
+    ("a lockable struct", "lockable struct L { int n; }\nint main() { return 0; }\n", "gated: lockable structs (concurrency)"),
     ("input compared with a constant parameter", 'bool is(Tainted t, const string s) { return t == s; }\nint main() { if (is(taint("a"), "a")) { return 1; } return 0; }\n', "gated: input compared with a constant parameter"),
     ("fixed text for a protected function", """struct U { int id; }
 policy P(U u, string s) { return u.id == s.len(); }
@@ -1078,6 +1211,61 @@ int main() { show(%s, 0, %s); return 0; }
 """ % (fixed(), "\n    ".join(lines), fixed(), computed())
 
 
+def binary_program(rng):
+    """A random program over two buffers, two values of Bytes and a number read out of them. A position or a
+    value is mostly in range; one that is not ends the program at its check."""
+    def position(of, end=0):
+        if rng.random() < 0.02:
+            return rng.choice(["-1", of + ".len() + 1", "n - 100000"])
+        return "at(%s, %s.len() + %d)" % (rng.choice(["n", str(rng.randint(0, 99))]), of, end)
+
+    def value():
+        if rng.random() < 0.02:
+            return rng.choice(["256", "-1", "n + 256"])
+        return rng.choice(["n & 255", str(rng.randint(0, 255)), "(n * 7 + %d) %% 256" % rng.randint(0, 99)])
+
+    lines = []
+    for _ in range(rng.randint(25, 60)):
+        a, b, c, d = rng.choice("xy"), rng.choice("xy"), rng.choice("pq"), rng.choice("pq")
+        lines.append(rng.choice([
+            "for (int i = 0; i < %d; i += 1) { %s.push((n + i * %d) & 255); }" % (rng.randint(1, 20), a, rng.randint(1, 255)),
+            "%s.push(%s);" % (a, value()),
+            "if (%s.len() > 0) { %s.set(%s, %s); }" % (a, a, position(a), value()),
+            "if (%s.len() < 300) { %s.append(%s); }" % (a, a, c),
+            "%s = %s.freeze();" % (c, a),
+            "if (%s.len() > 0) { n = mix(n, %s.at(%s)); }" % (a, a, position(a)),
+            "if (%s.len() > 0) { n = mix(n, %s.at(%s)); }" % (c, c, position(c)),
+            "{ ByteInt from = %s; %s = %s.slice(from, from + at(%d, %s.len() - from + 1)); }" % (position(c, 1), d, c, rng.randint(0, 99), c),
+            "if (%s == %s) { n = mix(n, %s.len()); } else { n = mix(n, 5); }" % (c, d, c),
+            "if (let t = text_of_bytes(%s)) { println(escape_log(t)); n = mix(n, bytes_of_text(t + char_str(n & 255)).len()); }" % c,
+            "if (let made = bytes_of_list(numbers(n, %d))) { %s = made; } else { n = mix(n, 3); }" % (rng.randint(0, 12), c),
+            "println(show(%s));" % c,
+        ]))
+    return """ByteInt mix(ByteInt n, ByteInt v) { return ((n * 31 + v) %% 100003 + 100003) %% 100003; }
+ByteInt at(ByteInt k, ByteInt n) { if (n <= 0) { return 0; } return k %% n; }
+List<ByteInt> numbers(ByteInt n, int count) {
+    List<ByteInt> l = new List<ByteInt>();
+    for (int i = 0; i < count; i += 1) { l.push((n + i * 13) %% 260); }
+    return l;
+}
+LogText show(Bytes b) {
+    ByteInt h = 1;
+    for (int i = 0; i < b.len(); i += 1) { h = mix(h, b.at(i)); }
+    return int_to_str(b.len()) + ":" + int_to_str(h);
+}
+int main() {
+    ByteInt n = %d;
+    ByteBuffer x = byte_buffer(%d);
+    ByteBuffer y = byte_buffer(0);
+    Bytes p = bytes("%s");
+    Bytes q = bytes("a\\0b");
+    """ % (rng.randint(0, 999), rng.randint(0, 40), "".join(rng.choice("abc é") for _ in range(rng.randint(0, 9)))) + "\n    ".join(lines) + """
+    println(show(p) + " " + show(q) + " " + show(x.freeze()) + " " + show(y.freeze()) + " " + int_to_str(n));
+    return 0;
+}
+"""
+
+
 def labelled_program(rng):
     """A random program over untrusted text and the numbers and truth values computed from it: locals, a
     struct's fields, a list, functions, decisions, and branches and lines printed as input decides."""
@@ -1195,6 +1383,13 @@ def main():
             with open(p, "w", encoding="utf-8") as f:
                 f.write(text)
             programs += [("%s given %r and %r" % (name, a, b), p, a, b) for a, b in runs]
+        read_only = len(programs) - written
+        for name in sorted(ENVIRONMENT):
+            text, runs = ENVIRONMENT[name]
+            p = os.path.join(top, name + ".cap")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(text)
+            programs += [("%s given %r in the environment %r" % (name, a, e), p, a, b"", e) for a, e in runs]
         generated = []
         for k in range(GENERATED):
             p = os.path.join(top, "g%03d.cap" % k)
@@ -1219,7 +1414,13 @@ def main():
             with open(p, "w", encoding="utf-8") as f:
                 f.write(labelled_program(random.Random(seed * 4000 + k)))
             labelled.append(("generated labelled program %d (seed %d)" % (k, seed), p))
-        generated += maps + printing + labelled
+        binary = []
+        for k in range(BINARY):
+            p = os.path.join(top, "binary%03d.cap" % k)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(binary_program(random.Random(seed * 5000 + k)))
+            binary.append(("generated binary program %d (seed %d)" % (k, seed), p))
+        generated += maps + printing + labelled + binary
         modules = []
         for name in sorted(MODULES):
             d = os.path.join(top, "modules-" + name)
@@ -1258,7 +1459,7 @@ def main():
         ends = {"exit": 0, "check": 0}
         long_lines = 0
         for (name, p, *_), m, b in zip(programs + generated, ran, built):
-            # A line longer than read_line()'s limit has no message of the source's yet.
+            # What stops inside an effect has no message of the source's yet.
             line = S.outcome_line(m[1]) == "@@ccam trap effect_failed"
             diff = S.compare(m, b, line)
             if line and diff == "messageless":
@@ -1267,17 +1468,17 @@ def main():
                 fail("%s: %s\n%s" % (name, diff, open(p, encoding="utf-8").read()))
             if p.startswith(os.path.join(top, "g0")):
                 ends["exit" if b[2] == "" else "check"] += 1
-        if long_lines != 2:
-            fail("%d runs end at a line that is too long, not 2" % long_lines)
+        if long_lines != 7:
+            fail("%d runs end inside an effect, not 7 (two at a line that is too long, five at an environment)" % long_lines)
         if min(ends.values()) < 3:
             fail("the generated programs do not cover both outcomes: %r (seed %d)" % (ends, seed))
         for (name, d), b in zip(modules, two):
             diff = S.compare(run_two(driver, d), b)
             if diff:
                 fail("modules %s: %s" % (name, diff))
-        print("pass  v0.2-M data (steps 2.4 to 2.12, 2.14 and 2.15): %d programs written for a rule each, %d that read input (%d runs), %d of two modules and %d generated ones"
-              " (%d over maps, %d that print, %d over input; of the rest %d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
-              % (written, len(READING), len(programs) - written, len(modules), len(generated), len(maps), len(printing), len(labelled), ends["exit"], ends["check"], seed))
+        print("pass  v0.2-M data (steps 2.4 to 2.12, 2.14 and 2.15): %d programs written for a rule each, %d that read input (%d runs), %d that read their environment and secrets (%d runs), %d of two modules and %d generated ones"
+              " (%d over maps, %d that print, %d over input, %d over binary data; of the rest %d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
+              % (written, len(READING), read_only, len(ENVIRONMENT), len(programs) - written - read_only, len(modules), len(generated), len(maps), len(printing), len(labelled), len(binary), ends["exit"], ends["check"], seed))
 
         # 3. Negative controls.
         caught = []
