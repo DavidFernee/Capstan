@@ -34,7 +34,7 @@ MATCHES="$(without "scenes likeness feeling crowd tape outline touch borne") $N/
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"
 TRAINED="$(without "viewing outline scenes anyone likeness crowd feeling tape oval touch borne") $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
 SKILLED="$MOVING $TRAINING"                                           # the same, for a program that draws nobody
-SWIMMING="research/keel-physics/lib/number.cap research/keel-physics/lib/splash.cap $N/swimming/lib/crawl.cap $N/swimming/lib/swum.cap $N/swimming/lib/swimmers.cap $N/swimming/lib/wake.cap"      # front crawl through water: after $SKILLED
+SWIMMING="research/keel-physics/lib/number.cap research/keel-physics/lib/splash.cap $N/swimming/lib/crawl.cap $N/swimming/lib/swum.cap $N/swimming/lib/swimmers.cap $N/swimming/lib/wake.cap $N/swimming/lib/walls.cap"      # front crawl through water: after $SKILLED
 SWIMMERS="$(without "touch feeling crowd gait outline three sports likeness borne") $POSSIBLE $N/training/frame.cap $N/training/able.cap $SWIMMING $N/swimming/lib/dressed.cap"      # swimmers to be drawn: in place of $PHOTO
 K_=research/keel-k7/lib; AIR="$K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap $N/lib/lungs.cap"                  # lungs by themselves, for whoever plays an instrument and needs no body
 RECORDED="$N/lib/recording.cap"                                          # a movement in a file of 81 columns kept to what a body can do, for whoever sends one out: after any of these that has holding
