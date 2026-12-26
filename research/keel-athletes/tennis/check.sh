@@ -11,7 +11,7 @@ make_ drill_checks $TRAINING "$T/programs/drill_checks.cap"; "$T/build/drill_che
 make_ drilled $TRAINING "$T/programs/drilled.cap"
 make_ agility_checks $AGILITY "$T/programs/agility_checks.cap"; "$T/build/agility_checks" || bad=1
 make_ settle $MEASURED "$T/programs/settle.cap"
-make_ acting $MEASURED "$T/programs/acting.cap"
+make_ acting $TRAINING "$T/programs/acting.cap"
 make_ photo $(leaving borne $KITTED) lib/shroud/png.cap "$T/programs/photo.cap"
 make_ figure $KITTED $FIGURE_ "$T/programs/figure.cap"
 make_ crew $CREWED "$T/programs/crew.cap"
