@@ -1,0 +1,20 @@
+- Keel cricket (`research/keel-athletes/cricket`): a wicket whose stumps are held only by soil and whose bails only
+  lie in grooves, a batter's stance and two defensive strokes with the hands and elbows placed as coaches teach, a
+  fast bowler's run-up and action, and one ball bowled between bat and pad into middle stump. The ball swings, reverses,
+  drifts and turns. `keel-ball`'s `turf`
+  is now `firm_turf`, since the athletes have a `turf` of their own.
+  The same ball can be filmed on any of the nine ovals of `research/keel-sport`.
+  Overs, scoring, ways of being out and leg before follow the 2026 edition of the Laws.
+  A ball that meets the bat goes where the blow sends it: middled, off the toe or off an edge.
+  Two people can play an over, each as good as their training: a beginner bowls slower, sprays it wide and misses most.
+  Batters who mean to score drive and pull, looking for the gaps. The ball runs over the outfield, eleven fielders chase, catch and throw at
+  their own speed and skill, and the batters run what they judge is there.
+  A defended ball drops at the batter's feet, off a bat that gives. The batters can be seen running, bat in hand, and
+  grounding it over the crease, while the bowler goes after the ball.
+  A keeper takes what goes past the bat, and what they cannot reach runs on for byes.
+  The ball moves off the seam when it pitches, by how the seam lies as it lands, and batters have no time to follow it.
+  The bowler chooses among five kinds of ball and changes plan by what comes of them; batters push for singles and play
+  straight balls to leg. A wide the keeper gathers is no longer scored as byes too.
+  The bowler runs in and bowls with the action all of Keel's athletes share, which is held to measurements of elite men.
+  Fielders, the bowler going after a ball of their own, and the batters between the wickets run footfall by footfall from a
+  stand to their own speed, with no planted foot sliding. Fielders pick the ball up on the move; batters turn for a second.

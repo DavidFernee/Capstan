@@ -1,0 +1,5 @@
+- Research: Keel netball (`research/keel-athletes/netball`). A court, ball, post, ring and net that behave, an umpire who
+  knows the 2024 rules, fourteen invented players limited by their own training, and a match that comes out of them.
+  Keel's women pass, leap, land, pivot, defend and shoot, wear their positions in letters, and play in the arena.
+  A quarter of a match can be watched in a web page (`netball/web`), with every pass, catch and shot made by the
+  shared Keel people on planted feet; one command makes the players again when those people improve.

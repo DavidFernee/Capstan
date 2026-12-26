@@ -1,0 +1,72 @@
+// One player made once and written out for a page in a browser to move by her bones.      skin TEAM POS COARSE FEW CELL HEAD HAIRS SEED > FILE
+//   COARSE in thousandths and FEW, hairs drawn as one, as programs/figure has them; CELL: corners closer than this, in 1/32 mm, become one; HEAD: the same on a head, and hands are between the two. HAIRS: the same for hair, so that
+//   locks that lie together become one sheet.
+//
+// THE FILE. The least byte comes first; places are 1/32 mm. "KNS1"; how many corners and how many triangles, four bytes each. Then the rest pose: for each of the 64 bones of lib/borne, where it begins,
+// three bytes each with 2^23 added. A corner is 35 bytes: its place, three bytes each; its slope, two bytes each with 2^15 added; red, green and blue, ten bits each of light, in four bytes; what it is
+// made of (0 skin, 1 a top, 2 other cloth, 3 hair, 4 eye, 5 shoe, sole or tooth, 6 shorts, 7 what is worn under a top); where on a top or shorts it is, for a page to draw the panels and letters sharp by lib/paints' rules: to her left, up and to
+// the front, 1/16 mm, two bytes each with 32768 added; roughness, a byte; the bones it follows, four bytes, and how much, four bytes that add to 255. A triangle is its three corners, three bytes each.
+int stuff_(Stock_ s){if(s.matter==OF_SKIN||s.matter==OF_FINGERNAIL){return 0;}if(s.matter==OF_CLOTH&&s.extra==1){return 1;}if(s.matter==OF_CLOTH&&s.extra==0){return 6;}if(s.matter==OF_CLOTH||s.matter==OF_SOCK){return 2;}if(s.matter==OF_HAIR){return 3;}if(s.matter==OF_EYEBALL){return 4;}return 5;}
+struct Corners_ { List<int> pos;List<int> nor;List<int> ink;List<int> of_;List<int> u;List<int> v;List<int> side;List<int> rough;List<int> bone;List<int> share;List<int> tri; }
+Corners_ corners_(){return new Corners_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),of_:new List<int>(),u:new List<int>(),v:new List<int>(),side:new List<int>(),rough:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>()};}
+void takes_(Corners_ o,Borne_ w,Camera_ c,P3 head,int waist){Carved f=w.f;Look_ k=c.k;int n=f.pos.len()/3;int m=m_max(f.parts.len(),1);List<int> spot=new List<int>(n*m,-1);
+    for(int t=0;t<f.of_.len();t+=1){Stock_ s=f.parts[f.of_[t]];for(int q=0;q<3;q+=1){int i=f.tri[t*3+q];int at_=f.of_[t]*n+i;if(spot[at_]<0){spot[at_]=o.of_.len();
+            P3 p=p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]);P3 d=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);int g0=f.grain[i*3];int g1=f.grain[i*3+1];int g2=f.grain[i*3+2];k.sheen=0;k.through=0;k.bump=0;int kind=stuff_(s);
+            if(kind==3){hair_look(k,s,g0,g1,g2);P3 u=one_long(less(p,head));P3 a=one_long(p3(d.x*64,d.y*64,d.z*64));int e=dot_(u,a);u=one_long(p3(u.x-((a.x*e)>>20),u.y-((a.y*e)>>20),u.z-((a.z*e)>>20)));d=p3(u.x>>6,u.y>>6,u.z>>6);}
+            else if(kind==1||kind==6){int number=c.paints.kits[s.which].number;c.paints.kits[s.which].number=0;seen_as(c.paints,k,s,g0,g1,g2,p.x,p.y,p.z,p.x,p.y,p.z,110,true);c.paints.kits[s.which].number=number;}
+            else{seen_as(c.paints,k,s,g0,g1,g2,p.x,p.y,p.z,p.x,p.y,p.z,110,true);}
+            o.pos.push(p.x);o.pos.push(p.y);o.pos.push(p.z);o.nor.push(d.x);o.nor.push(d.y);o.nor.push(d.z);o.ink.push(m_clamp(k.r/4,0,1023)|(m_clamp(k.g/4,0,1023)<<10)|(m_clamp(k.b/4,0,1023)<<20));o.of_.push(kind);
+            if(kind==6&&p.y>waist){kind=7;o.of_[o.of_.len()-1]=7;}
+            if(kind==1||kind==6){o.u.push(g0/2);o.v.push(g1/2);o.side.push(g2/2);}else{o.u.push(0);o.v.push(0);o.side.push(0);}
+            o.rough.push(m_clamp(k.rough/4,1,255));for(int e=0;e<4;e+=1){o.bone.push(w.bone[i*4+e]);o.share.push(w.share[i*4+e]);}}
+        o.tri.push(spot[at_]);}}}
+const int OPEN_EDGE=6;const int BROW_OUT=1700;const int BROW_UP=2600;const int BROW_CELL=16;const int EYE_CELL=36;      // an open edge moves by this part of a cube; then 1/32 mm: brows and lashes are hair in front of the head's middle and below its brow, and are kept as they are
+// Fewer corners: those of one stuff, on one bone, in one cube and turned one way, become the first of them moved to their middle. The open edges of anything move a sixth as far, and only with each other.
+Corners_ fewer_(Corners_ f,int cell,int head,int hairs,P3 face){Corners_ o=corners_();int n=f.of_.len();Table_ seen=pairs_(n+16);List<int> to=new List<int>();List<bool> edge=on_an_edge_(f.tri,n);List<int> many=new List<int>();List<int> r=new List<int>();List<int> g=new List<int>();List<int> b_=new List<int>();
+    for(int i=0;i<n;i+=1){int x=f.nor[i*3];int y=f.nor[i*3+1];int z=f.nor[i*3+2];int way_=0;int most=m_abs(x);if(m_abs(y)>most){most=m_abs(y);way_=1;}if(m_abs(z)>most){way_=2;}if(f.nor[i*3+way_]<0){way_+=3;}int q0=f.bone[i*4];bool hand=q0>=FIRST_SIDE&&((q0-FIRST_SIDE)%SIDE_BONES==IN_PALM||(q0-FIRST_SIDE)%SIDE_BONES>=IN_FINGERS);bool lone=f.of_[i]==4&&cell<500;int by=cell;if(q0==OF_HEAD_){by=head;}if(f.of_[i]==4){by=EYE_CELL;}if(hand){by=m_min(cell,head*3/2);}if(f.of_[i]==3){by=m_max(hairs,1);way_=0;if(f.pos[i*3+2]>face.z+BROW_OUT&&f.pos[i*3+1]<face.y+BROW_UP){by=m_min(by,m_max(BROW_CELL,cell/20));}}else if(edge[i]){by=m_min(by,cell/OPEN_EDGE);way_=7;}
+        int a=((f.pos[i*3]+131072)/by)*65536+(f.pos[i*3+1]+131072)/by;int b=(((f.pos[i*3+2]+131072)/by)*64+f.bone[i*4])*64+f.of_[i]*8+way_;int k=-1;if(!lone){k=seen.find(a,b);}
+        if(k<0){k=o.of_.len();if(!lone){seen.put(a,b,k);}for(int q=0;q<3;q+=1){o.pos.push(0);o.nor.push(0);}o.ink.push(0);r.push(0);g.push(0);b_.push(0);o.of_.push(f.of_[i]);o.u.push(0);o.v.push(0);o.side.push(0);o.rough.push(f.rough[i]);for(int e=0;e<4;e+=1){o.bone.push(f.bone[i*4+e]);o.share.push(f.share[i*4+e]);}many.push(0);}
+        for(int q=0;q<3;q+=1){o.pos[k*3+q]=o.pos[k*3+q]+f.pos[i*3+q];o.nor[k*3+q]=o.nor[k*3+q]+f.nor[i*3+q];}r[k]=r[k]+(f.ink[i]&1023);g[k]=g[k]+((f.ink[i]>>10)&1023);b_[k]=b_[k]+((f.ink[i]>>20)&1023);o.u[k]=o.u[k]+f.u[i];o.v[k]=o.v[k]+f.v[i];o.side[k]=o.side[k]+f.side[i];many[k]=many[k]+1;to.push(k);}
+    for(int k=0;k<many.len();k+=1){int c=many[k];o.ink[k]=(r[k]/c)|((g[k]/c)<<10)|((b_[k]/c)<<20);o.u[k]=o.u[k]/c;o.v[k]=o.v[k]/c;o.side[k]=o.side[k]/c;int l=m_max(whole_root_(o.nor[k*3]*o.nor[k*3]+o.nor[k*3+1]*o.nor[k*3+1]+o.nor[k*3+2]*o.nor[k*3+2]),1);for(int q=0;q<3;q+=1){o.pos[k*3+q]=o.pos[k*3+q]/many[k];o.nor[k*3+q]=o.nor[k*3+q]*16384/l;}}
+    Table_ had=pairs_(f.tri.len()/3+16);
+    for(int t=0;t+2<f.tri.len();t+=3){int a=to[f.tri[t]];int b=to[f.tri[t+1]];int d=to[f.tri[t+2]];if(a!=b&&b!=d&&a!=d){int lo=m_min(a,m_min(b,d));int hi=m_max(a,m_max(b,d));int mid=a+b+d-lo-hi;if(had.find(lo*2097152+mid,hi)>=0){continue;}had.put(lo*2097152+mid,hi,1);o.tri.push(a);o.tri.push(b);o.tri.push(d);}}
+    return o;}
+// What clothes hide. Clothes and skin are carried by the same bones but not quite alike, so what lies just under cloth can come through it when she bends. Whatever has cloth over it here and
+// a little way off to each side is left out; whatever is under cloth but near its hem is drawn in a few millimetres.
+const int CELL_=512;const int NEAR_EDGE=1920;const int SCALP_=256;const int DRAWN_IN=170;const int SHORTS_IN=450;      // 1/32 mm: how wide a cube is; how far from a hem skin is kept; how far that is drawn in; and how far shorts are under a top
+struct Over_ { Table_ first;List<int> next; }
+int cube_(int v){return (v+262144)/CELL_;}
+// Whether cloth of `above` lies over a place with this slope (of 16384), no further than 45 mm out.
+bool cloth_on_(Corners_ f,Over_ g,int x,int y,int z,P3 d,int above){int cx=cube_(x);int cy=cube_(y);int cz=cube_(z);
+    for(int i=cx-2;i<=cx+2;i+=1){for(int j=cy-2;j<=cy+2;j+=1){for(int e=cz-2;e<=cz+2;e+=1){int k=g.first.find(i*4096+j,e);while(k>=0){int kind=f.of_[k];if(kind==1||((kind==above||kind==7)&&above==6)){int px=f.pos[k*3]-x;int py=f.pos[k*3+1]-y;int pz=f.pos[k*3+2]-z;int out=(px*d.x+py*d.y+pz*d.z)/16384;
+                if(out> -220&&out<1000&&px*px+py*py+pz*pz-out*out<350*350&&f.nor[k*3]*d.x+f.nor[k*3+1]*d.y+f.nor[k*3+2]*d.z>40000000){return true;}}k=g.next[k];}}}}
+    return false;}
+// Skin close under hair takes most of the hair's colour, as a scalp seen through hair does.
+void shaded_(Corners_ f,P3 face){int n=f.of_.len();Table_ g=pairs_(n+16);for(int i=0;i<n;i+=1){if(f.of_[i]==3&&(f.pos[i*3+2]<=face.z+BROW_OUT||f.pos[i*3+1]>=face.y+BROW_UP)){g.put((f.pos[i*3]+262144)/SCALP_*4096+(f.pos[i*3+1]+262144)/SCALP_,(f.pos[i*3+2]+262144)/SCALP_,i);}}
+    for(int i=0;i<n;i+=1){if(f.of_[i]!=0||f.bone[i*4]!=OF_HEAD_){continue;}int all_=0;int r=0;int gr=0;int b=0;int x=(f.pos[i*3]+262144)/SCALP_;int y=(f.pos[i*3+1]+262144)/SCALP_;int z=(f.pos[i*3+2]+262144)/SCALP_;
+        for(int e=0;e<27;e+=1){int k=g.find((x+e%3-1)*4096+y+e/3%3-1,z+e/9-1);if(k>=0){all_+=1;r+=f.ink[k]&1023;gr+=(f.ink[k]>>10)&1023;b+=(f.ink[k]>>20)&1023;}}
+        if(all_>0){int by=m_min(all_*14,88);int c=f.ink[i];f.ink[i]=(((c&1023)*(100-by)+r/all_*by)/100)|(((((c>>10)&1023)*(100-by)+gr/all_*by)/100)<<10)|(((((c>>20)&1023)*(100-by)+b/all_*by)/100)<<20);}}}
+Corners_ dressed_(Corners_ f,P3 face){int n=f.of_.len();shaded_(f,face);Over_ g=new Over_{first:pairs_(n+16),next:new List<int>(n,-1)};
+    for(int i=0;i<n;i+=1){if(f.of_[i]==1||f.of_[i]>=6){int a=cube_(f.pos[i*3])*4096+cube_(f.pos[i*3+1]);int b=cube_(f.pos[i*3+2]);g.next[i]=g.first.find(a,b);g.first.put(a,b,i);}}
+    List<bool> gone=new List<bool>();List<P3> to=new List<P3>();
+    for(int i=0;i<n;i+=1){int kind=f.of_[i];int x=f.pos[i*3];int y=f.pos[i*3+1];int z=f.pos[i*3+2];P3 at_=p3(x,y,z);P3 d_=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);bool hid=false;
+        if(kind==0||kind==6||kind==7){int above=6;int far=NEAR_EDGE;int by=DRAWN_IN;if(kind==6||kind==7){above=1;far=NEAR_EDGE/4;by=SHORTS_IN;}P3 d=p3(f.nor[i*3],f.nor[i*3+1],f.nor[i*3+2]);
+            if(cloth_on_(f,g,x,y,z,d,above)){P3 a=one_long(p3(d.z*64+64,0,-d.x*64));P3 u=p3((d.y*(a.z/64)-d.z*(a.y/64))/16384,(d.z*(a.x/64)-d.x*(a.z/64))/16384,(d.x*(a.y/64)-d.y*(a.x/64))/16384);a=p3(a.x/64,a.y/64,a.z/64);
+                hid=cloth_on_(f,g,x+a.x*far/16384,y+a.y*far/16384,z+a.z*far/16384,d,above)&&cloth_on_(f,g,x-a.x*far/16384,y-a.y*far/16384,z-a.z*far/16384,d,above)&&cloth_on_(f,g,x+u.x*far/16384,y+u.y*far/16384,z+u.z*far/16384,d,above)&&cloth_on_(f,g,x-u.x*far/16384,y-u.y*far/16384,z-u.z*far/16384,d,above);
+                at_=p3(x-d.x*by/16384,y-d.y*by/16384,z-d.z*by/16384);}}
+        if(kind==7&&!hid){at_=p3(x+d_.x*96/16384,y+d_.y*96/16384,z+d_.z*96/16384);}
+        gone.push(hid);to.push(at_);}
+    for(int i=0;i<n;i+=1){f.pos[i*3]=to[i].x;f.pos[i*3+1]=to[i].y;f.pos[i*3+2]=to[i].z;}
+    // a triangle goes when all of it is hidden; then the corners nothing uses go too
+    Corners_ o=corners_();List<int> spot=new List<int>(n,-1);for(int t=0;t+2<f.tri.len();t+=3){if(gone[f.tri[t]]&&gone[f.tri[t+1]]&&gone[f.tri[t+2]]){continue;}
+        for(int q=0;q<3;q+=1){int i=f.tri[t+q];if(spot[i]<0){spot[i]=o.of_.len();for(int e=0;e<3;e+=1){o.pos.push(f.pos[i*3+e]);o.nor.push(f.nor[i*3+e]);}o.ink.push(f.ink[i]);o.of_.push(f.of_[i]);o.u.push(f.u[i]);o.v.push(f.v[i]);o.side.push(f.side[i]);o.rough.push(f.rough[i]);for(int e=0;e<4;e+=1){o.bone.push(f.bone[i*4+e]);o.share.push(f.share[i*4+e]);}}o.tri.push(spot[i]);}}
+    return o;}
+void place_(Sender o,P3 p){o.bytes(m_clamp(p.x+8388608,0,16777215),3);o.bytes(m_clamp(p.y+8388608,0,16777215),3);o.bytes(m_clamp(p.z+8388608,0,16777215),3);}
+int main(){List<Tainted> l=args(8,6,56);List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}if(n.len()!=8||n[0]<0||n[0]>1||n[1]<0||n[1]>6){return 2;}
+    int born=3+n[0]*31+n[1]*5+n[7]%50*97;Able who=netballer(n[1],born);Paints p=paints();Athlete a=nb_player(p,n[0],n[1],who.body(),born);a.coarse=m_clamp(n[2],1000,6000);a.few=m_clamp(n[3],1,60);Borne w=borne_of(a,p);
+    if(let to=host_stdout()){Sender o=sender(to);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Corners_ f=corners_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){takes_(f,w.l[i],c,w.rest.head.o,w.rest.waist.o.y+640);}}if(n[4]>0){f=dressed_(fewer_(f,n[4],n[5],n[6],w.rest.head.o),w.rest.head.o);}
+        int m=f.of_.len();o.bytes(0x31534E4B,4);o.bytes(m,4);o.bytes(f.tri.len()/3,4);List<At_> r=carriers_(w.rest);for(int i=0;i<BORNE_BONES;i+=1){place_(o,r[i].o);}
+        for(int i=0;i<m;i+=1){place_(o,p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));for(int q=0;q<3;q+=1){o.bytes(m_clamp(f.nor[i*3+q]+32768,0,65535),2);}o.bytes(f.ink[i],4);o.byte_(f.of_[i]);o.bytes(f.u[i]+32768,2);o.bytes(f.v[i]+32768,2);o.bytes(f.side[i]+32768,2);o.byte_(f.rough[i]);
+            for(int e=0;e<4;e+=1){o.byte_(f.bone[i*4+e]);}int rest=255;List<int> s=new List<int>();for(int e=1;e<4;e+=1){int v=f.share[i*4+e]*255/1024;s.push(v);rest-=v;}o.byte_(rest);for(int e=0;e<3;e+=1){o.byte_(s[e]);}}
+        for(int i=0;i<f.tri.len();i+=1){o.bytes(f.tri[i],3);}o.flush_();return o.bad*3;}
+    return 5;}

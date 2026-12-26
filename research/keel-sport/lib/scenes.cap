@@ -28,8 +28,13 @@ export Plate plate(Eye y,Lens q,int samples){int ex=y.meter(q);return new Plate{
 // Marks the parts of the picture where a shape is, or its shadow on level ground, a little beyond its edges: with want as the eye's `wanted`, only those are traced. Windows round people who stand apart soon join into one that is mostly
 // empty, and a crowd behind it is the slowest thing there is to trace. The shape is as estate.put_at has it: `fine` to a millimetre, turned, and moved to at_. want has a number for each pixel.
 const int TILE=8;const int EVERY_=5;
+const int LONG_=60;                                                    // mm: a side of a triangle longer than this is marked all the way along, or the middle of a stump, which has corners only at its ends, would be left out
+List<int> dotted_(Scene s,int fine){List<int> l=new List<int>();for(int i=0;i+2<s.pos.len();i+=3*EVERY_){l.push(s.pos[i]);l.push(s.pos[i+1]);l.push(s.pos[i+2]);}
+    for(int t=0;t+2<s.tri.len();t+=3){for(int e=0;e<3;e+=1){int a=s.tri[t+e]*3;int b=s.tri[t+(e+1)%3]*3;int x=s.pos[b]-s.pos[a];int y=s.pos[b+1]-s.pos[a+1];int z=s.pos[b+2]-s.pos[a+2];int far=m_max(m_abs(x),m_max(m_abs(y),m_abs(z)))/fine;if(far<=LONG_){continue;}
+        int many=far/LONG_+1;for(int k=0;k<=many;k+=1){l.push(s.pos[a]+x*k/many);l.push(s.pos[a+1]+y*k/many);l.push(s.pos[a+2]+z*k/many);}}}
+    return l;}
 export void marks_out(List<int> want,Lens q,Scene s,P3 at_,int turn,int fine,P3 sun){int c=m_cos(turn);int n=m_sin(turn);int across=(q.w+TILE-1)/TILE;int down=(q.h+TILE-1)/TILE;List<int> on=new List<int>(across*down,0);
-    for(int i=0;i+2<s.pos.len();i+=3*EVERY_){int x=s.pos[i]/fine;int z=s.pos[i+2]/fine;P3 a=p3(at_.x+(x*c-z*n)/16384,at_.y+s.pos[i+1]/fine,at_.z+(z*c+x*n)/16384);
+    List<int> l=dotted_(s,fine);for(int i=0;i<l.len();i+=3){int x=l[i]/fine;int z=l[i+2]/fine;P3 a=p3(at_.x+(x*c-z*n)/16384,at_.y+l[i+1]/fine,at_.z+(z*c+x*n)/16384);
         for(int k=0;k<2;k+=1){if(k==1){if(sun.y<800){break;}int d=m_max(a.y,0);a=p3(a.x-sun.x*d/sun.y,0,a.z-sun.z*d/sun.y);}P3 d=p_sub(a,q.eye);int far=(d.x*q.ahead.x+d.y*q.ahead.y+d.z*q.ahead.z)>>20;if(far<200){continue;}
             int u=q.w/2+((d.x*q.right.x+d.y*q.right.y+d.z*q.right.z)>>20)*q.focal/far;int v=q.h/2-((d.x*q.up.x+d.y*q.up.y+d.z*q.up.z)>>20)*q.focal/far;if(u< -TILE||v< -TILE||u>=q.w+TILE||v>=q.h+TILE){continue;}on[m_clamp(v/TILE,0,down-1)*across+m_clamp(u/TILE,0,across-1)]=1;}}
     for(int t=0;t<on.len();t+=1){if(on[t]==0){continue;}int x0=m_max(t%across*TILE-SKIRT,0);int x1=m_min(t%across*TILE+TILE+SKIRT,q.w);int y1=m_min(t/across*TILE+TILE+SKIRT,q.h);for(int y=m_max(t/across*TILE-SKIRT,0);y<y1;y+=1){for(int x=x0;x<x1;x+=1){want[y*q.w+x]=1;}}}}

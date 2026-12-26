@@ -1,0 +1,27 @@
+// Keel tennis: crew. Everybody on court who does not play: the umpire in the high chair, two of the ball crew kneeling by the net posts and four standing at the back.
+//
+//   Athlete a=crew_member(3,paints);   a.enter(camera);         0 the umpire, 1 and 2 at the net, 3 to 6 at the back
+//   Post q=crew_post(3);                                         where they are on the arena's floor, mm, and which way they face
+//
+// Everybody is grown up, invented, and nobody. There are no line judges: since 2021 the Australian Open's lines are called by cameras. SUPPOSED, after how matches usually look: six in the ball crew, and where they wait.
+export const int CREW=7;
+export struct Post { int x;int z;int dx;int dz; }
+export Post crew_post(int i){if(i==0){return new Post{x:0,z:CHAIR_OUT+315,dx:0,dz:-1};}
+    int e=1-2*(i&1);if(i<3){return new Post{x:-e*820,z:-e*(DOUBLES_WIDE/2+POST_OUT+740),dx:0,dz:e};}
+    int f=1;if(i>4){f=-1;}return new Post{x:e*20650,z:f*5300,dx:-e,dz:0};}
+// Kneeling on the right knee, its toes turned under, ready to run: the left foot flat and its thigh nearly level.
+export Stance on_one_knee(Physique b){Stance p=standing_pose();p.pelvis(0,8,0);p.chest(0,14,0);p.head(0,2,0);p.on=LEFT_SIDE;
+    p.shin(LEFT_SIDE,3,-99,-6);p.foot(LEFT_SIDE,14,0,98);p.thigh(RIGHT_SIDE,-7,-99,4);p.foot(RIGHT_SIDE,-2,-96,26);
+    p.upper_arm(LEFT_SIDE,20,-88,42);p.forearm(LEFT_SIDE,-22,-34,90);p.hand(LEFT_SIDE,-30,-50,80);p.palm(LEFT_SIDE,-40,-76,-46);p.fingers(LEFT_SIDE,240,80,260);
+    p.upper_arm(RIGHT_SIDE,-24,-96,2);p.forearm(RIGHT_SIDE,-12,-96,20);p.hand(RIGHT_SIDE,-6,-96,22);p.palm(RIGHT_SIDE,94,0,-20);p.fingers(RIGHT_SIDE,300,100,280);
+    // the front thigh goes up or down until the knee behind is on the ground, and the shin behind until its toes are
+    int low=-80;int high=60;while(high-low>1){int m=(low+high)>>1;p.thigh(LEFT_SIDE,16,m,100);if(boned(b,p).shin[RIGHT_SIDE].o.y>KNEE_THICK*PER_MM){low=m;}else{high=m;}}p.thigh(LEFT_SIDE,16,low,100);
+    p.shin(RIGHT_SIDE,-2,34,-94);return p;}
+const int KNEE_THICK=45;
+export Athlete crew_member(int i,Paints p){Athlete a=anyone(crew_who_(i),p);a.gloved=false;
+    if(i==0){a.top=kit_(p,0,0x1B2A44,0x1B2A44,0xE9ECEE,0,0);a.bottoms=kit_(p,0,0xC9C0AA,0xC9C0AA,0xC9C0AA,0,0);a.leg=210;a.loose=4;a.pose=in_the_chair_();}
+    else{a.top=kit_(p,0,0x1F7F8C,0x1F7F8C,0xF1F2EF,0,0);a.bottoms=kit_(p,0,0x1D2433,0x1D2433,0x1D2433,0,0);a.leg=230;a.loose=22;a.pose=easy(a.b);if(i<3){a.pose=on_one_knee(a.b);}}
+    a.sleeve=210;a.neck=80;a.ease=14;whites_(a,p,0x1F7F8C);return a;}
+Stance in_the_chair_(){Stance p=sitting();p.chest(0,10,0);p.head(0,8,0);for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*18,-94,28);p.forearm(s,-a*20,-50,84);p.hand(s,-a*26,-40,88);p.palm(s,-a*30,-88,-30);p.fingers(s,300,60,240);}
+    p.shin(RIGHT_SIDE,-3,-98,6);p.shin(LEFT_SIDE,3,-98,6);p.up=CHAIR_FOOT;return p;}
+int crew_who_(int i){List<int> l=nums("70 28 37 27 5 63 17");return l[m_clamp(i,0,l.len()-1)];}

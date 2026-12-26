@@ -18,7 +18,7 @@ export struct Grip { int turn;int slant;int up;int firm; }
 // Which way each elbow would rather go, from a moment on: x to that person's left, y up, z to their front, as their chest is turned. And how tightly each hand holds, where that changes during a movement.
 export struct Elbows { int at;P3 left;P3 right; }
 export struct Squeeze { int at;int left;int right; }
-export struct Movement { string name;List<P3> way;int maker;List<Beat> l;List<Lead> led;List<Grip> grips;List<Elbows> bows;List<Squeeze> firms;int strikes;int with_;int limb;int hands;int gap;int meets;   // way: where the hips are at each beat, 1/32 mm, for somebody whose legs are `maker` (mm tall times thousandths of it), if whoever wrote it knows (lib/gait); with none, they follow from the feet; strikes: when the ball is met or let go, ms; with_: what holds or strikes it; limb: which side's hand or foot, and the hand nearer the head of what is held; hands: how many hold it, `gap` mm apart; meets: how far from the grip it meets the ball, mm; grips: the left hand's and the right's, or none, and then hands take hold as comes easiest
+export struct Movement { string name;bool strict;List<P3> way;int maker;List<Beat> l;List<Lead> led;List<Grip> grips;List<Elbows> bows;List<Squeeze> firms;int strikes;int with_;int limb;int hands;int gap;int meets;   // way: where the hips are at each beat, 1/32 mm, for somebody whose legs are `maker` (mm tall times thousandths of it), if whoever wrote it knows (lib/gait); with none, they follow from the feet; strikes: when the ball is met or let go, ms; with_: what holds or strikes it; limb: which side's hand or foot, and the hand nearer the head of what is held; hands: how many hold it, `gap` mm apart; meets: how far from the grip it meets the ball, mm; strict: each elbow goes just where `bows` says, and is not looked for afresh at every moment; grips: the left hand's and the right's, or none, and then hands take hold as comes easiest
     void beat(int at,Stance s,int on){self.l.push(new Beat{at:at,s:s,on:on});}
     void lead(int at,P3 grip,P3 along,P3 face){self.led.push(new Lead{at:at,grip:grip,along:along,face:face});}
     // A right-handed hold: the left hand's grip and the right's.
@@ -86,12 +86,14 @@ export int strain_(int s,P3 upper,P3 fore,P3 hand,P3 palm,P3 q,P3 hint){Wrist w=
     // How far the thumb is from the plane of the elbow only counts one way once it is past square: palm turned right over and round.
     P3 back_=p3(-upper.x,-upper.y,-upper.z);int e=dot_(back_,fore);back_=one_long(p3(back_.x-((fore.x*e)>>20),back_.y-((fore.y*e)>>20),back_.z-((fore.z*e)>>20)));P3 thumb=across_both(hand,palm);if(s==0){thumb=less_(thumb);}int over=m_max(-(dot_(thumb,back_)>>10)-180,0)*bent/1024;
     int away=1024-(dot_(q,hint)>>10);return a*a*4+b*b*4+c*c+over*over*2+(w.back-250)*(w.back-250)/14+w.down*w.down/14+away*away/20;}
-export int hold_as(Physique b,Stance p,int s,P3 want,P3 along,P3 face,Grip gr,P3 hint,int rad){
+export int hold_as(Physique b,Stance p,int s,P3 want,P3 along,P3 face,Grip gr,P3 hint,int rad){return hold_so(b,p,s,want,along,face,gr,hint,rad,false);}
+// strict: the elbow goes the way the hint says and no better way is looked for.
+export int hold_so(Physique b,Stance p,int s,P3 want,P3 along,P3 face,Grip gr,P3 hint,int rad,bool strict){
     int per=PER_MM*(b.tall*1000/1750)/1000;P3 palm=palm_on(s,gr,along,face);P3 d=fingers_on(s,gr,along,palm);P3 g=p3(0,0,0);int out_=15*per+rad;P3 to=p3(want.x-((palm.x*out_+d.x*80*per)>>20),want.y-((palm.y*out_+d.y*80*per)>>20),want.z-((palm.z*out_+d.z*80*per)>>20));
     p.hand(s,d.x>>10,d.y>>10,d.z>>10);p.palm(s,palm.x>>10,palm.y>>10,palm.z>>10);
     P3 was=p3(1<<30,0,0);for(int k=0;k<5;k+=1){Rig r=boned(b,p);P3 so=r.upper[s].o;if(far_apart(so,was)<PER_MM/2){break;}was=so;P3 v=less(to,so);int l=m_max(whole_root_(v.x*v.x+v.y*v.y+v.z*v.z),1);int far=m_min(l,(r.arm+r.forearm)*996/1000);P3 u=one_long(v);int c=(r.arm*r.arm-r.forearm*r.forearm+far*far)/(2*far);int h=whole_root_(m_max(r.arm*r.arm-c*c,0));
         int e=dot_(hint,u);P3 q0=one_long(p3(hint.x-((u.x*e)>>20),hint.y-((u.y*e)>>20),hint.z-((u.z*e)>>20)));P3 q1=across_both(u,q0);int best=1<<60;int at_=0;int step=WHOLE_TURN/36;
-        for(int pass=0;pass<4;pass+=1){int from=at_;int n=12;if(pass>0){n=3;}for(int j=-n;j<=n;j+=1){int a=from+j*step;P3 q=spun_(q0,q1,turn_sine_((a+WHOLE_TURN*2)&65535),turn_cosine_((a+WHOLE_TURN*2)&65535));P3 el=p3(((u.x*c)>>20)+((q.x*h)>>20),((u.y*c)>>20)+((q.y*h)>>20),((u.z*c)>>20)+((q.z*h)>>20));P3 fo=p3(((u.x*far)>>20)-el.x,((u.y*far)>>20)-el.y,((u.z*far)>>20)-el.z);int cost=strain_(s,one_long(el),one_long(fo),d,palm,q,q0);if(cost<best){best=cost;at_=a;}}step=step/4;}
+        for(int pass=0;pass<4&&!strict;pass+=1){int from=at_;int n=12;if(pass>0){n=3;}for(int j=-n;j<=n;j+=1){int a=from+j*step;P3 q=spun_(q0,q1,turn_sine_((a+WHOLE_TURN*2)&65535),turn_cosine_((a+WHOLE_TURN*2)&65535));P3 el=p3(((u.x*c)>>20)+((q.x*h)>>20),((u.y*c)>>20)+((q.y*h)>>20),((u.z*c)>>20)+((q.z*h)>>20));P3 fo=p3(((u.x*far)>>20)-el.x,((u.y*far)>>20)-el.y,((u.z*far)>>20)-el.z);int cost=strain_(s,one_long(el),one_long(fo),d,palm,q,q0);if(cost<best){best=cost;at_=a;}}step=step/4;}
         P3 q=spun_(q0,q1,turn_sine_((at_+WHOLE_TURN*2)&65535),turn_cosine_((at_+WHOLE_TURN*2)&65535));P3 el=p3(((u.x*c)>>20)+((q.x*h)>>20),((u.y*c)>>20)+((q.y*h)>>20),((u.z*c)>>20)+((q.z*h)>>20));P3 fo=p3(((u.x*far)>>20)-el.x,((u.y*far)>>20)-el.y,((u.z*far)>>20)-el.z);p.upper_arm(s,el.x/16,el.y/16,el.z/16);p.forearm(s,fo.x/16,fo.y/16,fo.z/16);}
     p.fingers(s,1000,0,900);g=palm_of(s,rad);g=p3((2*s-1)*out_,-80*per,0);return far_apart(boned(b,p).hand[s].put(g.x,g.y,0),want);}
 // ---- one body going through one movement
@@ -113,7 +115,7 @@ export struct Played { Movement m;List<P3> hips;int step;List<int> bend;        
 export int led_arms(Physique b,Movement m,Stance p,int ms){
     Lead l=m.led_at(ms);Rig r=boned(b,p);P3 o=mid_shoulders(b,r);int k=b.tall*PER_MM/1750;P3 grip=p3(o.x+l.grip.x*k,o.y+l.grip.y*k,o.z+l.grip.z*k);int worst=0;
     for(int go=0;go<3;go+=1){worst=0;P3 pull=p3(0,0,0);for(int i=0;i<2;i+=1){int far=0;int s=1-m.limb;if(i==1){far=m.apart();s=m.limb;if(m.hands==1){far=0;}}if(i==0&&m.hands==1){continue;}P3 hint=m.elbow_way(s,ms,r.chest);
-        P3 to=along_by(grip,l.along,far*PER_MM);int off=0;if(m.grips.len()>s){off=hold_as(b,p,s,to,l.along,l.face,m.grips[s],hint,16*PER_MM);}else{off=reach_(b,p,s,to,l.along,hint,16*PER_MM);}if(off>worst){worst=off;P3 at_=boned(b,p).hand[s].put((2*s-1)*(15*k+16*PER_MM),-80*k,0);pull=less(at_,to);}}
+        P3 to=along_by(grip,l.along,far*PER_MM);int off=0;if(m.grips.len()>s){off=hold_so(b,p,s,to,l.along,l.face,m.grips[s],hint,16*PER_MM,m.strict);}else{off=reach_(b,p,s,to,l.along,hint,16*PER_MM);}if(off>worst){worst=off;P3 at_=boned(b,p).hand[s].put((2*s-1)*(15*k+16*PER_MM),-80*k,0);pull=less(at_,to);}}
         if(worst<6*PER_MM){break;}grip=p3(grip.x+pull.x,grip.y+pull.y,grip.z+pull.z);}
     return worst;}
 // A foot that would swing through the ground is carried over it, as people do it, by bending that knee further, and by lifting the thigh as well once it is in front.
@@ -135,7 +137,7 @@ P3 sole_at_(Physique b,Rig r,int s,int which){int h=b.tall*PER_MM;int z=-h*152/1
 int lower_end_(Physique b,Rig r,int s){if(sole_at_(b,r,s,1).y<sole_at_(b,r,s,0).y){return 1;}return 0;}
 const int EACH_=10;                                               // ms
 export const int EARTH=9810;                                             // mm/s^2
-export Movement movement(string name,int with_,int limb,int strikes){return new Movement{name:name,way:new List<P3>(),maker:1,l:new List<Beat>(),led:new List<Lead>(),grips:new List<Grip>(),bows:new List<Elbows>(),firms:new List<Squeeze>(),strikes:strikes,with_:with_,limb:limb,hands:0,gap:0,meets:0};}
+export Movement movement(string name,int with_,int limb,int strikes){return new Movement{name:name,strict:false,way:new List<P3>(),maker:1,l:new List<Beat>(),led:new List<Lead>(),grips:new List<Grip>(),bows:new List<Elbows>(),firms:new List<Squeeze>(),strikes:strikes,with_:with_,limb:limb,hands:0,gap:0,meets:0};}
 export Played played(Physique b,Movement m){if(m.way.len()==m.l.len()&&m.l.len()>1){return along_its_way_(b,m);}
     int n=m.lasts()/EACH_+2;List<P3> h=new List<P3>();List<Rig> r=new List<Rig>();for(int i=0;i<n;i+=1){r.push(boned(b,m.posed(i*EACH_)));}
     int ease=0;int was=-1;int i=0;
@@ -151,3 +153,10 @@ export Played played(Physique b,Movement m){if(m.way.len()==m.l.len()&&m.l.len()
         // Going from one foot to the other, what they differ by in height is made up over a few steps and not at once.
         if(s!=was){ease=o.y+old.y;was=s;}ease=ease*3/4;h.push(p3(x,y+ease,z));i+=1;}
     return new Played{m:m,hips:h,step:EACH_,bend:bends_(b,m,h)};}
+export void legs_(Stance p,int s,int tx,int ty,int tz,int sx,int sy,int sz,int fx,int fy,int fz){p.thigh(s,tx,ty,tz);p.shin(s,sx,sy,sz);p.foot(s,fx,fy,fz);p.knee(s,fx,0,m_max(fz,20));}
+export void arm_(Stance p,int s,int ux,int uy,int uz,int fx,int fy,int fz,int curl){p.upper_arm(s,ux,uy,uz);p.forearm(s,fx,fy,fz);p.hand(s,fx,fy,fz);int in_=2*s-1;p.palm(s,in_*(m_abs(fy)+m_abs(fz))/2+in_,-in_*fx/2,0);p.fingers(s,curl,100,curl*6/10);}
+// ---- running: one stride of each leg
+export Stance land_right(){Stance p=running();p.pelvis(-3,8,-1);p.chest(4,10,1);p.head(0,4,0);legs_(p,RIGHT_SIDE,-2,-86,48,-2,-99,-4,-6,8,99);legs_(p,LEFT_SIDE,2,-96,-18,3,-22,-97,4,-90,-40);arm_(p,LEFT_SIDE,28,-94,14,-26,-10,96,560);arm_(p,RIGHT_SIDE,-34,-86,-36,-4,-52,85,600);return p;}
+export Stance over_right(){Stance p=running();p.pelvis(-5,9,-3);p.chest(8,11,2);p.head(0,4,0);legs_(p,RIGHT_SIDE,0,-94,34,-3,-90,-42,-8,0,99);legs_(p,LEFT_SIDE,3,-88,46,4,-26,-96,4,-88,-46);arm_(p,LEFT_SIDE,30,-88,-36,-18,-46,87,560);arm_(p,RIGHT_SIDE,-26,-94,18,20,8,97,600);return p;}
+// One whole step of an easy run, over and over.
+export Movement run_cycle(){Movement m=movement("running",BY_FOOT,RIGHT_SIDE,0);m.beat(0,land_right(),RIGHT_SIDE);m.beat(90,over_right(),RIGHT_SIDE);m.beat(210,mirrored(running()),IN_AIR);m.beat(320,mirrored(land_right()),LEFT_SIDE);m.beat(410,mirrored(over_right()),LEFT_SIDE);m.beat(530,running(),IN_AIR);m.beat(640,land_right(),RIGHT_SIDE);m.beat(730,over_right(),RIGHT_SIDE);return m;}

@@ -1,0 +1,56 @@
+// Keel tennis: running. How a player gets from where one stroke leaves them to where the next begins.
+//
+//   Run r=run(b,one,home,two,to,ms);   Moment q=r.at(t);           one, two: strokes (Played); home, to: where each begins, mm; ms: how long there is
+//
+//
+// Feet first: each is put down at a place on the court and stays there, by the ball of the foot, until it is lifted again, and the hips go over them; hips, knees and ankles are worked out from that, so nothing
+// slides. Steps are quick and one foot is always down: SUPPOSED, a real sprint for a drop shot leaves the ground. Somebody going more than a stride turns towards where they are going and back again to meet the
+// ball, but keeps looking over the net. A player with time to spare gets there early and waits.
+const int STEP_MS=230;                                                               // a quick step: a little over four a second
+const int EASY_PACE=3400;                                                            // mm a second, the run without the setting off and stopping
+export struct Moment { Stance p;Lead l;P3 hip;int on; }                                // hip: 1/32 mm, in the player's own terms; on: which foot is down, or BOTH_FEET
+export struct Print_ { P3 ball;P3 toe; }                                                    // where the ball of a foot is, and which way the foot points
+int smooth_(int u){u=m_clamp(u,0,1024);return (((u*u)>>10)*(3072-2*u))>>10;}
+export P3 yawed_(P3 a,int degrees){int an=degrees*WHOLE_TURN/360;int s=turn_sine_(an)>>4;int c=turn_cosine_(an)>>4;return p3((a.x*c+a.z*s)/65536,a.y,(a.z*c-a.x*s)/65536);}
+export P3 ball_of_foot_(Physique b,Rig r,int s){int h=b.tall*PER_MM;return r.foot[s].put(0,-h*46/1000,h*152/1000*70/100);}
+int bearing_(P3 d){int l=whole_root_(d.x*d.x+d.z*d.z);if(l==0){return 0;}int best=0;int most=-(1<<60);for(int a=-180;a<180;a+=2){P3 q=yawed_(p3(0,0,WHOLE),a);int v=(q.x>>8)*d.x+(q.z>>8)*d.z;if(v>most){most=v;best=a;}}return best;}
+export struct Run { Physique b;Movement m;Stance p0;Stance p1;P3 h0;P3 h1;Lead l0;Lead l1;Grip g0;Grip g1;List<Print_> f0;List<Print_> f1;int ms;int busy;int steps;int first;int turn;int hand;
+    int part(int t){return m_clamp(t,0,self.busy)*1024/m_max(self.busy,1);}
+    P3 over(int t){int u=self.part(t);int v=(u+smooth_(u))/2;return p3(self.h0.x+(self.h1.x-self.h0.x)*v/1024,self.h0.y+(self.h1.y-self.h0.y)*u/1024,self.h0.z+(self.h1.z-self.h0.z)*v/1024);}
+    int facing(int t){int u=self.part(t);return self.turn*smooth_(m_min(u*4,(1024-u)*4))/1024;}
+    // Where foot s is put down by step k, or where it began.
+    Print_ print(int s,int k){if(k<0){return self.f0[s];}if(k>=self.steps-2){return self.f1[s];}int t=(k+1)*self.busy/self.steps+self.busy/self.steps/2;P3 h=self.over(t);int a=self.facing(t);P3 o=yawed_(p3((1-2*s)*95*PER_MM,0,90*PER_MM),a);return new Print_{ball:p3(h.x+o.x,0,h.z+o.z),toe:yawed_(p3((1-2*s)*WHOLE/10,-WHOLE/9,WHOLE),a)};}
+    int stepping(int k){return (self.first+k)%2;}
+    Moment at(int t){t=m_clamp(t,0,self.ms);int u=self.part(t);int n=self.steps;int k=m_min(m_clamp(t,0,self.busy)*n/m_max(self.busy,1),n-1);int from=k*self.busy/n;int till=(k+1)*self.busy/n;int w=m_clamp(t-from,0,till-from)*1024/m_max(till-from,1);int up=self.stepping(k);
+        Stance p=stance_between(self.p0,self.p1,smooth_(u),1024);int a=self.facing(t);p.n[3]=p.n[3]+a;p.n[6]=p.n[6]+a*8/10;p.n[9]=p.n[9]+a*3/10;for(int s=0;s<2;s+=1){for(int q=0;q<4;q+=1){P3 v=p.w(s,q);v=yawed_(p3(v.x*1024,v.y*1024,v.z*1024),a*8/10);p.way_(s,q,v.x/256,v.y/256,v.z/256);}}
+        List<Print_> to=new List<Print_>();for(int s=0;s<2;s+=1){int last=k;while(last>=0&&(self.stepping(last)!=s||last==k)){last-=1;}Print_ f=self.print(s,last);if(s==up){Print_ g=self.print(s,k);int v=smooth_(w);int lift=4*w*(1024-w)/1024;P3 q=partly_to(f.ball,g.ball,v);int far=m_clamp(far_apart(f.ball,g.ball)/PER_MM,0,900);P3 toe=partly_to(f.toe,g.toe,v);f=new Print_{ball:p3(q.x,q.y+lift*(25+far/9)*PER_MM/1024,q.z),toe:p3(toe.x,toe.y-lift*WHOLE/1024*far/1500,toe.z)};}to.push(f);}
+        P3 h=self.over(t);int bell=smooth_(m_min(u*3,(1024-u)*3));int deep=m_min(far_apart(self.h0,self.h1)/PER_MM/30,45);h=p3(h.x,h.y-deep*bell*PER_MM/1024,h.z);
+        // The hips are as low as the legs need them.
+        for(int go=0;go<120;go+=1){int short_=0;for(int s=0;s<2;s+=1){short_=m_max(short_,self.leg(p,s,h,to[s],a));}if(short_<=0){break;}h=p3(h.x,h.y-m_max(short_/2,PER_MM),h.z);}
+        P3 g0=self.l0.grip;P3 g1=self.l1.grip;Lead l=new Lead{at:0,grip:partly_to(g0,g1,smooth_(u)),along:one_long(partly_to(self.l0.along,self.l1.along,smooth_(u))),face:one_long(partly_to(self.l0.face,self.l1.face,smooth_(u)))};l.grip=yawed_(l.grip,a*8/10);l.along=yawed_(l.along,a*8/10);l.face=yawed_(l.face,a*8/10);
+        // The arms go against the legs: the free one swings from the shoulder and the racquet is carried a little back and forth. SUPPOSED: how far.
+        int go_=(2*smooth_(w)-1024)*bell/1024*m_min(far_apart(self.h0,self.h1)/PER_MM,2400)/2400;if(up==0){go_=-go_;}P3 ahead=yawed_(p3(0,0,WHOLE),a);int free=1-self.hand;int way=1;if(free==1){way=-1;}int an=way*go_*26/1024;for(int q=0;q<4;q+=1){P3 v=p.w(free,q);v=yawed_(p3(v.x*1024,v.y*1024,v.z*1024),-a);int si=turn_sine_(an*WHOLE_TURN/360)>>4;int co=turn_cosine_(an*WHOLE_TURN/360)>>4;v=yawed_(p3(v.x,(v.y*co+v.z*si)/65536,(v.z*co-v.y*si)/65536),a);p.way_(free,q,v.x/256,v.y/256,v.z/256);}
+        l.grip=along_by(l.grip,ahead,-way*go_*55/1024);
+        Movement m=self.m;m.led=new List<Lead>();m.lead(0,l.grip,l.along,l.face);m.lead(1000,l.grip,l.along,l.face);Grip c=self.g0;Grip d=self.g1;int v=smooth_(u);m.grips[self.hand]=new Grip{turn:c.turn+(d.turn-c.turn)*v/1024,slant:c.slant+(d.slant-c.slant)*v/1024,up:c.up+(d.up-c.up)*v/1024,firm:c.firm};
+        settled_(self.b,p,h);led_arms(self.b,m,p,0);settled_(self.b,p,h);int on=1-up;if(t>=self.busy){on=BOTH_FEET;}return new Moment{p:p,l:l,hip:h,on:on};}
+    // One leg to its print, the foot tipped up on its ball as far as it must be. How far short it falls, 1/32 mm.
+    int leg(Stance p,int s,P3 h,Print_ f,int a){int short_=0;P3 flat=one_long(p3(f.toe.x,0,f.toe.z));int down=-one_long(f.toe).y;P3 knee=yawed_(p3((1-2*s)*WHOLE/8,0,WHOLE),a);
+        for(int tip=down;tip<=WHOLE*9/10;tip+=WHOLE/24){int level=whole_root_(m_max(WHOLE*WHOLE-tip*tip,0));p.foot(s,(flat.x>>10)*level/WHOLE,-tip/1024,(flat.z>>10)*level/WHOLE);
+            for(int go=0;go<3;go+=1){settled_(self.b,p,h);Rig r=boned(self.b,p);put_hips_(r,h);P3 q=ball_of_foot_(self.b,r,s);P3 ankle=r.foot[s].o;P3 want=p3(f.ball.x+ankle.x-q.x,f.ball.y+ankle.y-q.y,f.ball.z+ankle.z-q.z);P3 o=r.thigh[s].o;P3 d=less(want,o);int l=m_max(whole_root_(d.x*d.x+d.y*d.y+d.z*d.z),1);int most=(r.leg+r.shank)*990/1000;short_=l-most;l=m_min(l,most);P3 y=one_long(d);
+                int c=(r.leg*r.leg-r.shank*r.shank+l*l)/(2*l);int e=whole_root_(m_max(r.leg*r.leg-c*c,0));int k=dot_(knee,y);P3 x=one_long(p3(knee.x-((y.x*k)>>20),knee.y-((y.y*k)>>20),knee.z-((y.z*k)>>20)));P3 j=along_by(p3((y.x*c)>>20,(y.y*c)>>20,(y.z*c)>>20),x,e);P3 z=p3(((y.x*l)>>20)-j.x,((y.y*l)>>20)-j.y,((y.z*l)>>20)-j.z);p.thigh(s,j.x/8,j.y/8,j.z/8);p.shin(s,z.x/8,z.y/8,z.z/8);p.knee(s,knee.x/1024,0,knee.z/1024);}
+            if(short_<=0){return 0;}}
+        return short_;}
+}
+// A pose put with its hips at a place, 1/32 mm, as near as whole millimetres go.
+void settled_(Physique b,Stance p,P3 h){p.on=-1;p.up=0;p.n[0]=h.x/PER_MM;p.n[2]=h.z/PER_MM;p.up=(h.y-boned(b,p).pelvis.o.y)/PER_MM;}
+export void put_hips_(Rig r,P3 h){r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);}
+export List<Print_> prints_(Physique b,Stance p,P3 h){Rig r=boned(b,p);put_hips_(r,h);List<Print_> l=new List<Print_>();for(int s=0;s<2;s+=1){P3 f=p.w(s,6);l.push(new Print_{ball:ball_of_foot_(b,r,s),toe:one_long(p3(f.x*1000,f.y*1000,f.z*1000))});}return l;}
+export P3 put_at_(P3 h,P3 home){return p3(h.x+home.x*PER_MM,h.y,h.z+home.z*PER_MM);}
+export Run run(Physique b,Played one,P3 home,Played two,P3 to,int ms){int end_=one.m.lasts();Stance p0=one.at(b,end_);Stance p1=two.at(b,0);P3 h0=put_at_(one.hip_at(end_),home);P3 h1=put_at_(two.hip_at(0),to);List<Print_> f0=prints_(b,p0,h0);List<Print_> f1=prints_(b,p1,h1);
+    int hand=one.m.limb;if(one.m.hands==2){hand=1-hand;}Lead l0=one.m.led_at(end_);Lead l1=two.m.led_at(0);Grip g0=one.m.grips[hand];Grip g1=two.m.grips[hand];
+    // For a backhand the other face hits, so the same grip has another number: both are put in the first one's terms.
+    if(m_abs(g1.turn-g0.turn)>90){int by=-180;if(g1.turn<g0.turn){by=180;}g1=new Grip{turn:g1.turn+by,slant:g1.slant,up:g1.up,firm:g1.firm};l1=new Lead{at:0,grip:l1.grip,along:l1.along,face:less_(l1.face)};}
+    P3 d=less(h1,h0);int far=whole_root_(d.x*d.x+d.z*d.z)/PER_MM;int busy=m_clamp(far*1000/EASY_PACE+500,m_min(500,ms),m_max(ms,1));int steps=m_max(m_min((busy+STEP_MS/2)/STEP_MS,far/260+3),2);
+    int turn=0;if(far>700){turn=m_clamp(bearing_(d),-75,75);if(m_abs(bearing_(d))>120){turn=turn/2;}}int first=0;if(f0[1].ball.y>f0[0].ball.y){first=1;}if(m_abs(f0[1].ball.y-f0[0].ball.y)<8*PER_MM&&d.x<0){first=1;}
+    Movement m=movement("running",BY_GEAR,hand,0);m.hands=1;m.meets=TO_STRINGS;for(int i=0;i<2;i+=1){m.grips.push(one.m.grips[i]);}
+    return new Run{b:b,m:m,p0:p0,p1:p1,h0:h0,h1:h1,l0:l0,l1:l1,g0:g0,g1:g1,f0:f0,f1:f1,ms:ms,busy:busy,steps:steps,first:first,turn:turn,hand:hand};}

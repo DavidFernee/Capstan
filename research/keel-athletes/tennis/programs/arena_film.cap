@@ -1,0 +1,36 @@
+// Frames of a film of a rally in Rod Laver Arena, one after another, by one camera:   arena_film CAMERA W H SAMPLES THRIFT MINUTES STILL  then FILE X Z DX DZ for each of so many who keep still, nine at the most,
+// and then for each frame  FILE X Z DX DZ  FILE X Z DX DZ  BX BY BZ      raw bytes, red green blue
+// Two players and the ball, as programs/figure makes them and says where they are. At most 40 frames, so that a computer that is short of memory can start again; programs/film.sh shares a film out.
+// The crowd is read from where this is started, too, and without it the answer is 7: research/keel-sport/programs/crowd.sh makes it.
+// The camera stands still, so what keeps still is drawn once for all the frames, and in each only the players, the ball and their shadows are drawn again.
+struct Sent { StandardOutput to;string part;List<string> code;int bad; }
+void send(Sent o,Pixmap p){for(int i=0;i<p.px.len();i+=1){int c=p.px[i];o.part+=o.code[(c>>16)&255]+o.code[(c>>8)&255]+o.code[c&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}if(o.part.len()>0){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}
+const int FIRST=7;const int A_FRAME=13;
+int main(){
+    List<Tainted> a=args(FIRST+45+A_FRAME*40,200,60000);if(a.len()<FIRST){return 2;}int still_=0;if(let v=validate_int(a[FIRST-1])){still_=m_clamp(v,0,9);}int from=FIRST+still_*5;int many=(a.len()-from)/A_FRAME;if(a.len()<from+A_FRAME||a.len()!=from+many*A_FRAME){return 2;}
+    List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if((i>=FIRST&&i<from&&(i-FIRST)%5==0)||(i>=from&&((i-from)%A_FRAME==0||(i-from)%A_FRAME==5))){n.push(0);continue;}if(let v=validate_int(a[i])){n.push(v);}else{return 2;}}
+    int w=m_clamp(n[1],64,3840);int h=m_clamp(n[2],64,2160);int minutes=m_clamp(n[5],360,1320);Stadium v=rod_laver();if(n[0]<0||n[0]>=v.cams.len()){return 2;}
+    if(let here=host_start_directory("read")){if(let out_=host_stdout()){List<Sitter> cast=crowd_from(here);if(cast.len()==0){return 7;}Sent sent=new Sent{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){sent.code.push(char_str(i));}
+        if(let still=scene(arena_raised(v))){Station q=v.cams[n[0]];Eye y=arena_eye(v,still,minutes);Estate e=y.estate;Soup s=soup();small_ball(s,0xD6E63C,33);int ball=e.kind_of(s);int lot=e.lots.len();
+            e.put_at(ball,p3(0,0,0),0,1,9);int light=0;Lens c=q.still(w,h);int first=-1;Plate all_=new Plate{q:c,light:new List<int>(),exposure:0};
+            for(int k=0;k<many;k+=1){int o=from+k*A_FRAME;
+                for(int i=0;i<2;i+=1){int u=o+i*5;if(let file=validate_path(a[u])){if(let t=dir_read(here,file,FIGURE_MOST)){if(let f=figure(t)){f.stand(n[u+1],n[u+2],turned_to_face(n[u+3],n[u+4]));
+                    if(k==0){if(first<0){first=e.kinds.len();}on_court(y,f,i);}else{e.kinds[first+i]=f.shape;e.trees[first+i]=tree(f.shape);Lot l=e.lots[lot+1+i];l.at_=p3(f.x,0,f.z);l.turn=f.turn;}}else{return 4;}}else{return 4;}}else{return 2;}}
+                e.lots[lot].at_=p3(n[o+10],n[o+11],n[o+12]);
+                if(k==0){for(int i=0;i<still_;i+=1){int u=FIRST+i*5;if(let file=validate_path(a[u])){if(let t=dir_read(here,file,FIGURE_MOST)){if(let f=figure(t)){f.stand(n[u+1],n[u+2],turned_to_face(n[u+3],n[u+4]));on_court(y,f,2+i);}else{return 4;}}else{return 4;}}else{return 2;}}
+                    c=arena_filled(y,v,q,w,h,minutes,cast);light=arena_light(y,v,q,w,h,minutes);y.thrift=n[4];
+                    // Everything that keeps still, once and well, with the ball and the players out of sight beneath the ground.
+                    List<P3> at_=new List<P3>();for(int i=0;i<3;i+=1){at_.push(e.lots[lot+i].at_);e.lots[lot+i].at_=p3(0,-90000,0);}e.ready();
+                    all_=new Plate{q:c,light:clean(calmed(y.gather(c,m_clamp(n[3]*3/2,1,4096),0,h),w),y.guide,w),exposure:light};for(int i=0;i<3;i+=1){e.lots[lot+i].at_=at_[i];}}
+                e.ready();y.wanted=new List<int>(w*h,0);List<Pane> l=new List<Pane>();P3 sun=v.sun(2027,1,24,minutes);
+                for(int i=0;i<3;i+=1){Lot t=e.lots[lot+i];round_it(y.wanted,l,c,e.kinds[t.kind],t,sun,minutes>=LAMPS_ON);}
+                send(sent,all_.frame(y,l,m_clamp(n[3],1,4096)));}
+            return sent.bad*3;}}}
+    return 5;
+}
+// Where in the picture something that moves is, and its shadow. Under the lamps, which stand all round and high up, it has a faint one on every side.
+void round_it(List<int> want,List<Pane> l,Lens c,Scene s,Lot t,P3 sun,bool lamps){int many=1;if(lamps){many=8;}
+    for(int k=0;k<many;k+=1){P3 way=sun;if(lamps){way=p3(m_cos(k*512)*7/10,11585,m_sin(k*512)*7/10);}marks_out(want,c,s,t.at_,t.turn,t.fine,way);pane_round(l,c,p3(s.lo.x/t.fine,s.lo.y/t.fine,s.lo.z/t.fine),p3(s.hi.x/t.fine,s.hi.y/t.fine,s.hi.z/t.fine),t.at_,way);}}
+// A ball of flat faces, big enough for a picture taken from across a court.
+void small_ball(Soup s,int rgb,int r){for(int j=0;j<8;j+=1){for(int i=0;i<12;i+=1){quad(s,0,CLOTH,rgb,on_ball(r,i,j),on_ball(r,i,j+1),on_ball(r,i+1,j+1),on_ball(r,i+1,j),0,0,1,1);}}}
+P3 on_ball(int r,int i,int j){int down=j*256;int round_=i*4096/12;int wide=r*m_sin(down)/16384;return p3(wide*m_cos(round_)/16384,r*m_cos(down)/16384,wide*m_sin(round_)/16384);}

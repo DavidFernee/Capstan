@@ -1,0 +1,21 @@
+// Keel netball: moving. A player's stances written small, for a page in a browser to move her skin (programs/skin) by.
+//
+// Only what cannot be worked out again is sent: where her hips are and how sixteen bones are turned, from the rest pose lib/borne makes her in. The page puts each bone on the end of the one before,
+// shares each joint's half turn, bends the neck between chest and head, and closes the fingers by a table.
+export const List<int> SENT_BONES=sixteen_();
+List<int> sixteen_(){List<int> l=new List<int>();l.push(0);l.push(1);l.push(2);l.push(OF_HEAD_);for(int s=0;s<2;s+=1){int o=FIRST_SIDE+s*SIDE_BONES;l.push(o+IN_UPPER);l.push(o+IN_FORE);l.push(o+IN_PALM);l.push(o+IN_THIGH);l.push(o+IN_SHIN);l.push(o+IN_FOOT);}return l;}
+At_ frame_of_(Rig r,int k){if(k==0){return r.pelvis;}if(k==1){return r.waist;}if(k==2){return r.chest;}if(k==3){return r.head;}int s=(k-4)/6;int e=(k-4)%6;if(e==0){return r.upper[s];}if(e==1){return r.fore[s];}if(e==2){return r.hand[s];}if(e==3){return r.thigh[s];}if(e==4){return r.shin[s];}return r.foot[s];}
+// A turn, nine numbers of 1/2^20 from place o on, as four that say the same: the same numbers' halves and roots, 1/2^20.
+export List<int> four_of_(List<int> m,int o){int a=m[o];int e=m[o+4];int i=m[o+8];List<int> q=new List<int>();int one=WHOLE;int w=one+a+e+i;int x=one+a-e-i;int y=one-a+e-i;int z=one-a-e+i;int most=m_max(m_max(w,x),m_max(y,z));int r=m_max(whole_root_(most*one),1);
+    if(most==w){q.push(r/2);q.push((m[o+7]-m[o+5])*(one/2)/r);q.push((m[o+2]-m[o+6])*(one/2)/r);q.push((m[o+3]-m[o+1])*(one/2)/r);}else if(most==x){q.push((m[o+7]-m[o+5])*(one/2)/r);q.push(r/2);q.push((m[o+1]+m[o+3])*(one/2)/r);q.push((m[o+2]+m[o+6])*(one/2)/r);}
+    else if(most==y){q.push((m[o+2]-m[o+6])*(one/2)/r);q.push((m[o+1]+m[o+3])*(one/2)/r);q.push(r/2);q.push((m[o+5]+m[o+7])*(one/2)/r);}else{q.push((m[o+3]-m[o+1])*(one/2)/r);q.push((m[o+2]+m[o+6])*(one/2)/r);q.push((m[o+5]+m[o+7])*(one/2)/r);q.push(r/2);}return q;}
+// The three smallest of the four, twelve bits each, and which the largest is, two: five bytes.
+void turn_sent_(Sender o,List<int> q){int big=0;for(int k=1;k<4;k+=1){if(m_abs(q[k])>m_abs(q[big])){big=k;}}int bits=big;int at_=2;for(int k=0;k<4;k+=1){if(k==big){continue;}int v=q[k];if(q[big]<0){v=-v;}v=m_clamp((v*2895)/WHOLE+2048,0,4095);bits=bits|(v<<at_);at_+=12;}o.bytes(bits,5);}
+export Rig as_made_(Physique b){Rig r=boned(b,rest_pose());lay_fingers(b,r);return r;}
+// 93 bytes: her hips, 1/32 mm, three bytes each with 2^23 added, less one that is not used; sixteen turns; curl and spread of each hand's fingers.
+export void moment_sent_(Sender o,Rig rest,Physique b,Stance p){Rig r=boned(b,p);send_place_(o,r.pelvis.o);List<int> m=new List<int>(12,0);for(int k=0;k<16;k+=1){turn_into_(m,0,frame_of_(rest,k),frame_of_(r,k));turn_sent_(o,four_of_(m,0));}for(int s=0;s<2;s+=1){P3 g=p.w(s,7);o.byte_(m_clamp(g.x*255/1000,0,255));o.byte_(m_clamp(g.y*255/1000,0,255));}}
+export const int MOMENT_BYTES=93;
+// How each finger's bone is turned beside the palm, for six curls and three spreads: four numbers of two bytes each with 2^15 added, 2^15 for one.
+export void fingers_sent_(Sender o,Physique b){List<At_> p=carriers_(as_made_(b));List<int> c=new List<int>();c.push(0);c.push(150);c.push(300);c.push(500);c.push(750);c.push(1000);for(int i=0;i<6;i+=1){for(int e=0;e<3;e+=1){Stance u=rest_pose();for(int s=0;s<2;s+=1){u.fingers(s,c[i],e*350,c[i]/2);}Rig r=boned(b,u);lay_fingers(b,r);List<int> m=moves_between(as_made_(b),r);
+        for(int s=0;s<2;s+=1){int palm=(FIRST_SIDE+s*SIDE_BONES+IN_PALM)*12;for(int q=0;q<15;q+=1){int f=(FIRST_SIDE+s*SIDE_BONES+IN_FINGERS+q)*12;List<int> z=new List<int>(9,0);for(int x=0;x<3;x+=1){for(int y=0;y<3;y+=1){int sum=0;for(int k=0;k<3;k+=1){sum+=m[palm+k*3+x]*m[f+k*3+y];}z[x*3+y]=sum>>20;}}List<int> v=four_of_(z,0);for(int k=0;k<4;k+=1){o.bytes(m_clamp(v[k]/32+32768,0,65535),2);}}}}}
+    if(p.len()!=BORNE_BONES){o.bad=1;}}

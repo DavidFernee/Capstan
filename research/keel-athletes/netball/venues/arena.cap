@@ -1,0 +1,41 @@
+// Keel netball: the arena, set for netball. The stands, roof, lamps and people are Rod Laver Arena's, as Keel tennis describes them (tennis/venues/rod_laver); what is laid on its floor is here.
+//
+//   Stadium a=netball_arena();   List<Soup> l=netball_raised(a);         and the rest as in rod_laver: arena_eye, arena_filled, arena_light, on_court
+//
+// The court, its lines, the two posts, their rings and their nets are to the 2024 rules, by lib/court's and lib/goal's own numbers, so that what is seen is what the ball is worked out against.
+// SUPPOSED: a floor of beech boards laid over the tennis court for the night, its colours, the pads' colours, and how a net is knotted. No event's, sponsor's or maker's mark is on it.
+const int SURROUND_INK=0x1B3A57;const int CIRCLE_INK=0x2F8C86;const int LINE_INK=0xF6F6F1;const int BOARD=0xD9B07C;const int NET_INK=0xF7F7F4;
+const int BOARD_WIDE=130;const int BOARD_LONG=2200;                                       // mm
+export P3 on_floor(int x,int z){return p3(z,0,-x);}                                          // from the court's own axes, z towards the posts, to the arena's
+export Stadium netball_arena(){Stadium a=rod_laver();a.cams=netball_cameras();return a;}
+Station look_(string name,int kind,P3 eye,P3 aim,int fov,int iris){return new Station{name:name,kind:kind,eye:eye,aim:aim,fov:fov,iris:iris,round_:0};}
+// The post attacked in the film is at +x. SUPPOSED, after how matches usually look: from the side and high, from the side and low by the circle, from behind the post, and from under it.
+List<Station> netball_cameras(){List<Station> l=new List<Station>();
+    l.push(look_("1 MAIN, FROM THE SIDE",IN_STAND,p3(9000,8800,24500),p3(8500,900,0),560,0));
+    l.push(look_("2 LOW, BY THE GOAL CIRCLE",LOW,p3(10900,1500,9300),p3(12100,1500,-300),560,0));
+    l.push(look_("3 BEHIND THE POST",LOW,p3(18600,2500,1900),p3(11200,1500,-300),560,0));
+    l.push(look_("4 CLOSE ON THE SHOT",LOW,p3(10700,1350,4700),p3(13700,1950,-450),620,0));
+    l.push(look_("5 HIGH IN THE NORTH-WEST CORNER",IN_STAND,p3(-37000,20800,27000),p3(3000,1500,-2500),1000,0));
+    l.push(look_("6 THE CENTRE CIRCLE",LOW,p3(-5200,1500,8800),p3(0,1000,0),560,0));
+    return l;}
+void lie_(Soup s,int matter,int rgb,int x0,int z0,int x1,int z1,int y){quad(s,0,matter,rgb,p3(x0,y,z0),p3(x1,y,z0),p3(x1,y,z1),p3(x0,y,z1),0,0,x1-x0,z1-z0);}
+int tinted_(int rgb,int thousandths){int r=((rgb>>16)&255)*thousandths/1000;int g=((rgb>>8)&255)*thousandths/1000;int b=(rgb&255)*thousandths/1000;return (m_min(r,255)<<16)|(m_min(g,255)<<8)|m_min(b,255);}
+// Boards run the length of the court, each its own shade; inside the goal circles they are painted.
+void boards_laid(Soup s,int x,int z){int row=0;int at=-z;while(at<z){int end=m_min(at+BOARD_WIDE,z);int from=-x-dice(row*7+3,1)*BOARD_LONG/1024;int k=0;while(from<x){int to=m_min(from+BOARD_LONG,x);lie_(s,PAINT,tinted_(BOARD,925+dice(row*131+k,2)*130/1024),m_max(from,-x),at,to,end,14);from+=BOARD_LONG;k+=1;}at=end;row+=1;}}
+P3 round_at_(int mid,int side,int rad,int i,int n,int y){int a=i*2048/n;return p3(mid-side*rad*m_sin(a)/16384,y,rad*m_cos(a)/16384);}                         // round a half circle, from one end of the goal line to the other
+export void netball_laid(Soup s){int x=NET_LONG/2;int z=NET_WIDE/2;int k=NB_LINE;int ox=x+SURROUND;int oz=z+SURROUND;
+    lie_(s,PAINT,SURROUND_INK,-FLOOR_LONG/2-1200,-FLOOR_WIDE/2-1200,FLOOR_LONG/2+1200,FLOOR_WIDE/2+1200,10);lie_(s,PAINT,tinted_(SURROUND_INK,1180),-ox,-oz,ox,oz,12);boards_laid(s,x,z);
+    for(int i=-1;i<=1;i+=2){lie_(s,PAINT,LINE_INK,m_min(i*x,i*(x-k)),-z,m_max(i*x,i*(x-k)),z,18);lie_(s,PAINT,LINE_INK,-x,m_min(i*z,i*(z-k)),x,m_max(i*z,i*(z-k)),18);lie_(s,PAINT,LINE_INK,i*THIRD_LINE-k/2,-z,i*THIRD_LINE+k/2,z,18);
+        int n=64;for(int j=0;j<n;j+=1){P3 a=round_at_(i*x,i,CIRCLE_RAD-k,j,n,16);P3 b=round_at_(i*x,i,CIRCLE_RAD-k,j+1,n,16);P3 c=p3(i*x,16,a.z);P3 d=p3(i*x,16,b.z);quad(s,0,PAINT,CIRCLE_INK,a,b,d,c,0,0,9,9);
+            quad(s,0,PAINT,LINE_INK,round_at_(i*x,i,CIRCLE_RAD,j,n,18),round_at_(i*x,i,CIRCLE_RAD,j+1,n,18),round_at_(i*x,i,CIRCLE_RAD-k,j+1,n,18),round_at_(i*x,i,CIRCLE_RAD-k,j,n,18),0,0,9,9);}
+        for(int j=0;j<32;j+=1){quad(s,0,PAINT,LINE_INK,round_at_(0,i,CENTRE_RAD,j,32,18),round_at_(0,i,CENTRE_RAD,j+1,32,18),round_at_(0,i,CENTRE_RAD-k,j+1,32,18),round_at_(0,i,CENTRE_RAD-k,j,32,18),0,0,9,9);}}}
+P3 ring_at_(int mid,int rad,int i,int n,int y){int a=i*4096/n;return p3(mid+rad*m_cos(a)/16384,y,rad*m_sin(a)/16384);}
+// A post with its pad, the arm, the ring, and the net, open below.
+export void posts_stood(Soup s){for(int e=-1;e<=1;e+=2){int foot=e*(NET_LONG/2-POST_WIDE/2);int mid=e*(NET_LONG/2-RING_OUT);int top=POST_HIGH-ROD/2;int steel=0xF1F3F4;int pad=0x14323E;if(e<0){pad=0x5B2348;}
+        tube(s,CLOTH,pad,p3(foot,12,0),p3(foot,POST_HIGH-190,0),POST_WIDE/2+PAD,POST_WIDE/2+PAD,28,true);tube(s,METAL,steel,p3(foot,POST_HIGH-190,0),p3(foot,POST_HIGH,0),POST_WIDE/2,POST_WIDE/2,24,true);
+        tube(s,METAL,steel,p3(foot-e*POST_WIDE/2,top,0),p3(mid+e*(RING_IN+ROD/2),top,0),ROD/2+1,ROD/2+1,12,true);
+        int n=40;for(int i=0;i<n;i+=1){tube(s,METAL,steel,ring_at_(mid,RING_IN+ROD/2,i,n,top),ring_at_(mid,RING_IN+ROD/2,i+1,n,top),ROD/2,ROD/2,10,false);}
+        int cords=16;int rows=7;for(int j=0;j<rows;j+=1){int y0=top-ROD/2-NET_DEEP*j/rows;int y1=top-ROD/2-NET_DEEP*(j+1)/rows;int r0=RING_IN+6-55*j/rows;int r1=RING_IN+6-55*(j+1)/rows;
+            for(int i=0;i<cords;i+=1){P3 a=ring_at_(mid,r0,i*2+j%2,cords*2,y0);tube(s,CLOTH,NET_INK,a,ring_at_(mid,r1,i*2+j%2+1,cords*2,y1),2,2,5,false);tube(s,CLOTH,NET_INK,a,ring_at_(mid,r1,i*2+j%2-1,cords*2,y1),2,2,5,false);}}}}
+// All that stands still: the tennis arena's own stands and roof, and this floor where its court was.
+export List<Soup> netball_raised(Stadium a){List<Soup> l=arena_raised(a);Soup f=soup();netball_laid(f);posts_stood(f);l[l.len()-1]=f;return l;}

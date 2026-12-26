@@ -1,0 +1,17 @@
+// Bowled through the gate, filmed:   clean VIEW FIRST LAST EACH_US SAMPLES WIDE COARSE     FIRST, LAST: frames; frame 1000 is when the ball leaves the hand
+// VIEW: 0 from behind the bowler's arm, 1 the batter and the wicket from the off side, 2 the bowler from the off side, 3 the batter's hands. COARSE: 1000 as fine as can be, more for a quick look. Writes clean_VIEW_00000.png and on.
+int whole_(Tainted a){if(let v=validate_int(a)){return v;}return -1;}
+P3 off_mm(int x,int y,int z){return p3(x*PER_MM,(y+PAD)*PER_MM,z*PER_MM);}
+void raised(Stance p){p.up+=PAD;}
+int main(){List<Tainted> l=args(7,8,60);if(l.len()!=7){return 2;}int view=whole_(l[0]);int first=whole_(l[1]);int last=whole_(l[2]);int each=whole_(l[3]);int n=whole_(l[4]);int wide=whole_(l[5]);int coarse=whole_(l[6]);if(view<0||view>3||first<0||last<first||last>9000||each<100||each>100000||n<1||n>1024||wide<64||wide>1920||coarse<1000||coarse>4000){return 2;}
+    Paints p=paints();Physique bo=fast_bowler();Ball_ d=bowled_through_the_gate();if(!d.aim_.found){return 3;}
+    Player_? batting_=none;if(view!=2){Player_ q=opener_in_whites(p,d.batter_at(d.lead),coarse);q.since=1+each/33334;batting_=q;}Player_? bowling_=none;if(view==0||view==2){Player_ q=quick_in_whites(p,coarse);q.since=1+each/33334;bowling_=q;}      // only who is seen
+    Wicket w=wicket(20,plain_stump());Wicket far=wicket(20,plain_stump());for(int i=0;i<3;i+=1){far.stumps[i].at_.z-=PITCH;}for(int i=0;i<2;i+=1){far.bails[i].at_.z-=PITCH;}Coming k=coming(d.aim_,d.aim_.flight);int us=0;
+    if(let here=host_start_directory("write,create")){for(int i=first;i<=last;i+=1){int now=(i-1000)*each;int ms=now/1000;while(us<now){k.on(w);us+=10;}
+        Camera_ c=camera_at(off_mm(-1500,4200,-46000),off_mm(0,850,-9000),900,3,p);if(view==1){c=camera_at(off_mm(4300,1250,-5200),off_mm(-60,880,-1450),60,5,p);}if(view==2){c=camera_at(off_mm(8000,1500,-13000),off_mm(400,1290,-19350),73,5,p);}if(view==3){c=camera_at(off_mm(1900,1150,-4300),off_mm(40,930,-2050),85,6,p);}
+        strip_laid(c);shown(c,w,m_min(each/2,2000));shown(c,far,0);Rig q=boned(bo,d.bowler_at(ms));
+        if(ms<0){P3 h=ball_in_hand(bo,q);P3 v=one_long(p3(0,WHOLE,0));c.stand(ball_of(2,p3(h.x,h.y+PAD*PER_MM,h.z),v,one_long(p3(WHOLE,0,0))));}else if(!w.on_){shown_ball(c,k.b.at_,k.b.lies,k.b.speed,m_min(each/2,2000));}
+        if(view!=2){Stance s=d.batter_at(ms);raised(s);Lead g=d.bat_at(ms);g.grip.y+=PAD*PER_MM;if(let who=batting_){who.stands(c,s);}c.stand(gear_of(CRICKET_BAT,g));}
+        if(view==0||view==2){Stance s=d.bowler_at(ms);raised(s);if(let who=bowling_){who.stands(c,s);}}
+        if(let name=validate_name($"clean_{view}_{10000+i}.png")){if(!png_write(here,name,c.take(wide,wide*9/16,n))){return 1;}}}}
+    return 0;}

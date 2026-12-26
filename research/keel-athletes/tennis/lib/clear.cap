@@ -1,0 +1,14 @@
+// Keel tennis: clear. How near a racquet comes to the body of whoever has it: nothing may go through anything.
+//
+//   Near c=racquet_near(rig,seated(RACQUET,lead,movement),RIGHT_SIDE,1);   c.mm, c.what       below nothing, it is inside
+//
+// The shaft and the whole of the frame against the head, the trunk, the legs and the arms but the forearm that holds it, each taken as a round bar as thick as a limb is there. Clothes are not allowed for.
+export struct Near { int mm;string what; }
+export Near near_none(){return new Near{mm:9999,what:""};}
+struct Bar { string name;P3 a;P3 b;int thick; }
+int from_bar(P3 q,Bar b){int least=1<<40;for(int j=0;j<=16;j+=1){least=m_min(least,far_apart(q,partly_to(b.a,b.b,j*1024/16)));}return least/PER_MM-b.thick;}
+export Near racquet_near(Rig r,Lead l,int hand,int hands){Near o=near_none();P3 w=one_long(across_both(l.face,l.along));P3 mid=along_by(l.grip,l.along,430*PER_MM);List<P3> on=new List<P3>();for(int k=0;k<=4;k+=1){on.push(along_by(l.grip,l.along,(120+k*36)*PER_MM));}
+    for(int k=0;k<16;k+=1){int c=turn_cosine_(k*WHOLE_TURN/16)>>10;int d=turn_sine_(k*WHOLE_TURN/16)>>10;on.push(along_by(along_by(mid,l.along,(166*PER_MM*c)>>10),w,(131*PER_MM*d)>>10));}
+    List<Bar> body=new List<Bar>();body.push(new Bar{name:"head",a:along_by(r.head.o,r.head.y,20*PER_MM),b:along_by(r.head.o,r.head.y,120*PER_MM),thick:85});body.push(new Bar{name:"trunk",a:r.pelvis.o,b:r.chest.o,thick:120});
+    for(int s=0;s<2;s+=1){body.push(new Bar{name:"thigh",a:r.thigh[s].o,b:r.shin[s].o,thick:75});body.push(new Bar{name:"shin",a:r.shin[s].o,b:r.foot[s].o,thick:50});body.push(new Bar{name:"upper arm",a:r.upper[s].o,b:r.fore[s].o,thick:48});if(s!=hand&&hands==1){body.push(new Bar{name:"other forearm",a:r.fore[s].o,b:r.hand[s].o,thick:36});}}
+    for(int k=0;k<body.len();k+=1){for(int q=0;q<on.len();q+=1){int c=from_bar(on[q],body[k])-10;if(c<o.mm){o=new Near{mm:c,what:body[k].name};}}}return o;}

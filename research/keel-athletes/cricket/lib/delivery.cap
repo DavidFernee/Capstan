@@ -1,0 +1,37 @@
+// Keel cricket: delivery. One ball, from the hand to the wicket: how it must leave the hand to go where it is wanted, and what then happens.
+//
+//   Aim a=aim(from,speed,to_x,to_y,spin);                     the seam upright and straight down the pitch, the ball new
+//   Aim a=aim_with(from,speed,to_x,to_y,spin,slant,wear);       the seam turned `slant` degrees: over 0 points it to the bowler's right (lib/swing)
+//     Told r=bowled(a,w,rows);
+//
+// z is nought at middle stump and -20.12 m at the bowler's. The ball flies and bounces as keel-ball's cricket ball does.
+export const int PITCH=5400920375;                                                 // 20.12 m, Law 6
+export const int CREASE=327491256;                                                 // 1.22 m, Law 7
+export struct Aim { P3 from;P3 going;P3 spin;P3 pitched;P3 arrives;P3 arriving;int flight;bool found;int slant;int wear; }
+export Ball ball_from(P3 from,P3 going,P3 spin,int slant){int a=qn(31416*slant/1800,1000);int c=q_cos(a);int e=q_sin(a);Ball b=cricket_ball();b.at_=from;b.speed=going;b.spin=spin;b.lies=new Seat_{o:p3(0,0,0),x:p3(0,Q_ONE,0),y:p3(c,0,e),z:p3(e,0,-c)};return b;}
+// Flies until its front is `short_` before the stumps' middles.
+void flown(Ball b,Aim a,int short_){Ground g=cricket_pitch();int n=0;while(n<2000&&b.at_.z<-short_&&b.speed.z>Q_ONE){through_air(b,g,a.wear);n+=1;if(b.bounces==1&&b.down&&a.pitched.z==0){a.pitched=b.struck;}}a.arrives=b.at_;a.arriving=b.speed;a.flight=n;}
+// Tries one way after another until the ball arrives at x, y: up and down by halving, and sideways by what the last try missed by; then up and down afresh, now that sideways is nearly right. It bounces once.
+export Aim aim(P3 from,int speed,int x,int y,P3 spin){return aim_with(from,speed,x,y,spin,0,NEW_BALL);}
+export Aim aim_with(P3 from,int speed,int x,int y,P3 spin,int slant,int wear){
+    P3 o=p3(0,0,0);Aim a=new Aim{from:from,going:o,spin:spin,pitched:o,arrives:o,arriving:o,flight:0,found:false,slant:slant,wear:wear};int side=q_div(x-from.x,-from.z);int lo=-qn(45,100);int hi=qn(1,100);       // slopes down; steeper pitches shorter and so comes through higher
+    for(int i=0;i<52;i+=1){if(i==26){lo=-qn(45,100);hi=qn(1,100);}int m=(lo+hi)/2;P3 u=v_unit(p3(side,m,Q_ONE));a.going=v_by(u,speed);a.pitched=o;Ball b=ball_from(from,a.going,spin,slant);flown(b,a,qn(60,1000));if(b.bounces==0||(b.bounces==1&&a.arrives.y<y)){hi=m;}else{lo=m;}side+=q_div(x-a.arrives.x,-from.z);}
+    a.found=q_abs(a.arrives.x-x)<qn(2,1000)&&q_abs(a.arrives.y-y)<qn(5,1000);return a;}
+// ---- a row for each thing at a moment: what,ms/100 of..., place in hundredths of a millimetre, the ways its long axis and its x point in millionths
+export string thing_row(int kind,int us,P3 at_,Seat_ s){return $"{kind},{us},{q_to(at_.x,100000)},{q_to(at_.y,100000)},{q_to(at_.z,100000)},{q_to(s.y.x,1000000)},{q_to(s.y.y,1000000)},{q_to(s.y.z,1000000)},{q_to(s.x.x,1000000)},{q_to(s.x.y,1000000)},{q_to(s.x.z,1000000)}";}
+// The whole of it. rows: written every millisecond from the hand on; time nought is when the ball is let go. Things: 0 to 2 stumps, 3 and 4 bails, 5 the ball.
+export int bowled(Aim a,Wicket w,int after_ms,List<string>? rows){
+    Ball b=ball_from(a.from,a.going,a.spin,a.slant);Ground g=cricket_pitch();int ms=0;while(ms<2000&&b.at_.z<-qn(150,1000)&&b.speed.z>Q_ONE){if(let l=rows){l.push(thing_row(5,ms*1000,b.at_,b.lies));}through_air(b,g,a.wear);ms+=1;}
+    w.run(40);w.t=0;for(int i=0;i<w.told.len();i+=1){w.told[i]=false;}w.log.clear();w.meets(b.at_,b.speed,b.spin,b.lies);
+    for(int k=0;k<after_ms;k+=1){if(let l=rows){for(int i=0;i<3;i+=1){l.push(thing_row(i,(ms+k)*1000,w.stumps[i].at_,w.stumps[i].axis));}for(int i=0;i<2;i+=1){l.push(thing_row(3+i,(ms+k)*1000,w.bails[i].at_,w.bails[i].axis));}l.push(thing_row(5,(ms+k)*1000,w.ball.at_,w.ball.axis));}w.run(1);}
+    return ms;}
+// The last of a ball's flight and all that follows, in steps of a hundred thousandth of a second: the clock starts `before` ms ahead of the ball reaching the wicket.
+export struct Coming { Ball b;int wear;int wait;int part;
+    void on(Wicket w){if(self.wait>0){self.part+=1;if(self.part>=BEATS/1000){self.part=0;through_air(self.b,cricket_pitch(),self.wear);self.wait-=1;if(self.wait==0){w.meets(self.b.at_,self.b.speed,self.b.spin,self.b.lies);}}}w.on();}
+}
+export Coming coming(Aim a,int before){Ball b=ball_from(a.from,a.going,a.spin,a.slant);Ground g=cricket_pitch();int left=before;Ball t=ball_from(a.from,a.going,a.spin,a.slant);int ms=0;while(ms<2000&&t.at_.z<-qn(56,1000)){through_air(t,g,a.wear);ms+=1;}
+    for(int i=0;i<ms-before;i+=1){through_air(b,g,a.wear);}return new Coming{b:b,wear:a.wear,wait:m_max(left-3,1),part:0};}
+// What the seam did to a ball by the time it is at z: how far it has gone over from where it would have been, mm, over 0 to the off; the angle it turned by, hundredths of a degree; and how long after it pitched, ms.
+export struct Nip { int mm;int hundredths;int ms; }
+export Nip nipped(Aim a,int z){Ground g=cricket_pitch();Ball b=ball_from(a.from,a.going,a.spin,a.slant);Ball c=ball_from(a.from,a.going,a.spin,a.slant);int since=0;int turned=0;while(b.at_.z<z&&b.speed.z>Q_ONE){through_air(b,g,a.wear);true_air(c,g,a.wear);if(b.bounces>0){since+=1;if(since==5){turned=q_to(q_div(b.speed.x,b.speed.z)-q_div(c.speed.x,c.speed.z),5730);}}}
+    return new Nip{mm:q_to(b.at_.x-c.at_.x,1000),hundredths:turned,ms:since};}

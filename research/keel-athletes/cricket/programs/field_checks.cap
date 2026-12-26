@@ -1,0 +1,33 @@
+// The ball off the bat, fielders and runs, each held to what can be measured.       field_checks field
+struct Umpire_ { int good;int bad;void between(int v,int a,int b,string what){if(v>=a&&v<=b){self.good+=1;println($"PASS: {what}: {v}; wanted {a} to {b}");}else{self.bad+=1;println($"FAIL: {what}: {v}; wanted {a} to {b}");}}}
+// A ball leaving a bat at the crease: up, degrees; side, degrees to the off from straight back at the bowler.
+Ball struck(int mm_s,int up,int side){Ball b=ball_from(p3(0,qn(4,10),-qn(2,1)),p3(0,0,0),p3(0,0,0),0);int u=qn(31416*up/1800,1000);int s=qn(31416*side/1800,1000);int v=qn(mm_s,1000);int flat=q_mul(v,q_cos(u));b.speed=p3(q_mul(flat,q_sin(s)),q_mul(v,q_sin(u)),-q_mul(flat,q_cos(s)));return b;}
+// A ball that has pitched and gone past the stumps, so many mm to the off of them.
+Ball passing(int mm_s,int side,int k){Ball b=ball_from(p3(qn(side,1000),qn(500+dice(k,4)/2,1000),0),p3(0,0,0),p3(0,0,0),0);b.speed=p3(qn(side*mm_s/18000,1000),qn(500+dice(k,5),1000),qn(mm_s,1000));b.bounces=1;return b;}
+int main(){List<Tainted> _l=args(1,8,16);Umpire_ t=new Umpire_{good:0,bad:0};List<Able> side=new List<Able>();for(int i=0;i<ELEVEN;i+=1){int role=BATTER;if(i==BOWLER||i==9||i==10){role=FAST_BOWLER;}side.push(fields_too(key_athlete(Grown.Man,role,20+i)));}
+    Field_ f=field_of(side,key_athlete(Grown.Man,BATTER,5),key_athlete(Grown.Man,BATTER,6));
+    // Running.
+    List<int> d=dash(f.facing,PADDED,12000);int one=time_for(d,GUARDED-1000);t.between(one*2+TURNED,5700,6700,"two runs from a standing start, ms (England's men 6100, give or take 160)");
+    List<int> w=dash(key_athlete(Grown.Woman,BATTER,5),PADDED,12000);t.between(time_for(w,GUARDED-1000)*2+TURNED,6300,7600,"and a woman's (professionals 6790, give or take 300)");
+    t.between(f.side[4].best(THROWING,"a throw in",0,1),24000,38000,"how fast cover can throw, mm/s");t.between(flies_for(60000,30000),2000,3200,"a throw of 60 m at 30 m/s, ms");
+    // The ball by itself.
+    int far_=0;for(int v=10000;v<=20000;v+=5000){Path_ p=f.follows(struck(v,0,25),12000);P3 e=p.at_[p.at_.len()-1];int went=level_(e,p3(0,0,-2000));t.between(went,far_+5000,100000,$"hit along the ground at {v} mm/s it stops or reaches the rope after so many mm");far_=went;}
+    Path_ on_stumps=f.follows(struck(20000,0,0),6000);t.between(-on_stumps.at_[on_stumps.at_.len()-1].z,20000,24000,"hit along the ground straight at them, it stops by the stumps at the other end, mm out");
+    Path_ six=f.follows(struck(38000,38,0),12000);t.between(six.over,2500,6000,"hit up at 38 m/s and 38 degrees it clears the rope after, ms");int s=0;if(six.six){s=1;}t.between(s,1,1,"and that is six");
+    int up_=1;for(int i=1;i<six.at_.len();i+=1){if(six.at_[i].y<0){up_=0;}}t.between(up_,1,1,"the ball is never under the ground");
+    Path_ low=f.follows(struck(33000,8,30),12000);s=0;if(low.over>0&&!low.six&&low.bounced>0){s=1;}t.between(s,1,1,"hit hard and low through a gap it is four");
+    // Catching, four hundred tries at each.
+    Able raw=key_athlete(Grown.Man,BEGINNER,9);int easy=0;int hard_=0;int worst=0;for(int k=0;k<400;k+=1){if(holds_on(f.side[4],15000,false,k)){easy+=1;}if(holds_on(f.side[4],32000,true,k)){hard_+=1;}if(holds_on(raw,15000,false,k)){worst+=1;}}
+    t.between(easy/4,85,100,"of a hundred easy catches at 15 m/s, how many a trained fielder holds");t.between(hard_/4,30,85,"at 32 m/s and a full stretch");t.between(worst/4,5,70,"and how many of the easy ones a beginner holds");t.between(easy-hard_,20,400,"harder ones are dropped more, by, of four hundred");
+    // Past the bat, and on to the keeper.
+    int clean=0;int wides=0;int byes=0;int green=0;int most_=0;Field_ g=field_of(side,f.facing,f.other);for(int k=0;k<100;k+=1){Play_ p=f.goes_past(passing(24000+dice(k,1)*9,dice(k,2)*900/1024-450,k),k*3+1);if(p.who==KEEPER&&!p.dropped){clean+=1;most_=m_max(most_,p.runs);}if(p.score.out==CAUGHT){byes=1000;}side[KEEPER].sleeps();f.facing.sleeps();f.other.sleeps();}
+    for(int k=0;k<50;k+=1){Play_ p=f.goes_past(passing(30000,-3600-dice(k,2),k),k*3+1);if(p.who!=KEEPER){wides+=1;}byes+=p.runs;for(int i=0;i<ELEVEN;i+=1){side[i].sleeps();}f.facing.sleeps();f.other.sleeps();}
+    side[KEEPER]=raw;for(int k=0;k<100;k+=1){Play_ p=g.goes_past(passing(24000+dice(k,1)*9,dice(k,2)*900/1024-450,k),k*3+1);if(p.who==KEEPER&&!p.dropped){green+=1;}raw.sleeps();for(int i=1;i<ELEVEN;i+=1){side[i].sleeps();}g.facing.sleeps();g.other.sleeps();}side[KEEPER]=fields_too(key_athlete(Grown.Man,BATTER,20));
+    t.between(clean,90,100,"of a hundred balls past the bat and near the stumps, how many the keeper takes cleanly");t.between(most_,0,0,"and nobody runs on those");t.between(clean-green,1,100,"a beginner in the gloves lets more go, by, of a hundred");t.between(wides,45,50,"of fifty balls sent four metres down the leg side, how many the keeper cannot get to");t.between(byes,40,300,"and what they cost, with somebody at fine leg to stop them");
+    // Everybody together.
+    int fours=0;int sixes=0;int caught=0;int runs=0;int outs=0;int dropped=0;int same=0;int early=1<<30;for(int k=0;k<160;k+=1){Ball b=struck(9000+dice(k,1)*27,dice(k,2)*34/1024,dice(k,3)*200/1024-100);Play_ p=f.plays(b,k*13+5);if(k<10){println($"     {far_of(b.speed)/(Q_ONE/1000)} mm/s: "+p.said());}if(p.score.boundary){if(p.runs==6){sixes+=1;}else{fours+=1;}}else{runs+=p.runs;}if(p.score.out==CAUGHT){caught+=1;}if(p.score.out==RUN_OUT){outs+=1;}if(p.dropped){dropped+=1;}
+        if(p.who>=0){int run=m_max(level_(p.met_at,f.stood[p.who])-REACH_MM,0);int took=m_max(p.met_ms-SEES,1);early=m_min(early,f.side[p.who].top_speed()*103/100-run*1000/took);}
+        if(k==7){Play_ q=f.plays(b,k*13+5);if(q.runs==p.runs&&q.who==p.who&&q.met_ms==p.met_ms){same=1;}}f.facing.sleeps();f.other.sleeps();for(int i=0;i<ELEVEN;i+=1){side[i].sleeps();}}
+    println($"     160 balls hit every way: {fours} fours, {sixes} sixes, {runs} run, {caught} caught, {dropped} dropped, {outs} run out");
+    t.between(same,1,1,"the same ball and seed, the same play");t.between(early,0,20000,"nobody gets to a ball faster than they run: what is left of the best speed, mm/s");t.between(fours+sixes,15,95,"boundaries");t.between(caught,5,75,"catches");t.between(outs,0,8,"run outs");t.between(runs,25,200,"runs between the wickets");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0||t.good==0){return 1;}return 0;}
