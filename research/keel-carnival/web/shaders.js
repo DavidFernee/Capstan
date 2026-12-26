@@ -3,7 +3,7 @@
 const TOP_ = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DArrayShadow; precision highp sampler3D;
 `;
-const UNIT = { uDark: 0, skymap: 1, skysoft: 2, uGround: 3, uLamps: 4, uPlan: 5, uBones: 6 };
+const UNIT = { uDark: 0, skymap: 1, skysoft: 2, uGround: 3, uLamps: 4, uPlan: 5, uBones: 6, uFaces: 7 };
 const LIGHT_ = `
 uniform vec3 uSun, uSunlight, uEye; uniform sampler2DArrayShadow uDark; uniform mat4 uShade[2]; uniform vec2 uTexel; uniform sampler3D uLamps; uniform float uLit, uTime, uHaze;
 ` + Light.SKY.replace(/\b(sky_seen|sky_light)\b/g, '$1_day') + `
@@ -82,18 +82,28 @@ layout(location=4) in vec4 aR0; layout(location=5) in vec4 aR1; layout(location=
 uniform mat4 uView; uniform vec3 uEye; uniform sampler2D uBones; out vec3 vAt, vLook, vRest; out vec3 vHue; flat out int vStuff; flat out float vLuck;
 mat4x3 bone(uint b, int row) { vec4 x = texelFetch(uBones, ivec2(int(b) * 3, row), 0), y = texelFetch(uBones, ivec2(int(b) * 3 + 1, row), 0), z = texelFetch(uBones, ivec2(int(b) * 3 + 2, row), 0); return transpose(mat3x4(x, y, z)); }
 void main() { vec3 p = aPlace.xyz / 16000.; float k = float(aBone.z) / 255.; int a = int(aPose.x + .5), b = int(aPose.y + .5); mat4x3 m = (bone(aBone.x, a) * (1. - k) + bone(aBone.y, a) * k) * (1. - aPose.z) + (bone(aBone.x, b) * (1. - k) + bone(aBone.y, b) * k) * aPose.z; vec4 q = vec4(m * vec4(p, 1.) * aPose.w, 1.); vec3 n = mat3(m) * aLook.xyz;
-  vAt = vec3(dot(aR0, q), dot(aR1, q), dot(aR2, q)) - uEye; vLook = vec3(dot(aR0.xyz, n), dot(aR1.xyz, n), dot(aR2.xyz, n)); vRest = p; vStuff = int(aBone.w); vLuck = aTint.w; vec3 h = aRgb.rgb; if (vStuff == 27) h = aTint.rgb * mix(.8, 1., dot(h, vec3(.4))); if (vStuff == 28) h = mix(h, aMore.rgb, aMore.w); vHue = h; gl_Position = uView * vec4(vAt, 1.); }`;
+  // aMore's last is 0 or 8 for whether cloth takes its colour, and 2, and how far the head is turned to its left, radians: about the upright through the neck.
+  float dyed = step(6., aMore.w), look = aMore.w - 2. - 8. * dyed, turned = (aBone.x == 2u ? 1. - k : 0.) + (aBone.y == 2u ? k : 0.);
+  if (turned > 0. && abs(look) > .001) { vec3 o = mix(bone(2u, a) * vec4(-.005, 1.6, 0., 1.), bone(2u, b) * vec4(-.005, 1.6, 0., 1.), aPose.z) * aPose.w; float c = cos(look * turned), s = sin(look * turned); q.xyz -= o; q.xz = vec2(q.x * c - q.z * s, q.x * s + q.z * c); q.xyz += o; n.xz = vec2(n.x * c - n.z * s, n.x * s + n.z * c); }
+  vAt = vec3(dot(aR0, q), dot(aR1, q), dot(aR2, q)) - uEye; vLook = vec3(dot(aR0.xyz, n), dot(aR1.xyz, n), dot(aR2.xyz, n)); vRest = p; vStuff = int(aBone.w); vLuck = aTint.w; vec3 h = aRgb.rgb; if (vStuff == 27) h = aTint.rgb * mix(.8, 1., dot(h, vec3(.4))); if (vStuff == 28) h = mix(h, aMore.rgb, dyed); vHue = h; gl_Position = uView * vec4(vAt, 1.); }`;
 const PEOPLE_F = TOP_ + LIGHT_ + `
-in vec3 vAt, vLook, vRest; in vec3 vHue; flat in int vStuff; flat in float vLuck; out vec4 oOut;
+in vec3 vAt, vLook, vRest; in vec3 vHue; flat in int vStuff; flat in float vLuck; out vec4 oOut; uniform sampler2D uFaces; uniform float uWho;
 float cloth(vec3 p) { return drift(p.xy * 9. + p.z * 5. + vLuck * 40.); }
 void main() {
-  vec3 g = normalize(vLook), e = normalize(-vAt), c = pow(vHue, vec3(2.2)), f0 = vec3(.04), n = g; float rough = .8, open = 1., d = length(vAt); if (dot(g, e) < 0.) { g = normalize(g - e * dot(g, e) * 1.05); n = g; }
+  vec3 g = normalize(vLook), e = normalize(-vAt), c = pow(vHue, vec3(2.2)), f0 = vec3(.04), n = g; float rough = .8, open = 1., d = length(vAt), edge = smoothstep(-.15, .3, dot(g, e)); if (dot(g, e) < 0.) { g = normalize(g - e * dot(g, e) * 1.05); n = g; }
   open *= mix(.55, 1., smoothstep(-.9, .5, g.y)) * mix(.72, 1., smoothstep(.0, .9, vRest.y));
-  if (vStuff == 29) { float nl = dot(n, uSun), s = shade(vAt, g); vec3 soft = clamp((vec3(nl) + vec3(.34, .16, .10)) / (1. + vec3(.34, .16, .10)), 0., 1.); float mott = drift(vRest.xy * 60. + vRest.z * 40.); c *= .92 + .16 * mott; vec3 o = seen(vAt, n, g, c, .46 + .1 * mott, vec3(.028), open); o += c * uSunlight * max(soft - max(nl, 0.), 0.) * s; oOut = vec4(hazed(o, vAt), 1.); return; }
+  if (vStuff == 29) {
+    // The picture of this one's face (people/pack.py): brows, lips and stubble finer than the corners carry.
+    vec2 at = vec2(vRest.z / .17 + .5, (1.725 - vRest.y) / .22); vec4 f = textureLod(uFaces, vec2((uWho + clamp(at.x, .01, .99)) / 8., clamp(at.y, .01, .99)), clamp(log2(max(length(dFdx(at)), length(dFdy(at))) * 256.), 0., 4.));
+    if (vRest.x < -.02 && at.x > 0. && at.x < 1. && at.y > 0. && at.y < 1.) c = mix(c, pow(f.rgb, vec3(2.2)), f.a * smoothstep(-.02, -.045, vRest.x));
+    float nl = dot(n, uSun), s = shade(vAt, g); vec3 soft = clamp((vec3(nl) + vec3(.34, .16, .10)) / (1. + vec3(.34, .16, .10)), 0., 1.); float mott = drift(vRest.xy * 60. + vRest.z * 40.); c *= .92 + .16 * mott;
+    // Measured skin, which in the open is also lit from the paving and by what has come through it: a third more than the sky alone gives. Where a corner looks away, at a crack, nothing shines.
+    c = min(c * 1.35, .8); vec3 o = seen(vAt, n, g, c, mix(1., .54 + .1 * mott, edge), vec3(.028) * edge, open * mix(.35, 1., edge)); o += c * uSunlight * max(soft - max(nl, 0.), 0.) * s; oOut = vec4(hazed(o, vAt), 1.); return; }
   if (vStuff == 27 || vStuff == 28) { float far = 1. - smoothstep(2., 9., d), z = cloth(vRest), z2 = cloth(vRest + vec3(.013, 0., .009)), z3 = cloth(vRest + vec3(0., .016, 0.)); n = normalize(n + vec3(z - z2, z - z3, z - z2) * (vStuff == 28 ? 1.5 : 1.1)); c *= .84 + .3 * z; if (vStuff == 28) c *= 1. + .18 * far * (chance(floor(vRest.xy * 900.)) - .5); c += c * pow(1. - max(dot(n, e), 0.), 3.) * .5; rough = .88; }
-  else if (vStuff == 30) { vec3 t = normalize(vec3(.15, -1., .1) - g * dot(g, vec3(.15, -1., .1))); float z = lumps(vec2(atan(vRest.z, vRest.x + .02) * 34., vRest.y * 9.)); c *= .55 + .8 * z; vec3 h = normalize(uSun + e); float th = dot(t, h) + (z - .5) * .3; vec3 o = seen(vAt, g, g, c, .7, vec3(.03), open * .8); o += (c * 1.4 + .02) * uSunlight * pow(max(1. - th * th, 0.), 24.) * max(dot(g, uSun) * .7 + .3, 0.) * shade(vAt, g) * .35; oOut = vec4(hazed(o, vAt), 1.); return; }
+  else if (vStuff == 30) { vec3 t = normalize(vec3(.15, -1., .1) - g * dot(g, vec3(.15, -1., .1))); float z = lumps(vec2(atan(vRest.z, vRest.x + .02) * 34., vRest.y * 9.)); c *= .55 + .8 * z; vec3 h = normalize(uSun + e); float th = dot(t, h) + (z - .5) * .3; vec3 o = seen(vAt, g, g, c, mix(1., .7, edge), vec3(.03) * edge, open * .8 * mix(.35, 1., edge)); o += (c * 1.4 + .02) * uSunlight * pow(max(1. - th * th, 0.), 24.) * max(dot(g, uSun) * .7 + .3, 0.) * shade(vAt, g) * .35; oOut = vec4(hazed(o, vAt), 1.); return; }
   else if (vStuff == 31) { rough = .45; }
-  else if (vStuff == 32) { vec2 q = (vHue.rg * 255. - 128.) / 10.; float r = length(q), z = lumps(vec2(atan(q.y, q.x) * 7., r * 1.5)); vec3 iris = mix(mix(vec3(.10, .045, .018), vec3(.17, .10, .045), step(.45, vLuck)), vec3(.13, .19, .22), step(.72, vLuck)) * (.7 + .7 * z); iris *= mix(1., .35, smoothstep(4.6, 5.9, r)); c = mix(vec3(.004), iris, smoothstep(1.7, 2.1, r)); c = mix(c, vec3(.56, .52, .48) * (1. - .05 * max(r - 6., 0.)), smoothstep(5.7, 6.2, r)); rough = .07; open *= .75; }
+  else if (vStuff == 32) { vec2 q = (vHue.rg * 255. - 128.) / 10.; float lid = smoothstep(6.5, 2.5, q.x); q.x -= 1.1;                                                  // the upper lid lies over the top of the iris, and shades it
+    float r = length(q), z = lumps(vec2(atan(q.y, q.x) * 7., r * 1.5)); vec3 iris = (vHue.b < .15 ? vec3(.13, .19, .22) : vHue.b < .3 ? vec3(.15, .15, .075) : vHue.b < .46 ? vec3(.10, .045, .018) : vHue.b < .6 ? vec3(.14, .075, .032) : vec3(.17, .10, .045)) * (.7 + .7 * z); iris *= mix(1., .35, smoothstep(4.6, 5.9, r)); c = mix(vec3(.004), iris, smoothstep(1.7, 2.1, r)); c = mix(c, vec3(.46, .42, .39) * (1. - .05 * max(r - 6., 0.)), smoothstep(5.7, 6.2, r)); c *= mix(.45, 1., lid); rough = .07; open *= .6; }
   oOut = vec4(hazed(seen(vAt, n, g, c, rough, f0, open), vAt), 1.); }`;
 // ---- the ground: paving, asphalt, grass, sand, and the bay ----
 const LAND_V = TOP_ + `

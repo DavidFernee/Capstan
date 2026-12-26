@@ -8,11 +8,11 @@ const WHEEL = { hub: 11, r: 8.3, n: 15 }, CHAIRS = { y: 3.56, rings: [3.8, 2.75]
 const ship_seat = k => { const x = 1150 + k * 930; return [(x + 20) / 1000, (-(10050 - x * x / 21000) + 560 + k * k * 14) / 1000, 1 - k * k * .03]; };         // lib/fairground's ship_floor and ship_wide
 const GHOST = [-4.4, -1.7, -4.4, 2, -5.6, 5.2, -3, 7.2, -.6, 5, .8, 2.4, 3, 3.6, 5.2, 6.8, 6.3, 4.2, 4.4, 1.2, 4.4, -1.7, 2.6, -2.9, -2.6, -2.9];                         // and its ghost_track
 const SPOOKS = [[-6.7, 3.4], [-1.9, 6.9], [1.9, 3.9], [3.4, 6.9], [7.2, 5.6]];
-const STRIDE = 1.33, BODY = .27;
+const BODY = .27;
 
 class Park {
   constructor(line, H, small) {
-    const poses = H.poses; this.line = line; this.eats = H; this.count = n => poses.filter(p => p === n).length; this.n = line[0]; this.long = line[1]; this.stop = line[2]; this.hook = line[3]; this.drop = line[4]; this.hands = H.people; this.pose = {}; poses.forEach((p, i) => { if (this.pose[p] === undefined) this.pose[p] = i; }); let seed = 19121213; this.luck = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1); seed ^= seed + Math.imul(seed ^ seed >>> 7, seed | 61); return ((seed ^ seed >>> 14) >>> 0) / 4294967296; };
+    const poses = H.poses; this.line = line; this.eats = H; const many = {}; for (const p of poses) many[p] = (many[p] || 0) + 1; this.count = n => many[n] || 0; this.n = line[0]; this.long = line[1]; this.stop = line[2]; this.hook = line[3]; this.drop = line[4]; this.hands = H.people; this.strides = H.strides; this.pose = {}; poses.forEach((p, i) => { if (this.pose[p] === undefined) this.pose[p] = i; }); let seed = 19121213; this.luck = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1); seed ^= seed + Math.imul(seed ^ seed >>> 7, seed | 61); return ((seed ^ seed >>> 14) >>> 0) / 4294967296; };
     this.blocks(); this.track(); this.ways(); this.fill(small ? 84 : 150); this.t = 0; this.pop = SPOOKS.map(() => 0);
   }
   // ---- the ground plan: what may not be walked through ----
@@ -61,7 +61,7 @@ class Park {
     for (const [x, z, a, c] of this.benches) { const m = Math.hypot(a, c); for (const e of [-.5, .5]) if (l() < .72) all.push(this.body(Object.assign({ x: x - c / m * e, z: z + a / m * e, dir: Math.atan2(c, a), kind: 'bench', fixed: true, tall: .98 + l() * .04 }, l() < .6 ? this.floss() : {}))); }
     // The queue, and walkers.
     this.waiting = []; for (let k = 0; k < 3; k++) { const p = this.body({ x: this.queue[k][0], z: this.queue[k][1], dir: Math.PI / 2, kind: 'queue', slot: k }); all.push(p); this.waiting.push(p); }
-    for (let i = 0; all.length < n + 24 && i < 4000; i++) { const x = -45 + l() * 90, z = -8 + l() * 150; if (free(x, z, BODY + .1)) all.push(this.body(Object.assign({ x, z, dir: l() * 6.28, kind: 'walk', goal: l() * this.goals.length | 0, speed: 1.0 + l() * .4, far: l() * STRIDE }, l() < .2 ? this.floss() : {}))); }
+    for (let i = 0; all.length < n + 24 && i < 4000; i++) { const x = -45 + l() * 90, z = -8 + l() * 150; if (free(x, z, BODY + .1)) all.push(this.body(Object.assign({ x, z, dir: l() * 6.28, kind: 'walk', goal: l() * this.goals.length | 0, speed: 1.0 + l() * .4, far: l() * 1.3 }, l() < .2 ? this.floss() : {}))); }
     // Riders, for as long as the page is open.
     const some = (n, share) => Array.from({ length: n }, () => l() < share ? this.body({ tall: .97 + l() * .06 }) : null); this.riders = { train: some(20, .9), wheel: some(WHEEL.n * 4, .62), chairs: some(24, .8), ship: some(32, .8), gallopers: some(24, .72), dodgems: some(10, 1), ghost: some(8, .8), brakeman: this.body({ tall: 1 }) };
     this.horses = Array.from({ length: 24 }, (_, i) => ({ shape: (i * 5 + (i / 8 | 0)) % 3, hue: [...hue_(COATS[(i * 7 + 2) % COATS.length]), 0] })); this.colours = PAINTS.map(p => [...hue_(p), 0]);
@@ -82,6 +82,7 @@ class Park {
     // The stall: the first in line is served, and the rest move up.
     this.serve = (this.serve || 0) + dt; const head = this.waiting.find(p => p.slot === 0); if (head && head.kind === 'queue' && !head.moving && this.serve > 9) { this.serve = 0; Object.assign(head, this.floss(0), { kind: 'walk', goal: [3, 4, 9, 6][l() * 4 | 0], speed: 1.05, far: 0, slot: undefined, hold: 1.2 }); this.waiting = this.waiting.filter(p => p !== head); this.waiting.forEach(p => p.slot--); }
     for (const p of all) {
+      if (!p.moving && p.look) p.look *= Math.exp(-dt * 4);
       if (p.kind === 'spin') { const u = .5 + .5 * Math.sin(this.t * 2.6); p.a = N.spin; p.b = N.spin_other; p.k = u; continue; }
       if (p.kind === 'walk' || p.kind === 'queue') this.walk(p, dt, grid, key); if (p.kind === 'walk' && !p.eating) continue; if (p.kind === 'queue' && p.moving) continue;
       if (p.floss) { this.eat(p, dt); if (p.floss.eaten >= .995 && p.kind === 'stand') { p.kind = 'walk'; p.goal = l() * this.goals.length | 0; p.speed = 1.05; p.far = 0; } continue; }
@@ -91,17 +92,20 @@ class Park {
   }
   walk(p, dt, grid, key) {
     const N = this.pose, f = p.floss; p.moving = false;
-    if (p.hold > 0) { p.hold -= dt; p.a = p.b = f ? N.floss : 0; p.k = 0; return; }
+    if (p.hold > 0) { p.hold -= dt; p.pace = 0; p.a = p.b = f ? N.floss : 0; p.k = 0; return; }
     // Whoever eats on the way stops for the bite.
     if (f && f.eaten < .995) { if (p.eating) { if (!f.act) p.eating = false; else return; } else { f.t += dt; if (f.t > f.wait + 2) { f.t = f.wait + 1; p.eating = true; f.act = 'bite'; f.t = 0; f.from = f.eaten; f.turn = this.facing(f.from); return; } } }
     let to; if (p.kind === 'queue') { const q = this.queue[p.slot]; to = [q[0] - p.x, q[1] - p.z]; if (Math.hypot(...to) < .07) { p.dir = this.turn(p.dir, Math.PI / 2, dt * 3); return; } }
     else { to = this.towards(p.goal, p.x, p.z); if (!to || (p.lost || 0) > 4) { p.lost = 0; if (f && f.eaten >= .995) p.floss = null; if (p.goal === this.goals.length && this.waiting.length < 4) { p.kind = 'queue'; p.slot = this.waiting.length; this.waiting.push(p); return; } p.goal = !p.floss && this.waiting.length < 3 && this.luck() < .3 ? this.goals.length : this.luck() * this.goals.length | 0; return; } }
     const d = Math.hypot(...to); let vx = to[0] / d, vz = to[1] / d, sx = 0, sz = 0, near = 9; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of grid.get(key(p.x + i, p.z + j)) || []) { if (o === p) continue; const dx = p.x - o.x, dz = p.z - o.z, r = Math.hypot(dx, dz) || .01; if (r > 1.25) continue; near = Math.min(near, r); const w = (1.25 - r) / r, ahead = -(dx * vx + dz * vz) / r; sx += dx * w * 1.1; sz += dz * w * 1.1; if (ahead > .2) { const side = -dz * vx + dx * vz > 0 ? 1 : -1; sx += vz * side * w * r * 1.3; sz -= vx * side * w * r * 1.3; } }
-    vx += sx; vz += sz; const want = Math.atan2(vz, vx), was = p.dir; p.dir = this.turn(p.dir, want, dt * 3.2); let off = Math.abs(((want - p.dir + 9.42478) % 6.28319) - 3.14159); const pace = (p.speed || 1.1) * Math.max(.0, Math.cos(Math.min(off, 1.5))) * (p.kind === 'queue' ? Math.min(1, d * 1.6) * .8 : 1) * (near < .62 ? .45 : 1);
+    vx += sx; vz += sz; const want = Math.atan2(vz, vx);
+    // The head goes round first, as far as a neck will; the body follows it, taking a moment to start turning and to stop; and nobody is at full speed at once.
+    const way = this.turn(0, want - p.dir, 9); p.look = (p.look || 0) + (Math.max(-.9, Math.min(.9, way)) - (p.look || 0)) * Math.min(1, dt * 9); const spin = Math.max(-2.8, Math.min(2.8, way * 3.4)); p.spin = (p.spin || 0) + (spin - (p.spin || 0)) * Math.min(1, dt * 7); p.dir += p.spin * dt;
+    const off = Math.abs(this.turn(0, want - p.dir, 9)), hope = (p.speed || 1.1) * Math.max(.0, Math.cos(Math.min(off, 1.5))) * (p.kind === 'queue' ? Math.min(1, d * 1.6) * .8 : 1) * (near < .62 ? .45 : 1); p.pace = (p.pace || 0) + (hope - (p.pace || 0)) * Math.min(1, dt * (hope < p.pace ? 6 : 2.5)); const pace = p.pace;
     let x = p.x + Math.cos(p.dir) * pace * dt, z = p.z + Math.sin(p.dir) * pace * dt; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of grid.get(key(x + i, z + j)) || []) if (o !== p) { const dx = x - o.x, dz = z - o.z, r = Math.hypot(dx, dz) || .01; if (r < BODY * 2) { x += dx / r * (BODY * 2 - r); z += dz / r * (BODY * 2 - r); } } if (this.touch(x, z, BODY)) [x, z] = this.apart(x, z, BODY);
     // Nobody is put where somebody else is: better to stand still for a moment.
     for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of grid.get(key(x + i, z + j)) || []) if (o !== p && Math.hypot(x - o.x, z - o.z) < BODY * 2 - .02) { x = p.x; z = p.z; }
-    const went = Math.hypot(x - p.x, z - p.z); p.lost = went < .15 * dt ? (p.lost || 0) + dt : 0; p.x = x; p.z = z; p.moving = true; p.far = (p.far || 0) + went; const s = p.far / (STRIDE * p.tall) * 8, i = Math.floor(s), w = f ? N.floss_walk : N.walk; p.a = w + i % 8; p.b = w + (i + 1) % 8; p.k = s - i; p.vx = Math.cos(p.dir); void was; }
+    const went = Math.hypot(x - p.x, z - p.z); p.lost = went < .15 * dt ? (p.lost || 0) + dt : 0; p.x = x; p.z = z; p.moving = true; p.far = (p.far || 0) + went; const m = this.count('walk'), s = p.far / (this.strides[p.who] * p.tall) * m, i = Math.floor(s), w = f ? N.floss_walk : N.walk; p.a = w + i % m; p.b = w + (i + 1) % m; p.k = s - i; p.vx = Math.cos(p.dir); }
   turn(a, b, most) { let d = (b - a) % 6.28319; if (d > Math.PI) d -= 6.28319; if (d < -Math.PI) d += 6.28319; return a + Math.max(-most, Math.min(most, d)); }
   // ---- the railway: a place on the line and the axes there ----
   on(s) { const L = this.line; s = ((s % this.long) + this.long) % this.long; let lo = 0, hi = this.n; while (hi - lo > 1) { const m = lo + hi >> 1; if (L[8 + m * 8 + 6] <= s) lo = m; else hi = m; } const o = 8 + lo * 8, q = 8 + (lo + 1) % this.n * 8, b = L[o + 14] || this.long, f = lo + 1 < this.n ? (s - L[o + 6]) / (L[q + 6] - L[o + 6]) : (s - L[o + 6]) / Math.max(this.long - L[o + 6], .01); void b; return [L[o] + (L[q] - L[o]) * f, L[o + 1] + (L[q + 1] - L[o + 1]) * f, L[o + 2] + (L[q + 2] - L[o + 2]) * f]; }
@@ -130,7 +134,7 @@ class Park {
     SPOOKS.forEach(([x, z], i) => { const X = HERE.ghost[0] + x, Z = HERE.ghost[1] + z; let near = 99, to = [0, -1]; for (const c of cars) { const d = Math.hypot(c[9] - X, c[11] - Z); if (d < near) { near = d; to = [c[9] - X, c[11] - Z]; } } this.pop[i] += ((near < 2.3 ? 1 : 0) - this.pop[i]) * .14; thing('ghost_sheet', SET.facing(X, -2.2 + this.pop[i] * 2.35 + .06 * Math.sin(t * 5 + i), Z, to[0], to[1])); });
     thing('spinner', SET.turned(HERE.stall[0] + .5, 1.09, HERE.stall[1] + .33, t * 40));
     // Everybody on foot, and what they hold.
-    for (const p of this.crowd) { if (me && me.kind === 'foot' && Math.hypot(p.x - this.eye[0], p.z - this.eye[2]) < .2) continue; const at = SET.facing(p.x, (p.up || 0), p.z, Math.cos(p.dir), Math.sin(p.dir)); folk.push({ who: p.who, tall: p.tall, tint: p.tint, more: p.more, at, a: p.a, b: p.b, k: p.k }); let f = p.floss; if (p.kind === 'spin') f = p.make ||= { eaten: 0, hue: 0, luck: .3, tuft: 0 }; if (f) this.held(p, at, f, thing, floss); }
+    for (const p of this.crowd) { if (me && me.kind === 'foot' && Math.hypot(p.x - this.eye[0], p.z - this.eye[2]) < .2) continue; const at = SET.facing(p.x, (p.up || 0), p.z, Math.cos(p.dir), Math.sin(p.dir)); folk.push({ who: p.who, tall: p.tall, tint: p.tint, more: p.more, at, a: p.a, b: p.b, k: p.k, look: p.look }); let f = p.floss; if (p.kind === 'spin') f = p.make ||= { eaten: 0, hue: 0, luck: .3, tuft: 0 }; if (f) this.held(p, at, f, thing, floss); }
     return { things, folk, floss, seat }; }
   // Where somebody's floss is, by how their hands are: its middle, the way up the stick, and a tuft in the other hand (people/pack.py). The size that keel-eating had them eat is .74 of the shape's.
   held(p, at, f, thing, floss) { const h = this.hands[p.who], a = h[p.a], b = h[p.b], v = a.map((x, i) => x + (b[i] - x) * p.k), mid = v.slice(0, 3).map(x => x * p.tall), up = V3.unit(v.slice(3, 6)), side = V3.unit(V3.sub([1, 0, 0], up.map(x => x * up[0]))), m = SET.put(at, SET.basis(side, up, V3.cross(side, up), mid)), c = Math.cos(f.turn || 0), s = Math.sin(f.turn || 0), spun = SET.put(m, [c, 0, -s, 0, 1, 0, s, 0, c, 0, 0, 0]), size = .74 * (p.kind === 'spin' ? .35 + .65 * Math.min(1, (this.serve || 0) / 9) : 1);

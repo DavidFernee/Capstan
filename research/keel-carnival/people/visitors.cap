@@ -10,13 +10,22 @@ Clothes street(int i){
     if(i==0){top=3;trousers=0x8A7C62;boots=0x3A2616;}if(i==1){trousers=0x1C1E24;}if(i==2){trousers=0x34445E;boots=0x26282C;}if(i==3){top=2;trousers=0x2A2C32;boots=0x1D1712;}
     if(i==4){trousers=0x5B7190;}if(i==5){top=3;trousers=0x3C4048;boots=0x4A3220;}if(i==6){legs=1;trousers=0x6A6250;}if(i==7){top=3;trousers=0x23293A;boots=0x241A12;}
     return new Clothes{top:top,legs:legs,shirt:TOP_RGB,trousers:trousers,boots:boots,vest:0,hat:0,hat_rgb:0,back:new List<string>()};}
+const int NAIL_RGB=0x808080;
 Person visitor(Tainted? t,int i){Person k=crew_member(i);k.wears=street(i);if(let q=t){if(let m=made_from(q)){
-    // Of the hair, a third is enough: the page wants its outline.
-    List<int> h=new List<int>();for(int j=0;j<m.hair.len();j+=4){if(j%12==0||m.hair[j+3]==1){for(int c=0;c<4;c+=1){h.push(m.hair[j+c]);}}}m.hair=h;k.build.made=m;}}return k;}
+    // Of the hair, half is enough: the page wants its outline.
+    List<int> h=new List<int>();for(int j=0;j<m.hair.len();j+=4){if(j%8==0||m.hair[j+3]==1){for(int c=0;c<4;c+=1){h.push(m.hair[j+c]);}}}m.hair=h;
+    // Nails come with no colour of their own: they get their own hand's, a little pinker and paler.
+    int n=0;int r=0;int g=0;int b=0;for(int c=0;c<m.rgb.len();c+=1){int on=m.code[c]&15;if(m.what[c]==IS_SKIN&&m.rgb[c]!=NAIL_RGB&&(on==4||on==6)){n+=1;r+=(m.rgb[c]>>16)&255;g+=(m.rgb[c]>>8)&255;b+=m.rgb[c]&255;}}
+    if(n>0){int nail=(((r*3/n+238)/4)<<16)|(((g*3/n+180)/4)<<8)|((b*3/n+160)/4);for(int c=0;c<m.rgb.len();c+=1){if(m.rgb[c]==NAIL_RGB){m.rgb[c]=nail;}}}
+    k.build.made=m;}}return k;}
+const int TABLE_MOST=41943040;                   // the newest people are finer than keel-k7 reads aboard its ship
 Tainted? table_of(Directory here,int i){
-    if(i==0){return dir_read(here,"build/people/crew0.csv",MADE_MOST);}if(i==1){return dir_read(here,"build/people/crew1.csv",MADE_MOST);}if(i==2){return dir_read(here,"build/people/crew2.csv",MADE_MOST);}if(i==3){return dir_read(here,"build/people/crew3.csv",MADE_MOST);}
-    if(i==4){return dir_read(here,"build/people/crew4.csv",MADE_MOST);}if(i==5){return dir_read(here,"build/people/crew5.csv",MADE_MOST);}if(i==6){return dir_read(here,"build/people/crew6.csv",MADE_MOST);}return dir_read(here,"build/people/crew7.csv",MADE_MOST);}
-void posed_(string name,Posture p,Build b){List<int> j=new List<int>(54,0);p.solve(j,0,b);List<int> m=bone_matrices(j,0);string s=$"pose {name}";for(int k=0;k<156;k+=1){s=s+$" {m[k]}";}for(int k=15;k<27;k+=1){s=s+$" {j[k]}";}println(s);}
+    if(i==0){return dir_read(here,"build/people/crew0.csv",TABLE_MOST);}if(i==1){return dir_read(here,"build/people/crew1.csv",TABLE_MOST);}if(i==2){return dir_read(here,"build/people/crew2.csv",TABLE_MOST);}if(i==3){return dir_read(here,"build/people/crew3.csv",TABLE_MOST);}
+    if(i==4){return dir_read(here,"build/people/crew4.csv",TABLE_MOST);}if(i==5){return dir_read(here,"build/people/crew5.csv",TABLE_MOST);}if(i==6){return dir_read(here,"build/people/crew6.csv",TABLE_MOST);}return dir_read(here,"build/people/crew7.csv",TABLE_MOST);}
+void posed_(string name,Posture p,Build b){List<int> j=new List<int>(54,0);p.solve(j,0,b);told_pose_(name,j);}
+// Walking comes as joints, from keel-athletes (floss_down.cap): sixteen moments of one stride, and the same with floss in the right hand.
+void walked_(int who){List<int> t=walk_table(who);for(int f=0;f<t.len()/54;f+=1){List<int> j=new List<int>();for(int k=0;k<54;k+=1){j.push(t[f*54+k]);}string name="walk";if(f>=16){name="floss_walk";}told_pose_(name,j);}}
+void told_pose_(string name,List<int> j){List<int> m=bone_matrices(j,0);string s=$"pose {name}";for(int k=0;k<156;k+=1){s=s+$" {m[k]}";}for(int k=15;k<27;k+=1){s=s+$" {j[k]}";}println(s);}
 const int SEAT_=430;
 // Sitting, the feet so far ahead; hands wherever they are wanted.
 Posture sat(int lean,P3 left,P3 right,int feet){return posture(p3(0,SEAT_+92,0),p3(lean,SEAT_+545,0),0,left,right,p3(-feet,90,105),p3(-feet+30,90,-105));}
@@ -32,10 +41,8 @@ List<Way> ways(int who,Build b){
     Posture p=w.work(STAND,500,none_);p.right=p3(p.chest.x-285,p.chest.y-190,-70);way(l,"phone",p.gaze(40,-330));
     p=w.work(STAND,2100,none_);p.right=p3(p.chest.x-215,p.chest.y-430,-30);p.left=p3(p.chest.x-225,p.chest.y-420,35);way(l,"hands",p.gaze(160,-20));
     p=w.work(STAND,700,none_);p.right=p3(p.chest.x-430,p.chest.y+200,-170);way(l,"point",p.gaze(-60,70));
-    for(int f=0;f<8;f+=1){way(l,"walk",w.walk(f*STRIDE*b.legs()/8000));}
-    // Fairy floss, by keel-eating: held ready, bitten, and pulled off in a tuft with the other hand, a pose for every quarter of a second; and held on the move.
+    // Fairy floss, by keel-eating: held ready, bitten, and pulled off in a tuft with the other hand, a pose for every quarter of a second.
     List<int> t=meal_table(who);int n=t.len()/7;for(int f=0;f<n;f+=1){way(l,EATS(t[f*7]),with_floss(w.work(STAND,1300,none_),b,t,f,t[f*7]==2).gaze(-10,-40));}
-    for(int f=0;f<8;f+=1){way(l,"floss_walk",with_floss(w.walk(f*STRIDE*b.legs()/8000),b,t,0,false));}
     // Riding: hands in the lap, on the bar, in the air; at a dodgem's wheel; astride a wooden horse with both hands on its pole; in a hanging chair; at the brake.
     way(l,"sit",sat(10,p3(-265,SEAT_+185,85),p3(-255,SEAT_+185,-85),430));way(l,"sit_look",sat(20,p3(-275,SEAT_+180,95),p3(-90,SEAT_+190,-290),400).gaze(520,-30));
     p=sat(-25,p3(-455,SEAT_+345,190),p3(-455,SEAT_+345,-190),470);way(l,"bar",p);p=sat(45,p3(-440,SEAT_+345,190),p3(-440,SEAT_+345,-190),470);way(l,"bar_back",p.gaze(0,60));
@@ -60,6 +67,6 @@ int main(){
             for(int i=0;i<d.gone.len();i+=1){if(d.gone[i]!=0){continue;}int o=i*18;int mat=s.t[o+1];string line=$"{mat}";
                 for(int c=0;c<3;c+=1){int q=o+3+c*5;int rgb=s.t[o+2];int u=s.t[q+3];if(mat==LIVING){rgb=s.paint[s.t[o+2]+c*2];}line+=$" {s.t[q]} {s.t[q+1]} {s.t[q+2]} {u&15} {(u>>8)&15} {s.t[q+4]} {d.normal[i*3+c]} {rgb}";}println(line);}
         }else{return 3;}
-        for(int i=0;i<l.len();i+=1){posed_(l[i].name,l[i].p,b);}
+        for(int i=0;i<l.len();i+=1){posed_(l[i].name,l[i].p,b);}walked_(who);
         return 0;}
     return 5;}

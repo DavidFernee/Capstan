@@ -5,15 +5,33 @@ const int SHOWS=250;
 P3 told_from(P3 a,P3 from){P3 q=aboard_(less(a,from));return p3(q.x/PER_MM,q.y/PER_MM,q.z/PER_MM);}
 string told_three(P3 a){return $" {a.x} {a.y} {a.z}";}
 string told_way(P3 a){P3 q=aboard_(a);return $" {q.x>>6} {q.y>>6} {q.z>>6}";}
-P3 head_joint(Athlete a,Borne w,Rig r){P3 l=w.rest.head.back(a.face.p(a.face.eye_x,a.face.eye_y,a.face.eye_z));P3 q=w.rest.head.back(a.face.p(-a.face.eye_x,a.face.eye_y,a.face.eye_z));l=r.head.put(l.x,l.y,l.z);q=r.head.put(q.x,q.y,q.z);return p3((l.x+q.x)/2,(l.y+q.y)/2-PER_MM,(l.z+q.z)/2-56*PER_MM);}
-void told_meal(string what,Athlete a,Borne w,Meal m,int from,int to,int comes){
-    for(int ms=from;ms<=to;ms+=SHOWS){Stance base=standing_pose();Eating e=m.at(base,ms);Rig r=boned(a.b,e.pose);P3 h=head_joint(a,w,r);int has=0;if(e.tuft){has=1;}
+P3 head_joint(Athlete a,MovingPerson w,Rig r){P3 l=w.rest.head.back(a.face.p(a.face.eye_x,a.face.eye_y,a.face.eye_z));P3 q=w.rest.head.back(a.face.p(-a.face.eye_x,a.face.eye_y,a.face.eye_z));l=r.head.put(l.x,l.y,l.z);q=r.head.put(q.x,q.y,q.z);return p3((l.x+q.x)/2,(l.y+q.y)/2-PER_MM,(l.z+q.z)/2-56*PER_MM);}
+void told_meal(string what,Athlete a,MovingPerson w,Meal m,Stance base,int from,int to,int comes){
+    for(int ms=from;ms<=to;ms+=SHOWS){Eating e=m.at(base,ms);Rig r=boned(a.b,e.pose);P3 h=head_joint(a,w,r);int has=0;if(e.tuft){has=1;}
         string s=$"{what} {ms-from} {comes-from}"+told_three(told_from(r.hand[1].o,h))+told_three(told_from(r.hand[0].o,h))+told_three(told_from(e.food.o,h))+told_three(told_from(e.tuft_at,h))+$" {has}";
         for(int k=1;k>=0;k-=1){s=s+told_way(r.hand[k].x)+told_way(r.hand[k].y)+told_way(r.hand[k].z);}println(s+told_way(e.food.y));}}
+// ---- walking, by Keel's one way of going along (keel-athletes lib/footwork), at an ordinary pace ----
+const int PACE=1200;const int BEAT_=10;export const int STEPS_SHOWN=16;
+// The ship's eighteen joints, as crew_down has them, of somebody whose hips are over the origin but for the way they sway: mm, x backwards.
+void told_joints(string what,int k,Athlete a,MovingPerson w,Rig r,int far,int back_,int nape){
+    P3 mid=half_way_(r.thigh[0].o,r.thigh[1].o);P3 head_=head_joint(a,w,r);P3 sh=half_way_(r.upper[0].o,r.upper[1].o);P3 root=along_by(head_,one_long(less(p3(sh.x,sh.y-30*PER_MM,sh.z),head_)),nape);P3 low=along_by(root,one_long(less(mid,root)),back_);
+    List<P3> j=new List<P3>();j.push(low);j.push(root);j.push(head_);for(int s=0;s<2;s+=1){j.push(r.upper[s].o);j.push(r.fore[s].o);j.push(r.hand[s].o);}for(int s=0;s<2;s+=1){j.push(r.thigh[s].o);j.push(r.shin[s].o);j.push(r.foot[s].o);j.push(r.foot[s].put(0,-50*PER_MM,180*PER_MM));}j.push(r.head.put(0,0,145*PER_MM));P3 in_=r.head.o;j[17]=p3(head_.x+j[17].x-in_.x,head_.y+j[17].y-in_.y,head_.z+j[17].z-in_.z);
+    string s=$"{what} {k}";for(int i=0;i<18;i+=1){s=s+told_three(told_from(j[i],p3(0,0,far*PER_MM)));}println(s);}
+P3 half_way_(P3 a,P3 b){return p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);}
+int wanted_far_(List<int> want,int i,int k){return far_apart(p3(want[i*3],want[i*3+1],want[i*3+2]),p3(want[k*3],want[k*3+1],want[k*3+2]));}
+void told_walk(Athlete a,MovingPerson w,Meal m,List<int> want,int who){
+    int back_=wanted_far_(want,0,1)*PER_MM;int nape=wanted_far_(want,1,2)*PER_MM;List<P3> path=new List<P3>();List<int> face=new List<int>();for(int ms=0;ms<=5000;ms+=BEAT_){path.push(p3(0,0,PACE*ms/1000));face.push(0);}
+    Tread t=treads(path,face,BEAT_,a.b,who);int first=0;int next=0;for(int i=120;i<t.phase.len();i+=1){if(t.phase[i]<t.phase[i-1]){if(first==0){first=i;}else if(next==0){next=i;}}}
+    println($"stride {PACE*(next-first)*BEAT_/1000}");
+    for(int k=0;k<STEPS_SHOWN;k+=1){int i=first+(next-first)*k/STEPS_SHOWN;int far=PACE*i*BEAT_/1000;Stance p=going_there(a.b,t,i,0);told_joints("walk",k,a,w,boned(a.b,p),far,back_,nape);
+        Eating e=m.at(p,0);told_joints("carry",k,a,w,boned(a.b,e.pose),far,back_,nape);told_meal("carried",a,w,m,p,0,0,0);}}
+// Who they are: the builds of the ship's eight, and for each a background, face, skin, hair and eyes that go together, chosen by the library alone. Heads must be the size the ship's figures have.
+Athlete visitor_of(int who,Paints p){Physique b=hand_of(who).b;return person_for(b,b.own,p);}
 int main(){
-    int bad=5;if(let here=host_start_directory("write,create")){bad=crew_main_(here);}if(bad!=0){return bad;}List<Tainted> l=args(60,12,800);int who=count_(l[0],7);Paints p=paints();Athlete a=hand_of(who);a.coarse=6000;a.bare=true;Borne w=borne_of(a,p);Rig r=boned(a.b,hanging());string s="hang";
+    int bad=5;if(let here=host_start_directory("write,create")){bad=crew_main_(here);}if(bad!=0){return bad;}List<Tainted> l=args(60,12,800);int who=count_(l[0],7);Paints p=paints();Athlete a=visitor_of(who,p);a.coarse=6000;a.bare=true;List<int> want=new List<int>();for(int i=0;i<54;i+=1){int v=0;for(int k=0;k<=2400;k+=1){if(l[i+1]==$"{k}"){v=k;}if(l[i+1]==$"-{k}"){v=-k;}}want.push(v);}
+    a.b.hip=m_clamp((a.b.hip*2+wanted_far_(want,9,13)*1000/a.b.tall)/3,94,122);MovingPerson w=moving_person(a,p);Rig r=boned(a.b,hanging());string s="hang";
     for(int k=1;k>=0;k-=1){s=s+told_way(r.hand[k].x)+told_way(r.hand[k].y)+told_way(r.hand[k].z);}println(s);
     // Both ways of taking a mouthful, once each, from meals begun with different luck until there is one of either.
     bool bites=false;bool tufts=false;for(int seed=who*5+3;seed<who*5+40&&!(bites&&tufts);seed+=1){Meal m=eating_floss(a.b,a.l,standing_pose(),1,floss(seed,170,205),BOTH_WAYS,seed,1500);if(m.taken.len()==0){continue;}Morsel q=m.taken[0];
-        if(q.bitten&&!bites){bites=true;told_meal("rest",a,w,m,0,0,0);told_meal("bite",a,w,m,q.there-1250,q.there+1500,q.at);}if(!q.bitten&&!tufts){tufts=true;told_meal("tuft",a,w,m,q.at-1750,q.in_mouth+1250,q.at);}}
+        if(q.bitten&&!bites){bites=true;told_meal("rest",a,w,m,standing_pose(),0,0,0);told_walk(a,w,m,want,who);told_meal("bite",a,w,m,standing_pose(),q.there-1250,q.there+1500,q.at);}if(!q.bitten&&!tufts){tufts=true;told_meal("tuft",a,w,m,standing_pose(),q.at-1750,q.in_mouth+1250,q.at);}}
     return 0;}
