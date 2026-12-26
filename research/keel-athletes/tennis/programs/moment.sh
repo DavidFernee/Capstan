@@ -1,7 +1,7 @@
 #!/bin/sh
 # A moment of the rally in Rod Laver Arena: dresses and poses both players, the ball, the umpire and the ball crew, stands them on the court, and takes the picture.
 #   research/keel-athletes/tennis/programs/moment.sh OUT.ppm MS CAMERA W H SAMPLES [THRIFT [MINUTES [WORKERS]]]          after check.sh, which builds what it needs
-# MS from the first movement of the serve; CAMERA 0 to 7; MINUTES past midnight by the sun, 1140 and later under lamps. A worker holds the whole arena, 6 to 9 GB of it and 12 from camera 0, which wants CAPSTAN_MAX_HEAP=13300000000, so there is one unless more are asked for.
+# MS from the first movement of the serve; CAMERA 0 to 8; MINUTES past midnight by the sun, 1140 and later under lamps. A worker holds the whole arena, 6 to 9 GB of it and 12 from camera 0, which wants CAPSTAN_MAX_HEAP=13300000000, so there is one unless more are asked for.
 set -eu
 [ $# -ge 6 ] || { sed -n 2,4p "$0"; exit 2; }
 build=${BUILD:-$(cd "$(dirname "$0")/../build" && pwd)}; out=$1 ms=$2 camera=$3 w=$4 h=$5 samples=$6 thrift=${7:-4} minutes=${8:-1200} workers=${9:-1}
