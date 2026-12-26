@@ -7,7 +7,7 @@
 // it wound one over another, whose edges show; threads that lie flat and run together, turning slowly from place to place; a short fringe that can be seen through.
 // Real threads are 0.05 mm thick (physicsworld.com). One drawn here stands for a wisp of several. GUESSED, by eye: how many, how they turn, how far the fringe stands off.
 export const int FLOSS_PINK=0xFFCAD8;export const int SPUN_FINE=110000;const int CARD_WHITE=0xE9E4D8;
-const int THREAD=6;const int SHEETS=9;const int FRINGE=11*PER_MM;const int STRAND=26;                 // THREAD: how wide one is drawn, 1/32 mm
+const int THREAD=6;const int SHEETS=9;const int FRINGE=8*PER_MM;const int STRAND=26;                 // THREAD: how wide one is drawn, 1/32 mm
 int smooth_(P3 w,int shift,int seed){return fx_noise(w.x,w.y,w.z,shift,seed);}
 int any_(int seed,int i,int k,int size){return ((m_abs(fx_hash(seed,i,k))%4096)-2048)*size/2048;}
 P3 some_way_(int seed,int i){return one_long(p3(any_(seed,i,1,WHOLE)+1,any_(seed,i,2,WHOLE),any_(seed,i,3,WHOLE)));}
@@ -27,10 +27,12 @@ export List<Carved> floss_drawn(Floss f,At_ at_,int below,int rgb,int many,int s
     // They lie in strands of STRAND together, some paler than others. Most lie in the skin of it; one strand in five is loose, and those make the fringe.
     Carved h=carved();int part=h.part(OF_FLOSS,rgb,seed);h.parts[part].seed=seed;h.parts[part].extra=1;
     for(int i=0;i<many;i+=1){int s0=i/STRAND;P3 w=some_way_(seed+7,s0);int broad=5000+m_abs(any_(seed,s0,30,15000));if(s0%5==0){broad=broad*9;}w=one_long(p3(w.x+any_(seed,i,1,broad),w.y+any_(seed,i,2,broad),w.z+any_(seed,i,3,broad)));bool loose=s0%5==0;int off=any_(seed,i,5,18);int rises=0;int wide=THREAD;if(loose){wide=THREAD-2;off=m_abs(any_(seed,i,5,30));int q=m_abs(any_(seed,s0,6,500))+m_abs(any_(seed,i,6,524));rises=(q*q/1024)*FRINGE/6144;}
-        int sway=any_(seed,s0,4,16)+any_(seed,i,4,5);if(loose){sway=any_(seed,s0,4,40)+any_(seed,i,4,60);}int step=30000+m_abs(any_(seed,i,8,26000));int curl=any_(seed,s0,7,9)+any_(seed,i,7,3);if(loose){curl=any_(seed,i,7,42);}List<P3> t=new List<P3>();for(int n=0;n<7;n+=1){int r=span_(far,w,down,round)+off+n*n*rises/6;P3 q=at_.put((w.x*r)>>20,(w.y*r)>>20,(w.z*r)>>20);t.push(q);w=one_long(along_by(w,turned_about(lie_(w,seed),w,sway),step));sway+=curl+any_(seed,i,20+n,7);}
+        int sway=any_(seed,s0,4,16)+any_(seed,i,4,5);if(loose){sway=any_(seed,s0,4,40)+any_(seed,i,4,60);}int step=30000+m_abs(any_(seed,i,8,26000));int curl=any_(seed,s0,7,9)+any_(seed,i,7,3);if(loose){curl=any_(seed,i,7,42);}List<P3> t=new List<P3>();for(int n=0;n<7;n+=1){int r=span_(far,w,down,round)+off+rises*lifts_(n,m_abs(any_(seed,i,11,1024)))/6;P3 q=at_.put((w.x*r)>>20,(w.y*r)>>20,(w.z*r)>>20);t.push(q);w=one_long(along_by(w,turned_about(lie_(w,seed),w,sway),step));sway+=curl+any_(seed,i,20+n,7);}
         P3 out=at_.way(w.x>>10,w.y>>10,w.z>>10);P3 face=one_long(p3((out.x<<6)/64+any_(seed,i,60,700000),(out.y<<6)/64+any_(seed,i,61,700000),(out.z<<6)/64+any_(seed,i,62,700000)));thread_(h,part,t,face,wide+any_(seed,i,9,2),m_clamp(560+any_(seed,s0,10,440)+any_(seed,i,10,300),0,1000));}
     size_up(h);l.push(h);
     Carved s=carved();int card=s.part(OF_PLAIN,CARD_WHITE,3);s.parts[card].extra=800;lathe_(s,card,along_by(at_.o,at_.y,-below*PER_MM),at_.y,nums($"0 0 {below*10}"),nums($"0 {STICK/2} {STICK/2}"),20);size_up(s);l.push(s);return l;}
+// How far along its rise a loose thread is at each of its seven places. Most stand up and come down again, as loops; one in four ends in the air.
+int lifts_(int n,int which){if(which<256){return n*n*2/3;}return n*(6-n)*2;}
 // Its skin that way, from the net of places worked out for the body.
 int span_(List<int> far,P3 w,int down,int round){int a=turn_of(w.y,whole_root_(w.x*w.x+w.z*w.z));int b=turn_of(w.x,w.z)&4095;int i=a*down/2;int j=b*round/4;int i0=m_clamp(i>>10,0,down-1);int j0=(j>>10)%round;int j1=(j0+1)%round;int u=i-(i0<<10);int v=j&1023;return ((far[i0*round+j0]*(1024-v)+far[i0*round+j1]*v)*(1024-u)+(far[(i0+1)*round+j0]*(1024-v)+far[(i0+1)*round+j1]*v)*u)>>20;}
 // A tuft between finger and thumb: all its threads pinched where it is held, loose beyond. way: from the fingers to its free end.

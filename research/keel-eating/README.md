@@ -58,7 +58,9 @@ against their 273 to the mouth, though the times taken are theirs.
 
 ## What is checked
 
-`sh research/keel-eating/check.sh`, about two and a half minutes on four cores. It goes through whole meals and drinks of women and men, either hand, standing and sitting, and fails if
+`sh research/keel-eating/check.sh`, about three and a half minutes on four cores. It goes through whole meals and drinks of women and men, either hand, standing and sitting, and fails if
+`within` goes through the same meals, a moment every 400 ms, by the rules every Keel body is drawn within (`keel-athletes/lib/limits.cap`), and fails if any pose had to be put right.
+
 
 - a wrist, forearm or elbow is bent further than people's go, or an arm does not reach;
 - a hand, stick, tumbler, spoon or fork is in the face, a spoon, fork or knife goes through its dish, the knife, the fork or either hand goes through another, a full spoon tips more than 12 degrees, a finger is in the tumbler or the table, or floss is in the face once squeezed;

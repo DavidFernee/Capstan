@@ -11,4 +11,4 @@ SPOONING="$WITHOUT $(leaving "meal guided dinner" "$MEALS") $N/lib/laid.cap $N/l
 DINING="$WITHOUT $(leaving "meal" "$MEALS") $N/lib/laid.cap $N/lib/cutlery.cap"
 # What the checks need: bodies, faces and hands without hair, clothes or anything to photograph.
 BARE_=""; for f in $HAIR; do case "$f" in */fibre.cap) ;; *) BARE_="$BARE_ $(basename "$f" .cap)";; esac; done
-CHECKING="$(without "sports tape outline likeness feeling borne scenes anyone holding three touch oval gait person tailor shod gear barber tresses tail belly relief person_parts felt $BARE_") $MEALS"
+CHECKING="$(without "viewing sports tape outline likeness feeling borne scenes anyone holding three touch oval gait person tailor shod gear barber tresses tail belly relief person_parts felt $BARE_") $MEALS"
