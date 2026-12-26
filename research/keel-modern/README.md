@@ -15,6 +15,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `lib/fewer.cap` | The same hung cloth in far fewer corners, for a game or a phone |
 | `lib/wardrobe.cap` | Patterns, made to measure: tops, trousers and shorts, skirts, dresses, scarves, beanies |
 | `lib/fabrics.cap` | What jersey, knitting, fleece, denim, cord, flannel, prints, quilting, wool and drill look like |
+| `lib/shirt_cut.cap`, `lib/cloth_numbers.cap` | A shirt's cut in numbers, and which cloth is which: all a program needs to name a garment |
 | `lib/outfit.cap` | Who wears what: a whole outfit from a number, an age and the weather, as a list of plain garments |
 | `lib/dressing.cap` | Puts any such list on anybody |
 | `lib/packed.cap` | An outfit in few corners, each sharing the movement of up to four bones, written to a file. Its corners are taken away by `lib/ease.cap` in keel-athletes, which tears no cloth and keeps the edges of stripes |
@@ -72,9 +73,9 @@ An outfit is a list of `PlainGarment`s from `research/keel-wardrobe`, and nothin
 
     List<PlainGarment> kit=new List<PlainGarment>();
     kit.push(polo().coloured(0x203A5C,0xFFFFFF,0xFFFFFF).undone(1));kit.push(shorts().coloured(0xE8E4DA,0,0));
-    dress(a,dressed_in(kit),p);
+    dress(a,outfit_of(kit),p);
 
-`dressed_in` takes them in any order, and adds close shorts and a close top wherever the list leaves somebody without.
+`outfit_of` takes them in any order, and adds close shorts and a close top wherever the list leaves somebody without.
 
 How often anybody wears anything is supposed, not measured. A top and trousers that are both near the colour of skin (`like_skin`, a broad range set by eye) are never worn together: from far off they looked like nothing at all.
 

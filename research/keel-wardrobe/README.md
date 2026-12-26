@@ -24,6 +24,7 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 | `lib/trousers.cap` | `jeans`, `plain_trousers`, `tracksuit_trousers`, `shorts` |
 | `lib/skirts.cap` | `short_skirt`, `plain_skirt`, `long_skirt`, `sleeveless_dress`, `dress_plain`, `long_dress` |
 | `lib/jackets.cap` | `denim_jacket`, `coat`, `hooded_top`, `quilted_jacket`, `sailing_shell`; their cuts are in `lib/cuts.cap` |
+| `lib/sports.cap` | `playing_singlet`, `playing_shirt`, `training_top`, `playing_shorts`, `long_playing_shorts`; `numbered(7)` puts a number on the back |
 | `lib/socks.cap` | `ankle_sock`, `crew_sock`, `long_sock` |
 | `lib/gloves.cap` | `knitted_glove`, `leather_glove` |
 | `lib/hats.cap` | nine hats to put on a person: see `HATS.md` |
@@ -31,7 +32,15 @@ A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jea
 | `lib/carried.cap` | sunglasses, hip bag, shoulder bag, backpack, drawn on a person |
 
 Underwear and swimwear (`lib/underwear.cap`, by the historical fashions session) are described in `UNDERWEAR.md` and checked by `underwear.sh`. Shoes are being written by the sneakers session.
-The cutting itself is still in `research/keel-modern`, and its names go on working.
+## On somebody
+
+A kit, a uniform or an outfit is a list of these garments, and nothing else. There are two ways to put a list on:
+
+- `wears_kit(a,list,p)`, in `lib/kit.cap`, for a top and something on the legs. It is small: a whole game with its athletes has room for it. In a program's list of files, take `$NAMED` from `research/keel-modern/sources.sh`, then `lib/kit.cap`.
+- `dress(a,outfit_of(list),p)`, in `research/keel-modern/lib/dressing.cap`, for anything, jackets and dresses too.
+
+What is pulled on is cut in `research/keel-athletes/lib/tailor.cap` and what opens down the front in `research/keel-modern/lib/shirt.cap`. The sports that call `cut_top` and `cut_shorts` are given the same cuts, so a better cut reaches everybody.
+By itself, for physics, a garment is laid out by `lib/by_itself.cap`.
 
 ## What the figures rest on
 

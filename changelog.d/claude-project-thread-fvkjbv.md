@@ -10,4 +10,5 @@
 - Research prototype (`research/keel-wardrobe/`): plain garments, one library to a kind (shirts and tops, trousers, skirts and
   dresses, jackets, socks, gloves, hats, underwear and swimwear), each
   of which can be loaded by itself, with its cloth's weight, stretch, bending and grip, for physics programs. Hats,
-  sunglasses and bags for the crowds.
+  sunglasses and bags for the crowds. A team's kit is a list of these garments too, and the athletes' training clothes are
+  cut the same way.
