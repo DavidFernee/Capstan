@@ -108,7 +108,7 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 
 ## Checked
 
-`research/keel-robot/check.sh`, after `make native`, about forty-five minutes (an estimate since mine clearance was added; the whole of it has not been run since the engine's last mend) on four cores:
+`research/keel-robot/check.sh`, after `make native`, about forty minutes on four cores:
 
 | What | Result |
 |---|---|
@@ -151,7 +151,7 @@ While it runs, the guard stops the robot for: a stop asked for by anybody, no or
 | Clearing: a ball at the lane's edge 12 cm down, a block just under the surface, a 1 cm ball of scrap, scrap and a stand-in 12 cm apart | Each found, touched from the side with 2.3 N at most of the 5 allowed, marked, and left for people |
 | Clearing: strange, strong ground that people must see to | Dug to, nothing felt, and people called all the same |
 | Clearing: ground that hides 60 percent of every signal | Refused before searching |
-| Clearing: fields nobody picked, up to 30 cm long, whose ground hides up to 20 percent | Eight run by hand, all called clear: 17 things hidden, none missed, the hardest press 2.34 N. They ran just before the engine's last mend, below, and have not been run again since. A ninth is the one that found that fault; its scrap and stand-in, set out again by themselves, now pass at 2.03 N |
+| Clearing: fields nobody picked, up to 30 cm long, whose ground hides up to 20 percent | Twelve run by hand, all called clear: 29 things hidden, none missed, the hardest press 2.56 N. Eight ran just before the engine's last mend, below; the other four, one of which is the field that found that fault, ran after it. The check keeps one more |
 | The same run twice | The same to the last bit |
 
 ## What the animated hands taught it, and what did not carry over
