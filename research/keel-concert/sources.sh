@@ -3,7 +3,7 @@
 # compiler's limit on size, so hands and hall are worked out by programs of their own, which write down what they find.
 CONCERT_=$N; N=research/keel-swan; . "$N/sources.sh"; TOLD_=$N/lib/told.cap
 # Of the swan only her light, her stage's cloths, the reader of theatres and the writing down; and of keel-athletes what makes a whole invented person, who plays no games here.
-PEOPLE_=""; for f in $PEOPLE; do case "$f" in */sports.cap|*/matches.cap|*/scenes.cap|*/easel.cap|*/outline.cap|*/likeness.cap|*/moves.cap|*/gear.cap|*/plays.cap|*/tape.cap|*/touch.cap|*/oval.cap|*/feeling.cap|*/crowd.cap|*/gait.cap|*/holding.cap|*/three.cap|*/keel-materials/lib/*|*/keel-furniture/lib/maker.cap|*/keel-furniture/lib/room.cap|*/keel-furniture/lib/darkroom.cap|*/keel-furniture/lib/wood.cap|*/keel-furniture/lib/grain.cap) ;; *) PEOPLE_="$PEOPLE_ $f";; esac; done
+PEOPLE_=""; for f in $PEOPLE; do case "$f" in */sports.cap|*/matches.cap|*/scenes.cap|*/viewing.cap|*/easel.cap|*/outline.cap|*/likeness.cap|*/moves.cap|*/gear.cap|*/plays.cap|*/tape.cap|*/touch.cap|*/oval.cap|*/feeling.cap|*/crowd.cap|*/gait.cap|*/holding.cap|*/three.cap|*/keel-materials/lib/*|*/keel-furniture/lib/maker.cap|*/keel-furniture/lib/room.cap|*/keel-furniture/lib/darkroom.cap|*/keel-furniture/lib/wood.cap|*/keel-furniture/lib/grain.cap) ;; *) PEOPLE_="$PEOPLE_ $f";; esac; done
 PEOPLE_="$PEOPLE_ $N/lib/scenery.cap $N/lib/playhouse.cap $TOLD_ $N/lib/told_skin.cap"
 N=research/keel-hands; . "$N/sources.sh"; HANDS_="$TURNED $N/lib/slide.cap"; N=$CONCERT_
 PLAYING="$HANDS_ $TOLD_ $N/lib/played.cap $N/lib/playing.cap $N/lib/instruments.cap"
