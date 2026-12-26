@@ -19,6 +19,10 @@ const ROUND={step:6,from:1,at:39,near:5,got:{},wide:innerWidth>=innerHeight,r:in
 const first_=[];for(let d=1;d<=ROUND.near;d++)for(const e of [d,-d])first_.push(ROUND.get(ROUND.at+e));
 const near_=Promise.race([Promise.all(first_),new Promise(f=>setTimeout(f,1200))]);
 const ask=n=>fetch(n,{cache:'no-cache'}),asked={};if(FEW)near_.then(()=>{for(const n of [...SMALL,...QUICK.slice().reverse()]){const u=(QUICK.includes(n)?'f_':'')+n+'.k7.txt';asked[u]=ask(u);asked[u].catch(()=>{})}});asked['coast.json']=ask('coast.json');asked['coast.json'].catch(()=>{});
+// Her first forty seconds were drawn beforehand (tools/reel.sh), in pieces of eight, just as this page would draw them. They play from the moment she is
+// told to let go, and the ship herself takes over in the middle of whatever is going on as soon as she is here. Only so many pieces are fetched as are needed.
+const REEL={long:8,n:5,clock:5,wide:ROUND.wide,got:[],get:k=>k<REEL.n?REEL.got[k]??=fetch(`reel/${REEL.wide?'w':'t'}${k}.mp4`).then(r=>r.ok?r.arrayBuffer():null).then(b=>b&&URL.createObjectURL(new Blob([b],{type:'video/mp4'}))).catch(()=>null):Promise.resolve(null)};
+near_.then(()=>REEL.get(0));
 </script>
 <style>
 :root{color-scheme:dark;--sea:#0b252be8;--foam:#eef2ea;--dim:#a9bdba;--varnish:#c4532b;--gold:#f0b94c}
@@ -39,6 +43,8 @@ button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}:fo
 #more{margin:0 0 14px}#more summary{cursor:pointer;min-height:44px;line-height:44px;color:var(--dim)}#more p:last-child{margin:0}#keys,#note{color:var(--dim);font-size:15px}
 @media(max-width:560px){#card p{font-size:16px;margin-bottom:8px}#card{padding:16px 18px;max-height:calc(100% - 210px);overflow-y:auto}#top{gap:16px;right:130px}.n{font-size:25px}#side,#side canvas{width:112px}#pad button{padding:0 10px}#card h1{font-size:34px}}
 #gl:focus-visible{outline:0}#poster{position:fixed;inset:0;pointer-events:none;background:url(round/t235.webp) center/cover;transition:opacity .4s}#poster canvas{width:100%;height:100%;display:block}@media(orientation:landscape){#poster[aria-hidden]{background-image:url(round/w235.webp)!important}}#poster.gone{opacity:0}
+#reel{position:fixed;inset:0;pointer-events:none;opacity:1;transition:opacity .45s;animation:reel .35s}@keyframes reel{from{opacity:0}}#reel[hidden]{display:none}#reel.gone{opacity:0}#reel video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#reel video:not(.on){opacity:0}
+body:has(#reel:not([hidden]):not(.gone)) :is(#top,#side,#bar,#pad,#tm){display:none}
 #tm{position:fixed;left:18px;bottom:72px;margin:0;font-size:15px;color:#fff;text-shadow:0 1px 3px #000c;font-variant-numeric:tabular-nums;z-index:1}#tm[hidden]{display:none}#wait{position:fixed;inset:0;z-index:3;pointer-events:none;background:linear-gradient(#071a1f00 58%,#071a1fe8 82%);display:flex;flex-direction:column;justify-content:flex-end;padding:24px 24px max(72px,calc(env(safe-area-inset-bottom) + 48px));opacity:1;transition:opacity .7s}#wait[hidden]{display:none}#wait.gone{opacity:0;pointer-events:none}
 #wait h2{margin:0;font-size:44px;line-height:1.05;font-weight:700;max-width:16ch}#wait p{margin:10px 0 22px;font-size:19px;color:var(--dim);max-width:44ch;min-height:2.6em}#wait #wn{margin:0 0 14px;font-size:15px;min-height:1.4em}#wait div{height:5px;background:#ffffff1f}#wait i{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}@media(max-width:560px){#wait h2{font-size:34px}}@media(prefers-reduced-motion:reduce){#wait,#wait i{transition:none}}
 
@@ -58,6 +64,7 @@ body:has(#card:not([hidden])) :is(#top,#side,#bar,#pad,#tm),body:has(#wait:not([
 </style></head><body>
 <canvas id="gl" tabindex="0" aria-label="3D view of the ship and harbour. Drag to look round the ship."></canvas>
 <div id="poster" aria-hidden="true"><canvas id="turn"></canvas></div>
+<div id="reel" aria-hidden="true" hidden><video muted playsinline preload="auto"></video><video muted playsinline preload="auto"></video></div>
 <div class="hud" id="top"><span>Speed<b class="n" id="sp">0.0</b></span><span>Heading<b class="n" id="hd">340°</b></span><span>Channel depth<b class="n" id="dp">–</b></span><span>Engine<b class="n" id="en" style="font-size:23px;line-height:34px">Stopped</b></span></div>
 <p class="hud" id="say" role="status" style="margin:0"></p>
 <div id="side" aria-hidden="true"><canvas id="chart" width="380" height="450"></canvas></div>
@@ -90,7 +97,7 @@ const LATER=/^(fleet|cargo|street|ladycutler|guest|skirt|stones|spray|reef)/;
 const WANT={concertina:15900,lid:32100,slackfall:3240,gem:22860,part13:2580,part14:2720,part15:2870,cup0:23440,cup1:22860,splash0:17690,ladycutler:3790,fleet:22860,coil:320,harness0:1920,harness1:1990,set6:3390,set7:8470,set8:8900,set9:9300,run6:3390,heaving:32690,fist:32620,slackline:33090,slackheaving:32620,westgate:300,almarest:20,port:60,cargo:250,street:200},wants=n=>WANT[n]??(/^spray/.test(n)?7860:/^stones/.test(n)?900:/^(guest|skirt|mini)/.test(n)?3790:/^part/.test(n)?2580:/^(boxship|fast|tug)/.test(n)?700:400);
 const CAM=['round the ship','on the quay','at the helm','foredeck','aloft','from a boat','along the fenders','the waist','high above'],ENG=['Stopped','Dead slow ahead','Slow ahead','Half ahead','Slow astern'];
 let M,H=[],raw={},play=false,ready=false,acc=0,last=0,rate=1,cam=0,orbit={a:235,e:5.5,r:ROUND.r},eased={...orbit},shot=-1,held=-99,W=0,Hh=0,tier=1,clock=0,said='',coast=[],film=false,T={},legs=[],beacons=[],track=[];
-const R=i=>M._v_read(i),say=(b,t)=>{const s=b+'|'+t;if(s!==said){said=s;const e=$('say');e.textContent='';if(b){const q=document.createElement('b');q.textContent=b;e.append(q)}e.append(t)}};
+let reel=-1,reeling=0;const R=i=>i==4&&reel>=0?Math.floor(reel*10):M._v_read(i),say=(b,t)=>{const s=b+'|'+t;if(s!==said){said=s;const e=$('say');e.textContent='';if(b){const q=document.createElement('b');q.textContent=b;e.append(q)}e.append(t)}};
 async function load(n,as=(FEW&&LIGHT.test(n)?'s_':'')){if(!n)return;const u=as+n+'.k7.txt',r=await (asked[u]||ask(u));delete asked[u];if(!r.ok)throw Error(n+' is missing');// Straight from text to bytes, a character at a time and with nothing made on the way: a telephone's browser is closed for a moment's excess.
   let s=(await r.text()).replace(/\s+/g,''),bin;if(Uint8Array.fromBase64)bin=Uint8Array.fromBase64(s);else{const d=atob(s);s='';bin=new Uint8Array(d.length);for(let i=0;i<d.length;i++)bin[i]=d.charCodeAt(i)}s='';
   raw[n]=new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
@@ -197,7 +204,7 @@ function jump(t){t=Math.max(0,Math.min(T.end-1,Math.round(t)));if(t<R(4))M._v_st
 // Pressed before everything has come: a screen of its own until it has, so that nothing turns up half way.
 let wanted=false,come=0;const COUNT=FEW?SMALL.length+QUICK.length:PACK.filter(n=>n&&!LATER.test(n)).length;
 function arrived(n){const k=Math.round(100*++come/COUNT);$('wi').style.width=k+'%';$('wb').setAttribute('aria-valuenow',k);}
-function start(){if(!voyage.whole&&!film){wanted=true;$('card').hidden=true;$('wait').hidden=false;return}
+function start(){if(!voyage.whole&&!film){wanted=true;$('card').hidden=true;if(reel<0)$('wait').hidden=false;if(!first&&!fell)roll();return}
   $('card').hidden=true;if(!touched_&&cam==0)cam=-1;arrive();if(R(4)>=T.end-2)jump(0);play=true;$('p').textContent='Pause';cv.focus();hud()}
 let busy=0,fresh=0;
 function advance(dt){clock+=dt;const q=1-Math.exp(-dt*3.2);for(const k in orbit)eased[k]+=(orbit[k]-eased[k])*q;if(play&&!short()){acc+=dt*rate*10;const n=Math.floor(acc);if(n>0){M._v_tick(n);acc-=n;if(R(4)%60<n){track.push([R(0)/1000,R(1)/1000]);if(track.length>900)track.shift()}}if(R(4)>=T.end)play=false}}
@@ -224,9 +231,9 @@ $('menu').onkeydown=e=>{const b=[...$('menu').children],i=b.indexOf(document.act
   if(n!=null){e.preventDefault();b[(n+b.length)%b.length].focus()}else if(e.key=='ArrowRight'&&!page){e.preventDefault();b[i]?.click()}else if(e.key=='ArrowLeft'&&page||e.key=='Escape'){e.preventDefault();menu(page?'':null)}};
 addEventListener('pointerdown',e=>{if(!$('menu').hidden&&!$('menu').contains(e.target)&&!$('pad').contains(e.target))menu(null,false)});
 const label=()=>{if(!$('menu').hidden)menu(page,false)};
-const pause=()=>{if(!$('card').hidden)return start();if(R(4)>=T.end-2)return start();play=!play;$('p').textContent=play?'Pause':'Continue'},spd=()=>{rate={1:4,4:16,16:1}[rate];label()},look=()=>{cam=cam>=8?-1:cam+1;label()};
+const pause=()=>{if(reel>=0)return;if(!$('card').hidden)return start();if(R(4)>=T.end-2)return start();play=!play;$('p').textContent=play?'Pause':'Continue'},spd=()=>{rate={1:4,4:16,16:1}[rate];label()},look=()=>{cam=cam>=8?-1:cam+1;label()};
 $('p').onclick=pause;$('go').onclick=start;$('wet').onclick=()=>{if(T.end)weather(1);else first=1;start()};
-addEventListener('keydown',e=>{const b=e.target.tagName=='BUTTON';if(e.key==' '&&!b){e.preventDefault();pause()}else if(!e.repeat)({c:look,x:spd})[e.key.toLowerCase()]?.();if(ready&&(e.key=='ArrowRight'||e.key=='ArrowLeft')){e.preventDefault();$('card').hidden=true;jump(R(4)+(e.key=='ArrowRight'?300:-300))}});
+addEventListener('keydown',e=>{const b=e.target.tagName=='BUTTON';if(e.key==' '&&!b){e.preventDefault();pause()}else if(!e.repeat)({c:look,x:spd})[e.key.toLowerCase()]?.();if(ready&&reel<0&&(e.key=='ArrowRight'||e.key=='ArrowLeft')){e.preventDefault();$('card').hidden=true;jump(R(4)+(e.key=='ArrowRight'?300:-300))}});
 const bar=$('bar');let sl=false;const at=e=>{if(!ready)return;$('card').hidden=true;jump(T.end*(e.clientX/innerWidth))};bar.onpointerdown=e=>{sl=true;bar.setPointerCapture(e.pointerId);at(e)};bar.onpointermove=e=>{if(sl)at(e)};bar.onpointerup=bar.onpointercancel=()=>{sl=false;play=true;$('p').textContent='Pause'};
 // Safari would make the whole page larger with the same two fingers.
 for(const k of ['gesturestart','gesturechange','gestureend'])document.addEventListener(k,e=>e.preventDefault(),{passive:false});document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
@@ -247,7 +254,22 @@ function turned(){if(live)return;if(!touched){touched=true;(async()=>{for(const 
 // The ship herself takes the picture's place, seen from exactly where it was: when she is asked to let go, or once her better models and
 // the quay's are in, so that nobody at the quay sees them change. Until then the pictures answer the finger.
 let live=false;const BETTER=/^(docks|hullrig|set0)$/;
-function arrive(){if(live||!ready)return;live=true;if(cam==0&&!film){orbit.a=ROUND.from+ROUND.step*shown;Object.assign(eased,orbit)}if(!film)draw();last=performance.now();$('poster').classList.add('gone');for(const k in ROUND.got)delete ROUND.got[k]}
+// The reel: two screens, the next piece waiting on one while the other plays.
+const screens=[...$('reel').children];let piece=0,better=false;
+async function thread(k){const u=await REEL.get(k),v=screens[k%2];if(!u)return false;if(v.src!=u){v.src=u;v.load()}return true}
+async function roll(){if(REEL.wide!=ROUND.wide){REEL.wide=ROUND.wide;REEL.got=[];screens[0].removeAttribute('src')}
+  if(!screens[0].src&&!await thread(0)||voyage.whole||reel>=0)return;   // played in the very press where it can be: a telephone saving its battery allows no other
+try{await screens[0].play()}catch(e){return}if(voyage.whole)return screens[0].pause();
+  reel=0;piece=0;screens[0].classList.add('on');$('wait').hidden=true;$('reel').hidden=false;thread(1);reeling=setInterval(watch,80);watch()}
+function told_(){const v=screens[piece%2];return piece*REEL.long+Math.min(REEL.long-.02,v.currentTime||0)}
+function watch(){const v=screens[piece%2],n=screens[(piece+1)%2];reel=told_();
+  if(v.ended&&piece+1<REEL.n&&n.readyState>2){piece++;n.play().then(()=>{n.classList.add('on');v.classList.remove('on');thread(piece+1)}).catch(()=>{});return}
+  const over=v.ended;if(voyage.whole&&(better||touched_||over||reel>REEL.long*REEL.n-4))return takeover();
+  $('wait').hidden=!over;if(!over)say(...phase())}
+function takeover(){clearInterval(reeling);const t=told_();reel=-1;clock=REEL.clock+t;if(!touched_&&cam==0)cam=-1;$('wait').hidden=true;jump(Math.floor(t*10));acc=t*10%1;arrive();play=true;$('p').textContent='Pause';
+  draw();const v=screens[piece%2];piece<REEL.n&&advance(Math.max(0,Math.min(1,told_()-t)));draw();last=performance.now();hud();$('reel').classList.add('gone');cv.focus();
+  setTimeout(()=>{$('reel').hidden=true;for(const x of screens){x.pause();x.removeAttribute('src');x.load()}for(const q of REEL.got)q?.then(u=>u&&URL.revokeObjectURL(u))},500)}
+function arrive(){if(reel>=0){better=true;return}if(live||!ready)return;live=true;if(cam==0&&!film){orbit.a=ROUND.from+ROUND.step*shown;Object.assign(eased,orbit)}if(!film)draw();last=performance.now();$('poster').classList.add('gone');for(const k in ROUND.got)delete ROUND.got[k]}
 function wire(){
   // One finger, or the mouse, looks round her; two come nearer or stand off, and look round as they move together.
   const on=new Map(),near=r=>Math.min(160000,Math.max(13000,r)),mid=()=>{let x=0,y=0;for(const p of on.values()){x+=p[0]/on.size;y+=p[1]/on.size}let d=0;for(const p of on.values())d+=Math.hypot(p[0]-x,p[1]-y)/on.size;return[x,y,d]};let was=null;
@@ -259,7 +281,7 @@ function wire(){
   cv.addEventListener('webglcontextlost',e=>{if(e.target!==cv)return;e.preventDefault();if(!ready)return;ready=false;M._w_lost();say('','The graphics stopped at: '+now+'.'+(PHONE?' Reload to try with less.':' Restoring…'))});
   cv.addEventListener('webglcontextrestored',async e=>{if(e.target!==cv||!voyage.whole||PHONE)return;try{open();for(const n of PACK)if(n){if(!raw[n])await load(n);upload(n,PACK.indexOf(n))}ready=true;said=''}catch(e){say('','Could not restore: '+e.message)}});
 }
-wire();first_[0]?.then(()=>{mark('turn');window.turnable=performance.now()});addEventListener('resize',()=>{const wide=innerWidth>=innerHeight;if(wide!=ROUND.wide){ROUND.wide=wide;orbit.r*=(wide?42000:32000)/ROUND.r;ROUND.r=wide?42000:32000;ROUND.got={}}if(touched)turned()});
+near_.then(()=>thread(0));wire();first_[0]?.then(()=>{mark('turn');window.turnable=performance.now()});addEventListener('resize',()=>{const wide=innerWidth>=innerHeight;if(wide!=ROUND.wide){ROUND.wide=wide;orbit.r*=(wide?42000:32000)/ROUND.r;ROUND.r=wide?42000:32000;ROUND.got={}}if(touched)turned()});
 window.voyage={weather,film(on){film=on;if(on&&!touched_)cam=-1},read:R,jump,start,cam(c,o){cam=c;if(o)Object.assign(orbit,o);label()},rate(r){rate=r;label()},ready:()=>ready,times:()=>T,count:()=>M._w_count(1),step(dt){advance(dt);const e=draw();hud();return e}};
 (async()=>{try{if(!await engine)throw Error('the engine did not come. Reload to try again.');await near_;M=await K7();await acquire();mark('page');const gl=M.GL.currentContext.GLctx,d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):'';tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(n)?0:1;
   // The drawing programs: on a telephone one after another; elsewhere all at once, while the page stays awake.
@@ -269,13 +291,13 @@ window.voyage={weather,film(on){film=on;if(on&&!touched_)cam=-1},read:R,jump,sta
   const got=async(n,as)=>{await load(n,as);if(M.GL.currentContext.GLctx.isContextLost())throw Error('the graphics stopped.');upload(n,PACK.indexOf(n));arrived(n)};
   if(FEW){await few([...SMALL,...QUICK],3,n=>got(n,QUICK.includes(n)?'f_':''))}else{let k=0;await few(PACK.filter(n=>n&&!LATER.test(n)),8,async n=>{await got(n);say('',`Loading the harbour… ${++k}`)})}
   coast=await(await asked['coast.json']).json();mark('models');marks();if(first)weather(first);
-  ready=true;hud();say('','');if(PHONE&&!film)await gently();if(day)cam=-1;voyage.whole=true;mark('sail');if(!FEW||film||fell)arrive();if(!wanted&&fell)say('','Last time it stopped at: '+fell+'. This time with less ('+spare+').');
+  ready=true;hud();if(reel<0)say('','');if(PHONE&&!film)await gently();if(day)cam=-1;voyage.whole=true;mark('sail');if(!FEW||film||fell)arrive();if(!wanted&&fell&&reel<0)say('','Last time it stopped at: '+fell+'. This time with less ('+spare+').');
   // Everything else, while she sails: one at a time, always the one wanted soonest from where she is now.
   const rest=PACK.filter(n=>n&&!/^reef/.test(n)&&!SMALL.includes(n)&&(FEW?!(QUICK.includes(n)&&spare>1):LATER.test(n))&&!(spare>2&&LATER.test(n)&&n!='ladycutler')),soon=n=>{if(!live&&BETTER.test(n))return -1e6;if(bare.has(n)||awaited(n))return -1e5;const d=wants(n)-R(4),had=H[PACK.indexOf(n)]?600:0;return(d<0?-d*.02:d)+had};
   const behind=async()=>{await few(Array(rest.length).fill(0),FEW?1:6,async()=>{rest.sort((a,b)=>soon(a)-soon(b));const n=rest.shift();try{if(PHONE)step('bringing in '+n);await load(n);if(ready){upload(n,PACK.indexOf(n));fresh=20}if(!live&&!rest.some(n=>BETTER.test(n)))arrive()}catch(e){lost.add(n);console.warn(e.message);if(BETTER.test(n))arrive()}if(PHONE)await new Promise(f=>setTimeout(f,60))});mark('all');voyage.all=true;if(PHONE)setTimeout(()=>step(''),45000)};
   setTimeout(()=>behind().catch(e=>console.warn(e.message)),wanted?900:0);
   // One picture is drawn behind the screen before it lifts, so that the first one seen is not the slow one.
-  if(wanted){await new Promise(f=>setTimeout(f,60));if(ready&&!film)draw();last=performance.now();const w=$('wait');w.classList.add('gone');setTimeout(()=>w.hidden=true,800);start()}
-  }catch(e){const gone=M&&M.GL.currentContext&&M.GL.currentContext.GLctx.isContextLost(),m='This page could not start: '+e.message+(gone?' The graphics stopped at: '+now+'. Reload to try with less.':'');say('',m);$('wt').textContent='Not able to start';$('ws').textContent=m}})();requestAnimationFrame(frame);
+  if(wanted&&reel<0){await new Promise(f=>setTimeout(f,60));if(ready&&!film)draw();last=performance.now();const w=$('wait');w.classList.add('gone');setTimeout(()=>w.hidden=true,800);start()}
+  }catch(e){const gone=M&&M.GL.currentContext&&M.GL.currentContext.GLctx.isContextLost(),m='This page could not start: '+e.message+(gone?' The graphics stopped at: '+now+'. Reload to try with less.':'');reel=-1;clearInterval(reeling);if(wanted)$('wait').hidden=false;say('',m);$('wt').textContent='Not able to start';$('ws').textContent=m}})();requestAnimationFrame(frame);
 }
 </script></body></html>
