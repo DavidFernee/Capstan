@@ -1,0 +1,167 @@
+// Keel sneakers: squeak. What a rubber sole does as it slides on a floor, and the sound of it, worked out from the rubber, the tread, the foam and the floor. Nothing recorded.
+//
+//   Squeak q=squeak(tread,floor,seed);
+//   int grip=q.run(speed,pressure,out);          one thousandth of a second: the foot's slide, m/s; pascals in millions on the rubber that touches. Pushes 48 pressures, pascals at a
+//                                                metre for each square metre of rubber that touches. Gives back the grip: how hard the floor held, over how hard it was pressed
+//   Skid s=skid(q,area,kg,speed,loads);          a foot that lands sliding and is stopped by its own grip: nobody says how long the squeak lasts
+//
+// Numbers are science/real's, SI; stiffness and pressure in millions of pascals.
+//
+// THE TREAD is a row of ridges, each a thin upright sheet of rubber cut into squares half a millimetre or so across, that bend, shear and swing. They stand on a wider base, the base on foam,
+// and neighbours pull on one another through the base. Rubber gives back only some of what bends it (a spring beside a spring that leaks).
+// THE FLOOR pushes up on whatever touches it and never pulls down, and rubs it. Nobody tells a ridge when to stick, slip or lift. Rubber grips less the faster it slides, so a ridge that starts to go goes
+// faster, until the rubber above pulls it back: bands of quicker slip run along the ridge, far faster than the shoe slides, time after time. Djellouli and others filmed a basketball shoe doing that at some
+// 4,800 a second (Nature 650, 891, 2026); in their films the rubber opens all along its length, while here it slips all along and lifts only near one end. They found that the pitch follows the height of the rubber
+// and hardly the speed or the weight, and so it is here, though nothing below says so.
+// THE GRIP takes a little sliding to change, a hundredth of a millimetre, about the size of the grains that touch (SUPPOSED): friction that answers at once has no steady answer for rubber on something hard.
+// THE SOUND is the air that the lifting feet draw in and push out: pressure = density of air x how quickly the flow changes / (2 pi x distance), as from any small thing that swells beside a wall.
+//
+// That air has to creep in under a ridge through a gap hardly thicker than a hair, and it is sticky: it lags by 12 x stickiness x (half the ridge's width)^2 / (gap^2 x the air's pressure), which takes
+// the hiss off the top. The gap is the rubber's own grain, a hundredth of a millimetre, SUPPOSED.
+//
+// The gap is not where most of the sound comes from, though it was all there was here at first, and squeaks came out a hundred times too weak. THE EDGES are: the front and back faces of the tread shake to and fro at a
+// metre a second or so, push the air as two small loudspeakers would, and are too far apart (a tenth of a metre, longer than the wave) to undo one another. Ridges in the middle only pass air to their neighbours. THE BOARDS
+// add a little, as the push on them flutters.
+//
+// Those two edges are wide, and a wide thing is heard later from its far side than from its near one. Without that the third overtone was 15 dB too strong, which is what made it sound electronic.
+//
+// ALMOST STILL. Rubber that hardly slides does not stick: it creeps, and grips more the faster it creeps, up to a peak at some tenths of a metre a second (Grosch 1963; Persson 2001). Without that a shoe that slowed down
+// ended in a croak; with it the note stops cleanly while the shoe still creeps, as real ones do. The speed at which half the grip is there is SUPPOSED.
+//
+// LEFT OUT: the floor's own ringing, the foot's slap (steps.cap), ridges that bend sideways, heat, and sound that comes late from the far end of the shoe.
+const int FINE=24;const int FINE_ONE=16777216;                                              // lengths here are thousandths of a millimetre, and time is counted in steps
+int fin(int a,int b){return (a*b)>>FINE;}
+int from_real(int a){return a>>4;}
+int to_real(int a){return a*16;}
+// Whole square root, by Newton, from near enough above.
+int newton_root_(int a){if(a<=0){return 0;}int x=1;int t=a;while(t>65535){t=t>>16;x=x<<8;}while(t>0){t=t>>2;x=x*2;}while(true){int y=(x+a/x)/2;if(y>=x){return x;}x=y;}}
+export struct Boards { int slow;int fast;int half;int over;int rise;int uneven;int grain;}                                // grip when hardly moving; when quick; the m/s that takes away half the difference; the slide it takes to change, m; the m/s at which rubber that creeps has half its grip; and by how much of itself the grip differs from spot to spot, 4 mm apart, and from grain to grain, half a millimetre apart
+// A swept court of varnished maple. The grip at speeds that matter, 0.7 to 0.9, is that measured for court shoes; how it falls with speed is SUPPOSED.
+export Boards swept_court(){return new Boards{slow:qn(13,10),fast:qn(5,10),half:Q_ONE,over:qn(1,100000),rise:qn(15,100),uneven:qn(15,100),grain:qn(25,100)};}
+// The same with dust on it: grit rolls and slides between, so there is less grip and it hardly changes with speed, and dust fills the pores. SUPPOSED.
+export Boards dusty_court(){return new Boards{slow:qn(55,100),fast:qn(38,100),half:Q_ONE,over:qn(1,100000),rise:qn(15,100),uneven:qn(15,100),grain:0};}
+// A smooth plate, such as the glass that rubber was filmed on: the court's grip without its pores and brush marks.
+export Boards smooth_plate(){Boards b=swept_court();b.grain=0;return b;}
+// What grows and shrinks, and the sound of it: pascals at a metre for each m2 that moves so many thousandths of a millimetre, one number for each sample. Averaged over two samples, so that what is too high to
+// be heard does not come back as something lower.
+export struct Told { int before;int was;int was2;
+    int next(int now){int even=(now+self.before)/2;self.before=now;int quick=even-2*self.was+self.was2;self.was2=self.was;self.was=even;return q_mul(to_real(quick),qn(440032,1000));}
+}
+Told told_(){return new Told{before:0,was:0,was2:0};}
+int m_n(int a,int b){if(a<b){return a;}return b;}
+// Pascals at a metre for each m2 pushed with one MPa more: density of air / (2 pi x 25 kg/m2 of floor), the floor of steps.cap.
+const int BOARDS=7665;
+export struct Squeak { int across;int up;int ridges;int stepsa;int cell;                    // squares along and up, ridges, steps to a sample, a square's side, m
+    List<int> u;List<int> v;List<int> z;List<int> w;List<int> f;                            // where every corner is, how fast, its slow spring, what the rubber feels, and the push on it
+    List<int> light;List<int> stiff;List<int> press;List<int> slid;List<int> held;          // per corner: 1/weight; per row: how wide; per foot: its share of weight, how fast it has been going, and what holds it
+    int g;int d;int hour;int leak;int more;int side;int spring;int drag;int lift;int press_;int slow;int gap;int half;int fast;int over;int lead;int us;
+    int speed;int pressed;int creep;int let_in;int patch;int face;int broad;int cut;int open;int rise;
+    List<int> spots;List<int> here;int gone;int uneven;int grain;                                           // how the grip differs from place to place, and how far the foot has gone
+    int lot;int rim;int edge1;int edge2;Told air;Told front;Told back;int mean;int mean2;List<int> late;                      // what the sound is made from: how much rubber lies flat, and how much stands at the edges, m2                             // open: how much of the tread is off the floor just now
+    void rubber(int m){int n1=self.across+1;int at=2*m*n1*(self.up+1);List<int> w=self.w;List<int> f=self.f;int g=self.g;int d=self.d;int hour=self.hour;
+        for(int j=0;j<self.up;j+=1){int wide=self.stiff[j];int a=at+2*j*n1;int c=a+2*n1;int u0=w[a];int v0=w[a+1];int u3=w[c];int v3=w[c+1];int fa=0;int ga=0;int fc=0;int gc=0;
+            for(int i=0;i<self.across;i+=1){a+=2;c+=2;int u1=w[a];int v1=w[a+1];int u2=w[c];int v2=w[c+1];
+                int ex=u1+u2-u0-u3;int ey=v2+v3-v0-v1;int e=u2+u3-u0-u1+v1+v2-v0-v3;int hu=u0-u1+u2-u3;int hv=v0-v1+v2-v3;
+                // Pulls along, up and aside, a quarter each from the two halvings; then the square's own twist.
+                int sx=(d*(ex+ey*49/100))>>(FINE+2);int sy=(d*(ey+ex*49/100))>>(FINE+2);int s=(g*e)>>(FINE+2);int tu=(hour*hu)>>FINE;int tv=(hour*hv)>>FINE;
+                if(wide!=FINE_ONE){sx=(sx*wide)>>FINE;sy=(sy*wide)>>FINE;s=(s*wide)>>FINE;tu=(tu*wide)>>FINE;tv=(tv*wide)>>FINE;}
+                f[a-2]=f[a-2]+fa+sx+s-tu;f[a-1]=f[a-1]+ga+sy+s-tv;fa=s-sx+tu;ga=sy-s+tv;
+                f[c-2]=f[c-2]+fc+sx-s+tu;f[c-1]=f[c-1]+gc+s-sy+tv;fc= -sx-s-tu;gc= -sy-s-tv;
+                u0=u1;v0=v1;u3=u2;v3=v2;}
+            f[a]=f[a]+fa;f[a+1]=f[a+1]+ga;f[c]=f[c]+fc;f[c+1]=f[c+1]+gc;}}
+    int run(int speed,int pressure,List<int> out){
+        List<int> u=self.u;List<int> v=self.v;List<int> z=self.z;List<int> w=self.w;List<int> f=self.f;int n1=self.across+1;int one=2*n1*(self.up+1);int all=u.len();int top=2*n1*self.up;
+        int going=self.speed;int then=fin(from_real(speed),self.us);int press=self.pressed;int next=fin(from_real(pressure),self.press_);int steps=48*self.stepsa;int dg=(then-going)/steps;int dp=(next-press)/steps;self.speed=then;self.pressed=next;
+        int leak=self.leak;int more=self.more;int rubbed=0;int borne=0;int off=0;
+        int rise=self.rise;for(int k=0;k<48;k+=1){int gap=0;int shove=0;self.gone+=going*self.stepsa;self.looks();
+            for(int s=0;s<self.stepsa;s+=1){going+=dg;press+=dp;
+                for(int i=0;i<all;i+=1){int slow=z[i];int here=u[i];slow+=(leak*(here-slow))>>FINE;z[i]=slow;w[i]=here+((more*(here-slow))>>FINE);f[i]=0;}
+                for(int m=0;m<self.ridges;m+=1){self.rubber(m);
+                    // Neighbours pull through the base.
+                    if(m>0){int a=m*one;for(int i=self.slow;i<one;i+=1){int t=(self.side*(w[a+i-one]-w[a+i]))>>FINE;f[a+i]=f[a+i]+t;f[a+i-one]=f[a+i-one]-t;}}}
+                for(int m=0;m<self.ridges;m+=1){int a=m*one;
+                    // The foam above holds each ridge back and takes away what reaches it; the foot presses down through it.
+                    for(int i=0;i<n1;i+=1){int t=a+top+2*i;int vx=v[t]+fin(f[t],self.light[top/2+i]);int vy=v[t+1]+fin(f[t+1],self.light[top/2+i]);v[t]=vx-fin(self.spring,u[t])-fin(self.drag,vx);v[t+1]=vy-fin(press,self.press[m*n1+i])-fin(self.lift,vy);u[t]=u[t]+v[t];u[t+1]=u[t+1]+v[t+1];}
+                    for(int i=n1;i<top/2;i+=1){int t=a+2*i;int l=self.light[i];int x=v[t]+((f[t]*l)>>FINE);int y=v[t+1]+((f[t+1]*l)>>FINE);v[t]=x;v[t+1]=y;u[t]=u[t]+x;u[t+1]=u[t+1]+y;}
+                    // The feet of the ridge.
+                    for(int i=0;i<n1;i+=1){int t=a+2*i;int q=m*n1+i;int l=self.light[i];int x=v[t]+((f[t]*l)>>FINE);int y=v[t+1]+((f[t+1]*l)>>FINE);
+                        int by=going+v[t];if(by<0){by=-by;}int share=(self.over*(by+self.gap))>>FINE;share=(share<<FINE)/(FINE_ONE+share);int past=self.slid[q];past+=(share*(by-past))>>FINE;self.slid[q]=past;
+                        int hold=self.held[q];if(u[t+1]+y<0){int push= -u[t+1]-y;y= -u[t+1];hold+=(share*(push-hold))>>FINE;int most=((self.fast+((((self.half<<FINE)/(self.half+past))*self.lead)>>FINE))*((hold*self.here[q])>>FINE))>>FINE;
+                            int free=going+x;bool back=free<0;if(back){free= -free;}int b=free-rise-most;int stop=free-(b+newton_root_(b*b+4*free*rise))/2;if(!back){stop= -stop;}
+                            x+=stop;if(i==0||i==n1-1){stop=stop/2;push=push/2;}rubbed-=stop>>4;borne+=push>>4;shove+=push;}
+                        else{hold-=(share*hold)>>FINE;off+=1;}
+                        self.held[q]=hold;v[t]=x;v[t+1]=y;int high=u[t+1]+y;u[t]=u[t]+x;u[t+1]=high;if(i==0||i==n1-1){high=high/2;}gap+=high;}}}
+            // The air under the tread, which has to creep in.
+            self.let_in+=fin(self.creep,gap/(self.stepsa*self.ridges*self.across)-self.let_in);int under=self.air.next(self.let_in);
+            // The two edges of the tread: how far each face has moved, front and back, over the height of the ridge and of the wider base. The back is a tenth of a metre
+            // from the front, and is heard ten samples later by somebody who stands ahead and to one side.
+            int fore=0;int aft=0;for(int m=0;m<self.ridges;m+=1){for(int j=0;j<=self.up;j+=1){int a=2*n1*(m*(self.up+1)+j);int h=2;if(j==0||j==self.up){h=1;}int wide=self.stiff[m_n(j,self.up-1)];aft-=fin(u[a],wide)*h/2;fore+=fin(u[a+2*(n1-1)],wide)*h/2;}}
+            int ahead=self.front.next(fore/(self.ridges*self.up));self.late[k]=self.back.next(aft/(self.ridges*self.up));int behind=self.late[(k+38)%48];
+            // The boards, which feel how the push flutters.
+            int force=q_div(shove/(self.stepsa*self.ridges*self.across),self.press_);self.mean+=(force-self.mean)*4/100;int quick=force-self.mean;self.mean2+=(quick-self.mean2)*4/100;int knock=(quick-self.mean2)*BOARDS;
+            // An edge is some 95 mm wide and rounded: its middle is heard first and its ends last, over some three samples for somebody 12 degrees to one side. That dulls the overtones.
+            int edge=ahead+behind;int round=(self.edge2+2*self.edge1+edge)/4;self.edge2=self.edge1;self.edge1=edge;
+            out.push(q_mul(under+knock,self.lot)+q_mul(round,self.rim));}
+        self.open=qn(off,steps*self.ridges*n1);if(borne<=0){return 0;}return q_div(rubbed,borne);}
+    // The floor under each foot of the tread. Lacquer, dust and wear differ from spot to spot: a chance number every 4 mm, and between them a straight line. THE GRAIN: its pores, brush marks and grit do the same every half millimetre, which at 2 m/s
+    // is 4,000 times a second: the rough breath inside a squeak. Each ridge runs over a strip of its own.
+    void looks(){int n1=self.across+1;int d=to_real(self.gone)/4000;int each=self.cell*250;for(int m=0;m<self.ridges;m+=1){for(int i=0;i<n1;i+=1){int at=d+i*each;int n=at>>28;int part=from_real(at-(n<<28));int a=self.spots[(n+m*61)%256];int b=self.spots[(n+m*61+1)%256];
+            int fine=8*at+m*(77<<28);int c=fine>>28;int left=from_real(fine-(c<<28));int e=self.spots[(c*7+13)%256];int f=self.spots[(c*7+20)%256];
+            self.here[m*n1+i]=FINE_ONE+fin(self.uneven,a+fin(b-a,part))+fin(self.grain,e+fin(f-e,left));}}}
+    // How much of a sole the ridges that are followed stand for, m2 of rubber. They swing together; the rest are groups like them, each in its own time, and their sound adds up as such: by the root of how
+    // many. The rubber that touches is taken as wide as it is long, and only the ridges along its front and its back have an open side.
+    void covers(int area){self.lot=q_mul(self.patch,q_sqrt(q_div(area,self.patch)));int broad=q_sqrt(q_div(area,self.cut));self.rim=q_mul(self.face,q_sqrt(q_div(broad,self.broad)));}
+    // How far each foot of ridge m is off the floor, thousandths of a millimetre.
+    List<int> lifted(int m){List<int> l=new List<int>();int n1=self.across+1;int at=2*m*n1*(self.up+1);for(int i=0;i<n1;i+=1){l.push(to_real(self.u[at+2*i+1]));}return l;}
+}
+export Squeak squeak(Tread t,Boards on,int seed){return ridged(t,on,seed,4,q_max(qn(5,10000),(t.deep+t.base)/8));}
+// How much of what is still missing the air under a tread makes good in one sample: 12 x 0.0000181 Pa s / 101,325 Pa, and time in 48,000ths of a second.
+export int creeps(Tread t){int half=q_div(t.wide,2*t.rough);return q_div(Q_ONE,Q_ONE+q_mul(q_mul(half,half),qn(1029,10000000)));}
+// `ridges`: how many are followed; `cell`: about how large a square, m. Fewer and larger are quicker.
+export Squeak ridged(Tread t,Boards on,int seed,int ridges,int cell){
+    int high=t.deep+t.base;int up=q_to(q_div(high,cell),1);if(up<4){up=4;}int d=high/up;int across=q_to(q_div(t.long_,d),1);int low=q_clamp(q_to(q_div(t.deep,d),1),1,up-1);int n1=across+1;int corners=ridges*n1*(up+1);
+    // Rubber weighs 1,150 kg/m3. The quickest wave in a thin sheet of it must take three steps to cross a square.
+    int sound=q_sqrt(q_div(t.shear,qn(1150,1000)));sound=q_mul(sound,q_sqrt(1000*Q_ONE));int quick=q_mul(sound,q_sqrt(q_mul(q_div(q_int(2),qn(51,100)),Q_ONE+t.springs)));
+    int steps=q_to(q_div(quick,q_mul(d,q_int(48000))*35/100)+Q_ONE/2,1);if(steps<1){steps=1;}int rate=48000*steps;
+    int a=q_div(sound,q_mul(d,q_int(rate)));int g=q_mul(a,a);int stretch=q_mul(g,q_div(q_int(2),qn(51,100)));int wide=q_div(t.apart,t.wide);
+    // On a corner of the top: 2 / (weight of a square metre of one square's depth), for each step.
+    int heavy=1150*d;int two=q_div(q_int(2),heavy);
+    Squeak q=new Squeak{across:across,up:up,ridges:ridges,stepsa:steps,cell:d,u:new List<int>(2*corners,0),v:new List<int>(2*corners,0),z:new List<int>(2*corners,0),w:new List<int>(2*corners,0),f:new List<int>(2*corners,0),
+        light:new List<int>(),stiff:new List<int>(),press:new List<int>(),slid:new List<int>(ridges*n1,0),held:new List<int>(ridges*n1,0),
+        g:from_real(g),d:from_real(stretch),hour:from_real((g+stretch)/12),leak:from_real(q_div(q_div(Q_ONE,t.leaks),q_int(rate))),more:from_real(t.springs),side:from_real(q_mul(g,q_div(q_mul(d,d),q_mul(t.wide,t.apart)))),
+        spring:0,drag:0,lift:0,press_:0,slow:2*n1*(low+1),gap:0,half:0,fast:from_real(on.fast),over:0,us:0,speed:0,pressed:0,creep:0,let_in:0,rise:0,spots:new List<int>(),here:new List<int>(ridges*n1,FINE_ONE),gone:0,uneven:from_real(on.uneven),grain:from_real(on.grain),lot:0,rim:0,edge1:0,edge2:0,air:told_(),front:told_(),back:told_(),mean:0,mean2:0,late:new List<int>(48,0),face:q_mul3(ridges*t.wide,high,Q_ONE),broad:ridges*t.apart,cut:t.touching(),patch:q_mul3(ridges*t.wide,t.long_,Q_ONE),open:0,lead:from_real(on.slow-on.fast)};
+    int step=q_div(q_int(1000000),q_int(rate));int us=from_real(step);q.us=us;q.half=fin(from_real(on.half),us);q.gap=us/20;q.rise=fin(from_real(on.rise),us);q.over=from_real(q_div(Q_ONE,on.over*1000000));
+    int micro=q_mul(step,step);                                                             // MPa x (millionths of a second)2 x 2/(rho d): thousandths of a millimetre a step
+    q.press_=from_real(q_mul(micro,two));q.spring=from_real(q_mul(q_div(q_mul(q_mul(micro,two),t.foam),t.foam_thick),Q_ONE/1000000));
+    q.creep=from_real(creeps(t));
+    int still=q_mul3(two,q_sqrt(q_mul(t.foam,t.foam_heavy)),step)/1000;int push=still*16/10;
+    // Taken from the speed halfway through the step, so that no backing, however stiff, takes away more than there is.
+    q.drag=from_real(q_div(still,Q_ONE+still/2));q.lift=from_real(q_div(push,Q_ONE+push/2));
+    for(int j=0;j<up;j+=1){if(j<low){q.stiff.push(FINE_ONE);}else{q.stiff.push(from_real(wide));}}
+    for(int j=0;j<=up;j+=1){int m=Q_ONE;if(j==0){m=Q_ONE/2;}else if(j==low){m=(Q_ONE+wide)/2;}else if(j==up){m=wide/2;}else if(j>low){m=wide;}for(int i=0;i<n1;i+=1){int s=m;if(i==0||i==across){s=m/2;}q.light.push(from_real(q_div(Q_ONE,s)));}}
+    // No foot presses evenly: each ridge carries within a tenth of its share, and it wanders by 15 in 100 along it.
+    int dice=seed*7919+17;for(int m=0;m<ridges;m+=1){dice=(dice*1103515245+12345)%2147483648;int mine=qn(9,10)+qn((dice>>8)%1000,5000);for(int i=0;i<n1;i+=1){int s=q_mul(mine,Q_ONE+q_mul(qn(15,100),q_sin(qn(10*i,across)+q_int(m+5))));q.press.push(from_real(q_div(s,wide)));}}
+    for(int i=0;i<256;i+=1){dice=(dice*1103515245+12345)%2147483648;q.spots.push(((dice>>8)%2001-1000)*(FINE_ONE/1000));}
+    q.covers(q.patch);return q;}
+// A foot that lands sliding. loads: newtons, a thousandth of a second each; area: m2 of rubber that touch; kg: what the grip has to stop, the foot, the leg and as much of the rest as goes with them.
+export struct Skid { List<int> sound;List<int> speeds;List<int> grips;int far;int ends;}      // pascals at a metre; m/s and grip each thousandth; how far it slid, m; when it stopped, or -1
+export Skid skid(Squeak q,int area,int kg,int speed,List<int> loads){
+    Skid s=new Skid{sound:new List<int>(),speeds:new List<int>(),grips:new List<int>(),far:0,ends:-1};int v=speed;
+    q.covers(area);
+    for(int i=0;i<loads.len();i+=1){int mega=q_div(loads[i],area)/1000000;int grip=q.run(v,mega,s.sound);s.speeds.push(v);s.grips.push(grip);
+        if(s.ends<0){v-=q_div(q_mul(grip,loads[i]),kg)/1000;s.far+=v/1000;if(v<=qn(3,1000)){v=0;s.ends=i;}}}
+    return s;}
+// A FOOT THAT HOLDS UNTIL IT CANNOT. The body presses the shoe down by `loads` and pushes it along the floor by `asks` of that; the floor gives what the rubber's own grip gives. While that is enough the shoe stands, silent, and nothing is worked out. When it is
+// not, what is left over drives kg along the floor. The leg is no post: as the foot slides away under it, its push falls by LEG for each metre, and the shoe holds again. Starts at the first moment the shoe lets go; no sound at all if it never does.
+export const int LEG=q_int(10000);                                                          // N/m, about the stiffness of a leg in running; SUPPOSED for a leg that pushes aside
+export Skid slips(Squeak q,int area,int kg,int holds,List<int> loads,List<int> asks){
+    Skid s=new Skid{sound:new List<int>(),speeds:new List<int>(),grips:new List<int>(),far:0,ends:-1};q.covers(area);int from=0;while(from<loads.len()&&asks[from]<=holds){from+=1;}if(from>=loads.len()){return s;}
+    // The rubber is let settle under the load first; that is part of the footfall and is not kept.
+    List<int> quiet=new List<int>();for(int i=0;i<12;i+=1){q.run(0,q_div(loads[from]*q_min(i+1,8)/8,area)/1000000,quiet);}
+    int v=qn(1,10);for(int i=from;i<loads.len();i+=1){int grip=q.run(v,q_div(loads[i],area)/1000000,s.sound);s.speeds.push(v);s.grips.push(grip);
+        if(s.ends<0){v+=q_div(q_mul(asks[i],loads[i])-q_mul(LEG,s.far)-q_mul(grip,loads[i]),kg)/1000;s.far+=q_max(v,0)/1000;if(v<=qn(3,100)&&i>from+8){v=0;s.ends=i-from;}v=q_max(v,0);}
+        else if(i>from+s.ends+12){return s;}}
+    return s;}
+// The part of a sole a player lands and pushes on in a cut, m2, and how hard: 1,500 newtons, twice the weight of 76 kg, reached in 30 thousandths of a second. Both SUPPOSED, in round figures.
+export const int FOREFOOT=qn(95,10000);
+export List<int> cut_loads(int ms){List<int> l=new List<int>();for(int i=0;i<ms;i+=1){int n=1500*q_min(qn(i+1,30),Q_ONE);l.push(n);}return l;}
