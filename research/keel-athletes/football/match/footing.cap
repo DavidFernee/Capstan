@@ -17,12 +17,15 @@ void leg_moved_(Physique b,Stance p,int s,P3 by_){Rig r=rigged(b,p);P3 hip=r.thi
     P3 q=p3(((u.x*along)>>20)+((w.x*off)>>20),((u.y*along)>>20)+((w.y*off)>>20),((u.z*along)>>20)+((w.z*off)>>20));P3 thigh=one_long(q);P3 shin=one_long(p3(((u.x*far)>>20)-q.x,((u.y*far)>>20)-q.y,((u.z*far)>>20)-q.z));
     p.thigh(s,thigh.x,thigh.y,thigh.z);p.shin(s,shin.x,shin.y,shin.z);
     p.up=p.up+(r.pelvis.o.y-rigged(b,p).pelvis.o.y)/PER_MM;}                   // a stance is measured from its lower sole, which has moved: the hips stay where they were
+const int GRAZES_=4;            // mm
 export void stands_firm(Physique b,List<Stance> l,int step){stands_as(b,l,step,new List<int>());}
 // The same where it is known what she stands on at every moment, as a movement says it (LEFT_SIDE, RIGHT_SIDE, BOTH_FEET, IN_AIR): then a foot that turns on its ball under her, as in a pivot, is held as well.
 export void stands_as(Physique b,List<Stance> l,int step,List<int> on){int n=l.len();int most=FARTHEST_;if(on.len()==n){most=2*FARTHEST_;}
     for(int s=0;s<2;s+=1){List<Footfall_> f=new List<Footfall_>();for(int i=0;i<n;i+=1){f.push(footfall_(b,rigged(b,l[i]),s));}
         // Down: low, and going slower over the ground than she is.
         for(int i=0;i<n;i+=1){int j=m_max(i-1,0);int k=m_min(i+1,n-1);int feet=flat_long_(less(f[k].at_,f[j].at_));int hips=flat_long_(p3((l[k].n[0]-l[j].n[0])*PER_MM,0,(l[k].n[2]-l[j].n[2])*PER_MM));f[i].down=f[i].low<DOWN_*PER_MM&&feet<=hips*8/10+(k-j)*step*PER_MM*3/10;if(on.len()==n){f[i].down=on[i]==s||on[i]==BOTH_FEET;}}
+        // And on the grass in the picture before that or after it: a foot does not skid as it lands.
+        if(on.len()!=n){List<bool> also=new List<bool>();for(int i=0;i<n;i+=1){also.push(f[i].low<GRAZES_*PER_MM&&(f[m_max(i-1,0)].down||f[m_min(i+1,n-1)].down));}for(int i=0;i<n;i+=1){f[i].down=f[i].down||also[i];}}
         int i=0;while(i<n){if(!f[i].down){i+=1;continue;}int e=i;while(e+1<n&&f[e+1].down){e+=1;}P3 stay=f[(i+e)/2].at_;for(int j=i;j<=e;j+=1){P3 d=p3(stay.x-f[j].at_.x,0,stay.z-f[j].at_.z);int far=flat_long_(d);if(far>most*PER_MM){d=p3(d.x*most*PER_MM/far,0,d.z*most*PER_MM/far);}f[j].by_=d;}i=e+1;}
         // In the air: from what it was to what it will be.
         int was=-1;for(int j=0;j<=n;j+=1){if(j<n&&!f[j].down){continue;}if(j-was>1){P3 a=p3(0,0,0);P3 c=p3(0,0,0);if(was>=0){a=f[was].by_;}if(j<n){c=f[j].by_;}for(int k=was+1;k<j;k+=1){int t=(k-was)*1024/(j-was);t=(t*t*(3072-2*t))>>20;f[k].by_=partly_to(a,c,t);}}was=j;}
