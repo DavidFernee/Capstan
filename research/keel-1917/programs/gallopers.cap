@@ -37,12 +37,17 @@ Going goes(Strides g,Manner_ m,int from,int to){Wavy up=path_of(g,1);Wavy along=
     int start=from*10-g.ms*10;int all=0;for(int i=start;i<=to*10;i+=1){int us=(i+g.ms*40)*1000;int y=up.at_(us,g.ms)-up.mean;rides_on_(s,y,along.mean-along.at_(us,g.ms));if(i>=from*10&&i%10==0){o.up.push(s.up());o.lean.push(s.lean());o.hand.push(s.hand());}
         if(i==to*10-g.ms*2){s.off=0;}if(i>to*10-g.ms*2){all+=1;o.off=s.off*100/all;o.high=m_max(o.high,s.up()-y);o.low=m_min(o.low,s.up()-y);o.most=m_max(o.most,s.lean());o.least=m_min(o.least,s.lean());o.rise=m_max(o.rise,s.up());o.fall=m_min(o.fall,s.up());}}return o;}
 const int HIP_OVER=126;                                  // mm from the seat to the joint of his hip when he sits on it and has not yet sunk in: programs/mounts.cap's 118 and the 8 he sinks
+// SET BESIDE PHOTOGRAPHS, all in the Australian War Memorial and out of copyright: A03313, a light horseman in full kit, from his near side; P00153.025, a signaller of the 1st Light Horse Regiment in
+// 1917, the same; P03723.001, a line of them at the gallop early in 1918. The first two stand still, so they tell how long he rides and how his foot and hand are, not how he goes with a gallop. Seen from
+// the side, first and second: thigh 61 and 38 degrees below level, shin 4 forward and 12 back, foot 34 and 0 toe up, ankle 75 and 85 mm behind the iron, rein hand 280 and 240 mm over the seat. A
+// hand comes down and forward as a horse stretches its neck, so his is lower than either. programs/seat_checks.cap holds him to these.
+const int HOME=78;const int ANKLE=58;const int TOE_UP=-56;const int REIN_BACK=104;const int REIN_UP=232;       // mm: his ankle behind the iron and over its tread, his toe over a level foot's, his hand from the neck before the withers
 Stance rides(Strides g,Going r,int t,Build b,int lift,int who){
     Horseback h=g.back_at(t);P3 n=p_add(h.near_iron,0,lift,0);P3 f=p_add(h.off_iron,0,lift,0);int w=PUSHED_OUT;int lean=r.of(r.lean,t);int long_=453*b.spine()/1000;int si=sine(lean);
     P3 hip=p3(h.seat.x+18,g.mean(1)+HIP_OVER+r.of(r.up,t)/1000,0);P3 chest=p3(hip.x-long_*si/1000000,hip.y+long_*beside_(si)/1000000,0);
     // His left hand goes with the horse's neck, as it must with a rein in it; his right is out before him.
-    P3 rein=p3(h.neck.x+84,h.neck.y+112,34);int sets=who*37%5-2;
-    return new Stance{yaw:0,hip:hip,lean_x:chest.x-hip.x,lean_z:0,left:rein,right:p3(chest.x-470-sets*14,chest.y-95+sets*22+r.of(r.hand,t)/1000,-265),foot_l:p3(n.x+122,n.y+78,n.z+4+w),foot_r:p3(f.x+122,f.y+78,f.z-4-w),way_l:0,way_r:0,toe_l:-34,toe_r:-34,out_l:13000,out_r:13000,look:0,nod:0};}
+    P3 rein=p3(h.neck.x+REIN_BACK,h.neck.y+REIN_UP,34);int sets=who*37%5-2;
+    return new Stance{yaw:0,hip:hip,lean_x:chest.x-hip.x,lean_z:0,left:rein,right:p3(chest.x-470-sets*14,chest.y-95+sets*22+r.of(r.hand,t)/1000,-265),foot_l:p3(n.x+HOME,n.y+ANKLE,n.z+4+w),foot_r:p3(f.x+HOME,f.y+ANKLE,f.z-4-w),way_l:0,way_r:0,toe_l:TOE_UP,toe_r:TOE_UP,out_l:13000,out_r:13000,look:0,nod:0};}
 // His legs are solid and so is the horse: they go where they would, and are pushed off it, as #1225's drill of mounting has it. What each needs is taken over moments round about, so that no leg
 // jerks, and the contact is found once more, last of all. Gives back how far inside a leg still is, mm, which is nothing unless it has nowhere to go.
 int posed_at(Strides g,Going r,int who,int t,List<int> j,Build b,int lift){
@@ -52,6 +57,9 @@ int posed_at(Strides g,Going r,int who,int t,List<int> j,Build b,int lift){
     int still=0;Solid now_=g.solid_at(t);for(int q=0;q<2;q+=1){int o=9+q*4;int e=q*6;Leg l=leg_of(j,q,b);l.knee=p_add(l.hip,sum[e]/16,sum[e+1]/16,sum[e+2]/16);l.toe=p_add(l.toe,sum[e+3]/16,sum[e+4]/16,sum[e+5]/16);l.ankle=p_add(l.ankle,sum[e+3]/16,sum[e+4]/16,sum[e+5]/16);l.bent_between();
         still=m_max(still,l.kept_out(now_));put_joint(j,0,o+1,in_mm(l.knee));put_joint(j,0,o+2,in_mm(l.ankle));put_joint(j,0,o+3,in_mm(l.toe));}
     return still;}
+// His near leg as somebody beside him sees it: how far his thigh goes down for each metre forward, his shin back for each metre down, and his toe over his ankle for each metre between them. mm.
+struct Aside { int low;int high;int back;int fore;int toe;
+    void sees(List<int> j){P3 h=joint_in(j,9);P3 k=joint_in(j,10);P3 a=joint_in(j,11);P3 t=joint_in(j,12);int th=(h.y-k.y)*1000/m_max(h.x-k.x,1);int sh=(a.x-k.x)*1000/m_max(k.y-a.y,1);self.low=m_min(self.low,th);self.high=m_max(self.high,th);self.back=m_max(self.back,sh);self.fore=m_min(self.fore,sh);self.toe=(t.y-a.y)*1000/m_max(a.x-t.x,1);} }
 P3 in_mm(P3 p){return p3((p.x+8)>>4,(p.y+8)>>4,(p.z+8)>>4);}
 // The bars that stand in for the horse go with it.
 void horse_goes(Shape s,List<int> bars){int i=0;for(int k=0;k<s.rods();k+=1){if(s.arm[k]!=3){continue;}List<int> to=new List<int>();for(int e=0;e<6;e+=1){to.push(bars[i+e]*256);}s.bring(k,to,0);i+=8;}}
@@ -138,10 +146,11 @@ void takes_blade(Mesh_ m,List<int> blade,P3 palm,P3 point,P3 edge){P3 x=p_unit(p
     for(int i=1;i+9<blade.len();i+=10){List<P3> c=new List<P3>();for(int k=0;k<3;k+=1){int a=-blade[i+1+k*3];int u=-blade[i+2+k*3];int v=blade[i+3+k*3];c.push(p3(palm.x+(x.x*a+y.x*u+z.x*v)/163840,palm.y+(x.y*a+y.y*u+z.y*v)/163840,palm.z+(x.z*a+y.z*u+z.z*v)/163840));}
         P3 n=p_unit(p_cross(p_sub(c[1],c[0]),p_sub(c[2],c[0])));if(n.x==0&&n.y==0&&n.z==0){continue;}for(int k=0;k<3;k+=1){m.corner.push(c[k].x);m.corner.push(c[k].y);m.corner.push(c[k].z);m.corner.push(n.x);m.corner.push(n.y);m.corner.push(n.z);m.corner.push((BLADE<<24)|((blade[i]&0xFEFEFE)>>1));m.tri.push(m.corner.len()/7-1);}}}
 // ---- his rifle ----
-// "Their rifles were slung over their backs": the Anzac Portal, https://anzacportal.dva.gov.au/wars-and-missions/ww1/military-organisation/australian-imperial-force/australian-light-horse. Over the near shoulder with the butt by the off hip, bolt outwards, and how steep,
-// are supposed: no source found says. It is a stiff thing laid on a rounded back. Of all the ways that it can rest there without going in, it takes the one that lies closest where its weight is. Its sling
+// "Their rifles were slung over their backs": the Anzac Portal, https://anzacportal.dva.gov.au/wars-and-missions/ww1/military-organisation/australian-imperial-force/australian-light-horse. How it hung is from the photographs named above. In A03313
+// its muzzle stands up behind his near shoulder as high as the brim of his hat, 18 degrees further back than he is upright, and nothing of its butt is seen behind him: so it is steep, and the butt is beside his off hip. The
+// line at the gallop shows the same. That its bolt is outwards is supposed. It is laid as near to him as it can rest at that slant without going in. Its sling
 // is a tape drawn tight round him, so in the plane it lies in it goes straight wherever he is hollow. LEFT OUT: that it slaps his back at every stride, and that cloth and straps give under it.
-const int STEEP=760;const int WEIGHT_AT=5900;const int WEIGHT_UP=-2150;       // thousandths: how much of its length goes down him; tenths of a mm: from its muzzle to where it is laid against his spine, and how far that is below the root of his neck
+const int STEEP=900;const int BACKWARD=-350;const int WEIGHT_AT=5900;const int WEIGHT_UP=-2500;       // thousandths: how much of its length goes down him, and how far it comes forward as it does; tenths of a mm: from its muzzle to where it is laid against his spine, and how far that is below the root of his neck
 const int SLING=0x8F8562;const int SLING_WIDE=152;const int SLUNG_FROM=3055;const int SLUNG_TO=10450;
 int dot_(P3 a,P3 b){return (a.x*b.x+a.y*b.y+a.z*b.z)/16384;}
 // How near a corner is to the middle of either arm below the shoulder, mm.
@@ -154,7 +163,7 @@ Slung laid_on(Trunk_ k){
     P3 x=p3(0,-STEEP*16384/1000,-beside_(STEEP*1000)*16384/1000000);P3 y=p_cross(p3(-16384,0,0),x);y=p3(y.x/16384,y.y/16384,y.z/16384);
     // How far back he comes under each centimetre of it.
     List<int> back=new List<int>(114,-9999);for(int i=0;i<k.p.len();i+=1){P3 p=p3(k.p[i].x,k.p[i].y-WEIGHT_UP,k.p[i].z);int a=dot_(p,x)+WEIGHT_AT;int b=dot_(p,y);if(a<0||a>=11400||b< -900||b>420){continue;}back[a/100]=m_max(back[a/100],p.x+245);}
-    int best=0;int least=1<<30;for(int s=-300;s<=300;s+=10){int h=-9999;for(int i=0;i<114;i+=1){h=m_max(h,back[i]-(i*100+50-WEIGHT_AT)*s/1000);}if(h<least){least=h;best=s;}}
+    int best=BACKWARD;int least=-9999;for(int i=0;i<114;i+=1){least=m_max(least,back[i]-(i*100+50-WEIGHT_AT)*best/1000);}
     x=p_unit(p3(best*16384/1000,x.y,x.z));P3 z=p_unit(p_cross(x,y));P3 u=p_cross(z,x);y=p_unit(p3(u.x/4,u.y/4,u.z/4));
     return new Slung{o:p3(least-x.x*WEIGHT_AT/16384,WEIGHT_UP-x.y*WEIGHT_AT/16384,-x.z*WEIGHT_AT/16384),x:x,y:y,z:z};}
 void corner_(Mesh_ m,Axes c,P3 p,P3 n,int colour){P3 q=c.of(p.x,p.y,p.z);P3 v=c.turned(n.x,n.y,n.z);m.corner.push(whole_mm(q.x));m.corner.push(whole_mm(q.y));m.corner.push(whole_mm(q.z));m.corner.push(v.x);m.corner.push(v.y);m.corner.push(v.z);m.corner.push(colour);}
@@ -195,12 +204,12 @@ P3 seen_from(int who){if(who==3){return p3(-4300,1650,-4700);}return p3(-4700,16
 int fov_for(int who){if(who==3){return 470;}return 350;}
 int rides_on(Directory here,Strides g,List<int> blade,List<int> rifle,List<int> head,List<int> hands,List<Held_> held,int who,int from,int many){
     int which=0;if(who%3==1){which=1;}if(who==9){which=2;}Order o=campaign_1917()[which];Person p=trooper_(o,who);p.face.skin=head[2];Build b=p.build;int lift=irons_up(g.back_at(0),b);
-    List<int> j=new List<int>(54,0);int stride=g.ms/10;int start=-2*stride;Going r=goes(g,manner(who),start-12,g.ms/10+24);Outfit x=in_uniform(p,o);x.beside(g.bars_at(start));int _first=posed_at(g,r,who,start,j,b,lift);x.stand(j);Weather w=fine().windy(WIND,0).gusting(350).degrees(26).sunny(250);int next=0;int deepest=0;
-    for(int t=start;next<g.many&&next<from+many;t+=1){int in_=posed_at(g,r,who,t,j,b,lift);deepest=m_max(deepest,in_);horse_goes(x.wearer_().on(),g.bars_at(t));x.live(w,j);x.takes_hold(1024,1024);if(t<next*g.ms/g.many/10){continue;}
+    List<int> j=new List<int>(54,0);int stride=g.ms/10;int start=-2*stride;Going r=goes(g,manner(who),start-12,g.ms/10+24);Outfit x=in_uniform(p,o);x.beside(g.bars_at(start));int _first=posed_at(g,r,who,start,j,b,lift);x.stand(j);Weather w=fine().windy(WIND,0).gusting(350).degrees(26).sunny(250);int next=0;int deepest=0;Aside side=new Aside{low:1<<30,high:0,back:-(1<<30),fore:1<<30,toe:0};
+    for(int t=start;next<g.many&&next<from+many;t+=1){int in_=posed_at(g,r,who,t,j,b,lift);deepest=m_max(deepest,in_);horse_goes(x.wearer_().on(),g.bars_at(t));x.live(w,j);x.takes_hold(1024,1024);if(t<next*g.ms/g.many/10){continue;}side.sees(j);
         if(next>=from){List<Outfit> l=new List<Outfit>();l.push(x);List<Axes> arms=new List<Axes>();for(int s=0;s<2;s+=1){arms.push(forearm_(x.wearer_(),j,s));}P3 rein=in_whole(arms[0].of(held[0].mid.x,held[0].mid.y,held[0].mid.z));P3 palm=in_whole(arms[1].of(held[1].mid.x,held[1].mid.y,held[1].mid.z));P3 point=arms[1].turned(held[1].way.x,held[1].way.y,held[1].way.z);P3 edge=arms[1].turned(0,-16384,0);if(next==from){println($"the forearm goes {-arms[1].y.x},{-arms[1].y.y},{-arms[1].y.z}, the back of the hand {-arms[1].z.x},{-arms[1].z.y},{-arms[1].z.z}, the bayonet {point.x},{point.y},{point.z}");}
             Mesh_ m=seen_mesh(stage_of(l),fine().gusting(0),look(seen_from(who),p3(-150,1250,0),fov_for(who),1100,825));thighs(m,j,0x8A8361);shouldered(m,x.wearer_(),head);m=faced_as(m,x.wearer_(),head,LOOKS+(who*53%7-3)*20000+(r.of(r.lean,t)-r.m.lean)/4);m=handed(m,arms,hands,held);browned(m);Mesh_ rear=seen_mesh(stage_of(l),fine().gusting(0),look(p3(4300,1900,4700),p3(-150,1250,0),470,1100,825));shouldered(rear,x.wearer_(),head);slings(m,rear,axes_of(x.wearer_(),ON_CHEST,ROOT),j,rifle);takes_blade(m,blade,palm,point,edge);
             if(let name=validate_path($"going-{next/10}{next%10}.csv")){if(dir_write_csv(here,name,handed_over(m,SITTING,rein,lift,p3(WIND*10,0,0),j,b))!=0){return 4;}}}next+=1;}
-    println($"{who}: "+p.name+$", {b.age.years()} years, {b.tall} mm; a stride of {g.ms} ms; leans {r.least*573/10000000} to {r.most*573/10000000} degrees, hips go {(r.rise-r.fall)/1000} mm up and down, {r.low/1000} to {r.high/1000} mm from the seat, clear of it {r.off} in a hundred; a leg {deepest} mm in the horse at most");return 0;}
+    println($"{who}: "+p.name+$", {b.age.years()} years, {b.tall} mm; a stride of {g.ms} ms; leans {r.least*573/10000000} to {r.most*573/10000000} degrees, hips go {(r.rise-r.fall)/1000} mm up and down, {r.low/1000} to {r.high/1000} mm from the seat, clear of it {r.off} in a hundred; a leg {deepest} mm in the horse at most; from beside him his thigh goes down {side.low} to {side.high} mm for each metre forward, his shin {side.fore} to {side.back} back for each metre down, his toe {side.toe} up");return 0;}
 int main(){
     List<Tainted> a=args(3,2,8);if(a.len()!=3){return 2;}int who=number_(a[0],63);int from=number_(a[1],63);int many=number_(a[2],64);if(who<0||from<0||many<1){return 2;}
     if(let here=host_start_directory("read,write,create")){if(let t=dir_read(here,"stride.csv",1<<20)){if(let u=dir_read(here,"bayonet.csv",1<<22)){List<int> n=numbers_in(t,1<<16);List<int> blade=numbers_in(u,1<<20);if(!whole_table(n)||blade.len()<11||blade.len()!=1+blade[0]*10){println("stride.csv or bayonet.csv is cut short");return 3;}

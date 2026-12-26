@@ -3,9 +3,12 @@
 //   Gait g=gait_for(speed,height);    g.name  g.stride()  g.part(LF,phase)
 //
 // Strides a second: Minetti, Ardigo, Reinach and Saibene (J. Exp. Biol. 202, 1999), four horses of 515 kg. Share of the stride each
-// foot is down at the gallop: Witte, Hirst and Wilson (J. Exp. Biol. 209, 2006), nine Thoroughbreds, 9 to 17 m/s. Horses of other
-// sizes are taken to move alike at the same Froude number, which is the usual rule and is not checked here. The order of the feet
-// is the ordinary one; the shares at walk and trot and the gaps between feet are supposed, from general knowledge.
+// foot is down at the gallop, and strides a second there: Witte, Hirst and Wilson (J. Exp. Biol. 209, 2006), nine Thoroughbreds, 9 to
+// 17 m/s; Minetti's four do not go so fast. Gaps between the feet of a pair at the gallop: 0.22 of a stride behind and 0.23 before, or as much less as keeps three feet from ever being down, which at 9 m/s is 0.18. Robilliard, Pfau and
+// Wilson (J. Exp. Biol. 210, 2007) have about 0.29 and 0.22 to 0.28 for slower ones, and Hildebrand (J. Mammal. 58, 1977) has a horse's fore gap as long as its hind
+// one or up to a quarter longer. With 0.28 of the stride in the air that leaves two feet down together for as long as Witte measured, which wider gaps do not and programs/horse_checks.cap looks at.
+// Horses of other sizes are taken to move alike at the same Froude number, which is the usual rule and is not checked here. The order of the feet
+// is the ordinary one; the shares at walk and trot, and the gaps at the canter, are supposed, from general knowledge.
 export const int LF=0;export const int RF=1;export const int LH=2;export const int RH=3;
 export const int TURN=65536;                      // one whole stride
 export enum Pace { Halt, Walk, Trot, Canter, Gallop }
@@ -29,6 +32,8 @@ export Gait gait_for(Speed v,Length height){
     else if(u<4700){g.pace=Pace.Trot;g.name="trot";g.milli=15*uu/1000-15*u/1000+1249;g.fore=(520-38*u/1000)*TURN/1000;g.hind=(500-38*u/1000)*TURN/1000;g.lands=feet_(0,500,500,0);}
     else{g.milli=9*uu/1000-109*u/1000+2114;g.fore=(4334-274*u/1000+8*uu/1000)*TURN/10000;g.hind=(5071-339*u/1000+10*uu/1000)*TURN/10000;
         // Right lead: near hind, off hind, near fore, off fore, then all four in the air. The last foot lifts as the flight begins.
-        if(u<8000){g.pace=Pace.Canter;g.name="canter";g.lands=feet_(270,480,0,230);}else{g.pace=Pace.Gallop;g.name="gallop";int last=720-g.fore*1000/TURN;g.lands=feet_(last-190,last,0,130);g.known=u>=9000&&u<=17000;}}
+        if(u<8000){g.pace=Pace.Canter;g.name="canter";g.lands=feet_(270,480,0,230);}else{g.pace=Pace.Gallop;g.name="gallop";int last=720-g.fore*1000/TURN;int room=m_max(last-g.hind*1000/TURN,130);g.lands=feet_(last-m_min(room,230),last,0,m_min(room,220));
+            // Witte's 2.02 strides a second at 9 m/s and 2.41 at 17, reached from the canter's within a metre a second.
+            g.milli+=(1581+49*u/1000-g.milli)*m_min(u-8000,1000)/1000;g.known=u>=9000&&u<=17000;}}
     g.milli=g.milli*k/10000;return g;
 }

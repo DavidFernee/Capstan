@@ -164,7 +164,7 @@ What a sign means follows the RSPCA's guide to horses' body language and publish
 
 The markings of the muscles now travel with the shoulder, elbow and stifle, deepen as the muscle pulls, and show strands that a resting horse does not. After a hoof strikes, the flesh above it shakes for a quarter of a second. Each trooper has its own belly: Parson and Duchess hang low, Tinder is tucked up.
 
-**Supposed:** the spring's own rate (2.1 a second); that the outline shows four fifths of the gut's movement, which moves the flank 56 mm at 9 m/s; how far a muscle swells (5% to 30% of its width, and a third more in relief); that the swelling comes a twentieth of a stride after the nerve's signal; the shaking; how much further the ribs go on the side that does not lead; and that timings from the canter hold at other gaits, stretched to how long the foot is down.
+**Supposed:** the spring's own rate (2.1 a second); that the outline shows seven tenths of the gut's movement, which moves the flank 56 mm at 9 m/s; how far a muscle swells (5% to 30% of its width, and a third more in relief); that the swelling comes a twentieth of a stride after the nerve's signal; the shaking; how much further the ribs go on the side that does not lead; and that timings from the canter hold at other gaits, stretched to how long the foot is down.
 
 ![Major standing, Magpie at the trot](images/waler-skin.jpg)
 
@@ -234,6 +234,20 @@ A few hundred guide hairs are each bent, joint by joint, by weight and wind, and
 `Mob.shutter` says how long the film is open. Every corner of a horse is then carried to where its own bone will have taken it, and the picture is smeared by that much, as the ground is by the speed. The method is from memory of McGuire and others (2012), and nothing checks the blur against a camera.
 
 **Beside two grazing bays.** Later on 25 December the horses were set beside two photographs on Wikimedia Commons, *BayMare.jpg* and *Horses, Castlewellan Road, Clough, May 2010 (01).JPG*, again by eye. A grazing horse stands with its forelegs apart, and reaches forward with its neck; ours stood square, with its neck too steep. A coat's shine is broken up and mostly in the coat's own colour; ours was a pale patch with an edge. The stifle runs into the flank without a knob, and there is no dent before the hip. All four were changed, and every build was fitted to its measurements again. The muzzle still stops about a hand above the ground, at the height of the grass, and the neck is straighter than a real one.
+
+**The gallop set beside a measured one.** Until 26 December the gaps between the feet at a gallop were supposed, and strides a second came from four horses that do not go so fast. Against nine Thoroughbreds that galloped with a sensor on each hoof (Witte and others, 2006):
+
+| | Measured | Before | Now |
+|---|---|---|---|
+| A stride at 9 m/s | 495 ms | 537 ms | 495 ms |
+| A stride at 17 m/s | 415 ms | 349 ms | 414 ms |
+| No foot down | 27% to 29% | 28% | 28% |
+| Two feet down, at 9 m/s | 36% | 34% | 35% |
+| Two feet down, at 17 m/s | 8% or 15%: the paper's milliseconds and its percentage differ | 12% | 15% |
+| Between one hind foot and the other | about 29% of a stride in slower horses | 13% | 18% to 22% |
+| Between one forefoot and the other | 22% to 28% in slower horses | 19% | 18% to 23% |
+
+The gaps stop short of the slower horses' because wider ones would put three feet down at once at 9 m/s, and then two feet would not be down for as long as was measured. The canter's gaps are still supposed: 23% and 21%, against some 32% and 27% measured.
 
 **Muscles that do the moving.** Until 25 December a standing horse's muscles never pulled, whatever its head did, the neck had none that worked, and at the paces a whole shoulder or thigh tightened at once. Now the neck is raised by the muscles over it, lowered with those under it, and bent by those on the side it turns to. They begin before the head moves, and go slack when it hangs to graze. On the shoulder and quarters each muscle pulls in its own part of the stride, bunches along its own length, and shows its strands. The times at the paces are the published ones above; how a neck's muscles share the work, how far flesh bunches and how much of it shows are supposed. The bones are still placed first, and the muscles worked out from where they are about to go: this is not a simulation of force.
 
@@ -342,7 +356,8 @@ At the loudest second it comes to 77 decibels on firm ground. **No real hoofbeat
 - Hooves, read on 25 December as page summaries: landing speed, Reiser, Peterson, Kawcak and McIlwraith (2005), scholars.uky.edu; weight, Arabian, Lanovaz and Clayton (2001), madbarn.com; how hard they stop, Horan and others, rvc-repository.worktribe.com/OutputFile/1633820; shod weight, stacks.cdc.gov/view/cdc/199205; pushes, *J. Exp. Biol.* 222 (2019) jeb204107 and 209 (2006) 4389; the ground at Beersheba, *Solid Earth* 10 (2019) 379, supplement, page 14.
 Read on 24 December 2026, some through search extracts and page summaries.
 
-- Strides a second: Minetti and others, *J. Exp. Biol.* 202 (1999) 2329. Feet at the gallop: Witte and others, *J. Exp. Biol.* 209 (2006) 4389.
+- Strides a second up to the canter: Minetti and others, *J. Exp. Biol.* 202 (1999) 2329. Feet and strides a second at the gallop: Witte and others, *J. Exp. Biol.* 209 (2006) 4389.
+- Gaps between the feet of a pair, read on 26 December: Robilliard and others, *J. Exp. Biol.* 210 (2007) 187; Hildebrand, *J. Mammal.* 58 (1977) 131, as a page summary.
 - Growth: ker.com (Kentucky Equine Research) and horses.extension.org. Height at birth is supposed.
 - Girth, length and weight of 62 Arabians and 138 draught horses: extension.umn.edu.
 - Bone lengths, joint angles, body: 50 Arabian and 50 Thoroughbred racehorses, dergipark.org.tr article 3277545.

@@ -10,4 +10,5 @@
   Beersheba, with nothing recorded (`research/keel-twin/programs/hoofbeats.cap`): the blow, the hole it makes, the clap of an uneven landing,
   clods, shoe and breath. No real hoofbeat has been compared with it. By the same sum a walking camel's padded feet cannot be heard.
 - Keel's charge at Beersheba (`research/keel-1917`): the riders have the heads and hands of Keel's shared people, shut on the reins and the
-  bayonet, and their rifles slung over their backs. Which shoulder is supposed.
+  bayonet, and their rifles slung over their backs. Their seat, rein hand, feet and rifles are set beside photographs of the Light Horse.
+- Keel's Walers: strides a second and the gaps between the feet at a gallop follow measured Thoroughbreds.

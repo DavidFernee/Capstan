@@ -77,11 +77,24 @@ The same battle, seen by somebody keeping pace with the line. Each rider is wher
 
 Published: a seated body answers most to shaking near 5 times a second ([Toward and Griffin 2011](https://ui.adsabs.harvard.edu/abs/2011JSV...330..827T/abstract)). **Supposed:** how stiff a back and an arm are held, how far he means to lean, and what the irons bear. Nobody who rides has looked at it.
 
+**Set beside photographs** on 26 December. All are in the Australian War Memorial, out of copyright, and none is kept here: [A03313](https://www.awm.gov.au/collection/C629), a light horseman in full kit; [P00153.025](https://www.awm.gov.au/collection/C228231), a signaller of the 1st Regiment in 1917; [P03723.001](https://www.awm.gov.au/collection/C986543), a line at the gallop, said to be the charge and probably taken again for a film early in 1918. The first two were measured from the side, by eye on the picture, to a few degrees:
+
+| | A03313 | P00153.025 | Ours before | Ours now |
+|---|---|---|---|---|
+| Thigh below level | 61° | 38° | 55° to 62° | THIGH |
+| Lower leg back from upright | 4° forward | 12° | 18° to 21° | SHIN |
+| Toe above a level foot | 34° | 0° | about 10° | about TOE |
+| Ankle behind the iron | 75 mm | 85 mm | 122 mm | 78 mm |
+| Rein hand over the seat | 280 mm | 240 mm | 23 mm | 140 mm |
+| Rifle | steep, its muzzle behind the hat's brim and its butt not seen behind him | none | 49° from level, its butt well out behind | 64° from level, its butt beside his hip |
+
+Both men stand still. A horse at the gallop stretches its neck, and a hand goes with it, so his is set between the old place and theirs; that is supposed. The line at the gallop is too far off to measure, but its men sit nearer upright than ours did, and their rifles stand up steeply behind their shoulders: so he now means to lean 11 degrees and not 19.
+
 **His legs are solid,** and so is the horse: they are kept off it by #1225's rule, and a man with a leg more than 6 mm inside is not drawn.
 
 **His neck** bends as #1331's athletes' do: the bend is shared among six joints, the head stands forward and tips back 59 degrees at most. So he can lean forward and still look ahead. His collar is let out to fit it, and his jacket raised over the slope from neck to shoulder, both by eye.
 
-**Their rifles are slung.** "Their rifles were slung over their backs": the [Anzac Portal](https://anzacportal.dva.gov.au/wars-and-missions/ww1/military-organisation/australian-imperial-force/australian-light-horse). Each is laid on the back it is on, as a stiff thing on a round one, and its sling is drawn tight round him under the off arm. **Supposed:** over the near shoulder with the butt by the off hip, bolt outwards, and how steep. It does not slap his back as it would.
+**Their rifles are slung.** "Their rifles were slung over their backs": the [Anzac Portal](https://anzacportal.dva.gov.au/wars-and-missions/ww1/military-organisation/australian-imperial-force/australian-light-horse). Each is laid on the back it is on, as a stiff thing on a round one, and its sling is drawn tight round him under the off arm. How it hangs is from the photographs above. **Supposed:** that its bolt is outwards. It does not slap his back as it would.
 
 **The men are nobody.** Twelve were made up by lot, all grown. One is Aboriginal by choice: Aboriginal men served in the Light Horse, though the rules of the day were against it. Some look set, some afraid, some are shouting; what they feel is supposed. Six have moustaches.
 
