@@ -1,0 +1,22 @@
+// What an umpire's whistle must always do. How it compares with real ones: SOUND.md.
+//   whistle_checks          the checks;   whistle_checks short | long     half a second and two seconds of blowing, for check_whistle.sh to compare the memory taken
+struct Heard { int hz;int loud;int wide;int round;int drew; }                                   // loud: the root of the mean square, pascals; wide: the loudest hundredth of a second over the softest; round: how often the pea went round in a second
+Heard blown(Whistle w,int kpa){List<int> o=new List<int>();w.blows(qn(kpa,10));for(int i=0;i<150;i+=1){w.run(o);}int was=w.trills();o.clear();for(int i=0;i<500;i+=1){w.run(o);}
+    int ups=0;for(int i=1;i<o.len();i+=1){if(o[i-1]<0&&o[i]>=0){ups+=1;}}int all=0;int most=0;int least=q_int(100000);
+    for(int k=0;k<250;k+=1){int s=0;for(int i=0;i<96;i+=1){int x=o[k*96+i];s+=q_mul(x,x)/96;}all+=s/250;most=q_max(most,s);least=q_min(least,s);}return new Heard{hz:ups*2,loud:q_sqrt(all),wide:q_sqrt(q_div(most,least+16)),round:(w.trills()-was)*2,drew:w.drew};}
+// Decibels over 20 millionths of a pascal.
+int db(int pa){return q_to(q_mul(q_ln(q_mul(pa,q_int(50000))),qn(86858896,10000000)),1);}
+int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=500;if(words_[0]=="long"){n=2000;}Whistle w=pea_whistle();Whistle v=pealess_whistle();w.blows(q_int(5));v.blows(q_int(5));List<int> o=new List<int>();for(int i=0;i<n;i+=1){w.run(o);v.run(o);o.clear();}return 0;}
+    Tester t=new Tester{passed:0,failed:0};
+    Heard hiss=blown(pea_whistle(),10);Heard firm=blown(pea_whistle(),50);Heard hard=blown(pea_whistle(),85);
+    t.that(q_abs(firm.hz-2800)<=280,$"with a pea, blown firmly: {firm.hz} swings a second; one was measured near 2800");
+    t.that(hard.hz>firm.hz&&hard.hz*100<firm.hz*115,$"blown as hard as can be the note rises only a little, to {hard.hz}");
+    t.that(db(firm.loud)>=100&&db(firm.loud)<=116,$"{db(firm.loud)} decibels at a metre; between 103 and 116 was measured");
+    t.that(db(hiss.loud)+15<=db(firm.loud),$"a weak breath only hisses, at {db(hiss.loud)} decibels");
+    t.that(firm.round>=20&&hard.round>firm.round,$"the pea gets round {firm.round} times a second, and {hard.round} when blown hard");
+    Whistle none_=pea_whistle();none_.pea=false;Heard plain=blown(none_,50);t.that(firm.wide*10>plain.wide*11&&plain.round==0,"the same whistle with its pea taken out does not trill");
+    Heard three=blown(pealess_whistle(),50);t.that(three.hz>3100&&three.hz<3700&&three.wide>2*Q_ONE,$"three pipes and no pea: {three.hz} swings a second, and they beat with one another");
+    // One breath, blown as hard as a player can keep up: how long before it is gone.
+    Whistle w=pea_whistle();Lungs l=winded().lungs;List<int> o=new List<int>();int held=0;while(held<20000&&l.blows(5000,w.drew)==5000){w.blows(q_int(5));w.run(o);o.clear();held+=1;}t.that(held>1000&&held<6000,$"one breath, blown firmly, lasts {held} thousandths of a second");
+    List<int> a=new List<int>();List<int> b=new List<int>();Whistle p=pea_whistle();Whistle q=pea_whistle();p.blows(q_int(5));q.blows(q_int(5));for(int i=0;i<200;i+=1){p.run(a);q.run(b);}bool same=a.len()==b.len();for(int i=0;i<a.len()&&same;i+=1){same=a[i]==b[i];}t.that(same,"the same blast twice is the same to the last bit");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

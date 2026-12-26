@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library joins sail, ropes, yard, shrouds and mast in one wind and says which gives first, with rot in the mast and sudden gusts.

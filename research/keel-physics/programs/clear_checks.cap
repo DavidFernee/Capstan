@@ -1,0 +1,63 @@
+// Nothing goes through anything: every way we could think of to make one body end a step inside another. After every single step every pair is looked at afresh,
+// whether the engine thought they were near or not.
+//   clear_checks            the checks          clear_checks short|long     only runs, for check.sh to weigh its memory
+World level(int hz){World w=world(hz);w.slope(0,si(1,2));return w;}
+World nowhere(int hz){World w=world(hz);w.gravity(0,0,0);return w;}
+Rigid fixed_block(int hx,int hy,int hz,int x,int y,int z){Rigid b=solid_block(si(1,1),hx,hy,hz);b.held=true;b.put(x,y,z);return b;}
+int rnd(int s){return (s*1103515245+12345)%2147483648;}
+// Runs and gives the furthest that anything was into anything at the end of any step, micrometres.
+struct Watch { int most;int pairs; void step(World w){w.step();self.most=f_most(self.most,f_to(w.furthest_in(),1000000));self.pairs=f_most(self.pairs,w.tangled);} }
+Watch watch(){return new Watch{most:0,pairs:0};}
+Rigid odd(int i,int r){if(i%3==1){return solid_block(si(1,1),r,r/2,r*3/2);}if(i%3==2){return solid_pill(si(1,1),r/2,r);}return solid_ball(si(1,1),r);}
+// Loose things of every shape in a box, and a paddle that is swung about in it by hand.
+World stirred(int many){World w=level(240);w.add(fixed_block(si(1,10),si(3,1),si(1,1),-si(11,10),si(3,1),0));w.add(fixed_block(si(1,10),si(3,1),si(1,1),si(11,10),si(3,1),0));w.add(fixed_block(si(12,10),si(3,1),si(1,10),0,si(3,1),-si(11,10)));w.add(fixed_block(si(12,10),si(3,1),si(1,10),0,si(3,1),si(11,10)));
+    Rigid p=solid_pill(si(1,1),si(6,100),si(4,10));p.held=true;p.put(0,si(2,1),0);w.add(p);int s=7;
+    for(int i=0;i<many;i+=1){s=rnd(s);int r=si(40+s%80,1000);Rigid b=odd(i,r);b.put(si((i%5)*36-72,100),si(5+i/25*4,10),si((i/5%5)*36-72,100));w.add(b);}
+    return w;}
+void swing(World w,int k){int a=qn(k,40);int x=q_to_f(q_mul(q_sin(a),qn(8,10)));int z=q_to_f(q_mul(q_cos(q_mul(a,qn(17,10))),qn(8,10)));int y=si(35,100)+q_to_f(q_mul(q_sin(q_mul(a,qn(23,10))),qn(2,10)));int c=q_to_f(q_mul(q_cos(a),qn(3,10)));int d=q_to_f(q_mul(q_sin(a),qn(3,10)));w.carry_pill(5,x-c,y,z-d,x+c,y,z+d);}
+Crew body_in(World w,int n){Crew c=crew_in(w,n);int _a=c.piece(si(14,100),si(25,100));int _b=c.piece(si(10,100),si(1,100));for(int s=0;s<2;s+=1){int _c=c.piece(si(5,100),si(25,100));int _d=c.piece(si(7,100),si(38,100));}return c;}
+void crowded(Tester t){
+    // Two people as crews, one walked into the other at 1.8 m/s for a second, and a thin rope of thirty loose pieces falling across both and dragged about by them. Nobody comes apart.
+    World q=world(240);Crew one=body_in(q,1);Crew two=body_in(q,2);
+    stand_(one,0);one.appear();stand_(two,-si(15,10));two.appear();
+    List<int> rope=new List<int>();for(int i=0;i<30;i+=1){Rigid r=solid_pill(si(1,20),si(1,100),si(4,100));r.turned(0,F_ONE,0,si(157,100));r.put(si(i*10-145,100),si(23,10),-si(5,100));int k=q.add(r);if(i>0){q.pin(rope[i-1],k,si(i*10-150,100),si(23,10),-si(5,100));}rope.push(k);}
+    int in_=0;int torn=0;int stuck=0;for(int f=0;f<240;f+=1){stand_(one,0);stand_(two,-si(15,10)+si(f*75,10000));q.step();if(!one.whole()||!two.whole()){torn+=1;}if(f%4==0){in_=f_most(in_,q.furthest_in());}stuck+=q.tangled;}
+    t.that(in_<=si(2,1000)&&torn==0&&stuck==0&&two.z< -si(1,10),$"two people walked into each other under a falling rope: each stops as a whole, {f_to(-two.z,1000)} mm short of where they were sent, and nothing is further into anything than {f_to(in_,100000)} hundredths of a mm");
+}
+void spun_up(Tester t){
+    // Thin things set spinning far faster than can be counted are slowed, and do not stop the engine.
+    World v=world(240);Rigid pin_=solid_pill(si(1,100),si(2,1000),si(5,100));int pi=v.add(pin_);pin_.blow(0,0,si(5,100),si(100,1),0,0);pin_.blow(si(2,1000),0,0,0,si(100,1),0);v.run(240);int turns=f_abs(pin_.wx)+f_abs(pin_.wy)+f_abs(pin_.wz);t.that(turns<=si(1800,1)&&v.bodies[pi].vx>si(99,1),$"a needle struck at 100 m/s on its end and its side turns at {f_to(turns,1)} radians a second at most, and flies on");
+}
+// Somebody standing upright: a trunk, a head, two arms and two legs.
+void stand_(Crew c,int z){c.to(0,0,si(1,1),z,0,si(15,10),z);c.to(1,0,si(165,100),z,0,si(167,100),z);for(int s=0;s<2;s+=1){int x=si(22-s*44,100);c.to(2+s*2,x,si(14,10),z,x,si(9,10),z);x=si(9-s*18,100);c.to(3+s*2,x,si(85,100),z,x,si(9,100),z);}}
+int main(){
+    List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=100;if(words_[0]=="long"){n=1500;}World w=stirred(12);w.load();for(int i=0;i<n;i+=1){swing(w,i);w.step();}return 0;}
+    Tester t=new Tester{passed:0,failed:0};int may=2000;
+    // A door swept through a ball in jumps longer than the ball is wide.
+    World a=nowhere(60);Rigid ball=solid_ball(si(1,2),si(1,10));int _a=a.add(ball);Rigid door=fixed_block(si(2,100),si(1,1),si(1,1),-si(1,1),0,0);int di=a.add(door);Watch wa=watch();int ahead=1;
+    for(int i=1;i<=20;i+=1){a.carry(di,-si(1,1)+si(3*i,10),0,0);wa.step(a);if(ball.x()<door.x()){ahead=0;}}t.that(ahead==1&&wa.most<=may,$"a door moved by hand 0.3 m a step drives a ball before it and never passes it; furthest in {wa.most} millionths of a m (allowed 2,000)");
+    // Carried into a wall, and through one in a single jump.
+    World b=nowhere(60);int _w=b.add(fixed_block(si(5,1000),si(1,1),si(1,1),si(1,1),0,0));Rigid hand=solid_pill(si(1,2),si(4,100),si(1,10));hand.held=true;int hi=b.add(hand);b.carry(hi,si(5,1),0,0);b.step();
+    b.held_back(hi);int short_=f_to(hand.h1,1000);t.that(hand.x()<si(1,1),$"a hand sent 5 m in one step stops at a 10 mm wall 1 m off, at {f_to(hand.x(),1000)} mm");t.that(f_abs(short_-f_to(hand.x(),1000)+5000)<=1,$"and says how far short it is: {short_} mm");
+    Watch wb=watch();for(int i=0;i<40;i+=1){b.carry(hi,si(9,10)+si(i,200),si(i,100),0);wb.step(b);}t.that(hand.x()<si(1,1)&&f_abs(hand.y()-si(39,100))<si(1,1000)&&wb.most<=may,$"pressed into the wall and moved along it, it slides on the wall: {f_to(hand.y(),1000)} mm along of 390 asked, furthest in {wb.most}");
+    // A ball with nowhere to go: the hand stops.
+    World c=nowhere(60);int _c=c.add(fixed_block(si(1,10),si(1,1),si(1,1),si(1,1),0,0));Rigid caught=solid_ball(si(1,2),si(1,10));caught.put(si(7,10),0,0);int _d=c.add(caught);Rigid palm=fixed_block(si(2,100),si(3,10),si(3,10),0,0,0);int pi=c.add(palm);Watch wc=watch();
+    for(int i=1;i<=60;i+=1){c.carry(pi,si(i,50),0,0);wc.step(c);}t.that(wc.most<=may&&palm.x()<si(69,100)&&caught.x()<si(9,10),$"a ball squeezed against a wall by a hand stays between them, and stops the hand: hand at {f_to(palm.x(),1000)} mm, ball at {f_to(caught.x(),1000)}, furthest in {wc.most}");
+    // Two people of three pills each, walked into each other. Their own parts may overlap: a thigh meets a hip.
+    World d=nowhere(60);d.load();List<int> ids=new List<int>();for(int k=0;k<2;k+=1){for(int i=0;i<3;i+=1){Rigid p=solid_pill(si(20,1),si(12,100),si(2,10));p.held=true;p.crew=k+1;p.put(si(k*2,1),si(i*3,10),0);ids.push(d.add(p));}}Watch wd=watch();
+    for(int i=1;i<=100;i+=1){for(int k=0;k<6;k+=1){int x=si(2*i,100);if(k>2){x=si(2,1)-x;}d.carry(ids[k],x,si(k%3*3,10),0);}wd.step(d);}
+    t.that(wd.most<=may&&d.bodies[ids[0]].x()<d.bodies[ids[3]].x(),$"two people walked into each other do not go through: {f_to(d.bodies[ids[3]].x()-d.bodies[ids[0]].x(),1000)} mm between their middles, 240 wide; furthest in {wd.most}");
+    // Two small fast things and a thin one, all moving.
+    World e=nowhere(240);Rigid m1=solid_ball(si(1,100),si(5,1000));m1.moving(si(200,1),0,0);m1.put(-si(5,1),0,0);Rigid m2=solid_ball(si(1,100),si(5,1000));m2.moving(-si(200,1),0,0);m2.put(si(5,1),0,0);Rigid sheet=solid_block(si(1,10),si(2,1000),si(1,1),si(1,1));sheet.put(0,0,si(1,10));int _e=e.add(m1);int _f=e.add(m2);int _g=e.add(sheet);Watch we=watch();for(int i=0;i<60;i+=1){we.step(e);}
+    t.that(we.most<=may&&m1.x()<sheet.x()&&m2.x()>sheet.x(),$"two 10 mm balls at 200 m/s from both sides do not get through a loose 4 mm sheet; furthest in {we.most}");
+    // Put somewhere that is taken.
+    World g=level(240);Rigid under=solid_block(si(1,1),si(2,10),si(2,10),si(2,10));under.put(0,si(2,10),0);int _u=g.add(under);Rigid late=solid_block(si(1,1),si(1,10),si(1,10),si(1,10));late.put(si(1,1),si(1,10),0);int li=g.add(late);g.run(60);late.put(si(5,100),si(2,10),0);g.appear(li);g.settle_now();
+    t.that(f_to(g.furthest_in(),1000000)<=may,$"a box put inside another is outside it before anything is drawn, furthest in {f_to(g.furthest_in(),1000000)}");
+    // A closed hand: two fingers on a rope, touching it.
+    World h=nowhere(240);Rigid rope=solid_pill(si(1,1),si(1,100),si(3,10));int _r=h.add(rope);List<int> f=new List<int>();for(int k=0;k<2;k+=1){Rigid p=solid_pill(si(1,10),si(8,1000),si(2,100));p.held=true;p.crew=1;p.turned(F_ONE,0,0,si(157,100));p.put(si(k*10-5,100),0,0);f.push(h.add(p));}Watch wh=watch();
+    for(int i=0;i<120;i+=1){for(int k=0;k<2;k+=1){int x=f_most(si(50-i,1000),si(16,1000));if(k==0){x=-x;}h.carry(f[k],x,0,0);}wh.step(h);}int gap=f_to(h.bodies[f[1]].x()-rope.x(),1000000)-18000;t.that(wh.most<=800&&f_abs(gap)<=1000,$"two fingers closed 2 mm too far on a 20 mm rope stop on it: {gap} millionths of a m from the skin of the finger to the rope; furthest in {wh.most} (allowed 800)");
+    // Everything at once.
+    World s=stirred(50);Watch ws=watch();s.load();for(int i=0;i<1200;i+=1){swing(s,i);ws.step(s);}int out=0;for(int i=6;i<s.bodies.len();i+=1){Rigid o=s.bodies[i];if(o.y()<0||f_abs(o.x())>si(1,1)||f_abs(o.z())>si(1,1)){if(o.y()<si(6,1)){out+=1;}}}
+    t.that(ws.most<=may&&out==0,$"fifty things stirred by hand in a box for 5 s: furthest in at the end of any step {ws.most} millionths of a m; {out} got through the walls or the floor; moved apart {s.parted} times, put back {s.stopped}");
+    crowded(t);spun_up(t);
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
