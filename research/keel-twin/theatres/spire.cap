@@ -1,0 +1,76 @@
+// The spire of Arts Centre Melbourne: Sir Roy Grounds, architect; its geometry by Dr Peter Kneen, 1973 to 1978; first built to 115 m by 1981, built again to 162 m in 1996.
+//
+//   arts_spire(s,2);        the whole lattice                      arts_spire(s,1);  arts_spire(s,0);    the same shape with far fewer tubes, for 200 m away and for a skyline
+//   arts_spire_night(s,2);  the same, lit                          arts_theatres(s);                     the oval building it stands on
+// Its middle is at the origin, y is up from the street and in millimetres, and x runs along the building, which is about 10 degrees east of north; +z faces St Kilda Road.
+//
+// PUBLISHED: 162 m high, the last 10 m of it a mast; the four corners of the stage tower are 60 ft apart; the lower spire is anodised aluminium tube, four whole hyperbolic
+// paraboloids of sixteen divisions a side and eight cut ones, stiffened along the cut by a second layer; the upper is white steel in tetrahedra, four joints to a level, each level
+// turned 45 degrees from the next. Night: 14,000 small lamps on the skirt, fibre along the lattice, ten floodlights at the skirt's edge, neon on the mast.
+// MEASURED, from the designer's published elevations with the 60 ft as the scale, so good to about 5 in 100: where every corner of the twelve panels stands, the curve of the cut
+// edge, and the building's outline (its 108 m length agrees with OpenStreetMap's). From photographs: how the mast narrows, the levels of its joints, and how thick the tubes are.
+// SUPPOSED: the spacing of the levels above 91 m, the ladder in the mast, the depth of the second layer, the fittings on the joints. The night's colours are those of one photograph of 2018: they change.
+const int SPIRE_TOP=162000;const int SPIRE_LATTICE=152000;const int SPIRE_KNEE=9144;const int SPIRE_KNEE_UP=30700;const int SPIRE_PEAK_UP=44000;const int SPIRE_PEAK_OUT=5950;
+export int spire_top(){return SPIRE_TOP;}
+export int spire_knees_apart(){return SPIRE_KNEE*2;}
+struct Lattice { Soup s;int fine;bool night;int n;int white;int gold;bool listing;List<int> rods;
+    void note(int kind,P3 a,P3 b,int ra,int rb){List<int> l=self.rods;l.push(kind);l.push(a.x);l.push(a.y);l.push(a.z);l.push(b.x);l.push(b.y);l.push(b.z);l.push(ra);l.push(rb);}
+    int steel(){if(self.night){return LAMPLIT;}return PAINT;}
+    void bar(int mat,int rgb,P3 a,P3 b,int r){int k=3;if(self.fine==2){k=5;}int w=r;if(self.fine==0){w=r*13/10;}if(self.listing){int kind=0;if(rgb==self.gold){kind=1;}self.note(kind,a,b,w,w);return;}tube(self.s,mat,rgb,a,b,w,w,k,false);}
+    void big(P3 a,P3 b,int ra,int rb){if(self.listing){self.note(0,a,b,ra,rb);return;}int k=5+self.fine*4;tube(self.s,self.steel(),self.white,a,b,ra,rb,k,true);}
+    void great(P3 a,P3 b,int ra,int rb){bool was=self.night;int w=self.white;self.night=false;self.white=0xEEF0F0;self.big(a,b,ra,rb);self.night=was;self.white=w;}
+    void bulb(P3 o,int rgb,int r){if(self.listing){int kind=2;if(rgb==0xF0301C){kind=3;}self.note(kind,o,o,r,r);return;}for(int k=0;k<4;k+=1){int i=k%2*2-1;int j=k/2*2-1;tri(self.s,0,LAMPLIT,rgb,p_add(o,i*r,0,0),0,0,p_add(o,0,j*r,0),0,0,p_add(o,0,0,-i*j*r),0,0);}}
+}
+// A panel: the surface every line of which, one way or the other, is straight. o is the corner it is measured from; u runs from o to a, v from o to b, and d is the fourth corner. 1024 is a whole side.
+struct Hypar { P3 o;P3 a;P3 b;P3 d;bool cut;
+    P3 at_(int u,int v){return p_mix(p_mix(self.o,self.a,u,1024),p_mix(self.b,self.d,u,1024),v,1024);}
+    // Where the cut runs: the cubes of u and v add up to one.
+    bool inside(int u,int v){if(u<0||v<0||u>1024||v>1024){return false;}return !self.cut||u*u/1024*u/1024+v*v/1024*v/1024<=1024;}
+    // Out from the middle of the panel at an angle, so many hundredths of the way to the cut.
+    P3 rim(int turn,int part){int lo=0;int hi=1500;while(hi-lo>1){int m=(lo+hi)/2;if(self.inside(m*m_cos(turn)/16384,m*m_sin(turn)/16384)){lo=m;}else{hi=m;}}return self.at_(lo*m_cos(turn)/16384*part/100,lo*m_sin(turn)/16384*part/100);}
+}
+P3 spire_cross_(P3 a,P3 b){P3 p=p_unit(a);P3 q=p_unit(b);return p_unit(p3((p.y*q.z-p.z*q.y)/16384,(p.z*q.x-p.x*q.z)/16384,(p.x*q.y-p.y*q.x)/16384));}
+// One tube of the net, cut off where the panel ends.
+void net_bar_(Lattice l,Hypar h,int u0,int v0,int u1,int v1,int r){bool a=h.inside(u0,v0);bool b=h.inside(u1,v1);if(!a&&!b){return;}int lo=0;int hi=64;if(a&&b){lo=64;}else{while(hi-lo>1){int m=(lo+hi)/2;if(h.inside(u0+(u1-u0)*m/64,v0+(v1-v0)*m/64)==a){lo=m;}else{hi=m;}}}
+    P3 p=h.at_(u0,v0);P3 q=h.at_(u1,v1);P3 c=h.at_(u0+(u1-u0)*lo/64,v0+(v1-v0)*lo/64);if(!a){p=c;}else{q=c;}l.bar(PAINT,l.gold,p,q,r);}
+void spire_net_(Lattice l,Hypar h,int lamp){int n=l.n;int d=1024/n;int r=55;if(n<16){r=75;}if(n<8){r=110;}
+    for(int i=1;i<n;i+=1){for(int j=0;j<n;j+=1){net_bar_(l,h,i*d,j*d,i*d,(j+1)*d,r);net_bar_(l,h,j*d,i*d,(j+1)*d,i*d,r);}}
+    for(int i=0;i<n;i+=1){for(int j=1;j<=n;j+=1){net_bar_(l,h,i*d,j*d,(i+1)*d,(j-1)*d,r);}}
+    for(int i=1;i<n;i+=1){for(int j=1;j<n;j+=1){if(!h.inside(i*d,j*d)){continue;}P3 p=h.at_(i*d,j*d);if(l.fine==2&&!l.listing){tube(l.s,PAINT,0x3A3028,p_add(p,0,-90,0),p_add(p,0,190,0),75,30,4,false);}if(l.night||l.listing){l.bulb(p_add(p,0,260,0),lamp,170-l.fine*30);}}}
+    if(!h.cut){return;}
+    // The cut edge: two rows on the net and one beneath them, braced to each other.
+    int m=28;if(l.fine==1){m=14;}if(l.fine==0){m=8;}int rr=r*13/10;int edge=l.gold;int mat=PAINT;if(l.night){mat=LAMPLIT;edge=0x34200A;}P3 p0=h.a;P3 p1=h.a;P3 p2=h.a;for(int i=0;i<=m;i+=1){int t=i*1024/m;P3 a=h.rim(t,100);P3 b=h.rim(t+512/m,91);P3 y=spire_cross_(p_sub(h.rim(t+40,95),h.rim(t-40,95)),p_sub(h.rim(t,100),h.rim(t,88)));int e=1;if(y.y>0){e=-1;}P3 o=h.rim(t+256/m,95);P3 c=p_add(o,y.x*e*1100/16384,y.y*e*1100/16384,y.z*e*1100/16384);
+        if(i>0){l.bar(mat,edge,p0,a,rr);l.bar(mat,edge,p1,b,rr);l.bar(mat,edge,p2,c,rr);if(l.fine>0){l.bar(mat,edge,p1,a,r);l.bar(mat,edge,p2,a,r);l.bar(mat,edge,p2,b,r);}}if(l.fine>0){l.bar(mat,edge,a,b,r);l.bar(mat,edge,a,c,r);l.bar(mat,edge,b,c,r);}p0=a;p1=b;p2=c;}}
+P3 spire_joint_(int k,List<int> up,List<int> wide){int y=up[k];int r=wide[wide.len()-1];for(int i=0;i+3<wide.len();i+=2){if(y>=wide[i]&&y<=wide[i+2]){r=wide[i+1]+(wide[i+3]-wide[i+1])*((y-wide[i])/10)/((wide[i+2]-wide[i])/10);}}return p3(r,y,k%2*512);}
+P3 spire_round_(P3 j,int i){int a=j.z+i*1024;return p3(j.x*m_cos(a)/16384,j.y,j.x*m_sin(a)/16384);}
+void spire_mast_(Lattice l){List<int> face=nums("44000 55000 63500 71000 78000 84500 90700 96600 102200 107500 112500 117200 121600 125700 129500 133000 136300 139400 142300 145000 147600 150000 152000 ");List<int> up=new List<int>();for(int i=0;i<face.len();i+=1){if(i>0){up.push((face[i-1]+face[i])/2);}up.push(face[i]);}
+    List<int> wide=nums("44000 5950 49500 4500 55000 3700 63500 3200 72000 2850 90000 2350 108000 1900 129000 1350 150000 750 152000 650 ");int n=up.len();
+    for(int k=0;k<n;k+=1){P3 j=spire_joint_(k,up,wide);int thick=190-k*110/n;for(int i=0;i<4;i+=1){P3 p=spire_round_(j,i);
+        if(k+2<n){l.bar(l.steel(),l.white,p,spire_round_(spire_joint_(k+2,up,wide),i),thick);}
+        if(k+1<n&&(l.fine>0||k%2==0)){P3 q=spire_joint_(k+1,up,wide);l.bar(l.steel(),l.white,p,spire_round_(q,i),thick*55/100);l.bar(l.steel(),l.white,p,spire_round_(q,(i+3+k%2*2)%4),thick*55/100);}
+        if(l.fine>0){l.bar(l.steel(),l.white,p,spire_round_(j,(i+1)%4),thick*45/100);}
+        if(k==1){P3 f=p3(SPIRE_KNEE*p.x/m_abs(p.x),SPIRE_KNEE_UP,SPIRE_KNEE*p.z/m_abs(p.z));l.bar(l.steel(),l.white,f,p,230);}}}
+    if(l.fine==2){for(int e=-1;e<=1;e+=2){l.bar(PAINT,0xC8C8C4,p3(e*200,SPIRE_KNEE_UP,0),p3(e*200,SPIRE_LATTICE-3000,0),35);}}
+    for(int i=0;i<8;i+=1){P3 a=p3(650*m_cos(i*512)/16384,SPIRE_LATTICE,650*m_sin(i*512)/16384);l.bar(l.steel(),l.white,a,p3(0,SPIRE_LATTICE+1300,0),50);}l.big(p3(0,SPIRE_LATTICE-1500,0),p3(0,SPIRE_TOP,0),110,35);}
+// The corners of the panels in one quarter, the others being its reflections. side: true for the two broad faces, which look across the building.
+P3 spire_corner_(string w,int ex,int ez){List<int> l=nums("9144 30700 9144 ");if(w=="side peak"){l=nums("0 44000 5950 ");}if(w=="end peak"){l=nums("5950 44000 0 ");}if(w=="side foot"){l=nums("0 9000 30700 ");}if(w=="end foot"){l=nums("53100 11600 0 ");}if(w=="ridge"){l=nums("31500 16300 22300 ");}if(w=="side far"){l=nums("23600 19400 35300 ");}if(w=="end far"){l=nums("53300 20800 16700 ");}return p3(l[0]*ex,l[1],l[2]*ez);}
+// The great tubes that carry the skirt: by night they are left dark, as in the photograph.
+void spire_nose_(Lattice l,P3 a,P3 b,int r,int long_){P3 d=p_unit(p_sub(b,a));l.great(a,b,r,r);l.great(b,p_add(b,d.x*long_/16384,d.y*long_/16384,d.z*long_/16384),r,r/4);}
+void raise_spire_(Lattice l){spire_mast_(l);int violet=0x1428E0;int red=0xF0301C;
+    for(int e=-1;e<=1;e+=2){P3 k0=spire_corner_("knee",-1,e);P3 k1=spire_corner_("knee",1,e);P3 foot=spire_corner_("side foot",1,e);P3 peak=spire_corner_("side peak",1,e);spire_net_(l,new Hypar{o:peak,a:k0,b:k1,d:foot,cut:false},red);l.big(peak,k0,340,340);l.big(peak,k1,340,340);spire_nose_(l,k0,foot,480,2300);spire_nose_(l,k1,foot,480,2300);l.bar(l.steel(),l.white,k0,k1,240);
+        P3 m0=spire_corner_("knee",e,-1);P3 m1=spire_corner_("knee",e,1);P3 toe=spire_corner_("end foot",e,1);P3 top=spire_corner_("end peak",e,1);spire_net_(l,new Hypar{o:top,a:m0,b:m1,d:toe,cut:false},red);l.big(top,m0,340,340);l.big(top,m1,340,340);spire_nose_(l,m0,toe,480,2300);spire_nose_(l,m1,toe,480,2300);l.bar(l.steel(),l.white,m0,m1,240);
+        for(int f=-1;f<=1;f+=2){P3 k=spire_corner_("knee",e,f);P3 c=spire_corner_("ridge",e,f);spire_net_(l,new Hypar{o:k,a:spire_corner_("side foot",e,f),b:c,d:spire_corner_("side far",e,f),cut:true},violet);spire_net_(l,new Hypar{o:k,a:spire_corner_("end foot",e,f),b:c,d:spire_corner_("end far",e,f),cut:true},violet);spire_nose_(l,k,c,430,700);}}}
+Lattice spire_lattice_(Soup s,int fine,bool night){int n=4;if(fine==1){n=8;}if(fine==2){n=16;}int w=0xEEF0F0;if(night){w=0x3C2208;}return new Lattice{s:s,fine:fine,night:night,n:n,white:w,gold:0xA67C3C,listing:false,rods:new List<int>()};}
+export void arts_spire(Soup s,int fine){raise_spire_(spire_lattice_(s,fine,false));}
+export void arts_spire_night(Soup s,int fine){raise_spire_(spire_lattice_(s,fine,true));}
+// The same as a list, for a program that draws tubes in its own way: nine numbers each, what it is (0 white steel, 1 gold net, 2 a lamp of the skirt, 3 a lamp of the four whole panels), its two ends, and its radius at each. A lamp's ends are one point.
+export List<int> arts_spire_rods(int fine){Lattice l=spire_lattice_(soup(),fine,false);l.listing=true;raise_spire_(l);return l.rods;}
+// THE BUILDING: an oval, two straight sides and two round ends, in layers, under a dark roof that sweeps up to the stage tower. Its windows and doors are SUPPOSED.
+List<P3> spire_oval_(int half,int w,int y,int n){List<P3> l=new List<P3>();int run=half-w;for(int i=0;i<n;i+=1){int q=i*4/n;int k=i-q*n/4;if(q==0){l.push(p3(run-run*2*k*4/n,y,w));}else if(q==1){int a=k*2048*4/n;l.push(p3(-run-w*m_sin(a)/16384,y,w*m_cos(a)/16384));}else if(q==2){l.push(p3(-run+run*2*k*4/n,y,-w));}else{int a=k*2048*4/n;l.push(p3(run+w*m_sin(a)/16384,y,-w*m_cos(a)/16384));}}return l;}
+void spire_band_(Soup s,int mat,int rgb,List<P3> a,List<P3> b,int rib){int n=a.len();for(int i=0;i<n;i+=1){int j=(i+1)%n;quad(s,0,mat,shade_by(rgb,96+dice(i,n+rib)*8/1024),a[i],a[j],b[j],b[i],0,0,900,900);if(rib>0){tube(s,mat,rgb,a[i],b[i],rib,rib,4,false);}}}
+int spire_eave_(int x){int a=m_abs(x);if(a<29500){return 10300+a/10*(a/10)/1642;}return m_max(15600-(a-29500)*2900/17500,12000);}
+export void arts_theatres(Soup s){int n=120;int pale=0xB4A88E;int stone=0xAB9F86;int dark=0x3C3A38;
+    spire_band_(s,MASONRY,pale,spire_oval_(54000,24300,0,n),spire_oval_(54000,24300,2900,n),0);spire_band_(s,MASONRY,pale,spire_oval_(54000,24300,2900,n),spire_oval_(50500,22300,2901,n),0);spire_band_(s,GLASS,dark,spire_oval_(50500,22300,2900,n),spire_oval_(50500,22300,4900,n),70);
+    spire_band_(s,MASONRY,pale,spire_oval_(50500,22300,4899,n),spire_oval_(52800,24000,4900,n),0);spire_band_(s,MASONRY,pale,spire_oval_(52800,24000,4900,n),spire_oval_(52800,24000,7500,n),0);spire_band_(s,MASONRY,pale,spire_oval_(52800,24000,7500,n),spire_oval_(48500,21600,7501,n),0);spire_band_(s,GLASS,dark,spire_oval_(48500,21600,7500,n),spire_oval_(48500,21600,9000,n),70);
+    List<P3> foot=spire_oval_(49000,22300,9000,n);List<P3> top=spire_oval_(49000,22300,9000,n);List<P3> lip=spire_oval_(49600,22900,9000,n);List<P3> mid=new List<P3>();List<P3> ring=new List<P3>();for(int i=0;i<n;i+=1){int y=spire_eave_(top[i].x);top[i]=p3(top[i].x,y,top[i].z);lip[i]=p3(lip[i].x,y+350,lip[i].z);int run=26700;int x=m_max(m_min(top[i].x,run),-run)*9200/run;P3 q=p3(x,SPIRE_KNEE_UP-500,top[i].z*9200/22300);ring.push(q);P3 m=p_mix(top[i],q,55,100);mid.push(p3(m.x,m.y-1500,m.z));}
+    spire_band_(s,MASONRY,stone,foot,top,90);spire_band_(s,MASONRY,pale,top,lip,0);spire_band_(s,METAL,0x4C4C4E,lip,mid,60);spire_band_(s,METAL,0x4C4C4E,mid,ring,60);int g=SPIRE_KNEE_UP-500;quad(s,0,METAL,0x4C4C4E,p3(-9200,g,9200),p3(9200,g,9200),p3(9200,g,-9200),p3(-9200,g,-9200),0,0,9,9);}
