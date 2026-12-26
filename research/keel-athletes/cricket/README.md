@@ -36,7 +36,7 @@ run what they can. The players are invented.
 - `lib/whites.cap`: the players dressed for a film: each made once and carried by their bones, their clothes worked out at every moment.
 - `lib/drawn.cap`: the pitch, the wicket and the ball for the athletes' camera.
 - `programs/on_ground.cap`: the same ball written out moment by moment for a real ground. `research/keel-sport/programs/moments.cap` stands it on any of the nine ovals and films it.
-- `programs/game_ground.cap`: any ball of `lib/game`'s match written out the same way, with whoever is wanted in it.
+- `programs/game_ground.cap` and `programs/dressed.cap`: any ball of `lib/game`'s match written out the same way, with whoever is wanted in it. The first works the ball out and moves the players; the second dresses them. `lib/told.cap` is the numbers that go from one to the other. The game and the people together are more than the compiler takes in one program.
 
 `check.sh` builds and measures all of it; `film.sh` draws the films. Where the figures come from, and which are assumed, is in `SOURCES.md`.
 

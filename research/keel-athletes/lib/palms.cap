@@ -6,7 +6,9 @@
 export const int HAND_BONE=1000;
 const int WRIST_MELTS=8;                      // mm over which hand and arm run into each other; more of it and the wrist swells
 // The hand of one side in this rig's pose, before it is flesh.
-LivingHand posed_hand_(Physique b,Rig r,int i,int per){int size=per*1000/PER_MM;if(b.woman){size=size*915/1000;}int stout=1000+b.fat*120/1000;Wish w=rested_(r.grip[i*3],r.grip[i*3+1],r.grip[i*3+2]);if(r.held.len()>0){w=closed_on_(size,stout,w,r.held[0],r.hand[i],i);}return hand_posed(size,stout,w);}
+// Which of the things held is in this hand: the one that passes nearest its palm.
+int nearest_held_(Rig r,int i){int best=0;int least=1<<40;P3 o=r.hand[i].o;for(int k=0;k<r.held.len();k+=1){Held h=r.held[k];P3 d=less(o,h.mid);int t=m_clamp((d.x*h.along.x+d.y*h.along.y+d.z*h.along.z)>>20,-h.half,h.half);P3 p=along_by(h.mid,h.along,t);int f=far_apart(p,o);if(f<least){least=f;best=k;}}return best;}
+LivingHand posed_hand_(Physique b,Rig r,int i,int per){int size=per*1000/PER_MM;if(b.woman){size=size*915/1000;}int stout=1000+b.fat*120/1000;Wish w=rested_(r.grip[i*3],r.grip[i*3+1],r.grip[i*3+2]);if(r.held.len()>0){w=closed_on_(size,stout,w,r.held[nearest_held_(r,i)],r.hand[i],i);}return hand_posed(size,stout,w);}
 // What a pose asks for. In a hand left alone, neither spread nor shut nor reaching over the palm, the thumb lies in beside the first finger.
 const int THUMB_NEAR=26;                      // degrees nearer than Keel's hands have it
 Wish rested_(int curl,int fan,int thumb){Wish w=wished(curl,fan,thumb);int left_alone=m_clamp(1000-m_max(fan*10/7,m_max(m_max(curl,0)*10/7,thumb)),0,1000);w.n[THUMB_LIFT]=w.n[THUMB_LIFT]-THUMB_NEAR*16*left_alone/1000;w.n[THUMB_MID]=w.n[THUMB_MID]+10*16*left_alone/1000;return w;}
@@ -53,6 +55,10 @@ export void crease_colours(Cast m,Rig r,int i,int per,List<int> had,int flush){P
     m.f.grain[o]=(m.f.grain[o]*(1000-t)+(had[o]-60+flush)*t)/1000;if(had[o+1]>0){m.f.grain[o+1]=(m.f.grain[o+1]*(1000-t)+had[o+1]*t)/1000;}m.f.grain[o+2]=m.f.grain[o+2]+had[o+2]*t/1000;}even_out_(m.f,1,14);}
 // One of the three numbers of every corner shared with those beside it, so many times over: the edge of the palm is no line.
 void even_out_(Carved f,int which,int times){int n=f.grain.len()/3;for(int k=0;k<times;k+=1){List<int> sum=new List<int>(n,0);List<int> many=new List<int>(n,0);for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t];int b=f.tri[t+1];int c=f.tri[t+2];int all=f.grain[a*3+which]+f.grain[b*3+which]+f.grain[c*3+which];sum[a]=sum[a]+all;sum[b]=sum[b]+all;sum[c]=sum[c]+all;many[a]=many[a]+3;many[b]=many[b]+3;many[c]=many[c]+3;}for(int v=0;v<n;v+=1){if(many[v]>0){f.grain[v*3+which]=sum[v]/many[v];}}}}
+// The part of a cast that is a head (0) or a hand (1 left, 2 right), or everything but that part. What a raised hand is held near is not hand.
+export Cast trimmed_by(Cast s,Rig r,int which,bool rest,int per){List<int> g=new List<int>();At_ a=r.neck;P3 mid=r.head.o;int at_=4*per;int far=172*per;if(rest){at_+=5*per;}       // the two meet with a little to spare, or their edges leave pinholes
+    if(which>0){a=r.hand[which-1];mid=a.put(0,-84*per,0);at_=12*per;far=113*per;if(rest){far=110*per;}}      // no more than hand_skin draws, or a much bent wrist takes a piece out of the forearm
+    for(int i=0;i<s.near.len();i+=1){P3 p=p3(s.f.pos[i*3],s.f.pos[i*3+1],s.f.pos[i*3+2]);P3 q=a.back(p);int v=0;if(which==0){v=at_-q.y;}else{v=q.y-at_;int n=s.near[i];if(n<40||n>=50||n%2!=which-1){v=far;}}v=m_max(v,far_apart(p,mid)-far);if(rest){v=-v-1;}g.push(v);}return cut_along(s,g);}
 // A whole hand down to a little above the wrist, creased and coloured. cell: how fine, 1/32 mm; flush: how much blood shows.
 export const int HAND_ROOM=120;               // mm each way from the middle of a hand that are searched for its skin
 export Cast hand_skin(Clay q,Physique b,Rig r,int i,OwnSkin own,int per,int cell,int flush){P3 g=r.hand[i].put(0,-90*per,0);int e=HAND_ROOM*per;q.finely=true;Cast m=q.mould(cell,0,p3(g.x-e,g.y-e,g.z-e),p3(g.x+e,g.y+e,g.z+e));q.finely=false;

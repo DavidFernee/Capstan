@@ -21,7 +21,8 @@ make_ bowl $WICKET "$N/programs/bowl.cap"
 make_ stumps $SEEN_ "$N/programs/stumps.cap"
 make_ clean $PEOPLE "$N/programs/clean.cap"
 make_ on_ground $GROUND_ "$N/programs/on_ground.cap"
-make_ game_ground $PLAYED_ "$N/programs/game_ground.cap"
+make_ game_ground $TOLD_ "$N/programs/game_ground.cap"
+make_ dressed $DRESSED_ "$N/programs/dressed.cap"
 run_() { if "$N/build/$1" "$2" >"$N/build/$2.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/$2.ended"; }
 for p in still blow bowled; do run_ wicket_checks $p & done; for p in bat bowl; do run_ people_checks $p & done; run_ air_checks air & run_ laws_checks laws & run_ run_checks run & run_ keep_checks keep & run_ throw_checks throws & run_ plan_checks plan & run_ contact_checks contact & for p in good raw; do run_ over_checks $p & done; wait
 run_ field_checks field & for p in 1 2 3; do { if "$N/build/game_checks" 120 $p >"$N/build/game$p.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/game$p.ended"; } & done; wait
