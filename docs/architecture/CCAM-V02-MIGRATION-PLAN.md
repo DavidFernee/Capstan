@@ -663,7 +663,8 @@ since the runtime is compiled with it): 584 million steps and 100 seconds.
   the same bytes as the string it was made of, so reclaiming one of them wiped the other. Each now has its own.
 - **The compiler on itself.** The compiler in the evaluator compiles the compiler: the C is the built one's, all 3,925,008
   bytes. It takes 6.2 billion steps, 26 minutes and 7 GB, so CI does not run it.
-- **Still to come in 2.13:** the comparison of CI's cost.
+- **CI's cost** (26 December 2026, before the native program was added): the v0.2-M checks took 24 of the 92 minutes of one
+  job, and the whole compiler 4 of those.
 
 | # | Work | Waits on | Size |
 |---|---|---|---|
