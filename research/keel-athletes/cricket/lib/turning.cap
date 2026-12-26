@@ -48,7 +48,7 @@ int eased_palm_(Physique b,Stance p,int s,P3 want,P3 fingers,P3 palm,P3 hint,int
 int palm_at_(Physique b,Stance p,int s,P3 want,P3 fingers,P3 palm,P3 hint){P3 d=one_long(fingers);P3 n=one_long(palm);int k=dot_(d,n);n=one_long(p3(n.x-((d.x*k)>>20),n.y-((d.y*k)>>20),n.z-((d.z*k)>>20)));P3 along=across_both(d,n);if(s==LEFT_SIDE){along=less_(along);}return hold_so(b,p,s,want,along,n,new Grip{turn:0,slant:0,up:0,firm:0},hint,0,true);}
 // WHAT A BODY CAN DO OF IT. A run, a throw and a follow-through are put together from parts, and what comes of that is put right once for the whole of it, by everybody's own keel-athletes lib/doable: no limb through another, no joint
 // past where it stops, and no foot sliding while it is stood on. from: the moment the first of them is for, ms. Before that nothing is known, and after the last they stay as they were left.
-export struct Put_right { List<Stance> l;int from;
+export struct Mended_ { List<Stance> l;int from;
     bool knows(int ms){return ms>=self.from&&self.l.len()>0;}
     Stance at(int ms){int t=m_min(ms-self.from,(self.l.len()-1)*RIGHT_MS);int i=t/RIGHT_MS;return stance_between(self.l[i],self.l[m_min(i+1,self.l.len()-1)],t-i*RIGHT_MS,RIGHT_MS);}
 }
@@ -66,5 +66,5 @@ void stood_as_asked_(Physique b,List<Stance> asked,List<Stance> l){int n=l.len()
     // The hips come down a little where a leg would be too short for it.
     for(int i=0;i<n;i+=1){for(int go=0;go<6;go+=1){int short_=0;for(int s=0;s<2;s+=1){leg_moved_(b,l[i],s,less(to_[s][i],boned(b,l[i]).foot[s].o));short_=m_max(short_,far_apart(to_[s][i],boned(b,l[i]).foot[s].o));}if(short_<PER_MM*3/2){break;}l[i].up-=10;}}}
 // holds: whether each moment has a hand on something that has to stay where it is, as lib/doable counts them; met: when a ball is, by the same clock as `from`, or before it if none is.
-export Put_right put_right_from(Physique b,List<Stance> asked,int from,List<int> holds,int met){int at_=met-from;if(at_<0){at_= -1;}Doable d=doable_holding(b,asked,RIGHT_MS,holds,at_);List<Stance> l=new List<Stance>();for(int i=0;i<d.many();i+=1){l.push(d.at(i));}arms_evened_(b,asked,l,holds);stood_as_asked_(b,asked,l);return new Put_right{l:l,from:from};}
-export Put_right nothing_put_right(){return new Put_right{l:new List<Stance>(),from:0};}
+export Mended_ put_right_from(Physique b,List<Stance> asked,int from,List<int> holds,int met){int at_=met-from;if(at_<0){at_= -1;}Doable d=doable_holding(b,asked,RIGHT_MS,holds,at_);List<Stance> l=new List<Stance>();for(int i=0;i<d.many();i+=1){l.push(d.at(i));}arms_evened_(b,asked,l,holds);stood_as_asked_(b,asked,l);return new Mended_{l:l,from:from};}
+export Mended_ nothing_put_right(){return new Mended_{l:new List<Stance>(),from:0};}

@@ -29,7 +29,7 @@ export struct Trip_ { int from;int to;int z0;int z1;List<int> speeds;bool slides
 // How far somebody has come by every STEP, mm, at so many thousandths of what they can do, over `lasts` ms; and stopping by the end of it, if they are to turn there.
 List<int> gets_along_(List<int> speeds,int share,int far,int lasts,bool stops){List<int> l=new List<int>();l.push(0);int s=0;for(int t=STEP;t<=lasts;t+=STEP){int i=m_min(t/STEP,speeds.len()-1);int v=(speeds[i]-speeds[i-1])*1000/STEP*share/1000;if(stops){v=m_min(v,whole_root_(2*PULLS_IN*m_max(far-s/1000,0)));}s+=v*STEP;l.push(s/1000);}return l;}
 export int easy_(int a,int n){int u=m_clamp(a,0,n)*1024/m_max(n,1);return (3*u*u-2*((u*u)>>10)*u)>>10;}
-export struct Runner_ { Physique b;Stance first;In_hand bat;Played? ran;List<Trip_> legs;int lane;int x0;List<int> zs;Put_right right;     // ran: the whole of it, footfall by footfall, from when they set off
+export struct Runner_ { Physique b;Stance first;In_hand bat;Played? ran;List<Trip_> legs;int lane;int x0;List<int> zs;Mended_ right;     // ran: the whole of it, footfall by footfall, from when they set off
     int leg_(int ms){int k=0;while(k+1<self.legs.len()&&self.legs[k+1].from<=ms){k+=1;}return k;}
     // Where they are down the pitch every STEP from when they set off, mm: up to speed as this person gets up to it, and, if there is another run, braking to a stop and off again from there.
     void paced_(){List<int> l=new List<int>();int at_=self.legs[0].from;int z0=self.legs[0].z0;for(int k=0;k<self.legs.len();k+=1){Trip_ g=self.legs[k];int way=1;if(g.z1<g.z0){way=-1;}bool again=k+1<self.legs.len();int until=g.to;int z1=g.z1;if(again){until=g.to+TURNS_AT;z1=g.z1-way*SHORT_OF;}int far=(z1-z0)*way;

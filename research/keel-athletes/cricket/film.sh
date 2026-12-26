@@ -12,7 +12,7 @@ if [ "$what" = stumps ]; then
     seq 0 5 149 | xargs -P 4 -I{} sh -c "'$b/stumps' 20 {} \$(( {} + 4 )) 2000 16 800"
     ! command -v ffmpeg >/dev/null || ffmpeg -loglevel error -y -framerate 25 -start_number 10000 -i stumps_%d.png -c:v libx264 -crf 17 -pix_fmt yuv420p stumps.mp4
 elif [ "$what" = ground ]; then
-    one_of() { "$b/on_ground" "$@"; }; export moments=$b/../../../keel-sport/build/moments CAPSTAN_MAX_HEAP=6000000000
+    one_of() { "$b/on_ground" "$1" "$2" "$3" "$4" "$5" | "$b/dressed" "$6"; }; export moments=$b/../../../keel-sport/build/moments CAPSTAN_MAX_HEAP=6000000000
     cp "$b"/../../../keel-sport/build/figures/crowd_*.kfn .                                     # who is in the stands
     posed A2 2 966 1030 40000 1000 0; posed C2 2 1048 1090 8000 1000 0                        # A: in real time from behind the bowler's arm. C: the wicket, five times slower. Each player needs 5 GB, so two at a time
     posed C0 0 1048 1090 8000 1300 90 & posed A1 1 966 1030 40000 2000 128; wait; posed A0 0 966 1030 40000 2300 128

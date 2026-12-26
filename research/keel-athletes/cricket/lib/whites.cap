@@ -7,7 +7,7 @@
 const int GLOVE_=0xC9C7C0;const int GLOVE_THICK=5;                                  // as lib/person makes them; mm
 export struct Player_ { MovingPerson w;Athlete a;List<Sewn> worn;Rig stood;Carved? cap;List<Carved> gloves;Rig fist;int pads;int since;bool fresh;        // since: sixtieths of a second between one stance and the next
     // Their clothes brought along to this stance, with nothing made to be looked at: for getting quickly to where a film begins.
-    void goes(Stance p){self.wears_(p,boned(self.w.b,p));}
+    void goes(Stance p){self.wears_(p,self.w.rigged_in(p));}
     void wears_(Stance p,Rig r){Physique b=self.w.b;Sewn low=self.worn[0];Sewn high=self.worn[1];
         if(self.fresh){dress_in(self.worn,b,p,self.a.air,40,false);self.fresh=false;}else{Felt under=under_them(b,r);for(int g=0;g<2;g+=1){self.worn[g].carry(self.stood,r);}for(int k=0;k<self.since;k+=1){for(int g=0;g<2;g+=1){self.worn[g].under=none;self.worn[g].live(under,self.a.air,24,985);if(g>0){high.over(under,low.plain());}}}}self.stood=r;}
     // Under cloth, skin lies exactly where the body has it, or it would show through; bare forearms swell as they work, and one goes over into the other at the elbow.
@@ -21,8 +21,12 @@ export struct Player_ { MovingPerson w;Athlete a;List<Sewn> worn;Rig stood;Carve
         Felt f=trunk_felt_(b,r);Carved pants=low.sewn(self.a.bottoms,false,f,none,false);Carved shirt=high.sewn(self.a.top,true,f,glade(pants),false);all_.push(beneath_(pants,f,glade(shirt),r.pelvis.y));all_.push(shirt);
         for(int i=0;i<self.gloves.len();i+=1){all_.push(carried_(self.gloves[i],self.fist.hand[i],r.hand[i]));}if(self.pads>0){for(int i=0;i<2;i+=1){all_.push(batting_pad(b,r,i,self.pads));}}
         if(let k=self.cap){all_.push(carried_(k,self.w.rest.head,r.head));}return all_;}
+    // A bat, or whatever is in their right hand, where that hand is once `seen_at` has drawn them: they are drawn within what a body can do, and that may not be quite where they were asked to be.
+    Lead still_in_hand(Stance asked,Lead l){At_ h=boned(self.w.b,asked).hand[RIGHT_SIDE];At_ now=self.w.rig.hand[RIGHT_SIDE];P3 g=h.back(l.grip);return new Lead{at:l.at,grip:now.put(g.x,g.y,g.z),along:one_long(from_hand_(h,now,l.along)),face:one_long(from_hand_(h,now,l.face))};}
     void stands(Camera_ c,Stance p){List<Carved> l=self.seen_at(p);for(int i=0;i<l.len();i+=1){c.stand(l[i]);}}
 }
+// A way as one hand has it, had by another.
+P3 from_hand_(At_ was,At_ now,P3 v){int x=dot_(was.x,v);int y=dot_(was.y,v);int z=dot_(was.z,v);return now.way(x>>4,y>>4,z>>4);}
 // fist: a stance in which both hands are closed, for casting gloves round; or none, for bare hands.
 export Player_ dressed(Athlete a,Paints paints,Stance? fist){
     // Skin is kept wherever these clothes may leave it, so it is made with a short shirt on, which is then taken off with the trousers.
