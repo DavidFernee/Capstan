@@ -1,0 +1,61 @@
+// Keel hands: squeezed. The concertina seen: two ends that go with the palms that hold them, and the bellows between.
+//
+//   Player p=player(...);  p.run(3000);  Camera_ c=held(p,18,0,false);  Pixmap m=c.take(1600,900,96);
+//
+// The shape is a plain rosewood Anglo of the kind sold in thousands in the nineteenth century, six-sided and 155 mm across, with bone
+// buttons, a rail and a strap to each hand. Every length is set by eye and by the size of a hand; no maker's drawing was followed. The
+// buttons are where lib/player has them, and are drawn as far down as they are.
+const int ACROSS=775;const int DEEP_=330;const int FACE=-460;const int MID_Y=-1010;const int MID_Z=-60;        // tenths of a millimetre in the palm's frame: half across the flats; how deep an end is; its face; its middle
+// Where a six-sided loop's j-th of `m` points is, for a half breadth `half`: flats up and down, corners a little eased.
+P3 six_(At_ t,int x,int half,int j,int m){int a=j*WHOLE_TURN/m;int seg=WHOLE_TURN/6;int off=(a+seg/2)%seg-seg/2;int c=m_max(fine_cos(off),1);int r=half*WHOLE/c;int over=half*1115/1000;if(r>over){r=over;}return t.put(x*PER_MM/10,MID_Y*PER_MM/10+((r*PER_MM/10*fine_cos(a))>>20),MID_Z*PER_MM/10+((r*PER_MM/10*fine_sin(a))>>20));}
+P3 fine_point(P3 a){return p3(a.x*KEPT_UNIT,a.y*KEPT_UNIT,a.z*KEPT_UNIT);}
+const int ROUND_=96;
+Skin_ blank_skin(){return new Skin_{p:new List<P3>(),g:new List<P3>(),loop:ROUND_};}
+void loop_(Skin_ s,At_ t,int x,int half,int along){for(int j=0;j<ROUND_;j+=1){P3 q=fine_point(six_(t,x,half,j,ROUND_));s.p.push(q);int a=j*WHOLE_TURN/ROUND_;s.g.push(p3(((half*fine_cos(a))>>20)*TENTH,along*TENTH,((half*fine_sin(a))>>20)*TENTH));}}
+// One end, in the palm's frame. A right palm's frame is a left one's in a mirror, so the same words make both.
+void end_of_box(Carved f,Grip_ g,At_ t,int wood,int dark,int bone,int hide,int brass){
+    Skin_ s=blank_skin();List<int> x=numbers_("0 0 4 12 24 40 290 306 318 326 330 330");List<int> in_=numbers_("775 40 22 10 3 0 0 3 10 22 40 775");for(int i=0;i<x.len();i+=1){loop_(s,t,(FACE-x[i]),m_max(ACROSS-in_[i],1),x[i]);}f.lay(wood,s);
+    // The pierced work: leaf-shaped openings round the buttons, through which the dark of the action shows.
+    for(int i=0;i<30;i+=1){int a=i*WHOLE_TURN/30;int r=655;int y=MID_Y+((r*fine_cos(a))>>20);int z=MID_Z+((r*fine_sin(a))>>20);At_ u=turned_in(shifted(t,(FACE+1),y,z),a);int long_=46;int wide=15;if(i%2==1){long_=30;wide=21;}block_(f,dark,u,3,long_,wide,m_min(wide,long_)*95/100);}
+    for(int i=0;i<18;i+=1){int a=i*WHOLE_TURN/18;int r=555;int y=MID_Y+((r*fine_cos(a))>>20);int z=MID_Z+((r*fine_sin(a))>>20);if(y>-820){continue;}At_ u=turned_in(shifted(t,(FACE+1),y,z),a+WHOLE_TURN/8);block_(f,dark,u,3,34,11,10);}
+    // The rail under the palm, and the strap over the hand from one end of it to the other.
+    block_(f,wood,shifted(t,(FACE+150),RAIL_Y,-20),150,62,560,34);
+    List<P3> way=new List<P3>();List<int> px=numbers_("60 215 365 475 520 522 497 437 305 150 40");List<int> pz=numbers_("1125 1105 1010 860 690 510 330 190 105 78 72");for(int i=0;i<px.len();i+=1){way.push(p3((px[i]-310),RAIL_Y+110-i*4,pz[i]-600));}
+    List<P3> e=eased_line(way,6);List<Cut> l=new List<Cut>();for(int i=0;i<e.len();i+=1){P3 a=e[m_max(i-1,0)];P3 b=e[m_min(i+1,e.len()-1)];P3 d=one_long(p3((b.x-a.x)*64,(b.y-a.y)*64,(b.z-a.z)*64));P3 along=one_long(p3((((t.x.x>>10)*(d.x>>10))+((t.y.x>>10)*(d.y>>10))+((t.z.x>>10)*(d.z>>10))),(((t.x.y>>10)*(d.x>>10))+((t.y.y>>10)*(d.y>>10))+((t.z.y>>10)*(d.z>>10))),(((t.x.z>>10)*(d.x>>10))+((t.y.z>>10)*(d.y>>10))+((t.z.z>>10)*(d.z>>10)))));
+        l.push(rib_at(fine_point(t.put(e[i].x*PER_MM/10,e[i].y*PER_MM/10,e[i].z*PER_MM/10)),t.y,one_long(across_both(along,t.y)),125*TENTH,9*TENTH,8*TENTH,i*60*TENTH));}f.loft(hide,closed(l,8*TENTH,3),4);
+    // The buttons, as far down as fingers have them, and on the right the air button.
+    for(int i=0;i<g.pegs.len();i+=1){if(i==10&&g.side==0){continue;}Held_ q=g.pegs[i];P3 a=q.now(q.a);P3 way_=q.way;int r=kept_(q.r);P3 top=t.put(kept_(a.x),kept_(a.y),kept_(a.z));P3 low=v_on(a,way_,mm_(130));P3 foot=t.put(kept_(low.x),kept_(low.y),kept_(low.z));P3 d=one_long(less(foot,top));
+        List<P3> c=new List<P3>();List<int> w=new List<int>();for(int j=0;j<=8;j+=1){int an=j*16384/8;c.push(along_by(top,d,-((r*fine_cos(an))>>20)));w.push(m_max((r*fine_sin(an))>>20,2));}c.push(foot);w.push(r);int m=bone;if(i==10){m=brass;}tube_(f,m,c,w,28,i);}}
+At_ turned_in(At_ b,int a){int s=fine_sin(a);int c=fine_cos(a);return new At_{o:b.o,x:b.x,y:spun_(b.y,b.z,s,c),z:spun_(b.z,less_(b.y),s,c)};}
+const int RAIL_Y=-690;
+export Carved concertina(Player p,At_ left,At_ right){
+    Carved f=carved();int wood=f.part(OF_TIMBER,0x4A2114,5);int dark=f.part(OF_KEY,0x0B0807,6);f.parts[dark].extra=900;int bone=f.part(OF_KEY,0xE9DFC6,7);f.parts[bone].extra=260;int hide=f.part(OF_KEY,0x3A2418,8);f.parts[hide].extra=560;int brass=f.part(OF_STEEL,0xB8954E,9);f.parts[brass].extra=300;int skin_=f.part(OF_KEY,0x17120F,10);f.parts[skin_].extra=480;int paper=f.part(OF_PAPER,0xCDBE9A,11);
+    end_of_box(f,p.hands[0],left,wood,dark,bone,hide,brass);end_of_box(f,p.hands[1],right,wood,dark,bone,hide,brass);
+    // The bellows: card folds, leather over the edges, paper on the faces. Each ring is part of the way from one end to the other, so they bend if the ends do.
+    int back=FACE-DEEP_;int folds=5;
+    // A fold's walls are 26 mm of card and do not stretch: the wider the bellows, the shallower the folds. A wall takes up three eighths of a fold's length.
+    int run=(q_to(p.box.out,10000)+240)/folds*3/8;int deep=m_isqrt(m_max(260*260-run*run,2500));List<int> h=numbers_("167 0 0 167 595 1000 1000 595");for(int i=0;i<h.len();i+=1){h[i]=740-deep*h[i]/1000;}int m=h.len();List<P3> a=new List<P3>();List<P3> b=new List<P3>();
+    for(int half=0;half<m;half+=1){for(int j=0;j<ROUND_;j+=1){a.push(six_(left,back,h[half],j,ROUND_));b.push(six_(right,back,h[half],j,ROUND_));}}
+    Skin_ s=blank_skin();int all_=folds*m;for(int i=-1;i<=all_+1;i+=1){int q=((i%m)+m)%m;for(int j=0;j<ROUND_;j+=1){P3 c=part_way(a[q*ROUND_+j],b[q*ROUND_+j],m_clamp(i,0,all_),all_);if(i<0||i>all_){c=part_way(six_(left,back,1,j,ROUND_),six_(right,back,1,j,ROUND_),m_clamp(i,0,all_),all_);}s.p.push(fine_point(c));s.g.push(p3(i*40*TENTH,j*50*TENTH,0));}}
+    f.lay(skin_,s);
+    // The papers stand a hair's breadth proud of the card between the leathers.
+    for(int i=0;i<folds;i+=1){for(int side=0;side<2;side+=1){for(int e=0;e<6;e+=1){int r0=i*m+3;if(side==1){r0=i*m+6;}int per=ROUND_/6;Skin_ w=new Skin_{p:new List<P3>(),g:new List<P3>(),loop:4};int r1=r0+2;
+        int j0=e*per-per/2+2;for(int j=0;j<=per-4;j+=2){int jj=(j0+j+ROUND_)%ROUND_;P3 x=ring_at(a,b,m,all_,r0,jj);P3 y=ring_at(a,b,m,all_,r1,jj);P3 u=part_way(x,y,16,100);P3 v=part_way(x,y,84,100);P3 n=one_long(across_both(one_long(less(y,x)),one_long(less(ring_at(a,b,m,all_,r0,(jj+2)%ROUND_),ring_at(a,b,m,all_,r0,(jj+ROUND_-2)%ROUND_)))));P3 mid=part_way(six_(left,back,1,0,ROUND_),six_(right,back,1,0,ROUND_),r0,all_);P3 o=less(x,mid);if((n.x>>10)*o.x+(n.y>>10)*o.y+(n.z>>10)*o.z<0){n=less_(n);}
+            P3 lift=p3((n.x*10)>>20,(n.y*10)>>20,(n.z*10)>>20);w.p.push(fine_point(u));w.p.push(fine_point(plus(u,lift)));w.p.push(fine_point(plus(v,lift)));w.p.push(fine_point(v));for(int c=0;c<4;c+=1){w.g.push(p3(j*56*TENTH,c/2*112*TENTH,0));}}
+        f.lay(paper,w);}}}
+    size_up(f);return f;}
+P3 ring_at(List<P3> a,List<P3> b,int m,int all_,int i,int j){int q=i%m;return part_way(a[q*ROUND_+j],b[q*ROUND_+j],i,all_);}
+const int REST_=600;                    // how far apart the ends are to begin with
+// The two hands and what they hold. View 0 from in front and above, 1 near the right hand, 2 near the left, 3 what the player sees.
+export Camera_ held(Player p,int cell,int view,bool bare){return held_again(p,cell,view,bare,new List<Fleshed>());}
+// For a film: `made` is empty the first time and keeps the two hands' skin, which the bones then carry.
+export Camera_ held_again(Player p,int cell,int view,bool bare,List<Fleshed> made){
+    int half=(REST_+240)/2+DEEP_-FACE;int apart=q_to(p.box.out,10000)-REST_;          // the left end stands on the knee; the right one goes, and fans open a little as it goes
+    bool made_already=made.len()==2;List<At_> palm=new List<At_>();List<Fleshed> hands=new List<Fleshed>();
+    for(int s=0;s<2;s+=1){Grip_ g=p.hands[s];int out=1-2*s;
+        // The forearm is turned so that the palm, and the box with it, lies square to the bellows; the box may then tilt by what the wrist gives.
+        At_ base=new At_{o:p3(0,0,0),x:p3(-WHOLE,0,0),y:p3(0,0,WHOLE),z:p3(0,WHOLE,0)};int tilt=-4*WHOLE_TURN/360*(1-2*s);int off=-out*half;if(s==1){tilt+=apart*WHOLE_TURN/360/110;off+=apart;}base=new At_{o:base.o,x:spun_(base.x,base.y,fine_sin(tilt),fine_cos(tilt)),y:spun_(base.y,less_(base.x),fine_sin(tilt),fine_cos(tilt)),z:base.z};
+        base=new At_{o:p3(off*PER_MM/10,HIGH_,0),x:base.x,y:base.y,z:base.z};if(made.len()<=s){made.push(seen_hand(g.h,base,s,person_of(190,560,150,years_old(47),71),cell,g.pegs,bare));}Fleshed f=made[s];if(made_already){f=carried_on(f,g.h,base);}hands.push(f);palm.push(f.f[0]);}
+    P3 to=p3(50*PER_MM,HIGH_-4*PER_MM,-95*PER_MM);Camera_ c=hand_camera(to,158,24,1270,66,0x4A4238,0x2A1E18);
+    if(view==1){c=hand_camera(p3((half+apart)*PER_MM/10-20*PER_MM,HIGH_-4*PER_MM,-88*PER_MM),112,26,620,74,0x4A4238,0x2A1E18);}if(view==2){c=hand_camera(p3(-half*PER_MM/10+20*PER_MM,HIGH_-4*PER_MM,-88*PER_MM),248,26,620,74,0x4A4238,0x2A1E18);}if(view==3){c=hand_camera(to,8,52,900,60,0x4A4238,0x2A1E18);}
+    c.sun_r=1150;c.sun_g=1100;c.sun_b=1010;for(int s=0;s<2;s+=1){hands[s].stand(c);if(!bare){c.stand(long_sleeve(hands[s].base,62,30,0x26313E,8+s));}}c.stand(concertina(p,palm[0],palm[1]));return c;}

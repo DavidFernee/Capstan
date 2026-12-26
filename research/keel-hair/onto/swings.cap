@@ -1,0 +1,84 @@
+// Keel hair: swings. The hair of somebody who moves: it falls whichever way is down, lags when the head sets off and runs on when it stops.
+//
+//   Swinger w=swinging(hairdo,sculptor,rig,rgb,seed);     once, from the pose that the person was made in; the rig is that pose's
+//   w.on_ground(0);                                       how high the ground is, if they may lie on it; w.beside(other) for somebody else's rig, before each picture
+//   Carved c=w.at_rig(rig,40);                            again and again: the rig they are in now, 40 ms after the last. The hair, where it is in the world.
+//
+// Only the rig is needed, and each picture carries on from the last, so ask for them in order, at most 100 ms apart. The first is hair at rest. `again()` starts afresh, for
+// another film or after a cut.
+//
+// The hair is worked out by the head, and the head is moved under it: nothing is put in by hand for lag or swing. It lies on the head and trunk as they were made, on arms
+// and on whoever is `beside` as rounded rods, and on the ground.
+export struct Swinger { Hairdo d;Sculptor s;int rgb;int seed;Rig rest;At_ was;bool begun;List<int> others;int ground_;bool lies;int apart;
+    void on_ground(int y){self.ground_=y;self.lies=true;}
+    void beside(Rig r){self.others.clear();limbs_in(self.others,r,true);}
+    void again(){self.begun=false;}
+    void finer(){self.apart=130;self.d.drawn_coarser(1);}
+    Carved at_rig(Rig r,int ms){self.goes(r,ms);return self.shown(r);}
+    // Time alone, with no picture made of it.
+    void goes(Rig r,int ms){
+        At_ to=gone_with(self.s.f,self.rest.head,r.head);self.about(r,to);self.d.weighs(down_by(to));
+        if(!self.begun){self.begun=true;self.was=to;self.d.settle(90);return;}
+        int n=m_max(ms*10/self.d.each_step(),1);At_ from=self.was;Weather air=fine();
+        for(int i=1;i<=n;i+=1){At_ next=partly_there(self.was,to,i*1024/n);self.d.head_went(as_hair(from,next,self.s.u));from=next;self.d.weighs(down_by(next));self.d.step_all(air);}
+        self.was=to;}
+    // Everything that hair can lie on, by the head as it will be at the end of this picture.
+    void about(Rig r,At_ to){if(let g=self.d.skull_().hard.moving){
+        g.trunk_at=as_hair(gone_with(to,r.chest,self.rest.chest),self.s.f,self.s.u);List<int> l=new List<int>();limbs_in(l,r,false);for(int i=0;i<self.others.len();i+=1){l.push(self.others[i]);}
+        g.limbs=limbs_by(l,to,self.s.u);g.ground=new List<int>();
+        if(self.lies){P3 up=p3(-(to.z.y>>6),to.y.y>>6,to.x.y>>6);P3 o=hair_place(to,p3(to.o.x,self.ground_,to.o.z),self.s.u);g.ground.push(up.x);g.ground.push(up.y);g.ground.push(up.z);g.ground.push((up.x*o.x+up.y*o.y+up.z*o.z)>>14);}}}
+    // Ribbons, made as for the head they grew on, and carried whole to where it is.
+    Carved shown(Rig r){Strands_ g=self.d.grown(self.apart,self.seed);int wider=self.apart*100/130;while(g.fine.len()<g.many()){g.fine.push(100);}for(int i=0;i<g.many();i+=1){g.fine[i]=g.fine[i]*wider/100;}
+        Carved f=ribbons_of(g,self.s,self.rgb,self.seed);settled_fast(f,self.s);At_ a=self.rest.head;At_ b=r.head;List<int> p=f.pos;List<int> v=f.nor;
+        int xx=turned_(a.x.x,b.x.x,a.y.x,b.y.x,a.z.x,b.z.x);int xy=turned_(a.x.y,b.x.x,a.y.y,b.y.x,a.z.y,b.z.x);int xz=turned_(a.x.z,b.x.x,a.y.z,b.y.x,a.z.z,b.z.x);
+        int yx=turned_(a.x.x,b.x.y,a.y.x,b.y.y,a.z.x,b.z.y);int yy=turned_(a.x.y,b.x.y,a.y.y,b.y.y,a.z.y,b.z.y);int yz=turned_(a.x.z,b.x.y,a.y.z,b.y.y,a.z.z,b.z.y);
+        int zx=turned_(a.x.x,b.x.z,a.y.x,b.y.z,a.z.x,b.z.z);int zy=turned_(a.x.y,b.x.z,a.y.y,b.y.z,a.z.y,b.z.z);int zz=turned_(a.x.z,b.x.z,a.y.z,b.y.z,a.z.z,b.z.z);
+        for(int i=0;i<p.len();i+=3){int x=p[i]-a.o.x;int y=p[i+1]-a.o.y;int z=p[i+2]-a.o.z;p[i]=b.o.x+((xx*x+xy*y+xz*z)>>20);p[i+1]=b.o.y+((yx*x+yy*y+yz*z)>>20);p[i+2]=b.o.z+((zx*x+zy*y+zz*z)>>20);
+            x=v[i];y=v[i+1];z=v[i+2];v[i]=(xx*x+xy*y+xz*z)>>20;v[i+1]=(yx*x+yy*y+yz*z)>>20;v[i+2]=(zx*x+zy*y+zz*z)>>20;}
+        size_up(f);return f;}
+}
+int turned_(int a,int b,int c,int d,int e,int f){return (a*b+c*d+e*f)>>20;}
+// `settled` for hair (lib/head of keel-athletes): what it moves is all near the face, so places out of reach of that are passed over at once.
+void settled_fast(Carved f,Sculptor s){
+    if(s.sets.len()==0){return;}int u=s.u;At_ h=s.f;List<int> p=f.pos;int lx=1<<40;int ly=lx;int lz=lx;int hx=-lx;int hy=-lx;int hz=-lx;
+    for(int k=0;k<s.sets.len();k+=1){Setting g=s.sets[k];int far=g.reach*u/10;for(int i=0;i<g.at.len();i+=3){int x=g.at[i]*u/10;int y=g.at[i+1]*u/10;int z=g.at[i+2]*u/10;lx=m_min(lx,x-far);ly=m_min(ly,y-far);lz=m_min(lz,z-far);hx=m_max(hx,x+far);hy=m_max(hy,y+far);hz=m_max(hz,z+far);}}
+    for(int i=0;i<p.len();i+=3){int dx=p[i]-h.o.x;int dy=p[i+1]-h.o.y;int dz=p[i+2]-h.o.z;int z=(dx*h.z.x+dy*h.z.y+dz*h.z.z)>>20;if(z<lz||z>hz){continue;}int x=(dx*h.x.x+dy*h.x.y+dz*h.x.z)>>20;if(x<lx||x>hx){continue;}int y=(dx*h.y.x+dy*h.y.y+dz*h.y.z)>>20;if(y<ly||y>hy){continue;}
+        int gx=0;int gy=0;int gz=0;for(int k=0;k<s.sets.len();k+=1){P3 d=s.sets[k].off(x*1000/u,y*1000/u,z*1000/u);gx+=d.x;gy+=d.y;gz+=d.z;}if(gx==0&&gy==0&&gz==0){continue;}P3 to=h.put(x+gx*u/1000,y+gy*u/1000,z+gz*u/1000);p[i]=to.x;p[i+1]=to.y;p[i+2]=to.z;}
+}
+P3 put_in(At_ f,P3 p){return f.put(p.x,p.y,p.z);}
+P3 swung_by(At_ a,At_ b,P3 n){int x=dot_(a.x,n);int y=dot_(a.y,n);int z=dot_(a.z,n);return p3((b.x.x*x+b.y.x*y+b.z.x*z)>>20,(b.x.y*x+b.y.y*y+b.z.y*z)>>20,(b.x.z*x+b.y.z*y+b.z.z*z)>>20);}
+export Swinger swinging(Hairdo d,Sculptor s,Rig rest,int rgb,int seed){
+    int apart_=MOVING_APART;d.drawn_coarser(MOVING_COARSER);
+    Skull k=d.skull_();part_at(k,EYES_AT-1840);if(let g=k.hard.moving){List<int> l=new List<int>();int per=s.u;for(int i=0;i<2;i+=1){P3 a=rest.upper[i].put(0,-55*per,0);limb_(l,a,rest.fore[i].o,64*per);limb_(l,rest.fore[i].o,rest.hand[i].put(0,-190*per,0),64*per);}g.arms=limbs_by(l,s.f,s.u);}
+    return new Swinger{d:d,s:s,rgb:rgb,seed:seed,rest:rest,was:s.f,begun:false,others:new List<int>(),ground_:0,lies:false,apart:apart_};}
+// How far apart the hairs of somebody who moves are, as `grown` takes it, and how many times longer each straight piece of one is. `finer()` is for a close look.
+const int MOVING_APART=230;const int MOVING_COARSER=3;
+// ---- frames ----
+// Which way weight pulls, by a head, mm/s2.
+P3 down_by(At_ f){return p3((f.z.y*9810)>>20,-((f.y.y*9810)>>20),-((f.x.y*9810)>>20));}
+// A frame that is fixed to a, once a has gone to b.
+export At_ gone_with(At_ f,At_ a,At_ b){return new At_{o:put_in(b,a.back(f.o)),x:one_long(swung_by(a,b,f.x)),y:one_long(swung_by(a,b,f.y)),z:one_long(swung_by(a,b,f.z))};}
+At_ partly_there(At_ a,At_ b,int t){if(t>=1024){return b;}P3 y=one_long(partly_to(a.y,b.y,t));P3 z=partly_to(a.z,b.z,t);P3 x=one_long(across_both(y,z));return new At_{o:partly_to(a.o,b.o,t),x:x,y:y,z:across_both(x,y)};}
+// What takes a place by one head's frame to the same place by another's, in the hair's own axes: -x ahead, y up, z to the left; see to_hair.
+List<int> as_hair(At_ a,At_ b,int u){
+    int back=-FORE*u*2048/10;int up=EYES_AT*4096;P3 d=less(a.o,b.o);List<int> m=new List<int>();
+    int xx=dot_(b.x,a.x);int xy=dot_(b.x,a.y);int xz=dot_(b.x,a.z);int yx=dot_(b.y,a.x);int yy=dot_(b.y,a.y);int yz=dot_(b.y,a.z);int zx=dot_(b.z,a.x);int zy=dot_(b.z,a.y);int zz=dot_(b.z,a.z);
+    m.push(zz);m.push(-zy);m.push(-zx);m.push(-yz);m.push(yy);m.push(yx);m.push(-xz);m.push(xy);m.push(xx);
+    int tx=(b.x.x*d.x+b.x.y*d.y+b.x.z*d.z)>>9;int ty=(b.y.x*d.x+b.y.y*d.y+b.y.z*d.z)>>9;int tz=(b.z.x*d.x+b.z.y*d.y+b.z.z*d.z)>>9;        // from 1/32 mm to 1/65536
+    // The hair's places are not counted from the head's middle: `back` and `up` are where that is.
+    m.push(-tz+back-((m[0]*back+m[1]*up)>>20));m.push(ty+up-((m[3]*back+m[4]*up)>>20));m.push(tx-((m[6]*back+m[7]*up)>>20));return m;}
+// A place in the world as the hair has it, 1/256 mm.
+export P3 hair_place(At_ f,P3 p,int u){P3 a=f.back(p);return p3(-(a.z*8+FORE*u*8/10),a.y*8+EYES_AT*16,a.x*8);}
+// ---- limbs ----
+void limb_(List<int> l,P3 a,P3 b,int thick){l.push(a.x);l.push(a.y);l.push(a.z);l.push(b.x);l.push(b.y);l.push(b.z);l.push(thick);}
+export List<int> limbs_by(List<int> l,At_ f,int u){List<int> o=new List<int>();for(int i=0;i+6<l.len();i+=7){P3 a=hair_place(f,p3(l[i],l[i+1],l[i+2]),u);P3 b=hair_place(f,p3(l[i+3],l[i+4],l[i+5]),u);o.push(a.x);o.push(a.y);o.push(a.z);o.push(b.x);o.push(b.y);o.push(b.z);o.push(l[i+6]*8);}return o;}
+// Arms and the neck; and for somebody else, whose skin is not known here, the head and trunk as well. Thicknesses judged, in mm.
+export void limbs_in(List<int> l,Rig r,bool all){int per=PER_MM;
+    for(int i=0;i<2;i+=1){P3 u=r.upper[i].o;P3 e=r.fore[i].o;P3 h=r.hand[i].o;limb_(l,u,e,48*per);limb_(l,e,h,38*per);limb_(l,h,r.hand[i].put(0,-90*per,0),32*per);
+        // a shoulder stands up as its arm is lifted: 52 mm round the joint with the arm down, 84 with it straight up
+        P3 along=one_long(less(e,u));int lifted=m_clamp(dot_(along,r.chest.y)+WHOLE,0,WHOLE*2);limb_(l,u,partly_to(u,e,200),52*per+((32*per*lifted)>>21));}
+    limb_(l,r.nape[0].o,r.head.o,57*per);if(!all){return;}
+    limb_(l,r.head.put(0,40*per,0),r.head.put(0,-30*per,10*per),95*per);limb_(l,r.upper[0].o,r.upper[1].o,60*per);limb_(l,r.chest.o,r.nape[0].o,115*per);limb_(l,r.pelvis.o,r.chest.o,115*per);
+}
+// Whether hair is long enough to swing: over 60 mm somewhere, as all hair that is tied or plaited is. Shorter hair can be carried whole with the head.
+export bool swings_free(Haircut c){for(int i=0;i<5;i+=1){if(c.long_[i]>60){return true;}}return false;}

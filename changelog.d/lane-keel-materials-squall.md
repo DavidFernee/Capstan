@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library rolls a sailing ship moment by moment in gusts and swell, and says how far a squall leans her and how soon her hatches go under.

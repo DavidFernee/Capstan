@@ -1,0 +1,58 @@
+// Keel library: land/running. What a vehicle runs on: tyres with their lugs, wheels, and tracks laid round their own rollers.
+//
+//   road_wheel(soup,centre,radius,width,rim,hand,phase)          hand: which side faces out, 1 or -1
+//   Belt b=belt(rollers);   b.lay(soup,z,width,pitch,phase)      rollers in order round the track, mm
+P3 round_z_(P3 c,int a,int r,int z){return p3(c.x+r*m_cos(a&4095)/16384,c.y+r*m_sin(a&4095)/16384,c.z+z);}
+// Something turned about its axle: a list of radius and distance along the axle, in thousandths of each.
+export void turned_z(Soup s,int mat,int rgb,P3 c,List<int> l,int radius,int half,int sides){int g=group(s);for(int i=0;i+3<l.len();i+=2){int r0=l[i]*radius/1000;int z0=l[i+1]*half/1000;int r1=l[i+2]*radius/1000;int z1=l[i+3]*half/1000;if(r0==r1&&z0==z1){g=group(s);continue;}for(int k=0;k<sides;k+=1){int a=k*4096/sides;int b=(k+1)*4096/sides;quad(s,g,mat,rgb,round_z_(c,a,r0,z0),round_z_(c,b,r0,z0),round_z_(c,b,r1,z1),round_z_(c,a,r1,z1),7,0,7,0);}}}
+void lug_(Soup s,int rgb,P3 c,int a,int wide,int skew,int z0,int z1,int r0,int r1){List<P3> p=new List<P3>();for(int i=0;i<8;i+=1){int z=z0;int t=a;if((i&1)==1){z=z1;t+=skew;}int w=wide;if((i&2)==2){t+=w;}int r=r0;if((i&4)==4){r=r1;if((i&2)==2){t-=w/9;}else{t+=w/9;}}p.push(round_z_(c,t,r,z));}
+    quad(s,0,TYRE,rgb,p[4],p[5],p[7],p[6],0,0,9,9);quad(s,0,TYRE,rgb,p[0],p[1],p[5],p[4],0,0,9,9);quad(s,0,TYRE,rgb,p[2],p[3],p[7],p[6],0,0,9,9);quad(s,0,TYRE,rgb,p[0],p[2],p[6],p[4],0,0,9,9);quad(s,0,TYRE,rgb,p[1],p[3],p[7],p[5],0,0,9,9);}
+export void road_wheel(Soup s,P3 c,int radius,int width,int rim,int hand,int phase){int h=width/2;int deep=radius*28/1000;
+    turned_z(s,TYRE,0x1B1B1C,c,nums("600 -760 660 -900 760 -985 860 -1000 930 -960 965 -860 972 -500 973 0 972 500 965 860 930 960 860 1000 760 985 660 900 600 760"),radius,h,72);
+    int n=26;for(int i=0;i<n;i+=1){int a=i*4096/n+phase;lug_(s,0x1D1D1E,c,a,86,70,h*4/100,h*50/100,radius*968/1000-2,radius);lug_(s,0x1D1D1E,c,a+18,92,62,h*56/100,h*97/100,radius*955/1000-2,radius-deep/6);lug_(s,0x1D1D1E,c,a+78,86,-70,-h*4/100,-h*50/100,radius*968/1000-2,radius);lug_(s,0x1D1D1E,c,a+96,92,-62,-h*56/100,-h*97/100,radius*955/1000-2,radius-deep/6);
+        // ribs down the shoulder and the wall
+        lug_(s,0x1C1C1D,c,a+26,58,0,h*95/100*hand,h*101/100*hand,radius*84/100,radius*952/1000);}
+    // the rim, its dish, hub and nuts
+    int f=h*hand;turned_z(s,ARMOUR,0x9C7C64,c,nums("1000 800 1020 860 960 870 930 800 900 560 900 560 700 520 560 420 420 380 420 380 400 640 380 700 300 720 300 720 280 860 180 900 0 900"),rim,f,48);
+    for(int i=0;i<10;i+=1){P3 o=round_z_(c,i*4096/10+phase,rim*62/100,f*46/100);tube(s,METAL,0x4A4A46,o,p_add(o,0,0,f/9),rim*42/1000,rim*40/1000,6,true);}
+    tube(s,CLOTH,0x151515,p_add(c,0,0,-f*70/100),p_add(c,0,0,f*20/100),rim*98/100,rim*98/100,32,true);}
+// A plain metal roller with a rubber rim, as under a tank.
+export void roller(Soup s,P3 c,int radius,int half,int hand,int phase){turned_z(s,TYRE,0x202021,c,nums("880 -960 960 -1000 1000 -900 1000 900 960 1000 880 960"),radius,half,56);turned_z(s,ARMOUR,0x9C7C64,c,nums("890 900 860 940 820 700 820 700 640 560 420 480 420 480 400 900 330 1000 0 1000"),radius,half*hand,48);for(int i=0;i<10;i+=1){P3 o=round_z_(c,i*4096/10+phase,radius*53/100,half*hand*52/100);tube(s,METAL,0x4A4A46,o,p_add(o,0,0,half*hand/8),radius*36/1000,radius*34/1000,6,true);}}
+// Links that move together while the shutter is open: round a roller (radius, with places from its hub as render/spin wants them), or
+// straight on along dx, dy (1/16384) when radius is nought.
+export struct Haul { Soup s;P3 hub;int radius;int dx;int dy; }
+export struct Belt { List<P3> path;List<int> on;List<P3> rollers;int long_;                                                              // points round the track with z nought, and its length
+    P3 at(int d){d=d%self.long_;int n=self.path.len();for(int i=0;i<n;i+=1){P3 a=self.path[i];P3 b=self.path[(i+1)%n];int l=m_len(p_sub(b,a));if(d<=l&&l>0){return p_mix(a,b,d,l);}d-=l;}return self.path[0];}
+    // Which piece of the path is so far along it.
+    int piece(int d){d=d%self.long_;int n=self.path.len();for(int i=0;i<n;i+=1){int l=m_len(p_sub(self.path[(i+1)%n],self.path[i]));if(d<=l&&l>0){return i;}d-=l;}return 0;}
+    // Where a point of the link whose middle is at mid goes when the belt runs on by past.
+    P3 hauled(P3 p,int mid,int past){int i=self.piece(mid);int k=self.on[i];if(k>=0){P3 c=self.rollers[k];int t=rolled(c.z,past)*4096;int si=wave_fine_(t);int co=wave_fine_(t+67108864);int x=p.x-c.x;int y=p.y-c.y;return p3(c.x+(x*co-y*si)/1048576,c.y+(x*si+y*co)/1048576,p.z);}P3 u=p_unit(p_sub(self.path[(i+1)%self.path.len()],self.path[i]));return p3(p.x+u.x*past/16384,p.y+u.y*past/16384,p.z);}
+    // The furthest any link's end strays from the belt when it is moved so, mm.
+    int stray(int pitch,int past){int n=self.long_/pitch;int worst=0;for(int i=0;i<n;i+=1){int d=i*self.long_/n;int mid=d+pitch/2+past/2;for(int e=0;e<2;e+=1){int q=d+e*pitch*92/100;worst=m_max(worst,m_len(p_sub(self.hauled(self.at(q),mid,past),self.at(q+past))));}}return worst;}
+    // The links in the groups they move in. aft: how far to shift everything along x.
+    List<Haul> loose(int z,int width,int pitch,int past,int aft){List<Haul> l=new List<Haul>();int n=self.long_/pitch;for(int i=0;i<n;i+=1){int d=i*self.long_/n;int w=self.piece(d+pitch/2+past/2);int k=self.on[w];P3 hub=p3(0,0,0);int radius=0;P3 u=p3(0,0,0);if(k>=0){P3 c=self.rollers[k];hub=p3(c.x+aft,c.y,0);radius=c.z;}else{u=p_unit(p_sub(self.path[(w+1)%self.path.len()],self.path[w]));}
+        int at_=-1;for(int j=0;j<l.len();j+=1){Haul h=l[j];if(h.radius==radius&&h.hub.x==hub.x&&m_abs(h.dx-u.x)+m_abs(h.dy-u.y)<400){at_=j;}}if(at_<0){at_=l.len();l.push(new Haul{s:soup(),hub:hub,radius:radius,dx:u.x,dy:u.y});}
+        Soup one=soup();self.link(one,i,n,z,width);List<int> t=one.t;for(int o=3;o<t.len();o+=18){for(int j=0;j<3;j+=1){t[o+j*5]=t[o+j*5]+aft-hub.x;t[o+j*5+1]=t[o+j*5+1]-hub.y;}}if(radius>0){axle_up(one);}Soup into=l[at_].s;for(int o=0;o<t.len();o+=1){into.t.push(t[o]);}}return l;}
+    // Links end to end: shoe, two rubber pads, connectors at the ends, and the horn that keeps it on its wheels.
+    int lay(Soup s,int z,int width,int pitch){int n=self.long_/pitch;for(int i=0;i<n;i+=1){self.link(s,i,n,z,width);}return n;}
+    void link(Soup s,int i,int n,int z,int width){int h=width/2;P3 a=self.at(i*self.long_/n);P3 b=self.at((i*self.long_+self.long_*92/100)/n);P3 u=p_unit(p_sub(b,a));P3 o=p3(u.y,-u.x,0);
+            slab_(s,METAL,0x37322C,a,b,o,z-h,z+h,-14,20);for(int k=-1;k<=1;k+=2){int q=z+k*h/2;slab_(s,TYRE,0x232323,p_mix(a,b,12,100),p_mix(a,b,88,100),o,q-h*40/100,q+h*40/100,18,44);P3 e=p_mix(a,b,82,100);slab_(s,METAL,0x4B443B,e,p_mix(a,b,118,100),o,z+k*h-14,z+k*h+14,-20,26);}
+            slab_(s,METAL,0x37322C,p_mix(a,b,30,100),p_mix(a,b,70,100),o,z-18,z+18,-78,-12);}
+}
+void slab_(Soup s,int mat,int rgb,P3 a,P3 b,P3 o,int z0,int z1,int d0,int d1){List<P3> p=new List<P3>();for(int i=0;i<8;i+=1){P3 e=a;if((i&1)==1){e=b;}int d=d0;if((i&2)==2){d=d1;}int z=z0;if((i&4)==4){z=z1;}p.push(p3(e.x+o.x*d/16384,e.y+o.y*d/16384,z));}
+    quad(s,0,mat,rgb,p[0],p[1],p[3],p[2],0,0,9,9);quad(s,0,mat,rgb,p[4],p[5],p[7],p[6],0,0,9,9);quad(s,0,mat,rgb,p[2],p[3],p[7],p[6],0,0,9,9);quad(s,0,mat,rgb,p[0],p[1],p[5],p[4],0,0,9,9);quad(s,0,mat,rgb,p[0],p[2],p[6],p[4],0,0,9,9);quad(s,0,mat,rgb,p[1],p[3],p[7],p[5],0,0,9,9);}
+// A belt pulled tight round rollers (x, y, radius in the P3), which it passes in order with them on its inside; sag: how far each free run
+// longer than a metre droops in the middle, in thousandths of its length, when it runs along the top.
+// Turn a wheel drawn with its axle along z so that the axle is its own y, as render/spin wants it.
+export void axle_up(Soup s){List<int> t=s.t;for(int o=3;o<t.len();o+=18){for(int j=0;j<3;j+=1){int q=o+j*5;int y=t[q+1];t[q+1]=t[q+2];t[q+2]=-y;}}}
+// How far a wheel turns, 1/65536, while so much ground, or belt, goes by its rim without slipping.
+export int rolled(int radius,int past){return past*10430/m_max(radius,1);}
+// Sine of an angle in 1/268435456 of a turn, 1/1048576, smooth between the table's steps.
+int wave_fine_(int a){int i=a>>16;int f=a&65535;return (m_sin(i&4095)*(65536-f)+m_sin((i+1)&4095)*f)/1024;}
+export Belt belt(List<P3> c,int sag){List<P3> l=new List<P3>();List<int> on=new List<int>();int n=c.len();List<P3> leave=new List<P3>();
+    // Which way out from each run between two rollers, 1/16384. Going round with the rollers inside: out is to the right of the way.
+    for(int i=0;i<n;i+=1){P3 a=c[i];P3 b=c[(i+1)%n];P3 d=p3(b.x-a.x,b.y-a.y,0);int r=m_max(m_len(d),1);int si=(a.z-b.z)*16384/r;int co=m_isqrt(m_max(268435456-si*si,0));P3 u=p_unit(d);leave.push(p3((u.y*co+u.x*si)/16384,(-u.x*co+u.y*si)/16384,0));}
+    for(int i=0;i<n;i+=1){P3 a=c[i];P3 o=leave[(i+n-1)%n];P3 e=leave[i];List<P3> q=arc_(o,e,4);for(int k=0;k<q.len();k+=1){l.push(p3(a.x+q[k].x*a.z/16384,a.y+q[k].y*a.z/16384,0));int w=-1;if(k+1<q.len()&&(o.x*e.x+o.y*e.y)/16384<15400){w=i;}on.push(w);}
+        P3 b=c[(i+1)%n];P3 f=p3(a.x+e.x*a.z/16384,a.y+e.y*a.z/16384,0);P3 t=p3(b.x+e.x*b.z/16384,b.y+e.y*b.z/16384,0);int run=m_len(p_sub(t,f));if(run>1000&&e.y>8000){for(int k=1;k<10;k+=1){P3 m=p_mix(f,t,k,10);l.push(p3(m.x,m.y-run*sag/1000*k*(10-k)/25,0));on.push(-1);}}}
+    int s=0;for(int i=0;i<l.len();i+=1){s+=m_len(p_sub(l[(i+1)%l.len()],l[i]));}return new Belt{path:l,on:on,rollers:c,long_:s};}
+List<P3> arc_(P3 a,P3 b,int halves){List<P3> l=new List<P3>();l.push(a);l.push(b);for(int h=0;h<halves;h+=1){List<P3> m=new List<P3>();for(int i=0;i+1<l.len();i+=1){m.push(l[i]);P3 q=p3(l[i].x+l[i+1].x,l[i].y+l[i+1].y,0);if(m_len(q)<6000){q=p3(-l[i].y,l[i].x,0);}m.push(p_unit(q));}m.push(l[l.len()-1]);l=m;}return l;}

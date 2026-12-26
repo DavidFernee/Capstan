@@ -1,0 +1,46 @@
+# Keel wardrobe: plain garments, one library to a kind
+
+A garment here is a plain one: a T-shirt, a pair of jeans, a polo. It takes a cloth, colours, a size and a fit, and is cut to any of the shared Keel people. Special pieces are built on top of these.
+A garment can also be had **by itself**, with nobody in it, carrying what its cloth weighs and how it stretches, bends and grips, for the physics demonstrations.
+
+## For physics
+
+`lib/loose.cap` stands alone: a program needs that one file and a garment's file, and no body.
+
+    if(let t=dir_read(here,name,LOOSE_MOST)){if(let g=loose_from(t)){Loose h=simpler(g,25); ... }}
+
+It gives corners, triangles, threads (how long, and how hard each pulls), the ties of buttons and sewn plackets, what each corner weighs, and the cloth's bending, grip and thickness. `simpler` makes a light one that weighs the same.
+A garment's file is written by `programs/loose.cap`: `loose jeans M 0 0 25 > jeans.klg`.
+
+## The kinds
+
+    PlainGarment g=polo().coloured(0x203A5C,0xFFFFFF,0xFFFFFF).undone(2);
+    Loose l=shirt_alone(g,mens(SizeLetter.L));
+
+| file | what is in it |
+|---|---|
+| `lib/garment.cap` | what every garment shares: `in_cloth`, `coloured`, `looser`, `long_`, `undone`, `unzipped`; sizes `mens` and `womens`; what its seams weigh and how far it may stretch |
+| `lib/shirts.cap` | `t_shirt`, `singlet`, `long_sleeved_top`, `jumper`, `sweatshirt`, `shirt`, `short_sleeved_shirt`, `polo` |
+| `lib/trousers.cap` | `jeans`, `plain_trousers`, `tracksuit_trousers`, `shorts` |
+| `lib/skirts.cap` | `short_skirt`, `plain_skirt`, `long_skirt`, `sleeveless_dress`, `dress_plain`, `long_dress` |
+| `lib/jackets.cap` | `denim_jacket`, `coat`, `hooded_top`, `quilted_jacket`, `sailing_shell`; their cuts are in `lib/cuts.cap` |
+| `lib/socks.cap` | `ankle_sock`, `crew_sock`, `long_sock` |
+| `lib/gloves.cap` | `knitted_glove`, `leather_glove` |
+| `lib/headwear.cap` | `cap`, `sun_hat`, `bucket_hat`, `beanie`, by themselves; `lib/hats.cap` draws them on a person |
+| `lib/carried.cap` | sunglasses, hip bag, shoulder bag, backpack, drawn on a person |
+
+Underwear and swimwear (`lib/underwear.cap`, by the historical fashions session) are described in `UNDERWEAR.md` and checked by `underwear.sh`. Shoes are being written by the sneakers session.
+The cutting itself is still in `research/keel-modern`, and its names go on working.
+
+## What the figures rest on
+
+Weight, stretch, bending and grip are typical of each kind of cloth and not measured on any one; only shear, and the friction inside cotton, linen, silk and wool, follow published means (see `research/keel-cloth`).
+What seams, pockets and buttons add, how far a cloth may be drawn, and the sizes behind S, M and L are set by us. Jeans come out at about 540 g, on the light side.
+
+## Limits
+
+Women keep at least a bra and close shorts on under whatever they wear. The cuts belong to nobody, and there are no logos.
+
+A brim is as soft as the crown, a jacket has no lining or wadding, and fingers of a glove are parted with a few slits, tied, where the cut had joined them.
+
+`check.sh` cuts twenty-eight garments by themselves, reads them back with `lib/loose.cap` alone, and holds their weights to a range we set for ordinary ones and their openings to a count: four in a T-shirt, three in a pair of jeans.

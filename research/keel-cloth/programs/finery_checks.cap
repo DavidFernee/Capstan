@@ -1,0 +1,29 @@
+// What must be true of lib/finery whatever it is asked. Prints a line for each check and ends with 1 if any fails.
+//   finery_checks
+int holds_true(string what,bool ok){if(ok){println($"PASS: {what}");return 0;}println($"FAIL: {what}");return 1;}
+// How much of a square of cloth 400 mm wide is figure, thousandths.
+int filled_by(int which,int mm){int in_=0;int all=0;for(int y=0;y<6400;y+=53){for(int x=0;x<6400;x+=53){all+=1;if(inside_figure(which,x,y,mm*16,19200)>0){in_+=1;}}}return in_*1000/all;}
+int threads_in(Finish k,int foot){int in_=0;int all=0;for(int y=0;y<240;y+=1){for(int x=0;x<240;x+=1){all+=1;if(net_there(k,x,y,foot,x,y)){in_+=1;}}}return in_*1000/all;}
+// How much of the rows from one height above the hem to another a figure fills, thousandths.
+int band(int which,int m,int lo,int hi){int in_=0;int all=0;for(int y=19200-hi;y<19200-lo;y+=40){for(int x=0;x<9600;x+=40){all+=1;if(inside_figure(which,x,y,m,19200)>0){in_+=1;}}}return in_*1000/m_max(all,1);}
+int main(){
+    int bad=0;
+    int a=filled_by(SCROLLS,230);int b=filled_by(OGEE,210);int c=filled_by(LILIES,340);println($"scrolls fill {a}, the pointed net {b}, lilies {c} thousandths");bad+=holds_true("a figure neither fills its ground nor is lost in it",a>80&&a<450&&b>80&&b<450&&c>60&&c<450);
+    if(let k=silk_net().finish){int near_=threads_in(k,2);int far=threads_in(k,40);println($"net: {near_} near to, {far} far off, thousandths of it thread");bad+=holds_true("a net has about as much thread far off as near to",near_>200&&far>200&&m_abs(near_-far)<150);}else{bad+=holds_true("net is open",false);}
+    int low=band(BUTTERFLIES,190*16,800,3800);int high=band(BUTTERFLIES,190*16,12000,19000);println($"butterflies fill {low} at the hem and {high} above");bad+=holds_true("butterflies are gone from the top of a skirt and there at its hem",low>100&&high<low/2);
+    // Putting a finish on one cloth leaves the cloth it was made from as it was.
+    Fabric f=silk_satin();Fabric g=spangled(f.also_in(0x112233),6,0xFFFFFF,500);bool plain=true;if(let k=f.finish){plain=k.trim==0;}Fabric p=gold_cloth();Fabric q=spangled(p.also_in(0x112233),6,0xFFFFFF,500);bool kept=false;if(let k=p.finish){kept=k.trim==0&&k.metal==820;}bool both=false;if(let k=q.finish){both=k.trim==SPANGLES&&k.metal==820;}
+    bad+=holds_true("a finish put on a copy stays off the first",plain&&kept&&both&&g.rgb==0x112233);
+    // Every stuff, at places far outside any garment as well as on one, gives a face within bounds.
+    List<Fabric> l=new List<Fabric>();l.push(gilded_velvet());l.push(ironwork_silk());l.push(gold_cloth());l.push(silver_cloth());l.push(peacock_embroidery());l.push(spangled_satin());l.push(shot_taffeta());l.push(moire_silk());l.push(jet_beadwork());l.push(jewelled(silk_satin(),6,400));l.push(butterfly_silk());l.push(silk_net());l.push(lily_damask(0xB4BE4C));l.push(with_vines(velvet(),40,0xB9A46A,60));l.push(with_vines(lily_damask(0xB4BE4C),40,0xB9A46A,0));l.push(bordered(taffeta(),silver_cloth(),200));
+    bool within=true;int looked=0;Face_ o=no_face();for(int i=0;i<l.len();i+=1){if(let k=l[i].finish){for(int n=0;n<3000;n+=1){int s=1;if(n%3==0){s=700;}int u=(jumble(n,1)*31-15000)*s;int v=(jumble(n,2)*31-15000)*s;face_at(l[i],k,u,v,19200,(n%2)*19200,1+n%90,o);looked+=1;if(o.metal<0||o.metal>1000||o.dark<0||o.dark>1500||m_abs(o.tu)>80000||m_abs(o.tv)>80000||o.rgb<0||o.rgb>0xFFFFFF){within=false;println($"{l[i].name}: metal {o.metal} dark {o.dark} lean {o.tu} {o.tv} at {u} {v}");break;}}}else{within=false;}}
+    println($"{looked} places looked at");bad+=holds_true("every stuff gives a face within bounds wherever it is looked at",within);
+    // Creases: some lean, as a worn satin's do, and none so far that the cloth would stand on end; cloth that is not rumpled has none.
+    int steep=0;int most=0;bool flat_=true;for(int n=0;n<6000;n+=1){int s=1;if(n%3==0){s=700;}int u=(jumble(n,3)*31-15000)*s;int v=(jumble(n,4)*31-15000)*s;P3 w=crease_at(u,v,1000);int e=m_max(m_abs(w.x),m_abs(w.y));most=m_max(most,e);if(e>1400){steep+=1;}P3 z=crease_at(u,v,0);if(z.x!=0||z.y!=0){flat_=false;}}
+    println($"creases lean more than five degrees in {steep/6} thousandths of places, and {most} of 16384 at most");bad+=holds_true("a rumpled cloth is creased but never on end, and one that is not is flat",steep>600&&most<16384&&flat_);
+    // Swags: a cord hangs from one row of leaves to the next, lowest halfway, with pleats below it and nothing above.
+    if(let k=swagged(with_vines(silk_satin(),46,0x3A3020,100),230).finish){int wide=-6400;int h=19200;int halfway=0;int end_=0;for(int up=0;up<4400;up+=8){if(swag_face(k,800,h-up,h,wide,8,o)==1){halfway=up;}if(swag_face(k,300,h-up,h,wide,8,o)==1){end_=up;}}int under=swag_face(k,800,h-400,h,wide,8,o);int over=swag_face(k,800,h-4300,h,wide,8,o);println($"a swag is {halfway/16} mm from the hem halfway and {end_/16} nearer its end");bad+=holds_true("a swag hangs lowest halfway, over pleats",halfway>0&&end_>halfway+300&&under==2&&over==0);}else{bad+=holds_true("swags",false);}
+    // Leaves in metal thread stand off the cloth, by no more than two millimetres or so, and the cloth between them does not.
+    Fabric sprig=with_vines(silk_satin(),46,0x3A3020,100);int up_=0;int flush=0;int tallest=0;if(let k=sprig.finish){for(int n=0;n<4000;n+=1){P3 w=raised_at(sprig,k,jumble(n,5)*6,jumble(n,6)*19,19200,-6400,o);tallest=m_max(tallest,w.z);if(w.z>0){up_+=1;}else{flush+=1;}}}println($"raised in {up_/4} thousandths of places, {tallest} sixteenths of a millimetre at most");bad+=holds_true("leaves stand off the cloth and the cloth between them does not",up_>200&&flush>1000&&tallest>8&&tallest<40);
+    if(bad>0){return 1;}return 0;
+}

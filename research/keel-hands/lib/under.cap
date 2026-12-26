@@ -1,0 +1,56 @@
+// Keel hands: under. The same hand without its skin: bones, the muscles that move them, and the tendons between.
+//
+//   Fleshed s=beneath(h,wrist,RIGHT_HAND,person,things);   s.stand(camera)
+//
+// Each muscle of lib/sinews is drawn once, along the way its tendon goes, and coloured and thickened by how awake it is in the hand
+// itself. Deep red is at rest; bright is at work. A teaching picture: ways are drawn by eye, and no anatomist has checked them. The arms
+// that turn the joints are the figures in lib/sinews, not these ways.
+struct Way_ { Fleshed s;Carved f;int bone;int cord;int age;
+    void bone_(int s,int x1,int y1,int z1,int r1,int x2,int y2,int z2,int r2,int waist){List<P3> p=new List<P3>();List<int> r=new List<int>();Fleshed q=self.s;for(int i=0;i<=16;i+=1){int t=i*1000/16;p.push(q.at_(s,x1+(x2-x1)*t/1000,y1+(y2-y1)*t/1000,z1+(z2-z1)*t/1000));int m=waist;int e=m_abs(t-500)*2;int end=r1;if(t>500){end=r2;}int w=m+(end-m)*(e*e/1000)/1000*(e)/1000;if(i==0||i==16){w=end*45/100;}else if(i==1||i==15){w=end*88/100;}r.push(q.u(w));}tube_(self.f,self.bone,p,r,20,0);}
+    // One muscle: a belly between two shares of its way, tendon for the rest. l: places along the way.
+    void muscle(int m,List<P3> l,int from,int to,int belly,int cord){if(l.len()<2){return;}List<P3> p=eased_line(l,8);int n=p.len();int work=self.s.work(m);int part=self.f.part(OF_FLESH,m,3);int all=0;for(int i=1;i<n;i+=1){all+=far_apart(p[i],p[i-1]);}all=m_max(all,1);
+        List<P3> a=new List<P3>();List<int> ra=new List<int>();List<P3> b=new List<P3>();List<int> rb=new List<int>();List<P3> b2=new List<P3>();List<int> rb2=new List<int>();int gone=0;int full=belly*(1000+work*220/1000)/1000;
+        for(int i=0;i<n;i+=1){if(i>0){gone+=far_apart(p[i],p[i-1]);}int t=gone*1000/all;if(t>=from&&t<=to){int x=(t-from)*1000/m_max(to-from,1);int w=4*x*(1000-x)/1000;a.push(p[i]);ra.push(self.s.u(m_max(full*(300+w*7/10)/1000*root_of(w*1000)/1000,cord)));}if(t>=to-60){b.push(p[i]);rb.push(self.s.u(cord));}if(from>0&&t<=from+60){b2.push(p[i]);rb2.push(self.s.u(cord));}}
+        if(a.len()>1){tube_(self.f,part,a,ra,22,work);}if(b.len()>1){tube_(self.f,self.cord,b,rb,10,0);}if(b2.len()>1){tube_(self.f,self.cord,b2,rb2,10,0);}}
+    P3 a(int s,int x,int y,int z){return self.s.at_(s,x,y,z);}
+}
+export Fleshed beneath(LivingHand h,At_ base,int side,Person_ p,List<Held_> against){
+    Bones b=h.bones_();Laid l=h.laid_();List<At_> f=new List<At_>();for(int i=0;i<PIECES;i+=1){f.push(seat_in(l.at_[i],base,side));}f.push(seat_in(plain_seat(),base,side));
+    Fleshed s=new Fleshed{h:h,base:base,side:side,p:p,c:clay(),f:f,k:q_to(b.size,1000),stout:b.stout,skin:carved(),nails:new List<Carved>(),against:against,inside:none,vein_at:new List<P3>(),vein_r:new List<int>(),vein_of:new List<int>()};Carved c=carved();int bone=c.part(OF_KEY,0xE4D8BC,1);c.parts[bone].extra=520;int cord=c.part(OF_KEY,0xDDD6CC,2);c.parts[cord].extra=300;Way_ w=new Way_{s:s,f:c,bone:bone,cord:cord,age:0};
+    skeleton_(w,b);flexors_(w,b);extensors_(w,b);inside_(w,b);size_up(c);s.inside=c;return s;}
+void skeleton_(Way_ w,Bones b){Fleshed s=w.s;int k=s.k;
+    w.bone_(ON_ARM,10,30,110,125,10,2300,70,90,62);w.bone_(ON_ARM,20,60,-165,75,10,2300,-120,110,58);
+    // the wrist's eight small bones
+    int seed=0;for(int r=0;r<2;r+=1){for(int i=0;i<4;i+=1){int z=150-i*95;int y=-60-r*115;if(i==0||i==3){y+=20;}P3 p=s.at_(0,5-r*4,y,z);List<P3> q=new List<P3>();List<int> t=new List<int>();P3 e=s.at_(0,5-r*4,y-46,z-4);for(int j=0;j<=8;j+=1){q.push(p_mix(s.at_(0,5-r*4,y+46,z),e,j,8));t.push(s.u(root_of(m_max(2600-(j-4)*(j-4)*155,60))));}tube_(w.f,w.bone,q,t,16,seed);if(p.y>0){seed+=1;}}}
+    for(int f=0;f<4;f+=1){P3 r=b.root[f];int x=q_to(r.x,10000)*1000/k;int y=q_to(r.y,10000)*1000/k;int z=q_to(r.z,10000)*1000/k;int cup=0;if(f==RING){cup=cup_of(s,RING)*25/1000;}if(f==LITTLE){cup=cup_of(s,LITTLE)*65/1000;}w.bone_(0,8,-225,z*62/100,68,x-cup,y+8,z,72,38);
+        for(int j=0;j<3;j+=1){int a=piece(f,j);int long_=q_to(b.long_[a],10000)*1000/k;int t=q_to(b.thick[a],10000);if(j==2){w.bone_(a,0,-8,0,t*56/100,6,-long_+58,0,t*42/100,t*26/100);}else{w.bone_(a,0,-10,0,t*72/100,0,-long_+8,0,t*60/100,t*36/100);}}}
+    w.bone_(1,0,-10,0,82,0,-450,0,76,46);w.bone_(2,0,-10,0,74,0,-320,0,62,40);w.bone_(3,0,-10,0,60,4,-200,0,46,30);}
+void flexors_(Way_ w,Bones b){Fleshed s=w.s;int k=s.k;
+    for(int f=0;f<4;f+=1){P3 r=b.root[f];int y=q_to(r.y,10000)*1000/k;int z=q_to(r.z,10000)*1000/k;int c=0;if(f==RING){c=cup_of(s,RING)*25/1000;}if(f==LITTLE){c=cup_of(s,LITTLE)*65/1000;}int a=piece(f,0);int l1=q_to(b.long_[a],10000)*1000/k;int l2=q_to(b.long_[a+1],10000)*1000/k;int l3=q_to(b.long_[a+2],10000)*1000/k;int za=30-f*22;int up=60-f*42;
+        for(int deep=0;deep<2;deep+=1){List<P3> p=new List<P3>();int d=deep*26;p.push(w.a(ON_ARM,-60-d*4,2250,up));p.push(w.a(ON_ARM,-150-d*3,1500,up*12/10));p.push(w.a(ON_ARM,-125-d,700,za*2));p.push(w.a(ON_ARM,-118-d,120,za));p.push(w.a(0,-120-d,-160,za));p.push(w.a(0,-100-d-c/2,(y-160)/2,(z+za)/2));p.push(w.a(0,-96-d-c,y+90,z));p.push(w.a(a,-88-d/2,-l1*35/100,0));p.push(w.a(a,-74-d/3,-l1*85/100,0));p.push(w.a(a+1,-72,-l2*40/100,(deep*2-1)*deep*22));
+            if(deep==0){p.push(w.a(a+1,-60,-l2*92/100,0));p.push(w.a(a+2,-42,-l3*38/100,0));w.muscle(DEEP+f,p,20,480,100,16);}else{w.muscle(SHALLOW+f,p,20,470,94,15);}}}
+    List<P3> p=new List<P3>();p.push(w.a(ON_ARM,-60,2100,130));p.push(w.a(ON_ARM,-110,1000,140));p.push(w.a(ON_ARM,-120,120,110));p.push(w.a(0,-120,-170,110));p.push(w.a(1,-86,-200,-10));p.push(w.a(1,-84,-430,0));p.push(w.a(2,-74,-180,0));p.push(w.a(2,-66,-310,0));p.push(w.a(3,-40,-110,0));w.muscle(THUMB_LONG,p,60,520,92,16);
+    p=new List<P3>();p.push(w.a(ON_ARM,-120,2250,-60));p.push(w.a(ON_ARM,-240,1500,60));p.push(w.a(ON_ARM,-196,600,110));p.push(w.a(ON_ARM,-160,80,120));p.push(w.a(0,-70,-240,110));w.muscle(WRIST_THUMB,p,10,560,105,20);
+    p=new List<P3>();p.push(w.a(ON_ARM,-120,2250,-90));p.push(w.a(ON_ARM,-265,1500,-10));p.push(w.a(ON_ARM,-205,600,25));p.push(w.a(ON_ARM,-176,60,20));p.push(w.a(0,-150,-260,10));w.muscle(WRIST_MID,p,10,470,66,16);
+    p=new List<P3>();p.push(w.a(ON_ARM,-60,2250,-190));p.push(w.a(ON_ARM,-160,1500,-190));p.push(w.a(ON_ARM,-130,600,-200));p.push(w.a(0,-110,-60,-165));w.muscle(WRIST_FAR,p,10,800,112,22);}
+void extensors_(Way_ w,Bones b){Fleshed s=w.s;int k=s.k;
+    for(int f=0;f<4;f+=1){P3 r=b.root[f];int x=q_to(r.x,10000)*1000/k;int y=q_to(r.y,10000)*1000/k;int z=q_to(r.z,10000)*1000/k;int c=0;if(f==RING){c=cup_of(s,RING)*25/1000;}if(f==LITTLE){c=cup_of(s,LITTLE)*65/1000;}int a=piece(f,0);int l1=q_to(b.long_[a],10000)*1000/k;int l2=q_to(b.long_[a+1],10000)*1000/k;
+        for(int own=0;own<2;own+=1){if(own==1&&(f==MIDDLE||f==RING)){continue;}int o=own*-24;List<P3> p=new List<P3>();p.push(w.a(ON_ARM,90,2250,60-f*46+o));p.push(w.a(ON_ARM,205,1500-own*300,70-f*52+o));p.push(w.a(ON_ARM,170,650,40-f*26+o));p.push(w.a(ON_ARM,146,60,30-f*20+o));p.push(w.a(0,x+96-c/2,(y-120)/2,z*60/100+10+o/2));p.push(w.a(0,x+80-c,y+30,z+o/2));p.push(w.a(a,76,-l1*30/100,o/3));p.push(w.a(a,66,-l1*92/100,0));p.push(w.a(a+1,58,-l2*45/100,0));p.push(w.a(a+1,52,-l2*94/100,0));p.push(w.a(a+2,40,-45,0));
+            int m=STRAIGHTENER+f;if(own==1){m=INDEX_OWN;if(f==LITTLE){m=LITTLE_OWN;}}w.muscle(m,p,20,430-own*60,78-own*26,15-own*3);}}
+    List<P3> p=new List<P3>();p.push(w.a(ON_ARM,60,2250,170));p.push(w.a(ON_ARM,110,1600,235));p.push(w.a(ON_ARM,130,600,190));p.push(w.a(ON_ARM,140,60,130));p.push(w.a(0,74,-240,150));w.muscle(WRIST_BACK_LONG,p,10,440,96,20);
+    p=new List<P3>();p.push(w.a(ON_ARM,120,2250,120));p.push(w.a(ON_ARM,190,1500,150));p.push(w.a(ON_ARM,160,500,110));p.push(w.a(ON_ARM,146,60,90));p.push(w.a(0,76,-240,40));w.muscle(WRIST_BACK_SHORT,p,10,520,104,20);
+    p=new List<P3>();p.push(w.a(ON_ARM,60,2250,-170));p.push(w.a(ON_ARM,140,1500,-190));p.push(w.a(ON_ARM,110,600,-200));p.push(w.a(ON_ARM,90,60,-190));p.push(w.a(0,56,-260,-190));w.muscle(WRIST_BACK_FAR,p,10,660,90,20);
+    p=new List<P3>();p.push(w.a(ON_ARM,80,1500,-60));p.push(w.a(ON_ARM,150,900,30));p.push(w.a(ON_ARM,166,300,100));p.push(w.a(ON_ARM,152,60,140));p.push(w.a(1,90,-60,-40));p.push(w.a(1,84,-430,-10));p.push(w.a(2,72,-200,0));p.push(w.a(2,66,-320,0));p.push(w.a(3,44,-60,0));w.muscle(THUMB_BACK,p,20,380,58,15);
+    p=new List<P3>();p.push(w.a(ON_ARM,90,1150,60));p.push(w.a(ON_ARM,150,600,160));p.push(w.a(ON_ARM,96,90,225));p.push(w.a(1,88,-90,50));p.push(w.a(1,80,-430,24));p.push(w.a(2,66,-50,0));w.muscle(THUMB_BACK_SHORT,p,20,480,44,13);
+    p=new List<P3>();p.push(w.a(ON_ARM,90,1500,20));p.push(w.a(ON_ARM,160,800,170));p.push(w.a(ON_ARM,64,100,232));p.push(w.a(1,40,-20,86));p.push(w.a(1,30,-70,80));w.muscle(THUMB_OUT,p,20,640,74,18);}
+void inside_(Way_ w,Bones b){Fleshed s=w.s;int k=s.k;
+    for(int f=0;f<4;f+=1){P3 r=b.root[f];int y=q_to(r.y,10000)*1000/k;int z=q_to(r.z,10000)*1000/k;int c=0;if(f==RING){c=cup_of(s,RING)*25/1000;}if(f==LITTLE){c=cup_of(s,LITTLE)*65/1000;}int a=piece(f,0);int l1=q_to(b.long_[a],10000)*1000/k;
+        List<P3> p=new List<P3>();p.push(w.a(0,-112,-330,z*45/100+16));p.push(w.a(0,-108-c,(y-330)/2,z*75/100+36));p.push(w.a(0,-62-c,y+20,z+66));p.push(w.a(a,10,-l1*45/100,66));p.push(w.a(a,56,-l1*80/100,24));w.muscle(LUMBRICAL+f,p,10,520,30,8);
+        p=new List<P3>();int side=1;p.push(w.a(0,14,-300,z*62/100+52));p.push(w.a(0,4-c/2,(y-300)/2,z*80/100+72));p.push(w.a(0,-20-c,y+20,z+70));p.push(w.a(a,-6,-60*side,66));if(f==INDEX){p=new List<P3>();p.push(w.a(1,20,-200,-60));p.push(w.a(0,20,-480,220));p.push(w.a(0,2,-700,276));p.push(w.a(0,-6,y+10,z+76));p.push(w.a(a,-4,-60,70));w.muscle(THUMBWARD,p,10,860,84,14);}else{w.muscle(THUMBWARD+f,p,10,850,56,11);}
+        p=new List<P3>();if(f==LITTLE){p.push(w.a(0,-70,-120,-200));p.push(w.a(0,-60,-420,-318));p.push(w.a(0,-40-c,y+20,z-76));p.push(w.a(a,-6,-60,-62));w.muscle(FAR_SIDE+f,p,10,860,92,14);}else{p.push(w.a(0,-6,-300,z*62/100-46));p.push(w.a(0,-14-c/2,(y-300)/2,z*80/100-66));p.push(w.a(0,-24-c,y+20,z-70));p.push(w.a(a,-6,-60,-64));w.muscle(FAR_SIDE+f,p,10,850,52,11);}}
+    List<P3> p=new List<P3>();int c=cup_of(s,LITTLE)*65/1000;p.push(w.a(0,-110,-190,-120));p.push(w.a(0,-118-c/2,-480,-250));p.push(w.a(0,-74-c,-740,-330));p.push(w.a(13,-50,-60,-30));w.muscle(LITTLE_BENDER,p,10,860,60,12);
+    // the ball of the thumb, and the fan across the palm
+    p=new List<P3>();p.push(w.a(0,-140,-110,130));p.push(w.a(1,-112,-130,40));p.push(w.a(1,-70,-380,66));p.push(w.a(2,-10,-60,66));w.muscle(THUMB_PAD,p,10,860,92,13);
+    p=new List<P3>();p.push(w.a(0,-138,-190,60));p.push(w.a(1,-124,-180,-50));p.push(w.a(1,-90,-410,-30));p.push(w.a(2,-60,-60,-14));w.muscle(THUMB_BENDER,p,10,860,86,13);
+    p=new List<P3>();p.push(w.a(0,-120,-150,90));p.push(w.a(1,-86,-120,0));p.push(w.a(1,-50,-330,40));w.muscle(THUMB_OPPOSER,p,10,990,96,20);
+    for(int i=0;i<4;i+=1){p=new List<P3>();p.push(w.a(0,-52,-330-i*135,30));p.push(w.a(0,-58,-370-i*110,130));p.push(w.a(1,-50,-370,-88));p.push(w.a(2,-26,-50,-62));w.muscle(THUMB_GRIPPER,p,0,880,48,11);}}

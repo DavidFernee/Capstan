@@ -1,0 +1,25 @@
+// Keel hands: heave. Throwing a heaving line: a coil of light line held in the fingers, swung underarm, and let go.
+//
+//   Heave v=heave(500,12);          a coil of 500 g, 12 m/s at the hand;   v.left_at, v.speed, v.up: when it left, how fast, how steeply
+//
+// The arm swings straight from the shoulder: back, then forward faster and faster. The coil pulls outwards on the fingers with its weight and with
+// what it takes to carry it round, and is held by them alone. When the hand is told to open, the muscles take their time, and the coil goes when
+// the fingers no longer stop it. Nobody says when that is; the thrower learns how early to open, by throwing, until it goes at the angle wanted.
+const int ARM_M=182536110;                          // shoulder to the coil in the fingers: 0.68 m
+export const int HEAVE_BACK=700;export const int HEAVE_MS=1500;const int WANTED_=40;          // when the swing forward begins, ms; the whole of it; degrees above level
+export struct Heave { int grams;int fast;int open_at;int left_at;int speed;int up;int tries;int most;List<List<int>> bends;List<int> arm;          // arm: degrees x 16 from hanging straight down, forwards more than nought; bends: 16384ths of a turn, one row every ten milliseconds
+}
+// The arm's angle, radians, at a time. Forward it gathers speed evenly from 75 degrees behind until it is past the angle of letting go, and then slows.
+int swing_(int t,int fast){int back=deg_(-75);if(t<HEAVE_BACK){return q_mul(back,between_way(t,100,HEAVE_BACK-160));}int w=q_div(Q_ONE*fast,ARM_M);int span=deg_(75+WANTED_+4);int a=q_div(q_mul(w,w)/2,span);int s=(t-HEAVE_BACK)*TICK;int end=q_div(w,a);if(s<=end){return back+q_mul(a,q_mul(s,s))/2;}int over=s-end;int slow=qn(12,100);return back+span+q_mul(q_mul(w,slow),Q_ONE-q_exp(-q_div(over,slow)));}
+export Heave thrown(int grams,int fast,int open_at){
+    Bones b=bones(1000,1000);Wish shut=fist().wrist(-5,0).finger(0,44,1,72,40).finger(1,46,0,74,40).finger(2,48,0,74,40).finger(3,52,0,74,40).thumb(8,40,10,20).firmly(3500);Wish open_=flat_open().wrist(-5,0).thumb(-14,40,2,2).firmly(1500);
+    LivingHand h=living_hand(b,1000,shut.degrees());Will k=will_();int r=170;Held_ coil=held_bar(v_(-390,-850,700),v_(-390,-850,-600),mm_(r));coil.way=v_unit(p3(-Q_ONE/8,-Q_ONE,0));coil.far=mm_(1500);coil.mass=Q_ONE*grams/1000;coil.drag=8*Q_ONE;List<Held_> l=new List<Held_>();l.push(coil);
+    Heave v=new Heave{grams:grams,fast:fast,open_at:open_at,left_at:-1,speed:0,up:0,tries:0,most:0,bends:new List<List<int>>(),arm:new List<int>()};
+    for(int t=0;t<HEAVE_MS;t+=1){int a=swing_(t,fast);int w=(swing_(t+1,fast)-a)*1000;int g=qn(98,10);int out=q_mul(q_mul(w,w),ARM_M)+q_mul(g,q_cos(a));int pull=q_mul(out,Q_ONE*grams/1000);if(v.left_at<0){v.most=q_max(v.most,pull);coil.weight=-pull;}
+        h.upright(p3(q_mul(-q_sin(a),Q_ONE),-q_cos(a),0));
+        if(t%4==0){Wish now=shut;if(t>=open_at){now=open_;}k.order(h,now,4);}h.live(l);
+        if(v.left_at<0&&coil.slid>mm_(700)){v.left_at=t;v.speed=q_to(q_mul(w,ARM_M),1000);v.up=q_to(q_div(a,deg_(1)),1);l.clear();}
+        if(t%10==0){List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(q_to(q_div(h.bend(j),deg_(360)),16384));}v.bends.push(q);v.arm.push(q_to(q_div(a,deg_(1)),16));}}
+    return v;}
+// Throws again and again, opening a little sooner or later each time, until the coil goes within two degrees of the angle wanted.
+export Heave heave(int grams,int fast){int at_=HEAVE_BACK+150;int by=80;Heave best=thrown(grams,fast,at_);int tries=1;while(tries<9&&m_abs(best.up-WANTED_)>2){if(best.left_at<0||best.up>WANTED_){at_-=by;}else{at_+=by;}by=m_max(by*6/10,2);best=thrown(grams,fast,at_);tries+=1;}best.tries=tries;return best;}
