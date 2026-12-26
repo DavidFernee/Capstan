@@ -7,7 +7,7 @@ player needs at that moment.
 |---|---|---|
 | `wet.cap` | The Big Wet | Compass, the objective and where it lies, health, rounds as they are fired, who is speaking, who has noticed you, where a hit came from; at the wheel, speed and the road left |
 | `solo.cap` | First Solo | From outside: speed and height tapes, horizon, where she is really going, power, wheels, flaps. Always: each ring flown or missed, the way to the next, what to do now |
-| `rail.cap` | Flinders Street to Hawthorn | Speed against the limit, the next limit and signal and how far off each is, the line and its stops, the timetable; as a platform comes, where the train will stop if nothing changes |
+| `rail.cap` | Flinders Street to Hawthorn | Speed against the limit, the next limit and signal and how far off each is, a train or a car standing on the line ahead (red once full braking would only just do), the line and its stops, the timetable; as a platform comes, where the train will stop if nothing changes |
 
 `sh examples/shroud/huds/build.sh` makes `build/hud-wet.js`, `hud-solo.js` and `hud-rail.js`, about 200 kB each with nothing to fetch. It needs
 `make build/capstanc` and `pip install ziglang`. Nothing here follows a real aircraft's, vehicle's or railway's display.

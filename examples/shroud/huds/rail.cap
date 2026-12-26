@@ -29,7 +29,9 @@ export const int RAIL_PRESSED = 23;
 export const int RAIL_PAUSED = 24;
 export const int RAIL_SILENT = 25;
 export const int RAIL_SLIP = 26;
-const int SLOTS = 27;
+export const int RAIL_AHEAD = 27;           // metres to what stands on the line; -1 when there is nothing
+export const int RAIL_AHEAD_KIND = 28;      // 0 a train, 1 a car
+const int SLOTS = 29;
 
 export const int RAIL_SAYS = 0;
 export const int RAIL_STOP = 1;             // the next stop's name
@@ -83,6 +85,7 @@ export Display? display_open(int w, int h, int dens, int l, int t, int r, int b,
             Display o = new Display{h: d, figure: hud_face(d, strong, 54, false), head: hud_face(d, strong, 27, true), body: hud_face(d, light, 19, true), small: hud_face(d, light, 14, true),
                 v: new List<int>(SLOTS, 0), says: no_words(), stop: no_words(), talk: spring(0, 16, 64), speed: spring(0, 40, 100), work: spring(0, 16, 64), grip: spring(0, 60, 110), limit: spring(0, 20, 70), rest: spring(0, 10, 56), near: spring(0, 12, 60), spots: no_spots(), lit_for: 1000, limit_for: 1000};
             o.v[RAIL_SIGNAL] = -1;
+            o.v[RAIL_AHEAD] = -1;
             lay_spots(o);
             return o;
         }
@@ -326,6 +329,56 @@ void dial(Display o) {
         if (narrow(o)) { h.run(o.small, h.spare, 0, n, sx, sy - h.px(20), MIDDLE, 0, CHALK, 250); } else { h.run(o.small, h.spare, 0, n, sx, sy + h.px(31), MIDDLE, 0, CHALK, 250); }
     }
     signal(o, x, y, r);
+    ahead(o, x, y, r);
+}
+
+// Something on the line in front: what it is and how far off. Red when full braking from this
+// speed would only just stop short of it.
+void ahead(Display o, int x, int y, int r) {
+    Hud h = o.h;
+    int far = o.v[RAIL_AHEAD];
+    if (far < 0 || far > 800) { return; }
+    int cx = x - r - h.px(94);
+    int cy = y - h.px(12);
+    if (narrow(o)) {
+        cx = x;
+        cy = y - r - h.px(124);
+    }
+    // braking at about a metre a second each second: v * v / 2, with v in m/s
+    int kmh = int_max(o.speed.at, 0) / 256;
+    int needs = kmh * kmh * 10 / 259 + 20;
+    int ink = GOLD;
+    int a = 255;
+    if (far < needs) {
+        ink = HALT;
+        a = breathing(h, 34, 170, 255);
+    }
+    h.box(cx - h.px(25), cy - h.px(25), h.px(50), h.px(50), h.px(9), INK, 215);
+    int was = h.halo;
+    h.halo = 0;
+    h.frame(cx - h.px(25), cy - h.px(25), h.px(50), h.px(50), h.px(9), h.px(2), ink, a);
+    if (o.v[RAIL_AHEAD_KIND] == 1) {
+        // a car, from its side
+        h.box(cx - h.px(16), cy - h.px(2), h.px(32), h.px(9), h.px(3), ink, a);
+        h.line(cx - h.px(9), cy - h.px(2), cx - h.px(5), cy - h.px(9), h.px(3), ink, a);
+        h.line(cx - h.px(5), cy - h.px(9), cx + h.px(5), cy - h.px(9), h.px(3), ink, a);
+        h.line(cx + h.px(5), cy - h.px(9), cx + h.px(10), cy - h.px(2), h.px(3), ink, a);
+        for (int k = -1; k <= 1; k += 2) {
+            h.disc(cx + k * h.px(9), cy + h.px(8), h.px(5), INK, 255);
+            h.disc(cx + k * h.px(9), cy + h.px(8), h.px(3), ink, a);
+        }
+    } else {
+        // the end of a train, on its rails
+        h.box(cx - h.px(12), cy - h.px(17), h.px(24), h.px(27), h.px(6), ink, a);
+        h.box(cx - h.px(8), cy - h.px(12), h.px(16), h.px(9), h.px(2), INK, 255);
+        for (int k = -1; k <= 1; k += 2) {
+            h.disc(cx + k * h.px(7), cy + h.px(4), h.px(2), INK, 255);
+            h.line(cx + k * h.px(7), cy + h.px(12), cx + k * h.px(11), cy + h.px(18), h.px(2), ink, a);
+        }
+    }
+    h.halo = was;
+    int n = distance_words(h, far);
+    h.run(o.small, h.spare, 0, n, cx, cy + h.px(47), MIDDLE, 0, CHALK, 250);
 }
 
 // Two lights, one over the other, as the signals beside this line have them.
