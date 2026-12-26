@@ -69,7 +69,7 @@ export struct Crawl { List<Arm_key> keys;int pull_;int recover;int beats;int kic
     // One leg: t is 1/65536 of its own beat, 0 as the thigh goes down through the middle. How hip and knee share it out is from a kick with both legs together, under water (Yamakawa 2022, README), for want of figures for this one; how far the toes go is from front crawl.
     void leg_(Stance p,int s,int t,int tilt){int a=1-2*s;int k=self.kick;int sn=turn_sine_(t)>>10;int bent=turn_cosine_(t-6400)>>10;int down=turn_cosine_(t)>>10;
         int hip=4500+16300*sn/1024*k/1000;int knee=6500+(23000+29500*bent/1024)*k/1000;int toe=62500+2500*down/1024;int shin=hip-knee;int foot=shin+90000-toe;
-        P3 u=pointed_(hip);P3 v=pointed_(shin);P3 w=pointed_(foot);int cr=turn_cosine_(tilt)>>10;int sr=turn_sine_(tilt)>>10;p.thigh(s,(a*4000*cr+u.z*sr)/1024,u.y,(u.z*cr-a*4000*sr)/1024);p.shin(s,(a*4000*cr+v.z*sr)/1024,v.y,(v.z*cr-a*4000*sr)/1024);p.foot(s,(w.z*sr-a*14000*cr)/1024,w.y,(w.z*cr+a*14000*sr)/1024);p.knee(s,(a*10*cr+99*sr)/1024,-10,(99*cr-a*10*sr)/1024);}
+        P3 u=toes_down_(hip);P3 v=toes_down_(shin);P3 w=toes_down_(foot);int cr=turn_cosine_(tilt)>>10;int sr=turn_sine_(tilt)>>10;p.thigh(s,(a*4000*cr+u.z*sr)/1024,u.y,(u.z*cr-a*4000*sr)/1024);p.shin(s,(a*4000*cr+v.z*sr)/1024,v.y,(v.z*cr-a*4000*sr)/1024);p.foot(s,(w.z*sr-a*14000*cr)/1024,w.y,(w.z*cr+a*14000*sr)/1024);p.knee(s,(a*10*cr+99*sr)/1024,-10,(99*cr-a*10*sr)/1024);}
     Stance at(int phase){Stance p=standing_pose();phase=phase&65535;for(int s=0;s<2;s+=1){if(self.drill==KICKBOARD){self.on_board_(p,s);}else if(s==RIGHT_SIDE&&self.drill==ONE_ARM_DOWN){self.by_side_(p,s);}else{self.arm_(p,s,self.arm_time(s,phase));}}
         // The shoulder of the arm that goes over rolls up; the hips follow by less.
         // They roll further to breathe: 66 degrees against 57 (Payton 1999, README). With one arm, the shoulder that has no arm to bring over rolls up less than half as far.
@@ -96,5 +96,5 @@ export struct Crawl { List<Arm_key> keys;int pull_;int recover;int beats;int kic
     bool mouth_out(int phase){if(self.drill==KICKBOARD){return (phase&65535)<21845;}return m_max(self.breath_(LEFT_SIDE,phase),self.breath_(RIGHT_SIDE,phase))>860;}
 }
 export int eased_in_(int n,int d){int t=m_clamp(n*1024/m_max(d,1),0,1024);return (t*t*(3072-2*t))>>20;}
-P3 pointed_(int thousandths){int a=thousandths*WHOLE_TURN/360000;return p3(0,-((turn_cosine_(a)*100000)>>20),(turn_sine_(a)*100000)>>20);}
+P3 toes_down_(int thousandths){int a=thousandths*WHOLE_TURN/360000;return p3(0,-((turn_cosine_(a)*100000)>>20),(turn_sine_(a)*100000)>>20);}
 export Crawl crawl(){return new Crawl{keys:arm_keys(),pull_:480,recover:250,beats:6,kick:850,side:LEFT_SIDE,slip:0,roll:52,hip:27,drill:WHOLE_STROKE,every:2,nth:0,looks:0,higher:0};}
