@@ -1,0 +1,249 @@
+// Helm: the processor schedule (RFC-schooner-kernel-core.md section 7, KC-D4).
+//
+// Two layers. A fixed frame of time slots, repeated for ever, gives each domain its own share of
+// the processor whatever the others do. Inside a domain, each thread runs on a scheduling
+// context: a budget of time in every period, and a priority. A thread that uses its budget stops
+// until its next period, so a runaway thread spends only its own time.
+//
+// This file holds the decisions, not the hardware: `pick` says which thread runs and for how
+// long, and `charge` records what it used. live.cap acts on them with the processor's clock and
+// timer; callers supply the time.
+//
+// `admit` is run while a system is being configured. It accepts a thread only if every thread in
+// its domain, the new one included, is certain to receive its whole budget before its deadline.
+// The test is fixed-priority response-time analysis against the least processor time the domain's
+// slots supply in any window. It assumes that a context switch inside a domain takes no time:
+// until H1 measures one, budgets have to include it. The cost of switching domains is charged to
+// the slot being entered.
+//
+// All times are whole microseconds. `pick` and `charge` create no objects and every loop in them is
+// bounded by the number of slots or by the number of threads in the running domain, never by
+// another domain's threads.
+
+export const int SCHED_MAX_SLOTS = 64;
+export const int SCHED_MAX_DOMAINS = 16;
+export const int SCHED_MAX_THREADS = 32;          // in one domain
+export const int SCHED_MAX_FRAME = 1000000;       // 1 s
+export const int SCHED_MIN_PERIOD = 100;          // 0.1 ms
+export const int SCHED_MAX_PERIOD = 10000000;     // 10 s
+export const int SCHED_MAX_PRIORITY = 255;
+export const int SCHED_IDLE = -1;
+
+export struct SchedSlot {
+    int domain;
+    int length;
+}
+
+export struct SchedContext {
+    int priority;       // larger runs first; equal priorities run in the order admitted
+    int budget;
+    int period;
+    int deadline;       // counted from the start of each period; at most the period
+    int bound;          // the longest a job can take to receive its budget, from `admit`
+    int remaining;      // budget left in this period
+    int next_release;
+    bool ready;
+    int overruns;       // periods in which the thread wanted more than its budget
+    int missed;         // jobs that did not receive their budget in their period
+}
+
+export struct SchedDomain { List<SchedContext> threads; }
+
+export struct Scheduler {
+    List<SchedSlot> slots;
+    List<SchedDomain> domains;
+    int frame;
+    int switch_cost;
+    int now;
+    int slot;           // the slot `now` falls in
+    int slot_start;
+    bool started;
+    int domain;         // the last decision: who runs, and for how long at most
+    int thread;
+    int allowed;
+}
+
+export enum Admission {
+    Admitted(int thread),
+    Refused(string reason)
+}
+
+// A frame is valid if every slot is longer than the cost of entering it and every domain has a
+// slot: a domain with no time would be a configuration error found only when it failed to run.
+export Scheduler? sched_new(List<SchedSlot> slots, int domains, int switch_cost) {
+    if (slots.len() < 1 || slots.len() > SCHED_MAX_SLOTS) { return none; }
+    if (domains < 1 || domains > SCHED_MAX_DOMAINS) { return none; }
+    if (switch_cost < 0 || switch_cost > SCHED_MAX_FRAME) { return none; }
+    List<bool> served = new List<bool>(domains, false);
+    List<SchedSlot> copy = new List<SchedSlot>();
+    int frame = 0;
+    for (int i = 0; i < slots.len(); i += 1) {
+        SchedSlot s = slots[i];
+        if (s.domain < 0 || s.domain >= domains) { return none; }
+        if (s.length <= switch_cost || s.length > SCHED_MAX_FRAME) { return none; }
+        frame += s.length;
+        served[s.domain] = true;
+        copy.push(new SchedSlot{domain: s.domain, length: s.length});
+    }
+    if (frame > SCHED_MAX_FRAME) { return none; }
+    List<SchedDomain> all = new List<SchedDomain>();
+    for (int d = 0; d < domains; d += 1) {
+        if (!served[d]) { return none; }
+        all.push(new SchedDomain{threads: new List<SchedContext>()});
+    }
+    return new Scheduler{
+        slots: copy, domains: all, frame: frame, switch_cost: switch_cost,
+        now: 0, slot: 0, slot_start: 0, started: false,
+        domain: 0, thread: SCHED_IDLE, allowed: 0
+    };
+}
+
+// The longest a domain can wait to receive `demand` microseconds of processor time, over every
+// moment it could start waiting. The worst moment is the end of one of its own slots: starting
+// earlier in the slot only adds supply at the front.
+int worst_supply_time(Scheduler s, int domain, int demand) {
+    int per_frame = 0;
+    for (int i = 0; i < s.slots.len(); i += 1) {
+        if (s.slots[i].domain == domain) { per_frame += s.slots[i].length - s.switch_cost; }
+    }
+    int whole = (demand - 1) / per_frame;
+    int rest = demand - whole * per_frame;      // 1 to per_frame
+    int worst = 0;
+    for (int from = 0; from < s.slots.len(); from += 1) {
+        if (s.slots[from].domain != domain) { continue; }
+        int left = rest;
+        int t = 0;
+        for (int k = 1; k <= s.slots.len() && left > 0; k += 1) {
+            SchedSlot slot = s.slots[(from + k) % s.slots.len()];
+            if (slot.domain != domain) { t += slot.length; continue; }
+            int usable = slot.length - s.switch_cost;
+            if (left > usable) {
+                left -= usable;
+                t += slot.length;
+            } else {
+                t += s.switch_cost + left;
+                left = 0;
+            }
+        }
+        if (t > worst) { worst = t; }
+    }
+    return whole * s.frame + worst;
+}
+
+// The response-time bound of thread `who`, or 0 if it can exceed its deadline. The loop ends
+// because the bound only grows and stops at the deadline.
+int response_bound(Scheduler s, int domain, List<SchedContext> threads, int who) {
+    SchedContext me = threads[who];
+    int t = worst_supply_time(s, domain, me.budget);
+    while (t <= me.deadline) {
+        int demand = me.budget;
+        for (int j = 0; j < threads.len(); j += 1) {
+            SchedContext other = threads[j];
+            if (j == who || other.priority < me.priority) { continue; }
+            demand += ((t + other.period - 1) / other.period) * other.budget;
+        }
+        int next = worst_supply_time(s, domain, demand);
+        if (next <= t) { return t; }
+        t = next;
+    }
+    return 0;
+}
+
+// Add a thread to a domain, or refuse and change nothing. Threads are added before the first
+// `pick`; the set is then fixed.
+export Admission sched_admit(Scheduler s, int domain, int priority, int budget, int period, int deadline) {
+    if (s.started) { return Admission.Refused("the schedule is already running"); }
+    if (domain < 0 || domain >= s.domains.len()) { return Admission.Refused("no such domain"); }
+    if (priority < 0 || priority > SCHED_MAX_PRIORITY) { return Admission.Refused("priority out of range"); }
+    if (period < SCHED_MIN_PERIOD || period > SCHED_MAX_PERIOD) { return Admission.Refused("period out of range"); }
+    if (deadline < 1 || deadline > period) { return Admission.Refused("deadline is not within the period"); }
+    if (budget < 1 || budget > deadline) { return Admission.Refused("budget is not within the deadline"); }
+    List<SchedContext> threads = s.domains[domain].threads;
+    if (threads.len() >= SCHED_MAX_THREADS) { return Admission.Refused("the domain is full"); }
+    int me = threads.len();
+    threads.push(new SchedContext{
+        priority: priority, budget: budget, period: period, deadline: deadline, bound: 0,
+        remaining: 0, next_release: 0, ready: false, overruns: 0, missed: 0
+        });
+    List<int> bounds = new List<int>();
+    for (int i = 0; i < threads.len(); i += 1) {
+        int bound = response_bound(s, domain, threads, i);
+        if (bound == 0) {
+            SchedContext _dropped = threads.remove_at(me);
+            if (i == me) { return Admission.Refused("it could miss its deadline"); }
+            return Admission.Refused("another thread could miss its deadline");
+        }
+        bounds.push(bound);
+    }
+    for (int i = 0; i < threads.len(); i += 1) { threads[i].bound = bounds[i]; }
+    return Admission.Admitted(me);
+}
+
+export SchedContext sched_context(Scheduler s, int domain, int thread) {
+    return s.domains[domain].threads[thread];
+}
+
+// Start any periods of this domain's threads that have begun. A domain that was away for several
+// periods catches up by arithmetic, so the work does not depend on how long it was away.
+void release_due(Scheduler s, List<SchedContext> threads) {
+    for (int i = 0; i < threads.len(); i += 1) {
+        SchedContext c = threads[i];
+        if (s.now < c.next_release) { continue; }
+        int begun = (s.now - c.next_release) / c.period + 1;
+        if (c.ready) { c.missed += 1; }
+        c.missed += begun - 1;
+        c.next_release += begun * c.period;
+        c.remaining = c.budget;
+        c.ready = true;
+    }
+}
+
+// Decide who runs now. Afterwards `domain` and `thread` name the thread (SCHED_IDLE if none may
+// run) and `allowed` is the time after which the kernel must decide again: the end of the slot,
+// the end of the thread's budget, or the start of another period in the same domain.
+export void sched_pick(Scheduler s) {
+    s.started = true;
+    SchedSlot slot = s.slots[s.slot];
+    s.domain = slot.domain;
+    s.thread = SCHED_IDLE;
+    int usable_from = s.slot_start + s.switch_cost;
+    if (s.now < usable_from) {                  // flushing and padding on entry to the slot
+        s.allowed = usable_from - s.now;
+        return;
+    }
+    List<SchedContext> threads = s.domains[slot.domain].threads;
+    release_due(s, threads);
+    s.allowed = s.slot_start + slot.length - s.now;
+    for (int i = 0; i < threads.len(); i += 1) {
+        SchedContext c = threads[i];
+        if (c.next_release - s.now < s.allowed) { s.allowed = c.next_release - s.now; }
+        if (c.ready && (s.thread == SCHED_IDLE || c.priority > threads[s.thread].priority)) { s.thread = i; }
+    }
+    if (s.thread != SCHED_IDLE && threads[s.thread].remaining < s.allowed) {
+        s.allowed = threads[s.thread].remaining;
+    }
+}
+
+// Record that `used` microseconds passed since the last `pick`. `done` says the thread finished
+// this period's work; what is left of its budget is given up, not saved. Returns false and
+// changes nothing if `used` is not between 1 and the time allowed.
+export bool sched_charge(Scheduler s, int used, bool done) {
+    if (used < 1 || used > s.allowed) { return false; }
+    if (s.thread != SCHED_IDLE) {
+        SchedContext c = s.domains[s.domain].threads[s.thread];
+        c.remaining -= used;
+        if (done) {
+            c.ready = false;
+        } else if (c.remaining == 0) {
+            c.ready = false;
+            c.overruns += 1;
+        }
+    }
+    s.now += used;
+    s.allowed = 0;                              // a decision is charged once
+    if (s.now - s.slot_start >= s.slots[s.slot].length) {
+        s.slot_start += s.slots[s.slot].length;
+        s.slot = (s.slot + 1) % s.slots.len();
+    }
+    return true;
+}

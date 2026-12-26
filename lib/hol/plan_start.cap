@@ -1,0 +1,531 @@
+// Schooner starts safely or not at all (docs/schooner/RFC-schooner-robot.md section 6, theorem PC-3).
+//
+// kernel/helm/plan.cap hands out a running system in one place, straight after its function
+// `starts_safely` has passed that system. tools/hol_plan_check.py reads that function and all it calls
+// into the terms this file uses, and refuses a source in which a system could start any other way. So
+// what is proved here of a system that passes is true of every system that starts, whatever its plan.
+//
+// The names of the terms are explained at the top of the tool. In the statements W is all of them:
+//
+//     PLACE w v       v is a real place in the list that w describes, and not OBJ_NONE
+//     BOOKS           a state speaks only of places the kernel has: outside its lists every number is
+//                     0, and `slot_in` gives no slot for a number outside the table
+//     ALLOWS i o b r  what the role of program i allows:
+//                       - o is the motors' registers, i is the motor driver and r is to read or write; or
+//                       - o is a door, and either i serves it and r is to receive, or i's role may use
+//                         it, r is to send, and b is i's own badge
+//     ROLES p o b r   thread p is a program whose role allows it
+//     CONNECTED q o r a program in role q holds right r to object o
+//
+//     |- BOOKS ==> STARTS_SAFELY W ==> SOUND al si k                                        (sound)
+//     |- BOOKS ==> STARTS_SAFELY W ==> WITHIN ROLES (HOLDS al si has k)                     (within)
+//     |- FIT POWER (SUC 0) ROLES: the roles give nobody a power                             (fit)
+//     |- the first two, and then after any KERNEL_RUN what anyone holds is within ROLES     (stays)
+//     |- what a program holds then, its own role allows                                     (each)
+//     |- and so only the motion gate can send to the motor driver, only the reset control can reach
+//        the gate's reset, only the controller can command a movement, only the stop controller can
+//        lower, and only the motor driver holds the registers           (motors, reset, command, lower, registers)
+//     |- and if it is a robot, its safety parts are there and connected                     (robot)
+//
+// This is about the source, like authority_kernel.cap: it relies on the two tools' reading of it and on
+// the compiler. That `may_use` says the right thing is a decision, not a theorem.
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+
+import "authority_kernel.cap";
+import "facts.cap";
+import "plan_check.cap";
+
+export struct PlanStart {
+    AuthorityKernel a;
+    List<Thm> numbers;      // the choices and rights as numbers, which tell them apart
+    List<Thm> doors;        // the doors alone as numbers, so that roles keep their names
+    List<Thm> books;        // the three facts of BOOKS
+    List<Thm> passed;       // the parts of STARTS_SAFELY: counts, tables, roles, distinct, robot
+    Thm? same_slot;         // own_slot has one answer
+    Thm? inside;            // a slot that a thread owns has a number inside its table
+    Thm? sound;
+    Thm? allowed;
+    Thm? within;
+    Thm? fit;
+    Thm? stays;
+    Thm? each;
+    Thm? motors;
+    Thm? reset;
+    Thm? command;
+    Thm? lower;
+    Thm? registers;
+    Thm? robot;
+}
+
+const string BOOKS = "BOOKS si inn ins inp k";
+const string ROLES = "ROLES ing ro th dr rg";
+const string HELD = "HOLDS al si has k";
+const string OWN = "OWN_SLOT al si k p n s";
+// What a role may hold: i is the program, and d the door if the object is one.
+const string DRIVES = "o = rg /\\ ro i = ROLE_MotorDriver /\\ (r = MAY_READ \\/ r = MAY_WRITE)";
+const string USES = "(SERVES (ro i) d /\\ r = MAY_RECEIVE) \\/ (MAY_USE (ro i) d /\\ r = MAY_SEND /\\ b = SUC i)";
+const string TALKS = "IS_DOOR d /\\ o = dr d /\\ (" + USES + ")";
+
+string world(string name) { return name + " " + PLAN_WORLD; }
+
+string starts() { return world("STARTS_SAFELY"); }
+
+// All that the start is assumed to say, for the head of a rule.
+List<string> begun() { return texts(BOOKS, starts(), "", ""); }
+
+export PlanStart plan_start_theory() { return plan_start_from(authority_kernel_theory()); }
+
+// The same from a.within alone, the one theorem about the kernel's operations that is used here.
+export PlanStart plan_start_from(AuthorityKernel a) {
+    PlanStart p = new PlanStart{
+        a: a, numbers: new List<Thm>(), doors: new List<Thm>(), books: new List<Thm>(), passed: new List<Thm>(), same_slot: none, inside: none, sound: none, allowed: none, within: none, fit: none, stays: none, each: none,
+        motors: none, reset: none, command: none, lower: none, registers: none, robot: none
+    };
+    ps_words(p);
+    ps_slots(p);
+    ps_sound(p);
+    ps_within(p);
+    ps_fit(p);
+    ps_stays(p);
+    ps_each(p);
+    p.motors = only_role(p, "DOOR_Motors", "ROLE_MotionGate");
+    p.reset = only_role(p, "DOOR_Reset", "ROLE_ResetControl");
+    p.command = only_role(p, "DOOR_Command", "ROLE_Controller");
+    p.lower = only_role(p, "DOOR_Lower", "ROLE_StopController");
+    ps_registers(p);
+    ps_robot(p);
+    return p;
+}
+
+void choices(PlanStart p, string of, int from) {
+    List<string> names = plan_choices(of);
+    string any = "";
+    for (int i = 0; i < names.len(); i += 1) {
+        define(p.a, names[i], numeral(i + from));
+        add_all(p.numbers, thms(definition(p.a, names[i]), none, none, none));
+        if (of == "Door") { add_all(p.doors, thms(definition(p.a, names[i]), none, none, none)); }
+        if (i > 0) { any = any + " \\/ "; }
+        any = any + "d = " + names[i];
+    }
+    if (of == "Door") { define(p.a, "IS_DOOR", "\\d. " + any); }
+}
+
+void ps_words(PlanStart p) {
+    AuthorityKernel a = p.a;
+    ctx_vars(a.ctx, "inn", "(num -> num) -> num -> num -> bool");
+    ctx_vars(a.ctx, "pg ro th dr", "num -> num");
+    ctx_vars(a.ctx, "ins inp ing w", "num -> bool");
+    ctx_vars(a.ctx, "ed rg " + PLAN_NUMBERS, "num");
+    ctx_vars(a.ctx, "bal", "bool");
+    choices(p, "Edition", 0);
+    choices(p, "Role", 0);
+    choices(p, "Door", 1);
+    List<string> rights = kernel_rights();
+    for (int i = 0; i < rights.len(); i += 1) { add_all(p.numbers, thms(definition(a, rights[i]), none, none, none)); }
+    add_all(p.numbers, a.rw);
+    add_all(p.doors, a.rw);
+    define(a, "PLACE", "\\w x. ~(x = 0) /\\ w x");
+    define(a, "SERVES", plan_serves());
+    define(a, "MAY_USE", plan_may_use());
+    List<PlanCheck> checks = plan_checks();
+    for (int i = 0; i < checks.len(); i += 1) { define(a, checks[i].name, "\\" + checks[i].params + ". " + checks[i].says); }
+    define(a, "BOOKS", "\\si inn ins inp k. (!g c n. ~(PLACE (inn (k Page_pages) c) n) ==> si (k Page_pages) c n = 0) /\\ (!p. ~(PLACE inp p) ==> k Page_cnode p = 0) /\\ (!s. ~(PLACE ins s) ==> k Slot_epoch s = 0 /\\ k Slot_parent s = 0)");
+    define(a, "ALLOWS", "\\ro dr rg i o b r. (" + DRIVES + ") \\/ (?d. " + TALKS + ")");
+    define(a, "ROLES", "\\ing ro th dr rg p o b r. ?i. PLACE ing i /\\ th i = p /\\ ALLOWS ro dr rg i o b r");
+    define(a, "CONNECTED", "\\al si has k ing ro th q o r. ?i b. PLACE ing i /\\ ro i = q /\\ HOLDS al si has k (th i) o b r");
+    p.books = parts_of(unfolded(a, "BOOKS", BOOKS));
+    p.passed = parts_of(unfolded(a, "STARTS_SAFELY", starts()));
+}
+
+// ---- Small steps ----
+
+// What is left of |- ?x. P x once x is called v: P v, assumed.
+Thm? called(PlanStart p, Thm? some, string v) {
+    if (let ex = concl_of(some)) {
+        if (let lam = hol_rand(ex)) {
+            if (let inner = open_with(lam, ak(p.a, v))) { return hol_assume(inner); }
+        }
+    }
+    return none;
+}
+
+Thm? chosen(PlanStart p, string v, Thm? some, Thm? th) { return choose(ak(p.a, v), some, th); }
+
+Thm? one_of(PlanStart p, string goal, List<Thm> facts) { return follows(facts, ak(p.a, goal)); }
+
+// |- goal, from proofs of it that assume c and ~c
+Thm? whether(PlanStart p, string c, Thm? yes, Thm? no) { return disj_cases(spec(ak(p.a, c), excluded_middle()), yes, no); }
+
+// |- goal, from |- ?x. P x at x = t
+Thm? shown(PlanStart p, string goal, string t, Thm? th) { return exists_intro(ak(p.a, goal), ak(p.a, t), th); }
+
+Thm? opened(PlanStart p, string name, Thm? th) { return eq_mp(meaning(p.a, name, world(name)), th); }
+
+// ---- Slots ----
+
+void ps_slots(PlanStart p) {
+    AuthorityKernel a = p.a;
+    Thm? table = match_mp(match_mp(a.table, given(a, OWN)), given(a, "~(s = 0)"));
+    List<Thm> t = parts_of(table);
+    Thm? other = unfolded(a, "OWN_SLOT", "OWN_SLOT al si k p n c");
+    Thm? c = one_of(p, "c = si (k Page_pages) (k Page_cnode p) n", thms(t[0], t[1], t[2], other));
+    p.same_slot = rule(a, "al si k p n s c", texts(OWN, "~(s = 0)", "OWN_SLOT al si k p n c", ""), trans(c, sym(t[3])));
+
+    // the slot is not 0, so BOOKS has its number inside the table
+    Thm? outside = at(a, "g", p.books[0]);
+    outside = spec(ak(a, "n"), spec(ak(a, "k Page_cnode p"), outside));
+    Thm? some = eq_mp(rewrite_with(thms(t[3], none, none, none), ak(a, "~(s = 0)")), given(a, "~(s = 0)"));
+    Thm? inside = one_of(p, "PLACE (inn (k Page_pages) (k Page_cnode p)) n", thms(outside, some, none, none));
+    Thm? thread = one_of(p, "PLACE inp p", thms(at(a, "p", p.books[1]), t[0], none, none));
+    p.inside = rule(a, "p n s", texts(OWN, "~(s = 0)", "", ""), conj(t[0], conj(inside, thread)));
+}
+
+// ---- The state is one the proofs are about ----
+
+void ps_sound(PlanStart p) {
+    AuthorityKernel a = p.a;
+    List<Thm> says = p.passed;
+
+    Thm? counts = at(a, "s", opened(p, "COUNTS_IN_ORDER", says[0]));
+    string link = "LINK k s";
+    Thm? means = meaning(a, "LINK", link);
+    Thm? inside = none;
+    if (let m = concl_of(means)) {
+        if (let r = rhs_of(m)) { inside = follows(thms(mp(counts, given(a, "PLACE ins s")), none, none, none), r); }
+    }
+    inside = eq_mp(sym(means), inside);
+    List<Thm> blank = parts_of(mp(at(a, "s", p.books[2]), given(a, "~(PLACE ins s)")));
+    add_all(blank, thms(definition(a, "LINK"), none, none, none));
+    add_all(blank, a.rw);
+    if (let least = a.num.nm.et.dt.ot.le_0) { add_all(blank, thms(gen(ak(a, "n"), eqt_intro(at(a, "n", least))), none, none, none)); }
+    Thm? links = gen(ak(a, "s"), whether(p, "PLACE ins s", inside, eqt_elim(rewrite_with(blank, ak(a, link)))));
+
+    Thm? row = at(a, "p", opened(p, "TABLES_APART", says[1]));
+    Thm? has_one = given(a, "~(k Page_cnode p = 0)");
+    row = mp(row, one_of(p, "PLACE inp p", thms(at(a, "p", p.books[1]), has_one, none, none)));
+    List<Thm> thread = parts_of(not_first(row, has_one));
+    Thm? tables = rule(a, "p", texts("~(k Page_cnode p = 0)", "", "", ""), thread[0]);
+
+    // a slot that p owns lies on the page of p's table
+    List<Thm> owns = parts_of(unfolded(a, "OWNS", "OWNS al si k p s"));
+    List<Thm> where = parts_of(mp(mp(at(a, "p n s", p.inside), given(a, OWN)), owns[0]));
+    Thm? slot = mp(at(a, "n", thread[2]), where[1]);
+    List<Thm> c = parts_of(called(p, slot, "c"));
+    Thm? is_s = mp(mp(mp(at(a, "al si k p n s c", p.same_slot), given(a, OWN)), owns[0]), c[0]);
+    Thm? page = not_first(rewrite_rule(thms(is_s, none, none, none), c[1]), owns[0]);
+    page = chosen(p, "c", slot, page);
+    page = mp(disch(ak(a, "~(k Page_cnode p = 0)"), page), where[0]);
+    Thm? home = rule(a, "p s", texts("OWNS al si k p s", "", "", ""), chosen(p, "n", owns[1], page));
+    Thm? shared = trans(sym(match_mp(home, given(a, "OWNS al si k p s"))), match_mp(home, given(a, "OWNS al si k q s")));
+    Thm? apart = rule(a, "p q s", texts("OWNS al si k p s", "OWNS al si k q s", "", ""), shared);
+
+    p.sound = rule(a, "", begun(), folded(a, "SOUND", "SOUND al si k", conj(links, conj(tables, apart))));
+}
+
+// |- q, from |- p \/ q and |- ~p
+Thm? not_first(Thm? either, Thm? no) {
+    if (let e = concl_of(either)) {
+        if (let sides = dest_binop(or_const(), e)) { return follows(thms(either, no, none, none), sides.body); }
+    }
+    return none;
+}
+
+// ---- What each program holds is within its role ----
+
+void ps_within(PlanStart p) {
+    AuthorityKernel a = p.a;
+    ps_allowed(p);
+    List<Thm> says = p.passed;
+    string holds = HELD + " p o b r";
+    Thm? held = unfolded(a, "HOLDS", holds);
+    List<Thm> h = parts_of(called(p, held, "s"));       // owns, works, object, badge, right
+    List<Thm> owns = parts_of(eq_mp(meaning(a, "OWNS", "OWNS al si k p s"), h[0]));
+    List<Thm> where = parts_of(mp(mp(at(a, "p n s", p.inside), given(a, OWN)), owns[0]));
+    Thm? row = mp(at(a, "p", opened(p, "TABLES_APART", says[1])), where[2]);
+    Thm? listed = parts_of(not_first(row, where[0]))[1];
+    listed = eq_mp(meaning(a, "IS_PROGRAM", world("IS_PROGRAM") + " p"), listed);
+    List<Thm> prog = parts_of(called(p, listed, "i"));
+    Thm? role = eq_mp(meaning(a, "WITHIN_ROLE", world("WITHIN_ROLE") + " i"), mp(at(a, "i", says[2]), prog[0]));
+    role = rewrite_rule(thms(prog[1], none, none, none), role);
+    Thm? slot = mp(at(a, "n", not_first(role, where[0])), where[1]);
+    List<Thm> c = parts_of(called(p, slot, "c"));
+    Thm? is_s = mp(mp(mp(at(a, "al si k p n s c", p.same_slot), given(a, OWN)), owns[0]), c[0]);
+    Thm? may = rewrite_rule(thms(is_s, none, none, none), c[1]);
+    may = one_of(p, world("ALLOWED") + " i s", thms(may, owns[0], h[1], none));
+    Thm? fits = mp(mp(at(a, "i s r", p.allowed), may), h[4]);
+    fits = rewrite_rule(thms(h[2], h[3], none, none), fits);
+    string inner = "(" + DRIVES + ") \\/ (?d. " + TALKS + ")";
+    Thm? ok = shown(p, "?i. PLACE ing i /\\ th i = p /\\ (" + inner + ")", "i", conj(prog[0], conj(prog[1], fits)));
+    ok = folded(a, "ROLES ALLOWS", ROLES + " p o b r", ok);
+    ok = chosen(p, "s", held, chosen(p, "n", owns[1], chosen(p, "i", listed, chosen(p, "c", slot, ok))));
+    ok = folded(a, "WITHIN", "WITHIN (" + ROLES + ") (" + HELD + ")", rule(a, "p o b r", texts(holds, "", "", ""), ok));
+    p.within = rule(a, "", begun(), ok);
+}
+
+// |- !i s r. ALLOWED W i s ==> has (k Slot_rights s) r ==> what ROLES asks of i, for slot s
+void ps_allowed(PlanStart p) {
+    AuthorityKernel a = p.a;
+    string mask = world("ALLOWED") + " i s";
+    Thm? may = unfolded(a, "ALLOWED", mask);
+    Thm? right = given(a, "has (k Slot_rights s) r");
+    string object = "k Slot_object s";
+    string drives = object + " = rg /\\ ro i = ROLE_MotorDriver /\\ (r = MAY_READ \\/ r = MAY_WRITE)";
+    string serves = "SERVES (ro i) d /\\ r = MAY_RECEIVE";
+    string uses = "MAY_USE (ro i) d /\\ r = MAY_SEND /\\ k Slot_badge s = SUC i";
+    string talks = "?d. IS_DOOR d /\\ " + object + " = dr d /\\ ((" + serves + ") \\/ (" + uses + "))";
+    if (let m = concl_of(may)) {
+        if (let ways = dest_binop(or_const(), m)) {
+            List<Thm> reg = parts_of(hol_assume(ways.var));
+            Thm? drive = disj1(conj(reg[0], conj(reg[1], mp(at(a, "r", reg[2]), right))), ak(a, talks));
+            List<Thm> door = parts_of(hol_assume(ways.body));
+            List<Thm> d = parts_of(called(p, door[1], "d"));    // is a door, is the object, serves or uses
+            if (let how = concl_of(d[2])) {
+                if (let two = dest_binop(or_const(), how)) {
+                    List<Thm> s = parts_of(hol_assume(two.var));
+                    List<Thm> u = parts_of(hol_assume(two.body));
+                    Thm? receives = disj1(conj(s[0], mp(at(a, "r", s[1]), right)), ak(a, uses));
+                    Thm? sends = disj2(ak(a, serves), conj(u[0], conj(mp(at(a, "r", u[1]), right), u[2])));
+                    Thm? talk = shown(p, talks, "d", conj(d[0], conj(d[1], disj_cases(d[2], receives, sends))));
+                    talk = disj2(ak(a, drives), chosen(p, "d", door[1], talk));
+                    p.allowed = rule(a, "i s r", texts(mask, "has (k Slot_rights s) r", "", ""), disj_cases(may, drive, talk));
+                }
+            }
+        }
+    }
+}
+
+// ---- The roles give nobody a power, and nobody a choice of badge ----
+
+// The meaning of ROLES p o b r, with i named: its three parts.
+List<Thm> role_parts(PlanStart p, Thm? means) { return parts_of(called(p, means, "i")); }
+
+// |- goal, from proofs of it that assume the two ways a role allows something
+Thm? each_way(PlanStart p, Thm? ways, Thm? drives, Thm? talks) {
+    if (let c = concl_of(ways)) {
+        if (let two = dest_binop(or_const(), c)) { return disj_cases(ways, drives, chosen(p, "d", hol_assume(two.body), talks)); }
+    }
+    return none;
+}
+
+void ps_fit(PlanStart p) {
+    AuthorityKernel a = p.a;
+    // a right that a role allows is one of four, and none of them is a power
+    string allowed = ROLES + " p o b r";
+    Thm? means = unfolded(a, "ROLES ALLOWS", allowed);
+    List<Thm> i = role_parts(p, means);
+    Thm? drives = disj1(conjunct2(conjunct2(given(a, DRIVES))), ak(a, "r = MAY_RECEIVE \\/ r = MAY_SEND"));
+    Thm? talks = one_of(p, "r = MAY_RECEIVE \\/ r = MAY_SEND", thms(parts_of(given(a, TALKS))[2], none, none, none));
+    talks = disj2(ak(a, "r = MAY_READ \\/ r = MAY_WRITE"), talks);
+    Thm? right = chosen(p, "i", means, each_way(p, i[2], drives, talks));
+    List<string> rights = texts("MAY_READ", "MAY_WRITE", "MAY_RECEIVE", "MAY_SEND");
+    List<Thm> no = new List<Thm>();
+    for (int j = 0; j < rights.len(); j += 1) {
+        List<Thm> rules = thms(given(a, "r = " + rights[j]), definition(a, "POWER"), none, none);
+        add_all(rules, p.numbers);
+        add_all(no, thms(eqt_elim(rewrite_with(rules, ak(a, "~(POWER r)"))), none, none, none));
+    }
+    Thm? calm = disj_cases(right, disj_cases(given(a, "r = MAY_READ \\/ r = MAY_WRITE"), no[0], no[1]), disj_cases(given(a, "r = MAY_RECEIVE \\/ r = MAY_SEND"), no[2], no[3]));
+    calm = rule(a, "p o b r", texts(allowed, "", "", ""), calm);
+
+    // what is allowed with the empty badge does not depend on the badge: a sender's badge is not empty
+    string empty = ROLES + " p o (SUC 0) r";
+    Thm? was = unfolded(a, "ROLES ALLOWS", empty);
+    List<Thm> w = role_parts(p, was);
+    string any = "(" + DRIVES + ") \\/ (?d. " + TALKS + ")";
+    string blank = "IS_DOOR d /\\ o = dr d /\\ ((SERVES (ro i) d /\\ r = MAY_RECEIVE) \\/ (MAY_USE (ro i) d /\\ r = MAY_SEND /\\ SUC 0 = SUC i))";
+    Thm? badge = rewrite_with(a.rw, ak(a, "SUC 0 = SUC i"));
+    Thm? real = conjunct1(eq_mp(meaning(a, "PLACE", "PLACE ing i"), w[0]));
+    Thm? never = eq_mp(ap_term_not(badge), not_sym(real));
+    List<Thm> says = parts_of(given(a, blank));
+    Thm? same = conj(says[0], conj(says[1], one_of(p, USES, thms(says[2], never, none, none))));
+    same = disj2(ak(a, DRIVES), shown(p, "?d. " + TALKS, "d", same));
+    Thm? all = each_way(p, w[2], disj1(given(a, DRIVES), ak(a, "?d. " + TALKS)), same);
+    all = shown(p, "?i. PLACE ing i /\\ th i = p /\\ (" + any + ")", "i", conj(w[0], conj(w[1], all)));
+    all = folded(a, "ROLES ALLOWS", allowed, chosen(p, "i", was, all));
+    all = rule(a, "p o b r", texts(empty, "", "", ""), all);
+    p.fit = folded(a, "FIT", "FIT POWER (SUC 0) (" + ROLES + ")", conj(calm, all));
+}
+
+// |- ~q = ~p, from |- p = q
+Thm? ap_term_not(Thm? th) {
+    if (let n = not_const()) { return sym(ap_term(n, th)); }
+    return none;
+}
+
+// |- ~(y = x), from |- ~(x = y)
+Thm? not_sym(Thm? th) {
+    if (let t = th) { return follows_sym(t); }
+    return none;
+}
+
+// ---- For ever ----
+
+void ps_stays(PlanStart p) {
+    AuthorityKernel a = p.a;
+    Thm? run = at(a, "al si has", a.within);
+    run = at(a, "k u", spec(ak(a, ROLES), run));
+    run = mp(mp(mp(run, p.fit), undisch(undisch(p.sound))), undisch(undisch(p.within)));
+    run = mp(run, given(a, "KERNEL_RUN al si has k u"));
+    Thm? now = eq_mp(meaning(a, "WITHIN", "WITHIN (" + ROLES + ") (HOLDS al si has u)"), run);
+    List<string> from = begun();
+    from.push("KERNEL_RUN al si has k u");
+    p.stays = rule(a, "u", from, now);
+}
+
+// ROLES of what is held after a run, opened: its three parts for a program i.
+Thm? held_later(PlanStart p, string object, string right) {
+    AuthorityKernel a = p.a;
+    Thm? now = at(a, "u", p.stays);
+    now = mp(undisch(undisch(now)), given(a, "KERNEL_RUN al si has k u"));
+    now = spec(ak(a, right), at(a, "b", spec(ak(a, object), at(a, "p", now))));
+    now = mp(now, given(a, "HOLDS al si has u p (" + object + ") b " + right));
+    return eq_mp(meaning(a, "ROLES ALLOWS", ROLES + " p (" + object + ") b " + right), now);
+}
+
+Thm? is_door(PlanStart p, string door) {
+    List<Thm> rules = thms(definition(p.a, "IS_DOOR"), none, none, none);
+    add_all(rules, p.numbers);
+    return eqt_elim(rewrite_with(rules, ak(p.a, "IS_DOOR " + door)));
+}
+
+// Two programs in this role are one, so whoever holds what only it may is program j.
+Thm? only_program(PlanStart p, string role, Thm? is_role, List<Thm> i) {
+    AuthorityKernel a = p.a;
+    List<Thm> apart = parts_of(opened(p, "ALL_DISTINCT", p.passed[3]));
+    Thm? pair = mp(at(a, "j", mp(at(a, "i", apart[0]), i[0])), given(a, "PLACE ing j"));
+    Thm? same = trans(is_role, sym(given(a, "ro j = " + role)));
+    Thm? agent = not_from_numbers(p, role + " = ROLE_Agent");
+    agent = eq_mp(sym(ap_not(ap_thm(ap_eq(p, is_role), ak(a, "ROLE_Agent")))), agent);
+    Thm? is_j = one_of(p, "i = j", thms(pair, same, agent, none));
+    return trans(sym(i[1]), ap_term(ak(a, "th"), is_j));
+}
+
+Thm? ap_eq(PlanStart p, Thm? th) {
+    if (let e = hol_rator(ak(p.a, "n = n"))) {
+        if (let eq = hol_rator(e)) { return ap_term(eq, th); }
+    }
+    return none;
+}
+
+Thm? ap_not(Thm? th) {
+    if (let n = not_const()) { return ap_term(n, th); }
+    return none;
+}
+
+// |- ~(x = y), for two choices that are different numbers
+Thm? not_from_numbers(PlanStart p, string eq) { return eqt_elim(rewrite_with(p.numbers, ak(p.a, "~(" + eq + ")"))); }
+
+// A thread is one program's, so what it holds after a run is within that program's own role.
+void ps_each(PlanStart p) {
+    AuthorityKernel a = p.a;
+    string holds = "HOLDS al si has u (th j) o b r";
+    Thm? now = at(a, "o b r", spec(ak(a, "th j"), mp(undisch(undisch(at(a, "u", p.stays))), given(a, "KERNEL_RUN al si has k u"))));
+    Thm? some = eq_mp(meaning(a, "ROLES", ROLES + " (th j) o b r"), mp(now, given(a, holds)));
+    List<Thm> i = parts_of(called(p, some, "i"));
+    List<Thm> apart = parts_of(opened(p, "ALL_DISTINCT", p.passed[3]));
+    Thm? pair = mp(at(a, "j", mp(at(a, "i", apart[0]), i[0])), given(a, "PLACE ing j"));
+    Thm? is_j = one_of(p, "i = j", thms(pair, i[1], none, none));
+    Thm? own = chosen(p, "i", some, rewrite_rule(thms(is_j, none, none, none), i[2]));
+    List<string> from = begun();
+    add_strings(from, texts("KERNEL_RUN al si has k u", "PLACE ing j", holds, ""));
+    p.each = rule(a, "j u o b r", from, own);
+}
+
+// After any run, whoever can send to this door is the one program in this role.
+Thm? only_role(PlanStart p, string door, string role) {
+    AuthorityKernel a = p.a;
+    string object = "dr " + door;
+    Thm? means = held_later(p, object, "MAY_SEND");
+    List<Thm> i = role_parts(p, means);
+    List<Thm> apart = parts_of(opened(p, "ALL_DISTINCT", p.passed[3]));
+    List<Thm> doors = parts_of(mp(spec(ak(a, door), apart[1]), is_door(p, door)));
+    string goal = "ro i = " + role;
+    Thm? drives = given(a, object + " = rg /\\ ro i = ROLE_MotorDriver /\\ (MAY_SEND = MAY_READ \\/ MAY_SEND = MAY_WRITE)");
+    drives = one_of(p, goal, thms(conjunct1(drives), doors[0], none, none));
+    List<Thm> talks = parts_of(given(a, "IS_DOOR d /\\ " + object + " = dr d /\\ ((SERVES (ro i) d /\\ MAY_SEND = MAY_RECEIVE) \\/ (MAY_USE (ro i) d /\\ MAY_SEND = MAY_SEND /\\ b = SUC i))"));
+    Thm? is_it = one_of(p, door + " = d", thms(mp(at(a, "d", doors[1]), talks[0]), talks[1], none, none));
+    Thm? uses = one_of(p, "MAY_USE (ro i) d", thms(talks[2], not_from_numbers(p, "MAY_SEND = MAY_RECEIVE"), none, none));
+    uses = rewrite_rule(thms(sym(is_it), none, none, none), uses);
+    List<Thm> rules = thms(definition(a, "MAY_USE"), none, none, none);
+    add_all(rules, p.doors);
+    Thm? is_role = each_way(p, i[2], drives, rewrite_rule(rules, uses));
+    Thm? is_j = chosen(p, "i", means, only_program(p, role, is_role, i));
+    List<string> from = begun();
+    add_strings(from, texts("PLACE ing j", "ro j = " + role, "KERNEL_RUN al si has k u", "HOLDS al si has u p (" + object + ") b MAY_SEND"));
+    return rule(a, "j u p b", from, is_j);
+}
+
+void add_strings(List<string> to, List<string> more) { for (int i = 0; i < more.len(); i += 1) { to.push(more[i]); } }
+
+// Whoever holds the motors' registers, with any right, is the one motor driver.
+void ps_registers(PlanStart p) {
+    AuthorityKernel a = p.a;
+    Thm? means = held_later(p, "rg", "r");
+    List<Thm> i = role_parts(p, means);
+    List<Thm> apart = parts_of(opened(p, "ALL_DISTINCT", p.passed[3]));
+    string role = "ROLE_MotorDriver";
+    Thm? drives = conjunct1(conjunct2(given(a, "rg = rg /\\ ro i = " + role + " /\\ (r = MAY_READ \\/ r = MAY_WRITE)")));
+    List<Thm> talks = parts_of(given(a, "IS_DOOR d /\\ rg = dr d /\\ ((SERVES (ro i) d /\\ r = MAY_RECEIVE) \\/ (MAY_USE (ro i) d /\\ r = MAY_SEND /\\ b = SUC i))"));
+    Thm? no = conjunct1(mp(at(a, "d", apart[1]), talks[0]));
+    Thm? never = one_of(p, "ro i = " + role, thms(sym(talks[1]), no, none, none));
+    Thm? is_j = chosen(p, "i", means, only_program(p, role, each_way(p, i[2], drives, never), i));
+    List<string> from = begun();
+    add_strings(from, texts("PLACE ing j", "ro j = " + role, "KERNEL_RUN al si has k u", "HOLDS al si has u p rg b r"));
+    p.registers = rule(a, "j u p b r", from, is_j);
+}
+
+// ---- A robot's safety parts ----
+
+string connected(string role, string object, string right) { return "CONNECTED al si has k ing ro th " + role + " (" + object + ") " + right; }
+
+// |- CONNECTED q o r, from |- PLACE ing i, |- ro i = q and |- CAN_REACH W i o r
+Thm? reached(PlanStart p, string role, string object, string right, Thm? place, Thm? is_role, Thm? reach) {
+    AuthorityKernel a = p.a;
+    Thm? slots = conjunct2(eq_mp(meaning(a, "CAN_REACH", world("CAN_REACH") + " i (" + object + ") " + right), reach));
+    Thm? slot = conjunct2(called(p, slots, "n"));
+    List<Thm> c = parts_of(called(p, slot, "s"));       // own_slot, not 0, works, object, right
+    Thm? owns = mp(mp(spec(ak(a, "s"), at(a, "n", spec(ak(a, "th i"), at(a, "al si k", a.owns)))), c[0]), c[1]);
+    Thm? held = spec(ak(a, right), at(a, "s", spec(ak(a, "th i"), at(a, "al si has k", a.holds))));
+    held = mp(mp(mp(held, owns), c[2]), c[4]);
+    held = rewrite_rule(thms(c[3], none, none, none), held);
+    string says = "PLACE ing i /\\ ro i = " + role + " /\\ HOLDS al si has k (th i) (" + object + ") b " + right;
+    Thm? both = shown(p, "?b. " + says, "k Slot_badge s", conj(place, conj(is_role, held)));
+    both = chosen(p, "n", slots, chosen(p, "s", slot, both));
+    return folded(a, "CONNECTED", connected(role, object, right), shown(p, "?i b. " + says, "i", both));
+}
+
+Thm? role_reaches(PlanStart p, string role, string object, string right, Thm? th) {
+    Thm? some = eq_mp(meaning(p.a, "ROLE_HOLDS", world("ROLE_HOLDS") + " " + role + " (" + object + ") " + right), th);
+    List<Thm> i = parts_of_two(called(p, some, "i"));
+    return chosen(p, "i", some, reached(p, role, object, right, i[0], i[1], i[2]));
+}
+
+// The three conjuncts of |- x /\ (y /\ z), leaving z whole.
+List<Thm> parts_of_two(Thm? th) { return thms(conjunct1(th), conjunct1(conjunct2(th)), conjunct2(conjunct2(th)), none); }
+
+// |- role q can send on the door /\ the role that serves it can receive
+Thm? both_ends(PlanStart p, string role, string door, string server, Thm? th) {
+    AuthorityKernel a = p.a;
+    Thm? two = eq_mp(meaning(a, "JOINED", world("JOINED") + " " + role + " " + door), th);
+    Thm? some = eq_mp(meaning(a, "SERVED", world("SERVED") + " " + door), conjunct2(two));
+    List<Thm> i = parts_of_two(called(p, some, "i"));
+    List<Thm> rules = thms(definition(a, "SERVES"), none, none, none);
+    add_all(rules, p.doors);
+    Thm? serves = rewrite_rule(rules, i[1]);
+    Thm? receives = chosen(p, "i", some, reached(p, server, "dr " + door, "MAY_RECEIVE", i[0], serves, i[2]));
+    return conj(role_reaches(p, role, "dr " + door, "MAY_SEND", conjunct1(two)), receives);
+}
+
+void ps_robot(PlanStart p) {
+    AuthorityKernel a = p.a;
+    Thm? is_robot = given(a, "ed = EDITION_Robot");
+    Thm? safe = one_of(p, world("ROBOT_IS_SAFE"), thms(p.passed[4], is_robot, none, none));
+    List<Thm> parts = parts_of(opened(p, "ROBOT_IS_SAFE", safe));
+    List<Thm> out = thms(role_reaches(p, "ROLE_MotorDriver", "rg", "MAY_WRITE", parts[0]), none, none, none);
+    add_all(out, thms(both_ends(p, "ROLE_MotionGate", "DOOR_Motors", "ROLE_MotorDriver", parts[1]), both_ends(p, "ROLE_JointSensors", "DOOR_Sense", "ROLE_MotionGate", parts[2]), both_ends(p, "ROLE_ResetControl", "DOOR_Reset", "ROLE_MotionGate", parts[3]), both_ends(p, "ROLE_ResetControl", "DOOR_Stop", "ROLE_MotionGate", parts[4])));
+    Thm? lower = one_of(p, world("JOINED") + " ROLE_StopController DOOR_Lower", thms(parts[5], given(a, "bal"), none, none));
+    add_all(out, thms(disch(ak(a, "bal"), both_ends(p, "ROLE_StopController", "DOOR_Lower", "ROLE_MotionGate", lower)), none, none, none));
+    List<string> from = texts(starts(), "ed = EDITION_Robot", "", "");
+    p.robot = rule(a, "", from, all_of(out));
+}

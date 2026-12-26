@@ -1,0 +1,63 @@
+// Schooner: what a program can ask of the kernel (RFC-schooner-robot.md, RB-2).
+//
+// In a program (`capstanc native --program`) the bodies of the schooner_... functions are replaced by the
+// code in compiler/native_schooner.cap. Anywhere else they stop the program. A message lies in a buffer
+// at a place the kernel knows, so a program never gives the kernel an address.
+
+export const int MESSAGE_WORDS = 128;
+
+int only_in_a_program() {
+    println("capstan: this function exists only in a program for Schooner");
+    exit(1);
+}
+
+// Word i of the message buffer. A word outside it stops the program.
+export int schooner_word(int i) { return only_in_a_program(); }
+
+export int schooner_set_word(int i, int value) { return only_in_a_program(); }
+
+// Ask the kernel for something, with up to four numbers. Returns its answer.
+export int schooner_ask(int what, int a, int b, int c, int d) { return only_in_a_program(); }
+
+// What can be asked. The runtime uses the first three for itself. A `slot` is a place in the program's own
+// table of capabilities, which the kernel checks: it is all that a program can name.
+export const int ASK_WRITE = 1;
+export const int ASK_CHANCE = 2;
+export const int ASK_END = 3;
+export const int ASK_REST = 16;             // until its next period
+export const int ASK_TIME = 17;             // microseconds since the start
+export const int ASK_SEND = 18;             // slot, words, whether it wants an answer, whether to wait
+export const int ASK_RECEIVE = 19;          // slot, whether to wait
+export const int ASK_REPLY = 20;            // words
+export const int ASK_SIGNAL = 21;           // slot
+export const int ASK_WAIT = 22;             // slot, whether to wait
+export const int ASK_OWN = 32;              // from here on, what a system adds
+
+// The kernel's answers: KResult in objects.cap, in its order.
+export const int SAID_DONE = 0;
+export const int SAID_BLOCKED = 1;
+export const int SAID_WOULD_BLOCK = 2;
+export const int SAID_NO_CAPABILITY = 5;
+export const int SAID_NOT_ALLOWED = 6;
+export const int SAID_BAD_ARGUMENT = 7;
+export const int SAID_NO_SUCH_REQUEST = -1;
+
+export const int MESSAGE_MOST = 120;        // words in one message
+export const int MESSAGE_COUNT = 120;       // after them: how many came, and from whom
+export const int MESSAGE_BADGE = 121;
+
+export void rest() { schooner_ask(ASK_REST, 0, 0, 0, 0); }
+
+export int time_now() { return schooner_ask(ASK_TIME, 0, 0, 0, 0); }
+
+// Send the first `words` words of the buffer to a service and wait for its answer, which then lies there.
+export int call(int slot, int words) { return schooner_ask(ASK_SEND, slot, words, 1, 1); }
+
+// Send them to a service that is waiting for them, or to nobody.
+export int send_now(int slot, int words) { return schooner_ask(ASK_SEND, slot, words, 0, 0); }
+
+export int receive(int slot) { return schooner_ask(ASK_RECEIVE, slot, 1, 0, 0); }
+
+export int receive_now(int slot) { return schooner_ask(ASK_RECEIVE, slot, 0, 0, 0); }
+
+export int reply(int words) { return schooner_ask(ASK_REPLY, words, 0, 0, 0); }

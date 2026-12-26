@@ -1,0 +1,194 @@
+// Schooner: from a program's image to a program in memory (RFC-schooner-robot.md, RB-2).
+//
+// `capstanc native --program` writes a program as Capstan source that the kernel imports, so the
+// programs are part of the kernel's own image, and nothing is loaded that was not built with it. This
+// file reads such an image, takes pages for it, and once space.cap has drawn where each part goes, puts
+// the code and data there with every address moved to match. A program cannot be loaded without a random
+// place, because the image holds no addresses, only offsets.
+import "machine.cap";
+import "space.cap";
+
+export struct ProgramImage {
+    string hex;                 // the words of the image, 16 digits each
+    int start;                  // byte offset in the code
+    int code;                   // bytes
+    int data;
+    int own_words;              // byte offset in the data of the words that the kernel shares with it
+    int places;                 // how many addresses it holds
+}
+
+export struct Loaded {
+    ProgramImage image;
+    int code_first;             // the pages of each part
+    int data_first;
+    int heap_first;
+    int stack_first;
+}
+
+export const int PROGRAM_HEAP_PAGES = 256;
+export const int PROGRAM_STACK_PAGES = 256;
+export const int PROGRAM_PARTS = 4;
+export const int PROGRAM_BUFFER_WORDS = 128;
+
+const int IMAGE_MARK = 5999718634057778514;         // "SCHOONER", for x86-64
+const int IMAGE_MARK_ARM = 5999718634056929869;     // "SCHOOARM", for 64-bit ARM
+const int IMAGE_HEAD = 6;
+const int OWN_MESSAGE = 64;                         // where the two buffers are, from own_words
+const int OWN_TEXT = 1088;
+const int OWN_BYTES = 2112;
+
+int digit(int ch) {
+    if (ch >= 'a') { return ch - 'a' + 10; }
+    return ch - '0';
+}
+
+// Word i of an image. The top digit has the sign.
+int image_word(string hex, int i) {
+    int v = digit(hex.at(16 * i));
+    if (v >= 8) { v -= 16; }
+    for (int k = 1; k < 16; k += 1) { v = v * 16 + digit(hex.at(16 * i + k)); }
+    return v;
+}
+
+int pages_for(int bytes) { return (bytes + SPACE_PAGE - 1) / SPACE_PAGE; }
+
+bool whole_words(int bytes) { return bytes > 0 && bytes <= SPACE_MAX_PART * SPACE_PAGE && bytes % 8 == 0; }
+
+// Read an image's first words, or none if they do not fit together.
+export ProgramImage? program_image(string hex) {
+    int mark = IMAGE_MARK;
+    if (machine_arm() != 0) { mark = IMAGE_MARK_ARM; }
+    if (hex.len() < 16 * IMAGE_HEAD || hex.len() % 16 != 0 || image_word(hex, 0) != mark) { return none; }
+    ProgramImage p = new ProgramImage{hex: hex, start: image_word(hex, 1), code: image_word(hex, 2), data: image_word(hex, 3), own_words: image_word(hex, 4), places: image_word(hex, 5)};
+    if (!whole_words(p.code) || !whole_words(p.data) || p.start < 0 || p.start >= p.code) { return none; }
+    if (p.own_words < 0 || p.own_words % 8 != 0 || p.own_words + OWN_BYTES > p.data) { return none; }
+    if (p.places < 0 || p.places > (p.code + p.data) / 8) { return none; }
+    if (hex.len() / 16 != IMAGE_HEAD + p.places + (p.code + p.data) / 8) { return none; }
+    return p;
+}
+
+// Take pages for a program, from page `next` on.
+export Loaded program_pages(ProgramImage p, int next) {
+    int data_first = next + pages_for(p.code);
+    int heap_first = data_first + pages_for(p.data);
+    int stack_first = heap_first + PROGRAM_HEAP_PAGES;
+    return new Loaded{image: p, code_first: next, data_first: data_first, heap_first: heap_first, stack_first: stack_first};
+}
+
+export int program_end(Loaded l) { return l.stack_first + PROGRAM_STACK_PAGES; }
+
+// The parts of a program, for its map: code, data, heap, stack. Nothing else can be asked for here.
+export Image program_parts(Loaded l) {
+    List<Part> parts = new List<Part>();
+    parts.push(new Part{use: Use.Code, first: l.code_first, pages: l.data_first - l.code_first});
+    parts.push(new Part{use: Use.Data, first: l.data_first, pages: l.heap_first - l.data_first});
+    parts.push(new Part{use: Use.Data, first: l.heap_first, pages: PROGRAM_HEAP_PAGES});
+    parts.push(new Part{use: Use.Data, first: l.stack_first, pages: PROGRAM_STACK_PAGES});
+    return new Image{parts: parts};
+}
+
+// Set byte `at` of a list of words.
+void set_byte(List<int> words, int at, int value) {
+    int shift = 8 * (at % 8);
+    words[at / 8] = (words[at / 8] & ~wrapping_shl(255, shift)) | wrapping_shl(value, shift);
+}
+
+int byte_of(List<int> words, int at) { return (words[at / 8] >>> (8 * (at % 8))) & 255; }
+
+// Add to the 8-byte number at byte `at`, which holds an offset: less than the size of a part.
+void move_place(List<int> words, int at, int by) {
+    int v = by;
+    for (int i = 3; i >= 0; i -= 1) { v += byte_of(words, at + i) << (8 * i); }
+    for (int i = 0; i < 8; i += 1) { set_byte(words, at + i, (v >>> (8 * i)) & 255); }
+}
+
+// Write words to the pages from `first` on, and zeros to the rest of `pages`.
+void fill_pages(int first, int pages, List<int> words) {
+    for (int i = 0; i < pages; i += 1) { machine_clear(first + i); }
+    for (int i = 0; i < words.len(); i += 1) { machine_write(first + i / MACHINE_PAGE_WORDS, i % MACHINE_PAGE_WORDS, words[i]); }
+}
+
+// Put a program in its pages, for the address pages that its map gives its parts. Returns its registers
+// at the start, or none if the image names a place that it does not have.
+export List<int>? program_load(Loaded l, List<int> places) {
+    ProgramImage p = l.image;
+    int code_at = places[0] * SPACE_PAGE;
+    int data_at = places[1] * SPACE_PAGE;
+    int from = IMAGE_HEAD + p.places;
+    List<int> code = new List<int>();
+    List<int> data = new List<int>();
+    for (int i = 0; i < p.code / 8; i += 1) { code.push(image_word(p.hex, from + i)); }
+    for (int i = 0; i < p.data / 8; i += 1) { data.push(image_word(p.hex, from + p.code / 8 + i)); }
+    for (int i = 0; i < p.places; i += 1) {
+        int place = image_word(p.hex, IMAGE_HEAD + i);
+        int by = code_at;
+        if ((place & 1) != 0) { by = data_at; }
+        int at = place / 4;
+        if (place < 0) { return none; }
+        if ((place & 2) != 0) {
+            if (at + 8 > p.data) { return none; }
+            move_place(data, at, by);
+        } else {
+            if (at + 8 > p.code) { return none; }
+            move_place(code, at, by);
+        }
+    }
+    List<int> empty = new List<int>();
+    fill_pages(l.code_first, l.data_first - l.code_first, code);
+    fill_pages(l.data_first, l.heap_first - l.data_first, data);
+    fill_pages(l.heap_first, PROGRAM_HEAP_PAGES, empty);
+    fill_pages(l.stack_first, PROGRAM_STACK_PAGES, empty);
+    List<int> registers = new List<int>(REG_COUNT, 0);
+    registers[REG_RIP] = code_at + p.start;
+    registers[REG_DATA] = data_at;
+    registers[REG_R8] = places[2] * SPACE_PAGE;
+    registers[REG_R9] = (places[2] + PROGRAM_HEAP_PAGES) * SPACE_PAGE;
+    registers[REG_R10] = PROGRAM_STACK_PAGES * SPACE_PAGE;
+    // three words above it are zero: no arguments and no environment
+    registers[REG_RSP] = (places[3] + PROGRAM_STACK_PAGES) * SPACE_PAGE - 32;
+    return registers;
+}
+
+// ---- the words a program shares with the kernel ----
+
+int own_page(Loaded l, int at) { return l.data_first + (l.image.own_words + at) / SPACE_PAGE; }
+
+int own_word(Loaded l, int at) { return (l.image.own_words + at) % SPACE_PAGE / 8; }
+
+// Word i of the program's message buffer. The kernel finds it by itself: no program says where it is.
+export int message_word(Loaded l, int i) {
+    if (i < 0 || i >= PROGRAM_BUFFER_WORDS) { return 0; }
+    return machine_read(own_page(l, OWN_MESSAGE + 8 * i), own_word(l, OWN_MESSAGE + 8 * i));
+}
+
+export void set_message_word(Loaded l, int i, int value) {
+    if (i >= 0 && i < PROGRAM_BUFFER_WORDS) { machine_write(own_page(l, OWN_MESSAGE + 8 * i), own_word(l, OWN_MESSAGE + 8 * i), value); }
+}
+
+// The first `bytes` bytes of the text buffer, with nothing in them that could steer a terminal.
+export string program_text(Loaded l, int bytes) {
+    List<string> out = new List<string>();
+    int word = 0;
+    for (int i = 0; i < bytes && i < 8 * PROGRAM_BUFFER_WORDS; i += 1) {
+        if (i % 8 == 0) { word = machine_read(own_page(l, OWN_TEXT + i), own_word(l, OWN_TEXT + i)); }
+        int ch = (word >>> (8 * (i % 8))) & 255;
+        if (ch != 10 && (ch < 32 || ch > 126)) { ch = '?'; }
+        out.push(char_str(ch));
+    }
+    return join(out, "");
+}
+
+// What a program prints, each line under its name, so that none can pass for the kernel's.
+export void say(string name, string text) {
+    int from = 0;
+    for (int i = 0; i <= text.len(); i += 1) {
+        if (i < text.len() && text.at(i) != 10) { continue; }
+        if (i > from) { println(name + " says " + text.slice(from, i)); }
+        from = i + 1;
+    }
+}
+
+// Fill the text buffer with chance.
+export void give_chance(Loaded l) {
+    for (int i = 0; i < PROGRAM_BUFFER_WORDS; i += 1) { machine_write(own_page(l, OWN_TEXT + 8 * i), own_word(l, OWN_TEXT + 8 * i), machine_random()); }
+}

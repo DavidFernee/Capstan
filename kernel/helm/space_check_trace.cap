@@ -1,0 +1,224 @@
+// Memory maps that space.cap builds, and what `spaces_safe` says of each when it is spoiled in one or two
+// places, printed for tests/helm/space_check.py. That holds the answers against lib/hol/space_check.cap:
+// the terms the proofs of lib/hol/space.cap are about.
+//
+//     system ARM KERNEL_TABLE     what follows is a system whose maps were built; ARM is 0 or 1
+//     set WHAT A B VALUE          its state; an entry that is not printed is 0
+//     try WHAT A B VALUE ...      the same system with these changed, ...
+//     answer 0 or 1               ... and whether spaces_safe passes it
+//
+// WHAT is a number: 0 to 5 are the machine's kernel_first, kernel_end, first_table, table_pages,
+// programs_end and memory_end; 6 to 8 the tables' first, pages and taken; 9 how many images there are and
+// 10 how many parts image A has (set only); 11 to 13 the use, first page and pages of part B of image A;
+// 14 how many maps there are (set only), 15 the root of map A; 16 entry B of the table in page A.
+
+import "space.cap";
+
+const int TRIES = 170;
+
+struct Random { int state; }
+
+int below(Random r, int n) {
+    r.state = (r.state * 1103515245 + 12345) % 2147483648;
+    return r.state / 65536 % n;
+}
+
+int number_if(bool b) {
+    if (b) { return 1; }
+    return 0;
+}
+
+void set_use(Part p, int use) {
+    if (use == 0) { p.use = Use.Code; }
+    if (use == 1) { p.use = Use.Constants; }
+    if (use == 2) { p.use = Use.Data; }
+    if (use == 3) { p.use = Use.Registers; }
+}
+
+int use_number(Use use) {
+    match (use) {
+        case Code { return 0; }
+        case Constants { return 1; }
+        case Data { return 2; }
+        case Registers { return 3; }
+    }
+}
+
+struct System {
+    Spaces s;
+    List<Image> images;
+    Machine on;
+}
+
+int get(System y, int what, int a, int b) {
+    if (what == 0) { return y.on.kernel_first; }
+    if (what == 1) { return y.on.kernel_end; }
+    if (what == 2) { return y.on.first_table; }
+    if (what == 3) { return y.on.table_pages; }
+    if (what == 4) { return y.on.programs_end; }
+    if (what == 5) { return y.on.memory_end; }
+    if (what == 6) { return y.s.tables.first; }
+    if (what == 7) { return y.s.tables.pages; }
+    if (what == 8) { return y.s.tables.taken; }
+    if (what == 9) { return y.images.len(); }
+    if (what == 10) { return y.images[a].parts.len(); }
+    if (what == 11) { return use_number(y.images[a].parts[b].use); }
+    if (what == 12) { return y.images[a].parts[b].first; }
+    if (what == 13) { return y.images[a].parts[b].pages; }
+    if (what == 14) { return y.s.roots.len(); }
+    if (what == 15) { return y.s.roots[a]; }
+    return entry_at(y.s.tables, a, b);
+}
+
+void put(System y, int what, int a, int b, int value) {
+    if (what == 0) { y.on.kernel_first = value; }
+    if (what == 1) { y.on.kernel_end = value; }
+    if (what == 2) { y.on.first_table = value; }
+    if (what == 3) { y.on.table_pages = value; }
+    if (what == 4) { y.on.programs_end = value; }
+    if (what == 5) { y.on.memory_end = value; }
+    if (what == 6) { y.s.tables.first = value; }
+    if (what == 7) { y.s.tables = new Tables{first: y.s.tables.first, pages: value, taken: y.s.tables.taken, words: y.s.tables.words}; }
+    if (what == 8) { y.s.tables.taken = value; }
+    if (what == 11) { set_use(y.images[a].parts[b], value); }
+    if (what == 12) { y.images[a].parts[b].first = value; }
+    if (what == 13) {
+        Part was = y.images[a].parts[b];
+        y.images[a].parts[b] = new Part{use: was.use, first: was.first, pages: value};
+    }
+    if (what == 15) { y.s.roots[a] = value; }
+    if (what == 16) { y.s.tables.words[(a - y.on.first_table) * SPACE_ENTRIES + b] = value; }
+}
+
+string said(int what, int a, int b, int value) { return " " + int_to_str(what) + " " + int_to_str(a) + " " + int_to_str(b) + " " + int_to_str(value); }
+
+void print_all(System y, bool arm) {
+    println("system " + int_to_str(number_if(arm)) + " " + int_to_str(y.on.kernel_table));
+    for (int what = 0; what < 10; what += 1) { println("set" + said(what, 0, 0, get(y, what, 0, 0))); }
+    println("set" + said(14, 0, 0, y.s.roots.len()));
+    for (int i = 0; i < y.images.len(); i += 1) {
+        println("set" + said(10, i, 0, get(y, 10, i, 0)));
+        println("set" + said(15, i, 0, get(y, 15, i, 0)));
+        for (int n = 0; n < y.images[i].parts.len(); n += 1) {
+            for (int what = 11; what < 14; what += 1) { println("set" + said(what, i, n, get(y, what, i, n))); }
+        }
+    }
+    for (int w = 0; w < y.s.tables.taken * SPACE_ENTRIES; w += 1) {
+        if (y.s.tables.words[w] != 0) { println("set" + said(16, y.on.first_table + w / SPACE_ENTRIES, w % SPACE_ENTRIES, y.s.tables.words[w])); }
+    }
+}
+
+// Programs one after another behind the tables, some with a device each.
+System? made(Random r, bool arm) {
+    Processor processor = Processor.X86;
+    int from = 0;
+    if (arm) {
+        processor = Processor.Arm;
+        from = 262144;
+    }
+    Machine on = new Machine{processor: processor, kernel_first: from, kernel_end: from + 2048, kernel_table: from + 768, first_table: from + 2048 + below(r, 3), table_pages: 40, programs_end: from + 16384, memory_end: from + 16384 + below(r, 2) * 100};
+    List<Image> images = new List<Image>();
+    int next = on.first_table + on.table_pages;
+    int device = 20000;
+    List<int> chance = new List<int>();
+    int programs = 2 + below(r, 2);
+    for (int i = 0; i < programs; i += 1) {
+        List<Part> parts = new List<Part>();
+        int count = 1 + below(r, 4);
+        for (int n = 0; n < count; n += 1) {
+            int pages = 1 + below(r, 4);
+            if (n == 3) {
+                parts.push(new Part{use: Use.Registers, first: device, pages: pages});
+                device += pages;
+            } else {
+                Part p = new Part{use: Use.Data, first: next, pages: pages};
+                set_use(p, n);
+                parts.push(p);
+                next += pages + below(r, 2);
+            }
+            for (int k = 0; k < SPACE_CHANCE; k += 1) { chance.push(below(r, 30000)); }
+        }
+        images.push(new Image{parts: parts});
+    }
+    match (spaces_build(images, on, chance)) {
+        case Refused(why) {
+            println("not built: " + why);
+            return none;
+        }
+        case Safe(s) { return new System{s: s, images: images, on: on}; }
+    }
+}
+
+// One change: its place and value.
+struct Change { int what; int a; int b; int value; }
+
+Change change(System y, Random r) {
+    int what = below(r, 16);
+    if (what == 9 || what == 10 || what == 14) { what = 16; }
+    int a = 0;
+    int b = 0;
+    if (what >= 11 && what < 16) { a = below(r, y.images.len()); }
+    if (what >= 11 && what < 14) { b = below(r, y.images[a].parts.len()); }
+    if (what == 16 || (what == 15 && below(r, 2) == 0)) {
+        what = 16;
+        a = y.on.first_table + below(r, y.s.tables.taken);
+        b = below(r, SPACE_ENTRIES);
+        int skip = below(r, 6);
+        // mostly an entry that is in use
+        for (int e = 0; e < SPACE_ENTRIES && skip > 0; e += 1) {
+            if (entry_at(y.s.tables, a, e) != 0) {
+                b = e;
+                skip -= 1;
+            }
+        }
+    }
+    int was = get(y, what, a, b);
+    int value = was + below(r, 5) - 2;
+    if (what == 11) { value = below(r, 4); }
+    if (what == 13 && below(r, 3) == 0) { value = 250 + below(r, 10); }
+    if (what == 15) { value = y.s.roots[below(r, y.s.roots.len())]; }
+    if (what == 12 && below(r, 2) == 0) { value = y.images[below(r, y.images.len())].parts[0].first; }
+    if (what == 16) {
+        int how = below(r, 5);
+        int bit = 1;
+        int up = below(r, 62);
+        for (int k = 0; k < up; k += 1) { bit = bit * 2; }
+        if (how == 0) { value = was ^ bit; }
+        if (how == 1) { value = was ^ NEVER_RUN; }
+        if (how == 2) { value = was ^ SPACE_PAGE; }
+        if (how == 3) { value = 0; }
+        if (how == 4) { value = entry_at(y.s.tables, y.on.first_table + below(r, y.s.tables.taken), b); }
+    }
+    if (value < 0 && what != 16) { value = 0; }
+    return new Change{what: what, a: a, b: b, value: value};
+}
+
+void attempt(System y, Random r) {
+    string line = "try";
+    List<Change> undo = new List<Change>();
+    int changes = 1 + below(r, 3) / 2;
+    for (int n = 0; n < changes; n += 1) {
+        Change c = change(y, r);
+        undo.push(new Change{what: c.what, a: c.a, b: c.b, value: get(y, c.what, c.a, c.b)});
+        put(y, c.what, c.a, c.b, c.value);
+        line = line + said(c.what, c.a, c.b, c.value);
+        if (c.what == 2 || c.what == 6 || c.what == 8) { break; }      // the next change finds its place by these
+    }
+    println(line);
+    println("answer " + int_to_str(number_if(spaces_safe(y.s, y.images, y.on))));
+    for (int n = undo.len() - 1; n >= 0; n -= 1) { put(y, undo[n].what, undo[n].a, undo[n].b, undo[n].value); }
+}
+
+int main() {
+    Random r = new Random{state: 26};
+    for (int i = 0; i < 6; i += 1) {
+        bool arm = i % 2 == 1;
+        if (let y = made(r, arm)) {
+            print_all(y, arm);
+            println("answer " + int_to_str(number_if(spaces_safe(y.s, y.images, y.on))));
+            for (int n = 0; n < TRIES; n += 1) { attempt(y, r); }
+        }
+    }
+    println("end");
+    return 0;
+}

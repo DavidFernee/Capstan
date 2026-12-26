@@ -4,7 +4,7 @@
   "production_path": [
     {
       "path": "compiler/main.cap",
-      "sha256": "c66fc278322a8ad4a8f1394d693f2b23149e951f50a8759e6d4284ce8e9b899a"
+      "sha256": "f6e388f29188789e91d21d14e1d8c7e5c1707c27c0c49ecf0c601576c8193c1c"
     },
     {
       "path": "compiler/checker.cap",
@@ -24,7 +24,7 @@
     },
     {
       "path": "compiler/native.cap",
-      "sha256": "1c8ca6ae532db7346ddccde6780071f651121b7d007d620e116b377d3b6884dc"
+      "sha256": "f78e354d913ed876d5ad5147d77fd3b7ca2dcd0f90896aad2e9963f7ca651349"
     },
     {
       "path": "lib/native/rt.cap",
@@ -32,7 +32,7 @@
     },
     {
       "path": "Makefile",
-      "sha256": "800fed46973161460b986e45e50828df03b5d0992472018f94941739c8c8dd16"
+      "sha256": "5e508454d53962430036e55d6bc2b15c7ea02b14c35a7d9acf648756a8c8e611"
     }
   ],
   "target_path": [
@@ -282,7 +282,19 @@
       "artifacts": [
         {
           "path": "compiler/native.cap",
-          "sha256": "1c8ca6ae532db7346ddccde6780071f651121b7d007d620e116b377d3b6884dc"
+          "sha256": "f78e354d913ed876d5ad5147d77fd3b7ca2dcd0f90896aad2e9963f7ca651349"
+        },
+        {
+          "path": "compiler/native_arm.cap",
+          "sha256": "5334450c0f25bbe6a7fa13fd4cfc4d01fa7b8f076d19b84df83a872898e9c1db"
+        },
+        {
+          "path": "compiler/native_schooner_arm.cap",
+          "sha256": "708f8ab42e43cbda77e94362a5ef1b41cdb260236e8bf7a1152a60ab2a705b88"
+        },
+        {
+          "path": "compiler/native_schooner.cap",
+          "sha256": "64fa1241566932579cb10dcebaf7d0b64509f4b59042c3cab298bbdae4d3dfcc"
         },
         {
           "path": "lib/native/rt.cap",
@@ -290,7 +302,7 @@
         },
         {
           "path": "docs/NATIVE-BACKEND.md",
-          "sha256": "479de67c2710bcc9294ccf67b30186bfaf12473f54834f95eeeda7d830ffb0b1"
+          "sha256": "c06ba5eee33aeb0c7ad4f6ce393f3f7928edeb44ef310ed94d7457ac6135bb96"
         },
         {
           "path": "tests/native/features.cap",
@@ -354,8 +366,9 @@
         "Evidence is differential testing against the C backend (conformance programs, run-time checks, the compiler itself and its native fixpoint), not a proof of semantic correspondence. Within the CCAM scalar subset it is also tested against the CCAM evaluator on random programs (tests/native/ccam_fuzz.py).",
         "The precise collector (lib/native/rt.cap) is evidenced by differential stress testing (collection at every allocation, with freed blocks quarantined by CAPSTAN_GC_VERIFY so that a missed root is reported) and bounded-heap runs, not by a proof of root completeness or of its allocator and sweep invariants; its frame and safepoint maps are emitted by the same backend it trusts. Its raw memory accesses are confined to named functions that check each address against its region at run time, so a collector bug stops the program instead of corrupting memory (tests/native/checked_collector.py, which plants collector bugs); that is a run-time containment, not a proof that the checks never fire, and reads of the compiler's tables are checked against a lower bound only.",
         "The machine-code routines emitted by compiler/native.cap are part of the trusted computing base and have had no independent review. tools/native_check.cap independently validates each executable's image (segment permissions, layout, entry) and collector metadata tables, but not that the recorded roots are complete.",
-        "x86-64 Linux only; no macOS or Windows target.",
-        "The cryptographic builtins reuse lib/crypto.cap under an rt_c_ prefix; equality with lib/crypto.cap is tested, not structurally enforced. Constant-time comparison is by construction in the source, not verified at the machine-code level."
+        "x86-64 Linux only; no macOS or Windows target. For Schooner alone it also writes 64-bit ARM code (compiler/native_arm.cap), evidenced by running programs on an emulated board beside their x86-64 builds (tests/helm/arm.py), not by a proof or on a real processor.",
+        "The cryptographic builtins reuse lib/crypto.cap under an rt_c_ prefix; equality with lib/crypto.cap is tested, not structurally enforced. Constant-time comparison is by construction in the source, not verified at the machine-code level.",
+        "The machine code that keeps Schooner's programs apart (compiler/native_schooner.cap and compiler/native_schooner_arm.cap: entering and leaving user mode, the interrupt gates, the timer, and a program's start) is trusted, hand-encoded and has had no independent review. It is evidenced by hostile programs on emulated processors (tests/helm/isolation.py), not on a real one, and tools/native_check.cap does not cover it."
       ]
     },
     {
@@ -407,7 +420,7 @@
         },
         {
           "path": "Makefile",
-          "sha256": "800fed46973161460b986e45e50828df03b5d0992472018f94941739c8c8dd16"
+          "sha256": "5e508454d53962430036e55d6bc2b15c7ea02b14c35a7d9acf648756a8c8e611"
         },
         {
           "path": "tools/capstan-cc",
@@ -419,7 +432,7 @@
         },
         {
           "path": "compiler/native.cap",
-          "sha256": "1c8ca6ae532db7346ddccde6780071f651121b7d007d620e116b377d3b6884dc"
+          "sha256": "f78e354d913ed876d5ad5147d77fd3b7ca2dcd0f90896aad2e9963f7ca651349"
         }
       ],
       "open": [

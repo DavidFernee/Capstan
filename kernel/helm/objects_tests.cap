@@ -1,0 +1,622 @@
+// Tests of the kernel's objects, capabilities and messages. Each rule has a case that breaks it.
+// The last test makes long random runs of requests and compares, after every one, which
+// capabilities work with a separate model that keeps the family tree of every capability and
+// withdraws eagerly, by walking it, where the kernel withdraws without a walk.
+import "objects.cap";
+
+const int ROOT = 1;             // the root thread, and its slots
+const int TABLE = 0;
+const int MEMORY = 2;
+
+List<int> nothing() { return new List<int>(); }
+
+List<int> just(int v) { return new List<int>(1, v); }
+
+Kernel booted() {
+    if (let k = kernel_new(64, 1)) { return k; }
+    return booted();
+}
+
+bool is_refused(int pages) {
+    if (let k = kernel_new(pages, 1)) { return !can_run(k, ROOT); }
+    return true;
+}
+
+bool works(Kernel k, int me, int slot) {
+    int at = own_slot(k, me, slot);
+    return at != OBJ_NONE && slot_works(k, at);
+}
+
+int object_at(Kernel k, int me, int slot) { return k.slots[own_slot(k, me, slot)].object; }
+
+// A new thread with its own table. Its thread capability goes in the root's slot `slot` and its
+// table's in the next. Returns the thread, or OBJ_NONE.
+int new_thread(Kernel k, int region, int slot) {
+    if (k_retype(k, ROOT, region, ObjKind.Thread, 1, slot) != KResult.Done) { return OBJ_NONE; }
+    if (k_retype(k, ROOT, region, ObjKind.CNode, 1, slot + 1) != KResult.Done) { return OBJ_NONE; }
+    if (k_start(k, ROOT, slot, slot + 1) != KResult.Done) { return OBJ_NONE; }
+    return object_at(k, ROOT, slot);
+}
+
+// A server and a client on one endpoint. The root's slots: 10 the endpoint, 11 and 12 the server,
+// 13 and 14 the client. The server receives in its slot 0; the client sends in its slot 0 with
+// badge 7.
+struct Pair { Kernel k; int server; int client; }
+
+Pair pair() {
+    Kernel k = booted();
+    bool ok = k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, 10) == KResult.Done;
+    Pair p = new Pair{k: k, server: new_thread(k, MEMORY, 11), client: new_thread(k, MEMORY, 13)};
+    ok = ok && k_mint(k, ROOT, 10, MAY_RECEIVE, 0, 12, 0) == KResult.Done;
+    ok = ok && k_mint(k, ROOT, 10, MAY_SEND | MAY_GRANT, 7, 14, 0) == KResult.Done;
+    if (!ok) { println("the pair could not be set up"); }
+    return p;
+}
+
+test "the machine boots with one table, one thread and one region, and nothing smaller" {
+    assert(is_refused(3) && is_refused(OBJ_MAX_PAGES + 1) && is_refused(-1) && !is_refused(4));
+    if (let k = kernel_new(8, 2)) { assert(can_run(k, 2) && works(k, 2, 40) == false && own_slot(k, 2, 63) == 63); } else { assert(false); }
+    Kernel k = booted();
+    assert(works(k, ROOT, TABLE) && works(k, ROOT, 1) && works(k, ROOT, MEMORY) && !works(k, ROOT, 3));
+    assert(can_run(k, ROOT) && runnable(k, ROOT));
+    assert(!can_run(k, 0) && !can_run(k, -1) && !can_run(k, 64) && !can_run(k, 0x7FFFFFFFFFFFFFFF));
+}
+
+test "objects are paid for from a region, never overlap, and the region runs out" {
+    Kernel k = booted();
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Frame, 20, 3) == KResult.Done);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Frame, 41, 4) == KResult.Done);
+    assert(object_at(k, ROOT, 3) == 3 && object_at(k, ROOT, 4) == 23);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, 5) == KResult.OutOfMemory);
+    assert(!works(k, ROOT, 5));
+}
+
+test "a retype that asks for something wrong changes nothing" {
+    Kernel k = booted();
+    assert(k_retype(k, ROOT, TABLE, ObjKind.Frame, 1, 3) == KResult.NotAllowed);
+    assert(k_retype(k, ROOT, 9, ObjKind.Frame, 1, 3) == KResult.NoCapability);
+    assert(k_retype(k, ROOT, 0x7FFFFFFFFFFFFFFF, ObjKind.Frame, 1, 3) == KResult.NoCapability);
+    assert(k_retype(k, ROOT, -1, ObjKind.Frame, 1, 3) == KResult.NoCapability);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Free, 1, 3) == KResult.BadArgument);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Frame, 0, 3) == KResult.BadArgument);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Frame, 0x7FFFFFFFFFFFFFFF, 3) == KResult.OutOfMemory);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Thread, 2, 3) == KResult.BadArgument);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Untyped, 1, 3) == KResult.BadArgument);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.CNode, OBJ_MAX_CNODE_PAGES + 1, 3) == KResult.BadArgument);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Frame, 1, TABLE) == KResult.SlotInUse);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Frame, 1, OBJ_SLOTS) == KResult.BadArgument);
+    assert(k_retype(k, 3, MEMORY, ObjKind.Frame, 1, 3) == KResult.NotRunning);
+    assert(k.pages[2].next_free == 3);
+}
+
+test "derived capabilities only lose rights, and a badge cannot be changed" {
+    Kernel k = booted();
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, 3) == KResult.Done);
+    assert(k_mint(k, ROOT, 3, MAY_SEND, 5, OBJ_NONE, 4) == KResult.Done);
+    assert(k_mint(k, ROOT, 4, MAY_SEND | MAY_RECEIVE, 5, OBJ_NONE, 5) == KResult.NotAllowed);
+    assert(k_mint(k, ROOT, 4, MAY_SEND, 6, OBJ_NONE, 5) == KResult.NotAllowed);
+    assert(k_mint(k, ROOT, 4, MAY_SEND, 0, OBJ_NONE, 5) == KResult.NotAllowed);
+    assert(k_mint(k, ROOT, 4, 0, 5, OBJ_NONE, 5) == KResult.NotAllowed);
+    assert(k_mint(k, ROOT, 4, -1, 5, OBJ_NONE, 5) == KResult.NotAllowed);
+    assert(k_mint(k, ROOT, 3, MAY_SEND, -1, OBJ_NONE, 5) == KResult.BadArgument);
+    assert(k_mint(k, ROOT, 4, MAY_SEND, 5, OBJ_NONE, 3) == KResult.SlotInUse);
+    assert(k_mint(k, ROOT, 4, MAY_SEND, 5, 3, 5) == KResult.NotAllowed);
+    assert(!works(k, ROOT, 5));
+    assert(k_mint(k, ROOT, 4, MAY_SEND, 5, OBJ_NONE, 5) == KResult.Done);
+    assert(k_revoke(k, ROOT, 5) == KResult.NotAllowed);
+}
+
+test "withdrawing or deleting a capability takes its descendants and nobody else's" {
+    Kernel k = booted();
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, 3) == KResult.Done);
+    assert(k_mint(k, ROOT, 3, MAY_SEND | MAY_RECEIVE, 0, OBJ_NONE, 4) == KResult.Done);
+    assert(k_mint(k, ROOT, 4, MAY_SEND, 0, OBJ_NONE, 5) == KResult.Done);
+    assert(k_mint(k, ROOT, 5, MAY_SEND, 0, OBJ_NONE, 6) == KResult.Done);
+    assert(k_mint(k, ROOT, 3, MAY_SEND, 0, OBJ_NONE, 7) == KResult.Done);
+    assert(k_revoke_children(k, ROOT, 4) == KResult.Done);
+    assert(works(k, ROOT, 3) && works(k, ROOT, 4) && !works(k, ROOT, 5) && !works(k, ROOT, 6) && works(k, ROOT, 7));
+    // A place that is used again does not bring back what was derived from its last capability.
+    assert(k_mint(k, ROOT, 4, MAY_SEND, 0, OBJ_NONE, 5) == KResult.Done);
+    assert(works(k, ROOT, 5) && !works(k, ROOT, 6));
+    assert(k_delete(k, ROOT, 4) == KResult.Done);
+    assert(!works(k, ROOT, 4) && !works(k, ROOT, 5) && works(k, ROOT, 7));
+    assert(k_revoke(k, ROOT, 3) == KResult.Done);
+    assert(!works(k, ROOT, 3) && !works(k, ROOT, 7));
+}
+
+test "a line of derived capabilities has a greatest length" {
+    Kernel k = booted();
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, 3) == KResult.Done);
+    for (int i = 1; i < OBJ_MAX_DEPTH; i += 1) {
+        assert(k_mint(k, ROOT, 2 + i, MAY_SEND, 0, OBJ_NONE, 3 + i) == KResult.Done);
+        assert(works(k, ROOT, 3 + i));
+    }
+    assert(k_mint(k, ROOT, 2 + OBJ_MAX_DEPTH, MAY_SEND, 0, OBJ_NONE, 3 + OBJ_MAX_DEPTH) == KResult.TooDeep);
+}
+
+test "moving keeps a capability's place in the family, and waits until it has no children" {
+    Kernel k = booted();
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, 3) == KResult.Done);
+    assert(k_mint(k, ROOT, 3, MAY_SEND, 9, OBJ_NONE, 4) == KResult.Done);
+    assert(k_move(k, ROOT, 3, 6) == KResult.HasChildren);
+    assert(k_move(k, ROOT, 4, 3) == KResult.SlotInUse);
+    assert(k_move(k, ROOT, 4, 5) == KResult.Done);
+    assert(!works(k, ROOT, 4) && works(k, ROOT, 5) && k.slots[5].badge == 9 && k.slots[5].rights == MAY_SEND);
+    assert(k_revoke_children(k, ROOT, 3) == KResult.Done);
+    assert(!works(k, ROOT, 5));
+    assert(k_move(k, ROOT, 3, 6) == KResult.Done && works(k, ROOT, 6));
+}
+
+test "a region taken back is dead at once, comes back empty, and old capabilities stay dead" {
+    Kernel k = booted();
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Untyped, 30, 3) == KResult.Done);
+    assert(k_retype(k, ROOT, 3, ObjKind.Untyped, 12, 4) == KResult.Done);
+    assert(k_retype(k, ROOT, 4, ObjKind.Endpoint, 1, 5) == KResult.Done);
+    int thread = new_thread(k, 3, 6);
+    assert(thread != OBJ_NONE && can_run(k, thread));
+    assert(k_mint(k, ROOT, TABLE, MAY_FILL, 0, 7, 0) == KResult.Done && works(k, thread, 0));
+    assert(k_reclaim(k, ROOT, 3) == KResult.More);
+    assert(!works(k, ROOT, 4) && !works(k, ROOT, 5) && !works(k, ROOT, 6) && !can_run(k, thread) && !runnable(k, thread));
+    assert(works(k, ROOT, 3) && works(k, ROOT, MEMORY));
+    assert(k_retype(k, ROOT, 3, ObjKind.Frame, 1, 9) == KResult.More);
+    int calls = 1;
+    while (k_reclaim(k, ROOT, 3) == KResult.More) { calls += 1; }
+    assert(calls == 3);                             // 14 pages, 4 at a time
+    assert(k_retype(k, ROOT, 3, ObjKind.Untyped, 12, 9) == KResult.Done);
+    assert(k_retype(k, ROOT, 9, ObjKind.Endpoint, 1, 10) == KResult.Done);
+    assert(object_at(k, ROOT, 10) == 5 + 0 && works(k, ROOT, 10));
+    assert(!works(k, ROOT, 4) && !works(k, ROOT, 5));
+}
+
+test "a message carries its words and the sender's badge, whoever comes first" {
+    Pair p = pair();
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(!runnable(p.k, p.server));
+    assert(k_send(p.k, p.client, 0, just(41), nothing(), false, true) == KResult.Done);
+    assert(runnable(p.k, p.server) && p.k.pages[p.server].result == KResult.Done);
+    assert(p.k.pages[p.server].words[0] == 41 && p.k.pages[p.server].count == 1 && p.k.pages[p.server].badge == 7);
+    assert(k_send(p.k, p.client, 0, just(42), nothing(), false, false) == KResult.WouldBlock);
+    assert(k_send(p.k, p.client, 0, just(43), nothing(), false, true) == KResult.Blocked);
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.Done);
+    assert(p.k.pages[p.server].words[0] == 43 && runnable(p.k, p.client));
+    assert(k_send(p.k, p.server, 0, just(1), nothing(), false, true) == KResult.NotAllowed);
+    assert(k_receive(p.k, p.client, 0, OBJ_NONE, true) == KResult.NotAllowed);
+    assert(k_send(p.k, p.client, 0, new List<int>(OBJ_WORDS + 1, 0), nothing(), false, true) == KResult.BadArgument);
+    assert(k_send(p.k, p.client, 0, nothing(), new List<int>(OBJ_CAPS + 1, 0), false, true) == KResult.BadArgument);
+}
+
+test "waiting senders are served in the order they came" {
+    Pair p = pair();
+    int second = new_thread(p.k, MEMORY, 15);
+    assert(k_mint(p.k, ROOT, 10, MAY_SEND, 8, 16, 0) == KResult.Done);
+    assert(k_send(p.k, p.client, 0, just(1), nothing(), false, true) == KResult.Blocked);
+    assert(k_send(p.k, second, 0, just(2), nothing(), false, true) == KResult.Blocked);
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.Done && p.k.pages[p.server].badge == 7);
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.Done && p.k.pages[p.server].badge == 8);
+}
+
+test "a thread can look for a message without waiting for one" {
+    Pair p = pair();
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, false) == KResult.WouldBlock && runnable(p.k, p.server));
+    assert(k_send(p.k, p.client, 0, just(1), nothing(), false, false) == KResult.WouldBlock);
+    assert(k_send(p.k, p.client, 0, just(3), nothing(), false, true) == KResult.Blocked);
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, false) == KResult.Done && p.k.pages[p.server].words[0] == 3);
+}
+
+test "a call is answered once, by the thread that took it, before it takes another" {
+    Pair p = pair();
+    assert(k_reply(p.k, p.server, nothing()) == KResult.NoCapability);
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_send(p.k, p.client, 0, just(5), nothing(), true, false) == KResult.BadArgument);
+    assert(k_send(p.k, p.client, 0, just(5), nothing(), true, true) == KResult.Blocked);
+    assert(runnable(p.k, p.server) && !runnable(p.k, p.client));
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.OwesReply);
+    assert(k_reply(p.k, ROOT, just(6)) == KResult.NoCapability);
+    assert(k_reply(p.k, p.server, just(6)) == KResult.Done);
+    assert(runnable(p.k, p.client) && p.k.pages[p.client].words[0] == 6 && p.k.pages[p.client].result == KResult.Done);
+    assert(k_reply(p.k, p.server, just(7)) == KResult.NoCapability);
+}
+
+test "capabilities in a message all arrive or none does" {
+    Pair p = pair();
+    assert(k_retype(p.k, ROOT, MEMORY, ObjKind.Frame, 1, 20) == KResult.Done);
+    assert(k_mint(p.k, ROOT, 20, MAY_READ | MAY_WRITE, 0, 14, 1) == KResult.Done);
+    assert(k_mint(p.k, ROOT, 20, MAY_READ, 0, 14, 2) == KResult.Done);
+    assert(k_mint(p.k, ROOT, 20, MAY_READ, 0, 12, 6) == KResult.Done);     // in the way
+    List<int> both = just(1);
+    both.push(2);
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_send(p.k, p.client, 0, nothing(), both, false, true) == KResult.NotAllowed);
+    k_must_cancel(p.k, p.server);
+    assert(k_receive(p.k, p.server, 0, 5, true) == KResult.Blocked);
+    assert(k_send(p.k, p.client, 0, nothing(), both, false, true) == KResult.SlotInUse);
+    assert(!works(p.k, p.server, 5) && !runnable(p.k, p.server));
+    assert(k_send(p.k, p.client, 0, nothing(), just(9), false, true) == KResult.NoCapability);
+    assert(k_delete(p.k, ROOT, 20) == KResult.Done && k_retype(p.k, ROOT, MEMORY, ObjKind.Frame, 1, 20) == KResult.Done);
+    assert(k_mint(p.k, ROOT, 20, MAY_READ | MAY_WRITE, 0, 14, 1) == KResult.Done);
+    assert(k_mint(p.k, ROOT, 20, MAY_READ, 0, 14, 2) == KResult.Done);
+    assert(k_send(p.k, p.client, 0, nothing(), both, false, true) == KResult.Done);
+    assert(works(p.k, p.server, 5) && works(p.k, p.server, 6) && p.k.pages[p.server].cap_count == 2);
+    // What a client lends it can take back.
+    assert(k_revoke_children(p.k, p.client, 1) == KResult.Done);
+    assert(!works(p.k, p.server, 5) && works(p.k, p.server, 6));
+}
+
+// End a thread's wait from outside, as the kernel does when the wait can no longer end.
+void k_must_cancel(Kernel k, int me) {
+    int slot = own_slot(k, me, k.pages[me].through);
+    k.slots[slot].serial += 1;
+    if (!runnable(k, me)) { println("the wait was not cancelled"); }
+}
+
+test "a thread stopped while it waits is never woken" {
+    Pair p = pair();
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    int thread = OBJ_NONE;
+    for (int slot = 0; slot < OBJ_SLOTS; slot += 1) {
+        int at = own_slot(p.k, ROOT, slot);
+        if (at != OBJ_NONE && slot_works(p.k, at) && p.k.slots[at].object == p.server) { thread = slot; }
+    }
+    assert(k_revoke(p.k, ROOT, thread) == KResult.Done);
+    assert(k_send(p.k, p.client, 0, just(1), nothing(), false, false) == KResult.WouldBlock);
+    assert(!runnable(p.k, p.server) && p.k.pages[p.server].status == ThreadStatus.Inactive);
+}
+
+test "sending capabilities needs the right to grant" {
+    Pair p = pair();
+    assert(k_mint(p.k, p.client, 0, MAY_SEND, 7, OBJ_NONE, 1) == KResult.Done);
+    assert(k_receive(p.k, p.server, 0, 5, true) == KResult.Blocked);
+    assert(k_send(p.k, p.client, 1, nothing(), just(0), false, true) == KResult.NotAllowed);
+    assert(!works(p.k, p.server, 5));
+}
+
+test "a wait ends when the right it relied on is withdrawn" {
+    Pair p = pair();
+    assert(k_send(p.k, p.client, 0, just(1), nothing(), false, true) == KResult.Blocked);
+    assert(!runnable(p.k, p.client));
+    assert(k_revoke_children(p.k, ROOT, 10) == KResult.Done);
+    // The message must not arrive, even if a receiver comes before the scheduler looks.
+    assert(k_mint(p.k, ROOT, 10, MAY_RECEIVE, 0, 12, 0) == KResult.Done);
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.Again);
+    assert(runnable(p.k, p.client) && p.k.pages[p.client].result == KResult.Cancelled);
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_revoke(p.k, ROOT, 10) == KResult.Done);
+    assert(runnable(p.k, p.server) && p.k.pages[p.server].result == KResult.Cancelled);
+}
+
+test "a caller is released when its server is destroyed, and a late answer goes nowhere" {
+    Kernel k = booted();
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Untyped, 10, 3) == KResult.Done);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, 10) == KResult.Done);
+    int server = new_thread(k, 3, 11);
+    assert(k_mint(k, ROOT, 10, MAY_RECEIVE, 0, 12, 0) == KResult.Done);
+    int client = new_thread(k, MEMORY, 13);
+    assert(k_mint(k, ROOT, 10, MAY_SEND, 7, 14, 0) == KResult.Done);
+    assert(k_receive(k, server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_send(k, client, 0, just(1), nothing(), true, true) == KResult.Blocked);
+    assert(!runnable(k, client));
+    assert(k_reclaim(k, ROOT, 3) == KResult.Done);
+    assert(runnable(k, client) && k.pages[client].result == KResult.Cancelled);
+    Pair p = pair();
+    assert(k_receive(p.k, p.server, 0, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_send(p.k, p.client, 0, just(1), nothing(), true, true) == KResult.Blocked);
+    assert(k_revoke(p.k, ROOT, 13) == KResult.Done);
+    assert(k_reply(p.k, p.server, just(2)) == KResult.Cancelled);
+    assert(!runnable(p.k, p.client));
+}
+
+test "memory used again brings nothing back: no capability, no place in a queue" {
+    Kernel k = booted();
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Untyped, 5, 3) == KResult.Done);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, 10) == KResult.Done);
+    int early = new_thread(k, 3, 11);
+    int late = new_thread(k, MEMORY, 13);
+    assert(k_mint(k, ROOT, 10, MAY_SEND, 1, 12, 0) == KResult.Done);
+    assert(k_mint(k, ROOT, 10, MAY_SEND, 2, 14, 0) == KResult.Done);
+    assert(k_mint(k, early, 0, MAY_SEND, 1, OBJ_NONE, 1) == KResult.Done);
+    assert(k_send(k, early, 0, just(1), nothing(), false, true) == KResult.Blocked);
+    assert(k_send(k, late, 0, just(2), nothing(), false, true) == KResult.Blocked);
+    assert(k_reclaim(k, ROOT, 3) == KResult.Done);
+    assert(new_thread(k, 3, 15) == early);
+    assert(!works(k, early, 0) && !works(k, early, 1));
+    assert(k_receive(k, ROOT, 10, OBJ_NONE, true) == KResult.Done && k.pages[ROOT].badge == 2);
+    assert(k_receive(k, ROOT, 10, OBJ_NONE, true) == KResult.Blocked);
+}
+
+test "a receiver whose right has gone does not get the message" {
+    Pair p = pair();
+    assert(k_mint(p.k, ROOT, 10, MAY_RECEIVE, 0, OBJ_NONE, 20) == KResult.Done);
+    assert(k_mint(p.k, ROOT, 20, MAY_RECEIVE, 0, 12, 1) == KResult.Done);
+    assert(k_receive(p.k, p.server, 1, OBJ_NONE, true) == KResult.Blocked);
+    assert(k_delete(p.k, ROOT, 20) == KResult.Done);
+    assert(k_send(p.k, p.client, 0, just(3), nothing(), false, true) == KResult.Again);
+    assert(p.k.pages[p.server].words[0] == 0 && p.k.pages[p.server].result == KResult.Cancelled);
+    assert(k_send(p.k, p.client, 0, just(3), nothing(), false, true) == KResult.Blocked);
+}
+
+test "regions nest, and messages derive, only so deep" {
+    Kernel k = booted();
+    for (int i = 1; i < OBJ_MAX_NEST; i += 1) {
+        assert(k_retype(k, ROOT, 1 + i, ObjKind.Untyped, 60 - 7 * i, 2 + i) == KResult.Done);
+        assert(works(k, ROOT, 2 + i));
+    }
+    assert(k_retype(k, ROOT, 1 + OBJ_MAX_NEST, ObjKind.Untyped, 2, 2 + OBJ_MAX_NEST) == KResult.TooDeep);
+    Pair p = pair();
+    assert(k_mint(p.k, ROOT, 10, MAY_SEND, 7, 14, 1) == KResult.Done);
+    int slot = 1;
+    while (k_mint(p.k, p.client, slot, MAY_SEND, 7, OBJ_NONE, slot + 1) == KResult.Done) { slot += 1; }
+    assert(k_receive(p.k, p.server, 0, 5, true) == KResult.Blocked);
+    assert(k_send(p.k, p.client, 0, nothing(), just(slot), false, true) == KResult.TooDeep);
+    assert(k_send(p.k, p.client, 0, nothing(), just(slot - 1), false, true) == KResult.Done && works(p.k, p.server, 5));
+}
+
+test "signals add up, wake one waiter, and are not lost when a waiter has gone" {
+    Kernel k = booted();
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Notification, 1, 10) == KResult.Done);
+    int a = new_thread(k, MEMORY, 11);
+    int b = new_thread(k, MEMORY, 13);
+    assert(k_mint(k, ROOT, 10, MAY_WAIT, 0, 12, 0) == KResult.Done);
+    assert(k_mint(k, ROOT, 10, MAY_WAIT, 0, 14, 0) == KResult.Done);
+    assert(k_mint(k, ROOT, 10, MAY_SIGNAL, 2, OBJ_NONE, 15) == KResult.Done);
+    assert(k_mint(k, ROOT, 10, MAY_SIGNAL, 4, OBJ_NONE, 16) == KResult.Done);
+    assert(k_signal(k, a, 0) == KResult.NotAllowed && k_wait(k, ROOT, 15, true) == KResult.NotAllowed);
+    assert(k_wait(k, a, 0, false) == KResult.WouldBlock);
+    assert(k_signal(k, ROOT, 15) == KResult.Done && k_signal(k, ROOT, 16) == KResult.Done);
+    assert(k_wait(k, a, 0, true) == KResult.Done && k.pages[a].badge == 6);
+    assert(k_wait(k, a, 0, true) == KResult.Blocked && k_wait(k, b, 0, true) == KResult.Blocked);
+    k.slots[own_slot(k, a, 0)].serial += 1;         // a's right goes while it waits
+    assert(k_signal(k, ROOT, 16) == KResult.Done);
+    assert(runnable(k, a) && k.pages[a].result == KResult.Cancelled);
+    assert(runnable(k, b) && k.pages[b].result == KResult.Done && k.pages[b].badge == 4);
+    assert(k_wait(k, b, 0, false) == KResult.WouldBlock);
+}
+
+test "a thread is started once, with a table its starter may give" {
+    Kernel k = booted();
+    int t = new_thread(k, MEMORY, 3);
+    assert(k_start(k, ROOT, 3, 4) == KResult.BadArgument);
+    assert(k_retype(k, ROOT, MEMORY, ObjKind.Thread, 1, 5) == KResult.Done);
+    assert(!runnable(k, object_at(k, ROOT, 5)));
+    assert(k_mint(k, ROOT, 4, MAY_REVOKE, 0, OBJ_NONE, 6) == KResult.Done);
+    assert(k_start(k, ROOT, 5, 6) == KResult.NotAllowed);
+    assert(k_start(k, ROOT, 4, 4) == KResult.NotAllowed);
+    // A table that is withdrawn leaves its thread with no authority at all.
+    assert(k_mint(k, ROOT, TABLE, MAY_FILL, 0, 4, 0) == KResult.Done && works(k, t, 0));
+    assert(k_revoke(k, ROOT, 4) == KResult.Done);
+    assert(!works(k, t, 0) && k_delete(k, t, 0) == KResult.NoCapability);
+}
+
+// ---- The model ----
+
+struct ModelCap { int object; int parent; int rights; int badge; int depth; bool dead; }
+
+struct Model {
+    List<ModelCap> caps;
+    List<int> in_slot;          // the model capability each kernel slot holds, or OBJ_NONE
+    List<int> region_of;        // for each object ever made, the object number of its region
+    List<int> page_of;
+    List<int> pages_of;
+    List<bool> gone;
+}
+
+int model_cap(Model m, int at) {
+    if (at == OBJ_NONE || m.in_slot[at] == OBJ_NONE || m.caps[m.in_slot[at]].dead) { return OBJ_NONE; }
+    return m.in_slot[at];
+}
+
+void model_put(Model m, int at, int object, int parent, int rights, int badge) {
+    kill(m, m.in_slot[at]);
+    int depth = 0;
+    if (parent != OBJ_NONE) { depth = m.caps[parent].depth + 1; }
+    m.caps.push(new ModelCap{object: object, parent: parent, rights: rights, badge: badge, depth: depth, dead: false});
+    m.in_slot[at] = m.caps.len() - 1;
+}
+
+int model_object(Model m, int region, int page, int pages) {
+    m.region_of.push(region);
+    m.page_of.push(page);
+    m.pages_of.push(pages);
+    m.gone.push(false);
+    return m.gone.len() - 1;
+}
+
+// Children come after their parents, so one pass reaches every descendant.
+void spread(Model m) {
+    for (int i = 0; i < m.caps.len(); i += 1) {
+        ModelCap c = m.caps[i];
+        if (m.gone[c.object] || (c.parent != OBJ_NONE && m.caps[c.parent].dead)) { c.dead = true; }
+    }
+}
+
+void kill(Model m, int cap) {
+    if (cap == OBJ_NONE) { return; }
+    m.caps[cap].dead = true;
+    spread(m);
+}
+
+struct Random { int state; }
+
+int below(Random r, int n) {
+    r.state = (r.state * 48271) % 2147483647;
+    return r.state % n;
+}
+
+ObjKind any_kind(Random r) {
+    int n = below(r, 4);
+    if (n == 0) { return ObjKind.Endpoint; }
+    if (n == 1) { return ObjKind.Frame; }
+    if (n == 2) { return ObjKind.Untyped; }
+    return ObjKind.Notification;
+}
+
+// What the model expects a delivery to do, once the kernel has said that it happened.
+bool model_delivered(Model m, Kernel k, int from, int to, List<int> caps, int into) {
+    for (int i = 0; i < caps.len(); i += 1) {
+        int c = model_cap(m, own_slot(k, from, caps[i]));
+        if (c == OBJ_NONE) { return false; }
+        model_put(m, own_slot(k, to, into + i), m.caps[c].object, c, m.caps[c].rights, m.caps[c].badge);
+    }
+    return true;
+}
+
+// One of the first slots, usually one that works, or usually one that does not.
+int likely_slot(Random r, Kernel k, int me, bool working) {
+    int slot = below(r, 8);
+    for (int i = 0; i < 5 && works(k, me, slot) != working; i += 1) { slot = below(r, 8); }
+    return slot;
+}
+
+test "after every request in long random runs, exactly the right capabilities work" {
+    Random r = new Random{state: 1225};
+    int ended_running = 0;
+    int derived = 0;
+    int refused = 0;
+    int reclaims = 0;
+    int carried = 0;
+    int cancelled = 0;
+    for (int run = 0; run < 20; run += 1) {
+        Kernel k = booted();
+        Model m = new Model{
+            caps: new List<ModelCap>(), in_slot: new List<int>(64 * OBJ_SLOTS, OBJ_NONE), region_of: new List<int>(),
+            page_of: new List<int>(), pages_of: new List<int>(), gone: new List<bool>()
+        };
+        for (int i = 0; i < 3; i += 1) {
+            model_put(m, i, model_object(m, OBJ_NONE, i, 1), OBJ_NONE, rights_of(k.pages[i].kind), 0);
+        }
+        // Three more threads, whose tables the root keeps in slots 21, 23 and 25.
+        List<int> threads = just(ROOT);
+        for (int i = 0; i < 3; i += 1) {
+            int slot = 20 + 2 * i;
+            threads.push(new_thread(k, MEMORY, slot));
+            for (int j = 0; j < 2; j += 1) {
+                int page = object_at(k, ROOT, slot + j);
+                model_put(m, slot + j, model_object(m, 2, page, 1), 2, rights_of(k.pages[page].kind), 0);
+            }
+        }
+        // An endpoint they can all reach, so that messages have somewhere to go.
+        assert(k_retype(k, ROOT, MEMORY, ObjKind.Endpoint, 1, 3) == KResult.Done);
+        model_put(m, 3, model_object(m, 2, object_at(k, ROOT, 3), 1), 2, rights_of(ObjKind.Endpoint), 0);
+        for (int i = 0; i < 3; i += 1) {
+            assert(k_mint(k, ROOT, 3, MAY_SEND | MAY_RECEIVE | MAY_GRANT, i + 1, 21 + 2 * i, 0) == KResult.Done);
+            model_put(m, object_at(k, ROOT, 21 + 2 * i) * OBJ_SLOTS, m.caps[model_cap(m, 3)].object, model_cap(m, 3), MAY_SEND | MAY_RECEIVE | MAY_GRANT, i + 1);
+        }
+        for (int step = 0; step < 800; step += 1) {
+            int me = threads[below(r, 4)];
+            bool waiting = k.pages[me].status != ThreadStatus.Ready;
+            if (!runnable(k, me)) { continue; }
+            if (waiting && k.pages[me].result == KResult.Cancelled) { cancelled += 1; }
+            int act = below(r, 20);
+            if (me == ROOT && act >= 16) { act = 0; }           // the root never waits
+            int a = likely_slot(r, k, me, true);
+            int b = likely_slot(r, k, me, false);
+            // The root's first slots hold the machine together, so nothing withdraws those.
+            if (me == ROOT && act >= 11 && act <= 15 && a < 4) { a += 4; }
+            int at = own_slot(k, me, a);
+            int to = own_slot(k, me, b);
+            int have = model_cap(m, at);
+            if (act < 7) {
+                int rights = below(r, 8192);
+                if (have != OBJ_NONE && below(r, 4) != 0) { rights = rights & m.caps[have].rights; }
+                if (have != OBJ_NONE && below(r, 3) != 0) { rights = m.caps[have].rights; }
+                int badge = below(r, 3);
+                if (have != OBJ_NONE && below(r, 4) != 0) { badge = m.caps[have].badge; }
+                int table = OBJ_NONE;
+                if (me == ROOT && below(r, 2) == 0) {
+                    table = 21 + 2 * below(r, 3);
+                    to = object_at(k, ROOT, table) * OBJ_SLOTS + b;
+                }
+                bool expect = have != OBJ_NONE && rights > 0 && (rights & m.caps[have].rights) == rights &&
+                    (m.caps[have].badge == 0 || m.caps[have].badge == badge) && model_cap(m, to) == OBJ_NONE &&
+                    m.caps[have].depth < OBJ_MAX_DEPTH;
+                bool did = k_mint(k, me, a, rights, badge, table, b) == KResult.Done;
+                assert(did == expect);
+                if (did) {
+                    model_put(m, to, m.caps[have].object, have, rights, badge);
+                    derived += 1;
+                } else { refused += 1; }
+            } else if (act < 11) {
+                ObjKind kind = any_kind(r);
+                int pages = 1;
+                if (kind == ObjKind.Untyped) { pages = 2 + below(r, 6); }
+                if (k_retype(k, me, a, kind, pages, b) == KResult.Done) {
+                    assert(have != OBJ_NONE && (m.caps[have].rights & MAY_RETYPE) != 0 && model_cap(m, to) == OBJ_NONE);
+                    int page = k.slots[to].object;
+                    for (int i = 0; i < m.gone.len(); i += 1) {        // it overlaps only the regions around it
+                        bool around = false;
+                        for (int up = m.caps[have].object; up != OBJ_NONE; up = m.region_of[up]) { around = around || up == i; }
+                        assert(m.gone[i] || around || page + pages <= m.page_of[i] || page >= m.page_of[i] + m.pages_of[i]);
+                    }
+                    model_put(m, to, model_object(m, m.caps[have].object, page, pages), have, rights_of(kind), 0);
+                }
+            } else if (act < 13) {
+                bool did = k_delete(k, me, a) == KResult.Done;
+                assert(did == (have != OBJ_NONE));
+                if (did) { kill(m, have); }
+            } else if (act == 13) {
+                bool did = k_revoke_children(k, me, a) == KResult.Done;
+                assert(did == (have != OBJ_NONE));
+                if (did) {
+                    for (int i = 0; i < m.caps.len(); i += 1) { if (m.caps[i].parent == have) { m.caps[i].dead = true; } }
+                    spread(m);
+                }
+            } else if (act == 14 && have != OBJ_NONE && m.caps[have].object > 2) {
+                bool did = k_revoke(k, me, a) == KResult.Done;
+                assert(did == ((m.caps[have].rights & MAY_REVOKE) != 0));
+                if (did) {
+                    int object = m.caps[have].object;
+                    for (int i = 0; i < m.caps.len(); i += 1) { if (m.caps[i].object == object) { m.caps[i].dead = true; } }
+                    spread(m);
+                }
+            } else if (act == 15 && have != OBJ_NONE && m.caps[have].object > 2) {
+                KResult got = k_reclaim(k, me, a);
+                if (got == KResult.Done || got == KResult.More) {
+                    int region = m.caps[have].object;
+                    assert((m.caps[have].rights & MAY_RECLAIM) != 0);
+                    while (got == KResult.More) { got = k_reclaim(k, me, a); }
+                    assert(got == KResult.Done);
+                    for (int i = 0; i < m.gone.len(); i += 1) {
+                        if (m.region_of[i] != OBJ_NONE && (m.region_of[i] == region || m.gone[m.region_of[i]])) { m.gone[i] = true; }
+                    }
+                    spread(m);
+                    reclaims += 1;
+                }
+            } else if (act < 18) {
+                List<int> caps = nothing();
+                if (below(r, 2) == 0) { caps.push(likely_slot(r, k, me, true)); }
+                int first = OBJ_NONE;
+                if (have != OBJ_NONE) { first = k.pages[k.slots[at].object].first; }
+                KResult got = k_send(k, me, a, just(step), caps, false, true);
+                if (got == KResult.Done) {
+                    assert((m.caps[have].rights & MAY_SEND) != 0 && first != OBJ_NONE);
+                    assert(k.pages[first].words[0] == step && k.pages[first].badge == m.caps[have].badge);
+                    assert(model_delivered(m, k, me, first, caps, k.pages[first].receive_at));
+                    carried += caps.len();
+                }
+            } else {
+                int first = OBJ_NONE;
+                if (have != OBJ_NONE) { first = k.pages[k.slots[at].object].first; }
+                if (k_receive(k, me, a, b, true) == KResult.Done) {
+                    assert((m.caps[have].rights & MAY_RECEIVE) != 0 && first != OBJ_NONE);
+                    List<int> caps = nothing();
+                    if (k.pages[me].cap_count == 1) { caps.push(k.pages[first].caps[0]); }
+                    assert(model_delivered(m, k, first, me, caps, b));
+                    carried += caps.len();
+                }
+            }
+            for (int t = 0; t < 4; t += 1) {
+                for (int s = 0; s < 27; s += 1) {
+                    int place = own_slot(k, threads[t], s);
+                    if (place == OBJ_NONE) { continue; }
+                    int c = model_cap(m, place);
+                    assert(slot_works(k, place) == (c != OBJ_NONE));
+                    if (c != OBJ_NONE) {
+                        assert(k.slots[place].rights == m.caps[c].rights && k.slots[place].badge == m.caps[c].badge);
+                    }
+                }
+            }
+        }
+        if (can_run(k, ROOT)) { ended_running += 1; }
+    }
+    // The comparison means little unless every kind of request often succeeded.
+    assert(ended_running > 0 && derived > 1000 && refused > 1000 && reclaims >= 10 && carried >= 10 && cancelled >= 10);
+}

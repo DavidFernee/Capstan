@@ -1,0 +1,452 @@
+// Programs are kept apart in memory, and nothing that can be written can be run
+// (docs/schooner/RFC-schooner-robot.md section 6, theorem PC-5).
+//
+// kernel/helm/space.cap hands out memory maps in one place, straight after its function `spaces_safe` has
+// passed them. tools/hol_space_check.py reads that function and all it calls into the terms this file
+// uses, and refuses a source in which maps could come about, or change, in any other way. So what is
+// proved here of maps that pass is true of every map that a program runs in, however it was built.
+//
+// The names of the terms are explained at the top of the tool. In the statements W is all of them:
+//
+//     BITS            what the processor makes of an entry: one that leads to a table is followed (tb), and
+//                     does not itself give a large page; if a page used for u can be written (wr), u is
+//                     one of WRITES, and if a program can run it (rn), u is one of RUNS. The tool works
+//                     this out from the constants of the source, for both processors
+//     REACHES en pg rt es tb i e
+//                     the processor, walking the map of program i for an address outside the kernel's
+//                     entry, ends at the entry e: at the last table, or before it, at one that it does
+//                     not follow
+//     TABLE en pg rt es i t
+//                     the processor reads the table in page t on such a walk
+//
+//     |- SPACES_SAFE W ==> the kernel's entry of each map is the closed one                 (closed)
+//     |- BITS ==> SPACES_SAFE W ==> what a program reaches is a page of its own, in one of its
+//        parts, with the entry that the part's use calls for                                (own)
+//     |- BITS ==> SPACES_SAFE W ==> if two programs reach the same page, they are the same
+//        program                                                                            (apart)
+//     |- BITS ==> SPACES_SAFE W ==> if a page can be written by any program, then no program
+//        can run it                                                                         (dep)
+//     |- BITS ==> SPACES_SAFE W ==> no program reaches a table of any map, or the kernel's
+//        memory                                                                             (fixed)
+//
+// The last is why this holds from a program's first instruction to its last: the only things that could
+// change it are out of every program's reach, and the kernel writes them once, before any program runs.
+//
+// This is about the source, like authority_kernel.cap: it relies on the tool's reading of it, on the
+// compiler, and on a processor that does what its manual says. Where the kernel puts the tables, and that
+// its other writes miss them, is tested (tests/helm/isolation.py), not proved.
+//
+// Untrusted, like the other libraries: every theorem is built by the kernel's rules.
+
+import "arith_dp.cap";
+import "authority_kernel.cap";
+import "facts.cap";
+import "space_check.cap";
+
+export struct SpaceProof {
+    AuthorityKernel a;
+    ArithDP dp;
+    List<Thm> uses;         // the uses as numbers, which tell them apart
+    List<Thm> passed;       // the parts of SPACES_SAFE
+    List<Thm> down;         // from a safe table by an entry that leads on: to the next table, and at last to a page
+    List<Thm> links;        // the entry that leads to the next table is one that the processor follows
+    List<Thm> lies;         // a safe table lies in the memory of the tables: at levels 4 to 1
+    Thm? part;              // what the images' check says of part n of image i
+    Thm? once;              // a page lies in one part of one image
+    Thm? closed;
+    Thm? own;
+    Thm? apart;
+    Thm? dep;
+    Thm? fixed;
+}
+
+const string BITS = "BITS mk lt mx mp wr rn tb";
+const string PROGRAM = "SUC i <= ni";
+const string OTHER = "SUC j <= ni";
+const string FIRST = "en (rt i) a";
+const string SECOND = "en (pg (" + FIRST + ")) b";
+const string THIRD = "en (pg (" + SECOND + ")) c";
+const string FOURTH = "en (pg (" + THIRD + ")) d";
+const string INDEXES = "SUC a <= es /\\ SUC b <= es /\\ SUC c <= es /\\ SUC d <= es /\\ ~(a = 0)";
+const string AT_LAST = "e = " + FOURTH + " /\\ ~(e = 0)";
+const string FROM_THIRD = "~(" + THIRD + " = 0) /\\ ((~(tb (" + THIRD + ")) /\\ e = " + THIRD + ") \\/ (" + AT_LAST + "))";
+const string FROM_SECOND = "~(" + SECOND + " = 0) /\\ ((~(tb (" + SECOND + ")) /\\ e = " + SECOND + ") \\/ (" + FROM_THIRD + "))";
+const string WALK = INDEXES + " /\\ ~(" + FIRST + " = 0) /\\ ((~(tb (" + FIRST + ")) /\\ e = " + FIRST + ") \\/ (" + FROM_SECOND + "))";
+
+string sp_world(string name) { return name + " " + SPACE_WORLD; }
+
+string safe() { return sp_world("SPACES_SAFE"); }
+
+string reaches(string i, string e) { return "REACHES en pg rt es tb " + i + " " + e; }
+
+// The entry e is a page of part n of image i, and what that part's use calls for.
+string inside(string i, string n, string e) {
+    string part = i + " " + n;
+    return "SUC " + n + " <= np " + i + " /\\ fi " + part + " <= pg " + e + " /\\ SUC (pg " + e + ") <= fi " + part + " + sz " + part + " /\\ " + e + " = mk (pg " + e + ") (us " + part + ")";
+}
+
+export SpaceProof space_proof() { return space_proof_from(authority_kernel_words()); }
+
+export SpaceProof space_proof_from(AuthorityKernel a) {
+    SpaceProof s = new SpaceProof{
+        a: a, dp: arith_dp_from(a.num), uses: new List<Thm>(), passed: new List<Thm>(), down: new List<Thm>(), links: new List<Thm>(), lies: new List<Thm>(), part: none, once: none,
+        closed: none, own: none, apart: none, dep: none, fixed: none
+    };
+    sp_words(s);
+    sp_parts(s);
+    sp_tables(s);
+    sp_own(s);
+    sp_apart(s);
+    sp_dep(s);
+    sp_fixed(s);
+    return s;
+}
+
+void sp_words(SpaceProof s) {
+    AuthorityKernel a = s.a;
+    ctx_vars(a.ctx, "en mk us fi sz", "num -> num -> num");
+    ctx_vars(a.ctx, "pg lt np rt", "num -> num");
+    ctx_vars(a.ctx, "wr rn tb", "num -> bool");
+    ctx_vars(a.ctx, "t u lk ni nr tf tn tk kf ke ft tp pe me es hf mp mq mx " + SPACE_NUMBERS, "num");
+    List<string> uses = space_uses();
+    for (int i = 0; i < uses.len(); i += 1) {
+        define(a, uses[i], numeral(i));
+        add_all(s.uses, thms(definition(a, uses[i]), none, none, none));
+    }
+    add_all(s.uses, a.rw);
+    define(a, "WRITES", space_writes());
+    define(a, "RUNS", space_runs());
+    List<SpaceCheck> checks = space_checks();
+    for (int i = 0; i < checks.len(); i += 1) { define(a, checks[i].name, "\\" + checks[i].params + ". " + checks[i].says); }
+    define(a, "BITS", "\\mk lt mx mp wr rn tb. (!p. tb (lt p)) /\\ (!p u. SUC p <= mx + mp ==> (wr (mk p u) ==> WRITES u) /\\ (rn (mk p u) ==> RUNS u))");
+    define(a, "REACHES", "\\en pg rt es tb i e. ?a b c d. " + WALK);
+    define(a, "TABLE", "\\en pg rt es i t. t = rt i \\/ (?a b c. SUC a <= es /\\ SUC b <= es /\\ SUC c <= es /\\ ~(a = 0) /\\ ~(" + FIRST + " = 0) /\\ (t = pg (" + FIRST + ") \\/ (~(" + SECOND + " = 0) /\\ (t = pg (" + SECOND + ") \\/ (~(" + THIRD + " = 0) /\\ t = pg (" + THIRD + "))))))");
+    s.passed = parts_of(unfolded(a, "SPACES_SAFE", safe()));      // tf = ft, tn = tp, tk <= tn, nr = ni, images, maps
+}
+
+// ---- Small steps ----
+
+Thm? sp_so(SpaceProof s, string goal, List<Thm> facts) { return follows(facts, ak(s.a, goal)); }
+
+// |- goal, from facts by arithmetic alone
+Thm? sum(SpaceProof s, string goal, List<Thm> facts) {
+    HolTerm? whole = ak(s.a, goal);
+    for (int i = facts.len() - 1; i >= 0; i -= 1) { whole = mk_comb(mk_comb(imp_const(), hol_concl(facts[i])), whole); }
+    if (let w = whole) {
+        Thm? th = arith_prove(s.dp, w);
+        for (int i = 0; i < facts.len(); i += 1) { th = mp(th, facts[i]); }
+        return th;
+    }
+    return none;
+}
+
+// What is left of |- ?x y. P x y once x and y have those names: P x y, assumed.
+Thm? sp_named(SpaceProof s, Thm? some, string names) {
+    Tokens t = tokenize(names);
+    Thm? out = some;
+    for (int i = 0; i < t.toks.len(); i += 1) {
+        Thm? next = none;
+        if (let ex = concl_of(out)) {
+            if (let lam = hol_rand(ex)) {
+                if (let inner = open_with(lam, ak(s.a, t.toks[i]))) { next = hol_assume(inner); }
+            }
+        }
+        out = next;
+    }
+    return out;
+}
+
+// |- goal, from |- ?x y. P x y and |- goal under P x y
+Thm? sp_chosen(SpaceProof s, Thm? some, string names, Thm? th) {
+    Tokens t = tokenize(names);
+    Thm? out = th;
+    for (int i = t.toks.len() - 1; i >= 0; i -= 1) {
+        string before = "";
+        for (int j = 0; j < i; j += 1) { before = before + t.toks[j] + " "; }
+        out = choose(ak(s.a, t.toks[i]), sp_named(s, some, before), out);
+    }
+    return out;
+}
+
+Thm? sp_opened(SpaceProof s, string name, string args, Thm? th) { return eq_mp(meaning(s.a, name, sp_world(name) + args), th); }
+
+// ---- The parts of the images ----
+
+void sp_parts(SpaceProof s) {
+    AuthorityKernel a = s.a;
+    Thm? images = sp_opened(s, "IMAGES_FAULT", "", s.passed[4]);
+    Thm? image = mp(at(a, "i", images), given(a, PROGRAM));
+    s.part = mp(at(a, "n", parts_of(image)[2]), given(a, "SUC n <= np i"));
+
+    // a page in part n of image i, and in part m of image j, which is not after image i
+    List<string> both = texts("SUC n <= np i", "SUC m <= np j", "fi i n <= p", "SUC p <= fi i n + sz i n");
+    both.push("fi j m <= p");
+    both.push("SUC p <= fi j m + sz j m");
+    List<string> from = texts(PROGRAM, "j <= i", "", "");
+    for (int i = 0; i < both.len(); i += 1) { from.push(both[i]); }
+    Thm? before = mp(at(a, "j", parts_of(s.part)[7]), given(a, "j <= i"));
+    before = mp(at(a, "m", before), given(a, "SUC m <= np j"));
+    string goal = "j = i /\\ n <= m";
+    string left = "fi j m + sz j m <= fi i n";
+    string right = "fi i n + sz i n <= fi j m";
+    Thm? not_left = sum(s, "~(" + left + ")", thms(given(a, "fi i n <= p"), given(a, "SUC p <= fi j m + sz j m"), none, none));
+    Thm? not_right = sum(s, "~(" + right + ")", thms(given(a, "fi j m <= p"), given(a, "SUC p <= fi i n + sz i n"), none, none));
+    Thm? first = rule(a, "i j n m p", from, sp_so(s, goal, thms(before, not_left, not_right, none)));
+
+    Thm? this_way = at(a, "i j n m p", first);
+    Thm? other_way = at(a, "j i m n p", first);
+    List<string> same = texts(PROGRAM, OTHER, "", "");
+    for (int i = 0; i < both.len(); i += 1) { same.push(both[i]); }
+    List<Thm> known = new List<Thm>();
+    for (int i = 0; i < same.len(); i += 1) { add_all(known, thms(given(a, same[i]), none, none, none)); }
+    Thm? later = sum(s, "i <= j", thms(given(a, "~(j <= i)"), none, none, none));
+    Thm? is_i = conjunct1(all_met(this_way, known, given(a, "j <= i")));
+    Thm? is_j = sym(conjunct1(all_met(other_way, known, later)));
+    Thm? one = disj_cases(spec(ak(a, "j <= i"), excluded_middle()), is_i, is_j);
+    Thm? up = conjunct2(all_met(this_way, known, sum(s, "j <= i", thms(one, none, none, none))));
+    Thm? down = conjunct2(all_met(other_way, known, sum(s, "i <= j", thms(one, none, none, none))));
+    s.once = rule(a, "i j n m p", same, conj(sym(one), sum(s, "n = m", thms(up, down, none, none))));
+}
+
+// A rule with all its premises met, each by one of these facts.
+Thm? all_met(Thm? rule, List<Thm> known, Thm? more) {
+    Thm? th = rule;
+    List<Thm> facts = thms(more, none, none, none);
+    add_all(facts, known);
+    for (int n = 0; n <= facts.len(); n += 1) {
+        if (let c = concl_of(th)) {
+            if (let imp = dest_binop(imp_const(), c)) {
+                for (int i = 0; i < facts.len(); i += 1) {
+                    if (same(imp.var, hol_concl(facts[i]))) {
+                        th = mp(th, facts[i]);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return th;
+}
+
+// ---- The tables ----
+
+void sp_tables(SpaceProof s) {
+    AuthorityKernel a = s.a;
+    Thm? map = mp(at(a, "i", s.passed[5]), given(a, PROGRAM));
+    Thm? root = sp_opened(s, "ROOT_SAFE", " (rt i)", conjunct1(map));
+    s.closed = rule(a, "i", texts(safe(), PROGRAM, "", ""), parts_of(root)[2]);
+
+    Thm? top = sp_opened(s, "TABLE_SAFE_4", " i (rt i)", conjunct2(map));
+    Thm? upper = at(a, "a", parts_of(root)[3]);
+    string next = "TABLE_SAFE_3 " + SPACE_WORLD + " i (pg (" + FIRST + "))";
+    string used_first = "SUC a <= es /\\ ~(a = 0) /\\ ~(" + FIRST + " = 0)";
+    Thm? on = mp(at(a, "a", parts_of(top)[2]), conjunct1(given(a, used_first)));
+    List<Thm> why = thms(on, upper, given(a, used_first), none);
+    add_all(s.down, thms(rule(a, "i a", texts(PROGRAM, used_first, "", ""), sp_so(s, next, why)), none, none, none));
+    add_all(s.links, thms(rule(a, "i a", texts(PROGRAM, used_first, "", ""), followed(s, FIRST, why)), none, none, none));
+    add_all(s.lies, thms(rule(a, "i", texts(PROGRAM, "", "", ""), conj(parts_of(root)[0], parts_of(root)[1])), none, none, none));
+
+    List<string> tables = texts("TABLE_SAFE_3", "TABLE_SAFE_2", "TABLE_SAFE_1", "PAGE_ALLOWED");
+    for (int i = 0; i < 3; i += 1) {
+        string is = sp_world(tables[i]) + " i t";
+        List<Thm> says = parts_of(sp_opened(s, tables[i], " i t", given(a, is)));
+        string then = sp_world(tables[i + 1]) + " i (pg (en t b))";
+        if (i == 2) { then = sp_world(tables[3]) + " i (en t b)"; }
+        string used = "SUC b <= es /\\ ~(en t b = 0)";
+        Thm? leads = mp(at(a, "b", says[2]), conjunct1(given(a, used)));
+        why = thms(leads, conjunct2(given(a, used)), none, none);
+        add_all(s.down, thms(rule(a, "i t b", texts(is, used, "", ""), sp_so(s, then, why)), none, none, none));
+        if (i < 2) { add_all(s.links, thms(rule(a, "i t b", texts(is, used, "", ""), followed(s, "en t b", why)), none, none, none)); }
+        add_all(s.lies, thms(rule(a, "i t", texts(is, "", "", ""), conj(says[0], says[1])), none, none, none));
+    }
+}
+
+// |- tb entry, as the entry is the one that leads to its table
+Thm? followed(SpaceProof s, string entry, List<Thm> why) {
+    string to = "lt (pg (" + entry + "))";
+    Thm? is = sp_so(s, entry + " = " + to, why);
+    Thm? open = spec(ak(s.a, "pg (" + entry + ")"), conjunct1(unfolded(s.a, "BITS", BITS)));
+    return eq_mp(ap_term(ak(s.a, "tb"), sym(is)), open);
+}
+
+// The table that entry `index` of the safe table before it leads to, or the page.
+Thm? next_table(SpaceProof s, int level, string table, string index, Thm? before, Thm? used) { return sp_step(s, s.down[level], table, index, before, used); }
+
+Thm? sp_step(SpaceProof s, Thm? step, string table, string index, Thm? before, Thm? used) {
+    return mp(mp(at(s.a, index, spec(ak(s.a, table), at(s.a, "i", step))), before), used);
+}
+
+// The rest of a walk that did not end at an entry, because the processor follows it.
+List<Thm> goes_on(Thm? ends_or_goes_on, Thm? followed) {
+    if (let two = or_sides(ends_or_goes_on)) {
+        Thm? never = eq_mp(eqf_intro(conjunct1(hol_assume(two.var))), followed);
+        return parts_of(disj_cases(ends_or_goes_on, contr(two.body, never), hol_assume(two.body)));
+    }
+    return new List<Thm>();
+}
+
+// ---- What a program reaches ----
+
+void sp_own(SpaceProof s) {
+    AuthorityKernel a = s.a;
+    string goal = "?n. " + inside("i", "n", "e");
+    Thm? some = unfolded(a, "REACHES", reaches("i", "e"));
+    List<Thm> w = parts_of(sp_named(s, some, "a b c d"));     // four indexes, a is not 0, an entry, and where it goes
+    Thm? used = conj(w[0], conj(w[4], w[5]));
+    Thm? table = mp(mp(at(a, "i a", s.down[0]), given(a, PROGRAM)), used);
+    List<Thm> x = goes_on(w[6], mp(mp(at(a, "i a", s.links[0]), given(a, PROGRAM)), used));
+    used = conj(w[1], x[0]);
+    List<Thm> y = goes_on(x[1], sp_step(s, s.links[1], "pg (" + FIRST + ")", "b", table, used));
+    table = next_table(s, 1, "pg (" + FIRST + ")", "b", table, used);
+    used = conj(w[2], y[0]);
+    List<Thm> z = goes_on(y[1], sp_step(s, s.links[2], "pg (" + SECOND + ")", "c", table, used));
+    table = next_table(s, 2, "pg (" + SECOND + ")", "c", table, used);
+    Thm? last = rewrite_rule(thms(z[0], none, none, none), z[1]);
+    Thm? page = next_table(s, 3, "pg (" + THIRD + ")", "d", table, conj(w[3], last));
+    page = rewrite_rule(thms(sym(z[0]), none, none, none), page);
+    page = sp_opened(s, "PAGE_ALLOWED", " i e", page);
+    List<Thm> p = parts_of(sp_named(s, page, "n"));
+    Thm? here = exists_intro(ak(a, goal), ak(a, "n"), all_of(p));
+    s.own = rule(a, "i e", texts(BITS, safe(), PROGRAM, reaches("i", "e")), sp_chosen(s, some, "a b c d", sp_chosen(s, page, "n", here)));
+}
+
+// What s.own says of program i and entry e, opened with this name for the part.
+Thm? own_of(SpaceProof s, string i, string e) { return mp(undisch(undisch(undisch(at(s.a, i + " " + e, s.own)))), given(s.a, reaches(i, e))); }
+
+void sp_apart(SpaceProof s) {
+    AuthorityKernel a = s.a;
+    Thm? mine = own_of(s, "i", "e");
+    Thm? other = own_of(s, "j", "f");
+    Thm? page = given(a, "pg e = pg f");
+    List<Thm> n = parts_of(sp_named(s, mine, "n"));
+    List<Thm> m = parts_of(sp_named(s, other, "m"));
+    List<Thm> known = thms(given(a, PROGRAM), given(a, OTHER), none, none);
+    add_all(known, n);
+    List<Thm> same_page = thms(sym(page), none, none, none);
+    for (int i = 0; i < 3; i += 1) { add_all(known, thms(rewrite_rule(same_page, m[i]), none, none, none)); }
+    Thm? once = all_met(spec(ak(a, "pg e"), at(a, "i j n m", s.once)), known, none);
+    Thm? is_f = trans(m[3], rewrite_with(thms(sym(page), sym(conjunct1(once)), sym(conjunct2(once)), none), ak(a, "mk (pg f) (us j m)")));
+    Thm? both = conj(conjunct1(once), trans(n[3], sym(is_f)));
+    both = sp_chosen(s, mine, "n", sp_chosen(s, other, "m", both));
+    List<string> from = texts(BITS, safe(), PROGRAM, OTHER);
+    from.push(reaches("i", "e"));
+    from.push(reaches("j", "f"));
+    from.push("pg e = pg f");
+    s.apart = rule(a, "i j e f", from, both);
+}
+
+void sp_dep(SpaceProof s) {
+    AuthorityKernel a = s.a;
+    List<string> from = texts(BITS, safe(), PROGRAM, OTHER);
+    from.push(reaches("i", "e"));
+    from.push(reaches("j", "f"));
+    from.push("pg e = pg f");
+    from.push("wr e");
+    List<Thm> known = new List<Thm>();
+    for (int i = 0; i < from.len(); i += 1) { add_all(known, thms(given(a, from[i]), none, none, none)); }
+    Thm? is_e = sym(conjunct2(all_met(at(a, "i j e f", s.apart), known, none)));
+    Thm? mine = own_of(s, "i", "e");
+    List<Thm> n = parts_of(sp_named(s, mine, "n"));
+    List<Thm> part = parts_of(mp(disch(ak(a, "SUC n <= np i"), s.part), n[0]));
+    Thm? small = sum(s, "SUC (pg e) <= mx + mp", thms(part[1], part[2], n[2], none));
+    Thm? bits = unfolded(a, "BITS", BITS);
+    bits = mp(spec(ak(a, "us i n"), spec(ak(a, "pg e"), conjunct2(bits))), small);
+    bits = rewrite_rule(thms(sym(n[3]), none, none, none), bits);
+    Thm? writes = eq_mp(meaning(a, "WRITES", "WRITES (us i n)"), mp(conjunct1(bits), given(a, "wr e")));
+    Thm? runs = mp(conjunct2(bits), eq_mp(ap_term(ak(a, "rn"), is_e), given(a, "rn f")));
+    runs = eq_mp(meaning(a, "RUNS", "RUNS (us i n)"), runs);
+    Thm? never = contradiction(s, writes, runs);
+    Thm? no = not_intro(disch(ak(a, "rn f"), sp_chosen(s, mine, "n", never)));
+    s.dep = rule(a, "i j e f", from, no);
+}
+
+// |- F, if no use can be both written and run: each of the one kind with each of the other.
+Thm? contradiction(SpaceProof s, Thm? writes, Thm? runs) {
+    if (let w = concl_of(writes)) {
+        if (let two = dest_binop(or_const(), w)) { return disj_cases(writes, contradiction(s, hol_assume(two.var), runs), contradiction(s, hol_assume(two.body), runs)); }
+    }
+    if (let r = concl_of(runs)) {
+        if (let two = dest_binop(or_const(), r)) { return disj_cases(runs, contradiction(s, writes, hol_assume(two.var)), contradiction(s, writes, hol_assume(two.body))); }
+    }
+    List<Thm> rules = thms(runs, none, none, none);
+    add_all(rules, s.uses);
+    return rewrite_rule(rules, writes);
+}
+
+// ---- Nothing that decides this is in reach ----
+
+void sp_fixed(SpaceProof s) {
+    AuthorityKernel a = s.a;
+    Thm? mine = own_of(s, "i", "e");
+    List<Thm> n = parts_of(sp_named(s, mine, "n"));
+    List<Thm> part = parts_of(mp(disch(ak(a, "SUC n <= np i"), s.part), n[0]));
+
+    // the kernel's memory
+    string kernel = "kf <= pg e /\\ SUC (pg e) <= ke";
+    List<Thm> in_kernel = parts_of(given(a, kernel));
+    Thm? out = none;
+    if (let two = or_sides(part[3])) {
+        Thm? high = sum(s, "F", thms(hol_assume(two.var), in_kernel[1], n[1], none));
+        Thm? low = sum(s, "F", thms(hol_assume(two.body), in_kernel[0], n[2], none));
+        out = disj_cases(part[3], high, low);
+    }
+    out = not_intro(disch(ak(a, kernel), out));
+
+    // the tables
+    Thm? table = none;
+    Thm? lies = lies_in(s);
+    List<Thm> t = parts_of(mp(mp(at(a, "j t", lies), given(a, OTHER)), given(a, "TABLE en pg rt es j t")));
+    Thm? is_t = given(a, "pg e = t");
+    if (let two = or_sides(part[6])) {
+        List<Thm> where = thms(s.passed[0], s.passed[1], s.passed[2], is_t);
+        List<Thm> high = thms(hol_assume(two.var), n[1], t[1], none);
+        List<Thm> low = thms(hol_assume(two.body), n[2], t[0], none);
+        add_all(high, where);
+        add_all(low, where);
+        table = disj_cases(part[6], sum(s, "F", high), sum(s, "F", low));
+    }
+    table = not_intro(disch(ak(a, "pg e = t"), table));
+    List<string> from = texts(BITS, safe(), PROGRAM, OTHER);
+    from.push(reaches("i", "e"));
+    from.push("TABLE en pg rt es j t");
+    s.fixed = rule(a, "i j e t", from, sp_chosen(s, mine, "n", conj(table, out)));
+}
+
+OpenedAbs? or_sides(Thm? th) {
+    if (let c = concl_of(th)) { return dest_binop(or_const(), c); }
+    return none;
+}
+
+// |- a table that the processor reads on a walk of map i lies in the memory of the tables
+Thm? lies_in(SpaceProof s) {
+    AuthorityKernel a = s.a;
+    string table = "TABLE en pg rt es i t";
+    string goal = "tf <= t /\\ SUC t <= tf + tk";
+    Thm? is = unfolded(a, "TABLE", table);
+    if (let two = or_sides(is)) {
+        Thm? root = mp(at(a, "i", s.lies[0]), given(a, PROGRAM));
+        root = moved(s, goal, hol_assume(two.var), root);
+        Thm? some = hol_assume(two.body);
+        List<Thm> w = parts_of(sp_named(s, some, "a b c"));       // three indexes, a is not 0, an entry, and which table
+        Thm? first = mp(mp(at(a, "i a", s.down[0]), given(a, PROGRAM)), conj(w[0], conj(w[3], w[4])));
+        if (let or_first = or_sides(w[5])) {
+            List<Thm> x = parts_of(hol_assume(or_first.body));
+            Thm? second = next_table(s, 1, "pg (" + FIRST + ")", "b", first, conj(w[1], x[0]));
+            if (let or_second = or_sides(x[1])) {
+                List<Thm> y = parts_of(hol_assume(or_second.body));
+                Thm? third = next_table(s, 2, "pg (" + SECOND + ")", "c", second, conj(w[2], y[0]));
+                Thm? deep = disj_cases(x[1], at_level(s, 2, goal, hol_assume(or_second.var), SECOND, second), at_level(s, 3, goal, y[1], THIRD, third));
+                deep = disj_cases(w[5], at_level(s, 1, goal, hol_assume(or_first.var), FIRST, first), deep);
+                return rule(a, "i t", texts(PROGRAM, table, "", ""), disj_cases(is, root, sp_chosen(s, some, "a b c", deep)));
+            }
+        }
+    }
+    return none;
+}
+
+// |- goal of t, from t = u and the goal of u
+Thm? moved(SpaceProof s, string goal, Thm? is_t, Thm? of_u) { return eq_mp(sym(rewrite_with(thms(is_t, none, none, none), ak(s.a, goal))), of_u); }
+
+Thm? at_level(SpaceProof s, int level, string goal, Thm? is_t, string entry, Thm? table) {
+    return moved(s, goal, is_t, mp(spec(ak(s.a, "pg (" + entry + ")"), at(s.a, "i", s.lies[level])), table));
+}

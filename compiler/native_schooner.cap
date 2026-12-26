@@ -1,0 +1,1266 @@
+// The native backend's part for Schooner (docs/schooner/RFC-schooner-robot.md, RB-2 and RB-5): the code
+// a kernel needs to run a program shut in its own memory, and the programs themselves.
+//
+// The kernel, `capstanc native --kernel`. It is loaded at a fixed place, and before it runs anything it gives
+// every part of itself a random one (emit_kernel_move). An ordinary Capstan function cannot load a memory map or give
+// up the processor, so a kernel gets the machine_... functions of kernel/helm/machine.cap: their bodies
+// are replaced by the code here. None of them takes or gives an address. Memory is named by the number of
+// a page set aside for programs, checked on every call, so a kernel cannot reach its own code, stack or
+// heap through them. machine_enter runs a program until it asks for something, does something it may not,
+// or its time is up.
+//
+// What only a 64-bit ARM processor has is in native_schooner_arm.cap.
+//
+// While a program runs, the processor sees the program's own map, and of the kernel only what it needs to
+// come back: the kernel's code, the gates and one page for the program's registers. The kernel's data is
+// not in that map at all, so a processor that leaks what a program may not read finds only the kernel's
+// code, and where that is.
+//
+// A program, `capstanc native --program`. It has no operating system calls. The runtime's few are answered
+// inside the program, or by the kernel through one gate. Arguments go in registers and in two buffers that
+// lie at a place the kernel knows, so the kernel never follows an address that a program gives it.
+//
+// Kernel and programs are linked at no fixed place: an image lists every address in it, and whoever starts it
+// adds where the code and the data were put. Each is linked twice, at two different places, and the two results must
+// differ in exactly the listed addresses, so one that was missed, or a number taken for one, is an error.
+
+// Pages of memory, each used for one thing. NK_TABLES to NK_STATE serve only until the kernel has moved.
+export const int NK_CONTEXT = 16797696;            // 0x01005000: the registers of the program that runs
+export const int NK_GATES = 16801792;              // 0x01006000: the GDT, and the TSS 256 bytes on
+export const int NK_SHUT = 16809984;               // 0x01008000: what every map shows of the kernel: its code, and
+const int NK_GATES_PD = 16814080;                  // ... four pages from NK_IDT; the last is a stack for faults
+const int NK_GATES_PT = 16818176;                  //     that must not fail
+const int NK_CODE_PD = 16822272;                   // 0x0100b000
+const int NK_CODE_PT = 16826368;                   // 0x0100c000: seven pages
+export const int NK_HOME = 16855040;               // 0x01013000: the kernel's own map
+const int NK_PARTS = 16859136;                     // 0x01014000: two tables for each part that only the kernel sees
+const int NK_DEVICES_PART = 4;                     // the last, which only ARM has
+
+// The kernel's own words, in its data.
+export const int NKW_NEXT = 0;                     // memory that mmap hands out: the next free byte,
+export const int NKW_END = 8;                      // ... its end
+export const int NKW_REGION = 16;                  // ... and its start
+export const int NKW_WINDOW = 24;                  // where the pages for programs are, less where they are in memory
+export const int NKW_CONTEXT = 32;                 // where the kernel finds NK_CONTEXT
+export const int NKW_KERNEL_RSP = 40;              // the kernel's stack while a program runs
+export const int NKW_SAVED_AT = 48;                // where the program's registers are kept
+export const int NKW_CAN_FORGET = 56;              // whether the processor offers a branch predictor barrier
+export const int NKW_STACK = 64;                   // the end of the kernel's stack
+export const int NKW_CODE_PAGES = 72;              // from here on set by the compiler: the size of the code,
+export const int NKW_DATA_BIG = 80;                // ... of the data, in pages of 2 MiB,
+export const int NKW_PLACES = 88;                  // ... and the list of the addresses in both: where, how many
+export const int NKW_PLACE_COUNT = 96;
+export const int NKW_DEVICES = 104;            // on ARM: where the board's devices are
+const int NKW_BYTES = 112;
+
+const int NK_FIRST_FRAME = 16384;           // the pages set aside for programs: 64 MiB
+const int NK_FRAMES = 49152;                // to 256 MiB
+
+// The words of a program's registers, in NK_CONTEXT. The processor writes the last five itself.
+export const int NK_REG_RAX = 14;
+export const int NK_REG_VECTOR = 15;
+export const int NK_REG_RIP = 17;
+export const int NK_REG_CS = 18;
+export const int NK_REG_FLAGS = 19;
+export const int NK_REG_RSP = 20;
+export const int NK_REG_SS = 21;
+export const int NK_REG_FAULT = 22;                // the address of a page fault
+export const int NK_REG_COUNT = 23;
+
+export const int NK_TIMER = 32;                    // vectors: the timer
+export const int NK_ASK = 48;                      // ... and a program's request
+const int NK_LONGEST = 50000;                      // microseconds: the longest one run of a program
+
+const int R12 = 12;
+const int R13 = 13;
+const int R14 = 14;
+const int R15 = 15;
+
+const int NEVER_RUN = -9223372036854775807 - 1;   // in a table's last entry: nothing there is ever run
+
+// ---- the kernel: going to a random place -----------------------------------------------
+
+// reg = the address of the kernel's own words.
+export void kernel_words(NGen g, int reg) { mov_ri(g, reg, g.data_base + words_at(g, NKW_BYTES)); }
+
+// The image's own words: where they are in its data.
+int words_at(NGen g, int bytes) {
+    if (g.own_words == 0) {
+        d_align8(g);
+        g.own_words = g.data.len();
+        for (int i = 0; i < bytes; i += 8) { d64(g, 0); }
+    }
+    return g.own_words;
+}
+
+// reg = the same words of the kernel where they were loaded, for the code that runs before it moves.
+void loaded_words(NGen g, int reg) {
+    if (g.arm) { kernel_words(g, reg); } else { mov_ri(g, reg, NX_DATA_BASE + words_at(g, NKW_BYTES)); }
+}
+
+// rax = a random number from 0 to n - 1. Changes rcx, rdx and rdi.
+void draw(NGen g, int n) {
+    mov_ri(g, RDI, n);
+    call_l(g, rt_label(g, "machine_draw"));
+}
+
+// base[index] = rax, or rax = base[index]: words of a table. Changes rcx.
+void table_word(NGen g, int base, int index, bool write) {
+    mov_rr(g, RCX, index);
+    shift_ri(g, 4, RCX, 3);
+    alu_ri(g, 0, RCX, base + ram(g));
+    if (write) { store(g, RCX, 0, RAX); } else { load(g, RAX, RCX, 0); }   // heap-store: scalar
+}
+
+// Fill rcx entries of a table from [rdi]: the first is rax, and each is `step` more than the one before.
+export void table_fill(NGen g, int step) {
+    int next = new_label(g);
+    bind(g, next);
+    store(g, RDI, 0, RAX);   // heap-store: scalar
+    alu_ri(g, 0, RDI, 8);
+    alu_ri(g, 0, RAX, step);
+    alu_ri(g, 5, RCX, 1);
+    jcc_l(g, CC_NE, next);
+}
+
+// Give r12 pages of 2 MiB, which begin at `first` in memory, a random place that only the kernel's map has:
+// one of 255 * 512 * (511 - r12), with nothing on either side. rax = that place.
+void private_place(NGen g, int part, int first) {
+    int entry = NEVER_RUN + first + 131;     // present, writable, 2 MiB
+    if (g.arm) { entry = arm_private_block(NK_ARM_RAM + first); }
+    if (part == NK_DEVICES_PART) { entry = arm_device_block(first); }
+    int pdpt = NK_PARTS + 8192 * part;
+    int again = new_label(g);
+    bind(g, again);
+    draw(g, 255);
+    alu_ri(g, 0, RAX, 1);
+    mov_rr(g, R8, RAX);
+    table_word(g, NK_HOME, R8, false);
+    op_rr(g, 133, RAX, RAX);                 // another part is there
+    jcc_l(g, CC_NE, again);
+    mov_ri(g, RAX, ram(g) + pdpt + 3);
+    table_word(g, NK_HOME, R8, true);
+    draw(g, 512);
+    mov_rr(g, R9, RAX);
+    mov_ri(g, RAX, ram(g) + pdpt + 4096 + 3);
+    table_word(g, pdpt, R9, true);
+    mov_ri(g, RDI, 511);
+    op_rr(g, 41, RDI, R12);
+    call_l(g, rt_label(g, "machine_draw"));
+    alu_ri(g, 0, RAX, 1);
+    mov_rr(g, R10, RAX);
+    mov_rr(g, RDI, RAX);
+    shift_ri(g, 4, RDI, 3);
+    alu_ri(g, 0, RDI, ram(g) + pdpt + 4096);
+    mov_ri(g, RAX, entry);
+    mov_rr(g, RCX, R12);
+    table_fill(g, NK_PAGE_2M);
+    mov_rr(g, RAX, R8);
+    shift_ri(g, 4, RAX, 9);
+    op_rr(g, 9, RAX, R9);
+    shift_ri(g, 4, RAX, 9);
+    op_rr(g, 9, RAX, R10);
+    shift_ri(g, 4, RAX, 21);
+}
+
+// r8 = one of 511 places (510 on ARM) of 1 GiB that nothing has yet, in the part of the kernel that every map shows.
+void shared_place(NGen g) {
+    int again = new_label(g);
+    bind(g, again);
+    int taken = 1;                           // where the first map shows memory as it is
+    if (g.arm) { taken = 2; }
+    draw(g, 512 - taken);
+    alu_ri(g, 0, RAX, taken);
+    mov_rr(g, R8, RAX);
+    table_word(g, NK_SHUT, R8, false);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_NE, again);
+}
+
+// [r8] in both the map in use and the one that is being made leads to `table`.
+void show_there(NGen g, int table) {
+    mov_ri(g, RAX, ram(g) + table + 3);
+    table_word(g, NK_SHUT, R8, true);
+    table_word(g, NK_TABLES + 4096, R8, true);
+}
+
+// The kernel was loaded at a fixed place and runs there, in a map that shows memory as it is. Draw a place
+// for its code, its data, its stack, its heap, the pages for programs and the gates; change every address in
+// the image to match; make the maps; and go on at the new place, in a map that has nothing but these. No
+// option leaves any of this out, and a processor that cannot do it is refused.
+export void emit_kernel_move(NGen g) {
+    int too_old = new_label(g);
+    int no_chance = new_label(g);
+    if (!g.arm) { emit_protections(g, too_old, no_chance); }
+    loaded_words(g, R14);
+
+    // The code, in pages of 4 KiB: one of about 2^27 places. r13 = that place.
+    shared_place(g);
+    show_there(g, NK_CODE_PD);
+    load(g, R12, R14, NKW_CODE_PAGES);
+    mov_ri(g, RDI, 262143);
+    op_rr(g, 41, RDI, R12);
+    call_l(g, rt_label(g, "machine_draw"));
+    alu_ri(g, 0, RAX, 1);
+    mov_rr(g, R9, RAX);
+    mov_rr(g, R13, R8);
+    shift_ri(g, 4, R13, 18);
+    op_rr(g, 9, R13, R9);
+    shift_ri(g, 4, R13, 12);
+    mov_rr(g, R10, R9);
+    alu_ri(g, 4, R10, 511);
+    mov_rr(g, RCX, R10);                     // rcx = the tables it needs, at most seven
+    op_rr(g, 1, RCX, R12);
+    alu_ri(g, 0, RCX, 511);
+    shift_ri(g, 5, RCX, 9);
+    mov_rr(g, RDI, R9);
+    shift_ri(g, 5, RDI, 9);
+    shift_ri(g, 4, RDI, 3);
+    alu_ri(g, 0, RDI, ram(g) + NK_CODE_PD);
+    mov_ri(g, RAX, ram(g) + NK_CODE_PT + 3);
+    table_fill(g, 4096);
+    mov_rr(g, RDI, R10);
+    shift_ri(g, 4, RDI, 3);
+    alu_ri(g, 0, RDI, ram(g) + NK_CODE_PT);
+    int code_page = NX_TEXT_BASE + 1;        // present; neither writable nor for programs
+    if (g.arm) { code_page = arm_code_page(NK_ARM_RAM + NX_TEXT_BASE); }
+    mov_ri(g, RAX, code_page);
+    mov_rr(g, RCX, R12);
+    table_fill(g, 4096);
+
+    // The gates and the task segment to read, the registers' page and the last stack to write. r15 = there.
+    shared_place(g);
+    show_there(g, NK_GATES_PD);
+    draw(g, 512);
+    mov_rr(g, R9, RAX);
+    mov_ri(g, RAX, ram(g) + NK_GATES_PT + 3);
+    table_word(g, NK_GATES_PD, R9, true);
+    draw(g, 507);
+    alu_ri(g, 0, RAX, 1);
+    mov_rr(g, R10, RAX);
+    mov_rr(g, R15, R8);
+    shift_ri(g, 4, R15, 9);
+    op_rr(g, 9, R15, R9);
+    shift_ri(g, 4, R15, 9);
+    op_rr(g, 9, R15, R10);
+    shift_ri(g, 4, R15, 12);
+    for (int page = 0; page < 4; page += 1) {
+        int may = 1;
+        if (page == 1 || page == 3) { may = 3; }
+        int entry = NEVER_RUN + NK_IDT + 4096 * page + may;
+        if (g.arm) { entry = arm_private_page(NK_ARM_RAM + NK_CONTEXT); }
+        if (g.arm && page != 1) { continue; }    // ARM has no such tables, and only needs the registers' page
+        mov_ri(g, RAX, entry);
+        table_word(g, NK_GATES_PT + 8 * page, R10, true);
+    }
+    mov_ri(g, RAX, ram(g) + NK_SHUT + 3);
+    mov_ri(g, RCX, ram(g) + NK_HOME);
+    store(g, RCX, 0, RAX);   // heap-store: scalar
+    mov_rr(g, RAX, R15);
+    alu_ri(g, 0, RAX, NK_CONTEXT - NK_IDT);
+    store(g, R14, NKW_CONTEXT, RAX);   // heap-store: scalar
+
+    // What only the kernel's own map has: its stack, its heap, the pages for programs and its data.
+    mov_ri(g, R12, NK_STACK_BYTES / NK_PAGE_2M);
+    private_place(g, 0, NK_STACK_TOP - NK_STACK_BYTES);
+    alu_ri(g, 0, RAX, NK_STACK_BYTES);
+    store(g, R14, NKW_STACK, RAX);   // heap-store: scalar
+    mov_ri(g, RCX, ram(g) + NK_STATE);
+    load(g, R12, RCX, 8);                    // where the usable memory ends
+    alu_ri(g, 5, R12, ram(g) + NK_REGION);
+    shift_ri(g, 5, R12, 21);
+    private_place(g, 1, NK_REGION);
+    store(g, R14, NKW_NEXT, RAX);     // heap-store: scalar
+    store(g, R14, NKW_REGION, RAX);   // heap-store: scalar
+    shift_ri(g, 4, R12, 21);
+    op_rr(g, 1, RAX, R12);
+    store(g, R14, NKW_END, RAX);   // heap-store: scalar
+    mov_ri(g, R12, NK_FRAMES * 4096 / NK_PAGE_2M);
+    private_place(g, 2, NK_FIRST_FRAME * 4096);
+    alu_ri(g, 5, RAX, ram(g) + NK_FIRST_FRAME * 4096);
+    store(g, R14, NKW_WINDOW, RAX);   // heap-store: scalar
+    if (g.arm) {
+        mov_ri(g, R12, NK_ARM_DEVICE_BLOCKS);
+        private_place(g, NK_DEVICES_PART, NK_ARM_DEVICES);
+        mov_rr(g, R11, RAX);
+    }
+    load(g, R12, R14, NKW_DATA_BIG);
+    private_place(g, 3, NX_DATA_BASE);
+    mov_rr(g, R8, RAX);
+
+    // Every address in the image. Only here can the kernel write its own code: nothing else has run yet. On ARM
+    // the code has no addresses in it, and is not written here either.
+    if (!g.arm) {
+        emit_gates(g);
+        nhex(g, "0f 20 c0 48 0f ba f0 10 0f 22 c0"); // mov rax, cr0; btr rax, 16; mov cr0, rax
+    }
+    load(g, RSI, R14, NKW_PLACES);
+    load(g, RCX, R14, NKW_PLACE_COUNT);
+    int each = new_label(g);
+    int in_code = new_label(g);
+    int at_code = new_label(g);
+    int moved = new_label(g);
+    bind(g, each);
+    load32(g, RAX, RSI, 0);
+    mov_rr(g, RDI, RAX);
+    shift_ri(g, 5, RDI, 2);
+    mov_rr(g, RDX, RAX);
+    alu_ri(g, 4, RDX, 2);
+    jcc_l(g, CC_E, in_code);
+    alu_ri(g, 0, RDI, NX_DATA_BASE - NX_TEXT_BASE);
+    bind(g, in_code);
+    alu_ri(g, 0, RDI, ram(g) + NX_TEXT_BASE);
+    load(g, RDX, RDI, 0);
+    alu_ri(g, 4, RAX, 1);
+    jcc_l(g, CC_E, at_code);
+    op_rr(g, 1, RDX, R8);
+    jmp_l(g, moved);
+    bind(g, at_code);
+    op_rr(g, 1, RDX, R13);
+    bind(g, moved);
+    store(g, RDI, 0, RDX);   // heap-store: scalar
+    alu_ri(g, 0, RSI, 4);
+    alu_ri(g, 5, RCX, 1);
+    jcc_l(g, CC_NE, each);
+    if (g.arm) {
+        store(g, R14, NKW_DEVICES, R11);   // heap-store: scalar
+        arm_go_there(g);
+    } else {
+        nhex(g, "0f 20 c0 48 0f ba e8 10 0f 22 c0"); // mov rax, cr0; bts rax, 16; mov cr0, rax
+        int there = new_label(g);
+        moved_label(g, RAX, there);
+        nhex(g, "ff e0");                    // jmp rax
+        bind(g, there);
+        mov_ri(g, RAX, NK_HOME);
+        nhex(g, "0f 22 d8");                 // mov cr3, rax: the old places are gone
+    }
+    kernel_words(g, RAX);
+    load(g, RSP, RAX, NKW_STACK);
+    // The stack _start expects: argc = 0, argv's terminator, envp's terminator.
+    mov_ri(g, RAX, 0);
+    push_r(g, RAX);
+    push_r(g, RAX);
+    push_r(g, RAX);
+    jmp_l(g, rt_label(g, "_start"));
+
+    // machine_draw: rax = a random number from 0 to rdi - 1. Changes rcx and rdx.
+    bind(g, rt_label(g, "machine_draw"));
+    int again = new_label(g);
+    int none_yet = new_label(g);
+    int got = new_label(g);
+    mov_ri(g, RCX, 100);
+    bind(g, again);
+    chance(g, none_yet);
+    alu_ri(g, 7, RAX, -1);                   // what some broken generators always give
+    jcc_l(g, CC_NE, got);
+    bind(g, none_yet);
+    alu_ri(g, 5, RCX, 1);
+    jcc_l(g, CC_NE, again);
+    refuse(g, no_chance, "Helm: this CPU gives no random numbers; halted\n", 2);
+    bind(g, got);
+    mov_ri(g, RDX, 0);
+    unary(g, 6, RDI);                        // div rdi
+    mov_rr(g, RAX, RDX);
+    ret_i(g);
+    if (!g.arm) { refuse(g, too_old, "Helm: this CPU lacks SMEP or SMAP; halted\n", 2); }
+}
+
+// rax = 64 bits from the processor's random number generator, or go to `none_yet` if it has none to give.
+export void chance(NGen g, int none_yet) {
+    if (g.arm) {
+        arm_chance(g, none_yet);
+        return;
+    }
+    nhex(g, "48 0f c7 f0");                  // rdrand rax
+    jcc_l(g, CC_AE, none_yet);
+}
+
+// Say why the kernel does not run here, and stop with exit code `code`.
+export void refuse(NGen g, int label, string why, int code) {
+    bind(g, label);
+    int over = new_label(g);
+    jmp_l(g, over);
+    int at = k_message(g, why);
+    bind(g, over);
+    if (g.arm) { mov_ri(g, RSI, g.text_base + NX_HDR + at); } else { mov_ri(g, RSI, k_addr(at)); }
+    k_print_loop(g);
+    k_halt(g, code);
+}
+
+// reg = where `label` is once the kernel has moved (r13: its code), for code that runs before.
+export void moved_label(NGen g, int reg, int label) {
+    lea_l(g, reg, label);
+    alu_ri(g, 5, reg, ram(g) + NX_TEXT_BASE);
+    op_rr(g, 1, reg, R13);
+}
+
+// The kernel's image: linked twice, like a program, with the list of its addresses behind its data.
+export string? native_kernel(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool arm) {
+    if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, true, arm)) {
+        List<int> places = take_places(g);
+        d_align8(g);
+        int at = g.data.len();
+        for (int i = 0; i < places.len(); i += 1) { for (int k = 0; k < 4; k += 1) { db(g, nx_byte(places[i], k)); } }
+        set_word(g, NKW_CODE_PAGES, (NX_HDR + g.code.len() + 4095) / 4096);
+        set_word(g, NKW_DATA_BIG, (g.data.len() + NK_PAGE_2M - 1) / NK_PAGE_2M);
+        set_word(g, NKW_PLACES, ram(g) + NX_DATA_BASE + at);
+        set_word(g, NKW_DEVICES, NK_ARM_DEVICES);
+        set_word(g, NKW_PLACE_COUNT, places.len());
+        if (!kernel_data_fits(g)) {
+            report(c.ctx, 0, 0, true, "", "the kernel image is too large for the Helm H0-C layout");
+            return none;
+        }
+        return elf_image(g, g.k_entry);
+    }
+    return none;
+}
+
+void set_word(NGen g, int word, int v) { for (int i = 0; i < 8; i += 1) { g.data[g.own_words + word + i] = nx_byte(v, i); } }
+
+// ---- the kernel: coming back from a program ------------------------------------------
+
+// The gates and the task segment, written where they are in memory and used from their new place (r15).
+// Changes rax, rcx, rdx, rsi and rdi.
+void emit_gates(NGen g) {
+    int stubs = new_label(g);
+    int over = new_label(g);
+    // GDT: null; the kernel's code and data; programs' data and code; the task segment (two words). The
+    // accessed bits are preset: the processor would otherwise set them, in a page that no map lets it write.
+    List<int> gdt = new List<int>();
+    gdt.push(0);
+    gdt.push(49428545226735615);             // 0x00af9b000000ffff
+    gdt.push(58426948388454399);             // 0x00cf93000000ffff
+    gdt.push(58532501504720895);             // 0x00cff3000000ffff
+    gdt.push(49534098343002111);             // 0x00affb000000ffff
+    mov_ri(g, RDI, NK_GATES);
+    for (int i = 0; i < gdt.len(); i += 1) {
+        mov_ri(g, RAX, gdt[i]);
+        store(g, RDI, 8 * i, RAX);
+    }
+    // The task segment's address in four pieces: bits 0 to 23, 24 to 31, and the upper half.
+    mov_rr(g, RSI, R15);
+    alu_ri(g, 0, RSI, NK_GATES + 256 - NK_IDT);
+    mov_rr(g, RAX, RSI);
+    alu_ri(g, 4, RAX, 16777215);
+    shift_ri(g, 4, RAX, 16);
+    mov_ri(g, RDX, 103 + 137 * 1099511627776);
+    op_rr(g, 9, RAX, RDX);
+    mov_rr(g, RDX, RSI);
+    shift_ri(g, 5, RDX, 24);
+    shift_ri(g, 4, RDX, 56);
+    op_rr(g, 9, RAX, RDX);
+    store(g, RDI, 40, RAX);
+    shift_ri(g, 5, RSI, 32);
+    store(g, RDI, 48, RSI);
+    // TSS: the stack a trap from a program starts on is the end of its registers' page area, so the
+    // processor itself writes the last five there; the stack for non-maskable interrupts, double faults
+    // and machine checks is a page of its own; and no port is open to programs.
+    mov_rr(g, RAX, R15);
+    alu_ri(g, 0, RAX, NK_CONTEXT - NK_IDT + 8 * (NK_REG_SS + 1));
+    store(g, RDI, 256 + 4, RAX);
+    mov_rr(g, RAX, R15);
+    alu_ri(g, 0, RAX, 4 * 4096);
+    store(g, RDI, 256 + 36, RAX);
+    mov_ri(g, RAX, 104 * 281474976710656);
+    store(g, RDI, 256 + 96, RAX);
+
+    // The IDT: 49 gates to the stubs below, which lie 16 bytes apart.
+    int gate = new_label(g);
+    moved_label(g, RSI, stubs);
+    mov_ri(g, RDI, NK_IDT);
+    mov_ri(g, RCX, 0);
+    bind(g, gate);
+    // low word: address bits 0 to 15, selector 8, present interrupt gate, address bits 16 to 31
+    mov_rr(g, RAX, RSI);
+    nhex(g, "0f b7 d0");                     // movzx edx, ax
+    shift_ri(g, 5, RAX, 16);
+    shift_ri(g, 4, RAX, 48);
+    op_rr(g, 9, RAX, RDX);
+    mov_ri(g, RDX, 8 * 65536 + 142 * 1099511627776);
+    op_rr(g, 9, RAX, RDX);
+    store(g, RDI, 0, RAX);
+    mov_rr(g, RAX, RSI);
+    shift_ri(g, 5, RAX, 32);
+    store(g, RDI, 8, RAX);
+    alu_ri(g, 0, RSI, 16);
+    alu_ri(g, 0, RDI, 16);
+    alu_ri(g, 0, RCX, 1);
+    alu_ri(g, 7, RCX, NK_ASK + 1);
+    jcc_l(g, CC_NE, gate);
+    // Faults 2, 8 and 18 take the stack of their own; a program may use the last gate and no other.
+    mov_ri(g, RAX, 4294967296);
+    for (int v = 0; v < 3; v += 1) {
+        int at = NK_IDT + 16 * 2;
+        if (v == 1) { at = NK_IDT + 16 * 8; }
+        if (v == 2) { at = NK_IDT + 16 * 18; }
+        mov_ri(g, RDI, at);
+        load(g, RDX, RDI, 0);
+        op_rr(g, 9, RDX, RAX);
+        store(g, RDI, 0, RDX);
+    }
+    mov_ri(g, RDI, NK_IDT + 16 * NK_ASK);
+    load(g, RDX, RDI, 0);
+    mov_ri(g, RAX, 96 * 1099511627776);
+    op_rr(g, 9, RDX, RAX);
+    store(g, RDI, 0, RDX);
+
+    // Load them: lgdt and ltr with the table where it can still be written, because ltr marks the segment as
+    // in use; then lgdt and lidt with where it stays.
+    alu_ri(g, 5, RSP, 16);
+    mov_ri(g, RAX, 0);
+    store(g, RSP, 8, RAX);
+    mov_ri(g, RAX, NK_GATES * 65536 + 55);
+    store(g, RSP, 0, RAX);
+    nhex(g, "0f 01 14 24");                  // lgdt [rsp]
+    nhex(g, "b8 28 00 00 00 0f 00 d8");      // mov eax, 0x28; ltr ax
+    mov_rr(g, RAX, R15);
+    alu_ri(g, 0, RAX, NK_GATES - NK_IDT);
+    store(g, RSP, 2, RAX);
+    nhex(g, "0f 01 14 24");                  // lgdt [rsp]
+    store(g, RSP, 2, R15);
+    mov_ri(g, RAX, 16 * (NK_ASK + 1) - 1);
+    nhex(g, "66 89 04 24");                  // mov [rsp], ax
+    nhex(g, "0f 01 1c 24");                  // lidt [rsp]
+    alu_ri(g, 0, RSP, 16);
+    jmp_l(g, over);
+
+    // The stubs. Some faults come with a number and the others get a 0 here, so that all look alike.
+    while (g.code.len() % 16 != 0) { nb(g, 204); }
+    bind(g, stubs);
+    for (int v = 0; v <= NK_ASK; v += 1) {
+        bool numbered = v == 8 || (v >= 10 && v <= 14) || v == 17 || v == 21 || v == 29 || v == 30;
+        if (!numbered) { nhex(g, "6a 00"); } // push 0
+        nb(g, 106);                          // push v
+        nb(g, v);
+        jmp_l(g, rt_label(g, "machine_trap"));
+        while (g.code.len() % 16 != 0) { nb(g, 204); }
+    }
+    bind(g, over);
+}
+
+// Turn on what the kernel relies on, and refuse a processor without it.
+void emit_protections(NGen g, int too_old, int no_chance) {
+    // CR4: programs may not read the clock (TSD), and the kernel may not run or touch a program's pages
+    // through the program's addresses (SMEP, SMAP). A processor without those two is refused, so that no
+    // machine runs with less. Where the processor offers it, programs may not ask where the kernel's tables
+    // are (UMIP); that place is fixed and no secret.
+    nhex(g, "b8 01 00 00 00 0f a2");         // mov eax, 1; cpuid
+    nhex(g, "0f ba e1 1e");                  // bt ecx, 30: RDRAND
+    jcc_l(g, CC_AE, no_chance);
+    mov_ri(g, RSI, 4);
+    nhex(g, "31 c0 0f a2");                  // xor eax, eax; cpuid
+    nhex(g, "83 f8 07");                     // cmp eax, 7
+    jcc_l(g, CC_B, too_old);
+    nhex(g, "b8 07 00 00 00 31 c9 0f a2");   // mov eax, 7; xor ecx, ecx; cpuid
+    nhex(g, "0f ba e3 07");                  // bt ebx, 7
+    jcc_l(g, CC_AE, too_old);
+    nhex(g, "0f ba e3 14");                  // bt ebx, 20
+    jcc_l(g, CC_AE, too_old);
+    alu_ri(g, 0, RSI, 1048576 + 2097152);
+    offered(g, "0f ba e1 02", 2048);         // bt ecx, 2
+    loaded_words(g, RDI);
+    nhex(g, "c1 ea 1a 83 e2 01");            // shr edx, 26; and edx, 1
+    store(g, RDI, NKW_CAN_FORGET, RDX);
+    nhex(g, "0f 20 e0");                     // mov rax, cr4
+    op_rr(g, 9, RAX, RSI);
+    nhex(g, "0f 22 e0");                     // mov cr4, rax
+    // CR0.TS: the first floating-point instruction of a program stops it, so no program finds another's
+    // numbers in those registers. No breakpoints, and no sysenter.
+    nhex(g, "0f 20 c0 48 83 c8 08 0f 22 c0"); // cr0 |= 8
+    nhex(g, "31 c0 0f 23 f8");                // xor eax, eax; mov dr7, rax
+    nhex(g, "b9 74 01 00 00 31 d2 0f 30");    // mov ecx, 0x174; xor edx, edx; wrmsr
+    // The interrupt controllers: vectors 32 to 47, and only the timer's line open.
+    nhex(g, "b0 11 e6 20 e6 a0 b0 20 e6 21 b0 28 e6 a1 b0 04 e6 21 b0 02 e6 a1 b0 01 e6 21 e6 a1");
+    nhex(g, "b0 fe e6 21 b0 ff e6 a1");
+}
+
+// Add `bit` to rsi if the test sets the carry flag.
+void offered(NGen g, string flag, int bit) {
+    int no = new_label(g);
+    nhex(g, flag);
+    jcc_l(g, CC_AE, no);
+    alu_ri(g, 0, RSI, bit);
+    bind(g, no);
+}
+
+// lea reg, [rip + label]
+void lea_l(NGen g, int reg, int lab) {
+    if (g.arm) {
+        arm_lea(g, reg, lab);
+        return;
+    }
+    rex(g, 1, reg, 0, 0);
+    nb(g, 141);
+    modrm(g, 0, reg, 5);
+    rel32_to(g, lab);
+}
+
+// A trap: with the vector and the fault's number pushed. One from the kernel itself is the end. One from
+// a program saves its registers, returns to the kernel's map and stack, and is what machine_enter returns.
+void emit_machine_trap(NGen g) {
+    bind(g, rt_label(g, "machine_trap"));
+    if (g.arm) { arm_come_back(g); } else { x86_come_back(g); }
+    kernel_words(g, RCX);
+    load(g, RSP, RCX, NKW_KERNEL_RSP);
+    if (!g.arm) { nhex(g, "6a 02 9d"); }     // push 2; popfq
+    load(g, RDI, RCX, NKW_SAVED_AT);
+    mov_rr(g, RSI, RDX);
+    copy_registers(g);
+    load(g, RCX, RDX, 8 * NK_REG_VECTOR);
+    if (!g.arm) {
+        int not_timer = new_label(g);
+        alu_ri(g, 7, RCX, NK_TIMER);
+        jcc_l(g, CC_NE, not_timer);
+        nhex(g, "b0 20 e6 20");              // mov al, 0x20; out 0x20, al: the interrupt was taken
+        bind(g, not_timer);
+    }
+    mov_rr(g, RAX, RCX);
+    pop_r(g, RBP);
+    pop_r(g, RBX);
+    epilogue(g);
+}
+
+// Keep the program's registers, and go back to the kernel's map. Then rdx = the page of its registers.
+void x86_come_back(NGen g) {
+    nhex(g, "f6 44 24 18 03");               // test byte [rsp + 24], 3: the code segment
+    jcc_l(g, CC_E, rt_label(g, "machine_fatal"));
+    List<int> regs = saved_registers();
+    for (int i = 0; i < regs.len(); i += 1) { push_r(g, regs[i]); }
+    nhex(g, "0f 20 d0");                     // mov rax, cr2
+    mov_rr(g, RDX, RSP);                     // the registers' page: the task segment put the stack there
+    store(g, RDX, 8 * NK_REG_FAULT, RAX);
+    mov_ri(g, RAX, NK_HOME);
+    nhex(g, "0f 22 d8");                      // mov cr3, rax
+    nhex(g, "66 b8 10 00 8e d0 8e d8 8e c0"); // ss, ds, es
+}
+
+// In the order they are pushed, so the last one is word 0.
+export List<int> saved_registers() {
+    List<int> r = new List<int>();
+    r.push(RAX);
+    r.push(RCX);
+    r.push(RDX);
+    r.push(RBX);
+    r.push(RBP);
+    r.push(RSI);
+    r.push(RDI);
+    r.push(R8);
+    r.push(R9);
+    r.push(R10);
+    r.push(R11);
+    r.push(R12);
+    r.push(R13);
+    r.push(R14);
+    r.push(R15);
+    return r;
+}
+
+// machine_enter(root, registers, microseconds): both are pages set aside for programs.
+void emit_machine_enter(NGen g) {
+    int home = new_label(g);
+    int away = new_label(g);
+    frame_in_memory(g, 0, 3);
+    mov_rr(g, R9, RAX);                      // r9 = the program's map
+    frame_page(g, 1, 3);
+    kernel_words(g, RDX);
+    store(g, RDX, NKW_SAVED_AT, RAX);
+    mov_rr(g, RSI, RAX);
+    load(g, R10, RDX, NKW_CONTEXT);          // r10 = the page its registers are taken from
+    mov_rr(g, RDI, R10);
+    copy_registers(g);
+    // A program that continues at an address no processor of this kind can hold is stopped here: the
+    // return instruction would fault in the kernel instead.
+    mov_rr(g, RDX, R10);
+    load(g, RAX, RDX, 8 * NK_REG_RIP);
+    if (!g.arm) {
+        load(g, RCX, RDX, 8 * NK_REG_RSP);
+        op_rr(g, 9, RAX, RCX);
+    }
+    shift_ri(g, 5, RAX, 47);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_E, away);
+    mov_ri(g, RAX, 13);
+    jmp_l(g, home);
+    bind(g, away);
+    // Whatever the words say, it runs as a program, with interrupts on and no other privilege.
+    load(g, RAX, RDX, 8 * NK_REG_FLAGS);
+    if (g.arm) { alu_ri(g, 4, RAX, 4026531840); } else {   // 0xf0000000: only the results of comparisons
+        alu_ri(g, 4, RAX, 3285);                           // 0xcd5: carry, parity, adjust, zero, sign, direction, overflow
+        alu_ri(g, 1, RAX, 514);                            // 0x202: interrupts on
+        mov_ri(g, RCX, 35);
+        store(g, RDX, 8 * NK_REG_CS, RCX);
+        mov_ri(g, RCX, 27);
+        store(g, RDX, 8 * NK_REG_SS, RCX);
+    }
+    store(g, RDX, 8 * NK_REG_FLAGS, RAX);
+    // The timer, for 1 to NK_LONGEST microseconds.
+    int least = new_label(g);
+    int most = new_label(g);
+    load(g, RAX, RBP, arg_disp(2, 3));
+    alu_ri(g, 7, RAX, 1);
+    jcc_l(g, CC_GE, least);
+    mov_ri(g, RAX, 1);
+    bind(g, least);
+    alu_ri(g, 7, RAX, NK_LONGEST);
+    jcc_l(g, CC_LE, most);
+    mov_ri(g, RAX, NK_LONGEST);
+    bind(g, most);
+    if (g.arm) { arm_set_timer(g); } else { x86_set_timer(g); }
+    push_r(g, RBX);
+    push_r(g, RBP);
+    kernel_words(g, RDX);
+    store(g, RDX, NKW_KERNEL_RSP, RSP);
+    if (g.arm) { arm_go(g); } else { x86_go(g); }
+    bind(g, home);
+}
+
+// The timer counts down once, 1,193,182 times a second, for rax microseconds.
+void x86_set_timer(NGen g) {
+    mov_ri(g, RCX, 1193182);
+    imul_rr(g, RAX, RCX);
+    mov_ri(g, RDX, 0);
+    mov_ri(g, RCX, 1000000);
+    unary(g, 6, RCX);
+    alu_ri(g, 0, RAX, 1);
+    mov_rr(g, RCX, RAX);
+    nhex(g, "b0 30 e6 43 89 c8 e6 40 88 e0 e6 40"); // mode 0, low byte, high byte
+}
+
+// Go to the program whose map is at r9 in memory and whose registers are at r10.
+void x86_go(NGen g) {
+    // Let the branch predictor forget what the last program taught it.
+    int learned = new_label(g);
+    kernel_words(g, RDX);
+    load(g, RAX, RDX, NKW_CAN_FORGET);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_E, learned);
+    nhex(g, "b9 49 00 00 00 b8 01 00 00 00 31 d2 0f 30"); // wrmsr 0x49, 1
+    bind(g, learned);
+    int data_selector = new_label(g);
+    lea_l(g, RAX, data_selector);
+    mov_rr(g, RSP, R10);
+    nhex(g, "41 0f 22 d9");                  // mov cr3, r9
+    nhex(g, "0f 00 28");                     // verw [rax]: empties the processor's buffers
+    List<int> regs = saved_registers();
+    for (int i = regs.len() - 1; i >= 0; i -= 1) { pop_r(g, regs[i]); }
+    alu_ri(g, 0, RSP, 16);
+    nhex(g, "48 cf");                        // iretq
+    bind(g, data_selector);
+    nhex(g, "10 00");
+}
+
+// rax = where the kernel finds the page in argument i of n, which must be one set aside for programs.
+void frame_page(NGen g, int i, int n) {
+    frame_in_memory(g, i, n);
+    kernel_words(g, RCX);
+    op_rm(g, 3, RAX, RCX, NKW_WINDOW);       // add rax, [...]
+}
+
+// rax = where that page is in memory.
+void frame_in_memory(NGen g, int i, int n) {
+    int first = ram(g) / 4096 + NK_FIRST_FRAME;
+    load(g, RAX, RBP, arg_disp(i, n));
+    alu_ri(g, 5, RAX, first);
+    alu_ri(g, 7, RAX, NK_FRAMES);
+    jcc_l(g, CC_AE, rt_label(g, "machine_bad"));
+    alu_ri(g, 0, RAX, first);
+    shift_ri(g, 4, RAX, 12);
+}
+
+// rax += 8 * argument i of n, which must be 0 to below - 1.
+void add_word(NGen g, int i, int n, int below) {
+    load(g, RCX, RBP, arg_disp(i, n));
+    alu_ri(g, 7, RCX, below);
+    jcc_l(g, CC_AE, rt_label(g, "machine_bad"));
+    shift_ri(g, 4, RCX, 3);
+    op_rr(g, 1, RAX, RCX);
+}
+
+// rax = the processor's clock. Changes rdx.
+void read_clock(NGen g) {
+    if (g.arm) {
+        arm_clock(g);
+        return;
+    }
+    nhex(g, "0f 31");                        // rdtsc
+    shift_ri(g, 4, RDX, 32);
+    op_rr(g, 9, RAX, RDX);
+}
+
+// Copy a program's registers from rsi to rdi.
+void copy_registers(NGen g) {
+    if (g.arm) {
+        mov_ri(g, RCX, 8 * NK_ARM_REGISTERS);
+        rep_movsb(g);   // heap-copy: nonheap (registers)
+        return;
+    }
+    mov_ri(g, RCX, NK_REG_COUNT);
+    nhex(g, "fc f3 48 a5");                  // cld; rep movsq
+}
+
+// The number of whole-number arguments a kernel's machine function takes, or -1.
+int machine_args(string name) {
+    if (name == "machine_clock" || name == "machine_clock_rate" || name == "machine_random" || name == "machine_arm") { return 0; }
+    if (name == "machine_clear") { return 1; }
+    if (name == "machine_read") { return 2; }
+    if (name == "machine_enter" || name == "machine_write") { return 3; }
+    return -1;
+}
+
+// The same for a program's functions.
+int program_args(string name) {
+    if (name == "schooner_word") { return 1; }
+    if (name == "schooner_set_word") { return 2; }
+    if (name == "schooner_ask") { return 5; }
+    return -1;
+}
+
+bool starts_with(string s, string with) { return s.len() >= with.len() && s.slice(0, with.len()) == with; }
+
+// Generate a function whose code is written here. False for any other function.
+export bool emit_machine(NGen g, Node f) {
+    int n = -1;
+    if (g.kernel && starts_with(f.s, "machine_")) { n = machine_args(f.s); } else if (g.program && starts_with(f.s, "schooner_")) { n = program_args(f.s); } else { return false; }
+    bool whole = n >= 0 && f.n == n && f.s2 == "" && ty_of(f).k == TY_INT;
+    for (int i = 0; i < f.n; i += 1) { whole = whole && ty_of(f.kids[i]).k == TY_INT; }
+    if (!whole) {
+        error_at(g.c.ctx, f, "", "names that begin with machine_ in a kernel, or schooner_ in a program for Schooner, are the backend's own: there is no such function");
+        g.failed = true;
+        return true;
+    }
+    prologue(g);
+    if (g.program) { emit_program_function(g, f.s); } else { emit_kernel_function(g, f.s); }
+    epilogue(g);
+    return true;
+}
+
+void emit_kernel_function(NGen g, string name) {
+    if (name == "machine_read") {
+        frame_page(g, 0, 2);
+        add_word(g, 1, 2, 512);
+        load(g, RAX, RAX, 0);
+    } else if (name == "machine_write") {
+        frame_page(g, 0, 3);
+        add_word(g, 1, 3, 512);
+        load(g, RCX, RBP, arg_disp(2, 3));
+        store(g, RAX, 0, RCX);   // heap-store: scalar
+        if (g.arm) { arm_written(g); }
+    } else if (name == "machine_clear") {
+        frame_page(g, 0, 1);
+        mov_rr(g, RDI, RAX);
+        mov_ri(g, RAX, 0);
+        mov_ri(g, RCX, 512);
+        rep_stosq(g);   // heap-copy: nonheap (a page for programs)
+    } else if (name == "machine_clock") {
+        read_clock(g);
+    } else if (name == "machine_arm") {
+        if (g.arm) { mov_ri(g, RAX, 1); } else { mov_ri(g, RAX, 0); }
+    } else if (name == "machine_clock_rate" && g.arm) {
+        arm_clock_rate(g);
+    } else if (name == "machine_clock_rate") {
+        // How far the clock moves while the timer's third counter counts 11,932 times: 10 milliseconds.
+        int wait = new_label(g);
+        nhex(g, "e4 61 24 fd 0c 01 e6 61");  // port 0x61: speaker off, counter on
+        nhex(g, "b0 b0 e6 43 b0 9c e6 42 b0 2e e6 42");
+        read_clock(g);
+        mov_rr(g, R8, RAX);
+        bind(g, wait);
+        nhex(g, "e4 61 a8 20");              // in al, 0x61; test al, 0x20: it has reached 0
+        jcc_l(g, CC_E, wait);
+        read_clock(g);
+        op_rr(g, 41, RAX, R8);
+    } else if (name == "machine_random") {
+        int again = new_label(g);
+        int none_yet = new_label(g);
+        int got = new_label(g);
+        mov_ri(g, RCX, 100);
+        bind(g, again);
+        chance(g, none_yet);
+        jmp_l(g, got);
+        bind(g, none_yet);
+        alu_ri(g, 5, RCX, 1);
+        jcc_l(g, CC_NE, again);
+        jmp_l(g, rt_label(g, "machine_bad"));
+        bind(g, got);
+    } else {
+        emit_machine_enter(g);
+    }
+}
+
+export void emit_machine_traps(NGen g) {
+    if (g.arm) { arm_emit_off(g); }
+    emit_machine_trap(g);
+    int bad = k_message(g, "Schooner: the kernel broke a rule of its own machine; halted\n");
+    bind(g, rt_label(g, "machine_bad"));
+    mov_ri(g, RSI, g.text_base + NX_HDR + bad);
+    k_print_loop(g);
+    k_halt(g, 5);
+    int fault = k_message(g, "Helm: CPU exception; halted\n");
+    bind(g, rt_label(g, "machine_fatal"));
+    mov_ri(g, RSI, g.text_base + NX_HDR + fault);
+    k_print_loop(g);
+    k_halt(g, 3);
+}
+
+// ---- a program for Schooner -------------------------------------------------------------
+
+const int NP_SPAN = 268435456;              // no program's code or data is larger
+const int NP_HEAP_NEXT = 0;                 // the program's own words: its memory not used yet
+const int NP_HEAP_END = 8;
+const int NP_HEAP_SIZE = 16;
+const int NP_STACK = 24;
+const int NP_MESSAGE = 64;                  // the words of a message
+const int NP_TEXT = 1088;                   // text to print, or bytes of chance
+const int NP_BUFFER = 1024;
+const int NP_OWN_BYTES = 2112;
+
+const int NP_ASK_WRITE = 1;                 // requests of the runtime; kernel/helm/machine.cap names them too
+const int NP_ASK_CHANCE = 2;
+const int NP_ASK_END = 3;
+
+// Link at one of two places that no ordinary number of a program is likely to equal, both too high for the
+// short forms of an instruction.
+export void moving_layout(NGen g, int layout) {
+    g.program = !g.kernel;
+    g.text_base = 46179488366592;            // 0x2a0000000000
+    g.data_base = 92358976733184;            // 0x540000000000
+    if (layout == 2) {
+        g.text_base = 23456248057856;        // 0x155555555000
+        g.data_base = 117281240293376;       // 0x6aaaaaaaa000
+    }
+}
+
+// Whether a number lies in the image's code or data. If it only happens to, the two layouts disagree.
+export bool is_place(NGen g, int v) {
+    return (v >= g.text_base && v < g.text_base + NP_SPAN) || (v >= g.data_base && v < g.data_base + NP_SPAN);
+}
+
+// The program starts with r8 and r9 the start and end of its heap, and r10 the size of its stack, and the
+// stack itself holds only zeros: no arguments and no environment.
+export void emit_program_start(NGen g) {
+    own_words(g, RDX);
+    store(g, RDX, NP_HEAP_NEXT, R8);
+    store(g, RDX, NP_HEAP_END, R9);
+    op_rr(g, 41, R9, R8);
+    store(g, RDX, NP_HEAP_SIZE, R9);
+    store(g, RDX, NP_STACK, R10);
+}
+
+void own_words(NGen g, int reg) {
+    mov_ri(g, reg, g.data_base + words_at(g, NP_OWN_BYTES));
+}
+
+// The runtime's system calls, as emit_kernel_syscalls answers them: only rcx, r11 and rax may change.
+//   write(1 or 2)       in pieces of NP_BUFFER bytes, through the text buffer
+//   getrandom           the same, the other way
+//   mmap                the next part of the heap, which the kernel gave zeroed; -ENOMEM at its end
+//   getrlimit, sysinfo  the stack's size; half the heap's as total memory
+//   exit, exit_group    ends the program
+//   anything else       -ENOSYS
+export void emit_program_syscalls(NGen g) {
+    bind(g, rt_label(g, "ksys"));
+    int write_l = new_label(g);
+    int chance_l = new_label(g);
+    int mmap_l = new_label(g);
+    int rlimit_l = new_label(g);
+    int sysinfo_l = new_label(g);
+    int exit_l = new_label(g);
+    ask_if(g, 1, write_l);
+    ask_if(g, 318, chance_l);
+    ask_if(g, 9, mmap_l);
+    ask_if(g, 97, rlimit_l);
+    ask_if(g, 99, sysinfo_l);
+    ask_if(g, 60, exit_l);
+    ask_if(g, 231, exit_l);
+    mov_ri(g, RAX, -38);
+    ret_i(g);
+
+    bind(g, write_l);
+    int none_l = new_label(g);
+    int to_kernel = new_label(g);
+    alu_ri(g, 7, RDI, 2);
+    jcc_l(g, CC_A, none_l);
+    alu_ri(g, 7, RDI, 1);
+    jcc_l(g, CC_AE, to_kernel);
+    bind(g, none_l);
+    mov_ri(g, RAX, -9);
+    ret_i(g);
+    bind(g, to_kernel);
+    push_r(g, RDI);
+    push_r(g, RSI);
+    push_r(g, RDX);
+    in_pieces(g, NP_ASK_WRITE);
+    pop_r(g, RDX);
+    pop_r(g, RSI);
+    pop_r(g, RDI);
+    mov_rr(g, RAX, RDX);
+    ret_i(g);
+
+    bind(g, chance_l);
+    push_r(g, RDI);
+    push_r(g, RSI);
+    push_r(g, RDX);
+    mov_rr(g, RDX, RSI);
+    in_pieces(g, NP_ASK_CHANCE);
+    pop_r(g, RDX);
+    pop_r(g, RSI);
+    pop_r(g, RDI);
+    mov_rr(g, RAX, RSI);
+    ret_i(g);
+
+    bind(g, mmap_l);
+    int full = new_label(g);
+    push_r(g, RDX);
+    own_words(g, R11);
+    load(g, RAX, R11, NP_HEAP_NEXT);
+    load(g, RDX, R11, NP_HEAP_END);
+    op_rr(g, 41, RDX, RAX);                  // rdx = what is left
+    mov_rr(g, RCX, RSI);
+    alu_ri(g, 5, RCX, 1);
+    op_rr(g, 57, RCX, RDX);
+    jcc_l(g, CC_AE, full);                   // too much, or 0 bytes
+    alu_ri(g, 0, RCX, 4096);
+    alu_ri(g, 4, RCX, -4096);
+    op_rr(g, 57, RCX, RDX);
+    jcc_l(g, CC_A, full);
+    op_rr(g, 1, RCX, RAX);
+    store(g, R11, NP_HEAP_NEXT, RCX);
+    pop_r(g, RDX);
+    ret_i(g);
+    bind(g, full);
+    pop_r(g, RDX);
+    mov_ri(g, RAX, -12);
+    ret_i(g);
+
+    bind(g, rlimit_l);
+    own_words(g, R11);
+    load(g, RCX, R11, NP_STACK);
+    store(g, RSI, 0, RCX);
+    store(g, RSI, 8, RCX);
+    mov_ri(g, RAX, 0);
+    ret_i(g);
+
+    bind(g, sysinfo_l);
+    mov_ri(g, RCX, 0);
+    for (int off = 0; off < 112; off += 8) { store(g, RDI, off, RCX); }
+    own_words(g, R11);
+    load(g, RCX, R11, NP_HEAP_SIZE);
+    shift_ri(g, 5, RCX, 1);
+    store(g, RDI, 32, RCX);
+    mov_ri(g, RCX, 1);
+    store(g, RDI, 104, RCX);
+    mov_ri(g, RAX, 0);
+    ret_i(g);
+
+    bind(g, exit_l);
+    int forever = new_label(g);
+    bind(g, forever);
+    mov_ri(g, RAX, NP_ASK_END);
+    ask_kernel(g);
+    jmp_l(g, forever);
+}
+
+void ask_if(NGen g, int number, int lab) {
+    alu_ri(g, 7, RAX, number);
+    jcc_l(g, CC_E, lab);
+}
+
+void ask_kernel(NGen g) {
+    if (g.arm) { arm_code(g, "d4000601"); } else { nhex(g, "cd 30"); }   // svc #48; int 0x30
+}
+
+// Pass rdx bytes to the kernel from rsi, or from the kernel to rdi, through the text buffer.
+void in_pieces(NGen g, int ask) {
+    int each = new_label(g);
+    int whole = new_label(g);
+    int done = new_label(g);
+    bind(g, each);
+    op_rr(g, 133, RDX, RDX);
+    jcc_l(g, CC_E, done);
+    mov_rr(g, RCX, RDX);
+    alu_ri(g, 7, RCX, NP_BUFFER);
+    jcc_l(g, CC_BE, whole);
+    mov_ri(g, RCX, NP_BUFFER);
+    bind(g, whole);
+    op_rr(g, 41, RDX, RCX);
+    push_r(g, RDX);
+    push_r(g, RCX);
+    if (ask == NP_ASK_WRITE) {
+        own_words(g, RDI);
+        alu_ri(g, 0, RDI, NP_TEXT);
+        rep_movsb(g);   // heap-copy: nonheap (the text buffer)
+        pop_r(g, RDI);
+        push_r(g, RSI);
+        mov_ri(g, RAX, ask);
+        ask_kernel(g);
+        pop_r(g, RSI);
+    } else {
+        push_r(g, RDI);
+        mov_rr(g, RDI, RCX);
+        mov_ri(g, RAX, ask);
+        ask_kernel(g);
+        pop_r(g, RDI);
+        pop_r(g, RCX);
+        own_words(g, RSI);
+        alu_ri(g, 0, RSI, NP_TEXT);
+        rep_movsb(g);   // heap-copy: nonheap (bytes of chance)
+    }
+    pop_r(g, RDX);
+    jmp_l(g, each);
+    bind(g, done);
+}
+
+// schooner_word(i), schooner_set_word(i, value): the message buffer. schooner_ask(what, a, b, c, d).
+void emit_program_function(NGen g, string name) {
+    if (name == "schooner_ask") {
+        load(g, RAX, RBP, arg_disp(0, 5));
+        load(g, RDI, RBP, arg_disp(1, 5));
+        load(g, RSI, RBP, arg_disp(2, 5));
+        load(g, RDX, RBP, arg_disp(3, 5));
+        load(g, R10, RBP, arg_disp(4, 5));
+        ask_kernel(g);
+        return;
+    }
+    int n = program_args(name);
+    int ok = new_label(g);
+    load(g, RCX, RBP, arg_disp(0, n));
+    alu_ri(g, 7, RCX, NP_BUFFER / 8);
+    jcc_l(g, CC_B, ok);
+    stop_i(g);                               // the kernel stops the program
+    bind(g, ok);
+    shift_ri(g, 4, RCX, 3);
+    own_words(g, RAX);
+    op_rr(g, 1, RCX, RAX);
+    if (n == 1) {
+        load(g, RAX, RCX, NP_MESSAGE);
+    } else {
+        load(g, RAX, RBP, arg_disp(1, 2));
+        store(g, RCX, NP_MESSAGE, RAX);   // heap-store: scalar
+    }
+}
+
+// Only the functions that a program can come to are in its image: the fewer there are, the less there is to
+// misuse. A function is wanted once some code already generated has a label for it.
+export void emit_used_functions(NGen g, List<Node> decls) {
+    bool more = true;
+    while (more) {
+        more = false;
+        for (int i = 0; i < decls.len(); i += 1) {
+            Node d = decls[i];
+            if ((d.k != N_FN && d.k != N_POLICY) || nx_omitted(g, d)) { continue; }
+            string label = d.s;
+            if (d.k == N_POLICY) { label = policy_label(d.s); }
+            if (let lab = g.fn_lab.get(label)) {
+                if (g.lab_pos[lab] < 0) {
+                    nx_function(g, d);
+                    more = true;
+                }
+            }
+        }
+    }
+}
+
+int word_at(List<int> bytes, int at) {
+    int v = bytes[at + 7];                   // the top byte has the sign
+    if (v >= 128) { v -= 256; }
+    for (int i = 6; i >= 0; i -= 1) { v = v * 256 + bytes[at + i]; }
+    return v;
+}
+
+// Whether two layouts of an image differ in the listed addresses and nowhere else.
+bool only_places_differ(NGen a, NGen b, List<int> x, List<int> y, List<int> at, List<int> also) {
+    if (x.len() != y.len() || at.len() != also.len()) { return false; }
+    List<bool> place = new List<bool>(x.len(), false);
+    for (int i = 0; i < at.len(); i += 1) {
+        if (at[i] != also[i] || at[i] < 0 || at[i] + 8 > x.len()) { return false; }
+        for (int k = 0; k < 8; k += 1) {
+            if (place[at[i] + k]) { return false; }
+            place[at[i] + k] = true;
+        }
+        int v = word_at(x, at[i]);
+        int w = word_at(y, at[i]);
+        bool code = v - a.text_base == w - b.text_base && v >= a.text_base && v - a.text_base <= NX_HDR + a.code.len();
+        bool data = v - a.data_base == w - b.data_base && v >= a.data_base && v - a.data_base <= a.data.len();
+        if (code == data) { return false; }
+    }
+    for (int i = 0; i < x.len(); i += 1) { if (!place[i] && x[i] != y[i]) { return false; } }
+    return true;
+}
+
+// The image of a program as Capstan source, for a kernel to import: a function that returns the image as
+// 64-bit words of 16 hexadecimal digits. kernel/helm/program.cap reads it. The words are: a mark; where the
+// program starts; the bytes of code and of data; where in the data its own words are; the number of
+// addresses; each address as 4 * (byte offset) + 2 if it lies in the data + 1 if it points at the data;
+// the code and the data, where each address holds an offset in what it points at.
+export string? native_program(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, string name, bool arm) {
+    if (let g = linked_twice(c, decls, rt_file, map_path, map_out, file_names, false, arm)) {
+        return "// Generated by capstanc native --program: the image of a program for Schooner. Do not edit.\n"
+            + "export string " + name + "_image() {\n    return \"" + program_words(g) + "\";\n}\n";
+    }
+    return none;
+}
+
+// A program or the kernel, linked at two places that differ only in the addresses it lists.
+NGen? linked_twice(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel, bool arm) {
+    if (let a = native_link(c, decls, rt_file, map_path, map_out, file_names, kernel, 1, arm)) {
+        List<string> no_map = new List<string>();
+        if (let b = native_link(c, decls, rt_file, "", no_map, file_names, kernel, 2, arm)) {
+            if (only_places_differ(a, b, a.code, b.code, a.rel_code, b.rel_code) && only_places_differ(a, b, a.data, b.data, a.rel_data, b.rel_data)) { return a; }
+            report(c.ctx, 0, 0, true, "", "internal error: the image's addresses are not all known, so it cannot be put at a random place");
+        }
+    }
+    return none;
+}
+
+// Every address in the image, as 4 * (byte offset) + 2 if it lies in the data + 1 if it points at the data.
+// The image then holds an offset there.
+List<int> take_places(NGen g) {
+    List<int> places = new List<int>();
+    for (int i = 0; i < g.rel_code.len(); i += 1) { places.push(4 * (NX_HDR + g.rel_code[i]) + make_offset(g, g.code, g.rel_code[i])); }
+    for (int i = 0; i < g.rel_data.len(); i += 1) { places.push(4 * g.rel_data[i] + 2 + make_offset(g, g.data, g.rel_data[i])); }
+    return places;
+}
+
+// Make the address at bytes[at] an offset. Returns 1 if it points at the data.
+int make_offset(NGen g, List<int> bytes, int at) {
+    int v = word_at(bytes, at);
+    int in_data = 0;
+    if (v >= g.data_base && v - g.data_base < NP_SPAN) { in_data = 1; }
+    int base = g.text_base;
+    if (in_data == 1) { base = g.data_base; }
+    for (int i = 0; i < 8; i += 1) { bytes[at + i] = nx_byte(v - base, i); }
+    return in_data;
+}
+
+string program_words(NGen g) {
+    List<int> places = take_places(g);
+    // where an executable has its headers, instructions that stop the program
+    List<int> code = new List<int>();
+    int stop = 204;                          // ARM: four zeros are no instruction either
+    if (g.arm) { stop = 0; }
+    for (int i = 0; i < NX_HDR; i += 1) { code.push(stop); }
+    for (int i = 0; i < g.code.len(); i += 1) { code.push(g.code[i]); }
+    while (code.len() % 8 != 0) { code.push(stop); }
+    d_align8(g);
+    List<string> out = new List<string>();
+    if (g.arm) { out.push("5343484f4f41524d"); } else { out.push("5343484f4f4e4552"); }   // SCHOOARM, SCHOONER
+    out.push(hex_word(NX_HDR + g.k_entry));
+    out.push(hex_word(code.len()));
+    out.push(hex_word(g.data.len()));
+    out.push(hex_word(g.own_words));
+    out.push(hex_word(places.len()));
+    for (int i = 0; i < places.len(); i += 1) { out.push(hex_word(places[i])); }
+    for (int i = 0; i < code.len(); i += 8) { out.push(hex_word(word_at(code, i))); }
+    for (int i = 0; i < g.data.len(); i += 8) { out.push(hex_word(word_at(g.data, i))); }
+    return join(out, "");
+}
+
+string hex_word(int v) {
+    string digits = "0123456789abcdef";
+    List<string> out = new List<string>();
+    for (int i = 60; i >= 0; i -= 4) {
+        int d = (v >>> i) & 15;
+        out.push(digits.slice(d, d + 1));
+    }
+    return join(out, "");
+}

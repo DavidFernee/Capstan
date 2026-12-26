@@ -1,0 +1,106 @@
+// Tests for the memory maps of a started system (system_space.cap).
+import "objects.cap";
+import "plan.cap";
+import "space.cap";
+import "system_space.cap";
+
+const int MOTORS = 1043712;
+
+Machine machine() { return new Machine{processor: Processor.X86, kernel_first: 0, kernel_end: 2048, kernel_table: 768, first_table: 2048, table_pages: 64, programs_end: 262144, memory_end: 262144}; }
+
+// The smallest robot that starts: gate, driver, sensors, reset, and the network beside them.
+Plan robot() {
+    List<PlanProgram> programs = new List<PlanProgram>();
+    programs.push(new PlanProgram{role: Role.MotionGate, budget: 40, period: 2000});
+    programs.push(new PlanProgram{role: Role.MotorDriver, budget: 40, period: 2000});
+    programs.push(new PlanProgram{role: Role.JointSensors, budget: 40, period: 2000});
+    programs.push(new PlanProgram{role: Role.ResetControl, budget: 40, period: 2000});
+    programs.push(new PlanProgram{role: Role.Network, budget: 40, period: 2000});
+    List<PlanLink> links = new List<PlanLink>();
+    links.push(new PlanLink{program: 0, door: Door.Motors});
+    links.push(new PlanLink{program: 2, door: Door.Sense});
+    links.push(new PlanLink{program: 3, door: Door.Reset});
+    links.push(new PlanLink{program: 3, door: Door.Stop});
+    return new Plan{
+        edition: Edition.Robot, balances: false, programs: programs, links: links,
+        safety_time: 200, control_time: 300, planning_time: 350, network_time: 150
+    };
+}
+
+// One image for each program, but program `odd` also brings a part.
+List<Image> images_for(int programs, int odd, Use use, int first, int pages) {
+    List<Image> images = new List<Image>();
+    for (int i = 0; i < programs; i += 1) {
+        List<Part> parts = new List<Part>();
+        parts.push(new Part{use: Use.Code, first: 8192 + 4 * i, pages: 2});
+        parts.push(new Part{use: Use.Data, first: 8194 + 4 * i, pages: 2});
+        if (i == odd) { parts.push(new Part{use: use, first: first, pages: pages}); }
+        images.push(new Image{parts: parts});
+    }
+    return images;
+}
+
+// What system_spaces says of the robot with these images and this many random numbers, and for each
+// program how many of its parts are registers.
+string answer(List<Image> images, int chance) {
+    match (plan_start(robot())) {
+        case Refused(why) { return "no system: " + why; }
+        case Running(s) {
+            match (system_spaces(s, images, machine(), MOTORS, new List<int>(chance, 5))) {
+                case Refused(why) { return why; }
+                case Safe(maps) {
+                    string out = "";
+                    if (let all = images_with_devices(s, images, MOTORS)) {
+                        if (!spaces_safe(maps, all, machine())) { return "not safe"; }
+                        for (int i = 0; i < all.len(); i += 1) {
+                            int devices = 0;
+                            for (int n = 0; n < all[i].parts.len(); n += 1) {
+                                if (all[i].parts[n].use == Use.Registers && all[i].parts[n].first == MOTORS) { devices += 1; }
+                            }
+                            out = out + int_to_str(devices);
+                        }
+                    }
+                    return out;
+                }
+            }
+        }
+    }
+}
+
+test "only the program that holds the motors' capability has their registers in memory" {
+    assert(answer(images_for(5, -1, Use.Data, 0, 0), 11 * SPACE_CHANCE) == "01000");
+}
+
+test "no image can bring a device, whoever it belongs to" {
+    for (int i = 0; i < 5; i += 1) {
+        assert(answer(images_for(5, i, Use.Registers, MOTORS, 1), 12 * SPACE_CHANCE) == "an image asks for a device");
+        assert(answer(images_for(5, i, Use.Registers, MOTORS + 9, 1), 12 * SPACE_CHANCE) == "an image asks for a device");
+        assert(answer(images_for(5, i, Use.Data, MOTORS - 1, 2), 12 * SPACE_CHANCE) == "an image holds the motors' registers");
+    }
+}
+
+test "a program without an image, or without chance for the registers, stops the system from starting" {
+    assert(answer(images_for(4, -1, Use.Data, 0, 0), 8 * SPACE_CHANCE) == "not one image for each program");
+    assert(answer(images_for(5, -1, Use.Data, 0, 0), 10 * SPACE_CHANCE) == "not enough chance to place every part");
+}
+
+// A system without a motor driver still keeps the motors' page from everyone.
+test "a television's programs cannot hold the motors' registers either" {
+    List<PlanProgram> programs = new List<PlanProgram>();
+    programs.push(new PlanProgram{role: Role.Screen, budget: 40, period: 2000});
+    Plan p = new Plan{
+        edition: Edition.Television, balances: false, programs: programs, links: new List<PlanLink>(),
+        safety_time: 200, control_time: 300, planning_time: 350, network_time: 150
+    };
+    match (plan_start(p)) {
+        case Refused(why) { assert(why == ""); }
+        case Running(s) {
+            string said = "";
+            match (system_spaces(s, images_for(1, 0, Use.Data, MOTORS, 1), machine(), MOTORS, new List<int>(3 * SPACE_CHANCE, 5))) {
+                case Refused(why) { said = why; }
+                case Safe(maps) { said = "built " + int_to_str(maps.roots.len()); }
+            }
+            assert(said == "an image holds the motors' registers");
+        }
+    }
+}

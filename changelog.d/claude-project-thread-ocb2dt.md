@@ -1,0 +1,35 @@
+- Helm: the processor schedule as tested Capstan code (`kernel/helm/sched.cap`, KC-D4): a fixed frame of
+  domain slots, budgets inside each domain, and admission only of threads certain to meet their deadlines.
+- Helm: kernel objects, capabilities, messages and revocation as tested Capstan code
+  (`kernel/helm/objects.cap`, KC-1), without address spaces, mappings or faults.
+- Schooner: a system starts only from a checked plan (`kernel/helm/plan.cap`). A plan has no field that
+  weakens security, and one that gives a program more than its role allows is refused.
+- Schooner for robots: a design draft (`docs/schooner/RFC-schooner-robot.md`), the motion gate that
+  guards the motors and lowers a balancing robot when it stops (`kernel/robot/motion_gate.cap`), and an
+  image that runs it all in QEMU with a simulated arm.
+- Schooner: programs run in user mode, each in memory of its own at random addresses, for its own time,
+  and are stopped by a timer (tested on emulated processors). `capstanc native --program` builds
+  one. `tests/helm/isolation.py` runs 56 hostile programs against it, and 58 on 64-bit ARM.
+- Schooner on 64-bit ARM: `capstanc native --kernel --arm64` and `--program --arm64` build the kernel and its programs
+  for QEMU's `virt` board, with every check, random place and wall that x86-64 has. The robot image runs there too.
+- HOL: `lib/hol/authority.cap` and `lib/hol/authority_kernel.cap` prove that a Schooner system started
+  within its programs' roles stays within them, so only the motion gate can ever reach the motors. The
+  proof is about the kernel's operations as `tools/hol_kernel_ops.py` reads them from
+  `kernel/helm/objects.cap`; tests check that reading against the running kernel.
+- Schooner: before a system runs, `starts_safely` checks what came up against the kernel's own records.
+  `lib/hol/plan_start.cap` proves, for every plan, that it is either refused or starts within its roles
+  and stays there, and that a robot starts with its safety parts connected.
+- Helm: page tables that give each program its own memory (`kernel/helm/space.cap`,
+  `kernel/helm/system_space.cap`), with DEP and ASLR that nothing can turn off, and the motors' registers
+  only for the program that holds them. They are written for x86-64 and 64-bit ARM and tested on QEMU's
+  processors of both kinds, and Schooner uses them on both.
+- HOL: `lib/hol/motion_gate.cap` proves that a stopped robot has no power, or is halted or lowered within
+  the limits for a person near for at most ten seconds, and that only a reset starts it again. The proof is
+  about the motion gate as `tools/hol_gate_ops.py` reads it from its source; a test checks that reading
+  against running gates.
+- Helm: the kernel puts each part of itself at a random address at every start, and refuses a processor
+  that has no random numbers. Its map then holds nothing but those parts, so a stack that overflows, or an
+  address that is wrong, meets unmapped memory. A kernel that uses Seachest is refused for now.
+- HOL: `lib/hol/space.cap` proves that memory maps which pass the kernel's check keep programs apart: no
+  shared page, nothing that can be written can be run, and no table in reach. The proof is about the check as
+  `tools/hol_space_check.py` reads it from its source; a test holds that reading against real maps.

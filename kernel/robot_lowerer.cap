@@ -1,0 +1,32 @@
+// Schooner for robots: the stop controller. Every period it asks to take the joints over, which the gate
+// allows only during a stop; then it moves them to rest at 0, no faster than 0.2 radians a second.
+import "helm/ask.cap";
+import "helm/plan.cap";
+import "robot/arm.cap";
+
+const int LOWER_SPEED = 200000;         // microradians a second
+
+int ask_gate(int position, int speed) {
+    schooner_set_word(0, position);
+    schooner_set_word(1, speed);
+    if (call(door_number(Door.Lower), 2) != SAID_DONE) { return 0; }
+    return schooner_word(0);
+}
+
+int main() {
+    while (ask_gate(0, 0) == 0) {}
+    int target = schooner_word(1);          // the gate's answer also says where the arm is
+    int last = time_now();                  // when the gate last accepted a command
+    int speed = 0;
+    while (true) {
+        int now = time_now();
+        int next = target - speed * (now - last) / 1000000;
+        if (next < 0) { next = 0; }
+        if (ask_gate(next, NEAR_SPEED) == 1) {
+            target = next;
+            last = now;
+            if (speed < LOWER_SPEED) { speed += LOWER_SPEED / 20; }
+        }
+    }
+    return 0;
+}

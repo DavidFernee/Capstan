@@ -95,7 +95,7 @@ LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
 launch_wrap() {
   mv -f -- "$1" "$1.bin" && printf '#!/bin/sh\nexec python3 -I -S "%s" "%s.bin" "$@"\n' "$ROOT/bin/capstan-launch" "$1" >"$1" && chmod 755 -- "$1"
 }
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,privileged_pin}.cap "$ROOT"/build/privileged_table.cap "$ROOT"/compiler/authority_production.cap "$ROOT"/compiler/main.cap)
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,native_arm,native_schooner,native_schooner_arm,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,privileged_pin}.cap "$ROOT"/build/privileged_table.cap "$ROOT"/compiler/authority_production.cap "$ROOT"/compiler/main.cap)
 # The compiler reaches Seachest's internals (its loader pins Seachest's files by SHA-256 and its
 # native backend seals Seachest's image) by its pinned text, with no option (PRIV_SEACHEST_INTERNAL).
 SRCF="$SRC"
@@ -171,11 +171,11 @@ doc_current() {   # doc_current file label generator-output
 # alternate lines of that list, so each library is in exactly one part whatever is added to
 # HOL_LIBS. CAPSTAN_SHARD=all runs them all at once, as before. tests/unit/run_shards.py checks
 # that shard hol runs and reports part 1 and shard hol2 part 0.
-HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" compile_c:"the model compiler with calls: stage 1's on every tree without calls" compile_sc:"the statement and function compilers with calls: stage 1's on every program without calls" call_frame:"calls on the machine model: the return slot survives the callee, and a call returns to the instruction after it" da:"definite assignment: an expression depends only on the variables it reads (callee locals start anywhere)" stack_budget:"the stack budget for calls: a callee entered below its caller's pushes has the rest of the budget" fn_ok:"the statements of theorems 4' to 6': the program in place (PROGAT), a callee's arguments (ARGST) and every function behaving as the semantics says (FNOK)" ce_calls:"theorem 4' with calls, case by case: the leaves (a literal, a variable read through the frame)" cap_calls:"the semantics with calls (stage 2): it agrees with stage 1 on every program without calls" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" ccam:"a model of the single-frame scalar fragment of CCAM v0.1: the step rule of every instruction, stopped machines stay stopped" ccam_lower:"cap_sem related to CCAM v0.1 (RFC D3): every integer expression, lowered as ccam_lowering.cap lowers it, is simulated step for step" bytes:"little-endian bytes: the eight bytes of a word decode to it" bits:"bits: ODD, BITW for bitwise operations on k-bit words, its bound, and evaluation on numerals" word32:"32-bit words: SHA-256's operations, their bounds, and evaluation on numerals" sha256_spec:"SHA-256's functions and constants as FIPS 180-4 defines them, evaluated on numerals" x64enc_eval:"#871: the in-logic encoding of the model compiler's code for the pinned artifact's function is exactly the 217 bytes the production compiler emitted" sink_types:"the sink-types claim (SINK-TYPES-V0.1 section 5) for a core calculus: in a well-typed program every value that reaches a sink was made by a literal or by that sink type's constructor" sha256_compress:"SHA-256's message schedule and compression function: the schedule is FIPS 180-4's for every block; the first words and rounds of abc by evaluation" sha256_kat:"SHA-256 known answer: COMPRESS256 of the block of FIPS 180-4's abc from IV256 is the published digest, proved in the kernel")
+HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" compile_c:"the model compiler with calls: stage 1's on every tree without calls" compile_sc:"the statement and function compilers with calls: stage 1's on every program without calls" call_frame:"calls on the machine model: the return slot survives the callee, and a call returns to the instruction after it" da:"definite assignment: an expression depends only on the variables it reads (callee locals start anywhere)" stack_budget:"the stack budget for calls: a callee entered below its caller's pushes has the rest of the budget" fn_ok:"the statements of theorems 4' to 6': the program in place (PROGAT), a callee's arguments (ARGST) and every function behaving as the semantics says (FNOK)" ce_calls:"theorem 4' with calls, case by case: the leaves (a literal, a variable read through the frame)" authority:"Schooner's start plan: authority that starts within each program's role stays there, and only the motion gate can reach the motors" facts:"matching rules to facts, and propositional consequence" authority_kernel:"Schooner's kernel keeps to the start plan: each operation, as kernel/helm/objects.cap writes it, is a step the plan proofs allow, nothing withdrawn comes back, and every system a plan starts is within its roles and stays there" motion_gate:"a stopped robot has no power or is lowered gently for at most ten seconds: every operation of the motion gate, read from its source, keeps to it, and only a reset starts the robot again" space:"Schooner keeps programs apart in memory: maps that pass the check share no page, nothing that can be written can be run, and no table is in reach (proved)" cap_calls:"the semantics with calls (stage 2): it agrees with stage 1 on every program without calls" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" ccam:"a model of the single-frame scalar fragment of CCAM v0.1: the step rule of every instruction, stopped machines stay stopped" ccam_lower:"cap_sem related to CCAM v0.1 (RFC D3): every integer expression, lowered as ccam_lowering.cap lowers it, is simulated step for step" bytes:"little-endian bytes: the eight bytes of a word decode to it" bits:"bits: ODD, BITW for bitwise operations on k-bit words, its bound, and evaluation on numerals" word32:"32-bit words: SHA-256's operations, their bounds, and evaluation on numerals" sha256_spec:"SHA-256's functions and constants as FIPS 180-4 defines them, evaluated on numerals" x64enc_eval:"#871: the in-logic encoding of the model compiler's code for the pinned artifact's function is exactly the 217 bytes the production compiler emitted" sink_types:"the sink-types claim (SINK-TYPES-V0.1 section 5) for a core calculus: in a well-typed program every value that reaches a sink was made by a literal or by that sink type's constructor" sha256_compress:"SHA-256's message schedule and compression function: the schedule is FIPS 180-4's for every block; the first words and rounds of abc by evaluation" sha256_kat:"SHA-256 known answer: COMPRESS256 of the block of FIPS 180-4's abc from IV256 is the published digest, proved in the kernel")
 HOL_JOBS="${CAPSTAN_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
 # macOS runners have 7 GB: at most two of the large libraries (~0.8 GB each, more on macOS) at once.
 [[ -z "${CAPSTAN_JOBS:-}" && "$(uname -s)" == Darwin && "$HOL_JOBS" -gt 2 ]] && HOL_JOBS=2
-HOL_FIRST=" x64enc_eval ccam_lower ce_calls fn_ok fn_correct cs_correct compile_sc compile_s ce_correct cap_calls compile_c da stack_budget call_frame fn_frame compile_e x64m "
+HOL_FIRST=" x64enc_eval ccam_lower ce_calls fn_ok fn_correct cs_correct compile_sc compile_s ce_correct cap_calls compile_c da stack_budget call_frame fn_frame compile_e x64m authority_kernel motion_gate "
 hol_order() { local lib n
   for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" != *" $n "* ]] || echo "$n"; done
   for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" == *" $n "* ]] || echo "$n"; done; }
@@ -1097,6 +1097,71 @@ else
   bad "Schooner concurrency model" "$out"
 fi
 
+section "Helm: the processor schedule keeps every deadline it admits"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/sched_tests.cap" 2>&1)"; then
+  ok "random systems meet their admitted bounds, budgets are enforced and domains keep their time"
+else
+  bad "Helm processor schedule" "$out"
+fi
+
+section "Helm: kernel objects, capabilities and messages"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/objects_tests.cap" 2>&1)"; then
+  ok "memory, derived and withdrawn authority, messages, and long runs against an independent model"
+else
+  bad "Helm kernel objects" "$out"
+fi
+# The proofs rely on how a tool reads the kernel's source, so hold that reading against the kernel.
+if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/objects_trace.cap" >"$tmp/objects.trace" 2>"$tmp/objects.err" &&
+   out="$($PY -I "$ROOT/tests/helm/kernel_ops.py" "$ROOT" "$tmp/objects.trace" 2>&1)"; then
+  ok "$out"
+else
+  bad "Helm kernel objects: the terms the proofs are about" "$(head -5 "$tmp/objects.err"; tail -5 <<<"${out:-}")"
+fi
+
+section "Schooner: a system starts only from a secure plan"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/plan_tests.cap" 2>&1)"; then
+  ok "every forbidden link refused, and no program reaches beyond its role"
+else
+  bad "Schooner start plan" "$out"
+fi
+# The proof about systems that start relies on how a tool reads the check they pass.
+if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/plan_trace.cap" >"$tmp/plan.trace" 2>"$tmp/plan.err" &&
+   out="$($PY -I "$ROOT/tests/helm/plan_check.py" "$ROOT" "$tmp/plan.trace" 2>&1)"; then
+  ok "$out"
+else
+  bad "Schooner start plan: the terms the proofs are about" "$(head -5 "$tmp/plan.err"; tail -5 <<<"${out:-}")"
+fi
+
+section "Schooner: each program has its own memory"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/helm/space_tests.cap" 2>&1 &&
+           "$ROOT/bin/capstan" test "$ROOT/kernel/helm/system_space_tests.cap" 2>&1)"; then
+  ok "no page shared, or both written and run; places from chance; registers only for the motor driver"
+else
+  bad "Schooner memory maps" "$out"
+fi
+# The proof about memory maps relies on how a tool reads the check they pass.
+if "$ROOT/bin/capstan" run "$ROOT/kernel/helm/space_check_trace.cap" >"$tmp/space_check.trace" 2>"$tmp/space_check.err" &&
+   out="$($PY -I "$ROOT/tests/helm/space_check.py" "$ROOT" "$tmp/space_check.trace" 2>&1)"; then
+  ok "$out"
+else
+  bad "Schooner memory maps: the terms the proofs are about" "$(head -5 "$tmp/space_check.err"; tail -5 <<<"${out:-}")"
+fi
+# tests/helm/boot.sh loads the page tables into an emulated processor.
+
+section "Schooner for robots: the motion gate"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/kernel/robot/motion_gate_tests.cap" 2>&1)"; then
+  ok "leases, limits, emergency stop, safe lowering, sensor silence and long hostile runs"
+else
+  bad "Schooner motion gate" "$out"
+fi
+# The proof about a stopped robot relies on how a tool reads the gate's source.
+if "$ROOT/bin/capstan" run "$ROOT/kernel/robot/motion_gate_trace.cap" >"$tmp/gate.trace" 2>"$tmp/gate.err" &&
+   out="$($PY -I "$ROOT/tests/helm/gate_check.py" "$ROOT" "$tmp/gate.trace" 2>&1)"; then
+  ok "$out"
+else
+  bad "Schooner motion gate: the terms the proof is about" "$(head -5 "$tmp/gate.err"; tail -5 <<<"${out:-}")"
+fi
+
 section "Capstan-native verification: finite protocol automata"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/protocol_automata.cap" 2>&1)"; then
   ok "finite protocol validation, deterministic transitions, reachability and acyclicity"
@@ -1175,7 +1240,7 @@ fi
 fi  # shard rest
 if in_shard native; then  # shard native
 section "Production native code-label fixups"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/native_arm.cap" "$ROOT/compiler/native_schooner.cap" "$ROOT/compiler/native_schooner_arm.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
   ok "production rel32 boundaries and failure atomicity"
 else
   bad "production rel32 fixups" "$out"
@@ -1988,6 +2053,15 @@ if [[ -n "$kopen" ]]; then bad "HOL kernel" "internal functions callable from ot
 if $PY "$ROOT/tools/hol_seal_gen.py" "$ROOT" --check >"$tmp/sealgen.out" 2>&1 && "$C" check "$ROOT/lib/hol/seal_gen.cap" >>"$tmp/sealgen.out" 2>&1; then
   ok "lib/hol/seal_gen.cap matches the theory structs (tools/hol_seal_gen.py) and type-checks"
 else bad "HOL replay" "$(head -3 "$tmp/sealgen.out")"; fi
+# The terms the kernel proofs are about are read from the kernel's source by a tool.
+if out="$($PY -I "$ROOT/tools/hol_kernel_ops.py" "$ROOT" --check 2>&1)"; then ok "$out (tools/hol_kernel_ops.py)"
+else bad "HOL terms of the kernel's operations" "$out"; fi
+if out="$($PY -I "$ROOT/tools/hol_plan_check.py" "$ROOT" --check 2>&1)"; then ok "$out, and a system starts in no other way (tools/hol_plan_check.py)"
+else bad "HOL terms of the start's check" "$out"; fi
+if out="$($PY -I "$ROOT/tools/hol_gate_ops.py" "$ROOT" --check 2>&1)"; then ok "$out, and no motor is driven in any other way (tools/hol_gate_ops.py)"
+else bad "HOL terms of the motion gate" "$out"; fi
+if out="$($PY -I "$ROOT/tools/hol_space_check.py" "$ROOT" --check 2>&1)"; then ok "$out, and no program runs in any other map (tools/hol_space_check.py)"
+else bad "HOL terms of the memory maps' check" "$out"; fi
 # The key-theorem manifest (RFC D4): the pinned closures are in generated form and the readers'
 # page is what they give. fn_correct's tests and the replay compare them with the theorems.
 if $PY "$ROOT/tools/hol_key_theorems.py" "$ROOT" --check >"$tmp/keythm.out" 2>&1; then
@@ -2028,6 +2102,23 @@ if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
   if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_sval_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
     ok "independent replay: checked subtraction stated with true integers (and through it checked addition) re-derived by the separate checker"
   else bad "HOL replay (checked arithmetic)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
+fi
+if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_authority_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "independent replay: Schooner's authority theorems re-derived by the separate checker"
+  else bad "HOL replay (Schooner's authority)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_authority_kernel_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "independent replay: that the kernel's operations keep to the plan, re-derived by the separate checker"
+  else bad "HOL replay (the kernel's operations)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_plan_start_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "independent replay: that a system which starts is safe, whatever its plan, re-derived by the separate checker"
+  else bad "HOL replay (a system that starts)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_motion_gate_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "independent replay: that a stopped robot has no power or is lowered gently, re-derived by the separate checker"
+  else bad "HOL replay (the motion gate)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_space_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "independent replay: that memory maps keep programs apart, re-derived by the separate checker"
+  else bad "HOL replay (memory maps)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
 fi
 # Forged proofs, written by hand and given to the checker alone (no kernel, no logging): a term with
 # a loose bound variable used as a term (a 40-line file proved |- q before this was refused), a

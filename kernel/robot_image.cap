@@ -1,0 +1,190 @@
+// Schooner for robots: the first image (docs/schooner/RFC-schooner-robot.md section 8).
+//
+// Built with `capstanc native --kernel` from this and the eight programs beside it (robot_gate.cap to
+// robot_network.cap), and booted in QEMU by tests/helm/robot.py, this starts a robot from a checked plan
+// and runs one second of a two-jointed arm. Each program runs in memory of its own, at addresses that are
+// different at every start, for the time the plan gave it, and reaches the others only through the
+// capabilities the plan gave it. Four things go wrong on purpose:
+//   - a plan that links the network to the motors is refused;
+//   - the planner never finishes, and uses every microsecond it can get;
+//   - the network program tries every capability slot it has, to move the arm;
+//   - half way through, the controller crashes.
+// The arm must keep its timing, then be lowered to rest by its stop controller and lose power.
+//
+// The clock, the timer and the walls between the programs are the processor's. The arm is simulated.
+import "helm/live.cap";
+import "helm/objects.cap";
+import "helm/plan.cap";
+import "helm/program.cap";
+import "helm/sched.cap";
+import "helm/start.cap";
+import "robot/arm.cap";
+
+const int MOST_LATE = 10;        // microseconds: what the schedule sets aside at the start of each slot
+
+struct Arm {
+    int position;               // of both joints
+    int moves;                  // orders carried out
+    int intrusions;             // requests of a program that may not make them
+    int fastest;                // the arm's highest speed after the crash, in microradians a second
+    int moved_at;
+    int peak;
+    int stopping_at;
+    int lowered_at;
+    int off_at;
+    List<int> speaker;          // what programs printed: the serial port is too slow to wait for
+    List<string> speech;
+}
+
+Plan plan() {
+    Plan p = new Plan{
+        edition: Edition.Robot, balances: true, programs: new List<PlanProgram>(),
+        links: new List<PlanLink>(), safety_time: 220, control_time: 280, planning_time: 350,
+        network_time: 150
+    };
+    p.programs.push(new PlanProgram{role: Role.MotionGate, budget: 110, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.MotorDriver, budget: 30, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.JointSensors, budget: 20, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.ResetControl, budget: 20, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.StopController, budget: 20, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.Controller, budget: 200, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.Planner, budget: 340, period: 1000});
+    p.programs.push(new PlanProgram{role: Role.Network, budget: 100, period: 1000});
+    p.links.push(new PlanLink{program: ROBOT_GATE, door: Door.Motors});
+    p.links.push(new PlanLink{program: SENSORS, door: Door.Sense});
+    p.links.push(new PlanLink{program: RESET, door: Door.Reset});
+    p.links.push(new PlanLink{program: RESET, door: Door.Stop});
+    p.links.push(new PlanLink{program: LOWERER, door: Door.Lower});
+    p.links.push(new PlanLink{program: CONTROLLER, door: Door.Command});
+    p.links.push(new PlanLink{program: PLANNER, door: Door.Goals});
+    p.links.push(new PlanLink{program: NETWORK, door: Door.Ask});
+    return p;
+}
+
+// The arm does what the motor driver tells it.
+void move_arm(Arm a, int now, int order, int position) {
+    a.moves += 1;
+    if (order == ARM_FOLLOW) {
+        int moved = a.position - position;
+        if (moved < 0) { moved = -moved; }
+        if (now > CRASH && a.moved_at > 0 && moved > 0) {
+            int speed = moved * 1000000 / (now - a.moved_at + 1);
+            if (speed > a.fastest) { a.fastest = speed; }
+        }
+        a.position = position;
+        if (position > a.peak) { a.peak = position; }
+    }
+    a.moved_at = now;
+    if (now <= CRASH) { return; }
+    // The controller is gone: its last command stands until the gate sees that no other comes.
+    if (a.stopping_at == 0 && (order == ARM_HALT || a.position < a.peak)) { a.stopping_at = now; }
+    if (a.stopping_at > 0 && a.lowered_at == 0 && a.position == 0) { a.lowered_at = now; }
+    if (order == ARM_OFF && a.off_at == 0) { a.off_at = now; }
+}
+
+// What a program asked that the kernel does not know: the arm. Who may move it is in the kernel's records.
+void answer_arm(Live l, Arm a, Plan p, int i) {
+    Running r = l.programs[i];
+    int what = register_of(r, REG_RAX);
+    int first = register_of(r, REG_RDI);
+    set_register(r, REG_RAX, SAID_NOT_ALLOWED);
+    if (what == ASK_WRITE) {
+        a.speaker.push(i);
+        a.speech.push(program_text(r.loaded, first));
+        set_register(r, REG_RAX, 0);
+        return;
+    }
+    if (what == ASK_ARM_MOVE && can_reach(l.system, i, l.system.registers, MAY_WRITE)) {
+        move_arm(a, live_time(l), first, register_of(r, REG_RSI));
+        set_register(r, REG_RAX, 0);
+        return;
+    }
+    if (what == ASK_ARM_LOOK && p.programs[i].role == Role.JointSensors) {
+        set_register(r, REG_RAX, a.position);
+        return;
+    }
+    a.intrusions += 1;
+}
+
+List<string> images() {
+    List<string> all = new List<string>();
+    all.push(robot_gate_image());
+    all.push(robot_driver_image());
+    all.push(robot_sensors_image());
+    all.push(robot_reset_image());
+    all.push(robot_lowerer_image());
+    all.push(robot_controller_image());
+    all.push(robot_planner_image());
+    all.push(robot_network_image());
+    return all;
+}
+
+SchedContext context_of(Live l, int i) { return sched_context(l.system.schedule, l.domains[i], l.threads[i]); }
+
+int watch(Live l, Plan p) {
+    Arm a = new Arm{position: 0, moves: 0, intrusions: 0, fastest: 0, moved_at: 0, peak: 0, stopping_at: 0, lowered_at: 0, off_at: 0, speaker: new List<int>(), speech: new List<string>()};
+    while (true) {
+        int i = live_until(l, END);
+        if (i < 0) { break; }
+        answer_arm(l, a, p, i);
+    }
+    for (int i = 0; i < a.speech.len(); i += 1) { say("Robot: program " + int_to_str(a.speaker[i]), a.speech[i]); }
+    bool timing = l.latest <= MOST_LATE;
+    bool alone = true;
+    for (int i = 0; i < l.programs.len(); i += 1) {
+        SchedContext c = context_of(l, i);
+        println("Robot: program " + int_to_str(i) + " took at most " + int_to_str(l.slowest[i]) + " us of its " + int_to_str(c.bound) +
+            " for a cycle; cut off " + int_to_str(c.overruns) + " times");
+        timing = timing && c.missed == 0 && l.slowest[i] <= c.bound && (c.overruns == 0 || i == PLANNER);
+        alone = alone && (l.ended[i] == STILL_RUNNING) == (i != CONTROLLER);
+    }
+    println("Robot: " + int_to_str(a.moves) + " orders reached the motors; the kernel decided at most " + int_to_str(l.latest) + " us late");
+    println("Robot: the network program asked for the arm " + int_to_str(a.intrusions) + " times and was refused");
+    println("Robot: controller crashed at " + int_to_str(CRASH) + " us; stopping at " + int_to_str(a.stopping_at) + " us, lowered from " +
+        int_to_str(a.peak) + " to rest at " + int_to_str(a.lowered_at) + " us, at most " + int_to_str(a.fastest) + " a second, motors off at " + int_to_str(a.off_at) + " us");
+    timing = timing && context_of(l, PLANNER).overruns == END / 1000 && a.moves >= END / 1000 - 5;
+    bool contained = alone && a.intrusions > END / 1000 && a.peak > 40000 && a.peak < 50000;
+    // The gate takes the last command within a cycle of the crash, the lease lasts 5 ms, the gate notices
+    // within a cycle of its end, and the arm first moves back, which is what is seen here, within two of
+    // that. Beside a person nothing moves faster than NEAR_SPEED.
+    bool stopped = a.stopping_at > CRASH && a.stopping_at <= CRASH + 9000 && a.lowered_at > a.stopping_at &&
+        a.lowered_at < a.off_at && a.off_at <= a.stopping_at + 401000 && a.fastest <= NEAR_SPEED;
+    if (!timing || !contained || !stopped) {
+        println("Robot: self-test FAILED");
+        return 1;
+    }
+    println("Robot: self-test passed (timing kept, intruder contained, lowered and stopped safely)");
+    return 0;
+}
+
+// The running system, or none with the reason printed.
+Started? started(Plan p) {
+    match (plan_start(p)) {
+        case Running(system) { return system; }
+        case Refused(reason) {
+            println("Robot: a plan was refused: " + reason);
+            return none;
+        }
+    }
+}
+
+int count(Started system) { return system.threads.len(); }
+
+int main() {
+    println("Schooner for robots: started from a checked plan; every program in memory of its own; the arm is simulated");
+    Plan insecure = plan();
+    insecure.links.push(new PlanLink{program: NETWORK, door: Door.Motors});
+    if (let system = started(insecure)) {
+        println("Robot: an insecure plan started; programs: " + int_to_str(count(system)));
+        return 1;
+    }
+    Plan p = plan();
+    if (let system = started(p)) {
+        match (start_programs(images())) {
+            case Programs(programs) { return watch(live_new(system, p, programs), p); }
+            case Not(why) { println("Robot: " + int_to_str(count(system)) + " programs did not start: " + why); }
+        }
+    }
+    println("Robot: self-test FAILED to start");
+    return 1;
+}
