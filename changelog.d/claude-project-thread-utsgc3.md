@@ -1,0 +1,3 @@
+- Keel basketball (`research/keel-athletes/basketball`): a court, ball and baskets with real physics, a
+  referee for FIBA's 2026 rules, invented squads and a match set beside the NBL's averages, ten moves and
+  a drawn play for four on the shared Keel bodies, and nine Australian arenas laid out for basketball.

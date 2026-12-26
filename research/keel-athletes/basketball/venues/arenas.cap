@@ -27,7 +27,7 @@ export Hall hall(int k){
     if(k==ADELAIDE){Hall h=hall_("Adelaide Entertainment Centre",-34908,138574,0,40000,25000,3000,10000);              // its roof 20 m up, 85 m across, on eight trusses
         int _a=h.a.tier_up(0,720,600,500,15,800,60,6);int _b=h.a.tier_up(0,720,13400,6500,16,800,50,3);covers_(h,VAULT,0,20000,3500);h.wide=85000;h.under=0x565C61;h.outside=0xB9B4A9;h.key=0x7A2431;return h;}
     if(k==CAIRNS){Hall h=hall_("Cairns Convention Centre",-16928,145778,0,38000,23000,2500,5300);                         // its ceiling 17 m up, red and black seats, timber, a roof in teeth
-        int _a=h.a.tier_up(0,720,600,500,22,800,60,8);covers_(h,SAW,3500,17000,3200);h.under=0xB98A55;h.outside=0x8A6A48;h.key=0xB4552A;return h;}
+        int _a=h.a.tier_up(0,720,600,500,22,800,60,8);covers_(h,SAW,3500,17000,3200);h.under=0xB98A55;h.outside=0xB08A5C;h.key=0xB4552A;return h;}
     if(k==WOLLONGONG){Hall h=hall_("Wollongong Entertainment Centre",-34427,150903,0,38000,23000,2500,6000);
         int _a=h.a.tier_up(0,720,600,500,24,800,60,8);covers_(h,VAULT,3500,16500,4500);h.under=0x5B6167;h.outside=0xC3CCD0;h.key=0x7D1F2B;return h;}
     if(k==HOBART){Hall h=hall_("Derwent Entertainment Centre",-42824,147283,0,37000,22000,2500,4340);                       // two tiers on three sides; the fourth is the stage's, with a stand put up on it for basketball
@@ -39,7 +39,7 @@ export string hall_name(int k){return hall(k).a.name;}
 // Where a match is filmed from, the same in every hall: SUPPOSED, after how matches usually look. The basket attacked in the play is at +x.
 export List<Station> hall_cameras(Hall h){List<Station> l=new List<Station>();Bowl b=h.a.b;int half=h.a.g.out_wide/2;Tier low=b.tiers[0];int r=m_min(low.rows-3,14);int up=low.level[r]+1500;int out_=half+low.back+r*low.run;
     l.push(seen_("1 MAIN, FROM THE SIDE",IN_STAND,p3(5500,up,out_),p3(7400,1100,-1200),640,0));
-    l.push(seen_("2 LOW, UNDER THE BASKET",LOW,p3(15800,1100,3900),p3(6600,1500,-4300),640,0));
+    l.push(seen_("2 LOW, FROM THE BASELINE",LOW,p3(14700,1150,5200),p3(7300,1500,-4300),560,0));
     l.push(seen_("3 BEHIND THE GLASS",LOW,p3(16900,3750,700),p3(7600,1500,-3000),760,0));
     l.push(seen_("4 CLOSE ON THE SHOT",LOW,p3(11200,1250,-2600),p3(7000,1650,-5100),620,0));
     l.push(seen_("5 HIGH IN A CORNER",IN_STAND,p3(-h.a.g.out_long/2-low.back-r*low.run*7/10,up+1500,out_*8/10),p3(4500,900,-2500),1000,0));
@@ -98,7 +98,7 @@ export void courtside_tables(Soup s,Hall h){int x=BC_WIDE/2+BC_ROUND+500;box(s,P
 // How high the roof's underside is over a place.
 export int ceiling(Hall h,int x,int z){if(h.roof_==VAULT){int u=m_clamp(m_abs(z)*1000/(h.wide/2),0,1000);return h.eaves+h.rise-h.rise*u/1000*u/1000;}if(h.roof_==SAW){int t=h.long_/6;int u=(x+h.long_/2)%t;return h.eaves+h.rise*u/t;}return h.eaves+h.rise*(1000-m_max(m_abs(x)*1000/(h.long_/2),m_abs(z)*1000/(h.wide/2)))/1000;}
 void roofed_(Soup s,Hall h){int nx=24;int nz=16;int white=toned_(h.under,1150);for(int i=0;i<nx;i+=1){int x0=-h.long_/2+h.long_*i/nx;int x1=-h.long_/2+h.long_*(i+1)/nx;for(int k=0;k<nz;k+=1){int z0=-h.wide/2+h.wide*k/nz;int z1=-h.wide/2+h.wide*(k+1)/nz;int e=1;P3 a=p3(x0,ceiling(h,x0,z0),z0);P3 b=p3(x1,ceiling(h,x1-e,z0),z0);P3 c=p3(x1,ceiling(h,x1-e,z1),z1);P3 d=p3(x0,ceiling(h,x0,z1),z1);
-            quad(s,0,PAINT,h.under,a,b,c,d,0,0,9,9);quad(s,0,PAINT,toned_(0xC6CCD0,940+dice(i*31+k,4)*90/1024),p_add(a,0,700,0),p_add(b,0,700,0),p_add(c,0,700,0),p_add(d,0,700,0),0,0,9,9);if(h.roof_==SAW&&(i+1)%4==0){quad(s,0,CLEAR,0xFFFFFF,p3(x1,h.eaves+700,z0),p3(x1,h.eaves+700,z1),p3(x1,h.eaves+h.rise+700,z1),p3(x1,h.eaves+h.rise+700,z0),0,0,9,9);quad(s,0,PAINT,h.under,p3(x1,h.eaves,z0),p3(x1,h.eaves,z1),p3(x1,h.eaves+h.rise,z1),p3(x1,h.eaves+h.rise,z0),0,0,9,9);}}}
+            quad(s,0,PAINT,h.under,a,b,c,d,0,0,9,9);quad(s,0,PAINT,toned_(0xC6CCD0,940+dice(i*31+k,4)*90/1024),p_add(a,0,700,0),p_add(b,0,700,0),p_add(c,0,700,0),p_add(d,0,700,0),0,0,9,9);if(h.roof_==SAW&&(i+1)%4==0){quad(s,0,PAINT,0xAEB6BA,p3(x1,h.eaves,z0),p3(x1,h.eaves,z1),p3(x1,h.eaves+h.rise+700,z1),p3(x1,h.eaves+h.rise+700,z0),0,0,9,9);quad(s,0,PAINT,h.under,p3(x1-90,h.eaves,z0),p3(x1-90,h.eaves,z1),p3(x1-90,h.eaves+h.rise,z1),p3(x1-90,h.eaves+h.rise,z0),0,0,9,9);}}}
     // Trusses from side to side: a chord under the roof, one two and a half metres lower, and the web between.
     int many=8;for(int j=0;j<many;j+=1){int x=-h.long_/2+h.long_*(2*j+1)/(2*many);int n=20;for(int k=0;k<n;k+=1){int z0=-h.wide/2+h.wide*k/n;int z1=-h.wide/2+h.wide*(k+1)/n;P3 a=p3(x,ceiling(h,x,z0)-150,z0);P3 b=p3(x,ceiling(h,x,z1)-150,z1);P3 c=p_add(a,0,-1900,0);P3 d=p_add(b,0,-1900,0);tube(s,PAINT,white,a,b,110,110,8,false);tube(s,PAINT,white,c,d,100,100,8,false);if(k%2==0){tube(s,PAINT,white,a,d,55,55,6,false);}else{tube(s,PAINT,white,c,b,55,55,6,false);}}}
     for(int e=-1;e<=1;e+=2){girder(s,0xD9DCDD,p3(-h.long_/2,h.eaves+800,e*h.wide/2),p3(h.long_/2,h.eaves+800,e*h.wide/2),260,1500,1500);girder(s,0xD9DCDD,p3(e*h.long_/2,h.eaves+800,-h.wide/2),p3(e*h.long_/2,h.eaves+800,h.wide/2),260,1500,1500);}
@@ -114,11 +114,11 @@ void screens_hung(Soup s,Hall h){int y=m_min(h.eaves-7000,13500);for(int i=0;i<4
 // All that stands still.
 export List<Soup> hall_raised(Hall h){Stadium a=h.a;Bowl b=a.b;Soup s=soup();Soup o=soup();Soup f=soup();if(a.cams.len()==0||h.turned==0){a.cams=hall_cameras(h);h.turned=1;}b.build(s,a.concrete,a.front);b.fence(s,a.fence,a.rail);
     ribbon(b,o,0,0,-60,180,900,a.say,a.ink,0x1C2228,24);Tier last=b.tiers[0];for(int i=0;i<b.tiers.len();i+=1){Tier t=b.tiers[i];if(t.back>last.back){last=t;}if(i>0){Tier under=b.tiers[i-1];int from=t.from*WAY/4096;int to=(t.to*WAY+4095)/4096;ribbon(b,o,from,to,t.back-390,t.up-600,t.up+350,a.say,a.ink,a.band,20);int y0=under.level[under.rows-1];if(t.up-900-y0>2600){suites(b,o,from,to,t.back+300,y0,t.up-900);}}}
-    int top=last.level[last.rows-1];for(int i=0;i<WAY;i+=1){int y0=0;if(b.has(last,i)){y0=top;}b.strip(o,CONCRETE,0x6E6D6A,i,h.glass_at,y0,h.glass_at,h.eaves+1200);}
+    int top=last.level[last.rows-1];for(int i=0;i<WAY;i+=1){int y0=0;if(b.has(last,i)){y0=top;}P3 e=b.at_(i,h.glass_at,0);P3 q=b.at_(i+1,h.glass_at,0);b.strip(o,CONCRETE,0x6E6D6A,i,h.glass_at,y0,h.glass_at,m_min(ceiling(h,e.x,e.z),ceiling(h,q.x,q.z))+200);}
     facade(b,o,0,720,h.glass_at+m_max((h.wide-a.g.out_wide)/2-h.glass_at-4000,600),h.glass_at,h.eaves-600,h.outside);roofed_(o,h);banks_hung(o,h);screens_hung(o,h);court_boards(f,h);baskets_stood(f,h);courtside_tables(f,h);List<Soup> l=new List<Soup>();l.push(s);l.push(o);l.push(f);return l;}
 // Ready to be looked at: by its lamps from HALL_LAMPS on, which is how any match in it is played; before that by the sun, for its outside.
 export Eye hall_eye(Hall h,Scene still,int minutes){Stadium a=h.a;P3 sun=a.sun(2027,1,24,minutes);Eye y=ashore(still,heaven(sun,300,300),field(sea(300,300),a.t));park(y.estate,a.b,260,64000,300000);y.recall=true;y.kits.show_film(marks_picture(768,402),768,402);
-    if(minutes>=HALL_LAMPS){Floods f=floods(BC_LONG/2+3000,BC_WIDE/2+3000,true);List<Bank_> l=banks_(h);for(int i=0;i<l.len();i+=1){f.bank(l[i].at_,l[i].in_,l[i].wide,l[i].high);}y.lit_by(f,altitude_lux(sun.y*573/164));}return y;}
+    if(minutes>=HALL_LAMPS){Floods f=floods(BC_LONG/2+9000,BC_WIDE/2+9000,true);List<Bank_> l=banks_(h);for(int i=0;i<l.len();i+=1){f.bank(l[i].at_,l[i].in_,l[i].wide,l[i].high);}y.lit_by(f,altitude_lux(sun.y*573/164));}return y;}
 // What a camera in here is set to: the light on the court, whatever dark stand is in its own picture. Outside, by day, its own picture.
 export int hall_light(Eye y,Hall h,Station q,int w,int k,int minutes){if(minutes>=HALL_LAMPS){return y.meter(seen_("the court",LOW,p3(0,15000,9000),p3(0,0,0),620,0).still(w,k));}return y.meter(q.still(w,k));}
 // The ball, where it is: court mm. Before the scene is made of what is raised.

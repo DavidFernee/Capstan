@@ -1,0 +1,49 @@
+# Keel basketball
+
+Basketball in Capstan: a court, a ball and two baskets that behave, the rules, twenty people who can do only what their training lets them, a match that comes out of it, and nine of Australia's arenas to play it in. No C compiler, no other language, no recorded motion.
+
+It is played to FIBA's rules of 2026. Both sides are invented; nobody here is a real player, and no club, competition or sponsor is shown. The arenas are real places, drawn from what is published about them, and are likenesses, not surveys.
+
+```
+research/keel-athletes/basketball/check.sh        # after `make native`: builds everything and runs every check
+```
+
+| File | What it holds |
+|---|---|
+| `lib/court.cap` | the court, its lines, the sizes of ring and board, and the five positions |
+| `lib/hoop.cap` | the ball on the ring, the glass and the net, and how a shot is aimed |
+| `lib/laws.cap` | a referee: the clocks, dribbling, travelling, three, five and eight seconds, goaltending, fouls and free throws |
+| `lib/squad.cap` | the players: heights by position, bodies and abilities from their weeks of training |
+| `lib/match.cap` | a match between two fives, every pass and shot thrown through the air and at the ring |
+| `lib/moves.cap` | what a body does: dribbles standing and running, a pass, a catch, a jump shot, a layup, a slide, a hand up at a shot, a rebound |
+| `lib/play.cap` | a play worked out whole: four men, one ball, a pass to the wing and a three over a defender running out |
+| `lib/team.cap` | the same men as they are drawn |
+| `venues/arenas.cap` | the court laid in nine arenas |
+
+The people are keel-athletes' own: bodies, faces, hair, hands, clothes, running, shuffling and the jump shot all come from the shared files, so what is improved there is improved here. Only what is basketball's alone is in this folder.
+
+`programs/match_told.cap` tells a match in words, and `programs/match_sums.cap` adds it up. `programs/strip.cap` and `programs/play_strip.cap` draw a move or the play quickly. `programs/player_photo.cap` takes one man's picture, and `programs/figure.cap` writes the four out for `programs/arena_photo.cap` to stand on an arena's floor.
+
+## The arenas
+
+John Cain Arena and Rod Laver Arena (Melbourne), the Sydney SuperDome, Perth Arena, Brisbane Entertainment Centre, Adelaide Entertainment Centre, Cairns Convention Centre, Wollongong Entertainment Centre and the Derwent Entertainment Centre (Hobart). They are called by their own names, not by whoever pays for the sign.
+
+## What the checks hold it to
+
+- The ball never gains energy from a touch, and never passes through the ring or the glass.
+- Each rule is put to the referee both kept and broken.
+- In a match nobody runs, leaps or throws beyond his own ability, and points, shooting and lost balls come out near the NBL's averages.
+- In the moves: the hand is on the ball for as long, and at the heights, that were measured for a dribble; both hands reach it; no elbow or wrist bends further than one does; the ball leaves the shooter within three hundredths of the height measured.
+- In the play: planted feet stay put, hands stay on the ball, no elbow jumps, nobody touches anybody, both feet are behind the arc, and the shot goes in.
+- In every arena: each row sees over the head in front, the seats come within six in a hundred of the number published, and the lines drawn are the lines the referee judges by.
+
+## Limits
+
+- Set beside the NBL's averages the sides take too few offensive rebounds (20 in a hundred against 32), lose the ball a little too often, and hit fewer threes (29 in a hundred against 34.5). They score about 91 in forty minutes, against 95.
+- The match is played by bodies that are round pillars with reaching arms. The people with skin, hands and feet play one worked-out play, not yet the match.
+- Only men are drawn so far, though the squad and the match take women too.
+- The dribble is measured for somebody standing. Its heights at a run, the layup, the hand up at a shot and the rebound are shaped by eye.
+- The net hangs still as the ball goes through it, and no picture is a film.
+- Of the arenas, only seat numbers, places and a few sizes are published. Rows, heights, outsides and colours are ours.
+
+What is published and what is supposed is in [SOURCES.md](SOURCES.md).
