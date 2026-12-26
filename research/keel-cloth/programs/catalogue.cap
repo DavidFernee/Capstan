@@ -1,0 +1,19 @@
+// The newer swimwear, bras and sports bras, as a shop would show them: on a dress form in a photographer's room, from in front and from behind.
+//   catalogue WHICH TALL     0 to 3 swimsuits, 4 and 5 bras, 6 to 8 sports bras; TALL, the height of each picture
+// Writes near-0.png, in front, and near-1.png, behind, where it is started. All are our own designs.
+Garment shown_as_new(int i){
+    if(i==0){return swimsuit(SQUARE_SUIT,swim_knit().dyed(0xB4532F));}if(i==1){return in_two_colours(swimsuit(ZIP_SUIT,swim_knit().dyed(0x1D2B45)),0x2F8F93,-1);}
+    if(i==2){return swimsuit(LONG_SET,ribbed_swim().dyed(0x2F5B45));}if(i==3){return in_two_colours(swimsuit(PANELLED_SUIT,swim_knit().dyed(0x4A2440)),0xD9694A,-1);}
+    if(i==4){return bra(SOFT,microfibre().dyed(0xB98A72));}if(i==5){return bra(SQUARE_TOP,ribbed_swim().dyed(0x8E9FB0));}
+    if(i==6){return in_two_colours(bra(PANELLED,power_knit().dyed(0x22304A)),0x4C7FA6,-1);}if(i==7){return in_two_colours(bra(LONG_LINE_SPORT,power_knit().dyed(0x5A6B4A)),0x44523A,-1);}
+    return in_two_colours(bra(CROSS_STRAP,power_knit().dyed(0x8C2F3C)),0x6A2230,-1);
+}
+int main(){
+    List<Tainted> a=args(2,8,16);int which=0;int tall=640;if(a.len()>0){if(let n=validate_int(a[0])){which=m_clamp(n,0,8);}}if(a.len()>1){if(let n=validate_int(a[1])){tall=m_clamp(n,64,1600);}}
+    if(let dir=host_start_directory("read,write,create")){
+        Person p=person_from(1);Build b=build_(1600+which*37%180,100,99,96+which%4,103+which%3*4,100+which*7%36,98,220+which*73%360,0,1,102+which%4*3,100,2,88+which%3*4,98,24+which*5);
+        Outfit o=on_a_long_form(new Person{name:p.name,build:b,face:p.face,hair:p.hair,wears:p.wears,feels:p.feels});o.wear(shown_as_new(which));o.stand(rest_joints());List<Outfit> l=new List<Outfit>();l.push(o);Stage_ s=stage_of(l);
+        int mid=1170;int field=138;if(which>3){mid=1275;field=100;}int wide=tall*3/4;
+        if(png_write(dir,"near-0.png",picture(s,gallery(),look(p3(-2600,mid+160,800),p3(0,mid,0),field,wide,tall),0))&&png_write(dir,"near-1.png",picture(s,gallery(),look(p3(2300,mid+200,1400),p3(0,mid,0),field,wide,tall),0))){return 0;}}
+    return 1;
+}

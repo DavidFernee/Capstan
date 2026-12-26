@@ -10,6 +10,7 @@ export struct Weather {
     int rain;int spray;                          // spray: grams of water a second thrown at each square metre that faces the wind
     int warm;int damp;int sun;                   // tenths of a degree; relative humidity, percent; sunshine, watts to the square metre
     int bearing;int height;                      // of the sun, 4096ths of a turn
+    bool indoors;                                // a photographer's room: large soft lamps, a dark wall, a plain floor
     Weather windy(int cms,int towards){self.wind=m_clamp(cms,0,6000);self.towards=towards;return self;}
     Weather gusting(int k){self.gusty=m_clamp(k,0,1000);return self;}
     Weather raining(int mm){self.rain=m_clamp(mm,0,300);self.damp=m_max(self.damp,92);self.sun=0;return self;}
@@ -34,10 +35,11 @@ export struct Weather {
     // The wind that somebody feels who walks into it: the same weather, with their own pace in cm/s towards -X taken from the air.
     Weather felt_at(int pace){
         int x=self.wind*m_cos(self.towards)/16384+pace;int z=self.wind*m_sin(self.towards)/16384;int best=0;int most=-(1<<40);for(int a=0;a<4096;a+=16){int d=x*m_cos(a)+z*m_sin(a);if(d>most){most=d;best=a;}}
-        return new Weather{wind:m_isqrt(x*x+z*z),towards:best,gusty:self.gusty,rain:self.rain,spray:self.spray,warm:self.warm,damp:self.damp,sun:self.sun,bearing:self.bearing,height:self.height};}
+        return new Weather{wind:m_isqrt(x*x+z*z),towards:best,gusty:self.gusty,rain:self.rain,spray:self.spray,warm:self.warm,damp:self.damp,sun:self.sun,bearing:self.bearing,height:self.height,indoors:self.indoors};}
     bool freezing(){return self.warm<0;}
 }
-export Weather fine(){return new Weather{wind:0,towards:0,gusty:450,rain:0,spray:0,warm:180,damp:55,sun:600,bearing:2500,height:560};}
+export Weather fine(){return new Weather{wind:0,towards:0,gusty:450,rain:0,spray:0,warm:180,damp:55,sun:600,bearing:2500,height:560,indoors:false};}
+export Weather gallery(){Weather w=fine().windy(0,0).gusting(0).sunny(520);w.indoors=true;w.bearing=1500;w.height=470;return w;}
 export Weather breeze(){return fine().windy(550,300);}
 export Weather gale(){return fine().windy(1900,300).gusting(600).sunny(80).degrees(11);}
 export Weather downpour(){return fine().windy(700,300).raining(35).degrees(12);}
