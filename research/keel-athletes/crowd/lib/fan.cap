@@ -25,11 +25,10 @@ export Physique fan_build(int n,bool woman){
     // Flesh comes on with the years, up to about seventy.
     int bmi=262+m_clamp(m_min(age,70)-18,0,52)*8/10+about_(n,6,66);if(chance_of_(n,7,100)<22){bmi+=20+chance_of_(n,8,60);}if(woman){bmi-=6;}bmi=m_clamp(bmi,185,430);
     Physique b=adult_of(kind,tall,bmi*tall/1000*tall/10000,age).trained(m_clamp(330+about_(n,9,260)-m_max(age-45,0)*4,60,640));b.own=n+1;b.shoulder+=about_(n,10,9);b.hip+=about_(n,11,4);b.legs+=about_(n,12,10);
-    // Paler skins are taken oftener here. In what shares is supposed; nobody has measured it.
-    int c=chance_of_(n,13,100);int skin=60+chance_of_(n,14,230);if(c>=74){skin=300+chance_of_(n,14,250);}if(c>=90){skin=560+chance_of_(n,14,360);}b.melanin=skin;return b;}
+    return b;}
 export Athlete fan(int n,bool woman,Paints p){
-    Physique b=fan_build(n,woman);int skin=b.melanin;Athlete a=athlete(b,n*7+3);int c=chance_of_(n,15,100);a.hair=0x15100E;a.eyes=0x3A2616;if(skin<520){a.hair=0x2A1C15;a.eyes=0x4A3220;}if(skin<300){a.hair=0x3E2A1D;if(c<42){a.hair=0x7A5636;}if(c<20){a.hair=0xB08C58;}if(c>92){a.hair=0x7C3C1E;}if(chance_of_(n,16,100)<60){a.eyes=0x6B7A5A;}}
-    a.cut=SHORT;if(woman){a.cut=BOB;if(chance_of_(n,17,3)==0){a.cut=PONYTAIL;}}Hair_of h=hair_of(woman,b.age.years(),skin,n);a.hairdo=h;a.grey=h.grey*10;if(h.colour>=0){a.hair=h.rgb;}if(!woman){a.shadow=100+chance_of_(n,18,600);if(chance_of_(n,19,100)<30){a.beard=2;}}
+    // Background, face, skin, hair and eyes all come together: see lib/hometown and lib/anyone.
+    Physique b=fan_build(n,woman);Athlete a=neighbour(b,n*7+3,n/50,p);
     // Tops and trousers are one plain kit each: the seat gives them their colours. Two in three have a jumper on, and one in four short trousers. The hole for the neck is wider than the neck and what stands off it, or it would climb to the chin.
     a.under=kit_(p,0,0x16171B,0x16171B,0x16171B,0,0);a.top=kit_(p,0,0xB0B0B0,0xB0B0B0,0xB0B0B0,0,0);a.bottoms=kit_(p,0,0x808080,0x808080,0x808080,0,0);a.sleeve=250;a.ease=16;a.hem=-70;if(chance_of_(n,20,100)<68){a.sleeve=520;a.ease=22;}int nape=66+b.fat*14/1000+b.muscle*6/1000;if(woman){nape-=8;}a.neck=nape+a.ease;a.leg=850;a.loose=16;if(chance_of_(n,21,100)<24){a.leg=400;}
     a.socks=kit_(p,0,0x2A2B30,0x2A2B30,0x2A2B30,0,0);a.sock_top=300;a.shoe=new Shoe{upper:0x2B2A2C,sole:0xD8D6D0,trim:0x55565C,kind:1};if(chance_of_(n,22,2)==0){a.shoe.upper=0xD9D7D0;a.shoe.trim=0x9A9CA2;}return a;}
@@ -100,10 +99,10 @@ export Countenance feeling_of(int how,int seed,Countenance was){
     if(how==LEANING||how==CHIN_IN_HAND){if(z<62){frown=420;squint+=120;}}if(how==UPRIGHT||how==FOLDED||how==CROSSED){if(z<30){smile=420;}else if(z<55){frown=380;}}
     if(how==CLAPPING||how==ON_FEET){smile=640;if(z<30){open=380;}}if((how==HOLDING_CUP&&z<50)||how==FILMING){smile=430;}if(how==RISING){open=620;smile=260;}
     if(how==CHEERING||how==FIST_UP||how==ARMS_UP){smile=820;open=350+chance_of_(seed,64,620);squint+=200;}if(how==HANDS_ON_HEAD){frown=760;open=280;if(z<35){open=640;frown=300;}}if(how==SLUMPED){frown=520;}
-    return new Countenance{smile:smile*k/1000,open:open*k/1000,squint:squint,frown:frown*k/1000,look_x:0,look_y:0,seed:was.seed,given:was.given,near:was.near};}
+    return new Countenance{smile:smile*k/1000,open:open*k/1000,squint:squint,frown:frown*k/1000,look_x:0,look_y:0,seed:was.seed,given:was.given,near:was.near,home:was.home,other:was.other};}
 // ---- made once ----
 // Somebody at rest, ready to be put in any seat. A sleeve that hangs well clear of an arm held out would be taken for part of the trunk and stay behind when the arm goes up, so it is drawn in first.
-export Borne made_fan(Athlete a,Paints p){Borne w=borne_of(a,p);Rig r=w.rest;Physique b=a.b;Sharer sh=sharer(b,r);int round=(154+b.fat*14/1000+b.muscle*14/1000)*PER_MM*b.tall/1750;if(b.woman){round-=13*PER_MM;}int close=(48+b.fat*14/1000+b.muscle*8/1000)*PER_MM*b.tall/1750;
+export MovingPerson made_fan(Athlete a,Paints p){MovingPerson w=moving_person(a,p);Rig r=w.rest;Physique b=a.b;Sharer sh=sharer(b,r);int round=(154+b.fat*14/1000+b.muscle*14/1000)*PER_MM*b.tall/1750;if(b.woman){round-=13*PER_MM;}int close=(48+b.fat*14/1000+b.muscle*8/1000)*PER_MM*b.tall/1750;
     for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()==0||f.parts[0].matter!=OF_CLOTH||f.parts[0].which!=a.top){continue;}
         for(int v=0;v<f.pos.len();v+=3){for(int s=0;s<2;s+=1){P3 q=p3(f.pos[v],f.pos[v+1],f.pos[v+2]);At_ u=r.upper[s];P3 l=u.back(q);if(l.y>-76*PER_MM||whole_root_(l.x*l.x+l.z*l.z)>round||r.chest.back(u.o).x*r.chest.back(q).x<=0){continue;}int c=close;if(l.y< -r.arm){u=r.fore[s];l=u.back(q);c=close*8/10;}int far=whole_root_(l.x*l.x+l.z*l.z);int in_=gently_(-r.upper[s].back(q).y,70*PER_MM,120*PER_MM);if(far<=c){continue;}int to=far-(far-c)*3/4*in_/1024;P3 m=u.put(l.x*to/far,l.y,l.z*to/far);f.pos[v]=m.x;f.pos[v+1]=m.y;f.pos[v+2]=m.z;}}
         size_up(f);w.l[i]=borne_by(sh,f);below_neck_(w.l[i]);}

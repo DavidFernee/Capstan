@@ -1,8 +1,4 @@
-// Every check of the hair library that a running program can make. Ends with status 1 if any fails.
-struct Tester { int passed;int failed;
-    void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}}
-    void near(int got,int want,int slack,string what){self.that(m_abs(got-want)<=slack,what+$": {got} against {want}, within {slack}");}
-}
+// The checks of the hair library but for those of light and colour, which are in programs/checks_light. Ends with status 1 if any fails.
 Fibre plain(){HairType t=hair_type(1);t.oval=100;t.hurt=0;t.bend=0;return bare_fibre(t,held_at(50,0));}
 Rod lone(Fibre f,int mm,int n,P3 way){Rod r=rod(0,0,0,way,n,mm*MM/(n-1));r.stiff=m_max(f.stiff*1000/f.heavy*1000000,1);return r;}
 void let_go(Rod r,Bench k,Air_ a,P3 wind,int steps){for(int i=0;i<steps;i+=1){step_rod(r,k,a,wind,wind,none);}}
@@ -29,10 +25,6 @@ void tails(Tester t){
     // The equation, put back together from the answer.
     List<int> r=tail_shape(5000,250,400,850);int h=6250;int worst=0;for(int i=2;i<=TAIL_PARTS-2;i+=1){int s=h*i/1000;int d4=r[i+2]-4*r[i+1]+6*r[i]-4*r[i-1]+r[i-2];int d2=r[i+1]-2*r[i]+r[i-1];int d1=(r[i+1]-r[i-1])/2;int e=d4*80-(250-s)*d2*1000/39062+d1*10/62;int p=850*(60*65536-r[i])/60/1000*2*s/250;worst=m_max(worst,m_abs(e-p/1000*1000));}
     t.that(worst<65536/8,$"the ponytail equation is met at every place: worst left over, 65536ths of a slope of one, {worst}");t.that(r[TAIL_PARTS]>r[TAIL_PARTS/2]&&r[TAIL_PARTS/2]>r[0],$"a tail widens: {r[0]/6554}, {r[TAIL_PARTS/2]/6554}, {r[TAIL_PARTS]/6554} tenths of a millimetre");List<int> damp=tail_shape(5000,250,400,1700);t.that(damp[TAIL_PARTS]>r[TAIL_PARTS],"and widens more in damp air");
-}
-void light_(Tester t){
-    for(int i=0;i<DYES;i+=1){Shine s=shine(dye(i).brown,dye(i).red,0);int a=leaves(s,0);int b=leaves(s,2);t.that(a<=1010&&b<=a+4&&b>0,dye(i).name+$": gives back no more light than it gets, red {a}, blue {b} thousandths");}
-    t.near(leaves(shine(0,0,0),1),1000,25,"hair without pigment loses no light, thousandths");
 }
 void water(Tester t){
     HairType h=hair_type(2);h.hurt=120;t.near(held_at(65,120),126,1,"water held at 65 percent humidity, tenths of a percent (measured 12.55)");t.near(held_at(85,120),181,1,"at 85 percent (measured 18.07)");t.near(young(0)*100/young(320),270,3,"stiffness dry over wet, hundredths (published 2.7)");
@@ -62,19 +54,6 @@ void on_heads(Tester t){
 }
 int tips(Hairdo d){int s=0;List<Rod> l=d.locks();for(int i=0;i<l.len();i+=1){s+=l[i].at_(l[i].n-1).x/16;}return s/m_max(l.len(),1);}
 void roots_(Tester t){int bad=0;int done=0;int n=1;for(int i=0;i<100000;i+=1){done+=1;if(root_of(i)!=m_isqrt(i)){bad+=1;}}for(int e=1;e<60;e+=1){for(int i=0;i<3000;i+=1){n=(n*1103515245+12345)&0x7FFFFFFF;int v=((1<<e)-1)+n%(1<<m_min(e,30))*(1<<m_max(e-31,0));done+=1;if(root_of(v)!=m_isqrt(v)){bad+=1;}}}t.that(bad==0,$"the quick square root is the exact one, {done} times ({bad} wrong)");}
-// The colour meter on nine natural colours, against 107 heads in Edinburgh measured with one: BMC Genetics 10:88 (2009). L* 16.42 to 53.20, a* 0.88 to
-// 12.74, b* 0.97 to 19.51; and 2 either way, for that meter and this are not the same. No hair may send back more light than it gets.
-void colours(Tester t){
-    Person p=person_from(23);p.hair.style=1;p.hair.beard=0;p.hair.recede=0;Outfit o=dress(p);o.stand(rest_joints());Skull k=skull_for(o);
-    for(int i=0;i<DYES;i+=1){Hairdo d=do_hair(k,find_style("Collarbone cut"),dry_hair(hair_type(2).coloured_as(dye(i))),14);List<int> a=metered(d,false);List<int> b=metered(d,true);List<int> l=lab_of(a);List<int> m=lab_of(b);
-        if(i<9){t.that(l[0]>=1442&&l[0]<=5520&&l[1]>= -112&&l[1]<=1474&&l[2]>= -103&&l[2]<=2151,dye(i).name+$" hair is a colour that hair has been measured to be: L* {l[0]/100}, a* {l[1]/100}, b* {l[2]/100}");}
-        t.that(m_abs(l[0]-m[0])<=400&&a[0]<4096&&b[0]<4096,dye(i).name+$" hair is as light by lamps as by a sky, to 4, and never sends back more than it gets: {l[0]/100} and {m[0]/100}");}
-    // No hair goes through the body: eight types of hair, eight ways of wearing it, eight people, still and then in a gale. Every style is in programs/through.
-    List<string> worn=new List<string>();worn.push("Long layers");worn.push("Ponytail");worn.push("Low bun");worn.push("Box braids");worn.push("Two fishtails");worn.push("Cavalier lovelock");worn.push("Afro");worn.push("Spiral perm");int hairs=0;int through=0;int cut_=0;
-    for(int i=0;i<8;i+=1){Person q=person_from(23+i*54);q.hair.style=1;q.hair.beard=0;Outfit w=dress(q);w.stand(rest_joints());Skull e=skull_for(w);Hairdo d=do_hair(e,find_style(worn[i]),dry_hair(hair_type(1+i)),30);for(int c=0;c<2;c+=1){if(c==1){d.live(gale(),50);}Strands_ s=d.grown(300,900);hairs+=s.many();cut_+=s.ended;through+=gone_through(e.solid_(),s.from,s.p);}}
-    t.that(through==0&&hairs>60000,$"no hair goes through any part of the body or what is worn: {through} of {hairs}");t.that(cut_*500<=hairs,$"and hardly any had to be cut short for it: {cut_}");
-    List<int> grey_=new List<int>();grey_.push(1000);grey_.push(500);grey_.push(200);List<int> q=lab_of(grey_);t.that(m_abs(q[0]-4462)<=20&&m_abs(q[1]-1077)<=40&&m_abs(q[2]-2609)<=40,$"a colour worked out by hand elsewhere: L* {q[0]} a* {q[1]} b* {q[2]}");
-}
 // Beards: that no two are alike, that all of them grow, that they are coarser than the hair, and that no hair of them goes through anybody.
 void beards(Tester t){
     List<Beard> l=named_beards();int same=0;List<int> edge=new List<int>(2,0);List<string> seen=new List<string>();for(int i=0;i<l.len();i+=1){string s="";for(int y=15200;y<16740;y+=35){for(int z=20;z<760;z+=60){s=s+$"{l[i].long_at(y,z,z*2,edge)/4} ";}}s=s+$"{l[i].way} {l[i].point} {l[i].fork} {l[i].hold}";for(int j=0;j<seen.len();j+=1){if(seen[j]==s){same+=1;}}seen.push(s);}
@@ -108,4 +87,4 @@ void ties(Tester t){
             if(i<2&&below>sum*13/10){opens+=1;}}}
     t.that(outside*200<=hairs&&hairs>8000,$"tied hair goes through its band: {outside} of {hairs} pass outside it");t.that(strays>50&&strays*25<=hairs&&astray==0,$"and the few that are too short for it or have worked loose lie within 20 mm of the head: {strays}, {astray} further off");t.that(on_ear==0&&tails_==6,$"and no tie is on an ear: {on_ear} of {tails_}");t.that(opens==3,$"a tail is held by its band and opens below it, by three tenths and more: {opens} of 3");
 }
-int main(){Tester t=new Tester{passed:0,failed:0};roots_(t);rods(t);curls(t);tails(t);light_(t);water(t);catalogue(t);on_heads(t);colours(t);beards(t);heads(t);ties(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
+int main(){Tester t=new Tester{passed:0,failed:0};roots_(t);rods(t);curls(t);tails(t);water(t);catalogue(t);on_heads(t);beards(t);heads(t);ties(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

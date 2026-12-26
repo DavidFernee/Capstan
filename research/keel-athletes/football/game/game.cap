@@ -63,7 +63,7 @@ const int IN_A_MATCH=1950;const int AT_GOAL=2700;
 // Near goal the ground is crowded, and fewer kicks to somebody of her own are held.
 int sure_(int thousandths,int to_goal){if(to_goal>45000){return thousandths;}return thousandths*840/1000-80;}
 int sees_after_(Player t,bool own){if(own){return t.of_reading(400,-200);}return t.of_reading(800,200);}                 // ms before she sees where a ball is going, and goes
-int against_(int k){List<int> l=these_(15,13,14,11,12,6,5,7,8,10,9,3,4,1,2,0);return l[k];}                 // whom each of them minds: the place of hers on the other side
+int other_side_(int k){List<int> l=these_(15,13,14,11,12,6,5,7,8,10,9,3,4,1,2,0);return l[k];}                 // whom each of them minds: the place of hers on the other side
 export int far_off_(int x,int z,int a,int b){return whole_root_((x-a)*(x-a)+(z-b)*(z-b));}
 int sign_(int v){if(v<0){return -1;}return 1;}
 export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int> goals;List<int> behinds;List<int> changes;List<Told> told;List<Moment> film;List<Contest_> contests;
@@ -136,7 +136,7 @@ export struct Game { int e;int w;Luck_ luck;List<Her> all_;List<int> on;List<int
         // Nobody runs through anybody.
         for(int i=0;i<2*A_SIDE;i+=1){Her a=self.on_(i);for(int j=i+1;j<2*A_SIDE;j+=1){Her b=self.on_(j);int dx=b.x-a.x;int dz=b.z-a.z;if(m_abs(dx)>800||m_abs(dz)>800){continue;}int d=whole_root_(dx*dx+dz*dz);if(d>=800){continue;}if(d<10){dx=10;dz=0;d=10;}int p=(800-d)*3;a.vx-=dx*p/d;a.vz-=dz*p/d;b.vx+=dx*p/d;b.vz+=dz*p/d;}}
         for(int i=0;i<2*A_SIDE;i+=1){Her h=self.on_(i);int s=h.speed();if(s>h.top){h.vx=h.vx*h.top/s;h.vz=h.vz*h.top/s;s=h.top;}h.x+=h.vx*BEAT_MS/1000;h.z+=h.vz*BEAT_MS/1000;h.ran+=s*BEAT_MS/1000;h.lately+=s*BEAT_MS/1000;h.quickest=m_max(h.quickest,s);if(s>h.top+1){h.over+=1;}h.plays+=BEAT_MS;}}
-    int mine_(int i){int s=i/A_SIDE;return (1-s)*A_SIDE+against_(i%A_SIDE);}
+    int mine_(int i){int s=i/A_SIDE;return (1-s)*A_SIDE+other_side_(i%A_SIDE);}
     // ---- a ball comes down where somebody may be
     void lands(){int x=self.tx;int z=self.tz;int s=self.kicker/A_SIDE;self.bx=x;self.bz=z;self.by=0;
         List<int> l=new List<int>(2,-1);List<int> off=new List<int>(2,1<<40);for(int i=0;i<2*A_SIDE;i+=1){Her h=self.on_(i);if(i==self.kicker||h.down>0){continue;}int d=far_off_(h.x,h.z,x,z);int k=i/A_SIDE;if(d<off[k]){off[k]=d;l[k]=i;}}

@@ -16,7 +16,7 @@ export Skull skull_for_cut(Clay q,Sculptor s,List<Carved> worn,Haircut c){
     Mould m=mould_of(chin*by/1000,-700*by/1000,-470*by/1000,top*by/1000,300*by/1000);
     for(int i=0;i<=64;i+=1){m.hairline(i,line_at(s,f,c,i*32,top)*by/1000);}
     int r=5600;P3 o=h.o;Cast head=q.mould(64,0,p3(o.x-r,o.y-5200,o.z-r),p3(o.x+r,o.y+5400,o.z+r));laid_in(m,s,head.f,ON_SKIN);
-    Cast body=q.mould(160,0,p3(o.x-11000,o.y-24000,o.z-11000),p3(o.x+11000,o.y-3600,o.z+11000));laid_in(m,s,body.f,ON_BODY);for(int i=0;i<worn.len();i+=1){laid_in(m,s,worn[i],ON_CLOTH);}
+    Cast body=q.mould(160,0,p3(o.x-15000,o.y-24000,o.z-15000),p3(o.x+15000,o.y+6000,o.z+15000));laid_in(m,s,body.f,ON_BODY);for(int i=0;i<worn.len();i+=1){laid_in(m,s,worn[i],ON_CLOTH);}
     m.leans(h.z.y/64,-h.y.y/64,-h.x.y/64);return m.done();
 }
 // The lowest place where hair grows in a direction from the middle, coming down from the top; tenths of a usual head's millimetres above the eyes.
@@ -30,7 +30,9 @@ P3 to_hair(Sculptor s,P3 p){P3 a=s.f.back(p);return p3(-(a.z+FORE*s.u/10)/2,a.y/
 export P3 from_hair(Sculptor s,int x,int y,int z){return s.f.put(z/8,(y-EYES_AT*16)/8,-x/8-FORE*s.u/10);}
 void laid_in(Mould m,Sculptor s,Carved c,int what){
     List<int> p=c.pos;List<int> h=new List<int>();for(int i=0;i+2<p.len();i+=3){P3 a=to_hair(s,p3(p[i],p[i+1],p[i+2]));h.push(a.x);h.push(a.y);h.push(a.z);}
-    for(int i=0;i+2<c.tri.len();i+=3){int a=c.tri[i]*3;int b=c.tri[i+1]*3;int e=c.tri[i+2]*3;if(h[a+1]< -13000){continue;}int kind=what;if(what==ON_SKIN){int x=m_abs(h[a+2])*20/s.u;int y=h[a+1]*20/s.u;int z=-h[a]*20/s.u-FORE;if(x>715&&y<330&&y> -360&&z<95&&(z> -230||(x>790&&z> -420))){kind=ON_EAR;}}
+    for(int i=0;i+2<c.tri.len();i+=3){int a=c.tri[i]*3;int b=c.tri[i+1]*3;int e=c.tri[i+2]*3;if(h[a+1]< -13000){continue;}int kind=what;int up=h[a+1]*20/s.u;bool beside=up> -900&&(m_abs(h[a+2])*20/s.u>1030||m_abs(h[a])*20/s.u>1400||up>1600);if(up> -900&&what==ON_BODY&&!beside){continue;}
+        if(beside){if(what!=ON_SKIN){int arm_=ON_LIMB;if(what==ON_CLOTH){arm_=ON_SLEEVE;}m.skin(h[a],h[a+1],h[a+2],h[b],h[b+1],h[b+2],h[e],h[e+1],h[e+2],arm_);}continue;}                 // an arm held up
+        if(what==ON_SKIN){int x=m_abs(h[a+2])*20/s.u;int y=h[a+1]*20/s.u;int z=-h[a]*20/s.u-FORE;if(x>715&&y<330&&y> -360&&z<95&&(z> -230||(x>790&&z> -420))){kind=ON_EAR;}}
         m.skin(h[a],h[a+1],h[a+2],h[b],h[b+1],h[b+2],h[e],h[e+1],h[e+2],kind);}
 }
 export Carved hair_on(Skull k,Sculptor s,Haircut cut_,Head_ is_,int rgb,int seed,P3 air){return hair_far(k,s,cut_,is_,rgb,seed,air,1);}
