@@ -1,0 +1,51 @@
+// Keel swan: stagecloth. What the stuffs of a theatre and a costume look like close to, and how much light gets by the thin ones.
+//
+// Matters from 40 up are this library's own; those below are keel-athletes'. For each corner, grain says where on the stuff it is.
+// Colours are how much light comes back, 1/4096. Judged by eye.
+export const int OF_VELVET=40;export const int OF_SCENE=41;export const int OF_NET=42;export const int OF_FEATHER=43;export const int OF_SATIN=44;export const int OF_TIGHT=45;export const int OF_BODICE=46;export const int OF_REED=47;export const int OF_HOUSE=48;export const int OF_GLOWING=49;export const int OF_SHOE=50;
+export const int STAGE_EDGE=1500*PER_MM;             // how far the boards run out before the curtain line
+// How much of a thin stuff is there to stop light, of 1024. Net: extra thousandths, more where it gathers. A feather: whole along its middle, open between the barbs at its edge, and down at its root.
+export int stuff_covers(Stock_ s,int g0,int g1,int g2){
+    if(s.matter==OF_NET){return m_clamp(s.extra+g2,20,1000);}
+    if(s.matter==OF_FEATHER){int across=m_abs(g1);int split=soft(g0*9+across*5+s.seed*7000+g2*3000,g2*900+500000,260);int edge=520+split*430/1024;int w=1024;if(across>edge){w=1024-(across-edge)*4;}
+        // Here and there the barbs have come apart as far as the shaft.
+        for(int n=0;n<3;n+=1){int cut=260+dice(g2,50+n)*760/1024;int off=m_abs(g0-across*19/100-cut);bool here=(g1<0)==(dice(g2,60+n)>512);if(here&&across>200&&off<across*13/1000){w=60;}}if(g0<260){w=w*(420+g0*604/260)/1024;}if(g0>930){w=w*(1024-(g0-930)*8)/1024;}return m_clamp(w,60,1024);}
+    return 1024;}
+void shade_to(Look_ k,int r,int g,int b){k.r=r;k.g=g;k.b=b;}
+export void cloth_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int px,int py,int pz,int foot,bool near){
+    int m=s.matter;
+    if(m==OF_VELVET){p.rgb(k,s.which);int v=(soft(g0,g1,2400)-512)*260/512;times_(k,1000+v,1000+v,1000+v);k.rough=960;k.shine=120;k.sheen=5200;return;}
+    if(m==OF_SCENE){painted(k,g0/PER_MM,g1/PER_MM);k.rough=950;k.shine=160;return;}
+    if(m==OF_NET){shade_to(k,3440,3405,3330);k.rough=800;k.shine=300;k.through=620;return;}
+    if(m==OF_FEATHER){ // a shaft down the middle, and barbs that leave it at a slant
+        int barb=(g0*10-m_abs(g1)*19/10+4000)%130;int v=0;if(near&&foot<40){v=(m_abs(barb-65)-32)*4;}int own=(dice(g2,7)-512)*90/512;shade_to(k,3420+own+v,3430+own+v,3420+own/2+v);if(m_abs(g1)<34){shade_to(k,3650,3600,3440);}int root=m_clamp(300-g0,0,300);times_(k,1000-root/6,1000-root/6,1000-root/7);k.rough=620;k.shine=420;k.sheen=1400;k.through=330;return;}
+    if(m==OF_SATIN){p.rgb(k,s.which);int v=(soft(g0,g2/6,90)-512)*70/512;times_(k,1000+v,1000+v,1000+v);k.rough=360;k.shine=760;k.sheen=900;return;}
+    if(m==OF_SHOE){shoe_look(p,k,s,g0,g1,g2,foot,near);return;}
+    if(m==OF_TIGHT){p.rgb(k,s.which);k.rough=640;k.shine=420;k.sheen=1500;if(near&&foot<30){int u=(g0+g1*2+900000)%26;int w=(g1+900000)%30;if(u<9||w<8){times_(k,930,930,935);}}return;}
+    if(m==OF_BODICE){shade_to(k,3330,3270,3130);int seam=m_abs((g0+2048)%4096-2048);if(seam<34){times_(k,700,700,710);}else if(seam<230){int e=1040-(230-seam)/6;times_(k,e,e,e);}int v=(soft(g0,g1/5+300000,150)-512)*60/512;times_(k,1000+v,1000+v,1000+v);k.rough=420;k.shine=640;k.sheen=1100;k.bump=160;return;}
+    // A theatre's plaster, wood, gilt and plush, as its own tables say: rough and metal are in `extra`, shine is in `seed`.
+    if(m==OF_HOUSE||m==OF_GLOWING){p.rgb(k,s.which);int rough=s.extra%4096;int metal=s.extra/4096;int v=(soft(px+90000000,pz+py+90000000,2600)-512)*60/512;times_(k,1000+v,1000+v,1000+v);k.rough=m_clamp(rough,120,1000);k.shine=160+s.seed*9+metal*16;if(metal>0){times_(k,1150,1080,900);}if(m==OF_GLOWING){k.glow=1;}return;}
+    if(m==OF_REED){p.rgb(k,s.which);k.rough=900;k.shine=250;k.through=60;return;}
+    p.rgb(k,s.which);k.rough=700;k.shine=400;}
+// A dance floor: grey-blue sheet laid over boards in strips a metre and a half wide, scuffed, with a dull shine.
+export void boards_look(Paints p,Look_ k,int px,int pz,int foot){
+    shade_to(k,235,262,318);int v=(soft(px+9000000,pz+9000000,26000)-512)*150/512+(soft(px+7000000,pz+9000000,3100)-512)*110/512;times_(k,1000+v,1000+v,1000+v);
+    int scuff=soft((px+pz*2)/3+9000000,pz*3+px+9000000,900);if(scuff>800){int w=(scuff-800)*2;tint_to(k,430,450,500,m_min(w,300));}
+    int across=(pz+400*1500*PER_MM)%(1500*PER_MM);if(across<3*PER_MM&&foot<200){times_(k,560,560,560);}
+    k.rough=430+v/2;k.shine=560;}
+// The painted cloth at the back: a lake by moonlight. x from the middle, y from the floor, millimetres.
+export const int MOON_X=-2350;export const int MOON_Y=5450;const int SHORE=2350;
+void painted(Look_ k,int x,int y){
+    int X=x+4000000;int Y=y+4000000;int brush=(soft(X,Y*4,170)-512)*70/512+(soft(X*3,Y,95)-512)*45/512;
+    int dx=x-MOON_X;int dy=y-MOON_Y;int off=whole_root_(dx*dx+dy*dy);
+    if(y>SHORE){int h=m_clamp((y-SHORE)*1000/6500,0,1000);shade_to(k,520-h*400/1000,840-h*600/1000,1180-h*690/1000);
+        int cloud=soft(X,Y*3,2600)/2+soft(X+90000,Y*3,1100)/3+soft(X+50000,Y*4,420)/6;int c=m_clamp((cloud-520)*3,0,600)*(1000-h/3)/1000;tint_to(k,980,1240,1520,c);
+        int halo=1400000/(off*off/2600+900);tint_to(k,2300,2480,2600,m_min(halo,820));
+        if(off<430){int v=(soft(X,Y,300)-512)*200/512;shade_to(k,3500+v,3480+v,3260+v);}
+        int hill=SHORE+430+(soft(X,1000,5200)-512)*700/512+(soft(X,9000,1300)-512)*190/512;if(y<hill){int w=(hill-y)*260/600;shade_to(k,205+w/2,330+w/2,470+w/2);}
+        int wood=SHORE+150+(soft(X,30000,2100)-512)*330/512+(soft(X,60000,300)-512)*170/512;if(y<wood){shade_to(k,70,120,160);}}
+    else{int d=SHORE-y;int h=d*1000/SHORE;shade_to(k,330-h*180/1000,560-h*300/1000,800-h*380/1000);
+        int ripple=soft(X/2,Y*9,240+d/5);if(ripple>600){tint_to(k,620,900,1180,(ripple-600)*3/2);}if(ripple<330){times_(k,760,770,790);}
+        int road=160+d*48/100;int in_=m_abs(dx+(soft(1000,Y*3,190)-512)*road/900);if(in_<road){int g=soft(X,Y*12,150+d/9);int w=m_clamp((g-430)*4,0,1000)*(road-in_)/road;tint_to(k,3000,3050,2850,w);}
+        if(d<130){tint_to(k,60,105,140,1000-d*1000/130);}}
+    times_(k,1000+brush,1000+brush,1000+brush);}

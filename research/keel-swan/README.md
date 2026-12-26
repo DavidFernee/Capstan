@@ -1,0 +1,88 @@
+# Keel swan
+
+A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the scenery, the stage light and the film. An early version.
+
+- **The dance** is Fokine's 53 movements, from his own account of 1925, set to Saint-Saëns' *Le Cygne* by the medical library
+  (`research/keel-medical`, pull request 1369) or read from Benesh notation (pull request 1384). Only the movement crosses over, as a text
+  file. Nothing of the medical body comes with it.
+- **The dancer** is a `research/keel-athletes` person with a body and a face made from numbers. She is an invented adult and nobody's
+  likeness, neither Anna Pavlova's nor any other dancer's. The close top and shorts everybody wears stay on under the costume.
+- **The costume** is Keel's own, in the manner of about 1905 to 1910, to a design written by the fashion library: an ivory bodice in ten
+  panels with piping and two rows of small feathers at its edge, a skirt of net and feathers, and a feathered band over the crown.
+- **Her face** acts (`lib/acting.cap`, `lib/moods.cap`): lids, brows, mouth and jaw move, her eyes rest on her hands, the floor or the house
+  and shift between them with a blink, and she breathes. All of it is worked out from the movement file.
+- **The theatre** is the Regent in Melbourne as it was in 1929, before the fire of 1945, from `research/keel-twin` (`theatre_export`).
+  It is read from tables beside the program. They are 44 MB and are not kept here. Without them the stage stands by itself.
+
+- **Her build** is the shared `dancer_of` of keel-athletes, a ballet dancer's and not an athlete's. It is held against tapes of
+  professionals, not against any one dancer: ten women of the Cuban National Ballet ([Apunts 13135384](https://www.apunts.org/en-download-pdf-13135384)) and
+  thirty of the Croatian ([Hrčak 44645](https://hrcak.srce.hr/file/44645)). She is 81 cm round the chest where they have 76.7, 60 round the waist (60.7),
+  87 round the hips (83.9), 49 round the thigh (48.1) and 33.8 round the calf (33.6 and 34.2), which bunches to 35.1 on her toes.
+- **Her proportions in the costume** were set by watching the Royal Ballet's and the Dutch National Ballet's *Dying Swan* (26 December 2026, by eye, nothing of them kept):
+  the skirt is sewn just under the waist and falls as a bell to 55 hundredths of her height, long feathers cover four fifths of it, and net shows at the hem.
+- **Her pointe shoes** (`lib/pointe.cap`): a box with a flat platform, satin pleated under the toes and creased where the shank bends, a leather sole, a bound edge
+  drawn close to the foot, and two ribbons crossed over the instep and tied round the ankle. Foot, shoe and ribbons share one arch, so that nothing comes through.
+- **Her feathers** lie along the skirt and take its curve, and their loose ends lag about a twenty-fifth of a second behind it.
+- **She moves without jerks** (`Dance.on` in `lib/placed.cap`). The feet, the hips and every turn are carried from one state to the next; the file says how.
+- **Her shoulders** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
+  and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
+  others 2014). Marks and pores are looked up where they were when she was made, so they do not slide as she moves.
+
+## Running it
+
+After `make native`, `research/keel-swan/draft.sh film` builds the film program through C, which is the quicker one to run. In a folder
+that holds the movement as `dance.txt`, and the theatre's `regent-*.csv` if you have them:
+
+    film FROM TO EVERY SAMPLES WIDE COARSE SHOT FACE        for example: film 0 8674 2 10 640 1500 0 40
+
+It writes one picture for each moment, 50 to the second. The dancer takes two minutes to make the first time. She is then kept in
+`kept-dancer.txt` and `kept-dancer-2.txt`, which take about fifteen seconds to read; delete them when the code that makes her changes.
+`look` draws her by herself in one pose; with `fit` after its numbers it keeps her as she was made and makes only her costume again, in seconds. `draft.sh faces` draws her face near, doing one thing after another.
+`draft.sh knees` tells how far her knees bend and straighten in the dance.
+
+## The movement file
+
+`lib/placed.cap` has the format: 81 whole numbers a line, the same for any body. A foot that is down is put where the file says, and the legs
+are bent to reach it from the hips. A knee that is on the floor sets the height of the hips. So a body of other lengths neither slides nor sinks.
+
+## What is measured
+
+`check.sh` measures two pieces of the dance in `sample/`, taken from the mended movement. Run over the whole 173.5 seconds, the same program found (26 December 2026, on the medical library's smoother movement of that day):
+
+| What | Found | Allowed |
+|---|---|---|
+| A foot that stays down, how far it slides between pictures | 1.0 mm | 3 mm |
+| A foot that is down, how far from its mark | 1.3 mm | 8 mm |
+| Lowest knee or toe, under the floor | 0.3 mm | 3 mm |
+| The most sudden change of speed in 20 ms: hips, head, hands | 1.3, 1.5 and 3.0 mm each 20 ms | 4, 6 and 15 |
+| The skirt's nearest to a leg or an arm | 9 mm outside | 0 |
+| Her eyes, how far from straight ahead | 28 degrees | 28 degrees |
+| Pictures in which her eyes are at rest | 92 of 100 | over 50 |
+| Her lids and breath at the end | shut, none | shut, none |
+
+On pointe her knees are within 5 degrees of straight a third of the time, and within 10 degrees nearly two thirds; before, the legs were never let out to their full length, and
+no knee came nearer than 5 degrees. A dancer locks the leg she stands on, so this is still too seldom.
+
+The same measure gave 31, 72 and 72 mm before (26 December). Two things were ours: a foot in the air and a foot on the floor were worked out in two ways that did not
+meet, which threw a knee up to 12 cm at each small step, and a waist that turned the long way round when she faced away. Knees and feet are told by `checks` and not judged, because
+a foot takes the floor and leaves it seven times a second. A knee that rises from the floor swings from one side of the leg to the other; the hips are
+held a few millimetres higher then, so that it has room to.
+
+The skirt is measured against the bars it is kept off, which stand for her limbs and are a little stouter, and not against her skin. The
+hands against the bodice, the feathers, and one limb against another are not measured.
+
+## What is set by eye
+
+The skirt's stiffness, how much she feels and when, how long she looks at anything, how deep she breathes, every colour, how rough and shiny each stuff is, the lamps, the haze and the camera.
+
+## What is not right yet
+
+- A little speckle is left on her skin where it lies in half shadow, and her collarbones throw a line that is too hard.
+- Her hair meets her forehead too abruptly, and her lashes are thin.
+- The house shows a grain of bright dots, for its lamps are taken in groups.
+- What her eyes do is a rule of ours and nobody's study of a dancer. The hands are not kept off her face or each other.
+- The seams of the bodice do not end in points and it has no hooks.
+- The arch of her foot is made in and does not flatten when she stands on the whole foot. No knot or elastic is made for her ribbons.
+- Her face is plain and a little blank from in front, and her skin is not yet a photograph's. There are small rough patches of shade at her armpits.
+- The satin of her shoes has folds and shines along its warp, but wears no creases that come and go as she rises.
+- It is not photorealistic.

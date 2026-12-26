@@ -1,0 +1,7 @@
+- Keel: `research/keel-swan`, an early film of *The Dying Swan*: a dancer who follows a movement file with her feet planted, a net and
+  feather tutu that moves, a stage lit by lamps with a painted lake, and the 1929 Regent Theatre round it when its tables are there, her face acting,
+  her eyes following her hands, and her breath.
+  Her build is held against published measurements of professional ballet dancers, and she moves without jerks: feet, hips and turns are carried from one state to the next.
+  She takes the shared people as they are now, with slimmer calves, and her skirt starts at the waist as professional dancers' do.
+  She has real pointe shoes: arched, with a long vamp, a flat stitched platform, pleats, a sole, tight crossed ribbons, and satin that shines along its weave.
+  Her knees straighten on pointe, and her tights are drawn smooth over them. Her feathers are long and follow the skirt.

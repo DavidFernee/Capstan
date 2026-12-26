@@ -1,0 +1,39 @@
+// Keel swan: moods. What her face is doing at every moment of the dance, from the dance itself.
+//
+//   d.mood=mood_at(d.b,d.fit,dance,ms);
+//
+// THE EYES do not glide. They rest on one thing for one to three seconds and then are on another within a fourteenth of a second: on a hand, on the
+// floor before her, out over the house, or above it. While they rest on something they stay on it, however her head moves. A look further aside than 28 degrees
+// would take the head with it, and the head belongs to the dance; so there they stop. With a large shift comes a blink, a quarter of a second long.
+// THE LIDS follow the eyes: the upper one goes down with them. THE BROWS AND MOUTH tell what the dance tells, more of it the nearer the end.
+// THE BREATH quickens as she tires, from 17 breaths a minute to 30, and slows to nothing as the swan dies. How much of everything is set by eye.
+struct Look_at_ { int aside;int up; }
+Look_at_ towards_(At_ h,P3 at_){P3 v=h.back(at_);int l=m_max(whole_root_(v.x*v.x+v.y*v.y+v.z*v.z),1);int up=slant_(v.y*1024/l);int flat=m_max(whole_root_(v.x*v.x+v.z*v.z),1);int aside=slant_(v.x*1024/flat);if(v.z<0){aside=900;if(v.x<0){aside=-900;}}return new Look_at_{aside:aside,up:up};}
+// The angle whose sine is s of 1024, tenths of a degree; near enough for an eye.
+int slant_(int s){return s*560/1024+s*s/1024*s/1024*340/1024;}
+int rests_(int n){return 1000+dice(n,201)*1900/1024;}
+struct Rest_ { int n;int from; }
+Rest_ resting_on(int ms){int t=0;int n=0;while(t+rests_(n)<=ms){t+=rests_(n);n+=1;}return new Rest_{n:n,from:t};}
+P3 palm_(Rig r,int s){return r.hand[s].put(0,-80*PER_MM,0);}
+// Where the eyes would be in her head for the n-th thing she looks at, with her in this rig. The hand is chosen as the look begins.
+Look_at_ gaze_(Physique b,List<Fit> fit,Dance dance,Rest_ e,Rig r){int kind=dice(e.n,202);At_ h=r.head;Look_at_ a=new Look_at_{aside:(dice(e.n,203)-512)*160/512,up:-150-dice(e.n,204)*90/1024};
+    if(kind<520){Rig then=placed(b,dance.at(e.from),fit);int best=0;int least=1<<30;for(int s=0;s<2;s+=1){Look_at_ g=towards_(then.head,palm_(then,s));int off=m_abs(g.aside)+m_abs(g.up);if(off<least){least=off;best=s;}}if(least<620){a=towards_(h,palm_(r,best));}}
+    else if(kind<700){P3 o=r.pelvis.o;a=towards_(h,p3(o.x+(dice(e.n,205)-512)*3*PER_MM,2600*PER_MM,o.z+16000*PER_MM));}
+    else if(kind<800){a.up=130;}
+    a.aside=m_clamp(a.aside,-280,280);a.up=m_clamp(a.up,-270,190);return a;}
+int mixed_(int a,int b,int t){return a+(b-a)*t/1024;}
+// Up and down again: 0 before `from`, 1024 between, 0 after.
+int blink_(int t){if(t<0||t>=250){return 0;}if(t<80){return ease_(t*1024/80);}if(t<115){return 1024;}return 1024-ease_((t-115)*1024/135);}
+// How far through her breaths she is, 1024 to a breath.
+int breaths_(int ms,int all_){int sum=0;for(int t=0;t<ms;t+=100){int rate=17+13*m_min(t,all_*3/4)/m_max(all_*3/4,1);int left_=all_-t;if(left_<16000){rate=9+21*m_max(left_-3000,0)/13000;}sum+=rate*100*1024/600;}return sum/100;}
+export Mood mood_at(Physique b,List<Fit> fit,Dance dance,int ms){
+    Mood m=no_mood();int all_=dance.lasts();int left_=all_-ms;Rig r=placed(b,dance.at(ms),fit);Rest_ e=resting_on(ms);Look_at_ g=gaze_(b,fit,dance,e,r);int since=ms-e.from;bool shift=e.n>0;
+    if(shift&&since<70){Look_at_ was=gaze_(b,fit,dance,new Rest_{n:e.n-1,from:e.from-rests_(e.n-1)},r);int t=ease_(since*1024/70);g.aside=mixed_(was.aside,g.aside,t);g.up=mixed_(was.up,g.up,t);}
+    int told=ms*1024/m_max(all_,1);int end=1024-m_clamp((left_-1200)*1024/3800,0,1024);end=ease_(end);g.up=mixed_(g.up,-220,end);g.aside=mixed_(g.aside,0,end);m.aside=g.aside;m.up=g.up;
+    // lids
+    int shut=130+told*110/1024+m_max(-g.up,0)*5/2;shut=m_clamp(shut,0,860);if(shift&&dice(e.n,206)<700){shut=m_max(shut,blink_(since+40));}if(dice(e.n+1,206)<700){shut=m_max(shut,blink_(ms-(e.from+rests_(e.n))+40));}shut=mixed_(shut,1024,end);if(g.up>0){shut=m_max(shut-g.up,0);}
+    // brows and mouth, which change slowly
+    int slow_=soft(ms+400000,700000,2600);int other=soft(ms+900000,300000,3400);int sad=m_clamp(170+told*520/1024+(slow_-512)*500/512,0,1000);int lifted=m_clamp(m_max(g.up,0)*3+(other-560)*2/3,0,700);
+    int phase=breaths_(ms,all_)%1024;int full=0;if(phase<420){full=ease_(phase*1024/420);}else{full=1024-ease_((phase-420)*1024/604);}int deep=560+m_min(told*620/1024,464);int last=m_clamp((left_-300)*1024/2400,0,1024);m.breath=((((full*deep)>>10)*last)>>10);
+    int open=told*330/1024+m.breath*told/1024*220/1024+m_max(slow_-600,0)/2;int close=m_clamp(560-told*620/1024,0,560);
+    m.does[DOES_SHUT]=shut;m.does[DOES_GRIEVE]=mixed_(sad,160,end);m.does[DOES_LIFT]=mixed_(lifted,0,end);m.does[DOES_GASP]=m_clamp(open,0,700);m.does[DOES_CLOSE]=close;return m;}

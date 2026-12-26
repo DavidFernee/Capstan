@@ -1,0 +1,14 @@
+// Keel swan: regrown. A tree of boxes made for a shape in one pose, fitted to the same shape in another.
+//
+//   regrow(tree,f);       f has the triangles the tree was made from, in the same order, somewhere else
+//
+// Making a tree sorts every triangle; this only measures the boxes again, children before parents, and is some twenty times quicker. The
+// boxes grow a little looser the further she is from the pose it was made in, which costs time and never a wrong picture.
+const int BRANCH=14;             // whole numbers to a branch, as lib/glade lays them: two boxes of six, then the two children
+export bool same_twigs(Glade g,Carved f){return g.own.len()==f.of_.len();}
+export void regrow(Glade g,Carved f){List<int> t=g.tri;List<int> own=g.own;List<int> pos=f.pos;List<int> tri=f.tri;int m=own.len();
+    for(int i=0;i<m;i+=1){int k=own[i]*3;int o=i*9;int p=tri[k]*3;int q=tri[k+1]*3;int r=tri[k+2]*3;for(int c=0;c<3;c+=1){int v=pos[p+c];t[o+c]=v;t[o+3+c]=pos[q+c]-v;t[o+6+c]=pos[r+c]-v;}}
+    List<int> n=g.node;for(int me=n.len()-BRANCH;me>=0;me-=BRANCH){for(int half=0;half<2;half+=1){int child=n[me+12+half];int o=me+half*6;
+            if(child>=0){for(int c=0;c<3;c+=1){n[o+c]=m_min(n[child+c],n[child+6+c]);n[o+3+c]=m_max(n[child+3+c],n[child+9+c]);}continue;}
+            int leaf=-child-1;int first=leaf>>3;int many=leaf&7;if(many==0){continue;}
+            for(int c=0;c<3;c+=1){int lo=1<<40;int hi=-(1<<40);for(int i=first;i<first+many;i+=1){int a=t[i*9+c];int b=a+t[i*9+3+c];int d=a+t[i*9+6+c];lo=m_min(lo,m_min(a,m_min(b,d)));hi=m_max(hi,m_max(a,m_max(b,d)));}n[o+c]=lo-1;n[o+3+c]=hi+1;}}}}
