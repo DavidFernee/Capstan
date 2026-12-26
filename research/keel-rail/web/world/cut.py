@@ -109,10 +109,12 @@ def main(d, out):
     # The way, and every track.
     put('way', np.column_stack([L.c[:, 0], L.y, L.c[:, 1]]), '<f4'); index['stops'] = [[n, round(float(a), 1), round(float(b), 1), s] for n, a, b, s in L.stops]; index['long'] = float(L.s[-1]); index['box'] = [X0, Z0, X1, Z1]
     put('tracks', np.concatenate([np.column_stack([t['c'][:, 0], t['y'], t['c'][:, 1], t['bridge']]) for t in tracks]), '<f4'); index['runs'] = [len(t['c']) for t in tracks]
-    put('back', L.back(lambda c: ys[tree.query(c)[1]]), '<f4'); index['grand'] = [-1565, -314, float(np.arctan2(-107, 291))]                         # where Flinders Street's building has its corner on that street, and how the street runs
+    back = L.back(lambda c: ys[tree.query(c)[1]]); put('back', back, '<f4'); index['grand'] = [-1565, -314, float(np.arctan2(-107, 291))]                         # where Flinders Street's building has its corner on that street, and how the street runs
     # Platforms, a metre above the rails.
     index['platforms'] = []
+    room = shapely.union_all([L.l.buffer(1.46), shapely.LineString(back[:, [0, 2]]).buffer(1.46)])                           # what a train needs: the map's platforms reach into it here and there
     for g in L.plats:
+        g = g.difference(room); g = max(getattr(g, 'geoms', [g]), key=lambda p: p.area)
         s, u = L.along(np.array([[g.centroid.x, g.centroid.y]])); m_ = g.centroid
         if u[0] < 70 and s[0] > 150 and tree.query([m_.x, m_.y])[0] < 14: index['platforms'].append(shape(g, s=round(float(s[0]), 1)))
     for q in index['platforms']: v = np.array(q['v']).reshape(-1, 2); u, i = tree.query(v); q['y'] = np.round(ys[i] + 1.03, 2).tolist(); q['edge'] = np.round(u, 1).tolist()

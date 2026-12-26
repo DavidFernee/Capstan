@@ -179,21 +179,32 @@ void main() { vec2 q = vec2(vIn.x * .5 + .5, .5 - vIn.y * .5) * .992 + .004; vec
   vec3 o = l * (uSunlight * (wrap * s + through * s * .6) * mix(.6, 1., inner) + sky_light(n) * inner) + pow(l, vec3(.8)) * vec3(.35, .4, .1) * uSunlight * through * s * .4; oOut = vec4(hazed(o, vAt), alpha); }`;
 
 // ---- shapes from Capstan: carriages and the station building. uPart sets them down ----
-const BODY_V = TOP_ + UNFOLD_ + `
+const FOLDS_ = `
+const float FLAT_ = .27, FOLD_LONG = .60;
+// A crushed end, c metres shorter: at d metres from where the end was, how much of that has been taken up by then, and how much of its length the metal there still has.
+vec2 squash(float c, float d) { float f = 1. - FLAT_, w = min(1.3, 1.9 * c / f), l = c / f - w * .5, u = clamp((d - l) / w, 0., 1.); return vec2(f * (max(0., min(d, l + w)) - w * u * u * u * (1. - .5 * u)), FLAT_ + f * u * u * (3. - 2. * u)); }
+float fold_at(vec3 p, float d) { float e = sign(p.z), y = p.y; return d / (2. * FOLD_LONG) + .22 * sin(d * 1.9 + e) + .30 * (abs(fract(y * .43 + d * .21 + .1 * e) - .5) * 4. - 1.) + .24 * sin(y * 1.9 + e * 1.9 + d * 1.3) + .1 * sin(p.z * 1.6); }
+`;
+const BODY_V = TOP_ + UNFOLD_ + FOLDS_ + `
 layout(location=0) in vec3 aAt; layout(location=1) in vec2 aLook; layout(location=2) in vec4 aPaint; uniform mat4 uView, uPart; uniform vec3 uMid; uniform float uStep, uLong; uniform vec2 uDoors, uBent, uDent; out vec3 vAt, vLook, vOwn; out vec4 vPaint; out float vBent;
 // Leaves of doors, numbered from 200, come out from the side and then slide along it. uDoors: how far open those on +z and on -z are.
 const float STUFFS[5] = float[5](80., 56., 73., 10., 6.);
-// Crushed ends. uBent: metres the end at x 0 and the far one are shorter. What stood in the crushed length is folded up in what is left of it, and pushed out to the sides.
+// Crushed ends. uBent: metres the end at x 0 and the far one are shorter. The metal keeps its length: what stood in the crushed length is squashed to FLAT_ of it, so its sheets have to fold, and how deep a fold is follows from that.
+// SUPPOSED: how long a fold is, and that the folds lean from side to side up the wall as they do in thin crushed boxes. Nobody has published how these carriages fold.
 vec3 folded(vec3 p, float c, float d, float way) {
-  float l = 1.9 * c + .9; if (c < .01 || d > l) return p; float k = 1. - max(d, 0.) / l, b = min(c, 1.4), z = sign(p.z) * smoothstep(.2, 1.2, abs(p.z)), rag = sin(p.y * 4.1 + p.z * 2.3) * .6 + sin(p.y * 9.7 - p.z * 7.9 + d * 3.) * .4, wave = sin(d * 11. + p.y * 1.9 + sin(p.z * 3.) * .8);
-  p.x += way * (c + d * (l - c) / l - d + b * k * k * .24 * rag); p.z += z * b * k * (.10 * wave + .13 * sin(3.14 * k)) + b * k * .07 * sin(p.y * 6. + d * 7.); p.y += b * k * (.09 * wave * smoothstep(1.2, 3.6, p.y) - .16 * k * smoothstep(1., 3.8, p.y) + .05 * sin(p.z * 6. + d * 8.)); vBent = max(vBent, min(1., c * 2.5) * smoothstep(0., .5, k)); return p; }
+  if (c < .01) return p; vec2 q = squash(c, d); float flat_ = sqrt(max(0., 1. - q.y * q.y)), deep = FOLD_LONG * flat_ * (.62 + .38 * sin(d * 2.7 + p.y * 1.15 + 2. * sign(p.z))), t = fold_at(p, d), wave = abs(fract(t) - .5) * 4. - 1., side = smoothstep(.75, 1.3, abs(p.z)) * sign(p.z), roof = smoothstep(2.9, 3.6, p.y), end = smoothstep(1.1, .0, d) * min(c, 1.2), in_ = (1. - abs(side)) * (1. - roof);
+  p.x += way * (c - q.x + flat_ * smoothstep(0., 1.5, d) * min(c, 1.) * (.16 * sin(p.y * 1.5 + p.z * .9) + .09 * sin(p.y * 4.3 - p.z * 2.1 + d)) + end * .30 * sin(p.z * 1.9) * (1. + .5 * sin(p.y * 2.6 + .6)));
+  p.z += side * deep * (.42 * wave + .24) * (1. - .55 * roof) + in_ * deep * .3 * sin(p.y * 5. + d * 6.); p.y += roof * deep * (.40 * wave + .10 - .35 * smoothstep(2.6, 0., d) * min(c, 1.5)) + in_ * deep * .22 * sin(p.z * 5. + d * 7.);
+  vBent = max(vBent, min(1., c * 2.5) * smoothstep(1., .55, q.y)); return p; }
 // A car struck on its side at x uDent.y, uDent.x deep, by something as wide as a train.
 vec3 dented(vec3 p) { float c = uDent.x; if (c < .01) return p; float u = p.x - uDent.y, k = smoothstep(1.75, 1.15, abs(u)), t = clamp((p.z + .9) / 1.8, 0., 1.), in_ = min(c, 1.15) * k * t; p.z -= in_ * (1. + .10 * sin(p.y * 9. + u * 5.)); p.y += in_ * (.12 * sin(u * 6.) + .10 * smoothstep(.9, 1.4, p.y)); p.z += .22 * c * max(abs(u) - 1.2, 0.); p.x -= sign(u) * .10 * c * smoothstep(1., 2.2, abs(u)); vBent = min(1., c * 3.) * smoothstep(2.3, 1.0, abs(u)) * (.35 + .65 * t); return p; }
 void main() { vBent = 0.; vec3 p = aAt * uStep + uMid; float stuff = aPaint.a; vOwn = p; if (stuff > 199.5) { bool inner = stuff > 209.5; stuff -= inner ? 210. : 200.; float o = p.z > 0. ? uDoors.x : uDoors.y; p.z += sign(p.z) * .085 * smoothstep(0., .18, o); p.x += (inner ? 1. : -1.) * .655 * smoothstep(.12, 1., o); stuff = STUFFS[int(stuff + .5)]; } if (uBent.x + uBent.y > .01) { p = folded(p, uBent.x, p.x, 1.); p = folded(p, uBent.y, uLong - p.x, -1.); } p = dented(p); vec4 w = uPart * vec4(p, 1.); vAt = w.xyz; vLook = mat3(uPart) * unfold(aLook); vPaint = vec4(pow(aPaint.rgb / 255., vec3(2.2)), stuff); gl_Position = uView * vec4(vAt, 1.); }`;
-const BODY_F = TOP_ + LIGHT_ + STUFF_ + `
+const BODY_F = TOP_ + LIGHT_ + STUFF_ + FOLDS_ + `
 in vec3 vAt, vLook, vOwn; in vec4 vPaint; in float vBent; out vec4 oOut; uniform vec2 uBent; uniform float uLong; uniform float uInside, uClear, uHouse, uCarLight;
 // How badly bent it is here, by where it was before.
-float hurt() { if (uBent.x + uBent.y < .01) return vBent; vec2 l = 1.9 * uBent + .9, k = max(1. - vec2(vOwn.x, uLong - vOwn.x) / l, 0.), h = min(uBent * 2.5, 1.) * smoothstep(0., .6, k); return max(h.x, h.y); }
+float hurt() { if (uBent.x + uBent.y < .01) return vBent; float a = 1. - squash(uBent.x, vOwn.x).y, b = 1. - squash(uBent.y, uLong - vOwn.x).y; return max(uBent.x < .01 ? 0. : a * min(1., uBent.x * 2.5), uBent.y < .01 ? 0. : b * min(1., uBent.y * 2.5)) / (1. - FLAT_); }
+// How near a crease it is: there the paint cracks off, and the sheet tears.
+float crease() { bool a = uBent.x > .01 && vOwn.x < uLong * .5; float t = fold_at(vOwn, a ? vOwn.x : uLong - vOwn.x); return smoothstep(.13, .0, min(fract(t * 2.), 1. - fract(t * 2.))); }
 void main() { float hurt_ = hurt();
   if (uInside > .5 && vOwn.x > .78 && vOwn.x < 2.46 && abs(vOwn.z) < 1.085 && vOwn.y > 1.2 && vOwn.y < 2.5) discard;                    // the plain desk and chair: world.js's Cab stands there
   vec3 g = normalize(vLook), e = normalize(-vAt); if (hurt_ > .02) { vec3 f = cross(dFdx(vAt), dFdy(vAt)); float l = length(f); if (l > 1e-12) { f /= l; if (dot(f, g) < 0.) f = -f; g = normalize(mix(g, f, min(1., hurt_ * 2.))); } } if (dot(g, e) < 0.) g = -g; vec3 n = g, c = vPaint.rgb, f0 = vec3(.04); int m = int(vPaint.a + .5); float rough = .6, open = 1.; vec3 o = vOwn;
@@ -211,7 +222,8 @@ void main() { float hurt_ = hurt();
     if (m == 6 || m == 73) { rough = .36; f0 = c * .75 + .08; c *= .2; } if (m == 71) { rough = .9; c = mix(c, vec3(.095, .062, .042), .55 * drift(o.xy * 3.)) * .9; }
     if (m == 80) { rough = .20; f0 = vec3(.05); float dirt = smoothstep(1.9, .9, o.y) * (.35 + .5 * drift(vec2(o.x * 2.2, o.y * 5.))) + smoothstep(3.3, 3.75, o.y) * .4; if (uInside < .5) { c = mix(c, vec3(.13, .105, .08), dirt * .55); rough = mix(.22, .7, dirt); } }
     if (m == 81) { rough = .22; f0 = vec3(.045); }
-    if (hurt_ > .02) { float z = drift(vec2(o.x * 3., o.y * 17. + o.z * 9.)) * .6 + drift(o.xy * 23. + o.z * 11.) * .4, bare = smoothstep(.70 - .16 * hurt_, .80 - .16 * hurt_, z) * smoothstep(.1, .8, hurt_); c = mix(c * (1. - .5 * hurt_ * drift(o.yz * 2.7 + o.x)), vec3(.17, .165, .16), bare * .85); f0 = mix(f0, vec3(.3), bare); rough = mix(rough, .5, hurt_ * .7); }
+    if (hurt_ > .02) { float k = uBent.x + uBent.y > .01 ? crease() : .3, z = drift(o.xy * 5. + o.z * 3.) * .6 + drift(o.xy * 23. + o.z * 11.) * .4, bare = smoothstep(.80 - .42 * k * hurt_, .86 - .42 * k * hurt_, z) * smoothstep(.1, .7, hurt_); if (uClear < .5 && hurt_ > .7 && k > .45 && drift(vec2(o.x * .9, o.y * 1.3) + o.z) > .56) discard;
+      c = mix(c * (1. - .45 * hurt_ * drift(o.yz * 1.7 + o.x)) * (1. - .35 * k * hurt_), vec3(.19, .185, .18), bare * .8); f0 = mix(f0, vec3(.3), bare); rough = mix(rough, .5, hurt_ * .7); }
     if (m == 17 || m == 16) rough = .95; bool in_ = uInside > .5 || (o.y > 1.19 && o.y < 3.3 && abs(o.z) < 1.44);
     if (in_ && uInside < .5) open = .35; if (in_) { rough = max(rough, .5); } }
   if (m == 72) { oOut = vec4(hazed(c * (uInside > .5 ? 2.2 : 6.) * uCarLight, vAt), 1.); return; }
