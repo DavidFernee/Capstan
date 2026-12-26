@@ -19,7 +19,7 @@ export struct Body { int i;int side;int who;List<int> can;
     int wx;int wz;int face;int want;int gaze;                         // what they are trying to run at; which way they face, and wish to; where they look
     int act;int ms;int hit;int long_;bool left;bool met;              // what they are in the middle of: ms since it began, when it meets the ball, how long it lasts; the left foot, or a dive to the right; whether it has met it
     int how;int tx;int ty;int tz;int pace;int to;                     // a kick to come: to where, how fast, for whom
-    int cool;int spare;int think;int sx_;int sz_;int run;             // ms until they may touch it again; breath in hand; ms until they think again; where they mean to be; ms left of a run in behind
+    int cool;int blown;int spare;int think;int sx_;int sz_;int run;             // ms until they may touch it again; breath in hand; ms until they think again; where they mean to be; ms left of a run in behind
     int reach;int off_;int gone;int out_;int up;bool asked;int jumped;int leg;int leg_ms;int seen;int left_;bool runs;    // for a drill; ms they have played, by which they look about; how far they have to go, mm; whether they have turned to run there                      // ms until they could meet the ball; 1 if offside when it was played; a dive: how far along it, how far out, how high
     int mx(){return self.x/1000;} int mz(){return self.z/1000;} int speed(){return g_far(self.vx,self.vz);}
     // What they can do now: all of it fresh, and down to three quarters with nothing in hand.
@@ -96,11 +96,14 @@ export bool may_handle(Game g,Body b){if(b.who!=0||!in_area(g,b.side,ball_x(g),b
 // How much of their best somebody has, thousandths, going so far off the way they face. Backwards, 70 in 100 of a sprint: 6.42 m/s against 9.10 (Weyand and others, as told in core.ac.uk/download/161882308.pdf). To the side without crossing the feet, under half:
 // SUPPOSED, from shuffles having been measured only up to 4 m/s (lib/shuffle).
 export int g_share(int off){int a=g_abs(off);if(a<=5500){return 1000;}if(a<=16384){return 1000-(a-5500)*530/10884;}return 470+(a-16384)*230/16384;}
-void moves_(Game g,Body b){b.seen+=MS;int v=b.speed();int top=b.top();int wx=b.wx;int wz=b.wz;int w=g_far(wx,wz);int share=1000;if(w>250){share=g_share(g_turn(b.face,g_way(wx,wz)));}top=top*share/1000;if(w>top){wx=wx*top/w;wz=wz*top/w;w=top;}int dx=wx-b.vx;int dz=wz-b.vz;int go=(b.can[4]*g_max(top-v,0)/g_max(top,1)*(500+share/2)/1000+900)*MS/1000;int stop=7600*MS/1000;int turn=8200*MS/1000;
+void moves_(Game g,Body b){b.seen+=MS;int vx_=b.vx;int vz_=b.vz;int v=b.speed();int top=b.top();int wx=b.wx;int wz=b.wz;int w=g_far(wx,wz);int share=1000;if(w>250){share=g_share(g_turn(b.face,g_way(wx,wz)));}top=top*share/1000;if(w>top){wx=wx*top/w;wz=wz*top/w;w=top;}int dx=wx-b.vx;int dz=wz-b.vz;int go=(b.can[4]*g_max(top-v,0)/g_max(top,1)*(500+share/2)/1000+900)*MS/1000;int stop=7600*MS/1000;int turn=8200*MS/1000;
     if(v<400){int d=g_far(dx,dz);int most=g_max(go,b.can[4]*MS/1000);if(d>most){dx=dx*most/d;dz=dz*most/d;}b.vx+=dx;b.vz+=dz;}
     else{int along=(dx*b.vx+dz*b.vz)/v;int side=(dz*b.vx-dx*b.vz)/v;along=g_clamp(along,-stop,go);side=g_clamp(side,-turn,turn);int ux=b.vx*1024/v;int uz=b.vz*1024/v;b.vx+=(ux*along-uz*side)/1024;b.vz+=(uz*along+ux*side)/1024;}
     b.x+=b.vx*MS;b.z+=b.vz*MS;v=b.speed();
     // Running faster than they can keep up uses what is in hand; easing off gives it back.
+    // How blown they are, millionths: breathing follows the last half minute's work, not this moment's. Work is how near they are to the most they can keep up, squared, and more for speeding up and slowing. SUPPOSED: a quarter as much again for each metre a second squared, and 25 s to
+    // come up and 45 to go down, as times of their own.
+    int a_=g_far(b.vx-vx_,b.vz-vz_)*1000/MS;int near_=v*1000/g_max(b.can[11],1);int work=g_clamp(near_*near_/1000*(1000+a_*28/100)/1000*7/10,0,1500);int up_=work*1000-b.blown;int own=25000;if(up_<0){own=45000;}b.blown=g_clamp(b.blown+up_*MS/own,0,1000000);
     int hold=b.can[11];if(v>hold){b.spare=g_max(b.spare-(v-hold)*MS/1000,0);}else{b.spare=g_min(b.spare+(hold-v)*MS/1000*5/10,b.can[12]);}
     int by=g_clamp(G_TURN*g_clamp(1900-v*13/100,900,1900)/1000*MS/1000,200,4000);int d=g_turn(b.face,b.want);b.face=(b.face+g_clamp(d,-by,by))&65535;}
 // Two cannot stand in one place.
@@ -162,7 +165,7 @@ void acts_(Game g,Body b){b.ms+=MS;int left=b.hit-b.ms;
     if(b.act==A_TACKLE){int v=3600;if(left<0){v=900;}b.wx=g_sin(b.face)*v/G_ONE;b.wz=g_cos(b.face)*v/G_ONE;if(left<=0&&!b.met){b.met=true;tackled_(g,b);}}
     else if(b.act==A_DIVE){dives_(g,b);}
     else if(!b.met&&left<=0){struck_(g,b);b.met=true;}
-    if(b.act==A_PLACE&&b.ms>=b.hit&&g.held==b.i){g.held=-1;g.ready=true;g.since=0;g.ball.rests_at(g.at_x,B_HALF,g.at_z);}if(b.ms>=b.long_){if(b.act==A_LIE){g.lap_ms[b.i]=0;rises_up(b,RISES_MS);return;}bool down=b.act==A_FALL||(b.act==A_DIVE&&b.gone>250);b.act=NO_ACT;if(b.think<0){b.think=0;}if(down){rises_up(b,1500);}}}
+    if(b.act==A_PLACE&&b.ms>=b.hit&&g.held==b.i){g.held=-1;g.ready=true;g.since=0;g.ball.rests_at(g.at_x,B_HALF,g.at_z);}if(b.ms>=b.long_){if(b.act==A_LIE){g.lap_ms[b.i]=0;rises_up(b,RISES_MS);return;}bool down=b.act==A_FALL||b.act==A_DIVE;b.act=NO_ACT;if(b.think<0){b.think=0;}if(down){rises_up(b,1500);}}}
 // Up off the ground: hands, then a foot under, then away. ms: how long it takes; a second is as quick as anybody does it.
 // Getting up is lib/rising's, and this is how far on the hips are, mm, so many ms after they begin: that file's up_and_away, by straight lines.
 export const int RISES_MS=1480;
