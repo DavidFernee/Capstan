@@ -1,0 +1,37 @@
+// Keel hands: complexion. What is under the skin and shows through it, for every program that draws a hand or the body it belongs to.
+//
+//   nail_look(k,melanin,seed,across,along,under);      n=skin_net(x,y,z,axis);
+//
+// Asks for nothing but the camera's Look_ and `skin_tone`, so keel-athletes' lib/paints and this library's lib/studio can both use it, and
+// a hand cannot differ from the arm it is on. Colours are how much light comes back, 1/4096. How a nail is made is anatomy; how much of each
+// colour is by eye.
+//
+// A NAIL is a clear plate on a bed full of blood. What is seen, from the root out: the half-moon, where the plate is still being made and is
+// cloudy; the bed, as pink as the blood in it; a thin redder line where the plate lets go of the bed; and past it the free edge, cloudy, with
+// nothing behind it but the finger. Melanin is thin in the bed of even the darkest hand, and the bed is paler than the skin round it, but
+// it is never the same colour in everybody.
+// across: -1000 to 1000. along: 0 at the root, 1000 at the tip. under: twice how hard the finger presses, 0 to 1000, and one more on the underside.
+export void nail_look(Look_ k,int melanin,int seed,int across,int along,int under){
+    int m=60+m_min(melanin,1000)*52/100;skin_tone(k,m,0);int press=under/2;int round_=across*across/1000;
+    // Blood in the bed. A press on the pad drives it out from under the far half, which goes pale and a little yellow, and it is crowded into the near half, which is redder.
+    int blood=700+(soft(across+90000,along+90000+seed*999,420)-512)*170/512;int far=bed_eased_(m_clamp((along-430-round_*120/1000)*3,0,1000));blood=blood-blood*far/1000*press/1080+(1000-far)*press*420/1000000;
+    times_(k,1000-blood*20/1000,1000-blood*330/1000,1000-blood*270/1000);if(press>0){int w=far*press/1000*38/100;tint_to(k,k.r*11/10+160,k.g*12/10+190,k.b*11/10+110,w);}
+    // The half-moon: plainest on the thumb, hidden on some fingers.
+    int high=300-(seed%5)*30;int moon=bed_eased_(m_clamp((high-round_*170/1000-along)*9,0,1000))*70/100;tint_to(k,k.r*104/100+130,k.g*125/100+110,k.b*127/100+100,moon);
+    // Where the plate lets go, a line redder than the bed, and then the free edge.
+    int lets=905-round_*34/1000+(soft(across+50000,seed*7777+9000,300)-512)*12/512;int line=m_max(1000-m_abs(along-lets+26)*34,0);times_(k,1000-line*40/1000,1000-line*150/1000,1000-line*130/1000);
+    int free=bed_eased_(m_clamp((along-lets)*55,0,1000))*74/100;tint_to(k,2080-melanin*30/100,1840-melanin*34/100,1590-melanin*32/100,free);
+    // The sides and the root lie in the shade of the skin that folds over them, and the plate is a little longer grown than it is wide: faint ribs run out along it.
+    int shade=m_max(m_abs(across)-870,0)*3+m_max(60-along,0)*7;shade=m_min(shade,520);times_(k,1000-shade*55/100,1000-shade*75/100,1000-shade*76/100);
+    int rib=(soft(across*3+90000+seed*555,along/9+9000,70)-512)*14/512;times_(k,1000+rib,1000+rib,1000+rib);
+    if(under%2==1){times_(k,620,560,520);}k.rough=250+(soft(across+90000,along+70000,130)-512)*50/512;k.shine=660;k.through=-1;}
+int bed_eased_(int t){return t*t/1000*(3000-2*t)/1000;}
+// THE NET. Skin is not smooth close to: furrows a tenth of a millimetre across part it into small diamonds, with a pore where some of them meet. The height of it in thousandths, and
+// from that how far it turns the light one way (axis 0, 1 or 2). It fades out before it is too fine to draw.
+export int skin_net(int x,int y,int z,int axis){int dx=0;int dy=0;int dz=0;if(axis==0){dx=3;}else if(axis==1){dy=3;}else{dz=3;}return net_height(x-dx,y-dy,z-dz)-net_height(x+dx,y+dy,z+dz);}
+export int net_height(int x,int y,int z){
+    int a=(soft3(x+9000,y,z,64)-512)*46/512;int b=(soft3(x,y+7000,z,41)-512)*34/512;
+    // four stacks of leaning planes, bent about; the skin cuts them in lines
+    int d=m_max(furrow_(x*7+y*9+z*2+a*11+b*4,250),furrow_(y*7-x*8+z*5+b*12-a*3,270));d=m_max(d,m_max(furrow_(z*11+y*3+a*9-b*5,300)*8/10,furrow_(x*5-z*8-y*6+b*9+a*5,330)*7/10));
+    return (soft3(x+5000,y+3000,z,13)-512)*230/512-d;}
+int furrow_(int at_,int apart){int u=(at_+apart*100000)%apart;int away=m_abs(u*2-apart);int e=apart-away;if(e>52){return 0;}e=52-e;return e*e*1000/2704;}
