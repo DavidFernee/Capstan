@@ -3,6 +3,8 @@
 Crews that row on the Yarra in Melbourne, past the seven boathouses on its south bank. A boat goes because legs, backs and arms pull on a handle, a blade slips a little in the water, and
 the crew's own weight moves up and down the slide. Nothing sets her speed.
 
+![An eight on the Yarra](images/eight.jpg)
+
 - `lib/shell`: the boats and the rowing machine. `lib/seated`: a person's body sitting in one, from the catch to the finish. `lib/stroke`: the pull, the blades and the water, a thousandth of a second at a time.
 - `lib/rowers`, `lib/kit`: five invented people from Keel's shared bodies, in one-piece suits of our own colours. No club's name, crest, colours or rowers.
 - `lib/boathouses`, `lib/boats`, `lib/timbers`: what is drawn. `web/`: the page. `page.sh` makes it all; `check.sh` runs the measurements and the training.
