@@ -17,6 +17,7 @@ make_ going_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/goi
 make_ possible_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/possible_checks.cap"; "$N/build/possible_checks" || bad=1
 make_ lift_checks $SKILLED $PULLS $BRAWN $POSSIBLE $LIFTING "$N/lifting/who.cap" "$N/programs/watching.cap" "$N/lifting/programs/lift_checks.cap"; for k in 0 1 2 3 4 5 6 7 8; do "$N/build/lift_checks" $k || bad=1; done
 make_ lift_plan $SKILLED $PULLS $BRAWN $LIFTING "$N/lifting/who.cap" "$N/lifting/programs/lift_plan.cap"; "$N/build/lift_plan" 8 1000 >/dev/null || bad=1
+make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
 make_ sport_checks $MOVING "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
 "$N/build/sport_checks" > "$N/build/sport_checks.txt" & sports=$!
 "$N/build/gait_checks" || bad=1
@@ -59,7 +60,7 @@ make_ play $DRESSED "$N/programs/play.cap"
 make_ match $MATCHES "$N/programs/match.cap"
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
-    if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $SKILLED "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
+    if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $SKILLED $POSSIBLE "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
     elif printf '%s' "$said" | grep -Eq "$want"; then echo "PASS: the compiler refuses to $(basename "$f" .cap | tr _ ' ')"
     else echo "FAIL: refused for another reason: $f"; printf '%s\n' "$said" | head -3; bad=1; fi
 done

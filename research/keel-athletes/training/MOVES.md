@@ -59,9 +59,15 @@ joint or a body turning faster than anybody's, somebody faster than they can run
 air, feet under the ground or sliding while they stand on them, and a part of a body inside itself, somebody else or a thing. A match gives it
 every player and everything they could hit, and reads the list. `looked_over` does the same for one movement.
 
-It was run over every move in this list. Walking, running any way, the jump shot and the netball shot come through clean. The rest do not yet:
-most often a leg or an arm passes through the body (the drop punt, the shot at goal, fast bowling, the cover drive, the spin pass), a foot slides
-while it is stood on (tennis, cricket, golf, baseball, hockey), or a forearm turns over faster than any does (the serve and the forehand).
+`lib/doable.cap` goes one better: it takes how a game asks somebody to stand, moment by moment, and gives back the nearest thing a body can
+do. Joints stop where they stop, arms and legs go round the body and not through it, what is too fast is spread over the moments beside it, and
+a foot that is stood on stays where it is. The moment a ball is met is left alone. What it gives is sealed, so a game that draws only that cannot
+draw what nobody can do.
+
+Both were run over every move in this list. Walking, running any way, the jump shot and the netball shot were clean as written. The other
+sports moves had 61 faults between them as written, and 12 after `lib/doable.cap`. Most of the 12 are the baseball swing, whose hands go round
+with the bat through its owner: that has to be written better, and so do the spike, which falls too fast, and the feet that skid as the mark, the
+header and the serve leave the ground.
 
 ## Where the figures come from
 
