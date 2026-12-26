@@ -146,8 +146,8 @@ int stride_(Run r,Gait g,int t,int before,int rate,int end,List<int> own,List<in
     for(int f=0;f<4;f+=1){int d=g.duty(f);int off=((now-g.lands[f]-own[f]+32768)&65535)-32768;int its=step;if(down[f]==1){its=m_max(step,whole);}int is_=own[f]+its*(1000+m_clamp(off*1000/16384,-350,450))/1000;List<Strike> s=r.strikes(f);
         // a leg can trail only so far: past that the hoof has to come up, whatever its turn
         if(down[f]==1&&t>60){Strike a=s[s.len()-1];P3 p=r.seen_from(r.began+t,a.x,a.z);P3 o=home(r.h,f,r.going(t));int far=p.x-o.x;if(t-a.down>70&&(far>(TRAILS+m_clamp((r.speed(r.began+t)-5000)/22,0,230))*r.h.leg/1000||m_abs(p.z-o.z)>330)){is_=m_max(is_,d);}}
-        // and one that will be out of reach of where it comes to a stand has to be moved up while there is time
-        if(down[f]==1&&t>=end-600){Strike a=s[s.len()-1];P3 p=r.seen_from(r.began+end,a.x,a.z);if(m_abs(p.x-home(r.h,f,0).x)>STANDS*r.h.leg/1000){is_=m_max(is_,d);}}
+        // and, where it does come to a stand, one that will be out of reach there has to be moved up while there is time
+        if(down[f]==1&&t>=end-600&&r.v[r.v.len()-1]<500){Strike a=s[s.len()-1];P3 p=r.seen_from(r.began+end,a.x,a.z);if(m_abs(p.x-home(r.h,f,0).x)>STANDS*r.h.leg/1000){is_=m_max(is_,d);}}
         if(holds&&f<2&&down[f]==0){is_=m_min(is_,65000);}
         if(down[f]==1){if(is_>=d&&t<end-250){s[s.len()-1].up=t;down[f]=0*down[f];}else{is_=m_min(is_,d);}}
         else if(is_>=65536){is_=is_-65536;int stays=d*1000/65536*1000/m_max(g.milli,1);land_(r,f,t,t+stays/2);down[f]=down[f]+1;}
