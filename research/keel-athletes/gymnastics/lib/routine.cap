@@ -23,10 +23,11 @@ export const int LANDING_NUMBERS=8;
 export Joints ready_(List<int> q,int o){return straight().both(HIP,q[o]).both(KNEE,q[o+1]).both(POINT,10+q[o+5]).both(RAISE,q[o+7]).both(WIDE,50).both(APART,9).with(CURL,10);}
 // Ready by `at_` ms after leaving whatever they left.
 export void make_ready_(Plan f,List<int> q,int o,int at_){Joints r=ready_(q,o);f.key(at_,r);f.key(at_+120,r.both(HIP,q[o]-q[o+6]));f.key(6000,r.both(HIP,q[o]-q[o+6]));}
-export Joints upright(){return straight().both(HIP,0).both(KNEE,3).both(POINT,4).both(RAISE,165).both(WIDE,60).both(APART,9);}
 export Plan landing_(List<int> q,int o){Plan p=plan();Joints deep=ready_(q,o).both(KNEE,q[o+2]).both(HIP,q[o+3]).both(POINT,q[o+3]-q[o+2]+q[o+5]).both(RAISE,m_min(q[o+7],100)).both(WIDE,50).with(CURL,20);p.key(m_max(q[o+4],30),deep);p.key(m_max(q[o+4],30)+150,deep);p.key(m_max(q[o+4],30)+900,upright());p.key(9000,upright());return p;}
 // What somebody's joints can hold. Only limits_of makes one, and only from a trained body: nobody can be written down as stronger than they are.
-export opaque struct Limits { List<int> l;void hold(Going g){g.can=new List<int>();for(int j=0;j<self.l.len();j+=1){g.can.push(self.l[j]);}} }
+export opaque struct Limits { List<int> l;void hold(Going g){g.can=new List<int>();for(int j=0;j<self.l.len();j+=1){g.can.push(self.l[j]);}}
+    // Legs with these limits, for lib/pushing.
+    Legs legs(Aim aim){return legs_of(self.l,aim);}Legs arms(Aim aim){return arms_of(self.l,aim);} }
 export Limits limits_of(Able p){List<int> l=new List<int>();for(int j=0;j<4;j+=1){l.push(holds_at(p,j));}return new Limits{l:l};}
 // Spin as somersaults a second of the same body held straight, thousandths, near enough for judging.
 export int spins_(Physique b,P3 l){return l.x*1000/(b.weight*TURN_*105/100);}
