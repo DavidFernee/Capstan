@@ -1,0 +1,87 @@
+// Keel physics, the simple way in.
+//
+//     KeelYard yard = keel_yard();                       // level ground, and the Earth's gravity
+//     KeelThing ball = yard.ball(600, 120);              // 600 grams, 120 mm from middle to edge
+//     ball.at(0, 2000, 0).bouncy(75);                    // two metres up; 75 per cent of its speed comes back
+//     yard.wait(1000);                                   // one second goes by
+//     println($"{ball.height()} mm off the ground");
+//
+// Everything is in grams, millimetres, milliseconds, degrees and per cent. Up is y.
+// The working-out is done by research/keel-physics; nothing here changes it. `yard.world()` and `ball.rigid()`
+// hand you the engine's own, for anything this file does not offer.
+
+const int STEPS_A_SECOND = 240;
+
+export struct KeelThing {
+    private Rigid body;
+    private int bottom;             // from its middle to its underside, mm
+
+    // Puts it somewhere: how far across, how high its underside is off level ground, and how far back.
+    KeelThing at(int across, int up, int back) {
+        self.body.put(keel_metres(across), keel_metres(up + self.bottom), keel_metres(back));
+        return self;
+    }
+    // Sets it moving, in millimetres a second.
+    KeelThing thrown(int across, int up, int back) {
+        self.body.vx = keel_metres(across);
+        self.body.vy = keel_metres(up);
+        self.body.vz = keel_metres(back);
+        return self;
+    }
+    // How much of its speed it keeps when it bounces, and how well it holds the ground: 0 to 100.
+    KeelThing bouncy(int percent) { self.body.bounce = si(keel_within(percent, 0, 100), 100); return self; }
+    KeelThing grippy(int percent) { self.body.grip = si(keel_within(percent, 0, 100), 100); return self; }
+
+    int across() { return f_to(self.body.x(), 1000); }
+    int height() { return f_to(self.body.y(), 1000) - self.bottom; }
+    int back() { return f_to(self.body.z(), 1000); }
+    Rigid rigid() { return self.body; }
+}
+
+export struct KeelYard {
+    private World engine;
+    private int owed;               // thousandths of a step not yet taken
+
+    // A ball: grams, and millimetres from its middle to its edge.
+    KeelThing ball(int grams, int radius) {
+        int r = keel_within(radius, 10, 20000);
+        return keel_put_in(self.engine, solid_ball(keel_kilograms(grams), keel_metres(r)), r);
+    }
+    // A box: grams, and how wide, high and deep it is.
+    KeelThing box(int grams, int wide, int high, int deep) {
+        int w = keel_within(wide, 20, 40000);
+        int h = keel_within(high, 20, 40000);
+        int d = keel_within(deep, 20, 40000);
+        return keel_put_in(self.engine, solid_block(keel_kilograms(grams), keel_metres(w) / 2, keel_metres(h) / 2, keel_metres(d) / 2), h / 2);
+    }
+    // Lets time go by.
+    void wait(int milliseconds) {
+        self.owed += keel_within(milliseconds, 0, 3600000) * STEPS_A_SECOND;
+        self.engine.run(self.owed / 1000);
+        self.owed = self.owed % 1000;
+    }
+    World world() { return self.engine; }
+}
+
+// Level ground out of doors.
+export KeelYard keel_yard() { return keel_slope(0); }
+
+// Ground that falls away to one side, by so many degrees.
+export KeelYard keel_slope(int degrees) {
+    World w = world(STEPS_A_SECOND);
+    w.slope(si(keel_within(degrees, 0, 60) * 314159, 18000000), si(6, 10));
+    return new KeelYard{engine: w, owed: 0};
+}
+
+KeelThing keel_put_in(World engine, Rigid body, int bottom) {
+    body.put(0, keel_metres(bottom), 0);
+    engine.add(body);
+    return new KeelThing{body: body, bottom: bottom};
+}
+int keel_within(int n, int least, int most) {
+    if (n < least) { return least; }
+    if (n > most) { return most; }
+    return n;
+}
+int keel_metres(int millimetres) { return si(keel_within(millimetres, -200000, 200000), 1000); }
+int keel_kilograms(int grams) { return si(keel_within(grams, 10, 30000000), 1000); }

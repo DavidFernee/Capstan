@@ -1,0 +1,133 @@
+#!/bin/sh
+# Keel's libraries by name.
+#
+#   research/keel/keel list                     every library, and what it is for
+#   research/keel/keel show people              one library: what it does, how to begin, where it lives
+#   research/keel/keel build my.cap             builds a program; its line "// uses: people, physics" says from what
+#   research/keel/keel check my.cap             the same, but only looks for mistakes
+#   research/keel/keel files people physics     the files those libraries are made of
+#   research/keel/keel together people physics  can these be used in one program?
+#   research/keel/keel tidy my.cap ...          opens out crowded code, one statement to a line; no word is changed
+#   research/keel/keel merge BRANCH             merges a branch whose code is tidied, or not, without conflicts over spacing
+#
+# Build the compiler once first, with `make native`. This only finds files and hands them to the compiler: every rule is the compiler's.
+set -eu
+from=$(pwd -P); cd "$(dirname "$0")/../.."; top=$(pwd -P)
+KEEL=research/keel
+CARDS=$KEEL/libraries
+COMPILER="build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap"
+
+stop() { echo "keel: $*" >&2; exit 1; }
+
+# A file as the caller names it, named from the top of Capstan instead, which is how the compiler wants it.
+from_top() {
+    case "$1" in /*) full=$1 ;; *) full=$from/$1 ;; esac
+    full=$(cd "$(dirname "$full")" 2>/dev/null && pwd -P)/$(basename "$full") || stop "there is no file $1"
+    case "$full" in "$top"/*) printf '%s\n' "${full#"$top"/}" ;; *) stop "$1 is outside Capstan's folder, $top; keep your program somewhere inside it" ;; esac
+}
+
+# One line of a library's card: `about people home` is the folder it lives in. Names are letters, digits and dashes only.
+about() {
+    case "$1" in ''|*[!a-z0-9-]*) stop "'$1' is not a library's name" ;; esac
+    [ -f "$CARDS/$1" ] || stop "there is no library called '$1'. See: research/keel/keel list"
+    sed -n "s/^$2: *//p" "$CARDS/$1"
+}
+
+# A folder without its list of files is only what another library borrowed from it. `needs` is a file of another library's that it cannot do without.
+here() { home=$(about "$1" home); needs=$(about "$1" needs); [ -f "$home/sources.sh" ] && { [ -z "$needs" ] || [ -f "$needs" ]; }; }
+
+# The files of one library, in a shell of its own, so that one library's sources.sh cannot disturb another's.
+files_of() {
+    about "$1" says > /dev/null
+    here "$1" || stop "'$1' is not in this copy of Capstan yet: it is on the branch $(about "$1" branch)"
+    (
+        set +eu
+        home=$(about "$1" home); list=$(about "$1" list); door=$(about "$1" door);
+        # Each sources.sh calls its own folder by a letter of its own; `base` is for one that keeps N for another library's.
+        N=$home; J=$home; M=$home; R=$home; S=$home; T=$home
+        base=$(about "$1" base); [ -z "$base" ] || N=$base
+        mkdir -p "$home/build"
+        . "$home/sources.sh"
+        for one in $list; do
+            eval "chosen=\$$one"
+            [ -n "$chosen" ] || stop "'$1' names a list of files, $one, which $home/sources.sh does not have"
+            printf '%s\n' $chosen
+        done
+        [ -n "$door" ] && printf '%s\n' "$door"
+        exit 0
+    )
+}
+
+files_of_all() { for library in "$@"; do files_of "$library" || exit 1; done; }
+
+# What a program says it uses, on a line of its own that begins "// uses:".
+used_by() {
+    [ -f "$1" ] || stop "there is no file $1"
+    used=$(sed -n 's/^\/\/ uses: *//p' "$1" | tr ',' ' ')
+    [ -n "$used" ] || stop "$1 does not say what it uses. Give it a line such as: // uses: people"
+    printf '%s\n' "$used"
+}
+
+compile() {      # PROGRAM WHERE-TO
+    used=$(used_by "$1"); files=$(files_of_all $used)
+    # The compiler reads a file once however often it is named.
+    $COMPILER -o "$2" $files "$1"
+}
+
+case "${1:-help}" in
+list)
+    for card in "$CARDS"/*; do
+        name=$(basename "$card"); mark=" "; here "$name" || mark="*"
+        printf '%s %-14s %s\n' "$mark" "$name" "$(about "$name" says)"
+    done
+    echo
+    echo "* is on a branch of its own, and not in this copy of Capstan yet. To see one: research/keel/keel show NAME" ;;
+show)
+    [ $# -eq 2 ] || stop "which library? For example: research/keel/keel show people"
+    says=$(about "$2" says); echo "$2: $says"
+    for line in home branch door example guide limits; do said=$(about "$2" $line); [ -z "$said" ] || printf '  %-8s %s\n' "$line" "$said"; done
+    here "$2" || echo "  Not in this copy of Capstan yet." ;;
+files)
+    shift; [ $# -gt 0 ] || stop "which libraries?"
+    all=$(files_of_all "$@"); printf '%s\n' "$all" | awk '!seen[$0]++' ;;
+build)
+    [ $# -ge 2 ] || stop "which program?"
+    program=$(from_top "$2"); out=${3:-${2%.cap}}
+    case "$out" in /*) ;; *) out=$from/$out ;; esac
+    compile "$program" "$out"; chmod 700 "$out"; echo "built $out" ;;
+check)
+    [ $# -eq 2 ] || stop "which program?"
+    scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT
+    program=$(from_top "$2"); compile "$program" "$scratch/program" && echo "no mistakes found in $2" ;;
+together)
+    shift; [ $# -ge 2 ] || stop "name two libraries or more"
+    scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT
+    files=$(files_of_all "$@")
+    if said=$($COMPILER -o "$scratch/program" $files $KEEL/examples/nothing.cap 2>&1); then echo "yes: $* can be used in one program"
+    else
+        echo "no: $* cannot be used in one program yet"
+        printf '%s\n' "$said" | sed -n "s/.*error: \('[^']*' is declared more than once\).*(the other declaration is at \([^)]*\)).*/  \1, also at \2/p; s/.*\(exceeds [a-zA-Z -]* limit.*\)/  too large: \1/p" | head -20
+        exit 1
+    fi ;;
+tidy)
+    shift; [ $# -gt 0 ] || stop "which files?"
+    [ -x build/capstanfmt ] || stop "build the formatter first: make build/capstanfmt"
+    if [ "$1" = --filter ]; then          # for `merge`, below: one file in, the same file tidied out
+        scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT; cat > "$scratch/a.cap"
+        python3 -I $KEEL/tidy.py "$scratch/a.cap" >&2 && build/capstanfmt "$scratch/a.cap" >&2 || true
+        cat "$scratch/a.cap"; exit 0
+    fi
+    for file in "$@"; do
+        file=$(from_top "$file"); case "$file" in *.cap) ;; *) stop "$file is not Capstan" ;; esac
+        python3 -I $KEEL/tidy.py "$file"; build/capstanfmt "$file"
+    done ;;
+merge)
+    [ $# -eq 2 ] || stop "which branch?"
+    [ -x build/capstanfmt ] || stop "build the formatter first: make build/capstanfmt"
+    git rev-parse --verify --quiet "$2^{commit}" > /dev/null || stop "there is no branch $2 here; fetch it first"
+    # Git tidies all three versions of a file before it compares them. The settings are for this one merge and are not kept.
+    scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT; echo '/research/keel*/**/*.cap filter=keel' > "$scratch/attributes"
+    git -c core.attributesFile="$scratch/attributes" -c filter.keel.clean="'$top/$KEEL/keel' tidy --filter" -c merge.renormalize=true merge --no-edit "$2" ;;
+help|-h|--help) sed -n 's/^#   \(research.*\)/\1/p' $KEEL/keel ;;
+*) stop "I do not know '$1'. Try: research/keel/keel help" ;;
+esac

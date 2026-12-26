@@ -1,0 +1,123 @@
+// Keel people, the simple way in.
+//
+//     KeelPerson anna = keel_person(12)          // 12 is somebody: the same invented person every time
+//         .woman()
+//         .tall(1690)                            // millimetres
+//         .weighs(57)                            // kilograms
+//         .aged(26)                              // years; nobody can be made who is under 18
+//         .doing(KeelPose.Running)
+//         .wearing(0xE9573F, 0x20242C);          // the colours of top and shorts, 0xRRGGBB
+//     Pixmap picture = anna.photo(KeelCare.Quick);
+//
+// Say only what matters to you. Whatever you leave out comes from the number, and goes together.
+// The people themselves are made by research/keel-athletes; nothing here changes them. For anything this
+// file does not offer, `anna.athlete(paints())` hands you the whole person.
+
+export enum KeelPose { Standing, Running, Jogging, Sitting, Kicking, Handballing, Marking, Bouncing, Shooting, Dribbling, Bowling }
+
+// How much care to take over a photograph. Each step takes several times as long as the one before.
+export enum KeelCare { Quick, Good, Fine }
+
+const int NOT_SAID = -1;
+
+export struct KeelPerson {
+    private int number;
+    private int sex;            // 1 a woman, 0 a man
+    private int tall_mm;
+    private int kilograms;
+    private int years;
+    private int fitness;
+    private int home;
+    private KeelPose pose;
+    private int top;
+    private int shorts;
+
+    KeelPerson woman() { self.sex = 1; return self; }
+    KeelPerson man() { self.sex = 0; return self; }
+    KeelPerson tall(int millimetres) { self.tall_mm = m_clamp(millimetres, 1400, 2150); return self; }
+    KeelPerson weighs(int kg) { self.kilograms = m_clamp(kg, 38, 180); return self; }
+    KeelPerson aged(int years) { self.years = m_clamp(years, 18, 100); return self; }
+    // 0 has never trained; 1000 has trained for years.
+    KeelPerson trained(int amount) { self.fitness = m_clamp(amount, 0, 1000); return self; }
+    // Where their family is from: POLYNESIA, SOUTH_ASIA and the others in research/keel-visage/lib/folk.cap.
+    KeelPerson from(int place) { self.home = m_clamp(place, 0, PLACES - 1); return self; }
+    KeelPerson doing(KeelPose pose) { self.pose = pose; return self; }
+    KeelPerson wearing(int top, int shorts) { self.top = top & 0xFFFFFF; self.shorts = shorts & 0xFFFFFF; return self; }
+
+    // The body they come out with.
+    Physique body() {
+        Physique usual = build_of(self.number);
+        bool she = usual.woman;
+        if (self.sex != NOT_SAID) { she = self.sex == 1; }
+        int tall = usual.tall;
+        if (she && !usual.woman) { tall -= 130; }
+        if (!she && usual.woman) { tall += 130; }
+        if (self.tall_mm != NOT_SAID) { tall = self.tall_mm; }
+        int kg = usual.weight * tall / usual.tall * tall / usual.tall;      // as heavy for their height as the number makes them
+        if (self.kilograms != NOT_SAID) { kg = self.kilograms; }
+        int age = usual.age.years();
+        if (self.years != NOT_SAID) { age = self.years; }
+        int fit = usual.muscle;
+        if (self.fitness != NOT_SAID) { fit = self.fitness; }
+        Grown kind = Grown.Man;
+        if (she) { kind = Grown.Woman; }
+        return adult_of(kind, tall, kg, age).trained(fit);
+    }
+
+    // The whole person, for anything this file does not offer.
+    Athlete athlete(Paints paints) {
+        Athlete a = anyone(self.number, paints);
+        if (self.chose_a_body()) { a = person_for(self.body(), self.number, paints); }
+        if (self.home != NOT_SAID) { a = person_from(self.body(), self.number, self.home, paints); }
+        if (self.top != NOT_SAID) {
+            a.top = kit_(paints, 0, self.top, self.top, self.top, 0, 0);
+            a.bottoms = kit_(paints, 0, self.shorts, self.shorts, self.shorts, 0, 0);
+        }
+        a.pose = keel_stance(self.pose, a.b);
+        return a;
+    }
+
+    // A photograph of them on grass, from head to foot.
+    Pixmap photo(KeelCare care) {
+        Paints paints = paints();
+        Athlete a = self.athlete(paints);
+        int wide = 440;
+        int samples = 4;
+        if (care == KeelCare.Quick) { a.coarse = 2000; }
+        if (care == KeelCare.Good) { wide = 640; samples = 16; }
+        if (care == KeelCare.Fine) { wide = 880; samples = 48; }
+        Camera_ camera = view_(paints, mm3(0, a.b.tall / 2, 60), -40, 9500, 1000, 175, 6);
+        a.enter(camera);
+        grassed(camera);
+        return camera.take(wide, wide * 5 / 4, samples);
+    }
+
+    bool chose_a_body() {
+        return self.sex != NOT_SAID || self.tall_mm != NOT_SAID || self.kilograms != NOT_SAID || self.years != NOT_SAID || self.fitness != NOT_SAID;
+    }
+}
+
+// Somebody. The same number is always the same person.
+export KeelPerson keel_person(int number) {
+    return new KeelPerson{
+        number: m_clamp(number, 0, 1000000), sex: NOT_SAID, tall_mm: NOT_SAID, kilograms: NOT_SAID, years: NOT_SAID,
+        fitness: NOT_SAID, home: NOT_SAID, pose: KeelPose.Standing, top: NOT_SAID, shorts: NOT_SAID
+    };
+}
+
+// The stance each pose stands for, for a body that is to stand in it.
+export Stance keel_stance(KeelPose pose, Physique body) {
+    match (pose) {
+        case Standing { return easy(body); }
+        case Running { return running(); }
+        case Jogging { return jogging(); }
+        case Sitting { return sitting(); }
+        case Kicking { return kicking(); }
+        case Handballing { return handballing(); }
+        case Marking { return marking(); }
+        case Bouncing { return bouncing(); }
+        case Shooting { return shooting(); }
+        case Dribbling { return dribbling(); }
+        case Bowling { return bowling(); }
+    }
+}
