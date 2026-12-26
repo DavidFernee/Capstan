@@ -26,10 +26,12 @@ export struct Coach {
     Curve nose;Curve tail;                         // by height: how far the front lies aft of the foremost place, and the back forward of the hindmost
     int lean;                                      // how fast the glass leans in, thousandths
     int x0;int length;int plan_x;int plan_z;int lip;int back_x;int back_z;int back_lip;     // corners seen from above: how long, how far in; and how far the top edge rolls down
+    bool flat;List<int> rows;                      // flat: corners seen from above are cut straight across instead of rounded. rows: where up the side the skin has its points, FLANK of them in thousandths, crowded where there is a crease; empty for even ones
     int crown;int corner;int bow;int fade;int back_fade;        // roof's rise across; radius along its edge; bow of the ends; how far along the ends' slope is felt
+    int turned_in_(int from,int reach,int amount){if(!self.flat){return eased_in_(from,reach,amount);}if(reach<=0||from>=reach){return 0;}return amount*FINE*(reach-from)/reach;}
     // The section at x, one side, from the sill over the shoulder to the middle of the roof. 1/64 mm.
-    List<P3> ring(int x){int s=x-self.x0-self.bow;int e=self.x0+self.length-self.bow-x;int w=self.half.at(x)-eased_in_(s,self.plan_x,self.plan_z)-eased_in_(e,self.back_x,self.back_z);int yt=self.top.at(x)-eased_in_(s,self.plan_x,self.lip)-eased_in_(e,self.back_x,self.back_lip);int yb=self.sill.at(x);int ys=m_min(self.belt.at(x),yt-24*FINE);
-        List<P3> r=new List<P3>();for(int j=0;j<FLANK;j+=1){r.push(p3(x*FINE,yb+(ys-yb)*j/FLANK,w-self.flank.at(j*1000/FLANK)));}
+    List<P3> ring(int x){int s=x-self.x0-self.bow;int e=self.x0+self.length-self.bow-x;int w=self.half.at(x)-self.turned_in_(s,self.plan_x,self.plan_z)-self.turned_in_(e,self.back_x,self.back_z);int yt=self.top.at(x)-eased_in_(s,self.plan_x,self.lip)-eased_in_(e,self.back_x,self.back_lip);int yb=self.sill.at(x);int ys=m_min(self.belt.at(x),yt-24*FINE);
+        List<P3> r=new List<P3>();for(int j=0;j<FLANK;j+=1){int f=j*1000/FLANK;if(self.rows.len()==FLANK){f=self.rows[j];r.push(p3(x*FINE,yb+(ys-yb)*f/1000,w-self.flank.at(f)));continue;}r.push(p3(x*FINE,yb+(ys-yb)*j/FLANK,w-self.flank.at(f)));}
         int zs=w-self.flank.at(1000);int h=yt-ys;int c=m_min(self.crown*FINE,h*6/10);int zr=zs-(h-c)*self.lean/1000;int yr=yt-c;int up=m_isqrt((yr-ys)*(yr-ys)+(zs-zr)*(zs-zr));int k=m_min(self.corner*FINE,m_min(up*8/10,zr/2));
         P3 foot=p3(x*FINE,ys,zs);P3 edge=p3(x*FINE,yr,zr);P3 a=p_mix(edge,foot,k,m_max(up,1));int zb=zr-k;P3 b=p3(x*FINE,yt-c*(zb/64)/(zr/64)*(zb/64)/(zr/64),zb);
         for(int j=0;j<GLAZED;j+=1){r.push(p_mix(foot,a,j,GLAZED));}
@@ -38,7 +40,7 @@ export struct Coach {
         for(int j=0;j<r.len();j+=1){r[j].x=r[j].x+self.shifted(x,r[j].y);}return r;}
     // The slope of the ends dies away along the side.
     int shifted(int x,int y){int m=0;int s=x-self.x0-self.bow;int e=self.x0+self.length-self.bow-x;if(s<self.fade){int f=(self.fade-s)*1024/self.fade;m+=fine_at_(self.nose,y)*(f*f/1024)/1024;}if(e<self.back_fade){int f=(self.back_fade-e)*1024/self.back_fade;m-=fine_at_(self.tail,y)*(f*f/1024)/1024;}return m;}
-    List<int> stations(int step){List<int> l=new List<int>();int a=self.x0+self.bow;int b=self.x0+self.length-self.bow;int n=10;for(int i=0;i<n;i+=1){int x=a+self.plan_x*(16384-m_cos(i*1024/n))/16384;if(l.len()==0||x>l[l.len()-1]+1){l.push(x);}}int p=a+self.plan_x;int q=b-self.back_x;int m=m_max((q-p)/step,1);for(int i=0;i<m;i+=1){l.push(p+(q-p)*i/m);}for(int i=0;i<=n;i+=1){int x=q+self.back_x*m_sin(i*1024/n)/16384;if(x>l[l.len()-1]+1||i==n){l.push(x);}}return l;}
+    List<int> stations(int step){List<int> l=new List<int>();int a=self.x0+self.bow;int b=self.x0+self.length-self.bow;int n=10;for(int i=0;i<n;i+=1){int x=a+self.plan_x*(16384-m_cos(i*1024/n))/16384;if(self.flat){x=a+self.plan_x*i/n;}if(l.len()==0||x>l[l.len()-1]+1){l.push(x);}}int p=a+self.plan_x;int q=b-self.back_x;int m=m_max((q-p)/step,1);for(int i=0;i<m;i+=1){l.push(p+(q-p)*i/m);}for(int i=0;i<=n;i+=1){int x=q+self.back_x*m_sin(i*1024/n)/16384;if(self.flat){x=q+self.back_x*i/n;}if(x>l[l.len()-1]+1||i==n){l.push(x);}}return l;}
     Facets skin(int step){Facets o=facets();List<int> at_=self.stations(step);int n=at_.len();List<P3> p=new List<P3>();for(int i=0;i<n;i+=1){List<P3> r=self.ring(at_[i]);for(int j=0;j<ROUND_ALL;j+=1){p.push(r[j]);}}
         List<P3> d=new List<P3>();for(int i=0;i<n;i+=1){for(int j=0;j<ROUND_ALL;j+=1){P3 u=p_sub(p[m_min(i+1,n-1)*ROUND_ALL+j],p[m_max(i-1,0)*ROUND_ALL+j]);P3 v=p_sub(p[i*ROUND_ALL+m_min(j+1,ROUND_ALL-1)],p[i*ROUND_ALL+m_max(j-1,0)]);P3 k=p_unit(p_cross(u,v));if(j==ROUND_ALL-1){k=p_unit(p3(k.x,k.y,0));}d.push(k);}}
         for(int s=-1;s<=1;s+=2){for(int i=0;i+1<n;i+=1){for(int j=0;j+1<ROUND_ALL;j+=1){int a=i*ROUND_ALL+j;int b=a+ROUND_ALL;patch_(o,p[a],d[a],p[b],d[b],p[b+1],d[b+1],p[a+1],d[a+1],s);}}}
@@ -56,7 +58,7 @@ export struct Coach {
     int sill_at(int x){return self.sill.at(x)/FINE;}
     int half_at(int x){return self.half.at(x)/FINE;}
 }
-export Coach coach(int x0,int length){Curve z=fine_curve("0 0 10 0");return new Coach{top:z,belt:z,half:z,sill:z,flank:z,nose:z,tail:z,lean:260,x0:x0,length:length,plan_x:260,plan_z:200,lip:60,back_x:220,back_z:160,back_lip:60,crown:45,corner:110,bow:50,fade:700,back_fade:600};}
+export Coach coach(int x0,int length){Curve z=fine_curve("0 0 10 0");return new Coach{flat:false,rows:new List<int>(),top:z,belt:z,half:z,sill:z,flank:z,nose:z,tail:z,lean:260,x0:x0,length:length,plan_x:260,plan_z:200,lip:60,back_x:220,back_z:160,back_lip:60,crown:45,corner:110,bow:50,fade:700,back_fade:600};}
 void put_(List<int> t,P3 p,P3 d,int s){t.push(p.x);t.push(p.y);t.push(p.z*s);t.push(d.x);t.push(d.y);t.push(d.z*s);}
 void patch_(Facets o,P3 a,P3 da,P3 b,P3 db,P3 c,P3 dc,P3 e,P3 de,int s){put_(o.t,a,da,s);put_(o.t,b,db,s);put_(o.t,c,dc,s);put_(o.t,a,da,s);put_(o.t,c,dc,s);put_(o.t,e,de,s);}
 
