@@ -36,9 +36,12 @@ Borne_ under_hat_(Borne_ w,At_ h){Carved f=w.f;Carved o=carved();o.parts=f.parts
 // A face that feels something, on the head of somebody at rest: skin, eyes, what is inside the mouth, brows and beard.
 List<Borne_> face_with_(Athlete a,Rig r,Camera_ c,Countenance l,Sharer sh){
     Physique b=a.b;Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;OwnSkin own=hide_of(b,l.seed,r);int mine=c.paints.hides.len();c.paints.hides.push(own);Sculptor s=headed(q,b,r,l,a.mane_());P3 h=r.head.o;
-    Cast face=trimmed_by(q.mould(96,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600)),r,0,false,per);face.f.parts[0]=stock_of(OF_SKIN,b.melanin,l.seed,0);paint_head(face,s,a.shadow,SHAVED,a.flush);own_colours(face,own,b,r,0,true);own_parts(face.f,face.near,mine,own);
+    Cast face=trimmed_by(q.mould(96,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600)),r,0,false,per);face.f.parts[0]=stock_of(OF_SKIN,b.melanin,l.seed,0);paint_head(face,s,a.shadow,SHAVED,a.flush);if(let own_=a.hairdo){int dark=a.shadow;if(b.woman){dark=0;}roots_painted(face,s,own_.cut_,natural_brows(),dark);}own_colours(face,own,b,r,0,true);own_parts(face.f,face.near,mine,own);
     List<Borne_> o=new List<Borne_>();o.push(borne_by(sh,face.f));o.push(borne_whole(eyes_of(s,a.eyes),OF_HEAD_));int from=c.l.len();show_mouth(c,s);for(int i=from;i<c.l.len();i+=1){o.push(borne_whole(c.l[i].f,OF_HEAD_));}o.push(borne_whole(face_hair(face,s,q,a.hair,a.grey,l.seed,a.beard),OF_HEAD_));return o;}
 export int poses_of_all(){int n=0;for(int how=0;how<MANNERS;how+=1){n+=moments_of(how);}return n*GAZES;}
+// Whether any of it is above where a hat's edge goes: the skin of the head, and its hair, but not brows, lashes or a beard.
+bool tops_out_(Carved f,At_ line){for(int i=0;i<f.pos.len();i+=3){if(line.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2])).y>20*PER_MM){return true;}}return false;}
+bool of_the_face_(Carved f,At_ line){int m=f.parts[0].matter;return (m==OF_SKIN&&tops_out_(f,line))||(m==OF_HAIR&&!tops_out_(f,line));}
 // ---- clothes ----
 // Somebody dressed from the modern fashion library: research/keel-modern/lib/packed cuts an outfit for one body and writes it down. Their own top and trousers come off for it, but not a woman's close top, nor anybody's briefs.
 export bool whole_outfit(Unfolded? u){if(let w=u){return w.tri.len()>0;}return false;}
@@ -59,9 +62,9 @@ void outfit_in_(Flock_ o,Unfolded u){int base=o.of_.len();List<int> on=pieces_of
 // clothes: from lib/unpacked, cut for this number; none, and they have a plain top and trousers.
 export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Paints p){
     Athlete a=fan(n,woman,p);a.coarse=2600;a.few=6;Borne w=made_fan(a,p);Rig r=w.rest;Clay q=body_clay(a.b,r);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);int hat=kit_(p,0,0x707070,0x707070,0x707070,0,0);
-    // What borne_of made, but for its face, which is made again below with each feeling: the third thing it stands, the eyes, the mouth and the brows.
-    Flock_ body=flock_();int brows=-1;for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()>0&&f.parts[0].matter==OF_HAIR){brows=i;}}Sculptor s=headed(q,a.b,r,a.l,a.mane_());At_ line=hat_line_(s);bool dressed=false;bool hooded=false;if(let u=clothes){dressed=true;hooded=covers_head_(u,line);for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()>0&&f.parts[0].matter==OF_SKIN&&i!=2){under_cloth_(u,w.l[i]);}}outfit_in_(body,u);}
-    for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.of_.len()==0||i==2||i==brows||(dressed&&own_clothes_(f,a))||f.parts[0].matter==OF_EYEBALL||(w.l[i].bone[0]==OF_HEAD_&&f.parts[0].matter!=OF_HAIR)){continue;}Borne_ one=w.l[i];if((hatted||hooded)&&f.parts[0].matter==OF_HAIR){one=under_hat_(one,line);}gather_in_(body,one,c,r.head.o,a.top,a.bottoms,hat);}
+    // What borne_of made, but for its face, which is made again below with each feeling: the head's skin, the eyes, the mouth, brows, lashes and beard. The hair of the head stays.
+    Flock_ body=flock_();Sculptor s=headed(q,a.b,r,a.l,a.mane_());At_ line=hat_line_(s);bool dressed=false;bool hooded=false;if(let u=clothes){dressed=true;hooded=covers_head_(u,line);for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.parts.len()>0&&f.parts[0].matter==OF_SKIN&&!tops_out_(f,line)){under_cloth_(u,w.l[i]);}}outfit_in_(body,u);}
+    for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].f;if(f.of_.len()==0||of_the_face_(f,line)||(dressed&&own_clothes_(f,a))||f.parts[0].matter==OF_EYEBALL||(w.l[i].bone[0]==OF_HEAD_&&f.parts[0].matter!=OF_HAIR)){continue;}Borne_ one=w.l[i];if((hatted||hooded)&&f.parts[0].matter==OF_HAIR){one=under_hat_(one,line);}gather_in_(body,one,c,r.head.o,a.top,a.bottoms,hat);}
     if(hatted&&!hooded){gather_in_(body,borne_whole(hat_(q,s,hat,n%2==1),OF_HEAD_),c,r.head.o,a.top,a.bottoms,hat);}
     List<Flock_> faces=new List<Flock_>();Sharer sh=sharer(a.b,r);for(int k=0;k<FACES;k+=1){Flock_ f=flock_();List<Borne_> l=face_with_(a,r,c,feeling_of(shown_by_(k),n,a.l),sh);for(int i=0;i<l.len();i+=1){if(l[i].f.of_.len()>0){gather_in_(f,l[i],c,r.head.o,a.top,a.bottoms,hat);}}faces.push(f);}
     o.bytes(0x314E464B,4);int sex=0;if(woman){sex=1;}o.byte_(sex);o.bytes(poses_of_all(),2);
