@@ -1,0 +1,40 @@
+// Keel hands: slide. The right hand on a trombone's slide.
+//
+//   Slider s=slider(ode_breathed(112));   s.run(4000);   s.out()          how far out the slide is, 1/2^28 m
+//
+// HOW IT IS HELD. The pads of the first two fingers and the thumb hold the slide's cross-brace between them; the other two curl under. The muscles hold it by pressing.
+// Whether a pinch of a few newtons is enough to throw the slide without slipping is not worked out here.
+//
+// HOW IT IS MOVED. The arm throws the hand from one place to the next, and has no muscles here: when it goes and how fast are planned. The slide's
+// weight pulls on the hand as it starts and stops, up to 16 N or so, and the grip has to hold. Where the slide is, is read off the hand; the wrist gives very little lengthways.
+//
+// A slide lowers a note by a semitone for each of its six places after the first. With 2745 mm of tube at rest (a tenor in B flat, worked out from its lowest note and the speed of
+// sound) the n-th place is half of that times the twelfth root of two to the n, less one. The moving part weighs 250 g: taken as usual, with no source.
+export const int SLIDE_TUBE=27450;                                       // tenths of a millimetre
+export int slide_place(int down){return q_to(q_mul(SLIDE_TUBE/2*Q_ONE,q_exp(down*15505440)-Q_ONE),1);}
+export struct Slider { Phrasing p;Breath said;List<int> goes;List<int> by;LivingHand h;Will k;Wish hold;List<Held_> brace;P3 at_;P3 rest;int t;int blow;int bite;int tongue;       // goes: how far out for each note; by: how much further the arm aims; at_: the brace in the palm's frame; rest: where that is in the forearm's with the hand level
+    void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
+    // Where the arm has the hand, 1/1024 of a tenth of a millimetre.
+    int arm(int t){int i=self.p.note_at(t);int j=m_min(i+1,self.p.l.len()-1);int a=self.goes[i]+self.by[i];int b=self.goes[j]+self.by[j];int long_=m_max(goes_for(m_abs(a-b)),1);int u=t-(self.p.l[j].at_+LATE-long_);if(j==i||u<=0){return self.came(i,t);}int e=smooth_(m_clamp(u*1024/long_,0,1024));return a*1024+(b-a)*e;}
+    int came(int i,int t){int a=self.goes[i]+self.by[i];if(i==0){return a*1024;}int b=self.goes[i-1]+self.by[i-1];int long_=m_max(goes_for(m_abs(a-b)),1);int u=t-(self.p.l[i].at_+LATE-long_);return b*1024+(a-b)*smooth_(m_clamp(u*1024/long_,0,1024));}
+    int out(){P3 now=self.h.laid_().at_[0].put(self.at_);return mm_(self.arm(self.t))/1024-(now.y-self.rest.y);}
+    void tick(){int t=self.t;if(t%2==0){self.k.order(self.h,self.hold,2);}
+        int i=self.p.note_at(t);int lip=q_to(q_mul(440*Q_ONE,q_exp((self.p.l[i].midi-12-69)*15505440)),700);self.blow+=(self.said.press((1500+(self.p.l[i].midi-57)*95)*Q_ONE,t)-self.blow)/14;self.bite+=(self.said.bite(Q_ONE/1000*lip,t)-self.bite)/18;self.tongue+=(Q_ONE/1024*self.said.tongue(t)-self.tongue)/4;
+        // The slide pushes back on the hand as the arm speeds up and slows: metres a second squared from three moments 4 ms apart.
+        int quick=self.arm(t+4)-2*self.arm(t)+self.arm(t-4);int push=Q_ONE/1024*quick/160*SLIDE_G/1000;self.h.shoved_on(0,self.at_,p3(0,q_min(q_max(push,-20*Q_ONE),20*Q_ONE),0));self.h.live(self.brace);self.t+=1;}
+}
+const int LATE=18;const int SLIDE_G=250;                                // ms after the note is due that the slide arrives, behind the tongue; grams
+// A longer way takes longer, but not by as much.
+int goes_for(int far){return 80+far/35;}
+// From rest to rest with no jerk at either end: 10u^3-15u^4+6u^5.
+int smooth_(int u){int c=u*u/1024*u/1024;return c*(10*1024-15*u+6*u*u/1024)/1024;}
+P3 under_(Bones b,Laid l,int f){Seat_ s=l.at_[piece(f,2)];return v_on(v_on(s.o,s.y,-b.long_[piece(f,2)]*6/10),s.x,-b.thick[piece(f,2)]-mm_(BRACE_R));}
+// The brace lies under the pads of the first two fingers, with the thumb's against its other side.
+export Slider slider(Phrasing p,List<int> by){Bones b=bones(1000,1000);List<int> goes=new List<int>();for(int i=0;i<p.l.len();i+=1){goes.push(slide_place(down_for(p.l[i].midi-12)));}
+    Wish w=at_rest().wrist(0,0).thumb(24,20,20,24).finger(0,56,2,40,14).finger(1,58,0,44,16).finger(2,66,-3,62,26).finger(3,66,-8,62,26);Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);P3 i1=under_(b,l,INDEX);P3 i2=under_(b,l,MIDDLE);
+    P3 along=v_unit(v_sub(i1,i2));P3 at_=v_on(i2,v_sub(i1,i2),Q_ONE/2);P3 face=l.at_[piece(INDEX,2)].x;face=v_unit(v_on(face,along,-v_dot(face,along)));Wish hold=w.again_();for(int f=0;f<2;f+=1){int k0=knuckle(f);int k1=middle(f);hold.n[k0]=hold.n[k0]+4*16;hold.n[k1]=hold.n[k1]+5*16;}Wish th=reaching(b,w,0,v_on(at_,face,-mm_(BRACE_R+SINKS)));for(int j=2;j<6;j+=1){hold.n[j]=th.n[j];}
+    Seat_ s=l.at_[0];P3 in_=back_in(s,at_);P3 d=p3(v_dot(along,s.x),v_dot(along,s.y),v_dot(along,s.z));Held_ bar=held_bar(v_on(in_,d,-mm_(420)),v_on(in_,d,mm_(420)),mm_(BRACE_R));bar.carried=true;List<Held_> brace=new List<Held_>();brace.push(bar);LivingHand h=living_hand(b,1000,w.degrees());h.upright(p3(0,Q_ONE*17/100,Q_ONE*98/100));
+    return new Slider{p:p,said:breath_of(p,62,0),goes:goes,by:by,h:h,k:will_(),hold:hold,brace:brace,at_:in_,rest:s.put(in_),t:0,blow:0,bite:0,tongue:0};}
+const int BRACE_R=45;const int SINKS=57;
+// How many places out each note of the tune is: on the way down from B flat, F, B flat and D.
+export int down_for(int midi){int best=99;List<int> open_=signed_("46 53 58 62 65");for(int i=0;i<open_.len();i+=1){int d=open_[i]-midi;if(d>=0&&d<best){best=d;}}return m_min(best,6);}

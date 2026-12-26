@@ -18,6 +18,12 @@ Usage: python3 -I tests/fs/fs_escape.py ROOT
 """
 import os, subprocess, sys, tempfile
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 INVALID, DENIED, NOT_FOUND, EXISTS, NOT_REGULAR = -1, -20, -21, -22, -23
 OPS = ["read", "write", "create", "make", "remove", "list", "sub"]
 
@@ -92,7 +98,7 @@ def launched(root, cmd):
 def main():
     root = os.path.abspath(sys.argv[1])
     src = os.path.join(root, "tests", "fs", "fs_escape.cap")
-    cc = os.environ.get("CC", "cc")
+    cc = CAPSTAN_LINK
     capstanc = os.path.join(root, "build", "capstanc")
     fails = []
     bind_ok = sys.platform.startswith("linux") and bind_mounts_available()

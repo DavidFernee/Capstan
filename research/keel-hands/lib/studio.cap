@@ -1,0 +1,56 @@
+// Keel hands: studio. The light a hand is seen in, and what skin, nails, rope, keys, steel, muscle and bone look like close to.
+//
+// This takes the place of keel-athletes' lib/paints for programs that show hands: the same camera calls the same names, and finds a room
+// with a large soft lamp in it in place of a football ground. Colours are how much light comes back, 1/4096, judged by eye. Skin's own
+// colour by melanin repeats the table in lib/paints, so that a hand and the athlete it belongs to match.
+export const int ASIDE=14;                            // numbers a point of the film, as keel-furniture's darkroom has it
+export struct Paints { List<int> lin;int back;int floor;
+    void rgb(Look_ k,int c){k.r=self.lin[(c>>16)&255];k.g=self.lin[(c>>8)&255];k.b=self.lin[c&255];}
+}
+export Paints studio(int back,int floor){List<int> l=new List<int>();for(int i=0;i<256;i+=1){int x=qn(i,255);if(i<11){l.push(q_to(q_div(x,qn(1292,100)),4096));}else{l.push(q_to(q_pow(q_div(x+qn(55,1000),qn(1055,1000)),qn(24,10)),4096));}}return new Paints{lin:l,back:back,floor:floor};}
+export int soft3(int x,int y,int z,int cell){return (soft(x+z/3,y+5000000,cell)+soft(z-x/4+3000000,y+5000000,cell))/2;}
+void times_(Look_ k,int r,int g,int b){k.r=k.r*r/1000;k.g=k.g*g/1000;k.b=k.b*b/1000;}
+void tint_to(Look_ k,int r,int g,int b,int w){k.r+=(r-k.r)*w/1000;k.g+=(g-k.g)*w/1000;k.b+=(b-k.b)*w/1000;}
+const List<int> TONE_R=nine_tones(2330,2170,1960,1690,1340,960,620,385,245);
+const List<int> TONE_G=nine_tones(1430,1240,1030,805,575,380,228,140,92);
+const List<int> TONE_B=nine_tones(1050,860,660,465,300,182,108,72,52);
+List<int> nine_tones(int a,int b,int c,int d,int e,int f,int g,int h,int i){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);l.push(i);return l;}
+int tone_at(List<int> l,int m){m=m_clamp(m,0,999);int i=m/125;return l[i]+(l[i+1]-l[i])*(m-i*125)/125;}
+// red: how much blood shows; palm: how far round to the palm, where even dark skin is pale; dark: how deep in a line.
+void skin_look(Look_ k,Stock_ s,int red,int palm,int dark,int px,int py,int pz,int foot,bool near){
+    int m=s.which-m_max(s.which-150,0)*palm*62/100000;if(near&&foot<40){m+=(soft3(px,py,pz,46)-512)*20/512+(soft3(px+9999,py,pz,19)-512)*14/512;}
+    k.r=tone_at(TONE_R,m);k.g=tone_at(TONE_G,m);k.b=tone_at(TONE_B,m);int blush=m_clamp(red,-260,900);times_(k,1000-blush*40/1000,1000-blush*270/1000,1000-blush*225/1000);
+    if(dark>0){int w=m_min(dark,700);times_(k,1000-w*30/100,1000-w*46/100,1000-w*48/100);}
+    k.rough=470+s.which*60/1000-palm*30/1000+(soft3(px,py,pz,300)-512)*60/512;k.shine=520;k.through=-1;if(near){k.bump=m_clamp(1500-foot*70,0,1100);}}
+export void hair_look(Look_ k,Stock_ s,int g0,int g1,int g2){k.r=300+g0/8;k.g=200+g1/900;k.b=130+g2/900;k.rough=600;k.shine=0;k.sheen=-1;if(s.which==0){k.r=200;}}
+export void blade_look(Paints p,Look_ k,int px,int py,int pz,int high,int own,int foot){p.rgb(k,p.floor);k.rough=900-(px+py+pz+high+own+foot)%2;k.shine=300;}
+export void ground_look(Paints p,Look_ k,int field,int px,int pz,int foot){p.rgb(k,p.floor);k.rough=820;k.shine=380;int v=(soft(px+9000000,pz+9000000,700)-512)*50/512;times_(k,1000+v,1000+v,1000+v);if(field==ON_GRASS&&foot<0){k.rough=900;}}
+export int k_bump_(int x,int y,int z,int matter,int g0,int g1,int g2,int axis){int cell=26;int m=5200;if(matter==OF_ROPE){return 0;}if(matter==OF_FLESH){cell=60;m=2600;x=g0*3;y=g1/4;z=g2;}if(matter==OF_TIMBER){x=g0;y=g1/9;z=g2;cell=30;}int o=axis*911111;return (soft3(x+o,y+o,z,cell)-512)*m/512;}
+export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay,int az,int px,int py,int pz,int foot,bool near){
+    int m=s.matter;
+    if(m==OF_SKIN){skin_look(k,s,g0,g1,g2,px,py,pz,foot,near);return;}
+    if(m==OF_NAIL){ // g0 across, g1 along: a pale half moon at the root, pink over its bed, white where it is free
+        int w=m_min(s.which,500)*40/100;k.r=2250-w*2;k.g=1330-w*13/10;k.b=1090-w;int moon=m_clamp((250-g1-g0*g0/7000)*4,0,330);tint_to(k,2400,1750,1550,moon);int free=m_clamp((g1-880+(1000-g0*g0/1000)*20/1000)*22,0,850);tint_to(k,2650,2400,2080,free);if(m_abs(g0)>930){times_(k,900,820,800);}
+        int rib=(soft(g0*4+90000,g1/6+9000,60)-512)*24/512;times_(k,1000+rib,1000+rib,1000+rib);k.rough=300;k.shine=640;return;}
+    if(m==OF_ROPE){ // g0 along, g1 round, g2 which strand: yarns lying slantwise, a little fuzzy
+        p.rgb(k,s.which);int y=(g0+g1*2+900000)%46;int v=m_abs(y-23)*14;int d=(soft(g0/3+90000,g1*2+g2*7777+90000,26)-512)*260/512;times_(k,640+v+d,620+v+d,590+v+d);k.rough=880;k.shine=360;k.sheen=900;return;}
+    if(m==OF_FLESH){ // g0 across the fibres, g1 along them, g2 how hard at work, thousandths
+        int v=(soft(g0*2+90000,g1/9+90000,24)-512)*260/512+(soft(g0+90000,g1/14+90000,80)-512)*160/512;k.r=820+g2*900/1000;k.g=105+g2*130/1000;k.b=85+g2*60/1000;times_(k,1000+v,1000+v,1000+v);k.rough=360;k.shine=700;k.bump=420;return;}
+    if(m==OF_KEY){p.rgb(k,s.which);k.rough=s.extra;k.shine=700;return;}
+    if(m==OF_PAPER){ // g0 along, g1 across: old cream paper, printed in dull gold with small stars and a dot between each four. Drawn for this library, not after any maker's
+        p.rgb(k,s.which);int u=(g0+560000)%56-28;int v=(g1+560000)%56-28;int a=m_abs(u);int b=m_abs(v);bool star=a*b*3+(a+b)*4<72||(a<7&&b<7&&a+b<9);int c=28-a;int d=28-b;bool gold=star||c*c+d*d<14;
+        int old=(soft(g0/2+90000,g1+90000,70)-512)*170/512;times_(k,1000+old,1000+old,1000+old*13/10);k.rough=820;k.shine=300;if(gold){times_(k,620,470,250);k.rough=460;k.shine=1500;}return;}
+    if(m==OF_TIMBER){p.rgb(k,s.which);int v=(soft(g0+90000,g1/22+g2/2+90000,30)-512)*330/512+(soft(g0/2+90000,g1/40+g2/3+90000,120)-512)*240/512;times_(k,1000+v,1000+v*11/10,1000+v*12/10);k.rough=380;k.shine=620;k.bump=160;return;}
+    if(m==OF_VARNISH){ // wood under clear varnish: g0 across the grain, g1 along it. extra 1: maple, whose fibres wave, so that it is light and dark in bands
+        p.rgb(k,s.which);int v=(soft(g0+90000,g1/22+g2/2+90000,26)-512)*230/512+(soft(g0/2+90000,g1/40+g2/3+90000,120)-512)*120/512;if(s.extra==1){v=v/3;int wave=g1+g0/6+(soft(g0/2+90000,g1/2+90000,220)-512)*260/512;v+=(fine_sin(wave*WHOLE_TURN/230)>>10)*190/1024*(500+soft(g0/3+90000,g1/3+70000,150))/1024;}times_(k,1000+v,1000+v*13/10,1000+v*16/10);k.rough=210;k.shine=1000;k.bump=60;return;}
+    if(m==OF_STEEL){p.rgb(k,s.which);k.rough=s.extra;k.shine=5200;int v=(soft3(px,py,pz,110)-512)*120/512;times_(k,1000+v,1000+v,1000+v);return;}
+    if(m==OF_CLOTH){p.rgb(k,s.which);int u=(g0+320000)%30;int w=(g1+320000)%30;if(near&&foot<14&&(u<8)!=(w<8)){times_(k,800,800,800);}int v=(soft3(g0+90000,g1+90000,g2+90000,600)-512)*60/512;times_(k,1000+v,1000+v,1000+v);k.rough=780;k.shine=450;k.sheen=1500;return;}
+    p.rgb(k,s.which);k.rough=s.extra;k.shine=600;if(ax==ay&&ay==az&&foot<0){k.rough=900;}}
+// The room: one large soft lamp above and to one side, a weaker one behind to light the edges, and a plain wall that fades.
+export void heaven_(Camera_ c,int dx,int dy,int dz,int ox,int oy,int oz,bool first){
+    if(first){int l=m_clamp(700+(dy>>10)*7/10+(ox+oy+oz)%2,150,1500);c.r=c.paints.lin[(c.paints.back>>16)&255]*l/1000/4;c.g=c.paints.lin[(c.paints.back>>8)&255]*l/1000/4;c.b=c.paints.lin[c.paints.back&255]*l/1000/4;return;}
+    int x=dx>>10;int y=dy>>10;int z=dz>>10;c.r=150+m_max(y,0)*110/1024;c.g=152+m_max(y,0)*112/1024;c.b=165+m_max(y,0)*125/1024;
+    int key=(x*(c.sun.x>>10)+y*(c.sun.y>>10)+z*(c.sun.z>>10))>>10;if(key>760){int w=m_min((key-760)*9,1000);c.r+=2400*w/1000;c.g+=2350*w/1000;c.b+=2250*w/1000;}
+    int rim=(-x*(c.sun.x>>10)+y*420-z*(c.sun.z>>10))>>10;if(rim>640){int w=m_min((rim-640)*8,1000);c.r+=820*w/1000;c.g+=930*w/1000;c.b+=1150*w/1000;}}
+// A camera in the room, looking at `to` from `far` millimetres away.
+export Camera_ hand_camera(P3 to,int yaw,int up,int far,int lens,int back,int floor){int a=yaw*WHOLE_TURN/360;int e=up*WHOLE_TURN/360;int ce=fine_cos(e)>>10;P3 d=p3((fine_sin(a)>>10)*ce,fine_sin(e),(fine_cos(a)>>10)*ce);Camera_ c=camera_at(along_by(to,d,far*PER_MM),to,lens,0,studio(back,floor));c.field=ON_COURT;int b=a-7300;c.sun=one_long(p3(fine_sin(b),700000,fine_cos(b)));c.sun_r=700;c.sun_g=690;c.sun_b=660;return c;}

@@ -1,0 +1,31 @@
+<!DOCTYPE html><html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Windward Horizon | Topsail schooner</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:clamp(12px,3vw,34px);max-width:1290px;background:#091727;color:#f4ede0;font:18px/1.45 system-ui,sans-serif}header,section,aside{display:flex;align-items:center;justify-content:space-between;gap:12px}header b,small,output{font-size:14px;color:#90cfd6;font-weight:700;letter-spacing:.06em}h1,h2{margin:4px 0;font-size:32px}nav{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:18px 0}button{background:#142940;color:inherit;border:1px solid #547490;font-size:15px;border-radius:6px;min-height:44px;padding:6px 12px;cursor:pointer}button[aria-pressed=true]{background:#ffae6a;color:#091727;border-color:#ffae6a}button:focus-visible,button:hover{outline:2px solid #90cfd6;outline-offset:2px}main{display:grid;grid-template-columns:2.25fr 1fr;gap:3%;align-items:center}img{width:100%;display:block;cursor:grab;touch-action:pan-y;border-radius:8px}img:active{cursor:grabbing}p{margin:10px 0}hr{border:0;border-top:1px solid #35506c;margin:18px 0}#category{color:#ffae6a}aside{margin:14px 0;flex-wrap:wrap;gap:7px}output{margin-left:auto}footer{font-size:14px;color:#a8c7db}figure{margin:0}
+@media(max-width:900px){main{display:block}nav{grid-template-columns:repeat(3,1fr);gap:5px}button{font-size:14px;padding:4px 7px}article{margin:20px 0}header b{font-size:12px;text-align:right}h1,h2{font-size:26px}main{font-size:16px}}
+</style>
+<header><h1>Windward</h1><b>KEEL &nbsp; / &nbsp; TOPSAIL SCHOONER &nbsp; • &nbsp; HORIZON</b></header>
+<nav aria-label="Sail selection"></nav>
+<main><figure><img draggable="false" width="720" style="height:auto;aspect-ratio:720/500" alt="Schooner"><aside>
+<button id="left">Turn left</button><button id="right">Turn right</button><button id="side">Broadside</button><button id="bow">Bow</button><button id="reset">Reset</button><output></output></aside>
+<footer>Drag across the ship or use the arrow keys to turn. Press 1–6 to choose a sail.</footer></figure>
+<article aria-live="polite"><small id="category"></small><h2></h2><p id="body"></p><hr><small>ON DECK</small><p id="tip"></p></article></main>
+<script>
+const labels=[["Fore topsail", "SQUARE RIG", "Look high on the forward mast. The topsail hangs from a yard that runs across the ship. Its lower corners stretch out towards the yard below.", "The yards are braced round to change the angle of the sail. Rotate the model to see the yard from the bow."], ["Jib", "HEADSAIL", "Follow the bowsprit out past the bow. The outer triangle is the jib. Its forward edge runs up towards the foremast.", "Compare the two triangles. The jib starts farther out along the bowsprit than the staysail."], ["Fore staysail", "HEADSAIL", "The inner triangle sits between the jib and the foremast. Its forward edge follows the forestay, a line supporting the mast from ahead.", "Find its tack, the lower forward corner. It lies close to the bow, well inboard of the jib's tack."], ["Foresail", "FORE-AND-AFT RIG", "The foresail fills the space between the two masts. Its upper edge is carried by a sloping spar called a gaff.", "On this schooner the foresail has no boom. Follow its free lower edge aft to the clew, where the sheet attaches."], ["Mainsail", "FORE-AND-AFT RIG", "The largest sail is set on the after mast. A gaff supports its head and a long boom carries its foot out over the stern.", "Look for the two corners along the gaff. The throat is close to the mast. The peak is the high outer corner."], ["Gaff topsail", "FORE-AND-AFT RIG", "This triangular sail fills the space above the mainsail's gaff. It reaches up the main topmast, adding canvas high above the deck.", "Compare it with the square fore topsail. Both are topsails, but this one lies along the ship and has no square yard."]],frames=SHEET_DATA;
+let k=0,a=1,anchor=null;
+const q=s=>document.querySelector(s),picture=q('img');
+const tabs=labels.map(([name],i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{k=i;paint()};q('nav').append(b);return b});
+function paint(){
+ const [name,type,body,tip]=labels[k];
+ picture.src=frames[a*6+k];picture.alt='Schooner at '+a*22.5+' degrees. Highlighted sail — '+name;
+ q('output').textContent='ORBIT  '+a*22.5+'°';q('h2').textContent=name;q('#category').textContent='0'+(k+1)+'    /    '+type;q('#body').textContent=body;q('#tip').textContent=tip;
+ tabs.forEach((b,i)=>b.setAttribute('aria-pressed',k===i))
+}
+function rotate(x){a=(x+16)%16;paint()}
+q('#left').onclick=()=>rotate(a-1);q('#right').onclick=()=>rotate(a+1);
+q('#side').onclick=()=>rotate(0);q('#bow').onclick=()=>rotate(4);q('#reset').onclick=()=>rotate(1);
+picture.onpointerdown=e=>{anchor=e.clientX;picture.setPointerCapture(e.pointerId)};
+picture.onpointermove=e=>{if(anchor===null)return;let d=e.clientX-anchor;if(Math.abs(d)>picture.clientWidth/16){anchor=e.clientX;rotate(a+Math.sign(d))}};
+picture.onpointerup=picture.onpointercancel=picture.onlostpointercapture=()=>anchor=null;
+window.onkeydown=e=>{if(e.ctrlKey||e.altKey||e.metaKey)return;if(e.key==='ArrowLeft')rotate(a-1);if(e.key==='ArrowRight')rotate(a+1);if(/^[1-6]$/.test(e.key)){k=Number(e.key)-1;paint()}};
+paint()
+</script></html>

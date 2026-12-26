@@ -31,10 +31,16 @@ import sys
 import tempfile
 import unicodedata
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 ROOT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CAPSTANC = sys.argv[2] if len(sys.argv) > 2 and not sys.argv[2].startswith("--") else ""
 NATIVE = "--native" in sys.argv
-CC = os.environ.get("CC", "cc")
+CC = CAPSTAN_LINK
 PINNED = "15.1.0"
 errors: list[str] = []
 

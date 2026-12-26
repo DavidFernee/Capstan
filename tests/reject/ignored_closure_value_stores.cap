@@ -1,0 +1,35 @@
+// expect: error[CWE-252]: 'xs' shares an object with 'again', which may hold, passed with it to a call through fn(Saved) -> void, the Saved that save() returned
+// spec: types.enum types.list decl.closure decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A function value called with a result (B4 of #1188): its closure captured xs and may store the
+// result there, so xs (and every name sharing its object, the closure and its copy included) holds
+// it afterwards. Nothing reads them. A closure that captured nothing that can hold the result
+// stores nothing.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+int main() {
+    List<Saved> xs = new List<Saved>();
+    fn(Saved) -> void put = |Saved s| { xs.push(s); };
+    fn(Saved) -> void again = put;
+    again(save(-1));
+    List<int> ns = new List<int>();
+    fn(Saved) -> void count = |Saved s| {
+        ns.push(1);
+        match (s) {
+            case Written {}
+            case Unchanged {}
+        }
+    };
+    count(save(-2));
+    return ns.len();
+}

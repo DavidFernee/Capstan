@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""bench/limits.py check refuses every way of raising a native benchmark limit.
+"""bench/limits.py check refuses every way of raising a benchmark counter limit.
 
 In a scratch git repository holding a copy of bench/limits.py, a base ledger is committed and
 then changed. The check must accept an unchanged ledger and a ledger with a tighter row
-appended, and refuse: a row edited in place (its counts rewritten, so its own ratio and limit
-still agree), a tighter later row deleted, a looser row appended, and an unreadable base.
+appended, and refuse: a row edited in place (its figure rewritten, so its own limit still
+agrees), a tighter later row deleted, a looser row appended, a limit that does not follow from
+its figure (including a collection count given the 5% rounding of a byte count), a missing
+counter, an unknown backend, a counter its backend does not have (code_bytes for the C
+backend), and an unreadable base. The two rounding rules are checked at their edges.
 
   python3 -I tests/unit/bench_limits.py ROOT
 """
@@ -18,29 +21,47 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parents[2])
-HEADER = "date\tcommit\tbenchmark\tcc\tnative_ir\tc_ir\tratio\tlimit"
+HEADER = "date\tcommit\tbenchmark\tbackend\tcounter\tvalue\tlimit"
+COMMON = ("allocated_bytes", "minor", "full", "peak_heap")
+COUNTERS = {"native": COMMON + ("code_bytes",), "c-gcc": COMMON, "c-clang": COMMON}
 
 
-def row(date: str, bench: str, cc: str, native_ir: int, c_ir: int) -> str:
+def row(date: str, bench: str, backend: str, counter: str, value: int, limit: int | None = None) -> str:
     sys.path.insert(0, str(ROOT / "bench"))
     import limits  # noqa: E402  (the module under test, for its rounding rule)
-    ratio = limits.ratio_of(native_ir, c_ir)
-    return "\t".join([date, "abcdef12", bench, cc, str(native_ir), str(c_ir), ratio, limits.limit_of(ratio)])
+    lim = limits.limit_of(counter, value) if limit is None else limit
+    return "\t".join([date, "abcdef12", bench, backend, counter, str(value), str(lim)])
 
 
 def main() -> int:
     base_rows = [HEADER]
-    for cc in ("gcc", "clang"):
-        base_rows.append(row("2026-12-13", "a", cc, 1000, 100))   # 10.000 -> 10.50
-    base_rows.append(row("2026-12-14", "a", "gcc", 800, 100))      # 8.000 -> 8.40, tighter
+    for backend, counters in COUNTERS.items():
+        for counter in counters:
+            base_rows.append(row("2026-12-13", "a", backend, counter, 1000))   # limit 1050
+    base_rows.append(row("2026-12-14", "a", "native", "allocated_bytes", 800))  # limit 840, tighter
+    n = len(base_rows)
     cases = {
         "unchanged": (base_rows, True),
-        "a tighter row appended": (base_rows + [row("2026-12-15", "a", "gcc", 700, 100)], True),
-        "a row edited in place": ([base_rows[0], base_rows[1], base_rows[2], row("2026-12-14", "a", "gcc", 900, 100)], False),
-        "a tighter later row deleted": (base_rows[:3], False),
-        "a looser row appended": (base_rows + [row("2026-12-15", "a", "gcc", 950, 100)], False),
+        "a tighter row appended": (base_rows + [row("2026-12-15", "a", "native", "allocated_bytes", 700)], True),
+        "a row edited in place": (base_rows[:n - 1] + [row("2026-12-14", "a", "native", "allocated_bytes", 900)], False),
+        "a tighter later row deleted": (base_rows[:n - 1], False),
+        "a looser row appended": (base_rows + [row("2026-12-15", "a", "native", "allocated_bytes", 820)], False),
+        "a limit that does not follow from its figure": (base_rows + [row("2026-12-15", "a", "c-gcc", "minor", 900, 1000)], False),
+        "an unknown backend": (base_rows + [row("2026-12-15", "a", "c-tcc", "minor", 900)], False),
+        "an unknown counter": (base_rows + [row("2026-12-15", "a", "native", "cycles", 900)], False),
+        "code_bytes for the C backend": (base_rows + [row("2026-12-15", "a", "c-gcc", "code_bytes", 900)], False),
+        "a full count given the byte rounding": (base_rows + [row("2026-12-15", "a", "c-gcc", "full", 5, 6)], False),
+        "a full count with its own rule": (base_rows + [row("2026-12-15", "a", "c-gcc", "full", 5)], True),
     }
     failures = []
+    sys.path.insert(0, str(ROOT / "bench"))
+    import limits  # noqa: E402
+    for counter, value, want in (("minor", 0, 0), ("full", 1, 1), ("full", 5, 5), ("minor", 19, 19),
+                                 ("minor", 20, 21), ("minor", 39, 40), ("minor", 40, 42),
+                                 ("allocated_bytes", 0, 0), ("allocated_bytes", 1, 2), ("peak_heap", 20, 21),
+                                 ("code_bytes", 348, 366), ("allocated_bytes", 100, 105)):
+        if limits.limit_of(counter, value) != want:
+            failures.append(f"limit_of({counter}, {value}) = {limits.limit_of(counter, value)}, expected {want}")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k != "CAPSTAN_LIMITS_BASE"}
     env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
                GIT_COMMITTER_EMAIL="t@example.invalid", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
@@ -49,7 +70,7 @@ def main() -> int:
         (repo / "bench").mkdir()
         shutil.copy(ROOT / "bench" / "limits.py", repo / "bench" / "limits.py")
         (repo / "bench" / "a.cap").write_text("int main() { return 0; }\n")
-        ledger = repo / "bench" / "native-limits.tsv"
+        ledger = repo / "bench" / "counter-limits.tsv"
 
         def git(*args: str) -> str:
             return subprocess.run(["git", "-C", str(repo), *args], env=env, check=True, text=True,
@@ -73,23 +94,31 @@ def main() -> int:
             if (r.returncode == 0) != accept:
                 failures.append(f"{name}: {'refused' if accept else 'accepted'}: {r.stdout.strip()}")
         ledger.write_text("# comment\n" + "\n".join(base_rows) + "\n")
+        missing = [r for r in base_rows if "\tc-clang\tfull\t" not in r]
+        ledger.write_text("\n".join(missing) + "\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "a counter missing")
+        r = check(git("rev-parse", "HEAD"))
+        if r.returncode == 0 or "no full limit for c-clang" not in r.stdout:
+            failures.append(f"a missing counter: accepted or not named: {r.stdout.strip()}")
+        ledger.write_text("# comment\n" + "\n".join(base_rows) + "\n")
         for name, b in (("a base that is not a commit", "0" * 40), ("no base and no origin/main", None)):
             r = check(b)
             if r.returncode == 0:
                 failures.append(f"{name}: accepted")
-        r = subprocess.run([sys.executable, "-I", str(repo / "bench" / "limits.py"), "get", "a", "gcc"], env=env,
-                           text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if r.returncode != 0 or r.stdout.strip() != "8.40":
-            failures.append(f"get a gcc: {r.returncode} {r.stdout.strip()!r}, expected 8.40")
+        r = subprocess.run([sys.executable, "-I", str(repo / "bench" / "limits.py"), "get", "a", "native", "allocated_bytes"],
+                           env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if r.returncode != 0 or r.stdout.strip() != "840":
+            failures.append(f"get a native allocated_bytes: {r.returncode} {r.stdout.strip()!r}, expected 840")
         ledger.write_text(ledger.read_text() + "broken\trow\n")
-        r = subprocess.run([sys.executable, "-I", str(repo / "bench" / "limits.py"), "get", "a", "gcc"], env=env,
-                           text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        r = subprocess.run([sys.executable, "-I", str(repo / "bench" / "limits.py"), "get", "a", "native", "minor"],
+                           env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if r.returncode == 0:
             failures.append("get on a malformed ledger succeeded")
     if failures:
         print("\n".join(failures))
         return 1
-    print(f"native benchmark limits: {len(cases) + 2} ledger cases; edits, deletions, raises and an unreadable base are refused")
+    print(f"benchmark counter limits: {len(cases) + 3} ledger cases; edits, deletions, raises, a missing counter and an unreadable base are refused")
     return 0
 
 

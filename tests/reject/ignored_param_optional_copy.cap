@@ -1,0 +1,38 @@
+// expect: error[CWE-252]: 'o' holds the unread result held in 'p'
+// spec: types.enum types.list types.optional decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// Passing a parameter's object on does not read what the function stored in it, also through an
+// optional copy of it, or through what if (let ...) unwraps from that copy (review of #1155, B5
+// of #1188).
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+void ignore_opt(List<Saved>? o) {
+}
+void ignore_list(List<Saved> o) {
+}
+void fill(List<Saved> p) {
+    p.push(save(-1));
+    List<Saved>? o = p;
+    ignore_opt(o);
+}
+void fill2(List<Saved> p) {
+    p.push(save(-2));
+    List<Saved>? o = p;
+    if (let l = o) { ignore_list(l); }
+}
+int main() {
+    List<Saved> xs = new List<Saved>();
+    fill(xs);
+    fill2(xs);
+    return count_written(xs);
+}
