@@ -4,39 +4,200 @@
 //
 // A face is a ring of corners, anticlockwise from outside. Edges keep their middle, direction (one of a short list, for two parallel
 // edges point one way) and half length. The short list is what makes comparing two solids quick: a brick has three directions.
-export struct Solid { List<int> v;int nv;List<int> fn;List<int> fd;List<int> fs;List<int> fc;List<int> fi;int nf;    // corners; faces: normals, distance from the centre, where each ring starts, how many, the rings
-    List<int> dir;int nd;List<int> em;List<int> ed;List<int> eh;int ne;bool brick;int hx;int hy;int hz; }            // directions; edges: middle, which direction, half length
-Solid no_solid(){return new Solid{v:new List<int>(),nv:0,fn:new List<int>(),fd:new List<int>(),fs:new List<int>(),fc:new List<int>(),fi:new List<int>(),nf:0,dir:new List<int>(),nd:0,em:new List<int>(),ed:new List<int>(),eh:new List<int>(),ne:0,brick:false,hx:0,hy:0,hz:0};}
-export Solid round_solid(){return no_solid();}
-export Solid brick_(int hx,int hy,int hz){List<int> p=new List<int>();for(int i=0;i<8;i+=1){int x=hx;int y=hy;int z=hz;if((i&1)==0){x=-x;}if((i&2)==0){y=-y;}if((i&4)==0){z=-z;}p.push(x);p.push(y);p.push(z);}Solid s=wrap_(p);s.brick=true;s.hx=hx;s.hy=hy;s.hz=hz;return s;}
-export Solid prism_(int radius,int half,int sides){List<int> p=new List<int>();for(int i=0;i<sides;i+=1){int a=Q_ONE/sides*i;a=q_mul(a,1686629713);for(int k=0;k<2;k+=1){p.push(f_mul(radius,q_to_f(q_cos(a))));p.push(f_mul(radius,q_to_f(q_sin(a))));if(k==0){p.push(-half);}else{p.push(half);}}}return wrap_(p);}
-// The tightest solid round some points, at most 64 of them. Every plane through three points with all the rest behind it is a face.
-// Points inside, or on a face or edge but not at a corner, are left out.
-export Solid wrap_(List<int> p){
-    Solid s=no_solid();int n=p.len()/3;if(n>64){n=64;}int size=1;for(int i=0;i<n*3;i+=1){size=f_most(size,f_abs(p[i]));}int slack=size/200000+8;List<bool> used=new List<bool>(n,false);List<int> rings=new List<int>();
-    for(int i=0;i<n;i+=1){for(int j=i+1;j<n;j+=1){for(int k=j+1;k<n;k+=1){
-        int ux=p[j*3]-p[i*3];int uy=p[j*3+1]-p[i*3+1];int uz=p[j*3+2]-p[i*3+2];int vx=p[k*3]-p[i*3];int vy=p[k*3+1]-p[i*3+1];int vz=p[k*3+2]-p[i*3+2];
-        // Made about one metre across first, so that a pebble's normals are as good as a boulder's.
-        ux=f_div(ux,size);uy=f_div(uy,size);uz=f_div(uz,size);vx=f_div(vx,size);vy=f_div(vy,size);vz=f_div(vz,size);
-        int x=f_mul(uy,vz)-f_mul(uz,vy);int y=f_mul(uz,vx)-f_mul(ux,vz);int z=f_mul(ux,vy)-f_mul(uy,vx);int l=f_length(x,y,z);if(l<F_ONE/2000){continue;}x=f_div(x,l);y=f_div(y,l);z=f_div(z,l);
-        int d=f_dot(x,y,z,p[i*3],p[i*3+1],p[i*3+2]);int most=-size*4;int least=size*4;for(int q=0;q<n;q+=1){int e=f_dot(x,y,z,p[q*3],p[q*3+1],p[q*3+2])-d;most=f_most(most,e);least=f_least(least,e);}
-        if(least>= -slack&&most>slack){x=-x;y=-y;z=-z;d=-d;most=-least;}else if(most>slack){continue;}
-        bool known=false;for(int f=0;f<s.nf;f+=1){if(f_dot(x,y,z,s.fn[f*3],s.fn[f*3+1],s.fn[f*3+2])>F_ONE-F_ONE/200000){known=true;}}if(known){continue;}
-        // The corners of this face in order round its middle: go from each to the one with all others on the left.
-        List<int> on=new List<int>();for(int q=0;q<n;q+=1){if(f_abs(f_dot(x,y,z,p[q*3],p[q*3+1],p[q*3+2])-d)<=slack){on.push(q);}}
-        int first=on[0];for(int q=1;q<on.len();q+=1){if(p[on[q]*3]<p[first*3]||(p[on[q]*3]==p[first*3]&&(p[on[q]*3+1]<p[first*3+1]||(p[on[q]*3+1]==p[first*3+1]&&p[on[q]*3+2]<p[first*3+2])))){first=on[q];}}
-        int start=rings.len();int now=first;for(int turn=0;turn<on.len()+1;turn+=1){rings.push(now);used[now]=true;int next=-1;
-            for(int q=0;q<on.len();q+=1){int c=on[q];if(c==now){continue;}if(next<0){next=c;continue;}int side=turn_side(p,now,next,c,x,y,z,size);if(side<-slack||(f_abs(side)<=slack&&f_apart_(p,now,c)>f_apart_(p,now,next))){next=c;}}
-            now=next;if(now==first){break;}}
-        s.fn.push(x);s.fn.push(y);s.fn.push(z);s.fd.push(d);s.fs.push(start);s.fc.push(rings.len()-start);s.nf+=1;}}}
-    List<int> name_=new List<int>(n,-1);for(int i=0;i<n;i+=1){if(used[i]){name_[i]=s.nv;s.nv+=1;for(int c=0;c<3;c+=1){s.v.push(p[i*3+c]);}}}
-    for(int i=0;i<rings.len();i+=1){s.fi.push(name_[rings[i]]);}
-    for(int f=0;f<s.nf;f+=1){for(int i=0;i<s.fc[f];i+=1){int a=s.fi[s.fs[f]+i];int b=s.fi[s.fs[f]+(i+1)%s.fc[f]];if(a>b){continue;}          // every edge is met twice, once each way
-        int x=s.v[b*3]-s.v[a*3];int y=s.v[b*3+1]-s.v[a*3+1];int z=s.v[b*3+2]-s.v[a*3+2];int l=f_length(x,y,z);int ux=f_div(x,l);int uy=f_div(y,l);int uz=f_div(z,l);int which=-1;
-        for(int k=0;k<s.nd;k+=1){if(f_abs(f_dot(ux,uy,uz,s.dir[k*3],s.dir[k*3+1],s.dir[k*3+2]))>F_ONE-F_ONE/200000){which=k;}}if(which<0){which=s.nd;s.nd+=1;s.dir.push(ux);s.dir.push(uy);s.dir.push(uz);}
-        for(int c=0;c<3;c+=1){s.em.push((s.v[a*3+c]+s.v[b*3+c])/2);}s.ed.push(which);s.eh.push(l/2);s.ne+=1;}}
+// corners; faces: normals, distance from the centre, where each ring starts, how many, the rings
+export struct Solid {
+    List<int> v;
+    int nv;
+    List<int> fn;
+    List<int> fd;
+    List<int> fs;
+    List<int> fc;
+    List<int> fi;
+    int nf;
+    // directions; edges: middle, which direction, half length
+    List<int> dir; int nd; List<int> em; List<int> ed; List<int> eh; int ne; bool brick; int hx; int hy; int hz; }
+Solid no_solid() {
+    return new Solid{v: new List<int>(), nv: 0, fn: new List<int>(), fd: new List<int>(), fs: new List<int>(),
+        fc: new List<int>(), fi: new List<int>(), nf: 0, dir: new List<int>(), nd: 0, em: new List<int>(),
+        ed: new List<int>(), eh: new List<int>(), ne: 0, brick: false, hx: 0, hy: 0, hz: 0};
+}
+export Solid round_solid() { return no_solid(); }
+export Solid brick_(int hx, int hy, int hz) {
+    List<int> p = new List<int>();
+    for (int i = 0; i < 8; i += 1) {
+        int x = hx;
+        int y = hy;
+        int z = hz;
+        if ((i & 1) == 0) { x = -x; }
+        if ((i & 2) == 0) { y = -y; }
+        if ((i & 4) == 0) { z = -z; }
+        p.push(x);
+        p.push(y);
+        p.push(z);
+    }
+    Solid s = wrap_(p);
+    s.brick = true;
+    s.hx = hx;
+    s.hy = hy;
+    s.hz = hz;
     return s;
 }
-int turn_side(List<int> p,int o,int a,int b,int x,int y,int z,int size){int ux=f_div(p[a*3]-p[o*3],size);int uy=f_div(p[a*3+1]-p[o*3+1],size);int uz=f_div(p[a*3+2]-p[o*3+2],size);int vx=f_div(p[b*3]-p[o*3],size);int vy=f_div(p[b*3+1]-p[o*3+1],size);int vz=f_div(p[b*3+2]-p[o*3+2],size);
-    return f_mul(f_dot(f_mul(uy,vz)-f_mul(uz,vy),f_mul(uz,vx)-f_mul(ux,vz),f_mul(ux,vy)-f_mul(uy,vx),x,y,z),size);}
-int f_apart_(List<int> p,int a,int b){return f_length(p[a*3]-p[b*3],p[a*3+1]-p[b*3+1],p[a*3+2]-p[b*3+2]);}
+export Solid prism_(int radius, int half, int sides) {
+    List<int> p = new List<int>();
+    for (int i = 0; i < sides; i += 1) {
+        int a = Q_ONE / sides * i;
+        a = q_mul(a, 1686629713);
+        for (int k = 0; k < 2; k += 1) {
+            p.push(f_mul(radius, q_to_f(q_cos(a))));
+            p.push(f_mul(radius, q_to_f(q_sin(a))));
+            if (k == 0) { p.push(-half); } else { p.push(half); }
+        }
+    }
+    return wrap_(p);
+}
+// The tightest solid round some points, at most 64 of them. Every plane through three points with all the rest behind it is a face.
+// Points inside, or on a face or edge but not at a corner, are left out.
+export Solid wrap_(List<int> p) {
+    Solid s = no_solid();
+    int n = p.len() / 3;
+    if (n > 64) { n = 64; }
+    int size = 1;
+    for (int i = 0; i < n * 3; i += 1) { size = f_most(size, f_abs(p[i])); }
+    int slack = size / 200000 + 8;
+    List<bool> used = new List<bool>(n, false);
+    List<int> rings = new List<int>();
+    for (int i = 0; i < n; i += 1) { for (int j = i + 1; j < n; j += 1) { for (int k = j + 1; k < n; k += 1) {
+                int ux = p[j * 3] - p[i * 3];
+                int uy = p[j * 3 + 1] - p[i * 3 + 1];
+                int uz = p[j * 3 + 2] - p[i * 3 + 2];
+                int vx = p[k * 3] - p[i * 3];
+                int vy = p[k * 3 + 1] - p[i * 3 + 1];
+                int vz = p[k * 3 + 2] - p[i * 3 + 2];
+                // Made about one metre across first, so that a pebble's normals are as good as a boulder's.
+                ux = f_div(ux, size);
+                uy = f_div(uy, size);
+                uz = f_div(uz, size);
+                vx = f_div(vx, size);
+                vy = f_div(vy, size);
+                vz = f_div(vz, size);
+                int x = f_mul(uy, vz) - f_mul(uz, vy);
+                int y = f_mul(uz, vx) - f_mul(ux, vz);
+                int z = f_mul(ux, vy) - f_mul(uy, vx);
+                int l = f_length(x, y, z);
+                if (l < F_ONE / 2000) { continue; }
+                x = f_div(x, l);
+                y = f_div(y, l);
+                z = f_div(z, l);
+                int d = f_dot(x, y, z, p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+                int most = -size * 4;
+                int least = size * 4;
+                for (int q = 0; q < n; q += 1) {
+                    int e = f_dot(x, y, z, p[q * 3], p[q * 3 + 1], p[q * 3 + 2]) - d;
+                    most = f_most(most, e);
+                    least = f_least(least, e);
+                }
+                if (least >= -slack && most > slack) {
+                    x = -x;
+                    y = -y;
+                    z = -z;
+                    d = -d;
+                    most = -least;
+                } else if (most > slack) { continue; }
+                bool known = false;
+                for (int f = 0; f < s.nf; f += 1) {
+                    if (f_dot(x, y, z, s.fn[f * 3], s.fn[f * 3 + 1], s.fn[f * 3 + 2]) > F_ONE - F_ONE / 200000) { known = true; }
+                }
+                if (known) { continue; }
+                // The corners of this face in order round its middle: go from each to the one with all others on the left.
+                List<int> on = new List<int>();
+                for (int q = 0; q < n; q += 1) {
+                    if (f_abs(f_dot(x, y, z, p[q * 3], p[q * 3 + 1], p[q * 3 + 2]) - d) <= slack) { on.push(q); }
+                }
+                int first = on[0];
+                for (int q = 1; q < on.len(); q += 1) {
+                    if (p[on[q] * 3] < p[first * 3] || (p[on[q] * 3] == p[first * 3]
+                        && (p[on[q] * 3 + 1] < p[first * 3 + 1] || (p[on[q] * 3 + 1] == p[first * 3 + 1] && p[on[q] * 3 + 2] < p[first * 3 + 2])))) {
+                        first = on[q];
+                    }
+                }
+                int start = rings.len();
+                int now = first;
+                for (int turn = 0; turn < on.len() + 1; turn += 1) {
+                    rings.push(now);
+                    used[now] = true;
+                    int next = -1;
+                    for (int q = 0; q < on.len(); q += 1) {
+                        int c = on[q];
+                        if (c == now) { continue; }
+                        if (next < 0) {
+                            next = c;
+                            continue;
+                        }
+                        int side = turn_side(p, now, next, c, x, y, z, size);
+                        if (side < -slack || (f_abs(side) <= slack && f_apart_(p, now, c) > f_apart_(p, now, next))) { next = c; }
+                    }
+                    now = next; if (now == first) { break; } }
+                s.fn.push(x);
+                s.fn.push(y);
+                s.fn.push(z);
+                s.fd.push(d);
+                s.fs.push(start);
+                s.fc.push(rings.len() - start);
+                s.nf += 1;
+            }
+        }
+    }
+    List<int> name_ = new List<int>(n, -1);
+    for (int i = 0; i < n; i += 1) {
+        if (used[i]) {
+            name_[i] = s.nv;
+            s.nv += 1;
+            for (int c = 0; c < 3; c += 1) { s.v.push(p[i * 3 + c]); }
+        }
+    }
+    for (int i = 0; i < rings.len(); i += 1) { s.fi.push(name_[rings[i]]); }
+    // every edge is met twice, once each way
+    for (int f = 0; f < s.nf; f += 1) {
+        for (int i = 0; i < s.fc[f]; i += 1) {
+            int a = s.fi[s.fs[f] + i];
+            int b = s.fi[s.fs[f] + (i + 1) % s.fc[f]];
+            if (a > b) { continue; }
+            int x = s.v[b * 3] - s.v[a * 3];
+            int y = s.v[b * 3 + 1] - s.v[a * 3 + 1];
+            int z = s.v[b * 3 + 2] - s.v[a * 3 + 2];
+            int l = f_length(x, y, z);
+            int ux = f_div(x, l);
+            int uy = f_div(y, l);
+            int uz = f_div(z, l);
+            int which = -1;
+            for (int k = 0; k < s.nd; k += 1) {
+                if (f_abs(f_dot(ux, uy, uz, s.dir[k * 3], s.dir[k * 3 + 1], s.dir[k * 3 + 2])) > F_ONE - F_ONE / 200000) { which = k; }
+            }
+            if (which < 0) {
+                which = s.nd;
+                s.nd += 1;
+                s.dir.push(ux);
+                s.dir.push(uy);
+                s.dir.push(uz);
+            }
+            for (int c = 0; c < 3; c += 1) { s.em.push((s.v[a * 3 + c] + s.v[b * 3 + c]) / 2); }
+            s.ed.push(which);
+            s.eh.push(l / 2);
+            s.ne += 1;
+        }
+    }
+    return s;
+}
+int turn_side(List<int> p, int o, int a, int b, int x, int y, int z, int size) {
+    int ux = f_div(p[a * 3] - p[o * 3], size);
+    int uy = f_div(p[a * 3 + 1] - p[o * 3 + 1], size);
+    int uz = f_div(p[a * 3 + 2] - p[o * 3 + 2], size);
+    int vx = f_div(p[b * 3] - p[o * 3], size);
+    int vy = f_div(p[b * 3 + 1] - p[o * 3 + 1], size);
+    int vz = f_div(p[b * 3 + 2] - p[o * 3 + 2], size);
+    return f_mul(f_dot(f_mul(uy, vz) - f_mul(uz, vy), f_mul(uz, vx) - f_mul(ux, vz), f_mul(ux, vy) - f_mul(uy, vx), x,
+        y, z), size);
+}
+int f_apart_(List<int> p, int a, int b) {
+    return f_length(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]);
+}
