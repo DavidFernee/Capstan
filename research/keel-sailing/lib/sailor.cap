@@ -11,12 +11,12 @@
 // ends up in irons, and somebody late across the boat in a gybe goes swimming.
 //
 // Hiking: 713 newton metres about the ankles was measured of somebody of 75 kg and 1.8 m, right out (Taylor 2016), which is their weight 0.97 m beyond the strap.
-export const int SAILS=0;export const int STARTS_TACK=1;export const int CROSSES=2;export const int SETTLES=3;export const int BEARS_AWAY=4;export const int GYBES=5;export const int IN_IRONS=6;export const int STOPPED=7;export const int SWIMS=8;export const int ON_THE_BOARD=9;export const int CLIMBS_IN=10;
-export const int STRAP_OUT=qn(30,100);const int HIKES_MOST=qn(97,100);                     // where the strap is, from amidships: ASSUMED
+export const int SAILS=0;export const int STARTS_TACK=1;export const int CROSSES_OVER=2;export const int SETTLES=3;export const int BEARS_AWAY=4;export const int GYBES=5;export const int IN_IRONS=6;export const int STOPPED=7;export const int SWIMS=8;export const int ON_THE_BOARD=9;export const int CLIMBS_IN=10;
+export const int STRAP_OUT=qn(6,100);const int HIKES_MOST=qn(97,100);                     // where the strap is, from amidships: down the middle of the floor
 const int CROSS_SPEED=qn(15,10);const int TILLER_SPEED=qn(20,10);const int TILLER_MOST=qn(80,100);     // m/s; radians a second; radians, 46 degrees. Rudders in measured tacks moved through 39 to 62 degrees in all
 const int EASE_SPEED=qn(25,10);const int HAUL_SPEED=qn(12,10);                              // radians of boom a second
 const int RUNS_MOST=degrees(166);                         // dead before the wind a boom may come across by itself, so nobody steers it
-export struct Sailor { Boat b;int skill;int doing;int since;int want;int to;bool beating;int out;int tiller;int sheet;int helm;int tacks_done;int gybes_done;int capsizes;int irons;int missed;int tilt;int came;
+export struct Sailor { Boat b;int skill;int doing;int since;int want;int to;bool beating;int out;int tiller;int sheet;int helm;int tacks_done;int gybes_done;int capsizes;int irons;int missed;int tilt;int came;int furthest;
     int side(){if(self.b.true_angle()>0){return 1;}return -1;}
     void now(int d){self.doing=d;self.since=0;}
     void beats(int side){self.beating=true;self.want=side*degrees(43);}
@@ -26,7 +26,7 @@ export struct Sailor { Boat b;int skill;int doing;int since;int want;int to;bool
     void stops(){if(self.doing==SAILS){self.now(STOPPED);}}
     void sails_on(){if(self.doing==STOPPED){self.now(SAILS);}}
     // How far out this sailor can put their weight, towards one side.
-    int reach(){return STRAP_OUT+HIKES_MOST;}
+    int reach(){return self.furthest;}
     // ---- hands
     void hold_(int helm,int hz){self.helm=q_clamp(helm,-TILLER_MOST,TILLER_MOST);int most=TILLER_SPEED/hz;self.tiller=nearer_to(self.tiller,self.helm,most);self.b.rudder=self.tiller;}
     void haul_(int to,int hz){if(to<self.sheet){self.sheet=q_max(to,self.sheet-HAUL_SPEED/hz);}else{self.sheet=q_min(to,self.sheet+EASE_SPEED/hz);}self.b.sails[0].sheet(self.sheet);}
@@ -56,10 +56,10 @@ export struct Sailor { Boat b;int skill;int doing;int since;int want;int to;bool
         else if(self.doing==STARTS_TACK){
             // Slowly into the turn, then faster; the sheet in until the sail shakes; the body stays put until the boom comes in.
             int push=q_min(degrees(12)+q_mul(self.since,degrees(26)),q_mul(degrees(28),self.hurry_()));self.hold_(q_mul(q_int(-self.to),push),hz);self.haul_(degrees(8)+q_max(q_mul(q_int(2),q_abs(b.heel)-degrees(8)),0),hz);
-            if(q_abs(off)<degrees(12)+self.late_()||q_mul(q_int(self.to),off)>0){self.now(CROSSES);}
+            if(q_abs(off)<degrees(12)+self.late_()||q_mul(q_int(self.to),off)>0){self.now(CROSSES_OVER);}
             // She will not come round. Head to wind she is in irons; otherwise bear away, get going, and try again.
             if(self.since>q_int(6)){if(q_abs(off)<degrees(24)){self.irons+=1;self.now(IN_IRONS);}else{self.missed+=1;self.tilt=0;self.now(SETTLES);}}}
-        else if(self.doing==CROSSES){
+        else if(self.doing==CROSSES_OVER){
             self.hold_(q_mul(q_int(-self.to),degrees(26)),hz);self.haul_(degrees(16),hz);self.moves_over_(hz);
             if(q_mul(q_int(self.to),off)>degrees(34)){self.tacks_done+=1;if(self.beating){self.beats(self.to);}else{self.want=-self.want;}self.tilt=q_int(1)/2;self.now(SETTLES);}if(self.since>q_int(4)&&b.u<qn(3,10)){self.irons+=1;self.now(IN_IRONS);}}
         else if(self.doing==SETTLES){self.hold_(self.steers_(self.want),hz);self.balances_(hz);if(self.since>q_int(2)){self.now(SAILS);}}
@@ -90,5 +90,5 @@ export struct Sailor { Boat b;int skill;int doing;int since;int want;int to;bool
         self.out=nearer_to(self.out,0,CROSS_SPEED/hz);b.hands_out=self.out;b.rolling-=q_mul(b.rolling,qn(15,10))/hz;if(self.since>q_int(4)){self.want=q_mul(q_int(self.side()),degrees(60));self.beating=false;self.tilt=0;self.now(SETTLES);}}
     string reads(){return reading_(self.doing);}
 }
-export string reading_(int d){if(d==SAILS){return "sails";}if(d==STARTS_TACK){return "starts a tack";}if(d==CROSSES){return "crosses the boat";}if(d==SETTLES){return "settles her";}if(d==BEARS_AWAY){return "bears away";}if(d==GYBES){return "gybes";}if(d==IN_IRONS){return "is in irons";}if(d==STOPPED){return "has stopped her";}if(d==SWIMS){return "swims round";}if(d==ON_THE_BOARD){return "stands on the board";}return "climbs in";}
-export Sailor sailor(Boat b,int kg,int skill){b.crew=kg;skill=q_clamp(skill,0,1000);return new Sailor{b:b,skill:skill,doing:SAILS,since:0,want:degrees(43),to:1,beating:true,out:0,tiller:0,sheet:degrees(20),helm:0,tacks_done:0,gybes_done:0,capsizes:0,irons:0,missed:0,tilt:0,came:0};}
+export string reading_(int d){if(d==SAILS){return "sails";}if(d==STARTS_TACK){return "starts a tack";}if(d==CROSSES_OVER){return "crosses the boat";}if(d==SETTLES){return "settles her";}if(d==BEARS_AWAY){return "bears away";}if(d==GYBES){return "gybes";}if(d==IN_IRONS){return "is in irons";}if(d==STOPPED){return "has stopped her";}if(d==SWIMS){return "swims round";}if(d==ON_THE_BOARD){return "stands on the board";}return "climbs in";}
+export Sailor sailor(Boat b,int kg,int skill){b.crew=kg;skill=q_clamp(skill,0,1000);return new Sailor{b:b,skill:skill,doing:SAILS,since:0,want:degrees(43),to:1,beating:true,out:0,tiller:0,sheet:degrees(20),helm:0,tacks_done:0,gybes_done:0,capsizes:0,irons:0,missed:0,tilt:0,came:0,furthest:STRAP_OUT+HIKES_MOST};}

@@ -47,7 +47,7 @@ export struct Boat { string name;int kg;int length;int beam;int turns_like;int r
         int fx=0;int fy=0;int turn=0;int lean=0;
         for(int i=0;i<self.sails.len();i+=1){Sail e=self.sails[i];
             int along=e.along;if(!e.yard()){along+=q_mul(e.foot/2,Q_ONE-q_cos(e.turn));}
-            int x=wx-self.u;int y=q_mul(wy-self.v-q_mul(self.turning,along)-q_mul(self.rolling,q_mul(e.up,c)),upright);swing_(e,x,y,hz);if(e.set<=0){e.p=still_();continue;}
+            int x=wx-self.u;int y=q_mul(wy-self.v-q_mul(self.turning,along)-q_mul(self.rolling,q_mul(e.up,c)),upright);boom_swings_(e,x,y,hz);if(e.set<=0){e.p=still_();continue;}
             int tx=-q_cos(e.turn);int ty=q_sin(e.turn);if(e.yard()){tx=-q_sin(e.turn);ty=q_cos(e.turn);}
             Push p=sail_push(e.f,q_mul(e.area,e.set),e.spread,x,y,tx,ty);if(self.on_her_side()){p.x=0;p.y=0;}e.p=p;int side=q_mul(p.y,upright);
             int aside=q_mul(e.up,s);if(!e.yard()){aside+=q_mul(q_mul(e.foot/2,q_sin(e.turn)),upright);}
@@ -71,5 +71,5 @@ export struct Boat { string name;int kg;int length;int beam;int turns_like;int r
 export int waves_of(int blows){return q_div(q_mul(q_mul(blows,blows),qn(21,100)),EARTHS_PULL);}
 int read_whole_(List<int> l,int each,int a){int n=l.len()-1;int k=q_div(q_max(a,0),each);int i=k/Q_ONE;if(i>=n){return l[n];}return l[i]+q_mul(l[i+1]-l[i],k-i*Q_ONE);}
 // The wind blows a sail out to leeward until its sheet stops it, its middle no faster than the wind itself goes. Yards are moved by hands: lib/yards.
-void swing_(Sail e,int x,int y,int hz){if(e.yard()){return;}int to=q_clamp(turned_to(bearing_of(y,-x)),e.lo,e.hi);int most=q_div(long_of(x,y)*16/10,e.foot)/hz;int was=e.turn;e.turn=nearer_to(was,to,most);e.swings=(e.turn-was)*hz;}
+void boom_swings_(Sail e,int x,int y,int hz){if(e.yard()){return;}int to=q_clamp(turned_to(bearing_of(y,-x)),e.lo,e.hi);int most=q_div(long_of(x,y)*16/10,e.foot)/hz;int was=e.turn;e.turn=nearer_to(was,to,most);e.swings=(e.turn-was)*hz;}
 export List<int> thousandths(string s,int of_){List<int> l=whole_row(s);List<int> r=new List<int>();for(int i=0;i<l.len();i+=1){r.push(qn(l[i],1000)*of_/1000);}return r;}
