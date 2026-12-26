@@ -56,7 +56,7 @@ export struct Rig { At_ pelvis;At_ waist;At_ chest;At_ neck;At_ head;List<At_> n
     void shift(int x,int y,int z){List<At_> l=self.all();for(int i=0;i<l.len();i+=1){l[i].o=p3(l[i].o.x+x,l[i].o.y+y,l[i].o.z+z);}for(int i=0;i<self.rods.len();i+=1){self.rods[i]=and_to_(self.rods[i],p3(x,y,z));}for(int i=0;i<self.joints.len();i+=1){self.joints[i]=and_to_(self.joints[i],p3(x,y,z));}}
     List<At_> all(){List<At_> l=new List<At_>();l.push(self.pelvis);l.push(self.waist);l.push(self.chest);l.push(self.neck);l.push(self.head);for(int s=0;s<2;s+=1){l.push(self.upper[s]);l.push(self.fore[s]);l.push(self.hand[s]);l.push(self.thigh[s]);l.push(self.shin[s]);l.push(self.foot[s]);}for(int i=0;i<self.nape.len();i+=1){l.push(self.nape[i]);}l.push(self.level);l.push(self.straight);return l;}
 }
-P3 and_to_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
+export P3 and_to_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
 P3 less_to_(P3 a,P3 b){return p3(a.x-b.x,a.y-b.y,a.z-b.z);}
 export P3 spun_(P3 a,P3 b,int si,int co){return p3((a.x*co+b.x*si)>>20,(a.y*co+b.y*si)>>20,(a.z*co+b.z*si)>>20);}
 export P3 less_(P3 a){return p3(-a.x,-a.y,-a.z);}
@@ -123,3 +123,8 @@ export Rig rigged_(Physique b,Stance p,At_ hd,List<int> working){
 // How far along the way from a to b a place is, from a; and how far from the line between them.
 export int onward_(P3 p,P3 a,P3 b){P3 w=one_long(less(b,a));return dot_(less(p,a),w);}
 export int off_line_(P3 p,P3 a,P3 b){int l=m_max(far_apart(a,b),1);int t=m_clamp(onward_(p,a,b)*1024/l,0,1024);return far_apart(p,partly_to(a,b,t));}
+// What had to be put right, over everything somebody was asked to do.
+export struct BodyLimits { int poses;int mended;int most;string worst;int at;int bent;                    // most: degrees, of the part that was turned furthest; bent: rigs that somebody altered by hand after that
+    string says(){if(self.bent>0){return $"{self.bent} rigs were bent out of what a body can do after they were made; {self.mended} of {self.poses} poses were put right";}if(self.mended==0){return $"{self.poses} poses, all within what a body can do";}return $"{self.mended} of {self.poses} poses were put right, the worst the {self.worst}, by {self.most} degrees, in pose {self.at}";}
+}
+export BodyLimits body_limits(){return new BodyLimits{poses:0,mended:0,most:0,worst:"",at:0,bent:0};}
