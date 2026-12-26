@@ -119,20 +119,25 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 | Violin's box | Five lowest swings of a real violin | Leung, McGill, 2015 |
 | The box above 750 a second | Drawn by lot; how loud by pitch is **fitted to the average tone of real violins**, not worked out from the wood | ours |
 | Clarinet's bore and 24 holes (`reeds.cap`) | Air in slices, with loss at the walls and in the holes, and the air inside closed holes. The bell is the paper's model, a catenary that opens by e in 85 mm: the diameters its table gives near the bell leave the lowest note 60 cents flatter. The mouthpiece is cut 4 mm shorter than theirs, for tune | a Buffet Crampon measured in [arXiv physics/0309051](https://arxiv.org/abs/physics/0309051), table 3 and section 3.5 |
-| Clarinet's reed, hiss and warmth of air | A spring that beats on the mouthpiece; how wide, stiff and open is chosen for tune and for speaking | ours |
-| Hall (`hall.cap`) | The first echo of each wall by mirrors (Allen and Berkley, 1979), then eight delays that feed each other (Jot, 1991), as loud as Sabine's rule says | |
+| Clarinet's reed | A spring that beats on the mouthpiece. Firmer lips close it: 4 N shut it, and a note starts at about 4.8 kPa less 1.1 for each newton, near the 4 falling to 2 kPa measured | [Li and others, UNSW](https://www.phys.unsw.edu.au/jw/reprints/PlayingParameters.pdf); its width and spring are ours |
+| The player's lungs (`winded.cap`) | Every cubic millimetre through the reed leaves the lungs, and an empty player falls silent. Breath comes back only when the rows ask for a pause with loose lips | the lungs every Keel body has, `research/keel-athletes/lib/lungs.cap` |
+| The hiss, and warmth of air | Set beside recordings, and a guess | ours |
+| Hall (`hall.cap`) | The first echo of each wall by mirrors (Allen and Berkley, 1979), then sixteen delays that feed each other (Jot, 1991), each blurred twice on its way round so that no single echo is heard, as loud as Sabine's rule says | |
 
-**Live.** `eases()` is a setting for games. As WebAssembly on a cloud machine, with the hall, the violin takes 31% of real time on one core and the clarinet 17%. `web/build.sh` builds it, `web/time.mjs` times it and `web/page.py` makes a page that plays both; in Chromium the page kept up with no gaps. No phone has been tried.
+**Live.** `eases()` is a setting for games. As WebAssembly on a cloud machine, with the hall, the violin takes 31% of real time on one core and the clarinet 20%. `web/build.sh` builds it, `web/time.mjs` times it and `web/page.py` makes a page that plays both; in Chromium the page kept up with no gaps. No phone has been tried.
 
-**In tune.** The violin's open strings come within 11 cents (hundredths of a semitone), and in a 36-second tune from Keel's hands no note is more than 16 out. The clarinet, tried on 15 notes over both its registers, is within 20 cents on all but one, the open G.
+**How loud.** Played softly to loudly by Keel's hands, in the hall, single notes of the violin run from 54 to 87 dB and of the clarinet from 49 to 84. Before the reed was turned to answer the lips as measured, the clarinet had only 80 to 91.
+
+**In tune.** The violin's open strings come within 11 cents (hundredths of a semitone), and in a 36-second tune from Keel's hands no note is more than 23 out, the loudest and quickest most. The clarinet, tried on 15 notes over both its registers, is within 20 cents on all but one, the open G.
 
 **Like a real clarinet.** On the D of 587 Hz its first twelve tones are 3.5 dB from a real one's at middling loudness, on average; before the reed's opening was halved they were 7. One player, one note; the recording is only for comparison.
 
 **Not right yet**
 
-- The clarinet's open G, with every hole open, is 32 cents flat. Real players hold it nearer: [measured at the University of New South Wales](https://www.phys.unsw.edu.au/jw/reprints/PlayingParameters.pdf). Notes above the written B of its second register have not been tried.
+- The clarinet's open G, with every hole open, is 28 cents flat. Real players hold it nearer: [measured at the University of New South Wales](https://www.phys.unsw.edu.au/jw/reprints/PlayingParameters.pdf). Notes above the written B of its second register have not been tried.
 - After a rest some clarinet notes take 0.1 to 0.2 seconds to reach half their loudness.
 - An open violin string rings long after the bow leaves it, about 8 seconds for the A to fall 60 dB. How heavy the box's swings are is ours, and that sets it. It has not been compared with a real one.
+- The violin's wood below 750 a second loses twice as much here as the one it was measured on, which hung from a thread: a chin and a shoulder damp it. That holding does so is measured; twice is supposed.
 - The viola, cello and double bass are the violin's box made larger, which is a guess, and nobody has compared them with real ones.
 - The strings in this library before 26 December 2026 lacked a factor of pi in the string's shape under the bow, which made their tone wrong.
 - The hall is a plain box. Balconies, seats and people are only in the times to fade that it is given.

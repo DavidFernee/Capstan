@@ -15,20 +15,26 @@
 //
 // WHAT IT IS. Each carriage is a stiff box on two bogies, with an end that crushes by a curve of force against depth at each end (lib/crumple.cap). It slides, turns, leans, pitches and rises.
 // Between two carriages first the couplers give way, as a link that is pushed: once out of line, it throws the ends further sideways or up. Then the ends themselves meet, and hold by friction or by teeth.
-// A bogie follows the rail until the push sideways is more than its weight can hold; then its flange climbs, and past 7 cm it is off, drops to the sleepers and ploughs.
-// No train stands dead straight: each carriage starts up to 5 mm off the middle, always the same.
+// A bogie follows the rail until the push sideways is more than its weight can hold; then its flange climbs, and past 7 cm more than its body can sway it is off, drops to the sleepers and ploughs.
+// No train stands dead straight: each carriage starts up to 2 cm off the middle on its springs, always the same.
 // WHAT IT IS NOT. Carriages do not bend in the middle, tear open or throw off pieces, and one never comes to lie across two others. How it does against real crashes: CRASH.md.
 export const int APART=0;export const int JOINED=1;export const int BROKEN=2;
 const int HZ=3840;const int FIRM=119427770859520;      // 444,900 N: what a coupler between carriages must hold up or down (100,000 lb, the rule of US railways)
 const int G=2632478900;
-export struct Kind { int kg;int half;int bogie;int wide;int tall;int hook;int link;int soft;int teeth;int holds;bool rails; List<int> fat;List<int> fbears;List<int> bat;List<int> bbears;int back; }
+export struct Kind { int kg;int half;int bogie;int wide;int tall;int hook;int link;int soft;int teeth;int holds;int sway;bool rails; List<int> fat;List<int> fbears;List<int> bat;List<int> bbears;int back; }
 // kg; metres: half its length over the couplers, bogies from the middle, width, height of its weight above the rail, height of the coupler; the coupler's length from its pin, and how much of the crush is the coupler's;
-// teeth: the share of a push that its ends can hold sideways and up before they slip; holds: newtons its coupler bears pulled; rails: false for a car on the road
+// teeth: the share of a push that its ends can hold sideways and up before they slip; holds: newtons its coupler bears pulled; sway: how far its body can sway sideways on its springs before it is against the stops; rails: false for a car on the road
+// How much closer two ends come for being `out` aside, joined by a link `l` long that leans by no more than `most`.
+int gained(int out,int l,int most){int o=q_abs(out);int lean=q_div(o,l);if(lean<=most){return q_mul(o,lean)/2;}return q_mul(o,most)-q_mul(q_mul(most,most),l)/2;}
+// How far two flat ends slide over the ramps that their bent floors make, before they lie clear of them.
+const int RAMP=qn(60,100);
+// The lean of a push between ends that lie `out` apart: over a joint it grows until the coupler is against its pocket; over a ramp it ends where the ramp does.
+int leans(int out,int l,int most,bool ramp){if(ramp&&q_abs(out)>RAMP){return 0;}return q_clamp(q_div(out,l),-most,most);}
 export struct Pileup { List<Kind> kinds;List<int> high;List<int> bend;
     List<int> x;List<int> y;List<int> z;List<int> yaw;List<int> pitch;List<int> roll;List<int> vx;List<int> vy;List<int> vz;List<int> wy;List<int> wp;List<int> wr;
     List<int> brakes;List<bool> off;List<int> load;List<int> links;List<int> train;List<int> felt;List<int> worst;List<Crush> front;List<Crush> rear;List<int> side;List<int> lift;List<int> part;List<int> push;
     List<int> fx;List<int> fy;List<int> fz;List<int> my;List<int> mp;List<int> mr;List<int> struck;List<int> parted;int ticks;int lost;int work;
-    int adds(Kind k,int middle,int speed,bool joined){int n=self.kinds.len();self.kinds.push(k);self.x.push(middle);self.vx.push(speed);int askew=0;if(k.rails){askew=qn(n*7%5-2,400);}self.y.push(askew);self.z.push(0);self.yaw.push(0);self.pitch.push(0);self.roll.push(0);self.vy.push(0);self.vz.push(0);self.wy.push(0);self.wp.push(0);self.wr.push(0);
+    int adds(Kind k,int middle,int speed,bool joined){int n=self.kinds.len();self.kinds.push(k);self.x.push(middle);self.vx.push(speed);int askew=0;if(k.rails){askew=qn(n*7%5-2,100);}self.y.push(askew);self.z.push(0);self.yaw.push(0);self.pitch.push(0);self.roll.push(0);self.vy.push(0);self.vz.push(0);self.wy.push(0);self.wp.push(0);self.wr.push(0);
         self.brakes.push(0);self.off.push(!k.rails);self.off.push(!k.rails);self.load.push(0);self.load.push(0);self.links.push(APART);self.felt.push(0);self.worst.push(0);self.front.push(crush(k.fat,k.fbears,k.back));self.rear.push(crush(k.bat,k.bbears,k.back));self.side.push(0);self.lift.push(0);self.part.push(0);self.push.push(0);
         self.fx.push(0);self.fy.push(0);self.fz.push(0);self.my.push(0);self.mp.push(0);self.mr.push(0);int t=0;if(n>0){t=self.train[n-1];if(joined){self.links[n-1]=JOINED;}else{t+=1;}}self.train.push(t);self.struck.push(-1);self.parted.push(-1);return n;}
     int crushed(int c,int which){Kind k=self.kinds[c];if(which>0){return q_max(self.front[c].stays()-k.soft,0);}return q_max(self.rear[c].stays()-k.soft,0);}
@@ -71,7 +77,9 @@ export struct Pileup { List<Kind> kinds;List<int> high;List<int> bend;
         // Ends that have slid right past each other touch no longer.
         if(q_abs(out)>(a.wide+b.wide)/2||q_abs(up)>q_int(3)||self.part[i]>0){if(held){self.breaks(i);}if(self.part[i]==0){f.press(0,0);r.press(0,0);self.push[i]=0;self.part[i]=1;}if(d>0){self.brushes(i,a.half,j);self.brushes(j,-b.half,i);}else{self.part[i]=0;}return;}
         int p=0;
-        if(d>0){int s=self.shares(f,r,d);int w=f.press(s,0);int u=r.press(d-s,0);p=(w+u)/2;
+        // Ends that go aside or over each other come closer without being crushed for it: the push that throws them there does its work out of this.
+        int faceless=a.soft+b.soft;int arm=q_max(a.link+b.link-q_max(d,0),Q_ONE/2);int swing=Q_ONE/4;int climb=Q_ONE/10;if(d>faceless){arm=Q_ONE;climb=Q_ONE/4;}
+        if(d>0){int aside=out;int above=up;if(d>faceless){aside=q_clamp(out,-RAMP,RAMP);above=q_clamp(up,-RAMP,RAMP);}int deep=q_max(d-gained(aside,arm,swing)-gained(above,arm,climb),0);int s=self.shares(f,r,deep);int w=f.press(s,0);int u=r.press(deep-s,0);p=(w+u)/2;
             // An end that has climbed over the other meets only its walls, not its floor.
             if(q_abs(up)>qn(25,100)){p=q_mul(p,q_max(qn(40,100),Q_ONE-q_abs(up)+qn(25,100)));}
             if(self.struck[self.train[i]]<0&&self.train[i]!=self.train[j]){self.struck[self.train[i]]=self.ticks;self.struck[self.train[j]]=self.ticks;}
@@ -81,17 +89,19 @@ export struct Pileup { List<Kind> kinds;List<int> high;List<int> bend;
         else{int give=q_div(-d,qn(1,100));p=-q_mul(q_int(1000000),give)/4;if(-p>q_min(a.holds,b.holds)){self.breaks(i);self.push[i]=0;return;}}
         // Rub in the draw gear, for the springing not to go on for ever.
         int rate=self.vx[i]-self.vx[j];if(held){p+=q_clamp(q_mul(rate,q_int(60000)),-q_int(60000),q_int(60000));}
-        self.push[i]=p;self.work+=q_mul(p,rate)/HZ;int py=0;int pz=0;int turn=0;bool faces=d>a.soft+b.soft;
+        self.push[i]=p;self.work+=q_mul(p,rate)/HZ;int py=0;int pz=0;int turn=0;bool faces=d>faceless;int leany=leans(out,arm,swing,faces);int leanz=leans(up,arm,climb,faces);
+        if(d>0){int away=self.vy[i]+q_mul(a.half,self.wy[i])-self.vy[j]+q_mul(b.half,self.wy[j]);int rise=self.vz[i]+q_mul(a.half,self.wp[i])-self.vz[j]+q_mul(b.half,self.wp[j]);self.work-=(q_mul(q_mul(p,leany),away)+q_mul(q_mul(p,leanz),rise))/HZ;}
         // The bend of the line sets the ends at an angle, and a push throws them outwards.
         int slipz=self.vz[i]+q_mul(a.half,self.wp[i])-self.vz[j]+q_mul(b.half,self.wp[j]);int firm=0;if(held){firm=FIRM;}
         int bent=q_mul(self.bends(self.x[i]),a.half+b.half);
         // A coupler swings some 14 degrees sideways and 6 up before it is against its pocket.
-        if(!faces){int l=q_max(a.link+b.link-q_max(d,0),Q_ONE/2);py=q_mul(p,q_clamp(q_div(out,l),-Q_ONE/4,Q_ONE/4)-bent/2);self.lift[i]=q_clamp(self.lift[i]+q_mul(slipz,q_int(20000000/HZ)),-firm,firm);pz=q_mul(p,q_clamp(q_div(up,l),-Q_ONE/10,Q_ONE/10))-self.lift[i];}
+        if(!faces){py=q_mul(p,leany-bent/2);self.lift[i]=q_clamp(self.lift[i]+q_mul(slipz,q_int(20000000/HZ)),-firm,firm);pz=q_mul(p,leanz)-self.lift[i];self.work+=q_mul(self.lift[i],slipz)/HZ;}
         else{int slipy=self.vy[i]+q_mul(a.half,self.wy[i])-self.vy[j]+q_mul(b.half,self.wy[j]);int most=q_mul(p,q_min(a.teeth,b.teeth));
             self.side[i]=q_clamp(self.side[i]+q_mul(slipy,q_int(20000000/HZ)),-most,most);self.lift[i]=q_clamp(self.lift[i]+q_mul(slipz,q_int(20000000/HZ)),-most-firm,most+firm);// Floors that do not meet squarely bend into ramps, the more so the further apart they are.
-            py=q_mul(p,q_clamp(out,-Q_ONE/4,Q_ONE/4)-bent/2)-self.side[i];pz=q_mul(p,q_clamp(up,-Q_ONE/4,Q_ONE/4))-self.lift[i];
-            // Flat ends that meet at an angle press at one edge, which straightens them.
-            int e=q_min(a.wide,b.wide)*4/10;turn=-q_mul(p,q_clamp((self.yaw[i]-self.yaw[j])*20,-e,e));}
+            py=q_mul(p,leany-bent/2)-self.side[i];pz=q_mul(p,leanz)-self.lift[i];self.work+=(q_mul(self.side[i],slipy)+q_mul(self.lift[i],slipz))/HZ;
+            // Flat ends that meet at an angle press at one edge, which straightens them. But while the whole width is still being crushed, metal that folds pushes back
+            // with about the same force however deep it is, so one edge pushes hardly more than the other, and they turn as they like.
+            int e=q_min(a.wide,b.wide)*4/10;int angle=self.yaw[i]-self.yaw[j];turn=-q_mul(p,q_clamp(angle*20,-e,e));if(rate>q_mul(e,q_abs(self.wy[i]-self.wy[j]))&&(f.now>=f.most||r.now>=r.most)){turn=-q_mul(p,q_clamp(angle*6/10,-e,e));}}
         // Folding: the inner corner of the one comes against the end of the other, crushes, and stops the fold.
         int fold=self.yaw[i]-self.yaw[j];int reach=q_min(a.wide,b.wide)/2;int bite=q_mul(reach,q_abs(q_sin(fold)))-q_max(a.soft+b.soft-d,0)-qn(10,100);
         if(bite>0&&q_abs(up)<Q_ONE){int turning=self.wy[i]-self.wy[j];if(fold<0){turning=-turning;}int shut=rate+q_mul(reach,turning);int c=q_min(q_mul(bite,q_int(5000000)),q_int(3000000));if(shut<0){c=c/10;}self.work+=q_mul(c,shut)/HZ;self.fx[i]=self.fx[i]-c;self.fx[j]=self.fx[j]+c;int back=q_mul(reach,c);if(fold<0){back=-back;}turn-=back;}
@@ -108,9 +118,10 @@ export struct Pileup { List<Kind> kinds;List<int> high;List<int> bend;
         if(off){int s_=q_sin(self.yaw[c]);int c_=q_cos(self.yaw[c]);int ux=v-q_mul(q_mul(at,s_),self.wy[c]);int uy=self.vy[c]+q_mul(q_mul(at,c_),self.wy[c]);int f=q_div(q_mul(n,qn(50,100)),q_sqrt(q_mul(ux,ux)+q_mul(uy,uy))+qn(1,10));px=-q_mul(f,ux);py=-q_mul(f,uy);
             self.lost+=(-q_mul(px,ux)-q_mul(py,uy))/HZ;self.fx[c]=self.fx[c]+px;self.fy[c]=self.fy[c]+py;self.fz[c]=self.fz[c]+n;self.my[c]=self.my[c]+q_mul(q_mul(at,c_),py)-q_mul(q_mul(at,s_),px);self.mp[c]=self.mp[c]+q_mul(at,n)+q_mul(k.tall,px);self.mr[c]=self.mr[c]-q_mul(k.tall,py);return;}
         {int hold=q_mul(n,qn(65,100));int over=0;int play=qn(8,1000);if(yb>play){over=yb-play;}if(yb<-play){over=yb+play;}
-            if(over!=0){py=-q_mul(over,q_int(20000000));}py-=q_mul(vyb,q_int(40000));py=q_clamp(py,-hold,hold);
+            // The body sways on soft springs until it is against its stops; then the wheels push at the rail with all of it.
+            if(over!=0){int soft=q_clamp(over,-k.sway,k.sway);py=-q_mul(soft,q_int(300000))-q_mul(over-soft,q_int(20000000));}py-=q_mul(vyb,q_int(40000));py=q_clamp(py,-hold,hold);
             int slow=q_min(q_mul(own,self.brakes[c]),q_mul(n,qn(25,100)))+q_mul(own,qn(2,100));px=-q_mul(slow,q_clamp(v*50,-Q_ONE,Q_ONE));
-            if(q_abs(yb)>qn(7,100)||(u>qn(4,100)&&q_abs(yb)>qn(3,100))){self.off[o]=true;}
+            if(q_abs(yb)>qn(7,100)+k.sway||(u>qn(4,100)&&q_abs(yb)>qn(3,100)+k.sway)){self.off[o]=true;}
             // The outer rail is raised for two thirds of what the bend asks at this speed.
             self.fy[c]=self.fy[c]-q_mul(own,q_mul(q_mul(v,v),self.bends(self.x[c])))/3;}
         self.lost+=q_mul(-px,v)/HZ;self.fx[c]=self.fx[c]+px;self.fy[c]=self.fy[c]+py;self.fz[c]=self.fz[c]+n;self.my[c]=self.my[c]+q_mul(at,py);self.mp[c]=self.mp[c]+q_mul(at,n)+q_mul(k.tall,px);self.mr[c]=self.mr[c]-q_mul(k.tall,py);}
@@ -141,7 +152,7 @@ export List<int> curve_bears(string s){List<int> l=first_(0);List<int> e=every_(
 List<int> first_(int a){List<int> l=new List<int>();l.push(a);return l;}
 List<int> every_(string s,int from,int over){List<int> l=new List<int>();int n=0;int k=0;bool some=false;for(int i=0;i<=s.len();i+=1){if(i<s.len()&&s.at(i)!=32){n=n*10+s.at(i)-48;some=true;}else if(some){if(k%2==from){l.push(qn(n,over));}k+=1;n=0;some=false;}}return l;}
 // kg; the lengths in millimetres; teeth in hundredths; holds in kN. Turned round, its front is its back.
-export Kind kind(int kg,int long_,int bogies,int tall,int soft,int teeth,int holds,string front,string back){return new Kind{kg:q_int(kg),half:qn(long_,2000),bogie:qn(bogies,2000),wide:qn(28,10),tall:qn(tall,1000),hook:qn(95,100),link:qn(135,100),soft:qn(soft,1000),teeth:qn(teeth,100),holds:q_int(holds*1000),rails:true,fat:curve_at(front),fbears:curve_bears(front),bat:curve_at(back),bbears:curve_bears(back),back:q_int(60000000)};}
+export Kind kind(int kg,int long_,int bogies,int tall,int soft,int teeth,int holds,string front,string back){return new Kind{kg:q_int(kg),half:qn(long_,2000),bogie:qn(bogies,2000),wide:qn(28,10),tall:qn(tall,1000),hook:qn(95,100),link:qn(135,100),soft:qn(soft,1000),teeth:qn(teeth,100),holds:q_int(holds*1000),sway:qn(4,100),rails:true,fat:curve_at(front),fbears:curve_bears(front),bat:curve_at(back),bbears:curve_bears(back),back:q_int(60000000)};}
 // ---- what the train simulator needs ----
 // An X'Trapolis 100 of six carriages, 24.46, 22.76, 24.46, 24.46, 22.76 and 24.46 m over the couplers; 43.34 t with motors, 35.47 t without (Wikipedia, read December 2026), and `people` kg shared out.
 // SUPPOSED: how its ends crush, for no figures are published. The driver's end takes 1.3 MJ in its first metre, about what EN 15227, a later rule than this train, would ask of it; the ends between take less.
