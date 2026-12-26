@@ -2,7 +2,8 @@
 """Measures what programs/motion prints: how fast each joint goes, how suddenly, and whether a foot goes through the floor.   motion.py FILE"""
 import sys
 import numpy as np
-a = np.loadtxt(sys.argv[1]); mm = a[:, 1:] / 32; dt = .02; ok = True
+a = np.loadtxt([l for l in open(sys.argv[1]) if not l.startswith("    face ")])  # a face being made for the first time says how it went
+mm = a[:, 1:] / 32; dt = .02; ok = True
 names = 'hips chest head elbow wrist knee ankle barre-wrist barre-knee'.split()
 print(f"{'':12} {'fastest':>9} {'accel 95%':>10} {'greatest':>9}  shake over 5 Hz")
 for i, n in enumerate(names):
