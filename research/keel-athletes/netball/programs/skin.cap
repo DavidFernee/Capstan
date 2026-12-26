@@ -1,5 +1,5 @@
 // One player made once and written out for a page in a browser to move by her bones.      skin TEAM POS COARSE FEW CELL HEAD HAIRS SEED > FILE
-//   COARSE in thousandths and FEW, hairs drawn as one, as programs/figure has them; CELL: corners closer than this, in 1/32 mm, become one; HEAD: the same on a head, and hands are between the two. HAIRS: the same for hair, so that
+//   TEAM 2 is the umpires, POS 0 and 1. COARSE in thousandths and FEW, hairs drawn as one, as programs/figure has them; CELL: corners closer than this, in 1/32 mm, become one; HEAD: the same on a head, and hands are between the two. HAIRS: the same for hair, so that
 //   locks that lie together become one sheet.
 //
 // THE FILE. The least byte comes first; places are 1/32 mm. "KNS1"; how many corners and how many triangles, four bytes each. Then the rest pose: for each of the 64 bones of lib/borne, where it begins,
@@ -62,8 +62,8 @@ Corners_ dressed_(Corners_ f,P3 face){int n=f.of_.len();shaded_(f,face);Over_ g=
         for(int q=0;q<3;q+=1){int i=f.tri[t+q];if(spot[i]<0){spot[i]=o.of_.len();for(int e=0;e<3;e+=1){o.pos.push(f.pos[i*3+e]);o.nor.push(f.nor[i*3+e]);}o.ink.push(f.ink[i]);o.of_.push(f.of_[i]);o.u.push(f.u[i]);o.v.push(f.v[i]);o.side.push(f.side[i]);o.rough.push(f.rough[i]);for(int e=0;e<4;e+=1){o.bone.push(f.bone[i*4+e]);o.share.push(f.share[i*4+e]);}}o.tri.push(spot[i]);}}
     return o;}
 void place_(Sender o,P3 p){o.bytes(m_clamp(p.x+8388608,0,16777215),3);o.bytes(m_clamp(p.y+8388608,0,16777215),3);o.bytes(m_clamp(p.z+8388608,0,16777215),3);}
-int main(){List<Tainted> l=args(8,6,56);List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}if(n.len()!=8||n[0]<0||n[0]>1||n[1]<0||n[1]>6){return 2;}
-    int born=3+n[0]*31+n[1]*5+n[7]%50*97;Able who=netballer(n[1],born);Paints p=paints();Athlete a=nb_player(p,n[0],n[1],who.body(),born);a.coarse=m_clamp(n[2],1000,6000);a.few=m_clamp(n[3],1,60);Borne w=borne_of(a,p);
+int main(){List<Tainted> l=args(8,6,56);List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}if(n.len()!=8||n[0]<0||n[0]>2||n[1]<0||n[1]>6){return 2;}
+    int born=3+n[0]*31+n[1]*5+n[7]%50*97;Able who=netballer(n[1],born);Paints p=paints();Athlete a=nb_player(p,n[0]%2,n[1],who.body(),born);if(n[0]==2){a=nb_umpire(p,n[1]%2);}a.coarse=m_clamp(n[2],1000,6000);a.few=m_clamp(n[3],1,60);MovingPerson w=borne_of(a,p);
     if(let to=host_stdout()){Sender o=sender(to);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Corners_ f=corners_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){takes_(f,w.l[i],c,w.rest.head.o,w.rest.waist.o.y+640);}}if(n[4]>0){f=dressed_(fewer_(f,n[4],n[5],n[6],w.rest.head.o),w.rest.head.o);}
         int m=f.of_.len();o.bytes(0x31534E4B,4);o.bytes(m,4);o.bytes(f.tri.len()/3,4);List<At_> r=carriers_(w.rest);for(int i=0;i<BORNE_BONES;i+=1){place_(o,r[i].o);}
         for(int i=0;i<m;i+=1){place_(o,p3(f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2]));for(int q=0;q<3;q+=1){o.bytes(m_clamp(f.nor[i*3+q]+32768,0,65535),2);}o.bytes(f.ink[i],4);o.byte_(f.of_[i]);o.bytes(f.u[i]+32768,2);o.bytes(f.v[i]+32768,2);o.bytes(f.side[i]+32768,2);o.byte_(f.rough[i]);

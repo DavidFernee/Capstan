@@ -2,4 +2,8 @@
   knows the 2024 rules, fourteen invented players limited by their own training, and a match that comes out of them.
   Keel's women pass, leap, land, pivot, defend and shoot, wear their positions in letters, and play in the arena.
   A quarter of a match can be watched in a web page (`netball/web`), with every pass, catch and shot made by the
-  shared Keel people on planted feet; one command makes the players again when those people improve.
+  shared Keel people on planted feet; one command makes the players again when those people improve. The ball is one ball
+  all quarter: it goes out, is fetched and thrown in, and comes back to the centre after a goal by hand. Nets swing. Two
+  umpires follow the play, signal, and blow a whistle whose sound is worked out from the air in it.
+  The page also plays seventeen training drills, and every drill is put through the training library's check for what no body
+  can do.

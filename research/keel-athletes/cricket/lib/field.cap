@@ -9,7 +9,8 @@ export const int KEEPER=0;export const int BOWLER=1;export const int ELEVEN=11;
 export const int STEP=20;                                                    // ms between the places of the ball that are kept
 export const int SEES=300;                                                   // ms before a fielder is moving the right way
 export const int REACH_MM=900;export const int HIGH_MM=2300;                         // how far to a side, and how high, hands get to a ball
-export const int GATHERS=900;export const int TURNS_ROUND=400;export const int BREAKS=250;        // ms: to pick up and let go on the run; more if running away from the pitch; and for whoever is at the wicket to take it and break it
+export const int GATHERS=900;export const int BREAKS=250;        // ms: to pick up and let go when it is only a toss; and for whoever is at the wicket to take it and break it
+export const int TO_THROW=560;export const int THROWS_AT=3000;export const int OFF_AT=1200;export const int CHANGES=1850;export const int COMES_ROUND=85;     // ms from the back foot landing to the ball going, and mm a second they are moving then (keel-athletes sports: measured throws); how fast they set off from a stand; how much one step can change how they are going, mm a second, and which way they face, degrees
 export const int GUARDED=17680;export const int BAT_AHEAD=1000;export const int BACKED_UP=2000;export const int SETS_OFF=600;export const int TURNED=250;     // mm from crease to crease, of bat slid in ahead, and that the other batter has already come; ms before the striker is running, and to turn for another
 export const int PADDED=955;                                                 // thousandths of their speed that batters keep in pads
 export const int WATCHES=280;                                              // ms before the ball reaches the stumps that a keeper, who has watched it out of the hand, is already moving to where it is going; assumed
@@ -17,8 +18,13 @@ export const int GLOVES_GIVE=2;                                            // ho
 export const int SURE=300;export const int MISJUDGES=250;                            // ms in hand that batters want; and how far out their reckoning is, one time in three
 export const int TIDY=1200;                                                  // mm a throw may be wide of the stumps and still be brought back to them in time
 export const int SOFT_HANDS=80;                                               // mm of the ball's own way over which hands can close on it
+export const int HELD_AT=1400;const int SHORT_IS=3;const int AT_A_STRETCH=300;          // mm above the grass that a catch is most easily taken, in front of the chest; how many mm above or below that are as bad as one mm too far away; and how far they can be from it before it is one at a stretch
 export struct Path_ { List<P3> at_;int bounced;int over;bool six; }          // every STEP ms, mm; when it first touched the ground, and when it crossed the rope, ms, or -1
-export struct Play_ { Happened score;Path_ path;int who;int met_ms;P3 met_at;bool dropped;int back_ms;int end;int runs;List<int> made;      // who: the fielder who gets it, or -1; met_ms, met_at: when and where; back_ms: when the wicket could be broken; end: at which end, 0 the batter's; made: when each run was finished
+// Somebody at the stumps for a throw: who, where they stand to take it, a place they go round by, so as not to run through the stumps, and when they are there.
+export struct Taker_ { int who;P3 spot;P3 by;P3 way;int there;int takes;int breaks; }
+export struct Play_ { Happened score;Path_ path;int who;int met_ms;P3 met_at;bool dropped;int back_ms;int leaves_ms;int wide;int steps;int quick;int end;bool shies;Taker_? taker;int runs;List<int> made;      // shies: that they throw at the stumps themselves, with nobody there yet; taker: who is at the stumps for a throw; who: the fielder who gets it, or -1; met_ms, met_at: when and where; back_ms: when the wicket could be broken; leaves_ms: when the ball leaves the hand in a throw, or -1; wide: how far to the right of the stumps it goes, seen by the thrower, mm; steps, quick: how many steps round they take first, and how fast the ball leaves, mm a second; end: at which end, 0 the batter's; made: when each run was finished
+    // What a throw is aimed at, mm: over the stumps at the end it goes to, but for how far wide of them it is.
+    P3 aims(){P3 to=stumps_at(self.end);int up=OVER_THEM;if(self.shies){up=AT_THEM;}P3 w=one_long(p3((to.x-self.met_at.x)*1000,0,(to.z-self.met_at.z)*1000));return p3(to.x-((w.z*self.wide)>>20),up,to.z+((w.x*self.wide)>>20));}
     string taken(){if(self.who==KEEPER&&!self.dropped){return "taken by the keeper";}string s="past the keeper: ";if(self.who==KEEPER){s="spilt by the keeper: ";}if(self.path.over>=0&&(self.who<0||self.met_ms>self.path.over)){return s+"four byes";}return s+$"byes {self.runs}";}
     string said(){string s="";if(self.path.over>=0&&(self.who<0||self.met_ms>self.path.over)){if(self.path.six){return "six";}return "four";}if(self.dropped){s="dropped, ";}if(self.score.out==CAUGHT){return s+"caught by "+fielder_name(self.who);}if(self.score.out==RUN_OUT){return s+$"run out by {fielder_name(self.who)}, {self.runs} made";}if(self.runs==0){return s+"no run, to "+fielder_name(self.who);}return s+$"{self.runs} to {fielder_name(self.who)}";}
 }
@@ -45,22 +51,32 @@ export struct Field_ { List<Able> side;List<P3> stood;Able facing;Able other;int
         return r;}
     // The first moment somebody can have hands on it: straight to a place on its way, there in time.
     int first_to(int who,Path_ p,List<int> d,int from,int saw){for(int i=from/STEP+1;i<p.at_.len();i+=1){int t=i*STEP;if(p.over>=0&&t>=p.over){return -1;}P3 q=p.at_[i];if(q.y>HIGH_MM){continue;}int run=m_max(level_(q,self.stood[who])-REACH_MM,0);int can=0;if(t>saw){can=d[(t-saw)/STEP];}if(can>=run){return t;}}return -1;}
+    // Where to take a catch: of all the places on its way that they can get to before it lands, from the first on, the easiest: in front of the chest, and with their feet there already.
+    int takes_at(int who,Path_ p,List<int> d,int first,int saw){int best=first;int least=1<<30;for(int i=first/STEP;i<p.at_.len();i+=1){int t=i*STEP;if(p.bounced>=0&&t>=p.bounced){break;}if(p.over>=0&&t>=p.over){break;}P3 q=p.at_[i];int off=self.short_of(who,q,d,t-saw);if(q.y>HIGH_MM||off>REACH_MM){continue;}int bad=off*SHORT_IS+m_abs(q.y-HELD_AT);if(bad<least){least=bad;best=t;}}return best;}
+    // How far they still are from the ball when they have had so long to run to it, mm.
+    int short_of(int who,P3 q,List<int> d,int ms){int can=0;if(ms>0){can=d[m_min(ms/STEP,d.len()-1)];}return m_max(level_(q,self.stood[who])-can,0);}
     Play_ plays(Ball off,int seed){return self.play_(off,seed,true);}
     // The ball has gone past the bat and the stumps: the keeper is there for it, and if not, there are byes. Nobody can be caught.
     Play_ goes_past(Ball off,int seed){return self.play_(off,seed,false);}
-    Play_ play_(Ball off,int seed,bool hit){int lasts=12000;Path_ p=self.follows(off,lasts);Play_ r=new Play_{score:off_bat(0,false),path:p,who:-1,met_ms:lasts,met_at:p3(0,0,0),dropped:false,back_ms:lasts,end:0,runs:0,made:new List<int>()};
+    Play_ play_(Ball off,int seed,bool hit){int lasts=12000;Path_ p=self.follows(off,lasts);Play_ r=new Play_{score:off_bat(0,false),path:p,who:-1,met_ms:lasts,met_at:p3(0,0,0),dropped:false,back_ms:lasts,leaves_ms:-1,wide:0,steps:0,quick:0,end:0,shies:false,taker:none,runs:0,made:new List<int>()};
         List<List<int>> legs=new List<List<int>>();for(int i=0;i<self.side.len();i+=1){legs.push(dash(self.side[i],1000,lasts));}
         for(int i=0;i<self.side.len();i+=1){int saw=SEES;if(!hit&&i==KEEPER){saw= -WATCHES;}int t=self.first_to(i,p,legs[i],0,saw);if(t>=0&&t<r.met_ms){r.met_ms=t;r.who=i;}}
         if(r.who<0){if(p.over>=0){int n=4;if(p.six){n=6;}r.score=off_bat(n,true);r.runs=n;}return r;}
         r.met_at=p.at_[r.met_ms/STEP];Able f=self.side[r.who];
         // In the air: a catch, if the hands close at the right time in the right place.
         if(!hit&&r.who==KEEPER){int k=m_max(r.met_ms/STEP,1);int v=m_max(far_apart(p.at_[k-1],r.met_at)*1000/STEP,1000);r.dropped=!closes_on(f,v,level_(r.met_at,self.stood[KEEPER])>REACH_MM,GLOVES_GIVE,seed);}
-        else if(hit&&(p.bounced<0||p.bounced>r.met_ms)){int k=m_max(r.met_ms/STEP,1);P3 a=p.at_[k-1];int v=m_max(far_apart(a,r.met_at)*1000/STEP,1000);int run=level_(r.met_at,self.stood[r.who]);if(holds_on(f,v,run>REACH_MM,seed)){r.score=wicket_to(CAUGHT);return r;}r.dropped=true;}
+        else if(hit&&(p.bounced<0||p.bounced>r.met_ms)){r.met_ms=self.takes_at(r.who,p,legs[r.who],r.met_ms,SEES);r.met_at=p.at_[r.met_ms/STEP];int k=m_max(r.met_ms/STEP,1);P3 a=p.at_[k-1];int v=m_max(far_apart(a,r.met_at)*1000/STEP,1000);if(holds_on(f,v,self.short_of(r.who,r.met_at,legs[r.who],r.met_ms-SEES)>AT_A_STRETCH,seed)){r.score=wicket_to(CAUGHT);int _ran=f.runs(flat_out(),m_max(r.met_ms-SEES,0));return r;}r.dropped=true;}
         // Then the throw, to whichever end is nearer.
-        P3 bat_end=p3(0,700,0);P3 bowl_end=p3(0,700,-PITCH_MM);P3 to=bat_end;if(level_(r.met_at,bowl_end)<level_(r.met_at,bat_end)){to=bowl_end;r.end=1;}int far=level_(r.met_at,to);int out=level_(self.stood[r.who],to);int gather=GATHERS;if(far>out+3000){gather+=TURNS_ROUND;}if(r.dropped){gather+=1200;}
-        if(far<4000){r.back_ms=r.met_ms+gather*2/3+far/5;}else{int quick=f.best(THROWING,"a throw in",0,1)*85/100;r.back_ms=r.met_ms+gather+flies_for(far,quick)+BREAKS;}
-        int astray=m_abs(bell_curve_(seed,63))*f.wide_by(THROWING,"a throw in",effort(850))/1000*far/1000;bool good=astray<=TIDY;
+        P3 bat_end=p3(0,700,0);P3 bowl_end=p3(0,700,-PITCH_MM);P3 to=bat_end;if(level_(r.met_at,bowl_end)<level_(r.met_at,bat_end)){to=bowl_end;r.end=1;}int far=level_(r.met_at,to);int far_=0;P3 from_=to;int spilt=0;if(r.dropped){spilt=1200;}
+        if(far<4000){r.back_ms=r.met_ms+(GATHERS+spilt)*2/3+far/5;}else{List<int> d=legs[r.who];int i=m_clamp((r.met_ms-SEES)/STEP,1,d.len()-1);Turning_ u=turning(self.stood[r.who],r.met_at,r.met_ms-SEES,(d[i]-d[i-1])*1000/STEP,to);r.leaves_ms=r.met_ms+spilt+u.ms;r.steps=u.steps;far=level_(u.from,to);int quick=f.best(THROWING,"a throw in",0,1)*85/100;r.quick=quick;far_=far;from_=u.from;}
+        r.wide=bell_curve_(seed,63)*f.wide_by(THROWING,"a throw in",effort(850))/1000*far/1000;bool good=m_abs(r.wide)<=TIDY;if(far_>0){Thrown_ t=thrown_in(p3(0,1800,0),p3(0,700,far_),r.quick);int gets=r.leaves_ms+t.ms;Taker_ k=self.covers_(r,from_,legs);int early=k.there-gets;
+            // Too soon for anybody to be there: at the stumps themselves if they are near enough to hope to hit, and otherwise it is held a moment longer.
+            if(early>WAITS&&far_<SHIES_FROM){r.shies=true;good=m_abs(r.wide)<=HITS_WITHIN;r.back_ms=r.leaves_ms+thrown_in(p3(0,1800,0),p3(0,AT_THEM,far_),r.quick).ms;}
+            else{if(early>0){r.leaves_ms+=early;gets=k.there;}k.takes=gets;k.breaks=breaks_in(t.high);r.back_ms=k.takes+k.breaks;r.taker=k;}}
         self.run_between(r,seed,good);int _ran=f.runs(flat_out(),m_max(r.met_ms-SEES,0));return r;}
+    // Whoever can be at the stumps soonest goes there, to stand on the far side of them from the throw.
+    Taker_ covers_(Play_ r,P3 from,List<List<int>> legs){P3 s=stumps_at(r.end);P3 a=r.aims();P3 w=one_long(p3((s.x-from.x)*1000,0,(s.z-from.z)*1000));P3 spot=stands_for(a,s,w);Taker_ best=new Taker_{who:-1,spot:spot,by:spot,way:w,there:1<<28,takes:0,breaks:BREAKS};
+        for(int i=0;i<self.side.len();i+=1){if(i==r.who){continue;}P3 o=self.stood[i];P3 by=round_by(o,spot,s);int t=SEES+time_for(legs[i],level_(o,by)+level_(by,spot))+settles_in(o,spot,w);if(i==BOWLER){t+=FOLLOWS;}if(t<best.there){best.who=i;best.by=by;best.there=t;}}return best;}
     // Both batters run, or neither: a run is made when the slower of them is home.
     void run_between(Play_ r,int seed,bool good){List<int> a=dash(self.facing,PADDED,20000);List<int> b=dash(self.other,PADDED,20000);int t=0;int n=0;bool on_=true;
         while(on_&&n<4){int far=GUARDED-BAT_AHEAD;int mine=time_for(a,far)+TURNED;int theirs=time_for(b,far)+TURNED;if(n==0){mine=time_for(a,far)+SETS_OFF;theirs=time_for(b,far-BACKED_UP)+SEES;}int home=t+m_max(mine,theirs);int guess=r.back_ms+bell_curve_(seed,64+n)*MISJUDGES/1000;
@@ -71,6 +87,35 @@ export struct Field_ { List<Able> side;List<P3> stood;Able facing;Able other;int
         r.runs=n;r.score=off_bat(n,false);self.tires(t);}
     void tires(int ms){if(ms<=0){return;}int _a=self.facing.runs(flat_out(),ms);int _b=self.other.runs(flat_out(),ms);}
 }
-// How long a throw takes, ms, over so many mm: as flat as will get there, on the first bounce if need be.
-export int flies_for(int far,int quick){Ground g=firm_turf();int best=9000;for(int up=2;up<=42;up+=4){int an=qn(31416*up/1800,1000);Ball b=cricket_ball();b.at_=p3(0,qn(18,10),0);int v=qn(quick,1000);b.speed=p3(0,q_mul(v,q_sin(an)),q_mul(v,q_cos(an)));int ms=0;while(ms<5000&&q_to(b.at_.z,1000)<far&&b.bounces<2){through_air(b,g,NEW_BALL);ms+=1;}if(q_to(b.at_.z,1000)>=far&&b.at_.y<qn(22,10)&&ms<best){best=ms;}}return best;}
+const int STANDS_OFF=620;const int SETTLED=880;const int ROUND_LONGER=11;const int CLEARS=750;export const int FOLLOWS=500;                 // mm behind the stumps that a throw is taken, ms to stop there and turn, ms more for every degree past a right angle that they have to turn, and mm: how wide of the stumps somebody runs; and ms more for a bowler, who is still going the other way; judged by eye
+export P3 stumps_at(int end){if(end==1){return p3(0,0,-PITCH_MM);}return p3(0,0,0);}
+// Where to stand for a throw going the way w over `over`: beyond the stumps, and half way across to its line, or as near to it as a reach, so that they can get back to the bails with it.
+export P3 stands_for(P3 over,P3 stumps,P3 w){int x=over.x-stumps.x;int z=over.z-stumps.z;int off=whole_root_(x*x+z*z);int in_=m_min(off/2,350)*1000/m_max(off,1);return p3(over.x-x*in_/1000+((w.x*STANDS_OFF)>>20),0,over.z-z*in_/1000+((w.z*STANDS_OFF)>>20));}
+// Degrees to turn somebody who faces +z so that they face that way.
+export int facing_deg(int x,int z){P3 d=one_long(p3(x*1000,0,z*1000));return angle_of_(-d.x,d.z)*360/WHOLE_TURN;}
+// How long somebody who runs there takes to stop and turn to a throw going the way w, ms: longer when they have run the way it is going, and must turn right round.
+export int settles_in(P3 from,P3 to,P3 w){int about=(facing_deg(0-w.x,0-w.z)-facing_deg((to.x-from.x)*1000,(to.z-from.z)*1000))%360;if(about>180){about-=360;}if(about<=-180){about+=360;}return SETTLED+m_max(m_abs(about)-90,0)*ROUND_LONGER;}
+// From having the ball to the bails coming off, ms: longer when it is taken high.
+export int breaks_in(int high){return BREAKS+m_max(high-1000,0)*3/10;}
+// The way from one place to another without going through the stumps: by a place beside them, or straight.
+export P3 round_by(P3 from,P3 to,P3 stumps){int dx=to.x-from.x;int dz=to.z-from.z;int l=m_max(level_(from,to),1);int t=((stumps.x-from.x)*dx+(stumps.z-from.z)*dz)/l;if(t<=0||t>=l){return to;}int off=((stumps.x-from.x)*dz-(stumps.z-from.z)*dx)/l;if(m_abs(off)>=CLEARS){return to;}int side_=1;if(off>0){side_=-1;}return p3(stumps.x+dz*side_*CLEARS/l,0,stumps.z-dx*side_*CLEARS/l);}
+// A throw as it leaves the hand, how long it takes, ms, and how high it comes, mm: as flat as will get there, on the first bounce if need be, but over the bails if it can be, to whoever takes it behind them, or into the stumps if it is aimed at them. from, to: mm.
+export const int OVER_THEM=700;export const int AT_THEM=400;const int STUMPS_UP=690;const int TOO_LOW=790;                                                          // mm: what a throw is aimed at, over the stumps or at them; the highest it can come and hit; and over the bails, with the ball's own thickness and a little more
+const int WAITS=300;const int SHIES_FROM=45000;const int HITS_WITHIN=150;         // ms somebody will hold a throw for; mm from which they would rather throw at the stumps; and mm wide of the middle that it still hits: half the wicket and the ball's own; the first two judged by eye
+export struct Thrown_ { P3 going;int ms;int up;int high; }
+export Thrown_ thrown_in(P3 from,P3 to,int quick){Ground g=firm_turf();int far=level_(from,to);P3 w=one_long(p3((to.x-from.x)*1000,0,(to.z-from.z)*1000));Thrown_ best=new Thrown_{going:p3(0,0,0),ms:9000,up:0,high:0};int v=qn(quick,1000);int found=0;int finer=-1;int least=9000;
+    // By fours of a degree, and then by ones below the best of those, or above it if it comes too low.
+    for(int go=0;go<14;go+=1){int up=2+go*4;if(go>10){if(best.ms==9000){return best;}if(go==11){found=best.up;if(to.y>=OVER_THEM&&best.high<TOO_LOW){finer=1;}}up=found+finer*(go-10);}int an=qn(31416*up/1800,1000);Ball b=cricket_ball();b.at_=p3(0,qn(from.y,1000),0);P3 s=p3(0,q_mul(v,q_sin(an)),q_mul(v,q_cos(an)));b.speed=s;int ms=0;while(ms<5000&&q_to(b.at_.z,1000)<far&&b.bounces<2){through_air(b,g,NEW_BALL);ms+=1;}
+        int cost=ms;if(q_to(b.at_.z,1000)<far||b.at_.y>=qn(19,10)){continue;}int high=q_to(b.at_.y,1000);if(to.y<OVER_THEM){cost+=m_max(high-STUMPS_UP,0);}else{cost+=m_max(TOO_LOW-high,0);}if(cost<least){least=cost;best=new Thrown_{going:p3((s.z*(w.x>>10))>>10,s.y,(s.z*(w.z>>10))>>10),ms:ms,up:up,high:high};}}return best;}
+export int flies_for(int far,int quick){return thrown_in(p3(0,1800,0),p3(0,700,far),quick).ms;}
+const int SHORT_RUN=2500;const int PICKS_AT_=640;                                   // mm: the shortest run worked out by its steps; and how far in front of the hips the ball is picked up
+// Whether they go to it at a run, or a step or two will do.
+export bool goes_running(P3 from,P3 ball,int meets){return level_(from,ball)-PICKS_AT_>=SHORT_RUN&&meets>=900;}
+// How many steps it takes to change how they are going by so many mm a second, and come round so many degrees, before a throw.
+export int turn_steps(int change,int round){return m_max(m_max((change+CHANGES-1)/CHANGES,(round+COMES_ROUND-1)/COMES_ROUND),1);}
+// Between having the ball in their hands and letting it go. ms: how long; from: where that is, the hand about 300 mm in front of the hips.
+export struct Turning_ { int ms;int steps;P3 from; }
+export Turning_ turning(P3 stood,P3 ball,int meets,int speed,P3 to){P3 d=one_long(p3((ball.x-stood.x)*1000,0,(ball.z-stood.z)*1000));int first=200;if(!goes_running(stood,ball,meets)){speed=OFF_AT;first=310;d=one_long(p3((0-ball.x)*1000,0,(-1200-ball.z)*1000));}
+    P3 t=one_long(p3((to.x-ball.x)*1000,0,(to.z-ball.z)*1000));P3 v=p3((d.x*speed)>>20,0,(d.z*speed)>>20);P3 w=p3((t.x*THROWS_AT)>>20,0,(t.z*THROWS_AT)>>20);int round=angle_of(d,t);int n=turn_steps(level_(v,w),round);int ms=first+n*265;
+    return new Turning_{ms:ms+TO_THROW,steps:n,from:p3(ball.x-((d.x*PICKS_AT_)>>20)+((t.x*300)>>20)+(v.x+w.x)*ms/2000+w.x*TO_THROW*85/100000,1800,ball.z-((d.z*PICKS_AT_)>>20)+((t.z*300)>>20)+(v.z+w.z)*ms/2000+w.z*TO_THROW*85/100000)};}
 export Field_ field_of(List<Able> side,Able facing,Able other){int s=70000;int q=65000;if(facing.woman()){s=62000;q=58000;}return new Field_{side:side,stood:usual_field(),facing:facing,other:other,straight:s,square:q};}

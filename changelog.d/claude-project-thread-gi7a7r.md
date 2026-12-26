@@ -18,3 +18,11 @@
   The bowler runs in and bowls with the action all of Keel's athletes share, which is held to measurements of elite men.
   Fielders, the bowler going after a ball of their own, and the batters between the wickets run footfall by footfall from a
   stand to their own speed, with no planted foot sliding. Fielders pick the ball up on the move; batters turn for a second.
+  Fielders come round and throw in overarm with the shared throw, the ball leaving the fingers at the speed their own arm has.
+  Whoever is nearest runs to the stumps, takes the throw and sweeps the bails off with the ball, or the fielder throws at the stumps
+  when nobody can be there in time.
+  Batters sometimes drive over the top, and no longer time every ball almost perfectly, so balls go up to be caught. Fielders back
+  away, step across or turn and run under a high ball with their eyes on it, and take it in both hands, or one at full stretch.
+  The pitch bounces a bowled ball as high as Hawk-Eye's lengths say it should, and the bowler aims nearer to where Test bowlers do, so far fewer
+  batters are out leg before. The batter at the bowler's end goes round a bowler who is after the ball. Every player's skin, hair and eyes come from one
+  background, and their hair goes under the cap.

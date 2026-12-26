@@ -12,14 +12,14 @@ export const int IN_CONTACT=390;                                                
 export struct Bb { Nb f;int by;List<P3> ball_;List<P3> hand_;List<int> touch;                       // ball_, hand_: every ms, the ball's middle and what the dribbling hand is kept over; touch: when the ball is met, let go and on the floor, by threes
     bool has(int ms){return self.by!=HELD_BY_NB||self.f.has(ms);}
 }
-export Bb plain_(Nb f){f.rad=BB_RAD;return new Bb{f:f,by:HELD_BY_NB,ball_:new List<P3>(),hand_:new List<P3>(),touch:new List<int>()};}
+export Bb plain_(Nb f){return new Bb{f:f,by:HELD_BY_NB,ball_:new List<P3>(),hand_:new List<P3>(),touch:new List<int>()};}
 export P3 metres_of_(P3 a){return p3(qn(a.x,1000*PER_MM),qn(a.y,1000*PER_MM),qn(a.z,1000*PER_MM));}
 export P3 units_of_(P3 a){return p3(q_to(a.x,1000*PER_MM),q_to(a.y,1000*PER_MM),q_to(a.z,1000*PER_MM));}
 // Between two places with the speeds it has at each: v0 and v1 in mm a second, t of `all_` ms.
 export int hermite_(int a,int v0,int b,int v1,int t,int all_){int u=t*1024/m_max(all_,1);int u2=u*u/1024;int u3=u2*u/1024;int m0=v0*all_/1000*PER_MM;int m1=v1*all_/1000*PER_MM;return (a*(2*u3-3*u2+1024)+m0*(u3-2*u2+u)+b*(3*u2-2*u3)+m1*(u3-u2))/1024;}
 // The ball beside and before his right hip all through a movement. side, ahead: mm from the hips to the ball, for a body of 1750. met_at, left_at: thousandths of his height at which the hand meets it and lets it
 // go: measured for somebody standing, and supposed to be higher at a run. pushed: mm a second downwards as it leaves the hand, enough to bring it back to the hand still rising; it follows from the two heights and the ball.
-Bb dribbled_(Physique b,Movement m,int side,int ahead,int met_at,int left_at,int pushed){Nb f=nb_(m);f.rad=BB_RAD;Played g=f.on(b);Bb o=new Bb{f:f,by:ON_FLOOR,ball_:new List<P3>(),hand_:new List<P3>(),touch:new List<int>()};int lasts=m.lasts()+400;int k=b.tall*1000/1750;int h2=b.tall*met_at/1000*PER_MM;int h1=b.tall*left_at/1000*PER_MM;
+Bb dribbled_(Physique b,Movement m,int side,int ahead,int met_at,int left_at,int pushed){Nb f=nb_(m);Played g=f.on(b);Bb o=new Bb{f:f,by:ON_FLOOR,ball_:new List<P3>(),hand_:new List<P3>(),touch:new List<int>()};int lasts=m.lasts()+400;int k=b.tall*1000/1750;int h2=b.tall*met_at/1000*PER_MM;int h1=b.tall*left_at/1000*PER_MM;
     int t=0;int up=1500;P3 v0=p3(0,0,0);bool first=true;P3 met=p3(0,0,0);
     while(t<=lasts){// in the hand
         P3 a=by_his_hip_(g,t,side*k/1000,ahead*k/1000,h2);if(!first){a=met;}int off=t+IN_CONTACT;P3 c=by_his_hip_(g,off,side*k/1000,ahead*k/1000,h1);P3 q=by_his_hip_(g,off+20,side*k/1000,ahead*k/1000,h1);
@@ -46,7 +46,7 @@ export int over_the_ball_(Physique b,Bb f,Stance p,int ms,int turn,int x,int z){
 export int hands_of_a_shot_(Physique b,Bb f,Stance p,int ms,Hold_ e,P3 o){int l=f.f.lets;Rig r=boned(b,p);int up=m_clamp((ms-l+440)*1024/200,0,1024);up=(up*up*(3072-2*up))>>20;int w=m_clamp((l+240-ms)*1024/240,0,1024);w=(w*w*(3072-2*w))>>20;int side=m_clamp((l+60-ms)*1024/140,0,1024);
     int n=hand_to_by_(b,p,RIGHT_SIDE,o,chest_way_(r,e.rf),chest_way_(r,e.ra),BB_RAD,200,w,partly_to(p3(600,-700,-300),p3(60,-500,860),up));return m_max(n,hand_to_by_(b,p,LEFT_SIDE,o,chest_way_(r,e.lf),chest_way_(r,e.la),BB_RAD,190,side,partly_to(p3(600,-700,-300),p3(800,-260,460),up)));}
 // His hands put where the ball is, for a move by itself. Gives how far short of it the worse of them falls, mm.
-export int bb_hands(Physique b,Bb f,Stance p,int ms){if(f.by==ON_FLOOR){return over_the_ball_(b,f,p,ms,0,0,0);}if(f.by==FROM_THE_ARM){Hold_ e=f.f.hold(ms);return hands_of_a_shot_(b,f,p,ms,e,held_place(b,p,e));}return nb_hands(b,f.f,p,ms);}
+export int bb_hands(Physique b,Bb f,Stance p,int ms){if(f.by==ON_FLOOR){return over_the_ball_(b,f,p,ms,0,0,0);}if(f.by==FROM_THE_ARM){Hold_ e=f.f.hold(ms);return hands_of_a_shot_(b,f,p,ms,e,held_place(b,p,e));}return bb_hands_on_(b,f.f,p,ms);}
 export Stance bb_at(Physique b,Bb f,Played g,int ms){Stance p=g.at(b,ms);int _s=bb_hands(b,f,p,ms);return p;}
 export P3 bb_ball(Physique b,Bb f,Played g,int ms){if(f.by==ON_FLOOR){return f.ball_[m_clamp(ms,0,f.ball_.len()-1)];}Stance p=bb_at(b,f,g,ms);return held_place(b,p,f.f.hold(ms));}
 // ---- stances
@@ -75,10 +75,10 @@ export Nb lays_up_after_(Physique b,int fast,int rise,int before){Goer g=goer_on
 export Nb caught_ready_(){Movement m=movement("a catch",BY_HAND,RIGHT_SIDE,0);Stance a=waits_();m.beat(0,a,BOTH_FEET);m.beat(400,a,BOTH_FEET);Stance c=waits_();feet_(c,34,58,18,30,58,18);m.beat(620,c,BOTH_FEET);m.beat(1000,c,BOTH_FEET);Nb f=nb_(m);f.gets=400;f.lets=1<<30;f.both(400,0,-10,470,30,24);f.both(560,-10,-90,310,36,26);f.both(760,-30,-130,270,40,28);return f;}
 // The athletes' jump shot, for this body, with the eyes on the ring. The ball goes up from before the belly, in front of the face and over the right eye, faster all the way, and is let go at f.lets with the arm as good as
 // straight. SUPPOSED, after how shooters are taught and look: the places it passes.
-export Bb shoots_it_(){Movement m=sport(JUMP_SHOT);for(int i=0;i<m.l.len();i+=1){if(m.l[i].at>m.strikes-560&&m.l[i].at<m.strikes+500){m.l[i].s.head(0,-10,8);}}Nb f=nb_(m);f.rad=BB_RAD;f.gets=0;f.lets=m.strikes/20*20;int l=f.lets;f.both(0,-30,-130,270,40,28);f.both(l-640,-30,-130,280,40,28);f.both(l-430,-45,20,330,40,40);
+export Bb shoots_it_(){Movement m=sport(JUMP_SHOT);for(int i=0;i<m.l.len();i+=1){if(m.l[i].at>m.strikes-560&&m.l[i].at<m.strikes+500){m.l[i].s.head(0,-10,8);}}Nb f=nb_(m);f.gets=0;f.lets=m.strikes/20*20;int l=f.lets;f.both(0,-30,-130,270,40,28);f.both(l-640,-30,-130,280,40,28);f.both(l-430,-45,20,330,40,40);
     f.one(l-280,-66,230,300,52,1024);f.one(l-170,-80,400,215,64,1024);f.one(l-80,-84,530,135,66,1024);f.one(l,-84,720,235,34,1024);f.one(l+50,-80,790,345,4,1024);f.one(l+240,-80,770,400,-40,1024);return new Bb{f:f,by:FROM_THE_ARM,ball_:new List<P3>(),hand_:new List<P3>(),touch:new List<int>()};}
 Movement at_a_run_(Physique b,int fast,int steps_){Goer g=goer(b,fast);for(int i=0;i<steps_;i+=1){g.step(fast,0);}g.twist(0,0,16,0,0,20,0,-32);g.twist(g.at+400,0,16,0,0,20,0,-32);return g.moves("a dribble at a run");}
 export Bb bb_dribble(Physique b,int lasts){return dribbled_(b,stood_dribbling_(lasts),330,330,403,325,3700);}
 export Bb bb_drive(Physique b,int fast,int steps_){return dribbled_(b,at_a_run_(b,fast,steps_),300,300,470,390,4000);}
 export Nb waiting_low_(){Movement m=movement("waiting",BY_HAND,RIGHT_SIDE,0);m.beat(0,spread_(LEFT_SIDE,24,24),BOTH_FEET);m.beat(600,spread_(LEFT_SIDE,24,24),BOTH_FEET);m.beat(1200,spread_(LEFT_SIDE,24,24),BOTH_FEET);return nb_(m);}
-export Bb bb_move(int k,Physique b){if(k==BB_DRIBBLE){return bb_dribble(b,2400);}if(k==BB_DRIVE){return bb_drive(b,4600,8);}if(k==BB_PASS){return plain_(chest_pass_());}if(k==BB_CATCH){return plain_(caught_ready_());}if(k==BB_SHOT){return shoots_it_();}if(k==BB_LAYUP){return plain_(lays_up_(b,4000,420));}if(k==BB_SLIDE){return plain_(slides_low_(b,2400,2400));}if(k==BB_CONTEST){return plain_(goes_up_at_it_(b,330));}if(k==BB_REBOUND){return plain_(takes_rebound_(b,430));}return plain_(waiting_low_());}
+export Bb bb_move(int k,Physique b){if(k==BB_DRIBBLE){return bb_dribble(b,2400);}if(k==BB_DRIVE){return bb_drive(b,4600,8);}if(k==BB_PASS){return plain_(two_hand_pass_());}if(k==BB_CATCH){return plain_(caught_ready_());}if(k==BB_SHOT){return shoots_it_();}if(k==BB_LAYUP){return plain_(lays_up_(b,4000,420));}if(k==BB_SLIDE){return plain_(slides_low_(b,2400,2400));}if(k==BB_CONTEST){return plain_(goes_up_at_it_(b,330));}if(k==BB_REBOUND){return plain_(takes_rebound_(b,430));}return plain_(waiting_low_());}

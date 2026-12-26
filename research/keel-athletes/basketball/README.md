@@ -16,7 +16,8 @@ research/keel-athletes/basketball/check.sh        # after `make native`: builds 
 | `lib/squad.cap` | the players: heights by position, bodies and abilities from their weeks of training |
 | `lib/match.cap` | a match between two fives, every pass and shot thrown through the air and at the ring |
 | `lib/moves.cap` | what a body does: dribbles standing and running, a pass, a catch, a jump shot, a layup, a slide, a hand up at a shot, a rebound |
-| `lib/low.cap` | going along low: a defender's slide and a run out at a shooter |
+| `lib/low.cap` | going along low: a defender's slide and a run out at a shooter; and hips that come down no faster than they would fall (`falls_no_faster`, held to by `drill_checks`) |
+| `lib/holds.cap` | hands put to a basketball: one, both, and the passes |
 | `lib/drills.cap` | the training: thirteen drills, each worked out whole |
 | `lib/play.cap` | a play worked out whole: four men, one ball, a pass to the wing and a three over a defender running out |
 | `lib/team.cap` | the same men as they are drawn |

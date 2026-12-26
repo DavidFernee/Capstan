@@ -8,7 +8,7 @@ OURS_="$N/lib/court.cap $N/lib/hoop.cap $N/lib/laws.cap $N/lib/squad.cap"
 WHOM_="$(undrawn $WHO_ $TRAINING $BALL_) $NET_/lib/squad.cap"
 HOOPERS="$WHOM_ $NET_/lib/match.cap $OURS_"                                                      # what players can do
 GAME="$HOOPERS $N/lib/match.cap"                                                              # and playing
-MOVES="$WHOM_ $SHOOTS_ $MADE_/form.cap $NET_/lib/moves.cap $OURS_ $N/lib/moves.cap $N/lib/low.cap $ATHLETES_/lib/footwork.cap $ATHLETES_/lib/bearing.cap $ATHLETES_/lib/rising.cap $ATHLETES_/lib/errand.cap"                 # their bodies doing it
+MOVES="$WHOM_ $SHOOTS_ $MADE_/form.cap $NET_/lib/moves.cap $OURS_ $N/lib/holds.cap $N/lib/moves.cap $N/lib/low.cap $ATHLETES_/lib/footwork.cap $ATHLETES_/lib/bearing.cap $ATHLETES_/lib/rising.cap $ATHLETES_/lib/errand.cap"                 # their bodies doing it
 STEPS_="$POSSIBLE $ATHLETES_/football/match/footing.cap $NET_/lib/play.cap $N/lib/play.cap"
 DRILLED="$MOVES $STEPS_ $N/lib/drills.cap $MADE_/sketch.cap"                      # the training they do
 SET="$MOVES $STEPS_"                                                                          # four of them in a drawn play
@@ -18,4 +18,4 @@ S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEE
 READS_="$MADE_/form.cap $MADE_/taken.cap $ATHLETES_/football/game/acted.cap"                       # what somebody does, written down by one program for another to draw
 ACTING="$SET $MADE_/taken.cap $ATHLETES_/football/game/acted.cap"                                 # who works it out
 TRAINED="$ACTING $N/lib/drills.cap"                                              # and who works out a drill
-CAST="$(leaving "form roles cap gait" $(leaving "doing breathing borne tape likeness" $(bare $WHO_) $TRAINING) $READS_ $NET_/lib/court.cap $NET_/lib/squad.cap $N/lib/court.cap $N/lib/squad.cap $N/lib/team.cap $ATHLETES_/lib/anyone.cap $ATHLETES_/lib/sender.cap $ATHLETES_/lib/carry.cap)"      # and who draws them, whole people
+CAST="$(leaving "form gait" $(leaving "doing breathing borne tape likeness" $(bare $WHO_) $TRAINING) $READS_ $NET_/lib/court.cap $NET_/lib/squad.cap $N/lib/court.cap $N/lib/squad.cap $N/lib/team.cap $ATHLETES_/lib/anyone.cap $ATHLETES_/lib/sender.cap $ATHLETES_/lib/carry.cap)"      # and who draws them, whole people

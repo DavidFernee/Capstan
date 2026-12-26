@@ -1,74 +1,68 @@
-// Keel netball: tape. A stretch of a match written down as it is played, for bodies to follow: where everybody's hips and the ball are every 40 ms, and who did what.
+// Keel netball: tape. A stretch of a match written down as it is played, for bodies to follow: where everybody's hips are every 40 ms, where the ball is every 10, and who did what with it.
 //
 //   Tape t=taped(a_match(7),0,1500);      match.cap's quarter from so many ms on, so many moments of it
 //   t.spans                                 who has the ball in her hands from when to when, and how it came and went
 //
-// match.cap has no hands: between plays its ball is simply where the next to throw it is. Here it goes on by itself, off the floor and out of the net, until the nearest
-// who can get to it fetches it and throws it to whoever takes it. That is the only thing added to the match, and none of it is while the clock's play is on.
-export const int TAPE_MS=40;
-export const int BY_CATCH=0;export const int BY_FETCHING=1;export const int BY_TOSS=2;                          // how it came to her
-export const int TO_PASS=0;export const int TO_LOB=1;export const int TO_SHOOT=2;export const int TO_TOSS=3;export const int TO_KEEP=4;     // what became of it
-// got, sent: 1/32 mm, where the match has the ball as it comes and goes; to: where it is meant for, mm; until: the last moment she has it
-export struct Span { int who;int from_;int until;int came;int went;P3 got;P3 sent;P3 to;bool marked; }
+// Nothing about the ball is made up here. While nobody has it, it is match.cap's ball, moved a millisecond at a time by its weight, the air, its spin, the floor, the posts and the nets; and what is written
+// of somebody's having it is the place and the speed it came to her hands with, and those it left them with.
+export const int TAPE_MS=40;export const int BALL_MS=10;
+export const int BY_CATCH=0;export const int BY_FETCHING=1;export const int BY_TOSS=2;                          // how it came to her: in play, off the floor or out of a net, or thrown to her between plays
+export const int TO_KEEP=9;                                                                             // what became of it: one of match.cap's ways of sending it, or this, and she has it to the end
+// at_ms, gone_ms: ms from the first moment; got, sent: 1/32 mm, and came_at, left_at: mm a second, the ball as it comes and as it goes; to: where it is meant for, mm; from_, until: the moments nearest; live: the first moment she has it with play on; came_on, went_on: where the match had her hips then, mm
+export struct Span { int who;int from_;int until;int came;int went;P3 got;P3 sent;P3 to;bool marked;int at_ms;int gone_ms;P3 came_at;P3 left_at;int live;P3 came_on;P3 went_on; }
 export struct NbLeap { int who;int at_;int up; }                                                             // up: mm; at_: the moment she is highest, ms from the first
 export struct Touch { int who;int at_;P3 where_; }
 export struct Said { int at_;string text;int a;int b;int goal; }                                                 // what the match tells of itself; goal: whose goal it was, or -1
-export struct Tape { int many;List<List<P3>> path;List<List<bool>> up;List<List<P3>> hands;List<P3> ball;List<int> state;List<int> holder;List<bool> shooting;List<int> clock;List<Span> spans;List<NbLeap> leaps;List<Touch> touches;List<Said> said;List<Able> able; }
-P3 ball_now_(Ball b){return p3(q_to(b.at_.x,32000),q_to(b.at_.y,32000),q_to(b.at_.z,32000));}
+// The umpire's calls, for those who draw umpires: what for, against whom, how play goes on and where; and call 0: play begins again.
+export struct Called { int at_;int what;int by;int kind;int team;int x;int z; }
+// settled: everybody's way has been made to suit her feet and her hands (lib/bodies makes_room), and is not to be moved again
+export struct Tape { int many;List<List<P3>> path;List<List<bool>> up;List<List<P3>> hands;List<P3> ball;List<P3> ten;List<Seat_> lies;List<bool> free;List<int> state;List<int> holder;List<bool> shooting;List<int> clock;List<Span> spans;List<NbLeap> leaps;List<Touch> touches;List<Said> said;List<Called> calls;List<Able> able;bool settled; }
+export P3 mm32_(P3 a){return p3(q_to(a.x,32000),q_to(a.y,32000),q_to(a.z,32000));}
+export P3 mm1_(P3 a){return p3(q_to(a.x,1000),q_to(a.y,1000),q_to(a.z,1000));}
 P3 pl_at_(Pl_ q){return p3(q.mx(),0,q.mz());}
-// It stops at whatever is round the court.
-void kept_in_(Ball b){int wx=qn(NET_WIDE/2+2600,1000);int wz=qn(NET_LONG/2+2600,1000);if((b.at_.x>wx&&b.speed.x>0)||(b.at_.x< -wx&&b.speed.x<0)){b.speed=p3(-b.speed.x*4/10,b.speed.y,b.speed.z*7/10);}if((b.at_.z>wz&&b.speed.z>0)||(b.at_.z< -wz&&b.speed.z<0)){b.speed=p3(b.speed.x*7/10,b.speed.y,-b.speed.z*4/10);}}
-export Tape taped(Match_ m,int from_,int many){Tape t=new Tape{many:many,path:new List<List<P3>>(),up:new List<List<bool>>(),hands:new List<List<P3>>(),ball:new List<P3>(),state:new List<int>(),holder:new List<int>(),shooting:new List<bool>(),clock:new List<int>(),spans:new List<Span>(),leaps:new List<NbLeap>(),touches:new List<Touch>(),said:new List<Said>(),able:new List<Able>()};
+export Tape taped(Match_ m,int from_,int many){Tape t=new Tape{many:many,path:new List<List<P3>>(),up:new List<List<bool>>(),hands:new List<List<P3>>(),ball:new List<P3>(),ten:new List<P3>(),lies:new List<Seat_>(),free:new List<bool>(),state:new List<int>(),holder:new List<int>(),shooting:new List<bool>(),clock:new List<int>(),spans:new List<Span>(),leaps:new List<NbLeap>(),touches:new List<Touch>(),said:new List<Said>(),calls:new List<Called>(),able:new List<Able>(),settled:false};
     for(int i=0;i<14;i+=1){t.path.push(new List<P3>());t.up.push(new List<bool>());t.hands.push(new List<P3>());t.able.push(m.l[i].p);}
-    m.telling=true;m.u.starts_quarter();m.quarter_from=m.now;m.state=DEAD;m.taker=-1;m.dead_till=m.now+1000;m.out_of_play=-1;m.holder=-1;m.b.put(p3(0,qn(NB_RAD,1000),qn(900,1000)));
-    Ball loose=m.b.twin();List<Post_> posts=new List<Post_>();posts.push(goalpost(0));posts.push(goalpost(1));int was=DEAD;int had=-1;List<int> fumbled=new List<int>(14,0);P3 last=ball_now_(m.b);P3 going=p3(0,0,0);int told=0;int goals=0;int open=-1;int lob_=0;
-    while(t.path[0].len()<many&&!m.u.over()){int now=m.now-m.quarter_from-from_;bool on=now>=0;
-        if(on&&now%TAPE_MS==0){for(int i=0;i<14;i+=1){Pl_ q=m.l[i];t.path[i].push(pl_at_(q));t.up[i].push(q.up);t.hands[i].push(p3(q.hx,q.hy,q.hz));}Ball b=m.b;if(m.state==DEAD){b=loose;}t.ball.push(ball_now_(b));t.state.push(m.state);t.holder.push(m.holder);t.shooting.push(m.shooting);t.clock.push(m.now-m.quarter_from);}
-        last=ball_now_(m.b);going=m.b.speed;int turn=(now+STEP_MS)/TAPE_MS;
-        for(int i=0;i<14;i+=1){fumbled[i]=m.l[i].fumbled;}
+    m.telling=true;m.taping=true;m.begins_();int t0=m.quarter_from+from_;List<int> fumbled=new List<int>(14,0);int told=0;int goals=0;int was=DEAD;int called=0;
+    List<P3> ten=new List<P3>(many*4,p3(0,0,0));List<Seat_> lies=new List<Seat_>(many*4,m.b.lies);List<bool> free=new List<bool>(many*4,false);int beats=0;
+    while(t.path[0].len()<many&&!m.u.over()){int now=m.now-t0;bool on=now>=0;
+        if(on&&now%TAPE_MS==0){for(int i=0;i<14;i+=1){Pl_ q=m.l[i];t.path[i].push(pl_at_(q));t.up[i].push(q.up);t.hands[i].push(p3(q.hx,q.hy,q.hz));}t.state.push(m.state);t.holder.push(m.holder);t.shooting.push(m.shooting);t.clock.push(m.now-m.quarter_from);}
+        int turn=(now+STEP_MS)/TAPE_MS;for(int i=0;i<14;i+=1){fumbled[i]=m.l[i].fumbled;}
         m.step();
-        if(m.state==DEAD&&was!=DEAD){loose=m.b.twin();loose.spin=m.b.spin;loose.speed=m.b.speed;if(had>=0){loose.speed=p3(0,0,0);}for(int k=0;k<2;k+=1){posts[k].ready();}if(was==IN_FLIGHT||was==LOOSE_BALL){loose.put(m.b.at_);}}
-        if(m.state==DEAD){for(int i=0;i<STEP_MS;i+=1){int near=0;if(loose.at_.z<0){near=1;}on_court_with(loose,posts[near]);kept_in_(loose);}}
-        if(on){
-            for(int i=0;i<14;i+=1){Pl_ q=m.l[i];if(q.fumbled>fumbled[i]&&q.fumbled>=280){t.touches.push(new Touch{who:i,at_:turn,where_:ball_now_(m.b)});}if(q.jumps_at>m.now-STEP_MS&&q.jumps_at<=m.now){int air=whole_root_(2*q.leap*1000000/EARTH);t.leaps.push(new NbLeap{who:i,at_:now+air,up:q.leap});}}
-            if(had>=0&&(m.state!=IN_HAND||m.holder!=had)&&open>=0){Span s=t.spans[open];s.until=m_max(turn-1,s.from_+1);s.went=TO_KEEP;if(m.state==IN_FLIGHT){s.sent=ball_now_(m.b);s.went=TO_PASS;if(lob_==1){s.went=TO_LOB;}if(m.u.a_shot){s.went=TO_SHOOT;s.to=p3(0,POST_HIGH,(NET_LONG/2-RING_OUT)*way_up(team_of(had)));}else if(m.meant>=0){Pl_ q=m.l[m.meant];s.to=p3(q.mx()+q.vx*4/10,0,q.mz()+q.vz*4/10);int f=q_to(far_of(p3(m.b.speed.x,0,m.b.speed.z)),1000);if(q_to(m.b.speed.y,1000)*10>f*6){s.went=TO_LOB;}}for(int p=0;p<SEVEN;p+=1){if(m.l[(1-team_of(had))*7+p].up){s.marked=true;}}}t.spans[open]=s;open=-1;}
-            if(m.state==IN_HAND&&(was!=IN_HAND||m.holder!=had)){int how=BY_CATCH;P3 got=p3(last.x+q_to(going.x,320),m_max(last.y+q_to(going.y,320),NB_RAD*PER_MM),last.z+q_to(going.z,320));if(was==DEAD){how=BY_TOSS;}open=t.spans.len();t.spans.push(new Span{who:m.holder,from_:turn,until:many-1,came:how,went:TO_KEEP,got:got,sent:p3(0,0,0),to:p3(0,0,0),marked:false});}
+        while(beats<m.trail.len()){Beat_ e=m.trail[beats];int k=(e.ms-t0)/BALL_MS;if(e.ms>=t0&&k<ten.len()){ten[k]=mm32_(e.at_);lies[k]=e.lies;free[k]=true;}beats+=1;}
+        if(on){for(int i=0;i<14;i+=1){Pl_ q=m.l[i];if(q.fumbled>fumbled[i]&&q.fumbled>=280){t.touches.push(new Touch{who:i,at_:turn,where_:mm32_(m.b.at_)});}if(q.jumps_at>m.now-STEP_MS&&q.jumps_at<=m.now){int air=whole_root_(2*q.leap*1000000/EARTH);t.leaps.push(new NbLeap{who:i,at_:now+air,up:q.leap});}}
+            Restart r=m.u.next;int all_=0;for(int k=0;k<m.u.calls.len();k+=1){all_+=m.u.calls[k];}if(all_>called){t.calls.push(new Called{at_:turn,what:m.u.last_call,by:m.u.last_by,kind:r.kind,team:r.team,x:r.x,z:r.z});}called=all_;if(was==DEAD&&m.state!=DEAD){t.calls.push(new Called{at_:turn,what:PLAY_ON_,by:m.holder,kind:m.u.kind_taken,team:team_of(m_max(m.holder,0)),x:r.x,z:r.z});}
             while(told<m.told.len()){t.said.push(new Said{at_:turn,text:m.told[told],a:m.u.score[0],b:m.u.score[1],goal:-1});told+=1;}
             if(m.u.score[0]+m.u.score[1]>goals&&t.said.len()>0){int k=t.said.len()-1;t.said[k].goal=team_of(m.thrower);t.said[k].a=m.u.score[0];t.said[k].b=m.u.score[1];}}
-        told=m.told.len();goals=m.u.score[0]+m.u.score[1];was=m.state;had=-1;if(m.state==IN_HAND){had=m.holder;}}
-    t.many=t.path[0].len();for(int k=0;k<t.spans.len();k+=1){if(t.spans[k].until>=t.many){t.spans[k].until=t.many-1;}}
-    fetched_(t);roomy_(t);return t;}
-// ---- between plays
+        told=m.told.len();goals=m.u.score[0]+m.u.score[1];was=m.state;}
+    t.many=t.path[0].len();int end=(t.many-1)*TAPE_MS;while(ten.len()>(t.many-1)*4+1){ten.pop();lies.pop();free.pop();}
+    // Who had it from when to when.
+    int open=-1;for(int i=0;i<m.events.len();i+=1){Handled h=m.events[i];int ms=h.ms-t0;if(!h.gone){open=t.spans.len();int how=BY_FETCHING;if(h.live){how=BY_CATCH;}else if(h.kind==A_TOSS){how=BY_TOSS;}t.spans.push(new Span{who:h.who,from_:0,until:0,came:how,went:TO_KEEP,got:mm32_(h.at_),sent:p3(0,0,0),to:p3(0,0,0),marked:false,at_ms:ms,gone_ms:end,came_at:mm1_(h.speed),left_at:p3(0,0,0),live:0,came_on:p3(0,0,0),went_on:p3(0,0,0)});}
+        else if(open>=0){Span s=t.spans[open];s.gone_ms=ms;s.went=h.kind;s.sent=mm32_(h.at_);s.left_at=mm1_(h.speed);s.to=mm1_(h.aim);s.marked=h.marked;t.spans[open]=s;open=-1;}}
+    List<Span> l=new List<Span>();for(int k=0;k<t.spans.len();k+=1){Span s=t.spans[k];if(s.gone_ms<=40||s.at_ms>=end-40){continue;}if(s.at_ms<0){s.at_ms=0;s.got=chest_of_(t,s.who,0);s.came_at=p3(0,0,0);}if(s.gone_ms>end){s.gone_ms=end;s.went=TO_KEEP;}s.from_=(s.at_ms+TAPE_MS/2)/TAPE_MS;s.until=m_min(m_max((s.gone_ms+TAPE_MS/2)/TAPE_MS,s.from_+1),t.many-1);int live=s.from_;while(live<s.until&&t.state[live]==DEAD){live+=1;}s.live=live;s.came_on=t.path[s.who][s.from_];s.went_on=t.path[s.who][s.until];l.push(s);}t.spans=l;
+    // For eyes to follow, where it is while somebody has it is before her chest.
+    for(int k=0;k<l.len();k+=1){Span s=l[k];for(int i=(s.at_ms+BALL_MS-1)/BALL_MS;i<ten.len()&&i*BALL_MS<=s.gone_ms;i+=1){ten[i]=chest_of_(t,s.who,i/4);free[i]=false;}}
+    t.ten=ten;t.lies=lies;t.free=free;for(int i=0;i<t.many;i+=1){t.ball.push(ten[i*4]);}
+    roomy_(t);return t;}
 export int apart_flat_(P3 a,P3 b){int x=a.x-b.x;int z=a.z-b.z;return whole_root_(x*x+z*z);}
 export P3 in_mm_(P3 b){return p3(b.x/PER_MM,b.y/PER_MM,b.z/PER_MM);}
 export int smooth_(int n,int of_){int w=m_clamp(n*1024/m_max(of_,1),0,1024);return (w*w*(3072-2*w))>>20;}
-const int FETCH_FROM=8;const int FETCH_PACE=2900;                             // moments after the whistle before anybody goes for it; how fast she does, mm a second
-// A ball thrown gently from one place to another, 1/32 mm.
-void tossed_(Tape t,P3 a,P3 b,int i,int j){for(int k=i;k<=j&&k<t.many;k+=1){int w=(k-i)*1024/m_max(j-i,1);int ms=(k-i)*TAPE_MS;int all_=(j-i)*TAPE_MS;P3 q=partly_to(a,b,w);t.ball[k]=p3(q.x,q.y+EARTH*PER_MM/2000*ms/1000*(all_-ms),q.z);}}
-P3 chest_of_(Tape t,int w,int i,P3 towards){P3 q=t.path[w][m_clamp(i,0,t.many-1)];int d=m_max(apart_flat_(towards,q),1);return p3((q.x+(towards.x-q.x)*330/d)*PER_MM,t.able[w].tall()*760/1000*PER_MM,(q.z+(towards.z-q.z)*330/d)*PER_MM);}
-void fetched_(Tape t){List<Span> more=new List<Span>();int i=0;while(i<t.many){if(t.state[i]!=DEAD){i+=1;continue;}int e=i;while(e<t.many&&t.state[e]==DEAD){e+=1;}int a=i;i=e;if(e>=t.many){for(int k=0;k<t.spans.len();k+=1){if(t.spans[k].until==a-1&&t.spans[k].went==TO_KEEP){t.spans[k].until=t.many-1;}}continue;}
-        int taker=t.holder[e];int next=-1;for(int k=0;k<t.spans.len();k+=1){if(t.spans[k].from_>=e-1&&t.spans[k].came==BY_TOSS&&next<0){next=k;}}if(next<0){continue;}int has=-1;for(int k=0;k<t.spans.len();k+=1){if(t.spans[k].until>=a-2&&t.spans[k].until<=a&&t.spans[k].went==TO_KEEP&&k<next){has=k;}}
-        int fetcher=-1;int from_=a;
-        if(has>=0){fetcher=t.spans[has].who;}
-        else{for(int k=a+15;k<e-4&&fetcher<0;k+=3){P3 b=in_mm_(t.ball[k]);if(b.y>1500){continue;}int least=1<<40;for(int w=0;w<14;w+=1){int d=m_max(apart_flat_(t.path[w][k],b)-420,0);if(d<least){least=d;if(d*1000<=FETCH_PACE*(k-a-FETCH_FROM)*TAPE_MS){fetcher=w;from_=k;}else{fetcher=-1;}}}}
-            if(fetcher>=0){P3 b=in_mm_(t.ball[from_]);P3 q=t.path[fetcher][from_];int d=m_max(apart_flat_(q,b),1);int go=m_max(d-420,0);P3 off=p3((b.x-q.x)*go/d,0,(b.z-q.z)*go/d);int back=m_max(go*1000/2300/TAPE_MS,20);for(int k=a+FETCH_FROM;k<t.many&&k<from_+10+back;k+=1){int w=1024;if(k<from_){w=smooth_(k-a-FETCH_FROM,from_-a-FETCH_FROM);}if(k>from_+10){w=1024-smooth_(k-from_-10,back);}P3 u=t.path[fetcher][k];t.path[fetcher][k]=p3(u.x+off.x*w/1024,0,u.z+off.z*w/1024);}}}
-        Span s=t.spans[next];
-        if(fetcher<0){int k=m_max(e-14,a);P3 b=chest_of_(t,taker,e,in_mm_(t.ball[k]));tossed_(t,t.ball[k],b,k,e);s.got=b;t.spans[next]=s;continue;}
-        P3 got=t.ball[from_];Span f=new Span{who:fetcher,from_:from_,until:e,came:BY_FETCHING,went:TO_TOSS,got:got,sent:got,to:t.path[taker][e],marked:false};
-        if(fetcher==taker){if(has>=0){t.spans[has].until=s.until;t.spans[has].went=s.went;t.spans[has].sent=s.sent;t.spans[has].to=s.to;t.spans[has].marked=s.marked;s.who=-1;t.spans[next]=s;}else{s.from_=from_;s.got=got;s.came=BY_FETCHING;t.spans[next]=s;}continue;}
-        // She throws it to whoever takes it, once that one is nearly where she will take it.
-        int far=apart_flat_(t.path[fetcher][m_max(e-20,a)],t.path[taker][e]);int fly=m_max(far*1000/10500/TAPE_MS,7);int goes_=m_max(e-6-fly-m_min((e-from_)/3,20),from_+8);int to=goes_+fly;if(to>e+3){to=e+3;goes_=m_max(to-fly,from_+2);}if(to<=goes_+2){to=goes_+3;}
-        P3 b=chest_of_(t,taker,to,t.path[fetcher][goes_]);P3 out=chest_of_(t,fetcher,goes_,t.path[taker][to]);f.until=goes_;f.sent=out;f.to=in_mm_(b);if(has>=0){t.spans[has].until=goes_;t.spans[has].went=TO_TOSS;t.spans[has].sent=out;t.spans[has].to=f.to;}else{more.push(f);}
-        tossed_(t,out,b,goes_,to);s.from_=to;s.got=b;t.spans[next]=s;}
-    List<Span> all_=new List<Span>();int j=0;for(int k=0;k<t.spans.len();k+=1){while(j<more.len()&&more[j].from_<=t.spans[k].from_){all_.push(more[j]);j+=1;}if(t.spans[k].who>=0){all_.push(t.spans[k]);}}while(j<more.len()){all_.push(more[j]);j+=1;}t.spans=all_;}
+export P3 chest_of_(Tape t,int w,int i){P3 q=t.path[w][m_clamp(i,0,t.many-1)];return p3(q.x*PER_MM,t.able[w].tall()*790/1000*PER_MM,q.z*PER_MM);}
 // ---- room. A match's people touch at 0.4 m from middle to middle; bodies with arms need more, so two that come nearer than this go a little round each other. Nobody may defend from closer than 0.9 m once
 // a player has landed with the ball (rule 11 of 2024), so whoever is against her comes to 0.96 m, given time to get there and to come back.
-export const int ROOM=690;const int KEEPS_OFF=270;const int GETS_THERE=9;
+export const int ROOM=740;const int KEEPS_OFF=270;const int GETS_THERE=9;
 export bool has_it(Tape t,int w,int i){for(int k=0;k<t.spans.len();k+=1){Span s=t.spans[k];if(s.who==w&&i>=s.from_&&i<=s.until){return true;}}return false;}
-export void roomy_(Tape t){List<List<int>> off_=new List<List<int>>();for(int w=0;w<14;w+=1){List<int> l=new List<int>(t.many,0);for(int k=0;k<t.spans.len();k+=1){Span s=t.spans[k];if(s.who!=w||s.until-s.from_<6){continue;}for(int i=m_max(s.from_-4,0);i<s.until+GETS_THERE&&i<t.many;i+=1){int w1=m_min(i-s.from_+5,GETS_THERE);if(i>s.until){w1=m_min(w1,s.until+GETS_THERE-i);}l[i]=m_max(l[i],KEEPS_OFF*w1/GETS_THERE);}}off_.push(l);}
-    List<List<bool>> still=new List<List<bool>>();for(int w=0;w<14;w+=1){List<bool> l=new List<bool>(t.many,false);for(int k=0;k<t.spans.len();k+=1){Span s=t.spans[k];if(s.who==w){for(int i=s.from_;i<=s.until&&i<t.many;i+=1){l[i]=t.state[i]==IN_HAND;}}}still.push(l);t.path[w]=smoothed_(t.path[w],3);}
+// Nobody goes through a post either: she passes it at arm's width.
+const int POST_ROOM=480;
+bool clear_of_posts_(Tape t){bool any=false;for(int w=0;w<14;w+=1){List<P3> l=t.path[w];for(int e=-1;e<2;e+=2){int pz=(NET_LONG/2-POST_WIDE/2)*e;for(int i=0;i<t.many;i+=1){int x=l[i].x;int z=l[i].z-pz;if(m_abs(x)>=POST_ROOM||m_abs(z)>=POST_ROOM){continue;}int far=whole_root_(x*x+z*z);if(far>=POST_ROOM){continue;}any=true;if(far<30){x=30;z=-20*e;far=36;}int by_=(POST_ROOM+12-far)*7/10;
+            for(int k=-10;k<=10;k+=1){int j=i+k;if(j<0||j>=t.many){continue;}int m=by_*(121-k*k)/121/2;l[j]=p3(l[j].x+x*m/far,0,l[j].z+z*m/far);}}}}return any;}
+export void roomy_(Tape t){List<List<int>> off_=new List<List<int>>();for(int w=0;w<14;w+=1){List<int> l=new List<int>(t.many,0);for(int k=0;k<t.spans.len();k+=1){Span s=t.spans[k];if(s.who!=w||s.until-s.live<6){continue;}for(int i=m_max(s.live-4,0);i<s.until+GETS_THERE&&i<t.many;i+=1){int w1=m_min(i-s.live+5,GETS_THERE);if(i>s.until){w1=m_min(w1,s.until+GETS_THERE-i);}l[i]=m_max(l[i],KEEPS_OFF*w1/GETS_THERE);}}off_.push(l);}
+    List<List<bool>> still=new List<List<bool>>();for(int w=0;w<14;w+=1){List<bool> l=new List<bool>(t.many,false);for(int k=0;k<t.spans.len();k+=1){Span s=t.spans[k];if(s.who==w){for(int i=s.live;i<=s.until&&i<t.many;i+=1){l[i]=t.state[i]==IN_HAND;}}}still.push(l);t.path[w]=straightened_(t.path[w],3);}
     for(int go=0;go<24;go+=1){int any=0;for(int a=0;a<14;a+=1){for(int c=a+1;c<14;c+=1){List<P3> l=t.path[a];List<P3> o=t.path[c];for(int i=0;i<t.many;i+=1){int x=o[i].x-l[i].x;int z=o[i].z-l[i].z;int room=ROOM;if(a<7&&c>=7){room+=m_max(off_[a][i],off_[c][i]);}if(m_abs(x)>=room||m_abs(z)>=room){continue;}int far=whole_root_(x*x+z*z);if(far>=room){continue;}any+=1;if(far<40){x=40;z=30;far=50;}
                 int by_=(room+16-far)*6/10;int wa=512;if(still[a][i]&&!still[c][i]){wa=0;}if(still[c][i]&&!still[a][i]){wa=1024;}
-                for(int k=-10;k<=10;k+=1){int j=i+k;if(j<0||j>=t.many){continue;}int w=by_*(121-k*k)/121/3;l[j]=p3(l[j].x-x*w/far*wa/1024,0,l[j].z-z*w/far*wa/1024);o[j]=p3(o[j].x+x*w/far*(1024-wa)/1024,0,o[j].z+z*w/far*(1024-wa)/1024);}}}}if(any==0){break;}}
-    for(int w=0;w<14;w+=1){t.path[w]=smoothed_(t.path[w],2);}}
-List<P3> smoothed_(List<P3> l,int wide){List<P3> o=new List<P3>();for(int i=0;i<l.len();i+=1){int x=0;int z=0;int n=0;for(int j=-wide;j<=wide;j+=1){int w=wide+1-m_abs(j);P3 q=l[m_clamp(i+j,0,l.len()-1)];x+=q.x*w;z+=q.z*w;n+=w;}o.push(p3(x/n,0,z/n));}return o;}
+                for(int k=-10;k<=10;k+=1){int j=i+k;if(j<0||j>=t.many){continue;}int w=by_*(121-k*k)/121/3;l[j]=p3(l[j].x-x*w/far*wa/1024,0,l[j].z-z*w/far*wa/1024);o[j]=p3(o[j].x+x*w/far*(1024-wa)/1024,0,o[j].z+z*w/far*(1024-wa)/1024);}}}}if(!clear_of_posts_(t)&&any==0){break;}}
+    for(int w=0;w<14;w+=1){t.path[w]=straightened_(t.path[w],2);}for(int go=0;go<4;go+=1){for(int w=0;w<14;w+=1){t.path[w]=as_shoes_grip_(t.path[w]);}if(!clear_of_posts_(t)){break;}}}
+// Nobody starts, stops or turns harder than shoes hold on the floor: where a way asks for more, it is shared with the moments on either side.
+const int GRIPS=6000;                                                    // mm/s2, about 0.6 of her weight
+export List<P3> as_shoes_grip_(List<P3> l){int n=l.len();int most=GRIPS*9/1000*TAPE_MS*TAPE_MS/1000;for(int go=0;go<140;go+=1){bool any=false;for(int i=3;i+3<n;i+=1){int x=l[i-3].x+l[i+3].x-2*l[i].x;int z=l[i-3].z+l[i+3].z-2*l[i].z;int d=whole_root_(x*x+z*z);if(d<=most+2){continue;}any=true;int by_=(d-most)*4/10;
+        for(int k=-2;k<=2;k+=1){int m=by_*(9-k*k)/9;P3 q=l[i+k];l[i+k]=p3(q.x+x*m/d,q.y,q.z+z*m/d);}}if(!any){break;}}return l;}
+List<P3> straightened_(List<P3> l,int wide){List<P3> o=new List<P3>();for(int i=0;i<l.len();i+=1){int x=0;int z=0;int n=0;for(int j=-wide;j<=wide;j+=1){int w=wide+1-m_abs(j);P3 q=l[m_clamp(i+j,0,l.len()-1)];x+=q.x*w;z+=q.z*w;n+=w;}o.push(p3(x/n,0,z/n));}return o;}
