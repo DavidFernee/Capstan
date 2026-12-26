@@ -45,6 +45,8 @@ It writes one picture for each moment, 50 to the second. The dancer takes two mi
 `draft.sh mend` builds the program that takes her limbs out of each other: `mend 34` reads `dance.txt` and writes `mended.txt`, in about four minutes for the whole dance.
 `draft.sh knees` tells how far her knees bend and straighten in the dance.
 
+`check.sh` builds everything with the native compiler. With the shared people whole, her programs are over its limit on size, so `trim.py` first copies the files without what a program never uses.
+
 ## The movement file
 
 `lib/placed.cap` has the format: 81 whole numbers a line, the same for any body. A foot that is down is put where the file says, and the legs
@@ -60,7 +62,8 @@ are bent to reach it from the hips. A knee that is on the floor sets the height 
 | A foot that is down, how far from its mark | 1.2 mm | 8 mm |
 | Lowest knee or toe, under the floor | 0.7 mm | 3 mm |
 | The most sudden change of speed in 20 ms: hips, head, hands | 1.2, 1.3 and 2.8 mm each 20 ms | 4, 6 and 15 |
-| The skirt's nearest to a leg or an arm | 2 mm outside | 0 |
+| The skirt's nearest to a leg or an arm | 15 mm outside | 0 |
+| The farthest any point of the skirt goes in 20 ms; 770 mm before 27 December, when her legs flung it | 55 mm | 80 mm |
 | The deepest any limb is in another, which is two shoes for 40 ms; 80 mm, and 403 places, before `mend` | 13 mm | 20 mm |
 | Her eyes, how far from straight ahead | 28 degrees | 28 degrees |
 | Pictures in which her eyes are at rest | 92 of 100 | over 50 |
