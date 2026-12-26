@@ -10,3 +10,4 @@
 - Research prototype: Keel works out a violin, a clarinet and a concert hall live from what the hands, lips and lungs do, soft to loud, with a lighter setting for games that keeps up in a browser.
 - Research prototype: Keel works out the echo of a cathedral from its plan and materials; York Minster's chapter house comes out 10 to 19% longer than was measured.
 - Research prototype: Keel's ship planking works from the middle of whatever hull it is given, so a ship drawn off her own middle can be run onto a rock.
+- Research prototype: Keel works out an umpire's whistle from the player's breath, the jet, the chamber and the pea, and one without a pea from its three pipes.

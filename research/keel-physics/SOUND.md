@@ -117,7 +117,7 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 |---|---|---|
 | Bow on string (`strings.cap`) | Rosin that grips by bristles, softens as it warms and stiffens as it cools | van Walstijn and others, Acta Acustica 2026, measured on a cello |
 | Violin's box | Five lowest swings of a real violin | Leung, McGill, 2015 |
-| The box above 750 a second | Drawn by lot; how loud by pitch is **fitted to the average tone of real violins**, not worked out from the wood | ours |
+| The box above 750 a second | Drawn by lot; how loud by pitch is **fitted to the tone of real violins**, not worked out from the wood; raised by about 9 dB near 2.3 kHz on 26 December 2026 | ours |
 | Clarinet's bore and 24 holes (`reeds.cap`) | Air in slices, with loss at the walls and in the holes, and the air inside closed holes. The bell is the paper's model, a catenary that opens by e in 85 mm: the diameters its table gives near the bell leave the lowest note 60 cents flatter. The mouthpiece is cut 4 mm shorter than theirs, for tune | a Buffet Crampon measured in [arXiv physics/0309051](https://arxiv.org/abs/physics/0309051), table 3 and section 3.5 |
 | Clarinet's reed | A spring that beats on the mouthpiece. Firmer lips close it: 4 N shut it, and a note starts at about 4.8 kPa less 1.1 for each newton, near the 4 falling to 2 kPa measured | [Li and others, UNSW](https://www.phys.unsw.edu.au/jw/reprints/PlayingParameters.pdf); its width and spring are ours |
 | The player's lungs (`winded.cap`) | Every cubic millimetre through the reed leaves the lungs, and an empty player falls silent. Breath comes back only when the rows ask for a pause with loose lips | the lungs every Keel body has, `research/keel-athletes/lib/lungs.cap` |
@@ -126,7 +126,7 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 
 **Live.** `eases()` is a setting for games. As WebAssembly on a cloud machine, with the hall, the violin takes 31% of real time on one core and the clarinet 20%. `web/build.sh` builds it, `web/time.mjs` times it and `web/page.py` makes a page that plays both; in Chromium the page kept up with no gaps. No phone has been tried.
 
-**How loud.** Played softly to loudly by Keel's hands, in the hall, single notes of the violin run from 54 to 87 dB and of the clarinet from 49 to 84. Before the reed was turned to answer the lips as measured, the clarinet had only 80 to 91.
+**How loud.** Played softly to loudly by Keel's hands, in the hall, with the listener 4.7 m away (2.4 m in `rows_sound` since 26 December 2026), single notes of the violin run from 54 to 87 dB and of the clarinet from 49 to 84. Before the reed was turned to answer the lips as measured, the clarinet had only 80 to 91.
 
 **In tune.** The violin's open strings come within 11 cents (hundredths of a semitone), and in a 36-second tune from Keel's hands no note is more than 23 out, the loudest and quickest most. The clarinet, tried on 15 notes over both its registers, is within 20 cents on all but one, the open G.
 
@@ -141,6 +141,34 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 - The viola, cello and double bass are the violin's box made larger, which is a guess, and nobody has compared them with real ones.
 - The strings in this library before 26 December 2026 lacked a factor of pi in the string's shape under the bow, which made their tone wrong.
 - The hall is a plain box. Balconies, seats and people are only in the times to fade that it is given.
+
+# An umpire's whistle
+
+`lib/whistle.cap`. The breath makes a jet, the jet swings in and out of the chamber across a sharp edge, the air in the chamber answers, and a cork pea is flung round and gets in the way. The breath is the player's own, from the lungs every Keel body has. Nothing is recorded, and nobody sets the note, the loudness or the trill. `whistle_sound` blows six blasts; `check_whistle.sh` holds what must always be so.
+
+| Part | How | From |
+|---|---|---|
+| Jet and edge | A bend that grows on its way to the edge and arrives late | the flute model of [arXiv 1402.3143](https://arxiv.org/abs/1402.3143). That bends travel at 0.3 of the jet is the low end of what it gives; how much of the jet lags, the hiss, and a loss in the window 0.3 of theirs are ours |
+| Chamber, with a pea | A round box 19 mm across, slit 1.6 mm, edge 6.4 mm away | the police whistle described under [Physics of whistles](https://en.wikipedia.org/wiki/Physics_of_whistles); 16 mm wide is ours |
+| Chambers, without | Three pipes shut at one end, 6.82 mm across, 21.5, 21.75 and 23 mm long | [US patent 4,821,670](https://patents.google.com/patent/US4821670); slit and windows are ours |
+| Pea | A cork ball of 10 mm that rubs, bounces and is blown by the air turning in the chamber | sizes, rubbing and how much it hinders the window are ours |
+
+| | Ours | Measured |
+|---|---|---|
+| Note, blown firmly, with a pea | 2,940 a second | near 2,800 (the police whistle above) |
+| Blown harder | rises 8% | rises only slightly (the same) |
+| Loudness at a metre | 108 to 109 dB, 112 to 114 at the peak | [about 103 dB(A)](https://www.windytan.com/2015/10/pea-whistle-steganography.html) for one with a pea; peaks of [113 to 126, 119 on average](https://physics.byu.edu/docs/thesis/342), over 26 recordings |
+| Where the sound lies | nearly all from 2.7 to 5 kHz | [most from 3 to 5 kHz](https://phys.org/news/2019-05-loud-sports.html), 13 kinds |
+| A weak breath | hisses, 38 dB softer | mostly hiss with a weak note (the police whistle) |
+| The pea | round 28 to 62 times a second, quicker when blown harder | not found |
+
+The three pipes sound 3.2 to 3.5 kHz and beat with one another about 140 times a second, which is the harsh edge of a whistle without a pea.
+
+**Not right yet**
+
+- It has not been compared with a recording of a real whistle. How fast a real pea goes round, and how far it bends the note, we have not found measured.
+- One breath blown firmly lasts 1.6 seconds. That rests on the slit's height, and a whistle for sport may have a narrower one.
+- A whistle sends about 20 dB more forward than back, the whistler's head being in the way. This is only the sound in front.
 
 # The echo of a cathedral
 
