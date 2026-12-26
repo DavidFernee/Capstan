@@ -1,0 +1,23 @@
+// Keel swan: carried. What any dancer needs who is made once and then carried by their bones, whatever they wear: made in a pose of their own, their skin in one piece,
+// hair thinned for a picture from far off, and nothing kept that no triangle uses.
+
+// The skin of her body, whole. keel-athletes leaves out what the close top covers, and hers is cut lower than theirs. The same steps on the same grid,
+// so that it meets the skin of her head, arms and legs as theirs does.
+export Carved whole_skin(Clay q,Physique b,Rig r,OwnSkin own,int per,int coarse,int flush){P3 o=r.waist.o;Cast m=q.mould(64*coarse/1000,0,p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000));muscled(m,own,b,r);m=trimmed_by(m,r,0,true,per);for(int i=0;i<2;i+=1){m=arm_of_(m,r,i,true,per);}
+    own_colours(m,own,b,r,flush,false);own_parts(m.f,m.near,0,own);return m.f;}
+// Hair is some six million triangles, more than the rest of her together. From the house one ribbon in four, broader, looks the same; at the hairline, where one can be told from the next, all are kept. A broad
+// ribbon would cut into the scalp at its edges, so each is also lifted a little away from the middle of the head.
+export Carved thinned(Carved f,int one_in,P3 mid,At_ h,int u){List<bool> whole=new List<bool>(f.pos.len()/3,false);bool keep=false;bool front=false;Carved o=carved();o.parts=f.parts;o.nor=f.nor;o.grain=f.grain;o.pos=f.pos;int strand=-1;int most=-1;for(int t=0;t<f.of_.len();t+=1){int a=m_min(f.tri[t*3],m_min(f.tri[t*3+1],f.tri[t*3+2]));if(a>most){strand+=1;P3 q=h.back(p3(f.pos[a*3],f.pos[a*3+1],f.pos[a*3+2]));front=q.z>34*u||(q.z>-10*u&&q.y<40*u);keep=front||dice(strand,83)%one_in==0;}if(front){for(int e=0;e<3;e+=1){whole[f.tri[t*3+e]]=true;}}for(int e=0;e<3;e+=1){most=m_max(most,f.tri[t*3+e]);}if(!keep){continue;}for(int e=0;e<3;e+=1){o.tri.push(f.tri[t*3+e]);}o.of_.push(f.of_[t]);}
+    int broad=1024+(one_in-1)*500;int lift=20;for(int v=0;v+1<f.pos.len()/3;v+=2){int by=broad;if(whole[v]){by=1024;}for(int c=0;c<3;c+=1){int a=o.pos[v*3+c];int b=o.pos[v*3+3+c];int m=(a+b)/2;o.pos[v*3+c]=m+(a-m)*by/1024;o.pos[v*3+3+c]=m+(b-m)*by/1024;}for(int e=v;e<v+2;e+=1){P3 q=p3(o.pos[e*3],o.pos[e*3+1],o.pos[e*3+2]);P3 w=one_long(less(q,mid));q=along_by(q,w,lift);o.pos[e*3]=q.x;o.pos[e*3+1]=q.y;o.pos[e*3+2]=q.z;}}return o;}
+// Only the corners that some triangle uses. What clothes hide is taken away triangle by triangle, and leaves most of its corners behind.
+export Borne_ no_spares(Borne_ e){Carved f=e.f;int n=f.pos.len()/3;List<int> to=new List<int>(n,-1);Carved o=carved();o.parts=f.parts;o.of_=f.of_;List<int> bone=new List<int>();List<int> share=new List<int>();int many=0;
+    for(int i=0;i<f.tri.len();i+=1){int v=f.tri[i];if(to[v]<0){to[v]=many;many+=1;for(int c=0;c<3;c+=1){o.pos.push(f.pos[v*3+c]);o.nor.push(f.nor[v*3+c]);o.grain.push(f.grain[v*3+c]);}for(int c=0;c<4;c+=1){bone.push(e.bone[v*4+c]);share.push(e.share[v*4+c]);}}o.tri.push(to[v]);}
+    size_up(o);return new Borne_{f:o,bone:bone,share:share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
+// Dancers' arms go as far above the shoulder as below it, so hers are made half way, straight out to the sides, where keel-athletes has them lower: then no
+// pose turns the skin of a shoulder much more than a quarter of a turn from how it was made. The rest is `borne_of`, as it is there.
+export Stance open_pose(){Stance p=rest_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*99,-6,2);p.forearm(s,a*99,-6,10);p.hand(s,a*99,-6,10);p.palm(s,0,-98,14);}return p;}
+export Borne borne_open(Athlete a,Paints ps){return borne_in(a,ps,open_pose());}
+// Somebody made in a pose of their own.
+export Borne borne_in(Athlete a,Paints ps,Stance p){a.pose=p;a.minded=none;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,ps);a.enter(c);Rig r=a.rig;lay_fingers(a.b,r);Sharer s=sharer(a.b,r);Borne w=new Borne{b:a.b,rest:r,l:new List<Borne_>(),rig:r,sway:swaying(),lungs:lungs_of(a.b)};
+    for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;int bone=-1;for(int k=0;k<a.kept.len();k+=1){if(a.kept[k].f.pos.len()==f.pos.len()&&a.kept[k].f.lo.y==f.lo.y&&a.kept[k].f.lo.x==f.lo.x&&a.kept[k].f.hi.z==f.hi.z){int what=a.kept[k].what;bone=OF_HEAD_;if(what<2){bone=FIRST_SIDE+what*SIDE_BONES+IN_FOOT;}}}
+        if(f.parts.len()>0&&f.parts[0].matter==OF_EYEBALL){bone=OF_HEAD_;}if(bone>=0){w.l.push(borne_whole(f,bone));}else{w.l.push(borne_by(s,f));}}return w;}
