@@ -54,17 +54,29 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
 - **Drift** of a ball spun flat at 1432 rpm and 79 km/h: about 100 mm over 11 m in
   [another model](https://theconversation.com/could-the-physics-of-spin-bowling-turn-the-ashes-around-16116); 146 mm here. No measured figure found.
 - **Assumed**: force growing evenly from no slant to 15 degrees; how far a spinning ball turns, which comes from the pitch's rubbing (0.35) and is
-  not measured against a real one: 2.5 degrees at 1400 rpm and 4 at 2400. Not modelled: the seam kicking off the pitch, damp or cloudy air, wear as it happens.
+  not measured against a real one: 2.6 degrees at 1400 rpm and 4.2 at 2400. Not modelled: damp or cloudy air, wear as it happens.
+
+## Off the seam
+
+- **How far**: 0.58 to 1.1 degrees on average in Tests by the day, and up to 2 at the most, by [a blog that gathers broadcasters' figures](https://nsaranga.github.io/cricket/2025/07/18/GoodLengthSeamMovement),
+  which says itself that nothing better is freely published. 0.75 degrees is spoken of as a lot, and over a third of new balls as moving significantly: [Wisden](https://wisden.com/cricket-features/long-read-the-story-of-the-wobble-seam-the-ball-that-changed-cricket).
+  Here a seam that nods 14 degrees gives 0.73 on average and 1.9 at the most.
+- **Nodding** when the ball does not spin quite about the seam's axis, and backspin of 5 to 15 turns a second: the 2024 review above. A seam 20 mm wide and 1 mm proud is one modeller's figure from the same review; 20 and 0.8 here.
+- **No time to follow it**: skilled professional batters took about 200 ms to answer the ball's movement:
+  [McLeod 1987](https://ora.ox.ac.uk/objects/uuid:674330c1-9a55-42d7-b6c7-1b074aa72691), read as an abstract only.
+- **Assumed**: that the pitch pushes from where the ridge touches towards the ball's middle, and the ridge takes 0.6 of the load, which was **set** to give the averages above; how much a bowler's seam nods by mistake; and that a batter
+  has allowed for all of it 300 ms after it pitches.
+- **Assumed**, all of it: what a bowler thinks of each ball, how quickly that changes, and which balls batters push.
 
 ## Fast bowling
 
 - Back foot down to front foot down 197 ± 59 ms, front foot down to the ball going 126 ± 37 ms, in 92 bowlers averaging 17 years old:
-  [PMC11235705](https://pmc.ncbi.nlm.nih.gov/articles/PMC11235705). Here 160 and 100 ms.
+  [PMC11235705](https://pmc.ncbi.nlm.nih.gov/articles/PMC11235705). Here 210 and 90 ms.
 - The fastest bowlers run in faster, keep the front knee straighter and bring the arm over later:
   [Worthington and others 2013](https://dspace.lboro.ac.uk/2134/12151).
 - The arm may straighten by 15 degrees; some part of the front foot must be behind the popping crease (Law 21).
-- **Assumed**: the shapes between those moments, written by eye. The ball's speed, 40 m/s, is set for this film; it will come from the
-  bowler's own body and training.
+- The action itself, its timing, the braced knee and the lean of the trunk are keel-athletes' own, and their papers are in its `training/MOVES.md`. The arms and what follows the ball are by eye there.
+- The ball's speed, 40 m/s, is set for the clean-bowled film; everywhere else it comes from the bowler's own body and training.
 
 ## The laws
 
