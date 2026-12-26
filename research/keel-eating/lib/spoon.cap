@@ -1,0 +1,56 @@
+// Keel eating: spoon. Somebody eats from a bowl with a spoon.
+//
+//   Spooned d=spooning(b,face,base,1,p3(...),6,3,SWALLOWED,seed);     the right hand; where the middle of the bowl's foot stands; ml a spoonful; how many
+//   Spooning e=d.at(base,ms);         the pose, the hands, the mouth, and the spoon: where its bowl is, how it is turned, and whether there is food in it
+//
+// The spoon is held as a pen is (keel-hands/lib/penned) and does not turn in the hand, so one way of holding it has to do from the bowl to the mouth. It is
+// chosen as the one that bends the arm least. Food would run off a spoon that tips, so from the bowl to the lips it is kept level both ways.
+// MEASURED: the spoon 175 mm long, the bowl 155 mm across, 70 mm at its foot and 45 mm high, standing level with the elbow; what the joints of 45 adults did
+// eating yogurt so (PMC8553040). GUESSED: how the spoon is shaped, how deep it dips, how much it holds, and every time, but the way to the mouth, which is that of
+// a tumbler (lib/sip).
+export const int SPOON_LONG=1750;export const int SPOON_BOWL=540;export const int SPOON_WIDE=370;export const int SPOON_DEEP=80;export const int HANDLE=50;       // tenths of a millimetre
+export const int SPOON_HELD=1200;                // from its tip to where the pads have it
+export const int SPOON_RISES=14;                 // degrees that the handle rises from a level bowl
+export const int DISH_WIDE=1550;export const int DISH_FOOT=700;export const int DISH_TALL=450;export const int DISH_FULL=300;       // tenths of a millimetre; how high the food stands in it
+export const int SWALLOWED=-1;                   // food that is not chewed; any other number is how hard it is, as in keel-visage/lib/chew
+export const int SPOON_GAPE=1900;                // how far apart the teeth are for a spoon, hundredths of a millimetre
+const int SPOON_DIPS=550;const int SPOON_DRAWN=350;const int SPOON_LIFTS=400;const int LIPS_SHUT=320;const int SPOON_OUT=300;const int SPOON_BACK=900;
+export struct Spoonful { int dug;int there;int out;Mouthful goes; }          // when the food is on the spoon, in the mouth, and the spoon out of it again, ms
+export struct Spooning { Stance pose;List<Wish> hands;Jawing jaw;At_ spoon;bool full;int off; }        // spoon: the middle of its bowl at the brim; z to its tip, y up
+export struct Spooned { Physique b;P3 lips;int side;Grasp grip;P3 stands;Track arm;List<Spoonful> taken;int ends;          // grip: of the spoon's own bowl, not of its handle
+    int leans(int ms){int w=0;for(int i=0;i<self.taken.len();i+=1){Spoonful m=self.taken[i];int k=0;if(ms<m.there+300){k=softly(ms,m.there-900,m.there-100);}else{k=1024-softly(ms,m.there+300,m.there+1200);}w=m_max(w,k);}return w;}
+    // Bent over the bowl all the while, and a little further for each spoonful.
+    Stance leaning(Stance base,int w){Stance p=posed_again(base);p.n[7]=p.n[7]+6+(w*4+512)/1024;p.n[10]=p.n[10]+10+(w*6+512)/1024;return p;}
+    At_ spoon_in(At_ h){P3 z=way_in_world(h,self.side,self.grip.along);P3 y=square_to(way_in_world(h,self.side,self.grip.across),z);return new At_{o:in_world(h,self.side,self.grip.at),x:across_both(y,z),y:y,z:z};}
+    // A place on the handle's middle, so many tenths of a millimetre from the edge of the spoon's bowl.
+    P3 handle_at(At_ z,int far){int a=SPOON_RISES*WHOLE_TURN/360;return z.put(0,((turn_sine_(a)*far)>>20)*PER_MM/10,-SPOON_BOWL*PER_MM/20-((turn_cosine_(a)*far)>>20)*PER_MM/10);}
+    Spooning at(Stance base,int ms){Stance p=self.leaning(base,self.leans(ms));Rig r=boned(self.b,p);List<At_> on=new List<At_>();on.push(chest_frame(self.b,r));on.push(mouth_frame(r,self.lips));on.push(room_frame());on.push(room_frame());int off=self.arm.bring(p,on,r,ms);
+        bool full=false;Jawing j=resting_jaw();for(int i=0;i<self.taken.len();i+=1){Spoonful m=self.taken[i];if(ms>=m.dug&&ms<m.there+LIPS_SHUT){full=true;}if(ms>=m.out&&!m.goes.done(ms-m.out)){j=m.goes.at(ms-m.out);}}
+        for(int i=0;i<self.taken.len();i+=1){Spoonful m=self.taken[i];if(ms>m.there-BITE_OPENS&&ms<m.out){int shut=softly(ms,m.there,m.there+LIPS_SHUT-80);j.gape=m_max(j.gape,SPOON_GAPE*softly(ms,m.there-BITE_OPENS,m.there-90)/1024-(SPOON_GAPE-SPOON_DEEP*5)*shut/1024);j.gape=j.gape*(1024-softly(ms,m.out-120,m.out))/1024;j.sealed=shut==1024;}}
+        List<Wish> hands=new List<Wish>();for(int s=0;s<2;s+=1){if(s==self.side){hands.push(self.arm.lies(p,ms));}else{int o=12+s*27+21;hands.push(wished(p.n[o],p.n[o+1],p.n[o+2]));}}
+        return new Spooning{pose:p,hands:hands,jaw:j,spoon:self.spoon_in(boned(self.b,p).hand[self.side]),full:full,off:off};}
+}
+// A hand that has a spoon, whose face is turned `roll` degrees round its handle from the thumb's side.
+export Grasp spoon_grip(Penned c,int roll){Wish w=c.lies().wrist(0,0);P3 along=kept_way_(c.along);P3 up=square_to(turned_about(kept_way_(c.face),along,roll),along);P3 wide=across_both(up,along);
+    P3 flat=turned_about(along,wide,-SPOON_RISES);if(dot_(flat,up)<0){flat=turned_about(along,wide,SPOON_RISES);}P3 at_=along_by(kept_place_(c.at_),along,(SPOON_HELD-SPOON_BOWL/2)*PER_MM/10);
+    return new Grasp{shut:w,open:w,at:at_,along:flat,across:square_to(up,flat)};}
+export Penned spoon_held(Physique b){Penned c=penned(hand_bones(b),1000,HANDLE,700);c.run(500);c.under();c.run(500);return c;}
+// The bowl of a spoon somewhere, pointing `yaw` degrees to the person's left of straight ahead, its tip down by so much.
+Placed spoon_at_(Physique b,Stance p,int s,Grasp g,P3 place,P3 ahead,int yaw,int down){P3 up=p3(0,WHOLE,0);P3 way=turned_about(ahead,up,yaw);P3 wide=across_both(up,way);P3 dip=turned_about(way,wide,down);P3 near=turned_about(up,wide,down);return easiest(b,p,s,g.at,g.along,g.across,place,dip,near,1,0);}
+export Spooned spooning(Physique b,Countenance l,Stance base,int side,P3 stands,int ml,int many,int hard,int seed){Penned c=spoon_held(b);Grasp g=spoon_grip(c,0);Spooned d=new Spooned{b:b,lips:lips_of(b,l),side:side,grip:g,stands:stands,arm:track(b,side,g),taken:new List<Spoonful>(),ends:0};
+    Stance low=d.leaning(base,0);Stance to=d.leaning(base,1024);Rig r=boned(b,low);Rig q=boned(b,to);At_ ch=chest_frame(b,r);At_ c2=chest_frame(b,q);At_ mo=mouth_frame(q,d.lips);int a=1-2*side;P3 up=p3(0,WHOLE,0);
+    P3 ahead=one_long(p3(ch.z.x,0,ch.z.z));P3 into=less_(one_long(p3(mo.z.x,0,mo.z.z)));P3 food=p3(stands.x,stands.y+DISH_FULL*PER_MM/10,stands.z);P3 lips_=along_by(mo.o,into,9*PER_MM);lips_.y=lips_.y+SPOON_DEEP*PER_MM/40;
+    // One way of holding it for all of that: how it is turned about its handle, and which way it points at the bowl and at the mouth.
+    int least=1<<40;int yaw=0;int in_=0;for(int k=0;k<18;k+=1){Grasp t=spoon_grip(c,k*20);int one=1<<40;int y1=0;for(int y=0;y<=4;y+=1){int w=spoon_at_(b,low,side,t,along_by(food,up,40*PER_MM),ahead,-a*y*25,0).strain;w=m_max(w,spoon_at_(b,low,side,t,food,ahead,-a*y*25,30).strain);if(w<one){one=w;y1=-a*y*25;}}
+        if(one>=least){continue;}int two=1<<40;int y2=0;for(int y=0;y<=3;y+=1){int w=spoon_at_(b,to,side,t,lips_,into,a*y*12,0).strain;if(w<two){two=w;y2=a*y*12;}}if(m_max(one,two)<least){least=m_max(one,two);yaw=y1;in_=y2;d.grip=t;}}
+    g=d.grip;d.arm=track(b,side,g);d.arm.level=true;d.arm.steady=true;At_ room=room_frame();P3 way=turned_about(ahead,up,yaw);
+    Key over=key_(0,ON_ROOM,room,ch,spoon_at_(b,low,side,g,along_by(along_by(food,up,55*PER_MM),way,-15*PER_MM),ahead,yaw,0),1024);
+    Key dip=key_(0,ON_ROOM,room,ch,spoon_at_(b,low,side,g,along_by(along_by(food,up,-2*PER_MM),way,-12*PER_MM),ahead,yaw,34),1024);Key drawn=key_(0,ON_ROOM,room,ch,spoon_at_(b,low,side,g,along_by(along_by(food,up,-4*PER_MM),way,8*PER_MM),ahead,yaw,20),1024);
+    Key eats=key_(0,ON_MOUTH,mo,c2,spoon_at_(b,to,side,g,lips_,into,in_,0),1024);P3 back=way_seen_(mo,less_(turned_about(into,up,in_)));
+    int t=500+by_seed_(seed,1,600);d.arm.push(stays_(over,0,1024));
+    for(int i=0;i<many;i+=1){d.arm.push(stays_(over,t,1024));int dug=t+SPOON_DIPS+SPOON_DRAWN;d.arm.push(stays_(dip,t+SPOON_DIPS,1024));d.arm.push(stays_(drawn,dug,1024));d.arm.push(stays_(over,dug+SPOON_LIFTS,1024));int there=dug+SPOON_LIFTS+CUP_UP;
+        d.arm.push(further_(eats,there-300,back,60*PER_MM,1024));d.arm.push(stays_(eats,there,1024));d.arm.push(stays_(eats,there+LIPS_SHUT,1024));int out=there+LIPS_SHUT+SPOON_OUT;d.arm.push(further_(eats,out,back,60*PER_MM,1024));
+        Mouthful goes=sipped(ml*100);if(hard>=0){goes=mouthful(seed+i*7,ml*100,hard,1-2*((seed+i)%2));}d.taken.push(new Spoonful{dug:dug,there:there,out:out,goes:goes});d.arm.push(stays_(over,out+SPOON_BACK,1024));t=out+m_max(SPOON_BACK,goes.ends)+by_seed_(seed,i*5+3,700);}
+    d.arm.push(stays_(over,t+400,1024));d.ends=t+400;return d;}
+// The bowl's inside at a height over what it stands on, all in tenths of a millimetre: how far its wall is from its middle.
+export int dish_wall(int up){int u=m_clamp(up,0,DISH_TALL);return DISH_FOOT/2+whole_root_((DISH_WIDE-DISH_FOOT)*(DISH_WIDE-DISH_FOOT)/4*u/DISH_TALL);}

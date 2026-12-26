@@ -1,0 +1,38 @@
+// Keel hands: penned. A handle held as a pen is: between the pads of thumb and index finger, on the side of the middle finger, its end lying beside the
+// index finger's knuckle. A spoon is held so, and a fork that lifts.
+//
+//   Penned p=penned(bones(1000,1000),1000,70,1000);   p.run(500); p.under(); p.run(500);        a handle 7 mm thick; firmness in thousandths
+//   p.at_ is where the pads have it, p.along the way from there to its far end past the fingers, both in the palm's frame;     p.lies()   the hand, for a body to wear
+//
+// Muscles do the holding. The handle is loose, but for turning: it goes whichever way it is pressed, by all that touch it, until they balance. It needs lib/pinch.
+export struct Penned { LivingHand h;Will k;Wish wish;Held_ thing;P3 along;P3 face;P3 at_;int t;          // face: from the thumb to the index finger
+    void run(int ms){for(int i=0;i<ms;i+=1){if(self.t%2==0){self.k.order(self.h,self.wish,2);}List<Held_> l=new List<Held_>();l.push(self.thing);self.h.live(l);
+        P3 f=self.across_();P3 by=p3(q_clamp(q_mul(f.x,TREACLE_),-mm_(1),mm_(1)),q_clamp(q_mul(f.y,TREACLE_),-mm_(1),mm_(1)),q_clamp(q_mul(f.z,TREACLE_),-mm_(1),mm_(1)));self.thing.a=v_add(self.thing.a,by);self.thing.b=v_add(self.thing.b,by);self.at_=v_add(self.at_,by);self.t+=1;}}
+    P3 across_(){return v_on(self.thing.push,self.along,-v_dot(self.thing.push,self.along));}
+    // Then the middle finger comes to it, once it lies still, and bends until its side is under the handle.
+    void under(){Seat_ s=self.h.laid_().at_[0];P3 a=s.put(self.thing.a);P3 e=s.put(self.thing.b);Wish lie=self.lies();int least=mm_(1000);Wish was=self.wish.again_();for(int sp=-2;sp<=18;sp+=2){for(int kn=36;kn<=72;kn+=3){for(int mid=20;mid<=80;mid+=5){Wish m=lie.again_();m.finger(MIDDLE,kn,sp,mid,mid*4/10);
+        int off=q_abs(off_bar_(self.h.bones_(),m,MIDDLE,a,e,self.thing.r)+mm_(PAD_GIVES))+mm_(m_abs(kn-50)+m_abs(mid-45))/20;if(off<least){least=off;for(int j=knuckle(MIDDLE);j<=end_(MIDDLE);j+=1){was.n[j]=m.n[j];}}}}}was.firm=self.wish.firm;self.wish=was;}
+    int uneven(){return v_len(self.across_());}
+    int hold(){return self.thing.hold;}
+    int thumb(){return self.h.pushes(3)+self.h.pushes(2);}
+    int finger(int f){return self.h.pushes(piece(f,0))+self.h.pushes(piece(f,1))+self.h.pushes(piece(f,2));}
+    int into(){return into_bar(self.h,self.thing);}
+    Wish lies(){return lying_as(self.h);}
+}
+const int TREACLE_=5369;                      // 2/100,000: 20 mm a second for each newton
+// How far the skin of one finger's last two pieces is from a bar, metres.
+export int off_bar_(Bones b,Wish w,int f,P3 a,P3 e,int r){Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);int off=mm_(1000);
+    for(int i=0;i<b.pads.len();i+=1){Pad_ d=b.pads[i];if(d.piece!=piece(f,1)&&d.piece!=piece(f,2)){continue;}Seat_ s=l.at_[d.piece];Near_ n=nearest_(s.put(d.a),s.put(d.b),a,e);off=q_min(off,v_len(v_sub(n.p,n.q))-d.r-r);}return off;}
+// thick: tenths of a millimetre, 30 to 150.
+export Penned penned(Bones b,int strength,int thick,int firm){thick=m_clamp(thick,30,150);firm=m_clamp(firm,300,3000);int r=mm_(thick)/2;Laid l=laid_out();
+    Wish w=at_rest().wrist(-20,0).thumb(24,20,20,24).finger(INDEX,44,-2,42,12).finger(MIDDLE,58,0,60,24).finger(RING,66,-3,72,30).finger(LITTLE,68,-8,70,30);
+    List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);P3 pad=pad_under_(b,l,INDEX,r);
+    Seat_ low=l.at_[piece(INDEX,0)];P3 rest=low.put(p3(mm_(20),-b.long_[piece(INDEX,0)]*15/100,b.thick[piece(INDEX,0)]+r));P3 along=v_unit(v_sub(pad,rest));
+    P3 face=l.at_[piece(INDEX,2)].x;face=v_unit(v_on(face,along,-v_dot(face,along)));
+    Wish hold=w.again_();
+    // The thumb presses against both the others, so partly towards the middle finger.
+    P3 down=v_neg(l.at_[0].z);down=v_unit(v_on(v_on(down,along,-v_dot(down,along)),face,-v_dot(down,face)));P3 by=v_unit(v_on(face,down,qn(40,100)));
+    Wish start=hold.again_();Wish th=reaching(b,start,0,v_on(v_on(pad,along,-mm_(60)),by,-r-b.thick[3]+mm_(PAD_GIVES)));for(int j=2;j<6;j+=1){hold.n[j]=th.n[j];}
+    hold.n[knuckle(INDEX)]=hold.n[knuckle(INDEX)]+4*16;hold.n[middle(INDEX)]=hold.n[middle(INDEX)]+5*16;hold.firm=firm;
+    Seat_ s=l.at_[0];P3 rel=v_sub(pad,s.o);P3 in_=p3(v_dot(rel,s.x),v_dot(rel,s.y),v_dot(rel,s.z));P3 d=p3(v_dot(along,s.x),v_dot(along,s.y),v_dot(along,s.z));P3 f2=p3(v_dot(face,s.x),v_dot(face,s.y),v_dot(face,s.z));
+    Held_ bar=held_bar(v_on(in_,d,-mm_(1200)),v_on(in_,d,mm_(400)),r);bar.carried=true;return new Penned{h:living_hand(b,strength,start.degrees()),k:will_(),wish:hold,thing:bar,along:d,face:f2,at_:in_,t:0};}
