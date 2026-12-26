@@ -15,6 +15,7 @@ six kilometres of real track, with signals, speed limits, doors, a timetable and
 - The mirror outside the cab and the camera in the saloon are the same scene drawn small from another eye, one of them every few frames (`reflect` in `web/draw.js`).
 - `web/test/gauge.js`, run by `web/check.mjs`, looks along the whole line for anything built where a train goes, and that trains the other way keep to a track of their own.
 - `web/check.mjs` also looks from the cab along the line, that nothing of the far country shows over the rails.
+- `web/check.mjs` also checks that a train or a car standing on the line can be seen from the cab before it is hit, and that its distance is right.
 - `../keel-twin/lib/rail` is copied from #1346, except that `lettered` is called `rail_letters` here: another library has that name too.
 - `web/world`: cuts track, bridges, platforms, buildings, water, trees and heights out of open maps into one file of 1.8 MB.
 - `web/world.js` gives those sides; `web/draw.js` and `web/shaders.js` draw them in WebGL 2 with three shadow maps; `web/train.js` places trains and signals; `web/sound.js` works the sound

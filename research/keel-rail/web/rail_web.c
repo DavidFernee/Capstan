@@ -29,7 +29,7 @@ API(r_put) void r_put(float at, float speed, int next) { R->cv_f_at_ = (int64_t)
 API(r_state) float *r_state(void) {
     cap_top = mark_; float *o = out_; bool more = R->cv_f_next < W->cv_f_stops->len;
     *o++ = real(R->cv_f_at_); *o++ = real(R->cv_f_speed); *o++ = real(R->cv_f_pull); *o++ = real(R->cv_f_brake); *o++ = real(R->cv_f_felt); *o++ = R->cv_f_stage; *o++ = R->cv_f_next; *o++ = (float)R->cv_f_steps / 60; *o++ = R->cv_f_doors / 1000.f; *o++ = R->cv_f_tripped; *o++ = R->cv_f_slipping; *o++ = R->cv_f_handle;
-    *o++ = more ? cv_fn_Run__left(R, W) / 1000.f : 0; *o++ = cv_fn_Run__can_open(R, W); *o++ = cv_fn_Run__can_shut(R, W); *o++ = R->cv_f_stage == 0 ? cv_fn_Run__wait_(R, W) : 0; *o++ = cv_fn_limit_at(R->cv_f_at_, W->cv_f_caps); *o++ = real(R->cv_f_tail); *o++ = cv_fn_Run__points(R); *o++ = R->cv_f_passed; *o++ = R->cv_f_over / 60.f; *o++ = R->cv_f_rough / 60.f; *o++ = R->cv_f_used / 3.6e6f;
+    *o++ = more ? cv_fn_Run__left(R, W) / 1000.f : 0; *o++ = cv_fn_Run__can_open(R, W); *o++ = cv_fn_Run__can_shut(R, W); *o++ = R->cv_f_stage == 0 ? cv_fn_Run__wait_(R, W) : 0; *o++ = cv_fn_limit_at(R->cv_f_at_, W->cv_f_caps); *o++ = real(R->cv_f_tail - R->cv_f_at_); *o++ = cv_fn_Run__points(R); *o++ = R->cv_f_passed; *o++ = R->cv_f_over / 60.f; *o++ = R->cv_f_rough / 60.f; *o++ = R->cv_f_used / 3.6e6f;
     *o++ = R->cv_f_marks->len; for (int64_t i = 0; i < R->cv_f_marks->len && i < 8; i++) { cv_St_Mark *m = R->cv_f_marks->items[i].p; *o++ = m->cv_f_stop; *o++ = m->cv_f_off / 100.f; *o++ = m->cv_f_late; *o++ = m->cv_f_made; }
     float *l = out_ + 64; *l++ = R->cv_f_lit->len; for (int64_t i = 0; i < R->cv_f_lit->len; i++) *l++ = R->cv_f_lit->items[i].i; return out_;
 }
