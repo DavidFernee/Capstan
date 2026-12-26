@@ -2,8 +2,8 @@
 // capstan/victory_form.cap.
 export Stern stern_victory(){return new Stern{f:first_rate_victory(),low:2700,brow:11300,crown:12500,bulge:1150,rows:3,name:"VICTORY"};}
 export void vic_bowsprit(Soup s,Soup lines,FirstRate f){
-    P3 a=vic_sprit(0,0);P3 b=vic_sprit(0,1000);tube(s,PAINT,MAST_OCHRE,a,p_mix(a,b,72,100),470,400,22,true);tube(s,PAINT,SPAR_BLACK,p_mix(a,b,72,100),b,400,290,20,true);
-    for(int i=0;i<3;i+=1){P3 q=p_mix(a,b,20+i*6,100);tube(s,LAID,0x2A1E14,q,p_mix(a,b,22+i*6,100),470,465,20,false);}
+    P3 a=vic_sprit(0,0);P3 b=vic_sprit(0,1000);tube(s,PAINT,MAST_OCHRE,a,p_mix(a,b,62,100),470,410,22,true);tube(s,PAINT,SPAR_BLACK,p_mix(a,b,62,100),b,410,290,20,true);
+    for(int i=0;i<8;i+=1){P3 q=p_mix(a,b,14+i*6,100);tube(s,PAINT,MAST_OCHRE,q,p_mix(a,b,1430+i*600,10000),476-i*6,476-i*6,22,true);}      // hoops, painted over
     P3 c=vic_sprit(1,0);P3 d=vic_sprit(1,1000);tube(s,TIMBER,SPAR_PALE,c,p_mix(c,d,62,100),205,170,16,true);tube(s,TIMBER,SPAR_PALE,p_mix(c,d,50,100),d,135,75,12,true);box(s,PAINT,SPAR_BLACK,p_add(b,-60,140,0),190,420,330);
     // Dolphin striker, bobstays and shrouds, and the spritsail yard with nothing set on it.
     P3 e=p_add(b,-250,-4300,0);tube(s,TIMBER,SPAR_BLACK,b,e,120,70,10,true);int tar=0x15110E;rope(lines,d,e,22,0,tar);rope(lines,p_mix(c,d,60,100),e,22,0,tar);rope(lines,e,p3(-32300,5400,0),24,0,tar);
@@ -47,7 +47,7 @@ export void vic_deck_gear(Soup s,Soup lines,FirstRate f,bool her_own){
         tube(s,METAL,0x16181A,p3(o.x,y+650,o.z-side*900),p3(o.x,y+680,o.z+side*1500),215,150,14,true);ball(s,METAL,0x16181A,p3(o.x,y+650,o.z-side*1010),95,95,120);}}
     fr_hammocks(s,f,-24300,-11900);fr_hammocks(s,f,-11300,-600);fr_hammocks(s,f,0,16200);fr_hammocks(s,f,17000,30600);
     // Catheads, and an anchor hanging at each; a second lashed abaft it.
-    for(int side=-1;side<=1;side+=2){P3 c=p_add(fr_side(f,-24300,8000,side,0),0,150,0);P3 d=p_add(c,-900,650,side*2500);sweep(s,TIMBER,f.black,smooth_path(both_ends(c,d),1),210,210);P3 e=p_add(d,60,-1150,side*60);rope(lines,p_add(d,0,-150,0),e,26,0,0x2A1E14);rope(lines,p_add(d,80,-150,0),p_add(e,80,0,0),26,0,0x2A1E14);vic_anchor(s,e,side);P3 k=fr_side(f,-20600,6900,side,420);vic_anchor(s,k,side);}
+    for(int side=-1;side<=1;side+=2){P3 c=p_add(fr_side(f,-24300,8000,side,0),0,150,0);P3 d=p_add(c,-900,650,side*2500);vic_cathead(s,f,c,d,side);P3 e=p_add(d,60,-1150,side*60);rope(lines,p_add(d,0,-150,0),e,26,0,0x2A1E14);rope(lines,p_add(d,80,-150,0),p_add(e,80,0,0),26,0,0x2A1E14);vic_anchor(s,e,side);P3 k=fr_side(f,-20600,6900,side,420);vic_anchor(s,k,side);}
     // The ensign staff, and the jack staff on the bowsprit cap.
     if(her_own){Stern q=stern_victory();P3 t=stern_at(q,12500,0,-500);tube(s,TIMBER,SPAR_PALE,p_add(t,-300,-700,0),p_add(t,3300,10800,0),110,55,10,true);ball(s,PAINT,MAST_OCHRE,p_add(t,3300,10850,0),130,90,130);}P3 j=vic_sprit(0,985);tube(s,TIMBER,SPAR_PALE,p_add(j,0,300,0),p_add(j,-300,5200,0),60,35,8,true);
 }
@@ -65,7 +65,7 @@ export Victory victory_ship(){
     FirstRate f=first_rate_victory();Victory v=victory_empty();Soup s=v.hull;fr_shell(s,f);
     // Keel, false keel, sternpost and rudder.
     box(s,METAL,f.copper,p3(3100,fr_y(3100,-8500)-130,0),23800,130,240);P3 a=p3(28900,3300,0);P3 b=p3(27150,-8650,0);tube(s,PLANKED,f.black,a,b,300,300,8,true);for(int i=0;i<12;i+=1){int y=-8600+i*1000;int x=27550+(y+8600)*1750/11950;int deep=1700-i*85;int rgb=f.copper;if(y>-600){rgb=f.black;}box(s,PLANKED,rgb,p3(x+deep/2,y+500,0),deep/2,505,190);}
-    fr_stern(v.gear,stern_victory());fr_head(v.gear,f,VIC_FIGURE+650,true);
+    Stern after_=stern_victory();fr_stern(v.gear,after_);vic_stern_carving(v.gear,after_);vic_figure(v.gear,fr_head(v.gear,f,VIC_FIGURE+650,true));
     // Every port, without its lid or its gun: those are drawn apart, because they are opened and shut, and run in and out, and fired.
     for(int i=0;i<TIERS;i+=1){Tier q=vic_tier(i);for(int k=0;k<q.count;k+=1){for(int side=-1;side<=1;side+=2){fr_port(v.guns,f,q,q.from+k*q.gap,side,false);}}}
     vic_deck_gear(v.gear,v.lines,f,true);
