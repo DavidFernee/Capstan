@@ -1,0 +1,27 @@
+// Which way somebody in a game faces, where they look and how fast they can go, from where they are going and what they are watching. Whole numbers only and no body, so that a page can run it at every step.
+//
+// People run the way they are facing. Backing away or going sideways keeps them square to the play, and it is slower: so they do it for a few steps, or while they wait, and
+// for anything longer or quicker they turn and run, and keep an eye on the play over a shoulder. Somebody backing away looks round behind now and then to see where they are going.
+//
+// Measured: the best speed backwards is about 0.7 of the best forwards (Weyand and others: 6.4 and 9.1 m/s). In matches about 7% of a footballer's purposeful movement is straight back and 8% sideways, so both are
+// short (Bloomfield and others 2007). The best sideways, 0.45, is lib/shuffle's 4 m/s beside a 9 m/s runner. By eye: how far off a place has to be before they turn, how often and how long they look round.
+// Turns are tenths of a degree, 0 along z and 900 along x; speeds mm a second; lengths mm.
+export struct Bearing { int face;int look;int most;bool round; }      // round: they have turned to run where they are going, rather than keep their front to what they watch
+export int one_turn(int a){int t=(a%3600+3600)%3600;if(t>1800){t-=3600;}return t;}
+// How fast they can go, of their best forwards, thousandths, going `off` tenths of a degree away from the way they face. Leaning out to one side costs little up to 30 degrees.
+export int share_of_best(int off){int a=m_abs(one_turn(off));if(a<=300){return 1000;}if(a<=900){return 1000-(a-300)*550/600;}if(a<=1350){return 450+(a-900)*130/450;}return 580+m_min(a-1350,300)*120/300;}
+// Sooner or later the shoulder blade stops the chin: a neck turns about 70 degrees, and the chest gives some 25 more.
+const int NECK_=950;
+// going: the way they are going, or want to; watching: the way to what they watch; speed: how fast they want to go; to_go: how far; best: their best forwards; ms: the clock; since: ms since this was last asked; which: their number.
+export Bearing bearing(Bearing was,int going,int watching,int speed,int to_go,int best,int ms,int since,int which){
+    int off=one_turn(going-watching);int a=m_abs(off);bool round=was.round;
+    // Quicker than an easy backward run, or further than four or five steps: turn. Having turned, they stay turned until they slow down or are nearly there.
+    int easy=best*(share_of_best(a)-1000*(1024-m_clamp((a-300)*1024/600,0,1024))/1024)/1000*75/100;int far=4500;if(a<1350){far=2500;}if(a<300){round=true;}else{if(!round){round=speed>700&&(speed>m_max(easy,1600)||to_go>far);}else{round=speed>900&&to_go>900;}}
+    int want=watching;if(speed<250){round=false;}if(round){want=going;}
+    // Turning round takes about half a second; the shorter way, and never so as to turn their back on what they watch if it is all the same.
+    int turn=one_turn(want-was.face);if(m_abs(turn)>1700){turn=m_abs(turn);if(one_turn(watching-was.face)<0){turn=0-turn;}}int most=since*4;int face=one_turn(was.face+m_clamp(turn/3,0-most,most));if(m_abs(turn)<12){face=one_turn(want);}
+    // Where they look: at the play, as far as a neck goes; but going fast, or backwards, round to where they are going for 0.45 s in every 1.5 or so.
+    int clock=(ms+which*547)%1500;int away=one_turn(going-face);int look=watching;int side=one_turn(look-face);
+    if(speed>900){if(m_abs(away)>700){if(clock<450){look=going;}}else{if(m_abs(side)>450&&clock>=500){look=going;}}}
+    side=one_turn(look-face);if(m_abs(side)>1650&&(which&1)==1){side=m_abs(side);}side=m_clamp(side,0-NECK_,NECK_);
+    return new Bearing{face:face,look:one_turn(face+side),most:best*share_of_best(away)/1000,round:round};}

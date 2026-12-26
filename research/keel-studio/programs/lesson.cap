@@ -1,0 +1,14 @@
+// The teacher at some moments of the class, side by side, or how she moves with no picture.     lesson VIEW FROM STEP COUNT SAMPLES WIDE COARSE     writes lesson.png
+//   add 10 to VIEW for the class on the floor
+//   VIEW 0 the whole of her from the room, 1 her face, 2 her feet, 3 from along the barre     9 a line for every STEP ms: ms, hips, head, each ankle, the lowest of each sole, 1/32 mm; how far each knee is bent, tenths of a degree; and how fast she goes, mm a second
+// How far a knee is bent, tenths of a degree.
+int knee_bent_(Rig r,int s){int c=dot_(r.thigh[s].y,r.shin[s].y);int e=whole_root_(m_max(WHOLE*WHOLE-c*c,0));return angle_of_(e,c)*3600/WHOLE_TURN;}
+string at_there(P3 p){return $" {p.x} {p.y} {p.z}";}
+int main(){List<Tainted> l=args(7,7,64);if(l.len()!=7){return 2;}List<int> a=new List<int>();for(int i=0;i<7;i+=1){if(let v=validate_int(l[i])){a.push(v);}}if(a.len()!=7||a[0]<0||a[0]>19||a[2]<1||a[3]<1||a[3]>2000||a[4]<1||a[5]<64||a[5]>2000||a[6]<500){return 2;}
+    if(let here=host_start_directory("read,write,create")){Paints p=paints();Performer d=performer_kept(here,TEACHER,p,a[6]);Exercise e=morning_class();Lesson who=lesson(d.b);if(a[0]>9){a[0]=a[0]-10;e=floor_class();who=floor_lesson(d.b);}
+        if(a[0]==9){for(int k=0;k<a[3];k+=1){int ms=a[1]+k*a[2];Rig r=teaching(d,who,e,ms);println($"{ms}"+at_there(r.pelvis.o)+at_there(r.head.o)+at_there(r.foot[0].o)+at_there(r.foot[1].o)+$" {sole_low(d,0,r.foot[0],0)} {sole_low(d,1,r.foot[1],0)} {knee_bent_(r,0)} {knee_bent_(r,1)} {who.t.fast[who.moment(ms)]}");}return 0;}
+        int wide=a[5];int tall=wide*3/2;if(a[0]==1){tall=wide;}if(a[3]*wide*tall>1000000){return 2;}Pixmap sheet=new_pixmap(wide*a[3],tall);
+        for(int k=0;k<a[3];k+=1){Rig r=teaching(d,who,e,a[1]+k*a[2]);int x=r.pelvis.o.x/PER_MM;int z=r.pelvis.o.z/PER_MM;Camera_ c=camera_at(spot_mm(x+500,1250,z+4300),spot_mm(x,840,z),82,0,p);
+            if(a[0]==1){P3 f=r.head.put(150*PER_MM,60*PER_MM,1500*PER_MM);P3 to=r.head.put(0,20*PER_MM,0);c=camera_at(f,to,110,0,p);}if(a[0]==2){c=camera_at(spot_mm(x+300,420,z+2300),spot_mm(x,130,z),90,0,p);}if(a[0]==3){c=camera_at(spot_mm(x-3600,1250,z+900),spot_mm(x,840,z),76,0,p);}
+            studio().into(c);d.enter(c,r);Pixmap one=c.take(wide,tall,a[4]);for(int yy=0;yy<tall;yy+=1){for(int xx=0;xx<wide;xx+=1){sheet.px[yy*sheet.w+k*wide+xx]=one.get(xx,yy);}}}
+        if(!png_write(here,"lesson.png",sheet)){return 1;}}return 0;}

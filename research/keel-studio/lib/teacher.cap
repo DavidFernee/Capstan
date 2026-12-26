@@ -1,0 +1,52 @@
+// Keel studio: teacher. Who gives the class: walks along the barre, stops by a dancer, marks an arm with them, and names each step before it comes.
+//
+//   Lesson l=lesson(d.b);   Rig r=teaching(d,l,e,ms);   d.enter(camera,r);        ms from the first beat of the class, as in lib/barre; from LESSON_FROM on
+//
+// She goes by keel-athletes' lib/footwork, so each of her feet is put down once and stays where it is until it leaves, at the steps a walk of her speed has. Where she is, which way she turns
+// and whom she looks at are lines through the music, as the dancers' are (lib/barre), and so no more able to jolt. While she stands her arm goes with the class, a little ahead of it: a class follows what it sees.
+//
+// A step is named before it is danced: about a beat and a half ahead, so that they have heard it when the beat comes. The names are French everywhere in the world.
+export const int LESSON_FROM=-2400;const int LESSON_STEP=20;
+// What is called, when, how many syllables it has, and what it means in plain words.
+export struct Call { int ms;int beats;string name;string means; }
+export struct Lesson { Tread t;Phrase_ look;Phrase_ marks;List<Call> calls;int look_z;
+    int moment(int ms){return m_clamp((ms-LESSON_FROM)/LESSON_STEP,0,self.t.path.len()-1);}
+    // How far open her mouth is, of 1024: a syllable every 210 ms, the last one longer.
+    int speaks(int ms){for(int i=0;i<self.calls.len();i+=1){Call c=self.calls[i];int in_=ms-c.ms;if(in_<0||in_>=c.beats*210+140){continue;}int k=m_min(in_/210,c.beats-1);int long_=210;if(k==c.beats-1){long_=350;}int x=(in_-k*210)*1024/long_;int w=x*(1024-x)/256;return w*(700+(k*389+i*97)%324)/1024;}return 0;}
+    // What was called last, or nothing if that was more than `keeps` ms ago.
+    string called(int ms,int keeps){string s="";for(int i=0;i<self.calls.len();i+=1){if(self.calls[i].ms<=ms&&ms<self.calls[i].ms+keeps){s=self.calls[i].name;}}return s;}
+}
+// Tenths of a beat, as the lines of the class.
+void calls_(List<Call> l,int at_,int many,string name,string means){l.push(new Call{ms:at_*60,beats:many,name:name,means:means});}
+// Somebody who stands still for a while stands straighter than somebody about to walk: the hips go up 2.5 mm, which takes a knee from 11 degrees to 6.
+const int STANDS_UP=80;
+Tread upright_(Tread t){int n=t.high.len();int wide=300/LESSON_STEP;List<int> up=new List<int>();for(int i=0;i<n;i+=1){int sum=0;for(int k=-wide;k<=wide;k+=1){sum+=m_clamp(150-t.fast[m_clamp(i+k,0,n-1)],0,150);}up.push(STANDS_UP*sum/(150*(2*wide+1)));}for(int i=0;i<n;i+=1){t.high[i]=t.high[i]+up[i];}return t;}
+// path x and z, mm; which way she faces, tenths of a degree to the left of the wall with the windows; whom she looks at, along the room and at which z; and when her arm goes with the class.
+Lesson led_(Physique b,Phrase_ x,Phrase_ z,Phrase_ face,Phrase_ look,int look_z,Phrase_ marks,List<Call> calls){List<P3> path=new List<P3>();List<int> way=new List<int>();for(int ms=LESSON_FROM;ms<=CLASS_MS;ms+=LESSON_STEP){path.push(p3(x.at(ms)/1024,0,z.at(ms)/1024));way.push(face.at(ms)/1024);}
+    return new Lesson{t:upright_(treads(path,way,LESSON_STEP,b,3)),look:look,look_z:look_z,marks:marks,calls:calls};}
+// At the barre she walks along it, and faces the class when she stands.
+export Lesson lesson(Physique b){
+    List<Call> l=new List<Call>();calls_(l,-30,3,"Demi-plié","knees bend, heels stay down");calls_(l,48,3,"Demi-plié","knees bend, heels stay down");calls_(l,78,2,"Relevé","up on to the toes");calls_(l,106,3,"Grand plié","all the way down");
+    calls_(l,224,5,"Battement tendu devant","the foot slides out to the front");calls_(l,256,4,"À la seconde","to the side");calls_(l,287,2,"Derrière","behind");calls_(l,316,4,"À la seconde","to the side");calls_(l,346,7,"Développé à la seconde","the leg unfolds to the side");
+    return led_(b,music_line("-60 3700 48 3700 123 1200 158 1200 238 -1500 292 -1500 392 1450 500 1450",420),music_line("-60 -1750 238 -1750 275 -1450 500 -1400",600),
+        music_line("-60 -1250 38 -1250 56 -900 114 -900 128 -1500 138 -1500 156 -900 230 -900 246 -1700 276 -1700 302 -2700 384 -2700 404 -2050 500 -2000",260),
+        music_line("-60 2700 60 1700 114 1450 140 1450 150 0 166 0 176 -600 230 -1450 246 -1450 256 -2900 276 -2900 300 -1450 330 -400 384 1450 404 1450 414 0 500 0",300),-3250,
+        music_line("-40 0 -20 900 34 900 50 0 126 0 136 900 146 900 160 0 242 0 254 800 270 800 284 0 398 0 412 1000 440 1000 462 0",300),l);}
+// On the floor she is in front of them with her back to the mirror, and goes from one side to the other to see them all.
+export Lesson floor_lesson(Physique b){
+    List<Call> l=new List<Call>();calls_(l,-30,3,"Port de bras","the arms are carried round");calls_(l,48,3,"Demi-plié","knees bend, heels stay down");calls_(l,79,3,"Demi-plié","knees bend, heels stay down");calls_(l,104,5,"Battement tendu devant","the foot slides out to the front");
+    calls_(l,136,4,"À la seconde","to the side");calls_(l,167,2,"Derrière","behind");calls_(l,196,4,"À la seconde","to the side");calls_(l,234,2,"Relevé","up on to the toes");calls_(l,306,7,"Développé à la seconde","the leg unfolds to the side");calls_(l,428,3,"Révérence","the bow that ends a class");
+    return led_(b,music_line("-60 2200 60 2200 98 3300 230 3300 272 1200 330 1200 374 2200 500 2200",420),music_line("-60 -3000 500 -3000",600),
+        music_line("-60 0 40 0 52 900 98 900 112 0 210 0 222 -900 268 -900 282 0 298 0 312 900 374 900 390 0 500 0",260),
+        music_line("-60 2250 40 2250 60 3300 100 4300 140 4300 160 2250 210 2250 230 1200 290 200 320 200 350 2250 480 2250 500 2250",300),-1500,
+        music_line("-40 0 -10 900 40 900 56 0 232 0 250 900 300 900 316 0 380 0 394 900 430 900 446 0",300),l);}
+P3 round_to_(P3 v,int yaw){return to_her_side_(p3(0,v.y,0),yaw,v.x,v.z);}
+export Rig teaching(Performer d,Lesson l,Exercise e,int ms){
+    int i=l.moment(ms);Physique b=d.b;Stance p=going_there(b,l.t,i,0);int yaw=l.t.face[i];P3 at_=l.t.path[i];
+    // Her eyes and head are on somebody at the barre.
+    int to_x=l.look.at(ms)/1024-at_.x;int to_z=l.look_z-at_.z;looks_round(p,yaw,angle_of_(to_x,to_z)*3600/WHOLE_TURN);
+    // Her right arm goes through the same four ways as theirs, a tenth of a second or so ahead.
+    int w=l.marks.at(ms)/1000;if(w>0){for(int q=0;q<4;q+=1){int x=0;int y=0;int z=0;for(int k=0;k<4;k+=1){int much=e.l[C_ARM+k].at(ms+120-q*40);List<int> n=signed_nums_(arm_way(k));x+=n[q*3]*much;y+=n[q*3+1]*much;z+=n[q*3+2]*much;}P3 u=one_long(p3(x/16,y/16,z/16));u=round_to_(u,yaw);P3 was=p.w(1,q);p.way_(1,q,was.x+(((u.x*1000)>>20)-was.x)*w/1024,was.y+(((u.y*1000)>>20)-was.y)*w/1024,was.z+(((u.z*1000)>>20)-was.z)*w/1024);}}
+    for(int s=0;s<2;s+=1){p.fingers(s,230,110,260);}
+    Rig r=boned(b,p);int low=m_min(sole_low(d,0,r.foot[0],0),sole_low(d,1,r.foot[1],0));r.shift(at_.x*PER_MM-r.pelvis.o.x,0-low,at_.z*PER_MM-r.pelvis.o.z);d.toes[0]=0;d.toes[1]=0;
+    int breath=turn_sine_((ms+90000)*WHOLE_TURN/4100)>>10;r.air=(breath+1024)*300/2048;d.mood=at_ease(6,ms);d.mood.does[DOES_CLOSE]=1024-l.speaks(ms);return r;}

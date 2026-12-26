@@ -1,0 +1,114 @@
+// Keel studio: performer. Somebody of a ballet class, made once and then carried by their bones, dressed for class.
+//
+//   Performer d=performer(cast_of(2),paints,coarse);   d.enter(camera,rig);
+//
+// Five dancers, all invented adults and nobody's likeness: women in a leotard, tights and slippers, men in a close shirt, full tights and slippers.
+// What they wear is cut from the shape of their own bodies, a little outside it, and stretched over the hollows as cloth stretches. Beneath cloth there
+// is no body drawn at all: skin ends a finger's breadth inside every edge. So nobody can be undressed, and nothing beneath can come through.
+export struct Role { bool woman;int tall;int kg;int age;int trained;int home;int other;int melanin;int face;string cut;int top;int sleeve;int hose;int knit;int shoe;int canvas;int loose;bool speaks; }
+// speaks: made with their lips a little apart, so that there is a mouth to open; a mood then keeps it closed (DOES_CLOSE) but for when they speak.
+export const int PERFORMERS=5;
+export const int TEACHER=6;                   // who gives the class (lib/teacher)
+export const int PIANIST=5;                    // who plays for them, in a jersey and trousers
+// home, other: where their people come from, one place of keel-visage's lib/folk or two, from which the shared people work out face, skin, hair and eyes together. Never
+// set those by hand: chosen apart they make somebody who looks like nobody. melanin is filled in from that when they are made.
+// loose: how far trousers stand off the leg, mm, 0 for tights; sleeve: mm along the arm from the shoulder, 0 for none; knit: how close the tights are, thousandths of the light they stop.
+export Role cast_of(int n){
+    if(n==0){return new Role{woman:true,tall:1665,kg:52,age:24,trained:360,home:EUROPE_NORTH,other:-1,melanin:0,face:21,cut:"Bun",top:0x25262A,sleeve:0,hose:0xE3BDB0,knit:720,shoe:0xCF9A8B,canvas:0,loose:0,speaks:false};}
+    if(n==1){return new Role{woman:false,tall:1810,kg:74,age:28,trained:520,home:WEST_AFRICA,other:-1,melanin:0,face:31,cut:"Short afro",top:0xDCDCD8,sleeve:170,hose:0x26272C,knit:1000,shoe:0x18181A,canvas:0,loose:0,speaks:false};}
+    if(n==2){return new Role{woman:true,tall:1700,kg:56,age:33,trained:400,home:SOUTH_ASIA,other:-1,melanin:0,face:7,cut:"Bun",top:0x5A1526,sleeve:430,hose:0x8E7468,knit:860,shoe:0x8A6B5C,canvas:1,loose:0,speaks:false};}
+    if(n==3){return new Role{woman:false,tall:1765,kg:69,age:22,trained:470,home:EUROPE_SOUTH,other:POLYNESIA,melanin:0,face:19,cut:"Side parting",top:0x6F747B,sleeve:150,hose:0x26272C,knit:1000,shoe:0xE2E0DA,canvas:1,loose:0,speaks:false};}
+    if(n==PIANIST){return new Role{woman:false,tall:1750,kg:74,age:57,trained:140,home:EUROPE_SOUTH,other:-1,melanin:0,face:52,cut:"Side parting",top:0x39424F,sleeve:505,hose:0x2A2A2D,knit:1000,shoe:0x141314,canvas:0,loose:11,speaks:false};}
+    if(n==TEACHER){return new Role{woman:true,tall:1660,kg:57,age:58,trained:240,home:EUROPE_NORTH,other:-1,melanin:0,face:59,cut:"Low bun",top:0x2B2A30,sleeve:470,hose:0x3B3A3E,knit:1000,shoe:0x18181A,canvas:0,loose:16,speaks:true};}
+    return new Role{woman:true,tall:1615,kg:49,age:41,trained:330,home:EAST_ASIA,other:-1,melanin:0,face:44,cut:"Low bun",top:0x1D3A4A,sleeve:95,hose:0xE3BDB0,knit:760,shoe:0xCF9A8B,canvas:1,loose:0,speaks:false};}
+// The class have the long, even legs of the shared dancers, and so has the teacher, who was one. The pianist is a man of his own age and life.
+export Physique body_for(Role e){Physique b=dancer_of(e.tall,e.kg,e.age);if(!e.woman){if(e.loose>0){b=adult_of(Grown.Man,e.tall,e.kg,e.age).trained(e.trained);}else{b=male_dancer_of(e.tall,e.kg,e.age);}}b=b.limbered(1000);b.own=e.face;return b;}
+// Where cloth ends: each says how far outside an edge a place is, 1/32 mm, less than nothing on the cloth.
+export struct Cutter { Rig r;Role e;int per;int sx;int sy;
+    int neck_at(P3 v){int rx=78;int fore=150;int behind=196;int up=70;if(self.e.sleeve>0){rx=98;fore=140;behind=176;}if(!self.e.woman){rx=76;fore=112;behind=84;}if(self.e.loose>0){rx=64;fore=60;behind=64;}int w=m_clamp((v.z+30*self.per)*1024/(60*self.per),0,1024);int ry=(behind*(1024-w)+fore*w)/1024*self.per;rx=rx*self.per;int y=self.sy+up*self.per-v.y;int x=m_abs(v.x);if(y<=0){return rx-x;}int a=x*1024/rx;int b=y*1024/ry;return (1024-whole_root_(a*a+b*b))*rx/1024;}
+    // Along an arm from the shoulder, or how far past the armhole; far inside for what is no arm.
+    int arm_at(P3 p,P3 v){int s=0;if(v.x<0){s=1;}int x=m_abs(v.x);if(v.y<self.sy-230*self.per){return -1<<20;}
+        if(self.e.sleeve==0){int limit=self.sx-58*self.per+m_max(self.sy+12*self.per-v.y,0)*3/2;return (x-limit)*3/4;}
+        if(x<self.sx+10*self.per){return -1<<20;}int a=-self.r.upper[s].back(p).y;if(a>self.r.arm*9/10){a=self.r.arm-self.r.fore[s].back(p).y;}return a-self.e.sleeve*self.per;}
+    int leg_at(P3 p){P3 w=self.r.pelvis.back(p);if(self.e.loose>0){return -50*self.per-w.y;}if(!self.e.woman){return 40*self.per-w.y;}int x=m_min(m_abs(w.x),200*self.per);int fore=m_clamp((w.z+20*self.per)*1024/(50*self.per),0,1024);int y0=-(134*(1024-fore)+126*fore)/1024*self.per;int slope=(88*(1024-fore)+132*fore)/1024;int line=y0+m_max(x-24*self.per,0)*slope/100;return (line-w.y)*64/100;}
+    int top_at(P3 p){P3 v=self.r.chest.back(p);return m_max(m_max(self.neck_at(v),self.arm_at(p,v)),self.leg_at(p));}
+    int hose_at(P3 p){int top=70;if(!self.e.woman){top=104;}return self.r.pelvis.back(p).y-top*self.per;}
+    int shoe_at(P3 p,int i,int fl){P3 q=self.r.foot[i].back(p);return q.y-slipper_rim(q.x,q.z,fl);}
+}
+export Cutter cutter(Physique b,Rig r,Role e){int per=PER_MM*(b.tall*1000/1750)/1000;int spine=b.tall*PER_MM*(1000-b.legs)/1000;int sy=spine*338/1000;if(b.woman){sy=spine*326/1000;}return new Cutter{r:r,e:e,per:per,sx:b.shoulder*b.tall*PER_MM/2000,sy:sy-shoulder_drop(b)*b.tall*PER_MM/1750};}
+// Cloth pulled tight goes straight over a hollow: every corner goes to the middle of its neighbours, but outwards only. Slopes are taken again after it.
+// Within `about` of `at_`, the navel, it is drawn smooth both ways.
+export void pulled_tight(Carved f,int times,P3 at_,int about){int n=f.pos.len()/3;List<int> sum=new List<int>(n*3,0);List<int> many=new List<int>(n,0);
+    for(int again=0;again<times;again+=1){for(int i=0;i<n*3;i+=1){sum[i]=0;}for(int i=0;i<n;i+=1){many[i]=0;}
+        for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t]*3;int b=f.tri[t+1]*3;int c=f.tri[t+2]*3;for(int k=0;k<3;k+=1){int all=f.pos[a+k]+f.pos[b+k]+f.pos[c+k];sum[a+k]=sum[a+k]+all;sum[b+k]=sum[b+k]+all;sum[c+k]=sum[c+k]+all;}many[a/3]=many[a/3]+3;many[b/3]=many[b/3]+3;many[c/3]=many[c/3]+3;}
+        for(int i=0;i<n;i+=1){if(many[i]==0){continue;}int o=i*3;int x=sum[o]/many[i]-f.pos[o];int y=sum[o+1]/many[i]-f.pos[o+1];int z=sum[o+2]/many[i]-f.pos[o+2];int out=(x*f.nor[o]+y*f.nor[o+1]+z*f.nor[o+2])>>14;if(out<=0){if(about>0&&far_apart(p3(f.pos[o],f.pos[o+1],f.pos[o+2]),at_)<about){f.pos[o]=f.pos[o]+x;f.pos[o+1]=f.pos[o+1]+y;f.pos[o+2]=f.pos[o+2]+z;}continue;}f.pos[o]=f.pos[o]+((f.nor[o]*out)>>14);f.pos[o+1]=f.pos[o+1]+((f.nor[o+1]*out)>>14);f.pos[o+2]=f.pos[o+2]+((f.nor[o+2]*out)>>14);}}
+    sloped_again(f);}
+export void sloped_again(Carved f){int n=f.pos.len();List<int> l=new List<int>(n,0);List<int> p=f.pos;for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t]*3;int b=f.tri[t+1]*3;int c=f.tri[t+2]*3;int ux=p[b]-p[a];int uy=p[b+1]-p[a+1];int uz=p[b+2]-p[a+2];int vx=p[c]-p[a];int vy=p[c+1]-p[a+1];int vz=p[c+2]-p[a+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;for(int k=0;k<3;k+=1){int v=f.tri[t+k]*3;l[v]=l[v]+x;l[v+1]=l[v+1]+y;l[v+2]=l[v+2]+z;}}
+    for(int v=0;v<n;v+=3){int r=whole_root_(l[v]*l[v]+l[v+1]*l[v+1]+l[v+2]*l[v+2]);if(r==0){continue;}int s=1;if(l[v]*f.nor[v]+l[v+1]*f.nor[v+1]+l[v+2]*f.nor[v+2]<0){s=-1;}f.nor[v]=l[v]*16384*s/r;f.nor[v+1]=l[v+1]*16384*s/r;f.nor[v+2]=l[v+2]*16384*s/r;}size_up(f);}
+export P3 place_(Carved f,int k){return p3(f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2]);}
+// Where on the cloth a corner is: round the body, down it, and how far in from the nearest edge.
+void marked_(Carved f,At_ by,List<int> in_){for(int k=0;k<f.pos.len()/3;k+=1){P3 q=by.back(place_(f,k));int d=m_max(m_abs(q.x)+m_abs(q.z),1);int x=q.x;if(q.z<0){x=(d*2-m_abs(q.x));if(q.x<0){x=-x;}}f.grain[k*3]=x;f.grain[k*3+1]=q.y;f.grain[k*3+2]=m_clamp(-in_[k],0,60000);}}
+// A garment off the cutting table: the edges it was cut by, asked again where its corners now are.
+Carved finished_(Cast s,Cutter c,bool hose,Stock_ of_what){List<int> in_=new List<int>();for(int k=0;k<s.near.len();k+=1){P3 p=place_(s.f,k);if(hose){in_.push(c.hose_at(p));}else{in_.push(c.top_at(p));}}marked_(s.f,c.r.pelvis,in_);s.f.parts[0]=of_what;size_up(s.f);return s.f;}
+Carved top_for(Clay q,Cutter c,int coarse,P3 navel){P3 o=c.r.waist.o;int wide=11000;if(c.e.sleeve>0){wide=30000;}int lift=54;if(!c.e.woman){lift=48;}Cast s=q.mould(56*coarse/1000,lift,p3(o.x-wide,o.y-12000,o.z-9000),p3(o.x+wide,o.y+17000,o.z+9000));pulled_tight(s.f,90,navel,30*c.per);
+    List<int> g=new List<int>();for(int k=0;k<s.near.len();k+=1){g.push(c.top_at(place_(s.f,k)));}return finished_(largest_(cut_along(s,g)),c,false,stock_of(OF_LEOTARD,c.e.top,1,0));}
+int gently_up(int n,int a,int b){int t=m_clamp((n-a)*1024/m_max(b-a,1),0,1024);return (t*t*(3072-2*t))>>20;}
+Carved hose_for(Clay q,Cutter c,int coarse,List<int> under,int low){P3 o=c.r.pelvis.o;int lift=24+c.e.loose*PER_MM;Cast s=q.mould(60*coarse/1000,lift,p3(o.x-26000,o.y-36000,o.z-12000),p3(o.x+26000,o.y+6000,o.z+14000));pulled_tight(s.f,16,o,0);
+    if(c.e.loose==0){drawn_over_knees(s.f,c.r,c.per);sloped_again(s.f);}
+    // Trousers are held in at the waist.
+    if(c.e.loose>0){for(int k=0;k<s.near.len();k+=1){int up=c.r.pelvis.back(place_(s.f,k)).y;int w=gently_up(up,0,95*c.per)*c.e.loose*PER_MM/1400;for(int e=0;e<3;e+=1){s.f.pos[k*3+e]=s.f.pos[k*3+e]-s.f.nor[k*3+e]*w/16384;}}}
+    // A man's go over his shirt, and stand out by its thickness from the hips up.
+    if(!c.e.woman&&c.e.loose==0){for(int k=0;k<s.near.len();k+=1){int up=c.r.pelvis.back(place_(s.f,k)).y;int w=gently_up(up,-20*c.per,40*c.per)*52/1024;for(int e=0;e<3;e+=1){s.f.pos[k*3+e]=s.f.pos[k*3+e]+s.f.nor[k*3+e]*w/16384;}}}
+   List<int> g=new List<int>();
+    for(int k=0;k<s.near.len();k+=1){P3 p=place_(s.f,k);int v=c.hose_at(p);int n=s.near[k]%HAND_BONE;if(n>=30&&n<50){v=400;}
+        // Nothing of them is kept well inside the leotard or a shoe, and trousers end higher over the instep than at the heel.
+        if(c.e.woman&&c.r.pelvis.back(p).y>low+20*c.per){v=m_max(v,-c.top_at(p)-16*c.per);}for(int i=0;i<2;i+=1){if(c.e.loose>0){int ahead=c.r.foot[i].back(p).z;if(far_apart(p,c.r.foot[i].o)>240*c.per){ahead=0;}v=m_max(v,c.r.foot[i].o.y-6*c.per+m_max(ahead-12*c.per,0)-p.y);continue;}if(far_apart(p,c.r.foot[i].o)<240*c.per){v=m_max(v,m_min(-c.shoe_at(p,i,under[0])-9*c.per,400));}}g.push(v);}
+    // And what of them a shoe or a leotard covers is pressed in under it, or it comes out over the edge where the hip folds.
+    if(c.e.woman){for(int k=0;k<s.near.len();k+=1){P3 p=place_(s.f,k);if(c.r.pelvis.back(p).y<=low+20*c.per){continue;}int in_=m_clamp(-c.top_at(p)/2+16,0,150);for(int e=0;e<3;e+=1){s.f.pos[k*3+e]=s.f.pos[k*3+e]-s.f.nor[k*3+e]*in_/16384;}}}
+    for(int k=0;k<s.near.len();k+=1){P3 p=place_(s.f,k);for(int i=0;i<2&&c.e.loose==0;i+=1){if(far_apart(p,c.r.foot[i].o)<240*c.per){int in_=m_clamp(-c.shoe_at(p,i,under[0])/2+48,0,90);for(int e=0;e<3;e+=1){s.f.pos[k*3+e]=s.f.pos[k*3+e]-s.f.nor[k*3+e]*in_/16384;}}}}
+    return finished_(cut_along(s,g),c,true,stock_of(OF_HOSE,c.e.hose,c.e.melanin,c.e.knit));}
+// A foot's length, by which slippers are cut (lib/slipper).
+export int foot_long(Physique b){return b.tall*152/1000*PER_MM;}
+// The elastic that keeps a slipper on: one band over the instep, 16 mm broad.
+export Carved elastic_for(Clay q,Cutter c,Physique b,int i){At_ d=c.r.foot[i];int u=c.per;P3 o=d.o;Cast s=q.mould(36,46,p3(o.x-6000,o.y-5000,o.z-6000),p3(o.x+6000,o.y+3500,o.z+8000));List<int> g=new List<int>();for(int k=0;k<s.near.len();k+=1){P3 p=place_(s.f,k);P3 v=d.back(p);g.push(m_max(m_abs(v.z-26*u-(v.y+20*u)*55/100)-8*u,-c.shoe_at(p,i,foot_long(b))-7*u));}Cast t=cut_along(s,g);t.f.parts[0]=stock_of(OF_LEOTARD,c.e.shoe,2,0);for(int k=0;k<t.near.len();k+=1){t.f.grain[k*3+2]=9000;}size_up(t.f);return t.f;}
+// Skin, but none of it well under cloth, and what is left by an edge pressed in, the deeper the further under the cloth it goes: its own cut edge would come through.
+Carved shown_(Carved f,Cutter c){int n=f.pos.len()/3;List<bool> hid=new List<bool>(n,false);int far=11*c.per;for(int k=0;k<n;k+=1){P3 p=place_(f,k);int v=m_min(c.top_at(p),c.hose_at(p));if(v<-far){hid[k]=true;}if(v<4*c.per){int in_=m_clamp((4*c.per-v)*26/(8*c.per),0,40)+m_clamp((-4*c.per-v)*80/(8*c.per),0,100);for(int e=0;e<3;e+=1){f.pos[k*3+e]=f.pos[k*3+e]-f.nor[k*3+e]*in_/16384;}}}
+    Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){if(hid[f.tri[t*3]]&&hid[f.tri[t*3+1]]&&hid[f.tri[t*3+2]]){continue;}for(int e=0;e<3;e+=1){o.tri.push(f.tri[t*3+e]);}o.of_.push(f.of_[t]);}size_up(o);return o;}
+// base: her whole surface, never drawn, that her skin and all her cloth lie on (lib/clinging); toes: how far each foot's toes are bent up, 65536 to a turn; shoes: which things they are.
+export struct Performer { MovingPerson w;Borne_ base;Acting act;Mood mood;Role e;Physique b;List<Glade> trees;List<Supple> give;List<Clinging> on;List<Fairing> even;List<int> toes;List<int> shoes;
+    // Which things lie on the base: cloth, and all skin but that of the head and hands, which has its own way of moving.
+    bool lies_on(int i){int m=self.w.l[i].f.parts[0].matter;return m==OF_LEOTARD||m==OF_HOSE||(m==OF_SKIN&&i==self.shoes[2]);}
+    void settle_in(){MovingPerson w=self.w;int low=between_legs(self.base.f,w.rest);shared_down(self.base,w.rest,low);P3 between=w.rest.pelvis.put(0,low-45*PER_MM,0);for(int i=0;i<w.l.len();i+=1){shared_down(w.l[i],w.rest,low);if(w.l[i].f.parts[0].matter==OF_HOSE){self.even.push(fairing(w.l[i].f,between,150*PER_MM));}}Rig hips=rigged(self.b,class_pose());hips.upper=w.rest.thigh;self.give.push(supple(self.base,w.rest));self.give.push(supple(self.base,hips));
+        for(int i=0;i<w.l.len();i+=1){if(self.lies_on(i)){self.on.push(clinging(w.l[i],self.base.f));}else{self.on.push(no_cling());}if(w.l[i].f.parts[0].matter==OF_SKIN&&!self.lies_on(i)){self.give.push(supple(w.l[i],w.rest));}else{self.give.push(unmoved());}}}
+    List<Carved> settled_on(Rig r){MovingPerson w=self.w;if(self.give.len()==0){self.settle_in();}
+        w.rig=r;List<int> m=turned_moves(w.rest,r);Carved now=self.base.given_way(m,giving(w.b,w.rest,r));self.give[0].ease(now,self.base,m);self.give[1].ease(now,self.base,m);List<Carved> o=new List<Carved>();for(int i=0;i<w.l.len();i+=1){Borne_ e=w.l[i];for(int s=0;s<2;s+=1){if(self.shoes[s]==i&&m_abs(self.toes[s])>30){e=toed(e,w.rest.foot[s],foot_long(self.b),self.toes[s]);}}Carved f=e.carried(m);self.give[i+2].ease(f,w.l[i],m);self.on[i].lay(f,w.l[i],m,now);if(e.f.parts[0].matter==OF_HOSE){faired(self.even[0],f,30);}o.push(f);}return o;}
+    void enter(Camera_ c,Rig r){int first=c.l.len();lay_fingers(self.b,r);self.act.play(self.w,self.mood);List<Carved> l=self.settled_on(r);
+        for(int i=0;i<l.len();i+=1){Carved f=l[i];if(f.of_.len()==0){f=nowhere_();}int m=f.parts[0].matter;if(i>=self.trees.len()){self.trees.push(glade(f));}else if(same_twigs(self.trees[i],f)){regrow(self.trees[i],f);}else{self.trees[i]=glade(f);}List<int> was=new List<int>();if(m==OF_SKIN&&i<self.act.plain.len()){was=self.act.plain[i].pos;}c.l.push(new Thing{f:f,t:self.trees[i],blur:p3(0,0,0),thin:false,was:was});}
+        c.company(first);}
+}
+// A slipper whose toes are bent up at the ball of the foot, as when the heel leaves the floor first.
+export Borne_ toed(Borne_ e,At_ foot,int fl,int by){Carved f=e.f;Carved o=carved();o.parts=f.parts;o.tri=f.tri;o.of_=f.of_;o.grain=f.grain;int z0=fl*47/100;int y0=-fl*24/100;int soft_=fl*8/100;
+    for(int i=0;i<f.pos.len();i+=3){P3 v=foot.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int t=m_clamp((v.z-z0+soft_)*1024/(2*soft_),0,1024);t=(t*t*(3072-2*t))>>20;P3 nor=p3(f.nor[i],f.nor[i+1],f.nor[i+2]);if(t>0){int an=by*t/1024;int s=turn_sine_(an);int c=turn_cosine_(an);int y=v.y-y0;int z=v.z-z0;v=p3(v.x,y0+((y*c+z*s)>>20),z0+((z*c-y*s)>>20));
+            P3 n=foot.back(p3(nor.x+foot.o.x,nor.y+foot.o.y,nor.z+foot.o.z));n=p3(n.x,(n.y*c+n.z*s)>>20,(n.z*c-n.y*s)>>20);P3 w=foot.put(n.x,n.y,n.z);nor=less(w,foot.o);}
+        P3 p=foot.put(v.x,v.y,v.z);o.pos.push(p.x);o.pos.push(p.y);o.pos.push(p.z);o.nor.push(nor.x);o.nor.push(nor.y);o.nor.push(nor.z);}
+    size_up(o);return new Borne_{f:o,bone:e.bone,share:e.share,stood:new List<int>(),out:new List<int>(),gives:new List<List<int>>(),moved_by:new List<int>(),now_pos:new List<int>(),now_nor:new List<int>()};}
+// How high the lowest of a slipper is above the floor, with the foot lying as `now` and its toes bent up by `by`.
+export int sole_low(Performer d,int s,At_ now,int by){Borne_ e=toed(d.w.l[d.shoes[s]],d.w.rest.foot[s],foot_long(d.b),by);At_ was=d.w.rest.foot[s];int low=1<<30;for(int i=0;i<e.f.pos.len();i+=3){P3 v=was.back(p3(e.f.pos[i],e.f.pos[i+1],e.f.pos[i+2]));low=m_min(low,now.o.y+((now.x.y*v.x+now.y.y*v.y+now.z.y*v.z)>>20));}return low;}
+// The floor under a flat slipper, below the ankle, in a rest pose: how high an ankle stands.
+export int ankle_high(Performer d,int i){At_ a=d.w.rest.foot[i];Carved f=d.w.l[d.shoes[i]].f;int low=0;for(int k=0;k<f.pos.len()/3;k+=1){low=m_min(low,a.back(place_(f,k)).y);}return -low;}
+// Made with the legs well apart, so that nothing between them runs together.
+export Stance class_pose(){Stance p=open_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.thigh(s,a*27,-97,2);p.shin(s,a*25,-97,-2);}return p;}
+export Performer performer(Role e,Paints p,int coarse){
+    Athlete a=person_from(body_for(e),e.face,e.home,p);if(e.other>=0){a=person_of_both(body_for(e),e.face,e.home,e.other,p);}e.melanin=a.b.melanin;a.coarse=coarse;a.bare=true;a.flush=110;a.beard=0;a.shadow=m_min(a.shadow,200);int plain=p.kit(new Strip_{style:0,a:0xE9E9EC,b:0xE9E9EC,c:0xE9E9EC,number:0,cloth:0});a.under=plain;a.bottoms=plain;a.socks=plain;a.cut=SHORT;if(e.woman){a.cut=BUN;}
+    if(let h=a.hairdo){a.hairdo=new Hair_of{cut_:find_style(e.cut),is_:h.is_,rgb:h.rgb,curl:h.curl,colour:h.colour,grey:h.grey,brows:h.brows};}if(e.speaks){a.feels(130,240,0,0);}else{a.feels(150,10,0,0);}int skins=p.hides.len();
+    MovingPerson w=borne_in(a,p,class_pose());for(int i=skins;i<p.hides.len();i+=1){p.hides[i].freckled=p.hides[i].freckled/4;p.hides[i].moles=1;p.hides[i].sun=0;}
+    Physique b=a.b;Rig r=w.rest;Clay q=a.clay;int per=PER_MM*(b.tall*1000/1750)/1000;Cutter c=cutter(b,r,e);Sharer s=sharer(b,r);List<Borne_> l=new List<Borne_>();int last=w.l.len()-1;int trunk=0;P3 mid=r.waist.o;
+    Borne_ base=no_spares(borne_by(s,q.mould(80*m_max(coarse,1000)/1000,0,p3(mid.x-46000,mid.y-46000,mid.z-46000),p3(mid.x+46000,mid.y+46000,mid.z+46000)).f));
+    for(int i=0;i<w.l.len();i+=1){Borne_ x=w.l[i];Stock_ k=x.f.parts[0];if(k.matter==OF_SOCK||k.matter==OF_RUBBER||k.matter==OF_CLOTH||(k.matter==OF_PLAIN&&x.bone.len()>0&&x.bone[0]>=FIRST_SIDE)){continue;}
+        if(i==last){x=borne_by(s,whole_skin(q,b,r,p.hides[skins],per,coarse,a.flush));}if(k.matter==OF_SKIN){x.f=shown_(x.f,c);}
+        if(k.matter==OF_HAIR&&x.f.of_.len()>200000){int few=m_clamp(x.f.of_.len()/900000,1,16);x.f=thinned(x.f,few,r.head.o,r.head,head_unit(b));}if(i==last){trunk=l.len();}if(x.f.of_.len()>0){l.push(x);}}
+    List<int> size=new List<int>();size.push(foot_long(b));l.push(borne_by(s,hose_for(q,c,m_max(coarse,1000),size,between_legs(base.f,r))));l.push(borne_by(s,top_for(q,c,m_max(coarse,1000),navel_at(b,r,q,a.l.seed))));List<int> shoes=new List<int>();
+    for(int i=0;i<2;i+=1){l.push(borne_by(s,elastic_for(q,c,b,i)));shoes.push(l.len());l.push(borne_whole(slipper_for(c,b,i,m_max(coarse,1000)),FIRST_SIDE+i*SIDE_BONES+IN_FOOT));}
+    shoes.push(trunk);for(int i=0;i<l.len();i+=1){l[i]=no_spares(l[i]);}List<Borne_> under=new List<Borne_>();under.push(base);find_what_gives(b,r,under);w.l=l;return new Performer{w:w,base:base,on:new List<Clinging>(),even:new List<Fairing>(),act:learnt(w,r,a.face,a.l),mood:no_mood(),e:e,b:b,trees:new List<Glade>(),give:new List<Supple>(),toes:new List<int>(2,0),shoes:shoes};}
+// A face at rest, but alive: a blink every few seconds, the lids quicker down than up, and never two people's together.
+export Mood at_ease(int who,int ms){Mood m=no_mood();int t=ms+60000+who*1370;int k=t/3700;int from_=(k*k*977+k*431+who*613)%2900;int in_=t%3700-from_;int shut=0;if(in_>=0&&in_<90){shut=in_*1024/90;}else if(in_>=90&&in_<130){shut=1024;}else if(in_>=130&&in_<330){shut=(330-in_)*1024/200;}m.does[DOES_SHUT]=(shut*shut*(3072-2*shut))>>20;return m;}

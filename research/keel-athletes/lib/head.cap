@@ -16,7 +16,7 @@ export int home_of(Physique b,Countenance l){if(l.home>=0){return l.home;}return
 export Looks_ looks_of(Physique b,Countenance l){
     if(let g=l.given){return g;}
     int one=home_of(b,l);Somebody a=somebody(l.seed).aged(b.age.years()).skin(26+b.melanin*330/1000).from(one);if(l.other>=0){a=a.mixed(one,l.other);}if(b.woman){a=a.woman();}else{a=a.man();}
-    Looks_ w=a.done();Shaping s=w.shape;s.flesh=m_clamp(s.flesh/2+m_clamp((b.fat-420)/11,-34,48),-58,92);w.life.sun=m_max(w.life.sun,40);w.life.smoke=0;return w;}
+    Looks_ w=a.done();Shaping s=w.shape;s.flesh=m_clamp(s.flesh/2+m_clamp((b.fat-420)/30,-14,24),-58,92);w.life.sun=m_max(w.life.sun,40);w.life.smoke=0;return w;}
 // What the muscles are doing, from the few things a pose says about a face. No face is quite even, and one that is working least of all.
 export Pulls pulls_of(Countenance l){
     Pulls p=at_rest_();int sm=l.smile/10;if(l.frown<200){sm+=9;}     // nobody at ease looks sour: the corners of the mouth are held up a little
@@ -31,22 +31,28 @@ export struct Sculptor { List<Setting> sets;Clay c;At_ f;int u;bool woman;Counte
     int hairline(int x,int y,int z){return m_clamp(within_hair(self.face.who.mane,self.l.seed,spot(-tenths(z+FORE),tenths(y),tenths(x)),z+FORE,y,m_abs(x))*10+500,0,1000);}
 }
 // A millimetre of the usual head the face is sculpted on, for this one, 1/32 mm.
+// How much more or less fat than usual there is on a face, tenths of a unit of body mass index. Two people of one weight carry up to a third more or less of it there.
+export int face_fat(Physique b,int seed){int more=(b.fat-450)*10/110;return m_clamp(more*(1000+by_chance_(seed,71)*33/100)/1000,-45,130);}
 export int head_unit(Physique b){if(b.woman){return b.head*PER_MM/214;}return b.head*PER_MM/224;}
 export Sculptor sculptor_of(Clay c,Physique b,Rig r,Countenance l){int u=head_unit(b);
-    Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};List<Setting> sets=new List<Setting>();if(let mine=h.who.set){sets.push(mine);}else{sets.push(shared_setting());if(b.woman){sets.push(her_setting());}sets.push(home_setting(h.who.shape));sets.push(own_setting(h.who.seed));}return new Sculptor{sets:sets,c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
+    Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};List<Setting> sets=new List<Setting>();if(let mine=h.who.set){sets.push(mine);}else{sets.push(shared_setting());if(b.woman){sets.push(her_setting());}else{sets.push(his_setting());}sets.push(home_setting(h.who.shape));sets.push(fat_setting(b.woman,face_fat(b,l.seed)));sets.push(build_setting(h.who.seed));sets.push(own_setting(h.who.seed));}return new Sculptor{sets:sets,c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
 // The head on its neck. This body has a neck of its own, and it moves.
 export Sculptor headed(Clay c,Physique b,Rig r,Countenance l,Mane m){
     Sculptor s=sculptor_of(c,b,r,l);s.face.who.mane=m;s.skin=complexion_of(s.face);int u=s.u;c.stout=1000;c.start(HEAD,NECK,r.head.put(0,-50*u,-85*u),24*u,150*u);c.tag=200;      // skull and nape are one slope; along the jaw the two melt less and less, and at the chin hardly at all
     // The shared face stops under the jaw. The only neck is this body's own.
     c.hold(sculpted(s.face),r.head,u,HEAD);return s;}
 // Everything on a head, moved by what was measured (`lib/settle`): done last of all, when it is as fine as it will be. `skin`: the way each corner
-// faces is turned as well; a hair keeps its own. An eyeball goes as it is, to where its front belongs.
+// faces is turned as well; a hair keeps its own.
 export void settled(Carved f,Sculptor s,bool skin){if(s.sets.len()==0){return;}int u=s.u;At_ h=s.f;int step=2000;
     for(int i=0;i<f.pos.len();i+=3){P3 q=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=q.x*1000/u;int y=q.y*1000/u;int z=q.z*1000/u;if(m_abs(x)>200000||m_abs(y)>250000||m_abs(z)>250000){continue;}P3 d=moves_(s,x,y,z);if(d.x==0&&d.y==0&&d.z==0){continue;}
         P3 to=h.put(q.x+d.x*u/1000,q.y+d.y*u/1000,q.z+d.z*u/1000);f.pos[i]=to.x;f.pos[i+1]=to.y;f.pos[i+2]=to.z;if(!skin){continue;}
         P3 n=one_long(h.back(p3(h.o.x+f.nor[i],h.o.y+f.nor[i+1],h.o.z+f.nor[i+2])));P3 a=p3(0,WHOLE,0);if(m_abs(n.y)>WHOLE*7/10){a=p3(WHOLE,0,0);}P3 t=one_long(across_both(a,n));P3 w=across_both(n,t);
         P3 e=moves_(s,x+((t.x*step)>>20),y+((t.y*step)>>20),z+((t.z*step)>>20));P3 g=moves_(s,x+((w.x*step)>>20),y+((w.y*step)>>20),z+((w.z*step)>>20));int k=WHOLE/step;
         P3 t2=one_long(p3(t.x+(e.x-d.x)*k,t.y+(e.y-d.y)*k,t.z+(e.z-d.z)*k));P3 w2=one_long(p3(w.x+(g.x-d.x)*k,w.y+(g.y-d.y)*k,w.z+(g.z-d.z)*k));P3 m=one_long(across_both(t2,w2));P3 r=h.way(m.x>>6,m.y>>6,m.z>>6);f.nor[i]=r.x>>6;f.nor[i+1]=r.y>>6;f.nor[i+2]=r.z>>6;}}
+// The ball touches the lids from behind: this much further out than its own place moved, thousandths of a millimetre.
+const int OUT_TO_LIDS=1100;
 export void settled_eyes(Carved f,Sculptor s){if(s.sets.len()==0){return;}int u=s.u;P3 l=moves_(s,s.eye_x*100,s.eye_y*100,(s.eye_z+s.eye_r)*100);P3 r=moves_(s,-s.eye_x*100,s.eye_y*100,(s.eye_z+s.eye_r)*100);
-    for(int i=0;i<f.pos.len();i+=3){P3 q=s.f.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));P3 d=l;if(q.x<0){d=r;}P3 to=s.f.put(q.x+d.x*u/1000,q.y+d.y*u/1000,q.z+d.z*u/1000);f.pos[i]=to.x;f.pos[i+1]=to.y;f.pos[i+2]=to.z;}}
-P3 moves_(Sculptor s,int x,int y,int z){P3 d=p3(0,0,0);for(int i=0;i<s.sets.len();i+=1){P3 e=s.sets[i].off(x,y,z);d=p3(d.x+e.x,d.y+e.y,d.z+e.z);}return d;}
+    for(int i=0;i<f.pos.len();i+=3){P3 q=s.f.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));P3 d=l;int side=1;if(q.x<0){d=r;side=-1;}
+        // Each place on the ball goes in or out just as the lid in front of it does, or it would come through; the white goes sideways with it too, and the iris stays round.
+        int x=q.x*1000/u;int y=q.y*1000/u;P3 own=moves_(s,x,y,q.z*1000/u);int off=whole_root_((x/100-side*s.eye_x)*(x/100-side*s.eye_x)+(y/100-s.eye_y)*(y/100-s.eye_y));int w=m_clamp((off-62)*1000/30,0,1000);d=p3(d.x+(own.x-d.x)*w/1000,d.y+(own.y-d.y)*w/1000,own.z);P3 to=s.f.put(q.x+d.x*u/1000,q.y+d.y*u/1000,q.z+(d.z+OUT_TO_LIDS)*u/1000);f.pos[i]=to.x;f.pos[i+1]=to.y;f.pos[i+2]=to.z;}}
+export P3 moves_(Sculptor s,int x,int y,int z){P3 d=p3(0,0,0);for(int i=0;i<s.sets.len();i+=1){P3 e=s.sets[i].off(x,y,z);d=p3(d.x+e.x,d.y+e.y,d.z+e.z);}return d;}

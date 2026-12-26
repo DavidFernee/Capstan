@@ -1,0 +1,25 @@
+// Players of each sport, taped, against real ones (README, Sources). Mean girths, millimetres; 0 where nobody published one. The lifters' paper heads a girth `hip` that is far too small for hips; it is held here to the tape round the belly.
+struct Tally_s { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+string held_(string what,int got,int want,int by,List<int> off){if(want==0){return "";}if(m_abs(got-want)>want*by/1000){off.push(1);}return $", {what} {got} ({want})";}
+void sport_(Tally_s t,int s,Grown k,int chest,int waist,int middle,int hip,int arm,int thigh,int calf){Girths g=girths(weighed(built_for(s,k,0)));List<int> off=new List<int>();string who="men";if(k==Grown.Woman){who="women";}
+    string l=held_("hip",g.hip,hip,45,off)+held_("arm",g.arm,arm,40,off)+held_("thigh",g.thigh,thigh,45,off)+held_("calf",g.calf,calf,30,off);t.that(off.len()==0,$"{who} in {sport_built(s)}, limbs and hips, people in brackets{l}");
+    if(chest+waist+middle>0){off=new List<int>();l=held_("chest",g.chest,chest,75,off)+held_("waist",g.waist,waist,75,off)+held_("belly",g.middle,middle,75,off);t.that(off.len()==0,$"  and the trunk{l}");}}
+int main(){Tally_s t=new Tally_s{good:0,bad:0};Grown m=Grown.Man;Grown w=Grown.Woman;
+    sport_(t,IN_SOCCER,m,0,759,0,934,325,548,375);
+    sport_(t,IN_SOCCER,w,0,692,0,940,280,536,359);
+    sport_(t,IN_SWIMMING,m,0,784,0,957,348,545,376);
+    sport_(t,IN_CRICKET,m,0,824,0,1000,349,565,379);
+    sport_(t,IN_HOCKEY,m,0,829,0,984,354,574,376);
+    sport_(t,IN_BASKETBALL,m,0,0,0,0,337,589,398);
+    sport_(t,IN_SPRINTING,m,965,0,791,970,323,579,386);
+    sport_(t,IN_DISTANCE,m,920,0,745,920,285,515,352);
+    sport_(t,IN_DISTANCE,w,0,664,0,855,247,494,336);
+    sport_(t,IN_GYMNASTICS,m,1000,767,0,896,350,531,361);
+    sport_(t,IN_LIFTING,m,1087,0,832,0,390,585,377);
+    sport_(t,IN_LIFTING,w,0,0,757,0,307,561,355);
+    sport_(t,IN_ROAD_CYCLING,m,0,730,0,840,0,460,340);
+    sport_(t,IN_WATER_POLO,w,0,732,0,1001,305,602,357);
+    // the sports against each other
+    Girths run_=girths(weighed(built_for(IN_DISTANCE,m,0)));Girths fast=girths(weighed(built_for(IN_SPRINTING,m,0)));Girths lift=girths(weighed(built_for(IN_LIFTING,m,0)));t.that(fast.thigh>run_.thigh+40&&lift.arm>run_.arm+80,$"a sprinter's thigh is {fast.thigh-run_.thigh} mm bigger than a distance runner's, and a lifter's arm {lift.arm-run_.arm}");
+    int same_=0;for(int s=0;s<SPORTS_BUILT;s+=1){for(int n=1;n<40;n+=1){Physique a=built_for(s,m,n);Physique b=built_for(s,m,n+1);if(a.tall==b.tall&&a.weight==b.weight&&a.fat==b.fat){same_+=1;}}}t.that(same_==0,"no two in a list of forty are built alike");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

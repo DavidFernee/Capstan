@@ -1,0 +1,17 @@
+// Keel athletes: walked. Everybody's own walk, for lib/footwork: what their own muscles make of walking (lib/stride) at six speeds.
+//
+//   OwnWalk w=own_walk(b);                          once for each person: about a second of work
+//   Tread t=treads_of(path,face,40,b,which,w);      and then as before: going_there(b,t,i,0)
+//
+// Slower than 0.6 m/s, faster than 2, backwards, sideways, and where they turn or stop hard, it is the measured averages of lib/footwork as before; between, some of each. Side to side, the arms and the trunk's turning are always those.
+export OwnWalk own_walk(Physique b){OwnWalk o=no_walk_of_their_own();for(int v=800;v<=1800;v+=200){Stride s=stride_of(b,v);if(!s.steady||(o.fast.len()>0&&s.speed<=o.fast[o.fast.len()-1]+20)){continue;}o.fast.push(s.speed);o.steps.push(own_stride_(b,s));}return o;}
+// How long a foot is down, ms: until the floor first lets it go, past the middle of the stride.  A toe that brushes the floor on its way through does not count.
+int down_for_(Stride s){int i=480;while(i<800&&s.at(FLOOR_,i)>65536/25){i+=2;}return s.lasts*i/1024;}
+int deg_64_(int a){return a/1024;}
+// Where a foot stands is one place for as long as it is down, and what the leg does says where that is at every moment of it: the ankle under the hip, less how far it has rolled over the heel or the toes, and the ground gone by. They take the middle of them all.
+// The walker's foot is stiff and goes over one place, 0.083 of height in front of the ankle; a foot here goes over the ball, 0.065 in front, and then its toes, 0.106: at the end of a step the ankle is as high either way, to 3 thousandths.
+OwnStep_ own_stride_(Physique b,Stride s){List<List<int>> g=new List<List<int>>();for(int k=0;k<5;k+=1){g.push(new List<int>());}int down=down_for_(s);int stands=0;int n=0;Footstep_ flat=new Footstep_{from_:0,to:0,at_:p3(0,0,0),yaw:0,fast:0,own:no_step_()};P3 level=turned_foot_(b,flat,0);
+    for(int i=0;i<OWN_MOMENTS_;i+=1){int p=i*1024/OWN_MOMENTS_;int thigh=deg_64_(s.at(HIP_,p)-s.at(TRUNK_,p));int knee=deg_64_(s.at(KNEE_,p));int shin=thigh-knee;int toes=0-shin-deg_64_(s.at(ANKLE_,p));int ms=s.lasts*i/OWN_MOMENTS_;int under=(thigh_of_(b)*(si64_(thigh)>>10)+shank_of_(b)*(si64_(shin)>>10))>>10;
+        int gone_by_=s.speed*ms*PER_MM/1000;if(ms<down){stands+=under-(turned_foot_(b,flat,toes/64).z-level.z)+gone_by_;n+=1;}
+        g[OWN_PITCH_].push(toes);g[OWN_HIGH_].push(s.at(HIGH_,p)/2048);g[OWN_AHEAD_].push(0-gone_by_);g[OWN_THIGH_].push(thigh);g[OWN_KNEE_].push(m_max(knee,0));}
+    for(int i=0;i<OWN_MOMENTS_;i+=1){g[OWN_AHEAD_][i]=g[OWN_AHEAD_][i]+stands/n;}return new OwnStep_{much:1024,down:down,lasts:s.lasts,goes:g};}

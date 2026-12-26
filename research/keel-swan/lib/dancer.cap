@@ -100,15 +100,9 @@ Carved above(Carved f,At_ hips,int y){Carved o=carved();o.parts=f.parts;o.pos=f.
 export Physique dancing_body(){Physique b=dancer_of(1650,49,27);b.own=0;b.melanin=60;return b;}
 // The stocking at the edge of a shoe goes with the shoe, and not partly with the shin, or it would be pushed out through the heel when she points her foot.
 void held_in(Borne_ e,Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;int fl=b.tall*152/1000*PER_MM;for(int i=0;i<2;i+=1){Borne_ t=borne_whole(e.f,FIRST_SIDE+i*SIDE_BONES+IN_FOOT);for(int k=0;k<e.bone.len();k+=4){P3 p=corner_(e.f,k/4);if(far_apart(p,r.foot[i].o)>far_apart(p,r.foot[1-i].o)){continue;}P3 q=r.foot[i].back(p);int w=1024-smooth_((q.y-shoe_edge(q.x,q.z,fl,per)-5*per)*1024/(22*per));if(w>0&&m_abs(q.z)<200*per){mixed(e,k,t,w);}}}}
-// Tights are stretched, and over the knee they bridge what is hollow and press flat what stands up, so that a straight leg is one line from thigh to calf.
-// The skin of her legs is not drawn under them, so nothing can come through.
-void drawn_over_knees(Carved f,Rig r,int per){int n=f.pos.len()/3;List<int> w=new List<int>(n,0);for(int i=0;i<n;i+=1){P3 p=corner_(f,i);int far=m_min(far_apart(p,r.shin[0].o),far_apart(p,r.shin[1].o));w[i]=1024-smooth_((far-90*per)*1024/(70*per));}
-    List<int> at_=new List<int>();for(int i=0;i<n*3;i+=1){at_.push(f.pos[i]*64);}for(int turn=0;turn<120;turn+=1){List<int> sum=new List<int>(n*3,0);List<int> many=new List<int>(n,0);for(int t=0;t<f.tri.len();t+=3){for(int e=0;e<3;e+=1){int a=f.tri[t+e];if(w[a]==0){continue;}int b=f.tri[t+(e+1)%3];many[a]=many[a]+1;for(int c=0;c<3;c+=1){sum[a*3+c]=sum[a*3+c]+at_[b*3+c];}}}
-        for(int i=0;i<n;i+=1){if(many[i]==0){continue;}for(int c=0;c<3;c+=1){int k=i*3+c;at_[k]=at_[k]+(sum[k]/many[i]-at_[k])*w[i]/1024;}}}
-    for(int i=0;i<n;i+=1){if(w[i]>0){for(int c=0;c<3;c+=1){f.pos[i*3+c]=(at_[i*3+c]+32)/64;}}}faced_again(f);}
 // What she puts on over her skin, but for the skirt and the headdress: the tights first.
 export List<Borne_> costume(Clay q,Physique b,Rig r,int coarse){int per=PER_MM*(b.tall*1000/1750)/1000;Clay slip=armless(q,b,r);slip.all_bars();Sharer s=sharer(b,r);List<Borne_> l=new List<Borne_>();coarse=m_max(coarse,1000);
-    Carved legs=in_shoes(tights(q,r,per,HOSE,coarse),b,r);drawn_over_knees(legs,r,per);Borne_ hose=borne_by(s,legs);held_in(hose,b,r);arch(hose.f,r,per);l.push(hose);l.push(by_the_trunk(s,bodice(slip,b,r,per,coarse)));l.push(by_the_trunk(s,neck_feathers(slip,b,r,per)));l.push(by_the_trunk(s,piping(slip,b,r,per)));
+    Carved legs=in_shoes(tights(q,r,per,HOSE,coarse),b,r);drawn_over_knees(legs,r,per);faced_again(legs);Borne_ hose=borne_by(s,legs);held_in(hose,b,r);arch(hose.f,r,per);l.push(hose);l.push(by_the_trunk(s,bodice(slip,b,r,per,coarse)));l.push(by_the_trunk(s,neck_feathers(slip,b,r,per)));l.push(by_the_trunk(s,piping(slip,b,r,per)));
     for(int i=0;i<2;i+=1){List<Borne_> shoe=shod(q,b,r,s,i);for(int k=0;k<shoe.len();k+=1){l.push(shoe[k]);}}return l;}
 // The same dancer in a costume made afresh, for working on it (programs/fitting).
 export void dressed_again(Dancer d,int coarse){Rig r=d.w.rest;Clay q=body_clay(d.b,r);List<Borne_> l=d.w.l;int first=-1;for(int i=0;i<l.len();i+=1){if(l[i].f.parts.len()>0&&l[i].f.parts[0].matter==OF_TIGHT){first=i;}}if(first<0){return;}
