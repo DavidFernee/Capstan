@@ -13,6 +13,7 @@ make_ move_checks $MOVING "$N/programs/move_checks.cap"; "$N/build/move_checks" 
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
 make_ shuffle_checks $MOVING $SHUFFLE "$N/programs/watching.cap" "$N/programs/shuffle_checks.cap"; "$N/build/shuffle_checks" || bad=1
 make_ footwork_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/footwork_checks.cap"; "$N/build/footwork_checks" || bad=1
+make_ going_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/going_checks.cap"; "$N/build/going_checks" || bad=1
 make_ sport_checks $MOVING "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
 "$N/build/sport_checks" > "$N/build/sport_checks.txt" & sports=$!
 "$N/build/gait_checks" || bad=1
@@ -32,6 +33,7 @@ make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$
 make_ borne_checks $(without "likeness anyone outline tape viewing scenes feeling crowd oval png gait holding three sports") "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
+make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done
 make_ build_checks $BODIES "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ swell_checks $(without "likeness anyone outline tape viewing scenes touch feeling crowd oval png gait holding three sports") "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
@@ -41,6 +43,7 @@ make_ borne_fit $(without "likeness anyone outline tape viewing scenes feeling c
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
 make_ sheet $DRESSED $EASEL "$N/programs/sheet.cap"
+make_ peeled $PEELED "$N/programs/peeled.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
 make_ turns $BODIES "$N/programs/turns.cap"
 make_ glance $DRESSED "$N/programs/glance.cap"

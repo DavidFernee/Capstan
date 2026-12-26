@@ -15,7 +15,7 @@ TAPED="$(undrawn $WHO_ $TRAINING $BALL_) research/keel-athletes/lib/carriers.cap
 CHECKED="$(undrawn $WHO_ $TRAINING $BALL_) $OWN_ research/keel-athletes/football/match/footing.cap"      # and checks of it
 SKETCH="$BODIES $M_/sketch.cap"
 DRAWN_="$(leaving "doing breathing oval shuffle easel outline anyone touch feeling crowd scenes" $LEAN_ $TRAINING) $BALL_ $N/lib/squad.cap $M_/form.cap $N/lib/moves.cap"      # the same people as they look: a play has no use for breath, or for how a workout goes
-SKINNED="$(leaving "png moves balls goal laws roles" $DRAWN_) research/keel-athletes/lib/moves.cap $N/lib/team.cap research/keel-athletes/lib/sender.cap research/keel-athletes/lib/carry.cap"      # one woman by herself
+SKINNED="$(leaving "png moves balls goal laws roles" $(leaving form $DRAWN_)) research/keel-athletes/lib/moves.cap $N/lib/team.cap research/keel-athletes/lib/sender.cap research/keel-athletes/lib/carry.cap"      # one woman by herself
 SEEN_="research/keel-athletes/football/match/footing.cap $N/lib/play.cap $N/lib/team.cap $N/lib/cast.cap research/keel-athletes/lib/oval.cap research/keel-athletes/lib/viewing.cap"      # and the four of the play
 PHOTOED="$DRAWN_ $SEEN_"; CAST="$(leaving png $DRAWN_) $SEEN_ research/keel-athletes/lib/sender.cap research/keel-athletes/lib/carry.cap"
 S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEEP_; ARENA="$SPORT research/keel-athletes/tennis/lib/court.cap research/keel-athletes/tennis/venues/rod_laver.cap $N/lib/court.cap $N/venues/arena.cap"
