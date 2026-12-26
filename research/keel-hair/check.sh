@@ -5,6 +5,8 @@
 #   research/keel-hair/check.sh all      makes every style: an hour or more
 set -eu
 cd "$(dirname "$0")/../.."; . research/keel-hair/sources.sh; mkdir -p "$N/build"
-for p in checks sweep list_styles sheet weather_sheet trial hello_hair portrait meter through beards; do build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$p" $DRAWN "$N/programs/$p.cap"; chmod 700 "$N/build/$p"; done
-"$N/build/checks"
+build(){ p=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$p" "$@" "$N/programs/$p.cap"; chmod 700 "$N/build/$p"; }
+build checks $UNDRAWN "$N/programs/tester.cap"; build checks_light $DRAWN "$N/programs/tester.cap"
+for p in sweep list_styles sheet weather_sheet trial hello_hair portrait meter through beards; do build "$p" $DRAWN; done
+"$N/build/checks"; "$N/build/checks_light"
 if [ "${1:-}" = all ]; then "$N/build/sweep" 0 1; "$N/build/through" 0 1; else "$N/build/sweep" 7 100; fi

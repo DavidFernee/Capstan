@@ -15,4 +15,16 @@
   shape nobody else has. Skin colours follow published measurements, and the sun no longer turns them orange.
   Hair, brows and stubble grow out of the skin; muscles bulge, fat sways, chests breathe, and women's muscle
   edges are softer than men's. Shorts hang in broad folds, and each hand closes on the thing nearest it.
-  Rough cloth and grass no longer bleach to white when the light rakes across them. `research/keel-athletes/`, Capstan only. The language is unchanged.
+  Rough cloth and grass no longer bleach to white when the light rakes across them. Background, face, hair, skin and eyes are now picked together from published measurements, in place of a skin
+  picked apart from the features. Skin takes its colour from melanin and blood, and has pores, fine creases,
+  freckles and uneven oil. A person made once and carried is now called `MovingPerson`. Women's faces have a
+  correction of their own, with higher brows, more open eyes and finer jaws; faces are no longer pinker than the arms
+  beside them; knees have a kneecap that slides as they bend;
+  elbows have three points of bone, ankles a tendon that stands clear of the shin, and collarbones curve; raised arms no
+  longer push a collar of flesh up behind the neck; shorts have no peaks at the hips;
+  fat lies on the face as thickly as it was measured, place by place; and skin is blotched, faintly dented and, on men's
+  arms and legs, hairy, so it no longer looks like clay from across a room;
+  men no longer look heavy-browed, noses are level underneath with nostrils that open downwards, eyes are longer and have
+  no gap beside the ball, lips are redder and free of stubble, the palest skin is as light as was measured and
+  no lighter; and skulls differ in length, breadth and slope, so that two people are no longer taken for brothers;
+  eyes stay behind their lids; and feet and shoes bend at the ball. `research/keel-athletes/`, Capstan only. The language is unchanged.

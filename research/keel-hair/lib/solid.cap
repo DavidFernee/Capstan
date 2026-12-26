@@ -2,13 +2,14 @@
 //
 //   Solid_ s=solid_of(corners_);             corners_: nine numbers to a triangle, 1/16 mm
 //                                           fat: to each triangle, how much thicker to take it, 1/256 mm: for what is as thin as the grid, ears and fingers
+//                                           ARM_: a triangle of an arm held up beside the head; these must face outwards
 //   s.feel(x,y,z);                           1/256 mm; then s.far: how far off the surface, less than nothing inside; and s.nx s.ny s.nz: the way out
 //
 // It is made of the very triangles that are drawn. First how far the nearest one is, on a grid; then, from out in the open, every place that a small
 // ball can be rolled to without touching any. What the ball sweeps is free, and all the rest is solid: the inside, whatever way its triangles face,
 // and also cracks too narrow for the ball, such as behind an ear or down a collar. A place is only called free if it lies in some ball that holds
 // no triangle, so the solid is never smaller than the body. The head has a finer grid (2.5 mm) than the rest (6 mm).
-const int UNKNOWN=1000000;
+const int UNKNOWN=1000000;export const int ARM_=1;
 export struct Block_ { int ox;int oy;int oz;int cell;int nx;int ny;int nz;int ball;List<int> d; }          // ox.. cell: 1/16 mm; ball and d: 1/256 mm
 export struct Solid_ { int high;int care;Skull? on;List<int> fat;List<int> made_of;List<int> first;List<int> next;List<int> which;Block_ head;Block_ body;int cx;int cy;int far;int nx;int ny;int nz;                 // high: how high up shoulders come beside the head's own grid, 1/16 mm
     // The trunk and arms are only made solid when some hair first comes down to them; and below 60 cm under the head, when one comes down to that.
@@ -38,6 +39,7 @@ Block_ block_of(Skull k,List<int> t,List<int> fat,int ox,int oy,int oz,int cell,
     // To the very corners of the head's grid, or a shoulder that is raised into one would be hollow, and open where the grid ends.
     int round_=5000000;if(cell<=40){round_=9000000;}
     for(int e=0;e<nz;e+=1){int z=oz+e*cell;for(int j=0;j<ny;j+=1){int y=oy+j*cell;if(y<k.middle_y()-3600||y>k.middle_y()+1900||z*z>4000000){continue;}for(int i=0;i<nx;i+=1){int x=ox+i*cell;int o=(e*ny+j)*nx+i;if(b.d[o]>ball&&(x-k.middle_x())*(x-k.middle_x())+z*z<round_&&height_over(k,p3(x,y,z))< -48){b.d[o]=ball;}}}}
+    arms_filled(b,t,fat,who,k.middle_y()-1440);
     // Roll the ball in from outside; across and down, but never up: #1219's clothes are open between the legs and at the cuffs, and hair does not come from below.
     List<int> d=b.d;int all=nx*ny*nz;List<int> open=new List<int>(all,0);List<int> todo=new List<int>();
     for(int e=0;e<nz;e+=1){for(int j=0;j<ny;j+=1){for(int i=0;i<nx;i+=1){if(i>0&&i<nx-1&&e>0&&e<nz-1&&j<ny-1){continue;}int o=(e*ny+j)*nx+i;if(j>0&&d[o]>ball){open[o]=1;todo.push(o);}}}}
@@ -52,6 +54,16 @@ Block_ block_of(Skull k,List<int> t,List<int> fat,int ox,int oy,int oz,int cell,
         for(int o=0;o<all;o+=1){if(open[o]==1){continue;}int v=s[o];if(o%nx>0){v=m_max(v,s[o-1]-cell*16);}if((o/nx)%ny>0){v=m_max(v,s[o-nx]-cell*16);}if(o>=nx*ny){v=m_max(v,s[o-nx*ny]-cell*16);}s[o]=v;}
         for(int o=all-1;o>=0;o-=1){if(open[o]==1){continue;}int v=s[o];if(o%nx<nx-1){v=m_max(v,s[o+1]-cell*16);}if((o/nx)%ny<ny-1){v=m_max(v,s[o+nx]-cell*16);}if(o+nx*ny<all){v=m_max(v,s[o+nx*ny]-cell*16);}s[o]=v;}}
     b.d=s;return b;
+}
+// An arm that is held up goes out through the top or side of the grid, where the ball would roll in along it. So what is squarely behind the skin of an arm
+// is shut, and then all that can be reached from there without coming near any skin. Not below the shoulders, where the body's own mesh is open.
+void arms_filled(Block_ b,List<int> t,List<int> fat,List<int> who,int floor_){
+    int nx=b.nx;int layer=nx*b.ny;int all=layer*b.nz;List<int> in_=new List<int>(all,0);List<int> todo=new List<int>();
+    for(int o=0;o<all;o+=1){int w=who[o];int y=b.oy+(o/nx)%b.ny*b.cell;if(w<0||y<floor_){continue;}if(fat[w/9]!=ARM_||b.d[o]<256){continue;}
+        int ex=t[w+3]-t[w];int ey=t[w+4]-t[w+1];int ez=t[w+5]-t[w+2];int fx=t[w+6]-t[w];int fy=t[w+7]-t[w+1];int fz=t[w+8]-t[w+2];int gx=ey*fz-ez*fy;int gy=ez*fx-ex*fz;int gz=ex*fy-ey*fx;int l=length_(gx,gy,gz);if(l==0){continue;}
+        int out=((b.ox+o%nx*b.cell-t[w])*gx+(y-t[w+1])*gy+(b.oz+o/layer*b.cell-t[w+2])*gz)*16/l;if(out*10< -b.d[o]*9){in_[o]=1;todo.push(o);}}
+    int at_=0;while(at_<todo.len()){int o=todo[at_];at_+=1;int i=o%nx;int j=(o/nx)%b.ny;int m=o/layer;for(int c=0;c<6;c+=1){int q=o;if(c==0&&i>0){q=o-1;}if(c==1&&i<nx-1){q=o+1;}if(c==2&&j>0&&b.oy+(j-1)*b.cell>=floor_){q=o-nx;}if(c==3&&j<b.ny-1){q=o+nx;}if(c==4&&m>0){q=o-layer;}if(c==5&&m<b.nz-1){q=o+layer;}if(in_[q]==0&&who[q]<0){in_[q]=1;todo.push(q);}}}
+    for(int q=0;q<todo.len();q+=1){int o=todo[q];if(b.d[o]>b.ball){b.d[o]=b.ball;}}
 }
 // A place is told of a triangle by the one beside it, and passes it on if it is nearer than any it knew.
 void handed(Block_ b,List<int> t,List<int> fat,List<int> who,List<int> ring,int w,int o,int i,int j,int m){
