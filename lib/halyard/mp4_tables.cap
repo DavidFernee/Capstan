@@ -4,23 +4,23 @@
 import "core.cap";
 import "mp4.cap";
 
-List<int> deadeye_mp4_test_list_2(int v0, int v1) {
-    List<int> out = new List<int>();
+List<Tainted int> deadeye_mp4_test_list_2(int v0, int v1) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(v0);
     out.push(v1);
     return out;
 }
 
-List<int> deadeye_mp4_test_list_3(int v0, int v1, int v2) {
-    List<int> out = new List<int>();
+List<Tainted int> deadeye_mp4_test_list_3(int v0, int v1, int v2) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(v0);
     out.push(v1);
     out.push(v2);
     return out;
 }
 
-List<int> deadeye_mp4_test_list_8(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7) {
-    List<int> out = new List<int>();
+List<Tainted int> deadeye_mp4_test_list_8(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(v0);
     out.push(v1);
     out.push(v2);
@@ -32,8 +32,8 @@ List<int> deadeye_mp4_test_list_8(int v0, int v1, int v2, int v3, int v4, int v5
     return out;
 }
 
-List<int> deadeye_mp4_test_list_12(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11) {
-    List<int> out = new List<int>();
+List<Tainted int> deadeye_mp4_test_list_12(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(v0);
     out.push(v1);
     out.push(v2);
@@ -49,8 +49,8 @@ List<int> deadeye_mp4_test_list_12(int v0, int v1, int v2, int v3, int v4, int v
     return out;
 }
 
-List<int> deadeye_mp4_test_list_16(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11, int v12, int v13, int v14, int v15) {
-    List<int> out = new List<int>();
+List<Tainted int> deadeye_mp4_test_list_16(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11, int v12, int v13, int v14, int v15) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(v0);
     out.push(v1);
     out.push(v2);
@@ -70,8 +70,8 @@ List<int> deadeye_mp4_test_list_16(int v0, int v1, int v2, int v3, int v4, int v
     return out;
 }
 
-List<int> deadeye_mp4_test_list_20(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11, int v12, int v13, int v14, int v15, int v16, int v17, int v18, int v19) {
-    List<int> out = new List<int>();
+List<Tainted int> deadeye_mp4_test_list_20(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11, int v12, int v13, int v14, int v15, int v16, int v17, int v18, int v19) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(v0);
     out.push(v1);
     out.push(v2);
@@ -103,10 +103,10 @@ const int DEADEYE_MP4_MAX_DECODED_DURATION = 2147483647;
 
 export struct DeadeyeMp4TableValidation {
     bool ok;
-    int sample_count;
-    int chunk_count;
-    int total_duration;
-    int total_sample_bytes;
+    Tainted int sample_count;
+    Tainted int chunk_count;
+    Tainted int total_duration;
+    Tainted int total_sample_bytes;
     string error;
 }
 
@@ -123,13 +123,13 @@ DeadeyeMp4TableValidation deadeye_mp4_table_error(string error) {
 // are rejected in this profile. chunk_offsets are absolute file offsets.
 // mdat_ranges is flattened as (payload_start, payload_end) half-open intervals.
 DeadeyeMp4TableValidation deadeye_mp4_validate_sample_tables(
-    List<int> stts, List<int> stsc, List<int> sample_sizes,
-    List<int> chunk_offsets, List<int> mdat_ranges
+    List<Tainted int> stts, List<Tainted int> stsc, List<Tainted int> sample_sizes,
+    List<Tainted int> chunk_offsets, List<Tainted int> mdat_ranges
 ) {
-    int samples = sample_sizes.len();
-    int chunks = chunk_offsets.len();
-    int time_runs = stts.len() / 2;
-    int chunk_runs = stsc.len() / 3;
+    Tainted int samples = sample_sizes.len();
+    Tainted int chunks = chunk_offsets.len();
+    Tainted int time_runs = stts.len() / 2;
+    Tainted int chunk_runs = stsc.len() / 3;
 
     if (stts.len() % 2 != 0 || stsc.len() % 3 != 0) {
         return deadeye_mp4_table_error("malformed_table_shape");
@@ -145,10 +145,10 @@ DeadeyeMp4TableValidation deadeye_mp4_validate_sample_tables(
         return deadeye_mp4_table_error("invalid_mdat_ranges");
     }
 
-    int mdat_count = mdat_ranges.len() / 2;
+    Tainted int mdat_count = mdat_ranges.len() / 2;
     for (int r = 0; r < mdat_count; r += 1) {
-        int begin = mdat_ranges[r * 2];
-        int end = mdat_ranges[r * 2 + 1];
+        Tainted int begin = mdat_ranges[r * 2];
+        Tainted int end = mdat_ranges[r * 2 + 1];
         if (begin < 0 || end <= begin ||
             end > DEADEYE_MP4_MAX_SAMPLE_BYTES) {
             return deadeye_mp4_table_error("invalid_mdat_range");
@@ -158,11 +158,11 @@ DeadeyeMp4TableValidation deadeye_mp4_validate_sample_tables(
         }
     }
 
-    int timed_samples = 0;
-    int total_duration = 0;
+    Tainted int timed_samples = 0;
+    Tainted int total_duration = 0;
     for (int t = 0; t < time_runs; t += 1) {
-        int run_samples = stts[t * 2];
-        int delta = stts[t * 2 + 1];
+        Tainted int run_samples = stts[t * 2];
+        Tainted int delta = stts[t * 2 + 1];
         if (run_samples < 1 || delta < 1 ||
             run_samples > samples - timed_samples) {
             return deadeye_mp4_table_error("invalid_stts_run");
@@ -170,7 +170,7 @@ DeadeyeMp4TableValidation deadeye_mp4_validate_sample_tables(
         if (delta > DEADEYE_MP4_MAX_DECODED_DURATION / run_samples) {
             return deadeye_mp4_table_error("duration_limit");
         }
-        int run_duration = run_samples * delta;
+        Tainted int run_duration = run_samples * delta;
         if (run_duration > DEADEYE_MP4_MAX_DECODED_DURATION - total_duration) {
             return deadeye_mp4_table_error("duration_limit");
         }
@@ -181,11 +181,11 @@ DeadeyeMp4TableValidation deadeye_mp4_validate_sample_tables(
         return deadeye_mp4_table_error("stts_sample_count_mismatch");
     }
 
-    int previous_first_chunk = 0;
+    Tainted int previous_first_chunk = 0;
     for (int c = 0; c < chunk_runs; c += 1) {
-        int first_chunk = stsc[c * 3];
-        int per_chunk = stsc[c * 3 + 1];
-        int description = stsc[c * 3 + 2];
+        Tainted int first_chunk = stsc[c * 3];
+        Tainted int per_chunk = stsc[c * 3 + 1];
+        Tainted int description = stsc[c * 3 + 2];
         if (first_chunk < 1 || first_chunk > chunks ||
             first_chunk <= previous_first_chunk || per_chunk < 1 ||
             description != 1) {
@@ -206,11 +206,11 @@ DeadeyeMp4TableValidation deadeye_mp4_validate_sample_tables(
         }
     }
 
-    int sample_index = 0;
-    int total_bytes = 0;
+    Tainted int sample_index = 0;
+    Tainted int total_bytes = 0;
     int run_index = 0;
-    int run_first_chunk = stsc[0];
-    int run_samples_per_chunk = stsc[1];
+    Tainted int run_first_chunk = stsc[0];
+    Tainted int run_samples_per_chunk = stsc[1];
     for (int chunk = 1; chunk <= chunks; chunk += 1) {
         if (run_index + 1 < chunk_runs &&
             chunk >= stsc[(run_index + 1) * 3]) {
@@ -221,7 +221,7 @@ DeadeyeMp4TableValidation deadeye_mp4_validate_sample_tables(
         if (chunk < run_first_chunk) {
             return deadeye_mp4_table_error("unmapped_chunk");
         }
-        int offset = chunk_offsets[chunk - 1];
+        Tainted int offset = chunk_offsets[chunk - 1];
         if (offset < 0 || (chunk > 1 && offset <= chunk_offsets[chunk - 2])) {
             return deadeye_mp4_table_error("non_monotonic_chunk_offsets");
         }
@@ -229,9 +229,9 @@ DeadeyeMp4TableValidation deadeye_mp4_validate_sample_tables(
             return deadeye_mp4_table_error("chunk_sample_count_overflow");
         }
 
-        int chunk_bytes = 0;
+        Tainted int chunk_bytes = 0;
         for (int j = 0; j < run_samples_per_chunk; j += 1) {
-            int sample_size = sample_sizes[sample_index + j];
+            Tainted int sample_size = sample_sizes[sample_index + j];
             if (sample_size < 1 || sample_size > DEADEYE_MP4_MAX_SAMPLE_BYTES) {
                 return deadeye_mp4_table_error("invalid_sample_size");
             }
@@ -244,15 +244,15 @@ DeadeyeMp4TableValidation deadeye_mp4_validate_sample_tables(
             return deadeye_mp4_table_error("sample_bytes_limit");
         }
 
-        int chunk_end = offset;
+        Tainted int chunk_end = offset;
         if (chunk_bytes > DEADEYE_MP4_MAX_SAMPLE_BYTES - chunk_end) {
             return deadeye_mp4_table_error("chunk_extent_overflow");
         }
         chunk_end += chunk_bytes;
         bool inside_mdat = false;
         for (int r = 0; r < mdat_count; r += 1) {
-            int begin = mdat_ranges[r * 2];
-            int end = mdat_ranges[r * 2 + 1];
+            Tainted int begin = mdat_ranges[r * 2];
+            Tainted int end = mdat_ranges[r * 2 + 1];
             if (offset >= begin && chunk_end <= end) { inside_mdat = true; }
         }
         if (!inside_mdat) {
@@ -276,22 +276,22 @@ DeadeyeMp4TableValidation deadeye_mp4_validate_sample_tables(
 }
 
 test "Deadeye sample tables validate bounded time, chunk and mdat mappings" {
-    List<int> stts = new List<int>();
+    List<Tainted int> stts = new List<Tainted int>();
     stts.push(4);
     stts.push(1000);
-    List<int> stsc = new List<int>();
+    List<Tainted int> stsc = new List<Tainted int>();
     stsc.push(1);
     stsc.push(2);
     stsc.push(1);
-    List<int> sizes = new List<int>();
+    List<Tainted int> sizes = new List<Tainted int>();
     sizes.push(4);
     sizes.push(5);
     sizes.push(6);
     sizes.push(7);
-    List<int> offsets = new List<int>();
+    List<Tainted int> offsets = new List<Tainted int>();
     offsets.push(100);
     offsets.push(120);
-    List<int> ranges = new List<int>();
+    List<Tainted int> ranges = new List<Tainted int>();
     ranges.push(100);
     ranges.push(140);
     DeadeyeMp4TableValidation result =
@@ -302,17 +302,17 @@ test "Deadeye sample tables validate bounded time, chunk and mdat mappings" {
 }
 
 test "Deadeye sample tables reject duration and sample-count overflow" {
-    List<int> stsc = new List<int>();
+    List<Tainted int> stsc = new List<Tainted int>();
     stsc.push(1);
     stsc.push(1);
     stsc.push(1);
-    List<int> sizes = new List<int>();
+    List<Tainted int> sizes = new List<Tainted int>();
     sizes.push(1);
     sizes.push(1);
-    List<int> offsets = new List<int>();
+    List<Tainted int> offsets = new List<Tainted int>();
     offsets.push(100);
     offsets.push(110);
-    List<int> ranges = new List<int>();
+    List<Tainted int> ranges = new List<Tainted int>();
     ranges.push(100);
     ranges.push(120);
     DeadeyeMp4TableValidation duration =
@@ -326,17 +326,17 @@ test "Deadeye sample tables reject duration and sample-count overflow" {
 }
 
 test "Deadeye sample tables reject malformed stsc and unmapped samples" {
-    List<int> stts = new List<int>();
+    List<Tainted int> stts = new List<Tainted int>();
     stts.push(3);
     stts.push(1);
-    List<int> sizes = new List<int>();
+    List<Tainted int> sizes = new List<Tainted int>();
     sizes.push(1);
     sizes.push(1);
     sizes.push(1);
-    List<int> offsets = new List<int>();
+    List<Tainted int> offsets = new List<Tainted int>();
     offsets.push(100);
     offsets.push(110);
-    List<int> ranges = new List<int>();
+    List<Tainted int> ranges = new List<Tainted int>();
     ranges.push(100);
     ranges.push(120);
     DeadeyeMp4TableValidation first_chunk =
@@ -350,14 +350,14 @@ test "Deadeye sample tables reject malformed stsc and unmapped samples" {
 }
 
 test "Deadeye sample tables reject out-of-mdat and overlapping extents" {
-    List<int> stts = new List<int>();
+    List<Tainted int> stts = new List<Tainted int>();
     stts.push(2);
     stts.push(1);
-    List<int> stsc = new List<int>();
+    List<Tainted int> stsc = new List<Tainted int>();
     stsc.push(1);
     stsc.push(1);
     stsc.push(1);
-    List<int> sizes = new List<int>();
+    List<Tainted int> sizes = new List<Tainted int>();
     sizes.push(8);
     sizes.push(8);
     DeadeyeMp4TableValidation outside =
@@ -372,20 +372,20 @@ test "Deadeye sample tables reject out-of-mdat and overlapping extents" {
 }
 
 test "Deadeye sample tables reject bad ranges, zero sizes and nonmonotonic offsets" {
-    List<int> stts = new List<int>();
+    List<Tainted int> stts = new List<Tainted int>();
     stts.push(2);
     stts.push(1);
-    List<int> stsc = new List<int>();
+    List<Tainted int> stsc = new List<Tainted int>();
     stsc.push(1);
     stsc.push(1);
     stsc.push(1);
-    List<int> sizes = new List<int>();
+    List<Tainted int> sizes = new List<Tainted int>();
     sizes.push(0);
     sizes.push(1);
-    List<int> offsets = new List<int>();
+    List<Tainted int> offsets = new List<Tainted int>();
     offsets.push(100);
     offsets.push(110);
-    List<int> ranges = new List<int>();
+    List<Tainted int> ranges = new List<Tainted int>();
     ranges.push(100);
     ranges.push(120);
     DeadeyeMp4TableValidation zero =
@@ -405,36 +405,36 @@ test "Deadeye sample tables reject bad ranges, zero sizes and nonmonotonic offse
 // before allocating or appending any decoded entries.
 struct DeadeyeMp4IntListResult {
     bool ok;
-    List<int> values;
+    List<Tainted int> values;
     string error;
 }
 
 DeadeyeMp4IntListResult deadeye_mp4_table_decode_error(string error) {
     return new DeadeyeMp4IntListResult{
-        ok: false, values: new List<int>(), error: error
+        ok: false, values: new List<Tainted int>(), error: error
     };
 }
 
-DeadeyeMp4IntListResult deadeye_mp4_table_decode_ok(List<int> values) {
+DeadeyeMp4IntListResult deadeye_mp4_table_decode_ok(List<Tainted int> values) {
     return new DeadeyeMp4IntListResult{ok: true, values: values, error: ""};
 }
 
-bool deadeye_mp4_table_payload_valid(List<int> bytes, int start, int end) {
+bool deadeye_mp4_table_payload_valid(List<Tainted int> bytes, Tainted int start, Tainted int end) {
     if (bytes.len() > DEADEYE_MP4_MAX_INPUT_BYTES ||
         start < 0 || end < start || end > bytes.len() ||
         end - start > DEADEYE_MP4_MAX_INPUT_BYTES) { return false; }
-    for (int i = start; i < end; i += 1) {
+    for (Tainted int i = start; i < end; i += 1) {
         if (bytes[i] < 0 || bytes[i] > 255) { return false; }
     }
     return true;
 }
 
-int deadeye_mp4_table_u32(List<int> bytes, int at) {
+Tainted int deadeye_mp4_table_u32(List<Tainted int> bytes, Tainted int at) {
     return (bytes[at] << 24) | (bytes[at + 1] << 16) |
         (bytes[at + 2] << 8) | bytes[at + 3];
 }
 
-bool deadeye_mp4_table_fullbox_v0(List<int> bytes, int start, int end) {
+Tainted bool deadeye_mp4_table_fullbox_v0(List<Tainted int> bytes, Tainted int start, Tainted int end) {
     return deadeye_mp4_table_payload_valid(bytes, start, end) &&
         end - start >= 8 && bytes[start] == 0 &&
         bytes[start + 1] == 0 && bytes[start + 2] == 0 &&
@@ -443,20 +443,20 @@ bool deadeye_mp4_table_fullbox_v0(List<int> bytes, int start, int end) {
 
 // Decode stts FullBox payload to (sample_count, sample_delta) pairs.
 DeadeyeMp4IntListResult deadeye_mp4_decode_stts(
-    List<int> bytes, int start, int end
+    List<Tainted int> bytes, Tainted int start, Tainted int end
 ) {
     if (!deadeye_mp4_table_fullbox_v0(bytes, start, end)) {
         return deadeye_mp4_table_decode_error("invalid_stts_header");
     }
-    int entries = deadeye_mp4_table_u32(bytes, start + 4);
+    Tainted int entries = deadeye_mp4_table_u32(bytes, start + 4);
     if (entries < 1 || entries > DEADEYE_MP4_MAX_TABLE_RUNS ||
         end - start != 8 + entries * 8) {
         return deadeye_mp4_table_decode_error("invalid_stts_length");
     }
-    List<int> values = new List<int>();
+    List<Tainted int> values = new List<Tainted int>();
     for (int i = 0; i < entries; i += 1) {
-        int count = deadeye_mp4_table_u32(bytes, start + 8 + i * 8);
-        int delta = deadeye_mp4_table_u32(bytes, start + 12 + i * 8);
+        Tainted int count = deadeye_mp4_table_u32(bytes, start + 8 + i * 8);
+        Tainted int delta = deadeye_mp4_table_u32(bytes, start + 12 + i * 8);
         if (count < 1 || delta < 1 ||
             count > DEADEYE_MP4_MAX_SAMPLES ||
             delta > DEADEYE_MP4_MAX_DECODED_DURATION) {
@@ -470,23 +470,23 @@ DeadeyeMp4IntListResult deadeye_mp4_decode_stts(
 
 // Decode stsc triples. The restricted profile uses sample description 1 only.
 DeadeyeMp4IntListResult deadeye_mp4_decode_stsc(
-    List<int> bytes, int start, int end
+    List<Tainted int> bytes, Tainted int start, Tainted int end
 ) {
     if (!deadeye_mp4_table_fullbox_v0(bytes, start, end)) {
         return deadeye_mp4_table_decode_error("invalid_stsc_header");
     }
-    int entries = deadeye_mp4_table_u32(bytes, start + 4);
+    Tainted int entries = deadeye_mp4_table_u32(bytes, start + 4);
     if (entries < 1 || entries > DEADEYE_MP4_MAX_TABLE_RUNS ||
         end - start != 8 + entries * 12) {
         return deadeye_mp4_table_decode_error("invalid_stsc_length");
     }
-    List<int> values = new List<int>();
-    int previous = 0;
+    List<Tainted int> values = new List<Tainted int>();
+    Tainted int previous = 0;
     for (int i = 0; i < entries; i += 1) {
-        int at = start + 8 + i * 12;
-        int first_chunk = deadeye_mp4_table_u32(bytes, at);
-        int per_chunk = deadeye_mp4_table_u32(bytes, at + 4);
-        int description = deadeye_mp4_table_u32(bytes, at + 8);
+        Tainted int at = start + 8 + i * 12;
+        Tainted int first_chunk = deadeye_mp4_table_u32(bytes, at);
+        Tainted int per_chunk = deadeye_mp4_table_u32(bytes, at + 4);
+        Tainted int description = deadeye_mp4_table_u32(bytes, at + 8);
         if (first_chunk < 1 || first_chunk <= previous ||
             per_chunk < 1 || per_chunk > DEADEYE_MP4_MAX_SAMPLES ||
             description != 1) {
@@ -506,7 +506,7 @@ DeadeyeMp4IntListResult deadeye_mp4_decode_stsc(
 // Decode stsz, expanding the constant-size representation only after the
 // sample count is validated and exact payload length has been established.
 DeadeyeMp4IntListResult deadeye_mp4_decode_stsz(
-    List<int> bytes, int start, int end
+    List<Tainted int> bytes, Tainted int start, Tainted int end
 ) {
     if (!deadeye_mp4_table_fullbox_v0(bytes, start, end)) {
         return deadeye_mp4_table_decode_error("invalid_stsz_header");
@@ -514,8 +514,8 @@ DeadeyeMp4IntListResult deadeye_mp4_decode_stsz(
     if (end - start < 12) {
         return deadeye_mp4_table_decode_error("truncated_stsz_header");
     }
-    int default_size = deadeye_mp4_table_u32(bytes, start + 4);
-    int count = deadeye_mp4_table_u32(bytes, start + 8);
+    Tainted int default_size = deadeye_mp4_table_u32(bytes, start + 4);
+    Tainted int count = deadeye_mp4_table_u32(bytes, start + 8);
     if (count < 1 || count > DEADEYE_MP4_MAX_SAMPLES) {
         return deadeye_mp4_table_decode_error("stsz_sample_count_limit");
     }
@@ -526,16 +526,16 @@ DeadeyeMp4IntListResult deadeye_mp4_decode_stsz(
         if (end - start != 12) {
             return deadeye_mp4_table_decode_error("invalid_stsz_length");
         }
-        List<int> constant_values = new List<int>();
+        List<Tainted int> constant_values = new List<Tainted int>();
         for (int i = 0; i < count; i += 1) { constant_values.push(default_size); }
         return deadeye_mp4_table_decode_ok(constant_values);
     }
     if (end - start != 12 + count * 4) {
         return deadeye_mp4_table_decode_error("invalid_stsz_length");
     }
-    List<int> values = new List<int>();
+    List<Tainted int> values = new List<Tainted int>();
     for (int i = 0; i < count; i += 1) {
-        int sample_size = deadeye_mp4_table_u32(bytes, start + 12 + i * 4);
+        Tainted int sample_size = deadeye_mp4_table_u32(bytes, start + 12 + i * 4);
         if (sample_size < 1 || sample_size > DEADEYE_MP4_MAX_SAMPLE_BYTES) {
             return deadeye_mp4_table_decode_error("stsz_value_limit");
         }
@@ -547,12 +547,12 @@ DeadeyeMp4IntListResult deadeye_mp4_decode_stsz(
 // Decode stco/co64. The file-size ceiling makes any non-zero co64 high word
 // invalid; rejecting it prevents narrowing or signed conversion ambiguity.
 DeadeyeMp4IntListResult deadeye_mp4_decode_chunk_offsets(
-    List<int> bytes, int start, int end, bool wide
+    List<Tainted int> bytes, Tainted int start, Tainted int end, bool wide
 ) {
     if (!deadeye_mp4_table_fullbox_v0(bytes, start, end)) {
         return deadeye_mp4_table_decode_error("invalid_chunk_offset_header");
     }
-    int count = deadeye_mp4_table_u32(bytes, start + 4);
+    Tainted int count = deadeye_mp4_table_u32(bytes, start + 4);
     if (count < 1 || count > DEADEYE_MP4_MAX_CHUNKS) {
         return deadeye_mp4_table_decode_error("chunk_count_limit");
     }
@@ -561,15 +561,15 @@ DeadeyeMp4IntListResult deadeye_mp4_decode_chunk_offsets(
     if (end - start != 8 + count * width) {
         return deadeye_mp4_table_decode_error("invalid_chunk_offset_length");
     }
-    List<int> values = new List<int>();
+    List<Tainted int> values = new List<Tainted int>();
     for (int i = 0; i < count; i += 1) {
-        int at = start + 8 + i * width;
+        Tainted int at = start + 8 + i * width;
         if (wide && deadeye_mp4_table_u32(bytes, at) != 0) {
             return deadeye_mp4_table_decode_error("co64_offset_limit");
         }
         int high_offset = 0;
         if (wide) { high_offset = 4; }
-        int offset = deadeye_mp4_table_u32(bytes, at + high_offset);
+        Tainted int offset = deadeye_mp4_table_u32(bytes, at + high_offset);
         if (offset < 0 || offset >= DEADEYE_MP4_MAX_SAMPLE_BYTES) {
             return deadeye_mp4_table_decode_error("chunk_offset_limit");
         }
@@ -579,7 +579,7 @@ DeadeyeMp4IntListResult deadeye_mp4_decode_chunk_offsets(
 }
 
 test "Deadeye decodes stts and rejects truncated entries" {
-    List<int> payload = new List<int>();
+    List<Tainted int> payload = new List<Tainted int>();
     payload.push(0);
     payload.push(0);
     payload.push(0);
@@ -604,7 +604,7 @@ test "Deadeye decodes stts and rejects truncated entries" {
 }
 
 test "Deadeye decodes stsc and rejects invalid description indices" {
-    List<int> payload = new List<int>();
+    List<Tainted int> payload = new List<Tainted int>();
     payload.push(0);
     payload.push(0);
     payload.push(0);
@@ -627,7 +627,7 @@ test "Deadeye decodes stsc and rejects invalid description indices" {
     payload.push(1);
     DeadeyeMp4IntListResult decoded = deadeye_mp4_decode_stsc(payload, 0, payload.len());
     assert(decoded.ok && decoded.values.len() == 3);
-    List<int> invalid = new List<int>();
+    List<Tainted int> invalid = new List<Tainted int>();
     invalid.push(0);
     invalid.push(0);
     invalid.push(0);
@@ -653,7 +653,7 @@ test "Deadeye decodes stsc and rejects invalid description indices" {
 }
 
 test "Deadeye decodes constant and explicit stsz with exact lengths" {
-    List<int> constant = new List<int>();
+    List<Tainted int> constant = new List<Tainted int>();
     constant.push(0);
     constant.push(0);
     constant.push(0);
@@ -668,7 +668,7 @@ test "Deadeye decodes constant and explicit stsz with exact lengths" {
     constant.push(3);
     DeadeyeMp4IntListResult repeated = deadeye_mp4_decode_stsz(constant, 0, constant.len());
     assert(repeated.ok && repeated.values.len() == 3 && repeated.values[2] == 5);
-    List<int> explicit_sizes = new List<int>();
+    List<Tainted int> explicit_sizes = new List<Tainted int>();
     explicit_sizes.push(0);
     explicit_sizes.push(0);
     explicit_sizes.push(0);
@@ -693,7 +693,7 @@ test "Deadeye decodes constant and explicit stsz with exact lengths" {
         explicit_sizes, 0, explicit_sizes.len()
     );
     assert(expanded.ok && expanded.values[0] == 4 && expanded.values[1] == 7);
-    List<int> trailing = new List<int>();
+    List<Tainted int> trailing = new List<Tainted int>();
     trailing.push(0);
     trailing.push(0);
     trailing.push(0);
@@ -720,7 +720,7 @@ test "Deadeye decodes constant and explicit stsz with exact lengths" {
 }
 
 test "Deadeye decodes stco and co64 with strict offset limits" {
-    List<int> stco = new List<int>();
+    List<Tainted int> stco = new List<Tainted int>();
     stco.push(0);
     stco.push(0);
     stco.push(0);
@@ -741,7 +741,7 @@ test "Deadeye decodes stco and co64 with strict offset limits" {
         stco, 0, stco.len(), false
     );
     assert(offsets.ok && offsets.values[1] == 120);
-    List<int> co64 = new List<int>();
+    List<Tainted int> co64 = new List<Tainted int>();
     co64.push(0);
     co64.push(0);
     co64.push(0);
@@ -762,7 +762,7 @@ test "Deadeye decodes stco and co64 with strict offset limits" {
         co64, 0, co64.len(), true
     );
     assert(wide.ok && wide.values[0] == 100);
-    List<int> high = new List<int>();
+    List<Tainted int> high = new List<Tainted int>();
     high.push(0);
     high.push(0);
     high.push(0);
@@ -789,7 +789,7 @@ test "Deadeye decodes stco and co64 with strict offset limits" {
 // Decode ctts v0 (unsigned offsets) and v1 (signed offsets) into
 // (sample_count, composition_offset) pairs. Other versions/flags fail closed.
 DeadeyeMp4IntListResult deadeye_mp4_decode_ctts(
-    List<int> bytes, int start, int end
+    List<Tainted int> bytes, Tainted int start, Tainted int end
 ) {
     if (!deadeye_mp4_table_payload_valid(bytes, start, end) ||
         end - start < 8 || (bytes[start] != 0 && bytes[start] != 1) ||
@@ -797,18 +797,18 @@ DeadeyeMp4IntListResult deadeye_mp4_decode_ctts(
         bytes[start + 3] != 0) {
         return deadeye_mp4_table_decode_error("invalid_ctts_header");
     }
-    int version = bytes[start];
-    int entries = deadeye_mp4_table_u32(bytes, start + 4);
+    Tainted int version = bytes[start];
+    Tainted int entries = deadeye_mp4_table_u32(bytes, start + 4);
     if (entries < 1 || entries > DEADEYE_MP4_MAX_TABLE_RUNS ||
         end - start != 8 + entries * 8) {
         return deadeye_mp4_table_decode_error("invalid_ctts_length");
     }
-    List<int> values = new List<int>();
+    List<Tainted int> values = new List<Tainted int>();
     for (int i = 0; i < entries; i += 1) {
-        int at = start + 8 + i * 8;
-        int count = deadeye_mp4_table_u32(bytes, at);
-        int raw_offset = deadeye_mp4_table_u32(bytes, at + 4);
-        int offset = raw_offset;
+        Tainted int at = start + 8 + i * 8;
+        Tainted int count = deadeye_mp4_table_u32(bytes, at);
+        Tainted int raw_offset = deadeye_mp4_table_u32(bytes, at + 4);
+        Tainted int offset = raw_offset;
         if (version == 1 && raw_offset >= 2147483648) {
             offset = raw_offset - 4294967296;
         }
@@ -826,7 +826,7 @@ DeadeyeMp4IntListResult deadeye_mp4_decode_ctts(
 // Decode stss one-based sync sample numbers. The sample_count argument is
 // independently bounded; indices must be strictly increasing and in range.
 DeadeyeMp4IntListResult deadeye_mp4_decode_stss(
-    List<int> bytes, int start, int end, int sample_count
+    List<Tainted int> bytes, Tainted int start, Tainted int end, Tainted int sample_count
 ) {
     if (!deadeye_mp4_table_fullbox_v0(bytes, start, end)) {
         return deadeye_mp4_table_decode_error("invalid_stss_header");
@@ -834,15 +834,15 @@ DeadeyeMp4IntListResult deadeye_mp4_decode_stss(
     if (sample_count < 1 || sample_count > DEADEYE_MP4_MAX_SAMPLES) {
         return deadeye_mp4_table_decode_error("stss_sample_count_limit");
     }
-    int entries = deadeye_mp4_table_u32(bytes, start + 4);
+    Tainted int entries = deadeye_mp4_table_u32(bytes, start + 4);
     if (entries < 1 || entries > sample_count ||
         end - start != 8 + entries * 4) {
         return deadeye_mp4_table_decode_error("invalid_stss_length");
     }
-    List<int> values = new List<int>();
-    int previous = 0;
+    List<Tainted int> values = new List<Tainted int>();
+    Tainted int previous = 0;
     for (int i = 0; i < entries; i += 1) {
-        int sample_number = deadeye_mp4_table_u32(bytes, start + 8 + i * 4);
+        Tainted int sample_number = deadeye_mp4_table_u32(bytes, start + 8 + i * 4);
         if (sample_number < 1 || sample_number > sample_count ||
             sample_number <= previous) {
             return deadeye_mp4_table_decode_error("invalid_stss_index");
@@ -854,7 +854,7 @@ DeadeyeMp4IntListResult deadeye_mp4_decode_stss(
 }
 
 test "Deadeye decodes ctts signed and unsigned composition offsets" {
-    List<int> version_zero = new List<int>();
+    List<Tainted int> version_zero = new List<Tainted int>();
     version_zero.push(0);
     version_zero.push(0);
     version_zero.push(0);
@@ -875,7 +875,7 @@ test "Deadeye decodes ctts signed and unsigned composition offsets" {
         version_zero, 0, version_zero.len()
     );
     assert(unsigned_offsets.ok && unsigned_offsets.values[1] == 10);
-    List<int> version_one = new List<int>();
+    List<Tainted int> version_one = new List<Tainted int>();
     version_one.push(1);
     version_one.push(0);
     version_one.push(0);
@@ -896,7 +896,7 @@ test "Deadeye decodes ctts signed and unsigned composition offsets" {
         version_one, 0, version_one.len()
     );
     assert(signed_offsets.ok && signed_offsets.values[1] == -10);
-    List<int> invalid_version = new List<int>();
+    List<Tainted int> invalid_version = new List<Tainted int>();
     invalid_version.push(2);
     invalid_version.push(0);
     invalid_version.push(0);
@@ -920,7 +920,7 @@ test "Deadeye decodes ctts signed and unsigned composition offsets" {
 }
 
 test "Deadeye decodes strictly ordered stss sync sample indices" {
-    List<int> valid = new List<int>();
+    List<Tainted int> valid = new List<Tainted int>();
     valid.push(0);
     valid.push(0);
     valid.push(0);
@@ -941,7 +941,7 @@ test "Deadeye decodes strictly ordered stss sync sample indices" {
         valid, 0, valid.len(), 4
     );
     assert(sync.ok && sync.values[1] == 4);
-    List<int> duplicate = new List<int>();
+    List<Tainted int> duplicate = new List<Tainted int>();
     duplicate.push(0);
     duplicate.push(0);
     duplicate.push(0);
@@ -967,12 +967,12 @@ test "Deadeye decodes strictly ordered stss sync sample indices" {
 
 export struct DeadeyeMp4StblResult {
     bool ok;
-    List<int> stts;
-    List<int> stsc;
-    List<int> sample_sizes;
-    List<int> chunk_offsets;
-    List<int> ctts;
-    List<int> sync_samples;
+    List<Tainted int> stts;
+    List<Tainted int> stsc;
+    List<Tainted int> sample_sizes;
+    List<Tainted int> chunk_offsets;
+    List<Tainted int> ctts;
+    List<Tainted int> sync_samples;
     bool has_ctts;
     bool has_stss;
     DeadeyeMp4TableValidation validation;
@@ -981,9 +981,9 @@ export struct DeadeyeMp4StblResult {
 
 DeadeyeMp4StblResult deadeye_mp4_stbl_error(string error) {
     return new DeadeyeMp4StblResult{
-        ok: false, stts: new List<int>(), stsc: new List<int>(),
-        sample_sizes: new List<int>(), chunk_offsets: new List<int>(),
-        ctts: new List<int>(), sync_samples: new List<int>(),
+        ok: false, stts: new List<Tainted int>(), stsc: new List<Tainted int>(),
+        sample_sizes: new List<Tainted int>(), chunk_offsets: new List<Tainted int>(),
+        ctts: new List<Tainted int>(), sync_samples: new List<Tainted int>(),
         has_ctts: false, has_stss: false,
         validation: deadeye_mp4_table_error(error), error: error
     };
@@ -993,7 +993,7 @@ DeadeyeMp4StblResult deadeye_mp4_stbl_error(string error) {
 // simultaneous stco+co64, malformed child boxes, and nested encryption markers
 // fail closed. The caller supplies top-level mdat payload intervals.
 export DeadeyeMp4StblResult deadeye_mp4_decode_stbl(
-    List<int> bytes, int start, int end, List<int> mdat_ranges
+    List<Tainted int> bytes, Tainted int start, Tainted int end, List<Tainted int> mdat_ranges
 ) {
     if (!deadeye_mp4_table_payload_valid(bytes, start, end)) {
         return deadeye_mp4_stbl_error("invalid_stbl_range_or_byte");
@@ -1002,14 +1002,14 @@ export DeadeyeMp4StblResult deadeye_mp4_decode_stbl(
         mdat_ranges.len() > 512) {
         return deadeye_mp4_stbl_error("invalid_mdat_ranges");
     }
-    int stts_start = 0; int stts_end = 0; bool has_stts = false;
-    int stsc_start = 0; int stsc_end = 0; bool has_stsc = false;
-    int stsz_start = 0; int stsz_end = 0; bool has_stsz = false;
-    int stco_start = 0; int stco_end = 0; bool has_stco = false;
-    int co64_start = 0; int co64_end = 0; bool has_co64 = false;
-    int ctts_start = 0; int ctts_end = 0; bool has_ctts = false;
-    int stss_start = 0; int stss_end = 0; bool has_stss = false;
-    int at = start;
+    Tainted int stts_start = 0; Tainted int stts_end = 0; bool has_stts = false;
+    Tainted int stsc_start = 0; Tainted int stsc_end = 0; bool has_stsc = false;
+    Tainted int stsz_start = 0; Tainted int stsz_end = 0; bool has_stsz = false;
+    Tainted int stco_start = 0; Tainted int stco_end = 0; bool has_stco = false;
+    Tainted int co64_start = 0; Tainted int co64_end = 0; bool has_co64 = false;
+    Tainted int ctts_start = 0; Tainted int ctts_end = 0; bool has_ctts = false;
+    Tainted int stss_start = 0; Tainted int stss_end = 0; bool has_stss = false;
+    Tainted int at = start;
     int child_count = 0;
     while (at < end) {
         DeadeyeMp4BoxResult parsed = deadeye_mp4_box_read(bytes, at, end);
@@ -1073,7 +1073,7 @@ export DeadeyeMp4StblResult deadeye_mp4_decode_stbl(
     if (!time_values.ok || !chunk_map.ok || !sizes.ok || !offsets.ok) {
         return deadeye_mp4_stbl_error("invalid_sample_table_payload");
     }
-    List<int> composition = new List<int>();
+    List<Tainted int> composition = new List<Tainted int>();
     if (has_ctts) {
         DeadeyeMp4IntListResult parsed_ctts =
             deadeye_mp4_decode_ctts(bytes, ctts_start, ctts_end);
@@ -1081,7 +1081,7 @@ export DeadeyeMp4StblResult deadeye_mp4_decode_stbl(
             return deadeye_mp4_stbl_error("invalid_ctts_payload");
         }
         composition = parsed_ctts.values;
-        int composition_samples = 0;
+        Tainted int composition_samples = 0;
         for (int i = 0; i < composition.len(); i += 2) {
             if (composition[i] > sizes.values.len() - composition_samples) {
                 return deadeye_mp4_stbl_error("ctts_sample_count_overflow");
@@ -1092,7 +1092,7 @@ export DeadeyeMp4StblResult deadeye_mp4_decode_stbl(
             return deadeye_mp4_stbl_error("ctts_sample_count_mismatch");
         }
     }
-    List<int> sync = new List<int>();
+    List<Tainted int> sync = new List<Tainted int>();
     if (has_stss) {
         DeadeyeMp4IntListResult parsed_stss = deadeye_mp4_decode_stss(
             bytes, stss_start, stss_end, sizes.values.len()
@@ -1119,7 +1119,7 @@ export DeadeyeMp4StblResult deadeye_mp4_decode_stbl(
     };
 }
 
-void deadeye_mp4_test_append_u32(List<int> bytes, int value) {
+void deadeye_mp4_test_append_u32(List<Tainted int> bytes, Tainted int value) {
     bytes.push((value >> 24) & 255);
     bytes.push((value >> 16) & 255);
     bytes.push((value >> 8) & 255);
@@ -1127,7 +1127,7 @@ void deadeye_mp4_test_append_u32(List<int> bytes, int value) {
 }
 
 void deadeye_mp4_test_append_box(
-    List<int> bytes, int a, int b, int c, int d, List<int> payload
+    List<Tainted int> bytes, int a, int b, int c, int d, List<Tainted int> payload
 ) {
     deadeye_mp4_test_append_u32(bytes, payload.len() + 8);
     bytes.push(a); bytes.push(b); bytes.push(c); bytes.push(d);
@@ -1135,7 +1135,7 @@ void deadeye_mp4_test_append_box(
 }
 
 test "Deadeye decodes a complete stbl child set and validates media extents" {
-    List<int> stbl = new List<int>();
+    List<Tainted int> stbl = new List<Tainted int>();
     deadeye_mp4_test_append_box(stbl, 's','t','t','s',deadeye_mp4_test_list_16(0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 40));
     deadeye_mp4_test_append_box(stbl, 's','t','s','c',deadeye_mp4_test_list_20(0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1));
     deadeye_mp4_test_append_box(stbl, 's','t','s','z',deadeye_mp4_test_list_12(0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 1));
@@ -1148,14 +1148,14 @@ test "Deadeye decodes a complete stbl child set and validates media extents" {
 }
 
 test "Deadeye rejects duplicate and malformed stbl child tables" {
-    List<int> duplicate = new List<int>();
+    List<Tainted int> duplicate = new List<Tainted int>();
     deadeye_mp4_test_append_box(duplicate, 's','t','t','s',deadeye_mp4_test_list_16(0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1));
     deadeye_mp4_test_append_box(duplicate, 's','t','t','s',deadeye_mp4_test_list_16(0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1));
     DeadeyeMp4StblResult repeated = deadeye_mp4_decode_stbl(
         duplicate, 0, duplicate.len(),deadeye_mp4_test_list_2(100, 110)
     );
     assert(!repeated.ok && repeated.error == "duplicate_stts");
-    List<int> malformed = new List<int>();
+    List<Tainted int> malformed = new List<Tainted int>();
     malformed.push(0);
     malformed.push(0);
     malformed.push(0);
@@ -1168,7 +1168,7 @@ test "Deadeye rejects duplicate and malformed stbl child tables" {
         malformed, 0, malformed.len(),deadeye_mp4_test_list_2(100, 110)
     );
     assert(!truncated.ok && truncated.error == "malformed_stbl_child");
-    List<int> forged_bytes = new List<int>();
+    List<Tainted int> forged_bytes = new List<Tainted int>();
     forged_bytes.push(0);
     forged_bytes.push(0);
     forged_bytes.push(0);
@@ -1186,7 +1186,7 @@ test "Deadeye rejects duplicate and malformed stbl child tables" {
 
 
 test "Deadeye sample-table decoders reject every strict truncation boundary" {
-    List<int> stts = new List<int>();
+    List<Tainted int> stts = new List<Tainted int>();
     stts.push(0);
     stts.push(0);
     stts.push(0);
@@ -1203,7 +1203,7 @@ test "Deadeye sample-table decoders reject every strict truncation boundary" {
     stts.push(0);
     stts.push(0);
     stts.push(40);
-    List<int> stsc = new List<int>();
+    List<Tainted int> stsc = new List<Tainted int>();
     stsc.push(0);
     stsc.push(0);
     stsc.push(0);
@@ -1224,7 +1224,7 @@ test "Deadeye sample-table decoders reject every strict truncation boundary" {
     stsc.push(0);
     stsc.push(0);
     stsc.push(1);
-    List<int> stsz = new List<int>();
+    List<Tainted int> stsz = new List<Tainted int>();
     stsz.push(0);
     stsz.push(0);
     stsz.push(0);
@@ -1241,7 +1241,7 @@ test "Deadeye sample-table decoders reject every strict truncation boundary" {
     stsz.push(0);
     stsz.push(0);
     stsz.push(4);
-    List<int> stco = new List<int>();
+    List<Tainted int> stco = new List<Tainted int>();
     stco.push(0);
     stco.push(0);
     stco.push(0);
@@ -1254,7 +1254,7 @@ test "Deadeye sample-table decoders reject every strict truncation boundary" {
     stco.push(0);
     stco.push(0);
     stco.push(100);
-    List<int> ctts = new List<int>();
+    List<Tainted int> ctts = new List<Tainted int>();
     ctts.push(1);
     ctts.push(0);
     ctts.push(0);
@@ -1271,7 +1271,7 @@ test "Deadeye sample-table decoders reject every strict truncation boundary" {
     ctts.push(255);
     ctts.push(255);
     ctts.push(246);
-    List<int> stss = new List<int>();
+    List<Tainted int> stss = new List<Tainted int>();
     stss.push(0);
     stss.push(0);
     stss.push(0);
@@ -1305,7 +1305,7 @@ test "Deadeye sample-table decoders reject every strict truncation boundary" {
 }
 
 test "Deadeye sample-table decoders reject declared counts above hard limits" {
-    List<int> oversized_stts = new List<int>();
+    List<Tainted int> oversized_stts = new List<Tainted int>();
     oversized_stts.push(0);
     oversized_stts.push(0);
     oversized_stts.push(0);
@@ -1318,7 +1318,7 @@ test "Deadeye sample-table decoders reject declared counts above hard limits" {
         oversized_stts, 0, oversized_stts.len()
     );
     assert(!too_many_runs.ok);
-    List<int> oversized_stsz = new List<int>();
+    List<Tainted int> oversized_stsz = new List<Tainted int>();
     oversized_stsz.push(0);
     oversized_stsz.push(0);
     oversized_stsz.push(0);
@@ -1335,7 +1335,7 @@ test "Deadeye sample-table decoders reject declared counts above hard limits" {
         oversized_stsz, 0, oversized_stsz.len()
     );
     assert(!too_many_samples.ok);
-    List<int> oversized_stco = new List<int>();
+    List<Tainted int> oversized_stco = new List<Tainted int>();
     oversized_stco.push(0);
     oversized_stco.push(0);
     oversized_stco.push(0);

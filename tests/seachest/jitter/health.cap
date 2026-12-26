@@ -6,37 +6,39 @@
 // the calibration (quantum and steps), and a histogram of the raw samples
 // ("hist <256 counts>") for check.py.
 
+// A number of input as a plain one: validated, as the services take plain lengths.
+int plain(Tainted int n) {
+    if (let v = validate_int(int_to_str(n))) { return v; }
+    return -1;
+}
+
 void main() {
     int blocks = 64;
+    // The count is validated rather than decoded byte by byte (IMPLICIT-FLOW-V0.1 R1).
     if (let line = read_line(16)) {
-        int v = 0;
-        for (int i = 0; i < line.len(); i += 1) {
-            int dg = line.at(i) - '0';
-            if (dg >= 0 && dg <= 9) { v = v * 10 + dg; }
-        }
-        if (v > 0 && v <= 100000) { blocks = v; }
+        if (let v = validate_range(line, 1, 100000)) { blocks = v; }
     }
     // The calibration a fresh source chooses here, for the record.
     ScJitter j = sc_jitter_open();
-    List<int> prof = sc_jitter_profile(j);
+    List<Tainted int> prof = sc_jitter_profile(j);
     int h = sc_entropy_h();
     ScEntropy e = sc_entropy_new(h);
-    List<int> hist = new List<int>();
+    List<Tainted int> hist = new List<Tainted int>();
     for (int i = 0; i < 256; i += 1) { hist.push(0); }
-    List<int> start = sc_noise_samples(j, 1024);
+    List<Tainted int> start = sc_noise_samples(j, 1024);
     for (int i = 0; i < start.len(); i += 1) { hist[start[i]] = hist[start[i]] + 1; }
     bool ok = sc_entropy_startup(e, start);
     int made = 0;
     for (int b = 0; b < blocks && ok; b += 1) {
-        List<int> s = sc_noise_samples(j, sc_entropy_samples_needed(e));
+        List<Tainted int> s = sc_noise_samples(j, sc_entropy_samples_needed(e));
         for (int i = 0; i < s.len(); i += 1) { hist[s[i]] = hist[s[i]] + 1; }
-        List<int> out = sc_entropy_condition(e, s);
+        List<Tainted int> out = sc_entropy_condition(e, s);
         if (out.len() == 64) { made += 1; } else { ok = false; }
     }
     println("H " + to_text(h) + " rct " + to_text(sc_entropy_rct_cutoff(h)) + " apt " + to_text(sc_entropy_apt_cutoff(h))
         + " per-block " + to_text(sc_entropy_samples_needed(e)) + " quantum " + to_text(prof[0]) + " steps " + to_text(prof[1]));
     if (ok) { println("health passed " + to_text(made)); } else { println("health failed " + sc_entropy_reason(e)); }
     List<string> parts = new List<string>();
-    for (int i = 0; i < 256; i += 1) { parts.push(to_text(hist[i])); }
+    for (int i = 0; i < 256; i += 1) { parts.push(to_text(plain(hist[i]))); }
     println("hist " + join(parts, " "));
 }

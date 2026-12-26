@@ -45,12 +45,12 @@ opaque struct ScEntropy {
     int h;
     int rctCutoff;
     int aptCutoff;
-    int rctValue;
-    int rctCount;
-    int aptValue;
-    int aptCount;
+    Tainted int rctValue;
+    Tainted int rctCount;
+    Tainted int aptValue;
+    Tainted int aptCount;
     int aptSeen;
-    int failBits;
+    Tainted int failBits;
     bool started;
     string reason;
 }
@@ -87,29 +87,29 @@ ScEntropy sc_entropy_new(int h) {
 }
 
 // 1 when x != 0, else 0, without a branch (the negation wraps, so it cannot trap).
-int sc_entropy_nonzero(int x) {
+Tainted int sc_entropy_nonzero(Tainted int x) {
     return (x | wrapping_sub(0, x)) >>> 63;
 }
 
 // 1 when a == b, else 0, without a branch.
-int sc_entropy_eq(int a, int b) {
+Tainted int sc_entropy_eq(Tainted int a, Tainted int b) {
     return 1 - sc_entropy_nonzero(a ^ b);
 }
 
 // 1 when count >= cutoff (both small and non-negative), else 0, without a branch.
-int sc_entropy_reached(int count, int cutoff) {
+Tainted int sc_entropy_reached(Tainted int count, int cutoff) {
     return 1 - ((count - cutoff) >>> 63);
 }
 
 // Run both continuous tests on one sample (0..255). Out-of-range samples fail the
 // source.
-void sc_entropy_feed(ScEntropy e, int x) {
-    int bad = sc_entropy_nonzero(x & ~0xFF);
+void sc_entropy_feed(ScEntropy e, Tainted int x) {
+    Tainted int bad = sc_entropy_nonzero(x & ~0xFF);
     // Repetition count test: B = B + 1 when x repeats A, else B = 1; A = x either way.
-    int same = sc_entropy_eq(x, e.rctValue);
+    Tainted int same = sc_entropy_eq(x, e.rctValue);
     e.rctCount = (same * e.rctCount) + 1;
     e.rctValue = x;
-    int rctFail = sc_entropy_reached(e.rctCount, e.rctCutoff);
+    Tainted int rctFail = sc_entropy_reached(e.rctCount, e.rctCutoff);
     // Adaptive proportion test: the window's first sample sets A (B = 1); the rest count
     // matches of A. The window position is public.
     if (e.aptSeen == 0) {
@@ -118,7 +118,7 @@ void sc_entropy_feed(ScEntropy e, int x) {
     } else {
         e.aptCount = e.aptCount + sc_entropy_eq(x, e.aptValue);
     }
-    int aptFail = sc_entropy_reached(e.aptCount, e.aptCutoff);
+    Tainted int aptFail = sc_entropy_reached(e.aptCount, e.aptCutoff);
     e.aptSeen = e.aptSeen + 1;
     if (e.aptSeen == SC_ENTROPY_WINDOW) { e.aptSeen = 0; }
     e.failBits = e.failBits | rctFail | (aptFail << 1) | (bad << 3);
@@ -141,7 +141,7 @@ bool sc_entropy_check(ScEntropy e) {
 
 // The start-up test (§4.3): at least SC_ENTROPY_STARTUP samples through both tests. The
 // samples are discarded. True when the source may be used.
-bool sc_entropy_startup(ScEntropy e, List<int> samples) {
+bool sc_entropy_startup(ScEntropy e, List<Tainted int> samples) {
     if (e.failBits != 0) { return sc_entropy_check(e); }
     if (samples.len() == 0) {
         e.failBits = e.failBits | 4;
@@ -162,24 +162,24 @@ bool sc_entropy_startup(ScEntropy e, List<int> samples) {
 // DRBG; an empty list if the source has not passed its start-up test, has failed (now or
 // before), or the samples carry fewer than 576 bits at H bits each. Bounds: at most
 // SC_ENTROPY_MAX_SAMPLES samples.
-List<int> sc_entropy_condition(ScEntropy e, List<int> samples) {
+List<Tainted int> sc_entropy_condition(ScEntropy e, List<Tainted int> samples) {
     if (!e.started || e.failBits != 0) {
         sc_entropy_check(e);
-        return new List<int>();
+        return new List<Tainted int>();
     }
     if (samples.len() == 0) {
         e.failBits = e.failBits | 4;
         e.reason = "the noise source refused to start: the clock is too coarse or does not move";
-        return new List<int>();
+        return new List<Tainted int>();
     }
-    if (samples.len() * e.h < SC_ENTROPY_FULL_BITS || samples.len() > SC_ENTROPY_MAX_SAMPLES) { return new List<int>(); }
+    if (samples.len() * e.h < SC_ENTROPY_FULL_BITS || samples.len() > SC_ENTROPY_MAX_SAMPLES) { return new List<Tainted int>(); }
     for (int i = 0; i < samples.len(); i += 1) { sc_entropy_feed(e, samples[i]); }
-    if (!sc_entropy_check(e)) { return new List<int>(); }
+    if (!sc_entropy_check(e)) { return new List<Tainted int>(); }
     return sc_sha512(samples);
 }
 
 // True once the source has failed a health test (or was set up wrongly).
-bool sc_entropy_failed(ScEntropy e) {
+Tainted bool sc_entropy_failed(ScEntropy e) {
     return e.failBits != 0;
 }
 

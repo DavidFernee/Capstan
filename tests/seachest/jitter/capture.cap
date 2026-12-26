@@ -8,25 +8,29 @@
 // chose (sc_jitter_profile). tests/seachest/jitter/collect.py turns the lines into the
 // one-byte-per-sample binary files NIST's SP800-90B_EntropyAssessment reads.
 
+// One hexadecimal digit. Seachest's bytes are labelled as input, so the digit passes a validator
+// on its way to the output, which takes plain text.
+string hex_nibble(Tainted int d) {
+    Tainted int c = 48 + d;
+    if (d > 9) { c = 87 + d; }
+    if (let digit = validate_ident("x" + taint_char(c))) { return digit.slice(1, 2); }
+    return "?";
+}
+
 void main() {
     int n = 1000;
+    // The count is validated rather than decoded byte by byte (IMPLICIT-FLOW-V0.1 R1).
     if (let line = read_line(16)) {
-        int v = 0;
-        for (int i = 0; i < line.len(); i += 1) {
-            int dg = line.at(i) - '0';
-            if (dg >= 0 && dg <= 9) { v = v * 10 + dg; }
-        }
-        if (v > 0 && v <= 10000000) { n = v; }
+        if (let v = validate_range(line, 1, 10000000)) { n = v; }
     }
     ScJitter j = sc_jitter_open();
-    List<int> s = sc_jitter_take(j, n);
-    List<int> prof = sc_jitter_profile(j);
-    string digits = "0123456789abcdef";
+    List<Tainted int> s = sc_jitter_take(j, n);
+    List<Tainted int> prof = sc_jitter_profile(j);
     for (int i = 0; i < s.len(); i += 64) {
         List<string> parts = new List<string>();
         for (int k = i; k < i + 64 && k < s.len(); k += 1) {
-            parts.push(digits.slice(s[k] >>> 4, (s[k] >>> 4) + 1));
-            parts.push(digits.slice(s[k] & 15, (s[k] & 15) + 1));
+            parts.push(hex_nibble(s[k] >>> 4));
+            parts.push(hex_nibble(s[k] & 15));
         }
         println(join(parts, ""));
     }

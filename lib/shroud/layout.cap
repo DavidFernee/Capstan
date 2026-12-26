@@ -21,19 +21,19 @@ export struct Laid {
     string id;
     Rect frame;
     List<Laid> kids;
-    List<int> cps;          // text, as code points (TEXT, BUTTON, toggles, TEXT_FIELD)
-    List<int> lines;        // line starts and ends into cps
-    int content_h;          // SCROLL: the child's full height
-    int scroll_y;           // SCROLL: how far the child is scrolled
+    List<Tainted int> cps;          // text, as code points (TEXT, BUTTON, toggles, TEXT_FIELD)
+    List<Tainted int> lines;        // line starts and ends into cps
+    Tainted int content_h;          // SCROLL: the child's full height
+    Tainted int scroll_y;           // SCROLL: how far the child is scrolled
 }
 
 export Laid new_laid(View v, string id) {
-    return new Laid{v: v, id: id, frame: rect(0, 0, 0, 0), kids: new List<Laid>(), cps: new List<int>(), lines: new List<int>(), content_h: 0, scroll_y: 0};
+    return new Laid{v: v, id: id, frame: rect(0, 0, 0, 0), kids: new List<Laid>(), cps: new List<Tainted int>(), lines: new List<Tainted int>(), content_h: 0, scroll_y: 0};
 }
 
-export int dp(Ui ui, int v) { return v * ui.scale; }
+export Tainted int dp(Ui ui, Tainted int v) { return v * ui.scale; }
 
-export int dp_or(Ui ui, int v, int fallback) {
+export Tainted int dp_or(Ui ui, Tainted int v, Tainted int fallback) {
     if (v == AUTO) { return dp(ui, fallback); }
     return dp(ui, v);
 }
@@ -43,14 +43,14 @@ export Font font_of(Ui ui, View v) {
     return ui.font;
 }
 
-export int text_size_of(Ui ui, View v) { return dp_or(ui, v.font_size, ui.theme.font_size); }
+export Tainted int text_size_of(Ui ui, View v) { return dp_or(ui, v.font_size, ui.theme.font_size); }
 
-List<int> codepoints_of(View v) {
+List<Tainted int> codepoints_of(View v) {
     if (v.has_value) {
         if (v.secure) {
             // A dot for each character typed; the text itself is never laid out.
-            List<int> dots = new List<int>();
-            List<int> real = untrusted_codepoints(v.value);
+            List<Tainted int> dots = new List<Tainted int>();
+            List<Tainted int> real = untrusted_codepoints(v.value);
             for (int i = 0; i < real.len(); i += 1) { dots.push(0x2022); }
             return dots;
         }
@@ -64,7 +64,7 @@ List<int> codepoints_of(View v) {
 // large strings to amplify memory and layout work (CWE-400).
 export const int MAX_FRAME_TEXT_BYTES = 2097152;
 
-export bool frame_text_budget_add(List<int> budget, int n) {
+export bool frame_text_budget_add(List<Tainted int> budget, Tainted int n) {
     if (n < 0 || n > MAX_FRAME_TEXT_BYTES - budget[0]) { return false; }
     budget[0] += n;
     return true;
@@ -73,7 +73,7 @@ export bool frame_text_budget_add(List<int> budget, int n) {
 // budget[0] is aggregate string bytes; budget[1] is view count. Count every
 // string retained by a view, not only the text currently painted: keys and
 // accessibility metadata also feed identity, inspection and serialization.
-export bool preflight_frame_view(View v, List<int> budget, int depth) {
+export bool preflight_frame_view(View v, List<Tainted int> budget, Tainted int depth) {
     if (depth > MAX_DEPTH) { return false; }
     budget[1] += 1;
     if (budget[1] > MAX_VIEWS) { return false; }
@@ -96,20 +96,20 @@ export bool preflight_frame_view(View v, List<int> budget, int depth) {
 }
 
 export bool frame_text_budget_valid(View root) {
-    List<int> budget = new List<int>();
+    List<Tainted int> budget = new List<Tainted int>();
     budget.push(0);
     budget.push(0);
     return preflight_frame_view(root, budget, 0);
 }
 
 // Lays out the whole tree for a window of the given size (FX).
-export Laid layout_root(Ui ui, View root, int w, int h) {
+export Laid layout_root(Ui ui, View root, Tainted int w, Tainted int h) {
     if (!frame_text_budget_valid(root)) {
         println("shroud: frame view or text budget exceeded");
         exit(101);
     }
     ui.view_count = 0;
-    List<int> line_count = new List<int>();
+    List<Tainted int> line_count = new List<Tainted int>();
     line_count.push(0);
     Laid l = measure(ui, root, tight(w, h), "r", 0, line_count);
     uniquify_layout_ids(l, ui);
@@ -158,7 +158,7 @@ void uniquify_layout_ids(Laid root, Ui ui) {
             all[j].id = candidate;
             assigned.set(candidate, 1);
             next_suffix.set(original, suffix + 1);
-            ui.problems.push("duplicate view identity detected; assign unique View.key() values");
+            ui.problems.push(taint("duplicate view identity detected; assign unique View.key() values"));
         } else {
             assigned.set(original, 1);
         }
@@ -168,16 +168,16 @@ void uniquify_layout_ids(Laid root, Ui ui) {
 // Turns child frames, stored relative to their parent while measuring, into absolute
 // ones, with every edge snapped to a whole device pixel so that lines and fills are
 // crisp. Positions accumulate unsnapped, so rounding never drifts across a long list.
-void place(Laid l, int x, int y) {
-    int ax = l.frame.x + x;
-    int ay = l.frame.y + y;
-    int x0 = fx_round(ax) * FX;
-    int y0 = fx_round(ay) * FX;
+void place(Laid l, Tainted int x, Tainted int y) {
+    Tainted int ax = l.frame.x + x;
+    Tainted int ay = l.frame.y + y;
+    Tainted int x0 = fx_round(ax) * FX;
+    Tainted int y0 = fx_round(ay) * FX;
     l.frame = rect(x0, y0, fx_round(ax + l.frame.w) * FX - x0, fx_round(ay + l.frame.h) * FX - y0);
     for (int i = 0; i < l.kids.len(); i += 1) { place(l.kids[i], ax, ay - l.scroll_y); }
 }
 
-Laid measure(Ui ui, View v, Constraints c0, string pid, int depth, List<int> line_count) {
+Laid measure(Ui ui, View v, Constraints c0, string pid, int depth, List<Tainted int> line_count) {
     ui.view_count += 1;
     if (ui.view_count > MAX_VIEWS || depth > MAX_DEPTH) {
         println("shroud: the interface has too many views or is nested too deeply");
@@ -189,24 +189,24 @@ Laid measure(Ui ui, View v, Constraints c0, string pid, int depth, List<int> lin
     // The view's own size limits narrow what the parent allows.
     Constraints c = new Constraints{min_w: c0.min_w, min_h: c0.min_h, max_w: c0.max_w, max_h: c0.max_h};
     if (v.min_w != AUTO) { c.min_w = c.fit_w(dp(ui, v.min_w)); }
-    if (v.max_w != AUTO) { c.max_w = int_max(c.min_w, int_min(c.max_w, dp(ui, v.max_w))); }
+    if (v.max_w != AUTO) { c.max_w = max_in(c.min_w, min_in(c.max_w, dp(ui, v.max_w))); }
     if (v.min_h != AUTO) { c.min_h = c.fit_h(dp(ui, v.min_h)); }
-    if (v.max_h != AUTO) { c.max_h = int_max(c.min_h, int_min(c.max_h, dp(ui, v.max_h))); }
+    if (v.max_h != AUTO) { c.max_h = max_in(c.min_h, min_in(c.max_h, dp(ui, v.max_h))); }
     if (v.width != AUTO) {
-        int fw = c.fit_w(dp(ui, v.width));
+        Tainted int fw = c.fit_w(dp(ui, v.width));
         c.min_w = fw;
         c.max_w = fw;
     }
     if (v.height != AUTO) {
-        int fh = c.fit_h(dp(ui, v.height));
+        Tainted int fh = c.fit_h(dp(ui, v.height));
         c.min_h = fh;
         c.max_h = fh;
     }
     Insets pad = new Insets{left: dp(ui, v.pad.left), top: dp(ui, v.pad.top), right: dp(ui, v.pad.right), bottom: dp(ui, v.pad.bottom)};
     Constraints inner = c.deflate(pad);
     Size content = measure_content(ui, v, l, inner, id, depth, line_count);
-    int w = c.fit_w(content.w + pad.left + pad.right);
-    int h = c.fit_h(content.h + pad.top + pad.bottom);
+    Tainted int w = c.fit_w(content.w + pad.left + pad.right);
+    Tainted int h = c.fit_h(content.h + pad.top + pad.bottom);
     // Children were placed in the content box; move them inside the padding, and
     // centre content that is smaller than a control's minimum size.
     for (int i = 0; i < l.kids.len(); i += 1) {
@@ -218,7 +218,7 @@ Laid measure(Ui ui, View v, Constraints c0, string pid, int depth, List<int> lin
 }
 
 // Measures what is inside the padding and places any children relative to it.
-Size measure_content(Ui ui, View v, Laid l, Constraints c, string id, int depth, List<int> line_count) {
+Size measure_content(Ui ui, View v, Laid l, Constraints c, string id, int depth, List<Tainted int> line_count) {
     int k = v.kind;
     Theme t = ui.theme;
     if (k == K_TEXT) {
@@ -228,19 +228,19 @@ Size measure_content(Ui ui, View v, Laid l, Constraints c, string id, int depth,
     if (k == K_BUTTON) {
         l.cps = codepoints_of(v);
         Size s = measure_text(ui, v, l, c.max_w, line_count);
-        return size_of(int_max(s.w, dp(ui, 32)), int_max(s.h, dp(ui, t.control_height) - dp(ui, v.pad.top + v.pad.bottom)));
+        return size_of(max_in(s.w, dp(ui, 32)), max_in(s.h, dp(ui, t.control_height) - dp(ui, v.pad.top + v.pad.bottom)));
     }
     if (k == K_CHECKBOX || k == K_RADIO || k == K_SWITCH) {
         l.cps = codepoints_of(v);
-        int mark = dp(ui, 20);
-        int gap = dp(ui, 8);
+        Tainted int mark = dp(ui, 20);
+        Tainted int gap = dp(ui, 8);
         if (k == K_SWITCH) {
             mark = dp(ui, 40);
             gap = dp(ui, 12);
         }
         if (l.cps.len() == 0) { gap = 0; }
         Size s2 = measure_text(ui, v, l, sub_bound(c.max_w, mark + gap), line_count);
-        return size_of(mark + gap + s2.w, int_max(int_max(dp(ui, 20), s2.h), dp(ui, t.control_height)));
+        return size_of(mark + gap + s2.w, max_in(max_in(dp(ui, 20), s2.h), dp(ui, t.control_height)));
     }
     if (k == K_TEXT_FIELD) {
         l.cps = codepoints_of(v);
@@ -257,13 +257,13 @@ Size measure_content(Ui ui, View v, Laid l, Constraints c, string id, int depth,
     return size_of(0, 0);
 }
 
-Size measure_text(Ui ui, View v, Laid l, int max_w, List<int> line_count) {
+Size measure_text(Ui ui, View v, Laid l, Tainted int max_w, List<Tainted int> line_count) {
     Font f = font_of(ui, v);
-    int size = text_size_of(ui, v);
-    int wrap = max_w;
+    Tainted int size = text_size_of(ui, v);
+    Tainted int wrap = max_w;
     if (v.kind == K_BUTTON) { wrap = UNBOUNDED; }
-    int remaining_lines = MAX_FRAME_LINES - line_count[0];
-    int max_lines = remaining_lines;
+    Tainted int remaining_lines = MAX_FRAME_LINES - line_count[0];
+    Tainted int max_lines = remaining_lines;
     bool allow_truncate = false;
     if (v.lines != AUTO && v.lines > 0) {
         if (v.lines <= remaining_lines) {
@@ -272,30 +272,30 @@ Size measure_text(Ui ui, View v, Laid l, int max_w, List<int> line_count) {
         }
     }
     l.lines = wrap_lines_limited(f, size, l.cps, wrap, max_lines, allow_truncate);
-    int n = l.lines.len() / 2;
+    Tainted int n = l.lines.len() / 2;
     line_count[0] += n;
-    int w = 0;
-    for (int j = 0; j < n; j += 1) { w = int_max(w, text_width(f, size, l.cps, l.lines[2 * j], l.lines[2 * j + 1])); }
+    Tainted int w = 0;
+    for (int j = 0; j < n; j += 1) { w = max_in(w, text_width(f, size, l.cps, l.lines[2 * j], l.lines[2 * j + 1])); }
     if (l.cps.len() == 0 && v.kind != K_TEXT) { return size_of(0, 0); }
     return size_of(w, n * font_line_height(f, size));
 }
 
 // Rows (horizontal = true) and columns.
-Size measure_flex(Ui ui, View v, Laid l, Constraints c, string id, int depth, bool horizontal, List<int> line_count) {
+Size measure_flex(Ui ui, View v, Laid l, Constraints c, string id, int depth, bool horizontal, List<Tainted int> line_count) {
     int n = v.kids.len();
-    int gap = dp(ui, v.spacing);
-    int max_main = c.max_h;
-    int max_cross = c.max_w;
+    Tainted int gap = dp(ui, v.spacing);
+    Tainted int max_main = c.max_h;
+    Tainted int max_cross = c.max_w;
     if (horizontal) {
         max_main = c.max_w;
         max_cross = c.max_h;
     }
-    int total_grow = 0;
-    for (int i = 0; i < n; i += 1) { total_grow += int_max(0, v.kids[i].grow); }
+    Tainted int total_grow = 0;
+    for (int i = 0; i < n; i += 1) { total_grow += max_in(0, v.kids[i].grow); }
     List<Laid> kids = new List<Laid>();
     for (int i2 = 0; i2 < n; i2 += 1) { kids.push(new_laid(v.kids[i2], "")); }
     // First the children that keep their own size, each offered what is still free.
-    int used = gap * int_max(0, n - 1);
+    Tainted int used = gap * max_in(0, n - 1);
     for (int a = 0; a < n; a += 1) {
         View kv = v.kids[a];
         if (kv.grow <= 0) {
@@ -305,47 +305,47 @@ Size measure_flex(Ui ui, View v, Laid l, Constraints c, string id, int depth, bo
         }
     }
     // Then the flexible ones share the rest.
-    int free = 0;
-    if (max_main < UNBOUNDED) { free = int_max(0, max_main - used); }
-    int given = 0;
-    int seen = 0;
+    Tainted int free = 0;
+    if (max_main < UNBOUNDED) { free = max_in(0, max_main - used); }
+    Tainted int given = 0;
+    Tainted int seen = 0;
     for (int b = 0; b < n; b += 1) {
         View kv2 = v.kids[b];
         if (kv2.grow > 0) {
             seen += kv2.grow;
-            int share = mul_div(free, seen, int_max(1, total_grow)) - given;
+            Tainted int share = mul_div(free, seen, max_in(1, total_grow)) - given;
             given += share;
             Laid kl2 = measure(ui, kv2, child_constraints(v, kv2, share, max_cross, share, horizontal), $"{id}.{b}", depth + 1, line_count);
             kids[b] = kl2;
             used += main_of(kl2, horizontal);
         }
     }
-    int cross = 0;
-    for (int d = 0; d < n; d += 1) { cross = int_max(cross, cross_of(kids[d], horizontal)); }
+    Tainted int cross = 0;
+    for (int d = 0; d < n; d += 1) { cross = max_in(cross, cross_of(kids[d], horizontal)); }
     if (v.cross_align == ALIGN_STRETCH && max_cross < UNBOUNDED) { cross = max_cross; }
-    int main = used;
-    if (total_grow > 0 && max_main < UNBOUNDED) { main = int_max(main, max_main); }
-    int min_main = c.min_h;
-    int min_cross = c.min_w;
+    Tainted int main = used;
+    if (total_grow > 0 && max_main < UNBOUNDED) { main = max_in(main, max_main); }
+    Tainted int min_main = c.min_h;
+    Tainted int min_cross = c.min_w;
     if (horizontal) {
         min_main = c.min_w;
         min_cross = c.min_h;
     }
-    main = int_max(main, min_main);
-    cross = int_max(cross, min_cross);
+    main = max_in(main, min_main);
+    cross = max_in(cross, min_cross);
     // Place the children along the main axis.
-    int extra = int_max(0, main - used);
-    int pos = 0;
-    int between = gap;
+    Tainted int extra = max_in(0, main - used);
+    Tainted int pos = 0;
+    Tainted int between = gap;
     if (v.main_align == ALIGN_CENTER) { pos = extra / 2; }
     if (v.main_align == ALIGN_END) { pos = extra; }
     if (v.main_align == ALIGN_BETWEEN && n > 1) { between = gap + extra / (n - 1); }
     for (int e = 0; e < n; e += 1) {
         Laid kl3 = kids[e];
-        int align = v.cross_align;
+        Tainted int align = v.cross_align;
         if (kl3.v.self_align != AUTO) { align = kl3.v.self_align; }
-        int off = 0;
-        int room = cross - cross_of(kl3, horizontal);
+        Tainted int off = 0;
+        Tainted int room = cross - cross_of(kl3, horizontal);
         if (align == ALIGN_CENTER) { off = room / 2; }
         if (align == ALIGN_END) { off = room; }
         if (horizontal) {
@@ -360,36 +360,36 @@ Size measure_flex(Ui ui, View v, Laid l, Constraints c, string id, int depth, bo
     return size_of(cross, main);
 }
 
-int main_of(Laid l, bool horizontal) {
+Tainted int main_of(Laid l, bool horizontal) {
     if (horizontal) { return l.frame.w; }
     return l.frame.h;
 }
 
-int cross_of(Laid l, bool horizontal) {
+Tainted int cross_of(Laid l, bool horizontal) {
     if (horizontal) { return l.frame.h; }
     return l.frame.w;
 }
 
 // What a row or column offers a child: at most `main` along the axis (exactly
 // `exact` for a flexible child, unless -1), and the cross size, tight if stretched.
-Constraints child_constraints(View parent, View kid, int main, int max_cross, int exact, bool horizontal) {
-    int align = parent.cross_align;
+Constraints child_constraints(View parent, View kid, Tainted int main, Tainted int max_cross, Tainted int exact, bool horizontal) {
+    Tainted int align = parent.cross_align;
     if (kid.self_align != AUTO) { align = kid.self_align; }
-    int min_cross = 0;
+    Tainted int min_cross = 0;
     if ((align == ALIGN_STRETCH || kid.kind == K_DIVIDER) && max_cross < UNBOUNDED) { min_cross = max_cross; }
-    int min_main = 0;
+    Tainted int min_main = 0;
     if (exact >= 0) { min_main = exact; }
     if (horizontal) { return new Constraints{min_w: min_main, min_h: min_cross, max_w: main, max_h: max_cross}; }
     return new Constraints{min_w: min_cross, min_h: min_main, max_w: max_cross, max_h: main};
 }
 
-Size measure_stack(Ui ui, View v, Laid l, Constraints c, string id, int depth, List<int> line_count) {
-    int w = 0;
-    int h = 0;
+Size measure_stack(Ui ui, View v, Laid l, Constraints c, string id, int depth, List<Tainted int> line_count) {
+    Tainted int w = 0;
+    Tainted int h = 0;
     for (int i = 0; i < v.kids.len(); i += 1) {
         Laid k = measure(ui, v.kids[i], c.loosen(), $"{id}.{i}", depth + 1, line_count);
-        w = int_max(w, k.frame.w);
-        h = int_max(h, k.frame.h);
+        w = max_in(w, k.frame.w);
+        h = max_in(h, k.frame.h);
         l.kids.push(k);
     }
     w = c.fit_w(w);
@@ -401,23 +401,23 @@ Size measure_stack(Ui ui, View v, Laid l, Constraints c, string id, int depth, L
     return size_of(w, h);
 }
 
-export int align_off(int align, int room) {
+export Tainted int align_off(Tainted int align, Tainted int room) {
     if (align == ALIGN_CENTER) { return room / 2; }
     if (align == ALIGN_END) { return room; }
     return 0;
 }
 
-Size measure_scroll(Ui ui, View v, Laid l, Constraints c, string id, int depth, List<int> line_count) {
+Size measure_scroll(Ui ui, View v, Laid l, Constraints c, string id, int depth, List<Tainted int> line_count) {
     if (v.kids.len() == 0) { return size_of(0, 0); }
     Constraints inner = new Constraints{min_w: c.min_w, min_h: 0, max_w: c.max_w, max_h: UNBOUNDED};
     Laid k = measure(ui, v.kids[0], inner, $"{id}.0", depth + 1, line_count);
     l.kids.push(k);
     l.content_h = k.frame.h;
-    int w = c.fit_w(k.frame.w);
-    int h = c.fit_h(k.frame.h);
-    int top = 0;
+    Tainted int w = c.fit_w(k.frame.w);
+    Tainted int h = c.fit_h(k.frame.h);
+    Tainted int top = 0;
     if (let s = ui.scroll.get(id)) { top = s; }
-    top = clamp(top, 0, int_max(0, l.content_h - h));
+    top = clamp_in(top, 0, max_in(0, l.content_h - h));
     ui.scroll.set(id, top);
     l.scroll_y = top;
     return size_of(w, h);

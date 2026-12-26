@@ -4,7 +4,7 @@
 
 struct Tally { int passed; int failed; }
 
-void expect(Tally t, bool ok, string what) {
+void expect(Tally t, Tainted bool ok, string what) {
     if (ok) {
         t.passed += 1;
     } else {
@@ -29,11 +29,13 @@ List<Event> press(Keyboard kb, int evdev) {
     return out;
 }
 
-bool is_text(List<Event> evs, string want) {
+// `want` is fixed text, so comparing the event's text (input) with it is a decision, not a
+// Tainted bool (IMPLICIT-FLOW-V0.1 R6).
+Tainted bool is_text(List<Event> evs, const string want) {
     return evs.len() == 1 && evs[0].kind == EV_TEXT && evs[0].text == want;
 }
 
-bool is_key(List<Event> evs, int key, int mods) {
+Tainted bool is_key(List<Event> evs, int key, int mods) {
     return evs.len() == 1 && evs[0].kind == EV_KEY && evs[0].key == key && evs[0].mods == mods;
 }
 
@@ -49,14 +51,14 @@ bool rejects(XkbKeysymTable table, Tainted text) {
     return !km.ok && km.error != "" && km.keys.len() == 0;
 }
 
-void kbt_put_u32(List<Tainted> out, int v) {
+void kbt_put_u32(List<Tainted> out, Tainted int v) {
     out.push(taint_char(v & 0xFF));
     out.push(taint_char((v >>> 8) & 0xFF));
     out.push(taint_char((v >>> 16) & 0xFF));
     out.push(taint_char((v >>> 24) & 0xFF));
 }
 
-Tainted frame(int object_id, int opcode, List<int> words) {
+Tainted frame(int object_id, int opcode, List<Tainted int> words) {
     List<Tainted> out = new List<Tainted>();
     kbt_put_u32(out, object_id);
     kbt_put_u32(out, ((8 + words.len() * 4) << 16) | opcode);
@@ -64,21 +66,21 @@ Tainted frame(int object_id, int opcode, List<int> words) {
     return join(out, "");
 }
 
-bool wl_event(Keyboard kb, int opcode, List<int> words, List<Event> out) {
+bool wl_event(Keyboard kb, int opcode, List<Tainted int> words, List<Event> out) {
     Tainted bytes = frame(7, opcode, words);
     WaylandFrameHeader f = wayland_frame_header(bytes, 0);
     return kbd_wayland_event(kb, bytes, f, 42, 5000, out);
 }
 
-List<int> words2(int a, int b) {
-    List<int> w = new List<int>();
+List<Tainted int> words2(int a, Tainted int b) {
+    List<Tainted int> w = new List<Tainted int>();
     w.push(a);
     w.push(b);
     return w;
 }
 
-List<int> words4(int a, int b, int c, int d) {
-    List<int> w = words2(a, b);
+List<Tainted int> words4(int a, int b, int c, int d) {
+    List<Tainted int> w = words2(a, b);
     w.push(c);
     w.push(d);
     return w;
@@ -239,7 +241,7 @@ int main() {
     int truncated_tried = 0;
     for (int cut = 0; cut + 8 < us_text.len(); cut += 997) {
         truncated_tried += 1;
-        if (rejects(table, us_text.slice(0, cut))) { truncated_rejected += 1; }
+        if (rejects(table, part_of(us_text, 0, cut))) { truncated_rejected += 1; }
     }
     expect(t, truncated_tried > 60 && truncated_rejected == truncated_tried, "every truncation of the US keymap is rejected");
     Keyboard bad = keyboard_with(table, taint("xkb_keymap {"));
@@ -264,7 +266,7 @@ int main() {
     expect(t, !wl_event(w, KBD_WL_KEYMAP, words2(2, 100), wev), "unknown keymap format rejected");
     expect(t, !wl_event(w, KBD_WL_KEYMAP, words2(1, XKB_MAX_KEYMAP_BYTES + 2), wev), "over-budget keymap size rejected");
     kbd_set_keymap(w, us_text);
-    List<int> enter = new List<int>();
+    List<Tainted int> enter = new List<Tainted int>();
     enter.push(1);
     enter.push(99);
     enter.push(0);
@@ -272,18 +274,18 @@ int main() {
     enter[1] = 42;
     expect(t, wl_event(w, KBD_WL_ENTER, enter, wev) && w.focused, "enter");
     expect(t, wl_event(w, KBD_WL_KEY, words4(1, 123, 30, 1), wev) && wev.len() == 1 && wev[0].text == "a" && wev[0].time_ms == 5000, "key event uses the host clock, not the event time");
-    List<int> mods = words4(2, XKB_MOD_SHIFT, 0, 0);
+    List<Tainted int> mods = words4(2, XKB_MOD_SHIFT, 0, 0);
     mods.push(0);
     expect(t, wl_event(w, KBD_WL_MODIFIERS, mods, wev), "modifiers");
     expect(t, wl_event(w, KBD_WL_KEY, words4(1, 123, 30, 1), wev) && wev.len() == 2 && wev[1].text == "A", "key after modifiers");
     expect(t, !wl_event(w, KBD_WL_KEY, words4(1, 123, 30, 3), wev), "invalid key state rejected");
     expect(t, !wl_event(w, KBD_WL_KEY, words2(1, 2), wev), "short key event rejected");
-    List<int> long_key = words4(1, 123, 30, 0);
+    List<Tainted int> long_key = words4(1, 123, 30, 0);
     long_key.push(7);
     expect(t, !wl_event(w, KBD_WL_KEY, long_key, wev), "trailing bytes rejected");
     expect(t, !wl_event(w, KBD_WL_REPEAT_INFO, words2(0xFFFFFFFF, 600), wev), "negative repeat rate rejected");
     expect(t, wl_event(w, KBD_WL_REPEAT_INFO, words2(30, 400), wev) && w.rate == 30 && w.delay_ms == 400, "repeat_info");
-    List<int> bad_enter = new List<int>();
+    List<Tainted int> bad_enter = new List<Tainted int>();
     bad_enter.push(1);
     bad_enter.push(42);
     bad_enter.push(3);

@@ -9,9 +9,9 @@ const int DEADEYE_BMP_MAX_PIXELS = 2097152;
 const int DEADEYE_BMP_MAX_SIDE = 8192;
 
 struct DeadeyeRgbaFrame {
-    int width;
-    int height;
-    List<int> rgba;
+    Tainted int width;
+    Tainted int height;
+    List<Tainted int> rgba;
 }
 
 struct DeadeyeImageResult {
@@ -20,11 +20,11 @@ struct DeadeyeImageResult {
     string error;
 }
 
-int deadeye_u16_le(List<int> bytes, int at) {
+Tainted int deadeye_u16_le(List<Tainted int> bytes, int at) {
     return bytes[at] | (bytes[at + 1] << 8);
 }
 
-int deadeye_u32_le(List<int> bytes, int at) {
+Tainted int deadeye_u32_le(List<Tainted int> bytes, int at) {
     return bytes[at] | (bytes[at + 1] << 8) |
         (bytes[at + 2] << 16) | (bytes[at + 3] << 24);
 }
@@ -45,7 +45,7 @@ DeadeyeImageResult deadeye_bmp_decode_internal(
     if (!halyard_source_shape_valid(source)) {
         return deadeye_bmp_error("invalid_source");
     }
-    int source_length = halyard_source_length(source);
+    Tainted int source_length = halyard_source_length(source);
     if (source_length > DEADEYE_BMP_MAX_INPUT_BYTES) {
         return deadeye_bmp_error("input_limit");
     }
@@ -71,19 +71,19 @@ DeadeyeImageResult deadeye_bmp_decode_internal(
         return deadeye_bmp_error("not_bmp");
     }
 
-    int file_size = deadeye_u32_le(header.bytes, 2);
-    int reserved_one = deadeye_u16_le(header.bytes, 6);
-    int reserved_two = deadeye_u16_le(header.bytes, 8);
-    int pixel_offset = deadeye_u32_le(header.bytes, 10);
-    int dib_size = deadeye_u32_le(header.bytes, 14);
-    int width_raw = deadeye_u32_le(header.bytes, 18);
-    int height_raw = deadeye_u32_le(header.bytes, 22);
-    int planes = deadeye_u16_le(header.bytes, 26);
-    int bits_per_pixel = deadeye_u16_le(header.bytes, 28);
-    int compression = deadeye_u32_le(header.bytes, 30);
-    int image_size = deadeye_u32_le(header.bytes, 34);
-    int colours_used = deadeye_u32_le(header.bytes, 46);
-    int important_colours = deadeye_u32_le(header.bytes, 50);
+    Tainted int file_size = deadeye_u32_le(header.bytes, 2);
+    Tainted int reserved_one = deadeye_u16_le(header.bytes, 6);
+    Tainted int reserved_two = deadeye_u16_le(header.bytes, 8);
+    Tainted int pixel_offset = deadeye_u32_le(header.bytes, 10);
+    Tainted int dib_size = deadeye_u32_le(header.bytes, 14);
+    Tainted int width_raw = deadeye_u32_le(header.bytes, 18);
+    Tainted int height_raw = deadeye_u32_le(header.bytes, 22);
+    Tainted int planes = deadeye_u16_le(header.bytes, 26);
+    Tainted int bits_per_pixel = deadeye_u16_le(header.bytes, 28);
+    Tainted int compression = deadeye_u32_le(header.bytes, 30);
+    Tainted int image_size = deadeye_u32_le(header.bytes, 34);
+    Tainted int colours_used = deadeye_u32_le(header.bytes, 46);
+    Tainted int important_colours = deadeye_u32_le(header.bytes, 50);
 
     if (reserved_one != 0 || reserved_two != 0) {
         return deadeye_bmp_error("reserved_fields_nonzero");
@@ -99,8 +99,8 @@ DeadeyeImageResult deadeye_bmp_decode_internal(
         return deadeye_bmp_error("unsupported_palette");
     }
 
-    int width = width_raw;
-    int height = height_raw;
+    Tainted int width = width_raw;
+    Tainted int height = height_raw;
     if (width >= 2147483648) { width -= 4294967296; }
     if (height >= 2147483648) { height -= 4294967296; }
     if (width < 1 || width > DEADEYE_BMP_MAX_SIDE) {
@@ -110,19 +110,19 @@ DeadeyeImageResult deadeye_bmp_decode_internal(
         return deadeye_bmp_error("invalid_height");
     }
 
-    bool top_down = height < 0;
-    int absolute_height = height;
+    Tainted bool top_down = height < 0;
+    Tainted int absolute_height = height;
     if (top_down) { absolute_height = -height; }
     if (absolute_height > DEADEYE_BMP_MAX_SIDE ||
         width > DEADEYE_BMP_MAX_PIXELS / absolute_height) {
         return deadeye_bmp_error("pixel_limit");
     }
 
-    int bytes_per_pixel = bits_per_pixel / 8;
-    int row_bits = width * bits_per_pixel;
-    int row_stride = ((row_bits + 31) / 32) * 4;
-    int image_bytes = row_stride * absolute_height;
-    int expected_file_size = 54 + image_bytes;
+    Tainted int bytes_per_pixel = bits_per_pixel / 8;
+    Tainted int row_bits = width * bits_per_pixel;
+    Tainted int row_stride = ((row_bits + 31) / 32) * 4;
+    Tainted int image_bytes = row_stride * absolute_height;
+    Tainted int expected_file_size = 54 + image_bytes;
 
     if (file_size != source_length || file_size != expected_file_size) {
         return deadeye_bmp_error("file_size_mismatch");
@@ -134,7 +134,7 @@ DeadeyeImageResult deadeye_bmp_decode_internal(
         return deadeye_bmp_error("pixel_data_size_mismatch");
     }
 
-    int pixel_count = width * absolute_height;
+    Tainted int pixel_count = width * absolute_height;
     if (let budget_value = budget) {
         // Reserve the cumulative output/work allowance before read_exact creates
         // its temporary pixel copy and before the final RGBA buffer is allocated.
@@ -151,16 +151,16 @@ DeadeyeImageResult deadeye_bmp_decode_internal(
 
     HalyardBytesResult pixels = halyard_read_exact(source, image_bytes);
     if (!pixels.ok) { return deadeye_bmp_error("truncated_pixel_data"); }
-    List<int> rgba = new List<int>();
+    List<Tainted int> rgba = new List<Tainted int>();
     for (int output_y = 0; output_y < absolute_height; output_y += 1) {
-        int input_y = output_y;
+        Tainted int input_y = output_y;
         if (!top_down) { input_y = absolute_height - 1 - output_y; }
-        int input_row = input_y * row_stride;
+        Tainted int input_row = input_y * row_stride;
         for (int x = 0; x < width; x += 1) {
-            int input_at = input_row + x * bytes_per_pixel;
-            int blue = pixels.bytes[input_at];
-            int green = pixels.bytes[input_at + 1];
-            int red = pixels.bytes[input_at + 2];
+            Tainted int input_at = input_row + x * bytes_per_pixel;
+            Tainted int blue = pixels.bytes[input_at];
+            Tainted int green = pixels.bytes[input_at + 1];
+            Tainted int red = pixels.bytes[input_at + 2];
             rgba.push(red);
             rgba.push(green);
             rgba.push(blue);
@@ -190,20 +190,20 @@ DeadeyeImageResult deadeye_bmp_decode_budgeted(
     return deadeye_bmp_decode_internal(source, budget);
 }
 
-void deadeye_test_push_u16_le(List<int> bytes, int value) {
+void deadeye_test_push_u16_le(List<Tainted int> bytes, int value) {
     bytes.push(value & 0xFF);
     bytes.push((value >>> 8) & 0xFF);
 }
 
-void deadeye_test_push_u32_le(List<int> bytes, int value) {
+void deadeye_test_push_u32_le(List<Tainted int> bytes, int value) {
     bytes.push(value & 0xFF);
     bytes.push((value >>> 8) & 0xFF);
     bytes.push((value >>> 16) & 0xFF);
     bytes.push((value >>> 24) & 0xFF);
 }
 
-List<int> deadeye_test_bmp_24_bottom_up() {
-    List<int> bytes = new List<int>();
+List<Tainted int> deadeye_test_bmp_24_bottom_up() {
+    List<Tainted int> bytes = new List<Tainted int>();
     bytes.push('B'); bytes.push('M');
     deadeye_test_push_u32_le(bytes, 70);
     deadeye_test_push_u16_le(bytes, 0);
@@ -231,8 +231,8 @@ List<int> deadeye_test_bmp_24_bottom_up() {
     return bytes;
 }
 
-List<int> deadeye_test_bmp_32_top_down() {
-    List<int> bytes = new List<int>();
+List<Tainted int> deadeye_test_bmp_32_top_down() {
+    List<Tainted int> bytes = new List<Tainted int>();
     bytes.push('B'); bytes.push('M');
     deadeye_test_push_u32_le(bytes, 58);
     deadeye_test_push_u16_le(bytes, 0);
@@ -255,7 +255,7 @@ List<int> deadeye_test_bmp_32_top_down() {
 }
 
 test "Deadeye decodes bottom-up 24-bit BMP rows and padding" {
-    List<int> bytes = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> bytes = deadeye_test_bmp_24_bottom_up();
     HalyardByteSourceResult made = halyard_source_from_list(bytes, 128);
     assert(made.ok);
     if (let source = made.source) {
@@ -283,7 +283,7 @@ test "Deadeye decodes bottom-up 24-bit BMP rows and padding" {
 }
 
 test "Deadeye decodes top-down 32-bit BMP and treats BI_RGB fourth byte as reserved" {
-    List<int> bytes = deadeye_test_bmp_32_top_down();
+    List<Tainted int> bytes = deadeye_test_bmp_32_top_down();
     HalyardByteSourceResult made = halyard_source_from_list(bytes, 128);
     assert(made.ok);
     if (let source = made.source) {
@@ -303,7 +303,7 @@ test "Deadeye decodes top-down 32-bit BMP and treats BI_RGB fourth byte as reser
 }
 
 test "Deadeye rejects malformed BMP signatures and file sizes" {
-    List<int> bad_signature = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> bad_signature = deadeye_test_bmp_24_bottom_up();
     bad_signature[0] = 'X';
     HalyardByteSourceResult first = halyard_source_from_list(bad_signature, 128);
     assert(first.ok);
@@ -314,7 +314,7 @@ test "Deadeye rejects malformed BMP signatures and file sizes" {
         assert(false);
     }
 
-    List<int> bad_size = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> bad_size = deadeye_test_bmp_24_bottom_up();
     bad_size[2] = 69;
     HalyardByteSourceResult second = halyard_source_from_list(bad_size, 128);
     assert(second.ok);
@@ -327,7 +327,7 @@ test "Deadeye rejects malformed BMP signatures and file sizes" {
 }
 
 test "Deadeye rejects unsupported BMP headers, compression and bit depths" {
-    List<int> bad_dib = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> bad_dib = deadeye_test_bmp_24_bottom_up();
     bad_dib[14] = 108;
     HalyardByteSourceResult first = halyard_source_from_list(bad_dib, 128);
     assert(first.ok);
@@ -338,7 +338,7 @@ test "Deadeye rejects unsupported BMP headers, compression and bit depths" {
         assert(false);
     }
 
-    List<int> compressed = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> compressed = deadeye_test_bmp_24_bottom_up();
     compressed[30] = 1;
     HalyardByteSourceResult second = halyard_source_from_list(compressed, 128);
     assert(second.ok);
@@ -349,7 +349,7 @@ test "Deadeye rejects unsupported BMP headers, compression and bit depths" {
         assert(false);
     }
 
-    List<int> bad_depth = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> bad_depth = deadeye_test_bmp_24_bottom_up();
     bad_depth[28] = 8;
     HalyardByteSourceResult third = halyard_source_from_list(bad_depth, 128);
     assert(third.ok);
@@ -362,7 +362,7 @@ test "Deadeye rejects unsupported BMP headers, compression and bit depths" {
 }
 
 test "Deadeye rejects invalid dimensions and noncanonical pixel offsets" {
-    List<int> bad_width = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> bad_width = deadeye_test_bmp_24_bottom_up();
     bad_width[18] = 0;
     HalyardByteSourceResult first = halyard_source_from_list(bad_width, 128);
     assert(first.ok);
@@ -373,7 +373,7 @@ test "Deadeye rejects invalid dimensions and noncanonical pixel offsets" {
         assert(false);
     }
 
-    List<int> bad_offset = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> bad_offset = deadeye_test_bmp_24_bottom_up();
     bad_offset[10] = 55;
     HalyardByteSourceResult second = halyard_source_from_list(bad_offset, 128);
     assert(second.ok);
@@ -386,7 +386,7 @@ test "Deadeye rejects invalid dimensions and noncanonical pixel offsets" {
 }
 
 test "Deadeye rejects mismatched image size and forged source bytes" {
-    List<int> bad_image_size = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> bad_image_size = deadeye_test_bmp_24_bottom_up();
     bad_image_size[34] = 15;
     HalyardByteSourceResult first = halyard_source_from_list(bad_image_size, 128);
     assert(first.ok);
@@ -397,7 +397,7 @@ test "Deadeye rejects mismatched image size and forged source bytes" {
         assert(false);
     }
 
-    List<int> bytes = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> bytes = deadeye_test_bmp_24_bottom_up();
     HalyardByteSourceResult second = halyard_source_from_list(bytes, 128);
     assert(second.ok);
     if (let source2 = second.source) {
@@ -411,7 +411,7 @@ test "Deadeye rejects mismatched image size and forged source bytes" {
 
 
 test "Deadeye budget charges temporary and final pixel buffers before allocation" {
-    List<int> bytes = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> bytes = deadeye_test_bmp_24_bottom_up();
     HalyardByteSourceResult made = halyard_source_from_list(bytes, 128);
     HalyardConsumptionBudgetResult budget_result =
         halyard_consumption_budget_create(128, 32, 4, 128);
@@ -429,7 +429,7 @@ test "Deadeye budget charges temporary and final pixel buffers before allocation
 }
 
 test "Deadeye budget rejects pixel materialisation before allocation" {
-    List<int> bytes = deadeye_test_bmp_24_bottom_up();
+    List<Tainted int> bytes = deadeye_test_bmp_24_bottom_up();
     HalyardByteSourceResult made = halyard_source_from_list(bytes, 128);
     HalyardConsumptionBudgetResult budget_result =
         halyard_consumption_budget_create(128, 31, 4, 128);
@@ -474,7 +474,7 @@ struct DeadeyePresentationQueue {
     List<DeadeyePresentationEntry> entries;
     int max_frames;
     int max_retained_bytes;
-    int retained_bytes;
+    Tainted int retained_bytes;
     bool closed;
 }
 
@@ -497,7 +497,7 @@ bool deadeye_presentation_frame_valid(DeadeyeRgbaFrame frame) {
         frame.width > DEADEYE_BMP_MAX_PIXELS / frame.height) {
         return false;
     }
-    int pixels = frame.width * frame.height;
+    Tainted int pixels = frame.width * frame.height;
     if (frame.rgba.len() != pixels * 4) { return false; }
     // The queue is a presentation boundary: reject forged channel values
     // rather than allowing invalid integers to reach a renderer or device.
@@ -507,12 +507,12 @@ bool deadeye_presentation_frame_valid(DeadeyeRgbaFrame frame) {
     return true;
 }
 
-int deadeye_presentation_frame_bytes(DeadeyeRgbaFrame frame) {
+Tainted int deadeye_presentation_frame_bytes(DeadeyeRgbaFrame frame) {
     return frame.width * frame.height * 4;
 }
 
 DeadeyeRgbaFrame deadeye_presentation_frame_snapshot(DeadeyeRgbaFrame frame) {
-    List<int> rgba = new List<int>();
+    List<Tainted int> rgba = new List<Tainted int>();
     for (int i = 0; i < frame.rgba.len(); i += 1) {
         rgba.push(frame.rgba[i]);
     }
@@ -550,7 +550,7 @@ DeadeyePresentationQueueResult deadeye_presentation_queue_create(
     };
 }
 
-bool deadeye_presentation_queue_valid(DeadeyePresentationQueue queue) {
+Tainted bool deadeye_presentation_queue_valid(DeadeyePresentationQueue queue) {
     if (queue.closed || !halyard_timebase_valid(queue.timebase) ||
         queue.max_frames < 1 ||
         queue.max_frames > DEADEYE_PRESENTATION_MAX_FRAMES ||
@@ -561,7 +561,7 @@ bool deadeye_presentation_queue_valid(DeadeyePresentationQueue queue) {
         queue.retained_bytes > queue.max_retained_bytes) {
         return false;
     }
-    int total_bytes = 0;
+    Tainted int total_bytes = 0;
     int previous_end = 0;
     bool has_previous = false;
     for (int i = 0; i < queue.entries.len(); i += 1) {
@@ -574,7 +574,7 @@ bool deadeye_presentation_queue_valid(DeadeyePresentationQueue queue) {
         if (has_previous && entry.pts < previous_end) { return false; }
         previous_end = entry.pts + entry.duration;
         has_previous = true;
-        int frame_bytes = deadeye_presentation_frame_bytes(entry.frame);
+        Tainted int frame_bytes = deadeye_presentation_frame_bytes(entry.frame);
         if (frame_bytes > queue.max_retained_bytes - total_bytes) {
             return false;
         }
@@ -603,7 +603,7 @@ bool deadeye_presentation_queue_push(
             return false;
         }
     }
-    int frame_bytes = deadeye_presentation_frame_bytes(frame);
+    Tainted int frame_bytes = deadeye_presentation_frame_bytes(frame);
     if (frame_bytes > queue.max_retained_bytes - queue.retained_bytes) {
         return false;
     }
@@ -665,7 +665,7 @@ bool deadeye_presentation_queue_close(DeadeyePresentationQueue queue) {
 }
 
 DeadeyeRgbaFrame deadeye_test_presentation_frame(int red) {
-    List<int> rgba = new List<int>();
+    List<Tainted int> rgba = new List<Tainted int>();
     rgba.push(red); rgba.push(2); rgba.push(3); rgba.push(255);
     return new DeadeyeRgbaFrame{width: 1, height: 1, rgba: rgba};
 }

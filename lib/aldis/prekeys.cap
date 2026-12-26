@@ -20,17 +20,17 @@ const string ALDIS_LABEL_PREKEY = "Aldis-v1-P4-prekey";
 // A published public key with its signed record.
 export struct AldisSignedKey {
     int role;           // the key's tag: ALDIS_TAG_IK_DH, _IK_KEM, _SPK, _OPK, _PQOPK or _PQLR
-    int id;
-    int expiry;
-    List<int> key;
-    List<int> sig;
+    Tainted int id;
+    Tainted int expiry;
+    List<Tainted int> key;
+    List<Tainted int> sig;
 }
 
 // What everyone may know about an identity.
 export struct AldisPublicIdentity {
-    List<int> sig_pub;  // IKsig: hybrid ECDSA P-384 + ML-DSA-87 public key
-    AldisSignedKey dh;  // IKdh
-    AldisSignedKey kem; // IKkem
+    List<Tainted int> sig_pub;  // IKsig: hybrid ECDSA P-384 + ML-DSA-87 public key
+    AldisSignedKey dh;          // IKdh
+    AldisSignedKey kem;         // IKkem
 }
 
 // An identity's private keys, held by its device.
@@ -56,7 +56,10 @@ export struct AldisPrekeyStore {
     AldisPrekey pqlr;
     // SHA-384(EK_A || ct) of every initial message accepted under PQLR, kept until PQLR is
     // rotated, so such a message is accepted at most once.
-    List<List<int>> pqlr_seen;
+    List<List<Tainted int>> pqlr_seen;
+    // A newer store has replaced this one (aldis_p4_accept). It answers nothing more: it does not
+    // list the message that was accepted, and would accept it again.
+    bool spent;
 }
 
 // What the server hands Alice: Bob's identity, SPK, one OPK if any remain, and one PQOPK or,
@@ -76,18 +79,18 @@ enum AldisPrekeyResult { Ok(AldisPrekey prekey), Error(string reason) }
 
 // --- Records -------------------------------------------------------------------------------
 
-List<int> aldis_enc_sig_pub(List<int> sig_pub) {
+List<Tainted int> aldis_enc_sig_pub(List<Tainted int> sig_pub) {
     return aldis_enc(ALDIS_TAG_IK_SIG, sig_pub);
 }
 
 // SHA-384 of the encoded IKsig public key.
-AldisBytes aldis_fingerprint(SeachestModule m, List<int> sig_pub) {
+AldisBytes aldis_fingerprint(SeachestModule m, List<Tainted int> sig_pub) {
     return aldis_sha384(m, aldis_enc_sig_pub(sig_pub));
 }
 
 // The message a record's signature covers.
-export List<int> aldis_record_message(List<int> owner_fp, int role, int id, int expiry, List<int> key) {
-    List<int> out = aldis_enc_label(ALDIS_LABEL_PREKEY);
+export List<Tainted int> aldis_record_message(List<Tainted int> owner_fp, int role, Tainted int id, Tainted int expiry, List<Tainted int> key) {
+    List<Tainted int> out = aldis_enc_label(ALDIS_LABEL_PREKEY);
     aldis_put(out, aldis_enc(ALDIS_TAG_FINGERPRINT, owner_fp));
     aldis_put(out, aldis_enc_id(id));
     aldis_put(out, aldis_enc(ALDIS_TAG_EXPIRY, aldis_u64(expiry)));
@@ -96,7 +99,7 @@ export List<int> aldis_record_message(List<int> owner_fp, int role, int id, int 
 }
 
 // Sign a public key in a role.
-AldisSignedKeyResult aldis_record_sign(SeachestModule m, SeachestSigningKey ik_sig, int role, int id, int expiry, List<int> key) {
+AldisSignedKeyResult aldis_record_sign(SeachestModule m, SeachestSigningKey ik_sig, int role, int id, int expiry, List<Tainted int> key) {
     bool signable = role == ALDIS_TAG_IK_DH || role == ALDIS_TAG_IK_KEM || role == ALDIS_TAG_SPK || role == ALDIS_TAG_OPK || role == ALDIS_TAG_PQOPK || role == ALDIS_TAG_PQLR;
     if (!signable) {
         return AldisSignedKeyResult.Error("P4: that role is not a signed key");
@@ -116,7 +119,7 @@ AldisSignedKeyResult aldis_record_sign(SeachestModule m, SeachestSigningKey ik_s
 
 // "" if rec is a valid record of `role` signed by sig_pub and unexpired at now, otherwise why
 // not. The key itself is validated for its algorithm too.
-string aldis_record_check(SeachestModule m, List<int> sig_pub, AldisSignedKey rec, int role, int now) {
+string aldis_record_check(SeachestModule m, List<Tainted int> sig_pub, AldisSignedKey rec, int role, int now) {
     if (rec.role != role) { return "P4: a key is in the wrong role"; }
     if (rec.id < 0 || rec.expiry < 0) { return "P4: a record has a negative id or expiry"; }
     if (rec.expiry <= now) { return "P4: a key has expired"; }
@@ -136,8 +139,8 @@ string aldis_record_check(SeachestModule m, List<int> sig_pub, AldisSignedKey re
 }
 
 // enc(RECORD, enc(KEY_ID) || enc(EXPIRY) || enc(role, key) || enc(HYBRID_SIG)).
-export List<int> aldis_enc_record(AldisSignedKey rec) {
-    List<int> body = aldis_enc_id(rec.id);
+export List<Tainted int> aldis_enc_record(AldisSignedKey rec) {
+    List<Tainted int> body = aldis_enc_id(rec.id);
     aldis_put(body, aldis_enc(ALDIS_TAG_EXPIRY, aldis_u64(rec.expiry)));
     aldis_put(body, aldis_enc(rec.role, rec.key));
     aldis_put(body, aldis_enc(ALDIS_TAG_HYBRID_SIG, rec.sig));
@@ -146,12 +149,12 @@ export List<int> aldis_enc_record(AldisSignedKey rec) {
 
 // Read a record whose role must be `role`. A malformed record fails the reader.
 AldisSignedKey aldis_take_record(AldisReader r, int role) {
-    List<int> body = aldis_take(r, ALDIS_TAG_RECORD, 1, ALDIS_MAX_FIELD);
+    List<Tainted int> body = aldis_take(r, ALDIS_TAG_RECORD, 1, ALDIS_MAX_FIELD);
     AldisReader b = aldis_reader(body);
-    int id = aldis_take_id(b, ALDIS_TAG_KEY_ID);
-    int expiry = aldis_take_id(b, ALDIS_TAG_EXPIRY);
-    List<int> key = aldis_take_key(b, role);
-    List<int> sig = aldis_take(b, ALDIS_TAG_HYBRID_SIG, ALDIS_SIG_LEN, ALDIS_SIG_LEN);
+    Tainted int id = aldis_take_id(b, ALDIS_TAG_KEY_ID);
+    Tainted int expiry = aldis_take_id(b, ALDIS_TAG_EXPIRY);
+    List<Tainted int> key = aldis_take_key(b, role);
+    List<Tainted int> sig = aldis_take(b, ALDIS_TAG_HYBRID_SIG, ALDIS_SIG_LEN, ALDIS_SIG_LEN);
     if (!aldis_done(b)) { r.failed = true; }
     return new AldisSignedKey{role: role, id: id, expiry: expiry, key: key, sig: sig};
 }
@@ -198,17 +201,17 @@ export string aldis_identity_check(SeachestModule m, AldisPublicIdentity id, int
 }
 
 // enc(IDENTITY, enc(IK_SIG) || IKdh record || IKkem record): the identity as published.
-export List<int> aldis_enc_identity(AldisPublicIdentity id) {
-    List<int> body = aldis_enc_sig_pub(id.sig_pub);
+export List<Tainted int> aldis_enc_identity(AldisPublicIdentity id) {
+    List<Tainted int> body = aldis_enc_sig_pub(id.sig_pub);
     aldis_put(body, aldis_enc_record(id.dh));
     aldis_put(body, aldis_enc_record(id.kem));
     return aldis_enc(ALDIS_TAG_IDENTITY, body);
 }
 
 export AldisPublicIdentity aldis_take_identity(AldisReader r) {
-    List<int> body = aldis_take(r, ALDIS_TAG_IDENTITY, 1, ALDIS_MAX_FIELD);
+    List<Tainted int> body = aldis_take(r, ALDIS_TAG_IDENTITY, 1, ALDIS_MAX_FIELD);
     AldisReader b = aldis_reader(body);
-    List<int> sig_pub = aldis_take_key(b, ALDIS_TAG_IK_SIG);
+    List<Tainted int> sig_pub = aldis_take_key(b, ALDIS_TAG_IK_SIG);
     AldisSignedKey dh = aldis_take_record(b, ALDIS_TAG_IK_DH);
     AldisSignedKey kem = aldis_take_record(b, ALDIS_TAG_IK_KEM);
     if (!aldis_done(b)) { r.failed = true; }
@@ -218,8 +221,8 @@ export AldisPublicIdentity aldis_take_identity(AldisReader r) {
 // The identity's keys alone, for a transcript: enc(IDENTITY, enc(IK_SIG) || enc(IK_DH) ||
 // enc(IK_KEM)). Signatures and expiries are left out: they are checked, not agreed, and an
 // ECDSA signature can be altered without the key (lib/aldis/README.md, decision A4).
-export List<int> aldis_transcript_identity(AldisPublicIdentity id) {
-    List<int> body = aldis_enc_sig_pub(id.sig_pub);
+export List<Tainted int> aldis_transcript_identity(AldisPublicIdentity id) {
+    List<Tainted int> body = aldis_enc_sig_pub(id.sig_pub);
     aldis_put(body, aldis_enc(ALDIS_TAG_IK_DH, id.dh.key));
     aldis_put(body, aldis_enc(ALDIS_TAG_IK_KEM, id.kem.key));
     return aldis_enc(ALDIS_TAG_IDENTITY, body);
@@ -272,7 +275,7 @@ export AldisStoreResult aldis_prekeys_new(SeachestModule m, AldisIdentity owner,
     match (aldis_prekey_new(m, owner.sig, SEACHEST_MLKEM_1024, ALDIS_TAG_PQLR, id, expiry)) {
         case Ok(pqlr) {
             if (let s = spk) {
-                return AldisStoreResult.Ok(new AldisPrekeyStore{owner: owner, spk: s, opks: opks, pqopks: pqopks, pqlr: pqlr, pqlr_seen: new List<List<int>>()});
+                return AldisStoreResult.Ok(new AldisPrekeyStore{owner: owner, spk: s, opks: opks, pqopks: pqopks, pqlr: pqlr, pqlr_seen: new List<List<Tainted int>>(), spent: false});
             }
             return AldisStoreResult.Error("P4: no signed prekey");
         }
@@ -300,8 +303,8 @@ export AldisBundleResult aldis_bundle_from_store(AldisPrekeyStore s, int opk_ind
 // --- Bundles on the wire --------------------------------------------------------------------------
 
 // enc(BUNDLE, identity || SPK record || (OPK record | ABSENT) || PQOPK or PQLR record).
-export List<int> aldis_bundle_encode(AldisBundle b) {
-    List<int> body = aldis_enc_identity(b.owner);
+export List<Tainted int> aldis_bundle_encode(AldisBundle b) {
+    List<Tainted int> body = aldis_enc_identity(b.owner);
     aldis_put(body, aldis_enc_record(b.spk));
     if (let o = b.opk) {
         aldis_put(body, aldis_enc_record(o));
@@ -314,9 +317,9 @@ export List<int> aldis_bundle_encode(AldisBundle b) {
 
 // Parse a bundle. Malformed bytes, a key in the wrong role, or a bundle without an ML-KEM
 // prekey (PQOPK or PQLR) are refused outright: there is no elliptic-curve-only session.
-export AldisBundleResult aldis_bundle_decode(List<int> bytes) {
+export AldisBundleResult aldis_bundle_decode(List<Tainted int> bytes) {
     AldisReader outer = aldis_reader(bytes);
-    List<int> body = aldis_take(outer, ALDIS_TAG_BUNDLE, 1, ALDIS_MAX_FIELD);
+    List<Tainted int> body = aldis_take(outer, ALDIS_TAG_BUNDLE, 1, ALDIS_MAX_FIELD);
     if (!aldis_done(outer)) { return AldisBundleResult.Error("P4: malformed bundle"); }
     AldisReader r = aldis_reader(body);
     AldisPublicIdentity owner = aldis_take_identity(r);
@@ -330,7 +333,7 @@ export AldisBundleResult aldis_bundle_decode(List<int> bytes) {
     if (r.failed) { return AldisBundleResult.Error("P4: malformed bundle"); }
     if (aldis_peek(r) < 0) { return AldisBundleResult.Error("P4: the bundle has no ML-KEM prekey; refused"); }
     // The record's role is inside it: try PQOPK, then PQLR, on fresh readers over what is left.
-    List<int> rest = aldis_slice(body, r.at, body.len());
+    List<Tainted int> rest = aldis_slice(body, r.at, body.len());
     AldisReader one = aldis_reader(rest);
     AldisSignedKey pq = aldis_take_record(one, ALDIS_TAG_PQOPK);
     if (!aldis_done(one)) {

@@ -8,9 +8,9 @@ version 1.0. Where their syntax appears in the grammar (§A.7) it is marked. The
 | Feature | In one line |
 |---|---|
 | Text for an output context | the types `Html`, `Url`, `LogText` and `CsvText`, the `html"..."` literal and the functions that escape text for a context |
-| Sink types | types for values passed to a command, a query or generated source (`Arg`, `CSource`, `Bytes` and others under design) and constant parameters (`const string`) |
+| Sink types | types for values passed to a command, a query or generated source (`Arg`, `CSource`, `Bytes` with its element `ByteInt`, and others under design) and constant parameters (`const string`) |
 | Output and the print rule | `print`, `println`, `flush` and the rule for what may be printed |
-| Untrusted input | the type `Tainted`, the validators that convert it, `taint` and `trust` |
+| Untrusted input | the type `Tainted`, the labelled scalars `Tainted int` and `Tainted bool`, the validators that convert it, and `taint` |
 | Secrets | the type `Secret`, `secret_env`, `secret_eq` and the detection of hard-coded credentials |
 | Files, directories, network and processes | the capability types (`Directory`, `TcpStream` and the other host handles), their issuers and built-in functions, the path types `RelPath` and `PathName` and their validators, `run` and `sql_query` |
 | Program arguments | `args()` |

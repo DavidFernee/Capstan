@@ -16,13 +16,13 @@
 
 struct Model {
     int clicks;
-    bool subscribe;
-    int volume;
+    Tainted bool subscribe;
+    Tainted int volume;
     Tainted name;
     string status;
 }
 
-View view_of(Model m, int width_px) {
+View view_of(Model m, Tainted int width_px) {
     View form = column().spacing(12).padding(24).align(ALIGN_START, ALIGN_STRETCH);
     form.add(text("Shroud on Wayland").font_size(24).bold());
     form.add(text("This window is drawn by Capstan code, from the font parser to the pixels, and shown through the Wayland protocol, also written in Capstan."));
@@ -32,9 +32,9 @@ View view_of(Model m, int width_px) {
     form.add(row().spacing(12)
         .add(text("Volume"))
         .add(slider(m.volume, 0, 100, "volume").key("volume").label("Volume").grow(1))
-        .add(text($"{m.volume}%").min_width(40)));
+        .add(user_text($"{m.volume}%").min_width(40)));
     form.add(divider());
-    form.add(text($"Clicked {m.clicks} times. Window width {width_px} px."));
+    form.add(user_text($"Clicked {m.clicks} times. Window width {width_px} px."));
     if (m.status != "") { form.add(text(m.status)); }
     form.add(row().spacing(8)
         .add(spacer())
@@ -54,7 +54,7 @@ void update(Model m, Msg msg) {
 
 int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms, int width, int height) {
     if (!wayland_open(w, "Shroud on Wayland", "dev.capstan.shroud.window", width, height)) {
-        println("could not open a window: " + w.error_text);
+        println("could not open a window: " + escape_log(w.error_text));
         return 1;
     }
     Theme theme = light_theme();
@@ -86,7 +86,7 @@ int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms, int
         if (exit_after_ms > 0 && wayland_now(w) - started >= exit_after_ms) { break; }
     }
     if (w.error != 0 && !w.closed) {
-        println("window failed: " + w.error_text);
+        println("window failed: " + escape_log(w.error_text));
         return 1;
     }
     println($"frames {frames}, clicks {m.clicks}, volume {m.volume}, subscribe {m.subscribe}");

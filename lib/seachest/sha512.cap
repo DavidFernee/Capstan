@@ -18,8 +18,8 @@
 const int SC_SHA512_BLOCK = 128;
 
 // The 80 round constants of FIPS 180-4 §4.2.3.
-List<int> sc_sha512_k() {
-    List<int> k = new List<int>();
+List<Tainted int> sc_sha512_k() {
+    List<Tainted int> k = new List<Tainted int>();
     k.push(0x428a2f98d728ae22); k.push(0x7137449123ef65cd); k.push(0xb5c0fbcfec4d3b2f); k.push(0xe9b5dba58189dbbc);
     k.push(0x3956c25bf348b538); k.push(0x59f111f1b605d019); k.push(0x923f82a4af194f9b); k.push(0xab1c5ed5da6d8118);
     k.push(0xd807aa98a3030242); k.push(0x12835b0145706fbe); k.push(0x243185be4ee4b28c); k.push(0x550c7dc3d5ffb4e2);
@@ -44,8 +44,8 @@ List<int> sc_sha512_k() {
 }
 
 // The initial hash value: SHA-512 (§5.3.5) or SHA-384 (§5.3.4).
-List<int> sc_sha512_iv(bool sha384) {
-    List<int> h = new List<int>();
+List<Tainted int> sc_sha512_iv(bool sha384) {
+    List<Tainted int> h = new List<Tainted int>();
     if (sha384) {
         h.push(0xcbbb9d5dc1059ed8); h.push(0x629a292a367cd507); h.push(0x9159015a3070dd17); h.push(0x152fecd8f70e5939);
         h.push(0x67332667ffc00b31); h.push(0x8eb44a8768581511); h.push(0xdb0c2e0d64f98fa7); h.push(0x47b5481dbefa4fa4);
@@ -56,46 +56,46 @@ List<int> sc_sha512_iv(bool sha384) {
     return h;
 }
 
-int sc_sha512_rotr(int x, int n) {
+Tainted int sc_sha512_rotr(Tainted int x, int n) {
     return (x >>> n) | wrapping_shl(x, 64 - n);
 }
 
 // A list of n zeros.
-List<int> sc_sha512_zeros(int n) {
-    List<int> z = new List<int>();
+List<Tainted int> sc_sha512_zeros(int n) {
+    List<Tainted int> z = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { z.push(0); }
     return z;
 }
 
 // Fold the 128-byte block data[at .. at+127] into the chaining value h (8 words). k is
 // sc_sha512_k() and w an 80-word scratch list, wiped on return.
-void sc_sha512_block(List<int> h, List<int> k, List<int> w, List<int> data, int at) {
+void sc_sha512_block(List<Tainted int> h, List<Tainted int> k, List<Tainted int> w, List<Tainted int> data, int at) {
     for (int t = 0; t < 16; t += 1) {
         int p = at + t * 8;
         w[t] = wrapping_shl(data[p], 56) | (data[p + 1] << 48) | (data[p + 2] << 40) | (data[p + 3] << 32)
             | (data[p + 4] << 24) | (data[p + 5] << 16) | (data[p + 6] << 8) | data[p + 7];
     }
     for (int t2 = 16; t2 < 80; t2 += 1) {
-        int x = w[t2 - 15];
-        int y = w[t2 - 2];
-        int s0 = sc_sha512_rotr(x, 1) ^ sc_sha512_rotr(x, 8) ^ (x >>> 7);
-        int s1 = sc_sha512_rotr(y, 19) ^ sc_sha512_rotr(y, 61) ^ (y >>> 6);
+        Tainted int x = w[t2 - 15];
+        Tainted int y = w[t2 - 2];
+        Tainted int s0 = sc_sha512_rotr(x, 1) ^ sc_sha512_rotr(x, 8) ^ (x >>> 7);
+        Tainted int s1 = sc_sha512_rotr(y, 19) ^ sc_sha512_rotr(y, 61) ^ (y >>> 6);
         w[t2] = wrapping_add(wrapping_add(w[t2 - 16], s0), wrapping_add(w[t2 - 7], s1));
     }
-    int a = h[0];
-    int b = h[1];
-    int c = h[2];
-    int d = h[3];
-    int e = h[4];
-    int f = h[5];
-    int g = h[6];
-    int hh = h[7];
+    Tainted int a = h[0];
+    Tainted int b = h[1];
+    Tainted int c = h[2];
+    Tainted int d = h[3];
+    Tainted int e = h[4];
+    Tainted int f = h[5];
+    Tainted int g = h[6];
+    Tainted int hh = h[7];
     for (int r = 0; r < 80; r += 1) {
-        int big1 = sc_sha512_rotr(e, 14) ^ sc_sha512_rotr(e, 18) ^ sc_sha512_rotr(e, 41);
-        int ch = (e & f) ^ ((~e) & g);
-        int t1 = wrapping_add(wrapping_add(wrapping_add(hh, big1), wrapping_add(ch, k[r])), w[r]);
-        int big0 = sc_sha512_rotr(a, 28) ^ sc_sha512_rotr(a, 34) ^ sc_sha512_rotr(a, 39);
-        int maj = (a & b) ^ (a & c) ^ (b & c);
+        Tainted int big1 = sc_sha512_rotr(e, 14) ^ sc_sha512_rotr(e, 18) ^ sc_sha512_rotr(e, 41);
+        Tainted int ch = (e & f) ^ ((~e) & g);
+        Tainted int t1 = wrapping_add(wrapping_add(wrapping_add(hh, big1), wrapping_add(ch, k[r])), w[r]);
+        Tainted int big0 = sc_sha512_rotr(a, 28) ^ sc_sha512_rotr(a, 34) ^ sc_sha512_rotr(a, 39);
+        Tainted int maj = (a & b) ^ (a & c) ^ (b & c);
         hh = g;
         g = f;
         f = e;
@@ -124,23 +124,23 @@ void sc_sha512_block(List<int> h, List<int> k, List<int> w, List<int> data, int 
 // Bounds: msg holds bytes 0..255 (the caller validates them); prefix + msg.len() is
 // below 2^60 bytes, so the bit length fits in the low 64 bits of the length field;
 // 1 <= outLen <= 64.
-List<int> sc_sha512_finish(List<int> h, List<int> k, int prefix, List<int> msg, int outLen) {
-    int n = msg.len();
-    List<int> w = sc_sha512_zeros(80);
-    int full = n / SC_SHA512_BLOCK;
+List<Tainted int> sc_sha512_finish(List<Tainted int> h, List<Tainted int> k, int prefix, List<Tainted int> msg, int outLen) {
+    Tainted int n = msg.len();
+    List<Tainted int> w = sc_sha512_zeros(80);
+    Tainted int full = n / SC_SHA512_BLOCK;
     for (int b = 0; b < full; b += 1) { sc_sha512_block(h, k, w, msg, b * SC_SHA512_BLOCK); }
-    int rest = n - full * SC_SHA512_BLOCK;
+    Tainted int rest = n - full * SC_SHA512_BLOCK;
     int tailLen = SC_SHA512_BLOCK;
     if (rest + 17 > SC_SHA512_BLOCK) { tailLen = 2 * SC_SHA512_BLOCK; }
-    List<int> tail = sc_sha512_zeros(tailLen);
+    List<Tainted int> tail = sc_sha512_zeros(tailLen);
     for (int i = 0; i < rest; i += 1) { tail[i] = msg[full * SC_SHA512_BLOCK + i]; }
     tail[rest] = 0x80;
-    int bits = (prefix + n) * 8;
+    Tainted int bits = (prefix + n) * 8;
     for (int j = 0; j < 8; j += 1) { tail[tailLen - 1 - j] = (bits >>> (j * 8)) & 0xFF; }
     sc_sha512_block(h, k, w, tail, 0);
     if (tailLen > SC_SHA512_BLOCK) { sc_sha512_block(h, k, w, tail, SC_SHA512_BLOCK); }
     for (int z = 0; z < tailLen; z += 1) { tail[z] = 0; }
-    List<int> out = new List<int>();
+    List<Tainted int> out = new List<Tainted int>();
     for (int q = 0; q < 8; q += 1) {
         for (int s = 56; s >= 0; s -= 8) {
             if (out.len() < outLen) { out.push((h[q] >>> s) & 0xFF); }
@@ -151,11 +151,11 @@ List<int> sc_sha512_finish(List<int> h, List<int> k, int prefix, List<int> msg, 
 }
 
 // The SHA-512 digest of msg: 64 bytes. Bounds as sc_sha512_finish.
-List<int> sc_sha512(List<int> msg) {
+List<Tainted int> sc_sha512(List<Tainted int> msg) {
     return sc_sha512_finish(sc_sha512_iv(false), sc_sha512_k(), 0, msg, 64);
 }
 
 // The SHA-384 digest of msg: 48 bytes. Bounds as sc_sha512_finish.
-List<int> sc_sha384(List<int> msg) {
+List<Tainted int> sc_sha384(List<Tainted int> msg) {
     return sc_sha512_finish(sc_sha512_iv(true), sc_sha512_k(), 0, msg, 48);
 }

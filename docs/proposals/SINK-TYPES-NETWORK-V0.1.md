@@ -268,8 +268,8 @@ selects is the program's logic.
    same holds for any translator or proxy on the path.
 3. **The peer is who it says.** That is the sealed layer's job (`lib/net/sealed.cap`), not the
    address's.
-4. **Bytes on an authorised connection.** `tcp_send` and `udp_send` still take a `string`, and
-   only `lib/net/` should call them (SINK-TYPES-V0.1, inventory row "tcp_send, udp_send bytes";
+4. **Bytes on an authorised connection.** `tcp_send` and `udp_send` take `Bytes` (since 25 December 2026), never
+   text, and only `lib/net/` should call them (SINK-TYPES-V0.1, inventory row "tcp_send, udp_send bytes";
    limit 2). An HTTP request target or header built from input is the protocol library's sink type,
    to be designed with the first protocol library.
 5. **`host_display()`** connects to the Unix socket the session names in `$WAYLAND_DISPLAY` and

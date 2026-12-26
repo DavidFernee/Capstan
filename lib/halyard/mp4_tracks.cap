@@ -8,8 +8,8 @@ import "mp4.cap";
 import "mp4_tables.cap";
 import "mp4_sample_entries.cap";
 
-List<int> deadeye_mp4_track_list_4(int v0, int v1, int v2, int v3) {
-    List<int> out = new List<int>();
+List<Tainted int> deadeye_mp4_track_list_4(int v0, int v1, int v2, int v3) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(v0);
     out.push(v1);
     out.push(v2);
@@ -17,8 +17,8 @@ List<int> deadeye_mp4_track_list_4(int v0, int v1, int v2, int v3) {
     return out;
 }
 
-List<int> deadeye_mp4_track_list_12(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11) {
-    List<int> out = new List<int>();
+List<Tainted int> deadeye_mp4_track_list_12(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(v0);
     out.push(v1);
     out.push(v2);
@@ -34,8 +34,8 @@ List<int> deadeye_mp4_track_list_12(int v0, int v1, int v2, int v3, int v4, int 
     return out;
 }
 
-List<int> deadeye_mp4_track_list_16(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11, int v12, int v13, int v14, int v15) {
-    List<int> out = new List<int>();
+List<Tainted int> deadeye_mp4_track_list_16(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11, int v12, int v13, int v14, int v15) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(v0);
     out.push(v1);
     out.push(v2);
@@ -55,8 +55,8 @@ List<int> deadeye_mp4_track_list_16(int v0, int v1, int v2, int v3, int v4, int 
     return out;
 }
 
-List<int> deadeye_mp4_track_list_20(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11, int v12, int v13, int v14, int v15, int v16, int v17, int v18, int v19) {
-    List<int> out = new List<int>();
+List<Tainted int> deadeye_mp4_track_list_20(int v0, int v1, int v2, int v3, int v4, int v5, int v6, int v7, int v8, int v9, int v10, int v11, int v12, int v13, int v14, int v15, int v16, int v17, int v18, int v19) {
+    List<Tainted int> out = new List<Tainted int>();
     out.push(v0);
     out.push(v1);
     out.push(v2);
@@ -84,8 +84,8 @@ const int DEADEYE_MP4_MAX_TRACK_BOXES = 512;
 
 struct DeadeyeMp4Track {
     bool ok;
-    int track_id;
-    int media_timescale;
+    Tainted int track_id;
+    Tainted int media_timescale;
     string handler;
     DeadeyeMp4SampleEntry sample_entry;
     DeadeyeMp4TableValidation tables;
@@ -119,24 +119,24 @@ DeadeyeMp4MovieTracksResult deadeye_mp4_movie_error(string error) {
     return new DeadeyeMp4MovieTracksResult{ok: false, movie: none, error: error};
 }
 
-bool deadeye_mp4_track_box(
+Tainted bool deadeye_mp4_track_box(
     DeadeyeMp4Box box, int a, int b, int c, int d
 ) {
     return deadeye_mp4_box_type(box, a, b, c, d);
 }
 
-bool deadeye_mp4_track_children_range(
-    List<int> bytes, int start, int end
+Tainted bool deadeye_mp4_track_children_range(
+    List<Tainted int> bytes, Tainted int start, Tainted int end
 ) {
     return start >= 0 && end >= start && end <= bytes.len();
 }
 
 bool deadeye_mp4_track_range_bytes_valid(
-    List<int> bytes, int start, int end
+    List<Tainted int> bytes, Tainted int start, Tainted int end
 ) {
     if (bytes.len() > DEADEYE_MP4_MAX_INPUT_BYTES ||
         !deadeye_mp4_track_children_range(bytes,start,end)) { return false; }
-    for (int i = start; i < end; i += 1) {
+    for (Tainted int i = start; i < end; i += 1) {
         if (bytes[i] < 0 || bytes[i] > 255) { return false; }
     }
     return true;
@@ -144,21 +144,21 @@ bool deadeye_mp4_track_range_bytes_valid(
 
 struct DeadeyeMp4TrackHeader {
     bool ok;
-    int track_id;
+    Tainted int track_id;
     string error;
 }
 
 DeadeyeMp4TrackHeader deadeye_mp4_parse_tkhd(
-    List<int> bytes, int start, int end
+    List<Tainted int> bytes, Tainted int start, Tainted int end
 ) {
     if (!deadeye_mp4_track_range_bytes_valid(bytes, start, end) ||
         end - start < 20) {
         return new DeadeyeMp4TrackHeader{ok:false,track_id:0,error:"truncated_tkhd"};
     }
-    int version = bytes[start];
-    int flags = (bytes[start + 1] << 16) |
+    Tainted int version = bytes[start];
+    Tainted int flags = (bytes[start + 1] << 16) |
         (bytes[start + 2] << 8) | bytes[start + 3];
-    int track_id_at = start + 12;
+    Tainted int track_id_at = start + 12;
     if (version == 1) {
         if (end - start < 32) {
             return new DeadeyeMp4TrackHeader{ok:false,track_id:0,error:"truncated_tkhd_v1"};
@@ -170,7 +170,7 @@ DeadeyeMp4TrackHeader deadeye_mp4_parse_tkhd(
     if (flags == 0 || flags > 7) {
         return new DeadeyeMp4TrackHeader{ok:false,track_id:0,error:"invalid_tkhd_flags"};
     }
-    int track_id = deadeye_mp4_u32_be(bytes, track_id_at);
+    Tainted int track_id = deadeye_mp4_u32_be(bytes, track_id_at);
     if (track_id <= 0) {
         return new DeadeyeMp4TrackHeader{ok:false,track_id:0,error:"zero_track_id"};
     }
@@ -179,19 +179,19 @@ DeadeyeMp4TrackHeader deadeye_mp4_parse_tkhd(
 
 struct DeadeyeMp4MediaHeader {
     bool ok;
-    int timescale;
+    Tainted int timescale;
     string error;
 }
 
 DeadeyeMp4MediaHeader deadeye_mp4_parse_mdhd(
-    List<int> bytes, int start, int end
+    List<Tainted int> bytes, Tainted int start, Tainted int end
 ) {
     if (!deadeye_mp4_track_range_bytes_valid(bytes, start, end) ||
         end - start < 24) {
         return new DeadeyeMp4MediaHeader{ok:false,timescale:0,error:"truncated_mdhd"};
     }
-    int version = bytes[start];
-    int timescale_at = start + 12;
+    Tainted int version = bytes[start];
+    Tainted int timescale_at = start + 12;
     if (version == 1) {
         if (end - start < 36) {
             return new DeadeyeMp4MediaHeader{ok:false,timescale:0,error:"truncated_mdhd_v1"};
@@ -204,7 +204,7 @@ DeadeyeMp4MediaHeader deadeye_mp4_parse_mdhd(
         bytes[start + 3] != 0) {
         return new DeadeyeMp4MediaHeader{ok:false,timescale:0,error:"invalid_mdhd_flags"};
     }
-    int timescale = deadeye_mp4_u32_be(bytes, timescale_at);
+    Tainted int timescale = deadeye_mp4_u32_be(bytes, timescale_at);
     if (timescale < 1 || timescale > 1000000000) {
         return new DeadeyeMp4MediaHeader{ok:false,timescale:0,error:"invalid_media_timescale"};
     }
@@ -218,7 +218,7 @@ struct DeadeyeMp4Handler {
 }
 
 DeadeyeMp4Handler deadeye_mp4_parse_hdlr(
-    List<int> bytes, int start, int end
+    List<Tainted int> bytes, Tainted int start, Tainted int end
 ) {
     if (!deadeye_mp4_track_range_bytes_valid(bytes, start, end) ||
         end - start < 24 || bytes[start] != 0 ||
@@ -229,10 +229,10 @@ DeadeyeMp4Handler deadeye_mp4_parse_hdlr(
     if (deadeye_mp4_u32_be(bytes, start + 4) != 0) {
         return new DeadeyeMp4Handler{ok:false,handler:"",error:"invalid_hdlr_predefined"};
     }
-    int a = bytes[start + 8];
-    int b = bytes[start + 9];
-    int c = bytes[start + 10];
-    int d = bytes[start + 11];
+    Tainted int a = bytes[start + 8];
+    Tainted int b = bytes[start + 9];
+    Tainted int c = bytes[start + 10];
+    Tainted int d = bytes[start + 11];
     string handler = "";
     if (a == 'v' && b == 'i' && c == 'd' && d == 'e') {
         handler = "vide";
@@ -251,11 +251,11 @@ DeadeyeMp4Handler deadeye_mp4_parse_hdlr(
 
 // Require a single self-contained url data reference. External data references
 // would allow sample offsets to address resources outside the validated file.
-bool deadeye_mp4_validate_dinf(
-    List<int> bytes, int start, int end
+Tainted bool deadeye_mp4_validate_dinf(
+    List<Tainted int> bytes, Tainted int start, Tainted int end
 ) {
     if (!deadeye_mp4_track_range_bytes_valid(bytes,start,end)) { return false; }
-    int at = start;
+    Tainted int at = start;
     int dref_count = 0;
     bool valid_dref = false;
     while (at < end) {
@@ -266,7 +266,7 @@ bool deadeye_mp4_validate_dinf(
             return false;
         }
         dref_count += 1;
-        int p = box.payload_start;
+        Tainted int p = box.payload_start;
         if (box.end - p != 20 || bytes[p] != 0 ||
             bytes[p + 1] != 0 || bytes[p + 2] != 0 || bytes[p + 3] != 0 ||
             deadeye_mp4_u32_be(bytes, p + 4) != 1) {
@@ -277,7 +277,7 @@ bool deadeye_mp4_validate_dinf(
             !deadeye_mp4_track_box(url.box, 'u','r','l',' ')) {
             return false;
         }
-        int up = url.box.payload_start;
+        Tainted int up = url.box.payload_start;
         if (url.box.end - up != 4 || bytes[up] != 0 ||
             bytes[up + 1] != 0 || bytes[up + 2] != 0 ||
             bytes[up + 3] != 1) {
@@ -291,25 +291,25 @@ bool deadeye_mp4_validate_dinf(
 
 struct DeadeyeMp4TrackParts {
     bool ok;
-    int track_id;
-    int timescale;
+    Tainted int track_id;
+    Tainted int timescale;
     string handler;
-    int stbl_start;
-    int stbl_end;
+    Tainted int stbl_start;
+    Tainted int stbl_end;
     string error;
 }
 
 DeadeyeMp4TrackParts deadeye_mp4_find_track_parts(
-    List<int> bytes, DeadeyeMp4Box trak
+    List<Tainted int> bytes, DeadeyeMp4Box trak
 ) {
     bool has_tkhd = false;
     bool has_mdia = false;
-    int track_id = 0;
-    int timescale = 0;
+    Tainted int track_id = 0;
+    Tainted int timescale = 0;
     string handler = "";
-    int stbl_start = 0;
-    int stbl_end = 0;
-    int at = trak.payload_start;
+    Tainted int stbl_start = 0;
+    Tainted int stbl_end = 0;
+    Tainted int at = trak.payload_start;
     int count = 0;
     while (at < trak.end) {
         DeadeyeMp4BoxResult parsed = deadeye_mp4_box_read(bytes, at, trak.end);
@@ -339,7 +339,7 @@ DeadeyeMp4TrackParts deadeye_mp4_find_track_parts(
             }
             has_mdia = true;
             bool has_mdhd = false; bool has_hdlr = false; bool has_minf = false;
-            int m_at = box.payload_start;
+            Tainted int m_at = box.payload_start;
             int m_count = 0;
             while (m_at < box.end) {
                 DeadeyeMp4BoxResult m_parsed = deadeye_mp4_box_read(bytes,m_at,box.end);
@@ -376,7 +376,7 @@ DeadeyeMp4TrackParts deadeye_mp4_find_track_parts(
                     has_minf = true;
                     bool has_dinf = false; bool has_stbl = false;
                     bool has_vmhd = false; bool has_smhd = false;
-                    int n_at = mb.payload_start;
+                    Tainted int n_at = mb.payload_start;
                     int n_count = 0;
                     while (n_at < mb.end) {
                         DeadeyeMp4BoxResult n_parsed = deadeye_mp4_box_read(bytes,n_at,mb.end);
@@ -449,7 +449,7 @@ DeadeyeMp4TrackParts deadeye_mp4_find_track_parts(
 }
 
 DeadeyeMp4TrackResult deadeye_mp4_parse_trak_validated(
-    List<int> bytes, DeadeyeMp4Box trak, List<int> mdat_ranges
+    List<Tainted int> bytes, DeadeyeMp4Box trak, List<Tainted int> mdat_ranges
 ) {
     if (trak.start < 0 || trak.start >= bytes.len() ||
         !deadeye_mp4_track_range_bytes_valid(bytes,trak.start,trak.end)) {
@@ -466,8 +466,8 @@ DeadeyeMp4TrackResult deadeye_mp4_parse_trak_validated(
     DeadeyeMp4TrackParts parts = deadeye_mp4_find_track_parts(bytes,trak);
     if (!parts.ok) { return deadeye_mp4_track_error(parts.error); }
 
-    int stsd_start = 0; int stsd_end = 0; bool has_stsd = false;
-    int at = parts.stbl_start;
+    Tainted int stsd_start = 0; Tainted int stsd_end = 0; bool has_stsd = false;
+    Tainted int at = parts.stbl_start;
     int count = 0;
     while (at < parts.stbl_end) {
         DeadeyeMp4BoxResult parsed = deadeye_mp4_box_read(bytes,at,parts.stbl_end);
@@ -518,7 +518,7 @@ DeadeyeMp4TrackResult deadeye_mp4_parse_trak_validated(
     };
 }
 
-bool deadeye_mp4_track_file_valid(List<int> bytes) {
+bool deadeye_mp4_track_file_valid(List<Tainted int> bytes) {
     if (bytes.len() < 24 || bytes.len() > DEADEYE_MP4_MAX_INPUT_BYTES) {
         return false;
     }
@@ -532,19 +532,19 @@ bool deadeye_mp4_track_file_valid(List<int> bytes) {
 // file. It does not trust caller-supplied offsets or a caller-forged moov box.
 
 DeadeyeMp4MovieTracksResult deadeye_mp4_parse_moov_tracks_internal(
-    List<int> bytes, DeadeyeMp4Box supplied_moov
+    List<Tainted int> bytes, DeadeyeMp4Box supplied_moov
 ) {
     if (!deadeye_mp4_track_file_valid(bytes)) {
         return deadeye_mp4_movie_error("invalid_mp4_file_bytes");
     }
-    List<int> mdat_ranges = new List<int>();
+    List<Tainted int> mdat_ranges = new List<Tainted int>();
     DeadeyeMp4Box moov = new DeadeyeMp4Box{
         start:0,size:0,header_size:0,payload_start:0,end:0,
         type_a:0,type_b:0,type_c:0,type_d:0
     };
     bool found_moov = false;
     bool found_ftyp = false;
-    int top = 0;
+    Tainted int top = 0;
     int top_count = 0;
     while (top < bytes.len()) {
         DeadeyeMp4BoxResult top_result = deadeye_mp4_box_read(
@@ -563,13 +563,13 @@ DeadeyeMp4MovieTracksResult deadeye_mp4_parse_moov_tracks_internal(
             return deadeye_mp4_movie_error("ftyp_must_be_first");
         }
         if (deadeye_mp4_track_box(top_box,'f','t','y','p')) {
-            int ftyp_size = top_box.end - top_box.payload_start;
+            Tainted int ftyp_size = top_box.end - top_box.payload_start;
             if (found_ftyp || ftyp_size < 8 || (ftyp_size - 8) % 4 != 0 ||
                 !deadeye_mp4_brand_supported(bytes,top_box.payload_start)) {
                 return deadeye_mp4_movie_error("invalid_or_unsupported_ftyp");
             }
             bool compatible = false;
-            int brand_at = top_box.payload_start + 8;
+            Tainted int brand_at = top_box.payload_start + 8;
             while (brand_at < top_box.end) {
                 if (deadeye_mp4_brand_supported(bytes,brand_at)) { compatible = true; }
                 brand_at += 4;
@@ -621,7 +621,7 @@ DeadeyeMp4MovieTracksResult deadeye_mp4_parse_moov_tracks_internal(
         return deadeye_mp4_movie_error("invalid_or_encrypted_moov_tree");
     }
     List<DeadeyeMp4Track> tracks = new List<DeadeyeMp4Track>();
-    int at = moov.payload_start;
+    Tainted int at = moov.payload_start;
     int box_count = 0;
     while (at < moov.end) {
         DeadeyeMp4BoxResult parsed = deadeye_mp4_box_read(bytes,at,moov.end);
@@ -673,7 +673,7 @@ DeadeyeMp4MovieTracksResult deadeye_mp4_parse_moov_tracks_internal(
 // reserves temporary sample-table expansion before any parse allocation; its
 // lease is local and released before returning, so no copyable lease escapes.
 DeadeyeMp4MovieTracksResult deadeye_mp4_parse_moov_tracks(
-    List<int> bytes, DeadeyeMp4Box supplied_moov,
+    List<Tainted int> bytes, DeadeyeMp4Box supplied_moov,
     HalyardLedger ledger, HalyardConsumptionBudget budget
 ) {
     if (bytes.len() < 24 || bytes.len() > DEADEYE_MP4_MAX_INPUT_BYTES ||
@@ -704,7 +704,7 @@ DeadeyeMp4MovieTracksResult deadeye_mp4_parse_moov_tracks(
     } else {
         return deadeye_mp4_movie_error("temporary_reservation_missing");
     }
-    int estimated_work = bytes.len() * 4 + 8500000;
+    Tainted int estimated_work = bytes.len() * 4 + 8500000;
     HalyardConsumptionCharge work = new HalyardConsumptionCharge{
         input_bytes: bytes.len(), output_bytes: 0,
         decoded_units: 0, work_units: estimated_work
@@ -742,8 +742,8 @@ DeadeyeMp4MovieTracksResult deadeye_mp4_parse_moov_tracks(
 
 test "Deadeye connects trak handler, sample entry, tables and self-contained data reference" {
     // The helper fixture is deliberately assembled as real nested BMFF boxes.
-    List<int> file = new List<int>();
-    List<int> ftyp_payload = new List<int>();
+    List<Tainted int> file = new List<Tainted int>();
+    List<Tainted int> ftyp_payload = new List<Tainted int>();
     ftyp_payload.push('i');
     ftyp_payload.push('s');
     ftyp_payload.push('o');
@@ -758,7 +758,7 @@ test "Deadeye connects trak handler, sample entry, tables and self-contained dat
     ftyp_payload.push('m');
     deadeye_mp4_test_push_box(file,'f','t','y','p',ftyp_payload);
 
-    List<int> stbl = new List<int>();
+    List<Tainted int> stbl = new List<Tainted int>();
     deadeye_mp4_test_push_box(stbl,'s','t','s','d',
         deadeye_mp4_se_test_stsd(deadeye_mp4_se_test_sowt()));
     deadeye_mp4_test_push_box(stbl,'s','t','t','s',deadeye_mp4_track_list_16(0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 40));
@@ -766,9 +766,9 @@ test "Deadeye connects trak handler, sample entry, tables and self-contained dat
     deadeye_mp4_test_push_box(stbl,'s','t','s','z',deadeye_mp4_track_list_12(0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 1));
     deadeye_mp4_test_push_box(stbl,'s','t','c','o',deadeye_mp4_track_list_12(0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 128)); // absolute mdat payload offset 384
 
-    List<int> url = new List<int>();
+    List<Tainted int> url = new List<Tainted int>();
     deadeye_mp4_test_push_box(url,'u','r','l',' ',deadeye_mp4_track_list_4(0, 0, 0, 1));
-    List<int> dref_payload = new List<int>();
+    List<Tainted int> dref_payload = new List<Tainted int>();
     dref_payload.push(0);
     dref_payload.push(0);
     dref_payload.push(0);
@@ -778,10 +778,10 @@ test "Deadeye connects trak handler, sample entry, tables and self-contained dat
     dref_payload.push(0);
     dref_payload.push(1);
     for (int i = 0; i < url.len(); i += 1) { dref_payload.push(url[i]); }
-    List<int> dinf = new List<int>();
+    List<Tainted int> dinf = new List<Tainted int>();
     deadeye_mp4_test_push_box(dinf,'d','r','e','f',dref_payload);
 
-    List<int> smhd = new List<int>();
+    List<Tainted int> smhd = new List<Tainted int>();
 
     smhd.push(0);
 
@@ -798,14 +798,14 @@ test "Deadeye connects trak handler, sample entry, tables and self-contained dat
     smhd.push(0);
 
     smhd.push(0);
-    List<int> minf_payload = new List<int>();
+    List<Tainted int> minf_payload = new List<Tainted int>();
     deadeye_mp4_test_push_box(minf_payload,'s','m','h','d',smhd);
     deadeye_mp4_test_push_box(minf_payload,'d','i','n','f',dinf);
     deadeye_mp4_test_push_box(minf_payload,'s','t','b','l',stbl);
-    List<int> minf = new List<int>();
+    List<Tainted int> minf = new List<Tainted int>();
     deadeye_mp4_test_push_box(minf,'m','i','n','f',minf_payload);
 
-    List<int> mdhd = new List<int>();
+    List<Tainted int> mdhd = new List<Tainted int>();
 
     mdhd.push(0);
 
@@ -854,7 +854,7 @@ test "Deadeye connects trak handler, sample entry, tables and self-contained dat
     mdhd.push(0);
 
     mdhd.push(0);
-    List<int> hdlr = new List<int>();
+    List<Tainted int> hdlr = new List<Tainted int>();
     hdlr.push(0);
     hdlr.push(0);
     hdlr.push(0);
@@ -879,29 +879,29 @@ test "Deadeye connects trak handler, sample entry, tables and self-contained dat
     hdlr.push(0);
     hdlr.push(0);
     hdlr.push(0);
-    List<int> mdia_payload = new List<int>();
+    List<Tainted int> mdia_payload = new List<Tainted int>();
     deadeye_mp4_test_push_box(mdia_payload,'m','d','h','d',mdhd);
     deadeye_mp4_test_push_box(mdia_payload,'h','d','l','r',hdlr);
     for (int i = 0; i < minf.len(); i += 1) { mdia_payload.push(minf[i]); }
-    List<int> mdia = new List<int>();
+    List<Tainted int> mdia = new List<Tainted int>();
     deadeye_mp4_test_push_box(mdia,'m','d','i','a',mdia_payload);
 
-    List<int> tkhd = new List<int>();
+    List<Tainted int> tkhd = new List<Tainted int>();
     for (int i = 0; i < 20; i += 1) { tkhd.push(0); }
     tkhd[3] = 3; tkhd[15] = 1;
-    List<int> trak_payload = new List<int>();
+    List<Tainted int> trak_payload = new List<Tainted int>();
     deadeye_mp4_test_push_box(trak_payload,'t','k','h','d',tkhd);
     for (int i = 0; i < mdia.len(); i += 1) { trak_payload.push(mdia[i]); }
-    List<int> trak = new List<int>();
+    List<Tainted int> trak = new List<Tainted int>();
     deadeye_mp4_test_push_box(trak,'t','r','a','k',trak_payload);
 
-    List<int> mvhd = new List<int>();
+    List<Tainted int> mvhd = new List<Tainted int>();
     for (int i = 0; i < 20; i += 1) { mvhd.push(0); }
     mvhd[14] = 3; mvhd[15] = 232;
-    List<int> moov_payload = new List<int>();
+    List<Tainted int> moov_payload = new List<Tainted int>();
     deadeye_mp4_test_push_box(moov_payload,'m','v','h','d',mvhd);
     for (int i = 0; i < trak.len(); i += 1) { moov_payload.push(trak[i]); }
-    List<int> moov = new List<int>();
+    List<Tainted int> moov = new List<Tainted int>();
     deadeye_mp4_test_push_box(moov,'m','o','o','v',moov_payload);
     deadeye_mp4_test_push_box(file,'m','o','o','v',moov_payload);
     deadeye_mp4_test_push_box(file,'m','d','a','t',deadeye_mp4_track_list_4(1, 2, 3, 4));
@@ -947,7 +947,7 @@ test "Deadeye connects trak handler, sample entry, tables and self-contained dat
 }
 
 test "Deadeye refuses MP4 parsing before work when track-slot capacity is below the 16-track reservation" {
-    List<int> file = deadeye_mp4_test_minimal_file();
+    List<Tainted int> file = deadeye_mp4_test_minimal_file();
     DeadeyeMp4BoxResult first = deadeye_mp4_box_read(file,0,file.len());
     DeadeyeMp4BoxResult movie_box = deadeye_mp4_box_read(
         file,first.box.end,file.len()
@@ -976,7 +976,7 @@ test "Deadeye refuses MP4 parsing before work when track-slot capacity is below 
 }
 
 test "Deadeye parser reserves resources before work and releases on budget failure" {
-    List<int> file = deadeye_mp4_test_minimal_file();
+    List<Tainted int> file = deadeye_mp4_test_minimal_file();
     DeadeyeMp4BoxResult first = deadeye_mp4_box_read(file,0,file.len());
     DeadeyeMp4BoxResult movie_box = deadeye_mp4_box_read(
         file,first.box.end,file.len()
@@ -1003,7 +1003,7 @@ test "Deadeye parser reserves resources before work and releases on budget failu
 }
 
 test "Deadeye refuses MP4 parsing before allocation when the live ledger is insufficient" {
-    List<int> file = deadeye_mp4_test_minimal_file();
+    List<Tainted int> file = deadeye_mp4_test_minimal_file();
     DeadeyeMp4BoxResult first = deadeye_mp4_box_read(file,0,file.len());
     DeadeyeMp4BoxResult movie_box = deadeye_mp4_box_read(
         file,first.box.end,file.len()
@@ -1029,7 +1029,7 @@ test "Deadeye refuses MP4 parsing before allocation when the live ledger is insu
 }
 
 test "Deadeye rejects track hierarchy mismatches and external data references" {
-    List<int> bad_handler = new List<int>();
+    List<Tainted int> bad_handler = new List<Tainted int>();
     bad_handler.push(0);
     bad_handler.push(0);
     bad_handler.push(0);
@@ -1058,13 +1058,13 @@ test "Deadeye rejects track hierarchy mismatches and external data references" {
         bad_handler,0,bad_handler.len()
     );
     assert(wrong.ok && wrong.handler == "vide");
-    List<int> external_url = new List<int>();
+    List<Tainted int> external_url = new List<Tainted int>();
     external_url.push(0);
     external_url.push(0);
     external_url.push(0);
     external_url.push(0);
     assert(!deadeye_mp4_validate_dinf(external_url,0,external_url.len()));
-    List<int> invalid_ref = new List<int>();
+    List<Tainted int> invalid_ref = new List<Tainted int>();
     invalid_ref.push(0);
     invalid_ref.push(0);
     invalid_ref.push(0);
@@ -1086,7 +1086,7 @@ test "Deadeye rejects track hierarchy mismatches and external data references" {
     invalid_ref.push(0);
     invalid_ref.push(1);
     assert(!deadeye_mp4_validate_dinf(invalid_ref,0,invalid_ref.len()));
-    List<int> external_ref = new List<int>();
+    List<Tainted int> external_ref = new List<Tainted int>();
     external_ref.push(0);
     external_ref.push(0);
     external_ref.push(0);

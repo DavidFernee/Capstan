@@ -1,6 +1,11 @@
 # Injection provenance: current checker correspondence
 
-**Status:** model of a restricted checker fragment; source correspondence is reviewed, not mechanised.
+**Status:** retired. On 25 December 2026 the laundering analysis this describes was deleted from
+`compiler/checker.cap`. Labelled types and `check_choices()` replaced it
+([IMPLICIT-FLOW-V0.1.md](../proposals/IMPLICIT-FLOW-V0.1.md), "As built"), and no Lean model of those
+exists yet. The rest of this document, the fixture and the Lean files are kept as the record of what was
+modelled: they say nothing about the current checker.  
+**Status before that:** model of a restricted checker fragment; source correspondence reviewed, not mechanised.
 **Source baseline:** checker laundering-analysis section reviewed at `07cff7b45c92610c201f048bb7c7b4fadb21cced` (2026-11-26).
 **Source file:** `compiler/checker.cap`; the exact laundering-analysis section is pinned in `verification/lean/fixtures/injection_checker_laundering_source.cap`.
 **Lean module:** `verification/lean/CapstanVerification/InjectionChecker.lean`.

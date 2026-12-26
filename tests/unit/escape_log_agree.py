@@ -18,7 +18,7 @@ ns = {}
 # b_escape_log returns stage 0's LogText marker class, which is defined with the join helpers.
 a = src.index("class _Log(str):")
 exec(src[a:src.index("\n", src.index('"""', a) + 3) + 1], ns)
-exec(src[src.index("def _utf8_seq"):src.index("def b_trust")], ns)
+exec(src[src.index("def _utf8_seq"):src.index("def b_taint(s)")], ns)
 work = tempfile.mkdtemp()
 c = os.path.join(work, "el.c")
 open(c, "w").write('#include "capstan_rt.h"\nstatic const char *f[] = {"x"};\n'

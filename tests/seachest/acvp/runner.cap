@@ -17,14 +17,17 @@
 
 // --- Fields ------------------------------------------------------------------------------
 
-List<List<int>> fields(Tainted line) {
-    List<List<int>> out = new List<List<int>>();
-    List<int> cur = new List<int>();
-    for (int i = 0; i < line.len(); i += 1) {
-        int c = line.at(i);
+List<List<Tainted int>> fields(Tainted line) {
+    List<List<Tainted int>> out = new List<List<Tainted int>>();
+    List<Tainted int> cur = new List<Tainted int>();
+    // Requests are ASCII, so a code point is a byte; anything else gives no fields and no answer.
+    List<Tainted int> bytes = new List<Tainted int>();
+    if (let ascii = utf8_decode_scalars(line, 1048576)) { bytes = ascii; }
+    for (int i = 0; i < bytes.len(); i += 1) {
+        Tainted int c = bytes[i];
         if (c == ' ') {
             out.push(cur);
-            cur = new List<int>();
+            cur = new List<Tainted int>();
         } else {
             cur.push(c);
         }
@@ -33,17 +36,19 @@ List<List<int>> fields(Tainted line) {
     return out;
 }
 
-int num(List<int> f) {
-    int v = 0;
+int num(List<Tainted int> f) {
+    Tainted int v = 0;
     for (int i = 0; i < f.len(); i += 1) {
-        int d = f[i] - '0';
+        Tainted int d = f[i] - '0';
         if (d < 0 || d > 9 || v > 100000000000) { return -1; }
         v = v * 10 + d;
     }
-    return v;
+    // The request is input; the service takes a plain number, so it is validated here.
+    if (let n = validate_int(int_to_str(v))) { return n; }
+    return -1;
 }
 
-int hexval(int c) {
+Tainted int hexval(Tainted int c) {
     if (c >= '0' && c <= '9') { return c - '0'; }
     if (c >= 'a' && c <= 'f') { return c - 'a' + 10; }
     if (c >= 'A' && c <= 'F') { return c - 'A' + 10; }
@@ -52,57 +57,71 @@ int hexval(int c) {
 
 // The bytes a hex field spells, or an empty list for "-". A malformed field gives the
 // empty list too; acvp.py never writes one.
-List<int> unhex(List<int> f) {
-    List<int> out = new List<int>();
+List<Tainted int> unhex(List<Tainted int> f) {
+    List<Tainted int> out = new List<Tainted int>();
     if (f.len() == 1 && f[0] == '-') { return out; }
     if (f.len() % 2 != 0) { return out; }
     for (int i = 0; i < f.len(); i += 2) {
-        int hi = hexval(f[i]);
-        int lo = hexval(f[i + 1]);
-        if (hi < 0 || lo < 0) { return new List<int>(); }
+        Tainted int hi = hexval(f[i]);
+        Tainted int lo = hexval(f[i + 1]);
+        if (hi < 0 || lo < 0) { return new List<Tainted int>(); }
         out.push(hi * 16 + lo);
     }
     return out;
 }
 
-string hex(List<int> b) {
+// A number of input as a plain one: validated, as the services take plain lengths.
+int num_of(Tainted int n) {
+    if (let v = validate_int(int_to_str(n))) { return v; }
+    return -1;
+}
+
+// One hexadecimal digit. Seachest's bytes are labelled as input, so the digit passes a validator
+// on its way to the output, which takes plain text.
+string hex_nibble(Tainted int d) {
+    Tainted int c = 48 + d;
+    if (d > 9) { c = 87 + d; }
+    if (let digit = validate_ident("x" + taint_char(c))) { return digit.slice(1, 2); }
+    return "?";
+}
+
+string hex(List<Tainted int> b) {
     if (b.len() == 0) { return "-"; }
-    string digits = "0123456789abcdef";
     List<string> parts = new List<string>();
     for (int i = 0; i < b.len(); i += 1) {
-        parts.push(digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1));
-        parts.push(digits.slice(b[i] & 15, (b[i] & 15) + 1));
+        parts.push(hex_nibble(b[i] >>> 4));
+        parts.push(hex_nibble(b[i] & 15));
     }
     return join(parts, "");
 }
 
-List<int> part(List<int> a, int from, int to) {
-    List<int> out = new List<int>();
-    for (int i = from; i < to; i += 1) { out.push(a[i]); }
+List<Tainted int> part(List<Tainted int> a, Tainted int from, Tainted int to) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (Tainted int i = from; i < to; i += 1) { out.push(a[i]); }
     return out;
 }
 
-List<int> cat(List<int> a, List<int> b) {
-    List<int> out = part(a, 0, a.len());
+List<Tainted int> cat(List<Tainted int> a, List<Tainted int> b) {
+    List<Tainted int> out = part(a, 0, a.len());
     for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
     return out;
 }
 
-string verdict(bool ok) {
+string verdict(Tainted bool ok) {
     if (ok) { return "1"; }
     return "0";
 }
 
 // --- Through the public services --------------------------------------------------------
 
-List<int> digest(SeachestModule m, int alg, List<int> msg) {
+List<Tainted int> digest(SeachestModule m, int alg, List<Tainted int> msg) {
     match (seachest_digest(m, alg, msg)) {
         case Ok(md, _a) { return md; }
-        case Error(_why) { return new List<int>(); }
+        case Error(_why) { return new List<Tainted int>(); }
     }
 }
 
-string op_digest(SeachestModule m, List<List<int>> f) {
+string op_digest(SeachestModule m, List<List<Tainted int>> f) {
     match (seachest_digest(m, num(f[1]), unhex(f[2]))) {
         case Ok(md, _a) { return hex(md); }
         case Error(why) { return "FAIL " + why; }
@@ -113,25 +132,25 @@ string op_digest(SeachestModule m, List<List<int>> f) {
 // three digests; the alternate version, used when the seed is not one digest long, cuts or
 // zero-pads that concatenation to the seed's length. SHA-3 (ACVP SHA-3 spec §6.2) hashes
 // the previous digest. One reply field per outer iteration.
-string op_digest_mct(SeachestModule m, List<List<int>> f) {
+string op_digest_mct(SeachestModule m, List<List<Tainted int>> f) {
     int alg = num(f[1]);
     int version = num(f[2]);
-    List<int> seed = unhex(f[3]);
-    int seed_len = seed.len();
+    List<Tainted int> seed = unhex(f[3]);
+    Tainted int seed_len = seed.len();
     List<string> out = new List<string>();
     bool sha3 = alg == SEACHEST_SHA3_256 || alg == SEACHEST_SHA3_512;
     for (int j = 0; j < 100; j += 1) {
         if (sha3) {
-            List<int> md = seed;
+            List<Tainted int> md = seed;
             for (int i = 0; i < 1000; i += 1) { md = digest(m, alg, md); }
             seed = md;
         } else {
-            List<int> a = seed;
-            List<int> b = seed;
-            List<int> c = seed;
-            List<int> md = seed;
+            List<Tainted int> a = seed;
+            List<Tainted int> b = seed;
+            List<Tainted int> c = seed;
+            List<Tainted int> md = seed;
             for (int i = 0; i < 1000; i += 1) {
-                List<int> msg = cat(cat(a, b), c);
+                List<Tainted int> msg = cat(cat(a, b), c);
                 if (version == 1) {
                     if (msg.len() >= seed_len) {
                         msg = part(msg, 0, seed_len);
@@ -152,7 +171,7 @@ string op_digest_mct(SeachestModule m, List<List<int>> f) {
     return join(out, " ");
 }
 
-string op_hmac(SeachestModule m, List<List<int>> f) {
+string op_hmac(SeachestModule m, List<List<Tainted int>> f) {
     int alg = num(f[1]);
     int tag_len = num(f[2]);
     SeachestMacKeyResult kr = seachest_mac_key_import_truncated(m, alg, unhex(f[3]), tag_len);
@@ -167,14 +186,14 @@ string op_hmac(SeachestModule m, List<List<int>> f) {
     }
 }
 
-string op_pbkdf2(SeachestModule m, List<List<int>> f) {
+string op_pbkdf2(SeachestModule m, List<List<Tainted int>> f) {
     match (seachest_pbkdf2(m, num(f[1]), unhex(f[4]), unhex(f[5]), num(f[2]), num(f[3]))) {
         case Ok(dk, _a) { return hex(dk); }
         case Error(why) { return "FAIL " + why; }
     }
 }
 
-string op_hkdf(SeachestModule m, List<List<int>> f) {
+string op_hkdf(SeachestModule m, List<List<Tainted int>> f) {
     match (seachest_hkdf(m, num(f[1]), unhex(f[3]), unhex(f[4]), unhex(f[5]), num(f[2]))) {
         case Ok(okm, _a) { return hex(okm); }
         case Error(why) { return "FAIL " + why; }
@@ -184,7 +203,7 @@ string op_hkdf(SeachestModule m, List<List<int>> f) {
 // The SP 800-56C one-step KDF: hash (256, 384 or 512) L z fixedInfo. SHA-384 goes through
 // the service, seachest_kdf; SHA-256 and SHA-512, which the service does not offer, through
 // the same internal function (kda.cap), so NIST's sample groups check the construction.
-string op_kda(SeachestModule m, List<List<int>> f) {
+string op_kda(SeachestModule m, List<List<Tainted int>> f) {
     int alg = num(f[1]);
     int n = num(f[2]);
     if (alg == 384) {
@@ -193,14 +212,14 @@ string op_kda(SeachestModule m, List<List<int>> f) {
             case Error(why) { return "FAIL " + why; }
         }
     }
-    List<int> out = sc_kda_onestep(alg, unhex(f[3]), unhex(f[4]), n);
+    List<Tainted int> out = sc_kda_onestep(alg, unhex(f[3]), unhex(f[4]), n);
     if (out.len() != n) { return "FAIL one-step KDF refused its parameters"; }
     return hex(out);
 }
 
 // AES-256-CMAC through the service: key msg; reply the 128-bit tag (the harness truncates
 // it for groups with shorter tags, a check of the construction outside the registration).
-string op_cmac(SeachestModule m, List<List<int>> f) {
+string op_cmac(SeachestModule m, List<List<Tainted int>> f) {
     match (seachest_cmac_key_import(m, unhex(f[1]))) {
         case Ok(key, _a) {
             match (seachest_cmac(m, key, unhex(f[2]))) {
@@ -214,7 +233,7 @@ string op_cmac(SeachestModule m, List<List<int>> f) {
 
 // AES-GMAC through the services. 22: key aad; reply iv tag (the module's own IV). 23: key iv
 // aad tag; reply 1 if it verifies, 0 if not.
-string op_gmac(SeachestModule m, List<List<int>> f, bool verify) {
+string op_gmac(SeachestModule m, List<List<Tainted int>> f, bool verify) {
     match (seachest_aead_key_import(m, unhex(f[1]))) {
         case Ok(key, _a) {
             if (!verify) {
@@ -223,8 +242,8 @@ string op_gmac(SeachestModule m, List<List<int>> f, bool verify) {
                     case Error(why) { return "FAIL " + why; }
                 }
             }
-            List<int> mac = unhex(f[2]);
-            List<int> tag = unhex(f[4]);
+            List<Tainted int> mac = unhex(f[2]);
+            List<Tainted int> tag = unhex(f[4]);
             for (int i = 0; i < tag.len(); i += 1) { mac.push(tag[i]); }
             match (seachest_gmac_verify(m, key, unhex(f[3]), mac)) {
                 case Ok(valid, _c) {
@@ -240,13 +259,13 @@ string op_gmac(SeachestModule m, List<List<int>> f, bool verify) {
 
 // AES-256-GCM encryption with the module's own 96-bit IV (ACVP ivGen "internal"): reply
 // iv ct tag.
-string op_gcm_seal(SeachestModule m, List<List<int>> f) {
+string op_gcm_seal(SeachestModule m, List<List<Tainted int>> f) {
     match (seachest_aead_key_import(m, unhex(f[1]))) {
         case Ok(key, _a) {
-            List<int> pt = unhex(f[3]);
+            List<Tainted int> pt = unhex(f[3]);
             match (seachest_aead_seal(m, key, unhex(f[2]), pt)) {
                 case Ok(sealed, _b) {
-                    int n = sealed.len();
+                    Tainted int n = sealed.len();
                     return hex(part(sealed, 0, 12)) + " " + hex(part(sealed, 12, n - 16)) + " " + hex(part(sealed, n - 16, n));
                 }
                 case Error(why) { return "FAIL " + why; }
@@ -256,10 +275,10 @@ string op_gcm_seal(SeachestModule m, List<List<int>> f) {
     }
 }
 
-string op_gcm_open(SeachestModule m, List<List<int>> f) {
+string op_gcm_open(SeachestModule m, List<List<Tainted int>> f) {
     match (seachest_aead_key_import(m, unhex(f[1]))) {
         case Ok(key, _a) {
-            List<int> sealed = cat(cat(unhex(f[2]), unhex(f[4])), unhex(f[5]));
+            List<Tainted int> sealed = cat(cat(unhex(f[2]), unhex(f[4])), unhex(f[5]));
             match (seachest_aead_open(m, key, unhex(f[3]), sealed)) {
                 case Ok(pt, _b) { return "1 " + hex(pt); }
                 case Error(why) {
@@ -279,25 +298,25 @@ int sig_kind(int curve) {
 
 // ECDSA sigGen: generate one key per test group through the service and keep it for the
 // group's messages. Reply qx qy.
-string op_ecdsa_key(SeachestModule m, List<SeachestSigningKey> held, List<List<int>> f) {
+string op_ecdsa_key(SeachestModule m, List<SeachestSigningKey> held, List<List<Tainted int>> f) {
     int curve = num(f[1]);
     match (seachest_signing_key_generate(m, sig_kind(curve))) {
         case Ok(key, _a) {
             while (held.len() > 0) { held.pop(); }
             held.push(key);
-            List<int> pub = seachest_signing_public_key(key);
-            int half = pub.len() / 2;
+            List<Tainted int> pub = seachest_signing_public_key(key);
+            Tainted int half = pub.len() / 2;
             return hex(part(pub, 0, half)) + " " + hex(part(pub, half, pub.len()));
         }
         case Error(why) { return "FAIL " + why; }
     }
 }
 
-string op_ecdsa_sign(SeachestModule m, List<SeachestSigningKey> held, List<List<int>> f) {
+string op_ecdsa_sign(SeachestModule m, List<SeachestSigningKey> held, List<List<Tainted int>> f) {
     if (held.len() != 1) { return "FAIL no key"; }
-    match (seachest_sign(m, held[0], unhex(f[1]), new List<int>())) {
+    match (seachest_sign(m, held[0], unhex(f[1]), new List<Tainted int>())) {
         case Ok(sig, _a) {
-            int half = sig.len() / 2;
+            Tainted int half = sig.len() / 2;
             return hex(part(sig, 0, half)) + " " + hex(part(sig, half, sig.len()));
         }
         case Error(why) { return "FAIL " + why; }
@@ -305,18 +324,18 @@ string op_ecdsa_sign(SeachestModule m, List<SeachestSigningKey> held, List<List<
 }
 
 // Left-pads b with zeros to n bytes; a longer b is left alone (and so rejected later).
-List<int> pad(List<int> b, int n) {
-    List<int> out = new List<int>();
-    for (int i = b.len(); i < n; i += 1) { out.push(0); }
+List<Tainted int> pad(List<Tainted int> b, Tainted int n) {
+    List<Tainted int> out = new List<Tainted int>();
+    for (Tainted int i = b.len(); i < n; i += 1) { out.push(0); }
     return cat(out, b);
 }
 
-string op_ecdsa_verify(SeachestModule m, List<List<int>> f) {
+string op_ecdsa_verify(SeachestModule m, List<List<Tainted int>> f) {
     int curve = num(f[1]);
     int n = curve / 8;
-    List<int> pub = cat(pad(unhex(f[2]), n), pad(unhex(f[3]), n));
-    List<int> sig = cat(pad(unhex(f[5]), n), pad(unhex(f[6]), n));
-    match (seachest_verify(m, sig_kind(curve), pub, unhex(f[4]), new List<int>(), sig)) {
+    List<Tainted int> pub = cat(pad(unhex(f[2]), n), pad(unhex(f[3]), n));
+    List<Tainted int> sig = cat(pad(unhex(f[5]), n), pad(unhex(f[6]), n));
+    match (seachest_verify(m, sig_kind(curve), pub, unhex(f[4]), new List<Tainted int>(), sig)) {
         case Ok(valid, _a) { return verdict(valid); }
         case Error(why) { return "FAIL " + why; }
     }
@@ -324,8 +343,8 @@ string op_ecdsa_verify(SeachestModule m, List<List<int>> f) {
 
 // RSA signature verification: scheme n e msg sig. The signature is padded on the left to
 // the modulus's length, as FIPS 186-5 writes it.
-string op_rsa_verify(SeachestModule m, List<List<int>> f) {
-    List<int> n = unhex(f[2]);
+string op_rsa_verify(SeachestModule m, List<List<Tainted int>> f) {
+    List<Tainted int> n = unhex(f[2]);
     match (seachest_rsa_verify(m, num(f[1]), n, unhex(f[3]), unhex(f[4]), pad(unhex(f[5]), n.len()))) {
         case Ok(valid, _a) { return verdict(valid); }
         case Error(why) { return "FAIL " + why; }
@@ -341,7 +360,7 @@ ScEcCurve curve_of(int bits) {
 
 // A key pair by testing candidates (FIPS 186-5 A.4.2), each candidate drawn from the
 // module's DRBG through seachest_random. Reply d qx qy.
-string op_ec_keygen(SeachestModule m, List<List<int>> f) {
+string op_ec_keygen(SeachestModule m, List<List<Tainted int>> f) {
     ScEcCurve c = curve_of(num(f[1]));
     int nbytes = num(f[1]) / 8;
     for (int tries = 0; tries < 64; tries += 1) {
@@ -356,29 +375,29 @@ string op_ec_keygen(SeachestModule m, List<List<int>> f) {
     return "FAIL no candidate accepted";
 }
 
-string op_ec_keyver(List<List<int>> f) {
+string op_ec_keyver(List<List<Tainted int>> f) {
     int n = num(f[1]) / 8;
-    List<int> qx = unhex(f[2]);
-    List<int> qy = unhex(f[3]);
+    List<Tainted int> qx = unhex(f[2]);
+    List<Tainted int> qy = unhex(f[3]);
     if (qx.len() > n || qy.len() > n) { return "0"; }
     return verdict(sc_ec_public_key_valid(curve_of(num(f[1])), pad(qx, n), pad(qy, n)));
 }
 
 // KAS-ECC-SSC ephemeral unified, AFT: a fresh key pair and Z with the peer's public key.
 // Reply qx qy z.
-string op_ecdh_aft(SeachestModule m, List<List<int>> f) {
+string op_ecdh_aft(SeachestModule m, List<List<Tainted int>> f) {
     int bits = num(f[1]);
     int n = bits / 8;
     string pair = op_ec_keygen(m, f);
     if (pair.len() >= 4 && pair.slice(0, 4) == "FAIL") { return pair; }
     // Re-derive from the hex reply: d is the first field.
-    List<List<int>> got = new List<List<int>>();
-    List<int> cur = new List<int>();
+    List<List<Tainted int>> got = new List<List<Tainted int>>();
+    List<Tainted int> cur = new List<Tainted int>();
     for (int i = 0; i < pair.len(); i += 1) {
-        if (pair.at(i) == ' ') { got.push(cur); cur = new List<int>(); } else { cur.push(pair.at(i)); }
+        if (pair.at(i) == ' ') { got.push(cur); cur = new List<Tainted int>(); } else { cur.push(pair.at(i)); }
     }
     got.push(cur);
-    List<int> d = unhex(got[0]);
+    List<Tainted int> d = unhex(got[0]);
     ScEcdhResult z = sc_ecdh_shared_secret(curve_of(bits), d, pad(unhex(f[2]), n), pad(unhex(f[3]), n));
     sc_ct_wipe(d);
     if (!z.ok) { return "FAIL " + z.reason; }
@@ -386,7 +405,7 @@ string op_ecdh_aft(SeachestModule m, List<List<int>> f) {
 }
 
 // KAS-ECC-SSC VAL: Z from the given private key and the peer's public key, or FAIL.
-string op_ecdh_val(List<List<int>> f) {
+string op_ecdh_val(List<List<Tainted int>> f) {
     int bits = num(f[1]);
     int n = bits / 8;
     ScEcdhResult z = sc_ecdh_shared_secret(curve_of(bits), pad(unhex(f[2]), n), pad(unhex(f[3]), n), pad(unhex(f[4]), n));
@@ -400,7 +419,7 @@ ScMlkemParams mlkem_of(int k) {
     return sc_mlkem_1024();
 }
 
-string op_mlkem(List<List<int>> f) {
+string op_mlkem(List<List<Tainted int>> f) {
     int what = num(f[1]);
     ScMlkemParams p = mlkem_of(num(f[2]));
     if (what == 0) {
@@ -429,7 +448,7 @@ ScMldsaParams mldsa_of(int k) {
 
 // ML-DSA. what 0: keyGen seed. 1: sign (mode 0 pure with context, 1 internal M', 2 external
 // mu) sk msg ctx rnd ("-": drawn from the DRBG). 2: verify, same modes, pk msg ctx sig.
-string op_mldsa(SeachestModule m, List<List<int>> f) {
+string op_mldsa(SeachestModule m, List<List<Tainted int>> f) {
     int what = num(f[1]);
     ScMldsaParams p = mldsa_of(num(f[2]));
     if (what == 0) {
@@ -437,13 +456,13 @@ string op_mldsa(SeachestModule m, List<List<int>> f) {
         return hex(keys.pk) + " " + hex(keys.sk);
     }
     int mode = num(f[3]);
-    List<int> key = unhex(f[4]);
-    List<int> msg = unhex(f[5]);
-    List<int> ctx = unhex(f[6]);
+    List<Tainted int> key = unhex(f[4]);
+    List<Tainted int> msg = unhex(f[5]);
+    List<Tainted int> ctx = unhex(f[6]);
     if (what == 1) {
         // rnd: 32 zero bytes for the deterministic variant, the vector's own for replay,
         // or "-" for the hedged variant, which draws it from the module's DRBG.
-        List<int> rnd = unhex(f[7]);
+        List<Tainted int> rnd = unhex(f[7]);
         if (rnd.len() == 0) {
             match (seachest_random(m, 32)) {
                 case Ok(r, _a) { rnd = r; }
@@ -456,7 +475,7 @@ string op_mldsa(SeachestModule m, List<List<int>> f) {
         if (!s.ok) { return "FAIL signing refused"; }
         return hex(s.sig);
     }
-    List<int> sig = unhex(f[7]);
+    List<Tainted int> sig = unhex(f[7]);
     if (mode == 1) { return verdict(sc_mldsa_verify(p, key, msg, sig)); }
     if (mode == 2) { return verdict(sc_mldsa_verify_mu(p, key, msg, sig)); }
     // Pure verification of ML-DSA-87, the parameter set Seachest offers, goes through the
@@ -473,18 +492,20 @@ string op_mldsa(SeachestModule m, List<List<int>> f) {
 // CTR_DRBG (AES-256, derivation function) with caller-supplied entropy: nbytes entropy nonce perso, then steps
 // "R entropy addl" (reseed) or "G addl prEntropy" (generate; prediction resistance when
 // prEntropy is given). Reply: the last generate's output.
-string op_drbg(List<List<int>> f) {
+string op_drbg(List<List<Tainted int>> f) {
     int n = num(f[1]);
     ScDrbg d = sc_drbg_instantiate(unhex(f[2]), unhex(f[3]), unhex(f[4]));
     if (!sc_drbg_live(d)) { return "FAIL instantiate refused"; }
-    List<int> last = new List<int>();
+    List<Tainted int> last = new List<Tainted int>();
     int i = 5;
     while (i + 2 < f.len()) {
         if (f[i].len() == 1 && f[i][0] == 'R') {
             if (!sc_drbg_reseed(d, unhex(f[i + 1]), unhex(f[i + 2]))) { return "FAIL reseed refused"; }
         } else {
-            List<int> pr = unhex(f[i + 2]);
-            match (sc_drbg_generate(d, n, unhex(f[i + 1]), pr.len() > 0, pr)) {
+            List<Tainted int> pr = unhex(f[i + 2]);
+            // Prediction resistance or not, chosen as the request says: a plain choice, validated.
+            bool resist = num_of(pr.len()) > 0;
+            match (sc_drbg_generate(d, n, unhex(f[i + 1]), resist, pr)) {
                 case Ok(bytes) { last = bytes; }
                 case ReseedRequired { return "FAIL reseed required"; }
                 case Error(why) { return "FAIL " + why; }
@@ -502,7 +523,7 @@ string op_drbg(List<List<int>> f) {
 // the module's state and runs the key-wrapping self-test. Request: op, 1 for KWP or 0 for
 // KW, key, payload or wrapped text. Wrap replies with the wrapped text; unwrap with
 // "1 payload" or "0" when the integrity check fails.
-string op_kw(SeachestModule m, List<List<int>> f, bool unwrap) {
+string op_kw(SeachestModule m, List<List<Tainted int>> f, bool unwrap) {
     match (seachest_wrap_key_import(m, unhex(f[2]))) {
         case Ok(_kek, _a) {
             bool padded = num(f[1]) == 1;
@@ -526,7 +547,7 @@ string op_kw(SeachestModule m, List<List<int>> f, bool unwrap) {
 
 // --- Main ---------------------------------------------------------------------------------
 
-string answer(SeachestModule m, List<SeachestSigningKey> held, List<List<int>> f) {
+string answer(SeachestModule m, List<SeachestSigningKey> held, List<List<Tainted int>> f) {
     int op = num(f[0]);
     if (op == 1) { return op_digest(m, f); }
     if (op == 2) { return op_digest_mct(m, f); }

@@ -1,37 +1,38 @@
-// Differential driver for lib/std/json.cap (run by tests/std/json_diff.py). Input: records of a
-// two-byte big-endian length and that many bytes. Output: one line per record, "ERR" or a
-// structural dump: n, t, f, #<number bytes>, s<decoded bytes>, [a,b], {k:v,...}, bytes as decimals.
+// Differential driver for lib/std/json.cap (run by tests/std/json_diff.py). Input: one
+// record a line, its bytes in hexadecimal. Output: one line per record, "ERR" or a structural
+// dump: n, t, f, #<number bytes>, s<decoded bytes>, [a,b], {k:v,...}, bytes in hexadecimal.
 
 import std "json";
+import std "encoding";
+import std "text";
 
-// The bytes of t as dot-separated decimal values (printing numbers keeps untrusted bytes from
-// ever becoming trusted text).
-string hex(Tainted t) {
-    List<string> parts = new List<string>();
-    for (int i = 0; i < t.len(); i += 1) { parts.push(int_to_str(t.at(i))); }
-    return join(parts, ".");
-}
+// The bytes of t in hexadecimal, for the dump.
+LogText hex(Tainted t) { return escape_log(enc_hex(t)); }
 
-string dump(JsonValue v) {
+LogText dump(JsonValue v) {
     match (v) {
-        case Null { return "n"; }
+        case Null { return escape_log("n"); }
         case Bool(b) {
-            if (b) { return "t"; }
-            return "f";
+            if (b) { return escape_log("t"); }
+            return escape_log("f");
         }
-        case Number(text) { return "#" + hex(text); }
-        case Str(s) { return "s" + hex(s); }
+        case Number(text) { return escape_log("#") + hex(text); }
+        case Str(s) { return escape_log("s") + hex(s); }
         case Arr(items) {
-            List<string> parts = new List<string>();
-            for (int i = 0; i < items.len(); i += 1) { parts.push(dump(items[i])); }
-            return "[" + join(parts, ",") + "]";
+            LogText out = escape_log("[");
+            for (int i = 0; i < items.len(); i += 1) {
+                if (i > 0) { out = out + ","; }
+                out = out + dump(items[i]);
+            }
+            return out + "]";
         }
         case Obj(members) {
-            List<string> parts = new List<string>();
+            LogText out = escape_log("{");
             for (int i = 0; i < members.len(); i += 1) {
-                parts.push("s" + hex(members[i].name) + ":" + dump(members[i].value));
+                if (i > 0) { out = out + ","; }
+                out = out + "s" + hex(members[i].name) + ":" + dump(members[i].value);
             }
-            return "{" + join(parts, ",") + "}";
+            return out + "}";
         }
     }
 }
@@ -42,11 +43,13 @@ int main() {
     Tainted? arg_file_0 = none;
     if (let arg_dir_0 = host_arg_parent(0, "read")) { if (let arg_name_0 = arg_name(0)) { arg_file_0 = dir_read(arg_dir_0, arg_name_0, 16777216); } }
     if (let data = arg_file_0) {
-        int i = 0;
-        while (i + 2 <= data.len()) {
-            int n = (data.at(i) << 8) | data.at(i + 1);
-            Tainted r = data.slice(i + 2, i + 2 + n);
-            i += 2 + n;
+        // One document per line in hexadecimal; the input ends with a line break, so its last
+        // part is empty.
+        List<Tainted> lines = new List<Tainted>();
+        if (let parts = text_split(data, 10, TEXT_MAX_PARTS)) { lines = parts; }
+        for (int i = 0; i + 1 < lines.len(); i += 1) {
+            Tainted r = taint("");
+            if (let bytes = enc_hex_decode(lines[i], 1048576)) { r = bytes; }
             match (jv_parse(r, jv_limits())) {
                 case Ok(v) { println(dump(v)); }
                 case Err(_e) { println("ERR"); }

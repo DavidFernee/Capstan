@@ -19,6 +19,9 @@ import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import e2e_trees  # noqa: E402
+
 BASE = 0x400000
 
 
@@ -58,17 +61,8 @@ def main():
         if r.returncode != 0:
             print("e2e_tv: " + n + ": " + r.stdout.strip()[-300:])
             return 1
-        trees.append(n + "\t" + r.stdout.strip().splitlines()[-1])
-    tf = os.path.join(tmp, "e2e_trees.txt")
-    with open(tf, "w") as fh:
-        fh.write("\n".join(trees) + "\n")
-    r = subprocess.run([os.path.join(root, "bin", "capstan"), "run", os.path.join(root, "lib", "hol", "e2e_model.cap"), "--", tf], capture_output=True, text=True)
-    model = {}
-    for line in r.stdout.splitlines():
-        if "\t" in line:
-            k, v = line.split("\t", 1)
-            if k in native:
-                model[k] = v
+        trees.append((n,) + tuple(r.stdout.strip().splitlines()[-1].split("\t", 1)))
+    model = e2e_trees.run_model(root, tmp, trees)
     bad = 0
 
     def differs(mb, nb):

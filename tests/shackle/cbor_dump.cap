@@ -5,21 +5,27 @@
 // " =" if re-encoding the tree canonically reproduces the input exactly, or
 // " ~" if not. A rejected item prints "error: " and the reason.
 
+// A number of input for the output, which takes plain text: validated as a number.
+string num(Tainted int n) {
+    if (let v = validate_int(int_to_str(n))) { return int_to_str(v); }
+    return "?";
+}
+
 string cbor_dump_bytes(Tainted b) {
     List<string> out = new List<string>();
-    for (int i = 0; i < b.len(); i += 1) { out.push(int_to_str(b.at(i))); }
+    for (int i = 0; i < b.len(); i += 1) { out.push(num(text_byte(b, i))); }
     return join(out, ".");
 }
 
 // Each node is read only through the checked accessors. A none here would be a decoder
 // defect: it prints a marker line, which no expected output contains, so the check fails.
-int dump_int(CborDoc d, int n) {
+Tainted int dump_int(CborDoc d, int n) {
     if (let v = cbor_get_int(d, n)) { return v; }
     println("accessor defect: int");
     return 0;
 }
 
-int dump_count(CborDoc d, int n) {
+Tainted int dump_count(CborDoc d, int n) {
     if (let v = cbor_get_count(d, n)) { return v; }
     println("accessor defect: count");
     return 0;
@@ -34,7 +40,7 @@ Tainted dump_string(CborDoc d, int n) {
 
 string cbor_dump_node(CborDoc d, int n) {
     int k = cbor_kind(d, n);
-    if (k == CBOR_UINT || k == CBOR_NEGINT) { return int_to_str(dump_int(d, n)); }
+    if (k == CBOR_UINT || k == CBOR_NEGINT) { return num(dump_int(d, n)); }
     if (k == CBOR_BYTES) { return "b[" + cbor_dump_bytes(dump_string(d, n)) + "]"; }
     if (k == CBOR_TEXT) { return "t[" + cbor_dump_bytes(dump_string(d, n)) + "]"; }
     if (k == CBOR_FALSE) { return "false"; }
@@ -74,7 +80,7 @@ Tainted cbor_reencode(CborDoc d, int n) {
     return taint("");
 }
 
-int hex_value(int c) {
+Tainted int hex_value(Tainted int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
     if (c >= 97 && c <= 102) { return c - 87; }
     if (c >= 65 && c <= 70) { return c - 55; }
@@ -92,8 +98,8 @@ int main() {
         if (line.len() % 2 != 0) { return 2; }
         List<Tainted> raw = new List<Tainted>();
         for (int i = 0; i < line.len(); i += 2) {
-            int hi = hex_value(line.at(i));
-            int lo = hex_value(line.at(i + 1));
+            Tainted int hi = hex_value(text_byte(line, i));
+            Tainted int lo = hex_value(text_byte(line, i + 1));
             if (hi < 0 || lo < 0) { return 2; }
             raw.push(taint_char(hi * 16 + lo));
         }

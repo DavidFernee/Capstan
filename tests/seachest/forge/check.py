@@ -5,7 +5,7 @@
 
 Seachest's result enums carry the approved-service indicator (SeachestDigest.Ok(digest,
 approved), ...). If a caller could construct one, it could forge an approved result:
-`SeachestDigest d = SeachestDigest.Ok(new List<int>(), true);`. Every enum Seachest declares may
+`SeachestDigest d = SeachestDigest.Ok(new List<Tainted int>(), true);`. Every enum Seachest declares may
 be constructed only in its declaring file (its public result enums are `opaque enum`; the checker
 also treats every other enum of Seachest so), and elsewhere only matched.
 
@@ -67,7 +67,7 @@ def main():
         # Matching is how a caller uses a result: still allowed.
         ok = os.path.join(d, "match.cap")
         open(ok, "w").write("void main() { SeachestModule m = seachest_open(); "
-                            "match (seachest_sha256(m, new List<int>())) { case Ok(dg, a) { println(to_text(dg.len()) + to_text(a)); } "
+                            "match (seachest_sha256(m, new List<Tainted int>())) { case Ok(dg, a) { println(to_text(dg.len()) + to_text(a)); } "
                             "case Error(why) { println(why); } } }\n")
         r = run([capstanc, "check", api, ok])
         if r.returncode != 0:

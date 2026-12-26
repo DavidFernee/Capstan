@@ -33,78 +33,78 @@ export struct FontReader {
     Tainted b;
     bool ok;
 
-    int u8(int at) {
+    Tainted int u8(Tainted int at) {
         if (at < 0 || at >= self.b.len()) {
             self.ok = false;
             return 0;
         }
-        return self.b.at(at);
+        return byte_at(self.b, at);
     }
 
-    int u16(int at) { return (self.u8(at) << 8) | self.u8(at + 1); }
+    Tainted int u16(Tainted int at) { return (self.u8(at) << 8) | self.u8(at + 1); }
 
-    int i16(int at) {
-        int v = self.u16(at);
+    Tainted int i16(Tainted int at) {
+        Tainted int v = self.u16(at);
         if (v >= 32768) { return v - 65536; }
         return v;
     }
 
-    int u32(int at) { return (self.u16(at) << 16) | self.u16(at + 2); }
+    Tainted int u32(Tainted int at) { return (self.u16(at) << 16) | self.u16(at + 2); }
 }
 
 export struct Font {
     FontReader r;
-    int units_per_em;
-    int ascent;             // font units, positive up
-    int descent;            // font units, negative
-    int line_gap;
-    int num_glyphs;
-    int num_hmetrics;
-    int loca_long;
-    int t_head;
-    int head_len;
-    int t_hhea;
-    int hhea_len;
-    int t_maxp;
-    int maxp_len;
-    int t_cmap;
-    int cmap_len;
-    int cmap_at;            // the chosen cmap subtable
-    int cmap_sub_len;
+    Tainted int units_per_em;
+    Tainted int ascent;             // font units, positive up
+    Tainted int descent;            // font units, negative
+    Tainted int line_gap;
+    Tainted int num_glyphs;
+    Tainted int num_hmetrics;
+    Tainted int loca_long;
+    Tainted int t_head;
+    Tainted int head_len;
+    Tainted int t_hhea;
+    Tainted int hhea_len;
+    Tainted int t_maxp;
+    Tainted int maxp_len;
+    Tainted int t_cmap;
+    Tainted int cmap_len;
+    Tainted int cmap_at;            // the chosen cmap subtable
+    Tainted int cmap_sub_len;
     int cmap_format;
-    int t_loca;
-    int loca_len;
-    int t_glyf;
-    int glyf_len;
-    int t_hmtx;
-    int hmtx_len;
+    Tainted int t_loca;
+    Tainted int loca_len;
+    Tainted int t_glyf;
+    Tainted int glyf_len;
+    Tainted int t_hmtx;
+    Tainted int hmtx_len;
     Map<GlyphMask> cache;
     int cached;
-    int cached_pixels;
+    Tainted int cached_pixels;
 }
 
 // One rasterised glyph: an alpha mask whose top-left pixel is at (left, top)
 // relative to the pen position on the baseline.
 export struct GlyphMask {
-    int left;
-    int top;
-    int w;
-    int h;
-    List<int> alpha;
+    Tainted int left;
+    Tainted int top;
+    Tainted int w;
+    Tainted int h;
+    List<Tainted int> alpha;
 }
 
-export bool glyph_points_fit(int remaining, int requested) {
+export Tainted bool glyph_points_fit(Tainted int remaining, Tainted int requested) {
     return remaining >= 0 && requested >= 0 && requested <= remaining;
 }
 
-export bool glyph_component_available(int remaining) { return remaining > 0; }
+export Tainted bool glyph_component_available(Tainted int remaining) { return remaining > 0; }
 
-export bool glyph_mask_size_valid(int w, int h) {
+export Tainted bool glyph_mask_size_valid(Tainted int w, Tainted int h) {
     if (w < 1 || h < 1) { return false; }
     return w <= MAX_GLYPH_MASK_PIXELS / h;
 }
 
-export bool glyph_cache_fits(int current, int added) {
+export Tainted bool glyph_cache_fits(Tainted int current, Tainted int added) {
     if (current < 0 || added < 0 || current > MAX_CACHED_GLYPH_PIXELS) { return false; }
     return added <= MAX_CACHED_GLYPH_PIXELS - current;
 }
@@ -113,14 +113,14 @@ export int tag_of(string t) { return (t.at(0) << 24) | (t.at(1) << 16) | (t.at(2
 
 // Offset of table `tag`, checked to lie within the file with at least `min_len`
 // bytes, or -1. Its length goes to lens[0].
-int find_table(FontReader r, string tag, int min_len, List<int> lens) {
+Tainted int find_table(FontReader r, string tag, int min_len, List<Tainted int> lens) {
     int want = tag_of(tag);
-    int n = r.u16(4);
+    Tainted int n = r.u16(4);
     for (int i = 0; i < n; i += 1) {
         int rec = 12 + 16 * i;
         if (r.u32(rec) == want) {
-            int off = r.u32(rec + 8);
-            int len = r.u32(rec + 12);
+            Tainted int off = r.u32(rec + 8);
+            Tainted int len = r.u32(rec + 12);
             if (!r.ok || len < min_len || off < 0 || off > r.b.len() || len > r.b.len() - off) { return -1; }
             lens[0] = len;
             return off;
@@ -134,21 +134,21 @@ int find_table(FontReader r, string tag, int min_len, List<int> lens) {
 // rejected. The table-count cap bounds the pairwise overlap check.
 export bool font_directory_valid(FontReader r) {
     if (r.b.len() < 12) { return false; }
-    int count = r.u16(4);
+    Tainted int count = r.u16(4);
     if (count > MAX_FONT_TABLES || count > (r.b.len() - 12) / 16) { return false; }
-    int directory_end = 12 + 16 * count;
+    Tainted int directory_end = 12 + 16 * count;
     for (int i = 0; i < count; i += 1) {
         int rec = 12 + 16 * i;
-        int tag = r.u32(rec);
-        int off = r.u32(rec + 8);
-        int len = r.u32(rec + 12);
+        Tainted int tag = r.u32(rec);
+        Tainted int off = r.u32(rec + 8);
+        Tainted int len = r.u32(rec + 12);
         if (!r.ok || (len > 0 && off < directory_end) || off > r.b.len() ||
             len > r.b.len() - off || off % 4 != 0) { return false; }
         for (int j = 0; j < i; j += 1) {
             int prior = 12 + 16 * j;
-            int prior_tag = r.u32(prior);
-            int prior_off = r.u32(prior + 8);
-            int prior_len = r.u32(prior + 12);
+            Tainted int prior_tag = r.u32(prior);
+            Tainted int prior_off = r.u32(prior + 8);
+            Tainted int prior_len = r.u32(prior + 12);
             if (!r.ok || tag == prior_tag) { return false; }
             if (len > 0 && prior_len > 0 &&
                 off < prior_off + prior_len && prior_off < off + len) { return false; }
@@ -159,29 +159,29 @@ export bool font_directory_valid(FontReader r) {
 
 // A nested range must belong to its declared parent table, not merely to the
 // complete font file. Subtraction-based checks avoid overflowing offset + length.
-export bool font_span_fits(int start, int length, int at, int needed) {
+export Tainted bool font_span_fits(Tainted int start, Tainted int length, Tainted int at, Tainted int needed) {
     if (start < 0 || length < 0 || at < start || needed < 0) { return false; }
-    int relative = at - start;
+    Tainted int relative = at - start;
     return relative <= length && needed <= length - relative;
 }
 
 // Validate the declared length and fixed-size arrays of a supported cmap subtable.
 // The result is its validated length, or -1. Unsupported formats are not interpreted,
 // but their encoding-record offsets still need a two-byte format field in cmap.
-int cmap_subtable_length(FontReader r, int cmap, int cmap_len, int at, int format) {
+Tainted int cmap_subtable_length(FontReader r, Tainted int cmap, Tainted int cmap_len, Tainted int at, Tainted int format) {
     if (!font_span_fits(cmap, cmap_len, at, 2)) { return -1; }
     if (format == 12) {
         if (!font_span_fits(cmap, cmap_len, at, 16)) { return -1; }
-        int length = r.u32(at + 4);
+        Tainted int length = r.u32(at + 4);
         if (length < 16 || !font_span_fits(cmap, cmap_len, at, length)) { return -1; }
-        int groups = r.u32(at + 12);
+        Tainted int groups = r.u32(at + 12);
         if (groups > 1000000 || groups > (length - 16) / 12) { return -1; }
         return length;
     }
     if (format == 4) {
         if (!font_span_fits(cmap, cmap_len, at, 14)) { return -1; }
-        int length = r.u16(at + 2);
-        int segx2 = r.u16(at + 6);
+        Tainted int length = r.u16(at + 2);
+        Tainted int segx2 = r.u16(at + 6);
         if (length < 16 || (segx2 & 1) != 0 || segx2 < 2) { return -1; }
         if (!font_span_fits(cmap, cmap_len, at, length)) { return -1; }
         if (segx2 > (length - 16) / 4) { return -1; }
@@ -193,54 +193,54 @@ int cmap_subtable_length(FontReader r, int cmap, int cmap_len, int at, int forma
 export Font? font_load(Tainted data) {
     if (data.len() < 12 || data.len() > MAX_FONT_BYTES) { return none; }
     FontReader r = new FontReader{b: data, ok: true};
-    int version = r.u32(0);
+    Tainted int version = r.u32(0);
     if (version != 0x00010000 && version != tag_of("true")) { return none; }
-    int table_count = r.u16(4);
+    Tainted int table_count = r.u16(4);
     if (table_count > MAX_FONT_TABLES || table_count > (r.b.len() - 12) / 16) { return none; }
     if (!font_directory_valid(r)) { return none; }
-    List<int> head_size = new List<int>(); head_size.push(0);
-    List<int> hhea_size = new List<int>(); hhea_size.push(0);
-    List<int> maxp_size = new List<int>(); maxp_size.push(0);
-    List<int> cmap_size = new List<int>(); cmap_size.push(0);
-    List<int> loca_size = new List<int>(); loca_size.push(0);
-    List<int> hmtx_size = new List<int>(); hmtx_size.push(0);
-    List<int> glyf_size = new List<int>(); glyf_size.push(0);
-    int head = find_table(r, "head", 54, head_size);
-    int hhea = find_table(r, "hhea", 36, hhea_size);
-    int maxp = find_table(r, "maxp", 6, maxp_size);
-    int cmap = find_table(r, "cmap", 4, cmap_size);
-    int loca = find_table(r, "loca", 0, loca_size);
-    int hmtx = find_table(r, "hmtx", 0, hmtx_size);
-    int glyf = find_table(r, "glyf", 0, glyf_size);
+    List<Tainted int> head_size = new List<Tainted int>(); head_size.push(0);
+    List<Tainted int> hhea_size = new List<Tainted int>(); hhea_size.push(0);
+    List<Tainted int> maxp_size = new List<Tainted int>(); maxp_size.push(0);
+    List<Tainted int> cmap_size = new List<Tainted int>(); cmap_size.push(0);
+    List<Tainted int> loca_size = new List<Tainted int>(); loca_size.push(0);
+    List<Tainted int> hmtx_size = new List<Tainted int>(); hmtx_size.push(0);
+    List<Tainted int> glyf_size = new List<Tainted int>(); glyf_size.push(0);
+    Tainted int head = find_table(r, "head", 54, head_size);
+    Tainted int hhea = find_table(r, "hhea", 36, hhea_size);
+    Tainted int maxp = find_table(r, "maxp", 6, maxp_size);
+    Tainted int cmap = find_table(r, "cmap", 4, cmap_size);
+    Tainted int loca = find_table(r, "loca", 0, loca_size);
+    Tainted int hmtx = find_table(r, "hmtx", 0, hmtx_size);
+    Tainted int glyf = find_table(r, "glyf", 0, glyf_size);
     if (head < 0 || hhea < 0 || maxp < 0 || cmap < 0 || loca < 0 || hmtx < 0 || glyf < 0) { return none; }
-    int upem = r.u16(head + 18);
-    int glyphs = r.u16(maxp + 4);
-    int metrics = r.u16(hhea + 34);
-    int loca_format = r.i16(head + 50);
+    Tainted int upem = r.u16(head + 18);
+    Tainted int glyphs = r.u16(maxp + 4);
+    Tainted int metrics = r.u16(hhea + 34);
+    Tainted int loca_format = r.i16(head + 50);
     if (upem < 16 || upem > 16384 || glyphs < 1 || metrics < 1 || metrics > glyphs) { return none; }
     if (loca_format != 0 && loca_format != 1) { return none; }
     int loca_entry_size = 2;
     if (loca_format == 1) { loca_entry_size = 4; }
     if (glyphs + 1 > loca_size[0] / loca_entry_size) { return none; }
-    int hmtx_required = 4 * metrics + 2 * (glyphs - metrics);
+    Tainted int hmtx_required = 4 * metrics + 2 * (glyphs - metrics);
     if (hmtx_required > hmtx_size[0]) { return none; }
     Font f = new Font{r: r, units_per_em: upem, ascent: r.i16(hhea + 4), descent: r.i16(hhea + 6), line_gap: r.i16(hhea + 8), num_glyphs: glyphs, num_hmetrics: metrics, loca_long: loca_format, t_head: head, head_len: head_size[0], t_hhea: hhea, hhea_len: hhea_size[0], t_maxp: maxp, maxp_len: maxp_size[0], t_cmap: cmap, cmap_len: cmap_size[0], cmap_at: -1, cmap_sub_len: 0, cmap_format: 0, t_loca: loca, loca_len: loca_size[0], t_glyf: glyf, glyf_len: glyf_size[0], t_hmtx: hmtx, hmtx_len: hmtx_size[0], cache: new Map<GlyphMask>(), cached: 0, cached_pixels: 0};
     // The encoding-record array itself must be wholly owned by cmap.
     if (!font_span_fits(cmap, f.cmap_len, cmap, 4)) { return none; }
-    int nsub = r.u16(cmap + 2);
+    Tainted int nsub = r.u16(cmap + 2);
     if (nsub > (f.cmap_len - 4) / 8) { return none; }
     // Validate every encoding-record offset, including records we do not support.
     // Select a validated Unicode format 12 subtable in preference to format 4.
     for (int s = 0; s < nsub; s += 1) {
-        int rec = cmap + 4 + 8 * s;
-        int platform = r.u16(rec);
-        int encoding = r.u16(rec + 2);
-        int relative = r.u32(rec + 4);
+        Tainted int rec = cmap + 4 + 8 * s;
+        Tainted int platform = r.u16(rec);
+        Tainted int encoding = r.u16(rec + 2);
+        Tainted int relative = r.u32(rec + 4);
         if (relative > f.cmap_len || 2 > f.cmap_len - relative) { return none; }
-        int at = cmap + relative;
-        int format = r.u16(at);
-        bool unicode = platform == 0 || (platform == 3 && (encoding == 1 || encoding == 10));
-        int sub_len = cmap_subtable_length(r, cmap, f.cmap_len, at, format);
+        Tainted int at = cmap + relative;
+        Tainted int format = r.u16(at);
+        Tainted bool unicode = platform == 0 || (platform == 3 && (encoding == 1 || encoding == 10));
+        Tainted int sub_len = cmap_subtable_length(r, cmap, f.cmap_len, at, format);
         if (sub_len < 0) { return none; }
         if (unicode && format == 12) {
             f.cmap_at = at;
@@ -256,10 +256,10 @@ export Font? font_load(Tainted data) {
     // Validate the complete loca sequence once, not only glyphs eventually drawn.
     // Equal adjacent offsets are valid empty glyphs; descending or out-of-glyf
     // offsets are malformed and must reject the font at load time.
-    int previous = glyph_start(f, 0);
+    Tainted int previous = glyph_start(f, 0);
     if (!r.ok || previous != 0) { return none; }
     for (int g = 1; g <= f.num_glyphs; g += 1) {
-        int current = glyph_start(f, g);
+        Tainted int current = glyph_start(f, g);
         if (!r.ok || current < previous || current > f.glyf_len) { return none; }
         previous = current;
     }
@@ -267,19 +267,19 @@ export Font? font_load(Tainted data) {
 }
 
 // The glyph for code point cp, or 0 (the font's "missing" glyph).
-export int glyph_index(Font f, int cp) {
+export Tainted int glyph_index(Font f, Tainted int cp) {
     FontReader r = f.r;
-    int at = f.cmap_at;
+    Tainted int at = f.cmap_at;
     if (f.cmap_format == 12) {
-        int groups = r.u32(at + 12);
+        Tainted int groups = r.u32(at + 12);
         if (groups > (f.cmap_sub_len - 16) / 12 || groups > 1000000) { f.r.ok = false; return 0; }
-        int lo = 0;
-        int hi = groups - 1;
+        Tainted int lo = 0;
+        Tainted int hi = groups - 1;
         while (lo <= hi) {
-            int mid = (lo + hi) / 2;
-            int g = at + 16 + 12 * mid;
-            int start = r.u32(g);
-            int end = r.u32(g + 4);
+            Tainted int mid = (lo + hi) / 2;
+            Tainted int g = at + 16 + 12 * mid;
+            Tainted int start = r.u32(g);
+            Tainted int end = r.u32(g + 4);
             if (cp < start) {
                 hi = mid - 1;
             } else if (cp > end) {
@@ -291,21 +291,21 @@ export int glyph_index(Font f, int cp) {
         return 0;
     }
     if (cp > 0xFFFF) { return 0; }
-    int segx2 = r.u16(at + 6);
-    int ends = at + 14;
-    int starts = ends + segx2 + 2;
-    int deltas = starts + segx2;
-    int ranges = deltas + segx2;
+    Tainted int segx2 = r.u16(at + 6);
+    Tainted int ends = at + 14;
+    Tainted int starts = ends + segx2 + 2;
+    Tainted int deltas = starts + segx2;
+    Tainted int ranges = deltas + segx2;
     for (int i = 0; i < segx2; i += 2) {
         if (cp <= r.u16(ends + i)) {
-            int start2 = r.u16(starts + i);
+            Tainted int start2 = r.u16(starts + i);
             if (cp < start2) { return 0; }
-            int delta = r.u16(deltas + i);
-            int ro = r.u16(ranges + i);
+            Tainted int delta = r.u16(deltas + i);
+            Tainted int ro = r.u16(ranges + i);
             if (ro == 0) { return checked_glyph(f, (cp + delta) & 0xFFFF); }
-            int glyph_word = ranges + i + ro + 2 * (cp - start2);
+            Tainted int glyph_word = ranges + i + ro + 2 * (cp - start2);
             if (!font_span_fits(at, f.cmap_sub_len, glyph_word, 2)) { f.r.ok = false; return 0; }
-            int gi = r.u16(glyph_word);
+            Tainted int gi = r.u16(glyph_word);
             if (gi == 0) { return 0; }
             return checked_glyph(f, (gi + delta) & 0xFFFF);
         }
@@ -313,25 +313,25 @@ export int glyph_index(Font f, int cp) {
     return 0;
 }
 
-int checked_glyph(Font f, int g) {
+Tainted int checked_glyph(Font f, Tainted int g) {
     if (g < 0 || g >= f.num_glyphs || !f.r.ok) { return 0; }
     return g;
 }
 
 // Advance width of glyph g, in font units.
-export int advance_units(Font f, int g) {
+export Tainted int advance_units(Font f, Tainted int g) {
     if (g < 0 || g >= f.num_glyphs) { f.r.ok = false; return 0; }
-    int m = int_min(g, f.num_hmetrics - 1);
-    int at = f.t_hmtx + 4 * m;
+    Tainted int m = min_in(g, f.num_hmetrics - 1);
+    Tainted int at = f.t_hmtx + 4 * m;
     if (!font_span_fits(f.t_hmtx, f.hmtx_len, at, 2)) { f.r.ok = false; return 0; }
     return f.r.u16(at);
 }
 
 // Left side bearing of glyph g, in font units. The final numGlyphs-numHMetrics
 // values follow the long metrics as signed 16-bit entries.
-export int bearing_units(Font f, int g) {
+export Tainted int bearing_units(Font f, int g) {
     if (g < 0 || g >= f.num_glyphs) { f.r.ok = false; return 0; }
-    int at = f.t_hmtx + 2;
+    Tainted int at = f.t_hmtx + 2;
     if (g < f.num_hmetrics) {
         at = f.t_hmtx + 4 * g + 2;
     } else {
@@ -342,15 +342,15 @@ export int bearing_units(Font f, int g) {
 }
 
 // Start and end of glyph g's data in the 'glyf' table, relative to the table.
-bool glyph_span_fits(int glyph_at, int glyph_end, int at, int needed) {
+Tainted bool glyph_span_fits(Tainted int glyph_at, Tainted int glyph_end, Tainted int at, Tainted int needed) {
     return font_span_fits(glyph_at, glyph_end - glyph_at, at, needed);
 }
 
-int glyph_start(Font f, int g) {
+Tainted int glyph_start(Font f, Tainted int g) {
     if (g < 0 || g > f.num_glyphs) { f.r.ok = false; return -1; }
     int entry_size = 2;
     if (f.loca_long == 1) { entry_size = 4; }
-    int at = f.t_loca + entry_size * g;
+    Tainted int at = f.t_loca + entry_size * g;
     if (!font_span_fits(f.t_loca, f.loca_len, at, entry_size)) { f.r.ok = false; return -1; }
     if (f.loca_long == 0) { return f.r.u16(at) * 2; }
     return f.r.u32(at);
@@ -360,66 +360,66 @@ int glyph_start(Font f, int g) {
 // the origin at (ox, oy) in FX and y pointing down. The transform (a, b, c, d) in
 // 1/16384 units (F2Dot14) and offset (dx, dy) in font units apply first, for parts of
 // composite glyphs. Returns false if the glyph is damaged.
-export bool glyph_outline(Font f, int g, Path p, int num, int den, int ox, int oy, List<int> m, int depth) {
-    List<int> budget = new List<int>();
+export Tainted bool glyph_outline(Font f, Tainted int g, Path p, Tainted int num, Tainted int den, Tainted int ox, int oy, List<Tainted int> m, int depth) {
+    List<Tainted int> budget = new List<Tainted int>();
     budget.push(MAX_GLYPH_POINTS_TOTAL);
     budget.push(MAX_COMPOSITE_COMPONENTS_TOTAL);
     return glyph_outline_budgeted(f, g, p, num, den, ox, oy, m, depth, budget);
 }
 
-export bool glyph_outline_budgeted(Font f, int g, Path p, int num, int den, int ox, int oy, List<int> m, int depth, List<int> budget) {
+export Tainted bool glyph_outline_budgeted(Font f, Tainted int g, Path p, Tainted int num, Tainted int den, Tainted int ox, Tainted int oy, List<Tainted int> m, int depth, List<Tainted int> budget) {
     if (g < 0 || g >= f.num_glyphs || depth > MAX_COMPOSITE_DEPTH) { return false; }
     FontReader r = f.r;
-    int start = glyph_start(f, g);
-    int end = glyph_start(f, g + 1);
+    Tainted int start = glyph_start(f, g);
+    Tainted int end = glyph_start(f, g + 1);
     if (!r.ok || start < 0 || end < start || end > f.glyf_len) { return false; }
     if (end == start) { return true; }
-    int at = f.t_glyf + start;
-    int glyph_end = f.t_glyf + end;
+    Tainted int at = f.t_glyf + start;
+    Tainted int glyph_end = f.t_glyf + end;
     if (!glyph_span_fits(at, glyph_end, at, 10)) { return false; }
-    int contours = r.i16(at);
+    Tainted int contours = r.i16(at);
     if (contours < -1) { return false; }
     if (contours < 0) { return composite_outline(f, at, glyph_end, p, num, den, ox, oy, m, depth, budget); }
     if (contours > MAX_GLYPH_POINTS || contours > (end - 10) / 2) { return false; }
-    int ep = at + 10;
+    Tainted int ep = at + 10;
     if (!glyph_span_fits(at, glyph_end, ep, 2 * contours + 2)) { return false; }
-    int npts = 0;
-    List<int> ends = new List<int>();
+    Tainted int npts = 0;
+    List<Tainted int> ends = new List<Tainted int>();
     for (int c = 0; c < contours; c += 1) {
-        int e = r.u16(ep + 2 * c);
+        Tainted int e = r.u16(ep + 2 * c);
         if (!r.ok || e < npts) { return false; }
         ends.push(e);
         npts = e + 1;
     }
     if (npts > MAX_GLYPH_POINTS || !glyph_points_fit(budget[0], npts)) { return false; }
     budget[0] -= npts;
-    int ins = ep + 2 * contours;
+    Tainted int ins = ep + 2 * contours;
     if (!glyph_span_fits(at, glyph_end, ins, 2)) { return false; }
-    int instruction_bytes = r.u16(ins);
+    Tainted int instruction_bytes = r.u16(ins);
     if (!r.ok || !glyph_span_fits(at, glyph_end, ins + 2, instruction_bytes)) { return false; }
-    int pos = ins + 2 + instruction_bytes;
-    List<int> flags = new List<int>();
+    Tainted int pos = ins + 2 + instruction_bytes;
+    List<Tainted int> flags = new List<Tainted int>();
     while (flags.len() < npts) {
         if (!glyph_span_fits(at, glyph_end, pos, 1)) { return false; }
-        int fl = r.u8(pos);
+        Tainted int fl = r.u8(pos);
         pos += 1;
         flags.push(fl);
         if ((fl & 8) != 0) {
             if (!glyph_span_fits(at, glyph_end, pos, 1)) { return false; }
-            int rep = r.u8(pos);
+            Tainted int rep = r.u8(pos);
             pos += 1;
             if (!r.ok || rep > npts - flags.len()) { return false; }
             for (int k = 0; k < rep; k += 1) { flags.push(fl); }
         }
         if (!r.ok) { return false; }
     }
-    List<int> xs = new List<int>();
-    int x = 0;
+    List<Tainted int> xs = new List<Tainted int>();
+    Tainted int x = 0;
     for (int i = 0; i < npts; i += 1) {
-        int fx2 = flags[i];
+        Tainted int fx2 = flags[i];
         if ((fx2 & 2) != 0) {
             if (!glyph_span_fits(at, glyph_end, pos, 1)) { return false; }
-            int dx = r.u8(pos);
+            Tainted int dx = r.u8(pos);
             pos += 1;
             if ((fx2 & 16) != 0) { x += dx; } else { x -= dx; }
         } else if ((fx2 & 16) == 0) {
@@ -429,13 +429,13 @@ export bool glyph_outline_budgeted(Font f, int g, Path p, int num, int den, int 
         }
         xs.push(x);
     }
-    List<int> ys = new List<int>();
-    int y = 0;
+    List<Tainted int> ys = new List<Tainted int>();
+    Tainted int y = 0;
     for (int j = 0; j < npts; j += 1) {
-        int fy = flags[j];
+        Tainted int fy = flags[j];
         if ((fy & 4) != 0) {
             if (!glyph_span_fits(at, glyph_end, pos, 1)) { return false; }
-            int dy = r.u8(pos);
+            Tainted int dy = r.u8(pos);
             pos += 1;
             if ((fy & 32) != 0) { y += dy; } else { y -= dy; }
         } else if ((fy & 32) == 0) {
@@ -446,15 +446,15 @@ export bool glyph_outline_budgeted(Font f, int g, Path p, int num, int den, int 
         ys.push(y);
     }
     if (!r.ok || pos > glyph_end) { return false; }
-    List<int> px = new List<int>();
-    List<int> py = new List<int>();
+    List<Tainted int> px = new List<Tainted int>();
+    List<Tainted int> py = new List<Tainted int>();
     for (int q = 0; q < npts; q += 1) {
-        int tx = (m[0] * xs[q] + m[2] * ys[q]) / 16384 + m[4];
-        int ty = (m[1] * xs[q] + m[3] * ys[q]) / 16384 + m[5];
+        Tainted int tx = (m[0] * xs[q] + m[2] * ys[q]) / 16384 + m[4];
+        Tainted int ty = (m[1] * xs[q] + m[3] * ys[q]) / 16384 + m[5];
         px.push(ox + mul_div(tx, num, den));
         py.push(oy - mul_div(ty, num, den));
     }
-    int first = 0;
+    Tainted int first = 0;
     for (int c2 = 0; c2 < contours; c2 += 1) {
         emit_contour(p, px, py, flags, first, ends[c2]);
         first = ends[c2] + 1;
@@ -464,16 +464,16 @@ export bool glyph_outline_budgeted(Font f, int g, Path p, int num, int den, int 
 
 // One TrueType contour: quadratic splines where two off-curve points in a row imply
 // an on-curve point midway between them.
-void emit_contour(Path p, List<int> px, List<int> py, List<int> flags, int first, int last) {
+void emit_contour(Path p, List<Tainted int> px, List<Tainted int> py, List<Tainted int> flags, Tainted int first, Tainted int last) {
     if (last <= first) { return; }
-    int n = last - first + 1;
+    Tainted int n = last - first + 1;
     // Start at an on-curve point, or at the midpoint of the first two if there is none.
     int s = -1;
     for (int i = 0; i < n; i += 1) {
         if ((flags[first + i] & 1) != 0 && s < 0) { s = i; }
     }
-    int sx = 0;
-    int sy = 0;
+    Tainted int sx = 0;
+    Tainted int sy = 0;
     if (s >= 0) {
         sx = px[first + s];
         sy = py[first + s];
@@ -484,12 +484,12 @@ void emit_contour(Path p, List<int> px, List<int> py, List<int> flags, int first
     }
     p.move_to(sx, sy);
     bool have_ctrl = false;
-    int cx = 0;
-    int cy = 0;
+    Tainted int cx = 0;
+    Tainted int cy = 0;
     for (int k = 1; k <= n; k += 1) {
-        int i2 = first + (s + k) % n;
-        int x = px[i2];
-        int y = py[i2];
+        Tainted int i2 = first + (s + k) % n;
+        Tainted int x = px[i2];
+        Tainted int y = py[i2];
         if ((flags[i2] & 1) != 0) {
             if (have_ctrl) { p.quad_to(cx, cy, x, y); } else { p.line_to(x, y); }
             have_ctrl = false;
@@ -507,22 +507,22 @@ void emit_contour(Path p, List<int> px, List<int> py, List<int> flags, int first
 // Resolve TrueType component translation semantics. A scaled offset is
 // transformed by the component's F2Dot14 matrix; an unscaled/default offset is
 // preserved and is transformed only by the containing glyph's parent matrix.
-export List<int> component_offset(int dx, int dy, int a, int b, int c, int d, bool scaled) {
+export List<Tainted int> component_offset(Tainted int dx, Tainted int dy, Tainted int a, Tainted int b, Tainted int c, Tainted int d, Tainted bool scaled) {
     if (scaled) {
-        int next_dx = (a * dx + c * dy) / 16384;
-        int next_dy = (b * dx + d * dy) / 16384;
+        Tainted int next_dx = (a * dx + c * dy) / 16384;
+        Tainted int next_dy = (b * dx + d * dy) / 16384;
         dx = next_dx;
         dy = next_dy;
     }
-    List<int> result = new List<int>();
+    List<Tainted int> result = new List<Tainted int>();
     result.push(dx);
     result.push(dy);
     return result;
 }
 
 // Compose the current F2Dot14 linear transform with one composite component.
-export List<int> compose_matrix(List<int> m, int a, int b, int c, int d) {
-    List<int> next = new List<int>();
+export List<Tainted int> compose_matrix(List<Tainted int> m, Tainted int a, Tainted int b, Tainted int c, Tainted int d) {
+    List<Tainted int> next = new List<Tainted int>();
     next.push((m[0] * a + m[2] * b) / 16384);
     next.push((m[1] * a + m[3] * b) / 16384);
     next.push((m[0] * c + m[2] * d) / 16384);
@@ -532,19 +532,19 @@ export List<int> compose_matrix(List<int> m, int a, int b, int c, int d) {
     return next;
 }
 
-bool composite_outline(Font f, int at, int limit, Path p, int num, int den, int ox, int oy, List<int> m, int depth, List<int> budget) {
+Tainted bool composite_outline(Font f, Tainted int at, Tainted int limit, Path p, Tainted int num, Tainted int den, Tainted int ox, Tainted int oy, List<Tainted int> m, int depth, List<Tainted int> budget) {
     FontReader r = f.r;
     if (at < 0 || limit < at || limit - at < 10) { return false; }
-    int pos = at + 10;
+    Tainted int pos = at + 10;
     int parts = 0;
-    bool more = true;
-    bool instructions = false;
+    Tainted bool more = true;
+    Tainted bool instructions = false;
     while (more) {
         if (parts >= MAX_COMPOSITE_PARTS || !glyph_component_available(budget[1])) { return false; }
         budget[1] -= 1;
         if (pos > limit || limit - pos < 4) { return false; }
-        int flags = r.u16(pos);
-        int g = r.u16(pos + 2);
+        Tainted int flags = r.u16(pos);
+        Tainted int g = r.u16(pos + 2);
         pos += 4;
         if (!r.ok || (flags & 0xE000) != 0) { return false; }
         if ((flags & 2) == 0) { return false; }
@@ -563,8 +563,8 @@ bool composite_outline(Font f, int at, int limit, Path p, int num, int den, int 
         int arg_bytes = 2;
         if ((flags & 1) != 0) { arg_bytes = 4; }
         if (pos > limit || arg_bytes > limit - pos) { return false; }
-        int dx = 0;
-        int dy = 0;
+        Tainted int dx = 0;
+        Tainted int dy = 0;
         if ((flags & 1) != 0) {
             dx = r.i16(pos);
             dy = r.i16(pos + 2);
@@ -581,12 +581,12 @@ bool composite_outline(Font f, int at, int limit, Path p, int num, int den, int 
         else if ((flags & 64) != 0) { transform_bytes = 4; }
         else if ((flags & 128) != 0) { transform_bytes = 8; }
         if (pos > limit || transform_bytes > limit - pos) { return false; }
-        int a = 16384;
-        int b = 0;
-        int c = 0;
-        int d = 16384;
+        Tainted int a = 16384;
+        Tainted int b = 0;
+        Tainted int c = 0;
+        Tainted int d = 16384;
         if ((flags & 8) != 0) {
-            int scale = r.i16(pos);
+            Tainted int scale = r.i16(pos);
             pos += 2;
             a = scale;
             d = scale;
@@ -602,24 +602,24 @@ bool composite_outline(Font f, int at, int limit, Path p, int num, int den, int 
             pos += 8;
         }
         if (!r.ok) { return false; }
-        List<int> offset = component_offset(
+        List<Tainted int> offset = component_offset(
             dx, dy, a, b, c, d, (flags & 0x0800) != 0
         );
         dx = offset[0];
         dy = offset[1];
-        List<int> next = compose_matrix(m, a, b, c, d);
-        int dx2 = mul_div(dx, num, den);
-        int dy2 = mul_div(dy, num, den);
-        int x = ox + mul_div(m[0], dx2, 16384) + mul_div(m[2], dy2, 16384);
+        List<Tainted int> next = compose_matrix(m, a, b, c, d);
+        Tainted int dx2 = mul_div(dx, num, den);
+        Tainted int dy2 = mul_div(dy, num, den);
+        Tainted int x = ox + mul_div(m[0], dx2, 16384) + mul_div(m[2], dy2, 16384);
         // Font-space Y offsets point upward; Path coordinates point downward.
         // Apply the inverse sign here, matching the Y inversion in simple outlines.
-        int y = oy - mul_div(m[1], dx2, 16384) - mul_div(m[3], dy2, 16384);
+        Tainted int y = oy - mul_div(m[1], dx2, 16384) - mul_div(m[3], dy2, 16384);
         if (!glyph_outline_budgeted(f, g, p, num, den, x, y, next, depth + 1, budget)) { return false; }
         parts += 1;
     }
     if (instructions) {
         if (pos > limit || limit - pos < 2) { return false; }
-        int instruction_length = r.u16(pos);
+        Tainted int instruction_length = r.u16(pos);
         pos += 2;
         if (!r.ok || instruction_length > limit - pos) { return false; }
         pos += instruction_length;
@@ -627,8 +627,8 @@ bool composite_outline(Font f, int at, int limit, Path p, int num, int den, int 
     return r.ok && pos <= limit;
 }
 
-export List<int> identity_transform() {
-    List<int> m = new List<int>();
+export List<Tainted int> identity_transform() {
+    List<Tainted int> m = new List<Tainted int>();
     m.push(16384); m.push(0); m.push(0); m.push(16384); m.push(0); m.push(0);
     return m;
 }
@@ -636,43 +636,43 @@ export List<int> identity_transform() {
 // ---- metrics in FX at a given size ----------------------------------------------------
 // `size` is the em size in FX (16 px text is fx(16)).
 
-export int font_ascent(Font f, int size) { return mul_div(f.ascent, size, f.units_per_em); }
-export int font_descent(Font f, int size) { return mul_div(-f.descent, size, f.units_per_em); }
-export int font_line_height(Font f, int size) { return mul_div(f.ascent - f.descent + f.line_gap, size, f.units_per_em); }
-export int glyph_advance(Font f, int g, int size) { return mul_div(advance_units(f, g), size, f.units_per_em); }
+export Tainted int font_ascent(Font f, Tainted int size) { return mul_div(f.ascent, size, f.units_per_em); }
+export Tainted int font_descent(Font f, Tainted int size) { return mul_div(-f.descent, size, f.units_per_em); }
+export Tainted int font_line_height(Font f, Tainted int size) { return mul_div(f.ascent - f.descent + f.line_gap, size, f.units_per_em); }
+export Tainted int glyph_advance(Font f, Tainted int g, Tainted int size) { return mul_div(advance_units(f, g), size, f.units_per_em); }
 
 // ---- glyph masks ---------------------------------------------------------------------
 
 // Pens are positioned to a quarter of a pixel horizontally and whole pixels
 // vertically; each of the four horizontal phases is cached separately.
-export GlyphMask glyph_mask(Font f, int g, int size, int phase) {
-    string key = $"{g}:{size}:{phase}";
+export GlyphMask glyph_mask(Font f, Tainted int g, Tainted int size, Tainted int phase) {
+    string key = number_key($"k{g}_{size}_{phase}");
     if (let hit = f.cache.get(key)) { return hit; }
     Path p = new_path();
-    int ox = phase * (FX / 4);
+    Tainted int ox = phase * (FX / 4);
     int oy = 0;
-    bool ok = glyph_outline(f, g, p, size, f.units_per_em, ox, oy, identity_transform(), 0);
-    GlyphMask mask = new GlyphMask{left: 0, top: 0, w: 0, h: 0, alpha: new List<int>()};
+    Tainted bool ok = glyph_outline(f, g, p, size, f.units_per_em, ox, oy, identity_transform(), 0);
+    GlyphMask mask = new GlyphMask{left: 0, top: 0, w: 0, h: 0, alpha: new List<Tainted int>()};
     if (ok && p.verbs.len() > 0) {
         Segments s = flatten(p);
-        int minx = UNBOUNDED;
-        int miny = UNBOUNDED;
-        int maxx = -UNBOUNDED;
-        int maxy = -UNBOUNDED;
+        Tainted int minx = UNBOUNDED;
+        Tainted int miny = UNBOUNDED;
+        Tainted int maxx = -UNBOUNDED;
+        Tainted int maxy = -UNBOUNDED;
         for (int i = 0; i < s.x0.len(); i += 1) {
-            minx = int_min(minx, int_min(s.x0[i], s.x1[i]));
-            maxx = int_max(maxx, int_max(s.x0[i], s.x1[i]));
-            miny = int_min(miny, int_min(s.y0[i], s.y1[i]));
-            maxy = int_max(maxy, int_max(s.y0[i], s.y1[i]));
+            minx = min_in(minx, min_in(s.x0[i], s.x1[i]));
+            maxx = max_in(maxx, max_in(s.x0[i], s.x1[i]));
+            miny = min_in(miny, min_in(s.y0[i], s.y1[i]));
+            maxy = max_in(maxy, max_in(s.y0[i], s.y1[i]));
         }
         if (s.x0.len() > 0) {
-            int left = fx_floor(minx);
-            int top = fx_floor(miny);
-            int w = fx_ceil(maxx) - left;
-            int h = fx_ceil(maxy) - top;
+            Tainted int left = fx_floor(minx);
+            Tainted int top = fx_floor(miny);
+            Tainted int w = fx_ceil(maxx) - left;
+            Tainted int h = fx_ceil(maxy) - top;
             // A glyph more than four ems across is damaged or hostile: drawing it
             // would cost time out of all proportion to the text (CWE-400).
-            int limit = int_max(64, 4 * fx_ceil(size));
+            Tainted int limit = max_in(64, 4 * fx_ceil(size));
             if (w > 0 && h > 0 && w <= limit && h <= limit && glyph_mask_size_valid(w, h)) {
                 // Rasterise into a scratch pixmap, shifted so the mask starts at (0, 0).
                 Pixmap pm = new_pixmap(w, h);
@@ -685,13 +685,13 @@ export GlyphMask glyph_mask(Font f, int g, int size, int phase) {
                     t.y1.push(s.y1[j] - top * FX);
                 }
                 fill_segments(cv, t, solid(0xFFFFFFFF), FILL_NONZERO);
-                List<int> alpha = new List<int>();
+                List<Tainted int> alpha = new List<Tainted int>();
                 for (int k = 0; k < pm.px.len(); k += 1) { alpha.push(ch_a(pm.px[k])); }
                 mask = new GlyphMask{left: left, top: top, w: w, h: h, alpha: alpha};
             }
         }
     }
-    int mask_pixels = mask.w * mask.h;
+    Tainted int mask_pixels = mask.w * mask.h;
     if (f.cached >= MAX_CACHED_GLYPHS || !glyph_cache_fits(f.cached_pixels, mask_pixels)) {
         f.cache = new Map<GlyphMask>();
         f.cached = 0;

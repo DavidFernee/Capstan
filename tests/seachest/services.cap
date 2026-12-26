@@ -17,28 +17,36 @@ int next(Gen g) {
     return (wrapping_mul(x, 2685821657736338717) >>> 33) & 0x7FFFFFFF;
 }
 
-List<int> gen_bytes(Gen g, int n) {
-    List<int> out = new List<int>();
+List<Tainted int> gen_bytes(Gen g, int n) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push(next(g) & 0xFF); }
     return out;
 }
 
-List<int> text_bytes(string s) {
-    List<int> out = new List<int>();
+List<Tainted int> text_bytes(string s) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
     return out;
 }
 
-string hex(List<int> bytes) {
-    string digits = "0123456789abcdef";
+// One hexadecimal digit. Seachest's bytes are labelled as input, so the digit passes a validator
+// on its way to the output, which takes plain text.
+string hex_nibble(Tainted int d) {
+    Tainted int c = 48 + d;
+    if (d > 9) { c = 87 + d; }
+    if (let digit = validate_ident("x" + taint_char(c))) { return digit.slice(1, 2); }
+    return "?";
+}
+
+string hex(List<Tainted int> bytes) {
     string out = "";
     for (int i = 0; i < bytes.len(); i += 1) {
-        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+        out = out + hex_nibble(bytes[i] >>> 4) + hex_nibble(bytes[i] & 15);
     }
     return out;
 }
 
-string digest(SeachestModule m, List<int> msg) {
+string digest(SeachestModule m, List<Tainted int> msg) {
     match (seachest_sha256(m, msg)) {
         case Ok(d, approved) { return hex(d) + " " + to_text(approved); }
         case Error(reason) { return "error " + reason; }
@@ -53,7 +61,7 @@ string status(SeachestModule m) {
 void main() {
     SeachestModule m = seachest_open();
     println("status-open " + status(m));
-    println("sha256-empty " + digest(m, new List<int>()));
+    println("sha256-empty " + digest(m, new List<Tainted int>()));
     println("sha256-abc " + digest(m, text_bytes("abc")));
     println("sha256-448 " + digest(m, text_bytes("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")));
     println("sha256-896 " + digest(m, text_bytes("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu")));
@@ -65,10 +73,10 @@ void main() {
     }
 
     // Invalid input is refused; the module stays operational.
-    List<int> bad = text_bytes("ab");
+    List<Tainted int> bad = text_bytes("ab");
     bad.push(256);
     println("refuse-256 " + digest(m, bad));
-    List<int> neg = new List<int>();
+    List<Tainted int> neg = new List<Tainted int>();
     neg.push(-1);
     println("refuse-negative " + digest(m, neg));
     println("status-after-refusals " + status(m));

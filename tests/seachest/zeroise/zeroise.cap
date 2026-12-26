@@ -9,22 +9,36 @@ struct Held {
     SeachestModule m;
     SeachestMacKey mac;
     SeachestAeadKey aead;
+    // A secret handle, wiped only by seachest_zeroise of its module (never by
+    // seachest_secret_zeroise), and one derived from it inside the module.
+    SeachestSecret secret;
+    SeachestSecret chain;
     // A Seachest-internal HMAC context for the same key, held only so check.py can show its
     // search finds the inner and outer chaining values (the services' own contexts live
     // for one call).
     ScHmac control;
 }
 
-List<int> pattern(int n, int mul, int add) {
-    List<int> out = new List<int>();
+List<Tainted int> pattern(int n, int mul, int add) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push((i * mul + add) & 255); }
     return out;
 }
 
-// The handle and both keys, used once. Every list this builds is unreachable after it
+// The handle, both keys and the secrets, used once. Every list this builds is unreachable after it
 // returns: the only copies left are the module's own.
 Held? setup() {
     SeachestModule m = seachest_open_known_answer_test(pattern(48, 29, 7), pattern(16, 53, 3));
+    SeachestSession? opened = none;
+    match (seachest_session_open(m)) {
+        case Ok(on, _a) { opened = on; }
+        case Error(why) { println("error " + why); }
+    }
+    if (let on = opened) { return hold(m, on); }
+    return none;
+}
+
+Held? hold(SeachestModule m, SeachestSession on) {
     match (seachest_mac_key_import(m, SEACHEST_SHA256, pattern(32, 73, 41))) {
         case Ok(mac, _a) {
             match (seachest_aead_key_import(m, pattern(32, 101, 13))) {
@@ -33,11 +47,23 @@ Held? setup() {
                         case Ok(_tag, _c) {}
                         case Error(why) { println("error " + why); }
                     }
-                    match (seachest_aead_open(m, aead, new List<int>(), pattern(60, 7, 2))) {
+                    match (seachest_aead_open(m, aead, new List<Tainted int>(), pattern(60, 7, 2))) {
                         case Ok(_pt, _d) { println("error: a forged text opened"); }
                         case Error(_why) {}
                     }
-                    return new Held{m: m, mac: mac, aead: aead, control: sc_hmac_init(SC_HMAC_SHA256, pattern(32, 73, 41))};
+                    match (seachest_secret_import_for_test(on, SeachestUsage.Chain, pattern(48, 97, 19))) {
+                        case Ok(secret, _e) {
+                            List<Tainted int> step = new List<Tainted int>();
+                            step.push(2);
+                            match (seachest_hmac_secret(on, SEACHEST_SHA384, secret, step, new SeachestPart{usage: SeachestUsage.Chain, length: 48})) {
+                                case Ok(chain, _f) {
+                                    return new Held{m: m, mac: mac, aead: aead, secret: secret, chain: chain, control: sc_hmac_init(SC_HMAC_SHA256, pattern(32, 73, 41))};
+                                }
+                                case Error(why) { println("error " + why); }
+                            }
+                        }
+                        case Error(why) { println("error " + why); }
+                    }
                 }
                 case Error(why) { println("error " + why); }
             }
@@ -49,10 +75,10 @@ Held? setup() {
 
 // About 64 MiB of short-lived allocation: at least one collection, which wipes every
 // block it frees.
-int churn() {
-    int total = 0;
+Tainted int churn() {
+    Tainted int total = 0;
     for (int r = 0; r < 64; r += 1) {
-        List<int> xs = new List<int>();
+        List<Tainted int> xs = new List<Tainted int>();
         for (int i = 0; i < 131072; i += 1) { xs.push(i); }
         total = total + xs.len();
     }

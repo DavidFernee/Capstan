@@ -82,11 +82,11 @@ export bool aldis_is_kem_role(int tag) {
 // ALDIS_MAX_FIELD: every caller bounds what it encodes first (a P5 plaintext, for example, is
 // refused above ALDIS_MAX_PLAINTEXT). Outside those bounds the result is empty, which no reader
 // accepts as a field.
-export List<int> aldis_enc(int tag, List<int> bytes) {
-    List<int> out = new List<int>();
+export List<Tainted int> aldis_enc(int tag, List<Tainted int> bytes) {
+    List<Tainted int> out = new List<Tainted int>();
     if (tag < 0 || tag > 255 || bytes.len() > ALDIS_MAX_FIELD) { return out; }
     out.push(tag);
-    int n = bytes.len();
+    Tainted int n = bytes.len();
     out.push((n >>> 24) & 0xFF);
     out.push((n >>> 16) & 0xFF);
     out.push((n >>> 8) & 0xFF);
@@ -95,86 +95,86 @@ export List<int> aldis_enc(int tag, List<int> bytes) {
     return out;
 }
 
-export List<int> aldis_enc_label(string label) {
+export List<Tainted int> aldis_enc_label(string label) {
     return aldis_enc(ALDIS_TAG_LABEL, aldis_text(label));
 }
 
-export List<int> aldis_enc_id(int id) {
+export List<Tainted int> aldis_enc_id(Tainted int id) {
     return aldis_enc(ALDIS_TAG_KEY_ID, aldis_u64(id));
 }
 
-export List<int> aldis_enc_absent() {
-    return aldis_enc(ALDIS_TAG_ABSENT, new List<int>());
+export List<Tainted int> aldis_enc_absent() {
+    return aldis_enc(ALDIS_TAG_ABSENT, new List<Tainted int>());
 }
 
 // Append b's bytes to a (a builder for concatenated encodings).
-export void aldis_put(List<int> a, List<int> b) {
+export void aldis_put(List<Tainted int> a, List<Tainted int> b) {
     for (int i = 0; i < b.len(); i += 1) { a.push(b[i]); }
 }
 
 // --- Reading ----------------------------------------------------------------------------------
 
 export struct AldisReader {
-    List<int> buf;
-    int at;
+    List<Tainted int> buf;
+    Tainted int at;
     bool failed;
 }
 
-export AldisReader aldis_reader(List<int> buf) {
+export AldisReader aldis_reader(List<Tainted int> buf) {
     return new AldisReader{buf: buf, at: 0, failed: false};
 }
 
 // The tag of the next field, or -1 at the end or after a failure.
-export int aldis_peek(AldisReader r) {
+export Tainted int aldis_peek(AldisReader r) {
     if (r.failed || r.at >= r.buf.len()) { return -1; }
     return r.buf[r.at];
 }
 
 // The next field's bytes, which must carry `tag` and be min..max bytes long. Anything else
 // fails the reader and gives an empty list.
-export List<int> aldis_take(AldisReader r, int tag, int min, int max) {
-    List<int> none_read = new List<int>();
+export List<Tainted int> aldis_take(AldisReader r, int tag, int min, int max) {
+    List<Tainted int> none_read = new List<Tainted int>();
     if (r.failed) { return none_read; }
     if (r.at + 5 > r.buf.len() || r.buf[r.at] != tag) {
         r.failed = true;
         return none_read;
     }
-    int n = (r.buf[r.at + 1] << 24) | (r.buf[r.at + 2] << 16) | (r.buf[r.at + 3] << 8) | r.buf[r.at + 4];
+    Tainted int n = (r.buf[r.at + 1] << 24) | (r.buf[r.at + 2] << 16) | (r.buf[r.at + 3] << 8) | r.buf[r.at + 4];
     if (n < min || n > max || n > ALDIS_MAX_FIELD || r.at + 5 + n > r.buf.len()) {
         r.failed = true;
         return none_read;
     }
-    List<int> out = aldis_slice(r.buf, r.at + 5, r.at + 5 + n);
+    List<Tainted int> out = aldis_slice(r.buf, r.at + 5, r.at + 5 + n);
     r.at = r.at + 5 + n;
     return out;
 }
 
 // A key of the given role: exactly that role's length.
-export List<int> aldis_take_key(AldisReader r, int tag) {
+export List<Tainted int> aldis_take_key(AldisReader r, int tag) {
     int n = aldis_key_len(tag);
     if (n < 0) {
         r.failed = true;
-        return new List<int>();
+        return new List<Tainted int>();
     }
     return aldis_take(r, tag, n, n);
 }
 
 // A key id: 8 bytes, a non-negative int. -1 (and a failed reader) otherwise.
-export int aldis_take_id(AldisReader r, int tag) {
-    List<int> b = aldis_take(r, tag, 8, 8);
+export Tainted int aldis_take_id(AldisReader r, int tag) {
+    List<Tainted int> b = aldis_take(r, tag, 8, 8);
     if (r.failed) { return -1; }
-    int v = aldis_read_u64(b, 0);
+    Tainted int v = aldis_read_u64(b, 0);
     if (v < 0) { r.failed = true; }
     return v;
 }
 
 // The label field must be exactly `label`.
 export void aldis_take_label(AldisReader r, string label) {
-    List<int> got = aldis_take(r, ALDIS_TAG_LABEL, label.len(), label.len());
+    List<Tainted int> got = aldis_take(r, ALDIS_TAG_LABEL, label.len(), label.len());
     if (!r.failed && !aldis_same(got, aldis_text(label))) { r.failed = true; }
 }
 
 // True only if every field read so far was well formed and nothing is left over.
-export bool aldis_done(AldisReader r) {
+export Tainted bool aldis_done(AldisReader r) {
     return !r.failed && r.at == r.buf.len();
 }

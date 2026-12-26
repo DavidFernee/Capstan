@@ -6,7 +6,7 @@
 //
 // Impls are given for int, string and Tainted. string and Tainted compare bytes lexicographically
 // (a proper prefix is less), which is a total order on byte strings and needs no locale. Comparing
-// untrusted text gives a bool and changes no trust. A type may have one Ordered impl in a program
+// untrusted text says something about it, so its less gives a Tainted bool (IMPLICIT-FLOW-V0.1 R2). A type may have one Ordered impl in a program
 // (V0.5-DESIGN §3), so programs must not declare their own for these three types.
 //
 // Programs load it with `import std "core";` (T1); std/collections imports it.
@@ -37,8 +37,8 @@ impl Ordered<string> for string {
 }
 
 impl Ordered<Tainted> for Tainted {
-    bool less(Tainted self, Tainted other) {
-        int n = self.len();
+    Tainted bool less(Tainted self, Tainted other) {
+        Tainted int n = self.len();
         if (other.len() < n) { n = other.len(); }
         for (int i = 0; i < n; i += 1) {
             if (self.at(i) != other.at(i)) { return self.at(i) < other.at(i); }

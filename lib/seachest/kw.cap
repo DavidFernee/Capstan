@@ -34,22 +34,22 @@ const int SC_KW_ICV1_BYTE = 0xA6;
 const int SC_KWP_ICV2 = 0xA65959A6;
 
 // The result of wrap (the wrapped text) or unwrap (the payload), or why it was refused.
-enum ScKwResult { Ok(List<int> bytes), Fail(string reason) }
+enum ScKwResult { Ok(List<Tainted int> bytes), Fail(string reason) }
 
-List<int> sc_kw_zeros(int n) {
-    List<int> out = new List<int>();
+List<Tainted int> sc_kw_zeros(Tainted int n) {
+    List<Tainted int> out = new List<Tainted int>();
     for (int i = 0; i < n; i += 1) { out.push(0); }
     return out;
 }
 
 // 0 if every element of b is a byte 0..255, without branching on the contents.
-int sc_kw_not_bytes(List<int> b) {
-    int bad = 0;
+Tainted int sc_kw_not_bytes(List<Tainted int> b) {
+    Tainted int bad = 0;
     for (int i = 0; i < b.len(); i += 1) { bad = bad | (b[i] & ~0xFF); }
     return bad;
 }
 
-void sc_kw_wipe(List<int> b) {
+void sc_kw_wipe(List<Tainted int> b) {
     for (int i = 0; i < b.len(); i += 1) { b[i] = 0; }
 }
 
@@ -57,7 +57,7 @@ void sc_kw_wipe(List<int> b) {
 // semiblocks: A = s[0..8), R_i = s[8i..8i+8). In the indexed form of RFC 3394 §2.2.1, which
 // computes the same function: for j = 0..5 and i = 1..n-1, B = CIPH(A || R_i), A = MSB64(B)
 // ^ t with t = (n-1)j + i, R_i = LSB64(B). blk is 16 bytes of scratch.
-bool sc_kw_w(ScAes256 ctx, List<int> s, int n, List<int> blk) {
+bool sc_kw_w(ScAes256 ctx, List<Tainted int> s, Tainted int n, List<Tainted int> blk) {
     bool ok = true;
     for (int j = 0; j < 6; j += 1) {
         for (int i = 1; i < n; i += 1) {
@@ -66,7 +66,7 @@ bool sc_kw_w(ScAes256 ctx, List<int> s, int n, List<int> blk) {
                 blk[8 + k] = s[8 * i + k];
             }
             ok = sc_aes256_encrypt_blocks(ctx, blk, 0, blk, 0, 1) && ok;
-            int t = (n - 1) * j + i;
+            Tainted int t = (n - 1) * j + i;
             for (int k2 = 0; k2 < 8; k2 += 1) {
                 s[k2] = blk[k2] ^ ((t >>> (56 - 8 * k2)) & 0xFF);
                 s[8 * i + k2] = blk[8 + k2];
@@ -79,11 +79,11 @@ bool sc_kw_w(ScAes256 ctx, List<int> s, int n, List<int> blk) {
 
 // The unwrapping function W^-1 (SP 800-38F Algorithm 2) in place on s (n >= 3 semiblocks):
 // for j = 5..0 and i = n-1..1, B = CIPH^-1((A ^ t) || R_i), A = MSB64(B), R_i = LSB64(B).
-bool sc_kw_w_inv(ScAes256 ctx, List<int> s, int n, List<int> blk) {
+bool sc_kw_w_inv(ScAes256 ctx, List<Tainted int> s, Tainted int n, List<Tainted int> blk) {
     bool ok = true;
     for (int j = 5; j >= 0; j -= 1) {
-        for (int i = n - 1; i >= 1; i -= 1) {
-            int t = (n - 1) * j + i;
+        for (Tainted int i = n - 1; i >= 1; i -= 1) {
+            Tainted int t = (n - 1) * j + i;
             for (int k = 0; k < 8; k += 1) {
                 blk[k] = s[k] ^ ((t >>> (56 - 8 * k)) & 0xFF);
                 blk[8 + k] = s[8 * i + k];
@@ -100,7 +100,7 @@ bool sc_kw_w_inv(ScAes256 ctx, List<int> s, int n, List<int> blk) {
 }
 
 // Why key and a payload of payload_len bytes are refused for wrapping, or "" if they are not.
-string sc_kw_wrap_refusal(List<int> key, bool padded, int payload_len) {
+string sc_kw_wrap_refusal(List<Tainted int> key, bool padded, Tainted int payload_len) {
     if (key.len() != SC_KW_KEY_BYTES) { return "key is not 32 bytes"; }
     if (payload_len > SC_KW_MAX_PAYLOAD) { return "payload longer than 512 bytes"; }
     if (padded) {
@@ -114,7 +114,7 @@ string sc_kw_wrap_refusal(List<int> key, bool padded, int payload_len) {
 
 // Why key and a wrapped text of wrapped_len bytes are refused for unwrapping, or "" if not.
 // The lengths are those of a wrapped payload within the wrap bounds.
-string sc_kw_unwrap_refusal(List<int> key, bool padded, int wrapped_len) {
+string sc_kw_unwrap_refusal(List<Tainted int> key, bool padded, Tainted int wrapped_len) {
     if (key.len() != SC_KW_KEY_BYTES) { return "key is not 32 bytes"; }
     if (wrapped_len % SC_KW_SEMIBLOCK != 0) { return "wrapped text is not a multiple of 8 bytes"; }
     if (wrapped_len > SC_KW_MAX_PAYLOAD + SC_KW_SEMIBLOCK) { return "wrapped text longer than 520 bytes"; }
@@ -128,13 +128,13 @@ string sc_kw_unwrap_refusal(List<int> key, bool padded, int wrapped_len) {
 
 // KW-AE or KWP-AE (SP 800-38F Algorithms 3 and 5): the wrapped text, 8 bytes longer than
 // the payload (KW) or than the payload padded to a multiple of 8 bytes (KWP).
-ScKwResult sc_kw_wrap(List<int> key, bool padded, List<int> payload) {
+ScKwResult sc_kw_wrap(List<Tainted int> key, bool padded, List<Tainted int> payload) {
     string why = sc_kw_wrap_refusal(key, padded, payload.len());
     if (why != "") { return ScKwResult.Fail(why); }
     if ((sc_kw_not_bytes(key) | sc_kw_not_bytes(payload)) != 0) { return ScKwResult.Fail("input is not a list of bytes"); }
-    int plen = payload.len();
-    int semis = (plen + 7) / 8;
-    List<int> s = sc_kw_zeros(8 * (semis + 1));
+    Tainted int plen = payload.len();
+    Tainted int semis = (plen + 7) / 8;
+    List<Tainted int> s = sc_kw_zeros(8 * (semis + 1));
     if (padded) {
         for (int k = 0; k < 4; k += 1) { s[k] = (SC_KWP_ICV2 >>> (24 - 8 * k)) & 0xFF; }
         for (int k2 = 0; k2 < 4; k2 += 1) { s[4 + k2] = (plen >>> (24 - 8 * k2)) & 0xFF; }
@@ -143,7 +143,7 @@ ScKwResult sc_kw_wrap(List<int> key, bool padded, List<int> payload) {
     }
     for (int i = 0; i < plen; i += 1) { s[8 + i] = payload[i]; }
     ScAes256 ctx = sc_aes256_init(key);
-    List<int> blk = sc_kw_zeros(16);
+    List<Tainted int> blk = sc_kw_zeros(16);
     bool ok = true;
     if (semis == 1) {
         // KWP with at most 8 bytes of payload: one block, C = CIPH(S) (Algorithm 5, step 3).
@@ -161,15 +161,15 @@ ScKwResult sc_kw_wrap(List<int> key, bool padded, List<int> payload) {
 
 // KW-AD or KWP-AD (SP 800-38F Algorithms 4 and 6): the payload, only if the integrity check
 // passes; otherwise Fail("authentication failed") and no part of the payload.
-ScKwResult sc_kw_unwrap(List<int> key, bool padded, List<int> wrapped) {
+ScKwResult sc_kw_unwrap(List<Tainted int> key, bool padded, List<Tainted int> wrapped) {
     string why = sc_kw_unwrap_refusal(key, padded, wrapped.len());
     if (why != "") { return ScKwResult.Fail(why); }
     if ((sc_kw_not_bytes(key) | sc_kw_not_bytes(wrapped)) != 0) { return ScKwResult.Fail("input is not a list of bytes"); }
-    int n = wrapped.len() / 8;
-    List<int> s = sc_kw_zeros(wrapped.len());
+    Tainted int n = wrapped.len() / 8;
+    List<Tainted int> s = sc_kw_zeros(wrapped.len());
     for (int i = 0; i < wrapped.len(); i += 1) { s[i] = wrapped[i]; }
     ScAes256 ctx = sc_aes256_init(key);
-    List<int> blk = sc_kw_zeros(16);
+    List<Tainted int> blk = sc_kw_zeros(16);
     bool ok = true;
     if (n == 2) {
         // Only KWP reaches here (KW needs at least 3 semiblocks): S = CIPH^-1(C).
@@ -179,22 +179,22 @@ ScKwResult sc_kw_unwrap(List<int> key, bool padded, List<int> wrapped) {
     }
     sc_aes256_wipe(ctx);
     // The integrity check, folded into diff without a data-dependent branch.
-    int diff = 0;
-    int mli = 0;
+    Tainted int diff = 0;
+    Tainted int mli = 0;
     if (padded) {
         for (int k = 0; k < 4; k += 1) { diff = diff | (s[k] ^ ((SC_KWP_ICV2 >>> (24 - 8 * k)) & 0xFF)); }
         for (int k2 = 0; k2 < 4; k2 += 1) { mli = (mli << 8) | s[4 + k2]; }
-        int cap = 8 * (n - 1);
+        Tainted int cap = 8 * (n - 1);
         // Valid when cap - 8 < mli <= cap (Algorithm 6, step 4c): both differences
         // non-negative, read from their sign bits. mli < 2^32, so neither wraps.
-        int low = wrapping_sub(wrapping_sub(mli, cap - 8), 1);
-        int high = wrapping_sub(cap, mli);
+        Tainted int low = wrapping_sub(wrapping_sub(mli, cap - 8), 1);
+        Tainted int high = wrapping_sub(cap, mli);
         diff = diff | ((low | high) >>> 63);
         // Every byte of the last semiblock at or past mli must be zero (step 4d). The
         // position test is a mask from a sign bit: all ones when idx >= mli.
         for (int k3 = 0; k3 < 8; k3 += 1) {
-            int idx = cap - 8 + k3;
-            int pad = 0 - (((wrapping_sub(wrapping_sub(mli, idx), 1)) >>> 63) & 1);
+            Tainted int idx = cap - 8 + k3;
+            Tainted int pad = 0 - (((wrapping_sub(wrapping_sub(mli, idx), 1)) >>> 63) & 1);
             diff = diff | (s[8 + idx] & pad);
         }
     } else {
@@ -208,9 +208,9 @@ ScKwResult sc_kw_unwrap(List<int> key, bool padded, List<int> wrapped) {
         sc_kw_wipe(s);
         return ScKwResult.Fail("authentication failed");
     }
-    int plen = wrapped.len() - 8;
+    Tainted int plen = wrapped.len() - 8;
     if (padded) { plen = mli; }
-    List<int> out = sc_kw_zeros(plen);
+    List<Tainted int> out = sc_kw_zeros(plen);
     for (int p = 0; p < plen; p += 1) { out[p] = s[8 + p]; }
     sc_kw_wipe(s);
     return ScKwResult.Ok(out);

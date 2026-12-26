@@ -37,6 +37,9 @@ import struct
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests", "native"))
+import e2e_trees  # noqa: E402
+
 BASE = 0x400000
 RECORD = os.path.join("verification", "artifacts", "a871", "EVIDENCE.json")
 
@@ -128,20 +131,11 @@ def model_bytes(root, src, symbol, tmp):
     r = subprocess.run(conv, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError("tree conversion failed: " + r.stdout.strip()[-300:])
-    tf = os.path.join(tmp, "a871_trees.txt")
-    tree_line = r.stdout.strip().splitlines()[-1]
-    with open(tf, "w") as fh:
-        fh.write("a871\t" + tree_line + "\n")
-    r = subprocess.run([os.path.join(root, "bin", "capstan"), "run", os.path.join(root, "lib", "hol", "e2e_model.cap"), "--", tf],
-                       capture_output=True, text=True)
-    for line in r.stdout.splitlines():
-        if line.startswith("a871\t"):
-            v = line.split("\t", 1)[1]
-            if v.startswith("ERROR"):
-                raise RuntimeError("the model gave no code: " + v[:300])
-            nv, tree = tree_line.split("\t", 1)
-            return v.split(), nv, tree
-    raise RuntimeError("the model printed nothing for a871")
+    nv, tree = r.stdout.strip().splitlines()[-1].split("\t", 1)
+    v = e2e_trees.run_model(root, tmp, [("a871", nv, tree)]).get("a871", "ERROR nothing printed for a871")
+    if v.startswith("ERROR"):
+        raise RuntimeError("the model gave no code: " + v[:300])
+    return v.split(), nv, tree
 
 
 def check(root, rec, image, syms, mb):
