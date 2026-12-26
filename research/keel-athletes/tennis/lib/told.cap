@@ -1,0 +1,18 @@
+// Keel tennis: told. What one player does for a while, written down by programs/acting and read by the programs that draw. They are apart because working a rally out and drawing people, together, are
+// more than the compiler takes, and so that people may grow more lifelike without a rally having to shrink.
+//
+// THE FILE is whole numbers with commas. First row: 0, 5 (the kind of file), ms between rows, rows, which body (lib/who), and for a photograph how the camera stands: degrees round, mm across, up and
+// along of what it looks at, and its lens; then 1 if there is a ball. Then for every moment a Stance, all its numbers, how high it is off the ground and on which foot; and, 1/32 mm, where the hips are,
+// the racquet as it lies in the hand (Lead: grip, along, face) and the middle of the ball, about the place where the hips are.
+export struct Told_ { Stance p;P3 hip;Lead l;P3 ball; }
+export struct Told { int step;int who;int turn;P3 middle;int lens;bool ball;List<Told_> l; }
+export Told told(int step,int who){return new Told{step:step,who:who,turn:-30,middle:p3(0,950,150),lens:150,ball:false,l:new List<Told_>()};}
+string triple_(P3 a){return $",{a.x},{a.y},{a.z}";}
+export void tell(Told t){int ball=0;if(t.ball){ball=1;}println($"0,5,{t.step},{t.l.len()},{t.who},{t.turn}{triple_(t.middle)},{t.lens},{ball}");
+    for(int i=0;i<t.l.len();i+=1){Told_ q=t.l[i];string row=$"{q.p.n[0]}";for(int k=1;k<q.p.n.len();k+=1){row=$"{row},{q.p.n[k]}";}println($"{row},{q.p.up},{q.p.on}{triple_(q.hip)}{triple_(q.l.grip)}{triple_(q.l.along)}{triple_(q.l.face)}{triple_(q.ball)}");}}
+P3 triple_of_(Rows_ r){int x=r.within(-9999999,9999999);int y=r.within(-9999999,9999999);int z=r.within(-9999999,9999999);return p3(x,y,z);}
+export Told? told_of(Tainted t){Rows_ r=rows_of(t);if(r.next()!=0||r.next()!=5){return none;}int step=r.within(1,1000);int n=r.within(1,2000);Told o=told(step,r.within(0,BODIES_-1));o.turn=r.within(-180,180);o.middle=triple_of_(r);o.lens=r.within(20,1000);o.ball=r.within(0,1)==1;
+    for(int i=0;i<n;i+=1){Stance p=standing_pose();for(int k=0;k<p.n.len();k+=1){p.n[k]=r.within(-300000,300000);}p.up=r.within(-5000,5000);p.on=r.within(-1,9);P3 hip=triple_of_(r);P3 grip=triple_of_(r);P3 along=triple_of_(r);P3 face=triple_of_(r);P3 ball=triple_of_(r);if(!r.ok){return none;}
+        o.l.push(new Told_{p:p,hip:hip,l:new Lead{at:0,grip:grip,along:along,face:face},ball:ball});}if(!r.ok){return none;}return o;}
+// The racquet's handle, for a hand to close on.
+export Held handle_(Lead l){return new Held{mid:l.grip,along:one_long(l.along),rad:15*PER_MM,half:1500*PER_MM};}

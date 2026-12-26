@@ -6,17 +6,13 @@ cd "$(dirname "$0")/../../.."; T=research/keel-athletes/tennis; mkdir -p "$T/bui
 . "$T/sources.sh"
 make_() { out=$1; shift; rm -f "$T/build/$out"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$T/build/$out" "$@" && chmod 700 "$T/build/$out"; }
 bad=0
-make_ ball_checks $PLAYED "$T/programs/ball_checks.cap"; "$T/build/ball_checks" || bad=1
-make_ stroke_checks $PLAYED "$T/programs/stroke_checks.cap"; "$T/build/stroke_checks" || bad=1
-make_ run_checks $PLAYED "$T/programs/run_checks.cap"; "$T/build/run_checks" || bad=1
-make_ run_photo $PICTURED "$T/programs/run_photo.cap"
-# keel-cloth writes some conditions that --strict asks brackets round, so this one is built without it.
-rm -f "$T/build/kit_photo"; build/capstanc-native native --release --root . --rt lib/native/rt.cap -o "$T/build/kit_photo" $KITTED "$T/programs/kit_photo.cap" && chmod 700 "$T/build/kit_photo"
-make_ figure $PLAYED "$T/programs/figure.cap"
-make_ crew $PLAYED "$T/programs/crew.cap"
-make_ crew_checks $PLAYED "$T/programs/crew_checks.cap"; "$T/build/crew_checks" || bad=1
-make_ settle $PLAYED "$T/programs/settle.cap"
-make_ player_photo $PICTURED "$T/programs/player_photo.cap"
+for p in ball stroke run; do make_ "${p}_checks" $MEASURED "$T/programs/${p}_checks.cap"; "$T/build/${p}_checks" || bad=1; done
+make_ settle $MEASURED "$T/programs/settle.cap"
+make_ acting $MEASURED "$T/programs/acting.cap"
+make_ photo $(leaving borne $KITTED) lib/shroud/png.cap "$T/programs/photo.cap"
+make_ figure $KITTED $FIGURE_ "$T/programs/figure.cap"
+make_ crew $CREWED "$T/programs/crew.cap"
+make_ crew_checks $CREWED "$T/programs/crew_checks.cap"; "$T/build/crew_checks" || bad=1
 make_ arena_checks $ARENA "$T/programs/arena_checks.cap"; "$T/build/arena_checks" || bad=1
 make_ arena_photo $ARENA "$T/programs/arena_photo.cap"
 make_ arena_film $ARENA "$T/programs/arena_film.cap"

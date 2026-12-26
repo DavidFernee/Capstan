@@ -7,21 +7,22 @@
 set -eu
 cd "$(dirname "$0")/../../.."; O=research/keel-cloth/onto; mkdir -p research/keel-cloth/build
 for d in research/keel-athletes research/keel-hands research/keel-hair; do [ -d "$d/lib" ] || { echo "$d is not in this tree"; exit 1; }; done
-N=research/keel-athletes; . $N/sources.sh; people=$PHOTO      # the hair is among them
+N=research/keel-athletes; . $N/sources.sh; people=$PHOTO      # the hair is among them, and since 1af4743b6 so is onto/knit.cap
+knit=$O/knit.cap; case " $people " in *" $knit "*) knit=;; esac
 # Sports and matches that nobody here plays are left out, to stay under the compiler's limit on the size of one program.
-unused='athletes/lib/(matches|sports|outline|easel)\.cap'
+unused='athletes/(lib/(matches|sports|outline|easel)\.cap|holding/three\.cap)'
 files=; for f in $people; do printf '%s' "$f" | grep -qE "$unused" || files="$files $f"; done
 for p in runners shown running_film sized_up uniformed handed_over gowned; do
     B=research/keel-cloth/build/$p
-    build/capstanc build --release -o $B.c $files $O/knit.cap $O/athlete.cap $O/drawn.cap $O/women.cap $O/swinging.cap $O/people.cap $O/sizing.cap $O/netted.cap $O/worn_by.cap $O/$p.cap
+    build/capstanc build --release -o $B.c $files $knit $O/athlete.cap $O/drawn.cap $O/women.cap $O/swinging.cap $O/people.cap $O/sizing.cap $O/netted.cap $O/worn_by.cap $O/$p.cap
     ${CC:-gcc} -O2 -std=gnu11 -w -Iruntime $B.c -o $B -lm
 done
 # The kit is a program of its own, because the two together would pass the compiler's limit.
 if [ -f "$N/lib/gait.cap" ]; then
-    files=; for f in $people; do printf '%s' "$f" | grep -qE 'athletes/lib/(matches|outline|easel)\.cap' || files="$files $f"; done
+    files=; for f in $people; do printf '%s' "$f" | grep -qE 'athletes/(lib/(matches|outline|easel|likeness|touch|tape|sports)\.cap|holding/three\.cap)' || files="$files $f"; done
     for p in kitted kit_checks; do
         B=research/keel-cloth/build/$p
-        build/capstanc build --release -o $B.c $files $O/knit.cap $O/teamwear.cap $O/teams.cap $O/$p.cap
+        build/capstanc build --release -o $B.c $files $knit $O/teamwear.cap $O/guernsey.cap $O/teams.cap $O/$p.cap
         ${CC:-gcc} -O2 -std=gnu11 -w -Iruntime $B.c -o $B -lm
     done
 fi

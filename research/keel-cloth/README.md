@@ -241,7 +241,7 @@ build/gowned 8 24 560 -30                        # in a photographer's room, see
 
 ![The eight gowns on newer people](images/gowns-worn.jpg)
 
-Team clothes are cut and hung on the new people themselves, and swing: `onto/teamwear.cap`. It starts from a cut by that library's own tailor, or one of its own without sleeves, makes the net twice as fine, and steps the cloth 1,200 times a second. Gravity, the threads next to it, the air, and the skin it rubs on are all that move it, so a hem lags behind a hip that turns. `onto/teams.cap` has four kits, for teams that do not exist, with no maker's or sponsor's mark. Everybody has close shorts under theirs.
+Team clothes are cut and hung on the new people themselves, and swing: `onto/teamwear.cap`. It starts from a cut by that library's own tailor, or one of its own without sleeves, makes the net twice as fine, and steps the cloth 1,200 times a second. Gravity, the threads next to it, the air, and the skin it rubs on are all that move it, so a hem lags behind a hip that turns. `onto/teams.cap` has five kits, for teams that do not exist, with no maker's or sponsor's mark. Everybody has close shorts under theirs.
 
 ```
 build/kitted 3 1 1290 0 35 24 560          # the third invented person, in the shirt with sleeves, 1.29 s into a run at 5 m/s, all of them, from 35 degrees round
@@ -250,6 +250,10 @@ build/kit_checks 3 1                       # a quarter of a second of that run: 
 
 ![Team clothes](images/team-kit.jpg)
 
+The kit of women's football (kit 4) is cut in `onto/guernsey.cap`, which needs only that library's tailor: a sleeveless guernsey cast from the body and drawn in to it, over a sports bra, and short, close shorts. It is a stretch jersey, so `kit_checks` lets it grow further than loose cloth (90 thousandths on the average, not 60). `kit_checks 1 4 1` lifts both arms overhead in place of running.
+
+![A close guernsey: standing, both arms overhead, and running](images/womens-guernsey.jpg)
+
 - Between two parts of the body with less than about 14 mm between them, such as the thighs as they pass, there is no room for cloth, and it goes into one or the other. The check counts those times and leaves them out.
 - Arms are held a little further out than `lib/gait.cap` has them (`clear_of_cloth`), or a wrist would pin the shirt to the hip.
 - The air is given a fifth of its push, and folds their stiffness, by eye. Nothing here has been measured against a filmed runner.
@@ -257,12 +261,12 @@ build/kit_checks 3 1                       # a quarter of a second of that run: 
 
 A net is not a cloth with a thin look: `onto/netted.cap` lays every thread of its six-sided holes, 2.5 mm from one hole to the next, over the triangles it is handed, so that an arm shows through a net sleeve and the sleeve closes up where it is seen along its edge. Skin under a net is kept, and a net is not counted as covering anybody. Rumpled cloth has fine creases (`crease_at` in `lib/finery.cap`): long soft lines a little off the thread, others across them, and short sharp ones here and there. How high they stand was judged by eye.
 
-Each corner then also says whether it is velvet, satin or metal thread, and `onto/knit.cap` has a look for each, judged by eye. The second of the three holds her hands before her waist, for skirts so wide that an arm at her side would go through them: 1000, 1004 and 1007. In the pairs drawn, no hand or forearm comes nearer to a skirt than 29 mm. Nobody here is laced, so waists are the women's own and not those of 1887. Net is drawn as if it were close cloth. The slippers are the athletes' lightest boot, cut down.
+Each corner then also says whether it is velvet, satin or metal thread, and `onto/knit.cap` has a look for each, judged by eye. The second of the three holds her hands before her waist, for skirts so wide that an arm at her side would go through them: 1000, 1004 and 1007. In the pairs drawn, no hand or forearm comes nearer to a skirt than 29 mm. `sized_up WHO LACED` and `gowned`'s last number lace the wearer in at the waist, as a corset does; without it, waists are the women's own and not those of 1887. Net is drawn as if it were close cloth. The slippers are the athletes' lightest boot, cut down.
 
 - `onto/build.sh` needs a tree that has all four folders. This branch has one, so `check.sh` does not build it.
 - keel-hair has to be at fcb63ed7 or later, for `ribbons_of`, and keel-athletes at 05c7d479 or later; before 40214719c its camera whitens rough cloth in a low sun.
 - The movement is worked out on one of #1219's women with about the same bust, not on the woman drawn.
-- `onto/knit.cap` is the look of stretch knit there: columns of stitches, sewn edges, zip teeth. It shows only once `kit_look` in that library's `lib/paints.cap` calls `knit_look` for cloths numbered 5 and up; until then the cloth is drawn as that library's smooth jersey.
+- `onto/knit.cap` is the look of stretch knit there: columns of stitches, sewn edges, zip teeth. That library's `lib/paints.cap` calls it for cloths numbered 5 and up since 1af4743b6; before that the cloth is drawn as its smooth jersey.
 - All 16 swimsuits and 19 bras have been fitted to three women, standing: of those 105 fittings none has a stitch drawn out longer than 18 mm. Each has been drawn on one of them. Each of the eight gowns has been put on one of three women, and of the uniforms only three have been put on anybody: the Army's field and general duty camouflage and a flying dress, on a man standing, sitting and climbing. The others are untried there. Each pose is hung afresh, so its corners are not those of the pose before. The lower half of a suit is cut afresh on the new body, from the pattern's own height at the leg and waist.
 
 ## Mounting a horse

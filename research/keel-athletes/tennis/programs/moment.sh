@@ -6,13 +6,16 @@ set -eu
 [ $# -ge 6 ] || { sed -n 2,4p "$0"; exit 2; }
 build=${BUILD:-$(cd "$(dirname "$0")/../build" && pwd)}; out=$1 ms=$2 camera=$3 w=$4 h=$5 samples=$6 thrift=${7:-4} minutes=${8:-1200} workers=${9:-1}
 part=$(mktemp -d); trap 'rm -rf "$part"' EXIT INT TERM
-"$build/figure" 0 "$ms" 1 2000 10 > "$part/a.kfg" & one=$!
-"$build/figure" 1 "$ms" 0 2000 10 > "$part/b.kfg" & two=$!
+ball=$("$build/crew" "$ms")
+"$build/acting" "$ms" 0 1 0 0 > "$part/places"; read -r ax az af ag bx bz bf bg < "$part/places"; a="$ax $az $af $ag"; b="$bx $bz $bf $bg"; set -- $ball; bx=$(($1-ax)); by=$2; bz=$(($3-az))
+"$build/acting" 2 0 "$ms" > "$part/a.txt"; "$build/acting" 2 1 "$ms" > "$part/b.txt"
+( cd "$part" && exec "$build/figure" a.txt 2000 10 "$bx" "$by" "$bz" > a.kfg ) & one=$!
+( cd "$part" && exec "$build/figure" b.txt 2000 10 > b.kfg ) & two=$!
 # The umpire and the ball crew, who watch the ball and, after the point, fetch it.
 i=0; while [ "$i" -lt 7 ]; do echo "$i"; i=$((i+1)); done | build=$build part=$part ms=$ms xargs -P 2 -n 1 sh -c '"$build/crew" "$1" "$ms" 2500 12 > "$part/c$1.kfg"' crew
 # The crowd is Keel sport's twelve, made once and kept there; making them takes a quarter of an hour. CROWD names another folder to keep them in.
 seats=${CROWD:-$(cd "$(dirname "$0")/../../../keel-sport" && pwd)/build/figures}; "$(dirname "$0")/../../../keel-sport/programs/crowd.sh" "$seats"; cp "$seats"/crowd_*.kfn "$part/"
-wait "$one"; wait "$two"; a=$("$build/figure" 0 "$ms"); b=$("$build/figure" 1 "$ms")
+wait "$one"; wait "$two"
 set -- $("$build/crew" "$ms" 0 1); others=; for i in 0 1 2 3 4 5 6; do others="$others c$i.kfg $1 $2 $3 $4"; shift 4; done
 # Each worker is told how much it may use before it tidies up, or a fine picture outgrows the computer.
 free=$(awk '/^MemAvailable/{print int($2*70/100)}' /proc/meminfo 2>/dev/null || echo 8000000); CAPSTAN_MAX_HEAP=${CAPSTAN_MAX_HEAP:-$((free/workers*1024))}; export CAPSTAN_MAX_HEAP

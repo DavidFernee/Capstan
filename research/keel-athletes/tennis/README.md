@@ -52,15 +52,13 @@ Rally r=first_point();                      // seven strokes: r.shots, and r.wro
 Movement m=stroke(FOREHAND_DRIVE);          // or left_handed(m), raised(m,mm), through_ball_
 Moment w=r.stance(0,ms);                   // a player at any moment of the point, at a stroke or running
 Work k=work(r);                             // the umpire and the ball crew through the same point: k.at(i,ms), k.ball(ms)
-Actor q=actor(r,0,2000,10,paints());        // one of them made once, to be carried through the point: q.enter(camera,ms,true)
-Act x=player_at(FOREHAND_DRIVE,paints());   // a player on a blue court, for the athletes' camera
+Athlete a=player_like(IN_WHITE,paints());   // a player as a person, with the body the strokes were worked out for
 ```
 
-- `programs/player_photo STROKE LATER SAMPLES WIDE [TURN]` photographs a player, or the hand on the racquet from close by. It takes minutes and up to 2 GB.
-- `programs/run_photo STROKE PART SAMPLES WIDE` photographs a player on the way to a stroke of the rally.
-- `programs/kit_photo STROKE PART SAMPLES WIDE` does the same in a tennis dress or a shirt cut, hung and swung as cloth by [Keel cloth](../../keel-cloth/README.md) (`lib/kit`). It comes to the moment from half a second before, a sixtieth of a second at a time.
+- `programs/acting` works out what a player does, by the bones, and writes it down: `acting 0 STROKE LATER` at a stroke, `acting 1 STROKE PART` running to one of the rally's, `acting 2 WHO MS` at a moment of the point. Each holds the half second before, for the clothes to swing through. Drawing is for other programs (`lib/told` is the file between them), because working a rally out and drawing people are together more than the compiler takes.
+- `programs/photo FILE SAMPLES WIDE [TURN]` photographs what `acting` wrote, or the hand on the racquet from close by. The player wears a dress or a shirt cut, hung and swung as cloth by [Keel cloth](../../keel-cloth/README.md) (`lib/kit`), a sixtieth of a second at a time. It takes several minutes and up to 5 GB.
 - `programs/arena_photo CAMERA W H SAMPLES THRIFT [FROM TO [MINUTES [PLAYERS]]]` takes the arena from one of nine places. MINUTES 1140 and later is a night session under lamps. It takes 3 to 6 GB, so share a picture out between two at most on a 16 GB computer.
-- `programs/moment.sh OUT.ppm MS CAMERA W H SAMPLES` takes the rally at a moment, with both players, the ball, the umpire and the ball crew. It writes each player (`programs/figure`) and each of the crew (`programs/crew`) to a file with the athletes, then stands them in the arena. The main camera, 0, uses 12 GB with everybody in: on a 16 GB computer set CAPSTAN_MAX_HEAP=13300000000 for it. The crowd is Keel sport's; the first picture makes it, which takes a quarter of an hour.
+- `programs/moment.sh OUT.ppm MS CAMERA W H SAMPLES` takes the rally at a moment, with both players, the ball, the umpire and the ball crew. It writes each player (`programs/acting`, then `programs/figure`) and each of the crew (`programs/crew`) to a file with the athletes, then stands them in the arena. The main camera, 0, uses 12 GB with everybody in: on a 16 GB computer set CAPSTAN_MAX_HEAP=13300000000 for it. The crowd is Keel sport's; the first picture makes it, which takes a quarter of an hour.
 - `programs/film.sh OUT.rgb FROM MANY RATE CAMERA W H SAMPLES` films a stretch of the rally. It makes everybody for every frame first, about 20 seconds each. The camera stands still, so the arena is then drawn once for every 36 frames, and in each frame only the people, the ball and their shadows are drawn again.
 - `programs/settle STROKE ROUNDS` moves a racquet's path until the wrist and elbow are easy with its grip.
 - `check.sh` builds everything natively, needs no pictures, and runs the checks.
@@ -68,8 +66,8 @@ Act x=player_at(FOREHAND_DRIVE,paints());   // a player on a blue court, for the
 ## What it does not do
 
 - **Nobody slides into a ball or lunges for one**, and how the arms swing at a run is supposed, not measured.
-- **Only one runner's clothes hang and swing as cloth** (`programs/kit_photo`). Everybody else wears the athletes' older kit.
-- **Clothes do not swing in a film.** `lib/cast` makes each player once and carries them by their bones, so cloth goes with the skin under it. A still is dressed afresh for its moment. Players are kept apart from each other but not checked against the net.
+- **Clothes hang and swing as cloth in stills only** (`lib/kit`), and only the two players'. The umpire and the ball crew wear the athletes' older kit.
+- **Clothes do not swing in a film.** `lib/actor` makes each player once and carries them by their bones, so cloth goes with the skin under it. A still is dressed afresh for its moment. Players are kept apart from each other but not checked against the net.
 - **The ball crew** are held clear of the net, the chair, the benches and the wall by their bones, not by every fold of their clothes. Those by the net stay on one knee, and nobody throws a ball back. They are all grown up, and there are no line judges because the Australian Open has called its lines by camera since 2021.
 - **The wrist on the forehand volley** is bent 54° from straight as the ball is met; published volleys have 16 to 23. It is no check, because it would fail.
 - The racquet's shaft and whole frame are checked against the head, trunk, legs and the arms, each taken as a round bar. They are not in Keel's physics engine yet, which now holds that nothing goes through anything; clothes are not checked.

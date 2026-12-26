@@ -1,0 +1,25 @@
+// Keel tennis: stage. Where a player is photographed, a blue hard court; and what little a picture needs of the athletes' lib/scenes and lib/matches, kit in colours and somewhere for the
+// camera to stand, without the people and the sports those hold, which with a player's hair and clothes are past the compiler's limit on size. Never beside them.
+//
+// The court is Rod Laver Arena's blue; its wall and the crowd beyond it are far out of focus, so they are put in as patches of colour only.
+export int kit_(Paints p,int style,int a,int b,int c,int number,int cloth){return p.kit(new Strip_{style:style,a:a,b:b,c:c,number:number,cloth:cloth});}
+export Camera_ view_(Paints p,P3 mid,int turn,int far,int up,int lens,int stop){int a=turn*WHOLE_TURN/360;return camera_at(p3(mid.x+((turn_sine_(a)*far*PER_MM)>>20),up*PER_MM,mid.z+((turn_cosine_(a)*far*PER_MM)>>20)),mid,lens,stop,p);}
+export P3 mm3(int x,int y,int z){return p3(x*PER_MM,y*PER_MM,z*PER_MM);}
+export void colours_(Athlete a,Paints p,int style,int one,int two,int three,int number,int cloth){a.top=kit_(p,style,one,two,three,number,cloth);a.bottoms=kit_(p,6,two,one,one,0,0);a.socks=kit_(p,1,one,two,0,0,0);}
+const int COURT_BLUE=0x2C5C9E;const int EDGE_BLUE=0x2F76B2;const int CHALK=0xF1F2EF;
+void slab_(Carved f,int part,P3 a,P3 b,P3 c,P3 d,P3 n){int base=f.pos.len()/3;List<P3> l=new List<P3>();l.push(a);l.push(b);l.push(c);l.push(d);for(int i=0;i<4;i+=1){P3 q=l[i];f.pos.push(q.x);f.pos.push(q.y);f.pos.push(q.z);f.nor.push(n.x>>6);f.nor.push(n.y>>6);f.nor.push(n.z>>6);f.grain.push(q.x);f.grain.push(q.y);f.grain.push(q.z);}f.face_(part,base,base+1,base+2,false);f.face_(part,base,base+2,base+3,false);}
+void lay_flat_(Carved f,int part,int x0,int z0,int x1,int z1,int y){int k=PER_MM;slab_(f,part,p3(x0*k,y,z0*k),p3(x0*k,y,z1*k),p3(x1*k,y,z1*k),p3(x1*k,y,z0*k),p3(0,WHOLE,0));}
+// A player stands just behind the baseline, facing +z, where the net is.
+export void court_round(Camera_ c){Carved f=carved();int in_=f.part(OF_PLAIN,COURT_BLUE,3);int edge=f.part(OF_PLAIN,EDGE_BLUE,3);int chalk=f.part(OF_PLAIN,CHALK,3);for(int i=0;i<3;i+=1){f.parts[i].extra=900;}
+    int line=700;int half=DOUBLES_WIDE/2;lay_flat_(f,edge,-14000,-14000,14000,14000,2);lay_flat_(f,in_,-half,line,half,14000,5);lay_flat_(f,chalk,-half,line-BASELINE_WIDE,half,line,8);
+    for(int e=-1;e<=1;e+=2){int s=e*SINGLES_WIDE/2;lay_flat_(f,chalk,m_min(s,s-e*LINE_WIDE),line,m_max(s,s-e*LINE_WIDE),14000,8);int d=e*half;lay_flat_(f,chalk,m_min(d,d-e*LINE_WIDE),line,m_max(d,d-e*LINE_WIDE),14000,8);}lay_flat_(f,chalk,-LINE_WIDE/2,line,LINE_WIDE/2,line+100,8);
+    size_up(f);c.stand(f);
+    // the wall, and people in rows above it, only where this camera looks
+    Carved g=carved();int wall=g.part(OF_PLAIN,0x1F4F8F,3);g.parts[wall].extra=700;List<int> dress=nums("1513758 5001045 5914160 1780292 7035472 2500910 6053990 2833715 1316121 4860460");for(int i=0;i<dress.len();i+=1){g.parts[g.part(OF_PLAIN,dress[i],3)].extra=900;}
+    P3 way=one_long(p3(c.to.x-c.from.x,0,c.to.z-c.from.z));P3 side=p3(way.z,0,-way.x);int per=PER_MM;if((way.x>>10)*(c.sun.x>>10)>0){c.sun=p3(-c.sun.x,c.sun.y,c.sun.z);}     // the sun is behind whoever takes the picture
+    P3 foot=along_by(p3(c.to.x,0,c.to.z),way,11500*per);P3 back=p3(-way.x,0,-way.z);
+    P3 l=along_by(foot,side,-9000*per);P3 r=along_by(foot,side,9000*per);slab_(g,wall,l,r,p3(r.x,1300*per,r.z),p3(l.x,1300*per,l.z),back);
+    for(int row=0;row<9;row+=1){P3 at_=along_by(foot,way,(500+row*800)*per);int y0=1000+row*420;for(int i=0;i<40;i+=1){int x=-9200+i*460+(row&1)*230;int part=1+dice(row*41+i,3)%10;P3 a=along_by(at_,side,x*per);P3 b=along_by(at_,side,(x+400)*per);int high=y0+620+dice(row*41+i,4)*90/1023;slab_(g,part,p3(a.x,y0*per,a.z),p3(b.x,y0*per,b.z),p3(b.x,high*per,b.z),p3(a.x,high*per,a.z),back);
+            P3 u=along_by(at_,side,(x+110)*per);P3 v=along_by(at_,side,(x+290)*per);int skin=5;if(dice(row*41+i,5)>400){skin=2;}if(dice(row*41+i,6)>800){skin=3;}slab_(g,skin,p3(u.x,high*per,u.z),p3(v.x,high*per,v.z),p3(v.x,(high+230)*per,v.z),p3(u.x,(high+230)*per,u.z),back);}
+        P3 e=along_by(at_,way,300*per);P3 a=along_by(e,side,-9200*per);P3 b=along_by(e,side,9200*per);slab_(g,9,p3(a.x,y0*per,a.z),p3(b.x,y0*per,b.z),p3(b.x,(y0+950)*per,b.z),p3(a.x,(y0+950)*per,a.z),back);}
+    size_up(g);c.stand(g);}
