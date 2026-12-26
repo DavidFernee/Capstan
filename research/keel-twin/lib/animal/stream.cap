@@ -1,0 +1,79 @@
+// Keel library: animal/stream. Long hair moved through time by its weight, the air and whatever it grows on: a mane, a tail, a fringe, of any animal.
+//
+//   Moves m=moves(ms,round_);  m.stand(place);...                          where the parts it grows on are, every so many ms; round_: over and over, as a stride goes
+//   List<Hank> l;  l.push(hank(root,way,long_,grip,line));                 what grows, as it stands at one of those moments
+//   List<Tress> t=streamed(l,m,air,flesh,bars,clear,now,since);            what has become of it at a moment, having gone on for so many ms until then
+//
+// A hank is a few hundred hairs that go together. It is thirteen lengths that do not stretch. Upon each act its weight, the air that goes by, and how stiff hair is; and it is pushed out of the animal wherever it has gone in, and drags on it.
+// It is worked out from rest every time, so the same moment always gives the same hair, whichever picture is drawn first.
+//
+// KNOWN. A horse's tail hair is 75 to 280 thousandths of a mm thick (Yang and others, Meyers' laboratory, on hair of many animals), and its modulus 2.3 GPa (Kasapi and Gosline 1999). With the 1.3 g/cm3 of wool and 0.17 mm, that
+// is a hair of 30 mg a metre that a weight of its own bends over some 70 mm (Goldstein, Warren and Ball 2012 for the sum). The air drags on a thin thing across it, by the square of how fast it goes by, and very little along it.
+// SUPPOSED, for nothing was found. How much air a hank catches for its weight: a tail of 250 g over 0.8 m, 120 mm wide in the air, comes to 0.4 m2/kg, and loose hanks outside catch more than those within. How rough the air is behind a
+// horse. How hard hanks that lie side by side hold one another back.
+const int FN=1024;                                       // counts to a mm
+const int HAIR_STEP=2;                                       // ms
+const int HAIR_TIES=7;                                       // how many times over the lengths are put right in a step
+// A part that hair grows on: where it is, counts of FN to the mm, and its three ways, 16384ths.
+export struct Place { P3 o;P3 x;P3 y;P3 z;
+    P3 put(P3 q){return p3(self.o.x+(self.x.x*q.x+self.y.x*q.y+self.z.x*q.z)/16384,self.o.y+(self.x.y*q.x+self.y.y*q.y+self.z.y*q.z)/16384,self.o.z+(self.x.z*q.x+self.y.z*q.y+self.z.z*q.z)/16384);}
+    P3 back(P3 p){int x=p.x-self.o.x;int y=p.y-self.o.y;int z=p.z-self.o.z;return p3((self.x.x*x+self.x.y*y+self.x.z*z)/16384,(self.y.x*x+self.y.y*y+self.y.z*z)/16384,(self.z.x*x+self.z.y*y+self.z.z*z)/16384);}
+    P3 turned(P3 w){return p3((self.x.x*w.x+self.y.x*w.y+self.z.x*w.z)/16384,(self.x.y*w.x+self.y.y*w.y+self.z.y*w.z)/16384,(self.x.z*w.x+self.y.z*w.y+self.z.z*w.z)/16384);}
+    P3 unturned(P3 w){return p3((self.x.x*w.x+self.x.y*w.y+self.x.z*w.z)/16384,(self.y.x*w.x+self.y.y*w.y+self.y.z*w.z)/16384,(self.z.x*w.x+self.z.y*w.y+self.z.z*w.z)/16384);}
+}
+// A part that runs from a towards b, mm, in a plane from nose to tail.
+export Place place_along(P3 a,P3 b){P3 u=p_unit(p3((b.x-a.x)*64,(b.y-a.y)*64,0));return new Place{o:p3(a.x*FN,a.y*FN,a.z*FN),x:u,y:p3(-u.y,u.x,0),z:p3(0,0,16384)};}
+export struct Moves { int every;bool round_;List<Place> l;
+    void stand(Place p){self.l.push(p);}
+    Place one(int i){int n=self.l.len();if(self.round_){return self.l[(i%n+n)%n];}return self.l[m_clamp(i,0,n-1)];}
+    // In between two of them. Places are told to the mm, and hair feels how they bend: so the four about it are taken together.
+    Place at_(int ms){int e=self.every;int i=(ms+e*1048576)/e-1048576;int f=ms-i*e;Place z=self.one(i-1);Place a=self.one(i);Place b=self.one(i+1);Place c=self.one(i+2);return new Place{o:mean_4(z.o,a.o,b.o,c.o,f,e),x:p_unit(mean_4(z.x,a.x,b.x,c.x,f,e)),y:p_unit(mean_4(z.y,a.y,b.y,c.y,f,e)),z:p_unit(mean_4(z.z,a.z,b.z,c.z,f,e))};}
+}
+export Moves moves(int every,bool round_){return new Moves{every:m_max(every,1),round_:round_,l:new List<Place>()};}
+// The smooth curve that goes near all four and has no corner in how it bends.
+P3 mean_4(P3 z,P3 a,P3 b,P3 c,int f,int e){int u=f*1024/e;int v=1024-u;int w0=v*v/1024*v/1024;int w3=u*u/1024*u/1024;int w1=3*(u*u/1024*u/1024)-6*(u*u/1024)+4096;int w2=6144-w0-w1-w3;return p3((z.x*w0+a.x*w1+b.x*w2+c.x*w3)/6144,(z.y*w0+a.y*w1+b.y*w2+c.y*w3)/6144,(z.z*w0+a.z*w1+b.z*w2+c.z*w3)/6144);}
+export struct Hank { P3 root;P3 way;int long_;int grip;int line; }      // root, mm, and way, 16384ths, as it leaves the skin; grip: what it catches of the air, m2 a tonne; line: hanks one after another of the same line lie side by side
+export Hank hank(P3 root,P3 way,int long_,int grip,int line){return new Hank{root:root,way:way,long_:m_max(long_,20),grip:grip,line:line};}
+export struct Air { P3 by;int rough;int seed; }                          // by: how the air goes past the animal, mm a second; rough: how much it eddies, thousandths of that
+// The eddies are waves that go by a little slower than the air does, long ones and short, across and up; near places feel nearly the same.
+int eddy_(int along,int across,int seed){int a=(along*7+across*2+seed*7919)&65535;int b=(along*19-across*5+seed*104729)&65535;int c=(along*3+across+seed*1299)&65535;return (sin_fine(a)*4+sin_fine(b)*2+sin_fine(c)*3)/9;}
+export List<Tress> streamed(List<Hank> l,Moves m,Air air,Flesh fl,List<int> bars,int clear,int now,int since){
+    int n=l.len();int J=JOINTS;int all=n*J;List<int> x=new List<int>(all,0);List<int> y=new List<int>(all,0);List<int> z=new List<int>(all,0);List<int> vx=new List<int>(all,0);List<int> vy=new List<int>(all,0);List<int> vz=new List<int>(all,0);
+    List<int> px=new List<int>(all,0);List<int> py=new List<int>(all,0);List<int> pz=new List<int>(all,0);List<int> rest=new List<int>(all,0);List<int> bare=new List<int>(all,1024);List<int> none_=new List<int>();List<int> kx=new List<int>(J,0);List<int> ky=new List<int>(J,0);List<int> kz=new List<int>(J,0);
+    Place here=m.at_(now);List<P3> root=new List<P3>();List<P3> second=new List<P3>();List<int> seg=new List<int>();
+    for(int i=0;i<n;i+=1){Hank h=l[i];int s=h.long_*FN/(J-1);seg.push(s);P3 r=p3(h.root.x*FN,h.root.y*FN,h.root.z*FN);root.push(here.back(r));second.push(here.back(p3(r.x+h.way.x*s/16384,r.y+h.way.y*s/16384,r.z+h.way.z*s/16384)));}
+    int from=now-since;Place p0=m.at_(from);
+    // To begin with it lies halfway between hanging and streaming.
+    for(int i=0;i<n;i+=1){P3 a=p0.put(root[i]);P3 b=p0.put(second[i]);int s=seg[i];for(int j=0;j<J;j+=1){int o=i*J+j;if(j==0){x[o]=a.x;y[o]=a.y;z[o]=a.z;}else if(j==1){x[o]=b.x;y[o]=b.y;z[o]=b.z;}else{P3 g=p_unit(p3(air.by.x*4+(b.x-a.x)*3000/s,-24000+(b.y-a.y)*3000/s,air.by.z*4+(b.z-a.z)*6000/s));x[o]=x[o-1]+g.x*s/16384;y[o]=y[o-1]+g.y*s/16384;z[o]=z[o-1]+g.z*s/16384;}px[o]=x[o];py[o]=y[o];pz[o]=z[o];}}
+    int ux=air.by.x*FN/1000;int uy=air.by.y*FN/1000;int uz=air.by.z*FN/1000;int fast=m_isqrt(ux*ux+uy*uy+uz*uz);int gust=fast*air.rough/1000;
+    for(int t=from+HAIR_STEP;t<=now;t+=HAIR_STEP){Place at_=m.at_(t);
+        for(int i=0;i<n;i+=1){int s=seg[i];int o=i*J;int grip=l[i].grip;P3 a=at_.put(root[i]);P3 b=at_.put(second[i]);px[o]=x[o];py[o]=y[o];pz[o]=z[o];x[o]=a.x;y[o]=a.y;z[o]=a.z;px[o+1]=x[o+1];py[o+1]=y[o+1];pz[o+1]=z[o+1];x[o+1]=b.x;y[o+1]=b.y;z[o+1]=b.z;
+            int near=0;int far_=0;if(i>0&&l[i-1].line==l[i].line){near=-J;}if(i+1<n&&l[i+1].line==l[i].line){far_=J;}
+            // A hair's stiffness over its mass is 4,100 mm4/ms2; over lengths of s that is so many millionths of how much its bend changes from joint to joint.
+            int mm=m_max(s/FN,8);int stiff=4100*1000/(mm*mm)*1000/(mm*mm);stiff=m_min(stiff,30000);
+            for(int j=1;j+1<J;j+=1){int q=o+j;kx[j]=x[q-1]+x[q+1]-2*x[q];ky[j]=y[q-1]+y[q+1]-2*y[q];kz[j]=z[q-1]+z[q+1]-2*z[q];}
+            for(int j=2;j<J;j+=1){int q=o+j;int bx=2*kx[j]-kx[j-1];int by=2*ky[j]-ky[j-1];int bz=2*kz[j]-kz[j-1];if(j+1<J){bx-=kx[j+1];by-=ky[j+1];bz-=kz[j+1];}
+                int ax=bx*stiff/1000000;int ay=by*stiff/1000000-10;int az=bz*stiff/1000000;
+                // The air as it is there and then, against how the hair itself is going, and only what goes across it.
+                int gone=(x[q]-ux*8/10*(t&1048575))/FN;int e1=eddy_(gone,y[q]/FN,air.seed);int e2=eddy_(gone,z[q]/FN*2+y[q]/FN,air.seed+5);int e3=eddy_(gone,y[q]/FN*2,air.seed+11);
+                int wx=ux+gust*e1/16384*6/10;int wy=uy+gust*e2/16384;int wz=uz+gust*e3/16384;int open=bare[q];wx=wx*open/1024-vx[q];wy=wy*open/1024-vy[q];wz=wz*open/1024-vz[q];
+                int tx=x[q]-x[q-1];int ty=y[q]-y[q-1];int tz=z[q]-z[q-1];int d=(wx*tx+wy*ty+wz*tz)/m_max(s,1);int cx=wx-d*tx/s;int cy=wy-d*ty/s;int cz=wz-d*tz/s;int c=m_isqrt(cx*cx+cy*cy+cz*cz);int k=c*grip/1390;int w=m_abs(d)*grip/1390*4/100;
+                ax+=cx*k/1048576+d*tx/s*w/1048576;ay+=cy*k/1048576+d*ty/s*w/1048576;az+=cz*k/1048576+d*tz/s*w/1048576;
+                vx[q]=vx[q]+ax*HAIR_STEP;vy[q]=vy[q]+ay*HAIR_STEP;vz[q]=vz[q]+az*HAIR_STEP;
+                if(near!=0||far_!=0){int mx=(vx[q+near]+vx[q+far_])/2;int my=(vy[q+near]+vy[q+far_])/2;int mz=(vz[q+near]+vz[q+far_])/2;vx[q]=vx[q]+(mx-vx[q])*60/1000;vy[q]=vy[q]+(my-vy[q])*60/1000;vz[q]=vz[q]+(mz-vz[q])*60/1000;}
+                px[q]=x[q];py[q]=y[q];pz[q]=z[q];x[q]=x[q]+vx[q]*HAIR_STEP;y[q]=y[q]+vy[q]*HAIR_STEP;z[q]=z[q]+vz[q]*HAIR_STEP;}
+            tied_(x,y,z,o,s,HAIR_TIES);
+            for(int j=2;j<J;j+=1){int q=o+j;if(rest[q]>0){rest[q]=rest[q]-1;continue;}clear_(fl,bars,none_,at_,here,x,y,z,px,py,pz,rest,bare,q,clear);}
+            for(int j=1;j<J;j+=1){int q=o+j;vx[q]=(x[q]-px[q])/HAIR_STEP;vy[q]=(y[q]-py[q])/HAIR_STEP;vz[q]=(z[q]-pz[q])/HAIR_STEP;}}}
+    List<Tress> out=new List<Tress>();for(int i=0;i<n;i+=1){List<P3> w=new List<P3>();int o=i*J;int gx=x[o];int gy=y[o];int gz=z[o];w.push(p3(gx*16/FN,gy*16/FN,gz*16/FN));for(int j=1;j<J;j+=1){P3 d=p3(x[o+j]-x[o+j-1],y[o+j]-y[o+j-1],z[o+j]-z[o+j-1]);int e=m_max(m_isqrt(d.x*d.x+d.y*d.y+d.z*d.z),1);int s=m_min(e,seg[i]*103/100);gx+=d.x*s/e;gy+=d.y*s/e;gz+=d.z*s/e;w.push(p3(gx*16/FN,gy*16/FN,gz*16/FN));}out.push(new Tress{p:w});}
+    return out;}
+// Each length made what it is again, the first held where it grows (Jakobsen's sum, which takes no root).
+void tied_(List<int> x,List<int> y,List<int> z,int o,int s,int times){int s2=s*s;for(int e=0;e<times;e+=1){for(int j=2;j<JOINTS;j+=1){int b=o+j;int a=b-1;int dx=x[b]-x[a];int dy=y[b]-y[a];int dz=z[b]-z[a];int k=(s2*2097152+(dx*dx+dy*dy+dz*dz+s2)/2)/(dx*dx+dy*dy+dz*dz+s2)-1048576;int mx=dx*k/2097152;int my=dy*k/2097152;int mz=dz*k/2097152;if(j==2){x[b]=x[b]+mx*2;y[b]=y[b]+my*2;z[b]=z[b]+mz*2;}else{x[b]=x[b]+mx;y[b]=y[b]+my;z[b]=z[b]+mz;x[a]=x[a]-mx;y[a]=y[a]-my;z[a]=z[a]-mz;}}}}
+// Out of the animal, which is known as it is now: so the place is carried there and back. One that is far off is not asked after again until it could have come near.
+void clear_(Flesh fl,List<int> bars,List<int> none_,Place at_,Place here,List<int> x,List<int> y,List<int> z,List<int> px,List<int> py,List<int> pz,List<int> rest,List<int> bare,int q,int clear){
+    P3 p=here.put(at_.back(p3(x[q],y[q],z[q])));int a=p.x*F/FN;int b=p.y*F/FN;int c=p.z*F/FN;int far=fl.far(bars,none_,a,b,c);bare[q]=m_clamp(250+far*774/(60*F),250,1024);int by=clear*F-far;
+    if(by<=0){rest[q]=m_clamp(-by/(7*F),2,20);return;}rest[q]=2;
+    int s=4*F;P3 g=p_unit(p3((fl.far(bars,none_,a+s,b,c)-far)*16,(fl.far(bars,none_,a,b+s,c)-far)*16,(fl.far(bars,none_,a,b,c+s)-far)*16));P3 w=at_.turned(here.unturned(g));by=m_min(by,40*F);
+    int mx=w.x*by/16384*FN/F;int my=w.y*by/16384*FN/F;int mz=w.z*by/16384*FN/F;x[q]=x[q]+mx;y[q]=y[q]+my;z[q]=z[q]+mz;
+    // What it was in by beyond 2 mm was only put right, and is no speed. It lies on the coat, which holds it back.
+    int late=m_max(by-2*F,0);int all=m_max(by,1);px[q]=px[q]+mx*late/all;py[q]=py[q]+my*late/all;pz[q]=pz[q]+mz*late/all;px[q]=px[q]+(x[q]-px[q])*12/100;py[q]=py[q]+(y[q]-py[q])*12/100;pz[q]=pz[q]+(z[q]-pz[q])*12/100;}

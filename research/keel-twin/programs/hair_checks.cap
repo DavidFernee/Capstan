@@ -1,0 +1,20 @@
+// The checks on animal/stream: long hair that is moved by its weight and the air, against sums that can be done by hand and against what it grows on.
+struct Vetter { int ok;int bad;void that(bool b,string what){if(b){self.ok+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+Moves held(int every,int many,int reach){Moves m=moves(every,true);for(int i=0;i<many;i+=1){int y=reach*sin_fine(i*65536/many)/16384;m.stand(place_along(p3(0,y,0),p3(1000,y,0)));}return m;}
+// How far below the level the end half of it lies, in tenths of a degree.
+int below(Tress t){P3 a=t.p[JOINTS/2];P3 b=t.p[JOINTS-1];return -angle_of(b.y-a.y,b.x-a.x)*3600/65536;}
+int stretch(Tress t,int long_){int most=0;for(int i=1;i<JOINTS;i+=1){int g=m_len(p_sub(t.p[i],t.p[i-1]));most=m_max(most,m_abs(g*(JOINTS-1)*1000/(long_*16)-1000));}return most;}
+Tress one(Moves m,Flesh fl,List<int> bars,int grip,int speed,int rough,int now,int since,int long_){List<Hank> l=new List<Hank>();l.push(hank(p3(0,0,0),p3(16384,0,0),long_,grip,0));return streamed(l,m,new Air{by:p3(speed,0,0),rough:rough,seed:3},fl,bars,5,now,since)[0];}
+int main(){
+    Vetter t=new Vetter{ok:0,bad:0};Roots root=roots();Flesh fl=flesh(root);List<int> bars=new List<int>();Moves still=held(20,4,0);
+    Tress a=one(still,fl,bars,400,0,0,16000,14000,900);int h=below(a);t.that(h>870&&h<930,$"in still air it hangs: {h/10} degrees below the level");t.that(stretch(a,900)<40,$"no length of it is more than {stretch(a,900)} thousandths out");
+    // One hair by itself, 0.17 mm thick and 30 mg a metre, has 5.7 m2 to the kilogram. At 13 m/s the air across it would hold it up at the angle whose sine squared over cosine is weight over drag.
+    int f=below(one(still,fl,bars,5700,13000,0,8000,3000,900));t.that(f>=30&&f<=110,$"one hair by itself at 13 m/s streams {f/10}.{f%10} degrees below the level, and by hand it is about 6");
+    int s=below(one(still,fl,bars,400,13000,0,8000,3000,900));t.that(s>150&&s<350,$"a loose hank of 0.4 m2/kg lies {s/10} degrees below");
+    int core=below(one(still,fl,bars,110,13000,0,8000,3000,900));t.that(core>s+50,$"and the middle of a tail, 0.11 m2/kg, {core/10}");
+    int was=901;bool up=true;for(int v=2000;v<=16000;v+=2000){int q=below(one(still,fl,bars,400,v,0,8000,3000,900));if(q>=was){up=false;}was=q;}t.that(up,"the faster the horse goes, the higher it streams");
+    // Its root is carried up and down 60 mm at each stride of 440 ms.
+    Moves bob=held(20,22,60);int top=-1<<30;int when=0;int low=1<<30;int most=0;for(int k=0;k<22;k+=1){Tress q=one(bob,fl,bars,300,12000,0,8800+k*20,3000,900);int y=q.p[JOINTS-1].y;if(y>top){top=y;when=k;}low=m_min(low,y);most=m_max(most,stretch(q,900));}
+    int late=((when*65536/22-16384)&65535)*360/65536;t.that(late>30&&late<330,$"its end is up {late} degrees of the stride after its root is");t.that(top-low>40*16,$"and goes {(top-low)/16} mm up and down");t.that(most<60,$"and it keeps its length: {most} thousandths");
+    Tress b=one(bob,fl,bars,300,12000,250,9000,3000,900);Tress c=one(bob,fl,bars,300,12000,250,9000,3000,900);Tress d=one(bob,fl,bars,300,12000,250,9000,1100,900);t.that(m_len(p_sub(b.p[13],c.p[13]))==0,"the same moment gives the same hair");int off=m_len(p_sub(b.p[13],d.p[13]))/16;t.that(off<90,$"begun 1.1 s before instead of 3 s its end is {off} mm away");
+    println($"{t.ok} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

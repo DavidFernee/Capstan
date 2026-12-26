@@ -77,7 +77,7 @@ export struct Ranks { Roll r;Troop t;List<int> who;List<int> round_;List<int> fr
     int z_of(int t,int f){return self.r.across(t,f);}
     int speed(int t,int f){return self.r.going(t,f);}
     bool ridden(int t,int f){return self.r.state(t,f)<2||self.r.state(t,f)==4;}
-    Bones bones(int t,int f,int later){Horse h=self.horse_(f);int v=self.speed(t,f);Gait g=h.gaits(millimetres_a_second(v));Manner m=h.nature.now(v,t*1000/self.r.rate+f*7919);return h.carried(g,(self.phase(t,f)+g.milli*(later*65536/1000)/1000)&65535,m);}
+    Bones bones(int t,int f,int later){Horse h=self.horse_(f);int v=self.speed(t,f);Gait g=h.gaits(millimetres_a_second(v));int clock=t*1000/self.r.rate+f*7919;Manner m=h.nature.now(v,clock);Bones b=h.carried(g,(self.phase(t,f)+g.milli*(later*65536/1000)/1000)&65535,m);b.clock=clock+later;return b;}
     // The scene at a tick, the first files of the picture only. near: files nearer than this many mm have their men looked at against the horse as it is at that moment.
     Scene at_(int t,P3 eye,Roots root,int fine,int files,int near){Scene all=empty_scene();self.frames=new List<int>();self.flow=new List<int>();self.inside=0;self.looked=0;self.deep=0;self.bare=0;
         for(int i=0;i<m_min(files,self.r.files);i+=1){int f=self.r.files-1-i;if(self.r.state(t,f)==3){continue;}

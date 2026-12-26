@@ -23,7 +23,7 @@ P3 way_told(P3 w){return p3(-w.z>>6,w.y>>6,w.x>>6);}
 // ---- hair, as colour ----
 // A strand is a tenth of a millimetre wide, and there are tens of thousands. From where a horse goes by, what is seen is how much of the skin they hide.
 const int CELL=64;const int CELLS=170;
-struct Cover { P3 lo;List<int> area;
+struct Expanse { P3 lo;List<int> area;
     int at_(P3 p){int i=(p.x-self.lo.x)/CELL;int j=(p.y-self.lo.y)/CELL;int k=(p.z-self.lo.z)/CELL;if(p.x<self.lo.x||p.y<self.lo.y||p.z<self.lo.z||i>=CELLS||j>=CELLS||k>=CELLS){return -1;}return (k*CELLS+j)*CELLS+i;}
     void lay(Carved f){for(int t=0;t<f.tri.len();t+=3){P3 a=corner_(f,f.tri[t]);P3 b=corner_(f,f.tri[t+1]);P3 c=corner_(f,f.tri[t+2]);P3 n=across_both(p3((b.x-a.x)<<10,(b.y-a.y)<<10,(b.z-a.z)<<10),p3((c.x-a.x)<<10,(c.y-a.y)<<10,(c.z-a.z)<<10));int o=self.at_(p3((a.x+b.x+c.x)/3,(a.y+b.y+c.y)/3,(a.z+b.z+c.z)/3));if(o>=0){self.area[o]=self.area[o]+whole_root_(n.x*n.x+n.y*n.y+n.z*n.z)/2;}}}
     // Of the skin round about a place, how much is hidden, thousandths. Hair stands off and lies over itself, and is seen aslant, so it hides about twice what it covers from straight above: supposed.
@@ -36,7 +36,7 @@ int open_at(Clay c,P3 p,P3 n){int shut=0;for(int k=0;k<3;k+=1){int far=(3+k*k*4)
 // For every corner, the first that lies in the same cell of so many 1/32 mm; or itself, where that is nothing. Teeth are made finer than the skin round them, and here need not be.
 List<int> leaders(Carved f,int cell){int n=f.pos.len()/3;List<int> to=new List<int>();for(int i=0;i<n;i+=1){to.push(i);}if(cell<1){return to;}List<int> first=new List<int>(65536,-1);List<int> next=new List<int>(n,-1);
     for(int i=0;i<n;i+=1){P3 a=corner_(f,i);int x=(a.x+(1<<20))/cell;int y=(a.y+(1<<20))/cell;int z=(a.z+(1<<20))/cell;int k=(x*7919+y*104729+z*1299709)&65535;int q=first[k];bool found=false;while(q>=0&&!found){P3 b=corner_(f,q);if((b.x+(1<<20))/cell==x&&(b.y+(1<<20))/cell==y&&(b.z+(1<<20))/cell==z){found=true;to[i]=q;}else{q=next[q];}}if(!found){next[i]=first[k];first[k]=i;}}return to;}
-void put_in(Told o,Paints p,Carved f,Cover? hair,int rgb,Clay? near,int kind,At_? root,int cell){
+void put_in(Told o,Paints p,Carved f,Expanse? hair,int rgb,Clay? near,int kind,At_? root,int cell){
     List<int> to=leaders(f,cell);int n=f.pos.len()/3;List<int> now=new List<int>(n,-1);Look_ k=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};
     for(int t=0;t<f.tri.len();t+=3){if(to[f.tri[t]]==to[f.tri[t+1]]||to[f.tri[t+1]]==to[f.tri[t+2]]||to[f.tri[t+2]]==to[f.tri[t]]){continue;}
         // Of his neck, no more than goes down into the collar.
@@ -53,7 +53,7 @@ void put_in(Told o,Paints p,Carved f,Cover? hair,int rgb,Clay? near,int kind,At_
 void his_head(Told o,Athlete a,Paints p,Rig r,Clay q,OwnSkin own){Physique b=a.b;
     Sculptor s=headed(q,b,r,a.l,a.mane_());P3 h=r.head.o;P3 lo=p3(h.x-5600,h.y-8000,h.z-6400);P3 hi=p3(h.x+5600,h.y+5000,h.z+5600);Cast face=q.mould(FACE,0,lo,hi);
     face.f.parts[0]=stock_of(OF_SKIN,b.melanin,a.l.seed,0);int shaved=a.shadow;paint_head(face,s,shaved,a.cut,a.flush);if(a.beard==2){lip_only(face,s,shaved);}
-    Cover c=new Cover{lo:p3(h.x-CELL*CELLS/2,h.y-CELL*CELLS/2,h.z-CELL*CELLS/2),area:new List<int>(CELLS*CELLS*CELLS,0)};c.lay(face_hair(face,s,q,a.hair,0,a.l.seed,a.beard));c.lay(scalp_hair(face,s,felt(q,p3(h.x-9000,h.y-14000,h.z-9000),p3(h.x+9000,h.y+7000,h.z+9000),96),a.cut,a.hair,0,a.l.seed,p3(0,0,0)));if(a.beard==2){paint_head(face,s,shaved,a.cut,a.flush);}
+    Expanse c=new Expanse{lo:p3(h.x-CELL*CELLS/2,h.y-CELL*CELLS/2,h.z-CELL*CELLS/2),area:new List<int>(CELLS*CELLS*CELLS,0)};c.lay(face_hair(face,s,q,a.hair,0,a.l.seed,a.beard));c.lay(scalp_hair(face,s,felt(q,p3(h.x-9000,h.y-14000,h.z-9000),p3(h.x+9000,h.y+7000,h.z+9000),96),a.cut,a.hair,0,a.l.seed,p3(0,0,0)));if(a.beard==2){paint_head(face,s,shaved,a.cut,a.flush);}
     own_colours(face,own,b,r,0,true);own_parts(face.f,face.near,0,own);At_ root=new At_{o:r.neck.o,x:r.chest.x,y:r.chest.y,z:r.chest.z};int from=o.corners();q.choose(h.x,h.y,h.z,9000);put_in(o,p,face.f,c,a.hair,q,1,root,0);strapped(o,from,r.head);
     put_in(o,p,eyes_of(s,a.eyes),none,0,none,1,none,0);Camera_ k=camera_at(p3(h.x,h.y,h.z+30000),h,150,60,p);show_mouth(k,s);for(int i=0;i<k.l.len();i+=1){put_in(o,p,k.l[i].f,none,0,q,0,none,38);}}
 // Where a moustache grows, of where a beard would: between the nose and the lip, and a little past the corners of the mouth.
@@ -96,7 +96,7 @@ P3 at_joint(List<int> j,int i){P3 p=joint_there(j,i);return p3(p.x*PER_MM,p.y*PE
 P3 bend_at(P3 from,P3 to,P3 near,int a,int b){P3 w=less(to,from);int d=m_clamp(long_(w),m_abs(a-b)+PER_MM,a+b-PER_MM);P3 z=one_long(w);int along=(a*a-b*b+d*d)/(2*d);int out_=whole_root_(m_max(a*a-along*along,0));P3 n=less(near,from);int k=dot_(p3(n.x,n.y,n.z),z);return along_by(along_by(from,z,along),one_long(less(near,along_by(from,z,k))),out_);}
 int long_(P3 w){return whole_root_(w.x*w.x+w.y*w.y+w.z*w.z);}
 struct Sits_ { Rig r;int off; }      // off: the furthest that a wrist or an ankle is from where it should be, 1/32 mm
-Sits_ seated(Physique b,List<int> j,int bowed){Rig f=rigged(b,arms_out());P3 still=p3(0,0,0);P3 hip0=f.pelvis.back(hip_joint(dressing(b,f,12700,0,still,still),f));P3 chest0=chest_was(f,b);Stance p=posed_as(j);p.head(0,bowed/100,0);Rig r=rigged(b,p);
+Sits_ astride(Physique b,List<int> j,int bowed){Rig f=rigged(b,arms_out());P3 still=p3(0,0,0);P3 hip0=f.pelvis.back(hip_joint(dressing(b,f,12700,0,still,still),f));P3 chest0=chest_was(f,b);Stance p=posed_as(j);p.head(0,bowed/100,0);Rig r=rigged(b,p);
     for(int turn_=0;turn_<7;turn_+=1){r=rigged(b,p);P3 to=at_joint(j,0);P3 h=r.pelvis.put(hip0.x,hip0.y,hip0.z);r.shift(to.x-h.x,to.y-h.y,to.z-h.z);
         P3 m=less(at_joint(j,1),r.chest.put(chest0.x,chest0.y,chest0.z));if(turn_<3){int ahead=dot_(m,r.pelvis.z)*57/(450*PER_MM);p.n[4]=m_clamp(p.n[4]+ahead*3/4,-70,70);p.n[7]=m_clamp(p.n[7]+ahead*5/4,-80,80);continue;}
         for(int s=0;s<2;s+=1){P3 e=bend_at(r.upper[s].o,at_joint(j,5+s*3),at_joint(j,4+s*3),r.arm,r.forearm);P3 u=less(e,r.upper[s].o);P3 v=less(at_joint(j,5+s*3),e);p.upper_arm(s,u.x,u.y,u.z);p.forearm(s,v.x,v.y,v.z);
@@ -125,15 +125,17 @@ bool clothed(Told o,List<int> n,Felt skin,List<int> j,At_ head){if(n.len()<4||n[
     for(int i=0;i<n[0];i+=1){int e=4+i*7;P3 p=p3(n[e+2]*PER_MM/16,n[e+1]*PER_MM/16,-n[e]*PER_MM/16);P3 u=p3(n[e+5]<<6,n[e+4]<<6,-n[e+3]<<6);P3 q=was.back(p);int c=n[e+6];int dark=((c>>16)&255)+((c>>8)&255)+(c&255);
         // The hat's own strap goes round #1219's jaw, and is left off for one round his.
         old.push(dark<190&&q.y<43*PER_MM&&q.y> -135*PER_MM&&q.x*q.x+q.z*q.z<175*175*PER_MM*PER_MM);
-        if(q.y>30*PER_MM&&long_(q)<340*PER_MM){hat+=1;p=head.put(q.x,q.y,q.z);At_ w=new At_{o:p3(0,0,0),x:was.x,y:was.y,z:was.z};P3 v=w.back(u);u=head.way(v.x>>4,v.y>>4,v.z>>4);}
-        else{p=out_by(skin,p,ease.here(p));skin.feel(p.x,p.y,p.z);least=m_min(least,m_max(skin.d,-DEEPEST));
-            // Which side of a cloth is its outside was settled for whoever looked at it over there. Where it lies on him it is the side away from him.
-            if(skin.d<50*PER_MM&&(u.x>>10)*skin.gx+(u.y>>10)*skin.gy+(u.z>>10)*skin.gz<0){u=less_(u);}}
+        if(q.y>30*PER_MM&&long_(q)<340*PER_MM){hat+=1;
+            // On the near side the brim is pinned up flat against the band round the crown, which is drawn in there so as not to come through it.
+            if(dark>410){int in_=m_clamp((q.x-45*PER_MM)*7/20,0,7*PER_MM);q=p3(q.x-in_,q.y,q.z-q.z*in_/(90*PER_MM));}p=head.put(q.x,q.y,q.z);At_ w=new At_{o:p3(0,0,0),x:was.x,y:was.y,z:was.z};P3 v=w.back(u);
+            // What was its upper side then faces the crown, and what is seen is the under side.
+            if(q.x>70*PER_MM&&v.x< -WHOLE/4){v=less_(v);}u=head.way(v.x>>4,v.y>>4,v.z>>4);}
+        else{p=out_by(skin,p,ease.here(p));skin.feel(p.x,p.y,p.z);least=m_min(least,m_max(skin.d,-DEEPEST));}
         P3 t=as_told(p);P3 v=way_told(u);o.v.push(t.x);o.v.push(t.y);o.v.push(t.z);o.v.push(v.x);o.v.push(v.y);o.v.push(v.z);o.v.push(n[e+6]&0xFFFFFF);}
     int f=4+n[0]*7;for(int i=0;i<n[1];i+=1){int gone=0;for(int e=0;e<3;e+=1){int k=n[f+i*3+e];if(k<0||k>=n[0]){return false;}if(old[k]){gone+=1;}}if(gone<3){for(int e=0;e<3;e+=1){o.t.push(base+n[f+i*3+e]);}}}
     println($"{n[0]} corners of cloth, {hat} of them on his head; what is deepest in him now is {-least/PER_MM} mm in");return true;}
 int ride(Directory here,int who,int i,Paints p){if(let fa=validate_path($"stands-{i/10}{i%10}.csv")){if(let fb=validate_path($"worn-{i/10}{i%10}.csv")){if(let ta=dir_read(here,fa,1<<16)){if(let tb=dir_read(here,fb,1<<26)){List<int> j=whole_numbers(ta,100);List<int> n=whole_numbers(tb,12000000);if(j.len()!=71){println("stands is cut short");return 3;}
-    Athlete him=trooper(who);Physique b=him.b;int per=PER_MM*(b.tall*1000/1750)/1000;Sits_ sits=seated(b,j,j[56]);Rig r=sits.r;Grip_ rein=gripped(r,0,per);Grip_ grip=gripped(r,1,per);Clay q=body_clay(b,r);Clay q2=body_clay(b,r);P3 c=r.waist.o;Felt skin=felt(q2,p3(c.x-34000,c.y-40000,c.z-34000),p3(c.x+34000,c.y+34000,c.z+34000),160);
+    Athlete him=trooper(who);Physique b=him.b;int per=PER_MM*(b.tall*1000/1750)/1000;Sits_ sits=astride(b,j,j[56]);Rig r=sits.r;Grip_ rein=gripped(r,0,per);Grip_ grip=gripped(r,1,per);Clay q=body_clay(b,r);Clay q2=body_clay(b,r);P3 c=r.waist.o;Felt skin=felt(q2,p3(c.x-34000,c.y-40000,c.z-34000),p3(c.x+34000,c.y+34000,c.z+34000),160);
     OwnSkin own=hide_of(b,him.l.seed,r);veins_under(own,q,b,r);int mine=p.hides.len();p.hides.push(own);Told o=new Told{v:new List<int>(),t:new List<int>()};if(!clothed(o,n,skin,j,r.head)){println("worn is cut short");return 3;}his_head(o,him,p,r,q,own);for(int s=0;s<2;s+=1){his_hand(o,him,p,r,q,own,mine,s,per);put_in(o,p,shoe_on(b,r,s,ankle_boot(j[70])),none,0,none,0,none,5*PER_MM);legging(o,r,q,s,per,j[69]);}
     P3 a=as_told(rein.mid);P3 m=as_told(grip.mid);P3 w=way_told(grip.way);Leaves l=leaves();l.add($"{o.corners()},{o.t.len()/3},{a.x},{a.y},{a.z},{m.x},{m.y},{m.z},{w.x},{w.y},{w.z}\n");o.tell(l);println($"{who} at {i}: {o.corners()} corners; wrists and ankles within {(sits.off+16)/PER_MM} mm of where they should be");
     if(let name=validate_path($"rider-{i/10}{i%10}.csv")){if(dir_write_csv(here,name,l.all())==0){return 0;}}return 4;}}}}println("There are no clothes here for that moment.");return 1;}

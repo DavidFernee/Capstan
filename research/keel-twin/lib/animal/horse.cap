@@ -68,7 +68,7 @@ int ease_(int f){return f*f/65536*(196608-2*f)/65536;}
 // ---- the skeleton ----
 // A leg from the top down. For a foreleg: shoulder blade, shoulder, elbow, knee, fetlock, coffin; for a hind: hip, hip, stifle, hock, fetlock, coffin.
 export struct Leg { P3 root;P3 a;P3 b;P3 c;P3 d;P3 e;int tip;int cannon;bool down;int load;int short_; }     // tip: turn of the hoof, heel up; load 0 to 65536; short_: mm by which the leg could not reach
-export struct Bones { Horse h;List<Leg> legs;int rise;int pitch;int tuck;int neck;int nose;int wind;P3 pin;P3 saddle;P3 near_iron;P3 off_iron;P3 bit;P3 poll;Gait g;int phase;Manner how;
+export struct Bones { Horse h;List<Leg> legs;int rise;int pitch;int tuck;int neck;int nose;int wind;P3 pin;P3 saddle;P3 near_iron;P3 off_iron;P3 bit;P3 poll;Gait g;int phase;Manner how;int clock;      // clock: ms it has been going, so that the air is not the same at every stride
     P3 foot(int f){return self.legs[f].e;}
     // Bone lengths in thousandths of the height at the withers: humerus, radius, fore cannon, femur, tibia, hind cannon.
     List<int> long_bones(){Leg a=self.legs[LF];Leg p=self.legs[LH];List<int> l=new List<int>();l.push(gap_(a.a,a.b));l.push(gap_(a.b,a.c));l.push(gap_(a.c,a.d));l.push(gap_(p.root,p.b));l.push(gap_(p.b,p.c));l.push(gap_(p.c,p.d));for(int i=0;i<l.len();i+=1){l[i]=l[i]*1000/self.h.now;}return l;}
@@ -100,7 +100,7 @@ Carriage carriage_(Pace p,int turn_1,int leg){Carriage b=new Carriage{rise:0,pit
 export struct Tread { bool on;int go;List<int> part;List<int> ax;List<int> az;List<int> bx;List<int> bz;List<int> share;int up;int tip;List<bool> over;List<int> ay;List<int> by; }      // ay, by: how high the ground is under each foot, where it was and where it comes down, from the ground the horse is measured from, mm
 export Tread no_tread(){return new Tread{on:false,go:1000,part:new List<int>(),ax:new List<int>(),az:new List<int>(),bx:new List<int>(),bz:new List<int>(),share:new List<int>(),up:0,tip:0,over:new List<bool>(),ay:new List<int>(),by:new List<int>()};}
 Bones posed_(Horse h,Gait g,int phase,Manner m,Tread way){
-    Bones b=new Bones{h:h,legs:new List<Leg>(),rise:0,pitch:0,tuck:0,neck:deg(52),nose:deg(48),wind:0,pin:h.on_trunk(0,1200,0),saddle:p3(0,0,0),near_iron:p3(0,0,0),off_iron:p3(0,0,0),bit:p3(0,0,0),poll:p3(0,0,0),g:g,phase:phase,how:m};
+    Bones b=new Bones{h:h,legs:new List<Leg>(),rise:0,pitch:0,tuck:0,neck:deg(52),nose:deg(48),wind:0,pin:h.on_trunk(0,1200,0),saddle:p3(0,0,0),near_iron:p3(0,0,0),off_iron:p3(0,0,0),bit:p3(0,0,0),poll:p3(0,0,0),g:g,phase:phase,how:m,clock:0};
     int long_=g.stride().as_mm();Carriage q=carriage_(g.pace,phase,h.leg);
     if(way.on){ // changing pace: something of each
         long_=1;List<int> all=new List<int>(9,0);for(int k=0;k<5;k+=1){int w=way.share[k];if(w>0){List<int> c=carriage_(pace_(k),phase,h.leg).listed();for(int i=0;i<9;i+=1){all[i]=all[i]+c[i]*w;}}}q=new Carriage{rise:all[0]/1000,pitch:all[1]/1000,tuck:all[2]/1000,neck:all[3]/1000,nose:all[4]/1000,high:all[5]/1000,fold:all[6]/1000,bend:all[7]/1000,wind:all[8]/1000};
