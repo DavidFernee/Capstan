@@ -1,0 +1,78 @@
+// Keel swan: pointe. A pointe shoe, its sole and its ribbons, and the arch of the foot inside them.
+//
+//   List<Borne_> l=shod(clay,body,rest,sharer,side);     the shoe, the binding of its edge, its sole and its ribbons, on one foot
+//   arch(tights,rest,per);                               the foot itself, before it goes into them
+//
+// A shoe is satin over a stiff box of paste and cloth that ends in a flat platform, about as broad as three toes. The satin goes under the toes in
+// pleats, and a narrow sole of leather is sewn over the ends of them. The back is held up by a shank, which a dancer breaks to the arch of her own
+// foot. The edge is bound, with a drawstring inside, and two ribbons cross over the instep and go twice round above the ankle. Proportions are by eye,
+// from professionals' shoes on film (26 December 2026); none of it is kept.
+//
+// THE ARCH. On her toes a dancer's foot is not a straight line from ankle to toe: the instep stands forward, the heel back, and the box alone
+// is upright. So foot, shoe and ribbons are bent together, by the same amount at the same place, and nothing comes through anything. The bend is made
+// into them, and does not flatten when she stands on the whole foot; this dance is on the toes but for its falls.
+//
+// A foot's own frame: from the ankle, y up the shin, z to the toes, x to her left.
+const int STEP_OUT=21;                                        // how far the instep stands forward, mm
+export int smooth_(int t){t=m_clamp(t,0,1024);return ((t*t)>>10)*(3072-2*t)/1024;}
+// How far forward a place on the foot is bent.
+int bent_(P3 q,int per){int up=smooth_((q.z+25*per)*1024/(80*per))-smooth_((q.z-55*per)*1024/(85*per));int leg=1024-smooth_((q.y-12*per)*1024/(60*per));return STEP_OUT*per*up/1024*leg/1024;}
+export void arch(Carved f,Rig r,int per){for(int k=0;k<f.pos.len();k+=3){P3 p=p3(f.pos[k],f.pos[k+1],f.pos[k+2]);int s=0;if(far_apart(p,r.foot[1].o)<far_apart(p,r.foot[0].o)){s=1;}At_ d=r.foot[s];P3 q=d.back(p);if(q.y>75*per||q.z>200*per||q.z< -80*per||m_abs(q.x)>90*per){continue;}
+        int by=bent_(q,per);int slope=(bent_(p3(q.x,q.y,q.z+per),per)-bent_(p3(q.x,q.y,q.z-per),per))*1024/(2*per);p=along_by(p,d.y,by);f.pos[k]=p.x;f.pos[k+1]=p.y;f.pos[k+2]=p.z;
+        // A slope leans the other way by as much.
+        P3 n=p3(f.nor[k],f.nor[k+1],f.nor[k+2]);int up=(n.x*(d.y.x>>6)+n.y*(d.y.y>>6)+n.z*(d.y.z>>6))>>14;int back_=-up*slope/1024;P3 m=one_long(p3(n.x*64+((d.z.x>>6)*back_)/256,n.y*64+((d.z.y>>6)*back_)/256,n.z*64+((d.z.z>>6)*back_)/256));f.nor[k]=m.x>>6;f.nor[k+1]=m.y>>6;f.nor[k+2]=m.z>>6;}size_up(f);}
+// A foot's stocking without what is well inside the shoe, where the foot, which is not the last's own shape, might come through.
+export Carved in_shoes(Carved f,Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;int fl=b.tall*152/1000*PER_MM;Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){bool in_=true;for(int e=0;e<3;e+=1){P3 p=at_corner_(f,f.tri[t*3+e]);int s=0;if(far_apart(p,r.foot[1].o)<far_apart(p,r.foot[0].o)){s=1;}P3 q=r.foot[s].back(p);if(q.y>shoe_edge(q.x,q.z,fl,per)-7*per){in_=false;}}if(in_){continue;}for(int e=0;e<3;e+=1){o.tri.push(f.tri[t*3+e]);}o.of_.push(f.of_[t]);}size_up(o);return o;}
+export int box_end(Physique b){return b.tall*152/1000*PER_MM*705/1000;}
+export Fit fit_of(Physique b,int side){int per=PER_MM*(b.tall*1000/1750)/1000;int s=1-2*side;int fl=b.tall*152/1000*PER_MM;return new Fit{tip:p3(-s*11*per,-35*per,box_end(b)),ball:p3(-s*4*per,-55*per,fl*46/100)};}
+// The last a shoe is made on.
+Clay last_(Physique b,Rig r,int i){Clay c=clay();c.stout=1000+(b.stout-1000)*8/10;int s=1-2*i;At_ d=r.foot[i];int per=PER_MM*(b.tall*1000/1750)/1000;int fl=b.tall*152/1000*PER_MM;int end=box_end(b);
+    c.k=20*per;c.tag=1;c.bar(d.put(0,-10*per,-34*per),d.put(0,-22*per,-37*per),29*per,27*per,0);c.flatten(d.y,790);c.bar(d.put(0,-8*per,0),d.put(-s*4*per,-27*per,fl*46/100),36*per,36*per,0);
+    c.bar(d.put(-s*4*per,-29*per,fl*42/100),d.put(-s*10*per,-34*per,end-14*per),36*per,25*per,2*per);
+    // The foot itself is broad at the root of the big toe and of the little one, and the satin goes round both.
+    c.bar(d.put(-s*10*per,-32*per,fl*44/100),d.put(-s*13*per,-35*per,fl*58/100),24*per,18*per,0);c.bar(d.put(s*17*per,-34*per,fl*35/100),d.put(s*8*per,-37*per,fl*56/100),22*per,15*per,0);c.round_();
+    int whole=c.stout;c.stout=1000;c.cut=true;c.k=4*per;c.bar(d.put(0,-34*per,end+400*per),d.put(0,-34*per,end+400*per),400*per,400*per,0);c.cut=false;c.stout=whole;return c;}
+// The height of a shoe's edge: up behind the heel, low along the arch, and round over the roots of the toes.
+export int shoe_edge(int x,int z,int fl,int per){int rim=8*per;if(z>-25*per){rim=8*per-27*per*smooth_((z+25*per)*1024/(65*per))/1024;}int toe=z-(fl*40/100)+4*per-x*x/(24*per);if(toe>0){rim+=toe*3;}return rim;}
+// How far satin stands up from the last at a place: pleats under the toes, that run in to the end of the sole, and creases where the shank bends.
+int ruck_(P3 q,int s,int fl,int per){int up=0;int under=smooth_((-36*per-q.y)*1024/(12*per));int z=q.z;
+    int fan=smooth_((z-fl*44/100)*1024/(9*per))-smooth_((z-fl*65/100)*1024/(9*per));if(under>0&&fan>0){int wide=3*per+(z-fl*44/100)/24;int a=(q.x+s*8*per)*WHOLE_TURN/wide;up+=(turn_cosine_((a+WHOLE_TURN*64)&(WHOLE_TURN-1))>>10)*under/1024*fan/1024*per/1500;}
+    int bend=smooth_((z+12*per)*1024/(30*per))-smooth_((z-60*per)*1024/(35*per));int low=smooth_((-14*per-q.y)*1024/(18*per));if(bend>0&&low>0){int v=soft(z*5+q.y*3+900000,q.y+q.x/2+900000,24*per)-512;int fine_=soft(z*7-q.y*4+900000,q.y*2+900000,17*per)-512;up+=(v+fine_*6/10)*per/440*bend/1024*low/1024;}return up;}
+// The slopes of a skin found again from its triangles.
+void faced_again(Carved f){List<int> n=new List<int>(f.pos.len(),0);for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t]*3;int b=f.tri[t+1]*3;int c=f.tri[t+2]*3;P3 u=p3(f.pos[b]-f.pos[a],f.pos[b+1]-f.pos[a+1],f.pos[b+2]-f.pos[a+2]);P3 v=p3(f.pos[c]-f.pos[a],f.pos[c+1]-f.pos[a+1],f.pos[c+2]-f.pos[a+2]);int x=u.y*v.z-u.z*v.y;int y=u.z*v.x-u.x*v.z;int z=u.x*v.y-u.y*v.x;if(x*f.nor[a]+y*f.nor[a+1]+z*f.nor[a+2]<0){x=-x;y=-y;z=-z;}
+        for(int e=0;e<3;e+=1){int k=f.tri[t+e]*3;n[k]=n[k]+x;n[k+1]=n[k+1]+y;n[k+2]=n[k+2]+z;}}
+    for(int k=0;k<n.len();k+=3){int l=whole_root_(n[k]*n[k]+n[k+1]*n[k+1]+n[k+2]*n[k+2]);if(l<4){continue;}f.nor[k]=n[k]*16384/l;f.nor[k+1]=n[k+1]*16384/l;f.nor[k+2]=n[k+2]*16384/l;}}
+P3 at_corner_(Carved f,int k){return p3(f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2]);}
+// A place on the shoe brought to the foot: never under the stocking, and towards the edge, where the drawstring pulls, close against it. w: how much, of 1024.
+P3 drawn_to(Clay foot,P3 p,int lift,int w){for(int k=0;k<5;k+=1){int d=foot.look(p.x,p.y,p.z)/FINE_-lift;if(d>0){d=d*w/1024;}if(m_abs(d)<3){return p;}int h=64;int x=foot.look(p.x+h,p.y,p.z)-foot.look(p.x-h,p.y,p.z);int y=foot.look(p.x,p.y+h,p.z)-foot.look(p.x,p.y-h,p.z);int z=foot.look(p.x,p.y,p.z+h)-foot.look(p.x,p.y,p.z-h);int l=m_max(whole_root_(x*x+y*y+z*z),1);d=m_clamp(d,-400,400);p=p3(p.x-d*x/l,p.y-d*y/l,p.z-d*z/l);w=w/3;}return p;}
+// The satin, or what is laid over it: 0 the shoe, 1 the binding of its edge, 2 the sole.
+Carved shoe_part(Clay foot,Physique b,Rig r,int i,int what,int rgb){Clay c=last_(b,r,i);At_ d=r.foot[i];int per=PER_MM*(b.tall*1000/1750)/1000;int fl=b.tall*152/1000*PER_MM;int s=1-2*i;P3 o=d.o;int lift=0;if(what==1){lift=26;}if(what==2){lift=40;}
+    Cast u=c.mould(40,lift,p3(o.x-9000,o.y-9000,o.z-9000),p3(o.x+9000,o.y+9000,o.z+9000));List<int> g=new List<int>();
+    for(int k=0;k<u.near.len();k+=1){P3 q=d.back(at_corner_(u.f,k));int over=q.y-shoe_edge(q.x,q.z,fl,per);if(what==1){over=m_max(over-per/2,-8*per-over);}
+        if(what==2){ // broad under the heel and the ball, narrow at the waist, and round at both ends
+            int half=17*per-7*per*(smooth_((q.z+20*per)*1024/(45*per))-smooth_((q.z-30*per)*1024/(50*per)))/1024+5*per*smooth_((q.z-30*per)*1024/(50*per))/1024;int mid=-s*6*per*m_clamp(q.z*1024/(fl/2),0,1024)/1024;int end=fl*52/100;int x=m_abs(q.x-mid);
+            int t=q.z-(end-half);if(t>0){x=whole_root_(x*x+t*t);}t=-44*per-q.z;if(t>0){x=whole_root_(x*x+t*t*2);}over=m_max(x-half,q.y+30*per);}
+        g.push(over);}
+    Cast v=cut_along(u,g);v.f.parts[0]=stock_of(OF_SHOE,rgb,what,per);P3 mid=d.put(0,-20*per,40*per);foot.choose(mid.x,mid.y,mid.z,130*per);
+    for(int k=0;k<v.near.len();k+=1){P3 q=d.back(at_corner_(v.f,k));v.f.grain[k*3]=q.x*s+90000;v.f.grain[k*3+1]=q.y+90000;v.f.grain[k*3+2]=q.z+90000;if(what<2&&q.z<fl*56/100){int near_=shoe_edge(q.x,q.z,fl,per)-q.y;P3 p=drawn_to(foot,at_corner_(v.f,k),40+lift,(1024-smooth_((near_-4*per)*1024/(20*per)))*(1024-smooth_((q.z-fl*36/100)*1024/(fl*18/100)))/1024);v.f.pos[k*3]=p.x;v.f.pos[k*3+1]=p.y;v.f.pos[k*3+2]=p.z;}
+        if(what==0){int up=ruck_(q,s,fl,per);P3 p=along_by(at_corner_(v.f,k),p3(v.f.nor[k*3]*64,v.f.nor[k*3+1]*64,v.f.nor[k*3+2]*64),up);v.f.pos[k*3]=p.x;v.f.pos[k*3+1]=p.y;v.f.pos[k*3+2]=p.z;}}
+    if(what<2){faced_again(v.f);}arch(v.f,r,per);return v.f;}
+// One of two ribbons, two fingers broad, the second over the first: each from one side of the shoe over the instep to the other side of the ankle, and round above it.
+Carved ribbons(Clay q,Rig r,int i,int fl,int per,int rgb,int over){At_ f=r.shin[i];At_ d=r.foot[i];P3 o=d.o;Cast s=q.mould(36,44+over*26,p3(o.x-5200,o.y-4200,o.z-7000),p3(o.x+5200,o.y+5600,o.z+7000));List<int> g=new List<int>();
+    for(int k=0;k<s.near.len();k+=1){P3 p=at_corner_(s.f,k);P3 v=f.back(p);int up=v.y+r.shank;int round_=whole_root_(v.x*v.x+v.z*v.z);int a=v.x*1000/m_max(round_,1);int front=v.z*1000/m_max(round_,1);int half=9*per;int way_=1-2*over;
+        int best=m_abs(up-(52+over*15)*per+way_*(a*2+front*4)*per/1000)-half;// Over the instep it is measured along the foot and not up the leg, or it would be drawn out as broad as a scarf when she rises on her toes.
+        P3 q2=d.back(p);int along=up-m_max(v.z-36*per,0);if(v.z>-8*per){best=m_min(best,m_abs(along-(3*per+way_*a*40*per/1000))-half);}best=m_max(best,shoe_edge(q2.x,q2.z,fl,per)-5*per-q2.y);if(s.near[k]%1000<50){best=400;}g.push(best);}
+    Cast t=cut_along(s,g);t.f.parts[0]=stock_of(OF_SHOE,rgb,3+i,per);for(int k=0;k<t.near.len();k+=1){P3 v=f.back(at_corner_(t.f,k));int round_=whole_root_(v.x*v.x+v.z*v.z);t.f.grain[k*3]=v.x*1000/m_max(round_,1)+90000;t.f.grain[k*3+1]=v.y+r.shank+90000;t.f.grain[k*3+2]=v.z*1000/m_max(round_,1)+90000;}size_up(t.f);return t.f;}
+const int SATIN_PINK=0xDDB1A0;const int BINDING=0xD6A392;const int SOLE=0xA08468;const int RIBBON=0xDAB0A1;
+export List<Borne_> shod(Clay q,Physique b,Rig r,Sharer s,int i){int per=PER_MM*(b.tall*1000/1750)/1000;List<Borne_> l=new List<Borne_>();int bone=FIRST_SIDE+i*SIDE_BONES+IN_FOOT;l.push(borne_whole(shoe_part(q,b,r,i,0,SATIN_PINK),bone));l.push(borne_whole(shoe_part(q,b,r,i,1,BINDING),bone));l.push(borne_whole(shoe_part(q,b,r,i,2,SOLE),bone));
+    for(int k=0;k<2;k+=1){Borne_ e=borne_by(s,ribbons(q,r,i,b.tall*152/1000*PER_MM,per,RIBBON,k));arch(e.f,r,per);l.push(e);}return l;}
+// What each part looks like. g: where on the foot, from 90000; what: as in shoe_part, or 3 and 4 for the ribbons.
+export void shoe_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int foot,bool near){int per=m_max(s.extra,1);int x=(g0-90000)*100/per;int y=(g1-90000)*100/per;int z=(g2-90000)*100/per;p.rgb(k,s.which);
+    if(s.seed==2){int v=(soft(g0,g2,160)-512)*50/512+(soft(g0*2,g2/2,1300)-512)*170/512;times_(k,1000+v,1000+v,1000+v);k.rough=880;k.shine=240;return;}
+    k.rough=380;k.shine=900;k.sheen=900;int weave=(soft(g0*3,g2/5+g1/5,110)-512)*50/512;times_(k,1000+weave,1000+weave,1000+weave);
+    if(s.seed==1){k.rough=620;k.shine=420;if(near&&foot<30){int stitch=(z+y*7/10+90000)%260;if(stitch<60){times_(k,900,890,890);}}return;}
+    if(s.seed>2){ // a ribbon has a woven edge and lies a little loose
+        int v=(soft(g0*4+g2*4,g1/3,900)-512)*90/512;times_(k,1000+v,1000+v,1000+v);return;}
+    // The seams: down the back of the heel, and up each side where the quarters meet the vamp. Then what the floor has rubbed.
+    if(z< -4000&&m_abs(x)<70){times_(k,740,720,720);}int side=m_abs(z-3900-(y+3000)/4);if(side<65){times_(k,740,720,720);}
+    int worn=smooth_((z-15900)*1024/900);if(worn>0){int v=soft(g0*2,g1*2,160);tint_to(k,1900,1650,1480,worn*(420+v/3)/1024);k.rough=380+worn*400/1024;k.shine=900-worn*500/1024;}}
