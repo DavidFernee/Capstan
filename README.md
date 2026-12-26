@@ -160,6 +160,13 @@ external toolchain is memory-safe.
 See [docs/CWE-COVERAGE.md](docs/CWE-COVERAGE.md) for the full mapping,
 including what Capstan does **not** prevent.
 
+**The v1.0 goal excludes Medium findings as well as High and Critical ones** (decided
+23 December 2026). Capstan 1.0 is not released while any in-scope finding with a CVSS v4.0 Base
+score of 4.0 or higher is unresolved, and there are no waivers. In scope are vulnerabilities in
+Capstan's own compiler, runtime, standard library, toolchain and release artefacts, and any
+failure of a language guarantee in a program the compiler accepts. See the
+[release scorecard](docs/assurance/V1-RELEASE-SCORECARD.md#severity-gate).
+
 ## Documentation
 
 - [docs/STATUS.md](docs/STATUS.md): where the project stands now

@@ -64,12 +64,15 @@ Candidates ride oldest approval first, at most `--batch` to a train (default 6, 
 
 David, 20 December 2026: "We're not to make the nightly red again." A train pull request
 (`train/*`) runs `ci`'s full run, the same jobs, inputs and runner images as the nightly
-(`tests/run.sh --full`, unsharded): `test (ubuntu-latest, gcc, all)`,
-`test (ubuntu-latest, clang, all)` and `test (macos-latest, clang, all)`. One condition in
+(`tests/run.sh --full`). Since 25 December 2026 it runs as shards, each a part of the whole
+(`tests/run.sh`, `shard_parts`): `test (ubuntu-latest, gcc, linux1)` to `linux5`, the same five
+for `ubuntu-latest, clang`, and `test (macos-latest, clang, macos1)` to `macos3`, thirteen jobs in
+all (`FULL_SUITE_JOBS`). Each family of shards runs every section and every full-only step once,
+which `tests/unit/run_shards.py` checks. One condition in
 `.github/workflows/ci.yml` decides a full run for the schedule, for trains and for a
 `workflow_dispatch` with `full: true`, and `tests/unit/run_shards.py` checks that it is the same
 at every place, with nothing decided by the schedule event alone. The tool lands a train only when
-all three jobs completed with `success` on the train's exact head (`full_suite_state`). It judges
+all thirteen jobs completed with `success` on the train's exact head (`full_suite_state`). It judges
 every attempt of each job on that head (the check runs fetched with `filter=all`, not GitHub's
 default, which shows only the latest attempt): an attempt that ended in `failure`, `timed_out`,
 `action_required` or any other conclusion but `success`, `cancelled` or `skipped` fails the train
@@ -81,14 +84,17 @@ check has finished, closes the train without blaming anyone and is reported on #
 being waited for. A platform's gate job (`test (<os>, <cc>)`) never stands in for its full-suite
 job.
 
-A full run takes about as long as the nightly's slowest job: 2¾ to 4¾ hours of wall time per
-train on the hosted runners (December 2026), on each of the three platforms in parallel.
+A full run takes about as long as its slowest shard. Unsharded it took 2¾ to 5½ hours per train
+(December 2026); sharded, the recent runs' section timings give about an hour on Linux (the
+longest, linux1, is the single native-backend section: 55 to 80 minutes) and about 1¼ hours on
+macOS (macos1, held by the formatter's fuzzing), plus a few minutes of set-up for each job.
 
 **Direct merges follow the same rule.** A pull request merged outside a train (one that changes
 `.github/workflows/`, which David merges himself) needs the full suite green on the commit that
 lands. Dispatch `ci` with `full: true` on the pull request's branch, once it is up to date with
 `main` (`gh api repos/DavidFernee/Capstan/actions/workflows/ci.yml/dispatches -f ref=<branch>
--f 'inputs[full]=true'`). Merge only when its three `test (…, all)` jobs passed on that exact head, and
+-f 'inputs[full]=true'`). Merge only when its thirteen full-run shard jobs (`test (…, linux1)` to `linux5` and
+`test (macos-latest, clang, macos1)` to `macos3`) passed on that exact head, and
 only if `main` has not moved since; if it has, merge `main` in and run it again.
 
 ## One run

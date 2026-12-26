@@ -18,7 +18,16 @@
 //
 //   @@ccam exit N        main returned N, or the program called exit(N); status N
 //   @@ccam trap CODE     the machine trapped; status 101 (with the run-time check's message
-//                        first, for the checks whose message the evaluator gives)
+//                        first, for the checks whose message the evaluator gives, and for a
+//                        failed `check`, whose diagnostic the lowering took from the source:
+//                        "FILE:LINE: runtime check failed: MESSAGE [CWE-N prevented]", as a
+//                        build of the program writes it to standard error; step 2.3)
+//
+// FILE is the file as named on this command line. The native x86-64 build names it the same way;
+// the C build (bin/capstan build and run) names it by its recorded name, which for a file named
+// with a directory is only its basename (sub/x.cap is "sub/x.cap" here and natively, "x.cap" in
+// the C build). The two runtimes disagreed before step 2.3; tests/test_ccam_m_strings.py records
+// each route's behaviour, and the agreement is the runtime lane's to decide.
 //   ccam: unsupported …  outside what the lowering or the validator covers; status 3
 //
 // This is a process-status route under G1-C3 reading (ii) (programme/native-compiler/
@@ -132,6 +141,7 @@ int m_eval_report(StandardOutput so, CCAMMMachine machine) {
     int status = 0;
     if (o.kind == CCAM_M_OUT_TRAP) {
         if (st.mapped) { out = out + st.stderr; }
+        if (o.trap == "check_failed") { out = out + m_eval_check_message(machine, o.detail); }
         out = out + "@@ccam trap " + o.trap + "\n";
         status = 101;
     } else if (st.mapped && st.stderr != "") {
@@ -147,4 +157,20 @@ int m_eval_report(StandardOutput so, CCAMMMachine machine) {
     }
     if (stdout_write(so, out) < 0) { return 4; }
     return status;
+}
+
+// The message of a failed `check` (its detail is the diagnostic's index): the source's run-time
+// check message, as the C runtime's cap_panic writes it. "" if the detail names no diagnostic.
+string m_eval_check_message(CCAMMMachine machine, string detail) {
+    if (detail.len() < 1 || detail.len() > 9) { return ""; }
+    int index = 0;
+    for (int i = 0; i < detail.len(); i += 1) {
+        int c = detail.at(i);
+        if (c < '0' || c > '9') { return ""; }
+        index = index * 10 + (c - '0');
+    }
+    if (let d = ccam_m_machine_diagnostic(machine, index)) {
+        return d.location + ": runtime check failed: " + d.message + " [CWE-" + int_to_str(d.cwe) + " prevented]\n";
+    }
+    return "";
 }

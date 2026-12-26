@@ -58,6 +58,11 @@ v0.4 mostly done, v0.6, v0.8 and v0.9 in progress, v0.7 designed (actors) with f
   [DESIGN-MAP.md, "Security platform programmes"](DESIGN-MAP.md#security-platform-programmes-december-2026):
   among them ASD-Approved Cryptographic Algorithms only, MFA for every account, cookieless web
   authentication, every input classified and untrusted, and the Schooner RFC decisions.
+- **The v1.0 severity gate** was adopted by David on 23 December 2026
+  ([DECISIONS-2026-12-23.md](architecture/DECISIONS-2026-12-23.md)): the v1.0 goal now excludes
+  Medium findings as well as High and Critical. No in-scope finding with a CVSS v4.0 Base score
+  of 4.0 or higher may be unresolved at 1.0, with no waivers; the rule is in the
+  [release scorecard](assurance/V1-RELEASE-SCORECARD.md#severity-gate).
 - Agent working rules: the "Lanes" section of `CLAUDE.md` (and the identical `AGENTS.md`
   and `.github/copilot-instructions.md`), merged in #730.
 
