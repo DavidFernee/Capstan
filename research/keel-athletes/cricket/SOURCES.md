@@ -109,6 +109,23 @@ leaves the stump standing at a lean. How high and how far the stump goes has not
 - The front elbow is at 151 degrees (give or take 14) and the back one at 126 (13) when hitting hard: McErlain-Naylor, above.
 - **Assumed**: which balls are driven (pitching 1.5 to 5.2 m from the stumps) and pulled (from 7.8 m, and chest high), and that batters see the gaps.
 
+## Over the top, and how well a ball is timed
+
+- **Timing**: hitting a moving thing in a laboratory, people are out by about 6 ms, one time in three by more:
+  [a laboratory at the Vrije Universiteit, Amsterdam, 2012](https://personal.fbw.vu.nl/~jsmeets/2012/Impact_timing-ACTA12.pdf), who also give about 7 ms for batters (McLeod and Jenkins 1991) and 2 to 3 ms
+  for the best (Regan 1997); [another account of Regan's 2.5 ms](https://link.springer.com/article/10.3758/s13414-011-0102-1). Here a trained batter is out by 4 ms, which is **set** between them.
+- **The lofted drive**: the ball left at 33.5 m/s and carried 80.7 m for men, 27.3 and 57.7 for women: McErlain-Naylor, above. Here it leaves at about 33 m/s and 25 degrees up,
+  by meeting it 24 ms early. **Assumed**: that four in ten drives at a ball high enough are meant to go over the top.
+- **Ways of being out**: of the twenty best Test batters, 33 to 52 in 100 were caught by fielders, 14 to 29 caught behind, 11 to 24 bowled, 7 to 24 leg before and 1 to 6 run out:
+  [Narayanan, ESPNcricinfo](https://www.espncricinfo.com/story/anantha-naryanan-an-anaylsis-of-modes-of-dismissals-in-tests-712341). Here, of 73 in 1,920 balls, 26 were caught, 35 leg before,
+  11 bowled and 1 run out: far too many leg before, and why has not been found.
+
+## Catching
+
+- **Assumed**, all of it: a catch is easiest 1.4 m up in front of the chest, and 3 mm above or below that is as bad as one too far away; the hands go up 350 ms before; they give as the
+  ball comes in; and a dropped ball keeps 15 parts in a hundred of its speed. How fast a fielder runs, brakes and turns is the athletes' shared footwork, whose papers are in its `training/MOVES.md`.
+- `programs/catch_checks.cap` measures nine kinds of catch: feet that slip, the speed of the body and hands, where the eyes are, how near the palms are to the ball, and arms against legs and trunk.
+
 ## The field, and runs
 
 - The rope is 59.43 to 82.29 m from the middle: [ICC, clause 19](https://www.icc-cricket.com/news/mens-odi-match-clause-19-boundaries). Here 70 m straight and 65 m square, women 62 and 58.
