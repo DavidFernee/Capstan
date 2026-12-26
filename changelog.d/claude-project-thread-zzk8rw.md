@@ -8,5 +8,13 @@
   A third look close to mended square abs, hard chests, ribs like a comb, stepped knees and shins,
   and the hip's fold on carried people. Everybody has lungs that hold what measured people's do and
   can blow only as hard; ribs, belly and shoulders move as they fill, and an instrument can use them
-  by themselves (`lib/lungs`).
+  by themselves (`lib/lungs`). `footballer_of` and `player_of` give a list of footballers, each
+  with their own build; the women's girths are held to 173 professionals. Women's bellies are
+  softer and show fewer veins.
+  Muscle, fat and skin can now be drawn as three layers (`lib/layers`, `lib/muscles`, `programs/peeled`):
+  fat as thick at each place as ultrasound studies found, each muscle by name, and fat inside the
+  belly that makes waists grow with age. `programs/layered` photographs them.
+  `lib/brawn` gives each muscle of the leg and arm its force, length, speed and lever from published studies,
+  scaled to the person, for movement made by muscles. A deep breath straightens the back and lifts
+  the shoulders, and a shirt goes with it.
   `research/keel-athletes/`, Capstan only. The language is unchanged.

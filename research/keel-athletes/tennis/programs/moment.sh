@@ -12,7 +12,7 @@ ball=$("$build/crew" "$ms")
 ( cd "$part" && exec "$build/figure" a.txt 2000 10 "$bx" "$by" "$bz" > a.kfg ) & one=$!
 ( cd "$part" && exec "$build/figure" b.txt 2000 10 > b.kfg ) & two=$!
 # The umpire and the ball crew, who watch the ball and, after the point, fetch it.
-i=0; while [ "$i" -lt 7 ]; do echo "$i"; i=$((i+1)); done | build=$build part=$part ms=$ms xargs -P 2 -n 1 sh -c '"$build/crew" "$1" "$ms" 2500 12 > "$part/c$1.kfg"' crew
+i=0; while [ "$i" -lt 7 ]; do echo "$i"; i=$((i+1)); done | build=$build part=$part ms=$ms xargs -P 2 -n 1 sh -c '"$build/crew" "$1" "$ms" 4000 1 > "$part/c$1.txt"; cd "$part" && exec "$build/figure" "c$1.txt" 2500 12 > "c$1.kfg"' crew
 # The crowd is Keel sport's twelve, made once and kept there; making them takes a quarter of an hour. CROWD names another folder to keep them in.
 seats=${CROWD:-$(cd "$(dirname "$0")/../../../keel-sport" && pwd)/build/figures}; "$(dirname "$0")/../../../keel-sport/programs/crowd.sh" "$seats"; cp "$seats"/crowd_*.kfn "$part/"
 wait "$one"; wait "$two"

@@ -7,9 +7,8 @@ N=research/keel-athletes; . "$N/sources.sh"
 RALLY="$COURT $T/lib/strokes.cap $T/lib/clear.cap $T/lib/running.cap $T/lib/who.cap $T/lib/rally.cap $T/lib/cast.cap"; ROWS=$N/football/moves/taken.cap
 MEASURED="$(leaving "sports three" $MOVING) $RALLY $ROWS $T/lib/told.cap"
 # KITTED: the players drawn, in clothes that hang and swing (keel-cloth), with nothing that works a rally out.
-O=research/keel-cloth/onto; PEOPLE_="$(leaving "crowd feeling three sports plays scenes gait anyone png no_knit" $LEAN_)"
+O=research/keel-cloth/onto; PEOPLE_="$(leaving "crowd feeling three sports plays scenes viewing gait png knit" $LEAN_)"
 KITTED="$PEOPLE_ $O/knit.cap $O/teamwear.cap $ROWS $T/lib/court.cap $T/lib/stage.cap $T/lib/who.cap $T/lib/told.cap $T/lib/player.cap $T/lib/kit.cap"
-# CREWED: the umpire and the ball crew, worked out and drawn.
-CREWED="$(leaving "png crowd three sports scenes oval" $LEAN_) $N/lib/sender.cap $N/lib/carry.cap $(leaving clear $RALLY) $T/lib/stage.cap $T/lib/player.cap $T/lib/crew.cap"
+CREWED="$MEASURED $T/lib/crew.cap"                                      # the umpire and the ball crew, by the bones too
 FIGURE_="$N/lib/sender.cap $N/lib/carry.cap $T/lib/actor.cap"            # after $KITTED: for one that writes people out for the arena
 S=research/keel-sport; N=research/keel-twin; . "$S/sources.sh"; ARENA="$SPORT $T/lib/court.cap $T/venues/rod_laver.cap"

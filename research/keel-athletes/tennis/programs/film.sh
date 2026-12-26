@@ -16,7 +16,7 @@ if [ ! -s "$players/b.$((many-1))" ]; then
 fi
 # The umpire and the ball crew, who watch the ball and, after the point, fetch it: made and parted in the same way, two at a time.
 for i in 0 2 4 6; do
-    pids=; for k in "$i" $((i+1)); do [ "$k" -lt 7 ] && [ ! -s "$players/c$k.$((many-1))" ] || continue; ( "$build/crew" "$k" "$from" "$every" "$many" 2500 12 > "$players/c$k.all" && apart "$players/c$k" ) & pids="$pids $!"; done; for p in $pids; do wait "$p"; done
+    pids=; for k in "$i" $((i+1)); do [ "$k" -lt 7 ] && [ ! -s "$players/c$k.$((many-1))" ] || continue; ( "$build/crew" "$k" "$from" "$every" "$many" > "$players/c$k.txt" && ( cd "$players" && exec "$build/figure" "c$k.txt" 2500 12 "$many" > "c$k.all" ) && apart "$players/c$k" ) & pids="$pids $!"; done; for p in $pids; do wait "$p"; done
 done
 "$build/crew" "$from" "$every" "$many" > "$part/places"
 "$build/acting" "$from" "$every" "$many" 0 0 > "$part/players"

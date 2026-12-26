@@ -55,13 +55,15 @@ export void crease_colours(Cast m,Rig r,int i,int per,List<int> had,int flush){P
     m.f.grain[o]=(m.f.grain[o]*(1000-t)+(had[o]-60+flush)*t)/1000;if(had[o+1]>0){m.f.grain[o+1]=(m.f.grain[o+1]*(1000-t)+had[o+1]*t)/1000;}m.f.grain[o+2]=m.f.grain[o+2]+had[o+2]*t/1000;}even_out_(m.f,1,14);}
 // One of the three numbers of every corner shared with those beside it, so many times over: the edge of the palm is no line.
 void even_out_(Carved f,int which,int times){int n=f.grain.len()/3;for(int k=0;k<times;k+=1){List<int> sum=new List<int>(n,0);List<int> many=new List<int>(n,0);for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t];int b=f.tri[t+1];int c=f.tri[t+2];int all=f.grain[a*3+which]+f.grain[b*3+which]+f.grain[c*3+which];sum[a]=sum[a]+all;sum[b]=sum[b]+all;sum[c]=sum[c]+all;many[a]=many[a]+3;many[b]=many[b]+3;many[c]=many[c]+3;}for(int v=0;v<n;v+=1){if(many[v]>0){f.grain[v*3+which]=sum[v]/many[v];}}}}
-// A whole hand down to a little above the wrist, creased and coloured. cell: how fine, 1/32 mm; flush: how much blood shows.
 // The part of a cast that is a head (0) or a hand (1 left, 2 right), or everything but that part. What a raised hand is held near is not hand.
 export Cast trimmed_by(Cast s,Rig r,int which,bool rest,int per){List<int> g=new List<int>();At_ a=r.neck;P3 mid=r.head.o;int at_=4*per;int far=172*per;if(rest){at_+=5*per;}       // the two meet with a little to spare, or their edges leave pinholes
     if(which>0){a=r.hand[which-1];mid=a.put(0,-84*per,0);at_=12*per;far=113*per;if(rest){far=110*per;}}      // no more than hand_skin draws, or a much bent wrist takes a piece out of the forearm
     for(int i=0;i<s.near.len();i+=1){P3 p=p3(s.f.pos[i*3],s.f.pos[i*3+1],s.f.pos[i*3+2]);P3 q=a.back(p);int v=0;if(which==0){v=at_-q.y;}else{v=q.y-at_;int n=s.near[i];if(n<40||n>=50||n%2!=which-1){v=far;}}v=m_max(v,far_apart(p,mid)-far);if(rest){v=-v-1;}g.push(v);}return cut_along(s,g);}
+// A whole hand down to a little above the wrist, creased and coloured. cell: how fine, 1/32 mm; flush: how much blood shows.
 export const int HAND_ROOM=120;               // mm each way from the middle of a hand that are searched for its skin
 export Cast hand_skin(Clay q,Physique b,Rig r,int i,OwnSkin own,int per,int cell,int flush){P3 g=r.hand[i].put(0,-90*per,0);int e=HAND_ROOM*per;q.finely=true;Cast m=q.mould(cell,0,p3(g.x-e,g.y-e,g.z-e),p3(g.x+e,g.y+e,g.z+e));q.finely=false;
     List<int> had=creases_in(m,r,i,own.seed);own_colours(m,own,b,r,flush,false);crease_colours(m,r,i,per,had,flush);return trimmed_by(m,r,1+i,false,per);}
 // The five nails of a hand, to stand.
-export List<Carved> nails_on(Rig r,int i){List<Carved> l=r.wears[i].nails;for(int d=0;d<l.len();d+=1){l[d].parts[0].matter=OF_FINGERNAIL;}return l;}
+// `mine`: which of the picture's skins is theirs; the skin that folds round each nail is of that, in the colours the rest of the hand has.
+export List<Carved> nails_on(Rig r,int i,OwnSkin own,int mine,int flush){List<Carved> l=r.wears[i].nails;for(int d=0;d<l.len();d+=1){Carved f=l[d];if(f.parts[0].matter==OF_FINGERNAIL){continue;}f.parts[0].matter=OF_FINGERNAIL;if(f.parts.len()<2){continue;}f.parts[1]=stock_of(OF_SKIN,own.melanin,own.seed,1+mine*32+H_HAND+i);
+    List<bool> done=new List<bool>(f.pos.len()/3,false);for(int t=0;t<f.of_.len();t+=1){if(f.of_[t]!=1){continue;}for(int c=0;c<3;c+=1){int v=f.tri[t*3+c];if(!done[v]){done[v]=true;f.grain[v*3]=f.grain[v*3]-60+flush;}}}}return l;}
