@@ -41,7 +41,7 @@ export Outfit outfit(int n,bool woman,int age,int warmth){
     if(w<420&&pick_(n,20,100)<46){o.scarf=pick_(n,21,3);}if(w<360&&pick_(n,22,100)<46){o.hat=pick_(n,23,2);}
     // One in three has come in a team's colours: a top on a warm day, a scarf or hat on a cold one. The colours are the crowd's to give, and the teams are invented.
     o.team=pick_(n,24,3)==0;if(o.team){if(w<430){if(o.scarf<0&&o.hat<0){o.scarf=1;}if(o.scarf>=0){o.scarf=1;}if(o.hat>=0){o.hat=1;}}else if(o.top_cloth==JERSEY){int k=pick_(n,25,3);o.top_style=5;if(k==1){o.top_style=2;}if(k==2){o.top_style=9;}if(o.outer==OPEN_SHIRT){o.outer=NOTHING_OVER;}}else{o.team=false;}}
-    if(n>=LATER){later_(o,n,w,woman,old);}return o;}
+    if(n>=LATER){later_(o,n,w,woman,old);}if(tucked_(o)){o.top.hem=48;}return o;}
 // Outfits numbered from here on have more to choose from. Those before it stay as they were, for whoever has already dressed a crowd in them.
 export const int LATER=3000;
 void later_(Outfit o,int n,int w,bool woman,bool old){int k=pick_(n,50,100);
@@ -81,8 +81,12 @@ export Carved under_jacket(Outfit o,Carved top,Physique b){int up=sized_for(b,a_
     for(int t=0;t<top.of_.len();t+=1){int v=top.tri[t*3]*3;int x=m_abs(top.grain[v]);int y=top.grain[v+1];int z=top.grain[v+2];bool shown=(z>0&&x<132*PER_MM&&y<up-20*PER_MM)||(y>=up-70*PER_MM&&x<62*PER_MM)||(o.outer==DENIM_JACKET&&y<foot+58*PER_MM)||(o.skirted&&o.skirt.kind==Kind.Dress&&y<(58-over.tail+over.curve)*PER_MM);if(closed_(o)){shown=b.woman&&z>0&&x<110*PER_MM&&y<up-130*PER_MM&&y>up-250*PER_MM;}if(!shown){continue;}for(int q=0;q<3;q+=1){r.tri.push(top.tri[t*3+q]);}r.of_.push(top.of_[t]);}// Close to the skin under a polo; under what hangs open, from the middle outward, so that the edges of the opening lie on it and not in it.
     r.pos=new List<int>();for(int v=0;v*3<top.pos.len();v+=1){int in_=(o.top.ease-1)*PER_MM;if(!closed_(o)){in_=m_max(o.top.ease-3,0)*PER_MM*gently_(m_abs(top.grain[v*3]),30*PER_MM,85*PER_MM)/1024;}for(int c=0;c<3;c+=1){r.pos.push(top.pos[v*3+c]-top.nor[v*3+c]*in_/16384);}}size_up(r);return r;}
 // Trousers or a skirt as they show: without the 45 mm at the waist, which every top here covers and which would come through it as a line.
-export Carved below_top(Carved low){int high=low.grain[low.tri[0]*3+1];for(int i=0;i<low.tri.len();i+=1){high=m_max(high,low.grain[low.tri[i]*3+1]);}
-    Carved r=carved();r.parts=low.parts;r.pos=low.pos;r.nor=low.nor;r.grain=low.grain;for(int t=0;t<low.of_.len();t+=1){int y=low.grain[low.tri[t*3]*3+1];if(y>high-45*PER_MM){continue;}for(int q=0;q<3;q+=1){r.tri.push(low.tri[t*3+q]);}r.of_.push(low.of_[t]);}size_up(r);return r;}
+export Carved below_top(Carved low){return below_top_by_(low,45);}
+// The same, but a short top without sleeves is tucked in, and all of the skirt shows, or skin would between them.
+export Carved below_top_of(Outfit o,Carved low){if(tucked_(o)){return low;}return below_top(low);}
+bool tucked_(Outfit o){return o.skirted&&o.skirt.kind==Kind.Skirt&&o.top.sleeve==0&&o.outer==NOTHING_OVER;}
+Carved below_top_by_(Carved low,int mm){int high=low.grain[low.tri[0]*3+1];for(int i=0;i<low.tri.len();i+=1){high=m_max(high,low.grain[low.tri[i]*3+1]);}
+    Carved r=carved();r.parts=low.parts;r.pos=low.pos;r.nor=low.nor;r.grain=low.grain;for(int t=0;t<low.of_.len();t+=1){int y=low.grain[low.tri[t*3]*3+1];if(y>high-mm*PER_MM){continue;}for(int q=0;q<3;q+=1){r.tri.push(low.tri[t*3+q]);}r.of_.push(low.of_[t]);}size_up(r);return r;}
 // What is worn over the rest, or a polo. `a` has been entered; `under`: what it wears on top, as it hangs.
 export List<Carved> over_it(Athlete a,Outfit o,Paints p,Felt f){List<Carved> l=new List<Carved>();Physique b=a.b;int over=colour_in(o,4);int two=colour_in(o,1);int three=colour_in(o,2);
     if(o.outer!=NOTHING_OVER){ShirtCut c=cut_of_(o,b.woman);Shirt s=cut_shirt(b,c);if(c.zip){s.zipped(o.open);}else if(c.polo){s.pulled_on_with(o.open);}else{s.done_up(o.open);}Glade beneath=a.worn[1].plain();if(closed_(o)){beneath=a.worn[0].plain();}s.put_on(b,a.pose,40,f,beneath);
