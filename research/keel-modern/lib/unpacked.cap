@@ -3,7 +3,7 @@
 //   if(let w=unpacked(text)){...}     none if it is not whole, or a corner, bone or colour is not one there is
 //   tucked_in(w,pos,nor,tri,320);       the skin beneath it drawn in by 10 mm, so that no pose brings it through; not to be done to a head, hands or feet
 //
-// pos, nor: 1/32 mm and 1/16384, in the rest pose; ink: ten bits each of red, green and blue; kind: 0 its own colour, 1 and 2 the seat's two; bone, share: four to a corner, of the 64 bones of lib/borne, 1024 in all.
+// pos, nor: 1/32 mm and 1/16384, in the rest pose; ink: ten bits each of red, green and blue; kind: 0 its own colour, 1 and 2 the seat's two; bone, share: four to a corner, of the 66 bones of lib/borne, 1024 in all.
 export struct Unfolded { bool team;List<int> pos;List<int> nor;List<int> ink;List<int> kind;List<int> bone;List<int> share;List<int> tri; }
 struct Leaf_ { Tainted t;int at_;int next(int n){int v=0;for(int k=0;k<n;k+=1){v=v|(self.t.at(self.at_+k)<<(k*8));}self.at_+=n;return v;} }
 export const int OUTFIT_MOST=4000000;      // bytes
@@ -11,7 +11,7 @@ export Unfolded? unpacked(Tainted t){
     int all_=t.len();if(all_<13||all_>OUTFIT_MOST){return none;}Leaf_ r=new Leaf_{t:t,at_:0};if(r.next(4)!=0x314E574B){return none;}int team=r.next(1);int n=r.next(4);int m=r.next(4);if(team>1||n>65535||m>131071||all_!=13+n*28+m*9){return none;}
     Unfolded o=new Unfolded{team:team==1,pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),kind:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>()};
     for(int i=0;i<n;i+=1){for(int c=0;c<3;c+=1){int v=r.next(3)-8388608;if(v>131071||v< -131071){return none;}o.pos.push(v);}for(int c=0;c<3;c+=1){o.nor.push(r.next(2)-32768);}int ink=r.next(4);int kind=r.next(1);if(ink>1073741823||kind>2){return none;}o.ink.push(ink);o.kind.push(kind);
-        for(int e=0;e<4;e+=1){int b=r.next(1);if(b>63){return none;}o.bone.push(b);}int sum=0;for(int e=0;e<4;e+=1){int s=r.next(1);sum+=s;o.share.push(s*1024/255);}if(sum!=255){return none;}int rest=1024;for(int e=1;e<4;e+=1){rest-=o.share[i*4+e];}o.share[i*4]=rest;}
+        for(int e=0;e<4;e+=1){int b=r.next(1);if(b>65){return none;}o.bone.push(b);}int sum=0;for(int e=0;e<4;e+=1){int s=r.next(1);sum+=s;o.share.push(s*1024/255);}if(sum!=255){return none;}int rest=1024;for(int e=1;e<4;e+=1){rest-=o.share[i*4+e];}o.share[i*4]=rest;}
     for(int i=0;i<m*3;i+=1){int v=r.next(3);if(v>=n){return none;}o.tri.push(v);}return o;}
 // Skin that has cloth just outside it goes in by `by`, 1/32 mm. Nothing is taken away, so no hole can show; and it goes in little by little from the cloth's edge, so no step or gap does either. pos, nor, tri: the skin's own, in the same rest pose.
 export int tucked_in(Unfolded w,List<int> pos,List<int> nor,List<int> tri,int by){int n=pos.len()/3;List<int> far=drawn_in(under_it(w,new List<bool>(w.kind.len(),true),pos,nor),new List<bool>(n,true),pos,nor,tri,by);int many=0;for(int i=0;i<n;i+=1){if(far[i]>EDGE_NONE_){many+=1;}}return many;}

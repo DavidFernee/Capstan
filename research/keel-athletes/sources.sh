@@ -40,7 +40,6 @@ TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/tr
 TRAINED="$(bare $(without "viewing outline scenes anyone likeness crowd feeling tape girths oval touch png borne")) $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
 SKILLED="$MOVING $TRAINING"                                           # the same, for a program that draws nobody
 K_=research/keel-k7/lib; AIR="$K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap $N/lib/lungs.cap"                  # lungs by themselves, for whoever plays an instrument and needs no body
-RECORDED="$N/lib/recording.cap"                                          # a movement in a file of 81 columns kept to what a body can do, for whoever sends one out: after any of these that has holding
 # People alone, for the largest programs: no furniture and no materials, which with hair and hands take a match past the compiler's limit on size.
 LEAN_="$(bare $(without "likeness feeling tape girths outline"))"
 # Keel football's match: its sides, and players written out for a stadium.
@@ -55,3 +54,4 @@ DRESSED_="$(leaving "apart" $MOVER_) $N/football/game/acted.cap"
 CROWD="$N/lib/sender.cap $N/lib/carry.cap $N/lib/hometown.cap $N/crowd/lib/fan.cap $N/lib/ease.cap $N/crowd/lib/bundle.cap research/keel-modern/lib/unpacked.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_
 # The umpires' whistles in a match, from physics: a program of its own.
 P_=research/keel-physics/lib; WHISTLES_="$AIR research/keel-twin/lib/science/real.cap research/keel-furniture/lib/carved.cap $N/lib/sender.cap $P_/orchestra/player.cap $P_/whistle.cap"
+RECORDED="$N/lib/recording.cap"                                          # a movement in a file of 81 columns kept to what a body can do, for whoever sends one out: after any of these that has holding
