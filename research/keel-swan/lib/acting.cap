@@ -17,7 +17,7 @@ export Mood no_mood(){return new Mood{does:new List<int>(DOINGS,0),aside:0,up:0,
 // What one thing she is made of has learnt: which corners move, whether about an eye (1 her left, 2 her right), and for each doing six numbers a corner: place and slope.
 export struct Learnt { int item;List<int> who;List<int> about;List<int> by; }
 export struct Acting { List<Learnt> l;List<P3> eye;At_ head;At_ chest;int per;int eyes;List<Carved> plain;List<List<int>> airy;
-    void play(Borne w,Mood m){
+    void play(MovingPerson w,Mood m){
         if(self.plain.len()==0){for(int i=0;i<w.l.len();i+=1){self.plain.push(w.l[i].f);self.airy.push(breathes_(w.l[i],self.chest,self.per));}}
         for(int i=0;i<self.l.len();i+=1){Learnt e=self.l[i];Carved f=self.plain[e.item];Carved o=like_(f);int n=e.who.len();
             for(int k=0;k<n;k+=1){int v=e.who[k]*3;int x=0;int y=0;int z=0;int a=0;int b=0;int c=0;for(int d=0;d<DOINGS;d+=1){int s=m.does[d];if(s==0){continue;}int q=(d*n+k)*6;x+=e.by[q]*s;y+=e.by[q+1]*s;z+=e.by[q+2]*s;a+=e.by[q+3]*s;b+=e.by[q+4]*s;c+=e.by[q+5]*s;}
@@ -30,7 +30,7 @@ export struct Acting { List<Learnt> l;List<P3> eye;At_ head;At_ chest;int per;in
         for(int i=0;i<self.airy.len();i+=1){List<int> e=self.airy[i];if(e.len()==0){continue;}Carved f=self.plain[i];Carved o=like_(f);for(int k=0;k<e.len();k+=4){int v=e[k]*3;for(int c=0;c<3;c+=1){o.pos[v+c]=f.pos[v+c]+((e[k+1+c]*m.breath)>>10);}}size_up(o);w.l[i].f=o;}
     }
     // Each eye turns about its own middle.
-    void look(Borne w,Mood m){Carved f=self.plain[self.eyes];Carved o=like_(f);At_ h=self.head;int s1=turn_sine_(m.aside*WHOLE_TURN/3600);int c1=turn_cosine_(m.aside*WHOLE_TURN/3600);int s2=turn_sine_(m.up*WHOLE_TURN/3600);int c2=turn_cosine_(m.up*WHOLE_TURN/3600);
+    void look(MovingPerson w,Mood m){Carved f=self.plain[self.eyes];Carved o=like_(f);At_ h=self.head;int s1=turn_sine_(m.aside*WHOLE_TURN/3600);int c1=turn_cosine_(m.aside*WHOLE_TURN/3600);int s2=turn_sine_(m.up*WHOLE_TURN/3600);int c2=turn_cosine_(m.up*WHOLE_TURN/3600);
         for(int v=0;v<f.pos.len();v+=3){P3 q=h.back(p3(f.pos[v],f.pos[v+1],f.pos[v+2]));P3 g=self.eye[0];if(q.x<0){g=self.eye[1];}
             P3 p=from_there_(h,p3(f.pos[v]-g.x,f.pos[v+1]-g.y,f.pos[v+2]-g.z));p=nodded_(p,s1,c1,s2,c2);p=from_here_(h,p.x,p.y,p.z);o.pos[v]=g.x+p.x;o.pos[v+1]=g.y+p.y;o.pos[v+2]=g.z+p.z;P3 n=from_there_(h,p3(f.nor[v],f.nor[v+1],f.nor[v+2]));n=nodded_(n,s1,c1,s2,c2);n=from_here_(h,n.x,n.y,n.z);o.nor[v]=n.x;o.nor[v+1]=n.y;o.nor[v+2]=n.z;}
         size_up(o);w.l[self.eyes].f=o;}
@@ -79,7 +79,7 @@ struct Asker_ { Clay c;P3 mid;bool any;int gx;int gy;int gz;
     int slope(P3 p){int s=6;int a=self.look(p3(p.x+s,p.y+s,p.z+s));int b=self.look(p3(p.x+s,p.y-s,p.z-s));int c=self.look(p3(p.x-s,p.y+s,p.z-s));int d=self.look(p3(p.x-s,p.y-s,p.z+s));int x=a+b-c-d;int y=a-b+c-d;int z=a-b-c+d;int l=m_max(whole_root_(x*x+y*y+z*z),1);self.gx=x*16384/l;self.gy=y*16384/l;self.gz=z*16384/l;return (a+b+c+d)/4;}
 }
 Asker_ asker_(Clay c){return new Asker_{c:c,mid:p3(0,0,0),any:false,gx:0,gy:0,gz:0};}
-export Acting learnt(Borne w,Rig r,Sculptor s,Countenance l){
+export Acting learnt(MovingPerson w,Rig r,Sculptor s,Countenance l){
     Physique b=w.b;int per=PER_MM*(b.tall*1000/1750)/1000;At_ h=r.head;int u=s.u;Acting a=new Acting{l:new List<Learnt>(),eye:new List<P3>(),head:h,chest:r.chest,per:per,eyes:1,plain:new List<Carved>(),airy:new List<List<int>>()};a.eye.push(s.p(s.eye_x,s.eye_y,s.eye_z));a.eye.push(s.p(-s.eye_x,s.eye_y,s.eye_z));
     List<int> items=new List<int>();for(int i=0;i<w.l.len();i+=1){Borne_ e=w.l[i];if(e.bone.len()==0){continue;}int m=e.f.parts[0].matter;P3 mid=h.back(p3((e.f.lo.x+e.f.hi.x)/2,(e.f.lo.y+e.f.hi.y)/2,(e.f.lo.z+e.f.hi.z)/2));if(m==OF_EYEBALL){a.eyes=i;}else if(m==OF_SKIN&&items.len()==0){items.push(i);}else if(m==OF_HAIR&&mid.z>60*u){items.push(i);}}
     // The clear front of an eye stands out further than the ball, and a lid lies over it. These lids are as round as the ball, so the front is set back to just under them.
