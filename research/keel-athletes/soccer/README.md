@@ -21,14 +21,32 @@ What a soccer player does with the ball that no other sport here does, and two i
 | Standing block tackle | By eye | Nothing measured was found. Nobody is on the other side of the ball yet |
 | Shot, header | Measured elsewhere | `lib/sports`'s own: see [training/MOVES.md](../training/MOVES.md) |
 
-`check.sh` builds everything and runs 64 checks: the figures above, planted feet that stay put, nothing under the ground, no limb that jumps, and a ball that goes no faster than it should. `programs/strip` draws a move as a row of small figures.
+`check.sh` builds everything and runs 64 checks on the moves: the figures above, planted feet that stay put, nothing under the ground, no limb that jumps, and a ball that goes no faster than it should. `programs/strip` draws a move as a row of small figures.
+
+## A game to play
+
+`web/` is a page on which two sides of eleven play four-minute halves at Hindmarsh, with a person steering one side, or watching. The whole game is Capstan, compiled to WebAssembly; `web/page.js` passes on what is pressed and draws what it is told.
+
+| Part | What it does |
+| --- | --- |
+| `game/ball.cap` | The ball, to the thousandth of a millimetre what keel-sport's `lib/soccer.cap` does, and the posts, bar and net |
+| `game/nets.cap` | Two nets of 585 knots, that hang, and give when a ball goes in |
+| `game/play.cap`, `game/minds.cap` | The rules that are kept, and what each player decides. Fouls, throw-ins, corners, goal kicks, free kicks, penalties; no offside whistle, cards or added time. A ball that goes out is fetched, or a spare is taken |
+| `game/acting.cap` | Everybody's bones, fifty times a second, from `strides.cap`: feet that stay where they are planted, hips turned toward the run, eyes on the ball |
+| `web/make.sh OUT` | Makes the page from the shared bodies as they are now |
+
+Nobody runs faster than her own best (`game/abilities.cap`, from `squad.cap`), and tired legs run slower. How a player thinks, how a net gives and how somebody falls are supposed, and set by eye.
+
+`check.sh game` holds it to: the ball agreeing with keel-sport's, never gaining, and staying in the net; the net settling back to within 140 mm; six matches with believable numbers of shots and goals; planted feet that hold; no hips that jump.
 
 ## Limits
+
+- **The page's players are drawn from afar only.** The finer bodies (`near*.bin`) are used if they are there.
+- In the game there is no referee to see or hear, and no sound at all. Hands do not close round the ball. A person who steers perfectly beats the other side easily.
 
 - **A move plays at the speed it was written, whoever does it.** What training makes somebody able to do (`training/doing`) is not asked yet.
 - Moves are written right-footed, and a dive to the keeper's left. `moment_of(b,which,ms,true)`, or 50 more than a move's number, gives the other side.
 - Keepers have no gloves.
-- Nobody plays a match: these are single moves. There is no defender, no wall and no offside.
 - Sizes, faces and numbers are made up. No club's, league's or maker's mark is here, and nobody is real.
 
 ## Papers

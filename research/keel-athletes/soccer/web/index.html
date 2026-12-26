@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Keel soccer</title>
+<meta name="claude:search" content="A soccer game to play in 3D in the browser: two invented women's sides, Quandongs and Shearwaters, eleven a side at an Australian stadium. Pass, shoot, lob and tackle with the keyboard, a gamepad or touch, or watch the computer play both sides.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--q:#a8263a;--w:#2e5e73;--sand:#f4e9d6;--deck:#14211b;--go:#e8b44a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:#14211b;color:#fbf8f0;font:500 17px/1.4 "Barlow Semi Condensed","Arial Narrow",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;inset:0;touch-action:none}canvas{display:block;width:100%;height:100%}[hidden]{display:none!important}
+#score{position:fixed;top:14px;left:14px;display:flex;font-weight:700;font-size:19px;pointer-events:none;border-radius:3px;overflow:hidden}
+#score div{padding:6px 12px;display:flex;gap:11px;align-items:center}#score b{font-size:24px;font-variant-numeric:tabular-nums}
+.t0{background:var(--q);color:var(--sand)}.t1{background:var(--w)}#clock{background:var(--deck);font-variant-numeric:tabular-nums}
+#told{position:fixed;left:14px;top:66px;font-size:20px;font-weight:600;text-shadow:0 1px 3px #000,0 0 14px #000b;pointer-events:none}
+#you{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);text-align:center;font-weight:600;text-shadow:0 1px 3px #000,0 0 12px #000b;pointer-events:none}
+#hold{width:190px;height:8px;background:#0008;margin:5px auto 0;border-radius:4px;overflow:hidden}#hold i{display:block;height:100%;width:0;background:var(--go)}
+#top{position:fixed;top:12px;right:12px;display:flex;gap:6px}
+button{font:600 16px "Barlow Semi Condensed","Arial Narrow",sans-serif;color:#fbf8f0;background:#14211be6;border:0;border-radius:4px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{background:#274034}:focus-visible{outline:3px solid #fff;outline-offset:1px}
+#wait{position:fixed;inset:0;background:linear-gradient(90deg,#14211bf5,#14211bcc 60%,#14211b66);display:grid;align-content:center;gap:18px;padding:max(24px,6vw);overflow:auto}
+#wait h1{font-size:clamp(40px,7vw,72px);line-height:1;margin:0;font-weight:700}#wait p{margin:0;max-width:34em;font-size:19px}#wait progress{width:min(420px,80vw);accent-color:var(--go)}
+#ways{display:flex;flex-wrap:wrap;gap:10px}#ways button{min-height:52px;font-size:19px;padding:0 22px}#play{background:var(--go);color:#201703}#play:hover{background:#f5c768}
+#keys{display:grid;grid-template-columns:auto 1fr;gap:3px 16px;max-width:30em;margin:0}#keys dt{font-weight:700;color:var(--go)}#keys dd{margin:0}
+.pad{position:fixed;inset:0;pointer-events:none}.pad>*{pointer-events:auto;touch-action:none}#stick{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:136px;height:136px;border-radius:50%;background:#0005}#stick i{position:absolute;left:41px;top:41px;width:54px;height:54px;border-radius:50%;background:#fff9}
+.pad button{position:absolute;width:74px;height:74px;border-radius:50%;padding:0;background:#14211bb8}.pad .p{right:calc(98px + env(safe-area-inset-right));bottom:18px}.pad .s{right:calc(16px + env(safe-area-inset-right));bottom:62px;background:#a8263ac8}.pad .l{right:calc(106px + env(safe-area-inset-right));bottom:102px}.pad .r{right:calc(24px + env(safe-area-inset-right));bottom:146px}
+@media(max-width:640px){#score{font-size:15px;top:8px;left:8px}#score div{padding:4px 8px;gap:7px}#score b{font-size:19px}#told{left:8px;top:48px;font-size:17px}#top{top:8px;right:8px}#top button{padding:0 10px;font-size:14px}#top .wide{display:none}}
+@media(max-height:480px){#wait{gap:10px;padding:14px 24px}#wait h1{font-size:34px}#wait p{font-size:16px}#keys{grid-template-columns:auto 1fr auto 1fr}#told{top:52px}#you{bottom:4px}}
+</style></head><body>
+<div id="stage"><canvas id="c" aria-label="The match"></canvas></div>
+<div id="score" hidden><div class="t0">Quandongs <b id="s0">0</b></div><div class="t1">Shearwaters <b id="s1">0</b></div><div id="clock">0:00</div></div>
+<div id="told" aria-live="polite"></div>
+<div id="you" hidden><span id="name"></span><div id="hold" hidden><i></i></div></div>
+<div id="top" hidden><button id="cam">Camera</button><button id="stop">Pause</button><button id="full" class="wide">Full screen</button></div>
+<div class="pad" id="pad" hidden><div id="stick"><i></i></div><button class="r" data-k="run">Run</button><button class="l" data-k="lob">Lob</button><button class="p" data-k="pass">Pass</button><button class="s" data-k="shoot">Shoot</button></div>
+<div id="wait"><h1>Keel soccer</h1><p id="says">Fetching the players…</p><progress id="got" max="1" value="0"></progress>
+<div id="ways" hidden><button id="play">Play for the Quandongs</button><button id="watch">Watch a match</button></div>
+<dl id="keys"><dt>Arrows or WASD</dt><dd>run where you point</dd><dt>Shift</dt><dd>sprint</dd><dt>Space</dt><dd>pass, or change player without the ball</dd><dt>F</dt><dd>shoot: hold for more power. Tackle without the ball</dd><dt>E</dt><dd>lob, over the defence</dd></dl></div>
+<script src="figures.js"></script><script src="ground.js"></script><script src="page.js"></script>
+</body></html>
