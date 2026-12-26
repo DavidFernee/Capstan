@@ -31,3 +31,7 @@ export struct Coming { Ball b;int wear;int wait;int part;
 }
 export Coming coming(Aim a,int before){Ball b=ball_from(a.from,a.going,a.spin,a.slant);Ground g=cricket_pitch();int left=before;Ball t=ball_from(a.from,a.going,a.spin,a.slant);int ms=0;while(ms<2000&&t.at_.z<-qn(56,1000)){through_air(t,g,a.wear);ms+=1;}
     for(int i=0;i<ms-before;i+=1){through_air(b,g,a.wear);}return new Coming{b:b,wear:a.wear,wait:m_max(left-3,1),part:0};}
+// What the seam did to a ball by the time it is at z: how far it has gone over from where it would have been, mm, over 0 to the off; the angle it turned by, hundredths of a degree; and how long after it pitched, ms.
+export struct Nip { int mm;int hundredths;int ms; }
+export Nip nipped(Aim a,int z){Ground g=cricket_pitch();Ball b=ball_from(a.from,a.going,a.spin,a.slant);Ball c=ball_from(a.from,a.going,a.spin,a.slant);int since=0;int turned=0;while(b.at_.z<z&&b.speed.z>Q_ONE){through_air(b,g,a.wear);true_air(c,g,a.wear);if(b.bounces>0){since+=1;if(since==5){turned=q_to(q_div(b.speed.x,b.speed.z)-q_div(c.speed.x,c.speed.z),5730);}}}
+    return new Nip{mm:q_to(b.at_.x-c.at_.x,1000),hundredths:turned,ms:since};}

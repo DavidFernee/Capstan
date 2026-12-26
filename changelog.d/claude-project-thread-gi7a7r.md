@@ -12,3 +12,7 @@
   A defended ball drops at the batter's feet, off a bat that gives. The batters can be seen running, bat in hand, and
   grounding it over the crease, while the bowler goes after the ball.
   A keeper takes what goes past the bat, and what they cannot reach runs on for byes.
+  The ball moves off the seam when it pitches, by how the seam lies as it lands, and batters have no time to follow it.
+  The bowler chooses among five kinds of ball and changes plan by what comes of them; batters push for singles and play
+  straight balls to leg. A wide the keeper gathers is no longer scored as byes too.
+  The bowler runs in and bowls with the action all of Keel's athletes share, which is held to measurements of elite men.

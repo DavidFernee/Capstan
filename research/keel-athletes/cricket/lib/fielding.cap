@@ -15,6 +15,8 @@ export struct Fielding_ { Physique b;Played runs;P3 from;P3 to;int stride;int me
             o=p3(o.x+(self.to.x-o.x)*gone/far,0,o.z+(self.to.z-o.z)*gone/far);p=r;if(ms<GETS_GOING){int up=r.up;p=stance_between(w,r,ms,GETS_GOING);p.up=up*ms/GETS_GOING;}
             int down=m_clamp(ms-self.meets+GETS_DOWN,0,GETS_DOWN);if(down>0){int up=p.up;p=stance_between(p,stepped_round(gathering(),facing_deg(-self.to.x,-1200-self.to.z),p3(0,0,0)),down,GETS_DOWN);p.up=up*(GETS_DOWN-down)/GETS_DOWN;}}
         p.n[0]=o.x;p.n[2]=o.z;return p;}
+    // They have time to run only so far, mm: if that does not take them round behind the ball, they stop short of it and pick it up at a stretch.
+    void in_time(int can){int far=m_max(level_(self.to,self.from),1);if(far>can){self.to=p3(self.from.x+(self.to.x-self.from.x)*can/far,0,self.from.z+(self.to.z-self.from.z)*can/far);}}
 }
 // ball: where they mean to meet it, on the ground; meets: when, ms after they first move.
 export Fielding_ fielding(Physique b,P3 from,P3 ball,int meets){Played g=played(b,run_cycle());P3 a=g.hip_at(0);P3 c=g.hip_at(g.m.lasts());P3 away=one_long(p3(ball.x*1000,0,(ball.z+1200)*1000));P3 to=p3(ball.x+((away.x*BALL_AHEAD)>>20),0,ball.z+((away.z*BALL_AHEAD)>>20));return new Fielding_{b:b,runs:g,from:from,to:to,stride:m_max((c.z-a.z)/PER_MM,500),meets:meets,was:none};}
