@@ -26,3 +26,5 @@
 - Research prototype (`research/keel-k7/`): *Enterprize* and *Victory* are corrected against photographs. *Enterprize* has her masts, rake, gaffs, separate
   jibboom, main topmast staysail, furled course, headstays, cathead anchors, bow plates and two-coloured side; *Victory* has her figurehead with the royal
   arms, deeper head rails, stern of three rows of upright lights between balustrades, carving, name, lanterns and paler masts and sides.
+- Research prototype (`research/keel-k7/`): *Enterprize* sails to Williamstown in the rain. Three kinds of rough day join the fair one, with rain, low
+  cloud, wet decks and breaking seas, and the wind decides when her crew shorten sail and douse it (`capstan/heavy.cap`, `lib/weather`, `lib/sails`).

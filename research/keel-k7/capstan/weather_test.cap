@@ -1,6 +1,6 @@
 // What she can carry, and whether she ever carries more: tests/test_weather.py.
 int main(){
-    Buoyancy b=buoyancy(hull_enterprize(),1025,0);for(int p=0;p<=NO_SAIL;p+=1){Canvas c=set_as(p);println($"plan {p} {c.area} {c.lift} {stands(b,p)} {lean_in(b,c.lift,stands(b,p))} {lean_in(b,c.lift,stands(b,p)*7/10)}");}
+    Buoyancy b=buoyancy(hull_enterprize(),1025,0);for(int p=0;p<=NO_SAIL;p+=1){SailSet c=set_as(p);println($"plan {p} {c.area} {c.lift} {gust_stood(b,p)} {lean_in(b,c.lift,gust_stood(b,p))} {lean_in(b,c.lift,gust_stood(b,p)*7/10)}");}
     Weather w=weather_day(FRONT);int jump=0;int turn=0;for(int t=1;t<42000;t+=1){jump=m_max(jump,m_abs(weather_at(w,WIND,t)-weather_at(w,WIND,t-1)));turn=m_max(turn,m_abs(g_signed(weather_at(w,FROM,t)-weather_at(w,FROM,t-1))));}
     println($"between {weather_at(w,WIND,3600)} {weather_at(w,WIND,6000)} {weather_at(w,WIND,8400)} {jump} {turn}");
     for(int day=1;day<=SQUALLS;day+=1){
@@ -8,7 +8,7 @@ int main(){
         for(int t=0;t<v.rig_at;t+=1){
             voyage_tick(v);int lift=v.leans[0];int up=0;for(int i=TOPSAIL;i<=HIGHSAIL;i+=1){int h=hoisted(v,i,0);lift+=v.leans[i]*h/1000;up+=h;}
             int g=weather_at(v.day,GUST,v.time);if(up>0){int a=lean_in(b,lift,g);if(a>most){most=a;when=v.time;}}if(v.time>v.hand_at+720){left=m_max(left,up);}
-            int now=wind_now(v.day,v.time);if(now>g){high+=1;}low=m_min(low,now);real=m_max(real,m_abs(voyage_read(v,19)));}
+            int now=wind_at(v.day,v.time);if(now>g){high+=1;}low=m_min(low,now);real=m_max(real,m_abs(voyage_read(v,19)));}
         println($"day {day} {v.more_at} {v.tops_at} {v.reef_by} {v.main_at} {v.hand_at} {v.rig_at} leans {most} at {when} left {left} over {high} least {low} heels {real}");}
     return 0;
 }
