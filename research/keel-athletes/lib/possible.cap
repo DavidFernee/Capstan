@@ -11,60 +11,9 @@
 // FIVE THINGS ARE LOOKED FOR. A joint past where it goes. A joint, or a whole body, turning faster than anybody's. Running faster, or speeding up or stopping harder, than this person can. Hanging in the air, or going
 // through the ground, or a foot sliding under somebody standing on it. And a part of somebody inside another part, another person or a thing.
 //
-// WHERE JOINTS STOP. The American Academy of Orthopaedic Surgeons' round figures for grown people, with room for an athlete, who is looser than most, and for the joints each of ours stands for: a chest here turns on the hips by the
-// whole spine, and a shoulder has the shoulder blade in it. How fast joints go is the most that has been measured of the best in the world, in the move that asks most of that joint (training/MOVES.md names the papers), with a tenth over.
-// The ankle has 10 more forward than theirs, since the feet here have no joint at the toes and it has to do for both. They are walls and not aims: what is inside them can still look wrong, and what is outside them cannot be right.
+// Where joints stop, how fast they go and how thick the parts of a body are is in lib/limits, since nobody can be drawn outside those.
 export enum Wrong { PastItsRange, TooFast, FasterThanTheyRun, HarderThanTheyPush, HangsInTheAir, UnderTheGround, FootSlides, InsideThemselves, InsideSomebody, InsideAThing }
 export struct Fault { Wrong kind;int at;int until;int who;int other;string part;int much;int most;int worst_at; }       // at, until, worst_at: ms; other: who or which thing, or -1; much and most: degrees, degrees a second, mm, mm/s or mm/s2
-// Everything a joint is asked for, in whole degrees. Forward, out, up and back are over 0.
-export const int JOINTS_SEEN=25;
-export const List<string> JOINT_NAMES=joint_names_();
-List<string> joint_names_(){List<string> l=new List<string>();l.push("trunk turned on the hips");l.push("trunk bent forward");l.push("trunk bent sideways");l.push("head turned on the chest");l.push("head bent on the chest");for(int s=0;s<2;s+=1){string a="left ";if(s==1){a="right ";}l.push(a+"thigh forward");l.push(a+"thigh out");l.push(a+"thigh turned");l.push(a+"knee");l.push(a+"ankle");l.push(a+"arm behind");l.push(a+"arm turned");l.push(a+"elbow");l.push(a+"wrist");l.push(a+"forearm turned");}return l;}
-// The least and the most of each, sides alike.
-const List<int> LEAST_GOES_=ranges_(-55,-40,-45,-95,-70,-35,-35,-60,-6,-65,-180,-115,-1,-75,-100);
-const List<int> MOST_GOES_=ranges_(55,95,45,95,70,135,60,65,155,50,65,115,155,85,100);
-List<int> ranges_(int a,int b,int c,int d,int e,int f,int g,int h,int i,int j,int k,int m,int n,int o,int q){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);for(int s=0;s<2;s+=1){l.push(f);l.push(g);l.push(h);l.push(i);l.push(j);l.push(k);l.push(m);l.push(n);l.push(o);l.push(q);}return l;}
-// Degrees a second. The arm turned is a pitcher's; the elbow and wrist a server's; the knee and thigh a kicker's.
-const List<int> QUICKEST_=ranges_(1000,700,700,900,900,1200,900,1200,2100,1600,2200,8500,2800,3300,3300);
-export int least_of(int joint){return LEAST_GOES_[joint];}
-export int most_of(int joint){return MOST_GOES_[joint];}
-export int quickest_of(int joint){return QUICKEST_[joint];}
-// The angle of (along, across), whole degrees, -180 to 180.
-export int bearing_of_(int along,int across_){if(along==0&&across_==0){return 0;}int k=1;while(m_max(m_abs(along),m_abs(across_))/k>(1<<20)){k=k*2;}int m=1;while(m_max(m_abs(along),m_abs(across_))*m/k<(1<<16)){m=m*2;}int a=angle_of(p3(along*m/k,across_*m/k,0),p3(WHOLE,0,0));if(across_<0){return 0-a;}return a;}
-int leaning_(int part){int v=m_clamp(part,-WHOLE,WHOLE);return bearing_of_(whole_root_((WHOLE-v)*(WHOLE+v)),v);}
-export P3 against_(P3 a,P3 u,P3 d){int k=(WHOLE+dot_(u,d))>>10;if(k<8){return a;}int w=((dot_(a,d)+dot_(a,u))<<10)/k;int e=dot_(a,u)*2;return p3(a.x-(((u.x+d.x)*(w>>4))>>16)+((d.x*(e>>4))>>16),a.y-(((u.y+d.y)*(w>>4))>>16)+((d.y*(e>>4))>>16),a.z-(((u.z+d.z)*(w>>4))>>16)+((d.z*(e>>4))>>16));}
-// What every joint of somebody is at. A limb that is nearly straight does not say how far it is turned, so that is given as nothing.
-export List<int> joints_of(Rig r){List<int> l=new List<int>();At_ p=r.pelvis;At_ c=r.chest;
-    l.push(bearing_of_(dot_(c.z,p.z),dot_(c.z,p.x)));l.push(bearing_of_(dot_(c.y,p.y),dot_(c.y,p.z)));l.push(leaning_(dot_(c.y,p.x)));l.push(bearing_of_(dot_(r.head.z,c.z),dot_(r.head.z,c.x)));l.push(leaning_(dot_(r.head.y,c.z)));
-    for(int s=0;s<2;s+=1){int a=1-2*s;At_ t=r.thigh[s];P3 d=less_(t.y);At_ k=r.shin[s];At_ f=r.foot[s];
-        l.push(bearing_of_(-dot_(d,p.y),dot_(d,p.z)));l.push(leaning_(a*dot_(d,p.x)));int knee=angle_of(t.y,k.y);if(dot_(k.y,t.z)<0){knee=-knee;}
-        P3 fore=against_(p.z,less_(p.y),d);P3 off=against_(p.x,less_(p.y),d);int turned=bearing_of_(dot_(t.z,fore),a*dot_(t.z,off));if(m_abs(knee)<20){turned=0;}l.push(turned);l.push(knee);
-        l.push(90-angle_of(f.z,k.y)+0);
-        P3 u=less_(r.upper[s].y);P3 g=less_(r.fore[s].y);int behind=leaning_(-dot_(u,c.z));int over=leaning_(-a*dot_(u,c.x));if(over>behind){behind=over;}l.push(behind);int elbow=angle_of(u,g);
-        P3 side=p3(c.x.x*a,c.x.y*a,c.x.z*a);P3 zero=against_(c.z,side,u);P3 out=across_both(zero,u);int spun=bearing_of_(dot_(r.upper[s].z,zero),a*dot_(r.upper[s].z,out));int lat=dot_(u,side);int fwd=dot_(u,c.z);int high=dot_(u,c.y);int mid=(10*m_max(lat,0)+70*fwd+85*m_max(high,0))/WHOLE;if(fwd<0){mid=(10*m_max(lat,0)+60*fwd+85*m_max(high,0))/WHOLE;}spun-=mid;if(spun>180){spun-=360;}if(spun< -180){spun+=360;}if(elbow<25){spun=0;}l.push(spun);l.push(elbow);
-        P3 palm=r.hand[s].x;if(s==0){palm=less_(palm);}Wrist w=wrist_of(s,u,g,less_(r.hand[s].y),palm);int back=leaning_(w.back<<10);if(dot_(g,less_(r.hand[s].y))<0){back=180-m_abs(back);}l.push(back);int tw=leaning_(w.twist<<10);if(elbow<25){tw=0;}l.push(tw);}
-    return l;}
-// The parts of a body as rods with round ends, about as thick as it is, for finding what is inside what.
-export struct BodyRod { P3 a;P3 b;int rad; }
-export const int RODS_=17;
-export const List<string> ROD_NAMES=rod_names_();
-List<string> rod_names_(){List<string> l=new List<string>();l.push("hips");l.push("belly");l.push("chest");l.push("neck");l.push("head");for(int s=0;s<2;s+=1){string a="left ";if(s==1){a="right ";}l.push(a+"upper arm");l.push(a+"forearm");l.push(a+"hand");l.push(a+"thigh");l.push(a+"shin");l.push(a+"foot");}return l;}
-export List<BodyRod> rods_of(Physique b,Rig r){List<BodyRod> l=new List<BodyRod>();int h=b.tall*PER_MM;int bmi=b.weight*1000000/(b.tall*b.tall/1000)/1000;int w=whole_root_(m_clamp(bmi,16,40)*1000000/23);
-    int hp=h*62/1000*w/1000;l.push(new BodyRod{a:r.pelvis.put(-h*38/1000,h*22/1000,-h*6/1000),b:r.pelvis.put(h*38/1000,h*22/1000,-h*6/1000),rad:hp});
-    l.push(new BodyRod{a:r.waist.put(-h*30/1000,h*24/1000,0),b:r.waist.put(h*30/1000,h*24/1000,0),rad:h*54/1000*w/1000});
-    l.push(new BodyRod{a:r.chest.put(-h*36/1000,h*78/1000,-h*6/1000),b:r.chest.put(h*36/1000,h*78/1000,-h*6/1000),rad:h*62/1000*w/1000});
-    l.push(new BodyRod{a:r.neck.o,b:r.head.put(0,0,0),rad:h*28/1000});l.push(new BodyRod{a:r.head.put(0,h*22/1000,h*6/1000),b:r.head.put(0,h*52/1000,h*4/1000),rad:h*44/1000});
-    for(int s=0;s<2;s+=1){At_ u=r.upper[s];l.push(new BodyRod{a:u.put(0,-r.arm/4,0),b:r.fore[s].o,rad:h*23/1000*w/1000});l.push(new BodyRod{a:r.fore[s].o,b:r.hand[s].o,rad:h*18/1000*w/1000});l.push(new BodyRod{a:r.hand[s].o,b:r.hand[s].put(0,-h*(80-r.grip[s*3]*40/1000)/1000,0),rad:h*10/1000});
-        At_ t=r.thigh[s];l.push(new BodyRod{a:t.put(0,-r.leg/4,0),b:t.put(0,-r.leg*95/100,0),rad:h*36/1000*w/1000});At_ k=r.shin[s];l.push(new BodyRod{a:k.put(0,-r.shank/10,0),b:k.put(0,-r.shank*95/100,0),rad:h*25/1000*w/1000});l.push(new BodyRod{a:r.foot[s].put(0,-h*22/1000,-h*20/1000),b:r.foot[s].put(0,-h*26/1000,h*90/1000),rad:h*18/1000});}
-    return l;}
-// How far apart two rods' middles are at their nearest, 1/32 mm.
-export int rods_apart_(P3 a,P3 b,P3 c,P3 d){P3 u=less(b,a);P3 v=less(d,c);P3 w=less(a,c);int uu=m_max((u.x*u.x+u.y*u.y+u.z*u.z)>>8,1);int vv=m_max((v.x*v.x+v.y*v.y+v.z*v.z)>>8,1);int uv=(u.x*v.x+u.y*v.y+u.z*v.z)>>8;int uw=(u.x*w.x+u.y*w.y+u.z*w.z)>>8;int vw=(v.x*w.x+v.y*w.y+v.z*w.z)>>8;
-    int det=uu*vv-uv*uv;int s=0;if(det>uu*vv/1024&&det>0){s=m_clamp((uv*vw-vv*uw)/m_max(det>>10,1),0,1024);}
-    int t=m_clamp((uv*s+vw*1024)/vv,0,1024);s=m_clamp((uv*t-uw*1024)/uu,0,1024);return far_apart(partly_to(a,b,s),partly_to(c,d,t));}
-// How deep one is in the other, 1/32 mm; under nothing when they are apart.
-export int deep_in(BodyRod a,BodyRod c){int far=(a.rad+c.rad);if(m_abs(a.a.x-c.a.x)>far+40000||m_abs(a.a.z-c.a.z)>far+40000){return -far;}return far-rods_apart_(a.a,a.b,c.a,c.b);}
-// Which parts of one body are joined, or so close that they always touch. Everything else ought to stay out.
-bool joined_(int a,int c){if(a>c){return joined_(c,a);}if(c<5){return true;}int s=(a-5)/6;int e=(a-5)%6;int k=(c-5)/6;int f=(c-5)%6;if(a<5){if(f==0){return a>=2&&a<4;}if(f==3){return a<2;}return false;}if(s==k){return (f==e+1&&f!=3)||(e==0&&f==2);}return false;}
 export struct Watched_ { string name;Physique b;int best;List<int> was;int was_at;List<P3> hips;List<P3> mids;List<int> at;List<bool> up;P3 down_;P3 faced;List<P3> soles;List<P3> put_down;List<int> planted;List<P3> slid;List<int> slid_all; }
 export struct Stuff_ { string name;BodyRod r; }
 export struct Stood_ { int who;List<BodyRod> l;P3 at_; }
@@ -94,7 +43,7 @@ export struct Watch { List<Watched_> people;List<string> things;List<Stood_> now
             if(t0>=200&&t0<320){P3 u=per_second_(p.mids[j],p.mids[i],t0);int hard=whole_root_((v.x-u.x)*(v.x-u.x)+(v.z-u.z)*(v.z-u.z))*2000/(t0+t1);if(hard>11000){self.wrong(Wrong.HarderThanTheyPush,ms,who,-1,"whole body",hard,11000);}}}
         // Off the ground they fall as anything does.
         int a=n;while(a>0&&p.up[a]&&ms-p.at[a]<80){a-=1;}int c=a;while(c>0&&p.up[c]&&p.at[a]-p.at[c]<80){c-=1;}int g1=ms-p.at[a];int g0=p.at[a]-p.at[c];if(g1>=80&&g1<140&&g0>=80&&g0<140&&p.up[a]&&p.up[c]&&up){int fall=((mid.y-p.mids[a].y)*1000/g1-(p.mids[a].y-p.mids[c].y)*1000/g0)*2000/(g0+g1)/PER_MM;if(fall> -5500||fall< -15500){self.wrong(Wrong.HangsInTheAir,ms,who,-1,"whole body",-fall,9810);}}
-        for(int k=5;k<RODS_;k+=1){for(int m=0;m<k;m+=1){if(joined_(m,k)){continue;}int give=self.own;int f=(k-5)%6;int e=-1;if(m>=5){e=(m-5)%6;}if((f==3&&e==3)||(f==0&&m<5)||(f==1&&m<3)){give+=15;}int in_=deep_in(rods[m],rods[k])/PER_MM;if(in_>give){self.wrong(Wrong.InsideThemselves,ms,who,-1,ROD_NAMES[k]+" in "+ROD_NAMES[m],in_,give);}}}
+        for(int k=5;k<RODS_;k+=1){for(int m=0;m<k;m+=1){if(parts_joined_(m,k)){continue;}int give=self.own;int f=(k-5)%6;int e=-1;if(m>=5){e=(m-5)%6;}if((f==3&&e==3)||(f==0&&m<5)||(f==1&&m<3)){give+=15;}int in_=deep_in(rods[m],rods[k])/PER_MM;if(in_>give){self.wrong(Wrong.InsideThemselves,ms,who,-1,ROD_NAMES[k]+" in "+ROD_NAMES[m],in_,give);}}}
         self.now.push(new Stood_{who:who,l:rods,at_:r.pelvis.o});p.was=now;p.was_at=ms;p.faced=face;p.soles=soles;}
     // Turning about a line that has itself swung round, or a limb as good as straight.
     bool unsure_(List<int> now,List<int> was,int k){if(k<5){return k==0&&m_abs(now[1])>60;}int s=(k-5)/10;int e=(k-5)%10;int o=5+s*10;if(e==2){return m_min(now[o+3],was[o+3])<35||m_abs(now[o+1])>50;}if(e==0){return m_abs(now[o+1])>50;}if(e==6){return m_min(now[o+7],was[o+7])<40;}if(e==9){return m_min(now[o+7],was[o+7])<40||m_abs(now[o+8])>60;}return false;}
@@ -119,3 +68,6 @@ List<T> all_but_first_<T>(List<T> l){List<T> n=new List<T>();for(int i=1;i<l.len
 export Watch watching(){return new Watch{people:new List<Watched_>(),things:new List<string>(),now:new List<Stood_>(),stuff:new List<Stuff_>(),faults:new List<Fault>(),own:20,others:35,stuffs:20,looks:0};}
 // The same for one movement by itself, from beginning to end.
 export Watch looked_over(string name,Physique b,Movement m,int best){Watch w=watching();int k=w.player(name,b,best);Played g=played(b,m);for(int t=0;t<m.lasts();t+=10){Rig r=boned(b,g.at(b,t));P3 h=g.hip_at(t);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);w.sees(k,t,r);w.together(t);}return w;}
+// By the names games know them.
+export List<int> joints_of(Rig r){return joint_angles_of(r);}
+export List<BodyRod> rods_of(Physique b,Rig r){return body_rods_of(b,r);}

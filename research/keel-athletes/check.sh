@@ -7,15 +7,18 @@ cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
-make_ checks $(without "png neck touch feeling relief tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts shod oval moves gait gear person borne holding three sports viewing scenes anyone likeness") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $(without "png neck touch feeling relief tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts shod oval moves pace gait gear person borne holding three sports viewing scenes anyone likeness") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $MOVING "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
 make_ shuffle_checks $MOVING $SHUFFLE "$N/programs/watching.cap" "$N/programs/shuffle_checks.cap"; "$N/build/shuffle_checks" || bad=1
 make_ footwork_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/footwork_checks.cap"; "$N/build/footwork_checks" || bad=1
 make_ going_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/going_checks.cap"; "$N/build/going_checks" || bad=1
+make_ stride_checks $MOVING $FOOTWORK $BRAWN $WALKED "$N/programs/watching.cap" "$N/programs/stride_checks.cap"; "$N/build/stride_checks" || bad=1
+make_ drills_checks $MOVING $FOOTWORK $POSSIBLE $DRILLS "$N/programs/watching.cap" "$N/programs/drills_checks.cap"; "$N/build/drills_checks" || bad=1
 make_ possible_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/possible_checks.cap"; "$N/build/possible_checks" || bad=1
 make_ doable_checks $MOVING $FOOTWORK $POSSIBLE "$N/programs/watching.cap" "$N/programs/doable_checks.cap"; "$N/build/doable_checks" || bad=1
+make_ limits_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/limits_checks.cap"; "$N/build/limits_checks" || bad=1
 make_ sport_checks $MOVING "$N/programs/watching.cap" "$N/programs/sport_checks.cap"
 "$N/build/sport_checks" > "$N/build/sport_checks.txt" & sports=$!
 "$N/build/gait_checks" || bad=1

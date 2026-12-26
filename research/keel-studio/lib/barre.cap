@@ -114,8 +114,8 @@ export Rig danced(Performer d,Exercise e,Habit n,int ms){bool free=e.l.len()>C_L
     P3 rail=p3((BARRE_Z+STAND_Z_)*-PER_MM,(BARRE_Y)*PER_MM,150*per);
     for(int s=0;s<2;s+=1){int a=1-2*s;int k0=0;if(free&&s==0){k0=4;}P3 ua=arm[k0];P3 fa=arm[k0+1];P3 hn=arm[k0+2];P3 pm=arm[k0+3];P3 so=p3(0,0,0);P3 wrist=p3(0,0,0);
         for(int turn=0;turn<3;turn+=1){so=shoulder_at(b,ch,s,ua);if(s==1||free){break;}
-            // Across the rail, palm down, the wrist a little above it, following the forearm part of the way.
-            hn=one_long(p3(fa.x/4+WHOLE*70/100,m_clamp(fa.y,-WHOLE/2,WHOLE/2)/3-WHOLE*12/100,fa.z/4+WHOLE*18/100));if(turn==0){hn=one_long(p3(WHOLE,-WHOLE/8,WHOLE/4));}P3 sq=one_long(p3(-hn.x*(hn.y>>10)/1024,WHOLE-((hn.y*hn.y)>>20),-hn.z*(hn.y>>10)/1024));pm=less_(sq);wrist=along_by(along_by(rail,sq,BARRE_R*PER_MM+17*per),hn,-70*per);
+            // Across the rail, palm down, the wrist a little above it, following the forearm part of the way, and more as they sink and it comes up to the rail from below, for no wrist bends back much past a right angle.
+            int up=m_max(fa.y,0);hn=one_long(p3(fa.x/4+WHOLE*70/100,m_clamp(fa.y,-WHOLE/2,WHOLE/2)/3+(((up*up)>>20)*80/100)-WHOLE*12/100,fa.z/4+WHOLE*18/100));if(turn==0){hn=one_long(p3(WHOLE,-WHOLE/8,WHOLE/4));}P3 sq=one_long(p3(-hn.x*(hn.y>>10)/1024,WHOLE-((hn.y*hn.y)>>20),-hn.z*(hn.y>>10)/1024));pm=less_(sq);wrist=along_by(along_by(rail,sq,BARRE_R*PER_MM+17*per),hn,-70*per);
             ua=first_bone(so,wrist,r.arm,r.forearm,p3(-WHOLE*10/100,-WHOLE*80/100,-WHOLE*58/100));fa=one_long(less(wrist,along_by(so,ua,r.arm)));}
         P3 bend=across_both(fa,ua);int crook=whole_root_(bend.x*bend.x+bend.y*bend.y+bend.z*bend.z);P3 side=ch.x;if(crook>=4000){side=partly_to(ch.x,one_long(bend),m_clamp(crook/600,0,1024));}
         At_ u=hung_(so,ua,one_long(side));r.upper[s]=u;At_ f=hung_(u.put(0,-r.arm,0),fa,u.x);r.fore[s]=f;P3 hx=less_(pm);if(s==1){hx=pm;}r.hand[s]=hung_(f.put(0,-r.forearm,0),hn,one_long(hx));
