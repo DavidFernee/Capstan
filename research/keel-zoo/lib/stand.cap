@@ -1,0 +1,24 @@
+// Keel zoo: stand. Somewhere for one animal to stand to have its picture taken: short grass over earth, leaves behind it, and daylight.
+//
+//   paddock(scene,away,seed);   Field f=field(scene,shade_day());   stand_lit(f);   Pixmap p=stand_shot(f,eye,mid,fov,wide,open);
+//
+// In the animals' own counts, three to the millimetre. away: level, 16384ths, from the camera towards the animal; the leaves are banked beyond it.
+// Everything here is invented: it is no place at either zoo.
+void stand_blade_(Scene s,P3 o,P3 lean,int tall,int wide,int rgb,int who){List<P3> way=new List<P3>();for(int j=0;j<4;j+=1){way.push(p3(o.x+lean.x*j*j/9,o.y+tall*j*(13-j)/30,o.z+lean.z*j*j/9));}lock_(s,way,wide,p_unit(p3(lean.x*8+3000,14000,lean.z*8)),tint(MANE,rgb),who);}
+void stand_grass_(Scene s,int many,int reach,int tall,int seed){for(int i=0;i<many;i+=1){int who=seed+i*31;int a=dice(who,1)*4;int r=m_isqrt(dice(who,2)*1024+dice(who,3))*reach/1024;int x=r*m_cos(a)/16384;int z=r*m_sin(a)/16384;int n=drift(x+400000,z+400000,1500);if(n<330){continue;}int dry=m_clamp((drift(x+900000,z+100000,2600)-380)*3,0,1000);int c=mixed(0x59672F,0x9C8A58,dry);
+        for(int k=0;k<11;k+=1){int l=tall*(350+dice(who,k+10)*9/10)/1000*(n+300)/900;int b=dice(who,k+30)*4;int out_=l*(120+dice(who,k+50)*8/10)/1000;P3 lean=p3(out_*m_cos(b)/16384,0,out_*m_sin(b)/16384);stand_blade_(s,p3(x+dice(who,k+70)*200/1023-100,-6,z+dice(who,k+90)*200/1023-100),lean,l,3+dice(who,k+110)/400,mixed(c,mixed(0x2C3516,0xC4B080,dice(who,k+130)),dice(who,k+150)*55/100),who+k);}}}
+void stand_leaf_(Scene s,P3 o,int long_,int rgb,int who){P3 d=p_unit(p3(dice(who,1)*30-15000,dice(who,2)*14-10000,dice(who,3)*30-15000));P3 q=p_cross(d,p3(dice(who,4)*16-8000,14000,dice(who,5)*16-8000));P3 e=p_unit(p3(q.x/16384,q.y/16384,q.z/16384));P3 n=p_unit(p3(dice(who,6)*24-12000,14000,dice(who,7)*24-12000));int c=tint(MANE,rgb);int w=long_*3/10;int f=vertex(s,o,n,c);
+    vertex(s,p3(o.x+(d.x*long_/2+e.x*w)/16384,o.y+(d.y*long_/2+e.y*w)/16384,o.z+(d.z*long_/2+e.z*w)/16384),n,c);vertex(s,p3(o.x+d.x*long_/16384,o.y+d.y*long_/16384,o.z+d.z*long_/16384),n,c);vertex(s,p3(o.x+(d.x*long_/2-e.x*w)/16384,o.y+(d.y*long_/2-e.y*w)/16384,o.z+(d.z*long_/2-e.z*w)/16384),n,c);for(int i=0;i<4;i+=1){s.tex[f+i]=lie(0,p3(0,0,0),d);}zoo_face_(s,f,f+1,f+2,f+3);}
+export void paddock(Scene s,P3 away,int seed){stand_grass_(s,5200,7600,230,seed);stand_grass_(s,5200,24000,420,seed+500000);
+    // Trees too far off to be made of leaves: a rough wall of lights and darks that the lens will blur.
+    P3 across=p3(-away.z,0,away.x);int first=s.pos.len()/3;for(int j=0;j<=70;j+=1){for(int i=0;i<=170;i+=1){int u=(i-85)*620;int y=j*560-300;int bulge=(drift(u+900000,y+900000,5200)-500)*9+(drift(u+500000,y+300000,1500)-500)*3;int far=47000-bulge;int n=drift(u*2+700000,y*2+100000,2600)*6/10+drift(u*3+200000,y*3+800000,900)*4/10;int light=m_clamp((n-400)*4+(bulge+2600)/9,0,1000);int c=mixed(0x10160B,mixed(0x4A5A2A,0x7E8248,drift(u+100000,y+600000,6000)),light);
+        vertex(s,p3((away.x*far+across.x*u)/16384,y,(away.z*far+across.z*u)/16384),p_unit(p3(-away.x+across.x*(n-500)/900,6000,-away.z+across.z*(n-500)/900)),tint(ROUGH_STUFF,c));if(i>0&&j>0){int q=first+j*171+i;zoo_face_(s,q,q-1,q-172,q-171);zoo_face_(s,q,q-171,q-172,q-1);}}}
+    for(int i=0;i<90000;i+=1){int who=seed+i*17+3;int u=dice(who,11)*64-32736+dice(who,12)/16;int deep_=dice(who,13);int far=17000+deep_*22;int top=15000+(drift(u+900000,far/3+500000,9000)-300)*24;int y=dice(who,14)*top/1023;int n=drift(u/2+300000,y+far/2+300000,1900);if(n<360+y/90){continue;}
+        int light=m_clamp((n-400)*3+y/30-deep_/2+dice(who,15)/5,0,1000);int c=mixed(0x141A0C,mixed(0x5A6E30,0x8A8A48,dice(who,16)),light);stand_leaf_(s,p3((away.x*far+across.x*u)/16384,y,(away.z*far+across.z*u)/16384),170+dice(who,17)/6,c,who);}}
+// A bright day under thin cloud: a soft sun, and a good deal of light from the whole sky.
+export Day shade_day(){return new Day{sun:p_unit(p3(-9000,13000,3800)),sr:5300,sg:4850,sb:4200,zr:1500,zg:1680,zb:1960,hr:1900,hg:1960,hb:2000,earth:0x6E6342,plain:0,haze:6000000};}
+// Shadows are worked out finely round the animal only.
+export void stand_lit(Field f){f.shades(p3(0,1300,0),8600);}
+// Taken at twice the size and brought down, so that no hair is finer than the picture can hold. open: how wide the iris is, mm.
+export Pixmap stand_shot(Field f,P3 eye,P3 mid,int fov,int wide,int open){int dx=mid.x-eye.x;int dy=mid.y-eye.y;int dz=mid.z-eye.z;f.shot=new Shot{focus:m_isqrt(dx*dx+dy*dy+dz*dz),open:open*U,grain:0};int w=wide*2;int tall=wide*5/8;Pixmap a=f.take(lens(eye,mid,fov,w,tall*2));Pixmap b=new_pixmap(wide,tall);
+    for(int y=0;y<tall;y+=1){for(int x=0;x<wide;x+=1){int o=y*2*w+x*2;int p=a.px[o];int q=a.px[o+1];int r=a.px[o+w];int t=a.px[o+w+1];int c=0;for(int k=0;k<24;k+=8){int v=((p>>k)&255)+((q>>k)&255)+((r>>k)&255)+((t>>k)&255);c=c|((v/4)<<k);}b.px[y*wide+x]=(255<<24)|c;}}return b;}

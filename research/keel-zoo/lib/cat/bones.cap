@@ -13,15 +13,15 @@ const int STRIDE=900;                                       // mm, from one prin
 const int DUTY=43900;                                        // the share of a stride a foot is down, 65536ths: 67 in the hundred, as measured
 // going: 0 standing, 1 walking, 2 at rest: square on its feet, as its markings are drawn. phase: 0 to 65535 through a stride. turn, nod: the head to its left and down, degrees. up: the neck, degrees above level.
 export struct CatPose { int going;int phase;int turn;int nod;int up;int jaw;int sway; }
-export CatPose cat_stood(){return new CatPose{going:0,phase:0,turn:0,nod:0,up:16,jaw:0,sway:0};}
-export CatPose cat_walking(int phase){return new CatPose{going:1,phase:phase,turn:0,nod:4,up:6,jaw:0,sway:m_sin(phase/16)*60*U/16384};}
+export CatPose cat_stood(){return new CatPose{going:0,phase:0,turn:0,nod:0,up:30,jaw:0,sway:0};}
+export CatPose cat_walking(int phase){return new CatPose{going:1,phase:phase,turn:0,nod:3,up:17,jaw:0,sway:m_sin(phase/16)*60*U/16384};}
 // blade: the top of the shoulder blade; s, e, w: shoulder, elbow, wrist, or hip, knee, hock; b: the ball of the foot; t: the tips of the toes.
 export struct CatLeg { P3 blade;P3 s;P3 e;P3 w;P3 b;P3 t;int side;int slope; }
 export struct CatFrame { CatPose q;List<CatLeg> legs;List<P3> neck;List<P3> tail;P3 poll;int face;int rise;
     // On the head: millimetres of the pattern skull forward from its back, up, and out to its left. HEAD: thirds of a mm to each, in tenths.
     P3 head(int a,int u,int o){a=short_(a*10);int c=cos_fine(self.face);int s=sin_fine(self.face);return p3(self.poll.x+(-a*c-u*10*s)/16384*HEAD/100,self.poll.y+(-a*s+u*10*c)/16384*HEAD/100,self.poll.z+o*HEAD/10);}
     P3 unhead(P3 p){int c=cos_fine(self.face);int s=sin_fine(self.face);int x=p.x-self.poll.x;int y=p.y-self.poll.y;int a=(-x*c-y*s)/16384*100/HEAD;if(a>2300){a=2300+(a-2300)*100/84;}return p3(a/10,(-x*s+y*c)/16384*10/HEAD,(p.z-self.poll.z)*10/HEAD);} }
-export const int HEAD=33;
+export const int HEAD=36;
 // The muzzle is shorter than it was first drawn: tenths of a mm forward, drawn in beyond the eyes.
 int short_(int a){if(a>2300){return 2300+(a-2300)*84/100;}return a;}
 export P3 cat_at(int x,int y,int z){return p3(x*U,y*U,z*U);}
@@ -43,7 +43,7 @@ export CatFrame cat_framed(CatPose q){CatFrame f=new CatFrame{q:q,legs:new List<
     bool walks=q.going==1;if(walks){f.rise=(-6-5*cos_fine((q.phase*2)&65535)/16384)*U;}List<int> when=nums("14000 46768 0 32768 ");List<int> set=nums("-6 60 64 -78 ");
     for(int i=0;i<4;i+=1){int side=1-(i%2)*2;bool fore=i<2;CatTread t=new CatTread{x:0,y:0,steep:66,glide:0,lift:0};if(walks){t=cat_tread_(fore,(q.phase+when[i])&65535);}else if(q.going==0){t.x=set[i];if(!fore){t.steep=64+set[i]/8;}else{t.steep=66+set[i]/7;}}
         CatLeg l=new CatLeg{blade:p3(0,0,0),s:p3(0,0,0),e:p3(0,0,0),w:p3(0,0,0),b:p3(0,0,0),t:p3(0,0,0),side:side,slope:0};
-        if(fore){int gx=t.glide;if(!walks){gx=t.x*22/100;}l.s=cat_at(-440+gx,530+t.lift/2,92*side);l.blade=cat_at(-334-gx*3/10,770+t.lift,52*side);l.b=cat_at(-470+t.x,20+t.y,(88-walks_(walks)*24)*side);l.w=polar_(l.b,CAT_PALM,t.steep);l.s.y+=f.rise;l.blade.y+=f.rise;
+        if(fore){int gx=t.glide;if(!walks){gx=t.x*22/100;}l.s=cat_at(-440+gx,530+t.lift/2,92*side);l.blade=cat_at(-334-gx*3/10,752+t.lift*7/10,54*side);l.b=cat_at(-470+t.x,20+t.y,(88-walks_(walks)*24)*side);l.w=polar_(l.b,CAT_PALM,t.steep);l.s.y+=f.rise;l.blade.y+=f.rise;
             int far=m_isqrt((l.w.x-l.s.x)*(l.w.x-l.s.x)+(l.w.y-l.s.y)*(l.w.y-l.s.y))/U;int most=(CAT_HUMERUS+CAT_RADIUS)*985/1000;if(far>most){int k=far-most;l.w.x+=(l.s.x-l.w.x)*k/far;l.w.y+=(l.s.y-l.w.y)*k/far;}
             l.e=cat_knee_(l.s,l.w,CAT_HUMERUS*U,CAT_RADIUS*U,1);l.e.z=l.s.z+10*U*side;l.slope=t.steep;int droop=0;if(t.y>14){droop=m_min((t.y-14)*7/10,46);}l.t=polar_(l.b,CAT_FINGERS,180+droop);l.t.y=m_max(l.t.y-12*U,9*U);}
         else{l.s=cat_at(440,655+t.lift/2,72*side);l.s.y+=f.rise;l.blade=cat_at(330,775,70*side);l.blade.y+=f.rise;l.b=cat_at(408+t.x,18+t.y,(80-walks_(walks)*18)*side);l.w=polar_(l.b,CAT_SOLE,t.steep);
@@ -51,7 +51,7 @@ export CatFrame cat_framed(CatPose q){CatFrame f=new CatFrame{q:q,legs:new List<
             l.e=cat_knee_(l.s,l.w,CAT_FEMUR*U,CAT_TIBIA*U,-1);l.e.z=l.s.z+30*U*side;l.slope=t.steep;int droop=0;if(t.y>14){droop=m_min((t.y-14)*7/10,46);}l.t=polar_(l.b,CAT_TOES,180+droop);l.t.y=m_max(l.t.y-10*U,9*U);}
         f.legs.push(l);}
     // The neck runs up and forward from between the blades, and levels off to meet the skull.
-    P3 n=cat_at(-400,670,0);n.y+=f.rise;f.neck.push(n);for(int i=0;i<6;i+=1){int a=q.up-q.nod/3+(i*2-5)*m_min(q.up,30)/12;n=polar_(n,46,180-a);f.neck.push(n);}f.poll=off_(n,0,16*U);f.face=deg(20+q.nod);
+    P3 n=cat_at(-400,670,0);n.y+=f.rise;f.neck.push(n);for(int i=0;i<6;i+=1){int a=q.up-q.nod/3+(i*2-5)*m_min(q.up,30)/12;n=polar_(n,37,180-a);f.neck.push(n);}f.poll=off_(n,0,16*U);f.face=deg(20+q.nod);
     P3 r=cat_at(545,712,0);r.y+=f.rise;f.tail.push(r);List<int> bend=nums("-38 -58 -68 -70 -68 -62 -52 -38 -20 0 22 40 ");if(walks){bend=nums("-26 -46 -58 -62 -58 -48 -34 -16 6 28 46 58 ");}
     for(int i=0;i<12;i+=1){r=polar_(r,76,bend[i]);r.z+=q.sway*i*i/500;f.tail.push(r);}return f;}
 export int walks_(bool w){if(w){return 1;}return 0;}
