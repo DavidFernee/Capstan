@@ -28,7 +28,7 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `programs/seated.cap` | Checks a written outfit in eight of the crowd's own positions |
 
 The people, their hair, their jeans and the camera are those of `research/keel-athletes`, used as they are, so an improvement there arrives here by itself.
-One line is added to its `kit_look` as it is read (`sources.sh`), which sends cloths numbered 40 or more to `lib/cottons.cap`.
+One line is added to its `kit_look` as it is read (`sources.sh`), which sends cloths numbered 40 to 99 to `lib/cottons.cap`.
 
 ## How an open shirt comes about
 
@@ -60,6 +60,11 @@ How often anybody wears anything is supposed, not measured.
 
 For a crowd, an outfit is made once to somebody's own measurements and written down in 20,000 corners or fewer, about a megabyte. The crowd's program moves it with the same bones as the body beneath, so
 it costs no cloth simulation there. That is also its limit: the cloth does not swing or settle again when somebody sits, and it is stretched below the arms when they are raised.
+
+### Shoes
+
+Sneakers are made in `research/keel-sneakers` (#1410), not here, and are part of the same wardrobe: Court high, Court low, Daily runner, Canvas plimsoll, Canvas high, Suede cupsole, Baseline, Chunky, Slip on
+and Gum trainer. Dress somebody from here first, set the pose, then call `puts_on(athlete, sneaker(COURT_HIGH), floor)` before `enter`. Until the two branches are joined, outfits come with the plain shoes of `research/keel-athletes`.
 
 ## Rain
 
