@@ -13,6 +13,10 @@ both invented:
 
 ![Each skill as a strip of moments, done by a plain wooden figure](images/four-skills.jpg)
 
+![A woman in the middle of a full twist](images/woman-full-twist.jpg)
+
+![A man just off the vaulting table](images/man-vault.jpg)
+
 ## How it works
 
 `lib/aloft.cap` is the whole of the physics. A gymnast is sixteen solid parts on the shared body's bones. A plan
@@ -118,7 +122,7 @@ Nobody we could read had measured these, so they were set by hand and are not ev
 | `lib/drawn.cap`, `figure.cap` | the shared people dressed for it; a plain wooden figure for looking at movement |
 
 `check.sh` builds everything with the native compiler and runs every check. `programs/strip.cap` draws a skill as a strip of
-moments with the wooden figure, and `programs/gymnasts.cap` with a dressed person.
+moments with the wooden figure, and `programs/gymnasts.cap` draws a dressed person, which takes about eight minutes for one small picture.
 
 A diver or anybody else in the air can use `lib/aloft.cap` as it is: `going(body,plan,pads)`, `set_off`, `step`, `rig`.
 
