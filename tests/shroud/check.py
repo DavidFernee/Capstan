@@ -547,7 +547,7 @@ def main():
         for game, heavy, plain in HUDS:
             parts = ["examples/shroud/huds/parts.cap", f"examples/shroud/huds/{game}.cap"]
             exe = build(capstanc, cc, cflags, tmp, "tests/shroud/hud_games.cap", "hud_" + game, parts)
-            r = run(exe, *(f"examples/shroud/huds/fonts/{n}-Latin.ttf" for n in (heavy, plain)), check=False)
+            r = run(exe, *(f"examples/shroud/huds/fonts/{n}-Latin.ttf" for n in (heavy, plain)), *(["two"] if game == "wet" else []), check=False)
             if r.returncode != 0:
                 sys.exit(f"display {game}:\n{r.stdout}{r.stderr}")
             report.append(f"display {game}: " + r.stdout.strip().split("\n")[-1])
