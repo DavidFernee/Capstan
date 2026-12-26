@@ -1,0 +1,19 @@
+// Keel studio: minuet. What the class is danced to: the first half of the Minuet in G, played twice through by two simulated hands.
+//
+//   Pianist p=minuet_learnt(2);   p.run(minuet_lasts(2));          two times through; each finger is moved by muscles, and practised (lib/practice)
+//
+// The piece is in the Notebook for Anna Magdalena Bach of 1725 (BWV Anh. 114). For long it was taken for J. S. Bach's; it is by Christian Petzold
+// (1677-1733). Three beats to a bar, quavers against crotchets, one line to each hand, so that both hands may be played as lib/etude plays a line.
+// The left hand's opening chord, G B D, is played as its G alone: chords are what these hands do least well. The fingers are ours.
+//
+// Each word is KEY:FINGER:QUAVERS, the key by its number, 60 being middle C.
+const string RIGHT_="74:5:2 67:1:1 69:2:1 71:3:1 72:4:1 74:5:2 67:1:2 67:1:2 76:3:2 72:1:1 74:2:1 76:3:1 78:4:1 79:5:2 67:1:2 67:1:2 72:4:2 74:5:1 72:4:1 71:3:1 69:2:1 71:3:2 72:4:1 71:3:1 69:2:1 67:1:1 66:2:2 67:1:1 69:2:1 71:3:1 67:1:1 69:2:6 74:5:2 67:1:1 69:2:1 71:3:1 72:4:1 74:5:2 67:1:2 67:1:2 76:3:2 72:1:1 74:2:1 76:3:1 78:4:1 79:5:2 67:1:2 67:1:2 72:4:2 74:5:1 72:4:1 71:3:1 69:2:1 71:3:2 72:4:1 71:3:1 69:2:1 67:1:1 69:2:2 71:3:1 69:2:1 67:1:1 66:2:1 67:1:6";
+const string LEFT_="55:4:4 57:3:2 59:2:6 60:1:6 59:2:6 57:3:6 55:4:6 62:1:2 59:2:2 55:4:2 62:1:2 50:5:1 60:1:1 59:2:1 57:3:1 59:2:4 57:3:2 55:4:2 59:2:2 55:4:2 60:1:6 59:2:2 60:1:1 59:2:1 57:3:1 55:4:1 57:3:4 54:4:2 55:3:4 59:1:2 60:2:2 62:1:2 50:5:2 55:2:4 43:5:2";
+export const int RAISED_BY=-7;                      // played in C, as a pianist for a class moves a piece to suit: then every note is a white key, which these hands strike best
+export const int QUAVER=300;export const int BAR_MS=6*QUAVER;export const int BARS_=16;          // a crotchet is 600 ms, a hundred to the minute
+List<int> all_numbers(string s){List<int> l=new List<int>();int n=0;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c==32||c==58){l.push(n);n=0;}else{n=n*10+c-48;}}l.push(n);return l;}
+List<Note_> hand_of_(string s,int times){List<int> w=all_numbers(s);List<Note_> l=new List<Note_>();int at_=LEAD_IN;for(int k=0;k<times;k+=1){for(int i=0;i<w.len();i+=3){int long_=w[i+2]*QUAVER;play_note(l,at_,w[i]+RAISED_BY,w[i+1],long_+12);at_+=long_;}}return l;}
+export Pianist minuet(int times){return run_of(hand_of_(LEFT_,times),hand_of_(RIGHT_,times),2*QUAVER,1000);}
+export int minuet_lasts(int times){return LEAD_IN+times*BARS_*BAR_MS+900;}
+// What was learnt of one time through, given to as many as are played.
+export Lesson over_again(Lesson one,int times){int left_=all_numbers(LEFT_).len()/3*FACTS;List<int> n=new List<int>();for(int k=0;k<times;k+=1){for(int i=0;i<left_;i+=1){n.push(one.good[i]);}}for(int k=0;k<times;k+=1){for(int i=left_;i<one.good.len();i+=1){n.push(one.good[i]);}}return new Lesson{n:n,good:n,saw:new List<int>()};}

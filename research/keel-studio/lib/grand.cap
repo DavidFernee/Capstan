@@ -1,0 +1,55 @@
+// Keel studio: grand. A small grand piano, 1.9 m long and black, with its lid up, and the bench before it.
+//
+//   Grand g=grand(at);   camera.stand(g.body);   camera.stand(g.keys_at(down));        down: how far each of 88 keys is pressed, 1/32 mm
+//
+// Our own, with no maker's name on it. In its frame x goes to the player's right, y up from the floor, and z towards the player, whose keys begin at z=0 and go
+// back to -150; the tail is at -1890. Broadly the sizes of a parlour grand of about 1900: 1480 mm broad, keys 725 mm from the floor, five octaves and a
+// half to each metre. Inside are an iron plate, bronzed, strings in their three crossing courses and a row of dampers over them, which lift with the keys.
+export const int GRAND_KEYS=88;export const int KEYS_LOW=21;export const int KEY_TOP=725;const int PITCH=235;      // tenths of a mm from one white key to the next
+export struct Grand { Carved body;Carved lid;At_ at;
+    // The keys, and the damper over each: a key is a lever, whose front goes down 10 mm and which lifts its damper off the strings.
+    Carved keys_at(List<int> down){Joiner j=joiner(self.at);int ivory=j.stuff(OF_KEYS,0xEDE6D4,0);int ebony=j.stuff(OF_KEYS,0x121113,0);int felt=j.stuff(OF_LACQUER,0x1A1A1D,0);
+        for(int i=0;i<GRAND_KEYS;i+=1){int d=down[i];int x=key_mid(i);int half=(PITCH-9)*PER_MM/20;int part=ivory;int top=KEY_TOP*PER_MM;int z1=0;int z0=-150*PER_MM;if(is_dark_key(i)){half=5*PER_MM;part=ebony;top+=11*PER_MM;z1=-50*PER_MM;}
+            int back_=d/4;if(z1<0){int e=(d*3)/4;j.face(part,p3(x-half,top-d+e/4,z1-3*PER_MM),p3(x+half,top-d+e/4,z1-3*PER_MM),p3(x+half-32,top-back_,z0),p3(x-half+32,top-back_,z0));j.face(part,p3(x-half,top-d-11*PER_MM,z1),p3(x+half,top-d-11*PER_MM,z1),p3(x+half,top-d+e/4,z1-3*PER_MM),p3(x-half,top-d+e/4,z1-3*PER_MM));}
+            else{j.face(part,p3(x-half,top-d,z1),p3(x+half,top-d,z1),p3(x+half,top-back_,z0),p3(x-half,top-back_,z0));j.face(part,p3(x-half,top-d-20*PER_MM,z1),p3(x+half,top-d-20*PER_MM,z1),p3(x+half,top-d,z1),p3(x-half,top-d,z1));}
+            for(int s=-1;s<2;s+=2){j.face(part,p3(x+s*half,top-d-20*PER_MM,z1),p3(x+s*half,top-back_-20*PER_MM,z0),p3(x+s*half,top-back_,z0),p3(x+s*half,top-d,z1));}
+            if(i<66){int up=m_clamp(d-3*PER_MM,0,7*PER_MM);int sx=string_x(i,0);j.box_fine(felt,sx-3*PER_MM,sx+3*PER_MM,STRUNG*PER_MM+30+up,(STRUNG+34)*PER_MM+up,-470*PER_MM,-440*PER_MM);}}
+        return j.done();}
+}
+const int STRUNG=905;                         // how high the strings lie
+export bool is_dark_key(int i){int k=(i+KEYS_LOW)%12;return k==1||k==3||k==6||k==8||k==10;}
+int whites_to(int midi){int k=midi%12;int w=k*7/12;if(k==0){w=0;}List<int> l=new List<int>();l.push(0);l.push(1);l.push(1);l.push(2);l.push(2);l.push(3);l.push(4);l.push(4);l.push(5);l.push(5);l.push(6);l.push(6);w=l[k];return midi/12*7+w;}
+// The middle of a key, 1/32 mm from the middle of the keyboard. A black one lies on the line between its neighbours, a little to the side it leans.
+export int key_mid(int i){int midi=i+KEYS_LOW;int first=whites_to(KEYS_LOW);int w=whites_to(midi)-first;if(!is_dark_key(i)){return ((w*2+1)*PITCH/2-52*PITCH/2)*PER_MM/10;}int k=midi%12;int off=0;if(k==1||k==6){off=-18;}if(k==3||k==10){off=18;}return (w*PITCH-52*PITCH/2+off)*PER_MM/10;}
+// Where a string crosses the line of the hammers (t 0) and where it ends towards the tail (t 1024): the bass runs across over the rest.
+int string_x(int i,int t){int x=key_mid(i)*96/100;if(i<26){return x+t*(300*PER_MM-i*4*PER_MM)/1024;}return x-t*(i-26)*2*PER_MM/1024+t*20*PER_MM/1024;}
+int string_long(int i){if(i<26){return 1270-i*7;}int j=i-26;int l=1230;for(int k=0;k<j;k+=1){l=l*953/1000;}return m_max(l,60);}
+List<P3> outline_(){List<int> l=new List<int>();int k=0;List<int> q=new List<int>();
+    q.push(-740);q.push(-250);q.push(-740);q.push(-800);q.push(-740);q.push(-1400);q.push(-732);q.push(-1620);q.push(-670);q.push(-1780);q.push(-540);q.push(-1866);q.push(-380);q.push(-1890);q.push(-220);q.push(-1860);q.push(-100);q.push(-1762);q.push(0);q.push(-1590);q.push(110);q.push(-1390);q.push(250);q.push(-1215);q.push(420);q.push(-1070);q.push(580);q.push(-930);q.push(690);q.push(-770);q.push(735);q.push(-590);q.push(740);q.push(-420);q.push(740);q.push(-250);
+    for(k=0;k<q.len();k+=1){l.push(q[k]);}return smooth_line(l,6);}
+export Grand grand(At_ at){
+    Joiner j=joiner(at);int black=j.stuff(OF_LACQUER,0x0E0E10,0);int gold=j.stuff(OF_GILT,0xB08A45,0);int spruce=j.stuff(OF_WOODWORK,0xD9A860,2);int steel=j.stuff(OF_CHROME,0xC0C2C4,0);int copper=j.stuff(OF_GILT,0xA8633C,0);int brass=j.stuff(OF_GILT,0xD0A654,0);int red=j.stuff(OF_FELT,0x7A2026,0);int page=j.stuff(OF_PAGE,0xF1ECDD,0);int hide=j.stuff(OF_LACQUER,0x1C1A1A,0);
+    List<P3> way_=outline_();P3 mid=p3(-250,0,-800);j.strip(black,way_,655,1000,42,false);j.board(black,way_,mid,650,668);
+    // The case before the rim: arms, key bed, the slip before the keys, the fall behind them, and the rail the music stands on.
+    for(int s=-1;s<2;s+=2){int a=s*719;j.box(black,a-21,a+21,655,1000,-250,-60);j.box(black,a-21,a+21,655,800,-60,30);j.box(black,s*650-49,s*650+49,690,752,-150,14);}
+    j.box(black,-740,740,628,692,-250,30);j.box(black,-699,699,692,716,8,30);j.box(red,-612,612,KEY_TOP-6,KEY_TOP+2,-156,-150);j.box(black,-698,698,KEY_TOP+2,880,-178,-156);j.box(black,-698,698,868,884,-300,-156);j.box(black,-698,698,884,996,-318,-300);
+    // The iron plate over its board, with struts, and all the strings.
+    List<P3> in_=new List<P3>();for(int i=0;i<way_.len();i+=1){P3 v=way_[i];in_.push(p3(mid.x+(v.x-mid.x)*93/100,0,mid.z+(v.z-mid.z)*94/100));}j.board(spruce,in_,mid,848,856);
+    j.strip(gold,in_,862,884,96,false);j.box(gold,-690,690,868,892,-420,-300);
+    List<int> bars=new List<int>();bars.push(-250);bars.push(120);bars.push(400);bars.push(590);for(int i=0;i<4;i+=1){int x=bars[i];int z=-1660;if(i==1){z=-1360;}if(i==2){z=-1060;}if(i==3){z=-860;}j.bar(gold,p3(x,896,-400),p3(x-20-i*4,890,z),15,13,10);}
+    for(int i=0;i<GRAND_KEYS;i+=1){int each=3;int r=13;int part=steel;int y=STRUNG*PER_MM;if(i<26){each=2;r=60-i*3/2;part=copper;y+=8*PER_MM;}if(i<9){each=1;}int long_=string_long(i);for(int k=0;k<each;k+=1){int off=(k*2-each+1)*95;P3 a=p3(string_x(i,0)+off,y,-330*PER_MM);P3 b=p3(string_x(i,1024)+off,y-2*PER_MM,(-400-long_)*PER_MM);j.bar_fine(part,a,b,r,r,5);}
+        j.bar_fine(steel,p3(string_x(i,0),885*PER_MM,(-352+i%3*16)*PER_MM),p3(string_x(i,0),925*PER_MM,(-352+i%3*16)*PER_MM),100,100,8);}
+    // The desk and its sheets.
+    At_ flat=j.at;P3 up=one_long(p3(0,WHOLE*94/100,-WHOLE*30/100));P3 back_=across_both(p3(WHOLE,0,0),up);j.at=new At_{o:at.put(0,1000*PER_MM,-330*PER_MM),x:at.x,y:at.way(up.x,up.y,up.z),z:at.way(back_.x,back_.y,back_.z)};j.box(black,-350,350,0,245,-12,0);j.box(black,-350,350,0,14,0,28);j.box(page,-232,-4,16,316,2,4);j.box(page,4,232,16,316,2,4);
+    int ink=j.stuff(OF_PAGE,0x2A2624,0);for(int s=0;s<2;s+=1){for(int row=0;row<5;row+=1){int x0=-214+s*236;int y=270-row*54;for(int k=0;k<5;k+=1){j.box_fine(ink,x0*PER_MM,(x0+196)*PER_MM,(y-k*4)*PER_MM,(y-k*4)*PER_MM+10,128,132);}for(int n=0;n<13;n+=1){int own=s*100+row*17+n;int x=x0+14+n*14;int h=y-16+dice(own,91)*18/1024;j.box_fine(ink,(x-2)*PER_MM,(x+2)*PER_MM,(h-1)*PER_MM,(h+2)*PER_MM,128,134);j.box_fine(ink,(x+2)*PER_MM-12,(x+2)*PER_MM,h*PER_MM,(h+13)*PER_MM,128,133);}}}
+    j.at=flat;
+    // Three legs on castors, and the lyre with its pedals.
+    List<int> l=new List<int>();l.push(-640);l.push(-240);l.push(640);l.push(-240);l.push(-400);l.push(-1640);for(int i=0;i<3;i+=1){int x=l[i*2];int z=l[i*2+1];j.box(black,x-62,x+62,560,655,z-62,z+62);j.bar(black,p3(x,560,z),p3(x,110,z),52,34,24);j.bar(black,p3(x,110,z),p3(x,78,z),40,40,24);j.bar(brass,p3(x,78,z),p3(x,52,z),17,17,14);j.bar(brass,p3(x-11,29,z),p3(x+11,29,z),29,29,24);}
+    for(int s=-1;s<2;s+=2){j.box(black,s*95-17,s*95+17,120,655,-330,-296);}j.box(black,-150,150,62,122,-350,-262);for(int i=-1;i<2;i+=1){j.box(brass,i*70-13,i*70+13,74,82,-270,-150);j.ball(brass,p3(i*70,78,-150),21,5,30);}
+    // The bench.
+    int bx=0;int bz=330;j.box(hide,bx-370,bx+370,440,482,bz-170,bz+170);j.box(black,bx-376,bx+376,400,440,bz-176,bz+176);for(int s=-1;s<2;s+=2){for(int e=-1;e<2;e+=2){int x=bx+s*340;int z=bz+e*142;j.bar(black,p3(x,400,z),p3(x,0,z),25,19,16);}}
+    // The lid, hinged at the player's left and held up by a stick; its front leaf is folded back on it.
+    Joiner k=joiner(at);int top=k.stuff(OF_LACQUER,0x0E0E10,0);int lift=37*WHOLE_TURN/360;P3 lx=one_long(p3(turn_cosine_(lift),turn_sine_(lift),0));P3 ly=one_long(p3(-turn_sine_(lift),turn_cosine_(lift),0));
+    k.at=new At_{o:at.put(-740*PER_MM,1002*PER_MM,0),x:at.way(lx.x,lx.y,0),y:at.way(ly.x,ly.y,0),z:at.z};List<P3> over=new List<P3>();for(int i=0;i<way_.len();i+=1){int z=way_[i].z;if(z>-620){z=-620;}over.push(p3(way_[i].x+740+12,0,z));}k.board(top,over,p3(480,0,-900),0,20);k.box(top,0,1490,21,40,-1010,-622);
+    k.at=at;P3 foot=p3(690,985,-640);P3 head_=p3(-740+((lx.x*1180)>>20),1002+((lx.y*1180)>>20)-4,-700);k.bar(top,foot,head_,11,10,12);
+    return new Grand{body:j.done(),lid:k.done(),at:at};}

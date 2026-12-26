@@ -1,0 +1,43 @@
+// Keel studio: studio. The room: twelve metres by eight, four high, with a sprung maple floor, five panes of mirror along one wall and a barre before them.
+//
+//   Studio s=studio();   s.into(camera);        the walls, the windows and their light, the mirror, the barre
+//
+// x runs along the mirror, z from the mirror (-4 m) to the windows (+4 m), y up from the floor. Dancers stand with their left hand on the barre and face +x.
+// A barre is at the height of a dancer's waist: the upper rail here is 1070 mm from the floor and the lower 780. Rails are beech, 42 mm thick, and stand
+// 300 mm clear of the glass on steel posts. The sizes are those builders of studios commonly give; the room is nobody's.
+export const int ROOM_X=6000;export const int ROOM_Z=4000;export const int ROOM_Y=4000;export const int GLASS_X=5000;export const int GLASS_LOW=90;export const int GLASS_TOP=2310;
+export const int BARRE_Z=-3700;export const int BARRE_Y=1070;export const int BARRE_R=21;
+const int PANE_LOW=850;const int PANE_TOP=3450;const int SET_IN=170;            // the windows: sill, head, and how deep they are set
+export struct Studio { Carved walls;Carved rails;Carved panes;Carved glass;List<Lamp> light;
+    void into(Camera_ c){c.stand(self.walls);c.stand(self.rails);c.stand(self.panes);c.stand(self.glass);for(int i=0;i<self.light.len();i+=1){c.lamps.push(self.light[i]);}c.mirror=pane_of_glass();for(int i=0;i<self.light.len();i+=1){if(self.light[i].at.z>-(ROOM_Z-600)*PER_MM){c.lamps.push(in_glass(self.light[i],c.mirror));}}c.glow_r=62;c.glow_g=58;c.glow_b=52;c.shining=1500;}
+}
+export Mirror_ pane_of_glass(){return new Mirror_{z:(-ROOM_Z+12)*PER_MM,x0:-GLASS_X*PER_MM,x1:GLASS_X*PER_MM,y0:GLASS_LOW*PER_MM,y1:GLASS_TOP*PER_MM};}
+// A window in a wall that runs along x at z=0 and faces -z, its middle at x: frame, bars, sill and the bright pane outside.
+void windowed(Joiner j,Joiner p,int paint,int sky,int x,int half){
+    int d0=SET_IN-60;int d1=SET_IN-15;j.box(paint,x-half,x+half,PANE_LOW,PANE_LOW+70,d0,d1);j.box(paint,x-half,x+half,PANE_TOP-70,PANE_TOP,d0,d1);for(int s=-1;s<2;s+=2){int a=x+s*(half-35);j.box(paint,a-35,a+35,PANE_LOW,PANE_TOP,d0,d1);}
+    for(int i=1;i<3;i+=1){int a=x-half+half*2*i/3;j.box(paint,a-14,a+14,PANE_LOW+70,PANE_TOP-70,d0+8,d1-6);}for(int i=1;i<5;i+=1){int y=PANE_LOW+(PANE_TOP-PANE_LOW)*i/5;int thick=14;if(i==3){thick=28;}j.box(paint,x-half+70,x+half-70,y-thick,y+thick,d0+8,d1-6);}
+    j.box(paint,x-half-60,x+half+60,PANE_LOW-45,PANE_LOW,-70,SET_IN);p.box(sky,x-half-300,x+half+300,PANE_LOW-300,PANE_TOP+300,SET_IN+30,SET_IN+40);}
+// A wall along x from -half to half with windows in it, `n` of them, `wide` half their width, `apart` between their middles.
+void wall_with(Joiner j,Joiner p,int plaster,int paint,int sky,int half,int n,int wide,int apart){int from=-half;for(int i=0;i<n;i+=1){int x=(i*2-n+1)*apart/2;j.box(plaster,from,x-wide,0,ROOM_Y,0,SET_IN+20);j.box(plaster,x-wide,x+wide,0,PANE_LOW-45,0,SET_IN+20);j.box(plaster,x-wide,x+wide,PANE_TOP,ROOM_Y,0,SET_IN+20);windowed(j,p,paint,sky,x,wide);from=x+wide;}j.box(plaster,from,half,0,ROOM_Y,0,SET_IN+20);
+    j.box(paint,-half,half,0,140,-18,0);j.box(paint,-half,half,140,152,-12,0);}
+export Studio studio(){
+    Joiner j=joiner(straight_at(0,0,0));int plaster=j.stuff(OF_WALL,0xEFEBE2,0);int paint=j.stuff(OF_WALL,0xF4F2EC,0);int steel=j.stuff(OF_CHROME,0xA9ACAE,0);int dark_=j.stuff(OF_WALL,0x5A5C5E,0);int door=j.stuff(OF_WOODWORK,0xA9784A,1);int brass=j.stuff(OF_GILT,0xC9A050,0);
+    Joiner p=joiner(j.at);int sky=p.stuff(OF_WINDOW,0xF6FAFF,0);
+    // ceiling, with three beams across it
+    j.box(plaster,-ROOM_X-200,ROOM_X+200,ROOM_Y,ROOM_Y+100,-ROOM_Z-200,ROOM_Z+200);for(int i=-1;i<2;i+=1){j.box(paint,i*3000-110,i*3000+110,ROOM_Y-260,ROOM_Y,-ROOM_Z,ROOM_Z);}
+    // the mirror wall
+    j.box(plaster,-ROOM_X-200,ROOM_X+200,0,ROOM_Y,-ROOM_Z-200,-ROOM_Z);j.box(paint,-ROOM_X,ROOM_X,0,GLASS_LOW-14,-ROOM_Z,-ROOM_Z+22);j.box(steel,-GLASS_X-14,GLASS_X+14,GLASS_LOW-14,GLASS_LOW,-ROOM_Z,-ROOM_Z+18);j.box(steel,-GLASS_X-14,GLASS_X+14,GLASS_TOP,GLASS_TOP+14,-ROOM_Z,-ROOM_Z+18);for(int s=-1;s<2;s+=2){int a=s*(GLASS_X+7);j.box(steel,a-7,a+7,GLASS_LOW,GLASS_TOP,-ROOM_Z,-ROOM_Z+18);}
+    for(int i=1;i<5;i+=1){int a=-GLASS_X+i*2000;j.box_fine(dark_,a*PER_MM-24,a*PER_MM+24,GLASS_LOW*PER_MM,GLASS_TOP*PER_MM,(-ROOM_Z+11)*PER_MM,(-ROOM_Z+12)*PER_MM+14);}
+    // the left wall, plain, with a door
+    j.box(plaster,-ROOM_X-200,-ROOM_X,0,ROOM_Y,-ROOM_Z-200,ROOM_Z+200);j.box(paint,-ROOM_X,-ROOM_X+18,0,140,-ROOM_Z,-2300);j.box(paint,-ROOM_X,-ROOM_X+18,0,140,-1100,ROOM_Z);
+    j.box(paint,-ROOM_X,-ROOM_X+26,0,2170,-2300,-2210);j.box(paint,-ROOM_X,-ROOM_X+26,0,2170,-1190,-1100);j.box(paint,-ROOM_X,-ROOM_X+26,2080,2170,-2300,-1100);j.box(door,-ROOM_X,-ROOM_X+12,8,2080,-2210,-1190);for(int i=0;i<2;i+=1){for(int k=0;k<2;k+=1){int z=-2110+k*460;int y=160+i*900;int h=720;if(i==1){h=900;}j.box(door,-ROOM_X+12,-ROOM_X+20,y,y+h,z,z+360);}}
+    j.bar(brass,p3(-ROOM_X+12,1020,-1270),p3(-ROOM_X+62,1020,-1270),9,9,12);j.bar(brass,p3(-ROOM_X+62,1020,-1262),p3(-ROOM_X+62,1020,-1385),9,8,12);
+    // the windows: four behind whoever looks at the mirror, two before the dancers' faces
+    j.at=straight_at(0,0,ROOM_Z);p.at=j.at;wall_with(j,p,plaster,paint,sky,ROOM_X+200,4,760,2800);
+    At_ right=new At_{o:spot_mm(ROOM_X,0,0),x:p3(0,0,-WHOLE),y:p3(0,WHOLE,0),z:p3(WHOLE,0,0)};j.at=right;p.at=right;wall_with(j,p,plaster,paint,sky,ROOM_Z+200,2,760,3600);
+    Joiner r=joiner(straight_at(0,0,0));int beech=r.stuff(OF_WOODWORK,0xC99A66,0);int post=r.stuff(OF_CHROME,0x9FA2A4,0);r.bar(beech,p3(-4300,BARRE_Y,BARRE_Z),p3(4300,BARRE_Y,BARRE_Z),BARRE_R,BARRE_R,32);r.bar(beech,p3(-4300,780,BARRE_Z),p3(4300,780,BARRE_Z),BARRE_R,BARRE_R,32);
+    // Posts stand behind the rails, so that a hand can go all along them.
+    for(int i=0;i<5;i+=1){int x=-4100+i*2050;int z=BARRE_Z-70;r.bar(post,p3(x,0,z),p3(x,BARRE_Y-16,z),16,16,20);r.bar(post,p3(x,0,z),p3(x,9,z),58,58,24);for(int k=0;k<2;k+=1){int y=780;if(k==1){y=BARRE_Y;}r.bar(post,p3(x,y-24,z),p3(x,y-24,BARRE_Z),9,9,12);r.bar(post,p3(x-26,y-19,BARRE_Z),p3(x+26,y-19,BARRE_Z),7,7,12);}}
+    Joiner g=joiner(straight_at(0,0,0));int glass=g.stuff(OF_MIRROR,0xFFFFFF,0);Mirror_ m=pane_of_glass();g.face(glass,p3(m.x0,m.y0,m.z),p3(m.x1,m.y0,m.z),p3(m.x1,m.y1,m.z),p3(m.x0,m.y1,m.z));
+    List<Lamp> l=new List<Lamp>();int high=(PANE_TOP-PANE_LOW)*PER_MM/2;int mid=(PANE_TOP+PANE_LOW)/2;for(int i=0;i<4;i+=1){l.push(window_of(spot_mm((i*2-3)*1400,mid,ROOM_Z+SET_IN+20),p3(0,0,-WHOLE),690*PER_MM,high-70*PER_MM,6300,6500,6900));}for(int i=0;i<2;i+=1){l.push(window_of(spot_mm(ROOM_X+SET_IN+20,mid,(i*2-1)*1800),p3(-WHOLE,0,0),690*PER_MM,high-70*PER_MM,8200,8100,7900));}
+    return new Studio{walls:j.done(),rails:r.done(),panes:p.done(),glass:g.done(),light:l};}

@@ -1,0 +1,70 @@
+// Keel studio: studiocloth. What a ballet class wears, and what a studio and a grand piano are made of, seen from near and from far.
+//
+// DANCE JERSEY (OF_LEOTARD). The cloth of a leotard is a warp knit of about nine parts nylon to one of elastane, some forty loops to the inch: columns of
+// loops ("wales") 0.45 mm apart, each a pair of legs that catch the light, and rows 0.35 mm apart. It is dull, with a faint bloom along its sides. Where it
+// is stretched it thins and pales. Its edges are bound: a folded strip 7 mm broad with elastic in it, held by two rows of stitches.
+// TIGHTS (OF_HOSE). A fine tube knit, so thin that skin shows through where one looks straight at it and hardly at all along its sides, where more thread
+// lies behind thread: that is why a leg in tights looks paler at its edges and smooth. How much shows is by the thickness of the thread ("denier").
+// SLIPPERS (OF_SLIPPER). Kid leather with a fine grain, creased across the ball of the foot and gathered under the toes; or cotton canvas, a plain weave.
+// The sole is split: one patch of suede under the ball and one under the heel. Judged by eye, but for the sizes of the knit.
+//
+// For cloth, grain says where on it a place is: across, along, and how far in from the nearest edge, 1/32 mm.
+export const int OF_LEOTARD=50;export const int OF_HOSE=51;export const int OF_SLIPPER=52;export const int OF_MIRROR=53;export const int OF_WALL=54;export const int OF_WOODWORK=55;export const int OF_LACQUER=56;export const int OF_GILT=57;export const int OF_KEYS=58;export const int OF_FELT=59;export const int OF_CHROME=60;export const int OF_WINDOW=61;export const int OF_PAGE=62;
+export const int OF_CANVAS_=1;                    // a slipper's `extra`: canvas and not leather
+export const int WALE=14;export const int COURSE=11;
+void set_(Look_ k,int rough,int shine,int sheen,int bump){k.rough=rough;k.shine=shine;k.sheen=sheen;k.bump=bump;}
+void times_all_(Look_ k,int m){k.r=k.r*m/1000;k.g=k.g*m/1000;k.b=k.b*m/1000;}
+void towards_rgb_(Look_ k,int r,int g,int b,int w){k.r+=(r-k.r)*w/1000;k.g+=(g-k.g)*w/1000;k.b+=(b-k.b)*w/1000;}
+// The loops of a knit, 1000 on the average: columns, rows, and the two legs of each loop, the left one leaning and the right.
+int loops_(int u,int v,int wale,int course){int h=u%wale*1024/wale;int side=m_abs(h-512);int y=(v+side*course/1400)%course*1024/course;int groove=m_max(side-400,0);return 1035+(256-m_abs(side-230))*220/1024-groove*2-m_max(m_abs(y-512)-330,0)/2;}
+// How much of what is smaller than a dot of the picture is still to be seen, of 1024.
+int seen_(int foot,int cell){return m_clamp((cell*7/8-foot)*1024/m_max(cell*5/8,1),0,1024);}
+export void studio_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int px,int py,int pz,int foot,bool near,int see){
+    int m=s.matter;p.rgb(k,s.which);int u=g0+4000000;int v=g1+4000000;
+    if(m==OF_LEOTARD){
+        set_(k,520,760,3000,150);k.through=30;int far=(soft(u,v/2,900)-512)*44/512;times_all_(k,1000+far);
+        int pull=(soft(u/3,v,150)-512)*30/512+(soft(u,v/12,46)-512)*46/512;times_all_(k,1000+pull);
+        if(!near){return;}int seen=seen_(foot,WALE);if(seen>0){times_all_(k,1000+(loops_(u,v,WALE,COURSE)-1000)*seen/1024);}
+        if(g2>=0&&g2<250){ // the binding, a rolled edge with two rows of stitches, and the step where it ends
+            k.sheen=1100;int roll=m_abs(g2-20);if(g2<26){times_all_(k,1000-(26-g2)*6);}if(m_abs(g2-226)<12){times_all_(k,640);}else if(g2>226){times_all_(k,900);}if(roll<10){times_all_(k,1040);}
+            for(int row=0;row<2;row+=1){int off=m_abs(g2-150-row*48);if(off<5&&(u+v)%72>15&&foot<16){times_all_(k,1200);}else if(off<13&&foot<22){times_all_(k,850);}}}
+        return;}
+    if(m==OF_HOSE){ // `extra`: how close the knit is, thousandths of the light it stops where it is looked at squarely; `seed`: how dark the skin beneath, thousandths
+        int thread_=m_clamp(s.extra,100,1000);int through=(1000-thread_)*1000/1000;int c=m_clamp(see*1024/16384,120,1024);int bare=through*c/1024;bare=bare*(1300-300*1024/c)/1000;bare=m_clamp(bare,0,through);
+        int dark_=s.seed;int sr=2700-dark_*2300/1000;int sg=1760-dark_*1640/1000;int sb=1330-dark_*1270/1000;towards_rgb_(k,sr,sg,sb,bare);
+        set_(k,560,470,2100,60);int far=(soft(u,v/6,500)-512)*26/512;times_all_(k,1000+far);if(!near){return;}int seen=seen_(foot,9);int line=(soft(u,v/40,16)-512)*26/512;times_all_(k,1000+line);if(seen>0){times_all_(k,1000+(loops_(u,v,9,9)-1000)*seen/1600);}
+        if(g2>=0&&g2<900){if(g2>860){times_all_(k,800);}k.sheen=1200;k.through=0;}return;}
+    if(m==OF_SLIPPER){ // here grain is a place in the foot's own frame, x across, y up and z towards the toes, with 90000 added
+        int x=g0-90000;int y=g1-90000;int z=g2-90000;bool canvas=s.extra%2==OF_CANVAS_;int big=s.seed;                  // seed: the length of the foot
+        int under=-y*1000/m_max(big,1);bool fore=z>big*38/100&&z<big*68/100;bool heel=z<big*2/100;int patch=m_min(m_min(m_abs(z-big*38/100),m_abs(z-big*68/100)),m_abs(z-big*2/100));
+        if(under>276&&(fore||heel)){p.rgb(k,0x8C7A68);set_(k,960,150,900,420);int nap=(soft(g0,g2,60)-512)*160/512;times_all_(k,1000+nap);if(patch<20){times_all_(k,760);}int worn=soft(g0,g2,520);if(worn>520){times_all_(k,1000-(worn-520)*2/3);}return;}
+        if(canvas){set_(k,900,240,700,260);if(near&&foot<16){int a=(g0+g2/9)%20;int b=g2%20;bool over=((g0/20+g2/20)&1)==0;int d=m_abs(a-10);if(over){d=m_abs(b-10);}times_all_(k,1080-d*17);}int far=(soft(g0,g2,400)-512)*50/512;times_all_(k,1000+far);}
+        else{set_(k,430,560,0,330);int grain_=(soft(g0*2,g2*2+g1,34)-512)*60/512;if(near){times_all_(k,1000+grain_);}int far=(soft(g0,g2,700)-512)*60/512;times_all_(k,1000+far);
+            // creased where it bends, over the ball of the foot
+            int at_=z*1000/m_max(big,1);if(at_>330&&at_<520&&under<250){int w=95-m_abs(at_-425);int c=soft(g0/5,g2*2+(soft(g0,7000,300)-512),34);if(c<400){times_all_(k,1000-(400-c)*m_max(w,0)/260);}}}
+        // The opening: a folded casing with the drawstring in it, sewn down 5 mm from the edge. Its line is lib/performer's shoe_at.
+        int per=big*1000/266;int rim=12*per;if(z*1000>-20*per){int t=m_clamp((z*1000+20*per)*1024/(60*per),0,1024);rim=12*per-26*per*t/1024;}rim=rim/1000;if(z>big*39/100){rim+=(z-big*39/100)*3;}int in_=rim-y;if(in_>=0&&in_<200){int off=m_abs(in_-150);if(off<9){times_all_(k,640);}else if(in_<150){times_all_(k,1090-m_abs(in_-75)*2);}}
+        // gathered under the toes
+        int toe=z*1000/m_max(big,1);if(toe>600&&under>215){int fan=x*2600/m_max(z-big*52/100,300);int c=m_abs((fan+90000)%210-105);if(c<38){times_all_(k,1000-(38-c)*8);}}
+        return;}
+    if(m==OF_WALL){set_(k,930,260,200,120);int far=(soft(px+9000000,py+pz+9000000,5200)-512)*34/512;times_all_(k,1000+far);return;}
+    if(m==OF_WOODWORK){ // varnished, its grain along the longest way: extra 0 runs with x, 1 with y, 2 with z
+        int a=px;int b=py+pz;if(s.extra==1){a=py;b=px+pz;}if(s.extra==2){a=pz;b=px+py;}a+=9000000;b+=9000000;int ring=soft(a/26,b*2,90);int fine=soft(a/40,b*5,60);times_all_(k,880+ring*170/1024+fine*90/1024);set_(k,300,620,0,0);return;}
+    if(m==OF_LACQUER){set_(k,90,760,0,0);return;}
+    if(m==OF_GILT){int v2=(soft3(px+9000000,py+9000000,pz+9000000,700)-512)*60/512;times_all_(k,1000+v2);set_(k,360,6200,0,40);k.r=k.r*8/10;k.g=k.g*8/10;k.b=k.b*8/10;return;}
+    if(m==OF_KEYS){set_(k,190,640,0,0);k.through=0;return;}
+    if(m==OF_FELT){set_(k,980,120,1600,300);return;}
+    if(m==OF_CHROME){set_(k,200,9000,0,0);return;}
+    if(m==OF_WINDOW){ // sky above, and beyond the lower panes soft shapes of trees, all far brighter than the room
+        int h=(py/PER_MM-900)*1000/2400;int leaf=soft(px*2+pz*2+9000000,py*2+9000000,9000)+soft(px+pz+7000000,py+9000000,2600)/3;int w=m_clamp((620-h)*2+(leaf-680)*2,0,800);towards_rgb_(k,k.r*56/100,k.g*66/100,k.b*46/100,w);k.rough=1000;k.shine=0;k.glow=1;return;}
+    if(m==OF_PAGE){set_(k,880,260,0,0);return;}
+    set_(k,s.extra,400,0,0);}
+// A sprung floor of maple: strips 82 mm wide laid along the room, cut to many lengths, planed, sealed, and scuffed by shoes. Gives how far the slope tips at the edge of a strip.
+export int timber_floor(Paints p,Look_ k,int px,int pz,int foot){
+    int wide=82*PER_MM;int z=pz+wide*4000;int row=z/wide;int in_=z%wide;int long_=(1100+dice(row,31)*900/1024)*PER_MM;int x=px+long_*400+dice(row,32)*long_/1024;int piece_=x/long_;int end=x%long_;int own=row*977+piece_*31;
+    p.rgb(k,0xD9B98C);int tone=(dice(own,33)-512)*190/512;times_all_(k,1000+tone);int warm=(dice(own,34)-512)*70/512;k.r=k.r*(1000+warm)/1000;k.b=k.b*(1000-warm*2)/1000;
+    int o=dice(own,35)*9000;int wander=(soft(x/9+o,z+o,900)-512)*3;int ring=soft((x/30)+o,(z+wander)*2+o,150);int fine=soft(x/46+o,z*6+o,64);times_all_(k,905+ring*130/1024+fine*60/1024);
+    int fleck=soft(x/3+o,z*4+o,70);if(fleck>800&&foot<60){times_all_(k,1000-(fleck-800)/3);}
+    int wear=soft(px+9000000,pz+9000000,14000);int scuff=soft((px*3+pz)/4+9000000,pz*2+9000000,1500);k.rough=270+wear*130/1024;k.shine=600;k.sheen=0;if(scuff>760){int w=scuff-760;k.rough+=w;towards_rgb_(k,2300,2180,2000,w/3);}
+    int gap=m_min(m_min(in_,wide-in_),m_min(end,long_-end));if(gap<14&&foot<260){int d=1000-(14-gap)*50*m_clamp(300-foot,0,260)/260;times_all_(k,m_max(d,300));}
+    if(in_<40&&foot<120){return -(40-in_)*30;}if(wide-in_<40&&foot<120){return (40-wide+in_)*30;}return 0;}

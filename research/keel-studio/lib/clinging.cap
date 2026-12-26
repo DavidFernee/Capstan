@@ -1,0 +1,35 @@
+// Keel studio: clinging. Cloth and skin that lie on a body go where the body's own surface goes.
+//
+//   Clinging c=clinging(piece,base);      once, in the rest pose        c.lay(carried,piece,moves,now);      in every pose: `now` is where the base's corners are
+//
+// Two skins that are each carried by their own shares of the bones come through one another wherever a joint turns far, however little they differ. So a
+// body has one surface of its own, never drawn, and what is drawn lies on that: each corner by the three corners of the surface nearest to it, and as far
+// outside them as it was cut. A leotard then stays outside the shoulder whatever the arm does, and the tights inside the leotard.
+export struct Clinging { List<int> to;List<int> by;List<int> off;
+    void lay(Carved o,Borne_ e,List<int> m,Carved now){int n=self.to.len()/3;if(n==0){return;}List<int> out=e.carried_with(m,self.off).nor;List<int> was=slopes_of(o);List<int> p=now.pos;List<int> go=new List<int>(n*3,0);
+        for(int i=0;i<n;i+=1){int a=self.to[i*3]*3;int b=self.to[i*3+1]*3;int c=self.to[i*3+2]*3;int u=self.by[i*3];int v=self.by[i*3+1];int w=self.by[i*3+2];for(int k=0;k<3;k+=1){go[i*3+k]=((p[a+k]*u+p[b+k]*v+p[c+k]*w+out[i*3+k]*64)>>6)-o.pos[i*3+k]*16;}}
+        // How far each has to go from where its bones alone would have it, evened out with those beside it, so that an edge stays an even line.
+        drawn_even(go,o,5);for(int i=0;i<n*3;i+=1){o.pos[i]=o.pos[i]+((go[i]+8)>>4);}
+        List<int> is_=slopes_of(o);for(int i=0;i<n*3;i+=3){int x=o.nor[i]+is_[i]-was[i];int y=o.nor[i+1]+is_[i+1]-was[i+1];int z=o.nor[i+2]+is_[i+2]-was[i+2];int l=m_max(whole_root_(x*x+y*y+z*z),1);o.nor[i]=x*16384/l;o.nor[i+1]=y*16384/l;o.nor[i+2]=z*16384/l;}
+        size_up(o);}
+}
+void drawn_even(List<int> go,Carved o,int times){int n=go.len();List<int> sum=new List<int>(n,0);List<int> many=new List<int>(n/3,0);for(int t=0;t<o.tri.len();t+=1){many[o.tri[t]]=many[o.tri[t]]+3;}
+    for(int again=0;again<times;again+=1){for(int i=0;i<n;i+=1){sum[i]=0;}for(int t=0;t<o.tri.len();t+=3){int a=o.tri[t]*3;int b=o.tri[t+1]*3;int c=o.tri[t+2]*3;for(int k=0;k<3;k+=1){int all_=go[a+k]+go[b+k]+go[c+k];sum[a+k]=sum[a+k]+all_;sum[b+k]=sum[b+k]+all_;sum[c+k]=sum[c+k]+all_;}}
+        for(int i=0;i<n;i+=1){if(many[i/3]>0){go[i]=sum[i]/many[i/3];}}}}
+export Clinging no_cling(){return new Clinging{to:new List<int>(),by:new List<int>(),off:new List<int>()};}
+// Which way out the triangles about each corner face, together, 1/2^14.
+export List<int> slopes_of(Carved f){List<int> l=new List<int>(f.pos.len(),0);List<int> p=f.pos;for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t]*3;int b=f.tri[t+1]*3;int c=f.tri[t+2]*3;int ux=p[b]-p[a];int uy=p[b+1]-p[a+1];int uz=p[b+2]-p[a+2];int vx=p[c]-p[a];int vy=p[c+1]-p[a+1];int vz=p[c+2]-p[a+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;for(int k=0;k<3;k+=1){int v=f.tri[t+k]*3;l[v]=l[v]+x;l[v+1]=l[v+1]+y;l[v+2]=l[v+2]+z;}}
+    for(int v=0;v<l.len();v+=3){int r=m_max(whole_root_(l[v]*l[v]+l[v+1]*l[v+1]+l[v+2]*l[v+2]),1);l[v]=l[v]*16384/r;l[v+1]=l[v+1]*16384/r;l[v+2]=l[v+2]*16384/r;}return l;}
+const int ASTRIDE=4*PER_MM;                   // nor is anything on the other side of the body, but at the very middle
+const int BIN=256;                            // 8 mm
+export Clinging clinging(Borne_ e,Carved base){Clinging c=no_cling();P3 lo=base.lo;int nx=(base.hi.x-lo.x)/BIN+1;int ny=(base.hi.y-lo.y)/BIN+1;int nz=(base.hi.z-lo.z)/BIN+1;List<int> head=new List<int>(nx*ny*nz,-1);int n=base.pos.len()/3;List<int> next=new List<int>(n,-1);
+    for(int i=0;i<n;i+=1){int k=(((base.pos[i*3+2]-lo.z)/BIN)*ny+(base.pos[i*3+1]-lo.y)/BIN)*nx+(base.pos[i*3]-lo.x)/BIN;next[i]=head[k];head[k]=i;}
+    List<int> f=e.f.pos;for(int i=0;i<f.len();i+=3){int x=f[i];int y=f[i+1];int z=f[i+2];int d0=1<<50;int d1=d0;int d2=d0;int a=0;int b=0;int d=0;int bx=(x-lo.x)/BIN;int by=(y-lo.y)/BIN;int bz=(z-lo.z)/BIN;
+        for(int far=1;far<=6;far+=1){if(far>1&&d2<(1<<50)){break;}d0=1<<50;d1=d0;d2=d0;for(int zz=m_max(bz-far,0);zz<=m_min(bz+far,nz-1);zz+=1){for(int yy=m_max(by-far,0);yy<=m_min(by+far,ny-1);yy+=1){for(int xx=m_max(bx-far,0);xx<=m_min(bx+far,nx-1);xx+=1){int q=head[(zz*ny+yy)*nx+xx];
+            while(q>=0){int ex=base.pos[q*3]-x;int ey=base.pos[q*3+1]-y;int ez=base.pos[q*3+2]-z;
+                // What faces the other way, such as the other thigh, is not what this lies on.
+                int s=ex*ex+ey*ey+ez*ez;if((base.pos[q*3]>0)!=(x>0)&&m_abs(x)>ASTRIDE){s=s*9+(1<<30);}if(base.nor[q*3]*e.f.nor[i]+base.nor[q*3+1]*e.f.nor[i+1]+base.nor[q*3+2]*e.f.nor[i+2]<0){s=s*9+90000;}
+                if(s<d0){d2=d1;d=b;d1=d0;b=a;d0=s;a=q;}else if(s<d1){d2=d1;d=b;d1=s;b=q;}else if(s<d2){d2=s;d=q;}q=next[q];}}}}}
+        int u=(1<<30)/(d0+400);int v=(1<<30)/(d1+400);int w=(1<<30)/(d2+400);int all_=m_max(u+v+w,1);u=u*1024/all_;v=v*1024/all_;w=1024-u-v;c.to.push(a);c.to.push(b);c.to.push(d);c.by.push(u);c.by.push(v);c.by.push(w);
+        for(int k=0;k<3;k+=1){c.off.push((f[i+k]*1024-base.pos[a*3+k]*u-base.pos[b*3+k]*v-base.pos[d*3+k]*w)/64);}}      // off: 1/16 of a unit
+    return c;}
