@@ -1,0 +1,41 @@
+# keel-livedance: the dancer of The Dying Swan, drawn as she dances
+
+`keel-swan` draws its dancer by following light, picture by picture: about 22 hours for the 173.5 seconds of the dance on a cloud machine's processor. This folder draws the same dancer, the same dance and the same stage in a web page,
+on a computer's graphics chip, and lets anybody type a Benesh score for her to dance.
+
+Nothing about her is made here. Her body, clothes, stage and the way she moves are `keel-swan`'s, her people come from `keel-athletes`, and scores are read by `keel-stave`. If one of those changes, bake again and she changes too.
+
+## How it works
+
+1. **Bake, once** (`programs/bake.cap`, `programs/plan.cap`, about 3 minutes). Writes down the dancer at rest, how each corner of her looks, what her breath, muscles and face change, and the stage.
+2. **Pack, once** (`web/pack.py`, about 40 seconds). Turns that into numbers a graphics chip reads. Only corners that are drawn are kept: 127,633 of 657,796, within 0.1 mm of the whole. The skin at her shoulders is drawn smooth by 140 passes in the
+   film; each corner's place after them is a sum over her bones whose terms never change, so they are worked out here and the page does it in one step.
+3. **Every picture.** Capstan, compiled to WebAssembly (`programs/live_web.cap`), works out where her bones are, her face and her skirt. The chip (`web/shaders.js`, WebGPU) then moves her skin, draws eight shadows, passes light from one part of her to
+   another, lights net and feathers corner by corner, and draws the picture.
+
+`programs/score_web.cap` is `keel-stave`'s own reader for the page. A fault in a score is told by its line, in the reader's words.
+
+## Use
+
+    web/build.sh                                  # dance.wasm and score.wasm, into build/page
+    ./draft.sh bake; ./draft.sh plan              # then run both in a folder holding dance.txt: bake MS FACE COARSE
+    python3 -I web/pack.py FOLDER OUT             # what the page needs
+    ./draft.sh readied                            # another movement for the dancer already packed: 6 seconds
+    node web/snap.mjs OUT SCRIPT.js PICTURES      # runs the page in a browser without a screen
+
+## Checks
+
+- `web/check.py FOLDER posed.bin` holds the skin the chip moved against Capstan's own. On 27 December, at 20 s: half of her corners within 0.04 mm and all but one in a hundred within 0.1 mm, except neck and shoulders: 0.2 mm for half of them, 1.1 mm for 99 in 100.
+- `programs/through.cap` counts limbs through the skirt's sheet, its layers and its feathers.
+- Light, held against the film's own frames in two poses at 960 by 540: 4.2 and 6.3 apart of 255, dot for dot.
+
+## What is wrong
+
+- **Her legs come through the net** in about a third of the moments, and her hands in some. The skirt is kept off legs thinner than her real ones (`keel-swan`'s `lib/tutu.cap`). The film has the same fault. The rule that mends it is being written in `keel-athletes`.
+- **Her shins and feet pass through each other** in some of the small steps. The movement is being mended.
+- Against the film: feathers are crisper, lips paler, lashes heavier, and the edge of her can show a thin dark line. Light passes between parts of her by some 6,000 places and not everywhere.
+- A typed score is not yet kept to what a body can do.
+- Speed: 113.6 ms a picture on a MacBook Pro with an Apple chip at 1496 by 1104 on 26 December, before most of the work above. Not measured there since.
+- The page needs WebGPU: recent Chrome, Edge or Safari.
+
+She is an invented adult and nobody's likeness. She wears a close top and shorts under the costume. The music is made from physics (`#1369`), with no recording.

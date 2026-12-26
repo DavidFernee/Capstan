@@ -1,0 +1,2 @@
+- Keel livedance: the dancer of The Dying Swan is drawn as she dances, in a web page, on the computer's graphics chip (WebGPU). Her pose, face and skirt are worked out in Capstan compiled to WebAssembly, and her body, clothes and stage are keel-swan's own.
+  A score in Benesh notation can be typed in the page: its faults are listed by line, and she dances it. keel-swan's helpers that this needs are exported, and nothing else in it changes.
