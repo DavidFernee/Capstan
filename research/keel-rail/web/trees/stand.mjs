@@ -1,0 +1,30 @@
+// Draws one tree from all round, straight on, for trees.py.   node stand.mjs FOLDER NAME OUTPUT_FOLDER SIDES SIZE
+import http from 'http'; import fs from 'fs'; import path from 'path'; import { createRequire } from 'module';
+const { chromium } = createRequire(import.meta.url)('playwright'), [, , dir, name, out, sides, size] = process.argv;
+const PAGE = `<canvas id=c></canvas><script>
+async function go(name, sides, size) {
+  const g = await (await fetch(name + '/' + name + '.gltf')).json(), bin = await (await fetch(name + '/' + g.buffers[0].uri)).arrayBuffer(), S = size * 4, c = document.getElementById('c'); c.width = c.height = S;
+  const gl = c.getContext('webgl2', { alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false }), sh = (t, s) => { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(h)); return h; }, p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, '#version 300 es\\nlayout(location=0) in vec3 a;layout(location=1) in vec3 n;layout(location=2) in vec2 t;uniform vec4 u;uniform vec2 r;out vec3 N;out vec2 T;out vec3 P;void main(){vec3 q=vec3(a.x*r.x+a.z*r.y,a.y,-a.x*r.y+a.z*r.x);N=vec3(n.x*r.x+n.z*r.y,n.y,-n.x*r.y+n.z*r.x);T=t;P=q;gl_Position=vec4(q.x*u.x,q.y*2./u.w-1.,-q.z*u.z,1.);}'));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float;in vec3 N;in vec2 T;in vec3 P;out vec4 o;uniform sampler2D s;uniform int way;uniform vec4 u;void main(){vec4 c=texture(s,T);vec3 n=normalize(N);if(!gl_FrontFacing)n=-n;if(way==1){vec3 m=normalize(n*.55+normalize(vec3(P.x,(P.y-u.w*.55)*1.1,P.z))*.75);o=vec4(m*.5+.5,1.);}else o=vec4(c.rgb,1.);}'));
+  gl.linkProgram(p); gl.useProgram(p); const U = n => gl.getUniformLocation(p, n), parts = []; let high = 0, wide = 0; const node = g.nodes[0], mesh = g.meshes[node.mesh || 0];
+  for (const q of mesh.primitives) {
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const put = (i, k, name) => { const a = g.accessors[q.attributes[name]], v = g.bufferViews[a.bufferView]; gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bin, (v.byteOffset || 0) + (a.byteOffset || 0), a.count * (v.byteStride || k * 4)), gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, v.byteStride || 0, 0); return a; };
+    const a = put(0, 3, 'POSITION'); put(1, 3, 'NORMAL'); put(2, 2, 'TEXCOORD_0'); high = Math.max(high, a.max[1]); { const v = g.bufferViews[a.bufferView], w = (v.byteStride || 12) / 4, f = new Float32Array(bin, (v.byteOffset || 0) + (a.byteOffset || 0), a.count * w - w + 3); for (let i = 0; i < f.length; i += w) wide = Math.max(wide, Math.hypot(f[i], f[i + 2])); }
+    const x = g.accessors[q.indices], v = g.bufferViews[x.bufferView], k = x.componentType === 5125 ? 4 : 2; gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(bin, (v.byteOffset || 0) + (x.byteOffset || 0), x.count * k), gl.STATIC_DRAW);
+    const m = g.materials[q.material], img = g.images[g.textures[m.pbrMetallicRoughness.baseColorTexture.index].source].uri, b = await createImageBitmap(await (await fetch(name + '/' + img)).blob()), t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, b); gl.generateMipmap(gl.TEXTURE_2D); parts.push({ vao, t, n: x.count, type: x.componentType });
+  }
+  high *= 1.01; const half = wide * .97, res = {}; gl.enable(gl.DEPTH_TEST); gl.viewport(0, 0, S, S); gl.uniform4f(U('u'), 1 / half, 0, .02, high);
+  for (const [n, way] of [['look', 0], ['way', 1]]) { const px = new Uint8Array(S * S * 4);
+    for (let k = 0; k < sides; k++) { const a = k / sides * 2 * Math.PI; gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.uniform2f(U('r'), Math.cos(a), Math.sin(a)); gl.uniform1i(U('way'), way); for (const q of parts) { gl.bindVertexArray(q.vao); gl.bindTexture(gl.TEXTURE_2D, q.t); gl.drawElements(gl.TRIANGLES, q.n, q.type, 0); }
+      gl.readPixels(0, 0, S, S, gl.RGBA, gl.UNSIGNED_BYTE, px); const im = { data: new Uint8Array(size * size * 4) }; let far = [0, 0, 0], fn = 0;
+      for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) { const s = [0, 0, 0]; let w = 0; for (let b = 0; b < 4; b++) for (let d = 0; d < 4; d++) { const q = (((size - 1 - j) * 4 + b) * S + i * 4 + d) * 4; if (px[q + 3]) { w++; for (let e = 0; e < 3; e++) s[e] += px[q + e]; } } const q = (j * size + i) * 4; for (let e = 0; e < 3; e++) { im.data[q + e] = w ? s[e] / w : 0; far[e] += s[e]; } fn += w; im.data[q + 3] = w * 255 / 16; }
+      for (let i = 0; i < size * size * 4; i += 4) if (!im.data[i + 3]) { for (let e = 0; e < 3; e++) im.data[i + e] = far[e] / fn; im.data[i + 3] = 0; } res[n + k] = im.data; } }
+  window.R = res; return { half, high, wide_over_high: 2 * half / high };
+}
+</script>`;
+const types = { '.jpg': 'image/jpeg' }, s = http.createServer((q, r) => { const u = decodeURIComponent(q.url.slice(1)); if (!u) { r.setHeader('content-type', 'text/html'); return r.end(PAGE); } const f = path.join(dir, path.normalize('/' + u)); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', types[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(r); }).listen(0);
+const b = await chromium.launch(), p = await b.newPage(); await p.goto(`http://127.0.0.1:${s.address().port}/`);
+console.log(name, JSON.stringify(await p.evaluate(([n, a, b]) => go(n, a, b), [name, +sides, +size])));
+for (const w of ['look', 'way']) for (let k = 0; k < sides; k++) fs.writeFileSync(`${out}/${name}_${w}${k}.raw`, Buffer.from(await p.evaluate(n => { let s = ''; for (let i = 0; i < R[n].length; i += 32768) s += String.fromCharCode.apply(null, R[n].subarray(i, i + 32768)); return btoa(s); }, w + k), 'base64'));
+await b.close(); s.close();
