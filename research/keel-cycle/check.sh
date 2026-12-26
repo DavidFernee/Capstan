@@ -17,7 +17,7 @@ make_ still $DRAWN "$N/programs/still.cap" & b=$!
 make_ ridden $DRAWN "$N/programs/ridden.cap" & c=$!
 make_ film $DRAWN "$N/programs/film.cap" & d=$!
 wait $a; wait $b; wait $c; wait $d
-make_ drilled $DRAWN $DRILLS "$N/programs/drilled.cap" & a=$!
+make_ drilled $DRAWN $PRACTICE "$N/programs/drilled.cap" & a=$!
 bones_sources
 make_ drill_checks $BONES $T "$N/programs/drill_checks.cap" & b=$!
 wait $a; wait $b

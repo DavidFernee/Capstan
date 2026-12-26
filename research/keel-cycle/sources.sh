@@ -13,6 +13,6 @@ WRITTEN="research/keel-athletes/lib/carry.cap research/keel-athletes/crowd/lib/b
 ABLE="research/keel-athletes/training/frame.cap research/keel-athletes/training/able.cap $N/lib/ability.cap"                  # after $DRAWN: what a body and its training can do on a bicycle
 # For a program that writes and draws no picture: call after picture_sources. The writers are close to the limit, so the picture file and the speeds are left out.
 writer_sources() { local f all=$DRAWN; DRAWN=""; for f in $all; do case $f in lib/shroud/png.cap|$N/lib/pace.cap) ;; *) DRAWN="$DRAWN $f";; esac; done; }
-DRILLS="$N/lib/drills.cap"                                                                                                   # after $DRAWN: what a rider does in training
+PRACTICE="$N/lib/drills.cap"                                                                                                   # after $DRAWN: what a rider does in training
 # The same with bones and no body, for a program that watches the training and draws nobody.
-bones_sources() { local mine=$N; N=research/keel-athletes; . $N/sources.sh; N=$mine; BONES="$MOVING research/keel-athletes/lib/possible.cap $LIGHT $N/lib/no_shapes.cap $N/lib/parts.cap $N/lib/chain.cap $N/lib/posture.cap $DRILLS"; }
+bones_sources() { local mine=$N; N=research/keel-athletes; . $N/sources.sh; N=$mine; BONES="$MOVING research/keel-athletes/lib/possible.cap $LIGHT $N/lib/no_shapes.cap $N/lib/parts.cap $N/lib/chain.cap $N/lib/posture.cap $PRACTICE"; }
