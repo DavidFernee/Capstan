@@ -23,6 +23,12 @@ for card in "$K"/libraries/*; do
         else grep -q 'exceeds AST-node limit' "$scratch/said" || { fail "$name does not build natively, and not for its size"; head -5 "$scratch/said"; }; fi
         continue
     fi
+    if grep -q '^by: need$' "$card"; then     # too large to build whole by either compiler: that must be so; `keel build` leaves out what a program does not need, and its example must build that way
+        if files=$("$K/keel" files "$name") && ! build/capstanc build --strict --release --root . -o "$scratch/nothing.c" $files "$K/examples/nothing.cap" > "$scratch/said" 2>&1 && grep -q 'exceeds AST-node limit' "$scratch/said"
+        then pass "$name is too large to build whole, and for no other reason"; else fail "$name: 'by: need' on its card is wrong"; head -5 "$scratch/said"; fi
+        if "$K/keel" build "$K/examples/$name.cap" "$scratch/$name" > "$scratch/said" 2>&1; then pass "the $name example builds with only what it needs"; else fail "the $name example"; head -5 "$scratch/said"; fi
+        continue
+    fi
     if files=$("$K/keel" files "$name") && build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$scratch/nothing" $files "$K/examples/nothing.cap" > "$scratch/said" 2>&1
     then pass "$name builds from its card"; else fail "$name does not build from its card"; head -5 "$scratch/said"; fi
 done

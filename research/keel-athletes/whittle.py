@@ -47,7 +47,14 @@ def pieces(text):
         elif rest[0] not in ("import", "enum", "interface"):
             for k, t in enumerate(rest):
                 if t in ("(", "=", ";"):
-                    name = rest[k - 1]
+                    k -= 1
+                    if rest[k] == ">":                  # `firsts<T>(`: its name is before the kinds it takes
+                        depth = 1
+                        while depth:
+                            k -= 1
+                            depth += {">": 1, "<": -1}.get(rest[k], 0)
+                        k -= 1
+                    name = rest[k]
                     break
         yield name, toks[first].start(), toks[i - 1].end(), set(NAME.findall(" ".join(words)))      # with the names inside a string's {}
 

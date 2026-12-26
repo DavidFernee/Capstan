@@ -55,7 +55,7 @@ KeelMotion kick = ava.plays(KeelMove.DropPunt, KeelEffort.FlatOut);
 
 An effort is a share of her own best, so there is nowhere to ask for more than she has.
 
-**Players** (`doors/players.cap`). An athlete with a place in a team and its colours, who can be photographed at any moment of what they do. It waits for a compiler that takes larger programs.
+**Players** (`doors/players.cap`). An athlete with a place in a team and its colours, who can be photographed at any moment of what they do.
 
 ```java
 KeelPlayer wing = keel_player(ava, 7).called("wing").wearing(0x7A1F2B, 0x20242C);
@@ -84,7 +84,7 @@ Capstan has no inheritance yet, so each **holds** the one before it. A game asks
 
 ## What it cannot do yet
 
-- **Some libraries cannot share a program.** The compiler takes 250,000 pieces of a program and no more, and drawing a whole person comes near that alone, so `people` does not fit with
+- **Some libraries cannot share a program.** The compiler takes 250,000 pieces of a program and no more. `keel build` leaves out what a program never uses when it is too large, which helps, but drawing a whole person comes near that alone, so `people` does not fit with
   `physics` or `furniture`. `people-still` is the same people without what lets them move from picture to picture, and fits beside `physics` once the physics branch (41a95dbc2 or later) is joined, which gives up the names the two shared. `movement`, which draws nobody, fits with more. Other pairs give two things the same name, `movement` and `physics` among them; `keel together` says which names.
 - **Not every library is here.** Those marked `*` in `keel list` are on branches of their own.
 
