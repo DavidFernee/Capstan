@@ -1,0 +1,29 @@
+// The sailing-ship yard held to answers known beforehand, and every replica to her printed figures. Status 1 if any fails.
+struct Score { int bad;int good; void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+bool as_said(int a,int b,int permille){return m_abs(a-b)*1000<=m_abs(b)*permille;}
+SailCut sheet(int w,int h){return new SailCut{a:p3(0,h,0),b:p3(0,h,w),c:p3(0,0,w),d:p3(0,0,0),cx:16384,cy:0,cz:0,depth:0,leech:0,foot:0,square:true};}
+int planks_of(int i,Stuff s){Tallship q=tallship(i);q.built.bottom=s;q.built.topsides=s;int kg=0;match(lines_of(q)){case Drawn(h,_full,_l){kg=weighed(q,h,afloat(h)).planks;}case Refused_lines(_why){}}return kg;}
+bool refuses(int t){bool no=false;Tallship q=tallship(0);match(lines_at(q,tonnes(t))){case Drawn(_h,_full,_l){}case Refused_lines(_why){no=true;}}return no;}
+int main(){
+    Score t=new Score{bad:0,good:0};
+    int a=spread_flat(sheet(10000,8000));t.that(as_said(a,80000,5),$"a flat sail 10 m by 8 m is {a/1000} m2");
+    int b=spread(sheet(10000,8000));t.that(as_said(b,80000,5),$"  and {b/1000} m2 when its cloth is added up piece by piece");
+    int p=push_of(100000,10000);t.that(as_said(p,6125,5),$"10 m/s on 100 m2 pushes {p} N, 6,125 by half rho v squared");
+    // 6,125 N x 1.2, 10 m above; righting 100 t x 9.81 x 1 m: 0.0749 radians.
+    int l=lies_over(100000,10000,10000,100000,1000);t.that(m_abs(l-75)<=1,$"which 10 m up lays 100 t with a metre of stiffness over {l} thousandths of a radian, 75 by hand");
+    t.that(refuses(30),"30 t is refused: no hull of Duyfken's length, breadth and draught is that lean");t.that(refuses(400),"400 t is refused: none is that full");
+    int oak=planks_of(0,white_oak_stuff());int light=planks_of(0,huon_pine_stuff());int heavy_=planks_of(0,jarrah_stuff());t.that(light<oak&&oak<heavy_,$"her planking weighs {tonnes_of(light)} in Huon pine, {tonnes_of(oak)} in white oak, {tonnes_of(heavy_)} in jarrah: the weight comes from the material's own record");
+    Tallship z=tallship(0);z.built.bottom=stuff("nobody has weighed this",WOODY,"TIMBER");t.that(!weighable(z),"a timber with no weight on record is not taken to weigh nothing: the ship is not weighed");
+    for(int i=0;i<TALLSHIPS;i+=1){Tallship q=tallship(i);match(lines_of(q)){case Refused_lines(why){t.that(false,q.name+": "+why);}case Drawn(h,_full,litres_){
+        int want=q.mass.said().in_water(sea_water()).as_litres();t.that(as_said(litres_,want,5),q.name+$": the drawn hull displaces {litres_/1000} m3, {want/1000} wanted");
+        int wide=0;for(int k=0;k<=60;k+=1){for(int j=0;j<=40;j+=1){wide=m_max(wide,shell_at(h,j*7168/40,k*10240/60,1,0).z*2);}}t.that(as_said(wide,q.shape.beam,15),$"  greatest breadth {wide} mm, {q.shape.beam} printed");
+        if(q.overall>0){int long_=h.stern-h.bow+q.beak;t.that(as_said(long_,q.overall,15),$"  length over all {long_} mm, {q.overall} printed");}
+        Loads k=weighed(q,h,afloat(h));t.that(k.left>0&&k.hull*5>q.mass.said().as_kg(),"  weighs "+tonnes_of(k.hull)+", less than she displaces");t.that(k.gm>300,$"  and stands up: {k.gm} mm of stiffness");
+        if(let s=q.sail_area){int m=sail_area_of(q,h);t.that(as_said(m,s.said().as_cm2()/10,100),$"  sails {m/1000} m2, within a tenth of the {s.said().as_cm2()/10000} printed");}
+        if(i==1){int main_=spread_flat(cut_of(q,h,3));int fore=spread_flat(cut_of(q,h,0));t.that(as_said(main_,110740,50),$"  main course {main_/1000} m2, 110.74 printed");t.that(as_said(fore,78040,50),$"  fore course {fore/1000} m2, 78.04 printed");}
+        // The side is one surface: the place found for a given height is at that height, and the port side mirrors the starboard.
+        int off=0;for(int x=-4;x<=4;x+=1){for(int y=-1;y<=1;y+=1){P3 e=planking_at(h,x*1000,y*900,1,0);P3 f=planking_at(h,x*1000,y*900,-1,0);off=m_max(off,m_abs(e.y-y*900));off=m_max(off,m_abs(e.z+f.z));}}t.that(off<=25,$"  places on her side are found to {off} mm");
+        Vessel v=drawn(q,h,nobody());if(let s=scene(v.parts())){bool ok=m_abs(s.lo.y+q.shape.draught)<=250&&s.tri.len()>30000;t.that(ok,$"  drawn in {s.tri.len()/3} triangles, her keel {-s.lo.y} mm down");}else{t.that(false,"  does not build");}
+    }}}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;
+}

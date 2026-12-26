@@ -14,7 +14,7 @@ enum { K7_R_UPLOAD=1, K7_R_TARGET=2, K7_R_SUBMIT=4, K7_R_READBACK=8, K7_R_FAULT=
 #define K7_MAX_PACK   (40u<<20)
 #define K7_MAX_MESH   256
 #define K7_MAX_VIEW   4
-#define K7_MAX_DRAW   72
+#define K7_MAX_DRAW   96
 #define K7_MAX_SLOT   128
 #define K7_MAX_SESS   8
 #define K7_IN_FLIGHT  2
@@ -39,6 +39,8 @@ int k7_view_ok(const int32_t v[24]);
  * foot * 200 + its head, decimetres; heading how far it goes aft for each metre up, mm. What is at the foot stays where it is.
  * A sail with a gaff has z too: the slope of its gaff when it is up * 1024 + how much less it slopes now, thousandths.
  * 6: a taut line aboard, from x,y,z to heading,pitch,roll, both in mm in the ship's axes. Its pack is the unit strand.
+ * 7: smoke or thrown water, drawn last and seen through (shaders/smoke.vert). x,y,z,heading is where the ship lay when it was made, and pitch how long
+ * ago that was, hundredths of a second. Its pack is small squares, one to a puff, whose colour says which puff and when it begins. It throws no shadow.
  * K7_SPAN + sag (mm, to 20,000): a line from a point on the ship to a fixed point
  * ashore. x,y,z is the shore end; heading,pitch,roll carry the ship end in mm in the
  * ship's axes. Its pack is a unit strand along +X, 0 to 1000 mm. */
@@ -48,12 +50,18 @@ int k7_view_ok(const int32_t v[24]);
  * Thirteen more are the muscles of the face (lib/people/expression). The draw names its pose in the high half of sway: (index + 1) << 16. The pack is in 1/40 mm, and its vertices carry
  * two bones, a muscle with how far it can lift them (0-15 mm), and a weight in place of uv. */
 #define K7_MAX_POSE 32
+#define K7_MAX_PRESS 20
 #define K7_MUSCLES 16
 #define K7_FACE 13
 #define K7_BONES 13
-typedef struct { int32_t bone[K7_BONES][3][4], muscle[K7_MUSCLES], face[K7_FACE]; } k7_pose;
+#define K7_HANDS 2 /* left, right: where a hand that holds something has it, in the same terms as a bone, and how far its fingers
+                      have closed, 1 to 1024, or are stretched open, to -1024. 0: it goes with its forearm, and hangs as it was modelled. */
+typedef struct { int32_t bone[K7_BONES][3][4], muscle[K7_MUSCLES], face[K7_FACE], hand[K7_HANDS][3][4], closed[K7_HANDS]; } k7_pose;
 typedef struct { uint32_t pack; int32_t x,y,z,heading; uint32_t sway; int32_t pitch,roll; } k7_draw;
-typedef struct { uint32_t target, time_ms; int32_t view[24]; uint32_t ndraw; k7_draw draw[K7_MAX_DRAW]; uint32_t npose; k7_pose pose[K7_MAX_POSE]; } k7_frame;
+typedef struct { uint32_t target, time_ms; int32_t view[24]; uint32_t ndraw; k7_draw draw[K7_MAX_DRAW]; uint32_t npose; k7_pose pose[K7_MAX_POSE];
+    uint32_t npress; int32_t press[K7_MAX_PRESS][12]; } k7_frame; /* ropes of the ship that are held or stood on, in her own axes (lib/ships/touch): where, how far
+                      to the next fastening behind; along the rope in 16384ths, how far to the next before; how far it gives, and
+                      arc<<18|core<<12|reach. Millimetres. */
 int k7_frame_ok(const k7_frame *f);
 
 typedef struct { uint64_t bytes, peak; uint32_t epoch, live, frames, uploads, compiles, sky_bakes, losses; } k7_stats;
@@ -70,6 +78,8 @@ void k7_dev_close(void);
 void k7_dev_forget(void);          /* context is gone: drop names without GL calls */
 int  k7_dev_lost(void);            /* mark lost; every handle dies at once */
 const char *k7_dev_error(void);
+/* Where the sea is not as the wind has it: n by n pairs of height, mm, and whiteness, 0 to 255, about a middle and half a side in mm. NULL: nowhere. */
+int  k7_dev_swell(const int32_t *map, int n, int32_t x, int32_t z, int32_t half);
 void k7_dev_profile(int on);       /* finish between passes, for per-pass timing */
 
 int  k7_session_open(uint32_t rights, uint64_t budget);

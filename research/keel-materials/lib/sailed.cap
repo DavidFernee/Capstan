@@ -1,0 +1,61 @@
+// Sails on a mast that whips: how a gaff or other fore and aft sail draws, by the wind that it feels as the ship and the mast swing it to and fro; and how it flogs when the sheet is let go.
+//
+//   Whipped w=new_whipped(t,qn(5,100));                    the mast, by whipped.cap; give t no wind of its own
+//   Sailed s=new_sailed(w)
+//   s.sets(q_int(40),q_int(3),q_int(11),q_int(5),q_int(500))      sail 0: 40 square metres, laced to the mast from 3 m up to 11, 5 m from luff to leech, of cloth of 500 grams a square metre. Four at most
+//   s.wind=q_int(12);s.off=q_int(60)                       the wind that the ship feels, metres a second, and how many degrees off the bow it comes; it blows the mast to leeward
+//   s.rolls=qn(2,10);s.dips=0                              how fast she rolls to leeward and her bow goes down just now, radians a second
+//   s.settle()   s.step(Q_ONE/60)                          these instead of the mast's own; lean, swung and the rest are told to w as before
+//   s.lets_fly(0,q_int(1))   s.hauls(0,q_int(5))           sail 0's sheet runs out in a second; and is hauled in again in five
+//   s.ahead[0]  s.aside[0]  s.flogs(0)                     how hard the sail pushes just now, newtons; and what share of it flogs, 1 for all
+//   sail_lifts(q_int(60))  sail_drags(q_int(60))           the published figures, by themselves
+//
+// Any argument from -1,000,000 to 1,000,000 is safe. step allocates nothing. Needs what whipped.cap needs, and whipped.cap, canvas.cap, crew.cap and heel.cap.
+//
+// HOW IT DRAWS. PUBLISHED: the lift and drag of a well trimmed mainsail by how far off the bow the wind is, that yachts are rated by: the Offshore Racing Congress, 2025, table 5.1, the lower of its two sets (https://orc.org/uploads/files/ORCsy/2025/2025-VPP-Documentation.pdf ), straight lines between; and with them what lifting costs in drag, by its height and area.
+// A gaff schooner's sails count as 0.83 of their height in that, as its rules for older yachts have it (2021, https://www.readkong.com/page/orcsy-vpp-2021-documentation-offshore-racing-congress-7279525 ). Those are yachts' sails: old flax, cut full and seldom so well trimmed, should lift less, so this is on the high side for the push.
+// The wind is what the sail feels at its middle: less as the mast and the ship swing away from it, more as they come back. That is what stills them.
+// HOW IT FLOGS. ASSUMED, as crew.cap has it: a sheeted sail draws fully with the wind 45 degrees or more off the bow, and flogs altogether at 25 or less. Flogging, it drags by 0.2 of the wind's push, MEASURED in a wind tunnel (crew.cap has the link),
+// and shakes the mast from side to side. How hard was not found measured: here by what it takes to turn the cloth's own weight, its leech swinging as far and as often as paper flags' did in a wind tunnel (canvas.cap has the link), and the rest of it the less the nearer the mast, all together. The air that goes with the cloth, and the blocks and the boom, are LEFT OUT and would make it worse.
+// WHERE IT PUSHES. ASSUMED: half of what a drawing sail bears comes on the mast evenly along the luff, a quarter at the gaff's height and a quarter on the sheet, for a cloth evenly pressed hangs half on each side; and all of a flogging sail's on the mast.
+// LEFT OUT: square sails, for which see aloft.cap, and headsails, which pull on stays; how one sail blankets another; that the wind is stronger higher up; the halyards' pull down the mast, and the boom's push; the sail's weight; the snap in the cloth, which canvas.cap has.
+const int SAILED_MOST=4;const int SAILED_COSTS=3701725;const int SAILED_GAFF=222801428;const int SAILED_AIR=328833434;
+export int sail_lifts(int off){return sailed_table_(q_clamp(q_abs(off),0,q_int(180)),0);}
+export int sail_drags(int off){return sailed_table_(q_clamp(q_abs(off),0,q_int(180)),1);}
+int sailed_table_(int d,int c){
+    if(d<=q_int(7)){if(c==0){return slides(d,q_int(0),0,q_int(7),231391363);}return slides(d,q_int(0),11542725,q_int(7),6952478);}
+    if(d<=q_int(9)){if(c==0){return slides(d,q_int(7),231391363,q_int(9),282394100);}return slides(d,q_int(7),6952478,q_int(9),6254546);}
+    if(d<=q_int(12)){if(c==0){return slides(d,q_int(9),282394100,q_int(12),312458871);}return slides(d,q_int(9),6254546,q_int(12),6254546);}
+    if(d<=q_int(28)){if(c==0){return slides(d,q_int(12),312458871,q_int(28),361582559);}return slides(d,q_int(12),6254546,q_int(28),8750996);}
+    if(d<=q_int(60)){if(c==0){return slides(d,q_int(28),361582559,q_int(60),363193172);}return slides(d,q_int(28),8750996,q_int(60),30333207);}
+    if(d<=q_int(90)){if(c==0){return slides(d,q_int(60),363193172,q_int(90),340107723);}return slides(d,q_int(60),30333207,q_int(90),102810780);}
+    if(d<=q_int(120)){if(c==0){return slides(d,q_int(90),340107723,q_int(120),249913410);}return slides(d,q_int(90),102810780,q_int(120),260113957);}
+    if(d<=q_int(150)){if(c==0){return slides(d,q_int(120),249913410,q_int(150),104152957);}return slides(d,q_int(120),260113957,q_int(150),353261060);}
+    if(d<=q_int(180)){if(c==0){return slides(d,q_int(150),104152957,q_int(180),-30064771);}return slides(d,q_int(150),353261060,q_int(180),361045688);}
+    return 0;}
+// The way to a place so far ahead and so far aside, degrees from 0, dead ahead, to 180: by halving the angle twice and a short series.
+int bears_off_(int ahead,int aside){int x=q_abs(ahead);int y=q_abs(aside);if(x==0&&y==0){return 0;}bool over=y>x;int t=0;if(over){t=q_div(x,y);}else{t=q_div(y,x);}for(int i=0;i<2;i+=1){t=q_div(t,Q_ONE+q_sqrt(Q_ONE+q_mul(t,t)));}int s=q_mul(t,t);int a=q_mul(t,Q_ONE-q_mul(s,Q_ONE/3-q_mul(s,Q_ONE/5-s/7)));int d=q_mul(4*a,15380218700);if(over){d=q_int(90)-d;}if(ahead<0){d=q_int(180)-d;}return d;}
+export struct Sailed { Whipped w;int many;List<int> area;List<int> low;List<int> high;List<int> deep;List<int> grams;List<int> costs;List<int> loose;List<int> runs;List<int> beat;List<int> ahead;List<int> aside;List<int> flog;int wind;int off;int rolls;int dips;int swing;
+    void sets(int area,int low,int high,int deep,int grams){if(self.many>=SAILED_MOST||area<=0||deep<=0){return;}int i=self.many;int tall=self.w.t.g.tall;int a=q_clamp(low,0,tall);int b=q_clamp(high,0,tall);if(b-a<tall/100){return;}self.area[i]=q_min(area,q_int(100000));self.low[i]=a;self.high[i]=b;self.deep[i]=q_clamp(deep,Q_ONE/10,q_int(1000));self.grams[i]=q_clamp(grams,0,q_int(100000));int h=q_mul(SAILED_GAFF,b-a);self.costs[i]=SAILED_COSTS+q_min(up(lg(self.area[i])-LN_PI-2*lg(h)),q_int(100));self.many+=1;}
+    void lets_fly(int k,int seconds){if(k>=0&&k<self.many){self.runs[k]=q_div(Q_ONE,q_max(seconds,Q_ONE/100));}}
+    void hauls(int k,int seconds){if(k>=0&&k<self.many){self.runs[k]=-q_div(Q_ONE,q_max(seconds,Q_ONE/100));}}
+    int flogs(int k){if(k<0||k>=self.many){return 0;}return self.flog[k];}
+    // One sail as it stands: shaken, by how far through a beat it is, or not.
+    void draws_(int k,int going,bool shaken){int z=(self.low[k]+self.high[k])/2;int hz=self.w.foot+z;int u=q_clamp(self.wind,0,q_int(200));int o=radians_(q_clamp(self.off,0,q_int(180)));int vx=-q_mul(u,quick_cosine(o));int vy=q_mul(u,quick_sine(o));
+        if(going>0){vx-=q_clamp(self.w.speeds(z,0)+q_mul(q_clamp(self.dips,-q_int(10),q_int(10)),hz),-q_int(100),q_int(100));vy-=q_clamp(self.w.speeds(z,1)+q_mul(q_clamp(self.rolls,-q_int(10),q_int(10)),hz),-q_int(100),q_int(100));}
+        int v=q_sqrt(q_mul(vx,vx)+q_mul(vy,vy));int kept=leaning_keeps(q_abs(q_clamp(self.w.lean,-q_int(90),q_int(90))));if(v<Q_ONE/1000||kept<=0){self.ahead[k]=0;self.aside[k]=0;return;}int cx=q_div(vx,v);int cy=q_div(vy,v);
+        int d=bears_off_(-vx,vy);int full=q_mul(Q_ONE-self.loose[k],slides(d,q_int(25),0,q_int(45),Q_ONE));self.flog[k]=Q_ONE-full;
+        int q=up(q_min(lg(SAILED_AIR)-LN_2+2*lg(v)+lg(self.area[k])+lg(kept),LN_FULL-4*LN_4));int l=sail_lifts(d);int c=sail_drags(d)+q_mul(q_mul(l,l),self.costs[k]);int drag=q_mul(q,q_mul(full,c));int lift=q_mul(q,q_mul(full,l));
+        // Lift is square to the wind, and pulls her ahead.
+        int side=Q_ONE;if(vy<0){side=-Q_ONE;}self.ahead[k]=q_mul(drag,cx)+q_mul(q_mul(lift,side),cy);self.aside[k]=q_mul(drag,cy)-q_mul(q_mul(lift,side),cx);
+        int lash=q_mul(q_mul(q,FLOGGED_),self.flog[k]);int fx=q_mul(lash,cx);int fy=q_mul(lash,cy);if(shaken){int s=q_mul(self.shake(k,v),q_mul(self.flog[k],quick_sine(2*q_mul(self.beat[k],843314857))));fx-=q_mul(s,cy);fy+=q_mul(s,cx);}
+        for(int i=0;i<8;i+=1){int at_=self.low[k]+(self.high[k]-self.low[k])/16*(2*i+1);self.w.push(at_,self.ahead[k]/16+fx/8,self.aside[k]/16+fy/8);}self.w.push(self.high[k],self.ahead[k]/4,self.aside[k]/4);self.ahead[k]=self.ahead[k]+fx;self.aside[k]=self.aside[k]+fy;}
+    // The most that sail's flogging pushes to either side in such a wind, N: half its weight, times how hard its leech is flung.
+    int shake(int k,int wind){if(k<0||k>=self.many||wind<=0){return 0;}int beats=lg(flap_beats(wind,self.deep[k]));int far=lg(q_clamp(self.swing,0,Q_ONE))+lg(wind)-LN_2-beats;return up(q_min(lg(self.area[k])+lg(self.grams[k]+1)-LN_THOUSAND_K_-LN_2+far+2*(LN_2+LN_PI+beats),lg(q_int(10000000))));}
+    void all_(int going,bool shaken){self.w.unpushed();for(int k=0;k<self.many;k+=1){self.draws_(k,going,shaken);}}
+    void settle(){self.all_(0,false);self.w.settle();}
+    void step(int seconds){int s=q_clamp(seconds,0,Q_ONE/4);int n=q_mul(s,q_int(60))/Q_ONE+1;int h=s/n;if(h<=0){return;}for(int i=0;i<n;i+=1){for(int k=0;k<self.many;k+=1){if(self.runs[k]!=0){self.loose[k]=q_clamp(self.loose[k]+q_mul(self.runs[k],h),0,Q_ONE);}int b=self.beat[k]+q_mul(flap_beats(q_clamp(self.wind,1,q_int(200)),self.deep[k]),h);self.beat[k]=b%Q_ONE;}self.all_(1,true);self.w.step(h);}}
+}
+const int LN_THOUSAND_K_=1854286438;const int FLOGGED_=53687091;
+List<int> sailed_none_(int n){return new List<int>(n,0);}
+export Sailed new_sailed(Whipped w){int n=SAILED_MOST;return new Sailed{w:w,many:0,area:sailed_none_(n),low:sailed_none_(n),high:sailed_none_(n),deep:sailed_none_(n),grams:sailed_none_(n),costs:sailed_none_(n),loose:sailed_none_(n),runs:sailed_none_(n),beat:sailed_none_(n),ahead:sailed_none_(n),aside:sailed_none_(n),flog:sailed_none_(n),wind:0,off:q_int(90),rolls:0,dips:0,swing:SWING_USUAL};}

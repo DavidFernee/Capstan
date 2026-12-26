@@ -1,0 +1,91 @@
+// Stage 2 held to known answers: collisions, bounces, stacks, hills, rolling resistance, sleep. Tolerances were set before the first run.
+int main(){
+    Tester t=new Tester{passed:0,failed:0};shapes(t);collisions(t);bouncing(t);cradle(t);surfaces(t);hills(t);dragging(t);stack(t);neighbours(t);crowd(t);sleepers(t);
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}
+int q26(int a){return a*4;}
+int k_of(Rigid b,int i){if(i==1){return b.k1>>12;}if(i==3){return b.k3>>12;}return b.k>>12;}
+World empty_(){World w=world(240);w.gravity(0,0,0);return w;}
+void shapes(Tester t){
+    // The same brick from its eight corners, some way off and out of order, with a point inside that must be ignored.
+    List<int> p=new List<int>();for(int i=0;i<8;i+=1){int k=(i*3+5)%8;int x=si(3,10);int y=si(2,10);int z=si(1,10);if((k&1)==0){x=-x;}if((k&2)==0){y=-y;}if((k&4)==0){z=-z;}p.push(x+si(1,1));p.push(y+si(2,1));p.push(z-si(1,1));}p.push(si(1,1));p.push(si(2,1));p.push(si(-1,1));
+    if(let h=solid_hull(si(1,1),p)){t.that(h.solid.nv==8&&h.solid.nf==6&&h.solid.ne==12&&h.solid.nd==3,$"a brick from its corners: {h.solid.nv} corners, {h.solid.nf} faces, {h.solid.ne} edges, {h.solid.nd} directions");
+    int hi=f_most(h.k1,f_most(h.k2,h.k3));int lo=f_least(h.k1,f_least(h.k2,h.k3));t.near(hi>>12,k_of(solid_block(si(1,1),si(3,10),si(2,10),si(1,10)),3),100,"its largest squared radius of gyration, m2");t.near(lo>>12,k_of(solid_block(si(1,1),si(3,10),si(2,10),si(1,10)),1),100,"and its smallest");t.that(f_length(h.x()-si(1,1),h.y()-si(2,1),h.z()+si(1,1))<si(1,100000),"and its middle, to a hundredth of a millimetre");}else{t.that(false,"a brick from its corners");}
+    List<int> flat_=new List<int>();for(int i=0;i<6;i+=1){flat_.push(si(i,10));flat_.push(si(i*i%5,10));flat_.push(si(i+2*(i*i%5),10));}if(let g=solid_hull(si(1,1),flat_)){t.that(k_of(g,0)<0,"points in one plane are refused");}else{t.that(true,"points in one plane enclose nothing and are refused");}
+    // A regular tetrahedron, edge a: a2/20 about any axis.
+    List<int> q=new List<int>();int one=si(1,1);q.push(one);q.push(one);q.push(one);q.push(one);q.push(-one);q.push(-one);q.push(-one);q.push(one);q.push(-one);q.push(-one);q.push(-one);q.push(one);if(let r=solid_hull(one,q)){t.near(k_of(r,1),qn(8,20),100,"a regular tetrahedron with edges of root 8: k, m2");}
+    t.near(k_of(solid_pill(one,si(1,10),0),0),k_of(solid_ball(one,si(1,10)),0),100,"a pill of no length is a ball: k, m2");
+    // Pill, by slices along it: for each, half r2 about the axis.
+    int m=0;int i1=0;for(int i=0;i<4000;i+=1){int z=qn(i*2+1,8000)*4/10;int rr=qn(1,100);if(z>qn(3,10)){int e=z-qn(3,10);rr-=q_mul(e,e);}m+=rr;i1+=q_mul(rr,q_mul(z,z)+rr/4);}t.near(k_of(solid_pill(one,si(1,10),si(3,10)),0),q_div(i1,m),200,"a pill 0.8 m long across its length, against 4,000 slices: k, m2");
+}
+void collisions(Tester t){
+    for(int k=0;k<3;k+=1){int e=k*5;World w=empty_();Rigid a=solid_ball(si(2,1),si(1,10));Rigid b=solid_ball(si(1,1),si(1,10));a.moving(si(3,1),0,0);b.moving(si(-1,1),0,0);b.put(si(1,1),0,0);a.bounce=si(e,10);b.bounce=si(e,10);int _i=w.add(a);int _j=w.add(b);w.run(240);
+        // u = 5/3 for both together; each leaves it by e times how fast it came.
+        int u=qn(5,3);t.near(q26(a.vx),u-qn(4*e,30),100,$"head on, 2 kg at 3 m/s and 1 kg at -1, bounce {e*10}%: first after, m/s");t.near(q26(b.vx),u+qn(8*e,30),100,"second after");
+        t.that(f_abs(a.vx*2+b.vx-si(5,1))<=16,$"momentum out by {f_abs(a.vx*2+b.vx-si(5,1))} of its last place (allowed 16)");
+        if(e==10){t.near(w.moving(),qn(19,2),100,"energy after a perfect bounce, joules");}}
+    // Glancing, equal and perfect: they part at right angles.
+    World g=empty_();Rigid a=solid_ball(si(1,1),si(1,10));Rigid b=solid_ball(si(1,1),si(1,10));a.grip=0;b.grip=0;a.bounce=F_ONE;b.bounce=F_ONE;a.moving(si(2,1),0,0);b.put(si(1,1),si(1,10),0);int _i=g.add(a);int _j=g.add(b);g.run(300);int c=f_dot(a.vx,a.vy,a.vz,b.vx,b.vy,b.vz);t.that(f_abs(c)<=si(1,10000),$"equal balls, glancing: their paths part at a right angle, cosine {f_to(c,1000000)} millionths (allowed 100)");t.near(g.moving(),q_int(2),100,"energy kept, joules");
+    // Fast and small against thin: no passing through.
+    World f=empty_();Rigid p=solid_ball(si(1,10),si(1,100));p.moving(si(100,1),0,0);Rigid plate_=solid_block(si(100,1),si(5,1000),si(1,1),si(1,1));plate_.put(si(3,1),si(1,10),0);int _p=f.add(p);int _q=f.add(plate_);f.run(240);t.that(p.x()<plate_.x(),"a 20 mm ball at 100 m/s does not pass through a 10 mm plate");
+}
+void bouncing(Tester t){
+    World w=world(240);w.slope(0,si(5,10));Rigid b=solid_ball(si(1,1),si(1,10));b.put(0,si(11,10),0);b.bounce=si(8,10);int _i=w.add(b);w.load();int n=0;int peak=0;int want=Q_ONE;bool up=false;
+    for(int i=0;i<2000&&n<6;i+=1){int was=b.vy;w.step();if(was<0&&b.vy>0){up=true;}if(up&&b.vy<=0){up=false;n+=1;want=q_mul(want,qn(64,100));peak=q26(b.y()-si(1,10))+q_div(q_mul(q26(b.vy),q26(b.vy)),2*STANDARD_G);if(n==1||n==3||n==6){t.near(peak,want,1000,$"dropped 1 m with bounce 0.8: height of bounce {n}, metres");}}}
+    World v=world(240);v.slope(0,si(5,10));Rigid c=solid_ball(si(1,1),si(1,10));c.put(0,si(11,10),0);c.bounce=F_ONE;int _j=v.add(c);v.load();int e=v.energy();v.run(240*600);int d=ppm(v.energy()-qn(1,10),e);d=ppm(v.energy(),e);t.that(q_abs(d)<=1000,$"a perfect ball after ten minutes and {v.bounced} bounces: energy changed by {d} parts in a million (allowed 1,000)");
+}
+World row_(int lifted,int angle){World w=world(960);int r=si(5,100);for(int i=0;i<5;i+=1){int x=2*r*i;Rigid b=solid_ball(si(1,1),r);b.bounce=F_ONE;b.grip=0;int s=0;int c=F_ONE;if(i<lifted){s=-q_to_f(q_sin(f_to_q(angle)));c=q_to_f(q_cos(f_to_q(angle)));}b.put(x+s,-c,0);if(i<lifted){b.turned(0,0,F_ONE,-angle);}int k=w.add(b);w.pin(0,k,x,0,0);}w.load();return w;}
+void cradle(Tester t){
+    for(int n=1;n<=3;n+=1){World w=row_(n,turn_of(20,1));int e=w.energy();int first=0;
+        // Run to the far side: until the last ball stops rising.
+        for(int i=0;i<2000&&first==0;i+=1){w.step();if(w.bounced>0&&w.bodies[5].vx<=0&&w.bodies[5].x()>si(41,100)){first=i;}}
+        int moving_=0;int least=1<<50;int most=0;for(int i=1;i<=5;i+=1){int off=f_abs(w.bodies[i].x()-si(i-1,10));if(i>5-n){least=f_least(least,off);}else{most=f_most(most,off);}if(off>si(5,100)){moving_+=1;}}
+        t.that(moving_==n&&least>si(33,100)&&most<si(5,1000),$"Newton's cradle, {n} let go: {moving_} swing out on the far side, {f_to(least,1000)} mm of the 342 they were lifted; the rest stay within {f_to(most,1000)} mm");
+        int d=ppm(w.energy()-e+Q_ONE,Q_ONE);t.that(q_abs(d)<=2000*n,$"energy changed by {d} millionths of a joule (allowed 2,000 for each ball let go, a three-hundredth of what it was lifted by)");}
+}
+void surfaces(Tester t){
+    // A block on a block held at an angle: the steepest it will stay on, for friction 0.5.
+    int lo=0;int hi=turn_of(45,1);for(int k=0;k<14;k+=1){int m=(lo+hi)/2;World w=world(240);Rigid a=solid_block(si(1,1),si(1,1),si(1,10),si(1,1));a.held=true;a.turned(0,0,F_ONE,-m);a.grip=si(5,10);Rigid b=solid_block(si(1,1),si(1,10),si(5,100),si(1,10));int s=q_to_f(q_sin(f_to_q(m)));int c=q_to_f(q_cos(f_to_q(m)));b.put(f_mul(s,si(15,100)),f_mul(c,si(15,100)),0);b.turned(0,0,F_ONE,-m);b.grip=si(9,10);int _i=w.add(a);int _j=w.add(b);w.load();int x=b.px;int y=b.py;w.run(960);if(gone(b,x,y)<qn(1,10000)){lo=m;}else{hi=m;}}
+    int deg=q_div(f_to_q(lo)*180,HALF_TURN);t.that(q_abs(deg-qn(26565051,1000000))<=qn(2,100),"a block on a tilted block, friction 0.5, slips past "+millionths(deg)+" degrees; theory 26.565051 (allowed 0.02)");
+    // A pill rolling: g sin / (1 + k / r2).
+    int an=turn_of(20,1);int r=si(1,10);Rigid p=solid_pill(si(1,1),r,si(2,10));int k=q_div(p.k3>>12,qn(1,100));t.near(pull_down(on_slope(p,240,an,si(6,10),r),3),q_div(q_mul(STANDARD_G,q_sin(f_to_q(an))),Q_ONE+k),100,"a pill rolling on its side down 20 degrees, m/s2");
+}
+Land tilted(int angle,int friction){int s=q_to_f(q_div(q_sin(f_to_q(angle)),q_cos(f_to_q(angle))));List<int> h=new List<int>();for(int k=0;k<9;k+=1){for(int i=0;i<41;i+=1){h.push(-f_mul(s,si(i,2)-si(2,1)));}}return new Land{x0:si(-2,1),z0:si(-2,1),cell:si(1,2),nx:41,nz:9,high:h,friction:friction};}
+void hills(Tester t){
+    int an=turn_of(20,1);int g=q_mul(STANDARD_G,q_sin(f_to_q(an)));World w=world(240);w.land(tilted(an,si(6,10)));Rigid b=solid_ball(si(1,1),si(1,10));b.put(f_mul(q_to_f(q_sin(f_to_q(an))),si(1,10)),f_mul(q_to_f(q_cos(f_to_q(an))),si(1,10)),si(13,100));int _i=w.add(b);w.load();t.near(pull_down(w,3),g*5/7,1000,"a ball rolling down a hillside of triangles, 5/7 g sin, m/s2");
+    int st=turn_of(30,1);World u=world(240);u.land(tilted(st,si(3,10)));Rigid c=solid_block(si(1,1),si(1,10),si(5,100),si(1,10));c.put(f_mul(q_to_f(q_sin(f_to_q(st))),si(5,100)),f_mul(q_to_f(q_cos(f_to_q(st))),si(5,100)),si(13,100));c.turned(0,0,F_ONE,-st);int _j=u.add(c);u.load();t.near(pull_down(u,3),q_mul(STANDARD_G,q_sin(f_to_q(st))-q_mul(qn(3,10),q_cos(f_to_q(st)))),1000,"a block sliding down one, friction 0.3, m/s2");
+    // A hollow: everything ends at the bottom.
+    List<int> h=new List<int>();for(int k=0;k<17;k+=1){for(int i=0;i<17;i+=1){h.push(si((i-8)*(i-8)+(k-8)*(k-8),80));}}World v=world(240);v.land(new Land{x0:si(-4,1),z0:si(-4,1),cell:si(1,2),nx:17,nz:17,high:h,friction:si(5,10)});Rigid d=solid_ball(si(1,1),si(3,10));d.roll=si(1,100);d.put(si(2,1),si(15,10),si(1,1));int _k=v.add(d);v.run(240*60);t.that(f_length(d.x(),0,d.z())<si(3,10)&&f_abs(d.vx)+f_abs(d.vz)<si(1,1000),$"a ball let go in a hollow is at rest {f_to(f_length(d.x(),0,d.z()),1000)} mm from the bottom after a minute (allowed 300)");
+}
+void dragging(Tester t){
+    // Rolling resistance c, metres: a = 5/7 g c / r.
+    World w=world(240);w.slope(0,si(5,10));int r=si(1,10);Rigid b=solid_ball(si(1,1),r);b.put(0,r,0);b.roll=si(2,1000);b.moving(si(2,1),0,0);b.spinning(0,0,si(-20,1));int _i=w.add(b);w.run(480);t.near((q_int(2)-q26(b.vx))/2,q_mul(STANDARD_G,qn(2,100))*5/7,100,"a ball slowed by rolling resistance of 2 mm, m/s2");
+    w.run(240*30);t.that(b.vx==0||f_abs(b.vx)<64,"and it stops");
+}
+World tower(int n,bool rest){World w=world(240);w.slope(0,si(6,10));w.rest=rest;for(int i=0;i<n;i+=1){Rigid b=solid_block(si(1,1),si(1,10),si(1,10),si(1,10));b.put(0,si(2*i+1,10),0);int _i=w.add(b);}w.load();return w;}
+void stack(Tester t){
+    for(int k=0;k<2;k+=1){World w=tower(10,k==1);w.run(14400);int side=0;int drop=0;int lean=0;for(int i=1;i<=10;i+=1){Rigid b=w.bodies[i];side=f_most(side,f_length(b.x(),0,b.z()));drop=f_most(drop,f_abs(b.y()-si(2*i-1,10)));lean=f_most(lean,F_ONE-b.m22);}string how="kept awake";if(k==1){how="allowed to sleep";}
+        t.that(side<=si(1,1000)&&drop<=si(1,1000),$"ten boxes standing for a minute, "+how+$": moved {f_to(side,1000000)} millionths of a metre sideways and {f_to(drop,1000000)} up or down (allowed 1,000)");if(k==1){t.that(w.bodies[10].asleep,"and they are asleep");}}
+    // Set down badly: each box shifted a little, and dropped a millimetre.
+    World v=world(240);v.slope(0,si(6,10));for(int i=0;i<10;i+=1){Rigid b=solid_block(si(1,1),si(1,10),si(1,10),si(1,10));b.put(si((i*7)%5-2,200),si(2*i+1,10)+si(i+1,1000),si((i*3)%5-2,200));b.turned(0,F_ONE,0,turn_of(i*13,1));int _i=v.add(b);}v.run(14400);int top=v.bodies[10].y();t.that(f_abs(top-si(19,10))<=si(5,1000),$"ten boxes set down carelessly, each turned from the last, stand a minute: the top is {f_to(top,1000)} mm up of 1,900 (allowed 5 either way)");
+    // Heavy on light is the hard case.
+    World u=world(240);u.slope(0,si(6,10));for(int i=0;i<2;i+=1){int kg=si(1,1);if(i==1){kg=si(100,1);}Rigid b=solid_block(kg,si(1,10),si(1,10),si(1,10));b.put(0,si(2*i+1,10),0);int _i=u.add(b);}u.run(14400);int d=f_abs(u.bodies[2].y()-si(3,10));t.that(d<=si(1,1000),$"100 kg standing on 1 kg for a minute sinks {f_to(d,1000000)} millionths of a metre (allowed 1,000)");
+}
+Rigid any_shape(int i){int k=i%5;if(k==0){return solid_ball(si(1,1),si(1,10));}if(k==1){return solid_block(si(1,1),si(12,100),si(8,100),si(1,10));}if(k==2){return solid_pill(si(1,1),si(6,100),si(1,10));}if(k==3){return solid_drum(si(1,1),si(8,100),si(1,10));}
+    List<int> p=new List<int>();for(int j=0;j<10;j+=1){p.push(si((j*37+i*11)%21-10,100));p.push(si((j*53+i*7)%19-9,100));p.push(si((j*71+i*3)%23-11,100));}if(let h=solid_hull(si(1,1),p)){return h;}return solid_ball(si(1,1),si(1,10));}
+void scatter(World w,int n,int across,int gap){for(int i=0;i<n;i+=1){Rigid b=any_shape(i);b.put(si((i%across)*gap,100)-si(across*gap,200),si(20+(i/across/across)*gap,100),si((i/across%across)*gap,100)-si(across*gap,200));b.turned(si(i%3,1),F_ONE,si(i%7,3),turn_of(i*29%360,1));int _i=w.add(b);}}
+void neighbours(Tester t){
+    // The grid must find exactly the meetings that looking at every pair finds.
+    World a=world(240);World b=world(240);scatter(a,300,8,17);scatter(b,300,8,17);a.load();b.load();b.cell=1;a.step();b.step();int missing=0;for(int k=0;k<b.met;k+=1){if(a.find(b.pool[b.now_[k]].key)<0){missing+=1;}}t.that(missing==0&&a.met==b.met&&a.met>300&&a.lost==0&&b.lost==0,$"300 mixed bodies close together: the grid finds the same {a.met} meetings as looking at all 44,850 pairs");
+}
+void crowd(Tester t){
+    // A cloud drawn together and colliding in empty space: momentum and angular momentum stay as they were.
+    World w=empty_();scatter(w,60,4,60);for(int i=1;i<=60;i+=1){Rigid b=w.bodies[i];b.moving(-b.x()*2,-b.y()*2+si(1,1),-b.z()*2);b.spinning(si(i%5,1),si(2,1),si(-(i%3),1));b.bounce=si(3,10);}w.load();List<int> m0=carried(w);w.run(1200);List<int> m1=carried(w);int dp=0;int dl=0;for(int i=0;i<3;i+=1){dp=q_max(dp,q_abs(m1[i]-m0[i]));dl=q_max(dl,q_abs(m1[i+3]-m0[i+3]));}
+    t.that(q_to(dp,1000000)<=100,$"sixty mixed bodies colliding, {w.bounced} bounces: momentum changes by {q_to(dp,1000000)} millionths of a kg m/s (allowed 100)");t.that(q_to(dl,1000000)<=20000,$"angular momentum by {q_to(dl,1000000)} millionths of a kg m2/s (allowed 20,000)");
+    // The same shapes dropped in a heap: energy only falls, nothing sinks in or falls through, and it repeats.
+    World u=world(240);u.slope(0,si(5,10));scatter(u,100,5,32);u.load();int e=u.energy();int start=e;int rises=0;int worst=0;for(int i=0;i<2400;i+=1){u.step();int now=u.energy()-u.eased;if(now>e){rises+=now-e;worst=q_max(worst,now-e);}e=now;}int deep=0;int low_=0;for(int k=0;k<u.met;k+=1){Meeting m=u.pool[u.now_[k]];for(int i=0;i<m.count;i+=1){deep=f_least(deep,m.t[i].gap);}}for(int i=1;i<=100;i+=1){low_=f_least(low_,u.bodies[i].y());}
+    t.that(rises<=(start-e)/10000,$"a hundred mixed bodies dropped in a heap lose {q_to(start-e,1000)} thousandths of a joule; every rise caused by a blow, added up, is {q_to(rises,1000000)} millionths (allowed a ten-thousandth of the loss), the largest {q_to(worst,1000000)}; easing out of what they sank into gave back {q_to(u.eased,1000)} thousandths");t.that(-deep<=si(5,1000)&&low_>=0,$"after ten seconds the deepest any has sunk into another is {f_to(-deep,1000000)} millionths of a metre (allowed 5,000)");t.that(u.lost==0,"no meeting went without room");
+    World v=world(240);v.slope(0,si(5,10));scatter(v,100,5,32);v.run(2400);t.that(u.checksum()==v.checksum(),$"and run again it is the same to the last bit, {u.checksum()}");
+}
+List<int> carried(World w){List<int> l=new List<int>(6,0);for(int i=1;i<w.bodies.len();i+=1){Rigid b=w.bodies[i];int m=f_to_q(b.mass);int px=q_mul(m,q26(b.vx));int py=q_mul(m,q26(b.vy));int pz=q_mul(m,q26(b.vz));int x=q26(b.x());int y=q26(b.y());int z=q26(b.z());int mk=b.moment();l[0]=l[0]+px;l[1]=l[1]+py;l[2]=l[2]+pz;l[3]=l[3]+q_mul(y,pz)-q_mul(z,py)+q_mul(mk,q26(b.sx));l[4]=l[4]+q_mul(z,px)-q_mul(x,pz)+q_mul(mk,q26(b.sy));l[5]=l[5]+q_mul(x,py)-q_mul(y,px)+q_mul(mk,q26(b.sz));}return l;}
+void sleepers(Tester t){World w=tower(5,true);w.run(480);bool slept=true;for(int i=1;i<=5;i+=1){if(!w.bodies[i].asleep){slept=false;}}Rigid b=solid_ball(si(2,1),si(1,10));b.put(si(-2,1),si(7,10),0);b.moving(si(6,1),0,0);int _i=w.add(b);w.run(240);t.that(slept&&w.bodies[4].y()<si(6,10),$"a sleeping tower struck by a ball wakes and falls: the fourth box comes down from 700 mm to {f_to(w.bodies[4].y(),1000)}");}

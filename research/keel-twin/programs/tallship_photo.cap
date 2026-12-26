@@ -1,0 +1,50 @@
+// Tall ship replicas: the figures, or a picture.
+//   tallship_photo SHIP                                      what is printed, supposed, worked out and missing
+//   tallship_photo SHIP VIEW                                 ship.png, quickly; ten more than a view leaves her people out, which is quicker still
+//   0 bow, 1 quarter, 2 waist, 3 broadside, 4 decks, 5 decks from aft, 6 stern, 7 head, 8 decks from forward
+//   tallship_photo SHIP VIEW SAMPLES STRIP STRIPS            photo0.png ..., by following light; join puts them together
+// Her people are read from build/people under the directory it is run in, where keel-k7/tools/crew_down.sh writes them (so run it in research/keel-k7); without those tables K7 draws them its older way.
+// 9 the head from close by; 10 to 19 as 0 to 9 without people; 20 the stern from close by, without people
+// 21 out of the water on a slip, from low down on her quarter, without people; 22 the same from further off, 23 her stern, 24 her quarter
+int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+// Out of the water: lifted on to keel blocks, with shores under her bilges, on a concrete slip above the sea.
+const int SLIP=1700;const int BLOCKS=1250;
+int lifted(Tallship q){return SLIP+BLOCKS+q.shape.draught+190;}
+// Her sails are stowed: each square one rolled up along its yard, each gaff sail against its mast; stays are bare.
+void on_slip(Vessel v,Tallship q,Hull h){int up=lifted(q);v.cloth.t=new List<int>();v.flags.t=new List<int>();v.yards.t=new List<int>();int wood=either(q.livery.yards,q.dress.spar);
+    for(int i=0;i<q.sails.len();i+=1){SailCut c=cut_of(q,h,i);match(q.sails[i]){case Square(_m,_y,_h,_f,_d,_l){P3 e=p_unit(p_sub(c.b,c.a));int half=m_len(p_sub(c.b,c.a))/2;P3 a=p_add(c.a,-e.x/40,150,-e.z/40);P3 b=p_add(c.b,e.x/40,150,e.z/40);P3 mid=p_mix(a,b,1,2);int r=m_max(half/38,60);tube(v.yards,spar_stuff(wood),wood,a,mid,r/2,r,14,true);tube(v.yards,spar_stuff(wood),wood,mid,b,r,r/2,14,true);
+        for(int k=0;k<12;k+=1){P3 p=p_add(p_mix(c.a,c.b,k,12),0,250,0);P3 t=p_add(p_mix(c.a,c.b,k+1,12),0,250,0);int f=95+half/60*(6-m_abs(k-5))/6;int f1=95+half/60*(6-m_abs(k+1-6))/6;tube(v.cloth,CANVAS,shade_by(q.dress.cloth,96+k%2*5),p,t,f,f1,12,true);tube(v.cloth,TIMBER,0x3A2A1C,p_add(t,-20,0,0),p_add(t,20,0,0),f1+14,f1+14,10,true);}
+        for(int k=-1;k<=1;k+=2){P3 arm=a;if(k>0){arm=b;}rope(v.yards,arm,p_add(mid,0,half/2,0),9,0,RUNNING);}}
+        case Gaff(_m,_t,_g,_r,_f,_b){P3 t=p_mix(c.a,c.d,0,1);P3 low=c.d;for(int k=0;k<8;k+=1){tube(v.cloth,CANVAS,shade_by(q.dress.cloth,96+k%2*5),p_mix(t,low,k,8),p_mix(t,low,k+1,8),170+k%2*30,200-k%2*30,12,true);}tube(v.yards,TIMBER,wood,c.a,c.b,80,50,12,true);}else{}}}List<Soup> l=v.parts();for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;for(int k=0;k<t.len();k+=18){for(int c=0;c<3;c+=1){t[k+4+c*5]=t[k+4+c*5]+up;}}}
+    Soup s=v.gear;for(int i=-6;i<=6;i+=1){for(int j=-4;j<=4;j+=1){box(s,PAINT,shade_by(0x8E8B84,95+dice(i+20,j+9)*9/1023),p3(i*9000,SLIP-1200,j*9000),4485,1200,4485);}}
+    int n=q.shape.keel/2400;int from=h.stem[7]+300;int to=h.post[7]-100;for(int i=0;i<=n;i+=1){int x=from+(to-from)*i/n;for(int k=0;k<4;k+=1){box(s,TIMBER,shade_by(0x7A6248,88+dice(i*5+k,31)*24/1023),p3(x,SLIP+BLOCKS*(2*k+1)/8,0),190,BLOCKS/8-4,620-k*70);}}
+    for(int i=1;i<5;i+=1){int x=q.shape.stem_to_post*(i*2-5)/12;for(int e=-1;e<=1;e+=2){P3 a=planking_at(h,x,-q.shape.draught*45/100,e,20);a.y=a.y+up;P3 b=p3(x,SLIP,a.z+e*1700);tube(s,TIMBER,0x8A6A44,b,a,150,130,12,true);box(s,TIMBER,0x6E5638,p_add(b,0,40,0),300,60,300);}}}
+Lens seen_from(Tallship q,int all,int w,int h){int l=q.shape.stem_to_post;int view=all%10;int up=q.shape.rail_mid;if(all==20){int b=q.shape.rail_stern;return lens(p3(l*66/100+b*2,b*12/10,-l*7/100-b),p3(l*52/100,b*70/100,0),420,w,h);}
+    if(all==23){return lens(p3(q.shape.stem_to_post/2+9500,SLIP+4200,-6000),p3(q.shape.stem_to_post/2,lifted(q)+2900,-300),470,w,h);}if(all==24){return lens(p3(q.shape.stem_to_post/2+3500,SLIP+4600,-12000),p3(q.shape.stem_to_post/2-2200,lifted(q)+2100,-1500),440,w,h);}
+    if(all>20){int dry=lifted(q);int aft=q.shape.stem_to_post/2;int far=12500+(all-21)*9500;return lens(p3(aft+far*9/10,SLIP+1900,-far*82/100),p3(aft-6200,dry+1500+(all-21)*4600,-900),720,w,h);}
+    if(view==5){return lens(p3(l*40/100,up+l*24/100,-l*26/100),p3(-l*12/100,up-l*4/100,l*2/100),600,w,h);}
+    if(view==6){return lens(p3(l*88/100,l*20/100,-l*34/100),p3(l*36/100,l*9/100,0),560,w,h);}
+    if(view==7){return lens(p3(-l*88/100,l*15/100,-l*42/100),p3(-l*38/100,l*9/100,0),560,w,h);}
+    if(view==8){return lens(p3(-l*46/100,up+l*22/100,-l*24/100),p3(l*4/100,up-l*4/100,l*2/100),600,w,h);}
+    if(view==9){int b=q.shape.rail_bow;return lens(p3(-l*68/100-b,b*13/10,-l*24/100-b),p3(-l*50/100,b*75/100,0),330,w,h);}
+    if(view==1){return lens(p3(l*160/100,l*22/100,-l*130/100),p3(l*2/100,l*33/100,0),470,w,h);}
+    if(view==2){return lens(p3(-l*62/100,l*17/100,-l*70/100),p3(-l*8/100,l*12/100,0),520,w,h);}
+    if(view==3){return lens(p3(0,l*20/100,-l*260/100),p3(0,l*36/100,0),420,w,h);}
+    if(view==4){return lens(p3(l*30/100,l*62/100,-l*70/100),p3(-l*2/100,l*8/100,0),560,w,h);}
+    int high=m_max(highest(q),(l+q.bowsprit)*62/100);return lens(p3(-high*15/10,high*16/100,-high*18/10),p3(-l*8/100-q.bowsprit*30/100,high*45/100,0),470,w,h);}
+int highest(Tallship q){int t=0;for(int i=0;i<q.masts.len();i+=1){t=m_max(t,m_max(q.masts[i].top,q.masts[i].gallant));}return t;}
+int main(){
+    List<Tainted> a=args(5,8,40);if(a.len()<1){return 2;}int which=count_(a[0],TALLSHIPS-1);if(which<0){return 2;}Tallship q=tallship(which);
+    match(lines_of(q)){case Refused_lines(why){println(q.name+": "+why);return 1;}case Drawn(h,full,litres_){
+        if(a.len()==1){told(q,h,full,litres_);return 0;}
+        match(form_for(millimetres(h.post[4]-h.stem[4]),millimetres(q.shape.beam),millimetres(q.shape.draught),q.mass.said(),built_as(q))){case No_such_hull(_cb,why){println(why);return 1;}case Hull(f,_cb){
+        if(let clock=host_clock()){if(let dir=host_start_directory("read,write,create")){int view=count_(a[1],24);if(view<0){return 2;}
+            int t0=clock_now_ms(clock);List<Person> crew=nobody();if(view<10){for(int i=0;i<crew_size();i+=1){crew.push(sailor_made(dir,i));}}Vessel v=drawn(q,h,crew);
+            List<Soup> l=v.parts();if(view>20){on_slip(v,q,h);}else{tip(l,90,520);}if(let s=scene(l)){int t1=clock_now_ms(clock);
+                if(a.len()==2){Studio st=studio(s,fair());if(!png_write(dir,"ship.png",st.take(seen_from(q,view,1200,860),new Wake{f:f,speed:2600}))){return 4;}println($"{q.name}: {s.tri.len()/3} triangles, built in {t1-t0} ms, picture in {clock_now_ms(clock)-t1} ms");return 0;}
+                if(a.len()!=5){return 2;}int n=count_(a[2],1024);int strip=count_(a[3],7);int of_=count_(a[4],8);if(n<1||strip<0||of_<1){return 2;}
+                Eye e=eye(s,f,2600,heaven(p_unit(p3(-9500,6400,-9000)),330,330),sea(800,900));Lens z=seen_from(q,view,1200,860);int from=860*strip/of_;int to=860*(strip+1)/of_;int ex=e.meter(z);Pixmap p=e.develop(z,e.gather(z,n,from,to),ex,from);println($"{q.name}: rows {from} to {to} at {n} samples in {clock_now_ms(clock)-t1} ms");
+                bool ok=false;if(strip==0){ok=png_write(dir,"photo0.png",p);}if(strip==1){ok=png_write(dir,"photo1.png",p);}if(strip==2){ok=png_write(dir,"photo2.png",p);}if(strip==3){ok=png_write(dir,"photo3.png",p);}if(!ok){return 4;}return 0;}
+            println("no scene");return 3;}}}}
+    }}return 1;
+}

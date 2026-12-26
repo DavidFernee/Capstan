@@ -1,0 +1,34 @@
+// The whole of it together: one wind on a square sail, its cloth and corners, the sheets that hold them, the yard, the shrouds and the mast, and which gives first.
+// Steady wind, square to the sail. Winds m/s, lengths metres, ropes in newtons, timber in MPa. Any argument from 0 to 1,000,000 is safe.
+// Needs real.cap, load.cap, force.cap, change.cap, canvas.cap and rigging.cap.
+export const int PART_CLOTH=0;export const int PART_CORNER=1;export const int PART_SHEET=2;export const int PART_YARD=3;export const int PART_SHROUD=4;export const int PART_MAST=5;
+export string part_called(int part){if(part==PART_CLOTH){return "cloth";}if(part==PART_CORNER){return "corner";}if(part==PART_SHEET){return "sheet";}if(part==PART_YARD){return "yard";}if(part==PART_SHROUD){return "shroud";}return "mast";}
+// How much more a gust that comes on in so many seconds does than the same wind steady, to something that swings to and fro in period seconds: from no more up to twice.
+// The upper edge of the exact answer for a load that rises evenly and stays, with nothing to damp it.
+export int gust_lifts(int rise,int period){if(period<=0){return Q_ONE;}return Q_ONE+q_min(up(lg(period)-LN_PI-lg(rise)),Q_ONE);}
+int part_used(int force,int bears){if(force<=0){return 0;}if(force==FULL){return FULL;}return up(lg(force)-lg(bears));}
+export struct Aloft {
+    int bears;int wide;int deep;int belly;int ring;int layers;     // the sail: what its cloth bears, kN/m; its size and belly; how far the corner ring is from the point it hangs by, and the layers there
+    int sheet;                                                     // what one sheet bears
+    Shape yard;int yard_bears;                                     // slung at its middle
+    Stayed held;int area;int share;int lift;                       // the mast's shrouds; all the sail on that mast, m2, the share of its push that comes at the hounds, and what a gust adds: Q_ONE for none
+    Shape mast;int mast_stiff;int mast_bears;int mast_crush;       // give a mast that has rotted inside as a pipe_shape
+    int press(int wind){return wind_presses(qn(1225,1000),wind,SQUARE_SAIL);}
+    // The pull in the sail's cloth from head to foot, kN/m, and in one sheet, N. The sail hangs from its yard and by its two lower corners.
+    int cloth(int wind){return canvas_pulls(self.press(wind),belly_curve(self.deep,self.belly));}
+    int tug(int wind){return up(lg(self.cloth(wind))+lg(self.wide)-LN_2+MILLION/2);}
+    int push(int wind){return up(lg(self.press(wind))+lg(self.area)+lg(self.share)+lg(self.lift));}
+    // The share of its strength that a part is using in this wind: over 1, it breaks. FULL if past all reckoning.
+    int used(int part,int wind){return self.used_with(part,wind,self.push(wind));}
+    // The same, for a push at the hounds worked out elsewhere, as heel.cap does.
+    int used_with(int part,int wind,int push){if(part==PART_CLOTH){return part_used(self.cloth(wind),self.bears);}if(part==PART_CORNER){return part_used(corner_pulls(self.tug(wind)/1000,self.ring),up(lg(self.bears)+lg(self.layers)));}
+        if(part==PART_SHEET){return part_used(self.tug(wind),self.sheet);}if(part==PART_YARD){return part_used(bend_stress(self.tug(wind),self.yard,self.wide/4,CANTILEVER),self.yard_bears);}
+        int lean=self.held.leans(push);if(lean==FULL){return FULL;}int w=self.held.weather_pull(lean);if(part==PART_SHROUD){return part_used(w,self.held.strength);}if(w==FULL){return FULL;}
+        // The mast is bent by its own share of the push and squeezed by all its shrouds, slack side and tight, and the two are added.
+        int bent=part_used(bend_stress(up(lg(self.held.mast)+lg(lean)),self.mast,self.held.high,CANTILEVER),self.mast_bears);
+        int down=up(lg(w/2+self.held.lee_pull(lean)/2)+LN_2+lg(self.held.each_side)+lg(self.held.high)-lg(self.held.long_()));
+        return q_min(q_min(bent,FULL/2)+q_min(part_used(down,column_breaks(self.mast_stiff,self.mast_crush,self.mast,self.held.high,ONE_PINNED)),FULL/2),FULL);}
+    // The part nearest to breaking, and the wind in which a part breaks, m/s; 1,000 if none under that does.
+    int nearest(int wind){int p=0;int most=-1;for(int i=0;i<=PART_MAST;i+=1){int u=self.used(i,wind);if(u>most){most=u;p=i;}}return p;}
+    int breaks_in(int part){int hi=q_int(1000);if(self.used(part,hi)<Q_ONE){return hi;}int lo=0;for(int i=0;i<34;i+=1){int x=lo+(hi-lo)/2;if(self.used(part,x)<Q_ONE){lo=x;}else{hi=x;}}return hi;}
+    int goes_first(){int p=0;int least=FULL;for(int i=0;i<=PART_MAST;i+=1){int v=self.breaks_in(i);if(v<least){least=v;p=i;}}return p;} }

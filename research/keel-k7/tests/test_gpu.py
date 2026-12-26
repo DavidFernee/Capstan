@@ -24,7 +24,8 @@ for r in rows:
 print("PASS: at rest the thirteen bones leave a person as they were drawn, within 6 mm")
 big = max(max(r[2], r[3]) for r in rows if r[0] == "shader"); assert big < 260000, big; print(f"PASS: {sum(r[0] == 'shader' for r in rows)} shaders, the longest {big} letters, under the driver's limit of 260,000")
 if not shutil.which("virgl_test_server"): print("SKIP: no virgl_test_server here, so no picture was drawn"); print("ALL PASS but the picture"); sys.exit()
-exe = native("gpu-voyage", SHROUD + [K + n for n in GPU]); shots = []
+# This one is built through C: the native compiler counts its runtime too, and with that it is over the limit.
+run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", K + "build/gpu-voyage.c", *SHROUD, *[K + n for n in GPU]); exe = str(ROOT / K / "build/gpu-voyage-c"); run("cc", "-O2", "-std=gnu11", "-w", "-Iruntime", K + "build/gpu-voyage.c", "-o", exe, "-lm"); shots = []
 with tempfile.TemporaryDirectory() as d:
     for i in range(2):
         sock = f"{d}/s{i}"; env = dict(os.environ, EGL_PLATFORM="surfaceless", LIBGL_ALWAYS_SOFTWARE="1"); srv = subprocess.Popen(["virgl_test_server", "--no-loop-or-fork", "--use-egl-surfaceless", "--socket-path", sock], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

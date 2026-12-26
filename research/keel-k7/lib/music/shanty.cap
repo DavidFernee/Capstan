@@ -1,0 +1,20 @@
+// Keel library: music/shanty. The Drunken Sailor on an Anglo concertina, as somebody plays it: how far the bellows are open and how many
+// buttons each hand has down, ten times a second, once through and round again.
+//
+//   List<int> tune=shanty();   shanty_open(tune,t)   millimetres, t hundredths of a second into it;   shanty_down(tune,t,hand)   0 to 3
+//
+// The numbers are what the hands library's players did (research/keel-hands, programs/record 0 100 50: muscles that press buttons and draw bellows, and
+// the air that goes in and out by what sounds), so what is seen is what tools/shanty_on_deck.cap lets be heard. Twelve bits a row, five rows a number.
+export const int SHANTY_LONG=2240;               // hundredths of a second, with the bellows shut again at the end of it
+export const int BEAT=60;const int TUNE_ROWS=208;
+export List<int> shanty(){List<int> l=new List<int>();l.push(19708059907809350);l.push(164104722960375878);l.push(746671175205450314);l.push(749169983150756191);l.push(753832947725277543);l.push(112054191495064187);l.push(184411505764673935);l.push(105456065049027210);l.push(679664252790190452);l.push(744683567671833196);l.push(665991790550350414);l.push(162168903665158459);l.push(95161744845212227);l.push(97554763332534611);l.push(315328889768759644);l.push(315047346058949727);l.push(98593020265755744);l.push(97977349602410847);l.push(170052054639018331);l.push(681212472436617826);l.push(108957279404407159);l.push(763546171437785733);l.push(695272061686917790);l.push(195390993059195560);l.push(131199065142336187);l.push(205650223263736276);l.push(764954749382103752);l.push(761276775242752408);l.push(755241353820555662);l.push(97977418415258227);l.push(168925982908315994);l.push(103766179665285725);l.push(682760958603899250);l.push(324338275698856315);l.push(324338219884213378);l.push(323775338650276992);l.push(107831242100572543);l.push(177917892675219837);l.push(185818506777342589);l.push(118529731252042135);l.push(49569152458465703);l.push(2936729775);return l;}
+int tune_row(List<int> l,int i){return (l[i/5]>>(i%5*12))&4095;}
+export int shanty_open(List<int> l,int t){
+    int u=((t%SHANTY_LONG)+SHANTY_LONG)%SHANTY_LONG;int first=tune_row(l,0)&255;int last=tune_row(l,TUNE_ROWS-1)&255;
+    if(u>=(TUNE_ROWS-1)*10){return last+(first-last)*ease((u-(TUNE_ROWS-1)*10)*1024/(SHANTY_LONG-(TUNE_ROWS-1)*10))/1024;}             // the air button down, and home
+    int i=u/10;int a=tune_row(l,i)&255;int b=tune_row(l,i+1)&255;return a+(b-a)*(u%10)/10;
+}
+// How many buttons are down under a hand, in 1024ths of one, so that fingers go down and come up over a tenth. hand: 0 left, 1 right.
+export int shanty_down(List<int> l,int t,int hand){
+    int u=((t%SHANTY_LONG)+SHANTY_LONG)%SHANTY_LONG;if(u>=(TUNE_ROWS-1)*10){return 0;}int i=u/10;int by=8+hand*2;int a=(tune_row(l,i)>>by)&3;int b=(tune_row(l,i+1)>>by)&3;return a*1024+(b-a)*1024*(u%10)/10;
+}

@@ -1,0 +1,44 @@
+// How hemp gives slowly under load, over minutes and months: how far a shroud lets itself out, what it still pulls, and what setting it up again, or stretching it first, does for it.
+//
+//   Eased r=new_eased(rope_bears(q_int(82),qn(15,100)),HEMP_MOST,HEMP_BEND);     a rope 150 mm round: what it bears, how far it stretches before it breaks, and its power, as in rope_pulls of force.cap
+//   r.damp=damp_eases(q_int(80));                          in air of 80 per cent damp; 1, unless told, is 50 per cent
+//   r.pulled(q_int(20000),q_int(DAY_LONG))                 20,000 N for a day: to stretch it before it is used, or for wind that it stood in once made fast
+//   r.fast(q_int(3000))                                    made fast at both ends, set up to 3,000 N; and again whenever you like
+//   r.passes(q_int(DAY_LONG))                              a day so held, as its pull falls
+//   r.pulls()   r.gap()   r.let_out()                      what it pulls then, newtons; once it hangs slack, how much too long it is; and how much longer it has grown since it was last set up, both as shares of its length
+//   g.shrinks(0,-r.let_out())                              the same, told to a stay of guyed.cap that was set up alike
+//
+// pulls may be behind by a hundredth of the time since it was made fast, which is less than a hundredth of the pull.
+// Pulls newtons, times seconds, all in real.cap's reals. Any argument from -1,000,000 to 1,000,000 is safe, and times to 7,500,000,000, longer being taken as that. Nothing is allocated once made. Needs real.cap, load.cap, force.cap, change.cap and rigging.cap.
+//
+// PUBLISHED, for single fibres of hemp, not for rope (Cisse, Placet, Guicheret-Retel, Trivaudey and Boubakar, 2015, two papers, as read by a tool: https://publiweb.femto-st.fr/tntnet/entries/9778/documents/author/data and /9773/):
+// 25 fibres held at 50 MPa in air of 50 per cent gave 0.48% more in an hour, over the 0.53% they gave at once: 0.91 of it. They were very uneven, four fifths of the mean either way. One fibre gave 0.165% in an hour and 0.200% in 10,000 s, over 0.192: 0.41 of what it gave at once for each tenfold of time.
+// Four others, pulled harder, gave 0.52 to 0.75 for each tenfold. Three fibres at 50 MPa in air of 40, 60 and 80 per cent gave 0.90, 2.29 and 3.15 times what they gave at once.
+// ASSUMED: that a rope gives slowly in the same share of its own quick stretch as its fibres do of theirs; that it does so at pulls far lighter than those; that it goes on by the logarithm of the time for years, the tests having lasted hours; that a rope tarred and out of doors is as damp as the air; that manila gives like hemp.
+// HOW. Nine parts, each giving 0.41 of the quick stretch in the end, and ten times slower than the one before: the first in 130 s, so that an hour gives 0.91. What gave slowly comes back as slowly.
+// LEFT OUT: what never comes back. New rope beds down for good when it is first stretched, how much was not found; so stretching first, and setting up again, do MORE good than this says, and new rope that was not stretched is worse. Also shrinking in rain, which is in rigging.cap; working to and fro, which made one fibre give faster; and lanyards and seizings that slip.
+export const int DAY_LONG=86400;
+const int EASED_PARTS=9;const int EASED_EACH=110058537;const int EASED_LN_FIRST=1306967923;const int EASED_LN_TEN=618095479;
+// How much more it gives slowly in air so damp, per cent, over air of 50: straight between the three, and no more beyond them.
+export int damp_eases(int percent){int p=q_clamp(percent,0,q_int(100));if(p<=q_int(60)){return slides(p,q_int(40),151847027,q_int(60),385023885);}return slides(p,q_int(60),385023885,q_int(80),528667412);}
+// Stretches are kept as shares of the most it bears.
+export struct Eased { int strength;int most;int bend;int damp;List<int> gave;int long_;int at;int since;int owed;
+    int sum_(){int s=0;for(int i=0;i<EASED_PARTS;i+=1){s+=self.gave[i];}return s;}
+    int quick_(int newtons){return q_min(rope_stretches(self.strength,Q_ONE,q_clamp(newtons,0,self.strength),self.bend),Q_ONE);}
+    int pulls(){return q_min(rope_pulls(self.strength,Q_ONE,q_min(self.long_-self.sum_(),Q_ONE),self.bend),self.strength);}
+    int gap(){return q_mul(q_max(self.sum_()-self.long_,0),self.most);}
+    int let_out(){return q_mul(self.sum_()-self.at,self.most);}
+    void fast(int newtons){self.catch_up_();self.since=0;self.at=self.sum_();self.long_=self.at+self.quick_(newtons);}
+    // So many seconds, by their logarithm, over the time that one part takes.
+    int over_(int ln_time,int i){return up(q_min(ln_time-EASED_LN_FIRST-i*EASED_LN_TEN,4*LN_4));}
+    void pulled(int newtons,int seconds){if(seconds<=0){return;}self.catch_up_();self.since=0;int s=q_mul(self.each_(),self.quick_(newtons));int t=lg(q_min(seconds,FULL));for(int i=0;i<EASED_PARTS;i+=1){self.gave[i]=s+q_mul(self.gave[i]-s,up(-self.over_(t,i)));}}
+    int each_(){return q_mul(EASED_EACH,q_clamp(self.damp,0,q_int(10)));}
+    // A moving ship may call this at every step: time is saved up until it comes to a second, or a hundredth of the time since anything was changed, and only then worked out.
+    void passes(int seconds){self.owed+=q_clamp(seconds,0,FULL/4);if(self.owed>=q_max(self.since/100,Q_ONE)){self.catch_up_();}}
+    // Its length kept, in steps each a tenth of the time since it was changed, or a second: in each the quick stretch changes evenly, and each part is worked out exactly for that.
+    void catch_up_(){int all=self.owed;self.owed=0;int gone=0;int was=q_max(self.long_-self.sum_(),0);int each=self.each_();
+        while(gone<all){int h=q_min(q_max(self.since/10,Q_ONE),all-gone);int t=lg(h);gone+=h;self.since=q_min(self.since+h,FULL/4);int kept=0;int after=Q_ONE;
+            for(int i=0;i<EASED_PARTS;i+=1){int x=self.over_(t,i);int a=up(-x);int part=x/2;if(x>Q_ONE/100){part=Q_ONE-q_div(Q_ONE-a,x);}int g=q_mul(self.gave[i],a)+q_mul(q_mul(each,was),Q_ONE-part-a);self.gave[i]=g;kept+=g;after+=q_mul(each,part);}
+            int now_=q_max(q_div(self.long_-kept,after),0);for(int i=0;i<EASED_PARTS;i+=1){int x=self.over_(t,i);int part=x/2;if(x>Q_ONE/100){part=Q_ONE-q_div(Q_ONE-up(-x),x);}self.gave[i]+=q_mul(q_mul(each,now_),part);}was=now_;}}
+}
+export Eased new_eased(int strength,int most,int bend){return new Eased{strength:q_clamp(strength,1,FULL),most:q_clamp(most,0,q_int(10)),bend:q_clamp(bend,Q_ONE/10,q_int(10)),damp:Q_ONE,gave:new List<int>(EASED_PARTS,0),long_:0,at:0,since:0,owed:0};}

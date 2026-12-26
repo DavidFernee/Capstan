@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library takes a ship that pitches and heaves as well as rolls, in a regular swell or as told, and follows her mast fore and aft; a stay that brings the mast up short is no longer given a pull a quarter too low.

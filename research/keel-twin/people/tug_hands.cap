@@ -1,0 +1,63 @@
+// Wattle's four people, made by Keel's one library of people (research/keel-athletes) and written down, each whole, dressed and in the place where they work.
+//   tug_hands WHO FINE        writes hand0.csv to hand3.csv: 0 the master at the wheel, 1 the engineer, 2 and 3 two deckhands.   FINE: 1000 as fine as can be, 2000 twice as coarse
+//
+// Built from research/keel-athletes, whose names clash with this library's: the two meet in the file alone, and lib/land/attired reads it. They are nobody: every face,
+// body and head of hair is made up from a number. Where each hand goes comes from the ship, and programs/tug_crew_checks measures that it got there.
+// Whole numbers only: how many corners and triangles, and a nought; nine numbers a corner: place (1/32 mm; x to their left, y up, z the way they face; nought is
+// the deck beneath their hips), normal (1/16384), colour, material (1 skin, 2 eye or tooth, 3 hair, 4 cloth, 5 leather) and a nought; then the triangles.
+int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+struct Table { List<CsvText> l;CsvText now_;int n;int corners;List<int> tri; void add(CsvText t){self.now_+=t;self.n+=1;if(self.n==64){self.l.push(self.now_);self.now_="";self.n=0;}}
+    CsvText all(){List<CsvText> a=self.l;a.push(self.now_);while(a.len()>1){List<CsvText> b=new List<CsvText>();for(int i=0;i<a.len();i+=2){if(i+1<a.len()){b.push(a[i]+a[i+1]);}else{b.push(a[i]);}}a=b;}return a[0];} }
+Table table_(){return new Table{l:new List<CsvText>(),now_:"",n:0,corners:0,tri:new List<int>()};}
+int bright(int v){return m_clamp(whole_root_(m_max(v,0)*16),0,255);}
+int seen_rgb(Paints p,Carved f,int part,int k){Look_ see=new Look_{r:0,g:0,b:0,rough:0,shine:0,sheen:0,bump:0,through:0};seen_as(p,see,f.parts[part],f.grain[k*3],f.grain[k*3+1],f.grain[k*3+2],0,0,0,f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2],60,true);return (bright(see.r)<<16)|(bright(see.g)<<8)|bright(see.b);}
+// Of tens of thousands of hairs one in so many is kept, at every few places along it, as a strip a little broader than the gap it leaves.
+// Each lies PROUD_OF proud of where it grew, for a straight piece between two places on a round head would pass under the skin. 1/32 mm.
+const int HAIRS=12000;const int STRIP=150;const int PROUD_OF=64;
+// A lock is round, so it faces a little to each side; and no two lie quite alike. Without both, combed hair shines like a helmet. Hundredths.
+const int ROUND=45;
+void strips(Table w,Carved f,Paints p,P3 mid){int many=0;int n=f.pos.len()/6;for(int i=0;i<n;i+=1){if(f.grain[i*6+1]==0){many+=1;}}int every=m_max(many/HAIRS,1);int hair=0;int i=0;
+    while(i<n){int to=i+1;while(to<n&&f.grain[to*6+1]!=0){to+=1;}hair+=1;if(hair%every==0){int step=m_max((to-i)/10,1);int last=-1;int lean=(hair*37)%81-40;for(int e=i;e<to;e+=step){if(e+step>=to){e=to-1;}
+            P3 a=p3(f.pos[e*6],f.pos[e*6+1],f.pos[e*6+2]);P3 b=p3(f.pos[e*6+3],f.pos[e*6+4],f.pos[e*6+5]);P3 side=one_long(less(b,a));P3 m=p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);int half=STRIP/2;if(e==to-1){half=STRIP/5;}P3 out_=one_long(less(m,mid));int rgb=seen_rgb(p,f,0,e*2);
+            for(int k=-1;k<=1;k+=2){P3 v=along_by(along_by(m,out_,PROUD_OF),side,k*half);P3 n_=one_long(p3(out_.x+side.x*(k*ROUND+lean)/100,out_.y+side.y*(k*ROUND+lean)/100,out_.z+side.z*(k*ROUND+lean)/100));w.add($"{v.x},{v.y},{v.z},{n_.x>>6},{n_.y>>6},{n_.z>>6},{rgb},3,0\n");w.corners+=1;}
+            if(last>=0){w.tri.push(last);w.tri.push(last+1);w.tri.push(last+2);w.tri.push(last+1);w.tri.push(last+3);w.tri.push(last+2);}last=w.corners-2;}}i=to;}
+    println($"  hair: {many}, one in {every}");}
+// One hand round something of the ship's. mid, along: mm, and thousandths; rad: its thickness, mm. A thick thing keeps the bones of the palm further off, by the flesh it presses on.
+void takes(Athlete a,Stance p,int s,P3 mid,P3 along,int rad,P3 hint){P3 way=one_long(p3(along.x*1000,along.y*1000,along.z*1000));P3 at_=p3(mid.x*PER_MM,mid.y*PER_MM,mid.z*PER_MM);
+    int off=reach_(a.b,p,s,at_,way,one_long(p3(hint.x*1000,hint.y*1000,hint.z*1000)),(rad+m_clamp(rad-17,0,10))*PER_MM);a.holds(at_,way,rad*PER_MM,900*PER_MM);println($"  hand {s} is {off/PER_MM} mm off what it holds");}
+void wears(Athlete a,Paints p,int shirt,int trousers,int shoes){a.top=kit_(p,0,shirt,shirt,shirt,0,2);a.sleeve=235;a.neck=62;a.hem=-70;a.ease=8;a.bottoms=kit_(p,0,trousers,trousers,trousers,0,2);a.leg=800;a.loose=2;a.socks=kit_(p,0,0x20242C,0x20242C,0x20242C,0,0);a.sock_top=200;a.under=a.socks;a.shoe=new Shoe{upper:shoes,sole:0x16161A,trim:shoes,kind:3};a.air=p3(0,-9800,0);}
+// Standing on a deck that slopes. ahead: how much it rises the way they face, in hundredths; the foot on the higher side is up_ mm above the other, and its knee bends for it.
+void on_slope(Stance q,int ahead,int higher,int up_){for(int s=0;s<2;s+=1){int a=1-2*s;q.foot(s,a*20,ahead,98);}int bend=whole_root_(up_*2*10000/870);int a=1-2*higher;q.thigh(higher,a*6,-98,2+bend);q.shin(higher,a*2,-98,-3-bend);}
+// The master steers with one hand: keel-athletes closes both hands on the first thing held, which a wheel, going a different way under each, does not suit.
+Athlete hand_of(int who,Paints p){
+    if(who==0){Athlete a=athlete(adult_of(Grown.Man,1765,86,59).trained(470),1933);a.b.melanin=210;a.hair=0x5A4A3C;a.grey=760;a.cut=SHORT;a.beard=2;a.shadow=520;a.eyes=0x6E8C9A;a.flush=150;wears(a,p,0x1C2638,0x20242E,0x241C18);
+        Stance q=easy(a.b);q.chest(0,5,0);takes(a,q,0,p3(443,1063,450),p3(-473,892,0),34,p3(700,-800,-100));a.pose=q;a.looks_to(9,-2,0,900);a.feels(40,0,200,60);return a;}
+    if(who==1){Athlete a=athlete(adult_of(Grown.Woman,1700,68,36).trained(620),2718);a.b.melanin=560;a.hair=0x17110C;a.cut=BUN;a.eyes=0x3A2616;wears(a,p,0x2F4F74,0x2F4F74,0x1A1614);
+        Stance q=easy(a.b);q.chest(-6,9,0);takes(a,q,1,p3(-177,795,272),p3(986,0,197),17,p3(-800,-500,-300));a.pose=q;a.looks_to(-36,-16,0,900);a.feels(60,30,120,40);return a;}
+    if(who==2){Athlete a=athlete(adult_of(Grown.Man,1830,81,27).trained(720),3141);a.b.melanin=820;a.hair=0x120E0C;a.cut=SHORT;a.shadow=300;a.eyes=0x2E1C10;wears(a,p,0x7E2F2A,0x2A3038,0x2A2320);
+        Stance q=easy(a.b);on_slope(q,-7,1,20);q.chest(0,9,0);takes(a,q,0,p3(267,888,434),p3(-993,87,-134),36,p3(800,-300,-500));takes(a,q,1,p3(-266,940,357),p3(986,-99,153),36,p3(-800,-300,-500));a.held=new List<Held>();a.holds(p3(0,914*PER_MM,395*PER_MM),one_long(p3(533000,-52000,77000)),36*PER_MM,900*PER_MM);a.pose=q;a.looks_to(-22,2,0,900);a.feels(130,0,160,0);return a;}
+    Athlete a=athlete(adult_of(Grown.Woman,1660,63,44).trained(560),1618);a.b.melanin=140;a.hair=0x33221A;a.cut=PONYTAIL;a.grey=60;a.eyes=0x6B7A5A;a.flush=150;wears(a,p,0x54606A,0x232B3C,0x2A2320);
+    Stance q=easy(a.b);on_slope(q,11,0,12);takes(a,q,1,p3(-329,904,135),p3(228,111,967),36,p3(-800,-400,-500));a.pose=q;a.looks_to(-20,0,0,900);a.feels(0,0,220,40);return a;
+}
+// The cloth is woven a thread at a time, millions of triangles to a shirt. Corners that share a box of `cell` and face the same way are made one, in the middle of them all.
+struct Boxes { List<int> k;List<int> v;int mask;
+    int at_(int key){int h=(((key&0x3FFFFFF)*668265)^(((key>>14)&0x3FFFFFF)*374761)^(key>>30))&self.mask;while(self.k[h]!=0&&self.k[h]!=key){h=(h+1)&self.mask;}if(self.k[h]==0){self.k[h]=key;self.v[h]=-1;}return h;} }
+int below(int v){if(v<0){return 1;}return 0;}
+void plainer(Table w,Carved f,Paints p,int cell,int stuff){int n=f.pos.len()/3;int size=1024;while(size<n*2){size=size*2;}Boxes b=new Boxes{k:new List<int>(size,0),v:new List<int>(size,0),mask:size-1};List<int> part=new List<int>(n,-1);for(int t=0;t<f.of_.len();t+=1){for(int e=0;e<3;e+=1){part[f.tri[t*3+e]]=f.of_[t];}}
+    List<int> to=new List<int>(n,-1);List<int> sum=new List<int>();
+    for(int i=0;i<n;i+=1){if(part[i]<0){continue;}int key=1;for(int c=0;c<3;c+=1){key=key*4096+(f.pos[i*3+c]+262144)/cell;}for(int c=0;c<3;c+=1){key=key*2+below(f.nor[i*3+c]);}key=key*8+part[i]%8;int h=b.at_(key);if(b.v[h]<0){b.v[h]=sum.len()/10;for(int c=0;c<10;c+=1){sum.push(0);}}
+        int g=b.v[h];to[i]=g;int rgb=seen_rgb(p,f,part[i],i);for(int c=0;c<3;c+=1){sum[g*10+c]=sum[g*10+c]+f.pos[i*3+c];sum[g*10+3+c]=sum[g*10+3+c]+(f.nor[i*3+c]>>6);}sum[g*10+6]=sum[g*10+6]+(rgb>>16);sum[g*10+7]=sum[g*10+7]+((rgb>>8)&255);sum[g*10+8]=sum[g*10+8]+(rgb&255);sum[g*10+9]=sum[g*10+9]+1;}
+    int base=w.corners;for(int g=0;g<sum.len();g+=10){int k=sum[g+9];P3 u=one_long(p3(sum[g+3],sum[g+4],sum[g+5]));w.add($"{sum[g]/k},{sum[g+1]/k},{sum[g+2]/k},{u.x>>6},{u.y>>6},{u.z>>6},{((sum[g+6]/k)<<16)|((sum[g+7]/k)<<8)|(sum[g+8]/k)},{stuff},0\n");w.corners+=1;}
+    int kept=0;for(int t=0;t<f.of_.len();t+=1){int a=to[f.tri[t*3]];int c=to[f.tri[t*3+1]];int d=to[f.tri[t*3+2]];if(a==c||c==d||a==d){continue;}w.tri.push(base+a);w.tri.push(base+c);w.tri.push(base+d);kept+=1;}println($"  {f.of_.len()} triangles made {kept}");}
+int main(){List<Tainted> l=args(2,8,40);if(l.len()!=2){return 2;}int who=count_(l[0],3);int fine=count_(l[1],6000);if(who<0||fine<1000){return 2;}
+    if(let here=host_start_directory("write,create")){Paints p=paints();println($"person {who}");Athlete a=hand_of(who,p);a.coarse=fine;Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);a.enter(c);P3 hips=a.rig.pelvis.o;P3 mid=a.rig.head.o;Table w=table_();int low=1<<30;
+        println($"  hips at {hips.x/PER_MM}, {hips.y/PER_MM}, {hips.z/PER_MM}");
+        for(int i=0;i<c.l.len();i+=1){Carved f=c.l[i].f;if(f.parts.len()==0||f.of_.len()==0){continue;}int m=f.parts[0].matter;if(m==OF_HAIR&&f.of_.len()>60000){strips(w,f,p,mid);continue;}
+            int n=f.pos.len()/3;List<int> to=new List<int>(n,-1);int stuff=5;if(m==OF_SKIN||m==OF_FINGERNAIL){stuff=1;}if(m==OF_EYEBALL||m==OF_TOOTH){stuff=2;}if(m==OF_HAIR){stuff=3;}if(m==OF_CLOTH||m==OF_SOCK){stuff=4;}
+            if(stuff>3&&f.of_.len()>20000){int cell=7*PER_MM;if(stuff==5){cell=5*PER_MM;}plainer(w,f,p,cell,stuff);continue;}
+            for(int t=0;t<f.of_.len();t+=1){for(int e=0;e<3;e+=1){int k=f.tri[t*3+e];if(to[k]<0){to[k]=w.corners;w.corners+=1;low=m_min(low,f.pos[k*3+1]);int nx=f.nor[k*3]>>6;int ny=f.nor[k*3+1]>>6;int nz=f.nor[k*3+2]>>6;w.add($"{f.pos[k*3]},{f.pos[k*3+1]},{f.pos[k*3+2]},{nx},{ny},{nz},{seen_rgb(p,f,f.of_[t],k)},{stuff},0\n");}w.tri.push(to[k]);}}
+            println($"  matter {m}: {f.of_.len()} triangles");}
+        Table t=table_();t.add($"{w.corners},{w.tri.len()/3},0\n");t.add(w.all());for(int i=0;i<w.tri.len();i+=3){t.add($"{w.tri[i]},{w.tri[i+1]},{w.tri[i+2]}\n");}
+        println($"  {w.corners} corners, {w.tri.len()/3} triangles, lowest {low/PER_MM} mm");CsvText all_=t.all();
+        if(who==0){return dir_write_csv(here,"hand0.csv",all_);}if(who==1){return dir_write_csv(here,"hand1.csv",all_);}if(who==2){return dir_write_csv(here,"hand2.csv",all_);}return dir_write_csv(here,"hand3.csv",all_);}
+    return 5;}

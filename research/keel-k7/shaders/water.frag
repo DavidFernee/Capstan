@@ -1,5 +1,5 @@
 in vec3 vP;in vec2 vQ;out vec4 o;
-uniform sampler2DArray uD,uS;uniform sampler2D uSky,uRefl,uDepth;uniform sampler2DShadow uShadow,uShadow2;
+uniform sampler2DArray uD,uS;uniform sampler2D uSky,uRefl,uDepth;uniform highp sampler2D uLandMap;uniform highp sampler2D uSwellMap;uniform sampler2DShadow uShadow,uShadow2;
 float hullW(float s){return uHull.y*clamp(1.-pow(abs(s*1.03-.02),3.4),0.,1.);}
 float wide(vec3 p,vec3 n,int N,float skip){ // buildings and bridges; skip: ignore casters nearer than this
   vec4 q=uSVP2*vec4(p+n*uSun.w*1.6,1.);vec3 s=q.xyz*.5+.5;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.||s.z>1.)return 1.;
@@ -11,6 +11,8 @@ float shade(vec3 p){vec4 q=uSVP*vec4(p,1.);vec3 s=q.xyz*.5+.5;if(s.x<0.||s.y<0.|
   int k=0;for(int i=9;i>=0;i--){float f=sqrt((float(i)+.5)/10.)*5.*px,g=a+float(i)*2.4;k++;r+=texture(uShadow,vec3(s.xy+vec2(cos(g),sin(g))*f,s.z-.0005));if(k==5&&(r<.01||r>4.99))break;}return r<.01?0.:min(r/float(k),wide(p,vec3(0,1,0),4,28.));}
 void main(){
   if(hidden(uDepth,gl_FragCoord))discard; // the sea behind the ship and the quay
+  // The sea ends at the shore. Where the map of the land has it standing out of the water, and all round about too, there is no sea, whatever is or is not drawn there.
+  if(uLand.w>0.){vec2 m=(vP.xz-uLand.xy)/uLand.z*.5+.5;if(m.x>.01&&m.y>.01&&m.x<.99&&m.y<.99){float e=uLand.w*1.5,h=max(max(texture(uLandMap,m+vec2(e,e)).r,texture(uLandMap,m+vec2(-e,e)).r),max(texture(uLandMap,m+vec2(e,-e)).r,texture(uLandMap,m+vec2(-e,-e)).r));if(200.-400.*h>.45)discard;}}
   vec3 V=uEye.xyz-vP;float dist=length(V);V/=dist;
   // Sum the cascades; what the mip maps averaged away is returned as variance.
   vec2 s=vec2(0);float var=0.,fold=1.,h=0.;
@@ -40,6 +42,11 @@ void main(){
     float arm2=abs(p.y)-uHull2.y*.7-(p.x+uHull2.x)*.30;float crest2=exp(-arm2*arm2*.05)*smoothstep(-1.02,-.97,b)*exp(-(b+1.)*1.7);
     float f2=max(max(side*.50,bow2*1.05),max(churn*1.0,crest2*.42))*v;if(f2>.02){float tx=fbm(m*vec2(.35,.8))*.55+fbm(m*2.1)*.45;foam=max(foam,smoothstep(.40,.88,f2*.80+tx*.62-.14)*smoothstep(.02,.2,f2));}
     s*=1.-.62*road*v;var+=(road*.004+churn*.016)*v;near=max(near,churn*v);
+  }
+  if(uSwell.z>0.){ // rings from what fell in, and the broken water where it did
+    vec2 m=(vP.xz-uSwell.xy)/uSwell.z*.5+.5;float e=min(min(m.x,m.y),1.-max(m.x,m.y));
+    if(e>.01){float k=smoothstep(0.,.08,e),t=uSwell.w;vec2 q=textureLod(uSwellMap,m,0.).rg;vec2 g=vec2(textureLod(uSwellMap,m+vec2(t,0),0.).r-textureLod(uSwellMap,m-vec2(t,0),0.).r,textureLod(uSwellMap,m+vec2(0,t),0.).r-textureLod(uSwellMap,m-vec2(0,t),0.).r)/(4.*uSwell.z*t);
+      s+=g*k;h+=q.r*k;float w=q.g*k;if(w>.02){float tx=fbm(vQ*1.1)*.5+fbm(vQ*3.9+7.)*.5;foam=max(foam,smoothstep(.30,.80,w*.95+tx*.62-.22)*smoothstep(.02,.16,w));near=max(near,w*.8);var+=w*.010;}}
   }
   float brk=mix(.40,.02,clamp((uWater.w-4.)/9.,0.,1.));if(fold-.1<brk){float cap=smoothstep(brk,-.25,fold+.22*fbm(vQ*2.2)-.1);
     if(cap>0.)foam=max(foam,cap*.8*smoothstep(.42,.62,fbm(vQ*3.4)));}

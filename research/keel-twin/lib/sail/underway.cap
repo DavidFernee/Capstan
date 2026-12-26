@@ -1,0 +1,96 @@
+// Digital twins: sail/underway. A tall ship sailing, a tenth of a second at a time. Integers only, and nothing is allocated once she is built,
+// so the browser and the native build sail the same voyage.
+//
+// What drives her is the wind on the cloth she was drawn with; what holds her back is the drag worked out for her hull (lib/ship/resistance);
+// what keeps her upright is the stiffness worked out from her timbers. sail/figures works those out once; here they are only looked up.
+// How much of the wind's push a sail turns into way, by the angle of the wind, is by eye from how such rigs behave: PULLS below.
+// A game's reckoning for watching ships, not for navigation and not a performance figure.
+//
+//   Underway u=set_out(make);  order(u,3,0);  sail_on(u);     told_of(u,3)  her speed      people_at(u,centi)  the crew, posed
+//   Positions in mm east and north; speeds in mm/s; angles in tenths of a degree clockwise from north, as in keel-k7's windward.
+export struct Underway {
+    Make make;Shore shore;int time;int e;int n;int ce;int cn;int heading;int target;int wind;int gale;int fast;    // heading, target: hundredths of a degree; fast: millionths of a metre a second
+    int rel;int side;int trim;int angle;bool helped;int turning;int from_side;int missed;int cut;int braced_at;int offing;int status;int leeway;int heel;
+    List<int> joint;List<Feeling> moods;List<int> f;
+}
+const int STEADY=0;export const int TACKING=1;export const int WEARING=2;
+export const int CREW_LONG=12;                    // most of her people that are drawn alive
+
+export Underway set_out(Make m){
+    Underway u=new Underway{make:m,shore:shore(),time:0,e:150000,n:120000,ce:0,cn:0,heading:11500,target:11500,wind:2050,gale:6400,fast:1500000,rel:900,side:-1,trim:300,angle:300,helped:true,turning:STEADY,from_side:-1,missed:0,cut:1,braced_at:-1000,offing:600,status:0,leeway:0,heel:0,
+        joint:new List<int>(54,0),moods:new List<Feeling>(),f:new List<int>(8+CREW_LONG*(8+POSE_SIZE),0)};
+    for(int i=0;i<m.people.len();i+=1){u.moods.push(feeling(m.people[i].who));}return u;
+}
+int round_compass(int a){int v=a%36000;if(v<0){v+=36000;}return v;}
+int short_(int a){int v=round_compass(a);if(v>18000){v-=36000;}return v;}
+int heading_of(Underway u){return u.heading/10;}
+// The wind she feels: how strong, and from where on the bow, positive to starboard.
+int felt(Underway u){int r=g_signed(u.wind-heading_of(u));int v=u.fast/1000;int ax=u.gale*g_cos(r)/1000+v;int ay=u.gale*g_sin(r)/1000;return m_isqrt(ax*ax+ay*ay);}
+int felt_from(Underway u){int r=g_signed(u.wind-heading_of(u));int v=u.fast/1000;int ax=u.gale*g_cos(r)/1000+v;int ay=m_abs(u.gale*g_sin(r)/1000);int b=g_bearing(ay,ax);if(r<0){return -b;}return b;}
+export int trim_for(int rel){return m_clamp(m_abs(rel)*62/100-130,120,800);}
+export int drawing(Underway u){int off=m_abs(u.angle-trim_for(u.rel));return m_clamp(1040-off*off/55,0,1000);}
+
+// 1 helm by v tenths of a degree, 2 trim by v, 3 tack, 4 the crew trim for you, 5 helm to v, 6 wear round: stern through the wind.
+export void order(Underway u,int what,int v){
+    if(u.status!=0){return;}
+    if(what==1&&u.turning==STEADY){u.target=round_compass(u.target+m_clamp(v,-300,300)*10);}
+    if(what==2){u.helped=false;u.trim=m_clamp(u.trim+m_clamp(v,-200,200),80,850);}
+    if(what==4){u.helped=v!=0;}
+    if(what==5&&u.turning==STEADY){u.target=round_compass(v*10);}
+    if((what==3||what==6)&&u.turning==STEADY){int r=g_signed(u.wind-heading_of(u));int now=1;if(r<0){now=-1;}u.from_side=now;u.missed=0;
+        // The new course has the wind as far on the other bow as this kind of rig can hold it.
+        u.target=round_compass((u.wind+now*close_hauled(u.make))*10);u.turning=TACKING;if(what==6){u.turning=WEARING;}}
+}
+// Which way, and how far, the helm still has to take her: through the wind when tacking, away from it when wearing.
+int still_to_go(Underway u){
+    int d=short_(u.target-u.heading);if(u.turning==STEADY){return d;}
+    // Seen from the wind she is on one side of it now and must end on the other, by way of the bow or the stern.
+    int want=u.from_side;if(u.turning==WEARING){want=-want;}if(m_abs(d)<400){return d;}if(want>0&&d<0){d+=36000;}if(want<0&&d>0){d-=36000;}return d;
+}
+export void sail_on(Underway u){
+    if(u.status!=0||u.time>=360000){return;}u.time+=1;Make m=u.make;
+    u.gale=6400+(soft(u.time,40,310)-512)*1700/1024;u.wind=2050+(soft(u.time,900,900)-512)*110/1024;
+    // She turns in a circle some two and a half lengths in radius, so the slower she goes the slower she turns.
+    int v=u.fast/1000;int way=m_max(m_abs(v)*229/m.long_,2);int left=still_to_go(u);
+    u.heading=round_compass(u.heading+m_clamp(left,-way,way));if(u.turning!=STEADY&&m_abs(left)<=way){u.turning=STEADY;}
+    u.rel=felt_from(u);int a=m_abs(u.rel);
+    // Missing stays: she has stopped before her bow was through the wind, and falls back on the tack she came from.
+    if(u.turning==TACKING&&v<260&&u.missed==0){int r=g_signed(u.wind-heading_of(u));bool through=(r>0)!=(u.from_side>0);if(!through){u.missed=u.time;u.turning=STEADY;u.target=round_compass((u.wind-u.from_side*close_hauled(m))*10);}}
+    if(u.helped){u.trim=trim_for(u.rel);}int side=-1;if(u.rel>0){side=1;}
+    if(side!=u.side&&a>40&&a<1760){u.side=side;u.braced_at=u.time;}
+    u.angle=g_toward(u.angle,u.trim,4);int cut=2;if(u.angle<275){cut=0;}else if(u.angle<500){cut=1;}
+    // A little play either way, so that the yards are not swung to and fro in a wavering wind.
+    if(cut!=u.cut&&(u.angle<255||(u.angle>295&&u.angle<480)||u.angle>520)){u.cut=cut;u.braced_at=u.time;}
+    int blow=felt(u);int force=driven_by(m,blow,a,drawing(u));int hold=drag_at(m,m_abs(v));if(v<0){hold=-hold*3;}
+    // A tenth more than her own weight: the water that goes with her.
+    u.fast=m_clamp(u.fast+(force-hold)*90909/(m.kg/1000+1)/1000,-600000,6000000);v=u.fast/1000;
+    int push=blow/100*(blow/100)/100;int lies=m_clamp(m.lean*push/100*made_good(a)/1000*(300+drawing(u)*7/10)/1000,0,330);u.heel=u.heel+(lies*573/10*u.side-u.heel)/18;
+    // A round old ship slides away to leeward when she is close to the wind, the more the slower she goes.
+    u.leeway=m_clamp(made_good(a)*push/m_max(v/20+20,20)*170/1000,0,250)*-u.side;
+    int track=g_norm(heading_of(u)+u.leeway);int ne=u.ce+v*g_sin(track);int nn=u.cn+v*g_cos(track);u.e+=ne/10000;u.n+=nn/10000;u.ce=ne%10000;u.cn=nn%10000;
+    if(u.time%10==0){u.offing=-inland(u.shore,u.e/1000,u.n/1000);if(u.offing<60){u.status=2;u.fast=0;}if(m_abs(u.e)>6500000||m_abs(u.n)>6500000){u.status=3;}}
+}
+// Her people are hauling on the braces for some twelve seconds after the yards begin to come round.
+export bool bracing(Underway u){return u.time-u.braced_at<120||u.turning!=STEADY;}
+export int told_of(Underway u,int i){
+    if(i==0){return u.e;}if(i==1){return u.n;}if(i==2){return u.heading;}if(i==3){return u.fast/1000;}if(i==4){return u.rel;}if(i==5){return u.trim;}if(i==6){return trim_for(u.rel);}if(i==7){return u.angle;}
+    if(i==8){return u.heel;}if(i==9){return u.side;}if(i==10){return u.cut;}if(i==11){if(drawing(u)<250||m_abs(u.rel)<400){return 1;}return 0;}if(i==12){return u.turning;}if(i==13){return u.time;}if(i==14){return u.status;}
+    if(i==15){return u.target;}if(i==16){return u.wind;}if(i==17){return u.gale;}if(i==18){return u.offing;}if(i==19){return drawing(u);}if(i==20){if(u.helped){return 1;}return 0;}if(i==21){return u.missed;}if(i==22){return u.leeway;}
+    if(i==23){return u.make.long_;}if(i==24){return u.make.beam;}if(i==25){return u.make.high;}if(i==26){return u.make.people.len();}return 0;
+}
+// Her people as they are at a hundredth of a second: for each, whose pack, x y z, heading in millidegrees, what they are doing, two spare, then the pose.
+export void people_at(Underway u,int centi){
+    int now=u.time*10+centi;int n=m_min(u.make.people.len(),CREW_LONG);u.f[0]=n;
+    for(int i=0;i<n;i+=1){Sailor s=u.make.people[i];int o=8+i*(8+POSE_SIZE);int kind=s.kind;
+        // Those at the braces haul on the side the yards are going to, and stand by on the other.
+        if(kind==HAUL&&(!bracing(u)||(s.z>0)!=(u.side>0))){kind=STAND;}
+        Build b=crew_build(s.who);Posture p=at_task(actor(s.who,b),kind,now+i*517,p3(s.x,s.y,s.z),s.turned,s.lead);int dz=0;if(!holding(kind)){int a=u.heel*4096/360000;dz=m_sin(a)*m_cos(s.turned)/16384;p=p.balance(m_sin(a)*m_sin(s.turned)/16384,dz,false);}
+        p.solve(u.joint,0,b);int grip=110;if(kind==HAUL){grip=1000;}else if(kind==HELM){grip=560;}
+        List<int> m=carried_by(u.joint,0,grip,wave(now,390+i*7,i*700)/16,u.moods[i].face(kind,now,512));
+        u.f[o]=s.who;u.f[o+1]=s.x;u.f[o+2]=s.y;u.f[o+3]=s.z;u.f[o+4]=s.turned*360000/4096;u.f[o+5]=kind;for(int k=0;k<POSE_SIZE;k+=1){u.f[o+8+k]=m[k];}}
+}
+// The line in front of somebody at the braces: up from the pin through their hands, and on to its block. end: 0 at the pin, 1 above their hands, 2 the block.
+export int line_of(Underway u,int i,int end,int axis){Sailor s=u.make.people[i];if(s.kind!=HAUL){return 0;}int out_=1;if(s.z<0){out_=-1;}P3 p=p3(s.x,s.y+760,s.z+out_*265);if(end==1){p.y=s.y+1980;}if(end==2){p=s.lead;}if(axis==0){return p.x;}if(axis==1){return p.y;}return p.z;}
+// Dolphins, now and again, and an albatross: keel-k7's windward. what: 0 east, 1 north, 2 up, 3 heading, 4 pitch, 5 roll.
+export int company(Underway u,int who,int what,int centi){return wild_at(u.time*10+centi,u.e,u.n,heading_of(u),u.side,u.wind,who,what);}
+export List<int> company_pose(Underway u,int who,int centi){return wild_pose(u.time*10+centi,u.e,u.n,heading_of(u),u.side,u.wind,who);}
