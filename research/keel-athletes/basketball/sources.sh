@@ -18,4 +18,4 @@ S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEE
 READS_="$MADE_/form.cap $MADE_/taken.cap $ATHLETES_/football/game/acted.cap"                       # what somebody does, written down by one program for another to draw
 ACTING="$SET $MADE_/taken.cap $ATHLETES_/football/game/acted.cap"                                 # who works it out
 TRAINED="$ACTING $N/lib/drills.cap"                                              # and who works out a drill
-CAST="$(leaving "doing breathing borne tape likeness" $(bare $WHO_) $TRAINING) $READS_ $NET_/lib/court.cap $NET_/lib/squad.cap $N/lib/court.cap $N/lib/squad.cap $N/lib/team.cap $ATHLETES_/lib/anyone.cap $ATHLETES_/lib/sender.cap $ATHLETES_/lib/carry.cap"      # and who draws them, whole people
+CAST="$(leaving "form roles cap gait" $(leaving "doing breathing borne tape likeness" $(bare $WHO_) $TRAINING) $READS_ $NET_/lib/court.cap $NET_/lib/squad.cap $N/lib/court.cap $N/lib/squad.cap $N/lib/team.cap $ATHLETES_/lib/anyone.cap $ATHLETES_/lib/sender.cap $ATHLETES_/lib/carry.cap)"      # and who draws them, whole people

@@ -48,7 +48,7 @@ Dribbling with the right hand and with the left, crossing over, dribbling throug
 - Each rule is put to the referee both kept and broken.
 - In a match nobody runs, leaps or throws beyond his own ability, and points, shooting and lost balls come out near the NBL's averages.
 - In the moves: the hand is on the ball for as long, and at the heights, that were measured for a dribble; both hands reach it; no elbow or wrist bends further than one does; the ball leaves the shooter within three hundredths of the height measured.
-- In every drill: the watch finds nothing a body cannot do, each hand that has the ball is on it, the ball leaves a hand within 3 m/s of what the push made of it (0.5 in the shot), left-handed drills use the left hand only, and shots go in.
+- In every drill: the watch finds nothing a body cannot do, the limits every Keel body is held to as it is drawn (`lib/limits.cap`) change nothing that shows, there or in the play, each hand that has the ball is on it, the ball leaves a hand within 3 m/s of what the push made of it (0.5 in the shot), left-handed drills use the left hand only, and shots go in.
 - In the play: planted feet stay put, hands stay on the ball, no elbow jumps, nobody touches anybody, the watch that every sport shares (`lib/possible.cap`) finds nothing a body cannot do, both feet are behind the arc, and the shot goes in.
 - In every arena: each row sees over the head in front, the seats come within six in a hundred of the number published, and the lines drawn are the lines the referee judges by.
 

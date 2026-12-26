@@ -57,8 +57,6 @@ P3 swept_(P3 a0,P3 b0,P3 c0,P3 d0,int t0,int t1,int t2,int t3,int t){
 // ---- the same thing the other way about: left for right
 export Stance mirrored(Stance a){Stance p=standing_pose();for(int k=0;k<12;k+=1){int v=a.n[k];int e=0;if(k>2){e=a.n[63+k];}if(k==0||k==3||k==5||k==6||k==8||k==9||k==11){v=-v;e=-e;}p.n[k]=v;if(k>2){p.n[63+k]=e;}}for(int s=0;s<2;s+=1){for(int k=0;k<27;k+=1){int v=a.n[12+(1-s)*27+k];if(k%3==0&&(k<21||k>23)){v=-v;}p.n[12+s*27+k]=v;}}return p;}
 // ---- the body as bones only, which is quick
-export List<int> no_thews_(){return new List<int>(64,0);}
-export Rig boned(Physique b,Stance p){At_ ch=p.frame_(1);At_ hd=within_reach(ch,p.frame_(2));return rigged_(b,p,hd,no_thews_());}
 // Between the shoulders, which is where a held thing is measured from.
 export P3 mid_shoulders(Physique b,Rig r){return r.chest.put(0,b.tall*(1000-b.legs)/1000*PER_MM*338/1000,0);}
 // Where a rod lies in a closed hand: out from the bones of the palm by its own thickness and the flesh.
@@ -76,9 +74,6 @@ export int reach_(Physique b,Stance p,int s,P3 want,P3 along,P3 hint,int rad){
 // about 60 degrees back, 60 forward, 20 towards the thumb and 30 the other way, and 80 of twist either way (round figures for grown people, after the American Academy of Orthopaedic Surgeons' ranges).
 export P3 palm_on(int s,Grip g,P3 along,P3 face){int hand=1;if(s==0){hand=-1;}int a=g.turn*WHOLE_TURN/360;P3 f=one_long(face);int w=dot_(f,along);f=one_long(p3(f.x-((along.x*w)>>20),f.y-((along.y*w)>>20),f.z-((along.z*w)>>20)));P3 u=across_both(along,f);return one_long(spun_(f,p3(u.x*hand,u.y*hand,u.z*hand),turn_sine_((a+WHOLE_TURN)&65535),turn_cosine_((a+WHOLE_TURN)&65535)));}
 export P3 fingers_on(int s,Grip g,P3 along,P3 palm){P3 d=across_both(palm,along);if(s==0){d=less_(d);}int a=g.slant*WHOLE_TURN/360;return one_long(spun_(d,along,turn_sine_(a),turn_cosine_(a)));}
-// What a wrist and forearm are asked for, 1/1024 of the sine of each: back is over 0, forward under; to the little finger over, to the thumb under; the thumb turned out over (palm up), in under.
-export struct Wrist { int back;int down;int twist; }
-export Wrist wrist_of(int s,P3 upper,P3 fore,P3 hand,P3 palm){P3 thumb=across_both(hand,palm);if(s==0){thumb=less_(thumb);}int w=dot_(thumb,fore);P3 t=one_long(p3(thumb.x-((fore.x*w)>>20),thumb.y-((fore.y*w)>>20),thumb.z-((fore.z*w)>>20)));P3 hinge=across_both(fore,upper);if(s==0){hinge=less_(hinge);}return new Wrist{back:dot_(fore,palm)>>10,down:dot_(fore,thumb)>>10,twist:dot_(t,hinge)>>10};}
 export int past_(int v,int lo,int hi){if(v<lo){return lo-v;}if(v>hi){return v-hi;}return 0;}
 export int strain_(int s,P3 upper,P3 fore,P3 hand,P3 palm,P3 q,P3 hint){Wrist w=wrist_of(s,upper,fore,hand,palm);int a=past_(w.back,-600,820);int b=past_(w.down,-300,480);int bent=m_clamp(1024-(dot_(upper,fore)>>10),0,512)*2;int c=past_(w.twist,-960,960);
     // a wrist folded right over has a small sine as well
