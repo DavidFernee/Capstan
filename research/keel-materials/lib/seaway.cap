@@ -1,0 +1,20 @@
+// What a regular swell does to a ship that meets it end on: how often it comes, how far it lifts her and how far it pitches her.
+//
+//   wave_takes(q_int(30))                                  how many seconds a wave 30 m long from crest to crest takes to pass a fixed place, in deep water
+//   met_every(q_int(30),q_int(3))                          and to pass a ship that sails to meet it at 3 metres a second; less than nought, running before it. FULL if she keeps pace with it
+//   heaves_her(q_int(16),q_int(30))                        a ship 16 m long rises and falls by such a share of the wave's
+//   pitches_her(q_int(16),q_int(30))                       and pitches by such a share of its steepest slope
+//   wave_steep(q_int(1),q_int(30))                         that slope, degrees, of a wave 1 m high from trough to crest
+//
+// Lengths metres, speeds metres a second, times seconds. Any argument from -1,000,000 to 1,000,000 is safe. Allocates nothing. Needs real.cap and load.cap.
+//
+// HOW. Textbook, for low waves in deep water. The ship is a box that floats at every moment as if the water stood still, the waves not bent by her: right for waves much longer than she is, and too much for short ones. She comes to rest between trough and crest a quarter of a wave out of step: level as she is highest.
+// LEFT OUT: her own weight and the water that moves with her, by which she goes further when waves come as often as she would pitch by herself, and hardly at all when they come much oftener; that her ends are finer than a box; waves from the side; a real sea, which is no regular swell, and in which one wave in a thousand is nearly twice as high as what sailors call its height.
+const int SEAWAY_LN_G=612854447;const int SEAWAY_PI=843314857;const int SEAWAY_DEGREES=15380218700;                 // 57.29578
+export int wave_takes(int long_){if(long_<=0){return 0;}return up((LN_2+LN_PI+lg(long_)-SEAWAY_LN_G)/2);}
+export int met_every(int long_,int speed){if(long_<=0){return 0;}int t=wave_takes(long_);int runs=up(lg(long_)-lg(t));int all=runs+q_clamp(speed,-q_int(1000),q_int(1000));if(q_abs(all)<Q_ONE/1000){return FULL;}return up(q_min(lg(long_)-lg(q_abs(all)),LN_FULL));}
+export int wave_steep(int high,int long_){if(high<=0||long_<=0){return 0;}return q_min(q_mul(up(q_min(lg(high)-lg(long_)+LN_PI,LN_8)),SEAWAY_DEGREES),q_int(90));}
+// Half the ship's length over the wave's, as an angle: past half a turn she spans more than a whole wave, and hardly moves.
+int spans_(int ship,int wave){if(ship<=0){return 0;}if(wave<=0){return SEAWAY_PI;}return q_min(up(q_min(lg(ship)-lg(wave)+LN_PI,LN_8)),SEAWAY_PI);}
+export int heaves_her(int ship,int wave){int x=spans_(ship,wave);if(x<Q_ONE/50){return Q_ONE-q_mul(x,x)/6;}return q_clamp(q_div(quick_sine(x),x),0,Q_ONE);}
+export int pitches_her(int ship,int wave){int x=spans_(ship,wave);int s=q_mul(x,x);if(x<Q_ONE/2){return Q_ONE-s/10+q_mul(s,s)/280-q_mul(s,q_mul(s,s))/15120;}return q_clamp(q_div(3*(quick_sine(x)-q_mul(x,quick_cosine(x))),q_mul(x,s)),0,Q_ONE);}

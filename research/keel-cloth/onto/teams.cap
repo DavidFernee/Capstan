@@ -1,0 +1,20 @@
+// Invented teams and what they wear: a design, and the cut of the cloth it goes on. Our own designs; no club, sponsor or maker is meant by any of them.
+//   List<Garb> on_=kit_for(a.b,kit);      0 a sleeveless jumper, 1 a shirt with sleeves, 2 a netball dress, 3 a basketball vest, 4 women's football, close-fitting over a sports bra; shorts first, then what goes over them
+export Athlete chosen_(int who,Paints p){return anyone(who,p);}
+export Design_ team_of(int kit){if(kit==4){return new Design_{design:1,weave:0,a:0x1E5A5E,b:0xF2E3C6,c:0xE8743B,number:11,wet:2};}if(kit==1){return new Design_{design:4,weave:1,a:0x0F6E63,b:0x0B3B46,c:0xF1C24B,number:8,wet:3};}if(kit==2){return new Design_{design:5,weave:0,a:0x6B2C91,b:0x2A1746,c:0xF4F1EA,number:7,wet:2};}if(kit==3){return new Design_{design:5,weave:1,a:0xE9E6DD,b:0xC2491D,c:0x1D2B44,number:23,wet:3};}return new Design_{design:2,weave:0,a:0x16325C,b:0xE7E2D3,c:0xB8322B,number:14,wet:4};}
+export List<Garb> kit_for(Physique b,int kit){Design_ d=team_of(kit);Design_ s=new Design_{design:5,weave:2,a:d.a,b:d.b,c:d.c,number:0,wet:0};if(kit==1){s.a=d.b;s.b=d.a;}if(kit==0){s.a=0xE7E2D3;s.b=d.a;}List<Garb> l=new List<Garb>();
+    if(kit==4){s.a=0x1E3437;s.b=d.c;s.design=0;l.push(garb(close_shorts(b),b,SHORTS,s));l.push(garb(cut_guernsey(b),b,JERSEY,d));}
+    else if(kit==2){s.a=d.b;s.design=0;l.push(garb(cut_shorts(b,4,150,0),b,SHORTS,s));l.push(garb(cut_vest(b,7,150,84,80,110),b,DRESS,d));}
+    else if(kit==1){l.push(garb(cut_shorts(b,8,235,22),b,SHORTS,s));l.push(garb(cut_top(b,12,225,-55,70),b,JERSEY,d));}
+    else if(kit==3){l.push(garb(cut_shorts(b,10,330,30),b,SHORTS,s));l.push(garb(cut_vest(b,12,55,86,92,0),b,JERSEY,d));}
+    else{l.push(garb(cut_shorts(b,7,185,16),b,SHORTS,s));l.push(garb(cut_vest(b,8,22,78,84,0),b,JERSEY,d));}
+    l[0].coarse.off=64;l[0].fine.off=64;l[1].coarse.off=130;l[1].fine.off=110;l[0].fine.stiff=90;l[1].fine.stiff=90;return l;}
+// Somebody running on: the run's two strides, joined end to end as often as it takes. ms may be before the first.
+export Stance further_(Played run,Physique b,int ms){int all_=run.m.lasts();int times=0;while(ms<0){ms+=all_;times-=1;}while(ms>=all_){ms-=all_;times+=1;}Stance p=run.at(b,ms);p.n[2]=p.n[2]+(run.hip_at(all_).z-run.hip_at(0).z)/PER_MM*times;return clear_of_cloth(p,b);}
+// Both arms up over their head, as for a high mark.
+export Stance reaching_up(Physique b){Stance p=easy(b);for(int s=0;s<2;s+=1){int o=1-2*s;p.upper_arm(s,o*26,92,26);p.forearm(s,o*4,96,24);p.hand(s,o*2,96,20);}return p;}
+// Somebody in clothes holds their arms a little further out, and more so the wider their hips are, or a hand going past the hip would catch the shirt against it.
+export Stance clear_of_cloth(Stance p,Physique b){for(int s=0;s<2;s+=1){int out=(1-2*s)*(50+m_clamp((b.fat-300)*8/100,0,44));P3 u=p.w(s,0);P3 f=p.w(s,1);P3 h=p.w(s,2);p.upper_arm(s,u.x+out*2/3,u.y,u.z);p.forearm(s,f.x+out,f.y,f.z);p.hand(s,h.x+out,h.y,h.z);}return p;}
+// Things done from standing, k sixtieths of a second in: 1 both arms go over the head, 2 a kick, 3 sitting down; and how many sixtieths each takes.
+export int how_long(int doing){if(doing==1){return 30;}if(doing==2){return 15;}return 45;}
+export Stance doing_so(Physique b,int doing,int k){Stance to=reaching_up(b);if(doing==2){to=clear_of_cloth(kicking(),b);}if(doing==3){to=sitting();}int n=how_long(doing);return stance_between(easy(b),to,m_min(k,n),n);}

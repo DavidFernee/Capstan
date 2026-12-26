@@ -1,0 +1,17 @@
+// What is felt, against what must be so: a thing at rest is held up by its own weight, and rubs as much as it must.
+Rigid block(int grip){Rigid b=solid_block(si(2,1),si(1,10),si(1,20),si(1,10));b.grip=grip;return b;}
+World flat(){World w=world(240);w.slope(0,si(6,10));return w;}
+int main(){
+    List<Tainted> a=args(1,12,16);if(a.len()==1){int n=200;if(a[0]=="long"){n=20000;}World w=flat();int i=w.add(block(F_ONE));w.bodies[i].put(0,si(1,20),0);w.load();Felt f=felt(8);for(int k=0;k<n;k+=1){w.step();f.read(w,i);}println($"{f.count}");return 0;}
+    Tester t=new Tester{passed:0,failed:0};int g=qn(980665,100000);Felt f=felt(16);
+    World w=flat();int low=w.add(block(si(6,10)));int high=w.add(block(si(6,10)));w.bodies[low].put(0,si(1,20),0);w.bodies[high].put(0,si(3,20),0);w.load();w.run(480);
+    f.read(w,high);t.near(f_to_q(f.push_y),2*g,1000,"2 kg lying on another block is pushed up by its weight, N");t.that(f.count>=3&&f.at[0].other==low,$"it touches the block below, in {f.count} places");
+    f.read(w,low);t.near(f_to_q(f.push_y),2*g,1000,"the lower block: the ground's push less the upper's, N");int ground=0;for(int i=0;i<f.count;i+=1){if(f.at[i].other==0){ground+=f.at[i].press;}}t.near(f_to_q(ground),4*g,1000,"and the ground alone bears both, N");
+    // Lying still on a slope of 20 degrees with friction 0.6: m g cos presses, m g sin rubs.
+    World s=world(240);int tilt=si(3490658504,10000000000);s.slope(tilt,si(6,10));int b=s.add(block(si(6,10)));Rigid r=s.bodies[b];int c=q_to_f(q_cos(f_to_q(tilt)));int d=q_to_f(q_sin(f_to_q(tilt)));r.put(f_mul(d,si(1,20)),f_mul(c,si(1,20)),0);r.turned(0,0,F_ONE,-tilt);s.load();s.run(480);f.read(s,b);
+    t.near(f_to_q(f.press),q_mul(2*g,f_to_q(c)),1000,"on a slope of 20 degrees: pressing, N");t.near(q_mul(f_to_q(f.push_y),f_to_q(d))-q_mul(f_to_q(f.push_x),f_to_q(c)),q_mul(2*g,f_to_q(d)),5000,"and held back along it, all places together, N");
+    // Sliding along the flat: friction times what presses, whichever way it goes.
+    World l=flat();int k=l.add(block(si(6,10)));l.bodies[k].put(0,si(1,20),0);l.load();l.run(240);l.bodies[k].vx=si(3,1);l.run(24);f.read(l,k);t.near(f_to_q(f.push_x),-q_mul(2*g,qn(6,10)),5000,"sliding: held back by 0.6 of its weight, N");
+    // A thing as heavy as a ship: the same, with no number running out.
+    World h=flat();Rigid big=solid_block(si(72000,1),si(6,1),si(1,1),si(2,1));int q=h.add(big);big.put(0,si(1,1),0);h.load();h.run(240);f.read(h,q);t.near(f_to_q(f.push_y)/1000,72*g,1000,"72 tonnes lying on the ground, kN");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

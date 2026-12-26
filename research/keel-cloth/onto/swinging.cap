@@ -1,0 +1,24 @@
+// Keel cloth: onto, swinging. A tied tail of research/keel-hair through a stride that repeats: hung from the head as the head really moves, and grown again for each picture.
+// The tail is that library's own elastic rod. Here it is given the head's acceleration, the lean of the head and the air she runs into, stride after stride until one is like the next.
+// Left out: the turning of the head, which in a run is small, and what a raised arm would do to a tail that reached it. The hair lies on the shoulders of the rest pose.
+export struct Swinging { Hairdo d;Sculptor s;int rgb;int seed;List<P3> pulls;P3 down;Weather air_;int apart;
+    // On through one picture's time to the next, the pull between them held steady.
+    void onward(int i){int n=self.pulls.len();P3 a=self.pulls[i%n];P3 b=self.pulls[(i+1)%n];self.d.moved(self.down.x-(a.x+b.x)/2,self.down.y-(a.y+b.y)/2,self.down.z-(a.z+b.z)/2,0);self.d.live(self.air_,self.apart);}
+    void strides(int many){for(int k=0;k<many;k+=1){for(int i=0;i<self.pulls.len();i+=1){self.onward(i);}}}
+    // Where the end of the tail is, from the head, 1/16 mm: forward is less, up is more, and her left is more.
+    P3 end_of(){List<Tie> l=self.d.ties();if(l.len()>0){if(let r=l[0].rope){return r.at_(r.n-1);}}return p3(0,0,0);}
+    Carved now_(){return ribbons_of(self.d.grown(130,self.seed),self.s,self.rgb,self.seed);}
+}
+// The stride, of the sixth to the twentieth, that ends most nearly as it began, so that a film of it has no jump: how many come before it.
+export int steadiest(Swinging g){int best=5;int least=1<<40;g.strides(5);P3 a=g.end_of();for(int k=5;k<20;k+=1){for(int i=0;i<g.pulls.len();i+=1){g.onward(i);}P3 b=g.end_of();int far=far_apart(a,b);if(far<least){least=far;best=k;}a=b;}println($"tail: stride {best+1}, {least/16} mm from closing");return best;}
+// heads: how her head is at each picture of one stride, `apart` hundredths of a second from one to the next, not counting the ground she covers. k and s: her skull and head in the pose that she is made in.
+export Swinging swinging(Turnout w,Sculptor s,Skull k,List<At_> heads,int apart){Hairdo d=do_hair(k,find_style(w.style),dry_hair(hair_type(w.coil)),14);List<P3> l=new List<P3>();int n=heads.len();for(int i=0;i<n;i+=1){l.push(pull_at_(heads,i,apart));}
+    P3 a=s.f.back(p3(s.f.o.x+w.air.x,s.f.o.y+w.air.y,s.f.o.z+w.air.z));int blows=whole_root_(a.x*a.x+a.z*a.z)/10;Weather air_=fine();if(blows>40){air_=air_.windy(m_min(blows,2500),turn_of(-a.z,a.x));}
+    return new Swinging{d:d,s:s,rgb:w.rgb,seed:w.l.seed,pulls:l,down:k.down,air_:air_,apart:apart};}
+// Her bones at each moment of a stride, her hips rising and falling as they do in the stride itself. `posed_as` alone stands her on her lower foot, and off the ground that goes up and down with the tilt of her feet, faster than anybody falls.
+// No sole goes below the ground while a foot is down; it may be a few millimetres over it.
+export List<Rig> run_through(Physique b,List<List<int>> poses,List<int> steps){List<Rig> l=new List<Rig>();int over=-(1<<40);for(int t=0;t<poses.len();t+=1){List<int> j=arms_opened(poses[t],steps);Stance p=posed_as(j);Rig r=rigged(b,p);if(p.up<12){over=m_max(over,r.pelvis.o.y-j[1]*PER_MM);}l.push(r);}
+    for(int t=0;t<l.len();t+=1){l[t].shift(0,poses[t][1]*PER_MM+over-l[t].pelvis.o.y,0);}return l;}
+// What a hair feels pulling on it in the head's own frame, mm/s2: its weight, less how the head speeds up. x is backwards, y up, z her left, as that library has them.
+P3 pull_at_(List<At_> heads,int i,int apart){int n=heads.len();P3 a=heads[(i+n-1)%n].o;At_ h=heads[i];P3 b=heads[(i+1)%n].o;int per=PER_MM*apart*apart;int x=-(a.x+b.x-2*h.o.x)*10000/per;int y= -9810-(a.y+b.y-2*h.o.y)*10000/per;int z=-(a.z+b.z-2*h.o.z)*10000/per;
+    return p3(-((h.z.x*x+h.z.y*y+h.z.z*z)>>20),(h.y.x*x+h.y.y*y+h.y.z*z)>>20,(h.x.x*x+h.x.y*y+h.x.z*z)>>20);}

@@ -183,7 +183,7 @@ export Carved nail_of(Fleshed s,int d){Bones b=s.h.bones_();int a=3;if(d>0){a=pi
     At_ t=s.f[a];int n=40;int m=40;int e=14;int r0=16;int wide=m+e*2+1;int tall=n+r0+1;List<int> high=new List<int>(wide*tall,0);List<int> along=new List<int>(wide*tall,0);int from=l*50/100;int long_=l*49/100-2;P3 mid=t.put(0,-s.u(l*72/100),0);s.c.choose(mid.x,mid.y,mid.z,s.u(l*3/2));
     for(int j=0;j<wide;j+=1){int v=nail_v(j,m,e);int inside=m_clamp(v,-1000,1000);int round_=inside*inside/1000;for(int i=0;i<tall;i+=1){int o=i*wide+j;int k=i-r0;int tip=m_max(k-n*6/10,0)*1000/(n*4/10);int root=m_clamp((n*3/10-k)*1000/(n*3/10),0,1000);
         // round at the root, and at the tip as most people cut them
-        int y=from+long_*k/n+root*round_/1000*l*10/100000-tip*round_/1000*l*10/100000*(400+round_*600/1000)/1000;along[o]=y;high[o]=out_to(s,t,v*turn/1000,y,w*3);}}
+        int y=from+long_*k/n+root*round_/1000*l*10/100000-tip*round_/1000*l*10/100000*(400+round_*600/1000)/1000;along[o]=y;high[o]=worn_out_to_(s,t,v*turn/1000,y,w*3);}}
     // The flesh is found by feel, to a tenth of a millimetre or so, and a nail is far smoother than that.
     for(int k=0;k<4;k+=1){List<int> was=new List<int>();for(int o=0;o<high.len();o+=1){was.push(high[o]);}for(int i=0;i<tall;i+=1){int up=m_max(i-1,0)*wide;int down=m_min(i+1,tall-1)*wide;for(int j=0;j<wide;j+=1){int left_=m_max(j-1,0);int right_=m_min(j+1,wide-1);int o=i*wide+j;high[o]=(was[o]*4+was[up+j]+was[down+j]+was[i*wide+left_]+was[i*wide+right_])/8;}}}
     List<int> flesh_=new List<int>();for(int o=0;o<high.len();o+=1){flesh_.push(high[o]);}
@@ -204,7 +204,7 @@ export Carved nail_of(Fleshed s,int d){Bones b=s.h.bones_();int a=3;if(d>0){a=pi
     size_up(f);return f;}
 int nail_v(int j,int m,int e){int v=(j-e)*2000/m-1000;if(j<e){v=-1000-(e-j)*46;}if(j>m+e){v=1000+(j-m-e)*46;}return v;}
 // One corner of that net: `high` out from the middle of the bone and `along` it, and which way it faces, taken from its neighbours'.
-void corner_of_nail(Carved f,Fleshed s,At_ t,List<int> high,List<int> along,int wide,int tall,int i,int j,int fine,int lower,int i_least,int j_least,int j_most){int o=i*wide+j;int e=fine*(WHOLE_TURN/360)/1000;int r=high[o]-lower;int c=fine_cos(e)>>10;int z=fine_sin(e)>>10;P3 p=t.put(s.u(r*c/16384),-s.u(along[o]),s.u(r*z/16384));f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);
+void corner_of_nail(Carved f,Fleshed s,At_ t,List<int> high,List<int> along,int wide,int tall,int i,int j,int fine,int lower,int i_least,int j_least,int j_most){int o=i*wide+j;int e=fine*(WHOLE_TURN/360)/1000;int r=high[o]-lower;int c=turn_cosine_(e)>>10;int z=turn_sine_(e)>>10;P3 p=t.put(s.u(r*c/16384),-s.u(along[o]),s.u(r*z/16384));f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);
     int i0=m_max(i-2,i_least);int i1=m_min(i+2,tall-1);int j0=m_max(j-2,j_least);int j1=m_min(j+2,j_most);
     int lean=(high[i1*wide+j]-high[i0*wide+j])*1000/16/m_max(along[i1*wide+j]-along[i0*wide+j],1);int round_=(high[i*wide+j1]-high[i*wide+j0])*1000/m_max(high[o]*(j1-j0)*5/100,1);
     // out, less what it rises going round, and along
@@ -216,7 +216,7 @@ int off_nail(int x,int y,int z,int w,int l,int turn){if(x<=0&&m_abs(z)<2){return
 // Degrees round from the back of the bone.
 int turned_from(int x,int z){int a=m_abs(z);int b=m_abs(x);int e=0;if(a+b==0){return 0;}if(a<b){int q=a*1000/b;e=q*(57-q*12/1000)/1000;}else{int q=b*1000/a;e=90-q*(57-q*12/1000)/1000;}if(x<0){e=180-e;}if(z<0){e=-e;}return e;}
 // How far from the middle of a bone its flesh goes, at so many degrees round from its back and so far along it: tenths of a millimetre.
-int out_to(Fleshed s,At_ t,int degrees,int y,int most){int e=degrees*WHOLE_TURN/360;int cx=fine_cos(e)>>10;int cz=fine_sin(e)>>10;int lo=0;int hi=most*16;for(int k=0;k<12;k+=1){int r=(lo+hi)/2;P3 p=t.put(s.u(r*cx/128)/128,-s.u(y),s.u(r*cz/128)/128);if(s.c.look(p.x,p.y,p.z)<0){lo=r;}else{hi=r;}}return lo;}
+int worn_out_to_(Fleshed s,At_ t,int degrees,int y,int most){int e=degrees*WHOLE_TURN/360;int cx=turn_cosine_(e)>>10;int cz=turn_sine_(e)>>10;int lo=0;int hi=most*16;for(int k=0;k<12;k+=1){int r=(lo+hi)/2;P3 p=t.put(s.u(r*cx/128)/128,-s.u(y),s.u(r*cz/128)/128);if(s.c.look(p.x,p.y,p.z)<0){lo=r;}else{hi=r;}}return lo;}
 // The hair of the forearm and, thinly, of the back of the hand: each a flat thread leaning towards the little finger's side.
 export Carved down_of(Fleshed s){Carved o=carved();int part=o.part(OF_HAIR,1,0);Carved f=s.skin;int n=f.tri.len()/3;At_ arm=s.f[ON_ARM];At_ palm=s.f[0];int seed=s.p.seed;
     for(int t=0;t<n;t+=1){if(dice(t,seed+3)>14){continue;}int a=f.tri[t*3]*3;P3 p=p3(f.pos[a],f.pos[a+1],f.pos[a+2]);P3 q=arm.back(p);P3 u=p3(f.nor[a]*64,f.nor[a+1]*64,f.nor[a+2]*64);bool on=q.y>14*PER_MM;P3 g=palm.back(p);int fx=dot_(u,arm.x);if(!on){fx=dot_(u,palm.x);if(g.y< -62*PER_MM||g.z>6*PER_MM||dice(t,seed+4)>330){continue;}}if(fx< -WHOLE/4+dice(t,seed+5)*300){continue;}

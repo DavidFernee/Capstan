@@ -1,0 +1,75 @@
+// Keel Football: stepped. The physics pushes a player about by the hips while they get up, stagger or are held, and their feet go along under them, over the grass. A person's do not: a foot stands where it was put until the body has
+// gone too far from it, and then it is picked up and put down again. Before a contest is kept, each foot that slides is given real steps instead. The hips, and all above them, stay where the physics has them.
+//
+//   made_whole(t);                 the lot, for a contest
+//   stepped(t.a,t.met_at);         one player; nothing before they met: a run has its own footfalls
+//
+// The times and lengths are chosen by eye, from how somebody shuffles to keep their balance.
+const int OFF_BY_=110;                                                          // how far the body may go from a foot before it steps, mm
+const int STEP_LASTS_=220;                                                      // ms in the air
+const int FAR_BEHIND_=330;                                                      // a foot left this far behind steps whether the other is down or not, mm
+const int LETS_GO_=160;                                                           // ms to go back to what the physics has, once a foot is off the ground of itself
+const int SKIMS_=35;                                                            // a sole lower than this is on the ground, mm
+// What the physics has for one foot, in the world: its ankle, the way it points, whether its leg can stand, whether it is on the ground.
+struct Found_ { P3 at_;P3 way;bool stands;bool low;bool flat;bool kneels;bool slides; }
+struct Foot_ { int doing;P3 at_;P3 way;int since;P3 from_;P3 from_way;int lands; }      // 0 goes as the physics has it, 1 stood on, 2 taking a step
+P3 level_(P3 v){P3 q=p3(v.x,0,v.z);if(m_abs(v.x)+m_abs(v.z)<WHOLE/20){return p3(0,0,WHOLE);}return one_long(q);}
+P3 between_(P3 a,P3 b,int k){P3 v=partly_to(a,b,k);if(m_abs(v.x)+m_abs(v.y)+m_abs(v.z)<WHOLE/8){return b;}return one_long(v);}
+int flat_gap_(P3 a,P3 b){return far_apart(p3(a.x,0,a.z),p3(b.x,0,b.z));}
+Found_ found_(Doll d,int i,int s){Rig r=boned(d.b,d.shots[i]);P3 c=less(d.spots[i],r.pelvis.o);int h=d.b.tall*PER_MM;P3 a=r.foot[s].o;P3 way=r.foot[s].z;int heel=r.foot[s].put(0,-h*46/1000,-h*40/1000).y;int toe=r.foot[s].put(0,-h*46/1000,h*106/1000).y;
+    // Whoever is going down is not standing.
+    int falls=d.spots[m_max(i-3,0)].y-d.spots[m_min(i+3,d.spots.len()-1)].y;bool stands=r.shin[s].o.y+c.y>75*PER_MM&&d.spots[i].y>(r.leg+r.shank)*60/100&&falls<60*PER_MM&&way.y<WHOLE*50/100;return new Found_{at_:p3(a.x+c.x,a.y+c.y,a.z+c.z),way:way,stands:stands,low:m_min(heel,toe)+c.y<SKIMS_*PER_MM,flat:m_min(heel,toe)+c.y<8*PER_MM,kneels:r.shin[s].o.y+c.y<75*PER_MM,slides:false};}
+// Where the ankle is when a foot stands flat, with the end that touched left where it touched.
+P3 flat_from_(Physique b,Found_ f){int h=b.tall*PER_MM;P3 g=level_(f.way);P3 end_=f.at_;int dips=(0-f.way.y)>>10;if(dips>50){int level=whole_root_(m_max(1048576-dips*dips,0));P3 u=one_long(p3((g.x>>10)*dips,level<<10,(g.z>>10)*dips));end_=moved_on_(moved_on_(f.at_,f.way,h*106/1000),u,0-h*46/1000);end_=moved_on_(end_,g,0-h*106/1000);}return p3(end_.x,h*46/1000,end_.z);}
+// The ankle of a foot that stands with its heel so far up, turning about the toe.
+P3 heel_up_(Physique b,P3 at_,P3 g,int deg){int h=b.tall*PER_MM;int s=turn_sine_(deg*WHOLE_TURN/360)>>10;int c=turn_cosine_(deg*WHOLE_TURN/360)>>10;int far=h*106/1000;int up=h*46/1000;P3 q=moved_on_(at_,g,far-((far*c-up*s)>>10));return p3(q.x,at_.y-up+((far*s+up*c)>>10),q.z);}
+P3 pointed_(P3 g,int deg){int s=turn_sine_(deg*WHOLE_TURN/360);int c=turn_cosine_(deg*WHOLE_TURN/360)>>10;return p3((g.x*c)>>10,-s,(g.z*c)>>10);}
+// Which times on the ground are slides, and not a footfall as it should be: a tenth of a second or more, and neither end of the sole stays.
+const int IS_SLIDE_=45;                                                         // mm
+void slides_(Physique b,List<Found_> l,int from_){int n=l.len();int i=from_;while(i<n){if(!l[i].stands||!l[i].low){i+=1;continue;}int j=i;P3 a=l[i].at_;int seen=0;int far=0;while(j<n&&l[j].stands&&l[j].low){if(l[j].flat){seen+=1;P3 q=flat_from_(b,l[j]);if(seen<4){a=q;}else if(j+2<n&&l[j+1].flat&&l[j+2].flat){far=m_max(far,flat_gap_(q,a));}}j+=1;}j-=1;
+        bool any=far>IS_SLIDE_*PER_MM&&(j-i)*SHOT_>=100;for(int k=i;k<=j;k+=1){Found_ f=l[k];l[k]=new Found_{at_:f.at_,way:f.way,stands:f.stands,low:f.low,flat:f.flat,kneels:f.kneels,slides:any};}i=j+1;}}
+const int BENDS_UP_=-720000;                                                    // the cosine between shin and foot with the ankle bent up 43 degrees
+// A foot put at a place in the world and pointed a way, with the hips where they are. Which end of which foot is lowest decides how high a stance is built, so where its hips are is looked up again each time.
+void puts_(Physique b,Stance p,int s,P3 to,P3 way,P3 hips){p.foot(s,way.x,way.y,way.z);ankle_to_(b,p,s,less(to,less(hips,boned(b,p).pelvis.o)));}
+// The lowest end of a sole, over the ground.
+int sole_low_(Physique b,Stance p,int s,P3 hips){Rig r=boned(b,p);int h=b.tall*PER_MM;return hips.y-r.pelvis.o.y+m_min(r.foot[s].put(0,-h*46/1000,-h*40/1000).y,r.foot[s].put(0,-h*46/1000,h*106/1000).y);}
+// Somebody carried along fast has to get a foot out in front of them, or go over: it comes down ahead of the hips by a ninth of a second of the way they go.
+P3 moved_past_(Doll d,int i,P3 to,int fast){if(fast<900){return to;}int a=m_max(i-3,0);int e=m_min(i+3,d.spots.len()-1);P3 v=less(d.spots[e],d.spots[a]);int ms=m_max((e-a)*SHOT_,1);P3 h=d.spots[i];P3 g=one_long(p3(v.x+1,0,v.z));int ahead=long_(p3(v.x,0,v.z))*LEAD_/ms;int now=dot_(less(to,h),g);if(now>=ahead){return to;}return moved_on_(to,g,(ahead-now)*m_min(fast-900,600)/600);}
+const int LEAD_=110;                                                            // ms
+// A step comes down on its own side of the other foot, with room for both calves.
+const int ROOM_BESIDE_=150;                                                     // mm between two ankles
+P3 clear_of_other_(P3 faces,P3 to,P3 other,int s){int x=(to.x-other.x)>>2;int z=(to.z-other.z)>>2;int gap=((x*(faces.z>>10)-z*(faces.x>>10))>>8)*(1-2*s);int along=m_abs((x*(faces.x>>10)+z*(faces.z>>10))>>8);int short_=ROOM_BESIDE_*PER_MM-gap;if(short_<=0||along>600*PER_MM){return to;}return moved_on_(to,p3(faces.z,0,0-faces.x),(1-2*s)*m_min(short_,300*PER_MM));}
+export void stepped(Doll d,int met){int n=d.shots.len();if(n<3){return;}Physique b=d.b;int sole=b.tall*PER_MM*46/1000;List<List<Found_>> all_=new List<List<Found_>>();for(int s=0;s<2;s+=1){List<Found_> l=new List<Found_>();for(int i=0;i<n;i+=1){l.push(found_(d,i,s));}slides_(b,l,m_max(met+60,0)/SHOT_);all_.push(l);}
+    List<Foot_> foot=new List<Foot_>();for(int s=0;s<2;s+=1){Found_ f=all_[s][0];foot.push(new Foot_{doing:0,at_:f.at_,way:f.way,since:-100,from_:p3(0,0,0),from_way:f.way,lands:0});}
+    int level=0;for(int i=0;i<n;i+=1){Rig r=boned(b,d.shots[i]);P3 c=less(d.spots[i],r.pelvis.o);List<int> need=new List<int>();int long_=(r.leg+r.shank)*965/1000;
+        for(int s=0;s<2;s+=1){Found_ f=all_[s][i];Foot_ g=foot[s];bool ground=f.slides;int much=0;
+            if(g.doing==0&&ground&&i+2<n&&all_[s][i+1].slides&&all_[s][i+2].slides){int left=1024-smoothly_in_(m_min((i-g.since)*SHOT_*1024/LETS_GO_,1024));P3 q=flat_from_(b,f);g=new Foot_{doing:1,at_:p3(q.x+g.from_.x*left/1024,sole,q.z+g.from_.z*left/1024),way:level_(f.way),since:i,from_:f.at_,from_way:f.way,lands:i};}
+            else if(g.doing==1&&!ground){g=new Foot_{doing:0,at_:g.at_,way:g.way,since:i-1,from_:less(g.at_,f.at_),from_way:g.way,lands:i};}
+            else if(g.doing==2){if(!f.stands){g=new Foot_{doing:0,at_:g.at_,way:g.way,since:i-1,from_:less(g.at_,f.at_),from_way:g.way,lands:i};}else if(i>=g.lands){g=new Foot_{doing:1,at_:g.at_,way:g.way,since:i,from_:g.at_,from_way:g.way,lands:i};}}
+            if(g.doing==1){P3 want=flat_from_(b,f);int off=flat_gap_(want,g.at_);P3 hip=r.thigh[s].o;hip=p3(hip.x+c.x,hip.y+c.y,hip.z+c.z);much=off;if(far_apart(hip,g.at_)>long_&&off>20*PER_MM){much=off+OFF_BY_*PER_MM;}if(much<OFF_BY_*PER_MM||(i-g.since)*SHOT_<40){much=0;}}
+            foot[s]=g;need.push(much);}
+        // One at a time: the other has to hold them up, unless they are on a knee there, or are going so fast that both leave the ground.
+        int s=0;if(need[1]>need[0]){s=1;}
+        if(need[s]>0&&(foot[1-s].doing==1||all_[1-s][i].kneels||(foot[1-s].doing==0&&all_[1-s][i].low)||need[s]>FAR_BEHIND_*PER_MM)){// The faster the body goes, the quicker the step, and the further on it comes down.
+            int fast=flat_gap_(d.spots[m_min(i+5,n-1)],d.spots[i])*10/PER_MM;int lasts=STEP_LASTS_-m_min(fast,2700)*40/2700;int k=i;while(k+1<n&&k<i+(lasts+60)/SHOT_&&all_[s][k+1].stands&&all_[s][k+1].low){k+=1;}Found_ f=all_[s][k];P3 to=clear_of_other_(level_(r.pelvis.z),moved_past_(d,m_min(i+lasts/SHOT_,n-1),flat_from_(b,f),fast),foot[1-s].at_,s);Foot_ g=foot[s];if(flat_gap_(to,g.at_)>40*PER_MM){foot[s]=new Foot_{doing:2,at_:to,way:level_(f.way),since:i,from_:g.at_,from_way:g.way,lands:i+lasts/SHOT_};}}
+        Stance p=stance_between(d.shots[i],d.shots[i],0,1);bool any=false;
+        // A foot that is stood on has its whole sole down, however the shin leans; that comes and goes over an eighth of a second.
+        int to_level=0;if(foot[0].doing==1||foot[1].doing==1){to_level=1000;}level+=m_clamp(to_level-level,-160,160);if(level>p.n[75]){p.n[75]=level;any=true;}
+        for(int k=0;k<2;k+=1){Foot_ g=foot[k];Found_ f=all_[k][i];P3 to=f.at_;P3 way=f.way;P3 hip=r.thigh[k].o;hip=p3(hip.x+c.x,hip.y+c.y,hip.z+c.z);
+            if(g.doing==0){int left=1024-smoothly_in_(m_min((i-g.since)*SHOT_*1024/LETS_GO_,1024));if(left>0&&g.since>=0){to=p3(to.x+g.from_.x*left/1024,to.y+g.from_.y*left/1024,to.z+g.from_.z*left/1024);way=between_(f.way,g.from_way,left);}}
+            if(g.doing==1){int in_=smoothly_in_(m_min((i-g.since)*SHOT_*1024/120,1024));int deg=0;to=g.at_;while(deg<56&&far_apart(to,hip)>(r.leg+r.shank)*995/1000){deg+=4;to=heel_up_(b,g.at_,g.way,deg);}way=pointed_(g.way,deg);
+                // No ankle bends up further than it can: the heel comes up instead.
+                while(deg<56){Stance q=stance_between(p,p,0,1);puts_(b,q,k,to,way,d.spots[i]);if(dot_(way,one_long(q.w(k,5)))>BENDS_UP_){break;}deg+=4;to=heel_up_(b,g.at_,g.way,deg);way=pointed_(g.way,deg);}to=partly_to(g.from_,to,in_);way=between_(g.from_way,way,in_);}
+            if(g.doing==2){int u=m_clamp((i-g.since)*1024/m_max(g.lands-g.since,1),0,1024);int e=smoothly_in_(u);int lift=m_min(60*PER_MM+flat_gap_(g.from_,g.at_)/8,110*PER_MM);to=partly_to(g.from_,g.at_,e);to=p3(to.x,to.y+(((turn_sine_(u*32)>>10)*lift)>>10),to.z);P3 g2=level_(r.pelvis.z);int out=(1-2*k)*(((turn_sine_(u*32)>>10)*35*PER_MM)>>10);to=moved_on_(to,p3(g2.z,0,0-g2.x),out);way=between_(g.from_way,g.way,e);way=one_long(p3(way.x,way.y-(turn_sine_(u*32)/9),way.z));}
+            if(g.doing==0&&(g.since<0||(i-g.since)*SHOT_>=LETS_GO_)&&(i*SHOT_<met||sole_low_(b,p,k,d.spots[i])>0-8*PER_MM)){continue;}any=true;puts_(b,p,k,to,way,d.spots[i]);
+            // On its way, a foot bends up no further than the ankle does, and no part of its sole goes into the ground.
+            for(int more=0;more<8&&g.doing!=1&&dot_(one_long(p.w(k,6)),one_long(p.w(k,5)))<BENDS_UP_;more+=1){way=one_long(p3(way.x,way.y-WHOLE/10,way.z));puts_(b,p,k,to,way,d.spots[i]);}
+            int deep=sole_low_(b,p,k,d.spots[i])+4*PER_MM;if(deep<0){puts_(b,p,k,p3(to.x,to.y-deep,to.z),way,d.spots[i]);}if(dbg_()){println($"DBG {i*SHOT_} s{k} doing {g.doing} sole {sole_low_(b,p,k,d.spots[i])/PER_MM} hip {d.spots[i].y/PER_MM} off {flat_gap_(hip,to)/PER_MM} to.y {to.y/PER_MM} way {way.y*100/WHOLE} got {boned(b,p).foot[k].z.y*100/WHOLE} at.y {(boned(b,p).foot[k].o.y+hipy_(b,p,d.spots[i]))/PER_MM} dot {dot_(one_long(p.w(k,6)),one_long(p.w(k,5)))*100/WHOLE}");}}
+        if(any){d.shots[i]=p;}}}
+int smoothly_in_(int t){return t*t/1024*(3072-2*t)/1024;}
+bool dbg_(){return false;}
+int hipy_(Physique b,Stance p,P3 h){return h.y-boned(b,p).pelvis.o.y;}
+// Last of all, from when they met: any foot still in the ground is lifted out of it, the knee bending for it.
+export void out_of_the_ground(Doll d,int met){for(int i=m_max(met,0)/SHOT_;i<d.shots.len();i+=1){P3 h=d.spots[i];for(int s=0;s<2;s+=1){int deep=sole_low_(d.b,d.shots[i],s,h)+6*PER_MM;if(deep<0){Rig r=boned(d.b,d.shots[i]);P3 a=r.foot[s].o;P3 c=less(h,r.pelvis.o);puts_(d.b,d.shots[i],s,p3(a.x+c.x,a.y+c.y-deep,a.z+c.z),r.foot[s].z,h);}}}}
+// Everything a contest goes through before it is kept or looked at. Putting a joint right can put a foot wrong, and the other way about, so it goes round a few times.
+export void made_whole(Bout t){int since=t.met_at;if(let v=t.ball){if(v.caught_at>=0){since=m_min(since,v.caught_at);}}stepped(t.a,since);stepped(t.b,since);for(int again=0;again<5;again+=1){out_of_the_ground(t.a,since);out_of_the_ground(t.b,since);mended(t.a);mended(t.b);}}

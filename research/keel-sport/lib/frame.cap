@@ -1,0 +1,10 @@
+// Keel sport: frame. A picture, or a strip of one.
+//
+//   int e=y.meter(lens);   Pixmap p=strip(y,lens,48,e,0,lens.h);           the whole of it
+//                          Pixmap p=strip(y,lens,48,e,135,270);            only those rows, the same to the eye as in the whole
+//
+// Strips can be made by as many programs as the machine has processors, and laid one under another: programs/frame.sh does. The cleaner needs the light of the rows next to a strip as well,
+// so those are traced too, with half the samples, and dropped.
+export Pixmap strip(Eye y,Lens c,int many,int exposure,int from,int to){int a=m_max(from-REACH,0);int b=m_min(to+REACH,c.h);List<int> light=new List<int>();List<int> guide=new List<int>();
+    for(int k=0;k<3;k+=1){int r0=a;int r1=from;int n=m_max(many/2,1);if(k==1){r0=from;r1=to;n=many;}if(k==2){r0=to;r1=b;}if(r0>=r1){continue;}List<int> l=y.gather(c,n,r0,r1);for(int i=0;i<l.len();i+=1){light.push(l[i]);}List<int> g=y.guide;for(int i=0;i<g.len();i+=1){guide.push(g[i]);}}
+    List<int> done=clean(calmed(light,c.w),guide,c.w);List<int> out_=new List<int>();for(int i=(from-a)*c.w*3;i<(to-a)*c.w*3;i+=1){out_.push(done[i]);}return y.develop(c,out_,exposure,from);}

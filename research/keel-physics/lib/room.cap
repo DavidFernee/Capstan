@@ -1,0 +1,22 @@
+// Keel physics: room. How a plain room answers one clap: the sound that comes back from its walls. Nothing recorded.
+//
+//   List<int> r=answers(wide,deep,high,lost,rate,samples);     metres; the share of a sound's strength that a wall keeps for itself; the answer, as parts of the first sound a metre off
+//
+// Every wall is a mirror for sound (Allen and Berkley, 1979): an echo is the same clap in a mirror room, further off, weaker by its distance and by each wall it met. High sounds are lost faster than low:
+// each metre of air and each wall takes a little more off the top. The first sound is left out, since whoever plays it plays that himself.
+// The echo time that comes out can be held against Sabine's rule of 1898: 0.161 x volume / (lost x area) seconds to fall by 60 dB. `lost` is of energy.
+export List<int> answers(int wide,int deep,int high,int lost,int rate,int samples){
+    List<int> out=new List<int>(samples,0);int keeps=q_ln(q_max(q_sqrt(Q_ONE-lost),Q_ONE/1000));int reach=samples*343/rate;int nx=q_to(q_div(q_int(reach),wide),1)/2+1;int ny=q_to(q_div(q_int(reach),deep),1)/2+1;int nz=q_to(q_div(q_int(reach),high),1)/2+1;
+    // The one who claps and the one who hears stand in different places, neither of them in the middle.
+    int ax=wide*31/100;int ay=deep*42/100;int az=qn(1,10);int bx=wide*62/100;int by=deep*57/100;int bz=q_min(qn(17,10),high*8/10);
+    List<List<int>> kinds=new List<List<int>>();for(int i=0;i<4;i+=1){kinds.push(new List<int>(samples,0));}
+    for(int x=-nx;x<=nx;x+=1){for(int y=-ny;y<=ny;y+=1){for(int z=-nz;z<=nz;z+=1){for(int s=0;s<8;s+=1){
+        int sx=s%2;int sy=s/2%2;int sz=s/4;int dx=2*x*wide+ax*(1-2*sx)-bx;int dy=2*y*deep+ay*(1-2*sy)-by;int dz=2*z*high+az*(1-2*sz)-bz;
+        int met=abs_(x)+abs_(x-sx)+abs_(y)+abs_(y-sy)+abs_(z)+abs_(z-sz);if(met==0){continue;}
+        int r=q_sqrt(q_mul(dx,dx)+q_mul(dy,dy)+q_mul(dz,dz));int at=q_to(r,rate)/343;if(at>=samples){continue;}int p=q_div(q_exp(keeps*met),q_max(r,Q_ONE/2));int kind=q_min(met/3,3);List<int> k=kinds[kind];k[at]=k[at]+p;}}}}
+    // After more walls, less of the top is left.
+    for(int k=0;k<4;k+=1){int dull=q_exp(-q_div(q_int(9000*6283/1000/(k+1)),q_int(rate)));int a=0;for(int i=0;i<samples;i+=1){a=q_mul(a,dull)+q_mul(kinds[k][i],Q_ONE-dull);out[i]=out[i]+a;}}
+    // Taken as mirrors, walls send back pushes only, which pile up into a slow swell that no real room has: it is taken out below 120 a second, as Allen and Berkley did.
+    int slow=Q_ONE-q_exp(-q_int(754)/rate);for(int pass=0;pass<2;pass+=1){int mean=0;for(int i=0;i<samples;i+=1){mean+=q_mul(out[i]-mean,slow);out[i]=out[i]-mean;}}
+    return out;}
+int abs_(int a){if(a<0){return -a;}return a;}

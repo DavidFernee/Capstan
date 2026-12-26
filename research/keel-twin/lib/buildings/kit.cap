@@ -1,0 +1,16 @@
+// Keel library: buildings/kit. Small things every building is put together with: sets of openings, doors in them, rings, finials.
+export List<List<Gap>> four_walls(List<Gap> a,List<Gap> b,List<Gap> c,List<Gap> d){List<List<Gap>> l=new List<List<Gap>>();l.push(a);l.push(b);l.push(c);l.push(d);return l;}
+// What a builder hands over: the building, and the middle of every room in it.
+// cells: rooms left unfurnished, if it was asked for so.
+export struct Made { Soup s;List<P3> rooms;List<Cell> cells;bool unfurnished; }
+export Made new_made(){return new Made{s:soup(),rooms:new List<P3>(),cells:new List<Cell>(),unfurnished:false};}
+export Inside plan_for(Made m,int kind,int a,int b,int c,int d){Inside p=inside_plan(kind,uses(a,b,c,d,a));p.rooms=m.rooms;p.cells=m.cells;p.unfurnished=m.unfurnished;return p;}
+export Inside plinthed(Inside p,int tall){p.plinth=tall;return p;}
+export List<Gap> no_gaps(){return new List<Gap>();}
+export List<Gap> dressed(List<Gap> l,int trim,int shutters,int paint){for(int i=0;i<l.len();i+=1){l[i].trim=trim;l[i].shutters=shutters;l[i].paint=paint;}return l;}
+export List<Gap> with_door(List<Gap> l,int which,int wide,int spring,int head,int paint){Gap g=l[which];g.fill=DOOR;g.foot=330;g.wide=wide;g.spring=spring;g.head=head;g.shutters=-1;g.paint=paint;return l;}
+// A back door, to the left of the stairs, in place of whatever window was there.
+export List<Gap> with_back_door(List<Gap> l,int foot,int paint){List<Gap> o=new List<Gap>();Gap d=gap(-650,950,foot,foot+2150,LINTEL,DOOR);d.paint=paint;bool in_=false;for(int i=0;i<l.len();i+=1){if(!in_&&l[i].mid>d.mid){o.push(d);in_=true;}if(m_abs(l[i].mid-d.mid)>(l[i].wide+d.wide)/2+250){o.push(l[i]);}}if(!in_){o.push(d);}return o;}
+export Gap way_through(int mid,int foot){return gap(mid,1100,foot,foot+2200,LINTEL,EMPTY);}
+export void ring_round(Soup s,P3 q,int r,int y,int tall,int proud){List<int> l=new List<int>();l.push(r);l.push(y);l.push(r+proud);l.push(y+40);l.push(r+proud);l.push(y+tall-40);l.push(r-20);l.push(y+tall);turned(s,MASONRY,0xDCCBA2,q,l,8,false);}
+export void finial(Soup s,P3 a,int high){tube(s,METAL,0x6A5A34,a,p_add(a,0,high,0),35,20,8,false);ball(s,METAL,0x7A6838,p_add(a,0,high*35/100,0),90,90,90);for(int i=0;i<10;i+=1){int t=1024+300+i*342;int u=t+342;int r=150;tube(s,METAL,0x7A6838,p_add(a,0,high+r+r*m_sin(t)/16384,r*m_cos(t)/16384),p_add(a,0,high+r+r*m_sin(u)/16384,r*m_cos(u)/16384),22,22,6,false);}}

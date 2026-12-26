@@ -1,0 +1,57 @@
+// Keel tennis: flight. A ball in the air and off the court, spinning.
+//
+//   Fly b=fly(p3(0,1000,-11885),p3(0,3000,30000),p3(rpm(2500),0,0));      where, mm; how fast, mm/s; how it spins, thousandths of a radian a second
+//   Flown f=flown(b,HARD_COURT);     f.x f.z f.ms  where and when it lands      f.net  how high it crosses the net      f.b  the ball as it leaves the court again
+//
+// Going towards +z, spin about +x is topspin. Weight, drag and the pull of spin (R. Cross, "Ball trajectories", University of Sydney):
+//   drag 0.55 + 1/(22.5 + 4.2 (v/u)^2.5)^0.4, lift 1/(2 + v/u), where u is how fast the skin of the ball turns: spin about an axis square to the way it goes, times its radius.
+// The bounce is a push up and a rub along (Cross again, Physics Today 61(9), 2008): a ball that comes in low slides all the way through and is rubbed by as much as friction allows;
+// one that comes in steeply is gripped, and goes off a little faster than a rolling ball would.
+export const int BALL_MASS=57;export const int BALL_ROUND=33;                       // grams; its radius, mm. The rules allow 56.0 to 59.4 g and 65.4 to 68.6 mm across
+export struct Fly { P3 at;P3 v;P3 w; }                                              // metres, metres a second, radians a second: 1/2^28
+export struct Court_ { int up;int rub;int grip; }                                   // thousandths: how much of the speed downwards comes back (see `springs`); friction; how much of the slide comes back when it is gripped
+// How much of its speed downwards a ball keeps. Less, the harder it lands (Cross); by how much is supposed here: seven thousandths for each metre a second, which gives a ball dropped from
+// 2.54 m the height the rules ask of it and one landing at 8.3 m/s, as in the ITF's test of a court, Cross's 0.75 for a hard court.
+export int springs(Court_ c,int down){return m_clamp(c.up-7*q_to(down,1000)/1000,500,900);}
+// A cushioned acrylic court. The friction is supposed: 0.66 is what would put it at 43 on the ITF's scale of pace, medium-fast.
+export const Court_ HARD_COURT=new Court_{up:808,rub:660,grip:100};
+const int HOLLOW=550;                                                               // thousandths: a ball's turning inertia over mass and radius squared. A thin shell is 667; a tennis ball's cloth, turning less, brings it down (Cross uses 0.55)
+// Hundredths of a degree, as an angle for q_sin and q_cos.
+export int q_degrees(int hundredths){return q_mul(qn(31415927,10000000),q_int(hundredths))/18000;}
+export int rpm(int n){return n*104720/1000;}                                        // to thousandths of a radian a second
+int rpm_of_(int w){return q_to(w,1000)*1000/104720;}
+P3 to_q_(P3 a){return p3(qn(a.x,1000),qn(a.y,1000),qn(a.z,1000));}
+export P3 from_q(P3 a){return p3(q_to(a.x,1000),q_to(a.y,1000),q_to(a.z,1000));}    // back to millimetres, or thousandths
+export Fly fly(P3 at,P3 v,P3 w){return new Fly{at:to_q_(at),v:to_q_(v),w:to_q_(w)};}
+export P3 q_cross(P3 a,P3 b){return p3(q_mul(a.y,b.z)-q_mul(a.z,b.y),q_mul(a.z,b.x)-q_mul(a.x,b.z),q_mul(a.x,b.y)-q_mul(a.y,b.x));}
+export int q_dot(P3 a,P3 b){return q_mul(a.x,b.x)+q_mul(a.y,b.y)+q_mul(a.z,b.z);}
+export int q_len(P3 a){return q_sqrt(q_dot(a,a));}
+export P3 q_more(P3 a,P3 b,int k){return p3(a.x+q_mul(b.x,k),a.y+q_mul(b.y,k),a.z+q_mul(b.z,k));}
+export int fast(Fly b){return q_to(q_len(b.v),1000);}                               // mm/s
+export int spins(Fly b){return rpm_of_(q_len(b.w));}                                // turns a minute
+export int drag_share(int v,int u){if(u<=0||v/64>u){return qn(55,100);}int r=q_div(v,u);return qn(55,100)+q_div(Q_ONE,q_pow(qn(225,10)+q_mul(qn(42,10),q_pow(q_max(r,qn(1,1000)),qn(25,10))),qn(4,10)));}
+export int lift_share(int v,int u){if(u<=0||v/4096>u){return 0;}return q_div(Q_ONE,2*Q_ONE+q_div(v,u));}
+int push_(){return q_div(q_mul3(qn(121,200),qn(31415927,10000000),qn(BALL_ROUND*BALL_ROUND,1000000)),qn(BALL_MASS,1000));}
+P3 pull_(P3 v,P3 w,int k){
+    int s=q_len(v);if(s<qn(1,100)){return p3(0,-qn(981,100),0);}P3 c=q_cross(w,v);int l=q_len(c);int u=q_mul(q_div(l,s),qn(BALL_ROUND,1000));
+    int d=q_mul3(k,drag_share(s,u),s);P3 a=p3(-q_mul(v.x,d),-q_mul(v.y,d)-qn(981,100),-q_mul(v.z,d));
+    int cl=lift_share(s,u);if(cl>0&&l>qn(1,100)){int f=q_div(q_mul(q_mul3(k,cl,s),s),l);a=q_more(a,c,f);}return a;}
+// `us` millionths of a second on, by the midpoint rule. Spin is kept: it dies away by little in a second.
+export void onward(Fly b,int us){int k=push_();int h=qn(us,1000000);P3 a=pull_(b.v,b.w,k);P3 v=q_more(b.v,a,h/2);P3 c=pull_(v,b.w,k);b.at=q_more(b.at,v,h);b.v=q_more(b.v,c,h);}
+export Fly same_ball(Fly b){return new Fly{at:b.at,v:b.v,w:b.w};}
+// Off the court.
+export void bounced(Fly b,Court_ c){
+    int r=qn(BALL_ROUND,1000);int down=q_max(-b.v.y,0);int up=springs(c,down);int sx=b.v.x+q_mul(b.w.z,r);int sz=b.v.z-q_mul(b.w.x,r);int s=q_sqrt(q_mul(sx,sx)+q_mul(sz,sz));
+    int j=s*(1000+c.grip)/1000*HOLLOW/(1000+HOLLOW);int most=down*(1000+up)/1000*c.rub/1000;j=q_min(j,most);int jx=0;int jz=0;if(s>0){jx=-q_mul(q_div(sx,s),j);jz=-q_mul(q_div(sz,s),j);}
+    int t=q_div(Q_ONE*1000/HOLLOW,r);b.v=p3(b.v.x+jx,down*up/1000,b.v.z+jz);b.w=p3(b.w.x-q_mul(jz,t),b.w.y,b.w.z+q_mul(jx,t));}
+export struct Flown { int x;int z;int ms;int net;int net_x;Fly landed;Fly b; }      // net: the ball's middle over the ground at the net, mm, or -1 where it never came to it; landed: just before the bounce
+const int STEP_US=4000;
+// To its first bounce. The net does not stop it here: `net` and `net_x` say how it crossed.
+export Flown flown(Fly from_,Court_ c){
+    Fly b=same_ball(from_);int r=qn(BALL_ROUND,1000);int net=-1;int nx=0;int us=0;
+    for(int i=0;i<2000;i+=1){Fly was=same_ball(b);onward(b,STEP_US);us+=STEP_US;
+        if((was.at.z<0)!=(b.at.z<0)&&net<0){int k=q_div(-was.at.z,b.at.z-was.at.z);net=q_to(was.at.y+q_mul(b.at.y-was.at.y,k),1000);nx=q_to(was.at.x+q_mul(b.at.x-was.at.x,k),1000);}
+        if(b.at.y<=r&&b.v.y<0){int k=q_to(q_div(was.at.y-r,q_max(was.at.y-b.at.y,1)),STEP_US);b=same_ball(was);onward(b,k);us+=k-STEP_US;break;}}
+    Fly l=same_ball(b);b.at=p3(b.at.x,r,b.at.z);bounced(b,c);return new Flown{x:q_to(l.at.x,1000),z:q_to(l.at.z,1000),ms:us/1000,net:net,net_x:nx,landed:l,b:b};}
+// The ITF's test of a court's pace: a ball with no spin at 30 m/s and 16 degrees. 100(1-friction)+150(0.81-e): under 30 slow, 30 medium-slow, 35 medium, 40 medium-fast, 45 fast.
+export int pace_of(Court_ c){int a=q_degrees(1600);Fly b=fly(p3(0,BALL_ROUND,0),p3(0,0,0),p3(0,0,0));b.v=p3(0,-q_mul(q_int(30),q_sin(a)),q_mul(q_int(30),q_cos(a)));int y0=q_to(-b.v.y,1000);int z0=q_to(b.v.z,1000);bounced(b,c);int y1=q_to(b.v.y,1000);int z1=q_to(b.v.z,1000);int e=y1*10000/y0;int m=(z0-z1)*10000/(y0+y1);return (100*(10000-m)+150*(8100-e))/1000;}      // tenths

@@ -1,0 +1,28 @@
+// Checks of trodden.cap against its formulas, worked out apart from it. No real footfall has been compared.
+int loudest(List<int> s,int from_){int m=0;for(int i=from_;i<s.len();i+=1){m=q_max(m,q_abs(s[i]));}return m;}
+List<int> swinging(int newtons,int hz,int rate,int n){List<int> l=new List<int>();for(int i=0;i<n;i+=1){l.push(q_mul(q_int(newtons),q_sin(q_div(1686629713*((hz*i)%rate),rate*Q_ONE))));}return l;}
+// A push that comes and goes in so many thousandths of a second.
+List<int> footfall(int newtons,int ms,int rate){List<int> l=new List<int>();int n=rate*ms/1000;for(int i=0;i<n;i+=1){l.push(q_mul(q_int(newtons),Q_ONE/2-q_cos(1686629713/n*i)/2));}return l;}
+int main(){
+    Tester t=new Tester{passed:0,failed:0};int rate=48000;int area=qn(100,10000);Thud d=thud(loess_(),area);
+    // By hand: r 56.419 mm, G 112.193 MPa, spring 4 G r / 0.65 = 38.9525 N for each millionth, 0.85 r / 243 = 197.350 millionths of a second.
+    t.that(q_abs(q_to(d.spring,10000)-389525)<=40,$"firm loess under 100 cm2: {q_to(d.spring,10000)} ten-thousandths of a newton for each millionth of a metre; by hand 389,525");
+    t.that(q_abs(q_to(d.sinks(q_int(5000)),10)-1284)<=1,$"5,000 N sinks it {q_to(d.sinks(q_int(5000)),10)} tenths of a millionth of a metre; by hand 1,284");
+    // By hand, with b 243 and a = b x root(1.3/0.3): straight up T = 1/(1900 x 505.85) = 1.04046 millionths; along the ground 1.5286. 1.2 x 200 x 1,000 x T at 1 m.
+    int up=q_to(loudest(d.sounds(swinging(1000,200,rate,9600),rate,9600,Q_ONE,0),4800),100000);int low=q_to(loudest(d.sounds(swinging(1000,200,rate,9600),rate,9600,Q_ONE,Q_ONE),4800),100000);
+    t.that(q_abs(up-24971)<=250&&q_abs(low-36686)<=370,$"1,000 N swinging 200 times a second is heard at 1 m above as {up} and along the ground as {low} hundred-thousandths of a pascal; by hand 24,971 and 36,686 (allowed 1 in 100)");
+    // At a slant, by complex numbers worked out in another language: half along the ground, 0.9852 millionths.
+    int half=q_to(d.gives(Q_ONE/2),10000);t.that(q_abs(half-9852)<=20,$"half along the ground it gives {half} ten-thousandths of a millionth; by another way 9,852");
+    Footing rock=loess_();rock.shear=q_int(900);Thud hard=thud(rock,area);t.that(!hard.known&&loudest(hard.sounds(footfall(5000,12,rate),rate,1200,Q_ONE,0),0)==0,"ground quicker than sound in air: it says that it does not know, and is silent");
+    List<int> step_=footfall(5000,12,rate);int near=loudest(d.sounds(step_,rate,1200,Q_ONE,Q_ONE),0);int far=loudest(d.sounds(step_,rate,1200,q_int(2),Q_ONE),0);t.that(q_abs(near-2*far)<=Q_ONE/100000,"twice as far off it is half as loud");
+    int left=loudest(d.sounds(step_,rate,4800,Q_ONE,Q_ONE),1200);t.that(left<near/1000,"and it dies away at once: the thud of firm ground does not ring");
+    List<int> none_=d.sounds(new List<int>(),rate,100,Q_ONE,Q_ONE);t.that(loudest(none_,0)==0,"no push, no sound");
+    println("   the same footfall, 5,000 N coming and going in 12 ms on 100 cm2, heard along the ground at 1 m. Not compared with a real one:");
+    List<Footing> all=every_footing();int measured=0;for(int i=0;i<all.len();i+=1){Footing g=all[i];Thud h=thud(g,area);string how="measured ground";if(g.supposed){how="SUPPOSED";}else{measured+=1;}
+        println($"      {g.name}: sinks {q_to(h.sinks(q_int(5000)),1)} millionths of a metre, {q_to(loudest(h.sounds(step_,rate,1200,Q_ONE,Q_ONE),0),1000)} thousandths of a pascal; {how}");}
+    t.that(measured==1&&all.len()==5,"one ground is measured and four say that they are supposed");
+    // A foot of 100 cm2 going 7 mm up and down 50 times a second on ground that all packs. By hand: 1.2 x 0.01 x 0.007 x (2 pi 50)^2 / (2 pi) = 1.3195 Pa at 1 m.
+    List<int> dug=new List<int>();for(int i=0;i<4800;i+=1){dug.push(q_mul(q_int(7),q_sin(q_div(1686629713*((50*i)%rate),rate*Q_ONE))));}int hollow=q_to(loudest(hole_left(dug,area,Q_ONE,rate,Q_ONE),0),10000);
+    t.that(q_abs(hollow-13195)<=13,$"a hole that comes and goes is heard as {hollow} ten-thousandths of a pascal; by hand 13,195 (allowed 1 in 1,000)");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}

@@ -1,0 +1,43 @@
+- Keel athletes have training and ability (`research/keel-athletes/training`). A week of lifting, running and practice changes
+  somebody's muscles, speed, breath and skill, and `does` plays a movement as that one person can do it. Strength, speed and skill
+  are sealed, and an effort is a share of a person's own best, so a move beyond the athlete cannot be written. A foot carried clear
+  of the ground no longer jumps, which had made kicks measure faster than they were.
+  They shuffle sideways, low and facing whoever they guard, and change direction off the outside foot (`lib/shuffle.cap`).
+  They breathe: in before a blow, held through it, in step with their feet when they run, and harder as they tire, which leaves
+  less for the next kick. Their own lungs fill with that breath, so it shows in the chest and the belly.
+  No two are the same size or shape: squads of women and men footballers spread in height, weight and fat as measured squads do.
+  Golf clubs, baseball bats and hockey sticks are gripped, and stood ready with, as published measurements and coaching have it.
+  Running, sprinting, stopping, turning and jumping are worked out step by step from each body and its speed
+  (`lib/gait.cap`), held to published measurements of real runners, and `lib/pulls.cap` says which muscles are pulling when.
+  The drop punt, the shot at goal, fast bowling, a running mark and a header, an overarm throw, a jump shot, a spike and a
+  spin pass are worked out the same way and held to measurements of players. A lifted foot no longer jumps a few centimetres
+  sideways, and shorts no longer come open between the legs in a long stride.
+  Players go backwards, sideways and on the slant with legs of their own (`lib/footwork.cap`), held to published measurements,
+  where the games' runners used to swing their legs forwards while going backwards.
+  People walk on nearly straight legs, heel first, and their hips tip, turn and sway as measured; runners lean and turn their
+  shoulders against their hips. They brake by sitting, and cut round a corner off a foot planted wide.
+  They get up from face down with their arms and sprint away (`lib/rising.cap`), go round a course of marks (`lib/errand.cap`),
+  and turn to run the way they are going, with looks over the shoulder when they back away (`lib/bearing.cap`). A trained man
+  takes 16 seconds over the Illinois run, as measured players do.
+  A trained footballer is now drawn with the muscle and fat they carry: a list of women matches a tape put round 173 professionals
+  at waist, hips, arm, thigh and calf, where they had been drawn with under half that muscle.
+  Any sport can now be watched for what no body can do (`lib/possible.cap`): joints past where they stop, speeds nobody has, hanging in the
+  air, feet that slide, and people passing through themselves, each other or things.
+  And a game can ask for the nearest thing a body can do (`lib/doable.cap`): limbs go round the body and not through it, joints stop where they
+  stop, and a foot that is stood on stays where it is. What comes back is sealed, so a game that draws only that cannot draw the impossible.
+  A change of direction is now a movement by itself (`cut_at`), at any angle up to right round and any speed, off the outside foot, which
+  is down longer the sharper the turn, as measured. Legs keep to their own side as somebody turns.
+- Keel athletes: a foot whose heel goes over its toes, as before a kick, no longer turns its sole up, and somebody who is moved takes their finger bones with them. Both were found by the soccer and gymnastics work.
+- Keel athletes: a knee that a game bends backwards is now put right by `lib/doable.cap`, bent the same amount the way knees go (found by the basketball work).
+- Keel athletes: walking made by the muscles (`lib/stride.cap`, `lib/walked.cap`). A body falls, swings and is stopped by the floor, and nothing but the nine muscles of each leg moves it, no stronger than that
+  person's. Each person walks their own way, their hips and ankles within a few degrees of measured people of their sex, age and build; `treads_of` puts it on any path. Games that go on using `treads` are unchanged.
+- Keel athletes: training drills for every sport to load (`lib/drills.cap`): ten courses with witches hats, or a sport's own. A session says how long somebody took and lists whatever they did that no body can.
+  What the drills turned up is mended for everybody: going sideways or turning back, one leg closes up to the other and no longer goes through it; the turn starts before the foot that makes it is down; a course can ask for the
+  front to be kept one way, and going over a mark and back costs what a stop costs; and somebody getting up brings a knee through between their arms.
+- Keel athletes: no Keel body can be drawn in a pose no body can be in (`lib/limits.cap`). However a game asks somebody to stand, joints stop where they stop and no arm or leg goes through its owner; what had to be put right is
+  counted and said, for whoever wrote the movement to mend. `yielding` lets an arm or a leg give way to somebody else, a bat or a post.
+- Keel athletes: feet bend at the ball. People jump by dipping, driving the hips and knees, coming up on to the balls of their feet and pushing off their toes last, and land on the ball of the foot before the heel. Dancers and gymnasts can be given
+  looser joints (`limbered`).
+- Keel athletes: nobody can be drawn round the body rules any more. People placed bone by bone, and the bones a web page or a game is sent, are put right like poses, and the only way round it has to be asked for in plain words.
+  `lib/recording.cap` keeps a whole recorded movement to what a body can do, smoothly, before it is handed to another program.
+- Keel athletes: feet bend at the ball in running, walking, turning and getting up, not only in a jump.

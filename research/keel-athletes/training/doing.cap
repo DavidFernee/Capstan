@@ -1,0 +1,76 @@
+// Keel athletes, training: doing. One athlete's own go at a movement.
+//
+//   Doing d=p.does(sport(DROP_PUNT),effort(800),seed);
+//   a.pose=d.at(ms);   d.lasts();   Hit h=d.hit();           their pose at a moment, and where and how fast they met the ball or let it go
+//
+// A `Movement` is a technique: what a good adult's limbs do, at no particular strength. Here it is put to one person's own time. The
+// swing goes as fast as their muscle, their practice and their run-up can drive it; steps go as fast as they run; a leap lasts as long as
+// their legs can throw them for, under the earth's own pull. Then it is played through on their body, and what comes out is what they did.
+//
+// `Doing` is sealed and only `does` makes one. It takes an `Effort`, which is a share of that person's own best. So a kick harder than they
+// can kick is not refused: there is nowhere to write it.
+export opaque struct Doing { Physique b;Movement m;Played g;int late;int side;int height;int best_;int leap_;
+    Stance at(int ms){return self.g.at(self.b,ms);}
+    int lasts(){return self.m.lasts();}
+    int strikes(){return self.m.strikes+self.late/1000;}                     // when they really met it or let it go, ms
+    Movement movement(){return retimed_(self.m,new List<int>(self.m.l.len(),1000));}                 // a copy, for those who place the hips themselves
+    Physique body(){return copy_of_(self.b);}                              // a copy again: changing it changes nobody
+    int could(){return self.best_;}                                    // the fastest they could have been, mm a second; 0 for a movement that strikes nothing
+    int leapt(){return self.leap_;}                                    // how long they were off the ground in a leap, ms; 0 if there is none
+    // Let go or met a moment early or late, the foot, hand or bat is somewhere else on its arc and going another way: that is most of a miss. The rest is the face of it, a little open or shut.
+    Hit hit(){int t=self.m.strikes*1000+self.late;int ms=t/1000;Hit a=hit_at_(self.g,self.b,ms);Hit c=hit_at_(self.g,self.b,ms+1);int w=t-ms*1000;P3 v=p3(a.going.x+(c.going.x-a.going.x)*w/1000,a.going.y+(c.going.y-a.going.y)*w/1000,a.going.z+(c.going.z-a.going.z)*w/1000);P3 q=p3(a.place.x+(c.place.x-a.place.x)*w/1000,a.place.y+(c.place.y-a.place.y)*w/1000,a.place.z+(c.place.z-a.place.z)*w/1000);
+        int flat=whole_root_(v.x*v.x+v.z*v.z);v=p3(v.x+v.z*self.side/1000,v.y+flat*self.height/1000,v.z-v.x*self.side/1000);int s=whole_root_(v.x*v.x+v.y*v.y+v.z*v.z);if(self.best_>0&&s>self.best_){v=p3(v.x*self.best_/s,v.y*self.best_/s,v.z*self.best_/s);s=self.best_;}return new Hit{place:q,going:v,speed:s};}
+}
+// Measured over 30 ms, because a foot lifted clear of the ground by lib/moves can jump from one hundredth of a second to the next.
+export Hit hit_at_(Played g,Physique b,int ms){P3 a=g.striker(b,ms-15);P3 c=g.striker(b,ms+15);P3 v=p3((c.x-a.x)*1000/(30*PER_MM),(c.y-a.y)*1000/(30*PER_MM),(c.z-a.z)*1000/(30*PER_MM));return new Hit{place:g.striker(b,ms),going:v,speed:whole_root_(v.x*v.x+v.y*v.y+v.z*v.z)};}
+// Which kind of thing a movement is, from what meets the ball. Say so with `does_as` where that is wrong.
+export int family_of(Movement m){if(m.strikes<=0){return RUNNING;}if(m.with_==BY_FOOT){return KICKING;}if(m.with_==BY_GEAR){return STRIKING;}if(m.with_==BY_HEAD){return LEAPING;}if(m.name=="a mark"){return CATCHING;}return THROWING;}
+const int LEAP_MS=300;                                              // off the ground longer than this in the writing, it is a leap and not a stride
+// The same movement with each stretch between beats lasting so many thousandths as long. What is held keeps in step.
+export Movement retimed_(Movement m,List<int> slow){
+    Movement o=movement(m.name,m.with_,m.limb,0);o.hands=m.hands;o.gap=m.gap;o.meets=m.meets;o.maker=m.maker;for(int i=0;i<m.way.len();i+=1){o.way.push(m.way[i]);}for(int i=0;i<m.grips.len();i+=1){o.grips.push(m.grips[i]);}List<int> t=new List<int>();t.push(m.l[0].at);int over=0;
+    for(int i=0;i<m.l.len()-1;i+=1){int d=m.l[i+1].at-m.l[i].at;int us=d*slow[i]+over;int e=m_max(us/1000,m_max(m_min(d/2,20),2));over=m_clamp(us-e*1000,0,999);t.push(t[i]+e);}
+    for(int i=0;i<m.l.len();i+=1){o.beat(t[i],stance_between(m.l[i].s,m.l[i].s,0,1),m.l[i].on);}
+    for(int i=0;i<m.led.len();i+=1){o.lead(then_(m,t,m.led[i].at),m.led[i].grip,m.led[i].along,m.led[i].face);}for(int i=0;i<m.bows.len();i+=1){o.elbows(then_(m,t,m.bows[i].at),m.bows[i].left,m.bows[i].right);}for(int i=0;i<m.firms.len();i+=1){o.squeezes(then_(m,t,m.firms[i].at),m.firms[i].left,m.firms[i].right);}o.strikes=then_(m,t,m.strikes);return o;}
+int then_(Movement m,List<int> t,int at){int i=0;while(i<m.l.len()-2&&m.l[i+1].at<=at){i+=1;}int span=m_max(m.l[i+1].at-m.l[i].at,1);return t[i]+(at-m.l[i].at)*(t[i+1]-t[i])/span;}
+// The stretches that make up the swing: from the last beat at least 140 ms before the ball is met to the first at least 50 after.
+export int swing_from_(Movement m){int k=0;for(int i=0;i<m.l.len();i+=1){if(m.l[i].at<=m.strikes-140){k=i;}}return k;}
+export int swing_to_(Movement m){for(int i=0;i<m.l.len();i+=1){if(m.l[i].at>=m.strikes+50){return i;}}return m.l.len()-1;}
+// How far the hand, foot or bat travels beside the hips in the swing, before the ball, thousandths of a full swing of a limb that long.
+export int sweep_of(Physique b,Movement m,int long_){Played g=played(b,m);int t0=m.l[swing_from_(m)].at;int d=0;P3 was=beside_(g,b,t0);for(int t=t0+20;t<=m.strikes;t+=20){P3 q=beside_(g,b,t);d+=far_apart(q,was);was=q;}return m_min(d/PER_MM*1000/(long_*FULL_SWING/1000),1000);}
+P3 beside_(Played g,Physique b,int ms){P3 s=g.striker(b,ms);P3 h=g.hip_at(ms);return p3(s.x-h.x,s.y-h.y,s.z-h.z);}
+const int FULL_SWING=1500;                                           // thousandths of the limb's length
+// How fast the hips go at the quickest, over any tenth of a second.
+export int hips_fastest(Played g,int lasts){return hips_between_(g,100,lasts);}
+export int hips_between_(Played g,int from_,int to){int f=0;for(int t=m_max(from_,100);t<=to;t+=20){P3 a=g.hip_at(t-100);P3 c=g.hip_at(t);f=m_max(f,whole_root_((c.x-a.x)*(c.x-a.x)+(c.z-a.z)*(c.z-a.z))*10/PER_MM);}return f;}
+// A movement done by one person. `seed` decides which way this one goes wrong, never by how much they tend to.
+export Doing does(Able p,Movement m,Effort e,int seed){return does_as(p,family_of(m),m,e,seed);}
+export Doing does_as(Able p,int family,Movement m,Effort e,int seed){
+    Physique b=p.body();int n=m.l.len();int of_=e.thousandths();List<int> slow=new List<int>(n,1000);int first=family%8;
+    // A plain run is not one run hurried or slowed: at each speed a person steps differently (lib/gait), so it is worked out for the speed they go at.
+    if(first==RUNNING&&m.name=="running"&&m.way.len()>0){Movement o=run_at(b,p.top_speed()*m_max(of_,200)/1000);return new Doing{b:b,m:o,g:played(b,o),late:0,side:0,height:0,best_:0,leap_:0};}
+    bool blow=m.strikes>0&&(first==KICKING||first==THROWING||first==STRIKING);
+    // ---- the leap: twice as long in the air is four times as high
+    int off=-1;int down=-1;for(int i=0;i<n;i+=1){if(m.l[i].on==IN_AIR){int j=i;while(j<n-1&&m.l[j].on==IN_AIR){j+=1;}if(m.l[j].at-m.l[i].at>LEAP_MS&&off<0){off=i;down=j;}i=j;}}
+    int air=0;if(off>=0){int up=p.leap()*RUN_LEAPS/1000*part_power_(of_,1300)/1000;air=2*whole_root_(2*up*1000000/EARTH);int k=air*1000/(m.l[down].at-m.l[off].at);for(int i=off;i<down;i+=1){slow[i]=k;}}
+    // ---- the steps: no faster over the ground than they run
+    int most=p.top_speed()*m_max(of_,300)/1000;Movement o=retimed_(m,slow);Played g=played(b,o);
+    for(int go=0;go<4;go+=1){int v=hips_fastest(g,o.lasts());if(v<=most&&go>0){break;}int k=v*1000/m_max(most,1);if(first==RUNNING||k>1000){for(int i=0;i<n-1;i+=1){if(off<0||i<off||i>=down){slow[i]=m_clamp(slow[i]*k/1000,350,8000);}}o=retimed_(m,slow);g=played(b,o);}if(first!=RUNNING&&k<=1000){break;}}
+    // ---- the swing
+    int best=0;if(blow){int a=swing_from_(m);int z=swing_to_(m);best=p.best_of(family,m.name,m.meets,m_max(m.hands,1),sweep_of(b,m,p.reach_mm(family)));int want=best*of_/1000;List<int> plain=new List<int>();for(int i=0;i<n;i+=1){plain.push(slow[i]);}
+        // Tried at one pace after another until it is as fast as they can and no faster, neither with the foot, hand or bat nor over the ground.
+        int k=1000;int kept=0;int near=0;int tries=9;for(int go=0;go<tries;go+=1){for(int i=a;i<z;i+=1){slow[i]=k;}if(off>=0){rest_of_leap_(m,slow,off,down,a,z,air);}o=retimed_(m,slow);g=played(b,o);int v=hit_at_(g,b,o.strikes).speed;int run=hips_between_(g,o.l[a].at+60,o.l[z].at);bool over=v>want||run*100>p.top_speed()*108;
+            if(!over&&v>near){near=v;kept=k;}if(!over&&v*100>=want*98){break;}int next=k*v/m_max(want*99/100,1);if(run*100>p.top_speed()*108){next=m_max(next,k*run/m_max(p.top_speed()*104/100,1));}if(kept>0&&next>=kept&&!over){next=kept*97/100;}k=m_clamp(next,250,8000);
+            // Some movements cannot use all that the body has, however hard it tries: a shot at a basket lets go with the hand already slowing. Then trying less is so much of what the movement gives.
+            if(go==8&&kept>0&&near*100<want*90&&of_<1000){want=near*of_/1000;near=0;kept=0;k=1000;tries=18;}}
+        if(kept==0){kept=8000;}for(int i=a;i<z;i+=1){slow[i]=kept;}if(off>=0){rest_of_leap_(m,slow,off,down,a,z,air);}o=retimed_(m,slow);g=played(b,o);}
+    // Nobody goes over the ground faster than they run, whatever the writing asks: if it still does, all but the leap is slowed until it does not.
+    for(int go=0;go<40&&hips_fastest(g,o.lasts())*100>p.top_speed()*110;go+=1){for(int i=0;i<n-1;i+=1){if(off<0||i<off||i>=down){slow[i]=m_max(slow[i],20)*5/4+1;}}o=retimed_(m,slow);g=played(b,o);}
+    int late=0;int side=0;int height=0;if(m.strikes>0){late=m_clamp(bell_curve_(seed,41)*p.late_by(family,m.name,e)/1000,-30000,30000);side=bell_curve_(seed,42)*p.wide_by(family,m.name,e)/1000;height=bell_curve_(seed,43)*p.wide_by(family,m.name,e)/1000;}
+    return new Doing{b:b,m:o,g:g,late:late,side:side,height:height,best_:best,leap_:air};}
+const int RUN_LEAPS=1350;                                             // arms and a run-up add a third to a leap with the hands on the hips
+// The part of a leap that is not the swing is as long as is left.
+void rest_of_leap_(Movement m,List<int> slow,int off,int down,int a,int z,int air){int in_=0;int out=0;for(int i=off;i<down;i+=1){int d=m.l[i+1].at-m.l[i].at;if(i>=a&&i<z){in_+=d*slow[i]/1000;}else{out+=d;}}if(out<=0){return;}int k=m_max((air-in_)*1000/out,150);for(int i=off;i<down;i+=1){if(i<a||i>=z){slow[i]=k;}}}
+// ---- asked beforehand: what somebody would do, so that they can choose
+export struct Chance { int speed;int late;int wide; }                       // mm a second when met or let go just right; and one time in three further out than so many thousandths of a ms, and thousandths of a radian to a side
+export Chance would(Able p,Movement m,Effort e){int f=family_of(m);Doing d=does(p,m,e,0);int v=0;if(d.best_>0){v=m_min(hit_at_(d.g,d.b,d.m.strikes).speed,d.best_);}return new Chance{speed:v,late:p.late_by(f,m.name,e),wide:p.wide_by(f,m.name,e)};}

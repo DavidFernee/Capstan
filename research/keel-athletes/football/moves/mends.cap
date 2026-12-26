@@ -1,0 +1,22 @@
+// Keel Football: mends. The physics lets a loose arm or leg swing a little past where a joint stops, and the thin parts of two limbs through each other; a body does not. Before a contest is kept, each of its poses is put as near as may
+// be to one that a body can have (../../lib/doable.cap), with the hips left where the physics has them. What is changed is shared with the poses beside it, so that nothing is put right with a jerk.
+//
+//   mended(t.a);  mended(t.b);
+//
+const int EASED_=5;                                                             // poses either side
+export void mended(Doll d){int n=d.shots.len();List<Stance> to=new List<Stance>();List<int> much=new List<int>();
+    // Each by itself, and as much of it as keeps her out of the grass; nothing for a pose that was right.
+    for(int i=0;i<n;i+=1){Stance was=d.shots[i];Stance p=nearest_doable(d.b,was);int k=0;if(is_changed_(was,p)){k=1024;int low=m_min(how_low_(d.b,was,d.spots[i]),0)-4;while(k>0&&how_low_(d.b,with_change_(was,was,p,k),d.spots[i])<low){k-=128;}}to.push(p);much.push(k);}
+    // Where a change would fling a limb round from one pose to the next, further than it went, less of it is made.
+    List<Stance> all_=shared_(d,to,much);for(int pass=0;pass<8;pass+=1){bool any=false;for(int i=1;i<n;i+=1){int was=limb_went_(d.shots[i-1],d.shots[i]);int now=limb_went_(all_[i-1],all_[i]);if(now>=FLUNG_||now>=was){continue;}any=true;for(int k=m_max(i-EASED_,0);k<m_min(i+EASED_,n);k+=1){much[k]=much[k]*6/10;}}if(!any){break;}all_=shared_(d,to,much);}
+    for(int i=0;i<n;i+=1){d.shots[i]=all_[i];}}
+const int FLUNG_=942000;                                                        // the cosine of 26 degrees: the most a limb is turned in SHOT_ ms by being put right
+List<Stance> shared_(Doll d,List<Stance> to,List<int> much){int n=d.shots.len();List<Stance> all_=new List<Stance>();
+    for(int i=0;i<n;i+=1){int best=much[i];int which=i;for(int k=1;k<EASED_;k+=1){int less_by=1024*k/EASED_;if(i>=k&&much[i-k]-less_by>best){best=much[i-k]-less_by;which=i-k;}if(i+k<n&&much[i+k]-less_by>best){best=much[i+k]-less_by;which=i+k;}}
+        if(best<=0){all_.push(d.shots[i]);continue;}Stance p=with_change_(d.shots[i],d.shots[which],to[which],best);if(which!=i&&how_low_(d.b,p,d.spots[i])<m_min(how_low_(d.b,d.shots[i],d.spots[i]),0)-4){p=with_change_(d.shots[i],d.shots[i],to[i],much[i]);}all_.push(p);}return all_;}
+int limb_went_(Stance a,Stance b){int least=WHOLE;for(int s=0;s<2;s+=1){for(int k=0;k<7;k+=1){least=m_min(least,dot_(one_long(a.w(s,k)),one_long(b.w(s,k))));}}return least;}
+bool is_changed_(Stance a,Stance b){for(int k=3;k<a.n.len();k+=1){if(a.n[k]!=b.n[k]){return true;}}return false;}
+// The lowest of her fingertips, wrists, elbows, knees and ankles, mm over the ground, with her hips at a place.
+int how_low_(Physique b,Stance p,P3 hips){Rig r=boned(b,p);int l=1<<40;for(int s=0;s<2;s+=1){l=m_min(l,m_min(r.hand[s].put(0,-b.tall*PER_MM*108/1000,0).y-16*PER_MM,m_min(r.hand[s].o.y,m_min(r.fore[s].o.y,m_min(r.shin[s].o.y,r.foot[s].o.y)))));}return (l+hips.y-r.pelvis.o.y)/PER_MM;}
+// A pose changed as another was, so many 1024ths of it.
+Stance with_change_(Stance p,Stance from_,Stance to,int k){Stance q=stance_between(p,p,0,1);for(int s=0;s<2;s+=1){for(int c=0;c<9;c+=1){if(c==7){continue;}P3 a=from_.w(s,c);P3 e=to.w(s,c);if(a.x==e.x&&a.y==e.y&&a.z==e.z){continue;}P3 v=p.w(s,c);v=one_long(p3((v.x*1024+(e.x-a.x)*k)/64,(v.y*1024+(e.y-a.y)*k)/64,(v.z*1024+(e.z-a.z)*k)/64));int o=12+s*27+c*3;q.n[o]=v.x>>10;q.n[o+1]=v.y>>10;q.n[o+2]=v.z>>10;}}return q;}

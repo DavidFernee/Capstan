@@ -1,0 +1,19 @@
+// Checks on movements: feet that are down stay down, hands keep hold, bodies fall as bodies do, and nobody comes apart.
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}}
+P3 heel_(Physique b,Rig r,int s,int which){return sole_of(b,r,s,which);}
+int main(){Tally t=new Tally{good:0,bad:0};
+    for(int k=0;k<2;k+=1){Physique b=adult_of(Grown.Man,1860,87,25).trained(880);string who="a man of 1860 mm";if(k==1){b=adult_of(Grown.Woman,1640,62,24).trained(800);who="a woman of 1640 mm";}
+        for(int w=0;w<SPORTS;w+=1){Movement m=sport(w);Played g=played(b,m);int slid=0;int sunk=0;int off=0;int broken=0;int rose=0;P3 last=p3(0,0,0);int was=-1;int end_=0;
+            for(int ms=0;ms<=m.lasts();ms+=10){Stance p=g.at(b,ms);Rig r=boned(b,p);P3 h=g.hip_at(ms);
+                // `at` puts a body down to the nearest millimetre; here it is held to where the hips really are.
+                r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);int on=m.on_at(ms);
+                for(int s=0;s<2;s+=1){int low=m_min(heel_(b,r,s,0).y,heel_(b,r,s,1).y);sunk=m_max(sunk,-low/PER_MM);int arm=far_apart(r.upper[s].o,r.fore[s].o);int leg=far_apart(r.thigh[s].o,r.shin[s].o);if(m_abs(arm-r.arm)>40||m_abs(leg-r.leg)>40){broken+=1;}}
+                if(on<2){int e=0;if(heel_(b,r,on,1).y<heel_(b,r,on,0).y){e=1;}P3 q=heel_(b,r,on,e);if(was==on*2+e){slid=m_max(slid,whole_root_((q.x-last.x)*(q.x-last.x)+(q.z-last.z)*(q.z-last.z))*10/PER_MM);}was=on*2+e;last=q;end_=e;}else{was=-1;}
+                if(m.led.len()>1){off=m_max(off,led_arms(b,m,m.posed(ms),ms)/PER_MM);}rose=m_max(rose,h.y/PER_MM);}
+            string what=$"{who}, {m.name}";t.that(slid<=20,$"{what}: a foot that is down slips by {slid/10}.{slid%10} mm in a hundredth of a second at most");t.that(sunk<=15,$"{what}: no foot goes more than {sunk} mm into the ground");t.that(broken==0,$"{what}: every bone keeps its length");
+            if(m.led.len()>1){t.that(off<=20,$"{what}: hands are never more than {off} mm from what they hold");}
+            if(m.with_!=BY_HAND&&m.strikes>0){Hit h=g.hit(b);t.that(h.going.z>0,$"{what}: the ball is met going forwards, at {h.speed/1000}.{h.speed%1000/100} m/s");}}}
+    // In the air: half a second up and down again is 0.31 m, whoever it is.
+    Movement j=sport(HIGH_MARK);Physique a=adult_of(Grown.Woman,1700,65,25);Played g=played(a,j);int met=j.strikes;int up=g.hip_at(met).y-(g.hip_at(met-300).y+g.hip_at(met+300).y)/2;int want=EARTH*300/1000*300/2000;t.that(m_abs(up/PER_MM-want)<30,$"somebody 0.6 seconds in the air rises {up/PER_MM} mm; a stone would rise {want}");
+    Stance o=running();Stance e=mirrored(mirrored(o));bool same=true;for(int i=0;i<o.n.len();i+=1){if(o.n[i]!=e.n[i]){same=false;}}t.that(same,"left for right and back again is the pose one began with");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

@@ -38,13 +38,24 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 | `lib/contact` | Where two bodies touch; hills |
 | `lib/solve` | The blows that hold them apart |
 | `lib/world` | Slopes, hills, pins, who is near whom, bounces, sleep, the step, energy and checksum |
+| `lib/spread`, `programs/spread_checks` | Sails and clothes kept clear of what they hang near |
+| `lib/propeller`, `lib/footfall`, `lib/room`, `lib/thunder`, `lib/wheels` | Aircraft, tyres, boots and stones, echoes and thunder, worked out from what makes them ([SOUND.md](SOUND.md)) |
+| `lib/orchestra`, `programs/rows_sound`, `programs/orchestra_checks` | A violin and its bigger sisters, a clarinet and a hall, played live from what the hands, lips and lungs do ([SOUND.md](SOUND.md#a-violin-a-clarinet-and-the-hall-they-play-in)); `check_orchestra.sh` |
+| `lib/orchestra/piano`, `programs/piano_sound`, `programs/piano_checks` | A grand piano and an upright, with both pedals ([SOUND.md](SOUND.md#a-piano)); `check_piano.sh` |
+| `lib/whistle`, `programs/whistle_sound`, `programs/whistle_checks` | An umpire's whistle, with a pea and without, blown by a player's lungs ([SOUND.md](SOUND.md#an-umpires-whistle)); `check_whistle.sh` |
+| `lib/church`, `programs/echoes` | The echo of a cathedral, from its plan and materials ([SOUND.md](SOUND.md#the-echo-of-a-cathedral)); `check_church.sh` |
+| `lib/apart`, `programs/apart_checks` | Nothing goes through anything, for games that do not use the engine; `check_apart.sh` |
+| `lib/crew`, `programs/clear_checks` | A person of many pieces stopped as one; that nothing goes through anything |
+| `lib/pileup`, `programs/pileup_trials`, `programs/pileup_checks` | Whole trains into one another, into a car or the buffers, live ([CRASH.md](CRASH.md#whole-trains-live)); `check_pileup.sh` |
+| `lib/dummy`, `programs/dummy_trials` | A crash test dummy struck by a tram, for safety research only, not for games ([CRASH.md](CRASH.md#a-crash-test-dummy-and-a-tram)) |
+| `lib/folds`, `programs/fold_trials` | The accurate mode: a thin steel tube folding, worked out beforehand ([CRASH.md](CRASH.md)); `check_folds.sh` |
 | `lib/show` | Drawing. The engine does not use it |
 | `programs/` | Checks, timing, scenes, film and stills |
 | `VEHICLES.md` | The interface proposed for stage 4, for comment |
 
 ## Checked
 
-After `make native`: `research/keel-physics/check.sh`, about four minutes. 95 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
+After `make native`: `research/keel-physics/check.sh`, about four minutes. 173 checks. For anything with a formula the tolerance, 100 parts in a million (ppm) at 240 steps a second, was fixed before the first run.
 
 ### Stage 1
 
@@ -91,6 +102,39 @@ After `make native`: `research/keel-physics/check.sh`, about four minutes. 95 ch
 
 Three of these checks were changed after their first run. The cradle's allowance is now 2 mJ for each ball let go, not in all. The struck tower is judged by its fourth box coming down, not by its moving sideways. And "energy never rises" was wrong as first written: the largest rise in one step was 1.1 mJ where 1 was allowed (1.2 mJ now). Most of that was bodies being eased out of others they had sunk into, which gives back height wrongly lost; it is now counted by itself (`eased`), and what blows add is held to a ten-thousandth of the loss.
 
+### Stage 3: joints, springs, motors and stops
+
+    Joint j=w.hinge(a,b,x,y,z,ax,ay,az);  j.limits(lo,hi);  j.motor(speed,force);  j.spring(stiffness,damping,rest);
+    w.slider(...)  w.weld(...)  w.ball(...).cone(angle)  w.strut(a,b,...,stiffness,damping)
+
+`lib/joint.cap` gives the units. `joint_checks.cap` holds the checks; their tolerances were set before the first run.
+
+| | Got | Theory | Out by |
+|---|---|---|---|
+| rod on a hinge, let go from level: period | 1.936024 s | 1.936081 s | 29 millionths |
+| block on a rail at 30 degrees, 2 s | 9.806653 m | 9.806650 m | 0.3 millionths |
+| 2 kg on 200 N/m: period | 0.628273 s | 0.628319 s | 72 millionths |
+| the same, damped at a tenth of critical: logarithmic decrement | 0.631384 | 0.631484 | 158 millionths |
+| damped weight on a strut hangs at | 24.517 mm | 24.517 mm | under 1 millionth |
+| motor of 2 N m on 0.2 kg m2 for 3 s | 29.99993 rad/s | 30 rad/s | 2 millionths |
+| gyroscope going round, 10 s | 19.6134 rad | 19.6133 rad | 62 millionths of a radian |
+| quarter of a car on its springs: period | 0.807537 s | 0.807539 s | 3 millionths |
+
+![A gyroscope, and a quarter of a car with and without a damper](images/joints.jpg)
+
+Also: 9.90 N m holds up a rod that needs 9.81 and 9.72 N m does not; a rod falling on to a stop goes no further than the stop; five blocks welded out from a wall drop nought micrometres in ten seconds; two rods hinged and flung spinning keep their momentum to a millionth for 30 s; the same chain dropped twice agrees to the last bit; and the step allocates nothing.
+
+**What went wrong on the way.** At first each joint was solved by itself, in turn. A row of three or more welded blocks then shook itself to pieces, however many times round. A tree of joints is now solved whole, from its tips to its root. The damper was first applied out of step with gravity, and a damped weight hung 4% too high; it now works after every push in the first half step and before every push in the second. No tolerance was changed.
+
+**Still crude**
+
+- Joints that close a ring are not part of the tree: they are taken in turn with it, and will give a little under load.
+- A motor, a stop or a spring in the middle of a long chain feels only its own two bodies at first, and settles over the ten times round.
+- Bodies joined to each other do not touch each other.
+- Joints have no friction, play or strength: nothing breaks at a joint yet.
+- A spring swinging faster than about a fifth of the steps is not refused.
+- Every size, mass, stiffness and damping in the rig is assumed.
+
 ### Damage to a planked ship
 
 `lib/timber.cap` holds how a plank bends, scores, dents and breaks. `lib/siding.cap` puts it on one side of #1219's Enterprize and works out the loads as she touches a pile or a rock. `lib/scarred.cap` draws the marks, and only that file knows about drawing.
@@ -106,31 +150,46 @@ Three of these checks were changed after their first run. The cradle's allowance
 | its stiffness between frames | 19.706 MN/m | 19.704 MN/m, by hand | 123 millionths |
 | groove from 100 N on a point, wet jarrah | 0.52841 mm | 0.52842 mm, by hand | 9 millionths |
 | greatest load, 72 t on to a pile at 0.2 m/s | 20.281 kN | 20.310 kN, v root (k m) | 0.15% |
-| energy the ship loses on a rock at 1 m/s | 7.639 kJ | 7.650 kJ, work done on her side | 0.14% |
-| the same with half the step | 7.631 kJ | 7.639 kJ | 0.11% |
+| energy the ship loses on a rock at 1 m/s | 7.749 kJ | 7.761 kJ, work done on her side | 0.16% |
+| the same with half the step | 7.744 kJ | 7.749 kJ | 0.07% |
+| give and bending of a plank whose nails stretch or are gone, or that ends near by (`sprung_checks.cap`) | 18 cases | finite elements | under a thousandth |
+| what one 11 gauge copper nail bears | 1.6919 kN | 1.6919 kN, by hand | 6 millionths |
 
 Also: a tenth the speed gives a tenth the load, a pile she misses leaves no mark, the same accident repeats to the last bit, and stepping her along a pile allocates nothing. These show that the sums are right, not that the ship is: **no damage here has been compared with a real accident.**
 
 On the first run four checks failed. Three were real: numbers as small as a plank's second moment of area were losing three digits, and are now carried more finely. The fourth was a mistake in the check, which stopped before the slow ship had reached the pile. No tolerance was changed.
 
-**The two accidents.** Coming in to a pier pile at 0.6 m/s ahead and 0.15 m/s sideways, she rubs on her wale, the timber that stands out from the side to take it: 2.0 tonnes, a band of dulled paint 1.3 m long, and a few scores, the deepest 3.1 mm, from a bolt head. The rubbing strake is nicked, the planking is untouched and nothing breaks. My first version cut the pile off below the rubbing strake because these timbers were not modelled, and so put the scratch on the planking; David saw that it was in the wrong place. He also saw that a round timber pile does not cut clean gouges: hard points had been let sink as far as their load would take them, and now stop at the height they stand out. A steel fitting that stands 10 mm proud still gouges, because `stands` says so. Along a rock at 1 m/s she takes a blow of 49 tonnes, and two strakes under the bilge break between frames in four places, one in each strake at a knot.
+**The two accidents.** Coming in to a pier pile at 0.6 m/s ahead and 0.15 m/s sideways, she rubs on her wale, the timber that stands out from the side to take it: 2.0 tonnes, a band of dulled paint 1.3 m long, and a few scores, the deepest 3.1 mm, from a bolt head. The rubbing strake is nicked, the planking is untouched and nothing breaks. My first version cut the pile off below the rubbing strake because these timbers were not modelled, and so put the scratch on the planking; David saw that it was in the wrong place. He also saw that a round timber pile does not cut clean gouges: hard points had been let sink as far as their load would take them, and now stop at the height they stand out. A steel fitting that stands 10 mm proud still gouges, because `stands` says so. Along a rock at 1 m/s she takes a blow of 52 tonnes, and two strakes under the bilge break between frames in five places, one in each strake at a knot. Nails are drawn at eight frames, the worst by 26 mm.
 
 **Dents, changed on 25 December.** `timber.cap`'s `dent_depth` made dents too deep, so a rock now dents her by `dent_timber` of [`research/keel-materials`](../keel-materials/README.md), which agrees with published hardness tests in five timbers. On the rock at 1 m/s, with no water, as the checks have it, the deepest dent goes from 19.0 mm to 6.0. Her motion is the same to the last bit, and so are the loads, the scores and the breaks. No test of anything as broad as this rock was found to compare it with.
 
 **Her own planks, from 25 December.** Until now every plank was the average of its timber, clear and straight. Now each has its own strength, stiffness and hardness, spread as clear green timber is (Wood Handbook, table 5-6: 16, 22 and 20%), and its own slope of grain, and one bay in eight has a knot. What knots, slope and size cost comes from `real_timber` in `research/keel-materials`. It is done by dice, so the same ship always has the same planks; `s.pick(7)` builds her again from other trees, and `s.alike()` puts the averages back. With them alike she does to the last bit what she did before, which `timber_checks.cap` holds her to.
 
+**Her fastenings and seams, later on 25 December.** Until now her planks had no ends, were glued to the frames and did not touch each other.
+
+- **Ends.** A plank stops at the frame nearest to where #1219 draws its butt. Beside a butt it bends more for the same load, and a quarter of her bays are weaker for one.
+- **Nails.** Pressed in at one bay, a plank lifts off the frames beyond and only its nails hold it. They stretch, pulling as hard as they did, and part after 31.5 mm. A broken plank that is driven in levers out the nails of the frames on either side. `lib/sprung.cap` has the rule, checked against finite elements.
+- **Seams.** A strake pushed in drags on the strakes beside it, until it stands half its thickness past them. Then the caulking is gone and `s.lets_in()` says how much water comes through, in litres a second.
+- `s.fastened(newtons,metres)` gives her other fastenings. `s.alike()` still puts back endless planks held fast, and she then does what she did at the start, to the last bit.
+
 `programs/many_ships.cap` runs the same rock against her built from 24 lots of trees, with no water:
 
-| Speed on to the rock | All planks average: bays broken | Ships of 24 that break one | Bays broken | Greatest blow, kN |
-|---|---|---|---|---|
-| 0.15 m/s | 0 | 0 | 0 | 53 to 86 |
-| 0.20 m/s | 0 | 3 | 0 or 1 | 64 to 115 |
-| 0.25 m/s | 0 | 6 | 0 or 1 | 64 to 143 |
-| 0.30 m/s | 1 | 21 | 0 or 1 | 64 to 172 |
-| 0.50 m/s | 1 | 24 | 1 to 3 | 101 to 498 |
-| 1.00 m/s | 4 | 24 | 4 | 300 to 668 |
+| Speed on to the rock | Average endless planks, held fast: bays broken | Ships of 24 that break one | Bays broken | Greatest blow, kN | Frames where nails are drawn 1 mm, and parted, in all 24 |
+|---|---|---|---|---|---|
+| 0.15 m/s | 0 | 0 | 0 | 53 to 82 | 0 |
+| 0.20 m/s | 0 | 0 | 0 | 67 to 107 | 0 |
+| 0.25 m/s | 0 | 4 | 0 or 1 | 75 to 133 | 28 |
+| 0.30 m/s | 1 | 6 | 0 or 1 | 76 to 158 | 42 |
+| 0.50 m/s | 1 | 24 | 1 or 2 | 91 to 256 | 48 |
+| 1.00 m/s | 4 | 24 | 4 | 307 to 652 | 180, parted at 32 |
 
-So at a slow touch luck decides, and at 1 m/s it does not. The speeds themselves lean on everything assumed below.
+- **A quick blow is not a slow test.** Timber broken in one second bears a tenth more than in the usual test of five minutes (Wood Handbook), and her blows are over in a fraction of one. Until this was counted, 1, 5 and 18 ships broke a plank at 0.20, 0.25 and 0.30 m/s; now 0, 4 and 6 do. The first column leaves it out, as it leaves out everything since her planks were all alike.
+- **Nails hardly change when a plank breaks.** With fastenings that never stretch the same number of ships break one at every speed. What nails change is how much of the plank is loose afterwards.
+- **The seams' drag is a guess, and matters less than it did.** With none, 0, 5 and 6 ships break a plank at 0.20, 0.25 and 0.30 m/s; with twice as much, 0, 2 and 6.
+- **Blows add up, a little.** `programs/many_blows.cap` strikes each of the 24 ships eight times at the same place. At 0.25 m/s 4 have broken a plank after the first blow and 5 by the eighth; at 0.30, 6 and then 8. Without tiring there would be no more after the first. Drawn nails do not go back in, and loose ones spread from none to 16 frames at 0.30 m/s, but they break no more planks.
+- **No water comes in** in any of these runs: her planks are stove in less than half their thickness.
+
+**Faster.** The side worked out her shape again at every step. Now that is done once, and a step costs 45 microseconds along a pile and 28 on the rock, where it was 377 and 336.
 
 ![Grooves along the wale](images/scraped.jpg)
 
@@ -138,14 +197,17 @@ So at a slow touch luck decides, and at 1 m/s it does not. The speeds themselves
 
 **Known:** 72 tonnes, frames 14 inches apart, jarrah below and Huon pine above ([onlymelbourne.com.au](https://www.onlymelbourne.com.au/enterprize)); jarrah's strength when wet, 68 MPa, 10,000 MPa and 5.7 kN Janka (Western Australian Department of Conservation and Land Management).
 
-**Assumed:** planks 45 mm thick; how many knots she has, how wide, and how far her grain slopes, for nothing was found on her own timber; that a plank strong for its kind is as stiff for its kind; the wale, rubbing strake and rail cap being Huon pine, of the sizes #1219 draws; every strength figure for Huon pine; strength across the grain; friction of 0.3; that 0.6 of the load rests on hard points, how many and how sharp they are and how far they stand out; the wear of smooth wood on painted wood (K = 0.005), and paint 0.2 mm thick; a broken plank keeping a tenth of its stiffness; the pile's size, length and stiffness; and how the ship resists turning.
+**Known from a rule and not from her:** two 11 gauge copper nails for each plank at each bent frame, clenched over roves, is what the UK asks of planks 45 mm thick ([MGN 628, part 7](https://assets.publishing.service.gov.uk/media/65ae5ced75154600107b4ac8/MGN628_Part_7_Wood_Construction_R07.20.pdf)). All that was found about hers is "bronze and copper fastened", [on a page that sells cruises](https://www.adrenaline.com.au/en/melbourne/melbourne-sailing-1hr-tall-ship-cruise-aboard-enterprize-williamstown-). The copper's strength, 248 MPa, is the materials library's.
+
+**Assumed:** planks 45 mm thick; three nails in strakes over 150 mm wide; the size of a nail's head and how far a nail stretches before it parts; how hard her seams press and drag, and that they let go at half a plank's thickness; how many knots she has, how wide, and how far her grain slopes, for nothing was found on her own timber; that a plank strong for its kind is as stiff for its kind; the wale, rubbing strake and rail cap being Huon pine, of the sizes #1219 draws; every strength figure for Huon pine (62 MPa in bending; `research/keel-materials` now has 76 dry from a published table, and works out 69 for planks in damp air and 60 at 18% moisture); strength across the grain; friction of 0.3; that 0.6 of the load rests on hard points, how many and how sharp they are and how far they stand out; the wear of smooth wood on painted wood (K = 0.005), and paint 0.2 mm thick; a broken plank keeping a tenth of its stiffness; the pile's size, length and stiffness; and how the ship resists turning.
 
 **Still crude**
 
 - The keel and frames take no damage, and she cannot yet settle on her keel on a shoal.
-- The water only holds her up, rights her and resists her. It does not come in through a broken plank. Stage 5 does water properly.
+- The water only holds her up, rights her and resists her. How fast it would come in through opened seams is worked out, but it does not yet fill her. Stage 5 does water properly.
 - The wale bends as if by itself between frames, with no help from the planking behind it. It has no fenders hung over it, as a ship alongside would.
-- Each bay of a plank breaks by itself: a crack does not run along the grain, fastenings do not draw, and butts do not spring.
+- Each bay of a plank breaks by itself: a crack does not run along the grain. A butt cannot spring outwards by itself, and nails drawn only a little hold the next time as if they were new, which leaves a plank up to an eighth too stiff. Tiring goes by tests of small clear pieces under many quick bendings; nobody seems to have tested a few heavy ones.
+- Butts are taken to lie on frames, though #1219 draws them anywhere. The pictures show neither drawn nails nor open seams.
 - Where the crack runs and how the splinters lie is drawn by dice. Only the place, the load and the depth come from the physics.
 - Where a rock bounces along her side is sensitive: small changes move the breaks from bay to bay, though the energy hardly changes.
 - These two pictures are from the quick renderer and are not mistakable for photographs: marks step in 4 mm cells, bare timber shows no grain, and jarrah comes out too orange in the low light.
@@ -171,6 +233,76 @@ Mistakes the checks found, stage 1. The value of g typed into the tests was wron
 
 Stage 2. Towers fell for four reasons, one behind another: blows were handed from step to step by the names of corners, which change when two outlines coincide; a corner outside an outline by a hundred-millionth of a metre was cut off, and its support with it; the choice of four places out of eight wavered; and easing out overlaps in haste shook the stack.
 
+## Nothing goes through anything
+
+At the end of every step no two things stand further into each other than a thing under load sinks in: 2 mm, or a tenth of a thin thing's half thickness. It is part of `w.step()`, for every body and all the ground. There is nothing to call and no way to turn it off, so what is drawn after a step is clear.
+
+What is moved by hand (a held body: a door, a person's limb) keeps the rule too. Ask for the place, step, then draw it where it got to:
+
+```
+w.carry(i,x,y,z);  w.step();          // move a held body there; it pushes loose things and stops at what will not move
+w.carry_pill(i,x,y,z,x2,y2,z2);       // a held pill, by the middles of its two round ends
+w.held_back(i);                       // then bodies[i].h1 h2 h3: how far it is from where it was asked to go, metres
+w.bodies[i].crew=7;                   // parts of one thing, such as one person, have one number and may overlap each other
+w.appear(i);                          // after put(): it was not there before, so it did not sweep through what lies between
+w.settle_now();                       // when something was put somewhere and is drawn before the next step
+```
+
+The usual blows stop nearly everything. Whatever is still too far in is moved apart. Where there is no room, what is in the way goes back to its place at the end of the step before, which was clear. What moves further than its own thickness in a step is followed along its way, so it cannot jump over a thin wall. A real touch is still a touch: fingers close on a rope and stay on its surface.
+
+`clear_checks` measures every pair of things after every step, not only those the engine thought were near: a door driven through a ball, a hand sent through a wall, a ball squeezed between a hand and a wall, two people walked into each other, balls at 200 m/s against a loose 4 mm sheet, loose things that meet too fast for one step to see (what they carry between them is what they brought, within a thousandth), and fifty things stirred by hand in a box for five seconds. With the rule taken out of `step()`, six of the ten checks fail.
+
+What it does not cover:
+
+- Two bodies that share a pin, and parts of one crew.
+- Held bodies that have never moved, among themselves and against the ground: a wall may be built of blocks that overlap.
+- What is drawn must fit inside its body. The engine knows the body, not the picture: a sleeve drawn outside the pill of an arm can still go through a wall.
+- Rope and water, which have their own programs, unless they are made of bodies here. Cloth has its own rule, below.
+- Things that begin inside each other with no room to part. `w.tangled` counts them, and it should be 0.
+- Moving something out of the way takes no account of its weight, so what is squeezed by hand can jump by a few millimetres.
+
+### Games that do not use the engine
+
+`lib/apart.cap` gives any game the same rule with nothing else to load: people, bats, balls and posts, all as rods with round ends, in the units of `keel-athletes`.
+
+```
+Apart f=keep_apart();   int post=f.fixed("the post");   int her=f.owner("goal attack",70000);   int r=f.rod(her,rad,give);     // once; grams, and 1/32 mm
+f.at(r,x,y,z,x2,y2,z2);   f.look();   f.push(r,end,axis);          // every frame: where the game would have it, and how far each end is asked to yield, for a body to bend by
+Clear c=f.settle();   c.x(her);   c.stays(her);                     // where she can be: moved this far, or, seldom, drawn as she was drawn last
+f.says(20);                                                         // what had to be put right, the worst first, so that whoever wrote the movement can mend it
+```
+
+`Clear` is sealed: only `settle()` can make one, so a game that draws what a `Clear` says cannot draw one thing going through another. Each thing is followed along its way from the frame before, however fast it goes. The lighter gives way more. What cannot be parted is put back where it was drawn last, which was clear.
+
+`apart_checks`: a ball at 160 km/h a thousand ways past a stump, 566 of them through it, and none went through; a bat through a hanging ball 200 times; two people who run into each other; eighteen people pressing into one place too small for them. Distances are measured there another way. Thirty-six people take about 1 ms a frame on one core of this cloud machine; a crush like the eighteen takes far longer.
+
+A bat is an owner too: `f.carries(her,bat)` takes it where she goes, and it is kept out of all of her but the hands and forearms that `f.holds()` names.
+
+It does not cover one body's own limbs, which `keel-athletes` keeps right; and things that begin inside each other with no room to part are only counted, in `f.tangled`.
+
+### Sails and clothes
+
+`lib/spread.cap` keeps any cloth clear of ropes, spars, limbs and other cloth just before it is drawn, whether a solver moved it or it is only a drawn shape. It needs no other file.
+
+```
+Spread s=open_spread(25,17,false);  s.put(i,x,y,z);  s.hold(i);     // points in rows, 1/64 mm; hold what is laced or stitched
+Bars b=bars_();  int k=b.thing(-1);  b.bar(k,x,y,z,x2,y2,z2,r);   // a shroud, behind the sail; a limb is two or three bars
+int bad=s.clear_of(b);                                   // 0: nothing goes through; the points in s.x are where to draw it
+```
+
+- **The cloth yields, not the rope.** It is dented over what is in its way and the dent is spread, so that it looks laid against it. It lies at least half a millimetre off.
+- **It remembers sides.** A rope that jumps right across a sail between two frames takes the sail with it.
+- **Say which side a thing is on where you know**, as for shrouds: 1 or -1, by the way (next row) x (next column) points. With 0 the longer part of it decides, and that can be wrong for a sail braced hard round.
+- `clear_of` gives how many places it could not put right. What is held does not yield, so a corner made fast on the wrong side of a shroud cannot be put right: move the corner.
+- **For cloth in folds round a body**, a skirt or a coat, call `clear_of_limbs(b)` instead of `clear_of(b)`. It works out which part of a limb is outside from where it goes through, and carries the folds over it together. It does not notice a thing that jumps right through between two frames; a cloth solver does that. `clear_of` is for sails, sheets and thin tubes: it spoils cloth in folds.
+- `cuts_through(s,b)` counts places cut, worked out another way, for any program's checks.
+
+`spread_checks`: a sail braced round fifteen ways among eight shrouds and a stay was cut in six of them and is in none; a rope jumping 1.5 m through a sail; an arm out through its sleeve; a vest through a shirt in 153 places; two sails through each other in 171; and a hand and a knee through a folded skirt. A sail of 425 points among nine ropes takes about 5 ms on one core of this cloud machine. Afterwards a second frame makes nothing new in memory.
+
+On clothes from `keel-cloth`, on a figure walking in a gale (seven outfits, 40 frames each, measured once and not part of the checks), the middles of forearms and legs went through the cloth in 389 places before and 10 after. The ten are beside a waistband, which is held. Where a hand swings through a skirt the cloth is moved by up to 0.2 m, so a solver that pushes the skirt with the arm would look better.
+
+It is not a cloth solver: a dent takes no account of stretch, and the cloth's speed is not changed.
+
 ## How it works
 
 - **The step** is RATTLE (Andersen 1983): half the push, move, half the push, with the pins and the ground satisfied at both ends. It is exact for a constant force and treats past and future alike, which is why energy does not drift.
@@ -178,7 +310,7 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 - **Touching.** Flat solids are compared by separating axes, and the nearest faces clipped to each other; round ones by nearest points. The four places of one face are solved together, then faces in turn, there and back, up to ten times or until nothing changes. Small scenes get more turns.
 - **Bounces** are taken one at a time in the order they happen within the step, each at its own moment. That is why a cradle works, and why a perfect ball keeps its energy.
 - **Friction** is Coulomb's: one coefficient, the same moving and still.
-- **Range.** `lib/number.cap` states it: speeds to 512 m/s, spin to 512 radians a second, bodies from 5 mm in radius, within 512 m of a slope's own point. The checks try the edges.
+- **Range.** `lib/number.cap` states it: speeds to 512 m/s, spin to 1,000 radians a second (anything faster is slowed to that, and nothing turns more than 3.8 radians in one step), bodies from 5 mm in radius, within 512 m of a slope's own point. The checks try the edges.
 
 ## Still crude
 
@@ -186,7 +318,7 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 - A drum is truly round on a slope but has sixteen sides against anything else.
 - Two bodies that share a pin do not touch, nor does the ground touch what is pinned to it.
 - Friction at a bounce is worked out for one instant; real rubber grips and springs back.
-- Pins have no friction, limits or motors. Those are stage 3.
+- Pins have no friction, limits or motors: use a ball joint or a hinge for those.
 - No air.
 - A drum standing on its end rests on eight points, not a circle.
 - Friction belongs to a body or a slope, not to a pair of materials.
@@ -197,4 +329,4 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 
 ## Pictures
 
-`research/keel-physics/pictures.sh` draws 1,018 numbered PNG frames and five stills, in about an hour on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.
+`research/keel-physics/pictures.sh` draws 1,278 numbered PNG frames and five stills, in about an hour and a quarter on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.

@@ -7,11 +7,11 @@ int main(){
 }
 void edges(Tester t){
     int top=2047*F_ONE;t.that(f_mul(top,F_ONE)==top&&f_mul(-top,F_ONE)==-top&&f_mul(512*F_ONE,3*F_ONE)==1536*F_ONE,"f_mul is exact at 2,047 either side of nought, the edge of its range");
-    t.that(f_mul(FASTEST,F_ONE)+f_mul(FASTEST,F_ONE)==1024*F_ONE&&f_div(top,F_ONE)==top,"two products of 512 add up, and f_div holds 2,047");
+    t.that(f_mul(F_FASTEST,F_ONE)+f_mul(F_FASTEST,F_ONE)==1024*F_ONE&&f_div(top,F_ONE)==top,"two products of 512 add up, and f_div holds 2,047");
     int bad=0;for(int i=1;i<20000;i+=1){int a=(i*7919%2000003-1000001)*33;int b=(i*104729%2000003-1000001)*57;int e=f_mul(a,b)*F_ONE-a*b;if(f_abs(e)>F_HALF){bad+=1;}}t.that(bad==0,"f_mul is within half of its last place, 19,999 pairs");
     t.that(f_length(3*F_ONE,4*F_ONE,0)==5*F_ONE&&f_length(1<<58,0,0)==(1<<58),"length of a vector, small and at 2^58");
-    Rigid b=solid_ball(si(1,1),si(1,200));b.moving(FASTEST,-FASTEST,FASTEST);b.spinning(0,FASTEST,0);World w=world(240);int i=w.add(b);w.gravity(0,0,0);w.run(2400);
-    int lost=f_abs(w.bodies[i].px-(5120<<32))*1000/4294967;int slow=f_abs(w.bodies[i].wy-FASTEST);t.that(lost<=1000&&slow<=64,$"a 5 mm ball at 512 m/s along each axis and 512 radians a second flies 5,120 m in ten seconds, to {lost} thousand-millionths of a metre (allowed 1,000); its spin is out by {slow} of its last place");
+    Rigid b=solid_ball(si(1,1),si(1,200));b.moving(F_FASTEST,-F_FASTEST,F_FASTEST);b.spinning(0,F_FASTEST,0);World w=world(240);int i=w.add(b);w.gravity(0,0,0);w.run(2400);
+    int lost=f_abs(w.bodies[i].px-(5120<<32))*1000/4294967;int slow=f_abs(w.bodies[i].wy-F_FASTEST);t.that(lost<=1000&&slow<=64,$"a 5 mm ball at 512 m/s along each axis and 512 radians a second flies 5,120 m in ten seconds, to {lost} thousand-millionths of a metre (allowed 1,000); its spin is out by {slow} of its last place");
 }
 void falling(Tester t){
     World w=world(240);int b=w.add(solid_ball(si(3,1),si(1,10)));w.run(720);t.near(-(w.bodies[b].py>>4),STANDARD_G*9/2,100,"free fall for 3 s, metres");t.near(-w.bodies[b].vy*4,STANDARD_G*3,100,"and its speed, m/s");

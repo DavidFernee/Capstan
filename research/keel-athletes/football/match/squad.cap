@@ -1,0 +1,28 @@
+// Keel football: squad. Two invented sides of twenty-one women, sixteen of them on the ground, and an umpire: who they are, what they wear, and somebody of them in the middle of a movement.
+//
+//   Athlete a=footballer(p,SALTBUSH,7);        the ruck of one side, dressed;     a.pose=...;
+//   Taking_ t=taken(a,FOOTY_CONTESTED_MARK,470,true);     the same at a moment of a movement, with the ball in her hands;   t.ball, t.along: where it is and which way it lies
+//
+// SIZES. A women's league squad measured 169.8 cm (spread 6.7) and 66.0 kg (6.7), aged 25.8 (4.4) (Frontiers in Sports and Active Living, 2022, 963946). Ours come from training/roles.cap: a body, and
+// years of the training that goes with where she plays, which is also what decides how fast she runs, how high she leaps and how hard she kicks (theirs.cap). checks.cap holds them to that squad.
+// NOBODY IS REAL. The clubs, their colours, their players and the players' numbers are made up, and no league's or club's mark is here. Everybody is over eighteen: lib/build has no other kind.
+// Somebody of a side at a height, mm, and weight, kg, that are given: for two in contact, whose bodies were settled when their contact was worked out.
+export Athlete footballer_sized(Paints p,int side,int who,int high,int heavy){return dressed_as_(p,side,who,adult_of(Grown.Woman,high,heavy,26).trained(780));}
+export Athlete dressed_as_(Paints p,int side,int who,Physique body){int seed=211+side*132+who*13;if(body.own==0){body.own=seed;}Athlete a=neighbour(body,seed,who+side*21,p);if(let h=a.hairdo){a.hairdo=tied_for_sport(h,true,seed);}
+    a.shadow=0;a.feels(0,60+dice(seed,9)*120/1024,120,90);a.sock_top=100;a.shoe=new Shoe{upper:boot_ink(seed),sole:0x202022,trim:0xE8E8E8,kind:0};a.air=p3(0,-9400,-2200);
+    int n=number_of(side,who);
+    if(side==SALTBUSH){a.top=kit_(p,1,0x7E9A78,0xF1E8D2,0x9A4B2E,n,0);a.bottoms=kit_(p,6,0x9A4B2E,0xF1E8D2,0xF1E8D2,0,0);a.socks=kit_(p,1,0x7E9A78,0xF1E8D2,0,0,0);a.under=kit_(p,0,0x9A4B2E,0x9A4B2E,0x9A4B2E,0,0);}
+    else if(side==HERONS){a.top=kit_(p,2,0x3C4E7C,0xF08E7C,0xF4EFE8,n,0);a.bottoms=kit_(p,6,0xEDE9E1,0xF08E7C,0x3C4E7C,0,0);a.socks=kit_(p,2,0x3C4E7C,0xF08E7C,0,0,0);a.under=kit_(p,0,0x3C4E7C,0x3C4E7C,0x3C4E7C,0,0);}
+    else{a.top=kit_(p,5,0xE6D23A,0x2B2D33,0x2B2D33,0,0);a.sleeve=190;a.neck=66;a.bottoms=kit_(p,0,0x2B2D33,0x2B2D33,0x2B2D33,0,0);a.socks=kit_(p,0,0x2B2D33,0x2B2D33,0,0,0);}
+    a.leg=165;a.loose=6;a.ease=14;
+    if(side<2){a.leg=140;a.loose=0;a.hem=25;a.ease=5;a.neck=64;}          // the players' are cut close, over a sports bra; the umpires' hang
+    return a;}
+// A player's guernsey and shorts, cut to her by research/keel-cloth/onto/guernsey.cap and worn into the pose she is dressed in; the umpires' are cut by lib/person.
+export void fitted_out(Athlete a,int side,Stance at_){if(side>1||a.worn.len()>0){return;}a.worn.push(close_shorts(a.b));a.worn.push(cut_guernsey(a.b));dress_as_(a.worn,a.b,at_,a.air,40,a.few>1);}
+// Somebody of a side, dressed and made ready to be carried from pose to pose.
+export MovingPerson borne_player(Athlete a,int side,Paints p){fitted_out(a,side,rest_pose());return moving_person(a,p);}
+int boot_ink(int seed){int k=dice(seed,11);if(k<340){return 0x1C1C20;}if(k<560){return 0xDCDAD3;}if(k<760){return 0xC23B4E;}return 0x2F7FA8;}
+export struct Taking_ { P3 ball;P3 along;bool has; }
+// Two in contact, from football/takes: which of them, and the moment. Both are placed from the same origin, which is that of the take.
+export const int IN_CONTACT=200;export const int SECOND_OF_THEM=100;
+export Taking_ met(Athlete a,Pair p,bool second,int ms,bool ball){Taking_ t=new Taking_{ball:p.ball_at(ms),along:way(20,96,10),has:ball};a.held=new List<Held>();Played g=p.a;if(second){g=p.b;}a.pose=g.at(a.b,m_clamp(ms,0,p.lasts()));return t;}

@@ -1,0 +1,41 @@
+// A square steel tube folding up under a falling weight, in the accurate mode, and checks of the arithmetic behind it. The tests are Abramowicz and Jones's of
+// 1984; the aim, 25%, was written down in CRASH.md before this was begun.
+//   fold_trials                 the checks, under a minute          fold_trials 1..5     one real test, half an hour or so on one core
+//   fold_trials 1..5 shape      the same, and every 2 mm where each knot is: for a picture
+//   fold_trials short|long      only runs, for check_folds.sh to weigh its memory
+struct Trial { int wide;int thick;int long_;int speed;int crushed;int proof;int greatest; }                                     // hundredths of a mm, thousandths, tenths, mm/s, hundredths; tenths of a MPa
+// The five of the ten in crash_trials.cap whose sides folded alike, which is all that a quarter of a tube can do. Proof stress and greatest: the mean of the paper's two pulls of each tube.
+Trial trial(int i){if(i==1){return new Trial{wide:3707,thick:1152,long_:1330,speed:8963,crushed:10740,proof:2775,greatest:3305};}if(i==2){return new Trial{wide:3707,thick:1152,long_:2440,speed:10291,crushed:16100,proof:2775,greatest:3305};}
+    if(i==3){return new Trial{wide:4931,thick:1630,long_:2890,speed:6142,crushed:1985,proof:2645,greatest:3285};}if(i==4){return new Trial{wide:4931,thick:1630,long_:1333,speed:6364,crushed:3120,proof:2645,greatest:3285};}
+    return new Trial{wide:4931,thick:1630,long_:2220,speed:10369,crushed:8070,proof:2645,greatest:3285};}
+Metal tube_steel(int proof,int greatest){return metal(207000,qn(3,10),7850,qn(proof,10),qn(greatest,10),q_int(6844),qn(391,100));}
+Folding tube_of(Trial t,int half){Folding f=square_tube(tube_steel(t.proof,t.greatest),si(t.wide,100),si(t.thick,1000),si(t.long_,10),half);f.weight(73600,si(t.speed,1000));return f;}
+string mm(int hundredths){return $"{hundredths/100}.{hundredths/10%10}";}
+int joules(int e22){return down(e22*4,22)/1000;}
+void shape(Folding f){println($"shape {f.across} {f.up}");for(int i=0;i<f.holds.len();i+=1){println($"{down(f.x40[i*3]*1000,40)} {down(f.x40[i*3+1]*1000,40)} {down(f.x40[i*3+2]*1000,40)}");}}
+void compare(int i,int half,bool shapes){int drawn=0;Trial t=trial(i);Folding f=tube_of(t,half);int next_=0;
+    while(f.speed40<0){if(shapes&&f.gone()>=drawn){shape(f);drawn+=2000;}f.step();if(f.gone()>=next_){println($"   {down(f.ms36*10,36)} tenths of a ms: crushed {f.gone()/1000} mm, {f_to(down(-f.speed40,14),1000)} mm/s, pushing back with {down(f.now22,22)} N");next_+=10000;}}
+    if(shapes){shape(f);}int got=f.gone()/10;int e=(got-t.crushed)*1000/t.crushed;string r="MEETS";if(f_abs(e)>250){r="MISSES";}
+    println(r+$": test {i}, {half*2} plates to a side: crushed "+mm(got)+" mm, measured "+mm(t.crushed)+$" mm, out by {e} parts in a thousand (aim 250)");
+    println($"   of {joules(f.spent22)} J from the weight, {joules(f.work22)} went into bending and stretching the metal and {joules(f.slack22)} into the weak spring; {f.ticks} steps");}
+int main(){
+    List<Tainted> words_=args(2,8,16);
+    if(words_.len()>0){if(words_[0]=="short"||words_[0]=="long"){int n=70;if(words_[0]=="long"){n=700;}Folding f=tube_of(trial(1),4);for(int i=0;i<n;i+=1){f.step();}return 0;}
+        for(int i=1;i<=5;i+=1){if(words_[0]==$"{i}"){compare(i,8,words_.len()>1);return 0;}}return 1;}
+    Tester t=new Tester{passed:0,failed:0};
+    // The metal's curve must give back the two figures it was made from. At its greatest, a load over the first width is strength over e to the strain.
+    Metal m=tube_steel(2775,3305);t.near(m.strength(0)*4096,qn(2775,10),1000,"the metal yields at its proof stress, MPa");
+    int most=0;for(int i=0;i<700;i+=1){most=q_max(most,q_mul(m.strength(i<<26)*4096,q_exp(-(qn(i,1024)+qn(334,100000)))));}t.near(most,qn(3305,10),2000,"pulled on past that, the greatest load it bears over its first width, MPa");
+    // Cowper and Symonds by hand at 100 a second: 1 + (100 / 6844)^(1 / 3.91) = 1.33933.
+    t.near(m.hurry(si(1,10))*4,qn(133933,100000),1000,"worked at a strain of 100 a second it is so many times stronger");
+    // A blow too gentle to bend it: metal struck at v pushes back with density x speed of sound x v over its section, until the sound comes back from the far end.
+    // By hand, sound along a bar 5,135 m/s: 7850 x 5135 x 0.2 x (4 x 37.07 x 1.152 mm2) = 1,377 N. Its head is held from widening, so between that and the 5% more of a wide sheet.
+    Folding g=square_tube(m,si(3707,100),si(1152,1000),si(1330,10),4);g.weight(73600,si(2,10));int sum=0;int n=0;while(g.ms36<1374389535){g.step();if(g.ms36>343597384){sum+=g.now22;n+=1;}}int push=down(sum/n,22);
+    t.that(push>1340&&push<1450,$"struck at 0.2 m/s, before the sound is back it pushes with {push} N (by hand, 1,377 to 1,443; allowed 1,340 to 1,450)");t.that(g.work22==0,"and nothing has yielded");
+    // The start of a real crush, coarsely: what the weight loses is found again in the metal.
+    Folding a=tube_of(trial(1),4);Folding b=tube_of(trial(1),4);while(a.gone()<12000){a.step();}for(int i=0;i<a.ticks;i+=1){b.step();}
+    int all=joules(a.spent22);int found=joules(a.work22+a.slack22);int now=73600/8*f_to(down(-a.speed40,14),1000)/1000*f_to(down(-a.speed40,14),1000)/1000000*4;int start=2956;t.that(f_abs(start-now+9-all)<=5,$"the weight is slower by as much as it gave: {start-now} J of motion and 9 J of falling, against {all} J");t.that(found<=all+1&&found>all*90/100,$"crushed by 12 mm: the weight gave {all} J, and {found} J went into the metal for good; the rest is motion and spring");
+    bool same=a.top40==b.top40&&a.work22==b.work22;for(int i=0;i<a.x40.len();i+=1){if(a.x40[i]!=b.x40[i]){same=false;}}t.that(same,"the same crush twice is the same to the last bit");
+    // It folds, and does not only shorten: the sides go in and out by more than three times the thickness between them.
+    int out=0;int in_=0;for(int i=0;i<a.holds.len();i+=1){if((a.holds[i]&16)==0&&(a.holds[i]&8)!=0){int x=down(a.x40[i*3],14)-si(3707,200);out=f_most(out,x);in_=f_least(in_,x);}}t.that(out-in_>3*a.thick,$"the middle of a side stands {f_to(out,1000)} thousandths of a mm out and {f_to(-in_,1000)} in, over three thicknesses between them");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

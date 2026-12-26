@@ -1,0 +1,64 @@
+// Keel robot: frame. The robot as a drawing: its sizes, its limits, and how its joints must stand for a fingertip to be somewhere.
+//
+// An invented robot, like no maker's. One carriage on a rail; five fingers on it, side by side, each with three motors: it swings from
+// side to side, bends at the knuckle and bends in the middle. Joint 0 is the rail; finger f, from 0, has joints 1+3f, 2+3f and 3+3f.
+// A robot with two hands has two such carriages on the one rail, the left hand first, and counts on: the second hand's fingers are 5 to 9
+// and its joints 16 to 31.
+// x is along the rail to the right, y up, z in towards the thing being played. Metres and radians in the engine's numbers (keel-physics).
+//
+// EVERY SIZE, WEIGHT AND LIMIT HERE IS ASSUMED. None is from a standard, a data sheet or a measurement, and none makes a real robot safe.
+export const int FINGERS=5;export const int JOINTS=16;                                  // of one hand
+export int rail_of(int hand){return hand*JOINTS;} export int swing_of(int f){return f/FINGERS*JOINTS+1+f%FINGERS*3;} export int knuckle_of(int f){return swing_of(f)+1;} export int middle_of(int f){return swing_of(f)+2;}
+export int mm(int tenths){return si(tenths,10000);}
+export const int UPPER=500;export const int LOWER=450;export const int THICK=60;        // the two parts of a finger and its radius, tenths of a millimetre
+export const int ABREAST=235;                                                         // from finger to finger
+export const int BESIDE=185;                                                          // how far a carriage goes on beyond the first and the last of its fingers
+export const int KNUCKLES_UP=470;export const int KNUCKLES_IN=-380;                    // where the knuckles are, above the thing and in from its front edge
+export const int UPPER_G=25;export const int LOWER_G=20;export const int KNUCKLE_G=150;export const int CARRIAGE_G=1000;      // grams; the motors sit behind the knuckles
+export const int G_MM=9807;                                                           // mm/s2
+// What it may never do, whoever asks. lib/guard holds it to these; nothing outside this file can make or change one.
+export opaque struct Limits { List<int> least;List<int> most;List<int> fastest;List<int> sharpest;List<int> strongest;List<int> holds;List<int> lost;int hardest_mn;int bottom;int landing;int shove_mn;int rail_stop;
+    int lo(int j){return self.least[j%JOINTS];} int hi(int j){return self.most[j%JOINTS];}            // range, rad or m
+    int fast(int j){return self.fastest[j%JOINTS];} int sharp(int j){return self.sharpest[j%JOINTS];}   // rad/s or m/s; and the change of it in a second
+    int strong(int j){return self.strongest[j%JOINTS];} int limp(int j){return self.holds[j%JOINTS];}   // N m or N, in science/real's numbers: at work; and once stopped, just enough to stay up
+    int astray(int j){return self.lost[j%JOINTS];}                                             // how far from where it was told to be, before something must be wrong
+    int hardest(){return self.hardest_mn;}                                              // on one fingertip, thousandths of a newton
+    int shove(){return self.shove_mn;}                                                  // from the side, on any part of a finger, thousandths of a newton
+    int stops(){return self.rail_stop;}                                                 // how sharply the rail brakes once stopped, m/s2: harder than it may in its work
+    int floor(){return self.bottom;} int lands(){return self.landing;}                  // how low the middle of a fingertip may go, m; and how fast it may still be coming down there, m/s
+}
+export Limits limits_(int rail_mm){
+    Limits l=new Limits{least:new List<int>(),most:new List<int>(),fastest:new List<int>(),sharpest:new List<int>(),strongest:new List<int>(),holds:new List<int>(),lost:new List<int>(),hardest_mn:8000,bottom:-mm(40),landing:si(3,10),shove_mn:1000,rail_stop:si(20,1)};
+    for(int j=0;j<JOINTS;j+=1){int k=(j+2)%3;
+        if(j==0){l.least.push(0);l.most.push(si(f_least(f_most(rail_mm,1),3000),1000));l.fastest.push(si(6,10));l.sharpest.push(si(10,1));l.strongest.push(q_int(50));l.holds.push(q_int(6));l.lost.push(mm(150));continue;}
+        if(k==0){l.least.push(si(-45,100));l.most.push(si(45,100));l.strongest.push(qn(12,100));l.holds.push(qn(2,100));}
+        if(k==1){l.least.push(si(-80,100));l.most.push(si(130,100));l.strongest.push(qn(45,100));l.holds.push(qn(5,100));}
+        if(k==2){l.least.push(si(-5,100));l.most.push(si(190,100));l.strongest.push(qn(25,100));l.holds.push(qn(2,100));}
+        l.fastest.push(si(14,1));l.sharpest.push(si(500,1));l.lost.push(si(20,100));}
+    return l;}
+// How finger f must stand for the middle of its tip to be `along` to the right of its knuckle, `in_` ahead of it and `down` below it.
+// Puts three angles into q, and says false if it is out of reach.
+export bool bends(List<int> q,int f,int along,int in_,int down){
+    int far=f_length(along,in_,0);int d2=f_mul(far,far)+f_mul(down,down);int a=mm(UPPER);int b=mm(LOWER);
+    if(in_<=0||far<mm(100)){return false;}
+    int c=f_div(d2-f_mul(a,a)-f_mul(b,b),2*f_mul(a,b));if(c>=F_ONE||c<=-F_ONE*95/100){return false;}
+    int s=f_root((F_ONE-f_mul(c,c))*F_ONE);int bend=f_angle(s,c);
+    q[swing_of(f)]=f_angle(along,in_);q[knuckle_of(f)]=f_angle(down,far)-f_angle(f_mul(b,s),a+f_mul(b,c));q[middle_of(f)]=bend;return true;}
+int cos_(int a){return q_to_f(q_cos(f_to_q(a)));} int sin_(int a){return q_to_f(q_sin(f_to_q(a)));}
+// How far ahead of the knuckle, and of the middle joint, a finger's tip is.
+export int ahead_of_knuckle(List<int> q,int f){return f_mul(mm(UPPER),cos_(q[knuckle_of(f)]))+ahead_of_middle(q,f);}
+export int ahead_of_middle(List<int> q,int f){return f_mul(mm(LOWER),cos_(q[knuckle_of(f)]+q[middle_of(f)]));}
+export int tip_along(List<int> q,int f){return f_mul(ahead_of_knuckle(q,f),sin_(q[swing_of(f)]));}
+// The turn a finger's own weight gives its knuckle, and its middle joint, N m in science/real's numbers.
+export int weighs_knuckle(List<int> q,int f){int c=cos_(q[knuckle_of(f)]);int m=f_mul(mm(UPPER),c);return pulls(UPPER_G*G_MM/1000,m/2)+pulls(LOWER_G*G_MM/1000,m+ahead_of_middle(q,f)/2);}
+export int weighs_middle(List<int> q,int f){return pulls(LOWER_G*G_MM/1000,ahead_of_middle(q,f)/2);}
+// Thousandths of a newton at so many metres.
+export int pulls(int mn,int arm){return q_mul(qn(mn,1000),f_to_q(arm));}
+// Where a finger's middle joint (0) or its tip (1) is, and how it moves as each of the finger's three joints turns.
+export struct FingerAt { int aside;int down;int a1;int a2;int a3;int d2;int d3; }   // to the right of its knuckle and below it, m; m a radian for swing, knuckle and middle joint
+export FingerAt place_of(int swing,int knuckle,int middle,bool tip){int u=mm(UPPER);int c=cos_(swing);int s=sin_(swing);int out=f_mul(u,cos_(knuckle));int down=f_mul(u,sin_(knuckle));int o3=0;int d3=0;
+    if(tip){d3=f_mul(mm(LOWER),cos_(knuckle+middle));o3=f_mul(mm(LOWER),sin_(knuckle+middle));}
+    return new FingerAt{aside:f_mul(out+d3,s),down:down+o3,a1:f_mul(out+d3,c),a2:-f_mul(down+o3,s),a3:-f_mul(o3,s),d2:out+d3,d3:d3};}
+// From the left hand's rightmost part to the right hand's leftmost: how far along the rail each carriage is, how far to the right anything of
+// the left hand's last finger is from its knuckle, and to the left anything of the right hand's first.
+export int hands_apart(int left,int right,int last,int first){return right+f_least(first,-mm(BESIDE))-left-mm((FINGERS-1)*ABREAST)-f_most(last,mm(BESIDE));}

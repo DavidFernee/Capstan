@@ -3,13 +3,13 @@ uniform sampler2DArray uD,uS;uniform sampler2D uSky,uRefl,uDepth;uniform sampler
 float hullW(float s){return uHull.y*clamp(1.-pow(abs(s*1.03-.02),3.4),0.,1.);}
 float wide(vec3 p,vec3 n,int N,float skip){ // buildings and bridges; skip: ignore casters nearer than this
   vec4 q=uSVP2*vec4(p+n*uSun.w*1.6,1.);vec3 s=q.xyz*.5+.5;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.||s.z>1.)return 1.;
-  float px=1./float(textureSize(uShadow2,0).x),r=0.,a=h12(gl_FragCoord.xy+3.)*6.283;
+  float px=1./float(textureSize(uShadow2,0).x),r=0.,a=.7;
   for(int i=0;i<N;i++){float f=sqrt((float(i)+.5)/float(N))*1.7*px,g=a+float(i)*2.4;r+=texture(uShadow2,vec3(s.xy+vec2(cos(g),sin(g))*f,s.z-.0004-skip*.125/(uSun.w*.5*float(textureSize(uShadow2,0).x))));}
   float e=max(abs(s.x-.5),abs(s.y-.5))*2.;return mix(r/float(N),1.,smoothstep(.9,1.,e));}
 float shade(vec3 p){vec4 q=uSVP*vec4(p,1.);vec3 s=q.xyz*.5+.5;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.||s.z>1.)return wide(p,vec3(0,1,0),4,0.);
   float w=wide(p,vec3(0,1,0),4,28.);
-  float px=1./float(textureSize(uShadow,0).x),r=0.;float a=h12(gl_FragCoord.xy)*6.283;
-  for(int i=0;i<6;i++){float f=sqrt((float(i)+.5)/6.)*5.*px,g=a+float(i)*2.4;r+=texture(uShadow,vec3(s.xy+vec2(cos(g),sin(g))*f,s.z-.0005));}return min(r/6.,w);}
+  float px=1./float(textureSize(uShadow,0).x),r=0.,a=.4;
+  for(int i=0;i<10;i++){float f=sqrt((float(i)+.5)/10.)*5.*px,g=a+float(i)*2.4;r+=texture(uShadow,vec3(s.xy+vec2(cos(g),sin(g))*f,s.z-.0005));}return min(r/10.,w);}
 void main(){
   if(hidden(uDepth,gl_FragCoord))discard; // the sea behind the ship and the quay
   vec3 V=uEye.xyz-vP;float dist=length(V);V/=dist;
