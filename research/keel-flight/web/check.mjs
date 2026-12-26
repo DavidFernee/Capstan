@@ -7,7 +7,8 @@ page.on('pageerror', e => that(false, `no error on the page: ${e.message}`)); aw
 
 // The cockpit menu, with its own controls: battery on, cover up, start.
 await page.waitForFunction(() => front, null, { timeout: 60000, polling: 200 }); await page.evaluate(() => { const m = front.menu, use = id => { m.input(8, id, 0); m.input(5, 0, 0); m.step(50); }; m.step(40); use(1); use(5); use(5); for (let i = 0; i < 300 && front; i++) m.step(1); });
-that(await page.evaluate(() => !front && playing && mode === EASY), 'the cockpit panel starts a flight with help'); const said = new Set();
+that(await page.evaluate(() => !front && playing && mode === EASY), 'the cockpit panel starts a flight with help');
+await page.waitForFunction(() => Display.up, null, { timeout: 20000 }).catch(() => {}); that(await page.evaluate(() => !!Display.up), 'the display opens'); const said = new Set();
 const end = await page.evaluate(async () => {
   const down = new Set(), press = (code, on) => { if (on === down.has(code)) return; on ? down.add(code) : down.delete(code); window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code })); }, tap = code => { press(code, true); press(code, false); }, seen = [];
   for (let i = 0; i < 60 * 900 && playing; i++) {
@@ -22,4 +23,5 @@ const end = await page.evaluate(async () => {
 for (const w of end.seen) console.log(`      ${w}`); that(end.s.stage === 2 + 1, `with keys alone she takes off, goes round and stops on the ground: ${JSON.stringify(end.s)}`); that(end.s.clean + end.s.close === end.s.of, `through or past ${end.s.clean + end.s.close} rings of ${end.s.of}`); that(end.s.points > 600, `for ${end.s.points} points`);
 await page.waitForSelector('#end:not([hidden])', { timeout: 10000 }); that((await page.textContent('#sums')).includes(`Points${end.s.points}`), 'and the page says so');
 await page.click('#again'); const drew = await page.evaluate(async () => { begin(SHOWN); $('start').hidden = true; rules.g_tick(60 * 120, 0, 0, 0, 0, 0, 0, 1); clock = 60; const land = painter.country; land.hurry = true; for (let i = 0; i < 500 && !land.ready; i++) { const p = pose(); land.attend(p.place, p.back.map(v => -v), 1); await new Promise(r => setTimeout(r, 20)); } if (!land.ready) return { hues: 0, wrong: 'the ground did not come' }; paint(.016); const gl = painter.gl, b = new Uint8Array(4 * 960 * 540); gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, b); const hues = new Set(); for (let i = 0; i < b.length; i += 400) hues.add(b[i] >> 4 << 8 | b[i + 1] >> 4 << 4 | b[i + 2] >> 4); return { hues: hues.size, wrong: gl.getError() }; }); that(drew.wrong === 0 && drew.hues > 60, `a picture is drawn, with ${drew.hues} colours in it`);
+that(await page.evaluate(() => !!Display.up), 'the display is still up');
 if (process.argv[3]) await page.screenshot({ path: process.argv[3] }); await browser.close(); server.close(); process.exit(bad ? 1 : 0);
