@@ -371,7 +371,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Women and men of the Cuban National Ballet and the Bolshoi school | Thigh and calf within about 12 mm of the average measured |
 | Thighs of a ballerina, a man who dances, a footballer, a strong man and a woman in the street | Never wider lower down: 340, 378, 365, 397 and 366 mm just above the knee and 310, 336, 339, 370 and 352 at it |
 
-`programs/bysport_checks` has 33 on the players of twelve sports. Where players were measured, the girths of limbs and hips agree with them, to a few millimetres, but for road cyclists' hips, about 3 cm too wide. Waists come out 1 to 6 cm slimmer than most of those players'. No two of a list are alike, and a sprinter's thigh is 64 mm bigger round than a distance runner's.
+`programs/bysport_checks` has 33 on the players of twelve sports. Where players were measured, the girths of limbs and hips agree with them, to a few millimetres, but for road cyclists' hips, 1 cm too big round even with hip joints set 10 mm nearer each other than most men's, which is ours. Waists come out 1 to 6 cm slimmer than most of those players'. No two of a list are alike, and a sprinter's thigh is 64 mm bigger round than a distance runner's.
 
 `programs/breath_checks` has 36 and `programs/lung_checks` 21 on breathing:
 

@@ -22,7 +22,7 @@ Made_for_ man_for_(int s){
     if(s==IN_DISTANCE){return m4_(1773,65,23,430,90,197,526,700,1015,1301,1085,1020);}
     if(s==IN_GYMNASTICS){return m4_(1662,66,21,740,206,214,514,850,1248,1310,1133,1044);}
     if(s==IN_LIFTING){return m4_(1758,78,26,850,250,210,518,950,1331,1000,1132,1031);}
-    if(s==IN_ROAD_CYCLING){return m4_(1760,65,27,400,103,196,524,700,1000,700,776,889);}
+    if(s==IN_ROAD_CYCLING){return m4_(1760,65,27,400,103,196,524,700,1000,650,800,889);}
     return m4_(1840,90,24,680,330,211,518,860,1130,1130,1060,960);}
 Made_for_ woman_for_(int s){
     if(s==IN_SOCCER){return m4_(1692,62,25,460,358,187,520,700,1023,1018,1064,980);}
@@ -36,9 +36,11 @@ Made_for_ woman_for_(int s){
 // shoulders, for men and women alike; nought is what the sizes above say. How much is ours, held only by what a tape finds round the chest.
 int back_of_(int s){if(s==IN_SWIMMING||s==IN_ROWING){return 1400;}if(s==IN_LIFTING){return 1300;}if(s==IN_GYMNASTICS||s==IN_WATER_POLO){return 1250;}return 0;}
 int shoulders_of_(int s){if(s==IN_SWIMMING||s==IN_GYMNASTICS){return 1300;}if(s==IN_LIFTING){return 1250;}if(s==IN_WATER_POLO){return 1230;}if(s==IN_ROWING){return 1150;}return 0;}
+// A road cyclist's hips are small round, and buttocks that push pedals all day are not what is missing, so most of it is given to the bones: hip joints 10 mm nearer each other. Ours.
+const int NARROW_=6;
 // One of a list, by number; 0 is the average player.
 export Physique built_for(int s,Grown k,int n){Made_for_ m=man_for_(s);if(k==Grown.Woman){m=woman_for_(s);}int apart=1;if(n==0){apart=0;}
     int tall=m.tall+apart*scatter_(n,31,58);int bmi=m.kg*10000000/(m.tall*m.tall/1000)/1000+apart*scatter_(n,32,11);Physique b=adult_of(k,tall,(bmi*tall/1000*tall/1000+5)/10,m.age+apart*m_abs(scatter_(n,33,4))).trained(m_clamp(m.muscle+apart*scatter_(n,34,60),200,950));
-    b.fat=m_clamp(m.fat+apart*scatter_(n,35,60),60,2000);b.shoulder=m.shoulder+apart*scatter_(n,36,3);b.legs=m.legs+apart*scatter_(n,37,5);b.hip+=apart*scatter_(n,38,3);if(n>0){b.own=n+1;}
+    b.fat=m_clamp(m.fat+apart*scatter_(n,35,60),60,2000);b.shoulder=m.shoulder+apart*scatter_(n,36,3);b.legs=m.legs+apart*scatter_(n,37,5);b.hip+=apart*scatter_(n,38,3);if(s==IN_ROAD_CYCLING){b.hip-=NARROW_;}if(n>0){b.own=n+1;}
     b.shares=new List<int>(MUSCLES_,1000);b.shares[M_BACK]=m_max(m.chest,850);b.shares[M_CHEST]=m.chest;b.shares[M_BICEPS]=m.arms;b.shares[M_TRICEPS]=m.arms;b.shares[M_SHOULDERS]=(m.arms+1000)/2;b.shares[M_FOREARMS]=(m.arms+1000)/2;b.shares[M_GLUTES]=m.seat;b.shares[M_THIGHS]=m.thighs;b.shares[M_HAMS]=m.thighs;b.shares[M_CALVES]=m.calves;
     if(back_of_(s)>0){b.shares[M_BACK]=back_of_(s);b.shares[M_SHOULDERS]=shoulders_of_(s);if(k==Grown.Woman){b.shares[M_SHOULDERS]-=30;}}return b;}
