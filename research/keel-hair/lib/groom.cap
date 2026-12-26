@@ -41,6 +41,11 @@ export opaque struct Hairdo {
     void live(Weather w,int hundredths){int t=0;P3 face_at=p3(self.on.middle_x()/16-90,self.on.middle_y()/16-90,0);while(t<hundredths*100){if(t%1600==0){self.open_curls();}self.step_all(w);t+=self.k.step;}self.blown=w.at(face_at.x,face_at.y,face_at.z,self.time/10);}
     // The head jerks or turns: mm/s2, and ten-thousandths of a radian a second.
     void moved(int ax,int ay,int az,int spin){self.k.gx=-ax;self.k.gy=self.on.down.y-ay;self.k.gz=-az;self.k.spin=spin;}
+    // For a head that goes any way at all, the hair is left where it is in the world while the head moves under it, and that is all: its lag, its swing and the drag of
+    // the air follow. `m` takes a place by the head as it was to the same place by the head as it is now, as Moving_ has it; down: which way weight pulls now, mm/s2.
+    void head_went(List<int> m){for(int i=0;i<self.lock_.len();i+=1){stays_put(self.lock_[i],m,self.k.step,250);}for(int i=0;i<self.tie.len();i+=1){if(let r=self.tie[i].rope){stays_put(r,m,self.k.step,350);}}}
+    void weighs(P3 down){self.on.down=down;self.k.lx=down.x;self.k.gy=down.y;self.k.lz=down.z;self.k.gx=0;self.k.gz=0;self.k.spin=0;}
+    int each_step(){return self.k.step;}
     void step_all(Weather w){
         self.time+=self.k.step;int ms=self.time/10;bool blows=w.wind>0||self.k.spin!=0;
         for(int i=0;i<self.lock_.len();i+=1){Rod r=self.lock_[i];P3 a=p3(0,0,0);P3 b=a;if(blows){a=self.reaching(w,r,r.n/2,ms);b=self.reaching(w,r,r.n-1,ms);}step_rod(r,self.k,self.air_,a,b,self.on);}
@@ -66,14 +71,24 @@ export opaque struct Hairdo {
             if(pass==1){int soft=m_min(j*r.each/MM*1024/40,1024);r.clear_[j]=10+(off-10)*soft/1024;}}
             if(pass==1){r.drag=8+r.rank/20;}}}
     }
+    // coarser: each drawn hair in so many times fewer, longer pieces, for somebody who is seen in one picture after another; 1 as fine as can be.
+    int coarser;
+    void drawn_coarser(int by){self.coarser=m_clamp(by,1,8);}
     Strands_ grown(int apart,int seed){return grow_out(self,apart,seed);}
+}
+// Hairs that rub on one another stop a swing long before the air does. `rubs`: how much of its speed past the head a lock loses in a second, percent. Judged: a ponytail is still after two or three swings.
+void stays_put(Rod r,List<int> m,int step,int rubs){
+    int per=10000/step;for(int i=1;i<r.n;i+=1){int o=i*3;int x=r.rx+r.x[o];int y=r.ry+r.x[o+1];int z=r.rz+r.x[o+2];int a=((m[0]*x+m[1]*y+m[2]*z)>>20)+m[9];int b=((m[3]*x+m[4]*y+m[5]*z)>>20)+m[10];int c=((m[6]*x+m[7]*y+m[8]*z)>>20)+m[11];
+        r.x[o]=a-r.rx;r.x[o+1]=b-r.ry;r.x[o+2]=c-r.rz;int u=r.v[o];int v=r.v[o+1];int w=r.v[o+2];int nu=(m[0]*u+m[1]*v+m[2]*w)>>20;int nv=(m[3]*u+m[4]*v+m[5]*w)>>20;int nw=(m[6]*u+m[7]*v+m[8]*w)>>20;
+        int lost=rubs*step;r.v[o]=nu+((x-a)*per-nu)/1000*lost/1000;r.v[o+1]=nv+((y-b)*per-nv)/1000*lost/1000;r.v[o+2]=nw+((z-c)*per-nw)/1000*lost/1000;}
+    for(int i=0;i<r.wait_.len();i+=1){r.wait_[i]=0;}
 }
 void still(Rod r){for(int i=0;i<r.v.len();i+=1){r.v[i]=0;}}
 void rescaled(Rod r,int a,int b){for(int i=0;i<r.n;i+=1){r.pull[i]=r.pull[i]*a/b;}}
 export Hairdo do_hair(Skull k,Haircut s,Head_ h,int gap){
     // What was done to it: the curl put in, and what holds it.
     int fin=s.finish;if(fin==SLEEK){h.put_in(STRAIGHTENED,3,m_max(s.hold,150));}else if(fin==BLOWN){h.put_in(STRAIGHTENED,12,m_max(s.hold,200));}else if(fin==LOOSE_WAVES){h.put_in(CURLED,76,m_max(s.hold,250));}else if(fin==BARREL){h.put_in(CURLED,92,m_max(s.hold,300));}else if(fin==TIGHT_CURLS){h.put_in(CURLED,170,m_max(s.hold,300));}else if(fin==CRIMP){h.put_in(CRIMPED,420,m_max(s.hold,200));}else{h.product=s.hold;}
-    Hairdo d=new Hairdo{on:k,as_:s,is_:h,root:new List<Root>(),lock_:new List<Rod>(),tie:new List<Tie>(),gap:gap,f:h.fibre(),curl:curl_of(h.fibre()),air_:air_on(h.fibre()),k:rod_bench(),time:0,face_:none,blown:p3(0,0,0),brow_part:100};d.k.lx=k.down.x;d.k.gy=k.down.y;d.k.lz=k.down.z;
+    Hairdo d=new Hairdo{coarser:1,on:k,as_:s,is_:h,root:new List<Root>(),lock_:new List<Rod>(),tie:new List<Tie>(),gap:gap,f:h.fibre(),curl:curl_of(h.fibre()),air_:air_on(h.fibre()),k:rod_bench(),time:0,face_:none,blown:p3(0,0,0),brow_part:100};d.k.lx=k.down.x;d.k.gy=k.down.y;d.k.lz=k.down.z;
     List<Root> l=roots(k,gap*100,3);for(int i=0;i<l.len();i+=1){Root r=l[i];if(crest_away(s,r)||s.gathers(r.y)){continue;}int len=s.long_at(r.y,r.turn_);if(s.comb==OUTWARD){if(s.fade_high>0){Haircut whole=s.copy();whole.fade_low=0;whole.fade_high=0;len=whole.long_at(r.y,r.turn_);}int to=m_len(p_sub(ball_at(k,r.at_,s.long_[1]*160/10),r.at_))*10/16;int most=130;if(s.fade_high>0){most=104;}len=m_clamp(to,len*6/10,len*most/100);int behind=r.y-hair_edge(k.person(),r.turn_);len=len*m_clamp(480+behind*52/30,480,1000)/1000;if(s.fade_high>0){int g=m_clamp((r.y-s.fade_low)*1024/(s.fade_high-s.fade_low+400),0,1024);g=g*g/1024*(3072-2*g)/1024;len=s.clipped+m_max(len-s.clipped,0)*g/1024;}          // a fade runs on up into what is long, and leaves no ledge
         len=len*4096/m_max(d.curl.look(d.curl.u,40),500);}d.root.push(r);d.lock_.push(first_lie(d,r,m_max(len,4),i));}
     make_ties(d);d.made_of();
@@ -148,7 +163,7 @@ Rod shorter(Rod r,int keep){
 int bundle(Hairdo d,int hairs,int packed){int a=d.f.thick*d.f.thick/100*785/1000*m_max(hairs,1)/1000*1000/packed;return m_max(root_of(a*1000/3142*256/1000),4);}      // radius, 1/16 mm: hairs by their cross-section, thousandths of the room filled
 Tie tie_at(P3 at_,P3 way,int wide,int hairs){return new Tie{at_:at_,way:way,rope:none,line:new List<P3>(),wide:wide,hairs:hairs,round_:0,along:0};}
 P3 off_by(P3 a,P3 n,int by){return p3(a.x+n.x*by/16384,a.y+n.y*by/16384,a.z+n.z*by/16384);}
-Rod let_hang(P3 from,P3 way,int mm,int wide,int n_){int n=m_clamp(mm/16+4,6,MOST_JOINTS-4);Rod r=rod(from.x*4096,from.y*4096,from.z*4096,way,n,mm*MM/(n-1));r.phase=n_*17;for(int i=0;i<n;i+=1){r.clear_[i]=wide+8;}return r;}
+Rod let_hang(P3 from,P3 way,int mm,int wide,int n_){int n=m_clamp(mm/16+4,6,MOST_JOINTS-4);Rod r=rod(from.x*4096,from.y*4096,from.z*4096,way,n,mm*MM/(n-1));r.phase=n_*17;r.wide=wide;for(int i=0;i<n;i+=1){r.clear_[i]=wide+8;}return r;}
 // How a braid or loc lies before it settles: over the head, then straight down, before the shoulder or behind it. Let fall from out at arm's length, it would
 // come down on the outside of the shoulder, and stand off like a tent.
 void lay_down(Skull k,Rod q,P3 way){
@@ -221,7 +236,7 @@ Strands_ grow_out(Hairdo d,int apart,int seed){
     int broad_=1500;if(s.finish==SLEEK||s.finish==WET_LOOK){broad_=1100;}List<Root> locks_=roots(k,broad_,seed+9);List<int> lock_of=new List<int>();for(int i=0;i<w.len();i+=1){int best=1<<60;int mine=-1;int z=zone_of(s,w[i]);for(int j=0;j<locks_.len();j+=1){if(m_abs(locks_[j].y-w[i].y)>260||zone_of(s,locks_[j])!=z){continue;}int dx=locks_[j].at_.x-w[i].at_.x;int dy=locks_[j].at_.y-w[i].at_.y;int dz=locks_[j].at_.z-w[i].at_.z;int e=dx*dx+dy*dy+dz*dz;if(e<best){best=e;mine=j;}}lock_of.push(mine);}
     int stands=70;int gathers_in=300;if(s.finish==SLEEK||s.finish==WET_LOOK){stands=20;gathers_in=170;}if(s.finish==BLOWN||s.finish==TOUSLED||(s.finish>=LOOSE_WAVES&&s.finish<=TIGHT_CURLS)){stands=100;gathers_in=380;}if(type_>=7||s.comb==UP||s.comb==OUTWARD){gathers_in=60;stands=30;}
     int draw_in=330;if((type_>=4&&type_<=6)||(s.finish>=LOOSE_WAVES&&s.finish<=TIGHT_CURLS)){draw_in=800;}if(s.finish==SLEEK){draw_in=200;}if(type_>=7&&draw_in==330){draw_in=140;}draw_in=m_min(draw_in+wax*6/10-frizz/4,960);if(draw_in<80){draw_in=80;}if(s.comb==OUTWARD){draw_in=30;gathers_in=0;stands=60;}
-    int fine_=m_clamp(628*16/m_max(f.bend,1),18,96);                       // the length drawn as one straight piece, 1/16 mm: ten to a turn
+    int fine_=m_clamp(628*16/m_max(f.bend,1),18,96)*d.coarser;                       // the length drawn as one straight piece, 1/16 mm: ten to a turn
     List<List<int>> lines=new List<List<int>>();List<List<int>> frames=new List<List<int>>();List<List<int>> tails=new List<List<int>>();
     for(int i=0;i<d.tie.len();i+=1){List<int> line=line_of(d.tie[i]);lines.push(line);frames.push(frames_of(line));int mm=line.len()/3*3;if(s.rope==FREE&&d.tie[i].round_==0){tails.push(tail_shape(f.droops(),m_max(mm,30),d.tie[i].wide*100/16*6/10,m_clamp(850*(f.bend+frizz/20)/39,420,2600)));}else{tails.push(new List<int>());}}
     List<Rod> drawn=blended(d);
@@ -339,7 +354,7 @@ void gathered(Strands_ o,Hairdo d,Root r,int i,int seed,int tint,List<List<int>>
         P3 q=laid_on(k,p,off,false);before=left_at;left_at=q;if(e==0){before=r.at_;}if(goes>900&&p.y<k.middle_y()-1300){q=p;}int wob=m_min(f*4,m_min((1024-f)*4,1024));o.p.push(q.x*16+m_cos(beat+e*900)*rad/16384*wob/1024);o.p.push(q.y*16+m_sin(beat+e*900)*rad/16384*wob/1024);o.p.push(q.z*16+m_sin(beat*3+e*700)*rad/16384*wob/1024);}
     // Hairs worked into one braid or loc are seen as one tone, some braids greyer than others.
     if(s.gather==IN_CELLS||s.gather==IN_ROWS||s.gather==KNOTTED){while(o.mixed.len()<o.tint.len()){o.mixed.push(-1);}int part_=d.is_.of.greyed;if(part_>0&&part_<100){part_=m_clamp(part_+(dice(131,mine)-512)*m_min(part_,100-part_)/640,0,100);}o.mixed.push(part_);}
-    for(int e=at_;e<=run_;e+=1){P3 a=in_rope(d,t,s.rope,c,g,tails[mine],e,n,hx,hy,part);o.p.push(a.x);o.p.push(a.y);o.p.push(a.z);}
+    for(int e=at_;e<=run_;e+=d.coarser){if(e+d.coarser>run_){e=run_;}P3 a=in_rope(d,t,s.rope,c,g,tails[mine],e,n,hx,hy,part);o.p.push(a.x);o.p.push(a.y);o.p.push(a.z);}
     o.from.push(o.p.len()/3);o.tint.push(tint);o.kind.push(0);
 }
 // Where a hair lies inside a rope of some kind, 3 mm (768) steps along it; wide is in 1/256 mm too. hx hy: its place in its own strand, 1024ths of its radius; part: which strand.

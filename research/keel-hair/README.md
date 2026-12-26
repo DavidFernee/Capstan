@@ -104,13 +104,35 @@ Hairs to the square centimetre are from [Birnbaum and others 2017](https://www.n
 
 For a film, keep one `Hairdo`, step it with `moved` and `live`, and stand `ribbons_of(d.grown(130,seed),sculptor,rgb,seed)` for each picture, with the same seed. The fashion library (#1361) swings its runners' ponytails so.
 
+**Somebody who moves (`onto/swings.cap`).** A person of keel-athletes who is made once and carried from pose to pose had their hair carried whole with the head, so a plait stayed stiff and stood out sideways when they went down. Now:
+
+```
+Swinger w=swinging(hairdo,sculptor,rig,rgb,seed);     // once, in the pose they were made in
+w.on_ground(0);w.beside(other_rig);                   // where the ground is, and anybody close
+Carved c=w.at_rig(rig,40);                            // for each picture, in order: 40 ms after the last
+```
+
+The hair is left where it is in the world while the head moves under it, so its lag and swing are worked out and not put in by hand. It lies on the head and trunk as they were made, on arms, neck and shoulders as rounded rods, and on the ground. How soon a swing dies away, and how thick those rods are, is judged by us and not measured. Hairs are fewer and drawn in longer pieces than for a still, which takes about a second a picture; `w.finer()` draws as many as a still and takes about ten times as long.
+
+`onto/swing_checks.cap` runs one woman at 3 m/s, stops her dead, and throws her on her side, 6.4 s in all:
+
+| | Single plait | Ponytail | Long layers |
+|---|---|---|---|
+| Hairs through the body, in 20 poses | 0 of 176,500 | 34 of 173,860 | 93 of 171,220 |
+| The worst pose, in 1,000 hairs | 0 | 1 | 3 |
+| Its end hangs below where it is held | 445 mm | 322 mm | 484 mm |
+| Left behind on setting off | 405 mm | 272 mm | 435 mm |
+| Runs on after the stop | 277 mm | 288 mm | 97 mm |
+
+She sets off and stops all at once, which nobody can, so real swings are smaller. The body is felt in its shape when made: clothes that shift, a leg, or whoever is `beside` are only met as rods or not at all. Tried only with those three styles, and not beside a second person; hats are still to come.
+
 Otherwise it keeps the hairline that their own face has. It hangs as it should from a head that is turned, bowed or leaned. All 188 named styles can be asked for; lashes and long beards are still theirs. `sources.sh` lists the files as `ONTO`, to go after their `PHOTO`; `MORE` has what only `fits` and the catalogue's numbers need.
 
 **Since `onto/face.cap`,** built against #1367 at `dfd350c9`, `fits` has been run on 28 people, a few of them again after a mend to the stubble. No hair of the head went through anybody, and brows and stubble start at the skin on all of them. **One is at fault:** on number 7, who bows and leans their head, 18 of 201 long locks of "Long hippie hair, 1960s" do not hang. The code before gives the same. Run again against `1af4743b`, whose thread moved the outer end of the brow and keeps hair off the back of the ear: none of 254,593 hairs went through, and the same person is at fault, with 16 of 202. `fits` and `heads` need that commit or later now, for its `Mane` has one field more.
 
 **Arms held up.** An arm beside the head was taken for part of the head, so long hair was laid along it and went up with it. Now it is only something to go round. With both arms overhead and long layers, 1 of 3,808 hairs goes through; with them down, none of 3,817. `fits` was run again after this and the changes to curls: none of 254,593 hairs through anybody on the same 28 people, and number 7 still at fault, with 182 of 202 long locks hanging.
 
-**These files are not built by `check.sh` here,** because the people they need are on #1367's branch and not on this one. They were built and run against that branch at `05c7d479`, with one change to its camera (below). `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 256,023 hairs went through** head, body or shirt, 450 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: hair moving from one picture of a film to the next, helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
+**These files are not built by `check.sh` here,** because the people they need are on #1367's branch and not on this one. They were built and run against that branch at `05c7d479`, with one change to its camera (below). `onto/fits.cap` put 28 people in 28 styles, some with heads turned, bowed or leaned: **none of 256,023 hairs went through** head, body or shirt, 450 were ended or left out, and at least 98 roots in 100 were within a millimetre of the skin. A few roots, by the ears, are up to 7 mm off it. It also checks that hair is pulled down at 9.81 m/s²: an earlier version pulled sixteen times too hard on these heads, which flattened afros. Not yet tried: helmets and caps, and any style but those drawn or run by `fits`. The colours of `natural` are matched by eye.
 
 ## Use it
 
@@ -164,7 +186,7 @@ Brows and lashes grow where and how #1289 grows them, each drawn as the one thin
 | `lib/flesh_light` | Skin, eyes and mouth in the light that the hair lets through |
 | `lib/skull` | The shape of a head, neck and shoulders, whoever's they are |
 | `lib/scalp` | #1219's people as such a shape, and where their hair grows |
-| `onto/` | The same for any other head, and for the people of `research/keel-athletes` |
+| `onto/` | The same for any other head, and for the people of `research/keel-athletes`; `onto/swings` when they move |
 | `lib/solid`, `lib/proof` | The body and what is worn, as a solid thing that no hair goes through; and the check that none does |
 | `lib/tail` | How a ponytail spreads: the equation of Goldstein, Warren and Ball |
 | `lib/style`, `lib/catalogue`, `lib/ways` | What a style is; the named ones; every way to wear each |

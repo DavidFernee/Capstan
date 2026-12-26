@@ -13,3 +13,5 @@
   `onto/picker.cap`), so a face from one part of the world no longer wears the hair of another. Curl, thickness, number and colour follow
   published figures where there are any; the README says which are judged. Players can have long hair tied back. Long hair goes round an arm that is
   held up, and curly hair no longer stands out from the sides of the head in a ledge.
+- Research prototype (`research/keel-hair/`): the hair of somebody who moves now falls and swings (`onto/swings.cap`). A plait or ponytail trails when its
+  owner sets off, runs on when they stop, and drops to the ground when they go down, instead of going stiffly with the head.

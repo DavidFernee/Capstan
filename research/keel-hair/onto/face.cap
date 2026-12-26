@@ -32,7 +32,7 @@ int face_bend(Brows b){return hair_type(b.curl).bend/3;}
 // The middle of a brow from its inner end to its outer, by the face's own bones.
 List<Spot> brow_line(Sculptor s,Brows b,int sd){
     Face_ f=s.face;Shaping h=f.who.shape;int high=BROW_AT+h.brow_high/2-slack(f.who)*14/100-b.down;int flat=100-b.straight;int arch=h.brow_arch*flat/100;int tilt=h.brow_tilt*flat/100;int mid=16*(100-flat)/100;
-    return curve(way4(f.at(930+h.ridge,150+high+mid,(98+h.brow_gap)*sd,0),f.at(915+h.ridge,176+high+tilt/6,(250+h.brow_gap/2)*sd,0),f.at(868+h.ridge,184+high+arch*2/3+tilt/2-mid,390*sd,0),f.at(800+h.ridge/2,164+high+arch/2+tilt,520*sd,0)),24);}
+    return curve(way4(f.at(930+h.ridge,150+high+mid,(98+h.brow_gap)*sd,0),f.at(915+h.ridge,182+high+tilt/6,(250+h.brow_gap/2)*sd,0),f.at(868+h.ridge,202+high+arch*2/3+tilt/2-mid,390*sd,0),f.at(800+h.ridge/2,186+high+arch/2+tilt,520*sd,0)),24);}
 // Half as high as it is, tenths, so far along: blunt at the inner end, fullest a third of the way, and drawn out to a point.
 int brow_half(Sculptor s,Brows b,int t){int h=40;if(t<220){h=24+t*16/220;}else if(t>480){h=40-(t-480)*31/544;}return h*(140+s.face.who.shape.brow_thick)/140*b.full/100;}
 int under_brow(Sculptor s,Brows b,List<Spot> line,int x,int y,int z){
@@ -41,8 +41,9 @@ int under_brow(Sculptor s,Brows b,List<Spot> line,int x,int y,int z){
 // The third number of each corner of a painted head: how much hair darkens it. Lips are left as they are.
 export void roots_painted(Cast m,Sculptor s,Haircut c,Brows b,int shadow){
     Carved f=m.f;At_ h=s.f;int u=s.u;int long_=s.face.who.shape.face_long;List<Spot> left=brow_line(s,b,1);List<Spot> right=brow_line(s,b,-1);
-    for(int i=0;i<f.pos.len();i+=3){if(f.grain[i+1]>0){continue;}P3 q=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=q.x*10/u;int y=q.y*10/u;int z=q.z*10/u;
-        int dark=under_hair(s,c,x,y,z);if(shadow>0&&y<250){dark=m_max(dark,beard_at(b,x,y,z+FORE,long_)*shadow/1000);}List<Spot> line=left;if(x<0){line=right;}f.grain[i+2]=m_max(dark,under_brow(s,b,line,x,y,z));}
+    for(int i=0;i<f.pos.len();i+=3){int lip=f.grain[i+1];if(lip>=400){continue;}P3 q=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=q.x*10/u;int y=q.y*10/u;int z=q.z*10/u;
+        int dark=under_hair(s,c,x,y,z);int was=0;if(lip>0){was=f.grain[i+2];}if(shadow>0&&y<250){dark=m_max(dark,beard_at(b,x,y,z+FORE,long_)*shadow/1000);}dark=dark*(400-m_max(lip,0))/400;     // stubble thins into the red of the lip, with no bare ring round it
+        List<Spot> line=left;if(x<0){line=right;}f.grain[i+2]=m_max(m_max(dark,under_brow(s,b,line,x,y,z)),was);}
 }
 struct Pen_ { Carved f;int part;int seed;int n;int grey;int u;
     int d(int k){self.n+=1;return dice(self.n*13+k,self.seed);}

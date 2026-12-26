@@ -1,0 +1,27 @@
+// Does hair swing as it should on somebody who moves?     swing_checks STYLE     (0 a plait, 1 a ponytail, 2 long layers; with a second number, only where its end goes)
+// One person, each 40 ms: standing; carried along steadily; stopped short; dropped; thrown down on their side and left there. Every picture is held against that pose's own clay.
+Stance pose_at(int ms){Stance p=standing_pose();int down=m_clamp((ms-3200)*1024/500,0,1024);down=down*down/1024;p.pelvis(0,down*8/1024,down*84/1024);p.chest(0,down*8/1024,down*84/1024);p.head(0,down*18/1024,down*70/1024);int x=0;if(ms>400){x=(m_min(ms,1600)-400)*3;}p.n[0]=x;
+    for(int s=0;s<2;s+=1){int a=1-2*s;p.thigh(s,a*9-down*95/1024,-99+down*95/1024,2);p.shin(s,a*3-down*95/1024,-99+down*95/1024,-3);p.upper_arm(s,a*(30+down*50/1024),-90+down*60/1024,20);p.forearm(s,a*20,-60,70);}return p;}
+struct Results_ { int bad;void say(bool ok,string what){if(ok){println("PASS: "+what);}else{println("FAIL: "+what);self.bad+=1;}}}
+int main(){List<Tainted> l=args(2,12,60);int which=0;bool quick_=l.len()==2;if(l.len()>0){if(let v=validate_int(l[0])){which=v;}}string name="Single plait";if(which==1){name="Ponytail";}if(which==2){name="Long layers";}
+    if(let here=host_start_directory("read,write,create")){Paints paints_=paints();Physique b=adult_of(Grown.Woman,1700,64,26).trained(500);Rig r=rigged(b,fitting_pose());Clay q=body_clay(b,r);Mane m=new Mane{high:0,style:TIED_BACK,red:0,green:0,blue:0,grey:0,recede:0,beard:0,beard_long:8,lash:40,long_:0,wave:0,fringe:0,part:0,fade:0,rope:0,apart:0};
+        Sculptor s=headed(q,b,r,looks(4),m);Haircut h=find_style(name);Hairdo d=do_hair(skull_for_cut(q,s,new List<Carved>(),h),h,dry_hair(hair_type(2)),20);Swinger w=swinging(d,s,r,natural(2),7);
+        Results_ t=new Results_{bad:0};int hairs=0;int through=0;int worst=0;Rod one=longest_(d);P3 still_=p3(0,0,0);P3 going=still_;P3 stopped=still_;P3 last=still_;P3 before=still_;int quick=0;int shots=0;
+        for(int ms=0;ms<=6400;ms+=40){Rig z=rigged(b,pose_at(ms));if(ms==0){w.on_ground(z.foot[0].o.y-90*PER_MM);}w.goes(z,40);P3 e=tip_(one,z,w);quick=far_apart(e,before)/PER_MM;before=e;if(ms==360){still_=e;}if(ms==600){going=e;}if(ms==1760){stopped=e;}last=e;
+            bool shot=ms==360||ms==600||ms==1760||ms==3520||ms==3720||ms==6400;
+            if(quick_&&ms%120==0){println($"  {ms} ms: tip {e.x} {e.y} {e.z}");}if(!quick_&&(ms%480==0||shot)){Clay c=body_clay(b,z);Strands_ g=d.grown(260,7);Solid_ body=no_solid();At_ to=gone_with(s.f,r.head,z.head);P3 o=z.head.o;Cast f=c.mould(130,0,p3(o.x-22000,o.y-26000,o.z-22000),p3(o.x+22000,o.y+12000,o.z+22000));
+                for(int i=0;i<f.f.tri.len();i+=1){int a=f.f.tri[i]*3;P3 v=hair_place(to,p3(f.f.pos[a],f.f.pos[a+1],f.f.pos[a+2]),s.u);body.made_of.push(v.x/16);body.made_of.push(v.y/16);body.made_of.push(v.z/16);}
+                int n=gone_through(body,g.from,g.p);hairs+=g.many();through+=n;worst=m_max(worst,n*1000/m_max(g.many(),1));println($"  {ms} ms: {n} of {g.many()} through, tip {e.x} {e.y} {e.z}");
+                if(shot){f.f.parts[0]=stock_of(OF_PLAIN,0x8A94A0,3,820);Camera_ k=camera_at(p3(o.x+500*PER_MM,o.y+250*PER_MM,o.z-3000*PER_MM),p3(o.x,o.y-90*PER_MM,o.z),260,16,paints_);k.stand(f.f);k.stand(w.shown(z));Pixmap x=k.take(360,400,5);bool _ok=false;if(shots==0){_ok=png_write(here,"swing0.png",x);}if(shots==1){_ok=png_write(here,"swing1.png",x);}if(shots==2){_ok=png_write(here,"swing2.png",x);}if(shots==3){_ok=png_write(here,"swing3.png",x);}if(shots==4){_ok=png_write(here,"swing4.png",x);}if(shots==5){_ok=png_write(here,"swing5.png",x);}shots+=1;}}}
+        t.say(quick_||(hairs>0&&worst<=20),$"{through} of {hairs} hairs go through the body in all pictures; at worst {worst} thousandths of them in one");
+        t.say(still_.y< -150,$"at rest its end is {-still_.y} mm under where it is held");
+        t.say(going.x<still_.x-60,$"set off at 3 m/s, its end is left {still_.x-going.x} mm behind");
+        t.say(stopped.x>still_.x+60,$"stopped short, its end runs on {stopped.x-still_.x} mm");
+        t.say(quick<=2,$"lying still at the end, it moves {quick} mm in 40 ms");
+        t.say(last.y<60,$"and its end is {last.y} mm above where it is held");
+        if(t.bad>0){return 1;}}
+    return 0;}
+Rod longest_(Hairdo d){List<Rod> k=d.locks();List<Tie> l=d.ties();List<Rod> ropes=new List<Rod>();for(int i=0;i<l.len();i+=1){if(let r=l[i].rope){ropes.push(r);}}if(ropes.len()>0){k=ropes;}int best=0;for(int i=0;i<k.len();i+=1){if(k[i].long_()>k[best].long_()){best=i;}}return k[best];}
+// Where its end is from its root, in the world, mm.
+P3 tip_(Rod r,Rig z,Swinger w){P3 a=r.at_(0);P3 b=r.at_(r.n-1);At_ f=gone_with(w.s.f,w.rest.head,z.head);P3 u=less(world_(f,b,w.s.u),world_(f,a,w.s.u));return p3(u.x/PER_MM,u.y/PER_MM,u.z/PER_MM);}
+P3 world_(At_ f,P3 p,int u){return f.put(p.z*2,(p.y-EYES_AT)*2,-p.x*2-FORE*u/10);}
