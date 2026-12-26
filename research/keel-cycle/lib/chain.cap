@@ -9,9 +9,9 @@ export struct Gearing { int cog;int cog_was;int ring;int ring_was;int fed;int ne
 export Gearing gears_now(Drive d){return new Gearing{cog:d.cog,cog_was:d.cog_was,ring:d.ring,ring_was:d.ring_was,fed:d.fed,need:d.need,fed_ring:d.fed_ring,need_ring:d.need_ring,guide_x:d.guide_x,cage_x:d.cage_x,crank:d.crank,run:d.run,cassette:d.cassette};}
 export Gearing gears_set(int ring,int cog,int crank){return new Gearing{cog:cog,cog_was:cog,ring:ring,ring_was:ring,fed:UNTIED,need:0,fed_ring:UNTIED,need_ring:0,guide_x:q_int(cog),cage_x:q_int(ring),crank:crank,run:0,cassette:0};}
 // How it stands: `on` is the ground under it and which way it heads; angles are science/real's radians, right above nought; a pedal's from level, toe up.
-export struct Riding { At_ on;int lean;int steer;int rear;int front;int pedal_l;int pedal_r;int up;Gearing g; }                       // up: out of the saddle, 0 to 1024
+export struct Riding { At_ on;int lean;int steer;int rear;int front;int pedal_l;int pedal_r;int up;int sway;int tip;bool drinks;Gearing g; }                       // up: out of the saddle, 0 to 1024; sway: how far the bicycle rocks then, thousandths of usual; tip: the bicycle leant to the right under the rider; drinks: a bottle is out of its cage
 export At_ level_ground(){return new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)};}
-export Riding riding(){return new Riding{on:level_ground(),lean:0,steer:0,rear:0,front:0,pedal_l:0,pedal_r:0,up:0,g:gears_set(1,5,0)};}
+export Riding riding(){return new Riding{on:level_ground(),lean:0,steer:0,rear:0,front:0,pedal_l:0,pedal_r:0,up:0,sway:1000,tip:0,drinks:false,g:gears_set(1,5,0)};}
 // Turned by an angle about a line through the frame's own place.
 export At_ turned_about(At_ a,P3 line,int angle){return new At_{o:a.o,x:about_(a.x,line,angle),y:about_(a.y,line,angle),z:about_(a.z,line,angle)};}
 P3 about_(P3 v,P3 k,int angle){int c=q_cos(angle)>>8;int s=q_sin(angle)>>8;P3 w=across_both(k,v);int d=dot_(k,v);int e=WHOLE-c;int m=(d*e)>>20;return one_long(p3(((v.x*c+w.x*s)>>20)+((k.x*m)>>20),((v.y*c+w.y*s)>>20)+((k.y*m)>>20),((v.z*c+w.z*s)>>20)+((k.z*m)>>20)));}
@@ -69,7 +69,9 @@ export Carved derailleurs(Sizes z,Gearing g,LaidChain l,Livery v){
 // Out of the saddle a rider tips the bicycle from side to side under them, away from the foot that is pushing: 7 degrees each way, judged from riders on film.
 export int rocked(int crank,int up){return -q_mul(degrees_q(700)*up/1024,q_sin(crank-degrees_q(2000)));}
 export At_ body_frame(Riding r){return turned_about(r.on,r.on.z,r.lean);}
-export At_ bike_frame(Riding r){return turned_about(r.on,r.on.z,r.lean+rocked(r.g.crank,r.up));}
+// How far the bicycle is tipped beneath its rider.
+export int tipped(Riding r){return rocked(r.g.crank,r.up)*r.sway/1000+r.tip;}
+export At_ bike_frame(Riding r){return turned_about(r.on,r.on.z,r.lean+tipped(r));}
 // The frame of what turns with the bars, and of a pedal, in the bicycle's own.
 export At_ bars_frame(Machine m,Riding r){return turned_about(square_at(m.steers_at),m.steers_by,-r.steer);}
 export At_ pedal_frame(Machine m,Riding r,int i){P3 at_=m.pedals_at[i];At_ c=turned_about(square_at(m.cranks_at),LEFTWARD,r.g.crank);At_ p=square_at(c.put(at_.x-m.cranks_at.x,at_.y-m.cranks_at.y,at_.z-m.cranks_at.z));int a=r.pedal_l;if(i==1){a=r.pedal_r;}return turned_about(p,LEFTWARD,-a);}
@@ -81,6 +83,6 @@ export List<Carved> bicycle(Machine m,Riding r,Livery v){
     LaidChain c=laid_chain(m.z,r.g);l.push(carried_(m.cassette,square_at(m.rear_at),stood_in(b,turned_about(square_at(m.rear_at),LEFTWARD,c.cassette))));
     l.push(carried_(m.cranks,square_at(m.cranks_at),stood_in(b,turned_about(square_at(m.cranks_at),LEFTWARD,r.g.crank))));
     for(int i=0;i<2;i+=1){l.push(carried_(m.pedals[i],square_at(m.pedals_at[i]),stood_in(b,pedal_frame(m,r,i))));}
-    l.push(carried_(chain_of(c),home,stood_in(b,square_at(m.rear_at))));l.push(carried_(derailleurs(m.z,r.g,c,v),home,stood_in(b,square_at(m.rear_at))));return l;}
+    l.push(carried_(chain_of(c),home,stood_in(b,square_at(m.rear_at))));l.push(carried_(derailleurs(m.z,r.g,c,v),home,stood_in(b,square_at(m.rear_at))));if(!r.drinks){l.push(carried_(m.bottle,home,b));}return l;}
 // The same chain some half links further on, in the gear it is in: for a bicycle that is drawn without working its chain out again.
 export LaidChain chain_later(LaidChain l,int halves){List<P3> pins=new List<P3>();int n=l.pins.len();for(int i=0;i<n;i+=1){P3 a=l.pins[(i+halves/2)%n];P3 b=l.pins[(i+halves/2+1)%n];if(halves%2==0){pins.push(a);}else{pins.push(p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2));}}return new LaidChain{pins:pins,path:l.path,base:l.base,cassette:l.cassette,guide:l.guide};}

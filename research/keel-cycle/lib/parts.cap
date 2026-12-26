@@ -7,7 +7,7 @@
 // move with the gear, so they are in lib/chain.
 export struct Livery { int main_;int second;int tape;int saddle;int bottle;int metal; }
 export Livery plain_livery(){return new Livery{main_:0x0E4A57,second:0xE9E4D6,tape:0x15161A,saddle:0x15161A,bottle:0xE6E3DA,metal:0xA9ADB2};}
-export struct Machine { Sizes z;Carved frame;Carved fork;Carved front;Carved rear;Carved cassette;Carved cranks;List<Carved> pedals;
+export struct Machine { Sizes z;Carved frame;Carved bottle;Carved fork;Carved front;Carved rear;Carved cassette;Carved cranks;List<Carved> pedals;
     P3 steers_at;P3 steers_by;P3 front_at;P3 rear_at;P3 cranks_at;List<P3> pedals_at; }             // 1/32 mm; steers_by: up the steering axis, 1/2^20
 // ---- small tools
 export P3 kept_at(int x,int y,int z){return p3(x*PER_MM/10,y*PER_MM/10,z*PER_MM/10);}
@@ -25,13 +25,13 @@ export const P3 LEFTWARD=p3(WHOLE,0,0);
 export void turned_part(Carved f,int part,P3 at_,string far,string thick,int sides){lathe_(f,part,at_,LEFTWARD,nums(far),nums(thick),sides);}
 export void rod_(Carved f,int part,P3 a,P3 b,int thick,int sides){List<int> far=new List<int>();List<int> t=new List<int>();int l=far_apart(a,b)*10/PER_MM;far.push(0);far.push(0);far.push(l);far.push(l);t.push(0);t.push(thick);t.push(thick);t.push(0);lathe_(f,part,a,one_long(less(b,a)),far,t,sides);}
 export int ring_corner_(Carved f,P3 p,P3 n){f.pos.push(p.x);f.pos.push(p.y);f.pos.push(p.z);f.nor.push(n.x>>6);f.nor.push(n.y>>6);f.nor.push(n.z>>6);f.grain.push(p.x);f.grain.push(p.y);f.grain.push(p.z);return f.pos.len()/3-1;}
-void four_(Carved f,int part,P3 a,P3 b,P3 c,P3 d,P3 n){int i=ring_corner_(f,a,n);int j=ring_corner_(f,b,n);int k=ring_corner_(f,c,n);int l=ring_corner_(f,d,n);f.face_(part,i,j,k,false);f.face_(part,i,k,l,false);}
+void flat_four_(Carved f,int part,P3 a,P3 b,P3 c,P3 d,P3 n){int i=ring_corner_(f,a,n);int j=ring_corner_(f,b,n);int k=ring_corner_(f,c,n);int l=ring_corner_(f,d,n);f.face_(part,i,j,k,false);f.face_(part,i,k,l,false);}
 // A place on a wheel seen from the bike's right: `a` of 65536 round from the top, forwards; r and x in 1/32 mm.
 export P3 round_at(P3 o,int a,int r,int x){return p3(o.x+x,o.y+((turn_cosine_(a)*r)>>20),o.z+((turn_sine_(a)*r)>>20));}
 // A flat ring whose two edges may be any shape. a, out, in_: a place round it, and how far out it goes and comes in there.
 export void flat_ring(Carved f,int part,P3 o,List<int> a,List<int> out,List<int> in_,int x,int half){int n=a.len();P3 back=p3(-WHOLE,0,0);
     for(int i=0;i<n;i+=1){int j=(i+1)%n;P3 p=round_at(o,a[i],out[i],x+half);P3 q=round_at(o,a[j],out[j],x+half);P3 r=round_at(o,a[j],in_[j],x+half);P3 s=round_at(o,a[i],in_[i],x+half);int t=2*half;P3 p1=shift_by(p,-t,0,0);P3 q1=shift_by(q,-t,0,0);P3 r1=shift_by(r,-t,0,0);P3 s1=shift_by(s,-t,0,0);
-        four_(f,part,p,q,r,s,LEFTWARD);four_(f,part,p1,q1,r1,s1,back);P3 e=one_long(across_both(LEFTWARD,one_long(less(q,p))));four_(f,part,p,q,q1,p1,less_(e));P3 g=one_long(across_both(LEFTWARD,one_long(less(r,s))));four_(f,part,s,r,r1,s1,g);}}
+        flat_four_(f,part,p,q,r,s,LEFTWARD);flat_four_(f,part,p1,q1,r1,s1,back);P3 e=one_long(across_both(LEFTWARD,one_long(less(q,p))));flat_four_(f,part,p,q,q1,p1,less_(e));P3 g=one_long(across_both(LEFTWARD,one_long(less(r,s))));flat_four_(f,part,s,r,r1,s1,g);}}
 // Teeth, as chains need them: a hollow the size of a roller at each pitch, and a tooth between that rises 2.6 mm past the pins. The first hollow is at `from`.
 const List<int> TOOTH_S=nums("0 20 32 39 47 57");
 export void toothed_(Carved f,int part,P3 o,int teeth,int from,List<int> in_,int x,int half){
@@ -41,6 +41,13 @@ export void toothed_(Carved f,int part,P3 o,int teeth,int from,List<int> in_,int
 export List<int> even_(int r){return new List<int>(1,r);}
 export Stock_ lacquer_(int rgb,int rough){return stock_of(OF_LACQUER,rgb,3,rough);}
 export int made_of(Carved f,Stock_ s){f.parts.push(s);return f.parts.len()-1;}
+// Where a bottle stands, 0 on the down tube and 1 on the seat tube: from the foot of its cage, y up the bottle and z out of the tube, both inside the frame.
+P3 tenths_of(P3 a){return p3(a.x*10/PER_MM,a.y*10/PER_MM,a.z*10/PER_MM);}
+export At_ cage_at(Sizes z,int i){int ss=sin_of(z.seat,1000);int sc=cos_of(z.seat,1000);int hs=sin_of(z.head,1000);int hc=cos_of(z.head,1000);P3 b=p3(0,z.bracket_up(),z.bracket_z());P3 ht=p3(0,z.bracket_up()+z.stack,z.bracket_z()+z.reach);P3 hb=shift_by(ht,0,-z.neck*hs/1000,z.neck*hc/1000);
+    P3 from=shift_by(b,0,1350*ss/1000,-1350*sc/1000);P3 way=one_long(p3(0,ss,-sc));if(i==0){way=one_long(less(hb,b));from=along_by(b,way,1450);}P3 out=across_both(way,LEFTWARD);bool inward=out.y>0;if(i==1){inward=out.z>0;}if(!inward){out=less_(out);}return new At_{o:kept_at(from.x,from.y,from.z),x:LEFTWARD,y:way,z:out};}
+void bottled_(Carved f,int plastic,int black,At_ q){P3 o=along_by(q.o,q.z,69*PER_MM);lathe_(f,plastic,o,q.y,nums("0 0 40 560 700 860 1000 1420 1480 1560 1580 1760"),nums("0 320 362 366 345 345 366 366 340 300 230 215"),36);lathe_(f,black,o,q.y,nums("1560 1570 1760 1770 1800 1900 1910"),nums("260 312 312 140 135 110 0"),30);}
+export const int BOTTLE_LONG=191;export const int BOTTLE_THICK=36;          // mm: to the end of its spout; half breadth
+export Carved bottle_of(Sizes z,Livery v){Carved f=carved();bottled_(f,made_of(f,stock_of(OF_RUBBER,v.bottle,3,420)),made_of(f,lacquer_(0x17181B,330)),cage_at(z,0));size_up(f);return f;}
 // ---- the frame
 Carved frame_of(Sizes z,Livery v){
     Carved f=carved();int paint=made_of(f,lacquer_(v.main_,110));int pale=made_of(f,lacquer_(v.second,130));int black=made_of(f,lacquer_(0x17181B,330));int metal=made_of(f,stock_of(OF_METAL,v.metal,3,260));int skin=made_of(f,stock_of(OF_RUBBER,v.saddle,3,560));int plastic=made_of(f,stock_of(OF_RUBBER,v.bottle,3,420));
@@ -68,10 +75,8 @@ Carved frame_of(Sizes z,Livery v){
     tube_(f,metal,through_(shift_by(top,-300,-430,120),shift_by(top,300,-430,120)),"60 60","70 70",p3(0,WHOLE,0),2,900);
     List<P3> sad=new List<P3>();List<int> sz=nums("-1330 -1180 -800 -350 100 600 1000 1230");List<int> sy=nums("30 40 15 -15 -12 0 -5 -60");for(int i=0;i<sz.len();i+=1){sad.push(shift_by(mid,0,sy[i],sz[i]));}tube_(f,skin,sad,"560 690 700 480 270 200 185 130","45 85 90 85 75 70 70 45",LEFTWARD,5,850);
     for(int s=-1;s<=1;s+=2){List<P3> r=new List<P3>();r.push(shift_by(top,s*240,-150,-1050));r.push(shift_by(top,s*225,-380,-500));r.push(shift_by(top,s*220,-390,500));r.push(shift_by(top,s*110,-130,1030));tube_(f,metal,r,"35 35 35 35","35 35 35 35",LEFTWARD,5,1000);}
-    // two bottles in their cages
-    for(int i=0;i<2;i+=1){P3 from=shift_by(b,0,1350*ss/1000,-1350*sc/1000);P3 way=one_long(p3(0,ss,-sc));if(i==0){P3 d=less(hb,b);way=one_long(d);from=along_by(b,way,1450);}P3 out=across_both(way,LEFTWARD);bool inward=out.y>0;if(i==1){inward=out.z>0;}if(!inward){out=less_(out);}          // both inside the frame
-        P3 at_=along_by(from,out,690);P3 o=kept_at(at_.x,at_.y,at_.z);
-        lathe_(f,plastic,o,way,nums("0 0 40 560 700 860 1000 1420 1480 1560 1580 1760"),nums("0 320 362 366 345 345 366 366 340 300 230 215"),36);lathe_(f,black,o,way,nums("1560 1570 1760 1770 1800 1900 1910"),nums("260 312 312 140 135 110 0"),30);
+    // two cages, and the bottle of the one behind; the other is taken out to drink from (`bottle_of`)
+    for(int i=0;i<2;i+=1){At_ q=cage_at(z,i);P3 from=tenths_of(q.o);P3 way=q.y;P3 out=q.z;if(i==1){bottled_(f,plastic,black,q);}
         for(int s=-1;s<=1;s+=2){List<P3> r=new List<P3>();P3 e=along_by(along_by(from,out,300),way,0);r.push(p3(s*60,e.y,e.z));P3 g=along_by(along_by(from,out,520),way,120);r.push(p3(s*340,g.y,g.z));g=along_by(along_by(from,out,900),way,520);r.push(p3(s*355,g.y,g.z));g=along_by(along_by(from,out,1085),way,820);r.push(p3(s*60,g.y,g.z));tube_(f,black,r,"26 26 26 26","26 26 26 30",way,6,1000);}
         P3 e=along_by(along_by(from,out,290),way,-60);P3 g=along_by(along_by(from,out,290),way,1100);tube_(f,black,through_(e,g),"70 60","22 22",LEFTWARD,2,600);}
     size_up(f);return f;}
@@ -142,4 +147,4 @@ Carved pedal_of(Sizes z,Livery v,int s,P3 at_){Carved f=carved();int black=made_
     List<P3> l=new List<P3>();l.push(shift_by(at_,0,25,-370));l.push(shift_by(at_,0,20,-200));l.push(shift_by(at_,0,10,50));l.push(shift_by(at_,0,20,330));l.push(shift_by(at_,0,45,470));tube_(f,black,l,"210 300 330 270 120","55 80 88 62 35",LEFTWARD,5,650);tube_(f,metal,through_(shift_by(at_,-s*20,96,-150),shift_by(at_,-s*20,96,170)),"200 200","6 6",LEFTWARD,2,500);if(z.crank<0){return f;}size_up(f);return f;}
 export Machine machine_of(Sizes z,Livery v){
     int hs=sin_of(z.head,1000);int hc=cos_of(z.head,1000);P3 b=p3(0,z.bracket_up(),z.bracket_z());List<Carved> pedals=new List<Carved>();List<P3> where=new List<P3>();for(int i=0;i<2;i+=1){int s=1-2*i;P3 q=shift_by(b,s*(z.tread/2+PEDAL_OUT),-s*z.crank,0);pedals.push(pedal_of(z,v,s,q));where.push(kept_at(q.x,q.y,q.z));}
-    return new Machine{z:z,frame:frame_of(z,v),fork:fork_of(z,v),front:front_wheel(z),rear:rear_wheel(z),cassette:cassette_of(z),cranks:cranks_of(z,v),pedals:pedals,steers_at:kept_at(0,b.y+z.stack,b.z+z.reach),steers_by:one_long(p3(0,hs,-hc)),front_at:kept_at(0,z.radius,z.front()),rear_at:kept_at(0,z.radius,z.rear()),cranks_at:kept_at(b.x,b.y,b.z),pedals_at:where};}
+    return new Machine{z:z,frame:frame_of(z,v),bottle:bottle_of(z,v),fork:fork_of(z,v),front:front_wheel(z),rear:rear_wheel(z),cassette:cassette_of(z),cranks:cranks_of(z,v),pedals:pedals,steers_at:kept_at(0,b.y+z.stack,b.z+z.reach),steers_by:one_long(p3(0,hs,-hc)),front_at:kept_at(0,z.radius,z.front()),rear_at:kept_at(0,z.radius,z.rear()),cranks_at:kept_at(b.x,b.y,b.z),pedals_at:where};}

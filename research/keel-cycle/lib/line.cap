@@ -1,0 +1,36 @@
+// Keel cycle: line. Riders close behind one another, taking turns at the front: the drill every club teaches, and what a race spends most of its day doing.
+//
+//   Line l=line_of(riders,speed);                      a Pace for each, the first at the front
+//   l.goes(slope,wind,20);                             20 thousandths of a second; l.swings(); the one at the front moves over and drifts back
+//   l.behind(i)  l.side(i)                             how far rider i is behind the front, mm, and how far out to the left
+//
+// Nobody is put in their place. Each sees the wheel ahead a third of a second late, and has only their legs, freewheeling and a touch of the brakes to stay near it.
+// How much less air there is behind somebody: riders 120 mm apart in a wind tunnel had 45, 55 and 57 parts of a hundred less drag in second, third and fourth place (Barry and others 2015, doi 10.1007/s12283-015-0172-8), and on the road
+// 27 to 66 parts less from 0.32 to 0.85 m behind (Spoelstra and others 2021, doi 10.1016/j.jweia.2021.104797). How it falls off with the gap is a curve of ours through those.
+export const int NEAR_WANTED=400;                     // mm from the tyre ahead to one's own: what practised riders keep. Judged
+const int SEES_LATE_=15;                              // looks of 20 ms: how old what a rider sees is by the time their legs have done something about it
+const int SLOWS_OVER_=15;                             // and over how many such looks they judge whether the one ahead is slowing down
+const int ASIDE_=760;                                 // mm to the left while drifting back: elbows clear
+// What is left of the drag of the air, for somebody in a place in line (0 the front) with such a gap ahead, mm.
+export int air_left(int place,int gap,int behind){if(place<=0){if(behind<1000){return Q_ONE-qn(5*(1000-behind),88000);}return Q_ONE;}int most=489;if(place==2){most=598;}if(place>2){most=620;}return Q_ONE-qn(most*1500,1000*(1500+q_max(gap,0)));}
+export struct In_line { Pace p;List<int> gaps;List<int> closing;List<int> ahead;int aside;bool back;int gap;int kept_to;int brakes; }          // aside: mm; back: drifting back; gap: mm; brakes: 0 to 1000
+export struct Line { List<In_line> l;List<int> order;int speed;int closest;int widest;
+    int long_(int i){return self.l[i].p.z.base/10+self.l[i].p.z.radius/5;}                         // a bicycle from tyre to tyre, mm
+    int behind(int i){return q_to(self.l[self.order[0]].p.gone-self.l[i].p.gone,1000);}
+    int side(int i){return self.l[i].aside;}
+    int gap_of_(int me,int ahead){return q_to(self.l[ahead].p.gone-self.l[me].p.gone,1000)-self.long_(ahead);}
+    void swings(){int f=self.order[0];if(self.order.len()<2){return;}List<int> o=new List<int>();for(int i=1;i<self.order.len();i+=1){o.push(self.order[i]);}self.order=o;self.l[f].back=true;}
+    void goes(int slope,int wind,int ms){
+        for(int k=0;k<self.order.len();k+=1){int i=self.order[k];In_line r=self.l[i];int gap=0;int closing=0;int ahead=r.p.speed;if(k>0){gap=self.gap_of_(i,self.order[k-1]);ahead=self.l[self.order[k-1]].p.speed;closing=ahead-r.p.speed;self.closest=q_min(self.closest,gap);if(r.aside==0&&r.kept_to>6000){self.widest=q_max(self.widest,gap);}}
+            int behind=2000;if(k+1<self.order.len()){behind=self.gap_of_(self.order[k+1],i);}r.gap=gap;int left=air_left(k,gap,behind);if(r.aside>300){left=Q_ONE;}
+            r.gaps.push(gap);r.closing.push(closing);r.ahead.push(ahead);int old=q_max(r.gaps.len()-1-SEES_LATE_,0);int want=0;if(k==0){want=q_clamp(q_mul(self.speed-r.p.speed,qn(5,10)),-qn(30,100),qn(20,100));}else{want=q_mul(qn(q_clamp(r.gaps[old]-NEAR_WANTED,-600,900),1000),qn(4,10))+q_mul(r.closing[old],qn(12,10))+q_mul(r.ahead[old]-r.ahead[q_max(old-SLOWS_OVER_,0)],qn(1000*9,20*SLOWS_OVER_*10));}
+            self.rides_(r,want,slope,wind,left,ms);r.kept_to+=ms;if(r.aside>0){r.aside=q_max(r.aside-ms*ASIDE_/1800,0);}}
+        for(int i=0;i<self.l.len();i+=1){In_line r=self.l[i];if(!r.back){continue;}if(r.aside<ASIDE_){r.aside=q_min(r.aside+ms*ASIDE_/1400,ASIDE_);}
+            // out to the side in the full wind: a little slower than the line until the last wheel is past, then up to it and in behind
+            int last=self.order[self.order.len()-1];int gap=self.gap_of_(i,last);int slower=qn(9,10);if(r.aside<ASIDE_){slower=qn(1,10);}if(gap> -900){slower=q_mul(slower,qn(q_clamp(NEAR_WANTED-gap,0,1300),1300));}int want=q_mul(self.l[last].p.speed-slower-r.p.speed,qn(14,10));self.rides_(r,want,slope,wind,Q_ONE,ms);
+            if(gap>NEAR_WANTED/2){r.back=false;r.gaps=new List<int>();r.closing=new List<int>();r.ahead=new List<int>();r.kept_to=0;self.order.push(i);}}}
+    // As hard as it takes to speed up by `want`, m a second each second, and no harder than they can; no push at all, and then the brakes, to slow down.
+    void rides_(In_line r,int want,int slope,int wind,int left,int ms){want=q_clamp(want,-qn(25,10),qn(9,10));int m=r.p.m;int holds=held_back(r.p.speed,slope,wind,left,m,r.p.drag,r.p.roll);int push=holds+q_mul(m,want);int w=q_to(q_mul(q_max(push,0),r.p.speed),1)*103/100;r.p.goes(q_clamp(w,0,r.p.l.holds()*22/10),slope,wind,left,ms);
+        r.brakes=0;if(push<0){int by=q_div(-push,m);r.brakes=q_clamp(q_to(by,400),0,1000);r.p.speed=q_max(r.p.speed-q_mul(by,qn(ms,1000)),0);}}
+}
+export Line line_of(List<Pace> who,int speed){Line l=new Line{l:new List<In_line>(),order:new List<int>(),speed:speed,closest:1<<30,widest:0};int at=0;for(int i=0;i<who.len();i+=1){Pace p=who[i];p.speed=speed;if(i>0){at-=qn(l.long_(i-1)+NEAR_WANTED,1000);}p.gone=at;l.l.push(new In_line{p:p,gaps:new List<int>(),closing:new List<int>(),ahead:new List<int>(),aside:0,back:false,gap:NEAR_WANTED,kept_to:0,brakes:0});l.order.push(i);}return l;}

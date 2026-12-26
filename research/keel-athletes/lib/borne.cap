@@ -52,8 +52,8 @@ export struct Sharer { bool cloth;Rig r;List<int> at_;int per;int hu;int thick;i
         P3 h=r.head.back(p);int hu=self.hu;int top=gently_(h.y+40*hu+(h.z+60*hu)*48/100,-self.at_[21]*hu,self.at_[22]*hu);self.give(OF_HEAD_,w*top/1024);w=w*(1024-top)/1024;if(w==0){return;}
         // the neck: how far up it, joint by joint, and how near it
         int near=1<<40;int up=0;int ahead=0;P3 a=r.chest.back(r.nape[0].o);a=along_by(r.nape[0].o,less_(r.nape[0].y),40*per);for(int k=0;k<=JOINTS_;k+=1){P3 b=r.head.o;if(k<JOINTS_){b=r.nape[k].o;}int l=m_max(far_apart(a,b),1);int t=m_clamp(onward_(p,a,b)*1024/l,0,1024);int d=far_apart(p,partly_to(a,b,t));if(d<near){near=d;up=k*1024+t;ahead=dot_(less(p,partly_to(a,b,t)),r.chest.z);}a=b;}
-        // under the jaw, well in front of the throat and above the collarbones: that is the head's however long the face, or a chin is left behind when a neck bends back
-        int jaw=gently_(ahead,self.thick+14*per,self.thick+38*per)*gently_(r.chest.back(p).y-r.chest.back(r.nape[0].o).y,0,14*per)/1024;self.give(OF_HEAD_,w*jaw/1024);w=w*(1024-jaw)/1024;
+        // under the jaw, well in front of the throat and above the collarbones, or lower where the chest is still further below: that is the head's however long the face, or a chin is left behind when a neck bends back
+        int jaw=gently_(ahead,self.thick+4*per,self.thick+24*per)*gently_(r.chest.back(p).y-r.chest.back(r.nape[0].o).y+m_clamp(ahead-self.thick-38*per,0,70*per),0,14*per)/1024;self.give(OF_HEAD_,w*jaw/1024);w=w*(1024-jaw)/1024;
         int on=1024-gently_(near,self.thick+self.at_[19]*per,self.thick+(self.at_[19]+self.at_[20])*per);int k=up>>10;int t=up&1023;if(k>JOINTS_){k=JOINTS_;t=1023;}int from=2+k;int to=3+k;self.give(2,w*(1024-on)/1024);w=w*on/1024;self.give(from,w*(1024-t)/1024);self.give(to,w*t/1024);}
     // The four it follows most. A hand is taken to be 40 mm thicker than an arm: the tip of a lean person's thumb lies outside an arm's thickness, and would be shared with the trunk.
     void of(P3 p){for(int i=0;i<BORNE_BONES;i+=1){self.all_[i]=0;}Rig r=self.r;int per=self.per;int left_=1024;
