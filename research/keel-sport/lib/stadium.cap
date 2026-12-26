@@ -9,12 +9,16 @@
 // Pieces start at the goal end where x is greatest and go round towards greatest z, the main cameras' side, at 180. Stands should begin and end at multiples of BAY.
 // The same numbers draw the stadium, seat it, place its cameras and find its faults, so that they cannot disagree.
 export const int HUNG=0;export const int TRUSSED=1;export const int SHELL=2;export const int HALO=3;export const int SLUNG=4;   // roofs: by cables from masts; under trusses; one curved shell; a sheet on a lattice, which may wave or have a square opening; slung from a great arch
-const int ROOMS=10;const int OUTER=11;const int BANK=12;const int SCREENS=13;const int LIGHTS=14;const int WALL=15;const int BAND=16;const int PAVILION=17;const int DECKS=18;const int GATEHOUSE=19;
+const int ROOMS=10;const int OUTER=11;const int BANK=12;const int SCREENS=13;const int LIGHTS=14;const int WALL=15;const int BAND=16;const int PAVILION=17;const int DECKS=18;const int GATEHOUSE=19;const int PALMS=20;
 export struct Part { int kind;int from;int to;int in_;int back;int y0;int y1;int size;int rgb;int waves;int rim;int open_x;int open_z; }
-export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List<string> say;List<int> ink;int concrete;int front;int fence;int rail;int pad;int band;int goal_high;int behind_high;int seats;int people;List<Station> cams;int north;int east;int faces;List<P3> hooks;int play;Turf? winter;bool women;bool white_ball;
+export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List<string> say;List<int> ink;int concrete;int front;int fence;int rail;int pad;int band;int goal_high;int behind_high;int seats;int people;List<Station> cams;int north;int east;int faces;List<P3> hooks;int play;Turf? winter;Ground home;bool women;bool white_ball;
     // Changes what is played there, before it is raised: see lib/cricket. Only an oval takes cricket; false if it cannot.
-    bool for_cricket(bool women,bool white_ball){if(self.g.square){return false;}self.women=women;self.white_ball=white_ball;if(self.play!=CRICKET){self.play=CRICKET;self.winter=self.t;self.t=cricket_field(self.t,dropped_in());}return true;}
-    void for_football(){if(let t=self.winter){self.t=t;self.winter=none;}self.play=FOOTBALL;}
+    bool for_cricket(bool women,bool white_ball){if(self.home.square){return false;}if(self.play==SOCCER){self.for_football();}self.women=women;self.white_ball=white_ball;if(self.play!=CRICKET){self.play=CRICKET;self.winter=self.t;self.t=cricket_field(self.t,dropped_in());}return true;}
+    // A pitch so long and so wide in the middle of an oval: see lib/soccer. False if it is no size that Law 1 allows between countries, or has not 5 m of grass all round it. A rectangle has its pitch already. The lower
+    // stands stay where they are: that some of Stadium Australia's can be rolled in to a pitch is not drawn.
+    bool for_soccer(int long_,int wide){if(self.home.square){return true;}if(long_<100000||long_>110000||wide<64000||wide>75000){return false;}P3 k=p3(long_/2+5000,0,wide/2+5000);for(int i=0;i<WAY;i+=1){P3 p=self.b.at_(i,0,0);if(m_abs(p.x)<k.x&&m_abs(p.z)<k.z){return false;}}
+        self.for_football();Ground g=pitch(long_,wide);g.runoff(self.home.out_long,self.home.out_wide);self.play=SOCCER;self.winter=self.t;self.t=soccer_field(self.t,g);self.g=g;self.cams=new List<Station>();return true;}
+    void for_football(){if(let t=self.winter){self.t=t;self.winter=none;}if(self.play==SOCCER){self.g=self.home;self.cams=new List<Station>();}self.play=FOOTBALL;}
     // Where on the earth it is, thousandths of a degree north and east, and which way +z lies from the middle, degrees round from north.
     void stands_at(int north,int east,int faces){self.north=north;self.east=east;self.faces=faces;}
     // Which way the sun is on a date, so many minutes after midnight by local mean time: noon is 720, wherever it is, and no zone or summer time comes into it. (A sundial may be a quarter of an hour out from that.)
@@ -43,12 +47,14 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
     void gatehouse_(int piece,int half,int in_,int out_,int top){self.part(GATEHOUSE,piece,half,in_,out_,0,top,0,0xE4E8EA);}
     void bank(int from,int to,int in_,int back,int high){self.part(BANK,from,to,in_,back,0,high,0,0x4C7A33);}
     void screens(int piece,int out_,int y,int wide,int high){self.part(SCREENS,piece,piece,out_,out_,y,high,wide,0);}
+    // A row of palms, so many between two pieces, so far back and so high.
+    void palms(int from,int to,int out_,int many,int high){self.part(PALMS,from,to,out_,out_,0,high,many,0);}
     void lights(int first,int many,int out_,int high){self.part(LIGHTS,first,many,out_,out_,0,high,0,0);}
     void wall(int from,int to,int out_,int y0,int y1){self.part(WALL,from,to,out_,out_,y0,y1,0,0x8E8C87);}
     // Words along the front of a tier.
     void banded(int q){Tier t=self.b.tiers[q];self.part(BAND,piece_of(t.from),piece_of(t.to),t.back-390,0,t.up-600,t.up+350,18,0);}
     void words(string w,int rgb){self.say.push(w);self.ink.push(rgb);}
-    List<Station> cameras(){if(self.cams.len()==0){if(self.g.square){self.cams=pitch_stations(self.g,self.b);}else{self.cams=stations(self.g,self.b);}for(int i=0;i<self.cams.len();i+=1){self.fit_(self.cams[i]);}}return self.cams;}
+    List<Station> cameras(){if(self.cams.len()==0){if(self.g.square){self.cams=pitch_stations(self.g,self.home,self.b);}else{self.cams=stations(self.g,self.b);}for(int i=0;i<self.cams.len();i+=1){self.fit_(self.cams[i]);}}return self.cams;}
     // A deck as high and as far back as the book has it may come out inside the roof or the back wall of a low stand: then it is brought forward to the last rows and hung under the roof.
     void fit_(Station q){if(q.kind!=ON_DECK){return;}Bowl b=self.b;int i=q.round_;int least=1<<40;int out_=0;for(int o=0;o<45000;o+=250){P3 p=b.at_(i,o,q.eye.y);int d=m_len(p_sub(p,q.eye));if(d<least){least=d;out_=o;}}
         for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind>SLUNG||!round_from(i,p.from,p.to)||out_<p.in_||out_>p.back+4000){continue;}int last=-1;for(int t=0;t<b.tiers.len();t+=1){Tier u=b.tiers[t];if(b.has(u,i)){last=m_max(last,u.back+(u.rows-3)*u.run);}}int o=m_min(out_,last);int under=p.y0+(p.y1-p.y0)*(o-p.in_)/m_max(p.back-p.in_,1)-3000;if(q.eye.y>under&&q.eye.y<under+7000){q.eye=b.at_(i,o,m_max(under,self.high_at_(i,o)+1700));b.leave_bare(b.at_(i,o,self.high_at_(i,o)),2500);}}}
@@ -72,15 +78,16 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
             else if(p.kind==WALL){int long_=stretch_(p.from,p.to);for(int j=0;j<long_;j+=1){b.strip(o,CONCRETE,p.rgb,p.from+j,p.in_,p.y0,p.in_,p.y1);}}
             else if(p.kind==BAND&&self.say.len()>0){ribbon(b,o,p.from,p.to,p.in_,p.y0,p.y1,self.say,self.ink,self.band,p.size);}
             else if(p.kind==SCREENS){P3 n=b.out(b.turn_(p.from));screen(o,b.at_(p.from,p.in_,p.y0),p3(-n.x,0,-n.z),p.size,p.y1);}
+            else if(p.kind==PALMS){int long_=stretch_(p.from,p.to);for(int j=0;j<p.size;j+=1){palm(o,b.at_((p.from+long_*(j*2+1)/(p.size*2))%WAY,p.in_,0),p.y1*(92+dice(j,71)*16/1023)/100,j);}}
             else if(p.kind==LIGHTS){for(int j=0;j<p.to;j+=1){int i=p.from+j*WAY/p.to;P3 a=b.at_(i,p.in_,0);P3 n=b.out(b.turn_(i));light_tower(o,a,p3(-n.x,0,-n.z),p.y1,11500*p.y1/75000,14000*p.y1/75000,2100*p.y1/75000,1000*p.y1/75000,171);if(p.to==4||(j!=1&&j!=4)){self.hooks.push(p_add(a,0,p.y1*8/10,0));}}}}
-        if(self.say.len()>0){ribbon(b,o,0,0,-240,90,960,self.say,self.ink,self.band,12);}if(self.g.square){goals(o,self.g);}else if(self.play==CRICKET){cricket_things(o,b,self.women,self.white_ball);}else{posts(o,self.g,self.goal_high,self.behind_high,self.pad);int z=-self.g.wide/2-800;for(int side=-1;side<=1;side+=2){shelter(o,m_min(side*8600,side*17400),m_max(side*8600,side*17400),z,self.pad);}}
-        rigging(o,self.g,b,self.cameras(),self.hooks);List<Soup> l=new List<Soup>();l.push(s);l.push(o);return l;}
+        if(self.say.len()>0){ribbon(b,o,0,0,-240,90,960,self.say,self.ink,self.band,12);}if(self.g.square){soccer_things(o,self.g,(self.g.out_wide-self.g.wide)/2,self.pad);}else if(self.play==CRICKET){cricket_things(o,b,self.women,self.white_ball);}else{posts(o,self.g,self.goal_high,self.behind_high,self.pad);int z=-self.g.wide/2-800;for(int side=-1;side<=1;side+=2){shelter(o,m_min(side*8600,side*17400),m_max(side*8600,side*17400),z,self.pad);}}
+        rigging(o,self.home,b,self.cameras(),self.hooks);List<Soup> l=new List<Soup>();l.push(s);l.push(o);return l;}
     // Every seat, and so many of each thousand in the lower rows taken, fewer the higher the tier.
     void fill(Estate e,int most){self.fill_with(e,most,audience());}
     // The same, by an audience that has been told where the ball is, where it is seen from and where the sun falls: see lib/audience.
     void fill_with(Estate e,int most,Audience who){int empty=e.kind_of(tip_up());List<int> full=new List<int>();for(int q=0;q<self.b.tiers.len();q+=1){full.push(m_clamp(most*(1000-self.b.tiers[q].up*2/100)/1000,most*3/10,most));}self.seats=self.b.seat(e,empty,who,full);}
     // FLOODLIGHTS. On its towers, if it has any; otherwise under the front edge of its roof, a dozen rows of lamps round the ground. That a ground with no towers is lit so is supposed.
-    Floods floodlights(){Bowl b=self.b;P3 e=b.at_(0,0,0);P3 f=b.at_(WAY/4,0,0);Floods l=floods(m_abs(e.x),m_abs(f.z),self.g.square);for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind==LIGHTS){for(int j=0;j<p.to;j+=1){int i=p.from+j*WAY/p.to;P3 n=b.out(b.turn_(i));P3 in_=p3(-n.x,0,-n.z);P3 a=b.at_(i,p.in_,p.y1);int high=11500*p.y1/75000;int c=2100*p.y1/75000;l.bank(p_add(a,in_.x*(c+700)/16384,high*3/8,in_.z*(c+700)/16384),in_,14000*p.y1/75000,high);}}}
+    Floods floodlights(){Bowl b=self.b;P3 e=b.at_(0,0,0);P3 f=b.at_(WAY/4,0,0);Floods l=floods(m_abs(e.x),m_abs(f.z),self.home.square);for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind==LIGHTS){for(int j=0;j<p.to;j+=1){int i=p.from+j*WAY/p.to;P3 n=b.out(b.turn_(i));P3 in_=p3(-n.x,0,-n.z);P3 a=b.at_(i,p.in_,p.y1);int high=11500*p.y1/75000;int c=2100*p.y1/75000;l.bank(p_add(a,in_.x*(c+700)/16384,high*3/8,in_.z*(c+700)/16384),in_,14000*p.y1/75000,high);}}}
         if(l.banks.len()==0){for(int j=0;j<12;j+=1){int i=(30+j*60)%WAY;int at=self.edge_(i);if(at<0){continue;}Part p=self.parts[at];P3 n=b.out(b.turn_(i));l.bank(b.at_(i,p.in_-700,self.eaves_(p,i)-2400),p3(-n.x,0,-n.z),16000,1000);}}return l;}
     // The roof whose edge is furthest forward over a piece, or -1.
     int edge_(int i){int best=-1;for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind<=SLUNG&&round_from(i,p.from,p.to)&&(best<0||p.in_<self.parts[best].in_)){best=k;}}return best;}
@@ -90,4 +97,4 @@ export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List
 int turn_of(int piece){if(piece==WAY){return 4096;}return ((piece%WAY)+WAY)%WAY*4096/WAY;}
 int piece_of(int turn){return (turn*WAY+4095)/4096;}
 int stretch_(int from,int to){int n=((to-from)%WAY+WAY)%WAY;if(n==0){return WAY;}return n;}
-export Stadium stadium(string name,Ground g,Turf t,Bowl b){t.past_r=310;t.past_g=300;t.past_b=276;return new Stadium{name:name,g:g,t:t,b:b,parts:new List<Part>(),say:new List<string>(),ink:new List<int>(),concrete:0xB4B2AC,front:0x8D969C,fence:0x24457E,rail:0xE9ECEE,pad:0x24457E,band:0x040A18,goal_high:12000,behind_high:8000,seats:0,people:0,cams:new List<Station>(),north:-37820,east:144983,faces:0,hooks:new List<P3>(),play:FOOTBALL,winter:none,women:false,white_ball:false};}
+export Stadium stadium(string name,Ground g,Turf t,Bowl b){t.past_r=310;t.past_g=300;t.past_b=276;return new Stadium{name:name,g:g,t:t,b:b,parts:new List<Part>(),say:new List<string>(),ink:new List<int>(),concrete:0xB4B2AC,front:0x8D969C,fence:0x24457E,rail:0xE9ECEE,pad:0x24457E,band:0x040A18,goal_high:12000,behind_high:8000,seats:0,people:0,cams:new List<Station>(),north:-37820,east:144983,faces:0,hooks:new List<P3>(),play:FOOTBALL,winter:none,home:g,women:false,white_ball:false};}
