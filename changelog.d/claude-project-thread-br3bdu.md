@@ -7,5 +7,11 @@
   claps, cheers and despairs as the game goes; the older figures are gone from the stadiums. A kick
   from one player to another, who runs in and marks it, can be filmed, and so can a ruck contest from the umpire's throw to the rover
   who runs onto the tap, and a tackle. Feet on the ground stay where they are put,
-  and two players in contact touch without going into each other.
+  and two players in contact touch without going into each other. A longer passage of play, from the ball-up to a
+  mark 34 m away, can be filmed in three shots.
   Players and spectators have the hands of Keel's hands library, joined without a gap at the wrist.
+- Keel football plays whole matches: two invented sides of twenty-one, scoring, umpires, changes and
+  four quarters. Each player can be given a temperament when she is made, which changes what she
+  chooses and never what she is able to do. Any stretch of a match can be acted out by Keel's
+  athletes, who run on planted feet, go round each other, and play tackles, ruck contests and
+  contested marks out in full.

@@ -2,19 +2,20 @@
 //
 //   if(let p=pair_read(text)){ p.a.at(b,ms);  p.b.at(b,ms);  p.ball_at(ms); }          p.met_at, p.hit_at: ms, or -1; in a tackle p.hit_at is when the ball leaves her hands, in a marking contest when it is marked or punched
 //
-// The file is whole numbers with commas. First row: 0, 3 (the kind of file; 1 is an older one, with whole degrees only), ms between rows, rows for each player, when they met, when the ball was struck, then the height and weight of each.
+// The file is whole numbers with commas. First row: 0, the kind of file (1: a Stance with its turns in whole degrees, 66 numbers; 3: all the numbers a Stance has), ms between rows, rows for each player, when they met, when the ball was struck, then the height and weight of each.
 // Then for every moment 1 (the first player) and 2 (the second): where her hips are, 1/32 mm, and the rest of a Stance; and 3: the middle of the ball, 1/32 mm.
+const int WHOLE_DEGREES_=66;
 export struct Pair { Played a;Played b;List<P3> ball;int step;int met_at;int hit_at;Physique first;Physique second;
     int lasts(){return self.a.m.lasts();}
     P3 ball_at(int ms){int n=self.ball.len();ms=m_clamp(ms,0,(n-1)*self.step);int i=m_min(ms/self.step,n-2);return partly_to(self.ball[i],self.ball[i+1],(ms-i*self.step)*1024/self.step);} }
-struct Rows_ { Tainted t;int at_;bool ok;
+export struct Rows_ { Tainted t;int at_;bool ok;
     // The next whole number, no longer than eight figures.
     int next(){int v=0;bool below=false;int n=0;if(self.at_<self.t.len()&&self.t.at(self.at_)==45){below=true;self.at_+=1;}while(self.at_<self.t.len()){int c=self.t.at(self.at_);if(c<48||c>57){break;}v=v*10+c-48;n+=1;self.at_+=1;if(n>8){self.ok=false;return 0;}}if(n==0){self.ok=false;return 0;}
         if(self.at_<self.t.len()){int c=self.t.at(self.at_);if(c!=44&&c!=10){self.ok=false;}self.at_+=1;}if(below){return -v;}return v;}
     int within(int lo,int hi){int v=self.next();if(v<lo||v>hi){self.ok=false;return lo;}return v;} }
-export Pair? pair_read(Tainted t){Rows_ r=new Rows_{t:t,at_:0,ok:true};if(r.next()!=0){return none;}int all_=standing_pose().n.len();int kind=r.next();if(kind==1){all_=66;}else if(kind!=3){return none;}      // 1: turns in whole degrees, as takes were kept at first; 3: every number of a Stance
-    int step=r.within(10,100);int n=r.within(2,400);int met=r.within(-1,20000);int hit=r.within(-1,20000);int ta=r.within(1400,2200);int wa=r.within(35,160);int tb=r.within(1400,2200);int wb=r.within(35,160);if(!r.ok){return none;}
+export Rows_ rows_of(Tainted t){return new Rows_{t:t,at_:0,ok:true};}
+export Pair? pair_read(Tainted t){Rows_ r=rows_of(t);if(r.next()!=0){return none;}int kind=r.next();if(kind!=1&&kind!=3){return none;}int step=r.within(10,100);int n=r.within(2,400);int met=r.within(-1,20000);int hit=r.within(-1,20000);int ta=r.within(1400,2200);int wa=r.within(35,160);int tb=r.within(1400,2200);int wb=r.within(35,160);if(!r.ok){return none;}
     Movement ma=movement("two players: the first",0,RIGHT_SIDE,m_max(met,0));Movement mb=movement("two players: the second",0,RIGHT_SIDE,m_max(met,0));List<P3> ha=new List<P3>();List<P3> hb=new List<P3>();List<P3> ball=new List<P3>();
     for(int i=0;i<n;i+=1){for(int k=1;k<4;k+=1){if(r.next()!=k){return none;}int x=r.within(-9999999,9999999);int y=r.within(-9999999,9999999);int z=r.within(-9999999,9999999);P3 o=p3(x,y,z);if(k==3){ball.push(o);continue;}
-            Stance p=standing_pose();for(int j=3;j<all_;j+=1){p.n[j]=r.within(-100000,100000);}if(!r.ok){return none;}if(k==1){ma.beat(i*step,p,IN_AIR);ha.push(o);}else{mb.beat(i*step,p,IN_AIR);hb.push(o);}}}
+            Stance p=standing_pose();int many=p.n.len();if(kind==1){many=WHOLE_DEGREES_;}for(int j=3;j<many;j+=1){p.n[j]=r.within(-100000,100000);}if(!r.ok){return none;}if(k==1){ma.beat(i*step,p,IN_AIR);ha.push(o);}else{mb.beat(i*step,p,IN_AIR);hb.push(o);}}}
     if(!r.ok){return none;}ha.push(ha[n-1]);hb.push(hb[n-1]);return new Pair{a:new Played{m:ma,hips:ha,step:step,bend:new List<int>(ha.len()*2,0)},b:new Played{m:mb,hips:hb,step:step,bend:new List<int>(hb.len()*2,0)},ball:ball,step:step,met_at:met,hit_at:hit,first:adult_of(Grown.Woman,ta,wa,25).trained(760),second:adult_of(Grown.Woman,tb,wb,25).trained(760)};}
