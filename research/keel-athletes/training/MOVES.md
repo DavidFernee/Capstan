@@ -33,6 +33,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | How the trunk goes with the legs, running | hips' tip and chest's turn checked, women's and men's apart; when each comes, and the elbows, by eye | `going_there` | how far the hips tip and the chest turns; how far forward the trunk is |
 | Getting up from face down, by the arms, and off into a sprint | feet, hands, knees and ground checked; order and timing by eye | `rises`, `rising_there`, `lib/rising.cap` | hands and feet that are down stay where they are; nothing goes into the ground; no joint jerks |
 | Going round marks: speeding up, braking, corners, weaving; the head into a corner first | time round a course checked | `course`, `round_it`, `illinois_run`, `lib/errand.cap` | the time soccer players take over the Illinois run; how near a hat they pass; the hardest they push |
+| Training: ten drills with witches hats (30 m sprint, T-test, Illinois run, 5-0-5, 5-10-5, box, weave, shuttles, back away and run on, zigzag), for any sport to load | times and hats checked; what no body can do is counted, and may only come down (21 over twenty sessions, from 103) | `trained_on`, `trained_round`, `lib/drills.cap` | a foot skids where they change from sideways to backwards; arms pass close to a high thigh in a hard stop; only the T-test and the Illinois run have times of real people beside them |
 | A cut by itself, 20 to 180 degrees at any speed, off the outside foot | how long that foot is down checked | `cut_at`, `lib/errand.cap` | turning right round, the foot is down 0.31 to 0.38 s and 0.42 to 0.52 is measured; the trunk's lean; a dodge with no turn |
 | Which way they face and look, and how fast they can go that way | best speed backwards checked; when they turn, and how often they look round, by eye | `bearing`, `share_of_best`, `lib/bearing.cap` | backwards 0.7 of forwards, sideways 0.45 |
 | Getting up from the back or the side | not made here yet | | |
@@ -65,6 +66,11 @@ Next, in this order: the run made by muscles pulling, and the walk's arms and sw
 joint or a body turning faster than anybody's, somebody faster than they can run or stopping harder than the ground lets them, hanging in the
 air, feet under the ground or sliding while they stand on them, and a part of a body inside itself, somebody else or a thing. A match gives it
 every player and everything they could hit, and reads the list. `looked_over` does the same for one movement.
+
+`lib/limits.cap` is the rule nobody gets round: `Athlete.enter` and `MovingPerson.rigged_in`, the two ways of drawing somebody, take every pose through it first, so no body is drawn with a joint past where it stops or an arm or leg through its
+owner. A pose that can be done is not touched. One that cannot becomes the nearest that can, and `limits.says()` counts them, so that whoever wrote the movement can mend it. 1,500 poses thrown together by dice, 720 of them with a joint
+past its stop and 586 with a body inside itself, all came back right (`programs/limits_checks.cap`). Of the ten poses written by hand in `lib/plays.cap`, eight were already within it; the mark's foot moved 8 degrees and the bowler's
+front forearm 31. What is held is put where the hands are after that: take them from `w.rig` or `a.where()`. What is between two bodies, or a body and a thing, is `research/keel-physics/lib/apart.cap`, and `yielding` takes its pushes.
 
 `lib/doable.cap` goes one better: it takes how a game asks somebody to stand, moment by moment, and gives back the nearest thing a body can
 do. Joints stop where they stop, arms and legs go round the body and not through it, what is too fast is spread over the moments beside it, and
@@ -132,6 +138,7 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Each metre a second faster turns the chest 3.4 degrees more and the hips about 4, and tips the trunk a degree further forward | [Preece 2016](https://doi.org/10.1016/j.gaitpost.2016.03.011) |
 | The Illinois run: 16.28 s (spread 0.57), professionals 16.01, amateurs 16.30, students 16.54; 30 m in 4.23 s | [Kutlu 2012](https://doi.org/10.2478/v10078-012-0053-1), 113 men who play soccer, read through an automatic summary |
 | How long the foot that turns somebody is down: 0.16 to 0.28 s at 45 degrees, shorter the faster; 0.25 to 0.31 at 90; 0.39 to 0.50 at 135; 0.42 to 0.52 right round | [Dos'Santos 2018](https://doi.org/10.1007/s40279-018-0968-3), a review; its table of a dozen studies |
+| The T-test: 12.2 s for 34 women who play soccer as amateurs | Yilmaz and others 2017 (PMC5384069), as the soccer drills already cite it |
 | Women's average for it, 18.0 to 21.7 s | [norms after Getchell 1979](https://topendsports.com/testing/tests/illinois.htm), a testing site |
 | How the hip, knee and ankle go through a stride, by speed, sex, age and build, 0.5 to 1.75 m/s | According to PubMed, [Moissenet 2019](https://doi.org/10.1038/s41598-019-45397-4), 54 adults |
 | How much each part of a body weighs and where it balances; what each joint pushes with in a walk, by eye from its figures | D. Winter, Biomechanics and Motor Control of Human Movement |
