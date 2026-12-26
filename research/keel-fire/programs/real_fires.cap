@@ -1,9 +1,9 @@
 // Keel fire against real fires. For each stretch of each fire: the weather and fuel on record go in, and the speed that comes out is set beside the speed recorded.
 // Nothing here was used to tune anything. Flat ground throughout, for no record gives the slope along the run. Sources, and the fires left out: REAL-FIRES.md.
-struct Run { int fire;int minutes;int warm;int humid;int wind;int hour;int fuel;int load;int drought;int seen;int wet;int grazed;int age; }       // C/10, %, km/h, hour of day; F below; t/ha x 10, 0 for the kind's own; m/h; water in the litter where somebody measured it, % x 10; % of the grass dead, where the record says it was grazed; minutes since it was lit, or -1
+struct Run { int fire;int minutes;int warm;int humid;int wind;int hour;int fuel;int load;int drought;int seen;int wet;int grazed;int age; }       // C/10, %, km/h, hour of day; F below; t/ha x 10, 0 for the kind's own; m/h; water in the litter where somebody measured it, % x 10; % of the grass dead, where the record says it was grazed, or -1 where the pasture was eaten bare in a severe drought; minutes since it was lit, or -1
 struct Fire { string name;int wide; }                                                     // wide: 1 where the only speed recorded is the fastest hour or a rough average
-const int FOREST=0;const int GRASSY=1;const int WOODED=2;const int BRUSH=3;
-struct Known { bool all;bool grows; }                                                                // whether to use what the record says of dryness and grazing, or the weather alone; whether new fires build up speed
+const int FOREST=0;const int GRASSY=1;const int WOODED=2;const int BRUSH=3;const int YOUNG=4;
+struct Known { bool all;bool grows;bool told; }                                                                // whether to use what the record says of dryness and grazing, or the weather alone; whether new fires build up speed; whether to print every fire
 struct Book { List<Fire> fires;List<Run> runs;
     void fire(string name,int rough){self.fires.push(new Fire{name:name,wide:rough});}
     void run(int minutes,int warm,int humid,int wind,int hour,int fuel,int load,int drought,int seen){self.runs.push(new Run{fire:self.fires.len()-1,minutes:minutes,warm:warm,humid:humid,wind:wind,hour:hour,fuel:fuel,load:load,drought:drought,seen:seen,wet:0,grazed:0,age:-1});}
@@ -14,7 +14,7 @@ struct Book { List<Fire> fires;List<Run> runs;
     void victoria(){
         self.fire("Cressy and Streatham, 12 Feb 1977",1);self.run(60,360,22,52,15,GRASSY,0,10,16600);
         self.fire("Glengower to Creswick, 12 Feb 1977",0);self.run(25,360,22,52,15,GRASSY,0,10,13200);self.run(120,360,22,52,16,FOREST,0,10,4600);
-        self.fire("Deans Marsh to Lorne, 16 Feb 1983",0);self.run(45,375,9,75,15,GRASSY,0,10,7333);self.run(33,375,9,75,16,FOREST,0,10,7000);self.lit(0);
+        self.fire("Deans Marsh to Lorne, 16 Feb 1983",0);self.run(45,375,9,75,15,GRASSY,0,10,7333);self.grazed(-1);self.run(33,375,9,75,16,FOREST,0,10,7000);self.lit(0);
         self.fire("Bemm River, 14 Oct 1988",0);self.run(15,280,27,95,11,FOREST,0,7,400);self.wet(103);self.run(105,280,27,95,12,FOREST,0,7,2286);self.wet(103);self.run(120,240,37,75,14,FOREST,0,7,3750);self.wet(103);self.lit(0);
         self.fire("Kilmore East, 7 Feb 2009, noon to 4 PM",0);self.run(60,381,13,63,12,FOREST,168,10,4260);self.run(60,408,11,58,13,FOREST,168,10,4380);self.run(60,417,10,55,14,FOREST,168,10,4080);self.run(60,415,10,59,15,FOREST,168,10,9180);self.lit(11);
         self.fire("Murrindindi, 7 Feb 2009, fastest hour",1);self.run(60,450,5,60,16,FOREST,0,10,12000);
@@ -31,18 +31,26 @@ struct Book { List<Fire> fires;List<Run> runs;
         self.fire("Staffordshire Reef Rd, 13 Feb 2024",0);self.run(60,330,29,36,17,FOREST,0,8,350);self.run(60,310,26,41,18,FOREST,0,8,850);self.run(60,280,29,39,19,FOREST,0,8,1500);self.run(30,230,41,34,19,FOREST,0,8,1100);self.run(60,200,52,32,20,FOREST,0,8,600);self.run(120,170,67,28,22,FOREST,0,8,250);self.lit(53);
         self.fire("Bayindeen, 22 Feb 2024",0);self.run(63,270,39,28,11,FOREST,0,8,480);self.run(103,300,33,33,12,FOREST,0,8,950);self.run(39,350,22,38,13,FOREST,0,8,5300);self.run(53,370,19,39,14,FOREST,0,8,2500);self.run(27,340,20,29,19,FOREST,0,8,1800);self.run(22,300,24,30,20,FOREST,0,8,1900);self.run(50,300,24,30,20,FOREST,0,8,1200);self.run(161,260,36,27,22,FOREST,0,8,700);self.lit(0);
         self.fire("Dereel, 28 Feb 2024",0);self.run(32,340,21,45,18,FOREST,110,8,640);self.run(29,340,21,45,18,FOREST,110,8,1460);self.run(20,250,42,24,19,FOREST,110,8,1470);self.lit(0);}
+    // Found after everything above was built, and scored before anything was changed for them.
+    void unseen(){
+        self.fire("Beechworth, 7 Feb 2009",0);self.run(225,420,8,28,18,YOUNG,0,10,2130);self.lit(0);self.run(300,370,14,19,22,FOREST,0,10,4800);
+        self.fire("Maiden Gully, Bendigo, 7 Feb 2009",0);self.run(75,440,8,35,16,FOREST,100,10,3200);self.lit(0);
+        self.fire("Lower Hotham, Western Australia, 2015",0);self.run(55,310,27,22,15,FOREST,220,10,2640);self.run(50,300,28,22,16,FOREST,220,10,1538);self.run(80,300,29,22,17,FOREST,220,10,939);self.run(190,270,34,12,19,FOREST,194,10,236);self.run(620,190,60,10,2,FOREST,0,10,145);self.run(420,240,46,12,11,FOREST,0,10,150);
+        self.run(130,410,13,17,15,FOREST,245,10,3692);self.run(120,360,17,12,18,FOREST,220,10,1550);self.run(300,310,24,12,21,FOREST,180,10,1580);self.run(180,280,32,13,9,FOREST,0,10,1000);self.wet(60);self.run(480,330,25,17,15,FOREST,0,10,750);
+        self.run(155,300,39,15,13,FOREST,0,10,1285);self.run(300,280,50,14,17,FOREST,0,10,250);self.run(240,200,72,3,22,FOREST,0,10,650);self.run(660,170,85,9,3,FOREST,0,10,275);
+        self.fire("Waroona, Western Australia, 2016",0);self.run(190,343,24,14,13,YOUNG,0,10,1105);self.run(256,358,23,15,16,FOREST,0,10,1320);self.run(120,308,32,21,20,FOREST,0,10,2000);self.run(120,288,36,28,22,FOREST,0,10,2000);self.run(240,305,20,22,11,FOREST,0,10,1500);self.run(120,382,15,28,19,FOREST,0,10,2000);}
     void california(){
         self.fire("Guejito (Witch), 22 Oct 2007",0);self.run(30,200,8,42,1,BRUSH,0,10,6000);self.lit(0);self.run(30,200,8,42,3,BRUSH,0,10,9000);
         self.fire("Tubbs, 8 Oct 2017, first 5.8 hours",1);self.run(348,217,11,31,23,BRUSH,0,10,3000);self.lit(0);
         self.fire("Camp, 8 Nov 2018",0);self.run(60,100,23,29,7,BRUSH,0,10,4000);self.run(60,110,23,29,8,BRUSH,0,10,7000);self.run(60,200,12,22,14,GRASSY,0,10,3600);self.lit(0);
         self.fire("Palisades, 7 Jan 2025, fastest",1);self.run(60,210,8,24,12,BRUSH,0,10,3700);}
 }
-Cover burning(Run r,Known k){Cover c=dry_forest();if(r.fuel==GRASSY){c=long_grass();}if(r.fuel==WOODED){c=woodland();}if(r.fuel==BRUSH){c=heathland();}if(k.all&&r.grazed>0){c=paddock();c.cured=q_int(r.grazed);}if(r.load>0){c.load=qn(r.load,10);}return c;}
+Cover burning(Run r,Known k){Cover c=dry_forest();if(r.fuel==GRASSY){c=long_grass();}if(r.fuel==WOODED){c=woodland();}if(r.fuel==BRUSH){c=heathland();}if(r.fuel==YOUNG){c=young_forest();}if(k.all&&r.grazed>0){c=paddock();c.cured=q_int(r.grazed);}if(k.all&&r.grazed<0){c=bare_pasture();}if(r.load>0){c.load=qn(r.load,10);}return c;}
 int guess(Run r,Known k){Air a=air(20,r.humid,r.wind,0,0);a.warm=qn(r.warm,10);Cover c=burning(r,k);int m=still_moisture(c.fuel,a,r.hour);if(k.all&&r.wet>0){m=qn(r.wet,10);}int v=c.speed(a.wind,m,q_int(r.drought));if(k.grows&&r.age>=0){v=q_mul(v,built_up(r.age,r.minutes));}return q_to(v,1000);}
 string km(int m){int t=(m+50)/100;return $"{t/10}.{t%10}";}
-void report(string where,Book b,Known k){println(where);int off=0;int n=0;int lean_=0;int close=0;int fair=0;int runs=0;int each=0;
-    for(int f=0;f<b.fires.len();f+=1){int ours=0;int real=0;for(int i=0;i<b.runs.len();i+=1){Run r=b.runs[i];if(r.fire!=f){continue;}int g=guess(r,k);ours+=g*r.minutes/60;real+=r.seen*r.minutes/60;runs+=1;each+=q_abs(g-r.seen)*100/r.seen;
-            if(k.all){println($"      {r.minutes} min, {r.warm/10} C, {r.humid}%, wind {r.wind}: ours {km(g)} km/h, real {km(r.seen)}");}}
-        int e=(ours-real)*100/real;string rough="";if(b.fires[f].wide==1){rough=" (rough record)";}if(k.all){println($"  {b.fires[f].name}{rough}: ours {km(ours)} km, real {km(real)} km, {e}%");}off+=q_abs(e);lean_+=e;n+=1;if(q_abs(e)<=35){close+=1;}if(ours<=2*real&&real<=2*ours){fair+=1;}}
-    println($"  {n} fires: distance out by {off/n}% on average (leaning {lean_/n}%); {close} within 35%, {fair} within a factor of two. The {runs} single stretches: {each/runs}%.");}
-int main(){Book v=new Book{fires:new List<Fire>(),runs:new List<Run>()};v.victoria();report("VICTORIA, from the weather alone",v,new Known{all:false,grows:false});report("VICTORIA, with the dryness and grazing on record too",v,new Known{all:true,grows:false});report("VICTORIA, and new fires building up speed",v,new Known{all:true,grows:true});Book c=new Book{fires:new List<Fire>(),runs:new List<Run>()};c.california();report("CALIFORNIA, with Australia's heath model standing in for chaparral",c,new Known{all:true,grows:true});return 0;}
+void report(string where,Book b,Known k){println(where);int off=0;int n=0;int lean_=0;int close=0;int fair=0;int runs=0;int each=0;int near=0;
+    for(int f=0;f<b.fires.len();f+=1){int ours=0;int real=0;for(int i=0;i<b.runs.len();i+=1){Run r=b.runs[i];if(r.fire!=f){continue;}int g=guess(r,k);ours+=g*r.minutes/60;real+=r.seen*r.minutes/60;runs+=1;each+=q_abs(g-r.seen)*100/r.seen;if(g<=2*r.seen&&r.seen<=2*g){near+=1;}
+            if(k.told){println($"      {r.minutes} min, {r.warm/10} C, {r.humid}%, wind {r.wind}: ours {km(g)} km/h, real {km(r.seen)}");}}
+        int e=(ours-real)*100/real;string rough="";if(b.fires[f].wide==1){rough=" (rough record)";}if(k.told){println($"  {b.fires[f].name}{rough}: ours {km(ours)} km, real {km(real)} km, {e}%");}off+=q_abs(e);lean_+=e;n+=1;if(q_abs(e)<=35){close+=1;}if(ours<=2*real&&real<=2*ours){fair+=1;}}
+    println($"  {n} fires: distance out by {off/n}% on average (leaning {lean_/n}%); {close} within 35%, {fair} within a factor of two. The {runs} single stretches: {each/runs}%, {near} within a factor of two.");}
+int main(){Book v=new Book{fires:new List<Fire>(),runs:new List<Run>()};v.victoria();report("VICTORIA, from the weather alone",v,new Known{all:false,grows:false,told:false});report("VICTORIA, with the dryness and grazing on record too",v,new Known{all:true,grows:false,told:false});report("VICTORIA, and new fires building up speed",v,new Known{all:true,grows:true,told:true});Book c=new Book{fires:new List<Fire>(),runs:new List<Run>()};c.california();report("CALIFORNIA, with Australia's heath model standing in for chaparral",c,new Known{all:true,grows:true,told:true});Book u=new Book{fires:new List<Fire>(),runs:new List<Run>()};u.unseen();report("FOUND LATER: four fires the model had never been checked on",u,new Known{all:true,grows:true,told:true});v.unseen();v.california();report("ALL OF THEM",v,new Known{all:true,grows:true,told:false});return 0;}

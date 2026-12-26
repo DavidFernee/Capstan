@@ -46,7 +46,7 @@ export struct Country { int n;int cell;List<int> cover;List<int> ground;List<Cov
     // What each kind of country does in this minute's weather.
     void judge(){
         int from=q_mul(self.sky.from,qn(174533,10000000));self.wx=-(q_sin(from)>>14);self.wz=q_cos(from)>>14;self.fastest=0;self.hottest=0;
-        for(int k=0;k<self.kinds.len();k+=1){Cover c=self.kinds[k];Pace p=self.paces[k];int r=c.speed(self.sky.wind,self.damp.moisture(c.fuel),self.damp.drought());p.kmh=r;p.power=c.power(r)>>28;
+        for(int k=0;k<self.kinds.len();k+=1){Cover c=self.kinds[k];Pace p=self.paces[k];int dry=self.damp.drought();if(c.moist){dry=moist_drought(dry,self.damp.kbdi,c.shelter);}int r=c.speed(self.sky.wind,self.damp.moisture(c.fuel),dry);p.kmh=r;p.power=c.power(r)>>28;
             p.go=q_div(r,q_mul(qn(36,10),q_int(self.cell)))>>8;                                     // cells a second, in 1/2^20
             int l=long_to_wide(c.fuel,self.sky.wind);int e=q_sqrt(q_max(0,Q_ONE-q_div(Q_ONE,q_mul(l,l))));int back=q_div(Q_ONE-e,Q_ONE+e);int f=(Q_ONE+back)/2;int g=(Q_ONE-back)/2;int h=q_div(f,l);
             for(int i=0;i<=256;i+=1){int w=(i-128)*(Q_ONE/128);p.share[i]=(q_mul(g,w)+q_sqrt(q_mul(h,h)+q_mul(q_mul(f,f)-q_mul(h,h),q_mul(w,w))))>>14;}}
@@ -98,7 +98,7 @@ int thirsty(Air a){int p=q_exp(q_div(q_mul(qn(1727,100),a.warm),a.warm+qn(2373,1
 int root_(int n){if(n<=0){return 0;}int bit=1<<48;while(bit>n){bit=bit>>2;}int rest=n;int r=0;while(bit>0){if(rest>=r+bit){rest-=r+bit;r=(r>>1)+bit;}else{r=r>>1;}bit=bit>>2;}return r;}
 // Half the difference across a cell's face, held back where the slope changes sharply (Superbee: Roe 1986).
 int lean(int behind,int ahead){if((behind>0)!=(ahead>0)||behind==0||ahead==0){return 0;}int a=q_abs(behind);int b=q_abs(ahead);int m=q_max(q_min(2*a,b),q_min(a,2*b))/2;if(ahead<0){return -m;}return m;}
-export Country country(int n,int cell){int m=n*n;List<Pace> p=new List<Pace>();List<Cover> k=new List<Cover>();k.push(paddock());k.push(long_grass());k.push(woodland());k.push(dry_forest());k.push(young_forest());k.push(heathland());k.push(green_grass());
+export Country country(int n,int cell){int m=n*n;List<Pace> p=new List<Pace>();List<Cover> k=new List<Cover>();k.push(paddock());k.push(long_grass());k.push(woodland());k.push(dry_forest());k.push(young_forest());k.push(heathland());k.push(green_grass());k.push(wet_forest());k.push(bare_pasture());k.push(grassy_forest());
     for(int i=0;i<k.len();i+=1){p.push(new Pace{share:new List<int>(257,0),go:0,power:0,kmh:0});}
     List<int> h=new List<int>();for(int i=0;i<=256;i+=1){int t=i-128;int d=t*2238*Q_ONE/10000;if(q_abs(t)>40){d=q_mul(d,qn(97,100));}h.push(hill_16(d));}
     List<int> up=new List<int>();for(int i=0;i<=90;i+=1){up.push(built_up(i,1)>>14);}

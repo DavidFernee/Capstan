@@ -7,6 +7,7 @@ static cv_St_Scene *S; static float out_[40000 * 2]; static uint8_t kinds_[40000
 static float q(int64_t v) { return (float)((double)v / 268435456.0); }
 API(f_start) void f_start(void) { cap_top = ((uintptr_t)&__heap_base + 15) & ~(uintptr_t)15; cap_init_globals(); S = cv_fn_scene(); }
 API(f_sky) void f_sky(int a, int b, int c, int d, int e) { cv_fn_weather(S, a, b, c, d, e); }
+API(f_dry) void f_dry(int k) { cv_fn_parch(S, k); }
 API(f_run) void f_run(int m) { cv_fn_ahead(S, m); }
 API(f_light) int f_light(int x, int z) { return cv_fn_strike(S, x, z); }
 API(f_lay) void f_lay(int x, int z, int tenths) { cv_fn_lay(S, x, z, tenths); }

@@ -18,7 +18,7 @@ research/keel-fire/web/build.sh      # the page, in build/page; needs ziglang 0.
 | `lib/country` | The bushfire on a grid of ground: any wind, slopes, rain, water laid in its way, embers |
 | `lib/valley` | An invented valley to burn |
 | `lib/fauna` | Kangaroos, wallabies, koalas, wombats, echidnas and emus that notice the fire, flee, double back or shelter |
-| `programs/real_fires` | 22 real fires in Victoria and California beside the model: [REAL-FIRES.md](REAL-FIRES.md) |
+| `programs/real_fires` | 26 real fires in Victoria, California and Western Australia beside the model: [REAL-FIRES.md](REAL-FIRES.md) |
 
 ## How water is worked out
 
@@ -38,9 +38,11 @@ These are floors for a near perfect attack. Real crews use many times more: the 
 | Burning goods in a large hall | **out: 16 L against 68 to 79** |
 | 120 figures in CSIRO's forest tables | all within 0.01 km/h |
 | A fire's head after 11 minutes, in twelve winds | 3 to 6% behind the grass model's own speed |
-| **18 real fires in Victoria** | **distance 54% out on average, mostly too fast; 14 within a factor of two** |
+| **26 real fires** | **distance 44% out on average; 22 within a factor of two** |
+| **four of them, found after the model was finished** | **35% out, all too slow, all within a factor of two** |
+| wet forest, grass under open forest, pasture eaten bare | as published; only the bare pasture has met a real fire (Deans Marsh, 1983) |
 | 4 real fires in California | 28% out on average |
-| Animals caught, of 100 whose home ground burnt on two days of severe weather | 6 (6%); published, 7% (2 to 21%) |
+| Animals caught, of 88 whose home ground burnt on two days of severe weather | 3 (3%); published, 7% (2 to 21%) |
 | The same on a mild day | 0 of 6; published, 2% |
 | A new grass fire's first 20 minutes | 49% as far as at full speed, as Van Wagner's curve gives |
 | Kilmore East, 7 February 2009, noon to 4 PM | 26.5 km against 21.9. Hour by hour 69%, 49% and 50% too fast, then 27% too slow |
@@ -49,7 +51,7 @@ The limits on the average errors in `fire_checks` were set after seeing the firs
 
 **ASSUMED, not published:** how much rain fuel catches and how fast it dries; how poured water dries; how water slows a fire it is not enough to stop, and all stopping by water above 2,000 kW/m; how many embers fly, scatter and take; how long a spot flames; every size and share in `lib/cases` but the room's; both ends of the battery's range. A bare strip one cell wide stops a fire that throws no embers.
 
-How far off each animal notices, how fast most of them go, how it weighs its ways out and how much heat it bears are ASSUMED too. The published deaths are for animals of many kinds, mostly in fires smaller than the great ones; six deaths are too few to prove the rate right.
+How far off each animal notices, how fast most of them go, how it weighs its ways out and how much heat it bears are ASSUMED too. The published deaths are for animals of many kinds, mostly in fires smaller than the great ones; three deaths are too few to prove the rate right.
 
 **Not here yet:** real plants, fire's own wind, crown fire as a thing of its own, fire inside buildings, houses catching (WUI), smoke as a hazard, sound.
 
