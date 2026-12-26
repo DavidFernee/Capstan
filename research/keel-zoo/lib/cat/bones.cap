@@ -26,8 +26,8 @@ export const int HEAD=33;
 int short_(int a){if(a>2300){return 2300+(a-2300)*84/100;}return a;}
 export P3 cat_at(int x,int y,int z){return p3(x*U,y*U,z*U);}
 // A curve through values given at times, both 0 to 1000, eased between them.
-int cat_eased_(List<int> l,int t){for(int i=0;i+3<l.len();i+=2){if(t<=l[i+2]){int f=(t-l[i])*1000/m_max(l[i+2]-l[i],1);f=f*f/1000*(3000-2*f)/1000;return l[i+1]+(l[i+3]-l[i+1])*f/1000;}}return l[l.len()-1];}
-P3 cat_knee_(P3 a,P3 c,int l1,int l2,int way){int dx=c.x-a.x;int dy=c.y-a.y;int d=m_max(m_isqrt(dx*dx+dy*dy),1);int e=m_clamp(d,m_abs(l1-l2)+1,l1+l2-1);int along=(e*e+l1*l1-l2*l2)/(2*e);int h=m_isqrt(m_max(l1*l1-along*along,0))*way;return p3(a.x+(dx*along-dy*h)/d,a.y+(dy*along+dx*h)/d,a.z+(c.z-a.z)*l1/(l1+l2));}
+export int cat_eased_(List<int> l,int t){for(int i=0;i+3<l.len();i+=2){if(t<=l[i+2]){int f=(t-l[i])*1000/m_max(l[i+2]-l[i],1);f=f*f/1000*(3000-2*f)/1000;return l[i+1]+(l[i+3]-l[i+1])*f/1000;}}return l[l.len()-1];}
+export P3 cat_knee_(P3 a,P3 c,int l1,int l2,int way){int dx=c.x-a.x;int dy=c.y-a.y;int d=m_max(m_isqrt(dx*dx+dy*dy),1);int e=m_clamp(d,m_abs(l1-l2)+1,l1+l2-1);int along=(e*e+l1*l1-l2*l2)/(2*e);int h=m_isqrt(m_max(l1*l1-along*along,0))*way;return p3(a.x+(dx*along-dy*h)/d,a.y+(dy*along+dx*h)/d,a.z+(c.z-a.z)*l1/(l1+l2));}
 // The angle between two bones where they meet, whole degrees, as table 5 measures it.
 export int cat_bend(P3 a,P3 at_,P3 c){int ux=a.x-at_.x;int uy=a.y-at_.y;int vx=c.x-at_.x;int vy=c.y-at_.y;return m_abs(angle_of(ux*vy-uy*vx,ux*vx+uy*vy))*360/65536;}
 // Through a stride: where the ball of the foot is, how steep the long bone of the foot stands (degrees from the ground), and where the shoulder glides to.
@@ -37,8 +37,8 @@ CatTread cat_tread_(bool fore,int phase){int down=DUTY;int go=STRIDE*67/100;int 
     int f=(phase-down)*1000/(65536-down);int k=cat_eased_(nums("0 0 500 520 1000 1000 "),f);t.x=-ahead+go-go*k/1000;
     if(fore){t.y=cat_eased_(nums("0 14 110 34 380 86 660 78 900 18 1000 0 "),f);t.steep=cat_eased_(nums("0 112 300 152 600 118 850 56 1000 43 "),f);t.glide=cat_eased_(nums("0 40 1000 -34 "),f);t.lift=cat_eased_(nums("0 -30 500 -44 1000 -34 "),f);}
     else{t.y=cat_eased_(nums("0 14 110 34 380 66 660 60 900 18 1000 0 "),f);t.steep=cat_eased_(nums("0 104 300 112 650 70 1000 38 "),f);t.lift=cat_eased_(nums("0 -20 500 -36 1000 -56 "),f);}return t;}
-P3 off_(P3 p,int x,int y){return p3(p.x+x,p.y+y,p.z);}
-P3 polar_(P3 p,int long_,int degrees){int a=deg(degrees);return p3(p.x+long_*U*cos_fine(a)/16384,p.y+long_*U*sin_fine(a)/16384,p.z);}
+export P3 off_(P3 p,int x,int y){return p3(p.x+x,p.y+y,p.z);}
+export P3 polar_(P3 p,int long_,int degrees){int a=deg(degrees);return p3(p.x+long_*U*cos_fine(a)/16384,p.y+long_*U*sin_fine(a)/16384,p.z);}
 export CatFrame cat_framed(CatPose q){CatFrame f=new CatFrame{q:q,legs:new List<CatLeg>(),neck:new List<P3>(),tail:new List<P3>(),poll:p3(0,0,0),face:0,rise:0};
     bool walks=q.going==1;if(walks){f.rise=(-6-5*cos_fine((q.phase*2)&65535)/16384)*U;}List<int> when=nums("14000 46768 0 32768 ");List<int> set=nums("-6 60 64 -78 ");
     for(int i=0;i<4;i+=1){int side=1-(i%2)*2;bool fore=i<2;CatTread t=new CatTread{x:0,y:0,steep:66,glide:0,lift:0};if(walks){t=cat_tread_(fore,(q.phase+when[i])&65535);}else if(q.going==0){t.x=set[i];if(!fore){t.steep=64+set[i]/8;}else{t.steep=66+set[i]/7;}}

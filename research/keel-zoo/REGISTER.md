@@ -1,6 +1,6 @@
 # What is drawn, and what is not
 
-"Draft" is a first draft from a short plan. "Built" is made from bones and muscles, as the tiger is.
+"Draft" is a first draft from a short plan. "Built" is made from bones and muscles, as the tiger and the red kangaroo are.
 
 ## Melbourne Zoo
 
