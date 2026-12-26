@@ -4,7 +4,7 @@
 // each person a little in their own way. What is soft hangs from what is firm: it follows the ground's pull when a body leans, and lags behind
 // when a body is jolted. Where one soft part lies on another there is a fold.
 //
-// How far round a body of a given weight is, is held to measured people: `expected` (lib/tape) gives the girths of Heymsfield and others (2008), who fitted
+// How far round a body of a given weight is, is held to measured people: `expected`, in lib/girths, gives the girths of Heymsfield and others (2008), who fitted
 // them to the room a body takes up for its height, its sex and its age. How much thicker fat is on one place than another follows Table 3 of a
 // survey by ultrasound of some 1,900 adults (PMC11869708). README, Sources. How far soft parts hang and sway is set by eye.
 export const int PAD_BREAST=0;export const int PAD_BELLY=2;export const int PAD_SEAT=3;export const int PAD_ARM=5;export const int PAD_THIGH=7;export const int PADS_=9;      // the left one first, where there are two
@@ -17,14 +17,14 @@ export int carries_high(Physique b){if(b.own==0){return 0;}return dice(b.own*23+
 export struct Cover { int rib;int belt;int seat;int belly;int belly_out;int apron;int flank;int breast;int hip;int thigh;int shin;int arm; }      // what fat adds to each, mm on somebody of 1750
 export Cover cover_of(Physique b){int f=b.fat;int q=m_max(f-250,0);int e=m_max(f-650,0);int hi=1000+carries_high(b)*22/100;int lo=2000-hi;
     if(b.woman){return new Cover{rib:f*6/1000,belt:f*15/1000*hi/1000,seat:f*26/1000*lo/1000,belly:q*28/1000*hi/1000,belly_out:q*20/1000*hi/1000,apron:e*hi/1000,flank:q*13/1000,breast:f*19/1000,hip:f*17/1000*lo/1000,thigh:f*25/1000*lo/1000,shin:f*8/1000,arm:f*15/1000};}
-    return new Cover{rib:f*8/1000,belt:f*22/1000*hi/1000,seat:f*19/1000*lo/1000,belly:q*34/1000*hi/1000,belly_out:q*52/1000*hi/1000,apron:e*hi/1000,flank:q*16/1000*hi/1000,breast:q*14/1000,hip:0,thigh:f*17/1000*lo/1000,shin:f*6/1000,arm:f*13/1000};}
+    int g=m_max(f-1200,0);return new Cover{rib:(f*8+g*9)/1000,belt:(f*22-g*14)/1000*hi/1000,seat:(f*19-g*16)/1000*lo/1000,belly:q*34/1000*hi/1000,belly_out:q*52/1000*hi/1000,apron:e*hi/1000,flank:q*16/1000*hi/1000,breast:q*14/1000,hip:0,thigh:f*17/1000*lo/1000,shin:f*6/1000,arm:f*13/1000};}
 // The soft parts of the trunk, laid over its muscle. `belt` is how far out the waist is.
 export void padded_(Clay c,Physique b,Rig r,int per,int belt){
     At_ p=r.pelvis;At_ t=r.chest;At_ a=r.waist;Cover v=cover_of(b);int f=b.fat;if(f<=250){return;}int q=f-250;int w=0;if(b.woman){w=1;}int sy=b.tall*(1000-b.legs)/1000*PER_MM*340/1000;int loose=(3+q*20/1000)*per;
     // the belly: round and forward, and lower the heavier it is
     c.k=60*per;c.flatten(a.z,800);c.lump(hanging_(r,a,a.put(0,-(16+w*14+q*20/1000)*per,(24+v.belly_out)*per),loose,PAD_BELLY),(80-w*5+v.belly)*per);
     // and the apron of it, which hangs over the groin and folds there
-    if(v.apron>0){int e=v.apron;c.k=13*per;c.flatten(p.z,760);int x=(34+e*30/1000)*per;int y=(80-w*6-e*18/1000)*per;int z=(44+e*(48-w*14)/1000)*per;int g=(44+e*17/1000)*per;c.bar(hanging_(r,p,p.put(-x,y,z),loose,PAD_BELLY),hanging_(r,p,p.put(x,y,z),loose,PAD_BELLY),g,g,6*per);}
+    if(v.apron>0){int e=v.apron;c.k=13*per;c.flatten(p.z,760);int x=(34+e*30/1000)*per;int y=(80-w*6-e*18/1000)*per;int z=(44+e*(40-w*6)/1000)*per;int g=(44+e*17/1000)*per;c.bar(hanging_(r,p,p.put(-x,y,z),loose,PAD_BELLY),hanging_(r,p,p.put(x,y,z),loose,PAD_BELLY),g,g,6*per);}
     // over the hip bones at the side, and across the back below the ribs
     c.round_();for(int s=-1;s<=1;s+=2){c.k=(26+w*8-m_min(q*11/1000,13))*per;c.bar(p.put(s*(belt-34)*per,(112-w*14)*per,-4*per),p.put(s*(belt-62)*per,(108-w*10)*per,-52*per),(40+v.flank)*per,(34+v.flank)*per,0);
         if(v.apron>0){int e=v.apron;c.k=15*per;c.bar(t.put(s*30*per,(2+w*8)*per,-(64+e*6/1000)*per),t.put(s*(belt-44)*per,(22+w*8)*per,-26*per),(26+e*13/1000)*per,(28+e*13/1000)*per,4*per);}}

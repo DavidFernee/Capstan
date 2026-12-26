@@ -1,9 +1,9 @@
 #!/bin/sh
-# A stretch of the rally in Rod Laver Arena, filmed. Makes both players, the umpire and the ball crew once, carries the players through it, then takes every frame.
+# A stretch of the rally in Rod Laver Arena, filmed. Makes both players, the umpire and the ball crew once, carries them through it, then takes every frame.
 #   research/keel-athletes/tennis/programs/film.sh OUT.rgb FROM MANY RATE CAMERA W H SAMPLES [THRIFT [MINUTES [WORKERS]]]          after check.sh, which builds what it needs
 # FROM: ms from the first movement of the serve; MANY frames at RATE a second. OUT.rgb is the frames one after another, three bytes a pixel; anything that knows W, H and RATE can make a film of it, such as
 #   ffmpeg -f rawvideo -pix_fmt rgb24 -s WxH -r RATE -i OUT.rgb -pix_fmt yuv420p film.mp4
-# BUILD is where the programs are, CREW a folder for those who keep still, PLAYERS a folder to keep the players in and to use again if the same film is taken larger.
+# BUILD is where the programs are, PLAYERS a folder to keep everybody in and to use again if the same film is taken larger.
 set -eu
 [ $# -ge 8 ] || { sed -n 2,6p "$0"; exit 2; }
 build=${BUILD:-$(cd "$(dirname "$0")/../build" && pwd)}; out=$1 from=$2 many=$3 rate=$4 camera=$5 w=$6 h=$7 samples=$8 thrift=${9:-4} minutes=${10:-1200} workers=${11:-2}; every=$((1000000/rate))
@@ -14,16 +14,18 @@ apart() { i=0; at=0; while [ "$i" -lt "$many" ]; do n=$(number $((at+4)) 4 "$1.a
 if [ ! -s "$players/b.$((many-1))" ]; then
     pids=; for who in 0:a 1:b; do ( "$build/figure" "${who%:*}" "$from" "$every" "$many" 2500 12 > "$players/${who#*:}.all" && apart "$players/${who#*:}" ) & pids="$pids $!"; done; for p in $pids; do wait "$p"; done
 fi
-# The umpire and the ball crew keep still, so they are made once; CREW is a folder to keep them in and to use again.
-crew=${CREW:-$part}; mkdir -p "$crew"; i=0; while [ "$i" -lt 7 ]; do echo "$i"; i=$((i+1)); done | build=$build crew=$crew xargs -P 2 -n 1 sh -c '[ -s "$crew/c$1.kfg" ] || { "$build/crew" "$1" 2500 12 > "$crew/c$1.new" && mv "$crew/c$1.new" "$crew/c$1.kfg"; }' crew
-others=; for i in 0 1 2 3 4 5 6; do [ "$crew/c$i.kfg" -ef "$players/c$i.kfg" ] || cp "$crew/c$i.kfg" "$players/"; others="$others c$i.kfg $("$build/crew" "$i")"; done
+# The umpire and the ball crew, who watch the ball and, after the point, fetch it: made and parted in the same way, two at a time.
+for i in 0 2 4 6; do
+    pids=; for k in "$i" $((i+1)); do [ "$k" -lt 7 ] && [ ! -s "$players/c$k.$((many-1))" ] || continue; ( "$build/crew" "$k" "$from" "$every" "$many" 2500 12 > "$players/c$k.all" && apart "$players/c$k" ) & pids="$pids $!"; done; for p in $pids; do wait "$p"; done
+done
+"$build/crew" "$from" "$every" "$many" > "$part/places"
 # The crowd is Keel sport's twelve, made once and kept there; making them takes a quarter of an hour. CROWD names another folder to keep them in.
 seats=${CROWD:-$(cd "$(dirname "$0")/../../../keel-sport" && pwd)/build/figures}; "$(dirname "$0")/../../../keel-sport/programs/crowd.sh" "$seats"; cp "$seats"/crowd_*.kfn "$players/"
 free=$(awk '/^MemAvailable/{print int($2*70/100)}' /proc/meminfo 2>/dev/null || echo 8000000); CAPSTAN_MAX_HEAP=${CAPSTAN_MAX_HEAP:-$((free/workers*1024))}; export CAPSTAN_MAX_HEAP
 # Thirty-six frames to a program: each has the whole arena to raise and draw once first.
 i=0; while [ "$i" -lt "$many" ]; do echo "$i"; i=$((i+36)); done > "$part/starts"
-export others build part players from many every camera w h samples thrift minutes
+export build part players from many every camera w h samples thrift minutes
 xargs -P "$workers" -n 1 sh -c 'i=$1; end=$((i+36)); [ "$end" -le "$many" ] || end=$many; name=$(printf "strip%05d" "$i"); set --
-while [ "$i" -lt "$end" ]; do ms=$((from+every*i/1000)); set -- "$@" "a.$i" $("$build/figure" 0 "$ms") "b.$i" $("$build/figure" 1 "$ms") $("$build/figure" "$ms"); i=$((i+1)); done
-cd "$players" && "$build/arena_film" "$camera" "$w" "$h" "$samples" "$thrift" "$minutes" 7 $others "$@" > "$part/$name"' film < "$part/starts"
+while [ "$i" -lt "$end" ]; do ms=$((from+every*i/1000)); set -- "$@" "a.$i" $("$build/figure" 0 "$ms") "b.$i" $("$build/figure" 1 "$ms"); k=0; for v in $(sed -n "$((i+1))p" "$part/places"); do [ $((k%4)) -ne 0 ] || set -- "$@" "c$((k/4)).$i"; set -- "$@" "$v"; k=$((k+1)); done; set -- "$@" $("$build/figure" "$ms"); i=$((i+1)); done
+cd "$players" && "$build/arena_film" "$camera" "$w" "$h" "$samples" "$thrift" "$minutes" 0 9 "$@" > "$part/$name"' film < "$part/starts"
 cat "$part"/strip* > "$out"; [ "$(wc -c < "$out")" -eq $((w*h*3*many)) ] || { echo "a frame is missing" >&2; exit 1; }

@@ -1,0 +1,14 @@
+// Writes patterns and movement down for people who are not of #1219, for onto/athlete.cap to read. The two libraries of people cannot be in one program:
+// some of their names are the same, and together they are more than the compiler takes at once.
+//   pattern_book KIND STYLE BUST           KIND 0 a bra, 1 a swimsuit, 2 briefs; BUST in tenths of a millimetre, as a Build's; prints a pattern
+//   pattern_book 3 STYLE BUST              the same bra on somebody at an easy run, a stride of 72 hundredths of a second in 18 moments: their joints, and how far each breast has moved
+// Whole numbers, a tenth of a millimetre or, for joints, a millimetre. First what it is, then how many follow.
+int number_of(Tainted a){if(let v=validate_int(a)){return v;}return 0;}
+// Whoever has about that bust and is of a usual weight.
+Person with_bust(int bust){int best=20;int off=1<<20;for(int i=20;i<420;i+=1){Build x=person_from(i).build;if(x.bust<=0){continue;}int d=m_abs(x.bust-bust)+m_abs(x.fat-100)*3;if(d<off){off=d;best=i;}}return person_from(best);}
+int main(){List<Tainted> a=args(3,8,40);if(a.len()!=3){return 2;}int kind=number_of(a[0]);int style=number_of(a[1]);Person who=with_bust(m_clamp(number_of(a[2]),50,1000));Build b=who.build;
+    if(kind==3){Outfit o=dressed(who,summer_look());o.wear(bra(m_clamp(style,0,BRAS-1),power_knit()));List<int> j=new List<int>(54,0);println("3,18,60");
+        for(int t=-144;t<72;t+=1){at_a_run(b,t+288,0).solve(j,0,b);if(t==-144){o.stand(j);}else{o.live(fine().felt_at(278),j);}if(t>=0&&t%4==0){string l="";for(int i=0;i<54;i+=1){l=l+$"{j[i]},";}Support s=o.support_();println(l+$"{s.l.at_.x/100},{s.l.at_.y/100},{s.l.at_.z/100},{s.r.at_.x/100},{s.r.at_.y/100},{s.r.at_.z/100}");}}return 0;}
+    Tape k=measured(skin_of(b),b);List<BraPart> l=new List<BraPart>();if(kind==0){l=bra_parts(k,b,bra_style(m_clamp(style,0,BRAS-1)),20);}if(kind==1){l=suit_parts(k,b,suit_of(m_clamp(style,0,SUITS-1)),20,0);}if(kind==2){l=brief_parts(k,b,brief_style(style),20);}
+    println($"{kind},{l.len()},{fullest(k)}");for(int i=0;i<l.len();i+=1){BraPart p=l[i];int round_=0;if(p.closed){round_=1;}println($"{p.cols},{p.rows},{round_},{p.in_colour}");for(int q=0;q<p.at_.len();q+=1){P3 v=p.at_[q].p;int y=m_clamp(v.y,8600,16280);println($"{v.z},{v.y},{spine_x(y)-v.x}");}}
+    return 0;}
