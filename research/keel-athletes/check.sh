@@ -9,7 +9,7 @@ make_() { out=$1; shift; build/capstanc-native native --strict --release --root 
 bad=0
 make_ checks $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png"))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
-make_ move_checks $(bare $(without "likeness outline tape girths touch")) "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
+make_ move_checks $(bare $(without "likeness outline tape girths touch scenes feeling anyone borne")) "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
 make_ shuffle_checks $MOVING $SHUFFLE "$N/programs/watching.cap" "$N/programs/shuffle_checks.cap"; "$N/build/shuffle_checks" || bad=1
 make_ footwork_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/footwork_checks.cap"; "$N/build/footwork_checks" || bad=1

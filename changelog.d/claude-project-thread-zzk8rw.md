@@ -2,7 +2,7 @@
   bodies was looked at again in plain clay, on twelve builds in nineteen poses. Fat now lies where
   men and women carry it, hangs, folds and can sway, and girths from 51 to 128 kg are held to
   measured people. Chests, abs, backs and buttocks are reshaped, and shoulders, thighs, hamstrings
-  and buttocks thicken as they shorten. Calves bunch on the toes, and triceps and forearms change
+  and buttocks thicken as they shorten. The lower back is broad and flat, not two ribbons. Calves bunch on the toes, and triceps and forearms change
   with the arm and hand. People made once and carried by their bones, as games do, now bulge, and
   sway when told how time passes. `dancer_of` builds a ballerina to published measurements.
   A third look close to mended square abs, hard chests, ribs like a comb, stepped knees and shins,
