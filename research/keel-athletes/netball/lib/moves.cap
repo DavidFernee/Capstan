@@ -7,28 +7,41 @@
 // published joint angles; nothing was traced or recorded from anybody.
 int nsi_(int deg){return turn_sine_(deg*WHOLE_TURN/360)>>10;}
 int nco_(int deg){return turn_cosine_(deg*WHOLE_TURN/360)>>10;}
-export struct Hold_ { int at;P3 ball;P3 lf;P3 la;P3 rf;P3 ra;int left; }                          // ball: mm before her chest for a body of 1750; for each hand the way the palm faces and the fingers point, as her chest is turned; left: how much the left hand is on it, 0 to 1024
+export struct Hold_ { int at;P3 ball;P3 lf;P3 la;P3 rf;P3 ra;int left;int wide; }                          // ball: mm before her chest for a body of 1750; for each hand the way the palm faces and the fingers point, as her chest is turned; left: how much the left hand is on it, 0 to 1024; wide: how far out to its own side each hand is from there, mm
 export struct Nb { Movement m;List<Hold_> h;int gets;int lets;int curl;bool high;                            // gets: when it comes into her hands, 0 if she has it at the start, -1 if never; lets: when it leaves them; high: she takes it from above her head and never down to her chest
     Played on(Physique b){return played(b,self.m);}
     bool has(int ms){return self.gets>=0&&ms>=self.gets&&ms<self.lets;}
     Hold_ hold(int ms){List<Hold_> l=self.h;int n=l.len();int i=0;while(i<n-2&&l[i+1].at<=ms){i+=1;}Hold_ b=l[i];Hold_ c=l[m_min(i+1,n-1)];Hold_ a=l[m_max(i-1,0)];Hold_ d=l[m_min(i+2,n-1)];int t=m_clamp(ms,b.at,c.at);if(b.at>=c.at){return b;}int w=(t-b.at)*1024/(c.at-b.at);w=(w*w*(3072-2*w))>>20;
-        P3 o=p3(eased_(a.ball.x,b.ball.x,c.ball.x,d.ball.x,a.at,b.at,c.at,d.at,t),eased_(a.ball.y,b.ball.y,c.ball.y,d.ball.y,a.at,b.at,c.at,d.at,t),eased_(a.ball.z,b.ball.z,c.ball.z,d.ball.z,a.at,b.at,c.at,d.at,t));return new Hold_{at:t,ball:o,lf:one_long(partly_to(b.lf,c.lf,w)),la:one_long(partly_to(b.la,c.la,w)),rf:one_long(partly_to(b.rf,c.rf,w)),ra:one_long(partly_to(b.ra,c.ra,w)),left:b.left+(c.left-b.left)*w/1024};}
+        P3 o=p3(eased_(a.ball.x,b.ball.x,c.ball.x,d.ball.x,a.at,b.at,c.at,d.at,t),eased_(a.ball.y,b.ball.y,c.ball.y,d.ball.y,a.at,b.at,c.at,d.at,t),eased_(a.ball.z,b.ball.z,c.ball.z,d.ball.z,a.at,b.at,c.at,d.at,t));return new Hold_{at:t,ball:o,lf:one_long(partly_to(b.lf,c.lf,w)),la:one_long(partly_to(b.la,c.la,w)),rf:one_long(partly_to(b.rf,c.rf,w)),ra:one_long(partly_to(b.ra,c.ra,w)),left:b.left+(c.left-b.left)*w/1024,wide:b.wide+(c.wide-b.wide)*w/1024};}
     // Hands at the sides of the ball, so many degrees round behind it, the fingers so many degrees forward of straight up.
-    void both(int at,int x,int y,int z,int behind,int tip){P3 al=way(0,nco_(tip),nsi_(tip));self.h.push(new Hold_{at:at,ball:p3(x,y,z),lf:way(-nco_(behind),0,nsi_(behind)),la:al,rf:way(nco_(behind),0,nsi_(behind)),ra:al,left:1024});}
-    // Beside the right hip: the right hand behind it with its fingers down and out, the left on its front.
-    void at_hip_(int at,int x,int y,int z,int left){self.h.push(new Hold_{at:at,ball:p3(x,y,z),lf:way(-700,0,-300),la:way(-250,-150,900),rf:way(250,-150,950),ra:way(-300,-900,-100),left:left});}
-    // Hands that have let go, over where the ball was: palms down and fingers after it. Both, or the right alone.
-    void done(int at,int x,int y,int z,int down,int left){P3 f=way(0,-nco_(down),-nsi_(down));P3 a=way(0,-nsi_(down),nco_(down));self.h.push(new Hold_{at:at,ball:p3(x,y,z),lf:way(-350,f.y*9/10,f.z),la:way(-120,a.y,a.z),rf:way(300,f.y*9/10,f.z),ra:way(100,a.y,a.z),left:left});}
+    void both(int at,int x,int y,int z,int behind,int tip){P3 al=way(0,nco_(tip),nsi_(tip));self.h.push(new Hold_{at:at,ball:p3(x,y,z),lf:way(-nco_(behind),0,nsi_(behind)),la:al,rf:way(nco_(behind),0,nsi_(behind)),ra:al,left:1024,wide:0});}
+    // Before the right hip: the right hand behind it and above, its fingers up and out, the left on its front.
+    void at_hip_(int at,int x,int y,int z,int left){self.h.push(new Hold_{at:at,ball:p3(x,y,z),lf:way(-700,0,-300),la:way(-250,-150,900),rf:way(250,-450,850),ra:way(-500,700,450),left:left,wide:0});}
+    // Hands that have let go, over where the ball was and a little further apart: palms down and out, and fingers after it. Both, or the right alone.
+    void done(int at,int x,int y,int z,int down,int left){int wide=0;if(left>0){wide=130;}P3 f=way(0,-nco_(down),-nsi_(down));P3 a=way(0,-nsi_(down),nco_(down));self.h.push(new Hold_{at:at,ball:p3(x,y,z),lf:way(250,f.y*9/10,f.z),la:way(-120,a.y,a.z),rf:way(-250,f.y*9/10,f.z),ra:way(120,a.y,a.z),left:left,wide:wide});}
     // The right hand under and behind it, so many degrees up from level that its palm faces, the left at its side.
-    void one(int at,int x,int y,int z,int up,int left){self.h.push(new Hold_{at:at,ball:p3(x,y,z),lf:way(-1000,0,120),la:way(0,960,280),rf:way(0,nsi_(up),nco_(up)),ra:way(0,nco_(up),-nsi_(up)),left:left});}
+    void one(int at,int x,int y,int z,int up,int left){self.h.push(new Hold_{at:at,ball:p3(x,y,z),lf:way(-1000,0,120),la:way(0,960,280),rf:way(0,nsi_(up),nco_(up)),ra:way(0,nco_(up),-nsi_(up)),left:left,wide:0});}
 }
 export Nb nb_(Movement m){return new Nb{m:m,h:new List<Hold_>(),gets:-1,lets:-1,curl:230,high:false};}
 const int REACHES_FOR=200;const int LETS_FALL=170;                                                   // ms before a catch that hands set out for the ball, and after a release that they are back to what the arms were doing
 P3 chest_way_(Rig r,P3 v){At_ c=r.chest;return c.way(v.x>>10,v.y>>10,v.z>>10);}
+// One arm bent until the palm is on a ball, or on anything as round, by a body's own joints: the hand meets the ball where it was asked to, or as near to that round the ball as the wrist will fold; and the elbow, which hangs
+// for a ball in front, comes up and out for one beside the ear or behind it. rad: from the middle to the palm, mm. Gives how far short it falls, mm.
+const int FOLDS=62;                                                       // degrees a wrist bends any way at the most: it can go further, but nobody holds a ball so
+P3 bent_by_(P3 a,int i,P3 c,int j){return p3((a.x*(i>>4)+c.x*(j>>4))>>16,(a.y*(i>>4)+c.y*(j>>4))>>16,(a.z*(i>>4)+c.z*(j>>4))>>16);}
+P3 square_to_(P3 a,P3 u){int w=dot_(a,u);return p3(a.x-((u.x*w)>>20),a.y-((u.y*w)>>20),a.z-((u.z*w)>>20));}
+export int palm_on_(Physique b,Stance p,int s,P3 ball,int rad,P3 face,P3 along){int per=PER_MM*(b.tall*1000/1750)/1000;int side=1-2*s;P3 f0=one_long(square_to_(along,face));P3 f=f0;P3 n=face;int short=0;
+    for(int k=0;k<8;k+=1){Rig r=boned(b,p);At_ c=r.chest;P3 to=along_by(ball,n,-rad*PER_MM);P3 so=r.upper[s].o;P3 from_=less(ball,so);int on=dot_(from_,c.z)*1750/b.tall/PER_MM;int up=dot_(from_,c.y)*1750/b.tall/PER_MM;int by=m_clamp((260-on)*1024/220,0,1024)*m_clamp((up+90)*1024/200,0,1024)/1024;
+        int ho=600+by*350/1024;int hu=by*620/1024-700;int hf=by*480/1024-300;P3 hint=one_long(p3((c.x.x>>10)*side*ho+(c.y.x>>10)*hu+(c.z.x>>10)*hf,(c.x.y>>10)*side*ho+(c.y.y>>10)*hu+(c.z.y>>10)*hf,(c.x.z>>10)*side*ho+(c.y.z>>10)*hu+(c.z.z>>10)*hf));
+        P3 wr=along_by(along_by(to,f,-80*per),n,-15*per);P3 v=less(wr,so);int d=m_max(whole_root_(v.x*v.x+v.y*v.y+v.z*v.z),1);int most=(r.arm+r.forearm)*994/1000;int least=whole_root_(m_max(r.arm*r.arm+r.forearm*r.forearm-r.arm*r.forearm/512*443,1));short=m_max(m_max(d-most,least-d),0)/PER_MM;d=m_clamp(d,least,most);P3 u=one_long(v);         // an elbow folds to 150 degrees
+        int g=(r.arm*r.arm-r.forearm*r.forearm+d*d)/(2*d);int h=whole_root_(m_max(r.arm*r.arm-g*g,0));P3 q=one_long(square_to_(hint,u));P3 el=p3(((u.x*g)>>20)+((q.x*h)>>20),((u.y*g)>>20)+((q.y*h)>>20),((u.z*g)>>20)+((q.z*h)>>20));P3 fo=p3(((u.x*d)>>20)-el.x,((u.y*d)>>20)-el.y,((u.z*d)>>20)-el.z);
+        P3 w=one_long(fo);f=f0;n=face;if(dot_(f0,w)<nco_(FOLDS)*1024){P3 t=one_long(square_to_(p3(f0.x-face.x/6,f0.y-face.y/6,f0.z-face.z/6),w));f=one_long(bent_by_(w,nco_(FOLDS)*1024,t,nsi_(FOLDS)*1024));n=one_long(square_to_(face,f));}
+        p.upper_arm(s,el.x/16,el.y/16,el.z/16);p.forearm(s,fo.x/16,fo.y/16,fo.z/16);p.hand(s,f.x>>10,f.y>>10,f.z>>10);p.palm(s,n.x>>10,n.y>>10,n.z>>10);}
+    return short;}
 // Both hands on the ball at a place; w: how far on their way there they are, 0 to 1024. Gives how far short of it the worse hand falls, mm.
 export int hands_to_(Physique b,Stance p,Hold_ h,P3 ball,int curl,int w){Stance q=stance_between(p,p,0,1);Rig r=boned(b,q);int short_=0;
     for(int s=0;s<2;s+=1){int much=w;P3 f=chest_way_(r,h.lf);P3 a=chest_way_(r,h.la);if(s==1){f=chest_way_(r,h.rf);a=chest_way_(r,h.ra);}else{much=w*h.left/1024;}if(much<=0){continue;}
-        int off=palm_to(b,q,s,along_by(ball,f,-NB_RAD*PER_MM),f,a);if(much>1000){short_=m_max(short_,off);}q.fingers(s,curl,380,curl/3);
+        int off=palm_on_(b,q,s,along_by(ball,r.chest.x,(1-2*s)*h.wide*PER_MM),NB_RAD,f,a);if(much>1000){short_=m_max(short_,off);}q.fingers(s,curl,380,curl/3);
         for(int k=0;k<4;k+=1){P3 v=p.w(s,k);P3 u=q.w(s,k);P3 e=one_long(partly_to(one_long(p3(v.x*1000,v.y*1000,v.z*1000)),one_long(p3(u.x*1000,u.y*1000,u.z*1000)),much));p.way_(s,k,e.x>>10,e.y>>10,e.z>>10);}for(int k=7;k<8;k+=1){P3 v=p.w(s,k);P3 u=q.w(s,k);p.fingers(s,v.x+(u.x-v.x)*much/1024,v.y+(u.y-v.y)*much/1024,v.z+(u.z-v.z)*much/1024);}}
     return short_;}
 export P3 held_place(Physique b,Stance p,Hold_ h){return before_chest(b,boned(b,p),h.ball.x,h.ball.y,h.ball.z);}
@@ -54,17 +67,17 @@ Stance set_to_(int lt,int lk,int rt,int rk,int yaw,int lean,int tip,int turn,int
 // From both hands at the chest, elbows down, with a step on to the left foot.
 export Nb chest_pass_(){Movement m=movement("a chest pass",BY_HAND,RIGHT_SIDE,520);m.beat(0,set_to_(14,26,14,26,0,4,0,0,4,0),BOTH_FEET);Stance b=set_to_(34,46,0,16,-6,2,0,-10,-2,0);m.beat(250,b,RIGHT_SIDE);
     Stance c=set_to_(36,38,-18,16,-4,7,0,-4,8,0);m.beat(420,c,LEFT_SIDE);Stance d=set_to_(26,28,-24,18,2,10,0,4,16,0);d.foot(RIGHT_SIDE,-100,-640,760);arms_(d,82,12,14,82,12,14);m.beat(520,d,LEFT_SIDE);Stance e=set_to_(28,32,-24,20,3,12,0,6,18,0);e.foot(RIGHT_SIDE,-100,-640,760);arms_(e,80,8,16,80,8,16);m.beat(700,e,LEFT_SIDE);m.beat(1000,e,LEFT_SIDE);m.beat(1400,waits_(),BOTH_FEET);
-    Nb f=nb_(m);f.gets=0;f.lets=520;f.both(0,0,-120,290,38,30);f.both(270,0,-110,235,48,26);f.both(400,0,-85,240,50,28);f.both(460,0,-60,345,54,34);f.both(520,0,-10,590,62,46);f.both(560,0,10,760,64,52);f.done(680,0,-30,640,8,1024);f.done(1200,0,-80,610,16,1024);return f;}
+    Nb f=nb_(m);f.gets=0;f.lets=520;f.both(0,0,-120,290,38,30);f.both(270,0,-110,235,48,26);f.both(400,0,-85,240,50,28);f.both(460,0,-30,345,54,34);f.both(520,0,50,580,62,46);f.both(560,0,80,745,64,52);f.done(680,0,40,640,8,1024);f.done(1200,0,-40,610,16,1024);return f;}
 // Down beside the right hip, the trunk over it, and pushed at the floor, the right hand behind it; the arm goes after it.
 export Nb bounce_pass_(){Movement m=movement("a bounce pass",BY_HAND,RIGHT_SIDE,560);m.beat(0,set_to_(14,26,14,26,0,4,0,0,4,0),BOTH_FEET);Stance b=set_to_(34,52,6,30,-16,8,0,-24,8,6);m.beat(280,b,RIGHT_SIDE);Stance c=set_to_(42,56,-10,30,-10,14,0,-14,16,6);m.beat(440,c,LEFT_SIDE);
     Stance d=set_to_(40,50,-16,30,4,18,0,8,22,4);d.foot(RIGHT_SIDE,-100,-560,820);arms_(d,10,50,24,48,12,10);m.beat(560,d,LEFT_SIDE);Stance e=set_to_(34,44,-18,28,8,14,0,16,16,2);e.foot(RIGHT_SIDE,-100,-560,820);arms_(e,4,40,24,62,14,8);m.beat(760,e,LEFT_SIDE);m.beat(1050,e,LEFT_SIDE);m.beat(1450,waits_(),BOTH_FEET);
-    Nb f=nb_(m);f.gets=0;f.lets=560;f.both(0,0,-170,290,38,30);f.both(170,-90,-300,260,40,44);f.at_hip_(320,-245,-270,110,900);f.at_hip_(430,-245,-215,60,500);f.at_hip_(500,-230,-290,205,120);f.at_hip_(532,-215,-350,335,0);f.at_hip_(560,-205,-420,480,0);f.at_hip_(600,-190,-500,680,0);f.done(720,-170,-250,560,30,0);f.done(1200,-150,-190,580,22,0);return f;}
+    Nb f=nb_(m);f.gets=0;f.lets=560;f.both(0,0,-170,290,38,30);f.both(170,-90,-300,260,40,44);f.at_hip_(320,-235,-290,215,900);f.at_hip_(430,-245,-300,185,500);f.at_hip_(500,-232,-340,275,120);f.at_hip_(532,-218,-385,385,0);f.at_hip_(560,-205,-440,505,0);f.at_hip_(600,-190,-515,690,0);f.done(720,-170,-250,560,30,0);f.done(1200,-150,-190,580,22,0);return f;}
 // One hand, from beside the ear: the trunk turned away, the left arm out before her, and then hips, chest, elbow and wrist one after the other.
 Nb one_handed_(string name,int away,int back,int over,P3 last,P3 after){Movement m=movement(name,BY_HAND,RIGHT_SIDE,560);m.beat(0,set_to_(14,26,14,26,0,4,0,0,4,0),BOTH_FEET);Stance b=set_to_(34,40,-2,18,-away*6/10,0,0,-away,-back,-6);arms_(b,64,40,14,60,96,40);m.beat(330,b,RIGHT_SIDE);
     Stance c=set_to_(36,36,-14,18,-away*2/10,4,0,-away*7/10,-back*8/10,-6);arms_(c,70,30,12,80,90,34);m.beat(440,c,LEFT_SIDE);Stance d=set_to_(24,26,-24,18,12,8,0,14,over,-8);d.foot(RIGHT_SIDE,-100,-700,700);arms_(d,34,64,20,130,14,10);m.beat(560,d,LEFT_SIDE);Stance e=set_to_(22,26,-26,22,16,10,0,24,over+5,-6);e.foot(RIGHT_SIDE,-100,-700,700);arms_(e,20,76,20,118,8,8);m.beat(720,e,LEFT_SIDE);m.beat(1050,e,LEFT_SIDE);m.beat(1450,waits_(),BOTH_FEET);
-    Nb f=nb_(m);f.gets=0;f.lets=560;f.high=true;f.both(0,0,-150,290,38,30);f.both(130,-70,-30,280,40,24);f.one(250,-200,120,190,34,950);f.one(345,-275,215,60,24,350);f.one(430,-300,235,20,14,0);f.one(495,-270,330,150,16,0);f.one(530,(last.x*2-270)/3,(last.y*2+330)/3,(last.z*2+150)/3,10,0);f.one(560,last.x,last.y,last.z,4,0);f.one(600,after.x,after.y,after.z,0,0);
+    Nb f=nb_(m);f.gets=0;f.lets=560;f.high=true;f.both(0,0,-150,290,38,30);f.both(130,-70,-30,280,40,24);f.one(250,-200,120,190,34,950);f.one(345,-265,225,85,24,350);f.one(430,-280,250,60,14,0);f.one(495,-270,330,150,16,0);f.one(530,(last.x*2-270)/3,(last.y*2+330)/3,(last.z*2+150)/3,10,0);f.one(560,last.x,last.y,last.z,4,0);f.one(600,after.x,after.y,after.z,0,0);
     f.done(720,-150,after.y*85/100,after.z*92/100,46,0);f.done(1200,-140,after.y*75/100,after.z*92/100,40,0);return f;}
-export Nb shoulder_pass_(){return one_handed_("a shoulder pass",42,4,12,p3(-200,330,560),p3(-180,330,700));}
+export Nb shoulder_pass_(){return one_handed_("a shoulder pass",42,4,12,p3(-190,430,490),p3(-170,440,620));}
 export Nb lob_(){return one_handed_("a high ball",34,12,2,p3(-200,560,370),p3(-185,630,450));}
 // Both hands above the head, over whoever is in front.
 export Nb overhead_pass_(){Movement m=movement("an overhead pass",BY_HAND,RIGHT_SIDE,560);m.beat(0,set_to_(14,26,14,26,0,4,0,0,4,0),BOTH_FEET);Stance b=set_to_(24,34,2,14,-4,-2,0,-6,-12,0);m.beat(330,b,RIGHT_SIDE);Stance c=set_to_(26,26,-14,10,-2,3,0,-3,-8,0);m.beat(450,c,LEFT_SIDE);

@@ -3,12 +3,11 @@
 //   Athlete a=nb_player(paints,0,GOAL_SHOOTER,p.body(),3);
 //
 // Both sides are invented and have no names, clubs or sponsors. A position's letters are 150 mm high, as the rules ask, on a patch the size of a bib (lib/paints draws them).
-export Athlete nb_player(Paints p,int team,int pos,Physique body,int born){int seed=307+team*101+pos*17+born;body.own=seed;Athlete a=athlete(body,seed);
-    // Skin and hair go together, and both sides are as mixed as each other.
-    int k=dice(seed,5);if(k<560){a.b.melanin=120+dice(seed,6)*240/1024;int h=dice(seed,7);a.hair=0x5A3D28;if(h<260){a.hair=0xA57C48;}else if(h<340){a.hair=0x7A3E22;}else if(h>700){a.hair=0x2C1D15;}}else{a.b.melanin=420+dice(seed,6)*540/1024;a.hair=0x16100E;}
-    a.cut=PONYTAIL;if(dice(seed,8)>560){a.cut=BUN;}a.shadow=0;a.feels(0,60+dice(seed,9)*140/1024,160,140);
+export Athlete nb_player(Paints p,int team,int pos,Physique body,int born){int seed=307+team*101+pos*17+born;Athlete a=person_for(body,seed,p);if(let h=a.hairdo){a.hairdo=tied_for_sport(h,true,seed);}
+    // Her background, and the face, skin, hair and eyes that go together with it, are Keel's (lib/anyone). Only the look on her face, playing, is ours.
+    a.feels(0,60+dice(seed,9)*140/1024,160,140);
     int one=0x127A78;int two=0xF3F1E8;int ink=0x10243A;if(team==1){one=0x7A2350;two=0xF4C95A;ink=0x2B0F22;}
     a.top=kit_(p,5,one,two,ink,BIB_+pos,0);a.bottoms=kit_(p,6,ink,one,one,0,0);a.under=kit_(p,0,ink,ink,ink,0,0);a.leg=140;a.loose=20;a.socks=kit_(p,0,0xF3F1EA,0,0,0,0);a.sock_top=150;a.shoe=new Shoe{upper:0xE9E9E4,sole:0xDAD6CA,trim:one,kind:1};a.air=p3(0,-9400,-1200);return a;}
 // An umpire: a plain pale shirt and long dark shorts, with no letters.
-export Athlete nb_umpire(Paints p,int k){Physique body=umpire_body(k);Athlete a=athlete(body,body.own);a.b.melanin=250+k*330;a.hair=0x4A3226;a.cut=BUN;if(k==1){a.hair=0x1A1410;a.cut=CROP;}a.shadow=k*160;a.feels(0,70,160,140);
+export Athlete nb_umpire(Paints p,int k){Physique body=umpire_body(k);Athlete a=person_for(body,body.own+11,p);if(let h=a.hairdo){a.hairdo=tied_for_sport(h,body.woman,body.own);}a.feels(0,70,160,140);
     a.top=kit_(p,0,0xE4E7E8,0xE4E7E8,0x1A2230,0,0);a.bottoms=kit_(p,0,0x1A2230,0x1A2230,0x1A2230,0,0);a.under=kit_(p,0,0x1A2230,0x1A2230,0x1A2230,0,0);a.leg=230;a.sleeve=190;a.loose=6;a.socks=kit_(p,0,0xF3F1EA,0,0,0,0);a.sock_top=150;a.shoe=new Shoe{upper:0xE9E9E4,sole:0xDAD6CA,trim:0x1A2230,kind:1};a.air=p3(0,-9400,-1200);return a;}
