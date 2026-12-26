@@ -1,0 +1,73 @@
+// Keel netball: umpires. The two who umpire a match: where they stand and run, what they blow the whistle for, and what their arms say.
+//
+//   Umpires_ u=umpires_of(t);      a tape whose people have made room for each other (lib/bodies makes_room);  u.l[0] and u.l[1] as anybody else in it, 40 ms apart
+//   u.blown                         every whistle: when, which umpire, how long
+//
+// By World Netball's rules of 2024 (SOURCES.md): each controls the half on her right as she faces the court, from her side line and from behind its goal line (4.5 to 4.9); play begins again after a goal on a whistle; a goal is one
+// arm straight up (9.5), and then both show which way the next centre pass goes (8.5); for an infringement she whistles, shows what it was, and points the way of the team that has the pass (4.7). A ball out of court is shown
+// without a whistle (4.6). What the arms do for each is the rule book's own words. Where they stand between is from Netball Victoria's page for beginners: level with the ball or a step or two ahead of it, and between the ball
+// and the post along the goal line. ASSUMED, by eye: how fast they start and run, how long each signal is held, how soon after an infringement the whistle goes. A hand's fingers curl together here, so held ball's three are an open hand.
+const int SIDE_OUT=8900;const int LINE_OUT=16900;const int CORNER_=1500;const int ROUND_IT=2356;const int WAITS_AT=3000;       // mm: their paths run beside the side line and behind the goal line, with a rounded corner; and how far from halfway one waits while the ball is at the other end
+const int RUNS_AT=5400;const int STARTS_BY=3300;const int KEEPS_CLEAR=900;                                              // mm a second; mm/s2; mm from any player, middle to middle
+export struct Blown { int at_ms;int by;int lasts; }
+export struct Umpires_ { List<Her> l;List<Blown> blown; }
+const int S_GOAL=1;const int S_BEGIN=2;const int S_WAY=3;const int S_CONTACT=4;const int S_OBSTRUCT=5;const int S_STEP=6;const int S_HELD=7;const int S_ARC=8;const int S_SHORT=9;const int S_WHERE=10;const int S_BLOWS=11;
+export struct Sign_ { int by;int kind;int from_;int until;int way_;P3 at_;int arm; }                                            // ms; arm: which, when one is enough; way_: +1 for the goal at +z; at_: a place she points to, mm
+// ---- where. Umpire 0 has the side line at +x and so, facing the court, the half at -z on her right; umpire 1 has the other line and the other half.
+P3 along_line_(int k,int u,int out){int e=1-2*k;int x=SIDE_OUT+out;int z=u;int straight=LINE_OUT-CORNER_;if(u>straight){int r=u-straight;if(r<ROUND_IT){int a=(r*WHOLE_TURN/4/ROUND_IT)&65535;int c=turn_cosine_(a)>>10;int s=turn_sine_(a)>>10;x=SIDE_OUT-CORNER_+(CORNER_+out)*c/1024;z=straight+(CORNER_+out)*s/1024;}else{x=SIDE_OUT-CORNER_-(r-ROUND_IT);z=LINE_OUT+out;}}return p3(e*x,0,-e*z);}
+P3 outward_(int k,int u){P3 a=along_line_(k,u,0);P3 b=along_line_(k,u,1024);return p3(b.x-a.x,0,b.z-a.z);}
+int wants_(Tape t,int k,int i){int e=1-2*k;int x=0;int z=0;int n=0;for(int j=-6;j<=6;j+=1){P3 b=in_mm_(t.ball[m_clamp(i+6+j,0,t.many-1)]);x+=b.x;z+=b.z;n+=1;}x=e*x/n;z=-e*z/n;
+    if(z<10300){return m_max(z+1200,WAITS_AT);}int line=LINE_OUT-CORNER_+ROUND_IT+SIDE_OUT-CORNER_-m_clamp(x/2+900,1900,6600);return m_min(11500+(z-10300)*(line-11500)/1500,line);}
+List<P3> walks_(Tape t,int k){int n=t.many;List<int> u=new List<int>();int aim=wants_(t,k,0);int at_=aim*1000;int v=0;for(int i=0;i<n;i+=1){int w=wants_(t,k,i);if(m_abs(w-aim)>900||m_abs(v)>900){aim=w;}int off=aim-at_/1000;int go=m_clamp(off*17/10,-RUNS_AT,RUNS_AT);if(m_abs(off)<120){go=0;}int most=STARTS_BY*TAPE_MS/1000;v+=m_clamp(go-v,-most,most);at_+=v*TAPE_MS;u.push(at_/1000);}
+    // Out of the way of a player who runs out of court.
+    List<int> need=new List<int>();for(int i=0;i<n;i+=1){P3 o=outward_(k,u[i]);P3 a=along_line_(k,u[i],0);int m=0;for(int w=0;w<14;w+=1){P3 q=t.path[w][i];int dx=q.x-a.x;int dz=q.z-a.z;int out=(dx*o.x+dz*o.z)/1024;int by=(dx*o.z-dz*o.x)/1024;if(m_abs(by)<KEEPS_CLEAR&&out>-KEEPS_CLEAR){m=m_max(m,out+whole_root_(KEEPS_CLEAR*KEEPS_CLEAR-by*by));}}need.push(m_min(m,2700));}
+    List<int> off_=new List<int>();for(int i=0;i<n;i+=1){int m=0;for(int j=m_max(i-26,0);j<=i+26&&j<n;j+=1){if(need[j]>0){m=m_max(m,need[j]*(1024-smooth_(m_max(m_abs(j-i)-3,0),23))/1024);}}off_.push(m);}off_=evened_(off_,5);
+    List<P3> l=new List<P3>();for(int i=0;i<n;i+=1){l.push(along_line_(k,u[i],off_[i]));}return l;}
+// Which way: to the ball, but no further from the way they run than anybody can.
+List<int> looks_to_(Tape t,List<P3> q){int n=q.len();List<int> want=new List<int>();int a=0;int kept=0;for(int i=0;i<n;i+=1){int j=m_max(i-3,0);int k=m_min(i+3,n-1);int ms=(k-j)*TAPE_MS;int vx=(q[k].x-q[j].x)*1000/ms;int vz=(q[k].z-q[j].z)*1000/ms;int v=whole_root_(vx*vx+vz*vz);P3 b=in_mm_(t.ball[i]);int to=towards_(q[i],p3(b.x*3/4,0,b.z));if(v>300){a=angle_of_(vx*1024,vz*1024)*3600/WHOLE_TURN;}else{a=to;}
+        int off=turned_by_(to-a);if(m_abs(off)>1300&&kept!=0&&off*kept<0){off=off+3600*kept;}else if(off>0){kept=1;}else{kept=-1;}int most=may_turn_(v);want.push(a+m_clamp(off,-most,most));}
+    List<int> face=new List<int>();int now=want[0];int rate=0;for(int i=0;i<n;i+=1){int off=turned_by_(want[m_min(i+3,n-1)]-now);int go=m_clamp(off*TAPE_MS/170,-150,150);rate=(rate*2+go)/3;now+=rate;face.push(now);}return face;}
+// ---- what they show
+int whose_(Called c){if(m_abs(c.x)>=7500&&c.what==OUT_OF_COURT){if(c.x>0){return 0;}return 1;}if(c.z<0){return 0;}return 1;}
+int shown_as_(int what){if(what==CONTACT){return S_CONTACT;}if(what==OBSTRUCTION){return S_OBSTRUCT;}if(what==STEPPING){return S_STEP;}if(what==HELD_BALL||what==NO_SHOT){return S_HELD;}if(what==SHORT_PASS){return S_SHORT;}return S_ARC;}
+export List<Sign_> signs_(Tape t,List<Blown> blown){List<Sign_> l=new List<Sign_>();int last=-1;
+    for(int i=0;i<t.calls.len();i+=1){Called c=t.calls[i];int ms=c.at_*TAPE_MS;int way_=1-2*c.team;P3 at_=p3(c.x,0,c.z);
+        if(c.what==PLAY_ON_){if(c.kind!=CENTRE_PASS){continue;}int by=last;if(by<0){by=1-c.team;if(way_<0){by=0;}else{by=1;}}blown.push(new Blown{at_ms:m_max(ms-60,0),by:by,lasts:380});l.push(new Sign_{by:by,kind:S_BLOWS,from_:ms-120,until:ms+380,way_:way_,at_:at_,arm:LEFT_SIDE});l.push(new Sign_{by:by,kind:S_BEGIN,from_:ms-500,until:ms+520,way_:way_,at_:at_,arm:LEFT_SIDE});continue;}
+        if(c.what==GOAL_SCORED){int by=1;if(team_of(c.by)==1){by=0;}last=by;l.push(new Sign_{by:by,kind:S_GOAL,from_:ms+420,until:ms+1500,way_:way_,at_:at_,arm:LEFT_SIDE});for(int k=0;k<2;k+=1){l.push(new Sign_{by:k,kind:S_WAY,from_:ms+2100,until:ms+3200,way_:way_,at_:at_,arm:LEFT_SIDE});}continue;}
+        int by=whose_(c);if(c.what==TIME_UP){for(int k=0;k<2;k+=1){blown.push(new Blown{at_ms:ms,by:k,lasts:1500});l.push(new Sign_{by:k,kind:S_BLOWS,from_:ms,until:ms+1500,way_:way_,at_:at_,arm:LEFT_SIDE});}continue;}
+        if(c.what==OUT_OF_COURT){l.push(new Sign_{by:by,kind:S_WHERE,from_:ms+450,until:ms+1250,way_:way_,at_:at_,arm:LEFT_SIDE});l.push(new Sign_{by:by,kind:S_WAY,from_:ms+1750,until:ms+2700,way_:way_,at_:at_,arm:LEFT_SIDE});continue;}
+        blown.push(new Blown{at_ms:ms+280,by:by,lasts:300});l.push(new Sign_{by:by,kind:S_BLOWS,from_:ms+240,until:ms+580,way_:way_,at_:at_,arm:LEFT_SIDE});l.push(new Sign_{by:by,kind:shown_as_(c.what),from_:ms+1080,until:ms+2000,way_:way_,at_:at_,arm:LEFT_SIDE});l.push(new Sign_{by:by,kind:S_WAY,from_:ms+2550,until:ms+3500,way_:way_,at_:at_,arm:LEFT_SIDE});}
+    return l;}
+// An arm in one line, by her own left, up and front, hundredths.
+void arm_so_(Stance p,int s,int yaw,int left,int up,int on,int pl,int pu,int po){P3 d=to_her_side_(p3(0,up,0),yaw,left,on);P3 m=to_her_side_(p3(0,pu,0),yaw,pl,po);p.upper_arm(s,d.x,d.y,d.z);p.forearm(s,d.x,d.y+3,d.z);p.hand(s,d.x,d.y+3,d.z);p.palm(s,m.x,m.y,m.z);p.fingers(s,60,90,100);}
+// A hand at a place before her, mm from between her shoulders by her own left, up and front.
+void hand_so_(Physique b,Stance p,int s,int yaw,P3 at_,P3 face,P3 along){P3 m=mid_shoulders(b,boned(b,p));P3 d=to_her_side_(p3(0,at_.y,0),yaw,at_.x,at_.z);int k=b.tall*PER_MM/1750;P3 f=to_her_side_(p3(0,face.y,0),yaw,face.x,face.z);P3 a=to_her_side_(p3(0,along.y,0),yaw,along.x,along.z);
+    int _o=palm_to(b,p,s,p3(m.x+d.x*k,m.y+d.y*k,m.z+d.z*k),one_long(p3(f.x*1000,f.y*1000,f.z*1000)),one_long(p3(a.x*1000,a.y*1000,a.z*1000)));p.fingers(s,90,100,120);}
+// From one way of holding an arm to another by way of its front, so that an arm goes up before her and never through her.
+void lifts_(Stance p,Stance q,int s,int yaw,int w){Stance m=stance_between(p,p,0,1);int e=1-2*s;arm_so_(m,s,yaw,e*30,-10,90,0,-98,10);int a=(1024-w)*(1024-w)/1024;int c=2*w*(1024-w)/1024;int d=w*w/1024;
+    for(int k=0;k<4;k+=1){P3 x=p.w(s,k);P3 y=m.w(s,k);P3 z=q.w(s,k);P3 v=one_long(p3(x.x*a+y.x*c+z.x*d,x.y*a+y.y*c+z.y*d,x.z*a+y.z*c+z.z*d));p.way_(s,k,v.x>>10,v.y>>10,v.z>>10);}P3 x=p.w(s,7);P3 z=q.w(s,7);p.fingers(s,x.x+(z.x-x.x)*w/1024,x.y+(z.y-x.y)*w/1024,x.z+(z.z-x.z)*w/1024);}
+// Up over 360 ms before it is wanted, and down over 400 after.
+int how_far_(Sign_ g,int ms){return smooth_(ms-g.from_+360,360)*(1024-smooth_(ms-g.until,400))/1024;}
+void shows_(Physique b,Stance p,Sign_ g,int yaw,P3 stood,int ms){int w=how_far_(g,ms);if(w<=0){return;}int into=ms-g.from_;Stance q=stance_between(p,p,0,1);int sf=tenths_sine_(yaw)>>10;int cf=tenths_cosine_(yaw)>>10;
+    int left=-g.way_*sf*98/1024;int on=g.way_*cf*98/1024;int s=g.arm;       // the way of play, by her own left and front
+    if(g.kind==S_BLOWS){At_ h=boned(b,p).head;int k=b.tall*PER_MM/1750;P3 up=p3(h.y.x>>10,h.y.y>>10,h.y.z>>10);P3 fr=p3(h.z.x>>10,h.z.y>>10,h.z.z>>10);P3 lt=p3(h.x.x>>10,h.x.y>>10,h.x.z>>10);
+        P3 along=one_long(p3(lt.x*62+up.x*70-fr.x*22,lt.y*62+up.y*70-fr.y*22,lt.z*62+up.z*70-fr.z*22));P3 at_=p3(h.o.x+fr.x*142*k/1024,h.o.y+fr.y*142*k/1024+4*k,h.o.z+fr.z*142*k/1024);int _o=palm_to(b,q,RIGHT_SIDE,along_by(at_,along,-82*k),one_long(p3(-fr.x*900-lt.x*300,-fr.y*900-lt.y*300,-fr.z*900-lt.z*300)),along);q.fingers(RIGHT_SIDE,420,20,520);lifts_(p,q,RIGHT_SIDE,yaw,w);return;}
+    if(g.kind==S_GOAL){arm_so_(q,s,yaw,8,98,6,-98,0,10);lifts_(p,q,s,yaw,w);return;}
+    if(g.kind==S_BEGIN){arm_so_(q,s,yaw,m_clamp(left*55/100,-30,60),82,m_max(on*55/100,-20)+6,-90,0,30);lifts_(p,q,s,yaw,w);return;}
+    if(g.kind==S_WAY){int o=m_max(on,-36);arm_so_(q,s,yaw,(1-2*s)*whole_root_(98*98-o*o),5,o,0,0,98);lifts_(p,q,s,yaw,w);return;}
+    if(g.kind==S_WHERE){P3 d=less(g.at_,stood);int l1=(d.x*cf-d.z*sf)/1024;int o1=(d.x*sf+d.z*cf)/1024;P3 u=one_long(p3(l1*1000,-1150*1000,m_max(o1,200)*1000));arm_so_(q,s,yaw,(u.x*98)>>20,m_min((u.y*98)>>20,-22),(u.z*98)>>20,0,-60,60);lifts_(p,q,s,yaw,w);return;}
+    if(g.kind==S_HELD){arm_so_(q,s,yaw,14,97,8,0,0,98);q.fingers(s,30,900,900);lifts_(p,q,s,yaw,w);return;}
+    if(g.kind==S_ARC){int a=smooth_(into,800);int r=(g.way_*sf);int e=1;if(r>0){e=-1;}arm_so_(q,s,yaw,20+e*(a-512)*60/1024,-20+turn_sine_((a*32)&65535)*78/WHOLE,66,0,-60,60);lifts_(p,q,s,yaw,w);return;}
+    int beat=turn_sine_((into*WHOLE_TURN/520)&65535)>>10;P3 l=p3(150,-300,330);P3 r_=p3(-150,-300,330);P3 fl=p3(-98,0,0);P3 fr_=p3(98,0,0);P3 al=p3(0,10,98);P3 ar=al;
+    if(g.kind==S_CONTACT){l=p3(-30,-330,300);fl=p3(0,-98,0);al=p3(-90,0,40);r_=p3(20,-225+m_max(beat,0)*70/1024,290);fr_=p3(0,-98,10);ar=p3(80,0,60);}
+    if(g.kind==S_STEP){l=p3(160,-330+beat*70/1024,340);r_=p3(-160,-330-beat*70/1024,340);fl=p3(0,-98,0);fr_=p3(0,-98,0);}
+    if(g.kind==S_SHORT){r_=p3(-150+m_max(beat,0)*170/1024,-300,330);}
+    hand_so_(b,q,LEFT_SIDE,yaw,l,fl,al);hand_so_(b,q,RIGHT_SIDE,yaw,r_,fr_,ar);for(int e=0;e<2;e+=1){lifts_(p,q,e,yaw,w);}}
+// The arm on the side she points to, settled before it goes up.
+int arm_for_(Sign_ g,int yaw,P3 stood){P3 d=p3(0,0,g.way_*1000);if(g.kind==S_WHERE){d=less(g.at_,stood);}else if(g.kind!=S_WAY){return LEFT_SIDE;}int left=(d.x*(tenths_cosine_(yaw)>>10)-d.z*(tenths_sine_(yaw)>>10))/1024;if(left< -whole_root_(d.x*d.x+d.z*d.z)/4){return RIGHT_SIDE;}return LEFT_SIDE;}
+export Umpires_ umpires_of(Tape t){List<Blown> blown=new List<Blown>();List<Sign_> signs=signs_(t,blown);Umpires_ o=new Umpires_{l:new List<Her>(),blown:blown};
+    for(int k=0;k<2;k+=1){Physique b=umpire_body(k);List<P3> q=walks_(t,k);List<int> face=looks_to_(t,q);for(int j=0;j<signs.len();j+=1){Sign_ g=signs[j];if(g.by==k){int at_=m_clamp(g.from_/TAPE_MS,0,t.many-1);g.arm=arm_for_(g,face[at_],q[at_]);signs[j]=g;}}Tread go=treads(q,face,TAPE_MS,b,14+k);Her h=new Her{who:14+k,b:b,l:new List<Stance>(),face:face,path:q,pins:new List<Pin_>(),t:go,air:new List<Rise_>(),held:new List<Nb>(),spans:new List<Span>()};
+        for(int i=0;i<t.many;i+=1){int ms=i*TAPE_MS;Stance p=going_there(b,go,i,0);breathes_(p,go.fast[i],14+k,ms);bool still_=true;P3 e=in_mm_(t.ball[i]);int flat=apart_flat_(e,q[i]);int look=m_clamp(turned_by_(towards_(q[i],e)-face[i])*64/10,-100*64,100*64);bends_by_(p,3,look*25/100);p.turn_(6,face[i]*64/10+m_clamp(look,-90*64,90*64));int up=angle_of_((e.y-b.tall*92/100)*1024,m_max(flat,900)*1024)*360*64/WHOLE_TURN;p.turn_(7,p.fine(7)/4-m_clamp(up,-30*64,40*64)*8/10);
+            for(int j=0;j<signs.len();j+=1){Sign_ g=signs[j];if(g.by==k&&ms>g.from_-400&&ms<g.until+440){still_=false;shows_(b,p,g,face[i],q[i],ms);}}h.l.push(p);if(still_&&go.fast[i]>2500){arms_clear_(t,h,i);}}
+        o.l.push(h);}
+    return o;}

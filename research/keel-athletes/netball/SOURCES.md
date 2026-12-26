@@ -8,7 +8,8 @@
 | Post, ring, net, padding | 3.05 m high; ring 380 mm inside, 15 mm steel, 150 mm from the post; padding up to 50 mm; net open at both ends | [World Netball Rules 2024](https://netball.sport/wp-content/uploads/2024/01/World-Netball-Rules-Book-2024.pdf), rule 1 |
 | Ball | 690 to 710 mm round, 400 to 450 g | the same |
 | Letters on bibs | 150 mm high, front and back | the same |
-| Every rule the umpire knows | rules 2, 3, 6 and 8 to 17 | the same |
+| Every rule the umpires know | rules 2, 3, 6 and 8 to 17 | the same |
+| Where the umpires go, and their hand signals | one to each side line, moving behind the goal line of the half she controls; the signals | the same, and [Netball Victoria's beginner umpire resource](https://vic.netball.com.au/sites/vic/files/2026-07/NV26_Beginner_Umpire_Resource_V2.pdf) |
 | Heights by position | 77 elite players | [PMC9924561](https://pmc.ncbi.nlm.nih.gov/articles/PMC9924561/) |
 | Shooting: crouch, knee and elbow angles, release | club players, and England seniors of 1993 | [ISBS 276](https://ojs.ub.uni-konstanz.de/cpa/article/view/276), [ISBS 2736](https://ojs.ub.uni-konstanz.de/cpa/article/view/2736) |
 | Goals, shots, centre passes, turnovers | British Netball Superleague, medians per team | Hersant and Oates, 2025, University of Kent repository |
@@ -17,7 +18,9 @@
 ## Supposed
 
 - How lively a netball is (it comes back with 0.785 of its speed) and its pressure: the rules leave the pressure to the maker, and no measurement was found.
-- How stiff the net is and how it slows the ball.
+- How stiff and how heavy the net is, how it slows the ball and how it swings. Set so that a ball takes 0.6 to 0.7 s from the ring to the foot of the net, as it was seen to when matches were watched.
+- How long things take in real play: how soon a ball is passed on, how long a centre pass takes to come after a goal, how it gets back to the middle. Watched in broadcast matches for timing only; nothing was copied, traced or kept, and nobody here is modelled on anybody seen.
+- How hard an umpire blows, and for how long (0.3 s for a call, 0.38 s to begin, 1.5 s to end). The whistle's own sizes and physics are in `research/keel-physics/lib/whistle.cap`.
 - How fast passes are. No measurement was found; here nobody passes faster than her arm's training allows, and a two-handed push reaches 780 thousandths of a one-handed throw.
 - How players decide: when to pass, when to go up for the ball, how close to run. The numbers marked "ours" in `lib/match.cap` were set so that shots and passes come out near published matches, so those agreeing is no evidence for them.
 - Every pose in `lib/moves.cap` between the published angles, written by eye.

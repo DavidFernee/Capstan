@@ -19,3 +19,16 @@ export const int MOMENT_BYTES=93;
 export void fingers_sent_(Sender o,Physique b){List<At_> p=carriers_(as_made_(b));List<int> c=new List<int>();c.push(0);c.push(150);c.push(300);c.push(500);c.push(750);c.push(1000);for(int i=0;i<6;i+=1){for(int e=0;e<3;e+=1){Stance u=rest_pose();for(int s=0;s<2;s+=1){u.fingers(s,c[i],e*350,c[i]/2);}Rig r=boned(b,u);lay_fingers(b,r);List<int> m=moves_between(as_made_(b),r);
         for(int s=0;s<2;s+=1){int palm=(FIRST_SIDE+s*SIDE_BONES+IN_PALM)*12;for(int q=0;q<15;q+=1){int f=(FIRST_SIDE+s*SIDE_BONES+IN_FINGERS+q)*12;List<int> z=new List<int>(9,0);for(int x=0;x<3;x+=1){for(int y=0;y<3;y+=1){int sum=0;for(int k=0;k<3;k+=1){sum+=m[palm+k*3+x]*m[f+k*3+y];}z[x*3+y]=sum>>20;}}List<int> v=four_of_(z,0);for(int k=0;k<4;k+=1){o.bytes(m_clamp(v[k]/32+32768,0,65535),2);}}}}}
     if(p.len()!=BORNE_BONES){o.bad=1;}}
+// ---- the ball
+// How the ball is turned, every 10 ms, as three ways of its own. While it flies it turns as the match has it turning, from however it left her hands; while she has it, it turns with her.
+At_ turned_too_(At_ a,At_ b){return new At_{o:a.o,x:one_long(a.way(b.x.x>>10,b.x.y>>10,b.x.z>>10)),y:one_long(a.way(b.y.x>>10,b.y.y>>10,b.y.z>>10)),z:one_long(a.way(b.z.x>>10,b.z.y>>10,b.z.z>>10))};}
+At_ back_again_(At_ a){return new At_{o:a.o,x:p3(a.x.x,a.y.x,a.z.x),y:p3(a.x.y,a.y.y,a.z.y),z:p3(a.x.z,a.y.z,a.z.z)};}
+At_ as_axes_(Seat_ s){P3 o=p3(0,0,0);return new At_{o:o,x:one_long(p3(s.x.x>>4,s.x.y>>4,s.x.z>>4)),y:one_long(p3(s.y.x>>4,s.y.y>>4,s.y.z>>4)),z:one_long(p3(s.z.x>>4,s.z.y>>4,s.z.z>>4))};}
+At_ about_up_(int tenths){int s=turn_sine_((tenths*WHOLE_TURN/3600)&65535);int c=turn_cosine_((tenths*WHOLE_TURN/3600)&65535);return new At_{o:p3(0,0,0),x:p3(c,0,-s),y:p3(0,WHOLE,0),z:p3(s,0,c)};}
+export const int BALL_BYTES=14;
+// 14 bytes every 10 ms: where it is, as hips are sent, and how it is turned.
+export void ball_sent_(Sender o,Tape t,List<Her> all_){At_ now=about_up_(0);At_ first=now;At_ since=now;int with_=-1;int yaw=0;bool flew=false;
+    for(int i=0;i<t.ten.len();i+=1){int ms=i*BALL_MS;
+        if(t.free[i]){At_ l=as_axes_(t.lies[i]);if(!flew){since=turned_too_(back_again_(l),now);flew=true;with_=-1;}now=turned_too_(l,since);}
+        else{flew=false;int who=with_;for(int k=0;k<t.spans.len();k+=1){Span s=t.spans[k];if(ms>=s.at_ms-BALL_MS&&ms<=s.gone_ms+BALL_MS){who=s.who;}}if(who>=0){int j=m_min(i/4,t.many-1);int e=m_min(j+1,t.many-1);int f=all_[who].face[j]+(all_[who].face[e]-all_[who].face[j])*(i%4)/4;if(who!=with_){with_=who;yaw=f;first=now;}now=turned_too_(about_up_(f-yaw),first);}}
+        send_place_(o,t.ten[i]);List<int> m=new List<int>();m.push(now.x.x);m.push(now.y.x);m.push(now.z.x);m.push(now.x.y);m.push(now.y.y);m.push(now.z.y);m.push(now.x.z);m.push(now.y.z);m.push(now.z.z);turn_sent_(o,four_of_(m,0));}}

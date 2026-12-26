@@ -10,7 +10,7 @@ SQUAD_=""; for f in $WHO_ $TRAINING $BALL_ $N/lib/squad.cap; do case "$f" in */k
 MATCH="$SQUAD_ $N/lib/match.cap"                                                              # and playing
 M_=research/keel-athletes/football/moves
 BODIES="$WHO_ $TRAINING $BALL_ $N/lib/squad.cap $M_/form.cap $N/lib/moves.cap"                          # and real bodies doing it
-OWN_="$N/lib/squad.cap $N/lib/match.cap $M_/form.cap $N/lib/moves.cap research/keel-athletes/football/game/gait.cap $N/lib/tape.cap $N/lib/bodies.cap"
+OWN_="$N/lib/squad.cap $N/lib/match.cap $M_/form.cap $N/lib/moves.cap research/keel-athletes/lib/footwork.cap $N/lib/tape.cap $N/lib/bodies.cap $N/lib/umpires.cap"
 TAPED="$(undrawn $WHO_ $TRAINING $BALL_) research/keel-athletes/lib/carriers.cap $OWN_ research/keel-athletes/lib/sender.cap $N/lib/moving.cap"      # everybody in a match, moment by moment, with nobody drawn
 CHECKED="$(undrawn $WHO_ $TRAINING $BALL_) $OWN_ research/keel-athletes/football/match/footing.cap"      # and checks of it
 SKETCH="$BODIES $M_/sketch.cap"
@@ -18,3 +18,5 @@ S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEE
 PLAY="$BODIES research/keel-athletes/football/match/footing.cap $N/lib/play.cap"
 PLAYED="$PLAY research/keel-athletes/football/moves/sketch.cap"
 CAST="$PLAY $N/lib/team.cap research/keel-athletes/lib/sender.cap research/keel-athletes/lib/carry.cap"
+W_=research/keel-physics/lib; K_=research/keel-k7/lib
+WHISTLED="research/keel-twin/lib/science/real.cap $K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap research/keel-athletes/lib/lungs.cap $W_/orchestra/winded.cap $W_/orchestra/player.cap $W_/orchestra/hall.cap $W_/whistle.cap research/keel-athletes/lib/sender.cap"      # the umpires' whistle, by keel-physics

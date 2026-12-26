@@ -1,4 +1,4 @@
-// The players: read from far.bin, nearTP.bin and moveN.bin (pack.py), and their bones worked out for a moment. Metres; x to the left of whoever faces +z, y up, z from post to post.
+// The people, fourteen who play and two who umpire, and the ball: read from far.bin, nearTP.bin, moveN.bin and ball.bin (pack.py), and their bones worked out for a moment. Metres; x to the left of whoever faces +z, y up, z from post to post.
 'use strict';
 async function fetched(name, told) {                      // a gzip file, opened
   const r = await fetch(name); if (!r.ok) throw new Error(name + ' could not be fetched');
@@ -23,17 +23,22 @@ const tmpP = new Float32Array(3);
 const spin = (q, i, x, y, z) => { const w = q[i], a = q[i + 1], b = q[i + 2], c = q[i + 3], tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); tmpP[0] = x + w * tx + b * tz - c * ty; tmpP[1] = y + w * ty + c * tx - a * tz; tmpP[2] = z + w * tz + a * ty - b * tx; return tmpP; };
 const BENT = [.08, .24, .43, .6, .73, .8], WRUNG = [.04, .1, .17, .24, .32, .4];
 // ---- where everybody is: a minute at a time
-const COLS = 71;
+const COLS = 71, ALL = 16;
 class Moves {
   constructor(meta) { this.meta = meta; this.minutes = []; this.asked = []; const f = Uint8Array.from(atob(meta.fingers), c => c.charCodeAt(0)), u = new Uint16Array(f.buffer); this.close = new Float32Array(u.length); for (let i = 0; i < u.length; i++) this.close[i] = (u[i] - 32768) / 32768; }
   async want(k) { if (k < 0 || k * this.meta.minute >= this.meta.many || this.asked[k]) return this.asked[k]; return this.asked[k] = fetched(`move${k}.bin`).then(b => {
-      const cols = 14 * COLS + 3, n = b.length / 3 / cols, all = n * cols, a = new Int32Array(all);
+      const cols = ALL * COLS, n = b.length / 3 / cols, all = n * cols, a = new Int32Array(all);
       for (let c = 0; c < cols; c++) { let v = 0, d = 0; for (let i = 0; i < n; i++) { const p = c * n + i, z = b[p] | b[p + all] << 8 | b[p + 2 * all] << 16, e = z >>> 1 ^ -(z & 1); if (i === 0) v = e; else { d = i === 1 ? e : d + e; v += d; } a[i * cols + c] = v; } }
       this.minutes[k] = { a, n, cols }; }).catch(e => { this.asked[k] = null; throw e; }); }
   has(f) { return !!this.minutes[Math.floor(f / this.meta.minute)]; }
   spot(f) { const m = this.meta.minute, k = Math.min(Math.floor(f / m), Math.ceil(this.meta.many / m) - 1), g = this.minutes[k]; if (!g) return null; let i = Math.floor(f - k * m), t = f - k * m - i; if (i >= g.n - 1) { i = g.n - 2; t = 1; } return { a: g.a, o: i * g.cols, c: g.cols, t }; }
-  ball(f, out) { const s = this.spot(f); if (!s) return false; for (let k = 0; k < 3; k++) { const p = s.o + 14 * COLS + k; out[k] = (s.a[p] * (1 - s.t) + s.a[p + s.c] * s.t) / 2000; } return true; }
   hips(w, f, out) { const s = this.spot(f); if (!s) return false; for (let k = 0; k < 3; k++) { const p = s.o + w * COLS + k; out[k] = (s.a[p] * (1 - s.t) + s.a[p + s.c] * s.t) / 2000; } return true; }
+}
+// The ball, a place and a turn every 10 ms of the whole quarter.
+class Flight {
+  constructor(b) { const n = b.length / 21, a = this.a = new Int32Array(n * 7); this.n = n; for (let c = 0; c < 7; c++) { let v = 0, d = 0; for (let i = 0; i < n; i++) { const p = c * n + i, z = b[p] | b[p + 7 * n] << 8 | b[p + 14 * n] << 16, e = z >>> 1 ^ -(z & 1); if (i === 0) v = e; else { d = i === 1 ? e : d + e; v += d; } a[i * 7 + c] = v; } } this.q = new Float32Array(4); }
+  at(f, out) { const g = Math.max(0, Math.min(this.n - 1.001, f * 4)), i = Math.floor(g), t = g - i, a = this.a, o = i * 7; for (let k = 0; k < 3; k++) out[k] = (a[o + k] * (1 - t) + a[o + 7 + k] * t) / 2000; this.o = o; this.t = t; return true; }
+  turn(m) { mixQ(this.q, this.a, this.o + 3, this.a, this.o + 10, this.t, 0); const [w, x, y, z] = this.q; m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y + w * z); m[2] = 2 * (x * z - w * y); m[3] = 2 * (x * y - w * z); m[4] = 1 - 2 * (x * x + z * z); m[5] = 2 * (y * z + w * x); m[6] = 2 * (x * z + w * y); m[7] = 2 * (y * z - w * x); m[8] = 1 - 2 * (x * x + y * y); }
 }
 class Bones {
   constructor() { this.q = new Float32Array(256); this.p = new Float32Array(192); this.out = new Float32Array(64 * 12); this.s = new Float32Array(64); this.f = new Float32Array(120); this.x = new Float32Array(12); }

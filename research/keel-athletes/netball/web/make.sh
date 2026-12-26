@@ -11,7 +11,10 @@ made() { [ "$work/$1" -nt "$here/../programs/$1.cap" ] && [ -z "$FRESH" ] || CC=
 if [ "$what" != moves ]; then
     FRESH=1 made skin "$CAST"
     # near: COARSE FEW CELL HEAD HAIRS; far: the same for whoever is a long way off
-    for t in 0 1; do for p in 0 1 2 3 4 5 6; do echo "$t $p 3000 60 300 60 170 $seed n"; echo "$t $p 6000 60 700 110 800 $seed f"; done; done | xargs -P 3 -L 1 sh -c "\"$work/skin\" \$0 \$1 \$2 \$3 \$4 \$5 \$6 \$7 > \"$work/skins/\$8\$0\$1.kns\""
+    for q in '0 0' '0 1' '0 2' '0 3' '0 4' '0 5' '0 6' '1 0' '1 1' '1 2' '1 3' '1 4' '1 5' '1 6' '2 0' '2 1'; do echo "$q 3000 60 300 60 170 $seed n"; echo "$q 6000 60 700 110 800 $seed f"; done | xargs -P 3 -L 1 sh -c "\"$work/skin\" \$0 \$1 \$2 \$3 \$4 \$5 \$6 \$7 > \"$work/skins/\$8\$0\$1.kns\""
 fi
-if [ "$what" != people ]; then FRESH=1 made moved "$TAPED"; for w in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do echo $w; done | xargs -P 4 -I W sh -c "\"$work/moved\" $seed 0 $many W > \"$work/moves/mW\""; fi
+if [ "$what" != people ]; then FRESH=1 made moved "$TAPED"; for w in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do echo $w; done | xargs -P 4 -I W sh -c "\"$work/moved\" $seed 0 $many W > \"$work/moves/mW\""; fi
+if [ "$what" != people ]; then FRESH=1 made whistle "$WHISTLED"      # the umpires' whistle, nine blows of it; needs ffmpeg
+    for k in 0 1 2 3; do echo "begin$k 5000 380 $((k + 1))"; echo "call$k 5600 290 $((k + 11))"; done > "$work/blows"; echo "end0 5400 1500 21" >> "$work/blows"
+    while read -r n pa ms s; do "$work/whistle" $pa $ms $s | ffmpeg -v error -y -f s16le -ar 48000 -ac 2 -i - -b:a 96k "$out/$n.mp3"; done < "$work/blows"; fi
 python3 -I "$here/pack.py" "$work/skins" "$work/moves" "$out"
