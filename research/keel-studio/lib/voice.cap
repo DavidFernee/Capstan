@@ -1,0 +1,91 @@
+// Keel studio: voice. A woman's voice made as a voice is made: lungs push air between folds that open and shut, through a throat, a mouth and a nose, and what moves at the lips and nostrils is heard.
+// Nothing is recorded and nobody's voice is copied.
+//
+// The throat and mouth are a tube of twenty pieces, 7.3 mm each, 14.6 cm in all, which is what a woman's measures (Story, Titze and Hoffman, 1997: 13.6 to 15.5 cm). Sound takes one sample to go through a piece.
+// Pressure is in thousandths of a pascal, a width in hundredths of a square millimetre, air's speed in millimetres a second.
+// How wide each piece is for a vowel was found by fitting, so that the tube rings where Frenchwomen's do (Gendrot and Adda-Decker, 2005: the first two from their reference table, the third as they measured it).
+// Our own guesses, by eye and ear of measurement: how wide the nose is, how long each consonant takes, how rough her breath is.
+export const int VOICE_RATE=48000;const int THROAT=20;const int NOSE=15;const int PALATE=9;const int LUNGS=900000;const int AIR_=399;
+List<int> nums_(string s){List<int> l=new List<int>();int v=0;bool any=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c>47&&c<58){v=v*10+c-48;any=true;}else if(any){l.push(v);v=0;any=false;}}return l;}
+const string VOWELS_="iyeEa@OoAQ";
+List<int> mouth_(int v){
+    if(v==0){return nums_("35 70 180 648 643 647 605 510 435 317 187 118 84 58 51 82 155 214 212 200");}      // si
+    if(v==1){return nums_("35 70 180 334 325 326 366 486 645 620 481 375 253 150 113 125 154 175 82 35");}       // tu
+    if(v==2){return nums_("35 70 180 407 360 322 337 417 508 437 283 192 136 91 77 107 170 216 223 220");}      // thé
+    if(v==3){return nums_("35 70 179 169 169 173 194 250 309 297 237 197 180 169 172 209 270 300 289 300");}    // père
+    if(v==4){return nums_("35 70 180 251 151 86 83 135 211 235 213 203 238 324 405 438 468 445 340 340");}      // la
+    if(v==5){return nums_("35 70 180 649 564 471 366 240 174 184 256 306 233 136 109 160 293 379 172 90");}     // de
+    if(v==6){return nums_("35 70 180 424 235 117 84 75 73 109 240 415 400 299 274 362 570 646 235 120");}       // port
+    if(v==7||v==9){return nums_("35 70 180 474 341 219 133 63 35 52 166 383 397 290 260 351 568 649 143 45");}  // beau, and with the nose open, bon
+    return nums_("35 70 180 284 106 35 29 57 113 203 403 636 576 417 369 437 605 645 332 240");}                // with the nose open, dans
+// What a consonant does: where it narrows the tube and to what, how far the nose opens, how far the folds stand apart, how much they sound, and for how long.
+struct Shut_ { int at_;int to;int nose;int apart;int sounds;int ms; }
+Shut_ shut_(int c){
+    if(c==112){return new Shut_{at_:19,to:0,nose:0,apart:1400,sounds:0,ms:88};}        // p
+    if(c==98){return new Shut_{at_:19,to:0,nose:0,apart:30,sounds:1000,ms:66};}        // b
+    if(c==109){return new Shut_{at_:19,to:0,nose:9000,apart:30,sounds:1000,ms:70};}    // m
+    if(c==116){return new Shut_{at_:17,to:0,nose:0,apart:1400,sounds:0,ms:86};}        // t
+    if(c==100){return new Shut_{at_:17,to:0,nose:0,apart:30,sounds:1000,ms:62};}       // d
+    if(c==103){return new Shut_{at_:12,to:0,nose:0,apart:30,sounds:1000,ms:66};}       // g
+    if(c==115){return new Shut_{at_:17,to:900,nose:0,apart:2600,sounds:0,ms:105};}     // s
+    if(c==118){return new Shut_{at_:19,to:1100,nose:0,apart:250,sounds:850,ms:66};}    // v
+    if(c==108){return new Shut_{at_:17,to:3200,nose:0,apart:30,sounds:1000,ms:58};}    // l
+    if(c==106){return new Shut_{at_:14,to:3000,nose:0,apart:30,sounds:1000,ms:60};}    // y, as in plié
+    return new Shut_{at_:9,to:1700,nose:0,apart:260,sounds:850,ms:64};}                // r, at the back of the mouth
+struct Said_ { int ms;int long_;int vowel;Shut_ c; }                            // vowel -1 for a consonant
+// Syllables, a space between them: d@ mi pli je. Each takes `beat` ms, and the last half as long again.
+List<Said_> said_(string s,int beat){List<Said_> l=new List<Said_>();int from=0;int at_=40;while(from<s.len()){int to=from;while(to<s.len()&&s.at(to)!=32){to+=1;}int long_=beat;if(to==s.len()){long_=beat*5/3;}int used=0;for(int i=from;i<to;i+=1){if(vowel_(s.at(i))<0){used+=shut_(s.at(i)).ms;}}
+        for(int i=from;i<to;i+=1){int v=vowel_(s.at(i));Shut_ c=shut_(s.at(i));int ms=c.ms;if(v>=0){ms=long_-used;if(ms<60){ms=60;}}l.push(new Said_{ms:at_,long_:ms,vowel:v,c:c});at_+=ms;}from=to+1;}return l;}
+int vowel_(int c){for(int i=0;i<VOWELS_.len();i+=1){if(VOWELS_.at(i)==c){return i;}}return -1;}
+int eased_(int x,int n){if(x<=0){return 0;}if(x>=n){return 1024;}int t=x*1024/n;return (t*t*(3072-2*t))>>20;}
+// How far into a sound a moment is, of 1024: it is begun and left over `soft_` ms, half of it inside.
+int within_(Said_ a,int t10,int soft_){int s=soft_*10;int in_=eased_(t10-a.ms*10+s*2/3,s);int out=1024-eased_(t10-(a.ms+a.long_)*10+s/3,s);if(in_<out){return in_;}return out;}
+// The pitch of a call: up a little to the last syllable but one, struck there, then falling. A beat of it is `beat` ms.
+int pitch_(int hz,int t,int all_){int u=t*1024/all_;int h=0;if(u<560){h=960+u*230/560;}else{h=1190-(u-560)*470/464;}return hz*h/1024;}
+struct Dice_ { int s;int next(){self.s=(self.s*1103515245+12345)&2147483647;return ((self.s>>8)&65535)-32768;} }
+int root_i(int n){if(n<=0){return 0;}int x=n;int y=(x+1)/2;while(y<x){x=y;y=(x+n/x)/2;}return x;}
+int c_most(int a,int b){if(a>b){return a;}return b;}
+// How far apart the folds are, of 1024, at a place in their beat, of 65536: they part over 0.36 of it, come together over 0.2 and stay shut.
+int folds_(int u){if(u<23600){int t=u*1024/23600;return (t*t*(3072-2*t))>>20;}if(u<36700){int t=(u-23600)*1024/13100;return 1024-((t*t)>>10);}return 0;}
+// A call, in samples of which 2^24 is as loud as can be. hz: the middle of her voice.
+export List<int> spoken(string words,int beat,int hz,int seed){
+    List<Said_> l=said_(words,beat);Said_ end=l[l.len()-1];int all_=end.ms+end.long_+90;Dice_ dice=new Dice_{s:seed*7919+17};List<int> out=new List<int>();
+    List<int> go=new List<int>(THROAT,0);List<int> back=new List<int>(THROAT,0);List<int> a=new List<int>(THROAT,10000);List<int> want=new List<int>(THROAT,10000);List<int> was=new List<int>(THROAT,10000);int velum_was=0;int velum=0;List<int> ngo=new List<int>(NOSE,0);List<int> nback=new List<int>(NOSE,0);List<int> na=nums_("0 9000 13000 17000 20000 22000 23000 22000 20000 18000 16000 14000 11000 8000 6000");
+    List<List<int>> shapes=new List<List<int>>();for(int v=0;v<10;v+=1){shapes.push(mouth_(v));}List<int> vs=new List<int>();for(int i=0;i<l.len();i+=1){if(l[i].vowel>=0){vs.push(i);}}
+    int phase=0;int apart=0;int sounds=0;int apart_to=0;int sounds_to=0;int slow_u=0;int lip_was=0;int nose_was=0;int lipr=0;int noser=0;int tight=0;int narrow=100000;int jump=0;int hz1000=hz*1000;int drift=0;int wall=0;int hiss1=0;int hiss2=0;int still=0;int press=0;
+    for(int n=0;n<all_*(VOICE_RATE/1000);n+=1){
+        if(n%48==0){for(int i=0;i<THROAT;i+=1){was[i]=c_most(want[i],12);}velum_was=velum;int t10=n*10/48;int t=n/48;
+            // Which vowel the mouth is in, or on its way between two of them.
+            int k=0;while(k+1<vs.len()&&t10>=(l[vs[k+1]].ms+l[vs[k+1]].long_/4)*10){k+=1;}Said_ p=l[vs[k]];int u=0;List<int> from=shapes[p.vowel];List<int> to=from;if(k+1<vs.len()){Said_ q=l[vs[k+1]];to=shapes[q.vowel];int leaves=(p.ms+p.long_*2/3)*10;u=eased_(t10-leaves,c_most((q.ms+q.long_/4)*10-leaves,1));}
+            for(int i=0;i<THROAT;i+=1){want[i]=(from[i]*(1024-u)+to[i]*u)*100/1024;}
+            velum=0;apart_to=30;sounds_to=0;
+            for(int i=0;i<l.len();i+=1){Said_ s=l[i];if(s.vowel>=0){if(s.vowel>=8){velum=c_most(velum,within_(s,t10-250,70)*7);}if(t10>=s.ms*10&&t10<(s.ms+s.long_)*10){sounds_to=1000;apart_to=30;}continue;}
+                int e=within_(s,t10,34);Shut_ c=s.c;if(c.nose>0){velum=c_most(velum,within_(s,t10,60)*c.nose/1024);}if(t10>=s.ms*10&&t10<(s.ms+s.long_)*10-60){sounds_to=c.sounds;apart_to=c.apart;}
+                if(e>0){for(int d=-2;d<=2;d+=1){int j=c.at_+d;if(j<0||j>=THROAT){continue;}int w=e;if(d==1||d==-1){w=e*650/1024;}if(d==2||d==-2){w=e*250/1024;}if(want[j]>c.to){want[j]=want[j]-(want[j]-c.to)*w/1024;}}}}
+            if(t<40){sounds_to=0;}if(t>=end.ms+end.long_-20){sounds_to=0;apart_to=120;}
+            tight=3;narrow=1000000;for(int i=0;i<THROAT;i+=1){want[i]=c_most(want[i],12);if(n==0){was[i]=want[i];}if(i>2&&want[i]<narrow){narrow=want[i];tight=i;}}
+            drift=drift*996/1000+dice.next()/90;hz1000=pitch_(hz,t,all_)*(1000+drift/260);press=c_most(1024-eased_(t10-(all_-90)*10,450),0)*eased_(t10-220,220)/1024;}
+        int part=n%48;for(int i=0;i<THROAT;i+=1){a[i]=was[i]+(want[i]-was[i])*part/48;}na[0]=velum_was+(velum-velum_was)*part/48+2;
+        apart+=(apart_to*1024-apart)/500;sounds+=(sounds_to*1024-sounds)/420;
+        // The folds, and the air between them: as fast as the difference of pressure drives it, less what the throat pushes back and what a narrow place further on holds up.
+        phase+=hz1000*(1000+jump)/VOICE_RATE*65536/1000000;if(phase>=65536){phase=phase&65535;jump=dice.next()/5000;}
+        int open=apart/1024+45+folds_(phase)*((sounds/1024)*950/1000)/1024;int way=c_most(narrow+na[0],700);int ratio=open*1024/way;int more=1024+((ratio*ratio)>>10);int r=open*1024/a[0];
+        int drive=LUNGS/1024*press-2*back[0];int sign=1;if(drive<0){drive=-drive;sign=-1;}int b=1754*AIR_/2*r/1024*1024/more;int c=drive*1754/more*1024;int v=root_i(b*b+c)-b;
+        int breath=dice.next();hiss1+=(breath-hiss1)/3;v=v+v/1000*hiss1/32768*(12+apart/1024/12);int flow=v*open/1024*sign;int in_=back[0]+flow*AIR_*1024/a[0];
+        // A narrow place makes the air rough, once it goes fast enough through it.
+        slow_u+=(flow*1024-slow_u)/60;int rough=0;if(narrow<6000&&narrow>60){int vc=slow_u/narrow;if(vc<0){vc=0;}if(vc>45000){vc=45000;}int wide=root_i(narrow*12732/10000);int re=vc*wide/150;if(re>1800){int hard=vc*vc/1000*57/100;rough=hard/1024*(re-1800)/re*1024/100*ROUGH_;}}
+        // Every piece hands on what goes up and what comes back.
+        int next=in_;List<int> g=go;int up=g[0];g[0]=next;
+        for(int i=0;i+1<THROAT;i+=1){int q=back[i+1];int fresh=0;if(i==PALATE&&na[0]>2){int sum=a[i]+a[i+1]+na[0];int all3=2*(a[i]*up+a[i+1]*q+na[0]*nback[0])/sum;back[i]=(all3-up)*LOSS_/1024;fresh=all3-q;int nup=ngo[0];ngo[0]=all3-nback[0];
+                for(int m=0;m+1<NOSE;m+=1){int nq=nback[m+1];int kk=(na[m]-na[m+1])*1024/(na[m]+na[m+1]);int w=(nup-nq)*kk/1024;nback[m]=(nq+w)*NLOSS_/1024;int keep=ngo[m+1];ngo[m+1]=(nup+w)*NLOSS_/1024;nup=keep;}
+                noser+=(nup-noser)/2;nback[NOSE-1]=0-noser*930/1024;int nf=(nup+noser*930/1024)*na[NOSE-1]/AIR_;still+=(nf-nose_was);nose_was=nf;}
+            else{int kk=(a[i]-a[i+1])*4096/(a[i]+a[i+1]);int w=(up-q)*kk/4096;back[i]=(q+w)*LOSS_/1024;fresh=up+w;}
+            if(i==tight&&rough>0){int h=dice.next()*(rough/64)/32768*64;fresh+=h;back[i]=back[i]-h;}
+            int keep=g[i+1];g[i+1]=fresh*LOSS_/1024;up=keep;}
+        int hush=0;if(tight==THROAT-1&&rough>0){hush=dice.next()*(rough/64)/32768*64;}
+        lipr+=(up-lipr)*3/5;back[THROAT-1]=0-lipr*960/1024;int lf=(up+lipr*960/1024+hush)*a[THROAT-1]/AIR_;int heard=lf-lip_was+still;lip_was=lf;still=0;
+        // A shut mouth still hums a little through the cheeks and throat.
+        int hum=g[5]+back[5];int thud=(hum-wall)/90;wall+=(hum-wall)/90;hiss2+=(thud*WALL_-hiss2)/4;out.push(heard*3+hiss2);}
+    return out;}
+const int LOSS_=1021;const int NLOSS_=1008;const int ROUGH_=5;const int WALL_=60;
+// The letters of a call: @ as in de, E as in père, A as in dans, Q as in bon, O as in port, y as in tu, j as in plié; the rest as they are written.

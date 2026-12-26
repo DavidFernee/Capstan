@@ -1,0 +1,18 @@
+// The class as it is heard: the piano, as in minuet_sound, and the teacher calling each step from where she stands.     lesson_sound OUT.wav learnt.txt FLOOR
+//
+// FLOOR 0 at the barre, 1 on the floor. It begins 2.4 s before the music. Nothing is recorded. How loud she is beside the piano was chosen, not measured.
+const int BEFORE=2400;const int PIANO_AT=800;const int AWAY=50;                          // hundredths that the walls get less of her than somebody she faces does. Assumed
+string plain_numbers(Tainted text){string s="";for(int i=0;i<text.len();i+=1){int c=text.at(i);if(c==32){s=s+" ";}if(c==45){s=s+"-";}if(c>47&&c<58){s=s+$"{c-48}";}}return s;}
+int loudest_(List<int> l){int most=1;for(int i=0;i<l.len();i+=1){most=m_max(most,m_abs(l[i]));}return most;}
+int main(){List<Tainted> a=args(3,4096,8000);if(a.len()!=3){return 2;}List<Call> calls=barre_calls();if(a[2]==$"{1}"){calls=floor_calls();}int ms=minuet_lasts(1);Pianist p=minuet(1);if(let here=host_start_directory("read")){if(let text=dir_read(here,"learnt.txt",1048576)){taught(p,lesson_of(plain_numbers(text)));}}
+    int end=ms+1500;p.run(ms);List<int> l=silence_(end);List<int> r=silence_(end);Board_ d=board_(end);
+    for(int i=0;i<p.blows.len();i+=1){Blow b=p.blows[i];if(b.at_<LEAD_IN-60){continue;}d.strike_(b.at_,b.midi,b.hard,p.rings(b.midi,b.at_+40,end));}
+    d.sounds(l,r);List<int> both=new List<int>();for(int i=0;i<l.len();i+=1){both.push((l[i]+r[i])/2);}in_room(both,p3(qn(375,100),qn(57,10),qn(1,1)),false,l,r);
+    int most=m_max(loudest_(l),loudest_(r));int first=(BEFORE-LEAD_IN)*RATE_/1000;List<int> left=new List<int>(l.len()+first,0);List<int> right=new List<int>(l.len()+first,0);for(int i=0;i<l.len();i+=1){left[i+first]=l[i]*4096/most*PIANO_AT;right[i+first]=r[i]*4096/most*PIANO_AT;}
+    for(int c=0;c<calls.len();c+=1){Call w=calls[c];List<int> said=spoken(w.said,CALL_BEAT,230,c+3);int top=loudest_(said);List<int> v=new List<int>();for(int i=0;i<said.len();i+=1){v.push(said[i]*4096/top*1024);}for(int i=0;i<RATE_;i+=1){v.push(0);}
+        P3 her=p3(qn(w.at_x+6000,1000),qn(w.at_z+4000,1000),qn(15,10));List<int> vl=new List<int>(v.len(),0);List<int> vr=new List<int>(v.len(),0);List<int> el=new List<int>(v.len(),0);List<int> er=new List<int>(v.len(),0);
+        in_room(v,her,true,vl,vr);in_room(v,her,false,el,er);for(int i=0;i<v.len();i+=1){vl[i]=vl[i]-el[i]*AWAY/100;vr[i]=vr[i]-er[i]*AWAY/100;}        // a mouth is louder in front than to the walls behind it
+        int loud=m_max(loudest_(vl),loudest_(vr));int from=(w.ms+BEFORE)*RATE_/1000;
+        for(int i=0;i<v.len()&&i+from<left.len();i+=1){left[i+from]=left[i+from]+vl[i]*4096/loud*1900;right[i+from]=right[i+from]+vr[i]*4096/loud*1900;}}
+    int top=m_max(loudest_(left),loudest_(right));for(int i=0;i<left.len();i+=1){left[i]=left[i]*4096/top*3400;right[i]=right[i]*4096/top*3400;}
+    if(arg_write(0,wave16_stereo(left,right,RATE_))!=0){println("the file could not be written");return 1;}println($"{calls.len()} calls, {p.struck} of {p.due} notes struck, {left.len()/RATE_} seconds");return 0;}

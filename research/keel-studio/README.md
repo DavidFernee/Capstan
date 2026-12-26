@@ -17,11 +17,14 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
 - **On the floor** the same dancers do the class again away from the barre (`floor_class`, shots 8 and 9): both arms go through their positions, and the hips go
   over the foot that is stood on before the other leaves the floor. The barre is no longer there to hold anybody up, so where the weight is gets worked out from the body.
 - **The teacher** (`lib/teacher.cap`, `draft.sh lesson`) walks along the barre, or in front of the class on the floor, with the feet of
-  `keel-athletes/lib/footwork.cap`, marks an arm with the class and names each step a beat and a half before it. She is not in the film and has no voice yet: her lips move, but no word is heard.
+  `keel-athletes/lib/footwork.cap`, marks an arm with the class and names each step a beat and a half before it. She is not in the film.
 - **The music** (`lib/minuet.cap`) is the first half of Petzold's Minuet in G from the Anna Magdalena Bach notebook of 1725, a fifth lower, in C. The two hands
   of `research/keel-hands` learnt it by practice. `programs/record` writes down where every joint and key was, and the pianist here (`lib/pianist.cap`) is put
   round those hands.
 - **The sound** (`programs/minuet_sound.cap`) is worked out from the piano's strings, hammers and board and the walls of this room. There is no recording.
+- **Her voice** (`lib/voice.cap`) is worked out too: air from the lungs, folds that open and shut, a throat and mouth shaped for each French
+  vowel, and a nose. It has no recording and is nobody's voice. `lib/calls.cap` says what she calls and when; `sound.sh HANDS SOUND barre` (or
+  `floor`) puts it over the piano, from where she stands in the room.
 
 ## Running it
 
@@ -36,6 +39,7 @@ measures how one dancer moves.
     within WHO COARSE FROM TO FLOOR                          how far each joint goes, beside what the shared limits allow
     motion WHO COARSE FROM TO FLOOR                          where every joint is, for motion.py
     lesson VIEW FROM STEP COUNT SAMPLES WIDE COARSE          the teacher; 10 more on VIEW for the class on the floor
+    say NUMBER BEAT HZ                                       one of the teacher's calls, as samples
     led FROM STEP COUNT SAMPLES WIDE COARSE                  the teacher in front of the class on the floor, without the piano
     heads WHO NUMBER                                         the face a number gives somebody, down to the neck, to choose by
     film FROM TO SAMPLES WIDE COARSE                         sixteen seconds of it, 25 pictures a second
@@ -48,6 +52,10 @@ They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two
 ## What is measured
 
 `./check.sh` measures one dancer; these are all five, 50 times a second through the class (27 December 2026), at the barre and on the floor.
+The teacher's voice: a small speech recogniser (PocketSphinx, English sounds) that was given 25 ballet terms to choose from picked the right one for all nine
+calls from the voice alone. With this room's echo it picked 6 of 9 at the barre and 2 of 10 on the floor, and with the piano as well 1 of 9 and 1 of 10. By the measure of how well a
+listener follows speech (the speech transmission index, worked out in a simplified way from this room's echoes with the piano 8 to 12 dB under her) it is 0.63 to 0.72, where 0.6 and over is called good.
+
 The teacher's flat feet move 1.3 mm or less in 40 ms, 95 times in 100, and 10 mm at the worst, as one lands in a turn.
 
 | What | Found |
@@ -68,7 +76,7 @@ The teacher's flat feet move 1.3 mm or less in 40 ms, 95 times in 100, and 10 mm
 - With both arms forward the pianist's muscle from neck to shoulder bunches into a hump, and the jersey breaks over it. It is the shared body's; the film's
   second shot looks at the hands.
 - A leotard is pinched into a point at the hip when a leg goes much above it, so nobody lifts a leg that high.
-- The teacher has no voice.
+- The teacher's voice has only been measured, not judged by ear. How loud she is beside the piano, how much of her the walls get, and how long her consonants last are assumed.
 - A leotard's straps and a shirt's neckline are kinked at the collarbone while the arms hang down: the skin creases there and the cloth goes with it. Evening the cloth out over the skin, holding it to
   the chest, and evening its creases alone were each tried and looked no better.
 - `within` finds parts of a body up to 12 mm inside each other, past the flesh that gives, where thighs and calves are pressed together in fifth position. It also puts the first dancer's thigh past its limit forward (176 degrees)
