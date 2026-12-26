@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Packs what Capstan wrote (programs/page_skin and programs/page_clips) into the files the page beside this loads.      pack.py FROM OUT WHO [WHO ...]
+"""Packs what Capstan wrote (programs/page_skin and programs/page_clips) into the files the page beside this loads.      pack.py FROM OUT WHO [WHO ...] sea WHO [WHO ...]
 
   sWHO.bin    one swimmer: corners a column at a time and triangles as steps from the last corner, which pack well
   cWHO-C.bin  one clip: the numbers of the body and the water as steps from the moment before
+  wWHO.bin    the sea's waves for clip 3, as programs/page_sea writes them;  land.bin  the beach, from programs/page_land: heights, colours and how much grows, as steps from the cell before
 
 Nothing is worked out here: numbers are put in an order that packs well, and compressed. (A corner's place is kept to 1/8 mm and its slope to 1/127.)
 """
@@ -26,6 +27,14 @@ def clip(who, k):
     q = b[o:o + f * one].reshape(f, one); o += f * one; hips = q[:, :12].copy().view('<i4'); turns = q[:, 12:].copy().view('<i2'); w = b[o:o + wets * nx * nz * 2].reshape(wets, nz * nx, 2); o += wets * nx * nz * 2; bits = b[o:].copy().view('<i2').reshape(-1, 9)
     assert len(bits) == drops + bubs, (len(bits), drops, bubs)
     write(f'c{who}-{k}.bin', h, hips, planes(steps(turns).T.astype('<u2').copy()), np.diff(w, axis=0, prepend=np.uint8(0)).astype(np.uint8).transpose(2, 1, 0).copy(), planes(bits.T.copy()))
-for who in sys.argv[3:]:
+pool, sea = sys.argv[3:], []
+if 'sea' in pool: i = pool.index('sea'); pool, sea = pool[:i], pool[i + 1:]
+for who in sea:
+    skin(who); clip(who, 3); write(f'w{who}.bin', np.fromfile(f'{FROM}/w{who}.bin', '<i4'))
+if sea:
+    from PIL import Image
+    a = np.asarray(Image.open(f'{FROM}/land.png').convert('RGB')).astype(int); high = a[:256, :, 0] * 256 + a[:256, :, 1] - 20000
+    write('land.bin', planes(np.diff(high.ravel(), prepend=0).astype('<i2')).copy(), *[np.diff(c.ravel(), prepend=0).astype(np.uint8) for c in (a[256:512, :, 0], a[256:512, :, 1], a[256:512, :, 2], a[512:, :, 0])])
+for who in pool:
     skin(who)
     for k in range(3): clip(who, k)

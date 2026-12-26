@@ -3,12 +3,14 @@
 //
 //   Crawl c=crawl();  c.reaching(470,250);  c.kicking(6,900);  c.breathing(LEFT_SIDE);
 //   c.breathing_every(3);                       a breath every third arm, so to each side by turns
+//   c.looking(4);                             at every fourth stroke the eyes come up to see the way, as in the sea; 1 is every stroke, and HEAD_UP all the time
 //   c.drills(CATCH_UP);                    the same stroke, practised in parts (KICKBOARD and the rest)
 //   Stance p=c.at(phase)                        phase: 1/65536 of a stroke, from the left hand's entry
 //
 // Written as if the swimmer stood upright: +Y is the way they swim, +Z is down to the bottom of the pool, +X their left. `Lying` in lib/swum lays them in the water.
 // Arms point where they do in the pool, not along the rolling trunk, because that is how hand paths are measured.
 export const int BEATS_NONE=0;
+export const int HEAD_UP=-1;const int LOOKS_UP=62;const int LOOKS_BACK=10;       // degrees the neck and the back bend to bring the eyes out
 // The ways swimmers practise parts of the stroke. KICKBOARD: both hands on a float, legs only. PULL_BUOY: a float between the thighs, arms only. CATCH_UP: one arm waits in front until the other is back. ONE_ARM: the right arm waits in front all the time. ONE_ARM_DOWN: it lies by the side.
 export const int WHOLE_STROKE=0;export const int KICKBOARD=1;export const int PULL_BUOY=2;export const int CATCH_UP=3;export const int ONE_ARM=4;export const int ONE_ARM_DOWN=5;
 export struct Arm_key { int part;int at;List<int> d; }      // part: 0 entry and catch, 1 pull and push, 2 recovery; at: thousandths of that part; d: upper arm, forearm, hand and palm, three each: out from the body, forward, down
@@ -35,12 +37,15 @@ List<Arm_key> arm_keys(){List<Arm_key> l=new List<Arm_key>();
     l.push(arm_key(2,870,    64,61,-44,  -2,94,32,  -2,94,32,  -4,-32,94));
     l.push(arm_key(2,945,    45,84,-26,  -9,94,29,  -9,94,29,  -2,-29,95));
     return l;}
-export struct Crawl { List<Arm_key> keys;int pull_;int recover;int beats;int kick;int side;int slip;int roll;int hip;int drill;int every;int nth;       // drill: which of those above; every: arms to a breath, 2 or 3; nth: how many strokes have gone before this one; thousandths of a stroke; beats of the legs in a stroke; thousandths of a full kick; the side they breathe to, or -1; degrees the hand is turned off its best; degrees of roll
+export struct Crawl { List<Arm_key> keys;int pull_;int recover;int beats;int kick;int side;int slip;int roll;int hip;int drill;int every;int nth;int looks;       // drill: which of those above; every: arms to a breath, 2 or 3; nth: how many strokes have gone before this one; thousandths of a stroke; beats of the legs in a stroke; thousandths of a full kick; the side they breathe to, or -1; degrees the hand is turned off its best; degrees of roll
     // What share of a stroke a hand spends pulling and pushing, and what share going back over the water. The rest is entry and catch.
     void reaching(int pull_,int recover){self.pull_=pull_;self.recover=recover;}
     void kicking(int beats,int size){self.beats=beats;self.kick=size;}
     void breathing(int side){self.side=side;self.every=2;}
     void breathing_every(int arms){self.every=arms;}
+    void looking(int strokes){self.looks=strokes;}
+    // How far the face is lifted to look ahead, 0 to 1024. It comes up while the arm on the breathing side presses and the other reaches, and goes straight on into the breath. When is by eye, from how it is taught.
+    int look_(int phase){if(self.looks==HEAD_UP){return 1024;}if(self.looks<=0||self.side<0){return 0;}int t=self.arm_time(self.side,phase);int n=self.nth;if(t<(phase&65535)){n+=1;}if(n%self.looks!=0){return 0;}if(t<11000||t>42000){return 0;}if(t<22000){return eased_in_(t-11000,11000);}if(t<30000){return 1024;}return 1024-eased_in_(t-30000,12000);}
     void drills(int d){self.drill=d;}
     // Where an arm is in its own stroke. In the whole stroke the two are half a stroke apart. In catch-up each does all of its stroke while the other waits, reaching.
     int waits_(){return (1000-self.pull_-self.recover)*15*65536/100000;}
@@ -72,6 +77,7 @@ export struct Crawl { List<Arm_key> keys;int pull_;int recover;int beats;int kic
         int l=self.breath_(LEFT_SIDE,phase);int r=self.breath_(RIGHT_SIDE,phase);int over=(self.roll*c)>>14;over+=((8*c)>>14)*m_max(l,r)/1024;p.finely(1,over,-64,0);int hips=(self.hip*h)>>14;p.finely(0,hips,0,0);
         // The face looks down and a little ahead, and does not roll with the shoulders until it is time to breathe.
         int face=over*18/100;int look=-16*64;int turn=0;int b=m_max(l,r);if(b>0){int way=1;if(r>0){way=-1;}int to=way*88*64;face+=(to-face)*b/1024;look+=(12*64)*b/1024;turn=way*b*7*64/1024;}
+        int up=self.look_(phase);if(up>0){look+=(-LOOKS_UP*64-look)*up/1024;p.finely(1,over,-64-LOOKS_BACK*64*up/1024,0);}
         if(self.drill==KICKBOARD){look=-46*64;p.finely(1,0,-9*64,0);}p.finely(2,face,look,turn);
         if(self.beats>0){int t=phase*self.beats/2+self.beat_at_();int tilt=hips*7*WHOLE_TURN/(10*64*360);self.leg_(p,LEFT_SIDE,t&65535,tilt);self.leg_(p,RIGHT_SIDE,(t+32768)&65535,tilt);}
         else{for(int s=0;s<2;s+=1){int a=1-2*s;p.thigh(s,a*6,-99,2);p.shin(s,a*3,-99,-3);p.foot(s,-a*14,-86,46);}}return p;}
@@ -91,4 +97,4 @@ export struct Crawl { List<Arm_key> keys;int pull_;int recover;int beats;int kic
 }
 export int eased_in_(int n,int d){int t=m_clamp(n*1024/m_max(d,1),0,1024);return (t*t*(3072-2*t))>>20;}
 P3 pointed_(int thousandths){int a=thousandths*WHOLE_TURN/360000;return p3(0,-((turn_cosine_(a)*100000)>>20),(turn_sine_(a)*100000)>>20);}
-export Crawl crawl(){return new Crawl{keys:arm_keys(),pull_:480,recover:250,beats:6,kick:850,side:LEFT_SIDE,slip:0,roll:52,hip:27,drill:WHOLE_STROKE,every:2,nth:0};}
+export Crawl crawl(){return new Crawl{keys:arm_keys(),pull_:480,recover:250,beats:6,kick:850,side:LEFT_SIDE,slip:0,roll:52,hip:27,drill:WHOLE_STROKE,every:2,nth:0,looks:0};}

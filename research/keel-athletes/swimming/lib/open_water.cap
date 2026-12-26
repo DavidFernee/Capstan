@@ -1,0 +1,30 @@
+// Keel swimming: open_water. Somebody swimming in the sea of research/keel-beach: its waves lift them, its water carries them, and they look where they are going.
+//
+//   Open o=open_water(w,sea,60*METRE_,0,o.along(..));        w: a `Swum`; where on the beach they start, 1/32 mm, and which way they swim, 1/65536 of a turn from south towards east
+//   o.step();                                                 in place of w.step()
+//   o.east(q.x,q.z);o.south(q.x,q.z);                         where on the beach something beside the swimmer is
+//
+// Every step the sea is asked how high it stands and how it moves at each of the pieces lib/swum is made of, and that is all that is new. The swimmer is not told that there are waves.
+// THE SWIMMER KEEPS TO THEIR HEADING: the water carries them aside, but does not turn them round. Heights are from still water, whatever the tide. They do not roll with the sea either. Both are left out.
+// A breath is missed when the sea is over the mouth as the face turns up. The head ploughs a hollow beside it and the mouth opens in that, a little under still water:
+// ASSUMED 50 mm deep at 1.8 m/s, growing as the square of the speed, for nobody's measurement was found.
+// THE EYES come up now and then to see the way (`looking` in lib/crawl). `sees` is how high they are over the water in front, 1/32 mm.
+export const int METRE_=32000;
+export struct Open { Swum w;BeachSea sea;int from_x;int from_z;int sin_;int cos_;int ms;int start;int breaths;int missed;bool mouth_was;int over;int sees;
+    int east(int x,int z){return self.from_x+(f_to(x,32000)*self.cos_+f_to(z,32000)*self.sin_)/16384;}
+    int south(int x,int z){return self.from_z+(f_to(z,32000)*self.cos_-f_to(x,32000)*self.sin_)/16384;}
+    // The sea about one piece of them.
+    void about_(Bit_ q){int e=self.east(q.x,q.z);int s=self.south(q.x,q.z);int still=self.sea.tide*32;int y=f_to(q.y,32000)+still;BeachSea a=self.sea;q.top=metres_(a.at(e,s,self.ms)-still);
+        a.flow(e,y,s,self.ms+SOON_);int u=a.u;int v=a.v;int t=a.w;a.flow(e,y,s,self.ms);q.gx=self.left_(u-a.u,t-a.w)*(1000/SOON_);q.gy=metres_(v-a.v)*(1000/SOON_);q.gz=self.ahead_(u-a.u,t-a.w)*(1000/SOON_);q.ux=self.left_(a.u,a.w);q.uy=metres_(a.v);q.uz=self.ahead_(a.u,a.w);}
+    int left_(int e,int s){return metres_((e*self.cos_-s*self.sin_)/16384);}
+    int ahead_(int e,int s){return metres_((e*self.sin_+s*self.cos_)/16384);}
+    void step(){Swum w=self.w;int along=0;int up=0;int kg=0;for(int i=0;i<w.l.len();i+=1){Bit_ q=w.l[i];self.about_(q);if(q.kind==0){along+=f_mul(q.kg,q.uz);up+=f_mul(q.kg,q.uy);kg+=q.kg;}}w.current=f_div(along,kg);w.climbing=f_div(up,kg);
+        // The mouth, 75 mm down the face from the middle of the head and 90 in front of it, as in lib/head.
+        At_ h=w.rig().head;P3 m=h.put(0,-MOUTH_DOWN*32,MOUTH_OUT*32);int x=metres_(m.x);int z=metres_(m.z);self.over=m.y+self.sea.tide*32-self.sea.at(self.east(x,z),self.south(x,z),self.ms);w.covered=self.over+f_to(f_mul(w.vz,w.vz),HOLLOW*32*1000/3240)<0;
+        P3 i=h.put(0,EYES_UP*32,EYES_OUT*32);x=metres_(i.x);z=metres_(i.z);self.sees=i.y+self.sea.tide*32-self.sea.at(self.east(x,z+si(2,10)),self.south(x,z+si(2,10)),self.ms);
+        bool out=w.c.mouth_out(w.phase);if(out&&!self.mouth_was){self.breaths+=1;}if(out&&w.covered){self.missed+=1;}self.mouth_was=out;
+        w.step();self.ms=self.start+w.ticks*1000/SWIM_HZ;}
+}
+const int SOON_=20;                                       // ms, over which the change in the water's speed is taken
+const int MOUTH_DOWN=60;const int MOUTH_OUT=95;const int EYES_UP=8;const int EYES_OUT=85;const int HOLLOW=50;
+export Open open_water(Swum w,BeachSea sea,int east,int south,int way,int ms){w.free=true;for(int i=0;i<w.l.len();i+=1){Bit_ q=w.l[i];q.z-=w.z;q.x-=w.x;}w.hip_was-=w.z;w.oz-=w.z;w.ox-=w.x;w.z=0;w.x=0;return new Open{w:w,sea:sea,from_x:east,from_z:south,sin_:m_sin(way*4096/65536),cos_:m_cos(way*4096/65536),ms:ms,start:ms-w.ticks*1000/SWIM_HZ,breaths:0,missed:0,mouth_was:false,over:0,sees:0};}
