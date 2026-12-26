@@ -21,6 +21,8 @@
 ## Supposed
 
 - When each part of a throw and a catch comes in the drills: timed by eye from coaching films (0.55 s from waist to release for a high ball, hands up 0.4 s before a high catch, and so on). Nothing was copied, traced or kept.
+- Dodge and drive, shadowing, intercept, shooting round the circle and the centre pass play: the usual drills of those names; where everybody stands and when she goes is ours, by eye.
+- How far a leg reaches at a run with the hips at nine tenths of standing: from the leg's own length. That no hips drop faster than 3 m/s: what a leap of 46 cm comes down with.
 - How hard anybody stops and starts, about 0.6 of her weight (`lib/tape.cap`), and how far she leans.
 - How loud the ball is on the floor and in hands, how the boards ring, and the marks on it, which are nobody's.
 - How lively a netball is (it comes back with 0.785 of its speed) and its pressure: the rules leave the pressure to the maker, and no measurement was found.

@@ -19,6 +19,6 @@ if [ "$what" = moves ] || [ "$what" = all ]; then FRESH=1 made moved "$TAPED"; f
     for k in 0 1 2 3; do echo "begin$k 5000 380 $((k + 1))"; echo "call$k 5600 290 $((k + 11))"; done > "$work/blows"; echo "end0 5400 1500 21" >> "$work/blows"
     while read -r n pa ms s; do "$work/whistle" $pa $ms $s | ffmpeg -v error -y -f s16le -ar 48000 -ac 2 -i - -b:a 96k "$out/$n.mp3"; done < "$work/blows"
     mkdir -p "$out/match"; python3 -I "$here/pack.py" - "$work/moves" "$out/match"; fi
-if [ "$what" = drills ] || [ "$what" = all ]; then FRESH=1 made drilled "$DRILLED"; drills="0 1 2 3 4 5 6 7 8 9 10 11"      # lib/drills has them in this order, and so has page.js
+if [ "$what" = drills ] || [ "$what" = all ]; then FRESH=1 made drilled "$DRILLED"; drills="${DRILLS:-0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16}"      # lib/drills has them in this order, and so has page.js
     for k in $drills; do mkdir -p "$work/drill$k" "$out/drill$((k + 1))"; for w in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do echo "$k $w"; done; done | xargs -P 4 -L 1 sh -c "\"$work/drilled\" \$0 \$1 > \"$work/drill\$0/m\$1\""
     for k in $drills; do python3 -I "$here/pack.py" - "$work/drill$k" "$out/drill$((k + 1))"; done; fi

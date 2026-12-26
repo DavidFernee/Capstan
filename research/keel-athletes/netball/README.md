@@ -22,7 +22,7 @@ research/keel-athletes/netball/check.sh        # after `make native`: builds eve
 | `lib/tape.cap` | a stretch of a match kept moment by moment, 40 ms apart, with what players do while the ball is dead, and room between them |
 | `lib/bodies.cap` | everybody in that stretch as real bodies: football's planted feet, turning about the landed foot, reaching, catching, throwing, shooting, arms over a throw |
 | `lib/umpires.cap` | the two umpires, who go up and down the side lines and round behind the goals with the play, whistle, and signal what they gave |
-| `lib/drills.cap` | twelve drills any netball side trains with, thrown and caught by the same players: passes in pairs, corner spry, lead, land and pivot, cross ball, box, arms over the pass, shoot and rebound, weave |
+| `lib/drills.cap` | seventeen drills any netball side trains with, thrown and caught by the same players: passes in pairs, corner spry, lead, land and pivot, cross ball, box, arms over the pass, shoot and rebound, weave, dodge and drive, shadowing, intercept, shooting round the circle, centre pass play |
 | `lib/moving.cap` | those bodies as bones and turns, 93 bytes a moment, for a browser; and the ball, with its spin, every 10 ms |
 | `web/` | a page that plays the drills and a match: arena, cameras, score |
 | `venues/arena.cap` | a netball floor, posts, rings and nets, laid in the arena Keel tennis describes |
@@ -47,11 +47,11 @@ It is the same ball all quarter. When it goes out it rolls on or comes off the w
 - Each rule is put to the umpire in both its ways, kept and broken.
 - In a match nobody runs, leaps or throws beyond her own ability, no two bodies come closer than 400 mm from middle to middle, and passing, shooting and losing the ball come out near what elite matches show.
 - In the play: planted feet stay put through the landing and the pivot, both hands stay on the ball, no elbow jumps, the defenders keep their 0.9 m, nobody touches anybody or the post, and the shot goes in through the ring.
-- In a minute of a match (`acted_checks`): a foot that is down stays down where it is, both hands are on the ball while she has it, the ball never jumps, bends only where something touches it, is never drawn into a hand faster than it came and is never inside whoever has it, no arm goes into a trunk, nobody goes through anybody, and defenders keep off whoever has the ball.
+- In a minute of a match (`acted_checks`): a foot that is down stays down where it is, both hands are on the ball while she has it, the ball never jumps, bends only where something touches it, is never drawn into a hand faster than it came and is never inside whoever has it, no arm goes into a trunk, nobody's hips drop faster than out of a leap, nobody runs in a crouch, nobody goes through anybody, and defenders keep off whoever has the ball.
 
 ## Limits
 
-- `possible_drills` counts what `lib/possible.cap` says no body can do. In the twelve drills together it finds 5, each under 4 cm (a thigh against a forearm, a forehead against a ball held overhead), and about 94 in 28 seconds of a match among sixteen people: a forearm brushing the other, a thigh too far out, a hard stop, sometimes an arm in somebody else or in a post.
+- `possible_drills` counts what `lib/possible.cap` says no body can do. In the seventeen drills together it finds 4, each under 4 cm (a thigh against a forearm, a forehead against a ball held overhead), and about 94 in 28 seconds of a match among sixteen people: a forearm brushing the other, a thigh too far out, a hard stop, sometimes an arm in somebody else or in a post.
 - A quarter has about 30 goals for both sides together, against 25 to 32 in the British Superleague, and shots go in about 83 times in a hundred, against 86 to 90. The two sides together lose the ball about 24 times a quarter, against 12 to 14: still too often. That is 48 quarters from different beginnings: 23 to 37 goals, 29 on average.
 - The match is decided by round pillars with reaching arms; the bodies follow it afterwards. So a hand sometimes meets the ball a little aside of where the pillar caught it, legs that run side by side can brush, and an elbow can swing faster than it should for a moment as a catch begins. `acted_checks` counts all of these.
 - In the page muscles do not bulge and flesh does not sway, though the shared bodies now can: the page moves skin by bones only. Faces do not change and nobody blinks. The crowd are flat pictures. The sounds are the umpires' whistle and the ball; nobody has compared either with real ones by ear. Shoes are silent.

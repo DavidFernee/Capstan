@@ -75,7 +75,7 @@ const seen = (fov, wide, n, f) => { const t = 1 / Math.tan(fov / 2); return new 
 const flatly = (r, n, f) => new Float32Array([1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1]);
 // ---- what is drawn
 const P = {}, G = {}, B = new Bones(), texBones = [], people = [];
-const DRILLS = ['Chest pass in pairs', 'Shoulder pass in pairs', 'Bounce pass in pairs', 'High ball in pairs', 'Overhead pass in pairs', 'Corner spry', 'Lead, land and pivot', 'Cross ball', 'Box drill', 'Arms over the pass', 'Shoot and rebound', 'Three player weave'];
+const DRILLS = ['Chest pass in pairs', 'Shoulder pass in pairs', 'Bounce pass in pairs', 'High ball in pairs', 'Overhead pass in pairs', 'Corner spry', 'Lead, land and pivot', 'Cross ball', 'Box drill', 'Arms over the pass', 'Shoot and rebound', 'Three player weave', 'Dodge and drive', 'Shadow the attacker', 'Intercept', 'Shooting round the circle', 'Centre pass play'];
 let meta, moves, flight, nets, now = 0, playing = true, speed = 1, last = 0, scale = 1, shine = true, loud = 0;
 const view = { mode: 'side', eye: [15, 7, 0], aim: [0, 1, 0], fov: .6, yaw: 0, pitch: 0, zoom: 1, who: 0 }, ball = [0, 1, 0], spun = { m: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), at: [0, 1, 0] };
 const buffer = (data, kind = gl.ARRAY_BUFFER, often) => { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, often ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW); return b; };
@@ -95,7 +95,7 @@ function aimed(dt, jump) {
   const frame = Math.min(meta.many - 1, now), slow = jump ? 1 : 1 - Math.exp(-dt * 2.3); for (let k = 0; k < 3; k++) holdBall[k] = smooth(holdBall[k], ball[k], jump ? 1 : 1 - Math.exp(-dt * (k === 1 ? 1.4 : 3.4)));
   const sp = spanAt(frame); if (sp && sp[0] >= 0) attacks = sp[0] < 7 ? 1 : -1; let e, t, f; const [bx, by, bz] = holdBall, tall = canvas.height > canvas.width ? 1.5 : 1;
   // At training: from beside it, near enough to see hands and feet, all of the drill in the picture.
-  if (view.mode === 'drill') { const b = meta.room, wide = canvas.width / canvas.height, mid = (b[2] + b[3]) / 2, F = tall > 1 ? 1.08 : .5, need = Math.max((b[3] - b[2] + 1.6) / 2 / Math.tan(F / 2) / wide, 2.1 / Math.tan(F / 2) * .8), run = Math.max(0, need - 9); const z = run > 0 ? smooth(mid, Math.max(b[2] + 2.5, Math.min(b[3] - 2.5, bz)), Math.min(1, run / 3)) : mid; t = [(b[0] + b[1]) / 2, 1.25, z]; e = [b[1] + Math.max(4.2, Math.min(9, need)) - Math.min(2, (b[1] - b[0]) / 2), 1.75, z + 1.1]; f = F; }
+  if (view.mode === 'drill') { const b = meta.room, up = meta.shoots ? smooth(0, 1, Math.max(0, Math.min(1, (Math.max(bz, b[2] + b[3] > 24 ? 15 : bz) - 7) / 4))) : 0, wide = canvas.width / canvas.height, mid = (b[2] + b[3]) / 2, F = tall > 1 ? 1.08 : .5, need = Math.max((b[3] - b[2] + 1.6) / 2 / Math.tan(F / 2) / wide, 1.68 / Math.tan(F / 2), 2 * up / Math.tan(F / 2) / 1.05), run = Math.max(0, need - 9); const z = run > 0 ? smooth(mid, Math.max(b[2] + 2.5, Math.min(b[3] - 2.5, bz)), Math.min(1, run / 3)) : mid; t = [(b[0] + b[1]) / 2, 1.25 + .65 * up, z]; e = [b[1] + Math.max(4.2, Math.min(9, need)) - Math.min(2, (b[1] - b[0]) / 2), 1.75, z + 1.1]; f = F; }
   else if (view.mode === 'side') { const past = Math.sign(bz) * Math.min(5, Math.max(0, Math.abs(bz) - 15.6)); t = [bx * .55, 1.1 + by * .1, Math.max(-13, Math.min(13, bz)) * .97 + past];   // past the goal line it goes with a ball that has gone out
     e = [15.8, 5.6, t[2] * .82]; f = .41 * tall; }
   else if (view.mode === 'near') { t = [bx, 1.15 + by * .12, bz]; e = [Math.min(bx + 7.2, 11.5), 2.5, bz - attacks * 3.4]; f = .62 * tall; }
@@ -200,7 +200,7 @@ async function begin() {
 // A drill or the match: who goes where, and the ball's way. The people and the hall stay.
 let opening = 0;
 async function opened(k) { const folder = k < 0 ? 'match/' : `drill${k + 1}/`, m = await (await fetch(folder + 'match.json')).json(); m.folder = folder; m.drill = k >= 0; m.which = k; const v = new Moves(m), way = fetched(folder + 'ball.bin'); await v.want(0); const f = new Flight(await way);
-  if (m.drill) { const at = [], h = [0, 0, 0], who = [...new Set(m.spans.map(s => s[0]))]; for (const w of who) for (let i = 0; i < m.many - 1; i += 25) { v.hips(w, i, h); at.push([...h]); } const x = at.map(p => p[0]), z = at.map(p => p[2]); m.room = [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z)]; }
+  if (m.drill) { const at = [], h = [0, 0, 0], who = [...new Set(m.spans.map(s => s[0]))]; for (const w of who) for (let i = 0; i < m.many - 1; i += 25) { v.hips(w, i, h); at.push([...h]); } const x = at.map(p => p[0]), z = at.map(p => p[2]); m.room = [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z)]; m.shoots = m.spans.some(s => s[4] === 6); if (m.shoots) { m.room[1] = Math.max(m.room[1], .3); m.room[3] = Math.max(m.room[3], 15.6); } }
   return { m, v, f }; }
 function shown_({ m, v, f }) { meta = m; moves = v; flight = f; spans = m.spans.filter(s => s[0] >= 0); goals = m.said.filter(e => e[4] >= 0); said = shownAt = -1; view.turn = null; thuds = heardIn(m, f);
   $('what').value = m.which; for (const n of ['goal', 'back', 'on']) $(n).hidden = m.drill; $('score').hidden = m.drill; $('camd').hidden = !m.drill; view.mode = m.drill ? 'drill' : 'side'; $('cam').value = view.mode; $('who').hidden = true;
