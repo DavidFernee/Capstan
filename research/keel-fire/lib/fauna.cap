@@ -1,0 +1,66 @@
+// Keel fire: fauna. What Australian animals do when a bushfire comes: notice it, move off, run, double back, or go to ground.
+//
+//   Wild w=wild(c);   w.settle();        about eighty animals where their kind lives
+//   c.minute();  w.minute();             a minute of fire, then a minute of animals
+//   w.all[i]                             id (its own for good), kind, x and z (mm east and south), face (degrees from north), speed (mm a second),
+//                                        gone (mm travelled along its path, for the stride), doing
+//
+// How they LOOK is somebody else's: those numbers are all that a drawn animal needs to choose its gait and pose.
+//
+// Published: kangaroos and wallabies make for dams and creek lines and sometimes double back through the front to burnt ground; wombats go
+// down their burrows and others shelter there; echidnas shelter and go torpid (Nimmo and others 2020). A koala on the ground: 1.1 m/s, 2.8 at
+// most (Gaschk and others 2019). A wombat: about 11 m/s for 50 m (Taggart, unpublished; Museums Victoria). A big kangaroo: 56 km/h in a sprint.
+// ASSUMED: every other speed, how far off each notices, how it weighs one way against another, and how much heat it can bear.
+export const int GRAZING=0;export const int WATCHING=1;export const int MOVING=2;export const int FLEEING=3;export const int BURROWED=4;export const int UP_TREE=5;export const int IN_WATER=6;export const int CAUGHT=7;
+export const int KANGAROO=0;export const int WALLABY=1;export const int KOALA=2;export const int WOMBAT=3;export const int ECHIDNA=4;export const int EMU=5;
+export struct Kind { string name;int steady;int fast;int puff;int notices; }          // mm/s all day; mm/s in a sprint; seconds of sprint; metres, more downwind
+export struct Animal { int kind;int x;int z;int face;int speed;int doing;int puff;int home_x;int home_z;int hurt;int gone;int id; }
+const int FAR=1000000;const int TOO_MUCH=2000;                                        // heat it can bear: kW/m2 to the power 4/3, times seconds
+export struct Wild { Country c;List<Kind> kinds;List<Animal> all;List<int> away;List<int> whose;List<int> dx;List<int> dz;int fronts;
+    int add(int kind,int cx,int cz){int m=self.c.cell*1000;self.all.push(new Animal{kind:kind,x:cx*m+m/2,z:cz*m+m/2,face:self.c.dice()%360,speed:0,doing:GRAZING,puff:self.kinds[kind].puff,home_x:cx*m+m/2,home_z:cz*m+m/2,hurt:0,gone:0,id:self.all.len()});if(kind==KOALA){self.all[self.all.len()-1].doing=UP_TREE;}return self.all.len()-1;}
+    // Puts `many` of a kind on ground from cover `a` to cover `b`, in mobs of `mob`.
+    void put(int kind,int many,int mob,int a,int b){int n=self.c.n;int made=0;for(int t=0;t<4000&&made<many;t+=1){int x=10+self.c.dice()%(n-20);int z=10+self.c.dice()%(n-20);int k=self.c.cover[self.c.at(x,z)];if(k<a||k>b){continue;}
+            for(int i=0;i<mob&&made<many;i+=1){int X=x+self.c.dice()%7-3;int Z=z+self.c.dice()%7-3;if(self.c.cover[self.c.at(X,Z)]!=BARE){self.add(kind,X,Z);made+=1;}}}}
+    void settle(){self.put(KANGAROO,28,7,1,3);self.put(WALLABY,14,2,3,5);self.put(KOALA,12,1,4,4);self.put(WOMBAT,10,1,3,5);self.put(ECHIDNA,8,1,3,6);self.put(EMU,8,4,1,2);}
+    int place(int x,int z){int m=self.c.cell*1000;return self.c.at(q_clamp(x/m,0,self.c.n-1),q_clamp(z/m,0,self.c.n-1));}
+    // How far every cell is from flames, in tenths of a cell, and which flames.
+    void look(){int n=self.c.n;self.fronts=0;for(int i=0;i<n*n;i+=1){int t=self.c.lit[i];if(t>=0&&self.c.clock-t<=120&&self.c.cover[i]!=BARE){self.away[i]=0;self.whose[i]=i;self.fronts+=1;}else{self.away[i]=FAR;self.whose[i]=-1;}}
+        if(self.fronts==0){return;}
+        for(int z=1;z<n-1;z+=1){for(int x=1;x<n-1;x+=1){int i=z*n+x;self.nearer(i,i-1,10);self.nearer(i,i-n,10);self.nearer(i,i-n-1,14);self.nearer(i,i-n+1,14);}}
+        for(int z=n-2;z>0;z-=1){for(int x=n-2;x>0;x-=1){int i=z*n+x;self.nearer(i,i+1,10);self.nearer(i,i+n,10);self.nearer(i,i+n+1,14);self.nearer(i,i+n-1,14);}}}
+    void nearer(int i,int j,int d){if(self.away[j]+d<self.away[i]){self.away[i]=self.away[j]+d;self.whose[i]=self.whose[j];}}
+    bool wet(int i){return self.c.cover[i]==7;}
+    bool cool(int i){int t=self.c.lit[i];return t>=0&&self.c.clock-t>600;}
+    // The best of sixteen ways to go, or -1 if where it stands is as good. A way through flames counts against it by how fierce they are.
+    int way(Animal a){int best=-1;int most=self.worth(self.place(a.x,a.z));for(int h=0;h<16;h+=1){int s=0;bool open=true;for(int k=1;k<=4;k+=1){int x=a.x+self.dx[h]*k*35;int z=a.z+self.dz[h]*k*35;int m=self.c.cell*1000;if(x<2*m||z<2*m||x>=(self.c.n-2)*m||z>=(self.c.n-2)*m){open=false;break;}
+                int i=self.place(x,z);if(self.away[i]==0){int f=self.c.fierce[i];if(f>1000){open=false;break;}s-=200;}if(k==4){s+=self.worth(i);}}
+            if(open&&s>most){most=s;best=h;}}return best;}
+    int worth(int i){int v=q_min(self.away[i],600);if(self.wet(i)){v+=60;}if(self.cool(i)){v+=250;}return v;}
+    void minute(){self.look();for(int i=0;i<self.all.len();i+=1){Animal a=self.all[i];if(a.doing==CAUGHT){continue;}self.live(a);}}
+    // Is the fire where the wind will carry its smoke to it?
+    int smells(Animal a,int i){int s=self.kinds[a.kind].notices;int w=self.whose[i];if(w<0){return 0;}int x=i%self.c.n-w%self.c.n;int z=i/self.c.n-w/self.c.n;if(x*self.c.wx+z*self.c.wz>0){return s*3;}return s;}
+    void live(Animal a){int i=self.place(a.x,a.z);int d=FAR;if(self.fronts>0){d=self.away[i]*self.c.cell/10;}int sees=self.smells(a,i);
+        if(a.doing==UP_TREE||a.doing==BURROWED){self.bear(a,i,60);if(a.doing==BURROWED&&(self.fronts==0||d>sees*2)&&(self.c.lit[i]<0||self.c.clock-self.c.lit[i]>3600)){a.doing=GRAZING;}return;}
+        if(self.fronts==0||d>sees){a.doing=GRAZING;a.speed=0;a.puff=self.kinds[a.kind].puff;return;}
+        if(d>sees*2/3){a.doing=WATCHING;a.speed=0;return;}
+        if(a.kind==ECHIDNA){a.doing=BURROWED;a.speed=0;self.bear(a,i,60);return;}
+        // Five seconds at a time: which way, how fast, and what heat it takes on the way.
+        int h=-1;for(int s=0;s<12;s+=1){i=self.place(a.x,a.z);d=self.away[i]*self.c.cell/10;Kind k=self.kinds[a.kind];
+            if(a.kind==WOMBAT){int x=a.home_x-a.x;int z=a.home_z-a.z;if(q_abs(x)+q_abs(z)<30000){a.doing=BURROWED;a.speed=0;self.bear(a,i,60-5*s);return;}}
+            if(a.kind==KOALA&&self.c.cover[i]==4){a.doing=UP_TREE;a.speed=0;return;}
+            if(s%4==0){h=self.way(a);}
+            if(h<0){a.speed=0;if(self.wet(i)){a.doing=IN_WATER;}else{a.doing=WATCHING;}self.bear(a,i,5);if(a.doing==CAUGHT){return;}continue;}
+            a.speed=k.steady;a.doing=MOVING;if(d<250){a.doing=FLEEING;if(a.puff>0){a.speed=k.fast;a.puff-=5;}}
+            a.gone+=a.speed*5;a.x+=self.dx[h]*a.speed*5/1000;a.z+=self.dz[h]*a.speed*5/1000;a.face=(h*45/2+360)%360;self.bear(a,self.place(a.x,a.z),5);if(a.doing==CAUGHT){return;}}}
+    // Radiant heat: 7 kW/m2 at four times the height of the flames, the rule for firefighters' safety zones (Butler and Cohen 1998); four times that at half the distance.
+    void bear(Animal a,int i,int seconds){if(self.fronts==0||self.whose[i]<0){return;}int f=self.c.fierce[self.whose[i]];int high=q_to(flames_high(q_int(f)),10);int d=q_max(self.away[i]*self.c.cell,40);if(a.doing==BURROWED){return;}
+        // Up a tree 15 m high: the scorched height of a hot fire is far above its flames. Caught if the flames reach half way.
+        if(a.doing==UP_TREE){if(self.away[i]==0&&high>75){a.doing=CAUGHT;a.speed=0;}return;}
+        int far=q_max(d,20);int q=7*(4*high*100/far)*(4*high*100/far)/10000;q=q_min(q,80);if(a.doing==IN_WATER){q=q/4;}if(q<2){return;}
+        a.hurt+=q_to(q_pow(q_int(q),qn(4,3)),1)*seconds;if(a.hurt>TOO_MUCH){a.doing=CAUGHT;a.speed=0;}}
+    int count(int doing){int n=0;for(int i=0;i<self.all.len();i+=1){if(self.all[i].doing==doing){n+=1;}}return n;}
+}
+export Wild wild(Country c){int m=c.n*c.n;List<Kind> k=new List<Kind>();k.push(new Kind{name:"Eastern grey kangaroo",steady:5500,fast:15000,puff:60,notices:350});k.push(new Kind{name:"Swamp wallaby",steady:4000,fast:10000,puff:40,notices:250});k.push(new Kind{name:"Koala",steady:1130,fast:2780,puff:30,notices:150});
+    k.push(new Kind{name:"Bare-nosed wombat",steady:1500,fast:11000,puff:5,notices:250});k.push(new Kind{name:"Short-beaked echidna",steady:300,fast:600,puff:60,notices:150});k.push(new Kind{name:"Emu",steady:4000,fast:13000,puff:90,notices:400});
+    List<int> x=new List<int>();List<int> z=new List<int>();for(int h=0;h<16;h+=1){int a=q_div(q_int(h)*6283185/1000000,q_int(16));x.push(q_to(q_sin(a),1000));z.push(-q_to(q_cos(a),1000));}
+    return new Wild{c:c,kinds:k,all:new List<Animal>(),away:new List<int>(m,FAR),whose:new List<int>(m,-1),dx:x,dz:z,fronts:0};}
