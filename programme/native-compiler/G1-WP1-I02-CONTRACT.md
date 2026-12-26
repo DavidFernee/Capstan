@@ -1,7 +1,13 @@
 # G1 WP1: interface I02, the scalar CCAM program document, v0.1.0 (freeze candidate)
 
-- **Status:** freeze candidate, 6 December 2026, under the G1 action plan (#883). It becomes frozen
-  when the acknowledgements in §9 are recorded. Until then nothing here is normative.
+- **Status:** freeze candidate, re-grounded for the G1 close on 23 December 2026, awaiting
+  acknowledgement by David or an outside reviewer he engages. Prepared 6 December 2026 under the G1
+  action plan (#883). It becomes frozen when the acknowledgements in §9 are recorded (decision Q1
+  of 9 December 2026, `G1-OPEN-DECISIONS-PROPOSED.md`); until then nothing here is normative. Still
+  unmet: the acknowledgements, and the conditions of `G1-DECISION-RECORD.md` §6. Which record of
+  the freeze stands is settled: I02 v0.1.0 was a freeze candidate when #884 merged, not frozen,
+  and it freezes with the G1 decision record (`G1-DECISION-RECORD.md`) once the acknowledgements
+  of §9 are recorded [G1-C1, David, 23 December 2026].
 - **Author:** Claude (native-path lead session).
 - **Interface:** I02, CCAM program bytes to the immutable validated typed program
   (`docs/architecture/CCAM.md` §§2–3, `CCAM-JSON-DECODER.md`, `ccam-v0.1.schema.json`). It replaces the
@@ -39,8 +45,9 @@ integer field is admitted exactly when its **mathematical value** is an integer 
 whatever its spelling. So `1.0`, `1e0` and `100e-2` are 1, and `-0`, `-0.0` and `0e999999` are 0.
 
 This **supersedes** the lexical rule in `CCAM-JSON-DECODER.md` §3 ("1.0 and 1e0 are rejected") for
-v0.1. A strict lexical profile is allowed only as a separately versioned profile. The docs lane is asked
-on #25 to amend the decoder document to match.
+v0.1. A strict lexical profile is allowed only as a separately versioned profile. The docs lane
+amended the decoder document to match on 7 December 2026 (97c05b6a; `CCAM-JSON-DECODER.md` lines
+58–60).
 
 The value is computed exactly, never through floating point, and in work bounded by the token's length:
 
@@ -123,7 +130,7 @@ the Capstan-native decoder does not exist yet; that decoder is G2's main deliver
 
 | Group | Vectors | Status |
 | --- | --- | --- |
-| Single-frame execution | 23 programs with expected profile and normative outcomes | existing: `verification/ccam_sf_vectors.json` (also generated into Lean) |
+| Single-frame execution | 23 programs with expected profile and normative outcomes | existing: `verification/ccam_sf_vectors.json` (also generated into Lean, `verification/lean/CapstanVerification/SFVectors.lean`); run against the in-memory evaluator by `scripts/run-ccam-sf-vectors.py` (`tests/run.sh` line 630), not through a decoder |
 | Numbers (accept) | `1.0`, `1e0`, `100e-2` → 1; `-0`, `-0.0`, `0e999999` → 0; `9223372036854775807.0` → MAX; `-9223372036854775808e0` → MIN | missing |
 | Numbers (reject) | `9223372036854775808` (range); `1e-1` (nonintegral); `1e999999` (range); `1e-999999` (nonintegral); `true`, `null` (type); `01`, `+1`, `--1`, `1.`, `1e` (grammar); a 4,097-byte numeric token (limit) | missing |
 | Indices | maximum index and one above; an index equal to the count | missing |
@@ -155,11 +162,103 @@ At G1 this relation is the specification. Proving it is G3.
 
 | Role | Who | Acknowledged |
 | --- | --- | --- |
-| Producer: CCAM | the CCAM owner on #25 | pending |
-| Consumer: Formal | the proofs lane | pending |
-| Consumer: Native | native-path lead (this session) | yes, 6 December 2026 |
-| Consumer: Frontend | the frontend owner on #25 | pending |
+| Producer: CCAM | David, or an outside reviewer he engages (Q1) | pending |
+| Consumer: Formal | David, or an outside reviewer he engages (Q1) | pending |
+| Consumer: Native | David, or an outside reviewer he engages (Q1) | pending (the author's own "yes" of 6 December 2026 does not count under Q1; §10, finding 4) |
+| Consumer: Frontend | David, or an outside reviewer he engages (Q1) | pending |
 | Programme authority | David | decision D-G1-1 taken, 6 December 2026; freeze pending |
 
-When every row is acknowledged, the freeze is recorded in `G1-DECISION-LEDGER.md` (X01 resolved by
-D-G1-1, and X02's ordering by §5) through the docs lane.
+When every row is acknowledged, the freeze is recorded in `G1-DECISION-RECORD.md` §4 and in
+`G1-DECISION-LEDGER.md` (X01 resolved by D-G1-1, and X02's ordering by §5) through the docs lane.
+Until then I02 v0.1.0 is a freeze candidate. The coordination comments of 6 December 2026 that
+called it frozen when #884 merged recorded approval to merge a candidate, not the
+acknowledgements this section requires, and are superseded [G1-C1, David, 23 December 2026].
+
+## 10. Re-grounding for the G1 close (23 December 2026)
+
+Re-checked by Claude (review session, G1 close sub-agent) against `main` **66ea208b** and the
+integration train 4 stack **1a4204ec**. Train 4 (static-pie musl, the ASLR and DEP start-up check)
+touches no file this contract binds. The author of this re-grounding acknowledges nothing (Q1).
+
+### 10.1 What was checked
+
+The bound documents are unchanged since this contract was written, except the decoder amendment
+it asked for: `CCAM.md` was last changed on 29 November 2026 (c61204c5) and
+`ccam-v0.1.schema.json` before that; `CCAM-JSON-DECODER.md` last on 7 December 2026 (97c05b6a).
+The sections cited exist as cited: CCAM.md §§2–3, 5–7 and 10; the decoder's §4 ceilings (lines
+64–82; the table matches §4 above), its §5 eleven steps (lines 88–102) and its §8 obligations. The
+single-frame slice limits (4,096 registers, 65,536 instructions) are in CCAM.md §6 (line 142).
+`scripts/validate-ccam-sf-vectors.py` was run: 24 unique vectors (23 in profile and SF-X01 out of
+profile) passed its strict checks. Nothing else was run.
+
+### 10.2 Findings
+
+1. **No decoder exists.** At 66ea208b there is still no CCAM JSON decoder in Capstan
+   (`verification/ccam_core.cap` lines 377 and 1327 say so; `CCAM-JSON-DECODER.md` line 3, "not yet
+   implemented"). Every decoder vector in §7 therefore stays missing, as §7 already said.
+   *Disposition: deferral to G2, as planned; no contract change.*
+2. **The decoder document was amended.** §3 asked the docs lane to amend
+   `CCAM-JSON-DECODER.md` §3; it was done on 7 December 2026 (lines 3, 58–60, 66).
+   *Disposition: corrected in the text (§3).* One residue: the decoder's §8 obligation 1 still
+   says "the signed-64 integer-token grammar", which can be read as the superseded lexical rule;
+   §8 item 1 above governs. *Disposition: docs-lane editorial correction.*
+3. **Two records of the freeze disagree.** On 6 December 2026 the #25 coordination comments said
+   that #884 was merged "with David's approval, ahead of the acknowledgements: I02 v0.1.0 is
+   frozen", and `docs/STATUS.md` line 29 repeats that I01 and I02 were recorded as frozen. This
+   contract (§9, and Q1 of 9 December) says it is frozen only when the acknowledgements are
+   recorded, and none has been (none found on #25 or #1033). Approval to merge a candidate is not
+   the acknowledgement §9 asks for. *Disposition: David to confirm which record stands; this file
+   keeps "freeze candidate" until he does, and the docs lane should then correct `STATUS.md`.*
+   **Disposed of by G1-C1** (David, 23 December 2026): it was a freeze candidate, and it freezes
+   with the G1 decision record once acknowledged (Status, §9). The docs lane corrects
+   `docs/STATUS.md` line 29 to match.
+4. **The author's own acknowledgement.** §9 recorded "yes, 6 December 2026" for Native from the
+   session that wrote the contract. David's decision Q1 (9 December) says the author and any agent
+   it starts must not acknowledge, and that the rule applies to WP1's rows.
+   *Disposition: corrected in the text (§9), following Q1.*
+5. **CCAM v0.2-M step 1 landed** (#1095–#1098, #1103, #1105, #1131–#1139): a separate schema
+   (`docs/architecture/ccam-v0.2-m.schema.json`) and validator (`verification/ccam_m.cap`), and a
+   v0.1-to-v0.2-M conversion (`verification/ccam_m_v01.cap`, obligation M-SUB-01) that runs v0.1
+   programs in both machines. None of it changes CCAM v0.1 or this contract. A v0.2-M document is
+   not an I02 v0.1.0 input. *Disposition: none needed.*
+6. **The proof relation and `cap_sem`.** The action plan (WP1) asked for the proof relation to
+   `cap_sem`. That relation belongs to lowering, I01, not to decoding; it is now partly proved
+   there (`lib/hol/ccam_lower.cap`, integer expressions, 9 December 2026; see I01 §10). The HOL
+   model of the single-frame CCAM v0.1 fragment that §8 item 5 would target exists
+   (`lib/hol/ccam.cap`). Nothing about `decode` is proved. *Disposition: no change; noted.*
+7. **Other landed work** (the decision 8 launcher and path types #1117, CWE-681 #1134, CWE-252
+   #1143, opaque enums #1116, generational GC #1075 and #1101, full-output snapshots #1199) touches
+   no file this contract binds. *Disposition: none needed.*
+
+### 10.3 Vectors
+
+Existing: the single-frame execution corpus, `verification/ccam_sf_vectors.json` (23 vectors). It
+tests the evaluator and the single-frame validator in memory, not decoding. Missing (G2): every
+decoder group of §7 (numbers accept and reject, indices, objects and strings, ceilings, priority,
+isolation).
+
+### 10.4 Ledger items (`G1-DECISION-LEDGER.md`, not edited here)
+
+| Item | What this contract does | Evidence today |
+| --- | --- | --- |
+| X01 | Resolves it by decision D-G1-1: the mathematical reading of JSON numbers for v0.1; a strict profile is a new version (§3) | David's decision of 6 December 2026, and the decoder document amended to match. No vector and no proof: the decoder does not exist |
+| X02 | Fixes the rejection order (§5) and isolation (§2): malformed input is rejected before any frame exists | the CCAM-SF corpus: SF-012 (zero fuel traps before dispatch), SF-011 (uninitialised register), SF-015 to SF-019 (malformed programs rejected before execution; SF-019 an unreachable fall-through). No decoder-level ordering vector |
+| X10 | Fixes the admission ceilings (§4), separate from fuel and depth | specification only; no ceiling vector. The implemented limits and their vectors are a G2 obligation that blocks the G2 gate [G1-C8, David, 23 December 2026] |
+
+### 10.5 Ready to freeze?
+
+Ready, once acknowledged. Finding 3 is settled by G1-C1. The contract matches the bound
+documents at 66ea208b; the gaps (no decoder, no decoder vectors, no proof) are G2 and G3 work that
+G1 does not require.
+
+### 10.6 Decisions of 23 December 2026
+
+David took decisions G1-C1 to G1-C11 as recommended (`G1-DECISION-RECORD.md` §§3–4). For this
+contract:
+
+| Decision | Findings disposed of | Where applied |
+| --- | --- | --- |
+| G1-C1 (I02 was a freeze candidate and freezes with the decision record) | finding 3 | Status; §9 |
+| G1-C8 (open ledger parts are G2 obligations, each blocking the G2 gate) | the X10 row of §10.4 | §10.4 |
+
+No other decision bears on I02. Findings 1, 2 and 4 to 7 keep the dispositions given above.

@@ -9,6 +9,8 @@
 #   capstan check file.cap...           [--release] [--strict]
 #   capstan fmt   file.cap...           [--check]
 #   capstan lsp                         (language server on stdin/stdout, started by an editor)
+#   capstan debug   (file.cap... | program) [--batch] [--debugger gdb|lldb] [--dry-run] [-- program args]
+#   capstan profile (file.cap... | program) [-o perf.data] [--dry-run] [-- program args]   (Linux: perf)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Production and test toolchains (CSOURCE-V0.2 section 12, option B). Run as `capstan`, this is the
@@ -35,8 +37,25 @@ LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
 STDLIB="$ROOT/lib/std"
 CC="${CC:-cc}"
 CFLAGS="-O2 -std=gnu11 -w -I$ROOT/runtime"
-HARDEN_FLAGS="-fstack-protector-strong -fPIE -fno-optimize-sibling-calls"
-if [[ "$(uname -s)" == "Linux" ]]; then HARDEN_FLAGS="$HARDEN_FLAGS -pie -D_FORTIFY_SOURCE=2"; fi
+# ASLR and DEP are mandatory (decisions 4, 5 and 9 of 15 December 2026): every program the C
+# backend builds is linked by tools/capstan-cc, as the toolchain and the test suite link theirs:
+# static-pie against musl on Linux (no dynamic loader, no library, so LD_PRELOAD and LD_AUDIT have
+# nothing to act on), PIE and signed with the hardened runtime on macOS (dyld then ignores
+# DYLD_INSERT_LIBRARIES). check_output then refuses an executable that is not so
+# (tools/aslr_dep_check.py), and the program checks its own process again before main. musl's
+# static start-up applies relocations but does not make PT_GNU_RELRO read-only; the program's
+# start-up check does, before any other constructor, and refuses to run if it is still writable.
+LINK=("$ROOT/tools/capstan-cc")
+# check_output [--native | --ccam] FILE: refuse (delete FILE, status 1) unless FILE has ASLR and
+# DEP and loads no library.
+check_output() {
+  local file="${*: -1}"
+  if ! python3 -I -S "$ROOT/tools/aslr_dep_check.py" "$@"; then
+    rm -f -- "$file"
+    echo "capstan: no executable was produced" >&2
+    exit 1
+  fi
+}
 
 if [[ ! -x "$ROOT/build/capstanc" ]]; then
   echo "capstan: bootstrapping the compiler (first run)..." >&2
@@ -56,8 +75,17 @@ if [[ "$cmd" == lsp ]]; then
   exec "$LSP" --stdlib "$ROOT/lib/std" "$@"
 fi
 files=(); flags=(); out=""; workspace_root=""; direct=0; x64=0; direct_steps=(); direct_record=(); direct_aggregate=0; progargs=()
+batch=0; dry_run=0; debugger=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --batch|--debugger)
+      [[ "$cmd" == debug ]] || { echo "capstan: $1 is an option of capstan debug" >&2; exit 2; }
+      if [[ "$1" == --batch ]]; then batch=1; shift; continue; fi
+      [[ $# -ge 2 && ( "$2" == gdb || "$2" == lldb ) ]] || { echo "capstan debug: --debugger takes gdb or lldb" >&2; exit 2; }
+      debugger="$2"; shift 2 ;;
+    --dry-run)
+      [[ "$cmd" == debug || "$cmd" == profile ]] || { echo "capstan: --dry-run is an option of capstan debug and capstan profile" >&2; exit 2; }
+      dry_run=1; shift ;;
     -o) out="$2"; shift 2 ;;
     --root) workspace_root="$2"; shift 2 ;;
     --direct) direct=1; shift ;;
@@ -120,18 +148,161 @@ tmp="$(mktemp -d)"
 output_tmp=""
 trap 'rm -rf -- "$tmp"; if [[ -n "$output_tmp" ]]; then rm -rf -- "$output_tmp"; fi' EXIT
 case "$cmd" in
+  debug|profile)
+    # Neither command turns ASLR or DEP off (decision 12 of 15 December 2026: no switch turns
+    # the check off; the tools fit the rule). That is all they guarantee: the protections are
+    # enforced by the program's own start-up check, which refuses to run (status 104) without
+    # them, and that check is the backstop. gdb and lldb disable address randomisation by
+    # default, so it is switched back on here before the program starts; the order of these
+    # settings is only a default (a debugger's own scripts or its user can change the setting
+    # again, and the program then refuses to run), and any debugger can step past an in-process
+    # check once the program runs, as it can past any other code. perf changes nothing about the
+    # process. The program is started through bin/capstan-launch, as by `capstan run`, so the
+    # directories its arguments name are passed already open: gdb runs the launcher as its
+    # exec-wrapper and takes control when it execs the program (same process, so the preopens'
+    # process binding holds), and perf follows the same exec.
+    [[ -z "$out" || "$cmd" == profile ]] || { echo "capstan debug: -o is an option of capstan profile (its data file)" >&2; exit 2; }
+    [[ ${#files[@]} -gt 0 ]] || { echo "usage: capstan $cmd (file.cap... | program) [-- program args]" >&2; exit 2; }
+    if [[ ${#files[@]} -eq 1 && "${files[0]}" != *.cap ]]; then
+      # A program already built (capstan build, capstan native --x64): run as it is, once the
+      # driver's post-link check has passed it. On macOS it keeps its own signature, without
+      # get-task-allow, so lldb may not be able to attach to it: give `capstan debug` the .cap
+      # files instead.
+      prog="${files[0]}"
+      [[ -f "$prog" && -x "$prog" ]] || { echo "capstan $cmd: $prog is neither a .cap file nor an executable" >&2; exit 2; }
+      [[ "$prog" == */* ]] || prog="./$prog"
+      if [[ "$dry_run" != 1 ]]; then
+        # A native-backend image (recognised by its exact layout, tools/native_image.py) is
+        # checked as one (--native accepts its ET_EXEC); anything else as a C-backend program.
+        check_args=()
+        if python3 -I -S "$ROOT/tools/native_image.py" "$prog" 2>/dev/null; then check_args=(--native); fi
+        python3 -I -S "$ROOT/tools/aslr_dep_check.py" ${check_args[@]+"${check_args[@]}"} "$prog" || {
+          echo "capstan $cmd: $prog lacks ASLR or DEP, so it is not started; to fix it, build it with capstan build or capstan native --x64, or give capstan $cmd the .cap files" >&2; exit 1; }
+      fi
+    elif [[ "$dry_run" == 1 ]]; then
+      # --dry-run compiles nothing: the program is named PROGRAM in what is printed.
+      prog=PROGRAM
+      echo "# PROGRAM: built from ${files[*]} as capstan build builds, with $([[ "$cmd" == debug ]] && echo "-Og -g" || echo "-O2 -g -fno-omit-frame-pointer")"
+    else
+      # Built as `capstan build` builds: linked by tools/capstan-cc with the same hardening and
+      # then checked by check_output, with debugging information added. -Og for the debugger
+      # (it still optimises, so _FORTIFY_SOURCE stays in force where capstan-cc uses it, on
+      # macOS), -O2 with frame pointers for the profiler (the code measured is the code
+      # `capstan build` makes).
+      if [[ "$cmd" == debug ]]; then tool_cflags="${CFLAGS/-O2/-Og} -g"; else tool_cflags="$CFLAGS -g -fno-omit-frame-pointer"; fi
+      "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
+      # The build lives only in "$tmp" (mktemp -d: mode 0700, under TMPDIR), which the EXIT trap
+      # removes; TERM and HUP are made to exit so that it runs then too. Only SIGKILL, which no
+      # trap can catch, leaves it behind.
+      trap 'exit 143' TERM; trap 'exit 129' HUP
+      "${LINK[@]}" $tool_cflags "$tmp/out.c" -o "$tmp/prog"
+      check_output "$tmp/prog"
+      if [[ "$cmd" == debug && "$(uname -s)" == Darwin ]]; then
+        # Decision 15 of 15 December 2026: on macOS a build made by `capstan debug`, and only
+        # such a build, is signed (by tools/capstan-cc, with the hardened runtime) and then
+        # signed again here with the hardened runtime and the get-task-allow entitlement, so
+        # that lldb may attach to it. `capstan build` never adds it, and tools/aslr_dep_check.py
+        # refuses it, and every other entitlement, unless given --debug-build, as here.
+        if ! why="$(codesign -s - -o runtime --entitlements "$ROOT/tools/debug-entitlements.plist" -f "$tmp/prog" 2>&1)"; then
+          echo "capstan debug: the debug build could not be signed with the hardened runtime and get-task-allow (codesign: ${why:-no message}); nothing was started; to fix it, make sure codesign runs (xcode-select --install), or debug a program built with capstan build" >&2
+          exit 1
+        fi
+        python3 -I -S "$ROOT/tools/aslr_dep_check.py" --debug-build "$tmp/prog" || { echo "capstan debug: the debug build was not started" >&2; exit 1; }
+      fi
+      prog="$tmp/prog"
+    fi
+    # shell-quote for the debugger's exec-wrapper, which gdb runs with the shell
+    sq() { local q="'\\''"; printf "'%s'" "${1//\'/$q}"; }
+    os="$(uname -s)"
+    if [[ "$cmd" == debug ]]; then
+      [[ -n "$debugger" ]] || { if [[ "$os" == Darwin ]]; then debugger=lldb; else debugger=gdb; fi; }
+      if [[ "$debugger" == gdb ]]; then
+        tool=(gdb -q -iex "set disable-randomization off" -iex "set startup-with-shell on"
+              -ex "set disable-randomization off"
+              -ex "set exec-wrapper $(sq python3) -I -S $(sq "$ROOT/bin/capstan-launch")")
+        if [[ "$batch" == 1 ]]; then
+          # Run to the end, with a backtrace if it stops on a signal; exit with the program's
+          # status, or 128 plus the signal's number.
+          cat >"$tmp/batch.gdb" <<'GDB'
+show disable-randomization
+run
+if !$_isvoid($_exitcode)
+  quit $_exitcode
+end
+if !$_isvoid($_exitsignal)
+  quit 128 + $_exitsignal
+end
+bt 25
+quit 128 + $_siginfo.si_signo
+GDB
+          tool+=(-nx -batch -x "$tmp/batch.gdb")
+        fi
+        tool+=(--args "$prog" ${progargs[@]+"${progargs[@]}"})
+      else
+        # lldb starts the program itself, with no exec-wrapper, so bin/capstan-launch cannot run
+        # between them: directories named by the program's arguments are not passed, and the
+        # program gets none (it fails closed; accepted by David, decision 14 of 15 December 2026).
+        if [[ ${#progargs[@]} -gt 0 ]]; then
+          echo "capstan debug: under lldb the directories the arguments name are not passed (bin/capstan-launch cannot run between lldb and the program); host_arg_directory and host_arg_parent give none" >&2
+        fi
+        tool=(lldb -O "settings set target.disable-aslr false")
+        if [[ "$batch" == 1 ]]; then
+          # -x: no ~/.lldbinit, as gdb's -nx (a batch run is the same wherever it runs).
+          tool+=(-x --batch -o "settings show target.disable-aslr" -o run -k "thread backtrace -c 25"
+                 -k "script import os; t = lldb.process.GetSelectedThread(); os._exit(128 + (t.GetStopReasonDataAtIndex(0) if t.GetStopReason() == lldb.eStopReasonSignal else 0))"
+                 -o "script import os; os._exit(lldb.process.GetExitStatus())")
+        fi
+        tool+=(-- "$prog" ${progargs[@]+"${progargs[@]}"})
+      fi
+    else
+      if [[ "$os" != Linux ]]; then
+        echo "capstan profile: not yet supported on $os; build the program with capstan build -o and profile it with the system's profiler (on macOS, Instruments' Time Profiler), which runs it unchanged" >&2
+        exit 2
+      fi
+      data="${out:-perf.data}"
+      tool=(perf record -g -o "$data" -- "${LAUNCH[@]}" "$prog" ${progargs[@]+"${progargs[@]}"})
+    fi
+    if [[ "$dry_run" == 1 ]]; then
+      printf '%q' "${tool[0]}"; printf ' %q' "${tool[@]:1}"; printf '\n'
+      [[ "$cmd" == debug ]] || { printf '%q ' perf report -i; printf '%q\n' "$data"; }
+      exit 0
+    fi
+    if ! command -v "${tool[0]}" >/dev/null; then
+      case "${tool[0]}" in
+        gdb) hint="Debian and Ubuntu: apt-get install gdb; Fedora: dnf install gdb; or use --debugger lldb" ;;
+        lldb) hint="macOS: xcode-select --install; Debian and Ubuntu: apt-get install lldb" ;;
+        perf) hint="Debian and Ubuntu: apt-get install linux-tools-common linux-tools-\$(uname -r); Fedora: dnf install perf" ;;
+        *) hint="install it" ;;
+      esac
+      echo "capstan $cmd: ${tool[0]} is not installed; to fix it, $hint" >&2
+      exit 2
+    fi
+    status=0
+    "${tool[@]}" || status=$?
+    if [[ "$cmd" == profile ]]; then
+      if [[ -s "$data" ]]; then
+        perf report -i "$data" || true
+      else
+        echo "capstan profile: perf recorded nothing; if perf_event_open was refused, lower kernel.perf_event_paranoid (it has nothing to do with ASLR or DEP)" >&2
+      fi
+    fi
+    exit "$status" ;;
   check) exec "$CAPSTANC" check --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"} ;;
   build)
     [[ -n "$out" ]] || { echo "capstan build: needs -o program" >&2; exit 2; }
     "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$out" ;;
+    "${LINK[@]}" $CFLAGS "$tmp/out.c" -o "$tmp/prog"
+    check_output "$tmp/prog"
+    mv -f -- "$tmp/prog" "$out" ;;
   run)
     "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
+    "${LINK[@]}" $CFLAGS "$tmp/out.c" -o "$tmp/prog"
+    check_output "$tmp/prog"
     "${LAUNCH[@]}" "$tmp/prog" ${progargs[@]+"${progargs[@]}"} ;;
   test)
     "$CAPSTANC" test -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/tests"
+    "${LINK[@]}" $CFLAGS "$tmp/out.c" -o "$tmp/tests"
+    check_output "$tmp/tests"
     "$tmp/tests" ;;
   native)
     [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]] || {
@@ -162,6 +333,7 @@ case "$cmd" in
       done
       "$CAPSTANC" native -o "$tmp/prog" --rt "$ROOT/lib/native/rt.cap" --stdlib "$STDLIB" --root "$x64_root" ${flags[@]+"${flags[@]}"} ${x64_files[@]+"${x64_files[@]}"}
       chmod 755 "$tmp/prog"
+      check_output --native "$tmp/prog"
       mv -f -- "$tmp/prog" "$out"
       exit 0
     fi
@@ -196,7 +368,8 @@ case "$cmd" in
       "$ROOT/verification/ccam_direct_elf.cap" \
       "$ROOT/tools/native_driver.cap"
     fi
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/native-driver.c" -o "$tmp/native-driver"
+    "${LINK[@]}" $CFLAGS "$tmp/native-driver.c" -o "$tmp/native-driver"
+    check_output "$tmp/native-driver"
     workspace_root="${workspace_root:-$(pwd -P)}"
     workspace_root="$(cd "$workspace_root" 2>/dev/null && pwd -P)" || {
       echo "capstan native: workspace root must be an existing directory" >&2
@@ -225,20 +398,31 @@ case "$cmd" in
         ${direct_steps[@]+"${direct_steps[@]}"} ${direct_record[@]+"${direct_record[@]}"} \
         ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
       chmod 700 -- "$output_tmp/program"
+      # The ASLR and DEP start-up check (decision 17): the image gets
+      # runtime/capstan_startup_x64.s's code as its entry point, and is kept only if it has it.
+      if ! python3 -I -S "$ROOT/tools/ccam_startup.py" wrap "$output_tmp/program"; then
+        echo "capstan: no executable was produced" >&2
+        exit 1
+      fi
+      check_output --ccam "$output_tmp/program"
       mv -fT -- "$output_tmp/program" "$out"
       exit 0
     fi
     "${LAUNCH[@]}" "$tmp/native-driver" --root "$workspace_root" -o "$tmp/out.s" ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
     "${AS:-as}" --64 "$tmp/out.s" -o "$tmp/out.o"
-    "${LD:-ld}" -o "$out" "$tmp/out.o"
-    if readelf -l "$out" | grep -q "INTERP"; then
+    # The ASLR and DEP start-up check (decision 17) is the entry point; it then jumps to _start.
+    "${AS:-as}" --64 --defsym CAP_LINKED=1 "$ROOT/runtime/capstan_startup_x64.s" -o "$tmp/startup.o"
+    "${LD:-ld}" -z noexecstack -e cap_startup_entry -o "$tmp/prog" "$tmp/out.o" "$tmp/startup.o"
+    if readelf -l "$tmp/prog" | grep -q "INTERP"; then
       echo "capstan native: linked ELF unexpectedly has a dynamic interpreter" >&2
       exit 1
     fi
-    if [[ -n "$(nm -u "$out")" ]]; then
+    if [[ -n "$(nm -u "$tmp/prog")" ]]; then
       echo "capstan native: linked ELF has undefined external symbols" >&2
       exit 1
     fi
+    check_output --ccam "$tmp/prog"
+    mv -f -- "$tmp/prog" "$out"
     ;;
-  *) echo "usage: capstan (run|build|test|check|native|fmt|lsp) file.cap... [-o program] [--release] [--strict] [--check]" >&2; exit 2 ;;
+  *) echo "usage: capstan (run|build|test|check|native|debug|profile|fmt|lsp) file.cap... [-o program] [--release] [--strict] [--check]" >&2; exit 2 ;;
 esac

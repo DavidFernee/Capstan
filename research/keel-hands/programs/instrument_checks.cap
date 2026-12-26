@@ -1,4 +1,4 @@
-// What can be measured of the instruments, of a line, and of the hands on them, measured.     instrument_checks PART          0 the shanty, 1 the reeds, 2 the piano's strings, 3 a line in the hands, 4 making fast and clipping on, 5 slicing, 6 scales
+// What can be measured of the instruments, of a line, and of the hands on them, measured.     instrument_checks PART          0 the shanty, 1 the reeds, 2 the piano's strings, 3 a line in the hands, 4 making fast and clipping on, 5 slicing, 6 scales, 7 the tin whistle
 struct Tally_ { int good;int bad;
     void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
 }
@@ -71,5 +71,15 @@ void scales_(Tally_ t){
         Scale_ s=scale(side,"60 62 64 65 67 69 71 72 74 76 77 79 81 83 84",g,300,1000);s.play();
         t.that(s.p.struck==29&&s.p.wrong<=1,$"C major, two octaves up and down, {who} hand, 300 ms a note, not practised: {s.p.struck} of 29 notes, {s.p.wrong} other keys");
         t.that(s.crossings==3&&s.under==3,$"  its thumb struck from beneath the index finger {s.under} times of {s.crossings}");}}
-int main(){List<Tainted> a=args(1,4,8);if(a.len()!=1){return 2;}Tally_ t=new Tally_{good:0,bad:0};if(a[0]=="0"){playing(t);}else if(a[0]=="1"){reeds(t);}else if(a[0]=="2"){strings(t);}else if(a[0]=="3"){lines(t);}else if(a[0]=="4"){ropes(t);}else if(a[0]=="5"){slices(t);}else if(a[0]=="6"){scales_(t);}else{return 2;}
+// How far the note a whistle gives is from the one wanted, in cents, once it is steady, with the first `open` holes open or only the top one.
+int whistled(int flow,int open,bool top,int want){Whistle_ w=whistle();List<int> gap=new List<int>();for(int i=0;i<FINGER_HOLES;i+=1){if((i<open&&!top)||(top&&i==5)){gap.push(5*Q_ONE);}else{gap.push(0);}}int n=WHISTLE_STEPS*2/5;int most=0;int first=-1;int last=0;int many=0;bool low=false;
+    for(int i=0;i<n;i+=1){int s=q_mul(flow*Q_ONE/100,qn(20833,100000));if(i<3840){s=s/3840*i;}int was=w.window.out;w.step(s,gap);int now=w.window.out;if(i>n/3){most=q_max(most,q_abs(now));}if(i>n/2){if(now< -most/5){low=true;}if(low&&was<0&&now>=0){low=false;int at_=i*64+q_to(q_div(-was,now-was),64);if(first<0){first=at_;}else{many+=1;}last=at_;}}}
+    if(many<9){return -9999;}return cents_(q_div(WHISTLE_STEPS*many,1)/(last-first)*64,hertz(want));}
+void whistles(Tally_ t){List<int> flows=signed_("620 690 900 820 1000 955 1130");List<int> want=signed_("74 76 78 79 81 83 85");int worst=0;string s="";for(int i=0;i<want.len();i+=1){int c=whistled(flows[i],i,false,want[i]);worst=m_max(worst,m_abs(c));s=s+$" {c}";}
+    t.that(worst<=30,$"The tin whistle's seven notes, blown as hard as a real one was, are this many cents from true:{s}");
+    int up=whistled(1290,0,true,86);t.that(m_abs(up)<=30,$"  its high D, with the top hole open: {up} cents");
+    int over_=whistled(1300,0,false,86);t.that(m_abs(over_)<=30,$"  all six holes shut and blown twice as hard, it jumps the octave: {over_} cents from the high D");
+    Piper p=piper(amazing_grace(100),1000);int right=0;for(int i=0;i<p.tune.l.len();i+=1){Tone_ o=p.tune.l[i];p.run(o.at_+o.long_*2/3-p.t);int f=fingering_(o.midi);bool ok=true;for(int h=0;h<FINGER_HOLES;h+=1){int g=p.shut(h);if(((f>>h)&1)==1){if(g<200){ok=false;}}else if(g>4){ok=false;}}if(ok){right+=1;}}
+    t.that(right==p.tune.l.len(),$"Amazing Grace, a crotchet = 100, not practised: {right} of {p.tune.l.len()} notes with every hole shut, or open 2 mm and more, as it should be");}
+int main(){List<Tainted> a=args(1,4,8);if(a.len()!=1){return 2;}Tally_ t=new Tally_{good:0,bad:0};if(a[0]=="0"){playing(t);}else if(a[0]=="1"){reeds(t);}else if(a[0]=="2"){strings(t);}else if(a[0]=="3"){lines(t);}else if(a[0]=="4"){ropes(t);}else if(a[0]=="5"){slices(t);}else if(a[0]=="6"){scales_(t);}else if(a[0]=="7"){whistles(t);}else{return 2;}
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

@@ -1,0 +1,12 @@
+// The sound of a tin whistle as these hands play it.     pipe_sound OUT.wav TEMPO
+//
+// The air in the tube is worked out 192,000 times a second from the breath and from how far each fingertip really is off its hole.
+int tempo_of(Tainted a){for(int i=30;i<=240;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> a=args(2,4096,4200);if(a.len()!=2){return 2;}int tempo=tempo_of(a[1]);if(tempo<0){return 2;}
+    Piper p=piper(amazing_grace(tempo),1000);int end=p.tune.ends+900;Whistle_ w=whistle();List<int> l=silence_(end);List<int> r=silence_(end);List<int> both=new List<int>();List<int> was=new List<int>();for(int h=0;h<FINGER_HOLES;h+=1){was.push(p.gap(h));}
+    int per=WHISTLE_STEPS/RATE_;int many=WHISTLE_STEPS/1000;List<int> gap=new List<int>(FINGER_HOLES,0);int blown=0;
+    for(int t=0;t<end;t+=1){int from=blown;p.tick();blown=p.speed;List<int> now=new List<int>();for(int h=0;h<FINGER_HOLES;h+=1){now.push(p.gap(h));}int sum=0;
+        for(int s=0;s<many;s+=1){for(int h=0;h<FINGER_HOLES;h+=1){gap[h]=was[h]+(now[h]-was[h])/many*s;}sum+=w.step(from+(blown-from)/many*s,gap);if(s%per==per-1){both.push(sum);sum=0;}}was=now;}
+    in_room(both,p3(qn(28,10),qn(16,10),qn(8,10)),true,l,r);
+    int most=1;for(int i=0;i<l.len();i+=1){most=m_max(most,m_max(m_abs(l[i]),m_abs(r[i])));}for(int i=0;i<l.len();i+=1){l[i]=l[i]*4096/most*3400;r[i]=r[i]*4096/most*3400;}
+    if(arg_write(0,wave16_stereo(l,r,RATE_))!=0){println("the file could not be written");return 1;}println($"{p.tune.l.len()} notes, {end/1000} seconds");return 0;}

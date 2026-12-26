@@ -12,6 +12,12 @@ import tempfile
 import sys
 import re
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 ROOT = Path(__file__).resolve().parents[2]
 MUTATIONS = [
     ("add-boundary", "ccam_core.cap",
@@ -118,7 +124,7 @@ def compile_and_run(directory, suite):
                     directory / suite], 180)
     if compiled.returncode != 0:
         raise RuntimeError(("test compilation failed", suite, compiled.stdout, compiled.stderr))
-    linked = run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w",
+    linked = run([CAPSTAN_LINK, "-O2", "-std=gnu11", "-w",
                   "-I", ROOT / "runtime", generated, "-o", exe], 180)
     if linked.returncode != 0:
         raise RuntimeError(("host compilation failed", suite, linked.stderr))
