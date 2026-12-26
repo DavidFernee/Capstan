@@ -17,7 +17,7 @@ export List<int> roots_(){List<int> l=new List<int>();for(int i=0;i<4096;i+=1){l
 export int quick_root(List<int> t,int n){if(n<4096){if(n<=0){return 0;}return t[n]>>6;}int k=0;int m=n;if(m>=17592186044416){m=m>>32;k=16;}if(m>=268435456){m=m>>16;k+=8;}if(m>=1048576){m=m>>8;k+=4;}if(m>=65536){m=m>>4;k+=2;}if(m>=16384){m=m>>2;k+=1;}if(m>=4096){m=m>>2;k+=1;}int r=(t[m]<<k)>>6;return (r+n/r)>>1;}
 export struct Cast { Carved f;List<int> near;       // the skin, and for each corner the tag of the bar beneath it
 }
-export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat;int fx;int fy;int fz;bool cut;int stout;List<int> wide;List<int> join_;List<int> pick;List<int> at_;int d;int near;Putty mass;At_ mf;int mu;int mg;List<int> all_who;List<int> who;
+export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat;int fx;int fy;int fz;bool cut;int stout;List<int> wide;List<int> join_;List<int> pick;List<int> at_;int d;int near;bool finely;Putty mass;At_ mf;int mu;int mg;List<int> all_who;List<int> who;
     // A thing worked in putty, such as a face, as one more group: its own frame, 1/32 mm to its millimetre, and the group it is.
     void hold(Putty m,At_ f,int u,int group){self.mass=m;self.mf=f;self.mu=u;self.mg=group;for(int o=0;o<m.l.len();o+=REC){self.all_who.push(o);}}
     // A place, 1/256 mm, in the putty's own 1024ths of a millimetre.
@@ -54,7 +54,7 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
         List<int> knit=self.knit;
         for(int g=ng-1;g>0;g-=1){int d=at_[g];if(d==FAR_){continue;}int o=g*6;int p=knit[o];int a=at_[p];if(a==FAR_){at_[p]=d;continue;}int gap=a-d;if(gap<0){gap=-gap;}int m=a;if(d<a){m=d;}int k=knit[o+4];
             if(gap<k){int dx=x-knit[o+1];int dy=y-knit[o+2];int dz=z-knit[o+3];int l=whole_root_(dx*dx+dy*dy+dz*dz);int reach=knit[o+5];if(l<reach){int w=(reach-l)*2048/reach;if(w>1024){w=1024;}k=k*w/1024;if(gap<k){int h=k-gap;m-=h*h/(4*k);}}}at_[p]=m;}
-        self.near=near;return at_[0];}
+        if(near>=1000&&!self.finely){near=near%1000;}self.near=near;return at_[0];}
     // The skin at `lift` above the clay, between lo and hi.
     Cast mould(int cell,int lift,P3 lo,P3 hi){
         int wide=cell*BLOCK_SIDE;int nx=(hi.x-lo.x)/wide+1;int ny=(hi.y-lo.y)/wide+1;int nz=(hi.z-lo.z)/wide+1;List<int> where=new List<int>(nx*ny*nz,-1);List<int> ids=new List<int>();
@@ -91,7 +91,7 @@ export struct Clay { List<int> b;List<int> knit;int group;int k;int tag;int flat
 }
 export int cell_at_(List<int> where,List<int> ids,int nx,int ny,int x,int y,int z){if(x<0||y<0||z<0){return -1;}int w=where[((z>>3)*ny+(y>>3))*nx+(x>>3)];if(w<0){return -1;}return ids[w+((z&7)*8+(y&7))*8+(x&7)];}
 export void size_up(Carved f){int x0=FAR_;int y0=FAR_;int z0=FAR_;int x1=-FAR_;int y1=x1;int z1=x1;for(int i=0;i<f.pos.len();i+=3){x0=m_min(x0,f.pos[i]);y0=m_min(y0,f.pos[i+1]);z0=m_min(z0,f.pos[i+2]);x1=m_max(x1,f.pos[i]);y1=m_max(y1,f.pos[i+1]);z1=m_max(z1,f.pos[i+2]);}f.lo=p3(x0,y0,z0);f.hi=p3(x1,y1,z1);}
-export Clay clay(){Clay c=new Clay{b:new List<int>(),knit:new List<int>(),group:0,k:640,tag:0,flat:1024,fx:0,fy:0,fz:0,cut:false,stout:1000,wide:new List<int>(),join_:new List<int>(),pick:new List<int>(),at_:new List<int>(),d:0,near:0,mass:putty(PUTTY_SKIN),mf:new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)},mu:32,mg:0,all_who:new List<int>(),who:new List<int>(),edge:new List<int>()};c.start(0,0,p3(0,0,0),0,1);return c;}
+export Clay clay(){Clay c=new Clay{b:new List<int>(),knit:new List<int>(),group:0,k:640,tag:0,flat:1024,fx:0,fy:0,fz:0,cut:false,stout:1000,wide:new List<int>(),join_:new List<int>(),pick:new List<int>(),at_:new List<int>(),d:0,near:0,finely:false,mass:putty(PUTTY_SKIN),mf:new At_{o:p3(0,0,0),x:p3(WHOLE,0,0),y:p3(0,WHOLE,0),z:p3(0,0,WHOLE)},mu:32,mg:0,all_who:new List<int>(),who:new List<int>(),edge:new List<int>()};c.start(0,0,p3(0,0,0),0,1);return c;}
 // Cuts a skin where g, one number a corner, passes zero, and keeps the side where it is below: a true edge, not a row of teeth.
 export Cast cut_along(Cast s,List<int> g){
     Carved f=s.f;Carved o=carved();for(int i=0;i<f.parts.len();i+=1){o.parts.push(f.parts[i]);}List<int> near=new List<int>();List<int> new_=new List<int>(g.len(),-1);Map<int> made=new Map<int>();List<int> poly=new List<int>();
