@@ -14,7 +14,7 @@ six kilometres of real track, with signals, speed limits, doors, a timetable and
   the carriages. Nobody is ever put on the tracks.
 - `web/world`: cuts track, bridges, platforms, buildings, water, trees and heights out of open maps into one file of 1.8 MB.
 - `web/world.js` gives those sides; `web/draw.js` and `web/shaders.js` draw them in WebGL 2 with three shadow maps; `web/train.js` places trains and signals; `web/sound.js` works the sound
-  out from speed, effort and where each axle is; `web/play.js` is the page. Sky, haze and finish are `../keel-live/light.js`.
+  out from speed, effort and where each axle is; `web/play.js` is the page. What the driver reads is Shroud's display (`examples/shroud/huds/rail.cap`), told how things stand by `web/display.js`. Sky, haze and finish are `../keel-live/light.js`.
 
 Sources are in [SOURCES.md](SOURCES.md), with what is real and what is made up.
 

@@ -5,6 +5,7 @@ Read or fetched on 25 and 26 December 2026.
 | What | Source |
 |---|---|
 | Track, platforms, bridges, roads, buildings' outlines and heights, water, fences, lamps | © OpenStreetMap contributors and [Overture Maps Foundation](https://overturemaps.org/), release 2026-12-16.0, [ODbL](https://opendatacommons.org/licenses/odbl/) |
+| The display's letters (Overpass) | © 2021 The Overpass Project Authors, SIL Open Font License 1.1 (`examples/shroud/huds/fonts/OFL-Overpass.txt`) |
 | Heights of the ground | [Copernicus DEM](https://registry.opendata.aws/copernicus-dem/) © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved |
 | Trees: where and how high | [Canopy height](https://registry.opendata.aws/dataforgood-fb-forests/) © Meta and World Resources Institute, CC BY 4.0 |
 | Surfaces and tree models | [Poly Haven](https://polyhaven.com/), CC0. The ballast is made in `web/stuffs.py` |
