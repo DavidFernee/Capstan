@@ -1,0 +1,96 @@
+// Keel swan: apart_from. No arm, hand, leg or foot of hers goes through another.
+//
+//   Shape_ k=shape_of(body);   k.crossings(rig,every)   what is in what, and how deep
+//
+// lib/limits of keel-athletes has a body as seventeen rods, each as thick at one end as at the other. That is right for finding what nobody can do, and too rough for a dance on the tips of the toes, where the shins
+// pass each other with the width of a finger between them: a shin that is as thick at the ankle as half way up is in the other one at every step. So here each limb is as thick as this body is there, and
+// there: measured off her own clay at nine places along it and in sixteen directions round it.
+const int ALONG_=9;const int ROUND_IT_=16;                    // upper arm, forearm, hand, thigh, shin and foot come in that order, left then right; the thigh and upper arm are counted from a little way down
+const int KINDS=6;export const int PARTS_SEEN=12;
+export const List<string> PART_NAMES=part_names_();
+List<string> part_names_(){List<string> l=new List<string>();for(int s=0;s<2;s+=1){string a="left ";if(s==1){a="right ";}l.push(a+"upper arm");l.push(a+"forearm");l.push(a+"hand");l.push(a+"thigh");l.push(a+"shin");l.push(a+"foot");}return l;}
+// A part of her: its line from a to b, the two ways across it, and where its table of thicknesses begins.
+export struct Part_ { P3 a;P3 b;P3 across;P3 front;int from; }
+export struct Meets_ { int one;int two;int deep;int s;int t;int far;P3 away; }
+export struct Shape_ { Physique b;List<int> thick;int per;List<int> skirt_out;List<int> skirt_high;                // skirt: how far out from the middle of the hips and how high each ring of it lies, when nothing touches it
+    // How far a place in the frame of the hips is under the skirt, and nothing if it is over it or outside.
+    int under_skirt(P3 q){int out=whole_root_(q.x*q.x+q.z*q.z);List<int> l=self.skirt_out;int n=l.len();if(out>=l[n-1]){return 0;}int k=0;while(k<n-2&&l[k+1]<out){k+=1;}int u=m_clamp((out-l[k])*1024/m_max(l[k+1]-l[k],1),0,1024);return m_max(self.skirt_high[k]+(self.skirt_high[k+1]-self.skirt_high[k])*u/1024-q.y,0);}
+    // Where each part is with her in this rig.
+    List<Part_> limbs(Rig r){List<Part_> l=new List<Part_>();int p=self.per;for(int s=0;s<2;s+=1){for(int k=0;k<KINDS;k+=1){At_ f=frame_seen_(r,s,k);l.push(new Part_{a:line_seen_(r,self.b,s,k,0),b:line_seen_(r,self.b,s,k,1024),across:f.x,front:f.z,from:(s*KINDS+k)*ALONG_*ROUND_IT_});}if(p<1){break;}}
+        for(int s=0;s<2;s+=1){Part_ e=l[s*KINDS+5];e.front=r.foot[s].y;}return l;}
+    int thick_at(Part_ l,int t,P3 way_){int x=dot_(way_,l.across)>>10;int z=dot_(way_,l.front)>>10;int a=eighth_turns_(x,z);int j=t*(ALONG_-1);int j0=m_min(j>>10,ALONG_-2);int u=j-j0*1024;int a0=a>>10;int v=a&1023;int o=l.from+j0*ROUND_IT_;List<int> k=self.thick;int p=k[o+a0]+(k[o+(a0+1)%ROUND_IT_]-k[o+a0])*v/1024;int q=k[o+ROUND_IT_+a0]+(k[o+ROUND_IT_+(a0+1)%ROUND_IT_]-k[o+ROUND_IT_+a0])*v/1024;return p+(q-p)*u/1024;}
+    // Every pair that is nearer than `near` lets it, the deepest place of each.
+    List<Meets_> meets(Rig r,int near){List<Part_> l=self.limbs(r);List<Meets_> o=new List<Meets_>();for(int i=0;i<PARTS_SEEN;i+=1){for(int j=i+1;j<PARTS_SEEN;j+=1){if(never_mind_(i,j)){continue;}Part_ a=l[i];Part_ c=l[j];if(rods_apart_(a.a,a.b,c.a,c.b)>150*self.per){continue;}Meets_ m=new Meets_{one:i,two:j,deep:-(1<<30),s:0,t:0,far:0,away:p3(0,0,0)};
+                for(int e=0;e<=24;e+=1){int s=e*1024/24;P3 q=partly_to(a.a,a.b,s);int t=nearest_on_(c,q);self.try_(m,a,c,s,t);P3 w=partly_to(c.a,c.b,s);self.try_(m,a,c,nearest_on_(a,w),s);}if(m.deep>near){o.push(m);}}}return o;}
+    void try_(Meets_ m,Part_ a,Part_ c,int s,int t){P3 d=less(partly_to(a.a,a.b,s),partly_to(c.a,c.b,t));int far=whole_root_(d.x*d.x+d.y*d.y+d.z*d.z);P3 n=p3(0,0,WHOLE);if(far>0){n=p3(d.x*WHOLE/far,d.y*WHOLE/far,d.z*WHOLE/far);}int deep=self.thick_at(a,s,less_(n))+self.thick_at(c,t,n)-far;if(deep>m.deep){m.deep=deep;m.s=s;m.t=t;m.far=far;m.away=n;}}
+}
+int nearest_on_(Part_ l,P3 q){P3 d=less(l.b,l.a);P3 e=less(q,l.a);return m_clamp((e.x*d.x+e.y*d.y+e.z*d.z)*1024/m_max(d.x*d.x+d.y*d.y+d.z*d.z,1),0,1024);}
+// Which way (x,z) points, in 1024ths of a sixteenth of a turn from x towards z.
+int eighth_turns_(int x,int z){int ax=m_abs(x);int az=m_abs(z);if(ax+az==0){return 0;}int a=0;if(ax>=az){int q=az*1024/ax;a=q*(1331-q*307/1024)/1024*2;}else{int q=ax*1024/az;a=4096-q*(1331-q*307/1024)/1024*2;}if(x<0){a=8192-a;}if(z<0){a=16384-a;}return a&16383;}
+At_ frame_seen_(Rig r,int s,int k){if(k==0){return r.upper[s];}if(k==1){return r.fore[s];}if(k==2){return r.hand[s];}if(k==3){return r.thigh[s];}if(k==4){return r.shin[s];}return r.foot[s];}
+// Along each part, 0 at the end nearer the trunk and 1024 at the other. The foot's line runs from the heel to the tip of the shoe.
+P3 line_seen_(Rig r,Physique b,int s,int k,int t){int h=b.tall*PER_MM;At_ f=frame_seen_(r,s,k);if(k==0){return f.put(0,-r.arm*(256+t*3/4)/1024,0);}if(k==1){return f.put(0,-r.forearm*t/1024,0);}if(k==2){return f.put(0,-h*105/1000*t/1024,0);}if(k==3){return f.put(0,-r.leg*(256+t*3/4)/1024,0);}if(k==4){return f.put(0,-r.shank*t/1024,0);}
+    P3 heel=p3(0,-h*22/1000,-h*18/1000);P3 tip=fit_of(b,s).tip;tip=p3(tip.x,tip.y,tip.z-12*PER_MM);return f.put(heel.x+(tip.x-heel.x)*t/1024,heel.y+(tip.y-heel.y)*t/1024,heel.z+(tip.z-heel.z)*t/1024);}
+// Parts that are joined, and both hands, which may lie on each other as they please: her fingers are told apart nowhere here.
+bool never_mind_(int i,int j){int s=i/KINDS;int e=j/KINDS;int a=i%KINDS;int b=j%KINDS;if(s==e){return a/3==b/3;}return a==3&&b==3;}
+export Shape_ shape_of(Physique b){Rig r=rigged(b,toes_down());lay_fingers(b,r);Clay q=body_clay(b,r);q.all_bars();int per=PER_MM*(b.tall*1000/1750)/1000;Shape_ o=new Shape_{b:b,thick:new List<int>(),per:per,skirt_out:new List<int>(),skirt_high:new List<int>()};Tutu sk=tutu(q,b,r);for(int j=0;j<RINGS;j+=1){int sum=0;for(int a=0;a<AROUND;a+=1){int c=(j*AROUND+a)*3;sum+=whole_root_(sk.rest[c]*sk.rest[c]+sk.rest[c+2]*sk.rest[c+2]);}o.skirt_out.push(sum/AROUND);o.skirt_high.push(sk.rest[j*AROUND*3+1]);}List<Part_> l=o.limbs(r);
+    for(int k=0;k<PARTS_SEEN;k+=1){Part_ e=l[k];int kind=k%KINDS;for(int j=0;j<ALONG_;j+=1){P3 mid=partly_to(e.a,e.b,j*1024/(ALONG_-1));for(int a=0;a<ROUND_IT_;a+=1){int t=a*WHOLE_TURN/ROUND_IT_;int c=turn_cosine_(t);int s=turn_sine_(t);
+                // A hand is flat: half as thick as a finger is wide, and more at the thumb's end of the palm. A shoe has satin round the foot and a box at the toe that is broader than they are.
+                if(kind==2){int wide=(38-j*2)*per;int flat=(14-j)*per;int x=m_abs(c)>>10;int z=m_abs(s)>>10;o.thick.push(wide*flat/m_max(whole_root_((wide*x/1024)*(wide*x/1024)+(flat*z/1024)*(flat*z/1024)),1));continue;}
+                P3 w=along_by(p3(0,0,0),e.across,c);w=one_long(p3((e.across.x*(c>>10)+e.front.x*(s>>10))>>10,(e.across.y*(c>>10)+e.front.y*(s>>10))>>10,(e.across.z*(c>>10)+e.front.z*(s>>10))>>10));
+                int out=2*per;for(int more=0;more<40;more+=1){P3 p=along_by(mid,w,out);int d=q.look(p.x,p.y,p.z)/FINE_;if(d>-per/4){break;}out+=m_max(-d*9/10,per/4);if(out>120*per){break;}}if(out<14*per){out=24*per;}int extra=per;if(kind==5){extra=4*per;if(j>=6){out=m_max(out,17*per);}}o.thick.push(out+extra);}}}
+    return o;}
+
+// MENDING A DANCE.     parted(dance,body,fit,shape,goes)
+//
+// Takes a dance that has just been read and moves arms, hands, legs and feet out of each other, by no more than it takes and never suddenly. What is moved is written back into the dance itself, so whoever
+// dances it afterwards, in a film or live, has it too.
+//   Which way: two limbs that cross are told apart by which was in front, or above, in the second and a half round about (six for two arms, that cross and flutter), and go back to that side even from beyond each other's middle.
+//   Arms: elbow and wrist are carried out of the way over half a second before and after. An arm gives way to a leg; two arms share it.
+//   Legs: a foot that is down has its place moved for as long as it stands there, so that it still does not slide. One in the air goes round.
+const int GIVES=5;const int OVER_NET=45;const int BEFORE=25;const int ABOUT_THEN=38;const int FOR_ARMS=160;                      // mm that skin gives; moments, a fiftieth of a second each
+struct Pushes_ { List<int> l;
+    P3 at_(int i){return p3(self.l[i*3],self.l[i*3+1],self.l[i*3+2]);}
+    void most(int i,P3 way_,int by){P3 a=along_by(p3(0,0,0),way_,by);P3 was=self.at_(i);if(a.x*a.x+a.y*a.y+a.z*a.z>was.x*was.x+was.y*was.y+was.z*was.z){self.put_(i,a);}}
+    void put_(int i,P3 a){self.l[i*3]=a.x;self.l[i*3+1]=a.y;self.l[i*3+2]=a.z;}
+    // The same, begun before and let go after: `wide` moments to either side, sixty-fourths of each push.
+    P3 spread(int i,int n,int wide){int x=0;int y=0;int z=0;int all_=0;int top=0;for(int e=-wide;e<=wide;e+=1){int j=i+e;if(j<0||j>=n){continue;}P3 a=self.at_(j);if(a.x==0&&a.y==0&&a.z==0){continue;}int w=slow_in_((wide+1-m_abs(e))*1024/(wide+1));x+=a.x*w;y+=a.y*w;z+=a.z*w;all_+=w;top=m_max(top,w);}if(all_==0){return p3(0,0,0);}return p3(x/all_*top/1024,y/all_*top/1024,z/all_*top/1024);}
+}
+Pushes_ no_pushes_(int n){return new Pushes_{l:new List<int>(n*3,0)};}
+Pushes_ half_of_(Pushes_ p,int n,int s){List<int> l=new List<int>();for(int i=s*n*3;i<(s+1)*n*3;i+=1){l.push(p.l[i]);}return new Pushes_{l:l};}
+void way_put_(Dance d,int i,int s,int k,P3 v){int o=i*MOMENT+13+s*27+k*3;d.n[o]=(v.x*64000)>>20;d.n[o+1]=(v.y*64000)>>20;d.n[o+2]=(v.z*64000)>>20;}
+P3 both_added_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
+// One go. Says how many moments still had something in something else, and how deep.
+int parted_once_(Dance d,Physique b,List<Fit> fit,Shape_ k){int n=d.moments();Dance e=new Dance{n:new List<int>(),mend:new List<int>(),rate:d.rate};for(int i=0;i<d.n.len();i+=1){e.n.push(d.n[i]);}e.on(b,fit);
+    List<Rig> rigs=new List<Rig>();List<List<Meets_>> found=new List<List<Meets_>>();int groups=16;List<int> sums=new List<int>((n+1)*groups*3,0);int worst=0;int bad=0;int bad_trunk=0;int in_net=0;int give=GIVES*k.per;
+    for(int i=0;i<n;i+=1){Rig r=placed(b,e.at(e.n[i*MOMENT]),fit);rigs.push(r);List<Meets_> l=k.meets(r,-10*k.per);found.push(l);int o=i*groups*3;for(int c=0;c<groups*3;c+=1){sums[o+groups*3+c]=sums[o+c];}int in_=0;
+        for(int m=0;m<l.len();m+=1){Meets_ q=l[m];in_=m_max(in_,q.deep);int g=o+groups*3+(q.one/3*4+q.two/3)*3;int w=q.far/k.per;sums[g]=sums[g]+(q.away.x>>8)*w;sums[g+1]=sums[g+1]+(q.away.y>>8)*w;sums[g+2]=sums[g+2]+(q.away.z>>8)*w;}if(in_>give+k.per){bad+=1;}worst=m_max(worst,in_);}
+    Pushes_ elbows=no_pushes_(n*2);Pushes_ wrists=no_pushes_(n*2);Pushes_ feet=no_pushes_(n*2);
+    for(int i=0;i<n;i+=1){List<Meets_> l=found[i];
+        for(int m=0;m<l.len();m+=1){Meets_ q=l[m];int g=(q.one/3*4+q.two/3)*3;int about=ABOUT_THEN;if(g==6){about=FOR_ARMS;}int a=m_max(i-about,0)*groups*3;int c=m_min(i+about,n)*groups*3;P3 side=p3(sums[c+g]-sums[a+g],sums[c+g+1]-sums[a+g+1],sums[c+g+2]-sums[a+g+2]);side=one_long(p3(side.x>>4,side.y>>4,side.z>>4));P3 away=q.away;int by=q.deep-give;if(dot_(away,side)<0){away=less_(away);by+=2*q.far;}if(by<=0){continue;}by+=k.per;
+            bool leg1=q.one%KINDS>2;bool leg2=q.two%KINDS>2;for(int which=0;which<2;which+=1){int part=q.one;int s=q.s;bool other=leg2;bool own=leg1;P3 w=away;if(which==1){part=q.two;s=q.t;w=less_(away);other=leg1;own=leg2;}int kind=part%KINDS;int side_=part/KINDS;
+                int share=by/2;if(own&&!other){continue;}if(other&&!own){share=by;}
+                if(own){int o=M_FEET+side_*3;int o2=M_FEET+3-side_*3;bool up=d.n[i*MOMENT+o]==DOWN_NOT;bool up2=d.n[i*MOMENT+o2]==DOWN_NOT;if(up&&!up2){share=by*6/10;}if(up2&&!up){share=by*4/10;}int f=1024;if(kind==3){f=(256+s*3/4)/2;}if(kind==4){f=512+s/2;}if(!up){w=one_long(p3(w.x,0,w.z));}feet.most(side_*n+i,w,share*1024/m_max(f,480));continue;}
+                if(kind==0){elbows.most(side_*n+i,w,share*1024/m_max(256+s*3/4,360));}if(kind==1){int u=1024-s;int all_=m_max((u*u+s*s)>>10,1);elbows.most(side_*n+i,w,share*u/all_);wrists.most(side_*n+i,w,share*s/all_);}if(kind==2){wrists.most(side_*n+i,w,share);elbows.most(side_*n+i,w,share/3);}}}
+        // Nor into her head or her trunk, which lib/limits' rods are good enough for. A hand keeps a net's breadth from her hips.
+        List<BodyRod> rods=body_rods_of(b,rigs[i]);for(int s=0;s<2;s+=1){for(int f=0;f<3;f+=1){for(int t=0;t<5;t+=1){if(t==3||(f==0&&t!=4)){continue;}BodyRod p=rods[5+s*6+f];P3 out=rigs[i].chest.z;Nearing_ q=near_rods_(p,rods[t],out);int let_in=12*k.per;if(t==4){let_in=6*k.per;}if(t==0){let_in=-4*k.per;}int by=p.rad+rods[t].rad-q.far-let_in;if(by<=0){continue;}bad_trunk+=1;
+            if(f==0){elbows.most(s*n+i,q.away,by*1024/m_max(q.s,400));}if(f==1){int u=1024-q.s;int all_=m_max((u*u+q.s*q.s)>>10,1);elbows.most(s*n+i,q.away,by*u/all_);wrists.most(s*n+i,q.away,by*q.s/all_);}if(f==2){wrists.most(s*n+i,q.away,by);elbows.most(s*n+i,q.away,by/3);}}}}
+        // Low arms are held round, over the skirt and out in front of it, as anybody's are who wears one: a forearm or a hand that is under where it lies goes up and out, or straight out if that is less.
+        At_ pel=rigs[i].pelvis;if(pel.y.y>WHOLE*8/10){for(int s=0;s<2;s+=1){for(int t=0;t<4;t+=1){P3 at_=rigs[i].fore[s].put(0,-rigs[i].forearm/2,0);if(t>0){at_=rigs[i].hand[s].put(0,-(t-1)*75*k.per,0);}P3 rel=less(at_,pel.o);P3 q=p3(dot_(rel,pel.x),dot_(rel,pel.y)-OVER_NET*k.per,dot_(rel,pel.z));int by=k.under_skirt(q);if(by<=0){continue;}int out=m_max(whole_root_(q.x*q.x+q.z*q.z),1);int left=k.skirt_out[RINGS-1]-out+k.per;P3 to=p3(0,WHOLE*85/100,0);int go=by*85/100;int flat=WHOLE*53/100;if(left<go){to=p3(0,0,0);go=left;flat=WHOLE;}
+                P3 way_=p3(q.x*flat/out,to.y,q.z*flat/out);P3 w=one_long(p3((pel.x.x*(way_.x>>10)+pel.y.x*(way_.y>>10)+pel.z.x*(way_.z>>10))>>10,(pel.x.y*(way_.x>>10)+pel.y.y*(way_.y>>10)+pel.z.y*(way_.z>>10))>>10,(pel.x.z*(way_.x>>10)+pel.y.z*(way_.y>>10)+pel.z.z*(way_.z>>10))>>10));in_net+=1;
+                wrists.most(s*n+i,w,go);elbows.most(s*n+i,w,go/2);}}}
+        // Nor through the floor.
+        List<Part_> all_=k.limbs(rigs[i]);for(int s=0;s<2;s+=1){for(int f=0;f<3;f+=1){Part_ p=all_[s*KINDS+f];for(int t=0;t<2;t+=1){P3 at_=p.a;if(t==1){at_=p.b;}int under=k.thick_at(p,t*1024,p3(0,-WHOLE,0))-at_.y;if(under<=k.per){continue;}P3 up=p3(0,WHOLE,0);if(f==0){if(t==1){elbows.most(s*n+i,up,under);}}else if(f==1&&t==0){elbows.most(s*n+i,up,under);}else{wrists.most(s*n+i,up,under);}}}}}
+    for(int s=0;s<2;s+=1){Pushes_ el=half_of_(elbows,n,s);Pushes_ wr=half_of_(wrists,n,s);Pushes_ ft=half_of_(feet,n,s);
+        for(int i=0;i<n;i+=1){P3 a=el.spread(i,n,BEFORE);P3 c=wr.spread(i,n,BEFORE);if(a.x==0&&a.y==0&&a.z==0&&c.x==0&&c.y==0&&c.z==0){continue;}Rig r=rigs[i];P3 so=r.upper[s].o;P3 el_=kept_long_(so,along_part_(r.fore[s].o,a),r.arm);P3 wr_=kept_long_(el_,along_part_(r.hand[s].o,c),r.forearm);P3 fore=one_long(less(wr_,el_));P3 old=less_(r.fore[s].y);
+            Moment m=d.line(i);P3 h=carried_round_(m.way_at(s,2),old,fore);P3 pm=carried_round_(m.way_at(s,3),old,fore);way_put_(d,i,s,0,one_long(less(el_,so)));way_put_(d,i,s,1,fore);way_put_(d,i,s,2,one_long(h));way_put_(d,i,s,3,one_long(pm));}
+        // Feet: first each time one is down, all of it alike, and like the times before and after it; then those in the air.
+        int o=M_FEET+s*3;List<int> from=new List<int>();List<int> to=new List<int>();List<P3> by=new List<P3>();int i=0;while(i<n){if(d.n[i*MOMENT+o]==DOWN_NOT){i+=1;continue;}int j=i;P3 most=p3(0,0,0);int len=0;while(j<n&&d.n[j*MOMENT+o]!=DOWN_NOT){P3 q=ft.at_(j);int l=q.x*q.x+q.z*q.z;if(l>len){len=l;most=p3(q.x,0,q.z);}j+=1;}from.push(i);to.push(j);by.push(most);i=j;}
+        for(int c=0;c<from.len();c+=1){P3 q=by[c];int x=q.x*2;int z=q.z*2;int w=2;if(c>0&&from[c]-to[c-1]<20){x+=by[c-1].x;z+=by[c-1].z;w+=1;}if(c+1<from.len()&&from[c+1]-to[c]<20){x+=by[c+1].x;z+=by[c+1].z;w+=1;}int legs=rigs[0].leg+rigs[0].shank;x=x*1000/legs/w;z=z*1000/legs/w;for(int j=from[c];j<to[c];j+=1){d.n[j*MOMENT+o+1]=d.n[j*MOMENT+o+1]+x;d.n[j*MOMENT+o+2]=d.n[j*MOMENT+o+2]+z;}}
+        i=0;while(i<n){if(d.n[i*MOMENT+o]!=DOWN_NOT){i+=1;continue;}int j=i;while(j<n&&d.n[j*MOMENT+o]==DOWN_NOT){j+=1;}for(int c=i;c<j;c+=1){int near_=1<<20;if(i>0){near_=c-i+1;}if(j<n){near_=m_min(near_,j-c);}P3 q=ft.spread(c,n,8);if(q.x==0&&q.y==0&&q.z==0){continue;}int w=slow_in_(near_*1024/6);Rig r=rigs[c];Moment m=d.line(c);P3 th=m.way_at(s,4);P3 sh=m.way_at(s,5);P3 kn=along_by(p3(0,0,0),th,r.leg);P3 an=along_by(kn,sh,r.shank);q=p3(q.x*w/1024,q.y*w/1024,q.z*w/1024);
+                P3 kn2=kept_long_(p3(0,0,0),p3(kn.x+q.x/2,kn.y+q.y/2,kn.z+q.z/2),r.leg);way_put_(d,c,s,4,one_long(kn2));way_put_(d,c,s,5,one_long(less(both_added_(an,q),kn2)));}i=j;}}
+    println($"{bad} moments, {worst/k.per} mm; near trunk or head {bad_trunk}, in the skirt {in_net}");return bad;}
+P3 along_part_(P3 a,P3 by){return p3(a.x+by.x*3/4,a.y+by.y*3/4,a.z+by.z*3/4);}
+export int parted(Dance d,Physique b,List<Fit> fit,Shape_ k,int goes){int bad=0;for(int i=0;i<goes;i+=1){bad=parted_once_(d,b,fit,k);if(bad==0){break;}}return bad;}
+// A dance as text again, the same as dance_from takes.
+export List<string> dance_lines(Dance d){List<string> l=new List<string>();int n=d.moments();for(int i=0;i<n;i+=1){List<string> w=new List<string>();for(int c=0;c<MOMENT;c+=1){int by=finer_(c);int v=d.n[i*MOMENT+c];int half=by/2;if(v<0){half=-half;}w.push($"{(v+half)/by}");}l.push(join(w," "));}return l;}

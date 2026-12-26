@@ -11,6 +11,12 @@ void face_kept(Tally_ t,Physique b,Dance d,List<Fit> fit){int wide=0;int blinks=
         if(m_abs(m.aside-was.aside)+m_abs(m.up-was.up)<=12){still+=1;}most=m_max(most,m_abs(m.breath-was.breath));deep=m_max(deep,m.breath);was=m;}
     println($"    eyes turn {wide/10} degrees at most and rest in {still*100/m_max(frames,1)} of 100 pictures; {blinks} blinks; breath {deep} of 1024 at its fullest, {most} at most between two pictures; at the end lids {m.does[DOES_SHUT]}, breath {m.breath}");
     t.ask(sound&&wide<=280,"eyes turn no further than 28 degrees, and the face is asked for nothing it cannot do");t.ask(still*2>frames,"her eyes rest more than they move");t.ask(most<200,"her breath comes and goes evenly");t.ask(m.does[DOES_SHUT]>=1000&&m.breath==0,"at the end her eyes are shut and she has stopped breathing");}
+// How far any point of the skirt goes in 20 ms. Her legs once flung it 77 cm.
+void calm(Tally_ t,Tutu skirt,Physique b,Dance d,List<Fit> fit){skirt.settle(placed(b,d.at(0),fit));int far=0;int when_=0;for(int ms=0;ms<=d.lasts();ms+=20){List<int> was=same_again(skirt.x);skirt.on(placed(b,d.at(ms),fit),20);for(int i=0;i<was.len();i+=3){int go=far_apart(p3(was[i]/128,was[i+1]/128,was[i+2]/128),p3(skirt.x[i]/128,skirt.x[i+1]/128,skirt.x[i+2]/128));if(go>far){far=go;when_=ms;}}}
+    println($"    the skirt goes {far/PER_MM} mm in 20 ms at most, at {when_} ms");t.ask(far<=80*PER_MM,"the skirt is moved and not flung, by no more than 80 mm in 20 ms");}
+// Her arms, hands, legs and feet are out of each other, by her own shape (lib/apart_from). Skin gives about 5 mm. A dance that has not been through programs/mend had 80 mm here.
+void apart(Tally_ t,Physique b,Dance d,List<Fit> fit){Shape_ k=shape_of(b);int deep=0;int when_=0;int many=0;string what="";for(int ms=0;ms<=d.lasts();ms+=20){List<Meets_> l=k.meets(placed(b,d.at(ms),fit),8*PER_MM);if(l.len()>0){many+=1;}for(int i=0;i<l.len();i+=1){if(l[i].deep>deep){deep=l[i].deep;when_=ms;what=$"{PART_NAMES[l[i].one]} and {PART_NAMES[l[i].two]}";}}}
+    println($"    {many} moments with one part more than 8 mm in another; the deepest {deep/PER_MM} mm at {when_} ms, {what}");t.ask(deep<=20*PER_MM,"no arm, hand, leg or foot is in another by more than 20 mm");}
 // How suddenly she moves: the most that hips, head and hands change their speed from one line of the dance to the next, 20 ms apart, in tenths of a mm. A foot takes the floor
 // and leaves it seven times a second, so feet and knees are told and not judged.
 void evenly(Tally_ t,Physique b,Dance d,List<Fit> fit){List<P3> one=new List<P3>();List<P3> two=new List<P3>();List<int> most=new List<int>(5,0);List<int> when_=new List<int>(5,0);
@@ -34,4 +40,4 @@ int main(){Tally_ t=new Tally_{bad:0};Dance d=new Dance{n:new List<int>(),mend:n
     println($"    lowest of any knee or toe, from the floor: {lowest*10/PER_MM} tenths of a mm");t.ask(lowest>=-3*PER_MM,"no knee or toe is under the floor by more than 3 mm, whether it is said to be down or not");
     t.ask(into>=0,"no point of the skirt's sheet is inside a leg or an arm");t.ask(low>=0,"nor under the floor");
     t.ask(trees_agree(skirt,placed(b,d.at(0),fit),placed(b,d.at(d.lasts()),fit)),"a tree of boxes fitted to a new pose finds what a fresh one finds");
-    evenly(t,b,d,fit);face_kept(t,b,d,fit);t.ask(downs>0,"and there were feet to measure");if(t.bad>0){return 1;}return 0;}
+    calm(t,skirt,b,d,fit);apart(t,b,d,fit);evenly(t,b,d,fit);face_kept(t,b,d,fit);t.ask(downs>0,"and there were feet to measure");if(t.bad>0){return 1;}return 0;}

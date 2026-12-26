@@ -9,6 +9,8 @@ export struct Dancer { MovingPerson w;Acting act;Mood mood;List<Fit> fit;Physiqu
     // Everything carried by her bones, and the skin about her shoulders drawn smooth (lib/supple).
     List<Carved> settled_on(Rig r){MovingPerson w=self.w;if(self.give.len()==0){for(int i=0;i<w.l.len();i+=1){if(bare(w.l[i].f)){self.give.push(supple(w.l[i],w.rest));}else{self.give.push(unmoved());}}}
         w.rig=r;List<int> m=moves_between(w.rest,r);List<int> by=giving(w.b,w.rest,r);for(int i=0;i<self.act.l.len();i+=1){Borne_ e=w.l[self.act.l[i].item];e.now_pos.clear();e.now_nor.clear();}
+        // What breathes was moved by her breath too, and all of it has to start from where it is now, or her skin breathes and the bodice over it does not.
+        for(int i=0;i<self.act.airy.len();i+=1){if(self.act.airy[i].len()>0){w.l[i].now_pos.clear();w.l[i].now_nor.clear();}}
         List<Carved> o=new List<Carved>();for(int i=0;i<w.l.len();i+=1){Carved f=w.l[i].given_way(m,by);self.give[i].ease(f,w.l[i],m);o.push(f);}return o;}
     // Everything she is and wears, in a rig, for a camera. The tutu is where its own movement has brought it.
     void enter(Camera_ c,Rig r){lay_fingers(self.b,r);self.act.play(self.w,self.mood);List<Carved> l=self.settled_on(r);l.push(self.t.nets());l.push(self.t.feathers());
@@ -50,6 +52,8 @@ Borne_ under_bodice(Borne_ e,Sharer s,Clay slip,Rig r,Physique b,int per){int sy
 void gives_like(Borne_ under,Borne_ over){List<int> a=under.f.pos;List<int> b=over.f.pos;int n=b.len()/3;List<List<int>> has=new List<List<int>>();for(int i=0;i<n;i+=1){has.push(new List<int>());}
     for(int i=0;i<a.len();i+=3){int best=1<<40;int who=0;for(int k=0;k<b.len();k+=3){int y=b[k+1]-a[i+1];int d=y*y;if(d>=best){continue;}int x=b[k]-a[i];int z=b[k+2]-a[i+2];d+=x*x+z*z;if(d<best){best=d;who=k/3;}}has[who].push(i);}
     // Borne by one bone alone, it was taken for a hard thing, which gives nowhere.
+    // Where it lay when its old ways of giving were tried is forgotten with them, or it stays there.
+    under.moved_by.clear();under.now_pos.clear();under.now_nor.clear();
     while(under.gives.len()<over.gives.len()){under.gives.push(new List<int>());}
     for(int t=0;t<over.gives.len();t+=1){List<int> from=over.gives[t];List<int> to=new List<int>();for(int k=0;k<from.len();k+=7){List<int> l=has[from[k]/3];for(int i=0;i<l.len();i+=1){to.push(l[i]);for(int c=1;c<7;c+=1){to.push(from[k+c]);}}}under.gives[t]=to;}}
 // A place brought in, level, until it is no more than `lift` outside a clay.
@@ -98,8 +102,6 @@ Carved above(Carved f,At_ hips,int y){Carved o=carved();o.parts=f.parts;o.pos=f.
 // Her build is `dancer_of`, held against tapes of professionals: ten women of the Cuban National Ballet (161.9 cm, 48.9 kg: chest 76.7, waist 60.7, hips 83.9, tensed arm 22.5 cm)
 // and thirty of the Croatian (163.5 to 165.6 cm: thigh 52, calf 34 to 35 cm).
 export Physique dancing_body(){Physique b=dancer_of(1650,49,27);b.own=0;b.melanin=60;return b;}
-// The stocking at the edge of a shoe goes with the shoe, and not partly with the shin, or it would be pushed out through the heel when she points her foot.
-void held_in(Borne_ e,Physique b,Rig r){int per=PER_MM*(b.tall*1000/1750)/1000;int fl=b.tall*152/1000*PER_MM;for(int i=0;i<2;i+=1){Borne_ t=borne_whole(e.f,FIRST_SIDE+i*SIDE_BONES+IN_FOOT);for(int k=0;k<e.bone.len();k+=4){P3 p=corner_(e.f,k/4);if(far_apart(p,r.foot[i].o)>far_apart(p,r.foot[1-i].o)){continue;}P3 q=r.foot[i].back(p);int w=1024-smooth_((q.y-shoe_edge(q.x,q.z,fl,per)-5*per)*1024/(22*per));if(w>0&&m_abs(q.z)<200*per){mixed(e,k,t,w);}}}}
 // What she puts on over her skin, but for the skirt and the headdress: the tights first.
 export List<Borne_> costume(Clay q,Physique b,Rig r,int coarse){int per=PER_MM*(b.tall*1000/1750)/1000;Clay slip=armless(q,b,r);slip.all_bars();Sharer s=sharer(b,r);List<Borne_> l=new List<Borne_>();coarse=m_max(coarse,1000);
     Carved legs=in_shoes(tights(q,r,per,HOSE,coarse),b,r);drawn_over_knees(legs,r,per);faced_again(legs);Borne_ hose=borne_by(s,legs);held_in(hose,b,r);arch(hose.f,r,per);l.push(hose);l.push(by_the_trunk(s,bodice(slip,b,r,per,coarse)));l.push(by_the_trunk(s,neck_feathers(slip,b,r,per)));l.push(by_the_trunk(s,piping(slip,b,r,per)));
