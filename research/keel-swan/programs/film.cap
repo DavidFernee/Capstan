@@ -1,6 +1,7 @@
 // The dance on the stage.     film FROM TO EVERY SAMPLES WIDE COARSE SHOT FACE
-// Reads dance.txt, a movement file (lib/placed), and writes f00000.png and on, frames FROM to TO of 25 a second, EVERY so many of them.
+// Reads dance.txt, a movement file (lib/placed), and writes f00000.png and on, frames FROM to TO of 50 a second, EVERY so many of them.
 // SHOT 0 follows the film's own plan; 1 the whole stage from the stalls, 2 her whole figure, 3 nearer, 5 her head and arms, 4 the house and the stage from the front of the circle.
+const int APART=20;        // milliseconds from one picture to the next: 50 a second. At 25 her steps on pointe, seven a second, went by in three pictures each
 int upto_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 string five_digits(int n){string s=$"{n}";while(s.len()<5){s=$"0{s}";}return s;}
 export struct Shot { P3 from;P3 to;int lens; }
@@ -14,11 +15,11 @@ Shot shot_of(int which,P3 her,P3 slow_,P3 head){int x=slow_.x/PER_MM;int z=slow_
 int main(){List<Tainted> l=args(8,8,60);if(l.len()!=8){return 2;}int a=upto_(l[0],20000);int z=upto_(l[1],20000);int every=upto_(l[2],1000);int n=upto_(l[3],1024);int wide=upto_(l[4],3840);int coarse=upto_(l[5],3000);int shot=upto_(l[6],5);int face=upto_(l[7],5000);
     if(a<0||z<0||every<1||n<1||wide<64||coarse<500||shot<0||face<0){return 2;}
     if(let here=host_start_directory("read,write,create")){if(let text=dir_read(here,"dance.txt",67108864)){Dance dance=dance_from(text);if(dance.moments()==0){return 3;}
-        Paints p=paints();Dancer d=dancer_kept(here,p,face,coarse);d.middle_=dance.middle();Hanging h=plain_stage();Camera_ c=camera_at(spot_mm(0,0,9000),spot_mm(0,0,0),50,0,p);hang(c,h);Playhouse regent=playhouse(here);regent.stand_in(c);c.shining=260;c.powder=340;c.glow_r=20;c.glow_g=24;c.glow_b=34;int scene=c.l.len();int at_=m_max(a-50,0);d.t.settle(on_stage(d,dance,at_));
-        for(int f=at_;f<=z;f+=1){Rig r=on_stage(d,dance,f);d.t.on(r,40);if(f<a||(f-a)%every!=0){continue;}
-            int sx=0;int sz=0;int high=0;for(int k=-6;k<=6;k+=1){Rig then=on_stage(d,dance,m_max(f+k*4,0));P3 o=then.pelvis.o;sx+=o.x;sz+=o.z;high+=then.head.o.y;}P3 slow_=p3(sx/13,r.pelvis.o.y,sz/13);int which=shot;if(shot==0){which=planned(f*40,dance.lasts());}Shot s=shot_of(which,r.pelvis.o,slow_,p3(0,high/13,0));
-            while(c.l.len()>scene){c.l.pop();}c.reel=f;c.from=s.from;c.to=s.to;c.lens=s.lens;moonlit(c,h,slow_);int low=60;if(which==4){low=1500;}regent.lit(c,low);d.mood=mood_at(d.b,d.fit,dance,f*40);d.enter(c,r);c.subject(scene);if(let name=validate_name($"f{five_digits(f)}.png")){if(!png_write(here,name,c.take(wide,wide*9/16,n))){return 1;}}}
+        Paints p=paints();Dancer d=dancer_kept(here,p,face,coarse);d.middle_=dance.middle();dance.on(d.b,d.fit);Hanging h=plain_stage();Camera_ c=camera_at(spot_mm(0,0,9000),spot_mm(0,0,0),50,0,p);hang(c,h);Playhouse regent=playhouse(here);regent.stand_in(c);c.shining=260;c.powder=340;c.glow_r=20;c.glow_g=24;c.glow_b=34;int scene=c.l.len();int at_=m_max(a-100,0);d.t.settle(on_stage(d,dance,at_));
+        for(int f=at_;f<=z;f+=1){Rig r=on_stage(d,dance,f);d.t.on(r,APART);if(f<a||(f-a)%every!=0){continue;}
+            int sx=0;int sz=0;int high=0;for(int k=-6;k<=6;k+=1){Rig then=on_stage(d,dance,m_max(f+k*8,0));P3 o=then.pelvis.o;sx+=o.x;sz+=o.z;high+=then.head.o.y;}P3 slow_=p3(sx/13,r.pelvis.o.y,sz/13);int which=shot;if(shot==0){which=planned(f*APART,dance.lasts());}Shot s=shot_of(which,r.pelvis.o,slow_,p3(0,high/13,0));
+            while(c.l.len()>scene){c.l.pop();}c.reel=f;c.from=s.from;c.to=s.to;c.lens=s.lens;moonlit(c,h,slow_);int low=60;if(which==4){low=1500;}regent.lit(c,low);d.mood=mood_at(d.b,d.fit,dance,f*APART);d.enter(c,r);c.subject(scene);if(let name=validate_name($"f{five_digits(f)}.png")){if(!png_write(here,name,c.take(wide,wide*9/16,n))){return 1;}}}
     }}return 0;}
-Rig on_stage(Dancer d,Dance dance,int frame){Rig r=placed(d.b,dance.at(frame*40),d.fit);int leg=r.leg+r.shank;r.shift(-d.middle_.x*leg/1000,0,-4900*PER_MM-d.middle_.z*leg/1000);return r;}
+Rig on_stage(Dancer d,Dance dance,int frame){Rig r=placed(d.b,dance.at(frame*APART),d.fit);int leg=r.leg+r.shank;r.shift(-d.middle_.x*leg/1000,0,-4900*PER_MM-d.middle_.z*leg/1000);return r;}
 // The house and the stage to begin with, then the stage, then nearer, and near for the end.
 int planned(int ms,int all_){if(ms<6000){return 4;}if(ms<13000){return 1;}if(ms>all_-14000){return 3;}int part=(ms/9000)%4;if(part==1){return 2;}if(part==2){return 3;}if(part==3){return 2;}return 1;}
