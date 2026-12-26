@@ -1,0 +1,16 @@
+// expect: what has arrived is opened by the actor that asked for it
+actor struct Other {
+    new () {}
+    behaviour take(NetBytes _b) {}
+}
+
+actor struct A {
+    int n;
+    new () { self.n = 0; }
+    behaviour go(Credit<Other> c, NetBytes b) {
+        match (c.take(b)) {
+            case Sent {}
+            case Refused(credit, _kept, _why) { credit.give_back(); }
+        }
+    }
+}

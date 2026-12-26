@@ -1,0 +1,503 @@
+// How the workers of the actor runtime share the work (concurrency step G3): a bounded reference machine.
+//
+// Several workers run actors, and one lock guards everything they share. A worker with nothing to do
+// sleeps: one of them in poll(), until the next timer is due, and the others until they are told that there is
+// something. This file goes through every order in which a few workers, actors, messages and
+// timers can meet, and checks in every state that
+//
+//   1. an actor is run by at most one worker at a time, and is in the queue at most once, and not while it runs;
+//   2. no wake-up is lost: when every worker is asleep or in a handler, no actor waits in the queue while a
+//      worker sleeps, or could be started; some worker looks after the timers; and no timer that is due is slept through;
+//   3. the program ends when nothing is left to do, with every worker, and not before.
+//
+// A step is what a worker does with the lock held, or one step it takes without it: giving it up and going to sleep are
+// two. What a handler does in a step is any of: send to an actor, start a timer, end. There are two rules
+// for waking, after rt_actor_schedule and what it calls in lib/native/rt.cap (futex and a count of those already told)
+// and cap_schedule_more in runtime/capstan_actors.h (a condition variable).
+//
+// Left out: files, the network and standard input, which take the same ways as a timer; and
+// weak memory, since what workers share is read and written with the lock held. (docs/NATIVE-BACKEND.md, "Actors", says
+// what the lock itself relies on; tests/native/litmus.py tries it, and ThreadSanitizer checks the C runtime.)
+//
+// It is a check within these bounds, not a proof, and of this model, not of the runtimes. Removing any one of the rules
+// below must make a check fail.
+
+const int SC_NEW = 0;       // no thread yet
+const int SC_LOOK = 1;      // about to take the lock and look for something to do
+const int SC_RUN = 2;       // in a handler
+const int SC_POLL = 3;      // in poll(), or about to be
+const int SC_POLLED = 4;    // poll() has returned; about to take the lock
+const int SC_DOZE = 5;      // has given up the lock to sleep, and does not sleep yet
+const int SC_SLEEP = 6;
+const int SC_WOKEN = 7;     // about to take the lock again
+const int SC_ENDED = 8;
+
+const int SC_IDLE = 0;
+const int SC_READY = 1;
+const int SC_RUNNING = 2;
+
+const int SC_RULES_KEPT = 0;
+const int SC_BREAK_TELL = 1;        // nobody is told of an actor made ready
+const int SC_BREAK_POLL = 2;        // the worker in poll() is not told
+const int SC_BREAK_TIMER = 3;       // ... nor of a new timer
+const int SC_BREAK_DOZE = 4;        // sleeps although something changed since it looked
+const int SC_BREAK_END = 5;         // the end is told to nobody
+const int SC_BREAK_ONCE = 6;        // a message makes an actor ready that is running
+const int SC_BREAK_NEXT = 7;        // a worker that takes an actor does not pass on that others wait
+
+struct ScConfig {
+    int workers;
+    int actors;
+    int batch;
+    int room;           // messages an actor may have waiting
+    int sends;          // in all
+    int timers;         // in all
+    bool counted;       // as the native runtime; otherwise as the C runtime
+    int broken;
+}
+
+struct ScState {
+    List<int> at;       // for each worker, one of SC_NEW to SC_ENDED
+    List<int> runs;     // the actor it runs, or -1
+    List<int> left;     // messages left in its batch
+    List<bool> changed; // while it dozes: something has changed since it looked
+    List<bool> sees;    // in poll(): it knows of the near timer
+    List<int> status;
+    List<int> queued;   // messages waiting for each actor
+    List<int> ready;
+    int waiting;        // workers that doze or sleep, or have been woken and not yet looked
+    int woken;          // how many of them have been told (native only)
+    int running;
+    bool polling;
+    bool asleep;
+    bool told;          // what poll() is to be woken by
+    bool far;           // a timer in the distant future
+    bool near;
+    bool due;           // the near one's time has come
+    bool over;
+    int sends;
+    int timers;
+}
+
+struct ScReport {
+    bool complete;
+    string fault;
+    int states;
+    int ends;
+}
+
+ScState sc_start(ScConfig cfg) {
+    ScState s = new ScState{
+        at: new List<int>(), runs: new List<int>(), left: new List<int>(), changed: new List<bool>(), sees: new List<bool>(),
+        status: new List<int>(), queued: new List<int>(), ready: new List<int>(), waiting: 0, woken: 0, running: 0,
+        polling: false, asleep: false, told: false, far: false, near: false, due: false, over: false,
+        sends: cfg.sends, timers: cfg.timers
+    };
+    for (int i = 0; i < cfg.workers; i += 1) {
+        s.at.push(SC_NEW);
+        s.runs.push(-1);
+        s.left.push(0);
+        s.changed.push(false);
+        s.sees.push(false);
+    }
+    for (int i = 0; i < cfg.actors; i += 1) {
+        s.status.push(SC_IDLE);
+        s.queued.push(0);
+    }
+    // Actor Main has one message, its constructor's, and the first worker looks for it.
+    s.at[0] = SC_LOOK;
+    s.queued[0] = 1;
+    s.status[0] = SC_READY;
+    s.ready.push(0);
+    return s;
+}
+
+List<int> sc_ints(List<int> l) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < l.len(); i += 1) { out.push(l[i]); }
+    return out;
+}
+
+List<bool> sc_bools(List<bool> l) {
+    List<bool> out = new List<bool>();
+    for (int i = 0; i < l.len(); i += 1) { out.push(l[i]); }
+    return out;
+}
+
+ScState sc_copy(ScState s) {
+    return new ScState{
+        at: sc_ints(s.at), runs: sc_ints(s.runs), left: sc_ints(s.left), changed: sc_bools(s.changed), sees: sc_bools(s.sees),
+        status: sc_ints(s.status), queued: sc_ints(s.queued), ready: sc_ints(s.ready), waiting: s.waiting, woken: s.woken, running: s.running,
+        polling: s.polling, asleep: s.asleep, told: s.told, far: s.far, near: s.near, due: s.due, over: s.over,
+        sends: s.sends, timers: s.timers
+    };
+}
+
+int sc_bit(bool b, int v) {
+    if (b) { return v; }
+    return 0;
+}
+
+string sc_key(ScState s) {
+    List<string> k = new List<string>();
+    for (int i = 0; i < s.at.len(); i += 1) {
+        k.push(int_to_str(s.at[i]) + int_to_str(s.runs[i] + 1) + int_to_str(s.left[i]) + int_to_str(sc_bit(s.changed[i], 1) + sc_bit(s.sees[i], 2)));
+    }
+    for (int i = 0; i < s.status.len(); i += 1) { k.push(int_to_str(s.status[i]) + int_to_str(s.queued[i])); }
+    for (int i = 0; i < s.ready.len(); i += 1) { k.push(int_to_str(s.ready[i])); }
+    int flags = sc_bit(s.polling, 1) + sc_bit(s.asleep, 2) + sc_bit(s.told, 4) + sc_bit(s.far, 8) + sc_bit(s.near, 16) + sc_bit(s.due, 32) + sc_bit(s.over, 64);
+    k.push(int_to_str(flags) + "," + int_to_str(s.waiting) + "," + int_to_str(s.woken) + "," + int_to_str(s.running) + "," + int_to_str(s.sends) + "," + int_to_str(s.timers));
+    return join(k, ";");
+}
+
+// ---- What the runtimes do, with the lock held -------------------------------------------------------
+
+// Wakes a worker that sleeps, or all. Those asleep differ in nothing but their number, so which one is no matter.
+void sc_work_changed(ScState s, bool all) {
+    bool more = true;
+    for (int i = 0; i < s.at.len(); i += 1) {
+        if (s.at[i] == SC_DOZE) { s.changed[i] = true; }
+        if (s.at[i] == SC_SLEEP && more) {
+            s.at[i] = SC_WOKEN;
+            more = all;
+        }
+    }
+}
+
+bool sc_can_tell(ScConfig cfg, ScState s) {
+    if (cfg.counted) { return s.waiting > s.woken; }
+    return s.waiting > 0;
+}
+
+void sc_signal(ScConfig cfg, ScState s) {
+    if (cfg.counted) { s.woken += 1; }
+    sc_work_changed(s, false);
+}
+
+void sc_poll_again(ScConfig cfg, ScState s) {
+    if (!s.asleep) { return; }
+    s.asleep = false;
+    if (cfg.broken != SC_BREAK_POLL) { s.told = true; }
+}
+
+// rt_actor_worker_wake, cap_worker_wake
+void sc_wake(ScConfig cfg, ScState s) {
+    if (cfg.broken == SC_BREAK_TELL) { return; }
+    if (s.waiting > 0) {
+        if (sc_can_tell(cfg, s)) { sc_signal(cfg, s); }
+    } else if (s.asleep) {
+        sc_poll_again(cfg, s);
+    } else {
+        for (int i = 0; i < s.at.len(); i += 1) {
+            if (s.at[i] == SC_NEW) {
+                s.at[i] = SC_LOOK;
+                return;
+            }
+        }
+    }
+}
+
+// rt_actor_outside_changed, cap_outside_changed
+void sc_outside_changed(ScConfig cfg, ScState s) {
+    if (cfg.broken == SC_BREAK_TIMER) { return; }
+    if (s.asleep) {
+        sc_poll_again(cfg, s);
+    } else if (sc_can_tell(cfg, s) && !s.polling) {
+        sc_signal(cfg, s);
+    }
+}
+
+void sc_put(ScConfig cfg, ScState s, int actor, bool acting) {
+    s.queued[actor] += 1;
+    if (s.status[actor] == SC_IDLE || (cfg.broken == SC_BREAK_ONCE && s.status[actor] == SC_RUNNING)) {
+        s.status[actor] = SC_READY;
+        s.ready.push(actor);
+        if (acting) { sc_wake(cfg, s); }
+    }
+}
+
+bool sc_outside(ScState s) { return s.near || s.far; }
+
+// The near timer's message goes to the last actor.
+void sc_fire(ScConfig cfg, ScState s) {
+    s.near = false;
+    s.due = false;
+    sc_put(cfg, s, s.status.len() - 1, false);
+}
+
+void sc_turn(ScConfig cfg, ScState s) {
+    if (s.ready.len() > 0 && cfg.broken != SC_BREAK_NEXT) { sc_wake(cfg, s); }
+}
+
+// One look for something to do: rt_actor_schedule and the beginning of a batch.
+void sc_look(ScConfig cfg, ScState s, int me) {
+    if (s.over) {
+        s.at[me] = SC_ENDED;
+        return;
+    }
+    if (sc_outside(s) && !s.polling) {
+        if (s.due) { sc_fire(cfg, s); }
+        if (s.ready.len() == 0 && sc_outside(s)) {
+            s.polling = true;
+            sc_poll(s, me);
+            return;
+        }
+    }
+    if (s.ready.len() > 0) {
+        int actor = s.ready[0];
+        List<int> rest = new List<int>();
+        for (int i = 1; i < s.ready.len(); i += 1) { rest.push(s.ready[i]); }
+        s.ready = rest;
+        s.status[actor] = SC_RUNNING;
+        s.running += 1;
+        if (sc_can_tell(cfg, s) && !s.polling && sc_outside(s)) { sc_signal(cfg, s); }
+        s.at[me] = SC_RUN;
+        s.runs[me] = actor;
+        s.left[me] = cfg.batch;
+        sc_turn(cfg, s);
+        s.queued[actor] -= 1;
+        return;
+    }
+    if (s.running == 0 && !sc_outside(s)) {
+        s.over = true;
+        sc_poll_again(cfg, s);
+        if (cfg.broken != SC_BREAK_END) { sc_work_changed(s, true); }
+        s.at[me] = SC_ENDED;
+        return;
+    }
+    s.waiting += 1;
+    s.changed[me] = false;
+    s.at[me] = SC_SLEEP;
+    if (cfg.counted) { s.at[me] = SC_DOZE; }
+}
+
+void sc_poll(ScState s, int me) {
+    s.at[me] = SC_POLL;
+    s.sees[me] = s.near;
+    s.asleep = true;
+}
+
+// After poll(): what is due is answered, and unless there is something to do it waits again.
+void sc_polled(ScConfig cfg, ScState s, int me) {
+    s.told = false;
+    s.asleep = false;
+    if (s.due) { sc_fire(cfg, s); }
+    if (s.ready.len() == 0 && sc_outside(s)) {
+        sc_poll(s, me);
+        return;
+    }
+    s.sees[me] = false;
+    s.polling = false;
+    s.at[me] = SC_LOOK;
+}
+
+// The end of a handler: the next message of the batch, or the end of the batch.
+void sc_handled(ScConfig cfg, ScState s, int me) {
+    int actor = s.runs[me];
+    s.left[me] -= 1;
+    if (s.status[actor] == SC_RUNNING) {
+        if (s.queued[actor] == 0) {
+            s.status[actor] = SC_IDLE;
+        } else if (s.left[me] == 0) {
+            s.status[actor] = SC_READY;
+            s.ready.push(actor);
+        } else {
+            sc_turn(cfg, s);
+            s.queued[actor] -= 1;
+            return;
+        }
+    }
+    s.running -= 1;
+    s.runs[me] = -1;
+    s.left[me] = 0;
+    s.at[me] = SC_LOOK;
+}
+
+// ---- Every step ---------------------------------------------------------------------------------
+
+struct ScMoves {
+    List<ScState> next;
+    bool working;       // some worker can go on without a handler ending or time passing
+}
+
+ScMoves sc_moves(ScConfig cfg, ScState s) {
+    ScMoves out = new ScMoves{next: new List<ScState>(), working: false};
+    for (int i = 0; i < s.at.len(); i += 1) {
+        int at = s.at[i];
+        if (at == SC_LOOK || at == SC_WOKEN || at == SC_DOZE || at == SC_POLLED) {
+            ScState n = sc_copy(s);
+            if (at == SC_LOOK) {
+                sc_look(cfg, n, i);
+            } else if (at == SC_POLLED) {
+                sc_polled(cfg, n, i);
+            } else if (at == SC_DOZE) {
+                n.at[i] = SC_SLEEP;
+                if (n.changed[i] && cfg.broken != SC_BREAK_DOZE) { n.at[i] = SC_WOKEN; }
+                n.changed[i] = false;
+            } else {
+                n.at[i] = SC_LOOK;
+                n.waiting -= 1;
+                if (n.woken > 0) { n.woken -= 1; }
+            }
+            out.next.push(n);
+            out.working = true;
+        }
+        if (at == SC_POLL && (s.told || (s.due && s.sees[i]))) {
+            ScState n = sc_copy(s);
+            n.at[i] = SC_POLLED;
+            out.next.push(n);
+            out.working = true;
+        }
+        if (at == SC_RUN) { sc_acts(cfg, out, s, i); }
+    }
+    // Time passes. The far timer's never comes.
+    if (s.near && !s.due) {
+        ScState n = sc_copy(s);
+        n.due = true;
+        out.next.push(n);
+    }
+    // Something stops the far timer, or the program would never end; its actor has ended.
+    if (s.far && s.running > 0) {
+        ScState n = sc_copy(s);
+        n.far = false;
+        sc_outside_changed(cfg, n);
+        out.next.push(n);
+    }
+    return out;
+}
+
+void sc_acts(ScConfig cfg, ScMoves out, ScState s, int me) {
+    ScState done = sc_copy(s);
+    sc_handled(cfg, done, me);
+    out.next.push(done);
+    for (int j = 0; s.sends > 0 && j < s.status.len(); j += 1) {
+        if (s.queued[j] == cfg.room) { continue; }
+        ScState n = sc_copy(s);
+        n.sends -= 1;
+        sc_put(cfg, n, j, true);
+        out.next.push(n);
+    }
+    for (int k = 0; s.timers > 0 && k < 2; k += 1) {
+        if ((k == 0 && s.near) || (k == 1 && s.far)) { continue; }
+        ScState n = sc_copy(s);
+        n.timers -= 1;
+        if (k == 0) { n.near = true; } else { n.far = true; }
+        sc_outside_changed(cfg, n);
+        out.next.push(n);
+    }
+}
+
+// ---- The checks --------------------------------------------------------------------------------
+
+string sc_fault(ScState s, bool working) {
+    int polls = 0;
+    int sleeps = 0;
+    int fresh = 0;
+    int ended = 0;
+    for (int i = 0; i < s.at.len(); i += 1) {
+        if (s.at[i] == SC_POLL || s.at[i] == SC_POLLED) { polls += 1; }
+        if (s.at[i] == SC_SLEEP) { sleeps += 1; }
+        if (s.at[i] == SC_NEW) { fresh += 1; }
+        if (s.at[i] == SC_ENDED) { ended += 1; }
+    }
+    int waits = 0;
+    for (int a = 0; a < s.status.len(); a += 1) {
+        int runs = 0;
+        for (int i = 0; i < s.at.len(); i += 1) { if (s.runs[i] == a) { runs += 1; } }
+        int listed = 0;
+        for (int i = 0; i < s.ready.len(); i += 1) { if (s.ready[i] == a) { listed += 1; } }
+        if (runs > 1) { return "two workers run one actor"; }
+        if (listed > 1 || (listed == 1) != (s.status[a] == SC_READY)) { return "an actor is not in the queue once when it is ready"; }
+        if ((runs == 1) != (s.status[a] == SC_RUNNING)) { return "an actor that runs is not marked so"; }
+        if (s.status[a] == SC_IDLE && s.queued[a] > 0) { return "a message waits for an actor that nobody will run"; }
+        waits += s.queued[a];
+    }
+    if (polls > 1) { return "two workers look after the outside"; }
+    if (s.over && (waits > 0 || s.running > 0 || sc_outside(s))) { return "the program ended with something left to do"; }
+    if (working) { return ""; }
+    // Every worker sleeps, runs a handler, or has ended.
+    bool spare = polls + sleeps + fresh > 0;
+    if (s.ready.len() > 0 && spare) { return "an actor waits while a worker sleeps"; }
+    if (sc_outside(s) && polls == 0 && sleeps > 0) { return "nobody looks after the timers"; }
+    if (s.due && polls > 0) { return "a timer is slept through"; }
+    if (s.running == 0 && !sc_outside(s) && ended + fresh < s.at.len()) { return "a worker sleeps for ever"; }
+    return "";
+}
+
+ScReport sc_explore(ScConfig cfg, int limit) {
+    ScReport r = new ScReport{complete: false, fault: "", states: 1, ends: 0};
+    Map<bool> seen = new Map<bool>();
+    List<ScState> frontier = new List<ScState>();
+    frontier.push(sc_start(cfg));
+    seen.set(sc_key(frontier[0]), true);
+    while (frontier.len() > 0) {
+        List<ScState> found = new List<ScState>();
+        for (int f = 0; f < frontier.len(); f += 1) {
+            ScMoves moves = sc_moves(cfg, frontier[f]);
+            r.fault = sc_fault(frontier[f], moves.working);
+            if (r.fault != "") { return r; }
+            if (moves.next.len() == 0) { r.ends += 1; }
+            for (int i = 0; i < moves.next.len(); i += 1) {
+                string key = sc_key(moves.next[i]);
+                if (seen.has(key)) { continue; }
+                if (r.states >= limit) { return r; }
+                seen.set(key, true);
+                r.states += 1;
+                found.push(moves.next[i]);
+            }
+        }
+        frontier = found;
+    }
+    r.complete = true;
+    return r;
+}
+
+ScConfig sc_config(bool counted, int broken) {
+    return new ScConfig{workers: 3, actors: 3, batch: 2, room: 2, sends: 4, timers: 2, counted: counted, broken: broken};
+}
+
+// What goes wrong when a rule is taken away, with either way to wake.
+string sc_broken(int broken, bool counted) {
+    ScConfig cfg = sc_config(counted, broken);
+    cfg.timers = 2;
+    cfg.sends = 2;
+    return sc_explore(cfg, 400000).fault;
+}
+
+test "native workers: one at a time, no wake-up lost, and an end" {
+    ScReport r = sc_explore(sc_config(true, SC_RULES_KEPT), 400000);
+    assert(r.fault == "");
+    assert(r.complete && r.ends > 0);
+}
+
+test "workers of the C runtime: the same" {
+    ScReport r = sc_explore(sc_config(false, SC_RULES_KEPT), 400000);
+    assert(r.fault == "");
+    assert(r.complete && r.ends > 0);
+}
+
+test "timers: the worker that waits for one hears of a nearer one" {
+    for (int k = 0; k < 2; k += 1) {
+        ScConfig cfg = sc_config(k == 0, SC_RULES_KEPT);
+        cfg.timers = 4;
+        cfg.sends = 1;
+        ScReport r = sc_explore(cfg, 400000);
+        assert(r.fault == "");
+        assert(r.complete && r.ends > 0);
+    }
+}
+
+test "workers: without any one of the rules, a check fails" {
+    for (int k = 0; k < 2; k += 1) {
+        bool counted = k == 0;
+        string unseen = "an actor waits while a worker sleeps";
+        assert(sc_broken(SC_BREAK_TELL, counted) == unseen);
+        assert(sc_broken(SC_BREAK_POLL, counted) == unseen);
+        assert(sc_broken(SC_BREAK_NEXT, counted) == unseen);
+        assert(sc_broken(SC_BREAK_TIMER, counted) == "nobody looks after the timers");
+        assert(sc_broken(SC_BREAK_END, counted) == "a worker sleeps for ever");
+        assert(sc_broken(SC_BREAK_ONCE, counted) == "an actor that runs is not marked so");
+    }
+    // A condition variable gives the lock up and sleeps in one step, so only the native runtime needs this.
+    assert(sc_broken(SC_BREAK_DOZE, true) == "an actor waits while a worker sleeps");
+}

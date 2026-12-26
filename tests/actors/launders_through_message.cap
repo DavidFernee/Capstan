@@ -1,0 +1,25 @@
+// expect: CWE-20
+actor struct Peer {
+    int n;
+    new () { self.n = 0; }
+    behaviour add(int k) { self.n += k; }
+    behaviour ask(Reply<int> r) { r.answer(self.n); }
+    behaviour take(Link<Peer> l) { l.release(); }
+}
+
+actor struct Host {
+    Link<Peer> out;
+    new (Link<Peer> l) { self.out = l; }
+    behaviour go(Credit<Join> c, Tainted t) {
+        match (c.byte(t.at(0))) {
+            case Sent {}
+            case Refused(credit, _kept, _why) { credit.give_back(); }
+        }
+    }
+}
+
+actor struct Join {
+    string text;
+    new () { self.text = ""; }
+    behaviour byte(int b) { self.text += char_str(b); }
+}

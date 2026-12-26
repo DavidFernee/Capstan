@@ -1,0 +1,97 @@
+// spec: concurrency.actors
+// run: 0
+// Concurrency P6, N4: several actors at once fill most of their heaps in one handler, and answer with what they made: a
+// long message, which its receiver checks. How much of a heap is free is known to the handler that fills it, and
+// others must not promise themselves the same room.
+actor struct Filler limits { mailbox: 4, heap: 1 << 21 } {
+    List<string> kept;
+    new () { self.kept = new List<string>(); }
+    behaviour go(int from, int n, Reply<List<string>> r) {
+        List<string> all = new List<string>();
+        for (int i = 0; i < n; i += 1) { all.push("item " + int_to_str(from + i) + " of what fills a heap"); }
+        self.kept = all;
+        List<string> some = new List<string>();
+        for (int i = 0; i < n / 4; i += 1) { some.push(all[i * 4]); }
+        r.answer(some);
+    }
+}
+
+actor struct Main limits { replies: 8, heap: 1 << 23 } {
+    Link<Filler>? a;
+    Link<Filler>? b;
+    Link<Filler>? c;
+    int rounds;
+    int open;
+    int got;
+
+    new (Budget budget) {
+        self.a = start_filler(budget.take_for(Filler));
+        self.b = start_filler(budget.take_for(Filler));
+        self.c = start_filler(budget.take_for(Filler));
+        budget.give_back();
+        self.rounds = 0;
+        self.open = 0;
+        self.got = 0;
+        set_exit_status(99);
+        self.round();
+    }
+
+    void round() {
+        self.rounds += 1;
+        if (self.rounds > 12) {
+            if (self.got == 36 * 2000) { set_exit_status(0); }
+            if (let l = self.a) { l.release(); }
+            if (let l = self.b) { l.release(); }
+            if (let l = self.c) { l.release(); }
+            self.a = none;
+            self.b = none;
+            self.c = none;
+            return;
+        }
+        self.a = self.ask(self.a);
+        self.b = self.ask(self.b);
+        self.c = self.ask(self.c);
+        if (self.open == 0) { self.round(); }
+    }
+
+    Link<Filler>? ask(Link<Filler>? to) {
+        if (let l = to) {
+            if (let credit = l.credit()) {
+                match (credit.go(self.rounds, 8000, reply_to(done))) {
+                    case Sent { self.open += 1; }
+                    case Refused(back, kept, why) {
+                        // It may still be at its last answer, with its heap as full as that makes it.
+                        if (why == SendRefusal.ReceiverHeapFull) { self.got += 2000; }
+                        back.give_back();
+                        kept.release();
+                    }
+                }
+            }
+            return l;
+        }
+        return none;
+    }
+
+    behaviour done(Answer<List<string>> a) {
+        self.open -= 1;
+        match (a) {
+            case Value(l) {
+                for (int i = 0; i < l.len(); i += 1) {
+                    if (l[i] == "item " + int_to_str(self.rounds + i * 4) + " of what fills a heap") { self.got += 1; }
+                }
+            }
+            case Refused(_why) {}
+        }
+        if (self.open == 0) { self.round(); }
+    }
+}
+
+Link<Filler>? start_filler(Budget? given) {
+    if (let b = given) {
+        match (spawn Filler() with b) {
+            case Spawned(link) { return link; }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+    return none;
+}

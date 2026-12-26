@@ -1022,6 +1022,8 @@ export void enter_body(Rg r, Node d) {
     // top-level function cannot be a value (only closures are), so a call to it from a
     // closure is a call seen here, with the closure's parameters as any value.
     if (d.binding_id == EXPORTED || contains_dollar(d.s)) { return; }
+    // An actor's constructor and behaviours are called by the scheduler, with whatever was sent.
+    if (d.s3 == "new" || d.s3 == "behaviour") { return; }
     if (result_eligible(r, d.s)) {
         r.cur = d.s;
         for (int q = 0; q < d.n; q += 1) {

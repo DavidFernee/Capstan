@@ -1,0 +1,38 @@
+// spec: concurrency.actors
+// run: 101 an actor needs more memory than its heap limit [CWE-400 prevented]
+// Concurrency P4: an actor that uses more than its own heap stops the program.
+actor struct Worker limits { heap: 1 << 20 } {
+    List<string> kept;
+    new () { self.kept = new List<string>(); }
+    behaviour go(int n) {
+        for (int i = 0; i < 16777216; i += 1) { self.kept.push(int_to_str(n) + int_to_str(i)); }
+    }
+}
+
+actor struct Main {
+    new (Budget budget) {
+        match (spawn Worker() with small(budget)) {
+            case Spawned(link) {
+                for (int i = 0; i < 3; i += 1) {
+                    if (let c = link.credit()) {
+                        match (c.go(i)) {
+                            case Sent {}
+                            case Refused(credit, _kept, _why) { credit.give_back(); }
+                        }
+                    }
+                }
+                link.release();
+            }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+}
+
+// Taking a part gives the worker the megabyte it declares, not everything there is.
+Budget small(Budget budget) {
+    if (let b = budget.take_for(Worker)) {
+        budget.give_back();
+        return b;
+    }
+    return budget;
+}

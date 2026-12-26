@@ -6,7 +6,7 @@ usage: barrier_sites.py [--compiler <capstanc>] [--list]
 A missed write barrier is a use after free (CWE-416). This test makes every place that
 stores into a heap object visible, so that a new one without a barrier fails here:
 
-(a) runtime helpers (runtime/capstan_rt.h): every store through a pointer (an assignment
+(a) runtime helpers (runtime/capstan_rt.h, runtime/capstan_actors.h): every store through a pointer (an assignment
     through `->`, `[]` or unary `*`, and the destination of memcpy, memmove and memset) must
     be listed, by function, in tests/gc/barrier_sites.txt with its class. A `wb` site must be
     followed in the same basic block, before any call that can allocate, by cap_gc_wb on the
@@ -30,6 +30,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RT = os.path.join(ROOT, "runtime", "capstan_rt.h")
 GC = os.path.join(ROOT, "runtime", "capstan_gc.h")
+ACTORS = os.path.join(ROOT, "runtime", "capstan_actors.h")
 INVENTORY = os.path.join(ROOT, "tests", "gc", "barrier_sites.txt")
 CLASSES = {"wb", "fresh", "atomic", "null", "scalar", "stack", "caller", "nonheap"}
 
@@ -42,19 +43,20 @@ mkdir unlink rename ftruncate fcntl ioctl isatty dup dup2 pipe poll select socke
 listen accept accept4 connect send recv sendto recvfrom sendmsg recvmsg shutdown
 setsockopt getsockopt getsockname getpeername getaddrinfo freeaddrinfo inet_pton inet_ntop
 htons htonl ntohs ntohl clock_gettime gettimeofday time nanosleep usleep sleep sysconf
-syscall mmap munmap mprotect madvise malloc calloc realloc free posix_memalign exit _exit
+pause sched_yield syscall mmap munmap mprotect madvise malloc calloc realloc free posix_memalign exit _exit
 abort atexit raise signal sigaction sigemptyset sigaltstack setjmp longjmp
 pthread_self pthread_getattr_np pthread_attr_getstack pthread_attr_destroy
 pthread_get_stackaddr_np pthread_get_stacksize_np strtol strtoll strtoull qsort
 getrandom arc4random_buf errno waitpid fork execve posix_spawn kill getpid getppid
 memfd_create opendir readdir closedir fsync fdatasync realpath getcwd chdir umask
 CMSG_FIRSTHDR CMSG_NXTHDR CMSG_DATA CMSG_LEN CMSG_SPACE sizeof offsetof
+__atomic_load_n __atomic_store_n __atomic_compare_exchange_n
 __builtin_expect __builtin_unwind_init __builtin_add_overflow __builtin_mul_overflow
 __builtin_sub_overflow __builtin_clzll __builtin_ctzll __builtin_popcountll
 va_start va_end va_arg isalpha isdigit isspace tolower toupper
 if while for switch return do else case defined
 """.split())
-ALLOCATORS = {"cap_gc_alloc", "cap_gc_collect", "cap_gc_collect_kind"}
+ALLOCATORS = {"cap_gc_alloc", "cap_gc_collect", "cap_gc_collect_kind", "cap_heap_collect_at_rest"}
 # Macros known not to allocate. Any other name that is not a function of the headers and not
 # in LIBC counts as allocating, whatever its case (review rv33 item 4).
 NONALLOC_MACROS = {"CAP_LOC_FILE", "CAP_LOC_LINE", "CAP_UNLIKELY", "S_ISDIR", "S_ISLNK", "S_ISREG"}
@@ -271,9 +273,9 @@ def loose_definitions(text):
 
 
 def runtime_check(listing):
-    text = strip_comments(open(GC).read() + "\n" + open(RT).read())
+    text = strip_comments(open(GC).read() + "\n" + open(RT).read() + "\n" + open(ACTORS).read())
     funcs = functions(text)
-    for path in (GC, RT):
+    for path in (GC, RT, ACTORS):
         one = strip_comments(open(path).read())
         missed = loose_definitions(one) - set(functions(one))
         if missed:
@@ -317,8 +319,13 @@ def runtime_check(listing):
         errors.append("cap_gc_alloc does not begin with the compiler barrier")
     callers = [f for f, (x, y) in funcs.items() if re.search(r"\bcap_gc_collect(_kind)?\s*\(", text[x:y])]
     for f in callers:
-        if f not in ("cap_gc_alloc", "cap_gc_alloc_body", "cap_gc_collect"):
-            errors.append(f"{f} starts a collection: only cap_gc_alloc (after its compiler barrier) may")
+        if f not in ("cap_gc_alloc", "cap_gc_alloc_body", "cap_gc_collect", "cap_heap_collect_at_rest"):
+            errors.append(f"{f} starts a collection: only cap_gc_alloc and cap_heap_collect_at_rest (after their compiler barriers) may")
+    # An actor's heap is also collected between two of its handlers, when no compiled code of the
+    # actor is running (concurrency plan, P2). That entry begins with the same barrier.
+    a, b = funcs["cap_heap_collect_at_rest"]
+    if not text[a:b].lstrip().startswith("__asm__ __volatile__("):
+        errors.append("cap_heap_collect_at_rest does not begin with the compiler barrier")
     # cap_gc_alloc_body is the allocator itself, split from its entry so that an allocation that
     # collects takes its roots in an entry frame of its own (#1190). It is reached only through
     # cap_gc_alloc, after the barrier: directly, or through cap_gc_alloc_collecting,

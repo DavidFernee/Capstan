@@ -1,0 +1,16 @@
+// expect: this puts data from outside the program into it
+public struct Page { string text; }
+actor struct Main {
+    Page page;
+    new () {
+        self.page = new Page{text: "no input"};
+        if (start_read_line(100, reply_to(line)) != StartOutcome.Started) { set_exit_status(2); }
+    }
+    behaviour line(Answer<Tainted?> a) {
+        match (a) {
+            case Value(l) { if (let _t = l) { self.page.text = "input"; } }
+            case Refused(_why) {}
+        }
+        if (self.page.text == "input") { set_exit_status(7); }
+    }
+}

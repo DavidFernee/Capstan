@@ -1,0 +1,21 @@
+// expect: error[CWE-434]
+actor struct A {
+    Directory d;
+    int n;
+    new (Directory d) {
+        self.d = d;
+        self.n = 0;
+    }
+    behaviour go(Answer<Tainted?> a) {
+        match (a) {
+            case Value(line) {
+                if (let given = line) {
+                    if (start_dir_write_log(self.d, "a.html", escape_log(given), reply_to(done)) != StartOutcome.Started) { self.n = given.len(); }
+                }
+            }
+            case Refused(_why) {}
+        }
+    }
+    behaviour done(Answer<int> _a) {}
+    behaviour text(Answer<FileRead> _a) {}
+}

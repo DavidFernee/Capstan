@@ -1,0 +1,105 @@
+// spec: concurrency.actors
+// run: 0
+// leaves: big.log
+// Concurrency P5: files. What is too large for the actor that asks is refused, before it is read or written,
+// and a Directory that is closed says so.
+actor struct Small limits { heap: 300000, io: 2 } {
+    Directory? d;
+    Reply<int>? asked;
+    int wrong;
+    new (Directory? d) {
+        self.d = d;
+        self.asked = none;
+        self.wrong = 0;
+    }
+    void must(bool ok) { if (!ok) { self.wrong += 1; } }
+    behaviour go(Reply<int> r) {
+        if (let old = self.asked) { old.refuse(); }
+        self.asked = r;
+        if (let d = self.d) {
+            self.must(start_dir_read(d, "big.log", 1000000, reply_to(big)) == StartOutcome.Started);
+            self.must(start_dir_read(d, "big.log", 0 - 1, reply_to(big)) == StartOutcome.OutOfRange);
+            self.must(start_dir_read(d, "big.log", (1 << 30) + 1, reply_to(big)) == StartOutcome.OutOfRange);
+            self.must(start_dir_list(d, 0, reply_to(names)) == StartOutcome.OutOfRange);
+            self.must(start_dir_list(d, (1 << 20) + 1, reply_to(names)) == StartOutcome.OutOfRange);
+            LogText line = escape_log(taint("0123456789abcdef"));
+            for (int i = 0; i < 13; i += 1) { line = line + line; }
+            // It has 128 KiB, and there is no room for a copy.
+            self.must(start_dir_write_log(d, "none.log", line, reply_to(done)) == StartOutcome.NoRoom);
+            self.must(start_dir_list(d, 9, reply_to(names)) == StartOutcome.Started);
+            self.must(start_dir_make(d, "late", reply_to(done)) == StartOutcome.NoIoSlot);
+        }
+    }
+    behaviour big(Answer<FileRead> a) {
+        match (a) {
+            case Value(_r) { self.must(false); }
+            case Refused(why) { self.must(why == AnswerRefusal.ReceiverHeapFull); }
+        }
+        if (let r = self.asked) { r.answer(self.wrong); }
+        self.asked = none;
+    }
+    behaviour done(Answer<int> _a) {}
+    behaviour names(Answer<FileNames> _a) {}
+}
+
+actor struct Main limits { io: 3 } {
+    int n;
+    new (Budget budget) {
+        self.n = 0;
+        set_exit_status(9);
+        Directory? d = host_start_directory("read,write,create,list");
+        LogText line = escape_log(taint("0123456789abcdef"));
+        for (int i = 0; i < 15; i += 1) { line = line + line; }
+        if (let mine = d) { self.n = dir_write_log(mine, "big.log", line); }
+        // Closed before it is used: both answers say so.
+        if (let mine = d) {
+            host_close(mine);
+            if (start_dir_make(mine, "late", reply_to(made)) != StartOutcome.Started) { self.n = 1; }
+            if (start_dir_list(mine, 9, reply_to(names)) != StartOutcome.Started) { self.n = 1; }
+        }
+        Directory? theirs = host_start_directory("read,write,create,list");
+        if (let b = budget.take_for(Small)) {
+            match (spawn Small(theirs) with b) {
+                case Spawned(link) {
+                    if (let c = link.credit()) {
+                        match (c.go(reply_to(told))) {
+                            case Sent {}
+                            case Refused(credit, kept, _why) { kept.release(); credit.give_back(); }
+                        }
+                    }
+                    link.release();
+                }
+                case Refused(back, _kept, _why) { back.give_back(); }
+            }
+        }
+        budget.give_back();
+    }
+    behaviour told(Answer<int> a) {
+        match (a) {
+            case Value(n) { self.end(n); }
+            case Refused(_why) {}
+        }
+    }
+    behaviour made(Answer<int> a) {
+        match (a) {
+            case Value(n) { self.end(n + 2); }
+            case Refused(_why) {}
+        }
+    }
+    behaviour names(Answer<FileNames> a) {
+        match (a) {
+            case Value(r) {
+                match (r) {
+                    case Names(_l) {}
+                    case Failed(e) { self.end(e + 2); }
+                }
+            }
+            case Refused(_why) {}
+        }
+    }
+    // Three answers, each 0 if all is well.
+    void end(int wrong) {
+        if (wrong == 0) { self.n += 10; }
+        if (self.n == 30) { set_exit_status(0); }
+    }
+}

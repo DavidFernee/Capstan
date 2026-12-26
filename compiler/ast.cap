@@ -283,10 +283,12 @@ export void print_diags(Ctx c) {
         if (d.error) { sev = "error"; }
         string code = "";
         if (d.code != "") { code = "[" + d.code + "]"; }
-        string where = c.files[d.file] + ":" + int_to_str(d.line);
+        // What the compiler wrote itself (the actor runtime's types) is in no file.
+        string where = "the actor runtime";
+        if (d.file >= 0) { where = c.files[d.file] + ":" + int_to_str(d.line); }
         if (d.col > 0) { where = where + ":" + int_to_str(d.col); }
         println(display_text(taint(where + ": " + sev + code + ": " + d.msg)));
-        if (d.file < c.sources.len()) {
+        if (d.file >= 0 && d.file < c.sources.len()) {
             if (let ex = source_excerpt_at(c, d, starts, base[d.file], count[d.file])) { println(ex); }
         }
     }
@@ -622,7 +624,7 @@ export bool is_host_type_name(string s) {
     return s == "DisplayConnection" || s == "ShmAuthority" || s == "SharedMemory" || s == "MonotonicClock"
         || s == "BootClock" || s == "WallClock" || s == "Directory" || s == "StandardOutput"
         || s == "NetDeadline" || s == "TcpAuthority" || s == "TcpStream" || s == "UdpAuthority" || s == "UdpChannel"
-        || s == "NetAddress" || s == "Environment";
+        || s == "NetAddress" || s == "Environment" || s == "NetBytes";
 }
 
 export bool is_contextual_text(Type t) { return t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG || is_fmt_text(t); }

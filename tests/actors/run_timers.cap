@@ -1,0 +1,116 @@
+// spec: concurrency.actors
+// run: 0
+// Concurrency P5: timers. A handler never waits: it starts a timer and gets the clock's reading later.
+// Timers fire in the order they are due, take an I/O slot each, and stop with their actor.
+actor struct Ticker limits { io: 2 } {
+    MonotonicClock clock;
+    Reply<int>? done;
+    int left;
+    int last;
+    new (MonotonicClock clock) {
+        self.clock = clock;
+        self.done = none;
+        self.left = 0;
+        self.last = 0;
+    }
+    behaviour count(int n, Reply<int> r) {
+        // One request at a time is all this test makes.
+        if (let old = self.done) { old.refuse(); }
+        self.done = r;
+        self.left = n;
+        self.last = clock_now_ms(self.clock);
+        self.next();
+    }
+    behaviour tick(Answer<int> a) {
+        match (a) {
+            case Value(now) {
+                if (now < self.last + 3) { self.left = 0 - 1; }
+                self.last = now;
+                self.left -= 1;
+                if (self.left > 0) {
+                    self.next();
+                } else {
+                    // Stops with a timer still running: it never fires.
+                    if (start_timer(self.clock, 86400000, reply_to(tick)) != StartOutcome.Started) { self.left = 0 - 60; }
+                    if (let r = self.done) { r.answer(self.left); }
+                    stop();
+                }
+            }
+            case Refused(_why) { self.left = 0 - 100; }
+        }
+    }
+    void next() {
+        if (start_timer(self.clock, 3, reply_to(tick)) != StartOutcome.Started) { self.left = 0 - 50; }
+    }
+}
+
+actor struct Main limits { io: 3 } {
+    MonotonicClock? clock;
+    int order;
+    int counted;
+    int refusals;
+
+    new (Budget budget) {
+        self.clock = host_clock();
+        self.order = 0;
+        self.counted = 0 - 1;
+        self.refusals = 0;
+        set_exit_status(9);
+        if (let c = self.clock) {
+            // Too short, too long, and one more than the I/O slots.
+            self.start(c, 0);
+            self.start(c, 0 - 5);
+            self.start(c, 40000000000);
+            self.first(c);
+            self.start(c, 10);
+        }
+        if (let mine = host_clock()) {
+            if (let b = budget.take_for(Ticker)) {
+                match (spawn Ticker(mine) with b) {
+                    case Spawned(link) {
+                        if (let c = link.credit()) {
+                            match (c.count(5, reply_to(counted))) {
+                                case Sent {}
+                                case Refused(credit, kept, _why) { kept.release(); credit.give_back(); }
+                            }
+                        }
+                        // Nothing refers to the ticker now, but its timer keeps it.
+                        link.release();
+                    }
+                    case Refused(back, _kept, _why) { back.give_back(); }
+                }
+            }
+        }
+        budget.give_back();
+    }
+    // Due 250, 10 and 10 milliseconds from now: the last two in the order they start. The first is so much later
+    // because a busy computer can take more than 10 milliseconds between two of these calls.
+    void first(MonotonicClock c) {
+        if (start_timer(c, 250, reply_to(third)) != StartOutcome.Started) { self.order = 900; }
+        if (start_timer(c, 10, reply_to(one)) != StartOutcome.Started) { self.order = 900; }
+        if (start_timer(c, 10, reply_to(two)) != StartOutcome.Started) { self.order = 900; }
+    }
+    void start(MonotonicClock c, int ms) {
+        match (start_timer(c, ms, reply_to(two))) {
+            case Started { self.order = 900; }
+            case NoReplySlot { self.refusals += 100; }
+            case NoIoSlot { self.refusals += 10; }
+            case OutOfRange { self.refusals += 1; }
+            case ClockFailed { self.refusals += 1000; }
+            case NoRoom { self.refusals += 1000; }
+        }
+    }
+    behaviour one(Answer<int> _a) { self.order = self.order * 10 + 1; self.judge(); }
+    behaviour two(Answer<int> _a) { self.order = self.order * 10 + 2; self.judge(); }
+    behaviour third(Answer<int> _a) { self.order = self.order * 10 + 3; self.judge(); }
+    behaviour counted(Answer<int> a) {
+        match (a) {
+            case Value(n) { self.counted = n; }
+            case Refused(_why) { self.counted = 0 - 2; }
+        }
+        self.judge();
+    }
+    void judge() {
+        if (self.order == 123 && self.counted == 0 && self.refusals == 13) { set_exit_status(0); }
+    }
+}

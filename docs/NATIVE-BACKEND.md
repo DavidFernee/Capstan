@@ -195,6 +195,45 @@ Last-level cache misses and peak RSS are within about 1% of before in each, and 
 misses too, except in `map_remove_all.cap` (−3%) and `churn.cap` (−4%). `tests/native/map_remove_after_peak.cap`, which took more
 than a minute before (each removal was linear in the map's past peak size), takes 7.18e9.
 
+## Actors
+
+A program with actors (`docs/architecture/CONCURRENCY-ACTORS-V1.md`) runs on the runtime's "actors" section,
+on as many threads as the machine has processors, or as `CAPSTAN_WORKERS` says. Each actor has a heap of its own with its declared limit, which the collector above handles
+one at a time. The compiler writes a table for each actor: its limits, its handlers, and where in their
+arguments a link, credit, reply, budget, `Secret` or host handle can be. A message is a copy of its
+arguments with their aliases and cycles. The copier needs nothing from the compiler: every block's
+descriptor says where its references are. Function calls and loop turns count steps in a program with
+actors, and only there. Input, timers and the network are waited for with one `poll`, and a file operation is done
+by a thread that has nothing else to do.
+
+**Threads.** Each thread has a stack with a guard page below it and its own copy of the runtime's fixed words, which
+`fs` points at. So each has one heap in use, and no heap is in use on two threads. A program without actors has one copy,
+at a fixed address, and pays nothing for this. Everything that threads share is changed by the owner of one lock: queues,
+mailboxes, credits, budgets and what heaps have promised to messages. A handler runs without the lock, on its own heap.
+So does a file operation, the copying of a message of more than 64 KiB, and a collection. A handler that fills its heap
+claims more of it a part at a time, so that a message on its way to the same actor finds the room it was
+promised. A thread with nothing to do sleeps in `futex`, and one of them in `poll`; neither can be reached from a program. A
+failed check stops the whole program from whichever thread finds it, and one of them is reported.
+
+**Memory order.** The runtime relies on this much of x86-64, and on nothing else:
+
+| Step | Instructions | What it relies on |
+|---|---|---|
+| Take the lock | `lock cmpxchg`, or `xchg` once others wait | one indivisible step; no later read or write is done before it |
+| Give the lock up | `xchg` | the same, and every earlier write is seen by whoever reads what it wrote |
+| Look whether the lock is free before taking it | plain load | nothing: only a hint |
+| Whether this thread has the lock | plain load of the owner's word | a thread sees its own last write to it; no other thread writes this thread's name there |
+| Seachest's process flags | `lock cmpxchg` | one indivisible step, so no flag is lost |
+| Sleep until there is work | `futex` on a word changed under the lock | the kernel compares and sleeps in one step |
+
+What each instruction does to the word and the register is proved (`lib/hol/x64atomic.cap`). That it is one step for all
+processors, and its order, are assumptions about the processor. `tests/native/litmus.py` tries them on the machine it
+runs on, with the same bytes, and shows that the forbidden outcomes do appear once an instruction is taken away. That is
+evidence, not proof.
+
+The scheduler makes the same decisions as the C runtime's: with one `CAPSTAN_SCHED_SEED` both print the
+same `CAPSTAN_SCHED_TRACE`. A program without actors contains none of this.
+
 ## Secrets and cryptography
 
 `hash`, `hash_verify`, `hash_password`, `verify_password`, `needs_rehash`,

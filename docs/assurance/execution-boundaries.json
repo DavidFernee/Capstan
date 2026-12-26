@@ -4,35 +4,39 @@
   "production_path": [
     {
       "path": "compiler/main.cap",
-      "sha256": "ee25279b326ca85f6294522977e293c94c86a119f9267a9e353842ea46528495"
+      "sha256": "8e6977108bfdb2f34415c9a7cf2bdd691b3d49f10090ca6458c07b347886a6ea"
     },
     {
       "path": "compiler/checker.cap",
-      "sha256": "d0dfca754c9e6cb98823c7659b5e04cb26c32bb873a92428bf775ef6f0b13bda"
+      "sha256": "d6201250f31c1b2acd1a8b6c7b7b788ebaf7ead97e6751736440570a057bf04e"
     },
     {
       "path": "compiler/codegen.cap",
-      "sha256": "19cce32dec38b42a507848fc81262a56a3db2d130a7b2d99369e3139cc2b480f"
+      "sha256": "0236b36dfc0cfa619d4a5d5eca418301e19afa1e11c3f820f2e42cecb64e89c1"
     },
     {
       "path": "runtime/capstan_rt.h",
-      "sha256": "df211bbec4163ba5455bc3717186e2d4d4519fe19a6787a007db5bcad82eebee"
+      "sha256": "d5fcb022cc1e5baa5c5577869e8cac006ee70906353245c527e6c509c6f5a200"
     },
     {
       "path": "runtime/capstan_gc.h",
-      "sha256": "f900f7c6758578cb962a9c4811d08a72535d278c6dcfdd687d3e092f79680ea4"
+      "sha256": "d7aae1aa6be49f01b361656cadc5137b7152e150d3087ab806cf588e5eeb0b1e"
+    },
+    {
+      "path": "runtime/capstan_actors.h",
+      "sha256": "49278e7f2f699ae4923bb6cb8ec0bd56f9793473d73d3ec2f978a4c71775addd"
     },
     {
       "path": "compiler/native.cap",
-      "sha256": "4065527fa0353462bca25ffcdefe75c64d7e9ada6da78d004b39f57617e0d4ad"
+      "sha256": "0a9960ed17e6de4dd5f078dd48ba1dbd7ca61bd7c3452714fdf099c0f9f13a93"
     },
     {
       "path": "lib/native/rt.cap",
-      "sha256": "dde0e790d93534132132a7087002d0b2a4614cc97e807bf7724da81ec95b3fe0"
+      "sha256": "d1348a341acd04b1f0195a8c28dfe505697867ab1c1a10c16e47cdf269377f65"
     },
     {
       "path": "Makefile",
-      "sha256": "da510739c0365b0100d67fb09b05109ac6cd51d7f15d446c3d7ccebf14d705f8"
+      "sha256": "c8757b44e490d0c4fb180a13ad6ec229a28ae3e2048b147ea02a2a9c31c7f45a"
     }
   ],
   "target_path": [
@@ -76,7 +80,7 @@
       "artifacts": [
         {
           "path": "compiler/checker.cap",
-          "sha256": "d0dfca754c9e6cb98823c7659b5e04cb26c32bb873a92428bf775ef6f0b13bda"
+          "sha256": "d6201250f31c1b2acd1a8b6c7b7b788ebaf7ead97e6751736440570a057bf04e"
         },
         {
           "path": "docs/assurance/C-FREE-TYPE-SAFETY.md",
@@ -282,15 +286,15 @@
       "artifacts": [
         {
           "path": "compiler/native.cap",
-          "sha256": "4065527fa0353462bca25ffcdefe75c64d7e9ada6da78d004b39f57617e0d4ad"
+          "sha256": "0a9960ed17e6de4dd5f078dd48ba1dbd7ca61bd7c3452714fdf099c0f9f13a93"
         },
         {
           "path": "lib/native/rt.cap",
-          "sha256": "dde0e790d93534132132a7087002d0b2a4614cc97e807bf7724da81ec95b3fe0"
+          "sha256": "d1348a341acd04b1f0195a8c28dfe505697867ab1c1a10c16e47cdf269377f65"
         },
         {
           "path": "docs/NATIVE-BACKEND.md",
-          "sha256": "479de67c2710bcc9294ccf67b30186bfaf12473f54834f95eeeda7d830ffb0b1"
+          "sha256": "5fb20f2e05a6d532f170330970ba3d4a888428f1218e83524544786ea58d70f5"
         },
         {
           "path": "tests/native/features.cap",
@@ -346,7 +350,7 @@
         },
         {
           "path": "tests/native/checked_collector.py",
-          "sha256": "1972d8284dd662d602911309461fa703a050bb1e9c7c4dd0729cc57daf9913e7"
+          "sha256": "bb04bebf6a94fc7cd07f5f2e4823b60c6c808098f0bbdb1ec4722fa194330aea"
         }
       ],
       "open": [
@@ -354,6 +358,7 @@
         "Evidence is differential testing against the C backend (conformance programs, run-time checks, the compiler itself and its native fixpoint), not a proof of semantic correspondence. Within the CCAM scalar subset it is also tested against the CCAM evaluator on random programs (tests/native/ccam_fuzz.py).",
         "The precise collector (lib/native/rt.cap) is evidenced by differential stress testing (collection at every allocation, with freed blocks quarantined by CAPSTAN_GC_VERIFY so that a missed root is reported) and bounded-heap runs, not by a proof of root completeness or of its allocator and sweep invariants; its frame and safepoint maps are emitted by the same backend it trusts. Its raw memory accesses are confined to named functions that check each address against its region at run time, so a collector bug stops the program instead of corrupting memory (tests/native/checked_collector.py, which plants collector bugs); that is a run-time containment, not a proof that the checks never fire, and reads of the compiler's tables are checked against a lower bound only.",
         "The machine-code routines emitted by compiler/native.cap are part of the trusted computing base and have had no independent review. tools/native_check.cap independently validates each executable's image (segment permissions, layout, entry) and collector metadata tables, but not that the recorded roots are complete.",
+        "Programs with actors run on several threads. That the threads share nothing outside the lock on the actor runtime, and that x86-64 orders memory accesses as docs/NATIVE-BACKEND.md \"Actors\" relies on, is tested (tests/native/actors.py, tests/native/litmus.py), not proved.",
         "x86-64 Linux only; no macOS or Windows target.",
         "The cryptographic builtins reuse lib/crypto.cap under an rt_c_ prefix; equality with lib/crypto.cap is tested, not structurally enforced. Constant-time comparison is by construction in the source, not verified at the machine-code level."
       ]
@@ -368,11 +373,15 @@
       "artifacts": [
         {
           "path": "runtime/capstan_rt.h",
-          "sha256": "df211bbec4163ba5455bc3717186e2d4d4519fe19a6787a007db5bcad82eebee"
+          "sha256": "d5fcb022cc1e5baa5c5577869e8cac006ee70906353245c527e6c509c6f5a200"
         },
         {
           "path": "runtime/capstan_gc.h",
-          "sha256": "f900f7c6758578cb962a9c4811d08a72535d278c6dcfdd687d3e092f79680ea4"
+          "sha256": "d7aae1aa6be49f01b361656cadc5137b7152e150d3087ab806cf588e5eeb0b1e"
+        },
+        {
+          "path": "runtime/capstan_actors.h",
+          "sha256": "49278e7f2f699ae4923bb6cb8ec0bd56f9793473d73d3ec2f978a4c71775addd"
         },
         {
           "path": "runtime/capstan_platform.h",
@@ -403,11 +412,11 @@
       "artifacts": [
         {
           "path": "bootstrap/capstan0.py",
-          "sha256": "5f53089bdbd2fcb7251f2156aeedc36a4925f4692b32562bacbcbf0163c2cce5"
+          "sha256": "72ea09279ba66f5568e9d00ac7801f2c00dce129ee37bf357eee84b42b2652c3"
         },
         {
           "path": "Makefile",
-          "sha256": "da510739c0365b0100d67fb09b05109ac6cd51d7f15d446c3d7ccebf14d705f8"
+          "sha256": "c8757b44e490d0c4fb180a13ad6ec229a28ae3e2048b147ea02a2a9c31c7f45a"
         },
         {
           "path": "tools/capstan-cc",
@@ -419,7 +428,7 @@
         },
         {
           "path": "compiler/native.cap",
-          "sha256": "4065527fa0353462bca25ffcdefe75c64d7e9ada6da78d004b39f57617e0d4ad"
+          "sha256": "0a9960ed17e6de4dd5f078dd48ba1dbd7ca61bd7c3452714fdf099c0f9f13a93"
         }
       ],
       "open": [

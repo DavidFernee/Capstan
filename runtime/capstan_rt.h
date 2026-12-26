@@ -66,8 +66,6 @@ struct cap_open_how { uint64_t flags; uint64_t mode; uint64_t resolve; };
 /* ------------------------------------------------------------------ */
 
 static const char **cap_files = NULL;   /* set by generated code */
-static int cap_test_mode = 0;
-static jmp_buf cap_test_jmp;
 static int cap_argc = 0;
 static char **cap_argv = NULL;
 
@@ -81,12 +79,16 @@ static char **cap_argv = NULL;
 
 __attribute__((noreturn, cold, noinline)) static void cap_panic(const char *what, const char *cwe, int64_t loc) {
     const char *file = cap_files ? cap_files[CAP_LOC_FILE(loc)] : "?";
+    if (!cap_worker.test_mode) cap_last_word();
     fprintf(stderr, "%s:%lld: runtime check failed: %s [%s prevented]\n",
             file, CAP_LOC_LINE(loc), what, cwe);
     /* A failed check inside an allocation leaves the allocator by longjmp: its entry frame is
-       gone, so no later collection may scan from it (cap_gc_entry_low). */
-    cap_gc_entry_low = NULL;
-    if (cap_test_mode) longjmp(cap_test_jmp, 1);
+       gone, so no later collection may scan from it (cap_worker.entry_low). One inside an actor's
+       handler leaves the handler too. */
+    cap_worker.entry_low = NULL;
+    cap_worker.handler_top = NULL;
+    cap_heap = &cap_gc;
+    if (cap_worker.test_mode) longjmp(cap_worker.test_jmp, 1);
     exit(101);
 }
 
@@ -201,7 +203,9 @@ static int64_t *cap_box_int(int64_t v) {
    variables, fields, arguments and results like any scalar, with no allocation. `none`
    is has == false, and its value is always 0. A bool? keeps 0 or 1 in v. The only way to
    reach v is `if (let x = ...)`, which the compiler emits as a test of has. */
-typedef struct CapOptI { int64_t v; bool has; } CapOptI;
+/* `has` is a whole word, so that no padding carries what lay on the stack into an object: into the heap of
+   another actor, by way of a message. */
+typedef struct CapOptI { int64_t v; int64_t has; } CapOptI;
 #define CAP_OPT_NONE ((CapOptI){0, false})
 static inline CapOptI cap_opt_some(int64_t v) { CapOptI o; o.v = v; o.has = true; return o; }
 /* A boxed optional (NULL for none) read at once into the unboxed form. */
@@ -250,8 +254,17 @@ static CapStr *cap_str_perm(const char *s, int64_t n) {
     r->data[n] = 0;
     return r;
 }
+/* Two workers may come to a literal at once: the first to finish makes the one that both use. */
+__attribute__((cold, noinline)) static CapStr *cap_lit_make(CapStr **at, const char *s, int64_t n) {
+    CapStr *made = cap_str_perm(s, n), *first = NULL;
+    if (__atomic_compare_exchange_n(at, &first, made, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return made;
+    free(made);
+    return first;
+}
+static inline CapStr *cap_lit_made(CapStr **at) { return __atomic_load_n(at, __ATOMIC_ACQUIRE); }
 #define CAP_LIT(s, n) ({ static CapStr *_cap_lit = NULL; \
-    if (!_cap_lit) { _cap_lit = cap_str_perm((s), (n)); } _cap_lit; })
+    CapStr *_cap_l = cap_lit_made(&_cap_lit); \
+    _cap_l ? _cap_l : cap_lit_make(&_cap_lit, (s), (n)); })
 
 static CapStr *cap_str_concat(CapStr *a, CapStr *b, int64_t loc) {
     if (!a || !b || a->len < 0 || b->len < 0)
@@ -886,6 +899,13 @@ static void cap_map_key_init(void) {
     cap_map_keyed = true;
 }
 
+/* What is otherwise set on first use, by whichever call comes first, is set here before a second
+   worker exists: the map key, whose source may wait, and how output is buffered. */
+static void cap_workers_prepare(void) {
+    if (!cap_map_keyed) cap_map_key_init();
+    cap_out_write("", 0);
+}
+
 /* os_random_bytes(n): n (1..256) bytes from the operating system, for Seachest's DRBG
    only (the checker refuses other callers). The list's storage is the secret
    allocation kind, which the collector wipes when it is freed; the stack copy is
@@ -1355,6 +1375,7 @@ static void cap_out_int(long long v) {
 #define CAP_STATUS_OK(code) ((code) >= 0 && (code) <= 255)
 __attribute__((noreturn)) static void cap_exit(int64_t code, int64_t loc) {
     if (CAP_UNLIKELY(!CAP_STATUS_OK(code))) cap_panic("exit status outside 0..255", "CWE-681", loc);
+    cap_last_word();
     exit((int)code);
 }
 static int cap_main_status(int64_t code, int64_t loc) {
@@ -1602,44 +1623,34 @@ static bool cap_workspace_components_ok(CapStr *path, bool absolute) {
 #define CAP_ST_CTIM st_ctim
 #endif
 
-/* The bytes of the open descriptor fd, which is closed on every path: none unless
-   it is a regular file with one link and at most max bytes, and the inode it pins
-   did not change while it was read. */
-static CapStr *cap_read_pinned_fd(int fd, int64_t max) {
-    struct stat before;
-    if (fstat(fd, &before) != 0 || !S_ISREG(before.st_mode) ||
-        before.st_nlink != 1 || before.st_size < 0 || before.st_size > max) {
-        close(fd);
-        return NULL;
-    }
-    int64_t hint = before.st_size > 0 ? (int64_t)before.st_size + 1 : 4096;
-    CapBuf b = cap_buf_new(hint);
-    char chunk[65536];
-    int64_t total = 0;
-    bool failed = false;
-    bool too_long = false;
-    for (;;) {
-        ssize_t got = read(fd, chunk, sizeof chunk);
-        if (got < 0 && errno == EINTR) continue;
-        if (got < 0) { failed = true; break; }
-        if (got == 0) break;
-        if ((int64_t)got > max - total) { too_long = true; break; }
-        cap_buf_put(&b, chunk, (int64_t)got);
-        total += (int64_t)got;
-    }
-    struct stat after;
-    if (fstat(fd, &after) != 0) {
-        failed = true;
-    } else if (before.st_dev != after.st_dev || before.st_ino != after.st_ino ||
-        before.st_nlink != after.st_nlink || before.st_size != after.st_size ||
-        before.CAP_ST_MTIM.tv_sec != after.CAP_ST_MTIM.tv_sec ||
-        before.CAP_ST_MTIM.tv_nsec != after.CAP_ST_MTIM.tv_nsec ||
-        before.CAP_ST_CTIM.tv_sec != after.CAP_ST_CTIM.tv_sec ||
-        before.CAP_ST_CTIM.tv_nsec != after.CAP_ST_CTIM.tv_nsec) {
-        failed = true;
-    }
-    close(fd);
-    return failed || too_long ? NULL : b.s;
+/* Standard input of a program with actors. An actor may not wait for it, and stdio cannot say what
+   it holds already, so these programs read it here instead (cap_in.direct). */
+static struct { int direct, ended; size_t at, len; char data[65536]; } cap_in;
+
+/* Reads what there is, waiting for some; false at the end of input, which is final. */
+static bool cap_in_fill(void) {
+    if (cap_in.ended) return false;
+    ssize_t got;
+    do got = read(STDIN_FILENO, cap_in.data, sizeof cap_in.data); while (got < 0 && errno == EINTR);
+    cap_in.at = 0;
+    cap_in.len = got > 0 ? (size_t)got : 0;
+    cap_in.ended = got <= 0;
+    return got > 0;
+}
+
+static int cap_in_byte(void) {
+    if (!cap_in.direct) return getc(stdin);
+    if (cap_in.at == cap_in.len && !cap_in_fill()) return EOF;
+    return (unsigned char)cap_in.data[cap_in.at++];
+}
+
+static size_t cap_in_bytes(char *to, size_t want) {
+    if (!cap_in.direct) return fread(to, 1, want, stdin);
+    if (cap_in.at == cap_in.len && !cap_in_fill()) return 0;
+    size_t n = cap_in.len - cap_in.at < want ? cap_in.len - cap_in.at : want;
+    memcpy(to, cap_in.data + cap_in.at, n);
+    cap_in.at += n;
+    return n;
 }
 
 /* One line of standard input without its newline, or none at end of input.
@@ -1651,7 +1662,7 @@ static CapStr *cap_read_line_max(int64_t max, int64_t loc) {
     CapBuf b = cap_buf_new(128);
     int c, got = 0;
     cap_out_before_input();
-    while ((c = getc(stdin)) != EOF) {
+    while ((c = cap_in_byte()) != EOF) {
         got = 1;
         if (c == '\n') break;
         if (b.s->len >= max)
@@ -1680,7 +1691,7 @@ static CapStr *cap_read_bytes(int64_t n, int64_t loc) {
     cap_out_before_input();
     while (left > 0) {
         size_t want = left < (int64_t)sizeof chunk ? (size_t)left : sizeof chunk;
-        size_t got = fread(chunk, 1, want, stdin);
+        size_t got = cap_in_bytes(chunk, want);
         if (got == 0) break;
         any = true;
         cap_buf_put(&b, chunk, (int64_t)got);
@@ -2633,7 +2644,7 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 
 enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR,
        CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT,
-       CAP_HK_NET_ADDRESS, CAP_HK_ENV };
+       CAP_HK_NET_ADDRESS, CAP_HK_ENV, CAP_HK_NET_BYTES };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -2651,15 +2662,19 @@ typedef struct CapHost {
     int64_t max_live;    /* network authority: live-connection ceiling */
     int tmp_parent;      /* Directory from host_temp_directory(): its parent, or -1 */
     char tmp_name[40];   /* and its name there, removed at host_close if empty */
-    CapStr *env_names;   /* Environment: the names it grants, as host_env() was given them */
+    CapStr *env_names;   /* Environment: the names it grants, as host_env() was given them; NetBytes: what arrived, or NULL */
 } CapHost;
 
-static CapHost *cap_host_new(int kind) {
-    CapHost *h = (CapHost *)cap_alloc(sizeof(CapHost));
+static void cap_host_init(CapHost *h, int kind) {
     h->kind = kind; h->fd = -1; h->status = 0; h->auth = NULL; h->held_fd = -1; h->expect_fd = false;
     h->size = 0; h->live = 0; h->last_ms = 0; memset(h->sa, 0, sizeof h->sa); h->salen = 0; h->domain = 0; h->used = 0; h->max_live = 0;
     h->tmp_parent = -1; h->tmp_name[0] = 0;
     h->env_names = NULL;
+}
+
+static CapHost *cap_host_new(int kind) {
+    CapHost *h = (CapHost *)cap_alloc(sizeof(CapHost));
+    cap_host_init(h, kind);
     return h;
 }
 
@@ -2722,7 +2737,12 @@ static CapHost *cap_host_clock(void) {
 #endif
 }
 
-static int64_t cap_clock_now_ms(CapHost *h) {
+/* The time that a program with actors sees when CAPSTAN_SCHED_SEED replays it, or -1: it moves only when
+   a timer fires (capstan_actors.h), so that the same seed gives the same run. */
+static int64_t cap_seeded_ms = -1;
+
+/* What the machine's clock says, for a wait on the machine. */
+static int64_t cap_clock_real_ms(CapHost *h) {
     cap_host_kind(h, CAP_HK_CLOCK);
     if (h->status) return h->status;
     int64_t now = cap_host_mono_ms();
@@ -2730,6 +2750,12 @@ static int64_t cap_clock_now_ms(CapHost *h) {
     if (now < h->last_ms) { cap_host_poison(h, CAP_HE_PLATFORM_FAILURE); return h->status; }
     h->last_ms = now;
     return now;
+}
+
+static int64_t cap_clock_now_ms(CapHost *h) {
+    cap_host_kind(h, CAP_HK_CLOCK);
+    if (cap_seeded_ms < 0 || h->status) return cap_clock_real_ms(h);
+    return cap_seeded_ms;
 }
 
 #if defined(__linux__)
@@ -3255,7 +3281,7 @@ static bool cap_fs_test_same(const char *a, const char *b) {
 #if CAP_FS_TEST_FOLD == 3
     return strcasecmp(a, b) == 0;
 #else
-    static int64_t ka[255 * 18], kb[255 * 18];
+    int64_t ka[255 * 18], kb[255 * 18];
     bool strip = CAP_FS_TEST_FOLD != 4;
     int64_t na = cap_fs_fold_key(a, (int64_t)strlen(a), strip, ka, 255 * 18);
     int64_t nb = cap_fs_fold_key(b, (int64_t)strlen(b), strip, kb, 255 * 18);
@@ -3521,8 +3547,13 @@ static int cap_dir_open_parent(CapHost *d, CapStr *rel, const char **name) {
     for (int64_t i = 0; i < rel->len; i++) if (rel->data[i] == '/') cut = i;
     *name = rel->data + cut + 1;
     if (cut < 0) return openat(d->fd, ".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    CapStr *dir = cap_str_new(rel->data, cut);
-    return cap_fs_walk(d->fd, dir->data, O_RDONLY | O_DIRECTORY, true);
+    char *dir = strndup(rel->data, (size_t)cut);     /* in no heap: a thread for files has none */
+    if (!dir) return -1;
+    int fd = cap_fs_walk(d->fd, dir, O_RDONLY | O_DIRECTORY, true);
+    int e = errno;
+    free(dir);
+    errno = e;
+    return fd;
 }
 
 /* The descriptor of the absolute directory root, which must hold no symlink,
@@ -3859,33 +3890,84 @@ static CapHost *cap_dir_sub(CapHost *d, CapStr *rel, CapStr *rights) {
 #endif
 }
 
+/* Who takes the bytes of a file. The first call has n == 0 and in `expected` the size the file seems to
+   have. 0, or an error, which ends the reading. */
+typedef int64_t (*CapPour)(void *to, const char *bytes, int64_t n, int64_t expected);
+
+/* Pours the bytes of the open descriptor fd, which is closed on every path. An error, which makes what
+   was poured worthless, unless it is a regular file with one link and at most max bytes, and the inode
+   it pins did not change while it was read. */
+static int64_t cap_pour_pinned_fd(int fd, int64_t max, CapPour pour, void *to) {
+    struct stat before;
+    if (fstat(fd, &before) != 0 || !S_ISREG(before.st_mode) ||
+        before.st_nlink != 1 || before.st_size < 0 || before.st_size > max) {
+        close(fd);
+        return CAP_HE_PLATFORM_FAILURE;
+    }
+    int64_t err = pour(to, NULL, 0, (int64_t)before.st_size);
+    if (err) { close(fd); return err; }
+    char chunk[65536];
+    int64_t total = 0;
+    bool failed = false;
+    bool too_long = false;
+    for (;;) {
+        ssize_t got = read(fd, chunk, sizeof chunk);
+        if (got < 0 && errno == EINTR) continue;
+        if (got < 0) { failed = true; break; }
+        if (got == 0) break;
+        if ((int64_t)got > max - total) { too_long = true; break; }
+        err = pour(to, chunk, (int64_t)got, 0);
+        if (err) { close(fd); return err; }
+        total += (int64_t)got;
+    }
+    struct stat after;
+    if (fstat(fd, &after) != 0) {
+        failed = true;
+    } else if (before.st_dev != after.st_dev || before.st_ino != after.st_ino ||
+        before.st_nlink != after.st_nlink || before.st_size != after.st_size ||
+        before.CAP_ST_MTIM.tv_sec != after.CAP_ST_MTIM.tv_sec ||
+        before.CAP_ST_MTIM.tv_nsec != after.CAP_ST_MTIM.tv_nsec ||
+        before.CAP_ST_CTIM.tv_sec != after.CAP_ST_CTIM.tv_sec ||
+        before.CAP_ST_CTIM.tv_nsec != after.CAP_ST_CTIM.tv_nsec) {
+        failed = true;
+    }
+    close(fd);
+    return failed || too_long ? CAP_HE_PLATFORM_FAILURE : 0;
+}
+static int64_t cap_buf_pour(void *to, const char *bytes, int64_t n, int64_t expected) {
+    CapBuf *b = (CapBuf *)to;
+    if (n) cap_buf_put(b, bytes, n); else *b = cap_buf_new(expected > 0 ? expected + 1 : 4096);
+    return 0;
+}
+
 /* The bytes of the regular file rel beneath d, at most max of them, or none
    (dir_error says why). FIFOs, devices, sockets, directories, symlinks and
    files with more than one link are refused, never read, so a read cannot
    block on a writer (STDLIB-V06 finding 11). */
+static int64_t cap_dir_pour(CapHost *d, CapStr *rel, int64_t max, CapPour pour, void *to) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!(d->size & CAP_FS_READ)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
+    if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
+#if defined(CAP_FS_SUPPORTED)
+    int fd = cap_dir_open_beneath(d, rel, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    struct stat st;
+    if (fstat(fd, &st) != 0) { close(fd); return cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); }
+    /* The descriptor the walk opened is the one that is read: nothing is
+       resolved a second time. */
+    if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { close(fd); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
+    if (st.st_size > max) { close(fd); return cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); }
+    return cap_dir_fail(d, cap_pour_pinned_fd(fd, max, pour, to));    /* 0: it is read */
+#else
+    (void)max; (void)pour; (void)to;
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+#endif
+}
 static CapStr *cap_dir_read(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
     if (CAP_UNLIKELY(max < 0 || max > CAP_READ_FILE_MAX_BYTES))
         cap_panic("dir_read() limit outside 0..2^30", "CWE-789", loc);
-    if (cap_dir_live(d)) { cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY); return NULL; }
-    if (!(d->size & CAP_FS_READ)) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }
-    if (!cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
-#if defined(CAP_FS_SUPPORTED)
-    int fd = cap_dir_open_beneath(d, rel, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
-    struct stat st;
-    if (fstat(fd, &st) != 0) { close(fd); cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
-    /* The descriptor the walk opened is the one that is read: nothing is
-       resolved a second time. */
-    if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { close(fd); cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); return NULL; }
-    if (st.st_size > max) { close(fd); cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
-    CapStr *got = cap_read_pinned_fd(fd, max);
-    if (!got) { cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
-    d->live = 0;
-    return got;
-#else
-    cap_dir_fail(d, CAP_HE_UNSUPPORTED);
-    return NULL;
-#endif
+    CapBuf b = {NULL, 0};
+    return cap_dir_pour(d, rel, max, cap_buf_pour, &b) ? NULL : b.s;
 }
 
 #if defined(CAP_FS_SUPPORTED)
@@ -3898,7 +3980,7 @@ static int64_t cap_dir_write_temp(int pdir, CapStr *data, mode_t mode, char *tmp
         struct timespec ts;
         clock_gettime(CLOCK_MONOTONIC, &ts);
         snprintf(tmp, 40, ".capstan-%lx-%llx-%x", (unsigned long)getpid(),
-                 (unsigned long long)(++counter ^ (uint64_t)ts.tv_nsec), (unsigned)attempt);
+                 (unsigned long long)(__atomic_add_fetch(&counter, 1, __ATOMIC_RELAXED) ^ (uint64_t)ts.tv_nsec), (unsigned)attempt);
         fd = openat(pdir, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode);
         if (fd < 0 && errno != EEXIST) return cap_dir_errno(errno);
     }
@@ -4252,38 +4334,46 @@ static int cap_dir_name_cmp(const void *a, const void *b) {
 /* The names in the directory rel beneath d ("" for d itself), sorted by bytes,
    without "." and "..", as untrusted text; none if there are more than max
    (1..2^20) or the listing fails (dir_error says why). */
-static CapList *cap_dir_list(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
-    if (CAP_UNLIKELY(max < 1 || max > CAP_FS_MAX_LIST))
-        cap_panic("dir_list() limit outside 1..2^20", "CWE-789", loc);
-    if (cap_dir_live(d)) { cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY); return NULL; }
-    if (!(d->size & CAP_FS_LIST)) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }
-    if (rel->len > 0 && !cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
+typedef int64_t (*CapEachName)(void *to, const char *name, size_t n);
+static int64_t cap_dir_each(CapHost *d, CapStr *rel, int64_t max, CapEachName each, void *to) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!(d->size & CAP_FS_LIST)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
+    if (rel->len > 0 && !cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
 #if defined(CAP_FS_SUPPORTED)
     int fd = cap_dir_open_beneath(d, rel, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
+    if (fd < 0) return cap_dir_fail(d, cap_dir_errno(errno));
     DIR *dir = fdopendir(fd);
-    if (!dir) { int e = errno; close(fd); cap_dir_fail(d, cap_dir_errno(e)); return NULL; }
-    /* Names go straight into the managed list, which the collector sees (a
-       malloc'd array of managed strings would not keep them alive). */
-    CapList *l = cap_list_new();
+    if (!dir) { int e = errno; close(fd); return cap_dir_fail(d, cap_dir_errno(e)); }
     struct dirent *ent;
+    int64_t n = 0;
     errno = 0;
     while ((ent = readdir(dir)) != NULL) {
         if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { errno = 0; continue; }
-        if (l->len == max) { closedir(dir); cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
-        cap_list_push(l, cap_vp(cap_str_new(ent->d_name, (int64_t)strlen(ent->d_name))));
+        int64_t err = n++ == max ? CAP_HE_LIMIT_EXCEEDED : each(to, ent->d_name, strlen(ent->d_name));
+        if (err) { closedir(dir); return cap_dir_fail(d, err); }
         errno = 0;
     }
     int e = errno;
     closedir(dir);
-    if (e) { cap_dir_fail(d, cap_dir_errno(e)); return NULL; }
-    if (l->len > 1) qsort(l->items, (size_t)l->len, sizeof *l->items, cap_dir_name_cmp);
-    d->live = 0;
-    return l;
+    return cap_dir_fail(d, e ? cap_dir_errno(e) : 0);
 #else
-    cap_dir_fail(d, CAP_HE_UNSUPPORTED);
-    return NULL;
+    (void)max; (void)each; (void)to;
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
 #endif
+}
+/* Names go straight into the managed list, which the collector sees (a
+   malloc'd array of managed strings would not keep them alive). */
+static int64_t cap_list_name(void *to, const char *name, size_t n) {
+    cap_list_push((CapList *)to, cap_vp(cap_str_new(name, (int64_t)n)));
+    return 0;
+}
+static CapList *cap_dir_list(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
+    if (CAP_UNLIKELY(max < 1 || max > CAP_FS_MAX_LIST))
+        cap_panic("dir_list() limit outside 1..2^20", "CWE-789", loc);
+    CapList *l = cap_list_new();
+    if (cap_dir_each(d, rel, max, cap_list_name, l)) return NULL;
+    if (l->len > 1) qsort(l->items, (size_t)l->len, sizeof *l->items, cap_dir_name_cmp);
+    return l;
 }
 
 /* ------------------------------------------------------------------ */
@@ -4411,7 +4501,7 @@ static CapHost *cap_deadline_after(CapHost *clock, int64_t ms) {
     CapHost *d = cap_host_new(CAP_HK_DEADLINE);
     d->auth = clock;
     if (ms < 0 || ms > CAP_DEADLINE_MAX_MS) { d->status = CAP_HE_INVALID_ARGUMENT; return d; }
-    int64_t now = cap_clock_now_ms(clock);
+    int64_t now = cap_clock_real_ms(clock);
     if (now < 0) { d->status = now; return d; }
     d->last_ms = now + ms;
     return d;
@@ -4421,7 +4511,7 @@ static CapHost *cap_deadline_after(CapHost *clock, int64_t ms) {
 static int64_t cap_deadline_now(CapHost *d) {
     cap_host_kind(d, CAP_HK_DEADLINE);
     if (d->status) return d->status;
-    return cap_clock_now_ms(d->auth);
+    return cap_clock_real_ms(d->auth);
 }
 
 static int64_t cap_deadline_left_ms(CapHost *d) {
@@ -4717,27 +4807,48 @@ static CapHost *cap_net_open(CapHost *a, int auth_kind, int kind, int type) {
     return s;
 }
 
+/* The steps below never wait. The blocking operations take them with cap_net_wait() in between, and actors
+   (capstan_actors.h) with the scheduler's poll(). Each poisons s when it fails. */
+#define CAP_NET_WOULD_WAIT 1
+
+/* Begin to connect s to its authority's address: 0 when connected, CAP_NET_WOULD_WAIT until s can be
+   written to and cap_net_connect_end() says how it went, or a HostError. */
+static int64_t cap_net_connect_begin(CapHost *s) {
+#if defined(__linux__)
+    struct sockaddr_storage ss;
+    memset(&ss, 0, sizeof ss);
+    memcpy(&ss, s->auth->sa, (size_t)s->auth->salen);
+    if (connect(s->fd, (struct sockaddr *)&ss, (socklen_t)s->auth->salen) == 0) return 0;
+    if (errno == EINPROGRESS || errno == EINTR) return CAP_NET_WOULD_WAIT;
+    cap_host_poison(s, cap_net_errno(errno));
+#else
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+#endif
+    return s->status;
+}
+
+static int64_t cap_net_connect_end(CapHost *s) {
+#if defined(__linux__)
+    int err = 0;
+    socklen_t len = sizeof err;
+    if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) err = errno;
+    if (err != 0) cap_host_poison(s, cap_net_errno(err));
+#else
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+#endif
+    return s->status;
+}
+
 /* Connect s to its authority's address before the deadline; s is poisoned on failure. */
 static void cap_net_connect(CapHost *s, CapHost *d) {
     if (s->status) return;
     int64_t now = cap_deadline_now(d);
     if (now < 0) { cap_host_poison(s, now); return; }
     if (now >= d->last_ms) { cap_host_poison(s, CAP_HE_TIMED_OUT); return; }
-#if defined(__linux__)
-    struct sockaddr_storage ss;
-    memset(&ss, 0, sizeof ss);
-    memcpy(&ss, s->auth->sa, (size_t)s->auth->salen);
-    if (connect(s->fd, (struct sockaddr *)&ss, (socklen_t)s->auth->salen) == 0) return;
-    if (errno != EINPROGRESS && errno != EINTR) { cap_host_poison(s, cap_net_errno(errno)); return; }
+    if (cap_net_connect_begin(s) != CAP_NET_WOULD_WAIT) return;
     int64_t w = cap_net_wait(s->fd, POLLOUT, d);
     if (w < 0) { cap_host_poison(s, w); return; }
-    int err = 0;
-    socklen_t len = sizeof err;
-    if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) { cap_host_poison(s, cap_net_errno(errno)); return; }
-    if (err != 0) cap_host_poison(s, cap_net_errno(err));
-#else
-    cap_host_poison(s, CAP_HE_UNSUPPORTED);
-#endif
+    (void)cap_net_connect_end(s);
 }
 
 static CapHost *cap_tcp_connect(CapHost *a, CapHost *d) {
@@ -4745,6 +4856,28 @@ static CapHost *cap_tcp_connect(CapHost *a, CapHost *d) {
     CapHost *s = cap_net_open(a, CAP_HK_TCP_AUTH, CAP_HK_TCP, SOCK_STREAM);
     cap_net_connect(s, d);
     return s;
+}
+
+/* A stream that is not connected yet, for an actor to connect with start_tcp_connect(). */
+static CapHost *cap_tcp_open(CapHost *a) { return cap_net_open(a, CAP_HK_TCP_AUTH, CAP_HK_TCP, SOCK_STREAM); }
+
+/* Send data from *off on, as far as it goes: 0 when all is sent, CAP_NET_WOULD_WAIT or a HostError. */
+static int64_t cap_tcp_send_step(CapHost *s, CapStr *data, int64_t *off) {
+#if defined(__linux__)
+    while (*off < data->len) {
+        ssize_t r = send(s->fd, data->data + *off, (size_t)(data->len - *off), MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (r > 0) { *off += r; continue; }
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return CAP_NET_WOULD_WAIT;
+        cap_host_poison(s, r == 0 ? CAP_HE_PLATFORM_FAILURE : cap_net_errno(errno));
+        return s->status;
+    }
+    return 0;
+#else
+    (void)data; (void)off;
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+    return s->status;
+#endif
 }
 
 /* Send all of data (1..2^20 bytes) before the deadline: 0, or a HostError.
@@ -4757,25 +4890,32 @@ static int64_t cap_tcp_send(CapHost *s, CapStr *data, CapHost *d) {
     if (now < 0) return now;
     if (data->len <= 0 || data->len > CAP_NET_MAX_IO || data->len > s->auth->size - s->auth->used) return CAP_HE_LIMIT_EXCEEDED;
     s->auth->used += data->len;
-#if defined(__linux__)
     int64_t off = 0;
-    while (off < data->len) {
-        ssize_t r = send(s->fd, data->data + off, (size_t)(data->len - off), MSG_NOSIGNAL | MSG_DONTWAIT);
-        if (r > 0) { off += r; continue; }
-        if (r == 0) { cap_host_poison(s, CAP_HE_PLATFORM_FAILURE); return s->status; }
-        if (errno == EINTR) continue;
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            int64_t w = cap_net_wait(s->fd, POLLOUT, d);
-            if (w < 0) { cap_host_poison(s, w); return s->status; }
-            continue;
-        }
-        cap_host_poison(s, cap_net_errno(errno));
-        return s->status;
+    for (;;) {
+        st = cap_tcp_send_step(s, data, &off);
+        if (st != CAP_NET_WOULD_WAIT) return st;
+        int64_t w = cap_net_wait(s->fd, POLLOUT, d);
+        if (w < 0) { cap_host_poison(s, w); return s->status; }
     }
-    return 0;
+}
+
+/* Receive what there is, at most max bytes and one more than the budget has left: how many bytes, 0 if there
+   are none yet, or -1 with s poisoned. */
+static int64_t cap_tcp_receive_step(CapHost *s, char *to, int64_t max) {
+    int64_t left = s->auth->size - s->auth->used;
+#if defined(__linux__)
+    ssize_t r;
+    do { r = recv(s->fd, to, (size_t)(max < left + 1 ? max : left + 1), MSG_DONTWAIT); } while (r < 0 && errno == EINTR);
+    if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
+    if (r < 0) { cap_host_poison(s, cap_net_errno(errno)); return -1; }
+    if (r == 0) { cap_host_poison(s, CAP_HE_PEER_CLOSED); return -1; }
+    if (r > left) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return -1; }
+    s->auth->used += r;
+    return r;
 #else
+    (void)to; (void)max; (void)left;
     cap_host_poison(s, CAP_HE_UNSUPPORTED);
-    return s->status;
+    return -1;
 #endif
 }
 
@@ -4790,30 +4930,15 @@ static CapStr *cap_tcp_receive(CapHost *s, int64_t max, CapHost *d) {
     if (now < 0) { cap_host_poison(s, now); return NULL; }
     int64_t left = s->auth->size - s->auth->used;
     int64_t want = max < left + 1 ? max : left + 1;
-#if defined(__linux__)
     CapStr *out = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(want, 1, 1, 0));
     for (;;) {
-        ssize_t r = recv(s->fd, out->data, (size_t)want, MSG_DONTWAIT);
-        if (r < 0 && errno == EINTR) continue;
-        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            int64_t w = cap_net_wait(s->fd, POLLIN, d);
-            if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
-            if (w < 0) { cap_host_poison(s, w); return NULL; }
-            continue;
-        }
-        if (r < 0) { cap_host_poison(s, cap_net_errno(errno)); return NULL; }
-        if (r == 0) { cap_host_poison(s, CAP_HE_PEER_CLOSED); return NULL; }
-        if (r > left) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
-        s->auth->used += r;
-        out->len = r;
-        out->data[r] = 0;
-        return out;
+        int64_t r = cap_tcp_receive_step(s, out->data, want);
+        if (r < 0) return NULL;
+        if (r > 0) { out->len = r; out->data[r] = 0; return out; }
+        int64_t w = cap_net_wait(s->fd, POLLIN, d);
+        if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
+        if (w < 0) { cap_host_poison(s, w); return NULL; }
     }
-#else
-    (void)want;
-    cap_host_poison(s, CAP_HE_UNSUPPORTED);
-    return NULL;
-#endif
 }
 
 /* Connected UDP: the kernel delivers only datagrams from the granted address and
@@ -4846,6 +4971,21 @@ static CapHost *cap_udp_open(CapHost *a) {
     return s;
 }
 
+/* Send one datagram: 0, CAP_NET_WOULD_WAIT or a HostError. */
+static int64_t cap_udp_send_step(CapHost *s, CapStr *data) {
+#if defined(__linux__)
+    ssize_t r;
+    do { r = send(s->fd, data->data, (size_t)data->len, MSG_NOSIGNAL | MSG_DONTWAIT); } while (r < 0 && errno == EINTR);
+    if (r == data->len) { s->auth->used += r; return 0; }
+    if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return CAP_NET_WOULD_WAIT;
+    cap_host_poison(s, r >= 0 ? CAP_HE_PLATFORM_FAILURE : cap_net_errno(errno));
+#else
+    (void)data;
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+#endif
+    return s->status;
+}
+
 /* One datagram of 1..65,507 bytes: 0; or, with nothing sent and the channel
    intact, HOST_LIMIT_EXCEEDED (size or budget), HOST_TIMED_OUT or an invalid
    deadline's error; or any other failure, which poisons the channel. */
@@ -4855,24 +4995,36 @@ static int64_t cap_udp_send(CapHost *s, CapStr *data, CapHost *d) {
     int64_t now = cap_deadline_now(d);
     if (now < 0) return now;
     if (data->len <= 0 || data->len > CAP_NET_MAX_DATAGRAM || data->len > s->auth->size - s->auth->used) return CAP_HE_LIMIT_EXCEEDED;
-#if defined(__linux__)
     for (;;) {
-        ssize_t r = send(s->fd, data->data, (size_t)data->len, MSG_NOSIGNAL | MSG_DONTWAIT);
-        if (r == data->len) { s->auth->used += r; return 0; }
-        if (r >= 0) { cap_host_poison(s, CAP_HE_PLATFORM_FAILURE); return s->status; }
-        if (errno == EINTR) continue;
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            int64_t w = cap_net_wait(s->fd, POLLOUT, d);
-            if (w == CAP_HE_TIMED_OUT) return w;
-            if (w < 0) { cap_host_poison(s, w); return s->status; }
-            continue;
-        }
-        cap_host_poison(s, cap_net_errno(errno));
-        return s->status;
+        st = cap_udp_send_step(s, data);
+        if (st != CAP_NET_WOULD_WAIT) return st;
+        int64_t w = cap_net_wait(s->fd, POLLOUT, d);
+        if (w == CAP_HE_TIMED_OUT) return w;
+        if (w < 0) { cap_host_poison(s, w); return s->status; }
     }
+}
+
+/* Receive one datagram of at most max bytes: its length, 0 if there is none yet, -1 with s poisoned, or
+   CAP_NET_DROPPED for one that was empty or longer. */
+#define CAP_NET_DROPPED (-2)
+static int64_t cap_udp_receive_step(CapHost *s, char *to, int64_t max) {
+#if defined(__linux__)
+    struct iovec iov = { to, (size_t)max };
+    struct msghdr m;
+    memset(&m, 0, sizeof m);
+    m.msg_iov = &iov; m.msg_iovlen = 1;
+    ssize_t r;
+    do { r = recvmsg(s->fd, &m, MSG_DONTWAIT); } while (r < 0 && errno == EINTR);
+    if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
+    if (r < 0) { cap_host_poison(s, cap_net_errno(errno)); return -1; }
+    if (r == 0 || (m.msg_flags & MSG_TRUNC)) return CAP_NET_DROPPED;
+    if (r > s->auth->size - s->auth->used) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return -1; }
+    s->auth->used += r;
+    return r;
 #else
+    (void)to; (void)max;
     cap_host_poison(s, CAP_HE_UNSUPPORTED);
-    return s->status;
+    return -1;
 #endif
 }
 
@@ -4883,38 +5035,28 @@ static CapStr *cap_udp_receive(CapHost *s, int64_t max, CapHost *d) {
     if (max <= 0 || max > CAP_NET_MAX_DATAGRAM) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
     int64_t now = cap_deadline_now(d);
     if (now < 0) { cap_host_poison(s, now); return NULL; }
-#if defined(__linux__)
     CapStr *out = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(max, 1, 1, 0));
     for (;;) {
-        struct iovec iov = { out->data, (size_t)max };
-        struct msghdr m;
-        memset(&m, 0, sizeof m);
-        m.msg_iov = &iov; m.msg_iovlen = 1;
-        ssize_t r = recvmsg(s->fd, &m, MSG_DONTWAIT);
-        if (r < 0 && errno == EINTR) continue;
-        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            int64_t w = cap_net_wait(s->fd, POLLIN, d);
-            if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
-            if (w < 0) { cap_host_poison(s, w); return NULL; }
-            continue;
+        int64_t r = cap_udp_receive_step(s, out->data, max);
+        if (r == -1) return NULL;
+        if (r > 0) { out->len = r; out->data[r] = 0; return out; }
+        int64_t w = 0;
+        if (r == CAP_NET_DROPPED) {              /* a flood still ends at the deadline */
+            w = cap_deadline_now(d);
+            if (w >= d->last_ms) w = CAP_HE_TIMED_OUT;
+        } else {
+            w = cap_net_wait(s->fd, POLLIN, d);
         }
-        if (r < 0) { cap_host_poison(s, cap_net_errno(errno)); return NULL; }
-        if (r == 0 || (m.msg_flags & MSG_TRUNC)) {               /* dropped whole; a flood still ends at the deadline */
-            int64_t t = cap_deadline_now(d);
-            if (t < 0) { cap_host_poison(s, t); return NULL; }
-            if (t >= d->last_ms) { out->len = 0; out->data[0] = 0; return out; }
-            continue;
-        }
-        if (r > s->auth->size - s->auth->used) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
-        s->auth->used += r;
-        out->len = r;
-        out->data[r] = 0;
-        return out;
+        if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
+        if (w < 0) { cap_host_poison(s, w); return NULL; }
     }
-#else
-    cap_host_poison(s, CAP_HE_UNSUPPORTED);
-    return NULL;
-#endif
+}
+
+/* net_bytes(b): what arrived for an actor; "" if nothing did before the deadline; NULL if the stream is
+   closed. */
+static CapStr *cap_net_bytes(CapHost *b) {
+    cap_host_kind(b, CAP_HK_NET_BYTES);
+    return b->env_names;
 }
 
 /* ------------------------------------------------------------------ */
@@ -4925,15 +5067,15 @@ static int cap_tests_run = 0, cap_tests_failed = 0;
 
 static void cap_run_test(const char *name, void (*fn)(void)) {
     cap_tests_run++;
-    cap_test_mode = 1;
-    if (setjmp(cap_test_jmp) == 0) {
+    cap_worker.test_mode = 1;
+    if (setjmp(cap_worker.test_jmp) == 0) {
         fn();
         cap_out_text("  pass  "); cap_out_text(name); cap_out_text("\n");
     } else {
         cap_tests_failed++;
         cap_out_text("  FAIL  "); cap_out_text(name); cap_out_text("\n");
     }
-    cap_test_mode = 0;
+    cap_worker.test_mode = 0;
 }
 
 static int cap_test_summary(void) {

@@ -1,0 +1,75 @@
+// ---- Replay (tests/actors/differential.c) ---------------------------------------------------
+//
+// tests/actors/running.py joins this file to verification/actor_machine.cap. It reads the
+// states the runtime went through and checks that each is one the machine can reach, in one step,
+// from the one before: the runtime does nothing the rules do not allow. A line `back` takes the last state
+// away, so that the next one follows the one before it.
+
+AmConfig am_replay_config() {
+    return new AmConfig{
+        actors: 5, links: 7, slots: 3, reply_slots: 3, quota: 1000, hops: 64, steps: 24,
+        budget: 1024, workers: 1, events: 0, actions: AM_DO_SPAWN | AM_DO_SEND | AM_DO_REQUEST |
+        AM_DO_SPLIT | AM_DO_RELEASE | AM_DO_NOTIFY | AM_DO_STOP | AM_DO_MOVE_LINK,
+        broken: AM_RULES_KEPT
+    };
+}
+
+int main() {
+    AmConfig cfg = am_replay_config();
+    List<AmState> path = new List<AmState>();
+    bool begun = false;
+    int steps = 0;
+    int episodes = 0;
+    int line = 0;
+    while (true) {
+        Tainted? got = read_line(1 << 16);
+        if (let text = got) {
+            line += 1;
+            if (text == "start") {
+                episodes += 1;
+                path = new List<AmState>();
+                begun = true;
+                continue;
+            }
+            if (text == "end") {
+                println($"{episodes} programs, {steps} steps: each one the machine allows");
+                return 0;
+            }
+            if (text == "back") {
+                if (path.len() == 0) { break; }
+                path.pop();
+                begun = path.len() == 0;
+                continue;
+            }
+            // The first state of a program is the machine's own.
+            AmState s = am_start(cfg);
+            if (path.len() > 0) { s = path[path.len() - 1]; }
+            Tainted bool found = begun && text == am_key(s);
+            begun = false;
+            if (!found) {
+                AmMoves moves = am_moves(cfg, s);
+                for (int i = 0; i < moves.next.len() && !found; i += 1) {
+                    AmState n = moves.next[i];
+                    int _gone = am_settle(cfg, n);
+                    if (text == am_key(n)) {
+                        found = true;
+                        s = n;
+                    }
+                }
+            }
+            if (!found) {
+                println($"line {line}, program {episodes}: the machine cannot go from");
+                println(am_key(s));
+                println("to the state the runtime went to:");
+                println(escape_log(text));
+                return 1;
+            }
+            path.push(s);
+            steps += 1;
+        } else {
+            break;
+        }
+    }
+    println("the runtime stopped before the end");
+    return 1;
+}

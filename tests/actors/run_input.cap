@@ -1,0 +1,99 @@
+// spec: concurrency.actors
+// run: 0
+// stdin: first\n\nthird\nlast
+// Concurrency P5: standard input. Two actors ask for lines and neither waits. Lines go to whoever asked
+// first, each whole, and none at the end of input.
+actor struct Reader {
+    Reply<Tainted int>? done;
+    Tainted int got;
+    new () {
+        self.done = none;
+        self.got = 0;
+    }
+    behaviour read(Reply<Tainted int> r) {
+        if (let old = self.done) { old.refuse(); }
+        self.done = r;
+        if (start_read_line(100, reply_to(line)) != StartOutcome.Started) { self.got = 0 - 100; }
+    }
+    behaviour line(Answer<Tainted?> a) {
+        match (a) {
+            case Value(line) {
+                if (let l = line) { self.got = l.len(); } else { self.got = 0 - 1; }
+            }
+            case Refused(why) {
+                match (why) {
+                    case ReceiverHeapFull { self.got = 0 - 2; }
+                    case Declined { self.got = 0 - 3; }
+                    case Stopped { self.got = 0 - 4; }
+                }
+            }
+        }
+        if (let r = self.done) { r.answer(self.got); }
+        self.done = none;
+    }
+}
+
+actor struct Main {
+    int right;
+    int seen;
+
+    new (Budget budget) {
+        self.right = 0;
+        self.seen = 0;
+        set_exit_status(9);
+        // Read before any actor: what is already in memory must not be lost.
+        if (let early = read_line(100)) {
+            if (early.len() == 5) { self.right += 1; }
+        }
+        self.refuse();
+        if (let b = budget.take_for(Reader)) {
+            match (spawn Reader() with b) {
+                case Spawned(link) {
+                    if (let c = link.credit()) {
+                        match (c.read(reply_to(told))) {
+                            case Sent {}
+                            case Refused(credit, kept, _why) { kept.release(); credit.give_back(); }
+                        }
+                    }
+                    link.release();
+                }
+                case Refused(back, _kept, _why) { back.give_back(); }
+            }
+        }
+        budget.give_back();
+    }
+    void refuse() {
+        if (start_read_line(0 - 1, reply_to(mine)) == StartOutcome.OutOfRange) { self.right += 1; }
+        if (start_read_line(1 << 21, reply_to(mine)) == StartOutcome.OutOfRange) { self.right += 1; }
+    }
+    // The reader had the empty line, so the rest are Main's.
+    behaviour told(Answer<Tainted int> a) {
+        match (a) {
+            case Value(n) { if (n == 0) { self.right += 1; } }
+            case Refused(_why) { self.right = 0 - 100; }
+        }
+        // Only the first may have the longer line.
+        for (int i = 0; i < 3; i += 1) {
+            int max = 4;
+            if (i == 0) { max = 5; }
+            if (start_read_line(max, reply_to(mine)) != StartOutcome.Started) { self.right = 0 - 100; }
+        }
+    }
+    behaviour mine(Answer<Tainted?> a) {
+        self.seen += 1;
+        match (a) {
+            case Value(line) {
+                if (let l = line) {
+                    if (self.seen == 1 && as_long(l, "third")) { self.right += 1; }
+                    if (self.seen == 2 && as_long(l, "last")) { self.right += 1; }
+                } else if (self.seen == 3) {
+                    self.right += 1;
+                }
+            }
+            case Refused(_why) { self.right = 0 - 100; }
+        }
+        if (self.right == 7) { set_exit_status(0); }
+    }
+}
+
+Tainted bool as_long(Tainted t, string want) { return t.len() == want.len(); }

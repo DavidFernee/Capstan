@@ -1,0 +1,328 @@
+// A message is a separate copy: no heap ever refers into another (concurrency step G1).
+//
+// docs/architecture/CONCURRENCY-ACTORS-V1.md, section 5, says that a send copies what its arguments refer to. Here memory is a graph.
+// A node n may be in use (V n), belongs to an owner w n (0 is nobody: constants, which never change), holds data
+// d n, and its field i refers to node m when E n i m. Heaps are separate when
+//
+//     OWNED V w E  =  a field of a node in use refers to a node in use, of the same owner or of nobody
+//
+// The copier starts from the arguments (R), and takes one node at a time that it has reached and not taken, and
+// that is not a constant. It gives node m the new place g m (TAKE): one not in use, and not given to another. It
+// is done when nothing is left to take (COPIED). Then the receiver b has, at g n, the data of n; and its field i refers
+// to the copy of what n's referred to, or to the same constant (PLACED). Everything else stays as it was.
+//
+// Proved, for every graph, with cycles and with several ways to one node, and in whatever order nodes are taken:
+//
+//     within:  only what the sender owns and has in use is copied
+//     least:   only what the arguments reach is copied, and each constant stays where it is
+//     fresh:   no copy lies on memory in use
+//     apart:   two nodes never become one
+//     edges:   between copies, a field refers to another just when it did between the originals; so
+//              two references to one node become two references to one copy, and a cycle stays one
+//     shares:  a copy refers only to copies, or to constants
+//     owned:   heaps are separate afterwards if they were before: OWNED V w E ==> OWNED V1 w1 E1
+//
+// The last is why a handler can run without a lock, and one heap be collected while others are in use. That the runtimes'
+// copiers do this is tested, not proved: with every payload in tests/actors, and with checks that follow
+// every reference (CAPSTAN_GC_VERIFY). Untrusted, like the other libraries.
+
+import "reach.cap";
+
+export struct ActorCopy {
+    HolContext ctx;
+    Reach reach;
+    Thm? owned_def;
+    Thm? carry_def;
+    Thm? take_def;
+    Thm? copying_def;
+    Thm? copied_def;
+    Thm? placed_def;
+    Thm? within;
+    Thm? least;
+    Thm? fresh;
+    Thm? apart;
+    Thm? edges;
+    Thm? shares;
+    Thm? owned;
+}
+
+const string AC_MAP = "?m. E n i m /\\ ((w m = 0 /\\ k = m) \\/ (~(w m = 0) /\\ k = g m))";
+const string AC_ROOTS = "!n. R n ==> V n /\\ (w n = a \\/ w n = 0)";
+const string AC_COPYING = "COPYING V w E R g C";
+
+HolTerm acp(ActorCopy t, string s) { return atm(t.ctx, s); }
+
+Thm? ac_given(ActorCopy t, string s) { return hol_assume(acp(t, s)); }
+
+export ActorCopy actor_copy() { return actor_copy_from(arith_dp()); }
+
+export ActorCopy actor_copy_from(ArithDP dp) {
+    Reach reach = reach_theory(dp.ctx);
+    HolContext ctx = ctx_with_vars(reach.ctx);
+    ctx_vars(ctx, "n m k i a b p q", "num");
+    ctx_vars(ctx, "w w1 d d1 g", "num->num");
+    ctx_vars(ctx, "V V1 R C D Q", "num->bool");
+    ctx_vars(ctx, "E E1", "num->num->num->bool");
+    ActorCopy t = new ActorCopy{ctx: ctx, reach: reach, owned_def: none, carry_def: none, take_def: none, copying_def: none, copied_def: none, placed_def: none, within: none, least: none, fresh: none, apart: none, edges: none, shares: none, owned: none};
+    t.owned_def = ac_define(t, "OWNED", "\\V w E. !n i m. V n ==> E n i m ==> V m /\\ (w m = w n \\/ w m = 0)");
+    // m is no constant, and an argument or a field of a node taken refers to it
+    t.carry_def = ac_define(t, "CARRY", "\\w E R C m. ~(w m = 0) /\\ (R m \\/ ?n i. C n /\\ E n i m)");
+    t.take_def = ac_define(t, "TAKE", "\\V w E R g C D. ?m. CARRY w E R C m /\\ ~C m /\\ ~V (g m) /\\ (!n. C n ==> ~(g n = g m)) /\\ (!n. D n = (C n \\/ n = m))");
+    t.copying_def = ac_define(t, "COPYING", "\\V w E R g C. REACH (\\C. !n. ~C n) (TAKE V w E R g) C");
+    t.copied_def = ac_define(t, "COPIED", "\\V w E R g C. COPYING V w E R g C /\\ (!m. CARRY w E R C m ==> C m)");
+    string rest = "(!n. V n ==> V1 n /\\ w1 n = w n /\\ d1 n = d n /\\ (!i k. E1 n i k = E n i k))";
+    string copies = "(!n. C n ==> V1 (g n) /\\ w1 (g n) = b /\\ d1 (g n) = d n /\\ (!i k. E1 (g n) i k = (" + AC_MAP + ")))";
+    t.placed_def = ac_define(t, "PLACED", "\\V w d E g C b V1 w1 d1 E1. " + rest + " /\\ " + copies + " /\\ (!n. V1 n ==> V n \\/ (?m. C m /\\ n = g m))");
+    ac_invariants(t);
+    ac_graph(t);
+    return t;
+}
+
+Thm? ac_define(ActorCopy t, string name, string body) {
+    Thm? d = hol_new_definition(name, acp(t, body));
+    ctx_add_const(t.ctx, name, defined(d));
+    return d;
+}
+
+// |- COPYING ... C ==> inv C, from the invariant for no node taken, and TAKE's body and inv C giving inv D
+Thm? ac_invariant(ActorCopy t, string inv, Thm? base, Thm? kept) {
+    HolTerm c = acp(t, "C");
+    HolTerm d = acp(t, "D");
+    HolTerm none_yet = acp(t, "!n. ~C n");
+    HolTerm take = acp(t, "TAKE V w E R g C D");
+    HolTerm lam = acp(t, "\\C. " + inv);
+    HolTerm ih = acp(t, inv);
+    Thm? step = choose(acp(t, "m"), unfold_thm(t.take_def, hol_assume(take)), kept);
+    Thm? b = gen(c, disch(none_yet, base));
+    Thm? k = gen(c, gen(d, disch(ih, disch(take, step))));
+    Thm? all = reach_invariant(t.reach, hol_type_of(c), acp(t, "\\C. !n. ~C n"), acp(t, "TAKE V w E R g"), lam, b, k);
+    HolTerm h = acp(t, AC_COPYING);
+    return disch(h, mp(spec(c, all), unfold_thm(t.copying_def, hol_assume(h))));
+}
+
+// The parts of TAKE's body, assumed.
+const string AC_TAKEN = "CARRY w E R C m /\\ ~C m /\\ ~V (g m) /\\ (!n. C n ==> ~(g n = g m)) /\\ (!n. D n = (C n \\/ n = m))";
+
+// goal(n), where D n is given: from th_old under C n, and th_new, about m
+Thm? ac_taken(ActorCopy t, string v, Thm? old, Thm? made) {
+    Thm? grew = conjunct2(conjunct2(conjunct2(conjunct2(ac_given(t, AC_TAKEN)))));
+    Thm? now = eq_mp(spec(acp(t, v), grew), ac_given(t, "D " + v));
+    return disj_cases(now, old, made);
+}
+
+// th about m, said of v, where v = m is given
+Thm? ac_as(ActorCopy t, string v, string about, Thm? th) {
+    HolTerm lam = acp(t, "\\" + v + ". " + about);
+    return eq_mp(sym(beta_all(ap_term(lam, ac_given(t, v + " = m")))), th);
+}
+
+void ac_invariants(ActorCopy t) {
+    HolTerm n = acp(t, "n");
+    HolTerm k = acp(t, "k");
+    Thm? taken = ac_given(t, AC_TAKEN);
+    Thm? free = conjunct1(conjunct2(conjunct2(taken)));
+    Thm? no_other = conjunct1(conjunct2(conjunct2(conjunct2(taken))));
+    Thm? never = mp(not_elim(spec(n, ac_given(t, "!n. ~C n"))), ac_given(t, "C n"));
+    HolTerm cn = acp(t, "C n");
+    HolTerm dn = acp(t, "D n");
+    // fresh
+    string fresh = "!n. C n ==> ~V (g n)";
+    Thm? f0 = gen(n, disch(cn, contr(acp(t, "~V (g n)"), never)));
+    Thm? f_old = mp(spec(n, ac_given(t, fresh)), ac_given(t, "C n"));
+    Thm? f1 = gen(n, disch(dn, ac_taken(t, "n", f_old, ac_as(t, "n", "~V (g n)", free))));
+    t.fresh = ac_invariant(t, fresh, f0, f1);
+    // apart
+    string apart = "!n k. C n ==> C k ==> g n = g k ==> n = k";
+    string same = "g n = g k";
+    HolTerm ck = acp(t, "C k");
+    HolTerm dk = acp(t, "D k");
+    HolTerm eq = acp(t, "n = k");
+    Thm? a0 = gen(n, gen(k, disch(cn, disch(ck, disch(acp(t, same), contr(eq, never))))));
+    Thm? a_old = mp(mp(mp(spec(k, spec(n, ac_given(t, apart))), ac_given(t, "C n")), ac_given(t, "C k")), ac_given(t, same));
+    // k = m and n older: g n = g m, which TAKE rules out; and the other way round
+    Thm? to_m = trans(ac_given(t, same), ap_term(acp(t, "g"), ac_given(t, "k = m")));
+    Thm? a_k = contr(eq, mp(not_elim(mp(spec(n, no_other), ac_given(t, "C n"))), to_m));
+    Thm? from_m = trans(sym(ac_given(t, same)), ap_term(acp(t, "g"), ac_given(t, "n = m")));
+    Thm? a_n = contr(eq, mp(not_elim(mp(spec(k, no_other), ac_given(t, "C k"))), from_m));
+    Thm? a_both = trans(ac_given(t, "n = m"), sym(ac_given(t, "k = m")));
+    Thm? n_old = ac_taken(t, "k", a_old, a_k);
+    Thm? n_new = ac_taken(t, "k", a_n, a_both);
+    Thm? a1 = gen(n, gen(k, disch(dn, disch(dk, disch(acp(t, same), ac_taken(t, "n", n_old, n_new))))));
+    t.apart = ac_invariant(t, apart, a0, a1);
+    ac_reached(t, taken, never);
+}
+
+// What is copied: nothing but what the arguments reach (least), all of it the sender's (within).
+void ac_reached(ActorCopy t, Thm? taken, Thm? never) {
+    HolTerm n = acp(t, "n");
+    HolTerm m = acp(t, "m");
+    HolTerm cn = acp(t, "C n");
+    HolTerm dn = acp(t, "D n");
+    Thm? carried = unfold_thm(t.carry_def, conjunct1(taken));
+    string from = "?n i. C n /\\ E n i m";
+    // least: Q has all that is to be carried from Q
+    string closed = "!m. CARRY w E R Q m ==> Q m";
+    string least = "!n. C n ==> Q n";
+    Thm? l0 = gen(n, disch(cn, contr(acp(t, "Q n"), never)));
+    Thm? l_old = mp(spec(n, ac_given(t, least)), ac_given(t, "C n"));
+    Thm? e = ac_given(t, "C n /\\ E n i m");
+    Thm? q = conj(mp(spec(n, ac_given(t, least)), conjunct1(e)), conjunct2(e));
+    Thm? some = exists_intro(acp(t, "?n i. Q n /\\ E n i m"), n, exists_intro(acp(t, "?i. Q n /\\ E n i m"), acp(t, "i"), q));
+    some = choose_all(t.ctx, "n i", "C n /\\ E n i m", ac_given(t, from), some);
+    Thm? in_q = disj_cases(conjunct2(carried), disj1(ac_given(t, "R m"), acp(t, "?n i. Q n /\\ E n i m")), disj2(acp(t, "R m"), some));
+    Thm? qm = mp(spec(m, ac_given(t, closed)), fold_thm(t.carry_def, acp(t, "CARRY w E R Q m"), conj(conjunct1(carried), in_q)));
+    Thm? l1 = gen(n, disch(dn, ac_taken(t, "n", l_old, ac_as(t, "n", "Q n", qm))));
+    t.least = disch(acp(t, closed), ac_invariant(t, least, l0, l1));
+    // within
+    string mine = "V n /\\ w n = a";
+    string within = "!n. C n ==> " + mine;
+    Thm? w0 = gen(n, disch(cn, contr(acp(t, mine), never)));
+    Thm? w_old = mp(spec(n, ac_given(t, within)), ac_given(t, "C n"));
+    HolTerm goal = acp(t, "V m /\\ w m = a");
+    Thm? not0 = not_elim(conjunct1(carried));
+    Thm? root = mp(spec(m, ac_given(t, AC_ROOTS)), ac_given(t, "R m"));
+    Thm? by_root = conj(conjunct1(root), disj_cases(conjunct2(root), ac_given(t, "w m = a"), contr(acp(t, "w m = a"), mp(not0, ac_given(t, "w m = 0")))));
+    Thm? holder = mp(spec(n, ac_given(t, within)), conjunct1(e));
+    Thm? own = mp(mp(spec(m, spec(acp(t, "i"), spec(n, unfold_thm(t.owned_def, ac_given(t, "OWNED V w E"))))), conjunct1(holder)), conjunct2(e));
+    Thm? by_field = conj(conjunct1(own), disj_cases(conjunct2(own), trans(ac_given(t, "w m = w n"), conjunct2(holder)), contr(acp(t, "w m = a"), mp(not0, ac_given(t, "w m = 0")))));
+    by_field = choose_all(t.ctx, "n i", "C n /\\ E n i m", ac_given(t, from), by_field);
+    Thm? w_new = as_goal(goal, disj_cases(conjunct2(carried), by_root, by_field));
+    Thm? w1 = gen(n, disch(dn, ac_taken(t, "n", w_old, ac_as(t, "n", mine, w_new))));
+    t.within = disch(acp(t, "OWNED V w E"), disch(acp(t, AC_ROOTS), ac_invariant(t, within, w0, w1)));
+}
+
+const string AC_COPIED = "COPIED V w E R g C";
+const string AC_PLACED = "PLACED V w d E g C b V1 w1 d1 E1";
+
+// The facts about the finished copy, under the hypotheses OWNED, AC_ROOTS and AC_COPIED:
+// |- C n ==> ~(w n = 0)
+Thm? ac_no_constant(ActorCopy t) {
+    HolTerm m = acp(t, "m");
+    HolTerm c = acp(t, "CARRY w E R (\\n. ~(w n = 0)) m");
+    Thm? closed = gen(m, disch(c, conjunct1(unfold_thm(t.carry_def, hol_assume(c)))));
+    List<HolTerm> vars = new List<HolTerm>();
+    vars.push(acp(t, "Q"));
+    List<HolTerm> to = new List<HolTerm>();
+    to.push(acp(t, "\\n. ~(w n = 0)"));
+    if (let l = t.least) { return spec(acp(t, "n"), mp(mp(beta_all(hol_inst(vars, to, l)), closed), ac_copying(t))); }
+    return none;
+}
+
+Thm? ac_copying(ActorCopy t) { return conjunct1(unfold_thm(t.copied_def, ac_given(t, AC_COPIED))); }
+
+// |- C n ==> ... for the node named
+Thm? ac_of(ActorCopy t, Thm? th, string node) { return mp(spec(acp(t, node), th), ac_given(t, "C " + node)); }
+
+// |- V p, from E n i p and C n
+Thm? ac_in_use(ActorCopy t) {
+    Thm? within = mp(mp(mp(t.within, ac_given(t, "OWNED V w E")), ac_given(t, AC_ROOTS)), ac_copying(t));
+    Thm? owned = spec(acp(t, "p"), spec(acp(t, "i"), spec(acp(t, "n"), unfold_thm(t.owned_def, ac_given(t, "OWNED V w E")))));
+    return conjunct1(mp(mp(owned, conjunct1(ac_of(t, within, "n"))), ac_given(t, "E n i p")));
+}
+
+// |- C p, from E n i p, C n and ~(w p = 0)
+Thm? ac_also(ActorCopy t) {
+    Thm? e = conj(ac_given(t, "C n"), ac_given(t, "E n i p"));
+    Thm? some = exists_intro(acp(t, "?n i. C n /\\ E n i p"), acp(t, "n"), exists_intro(acp(t, "?i. C n /\\ E n i p"), acp(t, "i"), e));
+    Thm? carry = fold_thm(t.carry_def, acp(t, "CARRY w E R C p"), conj(ac_given(t, "~(w p = 0)"), disj2(acp(t, "R p"), some)));
+    return mp(spec(acp(t, "p"), conjunct2(unfold_thm(t.copied_def, ac_given(t, AC_COPIED)))), carry);
+}
+
+void ac_graph(ActorCopy t) {
+    Thm? placed = unfold_thm(t.placed_def, ac_given(t, AC_PLACED));
+    Thm? copies = conjunct1(conjunct2(placed));
+    // |- E1 (g n) i k = ?m. ..., from C n
+    Thm? field = spec(acp(t, "k"), spec(acp(t, "i"), conjunct2(conjunct2(conjunct2(ac_of(t, copies, "n"))))));
+    string constant = "w p = 0 /\\ k = p";
+    string copied = "~(w p = 0) /\\ k = g p";
+    string refers = "E n i p /\\ ((" + constant + ") \\/ (" + copied + "))";
+    HolTerm e1 = acp(t, "E1 (g n) i k");
+    Thm? to = eq_mp(field, hol_assume(e1));
+    Thm? is = ac_given(t, refers);
+    // shares
+    string goal = "(V k /\\ w k = 0) \\/ (?m. C m /\\ k = g m)";
+    Thm? c = ac_given(t, constant);
+    Thm? vk = eq_mp(ap_term(acp(t, "V"), sym(conjunct2(c))), ac_in_use(t));
+    Thm? wk = trans(ap_term(acp(t, "w"), conjunct2(c)), conjunct1(c));
+    Thm? left = disj1(conj(vk, wk), acp(t, "?m. C m /\\ k = g m"));
+    Thm? f = ac_given(t, copied);
+    Thm? cp = mp(disch(acp(t, "~(w p = 0)"), ac_also(t)), conjunct1(f));
+    Thm? right = disj2(acp(t, "V k /\\ w k = 0"), exists_intro(acp(t, "?m. C m /\\ k = g m"), acp(t, "p"), conj(cp, conjunct2(f))));
+    Thm? some = mp(disch(acp(t, "E n i p"), disj_cases(conjunct2(is), left, right)), conjunct1(is));
+    some = as_goal(acp(t, goal), choose(acp(t, "p"), to, some));
+    Thm? shares = gen(acp(t, "n"), gen(acp(t, "i"), gen(acp(t, "k"), disch(acp(t, "C n"), disch(e1, some)))));
+    t.shares = ac_hyps(t, shares);
+    ac_edges(t, field);
+    ac_owned(t, placed, shares);
+}
+
+// th, with the four hypotheses said
+Thm? ac_hyps(ActorCopy t, Thm? th) { return disch(acp(t, "OWNED V w E"), disch(acp(t, AC_ROOTS), disch(acp(t, AC_COPIED), disch(acp(t, AC_PLACED), th)))); }
+
+// k is the copy of m
+void ac_edges(ActorCopy t, Thm? field) {
+    HolTerm m = acp(t, "m");
+    Thm? at = spec(acp(t, "g m"), gen(acp(t, "k"), field));
+    HolTerm e = acp(t, "E n i m");
+    HolTerm e1 = acp(t, "E1 (g n) i (g m)");
+    string constant = "w p = 0 /\\ g m = p";
+    string copied = "~(w p = 0) /\\ g m = g p";
+    string refers = "E n i p /\\ ((" + constant + ") \\/ (" + copied + "))";
+    Thm? is = ac_given(t, refers);
+    // it is no constant, for that is in use, and the copy lies on nothing in use
+    Thm? free = ac_of(t, mp(t.fresh, ac_copying(t)), "m");
+    Thm? c = ac_given(t, constant);
+    Thm? never = contr(e, mp(not_elim(free), eq_mp(ap_term(acp(t, "V"), sym(conjunct2(c))), ac_in_use(t))));
+    // and if it is the copy of p, p is m
+    Thm? f = ac_given(t, copied);
+    Thm? cp = mp(disch(acp(t, "~(w p = 0)"), ac_also(t)), conjunct1(f));
+    Thm? one = mp(mp(mp(spec(acp(t, "p"), spec(m, mp(t.apart, ac_copying(t)))), ac_given(t, "C m")), cp), conjunct2(f));
+    Thm? there = eq_mp(ap_term(acp(t, "E n i"), sym(one)), ac_given(t, "E n i p"));
+    Thm? fwd = mp(disch(acp(t, "E n i p"), disj_cases(conjunct2(is), never, there)), conjunct1(is));
+    fwd = choose(acp(t, "p"), eq_mp(at, hol_assume(e1)), fwd);
+    Thm? copy = disj2(acp(t, "w m = 0 /\\ g m = m"), conj(ac_of(t, gen(acp(t, "n"), ac_no_constant(t)), "m"), hol_refl(acp(t, "g m"))));
+    Thm? back = eq_mp(sym(at), exists_intro(acp(t, "?p. " + refers), m, conj(hol_assume(e), copy)));
+    Thm? eq = deduct_antisym(back, fwd);
+    t.edges = ac_hyps(t, gen(acp(t, "n"), gen(acp(t, "i"), gen(m, disch(acp(t, "C n"), disch(acp(t, "C m"), eq))))));
+}
+
+void ac_owned(ActorCopy t, Thm? placed, Thm? shares) {
+    HolTerm m = acp(t, "m");
+    HolTerm n = acp(t, "n");
+    HolTerm i = acp(t, "i");
+    Thm? rest = conjunct1(placed);
+    Thm? copies = conjunct1(conjunct2(placed));
+    HolTerm e1 = acp(t, "E1 n i m");
+    HolTerm v1 = acp(t, "V1 n");
+    HolTerm goal = acp(t, "V1 m /\\ (w1 m = w1 n \\/ w1 m = 0)");
+    // a node that was there
+    Thm? n_was = mp(spec(n, rest), ac_given(t, "V n"));
+    Thm? e = eq_mp(spec(m, spec(i, conjunct2(conjunct2(conjunct2(n_was))))), hol_assume(e1));
+    Thm? own = mp(mp(spec(m, spec(i, spec(n, unfold_thm(t.owned_def, ac_given(t, "OWNED V w E"))))), ac_given(t, "V n")), e);
+    Thm? m_was = mp(spec(m, rest), conjunct1(own));
+    Thm? wm = conjunct1(conjunct2(m_was));
+    Thm? wn = conjunct1(conjunct2(n_was));
+    HolTerm alike = acp(t, "w1 m = w1 n");
+    HolTerm nobody = acp(t, "w1 m = 0");
+    Thm? alike1 = disj1(trans(wm, trans(ac_given(t, "w m = w n"), sym(wn))), nobody);
+    Thm? nobody1 = disj2(alike, trans(wm, ac_given(t, "w m = 0")));
+    Thm? old = conj(conjunct1(m_was), disj_cases(conjunct2(own), alike1, nobody1));
+    // the copy of p
+    Thm? is = ac_given(t, "C p /\\ n = g p");
+    Thm? ep = eq_mp(ap_thm(ap_thm(ap_term(acp(t, "E1"), conjunct2(is)), i), m), hol_assume(e1));
+    Thm? to = mp(mp(spec(m, spec(i, spec(acp(t, "p"), shares))), conjunct1(is)), ep);
+    Thm? c = ac_given(t, "V m /\\ w m = 0");
+    Thm? c_was = mp(spec(m, rest), conjunct1(c));
+    Thm? to_const = conj(conjunct1(c_was), disj2(alike, trans(conjunct1(conjunct2(c_was)), conjunct2(c))));
+    Thm? q = ac_given(t, "C q /\\ m = g q");
+    Thm? q_at = mp(spec(acp(t, "q"), copies), conjunct1(q));
+    Thm? p_at = mp(spec(acp(t, "p"), copies), conjunct1(is));
+    HolTerm w1 = acp(t, "w1");
+    Thm? both = trans(trans(ap_term(w1, conjunct2(q)), conjunct1(conjunct2(q_at))), sym(trans(ap_term(w1, conjunct2(is)), conjunct1(conjunct2(p_at)))));
+    Thm? to_copy = conj(eq_mp(ap_term(acp(t, "V1"), sym(conjunct2(q))), conjunct1(q_at)), disj1(both, nobody));
+    to_copy = choose(acp(t, "q"), ac_given(t, "?q. C q /\\ m = g q"), to_copy);
+    Thm? made = choose(acp(t, "p"), ac_given(t, "?p. C p /\\ n = g p"), disj_cases(to, to_const, to_copy));
+    Thm? all = as_goal(goal, disj_cases(mp(spec(n, conjunct2(conjunct2(placed))), hol_assume(v1)), old, made));
+    Thm? out = gen(n, gen(i, gen(m, disch(v1, disch(e1, all)))));
+    t.owned = ac_hyps(t, fold_thm(t.owned_def, acp(t, "OWNED V1 w1 E1"), out));
+}

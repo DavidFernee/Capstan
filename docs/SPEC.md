@@ -528,11 +528,10 @@ These are language-level semantics. They do not prescribe a particular collector
 10 December 2026). An actor never waits: a behaviour runs to completion on a worker thread, and a
 call that waits for the outside world would hold the worker, starve the scheduler and, with
 request-reply, could deadlock the program (CWE-833). The rule: **nothing reachable from an
-actor's constructor or behaviours may block.** Capstan has no actors yet, so nothing is refused,
-and sequential programs keep their blocking builtins (D23): the checker computes what the rule
-needs (`blocks_summaries` in `compiler/checker.cap`), and actor declarations (A9) will apply it by
-calling `check_no_blocking` for the constructor and every behaviour of every actor (actor Main's
-constructor within the limits below), which will be
+actor's constructor or behaviours may block.** Sequential programs keep their
+blocking builtins (D23). The checker computes what the rule needs (`blocks_summaries` in
+`compiler/checker.cap`) and applies it to the constructor and every behaviour of every actor (actor
+Main's constructor within the limits below); a breach is
 `error[CWE-833]` naming the chain of calls to the waiting builtin. Nothing changes at run time.
 Stage 0 performs none of this.
 
@@ -545,7 +544,7 @@ Stage 0 performs none of this.
   `host_directory` keep their class while their names are reserved), another process or a database (`run`,
   `sql_query`), the display server (`host_display`, `display_send`, `display_receive`,
   `display_read_fd`, `host_shm`, `shm_create`, `shm_write_pixels`), the network (`tcp_connect`,
-  `tcp_send`, `tcp_receive`, `udp_open`, `udp_send`, `udp_receive`), the entropy source
+  `tcp_send`, `tcp_receive`, `udp_send`, `udp_receive`), the entropy source
   (`os_random_bytes`, `hash_password`, which draws a salt), the closing of a host handle
   (`host_close`) or the end of the process (`exit`, which flushes standard output). Every other
   builtin computes, reads memory the runtime already holds, or reads a clock, and does not block.
@@ -572,8 +571,8 @@ Stage 0 performs none of this.
   `exit()` and the host-authority issuers, several of which block. So the waiting calls it makes
   itself are allowed, but: (1) every closure it creates, directly or through anything it runs,
   must not block, since a closure can be kept in Main's state and run later by a behaviour; and
-  (2) no waiting call may be reachable after its first spawn. Rule (2) is static, and A11 checks
-  it when `spawn` exists; the runtime therefore need not hold spawned actors back until the
+  (2) no waiting call may be reachable after its first spawn. Rule (2) is static and checked (A11,
+  "budgets, spawning and actor Main", below); the runtime therefore need not hold spawned actors back until the
   constructor returns. Main's behaviours are checked like every other actor's. (David's decision 17
   of 13 December 2026, #1094.)
 - **Waiting loops.** A loop that waits (an event loop around `display_receive`, as programs on
@@ -596,10 +595,10 @@ exist. Only one query flag is accepted at a time.
 **Status:** not yet stable. Part A4 of the concurrency plan
 (`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` on `lane/runtime/concurrency-plan`, with
 David's decisions D1, D18, D24 and D25 of 10 December 2026, and decision 1 of 11 December 2026
-(`docs/architecture/DECISIONS-2026-12-11.md`), which makes `Secret` Move). Capstan has no actors yet, so no
-value is ever sent: the checker computes the classification (`sendable_type`, `sendable_expr` in
-`compiler/checker.cap`) and `capstanc check --sendable` reports it, and nothing else uses it until
-actor declarations and sends (A9, A10) make it a rule. Nothing changes at run time. Stage 0
+(`docs/architecture/DECISIONS-2026-12-11.md`), which makes `Secret` Move). The checker
+computes the classification (`sendable_type`, `sendable_expr` in `compiler/checker.cap`), and
+`capstanc check --sendable` reports it. Every parameter of an actor's constructor and behaviours must
+be sendable (A9). Stage 0
 (`bootstrap/capstan0.py`) performs none of these checks.
 
 Every type is in exactly one class. The class of a type is the join, in the order
@@ -610,9 +609,9 @@ special rule. Anything not named below is NotSendable: the classification fails 
 
 | Class | On send | Types |
 |---|---|---|
-| Static | the receiver may be given the same value: it is immutable and has no identity | `int`, `bool`, an enum none of whose variants has a payload, an optional of these; a string literal as an expression |
-| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Html`, `LogText`, `CsvText`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
-| Move | handed over by identity, never copied; A10 will require that the sender gives it up (below: not yet checked) | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`); `Secret`; and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`, `Secret?`); the linear runtime objects `Credit`, `Link`, `Reply` and `Budget` when they exist |
+| Static | the receiver may be given the same value: it is immutable and has no identity | `int`, `bool`, `Tainted int`, `Tainted bool`, `ByteInt` (label kept), an enum none of whose variants has a payload, an optional of these; a string literal as an expression |
+| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Html`, `LogText`, `CsvText`, `Bytes`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
+| Move | handed over by identity, never copied; the sender must give it up. The linear runtime objects below do so by being linear; a host handle or a `Secret` by the rules below | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`); `Secret`; and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`, `Secret?`); the linear runtime objects `Credit`, `Link` and `Reply` ("actor links and messages", below), and `Budget` when it exists |
 | NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a `private` field (an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority or the secret: a struct with a `Secret` field is NotSendable); any type containing one of these; any type this table does not name |
 
 - **Strings (D24).** The type `string` is Copy: a string computed at run time lives in the heap of
@@ -624,34 +623,35 @@ special rule. Anything not named below is NotSendable: the classification fails 
 - **Static values are never pointers into a sender's heap.** Today `int?` and every enum value are
   allocated on the heap; P3 rebuilds such a value in the receiver (its tag or its integer) unless
   it lives in static data, and P2 moves string literals' storage out of every actor heap.
-- **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles and
-  `Secret` values are not linear in the checker. Move is sound only once A10 enforces the rules
-  below, which make host handles, `Secret` values and every enum or optional carrying one affine
-  (used at most once), so that no second name for a value survives to become a cross-heap alias
-  once it is sent. A10 implements exactly this list:
-  1. **Consuming operations.** Each of these consumes a Move value held in a local: sending it;
-     assigning it to another variable; binding it in a `match` or `if (let ...)`; passing it as an
-     argument to a function, a method or an enum constructor (after `Sealed s = Sealed.Key(k);`
-     the name `k` is dead); using it as a field value of a struct literal; wrapping it in an
-     optional; returning it.
-  2. **Only locals are consumed.** A Move value is read only from a local binding that is still
-     live, and only by a consuming operation. Reading one out of any other place (a field
-     `x.f` or `self.f`, a `List` or `Map` element, a parameter that is still used afterwards) is
-     refused, except by an operation that moves it out and leaves the place without it.
-  3. **Dead after use.** After a consuming operation the local is dead: any later use is refused.
-  4. **Branches.** At the join of `if`, `match` and `&&`/`||`, a value consumed on any path is dead
-     afterwards.
-  5. **Loops.** A Move local declared outside a loop may not be consumed inside the loop unless it
-     is assigned a fresh value on every iteration before the next consumption.
-  6. **Closures.** Capturing a Move value consumes it. The value may not be consumed inside the
-     closure's body (a closure may run many times), and the closure that captured it is itself not
-     sendable (A4: function values are NotSendable).
-  7. **Ownership.** Close and ownership tracking move to the receiver with the value.
+- **Sending a host handle or a `Secret` (CWE-567, CWE-672).** They are not linear: a program may keep
+  one as long as it likes and under several names. So a message, a spawn or an answer may carry one
+  only where the compiler can see every name it has, within one function (`check_giving` in
+  `compiler/checker.cap`):
+  1. **Where it comes from.** It came straight from the built-in that issues it (`secret_env`,
+     `host_temp_directory`, `host_tcp` and the other `host_` functions), or in the message being
+     handled. One read from a field, a collection or a function's own parameter cannot be sent.
+  2. **Its names.** `T b = a;` and `if (let b = a)` give it another name. All its names are one value.
+  3. **Lending.** Passing it to a built-in function, or to a function that itself only lends it,
+     keeps no name for it.
+  4. **Keeping.** Storing it in a field, a struct, an enum other than an optional, or a collection,
+     capturing it in a closure, returning it, assigning it to an existing variable, or passing it to a
+     function that may do one of these may leave a name that the compiler cannot follow. Then it
+     cannot be sent (CWE-567).
+  5. **After a send** none of its names may be used on any path, nor may it be sent twice (CWE-672).
+     A send on one branch counts after the branches join, and a send in a loop counts on the next turn.
+     The one exception is the `Refused` case of the `match` on that send, where the sender still has it.
+  6. **Handles that need another** cannot be sent, nor can `NetBytes`: a `TcpStream`, `UdpChannel`, `SharedMemory` or
+     `NetDeadline` works only with the authority or clock it was made from, and a `Directory` from
+     `dir_sub` does not come from an issuer. The authority itself can be sent.
+
+  At run time the receiver gets the value, and what the sender had is wiped (a `Secret`, whose length
+  becomes 0) or becomes a closed handle, so a second name would find nothing to use. A secret on its
+  way lies in pages of its own, which are wiped before they are given back.
 
   A user's `linear struct` is not Move: it stands for a resource of the actor that holds it.
 - **Secret.** A `Secret` is Move (decision 1 of 11 December 2026, revising D25, which had it
   copied into the receiver's secret pages). The sender gives it up, so only one copy of the key
-  material exists; A10 enforces the move as for every Move type. Like a host authority, a `Secret`
+  material exists. Like a host authority, a `Secret`
   reached through a struct, `List` or `Map` is NotSendable, because another name for the container
   would keep it; an optional or enum value carrying one directly (`Secret?`,
   `Result<Secret, E>`) is Move.
@@ -675,10 +675,9 @@ per instance. `tests/sendable/table.cap` lists every type kind with its expected
 10 December 2026). A constant is set once, before `main` runs, and any function may read it by
 name, so under the actor model a constant whose value has identity is state shared by every
 actor that reads it. The rule: **a constant that is not Static may be read only by sequential code
-and by `actor Main`.** Capstan has no actors yet, so nothing is refused: the checker computes what
-the rule needs (`const_read_summaries` in `compiler/checker.cap`), and actor declarations (A9)
-will apply it by calling `check_confined_constants` for the constructor and every behaviour of
-every actor other than `actor Main`, which will be `error[CWE-567]`. Nothing changes at run time.
+and by `actor Main`.** The checker computes what
+the rule needs (`const_read_summaries` in `compiler/checker.cap`) and applies it to the constructor
+and every behaviour of every actor other than `actor Main`; a breach is `error[CWE-567]`. Nothing changes at run time.
 Stage 0 performs none of this.
 
 - **Static constants.** A constant is Static when its type is Static in the sendable
@@ -716,6 +715,214 @@ constant (a closure is shown as `a closure`, an instance with its type arguments
 `check_confined_constants`, to one function as if it were the behaviour of an actor other than
 `actor Main`, so the rule and its message are tested before actors exist. Only one query flag is
 accepted at a time.
+
+## Concurrency: actor declarations
+
+**Status:** not yet stable. Part A9 of the concurrency plan; the rules are those of section 2 of
+[CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). The C backend builds a program with
+actors, and its runtime runs them on several threads (parts P4 to P6). `capstanc native` builds one too, with
+the same runtime behaviour (parts N3 and N4), but not for the Helm kernel, and stage 0 refuses actors (D11).
+
+```capstan
+actor struct Counter {
+    int total;
+    new(int start) { self.total = start; }
+    behaviour add(int n) { self.bump(n); }
+    int bump(int n) { self.total += n; return self.total; }
+}
+```
+
+- **Form.** `actor struct Name { ... }` holds fields, one constructor `new(...)`, behaviours
+  `behaviour name(...)` and methods. A constructor and a behaviour have no result. An actor has no
+  type parameters, and no part of it is marked `private`, because all of it is. `actor` and
+  `behaviour` are not reserved words.
+- **No reference to an actor (CWE-567).** No type in the program may name an actor: not a variable,
+  field, payload, parameter, result, type argument or function type. `new Counter{...}` is refused.
+  Inside the actor, `self` may be used only to reach a field or call a method; it cannot be
+  returned, passed, compared, stored or captured by a closure. So an actor's fields are reached only
+  by its own code.
+- **Behaviours are not called (CWE-567).** Neither a behaviour nor the constructor can be called,
+  from inside the actor either. A behaviour never runs inside another.
+- **Parameters are sendable (CWE-567).** Every parameter of a constructor or behaviour is Static,
+  Copy or Move ("sendable classification", above).
+- **Nothing waits (CWE-833), and constants are confined (CWE-567).** The rules of "the blocks effect"
+  and "constants confined", above, apply to every constructor and behaviour, with their exceptions
+  for actor Main.
+- **Fields are set first (CWE-457).** The constructor sets every field with an assignment that is a
+  statement directly in its body. Before that assignment nothing may read the field, and before the
+  last of them the constructor may not call a method or return. An assignment inside an `if` or a
+  loop does not count.
+- **Linear fields (CWE-772).** A field may hold a linear value, for example a `Link`. The actor's own
+  code may move it out, and must put a value back before the behaviour or method ends and before it
+  calls another method of the actor, on every path, unless the actor stops.
+- **Limits.** `actor struct Counter limits { mailbox: 8, heap: 1 << 20 } { ... }` says what one such
+  actor may use. A limit not named has its default, and `limits` is not a reserved word. A value is
+  written with digits, `*` and `<<`.
+
+  | Limit | Meaning | Default | Range |
+  |---|---|---|---|
+  | `mailbox` | messages that can wait for it | 64 | 1 to 65,536 |
+  | `replies` | requests it may have unanswered | 16 | 0 to 65,536 |
+  | `io` | I/O requests and timers it may have pending | 16 | 0 to 65,536 |
+  | `heap` | bytes of memory | 16 MiB | 64 KiB to 1 TiB |
+  | `steps` | work one handler may do | 100,000,000 | 1 to 2^62 |
+- **Actor Main.** `actor struct Main` is where an actor program starts, and the program starts it once.
+  Its constructor takes the program's `Budget`, or nothing. A program cannot have both actor Main and
+  `main()`, and an imported module can declare neither (CWE-250).
+
+`tests/actors/` holds one program for each rule.
+
+## Concurrency: actor links and messages
+
+**Status:** not yet stable, as above. Part A10 of the concurrency plan; the
+rules are those of sections 3 to 6 of
+[CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md). These names exist only in a program
+that declares an actor, which may then declare none of them itself (CWE-694).
+
+```capstan
+actor struct Asker {
+    Link<Counter> out;
+    int seen;
+    new(Link<Counter> counter) { self.out = counter; self.seen = 0; }
+    behaviour ask() {
+        if (let c = self.out.credit()) {
+            match (c.report(reply_to(got))) {
+                case Sent { }
+                case Refused(credit, kept, _why) { credit.give_back(); kept.release(); }
+            }
+        }
+    }
+    behaviour got(Answer<int> a) {
+        match (a) { case Value(n) { self.seen = n; } case Refused(_why) { } }
+    }
+}
+```
+
+- **Linear values.** `Link<A>`, `Credit<A>` and `Reply<T>` are linear structs that no program can
+  create or destroy: each is used up exactly once on every path (CWE-772, CWE-1341, CWE-672).
+  `A` must be an actor, and `T` must be sendable.
+- **`Link<A>`:** `credit()` gives `Credit<A>?`; `split(int credits)` gives `Link<A>?`; `notify()` asks
+  for one `credit_returned` message once the link has a credit; `release()` uses the link up.
+  `notify()` is written only inside an actor that declares `behaviour credit_returned()`. It gives
+  `NotifyOutcome.Asked`, or `HopsSpent` when nothing was asked, and may not be ignored (CWE-252).
+- **Sending.** `Credit<A>` has one method for each behaviour of `A`, with the behaviour's parameters. It
+  uses the credit up and gives an outcome that must be matched: `Sent`, or
+  `Refused(credit, kept, why)`. So nothing can be sent without a credit, and no refusal can be
+  ignored. `give_back()` returns an unused credit.
+- **`kept`** has a field for each argument that holds a linear value, with the parameter's name. When
+  it has any it is itself linear: move each field out and `destroy(kept)`, or call `kept.release()`,
+  which releases links, gives back credits and refuses replies. A `Reply<T>` is kept as `Reply<T>?`.
+- **`why`** is a `SendRefusal`: `NoReplySlot`, `Stopped`, `HopsSpent`, `MessageTooLarge` or
+  `ReceiverHeapFull`.
+- **Replies.** `Reply<T>` has `answer(T value)` and `refuse()`. `reply_to(b)` makes one. It is written only
+  as an argument of a send, and `b` is a behaviour of the same actor whose one parameter is an
+  `Answer<T>`: `Value(T value)` or `Refused(AnswerRefusal why)`, where `why` is `Declined`, `Stopped`
+  or `ReceiverHeapFull`.
+- **`stop()`** ends the behaviour and the actor. It is written only in a behaviour, where no linear
+  value may still be in the actor's fields or in hand (CWE-772).
+- **Host handles and secrets (CWE-567, CWE-672).** A message, a spawn or an answer may carry one when
+  the compiler can see every name the sender has for it, and none is used afterwards: see "sendable
+  classification". An actor that ends closes the handles and wipes the secrets that its fields hold
+  directly or in an optional.
+- **Untrusted data.** The checks that follow data between functions follow it through a message to
+  the behaviour that handles it, through an answer, and through a spawn to the constructor.
+
+## Concurrency: budgets, spawning and actor Main
+
+**Status:** not yet stable, as above. Parts A8 and A11 of the concurrency plan;
+the rules are those of sections 6 to 8 of
+[CONCURRENCY-ACTORS-V1.md](architecture/CONCURRENCY-ACTORS-V1.md).
+
+```capstan
+actor struct Main {
+    new(Budget budget) {
+        println("starting");
+        if (let one = budget.take_for(Counter)) {
+            match (spawn Counter(0) with one) {
+                case Spawned(link) { link.release(); }
+                case Refused(back, _kept, _why) { back.give_back(); set_exit_status(1); }
+            }
+        }
+        budget.give_back();
+    }
+}
+```
+
+- **`Budget`** is a linear value (CWE-772, CWE-1341), the right to create so many actors with so much
+  heap and so many mailbox slots. Only the program makes one, for actor Main.
+  `take(int actors, int heap, int slots)` gives `Budget?`, a part of it, or `none` when it holds too
+  little. `take_for(A)` takes what one actor `A` asks for in its limits. `give_back()` uses it up. A
+  budget may be kept in a field, passed to a function or sent to another actor.
+- **`spawn A(args) with budget`** is the only way to create an actor (CWE-770). It uses the budget up
+  and gives an outcome that must be matched: `Spawned(link)` with the actor's only `Link<A>`, or
+  `Refused(budget, kept, why)`, where nothing was created, `kept` is as for a send and `why` is a
+  `SpawnRefusal`: `HopsSpent`, `BudgetTooSmall` or `ArgumentsTooLarge`. The new actor has all the heap
+  and mailbox slots of that budget, whatever its declared limits. `spawn` and `with` are not
+  reserved words. Actor Main cannot be spawned (CWE-250).
+- **Waiting (CWE-833).** Actor Main's constructor may wait until its first spawn. After a call that may
+  spawn, on any path, and in the functions it calls, no call may wait.
+- **Only at the start (CWE-250).** The calls that issue host authority, listed under "Built-in functions" as
+  callable only in `main` or a test, may also be made in actor Main's constructor, written there and not
+  in a function it calls. No other actor code may make them. `exit()` counts as waiting, so no
+  behaviour and no other constructor can reach it, nor can actor Main's constructor after its first spawn.
+- **`set_exit_status(int)`** sets the status, 0 to 255, that the program ends with (CWE-681). Only actor
+  Main's code may call it.
+- **Asking the outside.** An actor may not wait, so it asks and gets the answer in a behaviour of its
+  own. Every call returns a `StartOutcome` that may not be ignored (CWE-252): `Started`, or why nothing
+  was started, `NoReplySlot`, `NoIoSlot`, `OutOfRange`, `ClockFailed` or `NoRoom`. What is in progress uses one of
+  the actor's reply slots and one of its I/O slots (CWE-770). It keeps the actor from being
+  unreachable, and its answer never comes once the actor has stopped. This wording is provisional.
+  - `start_timer(clock, ms, reply_to(b))`: about `ms` milliseconds later, and never sooner, `b(Answer<int>)`
+    gets `Value(now)`, the reading of the clock. The actor needs a `MonotonicClock` of its own, and `ms`
+    is 1 to 366 days. Timers fire in the order they are due, and those due together in the order
+    they were started.
+  - `start_read_line(max, reply_to(b))`: `b(Answer<Tainted?>)` gets the next line of standard input that
+    nobody asked for before, without its newline, or `none` at the end of input. As with
+    `read_line(max)`, `max` is at most 1 MiB and a longer line stops the program (CWE-789). A line that
+    the actor's heap has no room for is lost, and the answer is `Refused(ReceiverHeapFull)`.
+  - Files: `start_` before `dir_read`, `dir_list`, `dir_create`, `dir_make`, `dir_remove`, `dir_remove_dir`,
+    `dir_write` or a typed `dir_write_...`, with the arguments that one takes and then `reply_to(b)`. The
+    arguments are checked as that one's are (CWE-20, CWE-22, CWE-434). For a read, `b(Answer<FileRead>)`
+    gets `Value(Text(t))` or `Value(Failed(error))`; for a list, `b(Answer<FileNames>)` gets
+    `Value(Names(l))` or `Value(Failed(error))`; for the others, `b(Answer<int>)` gets `Value` of what
+    the call would return. A limit out of the call's range is `OutOfRange` instead of a stop. One actor's
+    file operations are done one at a time, in the order it started them (CWE-362); those of different
+    actors in any order. What is written is copied first, in room taken from the actor's heap: `NoRoom` if it
+    has none. A file larger than the actor's heap is not read: `Refused(ReceiverHeapFull)`. What an actor
+    started is still done if it stops, and before the program ends.
+  - The network: `start_tcp_connect(s, deadline, reply_to(b))`, `start_tcp_send(s, data, deadline, reply_to(b))`,
+    `start_tcp_receive(s, max, deadline, reply_to(b))`, `start_udp_send` and `start_udp_receive`.
+    `tcp_open(authority)` makes the `TcpStream` to connect; it and `udp_open` send nothing and do not wait. To
+    connect and to send, `b(Answer<int>)` gets 0 or an error, as `tcp_send` and `udp_send` give. On one stream
+    all that sends is done in order and so is all that receives, neither waiting for the other; all wait for one
+    that connects first. A receive reserves room for `max` bytes, `NoRoom` if the actor's heap has none.
+    The deadline is as for the calls that wait, and an operation whose stream or authority is closed meanwhile
+    is answered at once. `host_close` of a stream, a channel or their authorities does not wait. What an actor
+    started ends with it, so to be sure that something is sent, it waits for the answer.
+  - A receive is answered with `Answer<NetBytes>`. Only the network library can look into `NetBytes`
+    (`net_bytes(b)`, CWE-20), and it cannot be sent to another actor. A program gives it to
+    `sealed_arrived()` (`lib/net/sealed_actor.cap`), which gives back an authenticated message, or says that the
+    datagram was dropped. `sealed_seal()` makes the datagram to send.
+- **Running.** The handlers of an actor run one at a time, each to its end. The program ends when no message is left and nothing asked of the outside is in
+  progress. A trap
+  in any actor stops all of them. So does a handler that runs for more steps than its actor's `steps`
+  (CWE-834), an actor that needs more memory than its `heap` (CWE-400), and a program that would end
+  with a request unanswered (CWE-833). That last rule is provisional.
+- **For testing.** `CAPSTAN_SCHED_SEED=N` has the number N choose which actor runs next, and the same
+  number gives the same run. Time then moves only when a timer fires, so `clock_now_ms()` shows that
+  time and no run waits for a timer. A line that an actor asked for may come at any point, and the run
+  waits for it there. What the network does no number can choose: it is answered when it comes, by the real
+  clock. `CAPSTAN_SCHED_TRACE=1` prints each choice to standard error, and
+  `CAPSTAN_SCHED_VERIFY=1` checks the runtime's own accounts after every message.
+- **Workers.** Without a seed, as many threads run actors as the machine has cores, or as
+  `CAPSTAN_WORKERS=N` says (at most 64). An actor is never run by two at a time. Nothing is promised about
+  the order in which different actors run.
+- **`std/actors`** (`import std "actors";`, not yet stable) holds what such programs write again and again.
+  `Pool<A>` holds links to workers of one kind: `pool_next(p)` gives `Ready(p, credit)` for one that has
+  room, each in turn, or `Busy(p)`. `pool_share(p, n)` parts `n` credits of a worker for another actor, and
+  `pool_take(p)` takes a worker out, which is also how an actor asks to be told when there is room. `Gather<T>`
+  counts the requests that are still open and keeps their answers. For a program with one thread and no
+  actors there is `lib/watch/watch.cap`, whose event loop runs its handlers one at a time.
 
 ## Statements
 
@@ -1045,6 +1252,10 @@ is not written, returned, stored or joined into a text type under a choice that 
   what the loop leaves in a variable, field or element, even if every pass writes the same constant.
   All instances of one generic function count as that function. What a clock answers counts as input,
   because input can decide how long the program takes.
+- In a program with actors, input can decide which message an actor handles next and how many there are, by
+  what is sent and by how long that takes. So every behaviour, and every constructor but actor Main's, runs as
+  repeated code that input chose, and what the runtime answers (whether a message was sent, a credit was there
+  or a request was refused) counts as input.
 
 The analysis covers the whole program. It is built to refuse more than it must rather than less; it is
 tested, not proved. What to write instead: keep the text `Tainted` and escape it where it is used
@@ -1419,7 +1630,9 @@ claimed to provide that property.
     flows (a branch on labelled data labels what it encloses, and the whole function if the branch
     can leave early; a function called under such a branch labels its heap writes), runs only for
     programs with a public type or route, and refuses to compile if it does not reach a fixpoint
-    within 200 rounds.
+    within 200 rounds. Between actors it follows messages, answers and refusals, the answers of
+    `start_` functions that bring something in, and what an actor can learn from whether it was asked,
+    started, refused or stopped.
 
   Protected handlers already hold a grant, and code reached only from `main` or a test is not
   affected (assumption A1: the operating system authenticates the user who runs `main`).
@@ -1754,6 +1967,7 @@ When the language gains a feature, add its area here and its tests together.
 | `concurrency.blocks` | the blocks effect (not yet stable): which builtins and functions may wait |
 | `concurrency.sendable` | the sendable classification (not yet stable): Static, Copy, Move, NotSendable |
 | `concurrency.confined` | constants confined (not yet stable): which constants are not Static, and which functions may read them |
+| `concurrency.actors` | actors (not yet stable): the declarations, links and messages `capstanc check` accepts and refuses |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

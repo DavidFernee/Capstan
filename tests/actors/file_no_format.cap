@@ -1,0 +1,21 @@
+// expect: error[CWE-434]: start_dir_write() writes fixed text or Bytes
+actor struct A {
+    Directory d;
+    int n;
+    new (Directory d) {
+        self.d = d;
+        self.n = 0;
+    }
+    behaviour go(Answer<Tainted?> a) {
+        match (a) {
+            case Value(line) {
+                if (let given = line) {
+                    if (start_dir_write(self.d, "a", int_to_str(self.n), reply_to(done)) != StartOutcome.Started) { self.n = given.len(); }
+                }
+            }
+            case Refused(_why) {}
+        }
+    }
+    behaviour done(Answer<int> _a) {}
+    behaviour text(Answer<FileRead> _a) {}
+}

@@ -371,9 +371,12 @@ Type parse_type_inner(Parser p) {
     return t;
 }
 
+// `spawn Name(`: `spawn` and `with` are read as names, so they stay usable as identifiers.
+bool spawn_ahead(Parser p) { return at_word(p, 0, "spawn") && ahead(p, 1).k == T_ID && at_k(p, 2, "("); }
+
 bool is_decl_start(Parser p) {
     Token t = cur(p);
-    if (t.k != T_ID) { return false; }
+    if (t.k != T_ID || spawn_ahead(p)) { return false; }
     if (is_type_word(t.s)) { return true; }
     if (is_generic_word(t.s) && at_k(p, 1, "<")) { return true; }
     if (at_k(p, 1, "(")) {
@@ -675,6 +678,20 @@ Node parse_primary(Parser p) {
         parse_args(p, az);
         return az;
     }
+    if (spawn_ahead(p)) {
+        // spawn A(args) with budget (concurrency A11): a call of $spawn$A, the budget last.
+        advance(p);
+        Token actor = cur(p);
+        Node sp = tok_node(N_CALL, "$spawn$" + expect_ident(p), actor);
+        parse_args(p, sp);
+        if (!at_word(p, 0, "with")) {
+            parse_fail(p, "a spawn needs a budget: spawn " + actor.s + "(...) with budget");
+            return sp;
+        }
+        advance(p);
+        sp.kids.push(parse_expr(p));
+        return sp;
+    }
     if (t.k == T_ID) {
         advance(p);
         if (at(p, "<")) {
@@ -974,6 +991,140 @@ Node parse_route(Parser p) {
     return r;
 }
 
+// What one actor may use (D21 of docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md): mailbox slots,
+// reply slots, I/O slots, bytes of heap, and steps in one handler.
+struct Limit { string name; int value; int least; int most; bool given; }
+
+List<Limit> default_limits() {
+    List<Limit> out = new List<Limit>();
+    out.push(new Limit{name: "mailbox", value: 64, least: 1, most: 1 << 16, given: false});
+    out.push(new Limit{name: "replies", value: 16, least: 0, most: 1 << 16, given: false});
+    out.push(new Limit{name: "io", value: 16, least: 0, most: 1 << 16, given: false});
+    out.push(new Limit{name: "heap", value: 1 << 24, least: 1 << 16, most: 1 << 40, given: false});
+    out.push(new Limit{name: "steps", value: 100000000, least: 1, most: 1 << 62, given: false});
+    return out;
+}
+
+// The value of an actor's limit: digits, or a product or left shift of them. -1 if it is anything
+// else or does not fit.
+int limit_value(Node e) {
+    if (e.k == N_INT) { return e.n; }
+    if (e.k != N_BIN || (e.s != "*" && e.s != "<<")) { return -1; }
+    int a = limit_value(e.kids[0]);
+    int b = limit_value(e.kids[1]);
+    if (a < 0 || b < 0) { return -1; }
+    int most = 1 << 62;
+    if (e.s == "*") {
+        if (b != 0 && a > most / b) { return -1; }
+        return a * b;
+    }
+    if (b > 62 || a > (most >> b)) { return -1; }
+    return a << b;
+}
+
+// `limits { mailbox: 8, heap: 1 << 20 }` after an actor's name; a limit not named has its default.
+// The result lists every limit and its value, "mailbox 8 replies 16 ...".
+string parse_limits(Parser p) {
+    List<Limit> limits = default_limits();
+    if (at_word(p, 0, "limits")) {
+        advance(p);
+        expect(p, "{");
+        while (!at(p, "}") && !is_eof(p) && !p.failed) {
+            int which = -1;
+            for (int i = 0; i < limits.len(); i += 1) {
+                if (at_word(p, 0, limits[i].name) && !limits[i].given) { which = i; }
+            }
+            if (which < 0) {
+                parse_fail(p, "expected one of the limits mailbox, replies, io, heap and steps, each at most once");
+                return "";
+            }
+            Limit l = limits[which];
+            l.given = true;
+            advance(p);
+            expect(p, ":");
+            l.value = limit_value(parse_expr(p));
+            if (l.value < l.least || l.value > l.most) {
+                parse_fail(p, "limit '" + l.name + "' must be a number from " + int_to_str(l.least) + " to " + int_to_str(l.most) + ", written with digits, * and <<");
+                return "";
+            }
+            list_sep(p, "}");
+        }
+        expect(p, "}");
+    }
+    List<string> out = new List<string>();
+    for (int k = 0; k < limits.len(); k += 1) { out.push(limits[k].name + " " + int_to_str(limits[k].value)); }
+    return join(out, " ");
+}
+
+// actor struct A { fields; new(...) { } behaviour b(...) { } R method(...) { } }: a struct whose
+// value lives in its own heap and is reached only by its own code (concurrency A9,
+// docs/architecture/CONCURRENCY-ACTORS-V1.md section 2). `actor` and `behaviour` are read as
+// names, so they stay usable as identifiers elsewhere. The struct has n == 3. Its constructor,
+// behaviours and methods are functions A__new, A__b and A__method taking self, as a struct's
+// methods are, and s3 says which: "new", "behaviour" or "method". Its limits are in s2, as
+// parse_limits writes them.
+Node parse_actor(Parser p) {
+    Node st = node_here(p, N_STRUCT);
+    st.n = 3;
+    advance(p);
+    expect(p, "struct");
+    st.s = expect_ident(p);
+    if (at(p, "<")) {
+        parse_fail(p, "an actor cannot have type parameters");
+        return st;
+    }
+    st.s2 = parse_limits(p);
+    expect(p, "{");
+    bool has_new = false;
+    while (!at(p, "}") && !is_eof(p) && !p.failed) {
+        if (at(p, "private")) {
+            parse_fail(p, "everything in an actor is already private to it; remove 'private'");
+            return st;
+        }
+        Node fd = node_here(p, N_FIELD);
+        string role = "method";
+        if (at(p, "new") && at_k(p, 1, "(")) {
+            if (has_new) {
+                parse_fail(p, "an actor has one constructor, and " + st.s + " already has one");
+                return st;
+            }
+            has_new = true;
+            role = "new";
+            fd.ty = mk_type(TY_VOID);
+            fd.s = "new";
+            advance(p);
+        } else if (at_word(p, 0, "behaviour") && ahead(p, 1).k == T_ID && at_k(p, 2, "(")) {
+            role = "behaviour";
+            fd.ty = mk_type(TY_VOID);
+            advance(p);
+            fd.s = expect_ident(p);
+        } else {
+            fd.ty = parse_type(p);
+            fd.s = expect_ident(p);
+        }
+        if (role == "method" && !at(p, "(")) {
+            expect(p, ";");
+            st.kids.push(fd);
+            continue;
+        }
+        Node fn = mk_node(N_FN, fd.file, fd.line);
+        fn.col = fd.col;
+        fn.ty = fd.ty;
+        fn.s = st.s + "__" + fd.s;
+        fn.s3 = role;
+        Node self = mk_node(N_PARAM, fd.file, fd.line);
+        self.s = "self";
+        self.ty = mk_named(TY_STRUCT, st.s);
+        fn.kids.push(self);
+        fn.n = 1;
+        parse_params(p, fn);
+        fn.kids.push(parse_block(p));
+        p.extra.push(fn);
+    }
+    expect(p, "}");
+    return st;
+}
+
 Node parse_decl(Parser p) {
     // `export`: the declaration may be used from other files (V0.5-DESIGN.md section 6); every
     // other top-level declaration is private to its file. Read as a name.
@@ -1133,6 +1284,7 @@ Node parse_decl(Parser p) {
         expect(p, "}");
         return en;
     }
+    if (at_word(p, 0, "actor") && at_k(p, 1, "struct")) { return parse_actor(p); }
     // `public struct`: the recorded decision that a type's contents may be served without
     // authorisation (R3, docs/architecture/PROTECTED-BY-DEFAULT.md). `public policy` is below.
     bool public_struct = at(p, "public") && (at_k(p, 1, "struct") || at_k(p, 1, "opaque") || at_k(p, 1, "linear") || at_k(p, 1, "lockable") || at_k(p, 1, "sensitive"));

@@ -503,7 +503,7 @@ LIBRARY_TESTS = tuple([os.path.join(ROOT, f) for f in files] for files in (
     ("lib/std/regex.cap", "tests/std/regex_tests.cap"), ("tests/chronometer/chronometer_tests.cap",),
     ("lib/std/chronometer.cap", "lib/watch/watch.cap", "tests/watch/watch_tests.cap")))
 LIBRARY_SCENARIOS = tuple([os.path.join(ROOT, f) for f in files] for files in (
-    ("tests/chronometer/scenario.cap",), ("lib/std/chronometer.cap", "lib/watch/watch.cap", "tests/watch/scenario.cap")))
+    ("tests/actors/run_pool.cap",), ("tests/chronometer/scenario.cap",), ("lib/std/chronometer.cap", "lib/watch/watch.cap", "tests/watch/scenario.cap")))
 # Unit tests that tests/run.sh runs against the compiler's own sources (`capstan test
 # compiler/... verification/...`): built with the C backend and instrumented, so the compiler code
 # they drive counts, through the generated C's #line mapping, towards the compiler's files.

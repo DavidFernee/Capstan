@@ -1,0 +1,257 @@
+// spec: concurrency.actors
+// run: 0
+// Concurrency P4: links, credits, replies and budgets that move in messages, on their own and inside
+// a nested enum; and an actor that stops with a full mailbox, which uses up everything in it.
+enum Bundle { Empty, One(Link<Sink> link, Bundle rest), Owe(Reply<int> r, Bundle rest), Right(Credit<Sink> credit) }
+
+actor struct Sink {
+    int got;
+    new () { self.got = 0; }
+    behaviour count(int n, Reply<int>? r) {
+        self.got += n;
+        if (let asker = r) { asker.answer(self.got); }
+    }
+}
+
+// Takes a bundle apart, or stops before it sees the ones that wait.
+actor struct Relay {
+    Budget? budget;
+    Bundle held;
+    new () {
+        self.budget = none;
+        self.held = Bundle.Empty;
+    }
+    behaviour fund(Budget b) {
+        if (let old = self.budget) { old.give_back(); }
+        self.budget = b;
+    }
+    // Uses the credit, which belongs to somebody else's link.
+    behaviour unpack(Bundle b, int n) { unpack_all(b, n); }
+    // Kept in a field: used up when nothing can reach this actor any more.
+    behaviour hold(Bundle b) {
+        Bundle old = self.held;
+        unpack_all(old, 0);
+        self.held = b;
+    }
+    behaviour halt() {
+        if (let b = self.budget) { b.give_back(); }
+        Bundle old = self.held;
+        drop_all(old);
+        stop();
+    }
+}
+
+void unpack_all(Bundle b, int n) {
+    match (b) {
+        case Empty {}
+        case One(link, rest) {
+            link.release();
+            unpack_all(rest, n);
+        }
+        case Owe(r, rest) {
+            r.answer(n);
+            unpack_all(rest, n);
+        }
+        case Right(credit) {
+            match (credit.count(n, none)) {
+                case Sent {}
+                case Refused(back, kept, _why) {
+                    back.give_back();
+                    kept.release();
+                }
+            }
+        }
+    }
+}
+
+void drop_all(Bundle b) {
+    match (b) {
+        case Empty {}
+        case One(link, rest) {
+            link.release();
+            drop_all(rest);
+        }
+        case Owe(r, rest) {
+            r.refuse();
+            drop_all(rest);
+        }
+        case Right(credit) { credit.give_back(); }
+    }
+}
+
+actor struct Main limits { replies: 8 } {
+    Budget budget;
+    Link<Sink>? sink;
+    Link<Relay>? relay;
+    int answers;
+    int wrong;
+
+    new (Budget budget) {
+        self.answers = 0;
+        self.wrong = 0;
+        self.sink = start_sink(budget.take_for(Sink));
+        self.relay = start_relay(budget.take_for(Relay));
+        self.budget = budget;
+        set_exit_status(99);
+        if (let part = self.budget.take(5, 1 << 20, 5)) { self.give(part); }
+        // 5 reaches the sink with a credit that is the relay's to use.
+        self.pack(5, false);
+        self.pack(0, true);
+    }
+
+    void give(Budget part) {
+        if (let r = self.relay) {
+            if (let c = r.credit()) {
+                match (c.fund(part)) {
+                    case Sent {}
+                    case Refused(credit, kept, _why) {
+                        credit.give_back();
+                        kept.release();
+                        self.wrong = 1;
+                    }
+                }
+            } else {
+                part.give_back();
+            }
+            self.relay = r;
+        } else {
+            self.relay = none;
+            part.give_back();
+        }
+    }
+
+    void pack(int n, bool hold) {
+        if (let s = self.sink) {
+            if (let r = self.relay) {
+                if (let c = r.credit()) {
+                    if (let half = s.split(2)) {
+                        if (let mine = s.credit()) {
+                            Bundle b = Bundle.One(half, Bundle.Right(mine));
+                            if (!pass_on(c, b, n, hold)) { self.wrong = 2; }
+                        } else {
+                            half.release();
+                            c.give_back();
+                        }
+                    } else {
+                        c.give_back();
+                    }
+                }
+                self.relay = r;
+            } else {
+                self.relay = none;
+            }
+            if (let c = s.credit()) {
+                match (c.count(100, reply_to(counted))) {
+                    case Sent {}
+                    case Refused(credit, kept, _why) {
+                        credit.give_back();
+                        kept.release();
+                        self.wrong = 3;
+                    }
+                }
+            }
+            self.sink = s;
+        } else {
+            self.sink = none;
+        }
+    }
+
+    // In the end the sink's link has all its credits but the six that went with three halves, in
+    // whatever order the bundles were opened or dropped.
+    void finish() {
+        bool all = false;
+        if (let s = self.sink) {
+            if (let back = s.split(58)) {
+                all = true;
+                back.release();
+                if (let c = s.credit()) {
+                    c.give_back();
+                    self.wrong = 6;
+                }
+                s.release();
+                self.sink = none;
+            } else {
+                // Each credit that comes back leads here again.
+                if (s.notify() == NotifyOutcome.HopsSpent) { self.wrong = 7; }
+                self.sink = s;
+            }
+        } else {
+            self.sink = none;
+        }
+        if (all) {
+            if (let r = self.relay) { r.release(); }
+            self.relay = none;
+            set_exit_status(self.wrong);
+        }
+    }
+
+    behaviour credit_returned() { self.finish(); }
+
+    behaviour counted(Answer<int> a) {
+        self.answers += 1;
+        match (a) {
+            case Value(n) { if (self.answers == 1 && n != 100 && n != 105) { self.wrong = 4; } }
+            case Refused(_why) { self.wrong = 5; }
+        }
+        if (self.answers == 3) {
+            self.finish();
+            return;
+        }
+        if (self.answers != 2) { return; }
+        // Stop the relay with a bundle in its mailbox behind the halt.
+        if (let r = self.relay) {
+            if (let c = r.credit()) {
+                match (c.halt()) {
+                    case Sent {}
+                    case Refused(credit, _kept, _why) { credit.give_back(); }
+                }
+            }
+            self.relay = r;
+        } else {
+            self.relay = none;
+        }
+        if (let part = self.budget.take(7, 1 << 20, 5)) { self.give(part); }
+        self.pack(1000, false);
+    }
+}
+
+bool pass_on(Credit<Relay> c, Bundle b, int n, bool hold) {
+    if (hold) {
+        match (c.hold(b)) {
+            case Sent { return true; }
+            case Refused(credit, kept, _why) {
+                credit.give_back();
+                kept.release();
+            }
+        }
+        return false;
+    }
+    match (c.unpack(b, n)) {
+        case Sent { return true; }
+        case Refused(credit, kept, _why) {
+            credit.give_back();
+            kept.release();
+        }
+    }
+    return false;
+}
+
+Link<Sink>? start_sink(Budget? given) {
+    if (let b = given) {
+        match (spawn Sink() with b) {
+            case Spawned(link) { return link; }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+    return none;
+}
+
+Link<Relay>? start_relay(Budget? given) {
+    if (let b = given) {
+        match (spawn Relay() with b) {
+            case Spawned(link) { return link; }
+            case Refused(back, _kept, _why) { back.give_back(); }
+        }
+    }
+    return none;
+}

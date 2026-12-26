@@ -1,0 +1,104 @@
+// The same choices give the same run (concurrency step G5).
+//
+// With CAPSTAN_SCHED_SEED one worker runs, time stands still but for timers, and whatever could go more than one way is chosen
+// by the seed: which actor runs next, when a timer fires, when a line or a file comes. STEP c x y says that from state x
+// the choice c leads to y. Between two choices one handler runs, on memory that nobody else can reach
+// (actor_copy.cap), so y depends on x and c alone (ONE_WAY). RUN cs STEP s t says that the choices in the
+// list cs, the last of them first, lead from s to t. Proved:
+//
+//     replay:  ONE_WAY STEP ==> RUN cs STEP s t ==> RUN cs STEP s u ==> t = u
+//     prefix:  RUN (CONS c cs) STEP s t = ?x. RUN cs STEP s x /\ STEP c x t
+//
+// What has been printed is part of the state, so it is the same too. That is why a failure found with a seed can be seen
+// again with it, and why the C and the native runtime can be compared choice by choice.
+//
+// That each runtime does step in one way is what the theorem assumes. It is tested, not proved: tests/native/actors.py
+// has both print each choice and what the handlers did, and compares them for many seeds. What the network does
+// is no choice of the seed's (docs/SPEC.md). Untrusted, like the other libraries.
+
+import "listrec.cap";
+import "reach.cap";
+
+export struct ActorReplay {
+    ListRec lr;
+    HolContext ctx;
+    Thm? one_way_def;
+    Thm? run;
+    Thm? prefix;
+    Thm? replay;
+}
+
+HolTerm rpt(ActorReplay t, string s) { return atm(t.ctx, s); }
+
+export ActorReplay actor_replay() { return actor_replay_from(arith_dp()); }
+
+export ActorReplay actor_replay_from(ArithDP dp) {
+    ListRec lr = list_rec_from(list_theory_from(dp.lt.nm.et.dt));
+    HolContext ctx = ctx_with_vars(lr.ctx);
+    ctx_vars(ctx, "c", "'c");
+    ctx_vars(ctx, "s t u x y z", "'s");
+    ctx_vars(ctx, "STEP", "'c->'s->'s->bool");
+    ctx_vars(ctx, "f", "('c->'s->'s->bool)->'s->'s->bool");
+    declare(ctx, "cs", hol_type_of(atm(ctx, "CONS c NIL")));
+    ActorReplay t = new ActorReplay{lr: lr, ctx: ctx, one_way_def: none, run: none, prefix: none, replay: none};
+    t.one_way_def = hol_new_definition("ONE_WAY", rpt(t, "\\STEP. !c x y z. STEP c x y ==> STEP c x z ==> y = z"));
+    ctx_add_const(ctx, "ONE_WAY", defined(t.one_way_def));
+    HolTerm none_yet = rpt(t, "\\STEP s t. s = t");
+    HolTerm one_more = rpt(t, "\\f c cs STEP s t. ?x. f STEP s x /\\ STEP c x t");
+    Thm? rec = rp_lists(t, t.lr.recursion, hol_type_of(rpt(t, "f")));
+    t.run = new_spec(ctx, "RUN", beta_all(spec(one_more, spec(none_yet, rec))));
+    rp_replay(t);
+    return t;
+}
+
+// th, about lists of A (and results of B), for lists of choices
+Thm? rp_lists(ActorReplay t, Thm? th, HolType result) {
+    List<string> names = new List<string>();
+    names.push("A");
+    names.push("B");
+    List<HolType> tys = new List<HolType>();
+    tys.push(hol_type_of(rpt(t, "c")));
+    tys.push(result);
+    if (let x = th) { return hol_inst_type(names, tys, x); }
+    return none;
+}
+
+// |- f STEP s v = value, from |- f = \STEP s t. value
+Thm? rp_at(ActorReplay t, Thm? f, string v) { return beta_all(ap_thm(ap_thm(ap_thm(f, rpt(t, "STEP")), rpt(t, "s")), rpt(t, v))); }
+
+void rp_replay(ActorReplay t) {
+    HolTerm c = rpt(t, "c");
+    HolTerm cs = rpt(t, "cs");
+    HolTerm end_t = rpt(t, "t");
+    HolTerm end_u = rpt(t, "u");
+    HolTerm same = rpt(t, "t = u");
+    Thm? more = spec(cs, spec(c, conjunct2(t.run)));
+    t.prefix = gen(c, gen(cs, gen(rpt(t, "STEP"), gen(rpt(t, "s"), gen(end_t, rp_at(t, more, "t"))))));
+    HolTerm way = rpt(t, "ONE_WAY STEP");
+    // no choice: both are s
+    HolTerm t0 = rpt(t, "RUN NIL STEP s t");
+    HolTerm u0 = rpt(t, "RUN NIL STEP s u");
+    Thm? nil = conjunct1(t.run);
+    Thm? both = trans(sym(eq_mp(rp_at(t, nil, "t"), hol_assume(t0))), eq_mp(rp_at(t, nil, "u"), hol_assume(u0)));
+    Thm? base = gen(end_t, gen(end_u, disch(t0, disch(u0, both))));
+    // one more: the states before it are one, and so is where it leads
+    HolTerm ih = rpt(t, "!t u. RUN cs STEP s t ==> RUN cs STEP s u ==> t = u");
+    HolTerm t1 = rpt(t, "RUN (CONS c cs) STEP s t");
+    HolTerm u1 = rpt(t, "RUN (CONS c cs) STEP s u");
+    string to_t = "RUN cs STEP s x /\\ STEP c x t";
+    string to_u = "RUN cs STEP s y /\\ STEP c y u";
+    Thm? a = hol_assume(rpt(t, to_t));
+    Thm? b = hol_assume(rpt(t, to_u));
+    HolTerm x = rpt(t, "x");
+    HolTerm y = rpt(t, "y");
+    Thm? before = mp(mp(spec(x, spec(y, hol_assume(ih))), conjunct1(b)), conjunct1(a));
+    Thm? from_x = eq_mp(ap_thm(ap_term(rpt(t, "STEP c"), before), end_u), conjunct2(b));
+    Thm? one = spec(end_u, spec(end_t, spec(x, spec(c, unfold_thm(t.one_way_def, hol_assume(way))))));
+    Thm? got = mp(mp(one, conjunct2(a)), from_x);
+    got = choose(y, eq_mp(rp_at(t, more, "u"), hol_assume(u1)), got);
+    got = choose(x, eq_mp(rp_at(t, more, "t"), hol_assume(t1)), got);
+    Thm? step = gen(c, gen(cs, disch(ih, gen(end_t, gen(end_u, disch(t1, disch(u1, got)))))));
+    Thm? ind = beta_all(spec(rpt(t, "\\cs. !t u. RUN cs STEP s t ==> RUN cs STEP s u ==> t = u"), rp_lists(t, t.lr.lt.induction, hol_type_of(same))));
+    Thm? all = spec(end_u, spec(end_t, spec(cs, mp(ind, conj(base, step)))));
+    t.replay = disch(way, all);
+}

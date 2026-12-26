@@ -1,0 +1,335 @@
+// Without news from outside, actors come to rest (concurrency step G4).
+//
+// Every message carries a hop count, and a handler gives what it sends less than what it was handling
+// carried (docs/architecture/CONCURRENCY-ACTORS-V1.md, section 7). A handler takes at most K actions, since it
+// has a step budget. This proves that so few hops and actions can cause only so much work, whatever the actors do.
+//
+// A state is the list of the hop counts of all messages on their way, in any queue, and the number t of replies
+// that are owed. A handler is one step (HANDLE K l t l' t'): it takes a message with h hops out of the list and
+// puts others in its place, either
+//
+//   - only answers to replies owed, with no hops left: that needs no hops, but each uses up a reply; or
+//   - when h = SUC g, at most K messages, each with at most g hops, and at most K new replies owed.
+//
+// Between handlers (REST) a message may be lost with the actor that stops, or be replaced by its refusal, which has no
+// more hops; and a reply may be refused with no hops left, or forgotten. Timers and input start new chains of
+// messages; they are the news from outside. A credit_returned message counts as sent when it is asked for.
+//
+//     COST h K = the work that one message with h hops can cause:
+//         COST 0 K = 1        COST (SUC h) K = SUC (COST h K + K * SUC (COST h K))
+//     WORK l K = the sum of that over a list
+//     RUNS K n l t l' t' : from (l, t), n handlers and any number of rests lead to (l', t')
+//
+// Proved:
+//
+//     bound:  RUNS K n l t l' t' ==> n + WORK l' K + t' <= WORK l K + t
+//     event:  RUNS K n (CONS h NIL) 0 l t ==> n <= COST h K
+//
+// So after an event with h hops at most COST h K handlers run before the next event. Each ends within its
+// steps, and an actor with a message is not left waiting (actor_turns.cap), so the system comes to rest. COST is
+// about (K + 1) to the h: a bound, not an estimate. As in actor_credits.cap, this is about the model.
+// Untrusted, like the other libraries.
+
+import "listrec.cap";
+import "reach.cap";
+
+export struct ActorHops {
+    ArithDP dp;
+    ListRec lr;
+    HolContext ctx;
+    Thm? cost;
+    Thm? work;
+    Thm? below;
+    Thm? handle_def;
+    Thm? rest_def;
+    Thm? runs_def;
+    Thm? work_append;
+    Thm? cost_mono;
+    Thm? below_work;
+    Thm? handled;
+    Thm? rested;
+    Thm? bound;
+    Thm? event;
+}
+
+HolTerm aht(ActorHops t, string s) { return atm(t.ctx, s); }
+
+export ActorHops actor_hops() { return actor_hops_from(arith_dp()); }
+
+export ActorHops actor_hops_from(ArithDP dp) {
+    ListRec lr = list_rec_from(list_theory_from(dp.lt.nm.et.dt));
+    HolContext ctx = ctx_with_vars(lr.ctx);
+    ctx_vars(ctx, "K c g h k m n p q s t u", "num");
+    ctx_vars(ctx, "f", "num->num");
+    ctx_vars(ctx, "e", "num->bool");
+    declare(ctx, "a b l new pre post r", hol_type_of(atm(ctx, "CONS 0 NIL")));
+    ActorHops t = new ActorHops{dp: dp, lr: lr, ctx: ctx, cost: none, work: none, below: none, handle_def: none, rest_def: none, runs_def: none, work_append: none, cost_mono: none, below_work: none, handled: none, rested: none, bound: none, event: none};
+    ah_define(t);
+    ah_costs(t);
+    ah_steps(t);
+    ah_bound(t);
+    return t;
+}
+
+// th, about lists of anything, for lists of numbers; "B" becomes the type of result, if th has one.
+Thm? ah_lists(ActorHops t, Thm? th, HolType? result) {
+    List<string> names = new List<string>();
+    names.push("A");
+    List<HolType> tys = new List<HolType>();
+    tys.push(hol_type_of(aht(t, "0")));
+    if (let r = result) {
+        names.push("B");
+        tys.push(r);
+    }
+    if (let x = th) { return hol_inst_type(names, tys, x); }
+    return none;
+}
+
+void ah_define(ActorHops t) {
+    HolContext ctx = t.ctx;
+    HolTerm k = aht(t, "K");
+    HolTerm g = aht(t, "g");
+    HolTerm h = aht(t, "h");
+    HolTerm l = aht(t, "l");
+    HolType to_num = hol_type_of(aht(t, "\\k. 0"));
+    NumTheory nt = t.dp.lt.nm.et.dt.ot.at.nt;
+    Thm? cost = new_spec(ctx, "COST", recursion_at(nt, to_num, aht(t, "\\K. SUC 0"), aht(t, "\\f h K. SUC (f K + K * SUC (f K))")));
+    t.cost = conj(gen(k, beta_all(ap_thm(conjunct1(cost), k))), gen(h, gen(k, beta_all(ap_thm(spec(h, conjunct2(cost)), k)))));
+    Thm? work = new_spec(ctx, "WORK", ah_rec(t, to_num, "\\K. 0", "\\f h l K. COST h K + f K"));
+    t.work = conj(gen(k, beta_all(ap_thm(conjunct1(work), k))), gen(h, gen(l, gen(k, beta_all(ap_thm(spec(l, spec(h, conjunct2(work))), k))))));
+    HolType to_bool = hol_type_of(aht(t, "\\k. T"));
+    Thm? below = new_spec(ctx, "BELOW", ah_rec(t, to_bool, "\\g. T", "\\e h l g. h <= g /\\ e g"));
+    t.below = conj(gen(g, beta_all(ap_thm(conjunct1(below), g))), gen(h, gen(l, gen(g, beta_all(ap_thm(spec(l, spec(h, conjunct2(below))), g))))));
+    string from = "l = APPEND pre (CONS h post) /\\ r = APPEND pre (APPEND new post)";
+    string answers = "BELOW new 0 /\\ LENGTH new + u <= t";
+    string sends = "?g. h = SUC g /\\ BELOW new g /\\ LENGTH new <= K /\\ u <= t + K";
+    t.handle_def = hol_new_definition("HANDLE", aht(t, "\\K l t r u. ?pre h post new. (" + from + ") /\\ (" + answers + " \\/ " + sends + ")"));
+    ctx_add_const(ctx, "HANDLE", defined(t.handle_def));
+    string lost = "?pre h post. l = APPEND pre (CONS h post) /\\ r = APPEND pre post /\\ u <= t";
+    string refused = "?pre h post g. l = APPEND pre (CONS h post) /\\ r = APPEND pre (CONS g post) /\\ g <= h /\\ u <= t";
+    string answered = "?pre post. l = APPEND pre post /\\ r = APPEND pre (CONS 0 post) /\\ SUC u <= t";
+    t.rest_def = hol_new_definition("REST", aht(t, "\\l t r u. (" + lost + ") \\/ (" + refused + ") \\/ (" + answered + ") \\/ (r = l /\\ u <= t)"));
+    ctx_add_const(ctx, "REST", defined(t.rest_def));
+    t.runs_def = hol_new_definition("RUNS", aht(t, "\\K n l t r u. !P. " + ah_closed() + " ==> P n r u"));
+    ctx_add_const(ctx, "RUNS", defined(t.runs_def));
+}
+
+// P holds to begin with, and neither a handler nor a rest loses it.
+string ah_closed() { return "P 0 l t /\\ (!n a s b q. P n a s ==> HANDLE K a s b q ==> P (SUC n) b q) /\\ (!n a s b q. P n a s ==> REST a s b q ==> P n b q)"; }
+
+Thm? ah_rec(ActorHops t, HolType ty, string e, string f) { return beta_all(spec(aht(t, f), spec(aht(t, e), ah_lists(t, t.lr.recursion, ty)))); }
+
+Thm? ah_arith(ActorHops t, Thm? facts, string goal) { return from_facts(t.dp, facts, aht(t, goal)); }
+
+// |- !l. P l, by induction on the list: base is |- P NIL, step |- P l ==> P (CONS h l).
+Thm? ah_induct(ActorHops t, string p, Thm? base, Thm? step) {
+    Thm? ind = beta_all(spec(aht(t, p), ah_lists(t, t.lr.lt.induction, none)));
+    return mp(ind, conj(base, gen(aht(t, "h"), gen(aht(t, "l"), step))));
+}
+
+void ah_costs(ActorHops t) {
+    NumTheory nt = t.dp.lt.nm.et.dt.ot.at.nt;
+    HolTerm k = aht(t, "K");
+    HolTerm g = aht(t, "g");
+    HolTerm h = aht(t, "h");
+    HolTerm l = aht(t, "l");
+    Thm? app0 = conjunct1(ah_lists(t, t.lr.append, none));
+    Thm? app1 = conjunct2(ah_lists(t, t.lr.append, none));
+    Thm? work0 = spec(k, conjunct1(t.work));
+    Thm? work1 = conjunct2(t.work);
+    // WORK (APPEND l r) K = WORK l K + WORK r K
+    HolTerm ih = aht(t, "WORK (APPEND l r) K = WORK l K + WORK r K");
+    HolTerm r = aht(t, "r");
+    Thm? a0 = trans(ah_at(t, "WORK", spec(r, app0)), ah_arith(t, work0, "WORK r K = WORK NIL K + WORK r K"));
+    Thm? e1 = spec(k, spec(aht(t, "APPEND l r"), spec(h, work1)));
+    Thm? e2 = ah_arith(t, conj(e1, conj(spec(k, spec(l, spec(h, work1))), hol_assume(ih))), "WORK (CONS h (APPEND l r)) K = WORK (CONS h l) K + WORK r K");
+    Thm? a1 = disch(ih, trans(ah_at(t, "WORK", spec(r, spec(l, spec(h, app1)))), e2));
+    t.work_append = gen(r, gen(k, ah_induct(t, "\\l. WORK (APPEND l r) K = WORK l K + WORK r K", a0, a1)));
+    // g <= h ==> COST g K <= COST h K, by induction on h
+    Thm? c1 = spec(k, spec(h, conjunct2(t.cost)));
+    HolTerm ic = aht(t, "g <= h ==> COST g K <= COST h K");
+    HolTerm le = aht(t, "g <= SUC h");
+    HolTerm eq = aht(t, "g = SUC h");
+    HolTerm lt = aht(t, "g <= h");
+    Thm? eq_case = ah_arith(t, ah_at(t, "COST", hol_assume(eq)), "COST g K <= COST (SUC h) K");
+    Thm? lt_case = ah_arith(t, conj(c1, mp(hol_assume(ic), hol_assume(lt))), "COST g K <= COST (SUC h) K");
+    Thm? cases = disj_cases(spec(lt, excluded_middle()), lt_case, mp(disch(eq, eq_case), ah_arith(t, conj(hol_assume(le), hol_assume(aht(t, "~(g <= h)"))), "g = SUC h")));
+    HolTerm le0 = aht(t, "g <= 0");
+    Thm? g0 = ah_at(t, "COST", ah_arith(t, hol_assume(le0), "g = 0"));
+    Thm? base = disch(le0, ah_arith(t, g0, "COST g K <= COST 0 K"));
+    Thm? ind = beta_all(spec(aht(t, "\\h. g <= h ==> COST g K <= COST h K"), nt.induction));
+    t.cost_mono = gen(k, gen(g, mp(ind, conj(base, gen(h, disch(ic, disch(le, cases)))))));
+}
+
+// NIL as a list of numbers
+HolTerm ah_nil(ActorHops t) {
+    if (let l = hol_rand(aht(t, "BELOW NIL"))) { return l; }
+    return aht(t, "NIL");
+}
+
+// |- f x K = f y K, from |- x = y
+Thm? ah_at(ActorHops t, string f, Thm? eq) { return ap_thm(ap_term_opt(const_named(t.ctx, f), eq), aht(t, "K")); }
+
+void ah_steps(ActorHops t) {
+    ArithTheory at = t.dp.lt.nm.et.dt.ot.at;
+    HolTerm k = aht(t, "K");
+    HolTerm g = aht(t, "g");
+    HolTerm h = aht(t, "h");
+    HolTerm l = aht(t, "l");
+    // BELOW l g ==> WORK l K <= LENGTH l * COST g K
+    Thm? len = ah_lists(t, t.lr.length, none);
+    HolTerm c = aht(t, "COST g K");
+    Thm? n0 = trans(ap_thm(ap_term_opt(const_named(t.ctx, "*"), conjunct1(len)), c), spec(c, at.mult_0));
+    Thm? w0 = spec(k, conjunct1(t.work));
+    List<HolTerm> empty = new List<HolTerm>();
+    empty.push(ah_nil(t));
+    Thm? none_left = arith_prove(t.dp, aht(t, "LENGTH l * COST g K = 0 ==> WORK l K = 0 ==> WORK l K <= LENGTH l * COST g K"));
+    Thm? base = disch(aht(t, "BELOW NIL g"), mp(mp(ah_inst("l", empty, none_left), n0), w0));
+    Thm? n1 = trans(ap_thm(ap_term_opt(const_named(t.ctx, "*"), spec(l, spec(h, conjunct2(len)))), c), spec(c, spec(aht(t, "LENGTH l"), at.mult_suc)));
+    Thm? w1 = spec(k, spec(l, spec(h, conjunct2(t.work))));
+    HolTerm bc = aht(t, "BELOW (CONS h l) g");
+    Thm? b1 = eq_mp(spec(g, spec(l, spec(h, conjunct2(t.below)))), hol_assume(bc));
+    Thm? less = mp(ah_mono(t, "h", "g"), conjunct1(b1));
+    HolTerm ih = aht(t, "BELOW l g ==> WORK l K <= LENGTH l * COST g K");
+    Thm? facts = conj(n1, conj(w1, conj(less, mp(hol_assume(ih), conjunct2(b1)))));
+    Thm? step = disch(ih, disch(bc, ah_arith(t, facts, "WORK (CONS h l) K <= LENGTH (CONS h l) * COST g K")));
+    t.below_work = gen(k, gen(g, ah_induct(t, "\\l. BELOW l g ==> WORK l K <= LENGTH l * COST g K", base, step)));
+    ah_handled(t);
+    ah_rested(t);
+}
+
+// |- g <= h ==> COST g K <= COST h K, for the numbers named
+Thm? ah_mono(ActorHops t, string g, string h) { return spec(aht(t, h), spec(aht(t, g), spec(aht(t, "K"), t.cost_mono))); }
+
+// |- WORK (APPEND pre (CONS h post)) K = WORK pre K + COST h K + WORK post K, where l is that list
+Thm? ah_around(ActorHops t, Thm? is, string h) {
+    HolTerm k = aht(t, "K");
+    Thm? app = spec(aht(t, "pre"), spec(k, spec(aht(t, "CONS " + h + " post"), t.work_append)));
+    Thm? one = spec(k, spec(aht(t, "post"), spec(aht(t, h), conjunct2(t.work))));
+    return conj(trans(ah_at(t, "WORK", is), app), one);
+}
+
+// |- HANDLE K l t r u ==> SUC (WORK r K + u) <= WORK l K + t
+void ah_handled(ActorHops t) {
+    ArithTheory at = t.dp.lt.nm.et.dt.ot.at;
+    HolTerm k = aht(t, "K");
+    HolTerm g = aht(t, "g");
+    HolTerm post = aht(t, "post");
+    HolTerm fresh = aht(t, "new");
+    string goal = "SUC (WORK r K + u) <= WORK l K + t";
+    string from = "l = APPEND pre (CONS h post) /\\ r = APPEND pre (APPEND new post)";
+    string answers = "BELOW new 0 /\\ LENGTH new + u <= t";
+    string sends = "h = SUC g /\\ BELOW new g /\\ LENGTH new <= K /\\ u <= t + K";
+    string body = "(" + from + ") /\\ (" + answers + " \\/ ?g. " + sends + ")";
+    Thm? b = hol_assume(aht(t, body));
+    Thm? before = ah_around(t, conjunct1(conjunct1(b)), "h");
+    Thm? r1 = trans(ah_at(t, "WORK", conjunct2(conjunct1(b))), spec(aht(t, "pre"), spec(k, spec(aht(t, "APPEND new post"), t.work_append))));
+    Thm? around = conj(before, conj(r1, spec(fresh, spec(k, spec(post, t.work_append)))));
+    // answers only: each new message costs 1, and a reply
+    Thm? a = hol_assume(aht(t, answers));
+    HolTerm zero = aht(t, "0");
+    Thm? c0 = spec(k, conjunct1(t.cost));
+    Thm? w0 = mp(spec(fresh, spec(zero, spec(k, t.below_work))), conjunct1(a));
+    HolTerm len = aht(t, "LENGTH new");
+    Thm? by1 = trans(ap_term_opt(mk_comb(const_named(t.ctx, "*"), len), c0), spec(zero, spec(len, at.mult_suc_right)));
+    Thm? some = mp(ah_mono(t, "0", "h"), ah_arith(t, hol_refl(k), "0 <= h"));
+    Thm? few = conj(around, conj(conjunct2(a), conj(w0, conj(by1, conj(spec(len, at.mult_0_right), conj(c0, some))))));
+    Thm? left = ah_arith(t, few, goal);
+    // sends: K new messages, each of fewer hops
+    Thm? s = hol_assume(aht(t, sends));
+    Thm? below = conjunct1(conjunct2(s));
+    Thm? count = conjunct1(conjunct2(conjunct2(s)));
+    HolTerm cost = aht(t, "COST g K");
+    Thm? wg = mp(spec(fresh, spec(g, spec(k, t.below_work))), below);
+    Thm? ch = trans(ah_at(t, "COST", conjunct1(s)), spec(k, spec(g, conjunct2(t.cost))));
+    Thm? most = mp(ah_times(t, "LENGTH new", "K", "COST g K"), count);
+    Thm? many = conj(around, conj(wg, conj(ch, conj(most, conj(spec(cost, spec(k, at.mult_suc_right)), conjunct2(conjunct2(conjunct2(s))))))));
+    Thm? right = choose(g, hol_assume(aht(t, "?g. " + sends)), ah_arith(t, many, goal));
+    HolTerm h = aht(t, "HANDLE K l t r u");
+    t.handled = disch(h, choose_all(t.ctx, "pre h post new", body, unfold_thm(t.handle_def, hol_assume(h)), disj_cases(conjunct2(b), left, right)));
+}
+
+// |- a <= b ==> a * c <= b * c
+Thm? ah_times(ActorHops t, string a, string b, string c) {
+    ArithTheory at = t.dp.lt.nm.et.dt.ot.at;
+    HolTerm h = aht(t, a + " <= " + b);
+    Thm? ex = eq_mp(spec(aht(t, b), spec(aht(t, a), t.dp.lt.le_exists)), hol_assume(h));
+    Thm? is = hol_assume(aht(t, b + " = " + a + " + q"));
+    Thm? prod = trans(ap_thm(ap_term_opt(const_named(t.ctx, "*"), is), aht(t, c)), spec(aht(t, c), spec(aht(t, "q"), spec(aht(t, a), at.right_distrib))));
+    return disch(h, choose(aht(t, "q"), ex, ah_arith(t, prod, a + " * " + c + " <= " + b + " * " + c)));
+}
+
+// |- REST l t r u ==> WORK r K + u <= WORK l K + t
+void ah_rested(ActorHops t) {
+    HolTerm k = aht(t, "K");
+    string goal = "WORK r K + u <= WORK l K + t";
+    string lost = "l = APPEND pre (CONS h post) /\\ r = APPEND pre post /\\ u <= t";
+    string refused = "l = APPEND pre (CONS h post) /\\ r = APPEND pre (CONS g post) /\\ g <= h /\\ u <= t";
+    string answered = "l = APPEND pre post /\\ r = APPEND pre (CONS 0 post) /\\ SUC u <= t";
+    string nothing = "r = l /\\ u <= t";
+    Thm? without = spec(aht(t, "pre"), spec(k, spec(aht(t, "post"), t.work_append)));
+    Thm? a = hol_assume(aht(t, lost));
+    Thm? fa = conj(ah_around(t, conjunct1(a), "h"), conj(trans(ah_at(t, "WORK", conjunct1(conjunct2(a))), without), conjunct2(conjunct2(a))));
+    Thm? ga = choose_all(t.ctx, "pre h post", lost, hol_assume(aht(t, "?pre h post. " + lost)), ah_arith(t, fa, goal));
+    Thm? b = hol_assume(aht(t, refused));
+    Thm? less = mp(ah_mono(t, "g", "h"), conjunct1(conjunct2(conjunct2(b))));
+    Thm? fb = conj(ah_around(t, conjunct1(b), "h"), conj(ah_around(t, conjunct1(conjunct2(b)), "g"), conj(less, conjunct2(conjunct2(conjunct2(b))))));
+    Thm? gb = choose_all(t.ctx, "pre h post g", refused, hol_assume(aht(t, "?pre h post g. " + refused)), ah_arith(t, fb, goal));
+    Thm? c = hol_assume(aht(t, answered));
+    Thm? fc = conj(trans(ah_at(t, "WORK", conjunct1(c)), without), conj(ah_around(t, conjunct1(conjunct2(c)), "0"), conj(spec(k, conjunct1(t.cost)), conjunct2(conjunct2(c)))));
+    Thm? gc = choose_all(t.ctx, "pre post", answered, hol_assume(aht(t, "?pre post. " + answered)), ah_arith(t, fc, goal));
+    Thm? d = hol_assume(aht(t, nothing));
+    Thm? gd = ah_arith(t, conj(ah_at(t, "WORK", conjunct1(d)), conjunct2(d)), goal);
+    string two = "(?pre post. " + answered + ") \\/ (" + nothing + ")";
+    string three = "(?pre h post g. " + refused + ") \\/ " + two;
+    HolTerm h = aht(t, "REST l t r u");
+    Thm? all = disj_cases(hol_assume(aht(t, three)), gb, disj_cases(hol_assume(aht(t, two)), gc, gd));
+    t.rested = disch(h, disj_cases(unfold_thm(t.rest_def, hol_assume(h)), ga, all));
+}
+
+void ah_bound(ActorHops t) {
+    HolTerm n = aht(t, "n");
+    HolTerm h = aht(t, "RUNS K n l t r u");
+    HolTerm inv = aht(t, "\\n a s. n + WORK a K + s <= WORK l K + t");
+    Thm? run = beta_all(spec(inv, unfold_thm(t.runs_def, hol_assume(h))));
+    Thm? base = ah_arith(t, hol_refl(n), "0 + WORK l K + t <= WORK l K + t");
+    HolTerm ih = aht(t, "n + WORK a K + s <= WORK l K + t");
+    HolTerm one = aht(t, "HANDLE K a s b q");
+    HolTerm rest = aht(t, "REST a s b q");
+    List<HolTerm> now = new List<HolTerm>();
+    now.push(aht(t, "a"));
+    now.push(aht(t, "s"));
+    now.push(aht(t, "b"));
+    now.push(aht(t, "q"));
+    Thm? less = mp(ah_inst("l t r u", now, t.handled), hol_assume(one));
+    Thm? same = mp(ah_inst("l t r u", now, t.rested), hol_assume(rest));
+    Thm? after = disch(ih, disch(one, ah_arith(t, conj(hol_assume(ih), less), "SUC n + WORK b K + q <= WORK l K + t")));
+    Thm? still = disch(ih, disch(rest, ah_arith(t, conj(hol_assume(ih), same), "n + WORK b K + q <= WORK l K + t")));
+    Thm? got = mp(run, conj(base, conj(ah_all(t, after), ah_all(t, still))));
+    t.bound = disch(h, got);
+    // from one message
+    HolTerm one_msg = aht(t, "CONS h NIL");
+    List<HolTerm> start = new List<HolTerm>();
+    start.push(one_msg);
+    start.push(aht(t, "0"));
+    HolTerm from = aht(t, "RUNS K n (CONS h NIL) 0 r u");
+    Thm? b = mp(ah_inst("l t", start, t.bound), hol_assume(from));
+    Thm? w = spec(aht(t, "K"), spec(ah_nil(t), spec(aht(t, "h"), conjunct2(t.work))));
+    t.event = disch(from, ah_arith(t, conj(b, conj(w, spec(aht(t, "K"), conjunct1(t.work)))), "n <= COST h K"));
+}
+
+Thm? ah_all(ActorHops t, Thm? th) {
+    Thm? out = th;
+    List<string> vs = tokenize("q b s a n").toks;
+    for (int i = 0; i < vs.len(); i += 1) { out = gen(aht(t, vs[i]), out); }
+    return out;
+}
+
+// th with the variables named replaced by terms
+Thm? ah_inst(string names, List<HolTerm> terms, Thm? th) {
+    List<string> vs = tokenize(names).toks;
+    List<HolTerm> vars = new List<HolTerm>();
+    for (int i = 0; i < vs.len(); i += 1) { vars.push(hol_mk_var(vs[i], hol_type_of(terms[i]))); }
+    if (let t = th) { return hol_inst(vars, terms, t); }
+    return none;
+}

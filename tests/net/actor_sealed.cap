@@ -1,0 +1,107 @@
+// spec: concurrency.actors
+// Concurrency P5: authenticated datagrams (lib/net/sealed.cap) between actors that never wait. As
+// tests/net/sealed.cap does, this program is both ends, A and B, with the relay of tests/net/sealed.py
+// between them, which forwards and attacks. Run by tests/net/actors.py as: actor_sealed ADDRESS_A ADDRESS_B.
+// It ends with 0 only if each end is told what it should be, in that order.
+
+T given<T>(T? it) {
+    if (let found = it) { return found; }
+    return given(it);
+}
+
+SeachestAeadKey key_of(SeachestModule m) {
+    match (seachest_aead_key_generate(m)) {
+        case Ok(key, _approved) { return key; }
+        case Error(_why) { return key_of(m); }
+    }
+}
+
+const int BIG = 65507;
+
+actor struct Main limits { io: 4, replies: 4, heap: 512 << 20 } {
+    NetDeadline d;
+    UdpChannel ca;
+    UdpChannel cb;
+    SealedUdp a;
+    SealedUdp b;
+    string log;
+
+    new () {
+        set_exit_status(9);
+        self.log = "";
+        SeachestModule m = seachest_open();
+        SeachestAeadKey key = key_of(m);
+        MonotonicClock clock = given<MonotonicClock>(host_clock());
+        self.d = net_deadline_after(clock, 10000);
+        self.ca = udp_open(given<UdpAuthority>(host_udp(given<NetAddress>(host_arg_address(0)), 1048576, 1, "loopback")));
+        self.cb = udp_open(given<UdpAuthority>(host_udp(given<NetAddress>(host_arg_address(1)), 1048576, 1, "loopback")));
+        self.a = sealed_udp(self.ca, m, key, key, clock, true);
+        self.b = sealed_udp(self.cb, m, key, key, clock, false);
+        // Both ends listen all along; both speak first, so the relay learns where each is.
+        self.listen_a();
+        self.listen_b();
+        self.say_a("hello from a");
+        match (sealed_seal(self.b, taint("hello from b"))) {
+            case Frame(f) { self.must(start_udp_send(self.cb, f, self.d, reply_to(sent)) == StartOutcome.Started); }
+            case Error(_e) { self.must(false); }
+        }
+    }
+    void must(Tainted bool ok) { if (!ok) { self.log = "failed"; } }
+    void say_a(string text) {
+        match (sealed_seal(self.a, taint(text))) {
+            case Frame(f) { self.must(start_udp_send(self.ca, f, self.d, reply_to(sent)) == StartOutcome.Started); }
+            case Error(_e) { self.must(false); }
+        }
+    }
+    void listen_a() { self.must(start_udp_receive(self.ca, BIG, self.d, reply_to(at_a)) == StartOutcome.Started); }
+    void listen_b() { self.must(start_udp_receive(self.cb, BIG, self.d, reply_to(at_b)) == StartOutcome.Started); }
+    behaviour sent(Answer<int> r) {
+        match (r) {
+            case Value(n) { self.must(n == 0); }
+            case Refused(_why) { self.must(false); }
+        }
+    }
+    behaviour at_a(Answer<NetBytes> r) {
+        match (r) {
+            case Value(got) {
+                match (sealed_arrived(self.a, got)) {
+                    // Its own datagram, reflected, was dropped: the role is authenticated.
+                    case Message(text) {
+                        self.must(text == "hello from b" && sealed_unauthenticated(self.a) == 1);
+                        self.say_a("second");
+                    }
+                    case Dropped { self.listen_a(); }
+                    case Timeout { self.must(false); }
+                    case Closed(_why) { self.must(false); }
+                }
+            }
+            case Refused(_why) { self.must(false); }
+        }
+    }
+    // Four that no key made are dropped, one message arrives, then another, and its repeat closes the
+    // association.
+    behaviour at_b(Answer<NetBytes> r) {
+        match (r) {
+            case Value(got) {
+                match (sealed_arrived(self.b, got)) {
+                    case Message(text) {
+                        if (text == "hello from a") { self.log = self.log + "hello "; }
+                        if (text == "second") { self.log = self.log + "second "; }
+                        self.listen_b();
+                    }
+                    case Dropped {
+                        self.log = self.log + "dropped ";
+                        self.listen_b();
+                    }
+                    case Timeout { self.must(false); }
+                    case Closed(_why) { self.end(); }
+                }
+            }
+            case Refused(_why) { self.must(false); }
+        }
+    }
+    void end() {
+        bool shut = net_status(self.cb) == HOST_INVALID_CAPABILITY && sealed_refused(self.b) == 1;
+        if (shut && self.log == "dropped dropped dropped dropped hello second ") { set_exit_status(0); } else { set_exit_status(1); }
+    }
+}

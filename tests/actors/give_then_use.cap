@@ -1,0 +1,23 @@
+// expect: 's' may have been sent to another actor before this
+actor struct Safe {
+    new () {}
+    behaviour put(Secret _s) {}
+    behaviour open(Directory _d) {}
+    behaviour stream(TcpStream _t) {}
+    behaviour some(Result<Secret, int> _r) {}
+    behaviour stop_now() { stop(); }
+}
+
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+actor struct Host {
+    int n;
+    new () { self.n = 0; }
+    behaviour go(Credit<Safe> c, Secret s) {
+        match (c.put(s)) {
+            case Sent {}
+            case Refused(credit, _kept, _why) { credit.give_back(); }
+        }
+        if (secret_eq(s, taint("x"))) { self.n = 1; }
+    }
+}

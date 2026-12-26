@@ -1,0 +1,29 @@
+import "x64atomic.cap";
+
+// What compiler/native.cap must emit; tests/native/atomic.py compares these with a built program.
+const string LOCK_CMPXCHG = "f0480fb10a";
+const string LOCK_XADD = "f0480fc10a";
+const string XCHG = "48870a";
+const string MFENCE = "0faef0";
+
+test "x86-64: the atomic instructions" {
+    X64Atomic t = x64_atomic();
+    // cmpxchg writes when the word is what rax holds, and only then; rax then holds what was there
+    assert(hol_thm_string_opt(t.cas_put) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. ((==> ((m (REP_word64 (rf b))) = (rf 0))) ((((((CAS_M b) s) rf) m) (REP_word64 (rf b))) = (rf s)))))))))))");
+    assert(hol_thm_string_opt(t.cas_keep) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. ((==> (~ ((m (REP_word64 (rf b))) = (rf 0)))) ((((((CAS_M b) s) rf) m) (REP_word64 (rf b))) = (m (REP_word64 (rf b)))))))))))))");
+    assert(hol_thm_string_opt(t.cas_found) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. ((((((CAS_R b) s) rf) m) 0) = (m (REP_word64 (rf b))))))))))))");
+    assert(hol_thm_string_opt(t.cas_told) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. (((((((CAS_R b) s) rf) m) 0) = (rf 0)) = ((m (REP_word64 (rf b))) = (rf 0)))))))))))");
+    assert(hol_thm_string_opt(t.cas_mem_frame) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. (! (\\k. ((==> (~ (k = (REP_word64 (rf b))))) ((((((CAS_M b) s) rf) m) k) = (m k)))))))))))))");
+    assert(hol_thm_string_opt(t.cas_reg_frame) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. (! (\\k. ((==> (~ (k = 0))) ((((((CAS_R b) s) rf) m) k) = (rf k)))))))))))))");
+    // xadd leaves the sum and gives what was there; two of them give the same word in either order
+    assert(hol_thm_string_opt(t.xadd_sum) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. ((((((XADD_M b) s) rf) m) (REP_word64 (rf b))) = ((word_add (m (REP_word64 (rf b)))) (rf s)))))))))))");
+    assert(hol_thm_string_opt(t.xadd_found) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. ((((((XADD_R b) s) rf) m) s) = (m (REP_word64 (rf b))))))))))))");
+    assert(hol_thm_string_opt(t.xadd_mem_frame) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. (! (\\k. ((==> (~ (k = (REP_word64 (rf b))))) ((((((XADD_M b) s) rf) m) k) = (m k)))))))))))))");
+    assert(hol_thm_string_opt(t.xadd_reg_frame) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. (! (\\k. ((==> (~ (k = s))) ((((((XADD_R b) s) rf) m) k) = (rf k)))))))))))))");
+    assert(hol_thm_string_opt(t.xadd_order) == " |- (! (\\u. (! (\\v. (! (\\w. (((word_add ((word_add u) v)) w) = ((word_add ((word_add u) w)) v))))))))");
+    // xchg swaps
+    assert(hol_thm_string_opt(t.xchg_put) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. ((((((XCHG_M b) s) rf) m) (REP_word64 (rf b))) = (rf s))))))))))");
+    assert(hol_thm_string_opt(t.xchg_found) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. ((((((XCHG_R b) s) rf) m) s) = (m (REP_word64 (rf b))))))))))))");
+    assert(hol_thm_string_opt(t.xchg_mem_frame) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. (! (\\k. ((==> (~ (k = (REP_word64 (rf b))))) ((((((XCHG_M b) s) rf) m) k) = (m k)))))))))))))");
+    assert(hol_thm_string_opt(t.xchg_reg_frame) == " |- (! (\\b. (! (\\s. (! (\\rf. (! (\\m. (! (\\k. ((==> (~ (k = s))) ((((((XCHG_R b) s) rf) m) k) = (rf k)))))))))))))");
+}

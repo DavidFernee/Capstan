@@ -1,0 +1,21 @@
+// expect: start_dir_read() expects 4 argument(s), found 3
+actor struct A {
+    Directory d;
+    int n;
+    new (Directory d) {
+        self.d = d;
+        self.n = 0;
+    }
+    behaviour go(Answer<Tainted?> a) {
+        match (a) {
+            case Value(line) {
+                if (let given = line) {
+                    if (start_dir_read(self.d, 9, reply_to(text)) != StartOutcome.Started) { self.n = given.len(); }
+                }
+            }
+            case Refused(_why) {}
+        }
+    }
+    behaviour done(Answer<int> _a) {}
+    behaviour text(Answer<FileRead> _a) {}
+}
