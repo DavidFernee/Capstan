@@ -34,4 +34,4 @@ Places, dates, architects and capacities are from Wikipedia, Austadiums and the 
 | Derwent Entertainment Centre, Hobart | 1989, renewed 2021; 4,340 for basketball; two tiers on three sides, a temporary stand on the fourth | 4,552 |
 | Rod Laver Arena, Melbourne | Keel tennis's own description; 14,820 for tennis | 14,496 |
 
-SUPPOSED: every row, depth and height of the stands, screens, lamps, outsides and colours. The rows were chosen to bring the seats out near the published number.
+SUPPOSED: every row, depth and height of the stands, screens, lamps, outsides and colours. Cairns is the one whose seats have published colours, red and black; the others keep lib/stadium's blues until photographs have been looked at. The rows were chosen to bring the seats out near the published number.
