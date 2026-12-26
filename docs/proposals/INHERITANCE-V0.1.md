@@ -298,5 +298,8 @@ word like "inherits" would wrongly suggest cannot happen.
 - **Generic parents and children** are left out of v0.1.
 - **G1.** The first frozen profile of interface I01 covers `int`, `bool` and direct calls only and
   rejects structs, so this does not change it. It would belong to a later profile. I05 states
-  authorisation rules for the whole language; section 6, item 5 is the evidence it needs. The G1 thread has still to
-  search all seven contracts.
+  authorisation rules for the whole language; section 6, item 5 is the evidence it needs. The G1 thread
+  searched all seven contracts on 27 December and found no clause this contradicts. To respect when building: the
+  scalar profile keeps refusing `extends`; generated forwarding methods count towards, or are shown not to
+  escape, the limit of 250,000 syntax nodes; and a breach of an authority or label rule keeps its existing error
+  code, because I05 section 6.1 is a closed list.
