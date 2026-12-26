@@ -17,17 +17,18 @@
 export const int CLASS_MS=28800;const int BEAT=600;
 export const int C_PLIE=0;export const int C_RISE=1;export const int C_POINT=2;export const int C_SLIDE=3;export const int C_AROUND=4;export const int C_LIFT=5;export const int C_FOLD=6;export const int C_OVER=7;export const int C_TILT=8;export const int C_LEAN=9;export const int C_HEAD=10;export const int C_BOW=11;export const int C_ARM=12;const int CHANNELS=24;
 // Places in a line through the music: when, in thousandths of a beat, and how much.
-export struct Line_ { List<int> t;List<int> v;int wide;
+export struct Phrase_ { List<int> t;List<int> v;int wide;
     int just(int t){int n=self.t.len();if(n==0){return 0;}if(t<=self.t[0]){return self.v[0]*1024;}if(t>=self.t[n-1]){return self.v[n-1]*1024;}int i=0;while(self.t[i+1]<t){i+=1;}int a=self.t[i];int b=self.t[i+1];return self.v[i]*1024+(self.v[i+1]-self.v[i])*1024*(t-a)/m_max(b-a,1);}
     // Through the window: three boxes one after another, each `wide` ms. 1024ths of a unit.
     int at(int ms){int sum=0;int all_=0;for(int i=-14;i<=14;i+=1){int x=m_abs(i)*1024/10;int w=0;if(x<=512){w=768-((x*x)>>10);}else if(x<1536){int e=1536-x;w=(e*e)>>11;}if(w<=0){continue;}sum+=self.just(ms+i*self.wide/10)*w;all_+=w;}return sum/all_;}
 }
-Line_ music_line(string s,int wide){List<int> l=signed_nums_(s);Line_ o=new Line_{t:new List<int>(),v:new List<int>(),wide:wide};for(int i=0;i+1<l.len();i+=2){o.t.push(l[i]*BEAT/10);o.v.push(l[i+1]);}return o;}
-List<int> signed_nums_(string s){List<int> l=new List<int>();int n=0;bool minus=false;bool any=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c==32){if(any){if(minus){n=-n;}l.push(n);}n=0;minus=false;any=false;}else if(c==45){minus=true;}else{n=n*10+c-48;any=true;}}return l;}
-export struct Exercise { List<Line_> l; }
+export Phrase_ music_line(string s,int wide){List<int> l=signed_nums_(s);Phrase_ o=new Phrase_{t:new List<int>(),v:new List<int>(),wide:wide};for(int i=0;i+1<l.len();i+=2){o.t.push(l[i]*BEAT/10);o.v.push(l[i+1]);}return o;}
+export List<int> signed_nums_(string s){List<int> l=new List<int>();int n=0;bool minus=false;bool any=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c==32){if(any){if(minus){n=-n;}l.push(n);}n=0;minus=false;any=false;}else if(c==45){minus=true;}else{n=n*10+c-48;any=true;}}return l;}
+export struct Exercise { List<Phrase_> l; }
 // Four ways to hold an arm, for the right one: the ways of upper arm, forearm, hand and palm. Low before the thighs, before the ribs, out to the side, and over the head.
 const string ARM_LOW="-34 -92 16 10 -92 38 42 -84 34 62 30 -72";const string ARM_FORE="-46 -56 69 48 -10 87 84 -8 54 45 -5 -89";const string ARM_SIDE="-92 -27 27 -84 -26 48 -78 -34 52 38 -52 76";const string ARM_OVER="-36 90 26 26 93 26 62 76 20 58 -78 20";
-export Exercise morning_class(){Exercise e=new Exercise{l:new List<Line_>()};       // times in tenths of a beat
+export string arm_way(int w){if(w==1){return ARM_FORE;}if(w==2){return ARM_SIDE;}if(w==3){return ARM_OVER;}return ARM_LOW;}
+export Exercise morning_class(){Exercise e=new Exercise{l:new List<Phrase_>()};       // times in tenths of a beat
     //                 demi         demi, rise            grand
     e.l.push(music_line("0 0 28 460 34 460 60 0 62 0 75 440 88 0 121 0 176 1000 184 1000 238 0",270));                 // C_PLIE: thousandths of the deepest
     e.l.push(music_line("90 0 104 1000 112 1000 120 0",230));                                                            // C_RISE: on to the toes
@@ -105,7 +106,7 @@ export Rig at_barre(Performer d,Exercise e,Habit n,int ms,int place){
     int lean=(v[C_LEAN]*WHOLE_TURN/3600)>>10;int breath=turn_sine_((ms+n.late*40+90000)*WHOLE_TURN/3900)>>10;r.air=(breath+1024)*320/2048;int chest_roll=-roll*18/100;At_ ch=fine_turned(pel.o,-deg(2),lean-deg(2)+breath*deg(1)/2048,chest_roll);At_ mid=fine_turned(pel.o,-deg(1),lean/2,(roll+chest_roll)/2);mid.o=pel.put(0,spine*114/1000,-spine*20/1000);ch.o=mid.put(0,spine*150/1000,spine*12/1000);
     with_head(r,b,pel,mid,ch,-((v[C_HEAD]*WHOLE_TURN/3600)>>10),(v[C_BOW]*WHOLE_TURN/3600)>>10);
     // Arms. The right one by its lines; the left one from the shoulder to a hand that rests on the barre.
-    List<P3> arm=new List<P3>();for(int q=0;q<4;q+=1){int x=0;int y=0;int z=0;for(int w=0;w<4;w+=1){int lag=v[C_ARM+w];if(q>=2){lag=e.l[C_ARM+w].at(t-190);}if(q==0){lag=e.l[C_ARM+w].at(t-20);}string which=ARM_LOW;if(w==1){which=ARM_FORE;}if(w==2){which=ARM_SIDE;}if(w==3){which=ARM_OVER;}List<int> l=signed_nums_(which);x+=l[q*3]*lag;y+=l[q*3+1]*lag;z+=l[q*3+2]*lag;}arm.push(one_long(p3(x/16,y/16,z/16)));}
+    List<P3> arm=new List<P3>();for(int q=0;q<4;q+=1){int x=0;int y=0;int z=0;for(int w=0;w<4;w+=1){int lag=v[C_ARM+w];if(q>=2){lag=e.l[C_ARM+w].at(t-190);}if(q==0){lag=e.l[C_ARM+w].at(t-20);}List<int> l=signed_nums_(arm_way(w));x+=l[q*3]*lag;y+=l[q*3+1]*lag;z+=l[q*3+2]*lag;}arm.push(one_long(p3(x/16,y/16,z/16)));}
     P3 rail=p3((BARRE_Z+STAND_Z_)*-PER_MM,(BARRE_Y)*PER_MM,150*per);
     for(int s=0;s<2;s+=1){int a=1-2*s;P3 ua=arm[0];P3 fa=arm[1];P3 hn=arm[2];P3 pm=arm[3];P3 so=p3(0,0,0);P3 wrist=p3(0,0,0);
         for(int turn=0;turn<3;turn+=1){so=shoulder_at(b,ch,s,ua);if(s==1){break;}

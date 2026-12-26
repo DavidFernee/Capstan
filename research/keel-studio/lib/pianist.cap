@@ -1,11 +1,11 @@
 // Keel studio: pianist. Who sits at the grand, and plays what two simulated hands played.
 //
-//   Played m=...;  if(let q=played_from(dir,"minuet.txt")){m=q;}      Rig r=at_keys(d,m,ms,grand.at);      List<int> down=m.down_at(ms);
+//   Recital m=...;  if(let q=played_from(dir,"minuet.txt")){m=q;}      Rig r=at_keys(d,m,ms,grand.at);      List<int> down=m.down_at(ms);
 //
 // Every note was pressed by a finger that muscles moved (research/keel-hands; programs/record). Here the body is put round those hands: where each wrist
 // was and how far each of its 22 joints was bent is what is seen, and the key under a finger is as far down as that finger pushed it. The arms follow from
 // the wrists, and the back leans a little towards whichever part of the keyboard is being played.
-export struct Played { List<int> n;List<int> row;int step;int begins;List<int> struck;
+export struct Recital { List<int> n;List<int> row;int step;int begins;List<int> struck;
     int moments(){return self.row.len();}
     int moment(int ms){return m_clamp((ms+self.step/2)/self.step,0,self.row.len()-1);}
     // How far down each of 88 keys is, 1/32 mm.
@@ -13,10 +13,10 @@ export struct Played { List<int> n;List<int> row;int step;int begins;List<int> s
     // One of a hand's 25 numbers, evened out over a third of a second for what a back or an elbow follows.
     int slowly(int ms,int which){int sum=0;for(int k=-8;k<=8;k+=1){sum+=self.n[self.row[self.moment(ms+k*20)]+which];}return sum/17;}
 }
-export Played? played_from(Directory here,RelPath name){if(let text=dir_read(here,name,4194304)){List<int> n=new List<int>();int i=0;int many=text.len();while(i<many){int c=text.at(i);if(c<=32){i+=1;continue;}bool less_than=c==45;if(less_than){i+=1;}int v=0;int digits=0;while(i<many&&text.at(i)>=48&&text.at(i)<58&&digits<15){v=v*10+text.at(i)-48;i+=1;digits+=1;}if(digits==0){return none;}if(less_than){v=-v;}n.push(v);}
-        if(n.len()<54||n[0]!=44||n[1]<1){return none;}Played p=new Played{n:n,row:new List<int>(),step:n[1],begins:n[2],struck:new List<int>()};int o=3;while(o<n.len()){if(n.len()-o<51||(n[o]==-1&&(n.len()-o-1)%4==0&&n[o+1]>20&&n[o+1]<109)){break;}p.row.push(o);o+=51+n[o+50]*2;}for(o+=1;o<n.len();o+=1){p.struck.push(n[o]);}if(p.row.len()==0||p.struck.len()%4!=0){return none;}return p;}return none;}
+export Recital? played_from(Directory here,RelPath name){if(let text=dir_read(here,name,4194304)){List<int> n=new List<int>();int i=0;int many=text.len();while(i<many){int c=text.at(i);if(c<=32){i+=1;continue;}bool less_than=c==45;if(less_than){i+=1;}int v=0;int digits=0;while(i<many&&text.at(i)>=48&&text.at(i)<58&&digits<15){v=v*10+text.at(i)-48;i+=1;digits+=1;}if(digits==0){return none;}if(less_than){v=-v;}n.push(v);}
+        if(n.len()<54||n[0]!=44||n[1]<1){return none;}Recital p=new Recital{n:n,row:new List<int>(),step:n[1],begins:n[2],struck:new List<int>()};int o=3;while(o<n.len()){if(n.len()-o<51||(n[o]==-1&&(n.len()-o-1)%4==0&&n[o+1]>20&&n[o+1]<109)){break;}p.row.push(o);o+=51+n[o+50]*2;}for(o+=1;o<n.len();o+=1){p.struck.push(n[o]);}if(p.row.len()==0||p.struck.len()%4!=0){return none;}return p;}return none;}
 const int SITS=425;const int SEAT=482;                       // mm: how far the hips are from the front of the keys, and how high the bench is
-export Rig at_keys(Performer d,Played m,int ms,At_ piano){
+export Rig at_keys(Performer d,Recital m,int ms,At_ piano){
     Physique b=d.b;Rig r=rigged(b,standing_pose());int per=PER_MM*(b.tall*1000/1750)/1000;int h=b.tall*PER_MM;int spine=h*(1000-b.legs)/1000;int row=m.row[m.moment(ms)];
     // Everything first in the player's own frame: x to the left, z ahead, from the floor under the hips.
     int to_right=(m.slowly(ms,0)+m.slowly(ms,25))/2*PER_MM/100-40*PER_MM;int breath=turn_sine_((ms+90000)*WHOLE_TURN/4300)>>10;r.air=(breath+1024)*280/2048;int with_it=turn_sine_((ms-m.begins)*WHOLE_TURN/3600)>>10;
