@@ -1,0 +1,78 @@
+// Keel athletics: leap. The long jump: a run-up on the legs of lib/sprint, one push off the board with the strongest thing they have, and as far through the air as that takes them.
+//
+//   Jumped? j=long_jump(p,18,seed);     an Able, how many steps they run up, and which go of theirs it is; none if they cannot
+//   j.far()   j.counts()                mm from the toe to the mark in the sand; and from the line, as an official would read it, or -1 for a foul
+//   j.run                               the whole of it, for lib/sprinting to draw
+//
+// NO DISTANCE, SPEED OR ANGLE IS WRITTEN HERE. They come out of these:
+//
+//   1. The run-up is lib/sprint's. How fast they reach the board follows from how many steps they had.
+//   2. The leg is two bones and one set of muscles pulling on a tendon. Landing on it bends the knee and stretches both. A muscle being stretched pulls harder than one that is still, and one that is shortening less.
+//      A straight leg on its heel is shorter than one on tiptoe. The heel comes up only when the calf can lift what is on it, and the toe trails after the push is over.
+//   3. The push goes from the foot to the middle of the body. With the foot out in front it takes away speed and gives height.
+//   4. They put the foot down where, and as straight, as takes them farthest. Every way is tried, and the farthest is kept: that is what practice does.
+//   5. In the air there is only gravity. The jump is over when the heels reach the sand, and where they are under somebody folded to land is measured from that person's own body.
+//
+// ONE NUMBER WAS FITTED: how strong the muscles are, to the competition jumps of one man (Bridgett and Linthorne 2006: 10.4 m/s and 7.89 m). The muscle and its tendon are Seyfarth, Blickhan and van Leeuwen's (2000).
+// BY EYE: how much the arms and the free leg lift the middle of the body as they are thrown up; how the foot rolls from heel to ball; how well they place it.
+const int JUMPS_WITH_=11300;                                      // fitted: thousandths of a newton metre for each kilogram of them, about the knee, pulling as hard as they can and not moving
+const int STRONG_THEN_=396195;                                     // and the legs of the jumper it was fitted with, on the scale of `pulls_like`
+const int SHORTENS_AT_=24000;                                    // the fastest a knee straightens with nothing on it, thousandths of a radian a second: 14 lengths of a muscle fibre 8 cm long, over a kneecap's 4.7 cm
+const int STRETCHED_=1800;                                       // how hard a muscle pulls that is being stretched, thousandths of what it does when still
+const int CURVES_=5;                                             // how bowed the line of a muscle's pull against its speed is
+const int TENDON_GIVES_=350000;                                         // how far the tendon lets the knee turn at that pull, millionths of a radian
+const int THROWN_UP_=30000;const int THROWN_IN_=120;             // BY EYE: the arms and the free leg lift the middle of the body by this many thousandths of a mm, over so many ms
+const int ROLLED_IN_=60;                                         // BY EYE: what they push from goes from the heel to the ball of the foot in so many ms
+const int FLAT_REACHES_=850;                                     // from the middle of the body to the ground with the leg straight and the heel down, thousandths of what it is on tiptoe
+const int CALF_HOLDS_=40000;const int CALF_GOES_=2500;            // the most a calf can hold up on the ball of the foot, thousandths of a newton for each gram: about 5 newton metres a kilogram, as long jumpers' ankles were measured to bear (Stefanyshyn and Nigg 1998: over 300), over 13 cm; and the fastest it lifts the heel, mm a second
+const int QUARTER_US_=250;
+// One way of doing it: `r0` thousandths of the leg's reach long as the foot lands, the body `x0` thousandths of that behind it.
+struct Tried_ { int us;int vx;int vy;int x;int y;int least;int hardest;bool ok; }
+int quarter_power_(int u){int a=whole_root_(u<<20);return whole_root_(a<<16);}                // of u/4096, times 65536
+Tried_ pushed_off_(int reach,int roll_mm,int pull,int quick,int v,int up,int x0,int y0,List<Pushed_>? into){int big=reach*FLAT_REACHES_;int most=reach*1000-big;int half=big/2;int roll=roll_mm*1000;int heel=0;int force=0;bool pushes=true;int x=-x0;int y=y0;int vx=v*1000;int vy=up*1000;int s=0;int t=0;int least=big;int hard=0;
+    while(t<400000){int ms=t/1000;int w=m_min(t*1024/(THROWN_IN_*1000),1024);int u=THROWN_UP_*w/1024-THROWN_UP_*(turn_sine_((w*64)&65535)>>10)/6434;int du=THROWN_UP_*1000/THROWN_IN_*(1024-(turn_cosine_((w*64)&65535)>>10))/1024;if(w==1024){du=0;}
+        if(let l=into){if(t%BLOCK_US_==0){l.push(new Pushed_{z:x,y:y,v:vx,up:vy});}}
+        int p=m_min(roll*ms/ROLLED_IN_,roll);int vp=0;if(ms<ROLLED_IN_){vp=roll*1000/ROLLED_IN_;}int dx=x-p;int dy=y-u;int far=whole_root_(dx*dx+dy*dy);
+        // The push is over, and the toe trails on the board until the leg and foot are at full stretch.
+        if(!pushes){if(far>=reach*1000){break;}vy-=EARTH*QUARTER_US_/1000;x+=vx/1000*QUARTER_US_/1000;y+=vy/1000*QUARTER_US_/1000;t+=QUARTER_US_;continue;}
+        // The heel comes up when the calf can lift what is on it, and is pushed down when it cannot.
+        int lifts=0;if(ms>=ROLLED_IN_){int c=force/CALF_HOLDS_;if(c<1000){lifts=CALF_GOES_*(1000-c)/(1000+CURVES_*c)*1000;}else{lifts=-CALF_GOES_*m_min((c-1000)*10/8,1000);}if((heel<=0&&lifts<0)||(heel>=most&&lifts>0)){lifts=0;}heel+=lifts/1000*QUARTER_US_/1000;}
+        int r=far-heel;if(r>=big*9995/10000&&t>20000){pushes=false;continue;}least=m_min(least,r);
+        int arm=m_max(whole_root_(m_max(half*half-(r/2)*(r/2),0)),20000);int rd=(dx*((vx-vp)/100)+dy*((vy-du)/100))/far*100-lifts;int kd=rd*1000/arm*1000;
+        int q=s*4096/TENDON_GIVES_;int f=0;if(q>0){f=(q*q/4096)*65536/m_max(quarter_power_(q),1);}
+        // How fast the muscle itself shortens, pulling so hard.
+        int e=STRETCHED_*4096/1000;int m=0;if(f<4096){m=quick*1000*(4096-f)/(4096+CURVES_*f);}else if(f>=e){m=-quick*1000;}else{int d=f-e;m=quick*1000/100*(d+e-4096)*1000/((756*CURVES_*d-100*(e-4096))/1000*100)*1;}
+        s=m_max(s+(m-kd)/1000*QUARTER_US_/1000,0);force=m_min(pull*m_min(f,3*4096)/4096*1000000/arm*1000,150000000);hard=m_max(hard,force);
+        vx+=force/1000*(dx/10)/(far/10)*QUARTER_US_/1000;vy+=(force/1000*(dy/10)/(far/10)-EARTH)*QUARTER_US_/1000;x+=vx/1000*QUARTER_US_/1000;y+=vy/1000*QUARTER_US_/1000;t+=QUARTER_US_;
+        if(y<big/3||vx<500000){return new Tried_{us:t,vx:vx,vy:vy,x:x,y:y,least:least,hardest:hard,ok:false};}if(force<=0&&t>30000&&rd>0){pushes=false;}}
+    return new Tried_{us:t,vx:vx,vy:vy,x:x,y:y,least:least,hardest:hard,ok:t<400000};}
+// How far they are carried: to where the middle of the body is `low` mm up again, microseconds and mm.
+int falls_in_(int vy,int y,int low){int e=vy*vy+2*EARTH*m_max(y-low,0);return (vy+whole_root_(e))*1000/EARTH*1000;}
+// The knee's angle, degrees, of a leg so many thousandths of its reach long.
+int knee_of_(int part){int c=m_clamp(part,0,1000)*WHOLE/1000;return 180-2*arc_(c)/G64;}
+export struct Jumped { Sprint run;LongLeap leap;int board;int steps;int speed;
+    int far(){return self.leap.heel-self.leap.at-TOE_ON_;}
+    int counts(){int o=self.board-self.leap.at-TOE_ON_;if(o<0){return -1;}return (self.far()+o)/10*10;}                     // the rules round down to the centimetre
+    int off_board(){return self.board-self.leap.at-TOE_ON_;}                 // how far behind the line the toe was
+    int up_mm_s(){return self.leap.leaves().up/1000;}
+    int along_mm_s(){return self.leap.leaves().v/1000;}
+    int rises_at(){return to_64ths_(self.leap.leaves().up/1000,self.leap.leaves().v/1000)*10/G64;}                         // the angle they leave at, tenths of a degree
+}
+const int TOE_ON_=60;                                            // the end of the shoe is so far ahead of the ball of the foot
+export Jumped? long_jump(Able p,int steps,int seed){return jumped_off_(p,steps,-1,seed);}
+// The same take-off reached at a speed that is told, to set beside somebody who was measured.
+export Jumped? jumps_at(Able p,int v,int seed){return jumped_off_(p,14,v,seed);}
+Jumped? jumped_off_(Able p,int steps,int told,int seed){Physique b=p.body();Legs l=legs_of(p);Sprint s=sprint(p,m_clamp(steps*2400,10000,60000),0,seed);int i=m_clamp(steps,3,s.treads()-4);Tread f=s.tread(i);int v=f.v;if(told>0){v=told;}
+    int pull=JUMPS_WITH_*l.pulls_like()/STRONG_THEN_;int quick=SHORTENS_AT_*l.quick_like()/1000;int reach=l.reach_mm();int flat=reach*FLAT_REACHES_/1000;int roll=b.tall*146/1000;P3 lands=landing_shape(b);
+    int best=-1;int bx=0;int by=0;int bup=0;
+    for(int part=946;part<=999;part+=m_max((1000-part)/6,1)){for(int a=50;a<=84;a+=2){int x=flat*part/1000*(co64_(a*G64)>>10)/1024;int y=flat*part/1000*(si64_(a*G64)>>10)/1024;int up=comes_down_(s,i,y);Tried_ t=pushed_off_(reach,roll,pull,quick,v,up,x*1000,y*1000,none);if(!t.ok){continue;}
+        int far=t.x/1000-roll+t.vx/1000*(falls_in_(t.vy/1000,t.y/1000,lands.y)/1000)/1000+lands.z;if(far>best){best=far;bx=x;by=y;bup=up;}}}
+    if(best<0){return none;}
+    List<Pushed_> path=new List<Pushed_>();Tried_ t=pushed_off_(reach,roll,pull,quick,v,bup,bx*1000,by*1000,path);int ball=f.z+bx+roll;for(int k=0;k<path.len();k+=1){path[k].z=path[k].z+(f.z+bx)*1000;}Pushed_ e=path[path.len()-1];
+    int off=f.on+(path.len()-1)*BLOCK_US_;int lands_at=off+falls_in_(e.up/1000,e.y/1000,lands.y);int over=e.z/1000+e.v/1000*((lands_at-off)/1000)/1000;int heel=over+lands.z;
+    LongLeap j=new LongLeap{path:path,tread:i,on:f.on,off:off,lands:lands_at,at:ball,heel:heel,ends:heel+PLOUGHS_+60,ends_high:b.tall*255/1000,knee:knee_of_(whole_root_(bx*bx+by*by)*1000/flat),least:knee_of_(t.least/flat),slant:to_64ths_(by,bx)/G64,brakes:v-e.v/1000,peak:t.hardest/EARTH};
+    // How well they hit the board: BY EYE, a spread of 7 cm for somebody who has the knack, about a mark 9 cm behind the line.
+    int miss=90+bell_curve_(seed,77)*70/1000*(1500-p.skill(LEAPING,"long jump"))/700;return new Jumped{run:ends_in_(s,i,j,by),leap:j,board:ball+TOE_ON_+miss,steps:i,speed:v};}
+// ---- people who jump. Heights and weights chosen to be like jumpers who were measured; all are invented.
+export Able jumper(Grown k,int born){bool w=false;match(k){case Woman {w=true;}case Man {}}int t=1840;int bmi=224;int strong=300;if(w){t=1735;bmi=202;strong=130;}t+=bell_curve_(born,31)*45/1000;bmi+=bell_curve_(born,32)*8/1000;Physique b=adult_of(k,t,bmi*(t*t/10000)/1000,19).trained(strong);b.shoulder+=bell_curve_(born,33)*5/1000;b.legs+=bell_curve_(born,35)*7/1000;b.own=1+m_abs(born)%900*32+21;
+    Able p=comer(b,born);p.eats(-40);p.played_before("running",RUNNING,900);p.played_before("long jump",LEAPING,900);p.trains(week().lifts(LOWER,4).lifts(UPPER,2).sprints(6).drills("running",RUNNING,2).drills("long jump",LEAPING,3),300);return p;}

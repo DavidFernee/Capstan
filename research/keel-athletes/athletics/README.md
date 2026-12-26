@@ -100,6 +100,32 @@ What the drills showed, now put right:
 
 Together these took the moments no real joint could manage in the race from about 25 to 1.
 
+## The long jump
+
+`lib/leap`: `long_jump(p,18,seed)` runs somebody up on the sprint's legs, takes them off the board with one push, and lands them in the sand. Every
+distance, speed and angle comes out of the leg: two bones, a muscle that pulls harder while it is being stretched, a tendon, a heel, and a calf that has to
+lift it. They try every place and every straightness for the foot and keep what takes them farthest, as practice does. Nothing pushes in the air.
+
+One number was fitted, the strength of the muscles, to one man's competition jumps (15). The muscle's and tendon's shape are Seyfarth's (16).
+
+| | ours | measured |
+|---|---|---|
+| a man at 10.4 m/s, distance (fitted) | 7.92 m | 7.89 (15) |
+| his knee as the foot lands, and at its most bent | 170, 138 degrees | 167 (15), 141 (17) |
+| his time on the board | 112 ms | 127 (15) |
+| the angle he leaves at | 19.1 degrees | 21.2 (15) |
+| women after 18 steps: speed, distance | 8.91 m/s, 6.33 m | 9.07, 6.53 (18) |
+| at the speed one reaches after 10 steps: distance, speed upwards | 6.06 m, 2.63 m/s | 6.26, 2.84 (18) |
+| angle after 8 steps, and after 12 | 21.2, 19.6 degrees | 23.1, 19.7 (19) |
+| how much straighter the knee lands after 12 steps than 3 | 20 degrees | 14 (19) |
+
+**Training first.** Jumps are done from 3, 10 and 18 steps. The short ones showed what a full one did not: drawn on a whole body, the foot on the board slid 15 cm.
+A leg with its heel down is some 18 cm shorter than one on tiptoe, and the physics had been given the tiptoe length throughout. With a heel, a calf that can only lift so
+much, and a toe that trails when the push is over, the foot stays put to 3 mm, the time on the board went from 88 to 112 ms and the angle from 17 to 19 degrees.
+
+**Wrong.** They leave a little too flat, and from three steps much too flat (21 degrees against 26.7). Ten steps from a standstill bring a woman to 8.0 m/s, not 8.6; many jumpers walk into it,
+which may be why. **By eye:** the hang in the air, the arms, the landing after the heels touch, how the foot rolls, and how well they hit the board. Turning over in the air is not worked out.
+
 ## Sources
 
 Most were read as web pages through a summarising reader, not in print.
@@ -121,8 +147,13 @@ Most were read as web pages through a summarising reader, not in print.
 13. Cappadona 2013, an undergraduate thesis at Sacred Heart University: A skips and B skips. That knees do in heel flicks as in a sprint: a University
     of Limerick thesis on running drills, 19823143.
 14. Shares of weight and where each part's middle is: de Leva 1996.
+15. Bridgett and Linthorne 2006, doi 10.1080/02640410500298040: one man with a best of 8.30 m, at many speeds.
+16. Seyfarth, Blickhan and van Leeuwen 2000, *Journal of Experimental Biology* 203, 741. The ankle's strength: Stefanyshyn and Nigg 1998, as told in ISBS archive 4749.
+17. Lees, Derby and Fowler, six finalists of 1991, ISBS archive 2855.
+18. Short approach jumps beside competition ones, one woman of the first rank, ISBS archive 6954.
+19. Nemtsev and others, seven jumpers from 3, 8 and 12 strides, ISBS archive 6066.
 
 ## Building
 
-`check.sh`, after `make native`. `programs/sprint_table.cap WOMAN BORN` prints one runner's steps, `drills_table.cap` the drills;
+`check.sh`, after `make native`. `leap_table.cap` prints jumps, `leap_strip.cap` draws one with a wooden figure and `jumpers.cap` photographs one. `programs/sprint_table.cap WOMAN BORN` prints one runner's steps, `drills_table.cap` the drills;
 `sprinters.cap` makes a picture, and `sprint_strip.cap` and `drill_strip.cap` a strip of moments with a wooden figure.

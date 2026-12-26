@@ -1,0 +1,11 @@
+// The running track against World Athletics' own figures, and each ground against what is published of it.
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}void near(string what,int v,int mid,int give){self.that(m_abs(v-mid)<=give,$"{what}: {v}, wanted {mid}");}}
+int main(){Tally t=new Tally{good:0,bad:0};t.near("once round lane one, mm",lap(1),400000,20);
+    // World Athletics Track and Field Facilities Manual, marking plan: the staggered start of 400 m in lanes 2, 3 and 8.
+    t.near("lane 2 starts 400 m ahead of lane 1 by, mm",stagger(2,2),7038,3);t.near("lane 3",stagger(3,2),14704,3);t.near("lane 8",stagger(8,2),53032,3);
+    // Walked a step at a time, in every lane.
+    for(int l=1;l<=8;l+=1){int far=0;P3 was=before_finish(l,400000,0).at_;for(int d=399500;d>=0;d-=500){P3 p=before_finish(l,d,0).at_;far+=m_len(p_sub(p,was));was=p;}t.near($"lane {l}: from its line to the finish, mm",far,400000,400);}
+    Running k=standard_track(8,10);t.that(k.within(0,KERB-200)<0&&k.within(0,KERB+500)>0&&k.within(0,KERB+LANE*10+200)<0,"grass inside the kerb, track outside it, grass beyond the tenth lane");t.that(k.within(-HALF_STRAIGHT-KERB-9500,0)>0&&k.within(-HALF_STRAIGHT-KERB-10100,0)<0,"eight lanes on a bend");
+    t.near("in the middle of the line between lanes 1 and 2, thousandths of white",k.lined(0,KERB+LANE,10),1000,0);t.near("in the middle of lane 2",k.lined(0,KERB+LANE*3/2,10),0,0);t.near("the same on a bend",k.lined(HALF_STRAIGHT+KERB+LANE*3/2,0,10),0,0);
+    for(int i=0;i<TRACKS;i+=1){Stadium a=athletics_ground(i);int n=a.count();int want=track_seats_said(i);println($"{a.name}: {n} seats, {want} published; {a.covered()} in a thousand under a roof");t.near(a.name+", seats",n,want,want*8/100);List<string> l=a.faults();t.that(l.len()==0,a.name+": everybody can see, stand up and be sat in");for(int q=0;q<l.len();q+=1){println("    "+l[q]);}}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

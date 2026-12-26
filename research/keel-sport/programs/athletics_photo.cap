@@ -1,0 +1,12 @@
+// One ground of venues/athletics from one of its cameras:   athletics_photo GROUND CAMERA W H SAMPLES [THRIFT [FROM TO [MINUTES [EMPTY]]]]      raw bytes, red green blue
+// At half past two by the sun, 24 October 2026. MINUTES: after midnight by the sun, instead; once it has set the lights are on. EMPTY: 1 for nobody in the stands, which needs no crowd files and is quicker.
+// Otherwise the crowd is read from where this is started, and without it the answer is 7: programs/crowd.sh makes it.
+struct Sent { StandardOutput to;string part;List<string> code;int bad; }
+void send(Sent o,Pixmap p){for(int i=0;i<p.px.len();i+=1){int c=p.px[i];o.part+=o.code[(c>>16)&255]+o.code[(c>>8)&255]+o.code[c&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}if(o.part.len()>0){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}
+int main(){
+    List<Tainted> a=args(10,6,50);if(a.len()<5){return 2;}List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=a.len()||n[0]<0||n[0]>=TRACKS){return 2;}int w=m_clamp(n[2],64,3840);int h=m_clamp(n[3],64,2160);int many=m_clamp(n[4],1,4096);int from=0;int to=h;if(n.len()>7){from=m_clamp(n[6],0,h-1);to=m_clamp(n[7],from+1,h);}
+    int minutes=870;if(n.len()>8){minutes=m_clamp(n[8],0,1439);}bool empty=n.len()>9&&n[9]==1;Stadium v=athletics_ground(n[0]);List<Station> l=v.cameras();if(n[1]<0||n[1]>=l.len()){return 2;}List<Soup> all_=v.raise();all_.push(beside_track(v));
+    if(let here=host_start_directory("read")){if(let out_=host_stdout()){Sent sent=new Sent{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){sent.code.push(char_str(i));}
+        if(let still=scene(all_)){Shoot s=shoot(v,still,minutes);if(!empty&&!s.who.comes(crowd_from(here))){return 7;}Lens c=s.set(n[1],w,h,-1,HOME);if(n.len()>5){s.y.thrift=n[5];}send(sent,strip(s.y,c,many,s.y.meter(c),from,to));return sent.bad*3;}}}
+    return 5;
+}

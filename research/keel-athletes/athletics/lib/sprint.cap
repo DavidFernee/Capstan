@@ -36,11 +36,13 @@ int higher_(int v,int tc,int all_){return EARTH*(all_/100)/10000*(tc/100)/10000*
 int higher_at_(int most,int turn){return most*(turn*1024/65536*6434/1024-((turn_sine_(turn&65535)>>10)))/6434;}
 export const int FASTEST_START=100000;                               // World Athletics Technical Rules: sooner than this after the gun is a false start
 // Somebody's legs, as a sprint asks of them.
-export opaque struct Legs { int long_;int reach;int turns;int straightens;int kg;int catches;
+export opaque struct Legs { int long_;int reach;int turns;int straightens;int kg;int catches;int like;int nimble;
     // The most a push can be, thousandths of body weight: `lever` is how folded the leg is, `fast` how quickly it straightens, mm a second.
     int push(int lever,int fast){return self.turns*1000/(lever+SPARES_)*m_max(self.straightens-fast,self.straightens/50)/self.straightens;}
     // What the air takes, mm a second each second.
     int air(int v,int wind){int u=v-wind;return 6*self.catches*u*m_abs(u)/(self.kg*10000000);}
+    int pulls_like(){return self.like;}                                       // how strong their legs are for their weight, and how quick, thousandths of an ordinary adult's
+    int quick_like(){return self.nimble;}
     int reach_mm(){return self.reach;}
     int leg_mm(){return self.long_;}
     // How long a leg takes to come round. A longer one swings slower, as a longer pendulum does.
@@ -49,7 +51,7 @@ export opaque struct Legs { int long_;int reach;int turns;int straightens;int kg
 // `left`: how much of their first strength is still there.
 export Legs legs_of(Able p){int l=p.leg_mm_();int strong=p.legs_grams_()*1000/p.grams()*p.legs_nerve_();int quick=p.quickness_()*(960+p.skill(RUNNING,"running")*40/1000)/1000;if(p.woman()){quick=quick*WOMANS_/1000;}int left=920+p.in_hand()*80/m_max(p.reserve(),1);
     int skin=whole_root_(p.tall()*(p.grams()/1000)*1000/36);                      // the skin of the body, thousandths of a square metre (Mosteller 1987); a runner's drag is that of about 22 parts in 100 of it
-    return new Legs{long_:l,reach:l*REACH_/1000,turns:TURNS_*strong/1000*LEG_THEN_/l/1000,straightens:STRAIGHTENS_*quick/1000*l/LEG_THEN_*left/1000,kg:p.grams()/1000,catches:skin*22/100};}
+    return new Legs{long_:l,reach:l*REACH_/1000,turns:TURNS_*strong/1000*LEG_THEN_/l/1000,straightens:STRAIGHTENS_*quick/1000*l/LEG_THEN_*left/1000,kg:p.grams()/1000,catches:skin*22/100,like:strong,nimble:quick};}
 // ---- one push: a foot, and the flight after it
 // on, off, next: when the foot lands, when it leaves and when the other one lands, microseconds from the gun. at: where the ball of the foot is, mm from the line. z, y, v, up: where the middle of the body is as it lands, and how fast it goes;
 // gains: how much faster it goes for the push; lifts: how fast it is going up as the foot leaves. push: how hard, on the average, and forward: how much of that goes forward, thousandths.
@@ -65,10 +67,21 @@ Need_ need_(Legs l,int v,int h,int a,int b,int round_,int wind){int w=v;int tc=0
 // How folded a leg is whose foot is x behind and h under the middle of the body: nothing at full stretch.
 int folded_(int reach,int h,int x){return whole_root_(m_max(1000000-(h*h+x*x)*1000/reach*1000/reach,0));}
 // Where the middle of the body is at a moment, and what holds it up. foot: which one is down, or -1; at: where; from_, to: when that began and ends.
+// A jump off the last step of a run: where the middle of the body goes, a thousandth of a second at a time while the foot is down, from `on`; then through the air till the heels meet the sand at `lands`, and down after them. at: the ball of the
+// foot; heel: the mark in the sand; ends: where the middle of the body comes to rest. Only lib/leap makes one.
+export struct LongLeap { List<Pushed_> path;int tread;int on;int off;int lands;int at;int heel;int ends;int ends_high;int knee;int least;int slant;int brakes;int peak;
+    Pushed_ leaves(){return self.path[self.path.len()-1];}
+    Going_ at(int us){Pushed_ e=self.leaves();if(us<self.off){int i=m_clamp((us-self.on)/BLOCK_US_,0,self.path.len()-2);Pushed_ a=self.path[i];Pushed_ b=self.path[i+1];int f=us-self.on-i*BLOCK_US_;return new Going_{z:(a.z+(b.z-a.z)*f/BLOCK_US_)/1000,y:(a.y+(b.y-a.y)*f/BLOCK_US_)/1000,v:a.v/1000,up:a.up/1000,foot:0,at:self.at,from_:self.on,to:self.off,tread:self.tread};}
+        int t=m_min(us,self.lands)-self.off;int z=(e.z+e.v/1000*t/1000)/1000;int y=(e.y+e.up/1000*t/1000)/1000-fell_(t);int up=e.up/1000-EARTH*(t/100)/10000;if(us<=self.lands){return new Going_{z:z,y:y,v:e.v/1000,up:up,foot:-1,at:0,from_:self.off,to:self.lands,tread:self.tread};}
+        // The sand takes the speed out of them: BY EYE.
+        int u=m_min((us-self.lands)*1024/STOPS_US_,1024);int uu=u*u/1024;int uuu=uu*u/1024;int s1=3*uu-2*uuu;int m1=uuu-2*uu+u;int far=self.ends-z;int down=self.ends_high-y;return new Going_{z:z+(far*s1+m_min(e.v/1000*(STOPS_US_/1000)/1000,far*3)*m1)/1024,y:y+(down*s1+m_max(up*(STOPS_US_/1000)/1000,m_min(down*3,0))*m1)/1024,v:0,up:0,foot:-1,at:0,from_:self.lands,to:self.lands+STOPS_US_,tread:self.tread};}
+}
+export const int STOPS_US_=420000;
 export struct Going_ { int z;int y;int v;int up;int foot;int at;int from_;int to;int tread; }
-export opaque struct Sprint { List<Tread> l;List<Pushed_> blocks;int gun;int leaves;int back_leaves;int far;int front;int back;int reach;int react;DrillWay? how;int effort;
+export opaque struct Sprint { List<Tread> l;List<Pushed_> blocks;int gun;int leaves;int back_leaves;int far;int front;int back;int reach;int react;DrillWay? how;int effort;LongLeap? jump;
     int tries(){return self.effort;}                                          // how much of what they have it takes, thousandths
     DrillWay? manner(){return self.how;}                                       // none for a sprint: only a drill is done in a manner
+    LongLeap? leaps(){return self.jump;}                                          // how it ends, if it is the run-up to a jump: lib/leap
     int treads(){return self.l.len();}
     Tread tread(int i){Tread t=self.l[m_clamp(i,0,self.l.len()-1)];return new Tread{s:t.s,on:t.on,off:t.off,next:t.next,at:t.at,z:t.z,y:t.y,v:t.v,up:t.up,gains:t.gains,lifts:t.lifts,push:t.push,forward:t.forward};}
     int reacts(){return self.react;}                                         // how long after the gun the first push is felt
@@ -77,7 +90,7 @@ export opaque struct Sprint { List<Tread> l;List<Pushed_> blocks;int gun;int lea
     int front_block(){return self.front;}                                    // where the ball of each foot is in the blocks, mm: behind the line, so under nothing
     int back_block(){return self.back;}
     int reaches(){return self.reach;}
-    Going_ at(int when){int us=when;if(self.blocks.len()==0){us=m_max(when,self.l[0].on);}
+    Going_ at(int when){int us=when;if(let j=self.jump){if(us>=j.on){return j.at(us);}}if(self.blocks.len()==0){us=m_max(when,self.l[0].on);}
         if(us<=self.leaves){int i=m_clamp((us-self.react)/BLOCK_US_,0,self.blocks.len()-1);Pushed_ b=self.blocks[i];return new Going_{z:b.z/1000,y:b.y/1000,v:b.v/1000,up:b.up/1000,foot:1,at:self.front,from_:0,to:self.leaves,tread:-1};}
         if(us<self.l[0].on){Pushed_ b=self.blocks[self.blocks.len()-1];int t=us-self.leaves;return new Going_{z:(b.z+b.v/1000*t/1000)/1000,y:(b.y+b.up/1000*t/1000)/1000-fell_(t),v:b.v/1000,up:b.up/1000-EARTH*(t/100)/10000,foot:-1,at:0,from_:self.leaves,to:self.l[0].on,tread:-1};}
         int i=self.which(us);Tread f=self.l[i];int t=us-f.on;int tc=f.off-f.on;
@@ -95,7 +108,7 @@ export opaque struct Sprint { List<Tread> l;List<Pushed_> blocks;int gun;int lea
 int fell_(int us){return EARTH/10*(us/100)/1000*(us/100)/20000;}
 // ---- the blocks
 export const int BLOCK_US_=1000;
-struct Pushed_ { int z;int y;int v;int up; }                                // 1/1000 mm, and that a second
+export struct Pushed_ { int z;int y;int v;int up; }                                // 1/1000 mm, and that a second
 // Where hands, hips and feet are when somebody is set: the front block 0.54 m behind the line, the back one 0.28 m behind that, the middle of the body 0.23 m behind and 0.57 up (README), for somebody whose reach is REACH_THEN_.
 export const int SET_BACK=230;export const int SET_HIGH=570;export const int FRONT_BLOCK=540;export const int BACK_BLOCK=820;
 int leg_push_(Legs l,Pushed_ b,int fz,int fy,int share,int us,List<int> into){int dz=b.z/1000-fz;int dy=b.y/1000-fy;int far=whole_root_(dz*dz+dy*dy);if(far*1000>=l.reach_mm()*985){return far;}
@@ -104,7 +117,7 @@ export int bell_(int seed,int k){return bell_curve_(seed,k);}
 // One person's flat-out run. It takes it out of them: `p` is as tired afterwards as they would be.
 export Sprint sprint(Able p,int far,int wind,int seed){
     Legs l=legs_of(p);int reach=l.reach_mm();int k=reach*1000/REACH_THEN_;int react=m_max(155000+bell_curve_(seed,61)*10,FASTEST_START);
-    Sprint s=new Sprint{l:new List<Tread>(),blocks:new List<Pushed_>(),gun:0,leaves:0,back_leaves:-1,far:m_clamp(far,10000,400000),front:-FRONT_BLOCK*k/1000,back:-BACK_BLOCK*k/1000,reach:reach,react:react,how:none,effort:1000};
+    Sprint s=new Sprint{l:new List<Tread>(),blocks:new List<Pushed_>(),gun:0,leaves:0,back_leaves:-1,far:m_clamp(far,10000,400000),front:-FRONT_BLOCK*k/1000,back:-BACK_BLOCK*k/1000,reach:reach,react:react,how:none,effort:1000,jump:none};
     Pushed_ b=new Pushed_{z:-SET_BACK*k,y:SET_HIGH*k,v:0,up:0};int t=0;
     while(t<800000){s.blocks.push(new Pushed_{z:b.z,y:b.y,v:b.v,up:b.up});List<int> f=new List<int>(2,0);if(s.back_leaves<0){if(leg_push_(l,b,s.back,100*k/1000,BACK_LEG_,t,f)*1000>=reach*930){s.back_leaves=react+t;}}int had=f[0]+f[1];int far_=leg_push_(l,b,s.front,80*k/1000,1000,t,f);if(far_*1000>=reach*985&&f[0]+f[1]==had){break;}
         int up=f[1]-1000;if(up<0&&b.up<=0&&s.back_leaves<0){up=0;}              // until then the hands carry what the feet do not
@@ -121,6 +134,10 @@ export Sprint sprint(Able p,int far,int wind,int seed){
         Tread f=new Tread{s:1-side,on:now,off:now+n.tc,next:now+n.tc+n.tf,at:z-a,z:z,y:y,v:v,up:up,gains:n.dv,lifts:lifts,push:whole_root_(n.fv*n.fv+n.fh*n.fh),forward:n.fh*1000/m_max(whole_root_(n.fv*n.fv+n.fh*n.fh),1)};s.l.push(f);
         z=z+(v+n.dv/2)*(n.tc/100)/10000+(v+n.dv)*(n.tf/100)/10000;y=y+higher_(v,n.tc,n.tc+n.tf)+(up+lifts)*(n.tc/100)/20000+lifts*(n.tf/100)/10000-fell_(n.tf);v+=n.dv;up=lifts-fall;p.spends_(v,(n.tc+n.tf)/1000,p.holds_fresh(),p.reserve());now=f.next;side=1-side;}
     return s;}
+// The same run, with its step number `i` a take-off: they come down on to it lower, all of the way down made in the step before. Two steps that are never taken are kept after it, for the free leg to swing towards.
+export int comes_down_(Sprint s,int i,int high){Tread e=s.l[i-1];Tread f=s.l[i];int t=((e.off-e.on)/2+e.next-e.off)/1000;return f.up-m_max(f.y-high,0)*1000/t;}
+export Sprint ends_in_(Sprint s,int i,LongLeap j,int high){List<Tread> l=new List<Tread>();for(int k=0;k<i+3&&k<s.l.len();k+=1){Tread t=s.tread(k);if(k==i-1){t.lifts-=s.l[i].up-comes_down_(s,i,high);}if(k==i){t.off=j.off;t.next=j.lands;t.at=j.at;t.y=high;}if(k>i){int late=j.off+60000+(k-i)*200000-t.on;t.on+=late;t.off+=late;t.next+=late;}l.push(t);}
+    return new Sprint{l:l,blocks:s.blocks,gun:s.gun,leaves:s.leaves,back_leaves:s.back_leaves,far:s.far,front:s.front,back:s.back,reach:s.reach,react:s.react,how:none,effort:s.effort,jump:j};}
 // ---- what sprinters do in training
 //
 //   Sprint s=strides(p,8000,20)                     twenty steps at 8 m/s, as easily as it can be done
@@ -138,8 +155,8 @@ export DrillWay heel_flicks(){return new DrillWay{name:"heel flicks",high:32,mos
 DrillWay striding_(){return new DrillWay{name:"strides",high:-1,most:-1,lean:-1};}
 const int LONG_AGO_=1<<40;const int WARMING_=16;
 const int LANDS_ON_=957;                                         // how stretched the leg is as the foot lands, thousandths of its reach: what HIGH_AT_LAST_ comes to at top speed, and the same leg lands so at any speed
-Sprint under_way_(int reach,DrillWay how,int far,int effort){return new Sprint{l:new List<Tread>(),blocks:new List<Pushed_>(),gun:0,leaves:-LONG_AGO_,back_leaves:-LONG_AGO_,far:far,front:0,back:0,reach:reach,react:-LONG_AGO_,how:how,effort:effort};}
-Legs easier_(Legs l,int effort){return new Legs{long_:l.long_,reach:l.reach,turns:l.turns*effort/1000,straightens:l.straightens,kg:l.kg,catches:l.catches};}
+Sprint under_way_(int reach,DrillWay how,int far,int effort){return new Sprint{l:new List<Tread>(),blocks:new List<Pushed_>(),gun:0,leaves:-LONG_AGO_,back_leaves:-LONG_AGO_,far:far,front:0,back:0,reach:reach,react:-LONG_AGO_,how:how,effort:effort,jump:none};}
+Legs easier_(Legs l,int effort){return new Legs{long_:l.long_,reach:l.reach,turns:l.turns*effort/1000,straightens:l.straightens,kg:l.kg,catches:l.catches,like:l.like,nimble:l.nimble};}
 int landing_high_(int reach,int ahead){int r=reach*LANDS_ON_/1000;return whole_root_(m_max(r*r-ahead*ahead,reach*reach/4));}
 // One contact and the flight after it, going up as they must to be `next` mm up when the next foot lands.
 void bounces_(Sprint s,int side,int v,int next,int a,int tc,int tf,List<int> now){int z=now[1];int y=now[2];int up=now[3];int hi=higher_(v,tc,tc+tf);int lifts=(next-y-hi-up*(tc/1000)/2000+fell_(tf))*1000/((tc/2+tf)/1000);int push=1000+(lifts-up)*1000/m_max(EARTH*(tc/1000)/1000,1);

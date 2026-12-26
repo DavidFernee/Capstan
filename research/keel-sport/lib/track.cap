@@ -1,0 +1,41 @@
+// Keel sport: track. A 400 m running track round a ground, with its lines, and where people jump and throw, from World Athletics' standard track.
+//
+//   Turf t=pitch_marked(g);  athletics_on(t,standard_track(8,10));      List<Soup> l=v.raise();  l.push(athletics_things(t));
+//
+// Two straights of 84.39 m and two half circles of 36.5 m to the kerb; a runner in lane one goes 0.30 m outside it, in any other 0.20 m outside the line on the left, and lanes are 1.22 m wide. So once round lane one is 400 m,
+// and each lane further out starts so much further on: `stagger` works it out, and nothing here is a table of distances.
+// Races run towards greatest x on the side of greatest z, in front of the main stand, and so round with the left hand to the middle. The finish is where that straight ends.
+// Circles, the discus and hammer cage, runways, boards and pits: the sizes are World Athletics', where each lies is each ground's own.
+export const int HALF_STRAIGHT=42195;export const int KERB=36500;export const int LANE=1220;const int HALF_LINE=25;
+export Running standard_track(int lanes,int on_straights){return new Running{half:HALF_STRAIGHT,radius:KERB,broad:LANE,lanes:lanes,on_straights:on_straights,west:HALF_STRAIGHT-110000-3500,east:HALF_STRAIGHT+17000,ends:57500,r:1420,g:268,b:176,more:new List<Laid_>(),kind:0};}
+// The line somebody runs, mm from the middle of the bend; how long a lap of it is; and how much further on a lane starts for so many half laps, so that all go as far.
+export int runs_at(int lane){if(lane<=1){return KERB+300;}return KERB+LANE*(lane-1)+200;}
+export int lap(int lane){return HALF_STRAIGHT*4+runs_at(lane)*411775/65536;}
+export int stagger(int lane,int bends){return (runs_at(lane)-runs_at(1))*205887*bends/65536;}
+// Where a runner is who has `togo` mm to the finish, in a lane, and `out` further from the middle; and which way they go, 1/16384.
+export struct On_track { P3 at_;P3 way; }
+export On_track before_finish(int lane,int togo,int out){int r=runs_at(lane);int bend=r*205887/65536;int d=((togo%lap(lane))+lap(lane))%lap(lane);int s=HALF_STRAIGHT*2;
+    if(d<=s){return new On_track{at_:p3(HALF_STRAIGHT-d,0,r+out),way:p3(16384,0,0)};}d-=s;
+    if(d<=bend){int a=d*2048/bend;return new On_track{at_:p3(-HALF_STRAIGHT-(r+out)*m_sin(a)/16384,0,(r+out)*m_cos(a)/16384),way:p3(m_cos(a),0,m_sin(a))};}d-=bend;
+    if(d<=s){return new On_track{at_:p3(-HALF_STRAIGHT+d,0,-r-out),way:p3(-16384,0,0)};}d-=s;int a=d*2048/bend;return new On_track{at_:p3(HALF_STRAIGHT+(r+out)*m_sin(a)/16384,0,-(r+out)*m_cos(a)/16384),way:p3(-m_cos(a),0,-m_sin(a))};}
+// A line across one lane, square to it, so far before the finish.
+void across_lane_(Turf t,int lane,int togo){int in_=KERB+LANE*(lane-1)-runs_at(lane);P3 a=before_finish(lane,togo,in_).at_;P3 b=before_finish(lane,togo,in_+LANE).at_;t.line(a.x,a.z,b.x,b.z,HALF_LINE);}
+export void athletics_on(Turf t,Running k){t.running=k;int z0=KERB;int z1=KERB+LANE*k.on_straights;t.line(HALF_STRAIGHT-HALF_LINE,z0,HALF_STRAIGHT-HALF_LINE,z1,HALF_LINE);t.line(HALF_STRAIGHT-100000,z0,HALF_STRAIGHT-100000,z1,HALF_LINE);t.line(HALF_STRAIGHT-110000,z0,HALF_STRAIGHT-110000,z1,HALF_LINE);
+    for(int l=1;l<=k.lanes;l+=1){across_lane_(t,l,400000);across_lane_(t,l,200000);}}
+// ---- jumps
+// A runway along x with a pit of sand at each end: from the board, 2 m before the sand, back to the other.
+export void two_way_jump(Turf t,Running k,int x0,int x1,int z){int h=LANE/2;k.more.push(new Laid_{x0:x0-8500,z0:z-1375,x1:x0,z1:z+1375,kind:1});k.more.push(new Laid_{x0:x1,z0:z-1375,x1:x1+8500,z1:z+1375,kind:1});k.more.push(new Laid_{x0:x0,z0:z-h-50,x1:x1,z1:z+h+50,kind:0});t.line(x0,z-h,x1,z-h,HALF_LINE);t.line(x0,z+h,x1,z+h,HALF_LINE);t.line(x0+2100,z-h,x0+2100,z+h,100);t.line(x1-2100,z-h,x1-2100,z+h,100);}
+// ---- throws
+// A circle of concrete in a square of track, and the sides of where it must land: 34.92 degrees between them. way: 1/4096 of a turn round from +x towards +z.
+export void circle_for(Turf t,Running k,int x,int z,int wide,int way,int far){int s=wide/2+900;k.more.push(new Laid_{x0:x-s,z0:z-s,x1:x+s,z1:z+s,kind:2});t.ring(x,z,wide/2+3,4);for(int e=-1;e<=1;e+=2){int a=(way+e*199+4096)&4095;t.line(x+wide*m_cos(a)/32768,z+wide*m_sin(a)/32768,x+far*(m_cos(a)/16)/1024,z+far*(m_sin(a)/16)/1024,HALF_LINE);}}
+// A javelin runway 4 m wide along x: from, to its arc of 8 m radius.
+export void javelin_on(Turf t,int from,int to){int e=1;if(to<from){e=-1;}t.line(from,-2000,to,-2000,HALF_LINE);t.line(from,2000,to,2000,HALF_LINE);int c=to-e*7746;for(int i=0;i<6;i+=1){int a=-2000+i*667;int b=a+667;t.line(c+e*m_isqrt(64000000-a*a),a,c+e*m_isqrt(64000000-b*b),b,35);}}
+// ---- what stands on it
+// A cage for discus and hammer: posts 7 m high round the back of a circle, a net between them, and two gates in front.
+export void cage_round(Soup s,int x,int z,int way){List<P3> l=new List<P3>();l.push(p3(6000,0,-3700));l.push(p3(2900,0,-3700));l.push(p3(0,0,-3700));l.push(p3(-2600,0,-2700));l.push(p3(-3600,0,0));l.push(p3(-2600,0,2700));l.push(p3(0,0,3700));l.push(p3(2900,0,3700));l.push(p3(6000,0,3700));int c=m_cos(way);int n=m_sin(way);P3 was=p3(0,0,0);
+    for(int i=0;i<l.len();i+=1){P3 q=l[i];P3 p=p3(x+(q.x*c-q.z*n)/16384,0,z+(q.x*n+q.z*c)/16384);tube(s,METAL,0xC9CDD0,p,p_add(p,0,7000,0),60,50,10,true);if(i>0){P3 d=p_sub(p,was);for(int k=1;k<14;k+=1){P3 f=p_add(was,d.x*k/14,0,d.z*k/14);tube(s,CLOTH,0x2C3A34,f,p_add(f,0,6900,0),4,4,3,false);}for(int k=0;k<=28;k+=1){int y=k*245;tube(s,CLOTH,0x2C3A34,p_add(was,0,y,0),p_add(p,0,y,0),4,4,3,false);}}was=p;}}
+// A high jump: a mat, two stands and a bar, facing along x: e is 1 if the jumpers come from less x.
+export void high_jump(Soup s,int x,int z,int e,int bar){box(s,CLOTH,0x2456A0,p3(x+e*2100,350,z),2000,350,3000);box(s,CLOTH,0xE9EAE6,p3(x+e*2100,715,z),1980,15,2980);for(int k=-1;k<=1;k+=2){tube(s,PAINT,0xE8E8E4,p3(x,0,z+k*2030),p3(x,2500,z+k*2030),28,28,10,true);box(s,PAINT,0xE8E8E4,p3(x,20,z+k*2030),300,20,250);}tube(s,PAINT,0xF2D23C,p3(x,bar,z-2000),p3(x,bar,z+2000),15,15,10,true);}
+// The raised kerb round the inside, 50 mm high, and a post at the finish on each side.
+export Soup athletics_things(Turf t){Soup s=soup();if(let k=t.running){P3 was=p3(HALF_STRAIGHT,25,KERB-25);for(int i=1;i<=200;i+=1){int a=i*2048/100;P3 p=p3(0,0,0);if(i<=100){p=p3(-HALF_STRAIGHT-(KERB-25)*m_sin(a)/16384,25,(KERB-25)*m_cos(a)/16384);}else{a=a-2048;p=p3(HALF_STRAIGHT+(KERB-25)*m_sin(a)/16384,25,-(KERB-25)*m_cos(a)/16384);}if(i==1){P3 q=p3(-HALF_STRAIGHT,25,KERB-25);tube(s,PAINT,0xE6E8E8,was,q,25,25,6,false);was=q;}if(i==101){P3 q=p3(HALF_STRAIGHT,25,-KERB+25);tube(s,PAINT,0xE6E8E8,was,q,25,25,6,false);was=q;}tube(s,PAINT,0xE6E8E8,was,p,25,25,6,false);was=p;}
+        for(int e=0;e<2;e+=1){int z=KERB-500;if(e==1){z=KERB+LANE*k.on_straights+600;}tube(s,PAINT,0xF2F2EE,p3(HALF_STRAIGHT,0,z),p3(HALF_STRAIGHT,1400,z),40,40,12,true);}}return s;}

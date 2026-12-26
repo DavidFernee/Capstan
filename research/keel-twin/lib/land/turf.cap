@@ -12,7 +12,22 @@ export struct Chalk { int kind;int a;int b;int c;int d;int e;int half;int lx;int
 // Ground kept some other way than the rest of the field, such as a cricket square: x0 z0 x1 z1, whole metres; no blades grow there, for it is mown too short for them to be seen, so all of it is painted. rgb of light, 4096 white.
 // strip: how wide are the pitches side by side on it; ready: half the length and half the breadth of the one in use, in the middle, and sr sg sb its colour; footed: half the way between where bowlers land, or 0.
 export struct Plot { int x0;int z0;int x1;int z1;int strip;int long_;int broad;int sr;int sg;int sb;int footed; }
-export struct Turf { List<Plot> plots;int tall;bool laid;bool sown;int rx;int rz;int band;int depth;int past_r;int past_g;int past_b;int wear;int verge;List<Chalk> chalk;int r;int g;int b;int limed;int lean_x;int lean_z;                // sown: blades grow on it (land/sward), tall mm long, so what lies here is what is under them; limed: how much chalk, thousandths; lean_x, lean_z: seen aslant, a spot is longer than it is wide: how far it reaches, mm; wear: how much of it has gone dry, thousandths of the most; verge: how far past the fence the paving gives way to a park, or 0
+// A running track round a field: two straights joined by half circles, in lanes, about the middle of the field. half: half a straight; radius: to the kerb; broad: a lane; lanes round it, and more on the straights, which run on past the bends from west to
+// east on the side of greatest z and the same turned about on the other. ends: how far from the middle the ground inside each bend becomes track too, or 0. rgb of light, 4096 white.
+export struct Running { int half;int radius;int broad;int lanes;int on_straights;int west;int east;int ends;int r;int g;int b;List<Laid_> more;
+    int off(int x,int z){int u=m_abs(x)-self.half;if(u<=0){return m_abs(z)-self.radius;}return m_isqrt(u*u+z*z)-self.radius;}                          // how far outside the kerb
+    int way_(int x,int z){if(z<0){return -x;}return x;}
+    // How far inside something other than grass a place is, mm; and which: 0 track, or 1 sand, or 2 concrete.
+    int within(int x,int z){self.kind=0;int d=self.off(x,z);int in_=m_min(d+LANE_LINE,self.lanes*self.broad+LANE_LINE-d);int a=m_abs(z)-self.radius;int w=self.way_(x,z);in_=m_max(in_,m_min(m_min(a+LANE_LINE,self.on_straights*self.broad+LANE_LINE-a),m_min(w-self.west,self.east-w)));
+        if(self.ends>0&&d<0){in_=m_max(in_,m_abs(x)-self.ends);}for(int i=0;i<self.more.len();i+=1){Laid_ p=self.more[i];int e=m_min(m_min(x-p.x0,p.x1-x),m_min(z-p.z0,p.z1-z));if(e>0){self.kind=p.kind;return e;}in_=m_max(in_,e);}return in_;}
+    int kind;
+    // How white, thousandths, the nearest line between lanes makes it.
+    int lined(int x,int z,int foot){int d=self.off(x,z);int most=0;if(d>-100&&d<self.lanes*self.broad+100){most=self.near_(d,foot);}int a=m_abs(z)-self.radius;int w=self.way_(x,z);if(w>self.west&&w<self.east&&a>-100&&a<self.on_straights*self.broad+100&&(m_abs(x)<self.half||w<0||a>0)){most=m_max(most,self.near_(a,foot));}return most;}
+    int near_(int d,int foot){int e=((d+LANE_LINE/2)%self.broad+self.broad)%self.broad;int off_=m_min(m_abs(e-LANE_LINE/2),self.broad-e+LANE_LINE/2);int soft_=m_max(foot,6);if(soft_>LANE_LINE){return m_clamp((LANE_LINE/2+soft_/2-off_)*1000/LANE_LINE,0,1000)*LANE_LINE/soft_;}return m_clamp((LANE_LINE/2+soft_/2-off_)*1000/soft_,0,1000);}
+}
+export struct Laid_ { int x0;int z0;int x1;int z1;int kind; }
+export const int LANE_LINE=50;
+export struct Turf { Running? running;List<Plot> plots;int tall;bool laid;bool sown;int rx;int rz;int band;int depth;int past_r;int past_g;int past_b;int wear;int verge;List<Chalk> chalk;int r;int g;int b;int limed;int lean_x;int lean_z;                // sown: blades grow on it (land/sward), tall mm long, so what lies here is what is under them; limed: how much chalk, thousandths; lean_x, lean_z: seen aslant, a spot is longer than it is wide: how far it reaches, mm; wear: how much of it has gone dry, thousandths of the most; verge: how far past the fence the paving gives way to a park, or 0
     void put_(int kind,int a,int b,int c,int d,int e,int half,int lx,int lz,int hx,int hz){self.chalk.push(new Chalk{kind:kind,a:a,b:b,c:c,d:d,e:e,half:half,lx:lx-half-400,lz:lz-half-400,hx:hx+half+400,hz:hz+half+400});}
     void mown(int band,int thousandths){self.band=m_max(band,1);self.depth=thousandths;}
     void line(int x0,int z0,int x1,int z1,int half){self.put_(CHALK_LINE,x0,z0,x1,z1,0,half,m_min(x0,x1),m_min(z0,z1),m_max(x0,x1),m_max(z0,z1));}
@@ -33,9 +48,10 @@ export struct Turf { List<Plot> plots;int tall;bool laid;bool sown;int rx;int rz
     int white(int x,int z,int foot){int most=0;int soft_=m_max(foot,6);int n=self.chalk.len();for(int i=0;i<n;i+=1){Chalk c=self.chalk[i];if(x<c.lx||x>c.hx||z<c.lz||z>c.hz){continue;}int d=self.off_(c,x,z);int in_=0;if(soft_>c.half*2){in_=m_clamp((c.half+soft_/2-d)*1000/(c.half*2),0,1000)*c.half*2/soft_;}else{in_=m_clamp((c.half+soft_/2-d)*1000/soft_,0,1000);}most=m_max(most,in_);}return most;}
     // The same for a spot drawn out by being seen aslant: a line that runs across it covers little of it, however wide it would be from above.
     int white_aslant(int x,int z,int foot){int long_=m_max(m_abs(self.lean_x),m_abs(self.lean_z));int n=m_clamp(long_/m_max(foot,1),1,8);if(n<2){return self.white(x,z,foot);}int s=0;for(int i=0;i<n;i+=1){int k=i*2+1-n;s+=self.white(x+self.lean_x*k/(n*2),z+self.lean_z*k/(n*2),foot);}return s/n;}
-    bool on_plot(int x,int z){for(int i=0;i<self.plots.len();i+=1){Plot p=self.plots[i];if(x>p.x0&&x<p.x1&&z>p.z0&&z<p.z1){return true;}}return false;}
+    bool raced(int x,int z,int near){if(let t=self.running){return t.within(x,z)> -near;}return false;}
+    bool on_plot(int x,int z){if(self.raced(x,z,0)){return true;}for(int i=0;i<self.plots.len();i+=1){Plot p=self.plots[i];if(x>p.x0&&x<p.x1&&z>p.z0&&z<p.z1){return true;}}return false;}
     // Whether blades grow at a place.
-    bool grown(int x,int z){return self.inside(x,z)&&(self.plots.len()==0||!self.on_plot(x,z));}
+    bool grown(int x,int z){return self.inside(x,z)&&((self.plots.len()==0&&!self.raced(x,z,0))||!self.on_plot(x,z));}
     // A plot's own colour over the field's.
     void kept_(Plot p,Sea w,int x,int z,int foot){if(x<=p.x0||x>=p.x1||z<=p.z0||z>=p.z1){return;}int k=970+(w.lumps(x,z,700)-500)*6/100;if(foot<60){k+=(dice(x/7,z/7)-512)*(60-foot)*2/600;}
         // Each strip was last rolled and cut on its own day, and some have been played on.
@@ -46,6 +62,9 @@ export struct Turf { List<Plot> plots;int tall;bool laid;bool sown;int rx;int rz
         int q=960+(w.lumps(x,z*3,420)-500)*10/100+(w.lumps(x*2,z,90)-500)*7/100;if(foot<40){q+=(dice(x/3,z/3+11)-512)*(40-foot)*3/800;}int green=m_clamp(w.lumps(x,z,1500)-420,0,300);int scuff=0;if(p.footed>0){int ex=m_abs(m_abs(x)-p.footed);int ez=m_abs(m_abs(z)-430);scuff=m_clamp(1000-ex*1000/900-ez*1000/420,0,700)*w.lumps(x*2,z*2,240)/1000;}
         int a=(p.sr-green*p.sr/1000)*q/1000;int b=(p.sg-green*p.sg/3000)*q/1000;int c=(p.sb-green*p.sb/1400)*q/1000;a-=a*scuff*35/100000;b-=b*scuff*42/100000;c-=c*scuff*46/100000;
         self.r+=(a-self.r)*on/1000;self.g+=(b-self.g)*on/1000;self.b+=(c-self.b)*on/1000;}
+    // Track over grass: red rubber crumb, worn a little paler where feet go; or raked sand; or concrete.
+    void surfaced_(Running t,Sea w,int x,int z,int foot){int in_=t.within(x,z);int soft_=m_max(foot,12);int on=m_clamp((in_+soft_/2)*1000/soft_,0,1000);if(on==0){return;}int k=965+(w.lumps(x,z,2600)-500)*5/100+(w.lumps(z,x,300)-500)*3/100;if(foot<40){k+=(dice(x/3,z/3+5)-512)*(40-foot)*4/1000;}
+        int a=t.r;int b=t.g;int c=t.b;if(t.kind==1){a=2350;b=1950;c=1330;k+=(w.lumps(x,z,160)-500)*12/100;}if(t.kind==2){a=1500;b=1480;c=1400;}a=a*k/1000;b=b*k/1000;c=c*k/1000;if(t.kind==0){int l=t.lined(x,z,foot)*92/100;a+=(3350-a)*l/1000;b+=(3400-b)*l/1000;c+=(3300-c)*l/1000;}self.r+=(a-self.r)*on/1000;self.g+=(b-self.g)*on/1000;self.b+=(c-self.b)*on/1000;}
     bool inside(int x,int z){return inside_oval(self.rx,self.rz,x,z)>0;}
     int height(Sea w,int x,int z){return (w.lumps(x,z,900)-500)*4/1000;}
     void paint(Sea w,int x,int z,int foot){
@@ -53,7 +72,7 @@ export struct Turf { List<Plot> plots;int tall;bool laid;bool sown;int rx;int rz
         self.limed=0;if(in_<0&&self.verge>0&&-in_>self.verge+(w.lumps(x,z,30000)-500)*12){int walk=m_min(m_abs((x*3+z)/3+w.lumps(z,x,60000)*24),m_abs((z*3-x*2)/3-w.lumps(x,z,70000)*26));if(walk>2600){int d=ramp_(420,760,w.lumps(x,z,14000));k=k*(860+w.lumps(x,z,2600)*28/100)/1000;self.r=(140+d*16/100)*k/1000;self.g=(262+d*9/100)*k/1000;self.b=(60+d*5/100)*k/1000;return;}}if(in_<0){self.r=self.past_r*k/1000;self.g=self.past_g*k/1000;self.b=self.past_b*k/1000;return;}
         // The mower lays the grass away from you one way and towards you the other.
         int a=(x+self.band*1000)/self.band;int d=(x+self.band*1000)%self.band;int edge=m_min(d,self.band-d);int s=m_clamp(edge*1000/m_max(foot,60),0,1000);if(a%2==1){s=-s;}k+=self.depth*s/2000;
-        int dry=ramp_(560,820,w.lumps(x+30000,z,9000)*7/10+w.lumps(z,x,1300)*3/10)*self.wear/1000;int hue=w.lumps(x+9000,z,1700)-500;self.r=(178+dry*26/100+hue*5/100)*k/1000;self.g=(455+dry*8/100)*k/1000;self.b=(72+dry*4/100)*k/1000;for(int i=0;i<self.plots.len();i+=1){self.kept_(self.plots[i],w,x,z,foot);}
+        int dry=ramp_(560,820,w.lumps(x+30000,z,9000)*7/10+w.lumps(z,x,1300)*3/10)*self.wear/1000;int hue=w.lumps(x+9000,z,1700)-500;self.r=(178+dry*26/100+hue*5/100)*k/1000;self.g=(455+dry*8/100)*k/1000;self.b=(72+dry*4/100)*k/1000;for(int i=0;i<self.plots.len();i+=1){self.kept_(self.plots[i],w,x,z,foot);}if(let t=self.running){self.surfaced_(t,w,x,z,foot);}
         int c=self.white_aslant(x,z,foot);self.limed=c;if(c>0){int worn=820+w.lumps(x*2,z*2,180)*18/100;c=c*worn/1000;self.r+=(3350-self.r)*c/1000;self.g+=(3400-self.g)*c/1000;self.b+=(3250-self.b)*c/1000;}
     }
 }
@@ -62,5 +81,5 @@ export int inside_oval(int rx,int rz,int x,int z){
     int past=m_max(m_abs(x)-rx*2,m_abs(z)-rz*2);if(past>0){return -past-m_min(rx,rz);}int u=x*1048576/rx;int v=z*1048576/rz;int q=u*u+v*v;if(q<900000000000){return m_min(rx,rz)/12;}int f=m_isqrt(q);
     // The rule f=1 divided by how steeply f climbs there.
     int gx=u*1000/(rx/1000);int gz=v*1000/(rz/1000);int g=m_max(m_isqrt(gx*gx+gz*gz)/1000,1);return (1048576-f)*(f*1000/g)/1048576;}
-export Turf turf(int rx,int rz){return new Turf{plots:new List<Plot>(),tall:0,laid:false,sown:false,limed:0,lean_x:0,lean_z:0,rx:rx,rz:rz,band:6000,depth:150,past_r:900,past_g:880,past_b:820,wear:1000,verge:0,chalk:new List<Chalk>(),r:0,g:0,b:0};}
+export Turf turf(int rx,int rz){return new Turf{running:none,plots:new List<Plot>(),tall:0,laid:false,sown:false,limed:0,lean_x:0,lean_z:0,rx:rx,rz:rz,band:6000,depth:150,past_r:900,past_g:880,past_b:820,wear:1000,verge:0,chalk:new List<Chalk>(),r:0,g:0,b:0};}
 export Turf bare_ground(){return turf(1000,1000);}

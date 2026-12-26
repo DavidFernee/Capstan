@@ -57,6 +57,10 @@ List<string> wrong=a.faults();   a.count();   a.covered();   a.cameras();   a.ra
 
 Each ground knows its latitude and longitude and which way it faces, so the sun and the shadows of its stands and trusses are where they would be on the day (`a.sun(2026,10,24,870)`). Which way it faces is to the nearest quarter of the compass, going by what its ends are called; that the main cameras are on the west side is supposed.
 
+## Running tracks
+
+`lib/track` lays a 400 m track round a ground's grass: `standard_track(8,10)` has eight lanes and ten on the straights, `before_finish(lane,m,out)` is where somebody is with so far to go, and `stagger` how far ahead each lane starts. `athletics_on`, `two_way_jump`, `circle_for`, `javelin_on`, `cage_round` and `high_jump` add the rest. `venues/athletics` describes Lakeside Stadium in Melbourne: 7,314 seats against 7,400 published. What was read and what is supposed is said above it. `programs/track_checks` walks every lane; `programs/athletics_photo` takes a picture. Use `$ATHLETICS` in place of `$SPORT`.
+
 ## A match
 
 ![A contested mark, held](images/contested-mark.jpg)

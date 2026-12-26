@@ -4,3 +4,6 @@
   apart. A `Sprint` is sealed, so a time nobody ran cannot be written down.
   The whole body follows it from the blocks through every step, dressed to race. The same legs do a sprinter's training: strides,
   high knees, A skips and heel flicks, with the strides' time on the ground matching published runners though nothing was fitted to it.
+  They long jump too, from three steps to eighteen, off a leg with a muscle, a tendon, a heel and a calf: one number is fitted and the rest is held beside jumpers who were measured.
+- Keel has running tracks (`research/keel-sport/lib/track`): 400 m round lane one, every stagger right to a few millimetres, with runways, pits, circles, a cage and high jump beds; and
+  Lakeside Stadium in Melbourne (`venues/athletics`), described from what is published, with what is supposed said. Turf can go up to a track's kerb.
