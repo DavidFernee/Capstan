@@ -1,0 +1,25 @@
+// Keel swan: told. Whole numbers written to a file with spaces between them, and heard again in the same order.
+//
+//   Teller_ t=teller();  t.say(5);  t.all_of(list);  t.done(here,"name.txt")          Hearer_ h=hearer();  heard_from(here,"name.txt",h);  h.hear()  h.all_of()
+//
+// What is read is not trusted: a count is never more than there are numbers, and past the end everything is nought, so `whole` says whether the file was as long as it should be.
+export struct Teller_ { List<string> lines;List<string> row;int n;
+    void say(int v){self.row.push($"{v}");self.n+=1;if(self.row.len()>=4096){self.lines.push(join(self.row," "));self.row.clear();}}
+    void all_of(List<int> l){self.say(l.len());for(int i=0;i<l.len();i+=1){self.say(l[i]);}}
+    bool done(Directory here,string name){self.lines.push(join(self.row," "));self.row.clear();return told_to(here,name,self.lines,0,self.lines.len());}
+    void place(P3 p){self.say(p.x);self.say(p.y);self.say(p.z);}
+    void frames(List<At_> l){self.say(l.len());for(int i=0;i<l.len();i+=1){self.place(l[i].o);self.place(l[i].x);self.place(l[i].y);self.place(l[i].z);}}
+}
+export struct Hearer_ { List<int> n;int at_;
+    int hear(){if(self.at_>=self.n.len()){self.at_+=1;return 0;}int v=self.n[self.at_];self.at_+=1;return v;}
+    bool whole(){return self.at_==self.n.len();}
+    int count(){return m_clamp(self.hear(),0,self.n.len());}
+    List<int> all_of(){int k=self.count();List<int> l=new List<int>();for(int i=0;i<k;i+=1){l.push(self.hear());}return l;}
+    P3 place(){int x=self.hear();int y=self.hear();int z=self.hear();return p3(x,y,z);}
+    List<At_> frames(){int k=self.count();List<At_> l=new List<At_>();for(int i=0;i<k;i+=1){P3 o=self.place();P3 x=self.place();P3 y=self.place();P3 z=self.place();l.push(new At_{o:o,x:x,y:y,z:z});}return l;}
+}
+// The files of whole numbers in a folder. A name that is no name for a file, or a file that holds anything but numbers, reads as not there.
+export bool heard_from(Directory here,string half,Hearer_ h){if(let name=validate_name(half)){if(let text=dir_read(here,name,268435456)){int i=0;int n=text.len();while(i<n){int c=text.at(i);if(c<=32){i+=1;continue;}bool less_than=c==45;if(less_than){i+=1;}int v=0;int digits=0;while(i<n&&text.at(i)>=48&&text.at(i)<58&&digits<18){v=v*10+text.at(i)-48;i+=1;digits+=1;}if(digits==0){return false;}if(less_than){v=-v;}h.n.push(v);}return n>0;}}return false;}
+export bool told_to(Directory here,string half,List<string> lines,int from,int to){List<string> l=new List<string>();for(int i=from;i<to;i+=1){l.push(lines[i]);}if(let name=validate_name(half)){return dir_write_log(here,name,escape_log(join(l," ")))==0;}return false;}
+export Teller_ teller(){return new Teller_{lines:new List<string>(),row:new List<string>(),n:0};}
+export Hearer_ hearer(){return new Hearer_{n:new List<int>(),at_:0};}

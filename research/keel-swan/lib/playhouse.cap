@@ -16,11 +16,11 @@ export struct Playhouse { List<Carved> l;List<Lamp> lamps;bool there;
 }
 // The next whole number of a line; a word counts as nought. at_[0] is where the reading has got to, and at_[1] is 1 once the line has ended.
 int next_in(Tainted t,List<int> at_){int i=at_[0];int n=t.len();int v=0;bool less_than=false;while(i<n){int c=t.at(i);i+=1;if(c==10){at_[1]=1;break;}if(c==44){break;}if(c==45){less_than=true;}if(c>=48&&c<58&&v<100000000){v=v*10+c-48;}}if(i>=n){at_[1]=1;}at_[0]=i;if(less_than){return -v;}return v;}
-List<int> stuffs(Tainted t){List<int> o=new List<int>();List<int> at_=new List<int>(2,0);while(at_[0]<t.len()){List<int> row=new List<int>();at_[1]=0;while(at_[1]==0){row.push(next_in(t,at_));}if(row.len()<9){continue;}
+export List<int> stuffs(Tainted t){List<int> o=new List<int>();List<int> at_=new List<int>(2,0);while(at_[0]<t.len()){List<int> row=new List<int>();at_[1]=0;while(at_[1]==0){row.push(next_in(t,at_));}if(row.len()<9){continue;}
         o.push((m_clamp(row[2],0,255)<<16)|(m_clamp(row[3],0,255)<<8)|m_clamp(row[4],0,255));o.push(row[5]);o.push(row[6]);o.push(row[7]);o.push(row[8]);o.push(0);o.push(0);o.push(0);}return o;}
 // Corners that are at one place on one curved surface are one corner, so that light runs smoothly over it. They are found again by a table of places.
 const int SHELF=1<<20;
-Carved built(Tainted t,List<int> stuff){Carved f=carved();int kinds=stuff.len()/STUFF;for(int i=0;i<kinds;i+=1){int o=i*STUFF;int p=f.part(OF_HOUSE,stuff[o],stuff[o+2]);f.parts[p].extra=stuff[o+1]+stuff[o+3]*4096;if(stuff[o+4]>0){f.parts[p].matter=OF_GLOWING;}}
+export Carved built(Tainted t,List<int> stuff){Carved f=carved();int kinds=stuff.len()/STUFF;for(int i=0;i<kinds;i+=1){int o=i*STUFF;int p=f.part(OF_HOUSE,stuff[o],stuff[o+2]);f.parts[p].extra=stuff[o+1]+stuff[o+3]*4096;if(stuff[o+4]>0){f.parts[p].matter=OF_GLOWING;}}
     List<int> shelf=new List<int>(SHELF,-1);List<int> of_which=new List<int>();List<int> at_=new List<int>(2,0);List<int> row=new List<int>(11,0);List<int> sums=new List<int>();
     while(at_[0]<t.len()){at_[1]=0;int k=0;while(at_[1]==0){int v=next_in(t,at_);if(k<11){row[k]=v;}k+=1;}if(k!=11||row[0]<0||row[0]>=kinds){continue;}
         P3 a=p3(row[1],row[2],row[3]);P3 e=less(p3(row[4],row[5],row[6]),a);P3 g=less(p3(row[7],row[8],row[9]),a);if(m_abs(e.x)+m_abs(e.y)+m_abs(e.z)<2||m_abs(g.x)+m_abs(g.y)+m_abs(g.z)<2){continue;}P3 n=one_long(across_both(one_long(e),one_long(g)));List<int> three=new List<int>(3,0);
@@ -33,7 +33,7 @@ Carved built(Tainted t,List<int> stuff){Carved f=carved();int kinds=stuff.len()/
     size_up(f);return f;}
 // The lamps of a house in groups by where they are, seven metres to a group, each shining every way.
 const int CELL=7000*PER_MM;
-List<Lamp> few_lamps(Tainted t){List<int> keys=new List<int>();List<int> sum=new List<int>();List<int> at_=new List<int>(2,0);
+export List<Lamp> few_lamps(Tainted t){List<int> keys=new List<int>();List<int> sum=new List<int>();List<int> at_=new List<int>(2,0);
     while(at_[0]<t.len()){List<int> row=new List<int>();at_[1]=0;while(at_[1]==0){row.push(next_in(t,at_));}if(row.len()<7){continue;}int key=((row[0]+500*CELL)/CELL)*1000000+((row[1]+500*CELL)/CELL)*1000+(row[2]+500*CELL)/CELL;int k=0;while(k<keys.len()&&keys[k]!=key){k+=1;}if(k==keys.len()){keys.push(key);for(int i=0;i<7;i+=1){sum.push(0);}}for(int i=0;i<6;i+=1){sum[k*7+i]=sum[k*7+i]+row[i];}sum[k*7+6]=sum[k*7+6]+1;}
     List<Lamp> l=new List<Lamp>();for(int k=0;k<keys.len();k+=1){int n=sum[k*7+6];P3 o=p3(sum[k*7]/n,sum[k*7+1]/n,sum[k*7+2]/n);Lamp q=lamp(o,p3(o.x,o.y-100000,o.z),340,1,sum[k*7+3]*5/255,sum[k*7+4]*5/255,sum[k*7+5]*5/255);q.size=900*PER_MM;q.shows=false;l.push(q);}return l;}
 export Playhouse playhouse(Directory here){Playhouse h=new Playhouse{l:new List<Carved>(),lamps:new List<Lamp>(),there:false};

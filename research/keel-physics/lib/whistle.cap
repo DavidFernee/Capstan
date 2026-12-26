@@ -1,0 +1,77 @@
+// Keel physics: whistle. An umpire's whistle, worked out from the breath, the jet, the air in the chamber and the pea. Nothing recorded.
+//
+//   Whistle w=pea_whistle();   or   pealess_whistle();   or   pea_whistle() with w.pea=false;
+//   w.blows(kpa);                                          kilopascals in the mouth: 1 is a breath, 2.6 a soft note, 5 a firm blast, 8 as hard as most can
+//   w.run(out);                                            one thousandth of a second: pushes 48 pressures, pascals at a metre in front
+//   w.drew                                                 what that took out of the lungs, cubic millimetres, for keel-athletes/lib/lungs
+//   Blast b=blast(5000,900,seed);  b.next()               the breath a person would give, pascals for each thousandth of a second: comes on, wavers, falls away
+//   facing(h.ways)                                         how loud it is each way, for lib/orchestra/hall
+//   w.trills()                                             how many times the pea has been round
+//
+// Numbers are science/real's: kilopascals, litres a second, millimetres, thousandths of a second.
+//
+// THE JET leaves the slit as fast as the mouth's pressure drives it. The air swinging in the window bends it; the bend grows as it travels, and reaches the sharp edge after
+// a wait. There the jet goes more into the chamber or more out of it, and that drives the swing: the jet and edge of a flute (Terrien and others, arXiv 1402.3143), with
+// their profile, growth and thickness. Bends travel at 0.3 of the jet, the low end of what they give, and part of the jet lags part, so that a bend more than a wave long
+// is mostly lost: that is why a weak breath only hisses. How much it lags, and how strong the hiss is, we suppose.
+// THE CHAMBER of the whistle with a pea is a round box, 19 mm across, with a slit of 1.6 mm and an edge 6.4 mm from it, as Chanaud's was; we suppose it 16 mm wide.
+// Its air is a spring and the air in the window a weight. The chambers of the whistle without a pea are three pipes shut at the far end, 6.82 mm across and 21.5, 21.75 and
+// 23 mm long, as US patent 4,821,670 gives them; their slit and windows we suppose. Every window pushes against the sound of the others.
+// THE PEA is a cork ball, 10 mm across, flung round the wall by the turning air and held back by rubbing on it. Each time it passes the window it leaves less room for the
+// air, which lowers the note, and it pushes the jet out. Nobody sets how fast it trills: that is how fast it gets round. How much it hinders the window we suppose.
+const int FINE_=4;const int TURN_=16;                                                          // steps to a sample; steps between looks at the pea and the mouth
+const int WILD_=300;const int KICK_=60;const int RUB_=25;                                      // hundredths: how unsteady the turning air is; how hard the jet strikes the pea, in thousandths; how the pea rubs
+const int AIRY_=24052017;                                                                      // what the open air takes at 2.9 kHz, kilopascals to a litre a second
+export struct Chamber { int area;int share;int gulp;int spring;int loss;int air;int press;int went;List<int> bend; }     // area: the window, square mm; share: how much of a change in the jet the window's air feels; air: through the window, outward
+export struct Whistle { bool pea;int slit;int way;int wide;List<Chamber> rooms;int breath;int mouth;int jet;int flow;int late;int grows;int at;       // slit: how high; way: from it to the edge; wide: each window
+    int x;int y;int z;int vx;int vy;int vz;int turn;int gust;int over;int eighth;int round;Lot lot;int drew;int soft;int hiss;int rough;                                                                          // rough: how far the jet is shaken
+    void blows(int kpa){self.breath=q_max(kpa,0);}
+    int trills(){return self.round/8;}
+    // The mouth, the jet and the pea, twelve times in a thousandth of a second.
+    void looks_(){self.mouth+=(self.breath-self.mouth)/72;int j=q_sqrt(q_mul(q_max(self.mouth,qn(1,100)),qn(17094,100000)));self.jet=j;               // hundreds of metres a second
+        int b=self.slit*4/10;self.flow=q_mul(q_mul(self.wide,b),j)/10;self.late=q_div(self.way*64/10,j);                                          // steps
+        self.rough=q_mul(self.slit,q_clamp(5*(j-qn(1,10)),0,Q_ONE));            // a jet slower than some 10 metres a second runs smooth, one of 30 is wild
+        int up=q_clamp(q_div(Q_ONE-q_div(q_mul(b,qn(18221,100000)),j),qn(75,100)),0,Q_ONE);self.grows=q_mul(q_min(4*up,Q_ONE),q_exp(q_mul(up,q_div(self.way*4/10,self.slit))));if(self.pea){self.rolls_();}}
+    // The pea: blown round by the air that turns in the chamber, a quarter as fast as the jet and never steady; heavy; rubbing and bouncing on the wall, and from side to side. The window is
+    // at the top. There the jet strikes the pea, harder one time than the next, so that no two trips round are alike.
+    void rolls_(){int r=qn(45,10);self.gust+=(some(self.lot)*WILD_/100-self.gust)/60;self.turn+=(25*q_mul(self.jet,q_max(Q_ONE+self.gust,0))-self.turn)/72;
+        int ax=-q_mul(q_div(self.y,r),self.turn)-self.vx;int ay=q_mul(q_div(self.x,r),self.turn)-self.vy;int drag=q_mul(q_sqrt(q_mul(ax,ax)+q_mul(ay,ay)),qn(1828,10000000))/12;
+        int struck=q_mul(self.over,self.jet)*KICK_/1000;
+        self.vx+=q_mul(drag,ax)+q_mul(struck,some(self.lot));self.vy+=q_mul(drag,ay)-qn(98,120000)+q_mul(struck,some(self.lot));self.vz+=q_mul(struck,some(self.lot))-self.vz/200;self.x+=self.vx/12;self.y+=self.vy/12;self.z+=self.vz/12;
+        if(q_abs(self.z)>q_int(3)){self.z=q_clamp(self.z,-3*Q_ONE,3*Q_ONE);self.vz=-self.vz*4/10;}
+        int far=q_sqrt(q_mul(self.x,self.x)+q_mul(self.y,self.y));if(far>r){int nx=q_div(self.x,far);int ny=q_div(self.y,far);self.x=q_mul(nx,r);self.y=q_mul(ny,r);int hit=q_mul(self.vx,nx)+q_mul(self.vy,ny);
+            if(hit>0){if(hit>qn(5,100)){hit+=hit*4/10;}int along=q_mul(self.vy,nx)-q_mul(self.vx,ny);int rub=q_min(hit*RUB_/100,q_abs(along));if(along<0){rub=-rub;}self.vx-=q_mul(hit,nx)-q_mul(rub,ny);self.vy-=q_mul(hit,ny)+q_mul(rub,nx);}}
+        int e=eighth_(self.x,self.y);self.round+=(e-self.eighth+12)%8-4;self.eighth=e;int up=self.y-r;self.over=q_exp(-(q_mul(self.x,self.x)+q_mul(up,up)+q_mul(self.z,self.z))/18);}
+    void run(List<int> out){int steps=S_RATE*FINE_/1000;int sum=0;int b=self.slit*4/10;List<Chamber> rooms=self.rooms;int n=rooms.len();int lean=0;int thick=Q_ONE;int bends=0;int through=0;
+        for(int s=0;s<steps;s+=1){
+            if(s%TURN_==0){self.looks_();lean=self.slit/10+q_mul(self.over,self.slit/2);thick=q_div(Q_ONE,Q_ONE+self.over*35/100);bends=q_div(self.slit*10,self.jet);through+=2*n*self.flow;}
+            int all=0;for(int i=0;i<n;i+=1){all+=rooms[i].air;}
+            for(int i=0;i<n;i+=1){Chamber c=rooms[i];int u=c.air;List<int> bend=c.bend;bend[self.at]=times(q_div(u,c.area),bends);
+                // The bend as it is when it gets to the edge: six parts of the jet, each a little later than the last.
+                int e=0;for(int k=0;k<6;k+=1){int d=q_min(self.late*(10+2*k)/15,1000*Q_ONE);int back=self.at-d/Q_ONE;int near=bend[back&1023];e+=near+times(bend[(back-1)&1023]-near,d%Q_ONE);}
+                e=times(e/6,self.grows)+self.rough/1000*self.hiss*(2*self.lot.next()-Q_ONE)/Q_ONE;int in_=times(self.flow,Q_ONE+bent_(q_div(e-lean,b)));int gulp=times(c.gulp,thick);
+                int now=q_div(u+times(c.press-times(AIRY_,all-u),gulp)-times(times(c.share,thick),in_-c.went),Q_ONE+times(gulp,AIRY_+times(c.loss,q_abs(u))));c.went=in_;c.air=now;c.press-=times(c.spring,now)+c.press/1280;sum+=now-u;}
+            self.at=(self.at+1)&1023;if(s%FINE_==FINE_-1){int near=sum*4469/1000;sum=0;self.soft+=(near-self.soft)*71/100;out.push(self.soft);}}
+        self.drew=q_to(through/(steps/TURN_),1000);}
+}
+// As seven listeners hear it, straight on and by each wall, for lib/orchestra/hall: `ways` as the hall gives them, forward first of the three. The head is in the way, 20 decibels of it straight behind.
+export List<int> facing(List<int> ways){List<int> l=new List<int>();for(int i=0;i<ways.len();i+=3){l.push(q_exp(q_mul(ways[i]-Q_ONE,qn(1151,1000))));}return l;}
+// Which eighth of the way round, anticlockwise.
+int eighth_(int x,int y){int e=0;if(y<0){x=-x;y=-y;e=4;}if(x<=0){int was=x;x=y;y=-was;e+=2;}if(y>x){e+=1;}return e;}
+// The share of a jet that a bend sends one way, from all out at -1 to all in at 1: a hyperbolic tangent, near enough.
+int bent_(int x){int a=q_clamp(x,-3*Q_ONE,3*Q_ONE);int aa=times(a,a);return q_div(times(a,27*Q_ONE+aa),27*Q_ONE+9*aa);}
+// long_: the weight of the window's air as so many millimetres of it, over `across` square millimetres; room: how much air is behind it, cubic millimetres.
+Chamber chamber_(int area,int slit,int way,int long_,int across,int room){int heavy=q_div(q_mul(long_,qn(117,100)),across);int reach=q_mul(q_sqrt(2*q_mul(slit,way)),qn(12732,10000));int rate=S_RATE*FINE_/1000;
+    return new Chamber{area:area,share:q_div(q_div(q_mul(reach,qn(117,100)),area),heavy),gulp:q_div(Q_ONE/rate,heavy),spring:q_div(q_int(139259)/rate,room),loss:q_div(q_div(qn(4875,10),area),area),air:0,press:0,went:0,bend:new List<int>(1024,0)};}
+Whistle whistle_(int slit,int way,int wide,bool pea){return new Whistle{pea:pea,slit:slit,way:way,wide:wide,rooms:new List<Chamber>(),breath:0,mouth:0,jet:0,flow:0,late:0,grows:Q_ONE,at:0,x:0,y:qn(-45,10),z:0,vx:0,vy:0,vz:0,turn:0,gust:0,over:0,eighth:6,round:0,lot:new Lot{seed:11},drew:0,soft:0,hiss:90,rough:0};}
+export Whistle pea_whistle(){Whistle w=whistle_(qn(16,10),qn(64,10),q_int(16),true);int area=qn(1024,10);w.rooms.push(chamber_(area,w.slit,w.way,q_mul(qn(195,100),q_sqrt(q_div(area,PI_))),area,qn(40128,10)));return w;}
+export Whistle pealess_whistle(){Whistle w=whistle_(qn(12,10),qn(6,1),qn(682,100),false);List<int> long_=numbers_("2150 2300 2175");w.hiss=500;int bore=qn(3653,100);
+    // A pipe shut at one end, at its lowest note: half its air moves, and it and the 4 mm outside set the pitch.
+    for(int i=0;i<3;i+=1){int l=qn(long_[i],100);int heavy=l/2+q_int(10);int whole=l+q_int(10);w.rooms.push(chamber_(qn(4092,100),w.slit,w.way,heavy,bore,q_div(q_mul(bore,q_mul(4*whole,q_div(whole,heavy))),q_mul(PI_,PI_))));}return w;}
+// The way a person blows: the breath comes on over a tenth of a second, is never quite even, and falls away. Pascals for each thousandth of a second, until it is over and gives nothing.
+export struct Blast { int most;int ms;int at;int on;Drift shakes;Lot lot;
+    int next(){int t=self.at;self.at+=1;if(t>=self.ms){return 0;}int up=q_min(qn(t+1,self.on),Q_ONE);int down=q_min(qn(self.ms-t,self.on*7/10+1),Q_ONE);int even=Q_ONE+self.shakes.next(self.lot)*5/100-qn(t,12*(self.ms+1000));
+        return q_to(q_mul(q_mul(up,2*Q_ONE-up),q_mul(q_mul(down,2*Q_ONE-down),even)),self.most);}
+}
+// `most` pascals at the height of it, for `ms` thousandths of a second. No two seeds shake alike.
+export Blast blast(int most,int ms,int seed){return new Blast{most:most,ms:ms,at:0,on:q_to(q_clamp(qn(ms,3),q_int(25),q_int(90)),1),shakes:drift(600),lot:new Lot{seed:seed}};}

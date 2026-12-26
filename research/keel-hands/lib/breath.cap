@@ -1,0 +1,29 @@
+// Keel hands: breath. What a player's breath, lips and tongue do with a phrase, thousandth of a second by thousandth.
+//
+//   Breath b=breath_of(ode_breathed(112),30,0);   b.press(3600*Q_ONE,t)   b.bite(...)   b.tongue(t)
+//
+// Louder is more breath and, on a reed, lips that let go a little. Notes joined together are one breath, and only the fingers move. A tongued note starts when the tongue
+// leaves the reed: lightly, for a moment, with the breath going on behind it, or firmly, shut for longer with the breath grown behind it, which comes out as a stronger
+// beginning. Between phrases the breath dies away, stops, and is there again before the tongue lets the next note go. Held breath is never quite steady.
+// No lungs, lips or tongue are modelled: all this is planned, and the numbers are ours, chosen by what teachers describe.
+export struct Breath { Phrasing p;int swells;int wave;          // swells: how much more breath the loudest takes than the quietest, hundredths; wave: how much it is shaken for warmth, thousandths
+    int press(int whole,int t){int i=self.p.note_at(t);Said_ o=self.p.l[i];int u=t-o.at_;if(t<self.p.l[0].at_-READY||t>=self.p.ends){return 0;}
+        int level=self.p.level_in(i,m_max(t,o.at_));int part=1000-self.swells*5+self.swells*level/100;
+        if(!o.joined&&u<PUSHES){part+=o.firm*110/1000*(PUSHES-u)/PUSHES;}
+        // Uneven, slowly, by a hundredth or so; and shaken on the longer notes, more as the note goes on.
+        part+=q_to(q_sin(turned_(t,71,0)),6)+q_to(q_sin(turned_(t,193,2)),4);if(o.long_>330){part+=q_to(q_sin(turned_(t,540,0)),self.wave)*eased_to(m_clamp((u-60)*4,0,1024),1024)/1024*o.warm/1000;}
+        int left=o.at_+o.long_-o.rest-t;if(o.rest>0||i==self.p.l.len()-1){int dies=DIES;if(o.rest==0){dies=DIES*4;}if(left<=0){int again_=o.at_+o.long_-t;if(o.rest==0||again_>READY){return 0;}part=part*(READY-again_)/READY;}else if(left<dies){part=part*eased_to(left*1024/dies,1024)/1024;}}
+        return whole/1000*part;}
+    // The lips let go for loud notes and take hold for quiet ones, and lean in a little on the way into a joined note.
+    int bite(int whole,int t){int i=self.p.note_at(t);int level=self.p.level_in(i,m_max(t,self.p.l[i].at_));int loose=(500-level)*LETS_GO_/1000;
+        // A loud note that is tongued starts with the lips still firm, or it would come out in the register below.
+        if(!self.p.l[i].joined&&loose<0){loose=loose*eased_to(m_clamp((t-self.p.l[i].at_-FIRM_FOR)*1024/60,0,1024),1024)/1024;}int part=1000+loose+q_to(q_sin(turned_(t,113,1)),8);if(self.p.l[i].joined){int u=t-self.p.l[i].at_;if(u<80){part+=25*(80-u)/80;}}return whole/1000*part;}
+    // 1 off the reed, 0 on it, 1024 in between.
+    int tongue(int t){for(int j=0;j<2;j+=1){int i=m_min(self.p.note_at(t)+j,self.p.l.len()-1);Said_ o=self.p.l[i];if(o.joined){continue;}int shut=SHUT+o.firm*SHUT_FIRM/1000;if(t>=o.at_-shut&&t<o.at_){return 0;}}return 1024;}
+}
+// How far round it is after so long, so many hundredths of a turn a second; the start is somewhere of its own.
+int turned_(int t,int often,int from){int n=t*often+from*31000;return q_mul(Q_ONE/100000*(n%100000),qn(62831853,10000000));}
+const int READY=70;const int PUSHES=110;const int DIES=130;const int LETS_GO_=220;const int FIRM_FOR=120;const int SHUT=12;const int SHUT_FIRM=24;          // ms, but LETS_GO_, thousandths
+export Breath breath_of(Phrasing p,int swells,int wave){return new Breath{p:p,swells:swells,wave:wave};}
+// Whoever plays pipe `which` of lib/woodwind, saying the tune: a flute, an oboe and a bassoon are shaken for warmth, a clarinet and a horn by custom are not.
+export Winder winder_of(int which,Phrasing p,List<List<int>> by){Pipe_ m=wind(which);Winder w=winder(m,tune_of(p,12*signed_("1 1 0 1 -1 0 -2")[which]),1000,by);w.said.push(breath_of(p,signed_("100 20 62 34 40 62 62")[which],signed_("0 70 12 45 40 0 0")[which]));return w;}

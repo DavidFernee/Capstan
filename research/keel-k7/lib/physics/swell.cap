@@ -1,0 +1,34 @@
+// How the sea answers what falls into it. A body going in spends some of what it brings on digging a hollow, with a rim round it of what it pushed aside: as much above the level as below, for
+// water is neither made nor lost. Let go, the hollow fills, heaps up, and goes out as rings, the long waves ahead of the short, as Cauchy and Poisson worked out for deep water in 1815.
+// Every hollow is the same one, by its own breadth: lengths by a, times by the root of a over g. So the solution is worked out once, and the sea is the sum of them. Good while they are not steep.
+//   Swell w=swell(); dent(w,x,z,ms,a,deep); height_at(w,x,z,ms)
+const int ALONG=200;const int AFTER=240;           // steps of a fifth in distance and of an eighth in time
+export const int SWELL_REACH=40;const int SWELL_LONG=30;
+const int DIG=25;                                // hundredths of what a body brings that goes into the hollow. Assumed
+export struct Dent { int x;int z;int when;int a;int deep; }                                       // mm, ms, mm; deep below nought: something coming up
+export struct Swell { List<int> h;List<Dent> l; }
+export Swell swell(){
+    int most=8200;List<int> j0=new List<int>();for(int i=0;i<most;i+=1){int n=m_max(i/64+12,16);int sum=0;for(int k=0;k<n;k+=1){sum+=m_cos((i*m_sin((2*k+1)*1024/n)*20861/16777216)&4095);}j0.push(sum/n);}      // the Bessel function, by thirty-seconds: the mean of cos(x sin q)
+    List<int> weigh=new List<int>();List<int> root=new List<int>();for(int k=0;k<200;k+=1){int q=k*32+16;weigh.push(q*q/1000*q/1000*exp_minus(q*q/4)/1000/8*32/1000);root.push(m_isqrt(q*1000));}                     // k by 0.032: k3/8 e(-k2/4) dk, millionths of a thousand; the root of k, thousandths
+    List<int> h=new List<int>();for(int t=0;t<=AFTER;t+=1){List<int> c=new List<int>();for(int k=0;k<200;k+=1){c.push(m_cos((root[k]*t/8*4096/6283)&4095)*weigh[k]/1000);}
+        for(int r=0;r<=ALONG;r+=1){int sum=0;for(int k=0;k<200;k+=1){sum+=c[k]*j0[(k*32+16)*r/5*32/1000];}h.push(-sum/16384000);}}
+    return new Swell{h:h,l:new List<Dent>()};
+}
+// How deep a hollow so broad a body of so many kilograms digs at so many mm/s: what a sea of that shape holds is rho g pi a2 / 8 by its depth squared. Past half its breadth it would break, and the rest goes up as spray.
+export int digs(int kilos,int speed,int a){int joules=kilos*(speed/10)/100*(speed/10)/200;return m_min(m_isqrt(joules*DIG*26/10)*1000/m_max(a,1),a/2);}
+export void dent(Swell w,int x,int z,int when,int a,int deep){if(deep!=0){w.l.push(new Dent{x:x,z:z,when:when,a:m_max(a,300),deep:deep});}}
+int ringing_at(Swell w,int r,int t){ // r: 5ths by 256; t: 8ths by 256. 1<<14 is the first depth
+    int i=r>>8;int j=t>>8;if(i>=ALONG||j>=AFTER){return 0;}int f=r&255;int g=t&255;int o=j*(ALONG+1)+i;int a=w.h[o]*(256-f)+w.h[o+1]*f;int b=w.h[o+ALONG+1]*(256-f)+w.h[o+ALONG+2]*f;return (a*(256-g)+b*g)>>16;}
+int pace_of(Dent d){return m_isqrt(d.a*1000000/9810);}                                 // ms
+export int height_at(Swell w,int x,int z,int now){
+    int sum=0;for(int i=0;i<w.l.len();i+=1){Dent d=w.l[i];int t=now-d.when;if(t<0){continue;}int late_=t*2048/m_max(pace_of(d),1);if(late_>=AFTER*256){continue;}int dx=(x-d.x)/8;int dz=(z-d.z)/8;int far=m_isqrt(dx*dx+dz*dz)*8*1280/d.a;if(far>=ALONG*256){continue;}
+        int fade=1024;if(late_>AFTER*192){fade=(AFTER*256-late_)*1024/(AFTER*64);}sum+=ringing_at(w,far,late_)*d.deep/16384*fade/1024;}
+    return sum;}
+// The same sea, seen from elsewhere: about a middle x, z, turned so that what lay along her lies along c, s.
+export Swell swell_from(Swell w,int x,int z,int c,int s){Swell o=new Swell{h:w.h,l:new List<Dent>()};for(int i=0;i<w.l.len();i+=1){Dent d=w.l[i];o.l.push(new Dent{x:x+(d.x*c-d.z*s)/16384,z:z+(d.x*s+d.z*c)/16384,when:d.when,a:d.a,deep:d.deep});}return o;}
+// How white it is there, 0 to 255: broken where it went in, and for some seconds after.
+int white_at(Swell w,int x,int z,int now){int most=0;for(int i=0;i<w.l.len();i+=1){Dent d=w.l[i];int t=now-d.when;if(t<0||t>9000){continue;}int wide=d.a*(1000+t/5)/1000*13/10;int dx=m_abs(x-d.x);int dz=m_abs(z-d.z);if(dx>wide||dz>wide){continue;}int r=(dx*dx+dz*dz)/1000*1000/m_max(wide*wide/1000,1);if(r>=1000){continue;}
+    most=m_max(most,m_min(m_abs(d.deep)*3/4+60,255)*(1000-r)/1000*m_min(t,250)/250*(9000-t)/9000);}return most;}
+// The sea round about, for the picture: SWELL_SIDE heights and whitenesses each way about a middle, half as far as is said, mm.
+export const int SWELL_SIDE=192;
+export void swell_map(Swell w,List<int> out_,int now,int x,int z,int half){for(int j=0;j<SWELL_SIDE;j+=1){for(int i=0;i<SWELL_SIDE;i+=1){int px=x-half+(2*i+1)*half/SWELL_SIDE;int pz=z-half+(2*j+1)*half/SWELL_SIDE;int o=(j*SWELL_SIDE+i)*2;out_[o]=height_at(w,px,pz,now);out_[o+1]=white_at(w,px,pz,now);}}}

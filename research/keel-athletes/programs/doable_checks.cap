@@ -1,0 +1,26 @@
+// Checks on lib/doable: things nobody can do are asked for on purpose, and what comes back is watched by lib/possible. What people do already is given back as it was asked.
+int watched_(Physique b,Doable d,Wrong kind,bool any){Watch w=watching();int k=w.player("she",b,9000);for(int i=0;i<d.many();i+=1){Stance p=d.at(i);w.sees(k,i*d.every(),boned(b,p));w.together(i*d.every());}if(any){if(w.faults.len()>0){println(w.says(4));}return w.faults.len();}return w.count(kind);}
+int all_wrong_(Physique b,Doable d){return watched_(b,d,Wrong.TooFast,true);}
+int asked_wrong_(Physique b,List<Stance> l,int ms){Watch w=watching();int k=w.player("she",b,9000);for(int i=0;i<l.len();i+=1){w.sees(k,i*ms,boned(b,l[i]));w.together(i*ms);}return w.faults.len();}
+void mended_(Marks t,Physique b,List<Stance> l,int ms,string what){int before=asked_wrong_(b,l,ms);int after=all_wrong_(b,doable(b,l,ms));t.that(before>0&&after==0,$"put right: {what} ({before} asked, {after} left)");}
+List<Stance> only_one_(Stance p){List<Stance> l=new List<Stance>();l.push(p);return l;}
+int main(){Marks t=new Marks{good:0,bad:0};Physique b=adult_of(Grown.Woman,1750,68,24).trained(500);
+    Doable d=doable_move(b,gone_steadily(b,0,1350,2400));t.that(d.changed()==0&&all_wrong_(b,d)==0,$"walking is given back as it was ({d.changed()} changed)");d=doable_move(b,gone_steadily(b,1800,3000,2400));t.that(d.changed()==0&&all_wrong_(b,d)==0,$"and running backwards ({d.changed()} changed)");
+    Stance p=standing_pose();p.upper_arm(0,20,-95,20);p.forearm(0,-95,-10,0);p.hand(0,-95,-10,0);p.palm(0,0,0,-100);mended_(t,b,only_one_(p),20,"a forearm through the belly");
+    p=standing_pose();p.chest(80,0,0);p.head(80,0,0);mended_(t,b,only_one_(p),20,"a trunk turned 80 degrees on the hips");
+    p=standing_pose();p.foot(1,0,-20,98);p.thigh(1,60,-80,0);p.shin(1,20,-95,-30);mended_(t,b,only_one_(p),20,"a leg lifted through the other");
+    // An arm thrown from down to up in a fiftieth of a second.
+    List<Stance> l=new List<Stance>();for(int i=0;i<60;i+=1){p=standing_pose();p.upper_arm(1,0,0,100);p.forearm(1,0,50,85);p.hand(1,0,50,85);p.palm(1,90,0,0);if(i>30){p.forearm(1,0,95,-20);p.hand(1,0,95,-20);}l.push(p);}int before=asked_wrong_(b,l,10);int after=watched_(b,doable(b,l,10),Wrong.TooFast,false);t.that(before>0&&after<=1,$"slower: an arm flung up in no time ({before} asked, {after} left)");
+    // Hips that go 160 mm to the side in 0.8 s and take the feet with them.
+    l=new List<Stance>();for(int i=0;i<80;i+=1){p=standing_pose();p.n[0]=i*2;l.push(p);}mended_(t,b,l,10,"feet that slide while they are stood on");
+    // The hips still go some of the way, over feet that stay.
+    d=doable(b,l,10);Rig r0=boned(b,d.at(5));Rig r1=boned(b,d.at(74));t.near(far_apart(p3(r0.foot[0].o.x,0,r0.foot[0].o.z),p3(r1.foot[0].o.x,0,r1.foot[0].o.z))/PER_MM,0,8,"and the foot has gone, mm");
+    // A hand that has hold of something keeps its place when the elbow is moved.
+    p=standing_pose();p.upper_arm(0,-20,-90,-10);p.forearm(0,20,-20,90);l=only_one_(p);List<int> holds=new List<int>(1,1);Doable h=doable_holding(b,l,20,holds,-1);P3 w0=boned(b,p).hand[0].o;P3 w1=boned(b,h.at(0)).hand[0].o;t.that(h.changed()==1,"an elbow in the ribs is taken out");t.near(far_apart(w0,w1)/PER_MM,0,12,"and the hand that holds something has gone, mm");
+    // Both feet flat and a knee gone 20 degrees through itself: bent forwards, with the hip and the ankle where they were.
+    p=standing_pose();p.thigh(0,0,-98,-17);p.shin(0,0,-98,17);Rig bent=boned(b,p);l=only_one_(p);Rig mended=boned(b,doable(b,l,20).at(0));t.that(joints_of(bent)[8]<-10&&joints_of(mended)[8]>10,$"a knee bent backwards ({joints_of(bent)[8]}) is bent forwards ({joints_of(mended)[8]})");t.near(far_apart(less(bent.foot[0].o,bent.thigh[0].o),less(mended.foot[0].o,mended.thigh[0].o))/PER_MM,0,6,"and the ankle has gone from where it was under the hip, mm");
+    // Every written move: no more left wrong than when this was last looked at, and nothing worse than it was asked.
+    int asked=0;int left=0;for(int i=0;i<17;i+=1){Movement m=sport(i);asked+=looked_over(m.name,b,m,9000).faults.len();left+=watched_(b,doable_move(b,m),Wrong.TooFast,true);}t.that(left*3<=asked,$"of {asked} things nobody can do in the seventeen moves, {left} are left");
+    // Cuts, which are asked for with legs that brush each other and arms that brush the hips, come out clean.
+    Going g=new Going{best:7900,ready:1200,turns:8500,brakes:7500};int cut_=0;for(int k=0;k<4;k+=1){int deg=45+45*k;if(k%2==1){deg=0-deg;}cut_+=watched_(b,doable_move(b,cut_at(b,g,deg,4500).m),Wrong.TooFast,true);}t.near(cut_,0,1,"left wrong in cuts of 45, 90, 135 and 180 degrees");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

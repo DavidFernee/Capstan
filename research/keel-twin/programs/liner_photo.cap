@@ -1,0 +1,8 @@
+// An airliner in the air, by following light.   liner_photo TYPE SAMPLES VIEW ACROSS [down]     writes liner.png, at most 1360 across     VIEW 0 turning, 1 from the side, 2 from below, 3 from behind
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> a=args(4,5,40);if(a.len()<4){return 2;}int which=number_(a[0],AIRLINERS-1);int n=number_(a[1],1024);int view=number_(a[2],3);int wide=number_(a[3],1360);if(which<0||n<1||view<0||wide<320){return 2;}
+    if(let dir=host_start_directory("write,create")){int down=WHEELS_AWAY;if(a.len()>4){down=WHEELS_DOWN;}Airframe f=airliner_built(which,down);int high=420000;int u=m_max(f.length,f.span*112/100);int pitch=60;int roll=330;P3 e=p3(-u*121/100,high+u*22/100,-u*86/100);P3 to=p3(u*2/100,high,0);int fov=470;int mid=f.height*42/100;
+        if(view==1){pitch=20;roll=0;e=p3(-u*16/100,high+u*6/100,-u*146/100);to=p3(-u*3/100,high+u*2/100,0);fov=590;}if(view==2){pitch=40;roll=-420;e=p3(-u*96/100,high-u*19/100,-u*99/100);to=p3(u/100,high,0);}if(view==3){pitch=50;roll=260;e=p3(u*108/100,high+u*33/100,-u*83/100);to=p3(-u*2/100,high,0);}
+        P3 place=p3(0,high-mid,0);List<Soup> parts=f.attitude(pitch,roll,0,place);if(let s=scene(parts)){Eye y=aloft(s,f.coat,heaven(p_unit(p3(-3500,6200,-12500)),330,330),sea(700,900));y.spins=f.turning(pitch,roll,0,place,4000);int tall=wide*768/1360/8*8;Lens q=lens(e,to,fov,wide,tall);int ex=y.meter(q)*72/100;List<int> light=clean(y.gather(q,n,0,tall),y.guide,wide);
+            println(airliner(which).name+$": {s.tri.len()/3} triangles");if(!png_write(dir,"liner.png",y.develop(q,light,ex,0))){return 4;}return 0;}}
+    return 3;}

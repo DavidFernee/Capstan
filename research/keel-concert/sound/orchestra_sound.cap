@@ -1,0 +1,24 @@
+// The violins and the clarinets heard from a seat in Hamer Hall.     orchestra_sound MS     reads violin-said-112.txt and clarinet-said-112.txt in the folder it is started in; prints left and right, 48,000 pairs a second, in millionths of a pascal
+//
+// The rows are what keel-hands' players did, a line to a thousandth of a second (keel-physics' rows_sound says what is in them), and keel-physics' violin and clarinet answer them. Nothing recorded.
+// One violin is worked out for all 26 and one clarinet for the two. Each player is that one a little late and wandering a little, as people playing together are, by lots of our own: so this is one
+// player's playing many times over, and a real section, each hand its own, would sound broader. No other instrument is heard: only these two have been worked on far enough.
+const int PART_VN1=0;const int PART_VN2=1;const int PART_CL=2;
+// One long line of numbers at a time, out of a file.
+List<int> played_(Tainted s,int most,bool pipe){Fiddle f=violin();Reeded c=clarinet();Winded l=winded();List<int> row=new List<int>();List<int> dry=new List<int>();int n=0;int sign=1;bool some_=false;int last=-1;int also=-1;int ms=0;
+    for(int i=0;i<s.len()&&ms<most;i+=1){int b=s.at(i);if(b==45){sign=-1;continue;}if(b>=48&&b<=57&&n<1000000000000){n=n*10+b-48;some_=true;continue;}if(some_){row.push(sign*n);n=0;some_=false;}sign=1;if(b!=10){continue;}
+        if(pipe&&row.len()==14){int want=l.blows(q_to(row[1]*1024/1000,1000),row[2],c.drew);c.blows(qn(want,1000),row[2],row[3]);c.fingers(row[4],row,5,row[11],row[12],row[13]);c.run(dry);ms+=1;}
+        else if(!pipe&&row.len()==11&&row[1]>=0&&row[1]<4){int on=row[1];if(last>=0&&last!=on&&last!=row[7]){f.bows(last,0,0,row[6]);}if(also>=0&&also!=on&&also!=row[7]){f.bows(also,0,0,row[6]);}f.stops(on,row[2],row[3]);f.bows(on,row[4],row[5],row[6]);if(row[7]>=0&&row[7]<4){f.stops(row[7],row[8],row[9]);f.bows(row[7],row[4],row[10],row[6]);}last=on;also=row[7];f.run(dry);ms+=1;}
+        row=new List<int>();}
+    return dry;}
+// So many players in place of one: each up to 45 ms behind, and drifting back and forth by a few more over some seconds.
+List<int> many_(List<int> one,int players,int seed){int n=one.len();List<int> o=new List<int>(n+4800,0);Lot l=new Lot{seed:seed};for(int k=0;k<players;k+=1){int late=times(l.next(),S_RATE*45/1000*16);int swing=times(l.next(),S_RATE*5/1000*16)+S_RATE/1000*16;int turn=S_RATE*2+times(l.next(),S_RATE*4);int from=times(l.next(),turn);int loud=qn(80,100)+times(l.next(),qn(40,100));
+        int d=0;for(int i=0;i<n;i+=1){if(i%64==0){d=late+times(q_sin(q_mul(2*PI_,q_div((i+from)%turn,turn))),swing);}int at=i*16-d;if(at<0){continue;}int a=at/16;int b=at%16;if(a+1>=n){break;}o[i]=o[i]+times((one[a]*(16-b)+one[a+1]*b)/16,loud);}}return o;}
+int main(){List<Tainted> a=args(1,16,32);if(a.len()<1){return 2;}int most=16000;if(let v=validate_range(a[0],100,19000)){most=v;}
+    if(let d=host_start_directory("read")){if(let vs=dir_read(d,"violin-said-112.txt",16777216)){if(let cs=dir_read(d,"clarinet-said-112.txt",16777216)){
+        List<int> v=played_(vs,most,false);List<int> c=played_(cs,most,true);Church h=hamer(FOUND);List<int> left=new List<int>();List<int> right=new List<int>();
+        // Where each lot sits, metres, as lib/platform seats them; and a seat in the stalls, 21 m back, 3 left of the middle.
+        for(int part=0;part<3;part+=1){int x=-qn(42,10);int y=qn(15,10);int z=qn(11,10);List<int> dry=v;if(part==PART_VN1){dry=many_(v,14,31);}if(part==PART_VN2){x=-qn(20,10);y=-qn(10,10);dry=many_(v,12,77);}if(part==PART_CL){x=-qn(11,10);y=-qn(54,10);z=qn(13,10);dry=many_(c,2,5);}
+            Clap k=h.claps(x,y,z,-q_int(1),q_int(21),qn(2,10),30000,11+part);List<int> el=new List<int>();List<int> er=new List<int>();k.sounds(el,er,9+part);List<int> ol=new List<int>();List<int> or_=new List<int>();fold(dry,el,er,ol,or_);for(int i=0;i<(most+2200)*48;i+=1){if(part==0){left.push(ol[i]);right.push(or_[i]);}else{left[i]=left[i]+ol[i];right[i]=right[i]+or_[i];}}}
+        for(int i=0;i<left.len();i+=1){println($"{q_to(left[i],1000000)} {q_to(right[i],1000000)}");}return 0;}}}
+    println("no such file");return 1;}

@@ -64,12 +64,14 @@ These are the [materials library's](../keel-materials/README.md) figures. Walnut
 
 ## Egypt and Palestine, about 1917
 
-Sixty-nine pieces for the houses, cafes, offices, wards, schools, shops, camps, horse lines, a railway station and the wells of the Middle Eastern campaign, asked for in the same way, two kinds of room to put them in, and open country.
+Eighty-six pieces for the houses, cafes, offices, wards, schools, shops, camps, horse lines, a railway station, the wells, a field dressing station and the army's workshops at Beersheba, all of the Middle Eastern campaign, asked for in the same way, four kinds of room to put them in, and open country.
 
 ```java
 Room r = stone_room(dimensions(5200, 3300, 4600), FLOOR_FLAGS, 0xE6DECD);      // limewash, barred windows; or FLOOR_EARTH
 Room o = open_country(true);                                                    // bare ground at evening, a round table dug in it
 Room c = cafe_room(dimensions(5600, 3500, 4600));                               // cement tiles, a painted dado
+Room p = press_room();                                                          // limewash, a deal roof on trusses
+Room l = lean_to(true);                                                         // rough stone, open bays, falling rafters; false: plaster, the other way about
 furnish(r, divan().measuring(3700, 760, 960).covered(wool_cover().coloured(0x8A4436)), 0, 1800, 0);
 furnish(r, roorkhee_chair().of_wood(teak_wood()), 250, 350, 32);
 println(roorkhee_chair().piece().rests);                                        // what its form and size rest on
@@ -84,6 +86,8 @@ println(roorkhee_chair().piece().rests);                                        
 | Horse lines and signals | `field_forge` `anvil` `horse_trough` `troopers_saddle` `heliograph` `field_telephone` |
 | At the station | `ticket_window` `ticket_rack` `ticket_dater` `morse_receiver` `telegraph_table` `station_clock` `station_bench` `luggage_trolley` `platform_scales` |
 | At the wells | `sakiya` (a water wheel turned by a camel) `water_cart` `well_bucket` `round_jar` |
+| Field dressing station | `operating_table` `instrument_case` `medical_pannier` `thomas_splint` `sand_cart` `camel_litters` |
+| Workshops at Beersheba | `type_cabinet` `wire_stitcher` `press_room_table` `board_counter` `glazed_cupboard` `process_camera` `cylinder_press` `tailors_sewing_machine` `coat_rail` `cobblers_table` `pair_of_boots` |
 | Wards | `iron_bedstead` `stretcher` `stretcher_trestle` `washstand` `bedside_box` `ward_screen` |
 | Schools and shops | `school_form` `schoolmasters_table` `school_desk` `blackboard` `shop_counter` `grain_sack` |
 | Of palm rib | `palm_crate` `palm_bed` |
@@ -94,13 +98,34 @@ println(roorkhee_chair().piece().rests);                                        
 
 ![A small station: bench, barrow, scales, ticket window, telegraph table, clock and tickets](images/station.jpg)
 
-![At the wells of Beersheba: the wheel, a trough, a captured Turkish water cart, jars and a bucket](images/wells.jpg)
+![At the wells of Beersheba: the wheel, a trough, a captured Turkish water cart, a jar and a bucket](images/wells.jpg)
+
+![A field dressing station: table, instruments, panniers, splint, stretcher, sand cart and camel litters](images/dressing-station.jpg)
+
+**Three real rooms.** The press of the *Desert* newspaper, the army's tailors and its boot makers were photographed at Beersheba between 1914 and 1917. These are drawn from those photographs, and seen from where the photographer stood. [PERIOD.md](PERIOD.md#workshops-at-beersheba) says what is left out.
+
+![The press of the Desert newspaper, Beersheba: type cabinet, stitcher, counter, camera, cupboard and the Optima press](images/press-room.jpg)
+
+![The military tailors, Beersheba: treadle sewing machines along a rough stone wall](images/tailors.jpg)
+
+![The army boot makers, Beersheba: low tables and box seats in a lean-to](images/boot-makers.jpg)
+
+**The wheel turns.** `sakiya()` stands still, like any other piece. To turn it, ask for its moving parts:
+
+```java
+Waterwheel w = waterwheel(FOR_GAMES);
+Carved now = w.at(turn, true);              // one mesh, the camel's bar so far round: WHOLE_TURN is once
+int u = w.upright_turn(turn);               // or move w.flat, w.upright and w.pot yourself: flat_at(), axle_at(),
+List<Hung> l = w.pots(turn);                // and where each pot hangs, and how far it has tipped
+```
+
+`programs/wheel_film.cap` films it. There is no camel to pull it, and no water in the pots.
 
 **The round table is dug, not built.** At Shellal in May 1917, five months before the charge at Beersheba, a trooper of the 3rd Light Horse Regiment wrote "Note round table" on a photograph of four men at their evening meal. They sit on the ground with their legs in a ring dug round it, and the table is the earth left standing in the middle. `dug_table()` is that. Stand it at minus its height and its rim is flush with the floor; ask for it broader than three metres and it is the ground of a whole scene.
 
 ![A hotel terrace in Cairo](images/hotel-terrace.jpg)
 
-**Every piece says how far to trust it.** Eighteen take their size from a recorded object, four more in part; twenty-four are drawn from photographs, most of them taken in Egypt and Palestine between 1903 and 1918; twelve follow a description of the kind; eleven are supposed outright. [PERIOD.md](PERIOD.md) lists each with its source. The rooms are supposed throughout.
+**Every piece says how far to trust it.** Twenty-two take their size from a recorded object, five more in part; thirty-six are drawn from photographs, most of them taken in Egypt and Palestine between 1903 and 1918; twelve follow a description of the kind; eleven are supposed outright. [PERIOD.md](PERIOD.md) lists each with its source. The rooms are supposed, but for the three workshops at Beersheba.
 
 `.in_style()` does nothing to these, and `.of_wood()` changes only what is plain timber. Pieces of shell, metal, clay or palm give no weight and no strength, and nor does `upright_piano()`. `open_piano()` shows the works of the same piano, and [it can be dropped from a third floor](PERIOD.md#dropping-it).
 
@@ -163,7 +188,7 @@ The C back end draws the same pictures, bit for bit, about three times faster. T
 
 - **Colours, ring widths, pores and flecks are by eye.** No board was measured.
 - **All of Keel barely fits in one program with this.** One program may hold 250,000 syntax nodes, and everything together is within a few hundred of that. `check.sh` therefore builds three: the furniture with the ships and people, the furniture with the physics, and those without the furniture. Every two files meet in one of them. The two with furniture have about 41,000 and 58,000 nodes to spare. A program that needs furniture, people and physics at once must leave something out.
-- **Only the twenty-five pieces drawn from photographs, the bedstead, the ticket dater and the Morse receiver have been compared with a photograph,** and by eye. The rooms are plain, and the window looks out on plain brightness.
+- **Only the thirty-eight pieces drawn from photographs, the bedstead, the ticket dater, the Morse receiver, the operating table, the instrument case and the splint have been compared with a photograph,** and by eye. The rooms are plain, and the window looks out on plain brightness.
 - Joints are not cut: parts run into each other. `weight()` counts the timber in a joint twice, and leaves out coverings and metal.
 - Cloth is drawn, not simulated: cushions do not dent, and nothing opens.
 - Light through a clear window, glass and caustics are left out. Smoothing takes out some true detail in shadows and leaves patches where few samples agree, plainly in the floor's glare in the sitting and dining rooms. More samples lessen both.
@@ -171,6 +196,6 @@ The C back end draws the same pictures, bit for bit, about three times faster. T
 
 ## Checks
 
-`research/keel-furniture/check.sh`, after `make native`: 208 pieces stand on the floor and measure what was asked to within 25 mm; the timber of 52 is closed; the short ways of asking equal the long one; the ray tree agrees with trying every triangle on 3,000 rays; a shelf's strength and give agree with sums by hand; the sixty-nine period pieces pass the same tests at five sizes and levels of detail, and each says what it rests on; the room sets fit every room of Beersheba; six wrong programs are refused; and it builds in one program with the ships, people and materials, and in another with the physics.
+`research/keel-furniture/check.sh`, after `make native`: 208 pieces stand on the floor and measure what was asked to within 25 mm; the timber of 52 is closed; the short ways of asking equal the long one; the ray tree agrees with trying every triangle on 3,000 rays; a shelf's strength and give agree with sums by hand; the eighty-six period pieces pass the same tests at five sizes and levels of detail, and each says what it rests on; the room sets fit every room of Beersheba; six wrong programs are refused; and it builds in one program with the ships, people and materials, and in another with the physics.
 
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies.

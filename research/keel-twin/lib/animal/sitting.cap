@@ -1,0 +1,43 @@
+// Keel library: animal/sitting. A horse sitting down like a dog, with its nose at a table.
+//
+//   Bones b=sitting_down(horse,565);      565: how high its lips are held, mm
+//   Portrait p=bodied(horse,b,10,420,roots());  rested_on_ground(p.s);  bound(p.s);
+//
+// After a photograph: Palestine, about 1918, Australian War Memorial P00812.015, a light horseman and his horse at a meal. In it the
+// rump is on the ground, the hind feet come forward with their soles showing, the forelegs are straight, the neck is almost level and
+// the head hangs down to the cloth. Those are the photograph's; the angles here are judged by eye from it, not measured.
+// Every bone keeps its length. The trunk is tipped until the straight forelegs just reach the ground, and the neck until the lips do the table.
+const int LOWEST_TIP=20;const int HIGHEST_TIP=62;
+int level_leg_(int along,int up){return m_isqrt(m_max(along*along-up*up,0));}
+// How high the lowest flesh of the hindquarters hangs: under the buttock, the thigh and the croup.
+int rump_low_(Bones b){int t=b.h.trunk;int a=b.rump(527,1364,0).y-150*t/1000;a=m_min(a,b.rump(758,1240,0).y-74*t/1000);a=m_min(a,b.rump(790,1330,0).y-50*t/1000);return m_min(a,b.rump(700,1370,0).y-120*t/1000);}
+P3 stepped_(P3 a,int angle,int long_){return p3(a.x-long_*sin_fine(angle)/16384,a.y-long_*cos_fine(angle)/16384,a.z);}
+struct Reach_ { int cannon;int radius;int humerus;int pastern;int coffin;int fetlock; }
+Reach_ fore_reach_(Horse h){int L=h.leg;int p=h.by(121*L/1000,FIT_PASTERN);int c=76*L/1000;return new Reach_{cannon:h.by(290*L/1000,FIT_CANNON),radius:h.by(445*L/1000,FIT_RADIUS),humerus:h.by(288*h.trunk/1000*h.growth.arm/1000,FIT_HUMERUS),pastern:p,coffin:c,fetlock:c+p*cos_fine(deg(38))/16384};}
+P3 shoulder_(Bones b,int side){Horse h=b.h;P3 r=b.body(-492,1500,82*side);P3 a=stepped_(r,b.pitch+deg(17)-h.fit[FIT_SLOPE]*65536/3600,h.by(488*h.trunk/1000,FIT_BLADE));a.z=158*side*h.trunk/1000*h.kind.wide/1000;return a;}
+const int SAT_LEAN=15;                                // degrees the straight forelegs lean ahead
+Leg sat_fore_(Bones b,int foot){
+    Horse h=b.h;int side=1;if(foot==RF){side=-1;}Reach_ q=fore_reach_(h);P3 root=b.body(-492,1500,82*side);P3 a=shoulder_(b,side);int zf=136*side*h.trunk/1000*h.kind.wide/1000;
+    int straight=q.radius+q.cannon;int ey=q.fetlock+straight*cos_fine(deg(SAT_LEAN))/16384;int down=m_clamp(a.y-ey,q.humerus*15/100,q.humerus);P3 e=p3(a.x+level_leg_(q.humerus,down),a.y-down,150*side*h.trunk/1000*h.kind.wide/1000);
+    P3 knee=stepped_(e,deg(SAT_LEAN),q.radius);knee.z=(zf*2+e.z)/3;P3 fet=stepped_(knee,deg(SAT_LEAN),q.cannon);fet.z=zf;P3 cof=stepped_(fet,deg(38),q.pastern);cof.z=zf;
+    return new Leg{root:root,a:a,b:e,c:knee,d:fet,e:cof,tip:0,cannon:deg(SAT_LEAN),down:true,load:24000,short_:m_max(cof.y-q.coffin,0)};
+}
+Leg sat_hind_(Bones b,int foot){
+    Horse h=b.h;int side=1;int more=0;if(foot==RH){side=-1;more=34;}int L=h.leg;P3 root=b.rump(527,1364+h.fit[FIT_HIP],118*side);int wide=h.trunk*h.kind.wide/1000;
+    int fem=h.by(455*h.trunk/1000,FIT_FEMUR);int tib=h.by(502*(h.trunk+L)/2000,FIT_TIBIA);int can=h.by(354*L/1000,FIT_SHANK);int pas=h.by(121*L/1000,FIT_HIND_PASTERN);
+    // The thigh lies forward beside the belly, the gaskin comes back under it, and the leg from the hock down lies along the ground.
+    P3 st=stepped_(root,deg(104),fem);st.z=(268+more)*side*wide/1000;int hy=70*L/1000;P3 ho=p3(st.x+level_leg_(tib,st.y-hy),hy,(276+more)*side*wide/1000);int fy=52*L/1000;P3 fe=p3(ho.x-level_leg_(can,hy-fy),fy,(292+more)*side*wide/1000);
+    P3 co=stepped_(fe,deg(100),pas);co.z=(300+more)*side*wide/1000;return new Leg{root:root,a:root,b:st,c:ho,d:fe,e:co,tip:-deg(62),cannon:deg(87),down:true,load:9000,short_:0};
+}
+export Bones sitting_down(Horse h,int lips){
+    Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);b.tuck=deg(26);b.wind=0;Reach_ q=fore_reach_(h);
+    // Tip the trunk until the upper arm, hanging from the shoulder, comes to the top of a straight leg.
+    int want=q.fetlock+(q.radius+q.cannon)*cos_fine(deg(SAT_LEAN))/16384+q.humerus*22/100;int lo=deg(LOWEST_TIP);int hi=deg(HIGHEST_TIP);for(int i=0;i<12;i+=1){int m=(lo+hi)/2;b.pitch=m;b.rise=0;b.rise=-rump_low_(b);if(shoulder_(b,1).y<want){lo=m;}else{hi=m;}}
+    List<Leg> l=new List<Leg>();for(int f=0;f<4;f+=1){if(f<LH){l.push(sat_fore_(b,f));}else{l.push(sat_hind_(b,f));}}b.legs=l;
+    b.nose=deg(80);lo=deg(-50);hi=deg(60);for(int i=0;i<12;i+=1){int m=(lo+hi)/2;b.neck=m;if(lips_(b).y<lips){lo=m;}else{hi=m;}}
+    b.saddle=b.body(-190,1500,0);int out_=290*h.trunk/1000*h.kind.wide/1000+30;P3 s=b.body(-250,1010,0);b.near_iron=p3(s.x,s.y,out_);b.off_iron=p3(s.x,s.y,-out_);b.poll=neck_at(b,65536);b.bit=in_head(b,470,118,0);return b;
+}
+export P3 lips_(Bones b){return in_head(b,606,125,0);}
+// What would hang below the ground lies on it: the tail spreads out behind, and flesh flattens where it bears.
+export void rested_on_ground(Scene s){
+    for(int i=0;i<s.pos.len();i+=3){int y=s.pos[i+1];int mat=(s.col[i/3]>>24)&255;if(mat==MANE){int lock=i/(6*12);int least=6+dice(lock,3)*34/1023;if(y<least){int under=least-y;s.pos[i]=s.pos[i]+under*7/10;s.pos[i+2]=s.pos[i+2]+(s.pos[i+2]*7/10+(dice(lock/9,4)-511)*160/1023)*under/700;s.pos[i+1]=m_max(least-under/30,4);s.nor[i]=s.nor[i]/3;s.nor[i+1]=15000;s.nor[i+2]=s.nor[i+2]/3;}}else if(y<2){s.pos[i+1]=2;}}}

@@ -8,15 +8,15 @@
 // hides from it, so that recesses are dark and undersides take the colour of the sea. That is measured shadow, not a guess from
 // the picture. The sea is water/sea: a level plane with the slope and roughness of real waves at every point, reflecting
 // a second view of the ship from beneath.
-export struct Weather { P3 sun;int sun_rgb;int high;int low;int haze;int clouds;int wind;int towards; }             // directions 1/16384, colours 0xRRGGBB, wind in cm/s and the way it blows in 1/4096 turns
-export Weather fair(){return new Weather{sun:p_unit(p3(-5200,9000,-11000)),sun_rgb:0xFFF1DC,high:0x3F72B0,low:0xBFD3E2,haze:18000000,clouds:480,wind:750,towards:700};}
+export struct Daylight { P3 sun;int sun_rgb;int high;int low;int haze;int clouds;int wind;int towards; }             // directions 1/16384, colours 0xRRGGBB, wind in cm/s and the way it blows in 1/4096 turns
+export Daylight fair(){return new Daylight{sun:p_unit(p3(-5200,9000,-11000)),sun_rgb:0xFFF1DC,high:0x3F72B0,low:0xBFD3E2,haze:18000000,clouds:480,wind:750,towards:700};}
 const int SKIES=14;const int SKY_MAP=640;const int SUN_MAP=2600;
 export struct Wake { Form f;int speed; }          // speed in mm/s: how much white water she makes
 export struct Lamp { P3 way;Sight map;int size; }
 export struct Hue { int r;int g;int b; }                 // light, 4096 is a white surface in full sun
 // Square root in a table and two divisions, where core/mesh's takes thirty-one steps. Within one part in 60,000.
 export struct Roots { List<int> t;
-    int of(int n){if(n<256){return self.t[m_max(n,0)*256]/256;}int k=0;int m=n;if(m>=(1<<32)){m=m>>32;k+=16;}if(m>=(1<<16)){m=m>>16;k+=8;}if(m>=(1<<8)){m=m>>8;k+=4;}if(m>=(1<<4)){m=m>>4;k+=2;}if(m>=(1<<2)){k+=1;}
+    int of(int n){if(n<256){return self.t[m_max(n,0)*256]/4096;}int k=0;int m=n;if(m>=(1<<32)){m=m>>32;k+=16;}if(m>=(1<<16)){m=m>>16;k+=8;}if(m>=(1<<8)){m=m>>8;k+=4;}if(m>=(1<<4)){m=m>>4;k+=2;}if(m>=(1<<2)){k+=1;}
         // n is in [4^k, 4^(k+1)): look up its top sixteen bits, then one step of Newton's.
         int top=0;if(k>=7){top=n>>(2*k-14);}else{top=n<<(14-2*k);}int r=self.t[top];if(k>=7){r=r<<(k-7);}else{r=r>>(7-k);}r=r/256;if(r<1){return 1;}return (r+n/r)/2;}
     P3 unit(int x,int y,int z){int l=m_max(self.of(x*x+y*y+z*z),1);return p3(x*16384/l,y*16384/l,z*16384/l);}
@@ -24,7 +24,7 @@ export struct Roots { List<int> t;
 export Roots roots(){List<int> t=new List<int>();for(int i=0;i<65536;i+=1){t.push(m_isqrt(i*65536));}return new Roots{t:t};}
 const int DOME_W=1024;const int DOME_H=256;       // the sky, painted once and looked up for every reflection and for haze
 export struct Studio {
-    Scene s;Weather sky;Lamp sun;List<Lamp> skies;Hue high;Hue low;Hue sunlight;Roots root;Sea sea;List<int> mirrored;List<int> tone;List<int> dome;Hue h1;Hue h2;Hue h3;P3 was;P3 was_n;int was_open;int run_;
+    Scene s;Daylight sky;Lamp sun;List<Lamp> skies;Hue high;Hue low;Hue sunlight;Roots root;Sea sea;List<int> mirrored;List<int> tone;List<int> dome;Hue h1;Hue h2;Hue h3;P3 was;P3 was_n;int was_open;int run_;
     // Shadow: is this place, a little off its surface, nearer the lamp than all else on the ray? Four looks a sample apart.
     int seen_by(Lamp q,P3 p,P3 n,int soft){
         Lens l=q.map.l;int off=l.wide/l.w*2+40;int x=p.x+n.x*off/16384-l.eye.x;int y=p.y+n.y*off/16384-l.eye.y;int z=p.z+n.z*off/16384-l.eye.z;
@@ -35,7 +35,7 @@ export struct Studio {
     }
     // The sky in a direction (1/16384).
     void sky_at(P3 d,Hue out_,bool sun){
-        Weather w=self.sky;int e=m_max(d.y,0);int k=16384-e;k=k*k/16384;k=k*k/16384;k=m_min(k*11/10,16384);
+        Daylight w=self.sky;int e=m_max(d.y,0);int k=16384-e;k=k*k/16384;k=k*k/16384;k=m_min(k*11/10,16384);
         int r=self.high.r+(self.low.r-self.high.r)*k/16384;int g=self.high.g+(self.low.g-self.high.g)*k/16384;int b=self.high.b+(self.low.b-self.high.b)*k/16384;
         int near=(d.x*w.sun.x+d.y*w.sun.y+d.z*w.sun.z)/16384;if(near>0){int q=near*near/16384;q=q*q/16384;int z=q*q/16384;z=z*z/16384;int add=q/40+z/14;r+=add*2;g+=add*17/10;b+=add*13/10;if(sun&&near>16374){r+=20000;g+=19000;b+=17000;}}
         if(e>500&&w.clouds>0){ // cloud on a sheet two kilometres up, thinning towards the horizon
@@ -128,7 +128,7 @@ export struct Studio {
 }
 export P3 ray(Lens l,int x,int y){int a=(x*2+1-l.w)*EYE/2/l.focal;int b=(l.h-1-y*2)*EYE/2/l.focal;return p3(l.ahead.x+(l.right.x*a+l.up.x*b)/EYE,l.ahead.y+(l.right.y*a+l.up.y*b)/EYE,l.ahead.z+(l.right.z*a+l.up.z*b)/EYE);}
 // Light to a number on the screen: a gentle shoulder so that nothing burns out, then the square root the eye expects.
-int tone_of(int c){int x=m_max(c,0)*11/10;x=x*(4096+x/7)/(4096+x*6/10);return m_min(m_isqrt(m_min(x,4096)*4096)*255/4096,255);}
+int tone_in(int c){int x=m_max(c,0)*11/10;x=x*(4096+x/7)/(4096+x*6/10);return m_min(m_isqrt(m_min(x,4096)*4096)*255/4096,255);}
 Hue hue_of(int rgb){int r=(rgb>>16)&255;int g=(rgb>>8)&255;int b=rgb&255;return new Hue{r:r*r/16,g:g*g/16,b:b*b/16};}
 // Smooth noise, 0 to 1000, with bumps this many millimetres across.
 export int drift(int x,int z,int size){
@@ -136,8 +136,8 @@ export int drift(int x,int z,int size){
     int a=speck(i,j);int b=speck(i+1,j);int c=speck(i,j+1);int d=speck(i+1,j+1);int e=a+(b-a)*f/1024;int h=c+(d-c)*f/1024;return e+(h-e)*g/1024;
 }
 int speck(int i,int j){int h=((i&0xFFFFF)*374761+(j&0xFFFFF)*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*65599)&0x3FFFFFFF;return (h>>7)%1001;}
-Lamp lamp(Scene s,P3 way,int n){P3 mid=p_mix(s.lo,s.hi,1,2);int across=m_len(p_sub(s.hi,s.lo))*104/100;P3 eye=p3(mid.x+way.x*(across/16)/1024,mid.y+way.y*(across/16)/1024,mid.z+way.z*(across/16)/1024);return new Lamp{way:way,map:sight(s,flat_lens(eye,mid,across,n,n)),size:n};}
-export Studio studio(Scene s,Weather w){
+export Lamp lamp(Scene s,P3 way,int n){P3 mid=p_mix(s.lo,s.hi,1,2);int across=m_len(p_sub(s.hi,s.lo))*104/100;P3 eye=p3(mid.x+way.x*(across/16)/1024,mid.y+way.y*(across/16)/1024,mid.z+way.z*(across/16)/1024);return new Lamp{way:way,map:sight(s,flat_lens(eye,mid,across,n,n)),size:n};}
+export Studio studio(Scene s,Daylight w){
     List<Lamp> l=new List<Lamp>();for(int i=0;i<SKIES;i+=1){int y=16384*(2*i+1)/(2*SKIES);int out_=m_isqrt(16384*16384-y*y);int a=i*1565+200;l.push(lamp(s,p3(out_*m_cos(a)/16384,y,out_*m_sin(a)/16384),SKY_MAP));}   // spread evenly over the sky by the golden angle
-    List<int> tone=new List<int>();for(int i=0;i<8192;i+=1){tone.push(tone_of(i));}Hue sun=hue_of(w.sun_rgb);sun.r=sun.r*21/10;sun.g=sun.g*21/10;sun.b=sun.b*21/10;Studio st=new Studio{s:s,sky:w,sun:lamp(s,w.sun,SUN_MAP),skies:l,high:hue_of(w.high),low:hue_of(w.low),sunlight:sun,root:roots(),sea:sea(w.wind,w.towards),mirrored:new List<int>(),tone:tone,dome:new List<int>(),h1:hue_of(0),h2:hue_of(0),h3:hue_of(0),was:p3(0,0,0),was_n:p3(0,0,0),was_open:0,run_:0};st.paint_dome();return st;
+    List<int> tone=new List<int>();for(int i=0;i<8192;i+=1){tone.push(tone_in(i));}Hue sun=hue_of(w.sun_rgb);sun.r=sun.r*21/10;sun.g=sun.g*21/10;sun.b=sun.b*21/10;Studio st=new Studio{s:s,sky:w,sun:lamp(s,w.sun,SUN_MAP),skies:l,high:hue_of(w.high),low:hue_of(w.low),sunlight:sun,root:roots(),sea:sea(w.wind,w.towards),mirrored:new List<int>(),tone:tone,dome:new List<int>(),h1:hue_of(0),h2:hue_of(0),h3:hue_of(0),was:p3(0,0,0),was_n:p3(0,0,0),was_open:0,run_:0};st.paint_dome();return st;
 }

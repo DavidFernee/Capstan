@@ -43,8 +43,9 @@ export const int MAX_TRI=400000;
 export const int MAX_VERT=65535;
 // Eighteen integers per triangle: group, material, rgb, then x y z u v per corner.
 // Group 0 is flat shaded; corners with equal position and equal group share a normal.
-export struct Soup { List<int> t; int next; bool bad; }
-export Soup soup(){return new Soup{t:new List<int>(),next:1,bad:false};}
+// What is drawn as LIVING keeps in place of its colour where in `paint` its own six numbers begin: a colour and a normal for each corner.
+export struct Soup { List<int> t; int next; bool bad; List<int> paint; }
+export Soup soup(){return new Soup{t:new List<int>(),next:1,bad:false,paint:new List<int>()};}
 export int group(Soup s){s.next+=1;return s.next;}
 export void corner(Soup s,P3 p,int u,int v){
     if(m_abs(p.x)>MAX_POS||m_abs(p.y)>MAX_POS||m_abs(p.z)>MAX_POS){s.bad=true;}
@@ -127,8 +128,9 @@ export void tube(Soup s,int mat,int rgb,P3 a,P3 b,int ra,int rb,int sides,bool c
 // the circumference and one turn in seven radii along; v is the true radius in
 // 1/16 mm. Bodies finer than 10 mm would lose their round section to
 // millimetre rounding, so those are built at 10 mm and drawn at the true size.
-export void rope(Soup s,P3 a,P3 b,int r,int sag,int rgb){
-    int n=1;if(sag>0){n=8;}
+export void rope(Soup s,P3 a,P3 b,int r,int sag,int rgb){int n=1;if(sag>0){n=8;}rope_in(s,a,b,r,sag,n,rgb);}
+// In so many lengths, for one that will be bent.
+export void rope_in(Soup s,P3 a,P3 b,int r,int sag,int n,int rgb){
     int body=m_max(r,10);int pitch=r*7;int gone=0;
     for(int i=0;i<n;i+=1){
         P3 p=p_mix(a,b,i,n);P3 q=p_mix(a,b,i+1,n);
@@ -238,27 +240,32 @@ export int oct16(int x,int y,int z){
     }
     return (a&65535)|((b&65535)<<16);
 }
+// And back, about as long as 32767.
+export P3 from_oct(int n){int a=short_of(n&65535);int b=short_of((n>>16)&65535);int y=32767-m_abs(a)-m_abs(b);if(y<0){int c=32767-m_abs(b);int d=32767-m_abs(a);if(a<0){c=-c;}if(b<0){d=-d;}a=c;b=d;}return p3(a,y,b);}
 // Reduce an area vector to at most 31 bits a component before the division.
 export int oct_of(int x,int y,int z){
     int big=m_max(m_abs(x),m_max(m_abs(y),m_abs(z)));
     int k=0;for(int i=0;i<40;i+=1){if((big>>k)>1000000000){k+=1;}}
     return oct16(x>>k,y>>k,z>>k);
 }
-export Mesh? compile_mesh(Soup s){
+// The normal at each corner, to about a twentieth of a degree (what is finer no eye would find, and it would be half of what is sent), worked out over a whole part before it is cut up, so that no cut can be seen. A corner of a triangle with no area has none.
+export struct Shaded { List<int> normal;List<int> gone;int dropped; }
+export Shaded? shade_soup(Soup s){
     int n=s.t.len()/18;
     if(s.bad||n<1||n>MAX_TRI||s.t.len()!=n*18){return none;}
-    // Pass 1: accumulate area vectors by (position, group).
+    // Accumulate area vectors by (position, group).
     int size=table_size(n*3);
     List<int> slot=new List<int>(size,-1);List<int> key=new List<int>();
     List<int> sum=new List<int>();List<int> owner=new List<int>();
-    int dropped=0;
+    Shaded r=new Shaded{normal:new List<int>(),gone:new List<int>(),dropped:0};
     for(int i=0;i<n;i+=1){
         int o=i*18;
         int ax=s.t[o+3];int ay=s.t[o+4];int az=s.t[o+5];
         int ux=s.t[o+8]-ax;int uy=s.t[o+9]-ay;int uz=s.t[o+10]-az;
         int vx=s.t[o+13]-ax;int vy=s.t[o+14]-ay;int vz=s.t[o+15]-az;
         int nx=uy*vz-uz*vy;int ny=uz*vx-ux*vz;int nz=ux*vy-uy*vx;
-        if(nx==0&&ny==0&&nz==0){dropped+=1;for(int k=0;k<3;k+=1){owner.push(-1);}continue;}
+        if(nx==0&&ny==0&&nz==0){r.dropped+=1;r.gone.push(1);for(int k=0;k<3;k+=1){owner.push(-1);}continue;}
+        r.gone.push(0);
         int g=s.t[o];
         for(int k=0;k<3;k+=1){
             int q=o+3+k*5;
@@ -280,16 +287,23 @@ export Mesh? compile_mesh(Soup s){
             owner.push(found);
         }
     }
-    // Pass 2: weld complete vertices and emit indices.
+    for(int i=0;i<owner.len();i+=1){int w=owner[i];int o=i/3*18;if(w<0){r.normal.push(0);}else if(s.t[o+1]==LIVING){r.normal.push(roughly_(s.paint[s.t[o+2]+i%3*2+1]));}else{r.normal.push(roughly_(oct_of(sum[w*3],sum[w*3+1],sum[w*3+2])));}}
+    return r;
+}
+// To the nearest thirty-second towards nought, so that no half ever becomes -32768, which is not a direction.
+int roughly_(int n){int a=short_of(n&65535)/32;int b=short_of((n>>16)&65535)/32;return ((a*32)&65535)|(((b*32)&65535)<<16);}
+int short_of(int v){if(v>32767){return v-65536;}return v;}
+// Weld complete vertices and emit indices, for the triangles named: all of one tile.
+export Mesh? weld(Soup s,Shaded d,List<int> which){
     Mesh m=new Mesh{pos:new List<int>(),attr:new List<int>(),index:new List<int>(),
-        lo:p3(MAX_POS,MAX_POS,MAX_POS),hi:p3(-MAX_POS,-MAX_POS,-MAX_POS),soup_vertices:n*3,dropped:dropped};
-    List<int> seen=new List<int>(size,-1);
-    for(int i=0;i<n;i+=1){
-        if(owner[i*3]<0){continue;}
-        int o=i*18;int rgbm=((s.t[o+2]>>16)&255)|(s.t[o+2]&0xFF00)|((s.t[o+2]&255)<<16)|(s.t[o+1]<<24);
+        lo:p3(MAX_POS,MAX_POS,MAX_POS),hi:p3(-MAX_POS,-MAX_POS,-MAX_POS),soup_vertices:which.len()*3,dropped:0};
+    int size=table_size(which.len()*3);List<int> seen=new List<int>(size,-1);
+    for(int j=0;j<which.len();j+=1){
+        int i=which[j];if(d.gone[i]==1){m.dropped+=1;continue;}
+        int o=i*18;
         for(int k=0;k<3;k+=1){
-            int q=o+3+k*5;int w=owner[i*3+k];
-            int nn=oct_of(sum[w*3],sum[w*3+1],sum[w*3+2]);
+            int tint=s.t[o+2];if(s.t[o+1]==LIVING){tint=s.paint[tint+k*2];}int rgbm=((tint>>16)&255)|(tint&0xFF00)|((tint&255)<<16)|(s.t[o+1]<<24);
+            int q=o+3+k*5;int nn=d.normal[i*3+k];
             int uv=s.t[q+3]|(s.t[q+4]<<16);
             int x=s.t[q];int y=s.t[q+1];int z=s.t[q+2];
             int h=mix_hash(mix_hash(mix_hash(mix_hash(mix_hash(mix_hash(29,x),y),z),nn),uv),rgbm)&(size-1);
@@ -309,19 +323,48 @@ export Mesh? compile_mesh(Soup s){
             m.index.push(found);
         }
     }
-    if(m.index.len()<3){return none;}
     return m;
 }
+// A part in one piece.
+export Mesh? compile_mesh(Soup s){
+    if(let d=shade_soup(s)){List<int> all=new List<int>();for(int i=0;i<s.t.len()/18;i+=1){all.push(i);}
+        if(let m=weld(s,d,all)){if(m.index.len()<3){return none;}return m;}}
+    return none;
+}
+// Tiles: a part is halved across its longest side until each piece is small enough, so that what is out of sight can be left out and what is
+// far can be drawn plainer, piece by piece. The cut goes by the middles of triangles, which keep their order inside a tile. 16-bit indices
+// allow 65,535 vertices, so no tile may pass 20,000 triangles. A thing that bends is not cut by place, only by number.
+export const int TILE=9000;
+export List<List<int>> tiles(Soup s,bool bends){
+    List<List<int>> out=new List<List<int>>();int n=s.t.len()/18;
+    if(bends){List<int> run=new List<int>();for(int i=0;i<n;i+=1){run.push(i);if(run.len()==20000){out.push(run);run=new List<int>();}}if(run.len()>0){out.push(run);}return out;}
+    List<List<int>> left=new List<List<int>>();List<int> all=new List<int>();for(int i=0;i<n;i+=1){all.push(i);}left.push(all);
+    while(left.len()>0){
+        List<int> t=new List<int>();if(let last=left.pop()){t=last;}
+        if(t.len()<=TILE){if(t.len()>0){out.push(t);}continue;}
+        List<int> lo=new List<int>(3,MAX_POS*3);List<int> hi=new List<int>(3,-MAX_POS*3);
+        for(int j=0;j<t.len();j+=1){for(int c=0;c<3;c+=1){int v=mid3(s,t[j],c);lo[c]=m_min(lo[c],v);hi[c]=m_max(hi[c],v);}}
+        int by=0;for(int c=1;c<3;c+=1){if(hi[c]-lo[c]>hi[by]-lo[by]){by=c;}}
+        // Half way by number, found by narrowing: the tiles then come out about equally full.
+        int a=lo[by];int b=hi[by];while(a<b){int m=down_mid(a,b);int below=0;for(int j=0;j<t.len();j+=1){if(mid3(s,t[j],by)<=m){below+=1;}}if(below*2>=t.len()){b=m;}else{a=m+1;}}
+        List<int> one=new List<int>();List<int> two=new List<int>();for(int j=0;j<t.len();j+=1){if(mid3(s,t[j],by)<=a){one.push(t[j]);}else{two.push(t[j]);}}
+        if(two.len()==0||one.len()==0){one=new List<int>();two=new List<int>();for(int j=0;j<t.len();j+=1){if(j*2<t.len()){one.push(t[j]);}else{two.push(t[j]);}}}
+        left.push(two);left.push(one);
+    }
+    return out;
+}
+int mid3(Soup s,int i,int c){return s.t[i*18+3+c]+s.t[i*18+8+c]+s.t[i*18+13+c];}
+int down_mid(int a,int b){return a+(b-a)/2;}
 // 16-bit indices allow 65,535 vertices. Parts are cut at a smoothing-group
 // boundary after 20,000 triangles, so no shared normal is ever split.
 export List<Soup> divide(List<Soup> parts){
     List<Soup> out=new List<Soup>();
     for(int i=0;i<parts.len();i+=1){
         Soup s=parts[i];int n=s.t.len()/18;
-        Soup now=soup();now.bad=s.bad;int last=-1;
+        Soup now=soup();now.bad=s.bad;now.paint=s.paint;int last=-1;
         for(int k=0;k<n;k+=1){
             int g=s.t[k*18];
-            if(now.t.len()>=20000*18&&(g!=last||g==0)){out.push(now);now=soup();now.bad=s.bad;}
+            if(now.t.len()>=20000*18&&(g!=last||g==0)){out.push(now);now=soup();now.bad=s.bad;now.paint=s.paint;}
             for(int c=0;c<18;c+=1){now.t.push(s.t[k*18+c]);}
             last=g;
         }

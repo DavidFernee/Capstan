@@ -1,0 +1,1 @@
+- Add seven runnable Capstan demos under `demos/`, including the Purser stores ledger, with headless checks, offline browser companions for five demos and a short film rendering pipeline. Propose Lookout for assisted stocktaking. The test suite now checks every demo under `--strict` and runs Windward, Purser and The Last Albatross headless on Linux.

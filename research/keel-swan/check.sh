@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-swan; mkdir -p "$N/build"; ROOT=$(pwd)
 . "$N/sources.sh"
 # What is only measured needs no theatre and no files of its own, and with them it would be over the native compiler's limit on size.
-MEASURED=""; for f in $STAGE; do case "$f" in */scenery.cap|*/playhouse.cap|*/keep.cap) ;; *) MEASURED="$MEASURED $f";; esac; done
+MEASURED=""; for f in $STAGE; do case "$f" in */scenery.cap|*/playhouse.cap|*/told.cap|*/told_skin.cap|*/keep.cap) ;; *) MEASURED="$MEASURED $f";; esac; done
 make_() { out=$1; from=$STAGE; if [ "$out" = checks ]; then from=$MEASURED; fi; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/n_$out" $from "$N/programs/$out.cap"; chmod 700 "$N/build/n_$out"; }
 bad=0
 for p in checks still look faces film; do make_ "$p"; done

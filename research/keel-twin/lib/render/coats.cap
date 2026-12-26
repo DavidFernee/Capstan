@@ -11,8 +11,9 @@ export const int HOT_METAL=44;                    // metal that has been hot
 export struct Draft { int k;int ground; }
 export Draft draft(int longest,int ground){return new Draft{k:longest/16300+1,ground:ground};}
 // frame, string: how far apart the frames and stringers stand under the skin, mm, or nought for a skin sealed smooth. matt: thousandths, from
-// gloss to dead flat. wear: how dirty she is, thousandths.
-export struct Livery { Draft d;int frame;int string_;int matt;int wear;int cell;int w;int up;int tall;List<int> top;List<int> under;List<int> side;
+// gloss to dead flat. wear: how dirty she is, thousandths. sheets: how plainly the separate panels of a sealed skin show, thousandths; sooty: how far
+// aft of the nose the engine begins to stain her, mm, or nought.
+export struct Livery { int sheets;int sooty;List<Decal> decals;Draft d;int frame;int string_;int matt;int wear;int cell;int w;int up;int tall;List<int> top;List<int> under;List<int> side;
     List<int> of(int which){if(which==FAIR_TOP){return self.top;}if(which==FAIR_UNDER){return self.under;}return self.side;}
     int high(int which){if(which==FAIR_SIDE){return self.tall;}return self.up;}
     int tone(int which,int x,int v){int i=x/self.cell;int j=v/self.cell;if(i<0||j<0||i>=self.w||j>=self.high(which)){return 1000;}List<int> a=self.of(which);return a[j*self.w+i];}
@@ -34,5 +35,19 @@ export struct Livery { Draft d;int frame;int string_;int matt;int wear;int cell;
 }
 int side_of_(P3 a,P3 b,P3 p){if((b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x)>=0){return 1;}return -1;}
 // Room for a craft so long, so far from the centreline, so tall. mm.
-export Livery livery(Draft d,int long_,int out_,int tall){int c=6*d.k;int w=long_/c+1;int u=out_/c+1;int t=tall/c+1;return new Livery{d:d,frame:0,string_:0,matt:300,wear:300,cell:c,w:w,up:u,tall:t,top:new List<int>(w*u,1000),under:new List<int>(w*u,1000),side:new List<int>(w*t,1000)};}
+export Livery livery(Draft d,int long_,int out_,int tall){int c=6*d.k;int w=long_/c+1;int u=out_/c+1;int t=tall/c+1;return new Livery{sheets:0,sooty:0,decals:new List<Decal>(),d:d,frame:0,string_:0,matt:300,wear:300,cell:c,w:w,up:u,tall:t,top:new List<int>(w*u,1000),under:new List<int>(w*u,1000),side:new List<int>(w*t,1000)};}
 export Livery plain(){return livery(draft(100,0),6,6,6);}
+export const int WELD_EDGE=69;export const int ARMOUR=45;                       // dead flat paint on plate, in a broken pattern, dusty from the ground up
+export const int TYRE=46;                         // rubber that has been on a dirt road
+// Road vehicles, all in one run of numbers. The colour of WINDOW_GLASS and LENS is the share of light that passes.
+export const int ENAMEL=80;                       // solid car paint under clear lacquer
+export const int FLAKE=81;                        // the same with metal flakes in it
+export const int WINDOW_GLASS=82;                       // a car's window: light goes both ways, and what is behind it is seen sharply
+export const int LENS=83;                         // the clear cover of a lamp
+export const int PIANO=84;                        // black gloss, and the fired black edge of glass
+export const int TRIM=85;                         // grained plastic
+export const int ALLOY=86;                        // painted and machined aluminium
+export const int LAMP_PLASTIC=87;                       // coloured lamp plastic
+export const int ROAD_TYRE=88;                       // a tyre that lives on sealed roads
+export const int UPHOLSTERY=89;                   // seat cloth, carpet and roof lining
+export const int LOOKING_GLASS=90;                // a silvered mirror

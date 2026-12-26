@@ -1,0 +1,52 @@
+// An F-35A's display at the Avalon airshow: twelve shots, 25 frames to the second.
+//   airshow_film FIRST LAST STEP SAMPLES ACROSS        writes f0000.png ...
+// The names are those of the public routine of the US Air Force's F-35A demonstration team; how each looks here is choreographed by eye. See lib/air/pose.cap.
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+const int SHOTS=12;
+// Each shot's first frame, and the end.
+List<int> cuts_(){return nums("0 100 175 312 437 612 687 817 907 1037 1122 1217 1332");}
+// Which each is: 11, the car park filling, comes first.
+List<int> order_(){return nums("11 0 1 2 3 4 5 6 7 8 9 10");}
+int burning_at(int t){if(t<50){return 0;}if(t<58){return (t-50)*70;}if(t<66){return 560-(t-58)*30;}return m_min(320+(t-66)*680/90,1000);}
+struct Take { int power;int gear;Attitude p;P3 at_;P3 run;P3 cam;P3 to;int fov;int now;int over;int cone;int flap;int tail;int aileron; }
+int framed_(int wide_mm,int far){return m_clamp(652*wide_mm/m_max(far,1000),14,900);}
+Take take_(int shot,int ms){
+    Take t=new Take{power:1000,gear:0,p:upright(),at_:p3(0,0,0),run:p3(0,0,0),cam:p3(0,0,0),to:p3(0,0,0),fov:400,now:ms/10,over:0,cone:0,flap:0,tail:0,aileron:0};int shake=ms/2;
+    if(shot==11){t.power=0;t.gear=1000;t.at_=p3(MIDST+660000,-GEAR,0);t.cam=p3(-330000+ms*2,21000+ms/3,-1190000+ms*2);t.to=p3(-560000+ms*2,0,-760000);t.fov=520;return t;}
+    if(shot<2){Departure d=departure(21678,191273,427000);d.until(20000);int off=d.off_t;int off_x=d.off_x;d=departure(21678,191273,427000);int start=off_x+MIDST+170000;t.gear=1000;t.flap=200;P3 sight=p3(0,0,0);
+        if(shot==0){t.power=burning_at(m_max(ms/10-20,0));d.until(m_max(ms-2100,0));t.cam=p3(start+22500,1500,15500);t.fov=410;t.run=p3(-d.v/250,0,0);sight=p3(-1500,700,0);}
+        else{d.until(off-3000+ms);t.cam=p3(MIDST+270000,2600,176000);t.gear=1000-m_clamp((d.t-off-1000)*10/26,0,1000);}
+        t.p.pull(d.pitch);P3 w=t.p.out_(p3(MAIN_X-15700*54/100,GEAR,0));t.at_=p3(start-d.x,d.h-w.y,0);if(d.pitch>0&&d.pitch<NOSE_UP){t.tail=-190;}else if(d.off_t>0){t.tail=-60;}
+        if(shot==1){int far=m_len(p_sub(t.cam,t.at_));t.fov=framed_(36000,far);sight=p3(m_cos(shake&4095)/50-1200,2600+m_sin((shake*3/4)&4095)/70,0);}t.to=p_add(t.at_,sight.x,sight.y,sight.z);return t;}
+    // From the crowd line, near the middle.
+    P3 crowd=p3(MIDST+60000,1800,FENCE-17000);int frame=34000;Display d=display("9000 0 0 0 4 130 1000",p3(0,0,0),0,0);
+    if(shot==2){d=display("900 0 0 0 5 125 1000 3300 29 0 0 9 125 1000 900 0 0 0 3 130 1000 9000 0 200 0 2 140 1000",p3(150000,16000,0),4,0);frame=46000;}
+    if(shot==3){d=display("400 4 0 0 14 120 1000 7000 33 0 0 24 88 1000 1100 0 180 0 6 100 1000 9000 0 0 0 5 130 1000",p3(260000,190000,30000),8,0);frame=52000;}
+    if(shot==4){d=display("9000 0 0 0 1 300 1000",p3(420000,62000,-15000),1,-14);frame=38000;}
+    if(shot==5){d=display("300 0 -160 0 5 150 1000 600 26 -4 0 12 145 1000 9000 28 0 0 17 135 1000",p3(120000,95000,-20000),3,-30);frame=36000;}
+    if(shot==6){d=display("9000 0 0 0 27 62 700",p3(135000,46000,0),28,0);frame=38000;}
+    if(shot==7){d=display("700 10 0 20 30 45 1000 9000 -2 0 58 48 30 900",p3(60000,520000,140000),48,-12);frame=36000;}
+    if(shot==8){d=display("500 0 0 0 4 185 1000 1500 0 235 0 4 185 1000 1500 0 -240 0 4 185 1000 9000 0 0 0 4 185 1000",p3(330000,72000,-10000),4,0);frame=34000;}
+    if(shot==9){d=display("900 0 0 0 3 190 800 500 0 -170 0 4 190 1000 9000 25 0 0 13 165 1000",p3(330000,118000,-60000),2,0);frame=36000;}
+    if(shot==10){d=display("900 24 0 0 8 130 1000 9000 0 150 0 1 150 1000",p3(60000,420000,20000),66,0);frame=33000;}
+    d.until(ms+10);t.p=d.p;t.at_=p_add(d.at_,MIDST,0,0);t.power=d.power;int s=d.speed/250;t.run=p3((d.way.x*s)>>20,(d.way.y*s)>>20,(d.way.z*s)>>20);
+    int hard=d.q/1000*(d.speed/1000);t.over=m_clamp((hard-2300)*7/10,0,1000);if(shot==4){t.cone=m_clamp(1000-m_abs(ms-1500)*10/11,0,1000)*(650+dice(ms/80,5)*350/1023)/1000;}
+    t.tail=m_clamp(-d.q/260-d.alpha/420,-260,120);t.aileron=m_clamp(d.r/900,-230,230);if(d.alpha>15000){t.flap=170;}if(shot==7){t.tail=-150+m_sin((ms*2)&4095)*60/16384;}
+    t.cam=crowd;if(shot==6){t.cam=p3(MIDST+30000,2600,178000);}if(shot==5){t.cam=p3(MIDST-60000,3000,FENCE-6000);}if(shot==4){t.cam=p3(MIDST+20000,3000,FENCE-4000);}if(shot==8){t.cam=p3(MIDST-20000,3000,FENCE-4000);}if(shot==10){t.cam=p3(MIDST+150000,3000,FENCE-4000);}
+    if(shot==9){ // from another aircraft alongside, looking down across the show
+        P3 o=p3(11000-ms*2,15500,43000+ms);t.cam=p_add(t.at_,o.x,o.y,o.z);t.fov=330;t.to=p_add(t.at_,-3000,3600,0);return t;}
+    t.run=p3(0,0,0);int far=m_len(p_sub(t.cam,t.at_));t.fov=framed_(frame,far);int low=0;if(shot==2&&ms<1800){low=(1800-ms)*4;}t.to=p_add(t.at_,m_cos(shake&4095)*far/16384/900,m_sin((shake*3/4)&4095)*far/16384/1100-low,0);return t;}
+Soup copy_(Soup a){Soup s=soup();s.next=a.next;List<int> t=s.t;for(int i=0;i<a.t.len();i+=1){t.push(a.t[i]);}return s;}
+int main(){
+    List<Tainted> a=args(5,6,40);if(a.len()<5){return 2;}List<int> cuts=cuts_();int end=cuts[SHOTS];int from=number_(a[0],end-1);int last=number_(a[1],end-1);int by=number_(a[2],end);int n=number_(a[3],256);int wide=number_(a[4],1920);if(from<0||last<from||by<1||n<1||wide<320){return 2;}
+    if(let c=host_clock()){if(let dir=host_start_directory("write,create")){int began=clock_now_ms(c);
+        Sea w=sea(700,900);Showground g=showground(w);int tall=wide*9/16/8*8;int shot=-1;int ex=0;Heaven sky=heaven(p_unit(p3(-10500,8600,2600)),70,170);sky.keep();Airframe h=built(0);h.kindle(1000);Soup bare_skin=h.skin;Soup bare_fine=h.fine;int marks=h.coat.decals.len();if(g.lacking>0){println($"{g.lacking} parts missing");return 3;}println($"field ready in {clock_now_ms(c)-began} ms");
+        for(int f=from;f<=last;f+=by){int t0=clock_now_ms(c);int k=0;while(k+1<SHOTS&&f>=cuts[k+1]){k+=1;}if(k!=shot){shot=k;ex=0;}int kind=order_()[k];Take t=take_(kind,(f-cuts[k])*40);if(kind>=2&&kind<11&&t.at_.y<12000){println($"{f}: too low");return 5;}
+            h.skin=copy_(bare_skin);h.fine=copy_(bare_fine);while(h.coat.decals.len()>marks){h.coat.decals.pop();}moved(h,t.flap,t.tail,t.aileron);undercarriage(h,t.gear);List<Flame> lit=burning(h,t.p,t.power,t.now,w);
+            if(let s=scene(set_to(h,t.p))){Eye y=ashore(s,sky,land(w,1000,300));y.coat=h.coat;y.embers=t.power;y.grain=20;y.brief=m_max(n/5,4);y.rich=1200;y.cool=true;y.steam=true;y.field.push(g.field);y.spins=g.spins();y.coats=g.coats;
+                if(ex==0){Take o=take_(kind,0);g.stand(o.at_,p3(0,0,0));P3 look=p_sub(o.to,o.at_);ex=y.meter(lens(p_sub(o.cam,o.at_),look,m_max(o.fov,60),wide,tall))*98/100;}
+                g.at_time(f*40);g.stand(t.at_,t.run);y.flames=lit;vapour(y.dust,t.p,t.over,t.cone,f);Lens q=lens(p_sub(t.cam,t.at_),p_sub(t.to,t.at_),t.fov,wide,tall);
+                List<int> light=y.gather(q,n,0,tall);Pixmap p=y.develop(q,halo(clean(calmed(light,wide),y.guide,wide),wide,m_max(1700000/ex,1)),ex,0);
+                bool ok=false;if(let name=validate_name($"f{f/1000}{f/100%10}{f/10%10}{f%10}.png")){ok=png_write(dir,name,p);}if(!ok){return 4;}println($"{f}: shot {shot}, exposure {ex}, {clock_now_ms(c)-t0} ms");}else{println("no aircraft");return 3;}}}}
+    return 0;
+}

@@ -1,0 +1,54 @@
+# Making a twin quickly
+
+Each twin should make the next one cheaper. This page says which part to reuse for each step, what earlier twins taught, and how to record what a new one cost. Add to it whenever a twin goes in.
+
+## The steps
+
+| Step | Reuse | Write yourself |
+|---|---|---|
+| 1. Say what it may not hold | `SCOPE.md` | A line there, if this kind of thing is new |
+| 2. Gather figures | `lib/science/evidence`: `Published`, `Assumed`, `Estimated`, `Simulated`. The compiler refuses a guess passed off as published | One entry a type, each figure with who printed it, and the page in `SOURCES.md` |
+| 3. Draw the shape | Ships: `lib/yard`. Aircraft: `lib/air/hangar` and `airframe`. Road vehicles: `lib/land/coachwork`, `wheels`, `cabin`, `motorcar`. Army vehicles: `lib/land/plates`, `running` | One short description a type |
+| 4. Stand it on the ground | `lib/air/undercarriage` and `standing`, `lib/land/ride`; places: `lib/land/airfield`, `airport`, `ground` | Wheel places and loads |
+| 5. Foretell something published | `lib/air/flight`, `lib/ship/resistance`, `lib/land/duty` | Nothing tuned: fix the constants first, then look at the answer |
+| 6. Check it | A `*_checks` program: size against the published figures, wheels on the ground, nothing inside out | The published figures to hold it to |
+| 7. Picture it | `lib/render/path`, `clean`, `coats`, `decals` | A small `*_photo` program |
+
+Materials with their sources are in `research/keel-materials`, and a rigid-body engine in `research/keel-physics`. Aircraft and road vehicles here do not take their strengths from the first yet: a coat of paint in `lib/render/coats` is a look, not a material.
+
+## What each kind costs
+
+| Kind | One more of its kind needs |
+|---|---|
+| Airliner | One line of published figures and one row of 43 numbers in `civil/airliners` |
+| Airport | A short list in `civil/airports`: runway ends, taxiways, aprons, buildings, water |
+| Car, ute or van | One entry in `road/fleet` and about 1,400 characters in `road/shapes` |
+| Ship | See `PROGRAMME.md`, *Libraries first* |
+
+Hours were not recorded for any of these. For the next ones, note them here: hours to gather figures, hours to draw, and which library had to grow.
+
+## What went wrong, and what to do instead
+
+- **A family needs a generator, not a drawing.** Twenty-five airliners came from one description filled in 25 times. Draw the second of a kind by hand only if there will not be a third.
+- **Foretell before you tune.** The airliners' range came out 18% long, 19% long and 5% short. Left as they were, those errors point at what is missing (drag near the speed of sound); tuned away, they would have hidden it.
+- **Sources disagree.** Say so in `SOURCES.md` and give both figures; do not average them.
+- **Names are shared by the whole program**, private ones too. `outline`, `TOWN`, `Weather`, `Room` and `furnish` have each been used twice by different work. Begin a new library's names with its own word (`liner_`, `coach_`).
+- **A program may hold 250,000 parts.** Keep data (`civil`, `road`, `navy`) apart from libraries, and list in `sources.sh` only what a program uses. When a program passes the limit, take out what it never asks for, as `DRESSED` does.
+- **Keep a library's pieces apart from its scenes.** The furniture's workshops could not be used beside a horse until their rooms, which need a camera and lights, had a file of their own.
+- **Join often.** Three lanes changed the renderer (flames, glass, dry ground), each passing its own checks. Only building them together showed the clashes above.
+- **Check that a body could do it.** Somebody got into the Black Hawk with every hand and foot where it was sent and nothing passed through, and it still could not be done: a hip bent 154 degrees. Run `lib/land/able` on any movement. Then try it on the tallest and the smallest; what fits one often fails the other. When it fails, print the limb, the place and the time for the tallest, the smallest and one between, and move one key at a time: a hand 350 to 600 mm from the shoulder and in front of it can be held steadily, and one nearer makes the elbow drop through whatever is beside it.
+- **Give the solver a hint where a leg or an arm lies level.** A knee whose foot is held straight out in front has no "forwards" left to bend to, and falls out to the side.
+- **Great churches are one section used four times.** `buildings/aisled` makes nave, transepts and choir from five numbers; only the crossing, the spires and the chapels are new.
+- **St Paul's followed St Patrick's in about a quarter of an hour of writing.** The library had to grow by an arm without aisles (`limb`), a pair of front towers (`pair`), a crossing, and `striped`, which cuts any finished wall into courses of two stones, so windows and arches need no thought.
+- **Look for the architect's own drawing first.** The Old Treasury was first drawn from words alone, and had to be redrawn when Clark's drawing of 1859 turned up on Wikimedia Commons: one flat front gives every window, arch and height in proportion, and one door gives a scale to try.
+- **A street grid gives lengths for nothing.** No source gave the length of the Royal Arcade, but it runs from street to street, and the width of Melbourne's blocks and streets is published.
+- **A tall front is glass with ribs before it, not a wall with holes.** `manchester_unity` hangs one sheet of glass, then bands, then ribs: four hundred windows in eight lines. A wall with holes (`lined`) takes its openings from left to right and one to an upright strip; out of order, a door is quietly walled up, and the walker finds it.
+- **A bridge is one span used three times.** `princes_bridge` draws one arched girder, and everything else repeats. The walker can now set out from a place (`go_from`), because nothing around a river is level ground.
+- **Two big fronts took minutes each.** Parliament House and Flinders Street Station came from `builder`, `civic` and `round`. New for the next ones is `buildings/orders`: Roman Doric columns, pilasters and an entablature with its triglyphs, for town halls, banks and post offices. With `tier` (a storey of arches between columns of any of three orders), `pediment`, `mansard` and `clock_face`, the Town Hall and the General Post Office followed in one sitting. `buildings/fronts` (a storey of like windows, the same round a block, hoods, parapets with urns, lamp posts) then made the Old Treasury, the State Library's front and Government House in one go, a few thousand characters each.
+- **An old trade journal may hold the size that no register does.** Neither the Register nor the parliament's own pages gave one figure for the portico. A Dublin builders' paper gave its length, depth, height and the thickness of its columns.
+- **Build through C to look, natively to check.** `capstanc build`, then `gcc -O2`, draws the same picture several times sooner than the native compiler's program.
+- **Two libraries too big for one program can meet in a table.** `people/written_down` makes one of the people of `research/keel-athletes` and writes down their head, neck and hands as whole numbers; `land/somebody` reads them back, believing none of it, and hangs them on a boarding's bones. `yard/aboard` does the same for whole people on a ship's deck.
+- **A program that is full takes a stand-in for what it never draws.** `twin/no_ship`, `yard/no_fittings`, `yard/no_made`, `land/no_airfield` and `buildings/no_buildings` have the names the rest asks for and nothing behind them. See `DRESSED` in `sources.sh`. To find what to leave out, take one file away at a time and see whether the program still fits.
+- **When shared people change size, motions made for them fail.** Run `boarding_checks` after any change to `crew_build` in keel-k7. Measure a free hand from the shoulder and not from the chest, a step from the leg, and a hand put down from the width of the shoulders: then the next change of size mostly looks after itself. And look at their backs: a shared shirt may carry another ship's name.
+- **Dress somebody before you call a movement right.** Joints can pass every check while the flesh sinks 4 cm into a seat and a helmet goes through the roof. `attired_report` finds both. Leave 5 cm more over a head that wears a helmet, and count a seated hip 16 cm above the seat.
+- **Test with rays before looking.** Rain falling through a roof found hairline cracks at the reading room's corners that no picture showed.

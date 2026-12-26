@@ -1,0 +1,11 @@
+// What a tin whistle does for each fingering of its scale, against what was measured on a real one.     whistle_try
+//
+// The figures are table 1 of the ISVR's paper on the tin whistle: how much air each note wanted, litres a minute, and what it sounded there.
+// They take the windway to be 8 square millimetres once the still air along its walls is left out, so a litre a minute is 2.08 metres a second.
+int swings(int flow,int open,int only){Whistle_ w=whistle();List<int> gap=new List<int>();for(int i=0;i<FINGER_HOLES;i+=1){if(i<open||i==only){gap.push(6*Q_ONE);}else{gap.push(0);}}
+    int n=WHISTLE_STEPS/2;int most=0;int first=-1;int last=0;int many=0;bool low=false;
+    for(int i=0;i<n;i+=1){int s=q_mul(flow*Q_ONE/100,qn(20833,100000));if(i<3840){s=s/3840*i;}int was=w.window.out;w.step(s,gap);int now=w.window.out;if(i>n/2){most=q_max(most,q_abs(now));if(i>n*3/4){if(now< -most/5){low=true;}if(low&&was<0&&now>=0){low=false;int at_=i*64+q_to(q_div(-was,now-was),64);if(first<0){first=at_;}else{many+=1;}last=at_;}}}}
+    println($"   swing {q_to(most,1000)}");if(many<1){return 0;}return WHISTLE_STEPS*64*10/((last-first)/many);}
+int main(){string flows="620 690 900 820 1000 955 1130";string real_="587 659 740 784 880 988 1109";List<int> f=signed_(flows);List<int> r=signed_(real_);
+    for(int i=0;i<f.len();i+=1){println($"{i} holes open, {f[i]} hundredths of a litre a minute: {swings(f[i],i,-1)} tenths of a hertz; the real one {r[i]} hertz");}
+    println($"hole 6 alone, 1190: {swings(1190,0,5)}; the real one 1174");println($"all shut, 1200: {swings(1200,0,-1)}; the real one 1174");println($"all shut, 950: {swings(950,0,-1)}; the real one 598");return 0;}

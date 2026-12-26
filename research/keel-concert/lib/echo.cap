@@ -1,0 +1,29 @@
+// Keel concert: echo. How Hamer Hall sounds, by keel-physics' rays (lib/church), and a sound folded with that.
+//
+//   Church h=hamer(full);   Clap k=h.claps(from, to, rays,seed);   fold(dry,echo,out)
+//
+// The outline is the one theatres/hamer draws: the platform's published widths, about 32 m across the stalls, 53 m long; its one height is what gives the published 27,000 cubic metres.
+// Measured before the works of 2010 to 2012, with people in it (Hough, 2010): seconds to fall by 60 dB, by band, MEASURED below. Nothing newer was found published.
+// What the seats with people in them, the walls, ceiling and mesh take is nowhere published, so it is FITTED until the hall fades as the measured one did: the length of the echo
+// is therefore put in. What comes out is the rest: which walls answer first, from where, and how strongly against the straight sound.
+export List<int> measured(){return numbers_("2660 2490 2240 2090 1880 1560 1010");}
+export Church hamer(string takes){List<Stuff> w=new List<Stuff>();w.push(new Stuff{takes:numbers_(takes),strews:qn(45,100)});Church c=new Church{plan:corners("-63 -108 63 -108 70 -73 96 0 130 40 160 90 160 340 120 422 -120 422 -160 340 -160 90 -130 40 -96 0 -70 -73"),high:qn(188,10),low:0,half:0,from:0,to:0,walls:w,share:numbers_("100"),arches:w[0],roof:new Stuff{takes:numbers_(takes),strews:qn(55,100)},ground:new Stuff{takes:numbers_("90 80 70 70 70 70 70"),strews:qn(10,100)},folk:new Stuff{takes:numbers_("400 480 560 600 620 600 160"),strews:qn(60,100)},full:0};
+    // 2,387 seats at 0.53 square metres; those upstairs are counted on the one floor there is here.
+    c.full=q_min(q_div(q_int(2387*53/100),c.area()),qn(95,100));return c;}
+export const string FOUND="229 225 240 243 250 232 40";       // what the walls and ceiling take, thousandths by band: found by sound/hall_echo
+export int room_in(Church c){return q_mul(c.area(),c.high);}
+// ---- folding: every thousandth of a sound sets off the whole echo. Done by way of its pitches (Cooley and Tukey, 1965), or it would take hours.
+const int LONG_=20;                             // two to this many: 21.8 seconds at 48,000
+struct Waves { List<int> c;List<int> s; }
+Waves waves_(int bits){int n=1<<bits;Waves w=new Waves{c:new List<int>(n/2,0),s:new List<int>(n/2,0)};for(int i=0;i<n/2;i+=1){int a=q_mul(2*PI_,q_div(q_int(i),q_int(n)));w.c[i]=q_cos(a);w.s[i]=q_sin(a);}return w;}
+// In place; halves at each step, so that what comes out is a 2^bits-th of the sums.
+void pitches_(List<int> a,List<int> b,int bits,Waves w){int n=1<<bits;int j=0;for(int i=1;i<n;i+=1){int k=n>>1;while((j&k)!=0){j=j^k;k=k>>1;}j=j|k;if(i<j){int t=a[i];a[i]=a[j];a[j]=t;t=b[i];b[i]=b[j];b[j]=t;}}
+    int step=n/2;for(int half=1;half<n;half=half*2){for(int k=0;k<half;k+=1){int c=w.c[k*step];int s=w.s[k*step];int i=k;while(i<n){int o=i+half;int x=((a[o]*c)>>28)+((b[o]*s)>>28);int y=((b[o]*c)>>28)-((a[o]*s)>>28);int p=a[i];int q=b[i];a[i]=(p+x)>>1;b[i]=(q+y)>>1;a[o]=(p-x)>>1;b[o]=(q-y)>>1;i+=half*2;}}step=step/2;}}
+// dry and echo share no unit: the echo is keel-physics', 2^28 for the clap at a metre. Both ears at once: left is the real part, right the other.
+export void fold(List<int> dry,List<int> left,List<int> right,List<int> out_l,List<int> out_r){int n=1<<LONG_;Waves w=waves_(LONG_);int most=1;for(int i=0;i<dry.len();i+=1){most=q_max(most,q_abs(dry[i]));}int up=(1<<33)/most;if(up<1){up=1;}
+    List<int> a=new List<int>(n,0);List<int> b=new List<int>(n,0);for(int i=0;i<dry.len()&&i<n;i+=1){a[i]=dry[i]*up;}List<int> c=new List<int>(n,0);List<int> d=new List<int>(n,0);for(int i=0;i<left.len()&&i<n;i+=1){c[i]=left[i]*64;d[i]=right[i]*64;}pitches_(a,b,LONG_,w);pitches_(c,d,LONG_,w);
+    // Their product, turned back: the conjugate goes in and comes out. Sums were cut by n twice, and coming back wants n once, so n is owed; 2^10 of it is paid here and the rest at the end.
+    int big=1;for(int i=0;i<n;i+=1){big=q_max(big,q_max(q_abs(a[i]),q_abs(b[i])));big=q_max(big,q_max(q_abs(c[i]),q_abs(d[i])));}int gain=0;while((big<<(gain+1))<(1<<30)){gain+=1;}
+    for(int i=0;i<n;i+=1){int ar=a[i]<<gain;int ai=b[i]<<gain;int br=c[i]<<gain;int bi=d[i]<<gain;int x=((ar*br)>>28)-((ai*bi)>>28);int y=((ar*bi)>>28)+((ai*br)>>28);a[i]=x<<8;b[i]=-(y<<8);}pitches_(a,b,LONG_,w);
+    out_l.clear();out_r.clear();int down=1;int owed=LONG_*2-8-gain*2-6;for(int i=0;i<n;i+=1){int l=a[i];int r=-b[i];if(owed>0){l=l<<m_least_(owed,24);r=r<<m_least_(owed,24);}else{l=l>>(0-owed);r=r>>(0-owed);}out_l.push(l/up/down);out_r.push(r/up/down);}}
+int m_least_(int a,int b){if(a<b){return a;}return b;}

@@ -28,7 +28,8 @@ assert worst <= 6, worst; print(f"PASS: in twelve tasks nobody's arm bones chang
 slip = max(r[2] for r in rows if r[0] == "plant"); assert slip <= 6, slip; print(f"PASS: a planted foot slips {slip} mm at most, whatever the length of leg")
 sea = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "lib/seachest").glob("*.cap"))
 pack = native("pack", [K + f for f in __import__("sources").PACK])
-for i in range(64): assert subprocess.run([str(ROOT / pack), f"person{i}"], stdout=subprocess.DEVNULL).returncode == 0, f"person{i} cannot be drawn"
+from concurrent.futures import ThreadPoolExecutor
+drawn = list(ThreadPoolExecutor(4).map(lambda i: subprocess.run([str(ROOT / pack), f"person{i}"], stdout=subprocess.DEVNULL).returncode, range(64))); assert drawn == [0]*64, drawn
 print("PASS: all sixty-four can be drawn")
 some = native("someone", sea + SRC + [K + "lib/people/random_person.cap", K + "capstan/someone.cap"]); met = run(some).splitlines() + run(some).splitlines()
 assert len(met) == 4 and len(set(met)) == 4; print("PASS: random_person() takes nothing and gives somebody new each time")

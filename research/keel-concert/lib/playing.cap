@@ -1,0 +1,31 @@
+// Keel concert: playing. Simulated hands play an instrument, and what they do is noted 25 times a second.
+//
+//   Played p=played_on(CLARINET_,112,35000);   told_played(here,"play-4.txt",p);      once for each kind of instrument
+//
+// Nothing here moves a finger. The hands are keel-hands': bones, tendons and muscles that press a string or a key down until it is down, and are asked afterwards where they got to.
+// Whoever wears them (lib/seated) puts their own forearm behind that wrist and their own fingers where these are.
+// A violin's frame, as keel-hands holds it, is a left-handed one, so everything is worked out with the instrument where it is held and only then said in the instrument's frame.
+P3 way_back(At_ v,P3 d){return p3(dot_(v.x,d),dot_(v.y,d),dot_(v.z,d));}
+At_ place_back(At_ v,At_ a){return new At_{o:v.back(a.o),x:way_back(v,a.x),y:way_back(v,a.y),z:way_back(v,a.z)};}
+Touch_ own(Touch_ m,At_ v){for(int s=0;s<2;s+=1){m.fore[s]=place_back(v,m.fore[s]);m.palm[s]=place_back(v,m.palm[s]);for(int k=0;k<FINGER_BONES_;k+=1){m.rods[s][k]=v.back(m.rods[s][k]);}}m.bow=place_back(v,m.bow);return m;}
+// The forearm, the palm and the fifteen bones of the fingers, as lib/palms of keel-athletes lays them in a rig: first finger to little, then the thumb.
+void noted(Touch_ m,LivingHand h,At_ base,int side){m.fore.push(base);Laid l=h.laid_();Bones b=h.bones_();m.palm.push(seat_in(l.at_[0],base,side));List<P3> r=new List<P3>();for(int f=0;f<5;f+=1){for(int k=0;k<3;k+=1){int p=piece(f%4,k);if(f==4){p=1+k;}Seat_ s=l.at_[p];int long_=b.long_[p];if(k==2){long_-=b.thick[p];}P3 mid=v_on(s.o,s.x,-b.thick[p]/28);r.push(place_in(mid,base,side));r.push(place_in(v_on(mid,s.y,-long_),base,side));}}m.rods.push(r);}
+int thousandths(int newtons){return q_to(newtons,1000);}
+export Played played_on(int kind,int tempo,int ms){Played o=new Played{kind:kind,l:new List<Touch_>()};At_ v=plain_place();int n=ms/EACH;
+    if(kind<=BASS_){v=held_up();Violinist p=player_of(bowed_one(kind),ode_said(tempo),tempo);for(int i=0;i<n;i+=1){Touch_ m=touch_();At_ bow=bow_at_(v,p.bow(),p.left.lay.n);noted(m,p.left.h,left_arm(v,p.left.lay),0);noted(m,p.right.h,right_arm(bow,p.right),1);m.bow=bow;int most=0;for(int f=0;f<4;f+=1){most=m_max(most,p.left.presses(f));}m.felt.push(thousandths(most));m.felt.push(thousandths(p.bow().force));o.l.push(own(m,v));p.run(EACH);}return o;}
+    if(kind==DRUMS_){Drummer d=drummer(in_time(drums_for_ode(tempo),1000,1),1000);for(int i=0;i<n;i+=1){Touch_ m=touch_();int most=0;for(int s=0;s<2;s+=1){StickHand g=d.hands[s];most=m_max(most,hardest_(g.h));At_ base=drum_arm(g);noted(m,g.h,base,s);Seat_ q=g.h.laid_().at_[0];m.stick.push(place_in(q.put(g.at_),base,s));m.stick.push(place_in(q.put(g.end_),base,s));}m.felt.push(most);m.felt.push(0);o.l.push(m);d.run(EACH);}return o;}
+    int which=wind_number(kind);v=held_at(m_min(which,2));Pipe_ pipe=wind(which);Winder w=winder_of(which,ode_breathed(tempo),felt_out(pipe,1000,6));LivingHand still=trumpets_left();if(kind==HORN_){still=living_hand(bones(1000,1000),1000,at_rest().finger(0,24,2,20,10).finger(1,24,0,20,10).finger(2,26,0,20,10).finger(3,28,0,22,12).n);}
+    for(int i=0;i<n;i+=1){Touch_ m=touch_();int most=0;for(int s=0;s<2;s+=1){bool any=false;for(int k=0;k<w.hands.len();k+=1){if(w.hands[k].side==s){any=true;most=m_max(most,hardest_(w.hands[k].h));noted(m,w.hands[k].h,pipe_arm(w.hands[k],v),s);}}if(!any){At_ base=trumpets_left_arm(v);if(kind==HORN_){base=in_the_bell(v);}noted(m,still,base,s);}}m.felt.push(most);m.felt.push(0);o.l.push(own(m,v));w.run(EACH);}return o;}
+// How hard the hardest pressed fingertip of a hand is pushing on whatever it touches, thousandths of a newton.
+int hardest_(LivingHand h){int most=0;for(int f=0;f<4;f+=1){most=m_max(most,thousandths(h.pushes(piece(f,2))));}return most;}
+export int wind_number(int kind){if(kind==FLUTE_){return 1;}if(kind==TRUMPET_){return 2;}if(kind==OBOE_){return 3;}if(kind==BASSOON_){return 4;}if(kind==HORN_){return 5;}return 0;}
+// The bow on a bigger instrument than a violin: square across its string, at that instrument's own bridge.
+At_ bow_at_(At_ v,Drawn_ d,Necked_ n){if(n.whole==STRING_LONG){return bow_at(v,d);}int s=m_clamp(d.lean/1024,0,2);int w=d.lean-s*1024;int from=n.whole-q_to(d.bridge,10000);int xa=n.across_neck(s,from);int xb=n.across_neck(s+1,from);int c=turn_cosine_((d.lean-1536)*2820/1024);int e=turn_sine_((d.lean-1536)*2820/1024);
+    P3 up=one_long(along_by(along_by(p3(0,0,0),v.y,c),v.x,e));P3 tip=one_long(along_by(along_by(p3(0,0,0),v.x,-c),v.y,e));int high=(330-m_abs(d.lean-1536)*m_abs(d.lean-1536)/60000)*n.whole/STRING_LONG;P3 on=v.put((n.nut_wide/2-xa-(xb-xa)*w/1024)*PER_MM/10,high*PER_MM/10,-from*PER_MM/10);if(d.force==0){on=along_by(on,up,4*PER_MM);}
+    P3 o=along_by(along_by(on,up,24*PER_MM),tip,-(d.place+FROG_AT)*PER_MM/10);return new At_{o:o,x:tip,y:up,z:one_long(across_both(tip,up))};}
+// The hand that only holds: a trumpet's left closed round its valves, and here a horn's right, which lies in the bell.
+LivingHand trumpets_left(){LineHold g=round_a_handle(46,8,900);List<int> pose=new List<int>();for(int j=0;j<BENDS;j+=1){pose.push(g.bends[j]*360/PHASES);}LivingHand h=living_hand(bones(1000,1000),1000,pose);return h;}
+At_ trumpets_left_arm(At_ v){LineHold g=round_a_handle(46,8,900);P3 load=v.y;P3 up=one_long(along_by(along_by(p3(0,0,0),v.x,-WHOLE*9/10),v.z,WHOLE*4/10));P3 over=across_both(load,up);P3 at_=v.put(50*PER_MM/10,-420*PER_MM/10,-2200*PER_MM/10);P3 o=along_by(along_by(along_by(at_,load,g.wrist.x*PER_MM/10),up,g.wrist.y*PER_MM/10),over,g.wrist.z*PER_MM/10);
+    return new At_{o:o,x:in_three(g.back,load,up,over),y:less(p3(0,0,0),in_three(g.fingers,load,up,over)),z:in_three(g.thumb,load,up,over)};}
+// The right hand in a horn's bell: fingers straight in, the back of the hand against the metal on the far side from the player.
+At_ in_the_bell(At_ v){P3 w=horns_way();P3 o=horns_bell();P3 out=v.way(w.x>>10,w.y>>10,w.z>>10);P3 up=v.y;P3 palm=one_long(across_both(up,out));P3 y=out;P3 x=palm;return new At_{o:along_by(v.put(o.x,o.y,o.z),out,70*PER_MM),x:x,y:y,z:one_long(across_both(x,y))};}

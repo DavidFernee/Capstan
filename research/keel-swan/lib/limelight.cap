@@ -18,7 +18,7 @@ export Carved nowhere_(){Carved f=carved();int k=f.part(0,0,0);for(int i=0;i<3;i
 void powdered(Look_ k,int x,int y,int z,int much,bool near){int broad=soft3(x+4000000,y,z+4000000,1100)-512;int patch=soft3(x+4000000,y+900000,z,420)-512;int warm=(soft3(x,y+300000,z+4000000,800)-512)*2+patch;times_(k,1000+warm*24/1000,1000-warm*52/1000,1000-warm*64/1000);
     int w=much*(1000+broad*7/10+patch*8/10)/1000;if(near){w+=(soft3(x+4000000,y,z,60)-512)*much/2400;}tint_to(k,3150,2620,2330,m_clamp(w,0,1000));k.rough=m_clamp(400+w*50/100-patch/8,340,640);}
 export Thing thing(Carved f){return new Thing{f:f,t:glade(f),blur:p3(0,0,0),thin:false,was:new List<int>()};}
-export struct Look_ { int r;int g;int b;int rough;int shine;int sheen;int bump;int through;int glow;int thread; }
+export struct Look_ { int r;int g;int b;int rough;int shine;int sheen;int bump;int through;int glow;int thread;int dent_x;int dent_y;int dent_z; }
 // A lamp: where it hangs, which way it points, the cosines of the edge of its beam and of the part that is at its full, its light ten metres off, and how broad its glass is.
 export struct Lamp { P3 at;P3 way;int edge;int full;int r;int g;int b;int size;bool shows; }        // shows: whether the haze shows its beam
 export Lamp lamp(P3 at,P3 to,int degrees,int soft_,int r,int g,int b){
@@ -75,7 +75,7 @@ export struct Camera_ { int ux;int uy;int uz;P3 from;P3 to;int lens;int stop;Lis
     void true_face(int x,int y,int z){int m=m_max(m_abs(x),m_max(m_abs(y),m_abs(z)));int k=0;while(m>1000000000){m=m>>2;k+=2;}self.face(x>>k,y>>k,z>>k);self.gx=self.nx;self.gy=self.ny;self.gz=self.nz;}
     // The surface at hand: its true and its shaded slope, and its looks. v: the ray's way, 1/2^14.
     void surface(int px,int py,int pz,int vx,int vy,int vz,int foot,bool near){
-        Look_ k=self.k;k.sheen=0;k.through=0;k.bump=0;k.glow=0;k.thread=0;
+        Look_ k=self.k;k.sheen=0;k.through=0;k.bump=0;k.glow=0;k.thread=0;k.dent_x=0;k.dent_y=0;k.dent_z=0;
         if(self.lot==-1){boards_look(self.paints,k,px,pz,foot);self.gx=0;self.gy=16384;self.gz=0;int b=90;self.face((soft(px,pz,60)-512)*b/1024,16384,(soft(pz,px+99999,60)-512)*b/1024);return;}
         Carved f=self.l[self.lot].f;int t=self.hit;int a=f.tri[t*3]*3;int b=f.tri[t*3+1]*3;int c=f.tri[t*3+2]*3;int wb=self.wb;int wc=self.wc;int wa=WHOLE-wb-wc;Stock_ s=f.parts[f.of_[t]];List<int> p=f.pos;
         int e1x=p[b]-p[a];int e1y=p[b+1]-p[a+1];int e1z=p[b+2]-p[a+2];int e2x=p[c]-p[a];int e2y=p[c+1]-p[a+1];int e2z=p[c+2]-p[a+2];self.true_face(e1y*e2z-e1z*e2y,e1z*e2x-e1x*e2z,e1x*e2y-e1y*e2x);
@@ -85,6 +85,7 @@ export struct Camera_ { int ux;int uy;int uz;P3 from;P3 to;int lens;int stop;Lis
         // The marks and pores of skin stay where they are on her when she moves: they are looked up where that place was when she was made.
         List<int> o=self.l[self.lot].was;if(s.matter==OF_SKIN&&o.len()>0){px=(o[a]*wa+o[b]*wb+o[c]*wc)>>20;py=(o[a+1]*wa+o[b+1]*wb+o[c+1]*wc)>>20;pz=(o[a+2]*wa+o[b+2]*wb+o[c+2]*wc)>>20;}
         if(s.matter>=OF_VELVET){cloth_look(self.paints,k,s,g0,g1,g2,px,py,pz,foot,near);}else{seen_as(self.paints,k,s,g0,g1,g2,p[a],p[a+1],p[a+2],px,py,pz,foot,near);if(s.matter==OF_SKIN&&self.powder>0){powdered(k,px,py,pz,self.powder,near);}}
+        if(near){x+=k.dent_x;y+=k.dent_y;z+=k.dent_z;}
         // Woven stuff that shines along its thread: which way that runs here, and the little unevenness of cloth.
         if(k.thread>0){int d1=r[b+2]-r[a+2];int d2=r[c+2]-r[a+2];P3 ee=across_both(one_long(across_both(p3(e1x,e1y,e1z),p3(e2x,e2y,e2z))),one_long(p3(e2x*d1-e1x*d2,e2y*d1-e1y*d2,e2z*d1-e1z*d2)));self.ux=ee.x>>6;self.uy=ee.y>>6;self.uz=ee.z>>6;
             if(near&&foot<40){int m=1300;x+=(soft3(g0,g1,g2,190)-512)*m/512;y+=(soft3(g0+50000,g1,g2,190)-512)*m/512;z+=(soft3(g0,g1+50000,g2,190)-512)*m/512;}}
@@ -100,7 +101,7 @@ export struct Camera_ { int ux;int uy;int uz;P3 from;P3 to;int lens;int stop;Lis
         int tr=65536;int tg=65536;int tb=65536;int first=2;self.o_r=0;self.o_g=0;self.o_b=0;self.m_r=0;self.m_g=0;self.m_b=0;self.far0=1<<24;self.a0=0;self.a1=0;self.a2=0;self.n0=0;self.n1=0;self.n2=0;self.gloss0=0;self.skin0=0;self.lot0=-3;int gone=0;Look_ k=self.k;
         for(int depth=0;depth<3;depth+=1){
             bool found=self.meets(ox,oy,oz,dx,dy,dz,1<<24,0);if(!found){self.lot=-3;self.at_=1<<24;}
-            if(dy< -8){int t=oy*WHOLE/-dy;if(t>0&&t<self.at_&&t<2000000){int z=oz+((dz*t)>>20);if(z<STAGE_EDGE){self.at_=t;self.lot=-1;found=true;}}}
+            if(dy< -8&&self.field==ON_STAGE){int t=oy*WHOLE/-dy;if(t>0&&t<self.at_&&t<2000000){int z=oz+((dz*t)>>20);if(z<STAGE_EDGE){self.at_=t;self.lot=-1;found=true;}}}
             if(depth==0&&self.haze>0){self.hazy(ox,oy,oz,dx,dy,dz,m_min(self.at_,1200000));}
             if(!found){self.add(2,self.glow_r/3,self.glow_g/3,self.glow_b/3,tr,tg,tb,depth);return;}
             int d=self.at_;int vx=dx>>6;int vy=dy>>6;int vz=dz>>6;gone+=d;int px=ox+((dx*d)>>20);int py=oy+((dy*d)>>20);int pz=oz+((dz*d)>>20);self.surface(px,py,pz,vx,vy,vz,m_max(((gone>>6)*spread)>>14,1),depth==0);
@@ -192,5 +193,5 @@ export List<int> soaked(List<int> light,List<int> aside,int wide,int mm){
 export Camera_ camera_at(P3 from,P3 to,int lens,int stop,Paints paints){
     List<int> bell=new List<int>();for(int i=0;i<1024;i+=1){bell.push(q_to(q_sqrt(-q_ln(qn(2*i+1,2048))),16384));}List<int> ring=new List<int>();for(int i=0;i<1024;i+=1){ring.push(turn_cosine_(i*64)>>10);}
     List<int> flip_=new List<int>();List<int> sobol=new List<int>();for(int i=0;i<1024;i+=1){int a=0;int b=0;int v=32768;int k=i;for(int j=0;j<10;j+=1){if((k&1)==1){a=a|(32768>>j);b=b^v;}v=v^(v>>1);k=k>>1;}flip_.push(a);sobol.push(b);}
-    return new Camera_{ux:0,uy:0,uz:0,from:from,to:to,lens:lens,stop:stop,l:new List<Thing>(),lamps:new List<Lamp>(),first_:1<<30,her_lo:p3(0,0,0),her_hi:p3(0,0,0),haze:0,glow_r:10,glow_g:12,glow_b:18,shining:0,lawn:none,field:ON_STAGE,sun:p3(0,WHOLE,0),paints:paints,backdrop:0,bell:bell,flip_:flip_,sobol:sobol,ring:ring,seed:0,turn:0,dim:0,two:0,cut_:1,time:0,hit:-1,at_:0,lot:0,wb:0,wc:0,nx:0,ny:0,nz:0,gx:0,gy:0,gz:0,k:new Look_{r:0,g:0,b:0,rough:500,shine:600,sheen:0,bump:0,through:0,glow:0,thread:0},r:0,g:0,b:0,lx:0,ly:0,lz:0,far_:0,lr:0,lg:0,lb:0,
+    return new Camera_{ux:0,uy:0,uz:0,from:from,to:to,lens:lens,stop:stop,l:new List<Thing>(),lamps:new List<Lamp>(),first_:1<<30,her_lo:p3(0,0,0),her_hi:p3(0,0,0),haze:0,glow_r:10,glow_g:12,glow_b:18,shining:0,lawn:none,field:ON_STAGE,sun:p3(0,WHOLE,0),paints:paints,backdrop:0,bell:bell,flip_:flip_,sobol:sobol,ring:ring,seed:0,turn:0,dim:0,two:0,cut_:1,time:0,hit:-1,at_:0,lot:0,wb:0,wc:0,nx:0,ny:0,nz:0,gx:0,gy:0,gz:0,k:new Look_{r:0,g:0,b:0,rough:500,shine:600,sheen:0,bump:0,through:0,glow:0,thread:0,dent_x:0,dent_y:0,dent_z:0},r:0,g:0,b:0,lx:0,ly:0,lz:0,far_:0,lr:0,lg:0,lb:0,
         o_r:0,o_g:0,o_b:0,m_r:0,m_g:0,m_b:0,far0:0,a0:0,a1:0,a2:0,n0:0,n1:0,n2:0,gloss0:0,skin0:0,lot0:-3,fussy:80,taken:0,aside:new List<int>(),fell:new List<int>(),gleam:new List<int>(),share:new List<int>(64,0),powder:0,reel:0};}

@@ -20,11 +20,14 @@ int k7_view_ok(const int32_t v[24]){
 int k7_frame_ok(const k7_frame *f){
     if(f->time_ms>86400000u||f->ndraw>K7_MAX_DRAW||f->npose>K7_MAX_POSE||!k7_view_ok(f->view))return 0;
     for(uint32_t i=0;i<f->ndraw;i++){const k7_draw*d=&f->draw[i];uint32_t kind=d->sway&0xFFFFu;
-        if(!in(d->x,-POS,POS)||!in(d->y,-POS,POS)||!in(d->z,-POS,POS)||!in(d->heading,-360000,360000)||kind>K7_SPAN+20000||(kind>4&&kind<K7_SPAN)||(kind==4&&(d->pitch<0||d->pitch>20000||d->roll))||(d->sway>>16)>f->npose||((d->sway>>16)&&kind!=0&&kind!=3)||!in(d->pitch,-90000,90000)||!in(d->roll,-90000,90000))return 0;}
+        if(!in(d->x,-POS,POS)||!in(d->y,-POS,POS)||!in(d->z,-POS,POS)||!in(d->heading,-360000,360000)||kind>K7_SPAN+20000||(kind>7&&kind<K7_SPAN)||(kind==7&&(i==f->ndraw-1||d->pitch<0||d->roll||(d->sway>>16)))||(kind==5&&(d->heading<0||d->heading>4000||d->z<0||d->z>=1<<20||d->pitch<0||d->pitch>20000||d->roll<0||d->roll>40000))||(kind==4&&(d->pitch<0||d->pitch>20000||d->roll))||(d->sway>>16)>f->npose||((d->sway>>16)&&kind!=0&&kind!=3)||!in(d->pitch,-90000,90000)||!in(d->roll,-90000,90000))return 0;}
     for(uint32_t i=0;i<f->npose;i++){const k7_pose*p=&f->pose[i];
         for(int k=0;k<K7_BONES;k++)for(int r=0;r<3;r++)for(int c=0;c<4;c++)if(!in(p->bone[k][r][c],c<3?-32768:-20000,c<3?32768:20000))return 0;
         for(int k=0;k<K7_MUSCLES;k++)if(!in(p->muscle[k],-1024,1024))return 0;
-        for(int k=0;k<K7_FACE;k++)if(!in(p->face[k],-1024,1024))return 0;}
+        for(int k=0;k<K7_FACE;k++)if(!in(p->face[k],-1024,1024))return 0;
+        for(int k=0;k<K7_HANDS;k++){if(!in(p->closed[k],-1024,1024))return 0;for(int r=0;r<3;r++)for(int c=0;c<4;c++)if(!in(p->hand[k][r][c],c<3?-32768:-20000,c<3?32768:20000))return 0;}}
+    if(f->npress>K7_MAX_PRESS)return 0;
+    for(uint32_t i=0;i<f->npress;i++){const int32_t*p=f->press[i];for(int k=0;k<3;k++)if(!in(p[k],-200000,200000)||!in(p[4+k],-16500,16500)||!in(p[8+k],-500,500))return 0;if(!in(p[3],1,100000)||!in(p[7],1,100000)||!in(p[11],1,(1<<24)-1)||(p[11]>>12&63)>=(p[11]&4095))return 0;}
     return 1;
 }
 int k7_admit(const uint8_t *p,size_t n,k7_pack *o){
@@ -32,7 +35,7 @@ int k7_admit(const uint8_t *p,size_t n,k7_pack *o){
     if(n<64||n>K7_MAX_PACK||(n&3)||u32(p)!=0x4B50374Bu||u32(p+4)!=1)return K7_E_FORMAT;
     o->scene=u32(p+8);o->nmesh=u32(p+12);o->nview=u32(p+16);o->nv=u32(p+20);o->ni=u32(p+24);o->bytes=u32(p+28);o->soup=u32(p+32);
     if(o->scene>3||o->nmesh<1||o->nmesh>K7_MAX_MESH||o->nview<1||o->nview>K7_MAX_VIEW||o->bytes!=n)return K7_E_FORMAT;
-    if(o->nv>K7_MAX_MESH*65535u||o->ni>3*1200000u)return K7_E_FORMAT;
+    if(o->nv>K7_MAX_MESH*65535u||o->ni>3*2000000u)return K7_E_FORMAT;
     for(int i=40;i<64;i++)if(p[i])return K7_E_FORMAT;
     size_t at=64+o->nview*96u+o->nmesh*48u;
     if(at>n)return K7_E_FORMAT;
@@ -42,12 +45,13 @@ int k7_admit(const uint8_t *p,size_t n,k7_pack *o){
     for(uint32_t i=0;i<o->nmesh;i++,q+=48){
         k7_mesh*m=&o->mesh[i];m->nv=u32(q);m->ni=u32(q+4);m->voff=u32(q+8);m->ioff=u32(q+12);
         for(int k=0;k<3;k++){m->lo[k]=s32(q+16+4*k);m->hi[k]=s32(q+28+4*k);}
-        if(u32(q+40)||u32(q+44)||m->nv<3||m->nv>65535||m->ni<3||m->ni>1200000||m->ni%3)return K7_E_FORMAT;
+        m->stray=u32(q+40);
+        if(m->stray>100000||(m->stray&&(!i||m->stray<=o->mesh[i-1].stray))||u32(q+44)||m->nv<3||m->nv>65535||m->ni<3||m->ni>1200000||m->ni%3)return K7_E_FORMAT;
         /* Offsets are not trusted, they must equal the only possible layout. */
         if(m->voff!=at)return K7_E_FORMAT;
         at+=(size_t)m->nv*24;if(at>n||m->ioff!=at)return K7_E_FORMAT;
         at+=((size_t)m->ni+(m->ni&1))*2;if(at>n)return K7_E_FORMAT;
-        nv+=m->nv;ni+=m->ni;
+        nv+=m->nv;ni+=m->ni;if(!m->stray)o->tris+=m->ni/3;
     }
     if(at!=n||nv!=o->nv||ni!=o->ni)return K7_E_FORMAT;
     for(uint32_t i=0;i<o->nmesh;i++){
@@ -55,7 +59,7 @@ int k7_admit(const uint8_t *p,size_t n,k7_pack *o){
         const uint8_t*v=p+m->voff;
         for(uint32_t k=0;k<m->nv;k++,v+=24){
             for(int c=0;c<3;c++){int32_t x=s32(v+4*c);if(!in(x,-POS,POS))return K7_E_FORMAT;if(x<lo[c])lo[c]=x;if(x>hi[c])hi[c]=x;}
-            if(v[23]>28)return K7_E_FORMAT;                 /* closed material list */
+            if(v[23]>32)return K7_E_FORMAT;                 /* closed material list */
             if(u32(v+12)==0x80008000u)return K7_E_FORMAT;
         }
         for(int c=0;c<3;c++)if(lo[c]!=m->lo[c]||hi[c]!=m->hi[c])return K7_E_FORMAT;

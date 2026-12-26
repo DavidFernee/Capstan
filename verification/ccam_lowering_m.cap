@@ -1,0 +1,1249 @@
+// Steps 2.1 and 2.3 of the CCAM v0.2-M migration plan (docs/architecture/CCAM-V02-MIGRATION-PLAN.md):
+// checked source lowered to a v0.2-M document, in memory.
+//
+// This is the one source-to-v0.2-M lowering (step 2.3's decision). It emits v0.2-M directly: for
+// the scalar subset exactly what verification/ccam_lowering.cap emits for v0.1, renamed as
+// verification/ccam_m_v01.cap renames it, which the tests below check instruction for
+// instruction and by running both (M-SUB-01); the v0.1 path is kept only as that cross-check.
+// Beyond it, what v0.1 has no place for: byte strings, run-time checks with the source's
+// diagnostics, each function's module and whether other modules may call it, and the v0.2-M
+// validator as the last word on the document. Later steps (records, enums, effects) extend it
+// here.
+//
+// Module identity (Q-M1; amendment 1, G2-4c). A function's module is the module of the file
+// that declares it, and that is decided by the file's text, never by its path: a text that is
+// exactly a pinned compiler module's or a library file's is that file's module
+// (ccam_pinned_module, written by tools/ccam_modules.py from the Makefile's lists and lib/),
+// so it is reserved and validates only with its pinned fragment; any other text is an ordinary
+// module named "user:" and the path it was loaded from. A reserved name can be had only with a
+// reserved text, so a file loaded from lib/ or named like compiler/checker.cap is ordinary
+// unless its text is the real one, and a lowering cannot give user code a library's privileges
+// (or the reverse) by how it spells a path.
+//
+// Nothing here reads or writes a document: documents exist only in memory, built here, and
+// handed to the validator (Q-M1 layers 1 and 2). This module is not part of any production
+// program yet (tests/test_ccam_m_production_boundary.py); when the native compiler takes it in
+// (step 3), it is the one module that boundary test lists.
+//
+// Tests: tests/ccam_m.sh test compiler/ast.cap compiler/lexer.cap compiler/parser.cap
+// compiler/checker.cap verification/ccam_lowering_m.cap build/ccam_modules.cap
+import "ccam_lowering.cap";
+import "ccam_m_v01.cap";
+import "ccam_m_eval.cap";
+
+export struct CCAMMLoweringResult {
+    bool ok;
+    CCAMMProgram program;
+    string error;
+}
+
+// The prefix of an ordinary (not reserved) module's name. It is none of the reserved forms
+// (lib/, seachest:, a pinned compiler path), so no path can make an ordinary module reserved.
+export const string CCAM_LOWER_USER_MODULE = "user:";
+
+// The SHA-256 of a text, as lower-case hex (tools/ccam_modules.py computes the same). The text
+// is a source file the compiler loaded: it is hashed to find which module it is, and nothing of
+// it reaches any output, so it is trusted for this one use.
+export string ccam_lower_text_digest(Tainted text) {
+    string tagged = hash(trust(text, "a loaded source file, hashed only to decide which CCAM module it is"));
+    return tagged.slice(tagged.len() - 64, tagged.len());
+}
+
+// The module of file (an index into ctx.files), or "" if it has no valid module name.
+export string ccam_lower_module(Ctx ctx, int file) {
+    if (file < 0 || file >= ctx.files.len() || file >= ctx.sources.len()) { return ""; }
+    string pinned = ccam_pinned_module(ccam_lower_text_digest(ctx.sources[file]));
+    if (pinned != "") { return pinned; }
+    string name = CCAM_LOWER_USER_MODULE + ctx.files[file];
+    if (!ccam_m_valid_module(name) || ccam_m_reserved_module(name)) { return ""; }
+    return name;
+}
+
+CCAMMLoweringResult ccam_lower_m_fail(string error) {
+    return new CCAMMLoweringResult{ok: false, program: ccam_m_program(""), error: error};
+}
+
+// ---- The one lowering (step 2.3) ----
+//
+// From step 2.3 the lowering emits v0.2-M instructions directly. There is one lowering: this
+// one. For the scalar subset it emits exactly the instructions, registers and targets that
+// verification/ccam_lowering.cap emits for v0.1, renamed (ccam_m_v01.cap's renaming), and the
+// v0.1 path stays only as the cross-check of that subset (M-SUB-01, the tests below and
+// tests/test_ccam_m_eval_driver.py). What v0.1 cannot say it says in v0.2-M: byte strings
+// (`string` is `bytes trusted`), and run-time checks whose failure is the source's own
+// diagnostic, message, CWE and location, from the program's diagnostic table.
+//
+// Gated, and refused with "gated:" and the step that opens them, never lowered some other way:
+// char_str, int_to_str, to_text and interpolation (integer labels and the pc rule, step 2.14),
+// and output (effects, step 2.10).
+
+// The source's run-time check messages and CWEs for the checks this lowering emits, exactly as
+// runtime/capstan_rt.h (cap_str_at, cap_str_slice) and the native runtime give them.
+export const string CCAM_LOWER_M_MSG_STR_INDEX = "string index out of bounds";
+export const string CCAM_LOWER_M_MSG_STR_SLICE = "string slice out of bounds";
+export const int CCAM_LOWER_M_CWE_STR_BOUNDS = 125;
+// The type of a source `string` (trusted text) in v0.2-M.
+export const string CCAM_LOWER_M_STRING = "bytes trusted";
+// Bounds on the lowering's own recursion: above the parser's nesting limit, so no parsed
+// program reaches it, but a bound on any tree handed to it.
+const int CCAM_LOWER_M_MAX_DEPTH = 1024;
+
+struct CCAMMLowerLoop {
+    List<int> break_sites;
+    List<int> continue_sites;
+}
+
+// What the functions of one program share: the document's literal and diagnostic tables.
+struct CCAMMLowerShared {
+    Ctx ctx;
+    CCAMMProgram program;
+    Map<int> literal_index;
+    int literal_bytes;
+    Map<int> diagnostic_index;
+}
+
+struct CCAMMLower {
+    CCAMMLowerShared shared;
+    List<Node> source_functions;
+    Map<int> function_indices;
+    Map<int> binding_registers;
+    List<string> types;
+    List<CCAMMInstr> instrs;
+    List<CCAMMLowerLoop> loops;
+    int loop_depth;
+    int depth;
+    string error;
+}
+
+// The v0.2-M register type of a source type, or "" where this lowering has none.
+string ccam_lower_m_type(Type t) {
+    if (t.k == TY_INT) { return "int"; }
+    if (t.k == TY_BOOL) { return "bool"; }
+    if (t.k == TY_STR) { return CCAM_LOWER_M_STRING; }
+    return "";
+}
+
+string ccam_lower_m_return(Type t) {
+    if (t.k == TY_VOID) { return "void"; }
+    return ccam_lower_m_type(t);
+}
+
+void ccam_lower_m_err(CCAMMLower l, string reason) {
+    if (l.error == "") { l.error = reason; }
+}
+
+int ccam_lower_m_reg(CCAMMLower l, string type) {
+    if (l.error != "") { return -1; }
+    if (type == "") {
+        ccam_lower_m_err(l, "unsupported_source_type");
+        return -1;
+    }
+    if (l.types.len() >= CCAM_M_MAX_REGISTERS) {
+        ccam_lower_m_err(l, "register_limit_exceeded");
+        return -1;
+    }
+    l.types.push(type);
+    return l.types.len() - 1;
+}
+
+int ccam_lower_m_emit(CCAMMLower l, CCAMMInstr ins) {
+    if (l.error != "") { return -1; }
+    if (l.instrs.len() >= CCAM_M_MAX_INSTRUCTIONS) {
+        ccam_lower_m_err(l, "instruction_limit_exceeded");
+        return -1;
+    }
+    l.instrs.push(ins);
+    return l.instrs.len() - 1;
+}
+
+void ccam_lower_m_patch_jump(CCAMMLower l, int pc, int target) {
+    if (pc < 0 || pc >= l.instrs.len() || l.instrs[pc].op != "jump") {
+        ccam_lower_m_err(l, "invalid_jump_fixup");
+        return;
+    }
+    l.instrs[pc].targets[0] = target;
+}
+
+void ccam_lower_m_patch_branch(CCAMMLower l, int pc, int if_true, int if_false) {
+    if (pc < 0 || pc >= l.instrs.len() || l.instrs[pc].op != "branch") {
+        ccam_lower_m_err(l, "invalid_branch_fixup");
+        return;
+    }
+    l.instrs[pc].targets[0] = if_true;
+    l.instrs[pc].targets[1] = if_false;
+}
+
+int ccam_lower_m_const_i(CCAMMLower l, int value) {
+    int d = ccam_lower_m_reg(l, "int");
+    if (d < 0) { return -1; }
+    ccam_lower_m_emit(l, ccam_m_const_i(d, value));
+    return d;
+}
+
+int ccam_lower_m_const_b(CCAMMLower l, bool value) {
+    int d = ccam_lower_m_reg(l, "bool");
+    if (d < 0) { return -1; }
+    ccam_lower_m_emit(l, ccam_m_const_b(d, value));
+    return d;
+}
+
+int ccam_lower_m_move(CCAMMLower l, int dst, int src) {
+    ccam_lower_m_emit(l, ccam_m_op2("move", dst, src));
+    return dst;
+}
+
+// An instruction whose one operand is a register of type `type`, written by `op` from a and b.
+int ccam_lower_m_op(CCAMMLower l, string op, string type, int a, int b) {
+    int d = ccam_lower_m_reg(l, type);
+    if (d < 0) { return -1; }
+    ccam_lower_m_emit(l, ccam_m_op3(op, d, a, b));
+    return d;
+}
+
+int ccam_lower_m_not(CCAMMLower l, int a) {
+    int d = ccam_lower_m_reg(l, "bool");
+    if (d < 0) { return -1; }
+    ccam_lower_m_emit(l, ccam_m_op2("not_b", d, a));
+    return d;
+}
+
+void ccam_lower_m_push_loop(CCAMMLower l) {
+    CCAMMLowerLoop loop = new CCAMMLowerLoop{break_sites: new List<int>(), continue_sites: new List<int>()};
+    if (l.loop_depth < l.loops.len()) { l.loops[l.loop_depth] = loop; } else { l.loops.push(loop); }
+    l.loop_depth += 1;
+}
+
+void ccam_lower_m_finish_loop(CCAMMLower l, int break_target, int continue_target) {
+    if (l.loop_depth <= 0) {
+        ccam_lower_m_err(l, "invalid_loop_fixup");
+        return;
+    }
+    CCAMMLowerLoop loop = l.loops[l.loop_depth - 1];
+    for (int i = 0; i < loop.break_sites.len(); i += 1) { ccam_lower_m_patch_jump(l, loop.break_sites[i], break_target); }
+    for (int i = 0; i < loop.continue_sites.len(); i += 1) { ccam_lower_m_patch_jump(l, loop.continue_sites[i], continue_target); }
+    l.loop_depth -= 1;
+}
+
+void ccam_lower_m_loop_jump(CCAMMLower l, bool is_continue) {
+    if (l.loop_depth <= 0) {
+        ccam_lower_m_err(l, "loop_control_outside_loop");
+        return;
+    }
+    int pc = ccam_lower_m_emit(l, ccam_m_jump(-1));
+    CCAMMLowerLoop loop = l.loops[l.loop_depth - 1];
+    if (is_continue) { loop.continue_sites.push(pc); } else { loop.break_sites.push(pc); }
+}
+
+// The literal table index of a source string literal's bytes (decoded by the one canonical
+// decoder, ccam_lowering.cap's), each distinct literal once.
+int ccam_lower_m_literal(CCAMMLower l, Node e) {
+    CCAMMLowerShared sh = l.shared;
+    string key = int_to_str(e.n) + ":" + e.s;
+    if (let known = sh.literal_index.get(key)) { return known; }
+    CCAMLiteralBytesResult b = ccam_decode_escaped_literal(e.s, e.n);
+    if (!b.ok) {
+        ccam_lower_m_err(l, "invalid_string_literal_bytes");
+        return -1;
+    }
+    if (sh.program.literals.len() >= CCAM_M_MAX_LITERALS) {
+        ccam_lower_m_err(l, "literal_limit_exceeded");
+        return -1;
+    }
+    if (b.bytes.len() > CCAM_M_MAX_LITERAL_BYTES - sh.literal_bytes) {
+        ccam_lower_m_err(l, "literal_bytes_limit_exceeded");
+        return -1;
+    }
+    sh.literal_bytes += b.bytes.len();
+    int index = sh.program.literals.len();
+    sh.program.literals.push(b.bytes);
+    sh.literal_index.set(key, index);
+    return index;
+}
+
+// The diagnostic table index of a run-time check at node e: the source's message and CWE, and
+// its location as the source's run-time check gives it (file and line).
+int ccam_lower_m_diagnostic(CCAMMLower l, Node e, string message, int cwe) {
+    CCAMMLowerShared sh = l.shared;
+    string file = "?";
+    if (e.file >= 0 && e.file < sh.ctx.files.len()) { file = sh.ctx.files[e.file]; }
+    string location = file + ":" + int_to_str(e.line);
+    if (location.len() > CCAM_M_MAX_TEXT_BYTES) {
+        ccam_lower_m_err(l, "diagnostic_location_limit_exceeded");
+        return -1;
+    }
+    string key = int_to_str(cwe) + ":" + message + "@" + location;
+    if (let known = sh.diagnostic_index.get(key)) { return known; }
+    if (sh.program.diagnostics.len() >= CCAM_M_MAX_DIAGNOSTICS) {
+        ccam_lower_m_err(l, "diagnostic_limit_exceeded");
+        return -1;
+    }
+    int index = sh.program.diagnostics.len();
+    sh.program.diagnostics.push(new CCAMMDiagnostic{message: message, cwe: cwe, location: location});
+    sh.diagnostic_index.set(key, index);
+    return index;
+}
+
+// check cond, diag: the source's run-time check, failing with the diagnostic when cond is false.
+void ccam_lower_m_emit_check(CCAMMLower l, int cond, int diag) {
+    if (cond < 0 || diag < 0) { return; }
+    ccam_lower_m_emit(l, ccam_m_check(cond, diag));
+}
+
+// check !(a < b), diag.
+void ccam_lower_m_check_not_lt(CCAMMLower l, int a, int b, int diag) {
+    int lt = ccam_lower_m_op(l, "lt_i", "bool", a, b);
+    if (lt < 0) { return; }
+    ccam_lower_m_emit_check(l, ccam_lower_m_not(l, lt), diag);
+}
+
+// The builtins whose lowering waits on a later step, and that step; "" for any other name.
+string ccam_lower_m_gated(Node call) {
+    if (call.s == "to_text" && call.s3 == "hole") { return "gated: interpolation (step 2.14)"; }
+    if (call.s == "char_str" || call.s == "int_to_str" || call.s == "to_text") {
+        return "gated: " + call.s + " (step 2.14)";
+    }
+    if (call.s == "print" || call.s == "println") { return "gated: output (step 2.10)"; }
+    return "";
+}
+
+int ccam_lower_m_call(CCAMMLower l, Node e) {
+    int callee_index = -1;
+    if (let found = l.function_indices.get(e.s)) { callee_index = found; }
+    if (callee_index < 0) {
+        string gated = ccam_lower_m_gated(e);
+        if (gated != "") {
+            ccam_lower_m_err(l, gated);
+        } else {
+            ccam_lower_m_err(l, "unsupported_or_unknown_function_call");
+        }
+        return -1;
+    }
+    if (callee_index >= l.source_functions.len()) {
+        ccam_lower_m_err(l, "unknown_function_call");
+        return -1;
+    }
+    Node callee = l.source_functions[callee_index];
+    if (callee.n < 0 || callee.n >= callee.kids.len()) {
+        ccam_lower_m_err(l, "invalid_callee_ast_shape");
+        return -1;
+    }
+    if (e.kids.len() != callee.n) {
+        ccam_lower_m_err(l, "call_arity_mismatch");
+        return -1;
+    }
+    if (e.kids.len() > CCAM_M_MAX_ARGS) {
+        ccam_lower_m_err(l, "call_argument_limit_exceeded");
+        return -1;
+    }
+    List<int> args = new List<int>();
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        int a = ccam_lower_m_expr(l, e.kids[i]);
+        if (a < 0) { return -1; }
+        string want = ccam_lower_m_type(ty_of(callee.kids[i]));
+        if (want == "" || l.types[a] != want) {
+            ccam_lower_m_err(l, "call_argument_type_mismatch");
+            return -1;
+        }
+        args.push(a);
+    }
+    string ret = ccam_lower_m_return(ty_of(callee));
+    if (ret == "") {
+        ccam_lower_m_err(l, "unsupported_function_return_type");
+        return -1;
+    }
+    bool has_dst = ret != "void";
+    int dst = 0;
+    if (has_dst) {
+        if (ccam_lower_m_type(ty_of(e)) != ret) {
+            ccam_lower_m_err(l, "call_result_type_mismatch");
+            return -1;
+        }
+        dst = ccam_lower_m_reg(l, ret);
+        if (dst < 0) { return -1; }
+    } else if (ty_of(e).k != TY_VOID) {
+        ccam_lower_m_err(l, "call_result_type_mismatch");
+        return -1;
+    }
+    ccam_lower_m_emit(l, ccam_m_call(dst, has_dst, callee.s, args));
+    return dst;
+}
+
+int ccam_lower_m_short_circuit(CCAMMLower l, Node e) {
+    int left = ccam_lower_m_expr(l, e.kids[0]);
+    if (left < 0) { return -1; }
+    int result = ccam_lower_m_reg(l, "bool");
+    if (result < 0) { return -1; }
+    int branch_pc = ccam_lower_m_emit(l, ccam_m_branch(left, -1, -1));
+    int short_pc = l.instrs.len();
+    int constant = ccam_lower_m_const_b(l, e.s == "||");
+    ccam_lower_m_move(l, result, constant);
+    int join_jump_pc = ccam_lower_m_emit(l, ccam_m_jump(-1));
+    int right_pc = l.instrs.len();
+    int right = ccam_lower_m_expr(l, e.kids[1]);
+    if (right < 0) { return -1; }
+    ccam_lower_m_move(l, result, right);
+    int join_pc = l.instrs.len();
+    if (e.s == "&&") {
+        ccam_lower_m_patch_branch(l, branch_pc, right_pc, short_pc);
+    } else {
+        ccam_lower_m_patch_branch(l, branch_pc, short_pc, right_pc);
+    }
+    ccam_lower_m_patch_jump(l, join_jump_pc, join_pc);
+    return result;
+}
+
+// Both operands have already been evaluated in source order.
+int ccam_lower_m_bool_comparison(CCAMMLower l, int left, int right, bool equal) {
+    int result = ccam_lower_m_reg(l, "bool");
+    if (result < 0) { return -1; }
+    int branch_pc = ccam_lower_m_emit(l, ccam_m_branch(left, -1, -1));
+    int copy_pc = l.instrs.len();
+    ccam_lower_m_move(l, result, right);
+    int jump_pc = ccam_lower_m_emit(l, ccam_m_jump(-1));
+    int negate_pc = l.instrs.len();
+    ccam_lower_m_emit(l, ccam_m_op2("not_b", result, right));
+    int join_pc = l.instrs.len();
+    if (equal) {
+        ccam_lower_m_patch_branch(l, branch_pc, copy_pc, negate_pc);
+    } else {
+        ccam_lower_m_patch_branch(l, branch_pc, negate_pc, copy_pc);
+    }
+    ccam_lower_m_patch_jump(l, jump_pc, join_pc);
+    return result;
+}
+
+// The checker gives every local and parameter its own identity, also for one spelling in
+// disjoint scopes.
+int ccam_lower_m_bind(CCAMMLower l, Node declaration, string type) {
+    string key = binding_path(declaration.binding_id);
+    if (key == "" || l.binding_registers.has(key)) {
+        ccam_lower_m_err(l, "invalid_local_binding");
+        return -1;
+    }
+    int index = ccam_lower_m_reg(l, type);
+    if (index >= 0) { l.binding_registers.set(key, index); }
+    return index;
+}
+
+int ccam_lower_m_local(CCAMMLower l, Node reference) {
+    if (let index = l.binding_registers.get(binding_path(reference.binding_id))) { return index; }
+    ccam_lower_m_err(l, "unknown_or_unsupported_local");
+    return -1;
+}
+
+// s.len(), s.at(i) and s.slice(a, b) on a string: the receiver, then the arguments, from left
+// to right (SPEC, evaluation order), then the source's bounds checks, each a `check` with the
+// source's diagnostic, then the operation. The operation's own bounds fault stays as the
+// evaluator's defence and is unreachable after the checks.
+int ccam_lower_m_string_method(CCAMMLower l, Node e) {
+    string m = e.s;
+    if (m == "len" && e.kids.len() == 1 && ty_of(e).k == TY_INT) {
+        int s = ccam_lower_m_expr(l, e.kids[0]);
+        if (s < 0) { return -1; }
+        int d = ccam_lower_m_reg(l, "int");
+        if (d < 0) { return -1; }
+        ccam_lower_m_emit(l, ccam_m_op2("bytes_len", d, s));
+        return d;
+    }
+    if (m == "at" && e.kids.len() == 2 && ty_of(e).k == TY_INT && ty_of(e.kids[1]).k == TY_INT) {
+        int s = ccam_lower_m_expr(l, e.kids[0]);
+        int i = ccam_lower_m_expr(l, e.kids[1]);
+        if (s < 0 || i < 0) { return -1; }
+        int diag = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_STR_INDEX, CCAM_LOWER_M_CWE_STR_BOUNDS);
+        // 0 <= i < len (cap_str_at: (uint64_t)i >= (uint64_t)len fails).
+        int zero = ccam_lower_m_const_i(l, 0);
+        ccam_lower_m_check_not_lt(l, i, zero, diag);
+        int n = ccam_lower_m_reg(l, "int");
+        if (n < 0) { return -1; }
+        ccam_lower_m_emit(l, ccam_m_op2("bytes_len", n, s));
+        ccam_lower_m_emit_check(l, ccam_lower_m_op(l, "lt_i", "bool", i, n), diag);
+        return ccam_lower_m_op(l, "bytes_at", "int", s, i);
+    }
+    if (m == "slice" && e.kids.len() == 3 && ty_of(e).k == TY_STR && ty_of(e.kids[1]).k == TY_INT &&
+        ty_of(e.kids[2]).k == TY_INT) {
+        int s = ccam_lower_m_expr(l, e.kids[0]);
+        int a = ccam_lower_m_expr(l, e.kids[1]);
+        int b = ccam_lower_m_expr(l, e.kids[2]);
+        if (s < 0 || a < 0 || b < 0) { return -1; }
+        int diag = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_STR_SLICE, CCAM_LOWER_M_CWE_STR_BOUNDS);
+        // 0 <= a <= b <= len (cap_str_slice: a < 0 || b < a || b > len fails).
+        int zero = ccam_lower_m_const_i(l, 0);
+        ccam_lower_m_check_not_lt(l, a, zero, diag);
+        ccam_lower_m_check_not_lt(l, b, a, diag);
+        int n = ccam_lower_m_reg(l, "int");
+        if (n < 0) { return -1; }
+        ccam_lower_m_emit(l, ccam_m_op2("bytes_len", n, s));
+        ccam_lower_m_check_not_lt(l, n, b, diag);
+        int d = ccam_lower_m_reg(l, CCAM_LOWER_M_STRING);
+        if (d < 0) { return -1; }
+        ccam_lower_m_emit(l, ccam_m_op4("bytes_slice", d, s, a, b));
+        return d;
+    }
+    ccam_lower_m_err(l, "unsupported_string_method");
+    return -1;
+}
+
+int ccam_lower_m_expr(CCAMMLower l, Node e) {
+    if (l.error != "") { return -1; }
+    if (l.depth >= CCAM_LOWER_M_MAX_DEPTH) {
+        ccam_lower_m_err(l, "expression_depth_limit_exceeded");
+        return -1;
+    }
+    l.depth += 1;
+    int r = ccam_lower_m_expr_at(l, e);
+    l.depth -= 1;
+    return r;
+}
+
+int ccam_lower_m_expr_at(CCAMMLower l, Node e) {
+    string type = ccam_lower_m_type(ty_of(e));
+    if (e.k == N_INT) {
+        if (e.kids.len() != 0 || type != "int") {
+            ccam_lower_m_err(l, "invalid_integer_literal_ast");
+            return -1;
+        }
+        if (e.n < CCAM_I64_MIN || e.n > CCAM_I64_MAX) {
+            ccam_lower_m_err(l, "integer_literal_out_of_range");
+            return -1;
+        }
+        return ccam_lower_m_const_i(l, e.n);
+    }
+    if (e.k == N_BOOL) {
+        if (e.kids.len() != 0 || type != "bool" || (e.n != 0 && e.n != 1)) {
+            ccam_lower_m_err(l, "invalid_boolean_literal_ast");
+            return -1;
+        }
+        return ccam_lower_m_const_b(l, e.n != 0);
+    }
+    if (e.k == N_STR) {
+        if (e.kids.len() != 0 || type != CCAM_LOWER_M_STRING) {
+            ccam_lower_m_err(l, "unsupported_string_literal");
+            return -1;
+        }
+        int index = ccam_lower_m_literal(l, e);
+        if (index < 0) { return -1; }
+        int d = ccam_lower_m_reg(l, CCAM_LOWER_M_STRING);
+        if (d < 0) { return -1; }
+        ccam_lower_m_emit(l, ccam_m_bytes_lit(d, index));
+        return d;
+    }
+    if (e.k == N_VAR) {
+        int index = ccam_lower_m_local(l, e);
+        if (index < 0) { return -1; }
+        if (l.types[index] != type) {
+            ccam_lower_m_err(l, "local_type_mismatch");
+            return -1;
+        }
+        // A read is a value, not an alias: later operands cannot change what it observed.
+        int snapshot = ccam_lower_m_reg(l, type);
+        if (snapshot < 0) { return -1; }
+        ccam_lower_m_move(l, snapshot, index);
+        return snapshot;
+    }
+    if (e.k == N_NEG) {
+        if (e.kids.len() != 1 || type != "int") {
+            ccam_lower_m_err(l, "invalid_integer_negation_ast");
+            return -1;
+        }
+        int operand = ccam_lower_m_expr(l, e.kids[0]);
+        if (operand < 0) { return -1; }
+        int zero = ccam_lower_m_const_i(l, 0);
+        return ccam_lower_m_op(l, "sub_i", "int", zero, operand);
+    }
+    if (e.k == N_NOT) {
+        if (e.kids.len() != 1 || type != "bool") {
+            ccam_lower_m_err(l, "invalid_boolean_negation_ast");
+            return -1;
+        }
+        int operand = ccam_lower_m_expr(l, e.kids[0]);
+        if (operand < 0) { return -1; }
+        return ccam_lower_m_not(l, operand);
+    }
+    if (e.k == N_CALL) {
+        if (!l.function_indices.has(e.s)) {
+            string gated = ccam_lower_m_gated(e);
+            if (gated != "") {
+                ccam_lower_m_err(l, gated);
+                return -1;
+            }
+        }
+        if (type == "") {
+            ccam_lower_m_err(l, "invalid_scalar_call_result_type");
+            return -1;
+        }
+        return ccam_lower_m_call(l, e);
+    }
+    if (e.k == N_METHOD) {
+        if (e.kids.len() < 1 || ty_of(e.kids[0]).k != TY_STR) {
+            ccam_lower_m_err(l, "unsupported_method_receiver");
+            return -1;
+        }
+        return ccam_lower_m_string_method(l, e);
+    }
+    if (e.k == N_BIN) {
+        if (e.kids.len() != 2) {
+            ccam_lower_m_err(l, "invalid_binary_expression_ast");
+            return -1;
+        }
+        if (e.s == "&&" || e.s == "||") {
+            if (type != "bool") {
+                ccam_lower_m_err(l, "binary_result_type_mismatch");
+                return -1;
+            }
+            return ccam_lower_m_short_circuit(l, e);
+        }
+        int left = ccam_lower_m_expr(l, e.kids[0]);
+        int right = ccam_lower_m_expr(l, e.kids[1]);
+        if (left < 0 || right < 0) { return -1; }
+        string operand = l.types[left];
+        if (operand != l.types[right]) {
+            ccam_lower_m_err(l, "operand_type_mismatch");
+            return -1;
+        }
+        if (operand == CCAM_LOWER_M_STRING) {
+            if ((e.s == "==" || e.s == "!=") && type == "bool") {
+                int eq = ccam_lower_m_op(l, "bytes_eq", "bool", left, right);
+                if (e.s == "!=") { return ccam_lower_m_not(l, eq); }
+                return eq;
+            }
+            if (e.s == "+" && type == CCAM_LOWER_M_STRING) {
+                return ccam_lower_m_op(l, "bytes_concat", CCAM_LOWER_M_STRING, left, right);
+            }
+            ccam_lower_m_err(l, "unsupported_string_operator");
+            return -1;
+        }
+        if ((e.s == "==" || e.s == "!=") && operand == "bool") {
+            if (type != "bool") {
+                ccam_lower_m_err(l, "binary_result_type_mismatch");
+                return -1;
+            }
+            return ccam_lower_m_bool_comparison(l, left, right, e.s == "==");
+        }
+        if (operand != "int") {
+            ccam_lower_m_err(l, "unsupported_binary_operator");
+            return -1;
+        }
+        string op = "";
+        bool negate = false;
+        int lhs = left;
+        int rhs = right;
+        if (e.s == "+") { op = "add_i"; }
+        else if (e.s == "-") { op = "sub_i"; }
+        else if (e.s == "*") { op = "mul_i"; }
+        else if (e.s == "/") { op = "div_i"; }
+        else if (e.s == "%") { op = "rem_i"; }
+        else if (e.s == "==") { op = "eq_i"; }
+        else if (e.s == "<") { op = "lt_i"; }
+        else if (e.s == "!=") {
+            op = "eq_i";
+            negate = true;
+        } else if (e.s == ">") {
+            op = "lt_i";
+            lhs = right;
+            rhs = left;
+        } else if (e.s == "<=") {
+            op = "lt_i";
+            negate = true;
+            lhs = right;
+            rhs = left;
+        } else if (e.s == ">=") {
+            op = "lt_i";
+            negate = true;
+        } else {
+            ccam_lower_m_err(l, "unsupported_binary_operator");
+            return -1;
+        }
+        string result = "int";
+        if (op == "eq_i" || op == "lt_i") { result = "bool"; }
+        if (type != result) {
+            ccam_lower_m_err(l, "binary_result_type_mismatch");
+            return -1;
+        }
+        int r = ccam_lower_m_op(l, op, result, lhs, rhs);
+        if (negate) { return ccam_lower_m_not(l, r); }
+        return r;
+    }
+    ccam_lower_m_err(l, "unsupported_expression");
+    return -1;
+}
+
+void ccam_lower_m_stmt(CCAMMLower l, Node st) {
+    if (l.error != "") { return; }
+    if (l.depth >= CCAM_LOWER_M_MAX_DEPTH) {
+        ccam_lower_m_err(l, "statement_depth_limit_exceeded");
+        return;
+    }
+    l.depth += 1;
+    ccam_lower_m_stmt_at(l, st);
+    l.depth -= 1;
+}
+
+void ccam_lower_m_stmt_at(CCAMMLower l, Node st) {
+    if (st.k == N_BLOCK) {
+        for (int i = 0; i < st.kids.len(); i += 1) {
+            ccam_lower_m_stmt(l, st.kids[i]);
+            if (l.error != "") { return; }
+        }
+        return;
+    }
+    if (st.k == N_DECL) {
+        string type = ccam_lower_m_type(ty_of(st));
+        if (type == "") {
+            ccam_lower_m_err(l, "unsupported_local_type");
+            return;
+        }
+        int init = ccam_lower_m_expr(l, st.kids[0]);
+        if (init < 0) { return; }
+        int dst = ccam_lower_m_bind(l, st, type);
+        if (dst < 0) { return; }
+        if (l.types[init] != type) {
+            ccam_lower_m_err(l, "local_initializer_type_mismatch");
+            return;
+        }
+        ccam_lower_m_move(l, dst, init);
+        return;
+    }
+    if (st.k == N_ASSIGN) {
+        Node target = st.kids[0];
+        if (target.k != N_VAR) {
+            ccam_lower_m_err(l, "unsupported_assignment_target");
+            return;
+        }
+        int dst = ccam_lower_m_local(l, target);
+        if (dst < 0) { return; }
+        if (st.s == "=") {
+            int value = ccam_lower_m_expr(l, st.kids[1]);
+            if (value < 0) { return; }
+            if (l.types[dst] != l.types[value]) {
+                ccam_lower_m_err(l, "assignment_type_mismatch");
+                return;
+            }
+            ccam_lower_m_move(l, dst, value);
+            return;
+        }
+        string type = l.types[dst];
+        string op = "";
+        if (type == "int" && st.s == "+=") { op = "add_i"; }
+        if (type == "int" && st.s == "-=") { op = "sub_i"; }
+        if (type == CCAM_LOWER_M_STRING && st.s == "+=") { op = "bytes_concat"; }
+        if (op == "") {
+            ccam_lower_m_err(l, "unsupported_compound_assignment");
+            return;
+        }
+        // The old value is read before the right-hand side is evaluated (source sequencing).
+        int old = ccam_lower_m_reg(l, type);
+        ccam_lower_m_move(l, old, dst);
+        int value = ccam_lower_m_expr(l, st.kids[1]);
+        if (value < 0) { return; }
+        if (l.types[value] != type) {
+            ccam_lower_m_err(l, "assignment_type_mismatch");
+            return;
+        }
+        int r = ccam_lower_m_op(l, op, type, old, value);
+        ccam_lower_m_move(l, dst, r);
+        return;
+    }
+    if (st.k == N_EXPR) {
+        Node e = st.kids[0];
+        if (e.k != N_CALL) {
+            ccam_lower_m_err(l, "unsupported_expression_statement");
+            return;
+        }
+        ccam_lower_m_call(l, e);
+        return;
+    }
+    if (st.k == N_RETURN) {
+        if (st.kids.len() == 0) {
+            ccam_lower_m_emit(l, ccam_m_instr("ret_void"));
+        } else {
+            int value = ccam_lower_m_expr(l, st.kids[0]);
+            if (value < 0) { return; }
+            ccam_lower_m_emit(l, ccam_m_op1("ret", value));
+        }
+        return;
+    }
+    if (st.k == N_WHILE) {
+        int condition_pc = l.instrs.len();
+        int condition = ccam_lower_m_expr(l, st.kids[0]);
+        if (condition < 0) { return; }
+        int branch_pc = ccam_lower_m_emit(l, ccam_m_branch(condition, -1, -1));
+        int body_pc = l.instrs.len();
+        ccam_lower_m_push_loop(l);
+        ccam_lower_m_stmt(l, st.kids[1]);
+        ccam_lower_m_emit(l, ccam_m_jump(condition_pc));
+        int exit_pc = l.instrs.len();
+        ccam_lower_m_patch_branch(l, branch_pc, body_pc, exit_pc);
+        ccam_lower_m_finish_loop(l, exit_pc, condition_pc);
+        return;
+    }
+    if (st.k == N_FOR) {
+        ccam_lower_m_stmt(l, st.kids[0]);
+        if (l.error != "") { return; }
+        int condition_pc = l.instrs.len();
+        int condition = ccam_lower_m_expr(l, st.kids[1]);
+        if (condition < 0) { return; }
+        int branch_pc = ccam_lower_m_emit(l, ccam_m_branch(condition, -1, -1));
+        int body_pc = l.instrs.len();
+        ccam_lower_m_push_loop(l);
+        ccam_lower_m_stmt(l, st.kids[3]);
+        if (l.error != "") { return; }
+        int step_pc = l.instrs.len();
+        ccam_lower_m_stmt(l, st.kids[2]);
+        if (l.error != "") { return; }
+        ccam_lower_m_emit(l, ccam_m_jump(condition_pc));
+        int exit_pc = l.instrs.len();
+        ccam_lower_m_patch_branch(l, branch_pc, body_pc, exit_pc);
+        ccam_lower_m_finish_loop(l, exit_pc, step_pc);
+        return;
+    }
+    if (st.k == N_BREAK) {
+        ccam_lower_m_loop_jump(l, false);
+        return;
+    }
+    if (st.k == N_CONTINUE) {
+        ccam_lower_m_loop_jump(l, true);
+        return;
+    }
+    if (st.k == N_IF) {
+        if (st.n != 0) {
+            ccam_lower_m_err(l, "if_let_not_supported");
+            return;
+        }
+        int condition = ccam_lower_m_expr(l, st.kids[0]);
+        if (condition < 0) { return; }
+        int branch_pc = ccam_lower_m_emit(l, ccam_m_branch(condition, -1, -1));
+        int then_pc = l.instrs.len();
+        ccam_lower_m_stmt(l, st.kids[1]);
+        int join_jump_pc = ccam_lower_m_emit(l, ccam_m_jump(-1));
+        int else_pc = l.instrs.len();
+        if (st.kids.len() == 3) { ccam_lower_m_stmt(l, st.kids[2]); }
+        int join_pc = l.instrs.len();
+        ccam_lower_m_patch_branch(l, branch_pc, then_pc, else_pc);
+        ccam_lower_m_patch_jump(l, join_jump_pc, join_pc);
+        return;
+    }
+    ccam_lower_m_err(l, "unsupported_statement");
+}
+
+// Lowers a checked program (the checker must have accepted declarations, with ctx) to a
+// v0.2-M document the v0.2-M validator accepts, or fails with the first error: the lowering's
+// ("gated: ..." for a construct a later step opens), "invalid_module_name" for a file whose
+// path makes no module name, or the v0.2-M validator's.
+export CCAMMLoweringResult ccam_lower_checked_program_m(Ctx ctx, List<Node> declarations) {
+    if (declarations.len() > CCAM_M_MAX_FUNCTIONS) { return ccam_lower_m_fail("function_count_limit"); }
+    List<Node> source_functions = new List<Node>();
+    Map<int> function_indices = new Map<int>();
+    for (int i = 0; i < declarations.len(); i += 1) {
+        Node d = declarations[i];
+        if (d.k != N_FN) { return ccam_lower_m_fail("unsupported_top_level_declaration"); }
+        if (d.s2 != "") { return ccam_lower_m_fail("protected_function_not_supported"); }
+        if (d.s.len() == 0 || d.s.len() > CCAM_M_MAX_NAME_BYTES) { return ccam_lower_m_fail("function_name_limit_exceeded"); }
+        if (function_indices.has(d.s)) { return ccam_lower_m_fail("duplicate_function"); }
+        function_indices.set(d.s, source_functions.len());
+        source_functions.push(d);
+    }
+    int entry = -1;
+    if (let found = function_indices.get("main")) { entry = found; }
+    if (entry < 0) { return ccam_lower_m_fail("missing_main"); }
+    Type entry_type = ty_of(source_functions[entry]);
+    if (source_functions[entry].n != 0 || (entry_type.k != TY_INT && entry_type.k != TY_VOID)) {
+        return ccam_lower_m_fail("invalid_entry_signature");
+    }
+    CCAMMProgram program = ccam_m_program("main");
+    CCAMMLowerShared shared = new CCAMMLowerShared{
+        ctx: ctx, program: program, literal_index: new Map<int>(), literal_bytes: 0, diagnostic_index: new Map<int>()
+    };
+    // Each file is hashed once (review of #1206), however many functions it declares.
+    Map<string> modules = new Map<string>();
+    for (int fi = 0; fi < source_functions.len(); fi += 1) {
+        Node sf = source_functions[fi];
+        if (sf.n < 0 || sf.n >= sf.kids.len() || sf.kids[sf.n].k != N_BLOCK) {
+            return ccam_lower_m_fail("invalid_function_ast_shape");
+        }
+        string ret = ccam_lower_m_return(ty_of(sf));
+        if (ret == "") { return ccam_lower_m_fail("unsupported_function_return_type"); }
+        CCAMMLower l = new CCAMMLower{
+            shared: shared, source_functions: source_functions, function_indices: function_indices,
+            binding_registers: new Map<int>(), types: new List<string>(), instrs: new List<CCAMMInstr>(),
+            loops: new List<CCAMMLowerLoop>(), loop_depth: 0, depth: 0, error: ""
+        };
+        for (int p = 0; p < sf.n; p += 1) {
+            string type = ccam_lower_m_type(ty_of(sf.kids[p]));
+            if (type == "") {
+                ccam_lower_m_err(l, "unsupported_parameter_type");
+                break;
+            }
+            if (ccam_lower_m_bind(l, sf.kids[p], type) < 0) { break; }
+        }
+        if (l.error == "") { ccam_lower_m_stmt(l, sf.kids[sf.n]); }
+        // Every function ends in a terminal instruction: for a non-void function an unreachable
+        // trap once the checker has proved that every path returns, and a target for pending joins.
+        if (l.error == "") {
+            if (ret == "void") { ccam_lower_m_emit(l, ccam_m_instr("ret_void")); } else { ccam_lower_m_emit(l, ccam_m_trap("lowering_fallthrough")); }
+        }
+        if (l.error != "") { return ccam_lower_m_fail(l.error); }
+        CCAMMFunction g = ccam_m_function(sf.s, l.types, sf.n, ret);
+        g.instructions = l.instrs;
+        string key = int_to_str(sf.file);
+        if (!modules.has(key)) { modules.set(key, ccam_lower_module(ctx, sf.file)); }
+        string module = "";
+        if (let known = modules.get(key)) { module = known; }
+        if (module == "") { return ccam_lower_m_fail("invalid_module_name"); }
+        g.module = module;
+        g.exported = sf.binding_id == EXPORTED;
+        program.functions.push(g);
+    }
+    CCAMMValidation validation = ccam_m_validate(program);
+    if (!validation.ok) { return ccam_lower_m_fail(validation.error); }
+    return new CCAMMLoweringResult{ok: true, program: program, error: ""};
+}
+
+// ---- Tests (the helpers are exported for ccam_lowering_m_reserved_tests.cap) ----
+
+export Ctx ccam_lower_m_ctx() {
+    return new Ctx{
+        files: new List<string>(), sources: new List<Tainted>(),
+        diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false
+    };
+}
+
+// Parses and checks the sources (path, text, path, text, ...) as one program.
+export List<Node> ccam_lower_m_check(Ctx ctx, List<string> files) {
+    List<Node> all = new List<Node>();
+    for (int i = 0; i + 1 < files.len(); i += 2) {
+        ctx.files.push(files[i]);
+        Tainted source = taint(files[i + 1]);
+        ctx.sources.push(source);
+        List<Node> decls = parse_program(ctx, lex(ctx, source, ctx.files.len() - 1));
+        for (int d = 0; d < decls.len(); d += 1) { all.push(decls[d]); }
+    }
+    check_program(new_checker(ctx), all, true);
+    return all;
+}
+
+export List<string> ccam_lower_m_one(string path, string text) {
+    List<string> files = new List<string>();
+    files.push(path);
+    files.push(text);
+    return files;
+}
+
+// M-SUB-01 through the lowering: the v0.1 program (fns, entry) in the v0.1 call machine and the
+// v0.2-M document p in the v0.2-M evaluator end the same way (value, or trap, function, pc and
+// detail) after the same number of steps. False if p is not valid or either machine cannot start.
+bool ccam_lower_m_agree(List<CCAMFunction> fns, int entry, CCAMMProgram p, int max_steps, int max_depth) {
+    CCAMCallMachineCreateResult created = ccam_call_machine_create(fns, entry, max_steps, max_depth);
+    if (!created.ok) { return false; }
+    CCAMCallMachine old = created.machine;
+    while (!old.halted) { ccam_call_machine_step(old); }
+    CCAMMValidation valid = ccam_m_validate(p);
+    if (let v = valid.validated) {
+        CCAMMMachineResult started = ccam_m_machine(v, ccam_m_config(max_steps, max_depth, 0), ccam_m_input());
+        if (let machine = started.machine) {
+            ccam_m_run(machine);
+            CCAMMOutcome out = ccam_m_outcome(machine);
+            if (ccam_m_steps(machine) != old.steps) { return false; }
+            if (old.trap_code != "") {
+                return out.kind == CCAM_M_OUT_TRAP && out.trap == old.trap_code && out.function == old.trap_function &&
+                    out.pc == old.trap_pc && out.detail == old.trap_detail;
+            }
+            return old.halt_has_value && out.kind == CCAM_M_OUT_HALT && out.value == old.halt_value;
+        }
+    }
+    return false;
+}
+
+// Lowers text both ways and compares (above).
+bool ccam_lower_m_same(string text, int max_steps, int max_depth) {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<Node> decls = ccam_lower_m_check(ctx, ccam_lower_m_one("parity.cap", text));
+    if (error_count(ctx) != 0) { return false; }
+    CCAMLoweringResult v01 = ccam_lower_checked_program(decls);
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(ctx, decls);
+    if (!v01.ok || !m.ok) { return false; }
+    return ccam_lower_m_agree(v01.functions, v01.entry_function, m.program, max_steps, max_depth);
+}
+
+// One source's v0.1 lowering against another's v0.2-M lowering: how the comparison is tested.
+bool ccam_lower_m_cross(string v01_text, string m_text) {
+    Ctx a = ccam_lower_m_ctx();
+    CCAMLoweringResult v01 = ccam_lower_checked_program(ccam_lower_m_check(a, ccam_lower_m_one("a.cap", v01_text)));
+    Ctx b = ccam_lower_m_ctx();
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(b, ccam_lower_m_check(b, ccam_lower_m_one("b.cap", m_text)));
+    assert(v01.ok && m.ok);
+    return ccam_lower_m_agree(v01.functions, v01.entry_function, m.program, 1000, 16);
+}
+
+test "CCAM v0.2-M lowering: the M-SUB-01 comparison tells programs apart" {
+    // The same program agrees with itself.
+    assert(ccam_lower_m_cross("int main() { return 1 + 1; }", "int main() { return 1 + 1; }"));
+    // The same value after a different number of steps does not.
+    assert(!ccam_lower_m_cross("int main() { return 1 + 1; }", "int main() { return 2; }"));
+    // A different value after the same number of steps does not.
+    assert(!ccam_lower_m_cross("int main() { return 2; }", "int main() { return 3; }"));
+    // A trap against a value does not, either way.
+    string trap = "int main() { int x = 9223372036854775807; return x + 1; }";
+    string halt = "int main() { int x = 9223372036854775807; return x - 1; }";
+    assert(!ccam_lower_m_cross(trap, halt));
+    assert(!ccam_lower_m_cross(halt, trap));
+    // A document the validator refuses agrees with nothing.
+    Ctx a = ccam_lower_m_ctx();
+    CCAMLoweringResult v01 = ccam_lower_checked_program(ccam_lower_m_check(a, ccam_lower_m_one("a.cap", "int main() { return 2; }")));
+    Ctx b = ccam_lower_m_ctx();
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(b, ccam_lower_m_check(b, ccam_lower_m_one("b.cap", "int main() { return 2; }")));
+    assert(ccam_lower_m_agree(v01.functions, v01.entry_function, m.program, 1000, 16));
+    m.program.functions[0].module = "";
+    assert(!ccam_lower_m_agree(v01.functions, v01.entry_function, m.program, 1000, 16));
+}
+
+test "CCAM v0.2-M lowering: scalar programs behave as their v0.1 lowering does (M-SUB-01)" {
+    // Locals, if/else, a direct call and a for loop (the binding-identity vector).
+    assert(ccam_lower_m_same(
+        "int add(int item) { return item + 1; } " +
+        "int main() { int count = 0; " +
+        "if (count == 0) { int item = 2; item += 3; count = add(item); } " +
+        "else { bool item = count < 0; if (item) { count = 30; } } " +
+        "for (int item = 0; item < 3; item++) { count += item; } " +
+        "int item = 34; return count + item; }", 1000, 16));
+    // Recursion, and the call-depth limit.
+    string fact = "int fact(int n) { if (n < 2) { return 1; } return n * fact(n - 1); } " +
+        "int main() { return fact(10); }";
+    assert(ccam_lower_m_same(fact, 100000, 64));
+    assert(ccam_lower_m_same(fact, 100000, 4));
+    // The step limit.
+    assert(ccam_lower_m_same(fact, 17, 64));
+    // A checked overflow trap.
+    assert(ccam_lower_m_same("int main() { int x = 9223372036854775807; return x + 1; }", 1000, 16));
+    // Short-circuit operators, while, break and continue, and a void call.
+    assert(ccam_lower_m_same(
+        "void nothing(int x) { if (x > 100) { return; } } " +
+        "int main() { int i = 0; int s = 0; " +
+        "while (true) { i += 1; if (i > 9) { break; } if (i % 2 == 0 || i == 3) { continue; } " +
+        "nothing(i); if (i > 0 && !(i == 7)) { s += i; } } return s; }", 10000, 16));
+}
+
+test "CCAM v0.2-M lowering: a module is named by its file's text, never its path" {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<string> files = ccam_lower_m_one("lib/std/core.cap", "int main() { return 0; }");
+    files.push("compiler/checker.cap");
+    files.push("export int two() { return 2; }");
+    List<Node> decls = ccam_lower_m_check(ctx, files);
+    assert(error_count(ctx) == 0);
+    // Neither text is the real file's, so neither module is reserved, whatever its path says.
+    assert(ccam_lower_module(ctx, 0) == "user:lib/std/core.cap");
+    assert(ccam_lower_module(ctx, 1) == "user:compiler/checker.cap");
+    assert(!ccam_m_reserved_module(ccam_lower_module(ctx, 0)));
+    assert(!ccam_m_reserved_module(ccam_lower_module(ctx, 1)));
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(ctx, decls);
+    assert(m.ok);
+    assert(m.program.functions[0].module == "user:lib/std/core.cap");
+    assert(!m.program.functions[0].exported);
+    assert(m.program.functions[1].module == "user:compiler/checker.cap");
+    assert(m.program.functions[1].exported);
+    // The digest is the SHA-256 of the text, as tools/ccam_modules.py computes it.
+    assert(ccam_lower_text_digest(taint("ab")) == "fb8e20fc2e4c3f248c60c39bd652f3c1347298bb977b8b4d5903b85055620603");
+}
+
+test "CCAM v0.2-M lowering: a path that makes no module name is refused" {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<Node> decls = ccam_lower_m_check(ctx, ccam_lower_m_one("my programs/main.cap", "int main() { return 0; }"));
+    assert(error_count(ctx) == 0);
+    assert(ccam_lower_module(ctx, 0) == "");
+    assert(ccam_lower_checked_program_m(ctx, decls).error == "invalid_module_name");
+    Ctx dots = ccam_lower_m_ctx();
+    List<Node> d2 = ccam_lower_m_check(dots, ccam_lower_m_one("a/../main.cap", "int main() { return 0; }"));
+    assert(ccam_lower_checked_program_m(dots, d2).error == "invalid_module_name");
+}
+
+test "CCAM v0.2-M lowering: a call into another module needs an exported function" {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<string> files = ccam_lower_m_one("main.cap", "int main() { return helper(); }");
+    files.push("helper.cap");
+    files.push("export int helper() { return 3; }");
+    List<Node> decls = ccam_lower_m_check(ctx, files);
+    assert(error_count(ctx) == 0);
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(ctx, decls);
+    assert(m.ok);
+    // The same document with the export taken away is refused by the v0.2-M validator.
+    m.program.functions[1].exported = false;
+    assert(!ccam_m_validate(m.program).ok);
+}
+
+// ---- Step 2.3: the one lowering, strings and run-time checks ----
+
+// Lowers text (one file, "t.cap") with this lowering; the error, or "" on success.
+string ccam_lower_m_error(string text) {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<Node> decls = ccam_lower_m_check(ctx, ccam_lower_m_one("t.cap", text));
+    if (error_count(ctx) != 0) { return "checker"; }
+    return ccam_lower_checked_program_m(ctx, decls).error;
+}
+
+CCAMMLoweringResult ccam_lower_m_text(string text) {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<Node> decls = ccam_lower_m_check(ctx, ccam_lower_m_one("t.cap", text));
+    if (error_count(ctx) != 0) { return ccam_lower_m_fail("checker"); }
+    return ccam_lower_checked_program_m(ctx, decls);
+}
+
+bool ccam_lower_m_same_ints(List<int> a, List<int> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] != b[i]) { return false; }
+    }
+    return true;
+}
+
+bool ccam_lower_m_same_instr(CCAMMInstr a, CCAMMInstr b) {
+    return a.op == b.op && ccam_lower_m_same_ints(a.regs, b.regs) && a.has_dst == b.has_dst && a.imm == b.imm &&
+        ccam_lower_m_same_ints(a.targets, b.targets) && a.flag == b.flag && a.name == b.name &&
+        ccam_lower_m_same_ints(a.args, b.args) && a.cases.len() == 0 && b.cases.len() == 0;
+}
+
+// The scalar cross-check, instruction for instruction: this lowering's document is the v0.1
+// lowering's carried over by ccam_m_v01.cap (renaming only), function by function, with the
+// same register types, parameters, return type and instructions, and no literals or
+// diagnostics. "identical", "different: ..." naming the first difference, or, where either
+// lowering refuses the checked program, "refused: v01=<error> m=<error>" ("" for one that
+// lowers). Exported for the parity driver (verification/ccam_lowering_m_parity.cap), which
+// runs it over generated programs and the v0.1 lowering's own test programs.
+export string ccam_lower_m_compare(Ctx ctx, List<Node> decls) {
+    CCAMLoweringResult v01 = ccam_lower_checked_program(decls);
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(ctx, decls);
+    if (!v01.ok || !m.ok) { return "refused: v01=" + v01.error + " m=" + m.error; }
+    CCAMMProgram old = ccam_m_from_v01(v01.functions, v01.entry_function);
+    CCAMMProgram p = m.program;
+    if (old.entry != p.entry || old.functions.len() != p.functions.len()) { return "different: entry or function count"; }
+    if (p.literals.len() != 0 || p.diagnostics.len() != 0) { return "different: literals or diagnostics"; }
+    for (int f = 0; f < p.functions.len(); f += 1) {
+        CCAMMFunction a = old.functions[f];
+        CCAMMFunction b = p.functions[f];
+        string at = "different: function " + a.name;
+        if (a.name != b.name || a.parameter_count != b.parameter_count || a.return_type != b.return_type) { return at + ": signature"; }
+        if (a.register_types.len() != b.register_types.len()) { return at + ": register count"; }
+        if (a.instructions.len() != b.instructions.len()) { return at + ": instruction count"; }
+        for (int r = 0; r < a.register_types.len(); r += 1) {
+            if (a.register_types[r] != b.register_types[r]) { return at + ": register " + int_to_str(r); }
+        }
+        for (int k = 0; k < a.instructions.len(); k += 1) {
+            if (!ccam_lower_m_same_instr(a.instructions[k], b.instructions[k])) { return at + ": pc " + int_to_str(k) + " (" + b.instructions[k].op + ")"; }
+        }
+    }
+    return "identical";
+}
+
+bool ccam_lower_m_identical(string text) {
+    Ctx ctx = ccam_lower_m_ctx();
+    List<Node> decls = ccam_lower_m_check(ctx, ccam_lower_m_one("parity.cap", text));
+    if (error_count(ctx) != 0) { return false; }
+    return ccam_lower_m_compare(ctx, decls) == "identical";
+}
+
+test "CCAM v0.2-M lowering: scalar programs lower to the v0.1 lowering's instructions, renamed (one lowering)" {
+    assert(ccam_lower_m_identical("int main() { return 1 + 1; }"));
+    assert(ccam_lower_m_identical(
+        "int add(int item) { return item + 1; } " +
+        "int main() { int count = 0; " +
+        "if (count == 0) { int item = 2; item += 3; count = add(item); } " +
+        "else { bool item = count < 0; if (item) { count = 30; } } " +
+        "for (int item = 0; item < 3; item++) { count += item; } " +
+        "int item = 34; return count + item; }"));
+    assert(ccam_lower_m_identical(
+        "void nothing(int x) { if (x > 100) { return; } } " +
+        "bool odd(int x) { return x % 2 != 0; } " +
+        "int main() { int i = 0; int s = 0; bool t = true; " +
+        "while (true) { i += 1; if (i > 9) { break; } if (i % 2 == 0 || i == 3) { continue; } " +
+        "nothing(i); if (i > 0 && !(i == 7) && odd(i) == t && (t != false)) { s -= -i; } } " +
+        "if (i >= 3 && i <= 30) { s = s * 2 / 1; } return s; }"));
+    // The comparison is not vacuous: a different program is a different document.
+    Ctx a = ccam_lower_m_ctx();
+    CCAMLoweringResult v01 = ccam_lower_checked_program(ccam_lower_m_check(a, ccam_lower_m_one("a.cap", "int main() { return 1 + 1; }")));
+    CCAMMLoweringResult m = ccam_lower_m_text("int main() { return 1 - 1; }");
+    assert(v01.ok && m.ok);
+    CCAMMProgram old = ccam_m_from_v01(v01.functions, v01.entry_function);
+    bool all = true;
+    for (int k = 0; k < old.functions[0].instructions.len(); k += 1) {
+        all = all && ccam_lower_m_same_instr(old.functions[0].instructions[k], m.program.functions[0].instructions[k]);
+    }
+    assert(!all);
+}
+
+test "CCAM v0.2-M lowering: strings are bytes trusted, and their checks carry the source's diagnostics" {
+    CCAMMLoweringResult m = ccam_lower_m_text(
+        "string pick(string s, int i) { return s.slice(i, i + 1); }\n" +
+        "int main() {\n string s = \"ab\" + \"c\";\n int n = s.at(1);\n" +
+        " string t = pick(s, 2);\n if (t == \"c\" && t != s) { return n; }\n return s.at(\n 9); }\n");
+    assert(m.ok);
+    // One literal per distinct text; three diagnostics (one slice site, two index sites), each
+    // the runtime's message and CWE at its source line.
+    assert(m.program.literals.len() == 2);
+    assert(m.program.diagnostics.len() == 3);
+    assert(m.program.diagnostics[0].message == CCAM_LOWER_M_MSG_STR_SLICE);
+    assert(m.program.diagnostics[0].location == "t.cap:1");
+    assert(m.program.diagnostics[1].message == CCAM_LOWER_M_MSG_STR_INDEX);
+    assert(m.program.diagnostics[1].location == "t.cap:4");
+    assert(m.program.diagnostics[2].location == "t.cap:7");
+    for (int i = 0; i < 3; i += 1) { assert(m.program.diagnostics[i].cwe == CCAM_LOWER_M_CWE_STR_BOUNDS); }
+    // Every bytes_at and bytes_slice is preceded by its checks, and every check names a
+    // diagnostic of the table.
+    for (int f = 0; f < m.program.functions.len(); f += 1) {
+        List<CCAMMInstr> is = m.program.functions[f].instructions;
+        int checks = 0;
+        for (int k = 0; k < is.len(); k += 1) {
+            if (is[k].op == "check") {
+                checks += 1;
+                assert(is[k].imm >= 0 && is[k].imm < m.program.diagnostics.len());
+            }
+            if (is[k].op == "bytes_at") { assert(checks >= 2); checks = 0; }
+            if (is[k].op == "bytes_slice") { assert(checks >= 3); checks = 0; }
+        }
+    }
+    assert(m.program.functions[0].register_types[0] == CCAM_LOWER_M_STRING);
+    assert(m.program.functions[0].return_type == CCAM_LOWER_M_STRING);
+}
+
+test "CCAM v0.2-M lowering: char_str, int_to_str, interpolation and output are gated, not mis-lowered" {
+    assert(ccam_lower_m_error("int main() { string s = int_to_str(42); return s.len(); }") == "gated: int_to_str (step 2.14)");
+    assert(ccam_lower_m_error("int main() { string s = char_str(65); return s.len(); }") == "gated: char_str (step 2.14)");
+    assert(ccam_lower_m_error("int main() { int x = 4; string s = $\"v{x}\"; return s.len(); }") == "gated: interpolation (step 2.14)");
+    // A hole holding a string is interpolation too: the hole's conversion is gated as a whole.
+    assert(ccam_lower_m_error("int main() { string x = \"4\"; string s = $\"v{x}\"; return s.len(); }") == "gated: interpolation (step 2.14)");
+    assert(ccam_lower_m_error("int main() { print(\"x\"); return 0; }") == "gated: output (step 2.10)");
+    assert(ccam_lower_m_error("int main() { println(\"x\"); return 0; }") == "gated: output (step 2.10)");
+    assert(ccam_lower_m_error("int main() { string s = \"x\"; println(s); return 0; }") == "gated: output (step 2.10)");
+    // A gated builtin deep in an expression is refused as such.
+    assert(ccam_lower_m_error("int main() { return (\"a\" + int_to_str(1)).len(); }") == "gated: int_to_str (step 2.14)");
+    // What is neither scalar nor a string is refused: a struct, a list, an untrusted text.
+    assert(ccam_lower_m_error("struct P { int x; } int main() { return 0; }") == "unsupported_top_level_declaration");
+    assert(ccam_lower_m_error("int main() { List<int> l = new List<int>(); return l.len(); }") == "unsupported_local_type");
+    assert(ccam_lower_m_error("int main() { Tainted t = taint(\"x\"); return t.len(); }") == "unsupported_local_type");
+    // The plain programs around them lower.
+    assert(ccam_lower_m_error("int main() { string s = \"v\"; return s.len(); }") == "");
+}
+
+test "CCAM v0.2-M lowering: a string program runs in the v0.2-M evaluator" {
+    CCAMMLoweringResult m = ccam_lower_m_text("int main() { string s = \"abc\"; s += \"d\"; return s.len() * 100 + s.at(3); }");
+    assert(m.ok);
+    CCAMMValidation v = ccam_m_validate(m.program);
+    if (let valid = v.validated) {
+        CCAMMMachineResult started = ccam_m_machine(valid, ccam_m_config(10000, 16, 1048576), ccam_m_input());
+        if (let machine = started.machine) {
+            ccam_m_run(machine);
+            CCAMMOutcome out = ccam_m_outcome(machine);
+            // "abcd": length 4, byte 3 is 'd'.
+            assert(out.kind == CCAM_M_OUT_HALT && out.value == 4 * 100 + 'd');
+        } else { assert(false); }
+    } else { assert(false); }
+    // An out-of-bounds index fails the check, naming its diagnostic.
+    CCAMMLoweringResult bad = ccam_lower_m_text("int main() { string s = \"abc\"; return s.at(3); }");
+    CCAMMValidation bv = ccam_m_validate(bad.program);
+    if (let valid = bv.validated) {
+        CCAMMMachineResult started = ccam_m_machine(valid, ccam_m_config(10000, 16, 1048576), ccam_m_input());
+        if (let machine = started.machine) {
+            ccam_m_run(machine);
+            CCAMMOutcome out = ccam_m_outcome(machine);
+            assert(out.kind == CCAM_M_OUT_TRAP && out.trap == "check_failed" && out.detail == "0");
+            if (let d = ccam_m_machine_diagnostic(machine, 0)) { assert(d.message == CCAM_LOWER_M_MSG_STR_INDEX); } else { assert(false); }
+        } else { assert(false); }
+    } else { assert(false); }
+}

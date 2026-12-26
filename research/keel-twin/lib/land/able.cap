@@ -1,0 +1,15 @@
+// Keel library: land/able. Could a real body do this? For checking movements, whoever makes them, beside land/touching.
+//
+//   Able a=able_now(boarding,posed,t);      a.hip a.knee a.astride   degrees bent, the worse of the two sides;   a.tipped   mm her weight is past all that holds her
+//
+// The limits are the means of a survey of healthy people by the US Centers for Disease Control, https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html : at 20 to 44, hips bend 133.8 degrees
+// in women and 130.4 in men, knees 141.9 and 137.7. The smaller of each is used, for everybody. A film may come near them; it may not pass them.
+export const int HIP_BENDS=130;export const int KNEE_BENDS=137;export const int LEG_ASIDE=45;                     // aside: from general knowledge, no survey read
+export struct Able { int hip;int knee;int astride;int tipped;string which; }
+int degrees_between(P3 a,P3 b){int c=(p_unit(a).x*p_unit(b).x+p_unit(a).y*p_unit(b).y+p_unit(a).z*p_unit(b).z)/16384;for(int d=0;d<180;d+=1){if(m_cos(d*4096/360)<=c){return d;}}return 180;}
+export Able able_now(Boarding w,Posed q,int t){List<int> j=q.j;Able a=new Able{hip:0,knee:0,astride:0,tipped:0,which:""};P3 back=p_sub(joint_at(j,0),joint_at(j,1));
+    for(int k=9;k<=13;k+=4){P3 thigh=p_sub(joint_at(j,k+1),joint_at(j,k));P3 shin=p_sub(joint_at(j,k+2),joint_at(j,k+1));int h=degrees_between(back,thigh);if(h>a.hip){a.hip=h;a.which="left";if(k==13){a.which="right";}}a.knee=m_max(a.knee,degrees_between(thigh,shin));int side=m_abs(thigh.z)*1000/m_len(thigh);int s=0;while(m_sin(s*4096/360)*1000/16384<side&&s<90){s+=1;}a.astride=m_max(a.astride,s);}
+    // What holds her: each boot that bears, heel to toe, each hand that has hold, and what she sits on. Her weight hangs a little above the hips.
+    List<P3> on=new List<P3>();for(int k=0;k<2;k+=1){bool down=w.bears(w.foot_l,t);if(k==1){down=w.bears(w.foot_r,t);}if(!down){continue;}P3 an=q.out_(joint_at(j,11+k*4));P3 toe=q.out_(joint_at(j,12+k*4));P3 u=p_unit(p3(toe.x-an.x,0,toe.z-an.z));for(int e=-1;e<=1;e+=2){on.push(p_add(an,(-u.x*70-u.z*45*e)/16384,0,(-u.z*70+u.x*45*e)/16384));on.push(p_add(an,(u.x*200-u.z*45*e)/16384,0,(u.z*200+u.x*45*e)/16384));}}
+    if(q.grips_l){on.push(q.palm_l);}if(q.grips_r){on.push(q.palm_r);}P3 hip=q.out_(joint_at(j,0));if(w.rests.at_(t)>512){for(int e=0;e<4;e+=1){on.push(p_add(hip,(e%2*2-1)*150,0,(e/2*2-1)*130));}}
+    P3 c=p_mix(hip,q.out_(joint_at(j,1)),350,1000);if(on.len()==0){a.tipped=9999;return a;}for(int i=0;i<64;i+=1){int cx=m_cos(i*64);int sz=m_sin(i*64);int far=-999999;for(int k=0;k<on.len();k+=1){far=m_max(far,((on[k].x-c.x)*cx+(on[k].z-c.z)*sz)/16384);}a.tipped=m_max(a.tipped,-far);}return a;}

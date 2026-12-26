@@ -1,0 +1,45 @@
+// expect: error[CWE-252]: 'g' may hold, passed with it to a call through fn(Saved) -> void, the Saved that save() returned
+// spec: types.enum types.list decl.closure decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A function value whose closure is not written in this body may have captured any container
+// (review of #1155, B4 of #1188): a parameter (go), or a name given a call's value (storer(xs)),
+// called or passed with a result is given the result itself, and so is every name it shares an
+// object with. Nothing reads them afterwards.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+void go(fn(Saved) -> void g) {
+    g(save(-1));
+}
+fn(Saved) -> void storer(List<Saved> q) {
+    return |Saved s| { q.push(s); };
+}
+void apply(fn(Saved) -> void g, Saved v) {
+    g(v);
+}
+int called() {
+    List<Saved> xs = new List<Saved>();
+    fn(Saved) -> void put = storer(xs);
+    put(save(-2));
+    return 0;
+}
+int passed() {
+    List<Saved> ys = new List<Saved>();
+    fn(Saved) -> void put = storer(ys);
+    apply(put, save(-3));
+    return 0;
+}
+int main() {
+    List<Saved> zs = new List<Saved>();
+    go(|Saved s| { zs.push(s); });
+    return called() + passed() + count_written(zs);
+}
