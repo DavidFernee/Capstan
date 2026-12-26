@@ -1,0 +1,40 @@
+// Keel sailing: ratlines. Going up and down the shrouds: which hand and which foot is where on them, for as high as somebody has got.
+//
+//   Ratlines l=ratlines(shrouds,top,steps);    where each shroud begins, FROM THE CLIMBER'S RIGHT TO THEIR LEFT; where they all meet; how many ratlines there are between
+//   Climb c=l.climb(q,hands);                  q: ratlines up, in 1024ths, and as many a second as is wanted, up or down; hands: how far above the feet they hold, in 1024ths of a ratline (HANDS_AT)
+//
+// Taken over from Enterprize's crew (keel-k7, capstan/aloft), who do it as somebody who sails in her says it is done, and given to any ship: nothing here knows whose shrouds they are. Whole numbers only: mm, and
+// directions 16384 long. It needs keel-k7's core/mesh for P3 and nothing else. It draws nothing and moves no body; lib/up_the_ratlines puts the shared people there.
+//
+// THREE OF FOUR. Whoever is on the ratlines has three of hands and feet made fast at every moment and moves the other. Hands hold the shrouds, which are wire, and never the ratlines, which can part. A foot goes up
+// two ratlines while its fellow stands. The hand across from it keeps its place on the shroud for as long as that foot stands, then lets go, clears the ratline and takes hold two higher.
+// The body goes up between its hands: between the first two shrouds low down, the first three further up, and all of them where they draw together.
+export const int HANDS_AT=3560;
+export struct Climb { P3 hip;P3 chest;P3 left;P3 right;P3 left_up;P3 right_up;int left_shut;int right_shut;P3 left_foot;P3 right_foot;int fast; }      // hands: the middle of the shroud in the fist, and which way it runs up through it; shut: of 1024; feet: the ratline under the instep; fast: how many of the four are
+int softly_(int u){int k=m_clamp(u,0,1024);return k*k/1024*(3072-2*k)/1024;}
+const int FROM_BELOW=8192;                          // so that somebody still under the first ratline counts too
+export struct Ratlines { List<P3> foot;P3 top;int steps;P3 out;P3 flat;int droop;
+    // out: square to them, on the climber's side; flat: the same, level. droop: how far a ratline hangs below straight between two shrouds, thousandths of its length: it is seized on with some slack.
+    int most_(){return self.foot.len()-1;}
+    P3 on_shroud(int r,int which){return p_mix(self.foot[which],self.top,r,self.steps*1024);}
+    // A place on a ratline: r of them up; across: from one shroud to the next, in 1024ths, from the climber's right.
+    P3 straight_(int r,int across){int a=m_clamp(across,0,self.most_()*1024-1);int i=a/1024;return p_mix(p_mix(self.foot[i],self.foot[i+1],a-i*1024,1024),self.top,m_min(r,self.steps*1024),self.steps*1024);}
+    int gap_(int r,int i){return m_len(p_sub(self.foot[i+1],self.foot[i]))*(self.steps*1024-r)/(self.steps*1024);}
+    P3 on_ratline(int r,int across){int a=m_clamp(across,0,self.most_()*1024-1);int f=a%1024;P3 p=self.straight_(r,a);int arc=m_max(self.gap_(r,a/1024)*self.droop/1000,4);p.y-=arc*4*f/1024*(1024-f)/1024;return p;}
+    P3 off_(P3 p,P3 d,int n){return p_add(p,d.x*n/16384,d.y*n/16384,d.z*n/16384);}
+    // Between which shrouds they are.
+    int middle(int q){int k=m_clamp(q/self.steps,0,1024);int m=512;if(self.most_()>1){m+=softly_((k-300)*1024/200)/2;}if(self.most_()>2){m+=softly_((k-600)*1024/200)/2;}return m;}
+    int left_shroud_(int r){int k=r/self.steps;int i=3;if(k<520){i=1;}else if(k<790){i=2;}return m_min(i,self.most_());}
+    // Where a foot stands: a hand's breadth to its own side of the middle, or nearer where there is no room for that.
+    P3 stood_(int r,int side){int gap=m_max(self.gap_(r,0),36);int mid=self.middle(m_clamp(r+512,0,self.steps*1024));return self.on_ratline(r,mid+side*m_min(100*1024/gap,mid*9/10));}
+    P3 foot_at_(int q,int back,int side){int w=q+FROM_BELOW;int n=w/2048;int k=softly_((w-n*2048-1024)*2);int r=n*2048-FROM_BELOW+back;return self.off_(p_mix(self.stood_(r,side),self.stood_(r+2048,side),k,1024),self.out,m_sin(k*2)*45/16384);}
+    Climb climb(int q,int hands){Climb c=new Climb{hip:p3(0,0,0),chest:p3(0,0,0),left:p3(0,0,0),right:p3(0,0,0),left_up:p3(0,0,0),right_up:p3(0,0,0),left_shut:1024,right_shut:1024,left_foot:self.foot_at_(q,0,1),right_foot:self.foot_at_(q+1024,-1024,-1),fast:4};
+        int mid=self.middle(q);c.hip=p_add(self.off_(self.straight_(q,mid),self.out,245),0,395,0);c.chest=p_add(self.off_(self.straight_(q+1150,mid),self.out,285),0,395,0);
+        for(int s=0;s<2;s+=1){int own=q+1024-s*1024;int back=s*1024-1024;int w=own+FROM_BELOW;int n=w/2048;int u=w-n*2048;int k=softly_((u-1536)*2);int r0=n*2048-FROM_BELOW+back+hands;int r1=r0+2048;int most=self.steps*1024-700+s*400;r0=m_min(r0,most);r1=m_min(r1,most);
+            int a=0;int b=0;if(s==0){a=self.left_shroud_(r0);b=self.left_shroud_(r1);}P3 g=p_mix(self.on_shroud(r0,a),self.on_shroud(r1,b),k,1024);P3 up=p_unit(p_mix(p_unit(p_sub(self.top,self.foot[a])),p_unit(p_sub(self.top,self.foot[b])),k,1024));int shut=1024;
+            if(r1>r0&&u>1536){int free=m_sin(k*2);g=self.off_(g,self.out,free*55/16384);shut=1024-free*800/16384;c.fast-=1;}if(s==0){c.left=g;c.left_up=up;c.left_shut=shut;}else{c.right=g;c.right_up=up;c.right_shut=shut;}
+            int v=(q+s*1024+FROM_BELOW)%2048;if(v>1024&&v<1536){c.fast-=1;}}
+        return c;}
+}
+// steps: the last of them would be where the shrouds meet, so nobody stands on the top two.
+export Ratlines ratlines(List<P3> foot,P3 top,int steps){P3 left=p_unit(p_sub(foot[foot.len()-1],foot[0]));P3 up=p_unit(p_sub(top,p_mix(foot[0],foot[foot.len()-1],1,2)));P3 out=p_unit(p3((up.y*left.z-up.z*left.y)/128,(up.z*left.x-up.x*left.z)/128,(up.x*left.y-up.y*left.x)/128));return new Ratlines{foot:foot,top:top,steps:steps,out:out,flat:p_unit(p3(out.x,0,out.z)),droop:90};}

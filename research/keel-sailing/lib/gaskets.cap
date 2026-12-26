@@ -1,0 +1,23 @@
+// Keel sailing: gaskets. One person out on a yard, casting a sail loose or making it fast: along the foot rope to each gasket in turn, both hands to it, and back.
+//
+//   Gaskets w=gaskets(places,stows);     places: how far out from the mast each gasket is, mm, the nearest first; stows: tying them, and not casting them off
+//   Outboard o=w.at(t);                  t: hundredths of a second, 0 to w.lasts: from the mast and back to it
+//
+// Taken over from Enterprize's crew (keel-k7, capstan/aloft), with their times. CASTING LOOSE goes from the yardarm inward, so that nobody has loose canvas between them and the mast. STOWING is the same the other way
+// about, from the mast outward: the cloth is gathered up on to the yard an armful at a time, and then the gasket is passed. A foot moves along the foot rope only while its fellow stands. Whole numbers only.
+export const int STEP_ALONG=150;
+export struct Outboard { int out;int left;int right;int left_up;int right_up;int gathers;int ties;int turn;int done;bool moves; }   // out: from the mast; left, right: how far each foot is from there, towards the yardarm, and how high off the rope; gathers, ties: of 1024; turn: where the hands are in what they repeat, 4096ths; done: how many are off, or fast
+int evenly_(int u){int k=m_clamp(u,0,1024);return k*k/1024*(3072-2*k)/1024;}
+export struct Gaskets { List<int> places;bool stows;int lasts;
+    int nth_(int i){if(self.stows){return self.places[i];}return self.places[self.places.len()-1-i];}
+    // A foot, for a body so far out: it stands for half of each two steps while the body passes over it.
+    int stands_(int out,int back){int q=(out+back+3000)*1024/STEP_ALONG;int n=q/2048;int u=q-n*2048;return (n*2048+evenly_((u-1024)*2)*2)*STEP_ALONG/1024-3000-back+STEP_ALONG/2-out;}
+    int lifts_(int out,int back){int u=((out+back+3000)*1024/STEP_ALONG)%2048;if(u<1024||u>1536){return 0;}return m_sin((u-1024)*4)*50/16384;}
+    Outboard at(int when){int t=m_clamp(when,0,self.lasts);int n=self.places.len();Outboard o=new Outboard{out:0,left:0,right:0,left_up:0,right_up:0,gathers:0,ties:0,turn:0,done:0,moves:true};int was=0;bool found=false;
+        for(int i=0;i<n&&!found;i+=1){int to=self.nth_(i);int go=m_abs(to-was)*100/ALONG_PACE+80;if(t<go){o.out=was+(to-was)*evenly_(t*1024/go)/1024;found=true;}else{t-=go;if(t<AT_EACH){o.out=to;o.moves=false;o.turn=t*4096/A_TURN%4096;int tie=evenly_(m_min(t,AT_EACH-t)*1024/60);
+                    if(self.stows){int k=evenly_((t-AT_EACH*6/10)*1024/80);o.gathers=tie*(1024-k)/1024;o.ties=tie*k/1024;}else{o.ties=tie;}if(t>=AT_EACH*8/10){o.done+=1;}found=true;}else{t-=AT_EACH;o.done+=1;was=to;}}}
+        if(!found){int go=was*100/ALONG_PACE+80;o.out=was-was*evenly_(t*1024/go)/1024;}
+        o.left=self.stands_(o.out,0);o.right=self.stands_(o.out,STEP_ALONG);o.left_up=self.lifts_(o.out,0);o.right_up=self.lifts_(o.out,STEP_ALONG);return o;}
+}
+const int AT_EACH=1200;const int A_TURN=160;const int ALONG_PACE=280;                 // hundredths of a second at a gasket, and for each round of the hands; mm a second along the foot rope
+export Gaskets gaskets(List<int> places,bool stows){Gaskets g=new Gaskets{places:places,stows:stows,lasts:0};int t=0;int was=0;for(int i=0;i<places.len();i+=1){int to=g.nth_(i);t+=m_abs(to-was)*100/ALONG_PACE+80+AT_EACH;was=to;}g.lasts=t+was*100/ALONG_PACE+80;return g;}

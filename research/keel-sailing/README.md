@@ -25,6 +25,8 @@ Run `check.sh` after `make native`. It takes about four minutes on four cores.
 | `lib/errands` | The keelboat goes back for somebody overboard, picks up a mooring, or anchors and falls back on her chain |
 | `lib/berths` | Where a body is at each of eight jobs, with hands on the tiller, sheet, rope, wheel, sail, winch or halyard |
 | `lib/belaying` | A line on a belaying pin: the coil off, the locking turn off, three turns unwound, the line worked, three turns on and locked, the rope coiled and hung. Whole numbers and no body, so any ship can load it with `$BELAYS` |
+| `lib/ratlines`, `lib/gaskets`, `lib/clips` | Going aloft: which hand and foot is where on the shrouds, along the foot rope to each gasket to cast off or make fast, and what each safety lanyard is clipped to. Taken over from Enterprize's crew (`research/keel-k7`), whole numbers, no body, for any ship |
+| `lib/up_the_ratlines` | Somebody's body doing the first two |
 | `lib/at_the_pin` | Somebody's body doing that |
 | `lib/crossing` | Somebody leaves one job, walks over a leaning deck in the athletes' own steps, and takes hold of the next |
 | `lib/drawn`, `lib/plain`, `programs/aboard`, `programs/crossing_look` | A plain boat and gear, and a plain figure, to look at the eight jobs and the walk between two of them |
@@ -47,7 +49,7 @@ Skill changes how late somebody notices, how fast their hands are and how well t
 | Keelboat back beside somebody overboard, 4 to 14 m/s | 60 to 88 s, one of twelve tries missing the first time and taking 144 s | Within four minutes in 155 of 179 tries under sail |
 | How fast she comes up to them | 2.0 to 2.5 knots | 1 to 3 knots |
 
-`programs/berth_checks` holds three bodies (1.64 m, 1.80 m, 1.92 m) to every job: hands and feet land where they belong, and no joint goes past its limit. `programs/pin_checks` holds the same three to `belaying`: hands on the rope all the time, and the rope through nobody. `programs/seat_checks` holds them to sinking no more than 25 mm into the dinghy (15 mm at worst). The boom goes over their heads.
+`programs/berth_checks` holds three bodies (1.64 m, 1.80 m, 1.92 m) to every job: hands and feet land where they belong, and no joint goes past its limit. `programs/pin_checks` holds the same three to `belaying`: hands on the rope all the time, and the rope through nobody. `programs/ratline_checks` and `programs/yard_checks` hold them to going aloft: three of hands and feet fast at every moment on the ratlines, knees outside them, one foot moving at a time on the foot rope, the yard under the belly and not through it, and a clip fast from the deck and back. `programs/seat_checks` holds them to sinking no more than 25 mm into the dinghy (15 mm at worst). The boom goes over their heads.
 
 ## What is not known, or not done
 
@@ -55,6 +57,7 @@ Skill changes how late somebody notices, how fast their hands are and how well t
 - The keelboat's expected speeds and angles are assumed. So are the bark's drag and windage, set so that her speeds agree with Beaufort's table.
 - A cloth's shape is not worked out here. A sail is one angle and one push; `research/keel-materials` has cloth that fills and flogs.
 - `belaying` follows the account of somebody who sails in a square-rigger. How long each step takes, the size of the coil and the half turns that begin and lock the three are by eye. The rope is moved to where it goes, not simulated: it neither swings nor kinks, and a coil let fall keeps its shape. It is right-handed, and one person hauls.
+- Aloft, getting on to the ratlines from the rail and stepping from the masthead on to the yard are still only in `research/keel-k7`. The ropes do not give under anybody's weight here. How high a hand reaches is by eye. None of it is a guide to working aloft.
 - `crossing` walks a flat deck that leans and holds still. Nobody staggers as she rolls, puts out a hand, or steps up out of a cockpit, so the keelboat's four do not walk yet. The bark waits for her hands to walk from one mast's braces to the next, 8 s for 11 m, but each of the forty is not followed by name. `berths` has no job on a bowsprit.
 - Man overboard, moorings and anchoring work from 4 to 14 m/s. Above that the keelboat, with two reefs and her whole jib, misses again and again: there is no storm sail and no engine here. Nobody is lifted back aboard yet, and somebody in the water stays where they fell instead of drifting.
 - The chain's weight, what the anchor holds (4,000 N, then it drags), the snubber's stretch and a boathook's reach are assumed.

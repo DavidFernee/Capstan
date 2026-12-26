@@ -1,0 +1,14 @@
+// yard_checks WHO: three people of different sizes out on a yard, casting three gaskets off and tying them again.
+void on_yard_(Tester t,Physique b,string who,bool stows,int to){List<int> at_=whole_row("300 1100 1900");Gaskets w=gaskets(at_,stows);Berth over=over_the_yard(b,1000);int miss=0;int wrist=0;int belly=1<<30;int jump=0;string at_miss="";string at_wrist="";P3 was=p3(0,0,0);int done=0;bool order=true;int both=0;int far=0;
+    for(int i=0;i<=w.lasts;i+=20){Outboard o=w.at(i);if(o.done<done||o.done>done+1){order=false;}done=o.done;if(o.left_up>0&&o.right_up>0){both+=1;}far=m_max(far,o.out);Berth p=out_on(b,over,o,to);Rig g=p.laid(b);int m=p.misses(b,g)/PER_MM;string now=$"{i/100}.{i/10%10} s";if(m>miss){miss=m;at_miss=now;}for(int s=0;s<2;s+=1){int k=p.wrist_bent(g,s);if(k>wrist){wrist=k;at_wrist=now;}}
+        for(int k=0;k<=8;k+=1){P3 q=partly_to(g.pelvis.o,g.neck.o,k*128);belly=m_min(belly,far_apart(p3(0,q.y,q.z),p3(0,0,0))/PER_MM);}if(i>0){jump=m_max(jump,far_apart(g.chest.o,was)/PER_MM);}was=g.chest.o;}
+    string does="casts the sail loose";if(stows){does="makes the sail fast";}t.that(order&&done==3&&both==0,$"{who} {does}: three gaskets one after another in {w.lasts/100} s, one foot moving at a time");t.that(miss<=12,$"  hands and feet where they belong, to {miss} mm ({at_miss})");t.that(wrist<=80,$"  no wrist bends more than {wrist} degrees ({at_wrist})");
+    t.that(belly>=(YARD_HALF+70)*b.tall/1750,$"  over the yard and not through it: {belly} mm from its middle to the spine");t.that(jump<=100,$"  the body never moves faster than {jump*5/10} cm/s");}
+void clips_(Tester t){Lanyards c=lanyards(1900,550,450,5200);int bare=0;int both=0;int jumps=0;Clipped a0=c.at(0,0);Clipped b0=c.at(0,1);
+    for(int i=60;i<=c.lasts-60;i+=1){Clipped a=c.at(i,0);Clipped b=c.at(i,1);if(!c.holds(a)&&!c.holds(b)){bare+=1;}if(a.part>0&&a.part<1024&&b.part>0&&b.part<1024){both+=1;}
+        // Nothing is let go without having come away first: what a lanyard is said to come from is what it was last fast to.
+        if((a.from!=a0.from||a.to!=a0.to)&&at_of_(a)!=at_of_(a0)){jumps+=1;}if((b.from!=b0.from||b.to!=b0.to)&&at_of_(b)!=at_of_(b0)){jumps+=1;}a0=a;b0=b;}
+    t.that(bare==0&&both==0,$"a climber is clipped to something at every moment from the deck and back, {c.lasts/100} s, and moves one clip at a time");t.that(jumps==0,"  and no clip changes place without being moved there");}
+int at_of_(Clipped c){if(c.part>=1024){return c.to;}if(c.part<=0){return c.from;}return -1;}
+int main(){Tester t=tester();List<Tainted> l=args(1,1,4);if(l.len()!=1){return 2;}Physique b=adult_of(Grown.Man,1800,80,28).trained(800);string who="a man of 1.80 m";if(l[0]=="1"){b=adult_of(Grown.Woman,1640,62,26).trained(800);who="a woman of 1.64 m";}if(l[0]=="2"){b=adult_of(Grown.Man,1920,92,30).trained(800);who="a man of 1.92 m";}
+    on_yard_(t,b,who,false,1);on_yard_(t,b,who,true,-1);clips_(t);return t.done();}

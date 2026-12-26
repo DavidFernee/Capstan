@@ -1,0 +1,14 @@
+// Keel sailing: up the ratlines. Somebody's body on the shrouds (lib/ratlines), facing them.
+//
+//   Berth p=climbs(body,l,q);      l's frame must have the climber facing z, their left to x
+export int hands_for(Physique b,Ratlines l){int each=m_max((l.top.y-l.foot[0].y)/l.steps,200);return b.tall*790/1000*1024/each;}
+export Berth climbs(Physique b,Ratlines l,int q){Berth p=berth_("climbs");int t=b.tall;Climb c=l.climb(q,hands_for(b,l));p.thick=10;P3 h=c.hip;p.hips=mm(h.x,h.y+(t-1750)*30/100,h.z);
+    p.lean=m_clamp((c.chest.z-h.z)*57/m_max(c.chest.y-h.y,1),-10,30);p.chest=p.lean+4;p.nods=-12;
+    for(int s=0;s<2;s+=1){int a=1-2*s;P3 f=c.left_foot;P3 g=c.left;P3 up=c.left_up;if(s==1){f=c.right_foot;g=c.right;up=c.right_up;}p.foot(s,mm(f.x,f.y+t*46/1000+9,f.z-t*33/1000),p3(a*22,-8,100),p3(a*100,5,20));p.hand(s,mm(g.x,g.y,g.z),p3(-a*100,0,30),up,p3(a*70,-90,-20));}return p;}
+// Out on a yard at a gasket, or on the way to one (lib/gaskets). The place is the yard's: its middle, x to the left arm, z ahead. over: over_the_yard(b,1000), made once; to: 1 out to the left arm, -1 to the right.
+export Berth out_on(Physique b,Berth over,Outboard o,int to){int e=m_cos(o.turn);int f=m_sin(o.turn);Berth p=berth_("along the yard");int x=o.out*to;int busy=m_min(o.gathers+o.ties,1024);p.lean=over.lean;p.nods=over.nods;p.chest=over.chest-LESS_BENT*(1024-busy)/1024;p.hips=plus(over.hips,mm(x,-15,0));gathers_(p,500-e*500/16384);
+    for(int s=0;s<2;s+=1){int a=1-2*s;int go=o.left;int up=o.left_up;if(s==1){go=o.right;up=o.right_up;}p.foot(s,plus(over.feet[s],mm(x+go*to,up,0)),p3(a*10,-10,100),p3(a*10,0,100));
+        // One hand after the other along the jackstay, on top of the yard; or both at the hitch; or arm over arm at the cloth.
+        P3 rail=mm(x+go*to*7/10+a*260,80,YARD_HALF+40);P3 hitch=mm(x+a*(130+f*40/16384),70-(b.tall-1780)/3+a*e*16/16384,YARD_HALF+80+a*e*34/16384);P3 work=partly_to(plus(p.grips[s],mm(x,0,0)),hitch,o.ties*1024/m_max(o.gathers+o.ties,1));p.grips[s]=partly_to(rail,work,busy);}
+    p.thick=12;return p;}
+const int LESS_BENT=12;
