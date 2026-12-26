@@ -62,7 +62,7 @@ The other libraries can be named in `// uses:` today and are used by their own n
 ## What it cannot do yet
 
 - **Some libraries cannot share a program.** The compiler takes 250,000 pieces of a program and no more, and drawing a whole person comes near that alone, so `people` does not fit with
-  `physics` or `furniture`. `people-still` is the same people without what lets them move from picture to picture, and fits beside `physics` from the physics branch's next commit, which gives up the names the two share. `movement`, which draws nobody, fits with more. Other pairs give two things the same name, `movement` and `physics` among them; `keel together` says which names.
+  `physics` or `furniture`. `people-still` is the same people without what lets them move from picture to picture, and fits beside `physics` once the physics branch (41a95dbc2 or later) is joined, which gives up the names the two shared. `movement`, which draws nobody, fits with more. Other pairs give two things the same name, `movement` and `physics` among them; `keel together` says which names.
 - **Not every library is here.** Those marked `*` in `keel list` are on branches of their own.
 
 [STYLE.md](STYLE.md) says how a library is made friendly, for whoever is writing one.
