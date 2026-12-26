@@ -22,9 +22,11 @@ MOVING=$(without "viewing png neck swell flesh touch ear visage measured settle 
 BODIES=$(without "viewing touch feeling weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber tailor shod oval gait gear person borne holding three sports scenes anyone likeness")
 # Whole people, dressed, in the poses of plays.cap and not the measured movements.
 DRESSED=$(without "touch feeling crowd gait outline holding three sports")
-FOOTWORK="$N/lib/footwork.cap"                                           # going along any path, facing any way: after any of these
+FOOTWORK="$N/lib/footwork.cap $N/lib/bearing.cap $N/lib/rising.cap $N/lib/errand.cap"                                           # going along any path, facing any way: after any of these
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
+LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
+PEELED="$BODIES $EASEL $LAYERS"
 SHUFFLE="$N/lib/shuffle.cap"         # going sideways: after any of these. Kept apart because some programs are near the most the compiler takes
 MATCHES="$(bare $(without "likeness feeling tape girths outline anyone touch crowd borne")) $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"                                # what training does to somebody, and what they can then do: after $PHOTO or $LEAN_
