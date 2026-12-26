@@ -1,0 +1,29 @@
+// The light aircraft of lib/craft.cap set down as NASA's three crash tests of 2015 set theirs down, and what became of each beside what became of ours.
+//
+//   craft_checks          all three; ends with how many checks failed
+//
+// Source: NASA/TM-2015-218987 and NTRS 20160006503, "Crash Tests of Three Cessna 172 Aircraft at NASA Langley Research Center's Landing and Impact Research Facility". Speeds are theirs, in mm/s; angles in thousandths of a radian.
+// Theirs weighed 907 to 959 kg and ours 1,157; the second and third fell on soil, which ours has only as ground that drags more. So this is a comparison and not a likeness.
+struct Set { int x;int y;int pitch;bool soil; }
+struct Seen { int wings;int cone;int nose_leg;int legs;int motor;int gx;int gy;int stops;int over; }
+Seen drops(Set s){int rub=si(6,10);if(s.soil){rub=si(9,10);}World w=world(480);w.slope(0,rub);Craft a=craft(w,building(w,1),set_(s,rub));if(s.soil){a.soft(si(9,10));}return falls(w,a,s);}
+Rigid set_(Set s,int rub){Rigid c=craft_cabin();c.grip=rub;int p=q_int(s.pitch)/1000;c.turned(0,0,F_ONE,q_to_f(p));
+    // Just clear of the ground: the lowest of its wheels, nose and tail.
+    int up=si(127,100);int low=q_abs(q_mul(qn(38,10),q_sin(p)));up=f_most(up,q_to_f(low)+si(105,100));c.put(0,up,0);c.moving(si(s.x,1000),-si(s.y,1000),0);return c;}
+Seen falls(World w,Craft a,Set s){List<Fitting> f=a.fittings;int first=0;int stops=0;int over=0;int least=F_ONE;
+    for(int i=0;i<960;i+=1){a.sees();w.step();a.feels();Rigid b=w.bodies[a.cabin];if(first==0&&b.vy> -si(s.y,1000)+si(5,10)){first=i;}if(stops==0&&b.vy> -si(5,10)){stops=(i-first)*1000/480;}least=f_least(least,b.m22);if(over==0&&b.m22<0){over=(i-first)*1000/480;}}
+    return new Seen{wings:f[F_RIGHT].stage+f[F_LEFT].stage,cone:f[F_CONE].stage,nose_leg:f[F_NOSE].stage,legs:f[F_MAIN_R].stage+f[F_MAIN_L].stage,motor:f[F_MOTOR].stage,gx:f_to(a.most_x,10),gy:f_to(a.most_y,10),stops:stops,over:over};}
+// A figure of theirs beside ours, both tenths of a g.
+void beside(string what_,int theirs,int ours){println($"  {what_}: theirs {theirs/10}.{theirs%10} g, ours {ours/10}.{ours%10} g, {(ours-theirs)*100/theirs}% out");}
+string gone_(int stage){if(stage==0){return "held";}if(stage==1){return "bent";}if(stage==2){return "hangs";}return "came off";}
+int main(){List<Set> l=new List<Set>();l.push(new Set{x:18349,y:7010,pitch:26,soil:false});l.push(new Set{x:20909,y:8748,pitch:-213,soil:true});l.push(new Set{x:17343,y:7193,pitch:140,soil:true});Tester t=new Tester{passed:0,failed:0};List<Seen> o=new List<Seen>();
+    for(int i=0;i<3;i+=1){o.push(drops(l[i]));Seen s=o[i];println($"Test {i+1}: nose leg {gone_(s.nose_leg)}, tail cone {gone_(s.cone)}, engine {gone_(s.motor)}, wings {s.wings}, main legs {s.legs}; stopped sinking after {s.stops} ms, over on its back after {s.over} ms (0: never)");}
+    // What the strengths were set by: so these say only that nothing has moved since.
+    t.that(o[0].wings==0&&o[0].cone==0&&o[0].motor==0&&o[0].legs==0&&o[0].nose_leg>0,"test 1, level on concrete: only the nose leg goes");
+    t.that(o[1].nose_leg==3&&o[1].cone==1&&o[1].motor==0&&o[1].legs==0,"test 2, nose first: the nose leg breaks away, the tail cone buckles, the engine and main legs stay");
+    t.that(o[2].cone==2&&o[2].wings==0&&o[2].motor==0,"test 3, tail first: the tail breaks and hangs by its skin");
+    // How hard. Test 1's was used to set nothing; from test 2's the crushing strengths were worked out by hand, one number each. Theirs: vertical, the middle of 4.1 at the engine and 5.9 at the tail; at the pilot's floor; at the floor, sustained, against our highest.
+    println("How hard the cabin was thrown (test 1's was used to set nothing; test 2's gave the crushing strengths):");beside("test 1, upwards",50,o[0].gy);beside("test 2, forwards",186,o[1].gx);beside("test 2, upwards",232,o[1].gy);
+    println("  test 2: theirs lost its left wing and went over on its back within 1.04 s; ours kept its wings and stayed upright. OUT");println("  test 3: theirs went over on its back in 1.53 s; ours stayed upright. OUT");
+    t.that(o[0].gy>25&&o[0].gy<76,"test 1, upwards: within half as much again");t.that(o[1].gx>139&&o[1].gx<233,"test 2, forwards: within a quarter");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}

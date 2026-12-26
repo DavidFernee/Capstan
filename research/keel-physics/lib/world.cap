@@ -186,15 +186,17 @@ export struct World {
         Meeting m=self.pool[k];m.seen=self.ticks;Rigid a=self.bodies[i];if(j>0){self.f.meet(a,self.bodies[j],m);}else if(land<self.slabs.len()){self.f.meet_slab(a,self.slabs[land],m);}else{self.f.meet_land(a,self.lands[land-self.slabs.len()],m);}
     }
     // What two surfaces do together: the ground's own friction decides on the ground; between bodies, the smaller friction and bounce.
-    void dress(Meeting m){Rigid a=self.bodies[m.a];Rigid b=self.bodies[m.b];if(m.b==0){if(m.land<self.slabs.len()){m.friction=self.slabs[m.land].friction;}else{m.friction=self.lands[m.land-self.slabs.len()].friction;}m.bounce=a.bounce;m.roll=a.roll;}else{m.friction=f_least(a.grip,b.grip);m.bounce=f_least(a.bounce,b.bounce);m.roll=a.roll+b.roll;}shares(m,a,b);}
+    void dress(Meeting m){Rigid a=self.bodies[m.a];Rigid b=self.bodies[m.b];if(m.b==0){if(m.land<self.slabs.len()){m.friction=self.slabs[m.land].friction;if(a.slick>0){m.friction=f_least(m.friction,a.slick);}}else{m.friction=self.lands[m.land-self.slabs.len()].friction;}m.bounce=a.bounce;m.roll=a.roll;}else{m.friction=f_least(a.grip,b.grip);m.bounce=f_least(a.bounce,b.bounce);m.roll=a.roll+b.roll;}shares(m,a,b);}
     // Room for as many meetings again.
     void more(){int n=self.pool.len();for(int i=0;i<n;i+=1){self.pool.push(meeting_());self.free_.push(0);self.now_.push(0);self.act.push(0);self.hot.push(0);self.free_[i]=2*n-1-i;}self.spare=n;self.table=new List<int>(self.table.len()*2,-1);for(int k=0;k<self.met;k+=1){self.enter(self.now_[k]);}}
     bool apart(int a,int b){for(int i=0;i<self.pins.len();i+=1){Pin p=self.pins[i];if((p.a==a&&p.b==b)||(p.a==b&&p.b==a)){return true;}}for(int i=0;i<self.joints.len();i+=1){Joint j=self.joints[i];if((j.a==a&&j.b==b)||(j.a==b&&j.b==a)){return true;}}return false;}
     // Bodies are put in a grid of cells as wide as the common ones; each looks in its own cell and the twenty-six round it. The few that
     // are much larger, or going too fast for a cell, look at everything.
+    // How fast it turns, rad/s, at most: something long that whirls faster than can be counted is looked for no further off than the engine's numbers go.
+    int spun_(Rigid b){int s=f_abs(b.wx)+f_abs(b.wy)+f_abs(b.wz);if(s>si(150,1)){s=f_least(s,f_div(si(2000,1),f_most(b.reach,F_ONE)));}return s;}
     void meet_all(){
         int nb=self.bodies.len();int ground=self.slabs.len()+self.lands.len();int mask=self.head.len()-1;for(int i=0;i<self.head.len();i+=1){self.head[i]=-1;}int large=0;self.f.tick=self.ticks;
-        for(int i=nb-1;i>0;i-=1){Rigid b=self.bodies[i];if(b.ghost){b.cx=NOWHERE;continue;}if(b.held&&b.vx==0&&b.vy==0&&b.vz==0){b.near=0;}else if(b.asleep){b.near=SKIN_;}else{b.near=f_over(f_abs(b.vx)+f_abs(b.vy)+f_abs(b.vz)+f_mul(f_abs(b.wx)+f_abs(b.wy)+f_abs(b.wz),b.reach),self.hz)+SKIN_;}
+        for(int i=nb-1;i>0;i-=1){Rigid b=self.bodies[i];if(b.ghost){b.cx=NOWHERE;continue;}if(b.held&&b.vx==0&&b.vy==0&&b.vz==0){b.near=0;}else if(b.asleep){b.near=SKIN_;}else{b.near=f_over(f_abs(b.vx)+f_abs(b.vy)+f_abs(b.vz)+f_mul(self.spun_(b),b.reach),self.hz)+SKIN_;}
             if((b.reach+b.near)*2>self.cell){self.big[large]=i;large+=1;b.cx=NOWHERE;continue;}
             b.cx=f_down(b.px,self.cell*FINE_PER_F);b.cy=f_down(b.py,self.cell*FINE_PER_F);b.cz=f_down(b.pz,self.cell*FINE_PER_F);int h=cell_of(b.cx,b.cy,b.cz)&mask;self.next[i]=self.head[h];self.head[h]=i;}
         for(int i=1;i<nb;i+=1){Rigid a=self.bodies[i];if(a.ghost){continue;}if(!a.held&&!a.asleep){bool stuck=a.pinned&&self.apart(i,0);if(!stuck){for(int g=0;g<ground;g+=1){if(self.over(a,g)){self.meets(i,0,g);}}}}
@@ -225,7 +227,7 @@ export struct World {
     }
     // Wake a body, before giving it a push.
     void wake(int i){self.bodies[i].asleep=false;self.bodies[i].quiet=0;}
-    void watch(Rigid b){int s=f_abs(b.vx)+f_abs(b.vy)+f_abs(b.vz)+f_mul(f_abs(b.wx)+f_abs(b.wy)+f_abs(b.wz),b.reach);if(s<DRIFTING){b.quiet+=1;}else{b.quiet=0;}}
+    void watch(Rigid b){int s=f_abs(b.vx)+f_abs(b.vy)+f_abs(b.vz)+f_mul(self.spun_(b),b.reach);if(s<DRIFTING){b.quiet+=1;}else{b.quiet=0;}}
 
     // ---- bounces
     // Meetings that will happen within this step, taken in the order they happen, each by itself. That is what makes a cradle pass one

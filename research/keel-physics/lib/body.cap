@@ -38,6 +38,7 @@ export struct Rigid {
     int tw;int tx;int ty;int tz;int ex;int ey;int ez;                             // where it will be at the end of the step
     int kind;int radius;int half;int reach;Solid solid;                          // for touching: 1 ball, 2 pill, 3 flat faces; rounding; half its straight part; the ball it fits in
     List<int> wv;List<int> wn;List<int> wd;int fresh;                            // corners, face normals and edge directions along the world's axes, and the step they were worked out for
+    int slick;                                    // on wheels or skids: the ground drags it by no more than this; 0: by as much as the ground does
     int grip;int bounce;int roll;                 // friction and bounce, 0 to 1; rolling resistance, metres
     bool quick;bool asleep;int quiet;int root;int stirred;bool pinned;bool ghost;                      // at rest and left alone; steps it has been quiet; its heap; when it was last struck; has a pin; touches nothing
     bool crushes;                                   // gives way: two of these are kept apart by their crush laws (clash.cap), not by the solver
@@ -211,13 +212,15 @@ Rigid body_(Form_ f,int kg,int k1,int k2,int k3){
     int ik=q_to_f(q_div(1<<K_BITS,k));int is=F_BITS;while(ik>=(1<<28)){ik=(ik+1)/2;is-=1;}
     if(ik<(1<<20)){ik=q_div(1<<K_BITS,k/1024);is+=12;}               // large bodies: more figures
     Rigid b=new Rigid{swift:f_div(SWIFTEST,f_most(f_most(r1,f_most(r2,r3)),1)),form:f,mass:kg,k1:k1,k2:k2,k3:k3,k:k,r1:r1,r2:r2,r3:r3,rm:rm,lo:lo,hi:hi,held:false,ik:ik,is:is,px:0,py:0,pz:0,vx:0,vy:0,vz:0,qw:A_ONE,qx:0,qy:0,qz:0,sx:0,sy:0,sz:0,wx:0,wy:0,wz:0,
-        m11:F_ONE,m12:0,m13:0,m21:0,m22:F_ONE,m23:0,m31:0,m32:0,m33:F_ONE,ax:0,ay:0,az:0,bx:0,by:0,bz:0,tw:A_ONE,tx:0,ty:0,tz:0,ex:0,ey:0,ez:0,kind:0,radius:0,half:0,reach:0,solid:round_solid(),wv:new List<int>(),wn:new List<int>(),wd:new List<int>(),fresh:-1,grip:si(6,10),bounce:0,roll:0,quick:false,asleep:false,quiet:0,root:0,stirred:0,pinned:false,ghost:false,crushes:false,cx:0,cy:0,cz:0,near:0,bvx:0,bvy:0,bvz:0,bwx:0,bwy:0,bwz:0,dx:0,dy:0,dz:0,crew:0,h1:0,h2:0,h3:0};
+        m11:F_ONE,m12:0,m13:0,m21:0,m22:F_ONE,m23:0,m31:0,m32:0,m33:F_ONE,slick:0,ax:0,ay:0,az:0,bx:0,by:0,bz:0,tw:A_ONE,tx:0,ty:0,tz:0,ex:0,ey:0,ez:0,kind:0,radius:0,half:0,reach:0,solid:round_solid(),wv:new List<int>(),wn:new List<int>(),wd:new List<int>(),fresh:-1,grip:si(6,10),bounce:0,roll:0,quick:false,asleep:false,quiet:0,root:0,stirred:0,pinned:false,ghost:false,crushes:false,cx:0,cy:0,cz:0,near:0,bvx:0,bvy:0,bvz:0,bwx:0,bwy:0,bwz:0,dx:0,dy:0,dz:0,crew:0,h1:0,h2:0,h3:0};
     return b;
 }
 int ratio(int a,int b){return q_to_f(q_div(a,b));}
 // Uniform solids. Masses in kg, sizes in metres.
 export Rigid solid_ball(int kg,int radius){int k=gyration(radius,5)*2;return round_form(body_(Form_.Ball(radius),kg,k,k,k),1,radius,0);}
 export Rigid solid_block(int kg,int hx,int hy,int hz){int a=gyration(hx,3);int b=gyration(hy,3);int c=gyration(hz,3);return faced(body_(Form_.Block(hx,hy,hz),kg,b+c,a+c,a+b),brick_(hx,hy,hz));}
+// The same, but no easier to turn about any axis than if its mass were so far from it: least, in square metres. For a box that stands for something of a less handy shape.
+export Rigid stubborn_block(int kg,int hx,int hy,int hz,int least){int k=least*16384;int a=gyration(hx,3);int b=gyration(hy,3);int c=gyration(hz,3);return faced(body_(Form_.Block(hx,hy,hz),kg,f_most(b+c,k),f_most(a+c,k),f_most(a+b,k)),brick_(hx,hy,hz));}
 // Against a slope a drum is truly round; against other bodies it has sixteen sides.
 export Rigid solid_drum(int kg,int radius,int half){int r=gyration(radius,2);int across=gyration(radius,4)+gyration(half,3);return faced(body_(Form_.Drum(radius,half),kg,across,across,r),prism_(radius,half,16));}
 // A cylinder with a half ball on each end; half: of the straight part.

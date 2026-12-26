@@ -43,7 +43,8 @@ Those are easy cases: far past the limit, or far below it. No published test of 
 ## Guesses
 
 - How strongly panels, posts and rafters are fixed together, how far a fixing stretches, and that it bears five times as much pressed as pulled.
-- How the nose of the light aircraft crushes, and what tears its wings off (60 kN m at the root).
+- The light aircraft: what folds its engine mount and tears its engine, tailplane, fin and legs off, what bends a wing back (52 kN m), how the front of its cabin stiffens, how it weighs part by part, and
+  how fast fuel leaves a torn wing. `lib/craft.cap` marks each. What is not guessed is below.
 - Brick and concrete at the edge of a hole. The fall of a brick wall is only worked out: a wall goes over if the blow sets it moving faster than its weight can bring it back.
 - The sizes of bays, posts and roofs, and the weights and crushing forces of the car, truck and aircraft.
 
@@ -58,3 +59,20 @@ No published figure was found for a car, a truck or a wrecking ball against a ma
 5. Hail on roof tiles: [AMS paper 81093](https://studio.m-anage.com/ams/pdfpapers/81093.pdf), [Flüeler](https://iibec.org/wp-content/uploads/2009-09-Flueler.pdf)
 6. [Debris impact testing of brick veneer](https://images.greenbuildingadvisor.com/app/uploads/2012/03/25025447/TT%20Debris%20Impact%20Testing.pdf)
 7. FHWA, [car into timber sign posts](https://rosap.ntl.bts.gov/view/dot/991/dot_991_DS1.pdf)
+
+## The light aircraft
+
+From NASA's crash tests of three light aircraft of 2015 (NASA/TM-2015-218987; the short paper is https://ntrs.nasa.gov/citations/20160006503). Only figures that NASA
+published are used, and no maker's.
+
+| What | Theirs | Used for |
+| --- | --- | --- |
+| Test 1, concrete, 18.3 m/s forward, 7.0 m/s down, level | main legs unhurt, nose leg partly off, 4.1 g (engine) to 5.9 g (tail) | the spring of the main legs, by the time it takes |
+| Test 2, soil, 20.9 and 8.7 m/s, nose down 12 degrees | nose leg off, left wing off, tail cone buckled behind the cabin floor, over on its back; 18.6 g forward and 23.2 g up at the pilot's floor | what crushes the cabin's front (110 kN a metre) and floor (48 kN a square metre); what bends the tail cone; what folds the nose leg |
+| Test 3, soil, 17.3 and 7.2 m/s, nose up 8 degrees | tail broken at the same frame, held by a patch of skin; over on its back; 22 g at the engine | what bends the tail cone (12 kN m); that the engine stays on |
+
+What came out, by `programs/craft_checks.cap`: the nose leg, tail cone, engine and main legs go as theirs did in all three. Test 1 throws our cabin upwards at 7.1 g at
+most, 42% over theirs. In test 2 ours feels 15.8 g forward and 12.7 g up, 15% and 45% under theirs, keeps both wings, and does not turn over; nor does it in test 3. Our
+ground is hard and flat, and theirs dug in. No published test of a light aircraft against a building was found, so how these crashes go is not checked against anything.
+
+A wing may be bent up or down by 80 kN m: 5.7 times the weight, the least that such an aircraft must bear by its rules (FAR 23: 3.8, and half as much again).

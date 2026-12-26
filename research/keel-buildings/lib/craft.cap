@@ -1,0 +1,110 @@
+// Keel buildings: craft. A light aircraft of ten parts that fail each in its own way, as published crash tests show them to: for any World, any attitude and speed.
+//
+//   Craft a=craft(w,b,at);                      at: a Rigid that says where the middle of the cabin is, how it lies and how it moves; its nose is towards its own +x. Its body goes into the World as the cabin
+//   a.strikes();                               what of it may hit the building b, where there is one; call it once, before the first step
+//   a.sees();  b.before();  w.step();  a.feels();  a.sheds();        each step
+//   a.fittings[k].on .stage .hurt              what still holds; 0 whole, 1 bent, 2 hanging, 3 gone; how badly it was used, 0 to 1
+//   a.tanks[k] .pools                          litres left on each side; what lies on the ground
+//
+// THE PARTS, and how each lets go. The engine sits on a mount of tubes that is pushed in towards the cabin; its cowl folds first and the propeller breaks as soon as it strikes. The cabin's front folds. The tail cone buckles just behind the
+// cabin floor, then hangs by its skin, then parts. The tailplane and fin tear off it. A wing bends back about its root, then tears off with its strut. The nose leg folds back. The main legs are springs, and tear off if they are splayed too far.
+// What bends does so at one steady moment (a hinge with a motor that stands still), weaker the further it has gone; what tears does so at a force or moment felt over about a fiftieth of a second.
+//
+// WHERE THE NUMBERS COME FROM: STRENGTHS.md. The weight is a published trainer's. The tail cone, legs and wing roots are set so that the same parts let go as in NASA's three tests of 2015 (NASA/TM-2015-218987); every other one is marked GUESS here.
+// WHAT IT IS NOT. Every part is stiff between its joints. The fuel does not burn. Nobody is aboard. No real maker's aircraft, and nothing for engineering, safety or any investigation.
+export const int F_MOTOR=0;export const int F_CONE=1;export const int F_PLANE=2;export const int F_FIN=3;export const int F_RIGHT=4;export const int F_LEFT=5;export const int F_NOSE=6;export const int F_MAIN_R=7;export const int F_MAIN_L=8;
+export const int SKIN=30;export const int STRIPE=31;export const int BLADE=32;export const int BARE=33;               // the kinds of its loose bits: painted sheet, sheet with the stripe, propeller, bare metal
+const int MOUNT=80000;                             // N, what its tubes fold at: GUESS, more than twice what NASA's test 3 put on it without tearing it out (22 g on 160 kg)
+const int MOUNT_TEARS=130000;                       // N across it. GUESS
+const int IN=130000;const int IN_MORE=400000;       // N, and N for each metre, that the front of the cabin holds the engine back with once the mount has folded up. GUESS: enough to take up what 1.2 t has at 160 km/h in some 2 m
+const int WING_BENDS=52000;                        // N m about its root, backwards. GUESS: one of NASA's wings broke away in test 2 and none in test 3, and ours holds in both
+const int WING_TEARS=80000;                        // N m up or down: 5.7 times its weight, what every such aircraft must bear (FAR 23: 3.8 and half as much again)
+const int CONE_BENDS=12000;                        // N m: it held in NASA's test 1, buckled in test 2 and broke in test 3
+const int CRUSHES=48000;                            // N for each square metre of underside
+const int LEG_BENDS=7000;                          // N m, the nose leg: partly off in NASA's test 1, off in test 2
+const int LEG_SPRINGS=38000;                       // N m for each radian, a main leg: with it ours stops sinking 0.12 s into test 1, which was all over in 0.20 s
+export struct Fitting { int body;int onto;Joint j;bool on;bool clear;int stage;int bends;int far;int pull;int turn;int hurt;int shed;int wrench;int fx;int fy;int fz;int m1;int m2;int crew;
+    // What went through the joint in this step, N and N m, summed over about a fiftieth of a second: ten times a steady load.
+    void feels(int hz){Joint j=self.j;int m=f_to_q(j.light)*hz;int l=f_to_q(j.arm);self.fx=self.fx*9/10+q_mul(m,f_to_q(j.p[0]+j.g[0]));self.fy=self.fy*9/10+q_mul(m,f_to_q(j.p[1]+j.g[1]));int a=2;if(j.kind!=J_SLIDER){self.fz=self.fz*9/10+q_mul(m,f_to_q(j.p[2]+j.g[2]));a=3;}
+        self.m1=self.m1*9/10+q_mul(q_mul(m,l),f_to_q(j.p[a]+j.g[a]));self.m2=self.m2*9/10+q_mul(q_mul(m,l),f_to_q(j.p[a+1]+j.g[a+1]));}
+    // Wrenched by more than any such joint bears: 1,500 N s in one step, or two thirds of that when the step before was hard as well, or a change of speed of 25 m/s.
+    bool wrenched(){Joint j=self.j;int now_=0;for(int i=0;i<j.rows;i+=1){now_=f_most(now_,f_abs(j.p[i]+j.g[i]));}int had=self.wrench;self.wrench=now_;int most=q_to_f(q_div(q_int(1500),q_int(1)*f_to(j.light,1)));if(had>si(20,1)){most=most*2/3;}return now_>f_most(si(25,1),most);}
+    int force(){return (q_abs(self.fx)+q_abs(self.fy)+q_abs(self.fz))/10;}
+    int moment(){return (q_abs(self.m1)+q_abs(self.m2))/10;}
+}
+export struct Pool { int x;int z;int litres; }
+export struct Craft { World w;Building b;int cabin;List<Fitting> fittings;List<int> tanks;List<Pool> pools;int vx;int vy;int vz;int gx;int gy;int gz;int most_x;int most_y;int hurt;int nose;int front;
+    bool prop;bool cowl;bool screen;bool doors;bool scraps;List<int> pressed;int rub;
+    Rigid part(int k){return self.w.bodies[self.fittings[k].body];}
+    void strikes(){Building b=self.b;
+        // The front of the cabin: 110 kN for each metre across, what NASA's test 2 felt at its floor (18.6 g on some 700 kg over 1.1 m), and more the further it goes (GUESS). The cowl: thin sheet round nothing much (GUESS).
+        b.striker(self.cabin,q_int(150000),false);b.crumples(si(15,10),si(6,10),si(55,100),q_int(110000),q_int(300000),si(13,10));self.front=b.shells.len()-1;
+        b.striker(self.fittings[F_MOTOR].body,q_int(400000),false);b.crumples(si(70,100),si(36,100),si(42,100),q_int(20000),q_int(60000),si(50,100));self.nose=b.shells.len()-1;
+        b.striker(self.fittings[F_CONE].body,q_int(40000),false);b.striker(self.fittings[F_PLANE].body,q_int(15000),false);b.striker(self.fittings[F_FIN].body,q_int(15000),false);b.striker(self.fittings[F_RIGHT].body,q_int(60000),false);b.striker(self.fittings[F_LEFT].body,q_int(60000),false);b.striker(self.fittings[F_NOSE].body,q_int(20000),false);b.striker(self.fittings[F_MAIN_R].body,q_int(40000),false);b.striker(self.fittings[F_MAIN_L].body,q_int(40000),false);}
+    // Soft ground: wheels dig in, and everything drags.
+    void soft(int drag){self.rub=drag;for(int k=F_NOSE;k<=F_MAIN_L;k+=1){self.w.bodies[self.fittings[k].body].slick=drag;}}
+    void sees(){Rigid b=self.w.bodies[self.cabin];self.vx=b.vx;self.vy=b.vy;self.vz=b.vz;self.presses(0,b,si(15,10),si(35,100),si(55,100),si(25,100));self.presses(1,self.part(F_MOTOR),si(7,10),si(22,100),si(42,100),si(14,100));self.presses(2,self.part(F_CONE),si(14,10),si(20,100),si(24,100),si(10,100));}
+    // Its underside and roof are thin sheet over frames, and the ground pushes them in: at 48 kN for each square metre, what NASA's test 2 felt at the cabin floor (23.2 g on some 700 kg over 3.3 square metres). What is behind is stiff.
+    void presses(int which,Rigid b,int hx,int hy,int hz,int deep){if(b.held||b.y()>b.reach+deep){return;}int area=q_mul(f_to_q(hx),f_to_q(hz))*4/6;
+        for(int i=0;i<12;i+=1){int x=(i%3-1)*f_mul(hx,si(8,10));int z=f_mul(hz,si(7,10));if(i/3%2==1){z=-z;}int y=-hy-deep;if(i>5){y=-y;}b.arm(x,y,z);int rx=b.h1;int ry=b.h2;int rz=b.h3;int in_=f_least(-(b.y()+ry),deep);int had=self.pressed[which*12+i];if(in_<=0||in_<had){continue;}self.pressed[which*12+i]=in_;
+            b.speed_at(rx,ry,rz);int vx=b.h1;int vy=b.h2;int vz=b.h3;if(vy>=0){continue;}int up=q_min(q_mul(area,q_int(CRUSHES)),q_mul(f_to_q(b.mass),f_to_q(-vy))/6*self.w.hz);int v=f_most(f_length(vx,0,vz),si(5,10));int drag=q_mul(up,f_to_q(self.rub));b.push_at(rx,ry,rz,-q_mul(drag,f_to_q(f_div(vx,v))),up,-q_mul(drag,f_to_q(f_div(vz,v))));}}
+    void lets(int k){Fitting f=self.fittings[k];f.on=false;f.stage=3;f.hurt=f_most(f.hurt,si(7,10));self.w.joints=but(self.w.joints,f.body);self.w.loaded=false;}
+    // What has come off meets the rest again as soon as the two are clear of each other; what still hangs from it goes with it.
+    void parts_(){for(int k=0;k<self.fittings.len();k+=1){Fitting f=self.fittings[k];if(f.on||f.clear){continue;}Rigid b=self.w.bodies[f.body];if(!clear_of(b,self.w.bodies[f.onto])){continue;}f.clear=true;b.crew=f.crew;for(int i=0;i<self.fittings.len();i+=1){Fitting g=self.fittings[i];if(g.on&&g.onto==f.body){self.w.bodies[g.body].crew=f.crew;}}}}
+    // The mount folded up, the engine goes on into the cabin, whose front holds it back the harder the further it is in. d: how far in, m.
+    void pushed_in(Fitting f,int d){if(d<=0){return;}f.j.force=f_most(f.j.force,q_int(IN)+q_mul(q_int(IN_MORE),f_to_q(d)));if(self.front<0){return;}Shell h=self.b.shells[self.front];for(int k=2;k<FOLDS-2;k+=1){if(h.dent[k]<d){h.takes(k,f_least(d,h.most));}}}
+    void feels(){int hz=self.w.hz;
+        for(int k=0;k<self.fittings.len();k+=1){Fitting f=self.fittings[k];if(!f.on){continue;}f.feels(hz);if(f.wrenched()){self.lets(k);continue;}int go=f_abs(f.j.travel());int bent=0;
+            if(k==F_MOTOR){if(f.j.travel()>si(12,100)){self.lets(k);continue;}bent=f_div(f_most(-f.j.travel(),0),f.far);if(bent>si(5,10)){f.stage=1;}self.pushed_in(f,-f.j.travel()-f.far);bent=f_least(bent,F_ONE);}
+            else if(f.far>0){bent=f_div(go,f.far);if(bent>=F_ONE){self.lets(k);continue;}int s=0;if(go>si(10,100)){s=1;}if(bent>si(6,10)){s=2;}if(f.bends>0&&s>f.stage){f.stage=s;f.j.force=q_int(f.bends)*(10-s*4)/10;}}
+            int used=f_most(q_to_f(q_div(q_min(f.force(),q_int(2000000)),q_int(f.pull))),q_to_f(q_div(q_min(f.moment(),q_int(2000000)),q_int(f.turn))));if(used>=F_ONE){self.lets(k);continue;}
+            f.hurt=f_most(f.hurt,f_least(f_most(f_mul(used-si(3,10),si(6,10)),f_mul(bent,si(9,10))),F_ONE));}
+        self.parts_();
+        // How hard the cabin is thrown, g, along itself and upwards, over a hundredth of a second.
+        Rigid b=self.w.bodies[self.cabin];b.inward(b.vx-self.vx,b.vy-self.vy-self.w.gy/hz,b.vz-self.vz);self.gx=self.gx*9/10+b.h1*hz/98;self.gy=self.gy*9/10+b.h2*hz/98;self.gz=self.gz*9/10+b.h3*hz/98;self.most_x=f_most(self.most_x,f_abs(self.gx));self.most_y=f_most(self.most_y,f_abs(self.gy));self.hurt=f_most(self.hurt,f_least((f_abs(self.gx)+f_abs(self.gy)+f_abs(self.gz))/45,F_ONE));self.leaks();}
+    // ---- fuel. Out of a torn tank as water runs out of a hole: Torricelli's law, through 20 square cm while the wing is bent and 150 when it is off (GUESS). It falls as it was going and lies 3 mm deep.
+    void leaks(){for(int s=0;s<2;s+=1){Fitting f=self.fittings[F_RIGHT+s];int left=self.tanks[s];if(f.stage==0||left<F_ONE/20){continue;}Rigid b=self.w.bodies[f.body];int area=12;if(f.stage==2){area=36;}if(f.stage==3){area=90;}
+            int head=f_root(f_div(left,si(76,1)))*8192;int out=f_least(f_mul(si(area*2,10),head)/self.w.hz,left);self.tanks[s]=left-out;int z=si(-20,10);if(s==1){z=-z;}b.arm(0,0,z);int h=f_most(b.y()+b.h2,0);int x=b.x()+b.h1;int at_=b.z()+b.h3;b.speed_at(b.h1,b.h2,b.h3);int t=f_root(h/5)*8192;self.lands(x+f_mul(b.h1,t),at_+f_mul(b.h3,t),out);}}
+    void lands(int x,int z,int litres){int best=-1;int near=si(35,100);for(int i=0;i<self.pools.len();i+=1){Pool p=self.pools[i];int d=f_most(f_abs(p.x-x),f_abs(p.z-z));if(d<near){near=d;best=i;}}
+        if(best<0&&self.pools.len()<120){self.pools.push(new Pool{x:x,z:z,litres:litres});return;}if(best<0){best=self.pools.len()-1;}Pool p=self.pools[best];p.litres+=litres;}
+    // ---- bits. A sheet torn off a part: where its middle was in the part's own frame, half its size, and whether it stood upright there or lay flat.
+    void sheet(Crumbs c,Rigid b,int kind,int x,int y,int z,int hu,int hv,int thick,int grams,bool flat,int fast){if(c.room()<8){return;}Rigid q=solid_block(F_ONE,F_ONE,F_ONE,F_ONE);like(q,b,x,y,z);if(flat){q.turned(b.m11,b.m21,b.m31,si(15708,10000));q.spinning(b.wx,b.wy,b.wz);}
+        // Torn along its rivets on two sides, anyhow on the others.
+        List<int> o=new List<int>();for(int i=0;i<4;i+=1){int a=hu;int d=hv;if(i==1||i==2){a=-a;}if(i>1){d=-d;}o.push(f_mul(a,si(86,100)+c.dice()/8));o.push(d);if(kind!=BLADE){int m=hv;if(i==1){o.push(-hu+f_abs(f_mul(c.dice(),hu))/3);o.push(f_mul(c.dice(),hv)/3);}else if(i==3){o.push(hu-f_abs(f_mul(c.dice(),hu))/3);o.push(f_mul(c.dice(),hv)/3);}else{if(i==2){m=-m;}o.push(f_mul(c.dice(),hu)/3);o.push(m-m/8+f_mul(c.dice(),m)/8);}}}
+        int k=c.loose(kind,q,0,0,hu,hv,thick,si(grams,1000),o);if(k<0){return;}Crumb s=c.all[k];int v=si(fast,1000);s.vx+=f_mul(c.dice(),v);s.vy+=f_abs(f_mul(c.dice(),v));s.vz+=f_mul(c.dice(),v);s.wx+=c.dice()*8;s.wy+=c.dice()*8;s.wz+=c.dice()*8;}
+    void sheds(){Building b=self.b;Crumbs c=b.crumbs;Rigid q=self.w.bodies[self.cabin];int nose_=b.shells[self.nose].worst();int in_=b.shells[self.front].worst();int t=si(3,1000);
+        if(!self.prop&&(nose_>si(4,100)||self.fittings[F_MOTOR].hurt>si(3,10))){self.prop=true;for(int s=-1;s<2;s+=2){self.sheet(c,self.part(F_MOTOR),BLADE,si(57,100),s*si(48,100),0,si(7,100),si(43,100),si(12,1000),4000,false,4000);}}
+        if(!self.cowl&&nose_>si(22,100)){self.cowl=true;for(int s=-1;s<2;s+=2){self.sheet(c,self.part(F_MOTOR),STRIPE,0,0,s*si(43,100),si(50,100),si(28,100),t,1300,false,3000);self.sheet(c,self.part(F_MOTOR),SKIN,0,si(37,100),s*si(2,10),si(52,100),si(19,100),t,900,true,3000);self.sheet(c,self.part(F_MOTOR),SKIN,0,-si(37,100),s*si(2,10),si(40,100),si(19,100),t,900,true,2000);}}
+        if(!self.screen&&(self.most_x+self.most_y>si(14,1)||in_>si(8,100))){self.screen=true;for(int i=0;i<12;i+=1){self.sheet(c,q,GLASS,si(45,100)+c.dice()/8,si(44,100)+c.dice()/9,si(i*9-50,100),si(6,100)+f_abs(c.dice())/9,si(6,100)+f_abs(c.dice())/9,si(25,10000),350,i%2==0,2500);}}
+        if(!self.doors&&(self.hurt>si(7,10)||in_>si(35,100))){self.doors=true;for(int s=-1;s<2;s+=2){self.sheet(c,q,STRIPE,0,-si(5,100),s*si(57,100),si(45,100),si(48,100),si(15,1000),8500,false,2500);for(int i=0;i<4;i+=1){self.sheet(c,q,GLASS,si(i*30-90,100),si(35,100),s*si(5,10),si(9,100),si(8,100),t,250,false,2500);}}}
+        if(!self.scraps&&in_>si(3,10)){self.scraps=true;for(int i=0;i<12;i+=1){self.sheet(c,q,BARE,si(12,10),c.dice()/2,c.dice()/2,si(2,100)+f_abs(c.dice())/12,si(8,100)+f_abs(c.dice())/5,t,300,i%3==0,3500);}}
+        for(int k=0;k<self.fittings.len();k+=1){Fitting f=self.fittings[k];if(f.shed>=f.stage||(f.stage<2&&k!=F_CONE)){continue;}f.shed=f.stage;Rigid p=self.w.bodies[f.body];
+            if(k==F_CONE){for(int s=-1;s<2;s+=2){self.sheet(c,p,STRIPE,si(105,100),0,s*si(27,100),si(20,100),si(20,100),t,500,false,1500);self.sheet(c,p,SKIN,si(11,10),s*si(31,100),0,si(24,100),si(16,100),t,450,true,1500);}}
+            if(k==F_RIGHT||k==F_LEFT){int s=1;if(k==F_RIGHT){s=-1;}for(int i=0;i<4;i+=1){self.sheet(c,p,SKIN,si(i*38-57,100),si(i%2*20-10,100),s*si(23,10),si(18,100),si(20,100),t,500,true,2500);}self.sheet(c,p,BARE,si(5,10),0,s*si(22,10),si(3,100),si(3,10),si(8,1000),1800,true,2000);}
+            if(k==F_PLANE||k==F_FIN){for(int i=0;i<2;i+=1){self.sheet(c,p,SKIN,si(i*40-20,100),0,0,si(13,100),si(12,100),t,250,k==F_PLANE,2000);}}}
+    }
+    // One part, at x y z from the middle of the cabin, held to another at jx jy jz: axis 0 stiffly, 1 along or about x, 2 about y, 3 about z.
+    int fits(int onto,int kg,int x,int y,int z,int hx,int hy,int hz,int jx,int jy,int jz,int axis,int bends,int far,int pull,int turn){World w=self.w;Rigid at_=w.bodies[self.cabin];int least=si(200,1000);if(y< -si(9,10)){least=si(30,1000);}Rigid b=stubborn_block(si(kg,1),hx,hy,hz,least);like(b,at_,x,y,z);b.crew=at_.crew;if(y< -si(9,10)){b.slick=si(5,100);}b.grip=at_.grip;int id=w.add(b);
+        at_.arm(jx,jy,jz);int px=at_.x()+at_.h1;int py=at_.y()+at_.h2;int pz=at_.z()+at_.h3;Joint j=w.weld(onto,id,px,py,pz);if(axis>0){w.joints=but(w.joints,id);int ax=at_.m11;int ay=at_.m21;int az=at_.m31;if(axis==2){ax=at_.m12;ay=at_.m22;az=at_.m32;}if(axis==3){ax=at_.m13;ay=at_.m23;az=at_.m33;}
+            if(self.fittings.len()==F_MOTOR){j=w.slider(onto,id,px,py,pz,ax,ay,az);j.limits(-far-si(12,10),si(15,100));}else{j=w.hinge(onto,id,px,py,pz,ax,ay,az);}if(bends>0){j.motor(0,q_int(bends));}}
+        self.fittings.push(new Fitting{body:id,onto:onto,j:j,on:true,clear:false,stage:0,bends:bends,far:far,pull:pull,turn:turn,hurt:0,shed:0,wrench:0,fx:0,fy:0,fz:0,m1:0,m2:0,crew:at_.crew+id});return id;}
+}
+List<Joint> but(List<Joint> l,int body){List<Joint> o=new List<Joint>();for(int i=0;i<l.len();i+=1){if(l[i].b!=body){o.push(l[i]);}}return o;}
+// b lies and moves as a part of a, at x y z from its middle.
+void like(Rigid b,Rigid a,int x,int y,int z){a.arm(x,y,z);int rx=a.h1;int ry=a.h2;int rz=a.h3;b.put(a.x()+rx,a.y()+ry,a.z()+rz);b.tw=a.qw;b.tx=a.qx;b.ty=a.qy;b.tz=a.qz;b.adopt();a.speed_at(rx,ry,rz);b.moving(a.h1,a.h2,a.h3);b.spinning(a.wx,a.wy,a.wz);}
+bool split(Rigid a,Rigid b,int x,int y,int z){return f_abs(f_dot(b.x()-a.x(),b.y()-a.y(),b.z()-a.z(),x,y,z))>extent(a,x,y,z)+extent(b,x,y,z);}
+// Whether some face of either of two boxes lies between them.
+bool clear_of(Rigid a,Rigid b){Rigid c=a;for(int k=0;k<2;k+=1){if(split(a,b,c.m11,c.m21,c.m31)||split(a,b,c.m12,c.m22,c.m32)||split(a,b,c.m13,c.m23,c.m33)){return true;}c=b;}return false;}
+// Its cabin, for craft(): 3 m long. 614 kg of the 1,157, with what is loaded in it.
+export Rigid craft_cabin(){return solid_block(si(614,1),si(15,10),si(35,100),si(55,100));}
+export Craft craft(World w,Building b,Rigid at_){int id=w.add(at_);at_.crew=id*10+7;
+    Craft c=new Craft{w:w,b:b,cabin:id,fittings:new List<Fitting>(),tanks:new List<int>(2,si(106,1)),pools:new List<Pool>(),vx:0,vy:0,vz:0,gx:0,gy:0,gz:0,most_x:0,most_y:0,hurt:0,nose:-1,front:-1,prop:false,cowl:false,screen:false,doors:false,scraps:false,pressed:new List<int>(36,0),rub:si(4,10)};
+    // Each part: weight; its middle from the cabin's; its halves; where it is held, and about or along which axis; at what it gives, and how far it may go; what tears it off, N and N m.
+    int _m=c.fits(id,160,si(255,100),-si(9,100),0,si(70,100),si(22,100),si(42,100),si(160,100),0,0,1,MOUNT,si(3,10),MOUNT_TEARS,45000);
+    int cone=c.fits(id,42,-si(29,10),si(13,100),0,si(14,10),si(20,100),si(24,100),-si(15,10),si(10,100),0,3,CONE_BENDS,si(12,10),60000,18000);
+    int _p=c.fits(cone,14,-si(385,100),si(12,100),0,si(45,100),si(5,100),si(17,10),-si(37,10),si(12,100),0,0,0,0,18000,6000);
+    int _f=c.fits(cone,9,-si(385,100),si(103,100),0,si(45,100),si(60,100),si(4,100),-si(38,10),si(40,100),0,0,0,0,12000,4000);
+    for(int s=1;s> -2;s-=2){int _w=c.fits(id,128,si(4,10),si(70,100),s*si(3,1),si(75,100),si(9,100),si(245,100),si(4,10),si(70,100),s*si(55,100),2,WING_BENDS,si(9,10),130000,WING_TEARS);}
+    int _n=c.fits(id,14,si(175,100),-si(95,100),0,si(17,100),si(30,100),si(8,100),si(135,100),-si(50,100),0,3,LEG_BENDS,si(12,10),90000,20000);
+    for(int s=1;s> -2;s-=2){int _l=c.fits(id,24,-si(20,100),-si(105,100),s*si(12,10),si(20,100),si(20,100),si(10,100),-si(20,100),-si(55,100),s*si(5,10),1,0,si(11,10),200000,90000);c.fittings[c.fittings.len()-1].j.spring(q_int(LEG_SPRINGS),q_int(3000),0);}
+    w.load();return c;}

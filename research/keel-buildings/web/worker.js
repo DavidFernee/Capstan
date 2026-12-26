@@ -8,10 +8,10 @@ let born = new Map(); const shapes = b => { const l = []; for (let i = 0; i < b.
 const pose = () => { const at = R.b_pose(), n = floats(at, 1)[0]; return floats(at, 16 + n * 16).slice(); };
 onmessage = async ({ data: d }) => {
   const mine = ++run; try {
-    await ready; if (mine !== run) return; R.b_start(d.house, d.thing, d.speed, d.high, d.way); let heard = 0, still = 0; born = new Map(); const units = rows(R.b_units(), 6); R.b_moved(); const first = pose(); postMessage({ run: d.run, frame: 0, wings: rows(R.b_wings(), 7), units, moved: null, bits: new Float32Array(), shapes: [], pose: first, state: floats(R.b_state(), 17).slice(), heard: [], marks: null }, [first.buffer]); if (d.look) return;
+    await ready; if (mine !== run) return; R.b_start(d.house, d.thing, d.speed, d.high, d.way); let heard = 0, still = 0; born = new Map(); const units = rows(R.b_units(), 6); R.b_moved(); const first = pose(); postMessage({ run: d.run, frame: 0, parts: rows(R.b_parts(), 1), pools: rows(R.b_pools(), 3), units, moved: null, bits: new Float32Array(), shapes: [], pose: first, state: floats(R.b_state(), 17).slice(), heard: [], marks: null }, [first.buffer]); if (d.look) return;
     for (let f = 1; f <= d.frames; f++) {
       R.b_run(4); const state = floats(R.b_state(), 17).slice(), p = pose(), all = state[4], l = []; if (all > heard) { const h = floats(R.b_heard(), 64 * 7); for (let i = Math.max(heard, all - 64); i < all; i++) l.push(Array.from(h.slice(i % 64 * 7, i % 64 * 7 + 7))); heard = all; }
-      const bits = rows(R.b_bits(), 12), moved = rows(R.b_moved(), 2); postMessage({ run: d.run, frame: f, wings: rows(R.b_wings(), 7), pose: p, state, heard: l, bits, moved, shapes: shapes(bits), marks: l.length ? floats(R.b_marks(), MARKS).slice() : null }, [p.buffer, bits.buffer]);
+      const bits = rows(R.b_bits(), 12), moved = rows(R.b_moved(), 2); postMessage({ run: d.run, frame: f, parts: rows(R.b_parts(), 1), pools: rows(R.b_pools(), 3), pose: p, state, heard: l, bits, moved, shapes: shapes(bits), marks: l.length ? floats(R.b_marks(), MARKS).slice() : null }, [p.buffer, bits.buffer]);
       const v = Math.hypot(p[11], p[12], p[13]); still = state[2] === 0 && v < .05 ? still + 1 : 0; if (still > 60) break;
       if (f % 6 === 0) { await new Promise(r => setTimeout(r)); if (mine !== run) return; }
     }

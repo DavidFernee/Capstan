@@ -59,7 +59,10 @@ nothing to show it. The aircraft is drawn by eye and is no particular type.
 
 - Pieces are stiff. A sheet creases, curls and dents only in the drawing; in the physics it folds along one line, and a hole is square.
 - Only the front of a vehicle folds, not its sides or roof. A car's glass does not break.
-- The aircraft is a guess throughout: a nose that crushes, and two wings that tear off past 60 kN m.
+- The light aircraft (`lib/craft.cap`) is ten stiff parts. The engine is pushed in on its mount, the cabin's front folds, the tail cone buckles, hangs by its skin
+  and parts, and wings, tailplane, fin and wheels bend or tear off. It throws off propeller blades, cowl, doors, windows and torn sheet, and fuel runs out of a torn
+  wing. The torn and puckered skin is only in the drawing. The fuel does not burn, and nobody is aboard. `programs/craft_checks.cap` sets it down as NASA set down three
+  real ones in 2015: the same parts go in the first and third; in the second ours keeps the wing that theirs lost, and neither of ours turns over as theirs did on soil.
 - Strengths of fixings, and of brick and concrete against a blow, are guesses.
 - No published test of a car or a wrecking ball against a whole building has been found to compare with.
 

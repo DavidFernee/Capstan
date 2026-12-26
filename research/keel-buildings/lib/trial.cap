@@ -4,33 +4,22 @@
 //   t.run(8);                                so many steps, 480 to the second
 //   t.b  t.w  t.thing                        the building, the World, and which body the thing is
 //
-// The sizes, weights and crushing forces of the things are round figures for their kind (GUESSES), not any real maker's. They do not crumple: what crushes them is only a limit on what they can push through.
+// The sizes, weights and crushing forces of the things are round figures for their kind (GUESSES), not any real maker's. The front of the car and truck folds; the aircraft is craft.cap.
 export const int CAR=0;export const int TRUCK=1;export const int AIRCRAFT=2;export const int BALL=3;export const int TIMBER=4;export const int FOOTBALL=5;
-export struct Trial { World w;Building b;int thing;int hx;int hy;int hz;List<Wing> wings;
-    void run(int steps){for(int i=0;i<steps;i+=1){for(int k=0;k<self.wings.len();k+=1){self.wings[k].sees(self.w);}if(self.b.busy()){self.b.before();}for(int k=0;k<self.wings.len();k+=1){self.wings[k].holds(self.w,self.b.crew);}self.w.step();}}
+export struct Trial { World w;Building b;int thing;int hx;int hy;int hz;List<Craft> planes;
+    void run(int steps){for(int i=0;i<steps;i+=1){for(int k=0;k<self.planes.len();k+=1){self.planes[k].sees();}if(self.b.busy()){self.b.before();}self.w.step();for(int k=0;k<self.planes.len();k+=1){self.planes[k].feels();self.planes[k].sheds();}}}
 }
-// A wing welded to its aircraft, until what strikes it bends its root by more than that takes: felt over about a hundredth of a second.
-export struct Wing { int body;Joint root;bool on;int vx;int vy;int vz;int wx;int wy;int wz;int mx;int my;
-    void sees(World w){Rigid b=w.bodies[self.body];self.vx=b.vx;self.vy=b.vy;self.vz=b.vz;self.wx=b.wx;self.wy=b.wy;self.wz=b.wz;}
-    void holds(World w,int crew){if(!self.on){return;}Rigid b=w.bodies[self.body];int m=f_to_q(b.mass);b.inward(b.vx-self.vx,b.vy-self.vy,b.vz-self.vz);int jx=q_mul(m,f_to_q(b.h1));int jy=q_mul(m,f_to_q(b.h2));b.inward(b.wx-self.wx,b.wy-self.wy,b.wz-self.wz);int l=f_to_q(WING_Z);int turn=q_mul(m,q_mul(l,l))/3;
-        int out=f_to_q(-self.root.lb[2]);self.mx=self.mx*4/5+q_mul(turn,f_to_q(b.h1))-q_mul(out,jy);self.my=self.my*4/5+q_mul(turn,f_to_q(b.h2))+q_mul(out,jx);
-        if(q_abs(self.mx)+q_abs(self.my)<q_int(ROOT*5)/w.hz){return;}self.on=false;List<Joint> l2=new List<Joint>();for(int i=0;i<w.joints.len();i+=1){if(w.joints[i].b!=self.body){l2.push(w.joints[i]);}}w.joints=l2;w.loaded=false;b.crew=crew*100+self.body;}
-}
-const int WING_Z=si(245,100);const int ROOT=60000;       // half a wing's length, m; N m at its root, a guess: some five times what holds up 1,157 kg
 Rigid thing_(int kind){
     if(kind==CAR){return solid_block(si(1500,1),si(22,10),si(65,100),si(9,10));}if(kind==TRUCK){return solid_block(si(8000,1),si(40,10),si(14,10),si(12,10));}
     if(kind==BALL){return solid_ball(si(1000,1),si(312,1000));}if(kind==TIMBER){return solid_block(si(4,1),si(8,10),si(25,1000),si(5,100));}if(kind==FOOTBALL){return solid_ball(si(4,10),si(11,100));}
-    // The body of a light aircraft of 1,157 kg, without its wings.
-    return solid_block(si(881,1),si(38,10),si(6,10),si(55,100));}
-int bears_(int kind){if(kind==CAR){return 200000;}if(kind==TRUCK){return 500000;}if(kind==AIRCRAFT){return 150000;}if(kind==BALL){return 5000000;}if(kind==TIMBER){return 60000;}return 2000;}
+    return craft_cabin();}
+int bears_(int kind){if(kind==CAR){return 200000;}if(kind==TRUCK){return 500000;}if(kind==BALL){return 5000000;}if(kind==TIMBER){return 60000;}return 2000;}
 export Trial trial(int house_,int kind,int speed,int high,int way){
     World w=world(480);w.slope(0,si(6,10));Building b=house(w,house_,0,0,0,si(45,10),si(3,1),0,si(27,10));Rigid c=thing_(kind);c.crew=1;c.grip=si(3,10);int hx=c.reach;int hy=c.reach;int hz=c.reach;
-    if(kind==CAR){hx=si(22,10);hy=si(65,100);hz=si(9,10);}if(kind==TRUCK){hx=si(40,10);hy=si(14,10);hz=si(12,10);}if(kind==AIRCRAFT){hx=si(38,10);hy=si(6,10);hz=si(55,100);}if(kind==TIMBER){hx=si(8,10);hy=si(25,1000);hz=si(5,100);}
-    bool flies=kind>=AIRCRAFT;int a=q_int(way)/1000;int dx=q_to_f(q_cos(a));int dz=q_to_f(q_sin(a));int v=si(speed,1000);int off=f_mul(si(45,10),f_abs(dx))+f_mul(si(30,10),f_abs(dz))+hx+f_most(si(2,1),f_least(v*4/10,si(18,1)));int y=hy+si(1,100);if(flies){y=f_most(y,si(high,1000));}
+    if(kind==CAR){hx=si(22,10);hy=si(65,100);hz=si(9,10);}if(kind==TRUCK){hx=si(40,10);hy=si(14,10);hz=si(12,10);}if(kind==AIRCRAFT){hx=si(15,10);hy=si(6,10);hz=si(55,100);}if(kind==TIMBER){hx=si(8,10);hy=si(25,1000);hz=si(5,100);}
+    bool flies=kind>=AIRCRAFT;int nose_=hx;if(kind==AIRCRAFT){nose_=si(325,100);}int a=q_int(way)/1000;int dx=q_to_f(q_cos(a));int dz=q_to_f(q_sin(a));int v=si(speed,1000);int off=f_mul(si(45,10),f_abs(dx))+f_mul(si(30,10),f_abs(dz))+nose_+f_most(si(2,1),f_least(v*4/10,si(18,1)));int y=hy+si(1,100);if(flies){y=f_most(y,si(high,1000));}if(kind==AIRCRAFT){y=f_most(y,si(13,10));}
     // Struck a little off the middle, for the middle of an end wall is where its post is.
-    int side=0;if(kind!=CAR&&kind!=TRUCK){side=si(9,10);}c.put(-f_mul(off,dx)-f_mul(side,dz),y,-f_mul(off,dz)+f_mul(side,dx));c.turned(0,F_ONE,0,-q_to_f(a));int up=0;if(flies&&v>0){up=f_least(f_div(off-hx,v)*5,si(8,1));}c.moving(f_mul(v,dx),up,f_mul(v,dz));
-    int s=w.add(c);w.load();b.striker(s,q_int(bears_(kind)),kind==FOOTBALL);if(kind==CAR){Stiffness k=modern_car(1500);b.crumples(hx,hy,hz,k.front_a,k.front_b,si(11,10));}if(kind==TRUCK){Stiffness k=modern_car(2000);b.crumples(hx,hy,hz,k.front_a*2,k.front_b*2,si(9,10));}List<Wing> wings=new List<Wing>();
-    // Its nose is thin metal round an engine: a guess, 25 kN and 90 kN more for each metre it goes in, for each metre across.
-    if(kind==AIRCRAFT){b.crumples(hx,hy,hz,q_int(25000),q_int(90000),si(15,10));for(int k=0;k<2;k+=1){Rigid q=solid_block(si(138,1),si(75,100),si(9,100),WING_Z);int z=si(3,1);if(k==1){z=-z;}c.arm(si(9,10),si(70,100),z);q.crew=1;q.grip=c.grip;q.put(c.x()+c.h1,c.y()+c.h2,c.z()+c.h3);q.turned(0,F_ONE,0,-q_to_f(a));q.moving(c.vx,c.vy,c.vz);int id=w.add(q);c.arm(si(9,10),si(70,100),z*11/60);
-            Joint j=w.weld(s,id,c.x()+c.h1,c.y()+c.h2,c.z()+c.h3);b.striker(id,q_int(60000),false);wings.push(new Wing{body:id,root:j,on:true,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0,mx:0,my:0});}w.load();}
-    return new Trial{w:w,b:b,thing:s,hx:hx,hy:hy,hz:hz,wings:wings};}
+    int side=0;if(kind!=CAR&&kind!=TRUCK){side=si(9,10);}c.put(-f_mul(off,dx)-f_mul(side,dz),y,-f_mul(off,dz)+f_mul(side,dx));c.turned(0,F_ONE,0,-q_to_f(a));int up=0;if(flies&&v>0){up=f_least(f_div(off-nose_,v)*5,si(8,1));}c.moving(f_mul(v,dx),up,f_mul(v,dz));
+    List<Craft> planes=new List<Craft>();if(kind==AIRCRAFT){Craft p=craft(w,b,c);p.strikes();planes.push(p);return new Trial{w:w,b:b,thing:p.cabin,hx:hx,hy:hy,hz:hz,planes:planes};}
+    int s=w.add(c);w.load();b.striker(s,q_int(bears_(kind)),kind==FOOTBALL);if(kind==CAR){Stiffness k=modern_car(1500);b.crumples(hx,hy,hz,k.front_a,k.front_b,si(11,10));}if(kind==TRUCK){Stiffness k=modern_car(2000);b.crumples(hx,hy,hz,k.front_a*2,k.front_b*2,si(9,10));}
+    return new Trial{w:w,b:b,thing:s,hx:hx,hy:hy,hz:hz,planes:planes};}
