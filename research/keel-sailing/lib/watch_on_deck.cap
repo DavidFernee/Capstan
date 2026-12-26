@@ -27,7 +27,7 @@ export string canvas_reads(int n){if(n<=0){return "all plain sail";}if(n==1){ret
 // The sail a careful master carries in a wind, m/s. Beaufort gives what a man-of-war "could just carry in chase"; this is one force sooner. ASSUMED
 export int canvas_for(int wind){List<int> l=whole_row("80 108 139 172 208 245 285");int n=0;for(int i=0;i<l.len();i+=1){if(wind>qn(l[i],10)){n=i+1;}}return n;}
 
-export struct Ship { Boat b;int hands;int aloft;int doing;int since;int want;bool beating;int to;string order;int canvas;int canvas_to;int left;int climbs;List<int> brace_to;List<int> as_set;List<int> ups;int courses;bool brailed;int braces;int tacks_done;int wears_done;int missed;int slow_turn;bool then_wears;bool boxed;int carries;
+export struct Ship { Boat b;int hands;int aloft;int doing;int since;int want;bool beating;int to;string order;int canvas;int canvas_to;int left;int climbs;List<int> brace_to;List<int> to_walk;List<bool> stood;List<int> as_set;List<int> ups;int courses;bool brailed;int braces;int tacks_done;int wears_done;int missed;int slow_turn;bool then_wears;bool boxed;int carries;
     int side(){if(self.b.true_angle()>0){return 1;}return -1;}
     void now(int d,string says){self.doing=d;self.since=0;if(says.len()>0){self.order=says;}}
     void full_and_by(int side){self.beating=true;self.want=side*CLOSE;}
@@ -53,9 +53,15 @@ export struct Ship { Boat b;int hands;int aloft;int doing;int since;int want;boo
     // Yards at half the angle of the wind felt, the lee arm aft.
     int drawing_(int felt){int a=SEA_TURN/4-q_abs(felt)/2;if(felt>0){a=-a;}return a;}
     int edge_on_(int felt){int a=turned_to(felt+SEA_TURN/4);if(a>SEA_TURN/4){a-=SEA_TURN/2;}if(a<-SEA_TURN/4){a+=SEA_TURN/2;}return a;}
-    void hauls_(int hz){Boat b=self.b;int gangs=0;for(int i=0;i<3;i+=1){if(q_abs(self.brace_to[i]-b.sails[i].turn)>degrees(3)){gangs+=1;}}self.braces=gangs;int n=(self.hands-self.aloft)/q_max(gangs,1);int felt=b.apparent();
+    void hauls_(int hz){Boat b=self.b;int gangs=0;
+        // Hands who have braced one mast's yards walk to the next mast's braces before those can be hauled, and more slowly the more she leans.
+        for(int i=0;i<3;i+=1){if(q_abs(self.brace_to[i]-b.sails[i].turn)<=degrees(3)){self.to_walk[i]=-1;continue;}
+            if(self.to_walk[i]<0){int far=q_int(40);for(int k=0;k<3;k+=1){if(self.stood[k]){far=q_min(far,q_abs(b.sails[i].along-b.sails[k].along));}}self.to_walk[i]=far;}
+            if(self.to_walk[i]>0){self.to_walk[i]=q_max(self.to_walk[i]-walks_at_sea(b.heel)/hz,0);}
+            if(self.to_walk[i]==0){gangs+=1;self.stood[i]=true;for(int k=0;k<3;k+=1){if(self.to_walk[k]!=0){self.stood[k]=false;}}}}
+        self.braces=gangs;int n=(self.hands-self.aloft)/q_max(gangs,1);int felt=b.apparent();
         for(int i=0;i<3;i+=1){Sail e=b.sails[i];int go=self.brace_to[i]-e.turn;int square=turned_to(felt-e.turn);if(square>SEA_TURN/4){square-=SEA_TURN/2;}if(square<-SEA_TURN/4){square+=SEA_TURN/2;}int load=self.holds_yard_(i);bool helps=(go>0)==(square>0);
-            int against=BLOCKS_DRAG;if(!helps){against+=load;}int rate=q_min(q_div(HAND_POWER*n,against),HAUL_FASTEST);if(helps&&load>BLOCKS_DRAG){rate=HAUL_FASTEST;}int was=e.turn;e.turn=nearer_to(e.turn,self.brace_to[i],rate/hz);e.swings=(e.turn-was)*hz;}}
+            int against=BLOCKS_DRAG;if(!helps){against+=load;}int rate=q_min(q_div(HAND_POWER*n,against),HAUL_FASTEST);if(helps&&load>BLOCKS_DRAG){rate=HAUL_FASTEST;}if(self.to_walk[i]>0){rate=0;}int was=e.turn;e.turn=nearer_to(e.turn,self.brace_to[i],rate/hz);e.swings=(e.turn-was)*hz;}}
     void sheets_(int i,int most){self.b.sails[i].sheet(most);}
     void trims_all_(){int felt=self.b.apparent();for(int i=0;i<3;i+=1){self.trim_(i,self.drawing_(felt));}self.trims_fore_and_aft_();}
     void trims_fore_and_aft_(){int a=q_clamp(q_abs(self.b.apparent())-degrees(22),degrees(12),degrees(75));for(int i=HEADSAILS;i<=DRIVER;i+=1){self.sheets_(i,a);}}
@@ -120,5 +126,7 @@ export struct Ship { Boat b;int hands;int aloft;int doing;int since;int want;boo
     string reads(){int d=self.doing;if(d==STANDS_ON){if(self.aloft>0){return "hands aloft";}return "stands on";}if(d==READY_ABOUT){return "ready about";}if(d==HELMS_ALEE){return "helm's a-lee";}if(d==MAIN_HAULS){return "swings the after yards";}if(d==HAULS_OF_ALL){return "swings the head yards";}
         if(d==WEARS_UP){return "bears up to wear";}if(d==WEARS_ROUND){return "wears round";}if(d==HOVE_TO){return "hove to";}if(d==LUFFS_UP){return "luffs to box-haul";}if(d==BOXES_OFF){return "goes astern, boxed off";}return "missed stays";}
 }
+// How fast hands walk along a deck that leans, m/s: as walks_at in lib/crossing, which says where it comes from.
+export int walks_at_sea(int heel){return q_max(qn(143,100)-q_mul(q_abs(heel),qn(8913,10000)),qn(1,2));}
 export Ship ship_with(Boat b,int hands){b.crew=0;List<int> to=new List<int>();List<int> ups=new List<int>();for(int i=0;i<b.sails.len();i+=1){ups.push(b.sails[i].up);if(i<3){to.push(0);}}
-    return new Ship{b:b,hands:q_clamp(hands,1,200),aloft:0,doing:STANDS_ON,since:0,want:-CLOSE,beating:true,to:1,order:"",canvas:0,canvas_to:0,left:0,climbs:0,brace_to:to,as_set:whole_row(canvas_(0)),ups:ups,courses:1000,brailed:false,braces:0,tacks_done:0,wears_done:0,missed:0,slow_turn:0,then_wears:false,boxed:false,carries:0};}
+    return new Ship{b:b,hands:q_clamp(hands,1,200),aloft:0,doing:STANDS_ON,since:0,want:-CLOSE,beating:true,to:1,order:"",canvas:0,canvas_to:0,left:0,climbs:0,brace_to:to,to_walk:new List<int>(3,-1),stood:new List<bool>(3,true),as_set:whole_row(canvas_(0)),ups:ups,courses:1000,brailed:false,braces:0,tacks_done:0,wears_done:0,missed:0,slow_turn:0,then_wears:false,boxed:false,carries:0};}

@@ -24,7 +24,8 @@ Run `check.sh` after `make native`. It takes about four minutes on four cores.
 | `lib/crew_aboard` | Four people on the keelboat: winches, headsail, two reefs, spinnaker set, gybed and dropped, broach and recovery |
 | `lib/errands` | The keelboat goes back for somebody overboard, picks up a mooring, or anchors and falls back on her chain |
 | `lib/berths` | Where a body is at each of eight jobs, with hands on the tiller, sheet, rope, wheel, sail, winch or halyard |
-| `lib/drawn`, `programs/aboard` | A plain boat and gear, and a plain figure, to look at the eight jobs |
+| `lib/crossing` | Somebody leaves one job, walks over a leaning deck in the athletes' own steps, and takes hold of the next |
+| `lib/drawn`, `lib/plain`, `programs/aboard`, `programs/crossing_look` | A plain boat and gear, and a plain figure, to look at the eight jobs and the walk between two of them |
 
 Skill changes how late somebody notices, how fast their hands are and how well timed they are. Strength and weight come from the body. Rope comes in only as fast as the hands on it can pull against the load that is in the sail.
 
@@ -38,7 +39,8 @@ Skill changes how late somebody notices, how fast their hands are and how well t
 | Hiking, 1.80 m body, weight out from the middle | 0.97 m | 1.03 m, worked out from 713 N m measured on real sailors |
 | Keelboat close hauled | 44 to 52 degrees, 6.6 to 6.9 knots | Range assumed, not measured |
 | Bark, head off the wind | 67 to 68 degrees | About six points, 67.5 |
-| Bark tacking | 213 s from "ready about" | No measured time found |
+| People walking on a deck that leans 9 degrees | 1.29 m/s | 1.29 m/s; past that angle it is assumed |
+| Bark tacking | 221 s from "ready about" | No measured time found |
 | Bark's speed in force 2, 3 and 4 | 2.5, 4.2 and 6.1 knots | Beaufort's own: 1 to 2, 3 to 4, 5 to 6 |
 | Keelboat back beside somebody overboard, 4 to 14 m/s | 60 to 88 s, one of twelve tries missing the first time and taking 144 s | Within four minutes in 155 of 179 tries under sail |
 | How fast she comes up to them | 2.0 to 2.5 knots | 1 to 3 knots |
@@ -47,10 +49,10 @@ Skill changes how late somebody notices, how fast their hands are and how well t
 
 ## What is not known, or not done
 
-- **Box-hauling** now follows the manuals (Smyth's word-book, *Under Square Sail*): yards aback, helm shifted as she gathers sternway. In 5 m/s it takes 154 m to leeward against 220 m for wearing, and in 8 m/s about the same, 232 against 215 m. In 11 m/s and more it takes more room than wearing, because she drifts while she is stopped. No measured figure was found to hold that against.
+- **Box-hauling** now follows the manuals (Smyth's word-book, *Under Square Sail*): yards aback, helm shifted as she gathers sternway. In 5 m/s it takes 159 m to leeward against 219 m for wearing. In 8 m/s the luff carried her right through the wind, which is a lucky tack and not a box-haul. In 11 m/s and more it takes more room than wearing, because she drifts while she is stopped. No measured figure was found to hold that against.
 - The keelboat's expected speeds and angles are assumed. So are the bark's drag and windage, set so that her speeds agree with Beaufort's table.
 - A cloth's shape is not worked out here. A sail is one angle and one push; `research/keel-materials` has cloth that fills and flogs.
-- Nobody walks from one job to the next on the keelboat or the bark, and `berths` has no job on a bowsprit.
+- `crossing` walks a flat deck that leans and holds still. Nobody staggers as she rolls, puts out a hand, or steps up out of a cockpit, so the keelboat's four do not walk yet. The bark waits for her hands to walk from one mast's braces to the next, 8 s for 11 m, but each of the forty is not followed by name. `berths` has no job on a bowsprit.
 - Man overboard, moorings and anchoring work from 4 to 14 m/s. Above that the keelboat, with two reefs and her whole jib, misses again and again: there is no storm sail and no engine here. Nobody is lifted back aboard yet, and somebody in the water stays where they fell instead of drifting.
 - The chain's weight, what the anchor holds (4,000 N, then it drags), the snubber's stretch and a boathook's reach are assumed.
 - Enterprize's own mooring lines are in `research/keel-k7`.
@@ -58,6 +60,7 @@ Skill changes how late somebody notices, how fast their hands are and how well t
 
 ## Where the figures come from
 
+- Wang and others on walking aboard a moving ship, researchonline.ljmu.ac.uk/id/eprint/15086.
 - US Sailing's 2005 Crew Overboard Symposium, final report: the figure of eight, how long the tries took and how fast to come up. Practical Sailor on the loads in anchor rodes, for the size of the pull.
 - A. H. Day, *Performance prediction for sailing dinghies* (2017), strathprints.strath.ac.uk/59980: sail lift and drag, and how a dinghy is modelled.
 - J. Taylor (2016), eprints.soton.ac.uk/400462: hiking moments and righting.

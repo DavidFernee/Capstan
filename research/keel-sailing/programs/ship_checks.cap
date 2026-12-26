@@ -13,6 +13,8 @@ int main(){Tester t=tester();
     // ---- Beaufort's own scale: a man-of-war, all sail set and clean full in smooth water, goes 1 to 2 knots in a light breeze, 3 to 4 in a gentle one, 5 to 6 in a moderate one. A collier is no faster.
     List<int> forces=whole_row("25 44 67");List<int> least=whole_row("10 20 32");List<int> most=whole_row("25 45 65");for(int i=0;i<3;i+=1){Ship s=at_(forces[i],40);s.b.seas=0;s.steers(-degrees(95));for_(s,500);t.within(knots_(s.b.u),qn(least[i],10),qn(most[i],10),$"clean full in force {i+2}, knots");}
     // ---- tacking
+    // The same hands swing the after yards and then the head yards, whose braces are eleven metres further forward: she waits for them to walk there.
+    Ship watch_=at_(80,40);for_(watch_,400);watch_.tacks();for(int i=0;i<6000&&watch_.doing!=HAULS_OF_ALL;i+=1){watch_.goes(10);}int held=watch_.b.sails[0].turn;int walk=0;for(int i=0;i<600&&q_abs(watch_.b.sails[0].turn-held)<degrees(1)/2;i+=1){watch_.goes(10);walk=i;}t.within(qn(walk,10),q_int(6),q_int(11),"from \"Let go and haul!\" until her hands are at the fore braces, s");
     Ship a=at_(80,40);for_(a,400);int from_=a.b.north;a.tacks();int took=until_done_(a);t.that(a.tacks_done==1&&a.b.true_angle()>0,$"she tacks in 8 m/s, {took} s from ready about to boarding the tacks");for_(a,q_max(900-took,0));int by_tack=gains_(a,from_);
     Ship w=at_(80,40);for_(w,400);from_=w.b.north;w.wears();took=until_done_(w);t.that(w.wears_done==1&&w.b.true_angle()>0,$"she wears in {took} s");for_(w,q_max(900-took,0));int by_wear=gains_(w,from_);
     t.that(by_tack>by_wear,$"  a quarter of an hour later the tack has left her {by_tack-by_wear} m further to windward than the wear");
