@@ -12,20 +12,20 @@ class Rules {
 // What there is to do. seats: which places can be had; lens: how wide the eye sees at first.
 const DO = {
   train: { name: 'Scenic Railway', say: 'Front seat, 967 metres of timber', seats: [0, 10, 18] }, brakeman: { name: 'Be the brakeman', say: 'You hold the only brake', seats: [0] }, wheel: { name: 'Ferris wheel', say: 'Twenty metres up', seats: [8] }, chairs: { name: 'Flying chairs', say: 'Swung out over the paths', seats: [0, 16] },
-  ship: { name: 'Swinging ship', say: 'The back row goes highest', seats: [13, 29, 1] }, gallopers: { name: 'Gallopers', say: 'Horses and an organ', seats: [0, 9, 18] }, dodgems: { name: 'Dodgems', say: 'You drive', seats: [0] }, ghost: { name: 'Ghost train', say: 'Something is in there', seats: [0] }, foot: { name: 'Walk about', say: FLOSS ? 'And buy fairy floss' : 'Among the crowd', seats: [0] } };
+  ship: { name: 'Swinging ship', say: 'The back row goes highest', seats: [13, 29, 1] }, gallopers: { name: 'Gallopers', say: 'Horses and an organ', seats: [0, 9, 18] }, dodgems: { name: 'Dodgems', say: 'You drive', seats: [0] }, ghost: { name: 'Ghost train', say: 'Something is in there', seats: [0] }, foot: { name: 'Walk about', say: 'And buy fairy floss', seats: [0] } };
 const G = window.G = { hour: 'dusk', me: null, yaw: 0, tip: 0, lens: 1.05, brake: 0, keys: new Set(), stick: [0, 0], wait: 0, t: 0, seat: 0, x: 0, z: 0, went: 0, scale: small ? .8 : 1, sound: new Sound(), floss: null, over: 0 };
 const tell = (s, long = 5) => { $('tell').textContent = s; $('tell').hidden = !s; G.tell = long; };
 
 function choose(kind, seat = 0) {
   const me = G.me = { kind, i: DO[kind].seats[seat % DO[kind].seats.length], t: 0 }; G.seat = seat; G.yaw = 0; G.tip = { foot: 0, dodgems: -.16, gallopers: -.12, wheel: -.10 }[kind] ?? -.04; G.lens = innerWidth < innerHeight ? 1.25 : 1.05; G.best = 0; G.brake = 0; if (kind !== 'foot') G.floss = null; const e = G.rules.e;
   const fresh = { train: 0, brakeman: 0, wheel: 1, chairs: 2, ship: 3, gallopers: 4 }[kind]; if (fresh !== undefined && !G.keep) e.c_fresh(fresh); G.keep = false; G.off = 3.2;
-  if (kind === 'foot') { [G.x, G.z] = G.park.apart(1.5, 15, BODY); G.yaw = Math.PI / 2; tell(touch ? 'Left thumb walks, right thumb looks.' : 'W A S D to walk, drag to look.'); }
+  if (kind === 'foot') { [G.x, G.z] = G.park.apart(1.5, 15, BODY); G.yaw = Math.PI / 2; tell(touch ? 'Left thumb walks, right thumb looks. The floss stall is ahead on the left.' : 'W A S D to walk, drag to look. The floss stall is ahead on the left.'); }
   else tell({ train: 'Hold on.', brakeman: touch ? 'Pull the lever down to brake. Roll into the platform slowly enough to stop at the mark.' : 'Hold space to brake. Roll into the platform slowly enough to stop at the mark.', dodgems: touch ? 'Left thumb: up for power, sideways to steer.' : 'W for power, A and D to steer.' }[kind] || '');
   $('start').hidden = true; $('play').hidden = false; $('play').dataset.kind = kind; $('seat').hidden = DO[kind].seats.length < 2; $('lever').hidden = kind !== 'brakeman'; $('thumb').hidden = !(touch && (kind === 'foot' || kind === 'dodgems')); $('name').textContent = DO[kind].name; G.sound.start(); buttons();
 }
 function menu() { G.me = null; $('start').hidden = false; $('play').hidden = true; tell(''); }
 function hour(h) { G.hour = h; G.paint.hour(h); for (const b of document.querySelectorAll('[data-hour]')) b.setAttribute('aria-pressed', b.dataset.hour === h); $('time').textContent = { day: 'Day', dusk: 'Dusk', night: 'Night' }[h]; }
-function near_stall() { return FLOSS && G.me && G.me.kind === 'foot' && Math.hypot(G.x - 15, G.z - 25.2) < 3; }
+function near_stall() { return G.me && G.me.kind === 'foot' && Math.hypot(G.x - 15, G.z - 25.2) < 3; }
 function buttons() { const f = G.floss; $('buy').hidden = !(near_stall() && !f); $('bite').hidden = !f; if (f) $('bite').textContent = f.eaten >= .995 ? 'Bin the stick' : 'Bite'; }
 function bite() { const f = G.floss; if (!f) return; if (f.eaten >= .995) { G.floss = null; buttons(); return; } if (f.t >= 0) return; f.t = 0; f.from = f.eaten; }
 
@@ -55,7 +55,7 @@ function camera(seat) {
 }
 function draw(w, h) {
   const p = G.park, q = G.q, me = G.me; p.eye = G.eye || [0, 5, -20]; let s = p.set(q, me); const cam = G.cam = camera(s.seat); G.eye = cam.eye; const right = V3.unit(V3.cross(cam.ahead, cam.up)), up = V3.cross(right, cam.ahead);
-  const f = G.floss; if (f) { const u = f.t >= 0 ? Math.min(1, f.t / .42) * (1 - Math.max(0, Math.min(1, (f.t - .7) / .4))) : 0, k = u * u * (3 - 2 * u), at = V3.add(V3.add(V3.add(cam.eye, cam.ahead, .58 - .30 * k), right, .21 - .19 * k), up, -.50 + .22 * k), m = SET.put(SET.basis(right, up, V3.unit(V3.cross(right, up)), at), SET.tilt(.16 - .16 * k)); (s.things.get('floss_stick') || s.things.set('floss_stick', []).get('floss_stick')).push({ at: m }); if (f.eaten < .995) s.floss.push({ at: SET.put(m, [.8, 0, 0, 0, .8, 0, 0, 0, .8, 0, .047, 0]), eaten: f.eaten, hue: f.hue, luck: .37 }); }
+  const f = G.floss; if (f) { const u = f.t >= 0 ? Math.min(1, f.t / .42) * (1 - Math.max(0, Math.min(1, (f.t - .7) / .4))) : 0, k = u * u * (3 - 2 * u), at = V3.add(V3.add(V3.add(cam.eye, cam.ahead, .58 - .30 * k), right, .21 - .19 * k), up, -.50 + .22 * k), m = SET.put(SET.basis(right, up, V3.unit(V3.cross(right, up)), at), SET.tilt(.16 - .16 * k)); (s.things.get('floss_stick') || s.things.set('floss_stick', []).get('floss_stick')).push({ at: m }); if (f.eaten < .995) s.floss.push({ at: SET.put(m, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, .035, 0]), eaten: f.eaten, hue: f.hue, luck: .37 }); }
   G.paint.paint(cam, s.things, s.folk, s.floss, G.t, w, h); G.right = right; return s;
 }
 function show() {
@@ -71,9 +71,9 @@ function frame(now) {
 function size() { const r = Math.min(devicePixelRatio || 1, small ? 2 : 1.75) * G.scale, w = Math.max(2, Math.round(innerWidth * r)), h = Math.max(2, Math.round(innerHeight * r)); if (G.canvas.width !== w || G.canvas.height !== h) { G.canvas.width = w; G.canvas.height = h; } }
 
 async function open() {
-  let got = 0; const all = 7.97e6, each = n => { got += n; $('wait').textContent = `Opening the gates: ${Math.min(99, got / all * 100 | 0)}%`; }, get = n => fetch_(n, each); const [wasm, shapes, people, pic, hands, brows] = await Promise.all(['carnival.wasm', 'shapes.bin', 'people.bin', 'ground.webp', 'hands.json', 'faces.webp'].map(get)); $('wait').textContent = 'Lighting the lamps…';
-  const H = JSON.parse(new TextDecoder().decode(hands)), [S, P, ground, faces] = await Promise.all([unpack(shapes), unpack(people), createImageBitmap(new Blob([pic], { type: 'image/webp' })), createImageBitmap(new Blob([brows], { type: 'image/webp' }), { premultiplyAlpha: 'none' })]); G.rules = await Rules.open(wasm); G.canvas = $('see'); size(); await new Promise(q => setTimeout(q)); G.paint = new Painter(G.canvas, S, P, faces, ground, small); G.park = new Park(G.rules.line(), H, small); G.park.build(G.paint); hour(G.hour); G.q = G.rules.state(0); G.park.eye = [0, 5, -20];
-  G.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); tell('The picture was lost. Reload the page to go on.', 1e9); G.stopped = true; }); G.step = step; G.draw = draw; G.choose = choose; G.setHour = hour; G.menu = menu; $('wait').textContent = ''; $('go').inert = false; G.ready = true; if (!location.search.includes('still')) requestAnimationFrame(t => { last = t; frame(t); });
+  let got = 0; const all = 9448704, each = n => { got += n; $('wait').textContent = `Opening the gates: ${Math.min(99, got / all * 100 | 0)}%`; }, get = n => fetch_(n, each); const [wasm, shapes, people, floss, ...pics] = await Promise.all(['carnival.wasm', 'shapes.bin', 'people.bin', 'floss.bin', 'ground.webp', 'faces.webp', 'locks.webp', 'floss.webp'].map(get)); $('wait').textContent = 'Lighting the lamps…';
+  const [S, P, F, ground, faces, locks, threads] = await Promise.all([unpack(shapes), unpack(people), unpack(floss), ...pics.map((p, i) => createImageBitmap(new Blob([p], { type: 'image/webp' }), i === 1 ? { premultiplyAlpha: 'none' } : {}))]); G.rules = await Rules.open(wasm); G.canvas = $('see'); size(); await new Promise(q => setTimeout(q)); G.paint = new Painter(G.canvas, S, P, F, { ground, faces, locks, floss: threads }, small); G.park = new Park(G.rules.line(), P.index, small); G.park.build(G.paint); hour(G.hour); G.q = G.rules.state(0); G.park.eye = [0, 5, -20];
+  G.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); tell('The picture was lost. Reload the page to go on.', 1e9); G.stopped = true; }); G.near = fetch_('near.bin', () => {}).then(unpack).then(F => G.paint.finer(F)).catch(e => console.warn('people stay as they are: ' + e.message)); G.step = step; G.draw = draw; G.choose = choose; G.setHour = hour; G.menu = menu; $('wait').textContent = ''; $('go').inert = false; G.ready = true; if (!location.search.includes('still')) requestAnimationFrame(t => { last = t; frame(t); });
 }
 // ---- hands ----
 $('go').innerHTML = Object.entries(DO).map(([k, d]) => `<button data-do="${k}"><b>${d.name}</b><span>${d.say}</span></button>`).join('');

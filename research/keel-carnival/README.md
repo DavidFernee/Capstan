@@ -8,7 +8,9 @@ fairy floss. By day, dusk or night. It is not made or approved by Luna Park Melb
 | `lib/coaster` | The railway's train on the line that `keel-twin/lib/buildings/scenic` draws: gravity, rolling and air, a cable up the first hill, and a brakeman with the only brake |
 | `lib/rides`, `lib/dodgems` | Wheel, chairs, ship and gallopers from their own mechanics; bumper cars that keep their momentum |
 | `lib/fairground`, `lib/gallopers`, `lib/stalls`, `lib/town` | What all of it looks like, as triangles |
-| `people/visitors` | Eight invented people from Keel's shared libraries and the ways they hold themselves; `floss_down` asks `keel-eating` how each of them eats floss, and `keel-athletes` how each of them walks. Face, skin, hair and eyes are chosen together, by `person_for`; `pack.py` makes the page's files, with a small picture of each face |
+| `people/fairgoer`, `people/fairgoer_ways` | Sixteen invented people from Keel's shared libraries: those who come to a match (`keel-athletes/crowd`), dressed by `keel-modern`; and every way they hold themselves here, each taken through `keel-athletes/lib/limits` first, so that nobody does what a body can't. `keel-eating` says how each of them eats floss, `keel-athletes` how each walks |
+| `people/pack_people.py` | Makes the page's people from those, in four sizes. Each garment is made again as one clean sheet and laid on its wearer's bare shape; hair and faces keep a picture of what the full person has |
+| `people/pack_floss.py` | `keel-eating`'s fairy floss for the page, with its threads combed the way they run |
 | `web/park.js` | Where things stand; the crowd, which walks round everything and everybody; the queue; who rides and who eats |
 | `web/draw.js`, `web/shaders.js` | Pictures: WebGL 2, with `keel-live`'s sky and finish; every lamp of the park summed into one grid of light |
 | `web/sound.js` | Sound worked out as it happens: wheels on rails, riders' shouts, an organ playing a waltz of our own. No recordings |
@@ -16,13 +18,13 @@ fairy floss. By day, dusk or night. It is not made or approved by Luna Park Melb
 ```sh
 make native
 sh research/keel-carnival/check.sh                              # the rides' rules, and the page if it has been made
-sh research/keel-carnival/people/visitors.sh TREE FOLDER        # the people; TREE is a checkout with research/keel-eating (#1400), and the newest people (#1367) and their walk (#1380) merged into it
-sh research/keel-carnival/web/bake.sh FOLDER                    # shapes and people for the page
+sh research/keel-carnival/people/fairgoers.sh TREE OUTFITS FOLDER   # the people, about 4 minutes each and up to 5 GB; TREE is a checkout with keel-eating (#1400), the newest people (#1367) and the crowd (#1381) merged into it, OUTFITS keel-modern's crowd files
+sh research/keel-carnival/web/bake.sh FOLDER FLOSS              # shapes, people and floss for the page (pip install fast-simplification scikit-image scipy trimesh embreex)
 python3 research/keel-carnival/web/ground.py SURFACES           # the ground's pictures (SOURCES.md)
 sh research/keel-carnival/web/build.sh                          # rules to WebAssembly; the page is then build/page
 ```
 
-The people are never copied here. When the shared bodies, hands or eating change, run `visitors.sh` and `bake.sh` again.
+The people are never copied here. When the shared bodies, hands or eating change, run `fairgoers.sh` and `bake.sh` again.
 
 ## Checked
 

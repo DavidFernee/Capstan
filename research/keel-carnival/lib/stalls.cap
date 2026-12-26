@@ -1,11 +1,8 @@
 // Keel carnival: stalls. What stands between the rides: the fairy floss stall and its spinner, the floss, other booths, seats, lamps, palms and strings of lights. mm, y up, fronts to -z.
 //
-//   floss_stall(s)  spinner(s)  floss(s,fine)  floss_stick(s)  floss_bag(s)     booth(s,name,rgb)  bench_(s)  fair_lamp(s)  bin_(s)  palm(s,which)  bunting(s,a,b,sag)
+//   floss_stall(s)  spinner(s)  floss_stick(s)  floss_bag(s)     booth(s,name,rgb)  bench_(s)  fair_lamp(s)  bin_(s)  palm(s,which)  bunting(s,a,b,sag)
 //
-// Floss is one soft ball about a paper stick, origin at the hand that holds it. The page's shader draws the threads and takes bites out of it where people/visitors' mouths and fingers have been, so a
-// stick is eaten down from a cloud to bare paper. Its weight: a 30 g serving at 0.05 g to the cubic centimetre (that density was passed on to us from physicsworld.com's article on candyfloss; not
-// checked) would be a ball 105 mm through; what a stall sells is mostly air between its folds, so ours is 230 mm through. SUPPOSED: that, and every size here.
-export const int FLOSS_R=115;export const int FLOSS_UP=235;                                       // how big, and how far its middle is over the hand
+// A stick of fairy floss, origin at the hand that holds it. The floss itself is keel-eating's (people/pack_floss.py).
 void striped_awning(Soup s,int w,int y,int z0,int z1,int drop,int rgb){int n=w*2/300;for(int i=0;i<n;i+=1){int a=-w+i*w*2/n;int b=-w+(i+1)*w*2/n;int c=rgb;if(i%2==1){c=0xF8F2E2;}int g=group(s);quad(s,g,CANVAS,c,p3(b,y-drop,z0),p3(a,y-drop,z0),p3(a,y,z1),p3(b,y,z1),0,0,9,9);quad(s,g,CANVAS,shade_by(c,70),p3(a,y-drop-12,z0),p3(b,y-drop-12,z0),p3(b,y-12,z1),p3(a,y-12,z1),0,0,9,9);
     P3 m=p3((a+b)/2,y-drop-190,z0);for(int e=0;e<2;e+=1){P3 u=p3(a,y-drop,z0+e*6);P3 v=p3(b,y-drop,z0+e*6);quad(s,0,CANVAS,c,p_add(v,0,-110,0),p_add(u,0,-110,0),u,v,0,0,9,9);tri(s,0,CANVAS,c,p_add(v,0,-110,0),0,0,p3(m.x,m.y,z0+e*6),0,0,p_add(u,0,-110,0),0,0);}}}
 // A booth open to the front over a counter, with its name on a board above and lamps round it.
@@ -27,10 +24,7 @@ export void floss_stall(Soup s){
     block_of(s,PAINT,0xF8F2E2,-1700,1500,2240,1700,1540,2340);for(int k=0;k<9;k+=1){turned(s,PAINT,0xF48FB8,p3(-1500+k*360,1540,2280),nums("70 0 70 180 40 230 40 260 0 260"),12,true);}}
 // The hot head in the bowl's middle, which goes round 57 times a second (SUPPOSED), with sugar flying out of it as thread.
 export void spinner(Soup s){turned(s,METAL,0xC8CCD0,p3(0,0,0),nums("0 0 70 0 80 20 80 70 30 95 0 95"),18,true);for(int k=0;k<9;k+=1){tube(s,METAL,0x3A3C40,p3(80*m_cos(k*455)/16384,18+k%2*30,80*m_sin(k*455)/16384),p3(84*m_cos(k*455)/16384,18+k%2*30,84*m_sin(k*455)/16384),8,8,5,true);}}
-export void floss_stick(Soup s){loft(s,PAINT,0xFBF7EE,nums("0 -95 0 3 3 0 40 0 3 3 0 200 0 3 3 0 262 0 3 3"),8,2);}
-// A ball of so many rings: the shader needs corners to move.
-export void floss(Soup s,int rings){int g=group(s);int sides=rings*2;P3 o=p3(0,FLOSS_UP,0);for(int j=0;j<rings;j+=1){for(int i=0;i<sides;i+=1){List<P3> q=new List<P3>();for(int k=0;k<4;k+=1){int ii=i;if(k==1||k==2){ii+=1;}int jj=j;if(k>1){jj+=1;}int a=(ii%sides)*4096/sides;int b=jj*2048/rings-1024;int w=m_cos(b);int fat=1000+m_sin(b)*170/16384;q.push(p_add(o,FLOSS_R*w/16384*m_cos(a)/16384*fat/1000,FLOSS_R*12/10*m_sin(b)/16384,FLOSS_R*w/16384*m_sin(a)/16384*fat/1000));}
-    if(j>0){tri(s,g,CLOUD,0xF7A8C8,q[0],0,0,q[2],0,0,q[1],0,0);}if(j<rings-1){tri(s,g,CLOUD,0xF7A8C8,q[0],0,0,q[3],0,0,q[2],0,0);}}}}
+export void floss_stick(Soup s){loft(s,PAINT,0xE9E4D8,nums("0 -95 0 2 2 0 40 0 2 2 0 200 0 2 2 0 262 0 2 2"),8,2);}
 export void bench_(Soup s){for(int k=0;k<4;k+=1){block_of(s,JOINERY,0x9A6E40,-190+k*105,400,-900,-100+k*105,432,900);}for(int k=0;k<3;k+=1){block_of(s,JOINERY,0x9A6E40,240+k*22,540+k*130,-900,262+k*22,630+k*130,900);}for(int e=-1;e<=1;e+=2){tube(s,METAL,0x1F4A3A,p3(-150,0,e*760),p3(-150,400,e*760),26,26,8,false);tube(s,METAL,0x1F4A3A,p3(210,0,e*760),p3(230,400,e*760),26,26,8,false);tube(s,METAL,0x1F4A3A,p3(230,400,e*760),p3(312,900,e*760),22,20,8,true);tube(s,METAL,0x1F4A3A,p3(-190,395,e*760),p3(240,395,e*760),20,20,8,true);tube(s,METAL,0x1F4A3A,p3(-190,620,e*840),p3(262,620,e*840),20,20,8,true);tube(s,METAL,0x1F4A3A,p3(-170,400,e*840),p3(-180,620,e*840),16,16,8,false);}}
 export void fair_lamp(Soup s){turned(s,METAL,0x1F3F38,p3(0,0,0),nums("170 0 170 90 110 140 95 520 70 600 55 700 48 3300 80 3340 60 3400 0 3400"),14,true);for(int k=0;k<3;k+=1){int t=k*1365;P3 a=p3(0,3150,0);P3 b=p3(480*m_cos(t)/16384,3420,480*m_sin(t)/16384);tube(s,METAL,0x1F3F38,a,b,24,20,7,false);turned(s,METAL,0x1F3F38,p_add(b,0,-10,0),nums("70 0 80 40 0 50"),12,true);ball(s,BULB,0xFFE2B4,p_add(b,0,170,0),140,140,140);}ball(s,BULB,0xFFE2B4,p3(0,3580,0),170,170,170);}
 export void bin_(Soup s){turned(s,PAINT,0xC5281F,p3(0,0,0),nums("240 0 250 40 270 800 290 820 290 860 0 1040"),18,true);block_of(s,PAINT,0x1A1A1C,-130,870,-275,130,980,-150);}

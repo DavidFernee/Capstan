@@ -1,8 +1,6 @@
 // The park: where everything stands, who is there and what they are doing, and how the rides' numbers become places. The rides' motion itself is Capstan's (lib/*.cap).
 // Nobody walks through anything or anybody: walkers steer round one another, and whoever still touches is put back outside (see Park.apart).
 'use strict';
-// Whether anybody has fairy floss. The stall is shut until keel-eating's floss, made from photographs, is ready; then this is true again.
-const FLOSS = false;
 const hue_ = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => v / 255);
 const TOPS = [0x23324F, 0xE9E6DF, 0xB33A3C, 0x2F6A4C, 0x9AA3AA, 0x1E1F22, 0xE0B24B, 0x4C8FC0, 0xD8CFC0, 0x7B5E91, 0xD5683C, 0x3E5C76, 0xF2EFE8, 0xE58AA6, 0x8CAA6B, 0x5BB5B0], BELOW = [0x1E2532, 0x2B3A55, 0x6E6350, 0x24262A, 0x4A4F57, 0x3A4C68, 0x8B7D63, 0x30343A], PAINTS = [0xC5281F, 0x1E5AA8, 0xE0AE3A, 0x1F7A55, 0xE0457F, 0x7CC0DE, 0x8A4FB0, 0xF07A2A], COATS = [0xF4EFE4, 0x8A5A34, 0x2E2622, 0xD9B98A, 0xB9BEC4, 0x6E3B20];
 const HERE = { gallopers: [0, 40], swing: [25, 64], ferris: [-4, 120], ship: [-27, 66], dodgems: [-34, 33], ghost: [21, 97], stall: [15, 27] };
@@ -11,10 +9,11 @@ const ship_seat = k => { const x = 1150 + k * 930; return [(x + 20) / 1000, (-(1
 const GHOST = [-4.4, -1.7, -4.4, 2, -5.6, 5.2, -3, 7.2, -.6, 5, .8, 2.4, 3, 3.6, 5.2, 6.8, 6.3, 4.2, 4.4, 1.2, 4.4, -1.7, 2.6, -2.9, -2.6, -2.9];                         // and its ghost_track
 const SPOOKS = [[-6.7, 3.4], [-1.9, 6.9], [1.9, 3.9], [3.4, 6.9], [7.2, 5.6]];
 const BODY = .27;
+const EVERY = 250;       // ms between one pose of a mouthful and the next (SHOWS in people/fairgoer_ways.cap)
 
 class Park {
   constructor(line, H, small) {
-    const poses = H.poses; this.line = line; this.eats = H; const many = {}; for (const p of poses) many[p] = (many[p] || 0) + 1; this.count = n => many[n] || 0; this.n = line[0]; this.long = line[1]; this.stop = line[2]; this.hook = line[3]; this.drop = line[4]; this.hands = H.people; this.strides = H.strides; this.pose = {}; poses.forEach((p, i) => { if (this.pose[p] === undefined) this.pose[p] = i; }); let seed = 19121213; this.luck = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1); seed ^= seed + Math.imul(seed ^ seed >>> 7, seed | 61); return ((seed ^ seed >>> 14) >>> 0) / 4294967296; };
+    const poses = H.poses; this.line = line; const many = {}; for (const p of poses) many[p] = (many[p] || 0) + 1; this.count = n => many[n] || 0; this.n = line[0]; this.long = line[1]; this.stop = line[2]; this.hook = line[3]; this.drop = line[4]; this.hands = H.people.map(p => p.hold); this.comes = H.people.map(p => p.comes); this.strides = H.people.map(p => p.stride); this.many = H.people.length; this.pose = {}; poses.forEach((p, i) => { if (this.pose[p] === undefined) this.pose[p] = i; }); let seed = 19121213; this.luck = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1); seed ^= seed + Math.imul(seed ^ seed >>> 7, seed | 61); return ((seed ^ seed >>> 14) >>> 0) / 4294967296; };
     this.blocks(); this.track(); this.ways(); this.fill(small ? 84 : 150); this.t = 0; this.pop = SPOOKS.map(() => 0);
   }
   // ---- the ground plan: what may not be walked through ----
@@ -50,31 +49,31 @@ class Park {
   // Which way to walk from x, z to a goal; null when there.
   towards(k, x, z) { const { W, D } = this, f = this.fields[k], i = Math.round(x + 62.5), j = Math.round(z + 9.5); let best = 1e9, to = null; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const u = i + a, v = j + b; if (u < 0 || v < 0 || u >= W || v >= D) continue; const d = f[v * W + u] + Math.hypot(u - 62.5 - x, v - 9.5 - z) * 1.02; if (d < best) { best = d; to = [u - 62.5 - x, v - 9.5 - z]; } } return best > 1e8 || !to || Math.hypot(...to) < .8 && best < 1.6 ? null : to; }
   // ---- people ----
-  body(o = {}) { const l = this.luck; return Object.assign({ who: l() * 8 | 0, tall: .93 + l() * .11, tint: [...hue_(TOPS[l() * TOPS.length | 0]), l()], more: [...hue_(BELOW[l() * BELOW.length | 0]), l() < .7 ? 1 : 0], a: 0, b: 0, k: 0, luck: l() }, o); }
+  body(o = {}) { const l = this.luck; return Object.assign({ who: l() * this.many | 0, tall: .97 + l() * .06, tint: [...hue_(TOPS[l() * TOPS.length | 0]), l()], more: [...hue_(BELOW[l() * BELOW.length | 0]), l() < .7 ? 1 : 0], a: 0, b: 0, k: 0, luck: l() }, o); }
   fill(n) {
     const l = this.luck, all = this.crowd = []; const free = (x, z, r) => !this.touch(x, z, r) && all.every(p => Math.hypot(p.x - x, p.z - z) > r + BODY + .05);
     const stand = (x, z, dx, dz, o = {}) => { for (let i = 0; i < 12; i++) { const a = x + (l() - .5) * i * .3, b = z + (l() - .5) * i * .3; if (free(a, b, BODY)) { all.push(this.body(Object.assign({ x: a, z: b, dir: Math.atan2(dz, dx), kind: 'stand' }, o))); return true; } } return false; };
     // Whoever serves, inside the booths; and round each ride people watching, some with floss.
-    for (const [name, x, z] of this.booths) { const s = name === 'floss_stall'; all.push(this.body({ x: x + (s ? .5 : (l() - .5)), z: z + (s ? .95 : 1.0), dir: -Math.PI / 2, kind: s && FLOSS ? 'spin' : 'serve', fixed: true, up: .06, tall: 1 })); }
+    for (const [name, x, z] of this.booths) { const s = name === 'floss_stall'; all.push(this.body({ x: x + (s ? .5 : (l() - .5)), z: z + (s ? .95 : 1.0), dir: -Math.PI / 2, kind: s ? 'spin' : 'serve', fixed: true, up: .06, tall: 1 })); }
     const watch = (x, z, r, k) => { for (let i = 0; i < k; i++) { const a = l() * 6.28, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r; if (Math.abs(u) > 50) continue; stand(u, v, x - u, z - v, l() < .34 ? this.floss() : {}); } };
     const f = n / 150; watch(...HERE.gallopers, 6.9, 16 * f); watch(...HERE.swing, 8.2, 14 * f); watch(-27, 66, 11, 8 * f); for (let i = 0; i < 12 * f; i++) stand(-46 + l() * 24, 42.3 + l() * .8, 0, -1, l() < .4 ? this.floss() : {}); for (let i = 0; i < 9 * f; i++) stand(-9 + l() * 10, 113.3 - l() * 1.2, .05, 1, l() < .3 ? this.floss() : {});
     // Little groups, facing one another.
     for (let i = 0; i < 11 * f; i++) { const g = this.goals[3 + (l() * (this.goals.length - 3) | 0)], x = g[0] + (l() - .5) * 9, z = g[1] + (l() - .5) * 9, m = 2 + (l() * 2.4 | 0), a = l() * 6; for (let k = 0; k < m; k++) { const b = a + k * 6.283 / m; const u = x + Math.cos(b) * .56, v = z + Math.sin(b) * .56; if (free(u, v, BODY)) all.push(this.body(Object.assign({ x: u, z: v, dir: b + Math.PI, kind: 'stand' }, l() < .45 ? this.floss() : {}))); } }
     for (const [x, z, a, c] of this.benches) { const m = Math.hypot(a, c); for (const e of [-.5, .5]) if (l() < .72) all.push(this.body(Object.assign({ x: x - c / m * e, z: z + a / m * e, dir: Math.atan2(c, a), kind: 'bench', fixed: true, tall: .98 + l() * .04 }, l() < .6 ? this.floss() : {}))); }
     // The queue, and walkers.
-    this.waiting = []; for (let k = 0; k < (FLOSS ? 3 : 0); k++) { const p = this.body({ x: this.queue[k][0], z: this.queue[k][1], dir: Math.PI / 2, kind: 'queue', slot: k }); all.push(p); this.waiting.push(p); }
+    this.waiting = []; for (let k = 0; k < 3; k++) { const p = this.body({ x: this.queue[k][0], z: this.queue[k][1], dir: Math.PI / 2, kind: 'queue', slot: k }); all.push(p); this.waiting.push(p); }
     for (let i = 0; all.length < n + 24 && i < 4000; i++) { const x = -45 + l() * 90, z = -8 + l() * 150; if (free(x, z, BODY + .1)) all.push(this.body(Object.assign({ x, z, dir: l() * 6.28, kind: 'walk', goal: l() * this.goals.length | 0, speed: 1.0 + l() * .4, far: l() * 1.3 }, l() < .2 ? this.floss() : {}))); }
     // Riders, for as long as the page is open.
     const some = (n, share) => Array.from({ length: n }, () => l() < share ? this.body({ tall: .97 + l() * .06 }) : null); this.riders = { train: some(20, .9), wheel: some(WHEEL.n * 4, .62), chairs: some(24, .8), ship: some(32, .8), gallopers: some(24, .72), dodgems: some(10, 1), ghost: some(8, .8), brakeman: this.body({ tall: 1 }) };
     this.horses = Array.from({ length: 24 }, (_, i) => ({ shape: (i * 5 + (i / 8 | 0)) % 3, hue: [...hue_(COATS[(i * 7 + 2) % COATS.length]), 0] })); this.colours = PAINTS.map(p => [...hue_(p), 0]);
   }
-  floss(eaten = null) { const l = this.luck; if (!FLOSS) return {}; return { floss: { eaten: eaten === null ? l() * .7 : eaten, hue: l(), luck: l(), wait: 1 + l() * 4, act: null, t: 0, tuft: 0 } }; }
+  floss(eaten = null) { const l = this.luck; return { floss: { eaten: eaten === null ? l() * .7 : eaten, hue: l(), luck: l(), wait: 1 + l() * 4, act: null, t: 0, tuft: 0 } }; }
   // ---- eating: keel-eating's mouthfuls, a pose for every quarter of a second. A bite takes the floss to the lips; a tuft is pulled off with the other hand. Both take a sixteenth of the stick ----
   eat(p, dt) {
-    const f = p.floss, N = this.pose, H = this.eats, sit = p.kind === 'bench', rest = sit ? N.floss_sit : N.floss; f.tuft = 0; p.a = p.b = rest; p.k = 0; if (f.eaten >= .995) return; f.t += dt;
+    const f = p.floss, N = this.pose, sit = p.kind === 'bench', rest = sit ? N.floss_sit : N.floss; f.tuft = 0; p.a = p.b = rest; p.k = 0; if (f.eaten >= .995) return; f.t += dt;
     if (!f.act) { if (f.t > f.wait) { f.t = 0; f.act = !sit && this.luck() < .42 ? 'tuft' : 'bite'; f.from = f.eaten; f.turn = this.facing(f.from); } else f.turn += (this.facing(f.eaten) - f.turn) * Math.min(1, dt * 2); return; }
-    const bite = f.act === 'bite', name = bite ? sit ? 'floss_sit_bite' : 'floss_bite' : 'floss_tuft', n = this.count(name), at = f.t * 1000 / H.every, i = Math.floor(at), come = H.comes[f.act] / 1000, first = N[name], ease = .5;
-    f.eaten = Math.min(1, f.from + Math.max(0, Math.min(1, (f.t - come) / .12)) / 16); if (!bite) f.tuft = Math.max(0, Math.min(1, (f.t - come) / .15)) * Math.max(0, Math.min(1, ((n - 1) * H.every / 1000 - 1.25 - f.t) / .15));
+    const bite = f.act === 'bite', name = bite ? sit ? 'floss_sit_bite' : 'floss_bite' : 'floss_tuft', n = this.count(name), at = f.t * 1000 / EVERY, i = Math.floor(at), come = this.comes[p.who][f.act] / 1000, first = N[name], ease = .5;
+    f.eaten = Math.min(1, f.from + Math.max(0, Math.min(1, (f.t - come) / .12)) / 16); if (!bite) f.tuft = Math.max(0, Math.min(1, (f.t - come) / .15)) * Math.max(0, Math.min(1, ((n - 1) * EVERY / 1000 - 1.25 - f.t) / .15));
     if (i >= n - 1) { p.a = p.b = first + n - 1; f.over = (f.over || 0) + dt; p.b = rest; p.k = Math.min(1, f.over / ease); if (p.k >= 1) { f.act = null; f.t = 0; f.over = 0; f.wait = 1 + this.luck() * 4.5; } return; }
     p.a = first + i; p.b = p.a + 1; p.k = at - i; }
   // Which side of the floss the next bite comes out of (shaders.js, `bite`): the stick is turned in the fingers until that side is to the mouth.
@@ -89,16 +88,17 @@ class Park {
       if (p.kind === 'walk' || p.kind === 'queue') this.walk(p, dt, grid, key); if (p.kind === 'walk' && !p.eating) continue; if (p.kind === 'queue' && p.moving) continue;
       if (p.floss) { this.eat(p, dt); if (p.floss.eaten >= .995 && p.kind === 'stand') { p.kind = 'walk'; p.goal = l() * this.goals.length | 0; p.speed = 1.05; p.far = 0; } continue; }
       if (p.kind === 'bench') { p.a = p.luck < .6 ? N.sit : N.sit_look; p.b = N.sit; p.k = .3 + .3 * Math.sin(this.t * .3 + p.luck * 40); continue; }
-      const s = p.kind === 'stand' ? p.luck : p.luck * .8; if (s < .56) { p.a = (s * 30 | 0) % 3; p.b = (p.a + 1) % 3; p.k = .5 + .5 * Math.sin(this.t * .31 + s * 90); } else if (s < .70) p.a = p.b = N.phone; else if (s < .84) p.a = p.b = N.hands; else { p.a = N.stand; p.b = s < .91 ? N.point : s < .95 ? N.cheer : N.wave; const u = (this.t * .11 + s * 37) % 1; p.k = u < .12 ? u / .12 : u < .3 ? 1 : u < .42 ? 1 - (u - .3) / .12 : 0; p.k = p.k * p.k * (3 - 2 * p.k); }
+      const s = p.kind === 'stand' ? p.luck : p.luck * .8; const shift = Math.sin(this.t * (.16 + .1 * s) + s * 90), over = w => .5 + .5 * Math.max(-1, Math.min(1, shift * w));                 // from one leg to the other, and there for a while
+      if (s < .84) { p.a = s < .46 ? N.stand : s < .58 ? N.phone : s < .70 ? N.hands : N.hip; p.b = s < .46 ? N.stand_other : s < .58 ? N.phone_other : s < .70 ? N.hands_other : N.hip_other; const u = over(3); p.k = u * u * (3 - 2 * u); p.look = .35 * Math.sin(this.t * .23 + s * 50) * Math.sin(this.t * .11 + s * 20); } else { p.a = N.stand; p.b = s < .91 ? N.point : s < .95 ? N.cheer : N.wave; const u = (this.t * .11 + s * 37) % 1; p.k = u < .12 ? u / .12 : u < .3 ? 1 : u < .42 ? 1 - (u - .3) / .12 : 0; p.k = p.k * p.k * (3 - 2 * p.k); }
     }
   }
   walk(p, dt, grid, key) {
     const N = this.pose, f = p.floss; p.moving = false;
-    if (p.hold > 0) { p.hold -= dt; p.pace = 0; p.a = p.b = f ? N.floss : 0; p.k = 0; return; }
+    if (p.hold > 0) { p.hold -= dt; p.pace = 0; p.a = p.b = f ? N.floss : N.stand; p.k = 0; return; }
     // Whoever eats on the way stops for the bite.
     if (f && f.eaten < .995) { if (p.eating) { if (!f.act) p.eating = false; else return; } else { f.t += dt; if (f.t > f.wait + 2) { f.t = f.wait + 1; p.eating = true; f.act = 'bite'; f.t = 0; f.from = f.eaten; f.turn = this.facing(f.from); return; } } }
     let to; if (p.kind === 'queue') { const q = this.queue[p.slot]; to = [q[0] - p.x, q[1] - p.z]; if (Math.hypot(...to) < .07) { p.dir = this.turn(p.dir, Math.PI / 2, dt * 3); return; } }
-    else { to = this.towards(p.goal, p.x, p.z); if (!to || (p.lost || 0) > 4) { p.lost = 0; if (f && f.eaten >= .995) p.floss = null; if (p.goal === this.goals.length && this.waiting.length < 4) { p.kind = 'queue'; p.slot = this.waiting.length; this.waiting.push(p); return; } p.goal = FLOSS && !p.floss && this.waiting.length < 3 && this.luck() < .3 ? this.goals.length : this.luck() * this.goals.length | 0; return; } }
+    else { to = this.towards(p.goal, p.x, p.z); if (!to || (p.lost || 0) > 4) { p.lost = 0; if (f && f.eaten >= .995) p.floss = null; if (p.goal === this.goals.length && this.waiting.length < 4) { p.kind = 'queue'; p.slot = this.waiting.length; this.waiting.push(p); return; } p.goal = !p.floss && this.waiting.length < 3 && this.luck() < .3 ? this.goals.length : this.luck() * this.goals.length | 0; return; } }
     const d = Math.hypot(...to); let vx = to[0] / d, vz = to[1] / d, sx = 0, sz = 0, near = 9; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of grid.get(key(p.x + i, p.z + j)) || []) { if (o === p) continue; const dx = p.x - o.x, dz = p.z - o.z, r = Math.hypot(dx, dz) || .01; if (r > 1.25) continue; near = Math.min(near, r); const w = (1.25 - r) / r, ahead = -(dx * vx + dz * vz) / r; sx += dx * w * 1.1; sz += dz * w * 1.1; if (ahead > .2) { const side = -dz * vx + dx * vz > 0 ? 1 : -1; sx += vz * side * w * r * 1.3; sz -= vx * side * w * r * 1.3; } }
     vx += sx; vz += sz; const want = Math.atan2(vz, vx);
     // The head goes round first, as far as a neck will; the body follows it, taking a moment to start turning and to stop; and nobody is at full speed at once.
@@ -136,12 +136,12 @@ class Park {
     SPOOKS.forEach(([x, z], i) => { const X = HERE.ghost[0] + x, Z = HERE.ghost[1] + z; let near = 99, to = [0, -1]; for (const c of cars) { const d = Math.hypot(c[9] - X, c[11] - Z); if (d < near) { near = d; to = [c[9] - X, c[11] - Z]; } } this.pop[i] += ((near < 2.3 ? 1 : 0) - this.pop[i]) * .14; thing('ghost_sheet', SET.facing(X, -2.2 + this.pop[i] * 2.35 + .06 * Math.sin(t * 5 + i), Z, to[0], to[1])); });
     thing('spinner', SET.turned(HERE.stall[0] + .5, 1.09, HERE.stall[1] + .33, t * 40));
     // Everybody on foot, and what they hold.
-    for (const p of this.crowd) { if (me && me.kind === 'foot' && Math.hypot(p.x - this.eye[0], p.z - this.eye[2]) < .2) continue; const at = SET.facing(p.x, (p.up || 0), p.z, Math.cos(p.dir), Math.sin(p.dir)); folk.push({ who: p.who, tall: p.tall, tint: p.tint, more: p.more, at, a: p.a, b: p.b, k: p.k, look: p.look }); let f = p.floss; if (FLOSS && p.kind === 'spin') f = p.make ||= { eaten: 0, hue: 0, luck: .3, tuft: 0 }; if (f) this.held(p, at, f, thing, floss); }
+    for (const p of this.crowd) { if (me && me.kind === 'foot' && Math.hypot(p.x - this.eye[0], p.z - this.eye[2]) < .2) continue; const at = SET.facing(p.x, (p.up || 0), p.z, Math.cos(p.dir), Math.sin(p.dir)); folk.push({ who: p.who, tall: p.tall, tint: p.tint, more: p.more, at, a: p.a, b: p.b, k: p.k, look: p.look }); let f = p.floss; if (p.kind === 'spin') f = p.make ||= { eaten: 0, hue: 0, luck: .3, tuft: 0 }; if (f) this.held(p, at, f, thing, floss); }
     return { things, folk, floss, seat }; }
-  // Where somebody's floss is, by how their hands are: its middle, the way up the stick, and a tuft in the other hand (people/pack.py). The size that keel-eating had them eat is .74 of the shape's.
-  held(p, at, f, thing, floss) { const h = this.hands[p.who], a = h[p.a], b = h[p.b], v = a.map((x, i) => x + (b[i] - x) * p.k), mid = v.slice(0, 3).map(x => x * p.tall), up = V3.unit(v.slice(3, 6)), side = V3.unit(V3.sub([1, 0, 0], up.map(x => x * up[0]))), m = SET.put(at, SET.basis(side, up, V3.cross(side, up), mid)), c = Math.cos(f.turn || 0), s = Math.sin(f.turn || 0), spun = SET.put(m, [c, 0, -s, 0, 1, 0, s, 0, c, 0, 0, 0]), size = .74 * (p.kind === 'spin' ? .35 + .65 * Math.min(1, (this.serve || 0) / 9) : 1);
-    thing('floss_stick', SET.put(spun, SET.turned(0, -.235, 0, 0))); if (f.eaten < .995) floss.push({ at: SET.put(spun, [size, 0, 0, 0, size, 0, 0, 0, size, 0, -.235 * size, 0]), eaten: f.eaten, hue: f.hue, luck: f.luck });
-    if (f.tuft > .02) { const k = .24 * f.tuft, l = v.slice(6, 9).map(x => x * p.tall); floss.push({ at: SET.put(at, [k, 0, 0, 0, k * .7, 0, 0, 0, k, l[0], l[1] - .235 * k * .7 + .012, l[2]]), eaten: 0, hue: f.hue, luck: f.luck * .7 }); } }
+  // Where somebody's floss is, by how their hands are: its middle, the way up the stick, and a tuft in the other hand (people/fairgoer_ways.cap).
+  held(p, at, f, thing, floss) { const h = this.hands[p.who], a = h[p.a] || h[p.b], b = h[p.b] || a; if (!a) return; const v = a.map((x, i) => x + (b[i] - x) * p.k), mid = v.slice(0, 3).map(x => x * p.tall), up = V3.unit(v.slice(3, 6)), side = V3.unit(V3.sub([1, 0, 0], up.map(x => x * up[0]))), m = SET.put(at, SET.basis(side, up, V3.cross(side, up), mid)), c = Math.cos(f.turn || 0), s = Math.sin(f.turn || 0), spun = SET.put(m, [c, 0, -s, 0, 1, 0, s, 0, c, 0, 0, 0]), size = p.kind === 'spin' ? .35 + .65 * Math.min(1, (this.serve || 0) / 9) : 1;
+    thing('floss_stick', SET.put(spun, SET.turned(0, -.2, 0, 0))); if (f.eaten < .995) floss.push({ at: SET.put(spun, [size, 0, 0, 0, size, 0, 0, 0, size, 0, -.2 * size, 0]), eaten: f.eaten, hue: f.hue, luck: f.luck });
+    if (f.tuft > .02) { const k = .3 * f.tuft, l = v.slice(6, 9).map(x => x * p.tall); floss.push({ at: SET.put(at, [k, 0, 0, 0, k * .7, 0, 0, 0, k, l[0], l[1] - .2 * k * .7 + .008, l[2]]), eaten: 0, hue: f.hue, luck: f.luck * .7 }); } }
   // ---- what stands still ----
   build(P) {
     const id = SET.turned(0, 0, 0, 0), at = (h, y = 0) => SET.turned(h[0], y, h[1], 0); for (const n of ['front', 'station', 'town', 'railway0', 'railway1', 'railway2', 'railway3', 'lights']) P.stand(n, [id]); P.stand('ferris_stand', [at(HERE.ferris)]); P.stand('swing_base', [at(HERE.swing)]); P.stand('ship_stand', [at(HERE.ship)]); P.stand('gallopers_base', [at(HERE.gallopers)]); P.stand('dodgem_hall', [at(HERE.dodgems)]); P.stand('ghost_house', [at(HERE.ghost)]);
