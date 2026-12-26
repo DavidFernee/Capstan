@@ -1,0 +1,28 @@
+// The sound of a piano as Keel's hands and feet play it, in a hall.     piano_sound EVENTS.txt [MS]     writes left and right, 48,000 pairs a second, in millionths of a pascal
+//
+// EVENTS.txt, in order of time; speeds are of the key's front in thousandths of a metre a second:
+//   piano grand            or: piano upright
+//   ms key midi speed up_ms up_speed          speed 0: too slow to throw the hammer, but the damper lifts; up_speed 0: as usual
+//   ms sustain depth                          0 to 1000, and as often as the foot moves
+//   ms soft depth
+const int UPRIGHT=-256*117-112;const int KEY=-256*107-101;const int SUSTAIN=-256*115-117;const int SOFT=-256*115-111;       // up, ke, su, so
+struct Up { int ms;int midi;int speed; }
+int main(){List<Tainted> a=args(2,4096,8192);if(a.len()<1){println("piano_sound EVENTS.txt [MS]");return 2;}int most=-1;if(a.len()>1){for(int i=0;i<1000000;i+=1000){if(a[1]==$"{i}"){most=i;}}}
+    Tainted? file=none;if(let d=host_arg_parent(0,"read")){if(let n=arg_name(0)){file=dir_read(d,n,16777216);}}
+    if(let s=file){List<List<int>> rows=new List<List<int>>();List<int> row=new List<int>();int n=0;int long_=0;
+        // A number stays one; a word is kept as its first two letters, below 0.
+        for(int i=0;i<=s.len();i+=1){int b=10;if(i<s.len()){b=s.at(i);}if(b>32){if(b>=48&&b<=57&&n>=0&&n<100000000){n=n*10+b-48;}else if(long_==0){n=-256*b;}else if(long_==1&&n<0){n-=b;}long_+=1;continue;}if(long_>0){row.push(n);n=0;long_=0;}if(b==10&&row.len()>0){rows.push(row);row=new List<int>();}}
+        bool grand=true;if(rows.len()>0&&rows[0].len()==2&&rows[0][1]==UPRIGHT){grand=false;}
+        Piano p=piano(grand);Hall h=hall(q_int(20),q_int(34),q_int(12),q_int(2),qn(85,100));h.sits(q_int(7),q_int(9),q_int(1),qn(87,10),qn(96,10),qn(18,10));p.hears(h.ways);
+        List<Up> ups=new List<Up>();int at=1;int last=0;List<int> dry=new List<int>();List<int> out=new List<int>();
+        for(int ms=0;most<0||ms<most;ms+=1){
+            while(at<rows.len()){List<int> r=rows[at];int t=r[0];if(t<0||r.len()<3){at+=1;continue;}if(t>ms){break;}at+=1;last=q_max(last,ms);
+                if(r[1]==KEY&&r.len()>=5){int m=r[2];p.strikes(m,qn(q_max(r[3],0),1000));int off=0;if(r.len()>5){off=q_max(r[5],0);}int up=r[4];last=q_max(last,up);
+                    // The same key struck again before its last coming up: that one no longer counts.
+                    for(int i=0;i<ups.len();i+=1){if(ups[i].midi==m){ups[i].ms=-1;}}ups.push(new Up{ms:up,midi:m,speed:qn(off,1000)});}
+                else if(r[1]==SUSTAIN){p.sustains(qn(q_max(r[2],0),1000));}else if(r[1]==SOFT){p.softens(qn(q_max(r[2],0),1000));}}
+            for(int i=0;i<ups.len();i+=1){if(ups[i].ms>=0&&ups[i].ms<=ms){p.lets(ups[i].midi,ups[i].speed);ups[i].ms=-1;}}
+            if(at>=rows.len()&&ms>last+3000){break;}
+            p.run(dry);h.run(dry,out);string o="";for(int k=0;k<out.len();k+=1){o=o+$"{q_to(out[k],1000000)} ";}out.clear();println(o);}
+        return 0;}
+    println("no such file");return 1;}

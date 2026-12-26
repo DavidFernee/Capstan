@@ -14,7 +14,7 @@ jarrah.figure(WET, STIFFNESS).source()                              // who says 
 jarrah.sheet()                                                      // every figure, unit, range and source, then what is missing
 ```
 
-- **Twenty-three properties**, each with one fixed unit: density; stiffness; strength in tension, compression, shear and bending; hardness; toughness; stretch at breaking; thermal expansion, conductivity and specific heat; for timber, how much it shrinks; and, for ground, friction angle and cohesion.
+- **Twenty-four properties**, each with one fixed unit: density; stiffness; strength in tension, compression, shear and bending; hardness; toughness; stretch at breaking; thermal expansion, conductivity and specific heat; damping, which says how long it rings; for timber, how much it shrinks; and, for ground, friction angle and cohesion.
 - **A missing figure is `none`, never nought.** A figure is sealed: a program cannot read it without meeting the case where it is missing.
 - **Along and across the grain, dry and wet, loose and packed** are kept apart. Timber never answers for one with the other. Metal, stone, glass and rubber are taken as the same wet as dry, which is not true of porous stone and brick.
 - **Every figure says where it came from.** One with no source, below nought, over 1,000,000 or outside its own range is refused: it reads as missing and says why.
@@ -1971,10 +1971,10 @@ The schooner's mast of stage 4zz4 (**thicknesses, rigging and yard weight ASSUME
 | 0.5 | 19% | 15% | 13 kN | 10 kN | 33% | 30 kN |
 | 1 | 33% | 21% | 21 kN | 6 kN | 39% | 27 kN |
 | 1.5 | 35% | 26% | 12 kN | 3 kN | 45% | 25 kN |
-| 2.5 | 40% | 30% | nothing | nothing | 61% | 22 kN |
+| 2.5 | 40% | 30% | nothing | nothing | 60% | 21 kN |
 
 - **The jerk is worst rolling in no wind,** when the mast falls from side to side: with 10 cm of slack a shroud pulls more than three times what it would if the mast went gently.
-- **With wind to hold it to one side** the mast does not fall about, the weather shroud stays taut, and the jerk adds only a tenth, until the shrouds are let out by more than 1.5 in a hundred: at 2.5 it adds a half.
+- **With wind to hold it to one side** the mast does not fall about, the weather shroud stays taut, and the jerk adds only a tenth, until the shrouds are let out by more than 1.5 in a hundred: at 2.5 it adds nearly a half.
 - **Slack costs the mast more than it costs the shrouds.** The mast bears what they do not: 10 cm more than triples what it uses in no wind.
 - **Even so these shrouds are far from breaking,** at some 147 kN as `rigging.cap` has new hemp; old hemp, and what the shrouds are made fast to, may be another matter.
 
@@ -1982,15 +1982,239 @@ The schooner's mast of stage 4zz4 (**thicknesses, rigging and yard weight ASSUME
 
 | | A shroud's greatest pull | Strength used, at the most |
 |---|---|---|
-| Let out by 1 in a hundred, no wind | 4% over on one side, 3% under on the other | 16% over |
-| By 2, no wind | 4% over | 8% over |
+| Let out by 1 in a hundred, no wind | 5% over on one side, 1% over on the other | 17% over |
+| By 2, no wind | 4% over | 7% over |
 | By 1, in 12 kN of wind | 2% over | 5% over |
 
-So it is a rougher tool than the stages before, and errs towards using too much. Left to hang, it stays where it should; let go, it sways in its own time to 0.6%.
+So it is a rougher tool than the stages before, and errs towards using too much. Left to hang, it stays where it should; let go, it sways in its own time to 1.1%. These, and the last row of the table above, are as they came out once stage 4zz7 had mended how the mast is followed.
 
-- **ASSUMED:** the whole mast sways in one shape, as one weight; a damping of 0.05 of what would just stop it swaying. [About 0.10 was measured](https://journals.lib.unb.ca/index.php/IJFE/article/view/30144) for a logging spar on wire guys with its cableway, and never twice alike; a ship's mast by itself may have less.
-- **Left out:** the shrouds' own weight, which whips when they come taut; the mast's quicker shaking; how rope gives back less than it takes, which would soften the jerk; the ship's heaving and pitching; blocks and lanyards.
+- **ASSUMED:** the mast takes only the shapes that a steady sideways pull would give it; a damping of 0.05 of what would just stop it swaying. [About 0.10 was measured](https://journals.lib.unb.ca/index.php/IJFE/article/view/30144) for a logging spar on wire guys with its cableway, and never twice alike; a ship's mast by itself may have less.
+- **Left out:** the shrouds' own weight, which whips when they come taut; the mast's quicker shaking; how rope gives back less than it takes, which stage 4zz6 adds; the ship's heaving and pitching; blocks and lanyards.
 - **Not for deciding whether a real mast is safe.**
+
+## Stage 4zz6: hemp that gives slowly, and gives back less than it takes (`lib/eased.cap`, `lib/snatch.cap`)
+
+Two things that stage 4zz5 left out. **Hemp goes on stretching under load for hours and months**, so shrouds let themselves out; `eased.cap` follows one rope through that, and tells `guyed.cap` how much longer it has grown. **And a rope does not give back all the work put into it**; `snatch.cap` can now take that off, if told to (`loses`).
+
+**A new shroud left alone.** Hemp 150 mm round, set up to 3 kN, held fast at both ends:
+
+| Air | After an hour | A day | A week | A month | A year |
+|---|---|---|---|---|---|
+| 50 per cent damp | 1.5 kN | 1.2 | 1.1 | 1.0 | 0.8 |
+| 60 | 1.3 | 1.0 | 0.8 | 0.7 | 0.6 |
+| 80 | 1.0 | 0.8 | 0.7 | 0.6 | 0.5 |
+
+**The same shroud at sea for a day**, pulled steadily, and then left:
+
+| Pull all day | Let out on coming in, in a hundred | After a night | After a week in harbour |
+|---|---|---|---|
+| 5 kN | 0.33 | 0.10 | 0.09 |
+| 10 kN | 0.66 | 0.11 | 0.09 |
+| 20 kN | 1.33 | 0.17 | 0.09 |
+| 30 kN | 1.99 | 0.25 | 0.10 |
+
+- **It is the day's sailing that slackens a shroud, not the setting up.** One in a hundred is 10 cm in a shroud of 9.9 m, which stage 4zz5 found more than triples what the mast uses rolling in no wind.
+- **Much of it comes back in the night**, so a shroud that hangs slack on coming in may be taut by morning. How much really does is the least sure thing here: see below.
+- **Setting up every morning helps, slowly.** Out 12 hours at 20 kN and in for 12, it is let out by 1.23 in a hundred on the first day, 1.13 on the third, 1.04 on the seventh and 1.01 on the thirtieth. Stretched first for a day at a fifth of its strength, 1.20 on the first.
+
+**The jerk is hardly softened.** The schooner's mast of stage 4zz5, rolling 20 degrees each way in 4 seconds, its hemp keeping none and then 40% of the work:
+
+| Let out by, in a hundred | No wind: strength used | With 40% kept | A lower shroud's greatest pull | With 40% kept | 12 kN of wind: strength used | With 40% kept |
+|---|---|---|---|---|---|---|
+| 0 | 10% | 11% | 13.4 kN | 13.7 kN | 27% | 26% |
+| 0.5 | 19% | 21% | 12.5 | 16.8 | 33% | 31% |
+| 1 | 33% | 32% | 21.1 | 19.6 | 39% | 38% |
+| 1.5 | 35% | 34% | 11.9 | 11.9 | 45% | 45% |
+| 2.5 | 40% | 40% | 0 | 0 | 60% | 58% |
+
+A rope keeps back work only as it is let go, after the jerk; it makes the next swing smaller, not this one. With a little slack it even makes matters worse, by changing how the swing falls in with the ship's roll. Stage 4zz5 said that it would soften the jerk: where it does so at all, it is by some 3 to 7 in a hundred.
+
+**Sources**
+
+- **Giving slowly:** single hemp fibres, by Cisse, Placet and others, 2015, two papers read through a tool and not by eye ([25 fibres](https://publiweb.femto-st.fr/tntnet/entries/9778/documents/author/data), [pull and damp](https://publiweb.femto-st.fr/tntnet/entries/9773/documents/author/data)). In an hour 25 fibres gave 0.91 of what they had given at once, four fifths of that either way from fibre to fibre; one gave 0.41 for each tenfold of time, and four others, pulled harder, 0.52 to 0.75. Damp: three fibres, one at each.
+- **Keeping work back:** [manila braids, 2025](https://www.sciencedirect.com/science/article/pii/S2214509525000154), read the same way: about half of the work over ten pulls to a fifth of their strength, and about 40% at the tenth.
+- **Riggers do stretch rope first:** the *Endeavour* replica's manila for [24 hours](https://www.sea.museum/aboard-endeavour/rigging-project) before tarring, and [its shrouds still need seizing afresh at the deadeyes](https://stg.cms.seamuseum.net/2011/03/02/rerigging-endeavour-part-1). Neither page says by how much it stretched, so nothing here could be compared with it.
+
+**Checks:** `eased.cap` agrees with the same nine parts followed in finer steps in Python to 0.13%, over an hour to a year, dry and damp, evenly and unevenly stretching, set up four times over. Followed at every sixtieth of a second it agrees with one long step to 0.3%. A mast let go swings to the far side as far as the work left to it allows, to 0.02%. These test the arithmetic, **not the hemp**.
+
+- **ASSUMED:** a rope gives slowly in the same share of its own quick stretch as its fibres do of theirs, and at pulls far lighter than those tested; it goes on by the logarithm of time for years, though the tests lasted hours; laid, tarred hemp keeps back as much work as a braid of manila.
+- **Left out: what never comes back.** New rope beds down for good when first stretched; no figure was found. So stretching first and setting up again do more good than this says, and new rope that was not stretched lets itself out by more. Also working to and fro, which made one fibre give faster, and lanyards and seizings that slip.
+- **Not for deciding how often a real ship's rigging needs setting up.** Her riggers know; what they have measured would be the best thing to put here.
+
+## Stage 4zz7: a ship that pitches and heaves (`lib/seaway.cap`, `lib/tossed.cap`, `lib/snatch.cap`)
+
+Until now the ship only rolled. Now her bow may go down and up as well, throwing the mast forward and aft, and she may be lifted and dropped, so that everything on her weighs more and less. `tossed.cap` takes all of these at once, for a ship caught at one moment; `snatch.cap` follows the mast from moment to moment, fore and aft as it did from side to side. `seaway.cap` says how far a regular swell from ahead heaves and pitches her.
+
+**Pitching into a swell.** A box as long as *Enterprize* is on deck, [16.1 m](https://www.southernwoodenboatsailing.com/news/a-reinactment-25-years-on), meets waves 1 m high at 3 m/s, about 6 knots, with no wind. The mast is that of the stages before (**thicknesses, rigging and yard weight ASSUMED**); strength used, at the most:
+
+| Waves, crest to crest | Met every | She pitches each way | Rises and falls each way | Shrouds straight out from the mast | Shrouds led 20 degrees aft |
+|---|---|---|---|---|---|
+| 24 m | 2.6 s | 4.7 degrees | 0.20 m | 13% | 7% |
+| 32 m | 3.2 s | 4.3 | 0.32 | 8% | 4% |
+| 45 m | 4.0 s | 3.5 | 0.40 | 4% | 3% |
+| 60 m | 4.7 s | 2.8 | 0.44 | 3% | 3% |
+| 100 m | 6.5 s | 1.8 | 0.48 | 3% | 3% |
+
+**Pitching harder,** once every 3 seconds:
+
+| Each way | Shrouds straight out, set up | The forestay's greatest pull | Shrouds led 20 degrees aft | Straight out, all let out by 1 in a hundred |
+|---|---|---|---|---|
+| 3 degrees | 6% | 3 kN | 3% | 13% |
+| 6 | 13% | 7 kN | 8% | 26% |
+| 9 | 21% | 10 kN | 14% | 36% |
+| 12 | 28% | 13 kN | 19% | 49% |
+
+- **Short steep waves are the hard ones,** though the ship rises less in them: they come oftener, and it is the quickness that throws the mast.
+- **What holds a mast from pitching forward is that its shrouds lead aft.** Straight out they hardly help, and the wood does the work; 20 degrees aft nearly halves it. Once they hang slack by 10 cm in 9.9 m that help is gone: led aft or not, the mast uses the same.
+- **Heaving matters little** by itself: half a metre each way in 3 seconds changes what the mast uses by less than a hundredth part.
+
+**A mistake mended on the way.** `snatch.cap` had let the whole mast sway in one shape. Against finite elements that did for rolling, but it put the forestay's pull in pitching a quarter too low, because a mast brought up short by a stay whips in another shape. It now follows the mast through the shapes it takes, each with its own share of the push. Rolling hardly changes, and the tables above have been brought up to date.
+
+**Checks,** against finite elements in Python with the whole rig turned round to suit:
+
+| | This library | Finite elements |
+|---|---|---|
+| Still, bow down by 10 degrees in 4 kN of wind | 5.3% | 5.3% |
+| Still, bow down by 8, leaning 12, thrown both ways and dropping | 9.2%, a shroud 10.96 kN | 9.2%, 10.96 kN |
+| Pitching 8 degrees each way in 3 s: the forestay | 12.7 kN | 12.7 kN |
+| the strength used | 20% | 18% |
+| Let out by 1 in a hundred: the forestay | 8.1 kN | 8.6 kN |
+| the strength used | 27.5% | 27.0% |
+
+Still, all agree to 0.3%. Followed, the pulls are within 6% and the strength used is up to 12% too high.
+
+- **ASSUMED:** a swell all alike, from dead ahead, in deep water; the ship a box that floats at each moment as if the water stood still. Her own weight, by which she would pitch further when waves come as often as she would pitch by herself, and much less when they come oftener, is left out: so the first two rows of the first table are the least sure, and may be out either way. The mast is taken to stand over the line she pitches about; `afore` moves it.
+- **Left out:** rolling and pitching followed together, which stage 4zz8 does: here each is followed by itself, and adding the two commonly says too much; being thrown ahead and back by the waves; slamming; sails; the masts tied to each other by a stay, as a schooner's may be.
+- **No measured motions of a ship this size were found** to set beside it.
+- **Not for deciding whether a real mast is safe.**
+
+## Stage 4zz8: rolling and pitching at once, and a shroud that parts (`lib/whipped.cap`)
+
+`snatch.cap` follows the mast one way at a time. This follows it both ways at once: several weights along the mast, joined by its own springiness, with **every rope pulling for itself** from wherever the mast has got to. So one shroud can go slack while another comes taut, a stay can be let out while the ship is under way, and one that is pulled beyond what it bears breaks, and the mast goes on without it.
+
+**Which to use.** `whipped.cap` is nearer the truth and takes about 50 millionths of a second for a sixtieth of a second of sailing, some 0.3% of the time there is; `snatch.cap` takes one millionth. For one ship close at hand, this; for many far off, that.
+
+**Rolling 20 degrees each way in 4 seconds and pitching 6 in 3,** no wind, for 12 seconds. The schooner's mast as before (**thicknesses, rigging and yard weight ASSUMED**); strength used, at the most:
+
+| Shrouds and stays let out by | Rolling only | Pitching only | Both at once |
+|---|---|---|---|
+| Nothing: set up | 9% | 12% | 14% |
+| 0.5 in a hundred | 18% | 22% | 24% |
+| 1 | 28% | 26% | 29% |
+| 1.5 | 31% | 25% | 39% |
+
+- **Both at once is worse than either, and much less than the two added.** The mast is seldom flung hardest both ways at the same moment.
+- **With more slack the two feed each other:** at 1.5 in a hundred, 15 cm in these shrouds, both at once uses a quarter more than rolling does.
+
+**The weather lower shroud parts,** as she lies over 10 degrees, each side having the one lower shroud that this mast is given:
+
+| Wind on mast and sails | Strength used before | At the worst, as it parts | Once she is still | The topmast's weather shroud |
+|---|---|---|---|---|
+| 4 kN | 6% | 23% | 16% | 2 to 5 kN |
+| 8 kN | 12% | 42% | 30% | 3 to 9 kN |
+| 12 kN | 18% | 61% | 44% | 5 to 12 kN |
+
+- **It is the going that is hard on the mast:** flung to leeward, it uses some 40% more than it does once it has come to rest.
+- **The topmast's shroud is left to hold it,** and pulls two and a half times what it did. A real ship has several shrouds a side for just this.
+
+**Checks,** against finite elements followed the same way in Python, with every mast's part and every stay seen at each moment:
+
+| | Strength used | Pulls in the lower shrouds and the forestay |
+|---|---|---|
+| Rolling and pitching at once | 0.3% over | within 0.8% |
+| The same, let out by 1 in a hundred | 0.8% under | within 5% |
+| In 12 kN of wind, lying over 10 degrees, lifted 0.4 m each way | 1% under | within 2% |
+| The weather shroud parts | 1.3% over | the topmast's shroud, 0.5% over |
+| Pitching alone, 8 degrees in 3 s | 3% over | 2% under |
+| Rolling alone, let out by 1 in a hundred | 3% under | within 2% |
+
+For that last, `snatch.cap` was 17% over. At rest it agrees with `guyed.cap` to 0.4%, and to 0.9% in how far the masthead goes. The finite elements share with it the same ship, the same assumed sizes and the same simple rope, so this shows that the sums are right, **not that a real mast would do the same**.
+
+- **ASSUMED:** the wood is as springy both ways; damping is given, not known, and is the same for quick shaking as for slow; a rope pulls the same going out as coming back.
+- **Left out:** the ropes' own weight, which whips too; shear in the spars; what a mast gives in its length; sails, and the wind that a swinging masthead meets; the hull giving under the chainplates; that a parted shroud may strike something.
+- **Not for deciding whether a real mast is safe,** nor what to do when a shroud has gone.
+
+## Stage 4zz9: sails that draw, and sails that flog (`lib/sailed.cap`)
+
+Until now the wind on the mast was a push that was given. Now it comes from a sail: a gaff or other fore and aft sail laced to the mast, that draws by how far off the bow the wind is, feels more wind as the mast swings to windward and less as it swings away, and flogs when its sheet is let go or she points too close to the wind.
+
+**A gaff sail of 40 m2 on the schooner's mast** (**the sail's size and all of the mast's ASSUMED**), 8 m up the mast and 5 m deep, the wind 60 degrees off the bow and she lying over 10; the most of its strength that the mast uses:
+
+| Wind | It presses her over | Drawing, steady | Flogging, shrouds set up | Flogging, shrouds let out by 1 in a hundred |
+|---|---|---|---|---|
+| 6 m/s, 12 knots | 1.0 kN | 3% | 2% | 6% |
+| 12, 23 knots | 4.3 | 8% | 3% | 6% |
+| 15, 29 knots | 6.7 | 12% | 4% | 7% |
+| 18, 35 knots | 9.7 | 18% | 5% | 9% |
+| 21, 41 knots | 13.2 | 25% | 4% | 11% |
+
+- **Flogging is far easier on the mast than drawing,** so letting the sheet go does what sailors count on it to do. It is the sail itself that suffers: stage 4e has that.
+
+**A gust from 10 to 16 m/s in one second,** she lying over 15 degrees; 6% used before it:
+
+| The sheet | Strength used, at the most | The weather shroud |
+|---|---|---|
+| Held | 15% | 10.8 kN |
+| Let go as it strikes, running out in 1 second | 6% | 6.1 kN |
+| Let go a second after, running out in 1 second | 14% | 10.3 kN |
+| Let go a second after, running out at once | 14% | 9.9 kN |
+
+- **A second late is too late for the mast.** It has taken the gust by then: letting go afterwards saves the ship from lying over, not the mast from the blow.
+
+**Rolling with the wind on the beam,** each way in 4 seconds:
+
+| Rolling | No wind | 8 m/s | 12 m/s |
+|---|---|---|---|
+| 8 degrees | 3% | 6% | 13% |
+| 16 | 7% | 9% | 16% |
+| 24 | 11% | 13% | 21% |
+
+A sail steadies the ship's roll, as `squall.cap` has it, but here the roll is given, and the wind adds to what the mast bears.
+
+**Sources**
+
+- **Drawing:** the lift and drag that yachts are rated by, [Offshore Racing Congress, 2025](https://orc.org/uploads/files/ORCsy/2025/2025-VPP-Documentation.pdf), table 5.1, the lower set, read through a tool; a second paper that prints the table [agrees](https://strathprints.strath.ac.uk/59980/1/Day_OE_2017_Performance_prediction_for_sailing_dinghies.pdf) but for lift from 60 degrees on, where it has 8 to 11% less, and a quarter less at 150. A gaff schooner's sails count as 0.83 of their height, by [an older edition](https://www.readkong.com/page/orcsy-vpp-2021-documentation-offshore-racing-congress-7279525).
+- **Flogging:** its drag was [measured](https://www.researchgate.net/publication/260753108_Tacking_in_the_Wind_Tunnel), 0.2 of the wind's push. How hard it shakes the mast was **not found measured**: it is worked out from the cloth's own weight and how [flags flapped in a wind tunnel](https://arxiv.org/pdf/2602.06237).
+
+**Checks:** the pushes agree with sums worked separately in Python to a millionth, at five angles and swung to windward; at rest the mast agrees with `guyed.cap` to 1.5%; the swaying of a bare mast dies away in the wind as fast as the work done on it says, to 5%. A step takes some 60 millionths of a second, the mast's own included.
+
+- **ASSUMED:** these are yachts' figures. Old flax, cut full, should lift less, so the push here is on the high side. A sheeted sail draws fully from 45 degrees off the bow and flogs altogether at 25, as `crew.cap` has it. Half of what it bears comes on the mast along the luff, a quarter at the gaff, a quarter on the sheet.
+- **Left out:** square sails and headsails; one sail blanketing another; the wind being stronger higher up; the halyards' pull down the mast; the air that a flogging sail throws about with it, and its boom and blocks, all of which would shake the mast harder; a gybe, which stage 4zz10 has.
+- **Not for deciding whether a real ship or mast is safe,** nor when to let go.
+
+## Stage 4zz10: a gybe (`lib/gybed.cap`)
+
+The wind gets behind a sail, throws its boom and gaff across the ship, and they bring up all at once on the sheet. This follows that: how fast they swing, what the sheet pulls, how hard the boom is bent, and the blow that the mast gets at the jaws of boom and gaff. The sheet breaks if it is pulled beyond what it bears, and the boom then goes out to the shrouds.
+
+**All standing,** as sailors say: from 70 degrees out on one side to 70 on the other, with nobody hauling in. The schooner's mast, a gaff sail of 40 m2, a boom 5 m long and 120 mm thick, a sheet of 20 mm manila or so in three parts (**all ASSUMED**). Two figures each: with none of the air that swings with the sail to be stopped, and with all of it.
+
+| Wind felt | The boom's end goes | From one side to midships | The sheet pulls the boom | The boom's strength used | The mast's |
+|---|---|---|---|---|---|
+| 6 m/s, 12 knots | 7 m/s | 2.4 s | 10 to 16 kN | 16 to 36% | 3 to 9% |
+| 8, 16 knots | 10 | 1.8 | 15 to 24 | 23 to 54% | 5 to 14% |
+| 10, 19 knots | 12 | 1.4 | 21 to 33 | 32 to 73% | 8 to 19% |
+| 12, 23 knots | 15 | 1.2 | 27 to 43 | 41 to 94% | 11 to 25% |
+
+**What makes it easier or harder,** in 10 m/s:
+
+| | The sheet pulls the boom | The boom's strength used | The mast's |
+|---|---|---|---|
+| All standing | 21 to 33 kN | 32 to 73% | 8 to 19% |
+| The boom hauled in to 10 degrees first, and brought up at 15 on the other side | 19 to 26 | 25 to 48% | 7 to 13% |
+| All standing, on rope that stretches only 4 in a hundred | 33 to 46 | 51 to 102% | 10 to 30% |
+| All standing, on rope with twice the give of manila | 12 to 20 | 19 to 43% | 7 to 12% |
+
+- **The boom is in more danger than the mast.** On stiff rope it could break in a wind of 19 knots.
+- **Rope that gives spares everything:** twice the give takes two fifths off the pull.
+- **Hauling in first spares the boom and the mast more than the sheet,** which has less leverage near midships.
+
+**Too hard, against what was measured.** On a 32 foot catamaran, gybing in up to 15 knots pulled the sheet [1.4 times as hard](https://www.practical-sailor.com/sails-rigging-deckgear/be-careful-with-boom-brakes/) as the most that it had to going to windward, and 2.5 times with rope that hardly gives. Her size and gear are not all given; sums on a boat made up to be like her came to three to five times what that was reckoned to be. The gauge read [twice a second](https://www.practical-sailor.com/sails-rigging-deckgear/tools-to-tame-the-jibe/), and this blow is over in a tenth of one, so it may have missed the top; or a real sail and boat give more than these do. **Take the figures for the most that a gybe could do.** That the stiffer rope pulls harder, and by how much, agrees better: 1.8 times there, 2.2 in those sums.
+
+**Checks:** against the same followed in fourth-order steps in Python, five gybes: how fast it swings to a ten thousandth, the sheet's pull and the boom's bending to two thousandths. These test the arithmetic, not the gybe.
+
+- **ASSUMED:** boom, gaff and sail swing as one; the push on a sail at an angle, by a rule for flat plates whose source was not opened; the air that goes with it, textbook for a stiff plate. The sheet gives back 0.6 of the work, as [braids of manila](https://www.sciencedirect.com/science/article/pii/S2214509525000154) did.
+- **Left out:** that the gaff goes first and the sail twists, so that a real gybe begins sooner and with less wind behind it; a boom that lifts; the give of the boom, the blocks and the hull; a crew who let the sheet run.
+- **Not for deciding whether a gybe is safe.** People are killed by booms and sheets: this says nothing of where to stand.
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
@@ -2016,3 +2240,40 @@ Grooves are drawn no deeper than they are. The program writes PNG; the two JPEGs
 - None of the four has been compared with a real scratch.
 
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No armour, projectiles, fragments, explosives or blast, and no human or animal tissue, belong here.
+
+## Precious metals, stones and real cloths (`lib/precious.cap`, `lib/cloths.cap`)
+
+For clothes and jewellery. They are kept off `every_stuff()`'s list, so `FIGURES.md` does not show them; `every_precious()` and `every_cloth()` do. All of it was read through a page summariser, not in the originals.
+
+- **Metals:** gold of 24, 22, 18 and 9 carats, silver, and platinum with iridium. Pure gold and silver have refractive index and extinction for red, green and blue, worked out from [a curve fitted to Johnson and Christy's measurements](https://arxiv.org/pdf/1612.06925). **Platinum's are ASSUMED:** the constants of Rakic's curve were remembered, not read. The carat golds' colours are missing.
+- **Stones:** diamond, sapphire, ruby, emerald, rock crystal, onyx, opal, natural pearl and jet: density, refractive index and Mohs hardness, and dispersion for the clear ones. How strongly each absorbs its colour is missing. Diamond's stiffness is missing because it is past the library's limit.
+- **Cloths:** six silks from [Hu and others, 2020](https://revistaindustriatextila.ro/images/2020/1/010%20XINRONG%20HU_Industria%20Textila%201_2020.pdf), and seven wools, cottons and mixtures from [Gider, 2004](https://repository.lsu.edu/gradschool_theses/3902), all measured on the Kawabata machines. Chiffon and organza have a merchant's weight and nothing else. Nothing measured was found for velvet, tulle, lace, cloth of gold, brocade, moire or fur, nor for vitreous enamel.
+
+**Hung by `keel-cloth` from these figures alone,** its drape against the laboratory's, in points of 100 (run once by hand, on `lane/keel/cloth`):
+
+| Silks | Ours | Measured | Others | Ours | Measured |
+|---|---|---|---|---|---|
+| Satin | 76 | 50 | Wool tweed | 48 | 46 |
+| Light satin | 59 | 37 | Wool and polyester tweed | 56 | 48 |
+| Pearl satin | 58 | 37 | Silk and wool tweed | 57 | 46 |
+| Taffeta | 52 | 64 | Satin-backed serge | 31 | 44 |
+| Crepe de Chine | 32 | 26 | Flannel | 72 | 64 |
+| Crepe georgette | 34 | 58 | Cotton satin | 67 | 71 |
+| | | | Cotton crepe | 73 | 57 |
+
+The wools and cottons miss by 9 points on average, as the cloth library already did. **The silks miss by 19,** and it is not known why. Their friction in bending is misprinted in the paper, so half the bending stiffness was guessed for it; the paper's drape test may also not be the one the solver copies.
+
+## Tall ship replicas (`lib/replicas.cap`)
+
+European oak, celery top pine and Monterey cypress, with weight, bending, stiffness and crushing green and dry, for the replicas built in Australia. `replicas_checks` compares one derived figure with a measurement.
+
+| | Dry, kg/m3 | Green | Soaked through | Bending, green and dry, MPa |
+|---|---|---|---|---|
+| European oak | 655 to 713 | 977 | 1,180 | 61.6; 86 to 94 |
+| Celery top pine | 650 | 1,050 | 1,184 | 69; 98 |
+| Monterey cypress | 480 | 820 | 1,136 | 53; 74 |
+
+- **Soaked through** is worked out: every pore full of water. A ship's planks lie somewhere between green and this.
+- **ASSUMED:** that green European oak crushes at half what it bears dry. No test of it was found.
+- **Duradon sailcloth:** weights only, 450 to 640 g/m2. Its makers publish no strength.
+- **Ship's flax canvas:** no test of canvas by its naval numbers was found. The library's flax canvas comes from two lighter cloths, 214 and 287 g/m2.

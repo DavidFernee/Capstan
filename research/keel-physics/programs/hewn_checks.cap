@@ -1,0 +1,13 @@
+// The rock of timber_checks.cap at 1 m/s, against the same ship built of different timbers from the materials library.
+struct Knock { int checksum;int broken;int hardest;int dent; }
+Knock knocks(Timber? t,int v){World w=world(1920);w.gravity(0,0,0);Rigid b=afloat();Siding s=siding(hull_enterprize(),1);if(let k=t){built_of(s,k,k);}int _i=w.add(b);b.moving(-si(v,1000),0,0);w.load();Post p=boulder(q_int(-9),-qn(11,10),qn(215,100),qn(45,100),9);
+    for(int i=0;i<12000*1000/v;i+=1){s.sits=f_to_q(b.y());s.bear(b,p,1920);w.step();}int d=0;for(int i=0;i<s.dents.len();i+=1){d=q_max(d,s.dents[i]);}return new Knock{checksum:w.checksum(),broken:s.broken(),hardest:s.hardest,dent:d};}
+int main(){
+    Tester t=new Tester{passed:0,failed:0};Timber j=jarrah();
+    if(let k=timber_of(jarrah_stuff(),WET)){t.that(k.rupture==j.rupture&&k.elastic==j.elastic&&k.janka==j.janka&&k.crush==j.crush,"jarrah from the library is the engine's jarrah to the last bit");Knock a=knocks(k,1000);Knock b=knocks(j,1000);t.that(a.checksum==b.checksum&&a.broken==b.broken&&a.dent==b.dent,"and the ship does exactly the same with either");}else{t.that(false,"the library has jarrah");}
+    bool steel=false;if(let _k=timber_of(mild_steel_stuff(),WET)){steel=true;}t.that(!steel,"steel is no timber: refused, wanting"+still_wants(mild_steel_stuff(),WET));
+    List<Stuff> all=new List<Stuff>();all.push(jarrah_stuff());all.push(ironbark_stuff());all.push(white_oak_stuff());all.push(oregon_stuff());all.push(baltic_pine_stuff());all.push(huon_pine_stuff());int strong_=0;int weak=0;
+    for(int i=0;i<all.len();i+=1){if(let k=timber_of(all[i],WET)){Knock n=knocks(k,1000);if(i==1){strong_=n.broken;}if(all[i].name()=="Baltic pine"){weak=n.broken;}println($"      all of "+all[i].name()+$", {q_to(k.rupture,1)} MPa: {n.broken} bays broken, greatest blow {q_to(n.hardest/1000,1)} kN, deepest dent {tenths_(n.dent*1000)} mm");}else{println("      "+all[i].name()+" cannot be used yet, wanting"+still_wants(all[i],WET));}}
+    t.that(strong_<weak,$"built of ironbark she breaks fewer planks than of Baltic pine: {strong_} against {weak}");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
+string tenths_(int q){int n=q_to(q,10);return $"{n/10}.{n%10}";}

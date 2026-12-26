@@ -1,0 +1,41 @@
+// Keel physics: struck. The sound of a thing that is struck, worked out from what it is made of, its size, and what hit it. Nothing recorded.
+//
+//   Ringing r=bar_rings(stiffness,density,damping,long,wide,thick,place,ear);       a bar or plank lying free, struck and heard at places along it
+//   Blow b=blow_(kg,speed,radius,stiff_of(e1,p1,e2,p2),rate);                      a round-headed hammer: newtons, sample by sample
+//   List<int> s=r.sounds(b.push,rate,samples);                                    pressure, in no particular unit: compare, or set the loudest
+//
+// Numbers are science/real's. SI, but stiffness in MPa, as the materials library has it. damping: share of critical.
+//
+// A free bar can only ring at certain pitches: hz = (bl)^2 / (2 pi l^2) root(E h^2 / 12 rho) (Euler and Bernoulli). A stiff light material rings high, a heavy one low, and
+// one with much damping goes thud. A hard hammer is on for a shorter time (Hertz) and so wakes the high ones. Each pitch is a weight on a spring, driven by the blow.
+const int HALF_ROUND=843314857;                   // pi
+const int BAR_RINGS=8;
+// Where a free bar's shape is at so far along it, 0 to 1, for its n-th pitch, from 0. Exact but for under 2 in 100 at the lowest.
+int bar_shape(int n,int bl,int u){int a=q_mul(bl,u);int s=q_exp(-a)+q_cos(a)-q_sin(a);int e=q_exp(-q_mul(bl,Q_ONE-u));if(n%2==0){return s+e;}return s-e;}
+export int bar_root(int n){if(n==0){return 1269715016;}if(n==1){return 2107854054;}return (2*n+3)*HALF_ROUND/2;}         // 4.730041, 7.853205; then (n + 3/2) pi
+export struct Ringing { List<int> hz;List<int> dies;List<int> loud;                    // pitch; damping; what a newton gives at the ear
+    List<int> sounds(List<int> push,int rate,int samples){
+        List<int> out=new List<int>(samples,0);int turn=2*HALF_ROUND;
+        for(int k=0;k<self.hz.len();k+=1){
+            if(self.hz[k]>=q_int(rate)*2/5){continue;}                                 // too high to be carried by so many samples a second
+            int w=q_mul(turn,self.hz[k])/rate;int left=q_exp(-q_mul(w,self.dies[k]));int c=2*q_mul(left,q_cos(w));int l2=q_mul(left,left);int a=0;int b=0;int was=0;
+            // A weight on a spring struck by unit pushes answers left^n sin(n w): its speed, then its change, which is what the air feels.
+            int s=q_sin(w);for(int i=0;i<samples;i+=1){int f=0;if(i<push.len()){f=push[i];}int now=q_mul(c,a)-q_mul(l2,b)+q_mul(f,s);b=a;a=now;out[i]=out[i]+q_mul(now-was,self.loud[k]);was=now;}}
+        return out;}
+}
+export Ringing bar_rings(int stiff,int density,int damping,int long_,int wide,int thick,int place,int ear){
+    Ringing r=new Ringing{hz:new List<int>(),dies:new List<int>(),loud:new List<int>()};int speed=q_sqrt(q_div(stiff,density))*1000;int kg=q_mul(q_mul(density,long_),q_mul(wide,thick));
+    for(int n=0;n<BAR_RINGS;n+=1){int bl=bar_root(n);int hz=q_div(q_mul(q_mul(q_mul(bl,bl),thick),speed),q_mul(q_mul(long_,long_),q_mul(2*HALF_ROUND,qn(34641016,10000000))));
+        // A thin bar pushes air round its own edges, and is heard badly where the sound is long beside its width.
+        int k=q_div(q_mul(q_mul(HALF_ROUND,hz),wide),q_int(343));int heard=q_div(k,Q_ONE+k);
+        r.hz.push(hz);r.dies.push(damping);r.loud.push(q_mul(q_div(q_mul(bar_shape(n,bl,place),bar_shape(n,bl,ear)),kg),heard));}
+    return r;}
+// How stiff two materials are against each other where they touch, MPa: 1 / ((1-p1^2)/E1 + (1-p2^2)/E2).
+export int stiff_of(int e1,int p1,int e2,int p2){int a=q_div(e1,Q_ONE-q_mul(p1,p1));int b=q_div(e2,Q_ONE-q_mul(p2,p2));return q_div(a,Q_ONE+q_div(a,b));}
+export struct Blow { List<int> push;int most;int lasts; }                               // newtons, the greatest, and seconds
+// Hertz: force = 4/3 E root(R) d^(3/2). What is struck is taken not to move while it is struck, and neither side to dent.
+export Blow blow_(int kg,int speed,int radius,int stiff,int rate){
+    Blow b=new Blow{push:new List<int>(),most:0,lasts:0};int fine=64;int hz=rate*fine;int um=0;int v=speed;int f=0;int n=0;int hard=q_mul(q_mul(stiff,qn(4,3)),q_sqrt(radius));      // um: how far in, in millionths of a metre, or a step would be lost in rounding
+    while(n<rate/10){int sum=0;for(int i=0;i<fine;i+=1){um+=v*1000000/hz;if(um<=0){f=0;um=0;v=0;}else{f=q_mul(hard,q_mul(um,q_sqrt(um)))/1000;v-=q_div(f,kg)/hz;b.lasts+=1;}b.most=q_max(b.most,f);sum+=f/fine;}
+        b.push.push(sum);n+=1;if(um==0){break;}}
+    b.lasts=b.lasts*Q_ONE/hz;return b;}

@@ -1,0 +1,107 @@
+// Keel physics, orchestra: piano. A grand or an upright, worked out from its hammers, strings, dampers, pedals and board. Nothing recorded.
+//
+//   Piano p=piano(true);                                   true: a grand; false: an upright
+//   p.hears(ways);                                         as a violin's: x, y, z of each way from the piano; or h.ways of a hall
+//   p.strikes(midi,speed);                                 the key's front goes down, metres a second when the hammer is let go; 0: too slow to throw it, but the damper lifts
+//   p.lets(midi,speed);                                    the key comes up, metres a second; 0: as usual
+//   p.sustains(depth);  p.softens(depth);                  the right and left pedals, 0 to 1
+//   p.run(out);                                            a thousandth of a second: 48 pressures for each way, by turns
+//
+// Numbers are science/real's; inside, millimetres and tens of newtons.
+//
+// THE HAMMER. A head of felt that is harder the more it is squeezed, force = K x^p, flies 2 mm and is thrown back by the strings. So a faster key is not only louder but brighter: the blow is shorter.
+// THE STRINGS. One to a note in the bass, then two, then three, each followed as all its swings at once, up to 12,000 a second. A stiff string's high swings are sharp of whole multiples, and die sooner.
+// THE BRIDGE gives a little, and that is all that joins the strings. Struck together, the three of a note push it together and lose their sound fast; as they drift apart, being never quite in tune, they push against
+// each other, and what is left rings long (Weinreich, "Coupled piano strings", 1977). Any string whose damper is up is moved by the bridge too, so with the right pedal down all the strings answer.
+// THE DAMPERS are felt that lies an eighth of the way along, on every string but the top nineteen notes'. Swings that are nearly still there are hardly stopped. Half a pedal lets them touch lightly.
+// THE LEFT PEDAL. A grand's shifts the hammers across: they miss one string of three, which then only answers, and meet the others with felt that is less packed down. An upright's starts the hammers nearer, so the same finger throws them slower.
+// THE BOARD is a plate of spruce with hundreds of pitches of its own, drawn by lot. How easily it gives was measured (through what strings lose, Bensa and others, 2003); how loud it is by pitch is FITTED to real pianos.
+// THE KNOCK of a key on its bed goes into the board too.
+const int P_FINE=4;const int P_MOST=90;const int P_KEYS=88;const int P_TOPS=69;                          // P_TOPS: keys above this have no damper
+// A figure known for C2, C4 and C7: between and beyond, evenly by its logarithm.
+int by_key(int midi,int a,int b,int c){int l=q_ln(b);if(midi<60){return q_exp(l+(l-q_ln(a))/24*(midi-60));}return q_exp(l+(q_ln(c)-l)/36*(midi-60));}
+// A list of pairs, key and number, straight lines between.
+int by_list(List<int> t,int m){int n=t.len()/2;if(m<=t[0]){return q_int(t[1]);}for(int i=1;i<n;i+=1){if(m<t[2*i]){return q_int(t[2*i-1])+q_int(t[2*i+1]-t[2*i-1])*(m-t[2*i-2])/(t[2*i]-t[2*i-2]);}}return q_int(t[2*n-1]);}
+export struct Course { int strings;int many;int few;List<int> x;List<int> w;List<int> c;List<int> s;List<int> fc;List<int> fs;List<int> shape;List<int> gain;List<int> lifts;List<int> takes;List<int> stops;List<int> still;     // lists by string, then swing
+    int hard;int power;int head;int z;int v;bool flies;bool struck;bool down;int damper;int lift;int falls;bool misses;int soft;int loud;
+    // The hammer on its strings for one sample, in quarter steps.
+    void hits(){int n=self.many;List<int> x=self.x;List<int> w=self.w;int away=0;int first=0;if(self.misses){first=1;}
+        for(int u=0;u<P_FINE;u+=1){self.z+=self.v;int all=0;
+            for(int j=0;j<self.strings;j+=1){int y=0;int f=0;if(j>=first){for(int k=0;k<n;k+=1){y+=times(x[j*P_MOST+k],self.shape[k]);}
+                    int in_=self.z-y;if(in_>0){f=q_mul(self.hard,q_exp(q_mul(self.power,q_ln(q_max(10*in_,64)))));away=1;}else if(in_>-Q_ONE/2||self.v>0){away=1;}}
+                all+=f;for(int k=0;k<n;k+=1){int i=j*P_MOST+k;int a=x[i];int b=w[i]+times(f,self.gain[k]);x[i]=times(a,self.fc[i])+times(b,self.fs[i]);w[i]=times(b,self.fc[i])-times(a,self.fs[i]);}}
+            self.v-=q_mul(all,self.head);}
+        if(away==0){self.flies=false;}}
+    // One sample: what it pushes the bridge with, given how it was pushed the sample before.
+    int step(int push){if(self.flies){self.hits();}else{List<int> x=self.x;List<int> w=self.w;List<int> c=self.c;List<int> s=self.s;int n=self.many;int js=self.strings;if(!self.struck){n=self.few;js=1;}
+            for(int j=0;j<js;j+=1){for(int k=0;k<n;k+=1){int i=j*P_MOST+k;int a=x[i];int b=w[i];x[i]=times(a,c[i])+times(b,s[i]);w[i]=times(b,c[i])-times(a,s[i]);}}}
+        int f=0;int n=self.many;int js=self.strings;if(!self.struck){n=self.few;js=1;}
+        for(int j=0;j<js;j+=1){int at=j*P_MOST;for(int k=0;k<n;k+=1){int a=self.x[at+k]-((push*self.takes[k])>>36);self.x[at+k]=a;f+=times(a,self.lifts[k]);}}return f;}
+    // Whether it sounds, or could.
+    bool open(){return self.struck||self.damper<Q_ONE;}
+    // Every quarter of a thousandth: the damper's felt. It takes some 20 dB off a middle note in 0.2 seconds, SET from real releases.
+    void damps(){int n=self.many;int js=self.strings;if(!self.struck){n=self.few;js=1;}for(int j=0;j<js;j+=1){for(int k=0;k<n;k+=1){int i=j*P_MOST+k;self.x[i]=times(self.x[i],self.still[k]);self.w[i]=times(self.w[i],self.still[k]);}}}
+}
+Course course_(int key,bool grand,Box board,Lot lot){int m=key+21;int strings=3;if(m<49){strings=2;}if(m<31){strings=1;}
+    int long_=by_key(m,qn(123,100),qn(63,100),qn(10,100));if(m<60){int most=qn(150,100);if(!grand){most=qn(118,100);}long_=q_min(long_,most-qn(m-21,100)/2);}
+    int cents=by_list(numbers_("21 -20 33 -8 45 -3 57 -1 69 0 81 2 93 8 105 25 108 30"),m);int hz=q_mul(q_int(440),q_exp((m-69)*15505440+q_mul(cents,155054)));
+    int c=2*q_mul(long_,hz);int pull=q_int(650);if(m<31){pull=q_int(1100);}
+    int bend=q_div(q_mul(by_key(m,qn(58,100000),qn(125,100000),qn(124,100000)),PI_),q_mul(c,long_));bend=q_mul(bend,bend);
+    // What the string itself loses, without its board: air and wire. Bensa's figures for the swings' bending; the rest from how long real pianos ring on.
+    int slow=by_key(m,qn(20,100),qn(45,100),qn(70,100));int slower=by_key(m,qn(75,1000000),qn(27,100000),qn(12,10000));
+    int most=q_int(12000);int half=q_div(q_mul(pull,long_),q_mul(c,c)/2)/4;                                 // half: half the string's weight, kilograms
+    Course o=new Course{strings:strings,many:0,few:0,x:new List<int>(3*P_MOST,0),w:new List<int>(3*P_MOST,0),c:new List<int>(3*P_MOST,0),s:new List<int>(3*P_MOST,0),fc:new List<int>(3*P_MOST,0),fs:new List<int>(3*P_MOST,0),shape:new List<int>(),gain:new List<int>(),lifts:new List<int>(),takes:new List<int>(),stops:new List<int>(),still:new List<int>(P_MOST,Q_ONE),
+        hard:by_key(m,qn(2524,10000),qn(45,100),Q_ONE)/10,power:0,head:0,z:0,v:0,flies:false,struck:false,down:false,damper:Q_ONE,lift:0,falls:0,misses:false,soft:0,loud:0};
+    o.power=qn(25,10)+qn(2,240)*(m-60);if(m>60){o.power=qn(25,10)+qn(5,360)*(m-60);}
+    // The head's weight, shared: so many grams for each string. Millimetres a quarter step, for ten newtons over a quarter step.
+    int grams=strings*by_key(m,qn(49,10),qn(297,100),qn(22,10));int per=S_RATE*P_FINE;o.head=q_div(q_div(q_int(10000000),grams)/per,q_int(per));
+    int at=qn(12,100);if(m>60){at=qn(12,100)-qn(57,1000)/36*q_min(m-60,40);}int wide=q_div(qn(9,1000),long_);int felt=q_div(qn(45,1000),long_);
+    List<int> off=new List<int>();off.push(0);off.push(some(lot)*7/10);off.push(some(lot)*7/10);                                               // a tuner leaves the strings of a note within a cent or so
+    for(int k=0;k<P_MOST;k+=1){int j=k+1;int f=q_mul(j*hz,q_sqrt(q_div(Q_ONE+q_mul(bend,q_int(j*j)),Q_ONE+bend)));if(f>most&&k>0){break;}
+        int turn=2*q_mul(PI_,f);int b=q_div(j*PI_,long_);int lost=slow+q_mul3(slower,b,b);o.many=j;if(f<q_int(4000)&&j<=24){o.few=j;}
+        for(int i=0;i<strings;i+=1){int t=turn+q_mul(q_mul(turn,off[i]),qn(5777895,10000000)/1000);int l=lost;int a=i*P_MOST+k;int e=q_exp(-l/S_RATE);o.c[a]=q_mul(e,q_cos(t/S_RATE));o.s[a]=q_mul(e,q_sin(t/S_RATE));e=q_exp(-l/per);o.fc[a]=q_mul(e,q_cos(t/per));o.fs[a]=q_mul(e,q_sin(t/per));}
+        // The head is as wide as nine millimetres of string: a swing shorter than that hardly feels it.
+        int u=q_mul(j*PI_,wide)/2;int blunt=Q_ONE;if(u>Q_ONE/50){blunt=q_div(q_sin(q_min(u,PI_)),u);}int sh=q_mul(q_sin(q_mul(j*PI_,at)%(2*PI_)),blunt);o.shape.push(sh);
+        o.gain.push(q_div(q_div(10000*sh/per,half),turn));                                              // millimetres, for ten newtons over a quarter step
+        o.lifts.push(q_mul(pull,b)/10000);o.takes.push(q_div(2*Q_ONE,j*PI_)*10000/S_RATE);                   // ten newtons a millimetre
+        o.takes[k]=q_mul(o.takes[k],board.gives(turn)*256);
+        // A damper's felt is 45 mm long.
+        u=q_mul(j*PI_,felt);int even=Q_ONE;if(u>Q_ONE/50){even=q_div(q_sin(u%(2*PI_)),u);}o.stops.push((Q_ONE-q_mul(q_cos(2*q_mul(j*PI_,at)%(2*PI_)),even))/2);}
+    return o;}
+// The board: a few hundred swings, one about every 20 a second at first, which lose a fiftieth of their swing, the quick ones up to a tenth.
+Box board_of(bool grand,int seed){List<int> f=new List<int>();List<int> z=new List<int>();List<int> m=new List<int>();List<int> spots=new List<int>();List<int> strong=new List<int>();Lot l=new Lot{seed:seed};
+    List<int> sound=numbers_("50 -64 80 -50 120 -46 200 -44 400 -36 800 -36 1400 -29 2800 -27 5600 -28 11000 -34");int h=q_int(48);if(!grand){h=q_int(62);sound=numbers_("60 -65 90 -50 130 -41 200 -36 400 -38 800 -38 1400 -40 2800 -39 5600 -48 11000 -63");}
+    while(h<q_int(11500)&&f.len()<280){h+=q_mul(q_int(16)+h/60,qn(4,10)+q_mul(qn(12,10),l.next()));f.push(h);z.push(qn(2,100)+h/150000);
+        // Weights that make the bridge give 4/10,000 of a metre a second for each newton at low pitches, half that at 900 a second and less above, as treble strings ring: pi/2 over the weight and the gap.
+        int stiff=Q_ONE+h/900;m.push(q_mul(q_mul(q_div(q_int(625),q_int(16)+h/60),stiff),qn(5,10)+l.next()));
+        int loud=q_mul(decibels(by_pitch(sound,h)),stiff);if(l.next()<Q_ONE/2){loud=-loud;}int sum=0;List<int> s=new List<int>();for(int j=0;j<6;j+=1){for(int a=0;a<3;a+=1){int wide=qn(14,10);if(a==2){wide=qn(2,10);}if(!grand&&a==0){wide=qn(2,10);}if(!grand&&a==2){wide=q_int(1);}spots.push(q_mul(l.next()-Q_ONE/2,wide));}int x=some(l);s.push(x);sum+=q_mul(x,x);}
+        int even=q_div(loud,q_sqrt(sum));for(int j=0;j<6;j+=1){strong.push(q_mul(s[j],even));}}
+    int n=f.len();Box b=new Box{used:n,fast:f,lost:z,heavy:m,spots:spots,strong:strong,keeps:new List<int>(),turns:new List<int>(),kick:new List<int>(),a:new List<int>(n,0),b:new List<int>(n,0),takes:new List<int>(),ways:new List<int>(),ha:new List<List<int>>(),hb:new List<List<int>>(),straight:new List<int>()};
+    for(int i=0;i<n;i+=1){int w=q_mul(2*PI_,f[i]);f[i]=w;int left=q_exp(-q_mul(w,z[i])/2/S_RATE);b.keeps.push(q_mul(left,q_cos(w/S_RATE)));b.turns.push(q_mul(left,q_sin(w/S_RATE)));b.kick.push(q_div(Q_ONE,m[i]));}
+    for(int k=0;k<2600;k+=1){int w=10*PI_*q_max(k,1);int sum=0;for(int i=0;i<n;i+=1){int x=q_div(f[i],w)-q_div(w,f[i]);if(q_abs(x)>q_int(20)){continue;}sum+=q_div(q_div(z[i],q_mul(x,x)+q_mul(z[i],z[i])),q_mul(m[i]/64,f[i]/64))/4096;}b.takes.push(sum);}
+    return b;}
+export struct Piano { bool grand;List<Course> keys;Box board;int push;int right;int left;int bang;int bangs;int ms;List<Course> on;
+    void hears(List<int> ways){int n=ways.len()/3;Box b=self.board;b.ways=ways;b.ha=new List<List<int>>();b.hb=new List<List<int>>();b.straight=new List<int>(n,0);int m=b.fast.len();for(int d=0;d<n;d+=1){b.ha.push(new List<int>(m,0));b.hb.push(new List<int>(m,0));}
+        for(int d=0;d<n;d+=1){for(int i=0;i<m;i+=1){int k=b.fast[i]/345;int near=0;int off=0;for(int j=0;j<6;j+=1){int at=18*i+3*j;int turn=q_mul(k,times(b.spots[at],ways[3*d])+times(b.spots[at+1],ways[3*d+1])+times(b.spots[at+2],ways[3*d+2]));int l=b.strong[6*i+j];near+=times(l,q_cos(turn%(2*PI_)));off+=times(l,q_sin(turn%(2*PI_)));}
+            b.ha[d][i]=near;b.hb[d][i]=off;}}}
+    void strikes(int midi,int speed){if(midi<21||midi>108){return;}Course c=self.keys[midi-21];c.down=true;c.lift=Q_ONE;if(speed<qn(2,100)){return;}
+        // The hammer goes five times as fast as the front of the key.
+        int v=5*speed;c.misses=false;int soft=0;if(self.grand){soft=self.left/2;c.misses=c.strings==3&&self.left>Q_ONE*6/10;}else{v=q_mul(v,q_sqrt(Q_ONE-self.left*45/100));}
+        c.hard=q_mul(c.hard,q_div(Q_ONE-soft,Q_ONE-c.soft));c.soft=soft;c.flies=true;c.struck=true;c.z=-2*Q_ONE;c.v=1000*q_min(v,q_int(8))/(S_RATE*P_FINE);self.bang+=speed;self.bangs=0;}
+    void lets(int midi,int speed){if(midi<21||midi>108){return;}Course c=self.keys[midi-21];c.down=false;int s=speed;if(s<=0){s=qn(25,100);}c.falls=q_div(s,qn(5,1000))/1000;}                                   // the damper meets the string over the last 5 mm of the key
+    void sustains(int depth){self.right=q_clamp(depth,0,Q_ONE);}
+    void softens(int depth){self.left=q_clamp(depth,0,Q_ONE);}
+    void run(List<int> out){self.ms+=1;List<Course> on=self.on;on.clear();
+        // The dampers: held off by the key or by the pedal, whichever holds them higher. The first third of the pedal does nothing, and at two thirds they are clear.
+        int off=q_clamp(3*self.right-Q_ONE,0,Q_ONE);
+        for(int k=0;k<P_KEYS;k+=1){Course c=self.keys[k];if(!c.down&&c.lift>0){c.lift=q_max(c.lift-c.falls,0);}int d=Q_ONE-q_max(off,c.lift);if(k>P_TOPS){d=0;}
+            if(d>0&&c.open()){int hard=q_mul(d,d);int far=q_mul(q_int(42),hard)/4000;for(int i=0;i<c.many;i+=1){c.still[i]=Q_ONE-times(far,c.stops[i]);}}
+            c.damper=d;if(c.open()){on.push(c);c.loud=0;}}
+        Box b=self.board;int n=on.len();int push=self.push;int blow=0;
+        for(int s=0;s<S_RATE/1000;s+=1){int f=0;for(int i=0;i<n;i+=1){Course c=on[i];int g=c.step(push);f+=g;c.loud=q_max(c.loud,q_abs(g));if(s%12==11&&c.damper>0){c.damps();}}push=f;
+            // The key's bed: a push of four thousandths of a second.
+            blow=0;if(self.bang>0){int at=self.bangs;self.bangs+=1;if(at<192){blow=q_mul(self.bang,q_sin(PI_*at/192))*3/10;}else{self.bang=0;}}
+            b.step(f+blow,out);}
+        self.push=push;for(int i=0;i<n;i+=1){Course c=on[i];if(c.struck&&!c.flies&&c.damper==Q_ONE&&c.loud<Q_ONE/2000000){c.struck=false;for(int k=0;k<c.x.len();k+=1){c.x[k]=0;c.w[k]=0;}}}}
+}
+export Piano piano(bool grand){Lot l=new Lot{seed:5};Box b=board_of(grand,17);List<Course> k=new List<Course>();for(int i=0;i<P_KEYS;i+=1){k.push(course_(i,grand,b,l));}Piano p=new Piano{grand:grand,keys:k,board:b,push:0,right:0,left:0,bang:0,bangs:0,ms:0,on:new List<Course>()};List<int> front=new List<int>();front.push(Q_ONE);front.push(0);front.push(Q_ONE/20);p.hears(front);return p;}

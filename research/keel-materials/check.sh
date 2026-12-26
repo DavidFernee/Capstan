@@ -226,10 +226,34 @@ make_ snatch_checks $MORE $PROOF "$N/programs/snatch_checks.cap"
 "$N/build/snatch_checks" || bad=1
 short=$(bytes snatch_checks short); long=$(bytes snatch_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a mast followed for 1,000 steps and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ eased_checks $MORE $PROOF "$N/programs/eased_checks.cap"
+"$N/build/eased_checks" || bad=1
+short=$(bytes eased_checks short); long=$(bytes eased_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a rope followed for 10 days and 1,000: the same $short bytes allocated"; else echo "FAIL: 10 days allocate '$short' bytes and 1,000 '$long'"; bad=1; fi
+make_ pitched_checks $MORE $PROOF "$N/programs/pitched_checks.cap"
+"$N/build/pitched_checks" || bad=1
+short=$(bytes pitched_checks short); long=$(bytes pitched_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a mast pitched for 1,000 steps and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ whipped_checks $MORE $PROOF "$N/programs/whipped_checks.cap"
+"$N/build/whipped_checks" || bad=1
+short=$(bytes whipped_checks short); long=$(bytes whipped_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a whipping mast followed for 1,000 steps and 20,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 20,000 '$long'"; bad=1; fi
+make_ sailed_checks $MORE $PROOF "$N/programs/sailed_checks.cap"
+"$N/build/sailed_checks" || bad=1
+short=$(bytes sailed_checks short); long=$(bytes sailed_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a sail let fly and hauled in over 1,000 steps and 20,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 20,000 '$long'"; bad=1; fi
+make_ gybed_checks $MORE $PROOF "$N/programs/gybed_checks.cap"
+"$N/build/gybed_checks" || bad=1
+short=$(bytes gybed_checks short); long=$(bytes gybed_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: gybing over and over for 1,000 steps and 20,000: the same $short bytes allocated"; else echo "FAIL: 1,000 steps allocate '$short' bytes and 20,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: marks filled in 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 marks allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ precious_checks $PRECIOUS $PROOF "$N/programs/precious_checks.cap"
+"$N/build/precious_checks" || bad=1
+make_ replicas_checks $STUFFS "$N/lib/replicas.cap" $PROOF "$N/programs/replicas_checks.cap"
+"$N/build/replicas_checks" || bad=1
 make_ figures $STUFFS "$N/programs/figures.cap"; "$N/build/figures" > "$N/build/FIGURES.md"
 if cmp -s "$N/build/FIGURES.md" "$N/FIGURES.md"; then echo "PASS: FIGURES.md is what the library says"; else echo "FAIL: FIGURES.md differs from the library: copy build/FIGURES.md over it"; bad=1; fi
 # Top-level names are unique across a program, so it must build together with the physics engine, the planked ship and everything that draws.
