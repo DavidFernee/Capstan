@@ -1,0 +1,27 @@
+// What can be measured, measured, against what people measured of real balls, players and hands.   checks balls|basketball|football|cricket
+struct Tally { int good;int bad;
+    void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+}
+bool within(int v,int least,int most){return v>=least&&v<=most;}
+int mm(int q){return q_to(q,1000);}
+int fields(string s){int n=1;for(int i=0;i<s.len();i+=1){if(s.at(i)==",".at(0)){n+=1;}}return n;}
+void balls_(Tally t){
+    Ball b=basketball();b.put(p3(0,qn(18,10)+b.round_,0));int top=0;for(int i=0;i<1500&&b.bounces<2;i+=1){b.live(boards());if(b.bounces==1&&!b.down){top=q_max(top,b.at_.y-b.round_);}}t.that(within(mm(top),1035,1085),$"a basketball dropped 1800 mm comes back {mm(top)} mm; the rules ask for 1035 to 1085");
+    Ball f=footy();t.that(within(mm(f.half_long)*2,270,282)&&within(mm(f.round_)*2,173,176),$"the football is {mm(f.half_long)*2} by {mm(f.round_)*2} mm");
+    Ball c=cricket_ball();c.put(p3(0,qn(21,10),0));c.going(p3(qn(3515,100),-qn(46,10),0));c.spin=p3(0,0,qn(125,1));int before=0;for(int i=0;i<900&&c.bounces<1;i+=1){before=far_of(c.speed);c.live(cricket_pitch());}while(c.down){c.live(cricket_pitch());}int kept=q_to(q_div(far_of(c.speed),before),100);t.that(within(kept,74,92),$"a fast cricket ball keeps {kept} percent of its pace off the pitch; 76 to 90 measured");
+    Throw w=planned(3,p3(qn(58,100),qn(78,100),0),Q_ONE);t.that(w.off<2*Q_ONE&&within(mm(w.back.y),850,1000),$"some throw of the oval ball comes back to a player running at 3 m/s: {mm(w.back.x)} mm in front and {mm(w.back.y)} up");
+}
+void basketball_(Tally t,bool robot,string who){Dribble d=dribble(dribbler(robot));while(d.d.t<8000&&!d.missed()){d.tick();}int n=d.done.len();int held=0;int met=0;int left=0;for(int i=0;i<n;i+=1){Bounced b=d.done[i];held+=b.touched;met+=mm(b.met);left+=mm(b.left_);}n=m_max(n,1);
+    t.that(!d.missed()&&n>=12,$"{who} keeps a basketball bouncing: {n} times in {d.d.t} ms");
+    int least=230;if(robot){least=150;}t.that(within(held/n,least,430),$"  it stays in the hand {held/n} ms; skilled players 390, unskilled 280");t.that(within(met/n,640,790)&&within(left/n,560,640),$"  met {met/n} mm up and let go {left/n}; skilled players of 1.85 m, 746 and 601");}
+void football_(Tally t,bool robot,string who){Practice p=practice(robot,3,38);Runner r=p.until_caught(8);t.that(r.back,$"{who} throw an oval ball down on the run and take it back in both, on try {p.tries}");
+    t.that(within(mm(r.b.struck.x),600,1500),$"  it strikes {mm(r.b.struck.x)} mm ahead of the hips");t.that(r.b.bounces==1,"  having bounced once");}
+void cricket_(Tally t,bool robot,string who){Bowler k=bowler(robot,delivery_for(robot));k.go_on();int pace=mm(far_of(k.left_going));int length=mm(STUMPS-k.pitched.x);t.that(within(pace,27800,41000),$"{who} bowls at {pace} mm a second; fast bowlers 27800 and up");
+    t.that(within(length,6000,8000)&&q_abs(k.pitched.z)<qn(30,100),$"  it pitches {length} mm short of the stumps, {mm(k.pitched.z)} to the side");t.that(k.passed.y<qn(711,1000),$"  and is {mm(k.passed.y)} mm up at stumps 711 high");t.that(k.left_spin.z>40*Q_ONE,$"  turning backwards at {q_to(k.left_spin.z,1)} radians a second");
+    int bent=q_to(q_div(k.bend_most-k.bend_least,deg_(1)),1);t.that(bent<=5,$"  the elbow changes by {bent} degrees once the arm is level; the Laws let it not straighten");
+    // The record of it: every hand, arm and ball row as long as keel-hands' lib/recording and lib/record say.
+    Bowler again=bowler(robot,delivery_for(robot));Recording r=skill_recording("cricket",again.d,1);List<Held> one=new List<Held>();one.push(again.d);int from=r.lines.len();for(int i=0;i<20;i+=1){again.tick();write_row(r,i,again.b,one);}int rows=0;int right=0;
+    for(int i=from;i<r.lines.len();i+=1){string l=r.lines[i];int n=fields(l);rows+=1;if((l.at(0)=="H".at(0)&&n==119)||(l.at(0)=="K".at(0)&&n==14)||(l.at(0)=="L".at(0)&&n==16)||(l.at(0)=="F".at(0)&&n==8)){right+=1;}}t.that(rows>=60&&right==rows,$"  written down, {right} of {rows} rows are as long as they should be");}
+int main(){List<Tainted> w=args(1,16,16);Tally t=new Tally{good:0,bad:0};string who="a person's hand";string robot="a robot's hand";
+    if(w[0]=="balls"){balls_(t);}if(w[0]=="basketball"){basketball_(t,false,who);basketball_(t,true,robot);}if(w[0]=="football"){football_(t,false,who+"s");football_(t,true,robot+"s");}if(w[0]=="cricket"){cricket_(t,false,who);cricket_(t,true,robot);}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0||t.good==0){return 1;}return 0;}

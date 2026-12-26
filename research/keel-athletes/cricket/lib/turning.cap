@@ -1,0 +1,70 @@
+// Keel cricket: from one way of standing into another, and hands that go where a wrist lets them.
+//
+//   Stance p=turning_into(b,a,c,i,n);          i parts in n of the way from standing like a to standing like c
+//   int off=hand_that_gives(b,p,s,want,fingers,palm,hint);       a hand's palm at `want`, as near to pointing and facing as asked as its wrist will have it; how far short it is, 1/32 mm
+//
+// A stance says which way every limb points in the world. Halfway between somebody facing one way and somebody facing the other, taken limb by limb, is nobody: arms and legs go straight through the body. So the hips and the chest are
+// turned, the shorter way round, and each limb goes from where it was to where it will be as the hips or the chest see it.
+// The chest goes round with the hips, and the head with the chest, not each its own shorter way.
+int shorter_way_(int a,int c,int i,int n){return a+way_about(a,c)*i/n;}      // 64ths of a degree
+export int way_about(int a,int c){int d=(c-a)%23040;if(d>11520){d-=23040;}if(d< -11520){d+=23040;}return d;}
+export Stance turning_into(Physique b,Stance a,Stance c,int i,int n){return turning_round(b,a,c,i,n,way_about(a.fine(0),c.fine(0)));}
+// about: which way round the hips are to go and about how far, 64ths of a degree, for somebody who turns to go the other way while where they turn to is turning too.
+export Stance turning_round(Physique b,Stance a,Stance c,int i,int n,int about){if(i<=0){return stance_between(a,a,0,1);}Stance p=stance_between(a,c,i,n);if(i>=n){return p;}
+    int go=way_about(a.fine(0),c.fine(0));if(go-about>11520){go-=23040;}if(go-about< -11520){go+=23040;}int yaw=a.fine(0)+go*i/n;for(int k=0;k<3;k+=1){if(k>0){yaw+=shorter_way_(a.fine(k*3)-a.fine(k*3-3),c.fine(k*3)-c.fine(k*3-3),i,n);}p.finely(k,yaw,a.fine(k*3+1)+(c.fine(k*3+1)-a.fine(k*3+1))*i/n,a.fine(k*3+2)+(c.fine(k*3+2)-a.fine(k*3+2))*i/n);}
+    for(int o=0;o<2;o+=1){At_ from=a.frame_(o);At_ to=c.frame_(o);At_ now=p.frame_(o);for(int s=0;s<2;s+=1){for(int w=0;w<9;w+=1){if(w==7||(o==1)!=(w<4)){continue;}P3 u=seen_from_(from,a.w(s,w));P3 v=seen_from_(to,c.w(s,w));P3 m=by_way_of_(u,v,i,n,w<2||w==4||w==5);P3 q=now.way(m.x>>4,m.y>>4,m.z>>4);p.way_(s,w,q.x>>10,q.y>>10,q.z>>10);}}}
+    // A hand goes with its forearm: turned about one line from how it lies on the one to how it lies on the other, and then about its own, it never folds back through the wrist nor leaps.
+    Rig ra=boned(b,a);Rig rc=boned(b,c);Rig rp=boned(b,p);for(int s=0;s<2;s+=1){P3 u=seen_from_(ra.fore[s],a.w(s,2));P3 v=seen_from_(rc.fore[s],c.w(s,2));P3 f=seen_from_(ra.fore[s],a.w(s,3));P3 g=seen_from_(rc.fore[s],c.w(s,3));P3 line=across_both(u,v);int deg=angle_of(u,v);if(deg<1){line=u;}if(deg>178){line=one_long(f);}
+        P3 there=turned_about_(f,line,deg*64);int round=angle_of(there,g);if(dot_(across_both(there,g),v)<0){round=0-round;}P3 d=turned_about_(u,line,deg*64*i/n);P3 m=turned_about_(turned_about_(f,line,deg*64*i/n),d,round*64*i/n);
+        P3 q=rp.fore[s].way(d.x>>4,d.y>>4,d.z>>4);p.way_(s,2,q.x>>10,q.y>>10,q.z>>10);q=rp.fore[s].way(m.x>>4,m.y>>4,m.z>>4);p.way_(s,3,q.x>>10,q.y>>10,q.z>>10);}
+    return p;}
+// From one way to another. Limbs that would go from one way to nearly the opposite go by way of hanging down, for otherwise there is no telling which way round they go, and they leap.
+P3 by_way_of_(P3 u,P3 v,int i,int n,bool hangs){int t=i*1024/n;int down=0;if(hangs){down=((t*(1024-t))>>10)*(m_max(0-dot_(u,v),0)>>9)/1024;}return one_long(p3((u.x*(1024-t)+v.x*t)>>10,(u.y*(1024-t)+v.y*t-WHOLE*down)>>10,(u.z*(1024-t)+v.z*t)>>10));}
+// Turned about a line, 64ths of a degree.
+P3 turned_about_(P3 v,P3 line,int by){int a=by*WHOLE_TURN/23040;int s=turn_sine_((a+WHOLE_TURN*2)&65535);int c=turn_cosine_((a+WHOLE_TURN*2)&65535);int k=(dot_(v,line)*((WHOLE-c)>>4))>>16;P3 q=across_both(line,v);return one_long(p3((v.x*c+q.x*s+line.x*k)>>20,(v.y*c+q.y*s+line.y*k)>>20,(v.z*c+q.z*s+line.z*k)>>20));}
+// The same by steps, for somebody who sets off, or gets up and goes: ms since they began, of `lasts`, and how many steps they take over it, two or more. The hips go evenly from one to the other; each foot stays where it was until it is
+// its turn, is lifted, and comes down where it is wanted. `first` goes first.
+const int FEET_UP=110;const int STEP_OVERLAPS=1100;                                 // mm, for a long step; and thousandths of its share of the time that a step takes
+// One foot, so far through a step from one place to another, 0 to 1024: up off the ground on the way, and where it was or will be at either end.
+export void foot_through_(Physique b,Stance p,int s,P3 from,P3 to,int u){P3 q=partly_to(from,to,u);int far=m_min(far_apart(p3(from.x,0,from.z),p3(to.x,0,to.z))/PER_MM,400);int up=FEET_UP*PER_MM*far/400*(u*(1024-u)/256)/1024;P3 now=boned(b,p).foot[s].o;leg_moved_(b,p,s,p3(q.x-now.x,q.y+up-now.y,q.z-now.z));}
+P3 foot_part_way_(Physique b,Stance a,Stance c,int s,int part){Rig was=boned(b,a);Rig to=boned(b,c);return partly_to(was.foot[s].o,to.foot[s].o,part);}
+export Stance stepping_into(Physique b,Stance a,Stance c,int ms,int lasts,int steps,int first,bool goes_with){Stance p=turning_into(b,a,c,easy_of_(ms,lasts),1024);int e=easy_of_(ms,lasts);p.n[0]=a.n[0]+(c.n[0]-a.n[0])*e/1024;p.n[2]=a.n[2]+(c.n[2]-a.n[2])*e/1024;if(goes_with){p.n[0]=c.n[0];p.n[2]=c.n[2];}p.up=a.up+(c.up-a.up)*e/1024;
+    for(int go=0;go<2;go+=1){int s=first;if(go==1){s=1-first;}int j=go;while(j+2<steps&&ms>=(j+2)*lasts/steps){j+=2;}int from=j*lasts/steps;int by=m_min(from+lasts*STEP_OVERLAPS/steps/1000,lasts);int f0=0;if(j>=2){f0=m_min(j*1024/steps,1024);}int f1=1024;if(j+2<steps){f1=(j+2)*1024/steps;}
+        P3 q0=foot_part_way_(b,a,c,s,f0);P3 q1=foot_part_way_(b,a,c,s,f1);int u=easy_of_(ms-from,by-from);foot_through_(b,p,s,q0,q1,u);}
+    return p;}
+int easy_of_(int a,int n){int u=m_clamp(a,0,n)*1024/m_max(n,1);return (3*u*u-2*((u*u)>>10)*u)>>10;}
+P3 seen_from_(At_ g,P3 v){P3 u=one_long(v);return p3(dot_(g.x,u),dot_(g.y,u),dot_(g.z,u));}
+// How far a wrist goes here before the hand gives instead, degrees.
+const int WRIST_GIVES=66;const int TWIST_GIVES=84;
+export int hand_that_gives(Physique b,Stance p,int s,P3 want,P3 fingers,P3 palm,P3 hint){int off=palm_at_(b,p,s,want,fingers,palm,hint);if(!asks_too_much_(b,p,s)){return off;}int lo=0;int hi=1024;for(int w=64;w<1024;w+=64){off=eased_palm_(b,p,s,want,fingers,palm,hint,w);if(!asks_too_much_(b,p,s)){hi=w;lo=w-64;break;}}
+    for(int go=0;go<10;go+=1){int w=(lo+hi)/2;off=eased_palm_(b,p,s,want,fingers,palm,hint,w);if(asks_too_much_(b,p,s)){lo=w;}else{hi=w;}}return eased_palm_(b,p,s,want,fingers,palm,hint,hi);}
+bool asks_too_much_(Physique b,Stance p,int s){List<int> j=joints_of(boned(b,p));return m_abs(j[13+s*10])>WRIST_GIVES||m_abs(j[14+s*10])>TWIST_GIVES;}
+// w: how much of the way from as asked to straight on from the forearm. Where the forearm is depends a little on the hand, so it is asked twice.
+int eased_palm_(Physique b,Stance p,int s,P3 want,P3 fingers,P3 palm,P3 hint,int w){int off=palm_at_(b,p,s,want,fingers,palm,hint);
+    for(int k=0;k<3;k+=1){Rig r=boned(b,p);P3 on=less_(r.fore[s].y);P3 d=one_long(partly_to(one_long(fingers),on,w));if(dot_(d,on)< -WHOLE*9/10){d=on;}
+        // The palm turned as little as will do, from the way asked to the way it lies with the forearm not twisted.
+        P3 u=less_(r.upper[s].y);P3 bend=across_both(on,u);if(s==0){bend=less_(bend);}P3 n=one_long(partly_to(one_long(palm),bend,w/2));off=palm_at_(b,p,s,want,d,n,hint);}
+    return off;}
+int palm_at_(Physique b,Stance p,int s,P3 want,P3 fingers,P3 palm,P3 hint){P3 d=one_long(fingers);P3 n=one_long(palm);int k=dot_(d,n);n=one_long(p3(n.x-((d.x*k)>>20),n.y-((d.y*k)>>20),n.z-((d.z*k)>>20)));P3 along=across_both(d,n);if(s==LEFT_SIDE){along=less_(along);}return hold_so(b,p,s,want,along,n,new Grip{turn:0,slant:0,up:0,firm:0},hint,0,true);}
+// WHAT A BODY CAN DO OF IT. A run, a throw and a follow-through are put together from parts, and what comes of that is put right once for the whole of it, by everybody's own keel-athletes lib/doable: no limb through another, no joint
+// past where it stops, and no foot sliding while it is stood on. from: the moment the first of them is for, ms. Before that nothing is known, and after the last they stay as they were left.
+export struct Mended_ { List<Stance> l;int from;
+    bool knows(int ms){return ms>=self.from&&self.l.len()>0;}
+    Stance at(int ms){int t=m_min(ms-self.from,(self.l.len()-1)*RIGHT_MS);int i=t/RIGHT_MS;return stance_between(self.l[i],self.l[m_min(i+1,self.l.len()-1)],t-i*RIGHT_MS,RIGHT_MS);}
+}
+export const int RIGHT_MS=10;
+// What an arm was moved by comes on and goes off over a twentieth of a second, and not at once.
+const int EVENED=3;
+void arms_evened_(Physique b,List<Stance> asked,List<Stance> l,List<int> holds){int n=l.len();for(int s=0;s<2;s+=1){for(int w=0;w<4;w+=1){List<P3> d=new List<P3>();for(int i=0;i<n;i+=1){d.push(less(l[i].w(s,w),asked[i].w(s,w)));}
+        for(int i=0;i<n;i+=1){if(i<holds.len()&&holds[i]>0){continue;}int x=0;int y=0;int z=0;int m=0;for(int k=m_max(i-EVENED,0);k<=m_min(i+EVENED,n-1);k+=1){x+=d[k].x;y+=d[k].y;z+=d[k].z;m+=1;}P3 a=asked[i].w(s,w);P3 v=p3(a.x*16+x*16/m,a.y*16+y*16/m,a.z*16+z*16/m);if(m_abs(v.x)+m_abs(v.y)+m_abs(v.z)>1600){l[i].way_(s,w,v.x,v.y,v.z);}}}}}
+// A foot that was asked to stand still stands where it was asked to, whatever was put right above it: what that takes is put on evenly while it is in the air.
+const int STILL_IS=8;const int ON_IT=9;                                              // mm it may move in RIGHT_MS, and mm off the ground, and be standing
+void stood_as_asked_(Physique b,List<Stance> asked,List<Stance> l){int n=l.len();List<List<P3>> to_=new List<List<P3>>();for(int s=0;s<2;s+=1){List<P3> off=new List<P3>();List<bool> on=new List<bool>();List<P3> e0=new List<P3>();List<P3> e1=new List<P3>();for(int i=0;i<n;i+=1){Rig r=boned(b,asked[i]);off.push(p3(0,0,0));e0.push(sole_tip_(b,r,s,0));e1.push(sole_tip_(b,r,s,1));on.push(false);}
+        for(int i=0;i+1<n;i+=1){bool heel=e0[i].y<ON_IT*PER_MM&&e0[i+1].y<ON_IT*PER_MM&&far_apart(e0[i],e0[i+1])<STILL_IS*PER_MM;bool toe=e1[i].y<ON_IT*PER_MM&&e1[i+1].y<ON_IT*PER_MM&&far_apart(e1[i],e1[i+1])<STILL_IS*PER_MM;for(int k=i;k<=i+1&&(heel||toe);k+=1){on[k]=true;int e=0;P3 to=e0[k];if(toe){e=1;to=e1[k];}off[k]=less(to,sole_tip_(b,boned(b,l[k]),s,e));}}
+        int last=-1;for(int i=0;i<=n;i+=1){if(i<n&&!on[i]){continue;}P3 to=p3(0,0,0);if(i<n){to=off[i];}P3 from=p3(0,0,0);if(last>=0){from=off[last];}for(int k=last+1;k<i;k+=1){off[k]=partly_to(from,to,(k-last)*1024/(i-last));}last=i;}
+        for(int i=0;i<n;i+=1){P3 f=boned(b,l[i]).foot[s].o;off[i]=p3(f.x+off[i].x,f.y,f.z+off[i].z);}to_.push(off);}
+    // The hips come down a little where a leg would be too short for it.
+    for(int i=0;i<n;i+=1){for(int go=0;go<6;go+=1){int short_=0;for(int s=0;s<2;s+=1){leg_moved_(b,l[i],s,less(to_[s][i],boned(b,l[i]).foot[s].o));short_=m_max(short_,far_apart(to_[s][i],boned(b,l[i]).foot[s].o));}if(short_<PER_MM*3/2){break;}l[i].up-=10;}}}
+// holds: whether each moment has a hand on something that has to stay where it is, as lib/doable counts them; met: when a ball is, by the same clock as `from`, or before it if none is.
+export Mended_ put_right_from(Physique b,List<Stance> asked,int from,List<int> holds,int met){int at_=met-from;if(at_<0){at_= -1;}Doable d=doable_holding(b,asked,RIGHT_MS,holds,at_);List<Stance> l=new List<Stance>();for(int i=0;i<d.many();i+=1){l.push(d.at(i));}arms_evened_(b,asked,l,holds);stood_as_asked_(b,asked,l);return new Mended_{l:l,from:from};}
+export Mended_ nothing_put_right(){return new Mended_{l:new List<Stance>(),from:0};}

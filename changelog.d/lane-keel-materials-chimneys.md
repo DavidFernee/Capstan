@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library has brick and stone chimneys: the wind that cracks one or brings it down, where it breaks, and how far it can lean.

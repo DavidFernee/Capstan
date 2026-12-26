@@ -1,0 +1,108 @@
+// Keel cricket: batting. How a right-handed batter stands, holds the bat and plays each stroke; `mirrored` stands them the other way.
+//
+//   Batter t=batter(b,FORWARD_DEFENCE);   Stance p=t.at(ms);   Lead l=t.bat(p,ms);        the body, and where its hands really have the bat
+//
+// The bowler is towards +Z and the off side towards -X. A stroke is technique only: what a batter can manage of it comes from the batter.
+// The hands are put on the bat, never the bat in the hands: the top hand at the top of the handle, the bottom one close under it, the V between
+// thumb and first finger of both pointing down the back of the bat between its spine and its outside edge. Each stroke says how firmly each
+// hand holds, where each elbow goes and how far each knee bends. Where that comes from: SOURCES.md.
+export const int FORWARD_DEFENCE=0;export const int BACK_DEFENCE=1;export const int THROUGH_THE_GATE=2;export const int THE_DRIVE=3;export const int THE_PULL=4;export const int STROKES=5;
+export const int TOP_V=45;export const int BOTTOM_V=-45;                             // degrees round the handle, as lib/holding counts for each hand
+export const int HANDS_APART=95;                                                   // mm from the middle of one hand to the middle of the other: gloves touching
+// The hold every stroke here begins from. The V between thumb and first finger of both hands points down the back of the bat, halfway from its spine to its outside edge.
+export Holding bat_held(){Holding h=holding_of("a bat",CRICKET_BAT,LEFT_SIDE,0,300);h.held_by(new Grip{turn:v_points(TOP_V),slant:45,up:90,firm:700},new Grip{turn:v_points(BOTTOM_V),slant:45,up:90+HANDS_APART,firm:500});return h;}
+export struct Batter { Physique b;Movement m;Played g;List<P3> kept;
+    Stance at(int ms){Stance p=self.g.at(self.b,ms);int k=m_clamp(ms,0,(self.kept.len()/2-1)*FEET_MS);int i=k/FEET_MS;int j=m_min(i+1,self.kept.len()/2-1);for(int s=0;s<2;s+=1){leg_moved_(self.b,p,s,partly_to(self.kept[i*2+s],self.kept[j*2+s],(k-i*FEET_MS)*1024/FEET_MS));}return p;}
+    Lead bat(Stance p,int ms){return self.g.gear_in(self.b,boned(self.b,p),self.m.led_at(ms));}
+}
+// FEET THAT STAY WHERE THEY ARE PUT. A stroke says how the legs go, and the body is carried over the foot it stands on; the other one, standing too, would creep. So how far each foot has to be moved for whatever part of its sole is
+// down to be where it was is worked out through the whole stroke, given back while the foot is in the air, and the hip and knee do the rest.
+const int FEET_MS=10;const int FOOT_DOWN=9;const int GIVEN_BACK=12;                      // ms; mm off the ground that still counts as standing on it; what part of what is left goes in a step in the air, 1 in so many
+export P3 sole_tip_(Physique b,Rig r,int s,int e){return sole_of(b,r,s,e);}
+export void leg_moved_(Physique b,Stance p,int s,P3 off){if(m_abs(off.x)+m_abs(off.y)+m_abs(off.z)<PER_MM/2){return;}Rig r=boned(b,p);P3 hip=r.thigh[s].o;P3 knee=less(r.shin[s].o,hip);int one=far_apart(r.shin[s].o,hip);int two=far_apart(r.foot[s].o,r.shin[s].o);P3 to=less(p3(r.foot[s].o.x+off.x,r.foot[s].o.y+off.y,r.foot[s].o.z+off.z),hip);
+    P3 u=one_long(to);int far=m_min(whole_root_(to.x*to.x+to.y*to.y+to.z*to.z),(one+two)*999/1000);int c=(far*far+one*one-two*two)/(2*far);int h=whole_root_(m_max(one*one-c*c,0));int in_=dot_(knee,u);P3 w=p3(knee.x-((u.x*in_)>>20),knee.y-((u.y*in_)>>20),knee.z-((u.z*in_)>>20));
+    if(w.x*w.x+w.y*w.y+w.z*w.z<PER_MM*PER_MM*4){P3 f=r.thigh[s].z;int g=dot_(f,u);w=p3(f.x-((u.x*g)>>20),f.y-((u.y*g)>>20),f.z-((u.z*g)>>20));}w=one_long(w);
+    P3 k=p3(((u.x*c)>>20)+((w.x*h)>>20),((u.y*c)>>20)+((w.y*h)>>20),((u.z*c)>>20)+((w.z*h)>>20));P3 a=one_long(k);P3 d=one_long(less(p3((u.x*far)>>20,(u.y*far)>>20,(u.z*far)>>20),k));p.thigh(s,a.x>>10,a.y>>10,a.z>>10);p.shin(s,d.x>>10,d.y>>10,d.z>>10);p.on= -1;p.up+=(r.pelvis.o.y-boned(b,p).pelvis.o.y)/PER_MM;}
+List<P3> feet_kept_(Physique b,Movement m,Played g){List<P3> l=new List<P3>();List<P3> off=new List<P3>(2,p3(0,0,0));Rig was=boned(b,g.at(b,0));for(int ms=0;ms<=m.lasts();ms+=FEET_MS){Rig r=boned(b,g.at(b,ms));for(int s=0;s<2;s+=1){int e=0;if(sole_tip_(b,r,s,1).y<sole_tip_(b,r,s,0).y){e=1;}P3 now=sole_tip_(b,r,s,e);P3 old=sole_tip_(b,was,s,e);P3 o=off[s];
+        if(now.y<FOOT_DOWN*PER_MM&&old.y<FOOT_DOWN*PER_MM){off[s]=p3(o.x+old.x-now.x,0,o.z+old.z-now.z);}else{off[s]=p3(o.x-o.x/GIVEN_BACK,0,o.z-o.z/GIVEN_BACK);}l.push(off[s]);}was=r;}return l;}
+// Where a rod lies in a closed hand.
+export P3 hand_mid(Physique b,Rig r,int s){int per=PER_MM*(b.tall*1000/1750)/1000;return r.hand[s].put((2*s-1)*(15*per+16*PER_MM),-80*per,0);}
+// How far a joint is bent, as it is measured in studies of batting: the angle inside it, 180 when straight.
+export int inside_(P3 a,P3 o,P3 c){P3 u=one_long(less(a,o));P3 v=one_long(less(c,o));int d=0;while(d<180&&turn_cosine_(d*WHOLE_TURN/360)>dot_(u,v)){d+=1;}return d;}
+export int knee_of(Rig r,int s){return inside_(r.thigh[s].o,r.shin[s].o,r.foot[s].o);}
+export int elbow_of(Rig r,int s){return inside_(r.upper[s].o,r.fore[s].o,r.hand[s].o);}
+export void stand_(Stance p,int s,int tx,int ty,int tz,int sx,int sy,int sz,int fx,int fy,int fz){p.thigh(s,tx,ty,tz);p.shin(s,sx,sy,sz);p.foot(s,fx,fy,fz);p.knee(s,fx,0,fz);}
+export void bow_(Stance p,int py,int pl,int pr,int cy,int cl,int cr,int hy,int hl,int hr){p.pelvis(py,pl,pr);p.chest(cy,cl,cr);p.head(hy,hl,hr);}
+export P3 heading_(int x,int y,int z){return one_long(p3(x*1000,y*1000,z*1000));}
+// Side on, feet a shoulder's width apart and along the crease, knees a little bent, the bat's toe behind the back foot, the eyes level and on the bowler.
+export Stance guard_(){Stance a=standing_pose();bow_(a,-80,22,0,-88,42,-8,-16,10,0);stand_(a,LEFT_SIDE,-40,-88,18,26,-96,8,-96,0,20);stand_(a,RIGHT_SIDE,-40,-88,-14,26,-96,-10,-99,0,0);return a;}
+Movement stroke_(string name,int strikes){Movement m=movement(name,BY_GEAR,RIGHT_SIDE,strikes);m.hands=2;m.meets=640;bat_held().takes(m);return m;}
+// wide: how far the bat comes down from the front pad, more than it should, mm. A ball can go through the gap: the gate.
+Movement forward_defence(int wide){int o=wide/6;Movement m=stroke_("a forward defensive",560);
+    m.beat(0,guard_(),BOTH_FEET);
+    Stance b=guard_();bow_(b,-76,18,2,-122,34,-7,-18,10,0);stand_(b,LEFT_SIDE,-275,-818,505,125,-972,-199,-909,-60,412);stand_(b,RIGHT_SIDE,-322,-943,-81,190,-981,-43,-1000,0,0);m.beat(300,b,RIGHT_SIDE);
+    Stance c=guard_();bow_(c,-16,14,12,-42,10,6,-10,26,0);stand_(c,LEFT_SIDE,-132-o*10,-760,637,-100-o*10/3,-942,321,-307,101,946);stand_(c,RIGHT_SIDE,-36,-867,-497,34,-835,-550,-984,-103,145);m.beat(480,c,LEFT_SIDE);
+    Stance d=guard_();bow_(d,-46,14,16,-38,16,18,-6,40,0);stand_(d,LEFT_SIDE,-138-o*10,-657,741,-27-o*10/3,-993,-119,-303,0,953);stand_(d,RIGHT_SIDE,-78,-829,-554,-15,-791,-611,-821,-533,204);m.beat(560,d,LEFT_SIDE);
+    Stance e=guard_();bow_(e,-62,14,16,-34,30,34,-6,42,0);stand_(e,LEFT_SIDE,-138-o*10,-651,746,21-o*10/3,-985,-173,-303,0,953);stand_(e,RIGHT_SIDE,-160,-871,-465,18,-733,-680,-796,-571,202);m.beat(900,e,LEFT_SIDE);
+    m.lead(0,p3(-213,-454,108),heading_(-276,-746,-606),heading_(-53,-618,784));m.lead(280,p3(-417,-355,-11),heading_(-445,699,-560),heading_(-877,-466,113));m.lead(400,p3(-290-wide/2,-317,-144),heading_(-200,842,-501),heading_(-979,-199,50));m.lead(460,p3(-342-wide*3/4-o*2,-464,274),heading_(112,-677,-727),heading_(-840,-21,542));m.lead(515,p3(-218-wide-o*4,-431,423),heading_(0,-992,-130),heading_(0,-130,992));m.lead(605,p3(-208-wide-o*4,-422,279),heading_(0,-937,-348),heading_(0,-348,937));m.lead(900,p3(-319-wide-o*4,-429,213),heading_(-297,-932,-207),heading_(-303,-115,946));
+    m.elbows(0,heading_(64,-60,42),heading_(-72,-60,8));m.squeezes(0,700,500);m.elbows(300,heading_(74,-20,51),heading_(-83,-50,19));m.squeezes(300,800,500);m.elbows(560,heading_(42,60,47),heading_(-40,-90,-11));m.squeezes(560,900,250);m.elbows(900,heading_(40,60,49),heading_(-39,-90,-13));m.squeezes(900,900,250);return m;}
+Movement back_defence(){Movement m=stroke_("a back foot defensive",560);
+    m.beat(0,guard_(),BOTH_FEET);
+    Stance b=guard_();bow_(b,-82,18,2,-120,24,15,-18,10,0);stand_(b,RIGHT_SIDE,-194,-883,-428,71,-976,-205,-999,-40,0);stand_(b,LEFT_SIDE,-342,-939,32,208,-972,107,-969,0,247);m.beat(280,b,LEFT_SIDE);
+    Stance c=guard_();bow_(c,-64,8,2,-70,-14,22,-14,12,0);stand_(c,RIGHT_SIDE,-121,-991,-63,98,-991,-93,-995,0,100);stand_(c,LEFT_SIDE,-150,-919,364,41,-971,-235,-849,-316,423);m.beat(440,c,RIGHT_SIDE);
+    Stance d=guard_();bow_(d,-34,6,3,-82,-14,-10,-8,22,0);stand_(d,RIGHT_SIDE,-24,-999,-34,90,-992,-88,-978,0,208);stand_(d,LEFT_SIDE,-157,-955,251,-14,-969,-247,-738,-527,421);m.beat(560,d,RIGHT_SIDE);
+    Stance e=guard_();bow_(e,-54,6,3,-66,-18,10,-8,22,0);stand_(e,RIGHT_SIDE,-70,-998,1,85,-994,-73,-978,0,208);stand_(e,LEFT_SIDE,-151,-963,225,29,-961,-275,-738,-527,421);m.beat(900,e,RIGHT_SIDE);
+    m.lead(0,p3(-213,-454,108),heading_(-276,-746,-606),heading_(-53,-618,784));m.lead(270,p3(-348,-322,-222),heading_(-268,831,-488),heading_(-959,-280,48));m.lead(400,p3(-425,-197,-215),heading_(-394,531,-751),heading_(-850,-521,76));m.lead(460,p3(-477,-362,124),heading_(146,29,-989),heading_(-698,-652,297));m.lead(515,p3(-356,-270,426),heading_(0,-992,-130),heading_(0,-130,992));m.lead(605,p3(-343,-267,384),heading_(0,-937,-348),heading_(0,-348,937));m.lead(900,p3(-301,-381,473),heading_(-108,-975,-196),heading_(-547,-106,830));
+    m.elbows(0,heading_(64,-60,42),heading_(-72,-60,8));m.squeezes(0,700,500);m.elbows(280,heading_(75,-20,48),heading_(-83,-50,21));m.squeezes(280,800,500);m.elbows(560,heading_(45,80,23),heading_(-51,-80,-4));m.squeezes(560,900,250);m.elbows(900,heading_(45,80,23),heading_(-51,-80,-4));m.squeezes(900,900,250);return m;}
+// THE THE_DRIVE. The same step as the forward defensive, further into the ball, and then the bat goes on through it: the front elbow leads, the head stays over the front foot, the hands finish above the eyes.
+Movement front_drive(){Movement m=stroke_("a cover drive",620);
+    m.beat(0,guard_(),BOTH_FEET);
+    Stance b=guard_();bow_(b,-80,18,2,-100,52,-5,-18,10,0);stand_(b,LEFT_SIDE,-275,-819,504,133,-971,-199,-909,-60,412);stand_(b,RIGHT_SIDE,-325,-942,-82,186,-982,-40,-1000,0,0);m.beat(330,b,RIGHT_SIDE);
+    Stance c=guard_();bow_(c,-58,14,12,-100,52,2,-10,26,0);stand_(c,LEFT_SIDE,-138,-693,707,-18,-985,171,-307,101,946);stand_(c,RIGHT_SIDE,-124,-878,-462,46,-850,-524,-984,-103,145);m.beat(510,c,LEFT_SIDE);
+    Stance d=guard_();bow_(d,-70,14,16,-30,24,28,-6,40,0);stand_(d,LEFT_SIDE,-136,-669,731,65,-981,-181,-303,0,953);stand_(d,RIGHT_SIDE,-199,-890,-409,11,-731,-683,-788,-580,206);m.beat(620,d,LEFT_SIDE);
+    Stance e=guard_();bow_(e,-28,13,14,-2,30,24,-4,30,0);stand_(e,LEFT_SIDE,-138,-657,741,-10,-990,-143,-303,0,953);stand_(e,RIGHT_SIDE,-102,-825,-555,-5,-749,-662,-725,-642,248);m.beat(780,e,LEFT_SIDE);
+    Stance f=guard_();bow_(f,-28,10,10,-40,-10,28,-2,10,0);stand_(f,LEFT_SIDE,-140,-700,700,0,-990,-140,-303,0,953);stand_(f,RIGHT_SIDE,-137,-848,-512,19,-726,-687,-677,-677,287);m.beat(1060,f,LEFT_SIDE);
+    m.lead(0,p3(-213,-454,108),heading_(-276,-746,-606),heading_(-53,-618,784));m.lead(330,p3(-269,-271,-92),heading_(-278,785,-554),heading_(-950,-309,36));m.lead(480,p3(-248,-261,-92),heading_(-140,800,-583),heading_(-989,-147,35));m.lead(560,p3(-201,-503,-22),heading_(201,469,-860),heading_(-466,-726,-505));m.lead(620,p3(-345,-466,163),heading_(0,-985,-170),heading_(0,-170,985));m.lead(680,p3(-205,-84,461),heading_(-51,-430,901),heading_(111,895,432));m.lead(780,p3(-103,149,454),heading_(-858,64,510),heading_(456,556,695));m.lead(1060,p3(-254,322,422),heading_(-819,565,102),heading_(518,655,550));
+    m.elbows(0,heading_(64,-60,42),heading_(-72,-60,8));m.squeezes(0,700,500);m.elbows(330,heading_(74,-20,51),heading_(-83,-50,19));m.squeezes(330,800,500);m.elbows(620,heading_(42,60,47),heading_(-40,-90,-11));m.squeezes(620,900,600);m.elbows(680,heading_(40,80,40),heading_(-60,-80,0));m.elbows(780,heading_(60,60,45),heading_(-75,-60,20));m.elbows(1060,heading_(70,20,60),heading_(-60,-70,30));m.squeezes(1060,700,500);return m;}
+// THE THE_PULL, to a ball that has pitched short and sits up: the back foot goes back and across, the front one opens to the leg side so that the chest faces the bowler, and the bat comes round level, arms out straight.
+Movement pull_shot(){Movement m=stroke_("a pull",600);
+    m.beat(0,guard_(),BOTH_FEET);
+    Stance b=guard_();bow_(b,-82,18,2,-106,38,5,-18,10,0);stand_(b,RIGHT_SIDE,-238,-862,-448,55,-977,-205,-969,-40,242);stand_(b,LEFT_SIDE,-342,-939,33,208,-972,107,-936,0,352);m.beat(270,b,LEFT_SIDE);
+    Stance c=guard_();bow_(c,-52,8,-2,-78,6,-10,-12,10,0);stand_(c,RIGHT_SIDE,-179,-983,-43,24,-986,-167,-765,0,645);stand_(c,LEFT_SIDE,160,-896,413,131,-971,-200,-501,-200,842);m.beat(430,c,RIGHT_SIDE);
+    Stance d=guard_();bow_(d,-6,6,-2,-2,-12,0,-2,14,0);stand_(d,RIGHT_SIDE,-221,-975,22,-140,-942,-306,-500,-100,860);stand_(d,LEFT_SIDE,360,-867,344,279,-960,-1,79,0,997);m.beat(600,d,RIGHT_SIDE);
+    Stance e=guard_();bow_(e,24,5,2,14,8,0,4,10,0);stand_(e,RIGHT_SIDE,-204,-977,60,-101,-882,-460,-240,-401,884);stand_(e,LEFT_SIDE,363,-888,282,300,-952,-60,199,0,980);m.beat(760,e,RIGHT_SIDE);
+    Stance f=guard_();bow_(f,36,4,2,48,-4,-8,6,6,0);stand_(f,RIGHT_SIDE,-185,-979,81,-80,-862,-501,-100,-500,860);stand_(f,LEFT_SIDE,359,-902,240,299,-951,-81,239,0,971);m.beat(1050,f,RIGHT_SIDE);
+    m.lead(0,p3(-213,-454,108),heading_(-276,-746,-606),heading_(-53,-618,784));m.lead(290,p3(-405,-302,-171),heading_(-344,667,-661),heading_(-933,-326,154));m.lead(460,p3(-456,57,32),heading_(-27,282,-959),heading_(-999,-40,15));m.lead(600,p3(-149,-203,632),heading_(-722,-120,682),heading_(692,-151,706));m.lead(660,p3(-41,-51,788),heading_(897,223,382),heading_(160,-968,191));m.lead(780,p3(349,-42,209),heading_(866,475,-153),heading_(304,-748,-590));m.lead(1050,p3(339,68,-45),heading_(142,612,-778),heading_(-287,-726,-624));
+    m.elbows(0,heading_(64,-60,42),heading_(-72,-60,8));m.squeezes(0,700,500);m.elbows(290,heading_(75,-20,48),heading_(-83,-50,21));m.squeezes(290,800,500);m.elbows(600,heading_(70,-50,50),heading_(-60,-70,40));m.squeezes(600,900,700);m.elbows(780,heading_(80,-40,20),heading_(-50,-60,60));m.elbows(1050,heading_(80,-50,20),heading_(-40,-40,80));m.squeezes(1050,700,500);return m;}
+// The same pull at a ball that has not come up so high: the batter gets down to it with the knees, so many mm, and arms and bat do just what they did.
+export const int DOWN_TO=200;                                         // and no further than this: at a ball lower still a batter plays something else
+export void get_down(Physique b,Movement m,int down){down=m_clamp(down,0,DOWN_TO);for(int i=2;i<m.l.len();i+=1){Stance p=m.l[i].s;Rig r=boned(b,p);for(int s=0;s<2;s+=1){P3 hip=p3(r.thigh[s].o.x,r.thigh[s].o.y-down*PER_MM,r.thigh[s].o.z);P3 v=less(r.foot[s].o,hip);int a=far_apart(r.thigh[s].o,r.shin[s].o);int c=far_apart(r.shin[s].o,r.foot[s].o);int far=m_min(far_apart(r.foot[s].o,hip),(a+c)*998/1000);P3 u=one_long(v);
+            int on=(a*a-c*c+far*far)/(2*far);int out=whole_root_(m_max(a*a-on*on,0));P3 k=less(r.shin[s].o,r.thigh[s].o);P3 toe=p.w(s,8);k=p3(k.x+toe.x*4,k.y+toe.y*4,k.z+toe.z*4);int e=dot_(k,u);P3 w=one_long(p3(k.x-((u.x*e)>>20),k.y-((u.y*e)>>20),k.z-((u.z*e)>>20)));P3 knee=p3(hip.x+((u.x*on+w.x*out)>>20),hip.y+((u.y*on+w.y*out)>>20),hip.z+((u.z*on+w.z*out)>>20));
+            P3 t=one_long(less(knee,hip));P3 q=one_long(less(r.foot[s].o,knee));p.thigh(s,t.x*1000/WHOLE,t.y*1000/WHOLE,t.z*1000/WHOLE);p.shin(s,q.x*1000/WHOLE,q.y*1000/WHOLE,q.z*1000/WHOLE);}}}
+export Movement stroke_of(int which){if(which==THE_DRIVE){return front_drive();}if(which==THE_PULL){return pull_shot();}if(which==BACK_DEFENCE){return back_defence();}if(which==THROUGH_THE_GATE){return forward_defence(130);}return forward_defence(0);}
+// WHERE THE ELBOWS GO. Looked for at one moment alone, the best place for an elbow can jump from one side of the arm to the other. Here the whole
+// stroke is looked at together: at each step every place on the circle an elbow can go round has a cost, what it asks of the wrist and forearm and how far
+// it is from where the coaches want it, and so has moving from one place to the next. The cheapest way from start to end is taken, for the front arm, then for the back one
+// clear of it, and then for the front one again clear of the back.
+const int ELBOW_MS=20;const int ELBOW_ROUND=48;                                             // ms; places on the circle
+export int elbows_smooth(Physique b,Movement m){return elbows_so(b,m,ELBOW_MS,ELBOW_ROUND);}
+export int elbows_so(Physique b,Movement m,int each,int round_){int all_=0;m.strict=false;int n=m.lasts()/each+1;List<P3> elbows_=new List<P3>();List<P3> ways=new List<P3>();for(int i=0;i<n*2;i+=1){ways.push(p3(0,0,0));elbows_.push(p3(0,0,0));}
+    for(int pass_=0;pass_<3;pass_+=1){int s=pass_%2;int o_=1-s;List<P3> q=new List<P3>();List<P3> at_=new List<P3>();List<int> cost=new List<int>();List<int> from=new List<int>();List<At_> chest=new List<At_>();
+        for(int i=0;i<n;i+=1){int ms=i*each;Stance p=m.posed(ms);int _off=led_arms(b,m,p,ms);Lead l=m.led_at(ms);Rig r=boned(b,p);chest.push(r.chest);P3 hint=m.elbow_way(s,ms,r.chest);P3 palm=palm_on(s,m.grips[s],l.along,l.face);P3 d=fingers_on(s,m.grips[s],l.along,palm);
+            P3 v=less(r.hand[s].o,r.upper[s].o);int far=m_min(far_apart(r.hand[s].o,r.upper[s].o),(r.arm+r.forearm)*996/1000);P3 u=one_long(v);int c=(r.arm*r.arm-r.forearm*r.forearm+far*far)/(2*far);int h=whole_root_(m_max(r.arm*r.arm-c*c,0));int e=dot_(hint,u);P3 q0=one_long(p3(hint.x-((u.x*e)>>20),hint.y-((u.y*e)>>20),hint.z-((u.z*e)>>20)));P3 q1=across_both(u,q0);
+            for(int j=0;j<round_;j+=1){int a=j*WHOLE_TURN/round_;P3 w=spun_(q0,q1,turn_sine_(a),turn_cosine_(a));P3 el=p3(((u.x*c)>>20)+((w.x*h)>>20),((u.y*c)>>20)+((w.y*h)>>20),((u.z*c)>>20)+((w.z*h)>>20));P3 fo=p3(((u.x*far)>>20)-el.x,((u.y*far)>>20)-el.y,((u.z*far)>>20)-el.z);int here=strain_(s,one_long(el),one_long(fo),d,palm,w,q0);Wrist asked=wrist_of(s,one_long(el),one_long(fo),d,palm);int past=past_(asked.down,-620,620)+past_(asked.back,-900,900);here+=past*past*400;here+=beyond_(b,p,s,one_long(el),one_long(fo));
+                if(pass_>0){for(int k=6;k<=16;k+=1){for(int x=6;x<=16;x+=1){P3 e1=p3(r.upper[s].o.x+el.x,r.upper[s].o.y+el.y,r.upper[s].o.z+el.z);P3 mid=partly_to(r.upper[s].o,e1,k*128);if(k>=8){mid=partly_to(e1,r.hand[s].o,(k-8)*128);}P3 e0=elbows_[i*2+o_];P3 other=partly_to(r.upper[o_].o,e0,x*128);if(x>=8){other=partly_to(e0,r.hand[o_].o,(x-8)*128);}int gap=far_apart(mid,other)/PER_MM-arm_round(k)-arm_round(x);if(gap<8){here+=(8-gap)*(8-gap)*9000;}}}}
+                P3 mine=chest[i].back(p3(el.x+chest[i].o.x,el.y+chest[i].o.y,el.z+chest[i].o.z));int best=0;int who=-1;if(i>0){best=1<<60;for(int k=0;k<round_;k+=1){int o=(i-1)*round_+k;int go=far_apart(mine,at_[o])/PER_MM;int t=cost[o]+go*go*ELBOW_COST;if(t<best){best=t;who=k;}}}
+                q.push(w);at_.push(mine);cost.push(best+here);from.push(who);}}
+        int j=0;for(int k=0;k<round_;k+=1){if(cost[(n-1)*round_+k]<cost[(n-1)*round_+j]){j=k;}}all_=all_/2+cost[(n-1)*round_+j];for(int i=n-1;i>=0;i-=1){int o=i*round_+j;At_ f=chest[i];P3 w=q[o];elbows_[i*2+s]=f.put(at_[o].x,at_[o].y,at_[o].z);ways[i*2+s]=f.back(p3(w.x+f.o.x,w.y+f.o.y,w.z+f.o.z));if(from[o]>=0){j=from[o];}}}
+    m.bows.clear();for(int i=0;i<n;i+=1){m.elbows(i*each,ways[i*2],ways[i*2+1]);}m.strict=true;return all_;}
+// What it costs to ask an arm for what it cannot do: a joint past where it stops, or the arm through the body. By lib/possible, which is what the whole game is watched with.
+int beyond_(Physique b,Stance p,int s,P3 upper,P3 fore){Stance q=stance_between(p,p,0,1);q.upper_arm(s,upper.x>>10,upper.y>>10,upper.z>>10);q.forearm(s,fore.x>>10,fore.y>>10,fore.z>>10);Rig r=boned(b,q);List<int> now=joints_of(r);int all_=0;for(int k=10+s*10;k<15+s*10;k+=1){int spare=10;if(k==13+s*10){spare=20;}int o=m_max(now[k]+spare-most_of(k),0)+m_max(least_of(k)+spare-now[k],0);all_+=o*o*BEYOND_COST;}
+    List<BodyRod> l=rods_of(b,r);for(int e=0;e<3;e+=1){for(int k=0;k<5;k+=1){if(e==0&&k!=4){continue;}int in_=deep_in(l[5+s*6+e],l[k])/PER_MM-15;if(in_>0){all_+=in_*in_*4000;}}}return all_;}
+const int BEYOND_COST=20000;                                                            // a degree past where a joint stops, squared
+const int ELBOW_COST=300;                                                               // what a millimetre moved in a step costs, squared
+// How far from the middle of an arm its skin is, mm, in sixteenths from the shoulder: 45 above the elbow, and from 44 below it to 28 at the wrist.
+export int arm_round(int i){if(i<8){return 45;}return 44-(i-8)*2;}
+export Batter batter(Physique b,int which){return batter_with(b,stroke_of(which));}
+export Batter batter_with(Physique b,Movement m){int _asked=elbows_smooth(b,m);return with_feet_kept(b,m);}
+export Batter with_feet_kept(Physique b,Movement m){Played g=played(b,m);return new Batter{b:b,m:m,g:g,kept:feet_kept_(b,m,g)};}

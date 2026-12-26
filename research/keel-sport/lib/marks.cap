@@ -1,0 +1,71 @@
+// Keel sport: marks. The marks of Capstan and of Keel, for billboards and big screens.
+//
+//   Sign g=capstan_sign();  Sign k=keel_sign(true);    the mark with its name beside it
+//   post(soup,where,along,facing,g,high)               lit, on a board; high: how tall, mm
+//   eye.kits.show_film(marks_picture(640,334),640,334)       both, for the screens
+//
+// They are David Fernee's own, drawn over from the pictures in assets/branding: Capstan's from the brand board, Keel's hull from the ecosystem poster. Shapes and not pictures, so that they are as sharp
+// from the fence as from the air. x runs to the right and y down, in the units of the drawings they were read from. No other maker's, club's or league's mark is here, and none should be
+// added without its owner's leave.
+export struct Sign { List<int> t;int wide;int high;                       // t: eight numbers a triangle: three places, its colour, and which layer it lies in, the higher in front
+    void piece(int x0,int y0,int x1,int y1,int x2,int y2,int rgb,int layer){List<int> l=self.t;l.push(x0);l.push(y0);l.push(x1);l.push(y1);l.push(x2);l.push(y2);l.push(rgb);l.push(layer);}
+    void four(int x0,int y0,int x1,int y1,int x2,int y2,int x3,int y3,int rgb,int layer){self.piece(x0,y0,x1,y1,x2,y2,rgb,layer);self.piece(x0,y0,x2,y2,x3,y3,rgb,layer);}
+    // A stroke of an even pen through places given two by two.
+    void stroke(List<int> p,int pen,int rgb,int layer){for(int k=0;k+3<p.len();k+=2){int dx=p[k+2]-p[k];int dy=p[k+3]-p[k+1];int d=m_isqrt(dx*dx+dy*dy);if(d<1){continue;}int ux=-dy*pen/(d*2);int uy=dx*pen/(d*2);int a=0;int b=0;if(k>0){a=pen/4;}if(k+5<p.len()){b=pen/4;}int x0=p[k]-dx*a/d;int y0=p[k+1]-dy*a/d;int x1=p[k+2]+dx*b/d;int y1=p[k+3]+dy*b/d;self.four(x0+ux,y0+uy,x1+ux,y1+uy,x1-ux,y1-uy,x0-ux,y0-uy,rgb,layer);}}
+    // Another sign laid on this one, so many thousandths of its size, from a place.
+    void lay(Sign o,int x,int y,int size){for(int i=0;i<o.t.len();i+=8){List<int> q=o.t;self.piece(x+q[i]*size/1000,y+q[i+1]*size/1000,x+q[i+2]*size/1000,y+q[i+3]*size/1000,x+q[i+4]*size/1000,y+q[i+5]*size/1000,q[i+6],q[i+7]);}}
+}
+export Sign blank_sign(int wide,int high){return new Sign{t:new List<int>(),wide:wide,high:high};}
+int blend3_(int a,int b,int k){int r=0;for(int s=16;s>=0;s-=8){int u=(a>>s)&255;int v=(b>>s)&255;r=(r<<8)|(u+(v-u)*m_clamp(k,0,1000)/1000);}return r;}
+int cubic_(int a,int b,int c,int d,int k){int n=32-k;return (a*n*n*n+3*b*n*n*k+3*c*n*k*k+d*k*k*k)/32768;}
+int square_(int a,int b,int c,int k,int of_){int n=of_-k;return (a*n*n+2*b*n*k+c*k*k)/(of_*of_);}
+List<int> run_(string s){List<int> l=new List<int>();int v=0;bool in_=false;for(int i=0;i<s.len();i+=1){int c=s.at(i);if(c>=48&&c<=57){v=v*10+c-48;in_=true;}else if(in_){l.push(v);v=0;in_=false;}}if(in_){l.push(v);}return l;}
+// Places through which a pen goes, with corners rounded off: each is x y and how far back from it the turn begins.
+List<int> turned_(string s){List<int> p=run_(s);List<int> l=new List<int>();int n=p.len()/3;for(int i=0;i<n;i+=1){int x=p[i*3];int y=p[i*3+1];int r=p[i*3+2];if(r==0||i==0||i==n-1){l.push(x);l.push(y);continue;}int ax=p[i*3-3]-x;int ay=p[i*3-2]-y;int bx=p[i*3+3]-x;int by=p[i*3+4]-y;int a=m_max(m_isqrt(ax*ax+ay*ay),1);int b=m_max(m_isqrt(bx*bx+by*by),1);
+        for(int k=0;k<=5;k+=1){l.push(square_(x+ax*r/a,x,x+bx*r/b,k,5));l.push(square_(y+ay*r/a,y,y+by*r/b,k,5));}}return l;}
+void sided_(Sign s,string p,int top,int low,int layer){List<int> l=run_(p);for(int i=0;i+7<l.len();i+=4){s.four(l[i],l[i+1],l[i+4],l[i+5],l[i+6],l[i+7],l[i+2],l[i+3],blend3_(top,low,i*1000/m_max(l.len()-8,1)),layer);}}
+// CAPSTAN. A sail that sweeps up to a point, a line drawn under it, and a bar across.
+export Sign capstan_mark(){Sign s=blank_sign(1330,690);Sign m=blank_sign(0,0);for(int k=0;k<32;k+=1){int j=k+1;int c=blend3_(0xDCE4F4,0xFFFFFF,k*60);
+        m.four(cubic_(250,430,690,1255,k),cubic_(622,250,90,66,k),cubic_(250,430,690,1255,j),cubic_(622,250,90,66,j),cubic_(615,480,740,1255,j),cubic_(495,300,150,66,j),cubic_(615,480,740,1255,k),cubic_(495,300,150,66,k),c,1);}
+    sided_(m,"55 744 55 744 280 659 285 706 440 599 440 646 640 536 640 575 820 489 850 509 1005 447 1035 463",0xE4EAF6,0xA9B4CE,1);
+    sided_(m,"742 258 915 236 840 303 1045 330 930 366 1130 397 1020 443 1220 473 1105 531 1300 549 1190 627 1377 626",0xD3DCF0,0x9FB2DB,2);s.lay(m,-50,-60,1000);return s;}
+export Sign capstan_name(int rgb){Sign s=blank_sign(1384,130);Sign m=blank_sign(0,0);int pen=23;m.stroke(turned_("166 832 0 57 832 38 57 939 38 166 939 0"),pen,rgb,1);
+    for(int k=0;k<2;k+=1){int x=k*806;m.four(x+246,950,x+312,820,x+327,846,x+273,950,rgb,1);m.four(x+410,950,x+341,820,x+327,846,x+382,950,rgb,1);m.piece(x+312,820,x+341,820,x+327,846,rgb,1);m.piece(x+331,906,x+366,906,x+379,937,rgb,1);}
+    m.stroke(run_("503 820 503 950"),pen+1,rgb,1);m.stroke(turned_("503 832 0 605 832 26 605 893 26 516 893 0"),pen,rgb,1);m.stroke(turned_("808 832 0 701 832 25 701 885 25 803 885 25 803 939 25 692 939 0"),pen,rgb,1);m.stroke(run_("884 832 1008 832"),pen,rgb,1);m.stroke(run_("946 832 946 950"),pen+1,rgb,1);
+    m.stroke(run_("1308 820 1308 950"),pen+1,rgb,1);m.stroke(run_("1418 820 1418 950"),pen,rgb,1);m.four(1296,820,1322,820,1430,950,1404,950,rgb,1);s.lay(m,-46,-820,1000);return s;}
+// KEEL. A hull as a draughtsman has it: her outline, the lines of her planks and of her frames.
+int hull_(int u,int v,int what){ // u: from her stem on the left to her quarter on the right, v: from the rail to the keel, 0 to 24
+    int lx=cubic_(95,100,150,290,v*32/24);int ly=cubic_(140,300,425,478,v*32/24);int rx=cubic_(575,560,430,290,v*32/24);int ry=cubic_(72,240,360,478,v*32/24);int sag=(24-v)*62/24+v*(24-v)/9;if(what==0){return square_(lx,(lx+rx)/2-30*(24-v)/24,rx,u,24);}return square_(ly,(ly+ry)/2+sag,ry,u,24);}
+// fine: for a board that is looked at from close to; otherwise fewer lines, which from the far side of a ground is all that shows.
+export Sign keel_mark(bool fine){int du=3;int dv=4;if(!fine){du=8;dv=8;}Sign s=blank_sign(490,420);Sign m=blank_sign(0,0);int line=0x74C8EE;int edge=0xE2F5FF;
+    for(int v=0;v<24;v+=dv){for(int u=0;u<24;u+=du){m.four(hull_(u,v,0),hull_(u,v,1),hull_(u+du,v,0),hull_(u+du,v,1),hull_(u+du,v+dv,0),hull_(u+du,v+dv,1),hull_(u,v+dv,0),hull_(u,v+dv,1),blend3_(0x1C6E9E,0x0A3552,v*42),0);}}
+    for(int v=dv;v<24;v+=dv){List<int> l=new List<int>();for(int u=0;u<=24;u+=du){l.push(hull_(u,v,0));l.push(hull_(u,v,1));}m.stroke(l,6,line,1);}
+    for(int k=0;k<7;k+=1){if(!fine&&k%3!=1){continue;}int u=pick8(k,4,7,10,13,16,19,22,0);List<int> l=new List<int>();for(int v=0;v<=24;v+=dv){l.push(hull_(u,v,0));l.push(hull_(u,v,1));}m.stroke(l,6,line,1);}
+    List<int> rail=new List<int>();List<int> stem=new List<int>();List<int> stern=new List<int>();for(int i=0;i<=24;i+=dv/2){rail.push(hull_(i,0,0));rail.push(hull_(i,0,1));stem.push(hull_(0,i,0));stem.push(hull_(0,i,1));stern.push(hull_(24,i,0));stern.push(hull_(24,i,1));}m.stroke(rail,11,edge,2);m.stroke(stem,12,edge,2);m.stroke(stern,11,edge,2);
+    // The far rail, and the steps of her quarterdeck and poop.
+    m.stroke(run_("95 140 170 128 280 117 370 119 440 126"),7,edge,1);m.stroke(run_("330 118 330 90 530 95"),6,edge,1);m.stroke(run_("445 92 445 68 575 72"),7,edge,1);s.lay(m,-89,-64,1000);return s;}
+export Sign keel_name(int rgb){Sign s=blank_sign(264,80);Sign m=blank_sign(0,0);int pen=13;m.stroke(run_("700 83 700 163"),pen,rgb,1);m.stroke(run_("703 133 745 85"),pen,rgb,1);m.stroke(run_("716 118 748 161"),pen,rgb,1);
+    for(int k=0;k<2;k+=1){int x=k*69;m.stroke(run_("779 83 779 163"),pen,rgb,1);if(k==1){m.stroke(run_("848 83 848 163"),pen,rgb,1);}m.four(x+773,83,x+821,83,x+821,95,x+773,95,rgb,1);m.four(x+773,116,x+814,116,x+814,127,x+773,127,rgb,1);m.four(x+773,152,x+823,152,x+823,163,x+773,163,rgb,1);}m.stroke(run_("918 83 918 163"),pen,rgb,1);m.four(912,152,957,152,957,163,912,163,rgb,1);s.lay(m,-693,-83,1000);return s;}
+// Mark and name side by side, as the brand board uses them, the name large, since a board is read from a hundred and fifty metres.
+export Sign capstan_sign(){Sign s=blank_sign(4990,690);s.lay(capstan_mark(),0,0,1000);s.lay(capstan_name(0xF6F8FC),1390,176,2600);return s;}
+export Sign keel_sign(bool fine){Sign s=blank_sign(2090,690);s.lay(keel_mark(fine),0,0,1640);s.lay(keel_name(0xF2FAFF),930,172,4300);return s;}
+// On a board: o is where its middle goes, t the way it reads and n the way it faces.
+export void post(Soup s,P3 o,P3 t,P3 n,Sign g,int high){List<int> q=g.t;for(int i=0;i<q.len();i+=8){int out_=50+q[i+7]*9;s_(s,q[i+6],up_there_(o,t,n,(q[i]*2-g.wide)*high/(g.high*2),(g.high-q[i+1]*2)*high/(g.high*2),out_),up_there_(o,t,n,(q[i+2]*2-g.wide)*high/(g.high*2),(g.high-q[i+3]*2)*high/(g.high*2),out_),up_there_(o,t,n,(q[i+4]*2-g.wide)*high/(g.high*2),(g.high-q[i+5]*2)*high/(g.high*2),out_));}}
+void s_(Soup s,int rgb,P3 a,P3 b,P3 c){tri(s,0,GLOWING,rgb,a,0,0,b,9,0,c,9,9);}
+P3 up_there_(P3 o,P3 t,P3 n,int u,int v,int out_){return p_add(o,(t.x*u+n.x*out_)/16384,v,(t.z*u+n.z*out_)/16384);}
+const int SUBS_=3;                               // each pixel is looked at in three by three places
+int pick8(int i,int a,int b,int c,int d,int e,int f,int g,int h){if(i==0){return a;}if(i==1){return b;}if(i==2){return c;}if(i==3){return d;}if(i==4){return e;}if(i==5){return f;}if(i==6){return g;}return h;}
+// Both, one beside the other over their mottoes, as pixels for a big screen.
+export List<int> marks_picture(int w,int h){
+    Sign s=blank_sign(4000,2094);Sign a=capstan_mark();s.lay(a,330,440,1000);s.lay(capstan_name(0xF6F8FC),330,1310,961);Sign k=keel_mark(true);s.lay(k,2700,470,1560);s.lay(keel_name(0xF2FAFF),2780,1280,2200);
+    motto_(s,"CONTROLLED FORCE.",995,1590,0x38B6F0);motto_(s,"INFINITE POTENTIAL.",995,1705,0x38B6F0);motto_(s,"THE 3D ENGINE",3075,1590,0x74C8EE);s.four(1995,480,2003,480,2003,1760,1995,1760,0x1C4E78,1);
+    List<int> px=new List<int>(w*h,0);for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){px[y*w+x]=blend3_(0x061A34,0x01060F,y*1000/h);}}
+    for(int layer=0;layer<3;layer+=1){List<int> seen=new List<int>(w*h,0);List<int> tint=new List<int>(w*h,0);for(int i=0;i<s.t.len();i+=8){if(s.t[i+7]!=layer){continue;}List<int> q=s.t;int x0=q[i]*w*SUBS_*16/4000;int y0=q[i+1]*h*SUBS_*16/2094;int x1=q[i+2]*w*SUBS_*16/4000;int y1=q[i+3]*h*SUBS_*16/2094;int x2=q[i+4]*w*SUBS_*16/4000;int y2=q[i+5]*h*SUBS_*16/2094;int area=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0);if(area==0){continue;}int sign=1;if(area<0){sign=-1;}
+            int ya=m_clamp(m_min(y0,m_min(y1,y2))/16,0,h*SUBS_-1);int yb=m_clamp(m_max(y0,m_max(y1,y2))/16+1,0,h*SUBS_-1);int xa=m_clamp(m_min(x0,m_min(x1,x2))/16,0,w*SUBS_-1);int xb=m_clamp(m_max(x0,m_max(x1,x2))/16+1,0,w*SUBS_-1);
+            for(int y=ya;y<=yb;y+=1){for(int x=xa;x<=xb;x+=1){int u=x*16+8;int v=y*16+8;if(((x1-x0)*(v-y0)-(u-x0)*(y1-y0))*sign<0||((x2-x1)*(v-y1)-(u-x1)*(y2-y1))*sign<0||((x0-x2)*(v-y2)-(u-x2)*(y0-y2))*sign<0){continue;}int o=(y/SUBS_)*w+x/SUBS_;seen[o]=seen[o]|(1<<((y%SUBS_)*SUBS_+x%SUBS_));tint[o]=q[i+6];}}}
+        for(int o=0;o<w*h;o+=1){int b=seen[o];if(b==0){continue;}int n=0;for(int e=0;e<9;e+=1){n+=(b>>e)&1;}px[o]=blend3_(px[o],tint[o],n*1000/9);}}
+    return px;}
+// A line of small spaced letters about a middle.
+int step_(int c){if(c==73||c==46){return 34;}if(c==32){return 46;}return 66;}
+void motto_(Sign s,string words,int mid,int y,int rgb){int wide=-20;for(int i=0;i<words.len();i+=1){wide+=step_(words.at(i));}int x=mid-wide/2;for(int i=0;i<words.len();i+=1){int c=words.at(i);if(c==46){s.four(x,y+58,x+9,y+58,x+9,y+68,x,y+68,rgb,1);}
+        else{int in_=0;if(c==73){in_=-16;}List<int> l=penned(c);List<int> p=new List<int>();for(int k=0;k+1<l.len();k+=2){if(l[k]<0){s.stroke(p,9,rgb,1);p=new List<int>();}else{p.push(x+in_+l[k]*44/512);p.push(y+68-l[k+1]*68/768);}}}x+=step_(c);}}

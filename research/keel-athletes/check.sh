@@ -61,6 +61,12 @@ make_ crowd $BODIES "$N/programs/crowd.cap"
 make_ people $DRESSED "$N/programs/people.cap"
 make_ play $DRESSED "$N/programs/play.cap"
 make_ match $MATCHES "$N/programs/match.cap"
+make_ figure $MATCH_ "$N/football/match/figure.cap"
+make_ mover $MOVER_ "$N/football/match/mover.cap"
+make_ write_fan $LEAN_ $CROWD "$N/crowd/programs/write.cap"
+make_ look_fan $LEAN_ $CROWD "$N/crowd/programs/look.cap"
+make_ crowd_checks $LEAN_ $CROWD "$N/crowd/programs/checks.cap"; "$N/build/crowd_checks" || bad=1
+make_ sides_checks $MATCH_ "$N/football/match/checks.cap"; "$N/build/sides_checks" || bad=1
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $SKILLED $POSSIBLE "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1

@@ -28,10 +28,10 @@ export struct Sewn { Cast cast;Rig fit;List<int> x;List<int> old_;List<int> rest
     Glade plain(){if(let g=self.under){return g;}Carved a=carved();a.part(0,0,0);for(int i=0;i<self.x.len();i+=1){a.pos.push(self.x[i]/PIN);a.nor.push(0);a.grain.push(0);}List<int> t=self.cast.f.tri;for(int i=0;i<t.len();i+=3){a.face_(0,t[i],t[i+1],t[i+2],false);}size_up(a);Glade g=glade(a);self.under=g;return g;}
     // Moved outside what is worn beneath it.
     void over(Felt f,Glade g){for(int i=0;i<self.x.len();i+=3){int px=self.x[i]/PIN;int py=self.x[i+1]/PIN;int pz=self.x[i+2]/PIN;int go=above_(f,g,px,py,pz,100);if(go>0){int l=m_max(whole_root_(f.gx*f.gx+f.gy*f.gy+f.gz*f.gz),64);self.x[i]=self.x[i]+f.gx*go/l*PIN;self.x[i+1]=self.x[i+1]+f.gy*go/l*PIN;self.x[i+2]=self.x[i+2]+f.gz*go/l*PIN;for(int c=0;c<3;c+=1){self.old_[i+c]=self.x[i+c];}}}}
-    // The finished cloth: twice as fine, rounded between its points, with a turned edge.
-    Carved sewn(int kit,bool numbered,Felt f,Glade? beneath){
+    // The finished cloth: twice as fine, and as fine again (or only once, seen from far off), rounded between its points, with a turned edge.
+    Carved sewn(int kit,bool numbered,Felt f,Glade? beneath,bool far){int passes=2;if(far){passes=1;}
         Carved a=self.cast.f;List<int> tri=a.tri;int n=self.points();List<int> pos=new List<int>();for(int i=0;i<n*3;i+=1){pos.push(self.x[i]/PIN);}List<int> rest=new List<int>();for(int i=0;i<n*3;i+=1){rest.push(self.rest[i]);}
-        for(int pass=0;pass<2;pass+=1){List<int> nor=slopes_(pos,tri);List<int> t2=new List<int>();Table_ mid=pairs_(tri.len());
+        for(int pass=0;pass<passes;pass+=1){List<int> nor=slopes_(pos,tri);List<int> t2=new List<int>();Table_ mid=pairs_(tri.len());
             for(int t=0;t<tri.len();t+=3){List<int> m=new List<int>();for(int e=0;e<3;e+=1){int i=tri[t+e];int j=tri[t+(e+1)%3];int lo=m_min(i,j);int hi=m_max(i,j);int v=mid.find(lo,hi);if(v<0){v=pos.len()/3;mid.put(lo,hi,v);int dx=pos[hi*3]-pos[lo*3];int dy=pos[hi*3+1]-pos[lo*3+1];int dz=pos[hi*3+2]-pos[lo*3+2];int up=(((dx*nor[hi*3]+dy*nor[hi*3+1]+dz*nor[hi*3+2])-(dx*nor[lo*3]+dy*nor[lo*3+1]+dz*nor[lo*3+2]))/8)>>14;
                     for(int c=0;c<3;c+=1){pos.push((pos[lo*3+c]+pos[hi*3+c])/2+((up*(nor[lo*3+c]+nor[hi*3+c]))>>15));rest.push((rest[lo*3+c]+rest[hi*3+c])/2);}}m.push(v);}
                 int i0=tri[t];int i1=tri[t+1];int i2=tri[t+2];put3_(t2,i0,m[0],m[2]);put3_(t2,i1,m[1],m[0]);put3_(t2,i2,m[2],m[1]);put3_(t2,m[0],m[1],m[2]);}
@@ -44,9 +44,10 @@ export struct Sewn { Cast cast;Rig fit;List<int> x;List<int> old_;List<int> rest
         size_up(o);return o;}
 }
 // Everything somebody wears, from the fitting room to the pose, and then let hang. Inner clothes first.
-export void dress_in(List<Sewn> l,Physique b,Stance to,P3 air,int frames){
+// far: seen from far off, so that a third of the work will do.
+export void dress_in(List<Sewn> l,Physique b,Stance to,P3 air,int frames,bool far){int still=70;int steps=32;if(far){still=30;steps=24;}
     Stance from=fitting_pose();Rig was=l[0].fit;for(int i=1;i<=frames;i+=1){Rig now=rigged(b,stance_between(from,to,i,frames));Felt f=under_them(b,now);for(int g=0;g<l.len();g+=1){l[g].carry(was,now);l[g].live(f,air,16,990);}was=now;
-        if(i==frames){for(int g=0;g<l.len();g+=1){for(int k=0;k<70;k+=1){l[g].live(f,air,32,988);if(g>0&&k%2==1){l[g].over(f,l[g-1].plain());}}}}}}
+        if(i==frames){for(int g=0;g<l.len();g+=1){for(int k=0;k<still;k+=1){l[g].live(f,air,steps,988);if(g>0&&k%2==1){l[g].over(f,l[g-1].plain());}}}}}}
 // What was fitted on somebody breathed out as at rest, let out or in by the breath they have now.
 export void fitted_to_breath(List<Sewn> l,Physique b,Stance p,Rig now,P3 air){if(now.air==0){return;}Rig was=rigged(b,p);Felt f=under_them(b,now);for(int g=0;g<l.len();g+=1){l[g].carry(was,now);for(int k=0;k<30;k+=1){l[g].live(f,air,32,988);if(g>0&&k%2==1){l[g].over(f,l[g-1].plain());}}}}
 export Felt under_them(Physique b,Rig now){P3 o=now.waist.o;return felt(body_clay_(b,now,false),p3(o.x-36000,o.y-40000,o.z-36000),p3(o.x+36000,o.y+34000,o.z+36000),288);}

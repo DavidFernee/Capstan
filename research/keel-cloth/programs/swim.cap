@@ -1,0 +1,25 @@
+// The swimwear of lib/swim, each on a shop's form with a different woman's measurements, before and behind; and four women at the beach.
+//   swim           swim-0.png and swim-1.png, twelve from in front; swim-3.png and swim-4.png from behind; swim-2.png, on people, over the layer that is under everything;
+//                  swim-5.png, one suit new, wet, drying and worn out
+Fabric of_the_sea(int i){
+    if(i==CLASSIC_SET){return printed(swim_knit().dyed(0xEFEAE0),OF_BANDS,24,0x22314F,0xB8412E);}if(i==HALTER_SET){return printed(swim_knit().dyed(0xEFE6D8),OF_LEAVES,46,0x2E6B4F,0xD9694A);}
+    if(i==BANDEAU_SET){return crinkle_swim().dyed(0xE0A030);}if(i==TRIANGLE_SET){return honeycomb_swim().dyed(0x3E7D5A);}if(i==SPORT_SET){return swim_knit().dyed(0x22314F);}
+    if(i==TANKINI){return printed(swim_knit().dyed(0x3A2F55),OF_BRUSH,70,0x8E5C9A,0xE39AA8);}if(i==SKIRTED_SET){return printed(swim_knit().dyed(0xDCE9EE),OF_WAVES,34,0x2B6E8F,0x86B6C9);}
+    if(i==ONE_PIECE){return ribbed_swim().dyed(0x2F6F73);}if(i==RACING){return swim_knit().dyed(0x1A2030);}if(i==POCKETED_SUIT){return printed(swim_knit().dyed(0x1E2C4A),OF_FLOWERS,54,0xF0B7A0,0xE9D8A6);}
+    if(i==MATERNITY_SET){return swim_knit().dyed(0xC8674A).spotted(0xF6E3CF,34);}return crinkle_swim().dyed(0x3B4C8C);}
+int second_of(int i){if(i==SPORT_SET){return 0xE27D3A;}if(i==CLASSIC_SET){return 0x22314F;}return -1;}
+Person swimmer(int i){Person p=person_from(1);int q=i*7%5;Build b=of_her(92+i*7%52,180+i*97%520,1540+i*61%260,24+i*17%50);if(i==POCKETED_SUIT){b=uneven_bust(b,0,100);}if(i==MATERNITY_SET){b=expecting(b,8);}if(q>9){return p;}return new Person{name:p.name,build:b,face:p.face,hair:p.hair,wears:p.wears,feels:p.feels};}
+Build of_her(int fat,int bust,int tall,int age){return build_(tall,100,99,97+m_max(fat-110,0)/8,104+m_max(fat-100,0)/20,fat,96,bust,m_max(fat-100,0)*7,1,102+m_max(fat-100,0)/4,100,2,87+m_max(fat-100,0)/12,97+m_max(fat-100,0)/12,age);}
+int main(){if(let dir=host_start_directory("read,write,create")){Pixmap a1=new_pixmap(960,960);Pixmap a2=new_pixmap(960,960);Pixmap b1=new_pixmap(960,960);Pixmap b2=new_pixmap(960,960);
+    for(int i=0;i<SUITS;i+=1){Outfit o=on_a_long_form(swimmer(i));o.wear(in_two_colours(swimsuit(i,of_the_sea(i)),second_of(i),-1));List<int> j=rest_joints();o.stand(j);List<Outfit> l=new List<Outfit>();l.push(o);Stage_ s=stage_of(l);
+        Pixmap f=picture(s,fine(),look(p3(-2600,1330,800),p3(0,1170,0),138,320,480),0);Pixmap b=picture(s,fine(),look(p3(2600,1380,800),p3(0,1170,0),138,320,480),0);if(i<6){beside(a1,f,i);beside(b1,b,i);}else{beside(a2,f,i-6);beside(b2,b,i-6);}println($"{suit_of(i).name}: {suit_of(i).what_for}");}
+    if(!png_write(dir,"swim-0.png",a1)||!png_write(dir,"swim-1.png",a2)||!png_write(dir,"swim-3.png",b1)||!png_write(dir,"swim-4.png",b2)){return 1;}
+    // One suit new, fresh from the sea, a few minutes later as it dries and the salt shows, and after three hundred hours in a pool: whole, and close to.
+    Pixmap c=new_pixmap(960,960);for(int q=0;q<4;q+=1){Outfit o=on_a_long_form(swimmer(ONE_PIECE));Fabric f=printed(swim_knit().dyed(0x1E4F6E),OF_LEAVES,50,0xF1C04E,0xE8765A);if(q==3){f=after_use(f,300,40,true);}o.wear(swimsuit(ONE_PIECE,f));List<int> j=rest_joints();o.stand(j);Weather beach=fine().windy(250,300).degrees(29).humid(45).sunny(850);
+        if(q==1||q==2){o.swims(35);}if(q==2){o.soak(beach,480);}println($"{o.litres_held()} ml in it");List<Outfit> l=new List<Outfit>();l.push(o);Stage_ s=stage_of(l);Pixmap w=picture(s,fine(),look(p3(-2600,1330,800),p3(0,1170,0),138,240,480),0);Pixmap n=picture(s,fine(),look(p3(-1300,1330,520),p3(-60,1262,40),13,240,480),0);
+        for(int y=0;y<480;y+=1){for(int x=0;x<240;x+=1){c.px[y*960+q*240+x]=w.px[y*240+x];c.px[(y+480)*960+q*240+x]=n.px[y*240+x];}}}
+    if(!png_write(dir,"swim-5.png",c)){return 1;}
+    List<Outfit> all=new List<Outfit>();int who=20;for(int q=0;q<4;q+=1){who+=1;while(person_from(who).build.bust<120||person_from(who).build.age.years()>60){who+=1;}Person p=person_from(who);Look lk=plain_look();lk.bare_arms=true;lk.low_neck=true;lk.shoe=FLATS;lk.shoe_rgb=0xC9A46A;Outfit o=dressed(p,lk);int st=SPORT_SET;if(q==1){st=RACING;}if(q==2){st=SKIRTED_SET;}if(q==3){st=TANKINI;}o.wear(in_two_colours(swimsuit(st,of_the_sea(st)),second_of(st),-1));
+        List<int> j=new List<int>(54,0);int z=(q*2-3)*430;posture(p3(4,930,z),p3(-10,1384,z),0,p3(-60,860,z+260),p3(-60,860,z-260),p3(-10,90,z+110),p3(-10,90,z-110)).fit(p.build,false).solve(j,0,p.build);o.stand(j);all.push(o);}
+    if(!png_write(dir,"swim-2.png",picture(stage_of(all),fine(),look(p3(-6400,1350,1100),p3(0,880,0),300,960,720),0))){return 1;}return 0;}return 1;}
+void beside(Pixmap m,Pixmap a,int i){for(int y=0;y<480;y+=1){for(int x=0;x<320;x+=1){m.px[(i/3*480+y)*960+i%3*320+x]=a.px[y*320+x];}}}

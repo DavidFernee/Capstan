@@ -1,0 +1,53 @@
+// Keel cloth: solid. A thing nobody can go into, such as a horse with its saddle and all that is strapped on it, and legs that are solid too.
+//
+//   Solid h=...;                                   from a perch file: see lib/astride
+//   int d=h.gap(p);                                how far outside it a place is, mm; below nothing, inside
+//   Leg l=...;l.kept_out(h);                       thigh, shin and boot pushed off it until none of them is in it, and none longer or shorter
+//
+// The shape is how far out it comes from a line along its middle, at each place along and each way round, and no less than the thing itself. A limb is a row of
+// round places as thick as it is, at its joints and between; each that is in the way is pushed straight out, and takes the joints at its ends with it, by
+// the same method of positions as the cloth (Mueller and others, 2007). Legs move less than their own thickness from one look to the next, so none can jump through.
+export struct Solid { int from;int step_;int rings;int ways;int axis;List<int> out_;       // mm: the first ring, and from ring to ring, along x; height of the line; how far out, ring by ring
+    bool none_(){return self.rings<2;}
+    // Which way: round a square and not a circle, which needs no angle. 256ths of a step round.
+    int way_(int e,int z){int sum=m_abs(e)+m_abs(z);if(sum==0){return 0;}int q=e*(self.ways*64)/sum;if(z<0){q=self.ways*128-q;}return (q+self.ways*512)%(self.ways*256);}
+    // Sixteenths of a mm outside, along the line out from the middle.
+    int along_out(int x,int y,int z){int i=x-self.from*16;int wide=self.step_*16;if(i<0||i/wide+1>=self.rings){return AWAY;}int r=i/wide;int f=(i%wide)*256/wide;int e=y-self.axis*16;int q=self.way_(e,z);int g=q/256;int h=q%256;int k=(g+1)%self.ways;List<int> o=self.out_;int w=self.ways;
+        int a=o[r*w+g]*(256-h)+o[r*w+k]*h;int b=o[r*w+w+g]*(256-h)+o[r*w+w+k]*h;return m_isqrt(e*e+z*z)-(a*(256-f)+b*f)/65536;}
+    // And straight out from the surface: p.x p.y p.z which way that is, 16384ths, and how far.
+    int straight_out(P3 p,P3 n){int x=p.x;int y=p.y;int z=p.z;int g=self.along_out(x,y,z);n.x=0;n.y=0;n.z=0;if(g>=6400){return g;}int h=192;int a=self.along_out(x+h,y,z);int b=self.along_out(x-h,y,z);if(a==AWAY||b==AWAY){a=0;b=0;}int u=self.along_out(x,y+h,z)-self.along_out(x,y-h,z);int v=self.along_out(x,y,z+h)-self.along_out(x,y,z-h);int dx=a-b;
+        int l=m_max(m_isqrt(dx*dx+u*u+v*v),1);n.x=dx*16384/l;n.y=u*16384/l;n.z=v*16384/l;return g*(h*2)/m_max(l,h*2);}
+    int gap(P3 p){if(self.none_()){return 10000;}return self.straight_out(p3(p.x*16,p.y*16,p.z*16),p3(0,0,0))/16;}
+}
+const int AWAY=1<<20;
+export Solid nothing_there(){return new Solid{from:0,step_:1,rings:0,ways:4,axis:0,out_:new List<int>()};}
+// How far flesh and cloth give against it, mm. A thigh spreads on a saddle; a shin and a boot hardly do.
+export const int THIGH_GIVES=22;export const int SHIN_GIVES=10;export const int BOOT_GIVES=6;
+const int BALLS=16;
+export struct Leg { P3 hip;P3 knee;P3 ankle;P3 toe;int upper;int lower;int foot;int thick;     // sixteenths of a mm; lengths too
+    // The round places a leg is made of: between which joints (0 hip, 1 knee, 2 ankle), how far along, 1000ths, how thick, and how much of that may be pressed in.
+    P3 joint(int k){if(k==0){return self.hip;}if(k==1){return self.knee;}if(k==2){return self.ankle;}return self.toe;}
+    int from_joint(int i){if(i<5){return 0;}if(i<11){return 1;}return 2;}
+    int far_along(int i){if(i<5){return 520+i*120;}if(i<11){return (i-4)*160;}return -330+(i-11)*332;}
+    int round_(int i){if(i<5){return self.thick*(57-i*2)/100;}if(i<11){return 47-(i-5)*2;}if(i==11){return 36;}return 42;}
+    int gives(int i){if(i<5){return THIGH_GIVES;}if(i<11){return SHIN_GIVES;}return BOOT_GIVES;}
+    P3 ball_at(int i){int k=self.from_joint(i);P3 a=self.joint(k);P3 b=self.joint(k+1);int f=self.far_along(i);int low=0;if(i>=11){low=BOOT_LOW;}return p3(a.x+(b.x-a.x)*f/1000,a.y+(b.y-a.y)*f/1000-low,a.z+(b.z-a.z)*f/1000);}
+    // The deepest any of it is, mm, beyond what flesh gives.
+    int into(Solid s){if(s.none_()){return 0;}int most=0;P3 n=p3(0,0,0);for(int i=0;i<BALLS;i+=1){most=m_max(most,self.round_(i)-self.gives(i)-s.straight_out(self.ball_at(i),n)/16);}return most;}
+    // The same without the boot.
+    int bones_into(Solid s){if(s.none_()){return 0;}int most=0;P3 n=p3(0,0,0);for(int i=0;i<11;i+=1){most=m_max(most,self.round_(i)-self.gives(i)-s.straight_out(self.ball_at(i),n)/16);}return most;}
+    // The knee put where thigh and shin are as long as they should be, on the side it is on already, with hip and ankle left where they are.
+    void bent_between(){P3 d=p_sub(self.ankle,self.hip);int far=m_clamp(m_len(d),m_abs(self.upper-self.lower)+16,self.upper+self.lower-16);d=p_unit(d);P3 e=p_sub(self.knee,self.hip);int c=(e.x*d.x+e.y*d.y+e.z*d.z)/16384;P3 u=p_unit(p3(e.x-d.x*c/16384,e.y-d.y*c/16384,e.z-d.z*c/16384));
+        int along=(self.upper*self.upper-self.lower*self.lower+far*far)/(2*far);int out_=m_isqrt(m_max(self.upper*self.upper-along*along,0));P3 h=self.hip;self.knee=p3(h.x+d.x*along/16384+u.x*out_/16384,h.y+d.y*along/16384+u.y*out_/16384,h.z+d.z*along/16384+u.z*out_/16384);}
+    void lengths(){self.knee=held_at(self.hip,self.knee,self.upper);self.ankle=held_at(self.knee,self.ankle,self.lower);self.toe=held_at(self.ankle,self.toe,self.foot);}
+    // Off it, by as little as will do. How far in it still is, which is nothing unless there is nowhere for a leg from that hip to go.
+    int kept_out(Solid s){
+        if(s.none_()){return 0;}P3 n=p3(0,0,0);self.lengths();
+        for(int turn_=0;turn_<TURNS;turn_+=1){bool touched=false;
+            for(int i=0;i<BALLS;i+=1){P3 c=self.ball_at(i);int in_=(self.round_(i)-self.gives(i))*16+4-s.straight_out(c,n);if(in_<=0){continue;}touched=true;int k=self.from_joint(i);int f=self.far_along(i);int wa=1000-f;int wb=f;if(k==0){wa=0;}int sum=m_max((wa*wa+wb*wb)/1000,1);
+                P3 a=self.joint(k);P3 b=self.joint(k+1);int pa=in_*wa/sum;int pb=in_*wb/sum;if(k>0){a.x+=n.x*pa/16384;a.y+=n.y*pa/16384;a.z+=n.z*pa/16384;}b.x+=n.x*pb/16384;b.y+=n.y*pb/16384;b.z+=n.z*pb/16384;}
+            self.lengths();if(!touched){break;}}
+        return self.into(s);}
+}
+const int TURNS=80;const int BOOT_LOW=26*16;
+P3 held_at(P3 a,P3 b,int far){P3 d=p_sub(b,a);int l=m_max(m_len(d),1);return p3(a.x+d.x*far/l,a.y+d.y*far/l,a.z+d.z*far/l);}

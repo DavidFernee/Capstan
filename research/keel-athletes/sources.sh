@@ -15,9 +15,9 @@ without() { kept_=""; for f in $PHOTO; do case " $1 " in *" $(basename "$f" .cap
 # The same with nobody's hair, for a program that dresses people and draws none of them.
 hairless() { bald_=""; for f in $(without "$1 weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; */barber.cap) ;; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
 # Only what moves somebody: the bones, the hands that hold things, breath and every movement, and no flesh, face, hair or clothes. For a program that measures and draws nobody.
-MOVING=$(without "viewing measured settle relief face png neck swell flesh touch ear visage feeling folk crowd head belly tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts felt tailor shod oval person borne tape outline scenes anyone likeness")
+MOVING=$(without "viewing measured settle relief face png neck swell flesh touch ear visage feeling folk crowd head belly tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts felt tailor shod oval person borne tape outline viewing scenes anyone likeness")
 # Bodies and faces with no hair or clothes on: for measuring or looking at the shape of somebody.
-BODIES=$(without "viewing relief face touch feeling weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber tailor shod oval gait gear person borne holding three sports scenes anyone likeness")
+BODIES=$(without "viewing relief face touch feeling weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber tailor shod oval gait gear person borne holding three sports viewing scenes anyone likeness")
 # Whole people, dressed, in the poses of plays.cap and not the measured movements.
 DRESSED=$(without "touch feeling crowd gait outline holding three sports")
 FOOTWORK="$N/lib/footwork.cap $N/lib/bearing.cap $N/lib/rising.cap $N/lib/errand.cap"                                           # going along any path, facing any way: after any of these
@@ -34,5 +34,12 @@ MATCHES="$(without "scenes likeness feeling crowd tape outline touch borne") $N/
 TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"
 TRAINED="$(without "viewing outline scenes anyone likeness crowd feeling tape oval touch borne") $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
 SKILLED="$MOVING $TRAINING"                                           # the same, for a program that draws nobody
+# People alone, for the largest programs: without the one person shaped on somebody real, who with hair and hands takes a match past the compiler's limit on size.
+LEAN_=""; for f in $PHOTO; do case "$f" in */likeness.cap) ;; *) LEAN_="$LEAN_ $f";; esac; done
+# Keel football's match: its sides, and players written out for a stadium.
+SQUAD_=""; for f in $LEAN_; do case "$f" in */lib/outline.cap|*/lib/tape.cap|*/lib/touch.cap|*/lib/scenes.cap|*/shroud/png.cap|*/lib/easel.cap) ;; *) SQUAD_="$SQUAD_ $f";; esac; done      # without what a match never asks of its players: all of it is more than the compiler takes
+MATCH_="$SQUAD_ $TRAINING $N/lib/carry.cap $N/football/moves/form.cap $N/football/moves/play.cap $N/football/moves/kicks.cap $N/football/moves/against.cap $N/football/moves/signals.cap $N/football/moves/taken.cap $N/football/moves/footy.cap $N/football/match/theirs.cap $N/football/match/squad.cap $N/football/match/footing.cap"
+MOVER_=""; for f in $MATCH_; do case "$f" in */lib/feeling.cap|*/keel-visage/lib/crowd.cap|*/lib/oval.cap|*/lib/viewing.cap|*/training/breathing.cap|*/lib/anyone.cap) ;; *) MOVER_="$MOVER_ $f";; esac; done; MOVER_="$MOVER_ $N/crowd/lib/bundle.cap"                                # the same players written out with their bones, to be moved
+CROWD="$N/lib/carry.cap $N/crowd/lib/fan.cap $N/crowd/lib/bundle.cap $N/crowd/lib/flock.cap"      # who comes to watch, written out the same way: after $LEAN_
 K_=research/keel-k7/lib; AIR="$K_/materials/materials.cap $K_/core/noise.cap $K_/core/mesh.cap $N/lib/lungs.cap"                  # lungs by themselves, for whoever plays an instrument and needs no body
 RECORDED="$N/lib/recording.cap"                                          # a movement in a file of 81 columns kept to what a body can do, for whoever sends one out: after any of these that has holding

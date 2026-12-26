@@ -1,0 +1,107 @@
+// Keel Football: form. How a move is put together: legs and arms by angles, hands put to a ball, and where the ball is all the while.
+//
+//   Footy f=footy(FOOTY_DROP_PUNT);   Played g=footy_played(b,f);      a move, worked out for one body
+//   Stance p=footy_at(b,f,g,ms);      BallAt o=footy_ball(b,f,g,ms);    her, and the ball, at a moment
+//
+// A move is an athletes' Movement (lib/moves), so it fits any body, joins on to any other, and can be drawn as those are. +Z is the way she
+// faces, +X her left. Hands are not guessed at: the ball is given a place before her chest and the arms are bent until the palms are on it.
+export const int BALL_NONE=0;export const int BALL_BOTH=1;export const int BALL_LEFT=2;export const int BALL_RIGHT=3;export const int BALL_LOOSE=4;export const int BALL_COMING=5;export const int BALL_AWAY=6;export const int BALL_DROPPED=7;export const int BALL_BOUNCED=8;
+// What the ball does from a time on. going: mm a second, as it leaves or as it arrives; spin: degrees a second end over end, back towards her if more than nought.
+export struct Spell { int at;int how;P3 going;int spin; }
+// How a move begins and ends, so that one can be run into another; and who else is in it.
+export struct Footy { Movement m;List<Spell> ball;P3 axis;List<int> path;       // axis: the way the ball is long while it is held; path: time, how high her hips are and how far on, thousandths of her height, for moves that go to ground
+    int sets_out;int ends;int with_her;P3 she_stands;int turned;int ratio;                 // FROM_...; FROM_...; the move somebody else makes at the same time, or -1; where that one's hips begin from this one's, mm; and turned how far round, degrees; ratio: how much faster than the foot or fist the ball leaves, thousandths
+    void ball_(int at,int how){self.ball.push(new Spell{at:at,how:how,going:p3(0,0,0),spin:0});}
+    void ball_goes(int at,int how,int x,int y,int z,int spin){self.ball.push(new Spell{at:at,how:how,going:p3(x,y,z),spin:spin});}
+    // hips at `high` thousandths of her height, `on` thousandths of it further on than where she began
+    void hips(int at,int high,int on){self.path.push(at);self.path.push(high);self.path.push(on);}
+    Spell spell(int ms){Spell s=self.ball[0];for(int i=0;i<self.ball.len();i+=1){if(self.ball[i].at<=ms){s=self.ball[i];}}return s;}
+    int until_(int ms){for(int i=0;i<self.ball.len();i+=1){if(self.ball[i].at>ms){return self.ball[i].at;}}return self.m.lasts();}
+}
+export const int FROM_STANDING=0;export const int FROM_JOG=1;export const int FROM_RUN=2;export const int FROM_GROUND=3;export const int FROM_HOLD=4;   // FROM_RUN: right foot landing, as stride_(0)
+export Footy footy_(Movement m,int from_,int to){return new Footy{m:m,ball:new List<Spell>(),axis:p3(0,WHOLE*8/10,-WHOLE/3),path:new List<int>(),sets_out:from_,ends:to,with_her:-1,she_stands:p3(0,0,0),turned:0,ratio:1200};}
+// How the ball leaves when it is struck at a speed, mm a second: a stronger leg kicks further, and the same way.
+export P3 ball_leaves(Footy f,int speed){P3 v=p3(0,0,0);for(int i=0;i<f.ball.len();i+=1){if(f.ball[i].how==BALL_AWAY){v=f.ball[i].going;}}int l=m_max(whole_root_(v.x*v.x+v.y*v.y+v.z*v.z),1);int k=speed*f.ratio/1000;return p3(v.x*k/l,v.y*k/l,v.z*k/l);}
+// ---- the women's ball: size 4, 690 mm round the long way and 530 the short (the maker's size chart)
+export const int OVAL_RAD=84;export const int OVAL_HALF=132;                     // half its thickness and half its length, mm
+// ---- limbs by angles
+int si_(int deg){return turn_sine_(deg*WHOLE_TURN/360)>>10;}
+int co_(int deg){return turn_cosine_(deg*WHOLE_TURN/360)>>10;}
+// A leg: how far the thigh is swung forward from straight down, how far the knee is bent, and how far the toes are up from level, degrees; out: how far it is spread, hundredths.
+export void leg_(Stance p,int s,int thigh,int knee,int toes,int out){int a=1-2*s;int k=thigh-knee;p.thigh(s,a*out*10,-co_(thigh),si_(thigh));p.shin(s,a*out*4,-co_(k),si_(k));p.foot(s,a*90,si_(toes),co_(toes));p.knee(s,a*60,0,1000);}
+// An arm: how far the upper arm is swung forward from straight down, how far the elbow is bent; out and in: how far the upper arm is spread and the forearm turned in, hundredths; curl: thousandths.
+export void armed_(Stance p,int s,int raise,int elbow,int out,int in_,int curl){int a=1-2*s;int k=raise+elbow;p.upper_arm(s,a*out*10,-co_(raise),si_(raise));p.forearm(s,-a*in_*10,-co_(k),si_(k));p.hand(s,-a*in_*10,-co_(k),si_(k));p.palm(s,-a*1000,0,-a*in_);p.fingers(s,curl,120,curl*6/10);}
+export void trunk(Stance p,int py,int pl,int pr,int cy,int cl,int cr,int hy,int hl){p.pelvis(py,pl,pr);p.chest(cy,cl,cr);p.head(hy,hl,0);}
+export P3 way(int x,int y,int z){return one_long(p3(x*1000,y*1000,z*1000));}
+P3 mixed_(P3 a,int i,P3 b,int j){return p3((a.x*(i>>4)+b.x*(j>>4))>>16,(a.y*(i>>4)+b.y*(j>>4))>>16,(a.z*(i>>4)+b.z*(j>>4))>>16);}
+// ---- hands to a place
+// The body arms are bent for: a woman of 1680 mm. A pose is only ways, so it goes on to any other.
+export Physique drawn_for(){return adult_of(Grown.Woman,1680,66,25).trained(760);}
+// Bends one arm so that the middle of its palm is at `to` (1/32 mm, from where the pose has the hips), the palm facing `face` and the fingers along `along`. Gives how far short it falls, mm.
+export int palm_to(Physique b,Stance p,int s,P3 to,P3 face,P3 along){int per=PER_MM*(b.tall*1000/1750)/1000;int side=1-2*s;int w=dot_(face,along);P3 f=one_long(p3(along.x-((face.x*w)>>20),along.y-((face.y*w)>>20),along.z-((face.z*w)>>20)));int short=0;
+    for(int k=0;k<6;k+=1){Rig r=boned(b,p);At_ c=r.chest;P3 hint=one_long(p3((c.x.x>>10)*side*600-(c.y.x>>10)*700-(c.z.x>>10)*300,(c.x.y>>10)*side*600-(c.y.y>>10)*700-(c.z.y>>10)*300,(c.x.z>>10)*side*600-(c.y.z>>10)*700-(c.z.z>>10)*300));
+        P3 so=r.upper[s].o;P3 wr=along_by(along_by(to,f,-80*per),face,-15*per);P3 v=less(wr,so);int d=m_max(whole_root_(v.x*v.x+v.y*v.y+v.z*v.z),1);int most=(r.arm+r.forearm)*994/1000;short=m_max(d-most,0)/PER_MM;d=m_clamp(d,m_abs(r.arm-r.forearm)+20*PER_MM,most);P3 u=one_long(v);
+        int g=(r.arm*r.arm-r.forearm*r.forearm+d*d)/(2*d);int h=whole_root_(m_max(r.arm*r.arm-g*g,0));int e=dot_(hint,u);P3 q=one_long(p3(hint.x-((u.x*e)>>20),hint.y-((u.y*e)>>20),hint.z-((u.z*e)>>20)));P3 el=p3(((u.x*g)>>20)+((q.x*h)>>20),((u.y*g)>>20)+((q.y*h)>>20),((u.z*g)>>20)+((q.z*h)>>20));P3 fo=p3(((u.x*d)>>20)-el.x,((u.y*d)>>20)-el.y,((u.z*d)>>20)-el.z);
+        p.upper_arm(s,el.x/16,el.y/16,el.z/16);p.forearm(s,fo.x/16,fo.y/16,fo.z/16);p.hand(s,f.x>>10,f.y>>10,f.z>>10);p.palm(s,face.x>>10,face.y>>10,face.z>>10);}
+    return short;}
+// A place before her chest, mm for a body of 1750 mm from between the shoulders: to her left, up, and forward, as the chest is turned.
+export P3 before_chest(Physique b,Rig r,int x,int y,int z){int k=b.tall*PER_MM/1750;P3 m=mid_shoulders(b,r);At_ c=r.chest;return p3(m.x+((c.x.x*x+c.y.x*y+c.z.x*z)>>20)*k,m.y+((c.x.y*x+c.y.y*y+c.z.y*z)>>20)*k,m.z+((c.x.z*x+c.y.z*y+c.z.z*z)>>20)*k);}
+// Both hands to a ball at a place before her chest, one to either side; behind: how far round to the back of it, degrees; fingers: which way they point, in the world.
+export int grips(Stance p,int x,int y,int z,int behind,P3 fingers,int curl){Physique b=drawn_for();Rig r=boned(b,p);P3 c=before_chest(b,r,x,y,z);int off=0;for(int s=0;s<2;s+=1){off=m_max(off,one_hand(p,s,c,behind,fingers,curl));}return off;}
+int one_hand(Stance p,int s,P3 c,int behind,P3 fingers,int curl){Physique b=drawn_for();Rig r=boned(b,p);int a=1-2*s;P3 l=r.chest.x;int w=dot_(l,fingers);l=one_long(p3(l.x-((fingers.x*w)>>20),l.y-((fingers.y*w)>>20),l.z-((fingers.z*w)>>20)));P3 f=across_both(l,fingers);if(dot_(f,r.chest.z)<0){f=less_(f);}
+    P3 out=one_long(mixed_(l,a*co_(behind)*1024,f,-1024*si_(behind)));int off=palm_to(b,p,s,along_by(c,out,OVAL_RAD*PER_MM),less_(out),fingers);p.fingers(s,curl,360,curl/3);return off;}
+// Both hands to a ball on the ground: to her left of the hips and ahead of them, mm for a body of 1750 mm.
+export int grips_low(Stance p,int x,int z,int behind,P3 fingers,int curl){Physique b=drawn_for();Rig r=boned(b,p);int k=b.tall*PER_MM/1750;int low=1<<40;for(int s=0;s<2;s+=1){low=m_min(low,m_min(r.foot[s].put(0,-46*k*1750/1000,-60*k).y,r.foot[s].put(0,-46*k*1750/1000,180*k).y));}P3 c=p3(r.pelvis.o.x+x*k,low+OVAL_RAD*PER_MM+10*PER_MM,r.pelvis.o.z+z*k);int off=0;for(int s=0;s<2;s+=1){off=m_max(off,one_hand(p,s,c,behind,fingers,curl));}return off;}
+// One hand under a ball, or on it: face is which way the palm looks.
+export int cups(Stance p,int s,int x,int y,int z,P3 face,P3 fingers,int curl){Physique b=drawn_for();Rig r=boned(b,p);P3 c=before_chest(b,r,x,y,z);int off=palm_to(b,p,s,along_by(c,face,-OVAL_RAD*PER_MM),face,fingers);p.fingers(s,curl,300,curl/3);return off;}
+// A hand to a bare place, a fist if curl is 1000.
+export int puts(Stance p,int s,int x,int y,int z,P3 face,P3 fingers,int curl){Physique b=drawn_for();Rig r=boned(b,p);int off=palm_to(b,p,s,before_chest(b,r,x,y,z),face,fingers);p.fingers(s,curl,120,curl*8/10);return off;}
+// ---- running, whose six beats every move on the run is made from: 0 right foot lands, 1 over it, 2 in the air, 3 left foot lands, 4 over it, 5 in the air
+export Stance stride_(int k){Movement m=run_cycle();return m.l[k%6].s;}
+export int stride_on(int k){k=k%6;if(k<2){return RIGHT_SIDE;}if(k==2||k==5){return IN_AIR;}return LEFT_SIDE;}
+// The whole of a pose turned about the upright, degrees to her left: limbs and all.
+export Stance turned_round(Stance a,int deg){Stance p=standing_pose();int s=turn_sine_(deg*WHOLE_TURN/360);int c=turn_cosine_(deg*WHOLE_TURN/360);for(int i=0;i<a.n.len();i+=1){p.n[i]=a.n[i];}p.up=a.up;p.on=a.on;for(int k=0;k<3;k+=1){p.n[3+k*3]=a.n[3+k*3]+deg;}
+    for(int h=0;h<2;h+=1){for(int k=0;k<9;k+=1){if(k==7){continue;}int o=12+h*27+k*3;int x=a.n[o];int z=a.n[o+2];p.n[o]=(x*c+z*s)>>20;p.n[o+2]=(z*c-x*s)>>20;}}return p;}
+// ---- a move on one body
+// As `played`, but where a move goes to ground the hips follow its path, since no foot is carrying her.
+export Played footy_played(Physique b,Footy f){Played g=played(b,f.m);List<int> l=f.path;int n=l.len()/3;if(n<2){return g;}int h=b.tall*PER_MM/1000;int first=l[0]/g.step;P3 from_=g.hips[m_min(first,g.hips.len()-1)];int y0=from_.y-l[1]*h;
+    for(int i=first;i<g.hips.len();i+=1){int t=i*g.step;int k=0;while(k<n-2&&l[k*3+3]<=t){k+=1;}int a=m_max(k-1,0);int d=m_min(k+2,n-1);int y=eased_(l[a*3+1]*h,l[k*3+1]*h,l[k*3+4]*h,l[d*3+1]*h,l[a*3],l[k*3],l[k*3+3],l[d*3],t);int z=eased_(l[a*3+2]*h,l[k*3+2]*h,l[k*3+5]*h,l[d*3+2]*h,l[a*3],l[k*3],l[k*3+3],l[d*3],t);
+        int fade=m_clamp(1000-(t-l[0])*1000/200,0,1000);g.hips[i]=p3(from_.x,m_max(y+y0*fade/1000,90*PER_MM),from_.z+z-l[2]*h);}return g;}
+// Where a ball held so is: by the hands that have it.
+P3 in_hands_(Physique b,Rig r,int how){int per=PER_MM*(b.tall*1000/1750)/1000;P3 l=r.hand[0].put(-(15*per+OVAL_RAD*PER_MM),-80*per,0);P3 q=r.hand[1].put(15*per+OVAL_RAD*PER_MM,-80*per,0);if(how==BALL_LEFT){return l;}if(how==BALL_RIGHT){return q;}return p3((l.x+q.x)/2,(l.y+q.y)/2,(l.z+q.z)/2);}
+// The ball at a moment: its middle, 1/32 mm; the way it is long; how fast it goes, mm a second. shown: whether there is one.
+export struct BallAt { bool shown;P3 place;P3 along;P3 going;int spin;int how; }
+export BallAt footy_ball(Physique b,Footy f,Played g,int ms){Spell s=f.spell(ms);P3 o=p3(0,0,0);if(s.how==BALL_NONE){return new BallAt{shown:false,place:o,along:f.axis,going:o,spin:0,how:s.how};}
+    P3 c=ball_place_(b,f,g,s,ms);int other=ms+10;if(other>=f.until_(ms)){other=m_max(ms-10,s.at);}P3 q=ball_place_(b,f,g,s,other);int t=other-ms;P3 v=o;if(t!=0){v=p3((q.x-c.x)*1000/t/PER_MM,(q.y-c.y)*1000/t/PER_MM,(q.z-c.z)*1000/t/PER_MM);}
+    int turned_=0;if(s.how==BALL_COMING||s.how==BALL_LOOSE){turned_=-s.spin*(f.until_(ms)-ms)/1000;}else if(s.how>BALL_RIGHT){turned_=s.spin*(ms-s.at)/1000;}
+    P3 x=f.axis;if(turned_!=0){int si=turn_sine_((turned_%360)*WHOLE_TURN/360);int co=turn_cosine_((turned_%360)*WHOLE_TURN/360);x=p3(x.x,(x.y*(co>>4)+x.z*(si>>4))>>16,(x.z*(co>>4)-x.y*(si>>4))>>16);}
+    return new BallAt{shown:true,place:c,along:x,going:v,spin:s.spin,how:s.how};}
+P3 ball_place_(Physique b,Footy f,Played g,Spell s,int ms){int e=f.until_(ms);P3 c=held_at_(b,g,m_min(s.how,BALL_RIGHT),ms);
+    // From both hands to one, or back: it is passed over a twelfth of a second, not let jump.
+    if(s.how<=BALL_RIGHT){if(ms-s.at<HANDED_OVER&&s.at>0){Spell w=f.spell(s.at-1);if(w.how<=BALL_RIGHT&&w.how!=BALL_NONE){P3 a=held_at_(b,g,w.how,ms);int k=(ms-s.at)*1024/HANDED_OVER;c=partly_to(a,c,((3*k*k)>>10)-((2*k*k/1024*k)>>10));}}}
+    if(s.how==BALL_AWAY){int t=ms-s.at;P3 a=left_at_(b,f,g,s.at);c=p3(a.x+s.going.x*t/1000*PER_MM,a.y+s.going.y*t/1000*PER_MM-EARTH*PER_MM/2000*t/1000*t,a.z+s.going.z*t/1000*PER_MM);}
+    if(s.how==BALL_COMING||s.how==BALL_LOOSE){int t=e-ms;Spell n=f.spell(e);P3 a=held_at_(b,g,n.how,e);if(n.how>BALL_RIGHT){a=left_at_(b,f,g,e);}int fall=EARTH;if(s.how==BALL_LOOSE){fall=0;}c=p3(a.x-s.going.x*t/1000*PER_MM,a.y-s.going.y*t/1000*PER_MM-fall*PER_MM/2000*t/1000*t,a.z-s.going.z*t/1000*PER_MM);}
+    // Let fall on to the boot, or struck to the ground and back: between two places that are known, as the earth pulls.
+    if(s.how==BALL_DROPPED){c=thrown_on_(left_at_(b,f,g,s.at),met_by_boot(b,g,e),ms-s.at,e-s.at);}
+    if(s.how==BALL_BOUNCED){int t=ms-s.at;int all_=e-s.at;P3 a=left_at_(b,f,g,s.at);P3 h=held_at_(b,g,f.spell(e).how,e);int hit=all_*36/100;P3 d=p3(a.x+(h.x-a.x)*36/100,OVAL_RAD*PER_MM+8*PER_MM,g.hip_at(s.at+hit).z+720*b.tall/1750*PER_MM);if(t<hit){c=thrown_on_(a,d,t,hit);}else{c=thrown_on_(d,h,t-hit,all_-hit);}}
+    return p3(c.x,m_max(c.y,OVAL_RAD*PER_MM),c.z);}
+const int HANDED_OVER=80;                                                       // ms
+// Her, at a moment, with her hands really on the ball: a move is drawn for one body, and on a longer or a shorter arm, or between two beats, the palms would come
+// a little away. Use this and not g.at when the ball is to be seen.
+export Stance footy_at(Physique b,Footy f,Played g,int ms){Stance p=g.at(b,ms);Spell s=f.spell(ms);if(s.how==BALL_NONE||s.how>BALL_RIGHT){return p;}BallAt o=footy_ball(b,f,g,ms);Rig r=boned(b,p);int per=PER_MM*(b.tall*1000/1750)/1000;
+    for(int k=0;k<2;k+=1){if(s.how==BALL_LEFT+1-k){continue;}P3 v=less(r.hand[k].put((2*k-1)*15*per,-80*per,0),o.place);P3 out=one_long(v);int reach=ball_reach_(o.along,out);int since=ms-s.at;if(since<HANDED_OVER){reach=OVAL_RAD*PER_MM+(reach-OVAL_RAD*PER_MM)*since/HANDED_OVER;}palm_to(b,p,k,along_by(o.place,out,reach),less_(out),less_(r.hand[k].y));}return p;}
+// How far it is from the middle of the ball to its skin, some way out.
+int ball_reach_(P3 along,P3 out){int c=dot_(one_long(along),out)>>10;int cc=c*c;int ss=1048576-cc;return OVAL_RAD*OVAL_HALF*PER_MM/m_max(whole_root_((cc*OVAL_RAD*OVAL_RAD+ss*OVAL_HALF*OVAL_HALF)>>20),1);}
+P3 thrown_on_(P3 a,P3 c,int t,int all_){all_=m_max(all_,1);return p3(a.x+(c.x-a.x)*t/all_,a.y+(c.y-a.y)*t/all_+EARTH*PER_MM/2000*t/1000*(all_-t),a.z+(c.z-a.z)*t/all_);}
+export P3 held_at_(Physique b,Played g,int how,int ms){return in_hands_(b,boned(b,g.at(b,ms)),how);}
+P3 left_at_(Physique b,Footy f,Played g,int ms){int before=m_max(ms-1,0);Spell s=f.spell(before);if(s.how==BALL_DROPPED||s.how==BALL_LOOSE){return met_by_boot(b,g,ms);}if(s.how==BALL_COMING){return met_by_fist(b,g,ms);}int how=s.how;if(how>BALL_RIGHT||how==BALL_NONE){how=BALL_RIGHT;}return held_at_(b,g,how,ms);}
+// Off the laces of the boot, a hand's breadth up from the toes.
+export P3 met_by_boot(Physique b,Played g,int ms){int per=PER_MM*(b.tall*1000/1750)/1000;Rig r=boned(b,g.at(b,ms));int s=g.m.limb;return r.foot[s].put(0,30*per+OVAL_RAD*PER_MM,95*per);}
+P3 met_by_fist(Physique b,Played g,int ms){int per=PER_MM*(b.tall*1000/1750)/1000;Rig r=boned(b,g.at(b,ms));int s=g.m.limb;return along_by(r.hand[s].put(0,-95*per,0),p3(0,0,WHOLE),OVAL_RAD*PER_MM);}
+// ---- nothing goes through anything
+export int long_(P3 a){return whole_root_(a.x*a.x+a.y*a.y+a.z*a.z);}
+// How far a place is from the straight line between two others.
+export int off_bar_(P3 o,P3 a,P3 b){P3 v=less(b,a);P3 w=less(o,a);int vv=(v.x*v.x+v.y*v.y+v.z*v.z)>>10;int t=m_clamp((w.x*v.x+w.y*v.y+w.z*v.z)/m_max(vv,1),0,1024);return long_(p3(w.x-v.x*t/1024,w.y-v.y*t/1024,w.z-v.z*t/1024));}
+// How far the ball is from a player, 1/32 mm: less than nought if it is in her. `bar`: an arm not to count, since it is the one that hits it, or -1; 2 for neither arm, when she is holding it.
+export int clear_of(Physique b,Stance p,P3 hips,P3 ball,int bar){Rig r=boned(b,p);P3 d=less(hips,r.pelvis.o);P3 o=less(ball,d);int k=b.tall*PER_MM/1750;int l=long_(less(o,r.head.o))-100*k;l=m_min(l,off_bar_(o,r.pelvis.o,r.chest.o)-125*k);l=m_min(l,off_bar_(o,r.chest.o,r.chest.put(0,250*k,0))-115*k);
+    for(int s=0;s<2;s+=1){l=m_min(l,off_bar_(o,r.thigh[s].o,r.shin[s].o)-75*k);l=m_min(l,off_bar_(o,r.shin[s].o,r.foot[s].o)-50*k);l=m_min(l,off_bar_(o,r.foot[s].o,r.foot[s].put(0,-50*k,150*k))-40*k);if(s!=bar&&bar!=2){l=m_min(l,off_bar_(o,r.upper[s].o,r.fore[s].o)-45*k);l=m_min(l,off_bar_(o,r.fore[s].o,r.hand[s].put(0,-150*k,0))-38*k);}}return l-OVAL_RAD*PER_MM;}

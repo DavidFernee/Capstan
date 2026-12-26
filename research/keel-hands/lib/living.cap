@@ -30,9 +30,9 @@ export struct Free_ { int mass;int about;int along_;int half_long;P3 speed;P3 sp
 // a: its middle; along: the way it is long, one long; r: half its thickness.
 export Held_ held_ball(P3 middle_,P3 along,int r,Free_ f){Held_ h=held_bar(middle_,along,r);h.kind=A_BALL;h.free=f;return h;}
 // How far a place is outside a round or oval ball, very nearly so close to it, and the way straight out of it there.
-export struct Off_ { int far;P3 out; }
-export Off_ off_ball(P3 middle_,P3 along,int r,int half_long,P3 p){P3 d=v_sub(p,middle_);int t=v_dot(d,along);P3 w=v_on(d,along,-t);int ir=q_div(Q_ONE,r);int il=q_div(Q_ONE,half_long);P3 k=v_on(v_by(w,ir),along,q_mul(t,il));int k0=v_len(k);P3 g=v_on(v_by(w,ir),along,q_mul3(q_mul(t,il),il,r));int k1=v_len(g);if(k1==0){return new Off_{far:-r,out:p3(Q_ONE,0,0)};}
-    return new Off_{far:q_mul(r,q_div(q_mul(k0,k0-Q_ONE),k1)),out:p3(q_div(g.x,k1),q_div(g.y,k1),q_div(g.z,k1))};}
+export struct Off_ball_ { int far;P3 out; }
+export Off_ball_ off_ball(P3 middle_,P3 along,int r,int half_long,P3 p){P3 d=v_sub(p,middle_);int t=v_dot(d,along);P3 w=v_on(d,along,-t);int ir=q_div(Q_ONE,r);int il=q_div(Q_ONE,half_long);P3 k=v_on(v_by(w,ir),along,q_mul(t,il));int k0=v_len(k);P3 g=v_on(v_by(w,ir),along,q_mul3(q_mul(t,il),il,r));int k1=v_len(g);if(k1==0){return new Off_ball_{far:-r,out:p3(Q_ONE,0,0)};}
+    return new Off_ball_{far:q_mul(r,q_div(q_mul(k0,k0-Q_ONE),k1)),out:p3(q_div(g.x,k1),q_div(g.y,k1),q_div(g.z,k1))};}
 // The ball's own weight and movement, as six more things to be found with the joints' speeds: rows BENDS to BENDS+5 of the n by n sum.
 export void loose_ball(List<int> a,List<int> r,int n,Free_ f,P3 along){int m=q_div(f.mass,TICK);int across=q_div(f.about,TICK);int more=q_div(f.along_-f.about,TICK);P3 mv=v_on(f.pull,f.speed,m);P3 iw=v_on(v_by(f.spin,across),along,q_mul(more,v_dot(along,f.spin)));int b=BENDS;
     r[b]=mv.x;r[b+1]=mv.y;r[b+2]=mv.z;r[b+3]=iw.x;r[b+4]=iw.y;r[b+5]=iw.z;for(int i=0;i<3;i+=1){a[(b+i)*n+b+i]=m;for(int j=0;j<3;j+=1){int e=q_mul3(more,axis_of(along,i),axis_of(along,j));if(i==j){e+=across;}a[(b+3+i)*n+b+3+j]=e;}}}
@@ -42,7 +42,7 @@ export void ball_columns(List<int> id,List<P3> jac,P3 d){for(int i=0;i<6;i+=1){i
 export struct Deep_ { int deep;P3 at_;P3 out; }
 export Deep_ deepest(P3 a,P3 d,int r,Held_ t,Free_ f){if(v_len(v_sub(v_on(a,d,Q_ONE/2),t.a))>f.half_long+r+v_len(d)/2+mm_(20)){return new Deep_{deep:0,at_:a,out:d};}
     int lo=0;int hi=Q_ONE;for(int i=0;i<10;i+=1){int u=lo+(hi-lo)/3;int w=hi-(hi-lo)/3;if(off_ball(t.a,t.b,t.r,f.half_long,v_on(a,d,u)).far<off_ball(t.a,t.b,t.r,f.half_long,v_on(a,d,w)).far){hi=w;}else{lo=u;}}
-    P3 x=v_on(a,d,(lo+hi)/2);Off_ o=off_ball(t.a,t.b,t.r,f.half_long,x);int deep=r-o.far;return new Deep_{deep:deep,at_:v_on(x,o.out,-r+deep/2),out:o.out};}
+    P3 x=v_on(a,d,(lo+hi)/2);Off_ball_ o=off_ball(t.a,t.b,t.r,f.half_long,x);int deep=r-o.far;return new Deep_{deep:deep,at_:v_on(x,o.out,-r+deep/2),out:o.out};}
 export Held_ held_bar(P3 a,P3 b,int r){return new Held_{kind:A_BAR,a:a,b:b,r:r,out:p3(0,0,0),across_:p3(0,0,0),half_a:0,half_b:0,rub:qn(29,100),way:p3(0,0,0),slid:0,going:0,far:0,mass:Q_ONE,weight:0,spring:0,drag:0,catch_:0,gone:false,on:0,below:0,waits:false,carried:false,free:none,push:p3(0,0,0),touch:0,hold:0};}
 export Held_ held_top(P3 middle_,P3 out,P3 long_,int half_long,int half_wide){Held_ h=held_bar(middle_,long_,0);h.kind=A_TOP;h.out=out;h.across_=v_cross(out,long_);h.half_a=half_long;h.half_b=half_wide;return h;}
 export opaque struct LivingHand { Bones b;Laid l;List<Sinew> s;List<int> q;List<int> v;List<int> told;List<int> awake;List<int> pull_;List<int> home;List<int> a_;List<int> rhs;P3 down;

@@ -1,0 +1,73 @@
+// Keel ball: balls. Three real balls, how they fly and how they come off the ground.
+//
+//   Ball b=basketball();  b.put(place);  b.going(speed);  b.live(TURF);        one millisecond
+//
+// SI units in science/real's numbers. The world: x the way the player faces, y up, z to the player's right; the ground is y=0.
+// A ball filled with air pushes back with its pressure times the area pressed flat, so how stiff it is follows from its shape and its
+// pressure, and nothing is tuned but what is lost in a bounce. An oval ball touches the ground where its shape says it must, not under
+// its middle: that is what turns it over and makes it come back or run away.
+// Where each figure is from: SOURCES.md.
+export struct Ground { string name;int rub;int keeps;int soft;P3 going;
+    // The same ground as somebody running over it sees it: it slides by underneath.
+    Ground passing(int speed){return new Ground{name:self.name,rub:self.rub,keeps:self.keeps,soft:self.soft,going:p3(-speed,0,0)};} }                  // rub: friction; keeps: thousandths of the ball's own return speed that this ground leaves it; soft: the ground's own stiffness, newtons a metre, 0 if hard
+export Ground boards(){return new Ground{name:"a wooden court",rub:qn(60,100),keeps:1000,soft:0,going:p3(0,0,0)};}
+export Ground firm_turf(){return new Ground{name:"firm turf",rub:qn(60,100),keeps:880,soft:120000*Q_ONE,going:p3(0,0,0)};}
+// A ball dropped on pitch clay in a laboratory keeps 0.3 to 0.4 of its speed (`cricket_ball`'s 0.35), but one bowled at it aslant comes up higher than that. How much was set so that at a fast
+// bowler's pace one pitching 8 m from the stumps goes just over them, since in Tests only 2 in 100 of those landing 8 to 9 m away would hit them, and 10 in 100 of those from 6 to 8.
+export Ground cricket_pitch(){return new Ground{name:"a cricket pitch",rub:qn(35,100),keeps:1450,soft:0,going:p3(0,0,0)};}
+export struct Ball { string name;int mass;int round_;int half_long;               // kilograms; half its thickness and half its length, metres
+    int about;int along_;                                                          // how hard it is to turn, across its long way and round it, kg m2
+    int air;int solid;                                                             // what it is blown up to above the air outside, pascals; or, for one that is not, how stiff it is, newtons a metre
+    int back;                                                                      // the share of its speed it keeps, dropped on something hard, 1 as Q_ONE
+    int drag;int lift;                                                             // in air: drag coefficient, and lift for each unit of spin times radius over speed
+    P3 at_;P3 speed;P3 spin;Seat_ lies;                                            // lies.y: the way it is long, or across the seam
+    int pressed;int bounces;P3 struck;bool down;int touched_ms;int hardest;P3 ground_push;
+    void put(P3 p){self.at_=p;}
+    void going(P3 v){self.speed=v;}
+    P3 along(){return self.lies.y;}
+    // How far the ground is below its middle when it just touches.
+    int reach(){int u=self.lies.y.y;return q_sqrt(q_mul(self.round_,self.round_)+q_mul(q_mul(self.half_long,self.half_long)-q_mul(self.round_,self.round_),q_mul(u,u)));}
+    // Where it touches, from its middle.
+    P3 foot(int h){P3 a=self.lies.y;int rr=q_mul(self.round_,self.round_);int more=q_mul(q_mul(self.half_long,self.half_long)-rr,a.y);return p3(-q_div(q_mul(more,a.x),h),-q_div(rr+q_mul(more,a.y),h),-q_div(q_mul(more,a.z),h));}
+    // Pressure on a flattened patch: the patch grows as the round of the ball there, which is less at the point of an oval one.
+    int stiff(int h,Ground g){int k=self.solid;if(self.air>0){int bend=q_div(q_mul3(self.round_,self.round_,self.half_long),q_mul(h,h));k=q_mul3(self.air,qn(628318,100000),bend);}if(g.soft>0){k=q_div(k,Q_ONE+q_div(k,g.soft));}return k;}
+    P3 turned_easily(P3 t){P3 a=self.lies.y;int w=v_dot(a,t);int i=q_div(Q_ONE,self.about);return v_on(v_by(t,i),a,q_mul(w,q_div(Q_ONE,self.along_)-i));}
+    // Air: it is slowed, and pushed across its way when it spins.
+    P3 air_push(P3 wind){P3 speed=v_sub(self.speed,wind);int v=far_of(speed);if(v<qn(1,10)){return p3(0,0,0);}int area=q_mul3(self.round_,self.round_,qn(314159,100000));int half=q_mul(qn(60,100),area);P3 f=v_by(speed,-q_mul3(half,self.drag,v));if(self.lift>0){f=v_add(f,v_by(v_cross(self.spin,speed),q_mul3(half,self.lift,self.round_)));}return f;}
+    void turn(int dt){P3 w=self.spin;int s=far_of(w);if(s==0){return;}P3 u=way_of(w);int an=q_mul(s,dt);self.lies.x=spun(self.lies.x,u,an);self.lies.y=v_unit(spun(self.lies.y,u,an));P3 x=v_on(self.lies.x,self.lies.y,-v_dot(self.lies.x,self.lies.y));self.lies.x=v_unit(x);self.lies.z=v_cross(self.lies.x,self.lies.y);}
+    void falls(int dt,Ground g){P3 f=self.air_push(g.going);int im=q_div(Q_ONE,self.mass);self.speed=p3(self.speed.x+q_mul3(f.x,im,dt),self.speed.y+q_mul(q_mul(f.y,im)-qn(980665,100000),dt),self.speed.z+q_mul3(f.z,im,dt));}
+    // Moves on for one millisecond at the speed it has, meeting the ground on the way.
+    void rolls_on(Ground g){int near=self.half_long+q_mul(q_abs(self.speed.y),2*TICK);int n=1;if(self.at_.y<near){n=10;if(self.solid>0){n=100;}}int dt=TICK/n;self.ground_push=p3(0,0,0);bool any=false;
+        for(int i=0;i<n;i+=1){if(n>1){any=self.meets(g,dt,n)||any;}self.at_=v_on(self.at_,self.speed,dt);self.turn(dt);}
+        if(any){if(!self.down){self.bounces+=1;self.touched_ms=0;self.hardest=0;self.struck=v_add(self.at_,self.foot(self.reach()));}self.touched_ms+=1;}self.down=any;}
+    bool meets(Ground g,int dt,int n){int h=self.reach();int deep=h-self.at_.y;if(deep<=0){return false;}P3 r=self.foot(h);P3 v=v_add(self.speed,v_cross(self.spin,r));int k=self.stiff(h,g);
+        // What is lost: a drag beside the spring, worked out from the share of speed kept (critical share z=-ln e / sqrt(pi^2+ln^2 e)). An oval ball met off its middle gives way by turning too, so what must be stopped there is less than its whole weight.
+        int e=self.back*g.keeps/1000;int l=q_ln(e);int z=q_div(-l,q_sqrt(qn(98696,10000)+q_mul(l,l)));P3 up=p3(0,Q_ONE,0);P3 tn=v_cross(r,up);int im=q_div(Q_ONE,self.mass)+v_dot(tn,self.turned_easily(tn));int m=q_div(Q_ONE,im);int c=q_mul(2*z,q_sqrt(q_mul(k,m)));
+        int f=q_mul(k,deep)-q_mul(c,v.y);if(f<=0){return true;}
+        // Rubbing: enough to stop the slide within this step if the grip allows, and no more than the grip.
+        P3 slide=p3(v.x-g.going.x,0,v.z-g.going.z);int s=far_of(slide);P3 push=p3(0,f,0);if(s>qn(1,10000)){P3 u=way_of(slide);P3 tu=v_cross(r,u);int iu=q_div(Q_ONE,self.mass)+v_dot(tu,self.turned_easily(tu));int want=q_div(q_div(s,iu),dt);int most=q_mul(g.rub,f);push=v_on(push,u,-q_min(want,most));}
+        self.speed=v_on(self.speed,push,q_div(dt,self.mass));self.spin=v_on(self.spin,self.turned_easily(v_cross(r,push)),dt);self.ground_push=p3(self.ground_push.x+push.x/n,self.ground_push.y+push.y/n,self.ground_push.z+push.z/n);self.hardest=q_max(self.hardest,f);return true;}
+    void live(Ground g){self.falls(TICK,g);self.rolls_on(g);}
+    int height(){return self.at_.y;}
+    // Another just like it, to look ahead with.
+    Ball twin(){return new Ball{name:self.name,mass:self.mass,round_:self.round_,half_long:self.half_long,about:self.about,along_:self.along_,air:self.air,solid:self.solid,back:self.back,drag:self.drag,lift:self.lift,at_:self.at_,speed:self.speed,spin:self.spin,lies:new Seat_{o:self.lies.o,x:self.lies.x,y:self.lies.y,z:self.lies.z},pressed:0,bounces:self.bounces,struck:self.struck,down:self.down,touched_ms:0,hardest:0,ground_push:p3(0,0,0)};}
+}
+// Lengths of what may be large: speeds and spins. bones' v_len is good only to a few.
+export int far_of(P3 a){int b=q_max(q_abs(a.x),q_max(q_abs(a.y),q_abs(a.z)));if(b<4*Q_ONE){return v_len(a);}return v_len(p3(a.x/4096,a.y/4096,a.z/4096))*4096;}
+export P3 way_of(P3 a){int l=far_of(a);if(l==0){return p3(0,0,0);}return p3(q_div(a.x,l),q_div(a.y,l),q_div(a.z,l));}
+// Lays an oval ball in the player's plane, its far end `nose` degrees above level, or below if less than nought.
+export void nose_at(Ball b,int nose){P3 z=p3(0,0,Q_ONE);b.lies=new Seat_{o:p3(0,0,0),x:spun(p3(0,-Q_ONE,0),z,deg_(nose)),y:spun(p3(Q_ONE,0,0),z,deg_(nose)),z:p3(0,0,Q_ONE)};}
+// A vector turned about another, one long, by an angle.
+export P3 spun(P3 a,P3 u,int an){int c=q_cos(an);int s=q_sin(an);P3 k=v_cross(u,a);return v_on(v_add(v_by(a,c),v_by(k,s)),u,q_mul(v_dot(u,a),Q_ONE-c));}
+// How hard a thin oval shell is to turn, from its weight and its shape: added up over 200 rings. Gives [across its length, round it].
+export List<int> shell(int mass,int a,int c){int sum=0;int across=0;int along_=0;for(int i=0;i<200;i+=1){int t=q_mul(qn(314159265,100000000),qn(2*i+1,400));int s=q_sin(t);int co=q_cos(t);int rad=q_mul(a,s);int y=q_mul(c,co);int slope=q_sqrt(q_mul(q_mul(a,co),q_mul(a,co))+q_mul(q_mul(c,s),q_mul(c,s)));int w=q_mul(rad,slope);sum+=w;along_+=q_mul3(w,rad,rad);across+=q_mul3(w,rad,rad)/2+q_mul3(w,y,y);}
+    List<int> l=new List<int>();l.push(q_mul(mass,q_div(across,sum)));l.push(q_mul(mass,q_div(along_,sum)));return l;}
+// Half the length of an oval ball from its two ways round, both in millimetres: Ramanujan's rule, by halves.
+export int half_long_of(int round_mm,int long_mm){int a=q_div(qn(round_mm,1000),qn(628318,100000));int lo=a;int hi=2*a;for(int i=0;i<30;i+=1){int c=(lo+hi)/2;int h=q_sqrt(q_mul(3*a+c,a+3*c));if(q_mul(qn(314159,100000),3*(a+c)-h)<qn(long_mm,1000)){lo=c;}else{hi=c;}}return lo;}
+Ball ball_(string name,int mass_g,int a,int c,int about,int along_){return new Ball{name:name,mass:qn(mass_g,1000),round_:a,half_long:c,about:about,along_:along_,air:0,solid:0,back:Q_ONE,drag:qn(50,100),lift:0,at_:p3(0,c*4,0),speed:p3(0,0,0),spin:p3(0,0,0),lies:plain_seat(),pressed:0,bounces:0,struck:p3(0,0,0),down:false,touched_ms:0,hardest:0,ground_push:p3(0,0,0)};}
+// A size 7: 750 to 770 mm round, 580 to 620 g; let fall from 1800 mm it must come back to between 1035 and 1085 (FIBA 2026).
+export Ball basketball(){int a=q_div(qn(760,1000),qn(628318,100000));List<int> i=shell(qn(600,1000),a,a);Ball b=ball_("a size 7 basketball",600,a,a,i[0],i[1]);b.air=55000*Q_ONE;b.back=qn(785,1000);b.lift=Q_ONE;return b;}
+// 720 to 730 mm the long way round and 545 to 555 the short, blown up to 69 kPa (Laws of Australian Football 2026). Its weight and its liveliness are not in the Laws.
+export Ball footy(){int a=q_div(qn(550,1000),qn(628318,100000));int c=half_long_of(550,725);List<int> i=shell(qn(460,1000),a,c);Ball b=ball_("an Australian football",460,a,c,i[0],i[1]);b.air=69000*Q_ONE;b.back=qn(72,100);return b;}
+// 156 to 163 g and 224 to 229 mm round (Laws of Cricket, 2026). It is solid, so its stiffness is that of ball and pitch together.
+export Ball cricket_ball(){int a=q_div(qn(2265,10000),qn(628318,100000));int i=q_mul3(qn(160,1000),q_mul(a,a),qn(40,100));Ball b=ball_("a cricket ball",160,a,a,i,i);b.solid=700000*Q_ONE;b.back=qn(35,100);b.drag=qn(45,100);b.lift=qn(60,100);return b;}

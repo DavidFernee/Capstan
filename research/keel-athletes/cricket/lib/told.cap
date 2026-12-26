@@ -1,0 +1,40 @@
+// Keel cricket: told. Somebody's stances, or two wickets and a ball, moment by moment, written as numbers by the program that works out a game and read again by the one that dresses people for it.
+//
+//   Told_ o=told_as(since,coarse);  o.somebody(b,look,fist,trim,pads);  o.goes(stance);  o.stands(stance,bat);  o.wicket(w);  o.ball_at(at_,lies);      written
+//   Heard_ h=heard(text);  int k=h.next();  h.stance();  h.lead();  h.physique();  h.puts(w);  if(!h.ok){...}                                           read back
+//
+// One thing to a line, its first number saying what: 1 somebody, 2 a stance their clothes pass through on the way to the first moment, 3 a stance to be seen and what is in the hands, 4 a wicket, 5 the ball in the air and the end of that moment, 6 the same with the ball in a hand.
+export const int SOMEBODY=1;export const int PASSES=2;export const int IS_SEEN=3;export const int A_WICKET=4;export const int BALL_FREE=5;export const int BALL_HELD=6;
+const int FURTHEST_=1<<40;
+export struct Told_ { int since;int coarse;string line;
+    void n_(int v){self.line=self.line+$" {v}";}
+    void p_(P3 p){self.n_(p.x);self.n_(p.y);self.n_(p.z);}
+    void s_(Stance a){for(int i=0;i<a.n.len();i+=1){self.n_(a.n[i]);}self.n_(a.up);self.n_(a.on);}
+    void seat_(Seat_ a){self.p_(a.x);self.p_(a.y);self.p_(a.z);}
+    void starts_(int k){self.line=$"{k}";}
+    void ends_(){println(self.line);}
+    // look, trim, pads, fist: as lib/whites has them.
+    void somebody(Physique b,int look,Stance? fist,int trim,int pads){self.starts_(SOMEBODY);self.n_(self.since);self.n_(self.coarse);self.n_(look);self.n_(trim);self.n_(pads);
+        if(b.woman){self.n_(1);}else{self.n_(0);}self.n_(b.tall);self.n_(b.weight);self.n_(b.age.years());self.n_(b.muscle);self.n_(b.fat);self.n_(b.shoulder);self.n_(b.hip);self.n_(b.legs);self.n_(b.head);self.n_(b.melanin);self.n_(b.stout);self.n_(b.shares.len());for(int i=0;i<b.shares.len();i+=1){self.n_(b.shares[i]);}
+        if(let f=fist){self.n_(1);self.s_(f);}else{self.n_(0);}self.ends_();}
+    void goes(Stance a){self.starts_(PASSES);self.s_(a);self.ends_();}
+    void stands(Stance a,Lead? bat){self.starts_(IS_SEEN);self.s_(a);if(let l=bat){self.n_(1);self.n_(l.at);self.p_(l.grip);self.p_(l.along);self.p_(l.face);}else{self.n_(0);}self.ends_();}
+    void wicket(Wicket w){self.starts_(A_WICKET);for(int i=0;i<3;i+=1){self.p_(w.stumps[i].at_);self.seat_(w.stumps[i].axis);}for(int i=0;i<2;i+=1){self.p_(w.bails[i].at_);self.seat_(w.bails[i].axis);}self.ends_();}
+    void ball_at(P3 at_,Seat_ lies){self.starts_(BALL_FREE);self.p_(at_);self.seat_(lies);self.ends_();}
+    void ball_held(P3 at_){self.starts_(BALL_HELD);self.p_(at_);self.ends_();}                    // 1/32 mm from the foot of middle stump
+}
+export Told_ told_as(int since,int coarse){return new Told_{since:since,coarse:coarse,line:""};}
+// One line read back. Whatever is not a number, or is out of all bounds, makes it not ok, and it is then to be thrown away.
+export struct Heard_ { Tainted t;int at_;bool ok;
+    int next(){int from=self.at_;int end=from;while(end<self.t.len()&&self.t.at(end)!=32){end+=1;}self.at_=end+1;if(end-from<1||end-from>14){self.ok=false;return 0;}
+        if(let v=validate_int(self.t.slice(from,end))){if(v>=-FURTHEST_&&v<=FURTHEST_){return v;}}self.ok=false;return 0;}
+    int within(int lo,int hi){int v=self.next();if(v<lo||v>hi){self.ok=false;return lo;}return v;}
+    P3 place(int most){int x=self.within(-most,most);int y=self.within(-most,most);int z=self.within(-most,most);return p3(x,y,z);}
+    Stance stance(){Stance a=standing_pose();for(int i=0;i<a.n.len();i+=1){a.n[i]=self.within(-1000000,1000000);}a.up=self.within(-20000,20000);a.on=self.within(-1,1);return a;}
+    Lead lead(){int at=self.within(0,100000);P3 g=self.place(100000000);P3 l=self.place(2*WHOLE);P3 f=self.place(2*WHOLE);return new Lead{at:at,grip:g,along:l,face:f};}
+    Seat_ seat_(P3 o){P3 x=self.place(2*Q_ONE);P3 y=self.place(2*Q_ONE);P3 z=self.place(2*Q_ONE);return new Seat_{o:o,x:x,y:y,z:z};}
+    Physique physique(){bool woman=self.within(0,1)==1;Grown k=Grown.Man;if(woman){k=Grown.Woman;}int tall=self.within(1300,2300);int kg=self.within(35,200);int age=self.within(18,100);Physique b=adult_of(k,tall,kg,age);b.muscle=self.within(0,1000);b.fat=self.within(0,1000);b.shoulder=self.within(100,400);b.hip=self.within(50,250);b.legs=self.within(400,650);b.head=self.within(150,350);b.melanin=self.within(0,1000);b.stout=self.within(300,3000);int m=self.within(0,40);b.shares=new List<int>();for(int i=0;i<m;i+=1){b.shares.push(self.within(0,10000));}return b;}
+    void puts(Wicket w){for(int i=0;i<5;i+=1){P3 a=self.place(FURTHEST_);Seat_ s=self.seat_(p3(0,0,0));if(i<3){w.stumps[i].at_=a;w.stumps[i].axis=s;}else{w.bails[i-3].at_=a;w.bails[i-3].axis=s;}}}
+    bool over(){return self.at_>=self.t.len();}
+}
+export Heard_ heard(Tainted t){return new Heard_{t:t,at_:0,ok:true};}

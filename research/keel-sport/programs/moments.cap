@@ -1,0 +1,26 @@
+// A film of one moment of a match, on one of the grounds.   moments VENUE X Y Z  AX AY AZ  ACROSS W H SAMPLES THRIFT MINUTES  X Z TURN FIRST PICTURES CHEER  STEM STEM ...      raw bytes, picture after picture
+// The first thirteen are as programs/match_photo has them. All the players are stood at X Z, turned by TURN degrees, and are left where their own play has them. Each STEM is one of them: picture N is
+// taken of the files STEM_N.kfg (lib/figure), from FIRST on. CHEER: the picture at which the crowd gets something to cheer, a twenty-fifth of a second to each after that; -1 for never. The crowd is read from where this is started, as programs/crowd.sh writes it.
+struct Sent { StandardOutput to;string part;List<string> code;int bad; }
+void send(Sent o,Pixmap p){for(int i=0;i<p.px.len();i+=1){int c=p.px[i];o.part+=o.code[(c>>16)&255]+o.code[(c>>8)&255]+o.code[c&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}if(o.part.len()>0){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}
+const int HEAD=19;                                 // how many words come before the stems
+Figured? on_file(Directory here,Tainted stem,int k){if(let name=validate_path(stem+$"_{k}.kfg")){if(let t=dir_read(here,name,FIGURE_MOST)){return figure(t);}}return none;}
+// Nobody in the stands stirs, so all that keeps still is traced once, with twice the samples; after that only the windows the players and their shadows are in.
+int still_place(Directory here,Sent sent,Shoot s,List<Tainted> a,List<int> n,Station own,Lens c,int w,int h,int many){
+    s.set(0,w,h,-1,HOME);Eye y=s.y;y.iris=own.iris;y.focus=own.reach();Plate all_=plate(y,c,many*2);Estate e=y.estate;int kinds=e.kinds.len();int lots=e.lots.len();P3 at_=p3(n[13],0,n[14]);
+    for(int k=0;k<n[17];k+=1){while(e.lots.len()>lots){e.lots.pop();}List<Pane> l=new List<Pane>();y.wanted=new List<int>(w*h,0);
+        for(int i=HEAD;i<a.len();i+=1){if(let f=on_file(here,a[i],n[16]+k)){Scene q=f.shape;int kind=kinds+i-HEAD;if(kind<e.kinds.len()){e.kinds[kind]=q;e.trees[kind]=tree(q);}else{e.kind(q);}e.put_at(kind,at_,n[15]*4096/360,FIGURE_FINE,1);marks_out(y.wanted,c,q,at_,n[15]*4096/360,FIGURE_FINE,y.sky.sun);
+            pane_round(l,c,p3(q.lo.x/FIGURE_FINE,q.lo.y/FIGURE_FINE,q.lo.z/FIGURE_FINE),p3(q.hi.x/FIGURE_FINE,q.hi.y/FIGURE_FINE,q.hi.z/FIGURE_FINE),at_,y.sky.sun);}else{return 4;}}
+        e.ready();send(sent,all_.frame(y,l,many));}
+    return sent.bad*3;}
+int main(){
+    List<Tainted> a=args(HEAD+30,200,6000);if(a.len()<=HEAD){return 2;}List<int> n=new List<int>();for(int i=0;i<HEAD;i+=1){if(let v=validate_int(a[i])){n.push(v);}else{return 2;}}
+    if(n[0]<0||n[0]>=300||n[0]%100>=VENUES||n[16]<0||n[17]<1){return 2;}int w=m_clamp(n[8],64,3840);int h=m_clamp(n[9],64,2160);int many=m_clamp(n[10],1,4096);Stadium v=venue(n[0]%100);if(n[0]>=100&&!v.for_cricket(n[0]<200,false)){return 2;}
+    if(let here=host_start_directory("read")){if(let out_=host_stdout()){Sent sent=new Sent{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){sent.code.push(char_str(i));}int team=a.len()-HEAD;
+        if(let still=scene(v.raise())){Shoot s=shoot(v,still,m_clamp(n[12],0,1439));if(!s.who.comes(crowd_from(here))){return 7;}P3 aim=p3(n[4],n[5],n[6]);Station q=s.l[0];Station own=new Station{name:"HERE",kind:q.kind,eye:p3(n[1],n[2],n[3]),aim:aim,fov:q.fov,iris:300,round_:q.round_};Lens c=own.on(aim,n[7],w,h);int bright=0;
+            if(n[18]<0){return still_place(here,sent,s,a,n,own,c,w,h,many);}
+            for(int k=0;k<n[17];k+=1){int now=n[16]+k;for(int i=0;i<team;i+=1){if(let f=on_file(here,a[HEAD+i],now)){f.stand(n[13],n[14],n[15]*4096/360);if(k==0){s.on_the_field(f,i);}else{s.moved_on(i,team,f);}}else{return 4;}}
+                int since=-1;if(n[18]>=0&&now>=n[18]){since=(now-n[18])*4;}if(k==0||since>=0){s.set(0,w,h,since,HOME);}else{s.y.estate.ready();}s.y.iris=own.iris;s.y.focus=own.reach();s.y.thrift=n[11];if(bright==0){bright=s.y.meter(c);}send(sent,strip(s.y,c,many,bright,0,h));}
+            return sent.bad*3;}}}
+    return 5;
+}

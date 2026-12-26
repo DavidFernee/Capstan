@@ -1,0 +1,715 @@
+// Keel physics: apart. Nothing solid goes through anything else: people, bats, balls, posts, the ground. For any game, with nothing else to load.
+//
+//   Apart f=keep_apart();                     once for a match
+//   int post=f.fixed("the post");             something that never moves
+//   int her=f.owner("goal attack",70000);     somebody, or something that moves by itself: a name and grams
+//   int ball=f.owner("the ball",160);
+//   int r=f.rod(her,rad,give);                everything is rods with round ends, once, in 1/32 mm (AP_MM to the millimetre). A ball is a rod with both ends the same.
+//                                             give: how far flesh gives before it is solid
+//   f.floor(0,20*AP_MM);                      the ground at a height, and how far feet and hands may sink in it
+//
+//   Every frame:
+//   f.at(r,x,y,z,x2,y2,z2);                   where the game would have the middles of its two ends; a rod left out stays where it was asked to be last
+//   f.look();                                 what is in the way: f.push(r,end,axis) says how far each end should go. A body may bend its limbs by it, and say f.at() again
+//   Clear c=f.settle();                       and this is where they can be, until the next settle()
+//   c.stays(her)                              true: there was no clear place, so she is drawn just as she was drawn last. Seldom
+//   c.x(her) c.y(her) c.z(her)                otherwise how far to move all of her from what was asked
+//   c.end(r,k)                                the same for one rod: six numbers, both ends
+//   f.met(...)                                who touched whom, where and when in the frame: a game turns its ball there. See `Met`
+//   f.says(20)                                what had to be put right, the worst first
+//
+//   f.holds(r,ball,true);                     the hand r has hold of the ball: they may touch. false when it is let go
+//   f.carries(her,bat);                       the bat is an owner too, and goes where she goes. With f.holds() for her hands and forearms it is kept out of the rest of her;
+//                                             c.x(bat) is then how far it had to move, and her hands go with it. f.carries(-1,bat) when she drops it
+//   f.grips(her,him,40*AP_MM);                two people who hold each other, as in a tackle: they may press this much further in. 0 when they part
+//   f.stands(her,true);                       on her feet: she is pushed along the ground and not lifted
+//
+// WHAT IS PROMISED. After settle(), no two things of different owners stand further into each other than they give and NEAR_AP (1 mm) more, and none has jumped through another since the frame before, however fast it went.
+// `Clear` is sealed: nothing outside this file can make one, so a game that draws only what a Clear says cannot draw one thing going through another. The promise holds because where everything stood in the frame before
+// was clear: whatever cannot be parted is put back there. It cannot hold for things that begin inside each other with no room to part; f.tangled counts them, and it should be 0.
+//
+// HOW. Each pair is followed along its way from the frame before to where it is asked to be, and stopped where it first touches; it may slide on, but not in. Each gives way by the other's weight. That is done until all are clear.
+//
+// NOT HERE. One body's own arms and legs, and hands that follow a bat (keel-athletes lib/limits); what is not round, which must be made of rods; bouncing, which is the game's, or lib/world's. What is drawn must fit inside its rods.
+export const int AP_MM = 32;
+const int NEAR_AP = 32;
+const int ALONG_AP = 1048576;
+const int WAY_AP = 65536;
+const int UNIT_AP = 16384;
+const int ROUNDS_AP = 40;
+const int PATIENCE_AP = 10;
+
+int ap_most(int a, int b) { if (a > b) { return a; } return b; }
+int ap_least(int a, int b) { if (a < b) { return a; } return b; }
+int ap_size(int a) { if (a < 0) { return -a; } return a; }
+int ap_between(int v, int a, int b) { return ap_most(a, ap_least(v, b)); }
+int ap_root(int a) {
+    if (a <= 0) { return 0; }
+    int r = 1;
+    while (r * r < a) { r = r * 2; }
+    for (int i = 0; i < 8; i += 1) {
+        int n = (r + a / r) / 2;
+        if (n >= r) { return r; }
+        r = n;
+    }
+    return r;
+}
+
+// One touch, in the order found. `rod` and `other` are rods; other is -1 for the ground. when: 0 to 65536 through the frame. x y z: where; ax ay az: the way `rod` is pushed, 16384 long. deep: how far it would have gone in, 1/32 mm.
+export struct Met {
+    int rod;
+    int other;
+    int when;
+    int x;
+    int y;
+    int z;
+    int ax;
+    int ay;
+    int az;
+    int deep;
+}
+// What somebody was put right by, all told.
+export struct Put_right {
+    int who;
+    int by;
+    int times;
+    int most;
+    int worst_frame;
+}
+
+export opaque struct Clear {
+    List<int> off;
+    List<bool> held;
+    List<int> ends;
+    int x(int owner) { return self.off[owner * 3]; }
+    int y(int owner) { return self.off[owner * 3 + 1]; }
+    int z(int owner) { return self.off[owner * 3 + 2]; }
+    bool stays(int owner) { return self.held[owner]; }
+    int end(int rod, int k) { return self.ends[rod * 6 + k]; }
+}
+
+export struct Apart {
+    List<string> names; List<int> grams; List<bool> standing; List<int> carrier;                     // owners
+    List<int> of_; List<int> rad; List<int> give; List<bool> known;                                  // rods: whose, how thick; known: has been somewhere before
+    List<int> asked; List<int> was;                                                                  // six numbers a rod: asked for now, and where it was drawn last
+    // how far each owner is moved; put back; six numbers, all that an owner passes through, and a rod
+    List<int> off; List<bool> held; List<int> box; List<int> rod_box;
+    List<bool> stirred; List<bool> stirs;                                        // who was moved in the round before, and in this one
+    List<int> hands; List<int> grip;                                             // who may touch: rod, owner; and owner, owner, by how much
+    List<int> pushes; List<Met> mets; int met_n; List<Put_right> righted;
+    bool ground; int level; int sinks; int frame; int tangled; int kept_back; int rounds; bool stuck;
+    Clear now;                                                                       // the last answer, the same one every frame
+    int far; int nx; int ny; int nz; int s; int t;                                   // what near_() found
+    int when; int a0; int a1; int a2; int a3; int a4; int a5; int b0; int b1; int b2; int b3; int b4; int b5;
+
+    int owner(string name, int weight) {
+        self.names.push(name);
+        self.grams.push(weight);
+        self.standing.push(false);
+        self.carrier.push(-1);
+        self.held.push(false);
+        self.stirred.push(false);
+        self.stirs.push(false);
+        for (int i = 0; i < 3; i += 1) { self.off.push(0); }
+        for (int i = 0; i < 6; i += 1) { self.box.push(0); }
+        return self.names.len() - 1;
+    }
+    int fixed(string name) { return self.owner(name, 0); }
+    int rod(int owner, int rad, int give) {
+        self.of_.push(owner);
+        self.rad.push(rad);
+        self.give.push(give);
+        self.known.push(false);
+        for (int i = 0; i < 6; i += 1) {
+            self.asked.push(0);
+            self.was.push(0);
+            self.pushes.push(0);
+            self.rod_box.push(0);
+        }
+        return self.of_.len() - 1;
+    }
+    void floor(int y, int sinks) {
+        self.ground = true;
+        self.level = y;
+        self.sinks = sinks;
+    }
+    void stands(int owner, bool on) { self.standing[owner] = on; }
+    void at(int r, int x, int y, int z, int x2, int y2, int z2) {
+        List<int> a = self.asked;
+        int o = r * 6;
+        a[o] = x;
+        a[o + 1] = y;
+        a[o + 2] = z;
+        a[o + 3] = x2;
+        a[o + 4] = y2;
+        a[o + 5] = z2;
+    }
+    // Somewhere else all at once, and not by going there: a new point, or a player who comes on.
+    void appears(int owner) {
+        for (int r = 0; r < self.of_.len(); r += 1) {
+            if (self.of_[r] == owner) { self.known[r] = false; }
+        }
+    }
+    void holds(int r, int owner, bool on) {
+        List<int> h = self.hands;
+        for (int i = 0; i < h.len(); i += 3) {
+            if (h[i] == r && h[i + 1] == owner) {
+                h[i + 2] = 0;
+                if (on) { h[i + 2] = 1; }
+                return;
+            }
+        }
+        if (on) {
+            h.push(r);
+            h.push(owner);
+            h.push(1);
+        }
+    }
+    void grips(int a, int b, int more) {
+        List<int> g = self.grip;
+        for (int i = 0; i < g.len(); i += 3) {
+            if ((g[i] == a && g[i + 1] == b) || (g[i] == b && g[i + 1] == a)) {
+                g[i + 2] = more;
+                return;
+            }
+        }
+        g.push(a);
+        g.push(b);
+        g.push(more);
+    }
+    void carries(int who, int thing) { self.carrier[thing] = who; }
+    // How far an owner is moved: as far as it is itself, and as far as whoever carries it.
+    int moved(int o, int k) {
+        int c = self.carrier[o];
+        if (c < 0) { return self.off[o * 3 + k]; }
+        return self.off[o * 3 + k] + self.off[c * 3 + k];
+    }
+    int push(int r, int end, int axis) { return self.pushes[r * 6 + end * 3 + axis]; }
+    int met() { return self.met_n; }
+    Met met_at(int i) { return self.mets[i]; }
+
+    bool may_touch(int r, int q) {
+        List<int> h = self.hands;
+        for (int i = 0; i < h.len(); i += 3) {
+            if (h[i + 2] == 1 && ((h[i] == r && h[i + 1] == self.of_[q]) || (h[i] == q && h[i + 1] == self.of_[r]))) { return true; }
+        }
+        return false;
+    }
+    int gripped(int a, int b) {
+        List<int> g = self.grip;
+        for (int i = 0; i < g.len(); i += 3) {
+            if ((g[i] == a && g[i + 1] == b) || (g[i] == b && g[i + 1] == a)) { return g[i + 2]; }
+        }
+        return 0;
+    }
+    // Where a coordinate of a rod is at `when` of the frame: from where it was drawn last to where it is asked to be, moved as its owner is moved.
+    int going(int r, int k, int when) {
+        int to = self.asked[r * 6 + k] + self.moved(self.of_[r], k % 3);
+        if (self.held[self.of_[r]]) { to = self.was[r * 6 + k]; }
+        if (!self.known[r] || when >= WAY_AP) { return to; }
+        int from_ = self.was[r * 6 + k];
+        return from_ + (to - from_) * when / WAY_AP;
+    }
+    void put_a(int r, int w) {
+        self.a0 = self.going(r, 0, w);
+        self.a1 = self.going(r, 1, w);
+        self.a2 = self.going(r, 2, w);
+        self.a3 = self.going(r, 3, w);
+        self.a4 = self.going(r, 4, w);
+        self.a5 = self.going(r, 5, w);
+    }
+    void put_b(int r, int w) {
+        self.b0 = self.going(r, 0, w);
+        self.b1 = self.going(r, 1, w);
+        self.b2 = self.going(r, 2, w);
+        self.b3 = self.going(r, 3, w);
+        self.b4 = self.going(r, 4, w);
+        self.b5 = self.going(r, 5, w);
+    }
+    // How far apart the middles of two rods are at their nearest at `w` of the frame, where along each, and the way from the second to the first.
+    int near_(int r, int q, int w) {
+        self.put_a(r, w); self.put_b(q, w);
+        int ux = self.a3 - self.a0;
+        int uy = self.a4 - self.a1;
+        int uz = self.a5 - self.a2;
+        int vx = self.b3 - self.b0;
+        int vy = self.b4 - self.b1;
+        int vz = self.b5 - self.b2;
+        int wx = self.a0 - self.b0;
+        int wy = self.a1 - self.b1;
+        int wz = self.a2 - self.b2;
+        int uu = ux * ux + uy * uy + uz * uz; int vv = vx * vx + vy * vy + vz * vz; int s = 0; int t = 0;
+        if (uu > 0 && vv > 0) {
+            int uv = ux * vx + uy * vy + uz * vz;
+            int uw = ux * wx + uy * wy + uz * wz;
+            int vw = vx * wx + vy * wy + vz * wz;
+            int top = ap_most(ap_most(uu, vv), ap_most(ap_size(uw), ap_size(vw)));
+            int h = 0;
+            while ((top >> h) > 1000000000) { h += 1; }
+            int det = (uu >> h) * (vv >> h) - (uv >> h) * (uv >> h);
+            s = ALONG_AP / 2;
+            if (det > (uu >> h) * (vv >> h) / 4096 && det > ALONG_AP) {
+                s = ap_between(((uv >> h) * (vw >> h) - (vv >> h) * (uw >> h)) / (det >> 20), 0, ALONG_AP);
+            }
+        }
+        for (int i = 0; i < 4; i += 1) { int s0 = s;
+            if (vv > 0) {
+                int px = wx + ux * s / ALONG_AP;
+                int py = wy + uy * s / ALONG_AP;
+                int pz = wz + uz * s / ALONG_AP;
+                t = ap_part(px * vx + py * vy + pz * vz, vv);
+            }
+            if (uu > 0) {
+                int px = vx * t / ALONG_AP - wx;
+                int py = vy * t / ALONG_AP - wy;
+                int pz = vz * t / ALONG_AP - wz;
+                s = ap_part(px * ux + py * uy + pz * uz, uu);
+            }
+            if (ap_size(s - s0) < 4) { break; } }
+        int dx = wx + ux * s / ALONG_AP - vx * t / ALONG_AP;
+        int dy = wy + uy * s / ALONG_AP - vy * t / ALONG_AP;
+        int dz = wz + uz * s / ALONG_AP - vz * t / ALONG_AP;
+        int far = ap_root(dx * dx + dy * dy + dz * dz);
+        self.s = s;
+        self.t = t;
+        self.far = far;
+        if (far > 0) {
+            self.nx = dx * UNIT_AP / far;
+            self.ny = dy * UNIT_AP / far;
+            self.nz = dz * UNIT_AP / far;
+        } else {
+            self.nx = UNIT_AP;
+            self.ny = 0;
+            self.nz = 0;
+        }
+        return far;
+    }
+    // The furthest any end of one goes, as the other sees it, in the whole frame.
+    int rush(int r, int q) {
+        int m = 0;
+        for (int i = 0; i < 2; i += 1) {
+            for (int j = 0; j < 2; j += 1) {
+                int d = 0;
+                for (int k = 0; k < 3; k += 1) {
+                    int g = self.going(r, i * 3 + k, WAY_AP) - self.going(r, i * 3 + k, 0) - self.going(q, j * 3 + k, WAY_AP) +
+                        self.going(q, j * 3 + k, 0);
+                    d += g * g;
+                }
+                m = ap_most(m, d);
+            }
+        }
+        return ap_root(m) + 1;
+    }
+    // How far one is past the other's side at `w`, along the way (nx,ny,nz): the furthest back of the first against the furthest on of the second.
+    int side_(int r, int q, int w, int x, int y, int z) {
+        self.put_a(r, w);
+        self.put_b(q, w);
+        int a = ap_least(self.a0 * x + self.a1 * y + self.a2 * z, self.a3 * x + self.a4 * y + self.a5 * z);
+        int b = ap_most(self.b0 * x + self.b1 * y + self.b2 * z, self.b3 * x + self.b4 * y + self.b5 * z);
+        return (a - b) / UNIT_AP;
+    }
+    // How far `r` has to go, along the way left in nx ny nz, to be clear of `q`. 0: they are clear, and were all the way.
+    int into_(int r, int q) {
+        int apart = self.rad[r] + self.rad[q] - self.give[r] - self.give[q] - self.gripped(self.of_[r], self.of_[q]);
+        if (apart <= 0) { return 0; }
+        self.when = WAY_AP;
+        int rush = 0;
+        if (self.known[r] && self.known[q]) { rush = self.rush(r, q); }
+        // Slow: neither can have got past the other's middle, so where they are now is enough.
+        if (rush * 2 < apart) { return ap_most(apart - self.near_(r, q, WAY_AP), 0); }
+        int w = 0; int step = 0;
+        for (int i = 0; i < 48; i += 1) {
+            int gap = self.near_(r, q, w) - apart;
+            if (gap <= AP_MM / 4) { int x = self.nx; int y = self.ny; int z = self.nz;
+                // It touches. It is going in, along this way, or it slides by and may be followed further.
+                int ahead = ap_least(w + WAY_AP / 64, WAY_AP); int on = self.side_(r, q, ahead, x, y, z) - self.side_(r, q, w, x, y, z);
+                if (on < 0 || w >= WAY_AP) {
+                    int in_ = apart - self.side_(r, q, WAY_AP, x, y, z);
+                    self.nx = x;
+                    self.ny = y;
+                    self.nz = z;
+                    self.when = w;
+                    return ap_most(in_, 0);
+                }
+                step = WAY_AP / 64; }
+            else { step = ap_most(gap * WAY_AP / rush, 16); }
+            if (w >= WAY_AP) { return 0; } w = ap_least(w + step, WAY_AP); }
+        // It has gone along beside the other the whole way. Where it is now settles it.
+        return ap_most(apart - self.near_(r, q, WAY_AP), 0); }
+    // All that each rod, and each owner, passes through in the frame.
+    void boxes() {
+        List<int> g = self.box;
+        List<int> h = self.rod_box;
+        for (int o = 0; o < self.names.len(); o += 1) {
+            for (int k = 0; k < 3; k += 1) {
+                g[o * 6 + k] = 1 << 60;
+                g[o * 6 + 3 + k] = -(1 << 60);
+            }
+        }
+        for (int r = 0; r < self.of_.len(); r += 1) {
+            int o = self.of_[r] * 6;
+            int thick = self.rad[r];
+            for (int k = 0; k < 3; k += 1) {
+                int a = self.going(r, k, WAY_AP);
+                int b = self.going(r, k + 3, WAY_AP);
+                int lo = ap_least(a, b);
+                int hi = ap_most(a, b);
+                if (self.known[r]) {
+                    a = self.was[r * 6 + k];
+                    b = self.was[r * 6 + k + 3];
+                    lo = ap_least(lo, ap_least(a, b));
+                    hi = ap_most(hi, ap_most(a, b));
+                }
+                lo -= thick;
+                hi += thick;
+                h[r * 6 + k] = lo;
+                h[r * 6 + 3 + k] = hi;
+                if (lo < g[o + k]) { g[o + k] = lo; }
+                if (hi > g[o + 3 + k]) { g[o + 3 + k] = hi; }
+            }
+        }
+    }
+    bool meet(int a, int b) {
+        for (int k = 0; k < 3; k += 1) {
+            if (self.box[a * 6 + k] > self.box[b * 6 + 3 + k] || self.box[b * 6 + k] > self.box[a * 6 + 3 + k]) { return false; }
+        }
+        return true;
+    }
+    bool beside(int r, int q) {
+        List<int> h = self.rod_box;
+        int a = r * 6;
+        int b = q * 6;
+        return h[a] <= h[b + 3] && h[b] <= h[a + 3] && h[a + 2] <= h[b + 5] && h[b + 2] <= h[a + 5] && h[a + 1] <= h[b + 4] && h[b + 1] <= h[a + 4];
+    }
+    void note_met(int r, int q, int deep) {
+        if (self.met_n == self.mets.len()) {
+            self.mets.push(new Met{rod: 0, other: 0, when: 0, x: 0, y: 0, z: 0, ax: 0, ay: 0, az: 0, deep: 0});
+        }
+        Met m = self.mets[self.met_n];
+        self.met_n += 1;
+        m.rod = r;
+        m.other = q;
+        m.when = self.when;
+        m.ax = self.nx;
+        m.ay = self.ny;
+        m.az = self.nz;
+        m.deep = deep;
+        if (q < 0) { return; }
+        int x = self.nx;
+        int y = self.ny;
+        int z = self.nz;
+        int _f = self.near_(r, q, self.when);
+        int k = self.rad[q];
+        m.x = self.b0 + (self.b3 - self.b0) * self.t / ALONG_AP + x * k / UNIT_AP;
+        m.y = self.b1 + (self.b4 - self.b1) * self.t / ALONG_AP + y * k / UNIT_AP;
+        m.z = self.b2 + (self.b5 - self.b2) * self.t / ALONG_AP + z * k / UNIT_AP;
+        self.nx = x;
+        self.ny = y;
+        self.nz = z;
+    }
+    void note_right(int who, int by, int much) {
+        if (much <= NEAR_AP) { return; }
+        for (int i = 0; i < self.righted.len(); i += 1) {
+            Put_right p = self.righted[i];
+            if (p.who == who && p.by == by) {
+                if (p.worst_frame != self.frame) { p.times += 1; }
+                if (much > p.most) { p.most = much; }
+                p.worst_frame = self.frame;
+                return;
+            }
+        }
+        self.righted.push(new Put_right{who: who, by: by, times: 1, most: much, worst_frame: self.frame});
+    }
+    // One owner moved along a way, or only along the ground if it stands on it.
+    void shove(int o, int x, int y, int z, int much) { if (much <= 0) { return; } self.stirs[o] = true;
+        if (self.standing[o]) {
+            int flat = ap_root(x * x + z * z);
+            if (flat > UNIT_AP / 8) {
+                x = x * UNIT_AP / flat;
+                z = z * UNIT_AP / flat;
+                much = much * UNIT_AP / ap_most(flat, UNIT_AP / 3);
+                y = 0;
+            }
+        }
+        self.off[o * 3] = self.off[o * 3] + x * much / UNIT_AP;
+        self.off[o * 3 + 1] = self.off[o * 3 + 1] + y * much / UNIT_AP;
+        self.off[o * 3 + 2] = self.off[o * 3 + 2] + z * much / UNIT_AP;
+    }
+    // Limbs that are between each other's limbs are pushed to and fro and get nowhere. Then the way is from the middle of one owner to the middle of the other,
+    // if that is still towards the side they have to stay on; whoever was nowhere before has no side yet.
+    int outwards(int a, int b, int d, bool anywhere) {
+        int x = self.middle(a, 0) - self.middle(b, 0);
+        int y = self.middle(a, 1) - self.middle(b, 1);
+        int z = self.middle(a, 2) - self.middle(b, 2);
+        if (self.standing[a] && self.standing[b]) { y = 0; }
+        int l = ap_root(x * x + y * y + z * z);
+        if (l < AP_MM) { return d; }
+        x = x * UNIT_AP / l;
+        y = y * UNIT_AP / l;
+        z = z * UNIT_AP / l;
+        int along = (x * self.nx + y * self.ny + z * self.nz) / UNIT_AP;
+        if (!anywhere) {
+            if (along < UNIT_AP / 3) { return d; }
+            d = d * UNIT_AP / along;
+        }
+        self.nx = x;
+        self.ny = y;
+        self.nz = z;
+        return d;
+    }
+    int middle(int o, int k) {
+        int r = self.first_of(o);
+        int s = 0;
+        int n = 0;
+        while (r < self.of_.len() && self.of_[r] == o) {
+            s += self.going(r, k, WAY_AP) + self.going(r, k + 3, WAY_AP);
+            n += 2;
+            r += 1;
+        }
+        return s / ap_most(n, 1);
+    }
+    // How much of what is between them the first gives, thousandths. What never moves, or has been put back, gives nothing.
+    int share(int a, int b) {
+        if (self.carrier[a] == b) { return 1000; }
+        if (self.carrier[b] == a) { return 0; }
+        int wa = self.grams[a];
+        int wb = self.grams[b];
+        if (self.held[a]) { wa = 0; }
+        if (self.held[b]) { wb = 0; }
+        if (wa == 0 && wb == 0) { return -1; }
+        if (wa == 0) { return 0; }
+        if (wb == 0) { return 1000; }
+        return wb * 1000 / (wa + wb);
+    }
+    int under(int r) {
+        if (!self.ground || self.grams[self.of_[r]] == 0) { return 0; }
+        int low = ap_least(self.going(r, 1, WAY_AP), self.going(r, 4, WAY_AP));
+        return ap_most(self.level - self.sinks - (low - self.rad[r] + self.give[r]), 0);
+    }
+    // Every pair once. what: 0 only looks, and leaves the pushes; 1 parts them; 2 counts what is still wrong, and marks it.
+    int round(int what, bool first) {
+        int worst = 0;
+        self.boxes();
+        int n = self.names.len();
+        int m = self.of_.len();
+        for (int o = 0; o < n; o += 1) {
+            int c = self.carrier[o];
+            self.stirred[o] = self.stirs[o] || first || what != 1 || (c >= 0 && self.stirs[c]);
+        }
+        for (int o = 0; o < n; o += 1) { self.stirs[o] = false; }
+        for (int r = 0; r < m; r += 1) {
+            int d = self.under(r);
+            if (d > 0) {
+                int o = self.of_[r];
+                if (what == 0) {
+                    for (int e = 0; e < 2; e += 1) {
+                        int dy = self.level - self.sinks - (self.going(r, e * 3 + 1, WAY_AP) - self.rad[r] + self.give[r]);
+                        if (dy > self.pushes[r * 6 + e * 3 + 1]) { self.pushes[r * 6 + e * 3 + 1] = dy; }
+                    }
+                }
+                if (d > NEAR_AP / 2) {
+                    worst = ap_most(worst, d);
+                    if (what == 1) {
+                        if (first) {
+                            self.nx = 0;
+                            self.ny = UNIT_AP;
+                            self.nz = 0;
+                            self.when = WAY_AP;
+                            self.note_met(r, -1, d);
+                            self.note_right(o, -1, d);
+                        }
+                        self.off[o * 3 + 1] = self.off[o * 3 + 1] + d;
+                        self.stirs[o] = true;
+                    }
+                }
+                if (what == 2 && d > NEAR_AP && !self.held[o]) { self.keep(o); }
+            }
+        }
+        for (int a = 0; a < n; a += 1) {
+            for (int b = a + 1; b < n; b += 1) {
+                int part = self.share(a, b);
+                if ((part < 0 && what != 2) || !(self.stirred[a] || self.stirred[b]) || !self.meet(a, b)) { continue; }
+                for (int r = self.first_of(a); r < m && self.of_[r] == a; r += 1) {
+                    for (int q = self.first_of(b); q < m && self.of_[q] == b; q += 1) {
+                        if (!self.beside(r, q) || self.may_touch(r, q)) { continue; }
+                        int d = self.into_(r, q);
+                        if (d <= 0) { continue; }
+                        if (what == 0) { self.lean(r, q, d); continue; }
+                        if (what == 2) {
+                            if (d > NEAR_AP) {
+                                worst = ap_most(worst, d);
+                                if (!self.held[a] && self.grams[a] > 0) { self.keep(a); }
+                                if (!self.held[b] && self.grams[b] > 0) { self.keep(b); }
+                            }
+                            continue;
+                        }
+                        if (first) {
+                            self.note_met(r, q, d);
+                            self.note_right(a, b, d);
+                        }
+                        if (d <= NEAR_AP / 4) { continue; }
+                        worst = ap_most(worst, d);
+                        d += 2;
+                        bool fresh_ = !self.known[r] || !self.known[q];
+                        if (self.stuck || fresh_) { d = self.outwards(a, b, d, fresh_); }
+                        int x = self.nx;
+                        int y = self.ny;
+                        int z = self.nz;
+                        self.shove(a, x, y, z, (d * part + 999) / 1000);
+                        self.shove(b, -x, -y, -z, (d * (1000 - part) + 999) / 1000);
+                    }
+                }
+            }
+        }
+        return worst; }
+    // Each owner's rods are one after another.
+    int first_of(int o) {
+        int lo = 0;
+        int hi = self.of_.len();
+        while (lo < hi) {
+            int mid = (lo + hi) / 2;
+            if (self.of_[mid] < o) { lo = mid + 1; } else { hi = mid; }
+        }
+        return lo;
+    }
+    void keep(int o) {
+        int r = self.first_of(o);
+        if (r >= self.of_.len() || !self.known[r]) { return; }
+        self.held[o] = true;
+        self.kept_back += 1;
+        for (int k = 0; k < 3; k += 1) { self.off[o * 3 + k] = 0; }
+        int c = self.carrier[o];
+        if (c >= 0 && !self.held[c]) { self.keep(c); }
+        for (int i = 0; i < self.names.len(); i += 1) {
+            if (self.carrier[i] == o && !self.held[i]) { self.keep(i); }
+        }
+    }
+    // What each end of two rods should do about each other: a light limb gives way to a heavy trunk, and the end that is nearer goes further.
+    void lean(int r, int q, int d) {
+        int x = self.nx;
+        int y = self.ny;
+        int z = self.nz;
+        int _f = self.near_(r, q, self.when);
+        int s = self.s;
+        int t = self.t;
+        int wr = self.bulk(r);
+        int wq = self.bulk(q);
+        if (self.grams[self.of_[r]] == 0) {
+            self.lean_one(q, t, -x, -y, -z, d);
+            return;
+        }
+        if (self.grams[self.of_[q]] == 0) {
+            self.lean_one(r, s, x, y, z, d);
+            return;
+        }
+        int part = wq * 1000 / ap_most(wr + wq, 1);
+        self.lean_one(r, s, x, y, z, d * part / 1000);
+        self.lean_one(q, t, -x, -y, -z, d * (1000 - part) / 1000);
+    }
+    int bulk(int r) {
+        int l = ap_size(self.asked[r * 6] - self.asked[r * 6 + 3]) + ap_size(self.asked[r * 6 + 1] - self.asked[r * 6 + 4]) +
+            ap_size(self.asked[r * 6 + 2] - self.asked[r * 6 + 5]);
+        int c = self.rad[r] / AP_MM;
+        return ap_most(c * c * (l + self.rad[r]) / AP_MM, 1);
+    }
+    void lean_one(int r, int s, int x, int y, int z, int d) {
+        int a = ALONG_AP - s;
+        int all_ = ap_most((a >> 10) * (a >> 10) + (s >> 10) * (s >> 10), 1);
+        for (int e = 0; e < 2; e += 1) {
+            int k = a;
+            if (e == 1) { k = s; }
+            int go = d * (k >> 10) * 1024 / all_;
+            self.lean_end(r * 6 + e * 3, x * go / UNIT_AP, y * go / UNIT_AP, z * go / UNIT_AP);
+        }
+    }
+    void lean_end(int o, int x, int y, int z) {
+        List<int> p = self.pushes;
+        int v0 = p[o];
+        if (ap_size(x) > ap_size(v0)) { p[o] = x; }
+        if (ap_size(y) > ap_size(p[o + 1])) { p[o + 1] = y; }
+        if (ap_size(z) > ap_size(p[o + 2])) { p[o + 2] = z; }
+    }
+    void fresh() {
+        for (int o = 0; o < self.names.len(); o += 1) {
+            self.held[o] = false;
+            for (int k = 0; k < 3; k += 1) { self.off[o * 3 + k] = 0; }
+        }
+    }
+    void look() {
+        self.fresh();
+        for (int i = 0; i < self.pushes.len(); i += 1) { self.pushes[i] = 0; }
+        int _w = self.round(0, false);
+    }
+    Clear settle() {
+        self.fresh(); self.met_n = 0; self.frame += 1;
+        // Whoever is here for the first time has nowhere clear to be put back to, so more trouble is taken.
+        int most = ROUNDS_AP;
+        for (int r = 0; r < self.of_.len(); r += 1) {
+            if (!self.known[r]) {
+                most = ROUNDS_AP * 10;
+                break;
+            }
+        }
+        for (int i = 0; i < most; i += 1) {
+            self.rounds += 1;
+            self.stuck = i >= PATIENCE_AP;
+            if (self.round(1, i == 0) == 0) { break; }
+        }
+        // Whatever could not be parted goes back to where it was drawn last, and so does whatever that is in the way of.
+        for (int i = 0; i <= self.names.len(); i += 1) {
+            int before = self.kept_back;
+            int left = self.round(2, false);
+            if (self.kept_back == before) {
+                if (left > 0) { self.tangled += 1; }
+                break;
+            }
+        }
+        Clear c = self.now;
+        c.off.clear();
+        c.held.clear();
+        c.ends.clear();
+        for (int i = 0; i < self.off.len(); i += 1) { c.off.push(self.moved(i / 3, i % 3)); }
+        for (int i = 0; i < self.held.len(); i += 1) { c.held.push(self.held[i]); }
+        for (int r = 0; r < self.of_.len(); r += 1) { for (int k = 0; k < 6; k += 1) { c.ends.push(self.going(r, k, WAY_AP)); } }
+        for (int r = 0; r < self.of_.len(); r += 1) {
+            for (int k = 0; k < 6; k += 1) { self.was[r * 6 + k] = c.ends[r * 6 + k]; }
+            self.known[r] = true;
+        }
+        return c; }
+    // What had to be put right, the worst first: for whoever wrote the movement to mend.
+    void says(int lines) {
+        println($"{self.righted.len()} pairs had to be kept apart, in {self.frame} frames; {self.kept_back} times something was held where it was, and {self.tangled} frames were left tangled");
+        List<bool> done = new List<bool>(); for (int i = 0; i < self.righted.len(); i += 1) { done.push(false); }
+        for (int k = 0; k < lines; k += 1) {
+            int b = -1;
+            for (int i = 0; i < self.righted.len(); i += 1) {
+                if (!done[i] && (b < 0 || self.righted[i].most > self.righted[b].most)) { b = i; }
+            }
+            if (b < 0) { return; }
+            done[b] = true;
+            Put_right p = self.righted[b];
+            string by = "the ground";
+            if (p.by >= 0) { by = self.names[p.by]; }
+            println($"  {self.names[p.who]} and {by}: {p.times} frames, up to {p.most/AP_MM} mm");
+        }
+    }
+}
+// Where along a line a place is, from its share of the line's own length.
+int ap_part(int dot, int whole) {
+    if (dot <= 0) { return 0; }
+    if (dot >= whole) { return ALONG_AP; }
+    int h = 0;
+    while ((dot >> h) > 4000000000000) { h += 1; }
+    return ap_between((dot >> h) * ALONG_AP / ap_most(whole >> h, 1), 0, ALONG_AP);
+}
+export Apart keep_apart() {
+    return new Apart{names: new List<string>(), grams: new List<int>(), standing: new List<bool>(),
+        carrier: new List<int>(), of_: new List<int>(), rad: new List<int>(), give: new List<int>(),
+        known: new List<bool>(), asked: new List<int>(), was: new List<int>(), off: new List<int>(),
+        held: new List<bool>(), box: new List<int>(), rod_box: new List<int>(), stirred: new List<bool>(),
+        stirs: new List<bool>(), hands: new List<int>(), grip: new List<int>(), pushes: new List<int>(),
+        mets: new List<Met>(), met_n: 0, righted: new List<Put_right>(), ground: false, level: 0, sinks: 0, frame: 0,
+        tangled: 0, kept_back: 0, rounds: 0, stuck: false,
+        now: new Clear{off: new List<int>(), held: new List<bool>(), ends: new List<int>()}, far: 0, nx: 0, ny: 0, nz: 0,
+        s: 0, t: 0, when: 0, a0: 0, a1: 0, a2: 0, a3: 0, a4: 0, a5: 0, b0: 0, b1: 0, b2: 0, b3: 0, b4: 0, b5: 0};
+}
