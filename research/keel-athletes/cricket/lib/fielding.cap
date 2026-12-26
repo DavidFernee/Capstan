@@ -1,6 +1,9 @@
 // Keel cricket: what fielders look like at it: down and ready as the ball is bowled, then up and running to where they mean to meet it.
 //
-//   Fielding_ k=fielding(b,stood,ball,when);   Stance p=k.at(ms,gone);        ms: since they moved, or less than nought; gone: how far they have come, mm, from lib/field's `dash`
+//   Fielding_ k=fielding(b,stood,ball,when);   k.runs_it(gone,0);   Stance p=k.at(ms,0);        ms: since they moved, or less than nought; gone: how far they can have come, mm, from lib/field's `dash`
+//
+// A run of more than a few steps is worked out footfall by footfall (keel-athletes lib/gait): off from a stand, or out of the bowler's follow-through, up to the speed that person has by then, down to the ball
+// with a hand each side of it on the move, and on until they can stop. No foot that is down slides. For a step or two they go down where they are, and then `gone` is how far they have come.
 //
 // Feet a little wider than the shoulders, knees and hips bent, weight forward, hands low and open in front.
 Stance waiting(){Stance a=standing_pose();bow_(a,0,34,0,0,44,0,0,8,0);for(int s=0;s<2;s+=1){int o=2*s-1;stand_(a,s,-o*30,-74,58,-o*4,-92,-38,-o*26,0,97);arm_way(a,s,-o*22,-80,52,o*10,-62,76,240);}return a;}
@@ -8,17 +11,39 @@ Stance waiting(){Stance a=standing_pose();bow_(a,0,34,0,0,44,0,0,8,0);for(int s=
 export int facing_deg(int x,int z){P3 d=one_long(p3(x*1000,0,z*1000));return angle_of_(-d.x,d.z)*360/WHOLE_TURN;}
 // Down behind the ball: hips low, back bent, both hands open at the grass, one on each side of it.
 export Stance gathering(){Stance a=standing_pose();bow_(a,0,74,0,0,92,0,0,14,0);stand_(a,LEFT_SIDE,20,-37,91,6,-84,-54,14,0,97);stand_(a,RIGHT_SIDE,-30,-66,68,-12,-36,-92,-20,-56,80);for(int s=0;s<2;s+=1){int o=2*s-1;arm_way(a,s,-o*8,-94,30,o*6,-90,42,200);}return a;}
+const int PICKS_AT=640;const int SHORT_RUN=2500;const int SHOVES=2300;const int GETS_LOW=250;const int FALLS_IN=160;      // mm: how far in front of the hips the ball is picked up; the shortest run worked out by its steps; mm a second of change in one step; how much lower the hips are at the ball; and ms: how long they have been leaning into it by the time lib/field has them moving
+// Hands down in front, `up` mm or so off the grass, for somebody bent well over.
+Stance reaching_(int up){Stance a=standing_pose();for(int s=0;s<2;s+=1){int o=2*s-1;arm_way(a,s,-o*10,-94,30+up/4,o*6,-90+up/4,34+up/3,200);}return a;}
 const int GETS_DOWN=420;const int GETS_GOING=320;const int BALL_AHEAD=800;                  // ms, ms and mm; judged by eye
-export struct Fielding_ { Physique b;Played runs;P3 from;P3 to;int stride;int meets;Stance? was;       // was: how they stand as they set off, if not waiting: a bowler, still following through
-    Stance at(int ms,int gone){P3 o=self.from;Stance w=stepped_round(waiting(),facing_deg(-o.x,-1200-o.z),p3(0,0,0));if(let q=self.was){w=q;}Stance p=w;
+export const int BOWLER_GOES=2500;                                                  // mm/s down the pitch at which the follow-through is still carrying the bowler
+export struct Fielding_ { Physique b;Played runs;P3 from;P3 to;P3 ball;int stride;int meets;Stance? was;Played? ran;int early;       // was: how they stand as they set off, if not waiting: a bowler, still following through
+    Stance at(int ms,int gone){if(let q=self.ran){if(ms>=0-self.early){return self.on_the_run_(q,ms+self.early);}}P3 o=self.from;Stance w=stepped_round(waiting(),facing_deg(-o.x,-1200-o.z),p3(0,0,0));if(let q=self.was){w=q;}Stance p=w;
         if(ms>=0){int far=m_max(whole_root_((self.to.x-o.x)*(self.to.x-o.x)+(self.to.z-o.z)*(self.to.z-o.z)),1);gone=m_min(gone,far);int cycle=self.runs.m.lasts();int t=gone*cycle/self.stride%cycle;Stance r=self.runs.at(self.b,t);r.n[0]=0;r.n[2]=0;r=stepped_round(r,facing_deg(self.to.x-o.x,self.to.z-o.z),p3(0,0,0));
             o=p3(o.x+(self.to.x-o.x)*gone/far,0,o.z+(self.to.z-o.z)*gone/far);p=r;if(ms<GETS_GOING){int up=r.up;p=stance_between(w,r,ms,GETS_GOING);p.up=up*ms/GETS_GOING;}
             int down=m_clamp(ms-self.meets+GETS_DOWN,0,GETS_DOWN);if(down>0){int up=p.up;p=stance_between(p,stepped_round(gathering(),facing_deg(-self.to.x,-1200-self.to.z),p3(0,0,0)),down,GETS_DOWN);p.up=up*(GETS_DOWN-down)/GETS_DOWN;}}
         p.n[0]=o.x;p.n[2]=o.z;return p;}
+    // How they stand as they set off.
+    Stance ready_(){if(let q=self.was){return q;}return stepped_round(waiting(),facing_deg(-self.from.x,-1200-self.from.z),p3(0,0,0));}
+    Stance on_the_run_(Played q,int ms){Stance p=q.at(self.b,m_min(ms,q.m.lasts()));int x=self.from.x+p.n[0];int z=self.from.z+p.n[2];if(ms<GETS_GOING){int up=p.up;p=stance_between(self.ready_(),p,ms,GETS_GOING);p.up=up*ms/GETS_GOING;}p.n[0]=x;p.n[2]=z;return p;}
+    // The run itself. gone: how far they can have come by every STEP; coming: how fast they are going already, towards the batter's end, mm a second.
+    void runs_it(List<int> gone,int coming){P3 d=p3(self.ball.x-self.from.x,0,self.ball.z-self.from.z);int far=whole_root_(d.x*d.x+d.z*d.z)-PICKS_AT;if(far<SHORT_RUN||self.meets<900){return;}if(coming==0){self.early=FALLS_IN;}int there=self.meets+self.early;
+        int lo=300;int hi=1100;for(int i=0;i<9;i+=1){int m=(lo+hi)/2;Goer g=self.going_(gone,coming,m,false);P3 a=g.hip_at_(g.begun);P3 c=g.hip_at_(g.begun+there);int come=((c.x-a.x)/PER_MM*d.x+(c.z-a.z)/PER_MM*d.z)/m_max(far+PICKS_AT,1);if(come<far){lo=m;}else{hi=m;}}
+        Movement w=self.going_(gone,coming,lo,true).moves("running to the ball");
+        // Both hands down to the ball as they reach it, and up again with it.
+        Movement h=movement("hands",BY_HAND,RIGHT_SIDE,0);int deg=facing_deg(d.x,d.z);h.beat(m_max(there-260,0),stepped_round(reaching_(60),deg,p3(0,0,0)),BOTH_FEET);h.beat(there,stepped_round(reaching_(0),deg,p3(0,0,0)),BOTH_FEET);h.beat(there+90,stepped_round(reaching_(10),deg,p3(0,0,0)),BOTH_FEET);h.beat(there+420,stepped_round(reaching_(160),deg,p3(0,0,0)),BOTH_FEET);h.beat(there+700,stepped_round(reaching_(160),deg,p3(0,0,0)),BOTH_FEET);
+        with_arms(w,h);self.ran=played(self.b,w);}
+    Goer going_(List<int> gone,int coming,int pace,bool all_){Goer g=goer(self.b,coming);P3 d=p3((self.ball.x-self.from.x)*PER_MM,0,(self.ball.z-self.from.z)*PER_MM);int top=0;for(int i=1;i<gone.len();i+=1){top=m_max(top,(gone[i]-gone[i-1])*1000/STEP);}
+        int there=self.meets+self.early;P3 way=one_long(p3(d.x*32,0,d.z*32));if(coming==0){int v=1300*pace/1000;g.sets_off((v*(way.z>>10))>>10,(v*(way.x>>10))>>10,0);}P3 o=g.hip_at_(g.begun);
+        while(g.at-g.begun<there){int t=g.at-g.begun;P3 h=p3(g.px/1000-o.x,0,g.pz/1000-o.z);if(level_(d,h)>1500*PER_MM){way=one_long(p3((d.x-h.x)*32,0,(d.z-h.z)*32));}int i=m_min((t-self.early+180)/STEP,gone.len()-2);int want=m_min((gone[i+1]-gone[i])*1000/STEP*pace/1000,top);
+            // No more of a change in a step than a foot can push for.
+            int vx=((want*(way.x>>10))>>10)-g.vx;int vz=((want*(way.z>>10))>>10)-g.vz;int by=whole_root_(vx*vx+vz*vz);if(by>SHOVES){vx=vx*SHOVES/by;vz=vz*SHOVES/by;}int low=0;if(there-t<700){low=(700-there+t)*GETS_LOW/700;}g.step(g.vz+vz,g.vx+vx);Fall_ f=g.falls[g.falls.len()-1];f.level=0-low;}
+        if(!all_){return g;}
+        int m=g.begun+there;g.twist(m-520,0,0,0,0,0,0,0);g.twist(m-200,0,24,0,0,40,0,10);g.twist(m,0,48,0,0,82,0,14);g.twist(m+80,0,46,0,0,78,0,14);g.twist(m+330,0,14,0,0,22,0,0);g.twist(m+620,0,0,0,0,0,0,0);
+        for(int k=3;k>0;k-=1){int f=g.face;g.steps(g.vx*k/(k+1),g.vz*k/(k+1),f,0,GETS_LOW*k/4);}g.stops(700);return g;}
     // They have time to run only so far, mm: if that does not take them round behind the ball, they stop short of it and pick it up at a stretch.
     void in_time(int can){int far=m_max(level_(self.to,self.from),1);if(far>can){self.to=p3(self.from.x+(self.to.x-self.from.x)*can/far,0,self.from.z+(self.to.z-self.from.z)*can/far);}}
 }
 // ball: where they mean to meet it, on the ground; meets: when, ms after they first move.
-export Fielding_ fielding(Physique b,P3 from,P3 ball,int meets){Played g=played(b,run_cycle());P3 a=g.hip_at(0);P3 c=g.hip_at(g.m.lasts());P3 away=one_long(p3(ball.x*1000,0,(ball.z+1200)*1000));P3 to=p3(ball.x+((away.x*BALL_AHEAD)>>20),0,ball.z+((away.z*BALL_AHEAD)>>20));return new Fielding_{b:b,runs:g,from:from,to:to,stride:m_max((c.z-a.z)/PER_MM,500),meets:meets,was:none};}
+export Fielding_ fielding(Physique b,P3 from,P3 ball,int meets){Played g=played(b,run_cycle());P3 a=g.hip_at(0);P3 c=g.hip_at(g.m.lasts());P3 away=one_long(p3(ball.x*1000,0,(ball.z+1200)*1000));P3 to=p3(ball.x+((away.x*BALL_AHEAD)>>20),0,ball.z+((away.z*BALL_AHEAD)>>20));return new Fielding_{b:b,runs:g,from:from,to:to,ball:ball,stride:m_max((c.z-a.z)/PER_MM,500),meets:meets,was:none,ran:none,early:0};}
 // The bowler goes after it from wherever the follow-through has got to.
 export Fielding_ after_bowling(Physique b,Stance was,P3 ball,int meets){Fielding_ k=fielding(b,p3(was.n[0],0,was.n[2]),ball,meets);k.was=was;return k;}

@@ -24,7 +24,7 @@ run what they can. The players are invented.
   hands close at the right moment in the right place; the throw goes to the nearer end. The batters guess how long they have, and can guess wrong.
 - `lib/plan.cap`: what the bowler means to bowl. Five kinds of ball, each thought better or worse of by what has come of it, and mostly started afresh for a new batter.
 - `lib/game.cap`: two invented sides playing on, one ball at a time; ball number n is always the same ball, unless the bowler is left to plan.
-- `lib/fielding.cap`: what a fielder looks like: down and ready, up and running, and down again behind the ball.
+- `lib/fielding.cap`: what a fielder looks like: down and ready, up and running, and the ball scooped up between both hands on the move. Any run of more than a few steps is worked out footfall by footfall with the athletes' shared running (`lib/gait.cap`): off from a stand, or out of the bowler's follow-through, up to that person's own speed, and to a stop past the ball. A planted foot slides under half a millimetre in a hundredth of a second.
 - `lib/running.cap`: the batters between the wickets: out of the stroke, the bat in the right hand, down at the far crease to ground it, and round again for another.
 - `lib/keeping.cap`: the keeper: down as the ball is bowled, up as it pitches, a step across, both gloves round it and drawn back with it. A ball they cannot reach runs on for byes.
 - `lib/laws.cap`: what each ball means: runs, extras, overs, who faces, who may bowl, ways of being out, who won, and leg before, for which the ball's own

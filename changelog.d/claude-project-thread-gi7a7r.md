@@ -16,3 +16,5 @@
   The bowler chooses among five kinds of ball and changes plan by what comes of them; batters push for singles and play
   straight balls to leg. A wide the keeper gathers is no longer scored as byes too.
   The bowler runs in and bowls with the action all of Keel's athletes share, which is held to measurements of elite men.
+  Fielders, and the bowler going after a ball of their own, run footfall by footfall from a stand to their own speed and
+  pick the ball up on the move, with no planted foot sliding.
