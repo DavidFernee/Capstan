@@ -1,0 +1,126 @@
+// The displays in examples/shroud/huds, each at many sizes with everything it can be told.
+// Built once for each display, with lib/shroud/*.cap and that display's own files, and run by
+// tests/shroud/check.py: hud_games HEAVY.ttf PLAIN.ttf [two]
+
+struct Count {
+    int failed;
+    int passed;
+}
+
+void hold(Count c, bool ok, string name) {
+    if (ok) { c.passed += 1; } else {
+        c.failed += 1;
+        println($"FAIL {name}");
+    }
+}
+
+// Buttons: inside the safe edges, big enough for a thumb, and clear of each other.
+void spots_checks(Count c, Display d, string at) {
+    Hud h = display_hud(d);
+    Spots s = display_spots(d);
+    int least = h.px(44) - DOT;
+    for (int i = 0; i < s.n; i += 1) {
+        int a = i * SPOT_INTS;
+        int id = s.at[a];
+        int x = s.at[a + 1];
+        int y = s.at[a + 2];
+        int w = s.at[a + 3];
+        int t = s.at[a + 4];
+        hold(c, w >= least && t >= least, $"{at}: button {id} is big enough");
+        hold(c, x >= h.left && y >= h.top && x + w <= h.right && y + t <= h.bottom, $"{at}: button {id} is on the screen");
+        for (int j = i + 1; j < s.n; j += 1) {
+            int b = j * SPOT_INTS;
+            bool clear = x + w <= s.at[b + 1] || s.at[b + 1] + s.at[b + 3] <= x || y + t <= s.at[b + 2] || s.at[b + 2] + s.at[b + 4] <= y;
+            // two round buttons may stand corner to corner
+            int dx = x + w / 2 - s.at[b + 1] - s.at[b + 3] / 2;
+            int dy = y + t / 2 - s.at[b + 2] - s.at[b + 4] / 2;
+            int reach = (int_max(w, t) + int_max(s.at[b + 3], s.at[b + 4])) / 2;
+            hold(c, clear || dx * dx + dy * dy >= reach * reach, $"{at}: buttons {id} and {s.at[b]} are apart");
+        }
+    }
+}
+
+void run(Count c, Display d, string at) {
+    Hud h = display_hud(d);
+    int seed = 12345;
+    int most = 0;
+    int lost = 0;
+    List<int> scale = new List<int>();
+    scale.push(3);
+    scale.push(1001);
+    scale.push(70000);
+    scale.push(1 << 32);
+    for (int turn = 0; turn < 60; turn += 1) {
+        for (int slot = 0; slot < 40; slot += 1) {
+            seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+            int size = scale[(seed >> 8) % 4];
+            int v = (seed >> 4) % size;
+            if ((seed >> 20) % 3 == 0) { v = -v; }
+            // which way it is being played goes through each in turn, and most of the time it is one
+            if (slot == 1) { v = turn % 4; }
+            display_tell(d, slot, v);
+        }
+        if (turn % 5 == 0) {
+            display_word(d, 0, "Zahra: \"Hold [Down] or [S], *gently*, and keep her straight along the runway till she flies.\"");
+            display_word(d, 1, "Fight out through the east gate");
+            display_word(d, 2, "[E] Take a rifle and a pistol");
+        }
+        if (turn % 5 == 3) { for (int w = 0; w < 5; w += 1) { display_word(d, w, ""); } }
+        for (int k = 0; k < 7; k += 1) { display_step(d); }
+        display_frame(d);
+        most = int_max(most, h.n);
+        lost += h.lost;
+        spots_checks(c, d, at);
+    }
+    hold(c, most > 20, $"{at}: something is drawn");
+    hold(c, lost == 0, $"{at}: no mark is lost: {lost}");
+}
+
+void screen_of(List<int> l, int w, int h, int dens, int touch) {
+    l.push(w);
+    l.push(h);
+    l.push(dens);
+    l.push(touch);
+}
+
+int main() {
+    Count c = new Count{failed: 0, passed: 0};
+    // the two fonts are the arguments
+    List<Tainted> fonts = new List<Tainted>();
+    for (int i = 0; i < 2; i += 1) {
+        if (let folder = host_arg_parent(i, "read")) {
+            if (let name = arg_name(i)) {
+                if (let bytes = dir_read(folder, name, 16777216)) { fonts.push(bytes); }
+            }
+        }
+    }
+    hold(c, fonts.len() == 2, "both fonts are there");
+    if (fonts.len() == 2) {
+        Tainted heavy = fonts[0];
+        Tainted plain = fonts[1];
+        // wide, high, 1/256 of a device pixel to a design pixel, fingers: a desk, a big desk, half of one for the second player, and phones both ways
+        List<int> sizes = new List<int>();
+        screen_of(sizes, 1280, 720, 256, 0);
+        screen_of(sizes, 2560, 1440, 330, 0);
+        screen_of(sizes, 640, 720, 240, 0);
+        screen_of(sizes, 1280, 360, 240, 0);
+        // half of a phone, only for the game that two can play
+        if (args(8, 4096, 32768).len() > 2) { screen_of(sizes, 640, 180, 256, 0); }
+        screen_of(sizes, 360, 640, 240, 1);
+        screen_of(sizes, 390, 844, 256, 1);
+        screen_of(sizes, 844, 390, 241, 1);
+        screen_of(sizes, 667, 375, 240, 1);
+        screen_of(sizes, 1024, 768, 270, 1);
+        for (int i = 0; i + 3 < sizes.len(); i += 4) {
+            string at = $"{sizes[i]} by {sizes[i + 1]}";
+            if (let d = display_open(sizes[i], sizes[i + 1], sizes[i + 2], 0, 0, 0, 0, sizes[i + 3] == 1, heavy, plain)) { run(c, d, at); } else { hold(c, false, $"{at}: it opens"); }
+        }
+        if (let d = display_open(844, 390, 241, 47, 0, 47, 21, true, heavy, plain)) { run(c, d, "with a notch"); }
+        bool took = false;
+        if (let d = display_open(1280, 720, 256, 0, 0, 0, 0, false, taint("nonsense"), plain)) { took = display_hud(d).w > 0; }
+        hold(c, !took, "a bad font is refused");
+    }
+    println($"{c.passed} checks, {c.failed} failed");
+    if (c.failed > 0 || c.passed < 100) { return 1; }
+    return 0;
+}
