@@ -85,7 +85,7 @@ struct CCAMMChoices {
 
 // How many bytes the character at s[i] has, for one beyond ASCII that escape_log writes as it stands;
 // or 0: for bytes that are not UTF-8, and for the controls, separators and marks that it escapes.
-int ccam_m_ch_letter(List<int> s, int i) {
+export int ccam_m_ch_letter(List<int> s, int i) {
     int a = s[i];
     int n = 0;
     int cp = 0;
@@ -810,6 +810,10 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
     // Every other instruction computes regs[0] from the rest (or from nothing).
     int by = 0;
     for (int k = 1; k < g.len(); k += 1) { by = by | (ccam_m_ch_value(s, fi, pc, g[k]) & CCAM_M_CH_IN); }
+    // An intrinsic keeps the mark (R1); what it has escaped is not text that escaping would change.
+    if (op == "intrinsic") {
+        for (int a = 0; a < ins.args.len(); a += 1) { by = by | (ccam_m_ch_value(s, fi, pc, ins.args[a]) & CCAM_M_CH_IN); }
+    }
     if (g.len() > 0) { ccam_m_ch_set(s, fi, pc, g[0], by); }
 }
 

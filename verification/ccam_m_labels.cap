@@ -145,6 +145,12 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         if (ccam_m_label_at(f, g[1]) != secret || ccam_m_label_at(f, g[2]) != secret) { return "undecided:Q-S2"; }
         return "";
     }
+    if (op == "intrinsic") {
+        // §4's table and R1: escape_log gives `log`, of any text but a secret.
+        if (ccam_m_label_at(f, ins.args[0]) == secret) { return "label_secret_read"; }
+        if (ccam_m_label_at(f, g[0]) != CCAM_M_LABEL_LOG) { return "label_result"; }
+        return "";
+    }
     if (op == "effect" && (ins.name == "print" || ins.name == "write")) {
         // G1-11: one sink per label. `print` takes only `log` (computed parts encoded by
         // escape_log), `write` (the data channel) only `trusted`; no output sink takes secret.

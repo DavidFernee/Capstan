@@ -876,12 +876,17 @@ fi
 if out="$($PY "$ROOT/tests/test_ccam_m_data.py" 2>&1)"; then
   while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
 else
-  bad "CCAM v0.2-M data (steps 2.4 to 2.9)" "$out"
+  bad "CCAM v0.2-M data (steps 2.4 to 2.10)" "$out"
 fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_bits_tests.cap" 2>&1)"; then
   ok "v0.2-M bit operations and wrapping arithmetic (amendment 1, G2-1): values and traps against Python's integers"
 else
   bad "CCAM v0.2-M bit operations (G2-1)" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_intrinsics_tests.cap" 2>&1)"; then
+  ok "v0.2-M intrinsics (amendment 1, R1): escape_log against SPEC's words in Python, and its signature"
+else
+  bad "CCAM v0.2-M intrinsics (R1)" "$out"
 fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"

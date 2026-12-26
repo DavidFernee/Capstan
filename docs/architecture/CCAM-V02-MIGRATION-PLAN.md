@@ -43,7 +43,7 @@ not decide is rejected (`undecided:<question>`).
 was accepted as a set on 13 December (decision 6), and the profile is completed in place as
 `ccam-0.2-m`. Its first part (variant groups with `as_group` and exhaustive `match_tag`, `unbox`,
 write-once globals with definite assignment over init) is #1103; #1105 records Q-L6 and Q-L7 as
-decided. Still to implement from group 1: the intrinsics that replace `relabel` (R1 and R2,
+decided. Still to implement from group 1: the intrinsics that replace `relabel` but for `escape_log` (R1 and R2,
 which replace G1-7 and G1-8 and were approved on 14 December, decision 2, after decision 15
 changed what a validator returns) and the split of terminal output (G1-11). Groups 2 and 3 were
 approved the same day (decision 2); R1, R2 and G2-15 are implemented with the CCAM label step of
@@ -111,9 +111,9 @@ question.
 | Unary `-`, checked `<<` | `sub_i` from 0; `<<` as `wrapping_shl` and the source's check that `shr_i` undoes it | Direct; lowered (2.7) |
 | `&`, `|`, `^`, `~`, `>>`, `>>>`, `wrapping_*` (38 uses in the compiler, and SHA-256) | `and_i`, `or_i`, `xor_i`, `not_i`, `shr_i`, `ushr_i`, `wrapping_*` (G2-1) | Direct; lowered (2.7). Labels propagate as through `add_i` (decision 19) |
 | `string` | `bytes trusted`; `len`, `at`, `slice`, `+`, `==`, `<` map to `bytes_*` | Direct |
-| `char_str`, `taint_char` | `bytes_from_byte` | Direct: `trusted` from a plain integer, `tainted` from a labelled one (decisions 11 and 19) |
-| `int_to_str` | `int_to_bytes` | The construct is direct (decision 11: `trusted` from a plain integer, `tainted` from a labelled one); the lowering of `int_to_str` is still gated (step 2.14) |
-| Interpolation `$"…"` | `int_to_bytes` and `bytes_concat` of the parts; `LogText` holes through `escape_log` | Blocked with `int_to_str` (decision 11: a labelled number's hole gives `tainted`) and with the intrinsics (G1-7) |
+| `char_str`, `taint_char` | `bytes_from_byte` | Direct: `trusted` from a plain integer, `tainted` from a labelled one (decisions 11 and 19). `char_str` lowered (2.10) |
+| `int_to_str` | `int_to_bytes` | Direct (decision 11: `trusted` from a plain integer, `tainted` from a labelled one); lowered for a plain integer (2.10). A labelled one waits for step 2.14 |
+| Interpolation `$"…"` | `int_to_bytes` and `bytes_concat` of the parts; `LogText` holes through `escape_log` | Lowered (2.10), but for a labelled number's hole (2.14) |
 | `Tainted int`, `Tainted bool` (I3) | `int tainted`, `bool tainted` | The types and their rules are in the validator; the lowering of labelled locals is still to come (step 2.14) |
 | Rule R4 and I5: no fixed text to a sink, and no write outside it, where input decides, numbers included | `verification/ccam_m_choices.cap` (`label_choice`, `label_origin`) | In the validator (Q-L7, I8) |
 | Origin marks (decision 15): carried by everything computed from input | the choice analysis derives the mark; it is not part of a type | In the validator. The intrinsics (G1-7, G1-8) must keep it when they are admitted |
@@ -123,11 +123,11 @@ question.
 | `join` | Library function over `bytes_concat` | Library; lowered for `string` (2.4) |
 | `Tainted` | `bytes tainted` | Direct; sources blocked (Q-E1) |
 | `Secret`, `secret_eq` | `bytes secret`, `secret_eq` | Direct; `secret_env` admitted; `Secret` being Move is not represented (P7) |
-| `Html`, `LogText`, `CsvText` | labels `html`, `log`, `csv` | Labels direct; joins as G1-9 (accepted) |
-| `escape_*`, `validate_*` | intrinsics that compute their result (G1-7, G1-8) | **Blocked**: accepted in group 1, but the signatures must keep the origin mark (decision 15); revised in #1100 for re-approval |
+| `Html`, `LogText`, `CsvText` | labels `html`, `log`, `csv` | Labels direct; joins as G1-9 (accepted); `LogText` lowered (2.10) |
+| `escape_*`, `validate_*` | intrinsics that compute their result (R1) | `escape_log` is in the profile, the validator and the evaluator (2.10); the others are step 2.11 |
 | `Bytes`, `ByteBuffer`, `ByteInt` (S2: binary data is not text) | `bytes` with a **binary** label (P16), or a restricted descriptor; `ByteInt` as a labelled integer | **Blocked (P16, step 2.14)**: nothing in CCAM today stops binary data from becoming text; S2's rules (no sink, no conversion but the `text_of_bytes` decoder, which gives `tainted?`) need a label or a descriptor the validator checks |
 | `Box<T>` and other generic library structs | records after monomorphisation (G1-14) | Direct |
-| `print`/`println` (the compiler encodes computed parts) | `print` of `log` after `escape_log` (G1-11) | Blocked on G1-7 (`escape_log`) and the output split |
+| `print`/`println` (the compiler encodes computed parts), `flush`, `exit` | `print` of `log` after `escape_log` (G1-11), `flush`, `exit` | Lowered (2.10) |
 | `stdout_write` (data channel) | `write` of `trusted` (G1-11) | Direct once the output split lands |
 | `trust()` | none | Deleted (G1-12, accepted) |
 | Structs | records; fields `get_field`/`set_field` | Direct; lowered (2.4) |
@@ -231,8 +231,8 @@ question.
   missing: Move semantics (P7, step 2.15) and the length question (Q-S1, G2-7).
 - **Tainted labels.** The label and its sink rules are done, but no source of tainted bytes is
   admitted yet: every input effect is open (Q-E1, G2-2). The sanitisers are decided as
-  intrinsics (G1-7, G1-8), whose signatures are being revised for decision 15. Once they land,
-  the label checker gains their rules and negative vectors.
+  intrinsics (R1, which replaces G1-7). `escape_log` has landed (step 2.10); as each of the others does,
+  the label checker gains its rule and negative vectors.
 - **The collector.** The profile's collection is unobservable, and the evaluator models it
   (#1097). The native collector already exists. Step 3 must discharge the profile's §11
   obligations 2–4 for it (§4).
@@ -409,6 +409,29 @@ counts the steps of rising, falling and mixed keys.
   reach the profile's 256 bytes for a name and are refused.
 - **SPEC is unchanged.** Its `Map` row describes the runtimes that programs are built with today,
   which still use SipHash under a random key. The row changes with them.
+
+**Step 2.10, first part (26 December 2026): output, `exit`, and numbers as text.** `print`, `println`,
+`flush`, `exit`, `assert`, `int_to_str`, `char_str`, interpolation and `LogText` are lowered.
+- **Capabilities.** The source has no value for the right to print or to exit. The lowering works
+  out which functions need one, directly or through what they call, and gives those a capability
+  parameter after their own. `main` gets what any function needs, and the manifest lists it. So a
+  function that cannot print in the source has no capability to print with in CCAM, and the
+  validator checks that.
+- **The encoder.** `escape_log` is the first intrinsic in the profile (R1). It computes its result, so
+  no label is lowered without the bytes being encoded. Its vectors were made from SPEC's words with
+  Python's own UTF-8 decoder and character tables, not with Capstan's.
+- **Fixed text** is printed as it stands, so it is a literal labelled `log`, never computed text. A
+  `const string` parameter's text is known only to the callers, who pass it a second time as `log`.
+- **Constants.** Output or `exit` in a constant's initialiser is refused: it runs before `main` has a
+  capability.
+- **Still to come in 2.10:** everything that reads (arguments, files, the environment), which gives
+  untrusted text and so needs step 2.14's labels.
+- **To settle in 2.14.** `println` ends with a line feed as a literal of its own. Where input chose to
+  print, the validator would refuse that literal (R4) though the source allows it. No program that
+  lowers today can meet this, as none has input.
+- **The test programs.** With output lowered, about half of `tests/accept` and `tests/runtime` runs in
+  the evaluator and does what its build does. Two end elsewhere, at the memory limit a real run is
+  given (`heap_limit.cap`, `list_filled_limit_at.cap`): the evaluator counts abstract bytes.
 
 | # | Work | Waits on | Size |
 |---|---|---|---|

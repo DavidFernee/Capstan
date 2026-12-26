@@ -9,10 +9,10 @@
 // file's text is), validated by the v0.2-M validator, and run by verification/ccam_m_eval.cap.
 // No document is read or written (Q-M1, layers 1 and 2).
 //
-// The input record is empty for now: the lowering has no effects yet, so a lowered program
-// can read no argument, environment variable or standard input. Step 2.10 builds the record
-// from the real command line, environment, standard input and the launcher's directories (plan
-// section 3.1).
+// The input record is empty for now: the lowering has output and exit, but no effect that reads
+// (what is read is untrusted text, step 2.14), so a lowered program can read no argument,
+// environment variable or standard input. The record is then to be built from the real command line,
+// environment, standard input and the launcher's directories (plan section 3.1).
 //
 // Standard output gets the program's standard output and the run-time check's message, encoded as
 // escape_log() encodes text (a line feed is \x0a), then one line:
@@ -46,7 +46,9 @@
 //     tools/ccam_m_eval.cap
 
 const int M_EVAL_MAX_STEPS = 10000000;
-const int M_EVAL_MAX_DEPTH = 256;
+// Enough for the deepest program of tests/accept (functions.cap, 100,000 calls); an endless recursion
+// still stops soon.
+const int M_EVAL_MAX_DEPTH = 200000;
 // The evaluator's largest heap guarantee (2^31 abstract bytes).
 const int M_EVAL_HEAP = 2147483648;
 const int M_EVAL_MAX_FILES = 64;

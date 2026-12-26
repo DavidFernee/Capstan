@@ -19,8 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "docs" / "architecture" / "ccam-v0.2-m.schema.json"
 VALIDATOR = ROOT / "verification" / "ccam_m.cap"
 
-# Opcodes the validator rejects as undecided and that therefore have no schema object yet.
-UNDECIDED_WITHOUT_OBJECT = {"intrinsic"}
+# Opcodes the validator rejects as undecided and that therefore have no schema object yet: none.
+# (Of `intrinsic`, the schema and the validator admit the same names, test_intrinsics_match.)
+UNDECIDED_WITHOUT_OBJECT: set[str] = set()
 
 
 def schema() -> dict:
@@ -54,6 +55,14 @@ def walk(node, path="$"):
 class SchemaAgreesWithValidator(unittest.TestCase):
     def test_opcode_sets_match(self):
         self.assertEqual(schema_ops(schema()) | UNDECIDED_WITHOUT_OBJECT, validator_ops())
+
+    def test_intrinsics_match(self):
+        text = VALIDATOR.read_text(encoding="utf-8")
+        body = text[text.index('if (op == "intrinsic") {'):]
+        admitted = set(re.findall(r'ins\.name != "([a-z_]+)"', body[:body.index("\n    }\n")]))
+        given = [alt["properties"]["name"]["enum"] for alt in schema()["$defs"]["instruction"]["oneOf"]
+                 if alt["properties"]["op"].get("const") == "intrinsic"]
+        self.assertEqual([sorted(admitted)], given)
 
     def test_every_object_is_closed(self):
         for path, node in walk(schema()):

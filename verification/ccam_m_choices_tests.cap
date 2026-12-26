@@ -159,6 +159,14 @@ test "v0.2-M choices: trusted text that input chose reaches no sink (decision 15
     assert(refused(g, "label_origin", 0, 18));
 }
 
+test "v0.2-M choices: escape_log keeps the mark of what input chose, and its result is safe to choose (R1)" {
+    // Encoded, a line feed that input picks is four characters no reader takes for a line feed.
+    CCAMMInstr encode = ccam_m_intrinsic(OUT, "escape_log", ccam_m_ints1(H));
+    assert(accepted(bytewise("log", code(ccam_m_bytes_lit(H, NL), encode), nothing(), just(sink("print", OUT)))));
+    // The literal itself is refused in the same place.
+    assert(refused(bytewise("log", code(ccam_m_bytes_lit(H, NL), ccam_m_bytes_lit(OUT, NL)), nothing(), just(sink("print", OUT))), "label_choice", 0, 12));
+}
+
 test "v0.2-M choices: what is decided once is accepted (R5)" {
     // An arm that ends the program: `println("bad\n"); return 1;`.
     Prog g = bytewise("log", code(ccam_m_bytes_lit(LIT, NL), sink("print", LIT)), nothing(), nothing());

@@ -191,6 +191,20 @@ test "v0.2-M labels: a position computed from input selects only input (decision
     assert(label_verdict(ccam_m_op4("bytes_slice", U, U, TI, TI)) == "ok");
 }
 
+test "v0.2-M labels: escape_log makes log text, and only that, of any text but a secret (R1)" {
+    assert(label_verdict(ccam_m_intrinsic(L, "escape_log", ccam_m_ints1(T))) == "ok");
+    assert(label_verdict(ccam_m_intrinsic(L, "escape_log", ccam_m_ints1(U))) == "ok");
+    assert(label_verdict(ccam_m_intrinsic(L, "escape_log", ccam_m_ints1(H))) == "ok");
+    assert(label_verdict(ccam_m_intrinsic(L, "escape_log", ccam_m_ints1(C))) == "ok");
+    assert(label_verdict(ccam_m_intrinsic(L, "escape_log", ccam_m_ints1(S))) == "label_secret_read");
+    // What it gives is safe to print, not trusted, and not safe in a page.
+    assert(label_verdict(ccam_m_intrinsic(T, "escape_log", ccam_m_ints1(U))) == "label_result");
+    assert(label_verdict(ccam_m_intrinsic(U, "escape_log", ccam_m_ints1(U))) == "label_result");
+    assert(label_verdict(ccam_m_intrinsic(H, "escape_log", ccam_m_ints1(U))) == "label_result");
+    assert(label_verdict(ccam_m_intrinsic(C, "escape_log", ccam_m_ints1(T))) == "label_result");
+    assert(label_verdict(ccam_m_intrinsic(S, "escape_log", ccam_m_ints1(T))) == "label_result");
+}
+
 test "v0.2-M labels: errors are located, in every function" {
     Prog g = labelled(one(out(U)));
     CCAMMValidation v = ccam_m_validate(g.p);

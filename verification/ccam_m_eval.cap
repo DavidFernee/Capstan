@@ -22,6 +22,7 @@
 // program with and without it and require the same trace and outcome.
 import "ccam_core.cap";
 import "ccam_m.cap";
+import "ccam_m_choices.cap";
 
 export const int CCAM_M_V_UNINIT = 0;
 export const int CCAM_M_V_INT = 1;
@@ -631,6 +632,7 @@ const int CCAM_M_OP_WRAPPING_SUB = 57;
 const int CCAM_M_OP_WRAPPING_MUL = 58;
 const int CCAM_M_OP_WRAPPING_SHL = 59;
 const int CCAM_M_OP_NOT_I = 60;
+const int CCAM_M_OP_ESCAPE_LOG = 61;
 
 int ccam_m_opcode(string op) {
     if (op == "const_i") { return CCAM_M_OP_CONST_I; }
@@ -693,6 +695,8 @@ int ccam_m_opcode(string op) {
     if (op == "wrapping_mul") { return CCAM_M_OP_WRAPPING_MUL; }
     if (op == "wrapping_shl") { return CCAM_M_OP_WRAPPING_SHL; }
     if (op == "not_i") { return CCAM_M_OP_NOT_I; }
+    // The one intrinsic the validator admits.
+    if (op == "intrinsic") { return CCAM_M_OP_ESCAPE_LOG; }
     return 0;
 }
 
@@ -1007,6 +1011,12 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
         return ccam_m_exec_bits(m, op, g[0], ccam_m_get(m, g[1]).i, ccam_m_get(m, g[2]).i);
     }
+    if (op == CCAM_M_OP_ESCAPE_LOG) {
+        if (!ccam_m_read_all(m, ins.args)) { return false; }
+        int s = ccam_m_obj(m, ins.args[0], CCAM_M_OBJ_BYTES);
+        if (s < 0) { return false; }
+        return ccam_m_new_bytes(m, g[0], ccam_m_escape_log(m.heap[s].bytes));
+    }
     if (op == CCAM_M_OP_NOT_I) {
         if (!ccam_m_readable(m, g[1])) { return false; }
         ccam_m_put(m, g[0], ccam_m_vint(~ccam_m_get(m, g[1]).i));
@@ -1042,6 +1052,28 @@ export List<int> ccam_m_decimal(int n) {
     List<int> out = new List<int>();
     if (n < 0) { out.push('-'); }
     for (int i = rev.len() - 1; i >= 0; i -= 1) { out.push(rev[i]); }
+    return out;
+}
+
+// escape_log (amendment 1, R1), as SPEC defines it: a backslash is doubled; printable ASCII and valid
+// UTF-8 but for the controls, separators and marks that disguise a line are kept; every other byte
+// is `\xHH`.
+export List<int> ccam_m_escape_log(List<int> s) {
+    List<int> out = new List<int>();
+    int i = 0;
+    while (i < s.len()) {
+        int kept = 0;
+        if (s[i] >= 32 && s[i] < 127) { kept = 1; }
+        if (s[i] >= 128) { kept = ccam_m_ch_letter(s, i); }
+        if (s[i] == '\\') { out.push('\\'); }
+        if (kept == 0) {
+            string digits = "0123456789abcdef";
+            out.push('\\'); out.push('x'); out.push(digits.at(s[i] / 16)); out.push(digits.at(s[i] % 16));
+            i += 1;
+        }
+        for (int k = 0; k < kept; k += 1) { out.push(s[i + k]); }
+        i += kept;
+    }
     return out;
 }
 

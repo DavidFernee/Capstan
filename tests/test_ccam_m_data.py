@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Structs, lists, maps, optionals, constants, enums, closures and bit operations in the CCAM
-v0.2-M lowering (migration plan steps 2.4 to 2.9).
+"""Structs, lists, maps, optionals, constants, enums, closures, bit operations and output in the CCAM
+v0.2-M lowering (migration plan steps 2.4 to 2.10).
 
 As tests/test_ccam_m_strings.py, whose driver and comparison this uses: the lowering
 (verification/ccam_lowering_m.cap) is run through tools/ccam_m_eval.cap and compared with a build
-of the same program (the C backend and its runtime): the same status and the same run-time check
-message, byte for byte. Nothing is compared with a value written here.
+of the same program (the C backend and its runtime): the same status, the same output and the same
+run-time check message, byte for byte. Nothing is compared with a value written here.
 
 1. PROGRAMS: written for one rule each (the order values are evaluated in, what a second name for
    a list or struct sees, every bounds check of a list at both of its edges, a list that shrinks
@@ -13,7 +13,9 @@ message, byte for byte. Nothing is compared with a value written here.
    of several modules, closures of several modules).
 2. Generated programs (fixed seed, CCAM_M_DATA_SEED to change it): lists of int, string, bool,
    structs and lists, with every list operation, optionals, enums and match; and of maps with
-   keys set, removed and set again in rising, falling and mixed orders.
+   keys set, removed and set again in rising, falling and mixed orders; and of output: text of
+   random bytes printed whole, joined, interpolated and kept as LogText, with numbers, until the
+   end, an exit or a failed check.
 3. Negative controls: deliberately wrong lowerings, each of which must be told apart from the
    build on the programs of part 1.
 4. What the lowering does not open yet is refused (status 3) with its step, never run.
@@ -36,6 +38,7 @@ _spec.loader.exec_module(S)
 WORKERS = max(2, min(4, os.cpu_count() or 2))
 GENERATED = 60
 MAPS = 16
+PRINTING = 40
 
 RESULT = "enum Result<T, E> { Ok(T value), Err(E error) }\n"
 # Shared by the programs below: a trace of the order things happen in, and lists to fail on.
@@ -348,6 +351,46 @@ enum E { A, B(int n) }
 string name(Trace t, int k) { note(t, k); return "n0n1n2n3".slice(k * 2, k * 2 + 2); }
 Map<P> pick(Trace t, Map<P> m) { t.n += 3; return m; }
 """),
+    "output_text": main_of("""    string s = "a\\n" + char_str(27) + "\\\\é" + char_str(200);
+    print(s); println(s); println(""); print("fixed\\t\\\\ \\0|" + SEP + s + SEP);
+    println($"{s}{-7}{s.len() == 7}{!true}|");
+    println(HEAD + " " + int_to_str(-9223372036854775807 - 1));
+    say("h\\n", s); say(HEAD, "x"); say(HEAD + SEP, HEAD); flush();
+    string t = $"<{s.len()}{true}{s}>" + int_to_str(0);
+    println(t);
+    return t.len();""", """const string SEP = " |\\n"; const string HEAD = "[" + SEP + "]";
+void say(const string head, string s) { println(head + ": " + s + head); again("t\\t" + head, 2); }
+void again(const string t, int n) { if (n > 0) { print(t); again(t, n - 1); } }
+"""),
+    "output_logtext": main_of("""    string s = "q" + char_str(13);
+    LogText a = "one\\n"; a += s; a += " two\\n"; a = a + s + tag(3, s);
+    println(a); println(escape_log(s) + "!"); println(escape_log(escape_log(s)));
+    R r = new R{line: "f\\n", more: none}; r.line += s; r.more = "m\\n"; println(r.line);
+    if (let m = r.more) { print(m); } r.more = escape_log(s) + "\\n"; if (let m = r.more) { print(m); }
+    List<LogText> l = new List<LogText>(2, escape_log("z\\n")); l.push("p\\n"); l.insert(0, s); l[1] = "w\\n"; l[2] += s;
+    for (int i = 0; i < l.len(); i += 1) { print(l[i]); }
+    Map<LogText> m = new Map<LogText>(); m.set("k", "v\\n"); m.set("s", s); if (let v = m.get("k")) { print(v); } if (let v = m.get("s")) { print(v); }
+    E e = E.L("e\\n"); match (e) { case L(t) { print(t); } case N { } }
+    fn(int) -> LogText f = |int n| tag(n, s); println(f(4));
+    return 0;""", """struct R { LogText line; LogText? more; }
+enum E { L(LogText t), N }
+LogText tag(int n, string s) { if (n == 4) { return "four\\n"; } return $"{n}/" + s; }
+"""),
+    "output_order": main_of("""    println($"{say(1)} {say(2)}" + int_to_str(say(3)));
+    fn(int) -> int f = |int x| say(x) + 1;
+    List<fn(int) -> int> l = new List<fn(int) -> int>(); l.push(f);
+    print(int_to_str(run(l[0], 5)) + "\\n");
+    if (say(6) > 9 && say(7) > 0) { println("never"); }
+    return 3;""", """int say(int n) { print("say " + int_to_str(n) + "\\n"); return n; }
+int run(fn(int) -> int f, int x) { return f(x) * 10; }
+"""),
+    "exit_in_a_call": main_of("    println(\"a\");\n    leave(new List<int>(4, 1));\n    println(\"b\");\n    return 1;",
+                                "void leave(List<int> l) { for (int i = 0; i < l.len(); i += 1) { if (i == 2) { exit(i + 253); } } }\n"),
+    "exit_above": failing("print(\"x\"); exit(x + 255);"),
+    "exit_below": failing("print(\"x\"); exit(\n        x - 2);"),
+    "char_above": failing("print(char_str(x + 254) + \"y\"); print(char_str(x + 255));"),
+    "char_below": failing("print(char_str(x - 1)); print(char_str(x - 2));"),
+    "assert_fails": failing("assert(x == 1); print(\"ok\\n\"); assert(\n        x == 2);"),
     "tree": main_of("""    T root = new T{key: 50, left: none, right: none};
     int x = 7;
     for (int i = 0; i < 40; i += 1) { x = (x * 109 + 89) % 101; add(root, x); }
@@ -431,6 +474,12 @@ MUTANTS = [
     ("a key set again that leaves the old value", "    ccam_lower_m_put(l, t, CCAM_LOWER_M_ENTRY_VALUE, 2);\n", ""),
     ("a removal that loses the smaller side", "    ccam_lower_m_put(l, next, CCAM_LOWER_M_ENTRY_LEFT, smaller);\n", ""),
     ("clear() that keeps the length", "    ccam_lower_m_set_length(l, 0, zero);\n", ""),
+    ("fixed text encoded as computed text is", "    if (e.k == N_STR) { return ccam_lower_m_fixed(l, e, CCAM_LOWER_M_LOG); }\n",
+     "    if (e.k == N_STR) { return ccam_lower_m_escaped(l, ccam_lower_m_expr(l, e)); }\n"),
+    ("a function's fixed text given as another parameter's", "args.push(ccam_lower_m_log(l, e.kids[i])); }", "args.push(ccam_lower_m_log(l, e.kids[e.kids.len() - 1])); }"),
+    ("println without its line feed", 'if (e.s == "println") {', 'if (e.s == "printline") {'),
+    ("true and false swapped", "ccam_m_branch(b, yes, no)", "ccam_m_branch(b, no, yes)"),
+    ("a status and a character of 256 let through", "ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, 255), v, diag);", "ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, 256), v, diag);"),
 ]
 
 # (name, program, what the driver says, after "ccam: unsupported: ").
@@ -570,6 +619,60 @@ int main() {
     """ + "\n    ".join(lines) + "\n    return all(all(r, a), b) % 251;\n}\n"
 
 
+def printing_program(rng):
+    """A random program that prints. Text comes from any bytes: fixed text is written with the escapes
+    a literal has, and computed text is joined from char_str() of bytes chosen to meet escape_log's
+    rules (controls, a backslash, parts of UTF-8 characters, marks that turn or break a line)."""
+    pieces = [b"\n", b"\r", b"\x1b[1m", b"\\", b"\\x41", b"\0", b"\x7f", b"\xc3\xa9", b"\xc3", b"\xa9", b"\xe2\x80\xae", b"\xe2\x80",
+              b"\xe2\x80\xa8", b"\xf0\x9f\x98\x80", b"\xf0\x9f", b"\xc2\x85", b"\xef\xbb\xbf", b"\xff", b"a", b" ", b'"', b"{}", b"%s"]
+
+    def fixed():
+        return S.literal(rng)[0]
+
+    def computed():
+        b = b"".join(rng.choice(pieces) for _ in range(rng.randint(1, 4)))
+        return "(" + " + ".join("char_str(%d)" % c for c in b) + ")"
+
+    def number():
+        return rng.choice(["i", "i * -7", "s.len()", "(%s)" % S.int_text(rng.choice([0, -1, 2**63 - 1, -(2**63), rng.randint(-999, 999)]))])
+
+    def part():
+        return rng.choice([fixed, computed, lambda: "s", lambda: "t", lambda: "FIXED", lambda: "head", lambda: "log",
+                           lambda: "int_to_str(%s)" % number(), lambda: '$"{%s}={%s}|{s}"' % (number(), rng.choice(["i > 1", "s == t"]))])()
+
+    def text(log=True):
+        parts = [part() for _ in range(rng.randint(1, 4))]
+        return " + ".join(x for x in parts if log or x != "log") or fixed()
+
+    lines = []
+    for _ in range(rng.randint(5, 14)):
+        k = rng.random()
+        if k < 0.45:
+            lines.append("%s(%s);" % (rng.choice(["print", "println"]), text()))
+        elif k < 0.55:
+            lines.append("log %s %s;" % (rng.choice(["=", "+="]), rng.choice([text(), fixed()])))
+        elif k < 0.65:
+            lines.append("logs.push(%s); print(logs[logs.len() - 1]);" % text())
+        elif k < 0.75:
+            lines.append("%s = %s;" % (rng.choice("st"), text(False)))
+        elif k < 0.85:
+            lines.append("if (i %% 2 == %d) { println(%s); } else { print(%s); }" % (rng.randint(0, 1), text(), text()))
+        elif k < 0.93:
+            lines.append("if (i < 2) { show(%s, i + 1, %s); }" % (rng.choice([fixed(), "head", "FIXED", "head + " + fixed()]), text(False)))
+        else:
+            lines.append(rng.choice(["flush();", "if (i == 2) { exit(%d); }" % rng.choice([0, 9, 255, 256]),
+                                     "assert(i < %d);" % rng.randint(1, 4), "print(char_str(i * 100 + %d));" % rng.randint(0, 99)]))
+    return """const string FIXED = "fi" + %s;
+void show(const string head, int i, string s) {
+    string t = s + "t";
+    LogText log = "";
+    List<LogText> logs = new List<LogText>();
+    %s
+}
+int main() { show(%s, 0, %s); return 0; }
+""" % (fixed(), "\n    ".join(lines), fixed(), computed())
+
+
 def fail(msg):
     print("FAIL " + msg)
     sys.exit(1)
@@ -612,7 +715,13 @@ def main():
             with open(p, "w", encoding="utf-8") as f:
                 f.write(map_program(random.Random(seed * 2000 + k)))
             maps.append(("generated map program %d (seed %d)" % (k, seed), p))
-        generated += maps
+        printing = []
+        for k in range(PRINTING):
+            p = os.path.join(top, "print%03d.cap" % k)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(printing_program(random.Random(seed * 3000 + k)))
+            printing.append(("generated printing program %d (seed %d)" % (k, seed), p))
+        generated += maps + printing
         modules = []
         for name in sorted(MODULES):
             d = os.path.join(top, "modules-" + name)
@@ -661,9 +770,9 @@ def main():
             diff = S.compare(run_two(driver, d), b)
             if diff:
                 fail("modules %s: %s" % (name, diff))
-        print("pass  v0.2-M data (steps 2.4 to 2.9): %d programs written for a rule each, %d of two modules and %d generated ones"
-              " (%d over maps; of the rest %d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
-              % (len(programs), len(modules), len(generated), len(maps), ends["exit"], ends["check"], seed))
+        print("pass  v0.2-M data (steps 2.4 to 2.10): %d programs written for a rule each, %d of two modules and %d generated ones"
+              " (%d over maps, %d that print; of the rest %d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
+              % (len(programs), len(modules), len(generated), len(maps), len(printing), ends["exit"], ends["check"], seed))
 
         # 3. Negative controls.
         caught = []

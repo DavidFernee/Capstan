@@ -11,8 +11,12 @@ value written here: every expected outcome is the build's.
    outside the lowering, status 3, or by the front end, status 1) ends as its build does. A trap
    the driver reports without a source message (integer overflow and division, which the scalar
    subset still lowers as v0.1 traps, M-SUB-01; and recursion depth) must be the build's own check
-   for the same failure, in a program without strings, and their number is pinned; so is main's status check (G2-17), whose message the evaluator
-   gives without the line; every failed `check` and every exit must match exactly.
+   for the same failure, after the same output, and their number is pinned; so is main's status
+   check (G2-17), whose message the evaluator gives without the line; every failed `check` and
+   every exit must match exactly. Before step 2.10 the first allowance was for programs without
+   strings only, because nothing that prints was lowered; now most of these programs print, and
+   what they printed before the trap must be the build's too. The two programs of OWN_LIMITS are
+   about the memory limit of a real run, which the evaluator does not have.
 2. Generated programs: every index and slice at and around both ends of a string, and random
    programs (fixed seed, CCAM_M_STRINGS_SEED to change it) with literals with escapes and
    non-ASCII bytes, concatenation, `+=`, `len`, `at`, `slice`, `==`, `!=`, string parameters and
@@ -23,8 +27,7 @@ value written here: every expected outcome is the build's.
    a slice check that misses a negative start, a wrong message, a wrong CWE, no index checks at
    all) are built and must each be told apart from the build on the same programs, and the last
    also on tests/runtime/negative_index.cap alone.
-4. Gated constructs (char_str, int_to_str, interpolation, output) are refused with a "gated:"
-   message (status 3), never run.
+4. A builtin that no step has reached is refused with a "gated:" message (status 3), never run.
 5. Locations: for a file named with a directory, what each route prints today (the C build its
    basename, the driver and the native build the path as given), recorded, not reconciled.
 
@@ -52,10 +55,14 @@ LOWERING = "verification/ccam_lowering_m.cap"
 REST = ["build/ccam_modules.cap", "build/ccam_pins.cap", "tools/ccam_m_eval.cap"]
 GENERATED = 80
 MIN_CORPUS_STRINGS = 1
-# tests/accept and tests/runtime today: 12 programs stop at a scalar trap the build reports with a
-# message the evaluator does not give yet (7 integer overflow, 2 division by zero, 3 recursion
-# depth), and 2 at main's status check, whose message the evaluator gives without the line.
-EXPECTED_ALLOWANCES = (12, 2)
+# tests/accept and tests/runtime today: 27 programs stop at a scalar trap the build reports with a
+# message the evaluator does not give yet (integer overflow, division by zero, recursion depth), and
+# 3 at main's status check, whose message the evaluator gives without the line. (Before step 2.10
+# lowered output these were 12 and 2, of the few programs that do not print.)
+EXPECTED_ALLOWANCES = (27, 3)
+# Programs that end where the memory of a real run does (their CAPSTAN_MAX_HEAP): the evaluator counts
+# abstract bytes and stops at its own limits (CCAM-V02-MIGRATION-PLAN.md, step 2.4).
+OWN_LIMITS = ("tests/runtime/heap_limit.cap", "tests/runtime/list_filled_limit_at.cap")
 LOWER = os.path.join(ROOT, LOWERING)
 BIN_DIR = [None]
 
@@ -76,11 +83,8 @@ MUTANTS = [
 ]
 
 GATED = [
-    ("int_to_str", 'int main() { string s = int_to_str(42); return s.len(); }\n', "gated: int_to_str (step 2.14)"),
-    ("char_str", 'int main() { string s = char_str(65); return s.len(); }\n', "gated: char_str (step 2.14)"),
-    ("interpolation", 'int main() { string x = "a"; string s = $"<{x}>"; return s.len(); }\n',
-     "gated: interpolation (step 2.14)"),
-    ("output", 'int main() { string s = "hi"; println(s); return 0; }\n', "gated: output (step 2.10)"),
+    ("hash", 'int main() { string s = hash("a"); return s.len() % 256; }\n', "gated: the builtin hash"),
+    ("hash in output", 'int main() { println("h " + hash("a")); return 0; }\n', "gated: the builtin hash"),
 ]
 
 
@@ -143,10 +147,10 @@ MESSAGELESS = {
 }
 
 
-def compare(driver_result, build_result, uses_strings=True):
-    """'' if the driver's run ends as the build's; 'messageless' for a scalar trap that the lowering
-    still takes from v0.1 without a source message, when the build stops at its own check for the
-    same failure, and only in a program without strings; otherwise the difference."""
+def compare(driver_result, build_result, scalar_traps=False):
+    """'' if the driver's run ends as the build's; with scalar_traps, 'messageless' for a scalar trap
+    that the lowering still takes from v0.1 without a source message, when the build stops at its own
+    check for the same failure after the same output; otherwise the difference."""
     ms, mo, _ = driver_result
     bs, bo, be = build_result
     line = outcome_line(mo)
@@ -155,7 +159,7 @@ def compare(driver_result, build_result, uses_strings=True):
     head = mo[:mo.rindex(line)]
     if line.startswith("@@ccam trap ") and line not in ("@@ccam trap check_failed", "@@ccam trap exit_status"):
         known = MESSAGELESS.get(line[len("@@ccam trap "):])
-        if (known and not uses_strings and ms == 101 and bs == 101 and head == bo + "\n" and be.count("\n") == 1 and
+        if (known and scalar_traps and ms == 101 and bs == 101 and head == bo + "\n" and be.count("\n") == 1 and
                 known[0] in be and any("[%s prevented]" % c in be for c in known[1])):
             return "messageless"
         return "trap %s (status %d) against the build's status %d, stderr %r" % (line, ms, bs, be)
@@ -365,6 +369,8 @@ def main():
         string_names, string_paths, string_builds = [], [], []
         corpus = sorted(glob.glob(os.path.join(ROOT, "tests", "accept", "*.cap")) +
                         glob.glob(os.path.join(ROOT, "tests", "runtime", "*.cap")))
+        for rel in OWN_LIMITS:
+            corpus.remove(os.path.join(ROOT, rel))
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
             results = list(ex.map(lambda p: run_driver(driver, p), corpus))
         for path, res in zip(corpus, results):
@@ -378,7 +384,7 @@ def main():
             src = open(path, encoding="utf-8", errors="replace").read()
             uses_strings = '"' in src or "string" in src
             build = run_build(path)
-            diff = compare(res, build, uses_strings)
+            diff = compare(res, build, scalar_traps=True)
             if diff == "messageless":
                 messageless += 1
             elif diff == "statusline":
@@ -387,6 +393,7 @@ def main():
                 fail("%s: %s" % (rel, diff))
             if uses_strings:
                 strings += 1
+            if uses_strings and "print" not in src:
                 string_names.append(rel)
                 string_paths.append(path)
                 string_builds.append(build)
@@ -397,7 +404,7 @@ def main():
         if strings < MIN_CORPUS_STRINGS:
             fail("only %d programs with strings of tests/accept and tests/runtime ran (at least %d expected)" % (strings, MIN_CORPUS_STRINGS))
         print("pass  v0.2-M strings (step 2.3): %d programs of tests/accept and tests/runtime end as their build does (%d with"
-              " strings: %s; %d stop at a scalar trap (integer overflow, division, recursion depth) whose source message the"
+              " strings, and of those these print nothing: %s; %d stop at a scalar trap (integer overflow, division, recursion depth) whose source message the"
               " evaluator does not give yet, the build at its own check for the same failure; %d stop at main's status check, whose message the evaluator gives without its line), %d"
               " refused as outside the lowering or by the front end" % (ran, strings, ", ".join(string_names), messageless, statusline, refused))
 
@@ -446,8 +453,8 @@ def main():
             told = sum(1 for m, b in zip(mr, built) if compare(m, b) != "")
             if told == 0:
                 fail("negative control '%s' is not told apart from the build on any generated program" % name)
-            # The corpus's string programs alone, with the corpus's allowances (review of #1214).
-            ctold = sum(1 for p, b in zip(string_paths, string_builds) if compare(run_driver(mdriver, p), b, True) != "")
+            # The corpus's string programs that print nothing (review of #1214).
+            ctold = sum(1 for p, b in zip(string_paths, string_builds) if compare(run_driver(mdriver, p), b) != "")
             if name == "no index checks at all" and ctold == 0:
                 fail("negative control '%s' is not told apart on the corpus's string programs" % name)
             caught.append("%s (%d generated, %d corpus programs)" % (name, told, ctold))

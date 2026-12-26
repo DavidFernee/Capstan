@@ -1,0 +1,158 @@
+// Conformance vectors for the intrinsics of CCAM v0.2-M (amendment 1, R1; migration plan step 2.10).
+// The expected bytes are not the evaluator's: they were made from SPEC's words for escape_log()
+// (section 2, LogText) with Python's UTF-8 decoder and its Unicode character database. Text is in hex.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+
+List<int> hex(string s) {
+    string digits = "0123456789abcdef";
+    List<int> out = new List<int>();
+    for (int i = 0; i < s.len(); i += 2) {
+        int v = 0;
+        for (int d = 0; d < 16; d += 1) {
+            if (digits.at(d) == s.at(i)) { v += d * 16; }
+            if (digits.at(d) == s.at(i + 1)) { v += d; }
+        }
+        out.push(v);
+    }
+    return out;
+}
+
+// Prints escape_log(text); the program's output must be `expected`.
+bool escapes(string text, string expected) {
+    Prog g = prog(names("stdout", "", "", ""), names("bytes tainted", "bytes log", "int", ""), "int");
+    g.p.literals.push(hex(text));
+    emit(g, ccam_m_bytes_lit(1, 0));
+    emit(g, ccam_m_intrinsic(2, "escape_log", ccam_m_ints1(1)));
+    emit(g, ccam_m_effect(0, false, 0, "print", ccam_m_ints1(2)));
+    emit(g, ccam_m_const_i(3, 0));
+    emit(g, ccam_m_op1("ret", 3));
+    CCAMMMachine m = run(g.p);
+    List<int> want = hex(expected);
+    List<int> got = ccam_m_stdout(m);
+    bool same = halts(m, 0) && got.len() == want.len();
+    for (int i = 0; same && i < want.len(); i += 1) { same = got[i] == want[i]; }
+    if (!same) { println("differs for " + text); }
+    return same;
+}
+
+test "v0.2-M R1: escape_log keeps readable text and encodes what could disguise or forge a line" {
+    assert(escapes("", ""));
+    assert(escapes("706c61696e2074657874207e", "706c61696e2074657874207e"));
+    assert(escapes("5c", "5c5c"));
+    assert(escapes("5c783061", "5c5c783061"));
+    assert(escapes("0a", "5c783061"));
+    assert(escapes("6109620d0a007f1b5b33316d", "615c783039625c7830645c7830615c7830305c7837665c7831625b33316d"));
+    assert(escapes("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", "5c7830305c7830315c7830325c7830335c7830345c7830355c7830365c7830375c7830385c7830395c7830615c7830625c7830635c7830645c7830655c7830665c7831305c7831315c7831325c7831335c7831345c7831355c7831365c7831375c7831385c7831395c7831615c7831625c7831635c7831645c7831655c783166"));
+    assert(escapes("7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf", "5c7837665c7838305c7838315c7838325c7838335c7838345c7838355c7838365c7838375c7838385c7838395c7838615c7838625c7838635c7838645c7838655c7838665c7839305c7839315c7839325c7839335c7839345c7839355c7839365c7839375c7839385c7839395c7839615c7839625c7839635c7839645c7839655c7839665c7861305c7861315c7861325c7861335c7861345c7861355c7861365c7861375c7861385c7861395c7861615c7861625c7861635c7861645c7861655c7861665c7862305c7862315c7862325c7862335c7862345c7862355c7862365c7862375c7862385c7862395c7862615c7862625c7862635c7862645c7862655c786266"));
+    assert(escapes("c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff", "5c7863305c7863315c7863325c7863335c7863345c7863355c7863365c7863375c7863385c7863395c7863615c7863625c7863635c7863645c7863655c7863665c7864305c7864315c7864325c7864335c7864345c7864355c7864365c7864375c7864385c7864395c7864615c7864625c7864635c7864645c7864655c7864665c7865305c7865315c7865325c7865335c7865345c7865355c7865365c7865375c7865385c7865395c7865615c7865625c7865635c7865645c7865655c7865665c7866305c7866315c7866325c7866335c7866345c7866355c7866365c7866375c7866385c7866395c7866615c7866625c7866635c7866645c7866655c786666"));
+    assert(escapes("c3a9", "c3a9"));
+    assert(escapes("c3", "5c786333"));
+    assert(escapes("c361", "5c78633361"));
+    assert(escapes("a9c3", "5c7861395c786333"));
+    assert(escapes("c285c29fc2a0", "5c7863325c7838355c7863325c783966c2a0"));
+    assert(escapes("d89bd89cd89d", "d89b5c7864385c783963d89d"));
+    assert(escapes("e2808de2808ee2808fe28090", "e2808d5c7865325c7838305c7838655c7865325c7838305c783866e28090"));
+    assert(escapes("e280a7e280a8e280a9e280aae280abe280ace280ade280aee280af", "e280a75c7865325c7838305c7861385c7865325c7838305c7861395c7865325c7838305c7861615c7865325c7838305c7861625c7865325c7838305c7861635c7865325c7838305c7861645c7865325c7838305c786165e280af"));
+    assert(escapes("e281a5e281a6e281a7e281a8e281a9e281aa", "e281a55c7865325c7838315c7861365c7865325c7838315c7861375c7865325c7838315c7861385c7865325c7838315c786139e281aa"));
+    assert(escapes("efbbbeefbbbfefbfbf", "efbbbe5c7865665c7862625c786266efbfbf"));
+    assert(escapes("f0908080f48fbfbff09f9880", "f0908080f48fbfbff09f9880"));
+    assert(escapes("f4908080", "5c7866345c7839305c7838305c783830"));
+    assert(escapes("f08fbfbf", "5c7866305c7838665c7862665c786266"));
+    assert(escapes("c080", "5c7863305c783830"));
+    assert(escapes("c1bf", "5c7863315c786266"));
+    assert(escapes("e09fbf", "5c7865305c7839665c786266"));
+    assert(escapes("ed9fbfeda080ee8080", "ed9fbf5c7865645c7861305c783830ee8080"));
+    assert(escapes("f09f98", "5c7866305c7839665c783938"));
+    assert(escapes("e280", "5c7865325c783830"));
+    assert(escapes("9820e280aec3a9c3a9", "5c783938205c7865325c7838305c786165c3a9c3a9"));
+    assert(escapes("80a9c3a9f0", "5c7838305c786139c3a95c786630"));
+    assert(escapes("61c36180ed959ce280aeed959c9fed959c", "615c786333615c783830ed959c5c7865325c7838305c786165ed959c5c783966ed959c"));
+    assert(escapes("9faee280ae", "5c7839665c7861655c7865325c7838305c786165"));
+    assert(escapes("ed959ce280ae20ae5ce280ae80ed959c98", "ed959c5c7865325c7838305c786165205c7861655c5c5c7865325c7838305c7861655c783830ed959c5c783938"));
+    assert(escapes("61c3a961f00a61ed959ce280aeaef00af0", "61c3a9615c7866305c78306161ed959c5c7865325c7838305c7861655c7861655c7866305c7830615c786630"));
+    assert(escapes("f0f0f0c3a9e280ae0a9f61c30a61", "5c7866305c7866305c786630c3a95c7865325c7838305c7861655c7830615c783966615c7863335c78306161"));
+    assert(escapes("c35c5ced959c5ce280aef0", "5c7863335c5c5c5ced959c5c5c5c7865325c7838305c7861655c786630"));
+    assert(escapes("0aa9c320985c", "5c7830615c7861395c786333205c7839385c5c"));
+    assert(escapes("98a9989f20c3c3a99f0a", "5c7839385c7861395c7839385c783966205c786333c3a95c7839665c783061"));
+    assert(escapes("20ae5c0a20e280ae20aef0e280aee280ae", "205c7861655c5c5c783061205c7865325c7838305c786165205c7861655c7866305c7865325c7838305c7861655c7865325c7838305c786165"));
+    assert(escapes("a9a9aea9f0e280aec3a90ac320a9", "5c7861395c7861395c7861655c7861395c7866305c7865325c7838305c786165c3a95c7830615c786333205c786139"));
+    assert(escapes("e280ae61a961c3a9e2e2209f5c98e2", "5c7865325c7838305c786165615c78613961c3a95c7865325c786532205c7839665c5c5c7839385c786532"));
+    assert(escapes("c38020", "c38020"));
+    assert(escapes("0aaec398e280ae5ca90aae809ff0", "5c7830615c786165c3985c7865325c7838305c7861655c5c5c7861395c7830615c7861655c7838305c7839665c786630"));
+    assert(escapes("c3ae61e280ae61205cc3a9c3a9", "c3ae615c7865325c7838305c78616561205c5cc3a9c3a9"));
+    assert(escapes("c3209f80f00a", "5c786333205c7839665c7838305c7866305c783061"));
+    assert(escapes("800a9f61a9e2ae98f0", "5c7838305c7830615c783966615c786139e2ae985c786630"));
+    assert(escapes("5cf0e2e280aef0aea961e2e280c3a9", "5c5c5c7866305c7865325c7865325c7838305c7861655c7866305c7861655c786139615c7865325c7865325c783830c3a9"));
+    assert(escapes("c35ce29861ed959c619fe220aef0", "5c7863335c5c5c7865325c78393861ed959c615c7839665c786532205c7861655c786630"));
+    assert(escapes("a920a90a98ae80", "5c786139205c7861395c7830615c7839385c7861655c783830"));
+    assert(escapes("f0f05c", "5c7866305c7866305c5c"));
+    assert(escapes("98a99fa9ed959c80c3a95c", "5c7839385c7861395c7839665c786139ed959c5c783830c3a95c5c"));
+    assert(escapes("61615ca95c", "61615c5c5c7861395c5c"));
+    assert(escapes("80e280aeed959cc3e2e2", "5c7838305c7865325c7838305c786165ed959c5c7863335c7865325c786532"));
+    assert(escapes("98615c80", "5c783938615c5c5c783830"));
+    assert(escapes("a9a90a20f0", "5c7861395c7861395c783061205c786630"));
+    assert(escapes("98c3a9c3a90a9f9ff0", "5c783938c3a9c3a95c7830615c7839665c7839665c786630"));
+    assert(escapes("e280aeaec3a95c8080", "5c7865325c7838305c7861655c786165c3a95c5c5c7838305c783830"));
+    assert(escapes("c3c3e2ed959c20e280ae20", "5c7863335c7863335c786532ed959c205c7865325c7838305c78616520"));
+    assert(escapes("e280ae9fae80c3ed959cae5c9fae5c", "5c7865325c7838305c7861655c7839665c7861655c7838305c786333ed959c5c7861655c5c5c7839665c7861655c5c"));
+    assert(escapes("ed959c9820c3a9aec3a9e280ae", "ed959c5c78393820c3a95c786165c3a95c7865325c7838305c786165"));
+    assert(escapes("9fc3615cf0", "5c7839665c786333615c5c5c786630"));
+    assert(escapes("f020f05c5c0a61a9c3a9e280ae5c", "5c786630205c7866305c5c5c5c5c783061615c786139c3a95c7865325c7838305c7861655c5c"));
+    assert(escapes("ed959ce280ae0a", "ed959c5c7865325c7838305c7861655c783061"));
+    assert(escapes("aea9ed959ce280ae80209fe20ac3", "5c7861655c786139ed959c5c7865325c7838305c7861655c783830205c7839665c7865325c7830615c786333"));
+    assert(escapes("ed959c61e280aef0c3a99820e2", "ed959c615c7865325c7838305c7861655c786630c3a95c783938205c786532"));
+    assert(escapes("e2615c98f00a6161", "5c786532615c5c5c7839385c7866305c7830616161"));
+    assert(escapes("e280ae80610ac3a9ae0ae280ae80e29898", "5c7865325c7838305c7861655c783830615c783061c3a95c7861655c7830615c7865325c7838305c7861655c783830e29898"));
+    assert(escapes("a998c320c39fed959c", "5c7861395c7839385c78633320c39fed959c"));
+    assert(escapes("ae98e2aeed959ced959c9f", "5c7861655c7839385c7865325c786165ed959ced959c5c783966"));
+    assert(escapes("5c20c3aef061f098e280ae9f", "5c5c20c3ae5c786630615c7866305c7839385c7865325c7838305c7861655c783966"));
+    assert(escapes("809f619f98", "5c7838305c783966615c7839665c783938"));
+    assert(escapes("20e29fc380c35c0a0a", "205c7865325c783966c3805c7863335c5c5c7830615c783061"));
+    assert(escapes("ed959ced959ced959c80c3a9c39fe280aec3a9f0aef0", "ed959ced959ced959c5c783830c3a9c39f5c7865325c7838305c786165c3a95c7866305c7861655c786630"));
+    assert(escapes("e20aa9a99fe2", "5c7865325c7830615c7861395c7861395c7839665c786532"));
+    assert(escapes("ed959ce280aea96180f0e2e280ae98", "ed959c5c7865325c7838305c7861655c786139615c7838305c7866305c7865325c7865325c7838305c7861655c783938"));
+    assert(escapes("ed959c80ed959c61e2", "ed959c5c783830ed959c615c786532"));
+    assert(escapes("c3a96198", "c3a9615c783938"));
+    assert(escapes("ed959c61ed959c9880ae2061", "ed959c61ed959c5c7839385c7838305c7861652061"));
+    assert(escapes("9820985c9f98f0c3a90a61", "5c783938205c7839385c5c5c7839665c7839385c786630c3a95c78306161"));
+    assert(escapes("c3a9982061e280aea9ae", "c3a95c78393820615c7865325c7838305c7861655c7861395c786165"));
+    assert(escapes("c3ae80aee2615cf0", "c3ae5c7838305c7861655c786532615c5c5c786630"));
+    assert(escapes("c30ae2e2", "5c7863335c7830615c7865325c786532"));
+    assert(escapes("e280aee280ae9fed959c", "5c7865325c7838305c7861655c7865325c7838305c7861655c783966ed959c"));
+    assert(escapes("9fe20a0ae2e25c80a95c", "5c7839665c7865325c7830615c7830615c7865325c7865325c5c5c7838305c7861395c5c"));
+    assert(escapes("9fc32080", "5c7839665c786333205c783830"));
+    assert(escapes("2098f0ed959c9f5ce280aef02098", "205c7839385c786630ed959c5c7839665c5c5c7865325c7838305c7861655c786630205c783938"));
+    assert(escapes("61c3e2", "615c7863335c786532"));
+    assert(escapes("a9ed959c0a", "5c786139ed959c5c783061"));
+}
+
+test "v0.2-M R1: an intrinsic's name, arguments and types are checked" {
+    assert(refusal("escape_log", ccam_m_ints1(1), 2) == "ok");
+    assert(refusal("escape_html", ccam_m_ints1(1), 2) == "undecided:Q-I1");
+    assert(refusal("", ccam_m_ints1(1), 2) == "undecided:Q-I1");
+    assert(refusal("escape_log", ccam_m_ints0(), 2) == "intrinsic_signature");
+    assert(refusal("escape_log", ccam_m_ints2(1, 1), 2) == "intrinsic_signature");
+    assert(refusal("escape_log", ccam_m_ints1(3), 2) != "ok");
+    assert(refusal("escape_log", ccam_m_ints1(99), 2) != "ok");
+    assert(refusal("escape_log", ccam_m_ints1(1), 3) != "ok");
+    // An operand nothing has set is found when the program runs, as for every instruction.
+    assert(traps(run(calling("escape_log", ccam_m_ints1(2), 2).p), "uninitialised_register", 2));
+}
+
+Prog calling(string name, List<int> args, int dst) {
+    Prog g = prog(names("stdout", "", "", ""), names("bytes tainted", "bytes log", "int", ""), "int");
+    g.p.literals.push(hex("61"));
+    emit(g, ccam_m_bytes_lit(1, 0));
+    emit(g, ccam_m_const_i(3, 0));
+    emit(g, ccam_m_intrinsic(dst, name, args));
+    emit(g, ccam_m_op1("ret", 3));
+    return g;
+}
+
+string refusal(string name, List<int> args, int dst) {
+    CCAMMValidation v = ccam_m_validate(calling(name, args, dst).p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}

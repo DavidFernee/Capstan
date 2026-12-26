@@ -410,6 +410,13 @@ export CCAMMInstr ccam_m_effect(int dst, bool has_dst, int cap, string op, List<
     return i;
 }
 
+export CCAMMInstr ccam_m_intrinsic(int dst, string name, List<int> args) {
+    CCAMMInstr i = ccam_m_op1("intrinsic", dst);
+    i.name = name;
+    i.args = args;
+    return i;
+}
+
 export List<int> ccam_m_ints0() { return new List<int>(); }
 
 export List<int> ccam_m_ints1(int a) {
@@ -1367,7 +1374,15 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         return ccam_m_is(c, f, g[0], ccam_m_t_bool());
     }
     if (op == "relabel") { return ccam_m_fail(c, "undecided:Q-L2"); }
-    if (op == "intrinsic") { return ccam_m_fail(c, "undecided:Q-I1"); }
+    if (op == "intrinsic") {
+        // The closed table (amendment 1, R1 and R2), of which escape_log is admitted: it computes its
+        // result, and the label checker has its signature.
+        if (ins.name != "escape_log") { return ccam_m_fail(c, "undecided:Q-I1"); }
+        if (!ccam_m_shape(c, ins, 1, false, 0, true, true, false)) { return false; }
+        if (ins.args.len() != 1) { return ccam_m_fail(c, "intrinsic_signature"); }
+        if (!ccam_m_regs_ok(c, f, g) || !ccam_m_regs_ok(c, f, ins.args)) { return false; }
+        return ccam_m_bytes_of(c, f.types[g[0]]) != 0 && ccam_m_bytes_of(c, f.types[ins.args[0]]) != 0;
+    }
     return ccam_m_fail(c, "unknown_opcode");
 }
 

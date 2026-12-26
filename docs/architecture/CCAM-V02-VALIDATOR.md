@@ -398,10 +398,12 @@ operands', read a byte string's bytes, or hand one to a sink:
 | Positions (decision 19) | A labelled bound of `bytes_slice` only on `tainted`; a labelled index of `array_get`, `array_set` or `array_copy` only where the elements are labelled. An array's length is a plain `int` | `label_position` |
 | New bytes (§6, decision 11) | `bytes_from_byte` and `int_to_bytes` of a labelled integer only into `tainted`; of a plain one, into `trusted` or `tainted` | `label_result` |
 | No rule exists (Q-L5) | any type with `sql` or `shell` | `undecided:Q-L5` |
+| Intrinsics (R1) | `escape_log`, the only one admitted, takes any text but `secret` and gives `log`: new bytes, encoded | `label_secret_read`, `label_result` |
 
-`relabel` and the intrinsics, the profile's sanitiser routes, are not admitted (Q-L2, Q-I1). So
-no label is ever lowered: tainted bytes and what is computed from them reach no sink, and secret bytes leave only as the boolean
-of `secret_eq`. The vectors check that in the evaluator: secrets read with `secret_env` from the
+`relabel` and the other intrinsics, the profile's sanitiser routes, are not admitted (Q-L2, Q-I1). So
+no label is ever lowered over the same bytes: tainted bytes and what is computed from them reach no
+sink but the terminal, encoded by `escape_log`, and secret bytes leave only as the boolean of
+`secret_eq`. The vectors check that in the evaluator: secrets read with `secret_env` from the
 input record never appear in the trace, and a reclaimed secret is logged as wiped (its storage
 held only zeros when dropped), while one still reachable is not reclaimed.
 
@@ -475,4 +477,4 @@ in force is fail-closed.
 | Q-L7 | **Implicit flow to sinks** (review, MEDIUM). A program can branch on a tainted byte and write a trusted literal it chose (`bytes_at` of tainted → `eq_i` → `branch` → `bytes_lit` "<" → output), rebuilding attacker-chosen output character by character | **Decided and implemented** (decision 9, I1 and I8; R3 to R6): §3c, "Text that input chooses", in the same release as the source rule |
 | Q-M1 | Are modules, roles and grants authenticated? | **Decided** (coordinator, 14 December, option C): layer 1, no production entry point accepts a document it did not lower itself (migration plan, step 2.1); layer 2, the lowering takes modules from the checker's file identity; layer 3, reserved modules pinned by canonical fragment (§2b); layer 4, documents sealed if ever cached or shipped |
 | Q-B1 | A concatenation longer than 2^31 has no named trap (§6) | Unreachable: G ≤ 2^31, so `heap_exhausted` comes first |
-| Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | Rejected |
+| Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | **Decided** (R1, 14 December). `escape_log` is implemented: one operand, any text but `secret`; the result `log`, keeping the mark of what input chose. Every other name is rejected until its step (2.11) |
