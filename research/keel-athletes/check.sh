@@ -10,7 +10,7 @@ bad=0
 make_ checks $(without "likeness feeling") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $PHOTO "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $PHOTO "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
-make_ gait_checks $(without "likeness feeling anyone") $PULLS "$N/programs/gait_checks.cap"; "$N/build/gait_checks" || bad=1
+make_ gait_checks $(without "likeness feeling anyone tape outline oval scenes") $PULLS "$N/programs/gait_checks.cap"; "$N/build/gait_checks" || bad=1
 make_ ability_checks $TRAINED "$N/training/programs/ability_checks.cap"
 make_ doing_checks $TRAINED "$N/training/programs/doing_checks.cap"
 "$N/build/doing_checks" 0 > "$N/build/doing_0.txt" & half=$!

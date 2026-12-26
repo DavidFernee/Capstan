@@ -10,6 +10,16 @@ Seen seen(Physique b,Movement m){Played g=played(b,m);Seen v=new Seen{knee:0,sta
         for(int s=0;s<2;s+=1){int k=bent_at_(p,s);int a=angle_of(p.w(s,4),p3(0,-WHOLE,0));if(p.w(s,4).z<0){a=0-a;}v.fore=m_max(v.fore,a);v.back=m_min(v.back,a);P3 e0=sole_end_(b,r,s,0);P3 e1=sole_end_(b,r,s,1);v.low=m_max(v.low,0-m_min(e0.y,e1.y)/PER_MM);if(on==s||on==BOTH_FEET){v.stand=m_max(v.stand,k);}else{v.knee=m_max(v.knee,k);}}
         if(on<2){int e=0;if(sole_end_(b,r,on,1).y<sole_end_(b,r,on,0).y){e=1;}P3 q=sole_end_(b,r,on,e);if(key==on*2+e){v.slid=m_max(v.slid,far_apart(q,was)*10/PER_MM);}key=on*2+e;was=q;}else{key=-1;}}
     return v;}
+int knee_at_(Physique b,Played g,int ms,int s){return bent_at_(g.at(b,ms),s);}
+Rig put_down_(Physique b,Played g,int ms){Rig r=boned(b,g.at(b,ms));P3 h=g.hip_at(ms);r.shift(h.x-r.pelvis.o.x,h.y-r.pelvis.o.y,h.z-r.pelvis.o.z);return r;}
+// ---- a drop punt, against Blair (2020), Ball (2012) and Cust (2019), all on Australian footballers
+void drop_punt_(Marks t){
+    Physique fo=adult_of(Grown.Man,1845,75,19).trained(600);Movement d=sport(DROP_PUNT);Played dp=played(fo,d);int c=d.strikes;int off=c;while(off>0&&d.on_at(off)!=RIGHT_SIDE){off-=10;}int on=off;while(d.on_at(on)!=LEFT_SIDE){on+=10;}
+    P3 back_=dp.hip_at(off);P3 toe=put_down_(fo,dp,off).foot[1].o;P3 heel=put_down_(fo,dp,on).foot[0].o;t.near((heel.z-toe.z)/PER_MM,1160,1720,"a drop punt: the last step, mm");
+    t.near((back_.z-dp.hip_at(off-100).z)*10/PER_MM,2800,4100,"a drop punt: how fast they come in, mm a second");t.near((dp.hip_at(c+20).z-dp.hip_at(c-20).z)*25/PER_MM,2000,3000,"a drop punt: and are still going as the ball is met");
+    int fold=0;for(int ms=off;ms<=c;ms+=10){fold=m_max(fold,knee_at_(fo,dp,ms,1));}
+    t.near(knee_at_(fo,dp,on,0),14,30,"a drop punt: the standing knee as that foot lands, degrees");t.near(knee_at_(fo,dp,c,0),33,55,"a drop punt: and at the ball");t.near(fold,103,130,"a drop punt: the kicking knee folds to");t.near(knee_at_(fo,dp,c,1),50,75,"a drop punt: and is bent at the ball");
+    t.near((knee_at_(fo,dp,c-20,1)-knee_at_(fo,dp,c+20,1))*25,1100,1650,"a drop punt: how fast it is opening then, degrees a second");t.near(dp.hit(fo).speed,16200,22100,"a drop punt: how fast the foot is, mm a second");}
 int main(){Marks t=new Marks{good:0,bad:0};
     // ---- a steady run, at the speeds that were measured
     for(int w=0;w<2;w+=1){Physique b=adult_of(Grown.Man,1800,78,25).trained(700);string who="a man";if(w==1){b=adult_of(Grown.Woman,1660,60,24).trained(700);who="a woman";}
@@ -41,5 +51,6 @@ int main(){Marks t=new Marks{good:0,bad:0};
         t.that(when_[PULL_HAMS]>all_*3/4,$"{what}: the hamstrings pull hardest late in the swing, {all_-when_[PULL_HAMS]} ms before the foot lands");t.that(when_[PULL_HIP_FLEXORS]>=down*4/10&&when_[PULL_HIP_FLEXORS]<down+(all_-down)/2,$"{what}: the hip flexors pull hardest as the leg starts to come through, {when_[PULL_HIP_FLEXORS]} ms after the foot lands");
         if(w==0){calf3=top[PULL_CALVES];ham3=top[PULL_HAMS];flex3=top[PULL_HIP_FLEXORS];}else{calf9=top[PULL_CALVES];ham9=top[PULL_HAMS];flex9=top[PULL_HIP_FLEXORS];}}
     t.that(ham9*calf3>ham3*calf9&&flex9>flex3,$"from an easy run to a sprint the hamstrings go from {ham3} to {ham9} thousandths and the calves from {calf3} to {calf9}: a sprint is run from the hip");
+    drop_punt_(t);
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
 Stance played_at_(Physique b,Movement m,int ms){return m.posed(ms);}

@@ -28,8 +28,8 @@ export int family_of(Movement m){if(m.strikes<=0){return RUNNING;}if(m.with_==BY
 const int LEAP_MS=300;                                              // off the ground longer than this in the writing, it is a leap and not a stride
 // The same movement with each stretch between beats lasting so many thousandths as long. What is held keeps in step.
 export Movement retimed_(Movement m,List<int> slow){
-    Movement o=movement(m.name,m.with_,m.limb,0);o.hands=m.hands;o.gap=m.gap;o.meets=m.meets;o.maker=m.maker;for(int i=0;i<m.way.len();i+=1){o.way.push(m.way[i]);}for(int i=0;i<m.grips.len();i+=1){o.grips.push(m.grips[i]);}List<int> t=new List<int>();t.push(m.l[0].at);
-    for(int i=0;i<m.l.len()-1;i+=1){t.push(t[i]+m_max((m.l[i+1].at-m.l[i].at)*slow[i]/1000,20));}
+    Movement o=movement(m.name,m.with_,m.limb,0);o.hands=m.hands;o.gap=m.gap;o.meets=m.meets;o.maker=m.maker;for(int i=0;i<m.way.len();i+=1){o.way.push(m.way[i]);}for(int i=0;i<m.grips.len();i+=1){o.grips.push(m.grips[i]);}List<int> t=new List<int>();t.push(m.l[0].at);int over=0;
+    for(int i=0;i<m.l.len()-1;i+=1){int d=m.l[i+1].at-m.l[i].at;int us=d*slow[i]+over;int e=m_max(us/1000,m_max(m_min(d/2,20),2));over=m_clamp(us-e*1000,0,999);t.push(t[i]+e);}
     for(int i=0;i<m.l.len();i+=1){o.beat(t[i],stance_between(m.l[i].s,m.l[i].s,0,1),m.l[i].on);}
     for(int i=0;i<m.led.len();i+=1){o.lead(then_(m,t,m.led[i].at),m.led[i].grip,m.led[i].along,m.led[i].face);}for(int i=0;i<m.bows.len();i+=1){o.elbows(then_(m,t,m.bows[i].at),m.bows[i].left,m.bows[i].right);}for(int i=0;i<m.firms.len();i+=1){o.squeezes(then_(m,t,m.firms[i].at),m.firms[i].left,m.firms[i].right);}o.strikes=then_(m,t,m.strikes);return o;}
 int then_(Movement m,List<int> t,int at){int i=0;while(i<m.l.len()-2&&m.l[i+1].at<=at){i+=1;}int span=m_max(m.l[i+1].at-m.l[i].at,1);return t[i]+(at-m.l[i].at)*(t[i+1]-t[i])/span;}

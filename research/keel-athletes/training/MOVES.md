@@ -11,14 +11,15 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Turning a corner, 90 degrees | partly | `steps` | how far the chest tips, how long the feet are down; the standing knee bends about 90 degrees where 63 was measured |
 | Jump off both feet, and landing | checked | `jump_up` | time down and up, time in the air, knee at landing and at its deepest |
 | Golf, baseball and hockey strokes | grip, stance and speed checked | `holding/` | see `holding/README.md` |
-| Drop punt, handball, mark | by eye | `lib/sports.cap` | |
+| Drop punt, with its run-up | checked; the arms, and when the ball is let go, by eye | `drop_punt`, `lib/sports.cap`, by way of `Goer.kicks` | last step, speed coming in and at the ball, both knees, how fast the knee opens, speed of the foot |
+| Handball, mark | by eye | `lib/sports.cap` | |
 | Shot at goal, header | by eye | `lib/sports.cap` | |
 | Fast bowling, cover drive | by eye here; the cricket library has its own | `lib/sports.cap` | |
 | Serve, forehand | by eye here; the tennis library has its own | `lib/sports.cap` | |
 | Netball shot, spin pass, jump shot, spike | by eye | `lib/sports.cap` | |
 | Walking, jogging backwards, shuffling sideways, getting up | not made here yet | | |
 
-Next, in this order: the drop punt and the shot at goal (their run-ups first), the running mark and the header, throwing and bowling, then the netball shot and passes.
+Next, in this order: the shot at goal, the running mark and the header, throwing and bowling, then the netball shot and passes.
 
 ## Where the figures come from
 
@@ -35,5 +36,8 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Turning through 90 degrees: 4.6 m/s in, 3.3 out; the last foot down 0.31 s and planted 0.31 m to the side; the trunk tips 15 to 27 degrees | [Dos'Santos 2021](https://doi.org/10.1007/s40279-021-01448-3), 61 men |
 | Landing from their own jump: knee 19 to 22 degrees as the toes touch, 69 to 80 at the deepest | [Mancini 2022](https://doi.org/10.1016/j.smhs.2022.07.003), eight women |
 | A standing jump: down for 0.53 to 0.58 s, up for 0.36 to 0.37 | [Seki 2023](https://doi.org/10.5114/jhk/159285), twelve men |
+| A drop punt at goal from 30 m: last step 1.42 m; standing knee 23 degrees as the foot lands and 38 to 48 at the ball; kicking knee folded to 116, bent 64 to 69 at the ball and opening at 1430 to 1540 degrees a second; foot 18.0 to 19.4 m/s | [Blair 2020](https://doi.org/10.1371/journal.pone.0241969), 18 young men, found on the web |
+| A drop punt for distance: 3.4 m/s as the standing foot lands, which stays down 0.27 s; that knee gives from 22 to 49 degrees; foot 22.4 m/s | [Ball 2012](https://ojs.ub.uni-konstanz.de/cpa/article/view/5164), conference paper, found on the web |
+| Women's: standing knee 37 degrees and kicking knee 51 at the ball, foot 18.9 m/s | [Cust 2019](https://www.scitepress.org/PublishedPapers/2019/80663/80663.pdf), 15 players, found on the web |
 
 **Not measured, and by eye:** how the arms swing and how far the elbows bend; how much the chest turns against the hips; the thigh and knee at speeds between the ones above; how the toes point in the air.
