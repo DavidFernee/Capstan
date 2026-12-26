@@ -16,6 +16,8 @@ API(b_pose) float *b_pose(void) {
     out_[0] = (float)n; return out_; }
 /* How many pieces it was built of, still stand, are moving; how many fixings have let go; how many sounds there have been; then how far in each twelfth of the thing's front is, m. */
 API(b_state) float *b_state(void) { cv_St_Building *b = T->cv_f_b; out_[0] = (float)b->cv_f_made; out_[1] = (float)cv_fn_Building__standing(b); out_[2] = (float)b->cv_f_awake; out_[3] = (float)b->cv_f_loose; out_[4] = (float)b->cv_f_sounded; for (int i = 0; i < 12; i++) out_[5 + i] = b->cv_f_shells->len ? m26(((cv_St_Shell *)b->cv_f_shells->items[0].p)->cv_f_dent->items[i].i) : 0; return out_; }
+/* The wings of an aircraft: how many, then place and attitude of each. */
+API(b_wings) float *b_wings(void) { float *o = more_ + 1; int n = T->cv_f_wings->len; for (int i = 0; i < n; i++) o = body_(o, T->cv_f_w->cv_f_bodies->items[((cv_St_Wing *)T->cv_f_wings->items[i].p)->cv_f_body].p); more_[0] = (float)n; return more_; }
 /* The last 64 things that broke or were struck: place, what happened, of what, joules, which step. */
 API(b_heard) float *b_heard(void) { cv_St_Building *b = T->cv_f_b; float *o = out_; for (int i = 0; i < 64; i++) { cv_St_Sound *s = b->cv_f_sounds->items[i].p; *o++ = m26(s->cv_f_x); *o++ = m26(s->cv_f_y); *o++ = m26(s->cv_f_z); *o++ = (float)s->cv_f_kind; *o++ = (float)s->cv_f_make; *o++ = (float)((double)s->cv_f_hard / 268435456.0); *o++ = (float)s->cv_f_tick; } return out_; }
 /* The last 48 dents, holes and cracks: which piece, where on it, half their size, what they are, how deep; then on which piece as it was built, where on that, and which way it was pushed. */
