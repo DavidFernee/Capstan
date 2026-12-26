@@ -1,0 +1,58 @@
+// Keel cloth: weather. What the air is doing where somebody stands.
+//
+//   Weather w=fine();                            still, dry, 18 degrees, the sun out
+//   Weather w=fine().windy(1100,0).raining(12).degrees(9);
+//
+// Wind is in centimetres a second, blowing TOWARDS a bearing in 4096ths of a turn: 0 towards +X, which is a person's back, and
+// 1024 towards +Z, their left. Rain is millimetres an hour.
+export struct Weather {
+    int wind;int towards;int gusty;              // gusty: how far the wind rises and falls, thousandths
+    int rain;int spray;                          // spray: grams of water a second thrown at each square metre that faces the wind
+    int warm;int damp;int sun;                   // tenths of a degree; relative humidity, percent; sunshine, watts to the square metre
+    int bearing;int height;                      // of the sun, 4096ths of a turn
+    bool indoors;                                // a photographer's room: large soft lamps, a dark wall, a plain floor
+    Weather windy(int cms,int towards){self.wind=m_clamp(cms,0,6000);self.towards=towards;return self;}
+    Weather gusting(int k){self.gusty=m_clamp(k,0,1000);return self;}
+    Weather raining(int mm){self.rain=m_clamp(mm,0,300);self.damp=m_max(self.damp,92);self.sun=0;return self;}
+    Weather at_sea(int grams){self.spray=m_clamp(grams,0,2000);self.damp=m_max(self.damp,85);return self;}
+    Weather degrees(int c){self.warm=m_clamp(c,-60,60)*10;return self;}
+    Weather humid(int percent){self.damp=m_clamp(percent,0,100);return self;}
+    Weather sunny(int watts){self.sun=m_clamp(watts,0,1300);return self;}
+    // The wind at a place and time, mm/s. Gusts are lumps in the air a few metres across that travel with it, with smaller ones inside
+    // them. t in milliseconds, places in millimetres.
+    P3 at(int x,int y,int z,int t){
+        int c=m_cos(self.towards);int d=m_sin(self.towards);int along=(x*c+z*d)/16384-self.wind*t/100;int side=(z*c-x*d)/16384;
+        int big=smooth_lump(along,side,3700)-500;int mid=smooth_lump(along+side/3+91000,y+t/9,900)-500;int fine_=smooth_lump(along-side/2,y+side+47000,310)-500;
+        int k=1000+(big*13+mid*7+fine_*3)*self.gusty/9000;int v=self.wind*10*m_max(k,0)/1000;int turn_=(mid*2+big+fine_)*self.gusty/2600;int up=v*(mid-fine_)/1000*self.gusty/1800;
+        int cc=m_cos(self.towards+turn_);int dd=m_sin(self.towards+turn_);return p3(v*cc/16384,up,v*dd/16384);
+    }
+    // Penman's drying power of the air (1948): mg of water a second off a square metre. Wind in m/s, vapour pressure in hectopascals.
+    int drying(int cms){
+        int lack=saturated(self.warm)*(100-self.damp)/100;                        // thousandths of a hectopascal
+        int mm_day=lack*2625/10000*(1000+cms*54/10)/1000;                         // thousandths of a millimetre a day
+        return mm_day*1000/86400+self.sun*1000/2450*6/10;                          // six tenths of the sunshine goes to turning water into vapour
+    }
+    // The wind that somebody feels who walks into it: the same weather, with their own pace in cm/s towards -X taken from the air.
+    Weather felt_at(int pace){
+        int x=self.wind*m_cos(self.towards)/16384+pace;int z=self.wind*m_sin(self.towards)/16384;int best=0;int most=-(1<<40);for(int a=0;a<4096;a+=16){int d=x*m_cos(a)+z*m_sin(a);if(d>most){most=d;best=a;}}
+        return new Weather{wind:m_isqrt(x*x+z*z),towards:best,gusty:self.gusty,rain:self.rain,spray:self.spray,warm:self.warm,damp:self.damp,sun:self.sun,bearing:self.bearing,height:self.height,indoors:self.indoors};}
+    bool freezing(){return self.warm<0;}
+}
+export Weather fine(){return new Weather{wind:0,towards:0,gusty:450,rain:0,spray:0,warm:180,damp:55,sun:600,bearing:2500,height:560,indoors:false};}
+export Weather gallery(){Weather w=fine().windy(0,0).gusting(0).sunny(520);w.indoors=true;w.bearing=1500;w.height=470;return w;}
+export Weather breeze(){return fine().windy(550,300);}
+export Weather gale(){return fine().windy(1900,300).gusting(600).sunny(80).degrees(11);}
+export Weather downpour(){return fine().windy(700,300).raining(35).degrees(12);}
+export Weather hard_frost(){return fine().windy(250,300).degrees(-9).humid(70).sunny(250);}
+// How much vapour air can hold, thousandths of a hectopascal, by tenths of a degree: the Magnus formula at each ten degrees.
+export int saturated(int tenths){
+    List<int> t=new List<int>();t.push(63);t.push(189);t.push(509);t.push(1254);t.push(2863);t.push(6112);t.push(12272);t.push(23373);t.push(42430);t.push(73750);t.push(123400);int a=m_clamp(tenths,-500,499)+500;int i=a/100;int f=a%100;
+    // It rises by a steady proportion, not by steady steps, so go between by squares.
+    int lo=t[i];int hi=t[i+1];int mid=m_isqrt(lo*hi);if(f<50){return lo+(mid-lo)*f/50;}return mid+(hi-mid)*(f-50)/50;
+}
+export int jumble(int i,int j){int h=((i&0xFFFFF)*374761+(j&0xFFFFF)*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*65599)&0x3FFFFFFF;return (h>>7)%1001;}
+// Smooth noise, 0 to 1000, in lumps so many millimetres across.
+export int smooth_lump(int x,int z,int size){
+    int i=x/size;if(x<0){i=(x-size+1)/size;}int j=z/size;if(z<0){j=(z-size+1)/size;}int f=(x-i*size)*1024/size;int g=(z-j*size)*1024/size;f=f*f/1024*(3072-2*f)/1024;g=g*g/1024*(3072-2*g)/1024;
+    int a=jumble(i,j);int b=jumble(i+1,j);int c=jumble(i,j+1);int d=jumble(i+1,j+1);int e=a+(b-a)*f/1024;int h=c+(d-c)*f/1024;return e+(h-e)*g/1024;
+}

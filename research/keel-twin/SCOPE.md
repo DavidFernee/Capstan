@@ -9,7 +9,9 @@ Real warships and military aircraft are the subject and the repository is public
 - where any naval ship is, was or will be, including from ship-tracking services;
 - weapons, sensors, signatures and countermeasures beyond their outward shape;
 - how a ship might be damaged, disabled, detected or defeated;
-- for combat aircraft: weapons, weapon bays' contents, radar or heat signature, coatings, sensors, turning or fighting performance, and tactics. Level flight from published figures is as far as it goes;
+- for combat aircraft and helicopters: weapons, weapon bays' contents, radar or heat signature, coatings, sensors, turning or fighting performance, and tactics. Level flight from published figures is as far as it goes;
+- for army vehicles: armour and its weak places, weapons and ammunition beyond a plain outward shape, sensors, and performance in a fight;
+- hand-held weapons and ordnance. They are not modelled;
 - submarines' depth, noise, endurance or handling. Submarines are left out altogether for now;
 - real records of a naval ship's condition, readiness or defects. Condition is shown on synthetic ships only;
 - anything marked, leaked or got by asking somebody who should not have said.

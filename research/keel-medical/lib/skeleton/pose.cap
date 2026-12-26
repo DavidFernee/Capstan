@@ -1,0 +1,81 @@
+// Keel medical library: skeleton/pose. A body that bends at its joints. Every movement here is in the plane a person
+// walks in, which is what the joints of skeleton/joints measure, and each is clamped to what that joint usually does at
+// that age and sex before anything moves: a knee that bends 180 degrees is not a pose, it is an injury.
+// Angles are tenths of a degree, as skeleton/joints gives them. Joint heights are fractions of stature, after the table
+// of Drillis and Contini (1966) as Winter sets it out; they are where the joint is, not where a surgeon would cut.
+export struct Limbs { int hip;int knee;int ankle;int arm;int elbow; }
+export Limbs still_(){return new Limbs{hip:0,knee:0,ankle:0,arm:0,elbow:0};}
+export struct Pose { Limbs left;Limbs right; }
+export Pose upright(){return new Pose{left:still_(),right:still_()};}
+export int shoulder_high(int tall){return tall*818/1000;}
+export int elbow_high(int tall){return tall*630/1000;}
+export int hip_high(int tall){return tall*530/1000;}
+export int knee_high(int tall){return tall*285/1000;}
+export int ankle_high(int tall){return tall*39/1000;}
+int arm_out(int tall){return tall*129/1000;}
+int leg_out(int tall){return tall*50/1000;}
+// What the joint will take, of what was asked of it. A movement nobody of that age has is refused altogether.
+int allowed(Movement m,bool woman,GrownUp age,int asked){
+    if(let most=usual_range(m,woman,age)){return fx_clamp(asked,0,most);}
+    return 0;
+}
+int held(Limbs l,int i){if(i==0){return l.hip;}if(i==1){return l.knee;}if(i==2){return l.ankle;}if(i==3){return l.arm;}return l.elbow;}
+Movement which_(int i){if(i==0){return Movement.HipForward;}if(i==1){return Movement.KneeBend;}if(i==2){return Movement.FootUp;}if(i==3){return Movement.ArmForward;}return Movement.ElbowBend;}
+int high_(int i,int tall){if(i==0){return hip_high(tall);}if(i==1){return knee_high(tall);}if(i==2){return ankle_high(tall);}if(i==3){return shoulder_high(tall);}return elbow_high(tall);}
+int bone_i(Atlas a,string name){for(int i=0;i<a.many();i+=1){if(a.parts[i].name==name){return i;}}return -1;}
+// Where a joint is, from the bones themselves rather than from a fraction of stature. A hinge — the knee, the elbow,
+// the ankle — turns about the centre of the condyles at the lower end of the bone above it, which stands above the
+// line where the two bones meet by about the radius of those condyles: turning the limb about the joint line itself
+// would swing it about a point too low, and the bone below would part from the bone above. A ball — the hip, the
+// shoulder — turns about the centre of the head of the bone below it. Only the left bone is read: the right is its
+// mirror in z, and a turn in the plane a person walks in does not use z at all.
+// The fractions of stature are kept as the fallback, for a frame built without these bones in it.
+export Spot joint_at(Atlas a,int i,int tall){
+    int k=-1;bool high=false;bool hinge=true;
+    if(i==0){k=bone_i(a,"left femur");high=true;hinge=false;}
+    if(i==1){k=bone_i(a,"left femur");high=false;hinge=true;}
+    if(i==2){k=bone_i(a,"left tibia");high=false;hinge=true;}
+    if(i==3){k=bone_i(a,"left humerus");high=true;hinge=false;}
+    if(i==4){k=bone_i(a,"left humerus");high=false;hinge=true;}
+    if(k<0){return spot(0,high_(i,tall)*10,0);}
+    List<int> b=end_box(a.parts[k].shape,high,25);
+    if(b[3]<b[0]){return spot(0,high_(i,tall)*10,0);}
+    int x=(b[0]+b[3])/2;int y=(b[1]+b[4])/2;
+    if(hinge){y=b[1]+(b[3]-b[0])/2;}                                          // the lowest point, raised by the condyle's radius
+    return spot(x*10,y*10,0);
+}
+// Which parts a joint carries: everything below it, on that side of the body, and for an arm, out beyond the trunk.
+bool moved_by(List<int> b,int i,int tall,int side,int cut){
+    int my=(b[1]+b[4])/2;int mz=(b[2]+b[5])/2;
+    if(my>cut){return false;}
+    if(i>=3){return mz*side>arm_out(tall)*2/3;}
+    return mz*side>0&&fx_abs(mz)>leg_out(tall)/3;
+}
+// The body's shapes, bent. The joints are taken from the far end inwards, so that a thigh carries a bent knee with it
+// and nothing has to be worked out twice.
+export List<Solid> stood(Atlas a,Pose p,bool woman,GrownUp age){
+    List<Solid> out_=new List<Solid>();List<List<int>> where_=new List<List<int>>();
+    for(int k=0;k<a.many();k+=1){out_.push(a.parts[k].shape);where_.push(span_(a.parts[k].shape));}
+    int tall=a.tall;
+    for(int s=0;s<2;s+=1){
+        int side=1;Limbs l=p.left;if(s==1){side=-1;l=p.right;}
+        for(int j=2;j>=0;j-=1){                                               // the ankle, then the knee, then the hip
+            int turn=allowed(which_(j),woman,age,held(l,j))*side_turn(j);
+            if(turn==0){continue;}
+            Spot at_=joint_at(a,j,tall);
+            for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,0,turn,0);}}
+        }
+        for(int j=4;j>=3;j-=1){                                               // the elbow, then the shoulder
+            int turn=allowed(which_(j),woman,age,held(l,j))*side_turn(j);
+            if(turn==0){continue;}
+            Spot at_=joint_at(a,j,tall);
+            for(int k=0;k<out_.len();k+=1){if(moved_by(where_[k],j,tall,side,at_.y/10)){out_[k]=turned_about(out_[k],at_,0,turn,0);}}
+        }
+    }
+    return out_;
+}
+// Which way round each joint goes. A knee bends backwards, carrying the heel towards the buttock. An elbow bends the
+// other way: the forearm comes forward and up, towards the shoulder, which is why the olecranon leaves its fossa as
+// the elbow closes instead of being driven into the back of the humerus. A hip and a shoulder come forward, a foot
+// lifts. Front is -x, the side the breastbone is on.
+int side_turn(int i){if(i==1){return -1;}if(i==2){return 1;}return 1;}

@@ -1,0 +1,18 @@
+// A trooper mounting a horse of the troop:   mounted WHO FIRST LAST STEP VIEW LIGHT WIDE KIT     reads figure-0000.csv and so on where it is started, writes mounted-0000.png and so on
+// Before it: perch WHO KIT, then programs/mounts.cap of keel-cloth in the same folder, with the same moments and VIEW. LIGHT and KIT as programs/saddled.cap has them.
+int number_(Tainted a,int most){if(let v=validate_int(a)){if(v>=0&&v<=most){return v;}}return -1;}
+// A horse that is held stands on its four feet; its ears, eyes, tail and a little of its head are its own.
+Manner held_still(Manner m){m.rested=0;m.eased=0;m.sway_x=0;m.sway_z=0;m.graze=0;m.turn=m.turn/3;m.neck=m.neck/3;m.nose=m.nose/3;for(int i=0;i<4;i+=1){m.step[i]=0;m.apart[i]=0;m.pick[i]=0;}return m;}
+Lens rider_lens(int v,int w){P3 eye=p3(-2600,1650,4300);if(v==1){eye=p3(-150,1500,5000);}if(v==2){eye=p3(3900,1900,2900);}if(v==3){eye=p3(-2600,1700,-4300);}return lens(eye,p3(-150,1200,100),560,w,w*3/4);}
+int main(){
+    List<Tainted> a=args(8,8,64);if(a.len()!=8){return 2;}int who=number_(a[0],TROOP-1);int first=number_(a[1],9999);int last=number_(a[2],9999);int step_=number_(a[3],9999);int view=number_(a[4],3);int light=number_(a[5],2);int wide=number_(a[6],1150);int kit=number_(a[7],1);if(who<0||first<0||last<first||step_<1||view<0||light<0||wide<64||kit<0){return 2;}
+    if(let dir=host_start_directory("read,write,create")){Roots root=roots();
+        for(int t=first;t<=last;t+=step_){string at_=$"{t/1000}{t/100%10}{t/10%10}{t%10}";
+            if(let from=validate_path("figure-"+at_+".csv")){if(let to=validate_path("mounted-"+at_+".png")){match(figure_in(dir,from)){case NoFigure(why){println(why);return 3;}case Seated(f){
+                Horse h=trooper(who,root);Bones b=h.carried(h.gaits(millimetres_a_second(0)),0,held_still(h.nature.now(0,t*10)));blown(b,f.wind(),t);Portrait p=bodied_moving(h,b,b,10,420,root);
+                Kit k=riding_only();if(kit==1){k=marching_order();}Back back=tacked(p,h,b,b,root,f.on_kit(k));if(clear_of_withers(back)<20){println("That saddle is down on the withers.");}Bulk whole=bulk_of(fleshed(h,b,root),back,f.on_kit(k),root);int leg_in=f.legs_in(whole);if(leg_in>STILL_CLEAR){println($"{at_}: a leg is {leg_in} mm inside the horse, so this is not drawn.");return 5;}int moved=f.clear_of(whole);if(moved<0){println($"{at_}: {f.inside(whole)} places on the rider are still inside the horse, {f.where_in(whole)}, so this is not drawn.");return 5;}println($"{at_}: legs clear, nothing inside the horse; {moved*1000/f.corners} thousandths of the rider rest against it, brought out by {f.moved} mm at most");f.into(p);
+                Day d=studio_day();if(light==1){d=morning();}if(light==2){d=dusk();}if(light>0){int ground_=p.s.pos.len();sown(p.s,0,0,4200,0,3);bent_grass(p.s,ground_,f.wind(),t);bound(p.s);while(p.flow.len()<p.s.pos.len()){p.flow.push(0);}}// The same box for every moment, whoever moves in it: the maps of light and shade are fitted to it, and if it changed they would crawl.
+                p.s.lo=p3(-4600,0,-4600);p.s.hi=p3(4600,2900,4600);Field q=field(p.s,d);if(light>0){drifting(q.dust,f.wind(),t);}q.frame(0,p.frame);
+                if(!png_write(dir,to,q.take(rider_lens(view,wide)))){return 4;}}}}}}
+        return 0;}
+    return 1;}

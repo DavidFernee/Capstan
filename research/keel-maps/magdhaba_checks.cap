@@ -1,0 +1,24 @@
+// Goes to Magdhaba as five kinds of trooper: with the sergeant; stopping and starting; staying out of the river; never shooting; and asleep whenever he can be.
+import "magdhaba.cap";
+export bool magdhaba_checks() {
+    bool good = true; if (plain_steepest() > 460) { good = false; println($"FAIL: the river bank is too steep to ride, {plain_steepest()} in a thousand"); }
+    for (int v = 0; v < 15; v += 1) {
+        int kind = v % 5; Ride r = ride_(); to_magdhaba(r, v % 12, 40 + v * 11); fit_fresh(r); int t = 0; int saw = 0; int most = 0; int streets = 0; bool looked = false;
+        while (r.state == 0 && t < 45000) {
+            int k = 0; bool wait = kind == 1 && t % 900 < 260;
+            if (r.act == 0) { k = rides_to(r, 0, r.z - 60000, 900); if (r.city[STAGE] == 1 && r.city[HELD] > 0 && kind != 3) { k = 0; } }
+            else if (r.act == 1) { if (r.city[LCALL] == 1) { k = rides_to(r, r.city[HX], r.city[HZ], 1500); } }
+            else if (r.act == 2) { if (r.city[STAGE] < 2 || (kind == 2 && r.act_at + 70000 > r.ms)) { k = rides_to(r, r.x / 2, r.z - 60000, 900); } else { k = rides_to(r, river_x(r.z - 8000), r.z - 8000, 900); if (size_(r.x - river_x(r.z)) < 7000) { k = K_BACK; } } }
+            else if (r.act == 3 || r.act == 4) { if (away_(r) > 3200 && !(kind == 4 && r.act == 4)) { k = rides_to(r, r.city[SGT_X], r.city[SGT_Z], 2600); } else if (kind != 3) { k = look_at_one(r); } }
+            else if (kind != 4 && t % 300 > 200) { turn_head(r, 300, 0); }
+            if (wait) { k = 0; if (r.mounted == 1) { k = K_BACK; } }
+            mag_tick(r, k); r.heard[0] = 0; t += 1; saw = saw | (1 << r.act); if (r.city[VISION] > 0 && r.act == 5) { streets += 1; } if (r.act == 5 && (r.city[TOLD] & 8) == 8) { looked = true; }
+            if (t % 25 == 0) { mag_scene(r); most = int_max(most, r.view[0]); for (int i = 0; i < r.view[0]; i += 1) { if (model_name(r.view[1 + i * V_]) == "") { good = false; println($"FAIL: no model {r.view[1 + i * V_]}"); r.state = 9; } } for (int i = 0; i < FIT; i += 1) { if (r.fit[i] < 0 || r.fit[i] > 1000) { good = false; } } }
+        }
+        int fell = 0; int hands = 0; for (int i = 0; i < MATES; i += 1) { if (r.mate[i * M + 5] != 0) { fell += 1; } }
+        if (v < 5 || t >= 45000) { println($"Magdhaba {kind}: {t / 50} s, ends {r.end_}, act {r.act}, I hit {r.downed}, {fell} of us down, hurt {r.hurt}, a street for {streets / 50} s, {most} things drawn"); }
+        if (t >= 45000 || (r.end_ == 9 && saw != 63) || (r.end_ != 9 && r.end_ != 3) || most >= VIEWS || (r.end_ == 9 && streets == 0)) { good = false; println($"FAIL: Magdhaba {v}: parts {saw}, stopped at {r.x} {r.z}, act {r.act}, stage {r.city[STAGE]}, held {r.city[HELD]}, him {r.city[SGT_X]} {r.city[SGT_Z]}, {hands}"); }
+    }
+    if (good) { println("PASS: Magdhaba, there and back"); } return good;
+}
+int plain_steepest() { int most = 0; for (int z = -1080000; z < 40000; z += 3000) { for (int x = -80000; x < 110001; x += 2000) { int a = plain_at(x, z); most = int_max(most, size_(plain_at(x, z + 2000) - a) / 2); most = int_max(most, size_(plain_at(x + 2000, z) - a) / 2); } } return most; }

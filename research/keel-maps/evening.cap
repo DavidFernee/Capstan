@@ -1,0 +1,255 @@
+// Beersheba after dark, 31 October 1917. The trenches are taken. He rides in to the wells, waters his horse, and is wanted at the hospital.
+//
+//   to_evening(r,horse,seed);  eve_tick(r,keys);  eve_scene(r);  eve_word(r);  eve_eye(r,what);
+//
+// As in Cairo there is nothing to press: he goes somewhere and stops, and that does it.
+//
+// WHAT IS TAKEN FROM THE RECORD. Nearly all the wells were found whole, and a storm had left water in pools (Australian War Memorial). The moon was full.
+// A photograph in the War Memorial shows the Turkish hospital still flying its flag after the capture, and another is called the Bedouin school as a
+// hospital, 1917. A field ambulance's history says that the receiving stations took over the Turkish hospital that night, found it dirty and full of
+// vermin, and moved to the Town Hall. WHAT IS SUPPOSED OR MADE UP: that this school was that hospital, where the beds stood, this well, who lay
+// there, and every word. The governor's house stands yet; how it was furnished, and that anybody went through it that night, are supposed.
+import "trooper.cap";
+import "wazza.cap";
+import "school_plan.cap";
+
+const int SX = 66000; const int SZ = -86000; const int UP = 4950; const int LOW = 130;
+export const int TROUGH_X = 29000; export const int TROUGH_Z = -64500; const int WHEEL_Z = -71500;
+const int AWAKE_X = 56750; const int EMPTY_X = 59050; const int AISLE_Z = -89930;
+const int E_LEVEL = 0; const int E_SAID = 1; const int EX = 2; const int EY = 3; const int EZ = 4; const int E_WAY = 5; const int E_SPEED = 6; const int E_PHASE = 7; const int E_ANGLE = 8; const int E_CALLS = 9; export const int HORSE_X = 10; export const int HORSE_Z = 11; export const int HORSE_A = 12; const int E_STILL = 13; const int E_BACK = 14; const int E_ROOM = 15;
+// The governor's house, with its back door to the wells, and a man of my own section who has been in and wants me to see it.
+const int M_WAY = 16; const int MX = 17; const int MY = 18; const int MZ = 19; const int M_ANGLE = 20; const int M_SPEED = 21; const int M_PHASE = 22; const int M_CALLS = 23; const int M_STATE = 24; const int M_STILL = 25; const int SAT = 26; const int M_SAID = 27;
+const int GX = 4000; const int GZ = -62000; const int HALL_ = 180;
+const int S_SNORT_ = 10; export const int S_NEIGH_ = 16; const int S_LAP = 27;
+const int NONE_ = -99999;
+
+// r.act: 0 riding in, 1 the horse is drinking, 2 on foot and wanted at the hospital, 3 in the ward, 4 he has given a man water, 5 sent back to his horse, 6 lying down.
+export void to_evening(Ride r, int horse, int seed) {
+    to_camp(r, horse, 0, seed); r.mode = 4; r.x = 18500; r.z = 14000; r.angle = 49152; r.act = 0; r.act_at = 0; r.upstairs = 0; r.played = 0; if (horse != NO_HORSE) { r.mounted = 1; } else { r.z = -30000; } r.wind = 260;
+    for (int i = 0; i < 32; i += 1) { r.city[i] = 0; } r.city[EX] = 33800; r.city[EZ] = -68600; r.city[E_ANGLE] = 49152 + 6000; r.tell(1, 9000);
+}
+void now_(Ride r, int act) { r.act = act; r.act_at = r.ms; r.city[E_STILL] = 0; }
+int size4(int v) { if (v < 0) { return -v; } return v; }
+int root4(int n) { if (n <= 0) { return 0; } int q = 4096; for (int i = 0; i < 16; i += 1) { q = (q + n / q) / 2; if (q == 0) { return 0; } } return q; }
+int apart(int x, int z, int a, int b) { return root4((x - a) * (x - a) + (z - b) * (z - b)); }
+
+// ---- where there is floor ----
+bool wall_at(bool above, int x, int z) {
+    int i = (x - PLAN_X) / 100; int k = (z - PLAN_Z) / 100; if (x < PLAN_X || z < PLAN_Z || i >= PLAN_W || k >= PLAN_D) { return false; }
+    int n = k * PLAN_W + i; int c = 0; if (above) { c = school_high().at(n / 4); } else { c = school_low().at(n / 4); } int v = c - 48; if (c > 96) { v = c - 87; } return ((v >> (3 - n % 4)) & 1) == 1;
+}
+int storey_(int best, int y, int h) { if (size4(h - y) > 430) { return best; } if (best == NONE_ || size4(h - y) < size4(best - y)) { return h; } return best; }
+bool boxed(int x, int z, int cx, int cz, int hx, int hz) { return size4(x - cx) < hx && size4(z - cz) < hz; }
+// In the house's own measure: lx across it, lz from its front to its back. It is turned a quarter, so that the back looks at the wells.
+int in_lx(int z) { return GZ - z; } int in_lz(int x) { return x - GX; }
+bool house_wall(bool above, int lx, int lz) { if (!above && lz > 7300 && lz < 8260 && lx > -1080 && lx < -220) { return false; } if (above && lz > 6150 && lz < 6700 && lx > 950 && lx < 1450) { return false; } int i = (lx + 7400) / 100; int k = (lz + 9200) / 100; int n = k * 148 + i; int c = 0; if (above) { c = house_high().at(n / 4); } else { c = house_low().at(n / 4); } int v = c - 48; if (c > 96) { v = c - 87; } return ((v >> (3 - n % 4)) & 1) == 1; }
+int house_floor(int lx, int lz, int y) {
+    int f = NONE_; if (lx > 1240 && lx < 2380 && lz > -760 && lz < 6440) { f = storey_(f, y, HALL_ + (UP - HALL_) * (lz + 760) / 7200); if (f != NONE_) { return f; } }
+    int low = HALL_; if (lz < -4900) { low = 60; } if (!house_wall(false, lx, lz)) { f = storey_(f, y, low); } if (!house_wall(true, lx, lz)) { f = storey_(f, y, UP); } return f;
+}
+export int ground_at(Ride r, int x, int z, int y) {
+    if (x < 14500) { int hx = in_lx(z); int hz = in_lz(x); if (size4(hx) < 6950 && size4(hz) < 8350) { return house_floor(hx, hz, y); } if (x < -9000 || z < -75000 || z > -49000 || r.mounted == 1) { return NONE_; } return storey_(NONE_, y, 0); }
+    int lx = x - SX; int lz = z - SZ; int f = NONE_;
+    if (size4(lx) < 20000 && lz > -7000 && lz < 7000) { // In the school. The stairs climb along its back wall.
+        if (lz > 5230 && lz < 6340 && lx > -4350 && lx < 2950) { f = storey_(f, y, LOW + (UP - LOW) * (lx + 4350) / 7290); }
+        if (f != NONE_) { return f; }
+        if (!wall_at(false, lx, lz)) { f = storey_(f, y, LOW); } if (!wall_at(true, lx, lz)) { f = storey_(f, y, UP); } return f;
+    }
+    if (size4(lx) < 4000 && lz > -11600 && lz <= -7000) { if (wall_at(false, lx, lz)) { return NONE_; } return storey_(f, y, 60); }
+    if (x < 14500 || x > 112000 || z > 56000 || z < -122000) { return NONE_; }
+    if (boxed(x, z, 87500, 10000, 15500, 17000) || boxed(x, z, 26700, -38000, 1500, 4400) || boxed(x, z, TROUGH_X, TROUGH_Z, 3750, 620) || boxed(x, z, TROUGH_X, WHEEL_Z, 4300, 3100)) { return NONE_; }
+    return storey_(f, y, 0);
+}
+bool bed_there(int x, int z) { for (int i = 0; i < BEDS; i += 1) { if (boxed(x, z, bed_x(i), bed_z(i), 440, 950)) { return true; } } return false; }
+bool may_stand(Ride r, int x, int z) {
+    int e = 220; int y = r.city[E_LEVEL]; if (r.mounted == 1) { e = 700; if (boxed(x, z, SX, SZ - 2000, 21000, 10000)) { return false; } }
+    for (int i = 0; i < 5; i += 1) { int dx = e; int dz = 0; if (i == 1) { dx = -e; } if (i > 1) { dx = 0; dz = e; if (i == 3) { dz = -e; } } if (i == 4) { dz = 0; } if (ground_at(r, x + dx, z + dz, y) == NONE_) { return false; } if (y > 3000 && bed_there(x + dx, z + dz)) { return false; } }
+    if (r.mounted == 0 && r.act >= 2 && r.horse != NO_HORSE && boxed(x, z, r.city[HORSE_X], r.city[HORSE_Z], 700, 700)) { return false; }
+    return true;
+}
+// A man at a doorway does not stand with his shoulder against the jamb: if there is a way through a little to one side, he shifts over to it.
+bool round_the_jamb(Ride r, int bx, int bz) {
+    int fx = 0 - cosine(r.angle); int fz = sine(r.angle); for (int k = 1; k < 5; k += 1) { for (int s = -1; s < 2; s += 2) {
+        int o = k * 130 * s; bool clear = true; for (int f = 60; f < 700; f += 80) { if (!may_stand(r, bx + (fx * f + fz * o) / 16384, bz + (fz * f - fx * o) / 16384)) { clear = false; } } if (clear && may_stand(r, bx + fz * 24 * s / 16384, bz - fx * 24 * s / 16384)) { r.x = bx + fz * 24 * s / 16384; r.z = bz - fx * 24 * s / 16384; return true; }
+    } } return false;
+}
+void go_on(Ride r, int keys) {
+    int bx = r.x; int bz = r.z; bool was = may_stand(r, bx, bz); my_way(r, keys);
+    if (was && !may_stand(r, r.x, r.z)) {
+        int nx = r.x; int nz = r.z; if (size4(nx - bx) > 3 && may_stand(r, nx, bz)) { r.z = bz; } else if (size4(nz - bz) > 3 && may_stand(r, bx, nz)) { r.x = bx; }
+        else { r.x = bx; r.z = bz; if (r.mounted == 0 && (keys & K_ON) != 0 && round_the_jamb(r, bx, bz)) { r.speed = int_min(r.speed, 900); } else if (r.mounted == 1 || r.speed > 1200) { r.speed = 0; } }
+        if (r.mounted == 1) { r.speed = int_min(r.speed, 1500); }
+    }
+    int f = ground_at(r, r.x, r.z, r.city[E_LEVEL]); if (f != NONE_) { r.city[E_LEVEL] = f; }
+}
+
+// ---- the beds ----
+const int BEDS = 26;
+// Four dormitories over the front of the school. In the one he is shown, two rows, feet to the aisle, and a gap where the door is.
+int bed_x(int i) { if (i < 10) { return SX + numbers("-10400 -9250 -8100 -6950 -5800 -4750 -10400 -9250 -6200 -5100")[i]; } int k = i - 10; int room = k / 6; int at = numbers("-18600 5200 12400")[room] + k % 6 * 1180; return SX + at; }
+int bed_z(int i) { if (i >= 6 && i < 10) { return SZ - 2340; } return SZ - 5520; }
+// 0 empty, or who is in it.
+int in_bed(int i) { if (i < 10) { return numbers("1 2 3 0 1 3 2 0 1 0")[i]; } return numbers("0 1 0 0 2 0 0 0 3 0 1 0 0 2 0 0 0 1")[i - 10]; }
+
+// ---- the ambulance sergeant ----
+const int E_DOOR = 6; const int E_LAST = 19;
+List<int> to_ward() { return numbers("33800 -68600 42500 -84000 43000 -101500 61000 -102500 66000 -101500 66000 -98800 66000 -90500 66000 -86100 61000 -86000 61000 -83500 61050 -80220 70300 -80220 70300 -82900 61000 -83000 61000 -86000 58300 -86000 58300 -88300 58300 -89930 60200 -89930 61200 -89930"); }
+void he_leads(Ride r) {
+    int way = r.city[E_WAY]; int d = apart(r.x, r.z, r.city[EX], r.city[EZ]); int up = size4(r.city[E_LEVEL] - r.city[EY]); if (r.act < 2) { look_to(r, facing_to(r.x - r.city[EX], r.z - r.city[EZ])); return; }
+    bool back = r.city[E_BACK] == 1; int far_ = 4300; if (way > E_DOOR) { far_ = 3300; } bool wait = d > far_ || up > 1200; if (r.city[E_CALLS] == 1) { wait = d > 2200 || up > 700; }
+    // Round corners and on the stairs he waits to be joined.
+    if (r.city[E_SPEED] < 300 && way > E_DOOR && way < 17 && (d > 1900 || up > 600)) { wait = true; }
+    int lx = r.x - SX; if (r.city[EX] - SX > 4200 && r.city[EY] > 4000 && r.city[E_SPEED] < 300) { if (!back && way == 12 && lx < 3180) { wait = true; } if (back && way == 10 && (r.z < -81700 || lx < 3000)) { wait = true; } }
+    if (!back && way == 18 && r.city[E_ROOM] == 0) { wait = true; }
+    bool done = way > E_LAST || (back && way < 5);
+    if (wait || done) {
+        if (r.city[E_CALLS] == 0 && wait) { r.city[E_CALLS] = 1; if (r.ms > r.until) { if (way == E_DOOR) { r.tell(6, 3500); } if (way == 18 && !back) { r.tell(7, 3000); } } }
+        if (done && !wait) { r.city[E_CALLS] = 0; } r.city[E_SPEED] = 0; look_to(r, facing_to(r.x - r.city[EX], r.z - r.city[EZ])); return;
+    }
+    r.city[E_CALLS] = 0; List<int> l = to_ward(); int dx = l[way * 2] - r.city[EX]; int dz = l[way * 2 + 1] - r.city[EZ]; int far = root4(dx * dx + dz * dz);
+    if (far < 60) { if (back) { r.city[E_WAY] = way - 1; } else { r.city[E_WAY] = way + 1; } if (way > E_DOOR && way < 17) { r.city[E_SPEED] = 200; } return; }
+    int v = 1700; if (d < 2300) { v = 2200; } if (d < 1500) { v = 2700; } if (r.city[E_SPEED] < v) { r.city[E_SPEED] = r.city[E_SPEED] + 60; } else { r.city[E_SPEED] = r.city[E_SPEED] - 40; } if (r.city[E_SPEED] < 300) { r.city[E_SPEED] = 300; }
+    int go = int_min(r.city[E_SPEED] * STEP_MS / 1000, far); r.city[EX] = r.city[EX] + dx * go / far; r.city[EZ] = r.city[EZ] + dz * go / far; int f = ground_at(r, r.city[EX], r.city[EZ], r.city[EY]); if (f != NONE_) { r.city[EY] = f; }
+    r.city[E_PHASE] = (r.city[E_PHASE] + go * 65536 / 1420) & 65535; look_to(r, facing_to(dx, dz));
+}
+void look_to(Ride r, int to) { int d = ((to - r.city[E_ANGLE] + 98304) & 65535) - 32768; if (d > 900) { d = 900; } if (d < -900) { d = -900; } r.city[E_ANGLE] = (r.city[E_ANGLE] + d) & 65535; }
+
+// ---- the man who has found the governor's house ----
+List<int> to_divan() { return numbers("-650 9900 -650 8900 -650 6400 -650 3000 -400 -1900 1810 -1900 1810 -1300 1810 6440 1810 7000 -200 7000 -400 5000 -400 -3800 -2700 -3800 -2700 -5000"); }
+void mate_starts(Ride r) { int x = TROUGH_X; int z = TROUGH_Z + 1800; if (r.horse != NO_HORSE) { x = r.city[HORSE_X]; z = r.city[HORSE_Z]; } r.city[MX] = x - 3300; r.city[MZ] = z + 1500; r.city[MY] = 0; r.city[M_WAY] = 0; r.city[M_STATE] = 0; r.city[M_ANGLE] = 32768; }
+void he_shows(Ride r) {
+    int d = apart(r.x, r.z, r.city[MX], r.city[MZ]); int up = size4(r.city[E_LEVEL] - r.city[MY]); int way = r.city[M_WAY]; int at_me = facing_to(r.x - r.city[MX], r.z - r.city[MZ]);
+    if (r.city[M_STATE] == 0) { mate_looks(r, at_me); r.city[M_CALLS] = 0; if (d < 6500 && up < 500) { r.city[M_STATE] = 1; r.tell(20, 7000); } return; }
+    if (r.city[M_STATE] >= 2) { r.city[M_SPEED] = 0; r.city[M_CALLS] = 0; mate_looks(r, at_me); return; }
+    bool wait = d > 3600 || up > 1100; if (r.city[M_CALLS] == 1) { wait = d > 2300 || up > 650; }
+    if (way > 1 && r.city[M_SPEED] < 250 && (d > 2100 || up > 600)) { wait = true; } // He is joined at every corner.
+    if (way == 7 && r.city[MY] < 300 && d > 1500) { wait = true; }
+    if (r.city[MY] > UP - 100 && way > 9 && way <= 10 && r.city[M_SPEED] < 250 && r.city[E_LEVEL] < UP - 100) { wait = true; }
+    if (wait) { if (r.city[M_CALLS] == 0) { r.city[M_CALLS] = 1; if (way == 2 && r.ms > r.until) { r.tell(21, 4000); } } r.city[M_SPEED] = 0; mate_looks(r, at_me); return; }
+    r.city[M_CALLS] = 0; List<int> l = to_divan(); if (way * 2 >= l.len()) { r.city[M_STATE] = 2; r.city[M_SPEED] = 0; r.tell(23, 7000); return; }
+    int dx = GX + l[way * 2 + 1] - r.city[MX]; int dz = GZ - l[way * 2] - r.city[MZ]; int far = root4(dx * dx + dz * dz); if (far < 60) { r.city[M_WAY] = way + 1; if (way > 0 && way != 7 && way != 8) { r.city[M_SPEED] = 200; } return; }
+    int v = 1500; if (d < 1900) { v = 2300; } if (r.city[M_SPEED] < v) { r.city[M_SPEED] = r.city[M_SPEED] + 60; } else { r.city[M_SPEED] = r.city[M_SPEED] - 40; }
+    int go = int_min(r.city[M_SPEED] * STEP_MS / 1000, far); r.city[MX] = r.city[MX] + dx * go / far; r.city[MZ] = r.city[MZ] + dz * go / far; int f = ground_at(r, r.city[MX], r.city[MZ], r.city[MY]); if (f != NONE_) { r.city[MY] = f; }
+    r.city[M_PHASE] = (r.city[M_PHASE] + go * 65536 / 1420) & 65535; mate_looks(r, facing_to(dx, dz));
+}
+void mate_looks(Ride r, int to) { int d = ((to - r.city[M_ANGLE] + 98304) & 65535) - 32768; d = int_max(-900, int_min(900, d)); r.city[M_ANGLE] = (r.city[M_ANGLE] + d) & 65535; }
+// What there is to see in the house, whoever goes in, led or not.
+void in_the_house(Ride r, bool still) {
+    int lx = in_lx(r.z); int lz = in_lz(r.x); bool in_ = size4(lx) < 6600 && lz > -7900 && lz < 7900; int said = r.city[M_SAID];
+    if (in_ && r.ms > r.until) {
+        if (r.city[E_LEVEL] < 1000 && lx < -2000 && lz > -4300 && lz < 1700 && (said & 1) == 0) { r.city[M_SAID] = said | 1; r.tell(22, 6500); }
+        else if (r.city[E_LEVEL] < 1000 && lx < -2000 && lz > 1900 && (said & 2) == 0) { r.city[M_SAID] = said | 2; r.tell(25, 6000); }
+        else if (r.city[E_LEVEL] > 4000 && lx < -2000 && lz > 200 && (said & 4) == 0) { r.city[M_SAID] = said | 4; r.tell(26, 6000); }
+    }
+    // The divan is along the outside wall. He stands by it, and then he is on it; when he walks, he is up again.
+    if (r.city[E_LEVEL] > 4000 && still && lx < -4150 && lz < -900 && lz > -5400 && r.city[M_STATE] != 1) {
+        r.city[M_STILL] = r.city[M_STILL] + STEP_MS; if (r.city[M_STILL] > 900) { r.city[SAT] = int_min(100, r.city[SAT] + 2); if ((said & 8) == 0) { r.city[M_SAID] = said | 8; r.city[M_STATE] = 3; r.tell(24, 9000); } }
+    } else { r.city[M_STILL] = 0; r.city[SAT] = int_max(0, r.city[SAT] - 4); }
+}
+
+export void eve_tick(Ride r, int keys) {
+    r.ms += STEP_MS; if (r.act < 6 && r.act != 1) { go_on(r, keys); } else { r.speed = 0; } fit_tick(r, keys); own_life(r, keys); he_leads(r); int t = r.ms - r.act_at; bool still = r.speed < 200;
+    if (r.roll_(420) == 0) { r.hear(S_SNORT_, TROUGH_X + r.roll_(8000) - 4000, TROUGH_Z + 1500); } if (r.roll_(1500) == 0) { r.hear(S_NEIGH_, 20000 + r.roll_(20000), 20000); }
+    r.upstairs = 0; if (r.city[E_LEVEL] > 3000) { r.upstairs = 1; }
+    if (r.act != 1 && (r.city[M_SAID] & 16) == 0 && r.ms > r.until && size4(r.x - 26000) < 8500 && size4(r.z + 38000) < 6500) { r.city[M_SAID] = r.city[M_SAID] | 16; r.tell(27, 5000); }
+    if (r.act == 0) {
+        bool near_ = size4(r.x - TROUGH_X) < 5200 && size4(r.z - TROUGH_Z) < 3400;
+        if (near_ && r.mounted == 0) { r.tell(3, 6500); now_(r, 2); }
+        else if (near_ && still) { r.city[E_STILL] = r.city[E_STILL] + STEP_MS; if (r.city[E_STILL] > 500) { now_(r, 1); r.tell(2, 8000); } }
+        else if (size4(r.z - TROUGH_Z) < 14000 && r.ms > r.until && r.city[E_SAID] == 0) { r.city[E_SAID] = 1; r.tell(9, 5000); }
+    }
+    if (r.act == 1) {
+        if (t % 1400 == 0) { r.hear(S_LAP, r.x, r.z - 1200); }
+        if (t > 9000) { // Down on the near side, as he was taught, and the horse left at the water.
+            r.city[HORSE_X] = r.x; r.city[HORSE_Z] = r.z; r.city[HORSE_A] = r.angle; r.mounted = 0; r.look = 0; r.tip = 0; now_(r, 2);
+            int s = 0; for (int i = 0; i < 8 && s == 0; i += 1) { int a = r.angle + 20000 + i * 8192; int x = r.x - cosine(a) * 2300 / 16384; int z = r.z + sine(a) * 2300 / 16384; if (may_stand(r, x, z)) { r.x = x; r.z = z; s = 1; } }
+            r.angle = facing_to(r.city[EX] - r.x, r.city[EZ] - r.z); r.tell(4, 8000);
+        }
+    }
+    if (r.act == 2) { if (r.upstairs == 1 && size4(r.x - 58300) < 3300 && r.z < SZ - 1500 && r.z > SZ - 6500) { r.city[E_ROOM] = 1; now_(r, 3); r.tell(8, 7000); } }
+    if (r.act == 3 || r.act == 4) {
+        if (r.act == 3 && still && apart(r.x, r.z, AWAKE_X, AISLE_Z) < 1250) { r.city[E_STILL] = r.city[E_STILL] + STEP_MS; if (r.city[E_STILL] > 900) { now_(r, 4); fit_add(r, M_BOTTLE, -300); fit_add(r, M_MOOD, 140); r.tell(10, 8000); } }
+        else if (r.act == 4 && still && t > 6000 && apart(r.x, r.z, EMPTY_X, AISLE_Z) < 1100) { r.city[E_STILL] = r.city[E_STILL] + STEP_MS; if (r.city[E_STILL] > 900) { now_(r, 5); r.city[E_BACK] = 1; r.city[E_WAY] = 17; r.tell(11, 10000); } }
+        else { r.city[E_STILL] = 0; }
+        if (r.act == 3 && t == 9000 && r.ms > r.until) { r.tell(12, 6000); }
+        if ((r.act == 4 && t > 30000) || (r.act == 3 && t > 70000)) { now_(r, 5); r.city[E_BACK] = 1; r.city[E_WAY] = 17; r.tell(13, 7000); }
+    }
+    if (r.act == 5) {
+        if (t <= STEP_MS) { mate_starts(r); } he_shows(r); in_the_house(r, still); int rest = 1500; if (r.city[M_STATE] < 2) { rest = 6000; } // Time to hear about the house first.
+        int hx = r.city[HORSE_X]; int hz = r.city[HORSE_Z]; if (r.horse == NO_HORSE) { hx = TROUGH_X; hz = TROUGH_Z + 1800; }
+        if (r.city[E_LEVEL] < 100 && apart(r.x, r.z, hx, hz) < 3300) { if (r.city[E_SAID] < 3 && r.ms > r.until) { r.city[E_SAID] = 3; r.tell(14, 5000); } if (still) { r.city[E_STILL] = r.city[E_STILL] + STEP_MS; if (r.city[E_STILL] > rest) { now_(r, 6); r.tell(15, 7000); } } else { r.city[E_STILL] = 0; } }
+        else if (r.city[E_LEVEL] < 100 && r.z < -96000 && r.city[E_SAID] < 2 && r.ms > r.until) { r.city[E_SAID] = 2; r.tell(16, 6000); }
+    }
+    if (r.act == 6 && t < 3200) { int d = ((facing_to(620, -420) - r.angle + 98304) & 65535) - 32768; r.angle = (r.angle + int_max(-260, int_min(260, d))) & 65535; }
+    if (r.act == 6 && t > 9000 && r.state == 0) { r.state = 2; r.since = r.ms; r.end_ = 7; }
+}
+
+export string eve_word(Ride r) {
+    if (r.ms > r.until) { return ""; } int w = r.word; if (w >= 40) { return fit_word(r, w); } string h = horse_name(r.horse); if (r.horse == NO_HORSE) { h = "He"; }
+    if (w == 1) { if (r.horse == NO_HORSE) { return "Beersheba, after dark, 31 October 1917. You come in on foot, with the moon up. The wells are straight on."; } return $"Beersheba, after dark, 31 October 1917. The moon is up. The wells are straight on, and {h} knows it."; }
+    if (w == 9) { return "Stop at the trough. He will do the rest."; }
+    if (w == 2) { return $"{h} puts his whole nose in. He does not come up for a long time."; }
+    if (w == 3) { return "“On your feet? Good. The Turks’ hospital is in the school, and I want somebody with two hands. Follow the lamp.”"; }
+    if (w == 4) { return "“Leave him there, he will not go anywhere,” says an ambulance sergeant. “The Turks’ hospital is in the school, and I want somebody with two hands. Follow the lamp.”"; }
+    if (w == 6) { return "“They have left the flag up. In here, and mind the desks.”"; }
+    if (w == 7) { return "“This one.”"; }
+    if (w == 8) { return "A dormitory, built for boys. Iron beds, and Ottoman soldiers in them. Somebody near the door is awake."; }
+    if (w == 12) { return "“Su,” says the man in the second bed. He says it again."; }
+    if (w == 10) { return "You hold the bottle for him, and he drinks as your horse did. You do not have a word in common except that one, and you only learned it now."; }
+    if (w == 11) { return "“Not that bed. Not any of them. They are alive with vermin, the lot,” says the sergeant. “We will have everybody in the Town Hall tomorrow. Go and sleep with your horse. He is cleaner.”"; }
+    if (w == 13) { return "“That will do,” says the sergeant. “Go and see to your horse. And do not lie on anything in here.”"; }
+    if (w == 20) { return "“You are not turning in yet,” says a man from your own section. “Come and see how the governor lived. The back door is open.”"; }
+    if (w == 21) { return "“In here. Wipe your boots,” he says, and laughs."; }
+    if (w == 22) { return "An office. There is paper all over the floor, and the lamp is still burning. Somebody left in a hurry."; }
+    if (w == 25) { return "The kitchen. The jars along the wall are full. You put your whole arm in one, to the shoulder."; }
+    if (w == 26) { return "A bed, with nobody in it. You think of the sergeant, and leave it alone."; }
+    if (w == 23) { return "“Look at that. The coals are still warm. Go on, sit down. When did you last sit on anything but a horse?”"; }
+    if (w == 24) { return "It gives under you like a hay net. For a minute neither of you says anything at all. Then he says, “I would not tell the horses.”"; }
+    if (w == 27) { return "Two of their field guns, taken today. This afternoon they were firing at you."; }
+    if (w == 16) { return "Outside, the air smells of dust and wet stone. Every trough in the town has horses at it."; }
+    if (w == 14) { if (r.horse == NO_HORSE) { return "There is room by the wall of the well."; } return $"{h} puts his ears forward, and goes back to his nosebag. There was grain in the Turks’ stores."; }
+    if (w == 15) { if (r.horse == NO_HORSE) { return "You lie down where the stones are still warm."; } return $"You lie down beside {h}, with the rein round your wrist."; }
+    return "";
+}
+export string eve_end(Ride r, int what) {
+    if (what == 0) { return "The first night in Beersheba"; }
+    if (what == 1) { return "You sleep for four hours, and nobody shoots at you. In the morning there will be patrols, and graves to dig, and mail."; }
+    return "Nearly all the wells were found whole. The receiving stations took over the Turkish hospital that night, found it dirty and full of vermin, and moved to the Town Hall. Thirty-one light horsemen were killed in the charge and thirty-six wounded.";
+}
+
+// ---- the picture ----
+const int RESIDENCE = 240; const int HOUSEHOLD = 242; const int MATE = 244; const int MATE_HALT = 252; const int MATE_CALL = 253;
+const int SCHOOL_ = 215; const int TROUGH_ = 220; const int FLAG_ = 221; const int THINGS_ = 222; const int IRON_BED = 223; const int LANTERN_ = 224; const int MEDIC = 225; const int MEDIC_HALT = 233; const int MEDIC_CALL = 234; const int ABED = 237;
+export void eve_scene(Ride r) {
+    r.view[0] = 0; for (int i = 0; i < 4; i += 1) { r.show(SCHOOL_ + i, SX, 0, SZ, 0, 0, 0, 0); } r.show(THINGS_, SX, 0, SZ, 0, 0, 0, 0); r.show(FLAG_, SX - 600, 4400, SZ - 11200, 0, 0, 0, 0);
+    r.show(TROUGH_, TROUGH_X, 0, TROUGH_Z, 0, 0, 0, 0); r.show(WHEEL_, TROUGH_X, 0, WHEEL_Z, 0, 0, 0, 0); r.show(LANTERN_, TROUGH_X + 900, 960, TROUGH_Z - 3500, 0, 0, 0, 0);
+    // Horses along the trough, leaving a place, and men with them.
+    for (int i = 0; i < 9; i += 1) { int side = i % 2 * 2 - 1; int x = TROUGH_X - 3200 + i * 800; if (side < 0) { side = -1; } if (side > 0 && size4(x - TROUGH_X) < 1500) { continue; } int a = 16384; if (side > 0) { a = 49152; } horse_lives(r, 60 + i, x, TROUGH_Z + side * 1950, a + i * 330 - 1300, with_(numbers("0 1 2 0 6 1 3 0 1")[i], 5, 0, 0), 2, 90); }
+    trooper_at(r, TROUGH_X - 4600, TROUGH_Z - 1300, 40000); trooper_at(r, TROUGH_X + 4500, TROUGH_Z + 1900, 30000); trooper_at(r, TROUGH_X + 5600, TROUGH_Z - 5600, 9000); sentry_at(r, SX - 4600, SZ - 12400, 16384 + 32768); sentry_at(r, 15800, -9000, 32768); sentry_at(r, 22800, -48500, 2000);
+    for (int i = 0; i < 6; i += 1) { horse_lives(r, 80 + i, 21500 + i * 1500, -100500, 49152 + i * 300, numbers("1 0 4 2 0 1")[i], 1, 90); }
+    if (r.mounted == 0 && r.act >= 2 && r.horse != NO_HORSE) { mine_stands(r, r.city[HORSE_X], r.city[HORSE_Z], r.city[HORSE_A], coat_no(r.horse)); }
+    // The wards, when there is any chance of seeing them.
+    if (r.z < -60000) { for (int i = 0; i < BEDS; i += 1) {
+        if (r.city[E_LEVEL] < 3000 && i > 9) { continue; } int a = 32768; if (i >= 6 && i < 10) { a = 0; } r.show(IRON_BED, bed_x(i), UP, bed_z(i), a, 0, 0, 0); int who = in_bed(i);
+        if (who > 0 && r.city[E_LEVEL] > 500) { int s = 1; int face = 16384; if (a == 0) { s = -1; face = 49152; } int breath = sine(r.ms * 9 + i * 7000) / 2700; r.show(ABED + who - 1, bed_x(i), UP + 545 + breath, bed_z(i) + s * 830, face, 16100, 0, 0); }
+    } }
+    for (int i = 0; i < 2; i += 1) { gun_at(r, KRUPP_, 25500, 0, -41000 + i * 6000, 1500 - i * 2600); } // Taken today, and nobody has moved them.
+    // The governor's house, and what is in it when it could be seen.
+    for (int i = 0; i < 2; i += 1) { r.show(RESIDENCE + i, GX, 0, GZ, 16384, 0, 0, 0); if (r.x < 30000 && r.z > -80000 && r.z < -44000) { r.show(HOUSEHOLD + i, GX, 0, GZ, 16384, 0, 0, 0); } }
+    if (r.act >= 5) { int q = MATE_HALT; if (r.city[M_SPEED] > 200) { q = MATE + r.city[M_PHASE] * 8 / 65536; } else if (r.city[M_CALLS] == 1) { q = MATE_CALL + numbers("0 1 2 2 1 0 1 2 2 1 0 0")[r.ms / 130 % 12]; } int b = r.city[M_ANGLE]; r.show(q, r.city[MX], r.city[MY], r.city[MZ], b, 0, 0, 0); r.show(LANTERN_, r.city[MX] + (300 * sine(b) - 90 * cosine(b)) / 16384, r.city[MY] + 480, r.city[MZ] + (300 * cosine(b) + 90 * sine(b)) / 16384, b, 0, 0, 0); }
+    // The sergeant and his lamp.
+    int x = r.city[EX]; int z = r.city[EZ]; int a = r.city[E_ANGLE]; int m = MEDIC_HALT; if (r.city[E_SPEED] > 200) { m = MEDIC + r.city[E_PHASE] * 8 / 65536; } else if (r.city[E_CALLS] == 1) { m = MEDIC_CALL + numbers("0 1 2 2 1 0 1 2 2 1 0 0")[r.ms / 130 % 12]; }
+    r.show(m, x, r.city[EY], z, a, 0, 0, 0); int lx = -90; int lz = 300; r.show(LANTERN_, x + (lx * cosine(a) + lz * sine(a)) / 16384, r.city[EY] + 480, z + (lz * cosine(a) - lx * sine(a)) / 16384, a, 0, 0, 0);
+    if (r.mounted == 1) { myself_(r); }
+}
+// Two lights: 0 the sergeant's lamp, 1 the nearest of the others. what: 0 to 2 the place, 3 how strong, hundredths.
+export int eve_light(Ride r, int i, int what) {
+    if (i == 0 && r.act >= 5 && r.z > -75000) { int b = r.city[M_ANGLE]; if (what == 0) { return r.city[MX] + 300 * sine(b) / 16384; } if (what == 1) { return r.city[MY] + 640; } if (what == 2) { return r.city[MZ] + 300 * cosine(b) / 16384; } return 95; }
+    if (i == 0) { int a = r.city[E_ANGLE]; if (what == 0) { return r.city[EX] + 300 * sine(a) / 16384; } if (what == 1) { return r.city[EY] + 640; } if (what == 2) { return r.city[EZ] + 300 * cosine(a) / 16384; } return 95; }
+    List<int> l = numbers("29900 1130 -68000 62500 780 -91600 61100 640 -83900 62500 5450 -89300 57470 5450 -91900 2445 1150 -57140 3100 5500 -60750 -3300 5300 -57500 8900 560 -57100"); int best = 0; int least = 1 << 40;
+    for (int k = 0; k < 9; k += 1) { int d = size4(l[k * 3] - r.x) + size4(l[k * 3 + 2] - r.z) + size4(l[k * 3 + 1] - r.city[E_LEVEL] - 700) * 4; if (d < least) { least = d; best = k; } } if (what == 3) { return 110; } return l[best * 3 + what];
+}
+export int eve_eye(Ride r, int what) {
+    if (r.mounted == 1) { return eye_of(r, what); } int down = 0; if (r.act == 6) { down = r.ms - r.act_at; if (down > 3200) { down = 3200; } }
+    if (what == 0) { return r.x; } if (what == 2) { return r.z + r.city[SAT] * 7; } if (what == 3) { return r.angle; } if (what == 1) { return r.city[E_LEVEL] + 1640 + size4(sine(r.phase)) / 420 - down * 1300 / 3200 - r.city[SAT] * 5; } if (what == 4) { return r.tip + (2600 - r.tip) * down / 3200; } return down * 1500 / 3200;
+}

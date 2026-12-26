@@ -1,0 +1,30 @@
+// Walks through wazza.cap with nobody at the keys but a man who follows the corporal, and one who does nothing at all.
+import "wazza.cap";
+int towards_(Ride r, int x, int z, int stop) {
+    int d = ((facing_to(x - r.x, z - r.z) - r.angle + 98304) & 65535) - 32768; turn_head(r, int_max(-900, int_min(900, d)), 0);
+    int dx = x - r.x; int dz = z - r.z; if (dx * dx + dz * dz < stop * stop) { return 0; } return K_ON;
+}
+bool sound_(Ride r) { city_scene(r); return floor_at(r, r.x, r.z, r.city[0]) == r.city[0] && r.view[0] < VIEWS; }
+export bool cairo_checks() {
+    bool good = true;
+    // One who follows, plays, and follows again.
+    for (int seed = 0; seed < 6; seed += 1) {
+        Ride r = ride_(); to_cairo(r, seed * 77 + 3); int t = 0; int fell = 0; int began = 0; bool up = false; bool played = false; bool leaned = false;
+        while (r.state == 0 && t < 20000) {
+            int k = 0; if (r.act == 3 && r.city[10] == 0) { k = towards_(r, -1200, -1000, 700); } else if (r.city[10] == 1) { k = towards_(r, -600, 2600, 100); }
+            else if (r.upstairs == 1 && r.act == 4 && r.played == 0 && seed % 2 == 0) { k = towards_(r, -2000, -6300, 260); } else if (r.act == 6 && r.upstairs == 1 && !leaned) { k = towards_(r, -2000, -3400, 120); if (r.z > -3700) { leaned = true; } }
+            else { k = towards_(r, r.city[2], r.city[4], 700); }
+            city_tick(r, k); t += 1; if (r.act == 5 && began == 0) { began = t; } if (r.act == 6 && fell == 0) { fell = t; } if (r.upstairs == 1) { up = true; } if (r.played > 0) { played = true; } if (!sound_(r)) { good = false; println($"FAIL: no floor at {r.x}, {r.city[0]}, {r.z}"); break; }
+        }
+        if (fell - began < 500) { good = false; println("FAIL: it was not pushed"); }
+        if (r.state != 2 || !up || !leaned || played != (seed % 2 == 0)) { good = false; println($"FAIL: visit {seed} stopped at {r.x}, {r.city[0]}, {r.z}, act {r.act}, after {t / 50} s; up {up}, leaned {leaned}, played {played}"); } else if (seed < 2) { println($"visit {seed}: {t / 50} s"); }
+    }
+    // One who does nothing. It happens without him.
+    Ride r = ride_(); to_cairo(r, 5); for (int t = 0; t < 15000; t += 1) { city_tick(r, 0); } if (r.act != 6) { good = false; println("FAIL: nothing happened without him"); }
+    // One who will not get out from under it. It does not come down until he does.
+    r = ride_(); to_cairo(r, 9); r.x = -2000; r.z = -1000; r.act = 5; r.act_at = 0; for (int t = 0; t < 6000; t += 1) { city_tick(r, 0); } if (r.act != 5) { good = false; println("FAIL: it fell on him"); }
+    for (int t = 0; t < 600; t += 1) { city_tick(r, towards_(r, 3500, 600, 100)); } if (r.act != 6) { good = false; println("FAIL: it never fell"); }
+    // Angles, against the sine they are used with.
+    for (int i = 0; i < 64; i += 1) { int a = i * 1024; int b = facing_to(-cosine(a), sine(a)); int d = ((b - a + 98304) & 65535) - 32768; if (d > 420 || d < -420) { good = false; println($"FAIL: {a} came back as {b}"); } }
+    if (good) { println("PASS: Cairo, followed up and down, left alone, and stood under"); } return good;
+}

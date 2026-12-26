@@ -1,0 +1,25 @@
+// Keel medical library: twin/body. The systems joined into one body, each passing the others what it makes: the lungs give
+// the blood its oxygen, the heart's pressure drives the kidneys, the kidneys and tissues change how much blood there is,
+// and heat and pressure decide between them how much of it runs in the skin. A simulation of nobody in particular.
+export struct Body {
+    Circulation blood;Breathing lungs;Kidneys water;Sugar sugar;Warmth heat;int usual;int seconds;
+    // Each system keeps its own time; they speak to one another once a second.
+    void live(int seconds_){for(int i=0;i<seconds_;i+=1){
+        self.lungs.second();self.blood.oxygen_now=self.lungs.arterial();self.blood.live(1);self.heat.second();
+        int gain=self.water.second(self.blood.mean,self.usual-self.blood.total());self.blood.take_up(gain);
+        if(self.seconds%10==9){self.sugar.ten_seconds();}self.seconds+=1;}}
+    Blood in_the_skin(){Blood b=self.blood.in_the_skin();b.fill=fx_clamp(b.fill*fx_root(self.heat.flow*ONE/1000)/ONE,60,3500);return b;}
+    // What a clinician's monitor would show. Every one is simulated, and says so.
+    List<Simulated> monitor(){List<Simulated> l=new List<Simulated>();int t=self.seconds;l.push(self.blood.heart_rate());l.push(self.blood.upper());l.push(self.blood.lower());l.push(simulated(carried(self.lungs.arterial()),Unit.Thousandths,t));l.push(simulated(self.lungs.rate(),Unit.BreathsPerMinute,t));l.push(simulated(self.heat.core,Unit.MilliCelsius,t));l.push(simulated(self.sugar.glucose,Unit.MicromolesPerLitre,t));return l;}
+}
+export Body body(){return body_of(male_plan(),70);}
+// A body built to a plan (see human/plan) at so many kilograms: the blood it holds and the haemoglobin in it, the air
+// left in the lungs, the water outside the blood and what the kidneys filter, and the heat it makes at rest.
+export Body body_of(Plan p,int kilos){
+    int kg=fx_clamp(kilos,30,250);
+    int blood=blood_per_kilo(p)*kg;int hb=150;if(reads_female(p)){hb=135;}
+    Circulation c=at_rest_holding(blood,hb);c.live(60);
+    int water=11000*water_in(p)/600*kg/70;                                    // the water between the cells, which is what the kidneys move
+    return new Body{blood:c,lungs:breathing_holding(lungs_left_in(p)*kg/70),water:kidneys_of(water,filtering(p)*100*kg/70),
+        sugar:sugar(),heat:warmth_making(26000,105000*heat_at_rest(p)/100*kg/70),usual:c.total(),seconds:0};
+}

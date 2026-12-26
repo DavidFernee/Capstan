@@ -21,6 +21,16 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Other aircraft: length, span, height | airforce.gov.au, a page for each type; Hawk's length and span: defence.gov.au. MQ-4C: navy.mil |
 | Wing areas | C-17A: boeing.com. F/A-18F: usna.edu. Hawk: en.wikipedia.org/wiki/BAE_Systems_Hawk. C-130, C-27J, A330, G550, Falcon 7X: globalmilitary.net. 737, PC-21, MQ-4C: supposed from general knowledge, no source read |
 | Numbers in service | aerocorner.com and migflug.com (2026), en.wikipedia.org list of current RAAF aircraft |
+| Bushmaster | Size, weight 12,500 kg: army.gov.au. Wheelbase 3,900 mm, track 2,100 mm: Thales 2012 brochures (warwheels.net). 11,400 kg empty, 15,400 kg laden: Wikipedia. Engine power 224 kW is supposed |
+| Hawkei | Size: Thales brochure and Wikipedia. 7 t, 10 t laden, 200 kW: trucksales.com.au. 110 km/h: armyrecognition.com |
+| Boxer | 7.93 x 2.99 m: UK Ministry of Defence. Height over the turret 3.24 m: thinkdefence.co.uk. 38.5 t, 530 kW, 103 km/h: australiandefence.com.au, thinkdefence.co.uk |
+| Abrams | 9.7 x 3.7 x 3.09 m, 67 t, 1,500 shp: army.gov.au. 67 km/h: armyrecognition.com |
+| Vehicle shapes | Compared by eye with photographs on Wikimedia Commons: *Bushmaster ADFA front view*, *Bushmaster at the 2016 ADFA Open Day*, *Hawkei four door variant at the 2016 ADFA Open Day*, *Hawkei-mounted NASAMS launcher at the 2026 Adelaide Grand Final* (for the vehicle only), *First of the Rheinmetall 211 Boxer on order in Q3 2020*, *M1A2 SEPv3*. No photograph, or part of one, is in the repository. The makers' own pages could not be opened |
+| UH-60M | Rotor, body and overall length: lockheedmartin.com UH-60M brochure and migflug.com. Weight, engine power, wider chord: armyrecognition.com. Hover ceiling 1,890 m: Sikorsky S-70 brochure (2019) |
+| CH-47F | boeing.com (Block II figures); power and 22,680 kg: armyrecognition.com, mindef.gov.sg |
+| AH-64E | army.mod.uk and des.mod.uk, for the British AH-64E; height sps-aviation. Numbers on order: army.gov.au, defence.gov.au |
+| Hovering rotor test | Caradonna and Tung, NASA TM-81232 (1981), read through a page summary of a poor scan; the two values used agree with the thrust figures repeated across its tests |
+| Rotor speeds, chords, twist, inertia, body drag | Supposed from general knowledge, no source read |
 | Skin friction of fighters | Saltzman and Hicks, NASA TP-3414 (1994), table 5, read through a page summary |
 | Atmosphere | ISO 2533 and U.S. Standard Atmosphere 1976 |
 | Wave drag, engine thrust with height, fuel burn | Methods in Raymer, *Aircraft Design*, and Mattingly, *Elements of Propulsion*, written from general knowledge and not checked against the books |

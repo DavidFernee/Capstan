@@ -1,0 +1,1 @@
+cd /home/claude/w-uni; echo cairo ward guard gaza afoot crew ours mine camp romani summer theirs | tr ' ' '\n' | xargs -P 2 -I{} sh -c 'python3 -I -S bin/capstan-launch build/bm {} > /tmp/men3-{}.new && mv /tmp/men3-{}.new /tmp/men3-{}.txt'; echo done

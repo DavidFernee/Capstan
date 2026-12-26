@@ -1,0 +1,3 @@
+F=/home/claude/saddle/research/keel-maps/field; cd /home/claude/w-furn; cp /home/claude/saddle/build/capstanc* build/; cp $F/bake.cap $F/bake_fall.cap research/zz/; N=research/keel-furniture; . $N/sources.sh
+P=research/keel-physics/lib; ENG="$P/number.cap $P/solid.cap $P/body.cap $P/contact.cap $P/solve.cap $P/world.cap $N/lib/wreck.cap"
+./build/capstanc build -o build/bf.c $FURNITURE $ENG research/zz/bake.cap research/zz/bake_fall.cap && gcc -O2 -w -std=gnu11 -Iruntime build/bf.c -o build/bf -lm && time python3 -I -S bin/capstan-launch build/bf > /tmp/fall.txt; cut -c1-90 /tmp/fall.txt | tail -60; tail -1 /tmp/fall.txt; ls -la /tmp/fall.txt

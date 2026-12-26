@@ -1,0 +1,108 @@
+// Keel medical library: organs/chest. What lies within the ribs: the airways, the lungs with their lobes, the diaphragm,
+// the gullet, and the heart set in its place. Sculpted by eye from general anatomical knowledge, to usual proportions.
+// No anatomist has checked any of it. Places are millimetres in the atlas frame: -X front, +Y up, +Z the body's left.
+// A branching airway: it divides in two at each step, each branch thinner and shorter, down to so many steps.
+void branch_(Atlas a,Solid s,Spot from,Spot to_,int r,int steps,int seed){
+    s.limb(from,a.fine(r),to_,a.fine(r*78/100),a.fine(r/2));
+    if(steps<=0||r<22){return;}
+    Chance c=chance(seed);int dx=to_.x-from.x;int dy=to_.y-from.y;int dz=to_.z-from.z;
+    for(int k=0;k<2;k+=1){
+        int side=1;if(k==1){side=-1;}
+        int ox=((c.ratio()>>8)-128)*fx_abs(dy)/900;int oz=side*(28+(c.ratio()>>11))*fx_max(fx_abs(dy),20)/100;
+        Spot next=spot(to_.x+dx*62/100+ox,to_.y+dy*62/100-fx_abs(dy)/8,to_.z+dz*62/100+oz);
+        branch_(a,s,to_,next,r*76/100,steps-1,seed*7+k+1);
+    }
+}
+// The dome of the diaphragm: one shape, and one place for it. The muscle is made from it, the lungs are cut back to it
+// so that they rest on it, and the liver is held under its far side. Before this they were sculpted apart and overlapped:
+// the liver's own dome stood more than a hundred millimetres above the muscle's, and the lungs reached below it.
+// Its top sits just under where the heart lies, which is where a diaphragm's central tendon carries it.
+export Spot dome_at(Atlas a){return a.at_(-30,1138,0);}
+export Spot dome_wide(Atlas a){return a.at_(126,120,132);}
+export Spot under_dome_at(Atlas a){return a.at_(-30,1108,0);}
+export Spot under_dome_wide(Atlas a){return a.at_(122,116,128);}
+export void chest_organs(Atlas a){
+    // The windpipe, from the voice box down to where it divides, and the two airways into the lungs.
+    Solid t=a.part("windpipe",0,System.Respiratory,AIRWAY);
+    t.run_(way4(a.at_(-28,1512,0),a.at_(-22,1460,0),a.at_(-12,1404,0),a.at_(-4,1362,0)),a.size(10),a.size(9),30);
+    t.rough(RIBBED,10,4);
+    for(int q=1;q>=-1;q-=2){
+        Solid b=a.part($"{side_name(q)}lung's airways",q,System.Respiratory,AIRWAY);
+        int turn=22;if(q>0){turn=34;}                                        // the left airway lies flatter, the right runs steeper
+        b.limb(a.at_(-4,1358,0),a.size(8),a.at_(2,1340-turn/3,turn*q),a.size(7),30);
+        branch_(a,b,a.at_(2,1340-turn/3,turn*q),a.at_(0,1300,(turn+18)*q),a.size(6)*10/10,5,q*31+7);
+        if(q<0){} 
+    }
+    // The lungs: the right in three lobes, the left in two with a notch where the heart lies.
+    // All three of the lungs, the diaphragm and the liver are shaped to one dome, below.
+    for(int q=1;q>=-1;q-=2){
+        int lobes=3;if(q>0){lobes=2;}
+        for(int i=0;i<lobes;i+=1){
+            string which="upper";if(lobes==3&&i==1){which="middle";}if(i==lobes-1){which="lower";}
+            Solid g=a.part($"{side_name(q)}lung, {which} lobe",q,System.Respiratory,LUNG);
+            int gap=6;
+            if(i==0){ // the upper lobe climbs above the first rib and fills the front of the chest
+                g.egg(a.at_(-6,1392,78*q),a.at_(62,100,46),120);g.egg(a.at_(-28,1440,52*q),a.at_(46,62,34),160);g.egg(a.at_(-30,1330,66*q),a.at_(56,78,40),160);
+                if(lobes==2){g.egg(a.at_(-40,1270,70*q),a.at_(48,66,36),160);}
+            }else if(which=="middle"){
+                g.egg(a.at_(-46,1290,62*q),a.at_(46,52,34),140);
+            }else{
+                g.egg(a.at_(22,1300,76*q),a.at_(56,86,44),140);g.egg(a.at_(6,1230,80*q),a.at_(62,70,48),160);g.egg(a.at_(-6,1196,66*q),a.at_(52,40,42),140);
+            }
+            // The chest wall shapes it: cut back to the ribs, and hollow the base where the diaphragm pushes up.
+            g.hollow();
+            Spot dw=dome_wide(a);
+            g.egg(dome_at(a),spot(dw.x+a.fine(30),dw.y+a.fine(30),dw.z+a.fine(30)),200);   // the dome of the diaphragm, which the lung rests on
+            g.limb(a.at_(-120,1480,0),a.size(60),a.at_(-120,1100,0),a.size(60),80);   // in front of the breastbone
+            if(q>0){g.egg(a.at_(-62,1300,16),a.at_(44,96,40),180);}          // the heart's notch, on the left
+            else{g.egg(a.at_(-60,1300,-4),a.at_(30,80,26),180);}
+            g.egg(a.at_(60,1300,0),a.at_(50,220,52),140);                     // the spine's own space
+            g.build();g.rough(GRAINED,10,3);g.in_layer(2);
+            if(gap<0){return;}
+        }
+    }
+    Solid d=a.part("diaphragm",0,System.Respiratory,MUSCLE);
+    d.egg(dome_at(a),dome_wide(a),30);d.hollow();d.egg(under_dome_at(a),under_dome_wide(a),30);
+    d.build();d.limb(a.at_(30,1130,0),a.size(16),a.at_(40,1040,0),a.size(14),60);d.rough(FIBRED,10,3);d.in_layer(2);
+    Solid o=a.part("gullet",0,System.Digestive,AIRWAY);
+    o.run_(way5(a.at_(-6,1500,0),a.at_(6,1420,0),a.at_(16,1330,-6),a.at_(10,1220,-10),a.at_(-14,1140,14)),a.size(9),a.size(9),30);o.rough(RIBBED,10,3);
+}
+// The heart of the atlas: the same solids as heart/heart, carried into the chest and turned as it lies there.
+export void heart_in_chest(Atlas a,Beat b){
+    Heart h=heart_at(b,false);List<string> names=new List<string>();
+    names.push("heart muscle");names.push("fat of the heart's grooves");names.push("coronary arteries");names.push("coronary veins");names.push("receiving chambers");names.push("aorta and its branches");names.push("pulmonary trunk and veins");names.push("great veins");names.push("branches to the arms and head");
+    List<System> ss=new List<System>();for(int i=0;i<9;i+=1){ss.push(System.Circulatory);}
+    for(int i=0;i<h.parts.len();i+=1){
+        Solid from=h.parts[i];Solid to_=a.part(names[i],0,ss[i],from.tissue);
+        to_.lumps=carried_(from.lumps,a);to_.relief_=from.relief_;to_.cell=from.cell;to_.height=scale_(from.height,a);to_.seed=from.seed;to_.in_layer(2);
+        for(int k=0;k<3;k+=1){to_.lo[k]=-(1<<30);to_.hi[k]=1<<30;}
+        carried_reach(to_,from,a);
+    }
+}
+// Into the chest: the heart leans its apex down, forward and to the left.
+const int HEART_X=-250;const int HEART_Y=13020;const int HEART_Z=180;        // tenths of a millimetre, before scaling
+// Lumps are kept in 1024ths of a millimetre, so what is carried is only scaled, never turned into those units again.
+int scale_(int v,Atlas a){return v*a.tall/1750;}
+List<int> carried_(List<int> l,Atlas a){
+    List<int> o=new List<int>();int c=fx_cos(2400);int s=fx_sin(2400);       // leaning about thirteen degrees
+    for(int i=0;i<l.len();i+=STEP){
+        for(int k=0;k<STEP;k+=1){o.push(l[i+k]);}int at_=o.len()-STEP;
+        int x=l[i+3];int y=l[i+4];int z=l[i+5];
+        o[at_+3]=scale_((x*c-z*s)/ONE+tenths(HEART_X),a);o[at_+4]=scale_(y+tenths(HEART_Y),a);o[at_+5]=scale_((x*s+z*c)/ONE+tenths(HEART_Z),a);
+        if(l[i+1]==1){int dx=l[i+6];int dz=l[i+8];o[at_+6]=scale_((dx*c-dz*s)/ONE,a);o[at_+7]=scale_(l[i+7],a);o[at_+8]=scale_((dx*s+dz*c)/ONE,a);o[at_+9]=scale_(l[i+9],a);o[at_+10]=scale_(l[i+10],a);o[at_+11]=fx_max(o[at_+6]*o[at_+6]+o[at_+7]*o[at_+7]+o[at_+8]*o[at_+8],1);}
+        else{for(int k=6;k<9;k+=1){o[at_+k]=scale_(l[i+k],a);}
+            for(int r=0;r<3;r+=1){int ax=l[i+9+r*3];int az=l[i+11+r*3];o[at_+9+r*3]=(ax*c-az*s)/ONE;o[at_+11+r*3]=(ax*s+az*c)/ONE;}
+            o[at_+18]=scale_(l[i+18],a);}
+        o[at_+2]=scale_(l[i+2],a);
+    }
+    return o;
+}
+void carried_reach(Solid to_,Solid from,Atlas a){
+    int c=fx_cos(2400);int s=fx_sin(2400);
+    for(int k=0;k<8;k+=1){
+        int x=from.lo[0];if((k&1)==1){x=from.hi[0];}int y=from.lo[1];if((k&2)==2){y=from.hi[1];}int z=from.lo[2];if((k&4)==4){z=from.hi[2];}
+        int px=scale_((x*c-z*s)/ONE+tenths(HEART_X),a);int py=scale_(y+tenths(HEART_Y),a);int pz=scale_((x*s+z*c)/ONE+tenths(HEART_Z),a);
+        if(k==0){to_.lo[0]=px;to_.hi[0]=px;to_.lo[1]=py;to_.hi[1]=py;to_.lo[2]=pz;to_.hi[2]=pz;}
+        to_.lo[0]=fx_min(to_.lo[0],px);to_.hi[0]=fx_max(to_.hi[0],px);to_.lo[1]=fx_min(to_.lo[1],py);to_.hi[1]=fx_max(to_.hi[1],py);to_.lo[2]=fx_min(to_.lo[2],pz);to_.hi[2]=fx_max(to_.hi[2],pz);
+    }
+}

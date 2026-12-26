@@ -1,0 +1,75 @@
+// Helicopters of the Australian Army, as descriptions for the hangar, with rotors worked out by air/rotor. Centimetres.
+//
+// Rotor diameters, lengths, heights and weights are published (SOURCES.md). Rotor speeds, blade chords, twist and inertia, and the drag of
+// the body, are supposed from general knowledge and marked so. Shapes between are by eye. All are drawn unarmed: no weapon, sensor
+// fit, defensive aid or signature is described. No badge, number or marking.
+export const int HELICOPTERS=3;
+export struct Helicopter { string name;string short_;int number;int body;int height;int turning;int diameter;int weight;int kilowatts;int drag_dm2;Rotor r;int rotors; }    // body, height, turning (nose of the forward disc to the end of the after one), diameter: cm; kg; kW of engines; flat-plate drag, dm2
+export Helicopter helicopter(int i){
+    if(i==0){return new Helicopter{name:"Sikorsky UH-60M Black Hawk",short_:"UH-60M",number:40,body:1526,height:513,turning:1976,diameter:1636,weight:9979,kilowatts:2974,drag_dm2:280,r:rotor(8180,575,4,-16000,27020,2050),rotors:1};}
+    if(i==1){return new Helicopter{name:"Boeing CH-47F Chinook",short_:"CH-47F",number:14,body:1588,height:568,turning:3014,diameter:1829,weight:22680,kilowatts:7058,drag_dm2:420,r:rotor(9145,813,3,-12000,23560,3700),rotors:2};}
+    return new Helicopter{name:"Boeing AH-64E Apache",short_:"AH-64E",number:29,body:1498,height:464,turning:1757,diameter:1463,weight:7746,kilowatts:2974,drag_dm2:300,r:rotor(7315,533,4,-9000,30260,1300),rotors:1};
+}
+const int GREEN=0x3D423B;const int SAND=0x45483F;
+// As she flies level at a speed, m/s: rotors trimmed for her weight, the disc tilted to pull her along. The body follows the disc by two parts in three.
+export struct Trimmed { Airframe a;Flight f;int nose_down;int watts; }                 // nose_down in 1/4096 of a turn
+// Highest she can hover clear of the ground, metres: engines at full power, less a tenth for the tail rotor of a single-rotor machine and
+// three parts in a hundred for gears and accessories. An engine's power falls as pressure over the root of temperature.
+export int hover_ceiling(Helicopter h,int kg){int share=q_div(qn(97,100),Q_ONE);if(h.rotors==1){share=qn(87,100);}int top=0;Air s=air_at(metres(0,0));for(int m=0;m<=6000;m+=50){Air a=air_at(metres(m,0));int w=newtons_of(kilograms(kg))/h.rotors;int need=q_mul(h.r.watts(a,h.r.hover(a,h.r.pitch_for(a,w)))/1000*h.rotors,overlap_(h));int have=q_mul(q_mul(q_int(h.kilowatts),share),q_div(q_div(a.pressure,s.pressure),q_sqrt(q_div(a.temperature,s.temperature))));if(have>need){top=m;}}return top;}
+// Two rotors that overlap share some air and pay for it: a tenth more, for a third of the disc.
+int overlap_(Helicopter h){if(h.rotors==2){return qn(110,100);}return Q_ONE;}
+export Trimmed trim_for(int i,int ms){
+    Helicopter h=helicopter(i);Air a=air_at(metres(0,0));int v=q_int(m_max(ms,1));int w=newtons_of(kilograms(h.weight))/h.rotors;int d=q_mul(q_mul(a.density/2,q_mul(v,v)),qn(h.drag_dm2,100))/h.rotors;Flight f=h.r.fly(a,v,w,d);int down=turns_of(f.tilt)/16;
+    P3 up=p3(-m_sin(down/3+8),16384,0);Airframe b=black_hawk(h,f,up);if(i==1){b=chinook(h,f,up);}if(i==2){b=apache(h,f,up);}return new Trimmed{a:b,f:f,nose_down:down*2/3-8,watts:q_to((f.induced+f.profile+f.parasite)*h.rotors/1000,1)};
+}
+Whirl tail_rotor(int radius,int x,int y,int z,int cant,int rpm10,int chord){P3 axis=p3(0,m_sin(cant),-m_cos(cant));return airscrew(4,radius,chord,radius/14,75,0,p3(x*10,y*10,z*10),axis,rpm10,0,0x24272A,0x8C8544);}
+Airframe black_hawk(Helicopter c,Flight f,P3 up){
+    Hangar h=hangar(c.body,600,c.height,GREEN);h.coat.matt=950;h.coat.wear=620;h.coat.frame=470;h.coat.string_=300;
+    h.body("0 14 30 46 80 82 150 106 230 118 640 118 730 104 830 72 960 50 1150 36 1350 25 1500 14","0 116 30 136 80 164 130 194 175 234 215 262 300 270 640 272 800 262 960 242 1150 226 1350 216 1500 212","0 92 30 68 80 52 150 42 300 38 620 40 720 62 830 104 960 142 1150 166 1350 184 1500 196",2500);
+    // the roof: rotor pylon amidships, engines either side, exhausts turned up behind
+    h.bulge(0,"225 30 300 56 420 66 560 62 700 44 850 14","225 262 300 306 400 334 520 340 640 318 850 262","225 255 850 240",2500);
+    h.bulge(88,"390 24 420 34 520 38 620 36 700 28 760 14","390 306 420 322 520 328 620 326 700 316 760 300","390 262 420 250 520 244 620 246 700 254 760 268",2400);
+    for(int s=-1;s<=1;s+=2){Soup z=h.a.fine;disc_front_(h.a,p3(3895,2850,880*s),230);tube(z,HOT_METAL,0x4A4640,p3(7150,2950,930*s),p3(7750,3330,1060*s),190,175,20,false);tube(z,CLOTH,0x0C0C0C,p3(7400,3110,985*s),p3(7420,3122,989*s),170,170,20,true);}
+    h.fin(1255,206,0,185,404,100,42,0,GREEN);h.tail(1345,178,8,104,219,96,3,0);
+    // glass: windscreen in three, the eyebrow, doors and cabin windows
+    h.pane(152,204,196,262,196,240,150,180);h.pane(150,174,197,234,207,248,166,150);h.pane(174,150,214,240,262,240,258,152);h.pane(60,92,92,84,98,108,66,114);h.pane(286,176,340,176,340,226,286,226);h.pane(352,176,404,176,404,226,352,226);h.pane(420,176,472,176,472,226,420,226);
+    h.blade_aerial(820,262,26,30,1);h.blade_aerial(1010,238,18,24,1);h.blade_aerial(420,40,20,26,-1);h.blade_aerial(560,40,20,26,-1);h.whip(900,250,18,95);h.probe(120,186,66);h.lamp_at(500,344,0,0x7A1212,6);h.lamp_at(1498,196,0,0xC9CCCC,5);h.lamp_at(360,150,121,0x7A1212,4);h.lamp_at(360,150,-121,0x0E5A2A,4);ball(h.a.fine,GLASS,0xB9BDBE,p3(1150,400,0),130,60,130);
+    for(int s=-1;s<=1;s+=2){tube(h.a.fine,PAINT,0x25282A,p3(4300,1610,1205*s),p3(6350,1610,1205*s),18,18,8,true);}tube(h.a.fine,PAINT,0x2B2E2F,p3(1700,2150,0),p3(2150,2620,0),28,12,8,true);
+    h.door(268,60,176,186);h.door(150,70,100,170);h.coat.line(FAIR_SIDE,4400,1580,6300,1580,40,740);
+    wheels(h,296,33,136,33,26,330,118,108);for(int s=-1;s<=1;s+=2){tube(h.a.fine,PAINT,0x3A3F39,p3(2960,330,1200*s),p3(3900,760,1080*s),70,60,12,true);tube(h.a.fine,METAL,0x8A8E90,p3(3040,560,1190*s),p3(3180,1000,1120*s),36,36,10,true);}wheels(h,1212,26,0,26,18,1175,192,0);
+    Rotor r=c.r;h.a.whirls.push(rotor_head(r,f.collective,f.coning,p3(4760,3760,0),up,1,330));h.a.whirls.push(tail_rotor(1676,1462,398,-34,228,11900,247));tube(h.a.fine,METAL,0x3F4346,p3(14620,3980,0),p3(14620,4100,-340),110,80,16,true);
+    h.joints(180,1300,95,new Plane{x:-90000,y:0,tan:0,root:1,tip:1,half:100,rise:0});return h.a;
+}
+Airframe chinook(Helicopter c,Flight f,P3 up){
+    Hangar h=hangar(c.body,900,c.height,GREEN);h.coat.matt=950;h.coat.wear=650;h.coat.frame=508;h.coat.string_=310;
+    h.body("0 24 30 58 80 92 150 114 240 126 1230 126 1380 118 1500 98 1585 70","0 156 30 192 80 228 130 262 190 286 300 294 1250 294 1450 292 1585 288","0 112 30 82 80 64 150 54 260 50 1130 50 1260 84 1400 160 1585 262",3000);
+    h.bulge(0,"95 14 150 44 230 58 330 52 430 30 500 8","95 250 150 338 215 398 320 402 400 350 500 296","95 236 500 270",2300);
+    h.bulge(0,"440 26 700 34 1000 40","440 306 700 314 1000 330","440 270 1000 270",2600);
+    h.bulge(0,"930 10 1040 44 1200 58 1390 54 1500 36 1586 6","930 300 1040 352 1180 442 1320 512 1480 522 1586 502","930 270 1300 270 1430 292 1520 372 1586 440",2300);
+    // fuel along the sides, engines high at the stern
+    h.bulge(146,"225 6 290 30 380 38 1080 38 1180 30 1260 6","225 120 290 158 380 170 1080 170 1180 156 1260 124","225 104 290 66 380 56 1080 56 1180 70 1260 100",2700);
+    for(int s=-1;s<=1;s+=2){h.a.one(lathe(table_cm("0 30 20 40 110 44 220 42 300 34"),p3(12250,3900,1240*s),24,32),GREEN);disc_front_(h.a,p3(12400,3900,1240*s),330);tube(h.a.fine,HOT_METAL,0x4A4640,p3(15190,3900,1240*s),p3(15820,3955,1295*s),330,300,26,false);tube(h.a.fine,CLOTH,0x0B0B0B,p3(15450,3922,1262*s),p3(15480,3925,1265*s),300,300,26,true);h.a.one(lathe(table_cm("0 5 12 21 30 27"),p3(11970,3900,1240*s),10,26),0x6A6F6A);fairing_(h.a,p3(13200,3900,700*s),p3(15400,3900,700*s),p3(13200,3900,1000*s),p3(15400,3900,1000*s),240,GREEN);}
+    h.pane(78,226,122,262,120,232,74,196);h.pane(74,190,122,230,140,250,110,150);h.pane(120,150,150,250,206,250,204,150);h.pane(38,100,68,92,76,126,44,134);
+    for(int k=0;k<5;k+=1){int x=330+k*165;h.pane(x,196,x+36,196,x+36,236,x,236);}h.door(262,70,95,170);h.blade_aerial(560,304,22,28,1);h.blade_aerial(760,316,22,28,1);h.blade_aerial(520,50,20,26,-1);h.blade_aerial(820,50,20,26,-1);h.whip(880,322,30,110);h.whip(640,310,-40,110);h.probe(60,150,74);h.lamp_at(900,336,0,0x7A1212,6);h.lamp_at(700,120,186,0x7A1212,4);h.lamp_at(700,120,-186,0x0E5A2A,4);for(int s=-1;s<=1;s+=2){for(int k=0;k<4;k+=1){tube(h.a.fine,PAINT,0x25282A,p3(4600+k*1500,1720,1460*s),p3(5200+k*1500,1720,1460*s),20,20,8,true);}}tube(h.a.fine,PAINT,0x2A2D2E,p3(1500,2960,300),p3(12000,3030,300),14,14,6,false);
+    wheels(h,430,33,132,33,24,430,90,118);wheels(h,1115,33,138,33,24,1115,96,124);
+    int k=0;for(int x=0;x<2;x+=1){int hub=2050;int high=4560;int hand=1;if(x==1){hub=2050+11850;high=5680;hand=-1;}Whirl w=rotor_head(c.r,f.collective,f.coning,p3(hub,high,0),up,hand,120);w.phase=2100+x*10900;h.a.whirls.push(w);k+=1;}int _k=k;
+    h.joints(160,1300,105,new Plane{x:-90000,y:0,tan:0,root:1,tip:1,half:100,rise:0});return h.a;
+}
+Airframe apache(Helicopter c,Flight f,P3 up){
+    Hangar h=hangar(c.body,560,c.height,SAND);h.coat.matt=950;h.coat.wear=560;h.coat.frame=440;h.coat.string_=290;
+    h.body("0 20 30 36 80 46 150 52 260 57 420 60 600 60 760 50 950 36 1200 26 1410 16","0 128 30 146 80 158 150 170 230 196 330 238 420 262 600 268 780 246 950 222 1200 212 1410 208","0 84 30 62 80 52 150 47 400 47 600 58 760 92 950 134 1200 168 1410 186",2700);
+    h.bulge(58,"100 4 150 20 260 26 480 26 600 18 660 4","100 120 150 134 260 138 480 138 600 132 660 120","100 92 150 70 260 62 480 62 600 72 660 92",2600);
+    h.bulge(0,"330 20 420 42 520 48 620 42 760 26 900 8","330 270 420 312 500 326 620 312 760 274 900 238","330 250 900 215",2400);
+    h.bulge(82,"400 26 430 37 520 41 640 39 720 30 800 14","400 262 430 280 520 284 640 280 720 268 800 252","400 214 430 200 520 196 640 200 720 212 800 230",2600);
+    for(int s=-1;s<=1;s+=2){disc_front_(h.a,p3(3990,2380,820*s),240);tube(h.a.fine,HOT_METAL,0x4A4640,p3(7400,2480,930*s),p3(8000,2560,1130*s),200,170,20,false);tube(h.a.fine,CLOTH,0x0B0B0B,p3(7680,2518,1023*s),p3(7700,2521,1030*s),175,175,20,true);}
+    // short wings, with nothing under them
+    Plane w=new Plane{x:4550,y:1500,tan:tan_(6),root:1050,tip:800,half:2615,rise:-20};h.panel(w,500,170,150);
+    h.fin(1268,200,0,175,404,85,32,0,SAND);h.tail(1335,120,5,100,170,85,2,0);h.bulge(0,"1290 5 1330 14 1420 14 1470 4","1290 190 1330 178 1420 160 1470 140","1290 170 1330 112 1420 106 1470 118",2200);
+    // flat-sided cockpits, one behind and above the other
+    h.canopy("84 10 130 40 220 48 330 48 400 40 450 20","84 160 130 206 200 236 255 252 320 296 390 304 450 288","84 152 130 162 220 182 330 226 450 262",400,"205 330","207 262");
+    h.blade_aerial(760,250,20,24,1);h.blade_aerial(1000,220,16,22,1);h.blade_aerial(640,64,18,24,-1);h.whip(860,236,10,90);h.probe(380,300,38);h.lamp_at(980,226,0,0x7A1212,5);h.lamp_at(500,150,262,0x7A1212,4);h.lamp_at(500,150,-262,0x0E5A2A,4);h.step(330,92,66,60);for(int s=-1;s<=1;s+=2){h.door(560,90,90,60);tube(h.a.fine,PAINT,0x25282A,p3(2500,2350,540*s),p3(4000,2560,560*s),14,14,8,true);}
+    ball(h.a.fine,PAINT,0x33383A,p3(-20,1050,0),190,210,230);
+    wheels(h,322,33,102,33,25,372,96,52);wheels(h,1392,24,0,24,16,1372,120,0);
+    h.a.whirls.push(rotor_head(c.r,f.collective,f.coning,p3(4900,3850,0),up,1,260));h.a.whirls.push(tail_rotor(1397,1362,372,30,0,14030,250));tube(h.a.fine,METAL,0x3F4346,p3(13620,3720,0),p3(13620,3720,300),100,80,16,true);
+    h.joints(120,1200,90,new Plane{x:-90000,y:0,tan:0,root:1,tip:1,half:100,rise:0});return h.a;
+}

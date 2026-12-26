@@ -1,0 +1,595 @@
+// The war game: the summer and autumn of 1917 under Allenby, thirteen turns of ten days.
+//
+// Twenty-three places joined by roads. Sixteen of ours and ten of theirs. Orders go down the chain of command:
+// a corps commander can run one attack a turn, and troops lent by another corps fight at three-quarters.
+// The whole state is whole numbers in lists that never grow, so a page can keep it, and the same seed and the
+// same orders always give the same war.
+import "ground.cap";
+import "forces.cap";
+
+export const int PLACES = 23;
+export const int OURS = 16;
+export const int THEIRS = 10;
+export const int ALL = 26;
+export const int TURNS = 13;
+export const int STACK = 3;
+export const int NOBODY = 2;       // owner: 0 ours, 1 theirs, 2 nobody's
+export const int GONE = -1;
+export const int COMING = -2;
+const int EVENTS = 48;
+const int WORDS = 6;
+
+export const int BEERSHEBA = 17;
+export const int GAZA = 18;
+
+export string place_ids() { return "rafa khan abasan belah jemmi shellal fara sana buqqar esani khal asluj thaffha zanna hill saba sakati beer gaza ata har sheria huj"; }
+
+export struct Game {
+    List<int> owner;
+    List<int> dig;          // 0 to 4
+    List<int> water;        // how many units can stay without loss
+    List<int> at_;          // where each unit is
+    List<int> strength;
+    List<int> order;        // where each of ours is told to go, or -1
+    List<int> charge;       // told to go in mounted
+    List<int> guns;         // by place: heavy guns laid on it
+    List<int> spent;        // by place: 1 dug, 2 wells, 4 refitted, this turn
+    List<int> event;
+    List<int> road;         // 1 where two places are joined; not part of the kept game
+    List<int> you;          // the trooper: his horse, those he has lost, its trust, its shoes, turns laid up, rides, men put down, where he rode this turn, what it was worth, rode already
+    List<int> misc;         // turn, supply, seed, events, plan, ruse, over, lost, killed
+
+    int turn() { return self.misc[0]; }
+    int supply() { return self.misc[1]; }
+    int events() { return self.misc[3]; }
+    int plan() { return self.misc[4]; }
+    int over() { return self.misc[6]; }
+
+    int roll(int n) {
+        int s = (self.misc[2] * 1103515245 + 12345) & 0x7FFFFFFF;
+        self.misc[2] = s;
+        return (s >> 8) % n;
+    }
+
+    void note(int kind, int place_, int a, int b, int c, int d) {
+        int n = self.misc[3];
+        if (n >= EVENTS) { return; }
+        self.event[n * WORDS] = kind; self.event[n * WORDS + 1] = place_; self.event[n * WORDS + 2] = a;
+        self.event[n * WORDS + 3] = b; self.event[n * WORDS + 4] = c; self.event[n * WORDS + 5] = d;
+        self.misc[3] = n + 1;
+    }
+
+    int stack_of(int p, int side) {
+        int n = 0;
+        for (int u = 0; u < ALL; u += 1) { if (self.at_[u] == p && side_of_unit(u) == side) { n += 1; } }
+        return n;
+    }
+    int force_at(int p, int side) {
+        int n = 0;
+        for (int u = 0; u < ALL; u += 1) { if (self.at_[u] == p && side_of_unit(u) == side) { n += self.strength[u]; } }
+        return n;
+    }
+}
+
+int side_of_unit(int u) { if (u < OURS) { return 0; } return 1; }
+export bool on_horse(int u) { return u < 9 || u == 22; }
+export int corps_of(int u) { if (u < 9) { return 0; } if (u < 13) { return 1; } return 2; }
+
+// ---- the ground ------------------------------------------------------------------------------
+List<int> roads() {
+    return numbers("0 1 0 2 1 2 1 3 2 5 2 6 3 4 3 18 4 5 4 19 5 6 5 7 7 19 7 20 7 8 6 8 6 9 8 20 8 14 8 9 9 14 9 10 10 11 10 14 11 12 11 17 12 13 13 15 13 17 13 16 14 17 15 17 15 16 16 17 16 21 17 21 21 20 20 19 19 18 18 22 21 22 20 22 19 22");
+}
+List<int> road_table() {
+    List<int> t = new List<int>();
+    for (int i = 0; i < PLACES * PLACES; i += 1) { t.push(0); }
+    List<int> r = roads();
+    for (int i = 0; i + 1 < r.len(); i += 2) { t[r[i] * PLACES + r[i + 1]] = 1; t[r[i + 1] * PLACES + r[i]] = 1; }
+    return t;
+}
+export bool joined(Game g, int a, int b) { return g.road[a * PLACES + b] == 1; }
+
+export Game new_game(int seed) {
+    Game g = new Game{
+        owner: numbers("0 0 0 0 0 0 0 2 2 2 2 2 2 2 1 1 1 1 1 1 1 1 1"),
+        dig: numbers("0 0 0 2 1 2 1 0 0 0 0 0 0 0 1 2 0 3 4 3 4 2 1"),
+        water: numbers("3 3 3 3 2 3 3 1 0 2 0 0 0 0 0 1 1 3 3 2 3 3 3"),
+        at_: numbers("6 6 6 2 2 2 -2 0 5 -2 5 0 1 3 4 -2 18 18 19 21 20 17 17 -2 -2 -2"),
+        strength: numbers("4 4 4 4 4 4 8 4 4 9 8 10 9 8 8 7 8 7 7 6 8 6 3 7 7 6"),
+        order: numbers("-1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1"),
+        charge: new List<int>(), guns: new List<int>(), spent: new List<int>(), event: new List<int>(), road: road_table(),
+        misc: numbers("1 4 1 0 -1 0 0 0 0"), you: numbers("-1 0 0 0 0 0 0 -1 0 0 0 900 900 950 600 900 1000 900 600")
+    };
+    for (int i = 0; i < OURS; i += 1) { g.charge.push(0); }
+    for (int i = 0; i < PLACES; i += 1) { g.guns.push(0); g.spent.push(0); }
+    for (int i = 0; i < EVENTS * WORDS; i += 1) { g.event.push(0); }
+    g.misc[2] = (seed & 0xFFFFFF) + 7;
+    return g;
+}
+
+// ---- keeping and restoring --------------------------------------------------------------------
+List<List<int>> parts_of(Game g) {
+    List<List<int>> l = new List<List<int>>();
+    l.push(g.owner); l.push(g.dig); l.push(g.water); l.push(g.at_); l.push(g.strength); l.push(g.order);
+    l.push(g.charge); l.push(g.guns); l.push(g.spent); l.push(g.event); l.push(g.misc); l.push(g.you);
+    return l;
+}
+export int saved_size(Game g) { int n = 0; List<List<int>> l = parts_of(g); for (int i = 0; i < l.len(); i += 1) { n += l[i].len(); } return n; }
+export int saved_at(Game g, int i) {
+    List<List<int>> l = parts_of(g);
+    int k = i;
+    for (int p = 0; p < l.len(); p += 1) { if (k < l[p].len()) { return l[p][k]; } k -= l[p].len(); }
+    return 0;
+}
+// Puts back one number of a kept game, if it could stand there; false if it could not.
+export bool restore_at(Game g, int i, int v) {
+    List<List<int>> l = parts_of(g);
+    int k = i;
+    if (k < 0) { return false; }
+    for (int p = 0; p < l.len(); p += 1) {
+        if (k < l[p].len()) {
+            int lo = 0; int hi = 4;
+            if (p == 0) { hi = 2; }
+            if (p == 3) { lo = -2; hi = PLACES - 1; }
+            if (p == 4) { hi = 10; }
+            if (p == 5) { lo = -1; hi = PLACES - 1; }
+            if (p == 8) { hi = 7; }
+            if (p == 9) { lo = -100; hi = 1000; }
+            if (p == 10) { hi = 1000; if (k == 0) { lo = 1; hi = TURNS + 1; } if (k == 1) { hi = 12; } if (k == 2) { hi = 0x7FFFFFFF; } if (k == 3) { hi = EVENTS; } if (k == 4) { lo = -1; hi = PLACES - 1; } }
+            if (p == 11) { hi = 1000; if (k == 0) { lo = -1; hi = 11; } if (k == 1) { hi = 4095; } if (k == 7) { lo = -1; hi = PLACES - 1; } if (k == 8) { lo = -20; hi = 20; } if (k == 9) { hi = 1; } }
+            if (v < lo || v > hi) { return false; }
+            l[p][k] = v;
+            return true;
+        }
+        k -= l[p].len();
+    }
+    return false;
+}
+
+// ---- where a unit may go ------------------------------------------------------------------------
+// 0 not at all, 1 a move, 2 an attack.
+export int may_go(Game g, int u, int to) {
+    if (u < 0 || u >= OURS || to < 0 || to >= PLACES || g.over() != 0) { return 0; }
+    int from = g.at_[u];
+    if (from < 0 || from == to) { return 0; }
+    bool held = g.stack_of(to, 1) > 0;
+    if (joined(g, from, to)) { if (held) { return 2; } return 1; }
+    if (!on_horse(u) || held) { return 0; }
+    for (int m = 0; m < PLACES; m += 1) { if (joined(g, from, m) && joined(g, m, to) && g.stack_of(m, 1) == 0) { return 1; } }
+    return 0;
+}
+
+// How deep the works are, for an attack from one place on another. Beersheba's trenches looked west and south.
+export int works(Game g, int from, int to) {
+    int d = g.dig[to];
+    if (to == BEERSHEBA && g.owner[to] == 1 && (from == 13 || from == 15 || from == 16)) { d -= 2; }
+    if (d < 0) { return 0; }
+    return d;
+}
+
+// ---- a fight --------------------------------------------------------------------------------------
+// Strengths in tenths. Only what the attacker can see goes into the odds he is shown.
+export int defence_of(Game g, int to, int side, int depth) { return g.force_at(to, side) * (10 + depth * 3); }
+
+export int lead_corps(Game g, int to) {
+    List<int> n = numbers("0 0 0");
+    for (int u = 0; u < OURS; u += 1) { if (g.order[u] == to) { n[corps_of(u)] = n[corps_of(u)] + g.strength[u]; } }
+    int best = 0;
+    for (int c = 1; c < 3; c += 1) { if (n[c] > n[best]) { best = c; } }
+    return best;
+}
+export int least_works(Game g, int to) {
+    int d = 9;
+    for (int u = 0; u < OURS; u += 1) { if (g.order[u] == to && g.at_[u] >= 0) { int w = works(g, g.at_[u], to); if (w < d) { d = w; } } }
+    if (d == 9) { return g.dig[to]; }
+    return d;
+}
+export int attack_on(Game g, int to) {
+    int a = 0;
+    int lead = lead_corps(g, to);
+    for (int u = 0; u < OURS; u += 1) {
+        if (g.order[u] == to && may_go(g, u, to) == 2) {
+            int each = 10;
+            if (on_horse(u)) {
+                each = 8;                                       // one man in four holds the horses
+                if (g.charge[u] == 1) { if (works(g, g.at_[u], to) <= 1) { each = 20; } else { each = 5; } }
+            }
+            int v = g.strength[u] * each;
+            if (corps_of(u) != lead) { v = v * 3 / 4; }
+            a += v;
+        }
+    }
+    if (a > 0 && g.guns[to] == 1) { a += 80; }
+    if (a > 0 && g.you[7] == to) { a = int_max(1, a * (100 + g.you[8]) / 100); }
+    return a;
+}
+// Chances in a hundred. Fortune is worth a quarter either way.
+export int chances(int a, int d) {
+    if (a <= 0) { return 0; }
+    int n = 0;
+    for (int r = 75; r <= 125; r += 1) { if (a * r / 100 > d) { n += 1; } }
+    return n * 100 / 51;
+}
+export int odds(Game g, int to) { return chances(attack_on(g, to), defence_of(g, to, 1, least_works(g, to))); }
+
+void lose(Game g, List<int> who, int steps) {
+    for (int s = 0; s < steps; s += 1) {
+        int worst = -1;
+        for (int i = 0; i < who.len(); i += 1) { int u = who[i]; if (g.at_[u] >= 0 && g.strength[u] > 0 && (worst < 0 || g.strength[u] > g.strength[worst])) { worst = u; } }
+        if (worst < 0) { return; }
+        g.strength[worst] = g.strength[worst] - 1;
+        if (worst < OURS) { g.misc[7] = g.misc[7] + 1; } else { g.misc[8] = g.misc[8] + 1; }
+        if (g.strength[worst] == 0) { g.at_[worst] = GONE; }
+    }
+}
+List<int> units_at(Game g, int p, int side) { List<int> l = new List<int>(); for (int u = 0; u < ALL; u += 1) { if (g.at_[u] == p && side_of_unit(u) == side) { l.push(u); } } return l; }
+
+// The beaten side goes back to the nearest of its own places with room; with nowhere to go it is taken.
+int fall_back(Game g, int p, int side) {
+    int taken = 0;
+    List<int> who = units_at(g, p, side);
+    for (int i = 0; i < who.len(); i += 1) {
+        int best = -1; int most = -1;
+        for (int q = 0; q < PLACES; q += 1) {
+            if (joined(g, p, q) && g.owner[q] == side && g.stack_of(q, side) < STACK && g.stack_of(q, 1 - side) == 0) {
+                int v = g.dig[q] * 2 + g.water[q];
+                if (v > most) { most = v; best = q; }
+            }
+        }
+        if (best >= 0) { g.at_[who[i]] = best; }
+        else { taken += g.strength[who[i]]; if (side == 0) { g.misc[7] = g.misc[7] + g.strength[who[i]]; } else { g.misc[8] = g.misc[8] + g.strength[who[i]]; } g.strength[who[i]] = 0; g.at_[who[i]] = GONE; }
+    }
+    return taken;
+}
+
+int share(int whole, int part, int of_) { if (of_ <= 0) { return 0; } return (whole * part + of_ / 2) / of_; }
+
+// ---- our turn ------------------------------------------------------------------------------------
+// What the player may ask for. Each returns 0 when done, or why not.
+//   1 not enough supply   2 not there   3 already done this turn   4 no room   5 the corps has its attack
+export const int DO_DIG = 1;
+export const int DO_WELLS = 2;
+export const int DO_REFIT = 3;
+export const int DO_GUNS = 4;
+export const int DO_RUSE = 5;
+export int cost_of(int what) { if (what == DO_DIG || what == DO_REFIT) { return 1; } if (what == DO_RUSE) { return 3; } return 2; }
+
+bool pay(Game g, int n) { if (g.misc[1] < n) { return false; } g.misc[1] = g.misc[1] - n; return true; }
+
+bool near_enemy(Game g, int p) { for (int q = 0; q < PLACES; q += 1) { if (joined(g, p, q) && g.stack_of(q, 1) > 0) { return true; } } return false; }
+
+export int why_not(Game g, int what, int p) {
+    if (g.over() != 0) { return 2; }
+    if (what == DO_RUSE) { if (g.misc[5] > 0) { return 3; } if (g.misc[1] < 3) { return 1; } return 0; }
+    if (p < 0 || p >= PLACES) { return 2; }
+    if (what == DO_GUNS) {
+        if (g.guns[p] == 1) { return 3; }
+        if (attack_on(g, p) == 0) { return 2; }
+    } else {
+        if (g.owner[p] != 0 || g.stack_of(p, 0) == 0) { return 2; }
+        if (what == DO_DIG && ((g.spent[p] & 1) != 0 || g.dig[p] >= 4)) { return 3; }
+        if (what == DO_WELLS && ((g.spent[p] & 2) != 0 || g.water[p] >= 3)) { return 3; }
+        if (what == DO_REFIT) {
+            if ((g.spent[p] & 4) != 0) { return 3; }
+            if (near_enemy(g, p)) { return 2; }
+            bool any = false;
+            for (int u = 0; u < OURS; u += 1) { if (g.at_[u] == p && g.strength[u] < full_strength(u)) { any = true; } }
+            if (!any) { return 3; }
+        }
+    }
+    if (g.misc[1] < cost_of(what)) { return 1; }
+    return 0;
+}
+export int full_strength(int u) {
+    if (u == 6) { return 8; }
+    if (u < 9 || u == 22) { return 4; }
+    if (u == 11) { return 10; }
+    if (u < 15) { return 9; }
+    if (u == 19 || u == 21 || u > 22) { return 7; }
+    return 8;
+}
+
+export int ask(Game g, int what, int p) {
+    int no = why_not(g, what, p);
+    if (no != 0) { return no; }
+    if (!pay(g, cost_of(what))) { return 1; }
+    if (what == DO_DIG) { g.dig[p] = g.dig[p] + 1; g.spent[p] = g.spent[p] | 1; }
+    if (what == DO_WELLS) { g.water[p] = int_min(3, g.water[p] + 2); g.spent[p] = g.spent[p] | 2; }
+    if (what == DO_REFIT) { g.spent[p] = g.spent[p] | 4; for (int u = 0; u < OURS; u += 1) { if (g.at_[u] == p) { g.strength[u] = int_min(full_strength(u), g.strength[u] + 1 + u / 9); } } }
+    if (what == DO_GUNS) { g.guns[p] = 1; }
+    if (what == DO_RUSE) { g.misc[5] = 3; g.note(11, GAZA, 0, 0, 0, 0); }
+    return 0;
+}
+
+void tidy_guns(Game g) { for (int p = 0; p < PLACES; p += 1) { if (g.guns[p] == 1 && attack_on(g, p) == 0) { g.guns[p] = 0; g.misc[1] = int_min(12, g.misc[1] + 2); } } }
+
+// Tell a unit where to go; -1 to stand fast.
+export int send(Game g, int u, int to) {
+    if (u < 0 || u >= OURS) { return 2; }
+    if (to == -1) { g.order[u] = -1; g.charge[u] = 0; tidy_guns(g); return 0; }
+    int k = may_go(g, u, to);
+    if (k == 0) { return 2; }
+    int was = g.order[u];
+    if (k == 1) {
+        int n = 0;
+        for (int v = 0; v < OURS; v += 1) { if (v != u && ((g.at_[v] == to && (g.order[v] < 0 || g.stack_of(g.order[v], 1) > 0)) || g.order[v] == to)) { n += 1; } }
+        if (n >= STACK) { return 4; }
+        g.order[u] = to;
+    } else {
+        g.order[u] = to;
+        for (int c = 0; c < 3; c += 1) {
+            int fights = 0;
+            for (int p = 0; p < PLACES; p += 1) { if (attack_on(g, p) > 0 && lead_corps(g, p) == c) { fights += 1; } }
+            if (fights > 1) { g.order[u] = was; return 5; }
+        }
+    }
+    g.charge[u] = 0;
+    tidy_guns(g);
+    return 0;
+}
+export int mount(Game g, int u) {
+    if (u < 0 || u >= OURS || !on_horse(u) || g.order[u] < 0 || may_go(g, u, g.order[u]) != 2) { return 2; }
+    g.charge[u] = 1 - g.charge[u];
+    return 0;
+}
+
+void settle(Game g, int p, int side) { if (g.owner[p] != side) { g.owner[p] = side; if (g.dig[p] > 1) { g.dig[p] = 1; } } }
+
+void our_moves(Game g) {
+    // Those that ride or march to open ground go first.
+    for (int u = 0; u < OURS; u += 1) {
+        int to = g.order[u];
+        if (to >= 0 && may_go(g, u, to) == 1 && g.stack_of(to, 0) < STACK) {
+            int from = g.at_[u];
+            g.at_[u] = to;
+            // What it rode through is ours too, if nobody was there.
+            if (!joined(g, from, to)) { bool through = false; for (int m = 0; m < PLACES; m += 1) { if (!through && joined(g, from, m) && joined(g, m, to) && g.stack_of(m, 1) == 0) { through = true; settle(g, m, 0); } } }
+            if (g.owner[to] != 0) { settle(g, to, 0); g.note(3, to, u, 0, 0, 0); }
+        }
+    }
+    for (int p = 0; p < PLACES; p += 1) {
+        int a = attack_on(g, p);
+        if (a > 0) {
+            int d = defence_of(g, p, 1, least_works(g, p));
+            int chance = chances(a, d);
+            int r = 75 + g.roll(51);
+            bool won = a * r / 100 > d;
+            List<int> who = new List<int>();
+            int force = 0; bool charged = false; bool rash = false;
+            for (int u = 0; u < OURS; u += 1) { if (g.order[u] == p && may_go(g, u, p) == 2) { who.push(u); force += g.strength[u]; if (g.charge[u] == 1) { charged = true; if (works(g, g.at_[u], p) > 1) { rash = true; } } } }
+            int theirs = g.force_at(p, 1);
+            int cost = 0; int took = 0;
+            if (won) {
+                cost = int_max(1, share(force * 22 / 100 + 1, d, a));
+                if (charged) { cost = int_max(1, cost * 2 / 3); }
+                took = int_max(1, theirs * (30 + g.roll(16)) / 100);
+            } else {
+                cost = int_max(1, int_min(force / 2, share(force * 30 / 100 + 1, d, a)));
+                if (rash) { cost += 2; }
+                took = theirs * 14 / 100;
+            }
+            int before = g.misc[8];
+            lose(g, who, cost);
+            lose(g, units_at(g, p, 1), took);
+            if (won) {
+                int prisoners = fall_back(g, p, 1);
+                g.owner[p] = 0;
+                if (g.dig[p] > 1) { g.dig[p] = 1; }
+                for (int i = 0; i < who.len(); i += 1) { if (g.at_[who[i]] >= 0 && g.stack_of(p, 0) < STACK) { g.at_[who[i]] = p; } }
+                int style = 0; if (charged) { style = 1; }
+                g.note(1, p, cost, g.misc[8] - before, chance, style * 100 + prisoners);
+            } else { g.note(2, p, cost, g.misc[8] - before, chance, 0); }
+        }
+    }
+    for (int u = 0; u < OURS; u += 1) { g.order[u] = -1; g.charge[u] = 0; }
+    for (int p = 0; p < PLACES; p += 1) { g.guns[p] = 0; g.spent[p] = 0; }
+    g.you[7] = -1; g.you[8] = 0; g.you[9] = 0;
+    if (g.you[4] > 0) { g.you[4] = g.you[4] - 1; }
+    // Days pass between one attack and the next. He is watered, fed and rested, and so am I, though never quite enough (condition.cap says what each is).
+    for (int i = 0; i < 8; i += 1) { int back = 380; if (i % 4 == 3) { back = 120; } g.you[11 + i] = int_min(int_max(g.you[11 + i], 920), g.you[11 + i] + back); }
+}
+
+// ---- the trooper -----------------------------------------------------------------------------------
+// The player may ride in one mounted attack a turn himself. How he does there lends weight to that attack, or takes some away.
+// 0 he may; 1 no horse; 2 laid up; 3 he has ridden this turn; 4 nobody mounted is going there.
+export int may_ride(Game g, int u) {
+    if (u < 0 || u >= 9 || g.over() != 0 || g.order[u] < 0 || may_go(g, u, g.order[u]) != 2) { return 4; }
+    if (g.you[4] > 0) { return 2; }
+    if (g.you[9] == 1) { return 3; }
+    if (g.you[0] < 0) { return 1; }
+    return 0;
+}
+export void rode(Game g, int place_, int worth, int horse, int downed, bool fell) {
+    if (horse < 0 && g.you[0] >= 0) { g.you[1] = g.you[1] | (1 << g.you[0]); if (g.you[1] == 4095) { g.you[1] = 0; } }
+    if (horse < 0) { g.you[2] = 0; g.you[3] = 0; }
+    g.you[0] = horse; g.you[5] = int_min(1000, g.you[5] + 1); g.you[6] = int_min(1000, g.you[6] + downed); g.you[7] = place_; g.you[8] = worth; g.you[9] = 1;
+    if (fell) { g.you[4] = 2; }
+}
+export void remounted(Game g, int horse, int trust, int shod) { g.you[0] = horse; g.you[2] = trust; g.you[3] = shod; }
+
+// ---- hunger and thirst ---------------------------------------------------------------------------
+List<int> reach(Game g, int side) {
+    List<int> seen = new List<int>();
+    for (int p = 0; p < PLACES; p += 1) { seen.push(0); }
+    int base_ = 0; if (side == 1) { base_ = 22; }
+    if (g.owner[base_] != side) { return seen; }
+    seen[base_] = 1;
+    for (int pass = 0; pass < PLACES; pass += 1) { for (int p = 0; p < PLACES; p += 1) { if (seen[p] == 0 && g.owner[p] == side) { for (int q = 0; q < PLACES; q += 1) { if (seen[q] == 1 && joined(g, p, q)) { seen[p] = 1; } } } } }
+    return seen;
+}
+void thirst(Game g, int side) {
+    List<int> fed = reach(g, side);
+    for (int p = 0; p < PLACES; p += 1) {
+        List<int> who = units_at(g, p, side);
+        if (who.len() == 0) { continue; }
+        int dry = who.len() - g.water[p];
+        if (dry > 0) { int n = 0; for (int i = 0; i < who.len() && n < dry; i += 1) { List<int> one = new List<int>(); one.push(who[i]); lose(g, one, 1); n += 1; } if (side == 0) { g.note(7, p, dry, 0, 0, 0); } }
+        if (fed[p] == 0) { for (int i = 0; i < who.len(); i += 1) { List<int> one = new List<int>(); one.push(who[i]); lose(g, one, 1); } g.note(13, p, side, who.len(), 0, 0); }
+    }
+}
+
+// ---- the other side --------------------------------------------------------------------------------
+int threat_to(Game g, int p) {
+    int n = 0;
+    for (int q = 0; q < PLACES; q += 1) { if (joined(g, p, q)) { n += g.force_at(q, 0); } }
+    if (g.misc[5] > 0) { if (p == GAZA) { n += 24; } else { n = n / 2; } }
+    return n;
+}
+// Those who could be spared for a push on a place, and what they are worth.
+List<int> pushers(Game g, int to) {
+    List<int> l = new List<int>();
+    for (int p = 0; p < PLACES; p += 1) {
+        if (!joined(g, p, to)) { continue; }
+        List<int> who = units_at(g, p, 1);
+        int spare = who.len() - 1;
+        if (threat_to(g, p) < 9 && p != BEERSHEBA && p != GAZA) { spare = who.len(); }
+        bool empty_ = g.stack_of(to, 0) == 0;
+        // An empty post in the desert draws only their cavalry.
+        for (int i = who.len() - 1; i >= 0 && who.len() - 1 - i < spare; i -= 1) { if (g.strength[who[i]] >= 3 && (!empty_ || on_horse(who[i]) || g.water[to] >= 2)) { l.push(who[i]); } }
+    }
+    return l;
+}
+int push_on(Game g, int to) { List<int> l = pushers(g, to); int a = 0; for (int i = 0; i < l.len(); i += 1) { a += g.strength[l[i]] * 10; } if (a > 0) { a += 40; } return a; }
+
+void their_push(Game g, int to) {
+    List<int> who = pushers(g, to);
+    int a = push_on(g, to);
+    int d = defence_of(g, to, 0, g.dig[to]);
+    if (a == 0 || g.owner[to] != 0) { return; }
+    bool empty_ = g.stack_of(to, 0) == 0;
+    int r = 75 + g.roll(51);
+    int force = 0; for (int i = 0; i < who.len(); i += 1) { force += g.strength[who[i]]; }
+    if (empty_ || a * r / 100 > d) {
+        int ours = g.force_at(to, 0);
+        int before = g.misc[7]; int cost = 0;
+        if (!empty_) { cost = int_max(1, share(force * 22 / 100 + 1, d, a)); lose(g, who, cost); lose(g, units_at(g, to, 0), int_max(1, ours * 28 / 100)); }
+        int prisoners = fall_back(g, to, 0);
+        // Where there is too little water for a division they break in and go home, and the place is nobody's.
+        bool stays = g.water[to] >= 2;
+        if (stays) {
+            settle(g, to, 1);
+            int best = -1;
+            for (int i = 0; i < who.len(); i += 1) { if (g.at_[who[i]] >= 0 && (best < 0 || g.strength[who[i]] > g.strength[best])) { best = who[i]; } }
+            if (best >= 0) { g.at_[best] = to; }
+        } else { settle(g, to, NOBODY); }
+        int kept = 0; if (stays) { kept = 1; }
+        g.note(4, to, g.misc[7] - before, cost, prisoners, kept);
+    } else {
+        int cost = int_max(1, int_min(force / 2, share(force * 32 / 100 + 1, d, a)));
+        int ours = int_max(0, g.force_at(to, 0) * 10 / 100);
+        lose(g, who, cost); lose(g, units_at(g, to, 0), ours);
+        g.note(5, to, ours, cost, 0, 0);
+    }
+}
+
+int garrison(Game g, int p) { int n = 0; for (int u = OURS; u < ALL; u += 1) { if (g.at_[u] == p && !on_horse(u)) { n += 1; } } return n; }
+
+void their_turn(Game g) {
+    int t = g.turn();
+    // The blow that was seen coming, if it still looks worth it.
+    int p0 = g.plan();
+    if (p0 >= 0 && g.owner[p0] == 0) {
+        int c = 100; if (g.stack_of(p0, 0) > 0) { c = chances(push_on(g, p0), defence_of(g, p0, 0, g.dig[p0])); }
+        if (push_on(g, p0) > 0) { if (c >= 25) { their_push(g, p0); } else { g.note(14, p0, 0, 0, 0, 0); } }
+    }
+    g.misc[4] = -1;
+    // Fresh divisions from the north.
+    for (int u = OURS; u < ALL; u += 1) {
+        int day = 0; if (u == 23) { day = 5; } if (u == 24) { day = 7; } if (u == 25) { day = 9; }
+        if (day == t && g.at_[u] == COMING && g.owner[22] == 1 && g.stack_of(22, 1) < STACK) { g.at_[u] = 22; g.note(9, 22, u, 0, 0, 0); }
+    }
+    // Reserves go one march towards whatever looks weakest.
+    List<int> moved = numbers("0 0 0 0 0 0 0 0 0 0");
+    for (int k = 0; k < 2; k += 1) {
+        int need = -1; int most = 0;
+        for (int p = 0; p < PLACES; p += 1) {
+            if (g.owner[p] == 1 && g.stack_of(p, 1) < STACK && g.stack_of(p, 1) < g.water[p]) {
+                int v = threat_to(g, p) * 10 - defence_of(g, p, 1, g.dig[p]) + 10 * g.dig[p];
+                if (p == BEERSHEBA || p == GAZA) { v += 30; }
+                if (g.stack_of(p, 1) == 0 && threat_to(g, p) > 0 && p != 14 && p != 16) { v += 60; }
+                if (v > most) { most = v; need = p; }
+            }
+        }
+        if (need >= 0) {
+            int who = -1; int spare = 0;
+            for (int u = OURS; u < ALL; u += 1) {
+                int p = g.at_[u];
+                if (p >= 0 && p != need && moved[u - OURS] == 0) {
+                    int s = defence_of(g, p, 1, g.dig[p]) - threat_to(g, p) * 10;
+                    if (g.stack_of(p, 1) == 1 && threat_to(g, p) > 0) { s -= 400; }
+                    if (p == 22) { s += 200; }
+                    if ((p == BEERSHEBA || p == GAZA) && garrison(g, p) <= 1 && !on_horse(u)) { s = -1; }
+                    if (s > spare && steps_between(g, p, need) < 9) { spare = s; who = u; }
+                }
+            }
+            if (who >= 0) {
+                int to = step_towards(g, g.at_[who], need);
+                if (to >= 0 && g.stack_of(to, 1) < STACK) { g.at_[who] = to; moved[who - OURS] = 1; if (to == need) { g.note(12, to, who, 0, 0, 0); } }
+            }
+        }
+    }
+    // They rest and they dig.
+    List<int> fed = reach(g, 1);
+    for (int u = OURS; u < ALL; u += 1) { if (g.at_[u] >= 0 && fed[g.at_[u]] == 1 && g.strength[u] < full_strength(u) && g.roll(100) < 45) { g.strength[u] = g.strength[u] + 1; } }
+    for (int p = 0; p < PLACES; p += 1) { if (g.owner[p] == 1 && g.stack_of(p, 1) > 0 && g.dig[p] < 4 && threat_to(g, p) > 0 && g.roll(100) < 16) { g.dig[p] = g.dig[p] + 1; } }
+    if (g.misc[5] > 0) { g.misc[5] = g.misc[5] - 1; }
+    // And choose the next blow. Our airmen see it gathering.
+    int best = -1; int worth = 34;
+    for (int p = 0; p < PLACES; p += 1) {
+        if (g.owner[p] == 0 && push_on(g, p) > 0) {
+            int c = 100; if (g.stack_of(p, 0) > 0) { c = chances(push_on(g, p), defence_of(g, p, 0, g.dig[p])); }
+            int v = c + g.roll(20);
+            if (p == BEERSHEBA || p == GAZA) { v += 25; }
+            if (v > worth) { worth = v; best = p; }
+        }
+    }
+    if (best >= 0 && t < TURNS) { g.misc[4] = best; g.note(10, best, 0, 0, 0, 0); }
+}
+// Steps by road through ground that is theirs or empty.
+int steps_between(Game g, int from, int to) {
+    List<int> d = new List<int>();
+    for (int p = 0; p < PLACES; p += 1) { d.push(9); }
+    d[to] = 0;
+    for (int k = 0; k < 8; k += 1) { for (int p = 0; p < PLACES; p += 1) { if (g.stack_of(p, 0) == 0 && (g.owner[p] == 1 || p == from)) { for (int q = 0; q < PLACES; q += 1) { if (d[q] == k && joined(g, p, q) && d[p] > k + 1) { d[p] = k + 1; } } } } }
+    return d[from];
+}
+int step_towards(Game g, int from, int to) {
+    int best = -1; int least = 9;
+    for (int q = 0; q < PLACES; q += 1) { if (joined(g, from, q) && g.owner[q] == 1 && g.stack_of(q, 0) == 0) { int s = steps_between(g, q, to); if (s < least) { least = s; best = q; } } }
+    return best;
+}
+
+// ---- the turn, and the end ------------------------------------------------------------------------------
+export const int WON = 1;          // Beersheba held at the end
+export const int GREAT = 2;        // and Gaza, or the line, broken
+export const int DRAWN = 3;        // it still stands
+export const int BEATEN = 4;       // thrown back from the railhead, or worn out
+
+int our_force(Game g) { int n = 0; for (int u = 0; u < OURS; u += 1) { if (g.at_[u] >= 0) { n += g.strength[u]; } } return n; }
+
+export int held(Game g, int side) { int n = 0; for (int p = 0; p < PLACES; p += 1) { if (g.owner[p] == side) { n += 1; } } return n; }
+
+export void carry_out(Game g) {
+    if (g.over() != 0) { return; }
+    g.misc[3] = 0;
+    our_moves(g);
+    thirst(g, 0);
+    their_turn(g);
+    thirst(g, 1);
+    int t = g.turn();
+    for (int u = 0; u < OURS; u += 1) {
+        int day = 0; int to = 1; if (u == 6) { day = 3; } if (u == 15) { day = 4; } if (u == 9) { day = 6; to = 0; }
+        if (day != 0 && t >= day && g.at_[u] == COMING) { if (g.stack_of(to, 0) >= STACK) { to = 1 - to; } if (g.owner[to] == 0 && g.stack_of(to, 0) < STACK) { g.at_[u] = to; g.note(8, to, u, 0, 0, 0); } }
+    }
+    g.misc[1] = int_min(12, g.misc[1] + 4);
+    if (g.owner[0] != 0 || g.owner[1] != 0 || our_force(g) < 30) { g.misc[6] = BEATEN; }
+    int broken = 0;
+    if (g.owner[GAZA] == 0) { broken += 1; }
+    if (g.owner[20] == 0) { broken += 1; }
+    if (g.owner[21] == 0) { broken += 1; }
+    if (g.over() == 0 && g.owner[BEERSHEBA] == 0 && broken == 3) { g.misc[6] = GREAT; }
+    if (g.over() == 0 && t >= TURNS) {
+        if (g.owner[BEERSHEBA] != 0) { g.misc[6] = DRAWN; }
+        else if (broken > 0) { g.misc[6] = GREAT; } else { g.misc[6] = WON; }
+    }
+    if (g.over() == 0) { g.misc[0] = t + 1; }
+}

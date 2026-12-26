@@ -1,0 +1,37 @@
+// Keel library: air/whirl. Rotors and propellers as things to be seen, shaped by what air/rotor worked out.
+//
+//   Whirl w=rotor_head(rotor,flight pitch,coning,hub,axis,rpm);    airframe.whirls.push(w);
+//
+// Built upright: the axis is y, the way the thrust goes, and a positive speed turns the leading edges forward.
+export struct Whirl { Soup s;P3 hub;P3 axis;int rpm10;int phase; }                      // hub and axis in the aircraft's frame; tenths of a turn a minute, minus for the other hand
+// One blade along an arm: chord and pitch by radius, how far it is bent up, and a tip swept back. n of them, evenly spaced.
+// chord mm; pitch 1/65536 of a turn; up mm; back mm; all by radius in mm. hand: 1 or -1.
+export void blades(Soup s,int n,int root,int radius,Curve chord,Curve pitch,Curve up,Curve back,int thick,int rgb,int tip_rgb,int hand){
+    int rows=34;int round_=20;for(int b=0;b<n;b+=1){int a=b*4096/n;int ca=m_cos(a);int sa=m_sin(a);List<P3> l=new List<P3>();
+        for(int i=0;i<rows;i+=1){int f=i*4096/(rows-1);int r=root+(radius-root)*(f+(f*(4096-f)/4096)/3)/4096;int c=chord.at(r);int th=pitch.at(r);int ct=m_cos(th/16);int st=m_sin(th/16);
+            for(int j=0;j<=round_;j+=1){int q=j*4096/round_;int u=(16384+m_cos(q))/2;int t=thick*c/1000;int h=m_sin(q)*(m_isqrt(u*16384)*140/100-u*40/100)/16384*t/2/16384;if(j>round_/2){h=h*70/100;}int e=c*(u-4096)/16384+back.at(r);int z=(e*ct+h*st)/16384;int y=up.at(r)+(h*ct-e*st)/16384;int x=r;z=z*hand;l.push(p3((x*ca+z*sa)/16384,y,(z*ca-x*sa)/16384));}}
+        List<int> none_=new List<int>();Shell k=new Shell{p:l,rows:rows,wide:round_+1,sharp:none_,hand:1};Draft d=draft(100,0);k.part(s,PAINT,rgb,0,rows-3,d);k.part(s,PAINT,tip_rgb,rows-3,rows-1,d);k.cap(s,PAINT,tip_rgb,rows-1,d);k.cap(s,PAINT,rgb,0,d);}
+}
+Curve level_(int v){List<int> l=new List<int>();l.push(0);l.push(v);return curve(l);}
+export int turns_of(int rad){return q_to(q_div(rad,2*PI),65536);}
+// A helicopter's rotor as it flies: collective in radians at three quarters of the radius, coning in radians.
+export Whirl rotor_head(Rotor r,int collective,int coning,P3 hub,P3 axis,int hand,int swept){
+    Soup s=soup();int radius=q_to(r.radius,1000);int c=q_to(r.chord,1000);int root=radius*15/100;int k=q_to(coning,1000000);List<int> up=new List<int>();List<int> th=new List<int>();List<int> ch=new List<int>();List<int> bk=new List<int>();
+    for(int i=0;i<=12;i+=1){int x=radius*i/12;up.push(x);up.push(x*k/1000000);th.push(x);th.push(turns_of(collective+q_mul(r.twist,qn(i,12)-qn(3,4))));}
+    put_pair_(ch,root,c*55/100);put_pair_(ch,root+radius*7/100,c);put_pair_(ch,radius*94/100,c);put_pair_(ch,radius,c*68/100);put_pair_(bk,0,0);put_pair_(bk,radius*93/100,0);put_pair_(bk,radius,swept);
+    blades(s,r.blades,root,radius,curve(ch),curve(th),curve(up),curve(bk),110,0x24272A,0x8C8544,hand);
+    // Head: the barrel, an arm and damper for each blade, the swashplate and its rods beneath, and the mast.
+    tube(s,METAL,0x3A3E41,p3(0,-120,0),p3(0,150,0),radius*3/100,radius*26/1000,24,true);tube(s,METAL,0x44484B,p3(0,150,0),p3(0,215,0),radius*26/1000,radius*12/1000,24,true);tube(s,METAL,0x54595C,p3(0,-620,0),p3(0,-120,0),radius*14/1000,radius*14/1000,20,false);tube(s,METAL,0x3F4346,p3(0,-520,0),p3(0,-455,0),radius*36/1000,radius*36/1000,26,true);
+    for(int b=0;b<r.blades;b+=1){int a=b*4096/r.blades;int ca=m_cos(a);int sa=m_sin(a);int y=root*k/1000000;P3 o=p3(root*ca/16384,y,-root*sa/16384);P3 i=p3(radius*2/100*ca/16384,10,-radius*2/100*sa/16384);tube(s,METAL,0x34383B,i,o,radius*13/1000,radius*8/1000,14,true);int e=a+180*hand;P3 m=p_mix(i,o,6,10);tube(s,METAL,0x5A5F62,p3(radius*28/1000*m_cos(e)/16384,-10,-radius*28/1000*m_sin(e)/16384),p_add(m,0,20,0),26,22,8,true);
+        int g=a-330*hand;int w=radius*32/1000;tube(s,METAL,0x6A6F72,p3(w*m_cos(g)/16384,-480,-w*m_sin(g)/16384),p3(w*m_cos(g)*105/100/16384,-15,-w*m_sin(g)*105/100/16384),17,17,8,true);}
+    return new Whirl{s:s,hub:hub,axis:axis,rpm10:q_to(q_div(r.omega*600,2*PI),1)*hand,phase:2100};
+}
+void put_pair_(List<int> l,int a,int b){l.push(a);l.push(b);}
+// A propeller or tail rotor. Pitch follows the helix it flies: advance mm a radian of turn, and a few degrees more to bite.
+export Whirl airscrew(int n,int radius,int chord,int advance,int bite,int spinner,P3 hub,P3 axis,int rpm10,int sweep,int rgb,int tip_rgb){
+    Soup s=soup();int root=m_max(spinner*80/100,radius*12/100);List<int> th=new List<int>();List<int> ch=new List<int>();List<int> bk=new List<int>();for(int i=0;i<=16;i+=1){int x=root+(radius-root)*i/16;th.push(x);int lo=0;int hi=16384;for(int k=0;k<14;k+=1){int m=(lo+hi)/2;if(m_sin(m/16)*x<m_cos(m/16)*advance){lo=m;}else{hi=m;}}th.push(lo+bite*65536/3600);int f=i*1000/16;ch.push(x);ch.push(chord*(620+f*(1000-f)*17/10000)/1000);bk.push(x);bk.push(sweep*f/1000*f/1000-sweep*f/1000*35/100);}
+    int hand=1;if(rpm10<0){hand=-1;}blades(s,n,root,radius,curve(ch),curve(th),level_(0),curve(bk),90,rgb,tip_rgb,hand);
+    if(spinner>0){Curve c=curve(nums($"{-spinner*4/10} {spinner} {spinner*7/10} {spinner*86/100} {spinner*15/10} {spinner*48/100} {spinner*19/10} 2"));List<P3> l=new List<P3>();for(int i=0;i<18;i+=1){int y=-spinner*4/10+spinner*23/10*i/17;int q=c.at(y);for(int j=0;j<=32;j+=1){int a=j*128;l.push(p3(q*m_cos(a)/16384,y,q*m_sin(a)/16384));}}new Shell{p:l,rows:18,wide:33,sharp:new List<int>(),hand:1}.lay(s,PAINT,0x3A3E41,draft(100,0));}
+    else{tube(s,METAL,0x3F4447,p3(0,-90,0),p3(0,90,0),radius*9/100,radius*8/100,18,true);}
+    return new Whirl{s:s,hub:hub,axis:axis,rpm10:rpm10,phase:700};
+}

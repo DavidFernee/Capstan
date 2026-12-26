@@ -1,0 +1,42 @@
+// Checks of lib/animal/hoofbeat.cap, crush.cap and breath.cap against sums done apart from it. No real hoofbeat has been compared.
+struct Hoofs { int passed;int failed;
+    void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}}
+}
+int sums_(List<int> l){int s=0;for(int i=0;i<l.len();i+=1){s+=l[i]/48;}return s/1000;}     // newton seconds, of 48,000 samples a second
+// How much of a sound changes from one moment to the next: the crunch, and hardly the thud.
+int rough_(List<int> l){int s=0;for(int i=2;i<l.len();i+=1){s+=m_abs(l[i]-2*l[i-1]+l[i-2]);}return s/l.len();}
+int most_(List<int> l){int m=0;for(int i=0;i<l.len();i+=1){m=m_max(m,q_abs(l[i]));}return m;}
+int main(){Hoofs t=new Hoofs{passed:0,failed:0};
+    // 1 / (density x speed of pressure waves), and the whole of Lamb's answer along the ground, worked out by a separate program in ordinary complex numbers.
+    int up=q_to(gives(loess_(),0),10000);t.that(m_abs(up-10405)<=2,$"straight up, firm loess moves {up} ten-thousandths of a millionth; 1 / (1,900 x 505.84) is 10,405");
+    int out=q_to(gives(loess_(),Q_ONE),10000);t.that(m_abs(out-15286)<=2,$"along the ground, {out}; worked out apart, 15,286");
+    int dust=q_to(gives(loess_dust(),Q_ONE),10000);t.that(m_abs(dust-34528)<=4,$"and dust, along the ground, {dust}; worked out apart, 34,528");
+    t.that(gives(new Footing{name:"rock",density:q_int(2600),shear:q_int(2000),poisson:qn(35,100),supposed:true,from_:"a check"},Q_ONE)==0,"ground whose waves outrun sound is refused, not guessed");
+    List<int> blow=blow_of(comes_down(10100),961);int stops=q_to(sums_(blow),1000);t.that(m_abs(stops-4070)<=20,$"the blow stops 1.1 kg from 3.7 m/s: {stops} thousandths of a newton second; by hand 4,070");
+    int hard=q_to(most_(blow),1)*10/11;t.that(m_abs(hard-961)<=5,$"and brings it up at {hard} m/s2; measured, 98 times gravity, 961");
+    List<int> quick=blow_of(3700,brings_up(loess_()));int harder=q_to(most_(quick),1)*10/11;int same_=q_to(sums_(quick),1000);t.that(m_abs(harder-1638)<=25&&m_abs(same_-4070)<=40&&quick.len()<blow.len(),$"firm ground brings it up at {harder} m/s2, in {quick.len()*1000/48} millionths of a second and not {blow.len()*1000/48}; measured at the hardest, 167 times gravity, 1,638");
+    t.that(brings_up(loess_dust())==961,"and dust at the mean");
+    // Over a stride of 450 ms, four feet that are each down 100 ms hold up 450 kg.
+    int held=2*q_to(sums_(pushes(450,245,450,100,0,961))+sums_(pushes(450,255,450,100,0,961)),1);t.that(m_abs(held-1987)<=20,$"over a stride of 450 ms the four legs give {held} newton seconds to a horse of 450 kg; its weight takes 1,987");
+    List<int> silent=moves_air(blow_of(0,961));t.that(most_(silent)==0,"a hoof that is set down with no speed makes no blow");
+    // The hole, the clods, the shoe and the breath, each against floating point sums done apart: half of 12,763 mm2 going in at 3.7 m/s, tilted 4 degrees, in 7.7 ms.
+    List<int> in_=hole(3700,961,40,2000);int all=0;int up_=0;int low=0;for(int i=0;i<in_.len();i+=1){all+=in_[i];up_=m_max(up_,in_[i]);low=m_min(low,in_[i]);}
+    t.that(m_abs(up_-2584900)<=26000&&m_abs(low+1171200)<=26000,$"the hole a hoof makes: {up_/1000} and {low/1000} thousandths of a pascal a metre off; worked out apart, 2,585 and -1,171");
+    t.that(m_abs(all)<=up_/100,"and it ends as it began: the air that closes in has stopped");
+    List<int> clap=rough_hole(3700,961,40,2000,lots(9));int sum=0;for(int i=0;i<clap.len();i+=1){sum+=clap[i];}t.that(m_abs(sum)<=up_/100&&rough_(clap)>rough_(in_)*4,$"on uneven ground it lets in as much air and stops as still, but goes down in patches: {rough_(clap)} rough against {rough_(in_)}");
+    Crumbs k=crumbs(loess_());t.that(m_abs(k.size[999]-11593)<=30&&m_abs(k.lasts[999]-517400)<=3000,$"a clod {k.size[999]*2/1000} mm across knocks for {k.lasts[999]/1000} millionths of a second at 1 m/s; worked out apart, 517");
+    List<Note> l=notes();t.that(m_abs(l[0].hertz-938)<=2&&m_abs(l[1].hertz-1050)<=2,$"the shoe on its horn sounds at {l[0].hertz} and {l[1].hertz} a second; by hand 938 and 1,050");
+    List<int> firm=lands_on(loess_(),k,3700,100,5);List<int> soft=lands_on(loess_dust(),crumbs(loess_dust()),3700,100,5);List<int> set_=lands_on(loess_(),k,0,100,5);
+    t.that(most_(set_)==0,"a hoof set down with no speed breaks nothing");int patter=0;int quiet=0;for(int i=0;i<firm.len();i+=1){if(i>7200){patter=m_max(patter,m_abs(firm[i]));}}for(int i=0;i<firm.len();i+=1){quiet=m_max(quiet,m_abs(firm[i]));}t.that(patter>0&&patter*4<quiet,$"clods thrown up come down after it has gone, no louder than {patter/1000} thousandths of a pascal against {quiet/1000}");int a=rough_(firm);int b=rough_(soft);t.that(a>b*2,$"firm ground crunches more than dust: {a} against {b}");
+    Windpipe w=windpipe(3);int sq=0;for(int i=0;i<48000;i+=1){int p=w.sounds(70000)/100;if(i>=4800){sq+=p*p;}}int hiss=m_isqrt(sq/43200)*100;int still=0;for(int i=0;i<4000;i+=1){still=w.sounds(0);}
+    t.that(hiss>30000&&hiss<150000&&m_abs(still)<200,$"70 litres a second hisses at {hiss/1000} thousandths of a pascal a metre off, and none is silent");
+    Charge c=charge(nums("3 5 0 7 1 6 4 9 "),new List<Burst>(),roots());P3 place=p3(-c.front(9800),1700,(c.m.z[3]+c.m.z[4])/2);
+    Heard near=hears(c,loess_dust(),place,9000,1000);Heard far=hears(c,loess_dust(),p3(place.x,place.y,place.z+200000),9000,1000);
+    println($"   {near.beats} hooves; loudest, on dust: {near.loudest} millionths of a pascal; from 200 m to one side, {far.loudest}");
+    // Witte, Hirst and Wilson 2006, forefeet: 16.8 N/kg (give or take 2.1) at 9 m/s, 24.7 (1.4) at 17. At the 11.2 m/s these reach, 19.0. The horses' feet are timed by the same paper,
+    // so this shows that the sum is done as they did it, and is not a second opinion. Plates in the ground measured less: 12.3 to 14.0 (jeb204107).
+    t.that(near.pushed>=169&&near.pushed<=211,$"the greatest push of a leg is {near.pushed} tenths of a newton a kilogram; from racehorses at that speed, 190, give or take 21");
+    t.that(far.loudest>0&&far.loudest*8<near.loudest,"and far off it is fainter");
+    int same=0;for(int i=0;i<near.left.len();i+=1){if(near.left[i]!=near.right[i]){same+=1;}}t.that(same>40000,"the two ears do not hear the same");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}

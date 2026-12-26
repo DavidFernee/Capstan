@@ -1,0 +1,62 @@
+// Water and air against known answers. water_checks short / long: only steps, to count memory.
+struct Tub { World w;Wetside s;Swell sea;Air a; }
+void stepped(Tub t,int steps){for(int i=0;i<steps;i+=1){t.sea.at_step(t.w.ticks,t.w.hz);t.s.afloat(t.w.bodies[1],t.sea,t.a,t.w.hz);t.w.step();}}
+void summed(Tub t){t.s.gather(t.w.bodies[1],t.sea,no_air(),1000000000);}   // as it is now, not half a step on
+Tub tub(Rigid b,Wetside s,Swell sea,int hz){World w=world(hz);int _i=w.add(b);w.rest=false;w.load();return new Tub{w:w,s:s,sea:sea,a:no_air()};}
+void placed(Rigid b,int y,int tilt){b.put(0,y,0);if(tilt!=0){b.turned(F_ONE,0,0,tilt);}}
+int high(Tub t){return f_to_q(t.w.bodies[1].y());}
+// A box half as heavy as water unless told otherwise.
+Tub box_(int hx,int hy,int hz_,int part,int of_,int y,int tilt,int hz){int kg=f_mul(f_mul(8*hx,hy),hz_);Rigid b=solid_block(f_over(kg*part,of_)*1000,hx,hy,hz_);placed(b,y,tilt);return tub(b,box_skin(hx,hy,hz_),swell(1000),hz);}
+// Mean time between rises through a value, s.
+int beat(Tub t,int what,int about,int swings){int seen=0;int first=0;int last=0;int was=asked(t,what)-about;for(int i=0;i<t.w.hz*60&&seen<=swings;i+=1){stepped(t,1);int now=asked(t,what)-about;if(was<0&&now>=0){int at_=(t.w.ticks-1)*Q_ONE+q_div(-was,now-was);if(seen==0){first=at_;}last=at_;seen+=1;}was=now;}return (last-first)/(swings*t.w.hz);}
+int asked(Tub t,int what){Rigid b=t.w.bodies[1];int v=f_to_q(b.m32);if(what==0){v=f_to_q(b.y());}if(what==2){v=f_to_q(b.m21);}watched(b);return v;}
+void watched(Rigid b){b.h1=0;}
+void slowed(Wetside s,int d){s.d1=d;s.d2=d;s.d3=d;s.t1=d;s.t2=d;s.t3=d;}
+int main(){
+    List<Tainted> a=args(1,8,16);Tester t=new Tester{passed:0,failed:0};if(a.len()==1){int n=200;if(a[0]=="long"){n=2000;}Tub s=box_(si(1,1),si(1,2),si(1,1),1,2,0,si(1,10),240);s.sea.wave(si(12,1),si(3,10),0,0);s.a=air();s.s.windage=F_ONE;s.s.form=F_ONE;s.s.rub=si(3,1000);stepped(s,20);stepped(s,n);if(s.w.ticks!=n+20){return 1;}return 0;}
+    // Standing still.
+    Tub s=box_(si(1,1),si(1,2),si(1,1),7,10,si(1,10),0,240);slowed(s.s,F_ONE*2);stepped(s,240*20);t.near(high(s),-qn(2,10),20,"a box seven tenths as heavy as water settles with its middle below the surface by, m");
+    s=box_(si(3,1),si(1,2),si(1,2),1,2,0,si(1,100),240);slowed(s.s,F_ONE);stepped(s,240*60);int lean=q_abs(f_to_q(s.w.bodies[1].m32));t.near(lean,q_sin(HALF_TURN/4),100,"a square log half as heavy as water will not float flat but on its edge: sine of the angle, 45 degrees");
+    // Righting arm of a wall-sided box, leaning 20 degrees: GZ = sin a (GM + BM tan^2 a / 2). 4 m broad, 1 m deep in the water, centre 0.5 m above the keel's 0.5.
+    s=box_(si(5,1),si(1,1),si(2,1),1,2,0,turn_of(20,1),240);summed(s);int an=f_to_q(turn_of(20,1));int bm=q_div(q_int(16),q_int(12));int tn=q_div(q_sin(an),q_cos(an));int gz=q_mul(q_sin(an),bm-qn(1,2)+q_mul(bm,q_mul(tn,tn))/2);
+    t.near(q_div(-f_to_q(s.s.tx),f_to_q(s.s.fy)),gz,50,"righting arm of a box 4 m broad heeled 20 degrees, m");t.near(f_to_q(s.s.fy),q_int(40),50,"and it still puts aside its own weight of water, m3");
+    // Moving in still water.
+    s=box_(si(1,1),si(1,2),si(1,1),1,2,-si(2,100),0,240);s.s.m2=si(6,10);t.near(beat(s,0,0,8),q_mul(2*HALF_TURN,q_sqrt(q_div(qn(16,20),STANDARD_G))),500,"bobbing period with six tenths of its mass of water added, s");
+    int far=0;for(int i=0;i<240*20;i+=1){stepped(s,1);far=q_max(far,q_abs(high(s)));}t.near(far,qn(2,100),3000,"after another twenty seconds of it, no drag, it still goes as far, m");
+    s=box_(si(5,1),si(1,1),si(2,1),1,2,0,turn_of(1,1),240);s.s.i1=si(3,10);int k2=q_mul(qn(13,10),qn(5,3));t.near(beat(s,1,0,6),q_mul(2*HALF_TURN,q_sqrt(q_div(k2,q_mul(STANDARD_G,bm-qn(1,2))))),1500,"rolling period, one degree, with three tenths of its inertia added, s");
+    // A push from outside moves the water she carries too: 1,000 N on 1,000 kg with half as much added, for a second.
+    s=box_(si(1,2),si(1,2),si(1,1),1,2,0,0,240);summed(s);s.s.m1=F_ONE/2;for(int i=0;i<240;i+=1){shoved_(s.w.bodies[1]);stepped(s,1);}t.near(f_to_q(s.w.bodies[1].vx),qn(2,3),200,"speed after a second's push of 1,000 N on 1,000 kg with 500 kg of water added, m/s");
+    // Waves.
+    s=box_(si(5,1),si(1,1),si(2,1),1,2,0,0,240);Wetside fine_=skin();int n=40;for(int i=0;i<=n;i+=1){int x=si(10*i,n)-si(5,1);int _c=fine_.corner_(x,-si(1,1),-si(2,1));_c=fine_.corner_(x,-si(1,1),si(2,1));}for(int i=0;i<n;i+=1){fine_.four(2*i,2*i+2,2*i+3,2*i+1);}
+    s.s=fine_;int l=si(25,1);s.sea.wave(l,si(1,1000),0,0);s.sea.at_time(0);summed(s);int k=q_div(2*HALF_TURN,q_int(25));
+    // Pressure on a flat bottom 1 m down, 10 m long, crest over the middle: B a e^(-kT) 2 sin(kL/2)/k. The depth is from the moving surface, so to first order in the height it is short by k a of itself.
+    int rise=f_to_q(s.s.fy)-q_int(40);t.near(rise*1000,q_mul(4*q_exp(-k),q_div(2*q_sin(k*5),k)),2000,"lift of a small wave on the flat bottom of a box, over its height, m2");
+    s=box_(si(1,2),si(1,4),si(1,2),1,2,0,0,240);s.s.m1=si(5,10);s.s.m2=F_ONE;s.s.m3=si(5,10);slowed(s.s,F_ONE);s.sea.wave(si(200,1),F_ONE,0,0);stepped(s,240*40);int off=0;for(int i=0;i<240*15;i+=1){stepped(s,1);off=q_max(off,q_abs(high(s)-f_to_q(s.sea.surface(s.w.bodies[1].x(),0))));}
+    t.that(off<qn(2,100),$"a small raft on a long swell, 200 m and 2 m high, rides within {q_to(off,1000)} mm of its surface (allowed 20)");
+    // The ship.
+    Hull h=hull_enterprize();Wetside hull=hull_skin(h,60,24,0);Buoyancy known=buoyancy(h,1025,0);World w=world(240);Rigid still=solid_block(si(72000,1),si(65,10),si(15,10),si(22,10));int _i=w.add(still);Swell flat=swell(1025);hull.gather(still,flat,no_air(),1000000000);on_(still);
+    // The same worked out another way: level slices, each the area inside the waterline the lines have at that height.
+    int cube=0;for(int j=0;j<60;j+=1){int y=-h.draft*(2*j+1)/120;int px=0;int pz=0;for(int i=0;i<=400;i+=1){int lo=0;int hi=7168;for(int m=0;m<13;m+=1){int mid=(lo+hi)/2;if(hull_at(h,mid,10240*i/400,1,0).y>y){lo=mid;}else{hi=mid;}}P3 q=hull_at(h,hi,10240*i/400,1,0);if(i>0){cube+=(q.x-px)*(q.z+pz);}px=q.x;pz=q.z;}}
+    int slices=q_div(q_int(cube/60*h.draft/1000),q_int(1000000));t.near(f_to_q(hull.fy),slices,10000,"the Enterprize's lines, up to the line they are drawn to float at, put aside, m3, against a sum of level slices");
+    println($"NOTE: that is {q_to(hull.fy*4,10)*1025/1000} tenths of a tonne of sea water; ship.cap's own sum gives {known.mass/100} and her published weight is 720");
+    // Air.
+    World d=world(480);Rigid ball_=solid_ball(si(27,10000),si(20,1000));int _j=d.add(ball_);ball_.put(0,0,0);Air e=air();falls(d,ball_,e,si(20,1000),480*20);int v=-f_to_q(ball_.vy);int lift=q_mul(e.density,q_mul(HALF_TURN*4/3,qn(8,1000000)));int cd=e.drag_of(q_div(q_mul(q_mul(v,qn(4,100)),q_int(1024)),e.thin));
+    t.near(v,q_sqrt(q_div(2*q_mul(f_to_q(ball_.mass)-lift,STANDARD_G),q_mul3(e.density,cd,q_mul(HALF_TURN,qn(4,10000))))),200,"a table tennis ball falls at last at, m/s, where its drag is its weight");println($"NOTE: Reynolds number {q_to(e.re,1)}, Cd {q_to(e.cd,1000)} thousandths");
+    // One Cd at every speed has an answer in closed form: v = V tanh(g t/V), y = V^2/g ln cosh(g t/V).
+    d=world(480);Rigid iron=solid_ball(si(1,10),si(50,1000));_j=d.add(iron);e=air();e.fixed_=qn(1,2);falls(d,iron,e,si(50,1000),480*3);lift=q_mul(e.density,q_mul(HALF_TURN*4/3,qn(125,1000000)));int g=q_mul(STANDARD_G,Q_ONE-q_div(lift,f_to_q(iron.mass)));int top=q_sqrt(q_div(2*q_mul(f_to_q(iron.mass),g),q_mul3(e.density,qn(1,2),q_mul(HALF_TURN,qn(25,10000)))));
+    int x=q_exp(3*q_div(g,top));int y=q_div(Q_ONE,x);t.near(-f_to_q(iron.vy),q_mul(top,q_div(x-y,x+y)),100,"speed of a 100 g ball after falling three seconds, m/s");t.near(-f_to_q(iron.y()),q_mul(q_div(q_mul(top,top),g),q_ln((x+y)/2)),100,"and how far it has fallen, m");
+    // Very slow and small: Stokes.
+    d=world(480);Rigid bead=solid_ball(si(1,1000000),si(10,1000));_j=d.add(bead);e=air();e.thin=q_mul(e.thin,q_int(4000));e.density=qn(1,10);falls(d,bead,e,si(10,1000),480*2);t.near(q_div(24*Q_ONE,e.re)*0+q_mul(e.cd,e.re),q_int(24),30000,"a creeping ball's drag, Cd times Re, against Stokes");
+    // Thrown: up and along, against the same thrown with a sixteenth of the step.
+    int far1=thrown(120);int far2=thrown(1920);t.near(far1,far2,100,"a cricket ball thrown at 30 m/s and 45 degrees goes, m, at 120 steps a second against 1,920");println($"NOTE: {q_to(thrown_in(120,no_air()),10)} tenths of a metre without air");
+    // A feather and a hammer.
+    d=world(480);Rigid f=feather_body();_j=d.add(f);f.put(0,0,0);Vane vane=feather();int top_=0;int turned_=F_ONE;for(int i=0;i<480*10;i+=1){vane.flutter(f,air(),480);d.step();if(i==480*5){top_=f.y();}if(i>480*5){turned_=f_least(turned_,f.m22);}}int fall=f_to_q(top_-f.y())/5;println($"NOTE: a feather falls at {q_to(fall,1000)} mm a second, never leaning past {f_to(turned_,1000)} thousandths upright");
+    t.that(fall>qn(6,10)&&fall<q_int(2),"a feather's fall is between 0.6 and 2 m/s: flat on it would be 1.1");
+    d=world(480);Rigid one=solid_ball(si(13,10),si(50,1000));Rigid two=feather_body();one.put(0,si(16,10),0);two.put(si(1,2),si(16,10),0);_j=d.add(one);_j=d.add(two);for(int i=0;i<200;i+=1){no_air().on_ball(one,si(50,1000),G_F,480);feather().flutter(two,no_air(),480);d.step();}t.that(one.py==two.py,"with no air a feather and a hammer's weight fall together, to the last bit");
+    println($"water and air: {t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}
+void shoved_(Rigid b){b.push(si(1000,1),0,0);}
+void on_(Rigid b){b.h1=0;}
+void falls(World w,Rigid b,Air a,int r,int steps){for(int i=0;i<steps;i+=1){a.on_ball(b,r,G_F,w.hz);w.step();}}
+int thrown(int hz){return thrown_in(hz,air());}
+int thrown_in(int hz,Air a){World w=world(hz);Rigid b=solid_ball(si(156,1000),si(36,1000));int _i=w.add(b);b.put(0,0,0);int v=q_to_f(q_mul(q_int(30),q_sin(HALF_TURN/4)));b.moving(v,v,0);int x=0;int y=0;for(int i=0;i<hz*10;i+=1){x=b.x();y=b.y();a.on_ball(b,si(36,1000),G_F,hz);w.step();if(b.y()<0){break;}}return f_to_q(x+f_mul(b.x()-x,f_div(y,y-b.y())));}

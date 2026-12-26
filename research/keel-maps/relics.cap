@@ -1,0 +1,176 @@
+// A slouch hat with emu plumes and a bugle, as solid things: shapes worked out in eighths of a millimetre and
+// lit by render/land's sun and sky. Sizes are by eye, from what such things commonly measure. The hat has a
+// plain brass button where a badge would be, on purpose.
+export const int R_FELT=100;export const int R_CLOTH=101;export const int R_LEATHER=102;export const int R_BRASS=103;export const int R_WOOD=104;export const int R_FEATHER=105;export const int R_WOOL=106;export const int R_CORD=107;
+export const int MM8=8;
+const int LIFT=8000;          // the box top stands this far above the ground of its own small world
+
+// Right, up and away, as the camera has them, to the world's x, y, z. The camera looks along (0.8, 0, 0.6).
+export P3 seen_from(int r,int u,int f){return p3((f*8-r*6)/10,u+LIFT,(r*8+f*6)/10);}
+
+export struct Relics { Scene s;
+    // A sheet of nu by nv points; round: the last column joins the first. Normals are taken from its neighbours.
+    void sheet_(List<P3> p,int nu,int nv,bool round,int mat,int rgb){
+        int base=self.s.pos.len()/3;int col=(mat<<24)|((rgb&255)<<16)|(rgb&0xFF00)|((rgb>>16)&255);
+        for(int j=0;j<nv;j+=1){for(int i=0;i<nu;i+=1){P3 a=p[j*nu+i];self.s.pos.push(a.x);self.s.pos.push(a.y);self.s.pos.push(a.z);
+            int i0=i-1;int i1=i+1;if(round){i0=(i+nu-1)%nu;i1=(i+1)%nu;}else{i0=m_max(i0,0);i1=m_min(i1,nu-1);}
+            P3 u=p_unit(p_sub(p[j*nu+i1],p[j*nu+i0]));P3 v=p_unit(p_sub(p[m_min(j+1,nv-1)*nu+i],p[m_max(j-1,0)*nu+i]));P3 n=p_unit(p3((u.y*v.z-u.z*v.y)/16384,(u.z*v.x-u.x*v.z)/16384,(u.x*v.y-u.y*v.x)/16384));
+            if(n.x==0&&n.y==0&&n.z==0){n=p3(0,16384,0);}self.s.nor.push(n.x);self.s.nor.push(n.y);self.s.nor.push(n.z);self.s.col.push(col);self.s.tex.push(0);
+            self.s.lo=p3(m_min(self.s.lo.x,a.x),m_min(self.s.lo.y,a.y),m_min(self.s.lo.z,a.z));self.s.hi=p3(m_max(self.s.hi.x,a.x),m_max(self.s.hi.y,a.y),m_max(self.s.hi.z,a.z));}}
+        int last=nu;if(!round){last=nu-1;}
+        for(int j=0;j+1<nv;j+=1){for(int i=0;i<last;i+=1){int k=(i+1)%nu;int a=base+j*nu+i;int b=base+j*nu+k;int c=base+(j+1)*nu+k;int d=base+(j+1)*nu+i;self.s.tri.push(a);self.s.tri.push(b);self.s.tri.push(c);self.s.tri.push(a);self.s.tri.push(c);self.s.tri.push(d);}}
+    }
+    // A round body along a path, of a radius given at every point.
+    void pipe(List<P3> q,List<int> r,int sides,int mat,int rgb){
+        int n=q.len();List<P3> out_=new List<P3>();P3 side=p3(0,0,0);
+        for(int i=0;i<n;i+=1){P3 t=p_unit(p_sub(q[m_min(i+1,n-1)],q[m_max(i-1,0)]));if(i==0){P3 up=p3(0,16384,0);if(m_abs(t.y)>12000){up=p3(16384,0,0);}side=p_unit(p3((t.y*up.z-t.z*up.y)/16384,(t.z*up.x-t.x*up.z)/16384,(t.x*up.y-t.y*up.x)/16384));}
+            int along=(side.x*t.x+side.y*t.y+side.z*t.z)/16384;side=p_unit(p3(side.x-t.x*along/16384,side.y-t.y*along/16384,side.z-t.z*along/16384));P3 v=p3((t.y*side.z-t.z*side.y)/16384,(t.z*side.x-t.x*side.z)/16384,(t.x*side.y-t.y*side.x)/16384);
+            for(int k=0;k<sides;k+=1){int c=r[i]*m_cos(k*4096/sides)/16384;int d=r[i]*m_sin(k*4096/sides)/16384;out_.push(p_add(q[i],(side.x*c+v.x*d)/16384,(side.y*c+v.y*d)/16384,(side.z*c+v.z*d)/16384));}}
+        self.sheet_(out_,sides,n,true,mat,rgb);
+    }
+    // A block with worn, rounded edges.
+    void block_(int r0,int r1,int u0,int u1,int f0,int f1,int edge,int mat,int rgb){
+        List<P3> p=new List<P3>();List<int> in_=nums("100 100 38 38 0 0 0 0 38 38 100 100 ");List<int> up=nums("0 0 0 0 38 38 62 62 100 100 100 100 ");
+        int nu=40;for(int j=0;j<12;j+=1){int shrink=0;int y=u0;if(j<2){shrink=(r1-r0);y=u0;}else if(j<6){shrink=edge*in_[j]/100;y=u0+edge*(100-in_[j]-0)/100;if(j<4){y=u0+edge*20/100;}}else if(j<10){shrink=edge*in_[j]/100;y=u1-edge*(100-in_[j])/100;if(j>=8){y=u1-edge*20/100;}}else{shrink=(r1-r0);y=u1;}
+            for(int i=0;i<nu;i+=1){int side=i/10;int k=i%10;int r=r0;int f=f0;int hr=(r1-r0)/2;int hf=(f1-f0)/2;int cr=(r0+r1)/2;int cf=(f0+f1)/2;int c=m_min(edge,m_min(hr,hf));
+                int a=side*1024+m_max(k-7,0)*341;int dr=m_cos(a);int df=m_sin(a);
+                // straight run along a side, then the corner's quarter turn
+                int ex=hr-c;int ey=hf-c;int sx=1;int sy=1;int t=m_min(k,7);
+                if(side==0){sx=1;r=cr+ex;f=cf-ey+2*ey*t/7;}if(side==1){r=cr+ex-2*ex*t/7;f=cf+ey;}if(side==2){r=cr-ex;f=cf+ey-2*ey*t/7;}if(side==3){r=cr-ex+2*ex*t/7;f=cf-ey;}
+                r+=c*dr/16384;f+=c*df/16384;int lr=m_min(shrink,hr);int lf=m_min(shrink,hf);if(r>cr){r=m_max(r-lr,cr);}else{r=m_min(r+lr,cr);}if(f>cf){f=m_max(f-lf,cf);}else{f=m_min(f+lf,cf);}p.push(seen_from(r,y,f));}}
+        self.sheet_(p,nu,12,true,mat,rgb);
+    }
+}
+export Relics relics(){return new Relics{s:new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(MAX_POS,MAX_POS,MAX_POS),hi:p3(-MAX_POS,-MAX_POS,-MAX_POS)}};}
+int ease(int x,int lo,int hi){int t=m_clamp((x-lo)*1000/(hi-lo),0,1000);return t*t/1000*(3000-2*t)/1000;}
+
+// ---- the hat. a: 0 at the wearer's left, a quarter turn at the front (towards the camera), in 4096ths. All mm.
+struct Hat { int cr;int cu;int cf;int turn;
+    P3 at_(int side,int up,int front){int c=m_cos(self.turn);int s=m_sin(self.turn);int r=(side*c-front*s)/16384;int f=-(side*s+front*c)/16384;return seen_from(self.cr*8+r,self.cu*8+up,self.cf*8+f);}
+    int wall(int a,bool long_way){int k=632;if(long_way){k=770;}return k;}      // half breadth and half length at the band, eighths of a mm
+    // Crown at height h (eighths) and bearing a.
+    P3 crown(int a,int h,int out_){int full=952;int taper=1000-h*215/full;int c=m_cos(a);int s=m_sin(a);
+        // the pinch either side of the front
+        int pinch=0;if(s>0){int d=m_abs(m_abs(a-1024)-330);pinch=(1000-ease(d,0,330))*ease(h,240,700)/1000*165/1000;}
+        return self.at_((632*taper/1000+out_-pinch)*c/16384,h,(770*taper/1000+out_-pinch/3)*s/16384);}
+    // How high the crown stands at each bearing: two peaks at the sides, low at the front and a little less so behind.
+    int top_(int a){int front=m_abs(a-1024);int back_=m_abs(a-3072);return 880-(1000-ease(front,0,620))*120/1000-(1000-ease(back_,0,760))*70/1000;}
+    int lean(int a){int b=a;if(b>2048){b-=4096;}return 1000-ease(m_abs(b),360,820);}       // 1000 where the brim is turned up
+    // The brim, so many eighths out from the crown.
+    P3 brim(int a,int out_,int off_){int c=m_cos(a);int s=m_sin(a);int w=self.lean(a);int hinge=90;int flat_=m_min(out_,hinge);int rest=out_-flat_;int tip=w*1090/1000;int reach=flat_+rest*m_cos(tip)/16384;int up=rest*m_sin(tip)/16384;
+        // it dips fore and aft and curls a little at its edge
+        int dip=26+c*c/16384*70/16384*(1000-w)/1000+rest*rest/9000*(1000-w)/1000;
+        return self.at_((632+reach-off_*w/1000)*c/16384,dip+up+off_*(1000-w)/1000,(770+reach-off_*w/1000)*s/16384);}
+}
+export void put_hat(Relics o,int cr,int cu,int cf,int turn_){
+    Hat h=new Hat{cr:cr,cu:cu,cf:cf,turn:turn_};int n=128;List<P3> p=new List<P3>();
+    // crown: a wall that leans in, a soft shoulder, and a top that sinks along its middle, so that from the front it dips between two peaks
+    for(int j=0;j<=20;j+=1){for(int i=0;i<n;i+=1){int a=i*32;p.push(h.crown(a,j*h.top_(a)*66/2000,0));}}
+    for(int j=1;j<=12;j+=1){int t=j*85;for(int i=0;i<n;i+=1){int a=i*32;int k=h.top_(a);p.push(h.crown(a,k*66/100+k*34/100*m_sin(t)/16384,-(250-250*m_cos(t)/16384)));}}
+    for(int j=1;j<=22;j+=1){for(int i=0;i<n;i+=1){int a=i*32;int k=1000-j*1000/22;int c=m_cos(a);int g=m_sin(a);int in_=1000-h.top_(a)*215/952;int x=(632*in_/1000-250)*k/1000*c/16384;int z=(770*in_/1000-250)*k/1000*g/16384;
+        int near=1000-ease(m_abs(x),0,430);int deep=near*140/1000;int hold=k*k/1000*k/1000;p.push(h.at_(x,(h.top_(a)*hold+(872-deep)*(1000-hold))/1000,z));}}
+    // the crease runs out through the shoulder at front and back
+    o.sheet_(p,n,21+12+22,true,R_FELT,0x8B7A55);
+    p=new List<P3>();for(int j=0;j<=20;j+=1){for(int i=0;i<n;i+=1){p.push(h.brim(i*32,j*650/20-8,0));}}o.sheet_(p,n,21,true,R_FELT,0x8B7A55);
+    List<P3> edge=new List<P3>();List<int> thin=new List<int>();for(int i=0;i<=n;i+=1){edge.push(h.brim(i%n*32,642,0));thin.push(13);}o.pipe(edge,thin,8,R_FELT,0x6E5F40);
+    // puggaree, four folds
+    p=new List<P3>();for(int j=0;j<=32;j+=1){int up=30+j*235/32;int k=j%8;int fold=13+m_sin(k*256)*(7+j/8*2)/16384;if(j==0||j==32){fold=0;}for(int i=0;i<n;i+=1){p.push(h.crown(i*32,up+m_sin(i*32+900)*8/16384,fold+6));}}o.sheet_(p,n,33,true,R_CLOTH,0xA3946C);
+    // chin strap, round the front of the crown and lying on the brim
+    p=new List<P3>();for(int j=0;j<4;j+=1){for(int i=0;i<=60;i+=1){int a=560+i*30;int out_=60+m_sin(i*34)*110/16384+j*34;int lift=10;if(j==1||j==2){lift=17;}p.push(h.brim(a,out_,lift));}}o.sheet_(p,61,4,false,R_LEATHER,0x4A2F1D);
+    // the button that holds the brim up
+    P3 b=h.brim(4040,430,-14);List<P3> q=new List<P3>();List<int> r=new List<int>();P3 c=h.brim(4040,430,-34);for(int i=0;i<7;i+=1){q.push(p_mix(b,c,i,6));r.push(44*m_cos(i*170)/16384+1);}o.pipe(q,r,18,R_BRASS,0xB98A3C);
+    // emu plumes behind the turned-up brim
+    for(int k=0;k<6;k+=1){P3 root=h.crown(4096-170+k*50,210,70);P3 way=h.at_(840+k*170,1330+k*(-130)+dice(k,3)/8,-160-k*150+dice(k,9)/6);List<P3> spine=new List<P3>();
+        for(int i=0;i<=40;i+=1){P3 m=p_mix(root,way,i,40);int bow=m_sin(i*51)*260/16384;int fall=i*i*(260+k*50)/1600;spine.push(p3(m.x,m.y+bow*2-fall,m.z));}
+        List<int> fine=new List<int>();for(int i=0;i<=40;i+=1){fine.push(m_max(9-i/6,3));}o.pipe(spine,fine,5,R_FEATHER,0x5A4938);
+        for(int i=5;i<330;i+=1){int s=i*40/330;P3 a=p_mix(spine[s],spine[m_min(s+1,40)],i*40%330,330);P3 t=p_unit(p_sub(spine[m_min(s+2,40)],spine[m_max(s-1,0)]));int side=1;if(i%2==1){side=-1;}
+            int spin=dice(i,k)*4;int l=(330+dice(i,k+20)/5)*(1150-s*18)/1000;P3 out_=p_unit(p3(t.z*side+m_cos(spin)/3,m_sin(spin)/3-2500,-t.x*side+m_sin(spin+700)/3));
+            List<P3> strand=new List<P3>();int tone=0x5B4735;int d=dice(i,k+50);if(d>420){tone=0x7E674C;}if(d>800){tone=0xA58B66;}
+            for(int e=0;e<2;e+=1){for(int g=0;g<=7;g+=1){int far=l*g/7;int along=far*105/100;int drop=far*far/520;int wide=(7-g)*7/7+2;P3 v=p3(a.x+out_.x*far/16384+t.x*along/16384,a.y+out_.y*far/16384+t.y*along/16384-drop,a.z+out_.z*far/16384+t.z*along/16384);if(e==1){v=p_add(v,t.x*wide/16384,t.y*wide/16384+wide/3,t.z*wide/16384);}strand.push(v);}}
+            o.sheet_(strand,8,2,false,R_FEATHER,tone);}}
+}
+
+// ---- the bugle, in its own plane: x along it, y up it, z out of it, mm. Leaning back.
+struct Horn { int cr;int cu;int cf;int swing;int lean;int roll;
+    P3 at_(int x0,int y0,int z){int x=(x0*m_cos(self.roll)-y0*m_sin(self.roll))/16384;int y=(x0*m_sin(self.roll)+y0*m_cos(self.roll))/16384;int u=(y*m_cos(self.lean)+z*m_sin(self.lean))/16384;int b=(y*m_sin(self.lean)-z*m_cos(self.lean))/16384;int r=(x*m_cos(self.swing)-b*m_sin(self.swing))/16384;int f=(x*m_sin(self.swing)+b*m_cos(self.swing))/16384;return seen_from(self.cr*8+r,self.cu*8+u,self.cf*8+f);}
+}
+export void put_bugle(Relics o,int cr,int cu,int cf,int swing,int lean,int roll){
+    Horn h=new Horn{cr:cr,cu:cu,cf:cf,swing:swing,lean:lean,roll:roll};List<P3> q=new List<P3>();List<int> r=new List<int>();
+    // mouthpipe, out along the top
+    for(int i=0;i<=30;i+=1){q.push(h.at_((-150+i*8)*8,46*8,7*8));r.push(40+i/3);}
+    for(int i=1;i<=24;i+=1){int a=i*2048/24;q.push(h.at_((90*8)+44*8*m_sin(a)/16384,2*8+44*8*m_cos(a)/16384,(7-i*7/24)*8));r.push(50+i/6);}
+    for(int i=1;i<=24;i+=1){q.push(h.at_((90-i*8)*8,-42*8,0-i*8*3/24));r.push(54+i/4);}
+    for(int i=1;i<=24;i+=1){int a=2048+i*2048/24;q.push(h.at_((-102*8)+30*8*m_sin(a)/16384,-12*8+30*8*m_cos(a)/16384,(-3-i*4/24)*8));r.push(60+i/3);}
+    // and the bell, opening as it goes
+    for(int i=1;i<=56;i+=1){int x=-102+i*5;int g=68+i*70/56;if(i>26){int d=i-26;g+=d*d*d*265/27000;}q.push(h.at_(x*8,18*8-i*8*6/56,-7*8+i*8*4/56));r.push(g);}
+    o.pipe(q,r,36,R_BRASS,0xB8893E);
+    // rolled rim of the bell
+    List<P3> rim=new List<P3>();List<int> t=new List<int>();int big=r[r.len()-1];for(int i=0;i<=48;i+=1){int a=(i%48)*4096/48;rim.push(h.at_(178*8,12*8+big*m_cos(a)/16384,-3*8+big*m_sin(a)/16384));t.push(15);}o.pipe(rim,t,10,R_BRASS,0xC4964A);
+    // mouthpiece, ferrules and stays
+    q=new List<P3>();r=new List<int>();List<int> cup=nums("96 104 100 84 60 46 42 44 ");for(int i=0;i<8;i+=1){q.push(h.at_((-190+i*6)*8,46*8,7*8));r.push(cup[i]);}o.pipe(q,r,24,R_BRASS,0xC9A05A);
+    for(int k=0;k<5;k+=1){List<int> fx=nums("-140 60 60 -80 -60 ");List<int> fy=nums("46 46 -42 -42 18 ");List<int> fz=nums("7 7 0 -2 -7 ");List<int> fr=nums("50 58 64 70 88 ");q=new List<P3>();r=new List<int>();for(int i=0;i<=6;i+=1){q.push(h.at_((fx[k]+i*3)*8,fy[k]*8,fz[k]*8));int e=0;if(i>0&&i<6){e=9;}if(i==3){e=14;}r.push(fr[k]+e);}o.pipe(q,r,24,R_BRASS,0xC9A05A);}
+    for(int k=0;k<2;k+=1){int x=(-62+k*128)*8;q=new List<P3>();r=new List<int>();for(int i=0;i<=8;i+=1){q.push(h.at_(x,(46-i*11)*8,(3-i)*8));r.push(16);}o.pipe(q,r,10,R_BRASS,0xB8893E);}
+    // the cord, two strands laid together, wound on and hanging
+    for(int w=0;w<2;w+=1){q=new List<P3>();r=new List<int>();List<P3> c=new List<P3>();List<int> x=nums("-60 -58 -40 -10 20 40 30 0 -30 -62 -84 -96 -88 ");List<int> y=nums("60 40 -10 -62 -72 -46 -30 -58 -84 -90 -86 -92 -96 ");List<int> z=nums("16 26 26 22 26 20 14 24 30 40 62 84 100 ");for(int i=0;i<13;i+=1){c.push(h.at_(x[i]*8,y[i]*8,z[i]*8));}
+        List<P3> path_=smooth_path(c,16);for(int i=0;i<path_.len();i+=1){int a=i*430+w*2048;q.push(p_add(path_[i],m_cos(a)*13/16384,m_max(m_sin(a),-9000)*13/16384,m_sin(a)*8/16384));r.push(15);}o.pipe(q,r,8,R_CORD,0x5C5A3C);
+        P3 e=path_[path_.len()-1];for(int i=0;i<34;i+=1){int a=dice(i,w)*4;q=new List<P3>();r=new List<int>();for(int j=0;j<=5;j+=1){q.push(p_add(e,m_cos(a)*j*5/16384-j*30+w*40,-j*4+dice(i,4)/60,m_sin(a)*j*6/16384-j*30+w*50));r.push(5);}o.pipe(q,r,4,R_CORD,0x6A6545);}}
+}
+// An ammunition box of deal, and a folded blanket.
+export void put_box(Relics o){
+    for(int k=0;k<4;k+=1){o.block_(-5200,5200,-150-dice(k,2)/200,-4+dice(k,1)/300,-1400+k*760,-1400+k*760+742,26,R_WOOD,0x7C6446);}
+    o.block_(-5150,5150,-2600,-168,-1350,-1210,22,R_WOOD,0x6E583D);
+}
+export void put_blanket(Relics o,int cr,int cf,int wide){
+    for(int k=0;k<3;k+=1){o.block_((cr-wide/2)*8+k*30,(cr+wide/2)*8-k*22,k*150,k*150+158,(cf-70)*8+k*36,(cf+80)*8,74,R_WOOL,0x6A6450);}
+}
+
+// ---- seeing them ------------------------------------------------------------------------------
+export struct Still { Field f;List<int> r;List<int> g;List<int> b;List<int> part;
+    int tex_(int x,int z,int size){return self.f.noise.at_(x,z,size)-500;}
+    void lit(int t,P3 p,P3 d){Field f=self.f;Scene s=f.s;int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];
+        int ax=s.pos[a*3];int ay=s.pos[a*3+1];int az=s.pos[a*3+2];int ux=s.pos[b*3]-ax;int uy=s.pos[b*3+1]-ay;int uz=s.pos[b*3+2]-az;int vx=s.pos[c*3]-ax;int vy=s.pos[c*3+1]-ay;int vz=s.pos[c*3+2]-az;int qx=p.x-ax;int qy=p.y-ay;int qz=p.z-az;
+        int uu=ux*ux+uy*uy+uz*uz;int uv=ux*vx+uy*vy+uz*vz;int vv=vx*vx+vy*vy+vz*vz;int qu=qx*ux+qy*uy+qz*uz;int qv=qx*vx+qy*vy+qz*vz;int det=uu*vv-uv*uv;int wb=0;int wc=0;if(det>0){wb=m_clamp((vv*qu-uv*qv)*1024/det,0,1024);wc=m_clamp((uu*qv-uv*qu)*1024/det,0,1024-wb);}int wa=1024-wb-wc;
+        P3 n=f.root.unit(s.nor[a*3]*wa+s.nor[b*3]*wb+s.nor[c*3]*wc,s.nor[a*3+1]*wa+s.nor[b*3+1]*wb+s.nor[c*3+1]*wc,s.nor[a*3+2]*wa+s.nor[b*3+2]*wb+s.nor[c*3+2]*wc);
+        int col=s.col[a];int mat=(col>>24)&255;int cr=f.lin[col&255];int cg=f.lin[(col>>8)&255];int cb=f.lin[(col>>16)&255];int nv=-(n.x*d.x+n.y*d.y+n.z*d.z)/16384;if(nv<0){n=p3(-n.x,-n.y,-n.z);nv=-nv;}
+        // the grain of each stuff: how it tips the light, and how its colour varies
+        int k=1000;int tip=0;int fine=30;int u=p.x+p.y/2;int v=p.z+p.y;
+        if(mat==R_FELT){tip=2600;fine=18;k=1000+self.tex_(u,v,1300)*26/100+self.tex_(u+70,v,300)*8/100+self.tex_(u,v+9,26)*20/100;}
+        if(mat==R_CLOTH){tip=4200;fine=20;k=1000+self.tex_(u,v,600)*20/100;int weave=(p.y/9+(p.x-p.z)/9)%2;k=k*(960+weave*60)/1000;}
+        if(mat==R_LEATHER){tip=3000;fine=40;k=1000+self.tex_(u,v,300)*50/100;}
+        if(mat==R_WOOL){tip=9000;fine=44;k=1000+self.tex_(u,v,500)*24/100+self.tex_(u,v+7,40)*40/100;}
+        if(mat==R_CORD){tip=5000;fine=16;}
+        if(mat==R_WOOD){int across=(p.x*8+p.z*6)/10;int along=(p.z*8-p.x*6)/10;int down=p.y*3;int ring=self.tex_(along/14+across/9,across*3+down,520);int grain=self.tex_(along/22,across*4+down*2,120);int hair_=self.tex_(along/30,across*9+down*5,90);k=940+ring*52/100+grain*46/100+hair_*34/100;tip=3600;fine=60;int stain=self.tex_(along/3+900,across+down/3,2600);if(stain<-60){k=k*(1000+(stain+60)*9/10)/1000;}int g=(grain+hair_)*9;n=f.root.unit(n.x+g*8/10,n.y,n.z+g*6/10);}
+        if(mat==R_BRASS){tip=420;fine=90;k=1000;}
+        if(tip>0&&mat!=R_BRASS){int gx=self.tex_(u+fine/3,v,fine)-self.tex_(u-fine/3,v,fine);int gz=self.tex_(u,v+fine/3,fine)-self.tex_(u,v-fine/3,fine);n=f.root.unit(n.x+gx*tip/1000,n.y+(gx+gz)*tip/2400,n.z+gz*tip/1000);}
+        if(mat==R_BRASS){int gx=self.tex_(u,v,700);int gz=self.tex_(u+4000,v,460);n=f.root.unit(n.x+gx*3/2,n.y+gz*3/2,n.z+(gx-gz));}
+        Day y=f.d;P3 q=y.sun;int nl=(n.x*q.x+n.y*q.y+n.z*q.z)/16384;int clear_=26;if(mat==R_WOOD){clear_=190;}if(mat==R_FEATHER){clear_=0;}int sh=f.seen(f.sun,p_add(p,n.x*clear_/16384,n.y*clear_/16384,n.z*clear_/16384),n,true);int wrap=m_max(nl,0);if(mat==R_FEATHER){wrap=m_max((nl+6000)*16384/22384,0)*8/10;}
+        f.foot=60;f.bathed(p,n,true);int ir=f.r;int ig=f.g;int ib=f.b;int nr=cr*k/1000;int ng=cg*k/1000;int nb=cb*k/1000;
+        int lr=y.sr*wrap/16384*sh/256;int lg=y.sg*wrap/16384*sh/256;int lb=y.sb*wrap/16384*sh/256;
+        P3 h=f.root.unit(q.x-d.x,q.y-d.y,q.z-d.z);int nh=m_max((n.x*h.x+n.y*h.y+n.z*h.z)/16384,0);
+        if(mat==R_BRASS){ // old brass, handled: it shows the sky and the plain, dimly, in its own colour, under a film of tarnish
+            int m2=2*nv;P3 m=p3(d.x+m2*n.x/16384,d.y+m2*n.y/16384,d.z+m2*n.z/16384);int er=0;int eg=0;int eb=0;f.sky_of(m.x,m_max(m.y,0),m.z);er=f.r;eg=f.g;eb=f.b;
+            if(m.y<600){int w=m_clamp((600-m.y)*1000/1500,0,1000);int e=y.earth;int gr=f.lin[(e>>16)&255]*(y.sr*m_max(q.y,900)/16384+y.zr)/4096;int gg=f.lin[(e>>8)&255]*(y.sg*m_max(q.y,900)/16384+y.zg)/4096;int gb=f.lin[e&255]*(y.sb*m_max(q.y,900)/16384+y.zb)/4096;er+=(gr-er)*w/1000;eg+=(gg-eg)*w/1000;eb+=(gb-eb)*w/1000;}
+            int open=m_clamp((ir+ig+ib)*1000/m_max(y.zr+y.zg+y.zb,1),130,1000);int film=m_clamp(420+self.tex_(u,v,520)*8/10+self.tex_(u,v+99,130)*5/10,90,860);int k2=16384-nv;k2=k2*k2/16384;k2=k2*k2/16384;
+            int sp=nh;for(int i=0;i<6;i+=1){sp=sp*sp/16384;}int wide=nh;for(int i=0;i<3;i+=1){wide=wide*wide/16384;}int shine=(sp*5/2+wide*4/10)*sh/256;
+            int fr=nr+(4096-nr)*k2/16384;int fg=ng+(4096-ng)*k2/16384;int fb=nb+(4096-nb)*k2/16384;
+            int mr=(er*open/1000+y.sr*shine/16384)*fr/4096;int mg=(eg*open/1000+y.sg*shine/16384)*fg/4096;int mb=(eb*open/1000+y.sb*shine/16384)*fb/4096;
+            int tr=f.lin[0x5C]*(lr+ir)/4096;int tg=f.lin[0x45]*(lg+ig)/4096;int tb=f.lin[0x26]*(lb+ib)/4096;f.r=mr+(tr-mr)*film/1000;f.g=mg+(tg-mg)*film/1000;f.b=mb+(tb-mb)*film/1000;return;}
+        int gloss=30;int tight=3;if(mat==R_LEATHER){gloss=230;tight=4;}if(mat==R_WOOD){gloss=60;}if(mat==R_FEATHER){gloss=170;tight=3;}int sp=nh;for(int i=0;i<tight;i+=1){sp=sp*sp/16384;}sp=sp*gloss/1000*sh/256;if(nl<=0){sp=0;}
+        // nap: felt, wool and feather brighten where the eye skims them
+        int e=16384-nv;e=e*e/16384;e=e*e/16384;int nap=0;if(mat==R_FELT||mat==R_WOOL||mat==R_CLOTH){nap=e*m_max(nl+5000,0)/21384*sh/256*24/100;}
+        f.r=nr*(lr+ir)/4096+y.sr*(sp+nap*nr/3000)/16384;f.g=ng*(lg+ig)/4096+y.sg*(sp+nap*ng/3000)/16384;f.b=nb*(lb+ib)/4096+y.sb*(sp+nap*nb/3000)/16384;
+    }
+    // Laid over a finished picture, by how much of each pixel they cover.
+    void over(Pixmap pm,Lens want){int w=want.w;int h=want.h;Lens fine=new Lens{eye:want.eye,right:want.right,up:want.up,ahead:want.ahead,w:w*3,h:h*3,focal:want.focal*3,flat:false,wide:0,mirror:false};Sight v=sight(self.f.s,fine);
+        for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int n=0;int r=0;int g=0;int b=0;int first=v.which[(y*3+1)*w*3+x*3+1];bool same=true;for(int i=0;i<9;i+=1){if(v.which[(y*3+i/3)*w*3+x*3+i%3]!=first){same=false;}}
+            for(int i=0;i<9;i+=1){if(same&&i!=0&&i!=4&&i!=8&&i!=2&&i!=6){continue;}int xx=x*3+i%3;int yy=y*3+i/3;int at_=yy*w*3+xx;int t=v.which[at_];if(t<0){continue;}P3 e=ray(fine,xx,yy);int z=distance_at(v,at_);P3 p=p3(want.eye.x+e.x*(z*16)/EYE/16,want.eye.y+e.y*(z*16)/EYE/16,want.eye.z+e.z*(z*16)/EYE/16);P3 d=self.f.root.unit(e.x/64,e.y/64,e.z/64);self.lit(t,p,d);r+=self.f.shown(self.f.r);g+=self.f.shown(self.f.g);b+=self.f.shown(self.f.b);n+=1;}
+            if(n==0){continue;}int all=9;if(same){all=n;}int o=pm.px[y*w+x];r=(r+((o>>16)&255)*(all-n))/all;g=(g+((o>>8)&255)*(all-n))/all;b=(b+(o&255)*(all-n))/all;pm.px[y*w+x]=(255<<24)|(r<<16)|(g<<8)|b;}}
+    }
+}
+export Still still(Field f){return new Still{f:f,r:new List<int>(),g:new List<int>(),b:new List<int>(),part:new List<int>()};}
+
+// The print: most of the colour gone, warm in the lights and brown in the darks, corners down, a little grain.
+export void printed(Pixmap pm,int keep){int w=pm.w;int h=pm.h;for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int i=y*w+x;int p=pm.px[i];int r=(p>>16)&255;int g=(p>>8)&255;int b=p&255;int l=(r*30+g*59+b*11)/100;
+    int c=l;c=c+(c-118)*(255-c)*c/(160*1000);c=m_clamp(c,0,255);int tr=22+c*226/255;int tg=17+c*207/255;int tb=13+c*166/255;r=tr+(r-l)*keep/100;g=tg+(g-l)*keep/100;b=tb+(b-l)*keep/100;
+    int ex=(x*2-w)*1000/w;int ey=(y*2-h)*1000/h;int dark=1000-(ex*ex+ey*ey)/1000*20/100;int grain=(dice(x,y)+dice(x+7,y+3)-1023)*5/1023+(dice(x/2,y/2+99)-511)*3/511;
+    pm.px[i]=(255<<24)|(m_clamp(r*dark/1000+grain,0,255)<<16)|(m_clamp(g*dark/1000+grain,0,255)<<8)|m_clamp(b*dark/1000+grain,0,255);}}}

@@ -137,6 +137,8 @@ export int drift(int x,int z,int size){
 }
 int speck(int i,int j){int h=((i&0xFFFFF)*374761+(j&0xFFFFF)*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=((h^(h>>11))*65599)&0x3FFFFFFF;return (h>>7)%1001;}
 export Lamp lamp(Scene s,P3 way,int n){P3 mid=p_mix(s.lo,s.hi,1,2);int across=m_len(p_sub(s.hi,s.lo))*104/100;P3 eye=p3(mid.x+way.x*(across/16)/1024,mid.y+way.y*(across/16)/1024,mid.z+way.z*(across/16)/1024);return new Lamp{way:way,map:sight(s,flat_lens(eye,mid,across,n,n)),size:n};}
+// The same, but sharp over only so many mm round one place, for a scene too long for one map. Whatever stands between that and the light still counts; past it nothing is in shadow.
+export Lamp lamp_on(Scene s,P3 way,int n,P3 mid,int across){int back=m_len(p_sub(s.hi,s.lo))+m_len(p_sub(mid,s.lo));P3 eye=p3(mid.x+way.x*(back/16)/1024,mid.y+way.y*(back/16)/1024,mid.z+way.z*(back/16)/1024);return new Lamp{way:way,map:sight(s,flat_lens(eye,mid,across,n,n)),size:n};}
 export Studio studio(Scene s,Weather w){
     List<Lamp> l=new List<Lamp>();for(int i=0;i<SKIES;i+=1){int y=16384*(2*i+1)/(2*SKIES);int out_=m_isqrt(16384*16384-y*y);int a=i*1565+200;l.push(lamp(s,p3(out_*m_cos(a)/16384,y,out_*m_sin(a)/16384),SKY_MAP));}   // spread evenly over the sky by the golden angle
     List<int> tone=new List<int>();for(int i=0;i<8192;i+=1){tone.push(tone_of(i));}Hue sun=hue_of(w.sun_rgb);sun.r=sun.r*21/10;sun.g=sun.g*21/10;sun.b=sun.b*21/10;Studio st=new Studio{s:s,sky:w,sun:lamp(s,w.sun,SUN_MAP),skies:l,high:hue_of(w.high),low:hue_of(w.low),sunlight:sun,root:roots(),sea:sea(w.wind,w.towards),mirrored:new List<int>(),tone:tone,dome:new List<int>(),h1:hue_of(0),h2:hue_of(0),h3:hue_of(0),was:p3(0,0,0),was_n:p3(0,0,0),was_open:0,run_:0};st.paint_dome();return st;

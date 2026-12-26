@@ -1,0 +1,87 @@
+// Keel physics: rolling. Draws the two made-up vehicles of programs/rigs.cap, their tyres as they are pressed and their tracks link by link, and
+// rough ground. Like show.cap, ten times life: a unit is 0.1 mm. The physics does not know this file exists.
+//
+//   drawn(soup,v,kind);                  0 the truck, 1 the tracked vehicle
+//   Soup g=land_drawn(land);             the ground, in the same triangles the wheels feel
+//
+// Nothing here is drawn under the ground: programs/drawn_checks.cap looks at every corner, edge and face.
+export P3 on_it(Rigid b,int x,int y,int z){b.arm(x,y,z);return shown(b.x()+b.h1,b.y()+b.h2,b.z()+b.h3);}
+// A box in a body's own axes, its top drawn in at the front and the back: hundredths of a metre.
+void cab(Soup s,Rigid b,int rgb,int x0,int x1,int y0,int y1,int z,int front,int back,int inn){List<P3> p=new List<P3>();for(int i=0;i<8;i+=1){int x=x0;int y=y0;int w=-z;if((i&1)!=0){x=x1;}if((i&4)!=0){w=z;}if((i&2)!=0){y=y1;if((i&1)==0){x+=front;}else{x-=back;}if(w<0){w+=inn;}else{w-=inn;}}p.push(on_it(b,si(x,100),si(y,100),si(w,100)));}
+    six(s,rgb,p,0,4,6,2);six(s,rgb,p,5,1,3,7);six(s,rgb,p,2,6,7,3);six(s,rgb,p,0,1,5,4);six(s,rgb,p,1,0,2,3);six(s,rgb,p,4,5,7,6);}
+void six(Soup s,int rgb,List<P3> p,int a,int b,int c,int d){quad(s,0,PAINT,rgb,p[a],p[b],p[c],p[d],0,0,0,0);}
+export void drawn(Soup s,Vehicle v,int kind){Rigid h=v.w.bodies[v.hull];
+    if(kind==0){int body=0xB5342A;cab(s,h,0x2B3035,-205,205,-38,-24,62,0,0,0);cab(s,h,body,-205,-85,-24,18,72,14,0,4);cab(s,h,body,-85,40,-24,22,76,0,0,0);cab(s,h,0x1B2A33,-84,38,22,74,72,38,12,12);cab(s,h,body,-46,28,74,79,58,3,3,3);cab(s,h,body,40,205,-24,-18,76,0,0,0);
+        for(int k=-1;k<=1;k+=2){int a=73*k;int o=77*k;cab_side(s,h,body,40,205,-18,16,a,o);}cab_side2(s,h,body,40,45);cab_side2(s,h,body,200,205);for(int k=-1;k<=1;k+=2){ball(s,PAINT,0xF2EBD2,on_it(h,si(-203,100),si(2,100),si(52*k,100)),900,900,900);}}
+    else{cab(s,h,0xC98A1B,-240,235,-30,20,62,30,12,0);cab(s,h,0xC98A1B,-245,240,22,42,90,25,10,4);cab(s,h,0xC98A1B,-262,255,20,24,129,0,0,0);cab(s,h,0x2B3035,-232,-226,24,36,20,0,0,0);for(int k=-1;k<=1;k+=2){ball(s,PAINT,0xF2EBD2,on_it(h,-si(236,100),si(33,100),si(60*k,100)),900,900,900);}cab(s,h,0x1B2A33,-150,-20,42,130,60,22,10,8);cab(s,h,0xC98A1B,-124,-32,130,138,50,2,2,2);cab(s,h,0x2B3035,10,190,42,72,70,10,20,8);}
+    for(int i=0;i<v.wheels.len();i+=1){Runner w=v.wheels[i];Rigid b=v.w.bodies[w.body];Rigid o=v.w.bodies[w.hub];int half=w.t.width/2;if(kind==1){discs(s,v,w,b);continue;}tyre_drawn(s,v,w,b);int out_=half*8/10;if(w.z<0){out_=-out_;}
+        P3 c=on_it(b,0,0,out_+out_/12);P3 e=on_it(b,0,0,0);tube(s,PAINT,0xC9CDD0,e,c,f_to(w.t.radius,10000)*60/100,f_to(w.t.radius,10000)*58/100,24,true);for(int k=0;k<5;k+=1){int a=k*4096/5;int r=w.t.radius*2/5;ball(s,PAINT,INK_,on_it(b,r/16384*m_sin((a+1024)&4095),r/16384*m_sin(a&4095),out_+out_/10),170,170,170);}
+        // Its spring, from the hub to the hull.
+        P3 lo=shown(o.x(),o.y(),o.z());P3 hi=on_it(h,w.x,w.y+w.t.radius*5/4,w.z*62/75);if(kind==0){lo=on_it(o,0,0,w.z*62/75-w.z);P3 was=lo;for(int k=1;k<=60;k+=1){int a=k*410;P3 q=p_mix(lo,hi,k,60);P3 now=p_add(q,600*m_sin((a+1024)&4095)/16384,0,600*m_sin(a&4095)/16384);tube(s,PAINT,0xC98A1B,was,now,90,90,6,false);was=now;}tube(s,METAL,0x50575C,lo,hi,200,200,10,true);tube(s,PAINT,0x2B3035,on_it(h,w.x,-si(31,100),0),shown(o.x(),o.y(),o.z()),260,260,10,true);}}
+    for(int t=0;t<v.tracks.len();t+=1){belting(s,v,v.tracks[t]);}}
+// A road wheel of a track: two rubber-rimmed discs with a gap between them for the horns; an end wheel has teeth or a plain rim.
+// A rim that rests on the links, which are 55 mm thick under it: what would go into them is flattened.
+void rubber(Soup s,Vehicle v,Rigid b,int rgb,P3 c,P3 z,int from,int to,int r){int g=group(s);int f=group(s);List<P3> p=new List<P3>();for(int a=0;a<48;a+=1){int t=a*4096/48;P3 q=on_it(b,F_ONE/16384*m_sin((t+1024)&4095),F_ONE/16384*m_sin(t),0);P3 d=p3(q.x-c.x,q.y-c.y,q.z-c.z);
+        for(int e=0;e<2;e+=1){int o=from;if(e==1){o=to;}P3 m=p3(c.x+d.x*r/10000+z.x*o/16384,c.y+d.y*r/10000+z.y*o/16384,c.z+d.z*r/10000+z.z*o/16384);p.push(clear_(v,m,480));}}
+    P3 m0=offset_(c,z,from,z,0,z,0);P3 m1=offset_(c,z,to,z,0,z,0);for(int a=0;a<48;a+=1){int e=(a+1)%48;quad(s,g,PAINT,rgb,p[a*2],p[e*2],p[e*2+1],p[a*2+1],0,0,0,0);tri(s,f,PAINT,rgb,m0,0,0,p[a*2],0,0,p[e*2],0,0);tri(s,f,PAINT,rgb,m1,0,0,p[e*2+1],0,0,p[a*2+1],0,0);}}
+void discs(Soup s,Vehicle v,Runner w,Rigid b){int r=f_to(w.t.radius-THICK_T*11,10000);int half=f_to(w.t.width,5000);b.arm(0,0,F_ONE);P3 z=p3(b.h1>>12,b.h2>>12,b.h3>>12);P3 c=on_it(b,0,0,0);bool raised=(w.flags&RAISED)!=0;int rim=0x24282B;if(raised){rim=0x4A4D50;}
+    for(int e=-1;e<=1;e+=2){P3 n=offset_(c,z,e*350,z,0,z,0);rubber(s,v,b,rim,c,z,e*350,e*(half-150),r);P3 g=offset_(c,z,e*(half-90),z,0,z,0);tube(s,PAINT,0xC98A1B,n,g,r*78/100,r*78/100,40,true);tube(s,PAINT,0x2B3035,n,offset_(c,z,e*(half+60),z,0,z,0),r*26/100,r*22/100,20,true);
+        for(int k=0;k<8;k+=1){int a=k*512;ball(s,PAINT,INK_,on_it(b,(w.t.radius*48/100)/16384*m_sin((a+1024)&4095),(w.t.radius*48/100)/16384*m_sin(a&4095),e*(w.t.width/2-si(8,1000))),110,110,110);}}
+    if(raised&&w.x>0){for(int k=0;k<14;k+=1){int a=k*4096/14;int o=w.t.radius-si(4,100);P3 t=on_it(b,o/16384*m_sin((a+1024)&4095),o/16384*m_sin(a&4095),0);P3 q=p_unit(p_sub(t,c));P3 y=p_unit(p_cross(z,q));for(int e=-1;e<=1;e+=2){block_(s,v,0x4A4D50,offset_(t,z,e*(half-420),q,0,q,0),q,y,z,-350,120,-170,170,-90,90);}}}}
+const int INK_=0x23282C;
+void cab_side(Soup s,Rigid h,int rgb,int x0,int x1,int y0,int y1,int a,int o){List<P3> p=new List<P3>();for(int i=0;i<8;i+=1){int x=x0;int y=y0;int w=a;if((i&1)!=0){x=x1;}if((i&2)!=0){y=y1;}if((i&4)!=0){w=o;}p.push(on_it(h,si(x,100),si(y,100),si(w,100)));}six(s,rgb,p,0,4,6,2);six(s,rgb,p,5,1,3,7);six(s,rgb,p,2,6,7,3);six(s,rgb,p,0,1,5,4);six(s,rgb,p,1,0,2,3);six(s,rgb,p,4,5,7,6);}
+void cab_side2(Soup s,Rigid h,int rgb,int x0,int x1){cab(s,h,rgb,x0,x1,-18,16,76,0,0,0);}
+// The track. Seen from the side in the hull's own axes: the tightest loop round all its wheels, with the lower run lifted wherever the ground
+// stands higher, and the upper run left to sag. Links are hinged end to end round it, placed by how far it has run.
+const int THICK_T=335544;                         // 0.005 m, in tenths of the plate's 0.05
+struct Loop { List<int> x;List<int> y; }
+export void belting(Soup s,Vehicle v,Track k){
+    Rigid h=v.w.bodies[v.hull];List<int> px=new List<int>();List<int> py=new List<int>();int z=v.wheels[k.first].z;int left=1<<40;int right=-(1<<40);
+    // A ring of points round every wheel, at the middle of the plate's thickness; the wheels' own radius is to the track's outside.
+    for(int i=k.first;i<=k.last;i+=1){Runner w=v.wheels[i];Rigid o=v.w.bodies[w.hub];h.inward(o.x()-h.x(),o.y()-h.y(),o.z()-h.z());int cx=h.h1;int cy=h.h2;int r=w.t.radius-THICK_T*5;left=f_least(left,cx);right=f_most(right,cx);for(int a=0;a<64;a+=1){px.push(cx+r/16384*m_sin((a*64+1024)&4095));py.push(cy+r/16384*m_sin(a*64));}}
+    Loop l=snug_(px,py);int n=l.x.len();
+    // Along it in steps of about 40 mm.
+    List<int> qx=new List<int>();List<int> qy=new List<int>();int mid=(left+right)/2;int half=f_most((right-left)/2,1);h.inward(0,F_ONE,0);
+    for(int i=0;i<n;i+=1){int j=(i+1)%n;int dx=l.x[j]-l.x[i];int dy=l.y[j]-l.y[i];int m=f_most(f_length(dx,dy,0)/(F_ONE/25),1);for(int c=0;c<m;c+=1){int x=l.x[i]+dx/m*c;int y=l.y[i]+dy/m*c;bool under=dx>0;
+            if(x>left&&x<right){int u=f_div(x-mid,half);if(under){h.arm(x,y-THICK_T*5,z);int over=v.floor_at(h.x()+h.h1,h.z()+h.h3)-(h.y()+h.h2);if(over>0){y+=f_least(over,si(45,100));}}else{y-=f_mul(si(5,100),F_ONE-f_mul(u,u));}}
+            qx.push(x);qy.push(y);}}
+    n=qx.len();List<int> run_=new List<int>();int all=0;for(int i=0;i<n;i+=1){run_.push(all);int j=(i+1)%n;all+=f_length(qx[j]-qx[i],qy[j]-qy[i],0);}
+    int links=f_most(all/v.link,8);int pitch=all/links;int off=k.gone%pitch;if(off<0){off+=pitch;}
+    // The loop is counted under the hull from front to back, which is the way the lower run goes, seen from the hull, when it drives ahead.
+    P3 side=p_unit(p3(h.m13>>12,h.m23>>12,h.m33>>12));int seg=0;List<int> ax=new List<int>();List<int> ay=new List<int>();for(int j=0;j<links;j+=1){int d=(j*pitch+off)%all;seg=0;for(int i=0;i<n;i+=1){if(run_[i]<=d){seg=i;}}int e=(seg+1)%n;int len=all-run_[seg];if(e>0){len=run_[e]-run_[seg];}int t=0;if(len>0){t=f_div(d-run_[seg],len);}ax.push(qx[seg]+f_mul(t,qx[e]-qx[seg]));ay.push(qy[seg]+f_mul(t,qy[e]-qy[seg]));}
+    // Each hinge may be lifted at either end. Every link is looked at over its whole face, and where the ground stands above it its hinges rise,
+    // the end that needs it more; three times over, because links share hinges.
+    int half_=f_to(v.wheels[k.first].t.width,5000)+100;List<P3> pin=new List<P3>();List<int> up_=new List<int>(links*2,0);for(int j=0;j<links;j+=1){pin.push(on_it(h,ax[j],ay[j],z));}
+    for(int pass=0;pass<4;pass+=1){for(int j=0;j<links;j+=1){int e=(j+1)%links;for(int q=0;q<2;q+=1){int need=0;int g=(2*q-1)*half_;
+            for(int c=0;c<=4;c+=1){P3 m=p_mix(pin[j],pin[e],c,4);int y=m.y+up_[j*2+q]+(up_[e*2+q]-up_[j*2+q])*c/4;for(int d=0;d<=3;d+=1){int o=g*d/3;need=m_max(need,soil_at(v,m.x+side.x*o/16384,m.z+side.z*o/16384)+BELOW-(y+side.y*o/16384));}}
+            if(need>0){up_[j*2+q]=up_[j*2+q]+need;up_[e*2+q]=up_[e*2+q]+need;}}}}
+    for(int j=0;j<links;j+=1){int e=(j+1)%links;P3 a0=p_add(pin[j],0,(up_[j*2]+up_[j*2+1])/2,0);P3 a1=p_add(pin[e],0,(up_[e*2]+up_[e*2+1])/2,0);int tilt=(up_[j*2+1]+up_[e*2+1]-up_[j*2]-up_[e*2])/2;P3 across=p_unit(p3(side.x*half_*2/16384,side.y*half_*2/16384+tilt,side.z*half_*2/16384));link_(s,v,a0,a1,across,half_,(j*7+3)%5);}}
+const int BELOW=290;                              // how far a link reaches below its hinges, tenths of a millimetre, and a little to spare
+// The ground under a place in the picture, in the picture's units; and a place kept from going under it.
+int soil_at(Vehicle v,int x,int z){return f_to(v.floor_at(si(x,10000),si(z,10000)),10000)+LIFT;}
+export P3 clear_(Vehicle v,P3 p,int over){return p3(p.x,m_max(p.y,soil_at(v,p.x,p.z)+over),p.z);}
+// A tyre as it is pressed: the rubber that would be under the ground is flattened on to it, and the walls beside it bulge by as much as it is squeezed.
+const int SLICES=96;
+void tyre_drawn(Soup s,Vehicle v,Runner w,Rigid b){int r=w.t.radius;int half=w.t.width/2;List<int> pr=new List<int>();List<int> pw=new List<int>();profile(pr,pw,600,-780);profile(pr,pw,740,-1000);profile(pr,pw,880,-1010);profile(pr,pw,965,-930);profile(pr,pw,1000,-760);profile(pr,pw,1000,-250);profile(pr,pw,975,-190);profile(pr,pw,975,190);profile(pr,pw,1000,250);profile(pr,pw,1000,760);profile(pr,pw,965,930);profile(pr,pw,880,1010);profile(pr,pw,740,1000);profile(pr,pw,600,780);
+    int n=pr.len();b.arm(0,0,F_ONE);P3 z=p3(b.h1>>12,b.h2>>12,b.h3>>12);List<P3> ring=new List<P3>();
+    for(int a=0;a<SLICES;a+=1){int t=a*4096/SLICES;int c=m_sin((t+1024)&4095);int d=m_sin(t);P3 tip=on_it(b,r/16384*c,r/16384*d,0);int squeeze=m_max(soil_at(v,tip.x,tip.z)-tip.y,0);
+        for(int i=0;i<n;i+=1){int rr=r*pr[i]/1000;if(a%2==1&&pr[i]==1000){rr=r*978/1000;}P3 p=on_it(b,rr/16384*c,rr/16384*d,half*pw[i]/1000);int wall=0;if(pr[i]<1000&&pr[i]>650&&m_abs(pw[i])>500){wall=squeeze*6/10;if(pw[i]<0){wall=-wall;}}ring.push(clear_(v,offset_(p,z,wall,z,0,z,0),15+(1000-pr[i])*m_min(squeeze,300)/1000));}}
+    int g=group(s);for(int a=0;a<SLICES;a+=1){int e=(a+1)%SLICES;for(int i=0;i+1<n;i+=1){int rgb=0x24282B;if(i>3&&i<n-5){rgb=0x2E3336;if(a%2==1){rgb=0x1B1E20;}}quad(s,g,PAINT,rgb,ring[a*n+i],ring[e*n+i],ring[e*n+i+1],ring[a*n+i+1],0,0,0,0);}}}
+void profile(List<int> r,List<int> w,int a,int b){r.push(a);w.push(b);}
+// The tightest loop round some points (Andrew's chain), counted from the leftmost along the bottom to the right and back over the top.
+void shorten(Loop l){if(let _x=l.x.pop()){}if(let _y=l.y.pop()){}}
+Loop snug_(List<int> x,List<int> y){int n=x.len();List<int> by_=new List<int>();for(int i=0;i<n;i+=1){by_.push(i);}
+    for(int gap=n/2;gap>0;gap=gap/2){for(int i=gap;i<n;i+=1){int t=by_[i];int j=i;while(j>=gap&&(x[by_[j-gap]]>x[t]||(x[by_[j-gap]]==x[t]&&y[by_[j-gap]]>y[t]))){by_[j]=by_[j-gap];j-=gap;}by_[j]=t;}}
+    Loop l=new Loop{x:new List<int>(),y:new List<int>()};for(int pass=0;pass<2;pass+=1){int base=l.x.len();for(int i=0;i<n;i+=1){int t=by_[i];if(pass==1){t=by_[n-1-i];}
+            while(l.x.len()>=base+2){int c=l.x.len();int a=l.x[c-1]-l.x[c-2];int b=l.y[c-1]-l.y[c-2];int d=x[t]-l.x[c-2];int e=y[t]-l.y[c-2];if((a/256)*(e/256)-(b/256)*(d/256)>0){break;}shorten(l);}
+            l.x.push(x[t]);l.y.push(y[t]);}shorten(l);}return l;}
+P3 offset_(P3 c,P3 u,int a,P3 v,int b,P3 w,int d){return p3(c.x+(u.x*a+v.x*b+w.x*d)/16384,c.y+(u.y*a+v.y*b+w.y*d)/16384,c.z+(u.z*a+v.z*b+w.z*d)/16384);}
+void block_(Soup s,Vehicle v,int rgb,P3 c,P3 u,P3 up,P3 side,int a0,int a1,int b0,int b1,int d0,int d1){List<P3> p=new List<P3>();for(int i=0;i<8;i+=1){int a=a0;int b=b0;int d=d0;if((i&1)!=0){a=a1;}if((i&2)!=0){b=b1;}if((i&4)!=0){d=d1;}p.push(clear_(v,offset_(c,u,a,up,b,side,d),5));}six_metal(s,rgb,p,0,4,6,2);six_metal(s,rgb,p,5,1,3,7);six_metal(s,rgb,p,2,6,7,3);six_metal(s,rgb,p,0,1,5,4);six_metal(s,rgb,p,1,0,2,3);six_metal(s,rgb,p,4,5,7,6);}
+void six_metal(Soup s,int rgb,List<P3> p,int a,int b,int c,int d){quad(s,0,PAINT,rgb,p[a],p[b],p[c],p[d],0,0,0,0);}
+// One link, from hinge to hinge: a plate, the pin it turns on, a bar across its outside that bites, two pads, and a horn inside that keeps the wheels on it.
+void link_(Soup s,Vehicle v,P3 a,P3 b,P3 side,int half,int tone){P3 u=p_unit(p_sub(b,a));P3 out_=p_unit(p_cross(u,side));int l=m_len(p_sub(b,a));P3 c=p_mix(a,b,1,2);
+    int rgb=shade_by(0x4A4640,92+tone*4);block_(s,v,rgb,c,u,out_,side,-l/2+110,l/2-110,-150,170,-half,half);tube(s,PAINT,0x2C2F31,offset_(a,side,-half-60,u,0,out_,0),offset_(a,side,half+60,u,0,out_,0),165,165,8,true);
+    block_(s,v,0x6E6A62,c,u,out_,side,-130,130,170,250,-half,half);for(int e=-1;e<=1;e+=2){int m=e*half/2;block_(s,v,0x26282A,c,u,out_,side,-l/2+200,l/2-200,170,235,m-half/3,m+half/3);}block_(s,v,rgb,c,u,out_,side,-240,240,-700,-150,-130,130);}
+export Soup land_drawn(Land l){Soup s=soup();int g=group(s);for(int k=0;k<l.nz-1;k+=1){if(k%20==0){g=group(s);}for(int i=0;i<l.nx-1;i+=1){int x=l.x0+i*l.cell;int z=l.z0+k*l.cell;int m=92+dice(i,k)*9/1023;int green=m_clamp((m_sin((i*70+k*23)&4095)+m_sin((k*160-i*31)&4095)+m_sin((i*210+k*90)&4095)/2)/90,0,256);int rgb=shade_by(((169-green*36/256)<<16)|((143-green*8/256)<<8)|(99-green*22/256),m);
+        P3 a=shown(x,l.at_(i,k),z);P3 b=shown(x+l.cell,l.at_(i+1,k),z);P3 c=shown(x+l.cell,l.at_(i+1,k+1),z+l.cell);P3 d=shown(x,l.at_(i,k+1),z+l.cell);tri(s,g,MASONRY,rgb,a,0,0,b,0,0,c,0,0);tri(s,g,MASONRY,rgb,a,0,0,c,0,0,d,0,0);}}
+    for(int i=0;i<260;i+=1){int x=l.x0+si(dice(i,1)*640/1023,10);int z=l.z0+si(dice(i,2)*197/1023,10);int r=60+dice(i,4)*220/1023;ball(s,MASONRY,shade_by(0x8F877A,80+dice(i,5)*40/1023),shown(x,l.height(x,z),z),r,r*7/10,r);}return s;}

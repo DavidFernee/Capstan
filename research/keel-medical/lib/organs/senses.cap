@@ -1,0 +1,41 @@
+// Keel medical library: organs/senses. The eye and its nerve, the ear from the lobe to the spiral within, the nose's
+// chambers and the tongue, with the glands that wet the mouth. Sculpted by eye; the inner ear's spiral has the usual two
+// and a half turns and nothing more is claimed for it.
+export void senses_of(Atlas a){
+    int y=1663;
+    for(int q=1;q>=-1;q-=2){
+        Solid e=a.part($"{side_name(q)}eyeball",q,System.Senses,EYEBALL_);
+        e.egg(a.at_(-72,y-12,32*q),a.at_(12,12,12),4);e.egg(a.at_(-78,y-12,32*q),a.at_(8,8,8),14);flesh_sense(e);
+        Solid i=a.part($"{side_name(q)}iris",q,System.Senses,MUSCLE);i.turned_egg(a.at_(-82,y-12,32*q),a.at_(2,6,6),0,0,0,4);i.hollow();i.limb(a.at_(-90,y-12,32*q),a.size(2),a.at_(-74,y-12,32*q),a.size(2),4);
+        Solid n=a.part($"{side_name(q)}optic nerve",q,System.Nervous,NERVE);
+        n.run_(way4(a.at_(-62,y-12,32*q),a.at_(-40,y-16,24*q),a.at_(-18,y-22,10*q),a.at_(-6,y-26,2*q)),a.size(3),a.size(3),10);
+        Solid m=a.part($"{side_name(q)}muscles of the eye",q,System.Muscular,MUSCLE);
+        for(int k=0;k<4;k+=1){int up=0;int side=0;if(k==0){up=11;}if(k==1){up=-11;}if(k==2){side=11;}if(k==3){side=-11;}
+            m.limb(a.at_(-58,y-14,30*q),a.size(2),a.at_(-74,y-12+up,(32+side)*q),a.size(2),10);}
+        // The outer ear leads in to the drum; three small bones cross the space behind it; the spiral lies beyond.
+        Solid c=a.part($"{side_name(q)}ear canal",q,System.Senses,AIRWAY);
+        c.run_(way3(a.at_(10,y-50,78*q),a.at_(-2,y-52,66*q),a.at_(-8,y-54,54*q)),a.size(4),a.size(4),10);
+        Solid d=a.part($"{side_name(q)}eardrum",q,System.Senses,CARTILAGE);d.turned_egg(a.at_(-9,y-54,52*q),a.at_(5,5,1),0,0,-200*q,4);
+        Solid b=a.part($"{side_name(q)}bones of the ear",q,System.Skeletal,BONE);
+        b.limb(a.at_(-8,y-54,50*q),a.fine(9),a.at_(-4,y-52,44*q),a.fine(8),6);b.limb(a.at_(-4,y-52,44*q),a.fine(8),a.at_(-2,y-54,40*q),a.fine(8),6);b.egg(a.at_(-1,y-54,38*q),a.at_(4,4,3),6);
+        Solid s=a.part($"{side_name(q)}cochlea",q,System.Senses,BONE);
+        List<Spot> turns=new List<Spot>();
+        for(int k=0;k<26;k+=1){int t=k*2520;int r=54-k*15/10;turns.push(a.at_(4+r*fx_cos(t)/ONE/10,y-57+k*5/10+r*fx_sin(t)/ONE/10,(34+k*2/10)*q));}
+        s.run_(turns,a.fine(9),a.fine(5),4);
+        Solid v=a.part($"{side_name(q)}balance organ",q,System.Senses,BONE);
+        for(int k=0;k<3;k+=1){int ux=0;int uy=0;int uz=0;if(k==0){ux=12;}if(k==1){uy=12;}if(k==2){uz=12;}
+            v.run_(way4(a.at_(6,y-48,34*q),a.at_(6+ux,y-48+uy,(34+uz)*q),a.at_(6+ux-uy,y-44+ux,(34+uz)*q),a.at_(6,y-46,34*q)),a.fine(7),a.fine(7),6);}
+        Solid g=a.part($"{side_name(q)}parotid gland",q,System.Digestive,GLAND);g.turned_egg(a.at_(-6,y-74,58*q),a.at_(20,26,12),0,0,-100*q,40);
+        Solid w=a.part($"{side_name(q)}submandibular gland",q,System.Digestive,GLAND);w.egg(a.at_(-54,y-96,34*q),a.at_(16,12,12),30);
+    }
+    // The chambers of the nose, with the shelves that warm and wet the air, and the tongue below.
+    Solid n=a.part("nasal cavity",0,System.Respiratory,AIRWAY);
+    for(int q=1;q>=-1;q-=2){
+        n.run_(way4(a.at_(-96,y-58,6*q),a.at_(-86,y-40,12*q),a.at_(-50,y-34,12*q),a.at_(-22,y-52,10*q)),a.size(8),a.size(9),30);
+        for(int k=0;k<3;k+=1){n.run_(way3(a.at_(-88,y-46+k*9,13*q),a.at_(-66,y-42+k*9,15*q),a.at_(-40,y-44+k*9,13*q)),a.fine(22),a.fine(16),10);}
+    }
+    Solid t=a.part("tongue",0,System.Digestive,MUSCLE);
+    t.egg(a.at_(-46,y-96,0),a.at_(42,14,22),40);t.limb(a.at_(-10,y-100,0),a.size(16),a.at_(6,y-124,0),a.size(12),40);flesh_sense(t);
+    Solid u=a.part("uvula and soft palate",0,System.Digestive,MUSCLE);u.limb(a.at_(0,y-86,0),a.size(8),a.at_(6,y-106,0),a.size(5),20);
+}
+void flesh_sense(Solid s){s.rough(GRAINED,10,6);s.in_layer(1);}

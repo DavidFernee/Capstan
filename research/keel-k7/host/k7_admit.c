@@ -20,7 +20,7 @@ int k7_view_ok(const int32_t v[24]){
 int k7_frame_ok(const k7_frame *f){
     if(f->time_ms>86400000u||f->ndraw>K7_MAX_DRAW||f->npose>K7_MAX_POSE||!k7_view_ok(f->view))return 0;
     for(uint32_t i=0;i<f->ndraw;i++){const k7_draw*d=&f->draw[i];uint32_t kind=d->sway&0xFFFFu;
-        if(!in(d->x,-POS,POS)||!in(d->y,-POS,POS)||!in(d->z,-POS,POS)||!in(d->heading,-360000,360000)||kind>K7_SPAN+20000||(kind>4&&kind<K7_SPAN)||(kind==4&&(d->pitch<0||d->pitch>20000||d->roll))||(d->sway>>16)>f->npose||((d->sway>>16)&&kind!=0&&kind!=3)||!in(d->pitch,-90000,90000)||!in(d->roll,-90000,90000))return 0;}
+        if(!in(d->x,-POS,POS)||!in(d->y,-POS,POS)||!in(d->z,-POS,POS)||!in(d->heading,-360000,360000)||kind>K7_SPAN+20000||(kind>6&&kind<K7_SPAN)||(kind==5&&(d->heading<0||d->heading>4000||d->z<0||d->z>=1<<20||d->pitch<0||d->pitch>20000||d->roll<0||d->roll>40000))||(kind==4&&(d->pitch<0||d->pitch>20000||d->roll))||(d->sway>>16)>f->npose||((d->sway>>16)&&kind!=0&&kind!=3)||!in(d->pitch,-90000,90000)||!in(d->roll,-90000,90000))return 0;}
     for(uint32_t i=0;i<f->npose;i++){const k7_pose*p=&f->pose[i];
         for(int k=0;k<K7_BONES;k++)for(int r=0;r<3;r++)for(int c=0;c<4;c++)if(!in(p->bone[k][r][c],c<3?-32768:-20000,c<3?32768:20000))return 0;
         for(int k=0;k<K7_MUSCLES;k++)if(!in(p->muscle[k],-1024,1024))return 0;

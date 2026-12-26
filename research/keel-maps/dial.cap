@@ -1,0 +1,57 @@
+// A marching compass with the state of horse and rider round its rim: the horse's gauges down the left, his rider's down the right, and a card that turns.
+// Drawn for this game with Shroud, after no particular maker's.
+//
+//   Pixmap a=dial_ring(font,r,size);  Pixmap b=dial_card(font,size,town);      size in pixels; town is a bearing in 65536ths, or -1
+//
+// Lengths are in hundredths of a dial 200 across; angles are 65536ths of a turn, clockwise from the top.
+import "trooper.cap";
+import "condition.cap";
+
+const int CREAM_ = 0xFFEBDCB6; const int SHORT_ = 0xFFFF9D6A; const int BRASS_ = 0xFFB89350; const int MIDDLE = 10000;
+int across_(int size, int v) { return v * size * FX / 20000; }
+int at_x(int size, int r, int a) { return across_(size, MIDDLE + r * sine(a) / 16384); }
+int at_y(int size, int r, int a) { return across_(size, MIDDLE - r * cosine(a) / 16384); }
+int degrees_(int d) { return d * 65536 / 360; }
+// Part of a ring, from one angle round to another.
+Path band(int size, int inner, int outer, int from, int to) {
+    Path p = new_path(); int steps = int_max(1, size_(to - from) / 500); for (int i = 0; i <= steps; i += 1) { int a = from + (to - from) * i / steps; if (i == 0) { p.move_to(at_x(size, outer, a), at_y(size, outer, a)); } else { p.line_to(at_x(size, outer, a), at_y(size, outer, a)); } }
+    for (int i = steps; i >= 0; i -= 1) { int a = from + (to - from) * i / steps; p.line_to(at_x(size, inner, a), at_y(size, inner, a)); } return p.close();
+}
+Path disc(int size, int r) { return path_ellipse(rect(across_(size, MIDDLE - r), across_(size, MIDDLE - r), across_(size, r * 2), across_(size, r * 2))); }
+Path spike(int size, int tip, int foot, int half, int a) { return new_path().move_to(at_x(size, tip, a), at_y(size, tip, a)).line_to(at_x(size, foot, a + half), at_y(size, foot, a + half)).line_to(at_x(size, foot, a - half), at_y(size, foot, a - half)).close(); }
+// A word round a circle, each letter turned to stand on it; under: read from inside, so that it is the right way up in the lower half.
+void round_word(Canvas cv, Font f, string word, int size, int r, int middle_, int tall, bool under, int color) {
+    List<int> c = text_codepoints(word); int em = across_(size, tall); int long_ = 0; for (int i = 0; i < c.len(); i += 1) { long_ += glyph_advance(f, glyph_for(f, c[i]), em); }
+    int rim = across_(size, r); int way = 1; if (under) { way = -1; } int at_ = -long_ / 2;
+    for (int i = 0; i < c.len(); i += 1) {
+        int g = glyph_for(f, c[i]); int wide = glyph_advance(f, g, em); int a = middle_ + way * ((at_ + wide / 2) * 10430 / rim); at_ += wide;
+        Path flat_one = new_path(); glyph_outline(f, g, flat_one, em, f.units_per_em, 0, 0, identity_transform(), 0);
+        int turn = a; if (under) { turn = a + 32768; } int cs = cosine(turn); int sn = sine(turn); int ox = at_x(size, r, a); int oy = at_y(size, r, a);
+        for (int k = 0; k + 1 < flat_one.pts.len(); k += 2) { int x = flat_one.pts[k] - wide / 2; int y = flat_one.pts[k + 1]; flat_one.pts[k] = ox + (x * cs - y * sn) / 16384; flat_one.pts[k + 1] = oy + (x * sn + y * cs) / 16384; }
+        cv.fill_path(flat_one, solid(color), FILL_NONZERO);
+    }
+}
+void gauge(Canvas cv, Font f, int size, string word, int from, int to, int have, bool there) {
+    cv.fill_path(band(size, 7350, 8250, from, to), solid(0x26EBDCB6), FILL_NONZERO); int color = CREAM_; if (have < 250) { color = SHORT_; } if (!there) { color = 0x50EBDCB6; }
+    if (there && have > 4) { cv.fill_path(band(size, 7350, 8250, from, from + (to - from) * have / 1000), solid(color), FILL_NONZERO); }
+    int mid = (from + to) / 2; int m = mid & 65535; bool under = m > 17500 && m < 48000; int r = 6150; if (under) { r = 6850; } if (size >= 300) { round_word(cv, f, word, size, r, mid, 1050, under, color); }
+}
+export Pixmap dial_ring(Font f, Ride r, int size) {
+    Pixmap p = new_pixmap(size, size); Canvas cv = new_canvas(p); cv.fill_path(disc(size, 9000), solid(0xC41A120A), FILL_NONZERO);
+    // The case, lit from the upper left, and knurled, as a thing is that is turned with gloves on.
+    for (int i = 0; i < 90; i += 1) { int a = i * 65536 / 90; int light = 420 + (cosine(a + 8192) + 16384) * 580 / 32768; if (light > 940) { light = 1000; } int c = 0xFF000000 | ((0xD0 * light / 1000) << 16) | ((0xAA * light / 1000) << 8) | (0x66 * light / 1000); cv.fill_path(band(size, 8800, 9800, a, a + 760), solid(c), FILL_NONZERO); cv.fill_path(band(size, 9430, 9800, a, a + 250), solid(0x702A1C0C), FILL_NONZERO); }
+    cv.fill_path(band(size, 8620, 8800, 0, 65536), solid(0xFF0D0804), FILL_NONZERO); cv.fill_path(band(size, 9240, 9330, 0, 65536), solid(0x602A1C0C), FILL_NONZERO);
+    bool his = r.horse != NO_HORSE && (r.mounted == 1 || r.mode == 4); List<string> n = new List<string>(); n.push("Breath"); n.push("Water"); n.push("Feed"); n.push("Legs"); n.push("Water"); n.push("Bottle"); n.push("Rest");
+    for (int i = 0; i < 4; i += 1) { int have = r.wind; if (i > 0) { have = r.fit[i - 1]; } gauge(cv, f, size, n[i], degrees_(-6 - i * 43), degrees_(-45 - i * 43), have, his); }
+    for (int i = 0; i < 3; i += 1) { gauge(cv, f, size, n[4 + i], degrees_(6 + i * 57), degrees_(59 + i * 57), r.fit[M_WATER + i], true); }
+    for (int i = 0; i < 2; i += 1) { cv.fill_path(band(size, 6000, 8250, i * 32768 - 90, i * 32768 + 90), solid(BRASS_), FILL_NONZERO); }
+    cv.fill_path(band(size, 5050, 5200, 0, 65536), solid(BRASS_), FILL_NONZERO); cv.fill_path(spike(size, 4750, 5700, 500, 0), solid(CREAM_), FILL_NONZERO); return p;
+}
+export Pixmap dial_card(Font f, int size, int town) {
+    Pixmap p = new_pixmap(size, size); Canvas cv = new_canvas(p); cv.fill_path(disc(size, 5080), solid(0xFF2A1E12), FILL_NONZERO);
+    for (int i = 0; i < 24; i += 1) { int to = 4350; if (i % 2 == 1) { to = 4550; } if (i % 6 == 0) { to = 4050; } int a = i * 65536 / 24; cv.fill_path(band(size, to, 4800, a - 130, a + 130), solid(CREAM_), FILL_NONZERO); }
+    List<string> n = new List<string>(); n.push("N"); n.push("E"); n.push("S"); n.push("W"); for (int i = 0; i < 4; i += 1) { round_word(cv, f, n[i], size, 2750, i * 16384, 1300, false, CREAM_); }
+    cv.fill_path(spike(size, 2350, 560, 16384, 0), solid(CREAM_), FILL_NONZERO); cv.fill_path(spike(size, 2350, 560, 16384, 32768), solid(0xFF8A6A3A), FILL_NONZERO); cv.fill_path(disc(size, 300), solid(BRASS_), FILL_NONZERO);
+    // Where the town lies.
+    if (town >= 0) { cv.fill_path(spike(size, 5000, 3950, 900, town), solid(SHORT_), FILL_NONZERO); } return p;
+}

@@ -1,0 +1,52 @@
+// Models for the first-person half of the war game: any Keel triangles, gathered into fewer, and written small enough for a page.
+//
+//   Lump l=lump();  l.add(corner positions, normals, colours, triangles);  l.write("horse walk 3",24,3,false);
+//
+// One line of text for each model: its name, how many corners and triangles, how many mm to a unit, then the numbers in base 64. A corner is
+// twelve bytes (place, three times two; which way it faces, two; colour, three; what it is made of, one) and a triangle three times two.
+export struct Lump { int fine;int head;List<int> pos;List<int> nor;List<int> rgb;List<int> mat;List<int> tri;
+    int corner_(P3 p,P3 n,int rgb,int mat){int i=self.rgb.len();self.pos.push(p.x);self.pos.push(p.y);self.pos.push(p.z);self.nor.push(n.x);self.nor.push(n.y);self.nor.push(n.z);self.rgb.push(rgb&0xFFFFFF);self.mat.push(mat&63);return i;}
+    // A soup as #1219 has them: eighteen numbers a triangle, faced by its own three corners.
+    void soup_(Soup s){for(int i=0;i+17<s.t.len();i+=18){P3 a=p3(s.t[i+3],s.t[i+4],s.t[i+5]);P3 b=p3(s.t[i+8],s.t[i+9],s.t[i+10]);P3 c=p3(s.t[i+13],s.t[i+14],s.t[i+15]);P3 n=p_unit(facing_(a,b,c));for(int k=0;k<3;k+=1){P3 p=a;if(k==1){p=b;}if(k==2){p=c;}self.tri.push(self.corner_(p,n,s.t[i+2],s.t[i+1]));}}}
+    // Only what lies in a box.
+    Lump within(P3 lo,P3 hi){Lump o=lump();for(int i=0;i+2<self.tri.len();i+=3){bool in_=false;for(int k=0;k<3;k+=1){int q=self.tri[i+k]*3;if(self.pos[q]>=lo.x&&self.pos[q]<=hi.x&&self.pos[q+1]>=lo.y&&self.pos[q+1]<=hi.y&&self.pos[q+2]>=lo.z&&self.pos[q+2]<=hi.z){in_=true;}}if(in_){for(int k=0;k<3;k+=1){int v=self.tri[i+k];o.tri.push(o.corner_(p3(self.pos[v*3],self.pos[v*3+1],self.pos[v*3+2]),p3(self.nor[v*3],self.nor[v*3+1],self.nor[v*3+2]),self.rgb[v],self.mat[v]));}}}return o;}
+    Lump seen_by_me(P3 c){Lump o=lump();for(int i=0;i+2<self.tri.len();i+=3){bool hid=false;for(int k=0;k<3;k+=1){int q=self.tri[i+k]*3;int x=self.pos[q]-c.x;int y=self.pos[q+1]-c.y;int z=m_abs(self.pos[q+2]-c.z);if(self.mat[self.tri[i+k]]!=62&&((y>20&&x>-190&&z<330)||(y>70&&z<215))){hid=true;}}if(!hid){for(int k=0;k<3;k+=1){int v=self.tri[i+k];o.tri.push(o.corner_(p3(self.pos[v*3],self.pos[v*3+1],self.pos[v*3+2]),p3(self.nor[v*3],self.nor[v*3+1],self.nor[v*3+2]),self.rgb[v],self.mat[v]));}}}return o;}
+    // Corners are gathered into cells and each cell keeps their middle; leather and the hide beneath it have cells of their own, or holes would come between them. hard: faces that look different ways keep their own light, as walls do and flesh does not.
+    // fine: the size of the cells for weapons (stuff 62), which would be lost in the cells of a coat; 0 for no difference.
+    // head: above this height the cells are a third the size, so that a face keeps its features; 0 for none. There the two faces of a hat's brim (stuffs 15 and 56) are kept apart.
+    void write(string name,int cell,int unit,bool hard){int n=self.rgb.len();if(n==0){return;}
+        int size=table_size(n);List<int> slot=new List<int>(size,-1);List<int> key=new List<int>();List<int> sum=new List<int>();List<int> home=new List<int>();
+        for(int i=0;i<n;i+=1){int c=cell;int m=self.mat[i];if(self.head>0&&self.pos[i*3+1]>self.head){c=cell/3;if(m==15||m==56){c=5;if(self.nor[i*3+1]<0){m+=128;}}m+=64;}if(m==62&&self.fine>0){c=self.fine;}if(m>=59&&m<=61){c=4;}if(m==20&&self.head>0){c=m_max(cell*4/10,5);}if(m==58){c=3;if(self.nor[i*3+1]<-2000){m+=128;}m+=64;}int x=floor_(self.pos[i*3],c);int y=floor_(self.pos[i*3+1],c);int z=floor_(self.pos[i*3+2],c);int e=find_(slot,key,4,size,x,y,z,m);if(e*4==sum.len()){for(int k=0;k<4;k+=1){sum.push(0);}}for(int k=0;k<3;k+=1){sum[e*4+k]=sum[e*4+k]+self.pos[i*3+k];}sum[e*4+3]=sum[e*4+3]+1;home.push(e);}
+        // A corner of the model: a cell, what it is made of and its colour, and for hard things which way it looks.
+        List<int> slot2=new List<int>(size,-1);List<int> key2=new List<int>();List<int> way=new List<int>();List<int> paint=new List<int>();List<int> of_=new List<int>();
+        for(int i=0;i<n;i+=1){int look=0;int tone=0;if(hard){look=way_of(self.nor[i*3],self.nor[i*3+1],self.nor[i*3+2]);tone=(self.rgb[i]>>4)&0xF0F0F;}int e=find_(slot2,key2,4,size,home[i],look,tone,self.mat[i]);if(e*3==way.len()){for(int k=0;k<3;k+=1){way.push(0);}for(int k=0;k<4;k+=1){paint.push(0);}}
+            for(int k=0;k<3;k+=1){way[e*3+k]=way[e*3+k]+self.nor[i*3+k]/16;}paint[e*4]=paint[e*4]+((self.rgb[i]>>16)&255);paint[e*4+1]=paint[e*4+1]+((self.rgb[i]>>8)&255);paint[e*4+2]=paint[e*4+2]+(self.rgb[i]&255);paint[e*4+3]=paint[e*4+3]+1;of_.push(e);}
+        List<int> tris=new List<int>();List<int> slot3=new List<int>(table_size(self.tri.len()/3+1),-1);List<int> key3=new List<int>();int size3=slot3.len();
+        for(int i=0;i+2<self.tri.len();i+=3){int a=self.tri[i];int b=self.tri[i+1];int c=self.tri[i+2];if(home[a]==home[b]||home[b]==home[c]||home[a]==home[c]){continue;}int lo=m_min(home[a],m_min(home[b],home[c]));int hi=m_max(home[a],m_max(home[b],home[c]));int was=key3.len();if(find_(slot3,key3,4,size3,lo,home[a]+home[b]+home[c]-lo-hi,hi,0)*4!=was){continue;}tris.push(of_[a]);tris.push(of_[b]);tris.push(of_[c]);}
+        // Corners nothing uses are left out, and the rest numbered in the order they are met.
+        List<int> now=new List<int>(way.len()/3,-1);List<int> kept=new List<int>();for(int i=0;i<tris.len();i+=1){if(now[tris[i]]<0){now[tris[i]]=kept.len();kept.push(tris[i]);}}
+        if(kept.len()>65535){println($"// {name}: too many corners, {kept.len()}");return;}
+        // What stands close over a corner keeps the sky off it: a sleeve against a side, the inside of a fold, the neck under a hat.
+        List<int> sky=new List<int>();if(self.head>0){int wide=16;int room=table_size(n);List<int> spot=new List<int>(room,-1);List<int> full=new List<int>();for(int i=0;i<n;i+=1){find_(spot,full,4,room,floor_(self.pos[i*3],wide),floor_(self.pos[i*3+1],wide),floor_(self.pos[i*3+2],wide),0);}
+            for(int i=0;i<kept.len();i+=1){int e=kept[i];int h=key2[e*4];P3 w=p_unit(p3(way[e*3],way[e*3+1],way[e*3+2]));P3 at=p3(sum[h*4]/sum[h*4+3],sum[h*4+1]/sum[h*4+3],sum[h*4+2]/sum[h*4+3]);int best=1<<20;for(int side=0;side<2;side+=1){int shut=0;int all_=0;P3 u=w;if(side==1){u=p3(0-w.x,0-w.y,0-w.z);}
+                for(int r=0;r<15;r+=1){P3 d=p_unit(p3(u.x+(dice(r,51)-512)*28,u.y+(dice(r,52)-512)*28+1500,u.z+(dice(r,53)-512)*28));if((d.x*u.x+d.y*u.y+d.z*u.z)/16384<2500){continue;}all_+=1;for(int s=2;s<11;s+=1){int go=s*s*3+22;if(there_(spot,full,room,floor_(at.x+d.x*go/16384,wide),floor_(at.y+d.y*go/16384,wide),floor_(at.z+d.z*go/16384,wide))){shut+=11-s;break;}}}
+                best=m_min(best,shut*256/m_max(all_*9,1));}
+                int most=92;if(key2[e*4+3]==20){most=56;}sky.push(256-m_min(best,256)*most/256);}}
+        List<int> o=new List<int>();
+        for(int i=0;i<kept.len();i+=1){int e=kept[i];int h=key2[e*4];for(int k=0;k<3;k+=1){int v=sum[h*4+k]/sum[h*4+3];int q=(v+30000*unit+unit/2)/unit-30000;if(m_abs(q)>32767){q=0;}put2(o,q);}
+            P3 w=p_unit(p3(way[e*3],way[e*3+1],way[e*3+2]));int s=m_max(m_abs(w.x)+m_abs(w.y)+m_abs(w.z),1);int a=w.x*127/s;int b=w.z*127/s;if(w.y<0){int a2=127-m_abs(b);int b2=127-m_abs(a);if(a<0){a2=-a2;}if(b<0){b2=-b2;}a=a2;b=b2;}o.push(a&255);o.push(b&255);
+            int m=paint[e*4+3];int k=256;if(sky.len()>0){k=sky[i];}o.push(paint[e*4]/m*k/256);o.push(paint[e*4+1]/m*k/256);o.push(paint[e*4+2]/m*k/256);o.push(key2[e*4+3]&255);}
+        for(int i=0;i<tris.len();i+=1){put2(o,now[tris[i]]);}while(o.len()%3!=0){o.push(0);}
+        println("[\""+name+$"\",{kept.len()},{tris.len()/3},{unit},\""+base64_(o)+"\"],");}
+}
+export Lump lump(){return new Lump{fine:0,head:0,pos:new List<int>(),nor:new List<int>(),rgb:new List<int>(),mat:new List<int>(),tri:new List<int>()};}
+P3 facing_(P3 a,P3 b,P3 c){P3 u=p_sub(b,a);P3 v=p_sub(c,a);while(m_abs(u.x)+m_abs(u.y)+m_abs(u.z)+m_abs(v.x)+m_abs(v.y)+m_abs(v.z)<4000){u=p3(u.x*4,u.y*4,u.z*4);v=p3(v.x*4,v.y*4,v.z*4);if(m_len(u)==0||m_len(v)==0){return p3(0,16384,0);}}P3 n=p_cross(p_unit(u),p_unit(v));if(m_len(n)==0){return p3(0,16384,0);}return n;}
+int floor_(int v,int c){int q=v/c;if(v<0&&q*c!=v){q-=1;}return q;}
+void __x(){}
+int find_(List<int> slot,List<int> key,int w,int size,int a,int b,int c,int d){int h=mix_hash(mix_hash(mix_hash(mix_hash(7,a),b),c),d)&(size-1);for(int s=0;s<size;s+=1){int e=slot[h];if(e<0){e=key.len()/w;slot[h]=e;key.push(a);key.push(b);key.push(c);key.push(d);return e;}if(key[e*w]==a&&key[e*w+1]==b&&key[e*w+2]==c&&key[e*w+3]==d){return e;}h=(h+1)&(size-1);}return 0;}
+bool there_(List<int> slot,List<int> key,int size,int a,int b,int c){int h=mix_hash(mix_hash(mix_hash(mix_hash(7,a),b),c),0)&(size-1);for(int s=0;s<size;s+=1){int e=slot[h];if(e<0){return false;}if(key[e*4]==a&&key[e*4+1]==b&&key[e*4+2]==c){return true;}h=(h+1)&(size-1);}return false;}
+// Twenty-seven ways to look, near enough.
+int way_of(int x,int y,int z){return third_(x)*9+third_(y)*3+third_(z);}
+int third_(int v){if(v>6000){return 2;}if(v<-6000){return 0;}return 1;}
+void put2(List<int> o,int v){o.push(v&255);o.push((v>>8)&255);}
+export string base64_(List<int> o){string abc="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";List<string> c=new List<string>();for(int i=0;i<64;i+=1){c.push(char_str(abc.at(i)));}List<string> l=new List<string>();for(int i=0;i+2<o.len();i+=3){int v=(o[i]<<16)|(o[i+1]<<8)|o[i+2];l.push(c[(v>>18)&63]);l.push(c[(v>>12)&63]);l.push(c[(v>>6)&63]);l.push(c[v&63]);}return join(l,"");}

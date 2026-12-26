@@ -1,0 +1,44 @@
+// What is sewn to a coat, as shapes and not as marks: a collar, pockets with their pleats and flaps, shoulder straps, buttons, and the pouches of a bandolier.
+// The cloth beneath is research/keel-cloth's and stays as it hangs; each thing here is laid on it wherever it has fallen. No badge of any kind.
+export const int SEWN=61;export const int SEWN_HIDE=60;export const int SEWN_BRASS=59;      // stuffs whose corners are kept close together (bake.cap)
+// The trunk's own directions, 16384ths, and its height above the ground at rest: a forward, b up, c to his left, mm.
+export struct Trunk { P3 o;P3 f;P3 u;P3 l;List<int> front;List<int> top;
+    P3 put(int a,int b,int c){return p3(self.o.x+(self.f.x*a+self.u.x*b+self.l.x*c)/163840,self.o.y+(self.f.y*a+self.u.y*b+self.l.y*c)/163840,self.o.z+(self.f.z*a+self.u.z*b+self.l.z*c)/163840);}      // tenths in, mm out
+    P3 back(int x,int y,int z){int p=x-self.o.x;int q=y-self.o.y;int r=z-self.o.z;return p3((p*self.f.x+q*self.f.y+r*self.f.z)/16384,(p*self.u.x+q*self.u.y+r*self.u.z)/16384,(p*self.l.x+q*self.l.y+r*self.l.z)/16384);}
+    // How far forward the cloth is there, or how high, tenths of a mm; -9999 where there is none.
+    int at_front(int b,int c){return between_(self.front,160,80,b+600,c+200);}
+    int at_top(int a,int c){return between_(self.top,60,80,a+150,c+200);}
+}
+const int GRID_=5;
+int between_(List<int> g,int rows,int cols,int y,int x){int i=m_clamp(y/GRID_,0,rows-2);int j=m_clamp(x/GRID_,0,cols-2);int v=m_clamp(y-i*GRID_,0,GRID_);int h=m_clamp(x-j*GRID_,0,GRID_);int a=g[i*cols+j];int b=g[i*cols+j+1];int c=g[(i+1)*cols+j];int d=g[(i+1)*cols+j+1];if(a<-9000||b<-9000||c<-9000||d<-9000){return -9999;}return ((a*(GRID_-h)+b*h)*(GRID_-v)+(c*(GRID_-h)+d*h)*v)/GRID_/GRID_;}
+bool cloth_(int m){return m==17||m==36;}
+void eased_out_(List<int> g,int rows,int cols){for(int t=0;t<7;t+=1){List<int> n=new List<int>();for(int i=0;i<rows*cols;i+=1){n.push(g[i]);}for(int i=1;i<rows-1;i+=1){for(int j=1;j<cols-1;j+=1){int sum=0;int many=0;for(int k=0;k<9;k+=1){int v=n[(i+k/3-1)*cols+j+k%3-1];if(v>-9000){sum+=v;many+=1;}}if(n[i*cols+j]<=-9000){if(many>2&&t<3){g[i*cols+j]=sum/many;}}else if(t>1){g[i*cols+j]=(n[i*cols+j]+sum/many)/2;}}}}}
+export Trunk trunk_of(Lump l,P3 o,P3 f,P3 u,P3 s){Trunk t=new Trunk{o:o,f:p_unit(f),u:p_unit(u),l:p_unit(s),front:new List<int>(12800,-9999),top:new List<int>(4800,-9999)};
+    for(int i=0;i<l.mat.len();i+=1){if(!cloth_(l.mat[i])){continue;}P3 q=t.back(l.pos[i*3],l.pos[i*3+1],l.pos[i*3+2]);if(m_abs(q.z)>198||q.x>200){continue;}int j=(q.z+200)/GRID_;int b=(q.y+600)/GRID_;
+        if(b>=0&&b<160&&q.x>-20&&m_abs(q.z)<172){int k=b*80+j;t.front[k]=m_max(t.front[k],q.x*10);}int a=(q.x+150)/GRID_;if(a>=0&&a<60&&q.y>-40&&q.y<200&&q.x<120){int k=a*80+j;t.top[k]=m_max(t.top[k],q.y*10);}}
+    eased_out_(t.front,160,80);eased_out_(t.top,60,80);return t;}
+export int shaded_(int rgb,int by){return (m_clamp(((rgb>>16)&255)*by/100,0,255)<<16)|(m_clamp(((rgb>>8)&255)*by/100,0,255)<<8)|m_clamp((rgb&255)*by/100,0,255);}
+// A flat thing laid on the cloth: how far it stands off, its middle, half its size, how far it is turned (4096ths), and how much its foot comes to a point. over: laid on the shoulders and not the chest.
+export void laid_on(Lump l,Trunk t,int mat,int rgb,bool over,int up,int side,int tall,int wide,int turn_,int off,int point){
+    int n=m_max(wide*2/6,3);int m=m_max(tall*2/6,3);int s=m_sin(turn_);int c=m_cos(turn_);List<P3> p=new List<P3>();bool ok=true;List<int> ink=new List<int>();
+    for(int i=-1;i<=m+1;i+=1){for(int j=-1;j<=n+1;j+=1){int i2=m_clamp(i,0,m);int j2=m_clamp(j,0,n);int x=-wide*10+wide*20*j2/n;int y=-tall*10+tall*20*i2/m;if(i2==0){y+=point*10*m_abs(x)/(wide*10);}int lift=off*10;if(i<0||j<0||i>m||j>n){lift=-25;}
+        int a=up*10+(y*c+x*s)/16384;int b=side*10+(x*c-y*s)/16384;int d=0;if(over){d=t.at_top(a/10,b/10);if(d>-9000){p.push(t.put(a,d+lift,b));}}else{d=t.at_front(a/10,b/10);if(d>-9000){p.push(t.put(d+lift,a,b));}}if(d<=-9000){ok=false;}
+        int k=100;if(i2==0||j2==0||i2==m||j2==n){k=74;}else if((i2==1||j2==1||i2==m-1||j2==n-1)&&off>1){k=88;}ink.push(shaded_(rgb,k));}}
+    if(!ok){return;}int w=n+3;List<int> at_=new List<int>();for(int i=0;i<p.len();i+=1){int r=i/w;int q=i%w;P3 a=p_sub(p[m_min(r+1,m+2)*w+q],p[m_max(r-1,0)*w+q]);P3 b=p_sub(p[r*w+m_min(q+1,w-1)],p[r*w+m_max(q-1,0)]);P3 v=t.f;if(over){v=t.u;}if(m_len(a)>0&&m_len(b)>0){P3 e=p_cross(p_unit(a),p_unit(b));if(m_len(e)>0){e=p_unit(e);if(e.x*v.x+e.y*v.y+e.z*v.z<0){e=p3(-e.x,-e.y,-e.z);}v=e;}}at_.push(l.corner_(p[i],v,ink[i],mat));}
+    for(int i=0;i<m+2;i+=1){for(int j=0;j<n+2;j+=1){int a=at_[i*w+j];int b=at_[i*w+j+1];int c2=at_[i*w+w+j];int d=at_[i*w+w+j+1];l.tri.push(a);l.tri.push(b);l.tri.push(d);l.tri.push(a);l.tri.push(d);l.tri.push(c2);}}}
+export void button_on(Lump l,Trunk t,int mat,int rgb,bool over,int up,int side,int size,int off){int d=0;if(over){d=t.at_top(up,side);}else{d=t.at_front(up,side);}if(d<=-9000){return;}int first=0;P3 way=t.f;if(over){way=t.u;}
+    for(int r=0;r<3;r+=1){for(int k=0;k<10;k+=1){int h=off*10;int z=size;if(r==0){h-=30;z=size+3;}if(r==2){h+=22;z=size*6/10;}else if(r==1){h+=12;}int a=up*10+m_sin(k*4096/10)*z/16384;int b=side*10+m_cos(k*4096/10)*z/16384;P3 p=t.put(d+h,a,b);if(over){p=t.put(a,d+h,b);}int i=l.corner_(p,way,shaded_(rgb,70+r*30),mat);if(r==0&&k==0){first=i;}}}
+    for(int r=0;r<2;r+=1){for(int k=0;k<10;k+=1){int a=first+r*10+k;int b=first+r*10+(k+1)%10;l.tri.push(a);l.tri.push(b);l.tri.push(b+10);l.tri.push(a);l.tri.push(b+10);l.tri.push(a+10);}}for(int k=1;k<9;k+=1){l.tri.push(first+20);l.tri.push(first+20+k);l.tri.push(first+21+k);}}
+// A collar that stands and turns down, from wherever the neck of the coat has come to. fall: how deep, mm; 0 for a band that only stands.
+export void collar_on(Lump l,Trunk t,int rgb,P3 neck,int fall){
+    P3 mid=t.back(neck.x,neck.y,neck.z);int n=48;List<int> high=new List<int>(n,-9999);for(int i=0;i<l.mat.len();i+=1){if(!cloth_(l.mat[i])){continue;}P3 q=t.back(l.pos[i*3],l.pos[i*3+1],l.pos[i*3+2]);int x=q.x-mid.x;int z=q.z-mid.z;int far=m_isqrt(x*x+z*z);if(far>96||far<30||q.y<mid.y-70||q.y>mid.y+60){continue;}int k=((bearing_to(x,z)+42)&4095)*n/4096;high[k]=m_max(high[k],q.y*10);}
+    int all_=0;int many=0;for(int k=0;k<n;k+=1){if(high[k]>-9000){all_+=high[k];many+=1;}}if(many<n/3){return;}all_=all_/many;for(int k=0;k<n;k+=1){if(high[k]<=-9000){high[k]=all_;}}for(int r=0;r<5;r+=1){List<int> w=new List<int>();for(int k=0;k<n;k+=1){w.push((high[(k+n-1)%n]+high[k]*2+high[(k+1)%n])/4);}high=w;}
+    // Bearing 1024 is forward. It is done up at the throat, and there its two points lie a finger apart.
+    int rows=5;if(fall==0){rows=3;}for(int side=0;side<2;side+=1){int base=l.mat.len();int steps=26;for(int e=0;e<=steps;e+=1){int turn=e*2048/steps;int a=1024+turn;if(side==1){a=1024-turn;}a=(a+4096)%4096;int hem=high[a*n/4096]-230;int near_=m_max(300-turn,0);int s=m_sin(a);int c=m_cos(a);
+            for(int r=0;r<rows;r+=1){int far=720;int y=hem;if(r==1){far=690;y=hem+230;}if(r==2){far=665;y=hem+390;if(fall==0){y=hem+320;far=680;}}if(r==3){far=725;y=hem+385;}if(r==4){far=850-m_min(turn,700)*10/700;y=hem+390-fall*10-near_*60/300;}int gap=0;if(r==4){gap=near_*330/300;}if(r==3){gap=near_*40/300;}
+                P3 p=t.put(mid.x*10+far*s*108/100/16384,y,mid.z*10+far*c/16384);if(gap>0){int z=gap;if(side==1){z=-gap;}if(s>0){p=t.put(mid.x*10+far*s*108/100/16384,y,mid.z*10+far*c/16384+z);}}int ink=100;if(r==4||r==0){ink=76;}if(r==2){ink=108;}P3 w=p_unit(p3((t.f.x*s+t.l.x*c)/16384+t.u.x/4,(t.f.y*s+t.l.y*c)/16384+t.u.y/4,(t.f.z*s+t.l.z*c)/16384+t.u.z/4));l.corner_(p,w,shaded_(rgb,ink),SEWN);}}
+        for(int e=0;e<steps;e+=1){for(int r=0;r+1<rows;r+=1){int a=base+e*rows+r;l.tri.push(a);l.tri.push(a+1);l.tri.push(a+rows+1);l.tri.push(a);l.tri.push(a+rows+1);l.tri.push(a+rows);}}}}
+// The bandolier goes over the left shoulder; its pouches sit along it wherever it lies.
+export void pouches_on(Lump l,Trunk t,int hide){List<int> sum=new List<int>(40,0);List<int> many=new List<int>(40,0);for(int i=0;i<l.mat.len();i+=1){if(l.rgb[i]!=hide||l.mat[i]>=59){continue;}P3 q=t.back(l.pos[i*3],l.pos[i*3+1],l.pos[i*3+2]);if(q.x<20||q.y<-330||q.y>=70||m_abs(q.z)>150){continue;}int k=(q.y+330)/10;sum[k]=sum[k]+q.z;many[k]=many[k]+1;}
+    int u=0;int v=0;int uu=0;int uv=0;int n=0;for(int k=9;k<40;k+=1){if(many[k]<4){continue;}int c=sum[k]/many[k];int b=k*10-325;n+=1;u+=b;v+=c;uu+=b*b;uv+=b*c;}if(n<8){return;}int d=n*uu-u*u;int slope=(n*uv-u*v)*1000/m_max(d,1);int start=(v*1000-slope*u)/n;int turn=0;for(int a=-900;a<=900;a+=8){if(m_abs(m_sin(a)*1000/m_max(m_cos(a),1)-slope)<14){turn=a;}}
+    for(int i=0;i<5;i+=1){int b=-232+i*62;int c=(start+slope*b)/1000;int hold=-turn;laid_on(l,t,SEWN_HIDE,hide,false,b,c,27,31,hold,15,0);laid_on(l,t,SEWN_HIDE,shaded_(hide,112),false,b+9,c+9*slope/1000,17,33,hold,18,7);button_on(l,t,SEWN_BRASS,0xB08A3E,false,b-3,c-3*slope/1000,38,21);}}
