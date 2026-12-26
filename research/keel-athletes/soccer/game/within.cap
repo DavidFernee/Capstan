@@ -1,0 +1,49 @@
+// Keel soccer, the game: within. What nobody's body may do while the match is played: an arm or a leg does not go through the body it belongs to, nor a joint past where it stops. lib/limits says the same of everybody who is drawn from a Stance; here
+// there are only sixteen turns to a body, worked out fifty times a second, so it is done over again with those. The rods and where joints stop are lib/limits' own.
+//
+//   rods_in_(a,i);                          a body as seventeen rods with round ends, in a.rods, from a.p and a.w
+//   shares_(a,m,n)                          how deep rod m is in rod n, 1/32 mm; under nothing when they are apart
+export const int G_RODS=17;
+void rod_end_(Acting a,int at,int k,int x,int y,int z){g_spin(a.w,k*4,x,y,z,a.v,0);for(int c=0;c<3;c+=1){a.rods[at+c]=a.p[k*3+c]+a.v[c];}}
+void rod_(Acting a,int n,int k,int x0,int y0,int z0,int m,int x1,int y1,int z1,int rad){rod_end_(a,n*7,k,x0,y0,z0);rod_end_(a,n*7+3,m,x1,y1,z1);a.rods[n*7+6]=rad;}
+void part_way_(Acting a,int at,int k,int part){for(int c=0;c<3;c+=1){a.rods[at+c]=a.p[k*3+c]+(a.p[k*3+3+c]-a.p[k*3+c])*part/1024;}}
+export void rods_in_(Acting a,int tall){int h=tall*PU;int t=h/1000;rod_(a,0,0,-t*38,t*22,-t*6,0,t*38,t*22,-t*6,t*62);rod_(a,1,1,-t*30,t*24,0,1,t*30,t*24,0,t*54);rod_(a,2,2,-t*36,t*78,-t*6,2,t*36,t*78,-t*6,t*62);rod_(a,3,3,0,-t*40,0,3,0,0,0,t*28);rod_(a,4,3,0,t*22,t*6,3,0,t*52,t*4,t*44);
+    for(int s=0;s<2;s+=1){int u=4+s*6;int o=5+s*6;int a1=1-2*s;rod_(a,o,u+1,0,0,0,u+1,0,0,0,t*23);part_way_(a,o*7,u,256);rod_(a,o+1,u+1,0,0,0,u+2,0,0,0,t*18);rod_(a,o+2,u+2,0,0,0,u+2,a1*t*46,-t*36,t*7,t*10);
+        rod_(a,o+3,u+4,0,0,0,u+4,0,0,0,t*36);part_way_(a,(o+3)*7,u+3,256);part_way_(a,(o+3)*7+3,u+3,973);rod_(a,o+4,u+4,0,0,0,u+4,0,0,0,t*25);part_way_(a,(o+4)*7,u+4,102);part_way_(a,(o+4)*7+3,u+4,973);rod_(a,o+5,u+5,0,-t*22,-t*20,u+5,0,-t*26,t*90,t*18);}}
+// Where two rods are nearest, 1/1024 along each, and how far apart: into a.near.
+export int shares_(Acting a,int m,int n){List<int> r=a.rods;int o=m*7;int q=n*7;int ux=r[o+3]-r[o];int uy=r[o+4]-r[o+1];int uz=r[o+5]-r[o+2];int vx=r[q+3]-r[q];int vy=r[q+4]-r[q+1];int vz=r[q+5]-r[q+2];int wx=r[o]-r[q];int wy=r[o+1]-r[q+1];int wz=r[o+2]-r[q+2];
+    int uu=g_max((ux*ux+uy*uy+uz*uz)>>8,1);int vv=g_max((vx*vx+vy*vy+vz*vz)>>8,1);int uv=(ux*vx+uy*vy+uz*vz)>>8;int uw=(ux*wx+uy*wy+uz*wz)>>8;int vw=(vx*wx+vy*wy+vz*wz)>>8;int det=uu*vv-uv*uv;int s=512;if(det>uu*vv/1024&&det>0){s=g_clamp((uv*vw-vv*uw)/g_max(det>>10,1),0,1024);}
+    int t=g_clamp((uv*s+vw*1024)/vv,0,1024);s=g_clamp((uv*t-uw*1024)/uu,0,1024);int x=wx+(ux*s-vx*t)/1024;int y=wy+(uy*s-vy*t)/1024;int z=wz+(uz*s-vz*t)/1024;int far=g_root(x*x+y*y+z*z);a.near[0]=s;a.near[1]=t;a.near[2]=x;a.near[3]=y;a.near[4]=z;a.near[5]=far;return r[o+6]+r[q+6]-far;}
+// Which parts are joined, or always so close that they touch.
+export bool g_joined_(int a,int c){if(a>c){return g_joined_(c,a);}if(c<5){return true;}int s=(a-5)/6;int e=(a-5)%6;int k=(c-5)/6;int f=(c-5)%6;if(a<5){if(f==0){return a>=2&&a<4;}if(f==3){return a<2;}return false;}if(s==k){return (f==e+1&&f!=3)||(e==0&&f==2);}return false;}
+// A row of a.now put back into a.p and a.w, for looking at anybody after everybody has moved.
+export void again_(Acting a,int i){int o=i*COLS_;for(int c=0;c<3;c+=1){a.p[c]=a.now[o+c]*16;}for(int k=0;k<64;k+=1){a.w[k]=a.now[o+3+k];}places_(a,i);}
+// ---- put right, every step
+const int G_FLESH=20;const int G_CLOSE=15;const int G_LEAVES=4;                                              // mm: how far flesh gives, how much more by the armpit and the ribs, and how much less than what is looked for is left
+// One way a rod is pushed off another, 1/2^14 long, leaning to (sx,sy,sz) so that two through the middle of each other always part the same way.
+int pushes_(Acting a,int m,int n,int give,int sx,int sy,int sz){int d=shares_(a,m,n)-(give-G_LEAVES)*PU;if(d<=0){return 0;}List<int> e=a.near;int x=e[2]*8+sx/8;int y=e[3]*8+sy/8;int z=e[4]*8+sz/8;int l=g_max(g_root(x*x+y*y+z*z),1);e[2]=x*ONE4/l;e[3]=y*ONE4/l;e[4]=z*ONE4/l;return d;}
+void arm_out_(Acting a,int tall,int s,bool holds){List<int> p=a.p;List<int> e=a.near;List<int> v=a.v;int k=4+s*6;int o=5+s*6;int other=5+(1-s)*6;
+    for(int go=0;go<4;go+=1){rods_in_(a,tall);g_spin(a.w,8,(1-2*s)*ONE4,0,0,v,3);int sx=v[3];int sy=v[4];int sz=v[5];int worst=0;for(int c=0;c<6;c+=1){v[6+c]=0;}
+        for(int j=0;j<G_RODS;j+=1){if(j==3||(j>=o&&j<o+3)){continue;}bool arm=j>=other&&j<other+3;for(int f=0;f<3;f+=1){if((f==0&&(j==2||j==4))||(f==2&&j==other+2)){continue;}int give=G_FLESH;if((f==0&&j<5)||(f==1&&j<3)){give+=G_CLOSE;}int d=pushes_(a,o+f,j,give,sx,sy,sz);if(d<=0){continue;}worst=g_max(worst,d);if(arm){d=(d+1)/2;}
+                int at=e[0];int elbow=d;int hand=0;if(f==0){elbow=d*1024/g_max(at,350);}else if(f==1){int b=1024-at;int all_=g_max((b*b+at*at)>>10,1);elbow=d*b/all_;hand=d*at/all_;}else{elbow=d/3;hand=d;}
+                for(int c=0;c<3;c+=1){v[6+c]=v[6+c]+((e[2+c]*elbow)>>14);v[9+c]=v[9+c]+((e[2+c]*hand)>>14);}}}
+        if(worst<=PU){return;}if(holds&&go<2){for(int c=0;c<3;c+=1){v[6+c]=v[6+c]+v[9+c];v[9+c]=0;}}
+        reaches_(a,a.whose,k,p[k*3+6]+v[9],p[k*3+7]+v[10],p[k*3+8]+v[11],v[6],v[7],v[8]);}}
+// A leg clear of the other one, sideways. What the foot is moved by is remembered, so that it comes down where it was taken to.
+void leg_out_(Acting a,int tall,int s,int m,int half_){List<int> p=a.p;List<int> v=a.v;List<int> e=a.near;int k=7+s*6;int o=8+s*6;int q=8+(1-s)*6;
+    for(int go=0;go<3;go+=1){rods_in_(a,tall);g_spin(a.w,0,(1-2*s)*ONE4,0,0,v,3);int n=g_max(g_far(v[3],v[5]),1);int sx=v[3]*ONE4/n;int sz=v[5]*ONE4/n;int knee=0;int foot=0;int worst=0;
+        for(int f=0;f<3;f+=1){for(int j=0;j<3;j+=1){int give=G_FLESH-G_LEAVES;if(f==0&&j==0){give+=G_CLOSE;}int d=shares_(a,o+f,q+j)-give*PU;if(d<=0){continue;}int apart=d+e[5];int out=(e[2]*sx+e[4]*sz)>>14;int rest=g_max(e[5]*e[5]-out*out,0);d=(g_root(g_max(apart*apart-rest,0))-out)*half_/2;if(d<=0){continue;}worst=g_max(worst,d);
+                if(f==0){knee=g_max(knee,d*1024/g_max(e[0],350));foot=g_max(foot,d);}else if(f==1){knee=g_max(knee,d*(1024-e[0])/1024);foot=g_max(foot,d*g_max(e[0],512)/1024);}else{foot=g_max(foot,d);knee=g_max(knee,d/3);}}}
+        if(worst<=PU){return;}int wide=g_min(foot,160*PU);reaches_(a,a.whose,k,p[k*3+6]+((sx*wide)>>14),p[k*3+7],p[k*3+8]+((sz*wide)>>14),(sx*knee)>>14,0,(sz*knee)>>14);a.s[m+F_OX]=a.s[m+F_OX]+((sx*wide)>>14);a.s[m+F_OZ]=a.s[m+F_OZ]+((sz*wide)>>14);}}
+// An ankle goes 50 degrees up and 65 down and no further: past that the foot turns with the shin, as when the heel comes up behind a knee that has gone a long way forward.
+void ankle_stops_(Acting a,int k){List<int> v=a.v;g_spin(a.w,k*4,0,0,ONE4,v,0);int ux=a.p[k*3-3]-a.p[k*3];int uy=a.p[k*3-2]-a.p[k*3+1];int uz=a.p[k*3-1]-a.p[k*3+2];int n=g_max(g_root(ux*ux+uy*uy+uz*uz),1);ux=ux*ONE4/n;uy=uy*ONE4/n;uz=uz*ONE4/n;int c=g_clamp((v[0]*ux+v[1]*uy+v[2]*uz)>>14,-ONE4,ONE4);
+    int angle=g_way(g_root(ONE4*ONE4-c*c),c);int to=g_clamp(angle,40*65536/360,155*65536/360);if(to==angle){return;}int x=(uy*v[2]-uz*v[1])>>14;int y=(uz*v[0]-ux*v[2])>>14;int z=(ux*v[1]-uy*v[0])>>14;int l=g_max(g_root(x*x+y*y+z*z),1);if(l<400){return;}int by=(to-angle)&65535;int h=half_sin_(by);if(to<angle){h=0-half_sin_(angle-to);}
+    g_after(a.w,k*4,half_cos_(g_abs(to-angle)),x*h/l,y*h/l,z*h/l);unit_(a.w,k*4);}
+// A knee is a hinge: the thigh is turned about its own length until the shin folds behind it, and the shin goes with it. Little is asked of a leg that is nearly straight, where which way it folds means nothing.
+void hinged_(Acting a,int k){List<int> p=a.p;List<int> v=a.v;int ux=p[k*3+3]-p[k*3];int uy=p[k*3+4]-p[k*3+1];int uz=p[k*3+5]-p[k*3+2];int n=g_max(g_root(ux*ux+uy*uy+uz*uz),1);ux=ux*ONE4/n;uy=uy*ONE4/n;uz=uz*ONE4/n;int sx=p[k*3+6]-p[k*3+3];int sy=p[k*3+7]-p[k*3+4];int sz=p[k*3+8]-p[k*3+5];int m=g_max(g_root(sx*sx+sy*sy+sz*sz),1);sx=sx*ONE4/m;sy=sy*ONE4/m;sz=sz*ONE4/m;
+    int on=(sx*ux+sy*uy+sz*uz)>>14;int tx=((on*ux)>>14)-sx;int ty=((on*uy)>>14)-sy;int tz=((on*uz)>>14)-sz;int bent=g_root(tx*tx+ty*ty+tz*tz);int whole=g_clamp((bent-1700)*1024/2600,0,1024);if(whole==0){return;}
+    g_spin(a.w,k*4,0,0,ONE4,v,0);int cx=(uy*v[2]-uz*v[1])>>14;int cy=(uz*v[0]-ux*v[2])>>14;int cz=(ux*v[1]-uy*v[0])>>14;int by=g_turn(0,g_way((cx*tx+cy*ty+cz*tz)>>14,(v[0]*tx+v[1]*ty+v[2]*tz)>>14))*whole/1024;
+    int h=half_sin_(g_abs(by));if(by<0){h=0-h;}int c=half_cos_(g_abs(by));g_after(a.w,k*4,c,(ux*h)>>14,(uy*h)>>14,(uz*h)>>14);unit_(a.w,k*4);g_after(a.w,k*4+4,c,(sx*h)>>14,(sy*h)>>14,(sz*h)>>14);unit_(a.w,k*4+4);}
+// Whoever has just been put together, put right: the leg that is in the air out of the one that is stood on, then both arms out of everything. A hand that has hold of the ball stays with it if moving the elbow is enough.
+export void keeps_out_(Acting a,int i,int tall,int o,bool holds){a.whose=i;int m=o+S_FEET;bool d0=a.s[m+F_ON]==1;bool d1=a.s[m+F_EACH+F_ON]==1;if(!d0&&d1){leg_out_(a,tall,0,m,2);}else if(!d1&&d0){leg_out_(a,tall,1,m+F_EACH,2);}else if(!d0){leg_out_(a,tall,0,m,1);leg_out_(a,tall,1,m+F_EACH,2);}
+    hinged_(a,7);hinged_(a,13);ankle_stops_(a,9);ankle_stops_(a,15);arm_out_(a,tall,0,holds);arm_out_(a,tall,1,holds);}

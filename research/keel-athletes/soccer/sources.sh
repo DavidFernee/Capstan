@@ -10,4 +10,4 @@ SOCCER_SKIN_="$(leaving "png touch crowd" $LEAN_) $N/lib/sender.cap $N/lib/carry
 CLIPS_="$(undrawn $(leaving "easel outline anyone touch feeling crowd scenes matches viewing" $LEAN_)) $TRAINING $N/lib/sender.cap $N/lib/palms.cap $N/lib/unborne.cap $N/lib/footwork.cap $N/lib/bearing.cap $N/lib/rising.cap $N/lib/errand.cap $POSSIBLE $SOCCER_ $N/soccer/sides.cap $N/soccer/squad.cap $N/netball/lib/moving.cap"      # what the players of a game move by, with nobody drawn
 CLIPS_="$CLIPS_ $N/soccer/strides.cap"
 RULES_="$N/soccer/game/sums.cap $N/soccer/game/ball.cap $N/soccer/game/nets.cap $N/soccer/game/play.cap $N/soccer/game/minds.cap $N/soccer/game/drills.cap $N/soccer/game/abilities.cap"      # the match, with no bodies
-GAME_="$RULES_ $N/soccer/game/acting.cap $N/soccer/game/live.cap"        # and what a page asks of it
+GAME_="$RULES_ $N/soccer/game/acting.cap $N/soccer/game/within.cap $N/soccer/game/live.cap"        # and what a page asks of it
