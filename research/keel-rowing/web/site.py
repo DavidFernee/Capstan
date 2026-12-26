@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The river and what stands beside it, cut from Overture's open maps.   site.py FOLDER_OF_PARQUET OUT.json
-Metres; x east, z south, from 144.9725 E 37.8197 S. The folder holds building, water, land and segment .parquet for the box round it. Needs pyarrow, shapely, pyproj, numpy."""
+Metres; x east, z south, from 144.9725 E 37.8197 S. The folder holds building, water, land and segment .parquet for the box round it, and skyline .parquet, buildings over 32 m from 144.940 to 145.000 E and 37.845 to 37.803 S. Needs pyarrow, shapely, pyproj, numpy."""
 import json, sys
 import numpy as np, pyarrow.parquet as pq, shapely
 from pyproj import Transformer
@@ -19,6 +19,11 @@ for q, g in read('building'):
     for p in (g.geoms if g.geom_type == 'MultiPolygon' else [g]):
         if p.area < 25 or p.centroid.distance(river) > 420: continue
         h = q['height'] or (q['num_floors'] or 0) * 3.4 or (5 if p.area < 250 else 11); built.append(dict(h=round(float(h), 1), p=rnd(p.simplify(.6).exterior.coords[:-1])))
+# the city's towers, from the same maps over a wider box: only their outlines, for the skyline
+towers = []
+for q, g in read('skyline'):
+    p = max(g.geoms, key=lambda x: x.area) if g.geom_type == 'MultiPolygon' else g
+    if p.area > 60 and p.centroid.distance(river) > 420 and q['height'] < 340: towers.append(dict(h=round(float(q['height']), 1), p=rnd(p.simplify(2.).exterior.coords[:-1])))
 paths = []
 for q, g in read('segment'):
     c = g.intersection(B)
@@ -26,4 +31,4 @@ for q, g in read('segment'):
     w = {'footway': 2.4, 'steps': 2, 'cycleway': 3, 'pedestrian': 5, 'living_street': 7, 'unclassified': 7, 'service': 4.5}.get(q.get('class'), 11)
     for p in (c.geoms if hasattr(c, 'geoms') else [c]):
         if p.geom_type == 'LineString' and p.length > 4: s = p.simplify(.4).difference(river.buffer(.2)); paths += [dict(w=w, k=q.get('class'), p=rnd(l.coords)) for l in (s.geoms if hasattr(s, 'geoms') else [s]) if l.geom_type == 'LineString' and l.length > 3]
-json.dump(dict(river=rnd(river.simplify(.4).exterior.coords[:-1]), trees=trees, built=built, paths=paths), open(OUT, 'w'), separators=(',', ':')); print(len(trees), 'trees', len(built), 'buildings', len(paths), 'paths')
+json.dump(dict(river=rnd(river.simplify(.4).exterior.coords[:-1]), trees=trees, built=built, towers=towers, paths=paths), open(OUT, 'w'), separators=(',', ':')); print(len(trees), 'trees', len(built), 'buildings', len(towers), 'towers', len(paths), 'paths')

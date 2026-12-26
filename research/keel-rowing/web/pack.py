@@ -61,11 +61,17 @@ for i, (a, b, w) in enumerate(FRONTS):
 t = np.loadtxt(BRIDGE); p = t[:, 2:].reshape(-1, 3, 3) / 1000; big = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) > .05; long_ = np.linalg.norm(p - np.roll(p, 1, 1), axis=2).max(1) > .8; keep = big | long_; keep &= np.abs(p[..., 2]).max(1) < 75; p, t = p[keep], t[keep]
 o = np.stack([-371 - p[..., 0], p[..., 1] - .3, -48 - p[..., 2]], -1); far = Mesh(); far.faces(np.concatenate([o, o[:, 2:]], 1), np.array([rgb(int(c)) + [IRON if m in (6,) else STONE] for m, c in t[:, :2]]))
 rng = np.random.default_rng(4); TONES = [0xA8A29A, 0x8E9296, 0xB9B2A4, 0x7C8489, 0x9C8F80, 0xC2BDB2, 0x6E7C86]
-for b in site['built']:
+GLASSY = [0x5F7486, 0x6E8494, 0x7F919C, 0x4F6172, 0x8A969C, 0xA7A59E, 0x9A9082, 0xB4B0A6]
+for b in site['built'] + site['towers']:
     p = np.array(b['p']); s = Polygon(p)
     if not s.is_valid: continue
+    if b['h'] == 162:                                                                       # the spire on the arts centre: a lattice that narrows to a mast, drawn as its outline
+        at = p.mean(0); y = up(at[None])[0]
+        for a, z, r, w in ((0, 42, 9.5, 4.6), (42, 88, 4.6, 1.5), (88, 162, .7, .15)):
+            for i in range(8): e, g = [np.array([np.cos(t), np.sin(t)]) for t in (i * np.pi / 4, (i + 1) * np.pi / 4)]; far.faces([[np.r_[at[0] + v[0] * k, y + h, at[1] + v[1] * k] for v, k, h in ((e, r, a), (g, r, a), (g, w, z), (e, w, z))]], [rgb(0xD8D9DA) + [IRON]])
+        continue
     if not s.exterior.is_ccw: p = p[::-1]
-    y = up(np.array([[s.centroid.x, s.centroid.y]]))[0]; h = y + b['h']; c = rgb(TONES[rng.integers(len(TONES))]) + [CITY]; q = np.roll(p, -1, 0); far.faces(np.stack([lift(q, y - .5), lift(p, y - .5), lift(p, h), lift(q, h)], 1)[:, ::-1], [c] * len(p))
+    y = up(np.array([[s.centroid.x, s.centroid.y]]))[0]; h = y + b['h']; of = GLASSY if b['h'] > 45 else TONES; c = rgb(of[rng.integers(len(of))]) + [CITY]; q = np.roll(p, -1, 0); far.faces(np.stack([lift(q, y - .5), lift(p, y - .5), lift(p, h), lift(q, h)], 1)[:, ::-1], [c] * len(p))
     tri = [np.array(g.exterior.coords)[:3] for g in shapely.constrained_delaunay_triangles(s).geoms] if hasattr(shapely, 'constrained_delaunay_triangles') else [np.array(g.exterior.coords)[:3] for g in shapely.delaunay_triangles(s).geoms if s.contains(g.centroid)]
     for g in tri:
         g = g if (g[1, 0] - g[0, 0]) * (g[2, 1] - g[0, 1]) - (g[1, 1] - g[0, 1]) * (g[2, 0] - g[0, 0]) < 0 else g[::-1]; far.faces([np.concatenate([lift(g, h), lift(g[2:], h)])], [[120, 120, 118, 4]])
