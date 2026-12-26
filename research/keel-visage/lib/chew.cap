@@ -1,0 +1,109 @@
+// Keel visage: chew. What a mouth does with food and drink: it bites, chews, melts sugar on the tongue, and swallows.
+//
+//   Mouthful m=mouthful(seed,ml,hard,side);          hard 0 gelatine .. 100 tough gelatine; side 1 the person's left, -1 the right
+//   Jawing j=m.at(ms);                               where the jaw, cheeks, tongue and throat are, that long after the food went in
+//   Pulls p=fed(looks,pulls,j);                      the same muscles as before, with the jaw as far open as it is and the lips closed over it
+//   Spot b=chewed(j,a,jaw);                          moves a place of the face, after `carried`, by what no muscle there does
+//
+// MEASURED. Chewing: ten adults, gelatine 20 mm across and 10 mm thick (PMC7878268, table 2), at the beginning, middle and end of a mouthful. How long
+// a swallow shuts the airway: 38 adults, thin liquid (doi 10.1044/2019_JSLHR-S-18-0448). How far the larynx goes: 21 adults, 5 ml (PMC5330896).
+// How fast the bone above it, the hyoid, goes: PMC3981110.
+// GUESSED, because no measurement was found: how the number of chews goes with the size of a mouthful, how long spun sugar takes to melt, how long the
+// larynx takes to come down, how far a cheek is pushed out, and all that the tongue does.
+export const int CHEW_SOFT=0;export const int CHEW_HARD=1;
+// Beginning, middle, end. ms, and hundredths of a millimetre at the lower front teeth.
+int chew_table_(int hard,int row,int k){
+    if(hard==CHEW_SOFT){if(row==0){return by_stage_(260,240,280,k);}if(row==1){return by_stage_(250,210,240,k);}if(row==2){return by_stage_(260,290,300,k);}if(row==3){return by_stage_(1348,1191,1173,k);}return by_stage_(845,845,749,k);}
+    if(row==0){return by_stage_(230,220,260,k);}if(row==1){return by_stage_(230,200,230,k);}if(row==2){return by_stage_(280,280,270,k);}if(row==3){return by_stage_(1411,1363,1153,k);}return by_stage_(836,880,718,k);}
+// t from 0, the beginning, by way of 512 to 1024, the end.
+int by_stage_(int a,int b,int c,int t){if(t<512){return a+(b-a)*t/512;}return b+(c-b)*(t-512)/512;}
+export int measured_chew(int hard,int row,int t){return chew_table_(CHEW_SOFT,row,t)+(chew_table_(CHEW_HARD,row,t)-chew_table_(CHEW_SOFT,row,t))*hard/100;}
+// 0 to 1024 over a time n, starting and stopping gently.
+int eased_in_(int t,int n){int u=fx_clamp(t*1024/fx_max(n,1),0,1024);return (u*u*(3072-2*u))>>20;}
+// Up to 1024 half way and back, gently at both ends.
+int there_and_back_(int t,int n){int u=fx_clamp(t*1024/fx_max(n,1),0,1024);int v=(4*u*(1024-u))>>10;return (v*v)>>10;}
+
+// One chew: it opens, shuts and rests with the teeth together. gape and aside in hundredths of a millimetre.
+export struct Chew { int from;int open;int shut;int held;int gape;int aside;int side; }
+// Lengths in hundredths of a millimetre. aside: towards the person's left; ahead: forwards; left and right: how far each cheek is pushed out;
+// tip and back: how far the front and back of the tongue are up from where they lie; larynx: how far up, and larynx_on, how far forward.
+export struct Jawing { int gape;int aside;int ahead;int left;int right;int tip;int back;int larynx;int larynx_on;bool airway_shut;bool sealed; }
+export Jawing resting_jaw(){return new Jawing{gape:0,aside:0,ahead:0,left:0,right:0,tip:0,back:0,larynx:0,larynx_on:0,airway_shut:false,sealed:true};}
+
+// A SWALLOW. ms after the larynx sets off.
+export const int AIRWAY_SHUTS=179;export const int AIRWAY_FOR=436;export const int HYOID_UP=454;export const int GULLET_OPENS=116;export const int GULLET_FOR=458;
+export const int LARYNX_RISES=2570;export const int LARYNX_ON=670;
+export const int LARYNX_DOWN=500;                       // guessed
+export const int SWALLOW_MS=AIRWAY_SHUTS+AIRWAY_FOR+LARYNX_DOWN;
+// The tongue has the food against the palate before the larynx moves, front first.
+export const int TONGUE_FIRST=250;                      // guessed
+export const int TONGUE_LIFTS=900;                      // guessed: from the floor of the mouth to the palate
+export void swallowing(Jawing j,int t){
+    if(t< -TONGUE_FIRST||t>=SWALLOW_MS){return;}
+    int down=AIRWAY_SHUTS+AIRWAY_FOR;int w=eased_in_(t,HYOID_UP);if(t>down){w=1024-eased_in_(t-down,LARYNX_DOWN);}
+    j.larynx=LARYNX_RISES*w/1024;j.larynx_on=LARYNX_ON*w/1024;j.airway_shut=t>=AIRWAY_SHUTS&&t<down;
+    int front=eased_in_(t+TONGUE_FIRST,TONGUE_FIRST);int rear=eased_in_(t+TONGUE_FIRST/2,TONGUE_FIRST+120);int off=1024;if(t>down){off=1024-eased_in_(t-down,LARYNX_DOWN);}
+    j.tip=fx_max(j.tip,TONGUE_LIFTS*front/1024*off/1024);j.back=fx_max(j.back,TONGUE_LIFTS*rear/1024*off/1024);}
+
+// A MOUTHFUL. ml in hundredths. Food that melts is pressed on the palate by the tongue; the rest is chewed, first on one side and then the other.
+export const int GEL_ML=314;                            // the gelatine measured: 20 mm across, 10 mm thick
+export struct Mouthful { int ml;int side;int melts;List<Chew> chews;List<int> swallows;int ends;
+    // How much of it is still in the mouth, 0 to 1024.
+    int left(int ms){int n=1024;int k=self.swallows.len();for(int i=0;i<k;i+=1){n-=eased_in_(ms-self.swallows[i]-GULLET_OPENS,GULLET_FOR)/k;}return n;}
+    bool done(int ms){return ms>=self.ends;}
+    Jawing at(int ms){Jawing j=resting_jaw();if(ms<0||ms>=self.ends){return j;}int side=self.side;int full=self.left(ms);int squeezed=0;int over=1024;int before=side;
+        for(int i=0;i<self.chews.len();i+=1){Chew c=self.chews[i];int t=ms-c.from;if(t<0){break;}before=side;side=c.side;over=eased_in_(t,c.open);if(t>=c.open+c.shut+c.held){continue;}
+            // Down near the middle and a little to the far side, back up on the side the food is, and in to where the teeth meet.
+            if(t<c.open){j.gape=c.gape*eased_in_(t,c.open)/1024;j.aside=-c.side*c.aside*18/100*there_and_back_(t,c.open)/1024;}
+            else{t-=c.open;if(t<c.shut){j.gape=c.gape*(1024-eased_in_(t,c.shut))/1024;j.aside=c.side*c.aside*82/100*there_and_back_(t,c.shut)/1024;}else{squeezed=there_and_back_(t-c.shut,c.held);}}}
+        int out=cheek_out(self.ml)*full/1024;out+=out*squeezed*3/10240;out=out*eased_in_(ms,250)/1024;                      // the teeth squeeze it out against the cheek
+        if(self.melts>0){int t=ms%MELT_PRESS;out=out/3;j.tip=TONGUE_LIFTS*there_and_back_(t,MELT_PRESS)/1024*full/1024;j.back=j.tip/2;j.gape=MELT_JAW*there_and_back_(t,MELT_PRESS)/1024*full/1024;}
+        int l=out/8;int r=out/8;if(side>0){l=out;}else{r=out;}int wl=out/8;int wr=out/8;if(before>0){wl=out;}else{wr=out;}j.left=wl+(l-wl)*over/1024;j.right=wr+(r-wr)*over/1024;   // it is passed across as the jaw opens
+        
+        for(int i=0;i<self.swallows.len();i+=1){swallowing(j,ms-self.swallows[i]);}
+        return j;}
+}
+export const int MELT_PRESS=620;export const int MELT_JAW=160;                              // guessed: the tongue works sugar against the palate, the jaw giving a little
+// A ball of food half in the teeth pushes the cheek out by about a third of its width. Hundredths of a millimetre.
+export int cheek_out(int ml){if(ml<=0){return 0;}int r=1;while(r*r*r<ml*2387){r+=1;}return fx_min(r*6,900);}      // r in tenths of a millimetre; 2387 is 3/(4 pi) of 10^4
+int chew_dice_(int seed,int k,int most){return fx_abs(fx_hash(seed,k,71))%(2*most+1)-most;}
+// How many chews: 20 for soft and 25 for hard, as measured, and by the square root of the size, which is a guess.
+export int chews_for(int ml,int hard){return fx_max((2000+500*hard/100)*fx_sqrt(ml*10000/GEL_ML)/10000,3);}
+export Mouthful mouthful(int seed,int ml,int hard,int side){
+    int n=chews_for(ml,hard);List<Chew> l=new List<Chew>();int t=120;int s=side;int stay=5+(fx_hash(seed,2,71)&3);
+    for(int i=0;i<n;i+=1){int k=i*1024/fx_max(n-1,1);if(i>0&&i%stay==0){s=-s;}                // people change sides now and then
+        int open=measured_chew(hard,0,k)*(100+chew_dice_(seed,i*5+3,9))/100;int shut=measured_chew(hard,1,k)*(100+chew_dice_(seed,i*5+4,9))/100;int held=measured_chew(hard,2,k)*(100+chew_dice_(seed,i*5+5,12))/100;
+        int small=fx_min(100,55+ml*45/GEL_ML);                                                // a small bite needs less room
+        l.push(new Chew{from:t,open:open,shut:shut,held:held,gape:measured_chew(hard,3,k)*small/100*(100+chew_dice_(seed,i*5+6,10))/100,aside:measured_chew(hard,4,k)*small/100*(100+chew_dice_(seed,i*5+7,14))/100,side:s});t+=open+shut+held;}
+    t+=TONGUE_FIRST;return new Mouthful{ml:ml,side:side,melts:0,chews:l,swallows:one_int_(t),ends:t+SWALLOW_MS};}
+List<int> one_int_(int a){List<int> l=new List<int>();l.push(a);return l;}
+// Spun sugar: nothing to chew. It goes to syrup on the tongue in `ms`, and is swallowed.
+export const int MELTS_IN=1900;                         // guessed
+export Mouthful melting(int seed,int ml,int side){int t=MELTS_IN*(100+chew_dice_(seed,9,18))/100;return new Mouthful{ml:ml,side:side,melts:t,chews:new List<Chew>(),swallows:one_int_(t+TONGUE_FIRST),ends:t+TONGUE_FIRST+SWALLOW_MS};}
+// Drink: swallowed as it is, at once.
+export Mouthful sipped(int ml){return new Mouthful{ml:ml,side:1,melts:0,chews:new List<Chew>(),swallows:one_int_(TONGUE_FIRST),ends:TONGUE_FIRST+SWALLOW_MS};}
+
+// A BITE: open `gape` by the time the food is there, shut on it, and stay shut. The lower teeth come forward to meet the upper edge to edge.
+export const int BITE_OPENS=420;export const int BITE_SHUTS=300;export const int OVERJET=250;   // guessed
+export Jawing biting(int gape,int ms,int there){Jawing j=resting_jaw();j.sealed=false;int t=ms-(there-BITE_OPENS);
+    if(t<BITE_OPENS){j.gape=gape*eased_in_(t,BITE_OPENS)/1024;j.ahead=OVERJET*eased_in_(t,BITE_OPENS)/1024;return j;}
+    t-=BITE_OPENS;j.gape=gape*(1024-eased_in_(t,BITE_SHUTS))/1024;j.ahead=OVERJET;if(t>BITE_SHUTS){j.ahead=OVERJET*(1024-eased_in_(t-BITE_SHUTS,200))/1024;j.sealed=true;}return j;}
+
+// INTO THE FACE.
+// How far apart the front teeth are for so much of AU_JAW, hundredths of a millimetre.
+export int gape_of(int pull){Pulls bone=at_rest_();bone.set(AU_JAW,pull);Spot a=spot(-884,-722,0);Spot b=carried(bone,a,100);return (a.y-b.y)*10;}
+export int pull_for(int gape){int p=0;while(p<140&&gape_of(p+1)<=gape){p+=1;}return p;}
+// The face the muscles make, with the jaw where it is. When the lips are closed the lower one is drawn up as far as the jaw has gone down, and the
+// upper comes down a little to meet it, as they do when somebody chews with their mouth shut.
+export Pulls fed(Looks_ who,Pulls was,Jawing j){Pulls p=at_rest_();for(int i=0;i<UNITS;i+=1){p.left[i]=was.left[i];p.right[i]=was.right[i];}
+    p.set(AU_JAW,pull_for(j.gape));if(!j.sealed){return p;}
+    p.set(AU_PART,0);int lo=0;int hi=500;Face_ h=new Face_{who:who,p:p,skin:putty(PUTTY_SKIN)};
+    while(lo<hi){int mid=(lo+hi)/2;p.set(AU_LOWER,-mid);p.set(AU_LIFT,-mid/10);if(mouth_of(h).part<=3){hi=mid;}else{lo=mid+1;}}
+    p.set(AU_LOWER,-hi);p.set(AU_LIFT,-hi/10);p.set(AU_TIGHT,fx_max(p.mean(AU_TIGHT),12));p.one_side(1,AU_DIMPLE,fx_max(p.left[AU_DIMPLE],j.left/30));p.one_side(-1,AU_DIMPLE,fx_max(p.right[AU_DIMPLE],j.right/30));return p;}
+// What no muscle of `carried` does: the jaw sideways and forwards, by the share of the jaw's movement a place has, and the cheeks full of food.
+// Tenths of a millimetre, as every place of a face is.
+export Spot chewed(Jawing j,Spot a,int jaw){int f=-a.x;int z=a.z;f+=j.ahead*jaw/1000;z+=j.aside*jaw/1000;
+    int side=1;int out=j.left;if(a.z<0){side=-1;out=j.right;}int w=full_cheek_(-a.x,a.y,a.z*side);z+=side*((w*out/10)>>16)*9/10;f+=((w*out/10)>>16)*4/10;return spot(-f,a.y,z);}
+int full_cheek_(int f,int y,int z){int d=(f-700)*(f-700)+(y+640)*(y+640)+(z-470)*(z-470);int rr=300*300;if(d>=rr){return 0;}int w=65536-(d<<16)/rr;return (w*w)>>16;}
+// A place on the tongue: b is 0 at its tip and 100 at its back.
+export Spot tongued(Jawing j,Spot a,int b){return spot(a.x,a.y+(j.tip*(100-b)+j.back*b)/1000,a.z);}

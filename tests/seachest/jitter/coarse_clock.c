@@ -1,23 +1,21 @@
 /* Test-only shim for tests/seachest/jitter/check.py: replaces clock_gettime() in a C build
-   of a Seachest test program (loaded with LD_PRELOAD) so the CPU-jitter source's
+   of a Seachest test program (linked into it with -Wl,--wrap=clock_gettime: a Capstan program
+   is static, and a program started by a dynamic loader, as LD_PRELOAD needs, refuses to run,
+   runtime/capstan_platform.h) so the CPU-jitter source's
    calibration can be tested against timers this machine does not have. It is never part
    of Seachest or any Capstan runtime: no product build can reach it.
 
    SEACHEST_TEST_CLOCK_QUANTUM=<ns>  CLOCK_MONOTONIC rounded down to a multiple of <ns>
                                      (100 mimics a Hyper-V reference clock)
    SEACHEST_TEST_CLOCK_QUANTUM=0     a frozen clock (it never moves) */
-#define _GNU_SOURCE
-#include <dlfcn.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <time.h>
 
-typedef int (*real_clock_gettime)(clockid_t, struct timespec *);
+int __real_clock_gettime(clockid_t id, struct timespec *ts);
 
-int clock_gettime(clockid_t id, struct timespec *ts) {
-    static real_clock_gettime real = 0;
-    if (!real) real = (real_clock_gettime)dlsym(RTLD_NEXT, "clock_gettime");
-    int r = real(id, ts);
+int __wrap_clock_gettime(clockid_t id, struct timespec *ts) {
+    int r = __real_clock_gettime(id, ts);
     const char *q = getenv("SEACHEST_TEST_CLOCK_QUANTUM");
     if (r != 0 || id != CLOCK_MONOTONIC || !q) return r;
     int64_t unit = strtoll(q, 0, 10);

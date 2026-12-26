@@ -52,6 +52,7 @@ LOG_FIELDS = {}        # struct -> names of its LogText fields
 LOG_TFIELDS = {}       # generic struct -> {field: index of the type parameter that is its type}
 LOG_FIELD_NAMES = set()   # every field name some struct declares as LogText
 LOG_ENUMS = {}         # (enum, variant) -> positions of its LogText values
+DATA_ENUMS = set()     # the enums declared `data enum`: their values are not results
 
 
 class Tok:
@@ -558,10 +559,16 @@ class Parser:
             self.eat(";")
             # T1: `import std "name";` is kept as "std:name", as compiler/parser.cap does.
             return ("import", "std:" + path if from_std else path)
-        if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
-            self.p += 1
-        if self.at("opaque") and self.at("enum", 1):  # `opaque enum`: construction is the checker's to refuse
-            self.p += 1
+        # `public`, `opaque` and `data` before `enum` (R3; construction outside the module and
+        # ignored results are the checker's): a program means the same without them.
+        k = 0
+        data = False
+        while (self.at("public", k) or self.at("opaque", k) or (self.peek(k).kind == "id" and self.peek(k).text == "data")) and k < 3:
+            data = data or self.peek(k).text == "data"
+            k += 1
+        if k > 0 and self.at("enum", k):
+            self.p += k
+            if data: DATA_ENUMS.add(self.peek(1).text)
         tk0 = self.peek()
         if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
             self.p += 1           # module visibility does not change what a program does
@@ -1142,7 +1149,7 @@ def _kept(v, where):
     # Ignored results (decision 5 of 11 December 2026): stage 0 could not tell from the
     # declarations whether this statement's call returns an enum, so it checks the value.
     # It stops before the statement's value could be dropped, as reject tests' expect-stage0 say.
-    if isinstance(v, _Enum):
+    if isinstance(v, _Enum) and not isinstance(v, _DataEnum):
         _panic(where + ": the result is an enum and is ignored; match on it", "CWE-252")
     return v
 class _Enum:
@@ -1150,6 +1157,11 @@ class _Enum:
     def __init__(self, v, vals): self.v, self.vals = v, vals
     def __eq__(self, o): return self.v == o.v and self.vals == o.vals
     def __ne__(self, o): return not self.__eq__(o)
+class _DataEnum(_Enum):
+    # A value of a `data enum`: data, not a result, so dropping one is not CWE-252. (One whose
+    # variant holds a result is the checker's to refuse: stage 0 accepts it, as it accepts a
+    # struct that holds one.)
+    __slots__ = ()
 def _pop(l): return l.pop() if l else None
 def _insert(l, i, v):
     if i < 0 or i > len(l): _panic("list insert position out of bounds", "CWE-787")
@@ -2618,7 +2630,7 @@ class Gen:
             return f"({a} {op} {b})"
         if k == "field":
             if self.enum_ref(x[1]):
-                return f"_Enum({x[2]!r}, [])"
+                return f"{self.enum_class(x[1])}({x[2]!r}, [])"
             return f"{self.e(x[1])}.u_{x[2]}"
         if k == "index":
             return f"_idx({self.e(x[1])}, {self.e(x[2])})"
@@ -2627,7 +2639,7 @@ class Gen:
                 if not x[3]:
                     raise SystemExit(f"stage0: {x[1][1]}.{x[2]} holds no values: write it without '()'")
                 vals = self.log_args(x[3], LOG_ENUMS.get((x[1][1], x[2]), ()))
-                return f"_Enum({x[2]!r}, [{', '.join(self.e(a) for a in vals)}])"
+                return f"{self.enum_class(x[1])}({x[2]!r}, [{', '.join(self.e(a) for a in vals)}])"
             if x[2] in self.methods:
                 # A user method's LogText parameters, where every struct that has a method of
                 # this name agrees on them (the receiver's type is not known here).
@@ -2855,10 +2867,14 @@ class Gen:
     # program the checker accepts: what it refuses outright it knows to be an enum, and only an
     # enum (or an optional one) is an _Enum when the program runs.
 
+    def enum_class(self, ref):
+        """The class of a value written as ref's variant: a data enum's values are _DataEnum."""
+        return "_DataEnum" if ref[1] in DATA_ENUMS else "_Enum"
+
     def ret_kind(self, sigs):
         """"enum" if every declaration returns an enum or an optional one, "no" if none can,
         else "maybe"."""
-        kinds = {"maybe" if g else ("enum" if h in self.enums else "no") for h, o, g in sigs}
+        kinds = {"maybe" if g else ("enum" if h in self.enums and h not in DATA_ENUMS else "no") for h, o, g in sigs}
         if not kinds: return "no"
         return kinds.pop() if len(kinds) == 1 else "maybe"
 

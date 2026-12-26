@@ -1,0 +1,27 @@
+// Keel hands: cupped. A hand round something as thick as a tumbler, holding it up by its muscles.
+//
+//   Cupped c=cupping(bones(1000,1000),1000,700,1500);  c.run(700);         70 mm thick; firmness in thousandths
+//   c.hold()   the most that rubbing could keep from slipping, newtons;     c.lies()   the hand, for a body to wear
+//
+// The thing starts against the palm, just touching it, and across the fingers; the fingers and thumb come round it (closed_on_bar, lib/worn) and are then
+// sent a little further than its skin, so that they press. It is loose: it goes the way it is pressed, by fingers, thumb and palm together, until they balance.
+// It needs lib/pinch and lib/worn.
+export struct Cupped { LivingHand h;Will k;Wish wish;Held_ thing;P3 mid;P3 palm;int palms;int thick;int t;          // palm: the palm's own push on it, newtons; palms: how hard, all told
+    void run(int ms){for(int i=0;i<ms;i+=1){if(self.t%2==0){self.k.order(self.h,self.wish,2);}List<Held_> l=new List<Held_>();l.push(self.thing);self.h.live(l);self.palm_pushes_();
+        P3 all_=v_add(self.thing.push,self.palm);P3 by=p3(q_clamp(q_mul(all_.x,LOOSE_),-mm_(1),mm_(1)),q_clamp(q_mul(all_.y,LOOSE_),-mm_(1),mm_(1)),0);self.mid=v_add(self.mid,by);self.thing.a=v_add(self.thing.a,by);self.thing.b=v_add(self.thing.b,by);self.t+=1;}}
+    // lib/living leaves out the palm for what the palm carries. Its flesh gives as a finger's does there.
+    void palm_pushes_(){self.palm=p3(0,0,0);self.palms=0;Bones b=self.h.bones_();for(int i=0;i<b.pads.len();i+=1){Pad_ d=b.pads[i];if(d.piece!=0){continue;}Near_ n=nearest_(d.a,d.b,self.thing.a,self.thing.b);P3 g=v_sub(n.q,n.p);int l=v_len(g);int deep=d.r+self.thing.r-l;if(deep<=0||l==0){continue;}int f=q_mul3(4000*Q_ONE,deep,Q_ONE+q_div(deep,mm_(15)));self.palm=v_on(self.palm,p3(q_div(g.x,l),q_div(g.y,l),q_div(g.z,l)),f);self.palms+=f;}}
+    int uneven(){P3 all_=v_add(self.thing.push,self.palm);return v_len(p3(all_.x,all_.y,0));}
+    int hold(){return self.thing.hold+q_mul(self.thing.rub,self.palms);}
+    int into(){return into_bar(self.h,self.thing);}
+    Wish lies(){return lying_as(self.h);}
+}
+const int LOOSE_=5369;                        // 2/100,000: 20 mm a second for each newton
+// How far out from the palm the middle of a round thing lies when it touches it.
+int on_palm_(Bones b,int y,int r){int out=0;Laid l=laid_out();b.lay(l,new List<int>(BENDS,0));for(int i=0;i<b.pads.len();i+=1){Pad_ d=b.pads[i];if(d.piece!=0){continue;}Near_ n=nearest_(d.a,d.b,p3(0,y,-mm_(300)),p3(0,y,mm_(300)));int side=v_len(p3(0,n.p.y-y,0));int far=d.r+r;if(side<far){int rise=m_isqrt(far*far-side*side);out=q_max(out,rise-n.p.x);}}return out;}
+// slant: how many degrees its thumb end leans towards the fingertips. A tumbler lies so in a hand, because the knuckles do; it is held to that, and not turned.
+export Cupped cupping_at(Bones b,int strength,int thick,int firm,int slant){
+    thick=m_clamp(thick,80,900);firm=m_clamp(firm,300,4000);int r=mm_(thick)/2;int y=q_mul(-mm_(880),b.size);P3 mid=p3(-on_palm_(b,y,r),y,0);P3 along=v_unit(p3(0,-q_mul(deg_(slant),Q_ONE-q_mul(deg_(slant),deg_(slant))/6),Q_ONE-q_mul(deg_(slant),deg_(slant))/2));
+    Wish w=closed_on_bar(q_to(b.size,1000),b.stout,mid,along,thick);w.wrist(-20,0);Wish shut=w.again_();for(int f=0;f<4;f+=1){shut.n[knuckle(f)]=shut.n[knuckle(f)]+6*16;shut.n[middle(f)]=shut.n[middle(f)]+7*16;shut.n[end_(f)]=shut.n[end_(f)]+5*16;}shut.n[THUMB_SWING]=shut.n[THUMB_SWING]+7*16;shut.n[THUMB_MID]=shut.n[THUMB_MID]+7*16;shut.n[THUMB_END]=shut.n[THUMB_END]+6*16;shut.firm=firm;
+    Held_ bar=held_bar(v_on(mid,along,-mm_(900)),v_on(mid,along,mm_(900)),r);bar.carried=true;return new Cupped{h:living_hand(b,strength,w.degrees()),k:will_(),wish:shut,thing:bar,mid:mid,palm:p3(0,0,0),palms:0,thick:thick,t:0};}
+export Cupped cupping(Bones b,int strength,int thick,int firm){return cupping_at(b,strength,thick,firm,0);}

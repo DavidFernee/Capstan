@@ -1,0 +1,19 @@
+// Keel eating: laid. What every picture of somebody eating needs: clothes, a camera, and smooth skins for things to eat.
+// The skin's own slope at every corner, from the triangles that meet there.
+export void smoothed_out_(Carved f){List<int> n=new List<int>(f.pos.len(),0);for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t]*3;int b=f.tri[t+1]*3;int c=f.tri[t+2]*3;P3 o=p3(f.pos[a],f.pos[a+1],f.pos[a+2]);P3 u=less(p3(f.pos[b],f.pos[b+1],f.pos[b+2]),o);P3 v=less(p3(f.pos[c],f.pos[c+1],f.pos[c+2]),o);P3 w=p3(u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x);
+        for(int e=0;e<3;e+=1){int q=f.tri[t+e]*3;int way=1;if(w.x*f.nor[q]+w.y*f.nor[q+1]+w.z*f.nor[q+2]<0){way=-1;}n[q]=n[q]+way*w.x;n[q+1]=n[q+1]+way*w.y;n[q+2]=n[q+2]+way*w.z;}}
+    for(int i=0;i<n.len();i+=3){P3 w=one_long(p3(n[i],n[i+1],n[i+2]));if(w.x==0&&w.y==0&&w.z==0){continue;}f.nor[i]=w.x>>6;f.nor[i+1]=w.y>>6;f.nor[i+2]=w.z>>6;}}
+// Clothes, and where a camera stands, as keel-athletes/lib/scenes has them. That file brings its games with it, and there is no room for them.
+export int strip_worn(Paints p,int style,int a,int b,int c,int number,int cloth){return p.kit(new Strip_{style:style,a:a,b:b,c:c,number:number,cloth:cloth});}
+export Camera_ view_round(Paints p,P3 mid,int turn,int far,int up,int lens,int stop){int a=turn*WHOLE_TURN/360;return camera_at(p3(mid.x+((turn_sine_(a)*far*PER_MM)>>20),up*PER_MM,mid.z+((turn_cosine_(a)*far*PER_MM)>>20)),mid,lens,stop,p);}
+// A bar along a line of places, as wide as `wide` says one way and as thick as `thick` says the other, tenths of a millimetre, closed at both ends. side: which way
+// is wide.
+export void bar_along_(Carved g,int part,List<P3> way,List<int> wide,List<int> thick,P3 side){int base=g.pos.len()/3;int n=way.len();int round=16;
+    for(int e=0;e<n+2;e+=1){int i=m_clamp(e-1,0,n-1);P3 along=one_long(less(way[m_min(i+1,n-1)],way[m_max(i-1,0)]));P3 x=square_to(side,along);P3 y=across_both(along,x);int big=1024;if(e==0||e==n+1){big=0;}
+        for(int j=0;j<round;j+=1){int t=j*WHOLE_TURN/round;int co=turn_cosine_(t);int si=turn_sine_(t);P3 q=along_by(along_by(way[i],x,((co*wide[i]/2)>>20)*big/1024*PER_MM/10),y,((si*thick[i]/2)>>20)*big/1024*PER_MM/10);P3 w=one_long(three_sum(x,co*thick[i]/m_max(wide[i],1),y,si,x,0));if(e==0){w=less_(along);}if(e==n+1){w=along;}
+            g.pos.push(q.x);g.pos.push(q.y);g.pos.push(q.z);g.nor.push(w.x>>6);g.nor.push(w.y>>6);g.nor.push(w.z>>6);for(int k=0;k<3;k+=1){g.grain.push(0);}}}
+    for(int i=0;i<n+1;i+=1){for(int j=0;j<round;j+=1){int a=base+i*round+j;int b=base+i*round+(j+1)%round;g.face_(part,a,b,a+round,false);g.face_(part,b,b+round,a+round,false);}}}
+// Dressed with an arm held a little out, and only then is that arm where it goes. The cloth would otherwise be swept off the chest by an arm that comes up in front of
+// it, because clay fills the narrow gap between the two. For tops without sleeves, before `enter`. side: 0 left, 1 right, 2 both.
+export void dressed_clear_of(Athlete a,int side){Stance p=posed_again(a.pose);for(int s=0;s<2;s+=1){if(side!=2&&side!=s){continue;}int o=1-2*s;p.upper_arm(s,o*80,-60,2);p.forearm(s,o*78,-60,12);p.hand(s,o*78,-60,12);}
+    Sewn low=cut_shorts(a.b,7,a.leg,a.loose);low.off=64;Sewn high=cut_top(a.b,a.ease,0,a.hem,a.neck);high.off=170;a.worn.push(low);a.worn.push(high);dress_in(a.worn,a.b,p,a.air,40);}

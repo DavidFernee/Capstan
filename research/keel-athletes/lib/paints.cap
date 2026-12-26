@@ -48,9 +48,15 @@ export void seen_as(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int ax,int ay
     if(m==OF_SOCK){Strip_ c=p.kits[s.which];int down=-(g1+s.seed)/PER_MM;p.rgb(k,c.a);if(c.style==1&&down>14&&down<70&&(down/14)%2==1){p.rgb(k,c.b);}if(c.style==2&&down<46){p.rgb(k,c.b);}if(near&&foot<60){int u=(g0*3/2+g2+400000)%96;if(u<34){times_(k,760,760,760);}}k.rough=850;k.shine=420;k.sheen=2200;k.bump=500;return;}
     if(m==OF_BALL){ball_look(p,k,s,g0,g1,g2);return;}
     if(m==OF_TIMBER){p.rgb(k,s.which);int v=(soft(g0/14,g1+g2/2,34)-512)*330/512+(soft(g0/5,g1+g2/3,150)-512)*200/512;times_(k,1000+v,1000+v*11/10,1000+v*12/10);k.rough=600;k.shine=560;k.bump=500;return;}
+    if(m==OF_FLOSS){p.rgb(k,s.which);k.rough=1000;k.shine=0;return;}
+    if(m==OF_GLAZE){glaze_look_(p,k,s,g0,g1,g2,near);return;}
     if(m==OF_STEEL){p.rgb(k,s.which);k.rough=350;k.shine=9000;return;}
     p.rgb(k,s.which);k.rough=s.extra;k.shine=600;int v=(soft3(px,py,pz,400)-512)*60/512;times_(k,1000+v,1000+v,1000+v);if(m==OF_RUBBER){k.bump=400;}if(m==OF_PLAIN&&near&&s.extra<700&&foot<70){int u=(px+pz+8000000)%70;int w=(py+800000)%70;if(u<30&&w<30){times_(k,800,800,800);}}
 }
+// Clay under a glaze fired on it: it shines as glass does, over a colour that pools and thins a little. g: where on the thing itself, 1/32 mm, y up from its foot, so that
+// the glaze goes with it. seed: how high its lip is, where the glaze runs thin and the clay shows through; extra: how rough. GUESSED, by eye.
+void glaze_look_(Paints p,Look_ k,Stock_ s,int x,int y,int z,bool near){p.rgb(k,s.which);int v=(soft3(x,y,z,190)-512)*120/512+(soft3(x,y,z,46)-512)*70/512;times_(k,1000+v,1000+v,1000+v);int thin=m_clamp(1000-(s.seed-y)*1000/70+(soft3(x,y,z,60)-512)*600/512,0,850);if(s.seed-y>150){thin=0;}if(thin>0){tint_to(k,1450,860,470,thin);}
+    if(soft3(x+7000,y,z,13)>880){times_(k,620,600,580);}k.rough=s.extra;k.shine=700;if(near){k.dent_x=(soft3(x,y,z,240)-512)*260/512;k.dent_y=(soft3(x+9000,y,z,240)-512)*260/512;k.dent_z=(soft3(x,y+9000,z,240)-512)*260/512;}}
 // A ball: 0 an Australian football, 1 a basketball, 2 a cricket ball. g is where on it, along its own axes, 1/32 mm; the long axis is y.
 export void ball_look(Paints p,Look_ k,Stock_ s,int x,int y,int z){
     k.shine=620;

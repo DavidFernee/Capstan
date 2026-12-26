@@ -1,0 +1,66 @@
+// Keel hands: knife. Slicing a vegetable: one hand has the knife, the other holds the food with its fingertips curled out of the blade's way.
+//
+//   Slicing s=slicing(cucumber(),30,1000);   s.run(4000);      30: each slice, tenths of a millimetre;  s.cuts: what was cut, and how
+//
+// THE CUT. A blade has to open new surface: every square metre costs so many joules, more in the skin than inside. Drawn along as it is pressed
+// down, the blade does part of that work sideways, so the downward push falls by one over one plus the square of how fast it is drawn to how
+// fast it is pressed (Atkins's rule). That is why a cook slides the knife. The food gives a little before the edge goes in.
+//
+// THE KNIFE is held by the fingers' muscles round its handle. What pushes back on the blade turns the hand at the wrist, and the wrist's
+// muscles have to hold it; if they give, the blade lags. The arm is written down: it takes the edge, which the cook watches,
+// along a path, with no more than so many newtons.
+export struct Veg { string name;int r;int inside;int skin;int thick;int shade;int flesh; }          // tenths of a millimetre across half; joules a square metre inside and in the skin; the skin's thickness, tenths of a millimetre; colours
+export Veg cucumber(){return new Veg{name:"cucumber",r:210,inside:125,skin:450,thick:8,shade:0x24481F,flesh:0xC9D9A0};}
+export Veg potato(){return new Veg{name:"potato",r:300,inside:75,skin:160,thick:5,shade:0x9C7648,flesh:0xE6D49A};}
+export const int BLADE_LONG=1800;export const int BLADE_FROM=1400;       // the blade's length, and how far its middle is from the middle of the hand, tenths of a millimetre
+export const int RISES_=80;                            // how far above the food the edge is lifted, tenths of a millimetre
+const int GIVES=20000*Q_ONE;const int BOARD=60000*Q_ONE;const int MOVING=Q_ONE*15/10;const int ARM_MOST=60*Q_ONE;          // newtons a metre: the food's give, the board's; the knife, hand and forearm that move, kg; the arm's most, newtons
+export struct Sliced_ { int at_;int long_;int peak;int drawn;int slice; }          // when, how long to the board, ms; the hardest push, thousandths of a newton; how far the blade was drawn along, and the slice's thickness, tenths of a millimetre
+export struct Slicing { Veg v;int slice;LineHand knife;Claw claw;int t;int z;int going;int gone;int push;List<Sliced_> cuts;int began;int peak;int held;int lag;int lean0;int hit;bool through;int drawn;int slide;int last_;int aim;          // aim: where the wrist is told to go, 1/256 degree, to stay straight: a person feels it sag and holds it up
+    int every;                                    // ms a slice
+    void run(int ms){for(int i=0;i<ms;i+=1){self.tick();}}
+    // The flat of the blade rides on the knuckles, so a slice is as thick as they have moved along since the last one.
+    int plane(){return self.claw.front()+self.claw.back;} int thickness(){int now=self.plane();int thick=now-self.last_;self.last_=now;return thick;}
+    int high(){return self.v.r*2;}
+    // The knife's path in one slice, thousandths of the way: down and forward through the food, up and back.
+    int want(int u){if(u<550){return self.high()+RISES_-(self.high()+RISES_+10)*(between_way(u,0,550)>>18)/1024;}return -10+(self.high()+RISES_+10)*(between_way(u,550,400)>>18)/1024;}
+    int slides(int u){if(u<550){return self.slide*(between_way(u,0,550)>>18)/1024;}return self.slide-self.slide*(between_way(u,550,400)>>18)/1024;}
+    void tick(){
+        int t=self.t-900;self.t+=1;LineHand k=self.knife;if(self.t%4==1){Wish w=between_(k.open_,k.shut,m_clamp(self.t-60,0,250),250);w.firm=self.held;if(self.t>300){self.aim=m_clamp(self.aim-q_to(q_div(k.h.bend(WRIST_LEAN),deg_(1)),16),-6400,6400);}w.n[WRIST_LEAN]=self.aim/16;k.k.order(k.h,w,4);}self.claw.tick(self.t-1);
+        if(t==0){self.lean0=k.h.bend(WRIST_LEAN);self.last_=self.plane()-self.slice;}int up=0;
+        if(t>=0){
+            int u=(t%self.every)*1000/self.every;int was=self.slides(m_max(u-4,0));int along=self.slides(u);
+            // The wrist's lean carries the blade's middle up or down against the arm.
+            int droop=q_mul(k.h.bend(WRIST_LEAN)-self.lean0,mm_(BLADE_FROM));int edge=self.z+droop;self.lag=q_max(self.lag,q_abs(droop));
+            int f=q_mul(9000*Q_ONE,mm_(self.want(u))-edge)-q_mul(160*Q_ONE,self.going);f=q_clamp(f,-ARM_MOST,ARM_MOST);
+            // The food, from the top down to where it is cut already; then the board.
+            int top=mm_(self.high())-self.gone;if(edge<top&&self.gone<mm_(self.high())){int give=q_mul(GIVES,top-edge);int s=q_div(m_abs(along-was)*Q_ONE,m_max(m_abs(self.want(u)-self.want(m_max(u-4,0))),1)*Q_ONE);int most=q_div(costs(self.v,q_to(self.gone,10000)),Q_ONE+q_mul(s,s));if(give>most){self.gone=q_min(mm_(self.high())-edge-q_div(most,GIVES),mm_(self.high()));give=most;if(self.began<0){self.began=t;self.drawn=along;}}up=give;}
+            if(edge<0){up+=q_mul(BOARD,-edge);if(self.began>=0&&!self.through){self.through=true;self.cuts.push(new Sliced_{at_:self.began,long_:t-self.began,peak:q_to(self.peak,1000),drawn:along-self.drawn,slice:self.thickness()});}}
+            if(!self.through&&self.began>=0){self.peak=q_max(self.peak,up);}self.hit=q_max(self.hit,up);
+            self.going+=q_div(f+up,MOVING)/1000;self.z+=self.going/1000;self.push=up;
+            if(u>=950&&self.through){self.gone=0;self.began=-1;self.peak=0;self.through=false;self.claw.back+=self.slice;}}
+        // What pushes up on the blade is felt by the hand, out where the blade is.
+        P3 a=k.rope.a;P3 b=k.rope.b;P3 x=v_unit(v_sub(a,b));P3 mid=v_by(v_add(a,b),Q_ONE/2);P3 e=edge_way(x);k.h.shoved_on(0,back_in(k.h.laid_().at_[0],v_on(mid,x,mm_(BLADE_FROM))),v_by(e,-up));List<Held_> l=new List<Held_>();l.push(k.rope);k.h.live(l);}
+}
+// Which way the edge faces in the hand's own frame: away from the elbow, square to the handle.
+export P3 edge_way(P3 x){P3 y=p3(0,-Q_ONE,0);return v_unit(v_sub(y,v_by(x,v_dot(y,x))));}
+// Newtons to push the edge straight down through what lies across it at this depth.
+export int costs(Veg v,int depth){int all=chord_(v.r,depth);int in=chord_(v.r-v.thick,depth-v.thick);return Q_ONE*(v.inside*in+v.skin*(all-in))/10000;}
+int chord_(int r,int depth){if(depth<=0||depth>=2*r){return 0;}int h=r-depth;return 2*m_isqrt(r*r-h*h);}
+export Slicing slicing(Veg v,int slice,int strength){LineHand k=on_handle(26,50,strength);Slicing s=new Slicing{v:v,slice:slice,knife:k,claw:claw_of(v,strength),t:0,z:mm_(v.r*2+RISES_),going:0,gone:0,push:0,cuts:new List<Sliced_>(),began:-1,peak:0,held:1500,lag:0,lean0:0,hit:0,through:false,drawn:0,slide:500,last_:0,aim:0,every:1000};return s;}
+// THE HAND THAT HOLDS. The claw: the fingertips on the food are tucked back, and the blade's flat rides on the middle bones, so that the nearest thing
+// to the blade is the back of a finger that the edge never reaches. FRAME: the hand's own; the food lies along y, its top towards the palm.
+export struct Claw { LivingHand h;Will k;Held_ food;Wish over;Wish down;int bears;int back;        // back: how far the hand has stepped back along the food, tenths of a millimetre
+    void tick(int t){if(t%4==0){Wish w=between_(self.over,self.down,t-100,400);if(t>500){if(self.food.touch<PRESSED_ON){self.bears=m_min(self.bears+20,8000);}else{self.bears=m_max(self.bears-20,400);}}w.firm=self.bears;self.k.order(self.h,w,4);}List<Held_> l=new List<Held_>();l.push(self.food);self.h.live(l);}
+    // How far forward its flesh comes: all of it, where the flat of the blade rides; and only what is as low as the edge ever is, which must be behind that.
+    int front(){return self.ahead(Q_ONE);} int low(){return self.ahead(v_add(self.food.a,p3(self.food.r+mm_(RISES_),0,0)).x);}
+    int ahead(int below){int best=Q_ONE;Laid l=self.h.laid_();List<Pad_> p=self.h.bones_().pads;for(int i=0;i<p.len();i+=1){for(int j=0;j<=8;j+=1){P3 a=l.at_[p[i].piece].put(v_on(p[i].a,v_sub(p[i].b,p[i].a),Q_ONE*j/8));if(a.x-p[i].r<below){best=q_min(best,a.y-p[i].r);}}}return q_to(best,10000);}
+}
+const int CURLED_BACK=110;                               // how much further back the tips are put than where a loosely curled finger's would be, tenths of a millimetre
+const int PRESSED_ON=18*Q_ONE;                      // how hard the three fingertips bear on the food together. Assumed
+Claw claw_of(Veg v,int strength){
+    Bones b=bones(1000,1000);Wish w=at_rest().wrist(-4,0).thumb(10,20,20,30).finger(0,0,0,104,24).finger(1,2,0,104,24).finger(2,2,0,104,24).finger(3,6,-2,100,24);Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);P3 mid=b.tip(l,2);
+    // The food's top is where the middle finger's pulp would be; its side is where the others find it.
+    int top=mid.x-b.thick[piece(MIDDLE,2)];Held_ food=held_bar(p3(top-mm_(v.r),mm_(-300),mid.z),p3(top-mm_(v.r),mm_(-1600),mid.z),mm_(v.r));food.rub=RUB_;
+    Wish down=w.again_();for(int f=0;f<3;f+=1){P3 p=b.tip(l,f+1);int off=p.z-mid.z;int r=mm_(v.r)+b.thick[piece(f,2)];int x=food.a.x+q_sqrt(q_max(q_mul(r,r)-q_mul(off,off),0));down=reaching(b,down,f+1,p3(x-mm_(180),mid.y+mm_(CURLED_BACK),p.z));}
+    LivingHand h=living_hand(b,strength,w.degrees());h.upright(p3(-Q_ONE,0,0));return new Claw{h:h,k:will_(),food:food,over:w,down:down,bears:1000,back:0};}

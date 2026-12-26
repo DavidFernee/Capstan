@@ -19,8 +19,14 @@ arithmetic:
 """
 import os, subprocess, sys, tempfile
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CC = os.environ.get("CC", "cc")
+CC = CAPSTAN_LINK
 MIN, MAX = -2**63, 2**63 - 1
 SRC_DIR = os.environ.get("CAPSTAN_SRC", os.path.join(ROOT, "compiler"))   # another compiler's sources, e.g. a mutant
 SRC = [os.path.join(SRC_DIR, f"{n}.cap") for n in ("ast", "lexer", "parser", "checker", "ranges", "codegen")]

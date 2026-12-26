@@ -1,0 +1,23 @@
+// Goes through somebody's spoonfuls from a bowl: what tips off the spoon, how deep anything is in anything else, and how far a joint is bent. Returns 1 if anything is out.     spoons WHO SIDE BASE WITH          BASE 0 standing, 1 sitting; WITH 0 a spoon and a bowl, 1 a fork and a plate
+int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+int main(){List<Tainted> l=args(4,8,40);if(l.len()!=4){return 2;}int who=whole_(l[0],40);int side=whole_(l[1],1);int on=whole_(l[2],1);int with=whole_(l[3],1);if(who<0||side<0||on<0||with<0){return 2;}
+    Physique b=weighed(adult_of(Grown.Woman,1690,62,26));if(who%2==1){b=weighed(adult_of(Grown.Man,1830,84,33));}Countenance face=looks(12+who);Stance base=standing_pose();if(on==1){base=sitting();}
+    Rig r0=boned(b,base);At_ ch=chest_frame(b,r0);P3 f=ch.put((1-2*side)*40*PER_MM,0,360*PER_MM);P3 stands=p3(f.x,r0.fore[side].o.y,f.z);Spooned d=spooning(b,face,base,side,stands,6,2,SWALLOWED,who*5+side);if(with==1){d=forking(b,face,base,side,stands,4,2,40,who*5+side);}
+    List<FaceSkin> skins=new List<FaceSkin>();for(int g=0;g<4;g+=1){Jawing j=resting_jaw();j.gape=g*600;j.sealed=g==0;skins.push(face_skin(b,face,j));}
+    int bends=0;int off=0;int tips=0;int tips_at=0;int in_face=1<<30;int face_at=0;int face_by=0;int finger=1<<30;int finger_at=0;int rim=1<<30;int rim_at=0;int hand=1<<30;int hand_at=0;int fold=0;int least=180;int over=-90;int under=90;int fast=0;P3 was=d.spoon_in(boned(b,d.at(base,0).pose).hand[side]).o;
+    for(int t=0;t<d.ends;t+=20){Spooning e=d.at(base,t);Rig r=boned(b,e.pose);Bent k=bent(r,side);off=m_max(off,e.off);if(!k.can()){bends+=1;if(bends%30==1){println($"  bent at {t}: palm {k.palm} thumb {k.thumb} twist {k.twist} elbow {k.elbow}");}}
+        fold=m_max(fold,k.elbow);least=m_min(least,k.elbow);over=m_max(over,k.twist);under=m_min(under,k.twist);fast=m_max(fast,far_apart(e.spoon.o,was));was=e.spoon.o;
+        if(!d.tool.pierces&&e.full&&e.spoon.o.y>stands.y+(d.dish.tall+100)*PER_MM/10){int tip=degrees_to(whole_root_(m_max(WHOLE*WHOLE-e.spoon.y.y*e.spoon.y.y,0)),e.spoon.y.y);if(tip>tips){tips=tip;tips_at=t;}}
+        if(t%60!=0){continue;}FaceSkin s=skins[m_clamp((e.jaw.gape+300)/600,0,3)];P3 lips=mouth_frame(r,d.lips).o;
+        // The spoon: round the brim of its bowl, its underside, and along its handle.
+        for(int i=0;i<36;i+=1){P3 p=e.spoon.o;int thick=0;if(i<16){int c=i*WHOLE_TURN/16;p=e.spoon.put(((turn_cosine_(c)*d.tool.wide/2)>>20)*PER_MM/10,0,((turn_sine_(c)*d.tool.head/2)>>20)*PER_MM/10);}else if(i==16){p=e.spoon.put(0,-d.tool.deep*PER_MM/10,0);}else{p=spoon_handle(d.tool,e.spoon,(i-16)*(d.tool.long_-d.tool.head)/19);thick=d.tool.thick*PER_MM/20;}
+            if(far_apart(p,lips)>32*PER_MM){int o=s.off(r,p)-thick*10/PER_MM;if(o<in_face){in_face=o;face_at=t;face_by=i;}}
+            // Inside the bowl's wall below its rim, and over what it stands on beyond it.
+            int up=(p.y-thick-stands.y)*10/PER_MM;P3 a=less(p,stands);int out=whole_root_(a.x*a.x+a.z*a.z)*10/PER_MM;int gap=up;if(up<d.dish.tall&&out<d.dish.wide/2+100){gap=dish_wall(d.dish,up)-out;if(out<d.dish.foot/2){gap=m_min(gap,up);}}if(gap<rim){rim=gap;rim_at=t;}}
+        List<Rod_> h=finger_rods(b,r,side,e.hands[side]);for(int i=0;i<h.len();i+=1){for(int n=0;n<=4;n+=1){P3 q=partly_to(h[i].a,h[i].b,n*256);int o=1<<30;if(far_apart(q,lips)<220*PER_MM){o=s.off(r,q)-h[i].r*10/PER_MM;}if(o<finger){finger=o;finger_at=t;}
+            // Over the rim, or clear of the food and the wall within it, or beside it and over the table.
+            P3 a=less(q,stands);int thick=h[i].r*10/PER_MM;int out=whole_root_(a.x*a.x+a.z*a.z)*10/PER_MM;int up=(q.y-stands.y)*10/PER_MM;int o2=up-thick;if(up<d.dish.tall){if(out<d.dish.wide/2){o2=m_min(dish_wall(d.dish,up)-out,up-d.dish.full)-thick;}else{o2=m_min(o2,out-d.dish.wide/2-thick);}}else{int by=m_max(out-d.dish.wide/2,0);if(out<d.dish.wide/2){by=d.dish.wide/2-out;}o2=m_min(o2,whole_root_(by*by+(up-d.dish.tall)*(up-d.dish.tall))-thick);}if(o2<hand){hand=o2;hand_at=t;}}}}
+    println($"arm short {off}/32 mm, bent too far {bends}; a full spoon tips {tips} degrees at {tips_at}; fastest {fast*50/PER_MM} mm a second");
+    println($"elbow {least} to {fold}, forearm {under} to {over} from the thumb being up; 45 adults had 96 to 129, and turned it 81");
+    println($"spoon in face {in_face} at {face_at} (point {face_by} of 36); fingers in face {finger} at {finger_at}; spoon in the bowl's side {rim} at {rim_at}; hand off bowl, food and table {hand} at {hand_at} (tenths of a mm)");
+    if(bends>0||off>32||tips>12||in_face< -10||finger< -15||rim< -5||hand<0){println("OUT");return 1;}return 0;}

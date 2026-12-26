@@ -1,0 +1,16 @@
+// Keel eating: clear. Whether anything goes through anything while somebody eats: hands, stick and food against the face, and against each other.
+//
+//   FaceSkin k=face_skin(b,l,jaw);   k.off(rig,p)      how far a place is from the skin of that face, tenths of a millimetre; below nought it is inside
+//   List<Rod_> l=finger_rods(b,rig,side,wish);          the bones of a hand's fingers with their flesh, and the palm's
+export struct FaceSkin { Putty q;List<int> who;int u;
+    int off(Rig r,P3 p){P3 v=r.head.back(p);int d=clay_far(self.q.l,self.who,0,self.who.len(),-tenths(v.z*10/self.u+FORE),tenths(v.y*10/self.u),tenths(v.x*10/self.u));return d*10/MM_;}
+}
+export FaceSkin face_skin(Physique b,Countenance l,Jawing j){Looks_ w=looks_of(b,l);Putty q=sculpted(new Face_{who:w,p:fed(w,pulls_of(l),j),skin:putty(PUTTY_SKIN)});List<int> who=new List<int>();for(int o=0;o<q.l.len();o+=REC){who.push(o);}return new FaceSkin{q:q,who:who,u:head_unit(b)};}
+export struct Rod_ { P3 a;P3 b;int r;int digit; }       // 1/32 mm; digit: 0 the thumb, 1 to 4, and 5 the palm
+export List<Rod_> finger_rods(Physique b,Rig r,int side,Wish w){LivingHand h=hand_posed(hand_size(b),1000+b.fat*120/1000,w);Bones o=h.bones_();Laid l=h.laid_();List<Rod_> all_=new List<Rod_>();
+    for(int d=0;d<5;d+=1){for(int k=0;k<3;k+=1){int p=k+1;if(d>0){p=piece(d-1,k);}Seat_ s=l.at_[p];int long_=o.long_[p];if(k==2){long_-=o.thick[p];}all_.push(new Rod_{a:place_in(s.o,r.hand[side],side),b:place_in(v_on(s.o,s.y,-long_),r.hand[side],side),r:kept_(o.thick[p]),digit:d});}}
+    for(int f=0;f<4;f+=1){Seat_ s=l.at_[piece(f,0)];all_.push(new Rod_{a:r.hand[side].o,b:place_in(s.o,r.hand[side],side),r:10*PER_MM,digit:5});}return all_;}
+// How near two rods come, skin to skin, 1/32 mm, looked at in steps along the first.
+export int rods_apart(Rod_ a,Rod_ b){int best=1<<40;for(int i=0;i<=8;i+=1){P3 p=partly_to(a.a,a.b,i*128);best=m_min(best,off_line_(p,b.a,b.b));}return best-a.r-b.r;}
+// The floss as the face has squeezed it: every way out from its middle is shortened until it ends at the skin or in the open mouth.
+export Floss squeezed_by(Floss was,At_ food,FaceSkin k,Rig r,P3 lips){Floss f=was.again();for(int i=0;i<f.ways.len();i+=1){P3 w=f.ways[i];for(int go=0;go<80;go+=1){int d=f.r[i]*PER_MM/10;P3 p=food.put((w.x*d)>>20,(w.y*d)>>20,(w.z*d)>>20);if(far_apart(p,lips)>180*PER_MM){break;}int off=k.off(r,p);if(off>=0){break;}f.r[i]=m_max(f.r[i]+m_min(off*3/2,-3),CORE);}}return f;}
