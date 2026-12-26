@@ -27,8 +27,7 @@ Stance arms_up_(int out,int up){Stance p=standing_pose();for(int s=0;s<2;s+=1){i
 Stance hands_ready_(){Stance p=standing_pose();for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*42,-86,30);p.forearm(s,a*30,-10,94);p.hand(s,a*20,20,96);p.palm(s,-a*20,-60,70);p.fingers(s,180,600,60);}return p;}
 // Ready to go either way: elbows bent, hands low and a little out in front. By eye.
 void arms_low_(Stance p){for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*36,-90,-6);p.forearm(s,a*14,-52,82);p.hand(s,a*4,-46,88);p.palm(s,-a*90,-10,14);p.fingers(s,380,260,160);}}
-// ---- on the ground: up from face down, and down on to the front. Both are worked out moment by moment: a hand or a foot that is on the ground stays at one place on it while the hips go on, and the limb is bent to reach. How long each part takes, and where the
-// hands and feet are put, by eye: hands beside the shoulders, as the Illinois test starts; the chest first, then the hips as one foot comes through beneath them, then away off that foot. It takes a second.
+// ---- on the ground: down on to the front, by eye, moment by moment: a hand or a foot that is on the ground stays at one place on it while the hips go on, and the limb is bent to reach.
 int along_line_(int t,int t0,int a,int t1,int b){return a+(b-a)*soft_step_(t,t0,t1)/1024;}
 int through_(int t,List<int> l){int v=l[1];for(int i=2;i<l.len();i+=2){v=along_line_(t,l[i-2],v,l[i],l[i+1]);if(t<=l[i]){return v;}}return v;}
 List<int> at_times_(int a,int b,int c,int d,int e,int f,int g,int h,int i,int j,int k,int l){List<int> m=new List<int>();m.push(a);m.push(b);m.push(c);m.push(d);m.push(e);m.push(f);m.push(g);m.push(h);m.push(i);m.push(j);m.push(k);m.push(l);return m;}
@@ -37,24 +36,15 @@ P3 far_way_(P3 a,P3 b){return one_long(p3((b.x-a.x)*64,(b.y-a.y)*64,(b.z-a.z)*64
 void arm_onto_(Physique b,Stance p,int s,P3 to,P3 pole,int w){if(w<=0){return;}Rig r=boned(b,p);P3 o=r.upper[s].o;int up=far_apart(r.fore[s].o,o);int lo=far_apart(r.hand[s].o,r.fore[s].o);P3 v=less(to,o);int far=m_clamp(far_apart(to,o),m_abs(up-lo)+(up+lo)/5,(up+lo)*995/1000);P3 u=one_long(p3(v.x*64,v.y*64,v.z*64));P3 k=one_long(pole);int on=dot_(k,u);P3 n=one_long(p3(k.x-((u.x*on)>>20),k.y-((u.y*on)>>20),k.z-((u.z*on)>>20)));int along=(up*up-lo*lo+far*far)/(2*far);int off=whole_root_(m_max(up*up-along*along,0));
     P3 e=p3(((u.x*along)>>20)+((n.x*off)>>20),((u.y*along)>>20)+((n.y*off)>>20),((u.z*along)>>20)+((n.z*off)>>20));P3 a=one_long(p3(e.x*64,e.y*64,e.z*64));P3 f=one_long(p3((((u.x*far)>>20)-e.x)*64,(((u.y*far)>>20)-e.y)*64,(((u.z*far)>>20)-e.z)*64));P3 a0=one_long(p3(p.w(s,0).x*1024,p.w(s,0).y*1024,p.w(s,0).z*1024));P3 f0=one_long(p3(p.w(s,1).x*1024,p.w(s,1).y*1024,p.w(s,1).z*1024));
     int q=1024-w;p.upper_arm(s,(a.x*w+a0.x*q)>>14,(a.y*w+a0.y*q)>>14,(a.z*w+a0.z*q)>>14);p.forearm(s,(f.x*w+f0.x*q)>>14,(f.y*w+f0.y*q)>>14,(f.z*w+f0.z*q)>>14);int i=1-2*s;p.hand(s,i*20*w/1024,-60+40*w/1024,80+18*w/1024);p.palm(s,-i*80*q/1024,-99*w/1024,30*q/1024);p.fingers(s,300*q/1024+60,200,200);}
-// How far on the hips are, mm, so many ms after starting to rise: game/play.cap moves them so.
-export int risen_by(int t){int u=m_max(t-250,0);return 16*u*u/10000;}
-Stance rising_(Physique b,int t){int tall=b.tall;int u=PER_MM;Stance p=standing_pose();int go=risen_by(t);
-    p.pelvis(0,through_(t,at_times_(0,90,250,82,480,64,760,46,1000,26,1100,20)),0);p.chest(0,through_(t,at_times_(0,86,300,54,480,58,760,42,1000,24,1100,18)),0);p.head(0,through_(t,at_times_(0,44,300,14,560,16,760,14,1000,10,1100,8)),0);int hy=tall*through_(t,at_times_(0,64,220,84,470,300,700,430,900,490,1100,505))/1000;
-    // Arms as they will be at the first steps: the right one forward with the left leg.
-    int late=soft_step_(t,820,1040);for(int s=0;s<2;s+=1){int a=1-2*s;int f=1024;if(s==0){f=-1024;}f=f*(1024-2*late)/1024;p.upper_arm(s,a*26,-74+16*f/1024,60*f/1024-12);p.forearm(s,a*6,-34+40*f/1024,82+8*f/1024);p.hand(s,0,-60,80);p.palm(s,-a*80,0,30);p.fingers(s,420,120,200);}
-    hips_to_(b,p,hy*u);
-    // Feet: toes tucked under behind; the left comes through and is put down under the hips, the right pushes until that one has the weight and then goes on past it.
-    int back=0-tall*478/1000;int k=soft_step_(t,210,500);int z0=back+(tall*70/1000-back)*k/1024;int y0=tall*76/1000-tall*28/1000*k/1024+tall*75/1000*(k*(1024-k)/256)/1024;int off0=soft_step_(t,880,1100);z0+=(go*off0/1024)*3/5;y0+=tall*90/1000*off0/1024;
-    int m=soft_step_(t,640,960);int z1=back+(tall*560/1000-back)*m/1024;int y1=tall*76/1000+tall*50/1000*soft_step_(t,420,640)/1024*(1024-m)/1024-tall*28/1000*m/1024+tall*130/1000*(m*(1024-m)/256)/1024;
-    int d0=1024-k+off0;int d1=1024-m;p.foot(0,6,-94*d0/1024,30+68*(1024-m_min(d0,1024))/1024);p.foot(1,-6,-94*d1/1024,30+68*(1024-d1)/1024);int wide=tall*62/1000;leg_to_(b,p,0,p3(wide*u,y0*u,(z0-go)*u),p3(300,-200,1000));leg_to_(b,p,1,p3(-wide*u,y1*u,(z1-go)*u),p3(-300,-200,1000));hips_to_(b,p,hy*u);
-    int on=1024-soft_step_(t,560,760);for(int s=0;s<2;s+=1){int a=1-2*s;arm_onto_(b,p,s,p3(a*tall*138/1000*u,(tall*34/1000)*u,(tall*262/1000-go)*u),p3(a*700,500,-900),on);}return p;}
 // Tripped, from a run: the hands go out and take the ground, then the knees, then the chest between the hands.
 Stance tripped_(Physique b,int t){int tall=b.tall;int u=PER_MM;Stance p=standing_pose();p.pelvis(0,through_(t,at_times_(0,14,180,30,400,66,560,84,720,90,900,90)),0);p.chest(0,through_(t,at_times_(0,18,180,38,400,62,560,76,720,84,900,86)),0);p.head(0,through_(t,at_times_(0,4,180,6,400,14,560,24,720,36,900,44)),0);int hy=tall*through_(t,at_times_(0,490,180,430,400,230,560,96,720,66,900,64))/1000;
     for(int s=0;s<2;s+=1){int a=1-2*s;p.upper_arm(s,a*34,-70,50);p.forearm(s,a*6,-40,88);p.hand(s,0,-30,90);p.palm(s,-a*80,-30,30);p.fingers(s,200,300,200);}hips_to_(b,p,hy*u);
     for(int s=0;s<2;s+=1){int a=1-2*s;int late=s*90;int k=soft_step_(t,0,520+late);int z=0-tall*(60+s*130+(478-60-s*130)*k/1024)/1000;int y=tall*(60+s*70)/1000+tall*(110-s*40)/1000*(k*(1024-k)/256)/1024;y+=(tall*76/1000-y)*k/1024;p.foot(s,a*6,-60-34*k/1024,60-34*k/1024);leg_to_(b,p,s,p3(a*tall*62/1000*u,y*u,z*u),p3(a*300,-300,900));}hips_to_(b,p,hy*u);
     int on=soft_step_(t,60,330);for(int s=0;s<2;s+=1){int a=1-2*s;arm_onto_(b,p,s,p3(a*tall*150/1000*u,m_max(tall*34,tall*(620-1500*t/1000))/1000*u,tall*(400-138*soft_step_(t,380,720)/1024)/1000*u),p3(a*800,200,-700),on);}return p;}
-void ground_(Made_ d,bool up){Clip_ o=new Clip_{n:0,apart:20000,met:0,round:0,fast:0,way_:0,rows:new List<int>()};int most=900;if(up){most=1100;}for(int t=0;t<=most;t+=20){Stance p=tripped_(d.b,t);if(up){p=rising_(d.b,t);}row_(d,o,p,p3(0,0,0),0);}d.l.push(o);}
+// Up from face down, by the arms, and away at 2.5 m/s: lib/rising's, for this body, until the first two feet are down and the arms are swinging. game/play.cap moves them as up_and_away does.
+void gets_up_(Made_ d){Clip_ o=new Clip_{n:0,apart:20000,met:0,round:0,fast:0,way_:0,rows:new List<int>()};List<P3> q=new List<P3>();List<int> f=new List<int>();for(int t=0;t<3600;t+=10){int z=0;if(t>600){z=up_and_away(t-600);}q.push(p3(0,0,z));f.push(0);}Tread t=treads(q,f,10,d.b,0);Rise r=rises(d.b,t,600);
+    for(int u=600;u<=r.away+260;u+=20){row_(d,o,rising_there(d.b,t,r,u/10,0),p3(q[u/10].x*PER_MM,0,q[u/10].z*PER_MM),0);}d.l.push(o);}
+void trips_(Made_ d){Clip_ o=new Clip_{n:0,apart:20000,met:0,round:0,fast:0,way_:0,rows:new List<int>()};for(int t=0;t<=900;t+=20){row_(d,o,tripped_(d.b,t),p3(0,0,0),0);}d.l.push(o);}
 // All of it in numbers, as the top of this file says.
 export Physique whose_strides(){return soccer_able(QUANDONG_WOMEN,6).body();}
 export List<int> written_down(){Physique b=whose_strides();List<int> o=new List<int>();Made_ d=new Made_{b:b,rest:as_made_(b),l:new List<Clip_>(),m:new List<int>(12,0)};
@@ -62,7 +52,7 @@ export List<int> written_down(){Physique b=whose_strides();List<int> o=new List<
         for(int e=0;e<2;e+=1){Stance p=going_there(b,t,45,e*1024);p.n[2]=0;if(e==1){arms_low_(p);}still_(d,p);}
         for(int i=0;i<8;i+=1){goes_round_(d,SPEEDS_F_[i],0,0,0);}for(int i=0;i<5;i+=1){goes_round_(d,SPEEDS_B_[i],180,1,0);}for(int i=0;i<4;i+=1){goes_round_(d,SPEEDS_O_[i],90,2,0);}for(int i=0;i<4;i+=1){goes_round_(d,SPEEDS_O_[i],-90,3,0);}
         once_(d,INSIDE_PASS,360,480);once_(d,TRAP,300,460);once_(d,SOCCER_SHOT,440,620);once_(d,SOCCER_HEADER,560,700);once_(d,THROW_IN,640,480);once_(d,KEEPER_DIVE,700,1500);once_(d,BLOCK_TACKLE,320,560);picks_up_(d,360,360);
-        still_(d,arms_up_(38,92));still_(d,hands_ready_());ground_(d,true);ground_(d,false);
+        still_(d,arms_up_(38,92));still_(d,hands_ready_());gets_up_(d);trips_(d);
         List<Clip_> l=d.l;o.push(MAGIC_);o.push(l.len());o.push(22);o.push(72);for(int i=0;i<l.len();i+=1){Clip_ c=l[i];o.push(c.n);o.push(c.apart);o.push(c.met);o.push(c.round);o.push(c.fast);o.push(c.way_);}
         for(int i=0;i<l.len();i+=1){List<int> r=l[i].rows;for(int k=0;k<r.len();k+=1){o.push(r[k]);}}
         for(int side=0;side<2;side+=1){for(int w=0;w<11;w+=1){Able a=soccer_able(QUANDONG_WOMEN+side,w);List<int> n=can_do(a);for(int k=0;k<16;k+=1){o.push(n[k]);}Rig r=as_made_(a.body());for(int k=0;k<16;k+=1){P3 p=frame_of_(r,k).o;o.push(p.x);o.push(p.y);o.push(p.z);}}}

@@ -150,14 +150,17 @@ void acts_(Game g,Body b){b.ms+=MS;int left=b.hit-b.ms;
     // Gone before the foot got there: nobody kicks where it was.
     if((b.act==A_PASS||b.act==A_SHOT)&&!b.met&&g.mode==PLAYING&&g.held!=b.i&&((g.owner>=0&&g.owner!=b.i)||(left>40&&left<200&&from_ball(g,b)>900+left*6))){b.act=NO_ACT;b.think=120;return;}
     if(b.act==A_TRAP&&!b.met){int bv=g_max(g.ball.pace(),1);int x=ball_x(g)+g.ball.vx/1000*g_max(left,0)/1000+g.ball.vx/bv*430/1000;int z=ball_z(g)+g.ball.vz/1000*g_max(left,0)/1000+g.ball.vz/bv*430/1000;b.wx=g_clamp((x-b.mx())*1000/g_max(left,100),-3000,3000);b.wz=g_clamp((z-b.mz())*1000/g_max(left,100),-3000,3000);if(g.owner>=0||left< -200){b.act=NO_ACT;}return;}
-    if(b.act==A_RISE){int t=b.ms*1100/b.long_;int v=0;if(t>250){v=g_min((t-250)*32/10*1100/b.long_,2700);}b.vx=g_sin(b.face)*v/G_ONE;b.vz=g_cos(b.face)*v/G_ONE;b.wx=b.vx;b.wz=b.vz;b.want=b.face;if(b.ms>=b.long_){b.act=NO_ACT;}return;}
+    if(b.act==A_RISE){int t=b.ms*RISES_MS/b.long_;int v=(g_up_and_away(t+MS)-g_up_and_away(t-MS))*500/MS*RISES_MS/b.long_;b.vx=g_sin(b.face)*v/G_ONE;b.vz=g_cos(b.face)*v/G_ONE;b.wx=b.vx;b.wz=b.vz;b.want=b.face;if(b.ms>=b.long_){b.act=NO_ACT;}return;}
     if(b.act==A_TRAP||b.act==A_CATCH){b.wx=b.wx/3;b.wz=b.wz/3;}if(b.act==A_THROW||b.act==A_LIE||b.act==A_FALL||b.act==A_LIFT||b.act==A_PLACE){b.wx=0;b.wz=0;}
     if(b.act==A_HEADER&&left>0){b.wx=(g.air_x-g_sin(b.face)*110/G_ONE-b.mx())*1000/g_max(left,80);b.wz=(g.air_z-g_cos(b.face)*110/G_ONE-b.mz())*1000/g_max(left,80);}
     if(b.act==A_TACKLE){int v=3600;if(left<0){v=900;}b.wx=g_sin(b.face)*v/G_ONE;b.wz=g_cos(b.face)*v/G_ONE;if(left<=0&&!b.met){b.met=true;tackled_(g,b);}}
     else if(b.act==A_DIVE){dives_(g,b);}
     else if(!b.met&&left<=0){struck_(g,b);b.met=true;}
-    if(b.act==A_PLACE&&b.ms>=b.hit&&g.held==b.i){g.held=-1;g.ready=true;g.since=0;g.ball.rests_at(g.at_x,B_HALF,g.at_z);}if(b.ms>=b.long_){if(b.act==A_LIE){g.lap_ms[b.i]=0;rises_up(b,1000);return;}bool down=b.act==A_FALL||(b.act==A_DIVE&&b.gone>250);b.act=NO_ACT;if(b.think<0){b.think=0;}if(down){rises_up(b,1500);}}}
+    if(b.act==A_PLACE&&b.ms>=b.hit&&g.held==b.i){g.held=-1;g.ready=true;g.since=0;g.ball.rests_at(g.at_x,B_HALF,g.at_z);}if(b.ms>=b.long_){if(b.act==A_LIE){g.lap_ms[b.i]=0;rises_up(b,RISES_MS);return;}bool down=b.act==A_FALL||(b.act==A_DIVE&&b.gone>250);b.act=NO_ACT;if(b.think<0){b.think=0;}if(down){rises_up(b,1500);}}}
 // Up off the ground: hands, then a foot under, then away. ms: how long it takes; a second is as quick as anybody does it.
+// Getting up is lib/rising's, and this is how far on the hips are, mm, so many ms after they begin: that file's up_and_away, by straight lines.
+export const int RISES_MS=1480;
+export int g_up_and_away(int t){if(t<=0){return 0;}if(t<150){return -10*t/150;}if(t<300){return -10-25*(t-150)/150;}if(t<450){return -35+5*(t-300)/150;}if(t<600){return -30+80*(t-450)/150;}if(t<750){return 50+200*(t-600)/150;}if(t<900){return 250+290*(t-750)/150;}if(t<1050){return 540+350*(t-900)/150;}return 890+380*(t-1050)/150;}
 export void rises_up(Body b,int ms){b.starts(A_RISE,ms,ms);b.met=true;}
 // A foot put to the ball while somebody else has it: whose leg it reaches first says whether it is a tackle or a foul.
 void tackled_(Game g,Body b){if(g.held>=0||g.mode!=PLAYING){return;}int s=g_sin(b.face);int c=g_cos(b.face);int fx=b.mx()+s*620/G_ONE;int fz=b.mz()+c*620/G_ONE;int d=g_far(ball_x(g)-fx,ball_z(g)-fz);int o=g.owner;bool got=d<560&&ball_y(g)<600;
