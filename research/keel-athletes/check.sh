@@ -15,9 +15,9 @@ make_() {
     chmod 700 "$N/build/$out"
 }
 bad=0
-make_ checks $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png"))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ checks $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png gait sports holding ready three borne girths swung"))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
-make_ move_checks $(bare $(without "likeness outline tape girths touch")) "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
+make_ move_checks $(bare $(without "likeness outline tape girths touch scenes feeling anyone borne moments ready veins")) $N/lib/plain_arms.cap "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $MOVING $PULLS "$N/programs/watching.cap" "$N/programs/gait_checks.cap"
 make_ shuffle_checks $MOVING $SHUFFLE "$N/programs/watching.cap" "$N/programs/shuffle_checks.cap"; "$N/build/shuffle_checks" || bad=1
 make_ footwork_checks $MOVING $FOOTWORK "$N/programs/watching.cap" "$N/programs/footwork_checks.cap"; "$N/build/footwork_checks" || bad=1
@@ -43,31 +43,39 @@ make_ doing_checks $SKILLED "$N/training/programs/doing_checks.cap"
 wait $half || bad=1; cat "$N/build/doing_0.txt"
 make_ squad_checks $(hairless "viewing outline scenes anyone likeness crowd feeling oval touch borne") $TRAINING "$N/training/programs/squad_checks.cap"; "$N/build/squad_checks" || bad=1
 make_ holding_checks $MOVING "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
-make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
+make_ body_checks $STILLS "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
+make_ vein_checks $STILLS "$N/programs/vein_checks.cap"; "$N/build/vein_checks" || bad=1
+make_ wrist_checks $STILLS "$N/programs/wrist_checks.cap"; "$N/build/wrist_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
-make_ borne_checks $(bare $(without "likeness feeling anyone outline tape girths scenes")) "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
+make_ borne_checks $(blind $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins"))) $N/lib/plain_arms.cap "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
 make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
-make_ swell_checks $(bare $(without "likeness feeling anyone outline tape girths scenes touch")) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
+make_ cloth_checks $(blind $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval gait holding ready three sports"))) "$N/programs/cloth_checks.cap"
+"$N/build/cloth_checks" man > "$N/build/cloth_man.txt" & man=$!
+"$N/build/cloth_checks" woman > "$N/build/cloth_woman.txt" & woman=$!
+"$N/build/cloth_checks" rules || bad=1
+wait $man || bad=1; wait $woman || bad=1; cat "$N/build/cloth_man.txt" "$N/build/cloth_woman.txt"
+make_ swell_checks $(blind $(bare $(without "likeness anyone outline tape girths viewing scenes touch feeling crowd oval png gait holding ready three sports"))) "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
 make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done
 make_ brawn_checks $SKILLED $BRAWN "$N/programs/brawn_checks.cap"; "$N/build/brawn_checks" || bad=1
-make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
-make_ build_checks $(bare $(without "likeness feeling anyone outline scenes touch")) "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
+make_ bysport_checks $BODIES $BYSPORT "$N/programs/bysport_checks.cap"; "$N/build/bysport_checks" || bad=1
+make_ breath_checks $(blind $(bare $(without "touch feeling crowd gait outline holding ready three sports scenes likeness anyone viewing"))) "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
+make_ build_checks $(bare $BODIES) "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
-make_ carried $DRESSED "$N/programs/carried.cap"
-make_ borne_fit $(bare $(without "likeness feeling anyone outline tape girths scenes")) "$N/programs/borne_fit.cap"
+make_ carried $(bare $(leaving "veins girths swung" $DRESSED)) $N/lib/plain_arms.cap "$N/programs/carried.cap"
+make_ borne_fit $(blind $(bare $(without "likeness feeling anyone outline tape girths scenes viewing oval crowd ready three sports gait veins"))) $N/lib/plain_arms.cap "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
-make_ sheet $DRESSED $EASEL "$N/programs/sheet.cap"
+make_ sheet $STILLS $BYSPORT $EASEL "$N/programs/sheet.cap"
 make_ peeled $PEELED "$N/programs/peeled.cap"
-make_ layered $DRESSED $LAYERS "$N/programs/layered.cap"
+make_ layered $(bare $(without "touch feeling crowd gait outline holding ready three sports scenes moments veins likeness borne tape girths swung")) $N/lib/plain_arms.cap $BYSPORT $LAYERS "$N/programs/layered.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
 make_ turns $BODIES "$N/programs/turns.cap"
-make_ glance $DRESSED "$N/programs/glance.cap"
+make_ glance $STILLS "$N/programs/glance.cap"
 make_ faces $BODIES "$N/lib/scalp.cap" "$N/programs/faces.cap"
 make_ crowd $BODIES "$N/programs/crowd.cap"
-make_ people $DRESSED "$N/programs/people.cap"
-make_ play $DRESSED "$N/programs/play.cap"
+make_ people $STILLS "$N/programs/people.cap"
+make_ play $STILLS "$N/programs/play.cap"
 make_ match $MATCHES "$N/programs/match.cap"
 make_ figure $(leaving "bundle moments sent apart" $MOVER_) $N/lib/oval.cap "$N/football/match/figure.cap"
 make_ mover $MOVER_ "$N/football/match/mover.cap"

@@ -71,10 +71,10 @@ Sit_ sit_as_(Physique b,int how,int gaze,int seed){
 List<P3> two_(P3 a,P3 b){List<P3> l=new List<P3>();l.push(a);l.push(b);return l;}
 int mix2_(int a,int b,int w){return a+(b-a)*w/1024;}
 P3 mix3_(P3 a,P3 b,int w){return p3(mix2_(a.x,b.x,w),mix2_(a.y,b.y,w),mix2_(a.z,b.z,w));}
-Sit_ half_way_(Sit_ a,Sit_ b,int w){return new Sit_{hip:mix3_(a.hip,b.hip,w),lean:mix2_(a.lean,b.lean,w),turn:mix2_(a.turn,b.turn,w),hand:two_(mix3_(a.hand[0],b.hand[0],w),mix3_(a.hand[1],b.hand[1],w)),foot:two_(mix3_(a.foot[0],b.foot[0],w),mix3_(a.foot[1],b.foot[1],w)),nod:mix2_(a.nod,b.nod,w),curl:mix2_(a.curl,b.curl,w),palm:b.palm};}
+Sit_ sat_between_(Sit_ a,Sit_ b,int w){return new Sit_{hip:mix3_(a.hip,b.hip,w),lean:mix2_(a.lean,b.lean,w),turn:mix2_(a.turn,b.turn,w),hand:two_(mix3_(a.hand[0],b.hand[0],w),mix3_(a.hand[1],b.hand[1],w)),foot:two_(mix3_(a.foot[0],b.foot[0],w),mix3_(a.foot[1],b.foot[1],w)),nod:mix2_(a.nod,b.nod,w),curl:mix2_(a.curl,b.curl,w),palm:b.palm};}
 // The same at one of MOMENTS moments of what they are doing: getting up out of the seat, or at a turn of what goes round and round, hands that clap, arms that pump.
 Sit_ sit_at_(Physique b,int how,int step,int gaze,int seed){Sit_ p=sit_as_(b,how,gaze,seed);
-    if(how==RISING){int k=step*1024/(MOMENTS-1);if(k<512){return half_way_(sit_as_(b,UPRIGHT,gaze,seed),p,k*2);}return half_way_(p,sit_as_(b,ON_FEET,gaze,seed),k*2-1024);}
+    if(how==RISING){int k=step*1024/(MOMENTS-1);if(k<512){return sat_between_(sit_as_(b,UPRIGHT,gaze,seed),p,k*2);}return sat_between_(p,sit_as_(b,ON_FEET,gaze,seed),k*2-1024);}
     int k=(WHOLE+turn_cosine_(step*WHOLE_TURN/MOMENTS+WHOLE_TURN/2))/2048;List<P3> h=p.hand;if(how==CLAPPING){h[0].x+=115*k/1024;h[1].x-=115*k/1024;}
     if(how==CHEERING||how==ARMS_UP){h[0].y-=170*k/1024;h[1].y-=150*k/1024;if(how==CHEERING){p.hip.y-=48*k/1024;h[0].y-=48*k/1024;h[1].y-=48*k/1024;}}
     if(how==FIST_UP){h[1].y-=300*k/1024;h[1].z+=70*k/1024;}return p;}
