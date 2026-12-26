@@ -23,7 +23,7 @@ export Link_place link_at(int turn){Yz e=about(turn+LEAD_,THROW_);Yz f=about(tur
     return new Link_place{ahead:e,astern:f,a:new Yz{y:y,z:0},b:new Yz{y:by,z:bz}};}
 // The least room, over a whole turn, between the swinging big end of a connecting rod and what stands beside it: the bed's girders and the foot of the casting behind.
 export int least_room(){int least=9999;for(int t=0;t<4096;t+=8){Yz pin=about(t,STROKE/2);int top=crosshead(t);int dy=(top-pin.y)*16384/ROD_LONG;int dz=-pin.z*16384/ROD_LONG;for(int i=0;i<4;i+=1){int a=150;int b=140;if(i==1||i==2){a=-138;}if(i>=2){b=-140;}int z=pin.z+(dz*a+dy*b)/16384;int y=pin.y+(dy*a-dz*b)/16384;if(y> -145&&y<65){least=m_min(least,440-m_abs(z));}if(y>=65&&z>0&&y<640){int face_=455-(y-100)*205/540;least=m_min(least,face_-z);}}}return least;}
-struct Engine_shop { P3 o;Drawn_plan p;Soup still;Soup going;Soup room;Soup crew;
+struct Engine_shop { P3 o;Drawn_plan p;Soup still;Soup going;Soup room;
     P3 at_(int x,int y,int z){return p_add(self.o,x,y,z);}
     void bar(Soup s,int mat,int rgb,P3 a,P3 b,int r){tube(s,mat,rgb,a,b,r,r,m_clamp(r/4,8,28),true);}
     void cone(Soup s,int rgb,int x,int z,int y0,int r0,int y1,int r1,int n){tube(s,PAINT,rgb,self.at_(x,y0,z),self.at_(x,y1,z),r0,r1,n,true);}
@@ -109,7 +109,9 @@ struct Engine_shop { P3 o;Drawn_plan p;Soup still;Soup going;Soup room;Soup crew
         for(int k=0;k<2;k+=1){int a=-600+k*640;int b=a+560;box(s,PAINT,GUARD,self.at_((a+b)/2,(PLATE_+top)/2,z),(b-a)/2,(top-PLATE_)/2,4);box(s,PAINT,GUARD,self.at_((a+b)/2,top,z+14),(b-a)/2,5,18);for(int e=0;e<2;e+=1){int x=a;if(e==1){x=b;}box(s,PAINT,GUARD,self.at_(x,(PLATE_+top)/2,z+18),4,(top-PLATE_)/2,20);}for(int i=0;i<2;i+=1){box(s,PAINT,GUARD,self.at_(a+110+i*340,360,z-12),22,34,12);}}
         for(int k=-1;k<=1;k+=2){List<P3> l=new List<P3>();for(int i=0;i<=6;i+=1){int t=i*1024/6;l.push(self.at_(k*(690+330*m_sin(t)/16384),(PLATE_+top)/2,z+330-330*m_cos(t)/16384));}l.push(self.at_(k*1020,(PLATE_+top)/2,-200));sweep(s,PAINT,GUARD,l,4,(top-PLATE_)/2);
             box(s,PAINT,GUARD,self.at_(k*1020,480,-190),18,400,18);box(s,PAINT,GUARD,self.at_(k*1090,480,560),18,400,18);}
-        for(int k=0;k<2;k+=1){int y=375+k*500;int out_=-24;if(k==1){out_=20;}List<P3> l=new List<P3>();l.push(self.at_(1090,y,560));l.push(self.at_(1055,y,0));l.push(self.at_(1040,y,-360));l.push(self.at_(860,y,-660+out_));l.push(self.at_(500,y,-722+out_));l.push(self.at_(0,y,-724+out_));l.push(self.at_(-500,y,-722+out_));l.push(self.at_(-860,y,-660+out_));l.push(self.at_(-1040,y,-360));l.push(self.at_(-1055,y,0));l.push(self.at_(-1090,y,560));self.rail_(l,17);}}
+        for(int k=0;k<2;k+=1){self.rail_(self.guard_rail(k),17);}}
+    // Round the front of her, 0 at the shin and 1 at the hand.
+    List<P3> guard_rail(int k){int y=375+k*500;int out_=-24;if(k==1){out_=20;}List<P3> l=new List<P3>();l.push(self.at_(1090,y,560));l.push(self.at_(1055,y,0));l.push(self.at_(1040,y,-360));l.push(self.at_(860,y,-660+out_));l.push(self.at_(500,y,-722+out_));l.push(self.at_(0,y,-724+out_));l.push(self.at_(-500,y,-722+out_));l.push(self.at_(-860,y,-660+out_));l.push(self.at_(-1040,y,-360));l.push(self.at_(-1055,y,0));l.push(self.at_(-1090,y,560));return l;}
     void dial(Soup s,P3 c,P3 n,int r,int rim){P3 a=p_add(c,-n.x*r/2/16384,-n.y*r/2/16384,-n.z*r/2/16384);tube(s,HOT_METAL,rim,a,c,r,r,32,true);tube(s,PAINT,0xE9E4CC,c,p_add(c,n.x*9/16384,n.y*9/16384,n.z*9/16384),r*86/100,r*86/100,32,true);P3 e=p_unit(p_cross(p3(0,16384,0),n));P3 f=p_unit(p_cross(n,e));P3 o=p_add(c,n.x*13/16384,n.y*13/16384,n.z*13/16384);
         for(int i=0;i<=20;i+=1){int t=2560-i*3072/20;int in_=72;if(i%5==0){in_=62;}P3 g=p_add(o,(e.x*m_cos(t)+f.x*m_sin(t))/16384*r*80/100/16384,(e.y*m_cos(t)+f.y*m_sin(t))/16384*r*80/100/16384,(e.z*m_cos(t)+f.z*m_sin(t))/16384*r*80/100/16384);P3 h=p_mix(o,g,in_,80);tube(s,PAINT,0x1C1C1C,h,g,m_max(r/70,1),m_max(r/70,1),4,false);}
         int t=1500;P3 g=p_add(o,(e.x*m_cos(t)+f.x*m_sin(t))/16384*r*70/100/16384,(e.y*m_cos(t)+f.y*m_sin(t))/16384*r*70/100/16384,(e.z*m_cos(t)+f.z*m_sin(t))/16384*r*70/100/16384);tube(s,PAINT,0x141414,p_mix(o,g,-20,100),g,m_max(r/28,2),1,5,true);tube(s,HOT_METAL,rim,o,p_add(o,n.x*4/16384,n.y*4/16384,n.z*4/16384),m_max(r/12,3),m_max(r/12,3),10,true);}
@@ -170,10 +172,10 @@ struct Engine_shop { P3 o;Drawn_plan p;Soup still;Soup going;Soup room;Soup crew
 }
 // Where the middle of the engine stands in the ship, and the floor a person stands on beside it.
 export P3 engine_place(){Drawn_plan p=wattle_plan();return p3(p.x_of(7931),p.y_of(7931,9858),0);}
-Engine_shop shop(){return new Engine_shop{o:engine_place(),p:wattle_plan(),still:soup(),going:soup(),room:soup(),crew:soup()};}
+Engine_shop shop(){return new Engine_shop{o:engine_place(),p:wattle_plan(),still:soup(),going:soup(),room:soup()};}
 export Soup engine_moving(int turn){Engine_shop e=shop();e.turning(turn);return e.going;}
-export List<Soup> engine_standing(bool room_,bool crewed){Engine_shop e=shop();e.standing();if(room_){e.around(2130,-3679);}if(crewed){hand(e.crew,1,e.at_(1560,PLATE_,-1050),3072,STAND,6);}List<Soup> l=new List<Soup>();l.push(e.still);l.push(e.room);l.push(e.crew);return l;}
-export List<Soup> wattle_engine(int turn,bool room_){List<Soup> l=engine_standing(room_,false);l.push(engine_moving(turn));return l;}
+export List<Soup> engine_standing(bool room_){Engine_shop e=shop();e.standing();if(room_){e.around(2130,-3679);}List<Soup> l=new List<Soup>();l.push(e.still);l.push(e.room);return l;}
+export List<Soup> wattle_engine(int turn,bool room_){List<Soup> l=engine_standing(room_);l.push(engine_moving(turn));return l;}
 // Raised off the ground, for drawing by itself: her engine room lies below the water.
 export void lift(List<Soup> l,int up){for(int i=0;i<l.len();i+=1){Soup s=l[i];for(int k=0;k<s.t.len();k+=18){for(int c=0;c<3;c+=1){int at_=k+4+c*5;s.t[at_]=s.t[at_]+up;}}}}
 // Where to look at it from: 0 the starboard side forward, 1 square on, 2 the crossheads and link gear, 3 from aft, 4 the boiler front, 5 down on the cranks.
@@ -182,7 +184,10 @@ export Lens engine_view(int v,P3 o,int w,int h){
     if(v==2){return lens(p_add(o,-1500,1750,-2100),p_add(o,-150,1250,0),760,w,h);}
     if(v==3){return lens(p_add(o,1950,2250,-3300),p_add(o,-100,1150,0),760,w,h);}
     if(v==5){return lens(p_add(o,-1750,1950,-1950),p_add(o,-60,860,0),800,w,h);}
+    if(v==6){return lens(p_add(o,-900,1750,-2900),p_add(o,1200,1050,-560),760,w,h);}        // the engineer
     if(v==4){return lens(p_add(o,-1500,1900,-2300),p_add(o,-3500,1400,200),820,w,h);}
     return lens(p_add(o,-2900,2700,-4300),p_add(o,-250,1200,100),720,w,h);}
 // Paving to stand her engine room on, when it is drawn out of the ship.
 export Soup quayside(P3 o){Soup s=soup();for(int i=0;i<30;i+=1){for(int j=0;j<30;j+=1){int x=o.x-30000+i*2000;int z=-30000+j*2000;quad(s,0,MASONRY,shade_by(0x8E8B84,94+dice(i,j)*8/1023),p3(x,o.y,z),p3(x,o.y,z+1996),p3(x+1996,o.y,z+1996),p3(x+1996,o.y,z),0,0,200,200);}}return s;}
+// The upper rail as it is bent, for a hand to be on.
+export List<P3> hand_rail(){Engine_shop e=shop();return smooth_path(e.guard_rail(1),8);}

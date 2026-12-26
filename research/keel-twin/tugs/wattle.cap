@@ -13,7 +13,7 @@ export Drawn_plan wattle_plan(){List<Station> a=new List<Station>();
     b.push(station(1610,1018,772,722,785,"28 110 210 370 530 640 720 795"));b.push(station(1725,1013,757,706,769,"25 50 90 180 295 400 490 600"));b.push(station(1800,1007,747,696,758,"20 30 50 100 165 235 305 420"));b.push(station(1850,985,741,689,751,"15 20 28 50 85 125 175 275"));
     b.push(station(1880,942,737,685,745,"12 14 18 28 48 75 105 170"));b.push(station(1897,865,735,682,741,"10 12 14 20 32 48 70 105"));b.push(station(1910,770,733,680,738,"10 10 12 16 22 30 38 48"));
     return new Drawn_plan{middle:1005,scale:13457,water:882,slope:4500,half:2665,aft:a,body:b};}
-export struct Yard_hand { Drawn_plan p;Soup steel;Soup fine;Soup folk;
+export struct Yard_hand { Drawn_plan p;Soup steel;Soup fine;
     int x(int px){return self.p.x_of(px*10);}
     int y(int px,int py){return self.p.y_of(px*10,py*10);}
     P3 at_(int px,int py,int z){return p3(self.x(px),self.y(px,py),z);}
@@ -117,10 +117,14 @@ struct Fitter { Yard_hand h;Soup s;Soup f;
         int n=10;int g=group(self.s);int over=90;for(int i=0;i<n;i+=1){int za=-1170+2340*i/n;int zb=-1170+2340*(i+1)/n;int ha=90-za/10*(za/10)*90/13689;int hb=90-zb/10*(zb/10)*90/13689;P3 f=self.house(0,1000);P3 r=self.house(3,1000);turned_to(self.s,g,PAINT,0xD9D2B8,p3(f.x-over,f.y+30+ha,za),p3(f.x-over,f.y+30+hb,zb),p3(r.x+over,r.y+30+hb,zb),p3(r.x+over,r.y+30+ha,za),p3(r.x,90000,0),9,9);turned_to(self.s,g+1000000,PAINT,0xE4DDC4,p3(f.x-over,f.y+ha,za),p3(f.x-over,f.y+hb,zb),p3(r.x+over,r.y+hb,zb),p3(r.x+over,r.y+ha,za),p3(r.x,-90000,0),9,9);}
         for(int k=0;k<4;k+=1){P3 a=self.house(k,1000);P3 b=self.house((k+1)%4,1000);List<P3> l=new List<P3>();l.push(self.eave(a));l.push(self.eave(b));sweep(self.f,TIMBER,VARNISH,l,24,42);}
         // Within: the wheel on its iron pedestal, a brass binnacle, the engine telegraph, and a boarded deck.
-        wheel(self.f,helm.x,helm.y+900,480);P3 b=p_add(helm,-520,0,0);tube(self.f,TIMBER,0x7E4E2A,b,p_add(b,0,950,0),170,150,10,true);tube(self.f,BRASS,0xB08A3A,p_add(b,0,950,0),p_add(b,0,1190,0),165,165,18,true);ball(self.f,BRASS,0xB08A3A,p_add(b,0,1200,0),165,150,165);
+        self.steering(p_add(helm,0,900,0));box(self.f,TIMBER,0x8A5E34,p_add(helm,520,-5,0),380,25,520);P3 b=p_add(helm,-520,0,0);tube(self.f,TIMBER,0x7E4E2A,b,p_add(b,0,950,0),170,150,10,true);tube(self.f,BRASS,0xB08A3A,p_add(b,0,950,0),p_add(b,0,1190,0),165,165,18,true);ball(self.f,BRASS,0xB08A3A,p_add(b,0,1200,0),165,150,165);
         P3 t=p_add(helm,-300,0,-760);tube(self.f,BRASS,0xB08A3A,t,p_add(t,0,950,0),70,55,12,true);tube(self.f,BRASS,0xB08A3A,p_add(t,0,1130,-70),p_add(t,0,1130,70),190,190,20,true);tube(self.f,PAINT,0xE8E6DE,p_add(t,0,1130,70),p_add(t,0,1130,74),160,160,20,true);tube(self.f,BRASS,0xB08A3A,p_add(t,0,1130,0),p_add(t,90,1430,0),18,18,8,true);
         // Side lights, on their boards.
         for(int e=-1;e<=1;e+=2){int rgb=0xB01818;if(e>0){rgb=0xB01818;}if(e<0){rgb=0x128040;}P3 c=self.h.at_(1400,622,e*1320);box(self.f,PAINT,rgb,p_add(c,60,0,-e*60),260,150,10);tube(self.f,BRASS,0xB08A3A,p_add(c,0,-110,0),p_add(c,0,90,0),62,62,12,true);tube(self.f,GLASS,rgb,p_add(c,0,-60,0),p_add(c,0,50,0),66,66,12,false);}}
+    // The wheel, 480 mm to the middle of its rim, on an iron pedestal forward of it, so that there is room to stand behind.
+    void steering(P3 c){for(int i=0;i<32;i+=1){int a=i*128;int b=a+128;tube(self.f,TIMBER,0x7A4B26,p_add(c,0,480*m_sin(a)/16384,480*m_cos(a)/16384),p_add(c,0,480*m_sin(b)/16384,480*m_cos(b)/16384),34,34,12,false);}
+        for(int i=0;i<8;i+=1){int a=i*512;tube(self.f,TIMBER,0x7A4B26,c,p_add(c,0,440*m_sin(a)/16384,440*m_cos(a)/16384),24,20,10,true);tube(self.f,TIMBER,0x7A4B26,p_add(c,0,515*m_sin(a)/16384,515*m_cos(a)/16384),p_add(c,0,660*m_sin(a)/16384,660*m_cos(a)/16384),17,22,10,true);}
+        tube(self.f,BRASS,0xB08A3A,p_add(c,-50,0,0),p_add(c,46,0,0),84,76,20,true);tube(self.f,METAL,0x3A3C3A,p_add(c,-260,0,0),p_add(c,-50,0,0),40,40,14,true);box(self.f,PAINT,DEEP_GREEN,p_add(c,-190,-450,0),70,450,120);box(self.f,PAINT,DEEP_GREEN,p_add(c,-190,-885,0),110,15,170);tube(self.f,PAINT,DEEP_GREEN,p_add(c,-190,0,-120),p_add(c,-190,0,120),84,84,18,true);}
     P3 eave(P3 a){int sx=90;if(a.x<self.h.x(1350)){sx=-90;}int sz=90;if(a.z<0){sz=-90;}return p_add(a,sx,8,sz);}
     // White rails round the bridge, and down along the casing.
     void rails(){for(int side=-1;side<=1;side+=2){int half=1500;List<P3> l=new List<P3>();l.push(self.h.at_(1452,641,side*1130));l.push(self.h.at_(1452,641,side*half));for(int i=1;i<=3;i+=1){l.push(self.h.at_(1452-i*62,641+i*2,side*half));}l.push(self.h.at_(1215,696,side*half));l.push(self.h.at_(1150,697,side*half));l.push(self.h.at_(1085,698,side*half));l.push(self.h.at_(1050,698,side*half));
@@ -230,9 +234,10 @@ struct Rigger { Fitter t;Yard_hand h;Soup s;Soup f;
     void raft(P3 o){tube(self.f,PAINT,0xEDECE6,p_add(o,-560,420,0),p_add(o,560,420,0),290,290,26,true);for(int k=-1;k<=1;k+=2){tube(self.f,PAINT,0xD8D6CE,p_add(o,k*560,420,0),p_add(o,k*620,420,0),280,220,26,true);tube(self.f,CLOTH,0x2A3A5A,p_add(o,k*280-22,420,0),p_add(o,k*280+22,420,0),294,294,26,false);box(self.f,PAINT,WHITE_,p_add(o,k*280,70,0),30,90,260);for(int e=-1;e<=1;e+=2){tube(self.f,PAINT,WHITE_,p_add(o,k*280,20,e*290),p_add(o,k*280,330,e*310),18,18,8,true);}}tube(self.f,PAINT,0xD0CEC6,p_add(o,-8,420,0),p_add(o,8,420,0),297,297,26,false);}
     void hoops(){for(int side=-1;side<=1;side+=2){P3 c=self.h.at_(1180,667,side*1545);for(int i=0;i<20;i+=1){int a=i*4096/20;int b=(i+1)*4096/20;int rgb=0xD8481C;if(i%5==0){rgb=0xEDECE6;}tube(self.f,PAINT,rgb,p_add(c,300*m_cos(a)/16384,300*m_sin(a)/16384,0),p_add(c,300*m_cos(b)/16384,300*m_sin(b)/16384,0),62,62,12,false);}}}
 }
-// The whole of her. crewed: with her people, who take some seconds each to grow and clothe.
-export List<Soup> wattle(bool crewed){Yard_hand h=new Yard_hand{p:wattle_plan(),steel:soup(),fine:soup(),folk:soup()};h.hull_(920,3020,22);h.hull_(3020,19100,150);
+// Where the wheel stands, on the deck of the wheelhouse.
+export P3 helm_(){Drawn_plan p=wattle_plan();Yard_hand h=new Yard_hand{p:p,steel:soup(),fine:soup()};return h.at_(1392,646,0);}
+// The whole of her, without her people (tugs/wattle_crew).
+export List<Soup> wattle(){Yard_hand h=new Yard_hand{p:wattle_plan(),steel:soup(),fine:soup()};h.hull_(920,3020,22);h.hull_(3020,19100,150);
     for(int side=-1;side<=1;side+=2){h.seams(side);h.name_(side);h.hawse(1845,717,side,115);h.hawse(289,783,side,115);h.side_port(1438,838,side);h.side_port(1550,827,side);h.side_port(1667,815,side);h.freeing(499,543,side);h.freeing(797,843,side);h.freeing(1097,1142,side);}
     h.belts();h.screw();h.decks();Fitter t=new Fitter{h:h,s:h.steel,f:h.fine};P3 helm=h.at_(1392,646,0);t.casing();t.wheelhouse(helm);t.rails();t.funnel();t.cowls();Rigger r=new Rigger{t:t,h:h,s:h.steel,f:h.fine};r.deckrail();r.foredeck();r.mast();r.towing();r.skylight_();r.canopy();r.after();r.hoops();
-    if(crewed){hand(h.folk,0,p_add(helm,340,0,0),0,HELM,6);hand(h.folk,3,p3(h.x(1640),h.deck_at(1640,-1100),-1100),0,LOOKOUT,6);hand(h.folk,2,p3(h.x(930),h.deck_at(930,-1900),-1900),1024,STAND,6);}
-    List<Soup> l=new List<Soup>();l.push(h.steel);l.push(h.fine);l.push(h.folk);return l;}
+    List<Soup> l=new List<Soup>();l.push(h.steel);l.push(h.fine);return l;}

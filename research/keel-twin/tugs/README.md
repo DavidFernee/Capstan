@@ -6,11 +6,27 @@ unofficial, made from published sources, and is not for navigation or engineerin
 | File | What it holds |
 | --- | --- |
 | `../lib/sail/plan.cap` | a hull from a profile plan, read off station by station, for any ship whose plan is published |
-| `wattle.cap` | the ship outside: plating, wheelhouse, funnel, deck gear, canopy, crew |
+| `wattle.cap` | the ship outside: plating, wheelhouse, funnel, deck gear, canopy |
 | `wattle_engine.cap` | her engine and engine room, at any point of a turn |
-| `check.sh` | builds the programs and runs the checks |
+| `wattle_crew.cap` | where each of her four people works, what each hand is round, and putting them aboard |
+| `../people/tug_hands.cap` | the four people themselves, made from Keel's shared classes of people (`research/keel-athletes`) |
+| `crew_down.sh` | makes the four and writes them down as tables, `hand0.csv` to `hand3.csv` |
+| `check.sh` | builds the programs and runs the checks; it checks the crew too if you give it a directory with their tables |
 
 `tug_photo` draws the ship, `tug_engine` her engine, and `tug_engine_film` the engine turning over, 48 frames to a revolution.
+
+## Her crew
+
+The people are not drawn here. They are made by Keel's shared classes, with their faces, hands and hair, and only their clothes, their
+places and what they hold are Wattle's. When those classes get better, run these again and the crew get better with them:
+
+```
+PEOPLE_TREE=/path/to/a/tree/with/keel-athletes research/keel-twin/tugs/crew_down.sh DIR      # some five minutes, two at a time
+cd DIR; .../build/tug_crew_checks; .../build/tug_photo 7                                      # both read the tables from where they are run
+```
+
+`tug_crew_checks where` says where each hand has to be, measured off the ship, in the way `tug_hands` wants it said. The checks look at
+the skin and clothes themselves: each sole on the planks under it, hands on what they hold, and nobody through anything.
 
 ## Where it comes from
 

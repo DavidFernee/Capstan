@@ -1,6 +1,6 @@
 // Wattle, the steam tug.
 //   tug_photo                             her figures, and what they give
-//   tug_photo VIEW                        tug.png: 0 port bow, 1 her port side, 2 starboard quarter, 3 the foredeck, 4 the wheelhouse and funnel, 5 aft from above, 6 the bow; ten more leaves her people out
+//   tug_photo VIEW                        tug.png: 0 port bow, 1 her port side, 2 starboard quarter, 3 the foredeck, 4 the wheelhouse and funnel, 5 aft from above, 6 the bow, 7 to 9 three of her people from close by; ten more leaves her people out
 //   tug_photo VIEW SAMPLES STRIP STRIPS   tug0.png ..., by following light
 int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
 Lens tug_view(int v,int w,int h){
@@ -9,14 +9,18 @@ Lens tug_view(int v,int w,int h){
     if(v==3){return lens(p3(-15500,7000,7000),p3(-7600,2300,-200),620,w,h);}
     if(v==4){return lens(p3(-9500,8200,11000),p3(-1800,4300,0),640,w,h);}
     if(v==5){return lens(p3(17000,9500,9500),p3(1500,2600,0),660,w,h);}
+    // Her people from close by: 7 the hand at the port rail, 8 the master at the wheel, 9 the hand to starboard.
+    if(v==7){P3 m=posted_(2).at_;return lens(p_add(m,-1900,1750,2500),p_add(m,0,980,0),700,w,h);}
+    if(v==8){P3 m=posted_(0).at_;return lens(p_add(m,-3400,2000,1500),p_add(m,0,1150,0),700,w,h);}
+    if(v==9){P3 m=posted_(3).at_;return lens(p_add(m,-2900,1650,-900),p_add(m,0,980,0),700,w,h);}
     if(v==6){return lens(p3(-19500,3400,-6800),p3(-9200,2200,0),640,w,h);}
     return lens(p3(-24000,4300,16500),p3(-1200,3700,0),520,w,h);}
 int main(){List<Tainted> a=args(4,8,40);Drawn_plan p=wattle_plan();int kg=p.litres()*1025/1000;
     println($"Wattle: {p.x_of(740)-p.x_of(19350)} mm over all on the plan, 24,765 printed; {kg/1000} tonnes afloat at the plan's waterline");if(a.len()==0){return 0;}
     int view=number_(a[0],16);if(view<0){return 2;}
     match(form_for(millimetres(23600),millimetres(5330),millimetres(2600),kilograms(p.litres()*1025/1000),new Kind{name:"steam tug",cm:860,transom:60,run_:60,counter:300,fine:1200,low:300,high:760,wall:200})){case No_such_hull(cb,why){println($"block {cb}: "+why);return 1;}case Hull(f,_cb){
-        if(let clock=host_clock()){if(let dir=host_start_directory("write,create")){int t0=clock_now_ms(clock);List<Soup> l=wattle(view<10);for(int i=0;i<l.len();i+=1){if(l[i].bad){println("too many triangles, or one out of reach");}}
-            if(let s=scene(l)){int t1=clock_now_ms(clock);Lens z=tug_view(view%10,1200,860);if(a.len()==1){Studio st=studio(s,fair());if(!png_write(dir,"tug.png",st.take(z,new Wake{f:f,speed:3200}))){return 4;}println($"{s.tri.len()/3} triangles, built in {t1-t0} ms, picture in {clock_now_ms(clock)-t1} ms");return 0;}
+        if(let clock=host_clock()){if(let dir=host_start_directory("read,write,create")){int t0=clock_now_ms(clock);List<Soup> l=wattle();for(int i=0;i<l.len();i+=1){if(l[i].bad){println("too many triangles, or one out of reach");}}
+            if(let s=scene(l)){if(view<10){int _n=crew_aboard(s,dir,false,0);}int t1=clock_now_ms(clock);Lens z=tug_view(view%10,1200,860);if(a.len()==1){Studio st=studio(s,fair());if(!png_write(dir,"tug.png",st.take(z,new Wake{f:f,speed:3200}))){return 4;}println($"{s.tri.len()/3} triangles, built in {t1-t0} ms, picture in {clock_now_ms(clock)-t1} ms");return 0;}
                 if(a.len()!=4){return 2;}int n=number_(a[1],1024);int strip=number_(a[2],7);int of_=number_(a[3],8);if(n<1||strip<0||of_<1){return 2;}
                 Eye e=eye(s,f,3200,heaven(p_unit(p3(-9500,6400,9000)),330,330),sea(500,900));int from=860*strip/of_;int to=860*(strip+1)/of_;int ex=e.meter(z);Pixmap m=e.develop(z,e.gather(z,n,from,to),ex,from);bool ok=false;if(strip==0){ok=png_write(dir,"tug0.png",m);}if(strip==1){ok=png_write(dir,"tug1.png",m);}if(strip==2){ok=png_write(dir,"tug2.png",m);}if(strip==3){ok=png_write(dir,"tug3.png",m);}if(!ok){return 4;}return 0;}
             println("no scene");return 3;}}}}
