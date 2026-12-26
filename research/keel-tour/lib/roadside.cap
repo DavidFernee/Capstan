@@ -6,12 +6,14 @@
 // They stand where there is ground to stand on, clear of the road's edge and so of the riders, who cannot leave it (lib/race). Most are at the bends. Whoever has riders coming near them cheers, holds a fist up or films; the rest wait and
 // look down the road. Grown, invented people, as research/keel-athletes/crowd makes them. How thick they stand is supposed.
 const int NEAR_THEM=45000;                         // mm of road within which riders are somebody's business
+const int CAME=24;                                 // different people, as crowd_from reads them; nobody is near themselves
 const int PERSON=520;                              // mm of road to each try at standing somebody; it is APART_ that keeps them clear of each other
 // Who comes first has the place: on the inside of a bend, and where two stretches of the road run side by side, there is less ground than the road is long.
 // taken_by: for each plot of ground, wrapped round, where the one who stands on it stands. A plot is so small that two cannot stand on one: its diagonal is under APART_.
 const int PLOTS=1048576;const int PLOT_=590;const int NOBODY_=1<<40;const int APART_=840;                              // room for one, mm, with an arm up or a telephone held out: programs/tour_crowd finds nobody inside anybody at this
 bool room_among_(List<int> taken_by,P3 g){int x=(g.x+400000000)/PLOT_;int z=(g.z+400000000)/PLOT_;for(int j=-2;j<3;j+=1){for(int i=-2;i<3;i+=1){int o=(((z+j)&1023)*1024+((x+i)&1023))*2;int dx=taken_by[o]-g.x;int dz=taken_by[o+1]-g.z;if(m_abs(dx)<APART_&&m_abs(dz)<APART_&&dx*dx+dz*dz<APART_*APART_){return false;}}}
     int me=((z&1023)*1024+(x&1023))*2;taken_by[me]=g.x;taken_by[me+1]=g.z;return true;}
+bool lately_here_(List<int> l,int who){for(int i=0;i<l.len();i+=1){if(l[i]==who){return true;}}return false;}
 export struct Roadside { List<Sitter> cast;P3 eye;int focal;List<int> made;int clock;int people;int flags;
     void look(P3 eye,int focal){self.eye=eye;self.focal=m_max(focal,1);}
     int detail_(P3 p){int d=m_len(p_sub(p,self.eye))/self.focal;if(d<2){return 0;}if(d<5){return 1;}if(d<12){return 2;}if(d<24){return 3;}return 4;}
@@ -19,7 +21,7 @@ export struct Roadside { List<Sitter> cast;P3 eye;int focal;List<int> made;int c
     // How far off the nearest rider still to come past a place on the road is, mm of road; or a great way.
     int coming_(Race c,int s){int best=1<<40;for(int i=0;i<c.l.len();i+=1){int d=s-c.l[i].s;if(d> -6000&&d<best){best=m_abs(d);}}return best;}
     // from, to: mm up the road. Gives how many there are.
-    int lines(Estate e,Relief r,Race c,int from,int to){int n=0;if(self.cast.len()<12){return 0;}List<int> taken_by=new List<int>(PLOTS*2,NOBODY_);
+    int lines(Estate e,Relief r,Race c,int from,int to){int n=0;if(self.cast.len()<CAME){return 0;}List<int> taken_by=new List<int>(PLOTS*2,NOBODY_);List<int> lately=new List<int>(9,-1);
         for(int k=from/PERSON;k<to/PERSON;k+=1){int s=k*PERSON;int bend=m_abs(r.bend(s));int near_=self.coming_(c,s);int party=k/3;
             for(int hand=-1;hand<2;hand+=2){int h=k*61+hand*7+90001;
                 // Thick at the bends, where the race is slowest and is seen twice; in knots elsewhere.
@@ -30,7 +32,7 @@ export struct Roadside { List<Sitter> cast;P3 eye;int focal;List<int> made;int c
                     // On a bend the inside and the outside may be the same piece of ground: nobody stands on another stretch of tarmac.
                     r.soil(sea_none_(self),g.x,g.z,400);if(r.paved||!room_among_(taken_by,g)){continue;}
                     int how=ON_FEET;int warm=dice(q,4);if(near_<NEAR_THEM){how=CHEERING;if(warm<420){how=FIST_UP;}if(warm<170){how=FILMING;}if(warm>900){how=ON_FEET;}}else if(warm<60){how=FILMING;}int step=0;if(keeps_moving(how)){int turn=520+dice(q,5)*300/1023;step=(self.clock+dice(q,6))%turn*MOMENTS/turn;}
-                    int look_=s-7000+dice(q,7)*5;if(near_<NEAR_THEM){look_=s-m_clamp(near_/2,0,14000);}P3 t=r.on_way(m_max(look_,1000),0);int face=(turned_to(t.x-g.x,t.z-g.z)+(dice(q,8)-512)*220/512)&4095;int who=dice(party*3+row+dice(q,9)%5,10)*12/1024;
+                    int look_=s-7000+dice(q,7)*5;if(near_<NEAR_THEM){look_=s-m_clamp(near_/2,0,14000);}P3 t=r.on_way(m_max(look_,1000),0);int face=(turned_to(t.x-g.x,t.z-g.z)+(dice(q,8)-512)*220/512)&4095;int who=dice(party*3+row+dice(q,9)%5,10)*CAME/1024;while(lately_here_(lately,who)){who=(who+7)%CAME;}lately[n%lately.len()]=who;
                     int detail=self.detail_(g);int gaze=1+dice(q,11)*3/1024;if(detail<3){gaze=2;}int size_=16;int kind=self.kind_(e,who,how,step,gaze,detail);e.put_at(kind,p3(g.x,g.y-15,g.z),face,size_,q&0xFFFFFF);n+=1;
                     if(row>0&&dice(q,12)<26&&how!=FILMING){self.flag_(e,p3(g.x+(p.x-g.x),g.y,g.z),q);}}}}
         self.people=n;return n;}
@@ -50,7 +52,7 @@ Scene flag_shape_(int which){Scene s=no_scene_();int per=8;int pole=leafy_(150,1
             // Every square has corners of its own, so that its colour is its own
             int b=s.col.len();for(int q=0;q<4;q+=1){int from=o+(j+q/2)*(across+1)+i+q%2;for(int x=0;x<3;x+=1){s.pos.push(s.pos[from*3+x]);s.nor.push(s.nor[from*3+x]);}s.col.push(a);s.tex.push(0);}s.tri.push(b);s.tri.push(b+1);s.tri.push(b+2);s.tri.push(b+1);s.tri.push(b+3);s.tri.push(b+2);}}
     boxed_in_(s);return s;}
-export Roadside roadside(List<Sitter> l){return new Roadside{cast:l,eye:p3(0,0,0),focal:600,made:new List<int>(12*MANNERS*MOMENTS*GAZES*DETAILS+1,-1),clock:0,people:0,flags:0,no_sea_:none};}
+export Roadside roadside(List<Sitter> l){return new Roadside{cast:l,eye:p3(0,0,0),focal:600,made:new List<int>(CAME*MANNERS*MOMENTS*GAZES*DETAILS+1,-1),clock:0,people:0,flags:0,no_sea_:none};}
 // ---- paint ----
 const int INK_WIDE=288;const int INK_LONG=42;     // squares across the road; and mm of road to a square
 // Letters as a roller makes them, long enough to read from a bicycle: 5 squares by 7, each square so many of the ink's.
