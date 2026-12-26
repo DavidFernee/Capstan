@@ -110,11 +110,26 @@ def plain(out):
     return re.sub(r"\\\\|\\x[0-9a-f]{2}", lambda m: "\\" if m.group(0) == "\\\\" else chr(int(m.group(0)[2:], 16)), out)
 
 
+def without_files(out):
+    """The driver's output without its report of the files a program changed, which follows the program's own output
+    (one line, since its line feeds are encoded). tests/test_ccam_m_files.py compares what the report says."""
+    lines = out.split(b"\n")
+    kept, k = lines[:1], 1
+    while k < len(lines):
+        if lines[k].startswith(b"@@ccam-file "):
+            # After `wrote` comes a line of the file's bytes.
+            k += 2 if lines[k].startswith(b"@@ccam-file wrote ") else 1
+        else:
+            kept.append(lines[k])
+            k += 1
+    return b"\n".join(kept)
+
+
 def run_driver(driver, path, args=(), stdin=b""):
     d, f = os.path.dirname(path), os.path.basename(path)
     given = ["--"] + list(args) if args else []
     r = subprocess.run(LAUNCH + [driver, f] + given, cwd=d, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=600)
-    return r.returncode, plain(r.stdout.decode("latin-1")), r.stderr.decode("latin-1")
+    return r.returncode, plain(without_files(r.stdout).decode("latin-1")), r.stderr.decode("latin-1")
 
 
 def run_build(path, args=(), stdin=b""):
