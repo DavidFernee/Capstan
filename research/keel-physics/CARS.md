@@ -108,6 +108,29 @@ Each is marked ASSUMED or SUPPOSED where it stands in the code.
 - The shape of the tyres' load figures is one car tyre's (Pacejka), quoted from memory, and used for trucks too.
 - How stability control brakes. Sliding tyres lose most of what they lose by 10 m/s.
 
+## What a crash leaves
+
+`keel-twin/road/crashing` draws the metal, `breaking` what comes off the front, `glazing` the glass and `leaking` the pools, which are `lib/spilt.cap`. `keel-twin/programs/wreck_checks.cap` checks them.
+
+Two tests by the US National Highway Traffic Safety Administration set what to look for: a [2019 Honda Insight into a wall at 56 km/h](https://nrd-static.nhtsa.dot.gov/reports/vehdb/v10000/v10300/v10387R001.pdf) and a [2024 Nissan Leaf into a pole](https://www.youtube.com/watch?v=9KFKhh1Imp0). Nothing was copied from either.
+
+| What | Seen in the tests | Ours |
+|---|---|---|
+| Bonnet | folds up along one crease in large flat sheets, off the wings, hinge holding | the same; the height of the crease comes from both halves keeping their length |
+| Windscreen | the Honda's had a few cracks, the Leaf's was covered in them; both held | cracks once its frame is 5 mm out of shape; 10 mm at the wall, 40 to 120 mm at posts |
+| Side windows, struck from ahead | whole | whole |
+| Side window, pole into her side at 33 km/h | a 1990 Taurus's broke about 10 thousandths of a second after the touch | 12 |
+| How small toughened glass breaks | 69 to 240 pieces in 5 by 5 cm (US DOT laboratory) | 99 |
+| Bumper skin and lamps | the Honda's skin stayed on; the Leaf's tore off, lamps gone | the same; but ours breaks both lamps at the wall and the Honda broke one |
+| Bonnet and windscreen, wall at 48 km/h | US rule FMVSS 219: no more than 6 mm into the 76 mm before the glass | never in it, ten kinds of car |
+| 40 ml of water, engine oil, brake fluid on level concrete | wet 117, 585 and 840 cm2 ([PNNL-14577](https://pnnldoc.pnnl.gov/main/publications/external/technical_reports/PNNL-14577.pdf)) | 156, 692 and 908 |
+
+The last row is less of a test than it looks: how deep each lies at rest was taken from the same table. How much there is to leak is from the [Toyota Corolla hybrid's handbook](https://manual.toyota.jp/corolla/2605/hev/ja_JP/contents/vhch08se010401.php).
+
+SUPPOSED, and marked so in the code: how far a frame or a lamp may bend before it breaks, when the bumper's clips let go, how fast bits fly, how far in the radiator, sump and bottles split, the size of the holes, and the hollows in the road.
+
+The pillar's damage is not here. It is `research/keel-buildings/lib/pillar.cap`, of the building crashes (#1405).
+
 ## Not here
 
-Nothing folds, tears or comes off. Nothing rides up over anything. Trucks with trailers cannot be crushed. Glass, engines and people are not in it. In the pictures, how far the metal is in is the crash's; its waves, the bonnet's fold and how the roof follows are for the look of it. Windows do not break.
+The metal does not tear. Nothing rides up over anything. Trucks with trailers cannot be crushed. Bits do not knock against each other. The engine is drawn moving back but does not stiffen the front when it meets the bulkhead. Hot coolant does not steam. Airbags, belts and whoever sits in her are not in it. How far the metal is in is the crash's; the folds, cracks and bits are drawn from that and change nothing in it.

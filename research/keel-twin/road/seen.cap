@@ -24,13 +24,13 @@ export struct Seen { Moving m;int at_x;int at_z;List<Spin> parts;List<int> on;Li
     // The corners of the box she fits in, for a camera that wants to know where she is.
     List<P3> places(){List<P3> l=new List<P3>();Spin p=self.parts[0];for(int i=0;i<27;i+=1){int x=self.lo.x+(self.hi.x-self.lo.x)*(i%3)/2;int y=self.lo.y+(self.hi.y-self.lo.y)*(i/3%3)/2;int z=self.lo.z+(self.hi.z-self.lo.z)*(i/9)/2;l.push(p3(p.hub.x+((x*p.ex.x+y*p.ey.x+z*p.ez.x)>>20),p.hub.y+((x*p.ex.y+y*p.ey.y+z*p.ez.y)>>20),p.hub.z+((x*p.ex.z+y*p.ey.z+z*p.ez.z)>>20)));}return l;}
 }
-void from_middle_(List<Soup> l,int x,int y){for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;for(int k=3;k<t.len();k+=18){for(int j=0;j<15;j+=5){t[k+j]=t[k+j]-x;t[k+j+1]=t[k+j+1]-y;}}}}
+export void from_middle_(List<Soup> l,int x,int y){for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;for(int k=3;k<t.len();k+=18){for(int j=0;j<15;j+=5){t[k+j]=t[k+j]-x;t[k+j+1]=t[k+j+1]-y;}}}}
 export Seen? seen(Moving m,Built b){return seen_with(m,b,none);}
 // The same with her metal as a crash has left it: c.cars[k] of a Clash. Built afresh, so once the crash is over, or for each picture of it.
 export Seen? seen_with(Moving m,Built b,Bodywork? dents){List<Soup> fair=new List<Soup>();List<Soup> plain=new List<Soup>();b.shut(fair,plain,true);from_middle_(fair,m.body_x,m.body_y);from_middle_(plain,m.body_x,m.body_y);
-    if(let c=dents){crumpled(fair,plain,c,b.z.height,m.body_y);}
+    int foot=WIDE;if(let c=dents){foot=crumpled(fair,plain,c,b.z.height,m.body_y);}
     if(let s=fair_scene(fair,plain)){Seen q=new Seen{m:m,at_x:0,at_z:0,parts:new List<Spin>(),on:new List<int>(),off:new List<int>(),shoved:new List<P3>(),lo:s.lo,hi:s.hi};P3 o=p3(0,0,0);Spin body=spin(s,o,p3(0,16384,0),p3(16384,0,0),0,0);body.keeps=true;body.shut=o;q.parts.push(body);q.lo=p3(s.lo.x,-m.body_y,s.lo.z);
         for(int i=0;i<b.wheels.len();i+=1){P3 h=b.hubs[i];int best=-1;int near=WIDE;for(int k=0;k<m.v.wheels.len();k+=1){Runner u=m.v.wheels[k];int d=m_abs(h.x-m.body_x-f_to(u.x,1000));if((u.z>0)==(h.z>0)&&d<near){near=d;best=k;}}if(best<0||near>40){continue;}
             axle_up(b.wheels[i]);List<Soup> one=new List<Soup>();one.push(b.wheels[i]);if(let w=scene(one)){Spin p=spin(w,o,p3(0,16384,0),p3(16384,0,0),0,0);p.keeps=true;p.shut=o;q.parts.push(p);q.on.push(best);q.off.push(h.z-f_to(m.v.wheels[best].z,1000));}}
-        if(let c=dents){for(int i=0;i<q.on.len();i+=1){Runner u=m.v.wheels[q.on[i]];q.shoved.push(shove_(c,f_to(u.x,1000),f_to(u.y,1000),f_to(u.z,1000),m.radius,b.z.height,m.body_y));}}
+        if(let c=dents){for(int i=0;i<q.on.len();i+=1){Runner u=m.v.wheels[q.on[i]];q.shoved.push(shove_(c,f_to(u.x,1000),f_to(u.y,1000),f_to(u.z,1000),m.radius,b.z.height,m.body_y,foot));}}
         q.pose(0);return q;}return none;}
