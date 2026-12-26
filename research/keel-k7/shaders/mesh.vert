@@ -63,10 +63,15 @@ void main(){
   n=normalize(n);vec3 p=aPos*(uSkin?.000025:.001);int m=int(aCol.a*255.+.5);vCov=1.;vL=p;vK=aCol.rgb;if(uSkin&&(m==20||m==21)&&p.y>1.588)vL.y=at_rest(p.y);
   float t=uEye.w;
   vArm=0.;if(uSkin){int k=int(aUV.x*65535.+.5),i=k&15,j=(k>>8)&15;vArm=(i>2&&i<7?1.-aUV.y:0.)+(j>2&&j<7?aUV.y:0.);} // how much of it an arm holds: fragment, clothes
+  // Somebody with a jacket on (uPull[0]; no muscle has that number). Fifteen where a muscle would be says that a piece is worn over the rest: a jacket, and a harness
+  // over it. All that lies under is drawn in towards the body by as much as the jacket was cut to stand off it, except the skin of the neck and the hands, where it shows.
+  // What is under it altogether is not drawn at all, nor the lifejacket that is over the shirt, which the jacket has another of.
+  if(uSkin){int k=int(aUV.x*65535.+.5),what=(k>>4)&15;if(what==15){if(m==32)m=33;}else if(uPull[0]>0.&&m!=21){float arm=smoothstep(.40,.60,vArm),y=p.y;
+    float in_=mix(smoothstep(.80,.845,y)*max(1.-smoothstep(1.41,1.465,y),m==17?step(y,1.54):step(y,1.5)*smoothstep(.095,.115,length(p.xz-vec2(.02,0.)))),smoothstep(.945,.985,y),arm);p-=n*in_*uPull[0]*(m==17?mix(.030,.022,arm):.012);vCov=what==14&&(k&3855)!=514?0.:1.-in_;}}
   if(uSkin&&m==32&&(int(aUV.x*65535.+.5)&3855)==514){ // the head of somebody that Keel's athletes made: lib/people/made
     int k=int(aUV.x*65535.+.5),what=(k>>4)&15;if(what==0||what==2){float y=1.45+aUV.y*.4,s_=float(k>>12);p=lids(p,s_,.37,what==2,y);p=expression(p,false,y,1.);}
     p=(uBone[2]*vec4(p,1.)).xyz;n=normalize(mat3(uBone[2])*n);}
-  else if(uSkin){int k=int(aUV.x*65535.+.5);float w=aUV.y;bool bit=m==20&&p.y>1.505&&(k&3855)==514;int what=bit?(k>>4)&15:0;if(m!=21&&!bit)p+=n*float(k>>12)*uPull[(k>>4)&15]; // a muscle at work stands up under the skin and the sleeve
+  else if(uSkin){int k=int(aUV.x*65535.+.5);float w=aUV.y;bool bit=m==20&&p.y>1.505&&(k&3855)==514;int what=bit?(k>>4)&15:0;if(m!=21&&!bit&&((k>>4)&15)>0)p+=n*float(k>>12)*uPull[(k>>4)&15]; // a muscle at work stands up under the skin and the sleeve
     if(bit&&what!=1&&what!=4&&what!=7){ // what the piece is: lib/people/face
       if(what==0||what==2||what==9){float id=fract(aCol.r*37.+aCol.g*11.);p=lids(p,what==0?floor((aUV.y*65535.+.5)/4096.):float(k>>12),id,what==2,at_rest(p.y));}
       if(what==5||what==8){float a=max(uFace[2],0.)*.17;vec2 q=vec2(p.x-.012,p.y-1.622);p.xy=vec2(.012,1.622)+vec2(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a));}
@@ -87,7 +92,7 @@ void main(){
       n=normalize(mat3(B)*n);n=normalize(n-T*(du/max(length(r.xz),.12))-vec3(0.,1.,0.)*dy);
     }else{p=(B*vec4(p,1.)).xyz;n=normalize(mat3(B)*n);}}
   if(m==5&&uPressed>0&&!uSkin)p+=pressed(p);
-  if((uDrop.x>0.||uGaff.x>0.)&&!uSkin){ // a sail part way up: its head and all that goes with it is lower, its foot is not, and the cloth between hangs in bights
+  if((uDrop.x!=0.||uGaff.x>0.)&&!uSkin){ // a sail part way up (or, below nought, a course part way clewed up, whose foot is what moves): its head and all that goes with it is lower, its foot is not, and the cloth between hangs in bights
     // uGaff: how far the slope of the gaff is from what it is when the sail is up, that slope, and where the mast is. The peak
     // droops until the gaff is level with its throat, and reaches further out as it does, for it is no shorter.
     vec2 off=vec2(p.x-uGaff.z-uDrop.w*p.y,p.z);float s_=uGaff.y>0.?length(off):0.,top=uDrop.z+uGaff.y*max(s_-.45,0.);

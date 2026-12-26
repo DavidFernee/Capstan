@@ -11,7 +11,7 @@ export const int LINKS=12;export const int LINK_=130; // how many lengths one pa
 // Something upright and round that it cannot pass through, or none if around is 0.
 export struct Post { P3 foot;int around;int high; }
 export struct Bight {
-    List<int> now;List<int> was;List<int> start;List<int> held;int n;int piece;bool ring;   // start: where it was as the tick began
+    List<int> now;List<int> was;List<int> start;List<int> held;int n;int piece;bool ring;int slides;   // start: where it was as the tick began; slides: thousandths of its way it keeps each time it touches what it lies on
     P3 at_(int i){int o=i%self.n*3;return p3(self.now[o]/GRAIN,self.now[o+1]/GRAIN,self.now[o+2]/GRAIN);}
     // Between the start of the tick and now, in tenths.
     P3 seen(int i,int c){int o=i%self.n*3;return p3((self.start[o]+(self.now[o]-self.start[o])*c/10)/GRAIN,(self.start[o+1]+(self.now[o+1]-self.start[o+1])*c/10)/GRAIN,(self.start[o+2]+(self.now[o+2]-self.start[o+2])*c/10)/GRAIN);}
@@ -32,7 +32,7 @@ export struct Bight {
         int wa=1-self.held[i];int wb=1-self.held[j];int w=(wa+wb)*d;if(w==0){return;}
         self.now[a]=self.now[a]+x*off*wa/w;self.now[a+1]=self.now[a+1]+y*off*wa/w;self.now[a+2]=self.now[a+2]+z*off*wa/w;self.now[b]=self.now[b]-x*off*wb/w;self.now[b+1]=self.now[b+1]-y*off*wb/w;self.now[b+2]=self.now[b+2]-z*off*wb/w;
     }
-    void lie_on(int i,int up){if(self.held[i]>0){return;}int o=i*3;if(self.now[o+1]<up*GRAIN){self.now[o+1]=up*GRAIN;self.was[o+1]=self.now[o+1];self.was[o]=self.now[o]-(self.now[o]-self.was[o])*7/10;self.was[o+2]=self.now[o+2]-(self.now[o+2]-self.was[o+2])*7/10;}}
+    void lie_on(int i,int up){if(self.held[i]>0){return;}int o=i*3;if(self.now[o+1]<up*GRAIN){self.now[o+1]=up*GRAIN;self.was[o+1]=self.now[o+1];self.was[o]=self.now[o]-(self.now[o]-self.was[o])*self.slides/1000;self.was[o+2]=self.now[o+2]-(self.now[o+2]-self.was[o+2])*self.slides/1000;}}
     void moved(int i,int x,int z){if(self.held[i]>0){return;}int o=i*3;self.now[o]=self.now[o]+x*GRAIN;self.now[o+2]=self.now[o+2]+z*GRAIN;self.was[o]=self.was[o]+x*GRAIN;self.was[o+2]=self.was[o+2]+z*GRAIN;}
     void clear_of(int i,Post p){
         if(self.held[i]>0||p.around<=0){return;}int o=i*3;if(self.now[o+1]>=(p.foot.y+p.high)*GRAIN){return;}int x=self.now[o]-p.foot.x*GRAIN;int z=self.now[o+2]-p.foot.z*GRAIN;int d=m_max(m_isqrt(x*x+z*z),1);int r=p.around*GRAIN;if(d>=r){return;}
@@ -48,7 +48,7 @@ export struct Bight {
     }
     int around_(){int l=0;int m=self.n-1;if(self.ring){m=self.n;}for(int i=0;i<m;i+=1){l+=m_len(p_sub(self.at_((i+1)%self.n),self.at_(i)));}return l;}
 }
-export Bight bight(int n,int piece,bool ring){return new Bight{now:new List<int>(n*3,0),was:new List<int>(n*3,0),start:new List<int>(n*3,0),held:new List<int>(n,0),n:n,piece:piece,ring:ring};}
+export Bight bight(int n,int piece,bool ring){return new Bight{now:new List<int>(n*3,0),was:new List<int>(n*3,0),start:new List<int>(n*3,0),held:new List<int>(n,0),n:n,piece:piece,ring:ring,slides:700};}
 export Post no_post(){return new Post{foot:p3(0,0,0),around:0,high:0};}
 P3 athwart_(P3 a,P3 b){return p3((a.y*b.z-a.z*b.y)/16384,(a.z*b.x-a.x*b.z)/16384,(a.x*b.y-a.y*b.x)/16384);}
 // Thirteen points in a row, in mm from wherever the draw is, as the bones the pack hangs on: each has the way the rope runs there, and how far
@@ -64,15 +64,15 @@ export List<int> laid_through(List<P3> c){
 }
 // The pack: a straight length, upright, that bends wherever its bones go. It is rounded between them. thick: its radius; spliced: with the
 // tapering throat of an eye at both ends, where they meet.
-const int ROUND_=8;const int CUTS=5;
+const int BIGHT_SIDES_=8;const int BIGHT_CUTS_=5;
 int throat_(int along){return m_max(9-along*9/320,0);}
 export Soup bight_of(int make,int rgb,int thick,bool spliced){
     Soup s=soup();int g=group(s);List<int> t=s.t;
-    for(int i=0;i<LINKS;i+=1){for(int j=0;j<CUTS;j+=1){for(int k=0;k<ROUND_;k+=1){for(int h=0;h<2;h+=1){
+    for(int i=0;i<LINKS;i+=1){for(int j=0;j<BIGHT_CUTS_;j+=1){for(int k=0;k<BIGHT_SIDES_;k+=1){for(int h=0;h<2;h+=1){
         int from=t.len();P3 z=p3(0,0,0);if(h==0){tri(s,g,make,rgb,z,0,0,z,1,0,z,0,1);}else{tri(s,g,make,rgb,z,0,0,z,1,0,z,0,1);}
         for(int c=0;c<3;c+=1){
             int up=0;int round=0;if(h==0){if(c==1){up=1;}if(c==2){up=1;round=1;}}else{if(c==1){up=1;round=1;}if(c==2){round=1;}}
-            int f=(j+up)*1024/CUTS;int y=i*LINK_+(j+up)*LINK_/CUTS;int r=thick*40;if(spliced){r+=throat_(m_min(y,LINKS*LINK_-y))*40;}int a=(k+round)%ROUND_*4096/ROUND_;int o=from+3+c*5;
+            int f=(j+up)*1024/BIGHT_CUTS_;int y=i*LINK_+(j+up)*LINK_/BIGHT_CUTS_;int r=thick*40;if(spliced){r+=throat_(m_min(y,LINKS*LINK_-y))*40;}int a=(k+round)%BIGHT_SIDES_*4096/BIGHT_SIDES_;int o=from+3+c*5;
             t[o]=r*m_cos(a)/16384;t[o+1]=y*40;t[o+2]=r*m_sin(a)/16384;t[o+3]=i+(i+1)*256+(k+round)*16+4096;t[o+4]=f*f/1024*(3072-2*f)/1024*65535/1024;}
     }}}}
     return s;

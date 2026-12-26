@@ -166,11 +166,11 @@ void k7_session_close(int s){sess_t*q=sess(s);if(!q)return;int gl=D.used&&!D.los
     for(int k=0;k<K7_IN_FLIGHT;k++)if(q->fl[k].id&&gl)glDeleteSync(q->fl[k].sync);memset(q,0,sizeof*q);}
 /* Handle = generation (25 bits) | slot (7 bits). Generations are never reused:
  * when they run out the device refuses new resources instead of wrapping. */
-static slot_t*find(int s,uint32_t h,int kind){uint32_t i=h&127;if(i>=K7_MAX_SLOT||!T[i].kind||T[i].gen!=h>>7||T[i].sess!=s||T[i].kind!=kind)return NULL;return &T[i];}
+static slot_t*find(int s,uint32_t h,int kind){uint32_t i=h&255;if(i>=K7_MAX_SLOT||!T[i].kind||T[i].gen!=h>>8||T[i].sess!=s||T[i].kind!=kind)return NULL;return &T[i];}
 static int reserve(int s,uint64_t bytes,int kind,uint32_t*h){sess_t*q=&Q[s];
     if(bytes>q->budget-q->bytes||S.bytes>K7_AGGREGATE||bytes>K7_AGGREGATE-S.bytes)return K7_E_BUDGET;
     if(nextgen>=1u<<25)return K7_E_EXHAUSTED;
-    for(uint32_t i=0;i<K7_MAX_SLOT;i++)if(!T[i].kind){memset(&T[i],0,sizeof T[i]);T[i].kind=kind;T[i].sess=s;T[i].gen=nextgen++;T[i].bytes=bytes;q->bytes+=bytes;S.bytes+=bytes;if(S.bytes>S.peak)S.peak=S.bytes;S.live++;*h=T[i].gen<<7|i;return K7_OK;}
+    for(uint32_t i=0;i<K7_MAX_SLOT;i++)if(!T[i].kind){memset(&T[i],0,sizeof T[i]);T[i].kind=kind;T[i].sess=s;T[i].gen=nextgen++;T[i].bytes=bytes;q->bytes+=bytes;S.bytes+=bytes;if(S.bytes>S.peak)S.peak=S.bytes;S.live++;*h=T[i].gen<<8|i;return K7_OK;}
     return K7_E_BUDGET;}
 /* Rope, leaves, spray, hair, braid and engraving have holes or soft edges, so their depth takes a longer shader than the rest. */
 static int cuts(int mat){return mat==5||mat==13||mat==19||mat==21||mat==26||mat==27;}
@@ -179,7 +179,7 @@ int k7_pack_create(int s,const uint8_t*p,size_t n,uint32_t*h){
     static k7_pack pk;if((r=k7_admit(p,n,&pk)))return r;
     uint64_t vb=(uint64_t)pk.nv*24,ib=0;for(uint32_t i=0;i<pk.nmesh;i++)ib+=(pk.mesh[i].ni+(pk.mesh[i].ni&1))*2ull;
     if((r=reserve(s,vb+ib,K_PACK,h)))return r;
-    slot_t*t=&T[*h&127];t->pk=pk;
+    slot_t*t=&T[*h&255];t->pk=pk;
     glBindVertexArray(0);glGenBuffers(1,&t->vbo);glGenBuffers(1,&t->ibo);
     glBindBuffer(GL_ARRAY_BUFFER,t->vbo);glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)vb,NULL,GL_STATIC_DRAW);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,t->ibo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,(GLsizeiptr)ib,NULL,GL_STATIC_DRAW);
@@ -207,7 +207,7 @@ int k7_target_create(int s,uint32_t w,uint32_t h,uint32_t samples,uint32_t*out){
     if(w<16||h<16||w>K7_MAX_DIM||h>K7_MAX_DIM||w*h>K7_MAX_PIXELS||(samples!=1&&samples!=4))return K7_E_ARG;
     uint64_t px=(uint64_t)w*h,b=px*(12ull*samples+8+4+4)+px/4*(1+8+4)+px/2;
     if((r=reserve(s,b,K_TARGET,out)))return r;
-    slot_t*t=&T[*out&127];t->w=w;t->h=h;t->samples=samples;int ok=1;
+    slot_t*t=&T[*out&255];t->w=w;t->h=h;t->samples=samples;int ok=1;
     glGenFramebuffers(1,&t->msfb);glBindFramebuffer(GL_FRAMEBUFFER,t->msfb);t->mscol=rb(GL_RGBA16F,(int)w,(int)h,(int)samples);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,t->mscol);
     t->msdep=rb(GL_DEPTH_COMPONENT24,(int)w,(int)h,(int)samples);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,t->msdep);ok&=fbok("main");
     GLenum C=GL_CLAMP_TO_EDGE,L=GL_LINEAR,N=GL_NEAREST;int hw=(int)(w+1)/2,hh=(int)(h+1)/2;
@@ -269,7 +269,7 @@ static int only=0; /* 0 all, 1 what has no bones, 2 what has */
 typedef struct{int fromeye;v3 eye;float px,fine,tiny,eyepx;}sight;
 static float thrift=1; /* how many times plainer than that this frame has to be drawn, to keep within the work allowed; 1 nearly always */
 static int pick(const k7_pack*k,uint32_t*at,const inst*in,const sight*w){
-    uint32_t j=*at,last=j;while(last+1<k->nmesh&&k->mesh[last+1].stray)last++;*at=last;int plain=in->sway==5||in->sway>=K7_SPAN||in->drop[0]>0; /* a line is stretched, and a sail half up is folded */
+    uint32_t j=*at,last=j;while(last+1<k->nmesh&&k->mesh[last+1].stray)last++;*at=last;int plain=in->sway==5||in->sway>=K7_SPAN||in->drop[0]!=0; /* a line is stretched, and a sail half up is folded */
     if(plain&&!in->bone)return (int)j;
     const k7_mesh*b=&k->mesh[j];const float*m=in->m;float u=in->bone?1.f/40000:.001f,c[3],r=0;
     if(in->bone){c[0]=0;c[1]=1;c[2]=0;r=1.5f;} /* somebody in any posture */
@@ -290,7 +290,7 @@ static void draw_all(int which,int part,inst*in,uint32_t n,int pass,const float*
     const GLint*l=where_[which];glUseProgram(D.prog[which]);glUniform1i(l[L_PASS],pass);glUniform3fv(l[L_APP],1,D.app);if(D.npress)glUniform4fv(l[L_PRESS],D.npress*3,D.press[0]);
     for(uint32_t i=0;i<n;i++){if(in[i].sway==7||(only&&(in[i].bone!=NULL)!=(only==2)))continue;int sp=in[i].sway>=K7_SPAN,set=0;k7_pack*k=&in[i].p->pk;
         if(in[i].bone&&!about(vp,in[i].m)){t->culled+=k->nmesh;continue;}
-        for(uint32_t j=0;j<k->nmesh;j++){int g=pick(k,&j,&in[i],w);if(g<0){t->culled++;continue;}uint32_t so=in[i].p->solid[g],from=part==CUT?so:0,many=(part==SOLID?so:k->mesh[g].ni)-from;if(!many)continue;
+        for(uint32_t j=0;j<k->nmesh;j++){int g=pick(k,&j,&in[i],w);if(g<0){t->culled++;continue;}uint32_t so=in[i].bone&&in[i].pull[0]>0?0:in[i].p->solid[g] /* what a jacket covers is left out, corner by corner */,from=part==CUT?so:0,many=(part==SOLID?so:k->mesh[g].ni)-from;if(!many)continue;
             if(!sp&&!in[i].bone&&!(in[i].way>0&&k->mesh[g].lo[1]>9000)&&!visible(vp,in[i].m,&k->mesh[g])){t->culled++;continue;}
             if(!set){set=1;glUniformMatrix4fv(l[L_MODEL],1,0,in[i].m);glUniform4fv(l[L_DROP],1,in[i].drop);glUniform3fv(l[L_GAFF],1,in[i].gaff);glUniform1i(l[L_SKIN],in[i].bone!=NULL);if(in[i].bone){glUniformMatrix4fv(l[L_BONE],K7_BONES+K7_HANDS,0,in[i].bone);glUniform1fv(l[L_PULL],K7_MUSCLES,in[i].pull);glUniform1fv(l[L_FACE],K7_FACE+K7_HANDS,in[i].pull+K7_MUSCLES);}
                 glUniform1i(l[L_PRESSED],in[i].aboard?D.npress:0);glUniform1f(l[L_WAY],in[i].way);glUniform1f(l[L_LUFF],in[i].sway==2?1.f:0.f);glUniform1f(l[L_SPAN],sp?(in[i].sway-K7_SPAN)*.001f:-1.f);}

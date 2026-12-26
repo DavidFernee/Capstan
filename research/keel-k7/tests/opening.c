@@ -11,8 +11,8 @@ int main(int c,char**v){
     EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);eglInitialize(d,0,0);eglBindAPI(EGL_OPENGL_ES_API);EGLint a[]={EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,EGL_SURFACE_TYPE,0,EGL_NONE};EGLConfig g;EGLint k;eglChooseConfig(d,a,&g,1,&k);
     EGLint ca[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_NONE};EGLContext x=eglCreateContext(d,k?g:NULL,0,ca);if(!eglMakeCurrent(d,0,0,x))return 3;
     int r=k7_dev_open(1,0);if(r){fprintf(stderr,"open %d %s\n",r,k7_dev_error());return 1;}
-    int s=k7_session_open(K7_R_ALL,1000ull<<20);static uint32_t t,pk[128];r=k7_target_create(s,w,h,getenv("AA")?atoi(getenv("AA")):4,&t);if(r)return 4;
-    static char said[32];int n=(int)cv_fn_stage_count();if(n>128)return 5;
+    int s=k7_session_open(K7_R_ALL,1000ull<<20);static uint32_t t,pk[160];r=k7_target_create(s,w,h,getenv("AA")?atoi(getenv("AA")):4,&t);if(r)return 4;
+    static char said[32];int n=(int)cv_fn_stage_count();if(n>160)return 5;
     for(int i=0;i<n;i++){CapStr nm=cv_fn_stage_name(i);snprintf(said,sizeof said,"%s",nm);if(!*nm)continue;char f[256];snprintf(f,sizeof f,"build/%s.k7",said);FILE*q=fopen(f,"rb");if(!q)continue;fseek(q,0,2);long m=ftell(q);rewind(q);uint8_t*b=malloc(m);if(fread(b,1,m,q)!=(size_t)m)return 6;fclose(q);r=k7_pack_create(s,b,m,&pk[i]);free(b);if(r){fprintf(stderr,"%s refused %d\n",f,r);return 1;}}
     uint8_t*px=malloc((size_t)w*h*4);static k7_frame F;
     /* K7_PART=k/n: only the k-th of n runs of frames, so that several can be drawn at once. */

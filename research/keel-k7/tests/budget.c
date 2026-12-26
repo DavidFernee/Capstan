@@ -14,7 +14,7 @@
 int main(int c,char**v){int light=c>1&&!strcmp(v[1],"light"),w=light?844:1920,h=light?390:1080;(void)v;
     EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);eglInitialize(d,0,0);eglBindAPI(EGL_OPENGL_ES_API);EGLint a[]={EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,EGL_SURFACE_TYPE,0,EGL_NONE};EGLConfig g;EGLint k;eglChooseConfig(d,a,&g,1,&k);
     EGLint ca[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_NONE};if(!eglMakeCurrent(d,0,0,eglCreateContext(d,k?g:NULL,0,ca)))return 3;
-    int r=k7_dev_open(light?2:1,0);if(r){printf("open %d %s\n",r,k7_dev_error());return 3;}int s=k7_session_open(K7_R_ALL,1000ull<<20);uint32_t t,pk[128]={0},tris[128]={0};if(k7_target_create(s,w,h,4,&t))return 3;
+    int r=k7_dev_open(light?2:1,0);if(r){printf("open %d %s\n",r,k7_dev_error());return 3;}int s=k7_session_open(K7_R_ALL,1000ull<<20);uint32_t t,pk[160]={0},tris[160]={0};if(k7_target_create(s,w,h,4,&t))return 3;
     v_start();int n=(int)cv_fn_stage_count();for(int i=0;i<n;i++){CapStr nm=cv_fn_stage_name(i);if(!*nm||(light&&(!strncmp(nm,"guest",5)||!strncmp(nm,"skirt",5))))continue;char f[256];snprintf(f,sizeof f,"build/%s%s.k7",light?"light/":"",nm);FILE*q=fopen(f,"rb");if(!q){snprintf(f,sizeof f,"build/%s.k7",nm);q=fopen(f,"rb");}if(!q){printf("no %s\n",f);return 3;}
         fseek(q,0,2);long z=ftell(q);rewind(q);uint8_t*b=malloc(z);if(fread(b,1,z,q)!=(size_t)z)return 3;fclose(q);if((r=k7_pack_create(s,b,z,&pk[i]))){printf("%s refused %d\n",f,r);return 1;}free(b);tris[i]=find(s,pk[i],K_PACK)->pk.tris;}
     /* The heaviest moments, no two within ten seconds of each other. */

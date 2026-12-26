@@ -1,6 +1,6 @@
 // Everybody's packs, and the harnesses cut to two of them. The crew and the guests are drawn from the tables that tools/crew_down.sh writes, as Keel's athletes made
 // them, or as people/figure would if there are none. A program of its own beside capstan/pack.cap: the two together are over the compiler's 250,000 nodes.
-//   crew-pack crew0..7|guest0..13|skirt0..13|harness0|harness1|someone0|someoneskirt0|person0..63|bare0..63|barecrew0..7 [light|first]
+//   crew-pack crew0..7|guest0..13|skirt0..13|harness0..3|jacket0..7|someone0|someoneskirt0|person0..63|bare0..63|barecrew0..7 [light|first]
 int soul(Tainted name){for(int i=0;i<64;i+=1){if(name==$"person{i}"){return i;}}return -1;}
 // People made up from a number, and the crew, in next to nothing: people/bare.
 int bared(Tainted name){for(int i=0;i<64;i+=1){if(name==$"bare{i}"){return i;}if(i<crew_size()&&name==$"barecrew{i}"){return 64+i;}}return -1;}
@@ -14,7 +14,8 @@ int main(){
     if(let here=host_start_directory("read")){List<Soup> parts=new List<Soup>();List<View> views=new List<View>();game_view(views);
         for(int i=0;i<crew_size();i+=1){if(a[0]==$"crew{i}"){parts.push(body_of(crew_made(here,i)));if(let out=host_stdout()){return send_pack(out,0,parts,views,c,c,light,true,4);}return 6;}}
         for(int i=0;i<GUESTS;i+=1){bool skirt=a[0]==$"skirt{i}";if(skirt||a[0]==$"guest{i}"){Guest g=guest_made(here,i);if(skirt){parts.push(evening_skirt(g));}else{parts.push(evening_body(g));}if(let out=host_stdout()){return send_pack(out,0,parts,views,c,c,light,true,4);}return 6;}}
-        for(int i=0;i<2;i+=1){if(a[0]==$"harness{i}"){parts.push(harness_of(crew_made(here,i+2)));c=new Coarse{cell:24,slender:14,hair:1,leaves:1};if(let out=host_stdout()){return send_pack(out,0,parts,views,c,c,light,false,1);}return 6;}}
+        for(int i=0;i<crew_size();i+=1){if(a[0]==$"jacket{i}"){parts.push(crew_jacket_soup(here,i,light));if(light){c=new Coarse{cell:12,slender:12,hair:1,leaves:1};}if(let out=host_stdout()){return send_pack(out,0,parts,views,c,c,light,true,2);}return 6;}}
+        for(int i=0;i<4;i+=1){if(a[0]==$"harness{i}"){parts.push(crew_harness(here,i));c=new Coarse{cell:24,slender:14,hair:1,leaves:1};if(let out=host_stdout()){return send_pack(out,0,parts,views,c,c,light,false,1);}return 6;}}
         if(a[0]==$"someone0"||a[0]==$"someoneskirt0"){ // the example in lib/people/someone, for tests/someone.py
             Someone who=new Someone{name:name_from("Grace"),sex:Sex.Female,skin:Complexion.Fair,hair:HairColour.Brown,wears:Attire.SummerDress,mood:Mood.Happy,who:7};match(to_measure(who,measures(168,62,97,90))){case Cast(g){if(a[0]==$"someone0"){parts.push(evening_body(g));}else{parts.push(evening_skirt(g));}}else {return 1;}}}
         else if(soul(a[0])>=0){parts.push(body_of(person_from(soul(a[0]))));}

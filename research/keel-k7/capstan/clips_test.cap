@@ -5,8 +5,8 @@ Soup only_of(Soup s,int what){ // 0 cloth, 1 spars, 2 lines
 }
 // mm in, mm out; r as hoist.cap gives it.
 P3 part_way(P3 p,Rise r){
-    if(r.down<=0&&r.droop<=0){return p;}int foot=r.foot*100;int head=r.head*100;int off=0;if(r.steep>0){int x=p.x-r.pivot-r.slope*p.y/1000;off=m_isqrt(x*x+p.z*p.z);}int run=m_max(off-450,0);
-    int top=head+r.steep*run/1000;int k=m_clamp((p.y-foot)*1000/m_max(top-foot,1),0,1000);P3 q=p;
+    if(r.down==0&&r.droop<=0){return p;}int foot=r.foot*100;int head=r.head*100;int off=0;if(r.steep>0){int x=p.x-r.pivot-r.slope*p.y/1000;off=m_isqrt(x*x+p.z*p.z);}int run=m_max(off-450,0);
+    int top=head+r.steep*run/1000;int k=m_clamp((p.y-foot)*1000/m_max(top-foot,1),0,1000);if(top<foot){k=m_clamp((foot-p.y)*1000/(foot-top),0,1000);}P3 q=p;
     if(r.droop>0){int now=r.steep-r.droop;int a=m_isqrt((1000000+r.steep*r.steep)*100);int b=m_isqrt((1000000+now*now)*100);q.y-=r.droop*run/1000*k/1000;q.x+=(p.x-r.pivot-r.slope*p.y/1000)*(a-b)/b*k/1000;q.z+=p.z*(a-b)/b*k/1000;}
     q.x-=r.slope*r.down/1000*k/1000;q.y-=r.down*k/1000;return q;
 }
@@ -40,5 +40,13 @@ int main(){
                 int want=i;if(h>0){want+=HOISTS;}if(want!=of){of=want;up=enterprize_parts(1,1,6,want).canvas;}
                 int n=told($"part {i} at {h}, side {r.side}, tick {t}",risen(up,r,1),rig,true);looks+=1;most=m_max(most,n);bad+=n;}
             println($"gybe {i} {looks} {most}");}}
+    if(!only||a[0]=="course"){
+        // The square course, as it is let fall and as it is clewed up, and both yards and the topsail as they are hauled square and braced up again; and what it might touch of the sails about it.
+        Voyage v=voyage_in(FAIR);Soup by=enterprize_parts(1,1,6,STAYSAIL+HOISTS).canvas;Soup fs=enterprize_parts(1,1,6,FORESAIL+HOISTS).canvas;for(int i=0;i<fs.t.len();i+=1){by.t.push(fs.t[i]);}
+        for(int i=0;i<3;i+=1){int part=COURSE+1+i;if(i==2){part=TOPSAIL+HOISTS;}Soup up=enterprize_parts(1,1,6,part).canvas;int looks=0;int most=0;int was=-1;
+            for(int t=v.hand_at-5900;t<v.hand_at+2085;t+=5){
+                v.time=t;Rise r=rise(v,STILL,0);r.down=0;r.droop=0;int h=1000;if(i==1){h=course_out(v,0);r=course_rise(v,0);if(h==0){continue;}}int now=(r.swing+400000)*4+h/25;if(now==was){continue;}was=now;
+                Soup z=risen(up,r,1);int n=told($"course {part} at {h}, swung {r.swing}, tick {t}",z,rig,true);if(i==1){n+=told($"course {part} at {h} and a sail, tick {t}",z,by,true);}looks+=1;most=m_max(most,n);bad+=n;}
+            println($"course {part} {looks} {most}");}}
     println($"total {bad}");if(bad>0){return 1;}println("PASS: nothing of hers goes through anything of hers");return 0;
 }

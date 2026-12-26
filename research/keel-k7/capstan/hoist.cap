@@ -9,9 +9,9 @@ int peak_of(int h){int p=m_clamp((h-THROAT_FIRST)*1000/(1000-THROAT_FIRST),0,100
 // ---- which side they are on ----
 // The mainsail goes over first, its boom hauled in to the middle of her, let go across and eased out; then the foresail, and then the headsails. The yards are
 // squared for a wind right aft. They are braced as they were before the hands go up to stow the topsail, and to the other side when they are down again.
-export const int GYBE_LONG=900;const int HAUL_IN=230;const int SLAM=8;const int EASE_OUT=190;const int BRACED=290;
-int since(Voyage v,int from,int centi){return (v.time-from)*10+centi;}
-int part_gone(int t,int a,int b){return ease(m_clamp((t-a*10)*1024/((b-a)*10),0,1024));}
+export const int GYBE_LONG=900;const int HAUL_IN=230;const int SLAM=8;const int EASE_OUT=190;export const int BRACED=290;
+export int since(Voyage v,int from,int centi){return (v.time-from)*10+centi;}
+export int part_gone(int t,int a,int b){return ease(m_clamp((t-a*10)*1024/((b-a)*10),0,1024));}
 int gybes_at(int part){if(part==FORESAIL){return 280;}if(part==STAYSAIL){return 600;}if(part==JIB){return 635;}if(part==HIGHSAIL){return 570;}return 0;}
 // 1024 to port, -1024 to starboard. A boom goes over in under a second; a headsail blows across in three.
 export int set_on(Voyage v,int part,int centi){
@@ -22,7 +22,7 @@ export int set_on(Voyage v,int part,int centi){
 int eased_out(Voyage v,int part,int centi){int t=since(v,v.gybe_at+gybes_at(part),centi);if(t<=0){return 1024;}return 1024-part_gone(t,0,HAUL_IN)+part_gone(t,HAUL_IN+SLAM,HAUL_IN+SLAM+EASE_OUT);}
 // The yards: 1024 braced for a wind to starboard, 0 square, -1024 for one to port.
 export int braced(Voyage v,int centi){
-    int t=since(v,v.gybe_at,centi);if(t<=0){return 1024;}int y=since(v,v.tops_at,centi);int k=1024-part_gone(t,620,GYBE_LONG)+part_gone(y,150,520);return k-2*part_gone(since(v,stowed_by(v)+GEAR_LONG,centi),0,400);
+    int t=since(v,v.gybe_at,centi);if(t<=0){return 1024-squared(v,centi);}int y=since(v,v.tops_at,centi);int k=1024-part_gone(t,620,GYBE_LONG)+part_gone(y,150,520);return k-2*part_gone(since(v,stowed_by(v)+GEAR_LONG,centi),0,400);
 }
 export bool gybed(Voyage v){return v.time>=v.gybe_at;}
 export bool gybed_at_all(Voyage v){return v.gybe_at<v.hand_at;}
@@ -32,11 +32,15 @@ export int hoisted(Voyage v,int part,int centi){
     if(part==TOPSAIL){u0=s+90;u1=s+440;d0=d+2090;d1=d+2490;}if(part==STAYSAIL){u0=m+95;u1=m+270;d0=d+1760;d1=d+1960;}if(part==JIB){u0=m+280;u1=m+490;d0=d+1530;d1=d+1740;}
     if(part==MAINSAIL){u0=m+590;u1=m+1370;d0=d+950;d1=d+1600;}if(part==FORESAIL){u0=m+1630;u1=m+2310;d0=d+90;d1=d+690;}if(part==HIGHSAIL){u0=m+150;u1=m+440;d0=d+200;d1=d+480;}
     if(heavy(v)){d0=comes_in(v,part,0);d1=comes_in(v,part,1);}
-    int T=v.time*10+centi;if(T<=u0*10||T>=d1*10){return 0;}if(T>=u1*10&&T<=d0*10){return 1000;}
+    return pulled(v.time*10+centi,u0,u1,d0,d1);
+}
+// Up between u0 and u1 and in again between d0 and d1, ticks; T: hundredths of a second.
+export int pulled(int T,int u0,int u1,int d0,int d1){
+    if(T<=u0*10||T>=d1*10){return 0;}if(T>=u1*10&&T<=d0*10){return 1000;}
     if(T<u1*10){int t=T-u0*10;int all=(u1-u0)*10;t=m_clamp(t+11*m_sin((t*4096/75)&4095)/16384-11*m_min(t,40)/40+11,0,all);return m_clamp(t*1000/all,1,999);}   // a pull every three quarters of a second
     int t=T-d0*10;int all=(d1-d0)*10;return m_clamp(1000-ease(t*1024/all)*1000/1024,1,999);
 }
-export bool at_the_halyards(Voyage v){int t=v.time;int m=v.more_at;if(heavy(v)&&((t>v.tops_at+60&&t<v.tops_at+570)||(t>v.main_at+60&&t<v.main_at+800)||(t>v.hand_at+60&&t<v.hand_at+730)||(t>v.reef_by&&t<v.reef_by+500))){return true;}return (t>=v.set_at+60&&t<m+2330)||(t>v.hand_at+60&&t<v.hand_at+2520);}
+export bool at_the_halyards(Voyage v){int t=v.time;int m=v.more_at;if(heavy(v)&&((t>v.tops_at+60&&t<v.tops_at+570)||(t>v.main_at+60&&t<v.main_at+800)||(t>v.hand_at+60&&t<v.hand_at+730)||(t>v.reef_by&&t<v.reef_by+500))){return true;}if(at_the_course(v)){return true;}return (t>=v.set_at+60&&t<m+2330)||(t>v.hand_at+60&&t<v.hand_at+2520);}
 // ---- where the lines go ----
 // A sail as it is drawn: how far down, how it is swung about its mast, millidegrees, and the numbers the renderer wants.
 export struct Rise { int down;int swing;int pivot;int slope;int foot;int head;int steep;int droop;int side; }   // steep: the slope of its gaff when it is up, thousandths; droop: how much less it is now
@@ -70,5 +74,6 @@ export int lines_of(Voyage v,List<P3> to,int centi){ // pairs of ends, in the sh
     // The braces of the lower yard, from its arms to the mainmast.
     P3 low=p_add(mast_at(fore_mast(),LOWER_YARD),-620,0,0);Rise y=rise(v,STILL,centi);int c=m_cos(y.swing*4096/360000);int s=m_sin(y.swing*4096/360000);
     for(int k=-1;k<=1;k+=2){P3 a=yard_at(low,4300,k*980,BRACED,1);int x=a.x-y.pivot;to.push(p3(y.pivot+(x*c-a.z*s)/16384,a.y,(x*s+a.z*c)/16384*y.side/1024));to.push(mast_at(main_mast(),10000));}
+    course_lines(v,to,centi);
     int g=since(v,v.gybe_at,centi);if(g>-200&&g<5600){for(int k=-1;k<=1;k+=2){to.push(p3(9180,v.hull.rail_stern+90,k*60));to.push(p3(post_x(1),deck_y(v.hull,post_x(1))+470,k*post_z(v.hull,1)));}}return to.len()/2;
 }

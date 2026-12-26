@@ -176,16 +176,20 @@ export void torso(Soup s,Person k){
         t=new List<int>();ring(t,70,62,side*110,30,40,ft,0);ring(t,60,64,side*110,42,54,ft,0);ring(t,10,74,side*110,46,68,ft,0);ring(t,-60,56,side*113,48,48,ft,0);ring(t,-130,42,side*118,50,34,ft,0);ring(t,-180,34,side*122,41,27,ft,0);ring(t,-198,28,side*123,18,15,ft,0);loft(s,CLOTH,k.wears.boots,t,18,false,3,10,2);
         t=new List<int>();ring(t,76,12,side*110,38,12,ft,0);ring(t,10,11,side*111,48,11,ft,0);ring(t,-60,12,side*113,53,12,ft,0);ring(t,-150,14,side*119,52,12,ft,0);ring(t,-206,18,side*123,20,10,ft,0);loft(s,CLOTH,0x15120E,t,14,false,2,0,0);
         int laces=s.t.len();for(int i=0;i<4;i+=1){P3 a=p3(-420-i*190,1000-i*62,side*(1130+i*10));tube(s,CLOTH,0x8A7B5C,p_add(a,0,0,-200),p_add(a,-60,-14,200),17,17,6,true);}bind_from(s,laces,ft);
-        // Lifejacket: a folded collar down each side of the chest.
-        if(let m=k.build.made){m.wearing(true);}
-        if(k.wears.vest!=0){ // it lies on whatever chest it is worn over, and goes round behind the neck
-            t=new List<int>();int deep=0;for(int i=0;i<7;i+=1){int y=1068+i*52;if(i==6){y=1372;}int out_=to_skin(bd,0,y*10,side*760,-16384,0,4200)/10;deep=m_max(deep*97/100,out_);int w=54;int th_=28;if(i==0){w=44;th_=17;}if(i==6){w=52;th_=27;}int over=6;if(top==1){over=38;}if(top>=2){over=16;}if(cut_){over=5;}ring(t,-deep-th_*8/10-over,y,side*(72+i*2),w,th_,257,0);}
-            ring(t,-deep*62/100-24,1440,side*88,46,28,257,0);ring(t,-10,1487,side*86,40,28,257,0);ring(t,58,1492,side*70,42,26,257,0);ring(t,92,1484,side*36,38,24,257,0);ring(t,98,1480,0,34,22,257,0);loft(s,CLOTH,k.wears.vest,t,18,true,3,26,31+side);}
     }
     if(shirt1>shirt0){tail_out(s,shirt0,shirt1,k.wears.trousers);}
-    if(let m=k.build.made){m.wearing(true);}
-    if(k.wears.vest!=0){ // its belt, drawn in over whatever is under it
-        int off_=22;if(top==1){off_=57;}if(top>=2){off_=27+k.build.bust/60+(100-k.build.waist())*8/10;}if(cut_){off_=6;}t=new List<int>();hem(t,2,1110,0,300,300,off_,257,0);hem(t,2,1146,0,300,300,off_,257,0);drape(s,bd,CLOTH,0x17181A,t,40,1,0,0);
-        blob(s,METAL,0xB9BDBA,-to_skin(bd,20,11280,0,-16384,0,3000)/10-off_/10-9,1128,0,14,26,30,257);}
+    if(k.wears.vest!=0){if(let m=k.build.made){m.wearing(true);}int from=s.t.len();lifejacket(s,k,top,cut_);marked_as(s,from,A_LIFEJACKET);}
     if(let m=k.build.made){m.wearing(false);}
+}
+// Lifejacket: a folded collar down each side of the chest, and its belt, drawn in over whatever is under it. Over a sailing jacket people/jacket_from draws it again, and the
+// one that is over the shirt is left out (shaders/mesh.vert): that is what it is marked for, where a muscle would be that nobody has.
+export const int A_LIFEJACKET=0xE0;
+export void marked_as(Soup s,int from,int mark){for(int i=from;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+6+c*5;s.t[o]=(s.t[o]&0x0F0F)|mark;}}}
+export void lifejacket(Soup s,Person k,int top,bool cut_){
+    Body bd=flesh(k.build,TRUNK);List<int> t=new List<int>();
+    for(int side=-1;side<=1;side+=2){ // it lies on whatever chest it is worn over, and goes round behind the neck
+        t=new List<int>();int deep=0;for(int i=0;i<7;i+=1){int y=1068+i*52;if(i==6){y=1372;}int out_=to_skin(bd,0,y*10,side*760,-16384,0,4200)/10;deep=m_max(deep*97/100,out_);int w=54;int th_=28;if(i==0){w=44;th_=17;}if(i==6){w=52;th_=27;}int over=6;if(top==1){over=38;}if(top>=2){over=16;}if(cut_){over=5;}ring(t,-deep-th_*8/10-over,y,side*(72+i*2),w,th_,257,0);}
+        ring(t,-deep*62/100-24,1440,side*88,46,28,257,0);ring(t,-10,1487,side*86,40,28,257,0);ring(t,58,1492,side*70,42,26,257,0);ring(t,92,1484,side*36,38,24,257,0);ring(t,98,1480,0,34,22,257,0);loft(s,CLOTH,k.wears.vest,t,18,true,3,26,31+side);}
+    int off_=22;if(top==1){off_=57;}if(top>=2){off_=27+k.build.bust/60+(100-k.build.waist())*8/10;}if(cut_){off_=6;}t=new List<int>();hem(t,2,1110,0,300,300,off_,257,0);hem(t,2,1146,0,300,300,off_,257,0);drape(s,bd,CLOTH,0x17181A,t,40,1,0,0);
+    blob(s,METAL,0xB9BDBA,-to_skin(bd,20,11280,0,-16384,0,3000)/10-off_/10-9,1128,0,14,26,30,257);
 }

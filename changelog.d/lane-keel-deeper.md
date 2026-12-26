@@ -38,3 +38,7 @@
 - Research prototype (`research/keel-k7/`): her crew are the newest of Keel's people, in the library's polo (`research/keel-modern`) with its collar open, and the finer
   skin round their eyes and lips now settles with the rest of the face, which it had torn away from.
 - Research prototype (`research/keel-k7/`): *Enterprize* is browner, her hanging fenders and boards are drawn as one, and skipping ahead on the page fetches first what she waits for.
+- Research prototype (`research/keel-k7/`): in the rain *Enterprize*'s crew wear the library's sailing jackets (`research/keel-modern`), cut to each of them, on which rain
+  stands in beads and runs off; and "Let go" on her page answers at once, with a film of the same forty seconds until she herself has come (`tools/reel.sh`).
+- Research prototype (`research/keel-k7/`): *Enterprize* squares her yards and sets her square course when the wind is behind her, and clews it up again (`capstan/course.cap`);
+  her crew and the guests are made again from the newest of Keel's people, whose faces differ more, and their skin shines less in the sun.
