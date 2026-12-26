@@ -1,0 +1,48 @@
+// Somebody going round a course: from mark to mark, past each on the side it asks for, as fast as they are able or as fast as they please. It gives the path, the way they face and where they look, for lib/footwork. It is the
+// same for a player round witches hats as for anybody finding a way through a crowd: only what they can do is different.
+//
+//   Course c=course(marks,going,lying);   Tread t=treads(c.path,c.face,GT,body,which);   Stance p=going_there(body,t,i,0);  looks_round(p,c.face[i],c.look[i]);         lying: they start face down, and lib/rising has them up
+//
+// The way there is the shortest that keeps each mark at its distance: straight, round the mark, and straight again. A runner gets up to speed as sprinters do, the push falling off as the speed comes up, which is one time of
+// their own, 1 to 1.4 s, however fast they are (the exponential curve of Furusawa, Hill and Parkinson, 1927, used ever since). A corner is taken as fast as their push sideways allows and no faster, and braking starts as far
+// back as it has to. They look into a corner before they are in it, by about 0.3 s, as people walking and running do.
+export struct Mark { int x;int z;int side;int near; }                      // mm; side: 1 to have it on their left as they pass, -1 on their right, 0 to go straight over it; near: how far off it their hips go
+export struct Going { int best;int ready;int turns;int brakes; }          // their best speed, mm/s; the time of their own, ms; the most they push sideways, and to stop, mm/s2
+export struct Course { List<P3> path;List<int> face;List<int> look;List<int> passed;int over; }         // a place every GT ms; when each mark was passed, ms; when the last was
+export int way_to(int x,int z){return one_turn(angle_of_(x,z)*3600/WHOLE_TURN);}
+const int BIT_LONG_=20;                                                    // mm
+struct Line_ { List<P3> at_;List<int> way;List<int> most;List<int> mark;
+    void go(int x,int z,int way,int most,int mark){self.at_.push(p3(x,0,z));self.way.push(way);self.most.push(most);self.mark.push(mark);} }
+P3 off_it_(Mark m,int way){int r=m.near*m.side;return p3(m.x-((tenths_cosine_(way)*r)>>20),0,m.z+((tenths_sine_(way)*r)>>20));}
+// The way they go in a straight line from one mark's circle to the next one's, touching both.
+int touching_(Mark a,Mark b){int x=b.x-a.x;int z=b.z-a.z;int l=m_max(whole_root_(x*x+z*z),1);int k=m_clamp((b.near*b.side-a.near*a.side)*1000/l,-1000,1000);return way_to(x,z)-way_to(k,whole_root_(1000000-k*k));}
+int turned_at_(Mark b,int in_,int out){int turn=((out-in_)*b.side%3600+3600)%3600;if(turn>3000){return 0;}return turn;}
+// Nobody weaves round a hat on a circle as tight as they pass it. The less they have to turn the wider the curve they take, as far as there is room for between this mark and the next: these are the circles they run on,
+// each just as near its mark as was asked.
+List<Mark> widened_(List<Mark> asked){int n=asked.len();List<Mark> l=asked;for(int go=0;go<4;go+=1){List<Mark> q=new List<Mark>();for(int i=0;i<n;i+=1){Mark a=asked[i];if(i==0||i+1==n||a.side==0){q.push(a);continue;}int in_=touching_(l[i-1],l[i]);int out=touching_(l[i],l[i+1]);int half=turned_at_(a,in_,out)/2;
+            int room=9*m_min(gap_(asked[i-1],a),gap_(a,asked[i+1]))/20;int c=m_max(tenths_cosine_(m_min(half,900))>>10,0);int s=m_max(tenths_sine_(m_min(half,900))>>10,20);int most=m_clamp(room*c/s,a.near,WIDEST_);int mid=in_+half*a.side;int in=(most-a.near)*a.side;
+            q.push(mark(a.x+((tenths_cosine_(mid)*in)>>20),a.z-((tenths_sine_(mid)*in)>>20),a.side,most));}l=q;}return l;}
+const int WIDEST_=8000;
+int gap_(Mark a,Mark b){return whole_root_((a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z));}
+export Course course(List<Mark> asked,Going g,bool lying){List<Mark> marks=widened_(asked);Line_ l=new Line_{at_:new List<P3>(),way:new List<int>(),most:new List<int>(),mark:new List<int>()};int n=marks.len();List<int> ways=new List<int>();for(int i=1;i<n;i+=1){ways.push(touching_(marks[i-1],marks[i]));}
+    for(int i=1;i<n;i+=1){Mark a=marks[i-1];Mark b=marks[i];int w=ways[i-1];P3 p=off_it_(a,w);P3 q=off_it_(b,w);int far=long_flat_(less(q,p));for(int d=0;d<far;d+=BIT_LONG_){l.go(p.x+(q.x-p.x)*d/m_max(far,1),p.z+(q.z-p.z)*d/m_max(far,1),w,g.best,0-1);}l.go(q.x,q.z,w,g.best,i);
+        if(i+1<n&&b.side!=0){int turn=turned_at_(b,w,ways[i]);int most=whole_root_(g.turns*b.near);int each=m_max(BIT_LONG_*573000/m_max(b.near,1),1);for(int m=each;m<turn*1000;m+=each){int k=m/1000;P3 c=off_it_(b,w+k*b.side);l.go(c.x,c.z,w+k*b.side,m_min(most,g.best),0-1);}}}
+    // Past the last mark they run on, and pull up.
+    int end=l.at_.len()-1;P3 last=l.at_[end];int way=l.way[end];for(int d=BIT_LONG_;d<9000;d+=BIT_LONG_){l.go(last.x+((tenths_sine_(way)*d)>>20),last.z+((tenths_cosine_(way)*d)>>20),way,m_max(whole_root_(m_max(2*g.brakes*6/10*(9000-d),0)),200),0-1);}
+    // As fast as the next corner lets them be here, working back; and then as fast as they can get to it, working forward.
+    for(int i=l.at_.len()-2;i>=0;i-=1){int v=l.most[i+1];l.most[i]=m_min(l.most[i],whole_root_(v*v+2*g.brakes*BIT_LONG_));}
+    Course c=new Course{path:new List<P3>(),face:new List<int>(),look:new List<int>(),passed:new List<int>(n,0),over:0};List<P3> raw=new List<P3>();List<int> way_=new List<int>();int v=300;int done=0;int ms=0;
+    if(lying){while(ms<LIES+1050){int d=up_and_away(ms-LIES)*1000;raw.push(p3(l.at_[0].x*1000+((tenths_sine_(l.way[0])*d)>>20),0,l.at_[0].z*1000+((tenths_cosine_(l.way[0])*d)>>20)));way_.push(l.way[0]);done=d;ms+=GT;}v=2500;}
+    int far=0;while(true){int i=done/1000/BIT_LONG_;if(i+1>=l.at_.len()){break;}while(far<=i){if(l.mark[far]>=0){c.passed[l.mark[far]]=ms;c.over=ms;}far+=1;}int part=done-i*1000*BIT_LONG_;P3 a=l.at_[i];P3 b=l.at_[i+1];raw.push(p3(a.x*1000+(b.x-a.x)*part/BIT_LONG_,0,a.z*1000+(b.z-a.z)*part/BIT_LONG_));way_.push(l.way[i]);
+        v=m_min(v+(g.best-v)*GT/g.ready,l.most[i]);if(v<=210&&c.over>0){break;}done+=v*GT;ms+=GT;}
+    // Nobody goes from straight to round in no time: evened out over 0.12 s either way. Lying still they lie still.
+    int wide=12;for(int i=0;i<raw.len();i+=1){int x=0;int z=0;int by=0;for(int k=-wide;k<=wide;k+=1){P3 p=raw[m_clamp(i+k,0,raw.len()-1)];int w=wide+1-m_abs(k);x+=p.x*w;z+=p.z*w;by+=w;}c.path.push(p3(x/by/1000,0,z/by/1000));}
+    int face=way_[0];int look=face;for(int i=0;i<raw.len();i+=1){face+=m_clamp(one_turn(way_[m_min(i+6,raw.len()-1)]-face)/8,-60,60);look+=m_clamp(one_turn(way_[m_min(i+30,raw.len()-1)]-look)/8,-60,60);c.face.push(face);c.look.push(look);}return c;}
+export const int LIES=500;                                                 // ms they lie before they are told to go
+export Mark mark(int x,int z,int side,int near){return new Mark{x:x,z:z,side:side,near:near};}
+// The Illinois run: 10 m by 5 m, four hats down the middle 3.3 m apart. Up one side, back to the middle, in and out of the hats there and back, up to the far corner and home. From lying face down with the head on the line.
+export List<Mark> illinois_run(){List<Mark> l=new List<Mark>();l.push(mark(0,0,0,0));l.push(mark(0,10000,-1,300));l.push(mark(-2500,0,1,300));l.push(mark(-2500,3333,-1,300));l.push(mark(-2500,6667,1,300));l.push(mark(-2500,10000,-1,300));l.push(mark(-2500,6667,1,300));l.push(mark(-2500,3333,-1,300));l.push(mark(-2500,0,1,300));l.push(mark(-5000,10000,-1,300));l.push(mark(-5000,0,0,0));return l;}
+// Going round it, as a movement, for looking at and for measuring.
+export Movement round_it(Physique b,Course c,bool lying,int which){Tread t=treads(c.path,c.face,GT,b,which);Rise r=new Rise{from_:-9000,lands:-9000,away:-9000,first:0,at_:c.path[0]};if(lying){r=rises(b,t,LIES);}Movement m=movement("going round a course",BY_FOOT,RIGHT_SIDE,0);m.maker=b.tall*b.legs;P3 o=c.path[0];
+    for(int i=0;i<c.path.len();i+=1){Stance p=rising_there(b,t,r,i,0);if(i*GT>r.away+300){looks_round(p,c.face[i],c.look[i]);}int on=IN_AIR;for(int s=0;s<2;s+=1){bool down=foot_at_(b,t,s,i*GT).down;if(i*GT<=r.away+300){down=foot_rising_(b,t,r,s,i*GT).down;}if(down){if(on==IN_AIR){on=s;}else{on=BOTH_FEET;}}}
+        p.n[0]=0;p.n[2]=0;m.beat(i*GT,p,on);m.way.push(p3((t.path[i].x-o.x)*PER_MM,t.high[i],(t.path[i].z-o.z)*PER_MM));}return m;}

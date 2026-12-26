@@ -17,7 +17,7 @@ MOVING=$(without "viewing measured settle relief face png neck swell flesh touch
 BODIES=$(without "viewing relief face touch feeling weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber tailor shod oval gait gear person borne holding three sports scenes anyone likeness")
 # Whole people, dressed, in the poses of plays.cap and not the measured movements.
 DRESSED=$(without "touch feeling crowd gait outline holding three sports")
-FOOTWORK="$N/lib/footwork.cap"                                           # going along any path, facing any way: after any of these
+FOOTWORK="$N/lib/footwork.cap $N/lib/bearing.cap $N/lib/rising.cap $N/lib/errand.cap"                                           # going along any path, facing any way: after any of these
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
 LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
