@@ -37,7 +37,9 @@ Supposed: how strong a back and a shoulder are for a body's size, how the effort
 Before racing they go on the rowing machine, then build a stroke from its end: arms only, arms and body, half slide, the whole of it. Every moment is asked of `lib/possible`, which knows
 what a body cannot do. It found, and we put right: short rowers folded themselves further than knees and hips go, so the body now sets how far forward each can reach; a sculler's hands went
 through each other where the handles cross, so the left goes over the right; a hand went into the belly at the finish.
-Left: thighs come 9 to 13 degrees further forward at the catch than it allows (its limit is 135), and in a boat with one oar each the outside forearm presses into the belly.
+Left: thighs come 9 to 14 degrees further forward at the catch than it allows (its limit is 135). At the catch an upper arm presses 29 to 33 mm into a thigh in a scull and up to 51 with one oar each, where 20 is allowed for flesh.
+With one oar each the outside forearm presses up to 88 mm into the belly at the finish, where 35 is allowed. `lib/limits` only notes these and mends none, because a rower's bones are placed on the handle and not posed.
+Tried: finishing further from the belly takes 18 mm off that but makes the pull another 4 to 6 in 100 too strong; knees closer together free the arms with one oar each and put the thighs into the chest.
 
 The page has the same drills, with a pause and square blades. The speed of each is worked out for that drill; the bodies in them are taken from the whole stroke, at the same place of the handle.
 
