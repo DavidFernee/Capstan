@@ -32,7 +32,7 @@ export int quickest_of(int joint){return QUICKEST_[joint];}
 // The angle of (along, across), whole degrees, -180 to 180.
 export int bearing_of_(int along,int across_){if(along==0&&across_==0){return 0;}int k=1;while(m_max(m_abs(along),m_abs(across_))/k>(1<<20)){k=k*2;}int m=1;while(m_max(m_abs(along),m_abs(across_))*m/k<(1<<16)){m=m*2;}int a=angle_of(p3(along*m/k,across_*m/k,0),p3(WHOLE,0,0));if(across_<0){return 0-a;}return a;}
 int leaning_(int part){int v=m_clamp(part,-WHOLE,WHOLE);return bearing_of_(whole_root_((WHOLE-v)*(WHOLE+v)),v);}
-P3 against_(P3 a,P3 u,P3 d){int k=(WHOLE+dot_(u,d))>>10;if(k<8){return a;}int w=((dot_(a,d)+dot_(a,u))<<10)/k;int e=dot_(a,u)*2;return p3(a.x-(((u.x+d.x)*(w>>4))>>16)+((d.x*(e>>4))>>16),a.y-(((u.y+d.y)*(w>>4))>>16)+((d.y*(e>>4))>>16),a.z-(((u.z+d.z)*(w>>4))>>16)+((d.z*(e>>4))>>16));}
+export P3 against_(P3 a,P3 u,P3 d){int k=(WHOLE+dot_(u,d))>>10;if(k<8){return a;}int w=((dot_(a,d)+dot_(a,u))<<10)/k;int e=dot_(a,u)*2;return p3(a.x-(((u.x+d.x)*(w>>4))>>16)+((d.x*(e>>4))>>16),a.y-(((u.y+d.y)*(w>>4))>>16)+((d.y*(e>>4))>>16),a.z-(((u.z+d.z)*(w>>4))>>16)+((d.z*(e>>4))>>16));}
 // What every joint of somebody is at. A limb that is nearly straight does not say how far it is turned, so that is given as nothing.
 export List<int> joints_of(Rig r){List<int> l=new List<int>();At_ p=r.pelvis;At_ c=r.chest;
     l.push(bearing_of_(dot_(c.z,p.z),dot_(c.z,p.x)));l.push(bearing_of_(dot_(c.y,p.y),dot_(c.y,p.z)));l.push(leaning_(dot_(c.y,p.x)));l.push(bearing_of_(dot_(r.head.z,c.z),dot_(r.head.z,c.x)));l.push(leaning_(dot_(r.head.y,c.z)));
