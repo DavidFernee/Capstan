@@ -12,5 +12,5 @@ FIELD_="$OVER_ $N/lib/field.cap $N/lib/plan.cap $N/lib/game.cap"                
 GROUND_="$PEOPLE research/keel-athletes/lib/carry.cap"                          # and written out for a stadium
 DRESSED_="$GROUND_ $N/lib/told.cap"                             # whoever those numbers tell of, dressed and written out
 SEEN_="$WHO_ $MOVES_ $N/lib/drawn.cap"                       # and what it looks like: Keel's athletes and their camera
-RUNS_="$OVER_ $N/lib/field.cap $N/lib/plan.cap $N/lib/game.cap $N/lib/fielding.cap $N/lib/running.cap $N/lib/keeping.cap $N/lib/receiving.cap"          # and running between the wickets
+RUNS_="$OVER_ $N/lib/field.cap $N/lib/plan.cap $N/lib/game.cap $N/lib/fielding.cap $N/lib/running.cap $N/lib/keeping.cap $N/lib/receiving.cap $FOOTWORK $N/lib/catching.cap"          # and running between the wickets
 TOLD_="$RUNS_ $N/lib/told.cap"                                 # a ball of that game, told as numbers

@@ -1,0 +1,85 @@
+// Keel cricket: a catch. Somebody goes to where the ball is coming down, whichever way that is, watching it all the way; stops under it if there is time; and takes it in both hands, which give with it.
+//
+//   Catching_ k=catching(b,from,play.path,play.met_ms,gone);   Stance p=k.at(ms);   P3 c=k.ball_at(ms);        ms: since the ball left the bat; from: where they stand, mm; gone: how far they can have come by every STEP, from lib/field's `dash`
+//
+// lib/field says who and where. How they go is keel-athletes' lib/footwork: backwards and sideways as people were measured to, with every planted foot still. They keep their front to the ball as long as they are not
+// going too fast for it, and when they are they turn and run, looking over a shoulder. The hands are square to the way the ball comes: fingers up to a flat one above the chest, down to a low one, and under one
+// that drops, little fingers together, pointing away. One that both hands cannot get to is taken in one. All figures here are by eye: none were found measured for how fielders go to a catch or carry their hands.
+const int BEFORE=600;const int AFTER=1800;                                   // ms that they are seen for before the ball is hit, and after it is held
+const int IN_FRONT=330;const int LOW_AHEAD=330;const int PULLS_UP=3000;const int READY_BY=160;          // mm in front of the hips that it is taken, and how much further one at the grass is, past the knees; mm/s2, stopping; and ms before the ball that they are there, if they can be
+const int FRONT_ON=1800;export const int SIDE_ON=3500;const int FLAT_OUT_=5500;const int LOOKS_BACK=70;const int TWISTS_BACK=42;        // mm a second: up to the first they can go any way with their front to the ball, at the second no more than 75 degrees off, and from the third 30; and how far round the head and then the chest go to see it, degrees
+const int HANDS_UP=520;const int GIVES_WITH=200;const int GIVES_IN=150;const int TO_CHEST=750;const int UP_FIRST=350;        // ms before it comes that the hands start out to it; mm and ms they come back with it; and ms to bring it up and in to the chest, and how much later in than up for one at the grass
+const int BENDS_BELOW=1000;const int LOWER_BY=430;const int STOOPS_BY=72;                // mm above the grass under which they get down to it; and how much lower their hips are for one at the grass, and how far the trunk bends, degrees
+const int TURNS_IN=6;const int TURNS_MOST=80;                                   // how quickly they come round to face another way: this part of what is left every STEP, and no more than so many tenths of a degree
+const int CLEARS_IN=140;const int TRUNK_CLEAR=260;const int KNEE_CLEAR=210;             // ms from the catch that they are kept clear of their own legs and trunk in full, and by how much in front of the hips, and of a knee, mm
+const int THIGH_ROUND=80;                                                    // mm from the middle of a thigh to where a forearm would be in it
+const int TO_A_SIDE=110;const int NEARLY=12;                                    // mm to one side of it, and twice and three times that; and how little wrong is not worth it
+const int SPARES=60;                                                         // mm short that a hand may be before the catch is left to the other
+P3 between_ways_(List<P3> q,int ms){int i=m_clamp(ms/STEP,0,q.len()-2);int t=m_clamp(ms-i*STEP,0,STEP);return p3(q[i].x+(q[i+1].x-q[i].x)*t/STEP,0,q[i].z+(q[i+1].z-q[i].z)*t/STEP);}
+int in_front_(int y){return IN_FRONT+LOW_AHEAD*m_clamp(BENDS_BELOW-y,0,BENDS_BELOW)/BENDS_BELOW;}
+int up_or_down_(int up,int far){int a=angle_of_(m_abs(up),m_max(far,1))*360/WHOLE_TURN;if(up<0){return 0-a;}return a;}
+export struct Catching_ { Physique b;P3 from;Path_ path;int meets;List<int> gone;P3 ball;P3 comes;P3 stops;Tread t;int one;       // meets: ms after the hit; ball: where it is then, mm; comes: which way it is going then; stops: where they mean their hips to be; one: the only hand that gets to it, or -1
+    int place_(int ms){return m_clamp(ms+BEFORE,0,(self.t.path.len()-1)*STEP);}
+    P3 hips_at(int ms){return between_ways_(self.t.path,self.place_(ms));}
+    int faces_(int ms){int m=self.place_(ms);int i=m_min(m/STEP,self.t.path.len()-2);return self.t.face[i]+(self.t.face[i+1]-self.t.face[i])*(m-i*STEP)/STEP;}
+    // How far they are bent over for a low one, degrees, at a place on their way.
+    int stoops_(int ms){int w=easy_(ms-self.meets+HANDS_UP,HANDS_UP-60);if(ms>self.meets+GIVES_IN){w=1024-easy_(ms-self.meets-GIVES_IN,TO_CHEST);}return STOOPS_BY*m_clamp(BENDS_BELOW-self.ball.y,0,BENDS_BELOW)/BENDS_BELOW*w/1024;}
+    Stance step_(int i,int near){Stance p=going_there(self.b,self.t,i,near);int bow=self.stoops_(i*STEP-BEFORE);if(bow>0){p.finely(0,p.fine(0),p.fine(1)+bow*45,p.fine(2));p.finely(1,p.fine(3),p.fine(4)+bow*64,p.fine(5));steps_in(self.b,self.t,i,p,near);}return p;}
+    Stance goes_(int ms){int m=self.place_(ms);int i=m_min(m/STEP,self.t.path.len()-2);int near=1024-m_clamp(ms-SEES,0,600)*1024/600;Stance a=self.step_(i,near);if(m==i*STEP){return a;}Stance c=self.step_(i+1,near);return stance_between(a,c,m-i*STEP,STEP);}
+    // Where the ball is, mm: on its way, going back with the hands, and brought in to the chest.
+    P3 ball_at(int ms){P3 c=self.held_(ms);if(ms<=self.meets){return c;}return self.clears_(c,ms);}
+    // Not through a knee or the trunk on the way there and back, but round it. As the ball is taken it is where it is.
+    P3 clears_(P3 c,int ms){int w=easy_(m_abs(ms-self.meets),CLEARS_IN);if(w<=0){return c;}Rig r=boned(self.b,self.goes_(ms));int f=self.faces_(ms);P3 h=self.hips_at(ms);P3 l=self.seen_(p3(c.x-h.x,c.y,c.z-h.z),f);P3 n=self.seen_(p3(r.neck.o.x/PER_MM-h.x,0,r.neck.o.z/PER_MM-h.z),f);int up=m_clamp((c.y-r.pelvis.o.y/PER_MM)*1000/m_max((r.neck.o.y-r.pelvis.o.y)/PER_MM,1),0,1000);int z=m_max(l.z,TRUNK_CLEAR+m_max(n.z,0)*up/1000);
+        for(int s=0;s<2;s+=1){P3 k=r.shin[s].o;P3 q=self.seen_(p3(k.x/PER_MM-h.x,0,k.z/PER_MM-h.z),f);int near_=m_clamp(1500-m_abs(q.x-l.x)*1000/200,0,1000)*m_clamp((k.y/PER_MM+KNEE_CLEAR-c.y)*1000/120,0,1000)/1000;int out_=q.z+KNEE_CLEAR;if(out_>z){z+=(out_-z)*near_/1000;}}
+        P3 to=self.about_(p3(l.x,0,z),f);return p3(c.x+(h.x+to.x-c.x)*w/1024,c.y,c.z+(h.z+to.z-c.z)*w/1024);}
+    P3 held_(int ms){if(ms<self.meets){return on_path(self.path,m_max(ms,0));}int t=m_min(ms-self.meets,GIVES_IN);int back=GIVES_WITH*(2*GIVES_IN-t)*t/(GIVES_IN*GIVES_IN);P3 h=self.hips_at(ms);P3 o=self.hips_at(self.meets);P3 c=p3(self.ball.x+h.x-o.x+((self.comes.x*back)>>20),m_max(self.ball.y+((self.comes.y*back)>>20),70),self.ball.z+h.z-o.z+((self.comes.z*back)>>20));
+        int up=easy_(ms-self.meets-GIVES_IN,TO_CHEST);if(up<=0){return c;}int w=easy_(ms-self.meets-GIVES_IN-UP_FIRST*m_clamp(BENDS_BELOW-self.ball.y,0,BENDS_BELOW)/BENDS_BELOW,TO_CHEST);P3 in_=to_her_side_(p3(h.x,self.b.tall*70/100,h.z),self.faces_(ms),0,IN_FRONT);return p3(c.x+(in_.x-c.x)*w/1024,c.y+(in_.y-c.y)*up/1024,c.z+(in_.z-c.z)*w/1024);}
+    // Where the hands are for it, mm: at the place where it will come to them, which goes along with them as they run, and from then on where it is.
+    P3 waits_at(int ms){if(ms>=self.meets){return self.ball_at(ms);}P3 h=self.hips_at(ms);P3 o=self.hips_at(self.meets);return self.clears_(p3(self.ball.x+h.x-o.x,self.ball.y,self.ball.z+h.z-o.z),ms);}
+    // Something as they see it: x to their left, z on ahead.
+    P3 seen_(P3 v,int f){P3 q=to_her_side_(p3(0,0,0),0-f,v.x,v.z);return p3(q.x,v.y,q.z);}
+    Stance at(int ms){Stance p=self.goes_(ms);int f=self.faces_(ms);P3 h=self.hips_at(ms);P3 c=self.ball_at(ms);P3 e=self.waits_at(ms);P3 off=self.seen_(p3(c.x-h.x,c.y,c.z-h.z),f);int far=whole_root_(off.x*off.x+off.z*off.z);
+        // Eyes on it: up at it, and round to it as far as a neck goes, with the chest after that.
+        int sees=easy_(ms-60,SEES);int round=0-facing_deg(off.x,off.z);if(round>180){round-=360;}if(far<500){round=round*far/500;}int turn=m_clamp(round-m_clamp(round,-LOOKS_BACK,LOOKS_BACK),-TWISTS_BACK,TWISTS_BACK);int up=m_clamp(up_or_down_(c.y-self.b.tall*93/100,far),-45,62);
+        // And the trunk goes with the hands: down to a low one, and out to one that is wide of them.
+        int w=easy_(ms-self.meets+HANDS_UP,HANDS_UP-60);off=self.seen_(p3(e.x-h.x,e.y,e.z-h.z),f);int bow=m_clamp((off.z-in_front_(self.ball.y))*34/700,-10,34)*w/1024;int lean=m_clamp(off.x*30/700,-30,30)*w/1024;
+        p.finely(1,f*64/10+turn*sees/16,p.fine(4)+bow*64,p.fine(5)+lean*64);p.finely(2,f*64/10+m_clamp(round,-LOOKS_BACK-TWISTS_BACK,LOOKS_BACK+TWISTS_BACK)*sees/16,p.fine(7)*(1024-sees)/1024-up*sees/16,p.fine(8)/2);
+        if(w<=0){return p;}Stance q=stance_between(p,p,0,1);q.up=p.up;q.on=p.on;for(int s=0;s<2;s+=1){if(self.one<0||self.one==s){int _off=self.hand_to_(q,s,e,f);}}if(w>=1024){if(self.one>=0){self.round_legs_(q,1-self.one,f);}return q;}Stance r=stance_between(p,q,w,1024);r.up=p.up;r.on=p.on;for(int s=0;s<2;s+=1){self.round_legs_(r,s,f);}return r;}
+    // An arm on its way out to the ball goes round a thigh that is coming up, and not through it: as far out to its own side as it takes, and no further.
+    int off_legs_(Stance p,int s){Rig r=boned(self.b,p);int least=1<<30;P3 h=hand_mid(self.b,r,s);for(int q=0;q<2;q+=1){for(int e=0;e<=4;e+=1){least=m_min(least,rod_off(partly_to(r.fore[s].o,h,e*256),r.thigh[q].o,r.shin[q].o,THIGH_ROUND*PER_MM));}}return least/PER_MM;}
+    // How much is wrong with it as the ball is taken: mm that an arm is inside a leg, and that a hand is short of the ball.
+    int in_the_way_(){int bad=0;for(int ms=self.meets-60;ms<=self.meets+500;ms+=40){Stance p=self.at(ms);Rig r=boned(self.b,p);P3 c=self.waits_at(ms);for(int s=0;s<2;s+=1){bad+=m_max(0-self.off_legs_(p,s),0);if(self.one<0||self.one==s){bad+=m_max(far_apart(hand_mid(self.b,r,s),p3(c.x*PER_MM,c.y*PER_MM,c.z*PER_MM))/PER_MM-80,0);}}}return bad;}
+    void swings_out_(Stance p,int s,P3 u,P3 l,P3 out_,int by){p.upper_arm(s,u.x*64+((out_.x*by)>>14),u.y*64+((out_.y*by)>>14),u.z*64+((out_.z*by)>>14));p.forearm(s,l.x*64+((out_.x*by)>>14),l.y*64+((out_.y*by)>>14),l.z*64+((out_.z*by)>>14));}
+    void round_legs_(Stance p,int s,int f){if(self.off_legs_(p,s)>=0){return;}P3 u=p.w(s,0);P3 l=p.w(s,1);P3 out_=self.about_(p3((1-2*s)*WHOLE,0,0),f);int lo=0;int hi=400;for(int i=0;i<9;i+=1){int m=(lo+hi+1)/2;self.swings_out_(p,s,u,l,out_,m);if(self.off_legs_(p,s)>=0){hi=m;}else{lo=m;}}self.swings_out_(p,s,u,l,out_,hi);}
+    // One hand to its side of the ball, square to the way it comes. Gives how far short it is, 1/32 mm.
+    int hand_to_(Stance q,int s,P3 c,int f){int o=1-2*s;P3 n=self.seen_(less_(self.comes),f);if(n.z< -WHOLE/5){n.z= -WHOLE/5;n=one_long(n);}bool lifts=(self.ball.y>1150&&n.y<WHOLE*7/10)||self.ball.y>1750;int to=-1000;if(lifts){to=1000;}P3 d=p3(o*260*1000,to*1000,360*1000);if(self.one>=0){d.x=0;}
+        int k=dot_(one_long(d),n);d=one_long(d);d=one_long(p3(d.x-((n.x*k)>>20),d.y-((n.y*k)>>20),d.z-((n.z*k)>>20)));P3 along=across_both(d,n);if(s==LEFT_SIDE){along=less_(along);}P3 e=across_both(n,d);int apart=46;if(self.one>=0){apart=0;}if(e.x*o<0){apart=0-apart;}
+        P3 v=p3((e.x*apart-n.x*36)/32768,(e.y*apart-n.y*36)/32768,(e.z*apart-n.z*36)/32768);P3 a=self.about_(v,f);P3 want=p3(c.x*PER_MM+a.x,c.y*PER_MM+a.y,c.z*PER_MM+a.z);
+        int off=hold_so(self.b,q,s,want,self.about_(along,f),self.about_(n,f),new Grip{turn:0,slant:0,up:0,firm:0},self.about_(heading_(o*95,-35,-20),f),0,true);q.fingers(s,420,200,300);return off;}
+    P3 about_(P3 v,int f){P3 q=to_her_side_(p3(0,0,0),f,v.x,v.z);return p3(q.x,v.y,q.z);}
+}
+// How far along they are by every STEP, mm, `far` to go: no faster than they can, and only so much of it, thousandths; and passing the place at `through` mm a second, if they cannot stop there.
+List<int> gets_there_(List<int> gone,int far,int pace,int through,int lasts){List<int> l=new List<int>();int s=0;int v=0;int i=0;while(l.len()*STEP<=lasts){l.push(s/1000);int left=m_max(far-s/1000,0);int can=0;if(i+1<gone.len()){can=(gone[i+1]-gone[i])*1000/STEP;}v=m_min(can*pace/1000,whole_root_(through*through+2*PULLS_UP*left));if(left==0){v=0;if(through>0){int past=s/1000-far;v=whole_root_(m_max(through*through-2*PULLS_UP*past,0));}}s+=v*STEP;i+=1;}return l;}
+int is_there_(List<int> l,int far){for(int i=0;i<l.len();i+=1){if(l[i]>=far-15){return i*STEP;}}return 1<<28;}
+// How far from the way they are going they can still face, tenths of a degree, at so many mm a second.
+int can_face_(int v){if(v<=FRONT_ON){return 1800;}if(v<=SIDE_ON){return 1800-(v-FRONT_ON)*1050/(SIDE_ON-FRONT_ON);}return 750-(m_min(v,FLAT_OUT_)-SIDE_ON)*450/(FLAT_OUT_-SIDE_ON);}
+struct Way_there_ { P3 stops;List<P3> path;List<int> face; }
+Way_there_ way_there_(P3 from,P3 stops,int front,int meets,List<int> gone){int far=level_(stops,from);int time=m_max(meets-SEES,0);int lasts=time+AFTER;List<int> l=gets_there_(gone,far,1000,0,lasts);
+    // In good time if they can: no faster than it takes. If they cannot stop there, they take it on the run; and if they cannot get there, as near as they get.
+    if(is_there_(l,far)<=time-READY_BY){int pace=1000;while(pace>400&&is_there_(gets_there_(gone,far,pace-50,0,lasts),far)<=time-READY_BY){pace-=50;}l=gets_there_(gone,far,pace,0,lasts);}
+    else{int can=gone[m_min(time/STEP,gone.len()-1)];if(can<far){stops=p3(from.x+(stops.x-from.x)*can/far,0,from.z+(stops.z-from.z)*can/far);far=can;}int through=0;while(is_there_(l,far)>time&&through<12000){through+=250;l=gets_there_(gone,far,1000,through,lasts);}}
+    int goes=0;if(far>0){goes=0-facing_deg(stops.x-from.x,stops.z-from.z)*10;}int off=(front-goes)%3600;if(off>1800){off-=3600;}if(off<= -1800){off+=3600;}
+    List<P3> q=new List<P3>();List<int> f=new List<int>();int face=front;goes=front-off;for(int ms= -BEFORE;ms<=meets+AFTER;ms+=STEP){int i=m_max(ms-SEES,0)/STEP;int s=0;int v=0;if(i+1<l.len()){s=l[i];v=(l[i+1]-s)*1000/STEP;}else{s=l[l.len()-1];}int d=m_max(level_(stops,from),1);q.push(p3(from.x+(stops.x-from.x)*s/d,0,from.z+(stops.z-from.z)*s/d));
+        int most=can_face_(v);int want=goes+m_clamp(off,-most,most);face+=m_clamp((want-face)/TURNS_IN,-TURNS_MOST,TURNS_MOST);f.push(face);}
+    return new Way_there_{stops:stops,path:q,face:f};}
+// A low one may come where their own front knee is: then they go a little to one side of it.
+export Catching_ catching(Physique b,P3 from,Path_ path,int meets,List<int> gone){Catching_ best=catching_beside_(b,from,path,meets,gone,0);int least=best.in_the_way_();for(int i=1;i<=3&&least>NEARLY;i+=1){for(int s= -1;s<=1;s+=2){Catching_ k=catching_beside_(b,from,path,meets,gone,s*i*TO_A_SIDE);int bad=k.in_the_way_()+i;if(bad<least){least=bad;best=k;}}}return best;}
+Catching_ catching_beside_(Physique b,P3 from,Path_ path,int meets,List<int> gone,int aside){P3 ball=on_path(path,meets);P3 a=on_path(path,m_max(meets-STEP,0));P3 comes=one_long(p3((ball.x-a.x)*1000,(ball.y-a.y)*1000,(ball.z-a.z)*1000));P3 way=one_long(p3((ball.x-a.x)*1000,0,(ball.z-a.z)*1000));
+    // What they face as it comes depends on how they had to run for it, and where they have to be on what they face: it takes a few goes to agree.
+    P3 stops=ball;List<P3> q=new List<P3>();List<int> f=new List<int>();int front=0-facing_deg(0-way.x,0-way.z)*10;int turned=front;for(int go=0;go<4;go+=1){Way_there_ w=way_there_(from,to_her_side_(p3(ball.x,0,ball.z),turned,aside,0-in_front_(ball.y)),front,meets,gone);stops=w.stops;q=w.path;f=w.face;int i=(meets+BEFORE)/STEP;if(m_abs(f[i]-turned)<30){break;}turned=f[i];}
+    Tread t=treads(q,f,STEP,b,0);int low=m_clamp((BENDS_BELOW-ball.y)*1000/BENDS_BELOW,0,1000)*LOWER_BY/1000*PER_MM;for(int i=0;i<t.high.len();i+=1){int ms=i*STEP-BEFORE-meets;int w=easy_(ms+HANDS_UP,HANDS_UP-60);if(ms>GIVES_IN){w=1024-easy_(ms-GIVES_IN,TO_CHEST);}t.high[i]=t.high[i]-low*w/1024;}
+    // A back foot put down hard lets the hips go all at once: they give over a tenth of a second instead.
+    List<int> h=new List<int>();for(int i=0;i<t.high.len();i+=1){int all_=0;int n=0;for(int e=-3;e<=3;e+=1){int j=m_clamp(i+e,0,t.high.len()-1);all_+=t.high[j]*(4-m_abs(e));n+=4-m_abs(e);}h.push(all_/n);}t.high=h;
+    Catching_ k=new Catching_{b:b,from:from,path:path,meets:meets,gone:gone,ball:ball,comes:comes,stops:stops,t:t,one:-1};
+    // Can both hands get to it?
+    Stance p=k.at(meets);int f_=k.faces_(meets);int x=k.hand_to_(p,LEFT_SIDE,ball,f_);int y=k.hand_to_(p,RIGHT_SIDE,ball,f_);if(m_max(x,y)>SPARES*PER_MM){k.one=LEFT_SIDE;if(y<x){k.one=RIGHT_SIDE;}}return k;}

@@ -14,6 +14,7 @@ make_ field_checks $FIELD_ "$N/programs/field_checks.cap"
 make_ game_checks $FIELD_ "$N/programs/game_checks.cap"
 make_ plan_checks $FIELD_ "$N/programs/plan_checks.cap"
 make_ keep_checks $RUNS_ "$N/programs/keep_checks.cap"
+make_ catch_checks $RUNS_ research/keel-athletes/programs/watching.cap "$N/programs/catch_checks.cap"
 make_ throw_checks $RUNS_ "$N/programs/throw_checks.cap"
 make_ run_checks $RUNS_ "$N/programs/run_checks.cap"
 make_ people_checks $PEOPLE "$N/programs/people_checks.cap"
@@ -24,7 +25,7 @@ make_ on_ground $GROUND_ "$N/programs/on_ground.cap"
 make_ game_ground $TOLD_ "$N/programs/game_ground.cap"
 make_ dressed $DRESSED_ "$N/programs/dressed.cap"
 run_() { if "$N/build/$1" "$2" >"$N/build/$2.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/$2.ended"; }
-for p in still blow bowled; do run_ wicket_checks $p & done; for p in bat bowl; do run_ people_checks $p & done; run_ air_checks air & run_ laws_checks laws & run_ run_checks run & run_ keep_checks keep & run_ throw_checks throws & run_ plan_checks plan & run_ contact_checks contact & for p in good raw; do run_ over_checks $p & done; wait
+for p in still blow bowled; do run_ wicket_checks $p & done; for p in bat bowl; do run_ people_checks $p & done; run_ air_checks air & run_ laws_checks laws & run_ run_checks run & run_ keep_checks keep & run_ catch_checks catch & run_ throw_checks throws & run_ plan_checks plan & run_ contact_checks contact & for p in good raw; do run_ over_checks $p & done; wait
 run_ field_checks field & for p in 1 2 3; do { if "$N/build/game_checks" 120 $p >"$N/build/game$p.txt" 2>&1; then echo 0; else echo 1; fi >"$N/build/game$p.ended"; } & done; wait
 bad=0
 for p in still blow bowled bat bowl air laws contact good raw run keep throws plan field game1 game2 game3; do cat "$N/build/$p.txt"; [ "$(cat "$N/build/$p.ended")" = 0 ] || bad=1; done
