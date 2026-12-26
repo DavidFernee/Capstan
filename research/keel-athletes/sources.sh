@@ -13,12 +13,16 @@ PHOTO="$BODY $N/lib/camera.cap $N/lib/skin_tone.cap $N/lib/paints.cap $N/lib/no_
 #   $(without "likeness feeling")        $PHOTO, but for those files
 leaving() { gone_=" $1 "; shift; kept_=""; for f in "$@"; do case "$gone_" in *" $(basename "$f" .cap) "*) ;; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
 without() { leaving "$1" $PHOTO; }
+#   $(bald FILES...)  $(hairless "likeness")
 # The same with nobody's hair, for a program that dresses people and draws none of them.
-hairless() { bald_=""; for f in $(without "$1 weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; */barber.cap) ;; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
+bald() { bald_=""; for f in $(leaving "curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber" "$@"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
+hairless() { bald $(without "$1 weather"); }
 #   $(bare FILES...)                     those files, but for the furniture and materials, which are about a seventh of it: for people and nothing round them
 bare() { kept_=""; for f in "$@"; do case "$f" in research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap|*/no_timber.cap) ;; */darkroom.cap) kept_="$kept_ $N/lib/aside.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
 #   $(blind FILES...)                    those files, but for the camera's following of light and the drawing of shapes and lettering, another tenth: for people written out, with no picture made
 blind() { kept_=""; for f in "$@"; do case "$f" in */shroud/geom.cap|*/shroud/path.cap|*/shroud/color.cap|*/shroud/png.cap|*/shroud/raster.cap|*/lib/polish.cap) ;; */keel-athletes/lib/camera.cap) kept_="$kept_ $N/lib/shutter.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
+#   $(unarmed FILES...)                  those files, but for sports gear and how it is held: for people who play nothing
+unarmed() { kept_=""; for f in "$@"; do case "$f" in */holding/holding.cap) ;; */lib/gear.cap) kept_="$kept_ $N/lib/no_gear.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
 # Only what moves somebody: the bones, the hands that hold things, breath and every movement, and no flesh, face, hair or clothes. For a program that measures and draws nobody.
 MOVING=$(without "viewing png neck swell flesh touch ear visage measured settle feeling folk crowd head belly relief tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker barber person_parts felt tailor shod oval person borne tape girths outline scenes anyone likeness")
 # Bodies and faces with no hair or clothes on: for measuring or looking at the shape of somebody.
