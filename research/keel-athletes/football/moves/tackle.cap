@@ -9,17 +9,19 @@ export const int TACKLE_FRONT=0;export const int TACKLE_SIDE=1;export const int 
 export struct Legs_ { Movement m;Played g; Stance at_(int ms,int deg){return turned_round(self.m.posed(ms%640),deg);} int high(int ms){return self.g.hip_at(ms%640).y;} }
 export Legs_ legs_of_(Physique b,bool with_ball_){Movement m=footy_carry_().m;if(!with_ball_){m=run_cycle();}return new Legs_{m:m,g:played(b,m)};}
 export P3 heading(int deg,int by_){return p3(turn_sine_(((deg%360+360)%360)*WHOLE_TURN/360)*by_/WHOLE,0,turn_cosine_(((deg%360+360)%360)*WHOLE_TURN/360)*by_/WHOLE);}
-// Lying or half down: legs a little bent, back long.
-Stance slack_(){Stance p=standing_pose();trunk(p,0,0,0,0,12,0,0,10);leg_(p,LEFT_SIDE,26,52,-40,10);leg_(p,RIGHT_SIDE,44,78,-30,12);return p;}
-Stance legs_from_(Stance legs,Stance rest){Stance p=standing_pose();for(int i=0;i<p.n.len();i+=1){p.n[i]=rest.n[i];}for(int s=0;s<2;s+=1){for(int k=4;k<9;k+=1){if(k==7){continue;}for(int q=0;q<3;q+=1){int o=12+s*27+k*3+q;p.n[o]=legs.n[o];}}}return p;}
 // How she comes at her: where from, which way, how fast.
-struct Line_ { int deg;int speed;int aside;int turns; }              // degrees; mm a second; how far to her left she runs, mm; which way she takes her down, so as to land beside her and not on her back, degrees
-Line_ line_(int kind){if(kind==TACKLE_SIDE){return new Line_{deg:-90,speed:4300,aside:-60,turns:-60};}if(kind==TACKLE_BEHIND){return new Line_{deg:0,speed:5600,aside:130,turns:75};}return new Line_{deg:180,speed:3800,aside:170,turns:50};}
+struct Line_ { int deg;int speed;int into;int aside;int turns;int steps; }              // degrees; mm a second, and as they meet; how far to her left she runs, mm; which way she takes her down, so as to land beside her and not on her back, degrees; where in her stride she starts, of 640, so that her front leg goes in beside the other's and not into it
+Line_ line_(int kind){if(kind==TACKLE_SIDE){return new Line_{deg:-90,speed:4300,into:3400,aside:-60,turns:-60,steps:300};}if(kind==TACKLE_BEHIND){return new Line_{deg:0,speed:5600,into:5400,aside:130,turns:100,steps:0};}return new Line_{deg:180,speed:3800,into:1600,aside:170,turns:50,steps:400};}
 export const int CARRIES=4100;                                                  // mm a second: a carrier just before she is met front on
-const int MEET=420;                                                             // ms: about when they meet
+const int MEET=720;                                                             // ms: about when they meet
+const int SEES=420;                                                             // ms before they meet: when both begin to get ready for it. Assumed
+const int LIES=420;const int GETS_OFF=260;const int STANDS=1100;const int LONGEST=7000;    // ms: how long both lie before anybody lets go; how much sooner the tackler gets up; how long both stand at the end; the most a take may last
+// How far she has gone, mm, running at one speed until she sees it coming and getting down to another by the time they meet.
+int gone_by_(int fast,int slow,int ms){int l=fast*m_min(ms,MEET-SEES)/1000;int t=m_clamp(ms-(MEET-SEES),0,SEES);l+=fast*t/1000-(fast-slow)*t/1000*t/(2*SEES);return l+slow*m_max(ms-MEET,0)/1000;}
+int fast_at_(int fast,int slow,int ms){return fast-(fast-slow)*m_clamp(ms-(MEET-SEES),0,SEES)/SEES;}
 export Bout tackled(int kind,Physique a,Physique b){return tackled_with(kind,a,b,GRASP_FIRM);}
 // The same with the ball held as hard as this, N in each hand: whether it stays there is worked out too. t.ball has where it went.
-export const int GRASP_FIRM=260;export const int GRASP_LOOSE=20;                 // assumed: hands well round the ball, and one that has it by the fingertips
+export const int GRASP_FIRM=260;export const int GRASP_LOOSE=14;                 // assumed: hands well round the ball, and one that has it by the fingertips
 export Bout tackled_with(int kind,Physique a,Physique b,int grasp){return tackled_as_(kind,a,b,grasp,false);}
 // The same, and she gets a handball away before she is brought down: off her left palm, with the right fist, to wherever there is room.
 export Bout tackled_out(int kind,Physique a,Physique b){return tackled_as_(kind,a,b,GRASP_FIRM,true);}
@@ -30,29 +32,46 @@ void hands_off_(Bout t,Carried c,int on,int ms){if(c.handed||c.lost_at>=0||on>ST
 P3 way_out_(Bout t,P3 o){P3 best=p3(WHOLE,0,0);int most= -(1<<40);for(int i=0;i<24;i+=1){int deg=(i+1)/2*15;if(i%2==0){deg=-deg;}P3 d=heading(50+deg,WHOLE);int l=300*PER_MM;for(int step=1;step<7;step+=1){P3 at_=plus_(o,times_(d,step*150*PER_MM,WHOLE));at_.y+=step*40*PER_MM;for(int k=0;k<2;k+=1){Doll q=t.a;if(k==1){q=t.b;}for(int j=0;j<PARTS_;j+=1){if(k==0&&j>=D_UPPER&&j<D_THIGH){continue;}Rigid b=q.w.bodies[q.id[j]];l=m_min(l,long_(less(at_,q.middle(j)))-f_mm(b.radius)-OVAL_RAD*PER_MM);}}}
         if(l>most){most=l;best=d;}if(most>90*PER_MM){break;}}return best;}
 Bout tackled_as_(int kind,Physique a,Physique b,int grasp,bool out){Line_ l=line_(kind);Legs_ la=legs_of_(a,true);Legs_ lb=legs_of_(b,false);P3 go=heading(l.deg,1000);P3 left=heading(l.deg+90,1000);
+    // One who is caught from behind does not see her coming. Anybody else slows a little and gets ready for it.
+    int slows=2900;bool sees=kind!=TACKLE_BEHIND;if(!sees){slows=CARRIES;}int comes=l.deg+180;
     // Where she must set out from so that her shoulder gets there with the other's ribs.
-    int far=430;if(kind==TACKLE_BEHIND){far=440;}P3 at_a=p3(0,la.high(0),0);P3 meet=p3(0,0,CARRIES*MEET/1000);P3 at_b=p3((meet.x-go.x*(far+l.speed*MEET/1000)/1000+left.x*l.aside/1000)*PER_MM,lb.high(0),(meet.z-go.z*(far+l.speed*MEET/1000)/1000+left.z*l.aside/1000)*PER_MM);
-    Bout t=new_bout(a,la.at_(0,0),at_a,b,lb.at_(0,l.deg),at_b);t.a.hips_going=p3(0,0,CARRIES);t.b.hips_going=heading(l.deg,l.speed);set_off_(t.a,CARRIES,0);set_off_(t.b,l.speed,l.deg);t.takes_ball(grasp);if(let c=t.ball){t.w.bodies[c.id].moving(0,0,si(CARRIES,1000));}
-    int down=0;
-    for(int ms=0;ms<1700;ms+=10){t.shoots(ms);
+    int far=430;if(kind==TACKLE_BEHIND){far=800;}P3 at_a=p3(0,la.high(0),0);int run_=far+gone_by_(l.speed,l.into,MEET);P3 at_b=p3((-go.x*run_/1000+left.x*l.aside/1000)*PER_MM,lb.high(0),(gone_by_(CARRIES,slows,MEET)-go.z*run_/1000+left.z*l.aside/1000)*PER_MM);
+    Bout t=new_bout(a,la.at_(0,0),at_a,b,lb.at_(l.steps,l.deg),at_b);set_off_(t.a,CARRIES,0);set_off_(t.b,l.speed,l.deg);t.takes_ball(grasp);if(let c=t.ball){t.w.bodies[c.id].moving(0,0,si(CARRIES,1000));}
+    int down=0;int fold=0;int end=LONGEST;Riser? ra=none;Riser? rb=none;Stance pa=la.at_(0,0);Stance pb=lb.at_(l.steps,l.deg);
+    for(int ms=0;ms<end;ms+=10){t.shoots(ms);
         int since=0;if(ms>0){since=10;}
-        Doll x=t.a;Doll y=t.b;bool met=t.met_at>=0;int on=ms-t.met_at;
-        if(!met){x.tries(la.at_(ms*8/10,0),since);x.hips_want=p3(0,la.high(ms*8/10),CARRIES*ms/1000*PER_MM);
-            int low=m_clamp((ms-140)*1000/220,0,1000);y.tries(coming_in_(lb.at_(ms*8/10,l.deg),l.deg,low),since);P3 d=heading(l.deg,l.speed*ms/1000*PER_MM);y.hips_want=p3(at_b.x+d.x,lb.high(ms*8/10)-low*130*PER_MM/1000,at_b.z+d.z);reaches_(y,x,l.deg,low,0);}
-        else{if(x.frame(D_PELVIS).o.y<330*PER_MM&&y.frame(D_PELVIS).o.y<400*PER_MM){down+=10;}
-            // The one with the ball fights for a few strides and then goes with it; the other keeps her feet going, then lets her weight hang.
-            int tired=m_clamp(1000-(on-250)*2,300,1000);x.vigour=tired;y.vigour=m_max(tired,500);
-            Stance p=la.at_(ms*8/10,0);Stance q=coming_in_(lb.at_(ms*8/10,l.deg),l.deg,1000+m_clamp((on-240)*4,0,900));if(x.bearing==0||down>0){p=legs_from_(slack_(),p);trunk(p,0,0,0,0,10,0,0,14);}if(y.bearing==0||down>0){q=legs_from_(turned_round(slack_(),l.deg),q);}
-            x.tries(p,0);y.tries(q,0);
-            x.drive=p3(0,0,m_max(CARRIES-on*8,0));x.push_=420;x.stand=880-m_clamp((on-260)*2,0,600);y.drive=follows_(y,x,l,on);y.push_=480;y.stand=760-m_clamp((on-200)*2,0,560);y.lifts=1700-m_clamp((on-300)*3,0,1300);
+        Doll x=t.a;Doll y=t.b;bool met=t.met_at>=0;int on=ms-t.met_at;int ready=part_of_(ms,MEET-SEES,SEES-40);P3 her=y.middle(D_SHOULDERS);P3 ball=x.middle(D_BELLY);if(let c=t.ball){ball=c.middle(t.w);}
+        if(!met){int da=gone_by_(CARRIES,slows,ms);int db=gone_by_(l.speed,l.into,ms);Stance p=la.at_(da*800/CARRIES,0);if(sees){braces_(p,comes,ready);}x.tries(p,since);x.hips_want=p3(0,la.high(da*800/CARRIES)-ready*45*PER_MM/1000,da*PER_MM);if(!sees){x.hips_want.y=la.high(da*800/CARRIES);}x.hips_going=p3(0,0,fast_at_(CARRIES,slows,ms));
+            if(sees&&ms>MEET-SEES-140){x.looks_at(her);}else{x.gazes=false;}
+            int low=m_clamp((ms-MEET+300)*1000/240,0,1000);y.tries(coming_in_(lb.at_(l.steps+db*800/l.speed,l.deg),l.deg,low),since);if(low<500){y.looks_at(ball);}else{y.looks_at(past_her_(x,l));}P3 d=heading(l.deg,db*PER_MM);y.hips_want=p3(at_b.x+d.x,lb.high(l.steps+db*800/l.speed)-low*150*PER_MM/1000,at_b.z+d.z);y.hips_going=heading(l.deg,fast_at_(l.speed,l.into,ms));reaches_(y,x,l.deg,low,0);}
+        else if(let u=ra){
+            // Up again, the one on top first.
+            if(let v=rb){if(v.up_at>=0){v.stands_(y,x,-1);}else{v.moves(y,ms,-1);}y.looks_at(x.middle(D_HEAD));}int arm=0;if(let c=t.ball){if(c.lost_at>=0){arm=-1;}else{c.on[1]=false;}}
+            if(u.up_at>=0){u.stands_(x,y,arm);x.looks_at(y.middle(D_HEAD));if(let v=rb){if(v.up_at>=0&&end==LONGEST){end=m_max(u.up_at,v.up_at)+STANDS;end=end/SHOT_*SHOT_;}}}else if(ms>=u.from_){u.moves(x,ms,arm);x.looks_at(y.middle(D_HEAD));if(ms<u.from_+500){x.looks_at(ball);}}}
+        else{if(m_min(x.frame(D_PELVIS).o.y,y.frame(D_PELVIS).o.y)<330*PER_MM&&m_max(x.frame(D_PELVIS).o.y,y.frame(D_PELVIS).o.y)<520*PER_MM){down+=10;if(t.down_at<0){t.down_at=ms;}}
+            // The one with the ball fights for a few strides and then goes with it, folded round it; the other keeps her feet going, then lets her weight hang.
+            int tired=m_clamp(1000-(on-250)*2,450,1000);x.vigour=tired;y.vigour=m_max(tired,600);int fall=m_max(m_clamp((x.tips_over()-250)*3,0,1000),part_of_(on,700,300));if(down>0){fall=1000;}fold=m_max(fold,fall);fall=fold;
+            Stance p=la.at_(gone_by_(CARRIES,slows,ms)*800/CARRIES,0);if(sees){braces_(p,comes,1000-part_of_(on,120,200));}if(on>60){p=stance_between(p,braced_against_(comes),part_of_(on,60,160),1000);}Stance q=coming_in_(lb.at_(l.steps+gone_by_(l.speed,l.into,ms)*800/l.speed,l.deg),l.deg,1000);
+            int down_to=l.deg+l.turns;int tip=tips_(on,120);pa=tilted_(nearer_(p,folded_(0,LEFT_SIDE),fall),down_to,tip);pb=tilted_(nearer_(q,hangs_on_(l.deg),fall),down_to,tips_(on,260)*3/4);x.tries(pa,0);y.tries(pb,0);if(on>200){x.looks_at(ball);}y.looks_at(past_her_(x,l));if(fall>300){x.gazes=false;y.gazes=false;}
+            x.drive=p3(0,0,m_max(slows-on*8,0));x.push_=420;x.upright=200;x.stand=880-m_clamp((on-300)*2,0,600);y.drive=follows_(y,x,l,on);y.push_=560;y.upright=200;y.stand=780-m_clamp((on-380)*2,0,580);y.lifts=1700-m_clamp((on-450)*3,0,1300);
             if(out){if(let c=t.ball){hands_off_(t,c,on,ms);}}
-            reaches_(y,x,l.deg,1000,m_clamp(on*1000/220,0,1000));if(on>60){for(int s=0;s<2;s+=1){y.takes_hold(s,x);}}}
+            reaches_(y,x,l.deg,1000,m_clamp(on*1000/220,0,1000));if(on>60){for(int s=0;s<2;s+=1){y.takes_hold(s,x);}}
+            if(down>=LIES){rb=riser_(y,ms);Riser u=riser_(x,ms+GETS_OFF);ra=u;}}
         y.clasp=320;if(y.hold[0].on&&y.hold[1].on){y.clasp=520;}      // one hand on a guernsey, or both locked together
         P3 was=x.going_();for(int i=0;i<HZ_/100;i+=1){t.tick_();if(t.met_at<0&&t.touching()){t.met_at=ms;x.carried=false;y.carried=false;}}
-        P3 is=x.going_();int force=whole_root_((is.x-was.x)*(is.x-was.x)+(is.z-was.z)*(is.z-was.z))*x.b.weight/10;if(t.met_at>=0&&on<200){t.hardest=m_max(t.hardest,force);}t.looks_();if(down>500){break;}}
+        P3 is=x.going_();int force=whole_root_((is.x-was.x)*(is.x-was.x)+(is.z-was.z)*(is.z-was.z))*x.b.weight/10;if(t.met_at>=0&&ms-t.met_at<200){t.hardest=m_max(t.hardest,force);}if(!x.rises&&end==LONGEST){t.looks_();}}
     t.a.shoot();t.b.shoot();if(let c=t.ball){c.shots.push(c.middle(t.w));}return t;}
+// Feet apart, one well back, against a push from the front; the arms stay on the ball.
+Stance braced_against_(int from_){Stance p=la_still_();if(m_abs(near_turn_(from_,0))<60||m_abs(near_turn_(from_,0))>300){leg_(p,LEFT_SIDE,34,30,0,16);leg_(p,RIGHT_SIDE,-24,14,-20,16);}else{leg_(p,LEFT_SIDE,12,20,0,34);leg_(p,RIGHT_SIDE,4,20,0,34);}return p;}
+Stance la_still_(){Movement m=footy_carry_().m;Stance p=m.posed(0);trunk(p,0,10,0,0,18,0,0,0);return p;}
+// The Laws and her own neck both ask for it: her head goes past the other's side, and she looks where she is going.
+P3 past_her_(Doll x,Line_ l){P3 o=x.middle(D_BELLY);P3 d=plus_(heading(l.deg,900),heading(l.deg+90,m_clamp(l.aside*4,-700,700)));return p3(o.x+d.x*PER_MM,o.y,o.z+d.z*PER_MM);}
+// How far over the two of them are, degrees: slowly at first and then faster, as anything goes that is tipped off its feet.
+int tips_(int on,int from_){int t=m_clamp(on-from_,0,460);return t*t/460*84/460;}
+// Falling with her arms round the other: knees bent, back round, her head tucked in to the side.
+Stance hangs_on_(int deg){Stance p=standing_pose();trunk(p,0,30,0,0,56,0,-24,58);leg_(p,LEFT_SIDE,48,76,-40,12);leg_(p,RIGHT_SIDE,26,70,-50,14);return turned_round(p,deg);}
 // The tackler keeps her chest to her and goes where she goes, then leans her weight away to one side to bring her down beside her.
-P3 follows_(Doll y,Doll x,Line_ l,int on){P3 to=less(x.frame(D_PELVIS).o,y.frame(D_PELVIS).o);to=one_long(p3(to.x*16,0,to.z*16));P3 v=x.going_();P3 side=heading(l.deg+l.turns,m_clamp((on-160)*6,0,1300));int close=m_max(2200-on*3,300);return p3(v.x+(to.x>>10)*close/1024+side.x,0,v.z+(to.z>>10)*close/1024+side.z);}
+P3 follows_(Doll y,Doll x,Line_ l,int on){P3 to=less(x.frame(D_PELVIS).o,y.frame(D_PELVIS).o);to=one_long(p3(to.x*16,0,to.z*16));P3 v=x.going_();P3 side=heading(l.deg+l.turns,m_clamp((on-140)*7,0,1700));int close=m_max(2200-on*3,300);return p3(v.x+(to.x>>10)*close/1024+side.x,0,v.z+(to.z>>10)*close/1024+side.z);}
 // Each part set going at the speed of the run, so that nobody starts with a jerk.
 export void set_off_(Doll d,int speed,int deg){P3 v=heading(deg,speed);World w=d.w;for(int i=0;i<d.id.len();i+=1){w.bodies[d.id[i]].moving(si(v.x,1000),0,si(v.z,1000));}}
 // The last strides before a tackle: hips down, back flat, head up and to the side.

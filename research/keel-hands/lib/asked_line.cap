@@ -1,0 +1,25 @@
+// Keel hands: asked_line. Hauling on a line as a movement: what any pair of hands, of muscle or of motors, is to do to a rope to haul it.
+//
+//   match(hauling_asked(20,100,4)){case Fine(m){...}case Wrong(why){...}}        20 mm rope, 100 newtons, four rounds of both hands
+//
+// Where each fingertip and the palm lie on the rope, when they take hold and leave, and how fast the fingers shut are those of the simulated
+// hand (lib/line). How hard each presses is worked out: enough to hold the load by rubbing, with three tenths over; the
+// thumb and four fingers share alike, and the palm balances them. The muscles' own shares are not even, and are not told here.
+//
+// FRAMES. 1 is the rope, which moves. x runs along it towards the load, y towards the back of the hands, z across; its nought is on the
+// rope's middle, where the hands' round has its middle at the start.
+export Checked hauling_asked(int thick,int load,int rounds){
+    LineWork w=line_work(HAUL_,thick,load);List<Contact> l=new List<Contact>();List<Keep> rope=new List<Keep>();int all=w.round_*rounds;
+    for(int t=0;t<=all+w.round_/10;t+=20){rope.push(new Keep{at:t,x:gone_by(w,t),y:0,z:0,rx:0,ry:0,rz:0,fx:-load*1000,fy:0,fz:0});}
+    Bones b=bones(1000,1000);int squeeze=load*1300*1000/m_max(q_to(RUB_,1000),1);int step=w.round_/WORK_STEPS;
+    for(int i=0;i<rounds*2;i+=1){int hand=i%2;int t=w.round_*i/2;int phase=PHASES*t/w.round_;int long_=w.round_*6/10;LineHold g=w.at_(phase,hand);LineHold was=w.at_(phase-PHASES/WORK_STEPS,hand);
+        // The palm pushes back against the sum of the fingertips' pushes, so that together they do not shove the rope aside.
+        int x0=g.along-gone_by(w,t);List<P3> tips=new List<P3>();int sy=0;int sz=0;for(int d=0;d<5;d+=1){P3 p=tip_on(b,g,d);int far=m_max(m_isqrt(p.y*p.y+p.z*p.z),1);sy-=p.y*1000/far;sz-=p.z*1000/far;tips.push(p3(p.x,p.y*1000/far,p.z*1000/far));}
+        int sum=m_max(m_isqrt(sy*sy+sz*sz),1);int each=squeeze*1000/(5000+sum);l.push(new Contact{at:t,hold:long_,kind:HOLD,hand:hand,part:PALM,frame:1,x:x0,y:sy*thick*5/sum,z:sz*thick*5/sum,nx:0,ny:-sy*1000/sum,nz:-sz*1000/sum,deep:0,speed:1,press:each*sum/1000});
+        for(int d=0;d<5;d+=1){P3 p=tip_on(b,g,d);P3 q=tip_on(b,was,d);P3 n=tips[d];int moved=m_isqrt((p.y-q.y)*(p.y-q.y)+(p.z-q.z)*(p.z-q.z));
+            l.push(new Contact{at:t,hold:long_,kind:HOLD,hand:hand,part:d+1,frame:1,x:x0+n.x,y:n.y*thick*5/1000,z:n.z*thick*5/1000,nx:0,ny:-n.y,nz:-n.z,deep:0,speed:m_max(moved*100/step,1),press:each});}}
+    List<Track> tracks=new List<Track>();tracks.push(new Track{frame:1,rows:rope});return checked(l,tracks);}
+int gone_by(LineWork w,int t){return w.per*t/w.round_;}
+// Where a fingertip is, seen from the rope where it crosses the palm.
+P3 tip_on(Bones b,LineHold g,int digit){List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(q_mul(q_div(Q_ONE*g.bends[j],Q_ONE*PHASES),deg_(360)));}q[WRIST_BEND]=0;q[WRIST_LEAN]=0;Laid l=laid_out();b.lay(l,q);P3 p=b.tip(l,digit);int x=q_to(p.x,10000);int y=q_to(p.y,10000);int z=q_to(p.z,10000);
+    return p3(g.wrist.x+((g.back.x*x-g.fingers.x*y+g.thumb.x*z)>>20),g.wrist.y+((g.back.y*x-g.fingers.y*y+g.thumb.y*z)>>20),g.wrist.z+((g.back.z*x-g.fingers.z*y+g.thumb.z*z)>>20));}
