@@ -61,3 +61,8 @@ export Able able_stroke(Physique b,Played g){List<Moment> l=new List<Moment>();L
 export Able able_player(Rally r,int who){Player p=r.who[who];int hand=RIGHT_SIDE;if(p.left){hand=LEFT_SIDE;}List<Moment> l=new List<Moment>();List<int> h=new List<int>();for(int t=0;t<=r.after();t+=LOOKS_){l.push(r.stance(who,t));int hands=1;for(int i=0;i<r.shots.len();i+=1){Shot s=r.shots[i];if(s.who==who&&t>=s.set()&&t<=s.free()){hands=s.m.hands;}}h.push(holding_(hand,hands));}List<int> mets=new List<int>();for(int i=0;i<r.shots.len();i+=1){if(r.shots[i].who==who){mets.push(r.shots[i].at);}}return able_(p.b,l,h,mets);}
 // Who plays which stroke in the pictures.
 export int plays_(int stroke){if(stroke==BACKHAND_DRIVE||stroke==FOREHAND_VOLLEY){return IN_YELLOW;}if(stroke==FLAT_SERVE||stroke==SMASH){return IN_WHITE;}return THE_MAN;}
+// ---- looked over: what they do, held to what a body can do (the athletes' lib/possible)
+const int FASTEST_=7600;                      // mm/s, a trained player's best run. SUPPOSED
+// `shift`: every other look is so many ms later, between two of the moments that were worked out.
+export Watch seen_doing(string name,Physique b,List<Moment> l,int shift){Watch w=watching();int k=w.player(name,b,FASTEST_);for(int i=0;i<l.len();i+=1){Rig r=boned(b,l[i].p);r.shift(l[i].hip.x-r.pelvis.o.x,l[i].hip.y-r.pelvis.o.y,l[i].hip.z-r.pelvis.o.z);w.sees(k,i*10+shift*(i%2),r);w.together(i*10+shift*(i%2));}return w;}
+export List<Moment> all_of(Able a){List<Moment> l=new List<Moment>();for(int i=0;i<a.asked.len();i+=1){l.push(a.at(i*10+i%2*5));}return l;}

@@ -1,0 +1,16 @@
+// Checks on training: a player put through a drill does what the drill asks, is in time for every ball without pushing harder than people can, and does nothing a body cannot.
+//   drill_checks [WHICH]          one drill of lib/drills, or 5 for serves at targets; all of them if it is not said
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}}
+const int HARDEST=9500;                       // mm/s2: what shoes on a hard court give before they slip, near enough one g. SUPPOSED
+// What the published study measured (tennis/README.md): mm gone in a set, and how long the set took; 0 where it did not look.
+int gone_for(int which){if(which==SIDE_TO_SIDE){return 19000;}if(which==THE_CROSS){return 31000;}return 0;}
+int spread_of(int which){if(which==SIDE_TO_SIDE){return 6000;}return 8000;}               // twice the study's standard deviation
+int main(){List<Tainted> l=args(1,1,4);int only=-1;if(l.len()>0){if(let v=validate_int(l[0])){only=v;}else{return 2;}}Tally t=new Tally{good:0,bad:0};Physique b=player_build(THE_MAN);
+    for(int w=0;w<DRILLS;w+=1){if(only>=0&&only!=w){continue;}Drill d=drill(w,b);string n=drill_name(w);string wrong="";for(int i=0;i<d.r.wrong.len();i+=1){wrong+=d.r.wrong[i]+"; ";}t.that(d.r.wrong.len()==0,$"{n}: every ball is played and goes in. {wrong}");
+        int hard=0;int from=-1;int to=0;for(int i=0;i<d.r.shots.len();i+=1){Shot s=d.r.shots[i];if(s.who!=0){continue;}if(from<0){from=s.set();}to=s.free();Run u=d.r.run_to(i);for(int k=0;k<u.way.len();k+=1){hard=m_max(hard,u.way[k].hardest());}}t.that(hard<=HARDEST,$"{n}: nobody pushes off or stops harder than {hard} mm a second each second");
+        Able a=able_player(d.r,0);Watch v=seen_doing(n,b,all_of(a),5);string say=v.says(8);t.that(v.faults.len()==0,$"{n}: nothing a body cannot do ({v.faults.len()} found; {a.changed()} moments of {a.asked.len()} were put right)");if(v.faults.len()>0){println(say);}
+        int gone_=0;int fast=0;P3 was=a.at(from).hip;for(int ms=from+20;ms<=to;ms+=20){P3 h=a.at(ms).hip;int k=far_apart(p3(h.x,0,h.z),p3(was.x,0,was.z))/PER_MM;gone_+=k;fast=m_max(fast,k*50);was=h;}string how=$"{n}: {gone_/1000}.{gone_/100%10} m in {(to-from)/1000}.{(to-from)/100%10} s, {gone_*1000/m_max(to-from,1)} mm a second on the average and {fast} at most";
+        if(gone_for(w)>0){t.that(m_abs(gone_-gone_for(w))<=spread_of(w),$"{how} (measured: {gone_for(w)/1000} m)");}else{println(how);}}
+    if(only<0||only==DRILLS){for(int i=0;i<TARGETS;i+=1){Rally r=serve_at(i,b);string wrong="";for(int k=0;k<r.wrong.len();k+=1){wrong+=r.wrong[k]+"; ";}t.that(r.wrong.len()==0,$"serve {i+1} at a target: it is in. {wrong}");if(r.shots.len()==0){continue;}Shot s=r.shots[0];P3 a=target(i);int off=whole_root_((s.f.x-a.x)*(s.f.x-a.x)+(s.f.z-a.z)*(s.f.z-a.z));t.that(off<=100,$"serve {i+1} at a target: comes down {off} mm from it");
+            Watch v=seen_doing("a server",b,all_of(able_stroke(b,s.g)),5);string say=v.says(8);t.that(v.faults.len()==0,$"serve {i+1} at a target: nothing a body cannot do ({v.faults.len()} found)");if(v.faults.len()>0){println(say);}}}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

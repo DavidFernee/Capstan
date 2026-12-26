@@ -1,11 +1,7 @@
 // Checks that what the players do is something a body can do (the athletes' lib/possible), at every stroke and through the whole of a point, and what had to be put right for it.
 //   able_checks [ALL]          ALL: the faults of what was asked for, too
 struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}}
-const int FASTEST_=7600;                      // mm/s, a trained player's best run. SUPPOSED
-// `shift`: every other look is so many ms later, between two of the moments that were worked out.
-Watch seen_(string name,Physique b,List<Moment> l,int shift){Watch w=watching();int k=w.player(name,b,FASTEST_);for(int i=0;i<l.len();i+=1){Rig r=boned(b,l[i].p);r.shift(l[i].hip.x-r.pelvis.o.x,l[i].hip.y-r.pelvis.o.y,l[i].hip.z-r.pelvis.o.z);w.sees(k,i*10+shift*(i%2),r);w.together(i*10+shift*(i%2));}return w;}
-List<Moment> all_of_(Able a){List<Moment> l=new List<Moment>();for(int i=0;i<a.asked.len();i+=1){l.push(a.at(i*10+i%2*5));}return l;}
-void looked_(Tally t,string name,Able a,bool all_){if(all_){Watch v=seen_(name+", as asked",a.b,a.asked,0);println(v.says(8));}Watch w=seen_(name,a.b,all_of_(a),5);string say=w.says(8);t.that(w.faults.len()==0,$"{name}: nothing a body cannot do ({w.faults.len()} found; {a.changed()} moments of {a.asked.len()} were put right)");if(w.faults.len()>0){println(say);}}
+void looked_(Tally t,string name,Able a,bool all_){if(all_){Watch v=seen_doing(name+", as asked",a.b,a.asked,0);println(v.says(8));}Watch w=seen_doing(name,a.b,all_of(a),5);string say=w.says(8);t.that(w.faults.len()==0,$"{name}: nothing a body cannot do ({w.faults.len()} found; {a.changed()} moments of {a.asked.len()} were put right)");if(w.faults.len()>0){println(say);}}
 // How near the racquet comes to whoever holds it, all the way through (lib/clear).
 Near clear_(Able a,Played g){Near o=near_none();for(int ms=0;ms<=g.m.lasts();ms+=20){Rig r=boned(a.b,here_(a.at(ms)));Near c=racquet_near(r,seated(RACQUET,g.gear_in(a.b,r,g.m.led_at(ms)),g.m),RIGHT_SIDE,g.m.hands);if(c.mm<o.mm){o=c;}}return o;}
 Near clear_in_(Rally r,Able a,int who){Near o=near_none();int hand=RIGHT_SIDE;if(r.who[who].left){hand=LEFT_SIDE;}for(int ms=0;ms<=r.after();ms+=20){Moment m=a.at(ms);int hands=1;for(int i=0;i<r.shots.len();i+=1){Shot s=r.shots[i];if(s.who==who&&ms>=s.set()&&ms<=s.free()){hands=s.m.hands;}}Near c=racquet_near(boned(a.b,here_(m)),held_by(r,who,a.b,m),hand,hands);if(c.mm<o.mm){o=new Near{mm:c.mm,what:$"{c.what}, {ms} ms"};}}return o;}

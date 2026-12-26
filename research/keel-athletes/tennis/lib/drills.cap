@@ -10,7 +10,11 @@ P3 basket_(){return p3(0,1000,-3000);}                                          
 export Drill drill(int which,Physique b){Rally r=rally(player(b,false,-1),player(b,false,1));int t=1000;
     if(which==SIDE_TO_SIDE){for(int i=0;i<4;i+=1){int side=2*(i%2)-1;r.feed(t,basket_(),side*2400,-9300,15000,rpm(600));int kind=FOREHAND_DRIVE;if(i%2==1){kind=BACKHAND_DRIVE;}r.reply(kind,side*2600,9800,29000,rpm(2500));t+=3000;}}
     if(which==THE_CROSS){for(int i=0;i<6;i+=1){int side=2*(i%2)-1;int deep= -10200;int hard=14000;r.stands=13600;if(i%4>1){deep= -7200;hard=11200;r.stands=9600;}r.feed(t,basket_(),side*2400,deep,hard,rpm(600));int kind=FOREHAND_DRIVE;if(i%2==1){kind=BACKHAND_DRIVE;}r.reply(kind,side*2300,9600,29000,rpm(2500));t+=3000;}}
-    if(which==INSIDE_OUT){r.middle=p3(-1500,0,-COURT_LONG/2-900);for(int i=0;i<3;i+=1){r.feed(t,basket_(),2300,-9300,14000,rpm(600));r.reply(FOREHAND_DRIVE,2900,9600,31000,rpm(2500));t+=3200;}}
+    if(which==INSIDE_OUT){r.middle=p3(-1500,0,-COURT_LONG/2-900);for(int i=0;i<3;i+=1){r.feed(t,basket_(),2300,-9300,14000,rpm(600));r.reply(FOREHAND_DRIVE,2900,9600,31000,rpm(2500));t+=3600;}}
     if(which==IN_TO_THE_NET){r.stands=9000;r.feed(t,basket_(),-900,-6600,10800,rpm(600));r.reply(FOREHAND_DRIVE,-2600,10300,29000,rpm(2300));r.stands=5200;r.middle=p3(0,0,-6200);r.feed(t+3300,basket_(),-1500,-9500,15500,rpm(300));r.volley(FOREHAND_VOLLEY,2700,8600,17000,rpm(-900));r.stands=2900;r.middle=p3(0,0,-3700);r.feed(t+5600,basket_(),1500,-8000,15000,rpm(300));r.volley(BACKHAND_VOLLEY,-2700,8600,17000,rpm(-900));}
     if(which==OVERHEADS){r.middle=p3(0,0,-4500);for(int i=0;i<3;i+=1){r.stands=5200;r.lob(t,basket_(),(i-1)*700,-9400,13000);r.volley(SMASH,(1-i)*1800,8800,30000,rpm(500));t+=4000;}}
     int first=0;for(int i=r.shots.len()-1;i>=0;i-=1){if(r.shots[i].who==0){first=r.shots[i].at;}}return new Drill{r:r,from_:0,till:r.lasts()};}
+// Serves at targets: down the middle, at the body and out wide, from either side; 0 to 5. Each is a rally of one shot. SUPPOSED: how fast and with how much spin.
+export const int TARGETS=6;
+export P3 target(int i){int side=1-2*(i/3);int out=350;if(i%3==1){out=2000;}if(i%3==2){out=3500;}return p3(side*out,0,5600-i%3*250);}
+export Rally serve_at(int i,Physique b){Rally r=rally(player(b,false,-1),player(b,false,1));P3 a=target(i);r.serve(i<3,a.x,a.z,50000-i%3*3500,rpm(1200+i%3*600));return r;}
