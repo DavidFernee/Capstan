@@ -42,22 +42,24 @@ A lifter can also push sideways on a bar, or push the feet apart, with nothing m
 | Bench press, mean speed at 60 | 0.63 m/s | 0.76 m/s [4] |
 | Bench press, mean speed at 80, how far the bar goes, height where it sticks | 0.49 m/s, 405 mm and, **not yet**, 94 mm | 0.47 m/s [4]; 373 mm, 186 mm [3] |
 | Bench press, repetitions with 73, 81 and 88 parts of the most | 10, 7 and, **not yet**, 5 | 10, 6 and 3 [5] |
-| Deadlift, most for body weight | **not yet**: 1.27 | 1.81 [6] |
-| Deadlift, mean speed at 60 and 80 | 0.71 and 0.59 m/s | 0.80 and 0.57 m/s [6] |
-| Deadlift, hip at the floor | **not yet**: 114 degrees | 91 degrees [7] |
+| Deadlift, most for body weight | 1.43 | 1.81 [6] |
+| Deadlift, mean speed at 60 and 80 | 0.71 and 0.58 m/s | 0.80 and 0.57 m/s [6] |
+| Deadlift, hip at the floor | 112 degrees | 91 degrees [7] |
+| Deadlift, how far the hips are behind the bar in the first fifth, in a man of 1752 mm | 308 mm | 286 mm [11] |
 | Leg press at 45 degrees, most for body weight | 3.5 | about 3.4 [8] |
-| Pull-up, most with the body's own weight, for body weight | 1.20 | 1.50, give or take 0.34 [9] |
+| Pull-up, most with the body's own weight, for body weight | 1.32 | 1.50, give or take 0.34 [9] |
 | Lunge, front knee and hip at the bottom | 118 and 93 degrees | 123 and 100 degrees [10] |
 
-No study was found to hold the most of a chin-up or a curl to: here he chins 30 kg more than himself, where his pull-up is 20, and curls 56 kg in the two hands.
+No study was found to hold the most of a chin-up or a curl to: here he chins 30 kg more than himself, where his pull-up is 31, and curls 56 kg in the two hands.
 
 Every lift and stretch is also gone over by `lib/possible.cap` for joints past their range, anything too fast, and one part of the body inside another. Each of the four leg stretches makes the muscle it is for longer than it is standing.
 
 ## Ours, not measured
 
-- In the chin-up, the turning strengths of the shoulder and elbow, each one number scaled by muscle and training. With `lib/brawn.cap`'s arm muscles in their place the same man falls 15 kg short of chinning himself.
+- In the chin-up, the turning strengths of the shoulder and elbow, each one number scaled by muscle and training. With `lib/brawn.cap`'s arm muscles in their place the same man falls 12 kg short of chinning himself: near the top his elbows are bent 130 degrees, where the biceps is too short to pull hard.
 - How wide a grip is. The studies give it in widths between the points of the shoulders, which we take as 236 thousandths of a man's height and 224 of a woman's: 415 and 365 mm in a [survey of the US Army](https://tools.openlab.psu.edu/publicData/ANSURII-TR15-007.pdf), over heights of about 1756 and 1629 mm, which we have not checked in the report.
-- Why the deadlift is weak: he leaves the floor with his hip bent 114 degrees, where the glutes and hamstrings run out. Bending the knees more was tried and does not change that. His lower back is already bowed 24 degrees there. Bowing it to 31 would lift 1.37 and bring the hip to 109, and two studies did see people round the back more as the bar gets heavier ([Shoji 2025](https://doi.org/10.3389/fspor.2025.1682991), [Gundersen 2025](https://doi.org/10.7717/peerj.20279)), but neither gives in its text how far, so we have not chosen a number to suit ourselves. His trunk also leans 79 degrees from upright, where lifters were seen at about 66 ([Snyder 2017](https://doi.org/10.1519/JSC.0000000000001723) (not read in full)): that is the next thing to mend.
+- Why the deadlift is still on the weak side: he leaves the floor with his hip bent 112 degrees, where the glutes and hamstrings run out. His lower back is bowed about 24 degrees there. Two studies saw people round the back more as the bar gets heavier ([11], [Gundersen 2025](https://doi.org/10.7717/peerj.20279)), but neither gives in its text how far, so we have not bowed it more to suit ourselves.
+- Where a deadlift starts from: body and bar together over the front of the foot, 110 mm ahead of the ankle. No study of that was found. It was moved forward from 82 mm so that the hips come nearer to where they were measured behind the bar [11], and we stopped short of the measured distance rather than put him on his toes.
 - The grips and stances, how quickly somebody lowers a bar, and how fast they tire.
 - The weights in the film: about three quarters of his most, and nothing added on the pull-up bar. The film holds a stretch for three seconds; the usual advice is 10 to 30 seconds, two to four times.
 
@@ -75,4 +77,5 @@ Marked (summary) where only the paper's summary was read. The others were read t
 8. Conceição and others, 2016, https://doi.org/10.1080/02640414.2015.1090010
 9. Muñoz-López and others, 2017, https://doi.org/10.1123/ijspp.2016-0657 (summary)
 10. Gao and others, 2022, https://doi.org/10.3390/bioengineering9070272
+11. Shoji and others, 2025, thirteen men, table 2, https://doi.org/10.3389/fspor.2025.1682991
 11. Németh and Ohlsén, 1985, the inner thigh's lever, https://doi.org/10.1016/0021-9290(85)90005-3 (summary)
