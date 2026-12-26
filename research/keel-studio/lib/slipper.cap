@@ -1,0 +1,32 @@
+// Keel studio: slipper. A soft ballet slipper, made on the foot that wears it.
+//
+//   Carved f=slipper_for(cutter,body,side,coarse);     carried whole by the foot
+//
+// A soft slipper has no shape of its own: it is a millimetre or so of kid or canvas, pulled close by a drawstring, and what one sees is the foot. So it is grown from the
+// foot itself and then drawn tight, which bridges the hollows between the toes as leather does. On it go, as real thickness and not as paint: two patches of
+// suede that stop short of the edges, one under the ball and one under the heel; the pleats that take in the leather round the toes, and run in under the front patch; and the
+// casing of the drawstring. How such a shoe is put together: US patents 6,857,203 (pleats, and seams along and across the arch) and Wikipedia's "Ballet shoe" (a split
+// sole, stopping short of the edges). Neither gives sizes, so sizes are by eye.
+const int LEATHER_=46;const int PATCH_=44;const int PLEAT_=52;                    // how thick, 1/32 mm
+List<int> copied_(List<int> l){List<int> o=new List<int>();for(int i=0;i<l.len();i+=1){o.push(l[i]);}return o;}
+// Pulled tight, over and over: each corner goes to the middle of its neighbours, but never more than a little way into the foot.
+void drawn_tight_(Carved f,List<int> hold,int times){int n=f.pos.len()/3;List<int> was=copied_(f.pos);List<int> dir=copied_(f.nor);
+    for(int pass=0;pass<times;pass+=1){List<int> sum=new List<int>(n*3,0);List<int> many=new List<int>(n,0);
+        for(int t=0;t<f.of_.len();t+=1){for(int e=0;e<3;e+=1){int a=f.tri[t*3+e];int b=f.tri[t*3+(e+1)%3];many[a]+=1;many[b]+=1;for(int x=0;x<3;x+=1){sum[a*3+x]=sum[a*3+x]+f.pos[b*3+x]-f.pos[a*3+x];sum[b*3+x]=sum[b*3+x]+f.pos[a*3+x]-f.pos[b*3+x];}}}
+        for(int k=0;k<n;k+=1){if(many[k]==0||hold[k]>=1024){continue;}int in_=0;for(int x=0;x<3;x+=1){f.pos[k*3+x]=f.pos[k*3+x]+sum[k*3+x]*(1024-hold[k])/(many[k]*2048);in_+=(f.pos[k*3+x]-was[k*3+x])*dir[k*3+x];}
+            in_=in_/16384;if(in_< -14){for(int x=0;x<3;x+=1){f.pos[k*3+x]=f.pos[k*3+x]+dir[k*3+x]*(-14-in_)/16384;}}}}}
+// Which way each corner faces, from the faces about it.
+void facing_again_(Carved f){int n=f.pos.len()/3;List<int> sum=new List<int>(n*3,0);
+    for(int t=0;t<f.of_.len();t+=1){P3 a=place_(f,f.tri[t*3]);P3 u=less(place_(f,f.tri[t*3+1]),a);P3 v=less(place_(f,f.tri[t*3+2]),a);int x=u.y*v.z-u.z*v.y;int y=u.z*v.x-u.x*v.z;int z=u.x*v.y-u.y*v.x;for(int e=0;e<3;e+=1){int k=f.tri[t*3+e]*3;sum[k]=sum[k]+x;sum[k+1]=sum[k+1]+y;sum[k+2]=sum[k+2]+z;}}
+    for(int k=0;k<n*3;k+=3){int x=sum[k];int y=sum[k+1];int z=sum[k+2];int l=m_max(whole_root_(x*x+y*y+z*z),1);if(x*f.nor[k]+y*f.nor[k+1]+z*f.nor[k+2]<0){l=-l;}f.nor[k]=x*16384/l;f.nor[k+1]=y*16384/l;f.nor[k+2]=z*16384/l;}}
+void out_by_(Carved f,int k,int by){for(int e=0;e<3;e+=1){f.pos[k*3+e]=f.pos[k*3+e]+f.nor[k*3+e]*by/16384;}}
+export Carved slipper_for(Cutter c,Physique b,int i,int coarse){At_ d=c.r.foot[i];int u=c.per;int fl=foot_long(b);P3 o=d.o;Clay q=body_clay(b,c.r);
+    // What the leather lies on between the big toe and the small ones, where it goes straight across.
+    int s=1-2*i;q.k=14*u;q.flatten(d.y,620);q.bar(d.put(-s*13*u,-36*u,fl*61/100),d.put(s*15*u,-39*u,fl*52/100),13*u,12*u,0);q.round_();
+    Cast m=q.mould(36*coarse/1000,LEATHER_,p3(o.x-6500,o.y-5000,o.z-7500),p3(o.x+6500,o.y+3500,o.z+9000));List<int> hold=new List<int>();
+    for(int k=0;k<m.near.len();k+=1){P3 v=d.back(place_(m.f,k));int w=700;if(v.y>22*u){w=1024;}else if(v.z>fl*44/100){w=0;}else if(v.z>fl*34/100){w=(fl*44/100-v.z)*7000/fl;}hold.push(w);}
+    drawn_tight_(m.f,hold,45);facing_again_(m.f);List<int> g=new List<int>();for(int k=0;k<m.near.len();k+=1){g.push(c.shoe_at(place_(m.f,k),i,fl));}Cast t=largest_(cut_along(m,g));Carved f=t.f;
+    for(int k=0;k<t.near.len();k+=1){P3 p=place_(f,k);P3 v=d.back(p);int out=0;int rim=-c.shoe_at(p,i,fl);if(rim<6*u){out=m_clamp(rim*(6*u-rim)*4/(u*9),0,30)+6;}
+        int patch=patch_in(v.x,v.y,v.z,fl,i);if(patch>0){out=m_min(patch*3,PATCH_);}else{out+=pleat_at(v.x,v.y,v.z,fl,i)*PLEAT_/1024;}
+        out_by_(f,k,out);f.grain[k*3]=v.x+90000;f.grain[k*3+1]=v.y+90000;f.grain[k*3+2]=v.z+90000;}
+    facing_again_(f);f.parts[0]=stock_of(OF_SLIPPER,c.e.shoe,fl,c.e.canvas+i*2);size_up(f);return f;}

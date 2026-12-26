@@ -19,6 +19,14 @@ void towards_rgb_(Look_ k,int r,int g,int b,int w){k.r+=(r-k.r)*w/1000;k.g+=(g-k
 // How high the edge of a slipper's opening is at a place in the foot's own frame, `big` being the length of the foot: high behind the heel, dropping in one long
 // curve below the ankle bone, level along the arch, and up over the toes in a U.
 export int slipper_rim(int x,int z,int big){int u=big*16/266;int t=m_clamp((z*16+50*u)*1024/(105*u),0,1024);t=(t*t*(3072-2*t))>>20;int rim=12*u-26*u*t/1024;int toe=z*16-big*16*41/100+x*x*256/(36*u);int soft_=14*u;if(toe>=soft_){rim+=toe*3;}else if(toe>-soft_){rim+=(toe+soft_)*(toe+soft_)*3/(4*soft_);}return rim/16;}
+// How far in from its edge a place on the sole is on one of the two suede patches, or less than nothing: ovals under the ball and the heel, short of the shoe's own edges.
+export int patch_in(int x,int y,int z,int big,int side){if(-y*1000/m_max(big,1)<150){return -1000;}int u=m_max(big/266,1);int s=1-2*side;int best=-1<<20;
+    for(int e=0;e<2;e+=1){int mx=-s*2*u;int mz=big*455/1000;int rx=31*u;int rz=big*158/1000;if(e==1){mx=0;mz=-big*105/1000;rx=22*u;rz=big*125/1000;}int a=(x-mx)*1024/rx;int b=(z-mz)*1024/rz;best=m_max(best,(1024-whole_root_(a*a+b*b))*rx/1024);}return best;}
+// Which way across is from ahead, -2048 to 2048, half a turn each way.
+int fan_(int ahead,int across){int t=turn_of(ahead,across);if(t>2048){t-=4096;}return t;}
+// The leather gathered round the toes: folds that run out from under the front patch and are gone at the top of the toes. 0 between folds, 1024 on one.
+export int pleat_at(int x,int y,int z,int big,int side){int dz=z-big*500/1000;if(dz<=0){return 0;}int under=-y*1000/m_max(big,1);int up=m_clamp((under-105)*1024/60,0,1024);int way=fan_(dz,x);int aside=m_clamp((880-m_abs(way))*4,0,1024);
+    int from=m_clamp((8*big/266+patch_in(x,-big,z,big,side))*1024/(8*big/266),0,1024);up=up*aside/1024*(1024-from/2)/1024;int fold=1024-m_abs((way+8192)%148-74)*1024/74;fold=fold*(2048-fold)/1024;return fold*up/1024;}
 // The loops of a knit, 1000 on the average: columns, rows, and the two legs of each loop, the left one leaning and the right.
 int loops_(int u,int v,int wale,int course){int h=u%wale*1024/wale;int side=m_abs(h-512);int y=(v+side*course/1400)%course*1024/course;int groove=m_max(side-400,0);return 1035+(256-m_abs(side-230))*220/1024-groove*2-m_max(m_abs(y-512)-330,0)/2;}
 // How much of what is smaller than a dot of the picture is still to be seen, of 1024.
@@ -40,16 +48,18 @@ export void studio_look(Paints p,Look_ k,Stock_ s,int g0,int g1,int g2,int px,in
         if(g2>=0&&g2<900){if(g2>860){times_all_(k,800);}k.sheen=1200;k.through=0;}return;}
     if(m==OF_SLIPPER){ // here grain is a place in the foot's own frame, x across, y up and z towards the toes, with 90000 added
         int x=g0-90000;int y=g1-90000;int z=g2-90000;bool canvas=s.extra%2==OF_CANVAS_;int big=s.seed;                  // seed: the length of the foot
-        int under=-y*1000/m_max(big,1);bool fore=z>big*38/100&&z<big*68/100;bool heel=z<big*2/100;int patch=m_min(m_min(m_abs(z-big*38/100),m_abs(z-big*68/100)),m_abs(z-big*2/100));
-        if(under>276&&(fore||heel)){p.rgb(k,0x8C7A68);set_(k,960,150,900,420);int nap=(soft(g0,g2,60)-512)*160/512;times_all_(k,1000+nap);if(patch<20){times_all_(k,760);}int worn=soft(g0,g2,520);if(worn>520){times_all_(k,1000-(worn-520)*2/3);}return;}
+        int side=s.extra/2;int under=-y*1000/m_max(big,1);int patch=patch_in(x,y,z,big,side);
+        if(patch>0){p.rgb(k,0x9A8674);set_(k,960,150,900,420);int nap=(soft(g0*3,g2*3,40)-512)*70/512+(soft(g0,g2,300)-512)*70/512;times_all_(k,1000+nap);if(patch<14){times_all_(k,820);}else if(m_abs(patch-52)<6&&near){times_all_(k,700+(g0+g2)%60*3);}int worn=soft(g0,g2,520);if(worn>520){times_all_(k,1000-(worn-520)*2/3);}return;}
+        if(patch>-16){times_all_(k,640);}
         if(canvas){set_(k,900,240,700,260);if(near&&foot<16){int a=(g0+g2/9)%20;int b=g2%20;bool over=((g0/20+g2/20)&1)==0;int d=m_abs(a-10);if(over){d=m_abs(b-10);}times_all_(k,1080-d*17);}int far=(soft(g0,g2,400)-512)*50/512;times_all_(k,1000+far);}
         else{set_(k,430,560,0,330);int grain_=(soft(g0*2,g2*2+g1,34)-512)*60/512;if(near){times_all_(k,1000+grain_);}int far=(soft(g0,g2,700)-512)*60/512;times_all_(k,1000+far);
             // creased where it bends, over the ball of the foot
             int at_=z*1000/m_max(big,1);if(at_>330&&at_<520&&under<250){int w=95-m_abs(at_-425);int c=soft(g0/5,g2*2+(soft(g0,7000,300)-512),34);if(c<400){times_all_(k,1000-(400-c)*m_max(w,0)/260);}}}
         // The opening: a folded casing with the drawstring in it, sewn down 5 mm from the edge.
         int in_=slipper_rim(x,z,big)-y;if(in_>=0&&in_<200){int off=m_abs(in_-150);if(off<9){times_all_(k,640);}else if(in_<150){times_all_(k,1090-m_abs(in_-75)*2);}}
-        // gathered under the toes
-        int toe=z*1000/m_max(big,1);if(toe>600&&under>215){int fan=x*2600/m_max(z-big*52/100,300);int c=m_abs((fan+90000)%210-105);if(c<38){times_all_(k,1000-(38-c)*8);}}
+        // darker in the folds of the pleats, and along the seams: down the back of the heel, and across under the arch, where two halves meet
+        int fold=pleat_at(x,y,z,big,side);int lies=m_clamp((under-105)*1024/60,0,1024)*m_clamp((880-m_abs(fan_(z-big*50/100,x)))*4,0,1024)/1024;if(z>big*50/100&&lies>0){times_all_(k,1000-(lies-m_min(fold,lies))*330/1024);}
+        if((z< -big*15/100&&m_abs(x)<7)||(under>110&&m_abs(z-big*14/100-m_abs(x)/4)<8)){times_all_(k,700);}
         return;}
     if(m==OF_WALL){set_(k,930,260,200,120);int far=(soft(px+9000000,py+pz+9000000,5200)-512)*34/512;times_all_(k,1000+far);return;}
     if(m==OF_WOODWORK){ // varnished, its grain along the longest way: extra 0 runs with x, 1 with y, 2 with z

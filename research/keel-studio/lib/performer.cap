@@ -41,7 +41,7 @@ export void pulled_tight(Carved f,int times,P3 at_,int about){int n=f.pos.len()/
     sloped_again(f);}
 export void sloped_again(Carved f){int n=f.pos.len();List<int> l=new List<int>(n,0);List<int> p=f.pos;for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t]*3;int b=f.tri[t+1]*3;int c=f.tri[t+2]*3;int ux=p[b]-p[a];int uy=p[b+1]-p[a+1];int uz=p[b+2]-p[a+2];int vx=p[c]-p[a];int vy=p[c+1]-p[a+1];int vz=p[c+2]-p[a+2];int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;for(int k=0;k<3;k+=1){int v=f.tri[t+k]*3;l[v]=l[v]+x;l[v+1]=l[v+1]+y;l[v+2]=l[v+2]+z;}}
     for(int v=0;v<n;v+=3){int r=whole_root_(l[v]*l[v]+l[v+1]*l[v+1]+l[v+2]*l[v+2]);if(r==0){continue;}int s=1;if(l[v]*f.nor[v]+l[v+1]*f.nor[v+1]+l[v+2]*f.nor[v+2]<0){s=-1;}f.nor[v]=l[v]*16384*s/r;f.nor[v+1]=l[v+1]*16384*s/r;f.nor[v+2]=l[v+2]*16384*s/r;}size_up(f);}
-P3 place_(Carved f,int k){return p3(f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2]);}
+export P3 place_(Carved f,int k){return p3(f.pos[k*3],f.pos[k*3+1],f.pos[k*3+2]);}
 // Where on the cloth a corner is: round the body, down it, and how far in from the nearest edge.
 void marked_(Carved f,At_ by,List<int> in_){for(int k=0;k<f.pos.len()/3;k+=1){P3 q=by.back(place_(f,k));int d=m_max(m_abs(q.x)+m_abs(q.z),1);int x=q.x;if(q.z<0){x=(d*2-m_abs(q.x));if(q.x<0){x=-x;}}f.grain[k*3]=x;f.grain[k*3+1]=q.y;f.grain[k*3+2]=m_clamp(-in_[k],0,60000);}}
 // A garment off the cutting table: the edges it was cut by, asked again where its corners now are.
@@ -62,19 +62,10 @@ Carved hose_for(Clay q,Cutter c,int coarse,List<int> under,int low){P3 o=c.r.pel
     if(c.e.woman){for(int k=0;k<s.near.len();k+=1){P3 p=place_(s.f,k);if(c.r.pelvis.back(p).y<=low+20*c.per){continue;}int in_=m_clamp(-c.top_at(p)/2+16,0,150);for(int e=0;e<3;e+=1){s.f.pos[k*3+e]=s.f.pos[k*3+e]-s.f.nor[k*3+e]*in_/16384;}}}
     for(int k=0;k<s.near.len();k+=1){P3 p=place_(s.f,k);for(int i=0;i<2&&c.e.loose==0;i+=1){if(far_apart(p,c.r.foot[i].o)<240*c.per){int in_=m_clamp(-c.shoe_at(p,i,under[0])/2+48,0,90);for(int e=0;e<3;e+=1){s.f.pos[k*3+e]=s.f.pos[k*3+e]-s.f.nor[k*3+e]*in_/16384;}}}}
     return finished_(cut_along(s,g),c,true,stock_of(OF_HOSE,c.e.hose,c.e.melanin,c.e.knit));}
-// A soft slipper: as close as a glove, but one shape from heel to toe, with no toes to be seen in it.
+// A foot's length, by which slippers are cut (lib/slipper).
 export int foot_long(Physique b){return b.tall*152/1000*PER_MM;}
-Carved slipper_for(Cutter c,Physique b,int i,int coarse){At_ d=c.r.foot[i];int u=c.per;int fl=foot_long(b);P3 o=d.o;Clay q=clay();q.stout=1000+(b.stout-1000)*8/10;int s=1-2*i;int end=fl*690/1000;
-    q.k=22*u;q.tag=1;q.bar(d.put(0,-10*u,-34*u),d.put(0,-24*u,-37*u),30*u,27*u,0);q.flatten(d.y,760);q.bar(d.put(0,-10*u,0),d.put(-s*3*u,-29*u,fl*44/100),36*u,38*u,0);q.bar(d.put(-s*2*u,-31*u,fl*42/100),d.put(-s*8*u,-37*u,end-22*u),38*u,27*u,2*u);q.bar(d.put(s*12*u,-34*u,fl*40/100),d.put(s*13*u,-38*u,end-40*u),24*u,18*u,0);q.round_();
-    // Flat beneath, as a sole is.
-    int whole=q.stout;q.stout=1000;q.cut=true;q.k=5*u;q.bar(d.put(0,-54*u-900*u,fl*20/100),d.put(0,-54*u-900*u,fl*20/100),900*u,900*u,0);q.cut=false;q.stout=whole;
-    Cast m=q.mould(36*coarse/1000,0,p3(o.x-10000,o.y-9000,o.z-10000),p3(o.x+10000,o.y+3000,o.z+10000));List<int> g=new List<int>();for(int k=0;k<m.near.len();k+=1){g.push(c.shoe_at(place_(m.f,k),i,fl));}Cast t=cut_along(m,g);
-    // The soles are patches laid on, and the opening is bound with a casing for the drawstring.
-    t.f.parts[0]=stock_of(OF_SLIPPER,c.e.shoe,fl,c.e.canvas);for(int k=0;k<t.near.len();k+=1){P3 p=place_(t.f,k);P3 v=d.back(p);int out=0;int rim=-c.shoe_at(p,i,fl);if(rim<6*u){out=m_min(rim*8,34);}int z=v.z*1000/fl;if(-v.y*1000/fl>276&&((z>380&&z<680)||z<20)){out=30;}t.f.pos[k*3]=t.f.pos[k*3]+t.f.nor[k*3]*out/16384;t.f.pos[k*3+1]=t.f.pos[k*3+1]+t.f.nor[k*3+1]*out/16384;t.f.pos[k*3+2]=t.f.pos[k*3+2]+t.f.nor[k*3+2]*out/16384;t.f.grain[k*3]=v.x+90000;t.f.grain[k*3+1]=v.y+90000;t.f.grain[k*3+2]=v.z+90000;}
-    // `extra` also says where the opening is, for its casing: the looks work it out from the same place.
-    size_up(t.f);return t.f;}
 // The elastic that keeps a slipper on: one band over the instep, 16 mm broad.
-Carved elastic_for(Clay q,Cutter c,Physique b,int i){At_ d=c.r.foot[i];int u=c.per;P3 o=d.o;Cast s=q.mould(36,46,p3(o.x-6000,o.y-5000,o.z-6000),p3(o.x+6000,o.y+3500,o.z+8000));List<int> g=new List<int>();for(int k=0;k<s.near.len();k+=1){P3 p=place_(s.f,k);P3 v=d.back(p);g.push(m_max(m_abs(v.z-26*u-(v.y+20*u)*55/100)-8*u,-c.shoe_at(p,i,foot_long(b))-7*u));}Cast t=cut_along(s,g);t.f.parts[0]=stock_of(OF_LEOTARD,c.e.shoe,2,0);for(int k=0;k<t.near.len();k+=1){t.f.grain[k*3+2]=9000;}size_up(t.f);return t.f;}
+export Carved elastic_for(Clay q,Cutter c,Physique b,int i){At_ d=c.r.foot[i];int u=c.per;P3 o=d.o;Cast s=q.mould(36,46,p3(o.x-6000,o.y-5000,o.z-6000),p3(o.x+6000,o.y+3500,o.z+8000));List<int> g=new List<int>();for(int k=0;k<s.near.len();k+=1){P3 p=place_(s.f,k);P3 v=d.back(p);g.push(m_max(m_abs(v.z-26*u-(v.y+20*u)*55/100)-8*u,-c.shoe_at(p,i,foot_long(b))-7*u));}Cast t=cut_along(s,g);t.f.parts[0]=stock_of(OF_LEOTARD,c.e.shoe,2,0);for(int k=0;k<t.near.len();k+=1){t.f.grain[k*3+2]=9000;}size_up(t.f);return t.f;}
 // Skin, but none of it well under cloth, and what is left by an edge pressed in a little.
 Carved shown_(Carved f,Cutter c){int n=f.pos.len()/3;List<bool> hid=new List<bool>(n,false);int far=11*c.per;for(int k=0;k<n;k+=1){P3 p=place_(f,k);int v=m_min(c.top_at(p),c.hose_at(p));if(v<-far){hid[k]=true;}if(v<4*c.per){int in_=m_clamp((4*c.per-v)*26/(8*c.per),0,40);for(int e=0;e<3;e+=1){f.pos[k*3+e]=f.pos[k*3+e]-f.nor[k*3+e]*in_/16384;}}}
     Carved o=carved();o.parts=f.parts;o.pos=f.pos;o.nor=f.nor;o.grain=f.grain;for(int t=0;t<f.of_.len();t+=1){if(hid[f.tri[t*3]]&&hid[f.tri[t*3+1]]&&hid[f.tri[t*3+2]]){continue;}for(int e=0;e<3;e+=1){o.tri.push(f.tri[t*3+e]);}o.of_.push(f.of_[t]);}size_up(o);return o;}
