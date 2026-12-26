@@ -36,9 +36,9 @@ export int down_ms(int v){return at_speed_(then_three_(four_(0,560,1300,500,2500
 // From one landing to the next, ms. Strides a second: 1.31, 1.47, 1.75 and 2.18 at the same four speeds; 1.35 at 2.5 m/s (Fukuchi and others 2017).
 export int step_ms(int v){return at_speed_(then_three_(four_(0,460,1300,480,2500,371,3490,374),5170,340,6960,286,8990,229),v)-m_clamp(v-8990,0,1610)*17/1610;}
 // The most a swinging knee bends, degrees: 94, 109 and 119 at 2.5, 3.5 and 4.5 m/s (Fukuchi 2017); faster, by eye.
-int knee_most_(int v){return at_speed_(four_(0,32,1300,58,2500,94,3500,109),m_min(v,3500))+m_clamp(v-3500,0,1000)*10/1000+m_clamp(v-4500,0,3000)*8/3000;}
+export int knee_most_(int v){return at_speed_(four_(0,32,1300,58,2500,94,3500,109),m_min(v,3500))+m_clamp(v-3500,0,1000)*10/1000+m_clamp(v-4500,0,3000)*8/3000;}
 // The furthest a thigh swings forward of straight down: 65 in team players at top speed and 76 in sprinters (Clark and others 2025, whose own words are maximum thigh flexion); slower, from the hip less the tilt of the pelvis.
-int thigh_most_(int v){return at_speed_(then_three_(four_(0,12,1300,24,2500,31,3500,38),4500,46,7000,58,9000,65),v)+m_clamp(v-9000,0,1500)*9/1500;}
+export int thigh_most_(int v){return at_speed_(then_three_(four_(0,12,1300,24,2500,31,3500,38),4500,46,7000,58,9000,65),v)+m_clamp(v-9000,0,1500)*9/1500;}
 // How the foot meets the ground, toes up: heel first when slow, flat at 7 m/s, the ball of the foot when sprinting.
 int foot_hits_(int v){return at_speed_(then_three_(four_(0,2,1300,18,2500,13,3500,11),5200,6,7000,0,9000,-5),v);}
 int foot_leaves_(int v){return 0-at_speed_(then_three_(four_(0,18,1300,44,2500,46,3500,49),5200,53,7000,56,9000,58),v);}
@@ -54,7 +54,7 @@ export int co64_(int a){return turn_cosine_((a*WHOLE_TURN/(360*64)+WHOLE_TURN*4)
 // From 0 to 1024 as t goes from a to b, gently.
 export int soft_step_(int t,int a,int b){int u=m_clamp((t-a)*1024/m_max(b-a,1),0,1024);return (u*u*(3072-2*u))>>20;}
 // From a to b over h ms, setting out at sa and arriving at sb, in units a second.
-int bridged_(int a,int b,int sa,int sb,int t,int h){int u=(m_clamp(t,0,h)<<10)/m_max(h,1);int most=m_abs(b-a)*3+640;int m1=m_clamp(sa*h/1000,-most,most);int m2=m_clamp(sb*h/1000,-most,most);int uu=(u*u)>>10;int uuu=(uu*u)>>10;return a+(((3*uu-2*uuu)*(b-a)+(uuu-2*uu+u)*m1+(uuu-uu)*m2)>>10);}
+export int bridged_(int a,int b,int sa,int sb,int t,int h){int u=(m_clamp(t,0,h)<<10)/m_max(h,1);int most=m_abs(b-a)*3+640;int m1=m_clamp(sa*h/1000,-most,most);int m2=m_clamp(sb*h/1000,-most,most);int uu=(u*u)>>10;int uuu=(uu*u)>>10;return a+(((3*uu-2*uuu)*(b-a)+(uuu-2*uu+u)*m1+(uuu-uu)*m2)>>10);}
 // A step that changes much is a short quick one, however slowly they are going: 0.28 s each in stopping from 7 m/s (Lin and others 2025).
 int by_change_(int change,int usual,int quick){return usual+(quick-usual)*m_clamp(change-350,0,450)/450;}
 // The furthest a foot is put past the middle of the body to the other side, with the little it is usually out on its own side, thousandths of height. By eye.

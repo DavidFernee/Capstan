@@ -27,9 +27,16 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Spike | checked; the free arm by eye | `spike` | the take-off, how far the trunk leans and the arms go back before it, the elbow, how far the upper arm is lifted and lies back |
 | Spin pass, at a run | checked; the turn of the wrists by eye | `spin_pass` | how high the head is, the elbows, how fast the hands go |
 | Shuffling sideways, 1 to 4 m/s, setting off, changing direction and stopping | order of the feet, time down and the turning knee checked; arms, trunk, how far apart the feet go and how long a stride takes, by eye | `shuffle_at`, `shuffled`, `lib/shuffle.cap` | which foot lands where and when both are down or off the ground, how much of the body the measured pushes hold up, how long the turning foot is down and how far its knee gives |
-| Walking, jogging backwards, getting up | not made here yet | | |
+| Going any way while facing any other: backwards, sideways, on the slant, and changing from one to the next | feet, knees, thighs and the rise of the hips checked backwards and sideways; arms, and speeds between those measured, by eye | `treads`, `going_there`, `gone`, `lib/footwork.cap` | how long a step takes, how long a foot is down, where the toes land and leave, how far a knee folds and a thigh swings, that no foot slides and no knee flicks |
+| Walking forwards, getting up | not made here yet | | |
 
-Next, in this order: walking and jogging backwards; getting up from the ground; handball; then the swings of bat, racket, stick and club.
+`lib/footwork.cap` is what a game should use: it takes a path and a facing and gives the whole stance at every moment, and it has the same
+names as `football/game/gait.cap`, whose legs were drawn by eye and swung forwards even when going backwards. Going backwards at 3.4 to
+4.3 m/s its thighs swing 56 to 60 degrees where 38 to 42 were measured, people differing by 9.6: about two of those, so at the top of what
+people do. The feet are held to where and for how long real ones are down, and that asks for more thigh than the average measured.
+Players in a game hardly ever run backwards for more than a step or two: past about 1.8 m/s they turn their hips and run, with the head round to the ball.
+
+Next, in this order: walking forwards; getting up from the ground; handball; then the swings of bat, racket, stick and club.
 
 ## Where the figures come from
 
@@ -75,6 +82,8 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Spin pass from the ground: ball 12.3 m/s, elbows opening at 199 and 317 degrees a second | [Sayers and Ballon 2017](https://core.ac.uk/download/235627574.pdf), 13 players, conference paper, found on the web |
 | Shuffling: the trailing foot lands, then the leading one before the trailing one has left, and then both are off the ground; seen from 1.0 to 3.0 m/s | [Yamashita 2017](https://doi.org/10.1016/j.jbiomech.2017.03.027) (not read in full), seven men, found through PubMed |
 | Shuffling at 3 m/s: the leading foot pushes up with 1.91 times their weight and the trailing one with 2.19 | [Kuntze 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC3737798), nine badminton players, found on the web |
+| Running backwards at 3.2 to 5.4 m/s: 92 to 128 strides a minute, a foot down 30 to 37 percent of a stride; toes 22 to 29 percent of a leg behind the hips as they land and 42 to 48 in front as they leave; hips through 38 to 42 degrees, knees 76 to 87; hips rising and falling 31 to 65 mm | [Arata 1999](https://apps.dtic.mil/sti/pdfs/ADA366361.pdf), 30 men, a dissertation, read through an automatic summary |
+| Walking backwards at 0.8 m/s: a stride 1.12 m, a foot down 61 percent of it, knee 30 degrees bent as it lands and 54 at most, hips through 39 | [Donno 2023](https://doi.org/10.3390/s23104671), 24 adults, found through PubMed |
 | Changing direction in a shuffle at 2.1 m/s: the foot is down 0.36 s in men and 0.32 in women, a little under half of it slowing down | [Han 2026](https://doi.org/10.24985/kjss.2026.37.2.367), 22 adults, found on the web |
 | The knee gives 64 to 66 degrees, each 7 to 10, on the leg they turn on | [Tang 2023](https://doi.org/10.37190/abb-02400-2024-02), 16 basketball players, found through PubMed |
 | Professionals shuffle 5 m out and back in 2.67 to 2.87 s, which is 3.5 to 3.7 m/s with the turn in it | [Leidersdorf 2022](https://doi.org/10.3390/sports10110186), 140 players, found on the web |
