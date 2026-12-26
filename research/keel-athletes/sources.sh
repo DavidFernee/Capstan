@@ -26,15 +26,15 @@ BODIES=$(without "viewing relief face touch feeling weather curl weathered rod s
 # Whole people, dressed, in the poses of plays.cap and not the measured movements.
 DRESSED=$(without "touch feeling crowd gait outline holding three sports")
 FOOTWORK="$N/lib/footwork.cap $N/lib/bearing.cap $N/lib/rising.cap $N/lib/errand.cap"                                           # going along any path, facing any way: after any of these
-POSSIBLE="$N/lib/possible.cap"                                          # whether what somebody did is something a body can do: after any of these that has holding
+POSSIBLE="$N/lib/possible.cap $N/lib/doable.cap"                                          # whether what somebody did is something a body can do, and the nearest thing that is: after any of these that has holding
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
 LAYERS="$N/lib/layers.cap $N/lib/muscles.cap"                                           # how thick the fat is over the muscle: after $PHOTO
 PEELED="$BODIES $EASEL $LAYERS"
 SHUFFLE="$N/lib/shuffle.cap"         # going sideways: after any of these. Kept apart because some programs are near the most the compiler takes
-MATCHES="$(bare $(without "viewing likeness feeling tape outline anyone touch crowd borne")) $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
-TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"                                # the same training on its own: after $LEAN_
-TRAINED="$(bare $(without "viewing outline scenes anyone likeness crowd feeling tape oval touch png borne")) $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
+MATCHES="$(without "likeness feeling crowd tape outline touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
+TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"
+TRAINED="$(without "viewing outline scenes anyone likeness crowd feeling tape oval touch borne") $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
 SKILLED="$MOVING $TRAINING"                                           # the same, for a program that draws nobody
 # People alone, for the largest programs: no furniture and no materials, which with hair and hands take a match past the compiler's limit on size.
 LEAN_="$(bare $(without "likeness viewing no_timber feeling tape outline"))"
