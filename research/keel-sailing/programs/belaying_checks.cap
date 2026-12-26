@@ -1,0 +1,17 @@
+// The rope and the hands of lib/belaying: in the right order, through nothing, and never jumping.
+int apart_(P3 a,P3 b){return m_len(p_sub(a,b));}
+// The nearest two pieces of line come to each other, and the nearest a piece comes to a place, by going along both in small steps.
+int nearest_(P3 a,P3 b,P3 c,P3 d){int least=1<<30;for(int i=0;i<=8;i+=1){P3 p=p_mix(a,b,i,8);for(int j=0;j<=8;j+=1){least=m_min(least,apart_(p,p_mix(c,d,j,8)));}}return least;}
+int main(){Tester t=tester();List<int> fronts=whole_row("50 60 85");for(int f=0;f<3;f+=1){Pin p=belaying_at(fronts[f],27+f*2,9);string on=$"a board {fronts[f]} mm deep in front of the pin";
+        int pin=1<<30;int board=1<<30;int rope=1<<30;List<P3> l=new List<P3>();for(int q=1024;q<=17408;q+=128){l.push(p.round(q));}
+        for(int i=0;i<l.len();i+=1){P3 a=l[i];// The pin is 25 mm out at its grip and 17 or less below it, as keel-k7's belaying_pin is.
+            if(a.y> -190&&a.y<226){int wood=17;if(a.y>28){wood=25;}pin=m_min(pin,m_isqrt(a.x*a.x+a.z*a.z)-9-wood);}if(m_abs(a.y)<p.thick){board=m_min(board,0-a.z-p.front-9);}for(int j=i+7;j+1<l.len();j+=1){if(i+1<l.len()){int near=nearest_(l[i],l[i+1],l[j],l[j+1]);if(near<rope){rope=near;}}}}
+        t.that(pin>=0,$"{on}: round the pin the rope never goes into it, {pin} mm clear at the least");t.that(board>=0,$"  nor into the board, {board} mm clear");t.that(rope>=14,$"  nor through its own turns: middles {rope} mm apart at the least, for a rope 18 mm thick, which gives a little");}
+    Belaying w=belaying(belaying_at(60,30,9),p3(0,3000,-150),9000,0,-2500,600);string order="";int was=-1;int jump=0;string fastest="";int slip=0;int turned=0;bool ok=true;Belayed b=w.at(0);for(int i=1;i<w.lasts;i+=1){Belayed c=w.at(i);if(c.stage!=was){if(c.stage<was){ok=false;}was=c.stage;order=order+w.reads(i)+", ";}int far=m_max(apart_(b.left,c.left),apart_(b.right,c.right));if(far>jump){jump=far;fastest=w.reads(i);}
+        // A hand that holds goes with the line.
+        if(b.stage==WORKS_LINE&&c.stage==WORKS_LINE&&i>w.starts(WORKS_LINE)+40&&c.left_shut>=920&&b.left_shut>=920){slip=m_max(slip,m_abs(apart_(b.left,c.left)-m_abs(b.out-c.out)));}if(c.stage==WORKS_LINE&&c.turns!=0){ok=false;}turned=m_max(turned,c.turns);b=c;}
+    t.that(ok&&was==HANGS_COIL,$"in order: {order}in {w.lasts/100} s");t.that(turned==4000,"  three turns, and the half turns that begin and lock them");t.that(w.at(w.starts(WORKS_LINE)+50).turns==0,"  the line is only worked once every turn is off");t.that(w.at(w.lasts-1).out==-2500,"  and 2.5 m has come in");
+    t.that(jump<=32,$"no hand moves faster than {jump/10}.{jump%10} m/s, when it {fastest}");t.that(slip<=2,$"a hand that holds the line goes with it, to {slip} mm");t.that(w.at(w.lasts-1).coil.len()/LOOP_POINTS==8&&w.at(0).coil.len()/LOOP_POINTS==6,"a longer tail makes a bigger coil");
+    int same=0;Belayed first=w.at(0);Belayed last=w.at(w.lasts-1);for(int i=1;i<first.rope.len()-2;i+=1){same=m_max(same,apart_(first.rope[i],last.rope[i]));}t.that(same==0,"it is made fast at the end just as it was at the start");
+    // Slacked away instead.
+    Belaying e=belaying(belaying_at(85,27,10),p3(200,4000,-120),15000,0,3000,400);t.that(e.at(e.starts(WORKS_LINE)+100).out==400&&e.at(e.lasts-1).out==3000,"and a line is eased the same way");return t.done();}
