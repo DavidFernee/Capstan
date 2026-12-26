@@ -63,18 +63,21 @@ export P3 sheet_block(){return mm(0,FLOOR_UP+90,-150);}
 Berth side_deck_(Physique b,int u,int rudder){Berth p=berth_("hikes");p.yaw=90;int leg=b.tall*b.legs/1000*926/1000*968/1000;int right_out=70+whole_root_(leg*leg-250*250);p.hips=mm(-(470+(right_out-470)*u/1000),GUNWALE_UP+119+15*u/1000,SITS_AT);p.lean=-(6+58*u/1000);p.chest=-(0+66*u/1000);p.looks=48;p.nods=2-24*u/1000;
     for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(-150+80*u/1000,STRAP_UP-25,SITS_AT-a*110),p3(70,40+20*u/1000,0),p3(20,100,0));}
     // The hand towards the stern has the tiller's extension across the lap, the other the sheet from the middle of the floor.
-    int tall=b.tall;P3 lap=plus(p.hips,mm(250-290*u/1000,250+90*u/1000,-140));P3 t=one_long(less(tiller_end(rudder),lap));p.hand(0,lap,p3(0,-100,0),less_(t),p3(-30,-60,-100));P3 sh=plus(p.hips,mm((330-330*u/1000)*tall/1800,(190+120*u/1000)*tall/1800,150));p.hand(1,sh,p3(0,-100,20),one_long(less(sheet_block(),sh)),p3(-30,-80,70));return p;}
-// Ducking under the boom, facing the bow: both hands meet in front, which is where they change over.
-Berth ducks_(int rudder){Berth p=berth_("crosses the boat");p.hips=mm(0,FLOOR_UP+295,-560);p.lean=56;p.chest=79;p.nods=34;for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*190,FLOOR_UP+80,-540+a*60),p3(a*15,0,100),p3(a*35,30,100));}
+    int tall=b.tall;P3 lap=plus(p.hips,mm(250-290*u/1000,(290+50*u/1000)*b.tall/1800,-140));P3 t=one_long(less(tiller_end(rudder),lap));p.hand(0,lap,p3(0,-100,0),less_(t),p3(-30,-60,-100));P3 sh=plus(p.hips,mm((330-330*u/1000)*tall/1800,(272+38*u/1000)*tall/1800,150));p.hand(1,sh,p3(0,-100,20),one_long(less(sheet_block(),sh)),p3(-30,-80,70));return p;}
+// Ducking under the boom on both knees, facing the bow, with the back low and the thighs upright, since nobody folds up small enough to do it on their feet: both hands meet in front, which is where they change over.
+Berth ducks_(Physique b,int rudder){Berth p=berth_("crosses the boat");int bone=b.tall*b.legs/1000*463/1000;p.hips=mm(0,FLOOR_UP+60+bone,-500);p.lean=60;p.chest=79;p.nods=34;for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*145,FLOOR_UP+b.tall*92/1000,-480-bone),p3(a*10,-62,-78),p3(a*10,-40,100));}
     P3 l=mm(80,FLOOR_UP+205,-40);P3 r=mm(-80,FLOOR_UP+205,-40);p.hand(0,l,p3(-20,-100,0),p3(-90,0,30),p3(80,-40,-40));p.hand(1,r,p3(20,-100,0),p3(90,0,30),p3(-80,-40,-40));if(rudder>Q_ONE*4){p.nods=35;}return p;}
 // How far to starboard a body's middle is, in real metres: what lib/boat calls hands_out.
 export int weight_out(Rig g){return -q_div(q_int(centre_of(g).x),q_int(1000*PER_MM))*1;}
 // Where the boom's end is, and how low a head has to be for it: 0 not at all, 1000 right down.
 export const int BOOM_LONG=2740;
 export P3 boom_end(int boom){return mm(-q_to(q_sin(boom),BOOM_LONG),BOOM_UP,MAST_AT-q_to(q_cos(boom),BOOM_LONG));}
-int bows_(P3 hips,int boom){int over=-q_to(q_sin(boom),MAST_AT-SITS_AT+150);return m_clamp((1300-m_abs(over-hips.x/PER_MM))*1000/300,0,1000);}
-Berth bowed_(Berth p,int k){p.lean=p.lean+(m_max(p.lean,62)-p.lean)*k/1000;p.chest=p.chest+(m_max(p.chest,87)-p.chest)*k/1000;p.nods=p.nods+(m_max(p.nods,50)-p.nods)*k/1000;At_ f=turned_frame(p.hips,p.yaw,0,0);for(int s=0;s<2;s+=1){p.grips[s]=partly_to(p.grips[s],f.put((1-2*s)*80*PER_MM,-150*PER_MM,600*PER_MM),k*1024/1000);}return p;}
-Berth across_her_(Physique b,int w,int rudder,int boom){Berth p=between_berths(ducks_(rudder),side_deck_(b,m_max(w-1000,0),rudder),m_min(w,1000));return bowed_(p,bows_(p.hips,boom));}
+const int SHUFFLES=190;
+int bows_(P3 hips,int boom){int over=-q_to(q_sin(boom),MAST_AT-SITS_AT+150);return m_clamp((350-m_abs(over-hips.x/PER_MM))*1000/150,0,1000);}
+Berth bowed_(Berth p,int k,int up){p.lean=p.lean+(m_max(p.lean,62-12*up/1000)-p.lean)*k/1000;p.chest=p.chest+(m_max(p.chest,87-12*up/1000)-p.chest)*k/1000;p.nods=p.nods+(m_max(p.nods,50)-p.nods)*k/1000;At_ f=turned_frame(p.hips,p.yaw,0,0);for(int s=0;s<2;s+=1){p.grips[s]=partly_to(p.grips[s],f.put((1-2*s)*80*PER_MM,-150*PER_MM,600*PER_MM),k*1024/1000);}return p;}
+// Across on the knees first, as far as the side of the cockpit, and then up on to the side deck, turning to face the boat.
+Berth across_her_(Physique b,int w,int rudder,int boom){Berth k=ducks_(b,rudder);int over=-SHUFFLES*m_min(w,500)/500*PER_MM;k.hips.x+=over;for(int s=0;s<2;s+=1){k.feet[s].x+=over;k.grips[s].x+=over/2;}int up=m_clamp((w-500)*2,0,1000);
+    Berth p=between_berths(k,side_deck_(b,m_max(w-1000,0),rudder),up);int midway=up*(1000-up)/250;p.hips.y+=80*midway/1000*PER_MM;for(int s=0;s<2;s+=1){p.feet[s].z-=(1-2*s)*40*midway/1000*PER_MM;p.grips[s].y+=60*midway/1000*PER_MM;P3 toe=p.toes[s];p.toes[s]=one_long(p3(toe.x,toe.y,toe.z+WHOLE/1000*midway*7/10));}return bowed_(p,bows_(p.hips,boom),up);}
 // out, rudder and boom as lib/sailor and lib/boat have them: to starboard above nought. So the drawing and the forces put the weight in the same place.
 export Berth steers_dinghy(Physique b,int out,int rudder,int boom){bool port=out<0;if(port){out=-out;rudder=-rudder;boom=-boom;}int lo=0;int hi=2000;for(int i=0;i<9;i+=1){int mid=(lo+hi)/2;if(weight_out(across_her_(b,mid,rudder,boom).laid(b))<out){lo=mid;}else{hi=mid;}}Berth p=across_her_(b,(lo+hi)/2,rudder,boom);if(port){return other_hand(p);}return p;}
 // The most a body can hike, m.
@@ -105,7 +108,7 @@ export Berth over_the_yard(Physique b,int takes){Berth p=berth_("furls");int leg
 export int belly_off(Rig g){int near=1<<40;for(int k=0;k<=8;k+=1){P3 q=partly_to(g.pelvis.o,g.neck.o,k*128);near=m_min(near,far_apart(p3(0,q.y,q.z),p3(0,0,0)));}return near;}
 // Bent over a winch, both hands on its handle, which has got round to so many degrees from ahead.
 export const int WINCH_UP=760;export const int HANDLE_LONG=250;export const int WINCH_AT=420;
-export Berth on_the_winch(Physique b,int round_){Berth p=berth_("grinds");int t=b.tall;int w=(round_%360)*WHOLE_TURN/360;int x=(turn_sine_(w)*HANDLE_LONG)>>20;int z=(turn_cosine_(w)*HANDLE_LONG)>>20;p.lean=34;p.chest=50+z/50;p.nods=30;p.hips=mm(x/10,t*430/1000+20,-75+z/12);for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*250,t*46/1000,-20-a*70),p3(a*30,0,100),p3(a*40,10,100));p.hand(s,mm(x,WINCH_UP+75+100*s,WINCH_AT+z),p3(-a*100,0,30),p3(0,100,0),p3(a*100,45,-40));}p.thick=15;return p;}
+export Berth on_the_winch(Physique b,int round_){Berth p=berth_("grinds");int t=b.tall;int w=(round_%360)*WHOLE_TURN/360;int x=(turn_sine_(w)*HANDLE_LONG)>>20;int z=(turn_cosine_(w)*HANDLE_LONG)>>20;p.lean=28;p.chest=42+z/40;p.nods=30;p.hips=mm(x/8,t*445/1000+20,-155+z/4);for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*250,t*46/1000,-20-a*70),p3(a*30,0,100),p3(a*40,10,100));p.hand(s,mm(x,WINCH_UP+75+100*s,WINCH_AT+z),p3(-a*100,0,30),p3(0,100,0),p3(a*100,45,-40));}p.thick=15;return p;}
 // Hauling down a halyard beside the mast, hand under hand overhead.
 export const int HALYARD_AT=300;
 export Berth on_a_halyard(Physique b,int haul){Berth p=berth_("hoists");int t=b.tall;p.lean=4;p.chest=2;p.nods=-28;p.hips=mm(0,t*490/1000,-20);for(int s=0;s<2;s+=1){int a=1-2*s;p.foot(s,mm(a*140,t*46/1000,-a*110),p3(a*20,0,100),p3(a*15,10,100));int k=haul;if(s==1){k=1000-haul;}p.hand(s,mm(0,t*(1110-430*k/1000)/1000,HALYARD_AT),p3(-a*100,0,20),p3(0,100,0),p3(a*80,-60,-10));}p.thick=7;return p;}

@@ -11,20 +11,20 @@ make_ ship_checks $SAILING $T "$N/programs/ship_checks.cap" & c=$!
 make_ crew_checks $SAILING $T "$N/programs/crew_checks.cap" & d=$!
 wait $a; wait $b; wait $c; wait $d
 make_ errand_checks $SAILING $T "$N/programs/errand_checks.cap"
-make_ berth_checks $PLACED $T "$N/programs/berth_checks.cap" & a=$!
+make_ berth_checks $PLACED $T $ABLE "$N/programs/berth_checks.cap" & a=$!
 make_ seat_checks $DRAWN "$N/programs/seat_checks.cap" & b=$!
 make_ aboard $DRAWN "$N/lib/plain.cap" "$N/lib/deckhand.cap" "$N/programs/aboard.cap" & c=$!
 wait $a; wait $b; wait $c
 make_ belaying_checks $BELAYS $SAILING $T "$N/programs/belaying_checks.cap" & a=$!
-make_ pin_checks $DRAWN $PIN_SIDE "$N/programs/pin_checks.cap" & b=$!
+make_ pin_checks $PLACED $T $ABLE $PIN_SIDE "$N/programs/pin_checks.cap" & b=$!
 make_ belaying_look $DRAWN "$N/lib/plain.cap" "$N/lib/deckhand.cap" $PIN_SIDE "$N/programs/belaying_look.cap" & c=$!
 wait $a; wait $b; wait $c
-make_ ratline_checks $DRAWN $ALOFT "$N/programs/ratline_checks.cap" & a=$!
-make_ yard_checks $DRAWN $ALOFT "$N/programs/yard_checks.cap" & b=$!
+make_ ratline_checks $PLACED $T $ABLE $ALOFT "$N/programs/ratline_checks.cap" & a=$!
+make_ yard_checks $PLACED $T $ABLE $ALOFT "$N/programs/yard_checks.cap" & b=$!
 make_ ratline_look $DRAWN "$N/lib/plain.cap" "$N/lib/deckhand.cap" $ALOFT "$N/programs/ratline_look.cap" & c=$!
 make_ yard_look $DRAWN "$N/lib/plain.cap" "$N/lib/deckhand.cap" $ALOFT "$N/programs/yard_look.cap" & d=$!
 wait $a; wait $b; wait $c; wait $d
-make_ rail_checks $DRAWN $ALOFT "$N/programs/rail_checks.cap" & a=$!
+make_ rail_checks $PLACED $T $ABLE $ALOFT "$N/programs/rail_checks.cap" & a=$!
 make_ rail_look $DRAWN "$N/lib/plain.cap" "$N/lib/deckhand.cap" $ALOFT "$N/programs/rail_look.cap" & b=$!
 wait $a; wait $b
 make_ crossing_checks $WALKING $T "$N/programs/crossing_checks.cap" & a=$!
