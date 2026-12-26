@@ -65,9 +65,18 @@ Include a minimal Capstan program or steps that show the problem, and the versio
 ## What happens next
 
 - Acknowledgement within 5 working days
-- An assessment and an expected timeline within 14 days
+- An assessment, with a CVSS v4.0 Base (CVSS-B) vector and score, and an expected timeline
+  within 14 days
 - A fix, a regression test that would have caught it, a security advisory, and credit
   for the reporter unless they prefer otherwise
+
+Every in-scope finding is triaged with a CVSS-B vector. In scope are vulnerabilities in Capstan's
+own deliverables (compiler, CCAM, lowering, native backend, runtime, host adapters, standard
+library, toolchain and release artefacts) and any failure of a language guarantee in a program the
+compiler accepts; bugs in an application's own logic are not. Version 1.0 is not released while any
+in-scope finding scoring 4.0 or higher is unresolved, with no waivers: such a finding is fixed and
+retested, not accepted or documented away. The rule and its definitions are in the
+[release scorecard](docs/assurance/V1-RELEASE-SCORECARD.md#severity-gate).
 
 ## Verifying a release
 
