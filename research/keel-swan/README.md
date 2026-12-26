@@ -14,6 +14,11 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 - **The theatre** is the Regent in Melbourne as it was in 1929, before the fire of 1945, from `research/keel-twin` (`theatre_export`).
   It is read from tables beside the program. They are 44 MB and are not kept here. Without them the stage stands by itself.
 
+- **Her build** (`dancing_body` and `dancers_back` in `lib/dancer.cap`) is a ballet dancer's and not an athlete's. It is held against tapes of
+  professionals, not against any one dancer: ten women of the Cuban National Ballet ([Apunts 13135384](https://www.apunts.org/en-download-pdf-13135384)) and
+  thirty of the Croatian ([Hrčak 44645](https://hrcak.srce.hr/file/44645)). Before that she was 86 to 91 cm round under the arms, where the Cuban dancers have
+  76.7 (spread 1.9) and are 3 cm shorter. Now she is 74 at the armpit and 80 where the breast is, and 61 round the waist, where they have 60.7.
+- **She moves without jerks** (`Dance.on` in `lib/placed.cap`). The feet, the hips and every turn are carried from one state to the next; the file says how.
 - **Her shoulders** (`lib/supple.cap`): she is made with her arms straight out, half way between the lowest and the highest a dance takes them,
   and the skin about them is drawn smooth in each new pose and given back what that smoothing took away ("delta mush", after Mancewicz and
   others 2014). Marks and pores are looked up where they were when she was made, so they do not slide as she moves.
@@ -23,9 +28,9 @@ A ballerina who dances *The Dying Swan* on a stage: the dancer, her costume, the
 After `make native`, `research/keel-swan/draft.sh film` builds the film program through C, which is the quicker one to run. In a folder
 that holds the movement as `dance.txt`, and the theatre's `regent-*.csv` if you have them:
 
-    film FROM TO EVERY SAMPLES WIDE COARSE SHOT FACE        for example: film 0 4336 2 10 640 1500 0 12
+    film FROM TO EVERY SAMPLES WIDE COARSE SHOT FACE        for example: film 0 8674 2 10 640 1500 0 12
 
-It writes one picture for each moment, 25 to the second. The dancer takes two minutes to make the first time. She is then kept in
+It writes one picture for each moment, 50 to the second. The dancer takes two minutes to make the first time. She is then kept in
 `kept-dancer.txt` and `kept-dancer-2.txt`, which take about fifteen seconds to read; delete them when the code that makes her changes.
 `draft.sh faces` draws her face near, doing one thing after another.
 
@@ -36,17 +41,22 @@ are bent to reach it from the hips. A knee that is on the floor sets the height 
 
 ## What is measured
 
-`check.sh` measures two pieces of the dance in `sample/`. Run over the whole 173.5 seconds, the same program found (26 December 2026):
+`check.sh` measures two pieces of the dance in `sample/`. Run over the whole 173.5 seconds, the same program found (26 December 2026, on the medical library's smoother movement of that day):
 
 | What | Found | Allowed |
 |---|---|---|
-| A foot that stays down, how far it slides between pictures | 0.1 mm | 3 mm |
+| A foot that stays down, how far it slides between pictures | 0.4 mm | 3 mm |
 | A foot that is down, how far from its mark | 0.4 mm | 8 mm |
-| Lowest knee or toe, under the floor | 1.7 mm | 3 mm |
+| Lowest knee or toe, under the floor | 0.3 mm | 3 mm |
+| The most sudden change of speed in 20 ms: hips, head, hands | 1.3, 1.5 and 3.0 mm each 20 ms | 4, 6 and 15 |
 | The skirt's nearest to a leg or an arm | 9 mm outside | 0 |
 | Her eyes, how far from straight ahead | 28 degrees | 28 degrees |
-| Pictures in which her eyes are at rest | 91 of 100 | over 50 |
+| Pictures in which her eyes are at rest | 92 of 100 | over 50 |
 | Her lids and breath at the end | shut, none | shut, none |
+
+The same measure gave 31, 72 and 72 mm before (26 December). Two things were ours: a foot in the air and a foot on the floor were worked out in two ways that did not
+meet, which threw a knee up to 12 cm at each small step, and a waist that turned the long way round when she faced away. Knees and feet are told by `checks` and not judged, because
+a foot takes the floor and leaves it seven times a second; a knee still moves suddenly, by 4 cm, as it leaves the floor at 34.6 and 64.2 seconds.
 
 The skirt is measured against the bars it is kept off, which stand for her limbs and are a little stouter, and not against her skin. The
 hands against the bodice, the feathers, and one limb against another are not measured.
