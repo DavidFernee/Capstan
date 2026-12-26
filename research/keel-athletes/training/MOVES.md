@@ -15,13 +15,14 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Handball, mark | by eye | `lib/sports.cap` | |
 | Shot at goal: a still ball, from a stand | checked; the arms, and how the body leans away, by eye | `instep_kick`, `lib/sports.cap` | speed and angle coming in, where the standing foot goes, both knees, how far back and out the thigh goes, speed of the foot |
 | Header | by eye | `lib/sports.cap` | |
-| Fast bowling, cover drive | by eye here; the cricket library has its own | `lib/sports.cap` | |
+| Fast bowling | checked; the arms, and what follows the ball, by eye | `fast_bowl`, `lib/sports.cap` | speed coming in, the time from foot to foot and on to letting go, the last stride (1.36 m for a man of 1.88 m, at the short end of what was measured), the front knee, how far the trunk comes forward and leans aside, the straight arm |
+| Cover drive | by eye here; the cricket library has its own | `lib/sports.cap` | |
 | Serve, forehand | by eye here; the tennis library has its own | `lib/sports.cap` | |
 | Netball passes, catch and shot | the netball library has its own, with its own checks | `netball/lib/moves.cap` | |
 | Spin pass, jump shot, spike | by eye | `lib/sports.cap` | |
 | Walking, jogging backwards, shuffling sideways, getting up | not made here yet | | |
 
-Next, in this order: fast bowling, the running mark and the header, throwing, then the jump shot, spike and spin pass.
+Next, in this order: the running mark and the header, throwing, then the jump shot, spike and spin pass.
 
 ## Where the figures come from
 
@@ -45,5 +46,8 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Coming in at 3.3 m/s | [Augustus 2021](https://doi.org/10.1080/02640414.2021.1929008) (not read in full), eleven semi-professionals |
 | The foot at the ball: 19.0 m/s | [Augustus 2024](https://doi.org/10.1016/j.jbiomech.2023.111920), twenty semi-professionals, found on the web |
 | Hip up to 29 degrees back in the backswing; the knee opens at up to 1720 degrees a second | [Kellis and Katis 2007](https://pmc.ncbi.nlm.nih.gov/articles/PMC3786235), a review, found on the web |
+| Fast bowling: front knee 13 degrees bent as the ball leaves; the trunk comes forward 31 degrees from the front foot landing; the front leg planted 36 degrees off upright; ball 34.9 m/s | [King 2016](https://doi.org/10.1080/02640414.2015.1069375), 20 elite men |
+| Hips going 5.5 m/s as the back foot lands, 3.7 as the front one does and 2.5 as the ball leaves; 0.18 s from foot to foot and 0.07 to the ball; last stride 1.54 m; the trunk leaning 26 degrees aside | [The influence of technique and physical capacity on ball release speed, J Sports Sci 2021](https://opus.lib.uts.edu.au/handle/10453/151967), 20 men, found on the web |
+| 0.22 s from foot to foot and 0.11 to the ball | [Alway 2024](https://doi.org/10.1080/14763141.2024.2394804), eight men, found on the web |
 
 **Not measured, and by eye:** how the arms swing and how far the elbows bend; how much the chest turns against the hips; the thigh and knee at speeds between the ones above; how the toes point in the air.

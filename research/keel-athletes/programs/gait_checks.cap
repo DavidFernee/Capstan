@@ -27,6 +27,17 @@ void shot_at_goal_(Marks t){
     Rig r=put_down_(fo,dp,c);t.near((r.foot[0].o.x-r.foot[1].o.x)/PER_MM,190,400,"a shot at goal: how far the standing foot is beside the ball, mm");int fold=0;int back_=90;for(int ms=off;ms<=c;ms+=10){fold=m_max(fold,knee_at_(fo,dp,ms,1));P3 w=dp.at(fo,ms).w(1,4);int k=angle_of(w,p3(0,-WHOLE,0));if(w.z<0){k=0-k;}back_=m_min(back_,k);}
     t.near(back_,-36,-22,"a shot at goal: the furthest back the thigh goes, degrees");t.near(fold,96,115,"a shot at goal: the kicking knee folds to");t.near(knee_at_(fo,dp,c,1),14,34,"a shot at goal: and is bent at the ball");t.near(knee_at_(fo,dp,c,0),37,53,"a shot at goal: the standing knee at the ball");
     P3 th=dp.at(fo,c).w(1,4);t.near(angle_of(p3(th.x,th.y,0),p3(0,-WHOLE,0)),11,29,"a shot at goal: the thigh is out to the side");t.near(dp.hit(fo).speed,16000,20500,"a shot at goal: how fast the foot is, mm a second");}
+// Fast bowling, beside what was measured of elite men.
+P3 upright_(Rig r){return p3((r.upper[0].o.x+r.upper[1].o.x-r.thigh[0].o.x-r.thigh[1].o.x)/2,(r.upper[0].o.y+r.upper[1].o.y-r.thigh[0].o.y-r.thigh[1].o.y)/2,(r.upper[0].o.z+r.upper[1].o.z-r.thigh[0].o.z-r.thigh[1].o.z)/2);}
+int forward_(P3 a){int k=angle_of(p3(0,a.y,a.z),p3(0,WHOLE,0));if(a.z<0){return 0-k;}return k;}
+void fast_bowling_(Marks t){
+    Physique fo=adult_of(Grown.Man,1880,86,25).trained(700);Movement d=sport(FAST_BOWL);Played dp=played(fo,d);int k=d.strikes;int front=k;while(front>0&&d.on_at(front-10)!=RIGHT_SIDE&&d.on_at(front-10)!=IN_AIR){front-=10;}
+    int back=front;while(back>0&&d.on_at(back)!=RIGHT_SIDE){back-=10;}while(back>0&&d.on_at(back-10)==RIGHT_SIDE){back-=10;}
+    t.near(far_apart(dp.hip_at(back-100),dp.hip_at(back))*10/PER_MM,5000,6400,"fast bowling: how fast they arrive, mm a second");t.near(front-back,150,215,"fast bowling: from the back foot landing to the front foot, ms (180 measured)");t.near(k-front,60,115,"fast bowling: and on to letting go, ms (70 to 110 measured)");
+    Rig rb=put_down_(fo,dp,back+40);Rig rf=put_down_(fo,dp,front);Rig r=put_down_(fo,dp,k);t.near((r.foot[0].o.z-rb.foot[1].o.z)/PER_MM,1300,1660,"fast bowling: the last stride, mm (1540 measured)");
+    t.near(knee_at_(fo,dp,front,0),0,32,"fast bowling: the front knee as it lands");t.near(knee_at_(fo,dp,k,0),0,34,"fast bowling: and as the ball leaves (13 measured)");t.near(forward_(upright_(r))-forward_(upright_(rf)),23,39,"fast bowling: how far the trunk comes forward in between, degrees (31 measured)");
+    P3 a=upright_(r);t.near(angle_of(p3(a.x,a.y,0),p3(0,WHOLE,0)),17,36,"fast bowling: how far the trunk leans aside as the ball leaves (26 measured)");Stance s=dp.at(fo,k);t.near(angle_of(s.w(1,0),s.w(1,1)),0,20,"fast bowling: the elbow is all but straight");t.near(dp.hit(fo).speed,20000,30000,"fast bowling: how fast the hand is, mm a second");
+    Seen v=seen(fo,d);t.that(v.slid<=30&&v.low<=5,$"fast bowling: a planted foot moves {v.slid/10}.{v.slid%10} mm in a hundredth of a second at most, and nothing sinks more than {v.low} mm");}
 int main(){Marks t=new Marks{good:0,bad:0};
     // ---- a steady run, at the speeds that were measured
     for(int w=0;w<2;w+=1){Physique b=adult_of(Grown.Man,1800,78,25).trained(700);string who="a man";if(w==1){b=adult_of(Grown.Woman,1660,60,24).trained(700);who="a woman";}
@@ -58,6 +69,6 @@ int main(){Marks t=new Marks{good:0,bad:0};
         t.that(when_[PULL_HAMS]>all_*3/4,$"{what}: the hamstrings pull hardest late in the swing, {all_-when_[PULL_HAMS]} ms before the foot lands");t.that(when_[PULL_HIP_FLEXORS]>=down*4/10&&when_[PULL_HIP_FLEXORS]<down+(all_-down)/2,$"{what}: the hip flexors pull hardest as the leg starts to come through, {when_[PULL_HIP_FLEXORS]} ms after the foot lands");
         if(w==0){calf3=top[PULL_CALVES];ham3=top[PULL_HAMS];flex3=top[PULL_HIP_FLEXORS];}else{calf9=top[PULL_CALVES];ham9=top[PULL_HAMS];flex9=top[PULL_HIP_FLEXORS];}}
     t.that(ham9*calf3>ham3*calf9&&flex9>flex3,$"from an easy run to a sprint the hamstrings go from {ham3} to {ham9} thousandths and the calves from {calf3} to {calf9}: a sprint is run from the hip");
-    drop_punt_(t);shot_at_goal_(t);
+    drop_punt_(t);shot_at_goal_(t);fast_bowling_(t);
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
 Stance played_at_(Physique b,Movement m,int ms){return m.posed(ms);}

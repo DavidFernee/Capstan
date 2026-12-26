@@ -7,8 +7,8 @@ cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 bad=0
-make_ checks $(without "likeness feeling") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
-make_ neck_checks $PHOTO "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
+make_ checks $(without "likeness feeling anyone oval scenes") "$N/programs/checks.cap"; "$N/build/checks" || bad=1
+make_ neck_checks $(without "likeness anyone") "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
 make_ move_checks $PHOTO "$N/programs/move_checks.cap"; "$N/build/move_checks" || bad=1
 make_ gait_checks $(without "likeness feeling anyone tape outline oval scenes") $PULLS "$N/programs/gait_checks.cap"; "$N/build/gait_checks" || bad=1
 make_ ability_checks $TRAINED "$N/training/programs/ability_checks.cap"
@@ -18,12 +18,12 @@ make_ doing_checks $TRAINED "$N/training/programs/doing_checks.cap"
 "$N/build/doing_checks" 1 || bad=1
 wait $half || bad=1; cat "$N/build/doing_0.txt"
 make_ holding_checks $PHOTO "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
-make_ body_checks $PHOTO "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
+make_ body_checks $(without "likeness outline") "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ borne_checks $PHOTO "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ carried $PHOTO "$N/programs/carried.cap"
 make_ borne_fit $PHOTO "$N/programs/borne_fit.cap"
-make_ minding $PHOTO $EASEL "$N/programs/minding.cap"
-make_ chins $PHOTO $EASEL "$N/programs/chins.cap"
+make_ minding $(without "likeness anyone tape outline") $EASEL "$N/programs/minding.cap"
+make_ chins $(without "likeness anyone tape") $EASEL "$N/programs/chins.cap"
 make_ turns $PHOTO "$N/programs/turns.cap"
 make_ glance $PHOTO "$N/programs/glance.cap"
 make_ faces $PHOTO "$N/programs/faces.cap"
