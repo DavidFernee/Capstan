@@ -108,3 +108,29 @@ From the seat most of the beat is not that sound at all but the blades' wakes sl
 `lib/wheels.cap`: a smooth runway's rumble through tyre, leg and hull; one tyre touching down, which slides for 55 thousandths of a second until it is spun up; and a stalled wing's torn air, which beats about 20 times a second. How long and how fast these go follows from the weight, the wheel and the speed. The hull's own pitches, the tyre and the rubber are supposed, and **none of the three has been compared with a real one**.
 
 `programs/sounds_checks.cap` holds the last four against figures worked out by hand.
+
+# A violin, a clarinet and the hall they play in
+
+`lib/orchestra`. Nothing is recorded: the bow, the string, the breath and the reed are worked out as they go, 48,000 times a second or more, from what the hands do. `rows_sound` plays a file of a hand's movements; `check_orchestra.sh` holds what must always be so.
+
+| Part | How | From |
+|---|---|---|
+| Bow on string (`strings.cap`) | Rosin that grips by bristles, softens as it warms and stiffens as it cools | van Walstijn and others, Acta Acustica 2026, measured on a cello |
+| Violin's box | Five lowest swings of a real violin | Leung, McGill, 2015 |
+| The box above 750 a second | Drawn by lot; how loud by pitch is **fitted to the average tone of real violins**, not worked out from the wood | ours |
+| Clarinet's bore and 24 holes (`reeds.cap`) | Air in slices, with loss at the walls and in the holes | a Buffet Crampon measured in [arXiv physics/0309051](https://arxiv.org/abs/physics/0309051), table 3 |
+| Clarinet's reed, hiss and warmth of air | A spring that beats on the mouthpiece; how wide, stiff and open is chosen for tune and for speaking | ours |
+| Hall (`hall.cap`) | The first echo of each wall by mirrors (Allen and Berkley, 1979), then eight delays that feed each other (Jot, 1991), as loud as Sabine's rule says | |
+
+**Live.** `eases()` is a setting for games. On one core of a cloud machine, compiled through C, the violin then takes 18% of real time and the clarinet 15%; in full, 40% and 54%. Listening in the hall means seven ways at once and costs more, which has not been timed. No phone or browser has been tried.
+
+**In tune.** The violin's open strings come within 11 cents (hundredths of a semitone). In a 36-second tune from Keel's hands no violin note is more than 16 cents out, and the clarinet's 62 lie between 10 flat and 26 sharp.
+
+**Not right yet**
+
+- The clarinet's lowest note is 41 cents flat, and the notes above its low register's middle fall flatter as they rise: the open G, with every hole open, is about 90 flat. The measured bore by itself gives about 35 of those. Real players hold it nearer: [measured at the University of New South Wales](https://www.phys.unsw.edu.au/jw/reprints/PlayingParameters.pdf), that note sounds close to where it should.
+- After a rest some clarinet notes take 0.1 to 0.2 seconds to reach half their loudness.
+- An open violin string rings long after the bow leaves it, about 8 seconds for the A to fall 60 dB. How heavy the box's swings are is ours, and that sets it. It has not been compared with a real one.
+- The viola, cello and double bass are the violin's box made larger, which is a guess, and nobody has compared them with real ones.
+- The strings in this library before 26 December 2026 lacked a factor of pi in the string's shape under the bow, which made their tone wrong.
+- The hall is a plain box. Balconies, seats and people are only in the times to fade that it is given.

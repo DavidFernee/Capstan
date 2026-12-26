@@ -7,3 +7,4 @@
 - Research prototype: Keel works out the sound of a propeller aircraft, of boots on concrete and gravel, of a room's echo and of thunder from what makes them, measured beside real recordings, none of which is used.
 - Research prototype: Keel's physics engine runs whole trains into one another, live: carriages couple, crush, climb, fold and leave the rails, and a train can strike a car or the buffers. Compared with a US crash test, a collision in Melbourne and four car tests, misses included.
 - Research prototype: a crash test dummy struck by a tram's front, for safety research and not for games, set beside published tests at 5 to 20 km/h: 12 of 38 figures come within a quarter.
+- Research prototype: Keel works out a violin, a clarinet and a concert hall live from what the hands do, with a lighter setting for games. The clarinet's lowest and open notes are still flat.
