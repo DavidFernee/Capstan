@@ -10,9 +10,9 @@ class Row:
     def done(s): return s.p == len(s.n)
 
 def dancer(folder):
-    h = Row(os.path.join(folder, 'kept-dancer.txt'), [os.path.join(folder, 'kept-dancer-2.txt')]); assert h.one() == 20272; face, coarse = h.one(), h.one()
+    h = Row(os.path.join(folder, 'kept-dancer.txt'), [os.path.join(folder, 'kept-dancer-2.txt')]); assert h.one() == 20273; face, coarse = h.one(), h.one()
     for _ in range(h.one()):
-        h.take(14); h.take(12 * h.one()); h.take(12 * h.one()); h.take(3 * h.one()); h.take(3 * h.one()); h.all(); h.all(); h.all()
+        h.take(15); h.take(12 * h.one()); h.take(12 * h.one()); h.take(3 * h.one()); h.take(3 * h.one()); h.all(); h.all(); h.all()
     items = []
     for _ in range(h.one()):
         t = dict(parts=h.take(5 * h.one()).reshape(-1, 5))
@@ -21,7 +21,7 @@ def dancer(folder):
         t['gives'] = [h.all().reshape(-1, 7) for _ in range(h.one())]; items.append(t)
     d = dict(items=items, eye=h.take(6).reshape(2, 3), per=h.one(), eyes=h.one(), learnt=[])
     for _ in range(h.one()): i = h.one(); who, about, by = h.all(), h.all(), h.all(); d['learnt'].append((i, who, about, by.reshape(5, -1, 6)))
-    d['rest'], d['spoke'], d['hoop'] = h.all(), h.all(), h.all(); assert h.one() == 20272 and h.done(); return d
+    d['rest'], d['spoke'], d['hoop'] = h.all(), h.all(), h.all(); assert h.one() == 20273 and h.done(); return d
 
 def looks(folder, n):
     h = Row(os.path.join(folder, 'looks.txt')); assert h.one() == n; look = [h.take(8 * h.one()).reshape(-1, 8) for _ in range(n)]; more = []

@@ -28,7 +28,7 @@ def threads(pos, grain, tri):
 WEIGHTS = np.array([9.] * 3 + [60.] * 3 + [9.] * 3, np.float32)       # how far wrong a slope, a colour or the bones followed may go before it counts as much as a place a whole step out
 def follows(bone, share):
     """Three numbers that change where the bones a corner follows change, so that the coarser cuts keep corners at her joints."""
-    k = np.random.default_rng(1).normal(size=(66, 3)); return (k[bone] * (share / 1024)[:, :, None]).sum(1)
+    k = np.random.default_rng(1).normal(size=(256, 3)); return (k[bone] * (share / 1024)[:, :, None]).sum(1)
 # Spots: a few thousand places that stand for all of her when light is passed from one part to another. Places finer than these share the light of the four nearest.
 UNDER = (TIGHT, SHOE)                                                             # what hangs below the skirt, which it keeps apart from the rest
 def spots(items, V, order, meta):
@@ -97,7 +97,7 @@ def thinned(p, begin, end, mm):
         first = np.cumsum(n) - n; most = np.maximum.reduceat(e, first); hit = np.flatnonzero(e == np.repeat(most, n)); own = np.repeat(np.arange(len(a)), n)[hit]; _, u = np.unique(own, return_index=True); at = i[hit[u]]; far = most > mm * mm; keep[at[far]] = True; a, b = np.r_[a[far], at[far]], np.r_[at[far], b[far]]
     return keep
 def main(folder, out):
-    os.makedirs(out, exist_ok=True); d = kept.dancer(folder); look, more, head = kept.looks(folder, len(d['items'])); items = d['items']; parts = {}; meta = dict(mid=MID, eye=d['eye'].tolist(), head=head.tolist(), items=[])
+    os.makedirs(out, exist_ok=True); d = kept.dancer(folder); look, more, head = kept.looks(folder, len(d['items'])); items = d['items']; parts = {}; meta = dict(bones=len(kept.moment(folder)['moves']), mid=MID, eye=d['eye'].tolist(), head=head.tolist(), items=[])
     V = []; order = []; base = 0; gives = []; learn_of = []; learn = []; who_all = []; ring = []; first = [0]; part_w = []; edge_total = 0; cuts = {k: [] for k in range(4)}; learnt = {l[0]: l for l in d['learnt']}
     for i, t in enumerate(items):
         if i == HAIR_ITEM: continue
@@ -108,7 +108,7 @@ def main(folder, out):
         for c in range(3): matter[t['tri'][:, c]] = t['parts'][t['of'], 0]
         matter = matter[old]; seed = t['parts'][0, 2]; kind = np.array([KINDS.get(m, 0) for m in matter]); kind[l[:, 6] == -1] = 1
         if matter[0] == SHOE and seed != 0: kind[:] = 0
-        if i == d['eyes']: q = (pos - head[0]) @ head[1:].T / 1048576; bone[:, 0] = np.where(q[:, 0] < 0, 65, 64)
+        if i == d['eyes']: q = (pos - head[0]) @ head[1:].T / 1048576; bone[:, 0] = np.where(q[:, 0] < 0, meta['bones'] + 1, meta['bones'])
         g = np.zeros(n, np.uint32)
         if matter[0] == BODICE: g = two(grain[:, 0], grain[:, 1] - 80000)
         if matter[0] == EYE: g = two(grain[:, 0] + 1024, grain[:, 1] + 1024 + 32768 * (grain[:, 2] < 0))

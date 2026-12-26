@@ -5,4 +5,4 @@
 # Not built here: practise, missed, record and minuet_sound, which need the hands library of #1312 (and, for the sound, #1247): see sound.sh.
 set -eu
 cd "$(dirname "$0")"; for p in room cloth pose scene film motion; do ./draft.sh "$p"; echo "$p builds"; done
-mkdir -p build/check; cd build/check; ../motion 3 1500 0 28000 > moved.txt; python3 -I ../../programs/motion.py moved.txt
+mkdir -p build/check; cd build/check; ../motion 3 1500 0 28000 0 > moved.txt; python3 -I ../../programs/motion.py moved.txt

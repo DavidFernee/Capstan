@@ -14,6 +14,10 @@ A ballet studio with a mirror and a barre, five adult dancers doing their exerci
   gathered into pleats round them, seams, and a casing with its drawstring. The knit's sizes are a real one's; how it takes the light is judged by eye.
 - **The class** (`lib/barre.cap`) is sixteen bars of a slow three: demi-pliés with a rise, a grand plié, battements tendus and a développé. Each dancer has their own
   turnout, depth, height of leg and lateness. Every line of movement is a smooth curve, so a jolt cannot be written.
+- **On the floor** the same dancers do the class again away from the barre (`floor_class`, shots 8 and 9): both arms go through their positions, and the hips go
+  over the foot that is stood on before the other leaves the floor. The barre is no longer there to hold anybody up, so where the weight is gets worked out from the body.
+- **The teacher** (`lib/teacher.cap`, `draft.sh lesson`) walks along the barre, or in front of the class on the floor, with the feet of
+  `keel-athletes/lib/footwork.cap`, marks an arm with the class and names each step a beat and a half before it. She is not in the film and has no voice yet: her lips move, but no word is heard.
 - **The music** (`lib/minuet.cap`) is the first half of Petzold's Minuet in G from the Anna Magdalena Bach notebook of 1725, a fifth lower, in C. The two hands
   of `research/keel-hands` learnt it by practice. `programs/record` writes down where every joint and key was, and the pianist here (`lib/pianist.cap`) is put
   round those hands.
@@ -29,6 +33,9 @@ measures how one dancer moves.
     cloth WHO TURN VIEW SAMPLES WIDE COARSE                  what one of them wears         cloth 0 30 3 16 900 1500
     slippers WHO TURN VIEW SAMPLES WIDE                      the slippers alone, quickly
     casting WHO FROM TO                                      the hair, eyes and skin that go with some numbers
+    within WHO COARSE FROM TO FLOOR                          how far each joint goes, beside what the shared limits allow
+    motion WHO COARSE FROM TO FLOOR                          where every joint is, for motion.py
+    lesson VIEW FROM STEP COUNT SAMPLES WIDE COARSE          the teacher; 10 more on VIEW for the class on the floor
     film FROM TO SAMPLES WIDE COARSE                         sixteen seconds of it, 25 pictures a second
 
 They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two to four minutes to make the first time and is then kept in `kept-N.txt` and
@@ -58,6 +65,5 @@ They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two
 - With both arms forward the pianist's muscle from neck to shoulder bunches into a hump, and the jersey breaks over it. It is the shared body's; the film's
   second shot looks at the hands.
 - A leotard is pinched into a point at the hip when a leg goes much above it, so nobody lifts a leg that high.
-- The teacher (`lib/teacher.cap`, `draft.sh lesson`) is only begun: she walks along the barre with the feet of `keel-athletes/lib/footwork.cap`, marks an arm with the
-  class and names each step a beat and a half before it, but she is not in the film, has no voice, and her mouth opens badly at the middle of the lips.
+- The teacher has no voice, and the corners of her mouth look stern.
 - The knee of a leg held high is a little too square under tights.

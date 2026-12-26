@@ -26,15 +26,16 @@ Nothing about her is made here. Her body, clothes, stage and the way she moves a
 ## Checks
 
 - `web/check.py FOLDER posed.bin` holds the skin the chip moved against Capstan's own. On 27 December, at 20 s: half of her corners within 0.04 mm and all but one in a hundred within 0.1 mm, except neck and shoulders: 0.2 mm for half of them, 1.1 mm for 99 in 100.
+- `programs/rules.cap [mend]` counts joints past their limits, limbs in each other and sudden changes, as written or as the page draws it. The Dying Swan, 8,676 moments: none with a limb in another.
 - `programs/through.cap` counts limbs through the skirt's sheet, its layers and its feathers.
 - Light, held against the film's own frames in two poses at 960 by 540: 4.2 and 6.3 apart of 255, dot for dot.
 
 ## What is wrong
 
-- **Her legs come through the net** in about a third of the moments, and her hands in some. The skirt is kept off legs thinner than her real ones (`keel-swan`'s `lib/tutu.cap`). The film has the same fault. The rule that mends it is being written in `keel-athletes`.
+- **Her legs come through the net** in 65 of 867 pictures, five a second over the whole dance, counted on 27 December on the skin that is drawn (297 before the skirt was given `keel-athletes`' `lib/cloth_limbs.cap`). 60 of them are the last fold on the floor, in the crease between belly and thigh; the others are the two low lunges at 35 and 64 s, where the front of the skirt also falls in stiff folds. Her hands touch the net in 21, where they rest on it.
 - **Her shins and feet pass through each other** in some of the small steps. The movement is being mended.
 - Against the film: feathers are crisper, lips paler, lashes heavier, and the edge of her can show a thin dark line. Light passes between parts of her by some 6,000 places and not everywhere.
-- A typed score is not yet kept to what a body can do.
+- A typed score is kept to what a body can do (`keel-athletes`' `lib/recording.cap`, then `lib/limits.cap` at each step), so no limb goes through another by more than 12 mm. Where a score sends one foot through the other leg, as `getting-about` does, the leg is moved aside in one step, and that shows as a jerk of up to 28 cm. The score reader has to choose another way for the foot.
 - Speed: 113.6 ms a picture on a MacBook Pro with an Apple chip at 1496 by 1104 on 26 December, before most of the work above. Not measured there since.
 - The page needs WebGPU: recent Chrome, Edge or Safari.
 

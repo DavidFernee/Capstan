@@ -3,6 +3,11 @@
 #define main cap_unused_main
 #include "live_web.gen.c"
 #undef main
+static bool cv_fn_is_a_body_(cv_St_Physique *b, cv_St_Stance *p) { uintptr_t was = cap_top; bool y = as_made_is_a_body_(b, p); cap_top = was; return y; }
+static cv_St_Stance *cv_fn_nearest_doable(cv_St_Physique *b, cv_St_Stance *asked) {
+    static CapVal n[256]; uintptr_t was = (cap_top + 15) & ~(uintptr_t)15; cap_top = was; cv_St_Stance *p = as_made_nearest_doable(b, asked), s = *p; int64_t k = p->cv_f_n->len; if (k > 256) cap_stop(-25);
+    memcpy(n, p->cv_f_n->items, (size_t)k * sizeof *n); cap_top = was; p = cap_alloc(sizeof *p); *p = s; p->cv_f_n = cap_ilist_new_filled(k, 0, -26); memcpy(p->cv_f_n->items, n, (size_t)k * sizeof *n); return p;
+}
 #define API(name) __attribute__((export_name(#name)))
 static cv_St_Living *V; static uintptr_t mark_; static bool set_; static char *text_; static int32_t *cut_; static int text_n, cut_n; static float out_[16384];
 /* Room for n bytes of movement file and m numbers of the skirt; what was here before is dropped. */
@@ -15,13 +20,15 @@ static CapList *take(int *at) { int n = *at < cut_n ? cut_[(*at)++] : 0; if (n <
 enum { PIECE = 400 };
 /* Its mending, for a check: 15 numbers a line. */
 API(mending) int mending(int i) { CapList *m = V->cv_f_dance->cv_f_mend; return i < m->len ? (int)m->items[i].i : -1 << 30; }
+/* How many lines of the dance last read asked for what no body can do, and were put right. */
+static int put_right_; API(put_right) int put_right(void) { return put_right_; }
 /* Reads the dance and makes it ready for her body. How long it lasts, ms; 0 if it could not be read. */
 API(ready) int ready(void) {
     CapStr *s = cap_str_new(text_, text_n); int at = 0; CapList *a = take(&at), *b = take(&at), *c = take(&at);
     cv_St_Dance *d = cv_fn_dance_from(s); int k = (int)cv_fn_Dance__moments(d), one = (int)(d->cv_f_n->len / (k ? k : 1)); if (k < 2) return 0;
     /* A piece at a time; what each leaves behind is dropped, and its numbers kept. */
-    CapList *n = cap_ilist_new_filled((int64_t)k * one, 0, -21), *m = cap_ilist_new_filled((int64_t)k * 15, 0, -22); uintptr_t was = (cap_top + 15) & ~(uintptr_t)15;
-    for (int i = 0; i < k; i += PIECE) { int to = i + PIECE < k ? i + PIECE : k; cap_top = was; cv_St_Dance *p = cv_fn_part_ready(d, i, to); memcpy(n->items + (int64_t)i * one, p->cv_f_n->items, (size_t)p->cv_f_n->len * 8); memcpy(m->items + (int64_t)i * 15, p->cv_f_mend->items, (size_t)p->cv_f_mend->len * 8); }
+    put_right_ = 0; CapList *n = cap_ilist_new_filled((int64_t)k * one, 0, -21), *m = cap_ilist_new_filled((int64_t)k * 15, 0, -22); uintptr_t was = (cap_top + 15) & ~(uintptr_t)15;
+    for (int i = 0; i < k; i += PIECE) { int to = i + PIECE < k ? i + PIECE : k; cap_top = was; cv_St_Dance *p = cv_fn_part_ready(d, i, to); for (int j = i; j < to; j++) put_right_ += memcmp(p->cv_f_n->items + (int64_t)(j - i) * one, d->cv_f_n->items + (int64_t)j * one, (size_t)one * 8) != 0; memcpy(n->items + (int64_t)i * one, p->cv_f_n->items, (size_t)p->cv_f_n->len * 8); memcpy(m->items + (int64_t)i * 15, p->cv_f_mend->items, (size_t)p->cv_f_mend->len * 8); }
     cap_top = was; d = cv_fn_ready_dance(n, m); V = cv_fn_living(d, a, b, c); return (int)cv_fn_Dance__lasts(d);
 }
 /* The same for a dance that was made ready before: the numbers after the skirt's are its lines and what mends them. */
@@ -45,7 +52,7 @@ API(begin) void begin(int ms) {
 API(go) void go(int ms) { cap_top = kept_; cv_fn_Living__go(V, ms); hold_on(); }
 API(anew) void anew(void) { kept_ = 0; }
 API(at) int at(void) { return (int)V->cv_f_now; }
-/* 64 bones of 12, turns first and then shifts in mm/32; the things that give; five doings, eyes aside and up, breath; the hips, the mean place, the head; the skirt's points and speeds. */
+/* The bones (BORNE_BONES), 12 numbers each, turns first and then shifts in mm/32; the things that give; five doings, eyes aside and up, breath; the hips, the mean place, the head; the skirt's points and speeds. */
 API(moment) float *moment(void) {
     float *o = out_; CapList *m = V->cv_f_moves; for (int64_t i = 0; i < m->len; i++) *o++ = (float)((double)m->items[i].i / 1048576.0);
     m = V->cv_f_by; for (int64_t i = 0; i < m->len; i++) *o++ = (float)m->items[i].i;
