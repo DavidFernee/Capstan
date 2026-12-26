@@ -1,0 +1,39 @@
+// Keel cycle: written. A rider and a bicycle written out, so that a program without this library can put a hundred of them on a road.
+//
+//   write_rider(o,rider,machine,camera,triangles);     KFM1: 48 poses of 64 bones, then one body whose corners know the bones they follow
+//   write_bicycle(o,sizes,livery,fit,gear...);          KBK1: the parts, each about its own pivot
+//
+// Places are 1/32 mm from the ground under the bottom bracket; +z is forward and +x the rider's left. Step k is k/24 of a turn, and at 0 the left pedal is forward and level.
+//
+// THE RIDER is written as football's players are (keel-athletes/football/match/mover), so what reads one reads the other: "KFM1"; how many moments, two bytes, how many come before the first, and ms between
+// them at 90 turns a minute. Poses 0 to 23 are in the saddle, 24 to 47 out of it. The ball is never in sight. Marks: 1 jersey, 2 shorts, 3 helmet, 4 skin, 0 as its light says.
+//
+// THE BICYCLE. The least byte comes first. "KBK1"; for each of 24 steps the angle the bicycle is tipped to the right when the rider stands, and the angle the left and the right pedal lie at, toe up, each four bytes
+// with 2^31 added, radians of 2^20; how many parts, one byte. For each part its number (PART_ names below), one byte; its pivot, three bytes each with 2^23 added; its axis, four bytes each with 2^31 added, of 2^20:
+// turning by a right hand rule about it, forwards for wheels and cranks, and to the left for the fork; then its shape as crowd/lib/bundle has one, the bones all 0. Corners marked 1 take a team's paint. The cranks are
+// drawn as at step 0. There are four chains, each half a link further on: at a crank turned by c of a whole turn, the one to show is number floor(2 c teeth) mod 4, teeth being the ring's.
+export const int STEPS_ROUND=24;
+export const int WRITTEN_FRAME=0;export const int WRITTEN_FORK=1;export const int WRITTEN_FRONT=2;export const int WRITTEN_REAR=3;export const int WRITTEN_CRANKS=4;export const int WRITTEN_LEFT=5;export const int WRITTEN_RIGHT=6;export const int WRITTEN_CHAIN=7;
+// The crank as the rest of this library has it, from the right crank straight up.
+export int crank_at(int step){return (Q_TURN/4*3+Q_TURN/STEPS_ROUND*step)%Q_TURN;}
+void mark_(Flock_ f,int from,Carved c,int part,int as_){int base=from;for(int t=0;t<c.of_.len();t+=1){if(c.of_[t]==part){for(int q=0;q<3;q+=1){int v=base+c.tri[t*3+q];f.of_[v]=as_;f.ink[v]=0;}}}}
+// As few triangles as asked: a coarser and coarser cube, until there are.
+Flock_ no_more_than(Flock_ f,int most){if(f.tri.len()/3<=most){return f;}int lo=PER_MM;int hi=130*PER_MM;Flock_ best=thinned(f,hi);for(int i=0;i<9;i+=1){int mid=(lo+hi)/2;Flock_ o=thinned(f,mid);if(o.tri.len()/3<=most){hi=mid;best=o;}else{lo=mid;}}return best;}
+void put_by_(Flock_ f,P3 by){for(int i=0;i<f.pos.len();i+=3){f.pos[i]=f.pos[i]+by.x;f.pos[i+1]=f.pos[i+1]+by.y;f.pos[i+2]=f.pos[i+2]+by.z;}}
+void word_(Sender o,int v){o.bytes(v+2147483648,4);}
+export void write_rider(Sender o,Rider w,Machine m,Camera_ c,int most){
+    o.bytes(0x314D464B,4);o.bytes(STEPS_ROUND*2,2);o.bytes(0,2);o.bytes(28,2);int back=-m.cranks_at.z;
+    for(int i=0;i<STEPS_ROUND*2;i+=1){Riding r=riding();r.g.crank=crank_at(i%STEPS_ROUND);if(i>=STEPS_ROUND){r.up=1024;}Rig g=w.rig_on(m,r);g.shift(0,0,back);for(int k=0;k<g.rods.len();k+=1){g.rods[k]=shift_by(g.rods[k],0,0,back);}send_moves_(o,moves_between(w.rest,g));o.byte_(0);send_place_(o,p3(0,0,0));word_(o,0);word_(o,0);word_(o,WHOLE);}
+    o.bytes(700,2);Flock_ all_=flock_();for(int i=0;i<w.w.l.len();i+=1){Borne_ e=w.w.l[i];if(e.f.of_.len()==0){continue;}int from=all_.of_.len();gather_in_(all_,e,c,w.rest.head.o,w.jersey,w.shorts,-1);if(i==w.helmet){mark_(all_,from,e.f,0,3);}}
+    send_flock_(o,no_more_than(all_,most));}
+void part_out(Sender o,int which,P3 at_,P3 axis,List<Carved> l,int paint,Camera_ c,P3 by,int most){o.byte_(which);send_place_(o,plus(at_,by));word_(o,axis.x);word_(o,axis.y);word_(o,axis.z);Flock_ f=flock_();for(int i=0;i<l.len();i+=1){if(l[i].of_.len()==0){continue;}int from=f.of_.len();gather_in_(f,borne_whole(l[i],0),c,p3(0,0,0),-1,-1,-1);if(i==0&&paint>=0){mark_(f,from,l[i],paint,1);}}put_by_(f,by);send_flock_(o,no_more_than(f,most));}
+List<Carved> just_(Carved a){List<Carved> l=new List<Carved>();l.push(a);return l;}
+// most: how many triangles the whole of it may have, more or less.
+export void write_bicycle(Sender o,Machine m,Livery v,Camera_ c,int cog,int most){
+    o.bytes(0x314B424B,4);for(int i=0;i<STEPS_ROUND;i+=1){int k=crank_at(i);word_(o,q_to(rocked(k,1024),WHOLE));word_(o,q_to(pedal_lies(k,0),WHOLE));word_(o,q_to(pedal_lies(k,1),WHOLE));}o.byte_(11);
+    P3 by=p3(0,0,-m.cranks_at.z);At_ home=square_at(p3(0,0,0));At_ hub=square_at(m.rear_at);At_ mid=square_at(m.cranks_at);Riding r=riding();r.g=gears_set(1,cog,crank_at(0));LaidChain k=laid_chain(m.z,r.g);
+    List<Carved> frame=just_(m.frame);frame.push(carried_(derailleurs(m.z,r.g,k,v),home,hub));part_out(o,WRITTEN_FRAME,p3(0,0,0),p3(0,0,WHOLE),frame,0,c,by,most*22/100);part_out(o,WRITTEN_FORK,m.steers_at,m.steers_by,just_(m.fork),0,c,by,most*14/100);
+    part_out(o,WRITTEN_FRONT,m.front_at,LEFTWARD,just_(m.front),-1,c,by,most*18/100);List<Carved> rear=just_(m.rear);rear.push(m.cassette);part_out(o,WRITTEN_REAR,m.rear_at,LEFTWARD,rear,-1,c,by,most*20/100);
+    part_out(o,WRITTEN_CRANKS,m.cranks_at,LEFTWARD,just_(carried_(m.cranks,mid,turned_about(mid,LEFTWARD,r.g.crank))),-1,c,by,most*10/100);
+    for(int i=0;i<2;i+=1){At_ at_=pedal_frame(m,r,i);At_ level=square_at(at_.o);part_out(o,WRITTEN_LEFT+i,level.o,LEFTWARD,just_(carried_(m.pedals[i],square_at(m.pedals_at[i]),level)),-1,c,by,most*3/100);}
+    for(int i=0;i<4;i+=1){LaidChain e=chain_later(k,i);part_out(o,WRITTEN_CHAIN+i,m.rear_at,LEFTWARD,just_(carried_(chain_of(e),home,hub)),-1,c,by,most*10/100);}}
