@@ -12,7 +12,7 @@ PHOTO="$BODY $N/lib/camera.cap $N/lib/skin_tone.cap $N/lib/paints.cap $N/lib/no_
 # The compiler takes a program of a certain size and no more, and everything above is close to it. So a program with more of its own leaves out what it does not use:
 #   $(without "likeness feeling")        $PHOTO, but for those files
 leaving() {
-    gone_=" $1 "; shift; case "$gone_" in *" athlete "*) gone_="$gone_ swings moving ";; esac      # hair that swings goes with the hair, and is not needed where nobody is carried
+    gone_=" $1 "; shift; case "$gone_" in *" athlete "*) gone_="$gone_ swings moving still unmoving ";; esac      # hair that swings goes with the hair, and is not needed where nobody is carried
     kept_=""; for f in "$@"; do
         case "$gone_" in *" $(basename "$f" .cap) "*) continue;; esac
         case "$f$gone_" in */swings.cap*" borne "*) f="research/keel-hair/onto/still.cap";; */keel-hair/lib/moving.cap*" borne "*) f="research/keel-hair/lib/unmoving.cap";; esac
@@ -20,6 +20,8 @@ leaving() {
     done; echo "$kept_"
 }
 without() { leaving "$1" $PHOTO; }
+#   $(calm FILES...)                     those files, but for hair that swings: for people written out with their bones, whose hair goes with the head
+calm() { kept_=""; for f in "$@"; do case "$f" in */keel-hair/onto/swings.cap) f=research/keel-hair/onto/still.cap;; */keel-hair/lib/moving.cap) f=research/keel-hair/lib/unmoving.cap;; esac; kept_="$kept_ $f"; done; echo "$kept_"; }
 # The same with nobody's hair, for a program that dresses people and draws none of them.
 hairless() { bald_=""; for f in $(without "$1 weather curl weathered rod solid skull any_head style beard groom catalogue athlete face picker"); do case "$f" in */tresses.cap) bald_="$bald_ $HERE_/lib/no_hair.cap";; */barber.cap) ;; *) bald_="$bald_ $f";; esac; done; echo "$bald_"; }
 #   $(bare FILES...)                     those files, but for the furniture and materials, which are about a seventh of it: for people and nothing round them
@@ -54,7 +56,7 @@ K_=research/keel-k7/lib; AIR="$K_/materials/materials.cap $K_/core/noise.cap $K_
 LEAN_="$(bare $(without "likeness feeling tape girths outline"))"
 # Keel football's match: its sides, and players written out for a stadium.
 MATCH_="$(leaving "png touch crowd" $LEAN_) $TRAINING $N/lib/sender.cap $N/lib/carry.cap $N/football/moves/form.cap $N/football/moves/play.cap $N/football/moves/kicks.cap $N/football/moves/against.cap $N/football/moves/signals.cap $N/football/moves/taken.cap $N/football/moves/footy.cap $N/football/match/theirs.cap $N/football/match/side.cap $N/lib/hometown.cap research/keel-cloth/onto/guernsey.cap $N/football/match/squad.cap $N/football/match/footing.cap"
-MOVER_="$(leaving "plays three sports scenes viewing gear oval breathing" $(blind $MATCH_)) $N/football/match/unplayed.cap $N/lib/ease.cap $N/crowd/lib/bundle.cap $N/football/match/moments.cap $N/football/match/sent.cap $N/football/match/apart.cap"                                # the same players written out with their bones, to be moved
+MOVER_="$(calm $(leaving "plays three sports scenes viewing gear oval breathing" $(blind $MATCH_))) $N/football/match/unplayed.cap $N/lib/ease.cap $N/crowd/lib/bundle.cap $N/football/match/moments.cap $N/football/match/sent.cap $N/football/match/apart.cap"                                # the same players written out with their bones, to be moved
 GAME_="$N/training/temper.cap $N/football/game/game.cap"                 # a whole match thought out: after $MATCH_
 ROAM_="$GAME_ $N/lib/footwork.cap $N/football/game/roam.cap"       # and played by lifelike people: after $MOVER_
 # The same with nobody drawn: hair, faces, clothes and pictures left out, to think a match out and work out how everybody in it moves. In place of $MOVER_ and $ROAM_.

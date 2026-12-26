@@ -1,0 +1,43 @@
+// Keel hands: guided. The handle of a table knife or fork with the index finger lying along the top of it: the handle's end is in the palm, middle, ring and
+// little finger curl under it, and the thumb is on its side. Food is cut and held down so. Index finger from above, thumb and middle finger from either side below, hold it.
+//
+//   Guided g=guided(bones(1000,1000),1000,80,1200);   g.run(700);        a handle 8 mm thick; firmness in thousandths
+//   g.at_ is under the index finger's pad, g.along the way from the palm to the tip of the knife, g.face from the handle up to that finger;     g.lies()   the hand, for a body to wear
+//
+// Muscles do the holding, and the palm bears what the fingers press into it. The handle is loose, but for turning: it goes whichever way it is pressed until all
+// that touches it balances. It needs lib/pinch.
+export struct Guided { LivingHand h;Will k;Wish wish;Held_ thing;P3 along;P3 face;P3 at_;P3 palm;int t;
+    void run(int ms){for(int i=0;i<ms;i+=1){if(self.t%2==0){self.k.order(self.h,self.wish,2);}List<Held_> l=new List<Held_>();l.push(self.thing);self.h.live(l);self.palm_pushes_();
+        P3 f=self.across_();P3 by=p3(q_clamp(q_mul(f.x,THICKER_),-mm_(1),mm_(1)),q_clamp(q_mul(f.y,THICKER_),-mm_(1),mm_(1)),q_clamp(q_mul(f.z,THICKER_),-mm_(1),mm_(1)));self.thing.a=v_add(self.thing.a,by);self.thing.b=v_add(self.thing.b,by);self.at_=v_add(self.at_,by);self.t+=1;}}
+    // lib/living leaves out the palm for what the palm carries. Its flesh gives as a finger's does there.
+    void palm_pushes_(){self.palm=p3(0,0,0);Bones b=self.h.bones_();for(int i=0;i<b.pads.len();i+=1){Pad_ d=b.pads[i];if(d.piece!=0){continue;}Near_ n=nearest_(d.a,d.b,self.thing.a,self.thing.b);P3 g=v_sub(n.q,n.p);int l=v_len(g);int deep=d.r+self.thing.r-l;if(deep<=0||l==0){continue;}int f=q_mul3(4000*Q_ONE,deep,Q_ONE+q_div(deep,mm_(15)));self.palm=v_on(self.palm,p3(q_div(g.x,l),q_div(g.y,l),q_div(g.z,l)),f);}}
+    P3 across_(){P3 f=v_add(self.thing.push,self.palm);return v_on(f,self.along,-v_dot(f,self.along));}
+    int uneven(){return v_len(self.across_());}
+    int hold(){return self.thing.hold+q_mul(self.thing.rub,v_len(self.palm));}
+    int into(){return into_bar(self.h,self.thing);}
+    Wish lies(){return lying_as(self.h);}
+}
+const int BACK_=450;                      // the thumb is that far behind the index finger's pad, tenths of a millimetre
+const int THICKER_=5369;                      // 2/100,000: 20 mm a second for each newton
+// How far one piece of a finger is from a bar, metres, and which way the bar is from it.
+export struct Beside_ { int off;P3 way; }
+export Beside_ beside_(Bones b,Laid l,int piece_,P3 a,P3 e,int r){Beside_ z=new Beside_{off:mm_(5000),way:p3(0,0,0)};for(int i=0;i<b.pads.len();i+=1){Pad_ d=b.pads[i];if(d.piece!=piece_){continue;}Seat_ s=l.at_[piece_];Near_ n=nearest_(s.put(d.a),s.put(d.b),a,e);P3 g=v_sub(n.q,n.p);int off=v_len(g)-d.r-r;if(off<z.off){z=new Beside_{off:off,way:v_unit(g)};}}return z;}
+export Laid laid_so_(Bones b,Wish w){Laid l=laid_out();List<int> q=new List<int>();for(int j=0;j<BENDS;j+=1){q.push(deg_(1)*w.n[j]/16);}b.lay(l,q);return l;}
+// The thumb's pad brought to a handle's side, about under the index finger's middle joint.
+Wish thumb_beside_(Bones b,Wish w,P3 a,P3 e,int r,P3 pad,P3 along,P3 side){int near=1<<60;Wish th=w;for(int sw=-8;sw<=48;sw+=4){for(int lift=-8;lift<=40;lift+=6){for(int mid=0;mid<=48;mid+=8){for(int end=0;end<=64;end+=8){Wish m=w.again_();m.thumb(sw,lift,mid,end);Laid q=laid_so_(b,m);Beside_ one=beside_(b,q,3,a,e,r);Beside_ two=beside_(b,q,2,a,e,r);int far=v_dot(v_sub(pad,b.tip(q,0)),along);
+    int off=q_abs(one.off+mm_(PAD_GIVES)/2)*3+q_max(qn(500,1000)+v_dot(one.way,side),0)/20+q_max(mm_(-5)-two.off,0)*10+q_abs(far-mm_(BACK_))/6+mm_(m_max(m_abs(lift-12)-12,0)+mid/2)/20;if(off<near){near=off;th=m;}}}}}return th;}
+// thick: tenths of a millimetre, 50 to 150.
+export Guided guided(Bones b,int strength,int thick,int firm){thick=m_clamp(thick,50,150);firm=m_clamp(firm,300,3000);int r=mm_(thick)/2;
+    Wish w=at_rest().wrist(-15,0).thumb(10,24,14,18).finger(INDEX,22,-3,28,14).finger(MIDDLE,50,0,70,30).finger(RING,56,0,76,34).finger(LITTLE,60,0,74,34);Laid l=laid_so_(b,w);Seat_ s=l.at_[0];
+    P3 pad=pad_under_(b,l,INDEX,r);P3 rest=s.put(v_add(v_by(v_(-25,-450,-30),b.size),p3(-q_mul(mm_(118),Q_ONE*b.stout/1000)-r,0,0)));P3 along=v_unit(v_sub(pad,rest));P3 a=v_on(pad,along,-mm_(1050));P3 e=v_on(pad,along,mm_(500));
+    P3 up=v_neg(l.at_[piece(INDEX,2)].x);up=v_neg(v_unit(v_on(up,along,-v_dot(up,along))));P3 side=v_unit(v_on(v_on(s.z,along,-v_dot(s.z,along)),up,-v_dot(s.z,up)));
+    // The middle finger bears it from below and from the little finger's side, across from the thumb. Ring and little finger curl beside it without pushing.
+    for(int f=1;f<4;f+=1){int least=1<<60;Wish best=w;for(int kn=32;kn<=84;kn+=4){for(int mid=30;mid<=100;mid+=5){for(int sp=-4;sp<=16;sp+=4){Wish m=w.again_();m.finger(f,kn,sp,mid,mid*45/100);Laid q=laid_so_(b,m);Beside_ one=beside_(b,q,piece(f,2),a,e,r);Beside_ two=beside_(b,q,piece(f,1),a,e,r);Beside_ root=beside_(b,q,piece(f,0),a,e,r);
+        int off=q_max(mm_(-3)-root.off,0)*10+mm_(m_max(sp-8,0)*2+m_abs(kn-60)/2+m_abs(mid-70)/2)/10;
+        if(f>1){off+=q_max(mm_(5)-one.off,0)*4+q_max(mm_(5)-two.off,0)*4+mm_(m_abs(kn-w.n[knuckle(f-1)]/16-3)+m_abs(mid-w.n[middle(f-1)]/16-3)+m_abs(sp))/4;}
+        else{Beside_ on=two;Beside_ spare=one;if(one.off<two.off){on=one;spare=two;}off+=q_abs(on.off+mm_(PAD_GIVES)/2)*3+q_max(qn(40,100)-v_dot(on.way,up),0)/30+q_max(qn(30,100)-v_dot(on.way,side),0)/30+q_max(mm_(-3)-spare.off,0)*10;}
+        if(off<least){least=off;best=m;}}}}w=best;}
+    w=thumb_beside_(b,w,a,e,r,pad,along,side);Wish hold=w.again_();
+    hold.n[knuckle(INDEX)]=hold.n[knuckle(INDEX)]+5*16;hold.n[middle(INDEX)]=hold.n[middle(INDEX)]+5*16;hold.n[middle(MIDDLE)]=hold.n[middle(MIDDLE)]+8*16;hold.n[spread(MIDDLE)]=hold.n[spread(MIDDLE)]+4*16;for(int j=2;j<6;j+=1){hold.n[j]=hold.n[j]+6*16;}hold.n[3]=hold.n[3]-8*16;hold.firm=firm;
+    P3 rel=v_sub(pad,s.o);P3 in_=p3(v_dot(rel,s.x),v_dot(rel,s.y),v_dot(rel,s.z));P3 d=p3(v_dot(along,s.x),v_dot(along,s.y),v_dot(along,s.z));P3 f2=p3(v_dot(up,s.x),v_dot(up,s.y),v_dot(up,s.z));
+    Held_ bar=held_bar(v_on(in_,d,-mm_(1050)),v_on(in_,d,mm_(500)),r);bar.carried=true;return new Guided{h:living_hand(b,strength,w.degrees()),k:will_(),wish:hold,thing:bar,along:d,face:f2,at_:in_,palm:p3(0,0,0),t:0};}
