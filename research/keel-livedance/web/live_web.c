@@ -31,8 +31,18 @@ API(ready_made) int ready_made(void) {
 }
 static uintptr_t kept_;
 /* What a step makes is dropped at the next: all that lasts is copied out of the way first. The skirt keeps its lists; the rest is numbers of one moment. */
-API(begin) void begin(int ms) { if (!kept_) kept_ = (cap_top + 15) & ~(uintptr_t)15; cap_top = kept_; cv_fn_Living__begin(V, ms); }
-API(go) void go(int ms) { cap_top = kept_; cv_fn_Living__go(V, ms); }
+enum { BARS = 10 }; static CapList *were_, *sides_;
+/* Where her limbs were, and which side of the skirt each arm is on, are the only things of a step that the next one asks for. */
+static void hold_on(void) {
+    CapList *l = V->cv_f_t->cv_f_were, *s = V->cv_f_t->cv_f_sides; if (l->len != BARS || s->len != 2) cap_stop(-23);
+    if (l != were_) { for (int i = 0; i < BARS; i++) { cv_St_Bar_ *a = were_->items[i].p, *b = l->items[i].p; *a->cv_f_a = *b->cv_f_a; *a->cv_f_b = *b->cv_f_b; a->cv_f_ra = b->cv_f_ra; a->cv_f_rb = b->cv_f_rb; } V->cv_f_t->cv_f_were = were_; }
+    if (s != sides_) { for (int i = 0; i < 2; i++) sides_->items[i] = s->items[i]; V->cv_f_t->cv_f_sides = sides_; }
+}
+API(begin) void begin(int ms) {
+    if (!kept_) { were_ = cv_fn_Tutu__limbs(V->cv_f_t, V->cv_f_rest); for (int i = 0; i < BARS; i++) { cv_St_Bar_ *a = were_->items[i].p; a->cv_f_a = cap_alloc(sizeof(cv_St_P3)); a->cv_f_b = cap_alloc(sizeof(cv_St_P3)); } /* places of its own: those of a bar are her joints' */ sides_ = cap_ilist_new_filled(2, 0, -24); kept_ = (cap_top + 15) & ~(uintptr_t)15; }
+    cap_top = kept_; cv_fn_Living__begin(V, ms); hold_on();
+}
+API(go) void go(int ms) { cap_top = kept_; cv_fn_Living__go(V, ms); hold_on(); }
 API(anew) void anew(void) { kept_ = 0; }
 API(at) int at(void) { return (int)V->cv_f_now; }
 /* 64 bones of 12, turns first and then shifts in mm/32; the things that give; five doings, eyes aside and up, breath; the hips, the mean place, the head; the skirt's points and speeds. */
