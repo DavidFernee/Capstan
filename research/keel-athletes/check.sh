@@ -29,6 +29,11 @@ make_ doing_checks $SKILLED "$N/training/programs/doing_checks.cap"
 "$N/build/doing_checks" 1 || bad=1
 wait $half || bad=1; cat "$N/build/doing_0.txt"
 make_ squad_checks $(hairless "viewing outline scenes anyone likeness crowd feeling oval touch borne") $TRAINING "$N/training/programs/squad_checks.cap"; "$N/build/squad_checks" || bad=1
+make_ swim_checks $SKILLED $POSSIBLE $SWIMMING "$N/swimming/programs/swim_checks.cap"
+swimmers=""; for i in 0 1 2 3 4 5; do "$N/build/swim_checks" $i > "$N/build/swim_$i.txt" & swimmers="$swimmers $!"; done
+for i in $swimmers; do wait "$i" || bad=1; done; cat "$N"/build/swim_[0-5].txt
+make_ swim_trial $SKILLED $SWIMMING "$N/swimming/programs/trial.cap"
+make_ swims $SWIMMERS "$N/swimming/lib/pool.cap" "$N/swimming/programs/swims.cap"
 make_ holding_checks $MOVING "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1

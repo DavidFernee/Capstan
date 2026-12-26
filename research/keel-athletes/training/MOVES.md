@@ -34,6 +34,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | Going round marks: speeding up, braking, corners, weaving; the head into a corner first | time round a course checked | `course`, `round_it`, `illinois_run`, `lib/errand.cap` | the time soccer players take over the Illinois run; how near a hat they pass; the hardest they push |
 | Which way they face and look, and how fast they can go that way | best speed backwards checked; when they turn, and how often they look round, by eye | `bearing`, `share_of_best`, `lib/bearing.cap` | backwards 0.7 of forwards, sideways 0.45 |
 | Getting up from the back or the side | not made here yet | | |
+| Front crawl | checked; hip roll, breath and head by eye; the stroke lengthens too little as they slow | `swimming/` | speed, strokes a minute, metres a stroke, elbow, depth of the hand, toes, what the kick adds, pull on a rope: see `swimming/README.md` |
 
 `lib/footwork.cap` is what a game should use: it takes a path and a facing and gives the whole stance at every moment, and it has the same
 names as `football/game/gait.cap`, whose legs were drawn by eye and swung forwards even when going backwards. Going backwards at 3.4 to
