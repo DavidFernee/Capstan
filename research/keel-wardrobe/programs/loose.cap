@@ -1,0 +1,9 @@
+// Any plain garment by itself, written down for a physics program.     loose NAME SIZE WOMAN UNDONE APART > file.klg
+// NAME: t_shirt, singlet, long_sleeved, jumper, sweatshirt, shirt, short_shirt, polo, jeans, trousers, tracksuit, shorts, skirt, dress; SIZE: XXS to XXXL; WOMAN: 0 or 1, whose sizes; UNDONE: how many buttons, 0 to 7; APART: mm from corner to corner, 0 for as fine as it is cut, 25 for something that has to move at once.
+int upto_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+PlainGarment? named_(Tainted n,bool w){if(n=="t_shirt"){return t_shirt();}if(n=="singlet"){return singlet();}if(n=="long_sleeved"){return long_sleeved_top();}if(n=="jumper"){return jumper();}if(n=="sweatshirt"){return sweatshirt();}if(n=="shirt"){return shirt(w);}if(n=="short_shirt"){return short_sleeved_shirt(w);}if(n=="polo"){return polo(w);}
+    if(n=="jeans"){return jeans();}if(n=="trousers"){return plain_trousers();}if(n=="tracksuit"){return tracksuit_trousers();}if(n=="shorts"){return shorts();}if(n=="skirt"){return plain_skirt();}if(n=="dress"){return plain_dress();}return none;}
+int size_step_(Tainted s){List<string> l=new List<string>();l.push("XXS");l.push("XS");l.push("S");l.push("M");l.push("L");l.push("XL");l.push("XXL");l.push("XXXL");for(int i=0;i<8;i+=1){if(s==l[i]){return i-3;}}return 99;}
+Loose either_(PlainGarment g,bool top,GarmentSize s){if(top){return shirt_alone(g,s);}return trousers_alone(g,s);}
+int main(){List<Tainted> l=args(5,16,80);if(l.len()!=5){return 2;}int woman=upto_(l[2],1);int open=upto_(l[3],7);int apart=upto_(l[4],100);int step=size_step_(l[1]);if(woman<0||open<0||apart<0||step==99){return 2;}
+    if(let g=named_(l[0],woman==1)){bool top=true;if(g.cut.kind!=Kind.Top){top=false;}else{shirt_undone(g,open);}Loose o=either_(g,top,garment_size(woman==1,step));if(let out=host_stdout()){if(send_loose(out,simpler(o,apart))){return 0;}}return 1;}return 2;}

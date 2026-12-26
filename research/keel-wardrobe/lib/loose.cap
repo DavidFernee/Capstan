@@ -1,0 +1,77 @@
+// Keel wardrobe: loose. A garment by itself, with nobody in it: corners, threads and triangles, and what its cloth weighs, how it stretches, folds and grips. For physics.
+//
+//   if(let g=loose_from(text)){ ... }        read from a file that programs/loose.cap wrote; none if it is not whole
+//   g.pos  g.tri                             corners, x y z in 1/32 mm, as it was cut round a body of its size, arms held out; three to a triangle
+//   g.a[e]  g.b[e]  g.len[e]                 a thread runs between two corners, and is so long, 1/512 mm
+//   g.pull[e]                                the force that would stretch it to double, mN. It pulls and hardly pushes: cloth buckles
+//   g.mass[i]                                what a corner weighs, micrograms; g.milligrams() for all of it
+//   g.tie_a  g.tie_b  g.tie_len              buttons and seams that hold two corners together, 1/512 mm apart
+//   g.cloth                                  the cloth's own figures
+//   Loose h=simpler(g,25);                   the same garment with a corner about every 25 mm, for something that has to move at once; it weighs the same
+//
+// THIS FILE STANDS ALONE. It needs no body, no paint and no other file of any Keel library.
+//
+// WHERE THE FIGURES COME FROM. They are those of the Fabric it was made in, research/keel-cloth/lib/fabric: weights, stretch, bending and grip are typical of each kind of cloth, from general knowledge of textiles,
+// and not measured on any one; only shear, and the friction inside cotton, linen, silk and wool, follow published means. What seams, hems, pockets, a waistband and buttons add to the weight is a guess of ours for each kind of garment, spread evenly over it.
+export struct ClothFigures { int grams;int firm;int firm_across;int skew;int bend;int bend_across;int grip;int thick;int holds;int most; }      // g/m2; N to the metre of width that would double it, along and across; N to the metre and radian out of square; bending stiffness, nN m, along and across; friction on what it lies on, thousandths; 1/100 mm; water it holds, percent of its weight; how far a thread may be drawn before it is held, thousandths of its length, set by us
+export struct Loose { ClothFigures cloth;List<int> pos;List<int> tri;List<int> a;List<int> b;List<int> len;List<int> tie_a;List<int> tie_b;List<int> tie_len;List<int> pull;List<int> mass;
+    int corners(){return self.pos.len()/3;}
+    int milligrams(){int n=0;for(int i=0;i<self.mass.len();i+=1){n+=self.mass[i];}return n/1000;}
+    // Square millimetres of cloth.
+    int area(){int n=0;for(int t=0;t+2<self.tri.len();t+=3){n+=self.wide_(t);}return n/1024;}
+    // Twice a triangle's area over two: 1/1024 mm2.
+    int wide_(int t){int i=self.tri[t]*3;int j=self.tri[t+1]*3;int k=self.tri[t+2]*3;int ux=self.pos[j]-self.pos[i];int uy=self.pos[j+1]-self.pos[i+1];int uz=self.pos[j+2]-self.pos[i+2];int vx=self.pos[k]-self.pos[i];int vy=self.pos[k+1]-self.pos[i+1];int vz=self.pos[k+2]-self.pos[i+2];
+        int x=uy*vz-uz*vy;int y=uz*vx-ux*vz;int z=ux*vy-uy*vx;return loose_root_(x*x+y*y+z*z)/2;}
+    // Shares the weight out among the corners. made: what the making up adds, thousandths of the cloth's own weight.
+    void weigh(int made){int n=self.corners();List<int> m=new List<int>(n,0);for(int t=0;t+2<self.tri.len();t+=3){int w=self.wide_(t)*self.cloth.grams/1024/3;for(int q=0;q<3;q+=1){m[self.tri[t+q]]=m[self.tri[t+q]]+w;}}for(int i=0;i<n;i+=1){m[i]=m[i]*(1000+made)/1000;}self.mass=m;}
+    // And the strength of it among the threads.
+    void strengthen(){
+        // A thread stands for the strip of cloth beside it: in a sheet of even triangles, 0.87 of the strip's stiffness for each metre of width.
+        LooseEnds_ at_=loose_ends_(self.a.len());for(int e=0;e<self.a.len();e+=1){at_.put(self.a[e],self.b[e],e);}List<int> strip=new List<int>(self.a.len(),0);for(int t=0;t+2<self.tri.len();t+=3){int w=self.wide_(t);for(int q=0;q<3;q+=1){int e=at_.find(self.tri[t+q],self.tri[t+(q+1)%3]);if(e>=0){strip[e]=strip[e]+w;}}}
+        List<int> k=new List<int>();int firm=(self.cloth.firm+self.cloth.firm_across)/2;for(int e=0;e<self.a.len();e+=1){int l=self.len[e]/16;if(l<1){l=1;}k.push(strip[e]*2/l*firm/32*75/100);}self.pull=k;}
+}
+int loose_root_(int a){if(a<=0){return 0;}int r=1;while(r<2147483648&&r*r<a){r=r*2;}for(int i=0;i<8;i+=1){r=(r+a/r)/2;}return r;}
+struct LooseEnds_ { List<int> k;List<int> v;int mask;
+    int spot_(int a,int b){int lo=a;int hi=b;if(lo>hi){lo=b;hi=a;}int key=lo*16777216+hi+1;int s=(key*40503+lo*7919)&self.mask;while(self.k[s]!=0&&self.k[s]!=key){s=(s+1)&self.mask;}return s;}
+    void put(int a,int b,int v){int lo=a;int hi=b;if(lo>hi){lo=b;hi=a;}int s=self.spot_(a,b);self.k[s]=lo*16777216+hi+1;self.v[s]=v;}
+    int find(int a,int b){int s=self.spot_(a,b);if(self.k[s]==0){return -1;}return self.v[s];} }
+LooseEnds_ loose_ends_(int n){int s=1024;while(s<n*2){s=s*2;}return new LooseEnds_{k:new List<int>(s,0),v:new List<int>(s,0),mask:s-1};}
+export Loose empty_loose(ClothFigures c){return new Loose{cloth:c,pos:new List<int>(),tri:new List<int>(),a:new List<int>(),b:new List<int>(),len:new List<int>(),tie_a:new List<int>(),tie_b:new List<int>(),tie_len:new List<int>(),pull:new List<int>(),mass:new List<int>()};}
+// ---- fewer corners ----
+// Corners are chosen about so far apart, along the hems and edges first so that those keep their line, and every other corner goes to the nearest of them ALONG the cloth: two layers that lie together, as at a buttoned front, stay two.
+export Loose simpler(Loose g,int mm){int n=g.corners();int apart=mm*512;if(mm<3){return g;}
+    List<int> many=new List<int>(n+1,0);for(int e=0;e<g.a.len();e+=1){many[g.a[e]]=many[g.a[e]]+1;many[g.b[e]]=many[g.b[e]]+1;}List<int> from_=new List<int>(n+1,0);for(int i=0;i<n;i+=1){from_[i+1]=from_[i]+many[i];}List<int> next_=new List<int>(from_[n]+1,0);List<int> way=new List<int>(from_[n]+1,0);List<int> put=new List<int>(n+1,0);
+    for(int e=0;e<g.a.len();e+=1){int a=g.a[e];int b=g.b[e];next_[from_[a]+put[a]]=b;way[from_[a]+put[a]]=g.len[e];put[a]=put[a]+1;next_[from_[b]+put[b]]=a;way[from_[b]+put[b]]=g.len[e];put[b]=put[b]+1;}
+    LooseEnds_ side=loose_ends_(g.tri.len());for(int t=0;t+2<g.tri.len();t+=3){for(int q=0;q<3;q+=1){int a=g.tri[t+q];int b=g.tri[t+(q+1)%3];side.put(a,b,side.find(a,b)+2);}}List<bool> rim=new List<bool>(n,false);
+    for(int t=0;t+2<g.tri.len();t+=3){for(int q=0;q<3;q+=1){int a=g.tri[t+q];int b=g.tri[t+(q+1)%3];if(side.find(a,b)==1){rim[a]=true;rim[b]=true;}}}
+    int far_=1<<40;List<int> off=new List<int>(n,far_);List<int> of_=new List<int>(n,-1);List<int> kept=new List<int>();
+    for(int pass=0;pass<2;pass+=1){for(int i=0;i<n;i+=1){if((pass==0&&!rim[i])||off[i]<apart||many[i]==0){continue;}of_[i]=kept.len();off[i]=0;kept.push(i);
+        // From this one outward, wherever it is nearer than those chosen before it.
+        List<int> todo=new List<int>();todo.push(i);int at_=0;while(at_<todo.len()){int c=todo[at_];at_+=1;for(int k=from_[c];k<from_[c+1];k+=1){int d=next_[k];int l=off[c]+way[k];if(l<off[d]&&l<apart*2){off[d]=l;of_[d]=of_[i];todo.push(d);}}}}}
+    Loose o=empty_loose(g.cloth);for(int k=0;k<kept.len();k+=1){for(int q=0;q<3;q+=1){o.pos.push(g.pos[kept[k]*3+q]);}o.mass.push(0);}for(int i=0;i<n;i+=1){if(of_[i]>=0){o.mass[of_[i]]=o.mass[of_[i]]+g.mass[i];}}
+    // How much shorter or longer its threads are than they lie, round each corner: ribbing keeps its hold.
+    List<int> lies=new List<int>(kept.len(),0);List<int> is_=new List<int>(kept.len(),0);for(int e=0;e<g.a.len();e+=1){int k=of_[g.a[e]];if(k>=0){lies[k]=lies[k]+loose_apart_(g,g.a[e],g.b[e]);is_[k]=is_[k]+g.len[e];}}
+    LooseEnds_ had=loose_ends_(kept.len()*8);LooseEnds_ faces=loose_ends_(kept.len()*4);
+    for(int t=0;t+2<g.tri.len();t+=3){int a=of_[g.tri[t]];int b=of_[g.tri[t+1]];int c=of_[g.tri[t+2]];if(a<0||b<0||c<0||a==b||b==c||a==c){continue;}int lo=a;if(b<lo){lo=b;}if(c<lo){lo=c;}int hi=a;if(b>hi){hi=b;}if(c>hi){hi=c;}int key=(a+b+c-lo-hi)*262144+hi;if(faces.find(lo,key)>=0){continue;}faces.put(lo,key,1);o.tri.push(a);o.tri.push(b);o.tri.push(c);
+        for(int q=0;q<3;q+=1){int i=a;int j=b;if(q==1){i=b;j=c;}if(q==2){i=c;j=a;}if(had.find(i,j)>=0){continue;}had.put(i,j,1);int l=lies[i]+lies[j];if(l<1){l=1;}int len=loose_apart_(o,i,j)*((is_[i]+is_[j])*1000/l)/1000;if(len<16){len=16;}o.a.push(i);o.b.push(j);o.len.push(len);}}
+    LooseEnds_ tied=loose_ends_(g.tie_a.len()+16);for(int e=0;e<g.tie_a.len();e+=1){int i=of_[g.tie_a[e]];int j=of_[g.tie_b[e]];if(i<0||j<0||i==j||tied.find(i,j)>=0){continue;}tied.put(i,j,1);o.tie_a.push(i);o.tie_b.push(j);o.tie_len.push(loose_apart_(o,i,j));}
+    o.strengthen();return o;}
+// 1/512 mm, straight.
+int loose_apart_(Loose g,int i,int j){int x=g.pos[i*3]-g.pos[j*3];int y=g.pos[i*3+1]-g.pos[j*3+1];int z=g.pos[i*3+2]-g.pos[j*3+2];return loose_root_((x*x+y*y+z*z)*256);}
+// ---- the file ----
+// Least byte first. "KLG1"; the ten figures of ClothFigures, four bytes each; how many corners, triangles, threads and ties, four bytes each; the corners, three bytes to a number with 2^23 added; the triangles, three bytes to a corner;
+// then threads and ties: two corners of three bytes and a length of four; then what each corner weighs, four bytes.
+export const int LOOSE_MOST=8000000;            // bytes
+struct LooseLeaf_ { Tainted t;int at_;int next(int n){int v=0;for(int k=0;k<n;k+=1){v=v|(self.t.at(self.at_+k)<<(k*8));}self.at_+=n;return v;} }
+export Loose? loose_from(Tainted t){int all_=t.len();if(all_<60||all_>LOOSE_MOST){return none;}LooseLeaf_ r=new LooseLeaf_{t:t,at_:0};if(r.next(4)!=0x31474C4B){return none;}
+    List<int> f=new List<int>();for(int i=0;i<14;i+=1){int v=r.next(4);if(v>2000000000){return none;}f.push(v);}int n=f[10];int m=f[11];int e=f[12];int s=f[13];if(n>200000||m>400000||e>600000||s>100000||all_!=60+n*13+m*9+(e+s)*10){return none;}
+    Loose g=empty_loose(new ClothFigures{grams:f[0],firm:f[1],firm_across:f[2],skew:f[3],bend:f[4],bend_across:f[5],grip:f[6],thick:f[7],holds:f[8],most:f[9]});if(f[0]>5000||f[1]>1000000||f[2]>1000000){return none;}
+    for(int i=0;i<n*3;i+=1){g.pos.push(r.next(3)-8388608);}for(int i=0;i<m*3;i+=1){int v=r.next(3);if(v>=n){return none;}g.tri.push(v);}
+    for(int i=0;i<e+s;i+=1){int a=r.next(3);int b=r.next(3);int l=r.next(4);if(a>=n||b>=n||a==b||l>16777216){return none;}if(i<e){g.a.push(a);g.b.push(b);g.len.push(l);}else{g.tie_a.push(a);g.tie_b.push(b);g.tie_len.push(l);}}
+    for(int i=0;i<n;i+=1){int v=r.next(4);if(v>100000000){return none;}g.mass.push(v);}g.strengthen();return g;}
+struct LooseInk_ { StandardOutput to;string part;string bit;List<string> code;bool bad;
+    void many(int v,int n){for(int i=0;i<n;i+=1){self.bit+=self.code[(v>>(i*8))&255];}if(self.bit.len()>=48){self.part+=self.bit;self.bit="";if(self.part.len()>3000){self.send();}}}
+    void send(){self.part+=self.bit;self.bit="";if(self.part.len()>0){if(stdout_write(self.to,self.part)!=0){self.bad=true;}self.part="";}} }
+export bool send_loose(StandardOutput to,Loose g){LooseInk_ o=new LooseInk_{to:to,part:"",bit:"",code:new List<string>(),bad:false};for(int i=0;i<256;i+=1){o.code.push(char_str(i));}ClothFigures c=g.cloth;o.many(0x31474C4B,4);
+    o.many(c.grams,4);o.many(c.firm,4);o.many(c.firm_across,4);o.many(c.skew,4);o.many(c.bend,4);o.many(c.bend_across,4);o.many(c.grip,4);o.many(c.thick,4);o.many(c.holds,4);o.many(c.most,4);o.many(g.corners(),4);o.many(g.tri.len()/3,4);o.many(g.a.len(),4);o.many(g.tie_a.len(),4);
+    for(int i=0;i<g.pos.len();i+=1){o.many(g.pos[i]+8388608,3);}for(int i=0;i<g.tri.len();i+=1){o.many(g.tri[i],3);}for(int e=0;e<g.a.len();e+=1){o.many(g.a[e],3);o.many(g.b[e],3);o.many(g.len[e],4);}for(int e=0;e<g.tie_a.len();e+=1){o.many(g.tie_a[e],3);o.many(g.tie_b[e],3);o.many(g.tie_len[e],4);}for(int i=0;i<g.mass.len();i+=1){o.many(g.mass[i],4);}o.send();return !o.bad;}

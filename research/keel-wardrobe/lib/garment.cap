@@ -1,0 +1,34 @@
+// Keel wardrobe: garment. What every plain garment has in common, whatever kind it is.
+//
+//   PlainGarment g=polo();                                   from lib/shirts, trousers, skirts or jackets
+//   in_cloth(g,denim(),DENIM); coloured(g,0x203A5C,0xFFFFFF,0); shirt_undone(g,2); looser(g,4);
+//   Loose l=shirt_alone(g,size_named("M",false));           by itself, cut round a standard body of that size, which is then taken away
+//   Loose l=shirt_alone_for(g,b);                           by itself, cut to somebody
+//
+// SIZE. A letter stands for a standard adult: how tall and how heavy. A shoe goes by the length of the foot, a bra by band and cup, so a size has room for those as well. Cutting to a person needs no size.
+// The letters are ours, set by eye from what shops usually mean by them, and follow no maker's table.
+//
+// WOMEN always keep at least a bra and close shorts on under whatever they wear: the shared people come so, and nothing here takes either off.
+export struct GarmentSize { int tall;int kg;bool woman;int foot;int band;int cup; }       // mm, kg; foot: mm; band: mm round under the bust; cup: 0 A, 1 B and so on
+export GarmentSize garment_size(bool woman,int step){int k=m_clamp(step,-3,4);if(woman){return new GarmentSize{tall:1660+k*18,kg:64+k*8+m_max(k,0)*k,woman:true,foot:241+k*5,band:750+k*50,cup:1+m_max(k,0)/2};}return new GarmentSize{tall:1785+k*22,kg:79+k*10+m_max(k,0)*k,woman:false,foot:268+k*6,band:0,cup:0};}
+// XXS to XXXL; none for anything else.
+export GarmentSize? size_named(string s,bool woman){if(s=="XXS"){return garment_size(woman,-3);}if(s=="XS"){return garment_size(woman,-2);}if(s=="S"){return garment_size(woman,-1);}if(s=="M"){return garment_size(woman,0);}if(s=="L"){return garment_size(woman,1);}if(s=="XL"){return garment_size(woman,2);}if(s=="XXL"){return garment_size(woman,3);}if(s=="XXXL"){return garment_size(woman,4);}return none;}
+export Physique standing_in(GarmentSize s){Grown k=Grown.Man;if(s.woman){k=Grown.Woman;}return adult_of(k,s.tall,s.kg,35).trained(450);}
+// cut: for what is pulled on; front: for what opens down the front. paint, pattern: which cloth of the painter's it is drawn in, and how it is laid out. ink: up to three colours.
+export struct PlainGarment { string name;Fabric cloth;int paint;int pattern;List<int> ink;Pattern cut;ShirtCut? front;int open;int made;int most; }       // open: how many buttons are undone from the top, or how many mm a zip is down. made: what seams, hems, pockets, waistband and buttons add to its weight, thousandths. most: how far its threads may be drawn, thousandths
+export PlainGarment plain_garment(string name,Fabric cloth,int paint,Pattern cut){List<int> c=new List<int>();c.push(0xD8D6CE);c.push(0x2A3444);c.push(0x9A3B34);return new PlainGarment{name:name,cloth:cloth,paint:paint,pattern:0,ink:c,cut:cut,front:none,open:0,made:60,most:most_of(cloth)};}
+// How far a cloth may be drawn before it is held: a knit a long way, a woven cloth hardly at all. Set by us.
+export int most_of(Fabric f){if(f.firm<700){return 1350;}if(f.firm<4000){return 1120;}return 1040;}
+export void in_cloth(PlainGarment g,Fabric f,int paint){g.cloth=f;g.paint=paint;g.most=most_of(f);}
+export void coloured(PlainGarment g,int a,int b,int c){g.ink.clear();g.ink.push(a);g.ink.push(b);g.ink.push(c);}
+export void looser(PlainGarment g,int mm){g.cut.ease=m_clamp(g.cut.ease+mm,4,40);if(let w=g.front){w.ease=m_clamp(w.ease+mm,4,40);}}
+// The figures a physics program wants. Bending stiffness from Peirce's length: its cube, times the weight of the cloth.
+export ClothFigures figures_of(Fabric f,int most){return new ClothFigures{grams:f.grams,firm:f.firm,firm_across:f.firm_across,skew:f.skew,bend:stiffness_(f.stiff,f.grams),bend_across:stiffness_(f.stiff_across,f.grams),grip:f.grip,thick:f.thick,holds:f.holds,most:most};}
+int stiffness_(int tenths,int grams){return tenths*tenths*tenths*grams/1000*981/100000;}
+// Sides of the cut become threads; what else holds two corners together, a tie.
+export Loose loosened(PlainGarment w,List<int> x,List<int> tri,List<int> ea,List<int> eb,List<int> len,List<int> ties){Loose g=empty_loose(figures_of(w.cloth,w.most));Table_ side=pairs_(tri.len());for(int i=0;i<x.len();i+=1){g.pos.push(x[i]/PIN);}for(int i=0;i<tri.len();i+=1){g.tri.push(tri[i]);}
+    for(int t=0;t+2<tri.len();t+=3){for(int q=0;q<3;q+=1){int a=tri[t+q];int b=tri[t+(q+1)%3];side.put(m_min(a,b),m_max(a,b),1);}}
+    for(int e=0;e<ea.len();e+=1){int a=m_min(ea[e],eb[e]);int b=m_max(ea[e],eb[e]);if(side.find(a,b)==1){side.put(a,b,2);g.a.push(a);g.b.push(b);g.len.push(len[e]);}}
+    for(int k=0;k<ties.len();k+=1){int e=ties[k];g.tie_a.push(ea[e]);g.tie_b.push(eb[e]);g.tie_len.push(len[e]);}g.weigh(w.made);g.strengthen();return g;}
+// What is pulled on, by itself.
+export Loose pulled_alone(PlainGarment g,Physique b){Pattern p=g.cut;if(p.kind==Kind.Top||p.kind==Kind.Dress){p.neck=neck_for(b,p.ease,m_max(p.neck,6));}Sewn s=pulled_on(b,p);return loosened(g,s.x,s.cast.f.tri,s.ea,s.eb,s.len,new List<int>());}
