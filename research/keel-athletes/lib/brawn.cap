@@ -1,25 +1,27 @@
 // Keel athletes: brawn. What each muscle can do: how hard it pulls, how long it is, how quickly it shortens, and how far from each joint it passes.
 //
-//   List<Brawn> l=leg_brawn(b);                       a Physique; eight muscles, and both legs have the same.  l[LEG_HAMS]
+//   List<Brawn> l=leg_brawn(b);                       a Physique; nine muscles, and both legs have the same.  l[LEG_HAMS]
 //   l[LEG_HAMS].lever(AT_HIP,300)                     how far it passes from the hip, bent 30 degrees; 1/32 mm
 //   l[LEG_HAMS].long_at(300,150,0)                    from end to end, its tendon with it, with hip, knee and ankle so; 1/32 mm
 //   l[LEG_HAMS].held(1000,300,150,0)                  newtons on its tendon when nothing moves, at a full 1000 thousandths of effort
+//   arm_brawn(b,ARM_FORWARD)                          thirteen muscles of an arm, for lifting it forward; or ARM_SIDEWAYS, or ARM_ACROSS the chest.  l[ARM_BICEPS]
 //   strong_at(k), quick_at(v), taut_at(k)             what is left of a pull at a length and at a speed, and the pull of a slack muscle stretched, thousandths
 //
 // Angles are tenths of a degree from standing straight: the hip bent forward, the knee bent and the toes lifted are above nought. A lever above nought turns
 // its joint that way. Length is worked out from the lever and nothing else, so the two never disagree. Nothing here needs flesh, a face or cloth.
 //
 // Read from papers (README, "What a muscle can do"): size, fibres, slope and tendons, Rajagopal and others 2016, with the longer fibres and tendons of Lai and
-// others 2017; the lever of the seat 79 mm and of the hamstrings 61 mm, standing, the second greatest near 35 degrees, Nemeth and Ohlsen 1985; the kneecap's 47 mm at
+// others 2017; the lever of the seat 79 mm and of the hamstrings 61 mm, standing, the second greatest near 35 degrees, and of the inner thigh's great adductor
+// 15 mm, standing, and greatest at 75, Nemeth and Ohlsen 1985; the kneecap's 47 mm at
 // 25 degrees, Arnold and others 2010; the heel's 43 to 56 mm and the shin's 29 to 45 mm, at rest, Maganaris and others 2000 and Maganaris 2000; top speeds, Song and
 // Geyer 2015. Chosen here: every lever between and beyond those, the hip flexors', the calf's at the knee, the angles at which each is at its best length (so that
 // strength changes with angle as Anderson and others 2007 measured), and 35 newtons a square centimetre. The papers on models used 60, which their authors call high.
 // Not for medical use.
-export const int LEG_FLEXORS=0;export const int LEG_GLUTES=1;export const int LEG_HAMS=2;export const int LEG_RECTUS=3;export const int LEG_VASTI=4;export const int LEG_GASTROC=5;export const int LEG_SOLEUS=6;export const int LEG_SHIN=7;export const int LEG_MUSCLES=8;
+export const int LEG_FLEXORS=0;export const int LEG_GLUTES=1;export const int LEG_HAMS=2;export const int LEG_RECTUS=3;export const int LEG_VASTI=4;export const int LEG_GASTROC=5;export const int LEG_SOLEUS=6;export const int LEG_SHIN=7;export const int LEG_ADDUCTOR=8;export const int LEG_MUSCLES=9;
 export const int AT_HIP=0;export const int AT_KNEE=1;export const int AT_ANKLE=2;export const int LEG_JOINTS=3;
 const int LEAN_THEN_=61000;const int TALL_THEN_=1700;const int LEGS_THEN_=522;       // the body those figures are for: 75 kg and 1700 mm, taken here to be 61 kg lean
 const int PULLS_AT_=35;const int PULLED_AT_=60;                      // newtons a square centimetre
-const int GIVES_=49;                                                  // how much a tendon stretches at a full pull, thousandths
+const int BRAWN_GIVES_=49;                                                  // how much a tendon stretches at a full pull, thousandths
 const List<int> FROM_=from_();List<int> from_(){return six_(-300,0,-600,300,300,150);}          // the first angle in a list of levers, and the step to the next, for each joint
 export struct Brawn { int most;int best;int slack;int quick;int slope;      // newtons; best length of its fibres and its tendon when slack, 1/32 mm; top speed, fibre lengths a second; what its slope leaves of its pull, thousandths
     List<List<int>> arm;List<int> prime;                               // levers, tenths of a millimetre; the angles at which, pulling hard, its fibres are at their best length
@@ -29,12 +31,14 @@ export struct Brawn { int most;int best;int slack;int quick;int slope;      // n
     int swept_(int joint,int angle){List<int> l=self.arm[joint];if(l.len()==0){return 0;}int u=angle-FROM_[joint];if(u<=0){return l[0]*u;}int step=FROM_[joint+3];int sum=0;for(int i=0;i<l.len()-1;i+=1){int w=m_min(u,step);sum+=l[i]*w+(l[i+1]-l[i])*w*w/(2*step);u-=w;if(u<=0){return sum;}}return sum+l[l.len()-1]*u;}
     // How much shorter it is than at its prime, 1/32 mm.
     int drawn_in(int hip,int knee,int ankle){int s=self.swept_(AT_HIP,hip)-self.swept_(AT_HIP,self.prime[0])+self.swept_(AT_KNEE,knee)-self.swept_(AT_KNEE,self.prime[1])+self.swept_(AT_ANKLE,ankle)-self.swept_(AT_ANKLE,self.prime[2]);return s*174533/1000*PER_MM*self.size/1000000000;}
-    int long_at(int hip,int knee,int ankle){return self.slack*(1000+GIVES_)/1000+self.best*self.slope/1000-self.drawn_in(hip,knee,ankle);}
+    int long_at(int hip,int knee,int ankle){return self.slack*(1000+BRAWN_GIVES_)/1000+self.best*self.slope/1000-self.drawn_in(hip,knee,ankle);}
     // Thousandths of its best length that its fibres are at when nothing moves: what they pull with and what stretches the tendon are then the same.
     int fibre_at(int effort,int hip,int knee,int ankle){int all_=self.long_at(hip,knee,ankle);int low=0;int high=2000;while(high-low>1){int k=(low+high)/2;if(self.tendon_(all_,k)>(strong_at(k)*m_clamp(effort,0,1000)/1000+taut_at(k))*self.slope/1000){low=k;}else{high=k;}}return low;}
     int tendon_(int all_,int k){return tendon_at((all_-self.best*k/1000*self.slope/1000-self.slack)*1000000/self.slack);}
     // What its own work adds, without what a stretched muscle pulls by itself.
     int held(int effort,int hip,int knee,int ankle){return self.most*(strong_at(self.fibre_at(effort,hip,knee,ankle))*m_clamp(effort,0,1000)/1000)/1000*self.slope/1000;}
+    // All that is on its tendon: that, and what it pulls because it is stretched, which costs no effort. Low in a squat the seat has a good deal of this.
+    int borne(int effort,int hip,int knee,int ankle){int k=self.fibre_at(effort,hip,knee,ankle);return self.most*(strong_at(k)*m_clamp(effort,0,1000)/1000+taut_at(k))/1000*self.slope/1000;}
 }
 // How hard muscle can pull at a length, thousandths of each: most at its best length, a twentieth at 65 parts in 100 from it. One fibre falls off sooner, at 56; the
 // fibres of a whole muscle are not all alike (Rajagopal and others widen theirs too), and at 65 the hip keeps its strength over as many degrees as measured people's.
@@ -44,8 +48,8 @@ export int strong_at(int k){int d=m_abs(k-1000);int i=d/50;if(i>=20){return 0;}r
 export int taut_at(int k){int d=m_clamp(k-1000,0,1200);return d*d/360;}
 // Shortening, a muscle pulls less, and nothing at its top speed; made to lengthen it pulls up to half as hard again (Geyer and others 2003, as Schumacher and Seyfarth 2017 give it). `v` is thousandths of that speed, above nought when it shortens.
 export int quick_at(int v){v=m_clamp(v,-1000,1000);if(v>=0){return (1000-v)*1000/(1000+5*v);}return 1500-(1000+v)*5000/(10000-378*v);}
-// What a tendon pulls when stretched by so many millionths, thousandths of its muscle's most: gently at first, and as hard as the muscle can at GIVES_.
-export int tendon_at(int by){if(by<=0){return 0;}int k=m_min(by/GIVES_,3000);return (k*300+k*k/1000*700)/1000;}
+// What a tendon pulls when stretched by so many millionths, thousandths of its muscle's most: gently at first, and as hard as the muscle can at BRAWN_GIVES_.
+export int tendon_at(int by){if(by<=0){return 0;}int k=m_min(by/BRAWN_GIVES_,3000);return (k*300+k*k/1000*700)/1000;}
 // So much of somebody is not fat, grams: the line lib/build sets weight and muscle by.
 export int lean_grams(Physique b){int l=165+95*m_clamp(b.muscle,0,1000)/1000;if(b.woman){l=155+78*m_clamp(b.muscle,0,1000)/1000;}return m_min(l*(b.tall*b.tall/10000),b.weight*940);}
 Brawn brawn_(Physique b,int newtons,int fibre,int tendon,int quick,int slope,int share,List<int> prime){int size=b.tall*b.legs/LEGS_THEN_*1000/TALL_THEN_;int s=share_of(b,share);
@@ -56,13 +60,49 @@ List<int> angles_(int a,int c,int d){List<int> l=new List<int>();l.push(a);l.pus
 export List<Brawn> leg_brawn(Physique b){List<Brawn> l=new List<Brawn>();List<int> cap_=six_(-430,-470,-420,-340,-270,-220);List<int> heel=six_(-500,-540,-560,-520,-480,-430);heel.push(-370);
     // newtons at 60 a square centimetre, fibres and tendon in tenths of a millimetre, top speed, slope, whose share; and the angles of its prime
     Brawn m=brawn_(b,3776,1097,1000,12,977,M_THIGHS,angles_(300,0,0));m.arm[AT_HIP]=six_(300,380,440,450,400,320);l.push(m);          // iliacus and psoas, with the long adductor and the tensor of the thigh's sheath, which help
-    m=brawn_(b,3338,1570,1000,12,934,M_GLUTES,angles_(300,0,0));m.arm[AT_HIP]=six_(-800,-790,-700,-550,-380,-250);l.push(m);
+    m=brawn_(b,3338,1570,1000,12,934,M_GLUTES,angles_(300,0,0));m.arm[AT_HIP]=six_(-800,-790,-640,-450,-320,-270);l.push(m);
     m=brawn_(b,4105,1050,3190,12,974,M_HAMS,angles_(700,0,0));m.arm[AT_HIP]=six_(-480,-610,-670,-630,-520,-380);m.arm[AT_KNEE]=six_(220,290,320,320,270,200);l.push(m);
     m=brawn_(b,2192,760,4500,12,977,M_THIGHS,angles_(100,550,0));m.arm[AT_HIP]=six_(340,400,440,420,340,240);m.arm[AT_KNEE]=cap_;l.push(m);
     m=brawn_(b,9594,1150,2140,12,964,M_THIGHS,angles_(0,700,0));m.arm[AT_KNEE]=cap_;l.push(m);
     m=brawn_(b,4691,624,3830,12,984,M_CALVES,angles_(0,150,100));m.arm[AT_KNEE]=six_(170,200,210,200,180,160);m.arm[AT_ANKLE]=heel;l.push(m);
     m=brawn_(b,6195,440,2810,6,928,M_CALVES,angles_(0,0,200));m.arm[AT_ANKLE]=heel;l.push(m);
     m=brawn_(b,2116,690,2890,12,980,M_CALVES,angles_(0,0,0));List<int> shin=six_(240,260,290,330,390,450);shin.push(460);m.arm[AT_ANKLE]=shin;l.push(m);          // the shin's front, with the long toe lifters
+    // The great adductor: four fifths of 2388 N, the rest being fibres that run across and mostly close the thighs (Takahashi and others 2025). It runs straight from the seat bone to the thigh, so its lever goes as the sine of the angle: 15 mm standing and most at 75 degrees make that most 58 mm.
+    m=brawn_(b,1910,1665,1510,12,984,M_THIGHS,angles_(950,0,0));m.arm[AT_HIP]=six_(150,-150,-410,-560,-560,-410);l.push(m);
     return l;}
 // The most the leg can turn a joint one way (1) or the other (-1) when nothing moves, newton metres.
-export int turns_at(List<Brawn> l,int joint,int way,int hip,int knee,int ankle){int a=hip;if(joint==AT_KNEE){a=knee;}if(joint==AT_ANKLE){a=ankle;}int sum=0;for(int i=0;i<l.len();i+=1){int r=l[i].lever(joint,a)*way;if(r>0){sum+=l[i].held(1000,hip,knee,ankle)*r/PER_MM;}}return sum/1000;}
+export int joint_turns_at(List<Brawn> l,int joint,int way,int hip,int knee,int ankle){int a=hip;if(joint==AT_KNEE){a=knee;}if(joint==AT_ANKLE){a=ankle;}int sum=0;for(int i=0;i<l.len();i+=1){int r=l[i].lever(joint,a)*way;if(r>0){sum+=l[i].held(1000,hip,knee,ankle)*r/PER_MM;}}return sum/1000;}
+// ---- the arm. A shoulder turns every way, and a muscle passes it differently in each, so a table of levers is for one of three movements, with the
+// shoulder's angle in the place of the hip's and the elbow's in the knee's: held(effort,shoulder,elbow,0). Nought is the arm hanging, and 900 level: forward; out
+// to the side; or, for ARM_ACROSS, held level, from straight out at the side (0) round to straight ahead (900). The elbow bends above nought.
+//
+// Forces, fibres, tendons and slopes: Saul and others 2015, whose forces were fitted to young adults' measured strength. Levers forward and sideways: the
+// greatest and least of each and the angles of those, Ackland and others 2008; the elbow's greatest levers and their mean from 20 to 120 degrees, Murray and others 2000. Chosen here: the levers
+// between, all of those across the chest (from where the muscles are fastened), those of the biceps and triceps at the shoulder, and the angles of each one's best length.
+export const int ARM_FORWARD=0;export const int ARM_SIDEWAYS=1;export const int ARM_ACROSS=2;export const int AT_SHOULDER=0;export const int AT_ELBOW=1;
+export const int ARM_FRONT=0;export const int ARM_SIDE=1;export const int ARM_BACK=2;export const int ARM_CHEST_HIGH=3;export const int ARM_CHEST=4;export const int ARM_LATS=5;export const int ARM_TERES=6;export const int ARM_CUFF=7;
+export const int ARM_BICEPS=8;export const int ARM_BRACHIALIS=9;export const int ARM_BRACHIORADIALIS=10;export const int ARM_TRICEPS_LONG=11;export const int ARM_TRICEPS=12;export const int ARM_MUSCLES=13;
+List<int> seven_(int a,int b,int c,int d,int e,int f,int g){List<int> l=six_(a,b,c,d,e,f);l.push(g);return l;}
+// The shoulder's levers, tenths of a millimetre, from -30 degrees by thirties to 150, for the three movements.
+List<int> passes_(int way,List<int> on,List<int> out,List<int> over){if(way==ARM_FORWARD){return on;}if(way==ARM_SIDEWAYS){return out;}return over;}
+int by_way_(int way,int on,int out,int over){if(way==ARM_FORWARD){return on;}if(way==ARM_SIDEWAYS){return out;}return over;}
+// Its force was fitted to people as strong as they are, so it is not taken down again as a leg's is. A woman has less of her muscle in her arms: her elbow's benders are 59 parts in
+// 100 of a man's across and her knee's straighteners 75 (Miller and others 1993), so her arms get 787 thousandths of what so much muscle gives a man's.
+Brawn arm_one_(Physique b,int newtons,int fibre,int tendon,int slope,int share,int shoulder,int elbow,List<int> passes){int size=b.tall*1000/TALL_THEN_;int s=share_of(b,share);if(b.woman){newtons=newtons*787/1000;}List<List<int>> l=new List<List<int>>();l.push(passes);l.push(new List<int>());l.push(new List<int>());
+    return new Brawn{most:newtons*(lean_grams(b)*1000/LEAN_THEN_)/size*s/1000*s/1000,best:fibre*PER_MM/10*size/1000,slack:m_max(tendon,40)*PER_MM/10*size/1000,quick:10,slope:slope,arm:l,prime:angles_(shoulder,elbow,0),size:size};}
+export List<Brawn> arm_brawn(Physique b,int way){List<Brawn> l=new List<Brawn>();
+    l.push(arm_one_(b,1219,980,970,927,M_SHOULDERS,by_way_(way,600,600,300),0,passes_(way,seven_(80,120,200,280,350,400,400),seven_(0,20,80,160,240,302,310),seven_(150,180,220,260,280,280,260))));
+    l.push(arm_one_(b,1104,1080,1100,966,M_SHOULDERS,by_way_(way,600,300,0),0,passes_(way,seven_(0,0,40,80,110,122,120),seven_(50,83,180,260,291,270,250),seven_(-50,-30,0,30,50,50,50))));
+    l.push(arm_one_(b,202,1370,380,951,M_SHOULDERS,by_way_(way,300,300,300),0,passes_(way,seven_(-250,-290,-330,-300,-230,-163,-120),seven_(-150,-155,-130,-90,-40,20,30),seven_(-300,-330,-350,-330,-300,-250,-200))));
+    l.push(arm_one_(b,444,1440,30,956,M_CHEST,by_way_(way,600,600,300),0,passes_(way,seven_(40,96,300,520,500,360,250),seven_(-30,-30,0,30,70,112,110),seven_(220,260,360,450,500,500,480))));
+    l.push(arm_one_(b,1156,1380,1100,903,M_CHEST,by_way_(way,600,600,300),0,passes_(way,seven_(0,30,80,60,0,-20,-20),seven_(-250,-270,-325,-335,-270,-170,-120),seven_(220,260,360,450,500,500,480))));
+    l.push(arm_one_(b,797,2530,1460,929,M_BACK,by_way_(way,600,600,300),0,passes_(way,seven_(-90,-110,-125,-125,-60,-15,-10),seven_(-90,-90,-190,-350,-330,-200,-130),seven_(-60,-80,-100,-100,-80,-60,-50))));
+    l.push(arm_one_(b,144,1620,200,961,M_BACK,by_way_(way,450,450,300),0,passes_(way,seven_(-350,-420,-500,-543,-400,-197,-150),seven_(-100,-110,-220,-380,-455,-350,-250),seven_(-60,-80,-100,-100,-80,-60,-50))));
+    l.push(arm_one_(b,499,680,400,993,M_SHOULDERS,by_way_(way,300,300,0),0,passes_(way,seven_(420,418,330,220,100,6,0),seven_(230,230,220,180,110,56,40),seven_(0,0,0,0,0,0,0))));
+    // over the elbow: the first and last of these over the shoulder too
+    Brawn m=arm_one_(b,842,1220,2480,1000,M_BICEPS,0,500,passes_(way,seven_(100,130,160,180,170,140,100),seven_(30,50,60,60,60,60,60),seven_(60,90,120,150,150,140,120)));m.arm[AT_ELBOW]=six_(200,290,400,470,390,250);l.push(m);
+    m=arm_one_(b,1177,860,540,1000,M_BICEPS,0,500,seven_(0,0,0,0,0,0,0));m.arm[AT_ELBOW]=six_(100,160,220,260,220,150);l.push(m);
+    m=arm_one_(b,276,1730,1330,1000,M_FOREARMS,0,500,seven_(0,0,0,0,0,0,0));m.arm[AT_ELBOW]=six_(220,360,540,690,770,680);l.push(m);
+    m=arm_one_(b,772,1340,1430,978,M_TRICEPS,0,700,passes_(way,seven_(-220,-240,-240,-210,-160,-100,-60),seven_(-100,-120,-140,-150,-140,-110,-80),seven_(0,0,0,0,0,0,0)));m.arm[AT_ELBOW]=six_(-210,-230,-220,-190,-170,-160);l.push(m);
+    m=arm_one_(b,1435,1140,950,988,M_TRICEPS,0,700,seven_(0,0,0,0,0,0,0));m.arm[AT_ELBOW]=six_(-210,-230,-220,-190,-170,-160);l.push(m);
+    return l;}

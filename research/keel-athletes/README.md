@@ -118,7 +118,7 @@ int pa=l.blows(3200,240);      // an instrument: wants 3200 Pa in the mouth whil
 l.gulps(1800,1);               // a quick breath in through the mouth
 ```
 
-`at_pose`, `at_rig` and `settled_at` read `a.lungs` by themselves. The breastbone goes forward and up, the low ribs out to the side and the belly forward; women use the ribs more and the belly less. Sizes follow height, sex and age. `lib/lungs` needs no body: `$AIR` in `sources.sh` is all of it. How hard somebody can blow falls as their lungs empty, and `effort` says what muscle must add to the spring of the chest: full lungs have to be held back, and nearly empty ones pushed. When an athlete breathes, and how that powers a move, is for `training/`; here there is only a quiet breath.
+`at_pose`, `at_rig` and `settled_at` read `a.lungs` by themselves. The breastbone goes forward and up, the low ribs out to the side and the belly forward; women use the ribs more and the belly less. A deep breath also straightens the upper back and lifts the shoulders and head, and a hard breath out rounds it, 15.9 degrees and 13 mm between the two, as X-rays of 40 adults show ([Burgos and others 2021](https://doi.org/10.3389/fmed.2021.699357)); in quiet breathing the back keeps still. A shirt follows the breath. Sizes follow height, sex and age. `lib/lungs` needs no body: `$AIR` in `sources.sh` is all of it. How hard somebody can blow falls as their lungs empty, and `effort` says what muscle must add to the spring of the chest: full lungs have to be held back, and nearly empty ones pushed. When an athlete breathes, and how that powers a move, is for `training/`; here there is only a quiet breath.
 
 ## Made once, then carried
 
@@ -232,7 +232,7 @@ a.looks_to(60,5,0,400);                                  // or all of it at once
 
 ### What a muscle can do
 
-`lib/brawn` gives each muscle of the leg its strength, for whoever makes movement out of muscles. `leg_brawn(b)` takes a `Physique` and gives eight: hip flexors, glutes, hamstrings, rectus femoris, vasti, gastrocnemius, soleus and the shin's front. Each has its greatest force in newtons, the length of its fibres and tendon, its top speed, and its lever at hip, knee and ankle at any angle. How long it is comes from the levers, so the two never disagree. `strong_at`, `quick_at`, `taut_at` and `tendon_at` say how a pull changes with length, speed and stretch. It draws nothing and needs no flesh.
+`lib/brawn` gives each muscle of the leg and arm its strength, for whoever makes movement out of muscles. `leg_brawn(b)` takes a `Physique` and gives nine: hip flexors, glutes, hamstrings, rectus femoris, vasti, gastrocnemius, soleus, the shin's front and the great adductor of the inner thigh. `arm_brawn(b,way)` gives thirteen of the arm, for lifting it forward, lifting it sideways, or bringing it across the chest: three parts of the deltoid, two of the chest, lats, teres major, supraspinatus, biceps, brachialis, brachioradialis and two of the triceps. Each has its greatest force in newtons, the length of its fibres and tendon, its top speed, and its lever at hip, knee and ankle at any angle. How long it is comes from the levers, so the two never disagree. `strong_at`, `quick_at`, `taut_at` and `tendon_at` say how a pull changes with length, speed and stretch. `held` is what a muscle's own work puts on its tendon, and `borne` adds what it pulls because it is stretched, which matters low in a squat. It draws nothing and needs no flesh.
 
 A person's own figures come from how much of them is not fat, how tall they are, how long their legs are, and the share each muscle has of them. Fat adds nothing.
 
@@ -241,13 +241,22 @@ A person's own figures come from how much of them is not fat, how tall they are,
 | Size, slope, fibres and tendons | A model of the leg made from scans of 24 young adults and 21 dissections ([Rajagopal and others 2016](https://doi.org/10.1109/TBME.2016.2586891)), with fibres and tendons lengthened as [Lai and others 2017](https://doi.org/10.1007/s10439-017-1920-7) found bent knees need |
 | Force for each square centimetre | 35 N, ours. That model uses 60, which its authors call high; 11 to 47 had been reported ([Arnold and others 2010](https://doi.org/10.1007/s10439-009-9852-5)). At 35 people are about as strong as people measured |
 | Glutes 79 mm and hamstrings 61 mm behind the hip, standing | [Nemeth and Ohlsen 1985](https://doi.org/10.1016/0021-9290%2885%2990005-3) (not read in full) |
+| Great adductor 15 mm behind the hip, standing, and most at 75 degrees. A straight muscle's lever goes as a sine, so those two make its most 58 mm. The glutes' falls as the hip bends | Nemeth and Ohlsen 1985 |
+| Four fifths of the great adductor straightens the hip | [Takahashi and others 2025](https://doi.org/10.1152/japplphysiol.00600.2024) (not read in full) |
 | Kneecap, 47 mm at 25 degrees | Arnold and others 2010 |
 | Heel 43 to 56 mm, shin 29 to 45 mm, at rest | [Maganaris and others 2000](https://doi.org/10.1007/s004210000247), [Maganaris 2000](https://doi.org/10.1016/s0021-9290%2899%2900188-8) (neither read in full). A hard pull lifts both tendons a further 1 to 1.5 cm away, which is not in here |
 | Top speeds, 12 fibre lengths a second and 6 for the soleus | [Song and Geyer 2015](https://doi.org/10.1113/JP270228), its table only (not read in full) |
 | How pull falls with speed | Geyer and others 2003, as given by [Schumacher and Seyfarth 2017](https://doi.org/10.3389/fncom.2017.00108) (not read in full) |
 | The levers between and beyond those, the hip flexors', and the calf's at the knee; the angles at which each is at its best length; how soon a pull falls off with length | Ours, set so that strength changes with angle as [Anderson and others 2007](https://doi.org/10.1016/j.jbiomech.2007.03.022) measured |
+| The arm's forces, fibres, tendons and slopes | [Saul and others 2015](https://doi.org/10.1080/10255842.2014.916698), whose forces were fitted to people's measured strength |
+| The shoulder's greatest and least levers and their angles, forward and sideways | Eight arms, [Ackland and others 2008](https://doi.org/10.1111/j.1469-7580.2008.00965.x) |
+| The elbow's greatest levers (biceps 47 mm, brachialis 26, brachioradialis 77, triceps 23) and their means | Ten arms, [Murray and others 2000](https://doi.org/10.1016/s0021-9290%2800%2900051-8) |
+| A woman's arms have less of her muscle than a man's have of his | [Miller and others 1993](https://doi.org/10.1007/BF00235103) (not read in full) |
+| All levers across the chest, the biceps' and triceps' at the shoulder, those between the measured angles, and the angles at which each is at its best length | Ours. The chest has the greatest lever across, as [Kuechle and others 1997](https://doi.org/10.1016/s1058-2746%2897%2970049-1) found (not read in full), but no figure was found to hold it to |
 
-According to PubMed, where these papers were found.
+How strong the arm comes out, beside people measured: the elbow, against 30 men and 24 women ([Frey-Law and others 2012](https://doi.org/10.1123/jab.28.6.726)), 41 to 84 newton metres where men have 45 to 63, and 25 to 51 where women have 25 to 32, so the elbow's benders are up to six tenths too strong half bent; the arm lifted forward, against 14 men ([Aronis and others 2026](https://doi.org/10.3390/jfmk11010020)), 41 to 97 where they have 52 to 77; pulled back, 44 where circus acrobats had 54 ([Huberman and others 2020](https://doi.org/10.21091/mppa.2020.3025), as [Kritzer and others 2024](https://doi.org/10.7717/peerj.16968) give it); pulled down to the side, 69 where ten people had 68 ([Holzbaur and others 2007](https://doi.org/10.1016/j.jbiomech.2006.11.013), not read in full).
+
+According to PubMed, where most of these papers were found.
 
 ## Rules kept
 
@@ -326,14 +335,14 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Three hundred on paper | Fat from the least a woman player is given to twice the average; fewer than one in sixteen at the least |
 | Against a ballerina | Thigh, hips and arm all much rounder |
 
-`programs/breath_checks` has 28 and `programs/lung_checks` 21 on breathing:
+`programs/breath_checks` has 36 and `programs/lung_checks` 21 on breathing:
 
 | What | Result |
 |---|---|
 | Lungs of a man and a woman of 25 and a man of 55, full, at rest and emptied | Within one standard deviation of 5,371 Austrians |
 | Breathing in for ever, or blowing till nothing comes | Stops at what there is room for, and at what was there |
 | At rest | 15 breaths a minute, 0.6 litres each |
-| From emptied to full, round the end of the breastbone and under the arms | A man widens 82 and 65 mm (measured 71 and 59, spread 19); a woman 71 and 38 (57 and 45, spread 16) |
+| From emptied to full, round the end of the breastbone and under the arms | A man widens 65 and 49 mm (measured 71 and 59, spread 19); a woman 60 and 40 (57 and 45, spread 16) |
 | The room the body takes up | Grows by what was breathed in and shrinks by what was breathed out, to within a tenth |
 | Carried by their bones, full and emptied | The skin of the trunk within 0.9 mm of the clay; 7.5 and 3.8 if it did not breathe |
 | The hardest a man and a woman blow and draw, at nine fillings | Within 12 percent of 48 adults measured, and within 20 for drawing with nearly full lungs |
@@ -361,18 +370,18 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Carried by their bones | Nearer the clay with the bulge than without: calves on the toes, bent arms, thighs sitting, legs running; most in the calves |
 | A heavy woman jolted, then left alone | Her belly drops and swings, her head does not give, and within two and a half seconds she is still |
 
-`programs/brawn_checks` has 32 on what each muscle of the leg can do. A man of 1748 mm and 73 kg and a woman of 1606 mm and 62 kg, both 20, turn each joint as hard as they can at four angles. The people measured are the mean of men and women of 18 to 25 (Anderson and others 2007):
+`programs/brawn_checks` has 43 on what each muscle of the leg and arm can do. A man of 1748 mm and 73 kg and a woman of 1606 mm and 62 kg, both 20, turn each joint as hard as they can at four angles. The people measured are the mean of men and women of 18 to 25 (Anderson and others 2007):
 
 | Joint | Here, beside people measured |
 |---|---|
-| Hip, leg back | 71 to 121 parts in 100 |
+| Hip, leg back | 93 to 144 parts in 100 |
 | Hip, leg forward | 64 to 86 |
 | Knee straightened | 121 to 177; strongest at the right angle, too strong when nearly straight |
 | Knee bent | 89 to 121 |
 | Toes up | 122 to 158 |
 | Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
 
-1,038 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,057 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
