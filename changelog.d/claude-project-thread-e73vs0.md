@@ -31,3 +31,6 @@
 - Keel athletes: a knee that a game bends backwards is now put right by `lib/doable.cap`, bent the same amount the way knees go (found by the basketball work).
 - Keel athletes: walking made by the muscles (`lib/stride.cap`, `lib/walked.cap`). A body falls, swings and is stopped by the floor, and nothing but the nine muscles of each leg moves it, no stronger than that
   person's. Each person walks their own way, their hips and ankles within a few degrees of measured people of their sex, age and build; `treads_of` puts it on any path. Games that go on using `treads` are unchanged.
+- Keel athletes: training drills for every sport to load (`lib/drills.cap`): ten courses with witches hats, or a sport's own. A session says how long somebody took and lists whatever they did that no body can.
+  What the drills turned up is mended for everybody: going sideways or turning back, one leg closes up to the other and no longer goes through it; the turn starts before the foot that makes it is down; a course can ask for the
+  front to be kept one way, and going over a mark and back costs what a stop costs; and somebody getting up brings a knee through between their arms.
