@@ -1,106 +1,968 @@
-// Keel wardrobe: hats. A cap with a peak, a bucket hat and a wide sun hat, to go on anybody of research/keel-athletes. Plain cuts that belong to nobody.
+// Keel wardrobe: hats, sewn as real ones are. Caps of panels with a stitched peak, a bucket hat, a sun hat and a felt hat, to go on anybody of research/keel-athletes. Plain cuts that belong to nobody.
 //
-//   c.stand(hat_on(a,kit,CAP));          a must have been entered: a hat is cut from the head as it stands. kit: its cloth, from paints
+//   c.stand(hat_on(a,kit,CAP));                                  a must have been entered: a hat is made to the head as it stands. kit: its cloth, from paints
+//   c.stand(hat_worn(a,hat_cut(TRUCKER),hat_cloths(k,p,t)));     the crown of one cloth, the peak of another, and the button, eyelets and thread of a third
+//   hair=beneath_hat(hair,a,hat_cut(TRUCKER));                   that hair without what would come through the hat: what lies inside the crown stays, and shows in the opening at the back
 //
-// The knitted hat is still in research/keel-modern/lib/wardrobe (beanie_on). Which hair a hat covers: below_hat, in the same place.
-// The crown and brim began as those of the crowd's own hats, research/keel-athletes/crowd/lib/flock.
-export const int CAP = 2; export const int SUN_HAT = 3; export const int BUCKET = 4;
-export Carved hat_on(Athlete a, int kit, int which) {
+// Sizes. A tall cap measured by its maker (sanmar.com/p/72788, read 26 December 2026) has a peak 70 mm long, 171 mm from the button down to it, and two front panels 187 mm across; bucket hats (sanmar.com 38788, 38789
+// and 7677) have brims of 51 to 60 mm. Where no maker gave a figure (the opening, the strap, the sweatband, the board in the peak, the sun hat's and the felt hat's brims) it is by eye.
+// The knitted hat is still in research/keel-modern/lib/wardrobe (beanie_on).
+export const int CAP = 2;               // six panels that stand up, a curved peak
+export const int SUN_HAT = 3;
+export const int BUCKET = 4;
+export const int FLAT_PEAK = 5;         // tall, six panels, a flat peak, a strap of snaps
+export const int SOFT_CAP = 6;          // low and unstiffened, washed, a well bent peak, a cloth strap and buckle
+export const int TRUCKER = 7;           // one broad stiff front panel and four behind, usually of mesh
+export const int FELT_HAT = 8;          // a pinched crown, a ribbon and a snapped brim
+export const int HATS_ = 9;
+
+// How a hat is cut: millimetres, and thousandths where it says so.
+export struct HatCut {
+    int kind;
+    int tall;           // from its edge to the top
+    int square;         // hundredths: how square its front stands; 200 is a plain oval
+    int behind;         // the same for its back
+    int low;            // how far below the usual line it is pulled down
+    List<int> seams;    // where the panels meet, degrees from the front
+    int limp;           // thousandths: how much the cloth sags and creases
+    int peak;           // how long the peak is, 0 for none
+    int bend;           // how far its corners hang below its middle
+    int dip;            // thousandths: how steeply it slopes down
+    int brim;           // how wide the brim is, 0 for none
+    int fall;           // degrees below level
+    int apart;          // between rows of stitches on a peak or brim, 0 for none
+    int gap;            // how wide the opening at the back is, 0 for none
+}
+export struct HatCloths {
+    int crown;
+    int peak;
+    int trim;           // button, eyelets, thread, ribbon
+    int back;           // the panels behind the front ones
+}
+export HatCloths hat_cloths(int crown, int peak, int trim) { return new HatCloths{crown: crown, peak: peak, trim: trim, back: crown}; }
+export HatCut hat_cut(int kind) {
+    List<int> six = hat_list_("0 60 120 180 240 300");
+    HatCut c = new HatCut{kind: kind, tall: 103, square: 245, behind: 215, low: 12, seams: six, limp: 160, peak: 70, bend: 24, dip: 300, brim: 0, fall: 0, apart: 6, gap: 74};
+    if (kind == FLAT_PEAK) {
+        c.tall = 111;
+        c.square = 285;
+        c.behind = 235;
+        c.limp = 60;
+        c.bend = 5;
+        c.dip = 170;
+    }
+    if (kind == SOFT_CAP) {
+        c.tall = 93;
+        c.square = 215;
+        c.behind = 205;
+        c.limp = 700;
+        c.bend = 32;
+        c.dip = 380;
+    }
+    if (kind == TRUCKER) {
+        c.tall = 112;
+        c.square = 280;
+        c.behind = 220;
+        c.seams = hat_list_("40 110 180 250 320");
+        c.limp = 80;
+        c.bend = 14;
+        c.dip = 240;
+    }
+    if (kind == BUCKET || kind == SUN_HAT || kind == FELT_HAT) {
+        c.peak = 0;
+        c.gap = 0;
+        c.seams = hat_list_("90 270");
+        c.low = 18;
+        c.tall = 94;
+        c.square = 640;
+        c.behind = 640;
+        c.limp = 800;
+        c.brim = 57;
+        c.fall = 52;
+        c.apart = 7;
+    }
+    if (kind == SUN_HAT) {
+        c.square = 480;
+        c.behind = 480;
+        c.limp = 420;
+        c.brim = 92;
+        c.fall = 17;
+    }
+    if (kind == FELT_HAT) {
+        c.tall = 112;
+        c.square = 330;
+        c.behind = 330;
+        c.limp = 90;
+        c.brim = 66;
+        c.fall = 4;
+        c.apart = 0;
+        c.low = 14;
+    }
+    return c;
+}
+
+// ---- the head it goes on ----
+// A hat made to a head: everything below is in the hat's own frame, y up through the crown and z forward, its middle midway between brow and nape.
+const int HAT_ROUND = 72;
+const int HAT_UP = 26;
+const int HAT_STEPS = 64;
+export struct HatShape {
+    HatCut cut;
+    At_ f;
+    List<int> head;     // how far the head reaches from a place 20 mm above the middle: 72 ways round by 26 up, from 12 degrees below level
+    List<int> band;     // how far out the edge lies, 72 ways round
+    List<int> front_r;  // the outline from the edge to the top, seen from the side, 1/4096: steps of equal length
+    List<int> front_y;
+    List<int> back_r;
+    List<int> back_y;
+    // Head and clearance along a way round (1/65536 turn) and up (from 12 degrees below level, in steps of 4 1/4 degrees, 1/1024).
+    int reach_(int turn, int up) {
+        int a = (turn & 65535) * HAT_ROUND;
+        int i = a >> 16;
+        int s = (a & 65535) >> 6;
+        int k = m_clamp(up >> 10, 0, HAT_UP - 2);
+        int t = m_clamp(up - (k << 10), 0, 1024);
+        List<int> h = self.head;
+        int j = (i + 1) % HAT_ROUND;
+        int p = h[k * HAT_ROUND + i] * (1024 - s) + h[k * HAT_ROUND + j] * s;
+        int q = h[(k + 1) * HAT_ROUND + i] * (1024 - s) + h[(k + 1) * HAT_ROUND + j] * s;
+        return (p * (1024 - t) + q * t) >> 20;
+    }
+    int edge_(int turn) { return hat_round_(self.band, turn); }
+    // The crown: a way round, and how far up it, 0 at the edge to 4096 at the top.
+    P3 crown(int turn, int up) {
+        int per = PER_MM;
+        int co = turn_cosine_(turn) >> 8;
+        int si = turn_sine_(turn) >> 8;
+        int e = m_clamp(up, 0, 4095) * HAT_STEPS;
+        int i = e >> 12;
+        int s = e & 4095;
+        int w = m_clamp((co + 4096) / 2, 0, 4096);
+        w = w * w / 4096 * (3 * 4096 - 2 * w) / 4096;
+        int r = hat_mix_(self.front_r, i, s) * w + hat_mix_(self.back_r, i, s) * (4096 - w);
+        int y = hat_mix_(self.front_y, i, s) * w + hat_mix_(self.back_y, i, s) * (4096 - w);
+        r = r >> 12;
+        y = y >> 12;
+        int out = self.edge_(turn) * r / 4096;
+        int high = self.cut.tall * per * y / 4096;
+        int kind = self.cut.kind;
+        // The wall of a sewn sun hat leans in to a flat top, and a felt one a little.
+        if (kind == FELT_HAT) { out -= out * y / 4096 * 9 / 100; }
+        if (kind == BUCKET || kind == SUN_HAT) { out -= out * y / 4096 * 14 / 100; }
+        if (kind == FELT_HAT) {
+            // Pinched on both sides in front, with a crease along the top.
+            int x = si * out / 4096;
+            int z = co * out / 4096;
+            int d = m_max(1024 - m_abs(x) * 1024 / (30 * per), 0);
+            int back = m_clamp((z + 78 * per) * 1024 / (40 * per), 0, 1024);
+            high -= ((d * d) >> 10) * 13 * per / 1024 * back / 1024 * m_clamp((y - 3300) * 2, 0, 1024) / 1024;
+            int off = m_abs(m_min(turn & 65535, 65536 - (turn & 65535)) - 5600);
+            int pinch = m_max(4400 - off, 0) * 1024 / 4400;
+            out -= pinch * pinch / 1024 * m_clamp((y - 1500) / 2, 0, 1024) / 1024 * 19 * per / 1024;
+        }
+        // Never through the head: where it would be, it lies on it.
+        P3 p = p3(si * out / 4096, high, co * out / 4096 - 4 * per * y / 4096);
+        int cy = 20 * per;
+        int flat = whole_root_(p.x * p.x + p.z * p.z);
+        int far = m_max(whole_root_(flat * flat + (p.y - cy) * (p.y - cy)), 1);
+        int need = self.reach_(turn, hat_rise_(flat, p.y - cy)) + 5 * per;
+        int soft_ = 7 * per;
+        int less_ = need - far;
+        if (less_ > -soft_) {
+            int more = less_;
+            if (less_ < soft_) { more = (less_ + soft_) * (less_ + soft_) / (4 * soft_); }
+            p = p3(p.x + p.x * more / far, cy + (p.y - cy) * (far + more) / far, p.z + p.z * more / far);
+        }
+        // What is not stiffened gives a little here and there.
+        int limp = self.cut.limp;
+        int b = (soft((p.x + 90000) * 2 / 3, p.y / 2 + p.z / 2 + 90000, 34 * per) - 512) * 5 + (soft(p.x + 50000, p.z + p.y / 3 + 70000, 13 * per) - 512) * 2;
+        int rise = m_min(up, 2048);
+        rise = rise * rise / 2048 * (3 * 2048 - 2 * rise) / 2048;
+        b = b * per / 1024 * limp / 1000 * rise / 2048;
+        P3 q = one_long(p3(p.x, m_max(p.y - 30 * per, 0), p.z));
+        return along_by(p, q, b);
+    }
+    // Which way is out, there.
+    P3 out_of_(int turn, int up) {
+        int u = m_min(up, 3900);
+        P3 a = self.crown(turn - 300, u);
+        P3 b = self.crown(turn + 300, u);
+        P3 c = self.crown(turn, m_max(u - 60, 0));
+        P3 d = self.crown(turn, u + 60);
+        return hat_square_(less(b, a), less(d, c));
+    }
+    // The peak seen from above and bent: along it, -4096 to 4096 from their right to their left, and out from the crown, 0 to 4096.
+    P3 peak(int along, int out) {
+        int per = PER_MM;
+        HatCut c = self.cut;
+        int half = 12200;
+        P3 a = self.inner_(along);
+        int end_x = (self.edge_(half) * (turn_sine_(half) >> 8)) >> 12;
+        int end_z = (self.edge_(half) * (turn_cosine_(half) >> 8)) >> 12;
+        int t = along * 4;
+        int si = turn_sine_(t) >> 8;
+        int co = m_max(turn_cosine_(t) >> 8, 0);
+        // rounder than an oval at its corners
+        int ro = whole_root_(co * 4096);
+        co = (co * 2 + ro) / 3;
+        int fore = self.edge_(0) + c.peak * per - end_z;
+        int wide = end_x + (((turn_sine_(m_abs(t) * 2) >> 8) * 9 * per) >> 12);
+        P3 b = p3(si * wide / 4096, 0, end_z + fore * co / 4096);
+        int x = a.x + (b.x - a.x) * out / 4096;
+        int z = a.z + (b.z - a.z) * out / 4096;
+        int dx = x - a.x;
+        int dz = z - a.z;
+        int d = whole_root_(dx * dx + dz * dz);
+        int near = m_clamp((d - 4 * per) * 4096 / (42 * per), 0, 4096);
+        near = near * (8192 - near) / 4096;
+        int side = x * 4096 / (84 * per);
+        int y = 3 * per - d * c.dip / 1000 - c.bend * per * (side * side / 4096) / 4096 * near / 4096;
+        return p3(x, y, z);
+    }
+    P3 inner_(int along) {
+        int turn = along * 12200 / 4096;
+        int r = self.edge_(turn) - 3 * PER_MM;
+        return p3((r * (turn_sine_(turn) >> 8)) >> 12, 0, (r * (turn_cosine_(turn) >> 8)) >> 12);
+    }
+    // The brim: a way round, and out from the crown, 0 to 4096.
+    P3 brim(int turn, int out) {
+        int per = PER_MM;
+        HatCut c = self.cut;
+        int d = c.brim * per * out / 4096;
+        int r = self.edge_(turn) - per;
+        int co = turn_cosine_(turn) >> 8;
+        int si = turn_sine_(turn) >> 8;
+        int fall = c.fall * WHOLE_TURN / 360;
+        int y = per - ((d * (turn_sine_(fall) >> 8)) >> 12);
+        r += (d * (turn_cosine_(fall) >> 8)) >> 12;
+        int e = out * out / 4096;
+        if (c.kind == SUN_HAT) { y += ((turn_sine_(turn * 3 + 9000) >> 8) * 5 * per + (turn_sine_(turn * 2 + 30000) >> 8) * 6 * per) / 4096 * e / 4096; }
+        if (c.kind == BUCKET) {
+            y += ((turn_sine_(turn * 3 + 5000) >> 8) * 2 * per) / 4096 * e / 4096;
+            r += ((turn_sine_(turn * 5 + 21000) >> 8) * 2 * per) / 4096 * e / 4096;
+        }
+        if (c.kind == FELT_HAT) {
+            // Down in front, up behind and a little at the sides.
+            y += (-co * 13 * per / 4096 + m_abs(si) * 7 * per / 4096) * e / 4096;
+        }
+        int b = (soft(turn * 2 / 3 + 90000, d + 90000, 15 * per) - 512) * per * c.limp / 1000 * 3 / 1024 * e / 4096;
+        return p3((si * r) >> 12, y + b, (co * r) >> 12);
+    }
+    P3 put(P3 p) { return self.f.put(p.x, p.y, p.z); }
+    // Is a place in the world inside the crown, clear of its cloth and of the strap?
+    bool holds(P3 w) { return self.holds_(self.f.back(w)); }
+    bool holds_(P3 p) {
+        if (p.y < 0) { return false; }
+        int turn = hat_turn_(p.x, p.z);
+        int flat = whole_root_(p.x * p.x + p.z * p.z);
+        for (int i = 0; i < 16; i += 1) {
+            P3 a = self.crown(turn, i * 256);
+            P3 b = self.crown(turn, i * 256 + 255);
+            if (p.y >= a.y && p.y < b.y) {
+                int r = whole_root_(a.x * a.x + a.z * a.z);
+                int s = whole_root_(b.x * b.x + b.z * b.z);
+                return flat < r + (s - r) * (p.y - a.y) / m_max(b.y - a.y, 1) - PER_MM * 5 / 2;
+            }
+        }
+        return false;
+    }
+}
+// Whole numbers written out in a line.
+List<int> hat_list_(string s) {
+    List<int> l = new List<int>();
+    int v = 0;
+    int sign = 1;
+    bool some = false;
+    for (int i = 0; i < s.len(); i += 1) {
+        int c = s.at(i);
+        if (c == 45) { sign = -1; } else if (c >= 48 && c <= 57) {
+            v = v * 10 + c - 48;
+            some = true;
+        } else if (some) {
+            l.push(v * sign);
+            v = 0;
+            sign = 1;
+            some = false;
+        }
+    }
+    if (some) { l.push(v * sign); }
+    return l;
+}
+int hat_mix_(List<int> l, int i, int s) { return (l[i] * (4096 - s) + l[i + 1] * s) >> 12; }
+int hat_round_(List<int> l, int turn) {
+    int a = (turn & 65535) * HAT_ROUND;
+    int i = a >> 16;
+    int s = a & 65535;
+    return (l[i] * (65536 - s) + l[(i + 1) % HAT_ROUND] * s) >> 16;
+}
+P3 hat_square_(P3 a, P3 b) { return one_long(p3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)); }
+// The way round to a place, 1/65536 of a turn from the front towards their left; and how far above level, as reach_ takes it.
+int hat_turn_(int x, int z) { return hat_angle_(x, z) & 65535; }
+int hat_rise_(int flat, int up) { return m_max((hat_angle_(up, flat) + 2185) * 1024 / 774, 0); }
+// The angle whose sine and cosine go as x and z: a first guess, then put right by how far off it is.
+int hat_angle_(int x, int z) {
+    int ax = m_abs(x);
+    int az = m_abs(z);
+    int l = whole_root_((ax * ax + az * az) * 256);
+    if (l == 0) { return 0; }
+    int a = 0;
+    if (ax < az) {
+        int q = ax * 1024 / az;
+        a = q * (10134 - 1996 * ((q * q) >> 10) / 1024) / 1024;
+    } else {
+        int q = az * 1024 / ax;
+        a = 16384 - q * (10134 - 1996 * ((q * q) >> 10) / 1024) / 1024;
+    }
+    int off = (ax * (turn_cosine_(a) >> 4) - az * (turn_sine_(a) >> 4)) * 16 / l;
+    a += off * 10430 / 65536;
+    if (z < 0) { a = 32768 - a; }
+    if (x < 0) { a = -a; }
+    return a;
+}
+export HatShape hat_shape(Athlete a, HatCut c) {
     Sculptor s = a.face;
     At_ h = hat_frame(s);
-    int u = s.u;
-    P3 o = h.o;
     int per = PER_MM;
-    List<Edge_> l = new List<Edge_>();
-    l.push(new Edge_{kind: 1, f: h, g: h, a: 0, b: 0, c: 0, d: 0, r: 0});
-    Cast crown = worn_tight(a.clay, 14 * per, 96, p3(o.x - 5600, o.y - 3600, o.z - 5600),
-        p3(o.x + 5600, o.y + 5600, o.z + 5600), l);
-    Carved f = crown.f;
-    f.parts.clear();
-    f.parts.push(stock_of(OF_CLOTH, kit, 0, 2500));
-    for (int i = 0; i < f.of_.len(); i += 1) { f.of_[i] = 0; }
-    // A bucket hat is flatter on top than a head is.
-    if (which != CAP) {
-        int top = 0;
-        for (int i = 0; i < f.pos.len(); i += 3) { top = m_max(top, h.back(p3(f.pos[i], f.pos[i + 1], f.pos[i + 2])).y); }
-        for (int i = 0; i < f.pos.len(); i += 3) {
-            P3 v = h.back(p3(f.pos[i], f.pos[i + 1], f.pos[i + 2]));
-            int up = m_clamp(v.y * 1024 / m_max(top, 1), 0, 1024);
-            int out = 1024 + up * 70 / 1024;
-            if (which == SUN_HAT) { out = 1024 + up * 30 / 1024; }
-            P3 p = h.put(v.x * out / 1024, m_min(v.y, top * 94 / 100), v.z * out / 1024);
-            f.pos[i] = p.x;
-            f.pos[i + 1] = p.y;
-            f.pos[i + 2] = p.z;
-        }
+    P3 o = h.put(0, -c.low * per, 0);
+    Cast skin = a.clay.mould(96, 0, p3(o.x - 5600, o.y - 3600, o.z - 5600), p3(o.x + 5600, o.y + 5600, o.z + 5600));
+    // Its middle, midway between brow and nape at the edge.
+    List<int> pos = skin.f.pos;
+    int ahead = 0;
+    int astern = 0;
+    for (int i = 0; i < pos.len(); i += 3) {
+        P3 v = less(p3(pos[i], pos[i + 1], pos[i + 2]), o);
+        int y = dot_(v, h.y);
+        if (y < 0 || y > 12 * per) { continue; }
+        int z = dot_(v, h.z);
+        ahead = m_max(ahead, z);
+        astern = m_min(astern, z);
     }
-    // How far out the edge is in each of 48 directions, and the brim from there.
-    List<int> far = new List<int>(48, 0);
-    for (int i = 0; i < f.pos.len(); i += 3) {
-        P3 v = h.back(p3(f.pos[i], f.pos[i + 1], f.pos[i + 2]));
-        f.grain[i] = round_from(v.x, v.z, 95 * per);
-        f.grain[i + 1] = v.y;
-        f.grain[i + 2] = 0;
-        if (v.y > 14 * per) { continue; }
-        int best = 0;
-        int most = -(1 << 60);
-        for (int k = 0; k < 48; k += 1) {
-            int on = v.z * turn_cosine_(k * WHOLE_TURN / 48) + v.x * turn_sine_(k * WHOLE_TURN / 48);
-            if (on > most) {
-                most = on;
-                best = k;
+    At_ f = new At_{o: along_by(o, h.z, (ahead + astern) / 2), x: h.x, y: h.y, z: h.z};
+    List<int> head = new List<int>(HAT_ROUND * HAT_UP, 0);
+    List<int> band = new List<int>(HAT_ROUND, 0);
+    for (int i = 0; i < pos.len(); i += 3) {
+        P3 v = f.back(p3(pos[i], pos[i + 1], pos[i + 2]));
+        int flat = whole_root_(v.x * v.x + v.z * v.z);
+        int way = ((hat_turn_(v.x, v.z) * HAT_ROUND + 32768) >> 16) % HAT_ROUND;
+        if (v.y > -2 * per && v.y < 16 * per) { band[way] = m_max(band[way], flat); }
+        int y = v.y - 20 * per;
+        if (y < -flat / 4) { continue; }
+        int k = (hat_rise_(flat, y) + 512) >> 10;
+        if (k >= HAT_UP) { continue; }
+        int d = whole_root_(flat * flat + y * y);
+        head[k * HAT_ROUND + way] = m_max(head[k * HAT_ROUND + way], d);
+        // Close to the top every way round is the same place.
+        if (k > HAT_UP - 5) { for (int j = 0; j < HAT_ROUND; j += 1) { head[k * HAT_ROUND + j] = m_max(head[k * HAT_ROUND + j], d - 2 * per); } }
+    }
+    for (int k = 1; k < HAT_UP; k += 1) { for (int j = 0; j < HAT_ROUND; j += 1) { if (head[k * HAT_ROUND + j] == 0) { head[k * HAT_ROUND + j] = head[(k - 1) * HAT_ROUND + j]; } } }
+    // A band is sewn, so it runs in an even curve that nothing pokes through.
+    List<int> even = new List<int>();
+    for (int j = 0; j < HAT_ROUND; j += 1) { even.push(band[j]); }
+    for (int pass = 0; pass < 30; pass += 1) {
+        List<int> n = new List<int>();
+        for (int j = 0; j < HAT_ROUND; j += 1) { n.push((even[(j + HAT_ROUND - 1) % HAT_ROUND] + even[j] * 2 + even[(j + 1) % HAT_ROUND]) / 4); }
+        even = n;
+    }
+    int most = 0;
+    for (int j = 0; j < HAT_ROUND; j += 1) { most = m_max(most, band[j] - even[j]); }
+    for (int j = 0; j < HAT_ROUND; j += 1) { even[j] = even[j] + m_min(most, 4 * per) + 3 * per; }
+    HatShape w = new HatShape{cut: c, f: f, head: head, band: even, front_r: new List<int>(), front_y: new List<int>(), back_r: new List<int>(), back_y: new List<int>()};
+    hat_outline_(w.front_r, w.front_y, c.square);
+    hat_outline_(w.back_r, w.back_y, c.behind);
+    return w;
+}
+// A quarter of an oval squared off, x^n + y^n = 1, in steps of equal length. n in hundredths.
+void hat_outline_(List<int> r, List<int> y, int n) {
+    List<int> px = new List<int>();
+    List<int> py = new List<int>();
+    List<int> run = new List<int>();
+    int l = 0;
+    for (int i = 0; i <= 256; i += 1) {
+        int a = i * 64;
+        int x = 0;
+        int v = 0;
+        if (i < 256) { x = q_to(q_pow(qn(m_max(turn_cosine_(a), 1), WHOLE), qn(200, n)), 4096); }
+        if (i > 0) { v = q_to(q_pow(qn(turn_sine_(a), WHOLE), qn(200, n)), 4096); }
+        if (i > 0) { l += whole_root_(((x - px[i - 1]) * (x - px[i - 1]) + (v - py[i - 1]) * (v - py[i - 1])) * 256); }
+        px.push(x);
+        py.push(v);
+        run.push(l);
+    }
+    int k = 0;
+    for (int i = 0; i <= HAT_STEPS; i += 1) {
+        int want = l * i / HAT_STEPS;
+        while (k < 255 && run[k + 1] < want) { k += 1; }
+        int t = (want - run[k]) * 4096 / m_max(run[k + 1] - run[k], 1);
+        r.push(px[k] + (px[k + 1] - px[k]) * t / 4096);
+        y.push(py[k] + (py[k + 1] - py[k]) * t / 4096);
+    }
+    r.push(0);
+    y.push(4096);
+}
+
+// ---- sewing ----
+struct HatSewn_ {
+    Carved f;
+    HatShape w;
+    int thread;
+    bool fine;
+    int at_(P3 p, int u, int v) {
+        P3 q = self.w.put(p);
+        Carved f = self.f;
+        f.pos.push(q.x);
+        f.pos.push(q.y);
+        f.pos.push(q.z);
+        for (int c = 0; c < 3; c += 1) { f.nor.push(0); }
+        f.grain.push(u);
+        f.grain.push(v);
+        f.grain.push(9999);
+        return f.pos.len() / 3 - 1;
+    }
+    // Rows of places, each `wide` long, joined into a skin.
+    void sheet_(int part, int base, int wide, int rows, bool turned) {
+        for (int i = 0; i + 1 < rows; i += 1) {
+            for (int j = 0; j + 1 < wide; j += 1) {
+                int a = base + i * wide + j;
+                self.f.face_(part, a, a + 1, a + wide, turned);
+                self.f.face_(part, a + 1, a + wide + 1, a + wide, turned);
             }
         }
-        far[best] = m_max(far[best], whole_root_(v.x * v.x + v.z * v.z));
     }
-    for (int k = 0; k < 48; k += 1) { if (far[k] == 0) { far[k] = m_max(far[(k + 47) % 48], far[(k + 1) % 48]); } }
-    int reach = 58;
-    int drop = 28;
-    if (which == SUN_HAT) {
-        reach = 92;
-        drop = 30;
+    // One stitch, from a to b, lying on cloth that faces n.
+    void stitch_(P3 a, P3 b, P3 n) {
+        int per = PER_MM;
+        P3 d = one_long(less(b, a));
+        P3 s = across_both(n, d);
+        P3 m = way_between(a, b, 1, 2);
+        int i = self.at_(along_by(a, n, -per / 5), 0, 0);
+        self.at_(along_by(b, n, -per / 5), 0, 0);
+        self.at_(along_by(m, s, per * 32 / 100), 0, 0);
+        self.at_(along_by(m, s, -per * 32 / 100), 0, 0);
+        self.at_(along_by(m, n, per * 3 / 10), 0, 0);
+        Carved f = self.f;
+        f.face_(self.thread, i, i + 2, i + 4, true);
+        f.face_(self.thread, i + 2, i + 1, i + 4, true);
+        f.face_(self.thread, i + 1, i + 3, i + 4, true);
+        f.face_(self.thread, i + 3, i, i + 4, true);
     }
-    if (which == BUCKET) {
-        reach = 52;
-        drop = 7;
-    }
-    // Two sides, 4 mm apart, that meet at the rim.
-    for (int side = 0; side < 2; side += 1) {
-        int base = f.pos.len() / 3;
-        for (int k = 0; k <= 48; k += 1) {
-            int t = k % 48;
-            int co = turn_cosine_(t * WHOLE_TURN / 48);
-            int si = turn_sine_(t * WHOLE_TURN / 48);
-            int wide = reach * u;
-            if (which == CAP) {
-                int on = m_max((co >> 10) - 330, 0);
-                wide = whole_root_(on * 1000) * 74 * u / 830;
+    // A row of stitches along a line: `l` its places, `n` which way is out at each.
+    void row_(List<P3> l, List<P3> n) {
+        if (!self.fine) { return; }
+        int step = 104;
+        int long_ = 78;
+        int past = 20;
+        for (int i = 0; i + 1 < l.len(); i += 1) {
+            int d = far_apart(l[i], l[i + 1]);
+            while (past + long_ <= d) {
+                P3 a = way_between(l[i], l[i + 1], past, d);
+                P3 b = way_between(l[i], l[i + 1], past + long_, d);
+                self.stitch_(a, b, one_long(way_between(n[i], n[i + 1], past, d)));
+                past += step;
             }
-            int wave = 0;
-            if (which == SUN_HAT) { wave = turn_sine_((t * 3 + 5) * WHOLE_TURN / 48 % WHOLE_TURN) >> 13; }
-            for (int e = 0; e < 4; e += 1) {
-                int r = far[t] - 3 * per + wide * e / 3;
-                int y = per * (2 - side * 4) * (3 - e) / 3 - wide * e * e / 9 * 4 / drop + wave * e * u / 90;
-                P3 p = h.put((si * r) >> 20, y, (co * r) >> 20);
-                f.pos.push(p.x);
-                f.pos.push(p.y);
-                f.pos.push(p.z);
-                for (int c = 0; c < 3; c += 1) { f.nor.push(0); }
-                f.grain.push(t * 12 * per);
-                f.grain.push(-wide * e / 3);
-                f.grain.push(0);
-            }
-        }
-        for (int k = 0; k < 48; k += 1) {
-            for (int e = 0; e < 3; e += 1) {
-                int i = base + k * 4 + e;
-                f.face_(0, i, i + 1, i + 4, side == 1);
-                f.face_(0, i + 1, i + 5, i + 4, side == 1);
-            }
+            past = m_max(past - d, 0);
         }
     }
+    // A flat ring or a dome round a place that faces n: out[] and up[] are its outline from the edge inwards, 1/32 mm.
+    void turned_(int part, P3 o, P3 n, List<int> out, List<int> up) {
+        P3 x = one_long(across_both(n, p3(WHOLE, 0, 0)));
+        if (m_abs(n.x) > 900000) { x = one_long(across_both(n, p3(0, WHOLE, 0))); }
+        P3 y = across_both(n, x);
+        int base = self.f.pos.len() / 3;
+        for (int i = 0; i < out.len(); i += 1) {
+            for (int j = 0; j <= 18; j += 1) {
+                int t = (j % 18) * WHOLE_TURN / 18;
+                P3 p = along_by(along_by(o, x, (turn_cosine_(t) * out[i]) >> 20), y, (turn_sine_(t) * out[i]) >> 20);
+                self.at_(along_by(p, n, up[i]), j * 40, out[i]);
+            }
+        }
+        self.sheet_(part, base, 19, out.len(), false);
+    }
+}
+// Where the opening at the back is: below 0 inside it. x across from the middle, y up.
+int hat_gap_(HatCut c, P3 p) {
+    if (c.gap == 0 || p.z > 0) { return 100000; }
+    int half = c.gap * PER_MM / 2;
+    int x = m_abs(p.x) * 1024 / half;
+    int y = m_max(p.y, 0) * 1024 / (48 * PER_MM);
+    return (whole_root_(x * x + y * y) - 1024) * half / 1024;
+}
+export Carved hat_worn(Athlete a, HatCut c, HatCloths k) {
+    HatShape w = hat_shape(a, c);
+    Carved f = carved();
+    int cloth = f.part(OF_CLOTH, k.crown, 0);
+    int back = f.part(OF_CLOTH, k.back, 0);
+    int peak = f.part(OF_CLOTH, k.peak, 0);
+    int trim = f.part(OF_CLOTH, k.trim, 0);
+    for (int i = 0; i < 4; i += 1) { f.parts[i].extra = 1000; }
+    HatSewn_ s = new HatSewn_{f: f, w: w, thread: trim, fine: a.few < 2};
+    hat_crown_(s, cloth, back);
+    if (c.gap > 0) { s.f = cut_along(new Cast{f: f, near: new List<int>(f.pos.len() / 3, 0)}, hat_opening_(w, f)).f; }
+    hat_trimmings_(s, trim);
+    if (c.peak > 0) { hat_peak_(s, peak); }
+    if (c.brim > 0) { hat_brim_(s, peak); }
+    f = s.f;
     List<int> n = slopes_(f.pos, f.tri);
     for (int i = 0; i < n.len(); i += 1) { f.nor[i] = n[i]; }
     size_up(f);
     return f;
+}
+List<int> hat_opening_(HatShape w, Carved f) {
+    List<int> g = new List<int>();
+    for (int i = 0; i < f.pos.len(); i += 3) { g.push(-hat_gap_(w.cut, w.f.back(p3(f.pos[i], f.pos[i + 1], f.pos[i + 2])))); }
+    return g;
+}
+void hat_crown_(HatSewn_ s, int cloth, int back) {
+    HatShape w = s.w;
+    int per = PER_MM;
+    List<int> seams = w.cut.seams;
+    // Places across half a panel, close together beside the seam.
+    List<int> near = hat_list_("0 28 60 110 175 230 300 480");
+    int cols = 14;
+    int rows = 44;
+    if (!s.fine) {
+        near = hat_list_("0 40 180");
+        cols = 6;
+        rows = 20;
+    }
+    int corner = 0;
+    if (w.cut.kind == BUCKET || w.cut.kind == SUN_HAT) { corner = hat_corner_(w); }
+    for (int q = 0; q < seams.len(); q += 1) {
+        int from = seams[q] * WHOLE_TURN / 360;
+        int to = seams[(q + 1) % seams.len()] * WHOLE_TURN / 360;
+        if (to <= from) { to += WHOLE_TURN; }
+        int half = (to - from) / 2;
+        int base = s.f.pos.len() / 3;
+        for (int i = 0; i <= rows; i += 1) {
+            int up = i * 4095 / rows;
+            if (corner > 0 && m_abs(up - corner) < 47) { up = corner; }
+            P3 m = w.crown(from + half, up);
+            int r = m_max(whole_root_(m.x * m.x + m.z * m.z), 8);
+            int wide = r * half / 10430;
+            for (int j = 0; j <= cols * 2; j += 1) {
+                int e = m_min(j, cols * 2 - j);
+                int x = wide * e / cols;
+                if (e < near.len()) { x = m_min(x, near[e]); } else {
+                    int last = near.len() - 1;
+                    int x0 = m_min(wide * last / cols, near[last]);
+                    x = x0 + (wide - x0) * (e - last) / (cols - last);
+                }
+                int t = half * x / m_max(wide, 1);
+                int turn = from + t;
+                if (j > cols) { turn = to - t; }
+                P3 p = w.crown(turn, up);
+                // The seam is drawn in; beside it the turned edges lie double as far as the stitches, which pull them down.
+                int d = 0;
+                if (w.cut.kind != FELT_HAT) {
+                    if (x < 45) { d = -(45 - x) * 26 / 45; } else if (x < 175) { d = 12; } else if (x < 215) { d = -4; }
+                    d = d * m_min(wide, 400) / 400;
+                    // A panel lies a little flatter than the round of the head.
+                    if (w.cut.kind != BUCKET && w.cut.kind != SUN_HAT) { d -= m_max(wide - x, 0) * m_max(wide - x, 0) / m_max(wide, 1) / 60 - wide / 100; }
+                }
+                if (corner > 0) { d -= m_max(70 - m_abs(up - corner), 0) * 22 / 70; }
+                P3 o = w.out_of_(turn, up);
+                int across = x - wide;
+                if (j > cols) { across = -across; }
+                s.at_(along_by(p, o, d), across + q * 40000, up * 5400 / 4096);
+            }
+        }
+        int part = cloth;
+        if (q > 0 && q < seams.len() - 1) { part = back; }
+        if (seams.len() == 5) {
+            part = back;
+            if (q == 4) { part = cloth; }
+        }
+        s.sheet_(part, base, cols * 2 + 1, rows + 1, false);
+        if (w.cut.kind == FELT_HAT) { continue; }
+        // Two rows of stitches, 6 mm either side.
+        for (int side = -1; side < 2; side += 2) {
+            List<P3> l = new List<P3>();
+            List<P3> n = new List<P3>();
+            for (int i = 1; i <= 56; i += 1) {
+                int up = i * 4095 / 60;
+                P3 m = w.crown(from, up);
+                int r = whole_root_(m.x * m.x + m.z * m.z);
+                if (r < 14 * per) { break; }
+                int turn = from + side * 195 * 10430 / r;
+                P3 p = w.crown(turn, up);
+                if (hat_gap_(w.cut, p) < 5 * per) { continue; }
+                P3 o = w.out_of_(turn, up);
+                l.push(p);
+                n.push(o);
+            }
+            s.row_(l, n);
+        }
+    }
+}
+// Where a sewn hat's wall meets its top: the corner, as far up as crown() counts.
+int hat_corner_(HatShape w) {
+    int best = 0;
+    int most = 0;
+    for (int i = 8; i < HAT_STEPS - 2; i += 1) {
+        int v = w.front_r[i] + w.front_y[i];
+        if (v > most) {
+            most = v;
+            best = i;
+        }
+    }
+    return best * 64;
+}
+// Button, eyelets, the bound opening, the strap, and the band inside.
+void hat_trimmings_(HatSewn_ s, int trim) {
+    HatShape w = s.w;
+    HatCut c = w.cut;
+    int per = PER_MM;
+    if (c.kind == BUCKET || c.kind == SUN_HAT) {
+        for (int side = -1; side < 2; side += 2) {
+            List<P3> l = new List<P3>();
+            List<P3> n = new List<P3>();
+            for (int i = 0; i <= 120; i += 1) {
+                int up = hat_corner_(w) + side * 150;
+                l.push(w.crown(i * WHOLE_TURN / 120, up));
+                n.push(w.out_of_(i * WHOLE_TURN / 120, up));
+            }
+            s.row_(l, n);
+        }
+    }
+    int dark = s.f.part(OF_PLAIN, 0x0C0C0D, 3);
+    s.f.parts[dark].extra = 900;
+    if (c.peak > 0) {
+        P3 top = w.crown(0, 4095);
+        s.turned_(trim, top, p3(0, WHOLE, 0), hat_list_("260 268 235 170 90 1"), hat_list_("-40 30 88 125 144 148"));
+    }
+    // One to a panel, two thirds of the way up; a bucket hat has two on each side.
+    for (int q = 0; q < c.seams.len() && c.kind != FELT_HAT; q += 1) {
+        int from = c.seams[q] * WHOLE_TURN / 360;
+        int to = c.seams[(q + 1) % c.seams.len()] * WHOLE_TURN / 360;
+        if (to <= from) { to += WHOLE_TURN; }
+        int turn = (from + to) / 2;
+        int many = 1;
+        int up = 2560;
+        if (c.seams.len() == 5) { continue; }
+        if (c.brim > 0) {
+            many = 2;
+            up = 1500;
+        }
+        for (int e = 0; e < many; e += 1) {
+            int t = turn;
+            if (many == 2) { t = from + (e * 2 - 1) * 1700; }
+            P3 o = w.crown(t, up);
+            P3 n = w.out_of_(t, up);
+            s.turned_(trim, o, n, hat_list_("150 146 120 88 66 60"), hat_list_("-14 14 32 30 10 -8"));
+            s.turned_(dark, o, n, hat_list_("66 1"), hat_list_("5 5"));
+        }
+    }
+    // A sweatband, 28 mm wide, turned up inside.
+    int base = s.f.pos.len() / 3;
+    for (int i = 0; i < 4; i += 1) {
+        for (int j = 0; j <= 96; j += 1) {
+            int turn = (j % 96) * WHOLE_TURN / 96;
+            int up = i * 220;
+            int lift = -46;
+            if (i == 0) { lift = -38; }
+            P3 p = along_by(w.crown(turn, up), w.out_of_(turn, m_max(up, 60)), lift);
+            s.at_(p3(p.x, p.y - 6 * (1 - m_min(i, 1)), p.z), turn * 3000 / 10430, up);
+        }
+    }
+    if (c.gap == 0) { s.sheet_(trim, base, 97, 4, true); } else {
+        // It stops at the opening.
+        for (int i = 0; i < 3; i += 1) {
+            for (int j = 0; j < 96; j += 1) {
+                if (m_abs(j * 2 + 1 - 96) < c.gap * 96 * 2 / 600) { continue; }
+                int a = base + i * 97 + j;
+                s.f.face_(trim, a, a + 1, a + 97, true);
+                s.f.face_(trim, a + 1, a + 98, a + 97, true);
+            }
+        }
+    }
+    if (c.gap > 0) { hat_strap_(s, trim); }
+}
+void hat_strap_(HatSewn_ s, int trim) {
+    HatShape w = s.w;
+    HatCut c = w.cut;
+    int per = PER_MM;
+    // The edge of the opening is bound in tape.
+    int base = s.f.pos.len() / 3;
+    List<P3> l = new List<P3>();
+    List<P3> n = new List<P3>();
+    List<int> tape_out = hat_list_("0 0 60 120 124");
+    List<int> tape_up = hat_list_("-24 22 26 20 -10");
+    for (int i = 0; i <= 40; i += 1) {
+        int t = i * WHOLE_TURN / 80;
+        int x = -((turn_cosine_(t) >> 8) * c.gap * per / 2) >> 12;
+        int y = ((turn_sine_(t) >> 8) * 48 * per) >> 12;
+        for (int e = 0; e < 5; e += 1) {
+            int more = tape_out[e];
+            int xx = x + x * more / (c.gap * per / 2);
+            int yy = y + y * more / (48 * per);
+            P3 p = hat_behind_(w, xx, yy);
+            int turn = hat_turn_(p.x, p.z);
+            int lift = tape_up[e];
+            P3 o = one_long(p3(p.x, m_max(p.y - 30 * per, 0) / 2, p.z));
+            s.at_(along_by(p, o, lift), turn * 3000 / 10430, more);
+            if (e == 3) {
+                l.push(along_by(hat_behind_(w, x + x * 96 / (c.gap * per / 2), y + y * 96 / (48 * per)), o, 24));
+                n.push(o);
+            }
+        }
+    }
+    s.sheet_(trim, base, 5, 41, true);
+    s.row_(l, n);
+    // The strap goes across its foot. Cloth with a buckle on a soft cap, and moulded snaps on the rest.
+    int part = trim;
+    int tall = 22 * per;
+    if (c.kind != SOFT_CAP) {
+        part = s.f.part(OF_PLAIN, 0x1B1C1F, 3);
+        s.f.parts[part].extra = 420;
+        tall = 19 * per;
+    }
+    int reach = c.gap * per / 2 + 20 * per;
+    for (int side = 0; side < 2; side += 1) {
+        int start = s.f.pos.len() / 3;
+        for (int i = 0; i < 4; i += 1) {
+            for (int j = 0; j <= 24; j += 1) {
+                int x = -reach + reach * 2 * j / 24;
+                // The two halves lap in the middle.
+                if (side == 0) { x = -reach + (reach + 26 * per) * j / 24; } else { x = -26 * per + (reach + 26 * per) * j / 24; }
+                int y = per + i / 2 * tall;
+                int lift = 10 - side * 40;
+                if (i == 0 || i == 3) { lift -= 60; }
+                if (m_abs(x) > c.gap * per / 2) { lift -= 44; }
+                P3 p = hat_behind_(w, x, y);
+                P3 o = one_long(p3(p.x, 0, p.z));
+                s.at_(along_by(p, o, lift), x, y);
+            }
+        }
+        s.sheet_(part, start, 25, 4, false);
+    }
+    if (c.kind != SOFT_CAP) {
+        for (int i = -4; i <= 4; i += 1) {
+            P3 p = hat_behind_(w, i * 11 * per, per + tall / 2);
+            P3 o = one_long(p3(p.x, 0, p.z));
+            if (m_abs(i) < 3) { s.turned_(part, along_by(p, o, 8), o, hat_list_("118 112 84 1"), hat_list_("0 34 52 54")); }
+        }
+        return;
+    }
+    // A sliding buckle: a flat frame of brushed steel.
+    int steel = s.f.part(OF_STEEL, 0xA9A59C, 3);
+    int start = s.f.pos.len() / 3;
+    P3 mid = hat_behind_(w, -14 * per, per + tall / 2);
+    P3 o = one_long(p3(mid.x, 0, mid.z));
+    P3 x = one_long(p3(o.z, 0, -o.x));
+    P3 tall_way = one_long(less(hat_behind_(w, -14 * per, per + tall), hat_behind_(w, -14 * per, per)));
+    o = across_both(x, tall_way);
+    if (dot_(o, mid) < 0) { o = p3(-o.x, -o.y, -o.z); }
+    for (int i = 0; i <= 4; i += 1) {
+        int sx = 1;
+        int sy = 1;
+        if (i % 4 == 0 || i == 3) { sx = -1; }
+        if (i % 4 < 2) { sy = -1; }
+        for (int e = 0; e < 4; e += 1) {
+            int in_ = e / 2 * 80;
+            int lift = (e + 1) / 2 % 2 * 50;
+            P3 p = along_by(along_by(mid, x, sx * (9 * per - in_)), tall_way, sy * (tall / 2 + 2 * per - in_));
+            s.at_(along_by(p, o, lift), 0, 0);
+        }
+    }
+    s.sheet_(steel, start, 4, 5, false);
+}
+// The place on the back of the crown that far across and that far up.
+P3 hat_behind_(HatShape w, int x, int y) {
+    int lo = 0;
+    int hi = 2800;
+    int turn = 32768;
+    for (int pass = 0; pass < 3; pass += 1) {
+        lo = 0;
+        hi = 2800;
+        for (int i = 0; i < 10; i += 1) {
+            int m = (lo + hi) / 2;
+            if (w.crown(turn, m).y < y) { lo = m; } else { hi = m; }
+        }
+        P3 p = w.crown(turn, lo);
+        int r = m_max(whole_root_(p.x * p.x + p.z * p.z), 1);
+        turn = 32768 - round_from(x, whole_root_(m_max(r * r - x * x, 0)), 10430);
+    }
+    return w.crown(turn, lo);
+}
+// How cloth stands out between rows of stitches, by quarters of the way from one to the next.
+int hat_puff_(int q) {
+    if (q == 0) { return -14; }
+    if (q == 2) { return 9; }
+    return 5;
+}
+void hat_peak_(HatSewn_ s, int part) {
+    HatShape w = s.w;
+    int per = PER_MM;
+    int cols = 56;
+    int rows = 56;
+    if (!s.fine) {
+        cols = 20;
+        rows = 6;
+    }
+    int apart = w.cut.apart * per;
+    // Cloth over board: top, a rounded rim, and beneath.
+    int base = s.f.pos.len() / 3;
+    for (int i = 0; i <= rows * 2 + 3; i += 1) {
+        for (int j = 0; j <= cols; j += 1) {
+            int along = -4096 + 8192 * j / cols;
+            int k = m_min(i, rows);
+            int down = 0;
+            if (i > rows) {
+                k = m_min(rows * 2 + 3 - i, rows);
+                down = 3 * per;
+            }
+            P3 a = w.peak(along, 0);
+            P3 e = w.peak(along, 4096);
+            // How far in from the rim: four places to every row of stitches, one of them on it.
+            int long_ = m_max(far_apart(a, e), 1);
+            int out = k * 4096 / rows;
+            if (s.fine && k < rows) { out = m_max(4096 - (5 * per + (rows - k - 3) * apart / 4) * 4096 / long_, 0); }
+            P3 p = w.peak(along, out);
+            P3 way = one_long(p3(e.x - a.x, 0, e.z - a.z));
+            if (i == rows) { p = along_by(p, way, -per / 2); }
+            if (i == rows + 1) {
+                p = along_by(p, way, per * 4 / 10);
+                down = per;
+            }
+            if (i == rows + 2) {
+                p = along_by(p, way, per * 4 / 10);
+                down = 2 * per;
+            }
+            if (i == rows + 3) { p = along_by(p, way, -per / 2); }
+            // Each row of stitches draws the cloth down.
+            int puff = 0;
+            if (i < rows && s.fine && out > 0) {
+                int q = (rows - k + 1) % 4;
+                puff = hat_puff_(q);
+            }
+            // Its foot is tucked under the crown.
+            if (k == 0) { down += per * 3 / 2; }
+            s.at_(p3(p.x, p.y - down + puff, p.z), p.x, p.z);
+        }
+    }
+    s.sheet_(part, base, cols + 1, rows * 2 + 4, true);
+    if (!s.fine) { return; }
+    for (int row = 0; row < 9; row += 1) {
+        int in_ = 5 * per + row * apart;
+        List<P3> l = new List<P3>();
+        List<P3> n = new List<P3>();
+        for (int j = 1; j < 80; j += 1) {
+            int along = -4096 + 8192 * j / 80;
+            int long_ = far_apart(w.peak(along, 0), w.peak(along, 4096));
+            if (long_ < in_ + 5 * per) { continue; }
+            int out = 4096 - in_ * 4096 / long_;
+            P3 p = w.peak(along, out);
+            P3 o = hat_square_(less(w.peak(along, out + 90), w.peak(along, out - 90)), less(w.peak(along + 90, out), w.peak(along - 90, out)));
+            l.push(p3(p.x, p.y - 12, p.z));
+            n.push(o);
+        }
+        if (l.len() > 8) { s.row_(l, n); }
+    }
+}
+void hat_brim_(HatSewn_ s, int part) {
+    HatShape w = s.w;
+    HatCut c = w.cut;
+    int per = PER_MM;
+    int cols = 120;
+    int rows = m_max((c.brim - 4) * 4 / m_max(c.apart, 6) + 3, 8);
+    if (!s.fine) {
+        cols = 48;
+        rows = 6;
+    }
+    int thick = 2 * per;
+    int apart = m_max(c.apart * per, 1);
+    int base = s.f.pos.len() / 3;
+    for (int i = 0; i <= rows * 2 + 2; i += 1) {
+        for (int j = 0; j <= cols; j += 1) {
+            int turn = (j % cols) * WHOLE_TURN / cols;
+            int k = m_min(i, rows);
+            int down = 0;
+            if (i > rows) {
+                k = m_min(rows * 2 + 2 - i, rows);
+                down = thick;
+            }
+            int out = k * 4096 / rows;
+            int d = c.brim * per * (rows - k) / rows;
+            if (s.fine && c.apart > 0 && k < rows) {
+                d = m_min(4 * per + (rows - k - 3) * apart / 4, c.brim * per);
+                if (k == 0) { d = c.brim * per; }
+                out = 4096 - d * 4096 / (c.brim * per);
+            }
+            P3 p = w.brim(turn, out);
+            if (i == rows + 1) {
+                down = thick / 2;
+                p = along_by(p, one_long(p3(p.x, 0, p.z)), thick / 2);
+            }
+            int puff = 0;
+            if (c.apart > 0 && i < rows && s.fine && k > 0) { puff = hat_puff_((rows - k + 1) % 4); }
+            if (k == 0) { down += per; }
+            s.at_(p3(p.x, p.y - down + puff, p.z), turn * 3600 / 10430, d);
+        }
+    }
+    s.sheet_(part, base, cols + 1, rows * 2 + 3, true);
+    if (c.kind == FELT_HAT) {
+        // A ribbon, 36 mm, and its flat bow on their left.
+        int start = s.f.pos.len() / 3;
+        for (int i = 0; i < 6; i += 1) {
+            for (int j = 0; j <= 96; j += 1) {
+                int turn = (j % 96) * WHOLE_TURN / 96;
+                P3 p = w.crown(turn, 90 + m_clamp(i - 1, 0, 3) * 250);
+                int lift = 34;
+                if (i == 0 || i == 5) { lift = -30; }
+                if (m_abs(j - 24) < 5) { lift += 30; }
+                s.at_(along_by(p, w.out_of_(turn, 90 + m_clamp(i - 1, 0, 3) * 250), lift), turn * 3000 / 10430, i * 300);
+            }
+        }
+        s.sheet_(s.thread, start, 97, 6, false);
+        return;
+    }
+    if (!s.fine) { return; }
+    for (int row = 0; row < 16 && c.apart > 0; row += 1) {
+        int in_ = 4 * per + row * apart;
+        if (in_ > (c.brim - 4) * per) { break; }
+        List<P3> l = new List<P3>();
+        List<P3> n = new List<P3>();
+        int out = 4096 - in_ * 4096 / (c.brim * per);
+        for (int j = 0; j <= 150; j += 1) {
+            int turn = j * WHOLE_TURN / 150;
+            P3 p = w.brim(turn, out);
+            l.push(p3(p.x, p.y - 12, p.z));
+            n.push(hat_square_(less(w.brim(turn, out + 90), w.brim(turn, out - 90)), less(w.brim(turn + 300, out), w.brim(turn - 300, out))));
+        }
+        s.row_(l, n);
+    }
+}
+export Carved hat_on(Athlete a, int kit, int which) { return hat_worn(a, hat_cut(which), hat_cloths(kit, kit, kit)); }
+// Hair, without what would come through a hat.
+export Carved beneath_hat(Carved f, Athlete a, HatCut c) { return beneath_shape(f, hat_shape(a, c)); }
+export Carved beneath_shape(Carved f, HatShape w) {
+    Carved o = carved();
+    o.parts = f.parts;
+    o.nor = f.nor;
+    o.grain = f.grain;
+    // What hangs out below the edge is gathered in by it: 40 mm further down it is as wide as it was.
+    int per = PER_MM;
+    List<bool> gone = new List<bool>();
+    for (int i = 0; i < f.pos.len(); i += 3) {
+        P3 p = w.f.back(p3(f.pos[i], f.pos[i + 1], f.pos[i + 2]));
+        gone.push(p.y > -2 * per && !w.holds_(p));
+        int far = m_max(whole_root_(p.x * p.x + p.z * p.z), 1);
+        int most = w.edge_(hat_turn_(p.x, p.z)) - 2 * per + m_max(-p.y, 0) / 2;
+        if (far > most && p.y < 0 && p.y > -40 * per) {
+            int held = (p.y + 40 * per) * 1024 / (40 * per);
+            held = held * (2048 - held) / 1024;
+            int less_ = (far - most) * held / 1024 * 7 / 8;
+            p = p3(p.x - p.x * less_ / far, p.y, p.z - p.z * less_ / far);
+        }
+        P3 q = w.put(p);
+        o.pos.push(q.x);
+        o.pos.push(q.y);
+        o.pos.push(q.z);
+    }
+    for (int t = 0; t < f.of_.len(); t += 1) {
+        if (gone[f.tri[t * 3]] || gone[f.tri[t * 3 + 1]] || gone[f.tri[t * 3 + 2]]) { continue; }
+        for (int q = 0; q < 3; q += 1) { o.tri.push(f.tri[t * 3 + q]); }
+        o.of_.push(f.of_[t]);
+    }
+    size_up(o);
+    return o;
 }

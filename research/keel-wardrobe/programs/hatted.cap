@@ -1,0 +1,80 @@
+// Somebody in a hat, photographed close to.     hatted WHO KIND TURN WIDE SAMPLES COLOUR      writes hatted.png
+// WHO: a number of `anyone`; KIND: as in lib/hats; TURN: degrees round from the front; COLOUR: which of six sets.
+int upto_(Tainted a, int most) { for (int i = 0; i <= most; i += 1) { if (a == $"{i}") { return i; } } return -1; }
+int plain_kit_(Paints p, int rgb, int cloth) { return p.kit(new Strip_{style: 0, a: rgb, b: rgb, c: rgb, number: 0, cloth: cloth}); }
+HatCloths coloured_(Paints p, int kind, int i) {
+    int a = 0x26324A;
+    int b = 0x26324A;
+    int t = 0xD9D4C6;
+    if (i == 1) {
+        a = 0xDDD6C4;
+        b = 0x2E5A46;
+        t = 0x2E5A46;
+    }
+    if (i == 2) {
+        a = 0x23252A;
+        b = 0x23252A;
+        t = 0x3A3D44;
+    }
+    if (i == 3) {
+        a = 0xB08A55;
+        b = 0xB08A55;
+        t = 0x7A5B34;
+    }
+    if (i == 4) {
+        a = 0x7E2B34;
+        b = 0x2A2C33;
+        t = 0xE2DCCB;
+    }
+    if (i == 5) {
+        a = 0x8FA3A6;
+        b = 0x8FA3A6;
+        t = 0xE8E4DA;
+    }
+    int cloth = DRILL;
+    if (kind == FELT_HAT) { cloth = WOOLLEN; }
+    HatCloths k = hat_cloths(plain_kit_(p, a, cloth), plain_kit_(p, b, cloth), plain_kit_(p, t, DRILL));
+    if (kind == TRUCKER) { k.back = plain_kit_(p, b, 1); }
+    return k;
+}
+int main() {
+    List<Tainted> l = args(6, 8, 60);
+    if (l.len() != 6) { return 2; }
+    int who = upto_(l[0], 5000);
+    int kind = upto_(l[1], HATS_ - 1);
+    int turn = upto_(l[2], 359);
+    int wide = upto_(l[3], 1600);
+    int n = upto_(l[4], 256);
+    int colour = upto_(l[5], 5);
+    if (who < 0 || kind < CAP || turn < 0 || wide < 64 || n < 1 || colour < 0) { return 2; }
+    if (let here = host_start_directory("write,create")) {
+        Paints p = paints();
+        Athlete a = anyone(who, p);
+        Physique b = a.b;
+        a.pose = easy(b);
+        Outfit o = outfit(who, b.woman, b.age.years(), 700);
+        dress(a, o, p);
+        int per = PER_MM;
+        int t = turn * WHOLE_TURN / 360;
+        HatCut cut = hat_cut(kind);
+        P3 eyes = a.where().head.o;
+        eyes = p3(eyes.x, eyes.y + 28 * per, eyes.z);
+        P3 from = p3(eyes.x + ((turn_sine_(t) * 1700 * per) >> 20), eyes.y + 60 * per, eyes.z + ((turn_cosine_(t) * 1700 * per) >> 20));
+        Camera_ c = camera_at(from, eyes, 150, 80, p);
+        c.sun = one_long(p3(-46, 52, 58));
+        a.enter(c);
+        println($"who {who}: woman {b.woman}, cut {a.cut}");
+        HatShape w = hat_shape(a, cut);
+        List<Carved> more = over_it(a, o, p, under_them(b, a.rig));
+        List<Thing> all_ = c.l;
+        c.l = new List<Thing>();
+        for (int i = 0; i < all_.len(); i += 1) {
+            Carved q = all_[i].f;
+            if (q.parts.len() > 0 && q.parts[0].matter == OF_HAIR) { c.stand(beneath_shape(q, w)); } else { c.l.push(all_[i]); }
+        }
+        for (int i = 0; i < more.len(); i += 1) { c.stand(more[i]); }
+        c.stand(hat_worn(a, cut, coloured_(p, kind, colour)));
+        if (png_write(here, "hatted.png", c.take(wide, wide * 9 / 8, n))) { return 0; }
+    }
+    return 1;
+}
