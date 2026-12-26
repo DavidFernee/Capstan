@@ -21,7 +21,8 @@ const int ONCE=3000;                                                          //
 const int CURLED=180;const int SPREAD=120;const int THUMB=250;                // the hands of this library do not close: a dancer's hand, by eye
 const int TOUCHES=16;                                                         // tenths of a mm: near enough to the floor to be on it
 const int GIVES=50;                                                           // the ball of a foot has a pad under it, and is on the floor from a little further
-const int KNEELS=900;                                                         // and a kneecap is this near when the shin below it is on the floor
+const int KNEELS=420;                                                         // and a kneecap is this near when the knee has the weight
+const int SITS=900;                                                           // or this near when she sits back on the heel and it is drawn up over the end of the thigh, which only counts with the shin level
 // How long the body's own leg is, hip to ankle, which is what its places are measured by.
 export int leg_long(Atlas a){return joint_side(a,0,a.tall,1).y-joint_side(a,2,a.tall,1).y;}
 export struct Recorder {
@@ -67,7 +68,7 @@ export struct Recorder {
             Spot front=self.place(m,spot(b[0]*10,(b[1]+b[4])*5,side*(b[2]+b[5])*5),$"{s} kneecap");
             // A knee on the floor takes the weight, and the foot behind it lies along the floor on its back and holds nothing.
             Spot under_=self.place(m,spot((b[0]+b[3])*5,b[1]*10,side*(b[2]+b[5])*5),$"{s} kneecap");Spot over_=self.place(m,spot((b[0]+b[3])*5,b[4]*10,side*(b[2]+b[5])*5),$"{s} kneecap");
-            bool down=fx_min(front.y,fx_min(under_.y,over_.y))<KNEELS;int on_=0;Spot p=at_[2];
+            int near_=fx_min(front.y,fx_min(under_.y,over_.y));bool down=near_<KNEELS||(near_<SITS&&fx_abs(k.y-an.y)*7<length_(k,an));int on_=0;Spot p=at_[2];
             if(!down){
                 if(at_[0].y<TOUCHES&&at_[1].y<GIVES){on_=3;p=at_[1];}
                 else if(at_[2].y<TOUCHES&&at_[1].y<GIVES){on_=2;p=at_[1];}
