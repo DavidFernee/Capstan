@@ -13,7 +13,7 @@ Published figures were read, and photographs were looked at for facts, on 25 Dec
 | Comedy | `comedy.cap` | [Victorian Heritage Register](https://vhd-dr.heritage.vic.gov.au/places/2665) | None of its auditorium |
 | Capitol, as in 1924 | `capitol.cap` | Height, seats and globes, from accounts of the building | The front, the house and its ceiling |
 | State Theatre and Playhouse | `arts_centre.cap` | The Arts Centre's technical specifications; [heritage record](https://vhd.heritagecouncil.vic.gov.au/places/1067) | The spire |
-| Hamer Hall | `arts_centre.cap` | [Technical specifications, 2021](https://www.artscentremelbourne.com.au/-/media/acm/files/hire-our-spaces/plan-your-show/theatre-information-specifications/hamer-hall/acm-venue-tech-specs-hamer-hall-2021.ashx) | The hall from its stalls |
+| Hamer Hall | `hamer.cap`, `arts_centre.cap` | [Technical specifications, 2021](https://www.artscentremelbourne.com.au/-/media/acm/files/hire-our-spaces/plan-your-show/theatre-information-specifications/hamer-hall/acm-venue-tech-specs-hamer-hall-2021.ashx) | The hall from its stalls; its platform, reflectors and levels follow the published plan, with some heights supposed. The organ was taken out in the works that ended in 2012 and is not drawn |
 | Regent, Thornbury | `smaller.cap` | Nothing | The house: [State Library of Victoria](https://www.flickr.com/photos/statelibraryofvictoria_collections/albums/72157629075253508/) |
 | Padua, Brunswick | `smaller.cap` | Nothing | The house: the same album |
 | National, St Kilda | `smaller.cap` | [Technical specifications](https://nationaltheatre.org.au/wp-content/uploads/2024/09/2024NationalTheatreTechnicalSpecifications-V3.pdf); [heritage record](https://vhd.heritagecouncil.vic.gov.au/places/66375) | None |

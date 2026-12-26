@@ -7,11 +7,11 @@
 // buttons are where lib/player has them, and are drawn as far down as they are.
 const int ACROSS=775;const int DEEP_=330;const int FACE=-460;const int MID_Y=-1010;const int MID_Z=-60;        // tenths of a millimetre in the palm's frame: half across the flats; how deep an end is; its face; its middle
 // Where a six-sided loop's j-th of `m` points is, for a half breadth `half`: flats up and down, corners a little eased.
-P3 six_(At_ t,int x,int half,int j,int m){int a=j*WHOLE_TURN/m;int seg=WHOLE_TURN/6;int off=(a+seg/2)%seg-seg/2;int c=m_max(turn_cosine_(off),1);int r=half*WHOLE/c;int over=half*1115/1000;if(r>over){r=over;}return t.put(x*PER_MM/10,MID_Y*PER_MM/10+((r*PER_MM/10*turn_cosine_(a))>>20),MID_Z*PER_MM/10+((r*PER_MM/10*turn_sine_(a))>>20));}
+P3 six_sides_(At_ t,int x,int half,int j,int m){int a=j*WHOLE_TURN/m;int seg=WHOLE_TURN/6;int off=(a+seg/2)%seg-seg/2;int c=m_max(turn_cosine_(off),1);int r=half*WHOLE/c;int over=half*1115/1000;if(r>over){r=over;}return t.put(x*PER_MM/10,MID_Y*PER_MM/10+((r*PER_MM/10*turn_cosine_(a))>>20),MID_Z*PER_MM/10+((r*PER_MM/10*turn_sine_(a))>>20));}
 P3 fine_point(P3 a){return p3(a.x*KEPT_UNIT,a.y*KEPT_UNIT,a.z*KEPT_UNIT);}
 const int ROUND_=96;
 Skin_ blank_skin(){return new Skin_{p:new List<P3>(),g:new List<P3>(),loop:ROUND_};}
-void loop_(Skin_ s,At_ t,int x,int half,int along){for(int j=0;j<ROUND_;j+=1){P3 q=fine_point(six_(t,x,half,j,ROUND_));s.p.push(q);int a=j*WHOLE_TURN/ROUND_;s.g.push(p3(((half*turn_cosine_(a))>>20)*TENTH,along*TENTH,((half*turn_sine_(a))>>20)*TENTH));}}
+void loop_(Skin_ s,At_ t,int x,int half,int along){for(int j=0;j<ROUND_;j+=1){P3 q=fine_point(six_sides_(t,x,half,j,ROUND_));s.p.push(q);int a=j*WHOLE_TURN/ROUND_;s.g.push(p3(((half*turn_cosine_(a))>>20)*TENTH,along*TENTH,((half*turn_sine_(a))>>20)*TENTH));}}
 // One end, in the palm's frame. A right palm's frame is a left one's in a mirror, so the same words make both.
 void end_of_box(Carved f,Grip_ g,At_ t,int wood,int dark,int bone,int hide,int brass){
     Skin_ s=blank_skin();List<int> x=numbers_("0 0 4 12 24 40 290 306 318 326 330 330");List<int> in_=numbers_("775 40 22 10 3 0 0 3 10 22 40 775");for(int i=0;i<x.len();i+=1){loop_(s,t,(FACE-x[i]),m_max(ACROSS-in_[i],1),x[i]);}f.lay(wood,s);
@@ -35,12 +35,12 @@ export Carved concertina(Player p,At_ left,At_ right){
     int back=FACE-DEEP_;int folds=5;
     // A fold's walls are 26 mm of card and do not stretch: the wider the bellows, the shallower the folds. A wall takes up three eighths of a fold's length.
     int run=(q_to(p.box.out,10000)+240)/folds*3/8;int deep=m_isqrt(m_max(260*260-run*run,2500));List<int> h=numbers_("167 0 0 167 595 1000 1000 595");for(int i=0;i<h.len();i+=1){h[i]=740-deep*h[i]/1000;}int m=h.len();List<P3> a=new List<P3>();List<P3> b=new List<P3>();
-    for(int half=0;half<m;half+=1){for(int j=0;j<ROUND_;j+=1){a.push(six_(left,back,h[half],j,ROUND_));b.push(six_(right,back,h[half],j,ROUND_));}}
-    Skin_ s=blank_skin();int all_=folds*m;for(int i=-1;i<=all_+1;i+=1){int q=((i%m)+m)%m;for(int j=0;j<ROUND_;j+=1){P3 c=part_way(a[q*ROUND_+j],b[q*ROUND_+j],m_clamp(i,0,all_),all_);if(i<0||i>all_){c=part_way(six_(left,back,1,j,ROUND_),six_(right,back,1,j,ROUND_),m_clamp(i,0,all_),all_);}s.p.push(fine_point(c));s.g.push(p3(i*40*TENTH,j*50*TENTH,0));}}
+    for(int half=0;half<m;half+=1){for(int j=0;j<ROUND_;j+=1){a.push(six_sides_(left,back,h[half],j,ROUND_));b.push(six_sides_(right,back,h[half],j,ROUND_));}}
+    Skin_ s=blank_skin();int all_=folds*m;for(int i=-1;i<=all_+1;i+=1){int q=((i%m)+m)%m;for(int j=0;j<ROUND_;j+=1){P3 c=part_way(a[q*ROUND_+j],b[q*ROUND_+j],m_clamp(i,0,all_),all_);if(i<0||i>all_){c=part_way(six_sides_(left,back,1,j,ROUND_),six_sides_(right,back,1,j,ROUND_),m_clamp(i,0,all_),all_);}s.p.push(fine_point(c));s.g.push(p3(i*40*TENTH,j*50*TENTH,0));}}
     f.lay(skin_,s);
     // The papers stand a hair's breadth proud of the card between the leathers.
     for(int i=0;i<folds;i+=1){for(int side=0;side<2;side+=1){for(int e=0;e<6;e+=1){int r0=i*m+3;if(side==1){r0=i*m+6;}int per=ROUND_/6;Skin_ w=new Skin_{p:new List<P3>(),g:new List<P3>(),loop:4};int r1=r0+2;
-        int j0=e*per-per/2+2;for(int j=0;j<=per-4;j+=2){int jj=(j0+j+ROUND_)%ROUND_;P3 x=ring_at(a,b,m,all_,r0,jj);P3 y=ring_at(a,b,m,all_,r1,jj);P3 u=part_way(x,y,16,100);P3 v=part_way(x,y,84,100);P3 n=one_long(across_both(one_long(less(y,x)),one_long(less(ring_at(a,b,m,all_,r0,(jj+2)%ROUND_),ring_at(a,b,m,all_,r0,(jj+ROUND_-2)%ROUND_)))));P3 mid=part_way(six_(left,back,1,0,ROUND_),six_(right,back,1,0,ROUND_),r0,all_);P3 o=less(x,mid);if((n.x>>10)*o.x+(n.y>>10)*o.y+(n.z>>10)*o.z<0){n=less_(n);}
+        int j0=e*per-per/2+2;for(int j=0;j<=per-4;j+=2){int jj=(j0+j+ROUND_)%ROUND_;P3 x=ring_at(a,b,m,all_,r0,jj);P3 y=ring_at(a,b,m,all_,r1,jj);P3 u=part_way(x,y,16,100);P3 v=part_way(x,y,84,100);P3 n=one_long(across_both(one_long(less(y,x)),one_long(less(ring_at(a,b,m,all_,r0,(jj+2)%ROUND_),ring_at(a,b,m,all_,r0,(jj+ROUND_-2)%ROUND_)))));P3 mid=part_way(six_sides_(left,back,1,0,ROUND_),six_sides_(right,back,1,0,ROUND_),r0,all_);P3 o=less(x,mid);if((n.x>>10)*o.x+(n.y>>10)*o.y+(n.z>>10)*o.z<0){n=less_(n);}
             P3 lift=p3((n.x*10)>>20,(n.y*10)>>20,(n.z*10)>>20);w.p.push(fine_point(u));w.p.push(fine_point(plus(u,lift)));w.p.push(fine_point(plus(v,lift)));w.p.push(fine_point(v));for(int c=0;c<4;c+=1){w.g.push(p3(j*56*TENTH,c/2*112*TENTH,0));}}
         f.lay(paper,w);}}}
     size_up(f);return f;}

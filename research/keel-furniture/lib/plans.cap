@@ -1,7 +1,7 @@
 // Keel furniture: plans. Fixed parts written down as rows of numbers. One text counts as one thing to the compiler, where the same parts as calls count as hundreds,
 // and there is a limit to how much one program may hold.
 // Parts set down as numbers, one after another: what to make, the stuff, and its measures. 1 a block, 2 a rod, 3 a turned thing, 4 a bent one, 5 a board, 6 a board with its arris given, 7 a turned piece of timber, 8 a bent one, 9 a stick, 10 a hoop, 11 a knob. Ways: 0 along x, 1 up, 2 along z.
-export void drawn_(Maker m,int first,string plan){List<int> l=signed_(plan);int i=0;while(i+5<l.len()){int part=first+l[i+1];if(l[i]==5||l[i]==6){int way_=way_of_(l[i+7]);if(l[i]==5){m.board(l[i+1],l[i+2],l[i+3],l[i+4],l[i+5],l[i+6],way_);i+=8;}else{m.eased(l[i+1],l[i+2],l[i+3],l[i+4],l[i+5],l[i+6],way_,l[i+8]);i+=9;}}
+export void drawn_(Maker m,int first,string plan){List<int> l=signed_counts_(plan);int i=0;while(i+5<l.len()){int part=first+l[i+1];if(l[i]==5||l[i]==6){int way_=way_of_(l[i+7]);if(l[i]==5){m.board(l[i+1],l[i+2],l[i+3],l[i+4],l[i+5],l[i+6],way_);i+=8;}else{m.eased(l[i+1],l[i+2],l[i+3],l[i+4],l[i+5],l[i+6],way_,l[i+8]);i+=9;}}
         else if(l[i]==7){int n=l[i+7];m.turned(tenths_(l[i+1],l[i+2],l[i+3]),tenths_(l[i+4],l[i+5],l[i+6]),some_of_(l,i+8,n));i+=8+n;}
         else if(l[i]==9){m.stick(tenths_(l[i+1],l[i+2],l[i+3]),tenths_(l[i+4],l[i+5],l[i+6]),l[i+7],l[i+8],l[i+9],l[i+10],l[i+11],axis_(l[i+12]));i+=13;}
         else if(l[i]==10){m.hoop(part,l[i+2],l[i+3],l[i+4],l[i+5],l[i+6],l[i+7],l[i+8],l[i+9]);i+=10;}
@@ -12,12 +12,12 @@ export void drawn_(Maker m,int first,string plan){List<int> l=signed_(plan);int 
             List<int> wide=some_of_(l,at_,n);List<int> high=some_of_(l,at_+n,n);if(l[i]==8){m.bent(p,wide,high,l[e],up);i=e+2;}else{m.bent_of(part,p,wide,high,l[e],up,l[e+2]);i=e+3;}}}}
 P3 axis_(int k){if(k==0){return p3(WHOLE,0,0);}if(k==1){return up_();}return deep_();}
 int way_of_(int k){if(k==1){return ALONG_Y;}if(k==2){return ALONG_Z;}return ALONG_X;}
-export List<int> signed_(string s){List<int> l=new List<int>();int v=0;int sign=1;bool some=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c==45){sign=-1;}else if(c>=48&&c<=57){v=v*10+c-48;some=true;}else if(some){l.push(v*sign);v=0;sign=1;some=false;}}return l;}
+export List<int> signed_counts_(string s){List<int> l=new List<int>();int v=0;int sign=1;bool some=false;for(int i=0;i<=s.len();i+=1){int c=32;if(i<s.len()){c=s.at(i);}if(c==45){sign=-1;}else if(c>=48&&c<=57){v=v*10+c-48;some=true;}else if(some){l.push(v*sign);v=0;sign=1;some=false;}}return l;}
 List<int> some_of_(List<int> l,int from,int n){List<int> o=new List<int>();for(int k=0;k<n;k+=1){o.push(l[from+k]);}return o;}
 // Whether a number is on a list.
 export bool among_(string list,int i){List<int> l=nums_(list);for(int k=0;k<l.len();k+=1){if(l[k]==i){return true;}}return false;}
 // Places as rows of three numbers, all moved by the same amount.
-export List<P3> path_(int x,int y,int z,string places){List<int> l=signed_(places);List<P3> p=new List<P3>();for(int i=0;i+2<l.len();i+=3){p.push(tenths_(x+l[i],y+l[i+1],z+l[i+2]));}return p;}
+export List<P3> path_(int x,int y,int z,string places){List<int> l=signed_counts_(places);List<P3> p=new List<P3>();for(int i=0;i+2<l.len();i+=3){p.push(tenths_(x+l[i],y+l[i+1],z+l[i+2]));}return p;}
 // The second half of a bow, from the first: each place but the last again, on the other side.
 export void mirrored_(List<P3> l){for(int i=l.len()-2;i>=0;i-=1){P3 p=l[i];l.push(p3(-p.x,p.y,p.z));}}
 export void mirrored_z_(List<P3> l){for(int i=l.len()-2;i>=0;i-=1){P3 p=l[i];l.push(p3(p.x,p.y,-p.z));}}
