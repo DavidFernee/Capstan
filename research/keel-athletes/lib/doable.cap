@@ -104,9 +104,13 @@ void feet_held_(Physique b,List<Stance> l,int ms,int true_at){int n=l.len();List
         put.push(c);down.push(on);}
     if(worst<4*PER_MM){return;}
     List<P3> hips=new List<P3>();for(int i=0;i<n;i+=1){P3 h=partly_to(put[0][i],put[1][i],512);if(down[0][i]&&!down[1][i]){h=put[0][i];}if(down[1][i]&&!down[0][i]){h=put[1][i];}hips.push(h);}hips=evened_(evened_(hips,m_max(60/ms,1)),m_max(60/ms,1));P3 still=p3(0,0,0);if(true_at>=0){still=hips[m_clamp(true_at/ms,0,n-1)];}
-    for(int i=0;i<n;i+=1){Rig r=boned(b,l[i]);P3 h=hips[i];int near=m_max(1024-m_abs(i*ms-true_at)*1024/120,0);if(true_at>=0){h=less(h,partly_to(p3(0,0,0),still,near));}h=p3(h.x/PER_MM*PER_MM,0,h.z/PER_MM*PER_MM);
-        for(int s=0;s<2;s+=1){P3 more=less(put[s][i],h);if(!down[s][i]){more=partly_to(more,p3(0,0,0),near);}if(m_abs(more.x)+m_abs(more.z)>PER_MM/4){P3 a=r.foot[s].o;ankle_to_(b,l[i],s,p3(a.x+more.x,a.y,a.z+more.z));}}
-        l[i].n[0]=l[i].n[0]+h.x/PER_MM;l[i].n[2]=l[i].n[2]+h.z/PER_MM;}}
+    // Where each ankle goes from the hips; and where a leg is too short for that, the hips come down, a little before and a little after as well.
+    List<List<P3>> to=new List<List<P3>>();List<int> down_=new List<int>();for(int i=0;i<n;i+=1){Rig r=boned(b,l[i]);P3 h=hips[i];int near=m_max(1024-m_abs(i*ms-true_at)*1024/120,0);if(true_at<0){near=0;}h=less(h,partly_to(p3(0,0,0),still,near));h=p3(h.x/PER_MM*PER_MM,0,h.z/PER_MM*PER_MM);hips[i]=h;int short_=0;List<P3> two=new List<P3>();int long_=(r.leg+r.shank)*998/1000;
+        for(int s=0;s<2;s+=1){P3 more=less(put[s][i],h);if(!down[s][i]){more=partly_to(more,p3(0,0,0),near);}P3 a=r.foot[s].o;P3 q=p3(a.x+more.x,a.y,a.z+more.z);two.push(q);if(down[s][i]){P3 o=r.thigh[s].o;int x=q.x-o.x;int z=q.z-o.z;short_=m_max(short_,o.y-q.y-whole_root_(m_max(long_*long_-x*x-z*z,0)));}}to.push(two);down_.push(m_min(short_,LOWER_*PER_MM));}
+    int wide=m_max(100/ms,1);for(int i=0;i<n;i+=1){int sink=0;for(int k=-wide;k<=wide;k+=1){if(i+k>=0&&i+k<n){sink=m_max(sink,down_[i+k]*(1024-k*k*1000/(wide*wide))/1024);}}if(true_at>=0){sink=sink*m_min(m_abs(i*ms-true_at)*1024/120,1024)/1024;}
+        l[i].on=-1;if(sink>PER_MM){l[i].up=l[i].up-sink/PER_MM;}Rig r=boned(b,l[i]);for(int s=0;s<2;s+=1){if(sink>PER_MM||far_apart(to[i][s],r.foot[s].o)>PER_MM/4){ankle_to_(b,l[i],s,to[i][s]);}}
+        l[i].n[0]=l[i].n[0]+hips[i].x/PER_MM;l[i].n[2]=l[i].n[2]+hips[i].z/PER_MM;}}
+const int LOWER_=90;                                                // the most the hips come down for it, mm
 int smooth_1024_(int t){return t*t/1024*(3072-2*t)/1024;}
 // `holds`: of each moment, 1 if the left hand has hold of something, 2 if the right has, 3 if both; or an empty list. A hand that holds something keeps its place.
 export Doable doable_holding(Physique b,List<Stance> asked,int ms,List<int> holds,int true_at){List<Stance> l=new List<Stance>();int n=0;for(int i=0;i<asked.len();i+=1){l.push(stance_between(asked[i],asked[i],0,1));}if(l.len()>2){slowed_(b,l,ms);feet_held_(b,l,ms,true_at);}

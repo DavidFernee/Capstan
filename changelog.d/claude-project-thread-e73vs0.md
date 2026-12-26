@@ -25,3 +25,5 @@
   air, feet that slide, and people passing through themselves, each other or things.
   And a game can ask for the nearest thing a body can do (`lib/doable.cap`): limbs go round the body and not through it, joints stop where they
   stop, and a foot that is stood on stays where it is. What comes back is sealed, so a game that draws only that cannot draw the impossible.
+  A change of direction is now a movement by itself (`cut_at`), at any angle up to right round and any speed, off the outside foot, which
+  is down longer the sharper the turn, as measured. Legs keep to their own side as somebody turns.

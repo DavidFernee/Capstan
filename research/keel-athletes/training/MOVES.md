@@ -32,6 +32,7 @@ One list of what Keel's athletes do, what each move was checked against, and wha
 | How the trunk goes with the legs, running | hips' tip and chest's turn checked, women's and men's apart; when each comes, and the elbows, by eye | `going_there` | how far the hips tip and the chest turns; how far forward the trunk is |
 | Getting up from face down, by the arms, and off into a sprint | feet, hands, knees and ground checked; order and timing by eye | `rises`, `rising_there`, `lib/rising.cap` | hands and feet that are down stay where they are; nothing goes into the ground; no joint jerks |
 | Going round marks: speeding up, braking, corners, weaving; the head into a corner first | time round a course checked | `course`, `round_it`, `illinois_run`, `lib/errand.cap` | the time soccer players take over the Illinois run; how near a hat they pass; the hardest they push |
+| A cut by itself, 20 to 180 degrees at any speed, off the outside foot | how long that foot is down checked | `cut_at`, `lib/errand.cap` | turning right round, the foot is down 0.31 to 0.38 s and 0.42 to 0.52 is measured; the trunk's lean; a dodge with no turn |
 | Which way they face and look, and how fast they can go that way | best speed backwards checked; when they turn, and how often they look round, by eye | `bearing`, `share_of_best`, `lib/bearing.cap` | backwards 0.7 of forwards, sideways 0.45 |
 | Getting up from the back or the side | not made here yet | | |
 
@@ -122,6 +123,7 @@ Found through PubMed unless it says otherwise, and read in full unless marked.
 | Running at 3.58 m/s: hips tip 13.1 degrees in women and 8.9 in men, and the chest turns 34.5 and 22.6 | [Ford 2013](https://doi.org/10.1249/MSS.0b013e3182825aca) (not read in full), found through PubMed |
 | Each metre a second faster turns the chest 3.4 degrees more and the hips about 4, and tips the trunk a degree further forward | [Preece 2016](https://doi.org/10.1016/j.gaitpost.2016.03.011) |
 | The Illinois run: 16.28 s (spread 0.57), professionals 16.01, amateurs 16.30, students 16.54; 30 m in 4.23 s | [Kutlu 2012](https://doi.org/10.2478/v10078-012-0053-1), 113 men who play soccer, read through an automatic summary |
+| How long the foot that turns somebody is down: 0.16 to 0.28 s at 45 degrees, shorter the faster; 0.25 to 0.31 at 90; 0.39 to 0.50 at 135; 0.42 to 0.52 right round | [Dos'Santos 2018](https://doi.org/10.1007/s40279-018-0968-3), a review; its table of a dozen studies |
 | Women's average for it, 18.0 to 21.7 s | [norms after Getchell 1979](https://topendsports.com/testing/tests/illinois.htm), a testing site |
 | Standing up from face down as fast as they can: about 2 s to be upright and steady, women and men alike | [Sanchez 2023](https://doi.org/10.5937/nabepo28-47624) (not read in full), found on the web |
 | Best speed backwards 0.7 of forwards; 7 percent of a footballer's purposeful movement backwards and 8 sideways | Weyand and others, as [a review](https://core.ac.uk/download/161882308.pdf) reports it, and [Bloomfield 2007](https://pmc.ncbi.nlm.nih.gov/articles/PMC3778701) (neither read by this thread; from the soccer library's notes) |
