@@ -1,8 +1,7 @@
-// Keel athletes: putty. The putty a face is worked in: lumps pressed together, hollows cut out, then strokes of a brush.
+// Keel visage: putty. The putty a face is worked in: lumps pressed together, hollows cut out, then strokes of a brush.
 //
-// Taken from Keel's face library (`research/keel-face/lib/putty.cap`, #1289), with the arithmetic it needs, and renamed so that it can
-// stand beside `lib/putty`. It is a copy, because that library is built on the medical one, which is never built together with the
-// game's files that this one uses. An advance in either has to be carried across by hand.
+// The one copy that Keel's game people share, taken from Keel's face library (`research/keel-face/lib/clay.cap`, #1289) with the
+// arithmetic it needs, and renamed to stand beside the game's own files. #1289 is built on the medical library, which this must not need.
 // Known methods used there: melted distance fields and the approximate distance to an ellipsoid (I. Quilez); curves by Catmull and
 // Rom (1974); value noise; bits mixed as in SplitMix64 (Steele, Lea and Flood, 2014).
 // Places are tenths of a millimetre and kept in 1024ths. -X is in front, +Y up, +Z the face's own left.
@@ -80,7 +79,7 @@ export List<Spot> curve(List<Spot> w,int pieces){
     }
     o.push(w[n-1]);return o;
 }
-export const int REC=24;                                                      // whole numbers to a lump
+export const int REC=28;                                                      // whole numbers to a lump
 const int EGG_=0;export const int LIMB_=1;const int SLIT_=2;const int BLOCK_=3;
 const int ADDS=0;const int CUTS=1;const int LIFTS=2;
 // 0 what it does, 1 its shape, 2 melt or height, 3 whether the next lump is part of the same one, 4.. its shape's numbers
@@ -88,7 +87,12 @@ export struct Putty {
     int tissue;List<int> l;int mode;
     void add(){self.mode=ADDS;}
     void hollow(){self.mode=CUTS;}
-    void push_(List<int> a){for(int i=0;i<REC;i+=1){if(i<a.len()){self.l.push(a[i]);}else{self.l.push(0);}}}
+    // The last four numbers of a lump are a ball that holds all of it, so that a place far off need not be measured to it: its middle and its reach.
+    void push_(List<int> a){
+        for(int i=0;i<REC-4;i+=1){if(i<a.len()){self.l.push(a[i]);}else{self.l.push(0);}}
+        if(a[1]==EGG_){self.l.push(a[4]);self.l.push(a[5]);self.l.push(a[6]);self.l.push(fx_max(a[7],fx_max(a[8],a[9])));}
+        else if(a[1]==LIMB_){self.l.push(a[4]+a[7]/2);self.l.push(a[5]+a[8]/2);self.l.push(a[6]+a[9]/2);self.l.push(fx_sqrt(a[12])/2+fx_max(a[10],a[10]+a[11])+8);}
+        else{for(int i=0;i<4;i+=1){self.l.push(0);}}}
     // An egg, half its length along each of its own axes, turned by yaw, pitch and roll in tenths of a degree.
     void egg(Spot at_,Spot r,int yaw,int pitch,int roll,int melt){self.egg_(self.mode,tenths(melt),at_,r,yaw,pitch,roll);}
     void egg_(int op,int by,Spot at_,Spot r,int yaw,int pitch,int roll){
@@ -101,14 +105,15 @@ export struct Putty {
     }
     // A block with every edge rounded by round, its width changed by taper hundredths from its bottom to its top.
     void block(Spot at_,Spot r,int yaw,int pitch,int roll,int round,int taper,int melt){
-        self.egg_(self.mode,tenths(melt),at_,r,yaw,pitch,roll);int o=self.l.len()-REC;self.l[o+1]=BLOCK_;self.l[o+19]=tenths(round);self.l[o+20]=taper*4096/100;
+        self.egg_(self.mode,tenths(melt),at_,r,yaw,pitch,roll);int o=self.l.len()-REC;self.l[o+1]=BLOCK_;self.l[o+REC-1]=self.l[o+REC-1]*2;self.l[o+19]=tenths(round);self.l[o+20]=taper*4096/100;
     }
     // A stroke of the brush over an egg-shaped patch: the skin rises by so many hundredths of a millimetre, or sinks.
     void brush(Spot at_,Spot r,int height){if(height!=0){self.egg_(LIFTS,height*1024/100,laid(self,at_),r,0,0,0);}}
     // One bar through a run of places, its thickness given at each. It is one lump, however many bends it has.
     void tube(List<Spot> w,List<int> r,int melt){self.run_(self.mode,tenths(melt),w,r);}
     // A stroke along a line: a fold, a groove or a ridge, so wide at each place, by so many hundredths of a millimetre.
-    void stroke(List<Spot> w,List<int> r,int height){if(height!=0){self.run_(LIFTS,height*1024/100,all_laid(self,w),r);}}
+    // One of few places is bent into more, so that it can come up and go back gently: left as it was it would be a slot with square ends.
+    void stroke(List<Spot> w0,List<int> r0,int height){if(height!=0){List<Spot> w=w0;List<int> r=r0;if(w.len()<6){w=curve(w0,4);r=even(r0,4);}self.run_(LIFTS,height*1024/100,all_laid(self,w),r);}}
     void run_(int op,int by,List<Spot> w,List<int> r){
         int n=w.len();
         for(int i=0;i<n-1;i+=1){
@@ -155,9 +160,14 @@ int off_(List<int> l,int o,int x,int y,int z){
         int px=x-l[o+4];int py=y-l[o+5];int pz=z-l[o+6];int rx=l[o+7];int ry=l[o+8];int rz=l[o+9];
         int a=((px*l[o+10]+py*l[o+11]+pz*l[o+12])<<2)/rx;int b=((px*l[o+13]+py*l[o+14]+pz*l[o+15])<<2)/ry;int c=((px*l[o+16]+py*l[o+17]+pz*l[o+18])<<2)/rz;
         int k0=root_(a*a+b*b+c*c);if(l[o]==LIFTS){return k0>>4;}
+        if(k0>(1<<24)){return fx_max(root_(px*px+py*py+pz*pz)-fx_max(rx,fx_max(ry,rz)),0);}   // hundreds of its own breadths away, where what follows would not fit in 64 bits (#1289, 12f3d184)
         a=(a<<12)/rx;b=(b<<12)/ry;c=(c<<12)/rz;int k1=root_(a*a+b*b+c*c);
         if(k1<1){return -fx_min(rx,fx_min(ry,rz));}
-        return (k0*(k0-ONE_)/k1)>>4;
+        int d=(k0*(k0-ONE_)/k1)>>4;
+        // That is right near the skin and far too little some way off a thin plate, along it: the edge of an ear seemed near enough to melt into the neck six centimetres below.
+        // It is never nearer than its middle less its greatest half-width.
+        int most=fx_max(rx,fx_max(ry,rz));if(d>0&&fx_min(rx,fx_min(ry,rz))*3<most*2){int far=root_(px*px+py*py+pz*pz)-most;d=-soft_(-d,-far,fx_max(fx_min(most/2,d*4),1));}   // the one passes into the other without a crease
+        return d;
     }
     int half=l[o+6];int t=((z-l[o+5])<<12)/half;int tt=fx_min((t*t)>>12,16384);t=fx_clamp(t,-8192,8192);
     int m=l[o+8]+((((l[o+9]-l[o+7])/2)*t)>>12)+((((l[o+7]+l[o+9])/2-l[o+8])*tt)>>12);
@@ -173,8 +183,10 @@ const int FAR_OFF_=1<<40;
 export int clay_far(List<int> l,List<int> who,int from,int to_,int x,int y,int z){
     int best=FAR_OFF_;int g=FAR_OFF_;
     for(int i=from;i<to_;i+=1){
-        int o=who[i];g=fx_min(g,off_(l,o,x,y,z));if(l[o+3]!=0){continue;}
-        int op=l[o];int k=fx_max(l[o+2],1);
+        int o=who[i];int op=l[o];int k=fx_max(l[o+2],1);int ball=l[o+27];bool far=false;
+        // A stroke does nothing outside its ball. A lump does nothing further from what is there already than the two melt by; an egg's distance is a little out, so there is something to spare.
+        if(ball>0){int px=x-l[o+24];int py=y-l[o+25];int pz=z-l[o+26];int dd=px*px+py*py+pz*pz;int t=ball;if(op==ADDS){t=1<<30;if(best<FAR_OFF_/2){t=ball+best+k+4096;}}else if(op==CUTS){t=ball-best+k+4096;}far=t<=0||dd>t*t;}
+        if(!far){g=fx_min(g,off_(l,o,x,y,z));}if(l[o+3]!=0){continue;}
         if(op==ADDS){if(best>=FAR_OFF_/2){best=g;}else{best=soft_(best,g,k);}}
         else if(op==CUTS){best=-soft_(-best,g,k);}
         else if(g<4096){int w=4096-((g*g)>>12);w=(w*w)>>12;best-=(l[o+2]*w)>>12;}

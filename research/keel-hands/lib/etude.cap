@@ -101,7 +101,7 @@ export struct Pianist { List<Press_> presses; List<Held_> keys;List<Part_> parts
     int held(int side){Part_ p=self.parts[side];int down=0;int all_=0;for(int i=0;i<p.n.len();i+=1){Note_ n=p.n[i];if(n.quiet){continue;}int to=n.at_+n.written;all_+=n.written;for(int j=0;j<self.presses.len();j+=1){Press_ q=self.presses[j];if(q.midi!=n.midi){continue;}int e=q.to;if(e<0){e=self.t;}down+=m_max(m_min(e,to)-m_max(q.from,n.at_),0);}}return down*100/m_max(all_,1);}
     // Another pianist and piano just as these are at this moment, to try a note on.
     Pianist twin(){List<Part_> parts=new List<Part_>();for(int s=0;s<self.parts.len();s+=1){Part_ p=self.parts[s];List<Note_> n=new List<Note_>();for(int i=0;i<p.n.len();i+=1){Note_ o=p.n[i];n.push(new Note_{at_:o.at_,long_:o.long_,written:o.written,aim:o.aim,deep:o.deep,hover:o.hover,want:o.want,hit:o.hit,off_:o.off_,touch:o.touch,drop:o.drop,midi:o.midi,finger:o.finger,lie:o.lie,quiet:o.quiet,arm:o.arm,from_:o.from_,to_:o.to_,ahead:o.ahead,done:o.done,heard:o.heard,takes:o.takes,place:o.place});}
-            parts.push(new Part_{touch_:same_keys(p.touch_,true),side:p.side,way:p.way,n:n,h:p.h.twin(),k:p.k.twin(),when:p.when,where:p.where,fore:p.fore,rise:p.rise,arm:p.arm,idle:p.idle,creep:copied_(p.creep),lean:copied_(p.lean),shy:p.shy});}
+            parts.push(new Part_{touch_:same_keys(p.touch_,true),side:p.side,way:p.way,n:n,h:p.h.twin(),k:p.k.twin(),when:p.when,where:p.where,fore:p.fore,rise:p.rise,arm:p.arm,idle:p.idle,creep:same_numbers(p.creep),lean:same_numbers(p.lean),shy:p.shy});}
         List<Press_> down=new List<Press_>();for(int i=0;i<self.presses.len();i+=1){Press_ q=self.presses[i];down.push(new Press_{midi:q.midi,from:q.from,to:q.to,up:q.up});}List<Blow> blows=new List<Blow>();for(int i=0;i<self.blows.len();i+=1){blows.push(self.blows[i]);}
         return new Pianist{presses:down,keys:same_keys(self.keys,false),parts:parts,t:self.t,beat:self.beat,bars:self.bars,blows:blows,struck:self.struck,wrong:self.wrong,due:self.due,b:self.b,close_:new List<Held_>(),close_x:self.close_x};}
     int x_of(int i){return self.close_x[i];} List<int> close_x;
@@ -154,7 +154,7 @@ export Pianist pianist(int tempo,int bars,int strength){int beat=60000/tempo;Bon
 void octave_(List<Note_> l,int from,int beats,int midi,int then,int beat){int first=l.len();int at_=from*beat+LEAD_IN;int whole_long=beats*beat-m_min(360+m_abs(key_at(then)-key_at(midi))*12/100,beat*40/100);note_(l,at_,whole_long,midi-12,5);
     if(midi!=48){note_(l,at_,whole_long,midi,1);l[first].written=beats*beat;l[first+1].written=beats*beat;return;}note_(l,at_,beat/11,midi,1);int again_at=at_+beat*3/4+QUIETLY;note_(l,again_at,at_+beat*31/4-again_at-LEND,midi,1);l[l.len()-1].quiet=true;l[first].written=beats*beat;l[first+1].written=beats*beat;}
 // Degrees a finger is held up, for each 1024 of clear_of, first to fourth: the third most, since its tendon goes along with the second's.
-int raised_by(int f){return signed_("5 5 14 5")[f];}
+int raised_by(int f){return listed_in("5 5 14 5")[f];}
 const int CLEAR_A_LITTLE=350;          // the same for the neighbours of a finger that plays softly
 export const int PLAIN_TOUCH=46;const int DROPS_IN=56;const int CLEAR_BY=250;const int CLEAR_LEAST=400;const int DROPS_LATE=14;const int QUIETLY=700;const int LEND=280;
 const int UNDER=450;                                // how far beneath the hand the thumb goes, tenths of a millimetre

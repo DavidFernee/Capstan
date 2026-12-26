@@ -1,0 +1,149 @@
+// A COPY. The arithmetic, places and rule of age of Keel's medical library that #1289's faces need, as they stood at 21655098; only names are changed.
+// Keel medical library: core/fixed. Arithmetic on whole numbers, the same to the last bit on every machine.
+//   A ratio, a weight or a direction is in 65536ths (ONE is 1). A length is in 1024ths of a millimetre (FA_MM is one).
+//   An angle is in 65536ths of a turn.
+// Every function here takes a bounded number of steps.
+// Written for Keel. Known methods used: Newton's square root; series for the exponential, logarithm and sine; value noise and
+// cellular noise (S. Worley, 1996). The mixing of bits follows SplitMix64 (Steele, Lea and Flood, 2014), with two of its constants
+// changed; other multipliers are the published ones of xorshift64* (S. Vigna) and of D. Knuth's MMIX generator.
+export const int ONE=65536;
+export const int FA_MM=1024;
+export int fx_abs(int a){if(a<0){return -a;}return a;}
+export int fx_min(int a,int b){if(a<b){return a;}return b;}
+export int fx_max(int a,int b){if(a>b){return a;}return b;}
+export int fx_clamp(int a,int lo,int hi){if(a<lo){return lo;}if(a>hi){return hi;}return a;}
+// Tenths of a millimetre, the unit anatomy is written in, to 1024ths of a millimetre.
+export int tenths(int t){return t*1024/10;}
+// How many bits a number above nothing takes, less one.
+export int fx_top(int n){
+    int k=0;int v=n;
+    if((v>>>32)!=0){k+=32;v=v>>>32;}
+    if((v>>>16)!=0){k+=16;v=v>>>16;}
+    if((v>>>8)!=0){k+=8;v=v>>>8;}
+    if((v>>>4)!=0){k+=4;v=v>>>4;}
+    if((v>>>2)!=0){k+=2;v=v>>>2;}
+    if((v>>>1)!=0){k+=1;}
+    return k;
+}
+// The whole part of a square root. Four Newton steps from a guess that is never too small, then one correction.
+export int fx_sqrt(int n){
+    if(n<=0){return 0;}
+    int h=(fx_top(n)+2)/2;int r=1<<h;
+    if(((n>>>(h*2-2))&3)<2){r=r-(r>>2);}
+    r=(r+n/r)>>1;r=(r+n/r)>>1;r=(r+n/r)>>1;r=(r+n/r)>>1;
+    if(r*r>n){r-=1;}
+    return r;
+}
+// The square root of a ratio, as a ratio.
+export int fx_root(int a){return fx_sqrt(a<<16);}
+// e to the power of minus x, for x at or above nothing.
+export int fx_fade(int x){
+    if(x<=0){return ONE;}
+    if(x>=1048576){return 0;}
+    int y=(x*94548)>>16;int whole=y>>16;int f=y&65535;
+    int p=630-((f*77)>>16);p=3638-((f*p)>>16);p=15743-((f*p)>>16);p=45426-((f*p)>>16);p=ONE-((f*p)>>16);
+    return p>>whole;
+}
+// Minus the natural logarithm of a ratio above nothing. For ratios above one the answer is below nothing.
+export int fx_minus_ln(int a){
+    if(a<=0){return 1048576;}
+    int k=fx_top(a);int m=0;
+    if(k>=16){m=a>>(k-16);}else{m=a<<(16-k);}
+    int t=((m-ONE)<<16)/(m+ONE);int tt=(t*t)>>16;
+    int ln=2*(t+((t*(21845+((tt*(13107+((tt*9362)>>16)))>>16)))>>16)*tt/ONE);
+    return (16-k)*45426-ln;
+}
+// A ratio to a power given in 65536ths.
+export int fx_pow(int a,int power){
+    int l=(fx_minus_ln(a)*power)>>16;
+    if(l>=0){return fx_fade(l);}
+    int up=fx_fade(-l);if(up<4){return 1<<30;}
+    return (ONE<<16)/up;
+}
+export int fx_sin(int turn){
+    int a=turn&65535;bool under=a>=32768;if(under){a-=32768;}
+    if(a>16384){a=32768-a;}
+    int x=a*4;int xx=(x*x)>>16;
+    int r=(x*(102944-((xx*(42334-((xx*(5223-((xx*301)>>16)))>>16)))>>16)))>>16;
+    if(r>ONE){r=ONE;}
+    if(under){return -r;}
+    return r;
+}
+export int fx_cos(int turn){return fx_sin(turn+16384);}
+// Smoothly from nothing at lo to one at hi.
+export int fx_step(int x,int lo,int hi){
+    if(x<=lo){return 0;}if(x>=hi){return ONE;}
+    int t=((x-lo)<<16)/(hi-lo);return (((t*t)>>16)*(196608-2*t))>>16;
+}
+// ---- chance and texture ----
+// A stream of numbers that depends only on its seed. Not for secrets: those come from Seachest.
+export struct Chance {
+    int s;
+    int bits(){self.s=wrapping_add(self.s,0x1E3779B97F4A7C15);int z=self.s;z=wrapping_mul(z^(z>>>30),0x3F58476D1CE4E5B9);z=wrapping_mul(z^(z>>>27),0x14D049BB133111EB);return z^(z>>>31);}
+    int ratio(){return (self.bits()>>>20)&65535;}         // from nothing up to, not including, one
+}
+export Chance chance(int seed){Chance c=new Chance{s:wrapping_mul(seed,0x2545F4914F6CDD1D)};c.s=c.bits();return c;}
+export int fx_hash(int x,int y,int z){
+    int h=wrapping_mul(x,0x1B873593CC9E2D51);h=wrapping_add(h^(h>>>29),wrapping_mul(y,0x3C6EF372FE94F82B));
+    h=wrapping_mul(h^(h>>>32),0x2545F4914F6CDD1D);h=wrapping_add(h,wrapping_mul(z,0x5851F42D4C957F2D));
+    h=wrapping_mul(h^(h>>>30),0x3F58476D1CE4E5B9);return h^(h>>>31);
+}
+// Smooth noise in space, from -ONE to ONE. cell is the size of its grains, as a power of two in 1024ths of a millimetre.
+export int fx_noise(int x,int y,int z,int cell,int seed){
+    int i=x>>cell;int j=y>>cell;int k=z>>cell;int one=1<<cell;int m=one-1;
+    int u=((x&m)<<16)>>cell;int v=((y&m)<<16)>>cell;int w=((z&m)<<16)>>cell;
+    u=(((u*u)>>16)*(196608-2*u))>>16;v=(((v*v)>>16)*(196608-2*v))>>16;w=(((w*w)>>16)*(196608-2*w))>>16;
+    int h0=k*7+seed;int h1=h0+7;
+    int a=fx_grain(i,j,h0);a+=((fx_grain(i+1,j,h0)-a)*u)>>16;
+    int b=fx_grain(i,j+1,h0);b+=((fx_grain(i+1,j+1,h0)-b)*u)>>16;
+    int c=fx_grain(i,j,h1);c+=((fx_grain(i+1,j,h1)-c)*u)>>16;
+    int d=fx_grain(i,j+1,h1);d+=((fx_grain(i+1,j+1,h1)-d)*u)>>16;
+    a+=((b-a)*v)>>16;c+=((d-c)*v)>>16;return a+(((c-a)*w)>>16);
+}
+int fx_grain(int i,int j,int k){return ((fx_hash(i,j,k)>>>24)&131071)-65536;}
+// How near the closest of a scatter of points is, in 65536ths of a cell, and how much nearer it is than the next.
+export struct Cells { int near;int gap;int which; }
+export void fx_cells(Cells o,int x,int y,int z,int cell,int seed){
+    int i=x>>cell;int j=y>>cell;int k=z>>cell;int best=1<<40;int next=1<<40;int half=1<<(cell-1);int who=0;
+    int fx=x-(i<<cell);int fy=y-(j<<cell);int fz=z-(k<<cell);
+    for(int c=-1;c<=1;c+=1){for(int b=-1;b<=1;b+=1){for(int a=-1;a<=1;a+=1){
+        int h=fx_hash(i+a,j+b,(k+c)*7+seed);int mask=(1<<cell)-1;
+        int dx=(a<<cell)+(h&mask)-fx;int dy=(b<<cell)+((h>>>20)&mask)-fy;int dz=(c<<cell)+((h>>>40)&mask)-fz;
+        int d=dx*dx+dy*dy+dz*dz;if(d<best){next=best;best=d;who=h;}else if(d<next){next=d;}
+    }}}
+    int r=fx_sqrt(best);o.near=(r<<16)>>cell;o.gap=((fx_sqrt(next)-r)<<16)>>cell;o.which=who;if(half<0){o.near=0;}
+}
+// ---- places, of form/solid ----
+export struct Spot { int x;int y;int z; }
+export Spot spot(int x,int y,int z){return new Spot{x:x,y:y,z:z};}
+export Spot mirrored(Spot a,int side){return spot(a.x,a.y,a.z*side);}
+export List<Spot> way3(Spot a,Spot b,Spot c){List<Spot> l=new List<Spot>();l.push(a);l.push(b);l.push(c);return l;}
+export List<Spot> way4(Spot a,Spot b,Spot c,Spot d){List<Spot> l=way3(a,b,c);l.push(d);return l;}
+export List<Spot> way5(Spot a,Spot b,Spot c,Spot d,Spot e){List<Spot> l=way4(a,b,c,d);l.push(e);return l;}
+export List<Spot> way6(Spot a,Spot b,Spot c,Spot d,Spot e,Spot f){List<Spot> l=way5(a,b,c,d,e);l.push(f);return l;}
+export List<Spot> curve(List<Spot> w,int pieces){
+    List<Spot> o=new List<Spot>();int n=w.len();
+    for(int i=0;i<n-1;i+=1){
+        Spot a=w[fx_max(i-1,0)];Spot b=w[i];Spot c=w[i+1];Spot d=w[fx_min(i+2,n-1)];
+        for(int k=0;k<pieces;k+=1){
+            int f=k*1024/pieces;int g=f*f/1024;int h=g*f/1024;int wa=-f+2*g-h;int wb=2048-5*g+3*h;int wc=f+4*g-3*h;int wd=h-g;
+            o.push(spot((a.x*wa+b.x*wb+c.x*wc+d.x*wd)/2048,(a.y*wa+b.y*wb+c.y*wc+d.y*wd)/2048,(a.z*wa+b.z*wb+c.z*wc+d.z*wd)/2048));
+        }
+    }
+    o.push(w[n-1]);return o;
+}
+// ---- what a thing is made of, of tissue/kinds ----
+export const int SKIN_=1;export const int LIP=2;export const int BONE=3;export const int CARTILAGE=4;export const int TENDON=5;
+export const int MUSCLE=6;export const int FAT=7;export const int MYOCARDIUM=8;export const int ARTERY=9;export const int VEIN=10;
+export const int LUNG=11;export const int LIVER=12;export const int KIDNEY=13;export const int SPLEEN=14;export const int STOMACH=15;
+export const int BOWEL=16;export const int PANCREAS=17;export const int BLADDER=18;export const int CORTEX=19;export const int NERVE=20;
+export const int GLAND=21;export const int LYMPH=22;export const int BILE=23;export const int EYEBALL_=24;export const int TOOTH_=25;
+export const int COTTON=26;export const int STRAND_=27;export const int AIRWAY=28;export const int DEEP_VEIN=29;
+export const int TISSUES=30;
+// ---- who may be made, of human/adult ----
+// Keel medical library: human/adult. Who may be modelled. Everybody here is a grown man or woman: an age under eighteen
+// cannot be written down, and no person can be made without an age. The rule is the same as the game's and is kept
+// separately, because neither library uses the other. tests/check.py fails if it is loosened.
+export const int GROWN_AT=18;
+export opaque struct GrownUp { int held; int years(){return fx_max(self.held,GROWN_AT);} }
+export GrownUp grown_up(int years){return new GrownUp{held:fx_clamp(years,GROWN_AT,110)};}

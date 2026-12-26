@@ -1,0 +1,38 @@
+// Keel furniture: street. A street in the Wazza, Cairo, April 1915, for a piano to fall into.
+//
+//   Room r=wazza_street();   the house front at z = 1500, facing -z; the third-floor rail 12.1 m up at z = 450
+//
+// PHOTOGRAPHED: the house of three upper floors with iron balconies and pairs of tall louvred doors is drawn from AWM H00312, taken in that
+// street after the riot; heights are judged by eye from its doors. Its ground floor, its neighbours, the colours and the road are SUPPOSED. In which house the piano was is not recorded.
+const int HOUSE_FRONT=1500;
+export const int THIRD_RAIL=12100;
+// A leaf of a louvred door, hung at x, turned out by so many degrees.
+void leaf_(Maker m,int paint,int hinge,int y,int z,int wide,int high,int side,int degrees){int a=degrees*WHOLE_TURN/360;int c=turn_cosine_(a);int s=turn_sine_(a);P3 along=p3(side*c,0,-s);P3 out_=p3(s,0,side*c);P3 at_=tenths_(hinge*10,y*10,z*10);P3 up=p3(0,WHOLE,0);
+    for(int e=0;e<2;e+=1){P3 b=along_by(at_,along,(45+e*(wide-90))*SHAPING);List<Cut> k=two_(b,along_by(b,up,high*SHAPING),along,out_,430,200,20);m.f.loft(paint,closed(k,TENTH*20,0),0);}
+    for(int i=0;i<3;i+=1){P3 b=along_by(along_by(at_,up,(60+i*(high-120)/2)*SHAPING),along,(wide/2)*SHAPING);m.f.loft(paint,closed(two_(along_by(b,along,-(wide/2-60)*SHAPING),along_by(b,along,(wide/2-60)*SHAPING),up,out_,560,190,10),TENTH*20,0),0);}
+    int n=high/62;P3 tilt=one_long(plus(up,p3(out_.x*8/10,0,out_.z*8/10)));P3 across=across_both(along,tilt);for(int i=2;i<n-1;i+=1){P3 b=along_by(along_by(at_,up,i*62*SHAPING),along,(wide/2)*SHAPING);m.f.loft(paint,closed(two_(along_by(b,along,-(wide/2-80)*SHAPING),along_by(b,along,(wide/2-80)*SHAPING),tilt,across,300,40,4),TENTH*8,0),0);}}
+// A house front with openings: x, foot, breadth and height of each, by turns.
+void front_(Maker m,int wall,int x0,int x1,int high,int z,List<int> open_){List<int> ys=new List<int>();ys.push(0);ys.push(high);for(int i=0;i<open_.len();i+=4){for(int e=0;e<2;e+=1){int y=open_[i+1]+e*open_[i+3];bool had=false;for(int k=0;k<ys.len();k+=1){if(ys[k]==y){had=true;}}if(!had){int at_=ys.len();ys.push(y);while(at_>0&&ys[at_-1]>y){ys[at_]=ys[at_-1];at_-=1;}ys[at_]=y;}}}
+    for(int k=0;k+1<ys.len();k+=1){int y0=ys[k];int y1=ys[k+1];int from=x0;while(from<x1){int next=x1;int over=x1;for(int i=0;i<open_.len();i+=4){int a=open_[i]-open_[i+2]/2;int b=a+open_[i+2];if(open_[i+1]<=y0&&open_[i+1]+open_[i+3]>=y1&&a>=from&&a<next){next=a;over=b;}}if(next>from){wall_slab_(m,wall,from,y0,z,next,y1,z+320);}from=over;}}
+    // It is dark inside.
+    int dark=m.stuff_(MATTER_PAINT,0x1A1613);wall_slab_(m,dark,x0+20,0,z+1500,x1-20,high-30,z+1560);wall_slab_(m,dark,x0+20,high-60,z+300,x1-20,high-20,z+1500);for(int s=0;s<2;s+=1){int x=x0;if(s==1){x=x1-40;}wall_slab_(m,dark,x,0,z+300,x+40,high-30,z+1500);}
+    for(int i=0;i<open_.len();i+=4){wall_slab_(m,dark,x0+20,open_[i+1]-60,z+300,x1-20,open_[i+1]-10,z+1500);}}
+void balcony_(Maker m,int stone,int iron,int half,int y,int z){wall_slab_(m,stone,-half,y-140,z-1080,half,y-10,z);wall_slab_(m,stone,-half-40,y-60,z-1120,half+40,y-10,z);
+    for(int i=0;i<5;i+=1){int x=-half+200+i*(half*2-400)/4;m.bent_of(iron,points_(tenths_(x*10,(y-140)*10,(z-980)*10),tenths_(x*10,(y-330)*10,(z-420)*10),tenths_(x*10,(y-760)*10,(z-20)*10)),same_all(140,3),same_all(170,3),40,p3(WHOLE,0,0),8);}
+    int top=y+890;int out_=z-1050;for(int e=0;e<2;e+=1){int h=y+110;int r=100;if(e==1){h=top;r=170;}m.rod(iron,-half*10,h*10,out_*10,half*10,h*10,out_*10,r);for(int s=-1;s<2;s+=2){m.rod(iron,s*half*10,h*10,out_*10,s*half*10,h*10,z*10,r);}}
+    int n=half*2/115;for(int i=0;i<=n;i+=1){int x=-half+half*2*i/n;m.rod(iron,x*10,(y+0)*10,out_*10,x*10,top*10,out_*10,70);if(i%2==0&&i<n){int c=x+half/n;m.hoop_up_(iron,c,y+430,out_,50);}}for(int i=1;i<9;i+=1){for(int s=-1;s<2;s+=2){m.rod(iron,s*half*10,y*10,(out_+i*115)*10,s*half*10,top*10,(out_+i*115)*10,70);}}}
+export Room wazza_street(){Room r=bare_room();r.high=60000;r.open=true;r.env_r=3300;r.env_g=5600;r.env_b=9800;r.rim=p3(12600,12000,10800);Maker m=maker(baltic_pine_wood(),FOR_ROOMS);
+    int soil=m.stuff_(MATTER_FLAGS,0xA99274);m.f.parts[soil].extra=1;even_floor_(m,soil,-16000,-22000,16000,HOUSE_FRONT+1700);
+    // Stones and dry lumps worked loose by carts, more of them along the walls.
+    for(int i=0;i<900;i+=1){int far=dice(i,91)*dice(i,92)/1024;int z=HOUSE_FRONT-130-far*9000/1023;int x=(dice(i,93)-512)*7500/512;int k=6+dice(i,94)*dice(i,95)*34/1046529;clod_(m,soil,x*10,k*4,z*10,k*10,i);}
+    int lime=m.stuff_(MATTER_PLASTER,0xE3D6BC);int old=m.stuff_(MATTER_PLASTER,0xCDB594);int rose=m.stuff_(MATTER_PLASTER,0xD9B79A);int stone=m.stuff_(MATTER_PLASTER,0xBFAF93);int iron=m.stuff_(MATTER_PAINT,0x2A2C2B);int green=m.stuff_(MATTER_PAINT,0x4F6455);int brown=m.stuff_(MATTER_PAINT,0x6A4B35);int blue=m.stuff_(MATTER_PAINT,0x5D7480);
+    List<int> o=new List<int>();for(int k=0;k<4;k+=1){for(int s=-1;s<2;s+=2){o.push(s*1450);if(k==0){o.push(0);o.push(1500);o.push(3000);}else{o.push(400+k*3600);o.push(1160);o.push(2650);}}}front_(m,lime,-3300,3300,15900,HOUSE_FRONT,o);
+    for(int k=1;k<4;k+=1){int y=400+k*3600;balcony_(m,stone,iron,2600,y,HOUSE_FRONT);for(int s=-1;s<2;s+=2){int swing=8;if(k==3||(k==1&&s==1)){swing=96;}if(k==2&&s==-1){swing=38;}leaf_(m,green,s*1450-575,y+15,HOUSE_FRONT-15,570,2600,1,swing);leaf_(m,green,s*1450+575,y+15,HOUSE_FRONT-15,570,2600,-1,swing+k*5);}}
+    for(int s=-1;s<2;s+=2){leaf_(m,brown,s*1450-740,10,HOUSE_FRONT-10,735,2960,1,4);leaf_(m,brown,s*1450+740,10,HOUSE_FRONT-10,735,2960,-1,4+(s+1)*14);}
+    wall_slab_(m,stone,-3380,15700,HOUSE_FRONT-160,3380,16000,HOUSE_FRONT+340);wall_slab_(m,stone,-3300,0,HOUSE_FRONT-60,-2250,900,HOUSE_FRONT);wall_slab_(m,stone,2250,0,HOUSE_FRONT-60,3300,900,HOUSE_FRONT);wall_slab_(m,stone,-650,0,HOUSE_FRONT-60,650,900,HOUSE_FRONT);wall_slab_(m,stone,-3340,3560,HOUSE_FRONT-50,3340,3700,HOUSE_FRONT);
+    // The neighbours: lower on one side, plain windows with their shutters shut or ajar.
+    for(int s=-1;s<2;s+=2){List<int> q=new List<int>();int high=11800;int part=old;int z=HOUSE_FRONT+60;int storey=3300;int paint=blue;if(s==1){high=14300;part=rose;z=HOUSE_FRONT-120;storey=3550;paint=brown;}for(int i=0;i<3;i+=1){int x=s*(4700+i*2700);q.push(x);q.push(0);q.push(1400);q.push(2700);for(int k=1;k<4;k+=1){if(k*storey+3100>high){break;}q.push(x);q.push(k*storey+900);q.push(1050);q.push(1750);}}
+        if(s==1){front_(m,part,3300,14000,high,z,q);}else{front_(m,part,-14000,-3300,high,z,q);}
+        for(int i=0;i<q.len();i+=4){int swing=dice(i+s*5+9,81)*70/1023;if(q[i+1]==0){swing=3;}leaf_(m,paint,q[i]-q[i+2]/2+5,q[i+1]+10,z-12,q[i+2]/2-6,q[i+3]-20,1,swing);leaf_(m,paint,q[i]+q[i+2]/2-5,q[i+1]+10,z-12,q[i+2]/2-6,q[i+3]-20,-1,swing*2/3+2);if(q[i+1]>0){wall_slab_(m,stone,q[i]-620,q[i+1]-90,z-110,q[i]+620,q[i+1],z);}}
+        int e0=s*3300;int e1=s*14000;wall_slab_(m,stone,m_min(e0,e1),high-120,z-130,m_max(e0,e1),high+160,z+340);}
+    r.stand(r.keep(m.f),0,0,0,0);r.sun=new Sunbeam{to:one_long(p3(-900,760,-820)),r:60000,g:49000,b:34000,up:true};r.bright=860;return r;}

@@ -1,6 +1,6 @@
 # Keel hands
 
-**Status:** research prototype, stacked on #1280 (athletes) and #1248 (furniture), whose clay, camera and piano it uses. Not a supported contract. Not medical.
+**Status:** research prototype, stacked on the shared people (#1367, joined at 10a47061e) and #1248 (furniture), whose clay, camera and piano it uses. Not a supported contract. Not medical.
 
 Hands that grasp a rope, pull a trigger, shake another hand, hold up a dancer, punch, haul on a ship's line hand over hand and make it fast, grip a golf club, slice a cucumber, play the opening of a Chopin étude, a shanty on an Anglo concertina and a hymn on a tin whistle. Each is moved by 41 muscles pulling on tendons. All Capstan: the muscles, the skin, the pictures and the instruments' sound. There is no C host, shader, graphics card, imported mesh, scan or recorded movement.
 
@@ -71,6 +71,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | `lib/bellows`, `lib/player`, `lib/squeezed` | The concertina: its buttons, air and moving ends; two hands playing it; how it looks |
 | `lib/reed`, `lib/wire`, `lib/strings`, `lib/room` | How a free reed sounds; how a piano's string, hammer and board sound; the concertina's wooden ends and the room |
 | `lib/knife`, `lib/sliced` | Slicing: the cut, the knife hand and the hand that holds; how it looks |
+| `lib/pinch`, `lib/cupped`, `lib/penned`, `lib/guided` | A thin stick between thumb and two fingers; a tumbler; a spoon held as a pen is; a table knife under the index finger. From Keel eating (#1400) |
 | `lib/belay`, `lib/clip` | Turns round a post, making fast, coiling; clipping a hook on |
 | `lib/line`, `lib/heave`, `lib/roped` | A hand on a line or a handle, by its muscles; throwing a coil; how hauling looks |
 | `lib/line_table` | The same worked out beforehand, for a crew, a game or a robot. It needs nothing else here |
@@ -117,6 +118,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | With no strength in the hands' muscles | No notes |
 | A 38 mm bar pulled lengthways through one hand | Held to 360 N if skin rubs on it as on aluminium. People pulled 274 N on average, so this is a strong hand |
 | Hauling a 20 mm line at 100 N a hand | Does not slip; at 250 N it runs through the fingers |
+| A 6 mm stick, a 70 mm tumbler, a spoon held as a pen is | Held by muscle, still, and pressed no more than 2 mm into the flesh. The stick would slip at 1.1 N, the tumbler at 7.2 N (full, it weighs about 4), the spoon at 0.55 N |
 | Heaving a 600 g coil | Leaves at 40 degrees after 6 tries; opened too soon, it drops on the back swing |
 | `lib/line_table` against the muscles | Within 1 degree |
 | A piano hammer on middle C | Off sooner the harder it strikes: 2.6, 2.1 and 1.9 ms at 0.5, 2.5 and 5 m/s |
@@ -291,6 +293,7 @@ These come from a simulated hand. No robot has played the concertina yet.
 - The concertina's button spacing, travel and springs are assumed: no maker's figures were found. The layout is from general knowledge and was not checked against a printed chart.
 - The dancer's sinews are given 10 percent more stretch than other people's. Without it her fingers curled as the wrist bent back. That figure is assumed.
 - The body held in the lift is a padded cylinder, and the punch lands on a bag. There is no partner and no opponent.
+- **The table knife.** In a grown hand with measured finger lengths (`lib/guided`, size 1000) the middle finger does not reach the handle from below, and the grip would slip at 0.36 N. Smaller hands hold it.
 - **Two hands.** The orchestra and the piano tune are played by a hand with fingers as long as people are measured to have (`bones`). The grips, the line, the scales, the Chopin, the shanty and the tin whistle still use the first hand (`hand_that_learnt`), with shorter fingers and a longer palm, because what was learnt with one is not right for the other: moved over without practice, the Chopin fell to 134 of 140 notes with 23 other keys, and the trigger was not pulled.
 - A fist closes fingers first and then the thumb. Asked for all at once, the index finger is caught under the thumb.
 - Shapes, colour and poses are judged by eye. No anatomist, pianist, concertina player, dancer or martial artist has looked at them.

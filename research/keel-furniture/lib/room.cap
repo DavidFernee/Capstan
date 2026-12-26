@@ -15,13 +15,13 @@ export struct Viewfinder { P3 from;P3 to;int lens;int stop;
 export struct Room { List<Kind_> kinds;List<Standing_> stood;List<Panel> panels;Sunbeam sun;int env_r;int env_g;int env_b;P3 rim;bool open;int high;int bright;      // bright: the print, lighter or darker than the camera would choose: 1000 as it chooses. open: out of doors, env the sky overhead and rim the sky at its edge
     int keep(Carved f){self.kinds.push(new Kind_{f:f,t:glade(f)});return self.kinds.len()-1;}
     // mm, and degrees turned about its middle, seen from above, clockwise.
-    int stand(int kind,int x,int y,int z,int degrees){Carved f=self.kinds[kind].f;int a=degrees*WHOLE_TURN/360;int co=fine_cos(a);int si=fine_sin(a);P3 lo=p3(1<<40,f.lo.y+y*PER_MM,1<<40);P3 hi=p3(-(1<<40),f.hi.y+y*PER_MM,-(1<<40));
+    int stand(int kind,int x,int y,int z,int degrees){Carved f=self.kinds[kind].f;int a=degrees*WHOLE_TURN/360;int co=turn_cosine_(a);int si=turn_sine_(a);P3 lo=p3(1<<40,f.lo.y+y*PER_MM,1<<40);P3 hi=p3(-(1<<40),f.hi.y+y*PER_MM,-(1<<40));
         for(int i=0;i<4;i+=1){int px=f.lo.x;int pz=f.lo.z;if((i&1)==1){px=f.hi.x;}if(i>1){pz=f.hi.z;}int wx=((px*co-pz*si)>>20)+x*PER_MM;int wz=((pz*co+px*si)>>20)+z*PER_MM;lo.x=m_min(lo.x,wx-2);lo.z=m_min(lo.z,wz-2);hi.x=m_max(hi.x,wx+2);hi.z=m_max(hi.z,wz+2);}lo.y-=2;hi.y+=2;
         self.stood.push(new Standing_{kind:kind,x:x*PER_MM,y:y*PER_MM,z:z*PER_MM,co:co,si:si,lo:lo,hi:hi});return self.stood.len()-1;}
     int again(int which,int x,int z,int degrees){return self.stand(self.stood[which].kind,x,self.stood[which].y/PER_MM,z,degrees);}
     int triangles_kept(){int n=0;for(int i=0;i<self.kinds.len();i+=1){n+=self.kinds[i].f.triangles();}return n;}
     int triangles_seen(){int n=0;for(int i=0;i<self.stood.len();i+=1){n+=self.kinds[self.stood[i].kind].f.triangles();}return n;}
-    void light(P3 at_,P3 u,P3 v,int r,int g,int b,bool sky){at_=p3(at_.x*PER_MM,at_.y*PER_MM,at_.z*PER_MM);u=p3(u.x*PER_MM,u.y*PER_MM,u.z*PER_MM);v=p3(v.x*PER_MM,v.y*PER_MM,v.z*PER_MM);P3 n=one_long(p3((u.y*v.z-u.z*v.y)>>8,(u.z*v.x-u.x*v.z)>>8,(u.x*v.y-u.y*v.x)>>8));int uu=u.x*u.x+u.y*u.y+u.z*u.z;int vv=v.x*v.x+v.y*v.y+v.z*v.z;self.panels.push(new Panel{at_:at_,u:u,v:v,n:p3(n.x>>6,n.y>>6,n.z>>6),r:r,g:g,b:b,area:root_of(uu)*root_of(vv),uu:uu,vv:vv,sky:sky});}
+    void light(P3 at_,P3 u,P3 v,int r,int g,int b,bool sky){at_=p3(at_.x*PER_MM,at_.y*PER_MM,at_.z*PER_MM);u=p3(u.x*PER_MM,u.y*PER_MM,u.z*PER_MM);v=p3(v.x*PER_MM,v.y*PER_MM,v.z*PER_MM);P3 n=one_long(p3((u.y*v.z-u.z*v.y)>>8,(u.z*v.x-u.x*v.z)>>8,(u.x*v.y-u.y*v.x)>>8));int uu=u.x*u.x+u.y*u.y+u.z*u.z;int vv=v.x*v.x+v.y*v.y+v.z*v.z;self.panels.push(new Panel{at_:at_,u:u,v:v,n:p3(n.x>>6,n.y>>6,n.z>>6),r:r,g:g,b:b,area:whole_root_(uu)*whole_root_(vv),uu:uu,vv:vv,sky:sky});}
     // A flat rug on the floor.
     void rug(int x,int z,int wide,int deep,int degrees,int rgb){Carved f=carved();int part=f.part(MATTER_RUG,rgb,dice(rgb&65535,3)*1000+m_min(deep/20,999));f.parts[part].extra=wide*PER_MM/2;Maker m=maker(ash_wood(),FOR_ROOMS);m.f=f;m.block(part,0,30,0,wide*5,28,deep*5,ALONG_X,20);
         for(int i=0;i+2<f.grain.len();i+=3){f.grain[i]=f.pos[i];f.grain[i+1]=f.pos[i+2];f.grain[i+2]=f.pos[i+1];}self.stand(self.keep(f),x,0,z,degrees);}
@@ -55,7 +55,7 @@ Room day_room(Dimensions d,Wood floor){
 // A photographer's room: a pale sweep of paper, a large soft light over and to the left, a tall one to the right.
 export Room photo_studio(){
     Room r=bare_room();r.high=3600;Maker m=maker(ash_wood(),FOR_ROOMS);int part=m.f.part(MATTER_PLASTER,0xD9D6D0,21);List<Cut> l=new List<Cut>();P3 rr=p3(WHOLE,0,0);
-    List<P3> c=new List<P3>();c.push(tenths_(0,-20,-60000));c.push(tenths_(0,-20,12000));for(int i=1;i<=16;i+=1){int a=i*1024;c.push(tenths_(0,-20+12000-12000*fine_cos(a)/WHOLE,12000+12000*fine_sin(a)/WHOLE));}c.push(tenths_(0,44000,24000));int far=0;for(int i=0;i<c.len();i+=1){P3 d=one_long(less(c[m_min(i+1,c.len()-1)],c[m_max(i-1,0)]));P3 u=across_both(rr,d);if(i>0){far+=far_apart(c[i],c[i-1]);}l.push(rib_at(c[i],rr,u,45000*TENTH,10*TENTH,0,far));}
+    List<P3> c=new List<P3>();c.push(tenths_(0,-20,-60000));c.push(tenths_(0,-20,12000));for(int i=1;i<=16;i+=1){int a=i*1024;c.push(tenths_(0,-20+12000-12000*turn_cosine_(a)/WHOLE,12000+12000*turn_sine_(a)/WHOLE));}c.push(tenths_(0,44000,24000));int far=0;for(int i=0;i<c.len();i+=1){P3 d=one_long(less(c[m_min(i+1,c.len()-1)],c[m_max(i-1,0)]));P3 u=across_both(rr,d);if(i>0){far+=far_apart(c[i],c[i-1]);}l.push(rib_at(c[i],rr,u,45000*TENTH,10*TENTH,0,far));}
     m.f.loft(part,l,1);r.stand(r.keep(m.f),0,0,0,0);
     r.light(p3(-2600,3300,-2300),p3(2400,350,0),p3(0,0,2600),9500,9300,8900,false);r.light(p3(3100,300,-1900),p3(0,2300,0),p3(-500,0,1700),4200,4300,4600,false);r.env_r=560;r.env_g=570;r.env_b=590;return r;
 }

@@ -1,0 +1,36 @@
+// What athletes do at training, set out with witches hats, for every sport to load. A match hides how somebody moves: there is a ball, and everybody else. Sent round a course by themselves they have to start, stop, turn, go
+// sideways and go backwards, and whatever is wrong shows.
+//
+//   Session s=trained_on(b,going,best,TEE);   s.ms, how long they took; s.says(6), what they did that no body can; s.drawn, the poses to look at
+//   for(int d=0;d<DRILLS_;d+=1){...}          every drill there is; DRILL_NAMES[d]
+//
+// A sport adds its own with hats of its own: trained_round(b,going,best,"the name",marks,false).
+//
+// THE COURSES. The T-test: 9.14 m on, 4.57 to the side, 9.14 back across, 4.57 to the middle and 9.14 backwards, the front the same way throughout. The Illinois run: lib/errand. The 5-0-5: a run at a line, one foot on it, and
+// back. The 5-10-5: 5 yards one way, 10 back the other, 5 home. The others are common coaching drills, set out by us.
+export const int SPRINT_=0;export const int TEE=1;export const int ILLINOIS=2;export const int FIVE_OH_FIVE=3;export const int FIVE_TEN_FIVE=4;export const int BOX=5;export const int WEAVE=6;export const int SHUTTLE=7;export const int BACK_AND_GO=8;export const int ZIGZAG=9;export const int DRILLS_=10;
+export const List<string> DRILL_NAMES=drill_names_();
+List<string> drill_names_(){List<string> l=new List<string>();l.push("a 30 m sprint");l.push("the T-test");l.push("the Illinois run");l.push("the 5-0-5");l.push("the 5-10-5");l.push("round a box, the front one way");l.push("in and out of eight hats");l.push("shuttles of 20 m");l.push("back away and run on");l.push("a zigzag");return l;}
+Mark hat_at_(int x,int z){return mark(x,z,0,0);}
+export List<Mark> set_out(int drill){List<Mark> l=new List<Mark>();
+    if(drill==ILLINOIS){return illinois_run();}
+    l.push(hat_at_(0,0));
+    if(drill==SPRINT_){l.push(hat_at_(0,30000));}
+    if(drill==TEE){l.push(fronting(hat_at_(0,9140),0));l.push(fronting(hat_at_(-4570,9140),0));l.push(fronting(hat_at_(4570,9140),0));l.push(fronting(hat_at_(0,9140),0));l.push(fronting(hat_at_(0,0),0));}
+    if(drill==FIVE_OH_FIVE){l.push(hat_at_(0,10000));l.push(hat_at_(0,15000));l.push(hat_at_(0,10000));}
+    if(drill==FIVE_TEN_FIVE){l.push(hat_at_(4572,0));l.push(hat_at_(-4572,0));l.push(hat_at_(0,0));}
+    if(drill==BOX){l.push(fronting(hat_at_(0,5000),0));l.push(fronting(hat_at_(5000,5000),0));l.push(fronting(hat_at_(5000,0),0));l.push(fronting(hat_at_(0,0),0));}
+    if(drill==WEAVE){for(int i=0;i<8;i+=1){l.push(mark(0,3000+i*2000,1-i%2*2,300));}l.push(hat_at_(0,20000));}
+    if(drill==SHUTTLE){l.push(hat_at_(0,20000));l.push(hat_at_(0,0));l.push(hat_at_(0,20000));}
+    if(drill==BACK_AND_GO){l.push(fronting(hat_at_(0,-5000),0));l.push(hat_at_(0,10000));}
+    if(drill==ZIGZAG){for(int i=0;i<4;i+=1){l.push(mark(5000-i%2*5000,(i+1)*5000,i%2*2-1,300));}l.push(hat_at_(5000,25000));}
+    return l;}
+// What was wrong with it as it was worked out, and what is left once lib/doable has put it right, which is how every sport draws people: `left` is what somebody watching would see.
+export struct Session { string name;int ms;Movement m;Doable drawn;Watch before;Watch left;Course way;
+    string says(int most){return self.left.says(most);}
+    int faults(){return self.left.faults.len();}
+    int faults_before(){return self.before.faults.len();} }
+export Session trained_round(Physique b,Going g,string name,List<Mark> marks,bool lying){Course c=course_from(marks,g,lying,0);Movement m=round_it(b,c,lying,0);int over=c.over;if(lying){over-=LIES;}Doable can=doable_move(b,m);Played h=played(b,m);Watch w=watching();int k=w.player(name,b,g.best);
+    for(int i=0;i<can.many();i+=1){int t=i*can.every();Rig r=boned(b,can.at(i));P3 q=h.hip_at(t);r.shift(q.x-r.pelvis.o.x,q.y-r.pelvis.o.y,q.z-r.pelvis.o.z);w.sees(k,t,r);w.together(t);}
+    return new Session{name:name,ms:over,m:m,drawn:can,before:looked_over(name,b,m,g.best),left:w,way:c};}
+export Session trained_on(Physique b,Going g,int drill){return trained_round(b,g,DRILL_NAMES[drill],set_out(drill),drill==ILLINOIS);}

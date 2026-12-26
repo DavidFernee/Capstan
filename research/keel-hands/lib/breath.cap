@@ -49,7 +49,7 @@ export struct Breath { Phrasing p;int swells;int wave;          // swells: how m
 // What a tongued note is blown with, so many ms after the tongue has let go: more than it needs, the more the firmer, dying away as it speaks.
 int pushed(int r,Said_ o,int u){int start=PUSHED_AT+o.firm*PUSHED_FIRM/1000;if(u<=0){return m_max(r,start);}return r+m_max(start-r,0)*eased_to(m_clamp((SPEAKS_IN-u)*1024/SPEAKS_IN,0,1024),1024)/1024;}
 // Off a line of numbers evenly spread from 0 to 1000.
-int on_a_line(string line,int at_){List<int> l=signed_(line);int n=l.len()-1;int k=m_min(at_*n/1000,n-1);int part=at_*n-k*1000;return l[k]+(l[k+1]-l[k])*part/1000;}
+int on_a_line(string line,int at_){List<int> l=listed_in(line);int n=l.len()-1;int k=m_min(at_*n/1000,n-1);int part=at_*n-k*1000;return l[k]+(l[k+1]-l[k])*part/1000;}
 const string BLOWN="1240 1250 1230 1240 1290 1420 1600";const string LIPPED="2880 2820 2680 2430 2180 1980 1860";          // thousandths of the least breath that speaks; thousandths of a newton
 const int NEEDS=5650;const int SLACKER=1330;          // pascals with no lip, and how many fewer for each newton of it
 // By how much more or less a note is meant so that it comes out as loud as its neighbours: written F sharp is weak on this pipe and A strong. Thousandths of all the loudness there is.
@@ -62,5 +62,5 @@ export Breath breath_of(Phrasing p,int swells,int wave){return new Breath{p:p,sw
 // A clarinet's.
 export Breath mouth_of(Phrasing p){Breath b=breath_of(p,0,0);b.mouth=true;return b;}
 // Whoever plays pipe `which` of lib/woodwind, saying the tune: a flute, an oboe and a bassoon are shaken for warmth, a clarinet and a horn by custom are not.
-export Winder winder_of(int which,Phrasing p,List<List<int>> by){Pipe_ m=wind(which);Tune_ tune=tune_of(p,12*signed_("1 1 0 1 -1 0 -2")[which]);if(which==0){for(int i=0;i<tune.l.len();i+=1){if(i==0||p.l[i-1].rest>0){tune.l[i].at_-=IN_PLACE;tune.l[i].long_+=IN_PLACE;}}}
-    Winder w=winder(m,tune,1000,by);if(which==0){w.said.push(mouth_of(p));return w;}w.said.push(breath_of(p,signed_("100 20 62 34 40 62 62")[which],signed_("0 70 12 45 40 0 0")[which]));return w;}
+export Winder winder_of(int which,Phrasing p,List<List<int>> by){Pipe_ m=wind(which);Tune_ tune=tune_of(p,12*listed_in("1 1 0 1 -1 0 -2")[which]);if(which==0){for(int i=0;i<tune.l.len();i+=1){if(i==0||p.l[i-1].rest>0){tune.l[i].at_-=IN_PLACE;tune.l[i].long_+=IN_PLACE;}}}
+    Winder w=winder(m,tune,1000,by);if(which==0){w.said.push(mouth_of(p));return w;}w.said.push(breath_of(p,listed_in("100 20 62 34 40 62 62")[which],listed_in("0 70 12 45 40 0 0")[which]));return w;}

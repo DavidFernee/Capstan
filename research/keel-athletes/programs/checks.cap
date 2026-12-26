@@ -6,6 +6,53 @@ struct Tally { int good;int bad;
 int open_edges(Carved f){Table_ t=pairs_(f.tri.len());int n=0;for(int i=0;i<f.tri.len();i+=3){for(int e=0;e<3;e+=1){int a=f.tri[i+e];int b=f.tri[i+(e+1)%3];int lo=m_min(a,b);int hi=m_max(a,b);int v=t.find(lo,hi);if(v<0){t.put(lo,hi,1);n+=1;}else if(v==1){t.put(lo,hi,2);n-=1;}}}return n;}
 Cast whole_body(Physique b,Stance p){Rig r=rigged(b,p);P3 o=r.waist.o;return body_clay(b,r).mould(256,0,p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000));}
 void taped_(Tally t,string what,int mm,int mean,int sd){t.that(m_abs(mm-mean)<=sd*2,$"{what} is {mm} mm round; players average {mean}, spread {sd}");}
+// ---- the neck
+Clay with_head_(Physique b,Rig r){Clay q=body_clay_(b,r,false);headed(q,b,r,looks(5),plain_looks(27).mane);q.all_bars();return q;}
+// The neck without the head: a tape round it would take in the chin of one that is bowed.
+int bare_neck_(Physique b,Rig r,int per){Clay q=body_clay_(b,r,false);q.all_bars();return neck_round(q,r,per);}
+Stance headed_(int yaw,int lean,int roll){Stance p=standing_pose();p.head(yaw,lean,roll);return p;}
+// The angle, whole degrees, whose cosine is c.
+int degrees_(int c){int d=0;while(d<180&&turn_cosine_(d*WHOLE_TURN/360)>c){d+=1;}return d;}
+// How far the head is turned on the chest about its own upright, and how far that upright is from the chest's.
+int turned_by_(At_ a,At_ b){return degrees_(dot_(swung_like_(a,b.y),b.x));}
+P3 swung_like_(At_ a,P3 y){int w=dot_(a.x,y);return one_long(p3(a.x.x-((y.x*w)>>20),a.x.y-((y.y*w)>>20),a.x.z-((y.z*w)>>20)));}
+// From level, how steeply the line from the skin over the lowest joint of the neck climbs to the ear hole: the craniovertebral angle.
+int ear_over_neck_(Physique b){Rig r=rigged(b,standing_pose());Clay q=with_head_(b,r);At_ n=r.nape[0];int t=0;while(t<200*PER_MM&&q.look(n.o.x,n.o.y,n.o.z-t)<0){t+=16;}P3 back=p3(n.o.x,n.o.y,n.o.z-t);P3 ear=r.head.put(0,0,-6*PER_MM);int y=ear.y-back.y;int z=ear.z-back.z;return degrees_(z*WHOLE/m_max(whole_root_(y*y+z*z),1));}
+// How far a place under an ear is said to be from the head, against how far the nearest of its skin really is. The neck melts into the head by that number.
+void under_ears_(Tally t,Physique b){Rig r=rigged(b,standing_pose());Clay q=clay();headed(q,b,r,looks(5),plain_looks(27).mane);q.all_bars();P3 h=r.head.o;Cast s=q.mould(96,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600));q.all_bars();int least=1000;
+    for(int y=40;y<=120;y+=10){for(int x=-90;x<=90;x+=5){if(m_abs(x)<55){continue;}for(int z=-60;z<=0;z+=10){P3 p=r.head.put(x*PER_MM,-y*PER_MM,z*PER_MM);int far=q.look(p.x,p.y,p.z);if(far<=0){continue;}int d=1<<30;for(int k=0;k<s.near.len();k+=1){d=m_min(d,far_apart(p,p3(s.f.pos[k*3],s.f.pos[k*3+1],s.f.pos[k*3+2])));}if(d>12*PER_MM){least=m_min(least,far*1000/FINE_/d);}}}}
+    t.that(least>650,$"under the ears the head is said to be no less than {least} thousandths as far off as it is");}
+// The shared head brings no neck: below the lowest chin there is nothing of it, for anybody. A face library's own neck, copied in with the face, is what kept thickening these.
+void no_neck_(Tally t){int least=1<<30;for(int who=0;who<24;who+=1){Physique b=adult_of(Grown.Man,1800,70+who*2,20+who*2);if(who%2==1){b=adult_of(Grown.Woman,1680,52+who*2,20+who*2);}Putty h=sculpted(new Face_{who:looks_of(b.trained(500),looks(who*37+1)),p:at_rest_(),skin:putty(PUTTY_SKIN)});List<int> all_=new List<int>();for(int o=0;o<h.l.len();o+=REC){all_.push(o);}
+        for(int y=1350;y<=1950;y+=150){for(int x=-450;x<=450;x+=150){for(int z=-450;z<=450;z+=150){least=m_min(least,clay_far(h.l,all_,0,all_.len(),tenths(x),tenths(-y),tenths(z)));}}}}
+    t.that(least>0,$"twenty-four heads bring no neck of their own: 135 mm below the eyes the nearest of any is {least*10/MM_/10} mm off");}
+// People differ from each other as much as real ones do: sixty men and sixty women against the averages and spreads of 3,997 people (Zhuang and Bradtmiller 2005, table VI), mm.
+// The average must be within half a spread, and the spread itself between six tenths and one and a half of theirs. Those figures are weighted to the United States at
+// the census of 2000, so the sixty here are from where that country's people are, near enough: 42 of European descent, 7 of African, 8 Hispanic and 3 Asian. A crowd
+// drawn evenly from the whole world has broader noses, and should.
+void from_the_states_(Countenance l,int k){int at_=k*37%60;l.home=EUROPE_NORTH;if(at_%3==0){l.home=EUROPE_SOUTH;}if(at_>=42){l.home=WEST_AFRICA;}if(at_>=49){l.home=FIRST_AMERICAS;l.other=EUROPE_SOUTH;}if(at_==57){l.home=EAST_ASIA;l.other=-1;}if(at_==58){l.home=SOUTH_ASIA;l.other=-1;}if(at_==59){l.home=SOUTHEAST_ASIA;l.other=-1;}}
+void crowd_(Tally t,string who,bool she,List<int> mean,List<int> spread){List<int> sum=new List<int>(4,0);List<int> sq=new List<int>(4,0);int n=60;
+    for(int k=0;k<n;k+=1){int age=20+k*11%40;Physique b=adult_of(Grown.Man,1780,78,age);if(she){b=adult_of(Grown.Woman,1650,62,age);}Countenance f=looks(k*7+3);from_the_states_(f,k);b.melanin=m_clamp((skin_from(f.home,k)-26)*1000/330,0,1000);Breadths w=breadths_of(looks_of(b.trained(550),f));List<int> l=new List<int>();l.push(w.cheeks);l.push(w.jaw);l.push(w.nose);l.push(w.mouth);for(int i=0;i<4;i+=1){sum[i]=sum[i]+l[i];sq[i]=sq[i]+l[i]*l[i];}}
+    for(int i=0;i<4;i+=1){int m=sum[i]/n;int d=fx_sqrt(m_max(sq[i]/n-m*m,0));string what="cheekbones";if(i==1){what="jaws";}if(i==2){what="noses";}if(i==3){what="mouths";}t.that(m_abs(m-mean[i])*2<=spread[i]&&d*10>=spread[i]*6&&d*10<=spread[i]*15,$"{who}'s {what} are {m/10} mm across and vary by {d/10}.{d%10}; people measured, {mean[i]/10} and {spread[i]/10}.{spread[i]%10}");}}
+// A chin is a chin when it stands clear of the neck: how far the front of its underside is from everything that is not the head, mm.
+int clear_by_(Physique b,int bow){Rig r=rigged(b,headed_(0,bow,0));Clay q=body_clay_(b,r,false);q.all_bars();int u=head_unit(b);P3 p=r.head.put(0,-113*u,80*u);return q.look(p.x,p.y,p.z)/FINE_/PER_MM;}
+void chins_(Tally t,string who,Physique b){Rig r=rigged(b,standing_pose());Outline o=outline_of(with_head_(b,r),r,head_unit(b));
+    t.that(m_abs(o.under*10-405)<=119,$"{who}: the underside of the chin runs back {o.under} mm to the throat; people measured average 40.5, spread 6.0");t.that(m_abs(o.angle*10-1217)<=278,$"  and meets it at {o.angle} degrees; average 121.7, spread 13.9");
+    int a=clear_by_(b,0);int c=clear_by_(b,40);int d=clear_by_(b,50);t.that(a>=25&&c>=10&&d>=1,$"  the chin stands {a} mm clear of the neck when level, {c} bowed 40 degrees and {d} bowed 50");}
+// From upright, how far the sternomastoid leans, from behind the ear forward and down to the breastbone. No published figure was found: the bounds are by eye, so that it does not go back to standing like a post.
+int strap_lean_(Physique b){Rig r=rigged(b,standing_pose());int per=PER_MM*(b.tall*1000/1750)/1000;P3 e=r.head.put(53*per,-32*per,-22*per);P3 q=breastbone_(b,r,1);int y=e.y-q.y;int z=q.z-e.z;return degrees_(y*(WHOLE>>4)/m_max(whole_root_(y*y+z*z),1)*16);}
+void necks_(Tally t,string who,Physique b){
+    int lean=strap_lean_(b);t.that(lean>=12&&lean<=30,$"{who}: the muscle from behind the ear to the breastbone leans forward by {lean} degrees; judged by eye");
+    int a=ear_over_neck_(b);t.that(m_abs(a-50)*10<=104,$"{who}: from the root of the neck to the ear is {a} degrees up; adults standing average 50.0, spread 5.2");
+    Rig level=rigged(b,standing_pose());int per=PER_MM*(b.tall*1000/1750)/1000;Cast still=with_head_(b,level).mould(192,0,p3(level.neck.o.x-9000,level.neck.o.y-6000,level.neck.o.z-7000),p3(level.neck.o.x+9000,level.neck.o.y+2000,level.neck.o.z+7000));int round_=bare_neck_(b,level,per);
+    List<Stance> l=new List<Stance>();l.push(headed_(70,0,0));l.push(headed_(-70,0,0));l.push(headed_(0,50,0));l.push(headed_(0,-50,0));l.push(headed_(0,0,38));l.push(headed_(-50,-20,0));List<string> how=new List<string>();how.push("turned left");how.push("turned right");how.push("bowed");how.push("tipped back");how.push("leaned");how.push("turned and tipped");
+    for(int i=0;i<l.len();i+=1){Rig r=rigged(b,l[i]);Clay q=with_head_(b,r);
+        // Trapezius, collarbones and shoulders belong to the chest: a head that moves does not take them with it.
+        int most=0;for(int k=0;k<still.near.len();k+=1){P3 p=p3(still.f.pos[k*3],still.f.pos[k*3+1],still.f.pos[k*3+2]);if(m_abs(p.x-level.neck.o.x)<78*per||m_abs(p.x-level.neck.o.x)>150*per||p.y>level.neck.o.y+10*per){continue;}most=m_max(most,m_abs(q.look(p.x,p.y,p.z)));}
+        t.that(most<4*FINE_*PER_MM,$"{who}, head {how[i]}: the shoulders move by {most*10/(FINE_*PER_MM)} tenths of a millimetre");
+        int now=bare_neck_(b,r,per);t.that(m_abs(now-round_)*100<=round_*8,$"  and the neck is {now} mm round, {round_} when level");
+        P3 o=r.neck.o;Cast c=q.mould(192,0,p3(o.x-11000,o.y-3000,o.z-11000),p3(o.x+11000,o.y+13000,o.z+11000));int own=largest_(c).near.len();t.that(own*1000>=c.near.len()*995,$"  and head, neck and shoulders are one piece: {c.near.len()-own} corners of {c.near.len()} are not of it");}
+    }
 int main(){
     Tally t=new Tally{good:0,bad:0};
     List<Physique> l=new List<Physique>();l.push(adult_of(Grown.Woman,1690,57,26).trained(720));l.push(adult_of(Grown.Woman,1740,96,33).trained(520));l.push(adult_of(Grown.Woman,1610,55,67).trained(480));l.push(adult_of(Grown.Man,1850,84,25).trained(780));l.push(adult_of(Grown.Man,1980,96,24).trained(700));l.push(adult_of(Grown.Man,1760,104,46).trained(420));
@@ -13,10 +60,20 @@ int main(){
         Rig r=rigged(b,standing_pose());int crown=(r.head.o.y)/PER_MM+b.head*52/100;t.that(m_abs(crown-b.tall)<b.tall*35/1000,$"  its crown is {crown} mm from the ground");}
     // Taped as players are, two people of a player's height and weight must fall within two standard deviations of published means.
     // Men: neck and chest, 11 rugby union backs (Hamilton and Gatherer 2014); arm and calf, 35 basketball professionals (Gryko and others 2018);
-    // waist, hip and thigh, 184 footballers. Women: 173 footballers (both from the ISAK standards of 2024, PMC10975034).
+    // waist, hip and thigh, 184 footballers. Women: 173 footballers (both from the ISAK standards of 2024, PMC10975034); neck, 8 women who play football for a university (PMC5349392).
     Girths man=girths(weighed(adult_of(Grown.Man,1860,87,25).trained(880)));Girths woman=girths(weighed(adult_of(Grown.Woman,1690,62,25).trained(800)));println("a man: "+tape_line(man));println("a woman: "+tape_line(woman));
     taped_(t,"a man's neck",man.neck,396,15);taped_(t,"a man's chest",man.chest,1017,44);taped_(t,"a man's flexed arm",man.arm,348,22);taped_(t,"a man's calf",man.calf,396,25);taped_(t,"a man's waist",man.waist,759,64);taped_(t,"a man's hip",man.hip,934,79);taped_(t,"a man's thigh",man.thigh,548,28);
     taped_(t,"a woman's flexed arm",woman.arm,280,20);taped_(t,"a woman's waist",woman.waist,692,38);taped_(t,"a woman's hip",woman.hip,940,48);taped_(t,"a woman's thigh",woman.thigh,536,36);taped_(t,"a woman's calf",woman.calf,359,22);
+    taped_(t,"a woman's neck",woman.neck,324,10);
+    necks_(t,"a man",weighed(adult_of(Grown.Man,1860,87,25).trained(880)));necks_(t,"a woman",weighed(adult_of(Grown.Woman,1690,62,25).trained(800)));
+    crowd_(t,"men",false,radii4(1435,1204,366,511),radii4(69,104,41,42));crowd_(t,"women",true,radii4(1351,1101,332,480),radii4(65,89,39,40));
+    no_neck_(t);under_ears_(t,weighed(adult_of(Grown.Man,1860,87,25).trained(880)));
+    chins_(t,"a man",weighed(adult_of(Grown.Man,1860,87,25).trained(880)));chins_(t,"a woman",weighed(adult_of(Grown.Woman,1690,62,25).trained(800)));
+    // A head goes no further than a neck lets it, and one that is within its range is where it was put.
+    Physique any=adult_of(Grown.Man,1800,80,30);Rig far=rigged(any,headed_(140,0,0));int turn=turned_by_(far.chest,far.head);t.that(m_abs(turn-71)<=1,$"asked to turn 140 degrees, a head turns {turn}");
+    Rig bow=rigged(any,headed_(0,110,0));int down=degrees_(dot_(bow.chest.y,bow.head.y));t.that(m_abs(down-58)<=1,$"asked to bow 110, it bows {down}");Rig back=rigged(any,headed_(0,-110,0));int up=degrees_(dot_(back.chest.y,back.head.y));t.that(m_abs(up-59)<=1,$"asked to tip back 110, it tips {up}");Rig side=rigged(any,headed_(0,0,90));int over_=degrees_(dot_(side.chest.y,side.head.y));t.that(m_abs(over_-42)<=1,$"asked to lean 90, it leans {over_}");
+    At_ want=turned_frame(p3(0,0,0),60,20,-10);Rig ok=rigged(any,headed_(60,20,-10));t.that(dot_(want.x,ok.head.x)>WHOLE-64&&dot_(want.y,ok.head.y)>WHOLE-64,"asked for what a neck can do, it does exactly that");
+    int low_=turned_by_(far.chest,far.nape[JOINTS_-1]);t.that((turn-low_)*10>=turn*6-10,$"of a turn of {turn} degrees, {turn-low_} are made between the second vertebra and the skull; at least six tenths are in people");
     t.that(years_old(9).years()==18,"nobody is younger than eighteen, whatever is asked");
     List<Stance> p=new List<Stance>();p.push(running());p.push(marking());p.push(sitting());p.push(kicking());p.push(handballing());p.push(bouncing());p.push(shooting());p.push(bowling());p.push(dribbling());p.push(jogging());
     Physique b=weighed(adult_of(Grown.Man,1850,84,25).trained(780));int still=whole_body(b,standing_pose()).f.volume(0,-1);
@@ -25,5 +82,5 @@ int main(){
     // Clothes: threads keep their length, and nothing is left inside the body.
     Sewn low=cut_shorts(b,7,200,14);Sewn high=cut_top(b,12,0,-45,72);high.off=130;low.off=64;List<Sewn> worn=new List<Sewn>();worn.push(low);worn.push(high);dress_in(worn,b,kicking(),p3(0,-9800,0),40);
     Felt f=under_them(b,rigged(b,kicking()));for(int g=0;g<2;g+=1){Sewn q=worn[g];int in_=0;for(int i=0;i<q.points();i+=1){f.feel(q.x[i*3]/PIN,q.x[i*3+1]/PIN,q.x[i*3+2]/PIN);if(f.d< -64){in_+=1;}}t.that(in_*200<q.points(),$"garment {g}: {in_} of {q.points()} points more than 2 mm inside the body");
-        int over=0;for(int e=0;e<q.threads;e+=1){if(q.held[q.ea[e]]>0&&q.held[q.eb[e]]>0){continue;}int a=q.ea[e]*3;int c=q.eb[e]*3;int x=q.x[a]-q.x[c];int y=q.x[a+1]-q.x[c+1];int z=q.x[a+2]-q.x[c+2];if(root_of(x*x+y*y+z*z)>q.len[e]*125/100){over+=1;}}t.that(over*50<q.threads,$"  and {over} of {q.threads} threads stretched by more than a quarter, which is about what jersey gives");}
+        int over=0;for(int e=0;e<q.threads;e+=1){if(q.held[q.ea[e]]>0&&q.held[q.eb[e]]>0){continue;}int a=q.ea[e]*3;int c=q.eb[e]*3;int x=q.x[a]-q.x[c];int y=q.x[a+1]-q.x[c+1];int z=q.x[a+2]-q.x[c+2];if(whole_root_(x*x+y*y+z*z)>q.len[e]*125/100){over+=1;}}t.that(over*50<q.threads,$"  and {over} of {q.threads} threads stretched by more than a quarter, which is about what jersey gives");}
     println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

@@ -1,0 +1,60 @@
+// Keel hair: scalp. Where hair grows on somebody's head, and what it lies on: their head, neck, shoulders and what they wear.
+//
+//   Skull k=skull_for(o);                    o: Keel cloth's Outfit. Everybody is a grown person of #1219, clothed
+//   List<Root> r=roots(k,spacing,seed);      one root to each patch of scalp so many hundredths of a millimetre across
+//
+// The shape itself is in lib/skull.
+export struct Owner { Sculpt_ made;Person who;Wearer bones;Soup body;int first_hair;int hairs_;List<int> brows;
+    bool own_hair(int i){return i>=self.first_hair&&i<self.first_hair+self.hairs_;} }       // triangles that #1219 drew as hair, which this library draws instead
+export Skull skull_for(Outfit o){Wearer w=o.wearer_();return skull_with(o,sculpt_for(w,w.person()));}
+// The same, with a head of your own making: skull_with(o,sculpt_of(o.wearer_(),person,looks,pulls)).
+export Skull skull_with(Outfit o,Sculpt_ made){
+    Wearer w=o.wearer_();Person p=w.person();Soup b=o.beneath();int n=COLS*(DOME+DOWN);
+    // Where #1219's own hair is in the list of triangles: it is left out, and brows and lashes, which come after it, are kept.
+    Clothes c=p.wears;Person same=new Person{name:p.name,build:p.build,face:p.face,hair:p.hair,wears:new Clothes{top:c.top,legs:c.legs,shirt:c.shirt,trousers:c.trousers,boots:c.boots,vest:0,hat:0,hat_rgb:0},feels:p.feels};Soup h=soup();hair(h,same);int first=0;int all=b.t.len()/18;while(first<all&&b.t[first*18+1]!=HAIR){first+=1;}
+    P3 mid=on_the_head(w,p3(-20,16620,0));Skull k=no_skull(new Owner{made:made,who:p,bones:w,body:b,first_hair:first,hairs_:h.t.len()/18,brows:new List<int>()},mid.x,mid.y);
+    // Of #1219's own head and neck only the size of the neck in its collar is kept; the head is the sculpture's.
+    List<int> t=new List<int>(9,0);net_of(made,neck_of(b));List<int> l=new List<int>();List<int> fat=new List<int>();with_net(k,made,l,fat);
+    for(int i=0;i<all;i+=1){if(i>=first&&i<first+k.whose.hairs_){continue;}int q=i*18;if(b.t[q+1]==HAIR||of_old_head(b,q)||m_max(b.t[q+4],m_max(b.t[q+9],b.t[q+14]))<19000){continue;}
+        corners(k,b,i,t);for(int e=0;e<9;e+=1){l.push(t[e]);}int thin=0;if(b.t[q+1]==SKIN&&b.t[q+4]<40000&&(b.t[q+6]&15)>=4){thin=560;}if(b.t[q+1]!=SKIN&&m_max(b.t[q+4],m_max(b.t[q+9],b.t[q+14]))>58800){thin=520;}fat.push(thin);          // fingers; and the rim of a collar, which stands clear of the neck and is thinner than the grid can tell
+        if(m_max(b.t[q+4],m_max(b.t[q+9],b.t[q+14]))>=52000){int wide=m_max(m_abs(t[0]-t[3])+m_abs(t[1]-t[4])+m_abs(t[2]-t[5]),m_abs(t[0]-t[6])+m_abs(t[1]-t[7])+m_abs(t[2]-t[8]));int m=m_clamp(wide/40+1,1,24);
+            for(int e=0;e<=m;e+=1){for(int f=0;f<=m-e;f+=1){int g=m-e-f;int x=(t[0]*e+t[3]*f+t[6]*g)/m;int y=(t[1]*e+t[4]*f+t[7]*g)/m;int z=(t[2]*e+t[5]*f+t[8]*g)/m;touched(k,k.eared,x,y,z);touched(k,k.bare,x,y,z);}}}}
+    k.whose.brows=made.brows;
+    fill_in(k.bare);fill_in(k.eared);
+    k.hard=solid_of(k,l,fat,mid.x,mid.y);
+    for(int i=0;i<n;i+=1){k.eared[i]=k.bare[i]+m_max(k.eared[i]-k.bare[i],0)*6/10;}return k;
+}
+// How far out the neck may stand inside its collar, 1/1024 mm, in 64 directions: as #1219's own did, but always 2 mm clear of what is worn round it.
+List<int> neck_of(Soup b){
+    List<int> neck=new List<int>(64,0);List<int> cloth_=new List<int>(64,1<<20);for(int i=0;i<b.t.len()/18;i+=1){int q=i*18;bool skin=b.t[q+1]==SKIN;if(b.t[q+1]==HAIR||(skin&&(b.t[q+6]&4095)!=513)){continue;}
+        for(int c=0;c<3;c+=1){int e=q+3+c*5;int y=b.t[e+1];if((skin&&m_abs(y-59900)>500)||(!skin&&(y<59500||y>60900))){continue;}int dx=b.t[e]-600;int far=m_isqrt(dx*dx+b.t[e+2]*b.t[e+2])*1024/40;int a=(((turn_of(-dx,b.t[e+2])&4095)+32)/64)%64;if(skin){neck[a]=m_max(neck[a],far);}else{for(int d=-2;d<=2;d+=1){int o=(a+d+64)%64;cloth_[o]=m_min(cloth_[o],far-2048);}}}}
+    for(int turn_=0;turn_<32;turn_+=1){for(int e=0;e<64;e+=1){if(neck[e]==0){neck[e]=m_max(neck[(e+1)%64],neck[(e+63)%64]);}}}for(int e=0;e<64;e+=1){neck[e]=m_min(neck[e],cloth_[e]);}
+    List<int> o=new List<int>();for(int e=0;e<64;e+=1){o.push((neck[(e+63)%64]+neck[e]*2+neck[(e+1)%64])/4);}return o;
+}
+// The sculpture's mesh, for the solid (l, nine numbers to a triangle, and fat) and for how far the surface stands from the middle.
+void with_net(Skull k,Sculpt_ made,List<int> l,List<int> fat){
+    List<int> v=made.pos;List<int> net=made.tri;List<int> t=new List<int>(9,0);
+    for(int i=0;i+2<net.len();i+=3){int ears=0;for(int c=0;c<3;c+=1){int o=net[i+c]*3;ears+=made.ear[net[i+c]];for(int e=0;e<3;e+=1){t[c*3+e]=v[o+e];l.push(v[o+e]);}}int thin=0;if(ears>0){thin=300;}fat.push(thin);
+        for(int e=0;e<4;e+=1){int x=(t[0]+t[3]+t[6])/3;int y=(t[1]+t[4]+t[7])/3;int z=(t[2]+t[5]+t[8])/3;if(e<3){x=t[e*3];y=t[e*3+1];z=t[e*3+2];}touched(k,k.eared,x,y,z);if(ears==0){touched(k,k.bare,x,y,z);}}}
+}
+// Whether a triangle is of #1219's own head or neck, which the sculpture takes the place of; or skin of the shoulders, which lies under what is worn but here and there came through it.
+export bool of_old_head(Soup b,int q){int c=b.t[q+6]&15;int y=m_max(b.t[q+4],m_max(b.t[q+9],b.t[q+14]));return b.t[q+1]==SKIN&&(y>58000||((b.t[q+6]&3840)==512&&(c==1||c==2)&&y>56400));}
+export P3 on_the_head(Wearer w,P3 tenths){List<int> t=new List<int>(3,0);int y=feature_raised(tenths.y);w.carry_fine(p3(tenths.x*4,y*4,tenths.z*4),514,0,t,0);return p3(t[0]/4096,t[1]/4096,t[2]/4096);}
+export void corners(Skull k,Soup b,int i,List<int> t){List<int> o=new List<int>(3,0);for(int c=0;c<3;c+=1){int e=i*18+3+c*5;int bones=b.t[e+3]&0xF0F;int by=m_clamp(b.t[e+4],0,65535);if((bones&15)==2&&b.t[e+1]>60200){by=0;}k.whose.bones.carry_fine(p3(b.t[e],b.t[e+1],b.t[e+2]),bones,by,o,0);t[c*3]=o[0]/4096;t[c*3+1]=o[1]/4096;t[c*3+2]=o[2]/4096;}}
+export Root root_at(Skull k,int y,int turn_){P3 q=head_at(k.whose.who,y,turn_);return root_on(k,y,turn_,q,k.whose.made.on_skin(q));}
+Root root_on(Skull k,int y,int turn_,P3 q,Spot c){
+    Sculpt_ m=k.whose.made;Spot n1=m.faces_(c.x,c.y,c.z,900);c=m.squeezed(c.x,c.y,c.z);P3 w=m.to_world(c.x,c.y,c.z);P3 a=p3(w.x/16,w.y/16,w.z/16);P3 n=m.way_out_(n1.x,n1.y,n1.z);
+    return new Root{y:y,turn_:turn_,at_:a,out_:n,back:q.x,side:q.z};
+}
+// Hair grows above a line; back at the temples, round the ear, down to the nape. Tenths of a millimetre.
+export int hair_edge(Person p,int turn_){int f=turn_&4095;if(f>2048){f=4096-f;}int line=hairline(p.hair,f);if(f>1430){line=16070-m_min(f-1430,400)*160/400;}return line;}
+export List<Root> roots(Skull k,int spacing,int seed){
+    List<Root> l=new List<Root>();Person p=k.whose.who;int n=0;int y=15800;
+    while(y<17770){
+        // Rows stand apart along the scalp, not up it: near the crown the scalp lies flat.
+        int w=m_max(skull(p.face.bone,m_min(y,17755),1),8);int w2=m_max(skull(p.face.bone,m_min(y+10,17758),1),6);int lean_=root_of(100+(w-w2)*(w-w2))+2;int dy=m_max(spacing/10*10/m_max(lean_,10),1);
+        int round_=w*644/100*10;int m=m_max(round_*(dy*lean_)/m_max(spacing*spacing,1),1);
+        for(int i=0;i<m;i+=1){n+=1;int a=(i*4096+dice(seed+11,n)*4)/m+dice(seed+13,y)*4;a=a&4095;int yy=m_min(y+dice(seed+17,n)*dy/1024,17765);int f=a;if(f>2048){f=4096-f;}int edge=hair_edge(p,a);int soft=(dice(seed+19,n)-300)/14;if(yy<edge+soft){continue;}P3 q=head_at(p,yy,a);Spot c=k.whose.made.on_skin(q);if(k.whose.made.far(c.x,c.y,c.z)< -900){continue;}l.push(root_on(k,yy,a,q,c));}
+        y+=dy;}
+    return l;
+}

@@ -1,0 +1,103 @@
+// Keel furniture: wreck. A piano let fall, worked out by Keel's physics: every piece a body, every joint a few pins that part when they are overloaded.
+//
+//   Wreck w=dropped(12100,9);                       its castors 12.1 m up, tipped over a rail; the second number picks how it goes over
+//   w.fall();                                       to the moment before it lands
+//   while(w.ms()<4000){w.step();}                    480 steps to the second, or as made
+//   Carved f=w.now();  Soup s=w.soup();               as it lies at this moment, for the darkroom or for a game
+//
+// WHAT IS WORKED OUT: where all the pieces go, and which joints fail and when. Until it lands it is one body, because nothing loads its joints.
+// WHAT IS SUPPOSED: the strength of each joint, below, and that a joint feels a blow spread over some 8 ms: the engine stops things dead
+// in one step of 2, where a road and a wooden case that give a centimetre or so take longer. Keys and hammers, 125 g and 18, are counted as 150. Pieces do not bend, splinter or cut: a board
+// parts only where it was glued up, and a joint only when it is pulled or slid, never when it is pressed together; and the frame, which was cast to bear sixteen tonnes of string, does not break. Nothing here was compared with a real fall.
+//
+// Strengths, newtons to a pin. Glued boards: a square millimetre of hide glue in shear bears some 7 N at best; an old joint struck at its edge is
+// given 1. Screws into softwood, 3,000 N each. A key is held by a pin it can lift off; a hammer by a small screw.
+export struct Joint_ { int a;int b;int pin;int bears;int light;int axis;int side;int load;bool gone; }         // axis, side: which way b lies from a, along a's own axes
+export struct Piece_ { PianoPart part;int body;Carved f; }
+export struct Wreck { World w;List<Piece_> pieces;List<Joint_> joints;int kg;int lands_at;int hz;int clock_;int parted;int worst;int from_ms;
+    int height;int seed;bool landed;int held_back;
+    int ms(){return self.clock_*1000/self.hz;}                                       // since it left the rail
+    // Down through the air, as one body, to two hundredths of a second before anything touches.
+    void fall(){if(!self.landed){self.glide_(self.hz*6,true);}}
+    // Where it is so many milliseconds after it left the rail, if it has not landed by then.
+    void aloft(int ms){if(!self.landed){self.glide_(m_max(ms,0)*self.hz/1000,false);}}
+    void glide_(int most,bool land_){
+        World air=world(self.hz);int x=0;int y=0;int z=0;int m=0;for(int i=0;i<self.pieces.len();i+=1){PianoPart p=self.pieces[i].part;x+=p.x*p.grams;y+=p.y*p.grams;z+=p.z*p.grams;m+=p.grams;}x=x/m;y=y/m;z=z/m;
+        // How hard it is to turn: each piece as a block at its own distance.
+        int a=0;int b=0;int c=0;for(int i=0;i<self.pieces.len();i+=1){PianoPart p=self.pieces[i].part;int dx=(p.x-x)/10;int dy=(p.y-y)/10;int dz=(p.z-z)/10;int xx=dx*dx+p.hx*p.hx/300;int yy=dy*dy+p.hy*p.hy/300;int zz=dz*dz+p.hz*p.hz/300;a+=xx*p.grams;b+=yy*p.grams;c+=zz*p.grams;}
+        // A plain block that turns as hard: half sizes from the mean squares.
+        Rigid q=solid_block(si(m,1000),f_root(si(a/m*3,1000000)*F_ONE),f_root(si(b/m*3,1000000)*F_ONE),f_root(si(c/m*3,1000000)*F_ONE));int n=air.add(q);q.put(0,si(self.height+y/10,1000),0);
+        // Pushed off the rail: outwards at a walk's pace, tipping as it goes, and a little askew. Out is towards -z.
+        int s=self.seed;q.moving(si(dice(s,3)-512,4000),0,-si(900+dice(s,4)/4,1000));q.spinning(-si(700+dice(s,5)/2,1000),si(dice(s,6)-512,2200),si(dice(s,7)-512,1800));air.load();
+        int steps=0;while(steps<most){air.step();steps+=1;q=air.bodies[n];int low=1<<50;for(int k=0;k<8;k+=1){int cx=PIANO_X;int cy=PIANO_H;int cz=PIANO_Z;if((k&1)==0){cx=-cx;}if((k&2)==0){cy=0;}if((k&4)==0){cz=-cz;}q.arm(si(cx-x,10000),si(cy-y,10000),si(cz-z,10000));low=f_least(low,q.y()+q.h2);}if(low+f_mul(q.vy,si(2,100))<=0){break;}}
+        self.clock_=steps;self.from_ms=self.ms();self.lands_at=f_to(f_length(q.vx,q.vy,q.vz),1000);
+        for(int i=0;i<self.pieces.len();i+=1){Piece_ e=self.pieces[i];PianoPart p=e.part;Rigid r=self.w.bodies[e.body];q.arm(si(p.x-x,10000),si(p.y-y,10000),si(p.z-z,10000));int ax=q.h1;int ay=q.h2;int az=q.h3;r.put(q.x()+ax,q.y()+ay,q.z()+az);r.tw=q.qw;r.tx=q.qx;r.ty=q.qy;r.tz=q.qz;r.adopt();
+            r.moving(q.vx+f_mul(q.wy,az)-f_mul(q.wz,ay),q.vy+f_mul(q.wz,ax)-f_mul(q.wx,az),q.vz+f_mul(q.wx,ay)-f_mul(q.wy,ax));r.spinning(q.wx,q.wy,q.wz);}
+        if(land_){self.fasten(q,x,y,z);self.w.load();self.landed=true;}}
+    // Pins are made where the pieces meet, now that they are where they will be.
+    void fasten(Rigid q,int x,int y,int z){int n=self.pieces.len();for(int i=0;i<n;i+=1){for(int j=i+1;j<n;j+=1){PianoPart a=self.pieces[i].part;PianoPart b=self.pieces[j].part;int each=strength_(a,b);if(each==0){continue;}
+            // The box both share, a little let out: its corners' spread says where the pins go.
+            int x0=m_max(a.x-a.hx,b.x-b.hx)-60;int x1=m_min(a.x+a.hx,b.x+b.hx)+60;int y0=m_max(a.y-a.hy,b.y-b.hy)-60;int y1=m_min(a.y+a.hy,b.y+b.hy)+60;int z0=m_max(a.z-a.hz,b.z-b.hz)-60;int z1=m_min(a.z+a.hz,b.z+b.hz)+60;if(x0>x1||y0>y1||z0>z1){continue;}
+            int count=3;if(a.name=="hammer"||b.name=="hammer"||key_(a)||key_(b)){count=1;}
+            // A glued face bears by its size: the two longer sides of what they share, a newton to the square millimetre, over its three pins.
+            int u=(x1-x0)/10;int v=(y1-y0)/10;int t=(z1-z0)/10;int face=u*v*t/m_max(m_min(u,m_min(v,t)),1);int axis=ALONG_X;int side=b.x-a.x;if(v<=u&&v<=t){axis=ALONG_Y;side=b.y-a.y;}else if(t<=u&&t<=v){axis=ALONG_Z;side=b.z-a.z;}if(key_(a)||key_(b)){axis=ALONG_Y;side=b.y-a.y;}if(side<0){side=-1;}else{side=1;}int bears=each;if(each<0){bears=m_clamp(face*(-each)/3,300,60000);}
+            for(int k=0;k<count;k+=1){int px=(x0+x1)/2;int py=(y0+y1)/2;int pz=(z0+z1)/2;if(count==3){int f0=k-1;int f1=1;if(k==1){f1=-1;}px+=f0*(x1-x0)*4/10;py+=f0*(y1-y0)*4/10;pz+=f0*(z1-z0)*4/10;if(x1-x0>=y1-y0&&x1-x0>=z1-z0){py=(y0+y1)/2+f1*(y1-y0)*4/10;pz=(z0+z1)/2-f1*(z1-z0)*4/10;}else if(y1-y0>=z1-z0){px=(x0+x1)/2+f1*(x1-x0)*4/10;pz=(z0+z1)/2-f1*(z1-z0)*4/10;}else{px=(x0+x1)/2+f1*(x1-x0)*4/10;py=(y0+y1)/2-f1*(y1-y0)*4/10;}}
+                q.arm(si(px-x,10000),si(py-y,10000),si(pz-z,10000));int bi=self.pieces[i].body;int bj=self.pieces[j].body;self.w.pin(bi,bj,q.x()+q.h1,q.y()+q.h2,q.z()+q.h3);
+                self.joints.push(new Joint_{a:bi,b:bj,pin:self.w.pins.len()-1,bears:bears,light:f_least(self.w.bodies[bi].mass,self.w.bodies[bj].mass),axis:axis,side:side,load:0,gone:false});}}}}
+    void step(){if(!self.landed){self.fall();}self.w.step();self.clock_+=1;
+        // A hammer of eighteen grams pinched by a frame of eighty kilograms would be flung faster than the engine can count, where a real one is
+        // crushed. So nothing leaves at more than eighteen metres a second, a little faster than the piano lands, or turns more than some twenty times a second.
+        for(int i=0;i<self.pieces.len();i+=1){Rigid b=self.w.bodies[self.pieces[i].body];if(b.asleep){continue;}int v=f_length(b.vx,b.vy,b.vz);if(v>MOST_SPEED){int k=f_div(MOST_SPEED,v);b.moving(f_mul(b.vx,k),f_mul(b.vy,k),f_mul(b.vz,k));self.held_back+=1;}int s=f_length(b.wx,b.wy,b.wz);if(s>MOST_SPIN){int k=f_div(MOST_SPIN,s);b.spinning(f_mul(b.wx,k),f_mul(b.wy,k),f_mul(b.wz,k));self.held_back+=1;}}
+        // The engine starts each step from the blows of the last, which is right for a heap at rest and wrong just after a crash, when a blow that
+        // is over would be struck again. Hard ones are forgotten.
+        bool crash=self.clock_*1000/self.hz<self.from_ms+400;for(int k=0;crash&&k<self.w.met;k+=1){Meeting m=self.w.pool[self.w.now_[k]];for(int i=0;i<m.t.len();i+=1){Touch t=m.t[i];if(f_abs(t.n1)+f_abs(t.n2)>HARD_BLOW){t.n1=0;t.u1=0;t.t1=0;t.n2=0;t.u2=0;t.t2=0;}}}
+        // The blow at a pin is a change of speed of the lighter of its two: that mass, by that speed, by the steps in a second, is newtons.
+        bool any=false;for(int i=0;i<self.joints.len();i+=1){Joint_ j=self.joints[i];if(j.gone){continue;}Pin p=self.w.pins[j.pin];int px=p.p1+p.g1;int py=p.p2+p.g2;int pz=p.p3+p.g3;Rigid q=self.w.bodies[j.a];int nx=q.m11;int ny=q.m21;int nz=q.m31;if(j.axis==ALONG_Y){nx=q.m12;ny=q.m22;nz=q.m32;}if(j.axis==ALONG_Z){nx=q.m13;ny=q.m23;nz=q.m33;}
+            // What presses the two together does not count.
+            int along=f_dot(px,py,pz,nx,ny,nz)*j.side;if(along<0){px-=f_mul(nx,along)*j.side;py-=f_mul(ny,along)*j.side;pz-=f_mul(nz,along)*j.side;}int v=f_length(px,py,pz);int newtons=f_to(f_mul(v,j.light),1000)*self.hz/1000;j.load+=(newtons-j.load)*1000/(BLOW_MS*self.hz);self.worst=m_max(self.worst,j.load);if(crash&&v>HARD_BLOW){p.p1=0;p.p2=0;p.p3=0;p.g1=0;p.g2=0;p.g3=0;}if(j.load>j.bears){j.gone=true;any=true;self.w.bodies[j.a].bounce=si(22,100);self.w.bodies[j.b].bounce=si(22,100);self.parted+=1;}}
+        if(any){List<Pin> kept=new List<Pin>();for(int i=0;i<self.joints.len();i+=1){Joint_ j=self.joints[i];if(!j.gone){kept.push(self.w.pins[j.pin]);j.pin=kept.len()-1;}}self.w.pins=kept;self.w.load();}}
+    bool whole(int i){PianoPart p=self.pieces[i].part;if(p.staves==1){return true;}int first=i-p.stave;int held=0;for(int k=0;k<self.joints.len();k+=1){Joint_ j=self.joints[k];if(!j.gone&&j.a>=self.pieces[first].body&&j.b<self.pieces[first].body+p.staves){held+=1;}}return held>=(p.staves-1)*2;}
+    // Everything where it now is, in one carving. A board glued up of staves is drawn as one until it parts, then as its staves.
+    Carved now(){Carved o=carved();for(int i=0;i<self.pieces.len();i+=1){Piece_ e=self.pieces[i];PianoPart p=e.part;Rigid b=self.w.bodies[e.body];if(p.staves>1&&!self.whole(i)){self.carry(o,e.f,b,p);if(p.stave==0){self.carry_loose_(o,p,b);}}else if(p.stave==0){self.carry(o,p.f,b,p);}}return o;}
+    // What is fixed to a board stays with its first stave: hinges, frets, the mouldings.
+    void carry_loose_(Carved o,PianoPart p,Rigid b){Carved f=p.f;List<int> home=new List<int>();List<int> skin=skins_(f);int big=-1;int most=0;List<int> n=new List<int>();for(int t=0;t<skin.len();t+=1){while(n.len()<=skin[t]){n.push(0);home.push(0);}int a=f.tri[t*3]*3;int c=f.tri[t*3+1]*3;int d=f.tri[t*3+2]*3;n[skin[t]]=m_max(n[skin[t]],m_max(m_abs(f.pos[a]-f.pos[c])+m_abs(f.pos[a+1]-f.pos[c+1]),m_abs(f.pos[a+1]-f.pos[d+1])+m_abs(f.pos[a+2]-f.pos[d+2])));}
+        for(int i=0;i<n.len();i+=1){if(n[i]>most){most=n[i];big=i;}}for(int i=0;i<n.len();i+=1){if(i==big||n[i]>most*6/10){home[i]=1;}}Carved rest=only_parts_(f,skin,home,0);if(rest.of_.len()>0){self.carry(o,rest,b,p);}}
+    void carry(Carved o,Carved f,Rigid b,PianoPart p){int base=o.pos.len()/3;int first=o.parts.len();for(int i=0;i<f.parts.len();i+=1){o.parts.push(f.parts[i]);}
+        // 1/32 mm; the turn as 1/2^14 is fine enough for something two metres long.
+        int k=F_BITS-14;int m11=b.m11>>k;int m12=b.m12>>k;int m13=b.m13>>k;int m21=b.m21>>k;int m22=b.m22>>k;int m23=b.m23>>k;int m31=b.m31>>k;int m32=b.m32>>k;int m33=b.m33>>k;int cx=p.x*PER_MM/10;int cy=p.y*PER_MM/10;int cz=p.z*PER_MM/10;int ox=f_to(b.x(),32000);int oy=f_to(b.y(),32000);int oz=f_to(b.z(),32000);
+        for(int i=0;i+2<f.pos.len();i+=3){int x=f.pos[i]-cx;int y=f.pos[i+1]-cy;int z=f.pos[i+2]-cz;int u=((m11*x+m12*y+m13*z+8192)>>14)+ox;int v=((m21*x+m22*y+m23*z+8192)>>14)+oy;int w=((m31*x+m32*y+m33*z+8192)>>14)+oz;o.pos.push(u);o.pos.push(v);o.pos.push(w);o.lo=p3(m_min(o.lo.x,u),m_min(o.lo.y,v),m_min(o.lo.z,w));o.hi=p3(m_max(o.hi.x,u),m_max(o.hi.y,v),m_max(o.hi.z,w));
+            x=f.nor[i];y=f.nor[i+1];z=f.nor[i+2];o.nor.push((m11*x+m12*y+m13*z+8192)>>14);o.nor.push((m21*x+m22*y+m23*z+8192)>>14);o.nor.push((m31*x+m32*y+m33*z+8192)>>14);for(int c=0;c<3;c+=1){o.grain.push(f.grain[i+c]);}}
+        for(int i=0;i<f.tri.len();i+=1){o.tri.push(base+f.tri[i]);}for(int i=0;i<f.of_.len();i+=1){o.of_.push(first+f.of_[i]);}}
+    Soup soup(){Furnishing p=pile_of_books(1);p.f=self.now();return p.soup();}
+    int still(){int n=0;for(int i=0;i<self.pieces.len();i+=1){Rigid b=self.w.bodies[self.pieces[i].body];if(b.asleep||f_abs(b.vx)+f_abs(b.vy)+f_abs(b.vz)<F_ONE/50){n+=1;}}return n;}
+}
+// The iron frame lying on one hammer of eighteen grams is over four thousand to one, which is past what the engine can count. It counts nothing as lighter than this.
+const int LIGHTEST=150;const int BLOW_MS=8;const int HARD_BLOW=2*F_ONE;const int MOST_SPEED=18*F_ONE;const int MOST_SPIN=130*F_ONE;
+bool key_(PianoPart p){return p.name=="white key"||p.name=="black key";}
+// Newtons to a pin; less than nought, newtons to the square millimetre of the glued face; nought, not joined.
+int strength_(PianoPart a,PianoPart b){string p=a.name;string q=b.name;
+    if(key_(a)||key_(b)){if(p=="key frame"||q=="key frame"){return 25;}return 0;}
+    if(p=="hammer"||q=="hammer"){if(p=="action rail"||q=="action rail"){return 80;}return 0;}
+    if(p==q&&a.staves>1&&a.stave+1==b.stave){return -1;}
+    if(p==q){return 0;}
+    if(p=="iron frame and strings"||q=="iron frame and strings"){if(q=="wrest plank"||p=="wrest plank"){return 12000;}if(q=="soundboard"||p=="soundboard"){return 0;}if(q=="side"||p=="side"){return 3000;}return 0;}
+    if(p=="wrest plank"&&(q=="back post"||q=="side")){return 9000;}if(p=="soundboard"&&(q=="back post"||q=="side"||q=="bottom board")){return 2500;}if(p=="back post"&&(q=="back panel"||q=="bottom board")){return 3000;}
+    if(p=="candle arm"||q=="candle arm"){if(p=="upper panel"||q=="upper panel"){return 400;}return 0;}if(p=="pedal"||q=="pedal"){if(p=="bottom board"||q=="bottom board"){return 900;}return 0;}
+    if(p=="upper panel"||q=="upper panel"||p=="lower panel"||q=="lower panel"||p=="lid"||q=="lid"||p=="fall"||q=="fall"){if(p=="side"||q=="side"||p=="cheek"||q=="cheek"){return 1200;}return 0;}
+    if(p=="side"||q=="side"||p=="cheek"||q=="cheek"||p=="toe"||q=="toe"||p=="key bed"||q=="key bed"){return -1;}
+    return 0;}
+// height: millimetres from the ground to its castors as it goes over.
+export Wreck dropped(int height,int seed){return dropped_so(height,seed,FOR_GAMES,480);}
+export Wreck dropped_so(int height,int seed,int fine,int hz){World w=world(hz);w.rest=true;w.slope(0,si(6,10));List<PianoPart> l=piano_parts(fine);List<Piece_> o=new List<Piece_>();int kg=0;
+    for(int i=0;i<l.len();i+=1){PianoPart p=l[i];kg+=p.grams;int skin=12;Rigid b=solid_block(si(m_max(p.grams,LIGHTEST),1000),si(m_max(p.hx-skin,30),10000),si(m_max(p.hy-skin,30),10000),si(m_max(p.hz-skin,30),10000));b.grip=si(5,10);int n=w.add(b);Carved f=p.f;if(p.staves>1){f=stave_(p);}o.push(new Piece_{part:p,body:n,f:f});}
+    // The engine keeps room for nine touches a body. Keys and hammers packed side by side want more while they all fly together, so it is
+    // given still weights that touch nothing, far under the road, only for the room they bring.
+    for(int i=0;i<900;i+=1){Rigid b=solid_block(F_ONE,F_ONE/20,F_ONE/20,F_ONE/20);b.held=true;b.put(si(i%30-15,1),-si(60,1),si(i/30-15,1));int n=w.add(b);if(n<0){break;}}
+    return new Wreck{w:w,pieces:o,joints:new List<Joint_>(),kg:kg/1000,lands_at:0,hz:hz,clock_:0,parted:0,worst:0,from_ms:0,height:m_clamp(height,300,60000),seed:seed,landed:false,held_back:0};}
+// One stave of a board, its broken edges ragged along the grain and matching its neighbour's.
+Carved stave_(PianoPart p){Maker m=maker(ash_wood(),FOR_ROOMS);m.f.parts.push(new Stock_{matter:p.stock.matter,which:p.stock.which,seed:p.stock.seed,extra:0,flat:true});int n=40;int long_=p.hx;if(p.grain_==ALONG_Y){long_=p.hy;}if(p.grain_==ALONG_Z){long_=p.hz;}int half=p.hx;if(p.across==ALONG_Y){half=p.hy;}if(p.across==ALONG_Z){half=p.hz;}
+    int thick_=ALONG_X+ALONG_Y+ALONG_Z-p.grain_-p.across;int t=p.hx;if(thick_==ALONG_Y){t=p.hy;}if(thick_==ALONG_Z){t=p.hz;}Skin_ s=new Skin_{p:new List<P3>(),g:new List<P3>(),loop:4};
+    for(int i=-1;i<=n+1;i+=1){int along=-long_+2*long_*m_clamp(i,0,n)/n;for(int j=0;j<4;j+=1){int side=1;if(j==1||j==2){side=-1;}int face=1;if(j>1){face=-1;}int edge=side*half;int line_=p.stave;if(side>0){line_+=1;}if(line_>0&&line_<p.staves){edge+=(soft(m_clamp(i,0,n)*900+line_*50000+9000,line_*7000+500,5200)-512)*420/512+(dice(i+line_*97,33)-512)*110/512+face*70;}
+            int a=edge;int b=face*t;if(i<0||i>n){a=0;b=0;}int x=along;int y=a;int z=b;int px=0;int py=0;int pz=0;if(p.grain_==ALONG_X){px=x;}if(p.grain_==ALONG_Y){py=x;}if(p.grain_==ALONG_Z){pz=x;}if(p.across==ALONG_X){px=y;}if(p.across==ALONG_Y){py=y;}if(p.across==ALONG_Z){pz=y;}if(thick_==ALONG_X){px=z;}if(thick_==ALONG_Y){py=z;}if(thick_==ALONG_Z){pz=z;}
+            s.p.push(tenths_(p.x+px,p.y+py,p.z+pz));s.g.push(tenths_(x,y+half*2*p.stave,z));}}
+    m.f.lay(0,s);return m.f;}
