@@ -10,6 +10,7 @@
 | `lib/collide.cap` | `RailRam`, a train on its rails, against a `Crumpler`, a vehicle that is a body of the World with a `Crush` for each patch of its sides |
 | `lib/folds.cap`, `programs/fold_trials.cap` | sheet metal that folds, plate by plate, and its checks (`check_folds.sh`) |
 | `lib/pileup.cap`, `programs/pileup_trials.cap`, `programs/pileup_checks.cap` | whole trains, live: carriages that couple, crush, climb, fold and leave the rails; a car at a crossing; buffers ([below](#whole-trains-live)). `check_pileup.sh`, half a minute |
+| `lib/dummy.cap`, `programs/dummy_trials.cap` | a crash test dummy struck by a tram's front, for safety research only ([below](#a-crash-test-dummy-and-a-tram)). In `check_pileup.sh` |
 | `lib/hewn.cap` | a ship's planks from any timber in [`research/keel-materials`](../keel-materials/README.md) |
 | `programs/crash_trials.cap`, `programs/hewn_checks.cap` | what follows |
 
@@ -155,6 +156,41 @@ Only the end curves of the US cars were made from a test, the one-car test above
 **What it leaves out:** carriages do not bend in the middle or tear open, throw nothing off, and do not come to lie across a third. Only next neighbours are kept out of each other, to 36 cm at the corners in the worst crash tried, which is within the crushed end. A train on the other track is not touched by one that falls over.
 
 **Cost:** with twelve carriages, about 2 ms for each sixtieth of a second as WebAssembly on this cloud machine (Node 22). No phone was tried. It allocates nothing once the trains are added.
+
+## A crash test dummy and a tram
+
+A safety study, not part of any game. `lib/dummy.cap` stands a Hybrid III dummy, the kind used in real tests, in front of a tram and gives what its gauges would read. No injury is reckoned or drawn.
+
+**The tests:** in Prague, trams ran into such a dummy at 5, 10, 15 and 20 km/h, once facing the tram and once side on ([Sensors 2023, 23, 8819](https://doi.org/10.3390/s23218819), read through PubMed, for the head; [MM Science Journal, June 2023](https://www.mmscience.eu/journal/issues/june-2023/articles/analysis-of-pedestrian-tram-collision-phenomena-possibilities-of-simulation-models-validation/download), for the hip). Ours first, measured in brackets:
+
+| | 5 km/h | 10 km/h | 15 km/h | 20 km/h |
+|---|---|---|---|---|
+| **14T, front leans back.** Facing it, head, g | 27.5 (18.8) | 44.2 (42.6), set by this | 54.3 (64.9) | 57.9 (114.1) |
+| Facing it, HIC15 | 29 (11) | 90 (49) | 172 (108) | 265 (261) |
+| Side on, head, g | 8.3 (3.5) | 7.6 (5.6) | 14.9 (10.5) | 31.7 (26.8) |
+| Side on, hip, g | 6.6 (5) | 13.6 (17) | 19.5 (29) | 25.5 (42) |
+| **T3, upright.** Facing it, head, g | 24.8 (37.2) | 49.2 (49.3), set by this | 73.7 (53.5) | 98.5 (123.4) |
+| Facing it, HIC15 | 17 (15) | 93 (56) | 256 (134) | 528 (296) |
+| Side on, head, g | 4.5 (3.5) | 8.3 (8.4) | 16.6 (15.5) | 78.9 (29.5) |
+| Side on, hip, g | 6.1 (7) | 15.2 (17) | 22.8 (32) | 34.0 (54) |
+
+**A rough model.** With the HIC for the side blows, which the program prints, 12 of 38 figures are within a quarter and 33 within a factor of two. The worst is the T3 side on at 20 km/h, where HIC15 comes out ten times too high. Do not use it to judge a real vehicle.
+
+- **Fitted:** one stiffness for each tram, where the head strikes, to its head figure at 10 km/h facing.
+- **From the dummy's own papers:** the [weights and heights](https://www.humaneticsgroup.com/sites/default/files/2020-11/um-h-h3-50m_ped_rev_a.pdf); and its head, chest and knee from the tests every such dummy must pass ([49 CFR 572, subpart E](https://www.govinfo.gov/content/pkg/CFR-2020-title49-vol7/pdf/CFR-2020-title49-vol7-part572.pdf)).
+- **Supposed:** the shape of both fronts (foremost 0.35 m up, leaning back 15 degrees or upright, windscreen from 1.1 m), how stiff they are lower down, the hip's and the side's softness, and how stiff neck, waist and legs are. The T3's real front leans forward below its bumper.
+- It is flat, in one upright plane. Nothing shows how it falls, or whether it goes under.
+
+**What makes the blow softer**, head g and HIC15, facing the train. The tests stop at 20 km/h, so **nothing to the right of that column is checked.**
+
+| Front | 10 km/h | 20 km/h | 30 km/h | 40 km/h | 50 km/h |
+|---|---|---|---|---|---|
+| Upright, metal at head height | 49 / 93 | 99 / 528 | 149 / 1,486 | 199 / 3,108 | 250 / 5,562 |
+| Leaning back, metal at head height | 75 / 227 | 105 / 626 | 150 / 1,558 | 191 / 2,848 | 256 / 5,024 |
+| Leaning back, windscreen at head height | 44 / 90 | 58 / 265 | 80 / 633 | 107 / 1,157 | 133 / 2,089 |
+| The same, half as stiff | 32 / 53 | 45 / 154 | 58 / 344 | 83 / 678 | 103 / 1,107 |
+
+In this model what matters is how soft the front is where the head lands, and speed. Leaning the front back does little by itself. The French guide takes a HIC15 of 1,000 as the limit for a tram at 20 km/h ([guide to tram fronts](https://balise.documentation.developpement-durable.gouv.fr/docs/Balise/0065/Balise-0065813/EN_GT_TW_Guide_Bout_avant_V2_Signe.pdf.pdf)).
 
 ## Assumed
 

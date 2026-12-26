@@ -42,6 +42,7 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 | `lib/propeller`, `lib/footfall`, `lib/room`, `lib/thunder`, `lib/wheels` | Aircraft, tyres, boots and stones, echoes and thunder, worked out from what makes them ([SOUND.md](SOUND.md)) |
 | `lib/crew`, `programs/clear_checks` | A person of many pieces stopped as one; that nothing goes through anything |
 | `lib/pileup`, `programs/pileup_trials`, `programs/pileup_checks` | Whole trains into one another, into a car or the buffers, live ([CRASH.md](CRASH.md#whole-trains-live)); `check_pileup.sh` |
+| `lib/dummy`, `programs/dummy_trials` | A crash test dummy struck by a tram, for safety research only, not for games ([CRASH.md](CRASH.md#a-crash-test-dummy-and-a-tram)) |
 | `lib/folds`, `programs/fold_trials` | The accurate mode: a thin steel tube folding, worked out beforehand ([CRASH.md](CRASH.md)); `check_folds.sh` |
 | `lib/show` | Drawing. The engine does not use it |
 | `programs/` | Checks, timing, scenes, film and stills |
