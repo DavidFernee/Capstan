@@ -1,22 +1,21 @@
-// Differential driver for lib/std/utf8.cap (run by tests/std/utf8_diff.py). It reads records of
-// a two-byte big-endian length then that many bytes, and prints one line per record:
-//   <error offset> <scalar count> <scrubbed bytes, comma-separated>
+// Differential driver for lib/std/utf8.cap (run by tests/std/utf8_diff.py). It reads one record
+// per line in hexadecimal (decoded by lib/std/encoding: byte access to input is for decoders,
+// IMPLICIT-FLOW-V0.1 R1), and prints one line per record:
+//   <error offset> <scalar count> <scrubbed bytes in hexadecimal>
 int main() {
     List<Tainted> a = args(1, 4096, 4096);
     if (a.len() != 1) { println("usage: utf8_diff FILE"); return 2; }
     Tainted? arg_file_0 = none;
     if (let arg_dir_0 = host_arg_parent(0, "read")) { if (let arg_name_0 = arg_name(0)) { arg_file_0 = dir_read(arg_dir_0, arg_name_0, 16777216); } }
     if (let data = arg_file_0) {
-        int i = 0;
-        while (i + 2 <= data.len()) {
-            int n = (data.at(i) << 8) | data.at(i + 1);
-            if (i + 2 + n > data.len()) { println("truncated record"); return 1; }
-            Tainted rec = data.slice(i + 2, i + 2 + n);
-            Tainted fixed = utf8_scrub(rec);
-            List<string> parts = new List<string>();
-            for (int k = 0; k < fixed.len(); k += 1) { parts.push(int_to_str(fixed.at(k))); }
-            println(int_to_str(utf8_error_offset(rec)) + " " + int_to_str(utf8_count(rec)) + " " + join(parts, ","));
-            i += 2 + n;
+        if (let lines = text_split(data, 10, 1048576)) {
+            // The input ends with a line break, so its last part is empty.
+            for (int r = 0; r + 1 < lines.len(); r += 1) {
+                Tainted rec = taint("");
+                if (let b = enc_hex_decode(lines[r], 1048576)) { rec = b; }
+                println(int_to_str(utf8_error_offset(rec)) + " " + int_to_str(utf8_count(rec)) + " "
+                    + escape_log(enc_hex(utf8_scrub(rec))));
+            }
         }
         return 0;
     }

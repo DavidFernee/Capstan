@@ -1,0 +1,28 @@
+import std "csv";
+import std "json";
+
+// Reports that write a record or a value for some lines of the input: the pieces come whole from
+// the library, so input chooses which there are, never what they are made of.
+int main() {
+    CsvText table = "name,size\n";
+    List<JsonValue> kept = new List<JsonValue>();
+    while (true) {
+        if (let line = read_line(4096)) {
+            if (line != "skip") {
+                List<Tainted> cells = new List<Tainted>();
+                cells.push(line);
+                cells.push(taint("7"));
+                table = table + csv_row(cells);
+                kept.push(JsonValue.Str(line));
+            }
+        } else { break; }
+    }
+    if (let out = host_stdout()) {
+        if (stdout_write(out, table) != 0) { return 1; }
+        match (jv_text(JsonValue.Arr(kept), jv_limits())) {
+            case Ok(text) { return stdout_write(out, text + "\n"); }
+            case Err(e) { println(e.reason); }
+        }
+    }
+    return 1;
+}

@@ -31,6 +31,9 @@ export struct Checker {
     string fn_name;             // the function being checked; "" in tests and policies
     bool main_status;           // main's int result is the process status (0..255, CWE-681); false only in the CCAM tools, whose Halt carries all 64 bits
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
+    List<bool> decoder_files;   // per file of ctx.files: an audited decoder (decoder_members, set by the loader)
+    string build_pins;          // source_pins() of the program being checked (set by the loader)
+    bool whole_pinned;          // the program is the compiler's own whole pinned program (decision 16)
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
     List<int> privileged_files; // per file of ctx.files: its privileges, PRIV_* (privileged_member, set by the loader)
@@ -245,6 +248,17 @@ void csource_privilege(Checker c, Node at, Type t) {
     if (at.file >= 0 && mentions_csource(t) && !file_privileged(c, at.file, PRIV_CSOURCE)) {
         refuse_unprivileged(c, at, "CWE-94", "C source (" + type_str(t) + ")");
     }
+}
+
+// One of the compiler's own modules, by the text this compiler pins (option A; decision 16): its
+// lexer and its literal decoders read bytes as numbers, which is what a compiler does. No path and
+// no other program's file is one. A checker no loader told has none.
+bool compiler_module(Checker c, int file) { return file_privileged(c, file, PRIV_CSOURCE); }
+
+// True when file is an audited decoder (compiler/seachest_pin.cap, decoder_pinned: its text
+// is pinned), the only place unmark() is allowed. A checker no loader told has none.
+export bool file_is_decoder(Checker c, int file) {
+    return file >= 0 && file < c.decoder_files.len() && c.decoder_files[file];
 }
 
 export Type ty_of(Node n) {
@@ -486,6 +500,14 @@ bool byteint_index(Node e) {
 
 const string BYTEINT_RULE = "A ByteInt is a number computed from the content of Bytes (at(), len() and arithmetic on them); it never becomes an int, so bytes cannot be rebuilt into trusted text or choose trusted text by position. Keep it as ByteInt; to read bytes as text, decode them with text_of_bytes(), which gives Tainted?, and validate or escape that";
 
+// A labelled scalar where the language wants any int or bool (an operand, a condition, an
+// index, a builtin's size or bound): the label is kept on the result by the caller, not refused
+// here. Only declared types (variables, fields, parameters, returns, elements) refuse it.
+Type unlabel(Type t) {
+    if (is_labelled(t)) { return mk_type(t.k); }
+    return t;
+}
+
 void expect_type(Checker c, Node at, Type from, Type to, string where) {
     expect_value(c, at, at, from, to, where);
 }
@@ -523,7 +545,45 @@ void expect_value(Checker c, Node at, Node v, Type from, Type to, string where) 
             }
         }
     }
+    // Decision 16 (and the review item after it): in the compiler's own whole pinned program the
+    // exemption covers value flows, so a label may be dropped by assignment there and nowhere else.
+    if (label_exempt(c)) {
+        from = unlabel_deep(from);
+        to = unlabel_deep(to);
+    }
     if (!assignable(from, to)) { mismatch(c, at, from, to, where); }
+}
+
+// Whether code in file may drop labels by value flow: the compiler's own whole pinned program
+// (decision 16), and nothing else: Seachest carries its labels throughout (decision 1 of 14
+// December 2026).
+bool label_exempt(Checker c) {
+    return c.whole_pinned;
+}
+
+// A write at a position computed from input (xs[i] = v, insert, remove_at) records input in where
+// it writes, so the list must hold labelled values (decision 19 and R4 for numbers).
+void labelled_write(Checker c, Node at, Type index, Type el) {
+    if (!carries_input(index) || label_exempt(c)) { return; }
+    if (carries_input(el) || el.k == TY_TAINT || el.k == TY_ERR) { return; }
+    error_at(c.ctx, at, "CWE-20", "a write at a position computed from input records input in a List<" + type_str(el) + ">; such a list must hold labelled values (List<Tainted int>, List<Tainted bool> or List<Tainted>) (decision 19)");
+}
+
+// The value a labelled index selects from a list of el (decision 19).
+Type labelled_selection(Checker c, Node at, Type el) {
+    if (el.k == TY_INT || el.k == TY_BOOL) { return mk_labelled(el.k); }
+    if (el.k == TY_TAINT || el.k == TY_ERR) { return el; }
+    error_at(c.ctx, at, "CWE-20", "a position computed from input may select only numbers, Booleans or untrusted text (decision 19); selecting " + type_str(el) + " by input would read input back without its label");
+    return mk_type(TY_ERR);
+}
+
+// t with every label removed, inside lists, maps and optionals too.
+Type unlabel_deep(Type t) {
+    if (is_labelled(t)) { return mk_type(t.k); }
+    if (t.args.len() == 0) { return t; }
+    List<Type> args = new List<Type>();
+    for (int i = 0; i < t.args.len(); i += 1) { args.push(unlabel_deep(t.args[i])); }
+    return new Type{k: t.k, name: t.name, args: args};
 }
 
 // The text type a slot of type `to` holds: `to` itself, or T for T?.
@@ -2478,7 +2538,7 @@ Type check_enum_value(Checker c, Node e, int first) {
 }
 
 // Whether e, a construction of a variant of en (E.V or E.V(...)), is refused: the variants of an
-// `opaque enum`, and of every enum Seachest declares (its result enums carry the approved-service
+// `opaque enum`, and of every enum but a `data enum` Seachest declares (its result enums carry the approved-service
 // indicator, which only the module may set), may be constructed only in the declaring file. Elsewhere
 // a value of such an enum can only be received and matched, so no program can forge one, for
 // example `SeachestDigest.Ok(d, true)`.
@@ -2491,7 +2551,9 @@ bool enum_construction_refused(Checker c, Node e, Node en) {
         error_at(c.ctx, e, "CAP-PRIVATE", "opaque enum " + en.s + " may be constructed only within its defining source file; elsewhere its values can only be matched");
         return true;
     }
-    if (file_in_seachest(c, en.file)) {
+    // A `data enum` is a value the caller chooses (SeachestUsage), not an outcome: it carries no
+    // approved-service indicator.
+    if (en.n != 1 && file_in_seachest(c, en.file)) {
         error_at(c.ctx, e, "CAP-PRIVATE", "enum " + en.s + " is Seachest's: only its defining source file constructs its values (they carry Seachest's approved-service indicator); elsewhere they can only be matched");
         return true;
     }
@@ -2552,14 +2614,15 @@ Type check_expr_kind(Checker c, Node e) {
         return typed(e, mk_type(TY_ERR));
     }
     if (k == N_NOT) {
-        expect_type(c, e, check_expr(c, e.kids[0]), mk_type(TY_BOOL), "'!'");
-        return typed(e, mk_type(TY_BOOL));
+        Type bn = check_expr(c, e.kids[0]);
+        expect_type(c, e, unlabel(bn), mk_type(TY_BOOL), "'!'");
+        return typed(e, label_join(mk_type(TY_BOOL), bn, bn));
     }
     if (k == N_NEG) {
         Type nt = check_expr(c, e.kids[0]);
         if (is_byteint(nt)) { return typed(e, nt); }
-        expect_type(c, e, nt, mk_type(TY_INT), "unary '-'");
-        return typed(e, mk_type(TY_INT));
+        expect_type(c, e, unlabel(nt), mk_type(TY_INT), "unary '-'");
+        return typed(e, label_join(mk_type(TY_INT), nt, nt));
     }
     if (k == N_BNOT) {
         Type bt = check_expr(c, e.kids[0]);
@@ -2567,13 +2630,13 @@ Type check_expr_kind(Checker c, Node e) {
             error_at(c.ctx, e, "CWE-480", "'~' is the bitwise complement of an int; for a bool use '!'");
         } else {
             if (is_byteint(bt)) { return typed(e, bt); }
-            expect_type(c, e, bt, mk_type(TY_INT), "'~'");
+            expect_type(c, e, unlabel(bt), mk_type(TY_INT), "'~'");
         }
-        return typed(e, mk_type(TY_INT));
+        return typed(e, label_join(mk_type(TY_INT), bt, bt));
     }
     if (k == N_BIN) {
         if (e.s == "+") { c_mark_intc(c, e); }
-        return typed(e, check_binary(c, e));
+        return typed(e, binary_label(c, e, check_binary(c, e)));
     }
     if (k == N_GETF && is_enum_ref(c, e.kids[0])) { return typed(e, check_enum_value(c, e, 1)); }
     if (k == N_METHOD && is_enum_ref(c, e.kids[0])) { return typed(e, check_enum_value(c, e, 1)); }
@@ -2621,8 +2684,14 @@ Type check_expr_kind(Checker c, Node e) {
             // such an element is refused (check_stmt): the position would say it to the list.
             return typed(e, mk_byteint());
         }
-        expect_type(c, e, ixt, mk_type(TY_INT), "index");
-        if (lt2.k == TY_LIST) { return typed(e, lt2.args[0]); }
+        expect_type(c, e, unlabel(ixt), mk_type(TY_INT), "index");
+        if (lt2.k == TY_LIST) {
+            // Decision 19: a position computed from input may select numbers, Booleans and
+            // untrusted text, and what it selects is input (labelled). It may not select trusted
+            // text or a value whose parts would read back unlabelled (a struct, a list, an enum).
+            if (is_labelled(ixt) && !label_exempt(c)) { return typed(e, labelled_selection(c, e, lt2.args[0])); }
+            return typed(e, lt2.args[0]);
+        }
         if (lt2.k == TY_OPT) {
             error_at(c.ctx, e, "CWE-476", "indexing a value that may be none; unwrap it with if (let x = ...)");
         } else if (lt2.k == TY_STR || lt2.k == TY_TAINT) {
@@ -2641,8 +2710,14 @@ Type check_expr_kind(Checker c, Node e) {
         // new List<T>(n, v): n is an int, v is assignable to T.
         for (int nk = 0; nk < e.kids.len(); nk += 1) { check_expr(c, e.kids[nk]); }
         if (e.kids.len() == 2 && nt.k == TY_LIST && nt.args.len() == 1) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "the size in new List<T>(n, v)");
+            expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "the size in new List<T>(n, v)");
             expect_type(c, e, ty_of(e.kids[1]), nt.args[0], "the element in new List<T>(n, v)");
+            // len() would give a size computed from input back as an ordinary number (R2), unless
+            // the elements are input too, whose list has a labelled length.
+            Type el = nt.args[0];
+            if (carries_input(ty_of(e.kids[0])) && !carries_input(el) && el.k != TY_TAINT && el.k != TY_ERR && !label_exempt(c)) {
+                error_at(c.ctx, e, "CWE-20", "the size of a new List<" + type_str(el) + "> is computed from input, and its len() would return that number without the mark; hold labelled elements (List<Tainted int>), or take the size from a validator (validate_range)");
+            }
         }
         return nt;
     }
@@ -3873,6 +3948,29 @@ void html_values_walk(Checker c, Node n, bool in_join) {
     for (int k = 0; k < n.kids.len(); k += 1) { html_values_walk(c, n.kids[k], join || (in_join && n.k == N_CALL && n.s == "to_text")); }
 }
 
+// The label of an operator's result (R2): an int or bool computed from a labelled operand is
+// labelled, and so is a comparison involving Tainted text, except a decision (R6): a whole
+// Tainted value compared with fixed text (a literal or a const).
+// Is e a positional part of a value (a slice), possibly joined with other text?
+bool positional(Node e) {
+    if (e.k == N_METHOD && e.s == "slice") { return true; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) { return positional(e.kids[0]) || positional(e.kids[1]); }
+    return false;
+}
+
+Type binary_label(Checker c, Node e, Type r) {
+    if (e.kids.len() != 2) { return r; }
+    Type a = ty_of(e.kids[0]);
+    Type b = ty_of(e.kids[1]);
+    if (r.k == TY_BOOL && (a.k == TY_TAINT || b.k == TY_TAINT)) {
+        // A slice is part of the value, not the whole of it: a one-byte slice compared with fixed
+        // text would be a decision about one byte, so it is not a declared decision.
+        bool decision = (e.s == "==" || e.s == "!=") && ((a.k == TY_TAINT && b.k == TY_STR && const_text(c, e.kids[1], 0) && !positional(e.kids[0])) || (b.k == TY_TAINT && a.k == TY_STR && const_text(c, e.kids[0], 0) && !positional(e.kids[1])));
+        if (!decision) { return mk_labelled(TY_BOOL); }
+    }
+    return label_join(r, a, b);
+}
+
 Type check_binary(Checker c, Node e) {
     string op = e.s;
     Type a = check_expr(c, e.kids[0]);
@@ -3915,8 +4013,8 @@ Type check_binary(Checker c, Node e) {
         }
     }
     if (op == "&&" || op == "||") {
-        expect_type(c, e, a, mk_type(TY_BOOL), "'" + op + "'");
-        expect_type(c, e, b, mk_type(TY_BOOL), "'" + op + "'");
+        expect_type(c, e, unlabel(a), mk_type(TY_BOOL), "'" + op + "'");
+        expect_type(c, e, unlabel(b), mk_type(TY_BOOL), "'" + op + "'");
         return mk_type(TY_BOOL);
     }
     if (a.k == TY_SECRET || b.k == TY_SECRET) {
@@ -3946,7 +4044,7 @@ Type check_binary(Checker c, Node e) {
         // Bytes. A ByteBuffer is not compared at all; freeze() it first.
         if ((op == "==" || op == "!=") && a.k == TY_BYTES && b.k == TY_BYTES) {
             bytes_compare(e);
-            return mk_type(TY_BOOL);
+            return mk_labelled(TY_BOOL);
         }
         if (op == "==" || op == "!=") {
             error_at(c.ctx, e, "CWE-704", "cannot compare " + type_str(a) + " with " + type_str(b) + ": " + BYTES_NOT_TEXT + "; Bytes compares only with Bytes");
@@ -4023,6 +4121,16 @@ Type check_binary(Checker c, Node e) {
         }
         Type shown = mk_type(ctx_k);
         if (ctx_k == TY_FMT) { shown = ctx_t; }
+        // Decision 11: the digits of a labelled number are Tainted text, but they may join LogText
+        // as they stand, like a number hole of println: LogText cannot be compared, so the digits
+        // decide nothing, and digits need no encoding.
+        if (ctx_k == TY_LOG && e.kids.len() == 2) {
+            for (int dk = 0; dk < 2; dk += 1) {
+                if (ty_of(e.kids[dk]).k == TY_TAINT && labelled_digits(c, e.kids[dk], 0)) { retype_digits(e.kids[dk]); }
+            }
+            a = ty_of(e.kids[0]);
+            b = ty_of(e.kids[1]);
+        }
         if (a.k == TY_TAINT || b.k == TY_TAINT) {
             error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(shown) + " unescaped; wrap it in " + text_encoder(shown));
             return mk_type(TY_ERR);
@@ -4126,7 +4234,7 @@ Type check_bytes_op(Checker c, Node e) {
     if (m == "eq" && !buf) {
         want_args(c, e, 1, 1, m);
         if (n == 2) { expect_type(c, e, ty_of(e.kids[1]), self, "Bytes comparison"); }
-        return mk_type(TY_BOOL);
+        return mk_labelled(TY_BOOL);   // about the content of bytes, as a ByteInt's comparison is
     }
     if (m == "push" && buf) {
         want_args(c, e, 1, 1, m);
@@ -4356,32 +4464,58 @@ Type check_method(Checker c, Node e) {
         return mk_type(TY_ERR);
     }
     if (is_stringish(rt)) {
-        if (m == "len") { want_args(c, e, 1, 0, "len"); return mk_type(TY_INT); }
+        // IMPLICIT-FLOW-V0.1 R1 and R2: the length and the bytes of input are input (Tainted int),
+        // and byte or positional access to input (at, slice) is reserved for audited decoders:
+        // a file pinned in decoder_pins, or any file of the compiler's own whole pinned program
+        // (decision 16), or a file of Seachest, which is pinned as well and reads passwords and
+        // stored hashes as bytes. Everywhere else input is decomposed by declared operations only
+        // (validators, regex with a constant pattern, lib/std/text's split and searches).
+        Type scalar = mk_type(TY_INT);
+        if (rt.k == TY_TAINT && !compiler_module(c, e.file)) { scalar = mk_labelled(TY_INT); }
+        if (m == "len") { want_args(c, e, 1, 0, "len"); return scalar; }
+        // A labelled position selects trusted text by input (decision 19): refused.
+        if (m == "slice" && rt.k == TY_STR) {
+            for (int sj = 1; sj < e.kids.len(); sj += 1) {
+                if (is_labelled(ty_of(e.kids[sj]))) { error_at(c.ctx, e, "CWE-20", "a slice of trusted text at a position computed from input selects trusted text by input (decision 19); the result would be input rebuilt without its label"); }
+            }
+        }
+        if ((m == "at" || m == "slice") && rt.k == TY_TAINT && !file_is_decoder(c, e.file) && !file_in_seachest(c, e.file) && !c.whole_pinned && !compiler_module(c, e.file)) {
+            error_at(c.ctx, e, "CWE-20", m + "() on untrusted input is reserved for the audited decoders (IMPLICIT-FLOW-V0.1 R1): decompose input with a validator, a regex with a constant pattern, or lib/std/text (split, find, prefix and suffix tests)");
+        }
         if (m == "at") {
             want_args(c, e, 1, 1, "at");
-            if (e.kids.len() == 2) { expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "at()"); }
-            return mk_type(TY_INT);
+            if (e.kids.len() == 2) { expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "at()"); }
+            return label_join(scalar, ty_of(e.kids[e.kids.len() - 1]), ty_of(e.kids[e.kids.len() - 1]));
         }
         if (m == "slice") {
             want_args(c, e, 1, 2, "slice");
-            for (int j = 1; j < e.kids.len(); j += 1) { expect_type(c, e, ty_of(e.kids[j]), mk_type(TY_INT), "slice()"); }
+            for (int j = 1; j < e.kids.len(); j += 1) { expect_type(c, e, unlabel(ty_of(e.kids[j])), mk_type(TY_INT), "slice()"); }
             return rt;
         }
     }
     if (rt.k == TY_LIST) {
         Type el = rt.args[0];
-        if (m == "len") { want_args(c, e, 1, 0, "len"); return mk_type(TY_INT); }
+        // The length of a list of input pieces (text_split's parts, decoded numbers) is input too
+        // (decision 19): it counts separators or values the input chose.
+        if (m == "len") {
+            want_args(c, e, 1, 0, "len");
+            if ((el.k == TY_TAINT || carries_input(el)) && !compiler_module(c, e.file)) { return mk_labelled(TY_INT); }
+            return mk_type(TY_INT);
+        }
         if (m == "pop") { want_args(c, e, 1, 0, "pop"); return mk_wrap(TY_OPT, el); }
         if (m == "clear") { want_args(c, e, 1, 0, "clear"); return mk_type(TY_VOID); }
         if (m == "remove_at") {
             want_args(c, e, 1, 1, "remove_at");
-            if (e.kids.len() == 2) { expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "remove_at()"); }
+            if (e.kids.len() == 2) { expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "remove_at()"); }
+            if (e.kids.len() == 2) { labelled_write(c, e, ty_of(e.kids[1]), el); }
+            if (e.kids.len() == 2 && is_labelled(ty_of(e.kids[1])) && !label_exempt(c)) { return labelled_selection(c, e, el); }
             return el;
         }
         if (m == "insert") {
             want_args(c, e, 1, 2, "insert");
             if (e.kids.len() == 3) {
-                expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "insert() position");
+                labelled_write(c, e, ty_of(e.kids[1]), el);
+                expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "insert() position");
                 expect_value(c, e, e.kids[2], ty_of(e.kids[2]), el, "insert()");
             }
             return mk_type(TY_VOID);
@@ -4441,6 +4575,25 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
     }
 }
 
+// Is e text whose only untrusted parts are the digits of labelled numbers (int_to_str or an
+// interpolation hole of a Tainted int or Tainted bool), joined with trusted text?
+bool labelled_digits(Checker c, Node e, int depth) {
+    if (depth > 64) { return false; }
+    if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s) && is_labelled(ty_of(e.kids[0]))) { return true; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return labelled_digits(c, e.kids[0], depth + 1) && labelled_digits(c, e.kids[1], depth + 1);
+    }
+    return ty_of(e).k == TY_STR;
+}
+
+// Retype the parts labelled_digits accepted as trusted text, for print and println only.
+void retype_digits(Node e) {
+    if (e.k == N_CALL || (e.k == N_BIN && e.s == "+")) {
+        if (e.k == N_BIN) { for (int i = 0; i < e.kids.len(); i += 1) { retype_digits(e.kids[i]); } }
+        if (ty_of(e).k == TY_TAINT) { e.ty = mk_type(TY_STR); }
+    }
+}
+
 // Text a sink may take without a constructor: constant text, a number or a Boolean turned
 // into text, text already encoded for the sink (its own text type), and joins of those. Like
 // const_text it looks only at the expression, so nothing is tracked.
@@ -4461,6 +4614,57 @@ bool fixed_or_encoded(Checker c, Node e, int kind, int depth) {
         return fixed_or_encoded(c, e.kids[0], kind, depth + 1) && fixed_or_encoded(c, e.kids[1], kind, depth + 1);
     }
     return false;
+}
+
+// The parts of a chain of joins, in order.
+void join_parts(Node e, List<Node> into, int depth) {
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && depth < 4096) {
+        join_parts(e.kids[0], into, depth + 1);
+        join_parts(e.kids[1], into, depth + 1);
+        return;
+    }
+    into.push(e);
+}
+
+// Does the literal e end (or begin) with the quotation mark that delimits a JSON string?
+bool json_quote(Node e, bool at_end) {
+    if (e.k != N_STR || e.s.len() == 0) { return false; }
+    string t = c_literal_value(e.s);
+    if (!at_end) { return t.at(0) == '"'; }
+    int n = t.len();
+    return t.at(n - 1) == '"' && (n == 1 || t.at(n - 2) != 92);
+}
+
+// Is e JSON whose computed parts cannot leave their place: fixed text, numbers, JsonText, and
+// escape_json() results that stand between two literals' quotation marks? Decided from the
+// expression alone, like fixed_or_encoded().
+bool json_encoded(Checker c, Node e) {
+    List<Node> parts = new List<Node>();
+    join_parts(e, parts, 0);
+    for (int i = 0; i < parts.len(); i += 1) {
+        Node p = parts[i];
+        if (p.k == N_CALL && p.s == "escape_json" && !c.fns.has(p.s)) {
+            if (i == 0 || i + 1 >= parts.len()) { return false; }
+            if (!json_quote(parts[i - 1], true) || !json_quote(parts[i + 1], false)) { return false; }
+            continue;
+        }
+        if (is_fmt_text(ty_of(p))) { continue; }
+        if (!fixed_or_encoded(c, p, TY_FMT, 0)) { return false; }
+    }
+    return true;
+}
+
+// What stdout_write() may write (S1, S2 and S6 of SINK-TYPES-V0.1): fixed text, text of a type
+// that names its format, or JSON assembled as json_encoded() describes.
+void stdout_data(Checker c, Node e) {
+    Type t = ty_of(e);
+    if (t.k == TY_FMT || (is_contextual_text(t) && t.k != TY_ARG)) { return; }
+    if (t.k == TY_STR) {
+        if (const_text(c, e, 0) || json_encoded(c, e)) { return; }
+        error_at(c.ctx, e, "CWE-116", "stdout_write() writes its data as given, for another program to read, so it takes fixed text or text whose type names its format (LogText, Html, CsvText, CSource, JsonText); text computed at run time names no format, so whoever chooses the text chooses what that program reads. Encode it: escape_log(), escape_csv(), escape_html(), or JSON as fixed text with escape_json() between quotation marks");
+        return;
+    }
+    expect_type(c, e, t, mk_type(TY_STR), "stdout_write() data");
 }
 
 // What is wrong with a c_ident() prefix (escaped literal text), or "". The prefix starts with
@@ -4860,7 +5064,7 @@ List<string> builtin_names() {
     b.push("print"); b.push("println"); b.push("int_to_str"); b.push("char_str"); b.push("read_file");
     b.push("read_line"); b.push("write_file"); b.push("write_html_file"); b.push("write_log_file"); b.push("write_csv_file"); b.push("args"); b.push("exit"); b.push("join"); b.push("assert");
     b.push("url"); b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
-    b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
+    b.push("unmark"); b.push("build_source_pins"); b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
@@ -5137,6 +5341,10 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 1, f);
         if (n == 1 && ty_of(e.kids[0]).k == TY_PATH) { return mk_type(TY_VOID); }   // printable as it stands
         if (n == 1) {
+            // Decision 11: the digits of a labelled number are Tainted, but print and println
+            // still write them as plain digits, since they encode what they print and allow no
+            // comparison. Such holes are retyped as text here, inside the argument only.
+            if (ty_of(e.kids[0]).k == TY_TAINT && labelled_digits(c, e.kids[0], 0)) { retype_digits(e.kids[0]); }
             sink_string(c, e.kids[0], f + "()", false);
             // Sink types, S1 (docs/proposals/SINK-TYPES-V0.1.md): the terminal is a sink, so
             // what reaches it is fixed text, numbers, or text encoded by escape_log(). The
@@ -5150,6 +5358,8 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 1, f);
         if (n == 1) {
             Type xt = ty_of(e.kids[0]);
+            // Decision 11: a labelled number turned into text is untrusted text.
+            if (is_labelled(xt)) { return mk_type(TY_TAINT); }
             // The digits of a ByteInt are for display: LogText, which no validator reads back.
             if (is_byteint(xt)) { return mk_type(TY_LOG); }
             if (xt.k == TY_INT || xt.k == TY_BOOL) { return mk_type(TY_STR); }
@@ -5178,6 +5388,7 @@ Type check_call(Checker c, Node e) {
                 error_at(c.ctx, e, "CWE-1335", "shift count " + literal_text(e.kids[1]) + " is outside 0..63");
             }
             if (is_byteint(ty_of(e.kids[0])) || is_byteint(ty_of(e.kids[1]))) { return mk_byteint(); }
+            return label_join(mk_type(TY_INT), ty_of(e.kids[0]), ty_of(e.kids[1]));
         }
         return mk_type(TY_INT);
     }
@@ -5205,7 +5416,11 @@ Type check_call(Checker c, Node e) {
             if (f == "int_to_str") { return mk_type(TY_LOG); }
             return mk_type(TY_TAINT);
         }
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), f + "()"); }
+        // A byte of input made into text is input again (R2), and so are the decimal digits of a
+        // labelled number (decision 11, amending I4): compared with fixed text they would be an
+        // unlabelled decision about the number.
+        if (n == 1 && is_labelled(ty_of(e.kids[0]))) { return mk_type(TY_TAINT); }
         return mk_type(TY_STR);
     }
     if (f == "host_display" || f == "host_shm" || f == "host_clock" || f == "host_boot_clock" || f == "host_wall_clock" || f == "host_stdout") {
@@ -5216,7 +5431,7 @@ Type check_call(Checker c, Node e) {
         }
         if (f == "host_shm") {
             want_args(c, e, 0, 1, f);
-            if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "host_shm() byte ceiling"); }
+            if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "host_shm() byte ceiling"); }
             return mk_wrap(TY_OPT, mk_named(TY_HOST, "ShmAuthority"));
         }
         want_args(c, e, 0, 0, f);
@@ -5249,7 +5464,7 @@ Type check_call(Checker c, Node e) {
             if (!is_literal_str(e.kids[1]) || env_name_error(e.kids[1].s) != "") {
                 error_at(c.ctx, e.kids[1], "CWE-732", "env_get() takes the variable name as a string literal, a letter or '_' followed by letters, digits and '_', at most 128 bytes, so every variable the program reads is in its source");
             }
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "env_get() explicit byte limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), "env_get() explicit byte limit");
         }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
@@ -5270,7 +5485,7 @@ Type check_call(Checker c, Node e) {
         } else {
             want_args(c, e, 0, 2, f);
             if (n == 2) {
-                expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "() argument position");
+                expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), f + "() argument position");
                 fs_check_rights(c, f, e.kids[1]);
             }
         }
@@ -5289,7 +5504,7 @@ Type check_call(Checker c, Node e) {
         }
         want_args(c, e, 0, 2, f);
         if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "() argument position");
+            expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), f + "() argument position");
             Type want = fmt_type("FileBytes");
             if (f == "arg_write_c") { want = mk_type(TY_CSRC); }
             expect_type(c, e.kids[1], ty_of(e.kids[1]), want, f + "() data");
@@ -5298,7 +5513,7 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "arg_name") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "arg_name() argument position"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "arg_name() argument position"); }
         return mk_wrap(TY_OPT, path_name_type());
     }
     if (f == "dir_sub") {
@@ -5315,13 +5530,13 @@ Type check_call(Checker c, Node e) {
         bool self_form = n == 3 && e.kids[1].k == N_STR && e.kids[1].s3 == "$dir-self";
         if (self_form) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), f + "() limit");
             e.kids[1].ty = rel_path_type();
             return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT)));
         }
         if (f == "dir_list" && n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), f + "() limit");
             Node self = mk_node_s(N_STR, "", e.file, e.line);
             self.col = e.col;
             self.s3 = "$dir-self";
@@ -5335,7 +5550,7 @@ Type check_call(Checker c, Node e) {
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
             expect_path(c, e.kids[1], f + "() relative path");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), f + "() limit");
         }
         if (f == "dir_list") { return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT))); }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
@@ -5405,7 +5620,10 @@ Type check_call(Checker c, Node e) {
             Type at = ty_of(e.kids[0]);
             if (at.k == TY_TAINT) {
                 error_at(c.ctx, e.kids[0], "CWE-20", "untrusted input cannot become " + f + "(): bytes of input are not written (SINK-TYPES-V0.1, S2)");
-            } else {
+            } else if (f == "json_text" || at.k != TY_BYTES) {
+                // file_bytes() also takes Bytes: a file its module encoded from data that may be
+                // input, an image of text a user typed. The module is pinned, and its writer binds
+                // the format to its extension.
                 expect_type(c, e, at, mk_type(TY_STR), f + "()");
             }
         }
@@ -5479,7 +5697,7 @@ Type check_call(Checker c, Node e) {
         }
         want_args(c, e, 0, 1, f);
         if (n == 1) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "host_arg_address() argument position");
+            expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "host_arg_address() argument position");
             // Counted in every build, and never an error: the operator configuring a peer is
             // the intended use (SINK-TYPES-NETWORK-V0.1 C9).
             string which = "a computed position";
@@ -5502,8 +5720,8 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 4, f);
         if (n == 4) {
             expect_type(c, e.kids[0], ty_of(e.kids[0]), mk_named(TY_HOST, "NetAddress"), f + "() address");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() byte budget");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() live-connection budget");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), f + "() byte budget");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), f + "() live-connection budget");
             Node reach = e.kids[3];
             bool reach_ok = reach.k == N_STR && (reach.s == "public" || reach.s == "private" || reach.s == "loopback");
             if (!reach_ok) {
@@ -5540,7 +5758,7 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "UdpChannel"), "udp_send() channel");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "udp_send() datagram");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_BYTES), "udp_send() datagram");
             expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "NetDeadline"), "udp_send() deadline");
         }
         return mk_type(TY_INT);
@@ -5549,7 +5767,7 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "MonotonicClock"), "net_deadline_after() clock");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "net_deadline_after() milliseconds");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "net_deadline_after() milliseconds");
         }
         return mk_named(TY_HOST, "NetDeadline");
     }
@@ -5570,7 +5788,7 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "TcpStream"), "tcp_send() stream");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "tcp_send() bytes");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_BYTES), "tcp_send() bytes");
             expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "NetDeadline"), "tcp_send() deadline");
         }
         return mk_type(TY_INT);
@@ -5583,7 +5801,7 @@ Type check_call(Checker c, Node e) {
             } else {
                 expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "UdpChannel"), "udp_receive() channel");
             }
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() byte limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), f + "() byte limit");
             expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "NetDeadline"), f + "() deadline");
             // A remote peer chooses what it sends: the bound must be fixed in review (CWE-789).
             // Raw network bytes reach only the network library (NS4 of #896): programs receive
@@ -5639,14 +5857,13 @@ Type check_call(Checker c, Node e) {
         // Standard output as a data channel (SINK-TYPES-V0.1, S1): the bytes are for another
         // program to read (a protocol stream, a file of JSON, generated code), so they are
         // written as given. print() is for a terminal or a log and encodes what it is given.
-        // Writing raw bytes takes a StandardOutput, which only main can issue, so a library
-        // cannot write to standard output unencoded through print() or stdout_write() unless the
-        // program hands it the handle. (Until file contents are typed, write_file() on a device
-        // path still can.)
+        // Writing takes a StandardOutput, which only main can issue. The data says its format in
+        // its type, as a file's does (S2, S6): no string computed at run time is accepted, so text
+        // rebuilt from input, by any route, reaches no reader as anything but encoded data.
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "StandardOutput"), "stdout_write() output");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "stdout_write() data");
+            stdout_data(c, e.kids[1]);
         }
         return mk_type(TY_INT);
     }
@@ -5661,9 +5878,9 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 4, f);
         if (n == 4) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_send() connection");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "display_send() bytes");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_BYTES), "display_send() bytes");
             expect_type(c, e, ty_of(e.kids[2]), mk_wrap(TY_OPT, mk_named(TY_HOST, "SharedMemory")), "display_send() descriptor to transfer");
-            expect_type(c, e, ty_of(e.kids[3]), mk_type(TY_INT), "display_send() timeout in milliseconds");
+            expect_type(c, e, unlabel(ty_of(e.kids[3])), mk_type(TY_INT), "display_send() timeout in milliseconds");
         }
         return mk_type(TY_INT);
     }
@@ -5671,8 +5888,8 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_receive() connection");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "display_receive() byte limit");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "display_receive() timeout in milliseconds");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "display_receive() byte limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), "display_receive() timeout in milliseconds");
         }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
@@ -5685,8 +5902,8 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_read_fd() connection");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "display_read_fd() byte count");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "display_read_fd() byte limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "display_read_fd() byte count");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), "display_read_fd() byte limit");
             // The bound must be visible in review: a literal or a named constant, never a
             // computed value that input could raise (CWE-789).
             Node mx = e.kids[2];
@@ -5706,7 +5923,7 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "ShmAuthority"), "shm_create() authority");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "shm_create() byte length");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "shm_create() byte length");
         }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "SharedMemory"));
     }
@@ -5714,21 +5931,22 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 5, f);
         if (n == 5) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "SharedMemory"), "shm_write_pixels() object");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "shm_write_pixels() byte offset");
-            expect_type(c, e, ty_of(e.kids[2]), mk_wrap(TY_LIST, mk_type(TY_INT)), "shm_write_pixels() pixels");
-            expect_type(c, e, ty_of(e.kids[3]), mk_type(TY_INT), "shm_write_pixels() first pixel");
-            expect_type(c, e, ty_of(e.kids[4]), mk_type(TY_INT), "shm_write_pixels() pixel count");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "shm_write_pixels() byte offset");
+            // A pixel is a number whoever chose it, so a labelled list is as good.
+            expect_type(c, e, unlabel_deep(ty_of(e.kids[2])), mk_wrap(TY_LIST, mk_type(TY_INT)), "shm_write_pixels() pixels");
+            expect_type(c, e, unlabel(ty_of(e.kids[3])), mk_type(TY_INT), "shm_write_pixels() first pixel");
+            expect_type(c, e, unlabel(ty_of(e.kids[4])), mk_type(TY_INT), "shm_write_pixels() pixel count");
         }
         return mk_type(TY_INT);
     }
     if (f == "read_line") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "read_line() explicit byte limit"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "read_line() explicit byte limit"); }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
     if (f == "read_bytes") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "read_bytes() count"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "read_bytes() count"); }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
     if (f == "flush") {
@@ -5738,9 +5956,9 @@ Type check_call(Checker c, Node e) {
     if (f == "args") {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "args() maximum argument count");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "args() maximum bytes per argument");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "args() maximum aggregate bytes");
+            expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "args() maximum argument count");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "args() maximum bytes per argument");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), "args() maximum aggregate bytes");
         }
         // The operator is authority, not a source of well-formed text: arguments are untrusted
         // input for every caller (SINK-TYPES-PATHS-V0.1 C13, I05 Q3). A file the operator names
@@ -5750,7 +5968,7 @@ Type check_call(Checker c, Node e) {
     if (f == "exit") {
         want_args(c, e, 0, 1, f);
         if (n == 1) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "exit()");
+            expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "exit()");
             if (bad_literal_status(e.kids[0])) {
                 error_at(c.ctx, e.kids[0], "CWE-681", "exit status " + literal_text(e.kids[0]) + " is outside 0..255: the environment would see only its low 8 bits, so the program would always stop here");
             }
@@ -5782,7 +6000,7 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "assert") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_BOOL), "assert()"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_BOOL), "assert()"); }
         if (!c.in_test) {
             warn_at(c.ctx, e, "CWE-617", "assert() outside a test stops the program when it fails; if input can reach it, handle the case instead");
         }
@@ -5860,7 +6078,7 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "bytes_of_list") {
         want_args(c, e, 0, 1, f);
-        if (n == 1 && !type_eq(ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_byteint()))) { expect_type(c, e, ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_type(TY_INT)), "bytes_of_list()"); }
+        if (n == 1 && !type_eq(ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_byteint())) && !type_eq(ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_labelled(TY_INT)))) { expect_type(c, e, ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_type(TY_INT)), "bytes_of_list()"); }
         return mk_wrap(TY_OPT, mk_type(TY_BYTES));
     }
     if (f == "text_of_bytes") {
@@ -5872,7 +6090,7 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "byte_buffer") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "byte_buffer() capacity"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "byte_buffer() capacity"); }
         return mk_type(TY_BBUF);
     }
     if (f == "c_ident") {
@@ -5897,7 +6115,7 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "c_digits") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "c_digits()"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "c_digits()"); }
         return mk_type(TY_CSRC);
     }
     if (f == "c_string") {
@@ -5923,26 +6141,46 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), f + "()");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() minimum");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() maximum");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), f + "() minimum");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), f + "() maximum");
         }
         return mk_wrap(TY_OPT, mk_type(TY_INT));
     }
     if (f == "trust") {
-        want_args(c, e, 0, 2, f);
-        if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), "trust()");
-            if (!is_literal_str(e.kids[1]) || e.kids[1].n == 0) {
-                error_at(c.ctx, e, "CWE-20", "trust() needs a written justification as a string literal");
-            } else if (c.ctx.release) {
-                // David's decision, 8 December 2026: no escape hatch in a release build. A
-                // justification is reviewed by people; a release must not depend on that review.
-                error_at(c.ctx, e, "CWE-20", "trust() is not allowed in a release build; validate or escape the value instead (validate_ident, validate_int, validate_range, validate_path, escape_html, escape_log, escape_csv, escape_json)");
-            } else {
-                warn_at(c.ctx, e, "AUDIT", "untrusted input explicitly trusted: \"" + e.kids[1].s + "\"");
-            }
-        }
+        // Decision S0 of 13 December 2026: the name stays reserved, so that the refusal says why.
+        error_at(c.ctx, e, "CWE-20", "trust() was removed: no declaration makes input trusted. Validate it (validate_ident, validate_int, validate_range, validate_path), escape it for where it goes (escape_html, escape_log, escape_csv, escape_json), or keep it Tainted");
         return mk_type(TY_STR);
+    }
+    if (f == "build_source_pins") {
+        // The pins of the program being compiled, as a literal (decision 16): a compiler built
+        // from its sources carries their pins, and compares them with the program it compiles.
+        want_args(c, e, 0, 0, f);
+        e.k = N_STR;
+        e.s = c.build_pins;
+        e.n = c.build_pins.len();
+        e.kids = new List<Node>();
+        return mk_type(TY_STR);
+    }
+    if (f == "unmark") {
+        // Decision 10 of 13 December 2026: an audited decoder may unmark a number it decoded.
+        // Numbers only (a Tainted int or Tainted bool), never text, bytes, a list or an optional;
+        // only in a file whose text is pinned as an audited decoder; every site is reported in the
+        // audit. The value stays input for the laundering analysis (char_str() of it, or trusted
+        // text selected by it, is refused) and for the region rules.
+        want_args(c, e, 0, 1, f);
+        if (n != 1) { return mk_type(TY_ERR); }
+        Type ut = ty_of(e.kids[0]);
+        if (ut.k == TY_ERR) { return ut; }
+        if (!is_labelled(ut)) {
+            error_at(c.ctx, e, "CWE-20", "unmark() takes a Tainted int or Tainted bool; text, bytes and every other value are never unmarked (decision 10), found " + type_str(ut));
+            return mk_type(TY_ERR);
+        }
+        if (!c.whole_pinned) {
+            error_at(c.ctx, e, "CWE-20", "unmark() is reserved for the audited decoder modules (decision 10) and is allowed only in the compiler's own whole pinned program: this program's files are not exactly the files this compiler was built from, so nothing in it can remove a label");
+            return mk_type(TY_ERR);
+        }
+        report_at(c.ctx, e.file, e.line, e.col, false, "AUDIT", "a decoded number unmarked: unmark() in an audited decoder");
+        return mk_type(ut.k);
     }
     if (f == "taint") {
         want_args(c, e, 0, 1, f);
@@ -6045,7 +6283,7 @@ Type check_call(Checker c, Node e) {
                 // "A=X=..."), so it could read a variable an Environment grants (CWE-200).
                 error_at(c.ctx, e.kids[0], "CWE-732", "secret_env() takes a portable variable name, a letter or '_' followed by letters, digits and '_', at most 128 bytes; here " + env_name_error(e.kids[0].s));
             }
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "secret_env() explicit byte limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "secret_env() explicit byte limit");
         }
         return mk_wrap(TY_OPT, mk_type(TY_SECRET));
     }
@@ -6069,12 +6307,13 @@ Type check_call(Checker c, Node e) {
                 error_at(c.ctx, e, "CWE-532", "hash() of a Secret gives printable text from which a short or guessable secret can be recovered by trying values offline; compare secrets with secret_eq() or hash_verify(), and store passwords with hash_password()");
             }
             if ((f == "hash" || f == "hash_verify") && dt.k == TY_TAINT) {
-                error_at(c.ctx, e, "CWE-916", f + "() rejects Tainted input because it may be a password; use hash_password()/verify_password(), or explicitly trust non-password data with a reviewable reason");
+                error_at(c.ctx, e, "CWE-916", f + "() rejects Tainted input because it may be a password; use hash_password()/verify_password(), or seachest_digest() (lib/seachest/api.cap) for data that is not a password");
             } else if ((f == "hash" || f == "hash_verify") && mentions_name(e.kids[0], 2)) {
                 error_at(c.ctx, e, "CWE-916", f + "() is a fast, unsalted hash and must not be used for passwords; use hash_password() and verify_password()");
             }
         }
-        if (n == 2) { expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() stored hash"); }
+        // A stored hash is read back from a file or a database: it is input, and it is only compared.
+        if (n == 2 && !is_stringish(ty_of(e.kids[1]))) { expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() stored hash"); }
         if (want == 2) { return mk_type(TY_BOOL); }
         return mk_type(TY_STR);
     }
@@ -6085,11 +6324,11 @@ Type check_call(Checker c, Node e) {
         // everything else draws from seachest_random(), which runs the DRBG's self-test,
         // the SP 800-90B health tests and the module's error state.
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "os_random_bytes() count"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "os_random_bytes() count"); }
         if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-330", "os_random_bytes() is reserved for Seachest; draw random bytes with seachest_random() from lib/seachest/api.cap");
         }
-        return mk_wrap(TY_LIST, mk_type(TY_INT));
+        return mk_wrap(TY_LIST, mk_labelled(TY_INT));
     }
     if (f == "seachest_code_block" || f == "seachest_code_digest") {
         // Seachest's integrity test: the bytes of Seachest's code block in this executable
@@ -6100,7 +6339,7 @@ Type check_call(Checker c, Node e) {
         if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", f + "() is internal to Seachest");
         }
-        return mk_wrap(TY_LIST, mk_type(TY_INT));
+        return mk_wrap(TY_LIST, mk_labelled(TY_INT));
     }
     if (f == "seachest_clock_ns") {
         // A monotonic clock in nanoseconds, for Seachest's own use: the timing of its
@@ -6128,7 +6367,7 @@ Type check_call(Checker c, Node e) {
         // (lib/seachest/jitter.cap, loaded only if byte-identical to the built-in copy), and
         // Seachest's tests in a build that passes --seachest-tests.
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "seachest_jitter_steps() steps"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "seachest_jitter_steps() steps"); }
         string at = c.ctx.files[e.file];
         bool source = file_in_seachest(c, e.file) && at.slice(dir_end(at), at.len()) == "jitter.cap";
         if (!source && !seachest_tests_granted(c, e.file)) {
@@ -6172,7 +6411,7 @@ Type check_call(Checker c, Node e) {
         // process. Returns the bits after setting `set` (0 reads them). Only Seachest may
         // call it.
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "seachest_process_flags() bits"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "seachest_process_flags() bits"); }
         if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", "seachest_process_flags() is internal to Seachest");
         }
@@ -6194,7 +6433,7 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "needs_rehash") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "()"); }
+        if (n == 1 && !is_stringish(ty_of(e.kids[0]))) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "()"); }
         return mk_type(TY_BOOL);
     }
     string hint = banned_hint(f);
@@ -6329,6 +6568,9 @@ void check_stmt(Checker c, Node s) {
         Node target = s.kids[0];
         Type tt = check_expr(c, target);
         Type rv = check_expr(c, s.kids[1]);
+        if (target.k == N_INDEX && target.kids.len() == 2 && ty_of(target.kids[0]).k == TY_LIST) {
+            labelled_write(c, s, ty_of(target.kids[1]), ty_of(target.kids[0]).args[0]);
+        }
         if (!lvalue_ok(target)) {
             error_at(c.ctx, s, "", "cannot assign to this expression");
             return;
@@ -6365,7 +6607,10 @@ void check_stmt(Checker c, Node s) {
                 error_at(c.ctx, s, "CWE-22", "'" + s.s + "' is not defined on " + type_str(tt) + " and " + type_str(rv) + "; join names with path_join()");
                 return;
             }
-            if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT && (is_byteint(tt) || !is_byteint(rv))) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
+            if (tt.k == TY_INT && is_labelled(rv) && is_plain_int(tt) && !label_exempt(c)) {
+                // `k += b` is `k = k + b`: the result carries b's label, which an int cannot hold (R2).
+                error_at(c.ctx, s, "", "type mismatch in '" + s.s + "': expected int, found Tainted int (the result of '" + s.s + "' with a Tainted int is a Tainted int)");
+            } else if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT && (is_byteint(tt) || !is_byteint(rv))) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
                 if (is_bytes_type(tt) || is_bytes_type(rv)) {
                     error_at(c.ctx, s, "CWE-704", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv) + ": " + BYTES_NOT_TEXT);
                 } else {
@@ -6424,7 +6669,7 @@ void check_stmt(Checker c, Node s) {
                 pop_scope(c);
             }
         } else {
-            expect_type(c, s, ct, mk_type(TY_BOOL), "if condition");
+            expect_type(c, s, unlabel(ct), mk_type(TY_BOOL), "if condition");
             if (s.kids[0].k == N_BOOL) {
                 if (s.kids[0].n == 1) {
                     warn_at(c.ctx, s, "CWE-571", "condition is always true");
@@ -6443,7 +6688,7 @@ void check_stmt(Checker c, Node s) {
         return;
     }
     if (k == N_WHILE) {
-        expect_type(c, s, check_expr(c, s.kids[0]), mk_type(TY_BOOL), "while condition");
+        expect_type(c, s, unlabel(check_expr(c, s.kids[0])), mk_type(TY_BOOL), "while condition");
         c.loops += 1;
         check_block(c, s.kids[1]);
         c.loops -= 1;
@@ -6452,7 +6697,7 @@ void check_stmt(Checker c, Node s) {
     if (k == N_FOR) {
         push_scope(c);
         check_stmt(c, s.kids[0]);
-        expect_type(c, s, check_expr(c, s.kids[1]), mk_type(TY_BOOL), "for condition");
+        expect_type(c, s, unlabel(check_expr(c, s.kids[1])), mk_type(TY_BOOL), "for condition");
         check_stmt(c, s.kids[2]);
         c.loops += 1;
         check_block(c, s.kids[3]);
@@ -6549,6 +6794,7 @@ void check_match(Checker c, Node s) {
                     for (int b = 0; b < nb && b < vn.kids.len(); b += 1) {
                         Type bt = ty_of(vn.kids[b]);
                         declare(c, cs.kids[b], cs.kids[b].s, bt);
+                        cs.kids[b].ty = bt;
                         if (cs.kids[b].s3 == "$try_dropped" && discards_enum(c, bt)) {
                             // `e?;` propagates an Err, and drops the Ok value: refused when that
                             // value is itself a Result or another enum (decision 5, CWE-252).
@@ -7735,7 +7981,7 @@ export Checker new_checker(Ctx ctx) {
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "", main_status: true,
         held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(),
-        privileged_files: new List<int>(), priv_seen: new Map<int>(), privileged_named: new List<int>(), priv_why: new List<string>(),
+        privileged_files: new List<int>(), decoder_files: new List<bool>(), build_pins: "", whole_pinned: false, priv_seen: new Map<int>(), privileged_named: new List<int>(), priv_why: new List<string>(),
         cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>(), display: new Map<string>(),
         inst_site: new Map<Node>(), seen252: new Map<int>(), oblig_types: new Map<int>(),
         oblig_walk: 0, oblig_low: 0
@@ -10675,6 +10921,9 @@ string type_key(Type t) {
 }
 
 string mangle(Type t) {
+    // A labelled scalar is a different type argument (Box<Tainted int> is not Box<int>); the
+    // `0` after `$` keeps the spelling out of reach of program names, as for Html<C> below.
+    if (is_labelled(t)) { return mangle(mk_type(t.k)) + "$0Tainted"; }
     if (is_byteint(t)) { return BYTEINT; }
     if (t.k == TY_INT) { return "int"; }
     if (t.k == TY_BOOL) { return "bool"; }
@@ -10849,6 +11098,54 @@ bool arity_ok(Mono m, Node at, Node d, string name, int given) {
     return true;
 }
 
+// Whether a value of type t is or holds input: Tainted text, a labelled number or Boolean, or
+// bytes, at any depth (elements, fields, payloads, type arguments).
+bool holds_input(Mono m, Type t, Map<int> seen) {
+    if (t.k == TY_TAINT || t.k == TY_BYTES || t.k == TY_BBUF || carries_input(t)) { return true; }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (holds_input(m, t.args[i], seen)) { return true; }
+    }
+    if ((t.k != TY_STRUCT && t.k != TY_ENUM) || seen.has(t.name)) { return false; }
+    seen.set(t.name, 1);
+    if (let d = m.decl_of.get(t.name)) { return node_holds_input(m, d, seen); }
+    if (let g = m.gstructs.get(t.name)) { return node_holds_input(m, g, seen); }
+    return false;
+}
+
+bool node_holds_input(Mono m, Node d, Map<int> seen) {
+    for (int i = 0; i < d.kids.len(); i += 1) {
+        Node f = d.kids[i];
+        if (f.k != N_FIELD && f.k != N_VARIANT && f.k != N_PARAM) { continue; }
+        if (let ft = f.ty) {
+            if (holds_input(m, ft, seen)) { return true; }
+        }
+        if (f.k == N_VARIANT && node_holds_input(m, f, seen)) { return true; }
+    }
+    return false;
+}
+
+// The label of a generic function's result (IMPLICIT-FLOW-V0.1 R2). What a generic function says
+// about values of its type parameters, it says about input when they hold input: Set<Tainted>'s
+// has() and size(), a position found in a List<Tainted>. So an instance whose type arguments hold
+// input returns a labelled number or Boolean where the declaration says int or bool (or int? or
+// bool?), and an instance over trusted types returns what the declaration says. A private
+// function is reached only from its own module, whose other functions carry the label.
+void label_instance(Mono m, Node fn, List<Type> args) {
+    if (fn.s3 == "private") { return; }
+    bool input = false;
+    for (int i = 0; i < args.len(); i += 1) {
+        if (holds_input(m, args[i], new Map<int>())) { input = true; }
+    }
+    if (!input) { return; }
+    if (let rt = fn.ty) {
+        if (is_plain_int(rt) || (rt.k == TY_BOOL && !is_labelled(rt))) { fn.ty = mk_labelled(rt.k); }
+        if (rt.k == TY_OPT && rt.args.len() == 1) {
+            Type inner = rt.args[0];
+            if (is_plain_int(inner) || (inner.k == TY_BOOL && !is_labelled(inner))) { fn.ty = mk_wrap(TY_OPT, mk_labelled(inner.k)); }
+        }
+    }
+}
+
 string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
     if (let d = m.gstructs.get(name)) {
         if (!arity_ok(m, at, d, name, args.len())) { return name; }
@@ -10874,6 +11171,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
                     if (st.name == name) {
                         Node mc = subst_node(m, f, type_param_names(f), args);
                         mc.s = inst + fnames[i].slice(name.len(), fnames[i].len());
+                        label_instance(m, mc, args);
                         m.out.push(mc);
                         m.work.push(mc);
                         m.decl_of.set(mc.s, mc);
@@ -10898,6 +11196,7 @@ string instantiate_fn(Mono m, Node at, string name, List<Type> args) {
         if (claim_instance(m, at, name, inst, generic_display(name, args), args)) {
             Node copy = subst_node(m, d, type_param_names(d), args);
             copy.s = inst;
+            label_instance(m, copy, args);
             m.out.push(copy);
             m.work.push(copy);
             m.decl_of.set(inst, copy);
@@ -11078,7 +11377,10 @@ void register_impl(Mono m, Node im) {
             if (im.kids[k2].k == N_FN && im.kids[k2].s == sig.s) { impl_fn = im.kids[k2]; }
         }
         if (let f2 = impl_fn) {
-            bool same = f2.n == sig.n && same_type(m, subst_type(ty_of(sig), inames, iargs), ty_of(f2));
+            // An impl may label the number or Boolean its signature returns (less for Tainted gives
+            // a Tainted bool): a call is a call of the impl itself, so its caller sees the label.
+            Type want_ret = subst_type(ty_of(sig), inames, iargs);
+            bool same = f2.n == sig.n && (same_type(m, want_ret, ty_of(f2)) || (is_labelled(ty_of(f2)) && !carries_input(want_ret) && ty_of(f2).k == want_ret.k));
             for (int p = 0; p < sig.n && same; p += 1) {
                 same = same_type(m, subst_type(ty_of(sig.kids[p]), inames, iargs), ty_of(f2.kids[p]));
             }
@@ -12459,6 +12761,10 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         if (e.s == "join" && ats.len() > 0 && aknown[0] && ats[0].k == TY_LIST && ats[0].args.len() == 1 && ats[0].args[0].k == TY_TAINT) {
             return mk_type(TY_TAINT);
         }
+        // The digits of a labelled number are Tainted (decision 11).
+        if ((e.s == "int_to_str" || e.s == "to_text") && ats.len() == 1 && aknown[0] && is_labelled(ats[0])) { return mk_type(TY_TAINT); }
+        // unmark(Tainted int) is int, unmark(Tainted bool) is bool (decision 10).
+        if (e.s == "unmark" && ats.len() == 1 && aknown[0] && is_labelled(ats[0])) { return mk_type(ats[0].k); }
         return builtin_result(e.s);
     }
     if (k == N_NEW) {
@@ -13209,7 +13515,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
     }
     check_html_values(c, decls);
     check_env_names(c, decls);
-    if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
+    if (error_count(c.ctx) == 0) { check_choices(c, decls); }
     if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
     check_lock_order(c, decls);
@@ -14894,7 +15200,7 @@ export string blocks_builtin(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "join" || f == "assert" || f == "url" || f == "to_text") { return ""; }
     if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
-    if (f == "trust" || f == "taint" || f == "taint_char" || f == "destroy" || f == "secret_eq") { return ""; }
+    if (f == "trust" || f == "unmark" || f == "build_source_pins" || f == "taint" || f == "taint_char" || f == "destroy" || f == "secret_eq") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     // Typed text and bytes (CSource, Bytes, the file formats) and path names: values in memory.
     // arg_name reads the command line the runtime already holds.
@@ -15411,7 +15717,7 @@ bool rt_overlap(string a, string b) {
 // denial). Locals may be assigned. An allow-list, so a builtin added later is refused until it
 // is classified. Returns "" when the builtin is allowed, or its name.
 string rt_effect_builtin(string f) {
-    if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
+    if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char" || f == "unmark") { return ""; }
     if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_name" || f == "validate_range" || f == "url") { return ""; }
     if (f == "path_join" || f == "path_text" || f == "path_name" || f == "path_parent") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
@@ -16779,7 +17085,7 @@ void check_labels(Checker c, List<Node> decls) {
 // ---- public policies (CWE-862) --------------------------------------------------------------
 // David's decisions of 10 December 2026: a `public policy` grants every request, so it is
 // allowed only on routes (where `route ... public policy P` makes the openness visible), is
-// refused in a release build (as trust() is), and always gets an audit note.
+// refused in a release build, and always gets an audit note.
 
 void public_policy_uses(Checker c, Node n, int depth) {
     if (depth > 4000) {
@@ -16961,390 +17267,980 @@ void check_access(Checker c, List<Node> decls, Wit wit) {
     }
 }
 
-// ---- laundering analysis (CWE-20) ---------------------------------------------
+// ---- text that input chooses (IMPLICIT-FLOW-V0.1, R3 to R6 and decision 15) ---------------------
 //
-// Bytes read from a Tainted value with .at() are "derived" integers. Rebuilding
-// text from them would strip the Tainted marking, so every way of doing it is
-// rejected: char_str() of a derived integer, and looking up trusted text with one
-// (an index into a list of strings, a slice of a trusted string, a map key made
-// from it). A collection indexed by a derived integer yields derived values, and
-// int_to_str() of a derived integer is a derived string. Derivation is tracked
-// through arithmetic, local variables, collections and struct fields written with
-// derived values, function return values and integer parameters (inter-procedurally,
-// to a fixpoint). Not tracked: information carried only by control flow.
+// The types say which values are input (Tainted, Tainted int, Tainted bool, ByteInt, Bytes). They
+// do not say what a branch on one can do: `if (part == "<") { out = out + "<"; }`, once for each
+// part of the input, writes the input out again as the program's own literals. No builtin takes a
+// computed `string` as anything but data to encode (S6), so text rebuilt in a string gains nothing;
+// what is left is a literal that a sink or a text type takes as it stands. This check refuses that:
+//
+//   Where control repeats (in a loop, in a function called from one, in a recursive function, in a
+//   function that two places call), a literal that the sink's encoder would have changed is not
+//   written, returned, stored or joined into a text type under a choice that input made.
+//
+// Outside repetition input chooses once at each place in the program's text: a branch, or a number that
+// says how long the input is or how far a loop got. What one number can say grows with the logarithm
+// of the input's length, so it is no copy of the input. A literal the encoder leaves alone ("unknown command", in LogText) is
+// the same text either way. `escape_log(taint("..."))` says that input chose the text.
+//
+// "Input made the choice" is decision 15's origin mark, CH_IN: it is on every value of an input
+// type and on everything computed from one, through validators, fields, collections and results, and
+// on what is written under a choice it made. The analysis is whole-program and flow- and
+// context-insensitive, with one slot for each variable, field of a type, result and enum payload,
+// and one for the contents of each collection; two names for one collection share its slot. So a
+// mark is never lost, and one may be added where none is needed.
 
-export struct FlowSummary {
-    bool returns_derived;
-    List<bool> param_to_return;
-    List<bool> param_to_sink;
+const int CH_IN = 1;         // computed from input, or chosen by it
+const int CH_LOG = 2;        // may be fixed text that escape_log() would change
+const int CH_TEXT = 4;       // may be fixed text with a byte other than a letter, digit, "_" or space
+const int CH_LITERAL = 6;    // CH_LOG | CH_TEXT
+const int CH_PICK = 8;       // of a slot: input chose, in a repetition, whether to write it
+const int CH_PICKED = 48;    // CH_LITERAL << 3: fixed text of that kind, or another text in its place, as input chose
+const int CH_MAX_ROUNDS = 1000;
+
+// The builtins ch_own_answer() names one by one.
+// (CH_HOST: the answer also depends on which of the host's handles are open.)
+const string CH_HOST = " host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout clock_now_ms boot_clock_now_ms wall_clock_read net_deadline_after net_deadline_left_ms stdout_write flush ";
+const string CH_OWN_ANSWER = " int_to_str char_str join exit url unmark build_source_pins taint secret_eq hash hash_verify hash_password verify_password needs_rehash os_random_bytes c_ident c_digits c_string bytes bytes_of_text bytes_of_list byte_buffer Bytes ByteBuffer ByteInt text_of_bytes path_join path_text path_name path_parent to_text flush print println stdout_write taint_char destroy host_close host_display host_shm host_clock host_boot_clock host_wall_clock host_stdout net_address dir_error json_text file_bytes sql_query assert ";
+
+struct ChVal {
+    int bits;
+    string ref;              // the slot whose "[]" is the contents, for a collection; or ""
 }
 
-const int MAX_FLOW_PATHS = 4096;
-
-export struct Flow {
-    Map<int> paths;                 // typed access-path key -> may-derived fact
-    int path_count;
-    bool exhausted;
-    Map<FlowSummary> sums;
+struct ChState {
+    Checker c;
+    Map<int> bits;           // slot -> marks
+    Map<string> rep;         // a contents slot that was joined with another -> that one
+    Map<Map<int>> late;      // slot -> the input-counted loops that change it
+    Map<int> born;           // variable declared in an arm that ends loops -> how many it ends (over)
+    Map<int> counted;        // loop, or "fn:" and a function -> 1 if input decides how often it runs
+    Map<int> cut;            // loop -> 1 if input may end it early, and what follows it still runs
+    Map<string> sites;       // function -> the first call of it that was met (ch_origin)
+    Map<int> repeated;       // function -> 1 if more than one call may run it (ch_origin)
+    Map<int> under;          // function -> 1 if input chose, in a repetition, to call it
+    Map<int> fixed;          // binding of a constant parameter -> 1
+    Map<int> constant;       // constant -> 1 if it is fixed text, 0 if not
+    string fname;
+    List<string> loops;      // the loops around the current statement, outermost first
+    int over;                // how many of them, from the outermost, end with the current arm
+    bool chosen;             // the current statement runs only if input chose it, in a repetition
+    bool rest;               // so does the rest of the enclosing loop body, after a branch that leaves it
     bool changed;
-    bool returns;
-    bool sinks;
     bool report;
-    Ctx ctx;
+    Map<int> told;           // the places of the errors reported
 }
 
-bool aggregate_type(Type t) {
-    if (t.k == TY_STRUCT || t.k == TY_LIST || t.k == TY_MAP) { return true; }
-    if (t.k == TY_OPT && t.args.len() > 0) { return aggregate_type(t.args[0]); }
-    return false;
+ChVal ch_val(int bits, string ref) { return new ChVal{bits: bits, ref: ref}; }
+
+bool ch_collection(Type t) {
+    if (t.k == TY_OPT && t.args.len() == 1) { return ch_collection(t.args[0]); }
+    return t.k == TY_LIST || t.k == TY_MAP;
 }
 
-bool is_arith(string op) {
-    return op == "+" || op == "-" || op == "*" || op == "/" || op == "%" || is_bitwise(op);
+Type ch_element(Type t) {
+    if (t.k == TY_OPT && t.args.len() == 1) { return ch_element(t.args[0]); }
+    if (t.args.len() > 0) { return t.args[t.args.len() - 1]; }
+    return mk_type(TY_ERR);
 }
 
-bool derived(Flow f, Node e) {
-    if (e.k == N_METHOD && e.s == "at" && ty_of(e.kids[0]).k == TY_TAINT) { return true; }
+// A type that takes literals as they stand.
+bool ch_text(Type t) {
+    if (t.k == TY_OPT && t.args.len() == 1) { return ch_text(t.args[0]); }
+    // Html takes only complete markup, so what is chosen is one of the program's own elements,
+    // never a piece of one (SINK-TYPES-V0.1, section 3.2).
+    return is_contextual_text(t) && t.k != TY_HTML;
+}
+
+bool ch_input_type(Type t) {
+    if (t.k == TY_OPT && t.args.len() == 1) { return ch_input_type(t.args[0]); }
+    return t.k == TY_TAINT || t.k == TY_BYTES || t.k == TY_BBUF || carries_input(t);
+}
+
+string ch_find(ChState s, string slot) {
+    string at = slot;
+    int steps = 0;
+    while (steps < 100000) {
+        steps += 1;
+        if (let up = s.rep.get(at)) { at = up; } else { return at; }
+    }
+    return at;
+}
+
+int ch_get(ChState s, string slot) {
+    if (let b = s.bits.get(slot)) { return b; }
+    return 0;
+}
+
+void ch_add(ChState s, string slot, int bits) {
+    int have = ch_get(s, slot);
+    if ((have | bits) != have) {
+        s.bits.set(slot, have | bits);
+        s.changed = true;
+    }
+}
+
+// The slot of a collection's contents.
+string ch_contents(ChState s, string ref) { return ch_find(s, ref + "[]"); }
+
+// The slot of its size, which every name for the collection shares, as it shares the contents.
+string ch_size(ChState s, string ref) { return ch_contents(s, ref) + "#"; }
+
+// CH_IN if a loop that input counts, and that is over, changed `slot`. A counter is the same number on
+// each pass whatever the input; how far it got is not.
+int ch_after(ChState s, string slot) {
+    if (let ls = s.late.get(slot)) {
+        List<string> by = ls.keys();
+        for (int i = 0; i < by.len(); i += 1) {
+            bool inside = false;
+            for (int j = s.over; j < s.loops.len(); j += 1) { if (s.loops[j] == by[i]) { inside = true; } }
+            if (!inside) { return CH_IN; }
+        }
+    }
+    return 0;
+}
+
+// The marks of what a slot holds. A slot that holds fixed text, and that input chose to write or not to
+// write, holds a text that input picked, even if what it chose to write is harmless: `c = ","` and then
+// `if (part != "comma") { c = ""; }`.
+int ch_held(ChState s, string slot) {
+    int b = ch_get(s, slot);
+    if ((b & CH_PICK) != 0) { b = (b & ~CH_PICK) | ((b & CH_LITERAL) << 3); }
+    return b | ch_after(s, slot);
+}
+
+// The collections a and b, of type t, may be one: join their contents, and their contents'.
+void ch_alias(ChState s, string a, string b, Type t) {
+    if (a == "" || b == "" || !ch_collection(t)) { return; }
+    string x = ch_contents(s, a);
+    string y = ch_contents(s, b);
+    if (x == y) { return; }
+    ch_add(s, x, ch_get(s, y));
+    s.rep.set(y, x);
+    s.changed = true;
+    Type el = ch_element(t);
+    if (ch_collection(el)) { ch_alias(s, x, y, el); }
+}
+
+// The declaration that function f is an instance of: `f` for `f$int`, `Box.get` for `Box$int.get`. All
+// instances of one are counted together, for a program can have as many of them as it has types.
+string ch_origin(string f) {
+    int cut = 0;
+    while (cut < f.len() && f.at(cut) != '$') { cut += 1; }
+    if (cut == f.len()) { return f; }
+    int dot = f.len();
+    while (dot > cut && f.at(dot - 1) != '.') { dot -= 1; }
+    if (dot == cut) { return f.slice(0, cut); }
+    return f.slice(0, cut) + "." + f.slice(dot, f.len());
+}
+
+bool ch_repeated(ChState s, string f) { return s.repeated.has(ch_origin(f)); }
+
+bool ch_repeats(ChState s) { return s.loops.len() > 0 || ch_repeated(s, s.fname); }
+
+bool ch_chosen(ChState s) { return s.chosen || s.rest || s.under.has(s.fname); }
+
+// v is written to a slot of type t.
+void ch_write(ChState s, string slot, ChVal v, Type t) { ch_write_as(s, slot, v, t, ch_chosen(s)); }
+
+// The same, where `pick` says whether input chose between v and what the slot held.
+void ch_write_as(ChState s, string slot, ChVal v, Type t, bool pick) {
+    int b = v.bits;
+    if (ch_chosen(s)) { b = b | CH_IN; }
+    if (pick) { b = b | CH_IN | CH_PICK; }
+    if (!ch_text(t) && t.k != TY_STR) { b = b & CH_IN; }
+    ch_add(s, slot, b);
+    // A field, a payload or an element outlives the loop and the function that write it, and says whether
+    // they ran, even if all they write is one constant. A variable
+    // does not outlive the function, and ch_stmt() says when it changes; a result is computed again by
+    // each call, from what has marks of its own.
+    if ((slot.at(0) != 'v' && slot.at(0) != 'r') || slot.at(slot.len() - 1) == ']') { ch_changes(s, slot); }
+    if (v.ref != "" && v.ref != slot) { ch_alias(s, slot, v.ref, t); }
+}
+
+// What `slot` holds changes here.
+void ch_changes(ChState s, string slot) {
+    if (s.counted.has("fn:" + s.fname)) { ch_add(s, slot, CH_IN); }
+    ch_late(s, slot);
+}
+
+string ch_var(Node n) { return "v" + int_to_str(n.binding_id); }
+
+// The marks of the literal t.
+int ch_literal(string t) {
+    int bits = 0;
+    for (int i = 0; i < t.len(); i += 1) {
+        int b = t.at(i);
+        bool word = (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == '_' || b == ' ';
+        if (!word) { bits = bits | CH_TEXT; }
+        if (b < 32 || b == 127 || b == 92) { bits = bits | CH_LOG; }
+        if (b >= 128) {
+            int n = ch_letter(t, i);
+            if (n == 0) { return bits | CH_LOG; }
+            i += n - 1;
+        }
+    }
+    return bits;
+}
+
+// How many bytes the character at t[i] has, for a character beyond ASCII that escape_log() writes as it
+// stands; or 0. What it does not is cap_log_hostile() in the runtime: C1 controls, bidirectional
+// controls, separators and the byte-order mark. tests/implicit_flow/letters.py compares them all.
+int ch_letter(string t, int i) {
+    int a = t.at(i);
+    int n = 0;
+    int cp = 0;
+    int least = 0;     // less than this, and the bytes are more than the character needs: not UTF-8
+    if (a >= 0xC2 && a <= 0xDF) { n = 2; cp = a - 0xC0; least = 0x80; }
+    if (a >= 0xE0 && a <= 0xEF) { n = 3; cp = a - 0xE0; least = 0x800; }
+    if (a >= 0xF0 && a <= 0xF4) { n = 4; cp = a - 0xF0; least = 0x10000; }
+    if (n == 0 || i + n > t.len()) { return 0; }
+    for (int k = 1; k < n; k += 1) {
+        int b = t.at(i + k);
+        if (b < 0x80 || b > 0xBF) { return 0; }
+        cp = cp * 64 + (b - 0x80);
+    }
+    if (cp < least || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF) { return 0; }
+    if (cp <= 0x9F || cp == 0x061C || cp == 0x200E || cp == 0x200F || cp == 0xFEFF) { return 0; }
+    if ((cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x2069)) { return 0; }
+    return n;
+}
+
+// Is e fixed text (const_text, without the checker's scopes)?
+bool ch_fixed(ChState s, Node e, int depth) {
+    if (depth > 512) { return false; }
+    if (e.k == N_STR) { return true; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) { return ch_fixed(s, e.kids[0], depth + 1) && ch_fixed(s, e.kids[1], depth + 1); }
+    if (e.k == N_VAR && e.binding_id > 0) { return s.fixed.has(ch_var(e)); }
     if (e.k == N_VAR) {
-        Type vt = ty_of(e);
-        if (vt.k == TY_TAINT) { return true; }
-        if (aggregate_type(vt)) { return aggregate_marked(f, e); }
-        return path_marked(f, e);
-    }
-    if (e.k == N_NEG || e.k == N_BNOT || e.k == N_NOT) { return derived(f, e.kids[0]); }
-    // Comparisons and Boolean connectives produce values that depend on their operands.
-    if (e.k == N_BIN && ty_of(e).k == TY_BOOL) {
-        return derived(f, e.kids[0]) || derived(f, e.kids[1]);
-    }
-    // Length reveals input-dependent metadata even though the result is an integer.
-    if (e.k == N_METHOD && e.s == "len") {
-        return ty_of(e.kids[0]).k == TY_TAINT || aggregate_marked(f, e.kids[0]);
-    }
-    // A collection or struct that ever held a derived integer yields derived integers.
-    if (e.k == N_GETF) {
-        if (aggregate_type(ty_of(e))) { return aggregate_marked(f, e); }
-        return path_marked(f, e);
-    }
-    // Indexing with a derived integer selects by untrusted data: the result is derived too.
-    if (e.k == N_INDEX) {
-        bool selected = derived(f, e.kids[1]);
-        if (aggregate_type(ty_of(e))) { return aggregate_marked(f, e) || selected; }
-        return path_marked(f, e) || selected;
-    }
-    if (e.k == N_METHOD && e.s == "get" && e.kids.len() > 1 && (derived(f, e.kids[1]) || aggregate_marked(f, e.kids[0]))) { return true; }
-    // Decimal digits of an untrusted byte, and text joined to them, are derived strings.
-    if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && derived(f, e.kids[0])) { return true; }
-    // join(List<Tainted>, separator) retains the list's input provenance.
-    if (e.k == N_CALL && e.s == "join" && e.kids.len() == 2 && derived(f, e.kids[0])) { return true; }
-    if (e.k == N_BIN && e.s == "+" && ty_of(e).k == TY_STR) { return derived(f, e.kids[0]) || derived(f, e.kids[1]); }
-    if (e.k == N_METHOD && (e.s == "pop" || e.s == "get" || e.s == "remove_at")) { return aggregate_marked(f, e.kids[0]); }
-    if (e.k == N_BIN && is_arith(e.s) && ty_of(e).k == TY_INT) {
-        return derived(f, e.kids[0]) || derived(f, e.kids[1]);
-    }
-    // The wrapping builtins compute with their arguments, so untrusted bytes stay untrusted.
-    if (e.k == N_CALL && (e.s == "wrapping_add" || e.s == "wrapping_sub" || e.s == "wrapping_mul" || e.s == "wrapping_shl")) {
-        for (int w = 0; w < e.kids.len(); w += 1) {
-            if (derived(f, e.kids[w])) { return true; }
-        }
-    }
-    if (e.k == N_CALL) {
-        if (let sm = f.sums.get(e.s)) {
-            if (sm.returns_derived) { return true; }
-            for (int i = 0; i < e.kids.len() && i < sm.param_to_return.len(); i += 1) {
-                if (sm.param_to_return[i] && derived(f, e.kids[i])) { return true; }
-            }
+        if (let known = s.constant.get(e.s)) { return known == 1; }
+        s.constant.set(e.s, 0);
+        if (let d = s.c.consts.get(e.s)) {
+            if (d.kids.len() > 0 && ch_fixed(s, d.kids[0], depth + 1)) { s.constant.set(e.s, 1); return true; }
         }
     }
     return false;
 }
 
-export string binding_path(int binding_id) {
-    if (binding_id <= 0) { return ""; }
-    return int_to_str(binding_id);
+// Is e, a string, computed as a whole, so that a text type encodes or refuses it? A join is not: the fixed
+// text in it is written as it stands, whatever it is joined with, and so is what to_text() hands on.
+bool ch_computed(ChState s, Node e) {
+    if (e.k == N_VAR) { return !ch_fixed(s, e, 0); }
+    return e.k == N_GETF || e.k == N_INDEX || e.k == N_METHOD || (e.k == N_CALL && e.s != "to_text");
 }
 
-// Access paths use resolved binding identity plus typed selectors. Dynamic list
-// indices widen to [*]; map keys and values are distinct abstract locations.
-string path_key(Node e) {
-    if (e.k == N_VAR) { return binding_path(e.binding_id); }
-    if (e.k == N_GETF) {
-        string parent = path_key(e.kids[0]);
-        if (parent == "") { return ""; }
-        return parent + "." + e.s;
-    }
-    if (e.k == N_INDEX) {
-        string parent = path_key(e.kids[0]);
-        if (parent == "") { return ""; }
-        if (ty_of(e.kids[0]).k == TY_MAP) { return parent + "{value}"; }
-        if (e.kids[1].k == N_INT) { return parent + "[" + int_to_str(e.kids[1].n) + "]"; }
-        return parent + "[*]";
-    }
-    return "";
+// Is e the same text on every pass: a literal, a constant, or these joined?
+bool ch_same_text(ChState s, Node e, int depth) {
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && depth < 512) { return ch_same_text(s, e.kids[0], depth + 1) && ch_same_text(s, e.kids[1], depth + 1); }
+    return e.k == N_STR || (e.k == N_VAR && e.binding_id <= 0);
 }
 
-// Replace every list index selector with the conservative wildcard. This also
-// matches nested writes such as items[i].field against a later items[0].field read.
-string wildcard_path_key(Node e) {
-    if (e.k == N_VAR) { return binding_path(e.binding_id); }
-    if (e.k == N_GETF) {
-        string parent = wildcard_path_key(e.kids[0]);
-        if (parent == "") { return ""; }
-        return parent + "." + e.s;
-    }
-    if (e.k == N_INDEX) {
-        string parent = wildcard_path_key(e.kids[0]);
-        if (parent == "") { return ""; }
-        if (ty_of(e.kids[0]).k == TY_MAP) { return parent + "{value}"; }
-        return parent + "[*]";
-    }
-    return "";
+int ch_mask(Type t) {
+    if (t.k == TY_LOG || (t.k == TY_OPT && t.args.len() == 1 && t.args[0].k == TY_LOG)) { return CH_LOG; }
+    return CH_TEXT;
 }
 
-bool has_path_prefix(Flow f, string prefix) {
-    List<string> keys = f.paths.keys();
-    for (int i = 0; i < keys.len(); i += 1) {
-        if (keys[i].len() > prefix.len() && keys[i].slice(0, prefix.len()) == prefix) { return true; }
-    }
+// Does e read the slot `into`, so that joining more to it builds on what is there?
+bool ch_builds_on(ChState s, Node e, string into) {
+    if (into == "") { return false; }
+    if (e.k == N_VAR && e.binding_id > 0) { return ch_var(e) == into; }
+    if (e.k == N_CALL) { return into == "r:" + e.s && e.s == s.fname; }
     return false;
 }
 
-bool path_marked(Flow f, Node e) {
-    string key = path_key(e);
-    if (key == "") { return false; }
-    if (f.paths.has(key)) { return true; }
-    string wildcard = wildcard_path_key(e);
-    if (wildcard != "" && f.paths.has(wildcard)) { return true; }
-    if (e.k == N_INDEX) {
-        string parent = path_key(e.kids[0]);
-        if (parent != "" && ty_of(e.kids[0]).k != TY_MAP) {
-            if (e.kids[1].k == N_INT) {
-                if (f.paths.has(parent + "[*]")) { return true; }
-            } else if (has_path_prefix(f, parent + "[")) {
-                return true;
-            }
-        }
-        return path_marked(f, e.kids[0]);
+// The join e, of type t, goes to the slot `into`, or into the place `to`. Each part is walked. Fixed text that
+// input picked is refused as a part (R4), and so is fixed text that input chooses to add to what was built
+// so far. That one part, what was built so far, is not chosen.
+ChVal ch_join(ChState s, Node e, Type t, string into, Node? to) {
+    List<Node> parts = new List<Node>();
+    join_parts(e, parts, 0);
+    int mask = ch_mask(t);
+    int bits = 0;
+    int base = -1;
+    for (int i = 0; i < parts.len() && base < 0; i += 1) {
+        bool same = ch_builds_on(s, parts[i], into);
+        if (let place = to) { same = same || ch_same(parts[i], place); }
+        if (same) { base = i; }
     }
-    if (e.k == N_GETF) { return path_marked(f, e.kids[0]); }
+    bool repeats = ch_repeats(s);
+    // What input chooses to store in a place, ch_store() reports.
+    if (let _place = to) { repeats = repeats && !ch_chosen(s); }
+    for (int i = 0; i < parts.len(); i += 1) {
+        int b = ch_expr(s, parts[i]).bits;
+        bits = bits | b;
+        if (i == base || !repeats) { continue; }
+        if ((b & (mask << 3)) != 0) {
+            // A text that is joined as it is picked was refused where it was picked.
+            if (!s.told.has(ch_place(parts[i]))) { ch_error(s, parts[i], "fixed text that input picked is joined into " + type_str(t)); }
+            continue;
+        }
+        if (base >= 0 && ch_chosen(s) && (b & mask) != 0) { ch_error(s, parts[i], "fixed text is joined into " + type_str(t)); }
+    }
+    return ch_val(bits, "");
+}
+
+// Is e a join that ch_join() has to see as it goes to a constant parameter?
+bool ch_builds(ChState s, Node e) {
+    return e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && !ch_same_text(s, e, 0) && ch_fixed(s, e, 0);
+}
+
+// The value of e, which goes to the slot `into` of type t.
+ChVal ch_into(ChState s, Node e, Type t, string into) {
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && (ch_text(t) || ch_builds(s, e))) { return ch_join(s, e, t, into, none); }
+    return ch_expr(s, e);
+}
+
+// Does e hand on what the slot `into` holds, alone or with more joined to it?
+bool ch_hands_on(ChState s, Node e, string into) {
+    List<Node> parts = new List<Node>();
+    join_parts(e, parts, 0);
+    for (int i = 0; i < parts.len(); i += 1) { if (ch_builds_on(s, parts[i], into)) { return true; } }
     return false;
 }
 
-// Aggregate operations observe a child summary. This deliberately over-approximates
-// element/field presence until a fully flow-sensitive heap and alias domain exists.
-bool aggregate_marked(Flow f, Node e) {
-    string key = path_key(e);
-    if (key == "") { return false; }
-    if (path_marked(f, e)
-        || f.paths.has(key + "[*]")
-        || f.paths.has(key + "{key}")
-        || f.paths.has(key + "{value}")) { return true; }
-    // A nested child may be the only derived part of this aggregate.
-    return has_path_prefix(f, key + ".")
-        || has_path_prefix(f, key + "[")
-        || has_path_prefix(f, key + "{");
-}
-
-void mark_key(Flow f, string key) {
-    if (key != "" && !f.paths.has(key)) {
-        if (f.path_count >= MAX_FLOW_PATHS) {
-            f.exhausted = true;
-            return;
-        }
-        f.paths.set(key, 1);
-        f.path_count += 1;
-        f.changed = true;
-    }
-}
-
-void mark_binding(Flow f, int binding_id) {
-    mark_key(f, binding_path(binding_id));
-}
-
-void mark_path(Flow f, Node target) {
-    mark_key(f, path_key(target));
-}
-
-void mark_child(Flow f, Node base, string selector) {
-    string parent = path_key(base);
-    if (parent != "") { mark_key(f, parent + selector); }
-}
-
-export void sink(Flow f, Node at) {
-    f.sinks = true;
-    if (f.report) {
-        error_at(f.ctx, at, "CWE-20", "char_str() rebuilds text from bytes of untrusted input, which removes its Tainted marking; slice the Tainted value instead and validate or escape it");
-    }
-}
-
-void lookup_sink(Flow f, Node at) {
-    f.sinks = true;
-    if (f.report) {
-        error_at(f.ctx, at, "CWE-20", "trusted text selected by bytes of untrusted input rebuilds that input without its Tainted marking; slice the Tainted value instead and validate or escape it");
-    }
-}
-
-bool texty_type(Type t) {
-    return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG;
-}
-
-void flow_walk(Flow f, Node n) {
-    if (n.k == N_DECL && (ty_of(n).k == TY_INT || ty_of(n).k == TY_STR || ty_of(n).k == TY_BOOL) && derived(f, n.kids[0])) { mark_binding(f, n.binding_id); }
-    if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && (ty_of(n.kids[0]).k == TY_INT || ty_of(n.kids[0]).k == TY_STR || ty_of(n.kids[0]).k == TY_BOOL) && derived(f, n.kids[1])) { mark_path(f, n.kids[0]); }
-    // Lookups of trusted text keyed by untrusted bytes.
-    if (n.k == N_INDEX && texty_type(ty_of(n)) && derived(f, n.kids[1])) { lookup_sink(f, n); }
-    if (n.k == N_METHOD && n.s == "get" && n.kids.len() > 1 && derived(f, n.kids[1])) {
-        Type gt = ty_of(n);
-        if (gt.k == TY_OPT && gt.args.len() > 0 && texty_type(gt.args[0])) { lookup_sink(f, n); }
-    }
-    if (n.k == N_METHOD && n.s == "slice" && ty_of(n.kids[0]).k != TY_TAINT) {
-        bool sliced_by_input = false;
-        for (int si = 1; si < n.kids.len(); si += 1) {
-            if (derived(f, n.kids[si])) { sliced_by_input = true; }
-        }
-        if (sliced_by_input) { lookup_sink(f, n); }
-    }
-    if (n.k == N_ASSIGN && (n.kids[0].k == N_INDEX || n.kids[0].k == N_GETF) && derived(f, n.kids[1])) {
-        mark_path(f, n.kids[0]);
-    }
-    if (n.k == N_METHOD && (n.s == "push" || n.s == "insert" || n.s == "set") && n.kids.len() > 1) {
-        if (n.s == "set" && n.kids.len() > 2) {
-            if (derived(f, n.kids[1])) { mark_child(f, n.kids[0], "{key}"); }
-            if (derived(f, n.kids[n.kids.len() - 1])) { mark_child(f, n.kids[0], "{value}"); }
-        } else if (derived(f, n.kids[n.kids.len() - 1]) || (n.s == "insert" && derived(f, n.kids[1]))) {
-            mark_child(f, n.kids[0], "[*]");
-        }
-    }
-    if (n.k == N_IF && n.n == 1 && derived(f, n.kids[0])) { mark_binding(f, n.binding_id); }
-    if (n.k == N_RETURN && n.kids.len() == 1 && derived(f, n.kids[0])) { f.returns = true; }
-    if (n.k == N_CALL && n.s == "char_str" && n.kids.len() == 1 && derived(f, n.kids[0])) { sink(f, n); }
-    if (n.k == N_CALL) {
-        if (let sm = f.sums.get(n.s)) {
-            for (int i = 0; i < n.kids.len() && i < sm.param_to_sink.len(); i += 1) {
-                if (sm.param_to_sink[i] && derived(f, n.kids[i])) { sink(f, n); }
-            }
-        }
-    }
-    for (int k = 0; k < n.kids.len(); k += 1) { flow_walk(f, n.kids[k]); }
-}
-
-// Analyse one body until the set of derived locals stops growing.
-Flow flow_body(Map<FlowSummary> sums, Ctx ctx, Node body, int seed, bool report) {
-    Flow f = new Flow{paths: new Map<int>(), path_count: 0, exhausted: false, sums: sums, changed: true, returns: false, sinks: false, report: false, ctx: ctx};
-    if (seed > 0) { mark_binding(f, seed); }
-    int rounds = 0;
-    while (f.changed && rounds < 100) {
-        f.changed = false;
-        f.returns = false;
-        f.sinks = false;
-        flow_walk(f, body);
-        if (f.exhausted) {
-            if (error_count(ctx) == 0) {
-                error_at(ctx, body, "CWE-20",
-                    "provenance access-path budget exceeded (4096 facts); refusing to compile");
-            }
-            return f;
-        }
-        rounds += 1;
-    }
-    // Never run sink diagnostics with a partial intraprocedural taint set.
-    // A long reverse dependency chain can require more than 100 passes.
-    if (f.changed) {
-        if (error_count(ctx) == 0) {
-            error_at(ctx, body, "CWE-20",
-                "intraprocedural taint analysis did not reach a fixpoint within 100 rounds; refusing to compile");
-        }
-        return f;
-    }
-    if (report) {
-        f.report = true;
-        flow_walk(f, body);
-    }
-    return f;
-}
-
-bool mentions_binding(Node n, int binding_id) {
-    if (n.k == N_VAR && n.binding_id == binding_id) { return true; }
-    for (int i = 0; i < n.kids.len(); i += 1) {
-        if (mentions_binding(n.kids[i], binding_id)) { return true; }
-    }
+// Does a type hold text that literals reach as they stand, or an object that may?
+bool ch_holds_text(Type t) {
+    if (ch_text(t) || t.k == TY_STRUCT || t.k == TY_ENUM) { return true; }
+    for (int i = 0; i < t.args.len(); i += 1) { if (ch_holds_text(t.args[i])) { return true; } }
     return false;
 }
 
-// Aggregate summaries only affect return and call/sink dependencies. Avoid a
-// full abstract-state run for aggregate parameters that cannot participate in
-// either relation; this is a conservative worklist prefilter, not an analysis
-// shortcut for any parameter that can affect a return or call.
-bool needs_aggregate_summary(Node n, int binding_id) {
-    if (n.k == N_RETURN && n.kids.len() > 0 && mentions_binding(n.kids[0], binding_id)) { return true; }
-    if (n.k == N_CALL && mentions_binding(n, binding_id)) { return true; }
-    for (int i = 0; i < n.kids.len(); i += 1) {
-        if (needs_aggregate_summary(n.kids[i], binding_id)) { return true; }
-    }
-    return false;
-}
-
-FlowSummary summarise(Map<FlowSummary> sums, Ctx ctx, Node fn) {
-    Node body = fn.kids[fn.n];
-    Flow base = flow_body(sums, ctx, body, 0, false);
-    FlowSummary out = new FlowSummary{returns_derived: base.returns, param_to_return: new List<bool>(), param_to_sink: new List<bool>()};
-    for (int i = 0; i < fn.n; i += 1) {
-        Type pt = ty_of(fn.kids[i]);
-        bool scalar_parameter = pt.k == TY_INT || pt.k == TY_BOOL || pt.k == TY_STR || pt.k == TY_TAINT;
-        bool aggregate_parameter = aggregate_type(pt) && needs_aggregate_summary(body, fn.kids[i].binding_id);
-        if (scalar_parameter || aggregate_parameter) {
-            Flow pf = flow_body(sums, ctx, body, fn.kids[i].binding_id, false);
-            out.param_to_return.push(pf.returns);
-            out.param_to_sink.push(pf.sinks);
-        } else {
-            out.param_to_return.push(false);
-            out.param_to_sink.push(false);
-        }
-    }
-    return out;
-}
-
-bool same_summary(FlowSummary a, FlowSummary b) {
-    if (a.returns_derived != b.returns_derived) { return false; }
-    for (int i = 0; i < a.param_to_return.len(); i += 1) {
-        if (a.param_to_return[i] != b.param_to_return[i] || a.param_to_sink[i] != b.param_to_sink[i]) { return false; }
-    }
+// Is g a function of an audited file that makes its text whole (lib/std/csv.cap: a record) from what
+// it encodes? One that is given text, or is an instance of a generic, only hands on a caller's.
+bool ch_makes_whole(ChState s, Node g) {
+    if (!file_is_decoder(s.c, g.file) || contains(g.s, "$")) { return false; }
+    for (int i = 0; i < g.n && i < g.kids.len(); i += 1) { if (ch_holds_text(ty_of(g.kids[i]))) { return false; } }
     return true;
 }
 
-void check_laundering(Checker c, List<Node> decls) {
-    Map<FlowSummary> sums = new Map<FlowSummary>();
-    bool changed = true;
-    int rounds = 0;
-    while (changed && rounds < 50) {
-        changed = false;
-        for (int i = 0; i < decls.len(); i += 1) {
-            Node d = decls[i];
-            if (d.k == N_FN) {
-                FlowSummary s = summarise(sums, c.ctx, d);
-                if (error_count(c.ctx) > 0) { return; }
-                if (let prev = sums.get(d.s)) {
-                    if (!same_summary(prev, s)) { changed = true; }
-                } else {
-                    changed = true;
-                }
-                sums.set(d.s, s);
-            }
-        }
-        rounds += 1;
-    }
-    // Never run sink diagnostics against an incomplete summary set. An adversarial
-    // helper chain can require more than 50 rounds; accepting it would turn an
-    // analysis resource limit into a taint-laundering bypass.
-    if (changed) {
-        report(c.ctx, 0, 1, true, "CWE-20",
-            "taint analysis did not reach a fixpoint within 50 rounds; refusing to compile");
+void ch_error(ChState s, Node at, string what) {
+    // The audited decoders, and the compiler's pinned modules, which alone may build C: choosing C
+    // by its input is what a compiler does (decision 16).
+    if (!s.report || compiler_module(s.c, at.file)) { return; }
+    if (let g = s.c.fns.get(s.fname)) { if (ch_makes_whole(s, g)) { return; } }
+    s.told.set(ch_place(at), 1);
+    error_at(s.c.ctx, at, "CWE-20", what + " under a choice that input makes again and again, so input would choose this output piece by piece, as the program's own text (IMPLICIT-FLOW-V0.1 R4); say that input chose it: encode it as input is encoded, for example escape_log(taint(\"...\")), or write whole lines with println() and whole CSV records with csv_row()");
+}
+
+// Refuse e if it holds fixed text that the encoder for type t would change. In `x = x + e`, x
+// itself is not chosen; the caller passes only e.
+void ch_effect(ChState s, Node e, Type t, string what, int depth) {
+    if (!s.report) { return; }
+    if (depth < 512 && e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        ch_effect(s, e.kids[0], t, what, depth + 1);
+        ch_effect(s, e.kids[1], t, what, depth + 1);
         return;
     }
-    if (error_count(c.ctx) > 0) { return; }
-    for (int j = 0; j < decls.len(); j += 1) {
-        Node d2 = decls[j];
-        if (d2.k == N_FN || d2.k == N_POLICY) { flow_body(sums, c.ctx, d2.kids[d2.n], 0, true); }
-        if (d2.k == N_TEST) { flow_body(sums, c.ctx, d2.kids[0], 0, true); }
-        if (error_count(c.ctx) > 0) { return; }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && depth < 512) {
+        ch_effect(s, e.kids[0], t, what, depth + 1);
+        return;
     }
+    int mask = ch_mask(t);
+    s.report = false;     // the parts were reported, if at all, where the whole was walked
+    int bits = ch_expr(s, e).bits;
+    s.report = true;
+    if ((bits & mask) != 0) { ch_error(s, e, what); }
+}
+
+// Two spellings of one place: a variable, or fields of one.
+bool ch_same(Node a, Node b) {
+    if (a.k != b.k) { return false; }
+    if (a.k == N_VAR) { return a.binding_id == b.binding_id && a.s == b.s; }
+    if (a.k == N_GETF) { return a.s == b.s && ch_same(a.kids[0], b.kids[0]); }
+    return false;
+}
+
+// What is stored in, or joined to, a place of type t.
+void ch_store(ChState s, Node to, Node e, Type t, string what) {
+    if (!ch_text(t) || !ch_chosen(s)) { return; }
+    Node v = e;
+    // x = x + a + b: the additions are what is chosen.
+    if (to.k == N_VAR || to.k == N_GETF) {
+        List<Node> parts = new List<Node>();
+        join_parts(e, parts, 0);
+        if (parts.len() > 1 && ch_same(parts[0], to)) {
+            for (int i = 1; i < parts.len(); i += 1) { ch_effect(s, parts[i], t, what, 0); }
+            return;
+        }
+    }
+    ch_effect(s, v, t, what, 0);
+}
+
+// One of several texts, picked by input in a repetition: an element, a field or a payload.
+void ch_pick(ChState s, Node e, int by, int bits) {
+    if ((by & CH_IN) == 0 || (bits & CH_LITERAL) == 0 || !ch_text(ty_of(e)) || !ch_repeats(s)) { return; }
+    int mask = CH_TEXT;
+    if (ty_of(e).k == TY_LOG) { mask = CH_LOG; }
+    if ((bits & mask) != 0) { ch_error(s, e, "fixed text picked from " + type_str(ty_of(e)) + " values"); }
+}
+
+ChVal ch_expr(ChState s, Node e) {
+    ChVal v = ch_expr_inner(s, e);
+    Type t = ty_of(e);
+    if (ch_input_type(t)) { v.bits = v.bits | CH_IN; }
+    // Only a text type, and a string on its way to one, writes literals as they stand.
+    if (!ch_text(t) && (t.k != TY_STR || ch_computed(s, e))) { v.bits = v.bits & CH_IN; }
+    if (!ch_collection(t)) { v.ref = ""; }
+    return v;
+}
+
+ChVal ch_expr_inner(ChState s, Node e) {
+    if (e.k == N_INT || e.k == N_BOOL || e.k == N_NONE) { return ch_val(0, ""); }
+    if (e.k == N_STR) { return ch_val(ch_literal(c_literal_value(e.s)), ""); }
+    if (e.k == N_VAR) {
+        string slot = "c:" + e.s;
+        if (e.binding_id > 0) { slot = ch_var(e); }
+        return ch_val(ch_held(s, slot), slot);
+    }
+    if (e.k == N_GETF) {
+        ChVal base = ch_expr(s, e.kids[0]);
+        string slot = "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s;
+        int b = ch_held(s, slot);
+        ch_pick(s, e, base.bits, b);
+        return ch_val(b | (base.bits & CH_IN), slot);
+    }
+    if (e.k == N_INDEX) {
+        ChVal base = ch_expr(s, e.kids[0]);
+        ChVal idx = ch_expr(s, e.kids[1]);
+        if (base.ref == "") { return ch_val((base.bits | idx.bits) & CH_IN, ""); }
+        string slot = ch_contents(s, base.ref);
+        int b = ch_held(s, slot);
+        ch_pick(s, e, base.bits | idx.bits, b);
+        return ch_val(b | ((base.bits | idx.bits) & CH_IN), slot);
+    }
+    if (e.k == N_NEW) {
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            Node init = e.kids[i];
+            if (init.kids.len() > 0) {
+                Type ft = ch_field_type(s, e.s, init.s, ty_of(init.kids[0]));
+                ch_write(s, "f:" + e.s + "." + init.s, ch_into(s, init.kids[0], ft, ""), ft);
+            }
+        }
+        return ch_val(0, "");
+    }
+    if (e.k == N_ENUMVAL) {
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            ch_write(s, "p:" + e.s2 + "#" + int_to_str(i), ch_into(s, e.kids[i], ty_of(e.kids[i]), ""), ty_of(e.kids[i]));
+        }
+        return ch_val(0, "");
+    }
+    if (e.k == N_NEWLIST || e.k == N_NEWMAP) {
+        string ref = ch_place(e);
+        int by = 0;
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            ChVal v = ch_into(s, e.kids[i], ch_element(ty_of(e)), "");
+            if (i + 1 == e.kids.len()) { ch_write(s, ch_contents(s, ref), v, ch_element(ty_of(e))); } else { by = by | (v.bits & CH_IN); }
+        }
+        return ch_val(by, ref);
+    }
+    if (e.k == N_METHOD && e.kids.len() > 0) {
+        ChVal recv = ch_expr(s, e.kids[0]);
+        Type rt = ty_of(e.kids[0]);
+        int by = 0;
+        List<ChVal> args = new List<ChVal>();
+        for (int i = 1; i < e.kids.len(); i += 1) {
+            ChVal a = ch_into(s, e.kids[i], ch_element(rt), "");
+            args.push(a);
+            by = by | (a.bits & CH_IN);
+        }
+        if (recv.ref == "") { return ch_val((recv.bits | by) & CH_IN, ""); }
+        string in = ch_contents(s, recv.ref);
+        Type el = ch_element(rt);
+        if (e.s == "push" || e.s == "insert" || e.s == "set") {
+            Node last = e.kids[e.kids.len() - 1];
+            if (ch_text(el) && ch_chosen(s)) { ch_effect(s, last, el, "fixed text added to a list of " + type_str(el), 0); }
+            // A position or a key that input made is part of the contents, and a key of their number;
+            // so is which of several collections this one is.
+            int key = recv.bits & CH_IN;
+            if (args.len() > 1) { key = key | (args[0].bits & CH_IN); }
+            ch_write_as(s, in, args[args.len() - 1], el, ch_chosen(s) || key != 0);
+            ch_grow(s, e.kids[0], recv, key != 0);
+            return ch_val(0, "");
+        }
+        int b = ch_held(s, in);
+        if (e.s == "pop" || e.s == "remove_at" || e.s == "get") {
+            ch_pick(s, e, recv.bits | by, b);
+            if (e.s != "get") { ch_taken(s, e, recv, by, in); }
+            return ch_val(b | ((recv.bits | by) & CH_IN), in);
+        }
+        if (e.s == "keys" || e.s == "slice") {
+            string ref = ch_place(e);
+            ch_add(s, ch_contents(s, ref), b);
+            return ch_val((recv.bits | by | ch_held(s, ch_size(s, recv.ref))) & CH_IN, ref);
+        }
+        if (e.s == "len") { return ch_val((recv.bits | ch_held(s, ch_size(s, recv.ref))) & CH_IN, ""); }
+        if (e.s != "has") { ch_taken(s, e, recv, by, in); }
+        return ch_val((recv.bits | b | by) & CH_IN, "");
+    }
+    if (e.k == N_CALL) { return ch_call(s, e); }
+    if (e.k == N_AUTHORIZE) {
+        int by = 0;
+        // The verdict is an answer of the policy's body about what it is given.
+        if (let p = s.c.policies.get(e.s)) { return ch_val((ch_user_call(s, e, p) | by) & CH_IN, ""); }
+        return ch_val(CH_IN, "");
+    }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2 && ch_text(ty_of(e))) { return ch_join(s, e, ty_of(e), "", none); }
+    if (e.k == N_BIN && (e.s == "&&" || e.s == "||") && e.kids.len() == 2) {
+        ChVal left = ch_expr(s, e.kids[0]);
+        bool saved = s.chosen;
+        if ((left.bits & CH_IN) != 0 && ch_repeats(s)) { s.chosen = true; }
+        ChVal right = ch_expr(s, e.kids[1]);
+        s.chosen = saved;
+        return ch_val((left.bits | right.bits) & CH_IN, "");
+    }
+    ChVal u = ch_val(0, "");
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        ChVal k = ch_expr(s, e.kids[i]);
+        u.bits = u.bits | k.bits;
+        if (k.ref != "") {
+            if (u.ref != "") { ch_alias(s, u.ref, k.ref, ty_of(e.kids[i])); }
+            u.ref = k.ref;
+        }
+    }
+    return u;
+}
+
+string ch_place(Node e) { return "o" + int_to_str(e.file) + ":" + int_to_str(e.line) + ":" + int_to_str(e.col) + ":" + int_to_str(e.k); }
+
+string ch_named(Type t) {
+    if (t.k == TY_OPT && t.args.len() == 1) { return ch_named(t.args[0]); }
+    return t.name;
+}
+
+Type ch_field_type(ChState s, string of, string field, Type otherwise) {
+    if (let d = s.c.structs.get(of)) {
+        for (int i = 0; i < d.kids.len(); i += 1) {
+            if (d.kids[i].k == N_FIELD && d.kids[i].s == field) { return ty_of(d.kids[i]); }
+        }
+    }
+    return otherwise;
+}
+
+// The size of the collection e names changes here. How many there are says something of input when
+// input chose the change, or counts how often it is made.
+// (`whole` is its value: walking e again here would take twice the time for each call in a chain.)
+void ch_grow(ChState s, Node e, ChVal whole, bool chosen) {
+    if (whole.ref != "") {
+        string size = ch_size(s, whole.ref);
+        if (chosen || ch_chosen(s)) { ch_add(s, size, CH_IN); }
+        ch_changes(s, size);
+    }
+    if (e.k == N_VAR && e.binding_id > 0) {
+        if (chosen || ch_chosen(s)) { ch_add(s, ch_var(e), CH_IN); }
+        ch_late(s, ch_var(e));
+        return;
+    }
+    if (!chosen && !ch_chosen(s) && !ch_counted(s)) { return; }
+    if (e.k == N_GETF) { ch_add(s, "f:" + ch_named(ty_of(e.kids[0])) + "." + e.s, CH_IN); return; }
+    if (e.k == N_INDEX && whole.ref != "") { ch_add(s, whole.ref, CH_IN); }
+}
+
+// Method call e takes elements out of the collection `recv`, or moves them: `by` is what chose which, and
+// what is left in its contents (the slot `in`) says so.
+void ch_taken(ChState s, Node e, ChVal recv, int by, string in) {
+    bool chosen = ((recv.bits | by) & CH_IN) != 0;
+    if (chosen || ch_chosen(s)) {
+        int b = CH_IN;
+        if (ch_text(ch_element(ty_of(e.kids[0])))) { b = b | CH_PICK; }
+        ch_add(s, in, b);
+    }
+    ch_changes(s, in);
+    ch_grow(s, e.kids[0], recv, chosen);
+}
+
+// Does the answer of builtin f depend on nothing but what it is given, or on what no input decides (a
+// clock, the random generator, whether standard output or a display is there)? Any other builtin
+// observes the world outside the program, where the program may have left a note for itself: a file.
+bool ch_own_answer(string f) {
+    List<string> families = new List<string>();
+    families.push("seachest_"); families.push("wrapping_"); families.push("validate_"); families.push("escape_");
+    for (int i = 0; i < families.len(); i += 1) {
+        int n = families[i].len();
+        if (f.len() > n && f.slice(0, n) == families[i]) { return true; }
+    }
+    return contains(CH_OWN_ANSWER, " " + f + " ");
+}
+
+// Does input decide how often this statement runs?
+bool ch_counted(ChState s) {
+    if (s.counted.has("fn:" + s.fname)) { return true; }
+    for (int i = 0; i < s.loops.len(); i += 1) { if (s.counted.has(s.loops[i])) { return true; } }
+    return false;
+}
+
+// Call e, of the program's own function or policy g: the marks of what it answers.
+int ch_user_call(ChState s, Node e, Node g) {
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (i >= g.n) { ch_expr(s, e.kids[i]); continue; }
+        Type t = ty_of(g.kids[i]);
+        string slot = ch_var(g.kids[i]);
+        ChVal a = ch_into(s, e.kids[i], t, slot);
+        // What runs in a function that input chose to call is chosen itself. What that does not cover is
+        // text built up over a chain of calls, a piece in each.
+        bool built = !ch_same_text(s, e.kids[i], 0) && e.kids[i].k == N_BIN && !ch_hands_on(s, e.kids[i], slot);
+        ch_write_as(s, slot, a, t, ch_chosen(s) && built);
+        if (g.kids[i].s3 == "const" && !s.fixed.has(slot)) { s.fixed.set(slot, 1); s.changed = true; }
+    }
+    // A function called from two places runs twice, and what it calls four times if it does the
+    // same: a chain of such calls repeats as a loop does. So does a function that calls itself, directly
+    // or through others: one call of it is in that circle, and another comes from outside.
+    string site = s.fname + " " + ch_place(e);
+    bool again = ch_repeats(s);
+    string origin = ch_origin(e.s);
+    if (let first = s.sites.get(origin)) { again = again || first != site; } else { s.sites.set(origin, site); }
+    if (again && !s.repeated.has(origin)) { s.repeated.set(origin, 1); s.changed = true; }
+    if (ch_counted(s) && !s.counted.has("fn:" + e.s)) { s.counted.set("fn:" + e.s, 1); s.changed = true; }
+    if (ch_chosen(s) && !s.under.has(e.s)) { s.under.set(e.s, 1); s.changed = true; }
+    int got = ch_held(s, "r:" + e.s);
+    if (ch_makes_whole(s, g)) { got = got & CH_IN; }
+    return got;
+}
+
+// Fixed text that input picked, or chose to write, in e, which a stream takes as it stands.
+void ch_streamed(ChState s, Node e, Type t, string what) {
+    if (ch_chosen(s)) { ch_effect(s, e, t, what, 0); return; }
+    if (!s.report || !ch_repeats(s)) { return; }
+    s.report = false;
+    int bits = ch_expr(s, e).bits;
+    s.report = true;
+    if ((bits & (ch_mask(t) << 3)) != 0) { ch_error(s, e, what); }
+}
+
+ChVal ch_call(ChState s, Node e) {
+    Checker c = s.c;
+    if (let g = c.fns.get(e.s)) { return ch_val(ch_user_call(s, e, g), "r:" + e.s); }
+    int by = 0;
+    bool put = e.s == "ByteBuffer.push" || e.s == "ByteBuffer.set" || e.s == "ByteBuffer.append";
+    List<ChVal> args = new List<ChVal>();
+    int text = 0;
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        ChVal a = ch_val(0, "");
+        if (ch_builds(s, e.kids[i])) { a = ch_join(s, e.kids[i], ty_of(e.kids[i]), "", none); } else { a = ch_expr(s, e.kids[i]); }
+        args.push(a);
+        by = by | (a.bits & CH_IN);
+        if (ch_text(ty_of(e.kids[i]))) { text = text | a.bits; }
+        if (a.ref != "" && ch_text(ch_element(ty_of(e.kids[i])))) { text = text | ch_held(s, ch_contents(s, a.ref)); }
+        if (a.ref != "" && ch_collection(ty_of(e.kids[i]))) { by = by | (ch_held(s, ch_contents(s, a.ref)) & CH_IN); }
+    }
+    if (put) { return ch_val(0, ""); }
+    if ((e.s == "print" || e.s == "println") && e.kids.len() == 1) { ch_streamed(s, e.kids[0], mk_type(TY_LOG), "fixed text with a control byte or a backslash is printed"); }
+    if (e.s == "stdout_write" && e.kids.len() == 2) { ch_streamed(s, e.kids[1], ty_of(e.kids[1]), "fixed text is written to standard output"); }
+    if (!ch_own_answer(e.s)) { by = CH_IN; }
+    // Whether a handle is open, or already taken, is a note the program can leave itself.
+    if (contains(CH_HOST, " " + e.s + " ")) {
+        if ((ch_chosen(s) || by != 0) && e.s.slice(0, 5) == "host_") { ch_add(s, "host", CH_IN); }
+        by = by | ch_held(s, "host");
+    }
+    // to_text() of a text type is that text.
+    if (e.s == "to_text" && args.len() == 1) { return args[0]; }
+    // A list read or built by a builtin is new; what it holds may be what it was given.
+    if (ch_collection(ty_of(e))) {
+        string ref = ch_place(e);
+        ch_add(s, ch_contents(s, ref), by);
+        if (ch_input_type(ch_element(ty_of(e)))) { ch_add(s, ch_contents(s, ref), CH_IN); by = CH_IN; }
+        return ch_val(by, ref);
+    }
+    // A builtin that makes a text of texts hands on what they hold.
+    if (ch_text(ty_of(e))) { by = by | text; }
+    return ch_val(by, "");
+}
+
+// How control may leave n: 1 by the next pass of the loop n stands in (continue), 4 past that loop
+// (break), 2 out of the function (return, exit).
+int ch_leaves(Node n, bool inner) {
+    if (n.k == N_RETURN) { return 2; }
+    if (n.k == N_CONTINUE && !inner) { return 1; }
+    if (n.k == N_BREAK && !inner) { return 4; }
+    if (n.k == N_CALL && n.s == "exit") { return 2; }
+    bool loop = inner || n.k == N_WHILE || n.k == N_FOR;
+    int out = 0;
+    for (int i = 0; i < n.kids.len(); i += 1) { out = out | ch_leaves(n.kids[i], loop); }
+    return out;
+}
+
+// Does n always end the outermost repetition: by a return, an exit, or a break when one is enough?
+bool ch_ends(Node n, bool last_loop) {
+    if (n.k == N_RETURN) { return true; }
+    if (n.k == N_BREAK) { return last_loop; }
+    if (n.k == N_EXPR) { return n.kids.len() > 0 && n.kids[0].k == N_CALL && n.kids[0].s == "exit"; }
+    if (n.k == N_BLOCK || n.k == N_LOCKING) {
+        for (int i = 0; i < n.kids.len(); i += 1) { if (ch_ends(n.kids[i], last_loop)) { return true; } }
+        return false;
+    }
+    if (n.k == N_IF) { return n.kids.len() == 3 && ch_ends(n.kids[1], last_loop) && ch_ends(n.kids[2], last_loop); }
+    if (n.k == N_MATCH) {
+        for (int i = 1; i < n.kids.len(); i += 1) {
+            Node cs = n.kids[i];
+            if (cs.kids.len() == 0 || !ch_ends(cs.kids[cs.kids.len() - 1], last_loop)) { return false; }
+        }
+        return n.kids.len() > 1;
+    }
+    return false;
+}
+
+// Can what runs here run only once, if it then ends the outermost loop?
+bool ch_once(ChState s) { return !ch_repeated(s, s.fname); }
+
+// Does arm n, wherever control goes in it, end the outermost repetition? A statement that ends it does
+// not make up for a way out before it that only ends a pass, or an inner loop.
+bool ch_final(ChState s, Node n) {
+    if (!ch_once(s) || !ch_ends(n, s.loops.len() == 1)) { return false; }
+    int leaves = ch_leaves(n, false);
+    return (leaves & 1) == 0 && ((leaves & 4) == 0 || s.loops.len() == 1);
+}
+
+// Do the ways out in `leaves` skip only the rest of this pass, so that what follows is chosen? A way
+// out that ends the outermost repetition does not: what follows it never runs again.
+bool ch_skips(ChState s, int leaves) {
+    if ((leaves & 1) != 0) { return true; }
+    if ((leaves & 4) != 0 && !(ch_once(s) && s.loops.len() == 1)) { return true; }
+    return (leaves & 2) != 0 && !ch_once(s);
+}
+
+// Input decides how often the loops around this statement run.
+void ch_count(ChState s) {
+    for (int i = 0; i < s.loops.len(); i += 1) {
+        if (!s.counted.has(s.loops[i])) { s.counted.set(s.loops[i], 1); s.changed = true; }
+    }
+}
+
+// What `slot` holds changes here: what it holds after an input-counted loop says how often that ran.
+void ch_late(ChState s, string slot) {
+    int from = 0;
+    if (let b = s.born.get(slot)) { from = b; }
+    for (int i = from; i < s.loops.len(); i += 1) {
+        if (!s.counted.has(s.loops[i])) { continue; }
+        Map<int> into = new Map<int>();
+        if (let have = s.late.get(slot)) { into = have; } else { s.late.set(slot, into); }
+        if (!into.has(s.loops[i])) { into.set(s.loops[i], 1); s.changed = true; }
+    }
+}
+
+// Is e the same on every pass: a constant, or a new and empty collection?
+bool ch_constant(Node e) {
+    if (e.k == N_NEWLIST || e.k == N_NEWMAP) { return e.kids.len() == 0; }
+    return e.k == N_INT || e.k == N_BOOL || e.k == N_NONE || e.k == N_STR;
+}
+
+void ch_stmt(ChState s, Node n) {
+    if (n.k == N_DECL) {
+        if (n.kids.len() > 0) {
+            ch_write(s, ch_var(n), ch_into(s, n.kids[0], ty_of(n), ""), ty_of(n));
+            // A copy of a counter is as late as the counter. What is declared in the arm that ends the loops
+            // (s.over) is made once, and what changes it there is no pass of theirs.
+            if (s.over > 0) { s.born.set(ch_var(n), s.over); }
+            if (!ch_constant(n.kids[0])) { ch_late(s, ch_var(n)); }
+        }
+        return;
+    }
+    if (n.k == N_ASSIGN && n.kids.len() == 2) {
+        Node t = n.kids[0];
+        Type tt = ty_of(t);
+        bool more = n.s != "=" && n.s != "";
+        ChVal v = ch_val(0, "");
+        bool adds = more;
+        if (ch_text(tt) && !more && n.kids[1].k == N_BIN) {
+            v = ch_join(s, n.kids[1], tt, "", t);
+            List<Node> parts = new List<Node>();
+            join_parts(n.kids[1], parts, 0);
+            for (int i = 0; i < parts.len(); i += 1) { adds = adds || ch_same(parts[i], t); }
+        } else {
+            v = ch_into(s, n.kids[1], tt, "");
+            if (more && ch_text(tt) && ch_repeats(s) && (v.bits & (ch_mask(tt) << 3)) != 0) { ch_error(s, n.kids[1], "fixed text that input picked is joined into " + type_str(tt)); }
+        }
+        ChVal at = ch_expr(s, t);
+        if (n.s != "=" && n.s != "") { v.bits = v.bits | at.bits; }
+        // Which object or element is written is part of what is written.
+        int which = 0;
+        if (t.k == N_INDEX) { which = ch_expr(s, t.kids[1]).bits & CH_IN; }
+        if (t.k == N_INDEX || t.k == N_GETF) { which = which | (ch_expr(s, t.kids[0]).bits & CH_IN); }
+        v.bits = v.bits | which;
+        ch_store(s, t, n.kids[1], ty_of(t), "fixed text is joined into " + type_str(ty_of(t)));
+        // Choosing to add to a text what could be added anyway picks no text: x = x + escape_log(part).
+        bool pick = which != 0 || (ch_chosen(s) && !adds);
+        if (at.ref == "" || !ch_collection(tt)) { ch_write_as(s, ch_slot(s, t), v, tt, pick); } else { ch_write_as(s, at.ref, v, tt, pick); }
+        if (t.k == N_VAR && t.binding_id > 0) { ch_late(s, ch_var(t)); }
+        return;
+    }
+    if (n.k == N_BREAK) { ch_leave(s, 4); return; }
+    if (n.k == N_RETURN) {
+        ch_leave(s, 2);
+        if (n.kids.len() > 0) {
+            Type rt = ty_of(n.kids[0]);
+            if (let f = s.c.fns.get(s.fname)) { if (let ft = f.ty) { rt = ft; } }
+            if (ch_text(rt) && ch_chosen(s)) { ch_effect(s, n.kids[0], rt, "fixed text is returned as " + type_str(rt), 0); }
+            string to = "r:" + s.fname;
+            ch_write_as(s, to, ch_into(s, n.kids[0], rt, to), rt, ch_chosen(s) && !ch_hands_on(s, n.kids[0], to));
+        }
+        return;
+    }
+    if (n.k == N_IF) {
+        ChVal cond = ch_expr(s, n.kids[0]);
+        if (n.n == 1) {
+            ch_write(s, ch_var(n), cond, ty_of(n.kids[0]));
+            ch_late(s, ch_var(n));
+        }
+        List<Node> arms = new List<Node>();
+        for (int i = 1; i < n.kids.len(); i += 1) { arms.push(n.kids[i]); }
+        ch_branch(s, cond.bits, arms, arms.len() < 2);
+        return;
+    }
+    if (n.k == N_MATCH) {
+        ChVal scr = ch_expr(s, n.kids[0]);
+        List<Node> arms = new List<Node>();
+        for (int i = 1; i < n.kids.len(); i += 1) {
+            Node cs = n.kids[i];
+            for (int b = 0; b + 1 < cs.kids.len(); b += 1) {
+                string slot = "p:" + ch_named(ty_of(n.kids[0])) + "#" + int_to_str(b);
+                ChVal pv = ch_val(ch_held(s, slot) | (scr.bits & CH_IN), slot);
+                ch_pick(s, cs.kids[b], scr.bits, pv.bits);
+                ch_write(s, ch_var(cs.kids[b]), pv, ty_of(cs.kids[b]));
+                ch_add(s, ch_var(cs.kids[b]), pv.bits);
+                ch_late(s, ch_var(cs.kids[b]));
+            }
+            if (cs.kids.len() > 0) { arms.push(cs.kids[cs.kids.len() - 1]); }
+        }
+        ch_branch(s, scr.bits, arms, false);
+        return;
+    }
+    if (n.k == N_WHILE) { ch_loop(s, n, n.kids[0], n.kids[1], none); return; }
+    if (n.k == N_FOR && n.kids.len() == 4) {
+        ch_stmt(s, n.kids[0]);
+        ch_loop(s, n, n.kids[1], n.kids[3], n.kids[2]);
+        return;
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (ch_statement(n.kids[i])) { ch_stmt(s, n.kids[i]); } else { ch_expr(s, n.kids[i]); }
+    }
+}
+
+bool ch_statement(Node n) {
+    return (n.k >= N_BLOCK && n.k <= N_ASSERT_GRANTED) || n.k == N_MATCH || n.k == N_LOCKING;
+}
+
+// The slot an assignment to t writes.
+string ch_slot(ChState s, Node t) {
+    if (t.k == N_VAR && t.binding_id > 0) { return ch_var(t); }
+    if (t.k == N_GETF) { return "f:" + ch_named(ty_of(t.kids[0])) + "." + t.s; }
+    if (t.k == N_INDEX) {
+        ChVal base = ch_expr(s, t.kids[0]);
+        if (base.ref != "") { return ch_contents(s, base.ref); }
+    }
+    return "other";
+}
+
+// Input decides which arm runs. If all arms but one end the repetition, the choice is only how long
+// it goes on (R5). Otherwise each arm is chosen, but for one that ends it: that one runs once. So is
+// the rest of the loop body, if an arm may skip it.
+void ch_branch(ChState s, int bits, List<Node> arms, bool falls) {
+    bool chosen = false;
+    bool skips = false;
+    int stay = 0;
+    if (falls) { stay = 1; }
+    if ((bits & CH_IN) != 0 && ch_repeats(s)) {
+        int leaves = 0;
+        for (int i = 0; i < arms.len(); i += 1) {
+            if (!ch_final(s, arms[i])) {
+                stay += 1;
+                leaves = leaves | ch_leaves(arms[i], false);
+            }
+            if (ch_leaves(arms[i], false) != 0) { ch_count(s); }
+        }
+        chosen = stay > 1 || !ch_once(s);
+        skips = ch_skips(s, leaves);
+    }
+    bool saved = s.chosen;
+    for (int i = 0; i < arms.len(); i += 1) {
+        bool last = !s.under.has(s.fname) && s.loops.len() > 0 && ch_final(s, arms[i]);
+        bool rest = s.rest;
+        int over = s.over;
+        // What the loops counted is over too: how far they got, input decided.
+        if (last) { s.over = s.loops.len(); }
+        if (last) { s.chosen = false; s.rest = false; } else if (chosen) { s.chosen = true; }
+        ch_stmt(s, arms[i]);
+        s.chosen = saved;
+        s.over = over;
+        if (last) { s.rest = rest; }
+    }
+    if (skips) { s.rest = true; }
+}
+
+// Control leaves here by `ways` (ch_leaves). If input decided that it gets here, it decides how often the
+// loops that this ends run: the innermost for a break, all of the function's for a return.
+void ch_leave(ChState s, int ways) {
+    if (!s.chosen && !s.rest) { return; }
+    ch_count(s);
+    for (int i = 0; i < s.loops.len(); i += 1) {
+        bool ends = (ways & 4) != 0 && i == s.loops.len() - 1;
+        if ((ways & 2) != 0 && !ch_once(s)) { ends = true; }
+        if (ends && !s.cut.has(s.loops[i])) { s.cut.set(s.loops[i], 1); s.changed = true; }
+    }
+}
+
+void ch_loop(ChState s, Node n, Node cond, Node body, Node? step) {
+    string id = ch_place(n);
+    bool nested = ch_repeats(s);
+    bool chosen = s.chosen;
+    bool rest = s.rest;
+    s.loops.push(id);
+    ChVal cv = ch_expr(s, cond);
+    if ((cv.bits & CH_IN) != 0) {
+        ch_count(s);
+    }
+    // A loop that input counts, inside a repetition: on every run of it input says how many passes there
+    // are, so it chooses all that a pass does, whatever stands before the statement that ends the loop.
+    bool by_input = (cv.bits & CH_IN) != 0 || s.cut.has(id);
+    if (nested && by_input) { s.chosen = true; }
+    ch_stmt(s, body);
+    if (let st = step) { ch_stmt(s, st); }
+    ch_expr(s, cond);
+    s.chosen = chosen;
+    // A return inside the loop skips the rest of the enclosing loop's body too.
+    if (nested && (s.rest || by_input || s.cut.has(id)) && !ch_once(s) && (ch_leaves(body, false) & 2) != 0) { rest = true; }
+    s.rest = rest;
+    if (let _gone = s.loops.pop()) {}
+}
+
+// One pass over the program. Passes go forward and back in turn, so that a chain of calls is followed
+// quickly whichever end of it is declared first.
+void ch_round(ChState s, List<Node> decls, bool back) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (back) { d = decls[decls.len() - 1 - i]; }
+        s.chosen = false;
+        s.rest = false;
+        s.fname = "";
+        if (d.k == N_CONST && d.kids.len() > 0) { ch_write(s, "c:" + d.s, ch_expr(s, d.kids[0]), ty_of(d)); }
+        if ((d.k == N_FN || d.k == N_POLICY) && d.kids.len() > d.n) {
+            s.fname = d.s;
+            for (int p = 0; p < d.n; p += 1) { if (ch_input_type(ty_of(d.kids[p]))) { ch_add(s, ch_var(d.kids[p]), CH_IN); } }
+            ch_stmt(s, d.kids[d.n]);
+        }
+        if (d.k == N_TEST && d.kids.len() > 0) {
+            s.fname = "test:" + d.s;
+            ch_stmt(s, d.kids[0]);
+        }
+    }
+}
+
+void check_choices(Checker c, List<Node> decls) {
+    // The compiler's own whole pinned program is one audited decoder (decision 16).
+    if (c.whole_pinned) { return; }
+    ChState s = new ChState{c: c, bits: new Map<int>(), rep: new Map<string>(), late: new Map<Map<int>>(),
+        born: new Map<int>(), counted: new Map<int>(), cut: new Map<int>(), sites: new Map<string>(), repeated: new Map<int>(), under: new Map<int>(), fixed: new Map<int>(), constant: new Map<int>(), fname: "",
+        loops: new List<string>(), over: 0, chosen: false, rest: false, changed: true, report: false, told: new Map<int>()};
+    s.sites.set("main", "");     // the call that starts the program
+    int rounds = 0;
+    while (s.changed && rounds < CH_MAX_ROUNDS) {
+        s.changed = false;
+        ch_round(s, decls, rounds % 2 == 1);
+        rounds += 1;
+    }
+    if (s.changed) {
+        report(c.ctx, 0, 1, true, "CWE-20", "the analysis of text that input chooses did not settle within 1000 rounds: some chain of calls or assignments is that long and written out of order; declare it in order. Refusing to compile");
+        return;
+    }
+    s.report = true;
+    ch_round(s, decls, false);
 }

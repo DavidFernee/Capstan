@@ -92,7 +92,7 @@ These controls concern applications. The toolchain has no network API or databas
 | Control | Summary | Status | Capstan programs |
 |---|---|---|---|
 | ISM-1817, ISM-1818, ISM-2013, ISM-2014, ISM-1910, ISM-2015 | API clients are authenticated and authorised; API calls are logged | N/A | No networking yet (v0.6) |
-| ISM-1240, ISM-2016 | All input from networks is validated and sanitised | N/A | All input is `Tainted` and reaches sinks only through a validator, an escaper or an audited `trust()` (`tests/reject/tainted_as_trusted.cap`). The compiler applies this to its own source files |
+| ISM-1240, ISM-2016 | All input from networks is validated and sanitised | N/A | All input is `Tainted` and reaches sinks only through a validator or an escaper (`tests/reject/tainted_as_trusted.cap`). The compiler applies this to its own source files |
 | ISM-2057 | Input validation rules are documented and tested with positive and negative tests | Met | Each validator and escaper is tested against its specification (`tests/unit/test_runtime.c`, [TESTING.md](../TESTING.md), unit) |
 | ISM-2058 | Inputs are validated before deserialisation | N/A | No object deserialisation exists (CWE-502) |
 | ISM-2059 | File uploads are restricted and scanned | N/A | Typed upload handling planned with the web framework (v0.9) |

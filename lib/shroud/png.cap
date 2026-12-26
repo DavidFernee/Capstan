@@ -28,58 +28,58 @@ List<int> crc32_table() {
     return t;
 }
 
-int crc32_update(List<int> table, int crc, List<int> bytes, int from, int to) {
-    int c = crc;
-    for (int i = from; i < to; i += 1) {
+Tainted int crc32_update(List<int> table, int crc, List<Tainted int> bytes, Tainted int from, Tainted int to) {
+    Tainted int c = crc;
+    for (Tainted int i = from; i < to; i += 1) {
         c = table[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
     }
     return c;
 }
 
-void put_u32(List<int> out, int v) {
+void put_u32(List<Tainted int> out, Tainted int v) {
     out.push((v >>> 24) & 0xFF);
     out.push((v >>> 16) & 0xFF);
     out.push((v >>> 8) & 0xFF);
     out.push(v & 0xFF);
 }
 
-void put_chunk(List<int> out, List<int> table, string kind, List<int> data) {
+void put_chunk(List<Tainted int> out, List<int> table, string kind, List<Tainted int> data) {
     put_u32(out, data.len());
-    int start = out.len();
+    Tainted int start = out.len();
     for (int i = 0; i < 4; i += 1) { out.push(kind.at(i)); }
     for (int j = 0; j < data.len(); j += 1) { out.push(data[j]); }
-    int crc = crc32_update(table, 0xFFFFFFFF, out, start, out.len()) ^ 0xFFFFFFFF;
+    Tainted int crc = crc32_update(table, 0xFFFFFFFF, out, start, out.len()) ^ 0xFFFFFFFF;
     put_u32(out, crc);
 }
 
 // Validate with division before multiplying. This bounds the raw scanline list
 // equivalent, DEFLATE overhead and final output before any export allocation.
-export bool png_raw_size_valid(int w, int h) {
+export Tainted bool png_raw_size_valid(Tainted int w, Tainted int h) {
     if (w < 1 || h < 1 || w > 16384 || h > 16384) { return false; }
     if (w > (MAX_PNG_RAW_BYTES - 1) / 4) { return false; }
-    int row_bytes = 1 + 4 * w;
+    Tainted int row_bytes = 1 + 4 * w;
     return h <= MAX_PNG_RAW_BYTES / row_bytes;
 }
 
 // The PNG file's bytes for pm, unpremultiplied to straight RGBA.
 // Empty means the image exceeds the export budget and was rejected.
-export List<int> png_encode(Pixmap pm) {
-    if (!png_raw_size_valid(pm.w, pm.h)) { return new List<int>(); }
+export List<Tainted int> png_encode(Pixmap pm) {
+    if (!png_raw_size_valid(pm.w, pm.h)) { return new List<Tainted int>(); }
     // Pixmap is a public value type; reject malformed backing storage rather
     // than allowing get() to index outside the supplied pixel list.
-    if (pm.px.len() != pm.w * pm.h) { return new List<int>(); }
+    if (pm.px.len() != pm.w * pm.h) { return new List<Tainted int>(); }
 
-    int row_bytes = 1 + 4 * pm.w;
-    int raw_len = row_bytes * pm.h;
-    int blocks = (raw_len + 65534) / 65535;
-    int idat_len = raw_len + 6 + 5 * blocks;
+    Tainted int row_bytes = 1 + 4 * pm.w;
+    Tainted int raw_len = row_bytes * pm.h;
+    Tainted int blocks = (raw_len + 65534) / 65535;
+    Tainted int idat_len = raw_len + 6 + 5 * blocks;
 
     List<int> table = crc32_table();
-    List<int> out = new List<int>();
+    List<Tainted int> out = new List<Tainted int>();
     out.push(137); out.push(80); out.push(78); out.push(71);
     out.push(13); out.push(10); out.push(26); out.push(10);
 
-    List<int> ihdr = new List<int>();
+    List<Tainted int> ihdr = new List<Tainted int>();
     put_u32(ihdr, pm.w);
     put_u32(ihdr, pm.h);
     ihdr.push(8);   // bit depth
@@ -90,30 +90,30 @@ export List<int> png_encode(Pixmap pm) {
     // IDAT length is known from the validated dimensions. Append its body
     // directly to the final PNG output, computing Adler-32 as bytes are emitted.
     put_u32(out, idat_len);
-    int idat_start = out.len();
+    Tainted int idat_start = out.len();
     out.push(73); out.push(68); out.push(65); out.push(84); // IDAT
     out.push(0x78); out.push(0x01);                         // zlib header
 
-    int s1 = 1;
-    int s2 = 0;
-    int pos = 0;
-    int cached_pixel = -1;
-    int cached_color = 0;
+    Tainted int s1 = 1;
+    Tainted int s2 = 0;
+    Tainted int pos = 0;
+    Tainted int cached_pixel = -1;
+    Tainted int cached_color = 0;
     while (pos < raw_len) {
-        int n = int_min(65535, raw_len - pos);
-        bool last = pos + n >= raw_len;
+        Tainted int n = min_in(65535, raw_len - pos);
+        Tainted bool last = pos + n >= raw_len;
         if (last) { out.push(1); } else { out.push(0); }
         out.push(n & 0xFF); out.push((n >> 8) & 0xFF);
         out.push((~n) & 0xFF); out.push(((~n) >> 8) & 0xFF);
 
-        for (int i = pos; i < pos + n; i += 1) {
-            int y = i / row_bytes;
-            int column = i % row_bytes;
-            int b = 0;
+        for (Tainted int i = pos; i < pos + n; i += 1) {
+            Tainted int y = i / row_bytes;
+            Tainted int column = i % row_bytes;
+            Tainted int b = 0;
             if (column != 0) {
-                int pixel_column = (column - 1) / 4;
-                int pixel_index = y * pm.w + pixel_column;
-                int channel = (column - 1) % 4;
+                Tainted int pixel_column = (column - 1) / 4;
+                Tainted int pixel_index = y * pm.w + pixel_column;
+                Tainted int channel = (column - 1) % 4;
                 if (pixel_index != cached_pixel) {
                     cached_color = unpremultiply(pm.get(pixel_column, y));
                     cached_pixel = pixel_index;
@@ -130,42 +130,24 @@ export List<int> png_encode(Pixmap pm) {
         pos += n;
     }
     put_u32(out, (s2 << 16) | s1);
-    int crc = crc32_update(table, 0xFFFFFFFF, out, idat_start, out.len()) ^ 0xFFFFFFFF;
+    Tainted int crc = crc32_update(table, 0xFFFFFFFF, out, idat_start, out.len()) ^ 0xFFFFFFFF;
     put_u32(out, crc);
 
-    put_chunk(out, table, "IEND", new List<int>());
+    put_chunk(out, table, "IEND", new List<Tainted int>());
     return out;
 }
 
-// The runtime's current file API accepts strings, not byte slices. Reuse the
-// 256 one-byte strings and one parts list across bounded chunks instead of
-// allocating a CapStr or a growing list for every output byte/batch.
-const int PNG_STRING_CHUNK_BYTES = 4096;
-
-export string bytes_text(List<int> bytes) {
-    List<string> byte_strings = new List<string>();
-    for (int i = 0; i < 256; i += 1) { byte_strings.push(char_str(i)); }
-    int part_count = int_min(PNG_STRING_CHUNK_BYTES, bytes.len());
-    List<string> parts = new List<string>();
-    for (int j = 0; j < part_count; j += 1) { parts.push(""); }
-    List<string> chunks = new List<string>();
-    int from = 0;
-    while (from < bytes.len()) {
-        int count = int_min(part_count, bytes.len() - from);
-        for (int j = 0; j < part_count; j += 1) {
-            if (j < count) { parts[j] = byte_strings[bytes[from + j]]; }
-            else { parts[j] = ""; }
-        }
-        chunks.push(join(parts, ""));
-        from += count;
-    }
-    return join(chunks, "");
+// The file's bytes. They are Bytes, not text: pixels say what a user typed.
+export Bytes png_bytes(List<Tainted int> bytes) {
+    ByteBuffer out = byte_buffer(0);
+    for (int i = 0; i < bytes.len(); i += 1) { out.push(bytes[i]); }
+    return out.freeze();
 }
 
 // The PNG of pm, written as the file p beneath d (SINK-TYPES-PATHS-V0.1): true if it was written.
 // p must end in .png (dir_write_png: a validated name that does not is refused with -25, rv22).
 export bool png_write(Directory d, RelPath p, Pixmap pm) {
-    List<int> bytes = png_encode(pm);
+    List<Tainted int> bytes = png_encode(pm);
     if (bytes.len() == 0) { return false; }
-    return dir_write_png(d, p, file_bytes(bytes_text(bytes))) == 0;
+    return dir_write_png(d, p, file_bytes(png_bytes(bytes))) == 0;
 }

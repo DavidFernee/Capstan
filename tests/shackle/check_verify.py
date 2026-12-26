@@ -251,7 +251,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         c = os.path.join(tmp, "verify.c")
         exe = os.path.join(tmp, "verify")
-        r = subprocess.run([capstanc, "build", "--strict", "-o", c] + LIB + ["tests/shackle/verify_dump.cap"], cwd=ROOT, capture_output=True, text=True)
+        r = subprocess.run([capstanc, "build", "--strict", "-o", c] + LIB + ["lib/std/text.cap", "tests/shackle/verify_dump.cap"], cwd=ROOT, capture_output=True, text=True)
         if r.returncode != 0:
             sys.exit(f"verify: capstanc failed:\n{r.stdout}{r.stderr}")
         r = subprocess.run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe, "-lm"], capture_output=True, text=True)

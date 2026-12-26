@@ -24,6 +24,11 @@ COST = 600000
 SALT = bytes(range(16))
 
 
+# crypto.cap hashes each line as escape_json() gives it (hash() refuses input as it stands, since it
+# may be a password), so the characters that would escape are not used: every length stays exact.
+PLAIN = str.maketrans('"\\<>&', "QBLGA")
+
+
 def gen_lines():
     s = 88172645463325252
     out = []
@@ -34,7 +39,7 @@ def gen_lines():
             s = (s ^ (s << 25)) & M64
             s ^= s >> 27
             line.append(chr(32 + ((s * 2685821657736338717) & M64) % 95))
-        out.append("".join(line))
+        out.append("".join(line).translate(PLAIN))
     out.append("a" * 1000000)
     return out
 
@@ -45,17 +50,17 @@ def record(pw, cost=COST, salt=SALT, text_cost=None):
 
 
 def build(capstanc, cc, work, native):
-    prog = os.path.join(ROOT, "tests/native/crypto.cap")
+    prog = [os.path.join(ROOT, "lib/std/text.cap"), os.path.join(ROOT, "tests/native/crypto.cap")]
     out = {}
     c = os.path.join(work, "ref.c")
-    r = subprocess.run([capstanc, "build", "-o", c, prog], capture_output=True, text=True)
+    r = subprocess.run([capstanc, "build", "-o", c, *prog], capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit("FAIL C build: " + (r.stdout + r.stderr)[-600:])
     subprocess.run([cc, "-O2", "-std=gnu11", "-w", "-I", os.path.join(ROOT, "runtime"), c, "-o", os.path.join(work, "ref_c")], check=True)
     out["C"] = os.path.join(work, "ref_c")
     if native:
         exe = os.path.join(work, "ref_n")
-        r = subprocess.run([capstanc, "native", "-o", exe, "--rt", os.path.join(ROOT, "lib/native/rt.cap"), prog], capture_output=True, text=True)
+        r = subprocess.run([capstanc, "native", "-o", exe, "--rt", os.path.join(ROOT, "lib/native/rt.cap"), *prog], capture_output=True, text=True)
         if r.returncode != 0:
             sys.exit("FAIL native build: " + (r.stdout + r.stderr)[-600:])
         os.chmod(exe, 0o700)

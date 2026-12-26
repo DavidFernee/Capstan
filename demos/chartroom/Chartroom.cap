@@ -1,6 +1,10 @@
 // Chartroom | historical facsimiles. Coordinates are image pixels only.
 struct Sheet { string title; string who; string credit; string detail; int u; int v; int w; int h; Tainted rgb; }
 struct Desk { int id; int z; int dx; int dy; int ax; int ay; bool drag; }
+// A coordinate of the pointer or a picture's size, as a plain number: both come from outside the
+// program, so they are validated before the game's own state may depend on them.
+int own(Tainted int v){if(let n=validate_int(int_to_str(v))){return n;}return 0;}
+
 Desk desk(int id){return new Desk{id:id,z:100,dx:0,dy:0,ax:0,ay:0,drag:false};}
 bool load_sheet(Directory cwd,List<Sheet> sheets,string file,int w,int h,string title,string who,string credit,string detail,int u,int v){
  if(let p=validate_name(file)){
@@ -32,7 +36,7 @@ void picture(Pixmap pm,Sheet s,int x,int y,int w,int h,int z,int dx,int dy){
   int row=(j-top)*s.h/height*s.w;
   for(int i=int_max(x,left);i<int_min(x+w,left+width);i+=1){
    int at=(row+(i-left)*s.w/width)*3;
-   pm.px[j*1200+i]=hex_rgb(s.rgb.at(at)*65536+s.rgb.at(at+1)*256+s.rgb.at(at+2));
+   pm.px[j*1200+i]=argb(255,byte_at(s.rgb,at),byte_at(s.rgb,at+1),byte_at(s.rgb,at+2));
   }
  }
 }
@@ -40,8 +44,8 @@ void tile_bg(Canvas c,int x,int y,int w,int h,int color){
  c.fill_round_rect(rect_px(x,y,w,h),fx(5),solid(hex_rgb(color)));
 }
 void words(Canvas c,Font f,int size,int x,int y,string msg,int color){
- List<int> cp=text_codepoints(msg);
- int _right=draw_glyphs(c,f,fx(size),cp,0,cp.len(),fx(x),fx(y),hex_rgb(color));
+ List<Tainted int> cp=text_codepoints(msg);
+ Tainted int _right=draw_glyphs(c,f,fx(size),cp,0,cp.len(),fx(x),fx(y),hex_rgb(color));
 }
 void paint(Pixmap pm,List<Sheet> sheets,Font f,Font b,Desk d){
  for(int i=0;i<960000;i+=1){pm.px[i]=hex_rgb(0x0D2430);}
@@ -79,7 +83,7 @@ void paint(Pixmap pm,List<Sheet> sheets,Font f,Font b,Desk d){
 }
 Desk input(Desk d,Event e,List<Sheet> sheets){
  Sheet s=sheets[d.id];
- int x=fx_floor(e.x);int y=fx_floor(e.y);
+ int x=own(fx_floor(e.x));int y=own(fx_floor(e.y));
  if(e.kind==EV_POINTER_UP || e.kind==EV_POINTER_CANCEL || e.kind==EV_POINTER_LEAVE || e.kind==EV_FOCUS_LOST){d.drag=false;}
  if(e.kind==EV_POINTER_MOVE && d.drag){d.dx=x-d.ax;d.dy=y-d.ay;bounds(d,s);}
  if(e.kind==EV_POINTER_DOWN){

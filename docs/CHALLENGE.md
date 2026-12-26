@@ -18,7 +18,7 @@ Capstan measurably stronger.
 ## What wins
 
 An entry must work against the latest Capstan release at the time it is submitted, built from a
-clean checkout of its tag, with no use of `trust()` unless the tier says otherwise.
+clean checkout of its tag.
 
 | Tier | What it takes | Prize |
 |---|---|---|
@@ -41,8 +41,6 @@ twenty times. An unclaimed prize carries over and grows the next year.
   still welcome through SECURITY.md and are credited.
 - **Logic and specification errors.** Code that does what it says when what it says is wrong (the
   atlas's "beyond any language" list), and a specification that permits what it should forbid.
-- **Misuse of `trust()`.** Declaring unvalidated input trusted and then misusing it, except where
-  `trust()` itself fails to be reported by the build as Capstan promises.
 - **A safe stop.** A program that halts with a run-time error at a check is the guarantee working.
 - **The platform.** Faults in the processor, firmware, operating system, or the C compiler and C
   library while they remain in Capstan's trusted base, unless the fault is triggered by code

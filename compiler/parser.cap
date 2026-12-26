@@ -297,7 +297,15 @@ Type parse_type_inner(Parser p) {
     else if (name == "bool") { t = mk_type(TY_BOOL); }
     else if (name == "string") { t = mk_type(TY_STR); }
     else if (name == "void") { t = mk_type(TY_VOID); }
-    else if (name == "Tainted") { t = mk_type(TY_TAINT); }
+    else if (name == "Tainted") {
+        // `Tainted int` and `Tainted bool`: scalars computed from input (IMPLICIT-FLOW-V0.1 R2).
+        if (cur(p).k == T_ID && (cur(p).s == "int" || cur(p).s == "bool")) {
+            if (cur(p).s == "int") { t = mk_labelled(TY_INT); } else { t = mk_labelled(TY_BOOL); }
+            advance(p);
+        } else {
+            t = mk_type(TY_TAINT);
+        }
+    }
     else if (name == "Secret") { t = mk_type(TY_SECRET); }
     else if (name == "Html") {
         t = mk_type(TY_HTML);

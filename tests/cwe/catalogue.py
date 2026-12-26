@@ -137,7 +137,7 @@ def write_doc(mitre, atlas, worst, rows, retired):
         "|---|---|",
         f"| **Tested by the atlas** (an executable attempt, re-checked on every run) | **{len(tested)}** |",
         f"| &nbsp;&nbsp;prevented: rejected, stopped, neutralised or inexpressible | {prevented} |",
-        f"| &nbsp;&nbsp;possible only through an audited `trust()` | {tv['audited']} |",
+        f"| &nbsp;&nbsp;possible only through an audited escape hatch | {tv['audited']} |",
         f"| &nbsp;&nbsp;**gap: can still be written** | **{tv['gap']}** |",
         f"| &nbsp;&nbsp;logic or design: beyond any language | {tv['logic']} |",
         f"| &nbsp;&nbsp;facility not present yet (atlas `na`) | {tv['na']} |",

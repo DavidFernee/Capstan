@@ -1,0 +1,42 @@
+// spec: types.tainted builtins.validators
+// IMPLICIT-FLOW-V0.1 R2: `Tainted int` and `Tainted bool` are scalars computed from input. An
+// unlabelled value converts to a labelled one; operators keep the label; a labelled integer
+// prints as digits; a whole Tainted value compared with fixed text is a decision (unlabelled).
+Tainted int doubled(Tainted int n) { return n * 2; }
+
+// A list of labelled numbers converts to an optional of the same list.
+List<Tainted int>? wrapped(Tainted int n) {
+    List<Tainted int> xs = new List<Tainted int>();
+    xs.push(n);
+    return xs;
+}
+
+const string GREETING = "hello";
+
+int main() {
+    Tainted int five = 5;
+    Tainted int ten = doubled(five);
+    Tainted int also = doubled(3);
+    Tainted bool big = ten > 7;
+    Tainted bool both = big && !(also == 0);
+    List<Tainted int> seen = new List<Tainted int>();
+    seen.push(ten);
+    seen.push(4);
+    println($"ten {ten}, also {also}, seen {seen.len()}");
+    println("as text: " + int_to_str(seen[0] + 1));
+    // Decision 11: the digits of a labelled number are Tainted, and print and println still
+    // write them as plain digits.
+    Tainted text = int_to_str(ten);
+    println(escape_log(text));
+    if (both) { println("labelled condition"); }
+    Tainted t = taint("hello");
+    bool same = t == "hello";
+    bool named = t == GREETING;
+    if (same && named) { println("decided against fixed text"); }
+    Tainted b = char_str(five + 60);
+    println(escape_log(b));
+    if (let w = wrapped(7)) { println($"wrapped {w.len()}"); }
+    Tainted int? none_yet = none;
+    if (let v = none_yet) { println($"{v}"); } else { println("no value"); }
+    return 0;
+}
