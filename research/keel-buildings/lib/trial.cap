@@ -7,7 +7,7 @@
 // The sizes, weights and crushing forces of the things are round figures for their kind (GUESSES), not any real maker's. They do not crumple: what crushes them is only a limit on what they can push through.
 export const int CAR=0;export const int TRUCK=1;export const int AIRCRAFT=2;export const int BALL=3;export const int TIMBER=4;export const int FOOTBALL=5;
 export struct Trial { World w;Building b;int thing;int hx;int hy;int hz;
-    void run(int steps){for(int i=0;i<steps;i+=1){if(self.b.awake>0||self.b.near()){self.b.before();}self.w.step();}}
+    void run(int steps){for(int i=0;i<steps;i+=1){if(self.b.busy()){self.b.before();}self.w.step();}}
 }
 Rigid thing_(int kind){
     if(kind==CAR){return solid_block(si(1500,1),si(22,10),si(65,100),si(9,10));}if(kind==TRUCK){return solid_block(si(8000,1),si(40,10),si(14,10),si(12,10));}
@@ -22,4 +22,4 @@ export Trial trial(int house_,int kind,int speed,int high,int way){
     bool flies=kind>=AIRCRAFT;int a=q_int(way)/1000;int dx=q_to_f(q_cos(a));int dz=q_to_f(q_sin(a));int v=si(speed,1000);int off=f_mul(si(45,10),f_abs(dx))+f_mul(si(30,10),f_abs(dz))+hx+f_most(si(2,1),f_least(v*4/10,si(18,1)));int y=hy+si(1,100);if(flies){y=f_most(y,si(high,1000));}
     // Struck a little off the middle, for the middle of an end wall is where its post is.
     int side=0;if(kind!=CAR&&kind!=TRUCK){side=si(9,10);}c.put(-f_mul(off,dx)-f_mul(side,dz),y,-f_mul(off,dz)+f_mul(side,dx));c.turned(0,F_ONE,0,-a);int up=0;if(flies&&v>0){up=f_least(f_div(off-hx,v)*5,si(8,1));}c.moving(f_mul(v,dx),up,f_mul(v,dz));
-    int s=w.add(c);w.load();b.striker(s,q_int(bears_(kind)),kind==FOOTBALL);return new Trial{w:w,b:b,thing:s,hx:hx,hy:hy,hz:hz};}
+    int s=w.add(c);w.load();b.striker(s,q_int(bears_(kind)),kind==FOOTBALL);if(kind==CAR){Stiffness k=modern_car(1500);b.crumples(hx,hy,hz,k.front_a,k.front_b,si(11,10));}if(kind==TRUCK){Stiffness k=modern_car(2000);b.crumples(hx,hy,hz,k.front_a*2,k.front_b*2,si(9,10));}return new Trial{w:w,b:b,thing:s,hx:hx,hy:hy,hz:hz};}

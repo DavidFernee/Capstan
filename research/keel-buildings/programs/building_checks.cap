@@ -3,8 +3,8 @@ struct Shot { World w;Building b;int thing; }
 Shot shot(int kind,int kg,int hx,int hy,int hz,int x,int y,int z,int vx,int vy,int vz,int bears,bool soft){World w=world(480);w.slope(0,si(6,10));Building b=house(w,kind,0,0,0,si(45,10),si(3,1),0,si(27,10));Rigid c=solid_block(si(kg,10),si(hx,100),si(hy,100),si(hz,100));c.crew=1;c.put(si(x,100),si(y,100),si(z,100));c.moving(si(vx,1),si(vy,1),si(vz,1));int s=w.add(c);w.load();b.striker(s,q_int(bears),soft);return new Shot{w:w,b:b,thing:s};}
 void runs(Shot s,int n){for(int i=0;i<n;i+=1){s.b.before();s.w.step();}}
 int main(){List<Tainted> a=args(1,1,8);int kind=0;if(let v=validate_int(a[0])){kind=v;}Tester t=new Tester{passed:0,failed:0};if(kind==9){apart(t);}else if(kind>=0&&kind<HOUSES){whole(t,kind);}else{return 2;}println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
-// Moving, turning and height, J, of the thing and of every piece there is, still or not.
-int holds(Shot s){int e=0;for(int i= -1;i<s.b.pieces.len();i+=1){int k=s.thing;if(i>=0){Piece p=s.b.pieces[i];if(!p.on){continue;}k=p.body;}Rigid q=s.w.bodies[k];if(!q.held){e+=q.of_moving()+q.of_turning();}e+=q_mul(q_mul(f_to_q(q.mass),qn(980665,100000)),f_to_q(q.y()));}return e;}
+// Moving, turning and height, J, of the thing, of every piece there is, still or not, and of every loose bit.
+int holds(Shot s){int e=0;for(int i= -1;i<s.b.pieces.len();i+=1){int k=s.thing;if(i>=0){Piece p=s.b.pieces[i];if(!p.on){continue;}k=p.body;}Rigid q=s.w.bodies[k];if(!q.held){e+=q.of_moving()+q.of_turning();}e+=q_mul(q_mul(f_to_q(q.mass),qn(980665,100000)),f_to_q(q.y()));}return e+s.b.crumbs.energy();}
 void whole(Tester t,int kind){string name=house_name(kind);
     // Every piece let go at once: its own fixings must hold it up.
     Shot s=shot(kind,10,10,10,10,-9000,20,0,0,0,0,1000,false);runs(s,480);t.that(s.b.awake==0&&s.b.standing()==s.b.made&&s.b.ticks==480,$"{name}: with nothing near, nothing is worked out");
@@ -23,8 +23,9 @@ void whole(Tester t,int kind){string name=house_name(kind);
     runs(s,480*13);t.that(s.b.awake==0,$"{name}: fifteen seconds on it has all come to rest ({s.b.awake} moving)");}
 // Panels by themselves in space: what a blow must conserve.
 void apart(Tester t){for(int k=0;k<4;k+=1){World w=world(480);w.gravity(0,0,0);Building b=building(w,20);Make m=sheet_steel(qn(42,100));if(k==1){m=boards(q_int(19));}if(k==2){m=brickwork(q_int(110));}if(k==3){m=window_glass(q_int(6));}
-        int p=b.panel(m,0,0,0,0,0,F_ONE,0,F_ONE,0,si(15,10),si(12,10));b.stands_up();Rigid c=solid_block(si(1000,1),si(1,1),si(1,2),si(1,2));c.crew=1;c.put(si(-15,10),0,si(1,10));c.moving(si(30,1),0,0);int s=w.add(c);w.load();b.striker(s,q_int(400000),false);b.wakes(p);
+        int p=b.panel(m,0,0,0,0,0,F_ONE,0,F_ONE,0,si(15,10),si(12,10));b.stands_up();b.crumbs.floor=-si(100,1);Rigid c=solid_block(si(1000,1),si(1,1),si(1,2),si(1,2));c.crew=1;c.put(si(-15,10),0,si(1,10));c.moving(si(30,1),0,0);int s=w.add(c);w.load();b.striker(s,q_int(400000),false);b.wakes(p);
         int lost=0;for(int i=0;i<120;i+=1){b.before();w.step();}int px=0;int py=0;for(int i=1;i<w.bodies.len();i+=1){Rigid q=w.bodies[i];if(!q.held){px+=q_mul(f_to_q(q.mass),f_to_q(q.vx));py+=q_mul(f_to_q(q.mass),f_to_q(q.vy));}}
+        for(int i=0;i<b.crumbs.all.len();i+=1){Crumb o=b.crumbs.all[i];if(o.on){px+=q_mul(f_to_q(o.kg),f_to_q(o.vx));py+=q_mul(f_to_q(o.kg),f_to_q(o.vy));}}
         lost=q_int(30000)-px;int spent=b.taken;t.that(q_abs(lost)<=q_int(300)+q_div(spent,q_int(15))&&q_abs(py)<q_int(300),$"make {m.id}: 1,000 kg through a loose panel in space; the 30,000 N s it brought are all there afterwards but {q_to(lost,1)} (breaking took {q_to(spent,1)} J)");}
     // An outline that is not a rectangle.
     for(int kind=0;kind<HOUSES;kind+=1){World w=world(480);w.slope(0,si(6,10));List<int> o=new List<int>();o.push(0);o.push(0);o.push(si(14,1));o.push(0);o.push(si(14,1));o.push(si(6,1));o.push(si(6,1));o.push(si(6,1));o.push(si(6,1));o.push(si(12,1));o.push(0);o.push(si(12,1));Building b=house_on(w,kind,o,0,si(3,1));for(int i=0;i<b.made;i+=1){b.wakes(i);}for(int i=0;i<480*3;i+=1){b.before();w.step();}

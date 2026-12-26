@@ -20,13 +20,14 @@ export struct Make { int id;int way;
     int ties;int gives;                           // each of the four fixings of a panel: N, and m before it lets go
     int bend;int turns;                           // a post: N m it bears, and radians before it parts. A panel: N m for each metre of its breadth
     int knock;int chip;int nudge;                 // glass: N s, or joules, from something hard, and N s from something soft like a body, that break it. Tiles: joules, in knock
+    bool tough;                                   // glass: hardened by heat, so that it goes all at once into small bits
     int lump;                                     // the size of its pieces, m, the engine's numbers
     int holds(int around){return q_mul(q_mul(self.punch,self.thick),around+self.thick*self.spread);}
     int takes(int around){return q_mul(self.holds(around),self.reach);}
     // Pressed at its middle, a panel fails along lines that run out to its edges: 8 times what a metre of it bears in bending (yield lines, a panel held all round).
     int bows(){return self.bend*8;}
 }
-Make blank(int id,int way,int kg,int thick,int skin,int lump){return new Make{id:id,way:way,kg:kg,thick:thick,skin:skin,punch:0,reach:0,spread:0,seam:0,ties:0,gives:0,bend:0,turns:0,knock:0,chip:0,nudge:0,lump:lump};}
+Make blank(int id,int way,int kg,int thick,int skin,int lump){return new Make{id:id,way:way,kg:kg,thick:thick,skin:skin,punch:0,reach:0,spread:0,seam:0,ties:0,gives:0,bend:0,turns:0,knock:0,chip:0,nudge:0,tough:false,lump:lump};}
 // Corrugated steel, 0.42 mm as sold for walls and roofs (P), and its rails. 98 MPa and 0.12 m (F): 12.4 kN tore it when pressed slowly by the end of a 100 by 50 mm timber, and 4 kg of the same timber went
 // through at 25 to 29 m/s (Cyclone Testing Station, report 59). A bay is held as well as three light rails are (G): 24 kN in all, given over a quarter of a metre as they bend.
 export Make sheet_steel(int mm){Make m=blank(SHEET,TEARS,q_mul(mm,qn(1022,100))+qn(45,10),mm/1000,si(12,1000),si(9,10));m.punch=q_int(98000000);m.reach=qn(12,100);m.seam=q_int(40000);m.ties=q_int(6000);m.gives=qn(25,100);m.bend=q_int(60);m.turns=qn(25,10);return m;}
@@ -34,6 +35,8 @@ export Make sheet_steel(int mm){Make m=blank(SHEET,TEARS,q_mul(mm,qn(1022,100))+
 export Make boards(int mm){Make m=blank(BOARDS,SPLITS,q_mul(mm,qn(55,100))+q_int(10),mm/1000,si(20,1000),si(6,10));m.punch=q_int(1480000);m.reach=mm/500;m.seam=q_int(8000);m.ties=q_int(5000);m.gives=qn(4,100);m.bend=q_int(100);m.turns=qn(3,10);return m;}
 // Window glass. 3.3 N s for each millimetre from the end of a timber (F: half of panes 2.4 and 4 mm thick broke at 10 to 11 N s, HUD) or, from things lighter than that timber, the 8.5 J it then had; and 30 from a 50 kg body with a soft front (F: 6 mm stood 149 N s and broke at 243).
 export Make window_glass(int mm){Make m=blank(GLASS,SHATTERS,q_mul(mm,qn(25,10)),mm/1000,si(8,1000),si(5,10));m.knock=q_mul(mm,qn(33,10));m.chip=q_mul(mm,qn(85,10));m.nudge=mm*30;m.ties=q_int(2000);m.gives=qn(1,100);return m;}
+// Toughened: it stands about four times the blow (P: its surface is held in compression by 69 MPa or more; ordinary glass breaks at some 20 to 40), and then goes to small bits. Which panes of a building are which is our choice.
+export Make tough_glass(int mm){Make m=window_glass(mm);m.tough=true;m.knock=m.knock*4;m.chip=m.chip*4;m.nudge=m.nudge*4;return m;}
 // One skin of brick. Mortar holds brick by about 0.15 MPa (P: 0.10 to 0.15, research/keel-materials). 1.5 MPa and 0.03 m at the edge of a hole are GUESSES of the right size.
 export Make brickwork(int mm){Make m=blank(BRICK,CRUMBLES,q_mul(mm,qn(17,10)),mm/1000,q_to_f(mm/2000),si(8,10));m.punch=q_int(1500000);m.reach=qn(3,100);m.spread=4;m.seam=mm*150;m.ties=q_int(6000);m.gives=qn(1,100);m.bend=q_mul(q_mul(mm,mm),qn(25,1000));m.turns=qn(2,100);return m;}
 // Reinforced concrete, 2,400 kg/m3 (P). Shear of 2.7 MPa: what design rules give 30 MPa concrete, half as much again because it is quick (G). Bending: 565 mm2 of 500 MPa steel in each metre (G).

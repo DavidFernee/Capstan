@@ -89,6 +89,7 @@ static void cap_list_push(CapList *l, CapVal v) {
     l->items[l->len++] = v;
 }
 static void cap_ilist_push(CapList *l, int64_t v) { cap_list_push(l, cap_vi(v)); }
+static void cap_list_clear(CapList *l) { l->len = 0; }
 static CapVal cap_list_get(CapList *l, int64_t i, int64_t n) { if ((uint64_t)i >= (uint64_t)l->len) cap_stop(n); return l->items[i]; }
 static void cap_list_set(CapList *l, int64_t i, CapVal v, int64_t n) { if ((uint64_t)i >= (uint64_t)l->len) cap_stop(n); l->items[i] = v; }
 #define cap_list_get_proved cap_list_get

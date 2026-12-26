@@ -1,0 +1,117 @@
+// Keel buildings: crumbs. What comes off a broken wall: bricks, tiles, ends of board, lumps of concrete and splinters of glass, each its own body, that fly, knock, pile up and lie still.
+//
+//   Crumbs c=crumbs(w,900,floor);                          in any World; how many there may be at once; the height of the ground, level
+//   int k=c.loose(kind,q,u,v,hu,hv,hn,kg,shape);           a bit of the body q, its middle at u v on q's own breadth and height, half its size along each; it goes on as that part of q was going. -1: no room
+//   c.solid(b,x,y,z,hx,hy,hz,piece);                       each step, first c.solids_=0: what it may hit, as a box in the frame of the body b, its middle at x y z;   c.step();   then w.step()
+//   c.all[k].on  .x .y .z  .w .i .j .k                     whether there is one; where it is, and how it lies: the attitude of the piece that it came from, turned since
+//
+// The engine (keel-physics) counts every body exactly, and hundreds of bricks in a heap are too many for that in a game. These are counted 240 times a second, each once round: its eight corners against
+// the ground, walls and vehicles, and against one another as four small balls. A crumb takes from what it meets what it gets, so a car is slowed by the bricks that it throws.
+// WHAT IT IS NOT. Two bricks in a heap may overlap by a few millimetres at their corners. Which way each one first flies is partly by chance (GUESS), but the same every time.
+const int CELL=30198989;                          // 0.45 m
+const int CELLS=2048;
+export struct Crumb { int kind;int from;int unit;int cu;int cv;int hu;int hv;int hn;List<int> shape;          // which bit of which piece, and where it was on it; its halves; its outline, if it is a splinter
+    int x;int y;int z;int vx;int vy;int vz;int wx;int wy;int wz;int w;int i;int j;int k;int m11;int m12;int m13;int m21;int m22;int m23;int m31;int m32;int m33;
+    int kg;int ik;int reach;int ball;int px;int py;int pz;int qx;int qy;int qz;int balls;                    // ik: one over its squared radius of gyration; its balls, at +-p and +-q in its own frame
+    int bounce;bool on;bool still;int quiet;bool under;int upon;int by_;int age;int hit;int seat;int ox;int oy;int oz;int next;int births;int listed; }       // under: something carries it; upon, by_: which piece or crumb does; hit: the hardest knock since it was last looked at, m/s; seat: held in a frame by that piece
+export struct Block { Rigid b;int x;int y;int z;int hx;int hy;int hz;int piece;bool quick;int reach; }
+export struct Crumbs { World w;List<Crumb> all;List<Block> solids;int solids_;int floor;List<int> heads;int awake;int ticks;int lost;int cx;int cy;int cz;int px;int py;int pz;int chance;List<int> none_;List<int> knocks;           // knocks: which solid, where across its own z, and the joules that a blow on its +x face took
+    void solid(Rigid b,int x,int y,int z,int hx,int hy,int hz,int piece){if(self.solids_>=self.solids.len()){self.solids.push(new Block{b:b,x:0,y:0,z:0,hx:0,hy:0,hz:0,piece:0,quick:false,reach:0});}Block o=self.solids[self.solids_];self.solids_+=1;o.b=b;o.x=x;o.y=y;o.z=z;o.hx=hx;o.hy=hy;o.hz=hz;o.piece=piece;
+        o.reach=f_length(hx,hy,hz)+f_abs(x)+f_abs(y)+f_abs(z);o.quick=!b.held&&f_length(b.vx,b.vy,b.vz)+f_mul(f_length(b.wx,b.wy,b.wz),o.reach)>si(15,100);}
+    int room(){int n=0;for(int i=0;i<self.all.len();i+=1){if(!self.all[i].on){n+=1;}}return n;}
+    // From -1 to 1, by chance, but the same every time.
+    int dice(){self.chance=(self.chance*1103515245+12345)%2147483648;return (self.chance>>4)%(2*F_ONE)-F_ONE;}
+    int loose(int kind,Rigid q,int u,int v,int hu,int hv,int hn,int kg,List<int> shape){
+        int best=-1;for(int i=0;i<self.all.len();i+=1){if(!self.all[i].on){best=i;break;}}if(best<0){self.lost+=1;return -1;}Crumb c=self.all[best];
+        c.on=true;c.kind=kind;c.shape=shape;c.hu=hu;c.hv=hv;c.hn=hn;c.kg=f_most(kg,F_ONE/500);q.arm(u,v,0);int rx=q.h1;int ry=q.h2;int rz=q.h3;c.x=q.x()+rx;c.y=q.y()+ry;c.z=q.z()+rz;c.ox=c.x;c.oy=c.y;c.oz=c.z;c.w=q.qw>>4;c.i=q.qx>>4;c.j=q.qy>>4;c.k=q.qz>>4;turn_(c);
+        c.vx=0;c.vy=0;c.vz=0;c.wx=0;c.wy=0;c.wz=0;if(!q.held){q.speed_at(rx,ry,rz);c.vx=q.h1;c.vy=q.h2;c.vz=q.h3;c.wx=q.wx;c.wy=q.wy;c.wz=q.wz;}
+        c.births+=1;self.shaped(c);
+        c.bounce=si(12,100)+f_abs(self.dice())/6;c.still=false;c.from=-1;c.unit=-1;c.cu=u;c.cv=v;self.awake+=1;return best;}
+    void shaped(Crumb c){int hu=c.hu;int hv=c.hv;int hn=c.hn;c.quiet=0;c.under=false;c.upon=-1;c.by_=-1;c.age=0;c.hit=0;c.seat=-1;int k2=(f_mul(hu,hu)+f_mul(hv,hv)+f_mul(hn,hn))*2/9;c.ik=f_div(F_ONE,f_most(k2,si(2,1000)));c.reach=f_length(hu,hv,hn);
+        // Its balls: as thick as it is thin, at its ends, and at its corners if it is broad.
+        int thin=f_least(hu,f_least(hv,hn));c.ball=f_most(thin,si(6,1000));int a=f_most(hu-c.ball,0);int b=f_most(hv-c.ball,0);int d=f_most(hn-c.ball,0);c.px=0;c.py=0;c.pz=0;c.qx=0;c.qy=0;c.qz=0;c.balls=2;
+        if(a>=b&&a>=d){c.px=a;if(b>=d){c.qy=b;}else{c.qz=d;}}else if(b>=a&&b>=d){c.py=b;if(a>=d){c.qx=a;}else{c.qz=d;}}else{c.pz=d;if(a>=b){c.qx=a;}else{c.qy=b;}}if(c.qx+c.qy+c.qz>c.ball){c.balls=4;}else{c.qx=0;c.qy=0;c.qz=0;}}
+    // One becomes two, by outline, each going on as it was. Gives the second.
+    int parts(int k,List<int> a,List<int> b){Crumb c=self.all[k];int two=-1;for(int i=0;i<self.all.len();i+=1){if(!self.all[i].on){two=i;break;}}if(two<0){return -1;}Crumb d=self.all[two];d.kind=c.kind;d.from=c.from;d.unit=-1;d.w=c.w;d.i=c.i;d.j=c.j;d.k=c.k;d.x=c.x;d.y=c.y;d.z=c.z;d.vx=c.vx;d.vy=c.vy;d.vz=c.vz;d.wx=c.wx;d.wy=c.wy;d.wz=c.wz;d.hn=c.hn;d.kg=c.kg;d.bounce=c.bounce;d.on=true;d.still=false;self.awake+=1;turn_(d);int whole=f_most(area_(a)+area_(b),1);int kg=c.kg;
+        self.cut_to(c,a,f_mul(kg,f_div(area_(a),whole)));self.cut_to(d,b,f_mul(kg,f_div(area_(b),whole)));return two;}
+    void cut_to(Crumb c,List<int> o,int kg){int n=o.len()/2;int x0=1<<50;int x1=-x0;int y0=x0;int y1=x1;for(int k=0;k<n;k+=1){x0=f_least(x0,o[k*2]);x1=f_most(x1,o[k*2]);y0=f_least(y0,o[k*2+1]);y1=f_most(y1,o[k*2+1]);}int u=(x0+x1)/2;int v=(y0+y1)/2;for(int k=0;k<n;k+=1){o[k*2]=o[k*2]-u;o[k*2+1]=o[k*2+1]-v;}self.own(c,u,v,0);c.x+=self.cx;c.y+=self.cy;c.z+=self.cz;c.shape=o;c.cu=0;c.cv=0;c.hu=(x1-x0)/2;c.hv=(y1-y0)/2;c.kg=f_most(kg,F_ONE/500);c.ox=c.x;c.oy=c.y;c.oz=c.z;c.births+=1;self.shaped(c);}
+    void wake(Crumb c){if(c.still){c.still=false;c.quiet=0;c.seat=-1;self.awake+=1;}}
+    void drop(Crumb c){if(!c.still){self.awake-=1;}c.on=false;}
+    // One touch: at the arm r from its middle, along n, out of what it meets, which moves at s there. rho: how many of the other it outweighs, eb: how easily the other yields there, 0 if it cannot. Gives the change of its speed along n.
+    int touch(Crumb c,int rx,int ry,int rz,int nx,int ny,int nz,int sx,int sy,int sz,int heavy,int rub){
+        int vx=c.vx+f_mul(c.wy,rz)-f_mul(c.wz,ry)-sx;int vy=c.vy+f_mul(c.wz,rx)-f_mul(c.wx,rz)-sy;int vz=c.vz+f_mul(c.wx,ry)-f_mul(c.wy,rx)-sz;int vn=f_dot(vx,vy,vz,nx,ny,nz);self.px=0;self.py=0;self.pz=0;if(vn>=0){return 0;}
+        int e=F_ONE;if(vn< -si(1,1)){e+=c.bounce;}c.hit=f_most(c.hit,-vn);int a=f_mul(ry,nz)-f_mul(rz,ny);int b=f_mul(rz,nx)-f_mul(rx,nz);int d=f_mul(rx,ny)-f_mul(ry,nx);int s=F_ONE+f_mul(f_dot(a,b,d,a,b,d),c.ik)+heavy;int l=f_div(f_mul(-vn,e),s);
+        int jx=f_mul(l,nx);int jy=f_mul(l,ny);int jz=f_mul(l,nz);
+        // Rubbing, along the face.
+        int tx=vx-f_mul(vn,nx);int ty=vy-f_mul(vn,ny);int tz=vz-f_mul(vn,nz);int t=f_length(tx,ty,tz);if(t>si(1,1000)){int g=f_least(f_div(t*2/5,F_ONE+heavy),f_mul(l,rub));g=f_div(g,t);jx-=f_mul(tx,g);jy-=f_mul(ty,g);jz-=f_mul(tz,g);}
+        c.vx+=jx;c.vy+=jy;c.vz+=jz;c.wx+=f_mul(f_mul(ry,jz)-f_mul(rz,jy),c.ik);c.wy+=f_mul(f_mul(rz,jx)-f_mul(rx,jz),c.ik);c.wz+=f_mul(f_mul(rx,jy)-f_mul(ry,jx),c.ik);self.px=jx;self.py=jy;self.pz=jz;return l;}
+    void own(Crumb c,int a,int b,int d){self.cx=f_dot(c.m11,c.m12,c.m13,a,b,d);self.cy=f_dot(c.m21,c.m22,c.m23,a,b,d);self.cz=f_dot(c.m31,c.m32,c.m33,a,b,d);}
+    // One of its eight corners, from its middle: of its box, or of its outline if it is a splinter.
+    void corner(Crumb c,int k){int a=c.hu;int b=c.hv;int d=c.hn;if(k>3){d=-d;}int n=c.shape.len()/2;if(n>2){int i=k%4*n/4;a=c.shape[i*2];b=c.shape[i*2+1];}else{if(k%2==1){a=-a;}if(k/2%2==1){b=-b;}}self.own(c,a,b,d);}
+    void on_ground(Crumb c){if(c.y-c.reach>=self.floor){return;}int deep=0;
+        for(int k=0;k<8;k+=1){self.corner(c,k);int y=c.y+self.cy-self.floor;if(y>si(2,1000)){continue;}deep=f_most(deep,-y);int _l=self.touch(c,self.cx,self.cy,self.cz,0,F_ONE,0,0,0,0,0,si(6,10));c.under=true;}
+        c.y+=deep;}
+    // Against a box: through which of its faces it came, then each of its corners that is past that face.
+    void on_block(Crumb c,Block o){Rigid b=o.b;int far=o.reach+c.reach;int x=c.x-b.x();int y=c.y-b.y();int z=c.z-b.z();if(x>far||x< -far||y>far||y< -far||z>far||z< -far){return;}
+        b.inward(x,y,z);int u=b.h1-o.x;int v=b.h2-o.y;int n=b.h3-o.z;
+        if(b.kind==1){int d=f_length(x,y,z);int gap=d-b.radius-c.ball;if(gap>0||d<si(1,1000)){return;}x=f_div(x,d);y=f_div(y,d);z=f_div(z,d);self.met(c,o,-f_mul(x,c.ball),-f_mul(y,c.ball),-f_mul(z,c.ball),x,y,z);self.out(c,x,y,z,-gap);return;}
+        int eu=extent_(c,b.m11,b.m21,b.m31);int ev=extent_(c,b.m12,b.m22,b.m32);int en=extent_(c,b.m13,b.m23,b.m33);int su=f_abs(u)-o.hx-eu;int sv=f_abs(v)-o.hy-ev;int sn=f_abs(n)-o.hz-en;
+        // Something thin may be passed right through between two looks: which side was it on before?
+        int bx=0;int by_=0;int bz=0;if(!b.held){bx=b.vx/240;by_=b.vy/240;bz=b.vz/240;}int side=n;if(su<0&&sv<0){int was=f_dot(b.m13,b.m23,b.m33,c.ox-b.x()+bx,c.oy-b.y()+by_,c.oz-b.z()+bz)-o.z;if((was>0)!=(n>0)&&f_abs(was)>=o.hz/2){side=was;sn=-f_abs(n)-o.hz-en;}}
+        if(side==n&&(su>0||sv>0||sn>0)){return;}int nx=0;int ny=0;int nz=0;int deep=0;int s=F_ONE;int face=3;
+        if(side!=n||(sn>=su&&sn>=sv)){if(side<0){s=-s;}nx=f_mul(b.m13,s);ny=f_mul(b.m23,s);nz=f_mul(b.m33,s);deep=-sn;}else if(su>=sv){face=1;if(u<0){s=-s;}nx=f_mul(b.m11,s);ny=f_mul(b.m21,s);nz=f_mul(b.m31,s);deep=-su;}else{face=2;if(v<0){s=-s;}nx=f_mul(b.m12,s);ny=f_mul(b.m22,s);nz=f_mul(b.m32,s);deep=-sv;}
+        // Where they touch: the middle of those of its corners that are deepest, weighed by how deep.
+        int all_=0;int ax=0;int ay=0;int az=0;int lowest=f_dot(x,y,z,nx,ny,nz);int least=1<<50;for(int k=0;k<8;k+=1){self.corner(c,k);least=f_least(least,f_dot(self.cx,self.cy,self.cz,nx,ny,nz));}
+        for(int k=0;k<8;k+=1){self.corner(c,k);if(f_dot(self.cx,self.cy,self.cz,nx,ny,nz)<least+si(5,1000)){all_+=1;ax+=self.cx;ay+=self.cy;az+=self.cz;}}
+        all_=f_most(all_,1);if(lowest<0&&face==3){ax=0;ay=0;az=0;}self.met(c,o,ax/all_,ay/all_,az/all_,nx,ny,nz);if(ny>si(5,10)&&self.w.gy!=0&&(b.held||f_length(b.vx,b.vy,b.vz)<si(5,10))){c.under=true;c.upon=o.piece;}self.out(c,nx,ny,nz,deep);}
+    void out(Crumb c,int nx,int ny,int nz,int deep){deep=f_least(deep,si(4,10));c.x+=f_mul(nx,deep);c.y+=f_mul(ny,deep);c.z+=f_mul(nz,deep);}
+    // What it gets from a body, the body loses. Held from beneath, it bears like something far heavier.
+    void met(Crumb c,Block o,int rx,int ry,int rz,int nx,int ny,int nz){Rigid b=o.b;int bx=c.x+rx-b.x();int by_=c.y+ry-b.y();int bz=c.z+rz-b.z();if(b.held){int _l=self.touch(c,rx,ry,rz,nx,ny,nz,0,0,0,0,si(5,10));return;}
+        b.on_skin(bx,by_,bz);bx=b.h1;by_=b.h2;bz=b.h3;b.yield_(bx,by_,bz,nx,ny,nz);int easy=f_most(f_dot(b.h1,b.h2,b.h3,nx,ny,nz),F_ONE);int rho=f_least(f_div(c.kg,b.mass),si(20,1));if(c.under&&ny< -si(5,10)){rho=f_least(rho*30,si(20,1));}
+        b.speed_at(bx,by_,bz);int l=self.touch(c,rx,ry,rz,nx,ny,nz,b.h1,b.h2,b.h3,f_mul(rho,f_least(easy,si(100,1))),si(5,10));if(l>0){if(o.piece<-1&&f_dot(b.m11,b.m21,b.m31,nx,ny,nz)>si(7,10)){self.knocks.push(o.piece);b.inward(c.x-b.x(),c.y-b.y(),c.z-b.z());self.knocks.push(b.h3);self.knocks.push(q_mul(f_to_q(c.kg),q_mul(f_to_q(l),f_to_q(l)))/2);}b.blow(bx,by_,bz,-f_mul(self.px,rho),-f_mul(self.py,rho),-f_mul(self.pz,rho));}}
+    // Two crumbs, ball by ball.
+    void on_crumb(Crumb c,Crumb o){int x=c.x-o.x;int y=c.y-o.y;int z=c.z-o.z;int far=c.reach+o.reach;if(x>far||x< -far||y>far||y< -far||z>far||z< -far){return;}int r=c.ball+o.ball;if(f_mul(x,x)+f_mul(y,y)+f_mul(z,z)>f_mul(far,far)){return;}
+        for(int a=0;a<c.balls;a+=1){int s=1;if(a%2==1){s=-1;}int t=1;if(a>1){t=-1;}if(c.balls==4&&a%2==1){t=-t;}self.own(c,s*c.px+t*c.qx,s*c.py+t*c.qy,s*c.pz+t*c.qz);int ax=self.cx;int ay=self.cy;int az=self.cz;if(f_abs(x+ax)>o.reach+c.ball||f_abs(y+ay)>o.reach+c.ball||f_abs(z+az)>o.reach+c.ball){continue;}
+            for(int b=0;b<o.balls;b+=1){s=1;if(b%2==1){s=-1;}t=1;if(b>1){t=-1;}if(o.balls==4&&b%2==1){t=-t;}self.own(o,s*o.px+t*o.qx,s*o.py+t*o.qy,s*o.pz+t*o.qz);int bx=self.cx;int by_=self.cy;int bz=self.cz;int dx=x+ax-bx;int dy=y+ay-by_;int dz=z+az-bz;if(dx>r||dx< -r||dy>r||dy< -r||dz>r||dz< -r){continue;}int l=f_length(dx,dy,dz);if(l>=r||l<1000){continue;}
+                dx=f_div(dx,l);dy=f_div(dy,l);dz=f_div(dz,l);int sx=0;int sy=0;int sz=0;int rho=f_div(c.kg,o.kg);
+                if(!o.still){sx=o.vx+f_mul(o.wy,bz)-f_mul(o.wz,by_);sy=o.vy+f_mul(o.wz,bx)-f_mul(o.wx,bz);sz=o.vz+f_mul(o.wx,by_)-f_mul(o.wy,bx);}else if(f_dot(c.vx,c.vy,c.vz,dx,dy,dz)< -si(5,10)&&o.seat<0){self.wake(o);}
+                int heavy=0;if(!o.still){heavy=f_least(rho,si(1000,1));if(o.under&&dy>si(5,10)){heavy=heavy/4;}}int e=self.touch(c,ax,ay,az,dx,dy,dz,sx,sy,sz,heavy,si(5,10));if(e>0&&!o.still){int jx=-f_mul(self.px,heavy);int jy=-f_mul(self.py,heavy);int jz=-f_mul(self.pz,heavy);o.vx+=jx;o.vy+=jy;o.vz+=jz;o.wx+=f_mul(f_mul(by_,jz)-f_mul(bz,jy),o.ik);o.wy+=f_mul(f_mul(bz,jx)-f_mul(bx,jz),o.ik);o.wz+=f_mul(f_mul(bx,jy)-f_mul(by_,jx),o.ik);o.hit=f_most(o.hit,f_length(jx,jy,jz));}
+                // Parted, each by as much as the other outweighs it, a third at a time.
+                int gap=(r-l)/3;int mine=F_ONE;if(!o.still){mine=f_div(o.kg,o.kg+c.kg);}int m=f_mul(gap,mine);c.x+=f_mul(dx,m);c.y+=f_mul(dy,m);c.z+=f_mul(dz,m);if(!o.still){m=gap-m;o.x-=f_mul(dx,m);o.y-=f_mul(dy,m);o.z-=f_mul(dz,m);if(dy< -si(5,10)&&(c.under||c.still)){o.under=true;}}
+                x=c.x-o.x;y=c.y-o.y;z=c.z-o.z;if(dy>si(5,10)){if(o.under||o.still){c.under=true;}c.by_=o.next;}}}}
+    int cell(int x,int y,int z){return ((x*73+y*179+z*283)%CELLS+CELLS)%CELLS;}
+    void step(){self.ticks+=1;if(self.ticks%2!=0){return;}int n=self.all.len();
+        if(self.awake==0){bool any=false;for(int k=0;k<self.solids_;k+=1){if(self.solids[k].quick){any=true;}}if(!any){return;}}
+        for(int k=0;k<n;k+=1){Crumb c=self.all[k];if(!c.on){continue;}
+            // Lying still, it is stirred only by something that moves, or by what it lies on going.
+            if(c.still){for(int s=0;s<self.solids_;s+=1){Block o=self.solids[s];if(c.upon==o.piece&&c.upon>=0&&!o.b.held){self.wake(c);break;}if(!o.quick||c.seat==o.piece){continue;}Rigid b=o.b;int far=o.reach+c.reach;if(f_abs(c.x-b.x())<far&&f_abs(c.y-b.y())<far&&f_abs(c.z-b.z())<far){b.inward(c.x-b.x(),c.y-b.y(),c.z-b.z());if(f_abs(b.h1-o.x)<o.hx+c.reach&&f_abs(b.h2-o.y)<o.hy+c.reach&&f_abs(b.h3-o.z)<o.hz+c.reach){self.wake(c);break;}}}
+                if(c.still&&c.by_>=0&&!self.all[c.by_].still&&(self.ticks/2+k)%8==0){self.wake(c);}if(c.still){continue;}}
+            c.ox=c.x;c.oy=c.y;c.oz=c.z;c.vy+=self.w.gy/240;if(c.under){c.wx-=c.wx/12;c.wy-=c.wy/12;c.wz-=c.wz/12;c.vx-=c.vx/40;c.vz-=c.vz/40;}else{c.wx-=c.wx/512;c.wy-=c.wy/512;c.wz-=c.wz/512;}
+            int v=f_length(c.vx,c.vy,c.vz);if(v>si(90,1)){int f=f_div(si(90,1),v);c.vx=f_mul(c.vx,f);c.vy=f_mul(c.vy,f);c.vz=f_mul(c.vz,f);}v=f_length(c.wx,c.wy,c.wz);if(v>si(50,1)){int f=f_div(si(50,1),v);c.wx=f_mul(c.wx,f);c.wy=f_mul(c.wy,f);c.wz=f_mul(c.wz,f);}
+            c.x+=c.vx/240;c.y+=c.vy/240;c.z+=c.vz/240;spin_(c);c.under=false;c.upon=-1;c.by_=-1;c.age+=1;for(int s=0;s<self.solids_;s+=1){self.on_block(c,self.solids[s]);}self.on_ground(c);}
+        for(int k=0;k<CELLS;k+=1){self.heads[k]=-1;}
+        // Those that lie still first, so that each moving one finds them all, and every other moving one once.
+        for(int k=0;k<n;k+=1){Crumb c=self.all[k];if(c.on&&c.still){int h=self.cell(c.x/CELL,c.y/CELL,c.z/CELL);c.next=self.heads[h];self.heads[h]=k;c.listed=self.ticks;}}
+        for(int k=0;k<n;k+=1){Crumb c=self.all[k];if(!c.on||c.still||c.listed==self.ticks){continue;}int ix=c.x/CELL;int iy=c.y/CELL;int iz=c.z/CELL;
+            for(int a= -1;a<2;a+=1){for(int b= -1;b<2;b+=1){for(int d= -1;d<2;d+=1){int o=self.heads[self.cell(ix+a,iy+b,iz+d)];while(o>=0&&o!=k){Crumb p=self.all[o];int then=p.next;p.next=o;self.on_crumb(c,p);p.next=then;o=then;}}}}
+            int h=self.cell(ix,iy,iz);c.next=self.heads[h];self.heads[h]=k;}
+        for(int k=0;k<n;k+=1){Crumb c=self.all[k];if(!c.on||c.still){continue;}if(c.y-c.reach<self.floor){self.on_ground(c);}
+            int calm=si(12,100);if(c.age>720){calm=si(3,10);}if(c.age>1440){calm=si(8,10);}if((c.under||c.by_>=0)&&f_length(c.vx,c.vy,c.vz)+f_mul(f_length(c.wx,c.wy,c.wz),c.reach)<calm){c.quiet+=1;}else if(c.quiet>0){c.quiet-=1;}if(c.quiet>30){c.still=true;c.vx=0;c.vy=0;c.vz=0;c.wx=0;c.wy=0;c.wz=0;self.awake-=1;}}
+    }
+    // Moving, turning and height, J, science/real's numbers.
+int energy(){int e=0;for(int k=0;k<self.all.len();k+=1){Crumb c=self.all[k];if(c.on){e+=q_mul(f_to_q(c.kg),stir_(c)+q_mul(qn(980665,100000),f_to_q(c.y)));}}return e;}
+    // The bits that a thing of so many kg, moving so, with so many joules in all, has just come apart into: they have its momentum, and no more than its energy, whatever scatters them.
+    void share(List<int> who,Rigid q,int joules){int m=0;int x=0;int y=0;int z=0;for(int a=0;a<who.len();a+=1){Crumb c=self.all[who[a]];int k=f_to_q(c.kg);m+=k;x+=q_mul(k,f_to_q(c.vx));y+=q_mul(k,f_to_q(c.vy));z+=q_mul(k,f_to_q(c.vz));}if(m==0){return;}x=q_to_f(q_div(x,m));y=q_to_f(q_div(y,m));z=q_to_f(q_div(z,m));
+        int has=0;int left=joules;for(int a=0;a<who.len();a+=1){Crumb c=self.all[who[a]];c.vx-=x;c.vy-=y;c.vz-=z;int k=f_to_q(c.kg);has+=q_mul(k,stir_(c));left-=q_mul(k,sq_(q.vx,q.vy,q.vz)/2+q_mul(qn(980665,100000),f_to_q(c.y)));}
+        int by=F_ONE;if(has>left){by=0;if(left>0){by=q_to_f(q_sqrt(q_div(left,has)));}}for(int a=0;a<who.len();a+=1){Crumb c=self.all[who[a]];c.vx=q.vx+f_mul(c.vx,by);c.vy=q.vy+f_mul(c.vy,by);c.vz=q.vz+f_mul(c.vz,by);c.wx=f_mul(c.wx,by);c.wy=f_mul(c.wy,by);c.wz=f_mul(c.wz,by);}}
+}
+int stir_(Crumb c){return (sq_(c.vx,c.vy,c.vz)+q_div(sq_(c.wx,c.wy,c.wz),f_to_q(c.ik)))/2;}
+int sq_(int x,int y,int z){return q_mul(f_to_q(x),f_to_q(x))+q_mul(f_to_q(y),f_to_q(y))+q_mul(f_to_q(z),f_to_q(z));}
+int area_(List<int> o){int n=o.len()/2;int s=0;for(int k=0;k<n;k+=1){int j=(k+1)%n;s+=f_mul(o[k*2],o[j*2+1])-f_mul(o[j*2],o[k*2+1]);}return f_abs(s)/2;}
+// Half its size along a line, m.
+int extent_(Crumb c,int x,int y,int z){return f_mul(c.hu,f_abs(f_dot(x,y,z,c.m11,c.m21,c.m31)))+f_mul(c.hv,f_abs(f_dot(x,y,z,c.m12,c.m22,c.m32)))+f_mul(c.hn,f_abs(f_dot(x,y,z,c.m13,c.m23,c.m33)));}
+void turn_(Crumb c){int w=c.w;int x=c.i;int y=c.j;int z=c.k;c.m11=F_ONE-2*f_mul(y,y)-2*f_mul(z,z);c.m12=2*(f_mul(x,y)-f_mul(w,z));c.m13=2*(f_mul(x,z)+f_mul(w,y));c.m21=2*(f_mul(x,y)+f_mul(w,z));c.m22=F_ONE-2*f_mul(x,x)-2*f_mul(z,z);c.m23=2*(f_mul(y,z)-f_mul(w,x));c.m31=2*(f_mul(x,z)-f_mul(w,y));c.m32=2*(f_mul(y,z)+f_mul(w,x));c.m33=F_ONE-2*f_mul(x,x)-2*f_mul(y,y);}
+void spin_(Crumb c){int a=c.wx/480;int b=c.wy/480;int d=c.wz/480;int w=c.w-f_mul(a,c.i)-f_mul(b,c.j)-f_mul(d,c.k);int x=c.i+f_mul(a,c.w)+f_mul(b,c.k)-f_mul(d,c.j);int y=c.j+f_mul(b,c.w)+f_mul(d,c.i)-f_mul(a,c.k);int z=c.k+f_mul(d,c.w)+f_mul(a,c.j)-f_mul(b,c.i);
+    int l=(3*F_ONE-f_mul(w,w)-f_mul(x,x)-f_mul(y,y)-f_mul(z,z))/2;c.w=f_mul(w,l);c.i=f_mul(x,l);c.j=f_mul(y,l);c.k=f_mul(z,l);turn_(c);}
+Crumb crumb_(List<int> none_){return new Crumb{kind:0,from:-1,unit:-1,cu:0,cv:0,hu:0,hv:0,hn:0,shape:none_,x:0,y:0,z:0,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0,w:F_ONE,i:0,j:0,k:0,m11:0,m12:0,m13:0,m21:0,m22:0,m23:0,m31:0,m32:0,m33:0,kg:0,ik:0,reach:0,ball:0,px:0,py:0,pz:0,qx:0,qy:0,qz:0,balls:0,bounce:0,on:false,still:false,quiet:0,under:false,upon:-1,by_:-1,age:0,hit:0,seat:-1,ox:0,oy:0,oz:0,next:-1,births:0,listed:0};}
+export Crumbs crumbs(World w,int most,int floor){List<Crumb> l=new List<Crumb>();List<int> none_=new List<int>();for(int i=0;i<most;i+=1){l.push(crumb_(none_));}return new Crumbs{w:w,all:l,solids:new List<Block>(),solids_:0,floor:floor,heads:new List<int>(CELLS,-1),awake:0,ticks:0,lost:0,cx:0,cy:0,cz:0,px:0,py:0,pz:0,chance:20261226,none_:none_,knocks:new List<int>()};}
