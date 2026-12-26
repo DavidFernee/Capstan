@@ -182,20 +182,24 @@ test "v0.2-M eval: checks report their diagnostic" {
 // Effects and capabilities.
 
 test "v0.2-M eval: effects follow the input record and form the trace" {
-    Prog g = prog(names("stderr", "args", "exit", ""), names("int", "bytes trusted", "", ""), "int");
+    Prog g = prog(names("stderr", "args", "exit", ""), names("int tainted", "bytes trusted", "int", "bool tainted"), "int");
     g.p.literals.push(ccam_m_ascii("err"));
     emit(g, ccam_m_effect(3, true, 1, "arg_count", ccam_m_ints0()));
     emit(g, ccam_m_bytes_lit(4, 0));
     emit(g, ccam_m_effect(0, false, 0, "write", ccam_m_ints1(4)));
     emit(g, ccam_m_effect(0, false, 0, "flush", ccam_m_ints0()));
-    emit(g, ccam_m_effect(0, false, 2, "exit", ccam_m_ints1(3)));
-    emit(g, ccam_m_op1("ret", 3));
+    // The count is input, so it cannot be the exit status itself.
+    emit(g, ccam_m_const_i(5, 3));
+    emit(g, ccam_m_op3("eq_i", 6, 3, 5));
+    emit(g, ccam_m_branch(6, 7, 8));
+    emit(g, ccam_m_effect(0, false, 2, "exit", ccam_m_ints1(5)));
+    emit(g, ccam_m_trap("wrong_count"));
     CCAMMInput input = ccam_m_input();
     input.args.push(ccam_m_ascii("a"));
     input.args.push(ccam_m_ascii("b"));
     input.args.push(ccam_m_ascii(""));
     CCAMMMachine m = run_with(g.p, cfg(), input);
-    assert(ccam_m_outcome(m).kind == CCAM_M_OUT_EXIT && ccam_m_outcome(m).value == 3 && ccam_m_steps(m) == 5);
+    assert(ccam_m_outcome(m).kind == CCAM_M_OUT_EXIT && ccam_m_outcome(m).value == 3 && ccam_m_steps(m) == 8);
     assert(ccam_m_trace(m).len() == 2 && ccam_m_trace(m)[0].kind == CCAM_M_EV_STDERR && same_bytes(ccam_m_trace(m)[0].bytes, "err"));
     assert(ccam_m_trace(m)[1].kind == CCAM_M_EV_FLUSH);
     assert(ccam_m_stdout(m).len() == 0);
@@ -203,16 +207,18 @@ test "v0.2-M eval: effects follow the input record and form the trace" {
     CCAMMMachine fresh = start(g.p, cfg(), input);
     input.args.push(ccam_m_ascii("late"));
     ccam_m_run(fresh);
-    assert(ccam_m_outcome(fresh).value == 3);
+    assert(ccam_m_outcome(fresh).kind == CCAM_M_OUT_EXIT && ccam_m_outcome(fresh).value == 3);
 }
 
 // G2-2a: arg(i, max), read_line(max) and read_bytes(n). Each read adds its length (999 for None)
-// to acc * 1000, so the result records every read in order.
-Prog input_prog(string op, int index, int bound, int reads) {
+// to acc * 1000, so acc records every read in order. What is read is input, so acc is too, and the
+// program returns only whether it is `want` (1 or 0).
+Prog input_prog(string op, int index, int bound, int reads, int want) {
     List<string> types = names("int", "int", "bytes tainted?", "bytes tainted");
+    types.push("int tainted");
+    types.push("int tainted");
     types.push("int");
-    types.push("int");
-    types.push("int");
+    types.push("bool tainted");
     Prog g = prog(names("args", "stdin", "", ""), types, "int");
     emit(g, ccam_m_const_i(2, index));
     emit(g, ccam_m_const_i(3, bound));
@@ -233,7 +239,13 @@ Prog input_prog(string op, int index, int bound, int reads) {
         emit(g, ccam_m_op3("mul_i", 7, 7, 8));
         emit(g, ccam_m_op3("add_i", 7, 7, 6));
     }
-    emit(g, ccam_m_op1("ret", 7));
+    int end = g.f.instructions.len();
+    emit(g, ccam_m_const_i(2, want));
+    emit(g, ccam_m_op3("eq_i", 9, 7, 2));
+    emit(g, ccam_m_const_i(2, 1));
+    emit(g, ccam_m_branch(9, end + 5, end + 4));
+    emit(g, ccam_m_const_i(2, 0));
+    emit(g, ccam_m_op1("ret", 2));
     return g;
 }
 
@@ -247,47 +259,47 @@ CCAMMInput stdin_of(string text) {
 
 test "v0.2-M eval: arguments are bounded and None out of range (G2-2a)" {
     CCAMMInput input = stdin_of("");
-    assert(halts(run_with(input_prog("arg", 0, 3, 1).p, cfg(), input), 3));
-    assert(halts(run_with(input_prog("arg", 1, 0, 1).p, cfg(), input), 0));
-    assert(halts(run_with(input_prog("arg", 2, 3, 1).p, cfg(), input), 999));
-    assert(halts(run_with(input_prog("arg", -1, 3, 1).p, cfg(), input), 999));
+    assert(halts(run_with(input_prog("arg", 0, 3, 1, 3).p, cfg(), input), 1));
+    assert(halts(run_with(input_prog("arg", 1, 0, 1, 0).p, cfg(), input), 1));
+    assert(halts(run_with(input_prog("arg", 2, 3, 1, 999).p, cfg(), input), 1));
+    assert(halts(run_with(input_prog("arg", -1, 3, 1, 999).p, cfg(), input), 1));
     // An argument longer than its bound, or a bound outside 0..2^20, stops the program (CWE-789).
-    CCAMMMachine m = run_with(input_prog("arg", 0, 2, 1).p, cfg(), input);
+    CCAMMMachine m = run_with(input_prog("arg", 0, 2, 1, 0).p, cfg(), input);
     assert(traps(m, "effect_failed", 4) && ccam_m_outcome(m).detail == "CWE-789");
-    assert(traps(run_with(input_prog("arg", 0, -1, 1).p, cfg(), input), "effect_failed", 4));
-    assert(traps(run_with(input_prog("arg", 5, CCAM_M_MAX_INPUT_BOUND + 1, 1).p, cfg(), input), "effect_failed", 4));
-    assert(halts(run_with(input_prog("arg", 0, CCAM_M_MAX_INPUT_BOUND, 1).p, cfg(), input), 3));
+    assert(traps(run_with(input_prog("arg", 0, -1, 1, 0).p, cfg(), input), "effect_failed", 4));
+    assert(traps(run_with(input_prog("arg", 5, CCAM_M_MAX_INPUT_BOUND + 1, 1, 0).p, cfg(), input), "effect_failed", 4));
+    assert(halts(run_with(input_prog("arg", 0, CCAM_M_MAX_INPUT_BOUND, 1, 3).p, cfg(), input), 1));
 }
 
 test "v0.2-M eval: standard input is read in order, None at its end (G2-2a)" {
     // read_line consumes the newline and does not return it; a last line needs none.
-    assert(halts(run_with(input_prog("read_line", 0, 5, 4).p, cfg(), stdin_of("ab\n\nxyz")), 2000003999));
-    assert(halts(run_with(input_prog("read_line", 0, 3, 2).p, cfg(), stdin_of("abc\n")), 3999));
+    assert(halts(run_with(input_prog("read_line", 0, 5, 4, 2000003999).p, cfg(), stdin_of("ab\n\nxyz")), 1));
+    assert(halts(run_with(input_prog("read_line", 0, 3, 2, 3999).p, cfg(), stdin_of("abc\n")), 1));
     // A line longer than its bound stops the program (CWE-789), as does a bound out of range.
-    CCAMMMachine m = run_with(input_prog("read_line", 0, 2, 1).p, cfg(), stdin_of("abc\n"));
+    CCAMMMachine m = run_with(input_prog("read_line", 0, 2, 1, 0).p, cfg(), stdin_of("abc\n"));
     assert(traps(m, "effect_failed", 4) && ccam_m_outcome(m).detail == "CWE-789");
-    assert(traps(run_with(input_prog("read_line", 0, -1, 1).p, cfg(), stdin_of("")), "effect_failed", 4));
+    assert(traps(run_with(input_prog("read_line", 0, -1, 1, 0).p, cfg(), stdin_of("")), "effect_failed", 4));
     // read_bytes gives up to n bytes, newlines included.
-    assert(halts(run_with(input_prog("read_bytes", 0, 2, 3).p, cfg(), stdin_of("a\nb")), 2001999));
-    assert(halts(run_with(input_prog("read_bytes", 0, 0, 1).p, cfg(), stdin_of("a")), 0));
+    assert(halts(run_with(input_prog("read_bytes", 0, 2, 3, 2001999).p, cfg(), stdin_of("a\nb")), 1));
+    assert(halts(run_with(input_prog("read_bytes", 0, 0, 1, 0).p, cfg(), stdin_of("a")), 1));
     // read_bytes(0) is "" even at the end of input, as SPEC and the runtime give it, not None.
-    assert(halts(run_with(input_prog("read_bytes", 0, 0, 1).p, cfg(), stdin_of("")), 0));
-    assert(halts(run_with(input_prog("read_bytes", 0, 0, 2).p, cfg(), stdin_of("")), 0));
+    assert(halts(run_with(input_prog("read_bytes", 0, 0, 1, 0).p, cfg(), stdin_of("")), 1));
+    assert(halts(run_with(input_prog("read_bytes", 0, 0, 2, 0).p, cfg(), stdin_of("")), 1));
     // Its count is 0..2^30 (CWE-789 outside), not read_line's 0..2^20; the machine allocates
     // only what it reads.
-    assert(halts(run_with(input_prog("read_bytes", 0, CCAM_M_MAX_INPUT_BOUND + 1, 1).p, cfg(), stdin_of("a")), 1));
-    assert(halts(run_with(input_prog("read_bytes", 0, CCAM_M_MAX_READ_BYTES, 1).p, cfg(), stdin_of("ab")), 2));
-    assert(halts(run_with(input_prog("read_bytes", 0, CCAM_M_MAX_READ_BYTES, 1).p, cfg(), stdin_of("")), 999));
-    assert(halts(run_with(input_prog("read_bytes", 0, 1073741824, 1).p, cfg(), stdin_of("a")), 1));   // 2^30
-    assert(traps(run_with(input_prog("read_bytes", 0, 1073741825, 1).p, cfg(), stdin_of("a")), "effect_failed", 4));
-    m = run_with(input_prog("read_bytes", 0, CCAM_M_MAX_READ_BYTES + 1, 1).p, cfg(), stdin_of("a"));
+    assert(halts(run_with(input_prog("read_bytes", 0, CCAM_M_MAX_INPUT_BOUND + 1, 1, 1).p, cfg(), stdin_of("a")), 1));
+    assert(halts(run_with(input_prog("read_bytes", 0, CCAM_M_MAX_READ_BYTES, 1, 2).p, cfg(), stdin_of("ab")), 1));
+    assert(halts(run_with(input_prog("read_bytes", 0, CCAM_M_MAX_READ_BYTES, 1, 999).p, cfg(), stdin_of("")), 1));
+    assert(halts(run_with(input_prog("read_bytes", 0, 1073741824, 1, 1).p, cfg(), stdin_of("a")), 1));   // 2^30
+    assert(traps(run_with(input_prog("read_bytes", 0, 1073741825, 1, 0).p, cfg(), stdin_of("a")), "effect_failed", 4));
+    m = run_with(input_prog("read_bytes", 0, CCAM_M_MAX_READ_BYTES + 1, 1, 0).p, cfg(), stdin_of("a"));
     assert(traps(m, "effect_failed", 4) && ccam_m_outcome(m).detail == "CWE-789");
-    assert(traps(run_with(input_prog("read_bytes", 0, -1, 1).p, cfg(), stdin_of("a")), "effect_failed", 4));
-    assert(traps(run_with(input_prog("read_line", 0, CCAM_M_MAX_INPUT_BOUND + 1, 1).p, cfg(), stdin_of("a")), "effect_failed", 4));
+    assert(traps(run_with(input_prog("read_bytes", 0, -1, 1, 0).p, cfg(), stdin_of("a")), "effect_failed", 4));
+    assert(traps(run_with(input_prog("read_line", 0, CCAM_M_MAX_INPUT_BOUND + 1, 1, 0).p, cfg(), stdin_of("a")), "effect_failed", 4));
     // Standard input must be bytes.
     CCAMMInput bad = stdin_of("");
     bad.stdin.push(256);
-    Prog g = input_prog("read_bytes", 0, 1, 1);
+    Prog g = input_prog("read_bytes", 0, 1, 1, 0);
     CCAMMValidation v = ccam_m_validate(g.p);
     if (let ok = v.validated) {
         assert(ccam_m_machine(ok, cfg(), bad).error == "invalid_input");

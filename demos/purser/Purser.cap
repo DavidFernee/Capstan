@@ -1,4 +1,6 @@
 // Purser | shipboard stores, single operator edition
+import std "csv";
+import std "text";
 struct Stock {string title; string unit; string room; int qty; int floor; int target; int due; int refno; bool counted;}
 struct Entry {int item; int kind; int qty; int prior; int after;int refno;int pending;}
 struct Book {List<Stock> items; List<Entry> entries; string journal;}
@@ -50,8 +52,7 @@ int pending_after(Stock s,int kind,int q){
 // Detect sequential stale edits. Still requires one writer per folder.
 bool journal_matches(Directory dir,string expected){
  if(let raw=dir_read(dir,"purser.log",16005)){
-  if(raw.len()!=expected.len()){return false;}
-  for(int j=0;j<raw.len();j+=1){if(raw.at(j)!=expected.at(j)){return false;}}
+  if(raw!=expected){return false;}
   return true;
  }
  return expected.len()==4 && dir_error(dir)==-21;
@@ -72,21 +73,34 @@ bool post(Book b,Directory store,int id,int kind,int q,bool save){
  s.qty=after;b.journal=b.journal+rec;
  return true;
 }
+// The seven digits of a record, leading zeros and all: with the prefix put in front they are one
+// number from base to base+9999999, so the range check is also the check on the length.
+int? record_number(Tainted prefix,Tainted part,int base){
+ if(let v=validate_range(prefix+part,base,base+9999999)){return v-base;}
+ return none;
+}
+// The journal is "PS01", then records of seven digits, each ended by "|".
 bool replay(Book b,Directory dir,Tainted raw){
- if(raw.len()<4 || raw.len()>16004 || (raw.len()-4)%8!=0){return false;}
- if(raw.at(0)!=80 || raw.at(1)!=83 || raw.at(2)!=48 || raw.at(3)!=49){return false;}
- for(int p=4;p<raw.len();p+=8){
-  int num=0;
-  for(int j=0;j<7;j+=1){
-   int digit=raw.at(p+j)-48;
-   if(digit<0 || digit>9){return false;}
-   num=num*10+digit;
+ if(let halves=text_split(raw,83,2)){
+  if(halves.len()!=2){return false;}
+  if(halves[0]!="P"){return false;}
+  if(let parts=text_split(halves[1],124,2001)){
+   if(parts.len()==1){return parts[0]=="01";}
+   if(parts[parts.len()-1]!=""){return false;}
+   for(int j=0;j<parts.len()-1;j+=1){
+    int num=-1;
+    if(j==0){
+     if(let v=record_number(taint("1"),parts[j],1010000000)){num=v;}
+    }else if(let v=record_number(taint("1"),parts[j],10000000)){num=v;}
+    if(num<0){return false;}
+    int id=num/1000000;int kind=num/100000%10;int q=num/10%10000;
+    if(check_digit(id,kind,q,b.entries.len())!=num%10){return false;}
+    if(!post(b,dir,id,kind,q,false)){return false;}
+   }
+   return true;
   }
-  int id=num/1000000;int kind=num/100000%10;int q=num/10%10000;
-  if(raw.at(p+7)!=124 || check_digit(id,kind,q,b.entries.len())!=num%10){return false;}
-  if(!post(b,dir,id,kind,q,false)){return false;}
  }
- return true;
+ return false;
 }
 bool restore(Book b,Directory dir){
  if(let raw=dir_read(dir,"purser.log",16005)){return replay(b,dir,raw);}
@@ -112,8 +126,8 @@ void panel(Desk a,int x,int y,int w,int h,int r,int col){
 }
 void type_at(Desk a,int x,int y,int size,string msg,int col,bool bold){
  Font f=a.regular;if(bold){f=a.bold;}
- List<int> cp=text_codepoints(msg);
- int _w=draw_glyphs(a.c,f,fx(size),cp,0,cp.len(),fx(x),fx(y),hex_rgb(col));
+ List<Tainted int> cp=text_codepoints(msg);
+ Tainted int _w=draw_glyphs(a.c,f,fx(size),cp,0,cp.len(),fx(x),fx(y),hex_rgb(col));
 }
 void caption(Desk a,int x,int y,string msg){type_at(a,x,y,13,msg,MUTED,true);}
 void control_box(Desk a,int x,int y,int w,string msg,bool active){
@@ -180,8 +194,10 @@ bool export_view(Desk a,Directory dir){
   CsvText ledger="Entry,Item,Action,Quantity,Unit,Before,After,Request ID,Outstanding\n";
   for(int i=0;i<b.entries.len();i+=1){
    Entry e=b.entries[i];Stock s=b.items[e.item];
-   ledger+=escape_csv(int_to_str(i+1))+","+escape_csv(s.title)+","+escape_csv(operation(e.kind))+",";
-   ledger+=escape_csv(int_to_str(e.qty))+","+escape_csv(s.unit)+","+escape_csv(int_to_str(e.prior))+","+escape_csv(int_to_str(e.after))+","+escape_csv(int_to_str(e.refno))+","+escape_csv(int_to_str(e.pending))+"\n";
+   List<string> cells=new List<string>();
+   cells.push(int_to_str(i+1));cells.push(s.title);cells.push(operation(e.kind));cells.push(int_to_str(e.qty));cells.push(s.unit);
+   cells.push(int_to_str(e.prior));cells.push(int_to_str(e.after));cells.push(int_to_str(e.refno));cells.push(int_to_str(e.pending));
+   ledger+=csv_row_text(cells);
   }
   return dir_write_csv(dir,"journal.csv",ledger)==0;
  }
@@ -189,8 +205,10 @@ bool export_view(Desk a,Directory dir){
  for(int j=0;j<b.items.len();j+=1){
   Stock t=b.items[j];
   if(a.tab==1 && t.qty>t.floor && t.due==0){continue;}
-  rows+=escape_csv(t.title)+","+escape_csv(t.room)+","+escape_csv(t.unit)+","+escape_csv(int_to_str(t.qty))+",";
-  rows+=escape_csv(int_to_str(t.floor))+","+escape_csv(int_to_str(t.target))+","+escape_csv(int_to_str(t.due))+","+escape_csv(int_to_str(need(t)))+","+escape_csv(int_to_str(t.refno))+","+escape_csv(to_text(t.counted))+"\n";
+  List<string> cells=new List<string>();
+  cells.push(t.title);cells.push(t.room);cells.push(t.unit);cells.push(int_to_str(t.qty));cells.push(int_to_str(t.floor));
+  cells.push(int_to_str(t.target));cells.push(int_to_str(t.due));cells.push(int_to_str(need(t)));cells.push(int_to_str(t.refno));cells.push(to_text(t.counted));
+  rows+=csv_row_text(cells);
  }
  if(a.tab==1){return dir_write_csv(dir,"requests.csv",rows)==0;}
  if(a.tab==3){return dir_write_csv(dir,"stocktake.csv",rows)==0;}
@@ -300,8 +318,8 @@ string step_label(int k){if(k==5){return "+100";}if(k==4){return "+10";}if(k==3)
 void select_tab(Desk a,int tab){
  a.tab=tab;a.offset=0;a.picked=visible_item(a,0);a.mode=work_mode(a);a.amount=initial_amount(a);a.note="";a.review=false;
 }
-bool inside_box(int x,int y,int left,int top,int w,int h){return x>=left && y>=top && x<left+w && y<top+h;}
-void tap(Desk a,Directory dir,int x,int y){
+Tainted bool inside_box(Tainted int x,Tainted int y,int left,int top,int w,int h){return x>=left && y>=top && x<left+w && y<top+h;}
+void tap(Desk a,Directory dir,Tainted int x,Tainted int y){
  if(a.review){
   if(inside_box(x,y,800,678,130,42)){a.review=false;return;}
   if(inside_box(x,y,947,678,195,42)){

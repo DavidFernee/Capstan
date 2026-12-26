@@ -210,9 +210,10 @@ def main():
         return 1
     api = os.path.join(ROOT, "lib", "seachest", "api.cap")
     prog = os.path.join(HERE, "runner.cap")
+    utf8 = os.path.join(ROOT, "lib", "std", "utf8.cap")
     with tempfile.TemporaryDirectory() as d:
         c = os.path.join(d, "runner.c")
-        r = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c, api, prog], capture_output=True, text=True)
+        r = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c, api, utf8, prog], capture_output=True, text=True)
         if r.returncode != 0:
             print("FAIL runner does not compile:\n" + (r.stdout + r.stderr)[-2000:])
             return 1
@@ -224,7 +225,7 @@ def main():
         native = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
         if native:
             nexe = os.path.join(d, "runner-native")
-            r = subprocess.run([capstanc, "native", "--seachest-tests", "-o", nexe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap"), api, prog],
+            r = subprocess.run([capstanc, "native", "--seachest-tests", "-o", nexe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap"), api, utf8, prog],
                                capture_output=True, text=True)
             if r.returncode != 0:
                 print("FAIL native runner does not build:\n" + (r.stdout + r.stderr)[-2000:])

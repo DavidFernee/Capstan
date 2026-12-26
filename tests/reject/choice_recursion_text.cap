@@ -1,0 +1,18 @@
+// expect: fixed text is joined into CsvText under a choice
+// IMPLICIT-FLOW-V0.1 R4. The same with a text type, written to a file at the end.
+void build(CsvText so_far, Directory d) {
+    if (let p = read_line(4)) {
+        if (p == "c") { build(so_far + ",", d); return; }
+        build(so_far + "=", d);
+        return;
+    }
+    if (dir_write_csv(d, "a.csv", so_far) != 0) { println("not written"); }
+}
+
+int main() {
+    if (let d = host_start_directory("write,create")) {
+        build("", d);
+        host_close(d);
+    }
+    return 0;
+}

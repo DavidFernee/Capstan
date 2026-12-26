@@ -70,7 +70,7 @@ Evidence is property-specific. An E5 theorem about a finite CCAM model does not 
 
 ## 6. Threat-model and trusted-base fields
 
-Every report must identify whether the property depends on parser and type checker correctness; source-to-core lowering and optimisation soundness; generated C or native backend correctness; runtime, allocator/GC, libc and OS behaviour; build/bootstrap tools and compiler provenance; explicit declarations such as sensitive, protected, policy definitions or trust(); and application-specific requirements and deployment configuration.
+Every report must identify whether the property depends on parser and type checker correctness; source-to-core lowering and optimisation soundness; generated C or native backend correctness; runtime, allocator/GC, libc and OS behaviour; build/bootstrap tools and compiler provenance; explicit declarations such as sensitive, protected, policy definitions; and application-specific requirements and deployment configuration.
 
 The current C-backed path must be stated explicitly until a C-free backend and runtime are integrated and independently validated.
 

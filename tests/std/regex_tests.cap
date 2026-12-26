@@ -14,8 +14,8 @@ string rep(string s, int n) {
 
 // The steps a whole-input match (or a search) of re against t takes with a budget that always
 // suffices, or -1 if it was refused or took more than that budget.
-int steps_for(Regex re, Tainted t, bool search) {
-    int budget = regex_budget(re, t.len());
+Tainted int steps_for(Regex re, Tainted t, bool search) {
+    Tainted int budget = regex_budget(re, t.len());
     RegexMatch m = regex_match(re, t, budget);
     if (search) { m = regex_search(re, t, budget); }
     if (m.refused() || m.steps() > budget) { return -1; }
@@ -258,11 +258,11 @@ const string PATTERN_4097 = PATTERN_1024 + PATTERN_1024 + PATTERN_1024 + PATTERN
 // ReDoS: each of these takes exponential or polynomial time in a backtracking engine on the
 // inputs below. Here each runs within its linear budget, and ten times the input costs at most
 // eleven times the steps.
-bool check_linear(Regex re, string unit, int reps, string tail, bool search) {
+Tainted bool check_linear(Regex re, string unit, int reps, string tail, bool search) {
     Tainted small = taint(rep(unit, reps / 10) + tail);
     Tainted big = taint(rep(unit, reps) + tail);
-    int a = steps_for(re, small, search);
-    int b = steps_for(re, big, search);
+    Tainted int a = steps_for(re, small, search);
+    Tainted int b = steps_for(re, big, search);
     // Within the budget (steps_for), and ten times the input costs at most eleven times the steps.
     return a > 0 && b > 0 && b <= 11 * a;
 }
@@ -319,18 +319,19 @@ test "the budget covers setup and capture copying, not only transitions" {
 // unbounded repetition's body can match the empty string, an iteration that consumes nothing is
 // never taken, so captures come from the last non-empty iteration and a search prefers to go on
 // consuming. Python takes one empty iteration and stops. These pin our behaviour.
-string spans_of(RegexMatch m, int groups) {
-    if (!m.matched()) { return "none"; }
-    List<string> parts = new List<string>();
+// The spans are positions in input, so the text of them is Tainted (decision 19).
+Tainted spans_of(RegexMatch m, int groups) {
+    if (!m.matched()) { return taint("none"); }
+    List<Tainted> parts = new List<Tainted>();
     for (int k = 0; k <= groups; k += 1) { parts.push(int_to_str(m.start(k)) + "," + int_to_str(m.end(k))); }
     return join(parts, " ");
 }
 
-string full_spans(Regex re, string s) {
+Tainted full_spans(Regex re, string s) {
     return spans_of(regex_match(re, T(s), regex_budget(re, s.len())), re.groups());
 }
 
-string search_spans(Regex re, string s) {
+Tainted search_spans(Regex re, string s) {
     return spans_of(regex_search(re, T(s), regex_budget(re, s.len())), re.groups());
 }
 

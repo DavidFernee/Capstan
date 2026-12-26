@@ -86,53 +86,59 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 def launched(argv):
     return [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch"), "--command-words", str(len(argv))] + argv
 
+# The strings come from a file, as untrusted text: one line of hexadecimal digits each. The names
+# and numbers are fixed text of the program (driver_source() below): a string cannot be made from
+# input except by a validator, which would refuse the hostile names this test is for.
 DRIVER = r'''
-int hexv(int c) { if (c >= 'a') { return c - 'a' + 10; } return c - '0'; }
+import std "text";
+import std "encoding";
 int main() {
-    List<Tainted> a = args(2, 4096, 8192);
-    if (a.len() != 2) { return 2; }
+    List<Tainted> a = args(3, 4096, 12288);
+    if (a.len() != 3) { return 2; }
     List<CSource> out = new List<CSource>();
-    Tainted? got = none;
-    if (let d = host_arg_parent(0, "read")) {
-        if (let nm = arg_name(0)) { got = dir_read(d, nm, 268435456); }
-    }
-    if (let data = got) {
-        int n = data.len();
-        int i = 0;
-        while (i < n) {
-            int kind = data.at(i);
-            int e = i + 1;
-            while (e < n && data.at(e) != 10) { e += 1; }
-            if (kind == 'd') {
-                bool neg = data.at(i + 1) == '-';
-                int v = 0;
-                int j = i + 1;
-                if (neg) { j += 1; }
-                while (j < e) { v = v * 10 - (data.at(j) - '0'); j += 1; }
-                if (!neg) { v = 0 - v; }
-                out.push(c_digits(v));
-            } else if (kind == 's') {
-                List<Tainted> bs = new List<Tainted>();
-                for (int j = i + 1; j + 1 < e; j += 2) { bs.push(taint_char(hexv(data.at(j)) * 16 + hexv(data.at(j + 1)))); }
-                out.push(c_string(join(bs, "")));
-            } else {
-                List<Tainted> ns = new List<Tainted>();
-                for (int j = i + 1; j + 1 < e; j += 2) { ns.push(taint_char(hexv(data.at(j)) * 16 + hexv(data.at(j + 1)))); }
-                string name = trust(join(ns, ""), "test driver: c_ident() is given hostile names on purpose");
-                if (kind == 'i') { out.push(c_ident("cv_u_", name)); }
-                if (kind == 'j') { out.push(c_ident("cv_fn_", name)); }
-                if (kind == 'k') { out.push(c_ident("cv_St_", name)); }
-                if (kind == 'l') { out.push(c_ident("cv_x9_", name)); }
-                if (kind == 'm') { out.push(c_ident("cv_CapPolArgs_", name)); }
-            }
-            i = e + 1;
+    if (a[0] == "strings") {
+        Tainted? got = none;
+        if (let d = host_arg_parent(1, "read")) {
+            if (let nm = arg_name(1)) { got = dir_read(d, nm, 268435456); }
         }
-    } else { return 3; }
+        if (let data = got) {
+            if (let lines = text_split(data, 10, 1000000)) {
+                for (int i = 0; i + 1 < lines.len(); i += 1) {
+                    if (let bytes_of_line = enc_hex_decode(lines[i], 268435456)) { out.push(c_string(bytes_of_line)); } else { return 5; }
+                }
+            } else { return 3; }
+        } else { return 3; }
+    } else {
+        if (a[0] == "names") { names(out); }
+        else if (a[0] == "numbers") { numbers(out); }
+        else { out.push(stopping(a[0])); }
+    }
     out.push("");
-    if (arg_write_c(1, join(out, "\n")) != 0) { return 4; }
+    if (arg_write_c(2, join(out, "\n")) != 0) { return 4; }
     return 0;
 }
 '''
+
+
+def driver_source(names, numbers, bad, negative):
+    """DRIVER with its fixed text: the (kind, name) pairs and the numbers it writes in one run, and
+    the names and the numbers that each stop a run of their own (arguments n0, n1... and d0, d1...)."""
+    def text(name):
+        plain = re.fullmatch(rb"[A-Za-z0-9_]*", name)
+        return '"%s"' % name.decode() if plain else 'text_of("%s")' % name.hex()
+    out = [DRIVER, "int hexv(int c) { if (c >= 'a') { return c - 'a' + 10; } return c - '0'; }", "string text_of(string hex) {", "    List<string> out = new List<string>();",
+           "    for (int i = 0; i < hex.len(); i += 2) { out.push(char_str(hexv(hex.at(i)) * 16 + hexv(hex.at(i + 1)))); }", '    return join(out, "");', "}",
+           "void names(List<CSource> out) {"]
+    out += ['    out.push(c_ident("%s", %s));' % (PREFIX[k], text(n)) for k, n in names]
+    out += ["}", "void numbers(List<CSource> out) {"]
+    out += ["    out.push(c_digits(%d));" % n for n in numbers]
+    out += ["}", "CSource stopping(Tainted which) {"]
+    out += ['    if (which == "n%d") { return c_ident("cv_u_", %s); }' % (i, text(n)) for i, n in enumerate(bad)]
+    out += ['    if (which == "d%d") { return c_digits(0x%X); }' % (i, n & (2**64 - 1)) for i, n in enumerate(negative)]
+    out += ['    return "";', "}", ""]
+    return "\n".join(out)
+
+
 PREFIX = {"i": "cv_u_", "j": "cv_fn_", "k": "cv_St_", "l": "cv_x9_", "m": "cv_CapPolArgs_"}
 
 C_KEYWORDS = """auto break case char const continue default do double else enum extern float for goto if
@@ -222,13 +228,13 @@ class Impl:
     def __init__(self, name, argv):
         self.name, self.argv = name, argv
 
-    def run(self, work, records):
+    def run(self, work, mode, strings=()):
         # arg_write_c() writes only a name whose one extension is .c or .h (S2).
         inp, outp = os.path.join(work, "in.txt"), os.path.join(work, "out-" + self.name + ".c")
-        open(inp, "wb").write(b"".join(k.encode() + p + b"\n" for k, p in records))
+        open(inp, "wb").write(b"".join(x.hex().encode() + b"\n" for x in strings))
         if os.path.exists(outp):
             os.remove(outp)
-        p = subprocess.run(launched(self.argv) + [inp, outp], capture_output=True)
+        p = subprocess.run(launched(self.argv) + [mode, inp, outp], capture_output=True)
         data = open(outp, "rb").read() if os.path.exists(outp) else None
         return p.returncode, p.stderr, data
 
@@ -258,19 +264,22 @@ def one_c_literal(t):
     return i == end
 
 
-def build_impls(capstanc, work, native_rt):
+STD = os.path.join(ROOT, "lib", "std")
+
+
+def build_impls(capstanc, work, native_rt, source):
     cap = os.path.join(work, "driver.cap")
-    open(cap, "w").write(DRIVER)
+    open(cap, "w").write(source)
     cc = CAPSTAN_LINK
     c, exe = os.path.join(work, "driver.c"), os.path.join(work, "driver")
-    subprocess.run([capstanc, "build", "--privileged-tests", "-o", c, cap], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([capstanc, "build", "--privileged-tests", "--stdlib", STD, "-o", c, cap], check=True, stdout=subprocess.DEVNULL)
     subprocess.run([cc, "-O1", "-std=gnu11", "-w", "-I" + os.path.join(ROOT, "runtime"), c, "-o", exe], check=True)
     py = os.path.join(work, "driver.py")
-    subprocess.run([sys.executable, os.path.join(ROOT, "bootstrap/capstan0.py"), py, cap], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, os.path.join(ROOT, "bootstrap/capstan0.py"), "--stdlib", STD, py, cap], check=True, stdout=subprocess.DEVNULL)
     impls = [Impl("C", [exe]), Impl("stage0", [sys.executable, py])]
     if native_rt:
         nexe = os.path.join(work, "driver.n")
-        subprocess.run([capstanc, "native", "--privileged-tests", "-o", nexe, "--rt", native_rt, cap], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([capstanc, "native", "--privileged-tests", "--stdlib", STD, "-o", nexe, "--rt", native_rt, cap], check=True, stdout=subprocess.DEVNULL)
         os.chmod(nexe, 0o700)
         impls.append(Impl("native", [nexe]))
     return impls
@@ -1346,7 +1355,13 @@ def main():
     work = tempfile.mkdtemp()
     joined, vocab = (0, 0, 0), 0
     try:
-        impls = build_impls(capstanc, work, native_rt)
+        names = ident_names(r)
+        nums = [0, 1, 7, 8, 9, 10, 99, 100, 255, 2**31 - 1, 2**31, 2**32, 2**53, 2**63 - 2, 2**63 - 1]
+        nums += [r.randrange(2**63) for _ in range(500)] + [r.randrange(10**k) for k in range(1, 19) for _ in range(10)]
+        negative = [-1, -2**63, -2**63 + 1, -10, -2**31] + [-r.randrange(1, 2**63) for _ in range(20)]
+        refused, few = bad_names(True), bad_names(False)
+        source = driver_source([(k, n.encode()) for k in sorted(PREFIX) for n in names], nums, refused, negative)
+        impls = build_impls(capstanc, work, native_rt, source)
         compilers = c_compilers(work)
         if not compilers:
             fail("no C compiler accepts the test flags")
@@ -1361,9 +1376,8 @@ def main():
                 fail("model token for %r is not one literal" % s[:40])
             if b"*/" in t or b"/*" in t:
                 fail("model token for %r holds the end or the start of a comment" % s[:40])
-        records = [("s", s.hex().encode()) for s in strings]
         for im in impls:
-            code, err, data = im.run(work, records)
+            code, err, data = im.run(work, "strings", strings)
             if code != 0 or data is None:
                 fail("c_string on %s: the driver stopped (exit %d): %s" % (im.name, code, err.decode("latin-1")[:200]))
                 continue
@@ -1391,15 +1405,13 @@ def main():
             fail("negative control: a literal that opens a comment inside a comment was not noticed")
 
         # ---- c_ident --------------------------------------------------------------------
-        names = ident_names(r)
-        records = [(k, n.encode().hex().encode()) for k in sorted(PREFIX) for n in names]
         want = [(PREFIX[k] + n).encode() for k in sorted(PREFIX) for n in names]
         shape = re.compile(rb"[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]*\Z")
         for t in want:
             if not shape.match(t) or t.decode() in KEYWORDS:
                 fail("c_ident result %r is a keyword or not an identifier with an inner underscore" % t[:60])
         for im in impls:
-            code, err, data = im.run(work, records)
+            code, err, data = im.run(work, "names")
             if code != 0 or data is None or data.split(b"\n")[:-1] != want:
                 fail("c_ident on %s: exit %d, or tokens differ from prefix + name" % (im.name, code))
         src = os.path.join(work, "ids.c")
@@ -1415,24 +1427,24 @@ def main():
                 fail("c_ident: %s does not take every result as a variable name: %s" % (name, p.stderr.decode("latin-1")[:300]))
         stops = 0
         for im in impls:
-            for n in bad_names(full or im.name != "stage0"):
-                code, err, data = im.run(work, [("i", n.hex().encode())])
+            for i, n in enumerate(refused):
+                if not full and im.name == "stage0" and n not in few:
+                    continue
+                code, err, data = im.run(work, "n%d" % i)
                 stops += 1
                 if code != 101 or b"c_ident() name" not in err or b"CWE-94" not in err or data:
                     fail("c_ident on %s: name %r did not stop the program (exit %d)" % (im.name, n, code))
 
         # ---- c_digits -------------------------------------------------------------------
-        nums = [0, 1, 7, 8, 9, 10, 99, 100, 255, 2**31 - 1, 2**31, 2**32, 2**53, 2**63 - 2, 2**63 - 1]
-        nums += [r.randrange(2**63) for _ in range(500)] + [r.randrange(10**k) for k in range(1, 19) for _ in range(10)]
         want = [str(n).encode() for n in nums]
         digits = re.compile(rb"(?:0|[1-9][0-9]*)\Z")
         for im in impls:
-            code, err, data = im.run(work, [("d", w) for w in want])
+            code, err, data = im.run(work, "numbers")
             got = data.split(b"\n")[:-1] if data is not None else []
             if code != 0 or got != want or not all(digits.match(t) for t in got):
                 fail("c_digits on %s: exit %d, or tokens are not the decimal digits" % (im.name, code))
-            for n in [-1, -2**63, -2**63 + 1, -10, -2**31] + [-r.randrange(1, 2**63) for _ in range(20)]:
-                code, err, data = im.run(work, [("d", str(n).encode())])
+            for i, n in enumerate(negative):
+                code, err, data = im.run(work, "d%d" % i)
                 stops += 1
                 if code != 101 or b"c_digits() of a negative number" not in err or data:
                     fail("c_digits on %s: %d did not stop the program (exit %d)" % (im.name, n, code))

@@ -1,12 +1,20 @@
 import "ccam_aggregate_native_checked_entry.cap";
 
+// A checker that takes the source for an audited decoder, as it takes the compiler's own modules,
+// which this lowering exists for: they read input byte by byte.
+Checker ag_nvc_test_checker(Ctx ctx) {
+    Checker c = new_checker(ctx);
+    c.decoder_files.push(true);
+    return c;
+}
+
 AGSourceFunction? ag_nv_test_source(string text) {
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(),
         diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
     ctx.files.push("native-entry.cap");
     Tainted source = taint(text); ctx.sources.push(source);
     List<Node> declarations = parse_program(ctx, lex(ctx, source, 0));
-    if (error_count(ctx) == 0) { check_program(new_checker(ctx), declarations, false); }
+    if (error_count(ctx) == 0) { check_program(ag_nvc_test_checker(ctx), declarations, false); }
     return ag_nv_checked_entry(ctx, declarations);
 }
 
@@ -94,7 +102,7 @@ AGImage ag_nvc_test_source(string text, int fuel, int depth) {
     ctx.files.push("native-calls.cap");
     Tainted source = taint(text); ctx.sources.push(source);
     List<Node> declarations = parse_program(ctx, lex(ctx, source, 0));
-    if (error_count(ctx) == 0) { check_program(new_checker(ctx), declarations, false); }
+    if (error_count(ctx) == 0) { check_program(ag_nvc_test_checker(ctx), declarations, false); }
     return ag_nvc_compile_checked(ctx, declarations, fuel, depth);
 }
 
@@ -551,7 +559,7 @@ AGImage ag_nv_test_process(string text) {
     ctx.files.push("native-process.cap");
     Tainted source = taint(text); ctx.sources.push(source);
     List<Node> declarations = parse_program(ctx, lex(ctx, source, 0));
-    if (error_count(ctx) == 0) { check_program(new_checker(ctx), declarations, false); }
+    if (error_count(ctx) == 0) { check_program(ag_nvc_test_checker(ctx), declarations, false); }
     return ag_nvc_compile_checked_process(ctx, declarations, 1024, 8);
 }
 
@@ -609,15 +617,16 @@ test "candidate native taint operations preserve exact classification and list a
         "int run() { List<Tainted> values = new List<Tainted>(); " +
         "values.push(taint(\"abc\")); values.push(taint(\"xyz\")); " +
         "values[1] = pick(values, 0).slice(1, 3); Tainted selected = pick(values, 1); " +
-        "values.pop(); return selected.at(0) + selected.len() + values.len(); }";
+        "values.pop(); Tainted int n = selected.at(0) + selected.len() + values.len(); " +
+        "if (n == 101) { return 101; } return 0; }";
     assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-taint-list.elf"));
-    string empty = "int run() { List<Tainted> values = new List<Tainted>(); values.pop(); Tainted x = taint(\"\"); return x.slice(0, 0).len() + values.len(); }";
+    string empty = "int run() { List<Tainted> values = new List<Tainted>(); values.pop(); Tainted x = taint(\"\"); Tainted int n = x.slice(0, 0).len() + values.len(); if (n == 0) { return 0; } return 1; }";
     assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(empty, 1024, 8), "build/ccam-native-record-taint-empty.elf"));
-    string bounds = "int run() { Tainted x = taint(\"abc\"); return x.slice(0, 4).len(); }";
+    string bounds = "int run() { Tainted x = taint(\"abc\"); if (x.slice(0, 4).len() == 4) { return 1; } return 0; }";
     assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(bounds, 1024, 8), "build/ccam-native-record-taint-slice-oob.elf"));
-    string index = "int run() { Tainted x = taint(\"abc\"); return x.at(-1); }";
+    string index = "int run() { Tainted x = taint(\"abc\"); if (x.at(-1) == 0) { return 1; } return 0; }";
     assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(index, 1024, 8), "build/ccam-native-record-taint-negative.elf"));
-    string absent = "int run() { List<Tainted> values = new List<Tainted>(); return values[0].len(); }";
+    string absent = "int run() { List<Tainted> values = new List<Tainted>(); if (values[0].len() == 0) { return 1; } return 0; }";
     assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(absent, 1024, 8), "build/ccam-native-record-taint-list-oob.elf"));
     assert(!ag_nvc_test_source("string wrong() { return taint(\"x\"); } int run() { return 0; }", 1024, 8).ok);
 }
@@ -625,7 +634,7 @@ test "candidate native taint operations preserve exact classification and list a
 test "candidate native tainted record field and direct return retain nominal type" {
     string source = "struct Input { Tainted text; } " +
         "Tainted get(Input item) { return item.text; } " +
-        "int run() { Input item = new Input{text: taint(\"A\")}; return get(item).at(0); }";
+        "int run() { Input item = new Input{text: taint(\"A\")}; if (get(item).at(0) == 65) { return 65; } return 0; }";
     assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-taint-field.elf"));
 }
 
@@ -646,7 +655,7 @@ test "native join preserves trusted and tainted nominal result including empty l
         "List<Tainted> b = new List<Tainted>(); b.push(taint(\"left\")); b.push(taint(\"right\")); " +
         "Tainted x = join(b, \"-\"); string y = join(a, \"-\"); " +
         "List<Tainted> empty = new List<Tainted>(); Tainted z = join(empty, \"!\"); " +
-        "return x.len() + y.len() + z.len() + x.at(4); }";
+        "Tainted int n = x.len() + y.len() + z.len() + x.at(4); if (n == 65) { return 65; } return 0; }";
     assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-join.elf"));
     assert(!ag_nvc_test_source("string bad(List<Tainted> x) { return join(x, \"\"); } int run() { return 0; }", 1024, 8).ok);
 }
@@ -687,10 +696,10 @@ test "native source validation reuses bounded exact taint leaf modes" {
 test "native tainted concat and byte construction preserve provenance" {
     string src = "int run() { Tainted a = taint_char(0); Tainted b = \"a\" + a; " +
         "Tainted c = b + \"b\"; Tainted d = c + taint_char(255); " +
-        "return d.len() + d.at(0) + d.at(1) + d.at(2) + d.at(3); }";
+        "Tainted int n = d.len() + d.at(0) + d.at(1) + d.at(2) + d.at(3); if (n == 454) { return 454; } return 0; }";
     assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(src, 1024, 8), "build/ccam-native-record-taint-build.elf"));
-    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { return taint_char(-1).len(); }", 1024, 8), "build/ccam-native-record-taint-char-negative.elf"));
-    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { return taint_char(256).len(); }", 1024, 8), "build/ccam-native-record-taint-char-over.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { if (taint_char(-1).len() == 1) { return 1; } return 0; }", 1024, 8), "build/ccam-native-record-taint-char-negative.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { if (taint_char(256).len() == 1) { return 1; } return 0; }", 1024, 8), "build/ccam-native-record-taint-char-over.elf"));
     assert(!ag_nvc_test_source("int run() { string s = \"a\" + taint_char(1); return s.len(); }", 1024, 8).ok);
     List<int> kinds = new List<int>(); kinds.push(AG_SCHEMA_REF); kinds.push(AG_SCHEMA_REF);
     List<int> a = new List<int>(); a.push(0); a.push(0); a.push(1); a.push(-4102); a.push(-1);

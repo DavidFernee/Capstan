@@ -1,53 +1,52 @@
 // Differential driver for lib/std/regex.cap (run by tests/std/regex_diff.py). The patterns are
 // program text, as regex_compile requires: the harness writes them into a generated file that
-// defines diff_pattern(i) and diff_pattern_count(). Input: records of a two-byte pattern index,
-// a two-byte input length and the input. Output, one line per record:
+// defines diff_pattern(i) and diff_pattern_count(). Input: for each pattern i a file p<i> of
+// inputs, one per line in hexadecimal, read with lib/std/text and decoded with lib/std/encoding
+// (byte access to input is for decoders, IMPLICIT-FLOW-V0.1 R1). Output, one line per input, in
+// pattern order:
 //   full-status spans | search-status spans
 // where spans are start,end for group 0 and each capturing group (-1,-1 if it took no part).
-string spans(RegexMatch m, int groups) {
-    List<string> parts = new List<string>();
-    if (!m.matched()) { return ""; }
+// Spans are positions in input, so their text is Tainted (decision 19).
+Tainted spans(RegexMatch m, int groups) {
+    List<Tainted> parts = new List<Tainted>();
+    if (!m.matched()) { return taint(""); }
     for (int k = 0; k <= groups; k += 1) {
         parts.push(int_to_str(m.start(k)) + "," + int_to_str(m.end(k)));
     }
-    return " " + join(parts, " ");
+    return taint(" ") + join(parts, " ");
 }
 
 int main() {
     List<Tainted> a = args(1, 4096, 4096);
-    if (a.len() != 1) { println("usage: regex_diff FILE"); return 2; }
-    List<Regex> pats = new List<Regex>();
-    for (int i = 0; i < diff_pattern_count(); i += 1) {
-        if (let re = diff_pattern(i)) {
-            pats.push(re);
+    if (a.len() != 1) { println("usage: regex_diff DIRECTORY"); return 2; }
+    Directory? opened = host_arg_directory(0, "read");
+    for (int pi = 0; pi < diff_pattern_count(); pi += 1) {
+        if (let re = diff_pattern(pi)) {
+            Tainted? records = none;
+            if (let dir = opened) {
+                if (let name = validate_name("p" + int_to_str(pi))) { records = dir_read(dir, name, 16777216); }
+            }
+            if (let data = records) {
+                // Each file ends with a line break, so its last part is empty.
+                if (let lines = text_split(data, 10, 1048576)) {
+                    for (int r = 0; r + 1 < lines.len(); r += 1) {
+                        Tainted input = taint("");
+                        if (let b = enc_hex_decode(lines[r], 1048576)) { input = b; }
+                        Tainted int budget = regex_budget(re, input.len());
+                        RegexMatch f = regex_match(re, input, budget);
+                        RegexMatch s = regex_search(re, input, budget);
+                        println(escape_log(int_to_str(f.status()) + spans(f, re.groups()) + " | " + int_to_str(s.status())
+                            + spans(s, re.groups())));
+                    }
+                }
+            } else {
+                println("cannot read input " + int_to_str(pi));
+                return 1;
+            }
         } else {
-            println("pattern " + int_to_str(i) + " does not compile");
+            println("pattern " + int_to_str(pi) + " does not compile");
             return 1;
         }
     }
-    // The record file named by the argument, opened by its position (SINK-TYPES-PATHS-V0.1).
-    Tainted? records = none;
-    if (let dir = host_arg_parent(0, "read")) {
-        if (let name = arg_name(0)) { records = dir_read(dir, name, 16777216); }
-        host_close(dir);
-    }
-    if (let data = records) {
-        int i = 0;
-        while (i + 4 <= data.len()) {
-            int pi = data.at(i) * 256 + data.at(i + 1);
-            int n = data.at(i + 2) * 256 + data.at(i + 3);
-            Tainted input = data.slice(i + 4, i + 4 + n);
-            i = i + 4 + n;
-            if (pi >= pats.len()) { println("bad record"); return 1; }
-            Regex re = pats[pi];
-            int budget = regex_budget(re, n);
-            RegexMatch f = regex_match(re, input, budget);
-            RegexMatch s = regex_search(re, input, budget);
-            println(int_to_str(f.status()) + spans(f, re.groups()) + " | " + int_to_str(s.status())
-                + spans(s, re.groups()));
-        }
-        return 0;
-    }
-    println("cannot read input");
-    return 1;
+    return 0;
 }

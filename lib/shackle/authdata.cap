@@ -25,8 +25,8 @@ export struct AuthData {
     bool ok;
     string error;
     Tainted rp_id_hash;
-    int flags;
-    int sign_count;
+    Tainted int flags;
+    Tainted int sign_count;
     bool has_credential;
     Tainted aaguid;
     Tainted credential_id;
@@ -39,7 +39,7 @@ AuthData authdata_bad(string why) {
     return new AuthData{ok: false, error: why, rp_id_hash: taint(""), flags: 0, sign_count: 0, has_credential: false, aaguid: taint(""), credential_id: taint(""), key: cose_bad(""), has_extensions: false, extensions: cbor_empty(taint(""))};
 }
 
-int authdata_u32(Tainted b, int at) {
+Tainted int authdata_u32(Tainted b, int at) {
     return (b.at(at) << 24) | (b.at(at + 1) << 16) | (b.at(at + 2) << 8) | b.at(at + 3);
 }
 
@@ -50,11 +50,11 @@ export AuthData authdata_parse(Tainted b) {
     a.rp_id_hash = b.slice(0, 32);
     a.flags = b.at(32);
     a.sign_count = authdata_u32(b, 33);
-    int p = AUTHDATA_MIN_BYTES;
+    Tainted int p = AUTHDATA_MIN_BYTES;
     if ((a.flags & AUTHDATA_AT) != 0) {
         if (b.len() - p < 18) { return authdata_bad("attested credential data truncated"); }
         a.aaguid = b.slice(p, p + 16);
-        int n = (b.at(p + 16) << 8) | b.at(p + 17);
+        Tainted int n = (b.at(p + 16) << 8) | b.at(p + 17);
         p += 18;
         if (n < 1 || n > AUTHDATA_MAX_CRED_ID) { return authdata_bad("credential ID length out of range"); }
         if (b.len() - p < n) { return authdata_bad("credential ID truncated"); }
@@ -84,6 +84,6 @@ export AuthData authdata_parse(Tainted b) {
 }
 
 // BS (backed up) is meaningful only for a backup-eligible credential.
-export bool authdata_flags_consistent(AuthData a) {
+export Tainted bool authdata_flags_consistent(AuthData a) {
     return (a.flags & AUTHDATA_BS) == 0 || (a.flags & AUTHDATA_BE) != 0;
 }

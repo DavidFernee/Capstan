@@ -8,7 +8,7 @@ given as arguments) or of a library file (every .cap file under lib/) is the mod
 path; any other text is not a reserved module, wherever it is. So a copy of lib/std/json.cap with
 one byte changed is an ordinary module, and a file named lib/x.cap outside the repository is too.
 
-The identity is the SHA-256 of the text, which the lowering computes with the hash builtin. A
+The identity is the SHA-256 of the text, which the lowering computes with the compiler's own text_sha256(). A
 text that two of these files share names neither (fail closed: such a module cannot pass for a
 reserved one). Generated for every build; do not commit the output.
 

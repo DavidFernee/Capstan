@@ -66,7 +66,7 @@ export struct Source { Directory? root; RelPath? rel; string name; bool std; }
 
 // The source text of s: a file, or a file of the compiler's built-in copy of Seachest
 // (compiler/seachest_embed.cap) when its name is in SEACHEST_EMBED_DIR.
-Tainted? read_source(Source s, int limit) {
+Tainted? read_source(Source s, Tainted int limit) {
     string path = s.name;
     int pre = SEACHEST_EMBED_DIR.len();
     if (path.len() > pre && path.slice(0, pre) == SEACHEST_EMBED_DIR) {
@@ -115,13 +115,14 @@ bool uses_seachest_builtins(List<Node> decls) {
 }
 
 // Where to load lib/seachest/builtins.cap from for a program that calls the builtins: the
-// directory of the Seachest API file (api.cap) the program loads, so the program and the
-// builtins share one copy of Seachest; otherwise the compiler's built-in copy. Never a
+// directory of the Seachest files the program loads (its API, api.cap, or for the compiler's own
+// modules sha256.cap), so the program and the builtins share one copy of Seachest; otherwise the
+// compiler's built-in copy. Never a
 // builtins.cap that some other file brought in: if one was loaded from elsewhere, both
 // define the builtins' functions and the program does not compile (a dependency cannot
 // replace them), and the checker refuses one that is not Seachest's (CWE-494).
 //
-// Only an api.cap that is Seachest's (members[i], its text is the pinned api.cap: see
+// Only a file that is Seachest's (members[i], its text is the pinned one: see
 // compiler/seachest_pin.cap) counts, wherever it is, and the builtins.cap beside it must be
 // Seachest's too, whether the builtins load it or the program already did (compile refuses
 // it otherwise, CWE-494). A program that loads two such directories is refused (CWE-494):
@@ -131,7 +132,7 @@ string seachest_builtins_path(List<string> files, List<bool> members) {
     string dir = SEACHEST_EMBED_DIR;
     for (int i = 0; i < files.len() && i < members.len(); i += 1) {
         string p = files[i];
-        if (members[i] && base_name(p) == "api.cap") {
+        if (members[i]) {
             string d = dir_of(p);
             if (dir != SEACHEST_EMBED_DIR && dir != d) { return "!"; }
             dir = d;
@@ -146,8 +147,6 @@ bool loaded_file(List<string> files, string path) {
     }
     return false;
 }
-
-string base_name(string path) { return path.slice(dir_of(path).len(), path.len()); }
 
 string dir_of(string path) {
     int cut = 0;
@@ -468,6 +467,8 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
     // Which loaded files are Seachest (seachest_member), and the files Seachest runs, which
     // must be Seachest too (seachest_refuse_unpinned).
     List<bool> members = new List<bool>();
+    // The SHA-256 of each file read, for the decoder and whole-program pins (source_pins).
+    List<string> hashes = new List<string>();
     // The privileges of each loaded file (option A): by its content (privileged_member), or all of
     // them for a file named on the command line of a --privileged-tests build.
     List<int> privileges = new List<int>();
@@ -479,10 +480,10 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             // Every file is loaded. A program that calls a hash or password builtin also
             // needs Seachest's builtins.cap (and its imports), loaded once.
             seachest_added = true;
-            // The builtins.cap beside every api.cap of Seachest the program loads must be
+            // The builtins.cap beside every file of Seachest the program loads must be
             // Seachest's, whether the program loaded it itself or the builtins load it below.
             for (int ai = 0; ai < ctx.files.len() && ai < members.len(); ai += 1) {
-                if (members[ai] && base_name(ctx.files[ai]) == "api.cap") {
+                if (members[ai]) {
                     required.push(dir_of(ctx.files[ai]) + "builtins.cap");
                     required_by.push(ai);
                 }
@@ -490,12 +491,12 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             if (error_count(ctx) == 0 && !budget.exhausted && uses_seachest_builtins(decls)) {
                 string bp = seachest_builtins_path(ctx.files, members);
                 if (bp == "!") {
-                    report(ctx, 0, 0, true, "CWE-494", "the program loads Seachest's api.cap from two different directories; load one copy of Seachest");
+                    report(ctx, 0, 0, true, "CWE-494", "the program loads Seachest from two different directories; load one copy of Seachest");
                 } else if (!loaded_file(ctx.files, bp)) {
-                    // Seachest's builtins.cap: embedded, or beside the api.cap that was loaded.
+                    // Seachest's builtins.cap: embedded, or beside the Seachest files that were loaded.
                     Source bs = no_source(bp);
                     for (int r = 0; r < read.len(); r += 1) {
-                        if (read[r].name == dir_of(bp) + "api.cap") { bs = source_beside(read[r], "builtins.cap"); }
+                        if (dir_of(read[r].name) == dir_of(bp)) { bs = source_beside(read[r], "builtins.cap"); }
                     }
                     queue.push(bs);
                     from_file.push(-1);
@@ -521,6 +522,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         // program's entry point, which only a file named on the command line declares.
         imported.push(ofile >= 0 || qi - 1 >= paths.len());
         members.push(false);
+        hashes.push("");
         privileges.push(0);
         named_privileges.push(0);
         if (budget.files >= MAX_IMPORT_FILES) {
@@ -530,12 +532,13 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             break;
         }
         budget.files += 1;
-        int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
-        int file_limit = MAX_SOURCE_BYTES;
+        Tainted int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
+        Tainted int file_limit = MAX_SOURCE_BYTES;
         if (remaining < file_limit) { file_limit = remaining; }
         if (let src = read_source(here, file_limit)) {
             budget.source_bytes += src.len();
             ctx.sources.push(src);
+            hashes[index] = text_sha256(src);
             members[index] = seachest_member(path, src);
             privileges[index] = privileged_member(src);
             // The test table's gated rows count only under --privileged-tests (option B).
@@ -607,6 +610,15 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
 
     Checker c = new_checker(ctx);
     c.seachest_files = members;
+    c.decoder_files = decoder_members(hashes);
+    // The native runtime given with --rt is linked into every native program, so it is not one
+    // of the program's own files: the pins compare the program's sources without it.
+    List<string> own = new List<string>();
+    for (int si = 0; si < hashes.len(); si += 1) {
+        if (rt_path == "" || ctx.files[si] != rt_path) { own.push(hashes[si]); }
+    }
+    c.build_pins = source_pins(own);
+    c.whole_pinned = c.build_pins == build_source_pins();
     c.privileged_files = privileges;
     c.privileged_named = named_privileges;
     c.net_ipv4 = net_ipv4;
