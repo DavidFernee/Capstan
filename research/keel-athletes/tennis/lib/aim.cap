@@ -1,0 +1,19 @@
+// Keel tennis: aim. How a ball must leave the strings to come down somewhere.
+//
+//   if(let a=aimed(p3(0,1000,-12500),2500,10800,28000,rpm(2600),0)){...a.go...a.f.net}      from there, to that x and z, at 28 m/s, with so much topspin and sidespin
+//
+// Of the two ways up that would do, the lower. None, where no way up does: too slow to reach, or too fast to come down in time.
+export struct Aimed { Fly go;Flown f;int up; }                                       // up: how steeply it leaves, hundredths of a degree
+P3 toward_(int dx,int dz){int l=m_max(whole_root_(dx*dx+dz*dz),1);return p3(dx*WHOLE/l,0,dz*WHOLE/l);}
+Fly aim_sent_(P3 from_,P3 way,int up,int speed,int top,int side){int a=q_degrees(up);int c=q_to(q_cos(a),speed);int s=q_to(q_sin(a),speed);
+    // topspin turns about the level line to the left of the way it goes; sidespin about the upright
+    return fly(from_,p3(c*way.x/WHOLE,s,c*way.z/WHOLE),p3(top*way.z/WHOLE,side,-top*way.x/WHOLE));}
+export Aimed? aimed(P3 from_,int to_x,int to_z,int speed,int top,int side){
+    P3 way=toward_(to_x-from_.x,to_z-from_.z);int far=whole_root_((to_x-from_.x)*(to_x-from_.x)+(to_z-from_.z)*(to_z-from_.z));Fly go=aim_sent_(from_,way,0,speed,top,side);Flown f=flown(go,HARD_COURT);int up=0;
+    for(int turn=0;turn<4;turn+=1){int lo=-2500;int hi=3600;
+        for(int i=0;i<16&&hi-lo>1;i+=1){up=(lo+hi)/2;go=aim_sent_(from_,way,up,speed,top,side);f=flown(go,HARD_COURT);int d=whole_root_((f.x-from_.x)*(f.x-from_.x)+(f.z-from_.z)*(f.z-from_.z));if(d<far){lo=up;}else{hi=up;}}
+        int off_x=to_x-f.x;int off_z=to_z-f.z;if(m_abs(off_x)<12&&m_abs(off_z)<60){return new Aimed{go:go,f:f,up:up};}
+        way=toward_(way.x*far/WHOLE+off_x,way.z*far/WHOLE+off_z);}
+    return none;}
+// Over the net with its whole self, and by how much its lowest place clears the band, mm.
+export int clears(Flown f){if(f.net<0){return -9999;}return f.net-BALL_ACROSS/2-net_top(f.net_x);}

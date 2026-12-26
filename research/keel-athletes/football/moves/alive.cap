@@ -1,0 +1,46 @@
+// Keel Football: alive. What anybody does in contact besides the move itself: she sees it coming and braces, gives as she is hit, folds up as she falls, and gets up again.
+//
+//   braces_(p,deg,k);                     a pose with the shoulder turned in and the knees bent, for a knock that comes from the way deg; k: how far, thousandths
+//   Stance p=folded_(deg,side);           falling or lying: knees up, back round, chin in
+//   Riser r=riser_(d,ms,after);  r.moves(d,ms,arm);  r.up_at       from however she lies to her hands and knees, to one knee, to her feet;  arm: the one the ball is under, or -1
+//
+// Her legs and arms push as hard as a trained woman's can and no harder, and she is stopped by whatever is in her way, as she is in the rest of a contest (bodies.cap).
+export int part_of_(int ms,int from_,int over){int k=m_clamp((ms-from_)*1000/over,0,1000);return k*k/1000*(3000-2*k)/1000;}             // 0 to 1000, gently at both ends
+// Everything above the hips turned, arms and all, degrees to her left.
+export void top_turned(Stance p,int deg){int s=turn_sine_(((deg%360+360)%360)*WHOLE_TURN/360);int c=turn_cosine_(((deg%360+360)%360)*WHOLE_TURN/360);p.n[6]=p.n[6]+deg;p.n[3]=p.n[3]+deg/2;for(int h=0;h<2;h+=1){for(int k=0;k<4;k+=1){int o=12+h*27+k*3;int x=p.n[o];int z=p.n[o+2];p.n[o]=(x*c+z*s)>>20;p.n[o+2]=(z*c-x*s)>>20;}}}
+// off: which way the knock comes from, degrees to her left of where she faces.
+export void braces_(Stance p,int off,int k){int turn=-m_clamp(off,-38,38);if(off>120||off< -120){turn=28;}top_turned(p,turn*k/1000);p.n[4]+=10*k/1000;p.n[7]+=16*k/1000;int s=turn_sine_(((off%360+360)%360)*WHOLE_TURN/360);p.n[5]-=((s*7)>>20)*k/1000;p.n[8]-=((s*13)>>20)*k/1000;}
+export Stance folded_(int deg,int side){Stance p=standing_pose();trunk(p,0,20,0,0,36,0,0,64);leg_(p,LEFT_SIDE,78,92,-20,10);leg_(p,RIGHT_SIDE,58,84,-30,14);armed_(p,LEFT_SIDE,-22,104,10,44,500);armed_(p,RIGHT_SIDE,-26,110,10,44,500);if(side==RIGHT_SIDE){p=mirrored(p);}return turned_round(p,deg);}
+// ---- getting up
+const int TO_KNEES=620;const int TO_LUNGE=520;const int TO_FEET=640;                              // ms. Assumed: a fit player who is not hurt, and in no great hurry
+export const int RISES_IN=TO_KNEES+TO_LUNGE+TO_FEET;
+Stance on_all_fours_(){Stance p=standing_pose();trunk(p,0,74,0,0,68,0,0,34);leg_(p,LEFT_SIDE,4,92,-74,10);leg_(p,RIGHT_SIDE,-4,88,-74,10);armed_(p,LEFT_SIDE,8,6,8,0,60);armed_(p,RIGHT_SIDE,8,6,8,0,60);return p;}
+Stance on_one_knee_(int fore){Stance p=standing_pose();trunk(p,0,30,0,0,36,0,0,8);leg_(p,LEFT_SIDE,-8,86,-70,8);leg_(p,RIGHT_SIDE,84,88,0,12);armed_(p,LEFT_SIDE,20,40,14,10,250);armed_(p,RIGHT_SIDE,44,24,6,0,250);if(fore==LEFT_SIDE){p=mirrored(p);}return p;}
+export Stance at_ease_(){Stance p=standing_pose();trunk(p,0,4,0,0,8,0,0,2);leg_(p,LEFT_SIDE,10,14,0,12);leg_(p,RIGHT_SIDE,2,10,0,12);armed_(p,LEFT_SIDE,8,28,16,8,280);armed_(p,RIGHT_SIDE,6,24,16,8,280);return p;}
+// An arm with the ball under it, close to the ribs on its own side.
+void tucks_(Doll d,int s){int x=1-2*s;At_ ch=d.frame(D_SHOULDERS);P3 to=ch.put(x*110*PER_MM,-90*PER_MM,190*PER_MM);d.arm_to(s,to,one_long(p3((ch.x.x>>10)*x*600-(ch.y.x>>10)*500-(ch.z.x>>10)*600,(ch.x.y>>10)*x*600-(ch.y.y>>10)*500-(ch.z.y>>10)*600,(ch.x.z>>10)*x*600-(ch.y.z>>10)*500-(ch.z.z>>10)*600)));}
+export struct Riser { int from_;Stance lay;int deg;P3 at_;int fore;int stands;int up_at;int walked;            // when she starts; how she lay; which way she gets up facing, degrees; where her hips were; the foot that comes forward; how high her hips are when she stands; when she is up, ms; how far she has stepped since, mm
+    // One moment of it.
+    void moves(Doll d,int ms,int arm){int t=ms-self.from_;Stance a=turned_round(on_all_fours_(),self.deg);Stance b=turned_round(on_one_knee_(self.fore),self.deg);Stance c=turned_round(at_ease_(),self.deg);Stance p=nearer_(self.lay,a,part_of_(t,0,TO_KNEES));
+        int kneels=d.b.tall*295/1000;int lunge=part_of_(t,TO_KNEES,TO_LUNGE);int up=part_of_(t,TO_KNEES+TO_LUNGE,TO_FEET);if(lunge>0){p=nearer_(a,b,lunge);}if(up>0){p=nearer_(b,c,up);}
+        d.rises=true;d.plants=t>TO_KNEES*7/10;d.vigour=1000;d.upright=210;d.tries(p,0);int high=self.at_.y/PER_MM;high=high+(kneels-high)*part_of_(t,0,TO_KNEES)/1000;high+=lunge*35/1000;high+=(self.stands-high)*up/1000;P3 on=heading(self.deg,lunge*60/1000+up*300/1000);d.rest_at=p3(self.at_.x+on.x*PER_MM,high*PER_MM,self.at_.z+on.z*PER_MM);
+        // Hands to the ground in front of her shoulders until she is up on one knee; the arm with the ball keeps it to her ribs.
+        for(int s=0;s<2;s+=1){int x=1-2*s;At_ ch=d.frame(D_SHOULDERS);if(s==arm){tucks_(d,s);}
+            else if(t>120&&lunge<600){P3 sh=ch.put(x*170*PER_MM,140*PER_MM,0);P3 on2=heading(self.deg,70);d.arm_to(s,p3(sh.x+on2.x*PER_MM,30*PER_MM,sh.z+on2.z*PER_MM),one_long(p3(-heading(self.deg,16000).x+heading(self.deg+90,9000).x*x,3000,-heading(self.deg,16000).z+heading(self.deg+90,9000).z*x)));}}
+        if(up>=1000&&self.up_at<0){self.up_at=ms;}}
+    // (Her trunk sags a few degrees under its own weight, so she aims that much further back.)
+    // On her feet, from then on: she steps back from the other until there is room between them, and stands by her own balance.
+    void stands_(Doll d,Doll o,int arm){d.rises=false;d.plants=true;d.upright=220;d.vigour=1000;d.lifts=1700;d.push_=260;P3 v=less(d.middle(D_PELVIS),o.middle(D_PELVIS));v.y=0;int far=long_(v)/PER_MM;Stance p=at_ease_();trunk(p,0,-6,0,0,-3,0,0,-3);int pace=m_clamp((ROOM_-far)*3,0,850);if(far<80){v=heading(self.deg+180,1000);}v=one_long(p3(v.x*16,0,v.z*16));self.walked+=pace/100;
+        if(pace>150){Stance q=stride_(5-self.walked/130%6);p=stance_between(p,q,34,100);trunk(p,0,-6,0,0,-3,0,0,-3);}d.tries(turned_round(p,self.deg),0);if(arm>=0){tucks_(d,arm);}d.stand=self.stands-pace/60;d.steadies(0);d.drive=p3(d.drive.x+(v.x>>10)*pace/1024,0,d.drive.z+(v.z>>10)*pace/1024);}
+    // Down from a leap: she turns to where the ball went, no more than TURNS_TO_ from the way she landed, and steps clear.
+    void follows_(Doll d,Doll o,P3 ball,int arm){P3 b=less(ball,d.middle(D_PELVIS));int turn=m_clamp(near_turn_(degrees_(b.x,b.z),self.from_)-self.from_,-TURNS_TO_,TURNS_TO_);self.up_at+=10;self.deg=self.from_+turn*part_of_(self.up_at,0,800)/1000;self.stands_(d,o,arm);}
+}
+const int TURNS_TO_=80;                                                         // degrees
+// The same for somebody who is on her feet already; from_ is then the way she faces.
+export Riser settles_(Doll d,int ms){Riser r=riser_(d,ms);P3 z=d.frame(D_PELVIS).z;r.deg=degrees_(z.x,z.z);r.from_=r.deg;return r;}
+const int ROOM_=1050;                                                           // mm, hips to hips
+// Turns said the nearer way round before one pose goes over into another.
+export Stance nearer_(Stance a,Stance b,int k){Stance q=stance_between(b,b,0,1);for(int i=3;i<12;i+=1){q.n[i]=near_turn_(b.n[i],a.n[i]);}return stance_between(a,q,k,1000);}
+// She gets up the way her head lies, or the way she faces if she is folded small.
+export Riser riser_(Doll d,int ms){P3 v=less(d.middle(D_SHOULDERS),d.middle(D_PELVIS));At_ f=d.frame(D_PELVIS);P3 to=p3(v.x*16+f.z.x*2,0,v.z*16+f.z.z*2);int deg=degrees_(to.x>>4,to.z>>4);P3 mine=less(d.middle(D_THIGH),d.middle(D_THIGH+1));int fore=RIGHT_SIDE;if(mine.y>0){fore=LEFT_SIDE;}
+    for(int s=0;s<2;s+=1){d.hold[s].on=false;}return new Riser{from_:ms,lay:d.pose_now(),deg:deg,at_:f.o,fore:fore,stands:stood_(d.b,at_ease_())/PER_MM,up_at:-1,walked:0};}

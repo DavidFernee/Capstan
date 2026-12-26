@@ -1,0 +1,12 @@
+// Keel athletes: sender. Bytes sent out of a program a few at a time, for everything that writes people down (carry.cap, crowd/lib/bundle.cap, football).
+//
+//   Sender o=sender(out);   o.byte_(v);   o.bytes(v,4);   send_place_(o,p);   o.flush_();        the least byte first; o.bad: 1 if it could not all be sent
+// bit, a few bytes, is put on to part, a few thousand, so that long texts are not copied for every byte.
+export struct Sender { StandardOutput to;string part;string bit;List<string> code;int bad;
+    void byte_(int v){self.bit+=self.code[v&255];if(self.bit.len()>=48){self.part+=self.bit;self.bit="";if(self.part.len()>3000){self.flush_();}}}
+    void bytes(int v,int n){for(int i=0;i<n;i+=1){self.byte_(v>>(i*8));}}
+    void flush_(){self.part+=self.bit;self.bit="";if(self.part.len()>0){if(stdout_write(self.to,self.part)!=0){self.bad=1;}self.part="";}}
+}
+export Sender sender(StandardOutput to){Sender s=new Sender{to:to,part:"",bit:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){s.code.push(char_str(i));}return s;}
+// A place, 1/32 mm: three bytes each way, with 2^23 added.
+export void send_place_(Sender o,P3 p){o.bytes(m_clamp(p.x+8388608,0,16777215),3);o.bytes(m_clamp(p.y+8388608,0,16777215),3);o.bytes(m_clamp(p.z+8388608,0,16777215),3);}

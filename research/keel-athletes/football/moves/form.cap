@@ -57,7 +57,10 @@ export int cups(Stance p,int s,int x,int y,int z,P3 face,P3 fingers,int curl){Ph
 // A hand to a bare place, a fist if curl is 1000.
 export int puts(Stance p,int s,int x,int y,int z,P3 face,P3 fingers,int curl){Physique b=drawn_for();Rig r=boned(b,p);int off=palm_to(b,p,s,before_chest(b,r,x,y,z),face,fingers);p.fingers(s,curl,120,curl*8/10);return off;}
 // ---- running, whose six beats every move on the run is made from: 0 right foot lands, 1 over it, 2 in the air, 3 left foot lands, 4 over it, 5 in the air
-export Stance stride_(int k){Movement m=run_cycle();return m.l[k%6].s;}
+// Six poses of a run at FIVE_ mm a second: right foot down, under her, leaving; then the left. The moves here are written on these, at the times beats_ gives.
+const int FIVE_=5000;
+export Stance stride_(int k){Movement m=run_at(adult_of(Grown.Woman,1685,67,25),FIVE_);int half=stride_ms(FIVE_)/2;int leaves=half;for(int i=m.l.len()-1;i>=0;i-=1){if(m.l[i].at<half&&m.l[i].on==IN_AIR){leaves=m.l[i].at;}}
+    k=k%6;int t=0;if(k%3==1){t=leaves*43/100;}if(k%3==2){t=leaves;}if(k>2){t+=half;}return m.posed(t);}
 export int stride_on(int k){k=k%6;if(k<2){return RIGHT_SIDE;}if(k==2||k==5){return IN_AIR;}return LEFT_SIDE;}
 // The whole of a pose turned about the upright, degrees to her left: limbs and all.
 export Stance turned_round(Stance a,int deg){Stance p=standing_pose();int s=turn_sine_(deg*WHOLE_TURN/360);int c=turn_cosine_(deg*WHOLE_TURN/360);for(int i=0;i<a.n.len();i+=1){p.n[i]=a.n[i];}p.up=a.up;p.on=a.on;for(int k=0;k<3;k+=1){p.n[3+k*3]=a.n[3+k*3]+deg;}

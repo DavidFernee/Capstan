@@ -1,0 +1,103 @@
+// Keel football: apart. Two players in contact touch, and neither goes into the other, nor into the ball or the ground.
+//
+//   Hide_ s=hide_drawn(borne);                                         the skin and clothes as they are drawn, a point every 14 mm or so
+//   keeps_apart(s,l,t,m,40,busy,balls);                             40 ms from one moment to the next;  l, m: the stance of each at the same moments, which are changed;  busy: at which of them the first has the ball in her hands
+//
+// WHY. Their contact was worked out with fourteen solid parts each (moves/bodies.cap), which are thinner than people, have no hands, and are let sink a little into one another as flesh does.
+// Drawn people would go a few centimetres into each other. Here the two skins themselves are compared, moment by moment. Where a point of one is inside the other it is pushed out by the shortest
+// way: an arm or a leg gives, bent at the elbow or the knee, before a trunk does; a hand turns at the wrist as well; two trunks go half the way each. Arms that hold the ball stay round it.
+// What was moved is then evened out over time and looked at again, so that nobody twitches. PRESSED mm are let be, for flesh and cloth do give. Bones keep their lengths.
+export const int PRESSED=4;const int POINT_EVERY=14;const int CUBE_=48*PER_MM;const int ROUND_IT=12*PER_MM;const int PALM_LONG=190*PER_MM;     // mm; the grid's cubes; how far past the nearest point others are asked; wrist to fingertips
+export struct Hide_ { MovingPerson w;List<int> pos;List<int> nor;List<int> bone;List<int> share;
+    int many(){return self.pos.len()/3;} }
+export Hide_ hide_drawn(MovingPerson w,Paints paints){Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,paints);Flock_ f=flock_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0&&w.l[i].f.parts[0].matter!=OF_HAIR&&w.l[i].f.parts[0].matter!=OF_EYEBALL){gather_in_(f,w.l[i],c,w.rest.head.o,-1,-1,-1);}}
+    f=thinned(f,POINT_EVERY*PER_MM);return new Hide_{w:w,pos:f.pos,nor:f.nor,bone:f.bone,share:f.share};}
+// The same skin in a pose: where every point is, and which way is out.
+struct Posed_ { Rig r;List<int> p;List<int> n;P3 lo;P3 hi; }
+Posed_ posed_(Hide_ s,Stance at_){Rig r=s.w.rigged_in(at_);List<int> m=moves_between(s.w.rest,r);int n=s.pos.len();List<int> p=new List<int>(n,0);List<int> w=new List<int>(n,0);List<int> v=new List<int>(12,0);P3 lo=p3(1<<30,1<<30,1<<30);P3 hi=p3(-(1<<30),-(1<<30),-(1<<30));
+    for(int i=0;i<n;i+=3){int o=i/3*4;for(int k=0;k<12;k+=1){v[k]=0;}for(int e=0;e<4;e+=1){int u=s.share[o+e];if(u==0){continue;}int q=s.bone[o+e]*12;for(int k=0;k<12;k+=1){v[k]=v[k]+((m[q+k]*u)>>10);}}
+        int x=s.pos[i];int y=s.pos[i+1];int z=s.pos[i+2];P3 a=p3((v[0]*x+v[1]*y+v[2]*z+v[9])>>20,(v[3]*x+v[4]*y+v[5]*z+v[10])>>20,(v[6]*x+v[7]*y+v[8]*z+v[11])>>20);p[i]=a.x;p[i+1]=a.y;p[i+2]=a.z;
+        lo=p3(m_min(lo.x,a.x),m_min(lo.y,a.y),m_min(lo.z,a.z));hi=p3(m_max(hi.x,a.x),m_max(hi.y,a.y),m_max(hi.z,a.z));x=s.nor[i];y=s.nor[i+1];z=s.nor[i+2];w[i]=(v[0]*x+v[1]*y+v[2]*z)>>20;w[i+1]=(v[3]*x+v[4]*y+v[5]*z)>>20;w[i+2]=(v[6]*x+v[7]*y+v[8]*z)>>20;}
+    return new Posed_{r:r,p:p,n:w,lo:lo,hi:hi};}
+// The points of one that lie where the other could be, by the cube they are in.
+struct Cubes_ { Posed_ of_;P3 lo;int nx;int ny;int nz;List<int> first;List<int> next;int near;
+    int cube(int x,int y,int z){return (x*self.ny+y)*self.nz+z;}
+    // How deep a place is inside, 0 if it is not; `near` is then the point of the skin nearest it. Inside: every point about the nearest faces away from it.
+    // A limb can be buried deeper than one cube, so where there is no skin within one, two are looked through.
+    int deep(P3 p){int cx=(p.x-self.lo.x)/CUBE_;int cy=(p.y-self.lo.y)/CUBE_;int cz=(p.z-self.lo.z)/CUBE_;if(p.x<self.lo.x||p.y<self.lo.y||p.z<self.lo.z||cx>=self.nx||cy>=self.ny||cz>=self.nz){return 0;}int far=self.within(p,cx,cy,cz,1);if(self.near<0){far=self.within(p,cx,cy,cz,2);}return far;}
+    int within(P3 p,int cx,int cy,int cz,int wide){List<int> q=self.of_.p;List<int> n=self.of_.n;int best=wide*wide*CUBE_*CUBE_;self.near=-1;
+        for(int pass=0;pass<2;pass+=1){int most=0;if(pass==1){if(self.near<0){return 0;}most=whole_root_(best)+ROUND_IT;most=most*most;}
+            for(int x=m_max(cx-wide,0);x<=m_min(cx+wide,self.nx-1);x+=1){for(int y=m_max(cy-wide,0);y<=m_min(cy+wide,self.ny-1);y+=1){for(int z=m_max(cz-wide,0);z<=m_min(cz+wide,self.nz-1);z+=1){int i=self.first[self.cube(x,y,z)];
+                while(i>=0){int a=p.x-q[i];int b=p.y-q[i+1];int c=p.z-q[i+2];int d=a*a+b*b+c*c;if(pass==0){if(d<best){best=d;self.near=i;}}else if(d<most&&a*n[i]+b*n[i+1]+c*n[i+2]>=0){return 0;}i=self.next[i/3];}}}}}
+        return whole_root_(best);} }
+Cubes_? cubes_(Posed_ b,Posed_ a){P3 lo=p3(m_max(a.lo.x,b.lo.x)-2*CUBE_,m_max(a.lo.y,b.lo.y)-2*CUBE_,m_max(a.lo.z,b.lo.z)-2*CUBE_);P3 hi=p3(m_min(a.hi.x,b.hi.x)+2*CUBE_,m_min(a.hi.y,b.hi.y)+2*CUBE_,m_min(a.hi.z,b.hi.z)+2*CUBE_);if(hi.x-lo.x<4*CUBE_||hi.y-lo.y<4*CUBE_||hi.z-lo.z<4*CUBE_){return none;}
+    int nx=(hi.x-lo.x)/CUBE_+1;int ny=(hi.y-lo.y)/CUBE_+1;int nz=(hi.z-lo.z)/CUBE_+1;Cubes_ c=new Cubes_{of_:b,lo:lo,nx:nx,ny:ny,nz:nz,first:new List<int>(nx*ny*nz,-1),next:new List<int>(b.p.len()/3,-1),near:-1};
+    for(int i=0;i<b.p.len();i+=3){int x=b.p[i]-lo.x;int y=b.p[i+1]-lo.y;int z=b.p[i+2]-lo.z;if(x<0||y<0||z<0||x>=nx*CUBE_||y>=ny*CUBE_||z>=nz*CUBE_){continue;}int k=c.cube(x/CUBE_,y/CUBE_,z/CUBE_);c.next[i/3]=c.first[k];c.first[k]=i;}
+    return c;}
+// What somebody is moved by at one moment, 1/32 mm: the hips and all with them; then for each arm, the left first, elbow, wrist and fingertips; then for each leg knee, ankle and toes.
+const int PLACES_=13;const int THE_HIPS=0;
+struct Pushed_ { List<P3> by_;List<P3> sum;List<int> over;
+    // d: out, and how far. w: how much of it falls to this place, 0 to 1024.
+    void push(int k,P3 d,int deep,int w){if(w<=0){return;}int m=w*w/1024*deep;self.sum[k]=p3(self.sum[k].x+d.x*m,self.sum[k].y+d.y*m,self.sum[k].z+d.z*m);self.over[k]=self.over[k]+w*deep;}
+    int gather(){int most=0;for(int k=0;k<PLACES_;k+=1){int o=m_max(self.over[k],1);P3 d=p3(self.sum[k].x*3/(o*2),self.sum[k].y*3/(o*2),self.sum[k].z*3/(o*2));most=m_max(most,long_(d));self.by_[k]=p3(self.by_[k].x+d.x,self.by_[k].y+d.y,self.by_[k].z+d.z);self.sum[k]=p3(0,0,0);self.over[k]=0;}return most;} }
+Pushed_ pushed_(){return new Pushed_{by_:new List<P3>(PLACES_,p3(0,0,0)),sum:new List<P3>(PLACES_,p3(0,0,0)),over:new List<int>(PLACES_,0)};}
+P3 from_to_(P3 a,P3 d,int l){return along_by(a,d,l);}
+P3 summed_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
+bool still_(P3 a){return m_abs(a.x)+m_abs(a.y)+m_abs(a.z)<8;}
+// Her stance with that done to it, each bone as long as it was. by_ is left as far as she could go.
+Stance shoved_by_(Physique b,Stance was,Pushed_ q){Stance p=new Stance{n:new List<int>(),up:was.up,on:was.on};for(int i=0;i<was.n.len();i+=1){p.n.push(was.n[i]);}Rig r=boned(b,was);P3 o=q.by_[THE_HIPS];p.n[0]=p.n[0]+round_mm_(o.x);p.n[2]=p.n[2]+round_mm_(o.z);
+    for(int i=0;i<4;i+=1){int s=i%2;int k=1+i*3;if(still_(q.by_[k])&&still_(q.by_[k+1])&&still_(q.by_[k+2])){continue;}P3 a=r.upper[s].o;P3 c=r.fore[s].o;P3 d=r.hand[s].o;P3 e=r.hand[s].put(0,-PALM_LONG,0);if(i>1){a=r.thigh[s].o;c=r.shin[s].o;d=r.foot[s].o;e=d;}
+        P3 u=one_long(less(summed_(c,q.by_[k]),a));P3 c2=from_to_(a,u,long_(less(c,a)));P3 f=one_long(less(summed_(d,q.by_[k+1]),c2));P3 d2=from_to_(c2,f,long_(less(d,c)));q.by_[k]=less(c2,c);q.by_[k+1]=less(d2,d);
+        if(i>1){p.thigh(s,u.x,u.y,u.z);p.shin(s,f.x,f.y,f.z);continue;}p.upper_arm(s,u.x,u.y,u.z);p.forearm(s,f.x,f.y,f.z);P3 h=one_long(less(summed_(e,q.by_[k+2]),d2));q.by_[k+2]=less(from_to_(d2,h,PALM_LONG),e);p.hand(s,h.x,h.y,h.z);}
+    p.up=p.up+round_mm_(r.pelvis.o.y+o.y-boned(b,p).pelvis.o.y);return p;}         // a stance is measured from its lower sole
+int round_mm_(int v){if(v<0){return -((PER_MM/2-v)/PER_MM);}return (v+PER_MM/2)/PER_MM;}
+// Which place on a limb a bone is moved by, and how: -1 for the trunk. at_: how far along it p is, 0 to 1024.
+struct Lies_ { int limb;int k;int at_; }
+int along_1024(P3 p,P3 a,P3 b){P3 v=less(b,a);int l=m_max(long_(v),1);return m_clamp(dot_(less(p,a),one_long(v))*1024/l,0,1024);}
+Lies_ lies_on_(Rig r,int bone,P3 p){Lies_ l=new Lies_{limb:-1,k:0,at_:0};if(bone<FIRST_SIDE){return l;}int s=(bone-FIRST_SIDE)/SIDE_BONES;int i=(bone-FIRST_SIDE)%SIDE_BONES;if(i==IN_SHOULDER||i==IN_HIP){return l;}int limb=s;P3 a=r.upper[s].o;P3 c=r.fore[s].o;P3 d=r.hand[s].o;if(i>=IN_HIP&&i<IN_FINGERS){limb=2+s;a=r.thigh[s].o;c=r.shin[s].o;d=r.foot[s].o;i-=IN_HIP;}
+    if(i==IN_UPPER||i==IN_ELBOW){l.at_=along_1024(p,a,c);if(l.at_<256){return l;}l.k=0;}else if(i==IN_FORE||i==IN_WRIST){l.k=1;l.at_=along_1024(p,c,d);}else{l.k=2;if(limb<2){l.at_=along_1024(p,d,r.hand[s].put(0,-PALM_LONG,0));}}
+    l.limb=limb;return l;}
+void share_out_(Pushed_ q,Lies_ l,bool give,P3 out,int deep){if(!give){q.push(THE_HIPS,out,deep,1024);return;}int k=1+l.limb*3;if(l.k==0){q.push(k,out,deep,l.at_);}else{q.push(k+l.k-1,out,deep,1024-l.at_);q.push(k+l.k,out,deep,l.at_);}}
+// From the bone of one limb to the bone of another, where they are nearest: a limb more than half-way into another goes back the way it came, where the shortest way out would push its two sides opposite
+// ways. Nought unless both are an upper arm, a forearm, a thigh or a shin, or a joint of theirs.
+struct Rod_ { bool on;P3 a;P3 b; }
+Rod_ rod_of_(Rig r,int bone){P3 o=p3(0,0,0);if(bone<FIRST_SIDE){return new Rod_{on:false,a:o,b:o};}int s=(bone-FIRST_SIDE)/SIDE_BONES;int i=(bone-FIRST_SIDE)%SIDE_BONES;if(i==IN_UPPER||i==IN_ELBOW){return new Rod_{on:true,a:r.upper[s].o,b:r.fore[s].o};}if(i==IN_FORE||i==IN_WRIST){return new Rod_{on:true,a:r.fore[s].o,b:r.hand[s].o};}
+    if(i==IN_HIP||i==IN_THIGH||i==IN_KNEE){return new Rod_{on:true,a:r.thigh[s].o,b:r.shin[s].o};}if(i==IN_SHIN||i==IN_ANKLE){return new Rod_{on:true,a:r.shin[s].o,b:r.foot[s].o};}return new Rod_{on:false,a:o,b:o};}
+P3 nearest_on_(Rod_ r,P3 p){return partly_to(r.a,r.b,along_1024(p,r.a,r.b));}
+P3 rods_apart_(Rig r,int bone,Rig r2,int bone2){Rod_ u=rod_of_(r,bone);Rod_ v=rod_of_(r2,bone2);if(!u.on||!v.on){return p3(0,0,0);}P3 p=partly_to(u.a,u.b,512);P3 q=nearest_on_(v,p);for(int k=0;k<4;k+=1){p=nearest_on_(u,q);q=nearest_on_(v,p);}P3 d=less(p,q);if(long_(d)<4*PER_MM){return p3(0,0,0);}return one_long(d);}
+struct Two_ { Hide_ a;Hide_ b;int deepest;int points;int part;int part2;int amiss;bool caught;      // amiss: how far in every point is, together;  caught: a limb that has not come free is between the two of them, and their trunks give way as well
+    // Every point of one that is inside the other: x and y are what the two are moved by. held: that one's arms are busy.
+    void into(Hide_ s,Posed_ p,Pushed_ x,bool held,Hide_ s2,Posed_ p2,Pushed_ y,bool held2){if(let c=cubes_(p2,p)){for(int i=0;i<p.p.len();i+=3){P3 o=p3(p.p[i],p.p[i+1],p.p[i+2]);int deep=c.deep(o);if(deep<=PRESSED*PER_MM){continue;}int n=c.near;self.amiss+=deep;if(deep>self.deepest){self.deepest=deep;self.part=s.bone[i/3*4];self.part2=s2.bone[n/3*4];}if(deep>10*PER_MM){self.points+=1;}
+            P3 q=p3(p2.p[n],p2.p[n+1],p2.p[n+2]);P3 d=less(q,o);int go=deep-PRESSED*PER_MM/2;d=p3(d.x*go/deep,d.y*go/deep,d.z*go/deep);P3 way_=rods_apart_(p.r,s.bone[i/3*4],p2.r,s2.bone[n/3*4]);if(way_.x!=0||way_.y!=0||way_.z!=0){d=p3((way_.x*go)>>20,(way_.y*go)>>20,(way_.z*go)>>20);}Lies_ l=lies_on_(p.r,s.bone[i/3*4],o);Lies_ m=lies_on_(p2.r,s2.bone[n/3*4],q);bool gives=l.limb>=2||(l.limb>=0&&!held);bool gives2=m.limb>=2||(m.limb>=0&&!held2);
+            if(gives==gives2){d=p3(d.x/2,d.y/2,d.z/2);}if(gives||!gives2){share_out_(x,l,gives,flat_if_(d,!gives),deep);}if(gives2||!gives){share_out_(y,m,gives2,flat_if_(less_(d),!gives2),deep);}
+            if(self.caught&&(gives||gives2)){P3 h=p3(d.x/2,0,d.z/2);x.push(THE_HIPS,h,deep,1024);y.push(THE_HIPS,less_(h),deep,1024);}}}}
+    void ground(Hide_ s,Posed_ p,Pushed_ x,bool held){for(int i=0;i<p.p.len();i+=3){int low=-p.p[i+1];if(low<=PRESSED*PER_MM){continue;}Lies_ l=lies_on_(p.r,s.bone[i/3*4],p3(p.p[i],p.p[i+1],p.p[i+2]));int let_=PRESSED;if(l.limb>=2&&l.k==2){let_=12;}low-=let_*PER_MM/2;if(low<=let_*PER_MM/2){continue;}self.amiss+=low;share_out_(x,l,l.limb>=2||(l.limb>=0&&!held),p3(0,low,0),low);}}
+    void ball(Hide_ s,Posed_ p,Pushed_ x,Held h){for(int i=0;i<p.p.len();i+=3){P3 o=p3(p.p[i],p.p[i+1],p.p[i+2]);P3 v=less(o,h.mid);if(m_abs(v.x)>h.half||m_abs(v.y)>h.half||m_abs(v.z)>h.half){continue;}int deep=-h.off(o);if(deep<=PRESSED*PER_MM){continue;}self.amiss+=deep;int on=dot_(v,h.along)*(h.half-h.rad)/h.half;P3 out=one_long(p3(v.x-((h.along.x*on)>>20),v.y-((h.along.y*on)>>20),v.z-((h.along.z*on)>>20)));Lies_ l=lies_on_(p.r,s.bone[i/3*4],o);share_out_(x,l,l.limb>=0,p3((out.x*deep)>>20,(out.y*deep)>>20,(out.z*deep)>>20),deep);}}
+}
+// Trunks go apart along the ground: nobody is lifted or pressed down by it.
+P3 flat_if_(P3 d,bool flat){if(flat){return p3(d.x,0,d.z);}return d;}
+// How deep the two are in each other, mm, and how many points of 14 mm are more than 10 mm in.
+export struct Overlap_ { int deep;int points;int part;int part2; }          // and the bones the deepest is by, as lib/borne numbers them: the one that is in, and the one it is in
+export Overlap_ overlap_of(Hide_ a,Stance p,Hide_ b,Stance q){Two_ t=new Two_{a:a,b:b,deepest:0,points:0,part:-1,part2:-1,amiss:0,caught:false};Posed_ x=posed_(a,p);Posed_ y=posed_(b,q);Pushed_ u=pushed_();t.into(a,x,u,false,b,y,u,false);t.into(b,y,u,false,a,x,u,false);return new Overlap_{deep:t.deepest/PER_MM,points:t.points,part:t.part,part2:t.part2};}
+const int FIRST_ROUNDS=8;const int LAST_ROUNDS=24;const int NOWHERE_NEAR=2600;                  // mm between hips
+void evened_(List<Pushed_> l,int wide){List<List<P3> > o=new List<List<P3> >();int n=l.len();for(int i=0;i<n;i+=1){List<P3> v=new List<P3>();for(int k=0;k<PLACES_;k+=1){int x=0;int y=0;int z=0;int sum=0;for(int j=-wide;j<=wide;j+=1){int w=wide+1-m_abs(j);P3 a=l[m_clamp(i+j,0,n-1)].by_[k];x+=a.x*w;y+=a.y*w;z+=a.z*w;sum+=w;}v.push(p3(x/sum,y/sum,z/sum));}o.push(v);}for(int i=0;i<n;i+=1){l[i].by_=o[i];}}
+void kept_of_(Pushed_ a,Pushed_ b){for(int k=0;k<PLACES_;k+=1){a.by_[k]=b.by_[k];}}
+void takes_(Pushed_ a,Pushed_ b){kept_of_(a,b);for(int k=0;k<PLACES_;k+=1){a.sum[k]=p3(0,0,0);a.over[k]=0;}}
+// The two at one moment, pushed out of each other round by round from what x and y have them moved by; these are left at the best that was come to. The answer is how much is still amiss, 1/32 mm over all points.
+int settles_(Hide_ a,Stance s,Hide_ b,Stance s2,Pushed_ x,Pushed_ y,int rounds,bool busy,Held h){int least=1<<60;Pushed_ u=pushed_();Pushed_ v=pushed_();
+    for(int k=0;k<=rounds;k+=1){Stance p=shoved_by_(a.w.b,s,x);Stance q=shoved_by_(b.w.b,s2,y);Two_ t=new Two_{a:a,b:b,deepest:0,points:0,part:-1,part2:-1,amiss:0,caught:k>=FIRST_ROUNDS};Posed_ c=posed_(a,p);Posed_ d=posed_(b,q);
+        t.into(a,c,x,busy,b,d,y,false);t.into(b,d,y,false,a,c,x,busy);t.ground(a,c,x,busy);t.ground(b,d,y,false);if(busy){P3 o=x.by_[THE_HIPS];t.ball(b,d,y,new Held{mid:summed_(h.mid,o),along:h.along,rad:h.rad,half:h.half});}
+        if(t.amiss<least){least=t.amiss;kept_of_(u,x);kept_of_(v,y);}if(k==rounds||least==0){break;}
+        int far=m_max(x.gather(),y.gather());if(far<PER_MM/2){break;}}
+    takes_(x,u);takes_(y,v);return least;}
+// busy: the first has the ball in her hands; balls: where it is then, which goes with her hips and is changed too.
+const int CAUGHT_BY=400;                   // mm, over all points: more than this still in, and she tries again from where she was the moment before, then from where she will be the moment after
+void once_apart_(Hide_ a,List<Stance> l,Hide_ b,List<Stance> m,List<bool> busy,List<Held> balls){int n=l.len();List<Pushed_> x=new List<Pushed_>();List<Pushed_> y=new List<Pushed_>();List<int> left=new List<int>(n,0);for(int i=0;i<n;i+=1){x.push(pushed_());y.push(pushed_());}
+    for(int stage=0;stage<3;stage+=1){int rounds=FIRST_ROUNDS;if(stage>0){evened_(x,4-stage);evened_(y,4-stage);}if(stage==2){rounds=LAST_ROUNDS;}
+        for(int i=0;i<n;i+=1){if(m_abs(l[i].n[0]-m[i].n[0])+m_abs(l[i].n[2]-m[i].n[2])>NOWHERE_NEAR){continue;}left[i]=settles_(a,l[i],b,m[i],x[i],y[i],rounds,busy[i],balls[i]);}
+        // The shortest way out can be the wrong way, with a hand or a shin between two others. A moment before or after it was on the right side of them.
+        if(stage==2){for(int way_=1;way_>=-1;way_-=2){for(int k=0;k<n;k+=1){int i=k;if(way_<0){i=n-1-k;}int j=i-way_;if(j<0||j>=n||left[i]<=CAUGHT_BY*PER_MM||left[j]>=left[i]){continue;}Pushed_ u=pushed_();Pushed_ v=pushed_();takes_(u,x[j]);takes_(v,y[j]);int now_=settles_(a,l[i],b,m[i],u,v,rounds,busy[i],balls[i]);if(now_<left[i]){left[i]=now_;x[i]=u;y[i]=v;}}}}}
+    for(int i=0;i<n;i+=1){Stance p=shoved_by_(a.w.b,l[i],x[i]);Stance q=shoved_by_(b.w.b,m[i],y[i]);put_into_(l[i],p);put_into_(m[i],q);if(busy[i]){balls[i].mid=summed_(balls[i].mid,x[i].by_[THE_HIPS]);}}}
+void put_into_(Stance a,Stance b){for(int i=0;i<a.n.len();i+=1){a.n[i]=b.n[i];}a.up=b.up;a.on=b.on;}
+// The mend moves feet that were standing, and standing them firm again brings a little of it back, so each is done twice; what is left after that is mended last, and there a foot that is pushed gives a little.
+export void keeps_apart(Hide_ a,List<Stance> l,Hide_ b,List<Stance> m,int step,List<bool> busy,List<Held> balls){for(int k=0;k<2;k+=1){once_apart_(a,l,b,m,busy,balls);stands_firm(a.w.b,l,step);stands_firm(b.w.b,m,step);}once_apart_(a,l,b,m,busy,balls);}

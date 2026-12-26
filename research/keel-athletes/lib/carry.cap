@@ -3,26 +3,16 @@
 //   Camera_ c=...;  a.enter(c);   Sender o=sender(out);   carry(o,c,a.rig,2,0,no_ball());        read again by keel-sport's lib/figure
 //
 // This library and a stadium's cannot be in one program: they share names, and together they are more than the compiler takes. What goes over is a shape and its colours,
-// nothing that could be posed again. Colours are worked out here, at every corner, by the rules the camera uses; cloth is cut finer first, so that numbers and stripes keep their edges.
-//
-// THE FILE. "KFG2"; how many corners and how many triangles, four bytes each. A corner is 20 bytes: x, y, z in 1/32 mm, three bytes each with 2^23 added; its slope, two bytes each with 2^15
-// added; red, green and blue, ten bits each of light, in four bytes; one byte of roughness, in 4/1000, or 255 for hair. A triangle is its three corners, three bytes each. Then what room she
-// takes up, so that nobody is stood inside anybody else: how many pills, one byte, and for each the middles of its two ends, as places above, and its radius, two bytes. The least byte comes first throughout.
-// bit, a few bytes, is put on to part, a few thousand, so that long texts are not copied for every byte.
-export struct Sender { StandardOutput to;string part;string bit;List<string> code;int bad;
-    void byte_(int v){self.bit+=self.code[v&255];if(self.bit.len()>=48){self.part+=self.bit;self.bit="";if(self.part.len()>3000){self.flush_();}}}
-    void bytes(int v,int n){for(int i=0;i<n;i+=1){self.byte_(v>>(i*8));}}
-    void flush_(){self.part+=self.bit;self.bit="";if(self.part.len()>0){if(stdout_write(self.to,self.part)!=0){self.bad=1;}self.part="";}}
-}
-export Sender sender(StandardOutput to){Sender s=new Sender{to:to,part:"",bit:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){s.code.push(char_str(i));}return s;}
 export struct Figure_ { List<int> pos;List<int> nor;List<int> ink;List<int> rough;List<int> tri;List<int> ends;List<bool> hairy; }
-// halves: how many times each triangle of cloth is cut in four.
+// halves: how many times each triangle of cloth is cut in four; below nothing, only those that a netballer's letters are on, which keeps a figure for a film small.
 export Figure_ figure_of(Camera_ c,P3 head,int halves){Figure_ f=new Figure_{pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),rough:new List<int>(),tri:new List<int>(),ends:new List<int>(),hairy:new List<bool>()};
     for(int i=0;i<c.l.len();i+=1){Carved t=c.l[i].f;List<int> spot=new List<int>(t.pos.len()/3*m_max(t.parts.len(),1),-1);int n=t.pos.len()/3;
         for(int k=0;k<t.of_.len();k+=1){Stock_ s=t.parts[t.of_[k]];int a=t.tri[k*3];int b=t.tri[k*3+1];int d=t.tri[k*3+2];
-            if(s.matter==OF_CLOTH&&halves>0){cut_(f,c,s,t,a,b,d,1<<halves);continue;}
+            if(s.matter==OF_CLOTH&&halves>0){cut_(f,c,s,t,a,b,d,1<<halves);continue;}if(halves<0&&bibbed_(c,s,t.grain,a,b,d)){cut_(f,c,s,t,a,b,d,1<<(-halves));continue;}
             for(int q=0;q<3;q+=1){int v=t.tri[k*3+q];int o=t.of_[k]*n+v;if(spot[o]<0){spot[o]=f.pos.len()/3;corner_(f,c,s,head,p3(t.pos[v*3],t.pos[v*3+1],t.pos[v*3+2]),p3(t.nor[v*3],t.nor[v*3+1],t.nor[v*3+2]),t.grain[v*3],t.grain[v*3+1],t.grain[v*3+2]);}f.tri.push(spot[o]);}}f.ends.push(f.tri.len()/3);f.hairy.push(t.parts.len()>0&&t.parts[0].matter==OF_HAIR);}
     return f;}
+// Does a triangle of cloth lie where the letters of a position go (lib/paints)?
+bool bibbed_(Camera_ c,Stock_ s,List<int> g,int a,int b,int d){if(s.matter!=OF_CLOTH||s.extra!=1||c.paints.kits[s.which].number<BIB_){return false;}int x=(g[a*3]+g[b*3]+g[d*3])/(3*PER_MM);int y=(g[a*3+1]+g[b*3+1]+g[d*3+1])/(3*PER_MM);return m_abs(x)<140&&y>180&&y<430;}
 int blend3_(int a,int b,int c,int j,int i,int n){return (a*(n-i-j)+b*i+c*j)/n;}
 void cut_(Figure_ f,Camera_ c,Stock_ s,Carved t,int a,int b,int d,int n){
     int base=f.pos.len()/3;for(int j=0;j<=n;j+=1){for(int i=0;i+j<=n;i+=1){List<int> v=new List<int>();for(int k=0;k<3;k+=1){v.push(blend3_(t.pos[a*3+k],t.pos[b*3+k],t.pos[d*3+k],j,i,n));}for(int k=0;k<3;k+=1){v.push(blend3_(t.nor[a*3+k],t.nor[b*3+k],t.nor[d*3+k],j,i,n));}for(int k=0;k<3;k+=1){v.push(blend3_(t.grain[a*3+k],t.grain[b*3+k],t.grain[d*3+k],j,i,n));}

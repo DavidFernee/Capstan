@@ -91,6 +91,39 @@ After `make native`: `research/keel-physics/check.sh`, about four minutes. 95 ch
 
 Three of these checks were changed after their first run. The cradle's allowance is now 2 mJ for each ball let go, not in all. The struck tower is judged by its fourth box coming down, not by its moving sideways. And "energy never rises" was wrong as first written: the largest rise in one step was 1.1 mJ where 1 was allowed (1.2 mJ now). Most of that was bodies being eased out of others they had sunk into, which gives back height wrongly lost; it is now counted by itself (`eased`), and what blows add is held to a ten-thousandth of the loss.
 
+### Stage 3: joints, springs, motors and stops
+
+    Joint j=w.hinge(a,b,x,y,z,ax,ay,az);  j.limits(lo,hi);  j.motor(speed,force);  j.spring(stiffness,damping,rest);
+    w.slider(...)  w.weld(...)  w.ball(...).cone(angle)  w.strut(a,b,...,stiffness,damping)
+
+`lib/joint.cap` gives the units. `joint_checks.cap` holds the checks; their tolerances were set before the first run.
+
+| | Got | Theory | Out by |
+|---|---|---|---|
+| rod on a hinge, let go from level: period | 1.936024 s | 1.936081 s | 29 millionths |
+| block on a rail at 30 degrees, 2 s | 9.806653 m | 9.806650 m | 0.3 millionths |
+| 2 kg on 200 N/m: period | 0.628273 s | 0.628319 s | 72 millionths |
+| the same, damped at a tenth of critical: logarithmic decrement | 0.631384 | 0.631484 | 158 millionths |
+| damped weight on a strut hangs at | 24.517 mm | 24.517 mm | under 1 millionth |
+| motor of 2 N m on 0.2 kg m2 for 3 s | 29.99993 rad/s | 30 rad/s | 2 millionths |
+| gyroscope going round, 10 s | 19.6134 rad | 19.6133 rad | 62 millionths of a radian |
+| quarter of a car on its springs: period | 0.807537 s | 0.807539 s | 3 millionths |
+
+![A gyroscope, and a quarter of a car with and without a damper](images/joints.jpg)
+
+Also: 9.90 N m holds up a rod that needs 9.81 and 9.72 N m does not; a rod falling on to a stop goes no further than the stop; five blocks welded out from a wall drop nought micrometres in ten seconds; two rods hinged and flung spinning keep their momentum to a millionth for 30 s; the same chain dropped twice agrees to the last bit; and the step allocates nothing.
+
+**What went wrong on the way.** At first each joint was solved by itself, in turn. A row of three or more welded blocks then shook itself to pieces, however many times round. A tree of joints is now solved whole, from its tips to its root. The damper was first applied out of step with gravity, and a damped weight hung 4% too high; it now works after every push in the first half step and before every push in the second. No tolerance was changed.
+
+**Still crude**
+
+- Joints that close a ring are not part of the tree: they are taken in turn with it, and will give a little under load.
+- A motor, a stop or a spring in the middle of a long chain feels only its own two bodies at first, and settles over the ten times round.
+- Bodies joined to each other do not touch each other.
+- Joints have no friction, play or strength: nothing breaks at a joint yet.
+- A spring swinging faster than about a fifth of the steps is not refused.
+- Every size, mass, stiffness and damping in the rig is assumed.
+
 ### Damage to a planked ship
 
 `lib/timber.cap` holds how a plank bends, scores, dents and breaks. `lib/siding.cap` puts it on one side of #1219's Enterprize and works out the loads as she touches a pile or a rock. `lib/scarred.cap` draws the marks, and only that file knows about drawing.
@@ -204,7 +237,7 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 - A drum is truly round on a slope but has sixteen sides against anything else.
 - Two bodies that share a pin do not touch, nor does the ground touch what is pinned to it.
 - Friction at a bounce is worked out for one instant; real rubber grips and springs back.
-- Pins have no friction, limits or motors. Those are stage 3.
+- Pins have no friction, limits or motors: use a ball joint or a hinge for those.
 - No air.
 - A drum standing on its end rests on eight points, not a circle.
 - Friction belongs to a body or a slope, not to a pair of materials.
@@ -215,4 +248,4 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 
 ## Pictures
 
-`research/keel-physics/pictures.sh` draws 1,018 numbered PNG frames and five stills, in about an hour on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.
+`research/keel-physics/pictures.sh` draws 1,278 numbered PNG frames and five stills, in about an hour and a quarter on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.

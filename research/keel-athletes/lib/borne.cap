@@ -16,25 +16,7 @@
 // hangs (lib/fat), so that a drawn-up calf bunches and a belly follows the ground's pull. For sway, time has to pass:
 //
 //   List<Carved> l=w.lively(w.rigged_in(stance),17);     17 ms since the last; r.pulls=pulls_at(...) first, if how hard the muscles work is known
-export const int BORNE_BONES=64;export const int SIDE_BONES=27;export const int FIRST_SIDE=10;export const int OF_HEAD_=9;
-export const int IN_SHOULDER=0;export const int IN_UPPER=1;export const int IN_ELBOW=2;export const int IN_FORE=3;export const int IN_WRIST=4;export const int IN_PALM=5;export const int IN_HIP=6;export const int IN_THIGH=7;export const int IN_KNEE=8;export const int IN_SHIN=9;export const int IN_ANKLE=10;export const int IN_FOOT=11;export const int IN_FINGERS=12;
-// Arms out from the sides and legs apart, so that no part of the skin lies near another it does not belong to.
-export Stance rest_pose(){Stance p=fitting_pose();for(int s=0;s<2;s+=1){p.palm(s,(2*s-1)*20,-92,0);p.fingers(s,120,700,60);}return p;}
-// Where each bone is, for a rig body_clay has been called with. Those at a joint are left as their parent: they mean something only as moves.
-export List<At_> carriers_(Rig r){List<At_> l=new List<At_>();l.push(r.pelvis);l.push(r.waist);l.push(r.chest);for(int i=0;i<JOINTS_;i+=1){l.push(r.nape[i]);}l.push(r.head);
-    for(int i=0;i<2;i+=1){At_ u=r.upper[i];At_ f=r.fore[i];At_ d=r.hand[i];At_ t=r.thigh[i];At_ s=r.shin[i];At_ g=r.foot[i];l.push(u);l.push(u);l.push(f);l.push(f);l.push(d);l.push(d);l.push(t);l.push(t);l.push(s);l.push(s);l.push(g);l.push(g);
-        for(int q=0;q<15;q+=1){int o=(i*15+q)*2;P3 a=r.rods[o];l.push(hung_(a,one_long(less(r.rods[o+1],a)),d.x));}}
-    return l;}
-// What takes a place in one rig to the same place in another: for each bone nine numbers of a turn and three of a shift, all 1/2^20.
-export List<int> moves_between(Rig a,Rig b){List<At_> p=carriers_(a);List<At_> q=carriers_(b);List<int> m=new List<int>(BORNE_BONES*12,0);for(int i=0;i<BORNE_BONES;i+=1){turn_into_(m,i,p[i],q[i]);}
-    for(int s=0;s<2;s+=1){int o=FIRST_SIDE+s*SIDE_BONES;half_(m,o+IN_SHOULDER,2,o+IN_UPPER,p,q);half_(m,o+IN_ELBOW,o+IN_UPPER,o+IN_FORE,p,q);half_(m,o+IN_WRIST,o+IN_FORE,o+IN_PALM,p,q);half_(m,o+IN_HIP,0,o+IN_THIGH,p,q);half_(m,o+IN_KNEE,o+IN_THIGH,o+IN_SHIN,p,q);half_(m,o+IN_ANKLE,o+IN_SHIN,o+IN_FOOT,p,q);}
-    return m;}
-void turn_into_(List<int> m,int i,At_ p,At_ q){int o=i*12;m[o]=(q.x.x*p.x.x+q.y.x*p.y.x+q.z.x*p.z.x)>>20;m[o+1]=(q.x.x*p.x.y+q.y.x*p.y.y+q.z.x*p.z.y)>>20;m[o+2]=(q.x.x*p.x.z+q.y.x*p.y.z+q.z.x*p.z.z)>>20;m[o+3]=(q.x.y*p.x.x+q.y.y*p.y.x+q.z.y*p.z.x)>>20;m[o+4]=(q.x.y*p.x.y+q.y.y*p.y.y+q.z.y*p.z.y)>>20;m[o+5]=(q.x.y*p.x.z+q.y.y*p.y.z+q.z.y*p.z.z)>>20;
-    m[o+6]=(q.x.z*p.x.x+q.y.z*p.y.x+q.z.z*p.z.x)>>20;m[o+7]=(q.x.z*p.x.y+q.y.z*p.y.y+q.z.z*p.z.y)>>20;m[o+8]=(q.x.z*p.x.z+q.y.z*p.y.z+q.z.z*p.z.z)>>20;pinned_(m,o,p.o,q.o);}
-void pinned_(List<int> m,int o,P3 a,P3 b){m[o+9]=(b.x<<20)-m[o]*a.x-m[o+1]*a.y-m[o+2]*a.z;m[o+10]=(b.y<<20)-m[o+3]*a.x-m[o+4]*a.y-m[o+5]*a.z;m[o+11]=(b.z<<20)-m[o+6]*a.x-m[o+7]*a.y-m[o+8]*a.z;}
-// Half way between the turns of two bones, about the joint where the second begins.
-void half_(List<int> m,int i,int one,int two,List<At_> p,List<At_> q){int o=i*12;int a=one*12;int b=two*12;P3 x=one_long(p3(m[a]+m[b],m[a+3]+m[b+3],m[a+6]+m[b+6]));P3 y=p3(m[a+1]+m[b+1],m[a+4]+m[b+4],m[a+7]+m[b+7]);P3 z=one_long(across_both(x,y));y=across_both(z,x);
-    m[o]=x.x;m[o+3]=x.y;m[o+6]=x.z;m[o+1]=y.x;m[o+4]=y.y;m[o+7]=y.z;m[o+2]=z.x;m[o+5]=z.y;m[o+8]=z.z;pinned_(m,o,p[two].o,q[two].o);}
+// The bones themselves, and what takes one pose to another, are in lib/carriers.
 // Which bones a place on the skin follows in the rest pose, and how much.
 export struct Sharer { bool cloth;Rig r;List<int> at_;int per;int hu;int thick;int fat;List<int> all_;List<int> bone;List<int> share;
     void give(int bone,int w){self.all_[bone]=self.all_[bone]+w;}
@@ -174,7 +156,9 @@ export struct MovingPerson { Physique b;Rig rest;List<Borne_> l;Rig rig;Swaying 
     // The same, `ms` after the last time, so that what is soft lags behind and swings.
     List<Carved> lively(Rig r,int ms){self.sway.live(self.b,r,ms);return self.at_rig(r);}
     // The same, settled on the clay: seconds, not thousandths of one.
-    List<Carved> settled_at(Stance p){Rig r=self.rigged_in(p);self.rig=r;if(self.l[0].stood.len()==0){Felt q=trunk_felt_(self.b,self.rest);for(int i=0;i<self.l.len();i+=1){self.l[i].stands(q);}}Felt q=trunk_felt_(self.b,r);List<int> m=moves_between(self.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<self.l.len();i+=1){o.push(self.l[i].settled(m,q));}return o;}
+    List<Carved> settled_at(Stance p){return self.settled_rig(self.rigged_in(p));}
+    // For a rig with something in its hands: give it what is held, and then lay_fingers, before this.
+    List<Carved> settled_rig(Rig r){self.rig=r;if(self.l[0].stood.len()==0){Felt q=trunk_felt_(self.b,self.rest);for(int i=0;i<self.l.len();i+=1){self.l[i].stands(q);}}Felt q=trunk_felt_(self.b,r);List<int> m=moves_between(self.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<self.l.len();i+=1){o.push(self.l[i].settled(m,q));}return o;}
 }
 export Felt trunk_felt_(Physique b,Rig r){P3 o=r.waist.o;return felt(body_clay_(b,r,false),p3(o.x-46000,o.y-46000,o.z-46000),p3(o.x+46000,o.y+46000,o.z+46000),200);}
 bool same_shape_(Carved a,Carved b){if(a.pos.len()!=b.pos.len()||a.tri.len()!=b.tri.len()){return false;}for(int i=0;i<a.pos.len();i+=97){if(a.pos[i]!=b.pos[i]){return false;}}return true;}

@@ -7,12 +7,15 @@ int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;
 int main(){List<Tainted> a=args(2,4096,4200);if(a.len()!=2){return 2;}int tempo=whole_(a[1],200);if(tempo<30){return 2;}
     Player p=rehearsed(tempo,1000);List<Tongue_> l=new List<Tongue_>();
     for(int i=0;i<p.music.l.len();i+=1){Stroke_ o=p.music.l[i];for(int way=0;way<2;way+=1){bool have=false;for(int j=0;j<l.len();j+=1){if(l[j].button==o.button&&l[j].drawn==(way==1)){have=true;}}if(!have){l.push(new Tongue_{r:reed(button_note(o.button,way==1)),button:o.button,drawn:way==1});}}}
-    int end=p.music.ends+900;List<int> left=silence_(end);List<int> right=silence_(end);int per=STEPS/RATE_;int n=0;
+    int end=p.music.ends+900;List<int> left=silence_(end);List<int> right=silence_(end);          // the left end and the right, as they leave their pads
+    int per=STEPS/RATE_;int n=0;
     for(int t=0;t<end;t+=1){int was=p.box.push;List<int> open=new List<int>();for(int i=0;i<l.len();i+=1){open.push(opened(p.box.down[l[i].button-1]));}p.tick();
         for(int i=0;i<l.len();i+=1){Tongue_ q=l[i];int o1=opened(p.box.down[q.button-1]);int o0=open[i];int p0=was;int p1=p.box.push;if(q.drawn){p0=-p0;p1=-p1;}if(o0==0&&o1==0&&q_abs(q.r.v)<30){continue;}
             // A leather flap keeps the air from the reed that faces the other way.
-            int many=STEPS/1000;int sum=0;int k=n;int near=1200;int far=800;if(hand_of(q.button)==1){near=800;far=1200;}
-            for(int s=0;s<many;s+=1){sum+=q.r.step(p0+(p1-p0)/many*s,o0+(o1-o0)/many*s);if(s%per==per-1){int heard=sum>>2;if(q.drawn){heard=-heard;}left[k]=left[k]+heard/1000*near;right[k]=right[k]+heard/1000*far;k+=1;sum=0;}}}
+            int many=STEPS/1000;int sum=0;int k=n;List<int> out=left;if(hand_of(q.button)==1){out=right;}
+            for(int s=0;s<many;s+=1){sum+=q.r.step(p0+(p1-p0)/many*s,o0+(o1-o0)/many*s);if(s%per==per-1){int heard=sum>>2;if(q.drawn){heard=-heard;}out[k]=out[k]+heard;k+=1;sum=0;}}}
         n+=RATE_/1000;}
-    roomed(left,0);roomed(right,1);int most=1;for(int i=0;i<left.len();i+=1){most=m_max(most,m_max(m_abs(left[i]),m_abs(right[i])));}for(int i=0;i<left.len();i+=1){left[i]=left[i]*4096/most*3400;right[i]=right[i]*4096/most*3400;}
+    // Out through the pierced ends, which are a hand's length apart, into a room, to a listener two metres in front.
+    List<int> a_=left;List<int> b_=right;boxed(a_);boxed(b_);left=silence_(end);right=silence_(end);in_room(a_,p3(qn(28,10),qn(16,10),qn(8,10)),true,left,right);in_room(b_,p3(qn(30,10),qn(16,10),qn(8,10)),true,left,right);
+    int most=1;for(int i=0;i<left.len();i+=1){most=m_max(most,m_max(m_abs(left[i]),m_abs(right[i])));}for(int i=0;i<left.len();i+=1){left[i]=left[i]*4096/most*3400;right[i]=right[i]*4096/most*3400;}
     if(arg_write(0,wave16_stereo(left,right,RATE_))!=0){println("the file could not be written");return 1;}println($"{p.struck} of {p.music.l.len()} notes, {p.wrong} other buttons, {end/1000} seconds");return 0;}

@@ -101,7 +101,8 @@ export opaque struct Able { Physique at_first;int lean0;int fat0;int muscle0;Lis
     int leg_mm_(){return self.at_first.tall*self.at_first.legs/1000;}
     // Mm a second. A leg takes the same third of a second to come round whoever it belongs to, so how fast anybody runs is how hard they push and how far they go while a foot is down.
     int top_fresh(){int skill=960+self.skill(RUNNING,"running")*40/1000;int swing=whole_root_(SWING_MS*SWING_MS*self.leg_mm_()/LEG_USUAL_);return self.leg_mm_()*1050/1000*(2*self.push_down()-1000)/swing*skill/1000;}
-    int top_speed(){return self.top_fresh()*(1000-self.worn/4)/1000*(920+self.left*80/m_max(self.reserve(),1))/1000;}
+    int top_speed(){return self.top_now_(self.top_fresh(),self.reserve());}
+    int top_now_(int best,int full){return best*(1000-self.worn/4)/1000*(920+self.left*80/m_max(full,1))/1000;}
     // How hard they can set off, mm a second each second.
     int set_off(){return 7300*part_power_(self.spring_(),400)/1000;}
     // Mm the hips rise off both feet with the arms still.
@@ -115,25 +116,27 @@ export opaque struct Able { Physique at_first;int lean0;int fat0;int muscle0;Lis
     // ---- the heart and lungs
     // The speed that can be held for half an hour or so, mm a second, and the metres in hand above it.
     int holds_fresh(){int per=52;if(self.at_first.woman){per=47;}int use=per*self.lean_grams()/1000*(1000+self.engine/100)/1000*self.gift[2]/1000*1000000/self.grams();return use*1000/COST_*860/1000/60;}
-    int holds(){return self.holds_fresh()*(1000-self.worn/6)/1000;}
+    int holds(){return self.holds_now_(self.holds_fresh());}
+    int holds_now_(int steady){return steady*(1000-self.worn/6)/1000;}
     int reserve(){return 180000*part_power_(self.spring_(),500)/1000;}
     int in_hand(){return self.left;}
     int tired(){return self.worn;}
     // Runs for so long, trying so hard, from the speed they had. Gives how far they got, mm: less than they meant to if they had not the breath.
-    int runs(Effort e,int ms){int gone=0;int each=50;if(ms>120000){each=250;}for(int t=0;t<ms;t+=each){int top=self.top_speed();int want=top*e.of_/1000;int hold=self.holds();if(self.left<=0){want=m_min(want,hold);}
-            int a=self.set_off()*(top-self.going)/m_max(top,1);if(want>self.going){self.going=m_min(self.going+m_max(a,100)*each/1000,want);}else{self.going=m_max(want,self.going-each*6);}
-            gone+=self.going*each/1000;self.spends_(self.going,each);}return gone;}
-    void spends_(int v,int ms){int hold=self.holds();self.pants_(m_max(v*HOLDS_AT/m_max(hold,1)+self.short_of_()*(1000-HOLDS_AT)/CREDIT_PUFFS,self.short_of_()),ms);int over=v-hold;if(over>0){self.left=m_max(self.left-over*ms/1000,0);}else{self.breathes_(-over*1000/m_max(hold,1),ms);}
+    // What a body has when fresh does not change while it runs, and working it out is most of the work, so it is asked once.
+    int runs(Effort e,int ms){int best=self.top_fresh();int steady=self.holds_fresh();int full=self.reserve();int sets=self.set_off();int gone=0;int each=50;if(ms>120000){each=250;}for(int t=0;t<ms;t+=each){int top=self.top_now_(best,full);int want=top*e.of_/1000;int hold=self.holds_now_(steady);if(self.left<=0){want=m_min(want,hold);}
+            int a=sets*(top-self.going)/m_max(top,1);if(want>self.going){self.going=m_min(self.going+m_max(a,100)*each/1000,want);}else{self.going=m_max(want,self.going-each*6);}
+            gone+=self.going*each/1000;self.spends_(self.going,each,steady,full);}return gone;}
+    void spends_(int v,int ms,int steady,int full){int hold=self.holds_now_(steady);int owes=self.short_by_(full);self.pants_(m_max(v*HOLDS_AT/m_max(hold,1)+owes*(1000-HOLDS_AT)/CREDIT_PUFFS,owes),ms);int over=v-hold;if(over>0){self.left=m_max(self.left-over*ms/1000,0);}else{self.breathes_(-over*1000/m_max(hold,1),ms,full);}
         self.tally+=v*ms/1000*(v*1000/m_max(hold,1))/1000;while(self.tally>50000){self.tally-=50000;self.worn=m_min(self.worn+1,600);}}
     int tally;
     // What was in hand comes back the faster the easier they take it: half of it in about four minutes stood still.
-    void breathes_(int ease,int ms){int full=self.reserve();self.owed+=(full-self.left)*ease/1000*ms/360;int back=self.owed/1000;self.owed-=back*1000;self.left=m_min(self.left+back,full);}
+    void breathes_(int ease,int ms,int full){self.owed+=(full-self.left)*ease/1000*ms/360;int back=self.owed/1000;self.owed-=back*1000;self.left=m_min(self.left+back,full);}
     int owed;
-    void rests(int ms){self.going=0;for(int t=0;t<ms;t+=1000){self.breathes_(1000,m_min(1000,ms-t));self.pants_(self.short_of_(),m_min(1000,ms-t));}self.worn=m_max(self.worn-ms/60000/4,0);}
+    void rests(int ms){self.going=0;int full=self.reserve();for(int t=0;t<ms;t+=1000){self.breathes_(1000,m_min(1000,ms-t),full);self.pants_(self.short_by_(full),m_min(1000,ms-t));}self.worn=m_max(self.worn-ms/60000/4,0);}
     void fresh_(){self.left=self.reserve();self.worn=0;self.going=0;self.tally=0;self.owed=0;self.puff=0;self.puffed=0;}
     // How hard they are breathing, thousandths of the hardest they can. It follows the work by most of a minute, and what was run on credit takes them the rest of the way, and keeps it up afterwards.
     int puffing(){return self.puff;}
-    int short_of_(){int full=m_max(self.reserve(),1);return (full-self.left)*CREDIT_PUFFS/full;}
+    int short_by_(int full){return (full-self.left)*CREDIT_PUFFS/m_max(full,1);}
     void pants_(int want,int ms){self.puffed+=(m_clamp(want,0,1000)-self.puff)*ms;int by=self.puffed/PUFF_MS;self.puffed-=by*PUFF_MS;self.puff=m_clamp(self.puff+by,0,1000);}
     // All the air they can move in one breath, from right out to full, ml; and the most oxygen they can use, ml a minute.
     int vital(){Lungs l=self.lungs();return l.total-l.least;}

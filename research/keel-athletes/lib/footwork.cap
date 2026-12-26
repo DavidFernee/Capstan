@@ -90,6 +90,20 @@ export P3 hip_over_(Physique b,List<P3> q,List<int> face,int step,int s,int ms){
 export int pitch_in_(List<P3> q,List<int> face,int step,Footstep_ f,int ms){Ways_ w=ways_(q,face,step,f.from_+20);Ways_ x=ways_(q,face,step,m_min(f.to,f.from_+2000));int long_=m_max(f.to-f.from_,1);int in_=m_max(m_min(long_*(200*w.f+380*w.b+220*w.s)/1024000,160),1);int out=m_max(m_min(long_*48/100,330),1);
     if(ms-f.from_<in_&&f.from_>-3000){return lands_at_(w,f.fast)*(1024-soft_step_(ms-f.from_,0,in_))/1024;}if(f.to-ms<out){int u=(out-m_max(f.to-ms,0))*1024/out;return leaves_at_(x,f.fast)*(u*u/1024)/1024;}return 0;}
 bool in_reach_(List<P3> q,List<int> face,int step,Physique b,int s,Footstep_ f,int ms,int high){if(!under_them_(q,face,step,s,f,ms)){return false;}P3 a=turned_foot_(b,f,pitch_in_(q,face,step,f,ms));P3 h=hip_over_(b,q,face,step,s,ms);int x=a.x-h.x;int z=a.z-h.z;int y=high-a.y;int l=leg_bent_(b,9);return x*x+y*y+z*z<=l*l;}
+// Turning round on the spot, the feet go round with the hips: a step for every 45 degrees or so, and no quicker than four a second.
+int turning_steps_(List<int> face,int step,int ms,int v,int each){int most=(face.len()-1)*step;int a=m_clamp(ms-120,0,most);int c=m_clamp(ms+160,0,most);if(c-a<100){return each;}int rate=m_abs(face_in_(face,step,c)-face_in_(face,step,a))*100/(c-a);if(rate<50||v>1400){return each;}int quick=2*m_clamp(45000/rate,250,700);return m_min(each,quick+m_max(each-quick,0)*m_max(v-600,0)/800);}
+// Hips turn no further than this over a foot that is down, tenths of a degree: then it leaves, once the other is there to stand on, and comes down again the new way round.
+const int OVER_A_FOOT=450;const int AT_THE_MOST=700;
+bool stands_on_(List<Footstep_> l,int ms){for(int k=0;k<l.len();k+=1){if(l[k].from_+40<=ms&&l[k].to>=ms+90){return true;}}return false;}
+void feet_follow_(Tread t,Physique b){int last=(t.path.len()-1)*t.step;for(int s=0;s<2;s+=1){List<Footstep_> l=new List<Footstep_>();List<Footstep_> was=t.feet[s];for(int k=0;k<was.len();k+=1){Footstep_ f=was[k];l.push(f);if(k==0||k+1>=was.len()){continue;}int leaves=-1;int out=1-2*s;
+            for(int ms=m_max(f.from_+60,0);ms<m_min(f.to,last)&&leaves<0;ms+=BIT_){int over=m_abs(face_in_(t.face,t.step,ms)+out*70-f.yaw);if(over>AT_THE_MOST||(over>OVER_A_FOOT&&stands_on_(t.feet[1-s],ms))){leaves=ms;}}
+            if(leaves<0){continue;}int till=f.to;int next=was[k+1].from_;f.to=leaves;int v=long_flat_(speed_at_(t.path,t.step,leaves));f.fast=v;int away=m_clamp(230-v/20,120,230);int lands=leaves+away;int ends=m_min(m_max(till,next-150),next-110);if(ends-lands>=110){Footstep_ g=put_down_(t.path,t.face,t.step,b,s,lands,v,500);g.to=ends;g.fast=v;l.push(g);}}t.feet[s]=l;}}
+// How far a foot is short of keeping to its own side of the other, mm, when they are so far apart to its side and before or behind it. Going by at a stride's length they may be in one line; beside each other they may not.
+export int crowds_(int apart,int on){return m_max(125*m_clamp(300-m_abs(on),0,220)/220-apart,0);}
+// A foot is not put down across the one that is standing.
+void uncrossed_(Tread t,Physique b){int i=1;int j=1;while(i<t.feet[0].len()||j<t.feet[1].len()){int s=0;if(i>=t.feet[0].len()||(j<t.feet[1].len()&&t.feet[1][j].from_<t.feet[0][i].from_)){s=1;}int k=i;if(s==1){k=j;j+=1;}else{i+=1;}Footstep_ f=t.feet[s][k];List<Footstep_> o=t.feet[1-s];int out=1-2*s;
+        for(int e=0;e<o.len();e+=1){Footstep_ g=o[e];if(g.from_>f.from_||g.to<f.from_+30){continue;}int yaw=face_in_(t.face,t.step,m_max(m_min(m_min(g.to,f.to),f.from_+400),0));int x=f.at_.x-g.at_.x;int z=f.at_.z-g.at_.z;int si=tenths_sine_(yaw)>>10;int co=tenths_cosine_(yaw)>>10;int by=crowds_(out*(x*co-z*si)/1024,(x*si+z*co)/1024);if(by>0){f.at_=to_her_side_(f.at_,yaw,out*by,0);}}
+        t.feet[s][k]=f;}}
 const int BIT_=10;const int BEFORE_=1600;
 export Tread treads(List<P3> q,List<int> face,int step,Physique b,int which){int n=q.len();Tread t=new Tread{path:q,face:face,step:step,feet:new List<List<Footstep_>>(),phase:new List<int>(),fast:new List<int>(),high:new List<int>(),push:new List<P3>()};t.feet.push(new List<Footstep_>());t.feet.push(new List<Footstep_>());int last=(n-1)*step;
     int phase=((which*389)&1023)*1024;int whole=1<<20;int apart=whole/2;List<bool> down=new List<bool>(2,false);List<bool> up=new List<bool>(2,false);List<int> was=new List<int>(2,0);for(int s=0;s<2;s+=1){t.feet[s].push(put_down_(q,face,step,b,s,-BEFORE_-600,long_flat_(speed_at_(q,step,0)),700));t.feet[s][0].to=-BEFORE_-50;}
@@ -99,7 +113,7 @@ export Tread treads(List<P3> q,List<int> face,int step,Physique b,int which){int
         // Standing with both feet down where they belong, they stay.
         bool stays=false;if(v<220&&down[0]&&down[1]){stays=true;P3 here=path_at_(q,step,ms);for(int s=0;s<2;s+=1){Footstep_ f=t.feet[s][t.feet[s].len()-1];P3 home=to_her_side_(here,yaw,(1-2*s)*APART_F_[0]*b.tall/1750,-35*b.tall/1750);P3 off=p3(f.at_.x-home.x,0,f.at_.z-home.z);if(long_flat_(off)>130||m_abs(f.yaw-(1-2*s)*70-yaw)>280){stays=false;}}}
         // Setting off or stopping, the steps are shorter and quicker: by a quarter at the hardest.
-        int each=2*by_ways_(w,STEP_F_,STEP_B_,STEP_S_,v)*(1000-m_min(long_flat_(push_at_(q,step,ms))*45/1000,250))/1000;if(!stays){phase+=whole/each*BIT_;}int part_down=m_min(by_ways_(w,DOWN_F_,DOWN_B_,DOWN_S_,v)*down_longer_(q,step,ms)/1000*1024/each*1024,whole*8/10);
+        int each=turning_steps_(face,step,ms,v,2*by_ways_(w,STEP_F_,STEP_B_,STEP_S_,v)*(1000-m_min(long_flat_(push_at_(q,step,ms))*45/1000,250))/1000);if(!stays){phase+=whole/each*BIT_;}int part_down=m_min(m_min(by_ways_(w,DOWN_F_,DOWN_B_,DOWN_S_,v)*down_longer_(q,step,ms)/1000,each*80/100)*1024/each*1024,whole*8/10);
         for(int s=0;s<2;s+=1){int part=(phase+s*(whole-apart))%whole;bool is_=part<part_down;if(down[s]&&!stays&&part<whole/each*BIT_+1&&t.feet[s][t.feet[s].len()-1].from_<ms-100){is_=false;}
             // Slowing down, a foot stays down for more of a stride: one that has just left does not come back for that. It lands when its turn comes round.
             if(part<was[s]){up[s]=false;}was[s]=part;if(up[s]){is_=false;}
@@ -107,7 +121,7 @@ export Tread treads(List<P3> q,List<int> face,int step,Physique b,int which){int
             if(!is_&&down[s]){up[s]=true;Footstep_ f=t.feet[s][t.feet[s].len()-1];f.to=m_max(ms-BIT_/2,f.from_+BIT_);f.fast=v;t.feet[s][t.feet[s].len()-1]=f;}down[s]=is_;}
         if(ms>=0&&ms<=last&&ms%step==0){t.phase.push((phase%whole)/1024);t.fast.push(v);t.push.push(push_at_(q,step,ms));}}
     for(int s=0;s<2;s+=1){t.feet[s].push(put_down_(q,face,step,b,s,last+BEFORE_+300,0,700));for(int k=0;k<t.feet[s].len()-1;k+=1){if(t.feet[s][k].to>t.feet[s][k+1].from_){t.feet[s][k].to=t.feet[s][k+1].from_-100;}}}
-    t.path=swayed_(b,t);q=t.path;
+    for(int go=0;go<4;go+=1){feet_follow_(t,b);}uncrossed_(t,b);t.path=swayed_(b,t);q=t.path;
     // Nobody is dragged down by a foot left behind: it leaves before the hips would have to sink below seven eighths of where they stand.
     int low=leg_bent_(b,0)*88/100+b.tall*46*PER_MM/1000;for(int s=0;s<2;s+=1){for(int k=1;k<t.feet[s].len()-1;k+=1){Footstep_ f=t.feet[s][k];int mid=(f.from_+m_min(f.to,f.from_+480))/2;while(f.to>f.from_+90&&f.to>mid+30&&!in_reach_(q,face,step,b,s,f,f.to,low)){f.to=f.to-BIT_;}while(f.from_<f.to-90&&f.from_<mid-30&&!in_reach_(q,face,step,b,s,f,f.from_,low)){f.from_=f.from_+BIT_;}t.feet[s][k]=f;}}
     t.high=hips_high_(b,t);
@@ -132,7 +146,8 @@ export List<int> hips_high_(Physique b,Tread t){List<P3> q=t.path;List<int> face
         P3 a=push_at_(q,step,mid);int brake=m_clamp(long_flat_(a)/1000,0,6);P3 gone_=speed_at_(q,step,mid);bool slows=v>600&&((a.x*gone_.x+a.z*gone_.z)/v<0-900||m_abs(a.x*gone_.z-a.z*gone_.x)/v>3500);
         int most=leg_bent_(b,14+(SIDE_BEND_-14)*w.s/1024*m_min(v,1000)/1000)+sole;int long_=m_max(off-f.from_,1);
         for(int ms=f.from_;ms<=off;ms+=20){int u=(ms-f.from_)*1024/long_;int bend=15+brake;if(slows){bend=15+brake*3;}if(ms<=f.from_+20){bend=14+brake*3;}bend=(bend*(1024-w.b)+(12-3*u/1024+brake)*w.b)/1024;P3 k=turned_foot_(b,f,pitch_in_(q,face,step,f,ms));P3 h=hip_over_(b,q,face,step,s,ms);int x=h.x-k.x;int z=h.z-k.z;int r=leg_bent_(b,bend);int y=k.y+whole_root_(m_max(r*r-x*x-z*z,r*r/4));int sag=(dip*(turn_sine_(m_clamp((ms-f.from_)*32768/d,0,32768))>>10))>>10;most=m_min(most,y+sag);}
-        int vault=0;if(v<2300&&v>200){vault=26*PER_MM*m_min(v,1400)/1400*m_min(2300-v,500)/500*(1024-w.s)/1024;}l.push(new Catch_{on:f.from_,off:off,next:next,level:most,dip:dip,vault:vault,s:s,foot:f});}
+        int vault=0;if(v<2300&&v>200){vault=26*PER_MM*m_min(v,1400)/1400*m_min(2300-v,500)/500*(1024-w.s)/1024;}int until=off;if(l.len()>0){until=m_max(until,l[l.len()-1].off);}        // the other foot may still be down when this one leaves: nobody falls then
+        l.push(new Catch_{on:f.from_,off:until,next:next,level:most,dip:dip,vault:vault,s:s,foot:f});}
     List<int> high=new List<int>();int i=0;for(int j=0;j<q.len();j+=1){int ms=j*step;while(i+1<l.len()&&l[i+1].on<=ms){i+=1;}Catch_ c=l[i];int next=c.level;if(i+1<l.len()){next=l[i+1].level;}int y=c.level;
         if(c.next-c.off>=20){if(ms>c.off){int u=ms-c.off;int all_=c.next-c.off;y=c.level+(next-c.level)*soft_step_(ms,c.off,c.next)/1024+G_*PER_MM/1000*u/1000*(all_-u)/2;}}else{y=c.level+(next-c.level)*soft_step_(ms,c.on,c.next)/1024;}
         int d=m_max(m_min(c.off,c.next)-c.on,1);if(ms<=c.on+d){int in_=turn_sine_(m_clamp((ms-c.on)*32768/d,0,32768))>>10;y+=((c.vault-c.dip)*in_)>>10;}int walk=walks_(t,ms);if(walk>0){y+=(walkers_hips_(b,t,c,ms)-y)*walk/1024;}high.push(y);}
@@ -179,8 +194,11 @@ export void leg_to_(Physique b,Stance p,int s,P3 to,P3 pole){Rig r=boned(b,p);P3
     p.thigh(s,thigh.x,thigh.y,thigh.z);p.shin(s,shin.x,shin.y,shin.z);p.knee(s,w.x,w.y,w.z);hips_to_(b,p,r.pelvis.o.y);}
 export void hips_to_(Physique b,Stance p,int y){p.on=-1;p.up=p.up+(y-boned(b,p).pelvis.o.y)/PER_MM;}
 export Footstep_ footprint_(Tread t,int s,int ms){List<Footstep_> l=t.feet[s];int k=0;while(k+1<l.len()&&l[k+1].from_<=ms){k+=1;}return l[k];}
+// A foot in the air goes round the leg they stand on.
+export void keeps_clear_(List<Lifted_> l,int face){int si=tenths_sine_(face)>>10;int co=tenths_cosine_(face)>>10;int x=(l[0].at_.x-l[1].at_.x)/PER_MM;int z=(l[0].at_.z-l[1].at_.z)/PER_MM;int by=crowds_((x*co-z*si)/1024,(x*si+z*co)/1024);if(by<=0){return;}int one=by;int two=0;if(l[0].down&&l[1].down){return;}if(l[0].down){one=0;two=by;}else if(!l[1].down){one=by/2;two=by/2;}
+    l[0].at_=to_her_side_(l[0].at_,face,one*PER_MM,0);l[1].at_=to_her_side_(l[1].at_,face,-two*PER_MM,0);}
 export void steps_in(Physique b,Tread t,int i,Stance p,int near){int v=t.fast[i];int low=t.high[i]*(1000-m_max(1400-v,0)*near/1024*70/1400)/1000;List<Lifted_> f=new List<Lifted_>();
-    for(int s=0;s<2;s+=1){f.push(foot_at_(b,t,s,i*t.step));}
+    for(int s=0;s<2;s+=1){f.push(foot_at_(b,t,s,i*t.step));}keeps_clear_(f,t.face[i]);
     hips_to_(b,p,low);Rig r=boned(b,p);int long_=(r.leg+r.shank)*996/1000;
     // Leaning tips the pelvis, which takes a hip a little further from its foot: the hips give by as much.
     int sink=0;for(int s=0;s<2;s+=1){if(f[s].down){P3 h=r.thigh[s].o;P3 c=f[s].at_;int x=h.x-c.x;int z=h.z-c.z;sink=m_max(sink,h.y-c.y-whole_root_(m_max(long_*long_-x*x-z*z,long_*long_/4)));}}

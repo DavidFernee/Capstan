@@ -27,3 +27,4 @@
   stop, and a foot that is stood on stays where it is. What comes back is sealed, so a game that draws only that cannot draw the impossible.
   A change of direction is now a movement by itself (`cut_at`), at any angle up to right round and any speed, off the outside foot, which
   is down longer the sharper the turn, as measured. Legs keep to their own side as somebody turns.
+- Keel athletes: a foot whose heel goes over its toes, as before a kick, no longer turns its sole up, and somebody who is moved takes their finger bones with them. Both were found by the soccer and gymnastics work.
