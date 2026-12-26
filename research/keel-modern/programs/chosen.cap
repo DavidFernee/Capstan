@@ -1,0 +1,16 @@
+// Reads through ten thousand outfits that lib/outfit chooses, without sewing any.     chosen
+// Requires that the same number always gives the same clothes, that everybody is covered from the neck to the hips and has close shorts or more below, that warm days have no coats, beanies or
+// scarves and cold ones no bare legs but under a skirt, that a crowd of twenty-four does not repeat itself, and that about one in three comes in a team's colours.
+string cut_(Pattern p){int k=0;if(p.kind==Kind.Legs){k=1;}if(p.kind==Kind.Skirt){k=2;}if(p.kind==Kind.Dress){k=3;}return $"{k} {p.ease} {p.sleeve} {p.hem} {p.leg} {p.loose} {p.flare}";}
+string all_of_(Outfit o){string s=$"{cut_(o.top)}/{o.top_cloth} {o.top_style}/{cut_(o.low)}/{o.low_cloth} {o.low_style}/{o.outer} {o.outer_style} {o.open}/{o.scarf} {o.hat} {o.set} {o.swap}";if(o.skirted){s=$"{s}/{cut_(o.skirt)}";}return s;}
+// What is seen from across a stadium: the colours, and which garments they are.
+string far_off_(Outfit o){int legs=o.low.leg/250;int skirt=0;if(o.skirted){skirt=1;}return $"{o.set%16} {o.swap} {o.top_cloth} {o.outer} {legs} {skirt}";}
+int main(){int bad=0;int twice=0;int bare=0;int hot=0;int cold=0;int teams=0;int cold_days=0;int all_=0;
+    for(int i=0;i<10000;i+=1){int n=i%5001;bool woman=(i/5)%2==1;int age=18+i%67;int w=i%11*100;Outfit o=outfit(n,woman,age,w);all_+=1;if(all_of_(o)!=all_of_(outfit(n,woman,age,w))){twice+=1;}
+        if(o.top.hem>0||o.top.ease<4||o.low.kind!=Kind.Legs||o.low.leg<190||(o.skirted&&o.skirt.leg<400)){bare+=1;}
+        if(w>=900&&(o.outer==PUFFER||o.outer==COAT||o.hat>=0||o.scarf>=0)){hot+=1;}if(w<=200&&!o.skirted&&o.low.leg<600){cold+=1;}if(w<=200){cold_days+=1;if(o.team){teams+=1;}}}
+    println($"{all_} outfits: {twice} changed when asked for again, {bare} leave somebody uncovered, {hot} too warm for a hot day, {cold} with bare legs in the cold");if(twice+bare+hot+cold>0){bad=1;println("FAIL: outfits");}
+    int part=teams*100/m_max(cold_days,1);println($"{part} in 100 in a team's colours on a cold day");if(part<28||part>39){bad=1;println("FAIL: teams");}
+    for(int day=0;day<2;day+=1){int w=300;if(day==1){w=800;}List<string> seen=new List<string>();int same=0;for(int i=0;i<24;i+=1){int k=i%12;bool woman=k==1||k==3||k==6||k==8||k==11;string s=far_off_(outfit(900+i*50,woman,18+i*13%60,w));bool had=false;for(int j=0;j<seen.len();j+=1){if(seen[j]==s){had=true;}}if(had){same+=1;}else{seen.push(s);}}
+        println($"a crowd of 24, warmth {w}: {seen.len()} look different from far off");if(same>2){bad=1;println("FAIL: they repeat");}}
+    if(bad==0){println("PASS");}return bad;}

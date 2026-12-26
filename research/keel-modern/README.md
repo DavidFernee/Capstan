@@ -1,8 +1,8 @@
 # Keel modern
 
-Contemporary clothes for Keel's people, beginning with a shirt that buttons down the front and a sailing jacket. Research, written in Capstan.
+Contemporary clothes for Keel's people: a shirt that buttons down the front, a sailing jacket, and a library of outfits that Keel's crowds are dressed from. Research, written in Capstan.
 
-David asked, on 26 December 2026, to see shirts worn open "with all different button combinations", and sailing jackets that take the rain as cloth would.
+David asked, on 26 December 2026, to see shirts worn open "with all different button combinations", and sailing jackets that take the rain as cloth would, and "some more interesting outfits" for the crowds: "you can start the modern fashion library. And that's where all of the outfits will come from."
 
 ## What is here
 
@@ -13,10 +13,19 @@ David asked, on 26 December 2026, to see shirts worn open "with all different bu
 | `lib/cottons.cap` | What poplin, chambray, oxford, a coated shell, a button and a drop of water look like, dry and wet |
 | `lib/drops.cap` | Drops standing on a coated shell |
 | `lib/fewer.cap` | The same hung cloth in far fewer corners, for a game or a phone |
+| `lib/wardrobe.cap` | Patterns, made to measure: tops, trousers and shorts, skirts, dresses, scarves, beanies |
+| `lib/fabrics.cap` | What jersey, knitting, fleece, denim, cord, flannel, prints, quilting, wool and drill look like |
+| `lib/outfit.cap` | Who wears what: a whole outfit from a number, an age and the weather |
+| `lib/packed.cap` | An outfit in few corners, each sharing the movement of up to four bones, written to a file |
+| `lib/unpacked.cap` | Reads that file. Needs nothing else here, so a stadium's program can use it |
 | `programs/photo.cap` | Photographs of somebody in a shirt or jacket, once for each way of doing it up |
 | `programs/checks.cap` | Hangs one and measures it |
 | `programs/hang.cap` | A quick look at the cloth on a plain clay figure, to work by; a woman's is drawn without the figure |
 | `programs/handed.cap` | Jackets for Enterprize's crew, written down for the ship's own program |
+| `programs/rack.cap` | Outfits as they hang on somebody, with nobody drawn in them |
+| `programs/worn.cap` | Somebody in one of them |
+| `programs/packed.cap` | Writes an outfit down for a crowd |
+| `programs/seated.cap` | Checks a written outfit in eight of the crowd's own positions |
 
 The people, their hair, their jeans and the camera are those of `research/keel-athletes`, used as they are, so an improvement there arrives here by itself.
 One line is added to its `kit_look` as it is read (`sources.sh`), which sends cloths numbered 40 or more to `lib/cottons.cap`.
@@ -28,6 +37,15 @@ be asked for. Where buttons are missing a hand draws the fronts apart for three 
 stiffness of the bands and collar do the rest.
 
 FIGURES
+
+## Outfits
+
+`outfit(n,woman,age,warmth)` always gives the same clothes for the same four. The number picks one of sixteen sets of colours that go together, then what is worn next the skin, below, over it, and round
+the neck and on the head. `warmth` runs from 0, a cold wet night, to 1000, a hot day. About one in three comes in a team's colours, which the crowd gives; the teams are invented.
+How often anybody wears anything is supposed, not measured.
+
+For a crowd, an outfit is made once to somebody's own measurements and written down in 20,000 corners or fewer, about a megabyte. The crowd's program moves it with the same bones as the body beneath, so
+it costs no cloth simulation there. That is also its limit: the cloth does not swing or settle again when somebody sits, and it is stretched below the arms when they are raised.
 
 ## Rain
 
