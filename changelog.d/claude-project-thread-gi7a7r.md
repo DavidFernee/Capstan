@@ -21,3 +21,5 @@
   Fielders come round and throw in overarm with the shared throw, the ball leaving the fingers at the speed their own arm has.
   Whoever is nearest runs to the stumps, takes the throw and sweeps the bails off with the ball, or the fielder throws at the stumps
   when nobody can be there in time.
+  Batters sometimes drive over the top, and no longer time every ball almost perfectly, so balls go up to be caught. Fielders back
+  away, step across or turn and run under a high ball with their eyes on it, and take it in both hands, or one at full stretch.

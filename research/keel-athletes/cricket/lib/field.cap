@@ -18,6 +18,7 @@ export const int GLOVES_GIVE=2;                                            // ho
 export const int SURE=300;export const int MISJUDGES=250;                            // ms in hand that batters want; and how far out their reckoning is, one time in three
 export const int TIDY=1200;                                                  // mm a throw may be wide of the stumps and still be brought back to them in time
 export const int SOFT_HANDS=80;                                               // mm of the ball's own way over which hands can close on it
+export const int HELD_AT=1400;const int SHORT_IS=3;const int AT_A_STRETCH=300;          // mm above the grass that a catch is most easily taken, in front of the chest; how many mm above or below that are as bad as one mm too far away; and how far they can be from it before it is one at a stretch
 export struct Path_ { List<P3> at_;int bounced;int over;bool six; }          // every STEP ms, mm; when it first touched the ground, and when it crossed the rope, ms, or -1
 // Somebody at the stumps for a throw: who, where they stand to take it, a place they go round by, so as not to run through the stumps, and when they are there.
 export struct Taker_ { int who;P3 spot;P3 by;P3 way;int there;int takes;int breaks; }
@@ -50,6 +51,10 @@ export struct Field_ { List<Able> side;List<P3> stood;Able facing;Able other;int
         return r;}
     // The first moment somebody can have hands on it: straight to a place on its way, there in time.
     int first_to(int who,Path_ p,List<int> d,int from,int saw){for(int i=from/STEP+1;i<p.at_.len();i+=1){int t=i*STEP;if(p.over>=0&&t>=p.over){return -1;}P3 q=p.at_[i];if(q.y>HIGH_MM){continue;}int run=m_max(level_(q,self.stood[who])-REACH_MM,0);int can=0;if(t>saw){can=d[(t-saw)/STEP];}if(can>=run){return t;}}return -1;}
+    // Where to take a catch: of all the places on its way that they can get to before it lands, from the first on, the easiest: in front of the chest, and with their feet there already.
+    int takes_at(int who,Path_ p,List<int> d,int first,int saw){int best=first;int least=1<<30;for(int i=first/STEP;i<p.at_.len();i+=1){int t=i*STEP;if(p.bounced>=0&&t>=p.bounced){break;}if(p.over>=0&&t>=p.over){break;}P3 q=p.at_[i];int off=self.short_of(who,q,d,t-saw);if(q.y>HIGH_MM||off>REACH_MM){continue;}int bad=off*SHORT_IS+m_abs(q.y-HELD_AT);if(bad<least){least=bad;best=t;}}return best;}
+    // How far they still are from the ball when they have had so long to run to it, mm.
+    int short_of(int who,P3 q,List<int> d,int ms){int can=0;if(ms>0){can=d[m_min(ms/STEP,d.len()-1)];}return m_max(level_(q,self.stood[who])-can,0);}
     Play_ plays(Ball off,int seed){return self.play_(off,seed,true);}
     // The ball has gone past the bat and the stumps: the keeper is there for it, and if not, there are byes. Nobody can be caught.
     Play_ goes_past(Ball off,int seed){return self.play_(off,seed,false);}
@@ -60,7 +65,7 @@ export struct Field_ { List<Able> side;List<P3> stood;Able facing;Able other;int
         r.met_at=p.at_[r.met_ms/STEP];Able f=self.side[r.who];
         // In the air: a catch, if the hands close at the right time in the right place.
         if(!hit&&r.who==KEEPER){int k=m_max(r.met_ms/STEP,1);int v=m_max(far_apart(p.at_[k-1],r.met_at)*1000/STEP,1000);r.dropped=!closes_on(f,v,level_(r.met_at,self.stood[KEEPER])>REACH_MM,GLOVES_GIVE,seed);}
-        else if(hit&&(p.bounced<0||p.bounced>r.met_ms)){int k=m_max(r.met_ms/STEP,1);P3 a=p.at_[k-1];int v=m_max(far_apart(a,r.met_at)*1000/STEP,1000);int run=level_(r.met_at,self.stood[r.who]);if(holds_on(f,v,run>REACH_MM,seed)){r.score=wicket_to(CAUGHT);return r;}r.dropped=true;}
+        else if(hit&&(p.bounced<0||p.bounced>r.met_ms)){r.met_ms=self.takes_at(r.who,p,legs[r.who],r.met_ms,SEES);r.met_at=p.at_[r.met_ms/STEP];int k=m_max(r.met_ms/STEP,1);P3 a=p.at_[k-1];int v=m_max(far_apart(a,r.met_at)*1000/STEP,1000);if(holds_on(f,v,self.short_of(r.who,r.met_at,legs[r.who],r.met_ms-SEES)>AT_A_STRETCH,seed)){r.score=wicket_to(CAUGHT);int _ran=f.runs(flat_out(),m_max(r.met_ms-SEES,0));return r;}r.dropped=true;}
         // Then the throw, to whichever end is nearer.
         P3 bat_end=p3(0,700,0);P3 bowl_end=p3(0,700,-PITCH_MM);P3 to=bat_end;if(level_(r.met_at,bowl_end)<level_(r.met_at,bat_end)){to=bowl_end;r.end=1;}int far=level_(r.met_at,to);int far_=0;P3 from_=to;int spilt=0;if(r.dropped){spilt=1200;}
         if(far<4000){r.back_ms=r.met_ms+(GATHERS+spilt)*2/3+far/5;}else{List<int> d=legs[r.who];int i=m_clamp((r.met_ms-SEES)/STEP,1,d.len()-1);Turning_ u=turning(self.stood[r.who],r.met_at,r.met_ms-SEES,(d[i]-d[i-1])*1000/STEP,to);r.leaves_ms=r.met_ms+spilt+u.ms;r.steps=u.steps;far=level_(u.from,to);int quick=f.best(THROWING,"a throw in",0,1)*85/100;r.quick=quick;far_=far;from_=u.from;}

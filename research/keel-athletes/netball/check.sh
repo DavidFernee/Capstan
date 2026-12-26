@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds Keel netball with the native Capstan compiler (two that only draw go through C) and runs what can be measured, side by side.
+# Builds Keel netball with the native Capstan compiler (three that only draw go through C) and runs what can be measured, side by side.
 #   research/keel-athletes/netball/check.sh          after `make native`, from anywhere
 set -eu
 cd "$(dirname "$0")/../../.."; N=research/keel-athletes/netball; mkdir -p "$N/build"
@@ -20,7 +20,7 @@ make_ drilled $DRILLED
 make_ possible_drills $JUDGED
 make_ whistle $WHISTLED
 make_ acted $TAPED
-make_ skin $SKINNED
+big_ skin $SKINNED
 make_ strip $SKETCH
 make_ play_strip $PLAYED
 big_ figure $CAST

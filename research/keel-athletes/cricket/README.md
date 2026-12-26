@@ -29,6 +29,9 @@ run what they can. The players are invented.
 - `lib/receiving.cap`: somebody at the stumps for a throw. `lib/field.cap` sends whoever can be there soonest (the keeper, the bowler or a slip), round the wicket and never through it.
   They run in, brake, turn to the throw, take it in both hands a stride behind the stumps, wherever it comes, and sweep the ball through the bails; from the touch on, the
   bails are `lib/wicket.cap`'s to work out. A throw goes over the bails to them. When nobody can be there in time, a fielder near enough throws at the stumps instead.
+- `lib/catching.cap`: somebody under a ball in the air: a few steps in, sideways or back, or, if it is further, turned and running with the eyes on it, by the
+  athletes' shared footwork (`lib/footwork.cap`, `lib/bearing.cap`). They stop in time if they can, get the hands to it early, and draw them in with it: at the chest, over the
+  head, down by the shins, over a shoulder or in one hand at full stretch. The arms go round the legs and trunk, never through them. A dropped ball falls off the hands.
 - `lib/running.cap`: the batters between the wickets: out of the stroke, the bat in the right hand, down at the far crease to ground it, and round again for another. They run the same way, keeping to their place between the wickets step by step; a planted foot moves 4 mm in a hundredth of a second at most.
 - `lib/keeping.cap`: the keeper: down as the ball is bowled, up as it pitches, a step across, both gloves round it and drawn back with it. A ball they cannot reach runs on for byes.
 - `lib/laws.cap`: what each ball means: runs, extras, overs, who faces, who may bowl, ways of being out, who won, and leg before, for which the ball's own
@@ -43,9 +46,12 @@ run what they can. The players are invented.
 A batter defends with soft hands: the bat gets there early and is already drawing back, so a fast ball drops at about 5 m/s off the front foot and 8 off the back.
 
 A batter goes to where the ball was going as it landed, and has no time to follow what the seam then does, so a ball that seams finds the edge far oftener than one that does not.
-Left to it for 80 overs, with a bowler who plans, these batters score at about three an over, as in Tests, but lose a wicket for every 14 runs or so, which is about twice as often.
+Left to it for 320 overs, with a bowler who plans, these batters score at about four an over and lose a wicket for every 18 runs or so, still far more often than in Tests.
 
-Not here yet: a taker who moves for a throw that comes wide, throws after a dropped catch or of less than 4 m, left-handed throwers, a second bowler with other habits, a captain who moves the field, a keeper who dives or stands up to the stumps, and other strokes than these four and a push for one. Nothing but the far stumps and the fielders who go for it is in the ball's way.
+Batters who mean to score sometimes drive over the top, nearly as hard as they can, and nobody times a ball perfectly: that is what puts balls in the air to be caught.
+Out leg before is still far too common beside being caught: SOURCES.md has the count.
+
+Not here yet: a catch dived for, a taker who moves for a throw that comes wide, throws after a dropped catch or of less than 4 m, left-handed throwers, a second bowler with other habits, a captain who moves the field, a keeper who dives or stands up to the stumps, and other strokes than these five and a push for one. Nothing but the far stumps and the fielders who go for it is in the ball's way.
 A batter's best bat speed comes from `training/`, and is about a third above what has been measured in good hitters, so these strokes are played at 65 parts in a hundred of the most they can do.
 Scoring leaves out retiring, five-run penalties, short runs, declaring and following on. In the clean-bowled film the ball's speed, 40 m/s, is set by hand; everywhere else it comes from the bowler.
 Grounds come from the stadiums' own work.
