@@ -25,7 +25,7 @@ What a soccer player does with the ball that no other sport here does, and two i
 
 ## A game to play
 
-`web/` is a page on which two sides of eleven play four-minute halves at Hindmarsh, with a person steering one side, or watching. The whole game is Capstan, compiled to WebAssembly; `web/page.js` passes on what is pressed and draws what it is told.
+`web/` is a page on which two sides of eleven play at Hindmarsh, two, four or ten minutes a half, with a person steering one side, or watching; and where the players are sent round eight training drills, timed, at full speed or slowly. The whole game is Capstan, compiled to WebAssembly; `web/page.js` passes on what is pressed and draws what it is told.
 
 | Part | What it does |
 | --- | --- |
@@ -33,15 +33,26 @@ What a soccer player does with the ball that no other sport here does, and two i
 | `game/nets.cap` | Two nets of 585 knots, that hang, and give when a ball goes in |
 | `game/play.cap`, `game/minds.cap` | The rules that are kept, and what each player decides. Fouls, throw-ins, corners, goal kicks, free kicks, penalties; no offside whistle, cards or added time. A ball that goes out is fetched, or a spare is taken |
 | `game/acting.cap` | Everybody's bones, fifty times a second, from `strides.cap`: feet that stay where they are planted, hips turned toward the run, eyes on the ball |
+| `game/drills.cap` | There and back, the T-test, the Illinois run from face down, a box, a weave, a passing square, shooting and jockeying, round witches hats |
 | `web/make.sh OUT` | Makes the page from the shared bodies as they are now |
 
-Nobody runs faster than her own best (`game/abilities.cap`, from `squad.cap`), and tired legs run slower. How a player thinks, how a net gives and how somebody falls are supposed, and set by eye.
+Nobody runs faster than her own best (`game/abilities.cap`, from `squad.cap`), and tired legs run slower. What she has just done sets how hard she breathes: the chest and belly rise and fall, and when she stops spent she puts her hands on her knees. Every pose in `strides.cap` goes through [`lib/doable`](../lib/doable.cap), so none asks more than a joint can do. How a player thinks, how a net gives and how somebody falls are supposed, and set by eye.
 
-`check.sh game` holds it to: the ball agreeing with keel-sport's, never gaining, and staying in the net; the net settling back to within 140 mm; six matches with believable numbers of shots and goals; planted feet that hold; no hips that jump.
+### What the drills showed
+
+| Drill | Here | Measured in amateur women (PMC5384069) |
+| --- | --- | --- |
+| T-test | 11.3 to 11.5 s | 12.2 s |
+| Illinois run | 18.1 to 18.2 s | 19.1 s |
+| Backwards | 69 hundredths of forwards | about 70 |
+
+Running the players round hats found what matches had hidden: they ran backwards as fast as forwards, slid round corners, took the hats of the Illinois run too fast and swung wide, got up without their hands, and turned the kicking foot upside down for a moment in every shot. Those are mended.
+
+`check.sh game` holds it to: the ball agreeing with keel-sport's, never gaining, and staying in the net; the net settling back to within 140 mm; six matches with believable numbers of shots and goals; the drills' times above, and nobody running over a hat; planted feet that hold; no hips that jump.
 
 ## Limits
 
-- **The page's players are drawn from afar only.** The finer bodies (`near*.bin`) are used if they are there.
+- The nearest bodies are simplified to about 40,000 triangles, and it shows in faces and sleeves close to.
 - In the game there is no referee to see or hear, and no sound at all. Hands do not close round the ball. A person who steers perfectly beats the other side easily.
 
 - **A move plays at the speed it was written, whoever does it.** What training makes somebody able to do (`training/doing`) is not asked yet.
