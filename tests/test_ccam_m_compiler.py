@@ -14,7 +14,7 @@ and builds the driver tools/ccam_m_eval.cap with that validator. This checks:
 3. The exemption belongs to that program alone: a validator without the pin refuses it, and the validator with the pin
    refuses the compiler with one more function.
 
-A run holds 1.4 GiB, and one that writes native code 5 GiB.
+A run holds 1.4 GiB, and one that writes native code 2.5 GB.
 
 Run: python3 -I tests/test_ccam_m_compiler.py (after make ccam-compiler).
 """

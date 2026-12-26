@@ -1563,6 +1563,7 @@ def b_host_temp_directory():
 def b_host_close(h):
     if h is None: return
     if isinstance(h, _Env): h.closed = True; return
+    if isinstance(h, _StandardOutput): h.status = -2; return   # INVALID_CAPABILITY from here on, as in the runtimes
     if not isinstance(h, _Dir): _panic("host handle of the wrong kind", "CWE-843")
     if h.fd >= 0:
         try: os.close(h.fd)

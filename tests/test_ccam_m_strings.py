@@ -88,7 +88,8 @@ MUTANTS = [
 
 GATED = [
     ("the clock", 'int main() { if (let c = host_clock()) { return 1; } return 0; }\n', "gated: the builtin host_clock"),
-    ("the network", 'int main() { if (let n = host_udp()) { return 1; } return 0; }\n', "gated: the builtin host_udp"),
+    ("a network address", 'int main() { if (let a = host_arg_address(0)) { if (let n = host_udp(a, 1, 1, "loopback")) { return 1; } } return 0; }\n',
+     "gated: the builtin host_arg_address"),
 ]
 
 
