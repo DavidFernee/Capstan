@@ -64,6 +64,7 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | `lib/whistle`, `lib/piper`, `lib/piped`, `lib/asked_pipe` | How a tin whistle sounds; two hands fingering it; how it looks; its tune as a movement for a robot |
 | `lib/practice` | Plays a piece again and again and keeps the corrections that help |
 | `lib/skin`, `lib/studio` | Skin over those bones: creases, nails, veins, tendons that stand out when they pull, pallor where it is really pressed |
+| `lib/complexion` | What shows through skin: a nail's bed of blood, which pales under a press, the blood in skin of any tone, and the net of fine furrows. Asks only for a camera's `Look_` and the tones, so bodies use it too |
 | `lib/under` | Bones, tendons and muscles alone, redder as they work |
 | `lib/props`, `lib/scenes`, `lib/recital` | Rope, pistol, sleeves; the pictures; the piano |
 | `lib/bellows`, `lib/player`, `lib/squeezed` | The concertina: its buttons, air and moving ends; two hands playing it; how it looks |
@@ -98,10 +99,10 @@ A `LivingHand` is a closed type. The one way to bend a finger is `nerve(muscle, 
 | Thumb in that scale, after the third or fourth finger | Strikes from beneath the index finger 3 times of 3 in each hand |
 | C. P. E. Bach's C major, figure I, right hand | 11 of 11 notes, no other key. Checked only where keel-movement (#1366) is present |
 | Étude at ♩ = 88, not practised | 115 of 140, 26 grazed. Not good enough to be a check |
-
 | Eight winds, trombone included, first two phrases of the orchestra's tune | 30 of 30 notes on each with every finger, key, hole and slide right |
 | Violin, whole tune, said in phrases and rocked for warmth | 62 of 62 notes stopped in their places |
 | Viola, cello and double bass, first two phrases | 30 of 30 on each, within 13 cents of where the finger was meant to be |
+| The same tune at the piano, in phrases, not practised | 62 of 62 keys, no more than two others; the arm lifts 45 mm at each rest with the hand hanging |
 | Kettledrums | 40 strokes of 40, none more than 3 ms off its beat |
 | Tin whistle, its seven notes blown as hard as a real one was | 6 to 20 cents from true. All holes shut and blown twice as hard, it jumps the octave |
 | Amazing Grace on it, at ♩ = 100, not practised | 35 of 35 notes with every hole shut or open as it should be |
@@ -231,7 +232,7 @@ Each turn round a post takes up part of the load by rubbing (Euler and Eytelwein
 
 ## A hand for a body to wear
 
-`worn_on` puts the wrist and hand, with the pose it has, into somebody else's clay, melted into the arm with no seam; `worn_skin` then lays its creases, veins, nail folds and colour on that skin. `hand_at_rest`, `hand_curled` and `hand_shut` give a pose at once, with no time run.
+`worn_on` puts the wrist and hand, with the pose it has, into somebody else's clay, melted into the arm with no seam; `worn_skin` then lays its creases, veins, nail folds and colour on that skin. Each of `s.nails` has two parts: the plate, and the skin that folds round it, which should be given the same stock as the body's skin. `hand_at_rest`, `hand_curled` and `hand_shut` give a pose at once, with no time run.
 
 `lib/worn` gives poses for figures in a picture. `wished(curl, fan, thumb)` takes three numbers from 0 to 1000. `closed_on_bar(size, stout, middle, along, thick)` closes each joint until the bone beyond it touches, and brings the thumb round from the other side. `worn_creases` presses in the lines of the skin and leaves its colour numbers alone. A body needs only the files listed as `WORN` in `sources.sh`.
 

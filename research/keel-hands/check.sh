@@ -48,7 +48,7 @@ if [ -f research/keel-movement/lib/movement.cap ]; then make_ asked $ASKED "$N/p
 for p in $a $b $c $d $e $f4 $f5 $f6 $f7; do wait "$p" || bad=1; done
 cat "$N/build/said-hands" "$N/build/said-0" "$N/build/said-1" "$N/build/said-2" "$N/build/said-3" "$N/build/said-4" "$N/build/said-5" "$N/build/said-6" "$N/build/said-7"
 # The orchestra, one instrument to a program, four at a time.
-seq 0 12 | xargs -P 4 -I{} "$N/build/orchestra_checks" {} || bad=1
+seq 0 13 | xargs -P 4 -I{} "$N/build/orchestra_checks" {} || bad=1
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $MOVING "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
