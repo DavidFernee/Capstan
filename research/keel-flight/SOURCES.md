@@ -20,7 +20,7 @@ Read on 25 December 2026.
 | What covers the ground | 10 m a pixel | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data, CC BY 4.0 |
 | Roads, railways, buildings, water, power lines | | © OpenStreetMap contributors, [Overture Maps Foundation](https://overturemaps.org/), ODbL |
 
-**Invented:** everything else. How she answers the controls, what is on every screen and how it looks, where each switch is and what it says, the
+**Invented:** everything else. In a crash: the weight of every part, what each joint and patch of skin bears, how far it gives, how wood breaks at a tree's foot beyond one handbook figure for green timber, and how dust and dents look; no figure for any real aircraft's structure was looked for. How she answers the controls, what is on every screen and how it looks, where each switch is and what it says, the
 side consoles, the paint outside, the small fittings on the skin, the grass, the bumps in the air, the rings and their names, the help, the score, and how loud each sound is. The sounds themselves are worked out in `../keel-physics`, whose `SOUND.md` says from what. The checks hold the game to its own aims; they are not tests of a real aircraft.
 
 The cockpit was compared by eye with the maker's public photographs. Sizes were judged from them, not measured, and the lettering, keys and screen pages are our own.

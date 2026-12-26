@@ -22,6 +22,12 @@ API(g_new) void g_new(int mode) {
 API(g_tick) void g_tick(int steps, int pull, int roll, int push, int throttle, int flaps, int brake, int wheels) {
     for (int i = 0; i < steps; i++) { fresh(); H->cv_f_pull = pull; H->cv_f_roll = roll; H->cv_f_push = push; H->cv_f_throttle = throttle; H->cv_f_flaps = flaps; H->cv_f_brake = brake; H->cv_f_wheels = wheels != 0; cv_fn_Sortie__tick(S, H, L); cv_fn_Sortie__rest(S); }
 }
+/* What stands near her: the page writes the numbers, trees first and houses after MOST_TREES of them, and then says how many. See NearHer in flying.cap. */
+API(g_near) int32_t *g_near(void) { return flat_; }
+API(g_nears) void g_nears(int trees, int houses, int wet) {
+    cv_St_NearHer *n = S->cv_f_near; if (trees > 400) trees = 400; if (houses > 60) houses = 60; n->cv_f_trees = trees; n->cv_f_houses = houses; n->cv_f_wet = wet != 0;
+    for (int i = 0; i < trees * 3; i++) n->cv_f_tree->items[i].i = flat_[i]; for (int i = 0; i < houses * 6; i++) n->cv_f_house->items[i].i = flat_[1200 + i];
+}
 API(g_mode) void g_mode(int mode) { S->cv_f_mode = mode; }
 static float real(int64_t v) { return (float)((double)v / 268435456.0); }
 static float *three_at(float *o, cv_St_Three *t) { o[0] = real(t->cv_f_x); o[1] = real(t->cv_f_y); o[2] = real(t->cv_f_z); return o + 3; }
@@ -29,6 +35,7 @@ static float *three_at(float *o, cv_St_Three *t) { o[0] = real(t->cv_f_x); o[1] 
 API(g_pose) float *g_pose(void) {
     fresh(); cv_St_Flying *f = S->cv_f_f; float *o = pose_; o = three_at(o, f->cv_f_place); o = three_at(o, f->cv_f_speed); o = three_at(o, f->cv_f_back); o = three_at(o, f->cv_f_up); o = three_at(o, f->cv_f_left);
     *o++ = real(cv_fn_Flying__height(f, L)); *o++ = real(f->cv_f_air); *o++ = real(f->cv_f_power); *o++ = real(f->cv_f_flaps); *o++ = real(f->cv_f_gear); *o++ = real(f->cv_f_felt); *o++ = real(S->cv_f_sank);
+    *o++ = real(f->cv_f_pitching); *o++ = real(f->cv_f_rolling); *o++ = real(f->cv_f_yawing);
     for (int i = 0; i < 3; i++) *o++ = real(((cv_St_Wheel *)f->cv_f_legs->items[i].p)->cv_f_squash);
     return pose_;
 }

@@ -20,6 +20,7 @@ typedef struct CapMapProbe { int64_t pos; } CapMapProbe;
 typedef struct CapHost CapHost;
 static int32_t cap_stopped_at; /* where, for the page to say */
 static _Noreturn void cap_stop(int64_t l) { cap_stopped_at = (int32_t)l; __builtin_trap(); }
+static _Noreturn void cap_unreachable(int64_t l) { cap_stop(l); }
 extern unsigned char __heap_base;
 static uintptr_t cap_top, cap_low;
 static void *cap_alloc(size_t n) {
@@ -97,6 +98,7 @@ static void cap_list_sort_i(CapList *l) { for (int64_t i = 1; i < l->len; i++) {
 static CapList *cap_ilist_new_filled(int64_t n, int64_t v, int64_t l) { if (n < 0 || n > 1 << 24) cap_stop(l); CapList *r = cap_list_new(); r->items = cap_alloc((size_t)n * sizeof(CapVal)); r->len = r->cap = n; for (int64_t i = 0; i < n; i++) r->items[i].i = v; return r; }
 static CapBList *cap_blist_new(void) { return cap_alloc(sizeof(CapBList)); }
 static void cap_blist_push(CapBList *l, bool v) { if (l->len == l->cap) { int64_t c = l->cap ? l->cap * 2 : 16; bool *n = cap_alloc((size_t)c); if (l->len) memcpy(n, l->items, (size_t)l->len); l->items = n; l->cap = c; } l->items[l->len++] = v; }
+static CapBList *cap_blist_new_filled(int64_t n, bool v, int64_t l) { if (n < 0 || n > 1 << 24) cap_stop(l); CapBList *r = cap_blist_new(); r->items = cap_alloc((size_t)n + 1); r->len = r->cap = n; if (v) memset(r->items, 1, (size_t)n); return r; }
 static bool cap_blist_get(CapBList *l, int64_t i, int64_t n) { if ((uint64_t)i >= (uint64_t)l->len) cap_stop(n); return l->items[i]; }
 static void cap_blist_set(CapBList *l, int64_t i, bool v, int64_t n) { if ((uint64_t)i >= (uint64_t)l->len) cap_stop(n); l->items[i] = v; }
 static CapStr *cap_join(CapList *p, CapStr *sep, int64_t l) { (void)l; int64_t n = 0; for (int64_t i = 0; i < p->len; i++) n += ((CapStr *)p->items[i].p)->len + (i ? sep->len : 0); CapStr *r = cap_alloc(sizeof(CapStr) + (size_t)n + 1); r->len = n; char *d = r->data; for (int64_t i = 0; i < p->len; i++) { if (i) { memcpy(d, sep->data, (size_t)sep->len); d += sep->len; } CapStr *s = p->items[i].p; memcpy(d, s->data, (size_t)s->len); d += s->len; } return r; }

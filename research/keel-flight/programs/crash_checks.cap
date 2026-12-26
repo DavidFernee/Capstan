@@ -1,0 +1,36 @@
+// Crashes the game's aircraft every way a player can. Ends with status 1 if any fails.
+//
+// IN-GAME checks: they hold the game to looking and behaving as told, with INVENTED strengths. They say nothing of how a real aircraft breaks.
+struct Tester { int passed;int failed;
+    void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}} }
+string of_part(int i){List<string> n=new List<string>();n.push("cabin");n.push("nose");n.push("boom");n.push("fin");n.push("left tailplane");n.push("right tailplane");n.push("left wing root");n.push("right wing root");n.push("left wing tip");n.push("right wing tip");n.push("left leg");n.push("right leg");n.push("nose leg");n.push("canopy");if(i<n.len()){return n[i];}return "other";}
+int thousandths(int f){return f_to(f,1000);}
+List<int> level_ground(){return new List<int>(65*65,0);}
+// She strikes so high (mm), so fast forward and down (hundredths of m/s), nose up, right wing down and round to the right (degrees), turning at (hundredths of radians a second).
+List<int> hit(int high,int fast,int down,int nose,int lean,int roll_rate){
+    int d=qn(3141592654,1000000000)/180;int cn=q_cos(d*nose);int sn=q_sin(d*nose);int cl=q_cos(d*lean);int sl=q_sin(d*lean);List<int> s=new List<int>();s.push(0);s.push(qn(high,1000));s.push(0);s.push(-qn(fast,100));s.push(-qn(down,100));s.push(0);
+    // back, up, left of her: nose up about her left, then the right wing down about her back
+    s.push(cn);s.push(-sn);s.push(0);s.push(q_mul(sn,cl));s.push(q_mul(cn,cl));s.push(-sl);s.push(q_mul(sn,sl));s.push(q_mul(cn,sl));s.push(cl);s.push(-qn(roll_rate,100));s.push(0);s.push(0);return s;}
+// For looking into: whatever still moves, and whatever stands in something else.
+void who(Wreck k){string l="    ";for(int i=0;i<PARTS;i+=1){if(!k.bits[i].made){continue;}Bit q=k.bits[i];int v=f_length(q.body.vx,q.body.vy,q.body.vz);int w=f_length(q.body.wx,q.body.wy,q.body.wz);if(v>si(2,10)||w>si(2,10)||k.wet){l+=$"{of_part(i)} v{f_to(v,100)} w{f_to(w,100)} y{f_to(q.body.y(),100)}; ";}if(!k.wet){int g=k.w.inside(i+1,0,0);if(g>si(5,1000)){l+=$"{of_part(i)} in the ground {f_to(g,1000)} at {f_to(q.body.x(),10)} {f_to(q.body.y(),10)} {f_to(q.body.z(),10)} up {f_to(q.body.m22,100)}; ";}}for(int j=i+1;j<PARTS;j+=1){if(k.bits[j].made){int o=k.w.inside(i+1,j+1,-1);if(o>0&&k.of(i).crew!=k.of(j).crew){l+=$"{of_part(i)} in {of_part(j)} {f_to(o,1000)}; ";}else if(o>0&&k.top_of(i)!=k.top_of(j)){l+=$"{of_part(i)} STILL in {of_part(j)} {f_to(o,1000)}; ";}}}}println(l);}
+struct Told_ { int stopped;int went;int torn;int deepest;int highest;string off;int peak;int up; }
+Told_ watch(Wreck k,int seconds){k.go();int low=0;int top=0;int gone=0;for(int i=0;i<CRASH_HZ*seconds&&!k.quiet;i+=1){k.step();for(int p=0;p<PARTS;p+=1){if(k.bits[p].made&&!k.wet){Rigid b=k.of(p);top=f_most(top,b.y());low=f_most(low,k.land.height(b.x(),b.z())-b.y());}}}
+    string off="";for(int p=1;p<PARTS;p+=1){if(k.bits[p].made&&!k.held_on(p)){off+=of_part(p)+", ";gone+=1;}}Rigid c=k.of(CABIN);return new Told_{stopped:k.ticks*100/CRASH_HZ,went:f_length(c.x(),0,c.z()),torn:gone,deepest:low,highest:top,off:off,peak:k.w.furthest_in(),up:c.m22};}
+void tell(string what,Told_ t){println($"  {what}: still after {t.stopped/100}.{t.stopped%100/10} s, {thousandths(t.went)/1000} m on, highest {thousandths(t.highest)/1000} m, upright {thousandths(t.up)}, off: {t.off} worst overlap {thousandths(t.peak)} mm");}
+void sane(Tester t,string what,Told_ r){t.that(r.stopped<2390,what+": everything comes to rest");t.that(r.deepest<si(10,100),what+": no part's middle goes under the ground");t.that(r.peak<=si(40,1000),what+": nothing is left inside anything else");}
+// Prints one crash as it goes, to look into: which of the ones below, and seconds.
+void trace(Wreck k){for(int i=0;i<CRASH_HZ*12;i+=1){k.step();if(i%240==0){string l=$"{i*10/CRASH_HZ}";for(int p=0;p<14;p+=1){if(p<3||p>9){Rigid b=k.of(p);l+=$" | {f_to(b.x(),10)} {f_to(b.y(),10)} v{f_to(f_length(b.vx,b.vy,b.vz),10)} w{f_to(f_length(b.wx,b.wy,b.wz),10)}";}}for(int j=0;j<k.joints.len();j+=1){Joint q=k.joints[j];if(!q.on){l+=$" x{j}";}else if(q.bent>0||q.gave>0){l+=$" {j}:{q_to(q.bent,100)},{q_to(q.gave,100)}";}}println(l);}}}
+// Ways to crash, each by itself so that they can be tried side by side: crash_checks 0 to 8.
+int main(){Tester t=new Tester{passed:0,failed:0};List<Tainted> l=args(1,2,2);int which=-1;if(l.len()==1){for(int i=0;i<9;i+=1){if(l[0]==$"{i}"){which=i;}}}if(which<0){println("which? 0 to 8");return 2;}
+    if(which==0){Wreck k=wreck(hit(1450,4500,120,2,0,0),level_ground(),65,12,true,false,true);Told_ r=tried(t,"gentle, on her wheels",k,30);t.that(r.torn==0,"put down softly at landing speed she loses nothing");}
+    if(which==1){Wreck k=wreck(hit(1450,4500,900,3,0,0),level_ground(),65,12,true,false,true);Told_ r=tried(t,"dropped hard on her wheels",k,30);t.that(k.joints[10].bent+k.joints[11].bent>qn(3,10)||!k.held_on(LEG_L),"dropped at 9 m/s her legs fold");t.that(k_wings(k)&&r.up>si(9,10),"and the rest of her stays together");}
+    if(which==2){Wreck k=wreck(hit(900,5000,200,3,0,0),level_ground(),65,12,false,false,true);Told_ r=tried(t,"wheels up",k,30);t.that(r.up>si(9,10)&&k_wings(k),"wheels up and gently, she slides on her belly the right way up with both wings on");t.that(r.went>si(80,1)&&r.went<si(700,1),"and goes some way before she stops");}
+    if(which==3){Wreck k=wreck(hit(1500,8000,2500,-17,0,0),level_ground(),65,12,false,false,false);Told_ r=tried(t,"dive at 17 degrees",k,30);t.that(r.torn>=4,"flown into the ground she breaks up");}
+    if(which==4){Wreck k=wreck(hit(3500,6000,800,0,70,40),level_ground(),65,12,false,false,false);Told_ _r=tried(t,"a wingtip first",k,30);t.that(!k.held_on(TIP_R),"wingtip first, the wingtip goes");}
+    if(which==5){Wreck k=wreck(hit(3000,6000,100,3,0,0),level_ground(),65,12,false,false,false);k.tree(-si(12,1),si(3,1),0,si(12,1));k.tree(-si(30,1),-si(1,1),0,si(6,1));Told_ _r=tried(t,"a wing into a tree",k,30);t.that(!k.held_on(TIP_L)||!k.held_on(ROOT_L),"a big tree takes a wing");t.that(!k.joints[k.root[1]].on||k.joints[k.root[1]].bent>0,"and a small one goes over");}
+    if(which==6){Wreck k=wreck(hit(3000,6000,100,3,0,0),level_ground(),65,12,false,false,false);k.shed(-si(25,1),0,0,si(8,1),si(12,1),0,si(7,1));Told_ _r=tried(t,"a building",k,30);t.that(k.of(CABIN).x()> -si(17,1),"a building stops her");}
+    if(which==7){Wreck k=wreck(hit(1200,5000,300,4,0,0),level_ground(),65,12,false,true,false);Told_ _r=tried(t,"the bay",k,10);t.that(k.of(CABIN).y()> -si(1,1)&&f_length(k.of(CABIN).vx,k.of(CABIN).vz,0)<si(4,1),"put down on water she slows and floats for a while");}
+    if(which==8){Wreck k=wreck(hit(1500,8000,2500,-17,0,0),level_ground(),65,12,false,false,false);Wreck j=wreck(hit(1500,8000,2500,-17,0,0),level_ground(),65,12,false,false,false);k.run(CRASH_HZ*4);j.run(CRASH_HZ*4);t.that(k.w.checksum()==j.w.checksum(),"the same crash twice is the same to the last bit");}
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
+Told_ tried(Tester t,string what,Wreck k,int seconds){Told_ r=watch(k,seconds);who(k);tell(what,r);if(!k.wet){sane(t,what,r);}return r;}
+bool k_wings(Wreck k){return k.held_on(TIP_L)&&k.held_on(TIP_R)&&k.held_on(ROOT_L)&&k.held_on(ROOT_R);}

@@ -1,0 +1,170 @@
+// Keel flight: crash. What becomes of her when she hits something, worked out by the shared physics engine (research/keel-physics) as it happens.
+//
+//   Wreck w=wreck(start);   w.tree(x,z,foot,tall);  w.shed(x,z,foot,half_x,half_z,turn,tall);   w.go();   w.run(8);   w.quiet
+//   w.bits[i].body is where part i is; w.joints[i].on whether it still holds; w.dents and w.puffs are what a picture needs.
+//
+// GAME PHYSICS WITH INVENTED STRENGTHS. Not a model of how any real aircraft breaks. How heavy each part is, how strongly it is held and how far it gives
+// are GUESSES, chosen so that a crash looks right. The only figure taken from anywhere is her whole weight, which flying.cap has from the maker's brochure.
+//
+// She is so many separate parts, each with a size and a mass, and a joint to the part that carries it. A joint is a stiff spring that holds up to its
+// strength, then gives and stays bent, and lets go when it has given too much. Nothing is told to break or where to go. The engine does the rest: weight,
+// tumbling, touching and friction. Skin that is pushed in goes through crumple.cap's Crush. Trees are held by their roots in the same way as her parts.
+//
+// Places: the engine's numbers (1/2^26 m), from a point near the crash: x south, y up, z west. Forces and strengths: science/real's (1/2^28).
+export const int CRASH_HZ=480;
+export const int PARTS=17;
+export const int CABIN=0;export const int NOSE=1;export const int BOOM=2;export const int FIN=3;export const int TAIL_L=4;export const int TAIL_R=5;export const int ROOT_L=6;export const int ROOT_R=7;export const int TIP_L=8;export const int TIP_R=9;export const int LEG_L=10;export const int LEG_R=11;export const int LEG_N=12;export const int LID=13;
+const int LARGE=65536;                            // newton metres are divided by this to be turned, for the engine's products must stay under 682
+const int SEATS=14;                               // the rest are for what comes later: none is used yet
+export struct Bit { Rigid body;int area;int drag;bool made;int box;int hy;int full;int wet; }      // wing area it presents to the air from above, m2, and its drag area; how much water it keeps out, m3
+export struct Joint { int a;int b;int ax;int ay;int az;int bx;int by;int bz;int stiff;int damp;int s1;int s2;int s3;int bears;int bends;int gives;int turns;int ox;int oy;int oz;int r1;int r2;int r3;int gave;int bent;bool on;int snap; }
+// A place on the skin that crushes before the hard part of the body behind it is reached.
+export struct Skin { int part;int x;int y;int z;Crush soft;bool wheel; }
+export struct Puff { int x;int y;int z;int vx;int vy;int vz;int size;int kind; }         // 0 earth, 1 runway, 2 water, 3 leaves
+export struct Wreck { World w;Land land;List<Bit> bits;List<Joint> joints;List<Skin> skins;List<Puff> puffs;int puffed;List<int> trees;List<int> high;List<int> root;List<int> sheds;bool wet;bool paved;int air_;int still;int ticks;bool quiet;int bang;int scrape;int torn;int hardest;int out;
+    Rigid of(int i){return self.bits[i].body;}
+
+    // ---- what stands in the way
+    void tree(int x,int z,int foot,int tall){
+        int r=f_most(tall*26/1000,si(8,100));int half=tall*34/100-r;int kg=f_mul(f_mul(f_mul(r,r),si(3,1)),tall)*7/10;kg=f_most(kg*900,si(30,1));Rigid b=solid_pill(kg,r,half);b.along_z(0,F_ONE,0);b.put(x,foot+half+r+si(30,100),z);b.held=true;b.grip=si(5,10);
+        self.trees.push(self.w.add(b));self.high.push(tall);
+        // Green wood breaks at about 80 MPa: that times a quarter of pi and the radius cubed is the bending it bears.
+        int rq=f_to_q(r);int bears=q_mul(q_int(62800000),q_mul3(rq,rq,rq));self.root.push(self.joints.len());self.join(0,self.w.bodies.len()-1,x,foot,z,bears/2,bears,qn(3,10),qn(35,100));}
+    void shed(int x,int z,int foot,int hx,int hz,int turn,int tall){Rigid b=solid_block(si(1000,1),hx,tall/2,hz);b.held=true;b.put(x,foot+tall/2,z);b.turned(0,-F_ONE,0,turn);b.grip=si(5,10);self.sheds.push(self.w.add(b));}
+
+    // The game sees that she has struck one of its steps after she has. So she is put back to where she only just touches: up out of the ground, and back the way she came out of a wall.
+    void go(){
+        int up=0;for(int i=0;i<PARTS;i+=1){if(!self.bits[i].made||self.wet){continue;}Rigid b=self.of(i);b.face_world(-7);for(int k=0;k<b.solid.nv;k+=1){int y=b.y()+b.wv[k*3+1];up=f_most(up,self.land.height(b.x()+b.wv[k*3],b.z()+b.wv[k*3+2])-y);}b.fresh=-1;}
+        if(up>0){self.shift(0,up+si(1,100),0);}self.w.load();Bit m=self.bits[CABIN];Rigid c=m.body;int v=f_most(f_length(c.vx,0,c.vz),F_ONE);int x= -f_div(c.vx,v)/8;int z= -f_div(c.vz,v)/8;
+        for(int t=0;t<96;t+=1){bool in_=false;for(int i=0;i<PARTS&&!in_;i+=1){Bit q=self.bits[i];if(q.made){q.body.fresh=-1;for(int k=0;k<self.sheds.len();k+=1){if(self.w.inside(i+1,self.sheds[k],-1)>0){in_=true;}}}}if(!in_){break;}self.shift(x,0,z);}
+        for(int i=0;i<PARTS;i+=1){Bit q=self.bits[i];q.body.fresh=-1;self.w.appear(i+1);}}
+    void shift(int x,int y,int z){for(int i=0;i<PARTS;i+=1){if(self.bits[i].made){Rigid b=self.of(i);b.put(b.x()+x,b.y()+y,b.z()+z);}}}
+
+    // ---- joints
+    // Between two of the World's bodies at a place in the world, as they lie now. bears: newtons; bends: newton metres; gives: metres; turns: radians, before it lets go.
+    void join(int a,int b,int x,int y,int z,int bears,int bends,int gives,int turns){
+        Rigid p=self.w.bodies[a];Rigid q=self.w.bodies[b];self.w.own(p,x,y,z);int ax=p.h1;int ay=p.h2;int az=p.h3;self.w.own(q,x,y,z);int bx=q.h1;int by_=q.h2;int bz=q.h3;
+        int m=f_to_q(q.mass);if(a!=0){m=q_div(q_mul(f_to_q(p.mass),m),f_to_q(p.mass+q.mass));}int hz=CRASH_HZ;int m0=1<<60;int lever=lever_(q,bx,by_,bz);if(a!=0){m0=least_turn(p);lever=q_max(lever,lever_(p,ax,ay,az));}
+        // As stiff as the step allows: a push on a long arm moves its end more easily than the body's whole mass would let it, and too stiff a spring would shake itself to pieces.
+        self.joints.push(new Joint{a:a,b:b,ax:ax,ay:ay,az:az,bx:bx,by:by_,bz:bz,stiff:q_div(q_mul(m,qn(30,100)),lever)*hz*hz,damp:q_div(q_mul(m,qn(25,100)),lever)*hz,s1:shared(turn_of(q,q.k1),m0),s2:shared(turn_of(q,q.k2),m0),s3:shared(turn_of(q,q.k3),m0),bears:bears,bends:bends,gives:gives,turns:turns,ox:0,oy:0,oz:0,r1:0,r2:0,r3:0,gave:0,bent:0,on:true,snap:-1});}
+    void bear(Joint j){
+        if(!j.on){return;}Rigid a=self.w.bodies[j.a];Rigid b=self.w.bodies[j.b];if(b.held){return;}
+        a.arm(j.ax,j.ay,j.az);int rx=a.h1;int ry=a.h2;int rz=a.h3;b.arm(j.bx,j.by,j.bz);int sx=b.h1;int sy=b.h2;int sz=b.h3;a.arm(j.ox,j.oy,j.oz);
+        int dx=b.x()+sx-a.x()-rx-a.h1;int dy=b.y()+sy-a.y()-ry-a.h2;int dz=b.z()+sz-a.z()-rz-a.h3;a.speed_at(rx,ry,rz);int vx=a.h1;int vy=a.h2;int vz=a.h3;b.speed_at(sx,sy,sz);vx=b.h1-vx;vy=b.h2-vy;vz=b.h3-vz;
+        int far=f_length(dx,dy,dz);if(far>si(4,1)){self.lets_go(j);return;}
+        // Past its strength it gives: the place it springs from moves after it, and the push is no more than it bears. Pushed together it crushes and grows harder instead of coming apart.
+        int f=q_mul(j.stiff,f_to_q(far));int bears=j.bears;int k=j.stiff;
+        if(f>bears&&far>0){int keep=q_to_f(q_div(bears,f));int go=F_ONE-keep;a.inward(f_mul(dx,go),f_mul(dy,go),f_mul(dz,go));j.ox+=a.h1;j.oy+=a.h2;j.oz+=a.h3;dx=f_mul(dx,keep);dy=f_mul(dy,keep);dz=f_mul(dz,keep);
+            j.gave+=f_to_q(f_mul(far,go));bool pushed=f_length(j.ax-j.bx+j.ox,j.ay-j.by+j.oy,j.az-j.bz+j.oz)<f_length(j.ax-j.bx,j.ay-j.by,j.az-j.bz);if(pushed){j.bears+=q_mul(j.bears,f_to_q(f_mul(far,go)))*2;}
+            if(j.gave>j.gives&&!pushed){self.lets_go(j);return;}}
+        int fx=q_mul(k,f_to_q(dx))+q_mul(j.damp,f_to_q(vx));int fy=q_mul(k,f_to_q(dy))+q_mul(j.damp,f_to_q(vy));int fz=q_mul(k,f_to_q(dz))+q_mul(j.damp,f_to_q(vz));
+        int most=bears*2;fx=q_to_f(q_clamp(fx,-most,most));fy=q_to_f(q_clamp(fy,-most,most));fz=q_to_f(q_clamp(fz,-most,most));if(j.a!=0){a.push_at(rx,ry,rz,fx,fy,fz);}b.push_at(sx,sy,sz,-fx,-fy,-fz);
+        // Turned out of line: half the sum of each axis crossed with its fellow, less what it has bent to for good; along b's own axes, for a wing is far stiffer one way than another.
+        int ex=(cross1(a.m21,a.m31,b.m21,b.m31)+cross1(a.m22,a.m32,b.m22,b.m32)+cross1(a.m23,a.m33,b.m23,b.m33))/2;int ey=(cross1(a.m31,a.m11,b.m31,b.m11)+cross1(a.m32,a.m12,b.m32,b.m12)+cross1(a.m33,a.m13,b.m33,b.m13))/2;int ez=(cross1(a.m11,a.m21,b.m11,b.m21)+cross1(a.m12,a.m22,b.m12,b.m22)+cross1(a.m13,a.m23,b.m13,b.m23))/2;
+        b.inward(ex,ey,ez);int e1=b.h1-j.r1;int e2=b.h2-j.r2;int e3=b.h3-j.r3;b.inward(b.wx-a.wx,b.wy-a.wy,b.wz-a.wz);int w1=b.h1;int w2=b.h2;int w3=b.h3;
+        int t1=q_mul(j.s1,f_to_q(e1))*(CRASH_HZ/10)*(CRASH_HZ/10)*15;int t2=q_mul(j.s2,f_to_q(e2))*(CRASH_HZ/10)*(CRASH_HZ/10)*15;int t3=q_mul(j.s3,f_to_q(e3))*(CRASH_HZ/10)*(CRASH_HZ/10)*15;
+        int t=q_sqrt(q_mul(t1/LARGE,t1/LARGE)+q_mul(t2/LARGE,t2/LARGE)+q_mul(t3/LARGE,t3/LARGE))*LARGE;
+        if(t>j.bends){int keep=q_to_f(q_div(j.bends,t));int go=F_ONE-keep;j.r1+=f_mul(e1,go);j.r2+=f_mul(e2,go);j.r3+=f_mul(e3,go);j.bent=f_to_q(f_length(j.r1,j.r2,j.r3));t1=q_mul(t1,f_to_q(keep));t2=q_mul(t2,f_to_q(keep));t3=q_mul(t3,f_to_q(keep));if(j.bent>j.turns){self.lets_go(j);return;}}
+        t1+=q_mul(j.s1,f_to_q(w1))*CRASH_HZ*3/20;t2+=q_mul(j.s2,f_to_q(w2))*CRASH_HZ*3/20;t3+=q_mul(j.s3,f_to_q(w3))*CRASH_HZ*3/20;b.arm(q_to_f(t1)/LARGE,q_to_f(t2)/LARGE,q_to_f(t3)/LARGE);t1=b.h1*LARGE;t2=b.h2*LARGE;t3=b.h3*LARGE;if(j.a!=0){a.twist(t1,t2,t3);}b.twist(-t1,-t2,-t3);
+    }
+    void lets_go(Joint j){if(!j.on){return;}j.on=false;j.snap=self.ticks;if(j.a!=0){self.torn+=1;self.bang=q_max(self.bang,q_int(60));}}
+
+    // ---- the ground, the air and the water
+    void puff(int x,int y,int z,Rigid b,int size,int kind){Puff p=self.puffs[self.puffed%self.puffs.len()];p.x=x;p.y=y;p.z=z;p.vx=b.vx;p.vy=b.vy;p.vz=b.vz;p.size=size;p.kind=kind;self.puffed+=1;}
+    int kind_at(int x,int z){if(self.wet){return 2;}if(self.paved&&f_abs(z)<si(23,1)){return 1;}return 0;}
+    // Skin and tyres against the ground: they push back as they are pushed in, and drag.
+    void press_skin(Skin s){
+        if(!self.bits[s.part].made){return;}Rigid b=self.of(s.part);b.arm(s.x,s.y,s.z);int ax=b.h1;int ay=b.h2;int az=b.h3;int x=b.x()+ax;int y=b.y()+ay;int z=b.z()+az;int in_=self.land.height(x,z)-y;if(in_<=0||self.wet){if(s.soft.now>0){s.soft.leaves();s.soft.last=0;}return;}
+        if(in_>si(15,10)){return;}b.speed_at(ax,ay,az);int vx=b.h1;int vy=b.h2;int vz=b.h3;int f=0;int grip=qn(75,100);if(self.kind_at(x,z)==1){grip=qn(35,100);}
+        if(s.wheel){f=q_clamp(q_mul(q_int(190000),f_to_q(in_))-q_mul(q_int(5000),f_to_q(vy)),0,q_int(150000));
+            // It rolls the way it points, and grips across that.
+            int fx=-b.m11;int fz=-b.m31;int l=f_most(f_length(fx,0,fz),F_ONE/100);fx=f_div(fx,l);fz=f_div(fz,l);int run=f_mul(vx,fx)+f_mul(vz,fz);int skid=-f_mul(vx,fz)+f_mul(vz,fx);int u=q_mul(f,qn(25,100));int v=q_mul(f,qn(7,10));int m=q_mul(f_to_q(b.mass),q_int(CRASH_HZ))/6;
+            int pr=-q_clamp(q_mul(m,f_to_q(run)),-u,u);int ps=-q_clamp(q_mul(m,f_to_q(skid)),-v,v);b.push_at(ax,ay,az,q_to_f(q_mul(pr,f_to_q(fx))-q_mul(ps,f_to_q(fz))),q_to_f(f),q_to_f(q_mul(pr,f_to_q(fz))+q_mul(ps,f_to_q(fx))));return;}
+        f=s.soft.press(f_to_q(in_),f_to_q(f_most(-vy,0)));if(vy>0){f=f/8;}f=q_min(f,q_mul(f_to_q(b.mass),q_int(CRASH_HZ*2)));int slide=f_length(vx,0,vz);int hold=q_min(q_mul(f,grip),q_mul(q_mul(f_to_q(b.mass),q_int(CRASH_HZ))/3,f_to_q(slide)));int over=f_most(slide,F_ONE/8);
+        b.push_at(ax,ay,az,-q_to_f(q_mul(hold,q_div(vx,over))),q_to_f(f),-q_to_f(q_mul(hold,q_div(vz,over))));self.scrape=q_max(self.scrape,f_to_q(slide));if(self.ticks%16==s.part%16&&slide>si(4,1)){self.puff(x,y+in_,z,b,f_least(slide/20,si(3,1)),self.kind_at(x,z));}}
+    // Wings and tail push air as flat plates do: hardest square on. Everything drags a little. Newtons, by speed squared.
+    void blow_on(Bit k){Rigid b=k.body;int v=f_to_q(f_length(b.vx,b.vy,b.vz));if(v<q_int(3)){return;}
+        if(k.area>0){int into=f_to_q(f_dot(b.m12,b.m22,b.m32,b.vx,b.vy,b.vz));int s=q_min(q_mul(q_abs(into)*4,v),q_mul(v,v)*13/10);int f=q_mul3(qn(6125,10000),k.area,s);f=q_min(f,q_mul(f_to_q(b.mass),q_abs(into))*CRASH_HZ/3);if(into>0){f=-f;}int g=q_to_f(f);b.push(f_mul3_(g,b.m12),f_mul3_(g,b.m22),f_mul3_(g,b.m32));}
+        int d=q_mul3(qn(6125,10000),k.drag,v);int e=q_to_f(d);b.push(-f_mul3_(e,b.vx),-f_mul3_(e,b.vy),-f_mul3_(e,b.vz));}
+    // In the bay she floats while there is air in her. It comes out in about half a minute.
+    void float_(Bit k){Rigid b=k.body;int top=f_mul(f_abs(b.m21),k.box)+f_mul(f_abs(b.m22),k.hy)+f_mul(f_abs(b.m23),k.box/3);top=f_most(top,si(10,100));int under=f_to_q(f_least(f_most(F_ONE/2-f_div(b.y(),top*2),0),F_ONE));if(under<=0){return;}
+        if(k.wet==0){self.puff(b.x(),0,b.z(),b,f_least(f_length(b.vx,b.vy,b.vz)/12,si(4,1)),2);self.bang=q_max(self.bang,f_to_q(f_length(b.vx,b.vy,b.vz)));k.wet=1;}k.full-=q_mul(k.full,under)/(CRASH_HZ*24);
+        // Hard to push down into, and easy to slip along; and never more in a step than would stop it.
+        b.push(0,q_to_f(q_mul3(q_int(9810),k.full,under)),0);int v=f_length(b.vx,b.vy,b.vz);int m=f_to_q(b.mass);int down=q_abs(f_to_q(b.vy));int fy=q_min(q_mul(q_mul3(under,qn(8,10)+k.area/2,down),down)*500,q_mul(m,down)*CRASH_HZ/8);if(b.vy>0){fy=-fy;}
+        int g=q_min(q_mul3(under,k.drag,f_to_q(v))*110+q_mul(m,under)*4/10,q_mul(m,q_int(CRASH_HZ/8)));b.push(-f_mul3_(q_to_f(g),b.vx),q_to_f(fy),-f_mul3_(q_to_f(g),b.vz));
+        int t=q_mul(q_mul(least_turn(b),under),q_int(CRASH_HZ/40));b.twist(-f_mul3_(q_to_f(t),b.wx),-f_mul3_(q_to_f(t),b.wy),-f_mul3_(q_to_f(t),b.wz));if(self.ticks%24==0&&v>si(6,1)){self.puff(b.x(),0,b.z(),b,f_least(v/14,si(3,1)),2);}}
+
+    // ---- the step
+    // Trees near anything of hers come alive just before they are met: until then their roots need no working out.
+    void rouse_trees(){bool any=false;for(int i=0;i<self.trees.len();i+=1){Rigid t=self.w.bodies[self.trees[i]];if(!t.held){continue;}for(int k=0;k<PARTS;k+=1){if(!self.bits[k].made){continue;}Rigid b=self.of(k);int r=b.reach+t.radius+si(1,1);if(f_abs(b.x()-t.x())<r&&f_abs(b.z()-t.z())<r&&f_abs(b.y()-t.y())<t.reach+b.reach+si(1,1)&&t.held){t.held=false;any=true;}}}if(any){self.w.load();}}
+    void step(){
+        if(self.quiet){return;}self.ticks+=1;if(self.ticks%4==1){self.rouse_trees();}for(int i=0;i<self.joints.len();i+=1){self.bear(self.joints[i]);}for(int i=0;i<self.skins.len();i+=1){self.press_skin(self.skins[i]);}
+        int fast=0;for(int i=0;i<PARTS;i+=1){Bit k=self.bits[i];if(!k.made){continue;}self.blow_on(k);if(self.wet){self.float_(k);}Rigid b=k.body;self.calm(b);fast=f_most(fast,f_length(b.vx,b.vy,b.vz)+f_mul(f_length(b.wx,b.wy,b.wz),b.reach));}
+        self.w.step();self.hits();if(self.torn>0&&self.ticks%8==0){self.part_crews();}
+        if(fast<si(60,100)){self.still+=1;}else{self.still=0;}if(self.still>CRASH_HZ/2||self.ticks>CRASH_HZ*24){self.quiet=true;}
+    }
+    // The last of the rocking and creeping dies away in the grass and in the bent metal.
+    void calm(Rigid b){int v=f_length(b.vx,b.vy,b.vz);if(v>si(3,1)||self.wet){return;}int g=b.mass*2;int turn=4;if(v<si(15,10)){g=b.mass*5;turn=12;}b.push(-f_mul3_(g,b.vx),-f_mul3_(g/2,b.vy),-f_mul3_(g,b.vz));int t=q_to_f(least_turn(b)*turn);b.twist(-f_mul3_(t,b.wx),-f_mul3_(t,b.wy),-f_mul3_(t,b.wz));}
+    void run(int n){for(int i=0;i<n;i+=1){self.step();}}
+    // How hard the engine has just had to stop things: for the noise, the dust and the leaves.
+    void hits(){World w=self.w;for(int k=0;k<w.acting;k+=1){Meeting m=w.pool[w.act[k]];if(m.a>PARTS){continue;}int s=0;Touch at_=m.t[0];for(int i=0;i<m.count;i+=1){Touch t=m.t[i];s+=t.n1+t.n2;if(t.n1>at_.n1){at_=t;}}if(s<=0||(m.b>0&&m.b<=PARTS)){if(s>si(1,1)){self.bang=q_max(self.bang,f_to_q(s)/200);}continue;}Rigid a=w.bodies[m.a];int hit=q_mul(f_to_q(s),f_to_q(a.mass))/200;self.hardest=q_max(self.hardest,f_to_q(s));
+            if(s>si(1,1)){self.bang=q_max(self.bang,hit);}int along=f_length(a.vx,a.vy,a.vz);int kind=0;if(m.b==0){kind=self.kind_at(a.x(),a.z());self.scrape=q_max(self.scrape,f_to_q(along));}else{kind=1;for(int i=0;i<self.trees.len();i+=1){if(self.trees[i]==m.b){kind=3;}}}
+            if(s>si(5,10)||((self.ticks+m.a*5)%32==0&&along>si(4,1))){self.puff(a.x()+at_.rx,a.y()+at_.ry,a.z()+at_.rz,a,f_least(along/16+s/6,si(4,1)),kind);}}}
+    // What has come off is its own thing as soon as it is clear of the rest, and from then on nothing of hers goes through it.
+    void part_crews(){for(int i=1;i<PARTS;i+=1){Bit k=self.bits[i];if(!k.made){continue;}int top=self.top_of(i);if(top==CABIN||k.body.crew==2+top){continue;}bool clear_=true;
+            for(int j=0;j<PARTS;j+=1){if(j==i||!self.bits[j].made||self.top_of(j)==top){continue;}Rigid o=self.of(j);Rigid b=k.body;int x=b.x()-o.x();int y=b.y()-o.y();int z=b.z()-o.z();int d=f_length(x,y,z);
+                // Still caught in what it came off: the two are pushed gently apart.
+                if(d<si(8,1)&&self.w.inside(b_least(i,j)+1,b_most(i,j)+1,-1)>0){clear_=false;d=f_most(d,si(1,10));int f=b.mass/2*16;b.push(f_mul3_(f,f_div(x,d)),f/4,f_mul3_(f,f_div(z,d)));}}
+            if(clear_){k.body.crew=2+top;}}}
+    // The part that carries this one, and that one's, as far up as they still hold: the cabin, or whichever came off with it.
+    int top_of(int part){int at_=part;for(int go=0;go<4&&at_!=CABIN;go+=1){int up=-1;for(int i=0;i<self.joints.len();i+=1){Joint j=self.joints[i];if(j.on&&j.b==at_+1&&j.a!=0){up=j.a-1;}}if(up<0){return at_;}at_=up;}return at_;}
+    bool held_on(int part){return self.top_of(part)==CABIN;}
+    int dent(int i){return self.skins[i].soft.stays();}
+}
+int b_least(int a,int b){if(a<b){return a;}return b;}
+int b_most(int a,int b){if(a>b){return a;}return b;}
+// A push of up to millions of newtons, by a direction or a speed.
+int f_mul3_(int big,int small){return q_to_f(q_mul(f_to_q(big),f_to_q(small)));}
+int cross1(int ay,int az,int by_,int bz){return f_mul(ay,bz)-f_mul(az,by_);}
+// How hard a body is to turn about one of its own lines, kg m2; and about the easiest.
+int turn_of(Rigid b,int k){return q_mul(f_to_q(b.mass),k>>12);}
+// How many times more easily the end of an arm gives than the whole body: 1 at its middle.
+int lever_(Rigid b,int x,int y,int z){int u=f_to_q(f_mul(x,x));int v=f_to_q(f_mul(y,y));int w=f_to_q(f_mul(z,z));return Q_ONE+q_max(q_div(v+w,b.k1>>12),q_max(q_div(u+w,b.k2>>12),q_div(u+v,b.k3>>12)));}
+int least_turn(Rigid b){return q_mul(f_to_q(b.mass),f_least(b.k1,f_least(b.k2,b.k3))>>12);}
+int shared(int a,int b){if(b>=(1<<59)){return a;}return q_div(q_mul(a,b),a+b);}
+
+// Which part a place on her belongs to; mm from her nose, as the shapes are kept. The page asks this once for each triangle.
+export int part_of_her(int x,int y,int z,bool lid){
+    int side=0;if(z<0){side=1;}int out=z;if(z<0){out=-z;}if(lid&&y>2060){return LID;}
+    if(x>3800&&x<6000&&y<1560){if(out>2450){return TIP_L+side;}if(out>612){return ROOT_L+side;}}
+    if(x>8980){if(out>90&&y>1990&&y<2120&&x>9560){return TAIL_L+side;}return FIN;}
+    if(x<2990){return NOSE;}if(x<5960){return CABIN;}return BOOM;}
+// Half sizes and middle, mm as above; kilograms; wing and drag area, hundredths of a square metre. All the masses are GUESSES that add up to her published 3,100 kg.
+void part(Wreck w,List<int> s,int x,int y,int z,int hx,int hy,int hz,int kg,int area,int drag,bool here){
+    int bx=x-4350;int by_=y-1450;Rigid b=solid_block(si(kg,1),si(hx,1000),si(hy,1000),si(hz,1000));
+    // Where she was, and how she was going and turning, at the moment she struck: s is place, speed, back, up, left (science/real's), then her turning about back, up and left.
+    int px=at_her(s,0,bx,by_,z);int py=at_her(s,1,bx,by_,z);int pz=at_her(s,2,bx,by_,z);List<int> e=new List<int>();for(int k=0;k<3;k+=1){e.push(s[6+k]);e.push(s[9+k]);e.push(s[12+k]);}b.attitude(e);b.put(q_to_f(s[0]+px),q_to_f(s[1]+py),q_to_f(s[2]+pz));
+    int wx=q_mul(s[15],s[6])+q_mul(s[16],s[9])+q_mul(s[17],s[12]);int wy=q_mul(s[15],s[7])+q_mul(s[16],s[10])+q_mul(s[17],s[13]);int wz=q_mul(s[15],s[8])+q_mul(s[16],s[11])+q_mul(s[17],s[14]);b.spinning(q_to_f(wx),q_to_f(wy),q_to_f(wz));
+    b.moving(q_to_f(s[3]+q_mul(wy,pz)-q_mul(wz,py)),q_to_f(s[4]+q_mul(wz,px)-q_mul(wx,pz)),q_to_f(s[5]+q_mul(wx,py)-q_mul(wy,px)));b.crew=1;b.grip=si(4,10);
+    if(!here){b=solid_ball(si(1,1),si(1,10));b.held=true;b.put(si(-900,1),si(-200,1),si(w.bits.len()*4,1));}
+    int _i=w.w.add(b);w.bits.push(new Bit{body:b,area:qn(area,100),drag:qn(drag,100),made:here,box:si(hx,1000),hy:si(hy,1000),full:qn(hx*8,1000)*hy/1000*hz/1000*75/100,wet:0});}
+int at_her(List<int> s,int axis,int x,int y,int z){return q_mul(qn(x,1000),s[6+axis])+q_mul(qn(y,1000),s[9+axis])+q_mul(qn(z,1000),s[12+axis]);}
+// A joint at a place on her: thousands of newtons, thousands of newton metres, mm and thousandths of a radian. GUESSES.
+void fixed(Wreck w,List<int> s,int a,int b,int x,int y,int z,int bears,int bends,int gives,int turns){if(!w.bits[b].made){return;}w.join(a+1,b+1,q_to_f(s[0]+at_her(s,0,x-4350,y-1450,z)),q_to_f(s[1]+at_her(s,1,x-4350,y-1450,z)),q_to_f(s[2]+at_her(s,2,x-4350,y-1450,z)),q_int(bears*1000),q_int(bends*1000),qn(gives,1000),qn(turns,1000));}
+// A patch of skin: how deep it is, mm, and what it bears when it starts to go and when it is flat, thousands of newtons. Its place is measured from its part's own middle.
+void patch(Wreck w,int part_,int x,int y,int z,int deep,int first,int last,bool wheel){if(!w.bits[part_].made){return;}List<int> at_=new List<int>();List<int> f=new List<int>();int back=q_int(3000000);at_.push(0);f.push(0);at_.push(q_div(q_int(first*1000),back));f.push(q_int(first*1000));at_.push(q_max(qn(deep,1000),q_div(q_int(first*1000),back)*2));f.push(q_int(last*1000));w.skins.push(new Skin{part:part_,x:si(x,1000),y:si(y,1000),z:si(z,1000),soft:crush(at_,f,back),wheel:wheel});}
+// s: see part(). high: the ground, metres in the engine's numbers, on a square net of side n and so far apart, its middle at the crash.
+export Wreck wreck(List<int> s,List<int> high,int n,int cell,bool wheels,bool wet,bool paved){
+    World w=world(CRASH_HZ);w.passes=6;int half=si(cell,1)*(n-1)/2;Land l=new Land{x0:-half,z0:-half,cell:si(cell,1),nx:n,nz:n,high:high,friction:si(65,100)};if(paved){l.friction=si(36,100);}
+    List<Puff> puffs=new List<Puff>();for(int i=0;i<64;i+=1){puffs.push(new Puff{x:0,y:0,z:0,vx:0,vy:0,vz:0,size:0,kind:0});}
+    Wreck k=new Wreck{w:w,land:l,bits:new List<Bit>(),joints:new List<Joint>(),skins:new List<Skin>(),puffs:puffs,puffed:0,trees:new List<int>(),high:new List<int>(),root:new List<int>(),sheds:new List<int>(),wet:wet,paved:paved,air_:0,still:0,ticks:0,quiet:false,bang:0,scrape:0,torn:0,hardest:0,out:0};if(!wet){w.land(l);}
+    part(k,s,4480,1530,0,1430,430,470,1235,300,8,true);part(k,s,1980,1480,0,980,380,330,620,0,8,true);part(k,s,7430,1960,0,1440,330,280,240,100,6,true);part(k,s,10050,2560,0,800,860,45,60,0,3,true);
+    for(int q=1;q>=-1;q-=2){part(k,s,10080,2050,q*1040,400,40,760,30,125,2,true);}for(int q=1;q>=-1;q-=2){part(k,s,4950,1240,q*1540,720,80,900,230,320,3,true);}for(int q=1;q>=-1;q-=2){part(k,s,5000,1330,q*3490,580,60,1020,120,300,3,true);}
+    for(int q=1;q>=-1;q-=2){part(k,s,4700,640,q*1270,130,420,90,45,0,6,wheels);}part(k,s,2130,590,0,110,380,90,35,0,5,wheels);part(k,s,4620,2440,0,1500,170,300,60,60,3,true);for(int i=SEATS;i<PARTS;i+=1){part(k,s,4350,1450,0,100,100,100,10,0,0,false);}
+    fixed(k,s,CABIN,NOSE,2990,1500,0,300,75,600,260);fixed(k,s,CABIN,BOOM,5960,1800,0,200,60,400,240);fixed(k,s,BOOM,FIN,9100,2050,0,70,22,250,320);
+    for(int q=0;q<2;q+=1){int o=1-2*q;fixed(k,s,FIN,TAIL_L+q,10050,2050,o*120,45,13,250,450);fixed(k,s,CABIN,ROOT_L+q,4950,1230,o*620,320,180,300,190);fixed(k,s,ROOT_L+q,TIP_L+q,4980,1290,o*2450,120,55,200,240);fixed(k,s,ROOT_L+q,LEG_L+q,4600,1220,o*1200,110,48,300,1150);}
+    fixed(k,s,NOSE,LEG_N,2250,1130,0,80,22,300,1150);fixed(k,s,CABIN,LID,4900,2280,0,28,14,150,250);
+    // Skin that crushes: under the nose, the cabin and the boom, at the wingtips and the fin's top, and the tyres.
+    for(int q=-1;q<=1;q+=2){patch(k,NOSE,-1250,60,q*150,300,45,230,false);patch(k,NOSE,-300,-500,q*230,130,40,200,false);patch(k,NOSE,600,-520,q*260,130,45,220,false);patch(k,CABIN,-900,-590,q*330,150,60,260,false);patch(k,CABIN,900,-600,q*330,160,60,260,false);patch(k,CABIN,0,520,q*330,90,30,150,false);patch(k,BOOM,-700,-560,q*200,160,25,130,false);patch(k,BOOM,900,-420,q*170,150,18,100,false);}
+    for(int q=0;q<2;q+=1){int o=1-2*q;patch(k,TIP_L+q,-300,-150,o*900,110,12,60,false);patch(k,TIP_L+q,350,-120,o*1050,90,10,50,false);patch(k,TIP_L+q,0,170,o*900,100,12,60,false);patch(k,ROOT_L+q,-500,-170,o*300,90,30,140,false);patch(k,ROOT_L+q,500,-170,o*300,90,30,140,false);patch(k,LEG_L+q,0,-640,0,250,1,2,true);}
+    patch(k,LEG_N,0,-590,0,250,1,2,true);patch(k,FIN,300,1150,0,180,8,40,false);patch(k,FIN,400,-900,0,120,10,50,false);return k;}

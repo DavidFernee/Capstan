@@ -13,3 +13,6 @@ NOISES="$N/lib/science/real.cap research/keel-physics/lib/propeller.cap research
 SORTIE="$DIALS $F/lib/sortie.cap"
 # The flight with the twins' hills under it.
 hilly() { flight_drawing; HILLY="$DRAWN $F/lib/country.cap $F/lib/sortie.cap"; }
+# What becomes of her when she hits something, by the shared physics engine. A program of its own: the engine has a Land too.
+P=research/keel-physics/lib
+CRASH="$N/lib/science/real.cap $P/number.cap $P/solid.cap $P/body.cap $P/contact.cap $P/solve.cap $P/world.cap $P/crumple.cap $F/lib/crash.cap"

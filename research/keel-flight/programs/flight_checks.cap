@@ -9,9 +9,13 @@ struct Tester { int passed;int failed;
 int knots_(int v){return q_to(q_div(v,qn(514444,1000000)),10);}      // tenths
 int degrees_(int a){return q_to(q_mul(a,qn(572957795,10000000)),10);}      // tenths
 int main(){
-    Tester t=new Tester{passed:0,failed:0};angles(t);take_off(t);fastest(t);climbs(t);stalls(t);rolls(t);loops(t);turns(t);hands(t);lands(t);ends(t);same(t);anything(t);
+    Tester t=new Tester{passed:0,failed:0};angles(t);take_off(t);fastest(t);climbs(t);stalls(t);rolls(t);loops(t);turns(t);hands(t);lands(t);ends(t);same(t);anything(t);meets(t);
     println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
 }
+// Flown level at a height past a tree, a house, or over water, so far to one side: how it ended.
+int past_(int high,int aside,int what){Land l=flat_land();Flying f=in_air(trainer_feel(),high,q_int(80));f.place.x=q_int(100);NearHer s=nothing_near();if(what==0){s.trees=1;s.tree[1]=aside*2;s.tree[2]=12*8;}if(what==1){s.houses=1;s.house[1]=aside*2;s.house[2]=200;s.house[3]=100;s.house[4]=3000;s.house[5]=80;}
+    Pilot p=steady_hands();for(int i=0;i<STEPS*3;i+=1){f.step(p.hold(f,q_int(high),0,q_int(80)),l);f.meet(s,l);}return f.ended;}
+void meets(Tester t){t.that(past_(6,3,0)==HIT_TREE,"a wing at 6 m meets a 12 m tree 3 m to one side");t.that(past_(6,7,0)==FLYING&&past_(14,0,0)==FLYING,"but not one 7 m to the side, nor from above it");t.that(past_(5,0,1)==HIT_HOUSE&&past_(5,-11,1)==HIT_HOUSE,"a house 8 m high stops her at 5 m, and by a wing");t.that(past_(12,0,1)==FLYING&&past_(5,25,1)==FLYING,"but not from above, nor well to one side");NearHer s=nothing_near();s.wet=true;Land l=flat_land();Flying f=in_air(trainer_feel(),3,q_int(60));f.speed.y=-q_int(9);for(int i=0;i<STEPS*3;i+=1){f.step(hands_off(),l);f.meet(s,l);}t.that(f.ended==HIT_WATER,"coming down in the bay is told from coming down on land");}
 void angles(Tester t){int bad=0;for(int i=0;i<720;i+=1){int a=qn(3141592654,1000000000)*i/360-qn(3141592654,1000000000);if(q_abs(angle_of(q_sin(a),q_cos(a))-a)>qn(1,5000000)&&i>0){bad+=1;}}t.near(bad,0,0,"angles all round the circle, wrong by more than a fifth of a millionth");}
 void take_off(Tester t){
     Land l=flat_land();Flying f=on_runway(trainer_feel(),1400);Hands h=hands_off();h.brake=1000;for(int i=0;i<STEPS*3;i+=1){f.step(h,l);}

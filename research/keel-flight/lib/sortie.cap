@@ -13,7 +13,7 @@ export string gate_name(int i){List<string> n=new List<string>();n.push("CLIMB O
 export const int HOOP=100;export const int WIDE_HOOP=150;      // a gate's ring: metres from its middle, and with help on
 const int NEAR_ENOUGH=400;                         // past it by less than this counts for half
 const int MISSED=1600;                             // past it by less than this, and well past: gone, and on to the next
-export struct Sortie { Flying f;Pilot p;Hands h;int mode;int stage;int gate;int clean;int close;int nearest;int points;int sank;int aside;int still;int most;List<int> kept;List<int> gates;
+export struct Sortie { Flying f;Pilot p;Hands h;int mode;int stage;int gate;int clean;int close;int nearest;int points;int sank;int aside;int still;int most;List<int> kept;List<int> gates;NearHer near;
     // f's directions are made afresh at every step. Between frames a page keeps only what was there from the start, so they are put away as numbers and got out again.
     void rest(){Flying f=self.f;List<int> k=self.kept;keep_(k,0,f.place);keep_(k,3,f.speed);keep_(k,6,f.back);keep_(k,9,f.up);keep_(k,12,f.left);}
     void wake(){Flying f=self.f;List<int> k=self.kept;f.place=kept_(k,0);f.speed=kept_(k,3);f.back=kept_(k,6);f.up=kept_(k,9);f.left=kept_(k,12);}
@@ -24,7 +24,7 @@ export struct Sortie { Flying f;Pilot p;Hands h;int mode;int stage;int gate;int 
     void tick(Hands asked,Land land){
         if(self.over()){return;}Flying f=self.f;Hands h=self.h;Hands use=asked;if(self.mode==EASY){use=self.helped_(asked,land);}if(self.mode==SHOWN){use=self.shown_(land);}
         h.pull=use.pull;h.roll=use.roll;h.push=use.push;h.throttle=use.throttle;h.flaps=use.flaps;h.brake=use.brake;h.wheels=use.wheels;
-        int high=f.height(land);f.step(h,land);self.most=q_max(self.most,f.felt);
+        int high=f.height(land);f.step(h,land);f.meet(self.near,land);self.most=q_max(self.most,f.felt);
         if(f.ended!=FLYING){self.stage=LOST;return;}
         if(self.stage==READY&&f.touching==0&&high>q_int(8)){self.stage=OUTWARD;}
         if(self.stage==OUTWARD){int d=self.to_go();if(d<self.nearest){self.nearest=d;}
@@ -76,5 +76,5 @@ export struct Sortie { Flying f;Pilot p;Hands h;int mode;int stage;int gate;int 
 const int RING_POINTS=69;                          // eleven clean gates and a perfect landing make 999
 void keep_(List<int> k,int i,Three t){k[i]=t.x;k[i+1]=t.y;k[i+2]=t.z;}
 Three kept_(List<int> k,int i){return three(k[i],k[i+1],k[i+2]);}
-export Sortie sortie(int mode){Flying f=on_runway(trainer_feel(),1440);f.bumpy=true;Sortie s=new Sortie{f:f,p:steady_hands(),h:hands_off(),mode:mode,stage:READY,gate:0,clean:0,close:0,nearest:1000000,points:0,sank:0,aside:-1,still:0,most:0,kept:new List<int>(15,0),gates:way_round()};s.rest();return s;}
+export Sortie sortie(int mode){Flying f=on_runway(trainer_feel(),1440);f.bumpy=true;Sortie s=new Sortie{f:f,p:steady_hands(),h:hands_off(),mode:mode,stage:READY,gate:0,clean:0,close:0,nearest:1000000,points:0,sank:0,aside:-1,still:0,most:0,kept:new List<int>(15,0),gates:way_round(),near:nothing_near()};s.rest();return s;}
 export Chart route_of(Sortie s){Chart c=chart();c.painted=true;for(int i=0;i<s.count();i+=1){c.gates.push(s.gates[i*3]);c.gates.push(s.gates[i*3+1]);}return c;}

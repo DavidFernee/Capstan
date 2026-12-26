@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id), STEPS = 120, clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const READY = 0, OUTWARD = 1, DOWN = 3, LOST = 4, FULL = 0, EASY = 1, SHOWN = 2;
 const finger = matchMedia('(pointer: coarse)').matches;
-let rules, painter, gates = [], mode = EASY, playing = false, paused = false, outside = false, debt = 0, last = 0, clock = 0, was = {};
+let rules, painter, gates = [], mode = EASY, playing = false, paused = false, outside = false, debt = 0, last = 0, clock = 0, was = {}, wreck = null, near = 0;
 const hands = { pull: 0, roll: 0, push: 0, throttle: 0, flaps: 0, brake: 0, wheels: 1 }, held = new Set(), look = { x: 0, y: 0, back: true }, thumb = { x: 0, y: 0 }, chase = { way: null };
 
 // The menu is a cold cockpit panel (examples/shroud/menus). If it cannot be shown, the plain buttons of the start card are there instead.
@@ -24,21 +24,21 @@ const ints = (at, n) => new Int32Array(rules.memory.buffer, at, n);
 let waiting = null, come = 0; const NEEDS = ['flight.wasm', 'shapes.bin', 'land.bin', 'far', 'wide', 'field', 'runway.jpg', 'water.png'], full = !!window.INSIDE;
 const picture = (b, png) => createImageBitmap(new Blob([b], { type: png ? 'image/png' : 'image/jpeg' }), { colorSpaceConversion: 'none' });
 function getting() { const w = $('wait'); if (w) w.textContent = come < NEEDS.length ? `Getting the aircraft ready: ${come} of ${NEEDS.length}` : 'Getting the aircraft ready: starting her up'; }
+async function alive(wasm) { const none = () => { throw new Error('the game asked for something a page has not got'); }, module = await WebAssembly.compile(wasm), needs = {}; for (const i of WebAssembly.Module.imports(module)) (needs[i.module] ||= {})[i.name] = none; return (await WebAssembly.instantiate(module, needs)).exports; }
 async function open() {
   getting(); const warm = Painter.warm($('view')), seen = panel(); await Promise.race([seen, new Promise(r => setTimeout(r, 4000))]);
   const [wasm, shapes, land, ...maps] = await Promise.all(NEEDS.map(async n => { const b = await got(n.includes('.') ? n : n + (full ? '.jpg' : '_s.jpg')); come++; getting(); return b; }));
-  const none = () => { throw new Error('the game asked for something a page has not got'); }, module = await WebAssembly.compile(wasm), needs = {}; for (const i of WebAssembly.Module.imports(module)) (needs[i.module] ||= {})[i.name] = none;
-  rules = (await WebAssembly.instantiate(module, needs)).exports; const [far, wide_, field, runway, water] = await Promise.all(maps.map((b, i) => picture(b, i === 4))), solid = await unpack(shapes), country = await unpack(land); await warm;
+  rules = await alive(wasm); const [far, wide_, field, runway, water] = await Promise.all(maps.map((b, i) => picture(b, i === 4))), _ = Near.chart(water), solid = await unpack(shapes), country = await unpack(land); await warm;
   painter = new Painter($('view'), solid, country, { far, wide: wide_, field, runway, water }, got, finger); painter.scale = Math.min(devicePixelRatio || 1, finger ? 1.25 : 1.5); const [x0, z0, cell, wide] = painter.country.grid; const at_ = rules.g_hills(x0, z0, cell, wide, painter.country.nz); new Int16Array(rules.memory.buffer, at_, painter.country.high.length).set(painter.country.high); begin(SHOWN); playing = false; $('wait').remove(); $('go').inert = false; requestAnimationFrame(turn); Display.open();
-  if (waiting !== null) show(waiting); await sound.fetch(); if (full || finger) return;
+  if (waiting !== null) show(waiting); try { await Crash.ready(await alive(await got('crash.wasm')), painter); } catch (e) { console.error(e); } await sound.fetch(); if (full || finger) return;
   for (const [n, map] of [['field', 'uField'], ['far', 'uFarMap'], ['wide', 'uWideMap']]) try { const b = await picture(await got(n + '.jpg')); painter.country.better(map, b); } catch (e) { console.error(e); }
 }
 function begin(m) {
   mode = m; rules.g_new(m); const s = state(); gates = []; const l = ints(rules.g_gates(), s.of * 3); for (let i = 0; i < s.of; i++) gates.push([l[i * 3], l[i * 3 + 2], l[i * 3 + 1]]);
-  Object.assign(hands, { pull: 0, roll: 0, push: 0, throttle: 0, flaps: 0, brake: 0, wheels: 1 }); Object.assign(look, { x: 0, y: 0 }); debt = 0; was = { gate: 0, stage: 0 }; chase.way = null; paused = false; playing = true;
+  Object.assign(hands, { pull: 0, roll: 0, push: 0, throttle: 0, flaps: 0, brake: 0, wheels: 1 }); Object.assign(look, { x: 0, y: 0 }); debt = 0; was = { gate: 0, stage: 0 }; chase.way = null; paused = false; playing = true; wreck = null; near = 0; words = ''; if (Display.up) document.body.classList.add('drawn'); if (painter) painter.country.fallen = null;
 }
 function state() { const v = ints(rules.g_state(), 20); return { stage: v[0], ended: v[1], gate: v[2], of: v[3], clean: v[4], close: v[5], points: v[6], advice: v[7], seconds: v[8], touching: v[9], stalled: v[10], pull: v[11], roll: v[12], push: v[13], throttle: v[14], flaps: v[15], wheels: v[16], aside: v[17], landing: v[18], hoop: v[19] }; }
-function pose() { const p = new Float32Array(rules.memory.buffer, rules.g_pose(), 25); const t = i => [p[i], p[i + 1], p[i + 2]]; return { place: t(0), speed: t(3), back: t(6), up: t(9), left: t(12), high: p[15], air: p[16], power: p[17], flaps: p[18], gear: p[19], felt: p[20], sank: p[21] }; }
+function pose() { const p = new Float32Array(rules.memory.buffer, rules.g_pose(), 25); const t = i => [p[i], p[i + 1], p[i + 2]]; return { place: t(0), speed: t(3), back: t(6), up: t(9), left: t(12), high: p[15], air: p[16], power: p[17], flaps: p[18], gear: p[19], felt: p[20], sank: p[21], pitching: p[22], rolling: p[23], yawing: p[24] }; }
 
 // Hands.
 const KEYS = { ArrowDown: 'back', KeyS: 'back', ArrowUp: 'ahead', KeyW: 'ahead', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', KeyQ: 'left foot', KeyE: 'right foot', KeyR: 'more', PageUp: 'more', Equal: 'more', KeyF: 'less', PageDown: 'less', Minus: 'less', KeyB: 'brake' };
@@ -97,6 +97,8 @@ const sound = {
   tone(f, long, loud) { const c = cabin.context; if (!c || !this.on || c.state !== 'running') return; const o = c.createOscillator(), v = c.createGain(), t = c.currentTime, all = noise * noise / 100; o.frequency.value = f; v.gain.setValueAtTime(loud * all, t); v.gain.exponentialRampToValueAtTime(.0005, t + long); o.connect(v); v.connect(c.destination); o.start(t); o.stop(t + long); },
   // One main wheel, and then the other: apart by as long as she takes to sink through what her bank lifts it, on wheels 2.5 m apart (supposed).
   touch(sank, bank) { const loud = clamp(.35 + sank * .3, .35, 1.3), apart = clamp(Math.abs(bank) * 2.5 / Math.max(sank, .3), .03, .5), side = bank > 0 ? .35 : -.35; cabin.play('landing', { loud, pan: side }); cabin.play('landing', { loud: loud * .85, pan: -side, delay: apart, rate: .96 }); },
+  // For now the landing's own thump, lower the harder she strikes, and the wheels' rumble for the scraping.
+  crash({ bang, scrape }, w) { if (!this.loops) return; const t = w.t; if (bang > 2 && t > (w.heard || -1) + .09) { w.heard = t; cabin.play('landing', { loud: clamp(.35 + bang * .012, .35, 1.5), rate: clamp(.95 - bang * .006, .4, .95), pan: 0 }); } this.loops.rolling.set({ loud: this.on ? clamp(scrape / 40, 0, 1) * .9 : 0, rate: clamp(scrape / 45, .3, 1.5), over: .06 }); },
   ring() { cabin.play('ring', { loud: .5 }); cabin.play('ring2', { loud: .55, delay: .11 }); },
   quiet(q) { this.still = q; if (q && this.loops) for (const l of Object.values(this.loops)) l.set({ loud: 0, over: .3 }); }, level() { if (cabin) cabin.loudness(this.on ? noise : 0); }, hush() { this.on = !this.on; this.level(); $('hush').textContent = this.on ? 'Sound' : 'Silent'; },
 };
@@ -107,10 +109,10 @@ const K = (key, touch) => finger ? touch : key;
 // Which way the next ring is, when it is not already ahead.
 function where(s) { const g = gates[s.gate], p = pose(); if (!g) return ''; const d = V.add(g, p.place, -1), flat = Math.hypot(d[0], d[2]), ahead = V.unit([-p.back[0], 0, -p.back[2]]), side = (d[0] * ahead[2] - d[2] * ahead[0]) / flat, on = (d[0] * ahead[0] + d[2] * ahead[2]) / flat, turn = Math.atan2(side, on), up = d[1] / Math.max(flat, 300), l = []; if (Math.abs(turn) > .16) l.push(turn > 0 ? 'turn left' : 'turn right'); if (up > .06) l.push('climb'); if (up < -.06) l.push('go down'); return l.length ? `: ${l.join(' and ')}` : ': straight ahead'; }
 const ADVICE = { 1: () => K('Hold [R] for *full power*', 'Slide *Power* right up'), 2: () => 'Let her run. Keep to the middle of the runway', 3: () => K('*Lift off*: hold [Down] or [S]', '*Lift off*: pull the stick back'), 4: () => 'Let the nose drop, and add power', 5: () => K('*Wheels up*: press [G]', '*Wheels up*: tap Wheels'), 6: () => K('*Flaps up*: press [V]', '*Flaps up*: tap Flaps'), 7: s => `Ring ${s.gate + 1} of ${s.of}${where(s)}`, 8: () => K('*Wheels down*: press [G]', '*Wheels down*: tap Wheels'), 9: () => K('*Flaps down*: press [V]', '*Flaps down*: tap Flaps'), 10: () => K('*Slow down*: hold [F]', '*Slow down*: slide Power down'), 11: () => 'Line up with the runway and come down gently. Power off over the end of it', 13: () => K('*Too high*: less power, and hold [Up] or [W]', '*Too high*: less power, and push the stick'), 14: () => '*Too low*: hold her level until the runway comes to you', 12: () => K('Down! Hold [B] for the *brakes*', 'Down! Tap *Brake*') };
-const WHY = { 1: 'She came down too hard.', 2: 'She touched the ground with something other than her wheels.', 3: 'She flew into a hill.', 4: 'She came down with her wheels up.' };
+const WHY = { 1: 'She came down too hard.', 2: 'She touched the ground with something other than her wheels.', 3: 'She flew into a hill.', 4: 'She came down with her wheels up.', 5: 'She flew into a tree.', 6: 'She flew into a building.', 7: 'She came down in the bay.' };
 function finish(s, p) {
   if (mode !== SHOWN) best = Math.max(best, s.points);
-  const good = s.stage === DOWN, home = s.gate >= s.of && s.points > 0; $('verdict').textContent = good ? (s.points > 900 ? 'Superb' : home ? 'Safely down' : 'Down, too soon') : 'Lost her'; $('why').textContent = good ? (home ? `${s.points} of 999.` : 'The flight counts when every ring has been flown and she is back on the runway.') : WHY[s.ended] || '';
+  const good = s.stage === DOWN, home = s.gate >= s.of && s.points > 0; $('verdict').textContent = good ? (s.points > 900 ? 'Superb' : home ? 'Safely down' : 'Down, too soon') : 'Lost her'; $('why').textContent = good ? (home ? `${s.points} of 999.` : 'The flight counts when every ring has been flown and she is back on the runway.') : (WHY[s.ended] || '') + (!wreck ? '' : wreck.out ? ' The crew got out in time.' : ' The crew climbed out unhurt.');
   const rows = [['Rings through the middle', `${s.clean} of ${s.of}`], ['Rings passed close by', s.close]]; if (good && s.of > s.clean + s.close) rows.push(['Rings missed', s.of - s.clean - s.close]); if (good && home) rows.push(['Sinking at touchdown', `${p.sank.toFixed(1)} m/s`], ['From the middle line', `${(s.aside / 10).toFixed(1)} m`], ['For the landing', s.landing]); rows.push(['Time', `${Math.floor(s.seconds / 60)}:${String(s.seconds % 60).padStart(2, '0')}`], ['Points', s.points]);
   $('sums').replaceChildren(...rows.map(r => { const t = document.createElement('tr'); for (const c of r) { const d = document.createElement('td'); d.textContent = c; t.append(d); } return t; })); $('end').hidden = false; $('again').focus(); for (const i of ['said', 'corner', 'touch', 'tally']) $(i).hidden = true;
 }
@@ -124,10 +126,26 @@ let words = '', shown = ''; function tell(s) {
   if (t !== words) { words = t; if (typeof Hud === 'undefined') $('said').textContent = t.replace(/[[\]*]/g, ''); else Hud.rich(t, $('said')); $('said').style.visibility = t ? '' : 'hidden'; } $('points').textContent = s.points; $('gates').textContent = `${s.clean + s.close} of ${s.of} rings`; $('power').firstElementChild.style.height = `${hands.throttle / 1000 * 138}px`;
 }
 function step(dt) {
-  if (!playing || paused) return; if (mode !== SHOWN) grip(dt); debt = Math.min(debt + dt * STEPS, 14); const n = Math.floor(debt); debt -= n; const h = hands; if (n) rules.g_tick(n, ...[h.pull, h.roll, h.push, h.throttle, h.flaps, h.brake, h.wheels].map(Math.round));
-  const s = state(), p = pose(); if (s.gate > was.gate) { sound.ring(); } if (s.touching && !was.touching && s.stage > READY) sound.touch(p.sank, p.left[1]); if (s.stage >= DOWN && was.stage < DOWN) { if (s.stage === LOST) sound.touch(4, .1); const st = s; setTimeout(() => { if (playing) { playing = false; sound.quiet(true); finish(st, pose()); } }, 1400); } was = { ...was, gate: s.gate, stage: s.stage, touching: s.touching };
+  if (!playing || paused) return; if (wreck) { crashed(dt); return; } if (mode !== SHOWN) grip(dt); debt = Math.min(debt + dt * STEPS, 14); const n = Math.floor(debt); debt -= n; const h = hands; if (n && --near <= 0) { near = 15; Near.tell(rules, painter.country, pose()); } if (n) rules.g_tick(n, ...[h.pull, h.roll, h.push, h.throttle, h.flaps, h.brake, h.wheels].map(Math.round));
+  const s = state(), p = pose(); if (s.gate > was.gate) { sound.ring(); } if (s.touching && !was.touching && s.stage > READY) sound.touch(p.sank, p.left[1]); if (s.stage === LOST && was.stage < DOWN && Crash.up) { wreck = new Crash(p, s.ended, painter.country); wreck.phase = 'live'; sound.quiet(true); for (const i of ['touch', 'corner', 'tally']) $(i).hidden = true; document.body.classList.remove('drawn'); look.x = look.y = 0; crashed(0); } else if (s.stage >= DOWN && was.stage < DOWN) { if (s.stage === LOST) sound.touch(4, .1); const st = s; setTimeout(() => { if (playing) { playing = false; sound.quiet(true); finish(st, pose()); } }, 1400); } was = { ...was, gate: s.gate, stage: s.stage, touching: s.touching };
+}
+// She has struck something: watched as it happens, then once more slowly, then what is left with the card over it. A tap or a key goes on to the next.
+const LIVE = 8.5, AGAIN = [-.55, 1.9], SLOW = .3; let tapped = null;
+addEventListener('keydown', e => { if (wreck && playing && !e.repeat && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); onward(); } });
+$('view').addEventListener('pointerdown', e => { tapped = { x: e.clientX, y: e.clientY, t: e.timeStamp }; }); $('view').addEventListener('pointerup', e => { if (wreck && playing && tapped && e.timeStamp - tapped.t < 350 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 9) onward(); });
+function onward() {
+  if (wreck.phase === 'live') { wreck.phase = 'again'; wreck.seenat = AGAIN[0]; wreck.look(AGAIN[0]); wreck.look(0); wreck.post = null; } else if (wreck.phase === 'again') { wreck.phase = 'after'; wreck.calm = null; wreck.look(wreck.t); playing = false; sound.quiet(true); finish(state(), pose()); }
+}
+function crashed(dt) {
+  const w = wreck; if (w.phase === 'live') { const h = w.run(dt); w.look(w.t); sound.crash(h, w); if (w.t > 2.2 && (w.quiet || w.t > LIVE)) onward(); }
+  else { w.run(dt); if (w.phase === 'again') { w.seenat += dt * SLOW; if (w.seenat > AGAIN[1]) onward(); else w.look(w.seenat); } else w.look(w.t); }
+}
+function wreckage(dt) {
+  const w = wreck, s = state(), p = pose(), wide = canvas.clientWidth / Math.max(canvas.clientHeight, 1); if (w.phase === 'after') { w.run(dt); w.look(w.t); } const from = w.seen(dt, look.x, zoom.out); let field = w.phase === 'again' ? .66 : .74; if (wide < 1.35) field = 2 * Math.atan(Math.tan(field / 2) * Math.min(1.35 / wide, 1.7));
+  painter.frame({ ...p, place: w.where(0), wreck: w, seconds: clock, outside: true, ...from, field, gates, gate: 99, hoop: s.hoop }, dt); const words = w.phase === 'again' ? 'Again, slowly' : ''; Display.tell({ ...s, stage: LOST }, { ...p, air: 0 }, { ...from, field }, true, words, dt); const said = $('said'); if (playing && said.textContent !== words) said.textContent = words; said.style.visibility = words ? '' : 'hidden';
 }
 function paint(dt) {
+  if (wreck) { wreckage(dt); return; }
   if (front && covered++ % 30) return; // the panel covers it; now and then is enough to go on fetching the land
   const s = state(), p = pose(), v = V; let eye, way, over_ = p.up, field; const wide = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
   const outer = outside || !playing && !$('start').hidden; field = outer ? .80 : 2 * Math.atan(Math.tan(.56) / zoom.seat); if (wide < 1.35) field = 2 * Math.atan(Math.tan(field / 2) * Math.min(1.35 / wide, 1.7)); if (look.x && !drag && !outer && playing && Math.abs(look.x) < .12) look.x *= .9;
