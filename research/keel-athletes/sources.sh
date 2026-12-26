@@ -12,16 +12,19 @@ leaving() { gone_=" $1 "; shift; kept_=""; for f in "$@"; do case "$gone_" in *"
 without() { leaving "$1" $PHOTO; }
 #   $(bare FILES...)                     those files, but for the furniture and materials, which are about a seventh of it: for people and nothing round them
 bare() { kept_=""; for f in "$@"; do case "$f" in research/keel-materials/*|*/wood.cap|*/maker.cap|*/room.cap|*/grain.cap) ;; */darkroom.cap) kept_="$kept_ $N/lib/aside.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
+#   $(blind FILES...)                    those files, but for the drawing of shapes and lettering, which is another twentieth: for people written out, with no picture made
+blind() { kept_=""; for f in "$@"; do case "$f" in */shroud/path.cap|*/shroud/color.cap|*/shroud/png.cap) ;; */shroud/raster.cap) kept_="$kept_ $N/lib/unpainted.cap";; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
-MATCHES="$(bare $(without "likeness feeling tape outline anyone touch crowd")) $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
-TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/roles.cap"                                # what training does to somebody, and what they can then do: after $PHOTO or $LEAN_
-TRAINED="$(bare $(without "outline scenes anyone likeness crowd feeling tape oval touch png")) $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
+SHUFFLE="$N/lib/shuffle.cap"         # going sideways: after any of these. Kept apart because some programs are near the most the compiler takes
+MATCHES="$(bare $(without "likeness feeling tape outline anyone touch crowd borne")) $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
+TRAINING="$N/training/frame.cap $N/training/able.cap $N/training/doing.cap $N/training/breathing.cap $N/training/roles.cap"                                # what training does to somebody, and what they can then do: after $PHOTO or $LEAN_
+TRAINED="$(bare $(without "outline scenes anyone likeness crowd feeling tape oval touch png borne")) $TRAINING"      # what training does to somebody, and what they can then do: in place of $PHOTO
 # People alone, for the largest programs: no furniture and no materials, which with hair and hands take a match past the compiler's limit on size.
 LEAN_="$(bare $(without "likeness feeling tape outline"))"
 # Keel football's match: its sides, and players written out for a stadium.
 MATCH_="$(leaving "png touch crowd anyone" $LEAN_) $TRAINING $N/lib/sender.cap $N/lib/carry.cap $N/football/moves/form.cap $N/football/moves/play.cap $N/football/moves/kicks.cap $N/football/moves/against.cap $N/football/moves/signals.cap $N/football/moves/taken.cap $N/football/moves/footy.cap $N/football/match/theirs.cap $N/football/match/side.cap $N/football/match/squad.cap $N/football/match/footing.cap"
-MOVER_="$MATCH_ $N/crowd/lib/bundle.cap $N/football/match/moments.cap $N/football/match/sent.cap $N/football/match/apart.cap"                                # the same players written out with their bones, to be moved
+MOVER_="$(blind $MATCH_) $N/crowd/lib/bundle.cap $N/football/match/moments.cap $N/football/match/sent.cap $N/football/match/apart.cap"                                # the same players written out with their bones, to be moved
 GAME_="$N/training/temper.cap $N/football/game/game.cap"                 # a whole match thought out: after $MATCH_
 ROAM_="$GAME_ $N/football/game/gait.cap $N/football/game/roam.cap"       # and played by lifelike people: after $MOVER_
 # The same with nobody drawn: hair, faces, clothes and pictures left out, to think a match out and work out how everybody in it moves. In place of $MOVER_ and $ROAM_.

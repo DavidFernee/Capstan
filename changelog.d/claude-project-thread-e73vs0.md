@@ -2,8 +2,12 @@
   somebody's muscles, speed, breath and skill, and `does` plays a movement as that one person can do it. Strength, speed and skill
   are sealed, and an effort is a share of a person's own best, so a move beyond the athlete cannot be written. A foot carried clear
   of the ground no longer jumps, which had made kicks measure faster than they were.
+  They shuffle sideways, low and facing whoever they guard, and change direction off the outside foot (`lib/shuffle.cap`).
+  They breathe: in before a blow, held through it, in step with their feet when they run, and harder as they tire, which leaves
+  less for the next kick.
   Golf clubs, baseball bats and hockey sticks are gripped, and stood ready with, as published measurements and coaching have it.
   Running, sprinting, stopping, turning and jumping are worked out step by step from each body and its speed
   (`lib/gait.cap`), held to published measurements of real runners, and `lib/pulls.cap` says which muscles are pulling when.
-  The drop punt, the shot at goal, fast bowling, a running mark and a header are worked out the same way and held to
-  measurements of players.
+  The drop punt, the shot at goal, fast bowling, a running mark and a header, an overarm throw, a jump shot, a spike and a
+  spin pass are worked out the same way and held to measurements of players. A lifted foot no longer jumps a few centimetres
+  sideways, and shorts no longer come open between the legs in a long stride.
