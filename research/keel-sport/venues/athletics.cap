@@ -1,0 +1,40 @@
+// Keel sport: athletics grounds. Australian running tracks, described as the football grounds in venues/australia are, and with the same warning: what is published is named, everything else is SUPPOSED, and none is a survey.
+//
+//   Stadium a=athletics_ground(0);      a.raise() and athletics_things(a.t)         a picture: programs/athletics_photo
+//
+// Axes: x along the straights, +z the side of the main stand and the finish straight, races run towards greatest x along it. Pieces run from the end where x is greatest towards greatest z: 180 is the middle of the main stand.
+// No ground carries a sponsor's name or mark.
+// 0 Lakeside, Melbourne; 1 Sydney; 2 Brisbane; 3 Perth; 4 Adelaide; 5 Canberra; 6 Hobart: 1 to 6 are in venues/tracks.
+export const int TRACKS=7;
+export Stadium athletics_ground(int i){if(i==1){return homebush_();}if(i==2){return nathan_();}if(i==3){return claremont_();}if(i==4){return mile_end_();}if(i==5){return bruce_();}if(i==6){return queens_domain_();}return lakeside();}
+// What is published: how many seats, and how many of each thousand are under a roof; -1 where nobody says.
+export int track_seats_said(int i){List<int> l=new List<int>();l.push(7400);l.push(5000);l.push(48500);l.push(1971);l.push(1200);l.push(700);l.push(-1);return l[i];}
+export int track_cover_said(int i){if(i==1){return 500;}if(i==4||i==5||i==6){return 1000;}return -1;}
+export void view_(Stadium a,string name,int kind,P3 eye,P3 aim,int fov,int i){a.cams.push(new Station{name:name,kind:kind,eye:eye,aim:aim,fov:fov,iris:0,round_:i});}
+// LAKESIDE STADIUM, Albert Park, Melbourne. Published: 37 deg 50 min 25 s south, 144 deg 57 min 54 s east; 12,000 people, 7,400 of them seated; eight lanes and ten on the straights, relaid in 2020; a grass football pitch in the middle; four long
+// jump pits, four for the pole vault, two high jumps, two shot circles, one each for discus and hammer, two javelin runways, a water jump outside the track; a warm-up track of six lanes behind the back straight's stand (Wikipedia; aths.au). The
+// main stand, a new northern stand of 2010-11, terraces at both ends (Austadiums); the two stands face each other (South Melbourne FC); at the eastern end the stand of 1926 by Clegg and Morrow, lopsided, with ornamental gables and ridge
+// lanterns for vents (Victorian Heritage Database, 66338), now offices. So the straights are taken to run from west to east, the main stand to the south of them.
+// SUPPOSED: how many rows each stand has and how its roof is made; how high the lights are; where the jumps and circles lie; that the track is red; and the stand of 1926, which is only the right sort of building. The vault, the water jump and
+// the warm-up track are not there yet.
+Stadium lakeside(){Ground g=pitch(100000,64000);g.runoff(190000,118000);Turf t=pitch_marked(g);t.mown(5000,130);t.wear=300;t.verge=52000;Running k=standard_track(8,10);athletics_on(t,k);
+    two_way_jump(t,k,-24000,21000,-51400);two_way_jump(t,k,-24000,21000,-54900);circle_for(t,k,-60500,14000,2135,4060,25000);circle_for(t,k,-60500,-14000,2135,36,25000);circle_for(t,k,61500,-17000,2500,1990,80000);javelin_on(t,88000,55000);javelin_on(t,-88000,-55000);
+    Stadium a=stadium("Lakeside Stadium",g,t,bowl_box(190000,118000,50000));a.fence=0x24303A;a.front=0x7B8288;
+    a.tier_up(126,234,2600,1500,25,820,60,8);a.tier_up(504,576,2600,1500,24,820,60,8);List<Tier> q=a.b.tiers;int m=q[0].level[24];int n=q[1].level[23];
+    a.roof(TRUSSED,126,234,6500,26500,m+6200,m+4300,1900);a.painted(0xDADFE1);a.wall(126,234,23600,0,m+3900);a.outer(126,234,31000,23600,m+1800);a.painted(0xC9C3B6);
+    a.roof(SHELL,504,576,5000,26500,n+6800,n+4300,1500);a.painted(0xE9ECEC);a.wall(504,576,22800,0,n+3900);a.outer(504,576,27500,22800,n+1500);a.painted(0x8D979C);
+    a.bank(270,450,2600,17000,3400);a.bank(630,90,2600,15000,3000);a.lights(100,4,30000,45000);a.screens(414,19000,6500,12000,6800);a.stands_at(-37840,144965,180);
+    int s=q[0].level[12]+1500;P3 up=a.b.at_(196,2600+12*820,s);view_(a,"MAIN STAND",IN_STAND,up,p3(4000,0,8000),760,196);a.b.leave_bare(a.b.at_(196,2600+12*820,s-1500),1900);view_(a,"FINISH",LOW,p3(HALF_STRAIGHT+9000,1700,KERB+LANE*10+3500),p3(HALF_STRAIGHT-30000,1500,KERB+4000),620,150);
+    view_(a,"START",LOW,p3(HALF_STRAIGHT-106000,1500,KERB-2500),p3(HALF_STRAIGHT-60000,2500,KERB+9000),640,250);view_(a,"FROM THE AIR",FLYING,p3(-60000,120000,190000),p3(0,0,2000),720,0);view_(a,"LONG JUMP",LOW,p3(33500,1500,-49000),p3(-5000,1200,-54000),620,520);return a;}
+// ---- the stand of 1926: brick, two storeys, a tiled roof with one gable to the ground not in the middle of it, and vents along the ridge. x, z: the middle of its front, which faces less x.
+export void old_stand(Soup s,int x,int z){int long_=46000;int deep=15000;int eaves=9000;int ridge=14500;int brick=0x9A5A42;int cream=0xE6DFCB;int tile=0xA4553C;
+    box(s,PLASTER,brick,p3(x+deep/2+2500,eaves/2,z),deep/2-2500,eaves/2,long_/2);box(s,PLASTER,cream,p3(x+deep/2+2500,eaves*52/100,z),deep/2-2440,250,long_/2+60);
+    for(int k=0;k<12;k+=1){box(s,CONCRETE,0xB6B0A4,p3(x+k*420+210,1500+k*190,z),210,1500+k*190,long_/2-500);}for(int k=0;k<=10;k+=1){int w=z-long_/2+500+k*(long_-1000)/10;tube(s,PAINT,cream,p3(x,0,w),p3(x,eaves,w),110,90,10,false);}box(s,PAINT,cream,p3(x,eaves-250,z),120,250,long_/2);
+    int e=1200;P3 a=p3(x-e,eaves,z-long_/2-e);P3 b=p3(x-e,eaves,z+long_/2+e);P3 c=p3(x+deep+e,eaves,z+long_/2+e);P3 d=p3(x+deep+e,eaves,z-long_/2-e);P3 r0=p3(x+deep/2,ridge,z-long_/2+6000);P3 r1=p3(x+deep/2,ridge,z+long_/2-6000);
+    quad(s,0,PLASTER,tile,b,a,r0,r1,0,0,9,9);quad(s,0,PLASTER,tile,d,c,r1,r0,0,0,9,9);quad(s,0,PLASTER,tile,a,d,r0,r0,0,0,9,9);quad(s,0,PLASTER,tile,c,b,r1,r1,0,0,9,9);
+    int at_=z-9000;P3 g0=p3(x-e-100,eaves-200,at_-5200);P3 g1=p3(x-e-100,eaves-200,at_+5200);P3 top=p3(x-e-100,ridge-600,at_);P3 back=p3(x+deep/2,ridge-600,at_);quad(s,0,PLASTER,cream,g1,g0,top,top,0,0,9,9);quad(s,0,PLASTER,tile,g0,p3(x+deep/2,eaves+200,at_-5200),back,top,0,0,9,9);quad(s,0,PLASTER,tile,p3(x+deep/2,eaves+200,at_+5200),g1,top,back,0,0,9,9);
+    for(int k=-2;k<=2;k+=1){tube(s,PAINT,0x6E4632,p3(x-e-180,eaves+200,at_+k*1500),p3(x-e-180,ridge-900-m_abs(k)*1550,at_+k*1500),70,70,6,false);}
+    for(int k=0;k<3;k+=1){int w=z-long_/2+11000+k*12000;box(s,PLASTER,cream,p3(x+deep/2,ridge+500,w),900,700,1500);box(s,PLASTER,tile,p3(x+deep/2,ridge+1300,w),1250,130,1850);}
+    for(int f=0;f<2;f+=1){for(int k=0;k<9;k+=1){box(s,GLASS,0x2A343A,p3(x+deep+20,2300+f*4300,z-long_/2+3000+k*5000),40,900,700);}}}
+// All that stands on the field and round it, beside what the stadium raises itself.
+export Soup beside_track(Stadium a){Soup s=athletics_things(a.t);cage_round(s,61500,-17000,1990);high_jump(s,66000,15500,1,2000);high_jump(s,66000,2500,1,1750);if(a.name=="Lakeside Stadium"){old_stand(s,113500,-4000);}if(a.name=="Sydney Olympic Park"){two_masts_(s,a);}return s;}

@@ -1,0 +1,22 @@
+// Keel tennis: strings. What a racquet does to a ball, and what a racquet must do to send a ball where it is wanted.
+//
+//   Swing s=needed(coming,wanted);      s.v  how fast the strings must be going, and which way        s.face  the way they must look       (metres a second; 1/2^28)
+//   Fly out=struck(coming,s);           the ball sent back by a racquet going so
+//
+// In the racquet's own frame a ball comes off the middle of the strings with four tenths of the speed it met them with (H. Brody, R. Cross: 0.35 to 0.45, the frame giving way as it does).
+// The strings take hold of it as a court does when it grips. How much of that slide comes back is supposed. No slipping is allowed for: past about 40 degrees off square a real ball would.
+export const int OFF_STRINGS=400;const int STRING_GRIP=200;                          // thousandths
+export struct Swing { P3 v;P3 face;int off; }                                        // off: how far from square to the face the ball comes in, thousandths of its sine
+P3 q_one_(P3 a){int l=q_max(q_len(a),1);return p3(q_div(a.x,l),q_div(a.y,l),q_div(a.z,l));}
+export Fly struck(Fly b,Swing s){
+    int r=qn(BALL_ROUND,1000);P3 n=s.face;P3 u=q_more(b.v,s.v,-Q_ONE);int un=q_dot(u,n);P3 rr=p3(-q_mul(n.x,r),-q_mul(n.y,r),-q_mul(n.z,r));P3 slide=q_more(q_more(u,n,-un),q_cross(b.w,rr),Q_ONE);
+    int k=-Q_ONE*(1000+STRING_GRIP)/1000*550/1550;P3 j=p3(q_mul(slide.x,k),q_mul(slide.y,k),q_mul(slide.z,k));P3 v=q_more(q_more(b.v,n,-un*(1000+OFF_STRINGS)/1000),j,Q_ONE);
+    P3 t=q_cross(n,j);return new Fly{at:b.at,v:v,w:q_more(b.w,t,-q_div(Q_ONE*1000/550,r))};}
+export Swing needed(Fly b,Fly wanted){
+    // The change of spin fixes the rub along the strings; what is left of the change of speed is the push, and that is the way the face looks.
+    int r=qn(BALL_ROUND,1000);P3 dv=q_more(wanted.v,b.v,-Q_ONE);P3 dw=q_more(wanted.w,b.w,-Q_ONE);P3 n=q_one_(dv);P3 j=p3(0,0,0);
+    for(int i=0;i<24;i+=1){P3 c=q_cross(n,dw);int a=r*550/1000;j=p3(q_mul(c.x,a),q_mul(c.y,a),q_mul(c.z,a));n=q_one_(q_more(dv,j,-Q_ONE));}
+    int push=q_dot(dv,n);int un=-push*1000/(1000+OFF_STRINGS);int vn=q_dot(b.v,n)-un;                                     // the strings' own speed square to their face
+    P3 rr=p3(-q_mul(n.x,r),-q_mul(n.y,r),-q_mul(n.z,r));int k=-1550*1000/550*1000/(1000+STRING_GRIP);P3 slide=p3(j.x*k/1000,j.y*k/1000,j.z*k/1000);P3 wr=q_cross(b.w,rr);
+    P3 vt=q_more(q_more(q_more(b.v,n,-q_dot(b.v,n)),wr,Q_ONE),slide,-Q_ONE);vt=q_more(vt,n,-q_dot(vt,n));P3 v=q_more(vt,n,vn);P3 u=q_more(b.v,v,-Q_ONE);int l=q_max(q_len(u),1);
+    return new Swing{v:v,face:n,off:q_to(q_sqrt(q_max(Q_ONE-q_mul(q_div(un,l),q_div(un,l)),0)),1000)};}

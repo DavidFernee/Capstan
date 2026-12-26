@@ -1,0 +1,12 @@
+// An invented ground, from any of the broadcast cameras:  stadium_photo CAMERA W H SAMPLES [THRIFT]     raw bytes, red green blue. CAMERA counts from 0, as stations() gives them. THRIFT: leave a pixel once its light is known to so many thousandths.
+// The crowd is read from where this is started, and without it the answer is 7: programs/crowd.sh makes it.
+struct Sent { StandardOutput to;string part;List<string> code;int bad; }
+void send(Sent o,Pixmap p){for(int i=0;i<p.px.len();i+=1){int c=p.px[i];o.part+=o.code[(c>>16)&255]+o.code[(c>>8)&255]+o.code[c&255];if(o.part.len()>3000){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}if(o.part.len()>0){if(stdout_write(o.to,o.part)!=0){o.bad=1;}o.part="";}}
+int main(){
+    List<Tainted> a=args(5,5,24);if(a.len()<4){return 2;}List<int> n=new List<int>();for(int i=0;i<a.len();i+=1){if(let v=validate_int(a[i])){n.push(v);}}if(n.len()!=a.len()){return 2;}int w=m_clamp(n[1],64,1920);int h=m_clamp(n[2],64,1088);int many=m_clamp(n[3],1,512);
+    Stadium v=show_ground();List<Station> l=v.cameras();if(n[0]<0||n[0]>=l.len()){return 2;}P3 sun=v.sun(2026,10,24,870);
+    if(let here=host_start_directory("read")){if(let out_=host_stdout()){Sent to=new Sent{to:out_,part:"",code:new List<string>(),bad:0};for(int i=0;i<256;i+=1){to.code.push(char_str(i));}
+        if(let still=scene(v.raise())){Eye y=ashore(still,heaven(sun,300,300),field(sea(300,300),v.t));Estate e=y.estate;Audience fans=audience();if(!fans.comes(crowd_from(here))){return 7;}v.fill_with(e,620,fans);sow(y.sward,v.t,30);y.sward.ready();park(e,v.b,400,100000,300000);
+            Station q=l[n[0]];List<int> rigs=stand_cameras(e,l);if(rigs[n[0]]>=0){e.lots[rigs[n[0]]].at_=p3(0,-90000,0);}e.ready();y.recall=true;y.kits.show_film(marks_picture(768,402),768,402);if(n.len()>4){y.thrift=n[4];}y.iris=q.iris;y.focus=q.reach();y.high=q.kind==FLYING;Lens c=q.still(w,h);int ex=y.meter(c);send(to,strip(y,c,many,ex,0,h));return to.bad*3;}}}
+    return 5;
+}

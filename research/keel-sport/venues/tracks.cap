@@ -1,0 +1,46 @@
+// Keel sport: six more of Australia's athletics grounds, described as Lakeside is in venues/athletics: what is published is named, the rest is SUPPOSED, and none is a survey. No ground carries a sponsor's name or mark.
+//
+// SUPPOSED at all six unless it says otherwise: how many rows a stand has and how wide it is, chosen between them so as to seat what is published; how its roof is made; how high the banks and lights are; where round the track the jumps and circles
+// lie; which way the ground faces. None has its pole vault, its water jump or its warm-up track yet.
+const int BLUE_=0;const int RED_=1;
+// What all six share: a track of so many lanes, more on both straights; long jumps outside the back straight, throws from the ends; and a fence far enough out for the straights and the pits.
+struct Oval_track { Stadium a;Running k;int half;
+    void coloured(int what){if(what==BLUE_){self.k.r=95;self.k.g=430;self.k.b=1330;}}                   // red is as Lakeside's
+    // One stand on the side of the finish straight, its rows and how many are roofed from the back; then where people come in.
+    int stand(int half_,int rows,int dry,int kind,int rise,int rgb){Stadium a=self.a;int q=a.tier_up(180-half_,180+half_,2600,1300,rows,820,60,rows/3);Tier t=a.b.tiers[q];int top=t.level[rows-1];int back=2600+rows*820;a.roof(kind,180-half_,180+half_,2600+(rows-dry)*820-600,back+1800,top+5600,top+3900,rise);a.painted(rgb);a.wall(180-half_,180+half_,back+400,0,top+3300);return q;}
+    void hills(int half_,int back,int high){self.a.bank(180+half_+14,900-half_-14,3200,back,high);}
+    void seen(int q){Stadium a=self.a;Tier t=a.b.tiers[q];int r=t.rows*6/10;int s=t.level[r]+1500;int o=t.back+r*t.run;int out_=KERB+self.k.on_straights*LANE;view_(a,"MAIN STAND",IN_STAND,a.b.at_(192,o,s),p3(4000,0,8000),760,192);a.b.leave_bare(a.b.at_(192,o,s-1500),1900);
+        view_(a,"FINISH",LOW,p3(HALF_STRAIGHT+13000,1700,out_-5000),p3(HALF_STRAIGHT-30000,3200,out_+4000),700,150);view_(a,"START",LOW,p3(HALF_STRAIGHT-106000,1500,KERB-2500),p3(HALF_STRAIGHT-60000,2500,KERB+9000),640,250);
+        view_(a,"FROM THE AIR",FLYING,p3(-70000,95000,-190000),p3(0,0,8000),720,0);view_(a,"ACROSS",LOW,p3(-30000,2200,-KERB+3000),p3(6000,7000,70000),760,540);}
+}
+Oval_track oval_track_(string name,int lanes,int on,int half_,int what){Ground g=pitch(100000,64000);g.runoff(190000,half_*2);Turf t=pitch_marked(g);t.mown(5000,130);t.wear=300;t.verge=52000;Running k=standard_track(lanes,on);athletics_on(t,k);int z=-(KERB+on*LANE+2700);
+    two_way_jump(t,k,-24000,21000,z);two_way_jump(t,k,-24000,21000,z-3500);circle_for(t,k,-60500,14000,2135,4060,25000);circle_for(t,k,-60500,-14000,2135,36,25000);circle_for(t,k,61500,-17000,2500,1990,80000);javelin_on(t,88000,55000);javelin_on(t,-88000,-55000);
+    Stadium a=stadium(name,g,t,bowl_box(190000,half_*2,40000));a.fence=0x24303A;a.front=0x7B8288;Oval_track o=new Oval_track{a:a,k:k,half:half_};o.coloured(what);return o;}
+// SYDNEY OLYMPIC PARK ATHLETIC CENTRE. Published: 33 deg 51 min 1 s south, 151 deg 3 min 51 s east; opened in March 1994 (Wikipedia). Nine lanes, twelve on the straight, relaid in two blues in March 2026 (aths.au). A stand of 5,000 and grass
+// banks (Sydney Olympic Park Authority). Its engineer: half the 5,000 under cover; the back of the roof on columns at the top of the stand and its front, with nothing under it, hung over 150 m from two masts 45 m high, which carry floodlights
+// too, by stays that fan out from them, with a cable to rock anchors to hold it down in a wind (Dean, 1993). The owner's page now says all 5,000 are covered: the engineer is followed. One blue is laid here, not two.
+export Stadium homebush_(){Oval_track o=oval_track_("Sydney Olympic Park",9,12,63000,BLUE_);Stadium a=o.a;int q=o.stand(71,26,13,SHELL,900,0xE6EAEC);a.b.tiers[q].seat_every=500;o.hills(71,24000,6200);a.lights(90,4,30000,40000);a.screens(330,27000,7500,10000,6000);a.stands_at(-33850,151064,270);o.seen(q);return a;}
+// Two masts, one off each end of the stand, their stays to the roof's front edge, two back to the ground, and the cable that holds it down.
+export void two_masts_(Soup s,Stadium a){Tier t=a.b.tiers[0];int in_=2600+13*820-600;int edge=t.level[25]+5600+1500;int z=a.b.rz+in_+700;
+    for(int e=-1;e<=1;e+=2){P3 foot=p3(e*75000,0,z);P3 top=p3(e*75000,45000,z);light_tower(s,foot,p3(0,0,-16384),45000,6900,8400,900,480,171);for(int k=1;k<=6;k+=1){int x=e*(52000-(k-1)*10400);tube(s,METAL,0xD9DDDF,p_add(top,0,-k*900,0),p3(x,edge,z),55,55,6,false);}
+        tube(s,METAL,0xD9DDDF,p_add(top,0,-1500,0),p3(e*103000,300,z+3000),75,75,6,false);tube(s,METAL,0xD9DDDF,p_add(top,0,-1500,0),p3(e*92000,300,z+24000),75,75,6,false);}
+    P3 was=p3(-75000,600,z);for(int k=1;k<=24;k+=1){int x=-75000+k*6250;int y=600+(edge-1700)*(k*(24-k))/144;P3 p=p3(x,m_min(y,edge-1700),z);tube(s,METAL,0xC4C9CC,was,p,45,45,5,false);was=p;}}
+// QUEENSLAND SPORT AND ATHLETICS CENTRE, Nathan, Brisbane: the main stadium. Published: 48,500 seats; opened in 1975; an eastern and a western grandstand, and stands round both ends built for the Commonwealth Games of 1982 to come down after
+// them, which never did; only part of it roofed (Wikipedia); two large stands with several in a half circle at each end (Austadiums); ten lanes all round, turned from red to blue in 2017 (aths.au; the owner says 2018); four light towers (its
+// owner). The seats have been little used since 2003. That the eastern stand is roofed too is from people who went there. SUPPOSED: the west is the main side; that each grandstand has two tiers. Its place is about right, not published.
+export Stadium nathan_(){Oval_track o=oval_track_("Queensland Sport and Athletics Centre",10,10,65000,BLUE_);Stadium a=o.a;int half_=76;
+    for(int side=0;side<2;side+=1){int m=180+side*360;int q=a.tier_up(m-half_,m+half_,2600,1300,24,800,60,8);int low=a.b.tiers[q].level[23];int up=low+2700;int p=a.tier_up(m-half_,m+half_,2600+24*800,up,22,800,60,4);int top=a.b.tiers[p].level[21];int back=2600+46*800;a.roof(TRUSSED,m-half_,m+half_,2600+17*800,back+2200,top+6800,top+4300,2100);a.painted(0xDDE0DE);a.wall(m-half_,m+half_,back+400,0,top+3700);a.outer(m-half_,m+half_,back+7000,back+400,top+1500);a.painted(0xC8C3B8);
+        a.tier_up(m+half_+4,m+360-half_-4,2600,1300,41,760,60,12);}
+    a.lights(90,4,42000,48000);a.stands_at(-27559,153062,270);o.seen(0);return a;}
+// WA ATHLETICS STADIUM, Mount Claremont, Perth. Published: 31 deg 57 min 1 s south, 115 deg 46 min 55 s east; opened in May 2009; nine lanes and two straights of twelve; the Shirley Strickland stand of 1,971; banks for about 8,000 (Wikipedia;
+// the owner says 10,000); laid in marine blue in 2014 (WA Government); the straights lie along the wind, which is from the south to south-west (World Athletics); two light towers (its engineers, BG&E). SUPPOSED: the stand is on the west.
+export Stadium claremont_(){Oval_track o=oval_track_("WA Athletics Stadium",9,12,63000,BLUE_);Stadium a=o.a;int q=o.stand(42,16,16,TRUSSED,1500,0xE9ECEC);o.hills(42,26000,5600);a.lights(2,2,30000,40000);a.stands_at(-31950,115782,285);o.seen(q);return a;}
+// SA ATHLETICS STADIUM, Mile End, Adelaide. Published: 34 deg 55 min 46 s south, 138 deg 34 min 42 s east; opened in January 1998; 1,200 seats (Wikipedia), and banks for 5,000; nine lanes, twelve on the straight, turned from red to blue in 2022
+// (aths.au); a covered stand (Austadiums); a replay screen (SA Government).
+export Stadium mile_end_(){Oval_track o=oval_track_("SA Athletics Stadium",9,12,63000,BLUE_);Stadium a=o.a;int q=o.stand(36,10,10,SHELL,700,0xD8DDE0);o.hills(36,17000,3300);a.lights(90,4,30000,32000);a.screens(400,21000,5200,8000,4500);a.stands_at(-34929,138578,270);o.seen(q);return a;}
+// AIS TRACK, Bruce, Canberra. Published: eight lanes, ten on the straight; a covered stand of 700 and banks for 1,500 (Australian Sports Commission); built in 1985 (Austadiums). It is being relaid with the surface Sydney has; its new colour is not
+// said, and blue is SUPPOSED. Its place is about right, not published.
+export Stadium bruce_(){Oval_track o=oval_track_("AIS Athletics Track",8,10,61000,BLUE_);Stadium a=o.a;int q=o.stand(24,11,11,TRUSSED,1200,0xD5D3CB);o.hills(24,11000,2100);a.lights(90,4,28000,28000);a.stands_at(-35248,149103,270);o.seen(q);return a;}
+// DOMAIN ATHLETIC CENTRE, Queens Domain, Hobart. Published: 42 deg 52 min 6 s south, 147 deg 19 min 30 s east; opened in 1977; eight lanes, ten on the straight; one covered stand (Wikipedia); about 3,000 people in all (Austadiums). How many the
+// stand seats and the track's colour are not said: some 600 and red are SUPPOSED.
+export Stadium queens_domain_(){Oval_track o=oval_track_("Domain Athletic Centre",8,10,61000,RED_);Stadium a=o.a;int q=o.stand(24,10,10,SHELL,300,0xB9BDB8);o.hills(24,12000,2400);a.lights(90,4,28000,20000);a.stands_at(-42868,147325,270);o.seen(q);return a;}

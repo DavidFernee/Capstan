@@ -1,0 +1,22 @@
+// Keel library: science/sun. Where the sun stood, at any place and minute.
+//
+//   Sunlight s=sun_over(north,east,minutes);    s.up s.north s.east      1/2^20
+//
+// north, east: thousandths of a degree. minutes: from noon at Greenwich, 1 January 2000, counted backwards for earlier. The method is the
+// Astronomical Almanac's short one, good to about a hundredth of a degree for the centuries either side. The sky's bending of light near
+// the horizon, up to half a degree, is left out.
+export struct Sunlight { int up;int north;int east; }
+int spin_(int start,int daily,int minutes){int a=(start+daily/1440*minutes+daily%1440*minutes/1440)%1000000000;if(a<0){a+=1000000000;}return a;}      // thousand-millionths of a turn
+int sine_(int a){a=a%1000000000;if(a<0){a+=1000000000;}int i=a/244140;int f=a%244140;return (m_sin(i)*(244140-f)+m_sin((i+1)&4095)*f)/61035*16;}
+int cosine_(int a){return sine_(a+250000000);}
+int fine_(int a,int b){return a*b/1048576;}
+export Sunlight sun_over(int north,int east,int minutes){
+    int g=spin_(993136111,2737778,minutes)+minutes/1440*56/100;int l=spin_(779052778,2737909,minutes)+minutes/1440*33/100;
+    int lon=l+sine_(g)/64*5319444/16384+sine_(g*2)/64*55556/16384;int e=65108333;
+    int x=cosine_(lon);int y=fine_(cosine_(e),sine_(lon));int z=fine_(sine_(e),sine_(lon));
+    // Sidereal time: turns once and a little more each day.
+    int t=spin_(779057273,1002737909,minutes)+east*1000000/360;int a=fine_(x,cosine_(t))+fine_(y,sine_(t));int w=fine_(x,sine_(t))-fine_(y,cosine_(t));int p=north*1000000/360;
+    return new Sunlight{up:fine_(z,sine_(p))+fine_(a,cosine_(p)),north:fine_(z,cosine_(p))-fine_(a,sine_(p)),east:-w};
+}
+// Days from 1 January 2000 to a date in the common calendar.
+export int days_to(int y,int m,int d){int a=(14-m)/12;int yy=y+4800-a;int mm=m+12*a-3;return d+(153*mm+2)/5+365*yy+yy/4-yy/100+yy/400-32045-2451545;}

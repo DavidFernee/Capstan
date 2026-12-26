@@ -44,13 +44,9 @@ int foot_hits_(int v){return at_speed_(then_three_(four_(0,2,1300,18,2500,13,350
 int foot_leaves_(int v){return 0-at_speed_(then_three_(four_(0,18,1300,44,2500,46,3500,49),5200,53,7000,56,9000,58),v);}
 // How far behind the hips the middle of the foot is, half way through its time on the ground, at a steady speed, mm. Set so that a foot lands about 15 degrees in front of the body and leaves 42 behind (Clark 2025).
 int trails_(int v){return at_speed_(then_three_(four_(0,0,1300,30,2500,70,3500,95),5200,105,7000,100,9000,98),v);}
-export P3 flat_way_(int face){int a=face*WHOLE_TURN/(360*64);return p3(turn_sine_(a),0,turn_cosine_(a));}
-P3 left_of_(P3 f){return p3(f.z,0,-f.x);}
 P3 sum_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
 P3 share_(P3 a,int k){return p3((a.x*k)>>20,(a.y*k)>>20,(a.z*k)>>20);}
 int d64_(int s,int c){return angle_of_(s,c)*(360*64)/WHOLE_TURN;}
-export int si64_(int a){return turn_sine_((a*WHOLE_TURN/(360*64)+WHOLE_TURN*4)&65535);}
-export int co64_(int a){return turn_cosine_((a*WHOLE_TURN/(360*64)+WHOLE_TURN*4)&65535);}
 // From 0 to 1024 as t goes from a to b, gently.
 export int soft_step_(int t,int a,int b){int u=m_clamp((t-a)*1024/m_max(b-a,1),0,1024);return (u*u*(3072-2*u))>>20;}
 // From a to b over h ms, setting out at sa and arriving at sb, in units a second.
@@ -210,10 +206,7 @@ export Goer goer_on(Physique b,int speed,int side){int h=b.tall*PER_MM;Goer g=ne
 export int stride_ms(int v){return m_max(step_ms(v)/GT*GT,80)*2;}
 // A steady run, two strides and the start of a third, beginning as the right foot lands.
 export Movement run_at(Physique b,int speed){Goer g=goer(b,speed);for(int i=0;i<4;i+=1){g.steps(0,speed,0,0,0);}Movement m=g.moves("running");m.lasts();return m;}
-P3 hangs_(P3 w,P3 l,int fore,int out){int s=si64_(fore);int c=co64_(fore);int o=si64_(out);return one_long(p3((w.x>>10)*(s>>10)+(l.x>>10)*(o>>10),0-c,(w.z>>10)*(s>>10)+(l.z>>10)*(o>>10)));}
 int angle_way_(int vx,int vz,int else_){if(m_abs(vx)+m_abs(vz)<300){return else_;}return d64_(vx*1024,vz*1024)/64;}
-// An arm hanging from the shoulder of a chest that faces cy: forward of straight down, bent at the elbow, out to the side and the forearm in towards the middle, 64ths of a degree.
-export void swung_arm_(Stance p,int s,int cy,int up,int bent,int out,int across){P3 f=flat_way_(cy);P3 o=left_of_(f);int k=1-2*s;P3 u=hangs_(f,o,up,k*out);int in_=0-k*across;P3 a=hangs_(f,o,up+bent,in_);P3 h=hangs_(f,o,up+bent+6*64,in_);p.upper_arm(s,u.x>>8,u.y>>8,u.z>>8);p.forearm(s,a.x>>8,a.y>>8,a.z>>8);p.hand(s,h.x>>8,h.y>>8,h.z>>8);p.palm(s,((0-k*o.x)+(f.x/6))>>8,-10*40,((0-k*o.z)+(f.z/6))>>8);}
 // Arms (and fingers) as another movement has them, from its first beat to its last; the arms of a run take over again at each end.
 export void with_arms(Movement m,Movement arms){int a=arms.l[0].at;int z=arms.lasts();for(int i=0;i<m.l.len();i+=1){int ms=m.l[i].at;int w=1024;if(ms<a){w=0;if(a>0){w=soft_step_(ms,a-160,a);}}if(ms>z-240){w=1024-soft_step_(ms,z-240,z);}if(w==0){continue;}Stance q=arms.posed(ms);Stance p=m.l[i].s;
         for(int s=0;s<2;s+=1){int o=12+s*27;for(int k=0;k<4;k+=1){P3 u=one_long(three_of_(p,o+k*3));P3 v=one_long(three_of_(q,o+k*3));P3 r=one_long(partly_to(u,v,w));p.way_(s,k,r.x>>8,r.y>>8,r.z>>8);}for(int k=21;k<24;k+=1){p.n[o+k]=p.n[o+k]+(q.n[o+k]-p.n[o+k])*w/1024;}}}}

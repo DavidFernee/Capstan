@@ -1,0 +1,23 @@
+// Lye in wet timber: what happens to the wood beside copper, bronze or guarded iron when metals of different kinds, or a zinc, are joined to it in salt water. The metal is saved and the wood pays.
+//
+//   int d=lye_deep(qn(20,1000),q_int(5),q_int(820),LYE_HARDWOOD,q_int(10));      a 20 mm bolt with 5 milliamps on each square metre of it, in jarrah, for 10 years: how far the wood is spoiled round it, metres
+//   f.spoiled=lye_leaves(d,qn(20,1000));                                         and the joint of ageing.cap then
+//   zinc_spoils(Q_ONE,LYE_HARDWOOD)                                              kilograms of timber that the lye from a kilogram of zinc could spoil, if none were washed away
+//
+// Lengths metres, density kg/m3 in air, currents milliamps a square metre, years as a real. Any argument from -1,000,000 to 1,000,000 is safe; nothing here allocates or stops the program. Needs real.cap, load.cap and fasten.cap.
+//
+// HOW MUCH LYE. Every 96,485 ampere seconds that come to the metal make a mole of it (Faraday's law, which is exact), and wood in salt water holds what is made (Baker, 1974, https://www.fpl.fs.usda.gov/documnts/fplrp/fplrp229.pdf , seen in a search extract; pH 11 was found in the wood beside bronze straps in minesweepers).
+// HOW MUCH WOOD THAT SPOILS. Lye goes in as a front, for wood takes it up as it goes: seen in poplar (https://www.researchgate.net/publication/274895612, a search extract). What takes it is chiefly the acetyl in the wood, a mole for a mole: 100 millimoles in 100 g of hardwood, and 10 of free acid (https://pmc.ncbi.nlm.nih.gov/articles/PMC3335421/,
+// a search extract); in softwood 1.5% by weight (https://bioresources.cnr.ncsu.edu/resources/the-limits-of-delignification-in-kraft-cooking/, the same), and its free acid is not known and left out. Moles a kilogram. Lye goes on to take up more, slowly: left out, so this spoils too much rather than too little.
+export const int LYE_HARDWOOD=295279002;export const int LYE_SOFTWOOD=93952410;       // 1.1; 0.35
+// How far from the metal. HOW MUCH CURRENT is for the caller, and everything hangs on it: none was found measured on a bolt inside a ship's timber. Bare bronze in the open sea takes 161 to be guarded (https://repository.library.noaa.gov/view/noaa/39130/noaa_39130_DS1.pdf, 15 a square foot, a search extract); shut in wood it can take only a little of that.
+// All the lye is taken to stay, and to go evenly round and along the bolt: ASSUMED.
+export int lye_deep(int thick,int milliamps,int density,int takes,int years){if(thick<=0||milliamps<=0||density<=0||takes<=0||years<=0){return 0;}int d=q_min(thick,q_int(100));int r=d/2;int ln_q=lg(d)+lg(milliamps)+lg(years)-lg(gravity_of(density))-LYE_THOUSAND-lg(takes)-299997165;
+    int root=up(q_clamp(lg(up(2*lg(r))+up(q_min(ln_q,LN_FULL-LN_2))),NOWT,LN_FULL)/2);return up(q_min(ln_q-lg(root+r),LN_FULL));}
+const int LYE_THOUSAND=1854286438;
+// What the wood round the bolt still bears, a share. Of 13 hardwoods steeped in 2% lye only a few kept half of what they bore when wet (Wangaard, in https://ir.library.oregonstate.edu/downloads/bz60cx71b), and 16 softwoods in some lye or other kept 0.37 to 0.56 (Ross, the same): so a half is the most that spoiled wood keeps. The bolt is taken to press on the wood
+// to half its own thickness deep: ASSUMED. In a ship, wood so soft that it could be dug out with a finger is told of, which is far less than half.
+export const int LYE_KEEPS=134217728;
+export int lye_leaves(int deep,int thick){if(deep<=0||thick<=0){return Q_ONE;}return Q_ONE-q_mul(Q_ONE-LYE_KEEPS,q_min(q_div(q_min(deep,q_int(100)),q_max(q_min(thick,q_int(100))/2,1)),Q_ONE));}
+// The other way to reckon it: a kilogram of zinc eaten sends out 30.6 moles. The most timber it can spoil, kg.
+export int zinc_spoils(int zinc_kg,int takes){if(zinc_kg<=0||takes<=0){return 0;}return up(q_min(lg(zinc_kg)+918233422-lg(takes),LN_FULL));}

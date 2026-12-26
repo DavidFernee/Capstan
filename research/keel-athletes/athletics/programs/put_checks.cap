@@ -1,0 +1,23 @@
+// Checks on lib/put: shot putters as big as those who were measured, beside what was measured; and the whole body all the way through. README.md, "The shot put", has the papers.
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(string what,int v,int mid,int give){self.that(m_abs(v-mid)<=give,$"{what}: {v}, measured {mid}, allowed {give} either side");}}
+int main(){Tally t=new Tally{good:0,bad:0};Put q=glide_put(elite_man(3),1);
+    // Men who throw over 18 m (Mastalerz and Sadowski 2022).
+    t.near("came out: world class men, how fast the shot leaves, mm/s",q.speed(),12660,500);t.near("came out: how steeply, tenths of a degree",q.angle(),394,30);t.near("came out: from how high, mm",q.leaves_at(),2270,80);t.near("came out: how far, mm",q.far(),19180,1000);
+    // How the push goes (Dessureault 1978 and Tsirakos 1995, as Willwacher 2011 gives them).
+    t.near("came out: how far it is pushed, mm",q.pushed_mm(),1460,170);t.near("came out: for how long, ms",q.push_us()/1000,310,60);t.near("drawn: how fast they cross the circle in the hop, mm/s",q.hop(),2190,450);
+    // College throwers (Judge 2013).
+    Put m=glide_put(college_man(3),1);Put w=glide_put(college_woman(3),1);t.near("came out: college men, mm",m.far(),16930,2450);t.near("came out: college women, mm",w.far(),15240,2840);
+    // What a glide is worth over standing still (Howard, Conway and Harrison 2015: 48 and 107 thousandths).
+    int men=more_(light_man(3));int women=more_(light_woman(3));t.near("came out: the glide is worth to light men, thousandths",men,48,30);t.near("came out: and to light women",women,107,50);t.that(women>men,"came out: more to the women, whose shot is lighter");
+    println($"KNOWN WRONG: light men glide {glide_put(light_man(3),1).far()} mm, measured 8970: ours have trained for five years, and the paper does not say how long its three had");
+    println($"KNOWN WRONG: the drawn hand is going up at {q.goes_as_drawn()} degrees as it lets go, and the shot leaves at {q.angle()/10}; and the thrower is still moving at {q.still_moving()} mm/s, measured 1200");
+    // The whole body.
+    int fast=0;for(int i=0;i<4;i+=1){Able p=elite_man(i+3);string who="man";if(i%2==1){p=college_woman(i+3);who="woman";}Put s=standing_put(p,1);string how="standing";if(i>1){s=glide_put(p,1);how="gliding";}who=$"{who} {i+1}, {how}";Watch v=watching();int him=v.player(who,s.body(),9000);int slid=0;int off=0;P3 first=toes_(s,s.pushes_at());
+        for(int ms=0;ms<s.lasts();ms+=10){Rig r=boned(s.body(),s.stance(ms));v.sees(him,ms,r);v.together(ms);if(ms>=s.pushes_at()){slid=m_max(slid,far_apart(toes_(s,ms),first)/PER_MM);}}
+        P3 a=s.shot(s.goes_at());P3 c=s.shot(s.goes_at()+1);off=far_apart(a,c)/PER_MM;t.that(off<=16,$"{who}: the shot leaves the hand without a jump, {off} mm in the first ms");t.that(slid<=25,$"{who}: the front foot stays put through the push, to {slid} mm");P3 d=s.shot(s.goes_at()+s.flies_ms());t.near($"{who}: it comes down where it is measured, mm",(d.z/PER_MM-STOP_BOARD_*s.body().tall/1000)-s.far(),0,30);
+        int hasty=v.count(Wrong.TooFast);fast+=hasty;t.that(v.faults.len()==hasty,who+": no joint past where it stops, no part inside another");for(int f=0;f<m_min(v.faults.len(),8);f+=1){println("    "+v.say(f));}}
+    println($"all of them together: {fast} moments when a joint goes too fast");t.that(fast<=6,"a joint goes faster than anybody's was measured to in no more than 6 moments of 12 seconds");println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
+int more_(Able p){int a=standing_put(p,1).far();return (glide_put(p,1).far()-a)*1000/a;}
+// The ball of the left foot.
+P3 toes_(Put s,int ms){return ball_of_(s.body(),boned(s.body(),s.stance(ms)),0);}

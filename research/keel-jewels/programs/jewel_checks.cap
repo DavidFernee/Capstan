@@ -1,0 +1,23 @@
+// What must be true of any jewel and of the light in it. Exact figures are worked out by hand from the laws named beside them.
+struct Tally { int passed;int failed;
+    void near_(string what,int got,int want,int within){if(m_abs(got-want)<=within){self.passed+=1;println($"PASS: {what}: {got}");}else{self.failed+=1;println($"FAIL: {what}: {got}, not {want} within {within}");}}
+    void is_(string what,bool yes){if(yes){self.passed+=1;println($"PASS: {what}");}else{self.failed+=1;println($"FAIL: {what}");}}
+}
+// Mean light of a square in the middle of a picture, and how far the brightest and darkest are apart.
+List<int> middle(Pixmap p,int half){int sum=0;int n=0;int lo=255;int hi=0;int tint=0;for(int y=p.h/2-half;y<p.h/2+half;y+=1){for(int x=p.w/2-half;x<p.w/2+half;x+=1){int c=p.px[y*p.w+x];int r=(c>>16)&255;int g=(c>>8)&255;int b=c&255;int l=(r*2+g*5+b)/8;sum+=l;n+=1;lo=m_min(lo,l);hi=m_max(hi,l);tint=m_max(tint,m_max(r,m_max(g,b))-m_min(r,m_min(g,b)));}}List<int> o=new List<int>();o.push(sum/m_max(n,1));o.push(hi-lo);o.push(tint);return o;}
+List<int> one_stone(int cut,int stone){Jewel j=new_jewel();j.set_stone(p3(0,0,0),p3(0,0,16384),3000,cut,stone,PLATINUM,6,100);return middle(photograph_jewel(j,view_of(p3(0,0,0),7000,60,60),0,60,2),17);}
+int main(){
+    Tally t=new Tally{passed:0,failed:0};
+    // Fresnel at a right angle: ((n-1)/(n+1)) squared. Diamond 2.417 sends back 17.2 per cent, rock crystal 1.548 4.6 per cent. All of it comes back at a grazing angle.
+    t.near_("light off the face of a diamond, of 4096",face_shine(diamond_stone()),705,12);t.near_("light off rock crystal, of 4096",face_shine(crystal_stone()),189,8);t.near_("all of it comes back at a grazing angle",glance(705,0),4096,4);
+    // Every cut is closed: its middle is inside every face.
+    List<Cut> cuts=new List<Cut>();cuts.push(brilliant());cuts.push(old_cut());cuts.push(step_cut(130));for(int i=0;i<cuts.len();i+=1){bool in_=true;for(int k=0;k<cuts[i].d.len();k+=1){if(cuts[i].d[k]<=0){in_=false;}}t.is_($"cut {i} has its middle inside all {cuts[i].d.len()} faces",in_);}
+    // Total depth by geometry, thousandths of the girdle's width. Brilliant: crown .43 tan 34.5 = 148, pavilion .98 tan 40.75 = 422, girdle 20.
+    t.near_("depth of a brilliant, thousandths of its width",(cuts[0].high+cuts[0].deep)*500/65536,590,14);t.is_("an old cut is deeper than a brilliant",cuts[1].high+cuts[1].deep>cuts[0].high+cuts[0].deep);
+    // A diamond sparkles more than glass-like crystal of the same cut, and splits light into colours.
+    List<int> d=one_stone(CUT_BRILLIANT,DIAMOND);List<int> c=one_stone(CUT_BRILLIANT,ROCK_CRYSTAL);t.is_($"a diamond is brighter than rock crystal cut alike: {d[0]} against {c[0]}",d[0]>c[0]);t.is_($"it goes from dark to light: {d[1]}",d[1]>90);t.is_($"it shows colours: {d[2]}, crystal {c[2]}",d[2]>c[2]);
+    List<int> e=one_stone(CUT_STEP,EMERALD);t.is_($"an emerald is darker than a diamond: {e[0]}",e[0]<d[0]);
+    // Every great jewel can be made, and each stone is within the picture's reach.
+    for(int i=0;i<GREAT_JEWELS;i+=1){Jewel j=great_jewel(i);bool near_=true;for(int k=0;k<j.stones.len();k+=1){if(m_abs(j.stones[k].at_.x)>80000||m_abs(j.stones[k].at_.y)>80000||j.stones[k].r<100){near_=false;}}t.is_($"jewel {i} has {j.stones.len()} stones and {j.pearls.len()} pearls, all in place",near_&&j.stones.len()>50);}
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}

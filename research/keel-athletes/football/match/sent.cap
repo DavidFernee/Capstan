@@ -1,0 +1,10 @@
+// Keel football: sent. A player who moves, written out with her bones for a stadium to film (read by research/keel-sport/lib/moving).
+//
+// THE FILE. The least byte comes first; places are 1/32 mm. "KFM1"; how many moments, two bytes, and how many of them come before the one that matters; ms between them, two bytes. For each: what crowd/lib/flock
+// has for a pose, 64 bones of twelve numbers; a byte, 1 if the ball is in sight; its middle, three bytes each with 2^23 added, and the way its long axis lies, four bytes each with 2^31 added, of 2^20.
+// Her place on the ground at that moment is the origin, and she faces +z; of two in contact, it is the origin of the take. Then the room she takes up on the ground: how far from the origin she comes, mm, two bytes. Then her body, as flock has one.
+export void send_player(Sender o,MovingPerson w,Athlete a,Paints p,List<Now_> all_now,int before,int step){
+    o.bytes(0x314D464B,4);o.bytes(all_now.len(),2);o.bytes(before,2);o.bytes(step,2);int far=0;
+    for(int i=0;i<all_now.len();i+=1){Now_ b=all_now[i];Rig r=w.rigged_in(b.s);send_moves_(o,moves_between(w.rest,r));far=m_max(far,(m_abs(r.pelvis.o.x)+m_abs(r.pelvis.o.z))/PER_MM);if(b.shown){o.byte_(1);}else{o.byte_(0);}send_place_(o,b.ball);P3 u=b.along;o.bytes(u.x+2147483648,4);o.bytes(u.y+2147483648,4);o.bytes(u.z+2147483648,4);}
+    o.bytes(m_clamp(far,0,65535),2);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);Flock_ all_=flock_();for(int i=0;i<w.l.len();i+=1){if(w.l[i].f.of_.len()>0){gather_in_(all_,w.l[i],c,w.rest.head.o,-1,-1,-1);}}
+    if(a.few>1){all_=thinned_but_hair(all_,a.coarse*48/1000);}send_flock_(o,all_);o.flush_();}

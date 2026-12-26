@@ -1,0 +1,23 @@
+- Keel sport: footballers from Keel's athletes can stand on the stadiums' grass, in invented women's
+  sides, and are moved apart so that nobody is drawn inside anybody else. The oval grounds can be
+  turned over to cricket and back. Tackles and ruck contests worked
+  out in Keel's physics can be stood there too, and each player runs, leaps and kicks only as well as
+  her training allows. The Melbourne Cricket Ground has its glass entries, open floors and ramps.
+  The crowd is made of the same people as the players, with their own faces, hair and hats, and looks,
+  claps, cheers and despairs as the game goes; the older figures are gone from the stadiums. A kick
+  from one player to another, who runs in and marks it, can be filmed, and so can a ruck contest from the umpire's throw to the rover
+  who runs onto the tap, and a tackle. Feet on the ground stay where they are put,
+  and two players in contact touch without going into each other. A longer passage of play, from the ball-up to a
+  mark 34 m away, can be filmed in three shots.
+  Players and spectators have the hands of Keel's hands library, joined without a gap at the wrist.
+- Keel football plays whole matches: two invented sides of twenty-one, scoring, umpires, changes and
+  four quarters. Each player can be given a temperament when she is made, which changes what she
+  chooses and never what she is able to do. Any stretch of a match can be acted out by Keel's
+  athletes, who run on planted feet, go round each other, and play tackles, ruck contests and
+  contested marks out in full.
+  They go forwards, backwards and sideways on legs held to published measurements, and turn their hips to the run as they get quicker.
+  Both sides have the builds of measured women footballers and wear a guernsey and shorts cut to the body. The umpires' whistles in
+  any stretch of a match can be made from the physics of the breath, the air and the pea, as heard from anywhere in the ground.
+  Twenty-four different people make up the crowds, and they wear outfits from the modern fashion library.
+  Perth Stadium, Adelaide Oval, Sydney Football Stadium, Melbourne Rectangular Stadium and Stadium Australia have outsides of their own, and three grounds that were mirror images are the right way round.
+  In a match nobody is drawn in a position a body can't reach, and two players who are not in a contest never go through each other.

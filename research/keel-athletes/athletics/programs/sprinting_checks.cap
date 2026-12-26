@@ -1,0 +1,17 @@
+// The whole body through a sprint: whether it goes where the physics says, whether a foot on the ground stays there, whether a body could do it (../lib/possible), and how it lies beside published studies (README, Sources).
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(string what,int v,int mid,int give){self.that(m_abs(v-mid)<=give,$"{what}: {v}, measured {mid}, allowed {give} either side");}}
+struct Mean { int sum;int n;void add(int v){self.sum+=v;self.n+=1;}int of(){return self.sum/m_max(self.n,1);}}
+Mean mean_(){return new Mean{sum:0,n:0};}
+int main(){Tally t=new Tally{good:0,bad:0};List<Mean> l=new List<Mean>();for(int i=0;i<16;i+=1){l.push(mean_());}
+    for(int i=0;i<4;i+=1){Grown k=Grown.Man;string who=$"man {i+1}";if(i%2==1){k=Grown.Woman;who=$"woman {i+1}";}Able p=sprinter(k,i+1);Physique b=p.body();int best=p.top_speed();Sprint s=sprint(p,100000,0,i+1);Sprinting m=sprinting(b,s);
+        int off=0;int slid=0;int under=0;Watch w=watching();int him=w.player(who,b,m_max(best,s.fastest()));int long_=5400;
+        for(int ms=0;ms<long_;ms+=10){Rig r=m.rig(ms*1000);Lies q=m.lies(ms*1000);Going_ g=s.at(ms*1000);off=m_max(off,m_abs(q.mid.z-g.z)+m_abs(q.mid.y-g.y));for(int e=0;e<2;e+=1){if(q.on[e]>=0){slid=m_max(slid,m_abs(q.toe[e].z-s.tread(q.on[e]).at-10)+m_abs(q.toe[e].y));}else{under=m_max(under,-q.toe[e].y);}}if(ms>s.clears()/1000){w.sees(him,ms,r);w.together(ms);}}
+        t.that(off<=6,who+$": the middle of the weight goes where the physics says, to {off} mm");t.that(slid<=4,who+$": a foot on the ground stays there, to {slid} mm");t.that(under<=12,who+$": a foot in the air is not in the ground: {under} mm");int hasty=w.count(Wrong.TooFast);t.that(w.faults.len()==hasty,who+": no joint past where it stops, no part inside another, nothing under the ground, no hanging in the air");println($"KNOWN WRONG: {who}, {hasty} moments in {long_/1000} seconds when a joint goes faster than anybody's was measured to");for(int f=0;f<w.faults.len();f+=1){println("    "+w.say(f));}
+        Lies set=m.lies(0);l[0].add(set.knee[0]);l[1].add(set.knee[1]);l[2].add(set.trunk);l[3].add(set.ankle[0]);l[4].add(set.ankle[1]);Lies out=m.lies(s.clears());l[5].add(out.knee[0]);l[6].add(out.thigh[1]-out.thigh[0]);
+        Tread one=s.tread(0);Lies on=m.lies(one.on);Lies go=m.lies(one.off);l[7].add(90-on.trunk);l[8].add(90-go.trunk);l[9].add(go.knee[1]);
+        Tread fast=s.tread(24);Lies a=m.lies(fast.on);Lies c=m.lies((fast.on+fast.off)/2);Lies d=m.lies(fast.off);l[10].add(a.knee[fast.s]);l[11].add(c.knee[fast.s]);l[12].add(d.knee[fast.s]);l[13].add(d.thigh[1-fast.s]);l[14].add(a.trunk);l[15].add(-d.thigh[fast.s]);}
+    t.near("set: front knee, bent",l[0].of(),88,15);t.near("set: back knee, bent",l[1].of(),64,20);t.near("set: trunk from upright",l[2].of(),109,10);t.near("set: front ankle",l[3].of(),92,8);t.near("set: back ankle",l[4].of(),87,8);
+    t.near("leaving the blocks: thighs apart",l[6].of(),102,20);t.near("first step lands: trunk over level",l[7].of(),39,10);t.near("first step leaves: trunk over level",l[8].of(),43,10);
+    println($"for looking at: knee bent leaving the blocks {l[5].of()}, first step {l[9].of()}; at speed: landing {l[10].of()}, middle {l[11].of()}, leaving {l[12].of()}; other thigh up {l[13].of()}, this one back {l[15].of()}, trunk {l[14].of()}");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

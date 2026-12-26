@@ -1,0 +1,40 @@
+// Keel athletics: walkover. The drill hurdlers begin with: walking over a row of hurdles, a leading leg and a following leg to each, slowly enough to feel where they go.
+//
+//   Walkover w=walkover(p,over,838,5);   an Able, the Sprinting whose legs are used, the height of the bars, and how many; they stand as far apart as suits their legs
+//   w.rig(us)   w.stance(us)
+//
+// NOBODY FALLS OVER. Where they press on the ground goes from foot to foot (presses_), and the middle of the body is wherever it has to be for that: for a body held at one height it is the pressing point, before and after, smoothed over about a third of a second
+// (the inverted pendulum: x" = g/h (x - p), whose one steady answer is p weighed by e to the minus sqrt(g/h) |t|). So they lean on to the next foot before the last one leaves, as anybody does, and it is not drawn by hand.
+// BY EYE: how long a hurdle takes, how much of it on one foot, and the shape of the legs, which is lib/over's, as in a race.
+const int A_HURDLE_=1700000;const int LEAD_UP_=480;const int DOWN_BOTH_=540;const int FOLLOW_UP_=940;               // microseconds; and thousandths of it: the leading leg is down, the following one leaves, and is down
+const int BEFORE_BAR_=385;const int PAST_BAR_=400;                                                     // the ball of each foot from the bar, thousandths of a stretched leg
+export opaque struct Walkover { Physique b;Sprinting m;int high;int apart;int bars;int tall;int before;int past;List<int> fades;
+    int bar(int k){return k*self.apart;}
+    int us(){return self.bars*A_HURDLE_;}
+    int bar_high(){return self.high;}
+    // Where the foot of side s is while it is down at a moment, and whether it is: the left leads.
+    int foot_z_(int s,int us){int k=floor_(us,A_HURDLE_);int t=us-k*A_HURDLE_;if(s==0){if(t*1000/A_HURDLE_<LEAD_UP_){return -99999;}return self.bar(k)+self.past;}if(t/1000*1000000/A_HURDLE_<DOWN_BOTH_){return self.bar(k)-self.before;}if(t/1000*1000000/A_HURDLE_<FOLLOW_UP_){return -99999;}return self.bar(k+1)-self.before;}
+    // Where they press on the ground: `x` to the left, `z` along, mm.
+    P3 presses_(int us){int k=floor_(us,A_HURDLE_);int t=(us-k*A_HURDLE_)/1000*1000000/A_HURDLE_;int a=self.bar(k)-self.before-70;int c=self.bar(k)+self.past-70;int e=self.bar(k+1)-self.before-70;if(t<LEAD_UP_){return p3(-70,0,a);}if(t<DOWN_BOTH_){int w=(t-LEAD_UP_)*1000/(DOWN_BOTH_-LEAD_UP_);return p3((-70)+w*140/1000,0,a+(c-a)*w/1000);}if(t<FOLLOW_UP_){return p3(70,0,c);}int w=(t-FOLLOW_UP_)*1000/(1000-FOLLOW_UP_);return p3(70-w*140/1000,0,c+(e-c)*w/1000);}
+    P3 middle(int us){int x=0;int z=0;int n=0;for(int i=-100;i<=100;i+=1){int w=self.fades[m_abs(i)];P3 q=self.presses_(us+i*20000);x+=q.x*w;z+=(q.z*8)*w;n+=w;}return p3(x*PER_MM/n,self.tall*PER_MM,z*(PER_MM/8)/n);}
+    P3 toe_(int s,int z){return p3((1-2*s)*75*PER_MM,0,(z+10)*PER_MM);}
+    // Which hurdle a leg in the air is going over and when: lib/over's, the whole shape of it however low the bar, for that is what the drill is for.
+    Over_ leading_(int k){int t=k*A_HURDLE_;return new Over_{bar:new Barrier{tread:0,z:self.bar(k),high:FULL_SHAPE_,over:t+A_HURDLE_*34/100},off:t,lands:t+A_HURDLE_*LEAD_UP_/1000,leaves:t+A_HURDLE_*FOLLOW_UP_/1000,next:t+A_HURDLE_*FOLLOW_UP_/1000,s:1,up:560,fold:112};}
+    Over_ following_(int k){int t=k*A_HURDLE_;return new Over_{bar:new Barrier{tread:0,z:self.bar(k),high:FULL_SHAPE_,over:t+A_HURDLE_*745/1000},off:t+A_HURDLE_*DOWN_BOTH_/1000,lands:t+A_HURDLE_*850/1000,leaves:t+A_HURDLE_*FOLLOW_UP_/1000,next:t+A_HURDLE_*FOLLOW_UP_/1000,s:1,up:560,fold:112};}
+    int leans_(int us){int k=floor_(us,A_HURDLE_);Over_ a=self.leading_(k);Over_ c=self.following_(k);int up=8*G64;int down=20*G64;if(us<a.bar.over){return eased_64_(up,down,us,a.off,a.bar.over);}return eased_64_(down,up,us,c.bar.over,c.leaves+A_HURDLE_/20);}
+    Rig seen(Stance p,int us){p.n[75]=0;P3 mid=self.middle(us);P3 o=p3(0,110*PER_MM,60*PER_MM);int k=floor_(us,A_HURDLE_);Over_ a=self.leading_(k);Over_ c=self.following_(k);Rig r=rigged_(self.b,p,p.frame_(2),no_thews_());
+        for(int i=0;i<5;i+=1){int lean=self.leans_(us);p.finely(0,0,lean-3*G64,0);p.finely(1,0,lean+3*G64,0);p.finely(2,0,lean*lean/(lean+28*G64),0);for(int s=0;s<2;s+=1){swung_arm_(p,s,0,(-10)*G64,50*G64,14*G64,6*G64);p.fingers(s,120,60,260);}
+            int arm=a.bar.over;Over_ arms=new Over_{bar:new Barrier{tread:0,z:0,high:self.high,over:arm+A_HURDLE_/8},off:a.off,lands:c.bar.over,leaves:c.leaves,next:c.next,s:1,up:560,fold:112};arms_over_(p,arms,us);
+            P3 hips=less(mid,o);At_ pel=p.frame_(0);for(int s=0;s<2;s+=1){int x=(1-2*s)*self.m.hips_wide();P3 h=p3(hips.x+((pel.x.x*x)>>20),hips.y+((pel.x.y*x)>>20),hips.z+((pel.x.z*x)>>20));int z=self.foot_z_(s,us);if(z> -99999){self.m.put_leg_(p,s,self.m.planted_(h,self.toe_(s,z),(-4)*G64));continue;}
+                if(s==0){Bent_ was=self.m.planted_(h,self.toe_(0,self.bar(k-1)+self.past),30*G64);Bent_ lands=self.m.planted_(h,self.toe_(0,self.bar(k)+self.past),10*G64);self.m.put_leg_(p,0,leads_over_(a,was,lands,us));}
+                else{Bent_ q=self.m.planted_(h,self.toe_(1,self.bar(k)-self.before),35*G64);if(us>c.bar.over){q=self.m.planted_(h,self.toe_(1,self.bar(k+1)-self.before),8*G64);}self.m.put_leg_(p,1,q);follows_over_(p,c,us);}}
+            r=rigged_(self.b,p,p.frame_(2),no_thews_());o=less(weight_middle(self.b,r),r.pelvis.o);}
+        P3 d=less(less(mid,o),r.pelvis.o);r.shift(d.x,d.y,d.z);return r;}
+    Rig rig(int us){return self.seen(standing_pose(),us);}
+    Stance stance(int us){Stance p=standing_pose();Rig _r=self.seen(p,us);return p;}
+}
+int floor_(int a,int b){int k=a/b;if(a<0&&k*b!=a){k-=1;}return k;}
+export Walkover walkover(Able p,Sprinting m,int high,int bars){Physique b=p.body();int reach=legs_of(p).reach_mm();int tall=reach*WALKS_AT_/1000;int q=whole_root_(9810*4096/tall*4096)*20/1000;List<int> f=new List<int>();int w=65536*16;for(int i=0;i<=100;i+=1){f.push(w>>4);w=w*(4096-q+q*q/8192)/4096;}return new Walkover{b:b,m:m,high:high,apart:reach*APART_/1000,bars:bars,tall:tall,before:reach*BEFORE_BAR_/1000,past:reach*PAST_BAR_/1000,fades:f};}
+const int FULL_SHAPE_=1000;
+const int APART_=1080;                                                     // the hurdles, likewise
+const int WALKS_AT_=953;                                                // how high they hold the middle of the body, thousandths of a stretched leg: up on the ball of the foot when they need to be

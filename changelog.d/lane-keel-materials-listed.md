@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library has jarrah and the other gums less stiff across the grain, by tests on three eucalypts, and its general list gives the heavier hardwoods' strength and stiffness across the grain by weight.

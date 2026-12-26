@@ -1,0 +1,69 @@
+// Keel sport: cameras. Where the cameras stand at a big match, worked out from the ground and its stands, whatever their size.
+//
+//   List<Station> l=stations(g,b);        Lens q=l[0].still(960,540);        Lens q=l[1].on(ball,9000,960,540);       nine metres of the field across the picture
+//
+// FROM FREE TV AUSTRALIA'S OPERATIONAL PRACTICE OP-33, outside broadcasts of Australian football (issue 4, January 2015): the main deck, on the centre line, 15 m
+// up and 25 m back from the boundary; two in the stand at the fifties on the same side; one behind each goal, 15 m up and 25 m back; two among the seats
+// 25 m from the goal lines; the reverse, opposite the main deck and as high and as far back; one on the boundary by the dressing rooms; one carried about; and
+// fixed ones at the benches and the interchange. It allows cranes, rails, cables and helicopters at big matches. The four in the goal posts, about 2.85 m up and facing
+// each other, are as the AFL described them in 2014. SUPPOSED: the heights of those in the stands at the fifties and the 25s; where the crane, rail, cable, pocket
+// and helicopter ones are; the umpire's; and how wide each lens is set. Cameras inside rooms are left out: they do not see the ground.
+export const int ON_DECK=0;export const int IN_STAND=1;export const int CARRIED=2;export const int LOW=3;export const int IN_POST=4;export const int CRANE=5;export const int ON_RAIL=6;export const int ON_CABLES=7;export const int FLYING=8;export const int FIXED=9;export const int WORN=10;
+export const int DECK_HIGH=15000;export const int DECK_BACK=25000;export const int POST_CAMERA=2850;
+export struct Station { string name;int kind;P3 eye;P3 aim;int fov;int iris;int round_;                       // fov: 1/4096 of a turn across the picture; iris: half the lens's opening, 1/16 mm; round_: which piece of the bowl it is at
+    Lens still(int w,int h){return lens(self.eye,self.aim,self.fov,w,h);}
+    int reach(){return m_len(p_sub(self.aim,self.eye));}
+    // Turned to look at somebody or something, zoomed until so many mm there fill the picture's width.
+    Lens on(P3 what,int across,int w,int h){int d=m_max(m_len(p_sub(what,self.eye)),500);int best=40;int off=1<<40;for(int f=1400;f>=20;f-=2){int o=m_abs(2*d*m_sin(f/2)/m_max(m_cos(f/2),1)-across);if(o<off){off=o;best=f;}}return lens(self.eye,what,best,w,h);}
+}
+void post_(List<Station> l,string name,int kind,P3 eye,P3 aim,int fov,int iris,int i){l.push(new Station{name:name,kind:kind,eye:eye,aim:aim,fov:fov,iris:iris,round_:i});}
+// The piece of the bowl whose edge has this x, on the side of greatest z, or least.
+export int piece_at(Bowl b,int x,int side){int best=0;int least=1<<40;for(int i=0;i<WAY;i+=1){P3 p=b.at_(i,0,0);if(p.z*side<0){continue;}int d=m_abs(p.x-x);if(d<least){least=d;best=i;}}return best;}
+// How far the fence is outside the boundary line there.
+export int margin_(Ground g,Bowl b,int i){int o=0;while(o<20000){P3 p=b.at_(i,-o,0);if(g.inside(p.x,p.z)>=0){return o;}o+=50;}return o;}
+// b: with its tiers added, the lowest first on each side. The main deck is on the side of greatest z.
+export List<Station> stations(Ground g,Bowl b){
+    List<Station> l=new List<Station>();int half=g.goal();int north=WAY/4;int south=WAY*3/4;int back=DECK_BACK-margin_(g,b,north);
+    post_(l,"1 MAIN WIDE",ON_DECK,b.beside(north,back,DECK_HIGH,1700),p3(0,2500,-2500),560,0,north);post_(l,"2 MAIN CLOSE",ON_DECK,b.beside(north,back,DECK_HIGH,-1700),p3(-14500,1000,5600),105,420,north);
+    for(int e=0;e<2;e+=1){int side=e*2-1;int i=piece_at(b,side*(half-FIFTY),1);Tier t=upper_(b,i);string name="3 LEFT FIFTY";if(e==1){name="4 RIGHT FIFTY";}post_(l,name,IN_STAND,b.at_(i,t.back+500,t.up+1750),p3(side*20000,800,-3000),470,0,i);b.leave_bare(b.at_(i,t.back+500,t.up),1500);}
+    for(int e=0;e<2;e+=1){int side=e*2-1;int i=0;if(e==0){i=WAY/2;}string name="5 BEHIND LEFT GOAL";if(e==1){name="6 BEHIND RIGHT GOAL";}post_(l,name,ON_DECK,b.at_(i,DECK_BACK-margin_(g,b,i),DECK_HIGH),p3(side*30000,1500,0),400,0,i);}
+    for(int e=0;e<2;e+=1){int side=e*2-1;int i=piece_at(b,side*(half-25000),1);Tier t=lower_(b,i);string name="7 LEFT TWENTY-FIVE";if(e==1){name="8 RIGHT TWENTY-FIVE";}int r=9;post_(l,name,IN_STAND,b.at_(i,t.back+r*t.run,t.level[r]+1750),p3(side*(half-12000),1200,-6000),430,0,i);b.leave_bare(b.at_(i,t.back+r*t.run,t.level[r]),1700);b.leave_bare(b.at_(i,t.back+(r-2)*t.run,t.level[r]),1100);}
+    post_(l,"9 REVERSE",ON_DECK,b.at_(south,DECK_BACK-margin_(g,b,south),DECK_HIGH),p3(0,2500,2500),520,0,south);
+    P3 k=b.at_(south+32,-1500,1650);                    // clear of the shelter, whose glass ends 17.4 m from the middle
+   post_(l,"10 BOUNDARY",CARRIED,k,p3(-14000,1500,-13000),250,60,south+32);post_(l,"RF ROVING",CARRIED,p3(-7500,1600,-29500),p3(-14300,1500,-16000),420,110,south);
+    for(int e=0;e<4;e+=1){int side=e%2*2-1;int far=e/2*2-1;int i=piece_at(b,side*(half-7000),-far);string name="POCKET, LEFT, NEAR";if(e==1){name="POCKET, RIGHT, NEAR";}if(e==2){name="POCKET, LEFT, FAR";}if(e==3){name="POCKET, RIGHT, FAR";}post_(l,name,LOW,b.at_(i,-1300,650),p3(side*(half-9000),2900,far*3000),560,0,i);}
+    for(int e=0;e<4;e+=1){int side=e%2*2-1;int z=(e/2*2-1)*(GOAL_GAP/2);string name="POST, LEFT GOAL, 1";if(e==1){name="POST, RIGHT GOAL, 1";}if(e==2){name="POST, LEFT GOAL, 2";}if(e==3){name="POST, RIGHT GOAL, 2";}post_(l,name,IN_POST,p3(side*(half+75),POST_CAMERA,z*9/10),p3(side*(half-200),1500,-z),1000,0,0);}
+    for(int e=0;e<2;e+=1){int side=e*2-1;string name="CRANE, LEFT GOAL";if(e==1){name="CRANE, RIGHT GOAL";}post_(l,name,CRANE,p3(side*(half+5000),6200,side*9500),p3(side*(half-26000),2000,-side*2500),700,0,0);}
+    post_(l,"RAIL",ON_RAIL,p3(-8000,1150,g.wide/2+1500),p3(-7000,1800,0),480,0,north);post_(l,"CABLE",ON_CABLES,p3(-23000,13500,-22000),p3(-3000,800,2500),640,0,0);post_(l,"HELICOPTER",FLYING,p3(150000,235000,290000),p3(0,0,-4000),560,0,0);
+    post_(l,"HOME BENCH",FIXED,p3(-8300,2050,-g.wide/2-650),p3(-15500,650,-g.wide/2-1700),900,0,south);post_(l,"AWAY BENCH",FIXED,p3(8300,2050,-g.wide/2-650),p3(15500,650,-g.wide/2-1700),900,0,south);post_(l,"INTERCHANGE",FIXED,p3(-8300,3300,-g.wide/2-3700),p3(8500,300,-g.wide/2+1200),900,0,south);
+    post_(l,"UMPIRE",WORN,p3(-4500,1720,-500),p3(-14300,1500,-5400),900,0,0);return l;}
+// For a square pitch. OP-33 is for Australian football, so all of these are SUPPOSED: the same deck, reverse and ends, a corner, the cable and the helicopter.
+export List<Station> pitch_stations(Ground g,Bowl b){List<Station> l=new List<Station>();int north=WAY/4;int south=WAY*3/4;post_(l,"1 MAIN WIDE",ON_DECK,b.beside(north,DECK_BACK-margin_(g,b,north),DECK_HIGH,1700),p3(0,1500,-3000),600,0,north);post_(l,"2 MAIN CLOSE",ON_DECK,b.beside(north,DECK_BACK-margin_(g,b,north),DECK_HIGH,-1700),p3(-9000,1000,4000),150,420,north);
+    for(int e=0;e<2;e+=1){int side=e*2-1;int i=0;if(e==0){i=WAY/2;}string name="3 BEHIND LEFT GOAL";if(e==1){name="4 BEHIND RIGHT GOAL";}post_(l,name,ON_DECK,b.at_(i,DECK_BACK-margin_(g,b,i),DECK_HIGH),p3(side*20000,1500,0),500,0,i);}
+    post_(l,"5 REVERSE",ON_DECK,b.at_(south,DECK_BACK-margin_(g,b,south),DECK_HIGH),p3(0,1500,3000),560,0,south);post_(l,"6 CORNER",LOW,p3(-g.long_/2-3000,1600,-g.wide/2-2500),p3(-g.long_/2+22000,1500,4000),640,0,south);
+    post_(l,"CABLE",ON_CABLES,p3(-20000,13500,-16000),p3(6000,800,2500),640,0,0);post_(l,"HELICOPTER",FLYING,p3(130000,205000,250000),p3(0,0,-4000),560,0,0);return l;}
+// The lowest tier there, and the next above it.
+Tier lower_(Bowl b,int i){for(int q=0;q<b.tiers.len();q+=1){if(b.has(b.tiers[q],i)){return b.tiers[q];}}return b.tiers[0];}
+Tier upper_(Bowl b,int i){int n=0;for(int q=0;q<b.tiers.len();q+=1){if(b.has(b.tiers[q],i)){n+=1;if(n==2){return b.tiers[q];}}}return lower_(b,i);}
+// ---- what holds them ----
+// The decks, 8 m wide as OP-33 asks and 3 deep, hung from the front of the tier behind; the rail; the cables, from the points given.
+export void rigging(Soup s,Ground g,Bowl b,List<Station> l,List<P3> hooks){
+    List<int> done=new List<int>();for(int n=0;n<l.len();n+=1){Station q=l[n];if(q.kind==ON_DECK){bool new_=true;for(int k=0;k<done.len();k+=1){if(done[k]==q.round_){new_=false;}}if(!new_){continue;}done.push(q.round_);int i=q.round_;int o=DECK_BACK-margin_(g,b,i);int y=DECK_HIGH-1700;Tier t=upper_(b,i);int a=o-1000;int c=o+2000;
+            for(int side=0;side<2;side+=1){int d=y-side*220;quad(s,0,PAINT,0x565C61,b.beside(i,a,d,-4000),b.beside(i,a,d,4000),b.beside(i,c,d,4000),b.beside(i,c,d,-4000),0,0,9,9);}
+            quad(s,0,PAINT,0x24282C,b.beside(i,a,y-260,-4000),b.beside(i,a,y-260,4000),b.beside(i,a,y+950,4000),b.beside(i,a,y+950,-4000),0,0,9,9);for(int side=-1;side<=1;side+=2){quad(s,0,PAINT,0x24282C,b.beside(i,a,y-260,side*4000),b.beside(i,c,y-260,side*4000),b.beside(i,c,y+950,side*4000),b.beside(i,a,y+950,side*4000),0,0,9,9);
+                // Where no stand rises behind it, a scaffold carries it.
+                if(!b.has(t,i)){for(int k=0;k<2;k+=1){int f=a+300+k*2400;tube(s,METAL,0x8E959A,b.beside(i,f,0,side*3700),b.beside(i,f,y,side*3700),60,60,8,false);for(int v=0;v<4;v+=1){tube(s,METAL,0x8E959A,b.beside(i,f,y*v/4,-side*3700*(v%2*2-1)),b.beside(i,f,y*(v+1)/4,side*3700*(v%2*2-1)),38,38,6,false);}}continue;}
+                tube(s,METAL,0x8E959A,b.beside(i,a+400,y-300,side*3000),b.beside(i,t.back,t.up-700,side*3000),110,110,8,false);tube(s,METAL,0x8E959A,b.beside(i,c-100,y,side*3000),b.beside(i,t.back-300,t.up+900,side*3000),70,70,8,false);}}
+        if(q.kind==ON_RAIL){for(int side=-1;side<=1;side+=2){tube(s,METAL,0xA9AFB3,p3(-12000,130,q.eye.z+side*300),p3(12000,130,q.eye.z+side*300),35,35,8,true);}for(int x=-12000;x<=12000;x+=1500){box(s,PAINT,0x33383C,p3(x,60,q.eye.z),60,55,420);}}
+        if(q.kind==FIXED||q.kind==LOW){tube(s,METAL,0x3A4046,p3(q.eye.x,0,q.eye.z),p_add(q.eye,0,-80,0),32,28,10,true);}
+        if(q.kind==ON_CABLES){for(int k=0;k<hooks.len();k+=1){tube(s,METAL,0x30353A,p_add(q.eye,0,900,0),hooks[k],9,9,4,false);}}
+        if(q.kind==CRANE){int side=1;if(q.eye.x<0){side=-1;}P3 foot=p3(q.eye.x+side*600,0,q.eye.z+side*3600);P3 pin=p_add(foot,0,1500,0);P3 end=p_add(q.eye,0,520,0);tube(s,METAL,0x30353A,foot,pin,170,120,10,true);box(s,PAINT,0x33383C,p_add(foot,0,120,0),700,110,700);tube(s,METAL,0xB9BEC2,pin,end,85,45,8,true);P3 d=p_sub(pin,end);tube(s,METAL,0xB9BEC2,pin,p_add(pin,d.x*4/10,d.y*4/10-0,d.z*4/10),85,110,8,true);}}}
+// The camera itself, looking along -x, its lens at the origin: a big box lens on a pedestal, one small enough to carry, or a fixed one no bigger than a hand.
+export Soup rig(int kind,int above){Soup s=soup();if(kind==ON_DECK||kind==IN_STAND||kind==ON_RAIL){box(s,PAINT,0x2E3236,p3(330,0,0),330,125,125);tube(s,GLASS,0x10161C,p3(0,0,0),p3(-14,0,0),95,95,20,true);tube(s,PAINT,0x17191B,p3(20,0,0),p3(-50,0,0),118,122,20,false);box(s,PAINT,0x3C4146,p3(860,20,0),200,170,110);box(s,PAINT,0x1B1D1F,p3(960,300,0),110,95,140);
+            tube(s,METAL,0x1B1D1F,p3(900,-120,90),p3(1420,-260,230),16,16,6,true);tube(s,METAL,0x1B1D1F,p3(900,-120,-90),p3(1420,-260,-230),16,16,6,true);tube(s,METAL,0x2A2D30,p3(560,-130,0),p3(560,-above/2,0),75,60,12,true);for(int k=0;k<3;k+=1){int a=k*1365+680;tube(s,METAL,0x2A2D30,p3(560,-above/3,0),p3(560+560*m_cos(a)/16384,-above+20,560*m_sin(a)/16384),30,24,8,true);}}
+    else if(kind==ON_CABLES||kind==CRANE){box(s,PAINT,0x24272A,p3(180,0,0),200,110,100);tube(s,PAINT,0x17191B,p3(0,0,0),p3(-90,0,0),75,85,16,false);box(s,PAINT,0x3C4146,p3(180,520,0),320,60,320);tube(s,METAL,0x8E959A,p3(180,110,0),p3(180,480,0),45,45,8,false);}
+    else{box(s,PAINT,0x24272A,p3(150,0,0),130,75,65);tube(s,PAINT,0x17191B,p3(25,0,0),p3(-70,0,0),52,60,16,false);}
+    return s;}
+// Stands a camera at each station; gives each one's lot, or -1 where there is none to see. Move that lot far away while its own picture is taken.
+export List<int> stand_cameras(Estate e,List<Station> l){int big=e.kind_of(rig(ON_DECK,1700));int slung=e.kind_of(rig(ON_CABLES,0));int small=e.kind_of(rig(CARRIED,0));List<int> r=new List<int>();for(int i=0;i<l.len();i+=1){Station q=l[i];int k=small;if(q.kind==ON_DECK||q.kind==IN_STAND){k=big;}if(q.kind==ON_CABLES||q.kind==CRANE){k=slung;}if(q.kind==FLYING||q.kind==WORN||q.kind==CARRIED||q.kind==IN_POST){r.push(-1);continue;}
+        P3 d=p_sub(q.aim,q.eye);r.push(e.lots.len());e.put_at(k,q.eye,turned_to(d.x/64,d.z/64),1,i);}return r;}

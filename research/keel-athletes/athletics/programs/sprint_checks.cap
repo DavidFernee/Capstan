@@ -1,0 +1,26 @@
+// Fourteen invented sprinters, nine men and five women as in the group that was measured, each run 100 m and held beside published studies (README, Sources).
+//
+// "fitted": seven numbers in lib/sprint were chosen to come near this, so it is no proof of anything. "came out": nothing was chosen for it.
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(string what,int v,int mid,int give){self.that(m_abs(v-mid)<=give,$"{what}: {v}, measured {mid}, allowed {give} either side");}}
+struct Mean { int sum;int n;void add(int v){self.sum+=v;self.n+=1;}int of(){return self.sum/m_max(self.n,1);}}
+Mean mean_(){return new Mean{sum:0,n:0};}
+int split_(Sprint s,int m){return (s.passes(m*1000)-s.passes(m*1000-10000))/1000;}
+int main(){Tally t=new Tally{good:0,bad:0};List<Sprint> all_=new List<Sprint>();List<Sprint> men=new List<Sprint>();List<Sprint> women=new List<Sprint>();
+    for(int i=1;i<=14;i+=1){Grown k=Grown.Man;if(i>9){k=Grown.Woman;}Able p=sprinter(k,i);Sprint s=sprint(p,100000,0,i);all_.push(s);if(i>9){women.push(s);}else{men.push(s);}}
+    List<int> step=new List<int>();step.push(3);step.push(9);step.push(19);
+    List<int> down=new List<int>();down.push(152);down.push(116);down.push(102);List<int> up=new List<int>();up.push(79);up.push(107);up.push(125);List<int> long_=new List<int>();long_.push(1320);long_.push(1860);long_.push(2210);List<int> fast=new List<int>();fast.push(5720);fast.push(8370);fast.push(9740);List<int> forth=new List<int>();forth.push(310);forth.push(135);forth.push(42);
+    for(int k=0;k<3;k+=1){Mean a=mean_();Mean b=mean_();Mean c=mean_();Mean d=mean_();Mean e=mean_();for(int i=0;i<all_.len();i+=1){Tread f=all_[i].tread(step[k]-1);a.add((f.off-f.on)/1000);b.add((f.next-f.off)/1000);c.add(f.long_());d.add(f.v+f.gains/2);e.add(f.forward);}
+        string who=$"fitted: step {step[k]}, ";t.near(who+"foot down, ms",a.of(),down[k],13);t.near(who+"in the air, ms",b.of(),up[k],15);t.near(who+"length, mm",c.of(),long_[k],140);t.near(who+"speed, mm/s",d.of(),fast[k],480);t.near(who+"how much of the push goes forward, thousandths",e.of(),forth[k],35);}
+    Mean m60=mean_();Mean w60=mean_();Mean steps=mean_();Mean leaves=mean_();Mean pushes=mean_();for(int i=0;i<men.len();i+=1){Sprint s=men[i];m60.add((s.passes(60000)-s.reacts())/1000);steps.add(s.steps_to(100000));}for(int i=0;i<women.len();i+=1){w60.add((women[i].passes(60000)-women[i].reacts())/1000);}for(int i=0;i<all_.len();i+=1){Sprint s=all_[i];leaves.add(s.at(s.clears()).v);pushes.add((s.clears()-s.reacts())/1000);}
+    t.near("came out: men's 60 m without the reaction, ms",m60.of(),6920,260);t.near("came out: women's 60 m without the reaction, ms",w60.of(),7710,360);t.near("came out: men's steps to 100 m, whole",steps.of(),45,3);
+    t.near("fitted in part: leaving the blocks at, mm/s",leaves.of(),3360,300);t.near("came out: pushing on the blocks for, ms",pushes.of(),350,80);
+    List<int> ms=new List<int>();ms.push(1150);ms.push(1040);ms.push(1040);List<int> ws=new List<int>();ws.push(1240);ws.push(1150);ws.push(1120);
+    for(int k=0;k<3;k+=1){Mean a=mean_();Mean b=mean_();for(int i=0;i<men.len();i+=1){a.add(split_(men[i],20+k*10));}for(int i=0;i<women.len();i+=1){b.add(split_(women[i],20+k*10));}t.near($"came out: men, {10+k*10} to {20+k*10} m, ms",a.of(),ms[k],60);t.near($"came out: women, {10+k*10} to {20+k*10} m, ms",b.of(),ws[k],60);}
+    // What has to be so for anybody.
+    int lost=0;int jumps=0;int late=0;int soon=0;for(int i=0;i<all_.len();i+=1){Sprint s=all_[i];if(s.reacts()<FASTEST_START){soon+=1;}Going_ was=s.at(0);for(int u=2000;u<s.finish();u+=2000){Going_ g=s.at(u);if(m_abs(g.z-was.z-(g.v+was.v)/1000)>4||m_abs(g.y-was.y-(g.up+was.up)/1000)>4){jumps+=1;}if(g.y<400||g.y>s.reaches()*105/100){lost+=1;}was=g;}
+        int top=0;for(int k=0;k<s.treads();k+=1){if(s.tread(k).v>s.tread(top).v){top=k;}}if(s.tread(s.steps_to(100000)-1).v>s.tread(top).v){late+=1;}}
+    t.that(jumps==0,$"nobody is anywhere their speed did not take them ({jumps} moments)");t.that(lost==0,"nobody's middle goes higher than their legs, or down to the ground");t.that(soon==0,"nobody goes before 0.1 s");
+    Able fresh=sprinter(Grown.Man,3);int first=sprint(fresh,100000,0,1).finish();int second=sprint(fresh,100000,0,1).finish();t.that(second>first,$"straight after one 100 m another is slower: {first/1000} then {second/1000} ms");
+    int with_=sprint(sprinter(Grown.Man,3),100000,2000,1).finish();int still=sprint(sprinter(Grown.Man,3),100000,0,1).finish();t.that(with_<still,"a wind behind helps");println($"KNOWN WRONG: 2 m/s of wind behind gives {(still-with_)/1000} ms; measured of men it gives about 100 (Linthorne 2016)");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
