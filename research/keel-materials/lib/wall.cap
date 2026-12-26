@@ -1,0 +1,59 @@
+// Brick walls: what brick and mortar bear together, and how a wall stands up to wind, to being shoved, and to a load that is off its middle.
+// Metres, MPa, kg/m3, degrees none. Loads along a wall are newtons for each metre of its length; pressures on its face are pascals (N/m2). Any argument from 0 to 1,000,000 is safe, and nothing here allocates or stops the program.
+// Needs real.cap, load.cap, change.cap and force.cap.
+
+// CRUSHED. Brick and mortar together, from the strength of each: two rules fitted to tests, which between them take in most walls. They lie as much as twice apart, so use both. Ferretti 2020, 30 small walls one brick thick, brick of 7 to 32 MPa
+// and mortar of 0.6 to 14 (https://air.unipr.it/bitstream/11381/2870648/6/Masonry_REV3%20%281%29.pdf): 0.79 brick^0.57 mortar^0.43. Kaushik, Rai and Jain 2007, 84 piers of soft hand-made Indian brick
+// (https://www.iitk.ac.in/nicee/RP/2007_CS-Masonry_Current_Science.pdf): 0.63 brick^0.49 mortar^0.32.
+export int brickwork_most(int brick,int mortar){return up(-63276232+lg(brick)/100*57+lg(mortar)/100*43);}
+export int brickwork_least(int brick,int mortar){return up(-124026699+lg(brick)/100*49+lg(mortar)/100*32);}
+// How stiff brickwork is: 550 times its strength, Kaushik and others, whose own walls ran from 250 to 1,100 times. A poor guide: take a measured figure if there is one.
+export int brickwork_stiff(int crush){return up(lg(crush)+1693805790);}
+// SQUEEZED. The stress in brickwork pressed to a strain, when it bears its most, `crush`, at the strain `at` (0.003 will do: their simpler curve). It rises on a parabola, and past its best goes down it to nine tenths, then straight to a fifth at
+// twice that strain, or 2.75 times with lime in the mortar, which gives warning. Kaushik and others. Past that it is taken as rubble: nothing.
+export int brickwork_squeezed(int crush,int at,int strain,bool lime){if(strain<=0||at<=0||crush<=0){return 0;}int x=up(lg(strain)-lg(at));int end=2*Q_ONE;if(lime){end=qn(275,100);}if(strain>q_mul(at,end)){return 0;}
+    int bears=0;int turn=353323035;if(x<=turn){bears=q_mul(x,2*Q_ONE-x);}else{bears=slides(x,turn,qn(9,10),end,Q_ONE/5);}return up(lg(crush)+lg(bears));}
+// OFF THE MIDDLE. The greatest pressure, MPa, under a load so far off the middle of a wall so thick, whose joints cannot pull. Past a sixth of its thickness one side opens; at the face itself nothing can bear it, FULL.
+export int edge_presses(int load,int thick,int off){int e=q_abs(off);if(load<=0){return 0;}if(thick<=0||e>=thick/2){return FULL;}int even=lg(load)-lg(thick)-MILLION;if(e<=thick/6){return up(even+lg(Q_ONE+6*q_div(e,thick)));}return up(LN_2-LN_3+lg(load)-lg(thick/2-e)-MILLION);}
+
+// STANDING. A wall by itself, or held at its top by a floor or roof; no help from its ends, so for a long one, or a strip far from any corner.
+// Once cracked it still stands, rocking on its edges, for its own weight rights it. Real walls bear WALL_KEEPS of what two stiff blocks would: Derakhshan, Griffith and Ingham 2013, six full-size walls pushed by airbags
+// (https://doi.org/10.1016/j.engstruct.2013.10.006, its abstract). ASSUMED to hold for a wall standing free as well.
+export const int WALL_KEEPS=222801428;                                          // 0.83
+export const int LN_WALL_G=612854447;export const int LN_SIX=480971770;                       // gravity; 6
+export int less_ln(int a,int b){if(b>=a){return NOWT;}return a+lg(Q_ONE-up(b-a));}     // the logarithm of a difference, or of nothing
+export struct Wall { int high;int thick;int density;                            // m, m, kg/m3
+    int bond;int crush;                                                         // what its joints bear bent, and what it bears pressed, MPa
+    int over;int sits;                                                          // the load on its top, N a metre, and how far that sits from the middle, away from the wind
+    int leans;                                                                  // how far its top is out of plumb, away from the wind; for one standing free
+    int raked;                                                                  // how deep its joints have washed out, from each side alike
+    bool held;                                                                  // at the top, by a floor or roof
+    int weighs_ln(){return lg(self.density)+LN_WALL_G+lg(self.high)+lg(self.thick);}
+    int grips(){return q_max(self.thick-2*q_max(self.raked,0),0);}               // the thickness its mortar still holds
+    int weighs(){return up(self.weighs_ln());}                                  // N a metre
+    // The logarithm of the weight at so many metres below its top, and of the moment its joint there bears before it cracks.
+    int bears_ln(int down){return ln_of_sum(lg(self.over),self.weighs_ln()+lg(down)-lg(self.high));}
+    int joint_ln(int down){return ln_of_sum(lg(self.bond)+MILLION+2*lg(self.grips()),self.bears_ln(down)+lg(self.grips()))-LN_SIX;}
+    // The thickness it rocks on: less the strips that are crushed at its edges.
+    int rocks_on(int down){return q_clamp(self.grips()-up(self.bears_ln(down)-lg(self.crush)-MILLION),0,self.grips());}
+    // How far up the wind cracks it: at the foot if it stands free, and if held at the top a little over half way, for it is lighter there.
+    int cracks_up(){if(!self.held){return 0;}int g=lg(self.grips());int glue=ln_of_sum(lg(self.bond)+MILLION+2*g,lg(self.over)+g);int r=q_min(up(self.weighs_ln()+g-glue),q_int(1000000));int down=q_div(self.high,Q_ONE+up(lg(Q_ONE+r)/2));return self.high-q_clamp(down,0,self.high);}
+    // The pressure on its face that cracks it, Pa.
+    int cracks_at(){int up_=self.cracks_up();if(self.held){return up(LN_2+self.joint_ln(self.high-up_)-lg(self.high-up_)-lg(up_));}return self.free_at(self.joint_ln(self.high),0);}
+    // The pressure it still stands, cracked. Past this it goes over, if the wind lasts.
+    int rocks_at(){if(self.held){int up_=self.cracks_up();return up(LN_2+self.rights_ln(up_)-lg(self.high));}return self.free_at(self.weighs_ln()+lg(q_mul(WALL_KEEPS,self.rocks_on(self.high))/2),1);}
+    // The pressure that brings it down: whichever is more, for a wall that cracks below what it rocks at does not fall yet.
+    int falls_at(){return q_max(self.cracks_at(),self.rocks_at());}
+    // Free: twice the moment at its foot over its height squared, less what its lean and the load on it take away, or with what the load adds.
+    int free_at(int moment,int rocking){int adds=NOWT;int takes=self.weighs_ln()+lg(q_max(self.leans,0))-LN_2;int arm= -self.sits-self.leans;if(rocking==1){arm+=q_mul(WALL_KEEPS,self.rocks_on(self.high))/2;}if(arm>0){adds=lg(self.over)+lg(arm);}else{takes=ln_of_sum(takes,lg(self.over)+lg(-arm));}
+        return up(LN_2+less_ln(ln_of_sum(moment,adds),takes)-2*lg(self.high));}
+    // Held: the push along a line at its crack that its weight and load withstand, N a metre. Wind bears half as hard.
+    int rights_ln(int up_){int on=self.rocks_on(self.high);int t=lg(q_mul(WALL_KEEPS,on));int share=0;if(self.sits>=on/2){share=Q_ONE;}else if(self.sits> -on/2){share=Q_ONE/2+q_div(self.sits,on);}
+        return t+ln_of_sum(self.weighs_ln()-lg(up_),lg(self.over)+ln_of_sum(-lg(up_),lg(share)-lg(self.high-up_)));}
+    // SHOVED along a line so far up: what cracks it there, and what it stands cracked, N a metre. At or above a held top, FULL.
+    int shove_cracks(int at){int y=q_clamp(at,0,self.high);if(y<=0||(self.held&&y>=self.high)){return FULL;}if(self.held){return up(self.joint_ln(self.high-y)+lg(self.high)-lg(y)-lg(self.high-y));}return up(lg(self.cracks_at())+2*lg(self.high)-LN_2-lg(y));}
+    int shove_rocks(int at){int y=q_clamp(at,0,self.high);if(y<=0||(self.held&&y>=self.high)){return FULL;}if(self.held){return up(self.rights_ln(y));}return up(lg(self.rocks_at())+2*lg(self.high)-LN_2-lg(y));}
+    int shove_fells(int at){return q_max(self.shove_cracks(at),self.shove_rocks(at));}
+}
+// The wind, m/s, that presses so hard on a wall. share is how much of the wind's push it takes: for one standing free 1.2 along the middle and more near its ends (see README). density of the air, 1.226.
+export int wind_that(int pressure,int density,int share){return up((LN_2+lg(pressure)-lg(density)-lg(share))/2);}

@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library has arches of brick and stone: the load that brings one down, where it opens, and the thinnest that stands.

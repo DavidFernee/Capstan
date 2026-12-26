@@ -1,0 +1,57 @@
+// Keel cloth: swim. Swimwear for women, cut to whoever is to wear it, like the bras of lib/bra and held up in the same ways.
+//
+//   Outfit f=on_a_long_form(person_from(12));    a shop's form with her measurements
+//   f.wear(swimsuit(HALTER_SET,swim_knit()));
+//   o.wear(swimsuit(RACING,swim_knit()));        or on somebody: over the layer that is under everything, which stays
+//
+// General shapes that many makers use, copied from no maker, with no name or mark. It is lined, so it is as opaque wet as dry. The front goes straight across, like
+// everything else here, and the back of every one covers the seat.
+//
+// Lengths are tenths of a millimetre and heights are in the rest pose.
+export const int CLASSIC_SET=0;export const int HALTER_SET=1;export const int BANDEAU_SET=2;export const int TRIANGLE_SET=3;export const int SPORT_SET=4;export const int TANKINI=5;export const int SKIRTED_SET=6;
+export const int ONE_PIECE=7;export const int RACING=8;export const int POCKETED_SUIT=9;export const int MATERNITY_SET=10;export const int CROSS_BACK=11;export const int SQUARE_SUIT=12;export const int ZIP_SUIT=13;export const int LONG_SET=14;export const int PANELLED_SUIT=15;export const int SUITS=16;
+export struct Suit {
+    string name;string what_for;Bra top;
+    int waist;                                   // how high the lower part comes; for one in a single piece, no matter
+    int leg;                                     // how high its leg is cut at the side
+    int hem;                                     // where the upper part ends, if it goes below the band; 0 at the band
+    bool joined;bool skirted;bool forms;bool tied;   // one piece; a skirt over it; pocketed for a form; tied at the hips
+}
+Suit suit(string name,string what_for,Bra top,int waist,int leg,int hem,bool joined,bool skirted,bool forms,bool tied){return new Suit{name:name,what_for:what_for,top:top,waist:waist,leg:leg,hem:hem,joined:joined,skirted:skirted,forms:forms,tied:tied};}
+// centre, apex, side, behind, apex_at, base, band, strap, back, across, cradle, yoke
+Bra top_(string name,int impact,int centre,int apex,int side,int behind,int apex_at,int band,int strap,int back,int cradle,int yoke){return cut_as(name,"swimming",impact,centre,apex,side,behind,apex_at,11780,band,strap,back,950,cradle,yoke,false);}
+Bra zipped(Bra b){b.zip=true;return b;}
+export Suit suit_of(int i){
+    if(i==HALTER_SET){return suit("halter and high waist","sun and swimming; holds a fuller bust from the neck",top_("halter",1,330,980,12750,12450,430,200,200,HALTER_BACK,0,0),11050,9750,0,false,false,false,false);}
+    if(i==BANDEAU_SET){return suit("bandeau","lying in the sun; no marks on the shoulders",top_("bandeau",0,430,520,12800,12600,560,200,0,NO_STRAPS,0,0),10400,9800,0,false,false,false,false);}
+    if(i==TRIANGLE_SET){return suit("triangle, tied at the hips","sun and a dip",top_("triangle",0,170,900,12420,12250,440,110,90,HALTER_BACK,0,0),10250,9880,0,false,false,false,true);}
+    if(i==SPORT_SET){return suit("crop and shorts","surfing, beach volleyball",top_("crop",2,900,1300,12800,12700,500,260,280,RACER_BACK,0,480),10650,9050,0,false,false,false,false);}
+    if(i==TANKINI){return suit("tankini","covers the middle, in two parts",top_("tank",1,520,1050,12850,12650,500,60,190,STRAIGHT_BACK,0,0),10500,9700,10150,false,false,false,false);}
+    if(i==SKIRTED_SET){return suit("skirted","covers the hips",top_("full",1,560,1050,12850,12650,500,220,210,STRAIGHT_BACK,520,0),10650,9700,0,false,true,false,false);}
+    if(i==ONE_PIECE){return suit("one-piece","everything",top_("scoop",1,480,1050,12800,12300,500,60,200,STRAIGHT_BACK,0,0),0,9800,0,true,false,false,false);}
+    if(i==RACING){return suit("racing suit","swimming in lanes",top_("racing",3,1150,1350,12850,12700,470,60,260,RACER_BACK,0,0),0,9600,0,true,false,false,false);}
+    if(i==POCKETED_SUIT){return suit("pocketed one-piece","after a mastectomy; holds a form",top_("pocketed swim",2,900,1150,12950,12750,480,60,250,STRAIGHT_BACK,0,420),0,9600,0,true,false,true,false);}
+    if(i==MATERNITY_SET){return suit("maternity","with child, over the bump",top_("nursing swim",1,480,980,12850,12650,500,220,200,HALTER_BACK,0,0),11450,9650,0,false,false,false,false);}
+    if(i==CROSS_BACK){return suit("cross-back one-piece","laps and aqua classes",top_("cross",2,720,1150,12800,12450,500,60,170,CROSSED_BACK,0,0),0,9700,0,true,false,false,false);}
+    if(i==SQUARE_SUIT){return suit("square-neck one-piece","swimming and sun; a level neckline on wide straps",top_("square swim",1,640,760,12850,12450,640,60,260,STRAIGHT_BACK,0,0),0,9750,0,true,false,false,false);}
+    // High in front, low in the leg, and it opens to the waist: for a board, or for anybody who would rather not climb into a wet suit.
+    if(i==ZIP_SUIT){return suit("zip-front surf suit","surfing, paddling, open water",zipped(top_("surf",3,1320,1420,12880,12800,500,60,300,RACER_BACK,0,520)),0,9350,0,true,false,false,false);}
+    if(i==LONG_SET){return suit("longline and high waist","swimming, beach games",top_("long top",2,700,1080,12850,12650,510,60,230,CROSSED_BACK,0,0),11000,9650,11150,false,false,false,false);}
+    if(i==PANELLED_SUIT){return suit("panelled one-piece","laps; the panels under and over the bust are lined with mesh",top_("panelled swim",3,900,1200,12850,12600,510,220,250,STRAIGHT_BACK,560,380),0,9650,0,true,false,false,false);}
+    return suit("classic","swimming",top_("classic",1,420,950,12800,12550,510,200,170,STRAIGHT_BACK,480,0),10450,9750,0,false,false,false,false);
+}
+// The cut of its lower half: a racing suit is cut high in front, a short comes down over the hip.
+LowerCut low_cut(Suit s){int ahead=350;int behind=880;int narrow=350;if(s.top.name=="racing"||s.top.name=="cross"){ahead=250;behind=850;}if(s.top.name=="surf"){ahead=650;behind=950;narrow=380;}if(s.top.name=="crop"){ahead=850;behind=1000;narrow=400;}if(s.forms||s.skirted){ahead=480;behind=950;}if(s.tied){ahead=250;behind=830;}return cut_low(s.name,s.what_for,s.waist,s.leg,ahead,behind,narrow,110);}
+export List<BraPart> suit_parts(Tape worn_by,Build of_,Suit s,int off,int tired){
+    Tape k=worn_by;if(s.forms){Build e=evened(of_);k=measured(skin_of(e),e);}Cutting c=cutting_of(k,of_,s.top,true);Lower w=lower_of(c,of_,low_cut(s),tired);List<BraPart> l=new List<BraPart>();
+    if(s.joined){w.below_the(0,80,off,l);}
+    else{int to=4;int over=off;if(s.hem>0){to=3;over=off+28;}l.push(w.part(0,0,to,0,0,4096,144,40,over,BRA_CLOTH,s.hem));l.push(w.part(to,60,to,-12,0,4096,112,3,over+16,BRA_EDGE,s.hem));w.below_the(1,30,off,l);}
+    l.push(w.part(0,12,0,-50,0,4096,144,3,off+18,BRA_EDGE,0));
+    // A bow at each hip.
+    if(s.tied){for(int q=0;q<2;q+=1){int m=1024;if(q==1){m=3072;}for(int e=0;e<4;e+=1){l.push(loop_of(w,m,e,off+30));}}}
+    if(s.top.cradle>0){l.push(c.strip(-1000,1000,110,14,off+12,BRA_SECOND,AT_CRADLE));}if(s.top.yoke>0){int m=s.top.apex_at-s.top.strap/4;l.push(c.strip(-m,m,70,14,off+14,BRA_SECOND,AT_YOKE));}
+    if(s.top.zip){l.push(c.strip(-34,34,6,24,off+24,BRA_ZIP,AT_BODY));}
+    if(s.top.back!=NO_STRAPS){c.straps(l,of_,off);}return l;
+}
+// Half a bow, or one of its ends.
+BraPart loop_of(Lower w,int round_,int which,int off){List<Place> l=new List<Place>();int cols=5;int rows=12;int way=1;if(which%2==1){way=-1;}for(int i=0;i<rows;i+=1){int t=i*1024/(rows-1);for(int j=0;j<cols;j+=1){int u=j*2-cols+1;int r=t*way*110/1024;int y=w.s.waist-60;int proud=off+m_sin(t*2)*60/16384;int half=14+m_sin(t*2)*26/16384;if(which>=2){r=t*way*60/1024;y-=t*620/1024;half=16;proud=off;}l.push(w.on(y+u*half/2,round_+r,proud));}}return new BraPart{at_:l,cols:cols,rows:rows,closed:false,in_colour:BRA_EDGE};}

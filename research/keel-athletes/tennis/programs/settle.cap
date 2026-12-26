@@ -1,0 +1,36 @@
+// Finds where a racquet can be, moment by moment, in a hand that holds it as the stroke's grip says.   settle STROKE ROUNDS      prints the stroke's leads, to be written into lib/strokes
+// The way a racquet travels to and from the ball was first written by eye, with no thought for the wrist. This moves each lead a little at a time and keeps what is easier: wrist and forearm within what they have, the elbow
+// as bent at the ball as was measured, nothing going through the body, no joint jumping, and all of it as near as may be to how it was first written.
+int whole_deg_(int s){int v=m_clamp(m_abs(s),0,1024)*1024;int a=0;while(a<90&&turn_sine_((a+1)*WHOLE_TURN/360)<=v+400){a+=1;}if(s<0){return -a;}return a;}
+const int WRIST_MOST=52;
+int half_way_(P3 a,P3 c){return 90-whole_deg_(m_clamp(dot_(a,c)>>10,-1024,1024));}
+// How bent an elbow is at the ball, degrees from straight: serve 30 (Jacquier-Bret and Gorce 2024, 30.1 with a spread of 15.9); forehand 50 with an eastern grip and 80 with a western (Elliott and others), so 65 between; volleys 20 to 48.
+int elbow_at_ball(int i){if(i==FOREHAND_DRIVE){return 65;}if(i==FOREHAND_VOLLEY){return 34;}if(i==BACKHAND_VOLLEY){return 38;}if(i==BACKHAND_DRIVE){return 45;}if(i==BACKHAND_SLICE){return 25;}return 30;}
+// How near two straight pieces come, 1/32 mm, tried at nine places on the first.
+int near_piece_(P3 a,P3 c,P3 o,P3 e){int best=1<<40;P3 d=less(e,o);int l=m_max((d.x>>4)*(d.x>>4)+(d.y>>4)*(d.y>>4)+(d.z>>4)*(d.z>>4),1);for(int i=0;i<=8;i+=1){P3 q=partly_to(a,c,i*128);P3 v=less(q,o);int t=m_clamp(((v.x>>4)*(d.x>>4)+(v.y>>4)*(d.y>>4)+(v.z>>4)*(d.z>>4))*1024/l,0,1024);best=m_min(best,far_apart(q,partly_to(o,e,t)));}return best;}
+int through_(int gap,int want){int v=(want*PER_MM-gap)/PER_MM;if(v<=0){return 0;}return v*v;}
+struct Trial_ { Physique b;int kind;Movement plain;Movement m;P3 v;P3 face;List<Lead> first;
+    void made(){self.m=through_ball_(self.plain,self.v,self.face);}
+    int at_cost(int ms){Movement m=self.m;Physique b=self.b;Stance p=m.posed(ms);int off=led_arms(b,m,p,ms)/PER_MM;int c=off*off*60;Stance q=m.posed(ms+10);led_arms(b,m,q,ms+10);int slow=m_abs(ms-m.strikes);
+        Rig r=boned(b,p);Lead l=m.led_at(ms);
+        for(int s=0;s<2;s+=1){if(m.hands==1&&s!=m.limb){continue;}P3 u=one_long(p.w(s,0));P3 f=one_long(p.w(s,1));P3 h=one_long(p.w(s,2));P3 a=one_long(p.w(s,3));c+=strain_(s,u,f,h,a,f,f)/40;
+            for(int k=0;k<4;k+=1){P3 w=one_long(q.w(s,k));P3 o=one_long(p.w(s,k));int move=m_max(WHOLE-dot_(w,o),0)/64;int most=120;if(slow<120){most=900;}c+=move/3+m_max(move-most,0)*6;}
+            int w_=half_way_(f,h);if(dot_(f,h)<0){w_=90+half_way_(f,less_(h))*(-1)+90;}int far=m_max(w_-WRIST_MOST,0);c+=far*far*40;                    // never further than this from straight
+            if(ms==m.strikes){int e=half_way_(u,f)-elbow_at_ball(self.kind);if(self.kind==BACKHAND_VOLLEY||self.kind==FOREHAND_VOLLEY){int w=m_max(w_-23,0);c+=w*w*20;}if(self.kind==FLAT_SERVE||self.kind==SMASH){Wrist q_=wrist_of(s,u,f,h,a);int b_=m_max(m_abs(whole_deg_(q_.back)-15)-8,0);c+=b_*b_*90;int d_=m_max(whole_deg_(q_.down)-22,0);c+=d_*d_*20;}c+=e*e*150;}
+            P3 hip=r.pelvis.o;P3 neck=r.chest.put(0,b.tall*PER_MM*150/1000,0);P3 el=r.fore[s].o;P3 wr=r.hand[s].o;c+=through_(near_piece_(partly_to(r.upper[s].o,el,700),wr,hip,neck),165)*3;c+=through_(near_piece_(el,wr,r.head.o,r.head.o),150)*3;}
+        P3 grip=self.grip_(r);P3 throat=along_by(grip,l.along,300*PER_MM);P3 tip=along_by(grip,l.along,615*PER_MM);P3 butt=along_by(grip,l.along,-55*PER_MM);P3 hip=r.pelvis.put(0,-60*PER_MM,0);P3 neck=r.chest.put(0,b.tall*PER_MM*150/1000,0);
+        c+=through_(near_piece_(butt,throat,hip,neck),160)*4;c+=through_(near_piece_(throat,tip,hip,neck),260)*4;c+=through_(near_piece_(butt,throat,r.head.o,r.head.o),150)*4;c+=through_(near_piece_(throat,tip,r.head.o,r.head.o),260)*4;for(int s=0;s<2;s+=1){c+=through_(near_piece_(butt,throat,r.thigh[s].o,r.shin[s].o),120)*4;c+=through_(near_piece_(throat,tip,r.thigh[s].o,r.shin[s].o),220)*4;c+=through_(near_piece_(throat,tip,r.shin[s].o,r.foot[s].o),190)*4;}
+        int low=m_min(tip.y,throat.y)-r.foot[0].o.y;if(r.foot[1].o.y<r.foot[0].o.y){low=m_min(tip.y,throat.y)-r.foot[1].o.y;}c+=through_(low,60);return c;}
+    P3 grip_(Rig r){int s=self.m.limb;int per=PER_MM*(self.b.tall*1000/1750)/1000;return r.hand[s].put((2*s-1)*(15*per+16*PER_MM),-80*per,0);}
+    int far_(int i){Lead a=self.plain.led[i];Lead o=self.first[i];int x=a.grip.x-o.grip.x;int y=a.grip.y-o.grip.y;int z=a.grip.z-o.grip.z;return (x*x+y*y+z*z)/6+(WHOLE-dot_(a.along,o.along))/180;}
+    int cost(int i){List<Lead> l=self.plain.led;int from=l[m_max(i-2,0)].at;int to=l[m_min(i+2,l.len()-1)].at-10;int c=0;int n=0;for(int ms=from;ms<=to;ms+=20){c+=self.at_cost(ms);n+=1;}if(from<=self.plain.strikes&&to>=self.plain.strikes){c+=self.at_cost(self.plain.strikes)*3;}return c/3+self.far_(i)*4;}
+}
+P3 pushed_(P3 a,int seed,int k,int by){return one_long(p3(a.x+(dice(seed,k)-512)*by,a.y+(dice(seed,k+1)-512)*by,a.z+(dice(seed,k+2)-512)*by));}
+P3 square_to_(P3 f,P3 a){int w=dot_(f,a);return one_long(p3(f.x-((a.x*w)>>20),f.y-((a.y*w)>>20),f.z-((a.z*w)>>20)));}
+int main(){List<Tainted> t=args(2,3,20);if(t.len()!=2){return 2;}int kind=-1;int rounds=0;if(let v=validate_int(t[0])){kind=v;}if(let v=validate_int(t[1])){rounds=v;}if(kind<0||kind>=STROKES){return 2;}
+    Physique b=adult_of(Grown.Woman,1750,66,25).trained(800);Movement m=stroke(kind);Trial_ q=new Trial_{b:b,kind:kind,plain:m,m:m,v:usual_speed(kind),face:usual_face(kind),first:new List<Lead>()};for(int i=0;i<m.led.len();i+=1){Lead l=m.led[i];l.along=one_long(l.along);l.face=square_to_(l.face,l.along);q.first.push(new Lead{at:l.at,grip:l.grip,along:l.along,face:l.face});}q.made();
+    int n=m.led.len();int seed=kind*100000;
+    for(int g=0;g<rounds;g+=1){int all_=0;for(int i=0;i<n;i+=1){int now=q.cost(i);int kept=0;for(int k=0;k<24;k+=1){seed+=1;Lead was=q.plain.led[i];int size=1024;if(g*3>rounds){size=420;}if(g*3>rounds*2){size=160;}size=size*(200+dice(seed,9))/1200;Lead w=new Lead{at:was.at,grip:was.grip,along:was.along,face:was.face};bool ball=i>0&&was.at==m.strikes;
+                int what=k%4;if(what==0||what==3){w.grip=p3(was.grip.x+(dice(seed,1)-512)*size/8700,was.grip.y+(dice(seed,2)-512)*size/8700,was.grip.z+(dice(seed,3)-512)*size/8700);if(ball){w.grip.y=m_clamp(w.grip.y,q.first[i].grip.y-60,q.first[i].grip.y+60);}}if(what==1||what==3){w.along=pushed_(was.along,seed,4,size);if(ball){w.along=square_to_(w.along,q.face);}}if(!ball){P3 f=square_to_(was.face,w.along);int a=(dice(seed,7)-512)*32*size/1024;if(what==2&&g*3<rounds&&k%8==2){a=(dice(seed,7)-512)*64;}w.face=one_long(spun_(f,across_both(w.along,f),turn_sine_((a+WHOLE_TURN)&65535),turn_cosine_((a+WHOLE_TURN)&65535)));}else{w.face=q.face;}
+                q.plain.led[i]=w;if(i==0&&n>1&&kind!=SPLIT_STEP&&kind>SPLIT_STEP){q.plain.led[n-1]=q.plain.led[n-1];}q.made();int c=q.cost(i);if(c<now){now=c;kept+=1;}else{q.plain.led[i]=was;q.made();}}all_+=now;}if(g%4==3||g==rounds-1){println($"round {g}: {all_}");}}
+    for(int i=0;i<n;i+=1){Lead l=q.plain.led[i];println($"m.lead({l.at},v3({l.grip.x},{l.grip.y},{l.grip.z}),w3_({l.along.x*1000/WHOLE},{l.along.y*1000/WHOLE},{l.along.z*1000/WHOLE}),w3_({l.face.x*1000/WHOLE},{l.face.y*1000/WHOLE},{l.face.z*1000/WHOLE}));");}return 0;}

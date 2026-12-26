@@ -1,0 +1,1 @@
+- Research prototype: Keel's materials library works out the damp inside planks and frames layer by layer, at the speed measured in jarrah.

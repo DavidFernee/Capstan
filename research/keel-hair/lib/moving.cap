@@ -10,16 +10,16 @@ export struct Moving_ { Block_ trunk;List<int> trunk_at;            // nine numb
 // How far a place is off a rod, and the way out from it.
 int off_limb(List<int> l,int i,int x,int y,int z){int dx=l[i+3]-l[i];int dy=l[i+4]-l[i+1];int dz=l[i+5]-l[i+2];int px=x-l[i];int py=y-l[i+1];int pz=z-l[i+2];int t=m_clamp((px*dx+py*dy+pz*dz)*4096/m_max(dx*dx+dy*dy+dz*dz,1),0,4096);return length_(px-dx*t/4096,py-dy*t/4096,pz-dz*t/4096)-l[i+6];}
 // Whether it is at least so far off that there is no need to measure: by the box that the rod fits in. Most of the hair is, and this is asked for every place of it.
-bool clear_of(List<int> l,int i,int x,int y,int z,int far){int r=l[i+6]+far;return x-r>m_max(l[i],l[i+3])||x+r<m_min(l[i],l[i+3])||y-r>m_max(l[i+1],l[i+4])||y+r<m_min(l[i+1],l[i+4])||z-r>m_max(l[i+2],l[i+5])||z+r<m_min(l[i+2],l[i+5]);}
+bool strand_clears_(List<int> l,int i,int x,int y,int z,int far){int r=l[i+6]+far;return x-r>m_max(l[i],l[i+3])||x+r<m_min(l[i],l[i+3])||y-r>m_max(l[i+1],l[i+4])||y+r<m_min(l[i+1],l[i+4])||z-r>m_max(l[i+2],l[i+5])||z+r<m_min(l[i+2],l[i+5]);}
 P3 from_limb(List<int> l,int i,int x,int y,int z){int dx=l[i+3]-l[i];int dy=l[i+4]-l[i+1];int dz=l[i+5]-l[i+2];int px=x-l[i];int py=y-l[i+1];int pz=z-l[i+2];int t=m_clamp((px*dx+py*dy+pz*dz)*4096/m_max(dx*dx+dy*dy+dz*dz,1),0,4096);return p3(px-dx*t/4096,py-dy*t/4096,pz-dz*t/4096);}
 P3 out_of_limb(List<int> l,int i,int x,int y,int z){P3 v=from_limb(l,i,x,y,z);int n=length_(v.x,v.y,v.z);if(n==0){return p3(0,16384,0);}return p3(v.x*16384/n,v.y*16384/n,v.z*16384/n);}
 // The nearest of all there is about somebody who moves: their head, the trunk where it is now, limbs, and the ground.
 export bool felt_about(Solid_ s,Moving_ g,int x,int y,int z){
     int far=UNKNOWN;int nx=0;int ny=0;int nz=0;if(s.felt_in(s.head,x,y,z)&&tells(s.head,s.far)){far=s.far;nx=s.nx;ny=s.ny;nz=s.nz;}
     List<int> m=g.trunk_at;int a=((m[0]*x+m[1]*y+m[2]*z)>>20)+m[9]/256;int b=((m[3]*x+m[4]*y+m[5]*z)>>20)+m[10]/256;int c=((m[6]*x+m[7]*y+m[8]*z)>>20)+m[11]/256;bool gone=false;
-    for(int i=0;i+6<g.arms.len();i+=7){if(!clear_of(g.arms,i,a,b,c,0)&&off_limb(g.arms,i,a,b,c)<0){gone=true;}}
+    for(int i=0;i+6<g.arms.len();i+=7){if(!strand_clears_(g.arms,i,a,b,c,0)&&off_limb(g.arms,i,a,b,c)<0){gone=true;}}
     if(!gone){s.care+=GIVES_WAY;bool in_=s.felt_in(g.trunk,a,b,c);s.care-=GIVES_WAY;if(in_&&tells(g.trunk,s.far)&&s.far-GIVES_WAY<far){far=s.far-GIVES_WAY;int u=s.nx;int v=s.ny;int w=s.nz;nx=(m[0]*u+m[3]*v+m[6]*w)>>20;ny=(m[1]*u+m[4]*v+m[7]*w)>>20;nz=(m[2]*u+m[5]*v+m[8]*w)>>20;}}
-    for(int i=0;i+6<g.limbs.len();i+=7){if(clear_of(g.limbs,i,x,y,z,far)){continue;}int is=off_limb(g.limbs,i,x,y,z);if(is<far){far=is;P3 o=out_of_limb(g.limbs,i,x,y,z);nx=o.x;ny=o.y;nz=o.z;}}
+    for(int i=0;i+6<g.limbs.len();i+=7){if(strand_clears_(g.limbs,i,x,y,z,far)){continue;}int is=off_limb(g.limbs,i,x,y,z);if(is<far){far=is;P3 o=out_of_limb(g.limbs,i,x,y,z);nx=o.x;ny=o.y;nz=o.z;}}
     if(g.ground.len()==4){int is=((g.ground[0]*x+g.ground[1]*y+g.ground[2]*z)>>14)-g.ground[3];if(is<far){far=is;nx=g.ground[0];ny=g.ground[1];nz=g.ground[2];}}
     s.far=far;s.nx=nx;s.ny=ny;s.nz=nz;return far<UNKNOWN;}
 // Makes ready to move: the head and the trunk are made solid each by itself, parted at a height under the chin.

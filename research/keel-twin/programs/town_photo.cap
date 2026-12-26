@@ -1,0 +1,29 @@
+// A reference picture of Beersheba on 31 October 1917, by following light.
+//   town_photo VIEW SAMPLES STRIP STRIPS ACROSS         writes air0.png ...   ACROSS 1360, 680 or 340. VIEW: see below
+int count_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+P3 in_house(Town t,int kind,P3 p){Estate e=t.e;int best=-1;for(int i=0;i<e.lots.len();i+=1){if(e.lots[i].kind==kind&&(best<0||(e.lots[i].turn==0&&e.lots[best].turn!=0))){best=i;}}Lot l=e.lots[best];e.out_(p.x,p.z,l.turn);return p3(l.at_.x+e.px,l.at_.y+p.y,l.at_.z+e.pz);}
+int main(){
+    List<Tainted> a=args(6,8,40);if(a.len()<5){return 2;}int view=count_(a[0],12);int n=count_(a[1],1024);int strip=count_(a[2],7);int of_=count_(a[3],8);int wide=count_(a[4],1360);if(view<0||n<1||strip<0||of_<1||wide<340){return 2;}
+    if(let c=host_clock()){if(let dir=host_start_directory("write,create")){
+        int t0=clock_now_ms(c);Country g=loess(sea(300,300),TOWN_MID,TOWN_X,TOWN_Z,75000);Town t=beersheba(g);if(!t.ok){println("a building would not build");return 3;}int t1=clock_now_ms(c);
+        P3 e=p3(-190000,7500,1080000);P3 to=p3(-15000,4500,250000);int fov=400;                                        // 0: from the plain to the south-east, the way the charge came
+        if(view==1){e=p3(-330000,62000,560000);to=p3(10000,-14000,190000);fov=560;}                                   // 1: over the town from the south
+        if(view==2){e=p3(48000,8500,43000);to=p3(-1000,8200,-7000);fov=560;}                                         // 2: the mosque across the garden, as photographed in November 1917
+        if(view==3){e=p3(-62000,1700,296500);to=p3(60000,4200,303500);fov=560;}                                      // 3: the main street
+        if(view==4){e=p3(-29000,3200,32000);to=p3(-1500,10500,-3000);fov=640;}                                       // 4: the mosque from the sunny side
+        if(view==5){e=p3(-22000,2600,-76000);to=p3(4000,4700,-62000);fov=560;}                                       // 5: the governor's house
+        if(view==6){e=p3(33000,2600,-513500);to=p3(72000,4900,-531000);fov=620;}                                     // 6: the station, town side
+        if(view==7){e=p3(17000,1700,66000);to=p3(33500,3500,86000);fov=560;}                                      // 7: houses on a street, close
+        // Within. Places are given in the building's own frame and carried to the first of its kind whose front has the sun.
+        bool within=view>7;if(view==8){e=p3(700,1800,-8300);to=p3(-500,4300,8600);fov=900;}                          // 8: the mosque, towards the niche
+        if(view==9){e=in_house(t,1,p3(1150,5900,-7400));to=in_house(t,1,p3(-250,5350,-13500));fov=760;}               // 9: the upper hall of a house, three arches over the street
+        if(view==10){e=in_house(t,0,p3(-2150,1750,-9000));to=in_house(t,0,p3(-4500,950,-12600));fov=940;}              // 10: a sitting room
+        if(view==11){e=in_house(t,8,p3(-6300,1750,-13000));to=in_house(t,8,p3(-7000,1000,-7000));fov=800;}              // 11: a shop
+        if(view==12){e=in_house(t,11,p3(-2250,6650,-700));to=in_house(t,11,p3(-4700,5500,-6600));fov=900;}              // 12: the governor's house, upstairs
+        Soup dot=soup();quad(dot,0,MASONRY,0x808080,p3(0,-60000,0),p3(100,-60000,0),p3(100,-60000,100),p3(0,-60000,100),0,0,9,9);List<Soup> l=new List<Soup>();l.push(dot);
+        if(let s=scene(l)){if(view==0||(view>1&&!within)){e.y=e.y+g.height(e.x,e.z);}Eye y=ashore(s,heaven(along_streets(beersheba_sun(16,30)),420,240),g);y.estate=t.e;y.indoors=within;int t2=clock_now_ms(c);int tall=wide*768/1360/8*8;Lens q=lens(e,to,fov,wide,tall);int from=tall*strip/of_;int until=tall*(strip+1)/of_;int ex=y.meter(q);
+            int a0=m_max(from-REACH,0);int a1=m_min(until+REACH,tall);List<int> light=y.gather(q,n,a0,a1);if(y.indoors){light=clean_indoors(light,y.guide,wide);}else{light=clean(light,y.guide,wide);}List<int> kept=new List<int>();for(int i=(from-a0)*wide*3;i<(until-a0)*wide*3;i+=1){kept.push(light[i]);}Pixmap p=y.develop(q,kept,ex,from);int t3=clock_now_ms(c);
+            println($"{t.dwellings} dwellings, {t.shops} shops, {t.e.lots.len()} things of {t.e.kinds.len()} kinds; {t.e.triangles_kept()} triangles kept, {t.e.triangles_drawn()} drawn; built in {t1-t0} ms, sky {t2-t1} ms, exposure {ex}, rows {from} to {until} at {n} samples in {t3-t2} ms");
+            bool ok=false;if(strip==0){ok=png_write(dir,"air0.png",p);}if(strip==1){ok=png_write(dir,"air1.png",p);}if(strip==2){ok=png_write(dir,"air2.png",p);}if(strip==3){ok=png_write(dir,"air3.png",p);}if(strip==4){ok=png_write(dir,"air4.png",p);}if(strip==5){ok=png_write(dir,"air5.png",p);}if(strip==6){ok=png_write(dir,"air6.png",p);}if(strip==7){ok=png_write(dir,"air7.png",p);}if(!ok){return 4;}}else{println("no scene");return 3;}}}
+    return 0;
+}
