@@ -11,7 +11,7 @@ made() { [ "$work/$1" -nt "$here/../programs/$1.cap" ] && [ -z "$FRESH" ] || CC=
 if [ "$what" = people ] || [ "$what" = all ]; then
     FRESH=1 made skin "$SKINNED"
     # near: COARSE FEW CELL HEAD HAIRS; far: the same for whoever is a long way off
-    for q in '0 0' '0 1' '0 2' '0 3' '0 4' '0 5' '0 6' '1 0' '1 1' '1 2' '1 3' '1 4' '1 5' '1 6' '2 0' '2 1'; do echo "$q 3000 60 300 60 170 $seed n"; echo "$q 6000 60 700 110 800 $seed f"; done | xargs -P 3 -L 1 sh -c "\"$work/skin\" \$0 \$1 \$2 \$3 \$4 \$5 \$6 \$7 > \"$work/skins/\$8\$0\$1.kns\""
+    for q in '0 0' '0 1' '0 2' '0 3' '0 4' '0 5' '0 6' '1 0' '1 1' '1 2' '1 3' '1 4' '1 5' '1 6' '2 0' '2 1'; do echo "$q 1500 40 330 40 110 $seed n"; echo "$q 6000 60 700 110 800 $seed f"; done | xargs -P 3 -L 1 sh -c "\"$work/skin\" \$0 \$1 \$2 \$3 \$4 \$5 \$6 \$7 > \"$work/skins/\$8\$0\$1.kns\""
     python3 -I "$here/pack.py" "$work/skins" - "$out"
 fi
 if [ "$what" = moves ] || [ "$what" = all ]; then FRESH=1 made moved "$TAPED"; for w in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do echo $w; done | xargs -P 4 -I W sh -c "\"$work/moved\" $seed $from $many W > \"$work/moves/mW\""
