@@ -167,12 +167,15 @@ export void find_what_gives(Physique b,Rig r,List<Borne_> l){int per=PER_MM*(b.t
 // A head, a hand and a foot do not give.
 bool gives_at_(int bone){if(bone==OF_HEAD_){return false;}if(bone<FIRST_SIDE){return true;}int k=(bone-FIRST_SIDE)%SIDE_BONES;return k!=IN_PALM&&k<IN_FOOT;}
 bool whole_with_(Borne_ w){for(int i=0;i<w.share.len();i+=44){if(w.share[i]!=1024||w.bone[i]!=w.bone[0]){return false;}}return true;}
+// A hand shut round something.
+bool shut_(Stance p,int s){return p.w(s,7).x>=700;}
 // Somebody whole.
 export struct MovingPerson { Physique b;Rig rest;List<Borne_> l;Rig rig;Swaying sway;Lungs lungs;
-    // Their rig in another pose, as full of air as their lungs are, with the fingers' bones laid.
-    Rig rigged_in(Stance p){Rig r=rigged(self.b,p);r.breathes(self.lungs.shows());lay_fingers(self.b,r);return r;}
+    BodyLimits limits(){return self.sway.kept_within();}                 // what had to be put right for a body to do what was asked: w.limits().says()
+    // Their rig in another pose, as near to it as a body can get (lib/limits), as full of air as their lungs are, with the fingers' bones laid.
+    Rig rigged_in(Stance asked){Stance p=within_limits(self.b,asked,shut_(asked,0),shut_(asked,1),self.sway.kept_within());Rig r=rigged(self.b,p);r.breathes(self.lungs.shows());lay_fingers(self.b,r);return r;}
     List<Carved> at_pose(Stance p){return self.at_rig(self.rigged_in(p));}
-    List<Carved> at_rig(Rig r){self.rig=r;List<int> m=moves_between(self.rest,r);List<int> by=giving(self.b,self.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<self.l.len();i+=1){o.push(self.l[i].given_way(m,by));}return o;}
+    List<Carved> at_rig(Rig r){looked_at(self.b,r,self.limits());self.rig=r;List<int> m=moves_between(self.rest,r);List<int> by=giving(self.b,self.rest,r);List<Carved> o=new List<Carved>();for(int i=0;i<self.l.len();i+=1){o.push(self.l[i].given_way(m,by));}return o;}
     // The same, `ms` after the last time, so that what is soft lags behind and swings.
     List<Carved> lively(Rig r,int ms){self.sway.live(self.b,r,ms);return self.at_rig(r);}
     // The same, settled on the clay: seconds, not thousandths of one.

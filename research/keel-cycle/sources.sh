@@ -6,9 +6,9 @@ CYCLE="$ENGINE $LIGHT $N/lib/upright.cap $N/lib/paper.cap $N/lib/cyclist.cap"
 # What a picture takes: the athletes' camera and bodies, then the bicycle. The engine is left out, since with it a program is past the compiler's limit
 # on size: a ride is worked out first, written down (programs/ride.cap) and then drawn.
 # The native compiler counts its own runtime towards that limit, so what no picture here uses is left out too: other sports, matches, and sheets of several pictures.
-UNUSED=""; for f in matches outline easel tape sports touch gait likeness scenes plays; do UNUSED="$UNUSED research/keel-athletes/lib/$f.cap"; done
+UNUSED=""; for f in matches outline easel tape sports touch gait likeness scenes plays moves gear; do UNUSED="$UNUSED research/keel-athletes/lib/$f.cap"; done
 UNUSED="$UNUSED research/keel-athletes/holding/holding.cap research/keel-athletes/holding/three.cap research/keel-visage/lib/crowd.cap research/keel-visage/lib/feeling.cap"
-picture_sources() { local mine=$N; N=research/keel-athletes; . $N/sources.sh; N=$mine; DRAWN=""; for f in $PHOTO $LIGHT $N/lib/parts.cap $N/lib/chain.cap $N/lib/posture.cap $N/lib/saddled.cap; do case " $DRAWN $UNUSED " in *" $f "*) ;; *) DRAWN="$DRAWN $f";; esac; done; }
+picture_sources() { local mine=$N; N=research/keel-athletes; . $N/sources.sh; N=$mine; DRAWN=""; for f in $PHOTO $N/lib/no_sport.cap $LIGHT $N/lib/parts.cap $N/lib/chain.cap $N/lib/posture.cap $N/lib/saddled.cap; do case " $DRAWN $UNUSED " in *" $f "*) ;; *) DRAWN="$DRAWN $f";; esac; done; }
 WRITTEN="research/keel-athletes/lib/carry.cap research/keel-athletes/crowd/lib/bundle.cap $N/lib/written.cap"                # after $DRAWN: a rider and a bicycle written out for another program
 ABLE="research/keel-athletes/training/frame.cap research/keel-athletes/training/able.cap $N/lib/ability.cap"                  # after $DRAWN: what a body and its training can do on a bicycle
 # For a program that writes and draws no picture: call after picture_sources. The writers are close to the limit, so the picture file and the speeds are left out.
