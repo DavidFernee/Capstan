@@ -72,7 +72,7 @@ CCAMMLoweringResult ccam_lower_m_fail(string error) {
 // (`string` is `bytes trusted`), and run-time checks whose failure is the source's own
 // diagnostic, message, CWE and location, from the program's diagnostic table.
 //
-// Output and exit are effects, and take the capability that ccam_lower_m_authorities threads
+// Output, exit and reading input are effects, and take the capability that ccam_lower_m_authorities threads
 // from main to the function that uses it. What is printed is `bytes log`: fixed text as a literal of
 // that label, and everything computed through escape_log, as the checker marked it.
 //
@@ -101,6 +101,26 @@ export const int CCAM_LOWER_M_CWE_ASSERT = 617;
 // The authorities a function may need, summed: each is a capability parameter, in this order.
 const int CCAM_LOWER_M_CAP_STDOUT = 1;
 const int CCAM_LOWER_M_CAP_EXIT = 2;
+const int CCAM_LOWER_M_CAP_STDIN = 4;
+const int CCAM_LOWER_M_CAP_ARGS = 8;
+// Their names in the profile, in the same order.
+const List<string> CCAM_LOWER_M_CAPS = ccam_lower_m_caps();
+List<string> ccam_lower_m_caps() {
+    List<string> l = new List<string>();
+    l.push("stdout"); l.push("exit"); l.push("stdin"); l.push("args");
+    return l;
+}
+// What the program reads, and its bounds (cap_read_line_max, cap_read_bytes, cap_args_bounded).
+export const string CCAM_LOWER_M_MSG_LINE = "read_line() limit outside 0..1 MiB";
+export const string CCAM_LOWER_M_MSG_BYTES = "read_bytes() count outside 0..2^30";
+export const string CCAM_LOWER_M_MSG_ARGS = "args() bounds outside supported limits";
+export const string CCAM_LOWER_M_MSG_ARG_COUNT = "command-line argument count exceeds explicit bound";
+export const string CCAM_LOWER_M_MSG_ARG_BYTES = "command-line argument bytes exceed explicit bound";
+export const int CCAM_LOWER_M_CWE_INPUT = 789;
+const int CCAM_LOWER_M_INPUT_MAX = 1048576;       // one argument or line
+const int CCAM_LOWER_M_BYTES_MAX = 1073741824;
+const int CCAM_LOWER_M_ARGS_MAX = 4096;
+const int CCAM_LOWER_M_ARGS_BYTES_MAX = 16777216;
 // The run-time checks of a list (cap_list_get, cap_list_set, cap_list_insert, cap_list_new_filled).
 export const string CCAM_LOWER_M_MSG_LIST_INDEX = "list index out of bounds";
 export const string CCAM_LOWER_M_MSG_LIST_INSERT = "list insert position out of bounds";
@@ -212,8 +232,7 @@ struct CCAMMLower {
     Type ret;                     // the source type the function returns
     List<int> labels;             // label -> pc, or -1 (ccam_lower_m_label)
     Map<int> fixed_text;          // `const string` parameter -> the register of its text as LogText
-    int stdout_cap;               // the registers of its capabilities, or -1
-    int exit_cap;
+    List<int> caps;               // the registers of its capabilities (CCAM_LOWER_M_CAPS), or -1
 }
 
 // The descriptor name of a source type's name. A name the checker made (a generic instance
@@ -662,6 +681,8 @@ int ccam_lower_m_callee(Map<int> function_indices, Node e) {
 int ccam_lower_m_builtin_authority(string name) {
     if (name == "print" || name == "println" || name == "flush") { return CCAM_LOWER_M_CAP_STDOUT; }
     if (name == "exit") { return CCAM_LOWER_M_CAP_EXIT; }
+    if (name == "read_line" || name == "read_bytes") { return CCAM_LOWER_M_CAP_STDIN; }
+    if (name == "args") { return CCAM_LOWER_M_CAP_ARGS; }
     return 0;
 }
 
@@ -676,7 +697,7 @@ int ccam_lower_m_effects(Map<int> function_indices, Node e, List<int> calls) {
     return found;
 }
 
-// The source has no value for the right to print or to exit; CCAM has a capability for each. A
+// The source has no value for the right to print, to read or to exit; CCAM has a capability for each. A
 // function that needs one, itself or for a function it calls, takes it as a parameter after its own.
 // main, which the machine calls, has every one that any function needs.
 void ccam_lower_m_authorities(CCAMMLowerShared sh, List<Node> source_functions, Map<int> function_indices) {
@@ -707,8 +728,9 @@ void ccam_lower_m_authorities(CCAMMLowerShared sh, List<Node> source_functions, 
         }
     }
     for (int i = 0; i < n; i += 1) { sh.authorities.set(source_functions[i].s, needs[i]); }
-    if ((all & CCAM_LOWER_M_CAP_STDOUT) != 0) { sh.program.manifest.push("stdout"); }
-    if ((all & CCAM_LOWER_M_CAP_EXIT) != 0) { sh.program.manifest.push("exit"); }
+    for (int c = 0; c < CCAM_LOWER_M_CAPS.len(); c += 1) {
+        if ((all & (1 << c)) != 0) { sh.program.manifest.push(CCAM_LOWER_M_CAPS[c]); }
+    }
 }
 
 // Gives the function l its parameters of the lowering's own, after those of the source: for each
@@ -718,8 +740,9 @@ void ccam_lower_m_take(CCAMMLower l, Node f, int needs) {
     for (int i = 0; i < f.n; i += 1) {
         if (ccam_lower_m_fixed_param(f.kids[i])) { l.fixed_text.set(f.kids[i].s, ccam_lower_m_reg(l, CCAM_LOWER_M_LOG)); }
     }
-    if ((needs & CCAM_LOWER_M_CAP_STDOUT) != 0) { l.stdout_cap = ccam_lower_m_reg(l, "cap stdout"); }
-    if ((needs & CCAM_LOWER_M_CAP_EXIT) != 0) { l.exit_cap = ccam_lower_m_reg(l, "cap exit"); }
+    for (int c = 0; c < l.caps.len(); c += 1) {
+        if ((needs & (1 << c)) != 0) { l.caps[c] = ccam_lower_m_reg(l, "cap " + CCAM_LOWER_M_CAPS[c]); }
+    }
 }
 
 bool ccam_lower_m_fixed_param(Node p) { return p.s3 == "const" && ty_of(p).k == TY_STR; }
@@ -731,17 +754,17 @@ void ccam_lower_m_give(CCAMMLower l, Node e, Node callee, List<int> args) {
         if (ccam_lower_m_fixed_param(callee.kids[i])) { args.push(ccam_lower_m_log(l, e.kids[i])); }
     }
     if (let needs = l.shared.authorities.get(callee.s)) {
-        for (int bit = CCAM_LOWER_M_CAP_STDOUT; bit <= CCAM_LOWER_M_CAP_EXIT; bit = bit * 2) {
-            if ((needs & bit) != 0) { args.push(ccam_lower_m_authority(l, bit)); }
+        for (int c = 0; c < l.caps.len(); c += 1) {
+            if ((needs & (1 << c)) != 0) { args.push(ccam_lower_m_authority(l, 1 << c)); }
         }
     }
 }
 
 // The register of one capability of l. A constant's initialiser has none: it runs before main.
 int ccam_lower_m_authority(CCAMMLower l, int which) {
-    int r = l.stdout_cap;
-    if (which == CCAM_LOWER_M_CAP_EXIT) { r = l.exit_cap; }
-    if (r < 0) { ccam_lower_m_err(l, "gated: output or exit in a constant's initialiser (step 2.10)"); }
+    int r = -1;
+    for (int c = 0; c < l.caps.len(); c += 1) { if (which == (1 << c)) { r = l.caps[c]; } }
+    if (r < 0) { ccam_lower_m_err(l, "gated: input, output or exit in a constant's initialiser (step 2.10)"); }
     return r;
 }
 
@@ -749,6 +772,90 @@ void ccam_lower_m_do(CCAMMLower l, int authority, string op, List<int> args) {
     int cap = ccam_lower_m_authority(l, authority);
     if (cap < 0) { return; }
     ccam_lower_m_emit(l, ccam_m_effect(0, false, cap, op, args));
+}
+
+// The result, of type `type`, of an effect that gives one.
+int ccam_lower_m_ask(CCAMMLower l, int authority, string op, List<int> args, string type) {
+    int cap = ccam_lower_m_authority(l, authority);
+    int d = ccam_lower_m_reg(l, type);
+    if (cap < 0 || d < 0) { return -1; }
+    ccam_lower_m_emit(l, ccam_m_effect(d, true, cap, op, args));
+    return d;
+}
+
+// The bounds that a call which reads input gives, each a plain number: how much may be read is not
+// input's choice (the profile's §8).
+List<int> ccam_lower_m_bounds(CCAMMLower l, Node e) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        int v = ccam_lower_m_expr(l, e.kids[i]);
+        if (v >= 0 && l.types[v] != "int") { ccam_lower_m_err(l, "gated: a limit on input that comes from input"); }
+        out.push(v);
+    }
+    return out;
+}
+
+// The check that v is in 0..max.
+void ccam_lower_m_check_upto(CCAMMLower l, int v, int max, int diag) {
+    ccam_lower_m_check_not_lt(l, v, ccam_lower_m_const_i(l, 0), diag);
+    ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, max), v, diag);
+}
+
+// read_line(max) and read_bytes(n). A line longer than max stops inside the effect.
+int ccam_lower_m_read(CCAMMLower l, Node e) {
+    List<int> bound = ccam_lower_m_bounds(l, e);
+    if (l.error != "") { return -1; }
+    int max = CCAM_LOWER_M_INPUT_MAX;
+    string message = CCAM_LOWER_M_MSG_LINE;
+    if (e.s == "read_bytes") { max = CCAM_LOWER_M_BYTES_MAX; message = CCAM_LOWER_M_MSG_BYTES; }
+    ccam_lower_m_check_upto(l, bound[0], max, ccam_lower_m_diagnostic(l, e, message, CCAM_LOWER_M_CWE_INPUT));
+    return ccam_lower_m_ask(l, CCAM_LOWER_M_CAP_STDIN, e.s, bound, CCAM_LOWER_M_TAINTED + "?");
+}
+
+// args(count, each, total): every argument, in order. Each is read with the largest bound there is, so
+// that one too long for the program's own bounds stops with the source's message.
+int ccam_lower_m_args(CCAMMLower l, Node e) {
+    CCAMMLowerList? of = ccam_lower_m_list_of(l, ty_of(e));
+    List<int> bound = ccam_lower_m_bounds(l, e);
+    if (l.error != "") { return -1; }
+    if (let li = of) {
+        int bad = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_ARGS, CCAM_LOWER_M_CWE_INPUT);
+        ccam_lower_m_check_upto(l, bound[0], CCAM_LOWER_M_ARGS_MAX, bad);
+        ccam_lower_m_check_upto(l, bound[1], CCAM_LOWER_M_INPUT_MAX, bad);
+        ccam_lower_m_check_upto(l, bound[2], CCAM_LOWER_M_ARGS_BYTES_MAX, bad);
+        int n = ccam_lower_m_ask(l, CCAM_LOWER_M_CAP_ARGS, "arg_count", ccam_m_ints0(), "int tainted");
+        ccam_lower_m_check_not_lt(l, bound[0], n, ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_ARG_COUNT, CCAM_LOWER_M_CWE_INPUT));
+        int bytes = ccam_lower_m_diagnostic(l, e, CCAM_LOWER_M_MSG_ARG_BYTES, CCAM_LOWER_M_CWE_INPUT);
+        int zero = ccam_lower_m_const_i(l, 0);
+        int list = ccam_lower_m_list_record(l, li, zero, ccam_lower_m_new_items(l, li, zero, ccam_lower_m_blank(l, li)));
+        int i = ccam_lower_m_move(l, ccam_lower_m_reg(l, "int"), zero);
+        int left = ccam_lower_m_move(l, ccam_lower_m_reg(l, "int tainted"), ccam_lower_m_as(l, bound[2], "int tainted"));
+        int head = ccam_lower_m_label(l);
+        int body = ccam_lower_m_label(l);
+        int there = ccam_lower_m_label(l);
+        int missing = ccam_lower_m_label(l);
+        int done = ccam_lower_m_label(l);
+        ccam_lower_m_goto(l, head);
+        ccam_lower_m_place(l, head);
+        ccam_lower_m_emit(l, ccam_m_branch(ccam_lower_m_less(l, i, n), body, done));
+        ccam_lower_m_place(l, body);
+        int found = ccam_lower_m_ask(l, CCAM_LOWER_M_CAP_ARGS, "arg", ccam_m_ints2(i, ccam_lower_m_const_i(l, CCAM_LOWER_M_INPUT_MAX)), CCAM_LOWER_M_TAINTED + "?");
+        ccam_lower_m_emit(l, ccam_m_branch_none(found, missing, there));
+        ccam_lower_m_place(l, missing);
+        ccam_lower_m_emit(l, ccam_m_trap("lowering_missing_argument"));
+        ccam_lower_m_place(l, there);
+        int text = ccam_lower_m_unary(l, "unwrap", CCAM_LOWER_M_TAINTED, found);
+        int size = ccam_lower_m_unary(l, "bytes_len", "int", text);
+        ccam_lower_m_check_not_lt(l, bound[1], size, bytes);
+        ccam_lower_m_check_not_lt(l, left, size, bytes);
+        ccam_lower_m_move(l, left, ccam_lower_m_minus(l, left, size));
+        ccam_lower_m_list_call(l, li, "push", ccam_m_ints2(list, text), "");
+        ccam_lower_m_move(l, i, ccam_lower_m_plus(l, i, ccam_lower_m_const_i(l, 1)));
+        ccam_lower_m_goto(l, head);
+        ccam_lower_m_place(l, done);
+        return list;
+    }
+    return -1;
 }
 
 // A string literal, in a register of type `type`.
@@ -873,6 +980,8 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
         ccam_lower_m_do(l, CCAM_LOWER_M_CAP_STDOUT, "flush", ccam_m_ints0());
         return 0;
     }
+    if (n == 1 && (e.s == "read_line" || e.s == "read_bytes")) { return ccam_lower_m_read(l, e); }
+    if (n == 3 && e.s == "args") { return ccam_lower_m_args(l, e); }
     if (n == 1 && (e.s == "to_text" || e.s == "int_to_str")) {
         Type from = ty_of(e.kids[0]);
         if (e.s == "to_text" && from.k == TY_STR) { return ccam_lower_m_expr(l, e.kids[0]); }
@@ -917,8 +1026,7 @@ int ccam_lower_m_builtin(CCAMMLower l, Node e) {
 
 // The check that v is in 0..255.
 void ccam_lower_m_check_byte(CCAMMLower l, int v, int diag) {
-    ccam_lower_m_check_not_lt(l, v, ccam_lower_m_const_i(l, 0), diag);
-    ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, 255), v, diag);
+    ccam_lower_m_check_upto(l, v, 255, diag);
 }
 
 int ccam_lower_m_call(CCAMMLower l, Node e) {
@@ -2182,7 +2290,7 @@ CCAMMLower ccam_lower_m_new(CCAMMLowerShared shared, List<Node> source_functions
         shared: shared, source_functions: source_functions, function_indices: function_indices,
         binding_registers: new Map<int>(), types: new List<string>(), instrs: new List<CCAMMInstr>(),
         loops: new List<CCAMMLowerLoop>(), loop_depth: 0, depth: 0, error: "", ret: ret, labels: new List<int>(),
-        fixed_text: new Map<int>(), stdout_cap: -1, exit_cap: -1
+        fixed_text: new Map<int>(), caps: new List<int>(CCAM_LOWER_M_CAPS.len(), -1)
     };
 }
 
@@ -3339,6 +3447,17 @@ test "CCAM v0.2-M lowering: a function takes the capabilities it needs, after it
     assert(ccam_lower_m_parameters(m.program, "leave") == "int, cap exit");
     assert(ccam_lower_m_parameters(m.program, "both") == "int, cap stdout, cap exit");
     assert(ccam_lower_m_parameters(m.program, "main") == "cap stdout, cap exit");
+    // Reading is an authority as well, of the function that reads and of those that call it.
+    CCAMMLoweringResult r = ccam_lower_m_text(
+        "Tainted? next() { return read_line(80); }\n" +
+        "int count() { int n = 0; while (true) { if (let _l = next()) { n += 1; } else { break; } } return n; }\n" +
+        "int main() { List<Tainted> a = args(4, 100, 400); for (int i = 0; i < a.len(); i += 1) { println(escape_log(a[i])); } return count(); }\n");
+    assert(r.ok && ccam_m_validate(r.program).ok);
+    assert(join(r.program.manifest, " ") == "stdout stdin args");
+    assert(ccam_lower_m_parameters(r.program, "next") == "cap stdin" && ccam_lower_m_parameters(r.program, "count") == "cap stdin");
+    assert(ccam_lower_m_parameters(r.program, "main") == "cap stdout, cap stdin, cap args");
+    assert(ccam_lower_m_error("int main() { if (let t = read_line(9)) { if (let _u = read_line(t.len())) { return 1; } } return 0; }") ==
+        "gated: a limit on input that comes from input");
     // A program without output or exit asks for nothing.
     CCAMMLoweringResult none_needed = ccam_lower_m_text("int main() { return int_to_str(5).len(); }");
     assert(none_needed.ok && none_needed.program.manifest.len() == 0);
@@ -3381,7 +3500,7 @@ test "CCAM v0.2-M lowering: what no step has reached is refused, not mis-lowered
     assert(ccam_lower_m_error("int main() { println(\"a\" + hash(\"b\")); return 0; }") == "gated: the builtin hash");
     // A constant is set before main has its capabilities.
     assert(ccam_lower_m_error("int f() { println(\"x\"); return 1; } const int A = f(); int main() { return A; }") ==
-        "gated: output or exit in a constant's initialiser (step 2.10)");
+        "gated: input, output or exit in a constant's initialiser (step 2.10)");
     // What no step has opened yet is refused: binary data, wherever it is held, a test, and a
     // struct whose rules the validator is still to be given.
     assert(ccam_lower_m_error("int main() { ByteInt b = 1; return 0; }") == "unsupported_local_type");

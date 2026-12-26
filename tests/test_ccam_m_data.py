@@ -482,6 +482,53 @@ int main() {
 """,
 }
 
+# Programs that read input (step 2.10), with the command lines and standard input each is run with.
+READING = {
+    "arguments": ("""Tainted text(Tainted t) { return t + "!"; }
+int main() {
+    List<Tainted> a = args(4, 10, 20);
+    for (int i = 0; i < a.len(); i += 1) { println($"{i} {a[i].len()} " + escape_log(text(a[i]))); if (a[i] == "--stop") { println("stop"); break; } }
+    return 0;
+}
+""", [((), b""), (("a", b"x\xff\ny", "", "\\\\"), b""), (("--stop", "b"), b""), (("1", "2", "3", "4", "5"), b""), (("12345678901",), b""),
+      (("1234567890", "1234567890"), b""), (("1234567890", "1234567890", "1"), b""), (("1234567890", "123", "1234567", "1"), b"")]),
+    "lines_and_bytes": ("""Tainted? next(int max) { return read_line(max); }
+int main() {
+    while (true) { if (let l = next(8)) { println("line " + escape_log(l)); if (l == "bytes") { break; } } else { println("end"); return 1; } }
+    if (let b = read_bytes(5)) { println(escape_log(b)); } else { println("no bytes"); }
+    if (let b = read_bytes(0)) { println($"{b.len()}"); }
+    if (let b = read_bytes(500)) { println(escape_log(b)); }
+    if (let _b = read_bytes(1)) { println("more"); } else { println("none"); }
+    return 0;
+}
+""", [((), b""), ((), b"\n"), ((), b"ab"), ((), b"ab\n\nbytes\n\0\1\xffxyz\\?\"\n12"), ((), b"12345678\n123456789\n"), ((), b"bytes"),
+      ((), b"bytes\n12345"), ((), b"bytes\n" + bytes(range(256)) * 3)]),
+    "bounds": ("""int number(Tainted t) { if (t == "low") { return 0 - 1; } if (t == "over") { return (1 << 20) + 1; } if (t == "max") { return 1 << 20; } return 0; }
+int main() {
+    List<Tainted> a = args(3, 1 << 20, 1 << 24);
+    if (a[0] == "line") { if (let l = read_line(number(a[1]))) { println(escape_log(l)); } }
+    if (a[0] == "bytes") { if (let b = read_bytes(number(a[1]) * 1024)) { println(escape_log(b)); } }
+    if (a[0] == "count") { println($"{args(number(a[1]), 5, 5).len()}"); }
+    if (a[0] == "each") { println($"{args(3, number(a[1]), 5).len()}"); }
+    if (a[0] == "total") { println($"{args(3, 5, number(a[1]) * 16).len()}"); }
+    return 0;
+}
+""", [((what, n), b"ab") for what in ("line", "bytes", "count", "each", "total") for n in ("low", "over", "max", "none")]),
+    "a_filter": ("""// Reads until the end, and stops the program from a function that has every authority.
+int seen(Map<Tainted int> m, Tainted l) {
+    if (l == "quit") { exit(9); }
+    println($"{l.len()}:" + escape_log(l)); m.set("lines", 1);
+    return 1;
+}
+int main() {
+    int n = 0; Map<Tainted int> m = new Map<Tainted int>();
+    while (true) { if (let l = read_line(100)) { n += seen(m, l); } else { break; } }
+    println($"{n} {m.keys().len()}");
+    return 0;
+}
+""", [((), b""), ((), b"one\ntwo\r\n\xe2\x80\xae\nlast"), ((), b"a\nquit\nb\n")]),
+}
+
 # Programs of two files: main.cap imports other.cap. The driver takes no imports, so it is given both
 # files, with the import (always line 1) taken out.
 MODULES = {
@@ -556,9 +603,12 @@ MUTANTS = [
     ("a truth value turned over when it is labelled", "    return ccam_lower_m_not(l, opposite);\n", "    return opposite;\n"),
     ("a number changed when it is labelled", '    if (have == "int") {\n        int zero = ccam_lower_m_const_i(l, 0);', '    if (have == "int") {\n        int zero = ccam_lower_m_const_i(l, 1);'),
     ("a decision that ignores !=", '    ccam_lower_m_emit(l, ccam_m_op3("bytes_eq", d, v[0], v[1]));\n    if (e.s == "!=") {', '    ccam_lower_m_emit(l, ccam_m_op3("bytes_eq", d, v[0], v[1]));\n    if (e.s == "") {'),
-    ("a list of a labelled size with one element too few", "    int i = ccam_lower_m_move(l, ccam_lower_m_reg(l, \"int\"), zero);", "    int i = ccam_lower_m_move(l, ccam_lower_m_reg(l, \"int\"), ccam_lower_m_const_i(l, 1));"),
+    ("a list of a labelled size with one element too few", "\n    int i = ccam_lower_m_move(l, ccam_lower_m_reg(l, \"int\"), zero);", "\n    int i = ccam_lower_m_move(l, ccam_lower_m_reg(l, \"int\"), ccam_lower_m_const_i(l, 1));"),
+    ("an argument's length that is not taken from the total", "        ccam_lower_m_move(l, left, ccam_lower_m_minus(l, left, size));\n", ""),
+    ("one argument too many let through", "ccam_lower_m_check_not_lt(l, bound[0], n, ccam_lower_m_diagnostic", "ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, 4096), n, ccam_lower_m_diagnostic"),
+    ("a limit of a line that is not checked", "int max = CCAM_LOWER_M_INPUT_MAX;", "int max = CCAM_LOWER_M_BYTES_MAX;"),
     ("true and false swapped", "ccam_m_branch(b, yes, no)", "ccam_m_branch(b, no, yes)"),
-    ("a status and a character of 256 let through", "ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, 255), v, diag);", "ccam_lower_m_check_not_lt(l, ccam_lower_m_const_i(l, 256), v, diag);"),
+    ("a status and a character of 256 let through", "ccam_lower_m_check_upto(l, v, 255, diag);", "ccam_lower_m_check_upto(l, v, 256, diag);"),
 ]
 
 # (name, program, what the driver says, after "ccam: unsupported: ").
@@ -860,6 +910,13 @@ def main():
             with open(p, "w", encoding="utf-8") as f:
                 f.write(PROGRAMS[name])
             programs.append((name, p))
+        written = len(programs)
+        for name in sorted(READING):
+            text, runs = READING[name]
+            p = os.path.join(top, name + ".cap")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(text)
+            programs += [("%s given %r and %r" % (name, a, b), p, a, b) for a, b in runs]
         generated = []
         for k in range(GENERATED):
             p = os.path.join(top, "g%03d.cap" % k)
@@ -906,7 +963,7 @@ def main():
                 f.write(text.replace(old, new))
             lowerings.append(("mutant%d" % k, os.path.join(vdir, "ccam_lowering_m.cap")))
         drivers = [ex.submit(S.build_driver, os.path.join(top, n + "-driver"), low) for n, low in lowerings]
-        built = [ex.submit(S.run_build, p) for _, p in programs + generated]
+        built = [ex.submit(S.run_build, *x[1:]) for x in programs + generated]
         two = [ex.submit(S.run_build, os.path.join(d, "main.cap")) for _, d in modules]
         for (name, _), done in zip(lowerings, drivers):
             if done.result():
@@ -916,33 +973,40 @@ def main():
         driver = os.path.join(top, "m-driver")
 
         # 1 and 2. Every program ends as its build does.
-        for (name, p), b in list(zip(programs + generated, built)) + list(zip(modules, two)):
+        for (name, *_), b in list(zip(programs + generated, built)) + list(zip(modules, two)):
             if b[0] < 0:
                 fail("%s does not compile: %s" % (name, b[1][-1500:]))
-        ran = list(ex.map(lambda x: S.run_driver(driver, x[1]), programs + generated))
+        ran = list(ex.map(lambda x: S.run_driver(driver, *x[1:]), programs + generated))
         ends = {"exit": 0, "check": 0}
-        for (name, p), m, b in zip(programs + generated, ran, built):
-            diff = S.compare(m, b)
-            if diff:
+        long_lines = 0
+        for (name, p, *_), m, b in zip(programs + generated, ran, built):
+            # A line longer than read_line()'s limit has no message of the source's yet.
+            line = S.outcome_line(m[1]) == "@@ccam trap effect_failed"
+            diff = S.compare(m, b, line)
+            if line and diff == "messageless":
+                long_lines += 1
+            elif diff:
                 fail("%s: %s\n%s" % (name, diff, open(p, encoding="utf-8").read()))
             if p.startswith(os.path.join(top, "g0")):
                 ends["exit" if b[2] == "" else "check"] += 1
+        if long_lines != 2:
+            fail("%d runs end at a line that is too long, not 2" % long_lines)
         if min(ends.values()) < 3:
             fail("the generated programs do not cover both outcomes: %r (seed %d)" % (ends, seed))
         for (name, d), b in zip(modules, two):
             diff = S.compare(run_two(driver, d), b)
             if diff:
                 fail("modules %s: %s" % (name, diff))
-        print("pass  v0.2-M data (steps 2.4 to 2.10 and 2.14): %d programs written for a rule each, %d of two modules and %d generated ones"
+        print("pass  v0.2-M data (steps 2.4 to 2.10 and 2.14): %d programs written for a rule each, %d that read input (%d runs), %d of two modules and %d generated ones"
               " (%d over maps, %d that print, %d over input; of the rest %d end normally, %d at a list's check; seed %d) end as their build does, with the build's message, file, line and CWE"
-              % (len(programs), len(modules), len(generated), len(maps), len(printing), len(labelled), ends["exit"], ends["check"], seed))
+              % (written, len(READING), len(programs) - written, len(modules), len(generated), len(maps), len(printing), len(labelled), ends["exit"], ends["check"], seed))
 
         # 3. Negative controls.
         caught = []
         for k, (name, _, _) in enumerate(MUTANTS):
             mdriver = os.path.join(top, "mutant%d-driver" % k)
-            results = list(ex.map(lambda x, md=mdriver: S.run_driver(md, x[1]), programs))
-            told = sum(1 for m, b in zip(results, built) if S.compare(m, b) != "")
+            results = list(ex.map(lambda x, md=mdriver: S.run_driver(md, *x[1:]), programs))
+            told = sum(1 for m, b in zip(results, built) if S.compare(m, b, True) not in ("", "messageless"))
             if told == 0:
                 fail("negative control '%s' is not told apart from the build on any program" % name)
             caught.append("%s (%d programs)" % (name, told))

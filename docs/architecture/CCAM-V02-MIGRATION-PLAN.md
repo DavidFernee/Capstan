@@ -143,8 +143,8 @@ question.
 | Constants (initialised before `main`, in order) | write-once globals set by init (G1-6, #1103) | Direct; lowered (2.5) |
 | `assert`, runtime checks | `check` with the diagnostic table | Direct |
 | `exit` | `exit` effect | Direct |
-| `args()` | `Args`: `arg_count`, `arg` (G2-2) | `arg` blocked (Q-E1, G2-2) |
-| `read_line`, `read_bytes` | `StandardInput` (G2-2) | Blocked (Q-E1, G2-2) |
+| `args()` | `Args`: `arg_count`, `arg` (G2-2) | Lowered (2.10) |
+| `read_line`, `read_bytes` | `StandardInput` (G2-2) | Lowered (2.10) |
 | Path types (`Directory`, `RelPath`, `PathName`), `dir_*`, `host_start_directory`, `host_arg_directory`, `host_arg_parent`, `arg_name` | `Directory` capabilities from the input record's preopens (§3.1); `RelPath`/`PathName` as restricted descriptors (G2-6) | **Blocked (P4, G2-2, G2-6)**: §8's `read_file(path)` takes a string, which D1 made inexpressible |
 | `host_env`/`env_get` (`Environment`) | `env.env` | Blocked (Q-E1, P4) |
 | `StandardOutput`, clock | capabilities (G2-2) | Blocked on implementation (group 2 stack) |
@@ -288,7 +288,7 @@ a second on a scalar loop (1.5 to 2 times as fast as before), 16 to 22 million w
 iteration (1.4 to 1.5 times), and 1.3 to 3.8 million where nearly every iteration allocates (5 to
 12 times); `tests/run.sh` fails below a floor set from these numbers. The driver
 `tools/ccam_m_eval.cap` checks a program of one or more files, lowers it with
-`ccam_lowering_m.cap`, validates and runs it, with an empty input record until step 2.10 gives
+`ccam_lowering_m.cap`, validates and runs it, with an empty input record until step 2.10 gave
 the lowering effects; on `tests/runtime` it ends as the v0.1 driver does
 (`tests/test_ccam_m_eval_driver.py`). Not done, and still needed before 2.13 can run the compiler:
 the amortised envelope of §3.3. As written there it does not keep `peak_reachable` exact, which
@@ -424,11 +424,26 @@ counts the steps of rising, falling and mixed keys.
   `const string` parameter's text is known only to the callers, who pass it a second time as `log`.
 - **Constants.** Output or `exit` in a constant's initialiser is refused: it runs before `main` has a
   capability.
-- **Still to come in 2.10:** everything that reads (arguments, files, the environment), which gives
-  untrusted text.
+- **Still to come in 2.10** when this was written: everything that reads. The second part, below, does
+  arguments and standard input.
 - **The test programs.** With output lowered, about half of `tests/accept` and `tests/runtime` runs in
   the evaluator and does what its build does. Two end elsewhere, at the memory limit a real run is
   given (`heap_limit.cap`, `list_filled_limit_at.cap`): the evaluator counts abstract bytes.
+
+**Step 2.10, second part (26 December 2026): arguments and standard input.** `args`, `read_line` and
+`read_bytes` are lowered to the profile's `arg_count`, `arg`, `read_line` and `read_bytes`, with a
+capability for each of `args` and `stdin` passed as output's is.
+- **Bounds** are checked before the effect, with the source's messages. `args` reads each argument with
+  the profile's largest bound and measures it afterwards, for the same reason. A line longer than
+  its limit is found inside the effect, so that one stops with the same status and without the
+  source's message (`effect_failed`).
+- **A limit that itself comes from input** is refused (`gated`): the source accepts one, and the profile
+  requires a plain number (decision 19). No program in the corpus gives one.
+- **The driver** (`tools/ccam_m_eval.cap`) runs a program on the arguments after `--` and on its own standard
+  input.
+- **Checked by** four programs run on 39 command lines and inputs, as builds and in the evaluator.
+- **Still to come in 2.10:** the environment (`secret_env`, whose result is a `Secret` and so waits for
+  2.15), and files and directories (G2-2b, not in the profile yet), which the compiler itself needs.
 
 **Step 2.14, first part (26 December 2026): untrusted text, and what is computed from it.** `Tainted`,
 `Tainted int` and `Tainted bool` are lowered wherever a value may stand: locals, parameters,

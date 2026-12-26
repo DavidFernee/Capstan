@@ -110,13 +110,14 @@ def plain(out):
     return re.sub(r"\\\\|\\x[0-9a-f]{2}", lambda m: "\\" if m.group(0) == "\\\\" else chr(int(m.group(0)[2:], 16)), out)
 
 
-def run_driver(driver, path):
+def run_driver(driver, path, args=(), stdin=b""):
     d, f = os.path.dirname(path), os.path.basename(path)
-    r = subprocess.run(LAUNCH + [driver, f], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=600)
+    given = ["--"] + list(args) if args else []
+    r = subprocess.run(LAUNCH + [driver, f] + given, cwd=d, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=600)
     return r.returncode, plain(r.stdout.decode("latin-1")), r.stderr.decode("latin-1")
 
 
-def run_build(path):
+def run_build(path, args=(), stdin=b""):
     """`bin/capstan build`, then the program run as `bin/capstan run` runs it (through the
     launcher, from the file's directory); the compiler's own diagnostics are kept apart from the
     program's output. Status -1 if the program does not compile."""
@@ -126,7 +127,7 @@ def run_build(path):
                        stderr=subprocess.STDOUT, check=False, timeout=600)
     if r.returncode != 0:
         return -1, r.stdout.decode("latin-1"), ""
-    r = subprocess.run(LAUNCH + [prog], cwd=d, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+    r = subprocess.run(LAUNCH + [prog] + list(args), cwd=d, input=stdin, stdout=subprocess.PIPE,
                        stderr=subprocess.PIPE, check=False, timeout=600)
     shutil.rmtree(os.path.dirname(prog), ignore_errors=True)
     return r.returncode, r.stdout.decode("latin-1"), r.stderr.decode("latin-1")
@@ -142,6 +143,8 @@ def outcome_line(text):
 MESSAGELESS = {
     "integer_overflow": ("runtime check failed: integer overflow in ", ("CWE-190", "CWE-191")),
     "division_by_zero": ("runtime check failed: division by zero", ("CWE-369",)),
+    # Not a scalar trap: the line is measured inside the effect that reads it.
+    "effect_failed": ("runtime check failed: read_line() input exceeds explicit byte limit", ("CWE-789",)),
     "call_depth_exceeded": ("runtime check failed: stack overflow, recursion too deep", ("CWE-674",)),
 }
 

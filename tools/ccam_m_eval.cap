@@ -1,6 +1,6 @@
 // capstan-ccam-m-eval: run a checked program in the CCAM v0.2-M reference evaluator.
 //
-//   ccam_m_eval program.cap...
+//   ccam_m_eval program.cap... [-- argument...]
 //
 // Step 2.2 of the CCAM v0.2-M migration plan (docs/architecture/CCAM-V02-MIGRATION-PLAN.md),
 // the driver that replaces tools/ccam_eval.cap (v0.1) once the lowering covers what that one
@@ -9,10 +9,9 @@
 // file's text is), validated by the v0.2-M validator, and run by verification/ccam_m_eval.cap.
 // No document is read or written (Q-M1, layers 1 and 2).
 //
-// The input record is empty for now: the lowering has output and exit, but no effect that reads
-// (what is read is untrusted text, step 2.14), so a lowered program can read no argument,
-// environment variable or standard input. The record is then to be built from the real command line,
-// environment, standard input and the launcher's directories (plan section 3.1).
+// The input record is this command's own: the arguments after "--", and, for a program that reads it,
+// standard input (all of it, before the program starts, at most 16 MiB). The environment and the
+// launcher's directories are still to come (plan section 3.1).
 //
 // Standard output gets the program's standard output and the run-time check's message, encoded as
 // escape_log() encodes text (a line feed is \x0a), then one line:
@@ -51,14 +50,15 @@ const int M_EVAL_MAX_STEPS = 10000000;
 const int M_EVAL_MAX_DEPTH = 200000;
 // The evaluator's largest heap guarantee (2^31 abstract bytes).
 const int M_EVAL_HEAP = 2147483648;
-const int M_EVAL_MAX_FILES = 64;
+const int M_EVAL_MAX_STDIN = 16777216;
 
 int main() {
-    List<Tainted> a = args(M_EVAL_MAX_FILES, 4096, 262144);
+    List<Tainted> a = args(4096, 1048576, 16777216);
     if (a.len() < 1) {
-        println("usage: ccam_m_eval program.cap...");
+        println("usage: ccam_m_eval program.cap... [-- argument...]");
         return 2;
     }
+    CCAMMInput input = ccam_m_input();
     Ctx context = new Ctx{
         files: new List<string>(),
         sources: new List<Tainted>(),
@@ -69,6 +69,10 @@ int main() {
     };
     List<Node> declarations = new List<Node>();
     for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] == "--") {
+            for (int k = i + 1; k < a.len(); k += 1) { input.args.push(m_eval_bytes(a[k])); }
+            break;
+        }
         context.files.push(escape_c(a[i]));
         Tainted? text = none;
         if (let dir = host_arg_parent(i, "read")) {
@@ -111,7 +115,14 @@ int main() {
     CCAMMValidated? checked = valid.validated;
     if (let v = checked) {
         CCAMMConfig config = ccam_m_config(M_EVAL_MAX_STEPS, M_EVAL_MAX_DEPTH, M_EVAL_HEAP);
-        CCAMMMachineResult started = ccam_m_machine(v, config, ccam_m_input());
+        if (m_eval_reads_stdin(lowered.program)) {
+            if (let data = read_bytes(M_EVAL_MAX_STDIN)) { input.stdin = m_eval_bytes(data); }
+            if (let more = read_bytes(1)) {
+                println("ccam_m_eval: standard input is longer than 16 MiB");
+                return 2;
+            }
+        }
+        CCAMMMachineResult started = ccam_m_machine(v, config, input);
         if (let machine = started.machine) {
             ccam_m_run(machine);
             return m_eval_report(machine);
@@ -121,6 +132,34 @@ int main() {
     }
     println("ccam: unsupported: validation: " + valid.error);
     return 3;
+}
+
+bool m_eval_reads_stdin(CCAMMProgram p) {
+    for (int i = 0; i < p.manifest.len(); i += 1) { if (p.manifest[i] == "stdin") { return true; } }
+    return false;
+}
+
+// The bytes of the evaluated program's input, as the machine holds them: numbers, whose labels are the
+// evaluated program's and are followed there (`bytes tainted`), not by this driver's own types.
+// escape_c() writes a byte as itself, as a backslash and itself, or as a backslash and three octal digits.
+List<int> m_eval_bytes(Tainted t) {
+    string s = escape_c(t);
+    List<int> out = new List<int>();
+    int i = 0;
+    while (i < s.len()) {
+        int c = s.at(i);
+        i += 1;
+        if (c == '\\') {
+            c = s.at(i);
+            i += 1;
+            if (c >= '0' && c <= '7') {
+                c = (c - '0') * 64 + (s.at(i) - '0') * 8 + (s.at(i + 1) - '0');
+                i += 2;
+            }
+        }
+        out.push(c);
+    }
+    return out;
 }
 
 // Writes the run's standard output and outcome line; returns the status. The evaluated program's
