@@ -14,17 +14,21 @@ make_ body_checks $PHOTO "$N/programs/body_checks.cap"; "$N/build/body_checks" |
 make_ borne_checks $PHOTO "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ fat_checks $PHOTO "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ swell_checks $PHOTO "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
+make_ breath_checks $PHOTO "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
+make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
 make_ carried $PHOTO "$N/programs/carried.cap"
 make_ borne_fit $PHOTO "$N/programs/borne_fit.cap"
-make_ minding $PHOTO "$N/programs/minding.cap"
-make_ chins $PHOTO "$N/programs/chins.cap"
+make_ minding $PHOTO $EASEL "$N/programs/minding.cap"
+make_ chins $PHOTO $EASEL "$N/programs/chins.cap"
+make_ sheet $PHOTO $EASEL "$N/programs/sheet.cap"
+make_ jog $PHOTO $EASEL "$N/programs/jog.cap"
 make_ turns $PHOTO "$N/programs/turns.cap"
 make_ glance $PHOTO "$N/programs/glance.cap"
 make_ faces $PHOTO "$N/programs/faces.cap"
 make_ crowd $PHOTO "$N/programs/crowd.cap"
 make_ people $PHOTO "$N/programs/people.cap"
 make_ play $PHOTO "$N/programs/play.cap"
-make_ match $PHOTO "$N/programs/match.cap"
+make_ match $MATCHES "$N/programs/match.cap"
 for f in "$N"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/refused" $PHOTO "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
