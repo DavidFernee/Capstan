@@ -1,0 +1,85 @@
+// The room in the back of an emergency ambulance: x aft from her nose, y up from the ground, z to her left, mm.
+//
+//   ambulance_room(e,m,s)     fits it out: what stands still goes into s, and every locker, cupboard and drawer is a part that opens
+//
+// From photographs a builder of Victoria's ambulances shows of its work on the model before this one: which cupboard stands where, clear fronts, knobs, rails, seats, floor.
+// Measured (the van maker's drawing): floor 675 above the ground, both doorways, inside of the walls. The stretcher: see stretcher.cap.
+// Guessed: how deep each cupboard is, and everything in them. No service publishes what it carries where, so the boxes are plain and carry no names.
+const int ROOM_FLOOR=675;const int ROOM_TOP=2262;const int ROOM_WHITE=0xDFE1E0;const int ROOM_BLACK=0x141618;const int ROOM_GOLD=0xE0A818;const int ROOM_GREY=0x7C8288;
+export void ambulance_room(Rescue e,Motor m,Soup s){Machine w=e.w;e.eye=p3(2010,1830,-430);
+    cockpit(s,new Seating{foot:1050,dash:1330,high:1320,driver:1990,hip:1080,across:-430,half:930,floor:640,cloth:0x24282D,upright:true});for(int k=-1;k<=1;k+=2){seat(s,1990,1080,430*k,520,0x24282D,150);belt_of(s,1990,1080,430*k,2330,1700,915);}
+    room_shell_(s,m);right_wall_(w,s);left_wall_(w,s);by_the_cab_(w,s);
+    cot_table(s,2960,5690,-775,-140,ROOM_FLOOR,800);int _p=stretcher_on(w,0,3390,-455,820,2330);}
+// A box by its two corners.
+void slab_to_(Soup s,int mat,int rgb,int x0,int y0,int z0,int x1,int y1,int z1){box(s,mat,rgb,p3((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),(x1-x0)/2,(y1-y0)/2,m_abs(z1-z0)/2);}
+void room_shell_(Soup s,Motor m){slab_to_(s,UPHOLSTERY,0x5C7386,2400,ROOM_FLOOR-8,-930,5650,ROOM_FLOOR,930);slab_to_(s,TRIM,0x1A1C1E,2400,ROOM_FLOOR-45,-930,5690,ROOM_FLOOR-9,930);slab_to_(s,ALLOY,0xB4B8BB,5650,ROOM_FLOOR-30,-790,5770,ROOM_FLOOR-2,790);for(int i=0;i<16;i+=1){box(s,ALLOY,0x8E9295,p3(5712,ROOM_FLOOR-1,-740+i*99),44,2,8);}
+    slab_to_(s,PAINT,ROOM_GOLD,5622,ROOM_FLOOR,-130,5650,ROOM_FLOOR+3,780);slab_to_(s,PAINT,ROOM_GOLD,3270,ROOM_FLOOR,880,3950,ROOM_FLOOR+3,925);
+    // ceiling, its two rows of lamps, and the grey pod that blows cool air
+    slab_to_(s,PAINT,0xD4D7D7,2380,ROOM_TOP,-800,5690,ROOM_TOP+10,800);for(int k=-1;k<=1;k+=2){for(int i=0;i<4;i+=1){int x=2900+i*720;slab_to_(s,PAINT,0xBFC4C6,x-210,ROOM_TOP-12,300*k-46,x+210,ROOM_TOP,300*k+46);slab_to_(s,LAMP_PLASTIC,0xFFFFFF,x-195,ROOM_TOP-17,300*k-34,x+195,ROOM_TOP-11,300*k+34);}}
+    cushion(s,TRIM,0x9A9FA3,p3(4180,ROOM_TOP-34,0),330,46,215,0,18);for(int k=-1;k<=1;k+=2){for(int i=0;i<3;i+=1){P3 c=p3(3980+i*200,ROOM_TOP-72,110*k);tube(s,TRIM,ROOM_BLACK,c,p_add(c,0,-12,0),52,46,22,true);tube(s,TRIM,0x5B6064,p_add(c,0,-12,0),p_add(c,0,-15,0),30,28,18,true);}}
+    // the wall on her right above and below the glass, and what is left of the one on her left; slats of dark film on the glass
+    slab_to_(s,PAINT,ROOM_WHITE,2430,ROOM_FLOOR,-925,5700,1375,-905);slab_to_(s,PAINT,ROOM_WHITE,3985,ROOM_FLOOR,905,5700,1375,925);for(int i=0;i<14;i+=1){int y=1400+i*50;slab_to_(s,PIANO,0x0C0D0E,3300,y,-899,5000,y+26,-896);}
+    Leaf f=m.leaves[m.leaves.len()-1];slab_to_(f.plain,PAINT,0xC9CDCE,2520,440,915,3890,1330,932);slab_to_(f.plain,TRIM,0x202325,3700,1130,896,3830,1230,916);}
+// A row of lockers with clear fronts that lift. front: z of the doors; f: which way they face, 1 to her left.
+void clear_row_(Machine w,Soup s,string name,int x0,int x1,int y0,int y1,int front,int f,int deep,int n){int back=front-deep*f;slab_to_(s,PAINT,ROOM_WHITE,x0,y0-26,m_min(front,back),x1,y0,m_max(front,back));slab_to_(s,PAINT,ROOM_WHITE,x0,y1,m_min(front,back),x1,ROOM_TOP,m_max(front,back));int one=(x1-x0)/n;
+    for(int i=0;i<=n;i+=1){int x=m_clamp(x0+one*i,x0+14,x1-14);slab_to_(s,PAINT,ROOM_WHITE,x-14,y0,m_min(front,back),x+14,y1,m_max(front,back));}
+    for(int i=0;i<n;i+=1){clear_front_(w,s,$"{name} {i+1}",x0+one*i+16,x0+one*(i+1)-16,y0,y1,front,f,deep);}}
+void clear_front_(Machine w,Soup s,string name,int a,int b,int y0,int y1,int front,int f,int deep){int back=front-deep*f;
+        room(s,PAINT,0xE4E6E4,a,b,y0,y1,back+4*f,front-3*f);stowed(s,DRUGS,a+16,b-16,y0+4,y1-20,back+16*f,front-50*f);
+        Soup g=w.plain(w.swings_on(0,name,p3(0,y1-6,front),ALONG_HER,-9500*f));int z=front+8*f;quad(g,0,WINDOW_GLASS,0xD2DADC,p3(a+12,y0+12,z),p3(b-12,y0+12,z),p3(b-12,y1-12,z),p3(a+12,y1-12,z),0,0,9,9);
+        for(int q=0;q<2;q+=1){int y=y0+8+(y1-y0-16)*q;box(g,TRIM,ROOM_BLACK,p3((a+b)/2,y,z),(b-a)/2-4,8,6);int x=a+10+(b-a-20)*q;box(g,TRIM,ROOM_BLACK,p3(x,(y0+y1)/2,z),8,(y1-y0)/2-4,6);int h=a+70+(b-a-140)*q;box(g,TRIM,ROOM_BLACK,p3(h,y1-4,z+4*f),24,20,14);}
+        P3 c=p3((a+b)/2,y0+62,z);tube(g,PAINT,0xECEDEC,c,p_add(c,0,0,14*f),36,33,22,true);tube(g,PAINT,0xC9CCCB,p_add(c,0,0,14*f),p_add(c,0,0,26*f),15,13,16,true);box(g,PAINT,0xE8C21C,p3(b-70,y0+8,z+7*f),34,6,2);}
+// A cupboard with a white door on two black latches, hung at its fore edge (fore) or its aft one.
+void white_door_(Machine w,Soup s,string name,int x0,int x1,int y0,int y1,int front,int f,bool fore,int deep,int kit){room(s,PAINT,0xD5D8D7,x0+12,x1-12,y0+12,y1-12,front-deep*f,front-3*f);stowed(s,kit,x0+24,x1-24,y0+16,y1-30,front-(deep-16)*f,front-40*f);int hx=x0+4;int most=-10000*f;int latch=x1-44;if(!fore){hx=x1-4;most=10000*f;latch=x0+44;}
+    Soup g=w.plain(w.swings_on(0,name,p3(hx,0,front),UPRIGHT,most));slab_to_(g,PAINT,0xE6E8E7,x0+3,y0+3,m_min(front,front+16*f),x1-3,y1-3,m_max(front,front+16*f));for(int q=0;q<2;q+=1){int y=y0+(y1-y0)*(1+q*2)/4;box(g,TRIM,ROOM_BLACK,p3(latch,y,front+22*f),20,44,8);box(g,TRIM,0x2C2F32,p3(latch,y,front+31*f),9,26,5);}}
+void yellow_(Soup s,P3 a,P3 b){tube(s,PAINT,ROOM_GOLD,a,b,16,16,16,true);ball(s,PAINT,ROOM_GOLD,a,16,16,16);ball(s,PAINT,ROOM_GOLD,b,16,16,16);}
+void right_wall_(Machine w,Soup s){clear_row_(w,s,"right locker",2700,5400,1890,2190,-570,1,260,7);
+    // the long low bulge under the glass, and a deeper cabinet by the patient's head with oxygen and switches over it
+    int g=group(s);quad(s,g,PAINT,ROOM_WHITE,p3(3260,ROOM_FLOOR,-782),p3(5640,ROOM_FLOOR,-782),p3(5640,1130,-790),p3(3260,1130,-790),0,0,9,9);quad(s,g,PAINT,ROOM_WHITE,p3(3260,1130,-790),p3(5640,1130,-790),p3(5640,1375,-906),p3(3260,1375,-906),0,0,9,9);
+    slab_to_(s,PAINT,ROOM_WHITE,2430,ROOM_FLOOR,-905,3260,1330,-725);slab_to_(s,PAINT,0xCFD3D2,2480,1330,-890,3210,1336,-740);for(int q=0;q<2;q+=1){for(int i=0;i<7;i+=1){box(s,TRIM,0x2A2D30,p3(2700+q*300+i*18,1010,-724),4,34,2);}}
+    slab_to_(s,PAINT,0xE6E8E7,2760,1336,-905,3260,1864,-800);int z=-798;
+    // the panel: lamps' switches, a clock and a thermometer in red figures, two outlets for oxygen and one for suction, sockets, a dial for the fan
+    for(int i=0;i<2;i+=1){box(s,PIANO,0x0B0C0E,p3(2880,1770-i*92,z),62,34,4);box(s,LAMP_PLASTIC,0x7A1418,p3(2880,1770-i*92,z+5),40,14,1);}for(int i=0;i<3;i+=1){for(int j=0;j<2;j+=1){box(s,TRIM,0x24272A,p3(3000+i*42,1786-j*60,z),14,20,7);box(s,LAMP_PLASTIC,0x2F8A4A,p3(3000+i*42,1812-j*60,z),4,3,4);}}
+    for(int i=0;i<3;i+=1){P3 c=p3(2850+i*120,1560,z);tube(s,PAINT,0xF0F1F0,c,p_add(c,0,0,14),42,40,24,true);tube(s,ALLOY,0xC2C6C9,p_add(c,0,0,14),p_add(c,0,0,46),21,19,18,true);int ring=0xF0F1F0;if(i==2){ring=0xD9C22A;}tube(s,PAINT,ring,p_add(c,0,0,14),p_add(c,0,0,20),32,32,22,true);}
+    tube(s,TRIM,ROOM_BLACK,p3(3190,1560,z),p3(3190,1560,z+20),26,22,18,true);for(int i=0;i<2;i+=1){box(s,PAINT,0xF2F3F2,p3(2900+i*190,1430,z),58,36,6);for(int j=-1;j<=1;j+=2){box(s,TRIM,0x2A2D30,p3(2900+i*190+j*26,1428,z+7),3,9,1);}}
+    // flow meter on the first outlet, with its ball
+    tube(s,GLASS,0xDCE8EA,p3(2850,1600,z+62),p3(2850,1720,z+62),15,15,16,true);ball(s,METAL,0x303336,p3(2850,1650,z+62),7,7,7);tube(s,PAINT,0x3E8A54,p3(2850,1560,z+46),p3(2850,1598,z+62),14,12,14,true);
+    // the rail, its pole down to the bulge, and the hooks a drip hangs from
+    int y=1800;yellow_(s,p3(3340,y,-640),p3(5330,y,-640));for(int i=0;i<4;i+=1){int x=3340+i*663;yellow_(s,p3(x,y,-640),p3(x,1866,-640));}yellow_(s,p3(3760,y,-640),p3(3760,1330,-640));yellow_(s,p3(3760,1330,-640),p3(3760,1290,-840));for(int i=0;i<2;i+=1){int x=4300+i*560;box(s,TRIM,ROOM_BLACK,p3(x,y-24,-640),26,14,20);tube(s,ALLOY,0xC9CDD0,p3(x,y-36,-640),p3(x+30,y-70,-620),5,5,8,true);}
+    // blood pressure: a dial in a blue case, its coiled hose, the cuff in a basket
+    P3 d=p3(4150,1600,-870);box(s,PAINT,0x2C5D92,d,74,74,26);tube(s,PAINT,0xF2F2EE,p_add(d,0,0,26),p_add(d,0,0,30),60,60,28,true);for(int i=0;i<11;i+=1){int a=2700-i*340;P3 q=round_z_(p_add(d,0,0,31),a,50,0);box(s,TRIM,0x202224,q,4,4,1);}P3 tip=round_z_(p_add(d,0,0,32),2100,44,0);tube(s,TRIM,0x101112,p_add(d,0,0,32),tip,3,2,6,true);
+    P3 last=p_add(d,40,-78,10);for(int i=1;i<=120;i+=1){int a=i*4096/8;P3 q=p3(d.x+40+15*m_cos(a)/16384,d.y-78-i*29/10,d.z+24+15*m_sin(a)/16384);tube(s,TRIM,0x17191B,last,q,5,5,6,false);last=q;}box(s,TRIM,0x1D2023,p3(4190,1205,-800),90,54,30);cushion(s,CLOTH,0x2B4A78,p3(4190,1262,-800),76,26,26,0,12);
+    // gloves in three sizes, and a bin for what is sharp
+    for(int i=0;i<3;i+=1){int x=4620+i*165;box(s,PAINT,nth_(nums("7059398 9087674 5282962"),i),p3(x,1500,-866),74,62,38);cushion(s,CLOTH,0x5C7FC0,p3(x,1500,-826),32,16,8,0,10);}box(s,PAINT,0xE2BE1E,p3(5330,1240,-830),72,96,56);box(s,PAINT,0xC3282C,p3(5330,1342,-830),76,12,60);
+    slab_to_(s,TRIM,ROOM_BLACK,5520,ROOM_FLOOR,-905,5700,1500,-770);}
+void left_wall_(Machine w,Soup s){clear_row_(w,s,"left locker",3990,5080,1890,2190,560,-1,280,3);
+    // the tall cupboard in the back corner: two clear fronts, a door on shelves, a door on the oxygen
+    int a=5080;int b=5640;int z=590;slab_to_(s,PAINT,ROOM_WHITE,a,ROOM_FLOOR,870,b,ROOM_TOP,900);for(int q=0;q<2;q+=1){int x=a+(b-a-20)*q;slab_to_(s,PAINT,ROOM_WHITE,x,ROOM_FLOOR,z,x+20,ROOM_TOP,900);}int seams=5;for(int q=0;q<seams;q+=1){int y=nth_(nums("675 1290 1600 1895 2190"),q);int t=22;if(q==4){t=ROOM_TOP-2190;}slab_to_(s,PAINT,ROOM_WHITE,a,y,z,b,y+t,900);}
+    clear_front_(w,s,"corner locker 1",a+22,b-22,1622,1893,z,-1,250);clear_front_(w,s,"corner locker 2",a+22,b-22,1918,2188,z,-1,250);white_door_(w,s,"corner cupboard",a+20,b-20,1312,1600,z,-1,true,270,DRUGS);white_door_(w,s,"oxygen cupboard",a+20,b-20,697,1290,z,-1,true,280,BARE);
+    for(int k=0;k<2;k+=1){P3 c=p3(5230+k*230,700,740);bottle_(s,c,72,430,0xEDEEEC);box(s,ALLOY,0xA9ADB0,p_add(c,0,230,-76),80,14,5);tube(s,TRIM,0x17191B,p_add(c,0,520,0),p3(5340,1240,840),7,7,8,true);}
+    yellow_(s,p3(5612,1450,540),p3(5612,1900,540));for(int k=0;k<2;k+=1){yellow_(s,p3(5612,1450+450*k,540),p3(5612,1450+450*k,592));}
+    // the attendant's seat faces forward on a white box; a blue mat and a sunk handle behind it
+    slab_to_(s,PAINT,ROOM_WHITE,4080,ROOM_FLOOR,150,5620,960,588);slab_to_(s,PAINT,0x4A6FA6,4920,960,190,5600,965,560);for(int k=0;k<2;k+=1){slab_to_(s,ALLOY,0xAEB2B5,4180,960,205+k*290,5600,972,235+k*290);}box(s,METAL,0xB9BDC0,p3(5622,820,370),3,72,58);box(s,TRIM,0x24272A,p3(5626,820,370),2,58,44);box(s,METAL,0xC9CDD0,p3(5630,842,370),4,12,40);
+    crew_seat(s,p3(4600,1250,370),0,ROOM_GREY,false);harness_(s,p3(4600,1250,370),1);cushion(s,UPHOLSTERY,0x33383C,p3(4790,1560,370),14,190,190,150,14);
+    // a cupboard on the wall between, a shelf to write on
+    slab_to_(s,PAINT,ROOM_WHITE,4020,1395,680,4460,1864,900);white_door_(w,s,"wall cupboard",4030,4450,1405,1855,676,-1,true,190,DRUGS);slab_to_(s,PAINT,ROOM_WHITE,4000,1160,600,4460,1190,900);box(s,CLOTH,0xF2F2EC,p3(4250,1193,740),148,4,105);box(s,PAINT,0xE8C21C,p3(4490,1500,896),40,40,3);
+    for(int k=0;k<3;k+=1){tube(s,PAINT,0xE8E9E8,p3(4620+k*120,1720,900),p3(4620+k*120,1720,800),50,50,20,true);tube(s,CLOTH,0xBFD3E2,p3(4620+k*120,1720,801),p3(4620+k*120,1720,796),42,42,18,true);}}
+// A belt over one shoulder and across the lap of a seat that faces forward (1) or aft (-1).
+void harness_(Soup s,P3 hip,int way){int rgb=0xD8B41C;P3 up=p_add(hip,150*way,560,190);P3 low=p_add(hip,-40*way,-20,-215);P3 near=p_add(hip,-40*way,-20,215);P3 v=p3(26,10,0);P3 mid=p_add(hip,-20*way,250,20);for(int i=0;i<2;i+=1){P3 a=up;P3 b=mid;if(i==1){a=mid;b=low;}quad(s,0,CLOTH,0x17191C,p_add(a,-v.x,0,-v.x),p_add(a,v.x,0,v.x),p_add(b,v.x,0,v.x),p_add(b,-v.x,0,-v.x),0,0,9,9);}for(int k=0;k<2;k+=1){P3 a=low;if(k==1){a=near;}box(s,CLOTH,rgb,p_add(a,60*way,-40,0),90,24,4);box(s,LAMP_PLASTIC,0xB01A1E,p_add(a,-20*way,-6,0),18,26,10);}}
+// What stands against the back of the cab: a seat at the patient's head facing aft, drawers, a carry chair by the sliding door, shelves.
+void by_the_cab_(Machine w,Soup s){slab_to_(s,PAINT,ROOM_WHITE,2430,ROOM_FLOOR,-720,2470,1330,880);slab_to_(s,PAINT,ROOM_WHITE,2430,1330,60,2470,1720,880);yellow_(s,p3(2450,1720,120),p3(2450,1850,170));yellow_(s,p3(2450,1850,170),p3(2450,1850,780));yellow_(s,p3(2450,1850,780),p3(2450,1720,830));
+    slab_to_(s,PAINT,ROOM_WHITE,2480,ROOM_FLOOR,-700,2900,955,-160);slab_to_(s,TRIM,0x2A2D30,2500,955,-660,2880,962,-200);crew_seat(s,p3(2700,1240,-430),18000,ROOM_GREY,false);harness_(s,p3(2700,1240,-430),-1);
+    // drawers that run out aft, a tray on top with a rim, and the monitor that watches the patient
+    int z0=0;int z1=460;int x0=2480;int x1=2900;slab_to_(s,PAINT,ROOM_WHITE,x0,ROOM_FLOOR,z0,x1,ROOM_FLOOR+72,z1);slab_to_(s,PAINT,ROOM_GOLD,x1,ROOM_FLOOR+4,z0+4,x1+4,ROOM_FLOOR+66,z1-4);for(int q=0;q<2;q+=1){int z=z0+(z1-z0-16)*q;slab_to_(s,PAINT,ROOM_WHITE,x0,ROOM_FLOOR+72,z,x1,1420,z+16);}slab_to_(s,PAINT,ROOM_WHITE,x0,1396,z0,x1,1420,z1);
+    for(int i=0;i<3;i+=1){int y=760+i*212;Soup g=w.plain(w.slides_on(0,$"drawer {i+1}",p3(330,0,0)));slab_to_(g,PAINT,0xE6E8E7,x1-4,y,z0+4,x1+14,y+200,z1-4);slab_to_(g,PAINT,0xCDD1D0,x0+30,y+12,z0+22,x1-4,y+18,z1-22);for(int q=0;q<2;q+=1){int z=z0+22+(z1-z0-50)*q;slab_to_(g,PAINT,0xCDD1D0,x0+30,y+18,z,x1-4,y+150,z+6);}box(g,TRIM,ROOM_BLACK,p3(x1+20,y+110,(z0+z1)/2),7,52,20);for(int q=0;q<6;q+=1){int rgb=nth_(nums("14936804 3043240 14135098 3968599"),(q+i)%4);box(g,PAINT,rgb,p3(x0+100+(q%3)*110,y+60,z0+130+(q/3)*200),46,40,84);}}
+    for(int q=0;q<2;q+=1){slab_to_(s,PAINT,ROOM_WHITE,x0,1420,z0+(z1-z0-14)*q,x1,1462,z0+14+(z1-z0-14)*q);}
+    P3 c=p3(2700,1560,230);box(s,TRIM,0x2B4E7E,c,78,120,160);for(int k=-1;k<=1;k+=2){cushion(s,TRIM,0x24282C,p_add(c,0,0,158*k),92,132,16,0,12);}box(s,TRIM,0x24282C,p_add(c,78,0,0),8,128,162);box(s,PIANO,0x0A0C0E,p_add(c,88,24,-10),6,84,132);for(int i=0;i<3;i+=1){int rgb=nth_(nums("3909482 14135098 3054792"),i);int y=c.y+76-i*44;for(int j=0;j<11;j+=1){int z=c.z-126+j*21;int h=0;if(j%4==1){h=22;}if(j%4==2){h=-6;}int nh=0;if((j+1)%4==1){nh=22;}if((j+1)%4==2){nh=-6;}tube(s,LAMP_PLASTIC,rgb,p3(c.x+96,y+h,z),p3(c.x+96,y+nh,z+21),2,2,4,false);}}for(int i=0;i<4;i+=1){box(s,TRIM,0xC9CDD0,p_add(c,92,-96,-90+i*52),5,13,18);}tube(s,TRIM,0x17191B,p_add(c,0,150,-120),p_add(c,0,150,120),14,14,12,true);
+    // shelves open to the side door
+    int a=3000;int b=3250;slab_to_(s,PAINT,ROOM_WHITE,a,ROOM_FLOOR,490,b,1700,506);for(int q=0;q<2;q+=1){int x=a+(b-a-14)*q;slab_to_(s,PAINT,ROOM_WHITE,x,ROOM_FLOOR,490,x+14,1700,870);}for(int q=0;q<5;q+=1){int y=ROOM_FLOOR+q*254;slab_to_(s,PAINT,ROOM_WHITE,a,y,490,b,y+14,870);if(q<4){kit_bag_(s,p3((a+b)/2,y+110,680),88,88,150,nth_(nums("11149338 2247478 3968599 3355956"),q));}}yellow_(s,p3(3262,1000,850),p3(3262,1560,850));for(int q=0;q<2;q+=1){yellow_(s,p3(3262,1000+560*q,850),p3(3240,1000+560*q,850));}
+    carry_chair_(s,p3(2740,ROOM_FLOOR,800));bottle_(s,p3(3360,ROOM_FLOOR,790),62,330,0xB3141B);box(s,METAL,0x9A9EA2,p3(3360,870,858),70,14,6);}
+// A soft bag with a zip, two straps and a pocket.
+void kit_bag_(Soup s,P3 c,int hx,int hy,int hz,int rgb){cushion(s,UPHOLSTERY,rgb,c,hx,hy,hz,0,18);cushion(s,UPHOLSTERY,shade_by(rgb,85),p_add(c,0,-20,hz-18),hx*7/10,hy*5/10,34,0,14);box(s,PAINT,0xC9D23A,p_add(c,0,hy*55/100,hz-8),hx*8/10,7,7);for(int k=-1;k<=1;k+=2){box(s,CLOTH,0x17191C,p_add(c,hx*5/10*k,0,0),13,hy+2,hz+3);}}
+// A folding chair on two tracks, stood on end against the bulkhead: blue frame, black back, a lime strap round it.
+void carry_chair_(Soup s,P3 o){int blue=0x1F4FA0;for(int k=-1;k<=1;k+=2){int x=o.x+190*k;tube(s,PAINT,blue,p3(x,o.y+90,o.z),p3(x,o.y+960,o.z),17,17,14,true);tube(s,PAINT,blue,p3(x,o.y+960,o.z),p3(o.x+120*k,o.y+1040,o.z),17,17,14,true);box(s,TRIM,0x16181A,p3(o.x+130*k,o.y+470,o.z+42),34,370,20);for(int i=0;i<18;i+=1){box(s,TRIM,0x2C2F32,p3(o.x+130*k,o.y+118+i*41,o.z+64),32,9,4);}tube(s,TRIM,0x121416,p3(x-16,o.y+82,o.z+20),p3(x+16,o.y+82,o.z+20),80,80,24,true);tube(s,ALLOY,0xA9ADB0,p3(x-19,o.y+82,o.z+20),p3(x+19,o.y+82,o.z+20),44,44,18,true);}
+    cushion(s,UPHOLSTERY,0x1D2023,p3(o.x,o.y+700,o.z-10),165,250,22,0,14);cushion(s,UPHOLSTERY,0x1D2023,p3(o.x,o.y+290,o.z-10),165,140,26,0,14);tube(s,PAINT,0xB3141B,p3(o.x-110,o.y+640,o.z+36),p3(o.x+110,o.y+640,o.z+36),13,13,12,true);tube(s,PAINT,blue,p3(o.x-120,o.y+1040,o.z),p3(o.x+120,o.y+1040,o.z),17,17,14,true);
+    slab_to_(s,PAINT,0xC6D430,o.x-225,o.y+480,o.z+66,o.x+225,o.y+520,o.z+72);for(int k=-1;k<=1;k+=2){box(s,PAINT,0xC6D430,p3(o.x+225*k,o.y+500,o.z+10),3,20,62);}}

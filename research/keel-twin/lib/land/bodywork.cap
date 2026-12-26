@@ -7,7 +7,8 @@
 //   carry(w,cab,m,bands);                                         last: the rest of m and its doors, on part cab of w
 export struct Band { int view;List<P3> l;int hand;int mat;int rgb; }                 // hand: 1 her left, -1 her right, 0 both; seen along her, -1 is her front, and a number is how far aft to begin
 export Band band(int view,List<P3> l,int hand,int mat,int rgb){return new Band{view:view,l:l,hand:hand,mat:mat,rgb:rgb};}
-void banded_(Soup into,Facets skin,List<Band> b){for(int i=0;i<b.len();i+=1){Band q=b[i];Facets all_=facets();joined(all_,skin);int lo=-WIDE;int hi=WIDE;if(q.view==ALONG){if(q.hand<0){hi=500;}if(q.hand>1){lo=q.hand;}}else{if(q.hand>0){lo=1;}if(q.hand<0){hi=-1;}}lay(into,moved_in(take(all_,q.view,q.l,lo,hi),-3-i%3,false),q.mat,q.rgb);}}
+// Where two bands cross, the later one is on top: each is cut out of what the ones after it have left, so no two lie in the same place.
+void banded_(Soup into,Facets skin,List<Band> b){Facets left=facets();joined(left,skin);for(int i=b.len()-1;i>=0;i-=1){Band q=b[i];int lo=-WIDE;int hi=WIDE;if(q.view==ALONG){if(q.hand<0){hi=500;}if(q.hand>1){lo=q.hand;}}else{if(q.hand>0){lo=1;}if(q.hand<0){hi=-1;}}lay(into,moved_in(take(left,q.view,q.l,lo,hi),-3,false),q.mat,q.rgb);}}
 // Chequers along her side, two rows, every other one coloured.
 export void chequers(List<Band> b,int x0,int x1,int y0,int y1,int n,int rows,int hand,int mat,int one,int two){for(int r=0;r<rows;r+=1){for(int k=0;k<n;k+=1){int rgb=one;if((k+r)%2==1){rgb=two;}if(rgb>=0){b.push(band(BESIDE,oblong(x0+(x1-x0)*k/n,y0+(y1-y0)*r/rows,x0+(x1-x0)*(k+1)/n,y0+(y1-y0)*(r+1)/rows),hand,mat,rgb));}}}}
 export void added(Soup into,Soup s){int g=into.next;int most=g;for(int k=0;k<s.t.len();k+=1){int v=s.t[k];if(k%18==0&&v>0){v+=g;most=m_max(most,v);}into.t.push(v);}into.next=most+1;if(s.bad){into.bad=true;}}

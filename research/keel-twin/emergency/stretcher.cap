@@ -1,0 +1,38 @@
+// A powered ambulance stretcher and the platform it rides on.
+// Its sizes are the ones printed by a maker for the Australian market: 2,060 mm long, 580 wide, the bed from 360 to 1,050 above the ground, wheels 150 by 50, 57 kg, back up to 73 degrees.
+// Whether Victoria's ambulances carry this one is not published; the shape between those figures is from pictures.
+export const int COT_LONG=2060;export const int COT_WIDE=580;export const int COT_LOW=360;export const int COT_HIGH=1050;export const int COT_WHEEL=150;
+const int COT_ARM=1250;const int COT_YELLOW=0xE0B010;const int COT_BLACK=0x191B1E;
+// Where an arm of the crossed legs lies when its top is so far above its axle: hundredths of a degree below level.
+int cot_slope_(int drop){int best=0;for(int a=0;a<=9000;a+=10){if(COT_ARM*m_sin(a*4096/36000)/16384<=drop){best=a;}}return best;}
+int cot_run_(int slope){return COT_ARM*m_cos(slope*4096/36000)/16384;}
+int cot_drop_(int bed){return bed-70-COT_WHEEL/2;}
+// Lies along her with its head forward. floor: what its wheels stand on. Slides out aft by `out_` and comes down to stand on the ground at its highest; returns the part.
+export int stretcher_on(Machine w,int on,int x0,int z,int floor,int out_){int bed=floor+COT_LOW;int p=w.slides_on(on,"stretcher",p3(out_,COT_HIGH-bed,0));Soup s=w.plain(p);int x1=x0+COT_LONG;int h=COT_WIDE/2;
+    // the bed's frame: two long tubes, bent in at the head, a bar to lift by at each end
+    for(int k=-1;k<=1;k+=2){tube(s,PAINT,COT_YELLOW,p3(x0+260,bed-30,z+(h-40)*k),p3(x1-130,bed-30,z+(h-40)*k),21,21,16,true);tube(s,PAINT,COT_YELLOW,p3(x0+260,bed-30,z+(h-40)*k),p3(x0+70,bed-30,z+(h-130)*k),21,21,16,true);tube(s,TRIM,COT_BLACK,p3(x1-130,bed-30,z+(h-40)*k),p3(x1-14,bed+10,z+(h-60)*k),17,17,14,true);
+        box(s,PAINT,COT_YELLOW,p3((x0+x1)/2,bed-62,z+(h-60)*k),700,14,16);for(int q=0;q<5;q+=1){box(s,TRIM,COT_BLACK,p3(x0+420+q*330,bed-30,z+(h-34)*k),24,27,24);}}
+    tube(s,TRIM,COT_BLACK,p3(x1-14,bed+10,z-h+60),p3(x1-14,bed+10,z+h-60),17,17,14,true);tube(s,TRIM,COT_BLACK,p3(x1-60,bed-70,z-h+90),p3(x1-60,bed-70,z+h-90),17,17,14,true);tube(s,PAINT,COT_YELLOW,p3(x0+70,bed-30,z-h+130),p3(x0+70,bed-30,z+h-130),21,21,14,true);
+    for(int q=0;q<6;q+=1){box(s,PAINT,COT_YELLOW,p3(x0+330+q*285,bed-34,z),16,12,h-60);}
+    // the wheels at its head that go in first, the motor and its battery, the two buttons at the foot
+    for(int k=-1;k<=1;k+=2){cot_wheel_(s,p3(x0+62,bed-88,z+(h-110)*k),62);box(s,PAINT,COT_YELLOW,p3(x0+70,bed-60,z+(h-110)*k),16,34,20);tube(s,PAINT,0xC21A20,p3(x1-24,bed+10,z+(h-120)*k),p3(x1-8,bed+10,z+(h-120)*k),15,15,14,true);box(s,TRIM,COT_BLACK,p3(x1-30,bed+6,z+(h-120)*k),14,26,40);}
+    cushion(s,TRIM,0x23262A,p3(x1-330,bed-105,z),190,52,120,0,16);box(s,TRIM,0x30343A,p3(x1-118,bed-88,z+70),42,46,58);box(s,PAINT,COT_YELLOW,p3(x1-74,bed-88,z+70),4,12,40);tube(s,METAL,0xA6AAAE,p3(x1-520,bed-110,z),p3(x0+760,bed-120,z),24,24,14,true);
+    // mattress: seat and legs flat, the back up a little, a pillow; a rail each side; three straps
+    int my=bed+44;cushion(s,UPHOLSTERY,0x24272B,p3(x1-640,my,z),560,42,h-52,0,24);P3 b=p3(x0+500,my+92,z);cushion(s,UPHOLSTERY,0x24272B,b,385,42,h-52,-150,22);cushion(s,CLOTH,0xE4E6E8,p3(x0+300,my+176,z),130,44,190,-150,16);
+    for(int q=0;q<3;q+=1){int x=x1-280-q*420;int y=my+44;if(q==2){x=x0+560;y=my+126;}box(s,CLOTH,0xB6282C,p3(x,y,z),25,3,h-46);box(s,METAL,0xC9CDD0,p3(x,y+5,z+30),32,5,26);for(int k=-1;k<=1;k+=2){box(s,CLOTH,0xB6282C,p3(x,(y+bed-20)/2,z+(h-44)*k),25,(y-bed+20)/2,3);}}
+    for(int k=-1;k<=1;k+=2){int zz=z+(h-14)*k;int a=x0+700;int c=x0+1260;tube(s,TRIM,COT_BLACK,p3(a,bed-20,zz),p3(a+60,bed+190,zz),12,12,12,true);tube(s,TRIM,COT_BLACK,p3(c,bed-20,zz),p3(c-60,bed+190,zz),12,12,12,true);tube(s,TRIM,COT_BLACK,p3(a+60,bed+190,zz),p3(c-60,bed+190,zz),14,14,12,true);tube(s,TRIM,COT_BLACK,p3(a+34,bed+90,zz),p3(c-34,bed+90,zz),9,9,10,true);}
+    // a pole for a drip, folded down
+    tube(s,ALLOY,0xC8CCD0,p3(x0+330,bed-8,z+h-22),p3(x0+1100,bed-8,z+h-22),9,9,10,true);
+    // crossed legs: each arm's top runs in along the frame as its foot goes down
+    int low=cot_slope_(cot_drop_(COT_LOW));int high=cot_slope_(cot_drop_(COT_HIGH));int run=cot_run_(low);int in_=(run-cot_run_(high))/2;int mid=x0+1010;
+    for(int q=-1;q<=1;q+=2){string side="stretcher fore";if(q>0){side="stretcher aft";}P3 top=p3(mid+run/2*q,bed-70,z);P3 foot=p3(mid-run/2*q,floor+COT_WHEEL/2,z);int shoe=w.slides_on(p,side+" shoe",p3(-in_*q,0,0));Soup u=w.plain(shoe);int wide=h-70-(q+1)*15;
+        for(int k=-1;k<=1;k+=2){box(u,TRIM,COT_BLACK,p3(top.x,top.y+12,z+wide*k),40,22,14);}
+        int arm=w.swings_on(shoe,side+" legs",top,ACROSS_HER,(high-low)*q);Soup v=w.plain(arm);for(int k=-1;k<=1;k+=2){tube(v,PAINT,COT_YELLOW,p3(top.x,top.y,z+wide*k),p3(foot.x,foot.y+30,z+wide*k),19,19,14,true);cot_wheel_(v,p3(foot.x,foot.y,z+(h-46)*k),COT_WHEEL/2);box(v,TRIM,COT_BLACK,p3(foot.x,foot.y+52,z+(h-46)*k),36,34,34);}
+        tube(v,PAINT,COT_YELLOW,p3(top.x,top.y,z-wide),p3(top.x,top.y,z+wide),16,16,12,true);tube(v,PAINT,COT_YELLOW,p3(foot.x,foot.y+34,z-h+60),p3(foot.x,foot.y+34,z+h-60),19,19,14,true);P3 m=p_mix(top,foot,1,2);tube(v,PAINT,COT_YELLOW,p3(m.x,m.y+15,z-wide),p3(m.x,m.y+15,z+wide),14,14,12,true);}
+    return p;}
+void cot_wheel_(Soup s,P3 c,int r){tube(s,TRIM,0x121314,p_add(c,0,0,-25),p_add(c,0,0,25),r,r,26,true);for(int k=-1;k<=1;k+=2){tube(s,ALLOY,0x9DA1A5,p_add(c,0,0,24*k),p_add(c,0,0,28*k),r*62/100,r*62/100,20,true);tube(s,TRIM,0x202226,p_add(c,0,0,27*k),p_add(c,0,0,31*k),r*22/100,r*22/100,14,true);}}
+// The sloping-edged table of stainless steel it stands on, and the rail that holds it.
+export void cot_table(Soup s,int x0,int x1,int z0,int z1,int floor,int top){int m=(z0+z1)/2;box(s,ALLOY,0xA8ACAF,p3((x0+x1)/2,(floor+top)/2-4,m),(x1-x0)/2-60,(top-floor)/2-6,(z1-z0)/2-10);quad(s,0,ALLOY,0xB6BABD,p3(x0,top,z0),p3(x1-90,top,z0),p3(x1-90,top,z1),p3(x0,top,z1),0,0,9,9);quad(s,0,ALLOY,0xA6AAAD,p3(x1-90,top,z0),p3(x1,floor+28,z0),p3(x1,floor+28,z1),p3(x1-90,top,z1),0,0,9,9);box(s,ALLOY,0x9EA2A5,p3(x1-3,floor+14,m),4,14,(z1-z0)/2);
+    for(int k=-1;k<=1;k+=2){box(s,TRIM,0x17191B,p3((x0+x1)/2,top+3,m+((z1-z0)/2-30)*k),(x1-x0)/2-120,5,20);}
+    for(int k=-1;k<=1;k+=2){box(s,ALLOY,0xC2C6C9,p3((x0+x1)/2+90,top+13,m+34*k),(x1-x0)/2-260,13,7);}for(int x=x0+330;x<x1-330;x+=100){box(s,METAL,0x4A4D50,p3(x,top+7,m),14,6,26);}
+    box(s,ALLOY,0xB9BDC0,p3(x1-330,top+26,m),130,24,78);box(s,PAINT,0xC21A20,p3(x1-214,top+30,m),10,12,30);box(s,PAINT,COT_YELLOW,p3(x1-330,top+52,m+50),70,4,12);}
