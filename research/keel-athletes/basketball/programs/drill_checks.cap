@@ -1,0 +1,18 @@
+// The training, watched all the way through: in every drill nobody does what a body cannot, hands are on the ball while they have it, and the ball goes on from a hand at the speed the hand gave it.       drill_checks FROM TO
+struct Told_ { int good;int bad;void says(string what,bool ok){if(ok){self.good+=1;println($"PASS  {what}");}else{self.bad+=1;println($"FAIL  {what}");}} }
+P3 speed_in_(Drill d,int i){P3 v=less(d.ball[i+1],d.ball[i]);return p3(v.x*1000/MOMENT/PER_MM,v.y*1000/MOMENT/PER_MM,v.z*1000/MOMENT/PER_MM);}
+int holds_it_(Drill d,int i){int n=0;for(int j=0;j<d.who.len();j+=1){n+=d.who[j].has[i];}return n;}
+string what_cannot_be_(Drill d){Watch w=watching();for(int j=0;j<d.who.len();j+=1){int _k=w.player($"player {j+1}",d.who[j].b,d.who[j].who.top_speed());}
+    for(int i=0;i<d.who[0].l.len();i+=1){for(int j=0;j<d.who.len();j+=1){w.sees(j,i*MOMENT,rigged(d.who[j].b,d.who[j].l[i]));}if(d.with_ball&&holds_it_(d,i)==0){w.thing(i*MOMENT,"the ball",d.ball[i],d.ball[i],BB_RAD*PER_MM);}w.together(i*MOMENT);}
+    string s=w.says(14);if(w.faults.len()==0){return "";}return s;}
+int main(){Told_ t=new Told_{good:0,bad:0};List<Tainted> l=args(2,8,16);List<int> n=new List<int>();for(int i=0;i<l.len();i+=1){if(let v=validate_int(l[i])){n.push(v);}}int from_=0;int to=DRILLS-1;if(n.len()==2){from_=m_clamp(n[0],0,DRILLS-1);to=m_clamp(n[1],0,DRILLS-1);}
+    for(int k=from_;k<=to;k+=1){Drill d=drill(k);int asked=d.who[0].l.len()*d.who.len();int put=within_reach_of_a_body(d);string name=d.name;string wrong=what_cannot_be_(d);t.says($"{name}: nobody does what a body cannot, in {asked} looks, {put} of them mended a little",wrong=="");if(wrong!=""){println(wrong);}
+        if(!d.with_ball){continue;}int short_=0;int when=0;int under=0;int leaves=0;int left_at=0;int hands=0;int last=0;int over=0;int many=d.who[0].l.len();
+        for(int i=0;i<many;i+=1){under=m_max(under,BB_RAD-d.ball[i].y/PER_MM);for(int j=0;j<d.who.len();j+=1){Drilled q=d.who[j];Rig r=rigged(q.b,q.l[i]);for(int s=0;s<2;s+=1){if((q.has[i]&(1+s))!=0){int g=long_(less(r.hand[s].put(0,-90*PER_MM,0),d.ball[i]))/PER_MM-BB_RAD;if(g>short_){short_=g;when=i*MOMENT;}}}
+                if(q.has[i]==1||q.has[i]==2){if(last!=0&&last!=q.has[i]){over+=1;}last=q.has[i];hands=hands|last;}}
+            // As it leaves a hand: what the last of the push would have made of it, against how it goes.
+            if(i>2&&i+3<many&&holds_it_(d,i)!=0&&holds_it_(d,i+1)==0){P3 u=speed_in_(d,i-2);P3 v=speed_in_(d,i-1);P3 w=speed_in_(d,i+1);P3 e=p3(v.x*2-u.x,v.y*2-u.y,v.z*2-u.z);int off=long_(less(w,e));if(off>leaves){leaves=off;left_at=i*MOMENT;}}}
+        t.says($"{name}: a hand that has the ball is on it: {short_} mm off at the most, at {when} ms",short_<=50);t.says($"{name}: the ball stays on top of the floor: {under} mm into it",under<=22);t.says($"{name}: the ball leaves a hand as fast as the hand sends it, within {leaves} mm/s, at {left_at}",leaves<=3000);
+        if(k==RIGHT_DRIBBLE||k==LEFT_DRIBBLE){t.says($"{name}: with that hand only",hands==2-k&&over==0);}if(k==CROSSOVERS||k==CONES){t.says($"{name}: it goes over {over} times, from either hand",hands==3&&over>=3);}
+        if(k==LAYUP_RIGHT||k==LAYUP_LEFT||k==FORM_SHOT){t.says($"{name}: it goes in",d.scored>0);}}
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}

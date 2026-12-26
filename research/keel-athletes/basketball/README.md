@@ -16,6 +16,8 @@ research/keel-athletes/basketball/check.sh        # after `make native`: builds 
 | `lib/squad.cap` | the players: heights by position, bodies and abilities from their weeks of training |
 | `lib/match.cap` | a match between two fives, every pass and shot thrown through the air and at the ring |
 | `lib/moves.cap` | what a body does: dribbles standing and running, a pass, a catch, a jump shot, a layup, a slide, a hand up at a shot, a rebound |
+| `lib/low.cap` | going along low: a defender's slide and a run out at a shooter |
+| `lib/drills.cap` | the training: thirteen drills, each worked out whole |
 | `lib/play.cap` | a play worked out whole: four men, one ball, a pass to the wing and a three over a defender running out |
 | `lib/team.cap` | the same men as they are drawn |
 | `venues/arenas.cap` | the court laid in nine arenas |
@@ -24,11 +26,21 @@ research/keel-athletes/basketball/check.sh        # after `make native`: builds 
 
 The people are keel-athletes' own: bodies, faces, hair, hands, clothes, running, shuffling and the jump shot all come from the shared files, so what is improved there is improved here. Only what is basketball's alone is in this folder.
 
-`programs/match_told.cap` tells a match in words, and `programs/match_sums.cap` adds it up. `programs/strip.cap` and `programs/play_strip.cap` draw a move or the play quickly. `programs/player_photo.cap` takes one man's picture, and `programs/figure.cap` writes the four out for `programs/arena_photo.cap` to stand on an arena's floor.
+`programs/match_told.cap` tells a match in words, and `programs/match_sums.cap` adds it up. `programs/strip.cap` and `programs/play_strip.cap` draw a move or the play quickly, and `programs/drill_strip.cap` a drill. `programs/player_photo.cap` takes one man's picture, from the play (`programs/acting.cap`) or from a drill (`programs/drill_acting.cap`), and `programs/figure.cap` writes the four out for `programs/arena_photo.cap` to stand on an arena's floor.
 
 ## The arenas
 
 John Cain Arena and Rod Laver Arena (Melbourne), the Sydney SuperDome, Perth Arena, Brisbane Entertainment Centre, Adelaide Entertainment Centre, Cairns Convention Centre, Wollongong Entertainment Centre and the Derwent Entertainment Centre (Hobart). They are called by their own names, not by whoever pays for the sign.
+
+## The training
+
+Dribbling with the right hand and with the left, crossing over, dribbling through cones, defensive slides, sprints to the lines and back, lay-ups from the right and from the left, passing in pairs (from the chest, off the floor and from over the head), closing out, boxing out for a rebound, a three man weave, and form shooting from the free-throw line. Watching a movement by itself showed what the play had hidden:
+
+- In the jump shot the ball stood nearly still over the forehead and jumped off the hand; now the arm drives it all the way, and it leaves at the speed it had. Passes and lay-ups do the same, and a catch gives with the ball.
+- A defender slid nearly upright with straight legs; now the hips are down, the hand is in the lane and the feet do not cross.
+- A runner turned round at a line on the spot; now he stops himself over a planted foot, side on, and goes back low.
+- A ball crossed from hand to hand went through the front leg, and nobody could dribble or lay it up with the left hand at all.
+- Somebody passing took a step at every pass and never went back, and the chest jerked a little at each step of a run.
 
 ## What the checks hold it to
 
@@ -36,6 +48,7 @@ John Cain Arena and Rod Laver Arena (Melbourne), the Sydney SuperDome, Perth Are
 - Each rule is put to the referee both kept and broken.
 - In a match nobody runs, leaps or throws beyond his own ability, and points, shooting and lost balls come out near the NBL's averages.
 - In the moves: the hand is on the ball for as long, and at the heights, that were measured for a dribble; both hands reach it; no elbow or wrist bends further than one does; the ball leaves the shooter within three hundredths of the height measured.
+- In every drill: the watch finds nothing a body cannot do, each hand that has the ball is on it, the ball leaves a hand within 3 m/s of what the push made of it (0.5 in the shot), left-handed drills use the left hand only, and shots go in.
 - In the play: planted feet stay put, hands stay on the ball, no elbow jumps, nobody touches anybody, the watch that every sport shares (`lib/possible.cap`) finds nothing a body cannot do, both feet are behind the arc, and the shot goes in.
 - In every arena: each row sees over the head in front, the seats come within six in a hundred of the number published, and the lines drawn are the lines the referee judges by.
 
@@ -44,7 +57,7 @@ John Cain Arena and Rod Laver Arena (Melbourne), the Sydney SuperDome, Perth Are
 - Set beside the NBL's averages over twenty matches, the sides take too few offensive rebounds (21 in a hundred against 32), pass too much before a basket (27 assists against 21) and lose the ball too often (15 times against 12). They score about 89 in forty minutes, against 95; twos and threes go in as often as the league's.
 - The match is played by bodies that are round pillars with reaching arms. The people with skin, hands and feet play one worked-out play, not yet the match.
 - Only men are drawn so far, though the squad and the match take women too.
-- The dribble is measured for somebody standing. Its heights at a run, the layup, the hand up at a shot and the rebound are shaped by eye.
+- The dribble is measured for somebody standing. Its heights at a run, the layup, the hand up at a shot and the rebound are shaped by eye, and so is how each drill is run: the cones' spacing, the paces and how low anybody goes. A lay-up from the left is the one from the right, mirrored.
 - The net hangs still as the ball goes through it, and no picture is a film.
 - Of the arenas, only seat numbers, places and a few sizes are published. Rows, heights and most measurements are ours. Seats, walls and outsides are shaped by eye from photographs. What stands round each arena is the right kind of place and no map: a hill, a beach or a railway is there, but only roughly where it really is, and no house or tower is a real one. Nobody walks in the streets yet, and from outside the arenas are only drawn by day.
 
