@@ -78,7 +78,7 @@ Girths g=girths(b);Girths e=expected(b);                             // what a t
 
 **Dancers.** Muscle on a leg used to stop short, so a thigh was thinnest above the knee instead of at it, on everybody. The two heads beside the straight muscle, and the hamstrings, now run to the knee, and every thigh tapers all the way. `long_` in a `Physique` says how evenly a leg's muscle is carried along it: 0 usual, 1000 a ballerina, 500 a man who dances. Their builds are held to measured dancers; how much `long_` changes a shape is by eye.
 
-**By sport** (`lib/bysport`). `built_for(sport,sex,n)` makes the nth player of twelve sports, with the height, weight and girths of players who were measured. How big each group of muscles is was then found by fitting, so these are sizes that explain the tape and not measured muscles. `taped_players` says who was measured: men in all but water polo, women in soccer, distance running, lifting, rowing and water polo. **Women in the other sports are our estimate**, because we found no such measurements. The broad backs of swimmers, rowers, lifters, gymnasts and water polo players, and the full shoulders of most of them, are ours: larger by what is known of the sport and not by a figure, and swimmers' chests come out about 9 cm bigger round than the 99 cm that measured waists and waist-to-chest ratios suggest.
+**By sport** (`lib/bysport`). `built_for(sport,sex,n)` makes the nth player of twelve sports, with the height, weight and girths of players who were measured. How big each group of muscles is was then found by fitting, so these are sizes that explain the tape and not measured muscles. `taped_players` says who was measured: men in all but water polo, women in soccer, distance running, lifting, rowing and water polo. **Women in the other sports are our estimate**, because we found no such measurements. The broad backs of swimmers, rowers, lifters, gymnasts and water polo players, and the full shoulders of most of them, are ours: larger by what is known of the sport and not by a figure, and their chests still come out too big round: swimmers 7 cm over the 99 cm that measured waists and waist-to-chest ratios suggest, and rowers, at 104 cm for a man and 95 for a woman, against 92 to 98 and 76 to 81 at the [2022 World Championships](https://doi.org/10.3389/fspor.2023.1115336). How that tape was held is not said; those men of 91 kg have a smaller chest than our gymnasts' source gives men of 66 kg, so some of the gap may be the tape and not the body.
 
 **Three layers** (`lib/layers`, `lib/muscles`). The skin is the body everybody wears. Beneath it the muscles can be had by themselves, and the fat is what lies between the two:
 
@@ -94,13 +94,13 @@ Fat inside the belly lies behind the muscle and pushes it out. Its amount follow
 
 `programs/peeled WHO POSE HIGH` draws the muscles from three sides, the fat laid over half of them, the skin, and the belly cut across. Forty-seven muscles, tendons and bones are named there, each with its fibres; deep muscles are left out. `muscle_at` says which is uppermost at a place on a limb. `programs/layered WHO VIEW SAMPLES WIDE` photographs the same layers, and the same person in their own skin; `peeled` is quicker and shades everything in one plain light.
 
-**Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`lib/swell`), so that it holds as much as before. Where there is a long tendon the belly takes all of the change, and a muscle whose pull is known stands out more. `strained(r,side,leg,arm)`, or `a.strains(side,leg,arm)` for an `Athlete`, takes how hard each muscle of `lib/brawn` pulls; `r.pulls` takes the fifteen groups of `lib/pulls`. How much, at the hardest pull with the joints held still: the calf's two heads 10.5 percent and the soleus 20.5, half of how much thicker scans found them ([Maganaris and others 1998](https://doi.org/10.1111/j.1469-7793.1998.603be.x): the outer head 36 to 47 percent, the inner none, the soleus 38 to 47); the front of the thigh 9, half of what 15 soccer players' did ([SpringerPlus 2013](https://doi.org/10.1186/2193-1801-2-548)). Half, because a muscle that thickens pushes in as well as out; that half is ours. The rest have 7, by eye: no figure was found. Two thirds of it is there at a quarter of the hardest pull, as in those players. What is there, and what each does:
+**Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`lib/swell`), so that it holds as much as before. Where there is a long tendon the belly takes all of the change, and a muscle whose pull is known stands out more. `strained(r,side,leg,arm)`, or `a.strains(side,leg,arm)` for an `Athlete`, takes how hard each muscle of `lib/brawn` pulls; `r.pulls` takes the fifteen groups of `lib/pulls`. How much, at the hardest pull with the joints held still: the calf's two heads 10.5 percent and the soleus 20.5, half of how much thicker scans found them ([Maganaris and others 1998](https://doi.org/10.1111/j.1469-7793.1998.603be.x): the outer head 36 to 47 percent, the inner none, the soleus 38 to 47); the front of the thigh 9, half of what 15 soccer players' did ([SpringerPlus 2013](https://doi.org/10.1186/2193-1801-2-548)). Half, because a muscle that thickens pushes in as well as out; that half is ours. The broad muscle of the back has 22, which moves the skin beside the blade about 8 mm; the rest have 7. Those are by eye: no figure was found. Two thirds of it is there at a quarter of the hardest pull, as in those players. What is there, and what each does:
 
 | Muscle | At rest | Moving |
 |---|---|---|
 | Chest | Down from the collarbone, across from the breastbone, a lower edge that rises to the arm | Drawn up and thinned by a raised arm, bunched by arms crossed in front |
 | Trapezius | From skull, between the blades and low spine to the point of the shoulder | Rises with the arm and with the work of the neck |
-| Broad muscle of the back | From flank and low back to the arm; slimmer on women than it was | Drawn out by a raised arm |
+| Broad muscle of the back | From flank and low back to the arm; slimmer on women than it was | Drawn out by a raised arm; stands out down the whole flank when it pulls, as at the end of a rower's stroke |
 | Over the shoulder blade | Two bars and the blade | The blade slides after the arm and turns as it goes up |
 | Long muscles of the back | Two ridges and a furrow | Stand up as the back arches; the furrow goes and the spine's knuckles show as it bows |
 | Straight muscle of the belly | Two to four uneven rows of round bellies between tendons that wander, an outer edge | Bunches bowed, flattens arched |
@@ -398,13 +398,14 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Fat inside the belly, by age | 62 to 154 square cm in men from 25 to 65, 28 to 120 in women; more in heavier people |
 | Waists at 20, 35, 50 and 65 | Within 7.5 percent of measured people's |
 
-`programs/swell_checks` has 15 on muscles that work and on people carried by their bones:
+`programs/swell_checks` has 17 on muscles that work and on people carried by their bones:
 
 | What | Result |
 |---|---|
 | Standing easy | Every muscle within 8 percent of how full it was made |
 | On the toes, arms bent with hands shut, sitting | The right muscles bunch and the ones across from them thin |
 | One calf at a full pull | It stands out, and nothing else does |
+| The arms pulled down hard | The broad muscles of the back stand out, and nothing else does; on somebody carried by their bones too, to under a millimetre |
 | Carried by their bones | Nearer the clay with the bulge than without: calves on the toes, bent arms, thighs sitting, legs running; most in the calves |
 | A heavy woman jolted, then left alone | Her belly drops and swings, her head does not give, and within two and a half seconds she is still |
 
@@ -419,7 +420,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Toes up | 122 to 158 |
 | Toes down | 172 to 240. Too strong for that machine, on purpose: other studies found men half as strong again as this one, and running turns the ankle harder than people manage on a machine |
 
-1,604 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+1,606 measurements in all, counting those on movement, training and holding things. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
