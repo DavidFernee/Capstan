@@ -15,12 +15,28 @@
 // The water stays flat: no bow wave, wake or splash acts on anybody. Roll is made by the trunk, not by the water. Units: lib/number of Keel physics, SI in 1/2^26.
 // Places: x to the left, y up from the surface, z the way they swim.
 export const int SWIM_HZ=200;
-const int RHO=997;                                                   // kg a cubic metre, at 25 degrees
-const int GRAVITY_=658113141;                                      // 9.80665
-int metres_(int n){return n*F_ONE/32000;}                             // from 1/32 mm
+export const int RHO=997;                                                   // kg a cubic metre, at 25 degrees
+export const int GRAVITY_=658113141;                                      // 9.80665
+export int metres_(int n){return n*F_ONE/32000;}                             // from 1/32 mm
 // A piece of somebody: how much it weighs, the room it takes up, how wide it is, and where on which bone. `wide` and `long_` are what the water meets, and `thick` is how deep it must be to be all under.
 export struct Bit_ { int bone;int down;int ahead;int kg;int litres;int wide;int thick;int long_;int kind;int arm;      // kind: 0 trunk, 1 limb, 2 hand, 3 foot, 4 a float they hold; arm: 0 left arm, 1 right, 2 and 3 legs, -1 trunk; down, ahead: 1/32 mm along the bone and in front of it; litres: m3
-    int x;int y;int z;int vx;int vy;int vz;bool known;int fx;int fy;int fz;int bx;int by;int bz; }       // f: the water's push without floating; b: where it is from the hips in the body, swimming way up
+    int x;int y;int z;int vx;int vy;int vz;bool known;int fx;int fy;int fz;int bx;int by;int bz;       // f: the water's push without floating; b: where it is from the hips in the body, swimming way up
+    // What the water does to a piece going at v and speeding up by a, with so much of it under. e: which way its bone points, up it; the way a palm faces; or square to a foot.
+    void feels_(int ex,int ey,int ez,int wet,int vx,int vy,int vz,int ax,int ay,int az){
+        int al=f_dot(vx,vy,vz,ex,ey,ez);int bl=f_dot(ax,ay,az,ex,ey,ez);int gx=0;int gy=0;int gz=0;
+        if(self.kind==2){ // a hand: flat to the water it pushes hard, edge on hardly at all
+        int v=f_length(vx,vy,vz);if(v>1000){int s=f_div(al,v);int cn=f_mul(si(190,100),s);cn=f_most(f_least(cn,si(156,100)),-si(156,100));int area=f_mul(self.wide,self.long_);int k=f_mul(f_mul(area*RHO/2,wet),f_mul(v,v)/64)*GRIPS/100;int n=f_mul(k,cn)*64;gx=-f_mul(n,ex);gy=-f_mul(n,ey);gz=-f_mul(n,ez);
+                int d=f_mul(k,si(22,100))*64;gx-=f_mul(d,f_div(vx,v));gy-=f_mul(d,f_div(vy,v));gz-=f_mul(d,f_div(vz,v));}
+            int heavy=f_mul(f_mul(f_mul(self.wide,self.wide),self.long_)*RHO/1000*785,wet);int n=f_mul(heavy,bl);gx-=f_mul(n,ex);gy-=f_mul(n,ey);gz-=f_mul(n,ez);}
+        else{int nx=vx-f_mul(al,ex);int ny=vy-f_mul(al,ey);int nz=vz-f_mul(al,ez);int v=f_length(nx,ny,nz);int cn=F_ONE;if(self.arm>=0&&self.arm<2){cn=si(GRIPS,100);}if(self.kind==3){cn=si(12*GRIPS,1000);}
+            int k=f_mul(f_mul(f_mul(self.wide,self.long_)*RHO/2,wet),f_mul(cn,v)/16);gx=-f_mul(k,nx)*16;gy=-f_mul(k,ny)*16;gz=-f_mul(k,nz)*16;
+            if(self.kind!=0){int heavy=f_mul(f_mul(f_mul(self.wide,self.wide),self.long_)*RHO/1000*785,wet);gx-=f_mul(heavy,ax-f_mul(bl,ex));gy-=f_mul(heavy,ay-f_mul(bl,ey));gz-=f_mul(heavy,az-f_mul(bl,ez));}
+            else if(self.bone==1&&al>0){ // the trunk, meeting the water at a slant, turns it down and is lifted by it: rho A V^2 sin a cos a, as for any slender body, with A the round of the water its width carries
+                int turned=f_mul(f_mul(f_mul(f_mul(self.wide,self.wide)*785/1000*RHO,wet),f_dot(vx,vy,vz,0,ez,-ey)),al);gy-=f_mul(turned,ez);gz+=f_mul(turned,ey);}
+        if(self.kind==3&&al<0){ // the water a leg sweeps along with it runs down it and off the toes, and is thrown back (Lighthill's tail of a fish)
+            int m=f_mul(f_mul(self.wide,self.wide)*785/1000*RHO,wet);int off=f_mul(m,-al);int half=f_mul(m,f_mul(v,v))/2;gx+=f_mul(half,ex)-f_mul(off,nx);gy+=f_mul(half,ey)-f_mul(off,ny);gz+=f_mul(half,ez)-f_mul(off,nz);}}
+        self.fx=gx;self.fy=gy;self.fz=gz;}
+}
 export struct Swum { Able p;Physique b;Crawl c;int asked;List<Bit_> l;int m;int drag;int inertia;Lungs lungs;
     int phase;int turn;                               // 1/65536 of a stroke; and 1/2^40 of one
     int hz;                                           // strokes a second
@@ -53,19 +69,8 @@ export struct Swum { Able p;Physique b;Crawl c;int asked;List<Bit_> l;int m;int 
             // how much of it is under
             int wet=f_least(f_most(F_HALF-f_div(py,q.thick),0),F_ONE);int lift=f_mul(f_mul(f_mul(q.litres,wet),RHO*F_ONE/1024),GRAVITY_)*1024-f_mul(q.kg,GRAVITY_);if(q.bone==2){lift+=f_mul(f_mul(self.lungs.air*(F_ONE/1000)/1000*1024,wet),GRAVITY_)*RHO/1024;}
             At_ f=frame_of_(r,q.bone);P3 e=f.y;if(q.kind==4){q.fx=0;q.fy=0;q.fz=0;fy+=lift;floats+=lift;self.righted+=f_mul(uz/4,lift/4)*16/SWIM_HZ;tq+=f_mul(uz/4,lift/4)*16;continue;}if(q.kind==2){e=f.x;}if(q.kind==3){e=f.z;P3 u=f.y;if(f_dot(vx,vy,vz,u.x*64,f_mul(-u.z*64,co)+f_mul(u.y*64,si_),f_mul(u.y*64,co)+f_mul(u.z*64,si_))>0){e=f.way(0,-INSTEP,TOES_OUT);}}int ex=e.x*64;int ey0=-e.z*64;int ez0=e.y*64;int ey=f_mul(ey0,co)+f_mul(ez0,si_);int ez=f_mul(ez0,co)-f_mul(ey0,si_);
-            int al=f_dot(vx,vy,vz,ex,ey,ez);int bl=f_dot(ax,ay,az,ex,ey,ez);int gx=0;int gy=0;int gz=0;
-            if(q.kind==2){ // a hand: flat to the water it pushes hard, edge on hardly at all
-                int v=f_length(vx,vy,vz);if(v>1000){int s=f_div(al,v);int cn=f_mul(si(190,100),s);cn=f_most(f_least(cn,si(156,100)),-si(156,100));int area=f_mul(q.wide,q.long_);int k=f_mul(f_mul(area*RHO/2,wet),f_mul(v,v)/64)*GRIPS/100;int n=f_mul(k,cn)*64;gx=-f_mul(n,ex);gy=-f_mul(n,ey);gz=-f_mul(n,ez);
-                    int d=f_mul(k,si(22,100))*64;gx-=f_mul(d,f_div(vx,v));gy-=f_mul(d,f_div(vy,v));gz-=f_mul(d,f_div(vz,v));}
-                int heavy=f_mul(f_mul(f_mul(q.wide,q.wide),q.long_)*RHO/1000*785,wet);int n=f_mul(heavy,bl);gx-=f_mul(n,ex);gy-=f_mul(n,ey);gz-=f_mul(n,ez);}
-            else{int nx=vx-f_mul(al,ex);int ny=vy-f_mul(al,ey);int nz=vz-f_mul(al,ez);int v=f_length(nx,ny,nz);int cn=F_ONE;if(q.arm>=0&&q.arm<2){cn=si(GRIPS,100);}if(q.kind==3){cn=si(12*GRIPS,1000);}
-                int k=f_mul(f_mul(f_mul(q.wide,q.long_)*RHO/2,wet),f_mul(cn,v)/16);gx=-f_mul(k,nx)*16;gy=-f_mul(k,ny)*16;gz=-f_mul(k,nz)*16;
-                if(q.kind!=0){int heavy=f_mul(f_mul(f_mul(q.wide,q.wide),q.long_)*RHO/1000*785,wet);gx-=f_mul(heavy,ax-f_mul(bl,ex));gy-=f_mul(heavy,ay-f_mul(bl,ey));gz-=f_mul(heavy,az-f_mul(bl,ez));}
-                else if(q.bone==1&&vz>0){ // the trunk, meeting the water at a slant, turns it down and is lifted by it: rho A V^2 sin a cos a, as for any slender body, with A the round of the water its width carries
-                    int turned=f_mul(f_mul(f_mul(f_mul(q.wide,q.wide)*785/1000*RHO,wet),f_dot(vx,vy,vz,0,ez,-ey)),al);gy-=f_mul(turned,ez);gz+=f_mul(turned,ey);}
-            if(q.kind==3&&al<0){ // the water a leg sweeps along with it runs down it and off the toes, and is thrown back (Lighthill's tail of a fish)
-                int m=f_mul(f_mul(q.wide,q.wide)*785/1000*RHO,wet);int off=f_mul(m,-al);int half=f_mul(m,f_mul(v,v))/2;gx+=f_mul(half,ex)-f_mul(off,nx);gy+=f_mul(half,ey)-f_mul(off,ny);gz+=f_mul(half,ez)-f_mul(off,nz);}}
-            q.fx=gx;q.fy=gy;q.fz=gz;self.righted+=f_mul(uz/4,lift/4)*16/SWIM_HZ;fx+=gx;fy+=gy+lift;fz+=gz;floats+=lift;tq+=f_mul(uz/4,(gy+lift)/4)*16-f_mul(uy/4,gz/4)*16;
+            q.feels_(ex,ey,ez,wet,vx,vy,vz,ax,ay,az);int gx=q.fx;int gy=q.fy;int gz=q.fz;
+            self.righted+=f_mul(uz/4,lift/4)*16/SWIM_HZ;fx+=gx;fy+=gy+lift;fz+=gz;floats+=lift;tq+=f_mul(uz/4,(gy+lift)/4)*16-f_mul(uy/4,gz/4)*16;
             int work=-(f_mul(gx/64,vx-self.vx)+f_mul(gy/64,vy-self.vy)+f_mul(gz/64,vz-self.vz))*64;
             if(q.arm>=0&&q.arm<2){arms+=gz;need+=work;}else if(q.arm>=2){legs+=gz;legwork+=work;}}
         // What the arms could be doing at the speed they are going.
@@ -103,14 +108,14 @@ export struct Swum { Able p;Physique b;Crawl c;int asked;List<Bit_> l;int m;int 
 // How fast the toes go at their fastest, mm a second: set so that at a distance pace they travel nearly as far as was measured (McCabe and Sanders 2012: 0.30 to 0.36 m), at the large end so that the kick adds what it can.
 const int TOE_FASTEST=2700;
 // A foot is a wedge. Going up, its sole meets the water. Going down, its top does, which slopes from the ankle to the toes: 39 thousandths of the body's height over 110 (Winter's tables).
-const int INSTEP=39;const int TOES_OUT=110;
+export const int INSTEP=39;export const int TOES_OUT=110;
 // Fitted, all by one group of men (README, "What was set and what came out"): how hard a kilogram of pulling muscle turns the shoulder, newton metres; and how fast the arm would go with nothing to push, radians a second, hundredths for each tenth of quickness.
 const int PULLS_WITH=1500;const int SWING_MOST=18;const int GRIPS=210;const int BREATH_IN=250;            // ms the breath in takes
 // Noise of a place kept to a 32nd of a mm is not let through as a jerk.
-int calm_(int a){int most=si(90,1);return f_most(f_least(a,most),-most);}
+export int calm_(int a){int most=si(90,1);return f_most(f_least(a,most),-most);}
 int sine_of_(int a){int c=f_mul(f_mul(a,a),a);return a-c/6+f_mul(c,f_mul(a,a))/120;}
 int cosine_of_(int a){int q=f_mul(a,a);return F_ONE-q/2+f_mul(q,q)/24;}
-At_ frame_of_(Rig r,int bone){if(bone==0){return r.pelvis;}if(bone==1){return r.waist;}if(bone==2){return r.chest;}if(bone==3){return r.head;}int s=bone%2;int k=bone/2;if(k==2){return r.upper[s];}if(k==3){return r.fore[s];}if(k==4){return r.hand[s];}if(k==5){return r.thigh[s];}if(k==6){return r.shin[s];}return r.foot[s];}
+export At_ frame_of_(Rig r,int bone){if(bone==0){return r.pelvis;}if(bone==1){return r.waist;}if(bone==2){return r.chest;}if(bone==3){return r.head;}int s=bone%2;int k=bone/2;if(k==2){return r.upper[s];}if(k==3){return r.fore[s];}if(k==4){return r.hand[s];}if(k==5){return r.thigh[s];}if(k==6){return r.shin[s];}return r.foot[s];}
 // A rig laid in the water: the way they swim is +z, up is +y.
 export Rig laid_(Rig r,int tip,int ox,int oy,int oz){int s=sine_of_(tip)/64;int c=cosine_of_(tip)/64;P3 h=r.pelvis.o;P3 to=p3(f_to(ox,32000),f_to(oy,32000),f_to(oz,32000));List<At_> l=r.all();for(int i=0;i<l.len();i+=1){At_ f=l[i];f.o=lain_over_(less(f.o,h),s,c,to);f.x=lain_over_(f.x,s,c,nowhere_());f.y=lain_over_(f.y,s,c,nowhere_());f.z=lain_over_(f.z,s,c,nowhere_());}
     for(int i=0;i<r.rods.len();i+=1){r.rods[i]=lain_over_(less(r.rods[i],h),s,c,to);}for(int i=0;i<r.joints.len();i+=1){r.joints[i]=lain_over_(less(r.joints[i],h),s,c,to);}return r;}
@@ -126,13 +131,13 @@ export Swum swum(Able p,Crawl c,Effort e){Physique b=p.body();int g=p.grams();in
     int m=0;for(int i=0;i<l.len();i+=1){Bit_ q=l[i];q.wide=f_mul(q.wide,si(b.tall,1800));q.thick=f_mul(q.thick,si(b.tall,1800));if(q.kind==0&&i>0){q.thick=q.thick*77/100;}m+=q.kg;}
     Swum w=new Swum{p:p,b:b,c:c,asked:e.thousandths(),l:l,m:m,drag:drag_of_(g,b.tall),inertia:f_mul(m,f_mul(si(b.tall,1000),si(b.tall,1000)))*85/1000,lungs:lungs_of(b),phase:0,turn:0,hz:si(70,100),vx:0,vy:0,vz:si(14,10),y:-si(9,100),z:0,tip:0,tipping:0,vtip:0,cy:0,cz:0,ox:0,oy:0,oz:0,tied:false,level:false,ticks:0,strokes:0,lies:rigged(b,standing_pose()),went:0,went2:0,hips2:0,hip_was:0,worked:0,could:0,arms:0,legs:0,most:0,since:0,deep:0,kicked:0,least:0,fastest:0,tipped:0,pulled:0,mean:0,sway:0,hip_sway:0,use:0,arm_push:0,leg_push:0,arm_most:0,arm_work:0,leg_work:0,hand_deep:0,hand_fast:0,lean:0,rate_was:si(70,100),afloat:0,righted:0,righting:0,towed:0};w.kicks_();floats_(w);return w;}
 // The floats of practice: a kickboard under the hands, 3.6 litres; a buoy half way down the thighs, 3.4 litres.
-void floats_(Swum w){for(int s=0;s<2;s+=1){if(w.c.drill==KICKBOARD){w.l.push(new Bit_{bone:8+s,down:-40*PER_MM,ahead:20*PER_MM,kg:si(70,1000),litres:si(18,10000),wide:si(12,100),thick:si(35,1000),long_:si(4,10),kind:4,arm:-1,x:0,y:0,z:0,vx:0,vy:0,vz:0,known:false,fx:0,fy:0,fz:0,bx:0,by:0,bz:0});}
+void floats_(Swum w){for(int s=0;s<2;s+=1){if(w.c.drill==KICKBOARD){w.l.push(new Bit_{bone:8+s,down:100*PER_MM,ahead:0,kg:si(70,1000),litres:si(18,10000),wide:si(12,100),thick:si(35,1000),long_:si(4,10),kind:4,arm:-1,x:0,y:0,z:0,vx:0,vy:0,vz:0,known:false,fx:0,fy:0,fz:0,bx:0,by:0,bz:0});}
     if(w.c.drill==PULL_BUOY){w.l.push(new Bit_{bone:10+s,down:200*PER_MM,ahead:0,kg:si(40,1000),litres:si(17,10000),wide:si(8,100),thick:si(12,100),long_:si(22,100),kind:4,arm:-1,x:0,y:0,z:0,vx:0,vy:0,vz:0,known:false,fx:0,fy:0,fz:0,bx:0,by:0,bz:0});}}if(w.c.drill==KICKBOARD){w.hz=si(8,10);}}
 // Kicks a second of each leg, flat out with a float, thousandths: 2.40 in sixteen men (README).
 const int KICKS_ALONE=2400;
 const int SLIPS=60;                                       // degrees a beginner's hand is turned off its best; by eye
 // The bow wave: 12.1 per cent of all that held eight fast swimmers back at 1.89 m/s (README), so 138 thousandths of the rest; 3572 is that speed squared. That it grows with the square of Froude's number, on top of the rest, is our choice.
-const int WAVES=138;const int WAVE_AT=3572;
+export const int WAVES=138;export const int WAVE_AT=3572;
 // Drag of a straight body without its wave, newtons at one metre a second: 22.1 for men of 83.6 kg and 1.89 m, which with the wave is the 24.6 that towing found over 1.0 to 2.2 m/s (README). Others' goes by the area they show from in front, which goes by their weight over their height.
 int drag_of_(int grams,int tall){return si(22100*(grams/100)/836*1890/tall,1000);}
 Bit_ bit_(int grams,int share,int dense,int whole,int bone,int down,int ahead,int wide,int long_,int kind,int arm){int kg=si(grams/100*share,10000);return new Bit_{bone:bone,down:down,ahead:ahead,kg:kg,litres:f_over(kg,dense*whole/1055),wide:si(wide,1000),thick:si(wide,1000),long_:si(long_,1000),kind:kind,arm:arm,x:0,y:0,z:0,vx:0,vy:0,vz:0,known:false,fx:0,fy:0,fz:0,bx:0,by:0,bz:0};}
