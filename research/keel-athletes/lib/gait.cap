@@ -14,8 +14,8 @@
 // papers are in training/MOVES.md. What was not measured, or not found, is by eye and said to be.
 //
 // Everything is worked out every 10 ms for the body given, and written as beats of an ordinary Movement with the hips' own way beside it.
-const int GT=10;                                                    // ms
-const int G_=9810;
+export const int GT=10;                                                    // ms
+export const int G_=9810;
 export struct Fall_ { int s;int on;int off;int next;P3 at;int face;int hit;int push;int flat;int level;int dip;int speed;int ax;int az;bool stays;int stiff;int aside;int leaves; }     // one footfall; stays: it is not lifted again; at: where the ankle is over, foot flat; next: when the other foot lands; face, hit, push, flat: 64ths of a degree; stiff: over 0, how bent this leg is as it lands, degrees, and the body goes over it as over a pole; aside: how much further out the foot points than usual, 64ths of a degree; leaves: how high the hips are as it lifts
 // A kick with one foot while the other stands. All but the first line is given by whoever writes the kick; angles in degrees, times in ms from when the ball is met.
 export struct Kick { int s;int on;int at;int to;                            // filled in by `kicks`: which foot kicks, when the other lands, when the ball is met, when the kicking foot is down again
@@ -28,8 +28,8 @@ export struct Twist { int at;int yaw;int pitch;int roll;int cy;int cp;int cr;int
 export struct Leap { int s;int on;int off;int rise;int ball;int up0;int up1;int up2;int fold0;int fold1;int fold2;int back1;int back2;int hang1;int hang2; }
 export struct Leg_ { P3 thigh;P3 shin;P3 foot; }
 // ---- what was measured, by speed in mm a second. Pairs of speed and value; between them, in proportion.
-int at_speed_(List<int> l,int v){int i=0;while(i<l.len()/2-2&&l[i*2+2]<=v){i+=1;}int a=l[i*2];int b=l[i*2+2];int t=m_clamp(v,a,b)-a;return l[i*2+1]+(l[i*2+3]-l[i*2+1])*t/m_max(b-a,1);}
-List<int> four_(int a,int b,int c,int d,int e,int f,int g,int h){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);return l;}
+export int at_speed_(List<int> l,int v){int i=0;while(i<l.len()/2-2&&l[i*2+2]<=v){i+=1;}int a=l[i*2];int b=l[i*2+2];int t=m_clamp(v,a,b)-a;return l[i*2+1]+(l[i*2+3]-l[i*2+1])*t/m_max(b-a,1);}
+export List<int> four_(int a,int b,int c,int d,int e,int f,int g,int h){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);return l;}
 List<int> then_three_(List<int> l,int a,int b,int c,int d,int e,int f){l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);return l;}
 // How long a foot is down, ms: 243 at 3.5 m/s, 188 at 5.2, 145 at 7.0, 118 at 9.0 (Dorn and others 2012); 95 and 90 in elite sprinters at 9.6 and 10.6 (Murphy and others 2021). Below 2.5, by eye.
 export int down_ms(int v){return at_speed_(then_three_(four_(0,560,1300,500,2500,285,3490,243),5170,188,6960,145,8990,118),v)-m_clamp(v-8990,0,1610)*28/1610;}
@@ -44,7 +44,7 @@ int foot_hits_(int v){return at_speed_(then_three_(four_(0,2,1300,18,2500,13,350
 int foot_leaves_(int v){return 0-at_speed_(then_three_(four_(0,18,1300,44,2500,46,3500,49),5200,53,7000,56,9000,58),v);}
 // How far behind the hips the middle of the foot is, half way through its time on the ground, at a steady speed, mm. Set so that a foot lands about 15 degrees in front of the body and leaves 42 behind (Clark 2025).
 int trails_(int v){return at_speed_(then_three_(four_(0,0,1300,30,2500,70,3500,95),5200,105,7000,100,9000,98),v);}
-P3 flat_way_(int face){int a=face*WHOLE_TURN/(360*64);return p3(turn_sine_(a),0,turn_cosine_(a));}
+export P3 flat_way_(int face){int a=face*WHOLE_TURN/(360*64);return p3(turn_sine_(a),0,turn_cosine_(a));}
 P3 left_of_(P3 f){return p3(f.z,0,-f.x);}
 P3 sum_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
 P3 share_(P3 a,int k){return p3((a.x*k)>>20,(a.y*k)>>20,(a.z*k)>>20);}
@@ -202,7 +202,7 @@ export Movement run_at(Physique b,int speed){Goer g=goer(b,speed);for(int i=0;i<
 P3 hangs_(P3 w,P3 l,int fore,int out){int s=si64_(fore);int c=co64_(fore);int o=si64_(out);return one_long(p3((w.x>>10)*(s>>10)+(l.x>>10)*(o>>10),0-c,(w.z>>10)*(s>>10)+(l.z>>10)*(o>>10)));}
 int angle_way_(int vx,int vz,int else_){if(m_abs(vx)+m_abs(vz)<300){return else_;}return d64_(vx*1024,vz*1024)/64;}
 // An arm hanging from the shoulder of a chest that faces cy: forward of straight down, bent at the elbow, out to the side and the forearm in towards the middle, 64ths of a degree.
-void swung_arm_(Stance p,int s,int cy,int up,int bent,int out,int across){P3 f=flat_way_(cy);P3 o=left_of_(f);int k=1-2*s;P3 u=hangs_(f,o,up,k*out);int in_=0-k*across;P3 a=hangs_(f,o,up+bent,in_);P3 h=hangs_(f,o,up+bent+6*64,in_);p.upper_arm(s,u.x>>8,u.y>>8,u.z>>8);p.forearm(s,a.x>>8,a.y>>8,a.z>>8);p.hand(s,h.x>>8,h.y>>8,h.z>>8);p.palm(s,((0-k*o.x)+(f.x/6))>>8,-10*40,((0-k*o.z)+(f.z/6))>>8);}
+export void swung_arm_(Stance p,int s,int cy,int up,int bent,int out,int across){P3 f=flat_way_(cy);P3 o=left_of_(f);int k=1-2*s;P3 u=hangs_(f,o,up,k*out);int in_=0-k*across;P3 a=hangs_(f,o,up+bent,in_);P3 h=hangs_(f,o,up+bent+6*64,in_);p.upper_arm(s,u.x>>8,u.y>>8,u.z>>8);p.forearm(s,a.x>>8,a.y>>8,a.z>>8);p.hand(s,h.x>>8,h.y>>8,h.z>>8);p.palm(s,((0-k*o.x)+(f.x/6))>>8,-10*40,((0-k*o.z)+(f.z/6))>>8);}
 // Arms (and fingers) as another movement has them, from its first beat to its last; the arms of a run take over again at each end.
 export void with_arms(Movement m,Movement arms){int a=arms.l[0].at;int z=arms.lasts();for(int i=0;i<m.l.len();i+=1){int ms=m.l[i].at;int w=1024;if(ms<a){w=0;if(a>0){w=soft_step_(ms,a-160,a);}}if(ms>z-240){w=1024-soft_step_(ms,z-240,z);}if(w==0){continue;}Stance q=arms.posed(ms);Stance p=m.l[i].s;
         for(int s=0;s<2;s+=1){int o=12+s*27;for(int k=0;k<4;k+=1){P3 u=one_long(three_of_(p,o+k*3));P3 v=one_long(three_of_(q,o+k*3));P3 r=one_long(partly_to(u,v,w));p.way_(s,k,r.x>>8,r.y>>8,r.z>>8);}for(int k=21;k<24;k+=1){p.n[o+k]=p.n[o+k]+(q.n[o+k]-p.n[o+k])*w/1024;}}}}

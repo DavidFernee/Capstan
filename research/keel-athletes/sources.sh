@@ -12,6 +12,12 @@ PHOTO="$BODY $N/lib/camera.cap $N/lib/skin_tone.cap $N/lib/paints.cap research/k
 # The compiler takes a program of a certain size and no more, and everything above is close to it. So a program with more of its own leaves out what it does not use:
 #   $(without "likeness feeling")        $PHOTO, but for those files
 without() { kept_=""; for f in $PHOTO; do case " $1 " in *" $(basename "$f" .cap) "*) ;; *) kept_="$kept_ $f";; esac; done; echo "$kept_"; }
+# Only what moves somebody: the bones, the hands that hold things, breath and every movement, and no flesh, face, hair or clothes. For a program that measures and draws nobody.
+MOVING=$(without "png relief face measured settle neck swell flesh touch ear visage feeling folk crowd head belly tail tresses weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber person_parts felt tailor shod oval person borne tape outline scenes anyone likeness")
+# Bodies and faces with no hair or clothes on: for measuring or looking at the shape of somebody.
+BODIES=$(without "touch face feeling weather curl weathered rod solid skull any_head style beard groom catalogue athlete picker barber tailor shod oval gait gear person borne holding three sports scenes anyone likeness")
+# Whole people, dressed, in the poses of plays.cap and not the measured movements.
+DRESSED=$(without "touch feeling crowd gait outline holding three sports")
 PULLS="$N/lib/pulls.cap"                                                # which muscles work when: after $PHOTO
 EASEL="$N/lib/easel.cap"                                                # a body in plain clay: after $PHOTO
 MATCHES="$(without "likeness feeling tape outline touch borne") $N/lib/matches.cap"         # two people and a ball, mid-game: in place of $PHOTO
