@@ -14,8 +14,8 @@ What each person can do, and how training changes it, is in [`training/`](traini
 
 ```java
 Paints p=paints();
-Athlete a=athlete(adult_of(Grown.Woman,1690,57,26).trained(720),12);     // 1690 mm, 57 kg, aged 26, fit; face number 12
-a.pose=running();a.b.melanin=640;a.cut=PONYTAIL;a.hair=0x1C1614;
+Athlete a=person_for(adult_of(Grown.Woman,1690,57,26).trained(720),12,p);  // 1690 mm, 57 kg, aged 26, fit; the rest of them from the number 12
+a.pose=running();
 a.top=kit_(p,1,0xE9573F,0xF4F0E8,0x20242C,0,1);a.bottoms=kit_(p,6,0x20242C,0xE9573F,0xF4F0E8,0,0);
 Camera_ c=view_(p,mm3(0,870,60),-48,9000,900,185,6);                     // where it looks, from where, and with what lens
 a.enter(c);grassed(c);Pixmap picture=c.take(880,1100,48);
@@ -38,13 +38,19 @@ A `Stance` is written as one would describe it: how pelvis, chest and head are t
 
 ```java
 Athlete a=anyone(12,p);                                  // a whole person from a number: build, age, face, skin, hair, eyes
+Athlete c=anyone_from(12,POLYNESIA,p);                   // the same from a place asked for; anyone_of_both(12,SOUTH_ASIA,EUROPE_NORTH,p) from two
+Athlete e=person_with_skin(skinned(b,640),12,p);         // a body and a skin of your own; a face, hair and eyes that are often met with them
 a.bare=true;                                             // a man in shorts, a woman in a sports bra and shorts
 Athlete d=david(p);                                      // the one real person here, who asked for it: a likeness by eye, from shape numbers alone
 Physique b=body_of(Grown.Man,1800,80,28,600,250,0,shares);   // or a body with the share of each muscle given
 ```
 
+- **Face, skin, hair and eyes are picked together**, from one place or from two. Picking skin by itself and leaving the features to chance made people who looked like
+  nobody, which is hurtful as well as wrong. Use the calls above; do not set `melanin`, `hair` and `eyes` by dice of your own. The differences between places are published
+  measurements where we found any and by eye where we did not (`research/keel-visage/lib/folk` says which), and people from one place differ among themselves far more
+  than places do. Nothing here can tell where a real person is from, and it must not be used to try.
 - **Hands** (`lib/palms`): nails, knuckles, creases in the palm and wrinkles over the joints, the last two thrown from the person's own number. ![Four hands](images/hands.jpg)
-- **Skin** (`lib/hide`): colour, undertone, mottling, freckles, moles and sun of one's own. The veins of an arm run on from the pattern Keel's hand library gives the same number.
+- **Skin** (`lib/hide`): colour, undertone, mottling, freckles, moles and sun of one's own, with pores, fine creases and uneven oil close to. `lib/skin_tone` gives the colour for so much melanin and so much blood, worked out from how each takes up light; more blood shows in the face, less in the arms. The veins of an arm run on from the pattern Keel's hand library gives the same number.
 - **Hair** comes from Keel's hair, `research/keel-hair` (#1378): `anyone` gets a cut, a curl and a colour of their own from `hair_of`, and an old `cut` and `hair` still work (`lib/barber`). The files are copies of that branch at `e9976450`, unchanged and in the same places, so that the two meet cleanly.
 - **Shoulders and chests.** A shoulder hangs at 818 thousandths of height (Drillis and Contini, 1966), where it used to stand at 854, as if everybody were shrugging. A man's chest reaches down to a rounded fold below the nipple, about 17 cm under the notch of the breastbone; it used to end 5 cm higher. The proportions of a lean chest and middle follow one consenting adult's, judged by eye.
 - **Middles** (`lib/belly`): abs in two to four rows, never quite level; the teeth of the serratus; flat bellies; round ones; and navels of three kinds.
@@ -104,7 +110,7 @@ Fat inside the belly lies behind the muscle and pushes it out. Its amount follow
 ## Breathing
 
 ```java
-Lungs l=lungs_of(b);           // how much this person's hold: full, at rest and emptied. An Athlete and a Borne have theirs already: a.lungs
+Lungs l=lungs_of(b);           // how much this person's hold: full, at rest and emptied. An Athlete and a MovingPerson have theirs already: a.lungs
 l.quietly(17);                 // somebody at rest, about fifteen breaths a minute; or
 l.moves(-900,17);              // out at 900 ml a second for 17 ms: never more than is there
 r.breathes(l.shows());         // the ribs, the belly and the shoulders follow, on the clay and on people carried by their bones
@@ -116,7 +122,7 @@ l.gulps(1800,1);               // a quick breath in through the mouth
 
 ## Made once, then carried
 
-Making somebody takes about two minutes on one core. `borne_of(a,paints)` does it once, in a rest pose, and gives a `Borne`: every corner of their skin, clothes, hair and shoes with four bones at most and its share of each.
+Making somebody takes about two minutes on one core. `moving_person(a,paints)` does it once, in a rest pose, and gives a `MovingPerson`: every corner of their skin, clothes, hair and shoes with four bones at most and its share of each.
 
 - `at_pose(stance)` and `at_rig(rig)` carry them by those bones alone, which is what a game needs. Skin is within 0.6 mm of the clay on the average standing, 1.1 mm running, 1.7 mm in a kick or sitting and 2.5 bowling: 19 corners in 20 are within 7 mm in a kick and 11 bowling. The fold where thigh meets trunk is learnt from the clay when somebody is made, as the swelling is.
 - `settled_at(stance)` also puts trunk, arms and legs back on the clay, for a film: 0.2 mm on the average.
@@ -240,7 +246,7 @@ a.looks_to(60,5,0,400);                                  // or all of it at once
 | A man of 1860 mm and 87 kg and a woman of 1690 mm and 62 kg, taped as players are | Thirteen girths, each within two standard deviations of a published mean: neck, chest, waist, hip, flexed arm, thigh and calf |
 | A man's and a woman's neck, the head level and in six positions | From the root of the neck to the ear is 56 and 58 degrees up (published 50.0, spread 5.2), on the upright side. The muscle from behind the ear to the breastbone leans forward 13 and 12 degrees, where it was about 11 and 10; no published figure was found, so that one is judged by eye. The shoulders move by less than 2 mm, the neck keeps its girth to within 8 percent, and head, neck and shoulders stay one piece |
 | A man's and a woman's chin | Its underside runs back 39 and 41 mm to the throat (published 40.5, spread 6.0) and meets it at 105 and 113 degrees (121.7, spread 13.9). It stands 33 and 35 mm clear of the neck when level, 15 and 14 bowed 40 degrees, 5 and 2 bowed 50 |
-| Sixty invented men and sixty women | Cheekbones, jaws, noses and mouths average within half a standard deviation of 3,997 people surveyed, and differ from each other by 0.6 to 1.5 times as much as theirs do ([Keel visage](../keel-visage/README.md) has the figures and source) |
+| Sixty invented men and sixty women | Picked in the shares the United States had at its census of 2000, as the survey is weighted: cheekbones, jaws, noses and mouths average within half a standard deviation of 3,997 people surveyed, and differ from each other by 0.6 to 1.5 times as much as theirs do ([Keel visage](../keel-visage/README.md) has the figures and source) |
 | Heads asked to go too far | Stop within a degree of the published range |
 | One body in ten poses | Keeps 98 to 101 percent of its volume and the length of its bones; 8 to 24 open edges in some 87,000 triangles, so the skin is very nearly but not quite closed |
 | Shorts and a singlet carried into a drop punt | No point more than 2 mm inside the body; under 2 percent of threads stretched by more than a quarter |
@@ -366,6 +372,7 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - Girths: D. F. Hamilton and D. Gatherer, 27 rugby union professionals ([PMC4130114](https://pmc.ncbi.nlm.nih.gov/articles/PMC4130114)); K. Gryko and others, 35 basketball professionals ([PMC5969204](https://pmc.ncbi.nlm.nih.gov/articles/PMC5969204)); ISAK standards for 184 male and 173 female soccer players ([PMC10975034](https://pmc.ncbi.nlm.nih.gov/articles/PMC10975034)). Heights and weights in the football pictures are near those of McCaskie and others for AFL and AFLW squads ([doi 10.1186/s13102-022-00561-8](https://doi.org/10.1186/s13102-022-00561-8)). Density after W. E. Siri (1961).
 - Fat: girths for a body's size, sex and age, S. B. Heymsfield and others, *Nutrition & Metabolism* 5:24 (2008) ([doi 10.1186/1743-7075-5-24](https://doi.org/10.1186/1743-7075-5-24)), agreeing within about 2 cm at hip and arm with the means of the US survey of 2021 to 2023 ([CDC 174595](https://stacks.cdc.gov/view/cdc/174595)); how thick fat is at each place, by ultrasound ([PMC11869708](https://pmc.ncbi.nlm.nih.gov/articles/PMC11869708)); breasts two to three times as large on heavy women, C. E. Coltman, J. R. Steele and D. E. McGhee, *Ergonomics* 60 (2017), abstract only. The papers were read through an automatic summary of their text, so check a number there before reusing it.
 - Fat in layers, all found with PubMed: ultrasound at eight places on 42 judo athletes ([doi 10.1111/sms.13508](https://doi.org/10.1111/sms.13508)), and where those places are ([doi 10.1136/bjsports-2015-095641](https://doi.org/10.1136/bjsports-2015-095641)); some 1,900 Italian adults by weight ([doi 10.1186/s12967-025-06159-1](https://doi.org/10.1186/s12967-025-06159-1)); fat inside the belly, 1,787 adults by scan ([doi 10.3389/fnut.2022.871697](https://doi.org/10.3389/fnut.2022.871697)).
+- Skin's colour: two layers by Kubelka and Munk, with S. Jacques' figures for [melanin and scattering](https://omlc.org/news/jan98/skinoptics.html) and S. Prahl's for [haemoglobin](https://omlc.org/spectra/hemoglobin/summary.html). Held against people measured by K. Xiao and others 2017 ([doi 10.1111/srt.12295](https://doi.org/10.1111/srt.12295)) for the lighter skins only; the darker five of its nine rows have been held against nobody yet.
 - Lungs, all found with PubMed: how much they hold, 5,371 healthy Austrians (Mraz and others 2024, [doi 10.1186/s12931-024-02782-6](https://doi.org/10.1186/s12931-024-02782-6)); how far a chest widens, 53 adults with a tape (Debouche and others 2016, [doi 10.1016/j.jmpt.2016.05.004](https://doi.org/10.1016/j.jmpt.2016.05.004)); the shares of ribs and belly in a quiet breath, 83 adults (Mendes and others 2020, [doi 10.1016/j.bjpt.2019.02.007](https://doi.org/10.1016/j.bjpt.2019.02.007)); breaths a minute sitting (Kaneko and Horie 2012, [doi 10.4187/respcare.01655](https://doi.org/10.4187/respcare.01655), abstract only); the hardest people blow and draw at each filling, 48 adults (Lausted and others 2006, [doi 10.1186/1475-925X-5-29](https://doi.org/10.1186/1475-925X-5-29)). The spring of the chest, 4,000 Pa full and -2,000 emptied, is read off the curve in Zhang 2016 ([doi 10.1016/j.jvoice.2015.09.015](https://doi.org/10.1016/j.jvoice.2015.09.015)), through an automatic summary.
 - Women footballers, found with PubMed: the girths of 173 players of the Italian first division (2024, [doi 10.3390/sports12030069](https://doi.org/10.3390/sports12030069)). Height, weight and fat of 22 players of one Australian football club (2022, [doi 10.3389/fspor.2022.963946](https://doi.org/10.3389/fspor.2022.963946)).
 - Ballet dancers: ten women of the Cuban National Ballet (apunts.org, 13135384) and thirty Croatian professionals (hrcak.srce.hr, file 44645). The Cuban paper's English table, as we could read it, gives 33.6 cm as a "maximum thigh" under a mid-thigh of 48.1; we take it for the calf. The Croatian calves are 34.2 and 34.9 cm on women some 4 kg heavier.
