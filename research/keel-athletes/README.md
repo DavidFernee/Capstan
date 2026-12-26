@@ -52,6 +52,39 @@ Physique b=body_of(Grown.Man,1800,80,28,600,250,0,shares);   // or a body with t
 
 `programs/people NUMBER VIEW SAMPLES WIDE` photographs one.
 
+## Muscle and fat
+
+![Six builds in plain clay](images/builds.jpg)
+
+```java
+Physique b=weighed(adult_of(Grown.Woman,1640,88,44).trained(250));   // where her fat lies follows from sex, weight and her own number
+Physique d=weighed(dancer_of(1650,49,27));                           // a ballerina: slight above, long and strong in the leg
+Swaying w=swaying();   w.live(b,r,17);                               // before each body_clay of a film: what is soft lags and settles
+Girths g=girths(b);Girths e=expected(b);                             // what a tape finds, and what it finds on the average person
+```
+
+**Fat** (`lib/fat`). Men lay it down first at the belly, women at hips, thighs, breasts and the backs of the arms, and each person leans one way or the other by their own number. A heavy belly hangs over the groin, a heavy man has a chest, and skin folds where a trunk bends. Soft parts hang towards the ground whichever way a body is turned, and with `Swaying` they bounce on a spring: about three swings a second, settled within three.
+
+**Muscle, moving.** A muscle that shortens gets thicker and one that is stretched gets thinner (`fuller_`), so that it holds as much as before. What is there, and what each does:
+
+| Muscle | At rest | Moving |
+|---|---|---|
+| Chest | Down from the collarbone, across from the breastbone, a lower edge that rises to the arm | Drawn up and thinned by a raised arm, bunched by arms crossed in front |
+| Trapezius | From skull, between the blades and low spine to the point of the shoulder | Rises with the arm and with the work of the neck |
+| Broad muscle of the back | From flank and low back to the arm; slimmer on women than it was | Drawn out by a raised arm |
+| Over the shoulder blade | Two bars and the blade | The blade slides after the arm and turns as it goes up |
+| Long muscles of the back | Two ridges and a furrow | Stand up as the back arches; the furrow goes and the spine's knuckles show as it bows |
+| Straight muscle of the belly | Two to four rows with round corners, an outer edge | Bunches bowed, flattens arched |
+| Slanting muscle, serratus | Full above the hip bone; teeth down the ribs | Follow the trunk only |
+| Shoulder, three parts | Front, side, back | Each fattens as the arm goes its way |
+| Biceps, triceps, forearm | Two heads, two heads and five bars | Biceps bunches as the elbow bends; triceps and forearm do not change |
+| Buttocks | Two, with a cleft, following the thigh | Bunch with the leg behind, as in an arabesque; flatten and spread in a squat or a chair |
+| Front of the thigh | Straight muscle, outer and inner heads, inner thigh | Only the straight muscle, which crosses the hip, changes |
+| Back of the thigh | Two, from the seat bone to either side of the shin | Fatten as the knee bends, thin as the hip does |
+| Calf, shin, outer shin | Two heads, one beneath, two in front | Not yet changed by the foot |
+
+`programs/sheet WHO POSE HIGH` draws any of twelve builds in nineteen poses in plain clay from four sides; `programs/jog WHO FRAME HIGH` is one frame of somebody jogging, with the sway.
+
 ## Made once, then carried
 
 Making somebody takes a minute or two. `borne_of(a,paints)` does it once, in a rest pose, and gives a `Borne`: every corner of their skin, clothes, hair and shoes with four bones at most and its share of each.
@@ -72,7 +105,8 @@ Muscles do not swell and cloth does not swing when carried. `programs/borne_fit`
 |---|---|
 | `lib/build`, `lib/rig`, `lib/plays` | What a body is like, where its bones lie in a pose, and the poses |
 | `lib/clay` | One continuous surface melted together from bars, with groups that melt only at the joint they share, so a hand on a hip does not weld |
-| `lib/flesh` | About 200 muscles, bones and pads of fat, joints crossed where they cross them |
+| `lib/flesh` | About 200 muscles, bones and pads of fat, joints crossed where they cross them, thicker as they shorten |
+| `lib/fat` | Where fat lies, how it hangs and how it sways, and the girths measured people have |
 | `lib/head` | Whose face it is, and where it sits on the neck. The face itself is Keel's shared head, [`research/keel-visage`](../keel-visage/README.md), which has no neck of its own |
 | `lib/palms` | The hand everybody wears, which is Keel's own, [`research/keel-hands`](../keel-hands/lib/worn.cap): its bones, pads, creases and nails, put on the wrist, and closed on whatever is held |
 | `lib/thews`, `lib/neck` | The 26 muscles of a neck and which way each turns it; a head that only they can move, and somebody minding where it looks |
@@ -214,13 +248,24 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 | Calves trained by a quarter | Calves grow; arms and chest stay as they were |
 | The 70 rounded pieces, a man and a woman | No skin comes through them but on the hands. They stand off the middle bones of the fingers by 1.8 mm at most, the palm by about 14 mm and the trunk by up to 110 mm. Carried into a run, 2 places in a thousand come through by more than 6 mm, 12 mm at worst |
 
-313 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
+`programs/fat_checks` has 17 on fat:
+
+| What | Result |
+|---|---|
+| Eight people of 51 to 128 kg, not athletes | Waist, hip, thigh and calf within 9 percent, and arm within 10, of the average person of that sex, age, height and weight. Before, a heavy waist was up to 25 cm too big and a heavy calf 6 to 8 cm too thin |
+| A man and a woman of one height and weight | His waist is 0.94 of his hips, hers 0.79 of hers |
+| Somebody standing still | Nothing sways, and what hangs is where it was put |
+| At a jog | The pull a belly feels changes by four tenths of the ground's; three seconds later nothing is left of it. A woman's chest, in a bra, feels a third of what a bare man's does |
+| 25 pictures a second or 50 | The same sway, to 3 percent |
+
+330 measurements in all. The girths are held to published means; the other limits were chosen here, not taken from a standard. The girths come from different sports (rugby backs, basketball and soccer professionals), because no full table for Australian football was found. The first limit tried for cloth, 5 percent of threads stretched by more than an eighth, was not met: 6 to 10 percent were. It was replaced by the one above and the waistband's elastic was left out of the count.
 
 ## Known limits
 
 - **Not yet indistinguishable from photographs.** At the size of a whole figure they can pass at a glance. Close to, hair gives it away first: its shine lies in patches, and loose hair is too thick. Then skin with too little shine, and cloth without seams.
 - **The ponytail is a copy.** `lib/tail`, the ponytail equation of Goldstein, Warren and Ball (2012), is Keel's hair library's own file (#1279).
 - **Slow.** On one processor core, through the C back end, with two running at once, a person takes three to four minutes to make and one to six to photograph at 880 by 1100 with 32 samples. The shared head has since been made to sculpt in well under half the time (a head alone, 46 seconds before and 18 after, three at once); the whole person has not been timed again. The native compiler's code is slower. Not for live display.
+- **Fat and muscle.** Hips of slight and of very heavy people come out 3 to 8 percent too wide, and calves of slight people 5 to 8 percent too thin. Legs of heavy people are still too much like columns. How far soft parts hang and sway is set by eye. A woman always wears at least a bra, and it is taken to let through about a third of a jolt; no other clothes hold anything yet. People made once and carried by bones do not sway, and their muscles do not change shape, except through `settled_at`. Muscles answer to where the bones are, not to how hard they pull.
 - **Muscle under a shirt is not seen through it,** and loose shorts gather into too many even pleats.
 - **Hands are posed, not worked by their muscles.** For a hand that must hold a weight, use `research/keel-hands` itself. At the distance of a whole figure their finest creases cannot be seen, and are made all the same.
 - **No film of a dressed person yet.** Bodies move through time and `Athlete` can carry its clothes from one moment to the next, but that has not been tried, and only single moments have been photographed.
@@ -240,6 +285,8 @@ The strengths are partly a fit: how hard a square centimetre of muscle pulls, an
 - S. F. F. Gibson, *Constrained elastic surface nets* (1998). M. Macklin, M. Müller and N. Chentanez, *XPBD* (2016). G. M. Chaikin, *An algorithm for high speed curve generation* (1974).
 - J. T. Kajiya and T. L. Kay, *Rendering fur with three dimensional textures* (1989). S. R. Marschner and others, *Light scattering from human hair fibers* (2003). H. W. Jensen and others, *A practical model for subsurface light transport* (2001).
 - Girths: D. F. Hamilton and D. Gatherer, 27 rugby union professionals ([PMC4130114](https://pmc.ncbi.nlm.nih.gov/articles/PMC4130114)); K. Gryko and others, 35 basketball professionals ([PMC5969204](https://pmc.ncbi.nlm.nih.gov/articles/PMC5969204)); ISAK standards for 184 male and 173 female soccer players ([PMC10975034](https://pmc.ncbi.nlm.nih.gov/articles/PMC10975034)). Heights and weights in the football pictures are near those of McCaskie and others for AFL and AFLW squads ([doi 10.1186/s13102-022-00561-8](https://doi.org/10.1186/s13102-022-00561-8)). Density after W. E. Siri (1961).
+- Fat: girths for a body's size, sex and age, S. B. Heymsfield and others, *Nutrition & Metabolism* 5:24 (2008) ([doi 10.1186/1743-7075-5-24](https://doi.org/10.1186/1743-7075-5-24)), agreeing within about 2 cm at hip and arm with the means of the US survey of 2021 to 2023 ([CDC 174595](https://stacks.cdc.gov/view/cdc/174595)); how thick fat is at each place, by ultrasound ([PMC11869708](https://pmc.ncbi.nlm.nih.gov/articles/PMC11869708)); breasts two to three times as large on heavy women, C. E. Coltman, J. R. Steele and D. E. McGhee, *Ergonomics* 60 (2017), abstract only. The papers were read through an automatic summary of their text, so check a number there before reusing it.
+- Ballet dancers: ten women of the Cuban National Ballet (apunts.org, 13135384) and thirty Croatian professionals (hrcak.srce.hr, file 44645), as read by the thread that made Keel's swan.
 - Necks: girth of 8 women who play university football ([PMC5349392](https://pmc.ncbi.nlm.nih.gov/articles/PMC5349392)); the angle from neck to ear, 98 young adults standing ([PMC11042887](https://pmc.ncbi.nlm.nih.gov/articles/PMC11042887)); the upper neck's share of a turn ([PMC6467451](https://pmc.ncbi.nlm.nih.gov/articles/PMC6467451)); how far a neck goes, Celik and others (2023), as given in Keel's medical library (#1223), not read again here.
 - Chins: 3 measures of Nepalese adults ([Orthodontic Journal of Nepal](https://nepjol.info/index.php/OJN/article/view/51048/40642)); how a bend is shared, a review ([doi 10.1007/s10439-022-03088-8](https://link.springer.com/article/10.1007/s10439-022-03088-8)).
 - Neck muscles: sizes are means of three dissections, a thesis at [TU Delft](https://repository.tudelft.nl/file/File_4a728663-2c15-4f98-9f68-65579c3d7fe5) which also gives Kamibayashi and Richmond's (1998), and the men of [PMC10273350](https://pmc.ncbi.nlm.nih.gov/articles/PMC10273350); fibre lengths are the thesis's; women's volume against men's, [PMC3648672](https://pmc.ncbi.nlm.nih.gov/articles/PMC3648672). Strength: Vasavada, Li and Delp, *Spine* 26 (2001). A head's inertia: 21 heads ([TRID 185516](https://trid.trb.org/View/185516)). Its speed: 20 people ([doi 10.1007/BF00247595](https://link.springer.com/doi/10.1007/BF00247595)). Sharing effort: Crowninshield and Brand (1981); the smoothest path: Flash and Hogan (1985); both from general knowledge, not read again here.

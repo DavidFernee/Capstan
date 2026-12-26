@@ -20,6 +20,7 @@ wait $half || bad=1; cat "$N/build/doing_0.txt"
 make_ holding_checks $PHOTO "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
 make_ body_checks $(without "likeness outline") "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ borne_checks $PHOTO "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
+make_ fat_checks $PHOTO "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || bad=1
 make_ carried $PHOTO "$N/programs/carried.cap"
 make_ borne_fit $PHOTO "$N/programs/borne_fit.cap"
 make_ minding $(without "likeness anyone tape outline") $EASEL "$N/programs/minding.cap"
