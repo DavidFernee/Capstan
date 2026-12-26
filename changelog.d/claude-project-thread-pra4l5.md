@@ -28,4 +28,5 @@
 - Keel, research: the outback game's compass, objective, health, rounds, speech and speed are drawn by Shroud's displays (`examples/shroud/huds`), one for
   each player; the page's plain boxes are there if a display cannot open.
 - Keel, research: the outback game's people are remade from the newest shared people: Keel's own hands, open eyes, lighter brows and measured skin.
-- Keel, research: rain leaves less glare on skin in the outback game.
+- Keel, research: the outback game follows the shared people to their measured faces and new hair, brows and muscles. Skin has no shiny blotches, no shoulder shows
+  through a shirt, and the display fits half a phone's screen each for two players.

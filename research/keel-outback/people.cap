@@ -25,10 +25,11 @@ export Role_ role_(int i){
         if(i==7){p.tall=1690;p.kg=74;p.age=43;p.melanin=520;p.place=MELANESIA;p.shirt=0x3A4146;p.trousers=0x50503E;}if(i==8){p.tall=1755;p.kg=66;p.age=23;p.melanin=330;p.place=CENTRAL_ASIA;p.shirt=0x504536;p.trousers=0x3A352D;}}
     return p;}
 export Athlete recruit(int i,Paints p,int coarse){Role_ q=role_(i);Grown g=Grown.Man;if(q.she){g=Grown.Woman;}Physique b=adult_of(g,q.tall,q.kg,q.age).trained(q.fit);b.melanin=q.melanin;b.own=q.seed;Athlete a=athlete(b,q.seed);
-    Somebody s=somebody(q.seed).from(q.place).aged(q.age).skin(26+q.melanin*330/1000);if(q.she){s=s.woman();}else{s=s.man();}Looks_ l=s.done();l.life.sun=m_max(l.life.sun,60);l.life.smoke=0;a.l.given=l;
-    a.cut=q.cut;a.hair=q.hair;a.eyes=q.eyes;a.shadow=0;if(!q.she){a.shadow=260+(q.seed*37)%300;}if(q.age>42){a.grey=220;}a.l.frown=60;a.l.squint=170;
-    a.top=kit_(p,0,q.shirt,q.shirt,dim_(q.shirt,92),0,2);a.bottoms=kit_(p,0,q.trousers,q.trousers,dim_(q.trousers,92),0,2);a.under=kit_(p,0,0x3A3C32,0x3A3C32,0x3A3C32,0,0);a.socks=a.under;a.sock_top=100;
+    Somebody s=somebody(q.seed).from(q.place).aged(q.age).skin(26+q.melanin*330/1000);if(q.she){s=s.woman();}else{s=s.man();}Looks_ l=s.done();l.life.sun=30;l.life.smoke=0;l.life.tired=0;l.life.frowns=20;a.l.given=l;
+    a.cut=q.cut;a.hair=q.hair;a.eyes=q.eyes;a.shadow=0;if(!q.she){a.shadow=m_min(260+(q.seed*37)%300,420);}if(q.age>42){a.grey=220;}a.l.smile=10;
+    a.top=outfit_(p,0,q.shirt,q.shirt,dim_(q.shirt,92),0,2);a.bottoms=outfit_(p,0,q.trousers,q.trousers,dim_(q.trousers,92),0,2);a.under=outfit_(p,0,0x3A3C32,0x3A3C32,0x3A3C32,0,0);a.socks=a.under;a.sock_top=100;
     a.sleeve=575;a.hem=-70;a.neck=68;a.ease=15;a.leg=815;a.loose=6;a.shoe=new Shoe{upper:q.boot,sole:0x15140F,trim:dim_(q.boot,80),kind:2};a.coarse=coarse;return a;}
+int outfit_(Paints p,int style,int a,int b,int c,int number,int cloth){return p.kit(new Strip_{style:style,a:a,b:b,c:c,number:number,cloth:cloth});}
 export int dim_(int rgb,int by){return (m_min(((rgb>>16)&255)*by/100,255)<<16)|(m_min(((rgb>>8)&255)*by/100,255)<<8)|m_min((rgb&255)*by/100,255);}
 // ---- from the athletes' rest to the game's
 // The game's joints at rest, mm, facing -x, left +z, as research/keel-k7/lib/people/skin.cap has them: hip, chest, head; shoulder, elbow, wrist; hip, knee, ankle.
@@ -102,9 +103,9 @@ int square_(int v,int g){return near_unit_(v,g*8);}
 // How fine a square, quarters of a millimetre. how: 0 close to, 1 far off, 2 your own arms.
 int grid_(int how,int matter,int piece,P3 p,int face){int y=p.y/PER_MM;int x=p.x/PER_MM;bool hand=matter==OF_SKIN&&piece!=face&&y<960;
     if(how==2){if(hand){return 15;}return 48;}if(how==1){if(piece==face){return 60;}if(hand){return 70;}return 150;}
-    if(matter==OF_EYEBALL){return 6;}if(piece==face){if(x< -45&&y>1500){return 12;}return 30;}if(hand){return 20;}if(matter==OF_SKIN){return 36;}if(matter==OF_RUBBER||matter==OF_PLAIN){return 44;}if(matter==OF_TOOTH){return 10;}return 62;}
+    if(matter==OF_EYEBALL){return 6;}if(piece==face){if(x< -45&&y>1455){return 11;}return 30;}if(hand){return 20;}if(matter==OF_SKIN){return 36;}if(matter==OF_RUBBER||matter==OF_PLAIN){return 44;}if(matter==OF_TOOTH){return 10;}return 62;}
 // Skin that is well inside a sleeve, a trouser leg or a shirt is never seen, and is left out.
-bool hidden_(P3 p){int y=p.y/PER_MM;int z=m_abs(p.z)/PER_MM;return !(z>200&&y<985)&&!(z<150&&y>1395);}
+bool hidden_(P3 p){int y=p.y/PER_MM;int z=m_abs(p.z)/PER_MM;return !(z>200&&y<985)&&!(z<112&&y>1395);}
 bool on_arm_(List<int> w,int o){return w[o+3]+w[o+4]+w[o+5]+w[o+6]+w[o+17]+w[o+18]>700;}
 // Cloth goes over from one bone to the next little by little: each corner takes some of what its neighbours follow, a few times over, so that no seam at an armpit or a hem tears.
 List<int> cloth_eased_(List<int> w,List<int> tri,int n){for(int turn=0;turn<7;turn+=1){List<int> o=new List<int>(n*PAGE_BONES,0);List<int> many=new List<int>(n,0);
