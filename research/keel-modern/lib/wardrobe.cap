@@ -22,7 +22,7 @@ export Sewn pulled_on(Physique b,Pattern s){
     return cut_skirt_(b,s);}
 // Ribbing at the wrists and the foot of a jumper holds them in: threads are shorter there, and the sleeve narrows down to it.
 void drawn_in_(Sewn g,Physique b,Pattern s){int n=sized_for(b,s)/1000/2000;int sx=n/1000*PER_MM;int sy=n%1000*PER_MM;List<int> to=new List<int>();
-    for(int i=0;i<g.points();i+=1){int x=m_abs(g.rest[i*3]);int y=g.rest[i*3+1];int along=((x-sx)*4-(y-sy)*3)/5;int off=((x-sx)*3+(y-sy)*4)/5;int k=1000;if(along>60*PER_MM&&off> -130*PER_MM){if(s.sleeve<400){k=800;}else{k=1000-m_clamp(along/PER_MM-60,0,s.sleeve-130)*330/(s.sleeve-130);if(along>(s.sleeve-62)*PER_MM){k=500;}}}else if(y<(s.hem+58)*PER_MM&&s.sleeve>400){k=850;}to.push(k);}
+    for(int i=0;i<g.points();i+=1){int x=m_abs(g.rest[i*3]);int y=g.rest[i*3+1];int along=((x-sx)*4-(y-sy)*3)/5;int off=((x-sx)*3+(y-sy)*4)/5;int k=1000;if(along>60*PER_MM&&off> -(118*PER_MM+m_max(along-100*PER_MM,0)*45/100)&&x>sx-6*PER_MM){if(s.sleeve<400){k=800;}else{k=1000-m_clamp(along/PER_MM-60,0,s.sleeve-130)*330/(s.sleeve-130);if(along>(s.sleeve-62)*PER_MM){k=500;}}}else if(y<(s.hem+58)*PER_MM&&s.sleeve>400){k=850;}to.push(k);}
     for(int e=0;e<g.ea.len();e+=1){int i=g.ea[e];int j=g.eb[e];if(to[i]==1000&&to[j]==1000){continue;}
         // Only threads that go round are shortened, not those that run down.
         int dx=g.rest[i*3]-g.rest[j*3];int dy=g.rest[i*3+1]-g.rest[j*3+1];int dz=g.rest[i*3+2]-g.rest[j*3+2];int l=m_max(whole_root_(dx*dx+dy*dy+dz*dz),1);int down=m_abs(dy);if(to[i]<1000&&m_abs(g.rest[i*3])>sx){down=m_abs(dx*4-dy*3*(1-2*m_min(m_max(-g.rest[i*3],0),1)))/5;}int k=(to[i]+to[j])/2;g.len[e]=m_max(g.len[e]*(k+(1000-k)*down/l)/1000,16);}}

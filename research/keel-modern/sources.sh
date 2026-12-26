@@ -6,8 +6,9 @@ grep -q modern_look "$M/build/paints.cap" || { echo "FAIL: kit_look has changed;
 # One line of its scenes, which gives a number to a piece of clothing; the scenes themselves are left out.
 grep '^export int kit_(' "$N/lib/scenes.cap" > "$M/build/kits.cap" || { echo "FAIL: kit_ has moved; sources.sh must be mended"; exit 1; }
 # The compiler takes a program of a certain size and no more, so what these programs do not use is left out: sport, films and likenesses.
-ours() { kept_=""; for f in $(without "$1"); do if [ "$f" = "$N/lib/paints.cap" ]; then f=$M/build/paints.cap; fi; kept_="$kept_ $f"; done; echo "$kept_"; }
+ours() { kept_=""; for f in $(bare $(without "$1")); do if [ "$f" = "$N/lib/paints.cap" ]; then f=$M/build/paints.cap; fi; kept_="$kept_ $f"; done; echo "$kept_"; }
 CLOTHES="$M/build/kits.cap $M/lib/hanging.cap $M/lib/shirt.cap $M/lib/cottons.cap $M/lib/drops.cap $M/lib/fewer.cap $M/lib/fabrics.cap $M/lib/wardrobe.cap $M/lib/outfit.cap"
-MODERN="$(ours "likeness outline tape touch feeling crowd sports gait borne oval three scenes plays") $CLOTHES"      # with the people themselves
-HANDED="$(ours "likeness outline tape touch feeling crowd sports gait three scenes plays") $CLOTHES"                             # and with the 64 bones that carry them
+MODERN="$(ours "likeness outline tape girths touch feeling crowd sports gait borne oval three scenes plays") $CLOTHES"      # with the people themselves
+HANDED="$(ours "likeness outline tape girths touch feeling crowd sports gait three scenes plays") $CLOTHES"                             # and with the 64 bones that carry them
 PACKED=""; for f in $HANDED $M/lib/packed.cap; do case $f in */drops.cap|*/fewer.cap|*/anyone.cap) ;; *) PACKED="$PACKED $f";; esac; done      # outfits written down, for a crowd
+SEATED="$(without "likeness outline tape girths touch feeling crowd sports gait three scenes plays anyone") $M/build/kits.cap $N/crowd/lib/fan.cap $M/lib/unpacked.cap"      # and read again, on the crowd's own builds, with none of this library but the reader
