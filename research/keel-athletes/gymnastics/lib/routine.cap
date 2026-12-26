@@ -2,6 +2,7 @@
 //
 //   Done d=perform(going,stages,3000);     d.first(OFF)        when and how they first left the ground
 //
+// Leaving the ground counts only on the way up: feet that go light in sitting down have not taken off.
 // A stage begins when something happens and not by the clock: a gymnast bends the knees when the mat is felt, whenever that is.
 export const int AT_ONCE=0;export const int OFF=1;export const int ON_FEET=2;export const int ON_HANDS=3;
 export struct Stage { int when_;Plan does;Legs by; }
@@ -12,16 +13,20 @@ export struct Done { Going g;List<Event> l;List<int> asked;int most;
     Event? nth(int what,int n){for(int i=0;i<self.l.len();i+=1){if(self.l[i].what==what){if(n==0){return self.l[i];}n-=1;}}return none;}
 }
 int angle_over_(Going g,int what){int e=TOES;if(what==ON_HANDS){e=PALMS;}P3 a=g.arm_now_(e);P3 b=g.arm_now_(e+1);int y=-(a.y+b.y)/2;int z=-(a.z+b.z)/2;if(g.v.z>0){z=-z;}return angle_of_(y,z)*(360*D)/WHOLE_TURN;}
-export Done perform(Going g,List<Stage> stages,int ms){List<Event> l=new List<Event>();int at_=0;int was=AT_ONCE;int since=0;int feet=TOES;
-    if(stages.len()>0&&stages[0].when_==AT_ONCE){g.plan=stages[0].does;g.kept=new List<Moment_>();at_=1;}
-    while(g.us<ms*1000){g.step();int is_=OFF;if(g.on_hands()){is_=ON_HANDS;}else if(g.on_feet()){is_=ON_FEET;}
-        if(is_!=was&&(is_!=OFF||g.us-since>8000)){l.push(new Event{us:g.us,what:is_,mid:p3(g.c.x/FINE,g.c.y/FINE,g.c.z/FINE),v:p3(g.v.x/FINE/PER_MM,g.v.y/FINE/PER_MM,g.v.z/FINE/PER_MM),l:g.l,over:g.turns.somersaults(),round:g.turns.twists(),angle:angle_over_(g,m_max(is_,feet)),foot:g.c.z/FINE+(g.arm_now_(TOES).z+g.arm_now_(TOES+1).z+g.arm_now_(HEELS).z+g.arm_now_(HEELS+1).z)/4,is_:g.kept[g.kept.len()-1].is_});feet=is_;was=is_;since=g.us;
-            if(at_<stages.len()&&stages[at_].when_==is_){g.now(stages[at_].does);if(stages[at_].by.j.len()>0){g.by_muscle(stages[at_].by);}at_+=1;}}
+export const int CHATTERS_US=6000;
+export Done perform(Going g,List<Stage> stages,int ms){List<Event> l=new List<Event>();int at_=0;int was=AT_ONCE;int since=0;int touched=0;int feet=TOES;
+    if(stages.len()>0&&stages[0].when_==AT_ONCE){g.plan=stages[0].does;g.kept=new List<Moment_>();if(stages[0].by.j.len()>0){g.by_muscle(stages[0].by);}at_=1;}
+    while(g.us<ms*1000){g.step();int is_=OFF;if(g.on_hands()){is_=ON_HANDS;}else if(g.on_feet()){is_=ON_FEET;}if(is_!=OFF){touched=g.us;}
+        // off means off for good: a hand or foot that chatters on its mat for a few thousandths of a second has not left it
+        if(is_!=was&&(is_!=OFF||(g.us-since>8000&&g.us-touched>=CHATTERS_US))){l.push(new Event{us:g.us,what:is_,mid:p3(g.c.x/FINE,g.c.y/FINE,g.c.z/FINE),v:p3(g.v.x/FINE/PER_MM,g.v.y/FINE/PER_MM,g.v.z/FINE/PER_MM),l:g.l,over:g.turns.somersaults(),round:g.turns.twists(),angle:angle_over_(g,m_max(is_,feet)),foot:g.c.z/FINE+(g.arm_now_(TOES).z+g.arm_now_(TOES+1).z+g.arm_now_(HEELS).z+g.arm_now_(HEELS+1).z)/4,is_:g.kept[g.kept.len()-1].is_});feet=is_;was=is_;since=g.us;
+            if(at_<stages.len()&&stages[at_].when_==is_&&(is_!=OFF||g.v.y>0)){g.now(stages[at_].does);if(stages[at_].by.j.len()>0){g.by_muscle(stages[at_].by);}else{g.by_plan();}at_+=1;}}
         if(g.fallen()){break;}}
     return new Done{g:g,l:l,asked:g.asked,most:g.most};}
 // ---- coming down, the same for everything. Eight numbers from `o` on: how far 0 the hips and 1 the knees are bent as the feet come down, 2 how deep the middle of the body may sink in stopping, mm, 3 how far the trunk comes forward with it, degrees, 4 how hard the muscles already pull, thousandths, 5 the feet's tilt, 6 how much the hips are still opening just then, 7 the arms.
 // From the first touch the legs are nobody's plan: the pull of the muscles and the push of the mat bend them (lib/pushing).
 export const int LANDING_NUMBERS=8;
+// On the hands by the pull of the muscles: wrists, shoulders and hips go after the plan as far as they can.
+export Stage on_arms_(Limits can,Plan does,int tone){return new Stage{when_:ON_HANDS,does:does,by:can.arms(aim_(300,0,700,tone).after_the_plan())};}
 export Joints ready_(List<int> q,int o){return straight().both(HIP,q[o]).both(KNEE,q[o+1]).both(POINT,10+q[o+5]).both(RAISE,q[o+7]).both(WIDE,50).both(APART,9).with(CURL,10);}
 // Ready by `at_` ms after leaving whatever they left.
 export void make_ready_(Plan f,List<int> q,int o,int at_){Joints r=ready_(q,o);f.key(at_,r);f.key(at_+120,r.both(HIP,q[o]-q[o+6]));f.key(6000,r.both(HIP,q[o]-q[o+6]));}
@@ -48,6 +53,6 @@ export int middle_by(Going g,int us,P3 at_){Shown s=g.shown[m_clamp(us/SHOWN_US,
 // The landing: the last thing gone up to is the event e. A third of a second after it, how far the middle of the body will pass beyond the feet if nothing more is done, and what spin is left; then whether they are standing still over their feet at the end.
 export int landed_ill(Done d,Physique b,Event e,int ms){Going g=d.g;int c=m_max(m_abs(e.angle-75*D)-20*D,0)*6;int one=b.weight*TURN_*15/100;List<Shown> l=g.shown;Shown s=l[m_min((e.us+330000)/SHOWN_US,l.len()-1)];c+=m_abs(s.mid.z-e.foot+s.v.z*30/100)/PER_MM*5+m_abs(s.l.x)*500/one+m_abs(s.l.z)*500/one+m_max(600-s.mid.y/PER_MM,0)*10+m_abs(s.mid.x)/PER_MM*2;
     for(int j=0;j<4;j+=1){c+=m_max(d.asked[j]*1000/g.can[j]-1300,0);}
-    c+=m_max(g.most*100/b.weight-9000,0)/10;if(g.us<ms*1000){return c+20000+(ms-g.us/1000)*4;}int foot=0;for(int k=0;k<4;k+=1){foot+=g.arm_now_(k).z;}int high=b.tall*58/100;int hops=0;int hop=0;for(int i=0;i<d.l.len();i+=1){if(d.l[i].us>e.us){hops+=1;if(d.l[i].what==OFF){hop+=m_max(d.l[i].v.y,0);}}}return c+hops*150+hop*2+m_abs(foot/4)/PER_MM*6+m_abs(high-(g.c.y-0)/FINE/PER_MM+g.ground())*4+(m_abs(g.v.y)+m_abs(g.v.z)+m_abs(g.v.x))/FINE/PER_MM*3;}
+    c+=m_max(g.most*100/b.weight-9000,0)/10;if(g.us<ms*1000){return c+20000+(ms-g.us/1000)*4;}int foot=0;for(int k=0;k<4;k+=1){foot+=g.arm_now_(k).z;}int high=b.tall*58/100;int hops=0;int hop=0;c+=(WHOLE-g.f.y.y)/100;for(int i=0;i<d.l.len();i+=1){if(d.l[i].us>e.us){hops+=1;if(d.l[i].what==ON_HANDS){c+=6000;}if(d.l[i].what==OFF){hop+=m_max(d.l[i].v.y,0);}}}return c+hops*150+hop*2+m_abs(foot/4)/PER_MM*6+m_abs(high-(g.c.y-0)/FINE/PER_MM+g.ground())*4+(m_abs(g.v.y)+m_abs(g.v.z)+m_abs(g.v.x))/FINE/PER_MM*3;}
 // What happened, in words.
 export void account(Done d,Physique b){int one=spin_for(b,straight().both(RAISE,5),tipped(0),1000).x;for(int k=0;k<d.l.len();k+=1){Event e=d.l[k];string w="off";if(e.what==ON_FEET){w="feet";}if(e.what==ON_HANDS){w="hands";}println($"  {e.us/1000} ms {w}: up {e.v.y} along {e.v.z} mm/s, middle {e.mid.y/PER_MM} high {e.mid.z/PER_MM} along, over {e.over} round {e.round}, {e.angle/D} degrees, spin {e.l.x*1000/one}");}Going g=d.g;println($"  {g.us/1000} ms end: middle {g.c.y/FINE/PER_MM} high, up {g.v.y/FINE/PER_MM} along {g.v.z/FINE/PER_MM}, up way {g.f.y.y>>10}; asked {d.asked[0]} {d.asked[1]} {d.asked[2]} {d.asked[3]} of {g.can[0]} {g.can[1]} {g.can[2]} {g.can[3]}, most on the ground {d.most} N");}

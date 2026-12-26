@@ -17,18 +17,22 @@ export const int ROUSED_MS=35;export const int EASED_MS=50;       // a muscle ro
 export const int SINKS_MS=480;               // how long the dip before a jump takes
 export const int SOFT_KNEES_=16;              // degrees
 // What the muscles are for. deep: how far, mm, the middle of the body may sink in stopping. lean: how far the trunk is let forward when it is as deep as that, degrees. rise: how long standing up again takes, ms. tone: how hard the muscles already pull as the feet come down, thousandths of all they can.
-export struct Aim { int deep;int lean;int rise;int tone;List<int> keen;int dip;int waits;List<int> joins;
+export struct Aim { int deep;int lean;int rise;int tone;List<int> keen;int dip;int waits;List<int> joins;int ahead;bool follows;
     // To jump: stand still for `waits` ms, sink so many mm, then push with everything there is. How well somebody jumps is then in when each muscle joins in: hips first, knees and ankles so many ms after them.
-    Aim leaps(int dip,int waits,int hips,int knees,int ankles){self.dip=dip;self.waits=waits;self.joins=new List<int>();self.joins.push(ankles);self.joins.push(knees);self.joins.push(hips);return self;} }
+    Aim leaps(int dip,int waits,int hips,int knees,int ankles){self.dip=dip;self.waits=waits;self.joins=new List<int>();self.joins.push(ankles);self.joins.push(knees);self.joins.push(hips);return self;}
+    // Not to stand over their feet but to go off somewhere: the middle of the body is taken so many mm in front of them, behind under nothing.
+    // Not to balance, but to go where the plan has the joints, as far as the muscles can take them there against what the ground does.
+    Aim after_the_plan(){self.follows=true;return self;}
+    Aim going_off(int mm){self.ahead=mm;return self;} }
 // One set of joints that push: which angles of lib/shapes they are, which way the strong muscles pull each (1 makes the angle greater), what those can do for both sides together, newton metres held still, what the weaker ones can, the fastest it goes round, and where it stops.
 export struct Drawn_ { int angle;int way;int can;int weak;int most;int lo;int hi; }
 export struct Legs { bool on;List<Drawn_> j;Aim aim;List<int> q;List<int> v;List<int> roused;int low;int turned;int stands;
     List<int> from_;List<P3> spun;List<P3> x;List<int> g;List<int> bias;P3 rest;List<P3> ends;List<P3> moves;List<P3> goes;Sluggish t;List<int> pull;List<int> hard;
-    bool hands;List<int> tips;int hips;
+    bool hands;List<int> tips;int hips;List<int> goals;List<int> next_goals;List<P3> felt;
     // How hard joint j's muscles have to be roused, 1/2^20 of all they can, to pull `t` at the speed it is going; under nothing for the weaker side.
     int effort_(int j,int t){Drawn_ d=self.j[j];int k=t*d.way;if(k>=0){return k*1000/m_max(pull_by_speed(-self.v[j]*d.way,d.most),50)*1024/d.can;}return -(-k*1000/m_max(pull_by_speed(self.v[j]*d.way,d.most),50)*1024/d.weak);} }           // hands: it stands on its hands. tips: how far each joint turns the foot or hand over for each turn of its own, about the line across. hips: how far the plan would have them bent, for somebody on their hands
-export Aim aim_(int deep,int lean,int rise,int tone){List<int> k=new List<int>();k.push(67);k.push(12);k.push(28);k.push(13);k.push(43);k.push(14);return new Aim{deep:deep,lean:lean,rise:rise,tone:tone,keen:k,dip:0,waits:0,joins:new List<int>()};}
-export Legs no_legs(){return new Legs{on:false,j:new List<Drawn_>(),aim:aim_(300,40,700,300),q:new List<int>(),v:new List<int>(),roused:new List<int>(),low:0,turned:-1,stands:0,from_:new List<int>(),spun:new List<P3>(),x:new List<P3>(),g:new List<int>(),bias:new List<int>(),rest:p3(0,0,0),ends:new List<P3>(),moves:new List<P3>(),goes:new List<P3>(),t:no_turning(),pull:new List<int>(),hard:new List<int>(),hands:false,tips:new List<int>(),hips:0};}
+export Aim aim_(int deep,int lean,int rise,int tone){List<int> k=new List<int>();k.push(67);k.push(12);k.push(28);k.push(13);k.push(43);k.push(14);return new Aim{deep:deep,lean:lean,rise:rise,tone:tone,keen:k,dip:0,waits:0,joins:new List<int>(),ahead:0,follows:false};}
+export Legs no_legs(){return new Legs{on:false,j:new List<Drawn_>(),aim:aim_(300,40,700,300),q:new List<int>(),v:new List<int>(),roused:new List<int>(),low:0,turned:-1,stands:0,from_:new List<int>(),spun:new List<P3>(),x:new List<P3>(),g:new List<int>(),bias:new List<int>(),rest:p3(0,0,0),ends:new List<P3>(),moves:new List<P3>(),goes:new List<P3>(),t:no_turning(),pull:new List<int>(),hard:new List<int>(),hands:false,tips:new List<int>(),hips:0,goals:new List<int>(),next_goals:new List<int>(),felt:new List<P3>()};}
 export int in_turns_(int a){return a*TO_TURNS_/1000;}
 export int in_degrees_(int q){if(q<0){return -((-q*1000+TO_TURNS_/2)/TO_TURNS_);}return (q*1000+TO_TURNS_/2)/TO_TURNS_;}
 Drawn_ pusher_(int angle,int way,int holds,int weak,int lo,int hi){int c=holds*2*2/3;return new Drawn_{angle:angle,way:way,can:c,weak:c*weak/100,most:in_turns_(quickest_joint(angle)*D),lo:in_turns_(lo*D),hi:in_turns_(hi*D)};}
@@ -39,9 +43,10 @@ export const int WRISTS_=32;
 export Legs arms_of(List<int> holds,Aim aim){Legs l=no_legs();l.hands=true;l.j.push(pusher_(WRIST,-1,WRISTS_,60,-60,100));l.j.push(pusher_(RAISE,1,holds[3],90,0,190));l.j.push(pusher_(HIP,-1,holds[2],45,-25,130));l.aim=aim;return l;}
 // How much of what a muscle holds still it can pull when its joint gives (over nothing) or is driven by it (under), thousandths; most: the fastest the joint goes.
 export int pull_by_speed(int v,int most){if(v>=0){return 1000+500*v/m_max(v+most/10,1);}int s=m_min(-v,most);return 1000*(most-s)/(most+4*s);}
+export const int STOPS_=7000;                 // how hard a joint's bones and ligaments stop it: newton metres for each radian too far
 // The two muscles of a joint and its stops: pull, 1/1024 newton metre, the way the angle grows.
-int pulled_(Drawn_ d,int roused,int q,int v){int t=0;if(roused>=0){t=d.way*(((d.can*roused)>>10)*pull_by_speed(-v*d.way,d.most)/1000);}else{t=d.way*(((d.weak*roused)>>10)*pull_by_speed(v*d.way,d.most)/1000);}if(q<d.lo){t+=(((d.lo-q)*2500)>>10)-((m_min(v,0)*12)>>10);}if(q>d.hi){t-=(((q-d.hi)*2500)>>10)+((m_max(v,0)*12)>>10);}return t;}
-export P3 plus_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
+int pulled_(Drawn_ d,int roused,int q,int v){int t=0;if(roused>=0){t=d.way*(((d.can*roused)>>10)*pull_by_speed(-v*d.way,d.most)/1000);}else{t=d.way*(((d.weak*roused)>>10)*pull_by_speed(v*d.way,d.most)/1000);}if(q<d.lo){t+=(((d.lo-q)*STOPS_)>>10)-((m_min(v,0)*STOPS_/125)>>10);}if(q>d.hi){t-=(((q-d.hi)*STOPS_)>>10)+((m_max(v,0)*STOPS_/125)>>10);}return t;}
+export P3 adds_(P3 a,P3 b){return p3(a.x+b.x,a.y+b.y,a.z+b.z);}
 export P3 so_much_of(P3 a,int n,int by){return p3(a.x*n/by,a.y*n/by,a.z*n/by);}
 int along_(P3 a,P3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 P3 own_spin_(Part p,P3 w){int wx=(dot_(w,p.f.x)*(p.grams*p.kx*p.kx*16/GRAM_LONG_))>>20;int wy=(dot_(w,p.f.y)*(p.grams*p.ky*p.ky*16/GRAM_LONG_))>>20;int wz=(dot_(w,p.f.z)*(p.grams*p.kz*p.kz*16/GRAM_LONG_))>>20;return p3((p.f.x.x*wx+p.f.y.x*wy+p.f.z.x*wz)>>20,(p.f.x.y*wx+p.f.y.y*wy+p.f.z.y*wz)>>20,(p.f.x.z*wx+p.f.y.z*wy+p.f.z.z*wz)>>20);}
@@ -57,8 +62,8 @@ export void legs_stand_so_(Legs l,Physique b,Moment_ m0,Moment_ m1,P3 w){int n=l
             s=p3(s.x+g*(r[i].y*u.z-r[i].z*u.y)*16/GRAM_LONG_+o.x,s.y+g*(r[i].z*u.x-r[i].x*u.z)*16/GRAM_LONG_+o.y,s.z+g*(r[i].x*u.y-r[i].y*u.x)*16/GRAM_LONG_+o.z);}
         for(int e=0;e<m0.ends.len();e+=1){l.moves.push(so_much_of(less(less(c.ends[e],c.mid),less(a.ends[e],a.mid)),1<<20,wide));}l.spun.push(s);l.x.push(l.t.spin(p3(s.x/16,s.y/16,s.z/16)));}
     // what speeds the parts already have do to them: swinging round, and the joints' own going round
-    int fast=0;for(int j=0;j<n;j+=1){fast=m_max(fast,m_abs(l.v[j]));}List<P3> acc=new List<P3>();for(int i=0;i<parts;i+=1){P3 u=p3(0,0,0);for(int j=0;j<n;j+=1){u=plus_(u,so_much_of(mv[j*parts+i],l.v[j],1<<20));}P3 c=cross_way_(w,cross_way_(w,r[i]));P3 k=cross_way_(w,u);acc.push(p3(c.x+2*k.x,c.y+2*k.y,c.z+2*k.z));}
-    if(fast>(1<<19)){int us=104858*1000/(fast/1000);Joints a=m0.is_;Joints c=m0.is_;for(int j=0;j<n;j+=1){int by=in_degrees_(l.v[j]*us/1000000);a=moved_(a,l,j,-by);c=moved_(c,l,j,by);}Moment_ p=shape_at_(b,a);Moment_ q=shape_at_(b,c);for(int i=0;i<parts;i+=1){P3 u=less(p.parts[i].at_,p.mid);P3 z=less(q.parts[i].at_,q.mid);int f=us*us/1000000;acc[i]=plus_(acc[i],p3((u.x+z.x-2*r[i].x)*1000000/f,(u.y+z.y-2*r[i].y)*1000000/f,(u.z+z.z-2*r[i].z)*1000000/f));}}
+    int fast=0;for(int j=0;j<n;j+=1){fast=m_max(fast,m_abs(l.v[j]));}List<P3> acc=new List<P3>();for(int i=0;i<parts;i+=1){P3 u=p3(0,0,0);for(int j=0;j<n;j+=1){u=adds_(u,so_much_of(mv[j*parts+i],l.v[j],1<<20));}P3 c=cross_way_(w,cross_way_(w,r[i]));P3 k=cross_way_(w,u);acc.push(p3(c.x+2*k.x,c.y+2*k.y,c.z+2*k.z));}
+    if(fast>(1<<19)){int us=104858*1000/(fast/1000);Joints a=m0.is_;Joints c=m0.is_;for(int j=0;j<n;j+=1){int by=in_degrees_(l.v[j]*us/1000000);a=moved_(a,l,j,-by);c=moved_(c,l,j,by);}Moment_ p=shape_at_(b,a);Moment_ q=shape_at_(b,c);for(int i=0;i<parts;i+=1){P3 u=less(p.parts[i].at_,p.mid);P3 z=less(q.parts[i].at_,q.mid);int f=us*us/1000000;acc[i]=adds_(acc[i],p3((u.x+z.x-2*r[i].x)*1000000/f,(u.y+z.y-2*r[i].y)*1000000/f,(u.z+z.z-2*r[i].z)*1000000/f));}}
     P3 h=p3(0,0,0);for(int i=0;i<parts;i+=1){int g=m0.parts[i].grams;P3 a=acc[i];h=p3(h.x+g*(r[i].y*a.z-r[i].z*a.y)/GRAM_LONG_,h.y+g*(r[i].z*a.x-r[i].x*a.z)/GRAM_LONG_,h.z+g*(r[i].x*a.y-r[i].y*a.x)/GRAM_LONG_);}
     List<int> m=new List<int>();l.hard=new List<int>();l.bias=new List<int>();for(int j=0;j<n;j+=1){int s=0;for(int i=0;i<parts;i+=1){s+=m0.parts[i].grams*along_(mv[j*parts+i],acc[i])/1000;}l.bias.push(s/(GRAM_LONG_/1000)/64-(along_(l.x[j],h)>>20)/64);
         for(int k=0;k<n;k+=1){int t=0;for(int i=0;i<parts;i+=1){t+=m0.parts[i].grams*along_(mv[j*parts+i],mv[k*parts+i])*16/GRAM_LONG_+(along_(own_spin_(m0.parts[i],tn[j*parts+i]),tn[k*parts+i])>>20);}t-=(along_(l.spun[j],l.x[k])>>20);l.hard.push(t);
@@ -66,28 +71,31 @@ export void legs_stand_so_(Legs l,Physique b,Moment_ m0,Moment_ m1,P3 w){int n=l
             if(j==k){Drawn_ d=l.j[j];int c=d.can;if(l.roused[j]<0){c=d.weak;}t+=((c*m_abs(l.roused[j]))>>10)*5*1024/m_max((d.most>>10),1)*STEP_US*1024/1000000;}m.push(t);}}
     l.g=undone_(m,n);l.from_=new List<int>();for(int j=0;j<n;j+=1){l.from_.push(l.q[j]);}}
 // Where an end of the body is from its middle, in the frame of the hips, `i` microseconds on; and how fast it goes there, 1/32 mm a second.
-export P3 end_now_(Legs l,int e,int i){P3 a=plus_(l.ends[e],so_much_of(l.goes[e],i,SHOWN_US));int k=l.ends.len();for(int j=0;j<l.j.len();j+=1){a=plus_(a,so_much_of(l.moves[j*k+e],l.q[j]-l.from_[j],1<<20));}return a;}
-export P3 end_goes_(Legs l,int e){P3 a=so_much_of(l.goes[e],1000000/SHOWN_US,1);int k=l.ends.len();for(int j=0;j<l.j.len();j+=1){a=plus_(a,so_much_of(l.moves[j*k+e],l.v[j],1<<20));}return a;}
+export P3 end_now_(Legs l,int e,int i){P3 a=adds_(l.ends[e],so_much_of(l.goes[e],i,SHOWN_US));int k=l.ends.len();for(int j=0;j<l.j.len();j+=1){a=adds_(a,so_much_of(l.moves[j*k+e],l.q[j]-l.from_[j],1<<20));}return a;}
+export P3 end_goes_(Legs l,int e){P3 a=so_much_of(l.goes[e],1000000/SHOWN_US,1);int k=l.ends.len();for(int j=0;j<l.j.len();j+=1){a=adds_(a,so_much_of(l.moves[j*k+e],l.v[j],1<<20));}return a;}
 // The spin in the limbs moving among themselves.
-export P3 among_now_(Legs l){P3 a=l.rest;for(int j=0;j<l.j.len();j+=1){a=plus_(a,so_much_of(l.spun[j],l.v[j]/16,1<<20));}return a;}
+export P3 among_now_(Legs l){P3 a=l.rest;for(int j=0;j<l.j.len();j+=1){a=adds_(a,so_much_of(l.spun[j],l.v[j]/16,1<<20));}return a;}
 // One step for the driven joints. push: on each of the ends that touch, 1/256 newton, in the frame of the hips; turn: what those pushes do about the middle of the body, 1/65536 newton metre, in the same frame.
-export void legs_go_on_(Legs l,List<P3> push,P3 turn,int us){int n=l.j.len();int k=l.ends.len();List<int> f=new List<int>();for(int j=0;j<n;j+=1){int t=pulled_(l.j[j],l.roused[j],l.q[j],l.v[j]);l.pull[j]=t;t-=l.bias[j]+(along_(l.x[j],turn)>>20)/64;for(int e=0;e<push.len();e+=1){t+=along_(l.moves[j*k+e],push[e])/8000;}f.push(t);}
-    for(int j=0;j<n;j+=1){int a=0;for(int i=0;i<n;i+=1){a+=((l.g[j*n+i]*f[i])>>20);}l.v[j]=m_clamp(l.v[j]+a*us*1024/1000000,-l.j[j].most*3/2,l.j[j].most*3/2);}for(int j=0;j<n;j+=1){l.q[j]=l.q[j]+l.v[j]*us/1000000;}}
+export void legs_go_on_(Legs l,List<P3> push,P3 turn,int us){l.felt=push;int n=l.j.len();int k=l.ends.len();List<int> f=new List<int>();for(int j=0;j<n;j+=1){int t=pulled_(l.j[j],l.roused[j],l.q[j],l.v[j]);l.pull[j]=t;t-=l.bias[j]+(along_(l.x[j],turn)>>20)/64;for(int e=0;e<push.len();e+=1){t+=along_(l.moves[j*k+e],push[e])/8000;}f.push(t);}
+    for(int j=0;j<n;j+=1){int a=0;for(int i=0;i<n;i+=1){a+=((l.g[j*n+i]*f[i])>>20);}l.v[j]=m_clamp(l.v[j]+a*us*1024/1000000,-l.j[j].most*105/100,l.j[j].most*105/100);}for(int j=0;j<n;j+=1){l.q[j]=l.q[j]+l.v[j]*us/1000000;}}
 // What the muscles are roused for. f: which way the hips are in the world; high: the middle of the body over what is stood on, 1/32 mm; stands: the same when upright; off: how far it is in front of the middle of the feet, along the run; v: how fast it goes, 1/32 mm a second; w: how fast the hips turn, as seen from themselves; grams: the whole weight.
-export struct Stood_ { At_ f;int high;int stands;int off;P3 v;P3 w;int grams;int us;bool touching;P3 toe;P3 heel; }
+export struct Upheld_ { At_ f;int high;int stands;int off;P3 v;P3 w;int grams;int us;bool touching;P3 toe;P3 heel; }
 export const int SWINGS_=400;                 // thousandths of what is missing that the trunk makes up
 export const int HIPS_BY_=60;export const int HIPS_STILL_=14;
 export const int FLAT_BY_=150;export const int FLAT_STILL_=20;
 export const int SMALL_=420;                  // 2 cm, squared, in 1/2^20 of a square metre
 // How fast each joint must gather speed for the ankles to stay where they are and the feet flat (or the wrists, and the hands), while the middle of the body gathers speed `a` and the trunk turns forward faster by `bend`, and the feet by `flat`: all in the frame of the hips. Three lines with three unknowns.
-List<int> feet_still_(Legs l,P3 a,int bend,int flat){int k=l.ends.len();int e=ANKLES_;if(l.hands){e=WRISTS_AT_;}P3 r=so_much_of(plus_(l.ends[e],l.ends[e+1]),1,2);List<int> y=new List<int>();List<int> z=new List<int>();List<int> t=new List<int>();for(int j=0;j<3;j+=1){y.push((l.moves[j*k+e].y+l.moves[j*k+e+1].y)/2);z.push((l.moves[j*k+e].z+l.moves[j*k+e+1].z)/2);t.push(l.tips[j]>>10);}
+List<int> feet_still_(Legs l,P3 a,int bend,int flat){int k=l.ends.len();int e=ANKLES_;if(l.hands){e=WRISTS_AT_;}P3 r=so_much_of(adds_(l.ends[e],l.ends[e+1]),1,2);List<int> y=new List<int>();List<int> z=new List<int>();List<int> t=new List<int>();for(int j=0;j<3;j+=1){y.push((l.moves[j*k+e].y+l.moves[j*k+e+1].y)/2);z.push((l.moves[j*k+e].z+l.moves[j*k+e+1].z)/2);t.push(l.tips[j]>>10);}
     // In metres and radians, 1/2^20. A straight leg or arm cannot push along itself any further however it is asked, so the answer sought is the nearest that does not throw the joints about: what is out by less than SMALL_ is let be.
     List<int> m=new List<int>();for(int j=0;j<3;j+=1){m.push(y[j]*32768/1000);}for(int j=0;j<3;j+=1){m.push(z[j]*32768/1000);}for(int j=0;j<3;j+=1){m.push(t[j]*1024);}List<int> f=new List<int>();f.push(-(a.y-((bend*r.z)>>20))*32768/1000);f.push(-(a.z+((bend*r.y)>>20))*32768/1000);f.push(flat-bend);
     // on straight arms there is no going up and down worth speaking of: the first line is the hips instead, brought to where the plan has them
     if(l.hands){m[0]=0;m[1]=0;m[2]=WHOLE;f[0]=(l.hips-l.q[2])*HIPS_BY_-l.v[2]*HIPS_STILL_;}
     List<int> w=new List<int>();for(int i=0;i<3;i+=1){for(int j=0;j<3;j+=1){int v=0;for(int n=0;n<3;n+=1){v+=(m[i*3+n]*m[j*3+n])>>20;}if(i==j){v+=SMALL_;}w.push(v);}}List<int> u=undone_(w,3);List<int> o=new List<int>();int most=900*WHOLE;for(int j=0;j<3;j+=1){int v=0;for(int i=0;i<3;i+=1){int g=0;for(int n=0;n<3;n+=1){g+=(u[i*3+n]*(f[n]>>6))>>14;}v+=(m[i*3+j]*(g>>6))>>14;}o.push(m_clamp(v,-most,most));}return o;}
-export void legs_want_(Legs l,Stood_ s){int n=l.j.len();List<int> t=new List<int>(n,0);
-    if(s.touching){int deep=l.aim.deep*PER_MM;int facing=1;if(s.f.z.z<0){facing=-1;}int over=1;if(s.f.y.y<0){over=-1;}
+// What each joint has to be pulled by to come back to the plan in some FOLLOWS_MS, against what the ground was pushing with a moment ago.
+export const int FOLLOWS_MS=22;
+List<int> after_plan_(Legs l){int n=l.j.len();int k=l.ends.len();List<int> a=new List<int>();int w=1000/FOLLOWS_MS;for(int j=0;j<n;j+=1){int goes=(l.next_goals[j]-l.goals[j])*(1000000/SHOWN_US);a.push(m_clamp((l.next_goals[j]-l.q[j])*w*w+(goes-l.v[j])*2*w,-900*WHOLE,900*WHOLE));}List<int> t=new List<int>();for(int j=0;j<n;j+=1){int own=l.bias[j];for(int i=0;i<n;i+=1){own+=((l.hard[j*n+i]>>5)*(a[i]>>5))>>20;}for(int e=0;e<l.felt.len();e+=1){own-=along_(l.moves[j*k+e],l.felt[e])/8000;}t.push(own);}return t;}
+export void legs_want_(Legs l,Upheld_ s){int n=l.j.len();List<int> t=new List<int>(n,0);
+    if(l.aim.follows){t=after_plan_(l);}else if(s.touching){int deep=l.aim.deep*PER_MM;int facing=1;if(s.f.z.z<0){facing=-1;}int over=1;if(s.f.y.y<0){over=-1;}
         int lift=EARTH*PER_MM;       // 1/32 mm a second a second
         if(l.low==0&&s.v.y<-150*PER_MM){int room=m_max(s.high-(s.stands-deep),50*PER_MM);lift+=(s.v.y/PER_MM)*(s.v.y/PER_MM)/2*PER_MM/(room/PER_MM);}
         else{if(l.low==0&&l.aim.dip==0){l.low=s.high;l.turned=s.us;}int part=m_clamp((s.us-l.turned)*1000/m_max(l.aim.rise,1),0,1000);part=part*part/1000*(3000-2*part)/1000;int at_=l.low+(s.stands-l.low)*part/1000;lift+=(at_-s.high)*l.aim.keen[0]-s.v.y*l.aim.keen[1];}
@@ -99,16 +107,16 @@ export void legs_want_(Legs l,Stood_ s){int n=l.j.len();List<int> t=new List<int
         int up=s.grams*(lift/32)/1000*256/1000;       // 1/256 newton
         // How fast the trunk should gather turn to come to the lean it should have, and the middle of the body to come over the feet; then what each joint has to do for that with the feet still, and what push from the ground goes with it.
         int lean=s.f.y.z*facing;int want=turn_sine_((l.aim.lean*WHOLE_TURN/360*m_clamp((s.stands-s.high)*1000/m_max(deep,1),0,1000)/1000)&65535);int bend=m_clamp((over*want-lean)*l.aim.keen[4]-s.w.x*l.aim.keen[5],-200*WHOLE,200*WHOLE);
-        int go=m_clamp(-(s.off*l.aim.keen[2]+s.v.z*l.aim.keen[3]),-8000*PER_MM,8000*PER_MM);int h=m_max(s.high,1);int a=m_min(s.toe.z,s.heel.z);int b=m_max(s.toe.z,s.heel.z);int edge=(b-a)/12;
+        int go=m_clamp(-((s.off-l.aim.ahead*PER_MM)*l.aim.keen[2]+s.v.z*l.aim.keen[3]),-8000*PER_MM,8000*PER_MM);int h=m_max(s.high,1);int a=m_min(s.toe.z,s.heel.z);int b=m_max(s.toe.z,s.heel.z);int edge=(b-a)/12;
         List<int> q=new List<int>();int side=0;int z=0;P3 turn=p3(0,0,0);
         for(int pass=0;pass<3;pass+=1){side=m_clamp(s.grams*(go/32)/1000*256/1000,-up*8/10,up*8/10);go=side*1000/256*1000/s.grams*32;q=feet_still_(l,into_(s.f,p3(0,lift-EARTH*PER_MM,go)),bend,flat);int n_=(l.t.xx*(bend>>10))>>10;for(int j=0;j<n;j+=1){n_+=((l.spun[j].x/16)*(q[j]>>10))>>10;}turn=p3(n_,0,0);z=(-h*side-n_*facing*over*125)/m_max(up,1);int c=m_clamp(z,a+edge,b-edge);if(c==z){break;}z=c;
             // the push cannot come from beyond the foot. What is missing is made up partly by going without some of the drive over the feet, and partly by letting the trunk swing: hips first, as anybody does at the edge of balance
             int free=(-n_*facing*over*125-z*up)/h;side=(side*SWINGS_+free*(1000-SWINGS_))/1000;go=side*1000/256*1000/s.grams*32;int need=(-h*side-z*up)/125*facing*over;bend=m_clamp(bend+(need-n_)*1024/m_max((l.t.xx>>10),1),-300*WHOLE,300*WHOLE);}
         int share=512;if(b-a>PER_MM){share=m_clamp((z-s.heel.z)*1024/(s.toe.z-s.heel.z),0,1024);}
-        int front=TOES;int rear=HEELS;if(l.hands){front=FINGERS;rear=PALMS;}P3 push=into_(s.f,p3(0,up,side));int k=l.ends.len();for(int j=0;j<n;j+=1){P3 m=p3(0,0,0);for(int e=0;e<2;e+=1){m=plus_(m,plus_(so_much_of(l.moves[j*k+front+e],share,2048),so_much_of(l.moves[j*k+rear+e],1024-share,2048)));}int own=0;for(int i=0;i<n;i+=1){own+=((l.hard[j*n+i]>>5)*(q[i]>>5))>>20;}t[j]=own-along_(m,push)/8000+l.bias[j]+(along_(l.x[j],turn)>>20)/64;
+        int front=TOES;int rear=HEELS;if(l.hands){front=FINGERS;rear=PALMS;}P3 push=into_(s.f,p3(0,up,side));int k=l.ends.len();for(int j=0;j<n;j+=1){P3 m=p3(0,0,0);for(int e=0;e<2;e+=1){m=adds_(m,adds_(so_much_of(l.moves[j*k+front+e],share,2048),so_much_of(l.moves[j*k+rear+e],1024-share,2048)));}int own=0;for(int i=0;i<n;i+=1){own+=((l.hard[j*n+i]>>5)*(q[i]>>5))>>20;}t[j]=own-along_(m,push)/8000+l.bias[j]+(along_(l.x[j],turn)>>20)/64;
             // nobody lands on locked knees: nearly straight, they are kept soft
             int soft=in_turns_(SOFT_KNEES_*D)-l.q[j];if(l.j[j].angle==KNEE&&soft>0){t[j]=t[j]+((soft*500)>>10);}}}
-    for(int j=0;j<n;j+=1){Drawn_ d=l.j[j];int r=0;if(s.touching){r=m_clamp(l.effort_(j,t[j]),-WHOLE,WHOLE);
+    for(int j=0;j<n;j+=1){Drawn_ d=l.j[j];int r=0;if(s.touching||l.aim.follows){r=m_clamp(l.effort_(j,t[j]),-WHOLE,WHOLE);
             // everything there is, let go only as the leg comes straight
             if(l.aim.dip>0&&l.low>0&&s.us-l.turned>=l.aim.joins[j]){r=WHOLE;if(d.angle!=POINT){int near=in_turns_(5*D);if(d.angle==HIP){near=0;}r=m_clamp((l.q[j]-near)*6+l.v[j]/20,-WHOLE/2,WHOLE);}}}else{r=l.aim.tone*1024;}
         int at_=l.roused[j];int takes=ROUSED_MS;if(m_abs(r)<m_abs(at_)&&(r>=0)==(at_>=0)){takes=EASED_MS;}

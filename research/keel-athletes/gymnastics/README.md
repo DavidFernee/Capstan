@@ -17,6 +17,26 @@ both invented:
 
 ![A man just off the vaulting table](images/man-vault.jpg)
 
+They also train, as gymnasts do on an ordinary day: drop landings, jumps, forward rolls, handstands and a back handspring from
+standing. `lib/training.cap` holds those drills and `programs/drill_checks.cap` measures them.
+
+## What training showed
+
+A somersault that goes wrong can go wrong in a dozen places. A drop off a box has only one: the landing. So the drills came
+first, and each fault was mended where every skill uses it.
+
+- **Landings were folded by a clock.** The plan bent the legs so many degrees in so many milliseconds, whatever they met. Off a
+  box 0.8 m high the stiff feet hit at 25 times body weight after 6 ms, and then the legs folded so fast that the feet left the
+  mat again. Now nobody's plan bends the legs once the feet are down: the pull of the muscles and the push of the mat do
+  (`lib/pushing.cap`).
+- **A muscle that is late makes balance rock.** Muscles take time to rouse. Standing still only worked once the nerve asked for
+  more than was needed until the muscle got there.
+- **The floor and mats were too stiff**, and set by hand. They now give as the sport's own drop tests require (below).
+- **Legs that straighten by plan push harder than anybody can.** The first back handspring left the floor at 5 m/s from a sitting
+  dip, far beyond the same woman's best jump. Take-offs in the drills are now muscle alone. The take-offs of the four skills
+  are still planned, with a charge for asking a joint for more than it holds.
+- **Only hands and feet used to meet the ground.** Knees, seat, back and head do now, or nobody could roll.
+
 ## How it works
 
 `lib/aloft.cap` is the whole of the physics. A gymnast is sixteen solid parts on the shared body's bones. A plan
@@ -25,7 +45,12 @@ both invented:
 - **In the air** the middle of the body falls at 9.81 m/s², and the spin it left the ground with does not change, to the last
   figure. How fast the body turns follows from its shape, so a tuck turns faster and a stretch slower. Dropping one arm and
   raising the other tilts the body, and a tilted somersaulting body twists. Nothing in the code says "twist".
-- **On something**, a hand or foot is pushed back by a spring and a damper, and grips. That push changes speed and spin alike.
+- **On something**, a hand, foot, knee, seat, back or head is pushed back by a spring and a damper, and grips. That push changes
+  speed and spin alike.
+- **Landing, jumping and standing on hands** are done by muscle (`lib/pushing.cap`). Ankles, knees and hips, or wrists, shoulders and
+  hips, speed up by what the muscles pull, what the ground pushes, and what the rest of the body does to them. A muscle pulls
+  less the faster it shortens, half as much again while it is drawn out, and takes time to rouse and to let go. Balance is kept by
+  where under the foot or hand the push goes, never by a hand from outside.
 - **Nobody is stronger than they are.** Each ankle, knee, hip and shoulder holds what the muscle on that person holds
   (`lib/gymnast.cap`). Asked for more, the joint gives, and a landing that is too hard folds them. The limits are sealed: two
   programs in `refused/` try to write a stronger body, and the compiler refuses both. No joint goes faster than
@@ -94,16 +119,18 @@ Turns, landings and joints of all eight are in `programs/skill_checks.cap`.
   shared people, and has been asked for there.
 - She wears a plain one-piece suit to a hand's breadth down the thigh and he a singlet and shorts, all without a design. Both suit and
   bare feet are the swimmers' (`../swimming`).
-- The man's double somersault is landed so deep that he is nearly kneeling. Only hands and feet are pushed back by the ground, so a
-  knee that reached it would go into it.
+- The man's double somersault is landed so deep that he is nearly kneeling.
 - The hall is a plain floor, board, table and mats, out of doors. Bars, beam, rings and pommel horse are not built.
 
 ## What is chosen
 
 Nobody we could read had measured these, so they were set by hand and are not evidence of anything:
 
-- how stiff and how damped the floor, board, table and mats are (`lib/hall.cap`); real equipment is tested by dropping a weight on
-  it, which gives no single stiffness. The floor's was set so that the time on it before a somersault came near the measured;
+- how stiff and how damped the board and the runway are (`lib/hall.cap`). The floor, the landing mats and the table are set so that
+  the weight dropped on them in the federation's own test sinks and springs back as it must: on the floor 69 mm and 290 mm, where
+  the rule is at most 75 mm and 245 to 335 mm;
+- how fast a muscle rouses, 35 ms, and lets go, 50 ms; what the weaker muscles of a joint can do beside the strong ones; how hard the
+  fingers press the floor in a handstand, 32 newton metres each hand; and no time is allowed for a nerve to notice anything;
 - how far each muscle pulls from its joint, and how long its fibres are, round figures for grown people (`lib/gymnast.cap`);
 - how fast an overloaded joint gives (`YIELDS_`), and how quickly somebody stands up from a landing;
 - how the ground gives along itself, a quarter as much as downwards, and how well it grips.
@@ -118,6 +145,8 @@ Nobody we could read had measured these, so they were set by hand and are not ev
 | `lib/hall.cap` | floor, board, table, mats |
 | `lib/gymnast.cap` | the gymnasts, and what their joints can hold |
 | `lib/routine.cap`, `tumbling.cap`, `vaulting.cap` | the skills, and what counts as going wrong |
+| `lib/pushing.cap` | legs and arms that stand on something by the pull of their muscles |
+| `lib/training.cap` | drop landings, jumps, rolls, handstands, back handsprings, and what these two learnt |
 | `lib/practice.cap`, `learnt.cap` | practising, and what these two learnt |
 | `lib/drawn.cap`, `figure.cap` | the shared people dressed for it; a plain wooden figure for looking at movement |
 
@@ -130,6 +159,7 @@ A diver or anybody else in the air can use `lib/aloft.cap` as it is: `going(body
 
 Read in full from PubMed Central:
 
+- drop landings of girl gymnasts from 0.8 m on two mats, [doi 10.1038/s41598-025-26522-y](https://doi.org/10.1038/s41598-025-26522-y);
 - Schärer 2019, run-up speeds, heights and lengths of vaults at the 2016 European Championships, [doi 10.1371/journal.pone.0213310](https://doi.org/10.1371/journal.pone.0213310).
 
 Read through an automatic summary of the paper's page and not the text itself, so check a figure against the paper before using it
@@ -139,17 +169,22 @@ again. Conference papers of the International Society of Biomechanics in Sports:
 - women's double backs, Atlanta, [1618](https://ojs.ub.uni-konstanz.de/cpa/article/view/1618);
 - landing of double backs, ten men, [2936](https://ojs.ub.uni-konstanz.de/cpa/article/view/2936);
 - handspring with one and a half somersaults, Cheetham 1982, [894](https://ojs.ub.uni-konstanz.de/cpa/article/view/894);
-- handspring with a full twist, five men, [5360](https://ojs.ub.uni-konstanz.de/cpa/article/view/5360).
+- handspring with a full twist, five men, [5360](https://ojs.ub.uni-konstanz.de/cpa/article/view/5360);
+- standing back handspring, eight gymnasts, [3237](https://ojs.ub.uni-konstanz.de/cpa/article/view/3237).
+
+And [men's national team jumps, PMC12434408](https://pmc.ncbi.nlm.nih.gov/articles/PMC12434408), read the same way.
 
 Not read in full, only the abstract or an account of it:
 
+- wrists and shoulders in a handstand, Kerwin and Trewartha 2001, [doi 10.1097/00005768-200107000-00016](https://doi.org/10.1097/00005768-200107000-00016);
 - landing of a single back somersault, Wu 2019, [doi 10.7717/peerj.7914](https://doi.org/10.7717/peerj.7914);
 - handspring double somersault vault, Hiley 2015, [doi 10.1016/j.humov.2015.05.006](https://doi.org/10.1016/j.humov.2015.05.006);
 - twisting somersaults, Yeadon 1993, [doi 10.1080/02640419308729987](https://doi.org/10.1080/02640419308729987);
 - weights and inertias of body segments, de Leva 1996, [doi 10.1016/0021-9290(95)00178-6](https://doi.org/10.1016/0021-9290%2895%2900178-6);
 - time on the table, 0.16 to 0.25 s, from a thesis by Jackson, [core.ac.uk](https://core.ac.uk/download/288391044.pdf).
 
-Sizes of the apparatus: International Gymnastics Federation, Apparatus Norms, March 2021. Sizes of grown gymnasts:
+Sizes of the apparatus and its drop tests: International Gymnastics Federation, Apparatus Norms, March 2021, the tests through an
+automatic summary. Sizes of grown gymnasts:
 [PMC5548172](https://pmc.ncbi.nlm.nih.gov/articles/PMC5548172) (women), [PMC6363183](https://pmc.ncbi.nlm.nih.gov/articles/PMC6363183) (men).
 
 The gymnasts are invented. No film was copied, and no real gymnast, club or sponsor is in it.

@@ -10,7 +10,7 @@ export Done drop_landing(Physique b,Limits can,Pad on,int high,int slide,List<in
     Plan p=plan();p.key(0,r);p.key(400,r.both(RAISE,100));p.key(1400,upright());p.key(6000,upright());Going g=going(b,p,l,w.mid,p3(0,-falls_at(high),slide),w.f,p3(0,0,0));can.hold(g);Aim aim=aim_(q[4],q[5],q[6],q[7]);aim.keen=keen;g.by_muscle(can.legs(aim));while(g.us<ms*1000&&!g.fallen()){g.step();}return new Done{g:g,l:new List<Event>(),asked:g.asked,most:g.most};}
 // How far from a good landing that was: how hard, how long in the air again, on locked knees or too deep, over its feet and still at the end, standing.
 export int dropped_ill(Done d,Physique b,int ms){Going g=d.g;if(g.us<ms*1000){return 50000+(ms-g.us/1000)*20;}Peak h=hardest(g,0,400000);int c=m_max(h.newtons*100/(b.weight*981/100)-500,0)*2;int foot=0;for(int e=0;e<4;e+=1){foot+=g.arm_now_(e).z;}c+=m_abs(foot/4)/PER_MM*3+(m_abs(g.v.y)+m_abs(g.v.z))/FINE/PER_MM*3+m_abs(g.f.y.z)/400+m_max(b.tall*56/100-g.c.y/FINE/PER_MM+g.ground(),0)*4;
-    for(int j=0;j<4;j+=1){c+=m_max(d.asked[j]*100/g.can[j]-100,0)*5;}for(int i=10;i<g.shown.len();i+=1){if(g.shown[i].load<50){c+=30;}if(g.shown[i].f.y.y<WHOLE*6/10){c+=4;}}return c+m_max(8*D-least_bent(g,KNEE,0,300000),0)*4+m_max(most_bent(g,KNEE,0,600000)/D-95,0)*30;}
+    for(int j=0;j<4;j+=1){c+=m_max(d.asked[j]*100/g.can[j]-100,0)*5;}for(int i=5;i<g.kept.len();i+=1){c+=m_max(m_abs(g.kept[i].is_.of(POINT)-g.kept[i-5].is_.of(POINT))-17*D,0)*2;}for(int i=10;i<g.shown.len();i+=1){if(g.shown[i].load<50){c+=60;}if(g.shown[i].f.y.y<WHOLE*6/10){c+=4;}}return c+m_max(8*D-least_bent(g,KNEE,0,300000),0)*4+m_max(most_bent(g,KNEE,0,600000)/D-95,0)*30;}
 // The push of the ground against somebody through time, newtons, smoothed as laboratories smooth it: nothing quicker than about 50 times a second is left (a bell curve with a spread of 2.65 ms, which halves the power of 50 Hz). One for every SHOWN_US.
 export List<int> smoothed_load(Going g){List<int> w=new List<int>();w.push(133);w.push(100);w.push(43);w.push(10);w.push(1);List<int> out=new List<int>();for(int k=0;k<g.shown.len();k+=1){int s=0;int n=0;for(int j=-4;j<=4;j+=1){int a=k+j;if(a<0||a>=g.shown.len()){continue;}s+=g.shown[a].load*w[m_abs(j)];n+=w[m_abs(j)];}out.push(s/n);}return out;}
 // The hardest push between two moments, and when. us: since the start.
@@ -34,3 +34,34 @@ export Rolled forward_roll(Physique b,Limits can,Pad on,List<int> q,int ms){List
     Joints push=a.both(KNEE,q[1]).both(HIP,118-q[3]).both(POINT,55).both(ELBOW,q[4]/2).with(CURL,q[9]);Joints tuck=a.both(HIP,q[7]).both(KNEE,q[8]).both(POINT,20).both(ELBOW,20).both(RAISE,80).with(CURL,q[9]).with(NOD,40);Plan p=plan();p.key(0,a);p.key(q[2],push);int t=q[2]+m_max(q[5],40);p.key(t,push.both(ELBOW,q[4]).with(NOD,45));t=m_max(q[6],t+60);p.key(t,tuck);t=m_max(q[10],t+40);p.key(t,tuck.both(RAISE,q[11]).both(ELBOW,0).both(POINT,-15));p.key(t+900,upright());p.key(20000,upright());
     Going g=going(b,p,l,w.mid,p3(0,0,0),w.f,p3(0,0,0));can.hold(g);int crown=0;int stood=0;while(g.us<ms*1000){g.step();if(g.on[CROWN]>=0||g.on[CROWN+1]>=0){crown=m_max(crown,g.load);}if(stood==0&&g.turns.over>4400000&&g.on_feet()){stood=g.us;Aim aim=aim_(500,45,900,200);aim.keen=can.steady();g.by_muscle(can.legs(aim));}if(stood>0&&g.us>stood+500000&&g.fallen()){break;}}
     return new Rolled{d:new Done{g:g,l:new List<Event>(),asked:g.asked,most:g.most},over:g.turns.somersaults(),crown:crown,stood:stood};}
+// ---- back handspring, from standing: sit back until there is no staying up, throw the arms up and back, push; over on to the hands; push from the shoulders and snap the legs down. The push of the legs is all muscle, and so is the landing. Numbers: 0 how far behind their feet they let themselves go, mm; 1 how deep they sit, mm, and 2 how far the trunk comes forward with it; when 3 hips, 4 knees and 5 ankles join in; 6 how far the arms swing back and
+// 7 how long after the push begins they are overhead, ms; in the air 8 how far the hips are arched, 9 the back, 10 the knees left bent; on the hands 11 how long the push from the shoulders takes, 12 where the arms and 13 the hips are after it, 14 the knees; 15 to 22 the landing; 23 to 28 their balance in it.
+export const int HANDSPRING_BACK_NUMBERS=29;
+export List<Stage> flip_stages(Limits can,List<int> q){List<Stage> l=new List<Stage>();Joints s=upright().both(RAISE,95).both(WIDE,12);int t=SINKS_MS*3/4;Plan p=plan();p.key(0,s);p.key(t*3/4,s.both(RAISE,-q[6]));p.key(t,s.both(RAISE,-q[6]));p.key(t+m_max(q[7],90),s.both(RAISE,175).with(CURL,-q[9]/2));p.key(4000,s.both(RAISE,175).with(CURL,-q[9]/2));
+    Aim a=aim_(q[1],q[2],700,100);a.keen=can.steady();l.push(new Stage{when_:AT_ONCE,does:p,by:can.legs(a.leaps(q[1],20,q[3],q[4],q[5]).going_off(-q[0]))});
+    Joints arch=straight().both(HIP,-q[8]).with(CURL,-q[9]).both(KNEE,q[10]).both(RAISE,178).both(WIDE,10).both(WRIST,70);Plan f=plan();f.key(110,arch);f.key(3000,arch);l.push(by_plan_(OFF,f));
+    Joints snap=straight().both(HIP,q[13]).both(KNEE,q[14]).both(RAISE,q[12]).both(WIDE,10).both(WRIST,80);Plan h=plan();h.key(m_max(q[11],60),snap);h.key(3000,snap);l.push(on_arms_(can,h,600));
+    Plan d=plan();make_ready_(d,q,15,90);l.push(by_plan_(OFF,d));l.push(landing_(can,q,15,23));return l;}
+export Done back_handspring(Physique b,Limits can,Pad on,List<int> q,int ms){List<Pad> l=new List<Pad>();l.push(on);Joints s=upright().both(RAISE,95).both(WIDE,12);Placed w=set_down(b,s,TOES,p3(0,on.low*PER_MM,0),84*D);Going g=going(b,plan(),l,w.mid,p3(0,0,0),w.f,p3(0,0,0));can.hold(g);return perform(g,flip_stages(can,q),ms);}
+// ---- what they do in training, by number, after the skills of lib/practice; and the numbers one woman and one man learnt for each.
+export const int DROP_LANDING=4;export const int JUMP=5;export const int ROLL=6;export const int KICK_UP=7;export const int FLIP=8;export const int THINGS=9;
+export string drill_name(int what){if(what==DROP_LANDING){return "drop landing from 0.8 m";}if(what==JUMP){return "jump from standing, hands by the head";}if(what==ROLL){return "forward roll";}if(what==KICK_UP){return "kick up to handstand";}return "back handspring from standing";}
+export List<int> drilled(int what,bool woman){List<int> q=new List<int>();
+    if(what==DROP_LANDING&&woman){six_more_(q,13,23,35,90,212,12);six_more_(q,732,30,11,42,14,45);six_more_(q,6,16,11,0,0,0);}
+    if(what==JUMP&&woman){six_more_(q,204,41,60,20,79,0);}
+    if(what==ROLL&&woman){six_more_(q,18,8,207,1,33,51);six_more_(q,567,124,119,67,881,76);}
+    if(what==KICK_UP&&woman){six_more_(q,22,0,17,366,9,233);six_more_(q,72,64,20,5,12,19);six_more_(q,25,0,0,0,0,0);}
+    if(what==FLIP&&woman){six_more_(q,69,410,26,26,17,26);six_more_(q,39,398,46,16,-8,476);six_more_(q,90,-1,42,23,30,160);six_more_(q,-4,32,138,-25,150,5);six_more_(q,5,7,1,13,32,0);}
+    if(what==DROP_LANDING&&!woman){six_more_(q,2,38,16,86,255,16);six_more_(q,762,42,14,47,7,22);six_more_(q,4,29,5,0,0,0);}
+    if(what==JUMP&&!woman){six_more_(q,161,52,21,19,31,0);}
+    if(what==ROLL&&!woman){six_more_(q,16,-3,126,6,49,21);six_more_(q,680,30,59,56,919,163);}
+    if(what==KICK_UP&&!woman){six_more_(q,25,0,15,419,2,144);six_more_(q,77,38,10,4,23,16);six_more_(q,-1,0,0,0,0,0);}
+    if(what==FLIP&&!woman){six_more_(q,97,451,30,-7,21,20);six_more_(q,38,470,59,22,-24,382);six_more_(q,118,4,28,24,11,178);six_more_(q,1,31,167,-20,187,18);six_more_(q,9,5,19,9,54,0);}
+    return q;}
+// From how high and how fast along; everything else as learnt.
+export Done lands_from(Able p,int high,int slide,int ms){Limits can=limits_of(p);return drop_landing(p.body(),can,landing_mat(),high,slide,drilled(DROP_LANDING,p.body().woman),can.steady(),ms);}
+export Done drill(Able p,int what){Physique b=p.body();Limits can=limits_of(p);List<int> q=drilled(what,b.woman);if(what==DROP_LANDING){return lands_from(p,800,0,2200);}if(what==JUMP){return jump(b,can,sprung_floor(),q[0],q[1],q[2],q[3],q[4],false,3500);}if(what==ROLL){return forward_roll(b,can,sprung_floor(),q,3500).d;}
+    if(what==KICK_UP){return kick_up(b,can,sprung_floor(),q,last_six_(q,7),6000);}return back_handspring(b,can,sprung_floor(),q,3300);}
+List<int> last_six_(List<int> q,int o){List<int> k=new List<int>();for(int i=0;i<6;i+=1){k.push(m_max(q[o+i],0));}return k;}
+// Any of it, skill or drill, as they learnt it.
+export Done done_by(Able p,int what){if(what<SKILLS){return go_at(p,what,learnt(what,p.body().woman));}return drill(p,what);}

@@ -13,10 +13,13 @@ wait $a || bad=1; wait $b || bad=1; wait $c || bad=1
 make_ strip $SKILLED $EASEL lib/shroud/png.cap $FLYING $HALL $WHO $ROUTINES "$G_/lib/figure.cap" "$G_/programs/strip.cap" & a=$!
 make_ gymnasts $DRAWING "$G_/programs/gymnasts.cap" & b=$!
 wait $a || bad=1; wait $b || bad=1
+make_ drill_checks $SKILLED $FLYING $HALL $WHO $ROUTINES $POSSIBLE "$G_/programs/drill_checks.cap" || bad=1
 "$B/flight_checks" > "$B/flight.txt" & a=$!
 "$B/skill_checks" > "$B/skill.txt" & b=$!
+"$B/drill_checks" > "$B/drill.txt" & c=$!
 wait $a || bad=1; cat "$B/flight.txt"
 wait $b || bad=1; cat "$B/skill.txt"
+wait $c || bad=1; cat "$B/drill.txt"
 for f in "$G_"/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
     if said=$(build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$B/refused" $SKILLED $FLYING $HALL $WHO $ROUTINES "$f" 2>&1); then echo "FAIL: accepted: $f"; bad=1
