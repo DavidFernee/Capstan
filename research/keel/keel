@@ -74,8 +74,12 @@ used_by() {
 compile() {      # PROGRAM WHERE-TO
     used=$(used_by "$1"); files=$(files_of_all $used)
     # The compiler reads a file once however often it is named.
-    $COMPILER -o "$2" $files "$1"
+    if ! by_way_of_c $used; then $COMPILER -o "$2" $files "$1"; return; fi
+    # Too large for the native compiler, which takes 250,000 parts of speech and no more. The other compiler makes C of it, and that takes longer.
+    build/capstanc build --strict --release --root . -o "$2.c" $files "$1" && ${CC:-cc} -O2 -std=gnu11 -w -Iruntime "$2.c" -o "$2" -lm && rm -f "$2.c"
 }
+# Whether any of these libraries is too large for the native compiler: its card then says "by: c".
+by_way_of_c() { for library in "$@"; do [ "$(about "$library" by)" != c ] || return 0; done; return 1; }
 
 case "${1:-help}" in
 list)

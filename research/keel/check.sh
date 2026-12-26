@@ -11,6 +11,13 @@ for card in "$K"/libraries/*; do
     name=$(basename "$card")
     for line in says home list guide branch; do grep -q "^$line: ." "$card" || fail "the card of $name has no '$line'"; done
     "$K/keel" list | grep -q "^  $name " || { echo "      $name is on a branch of its own"; continue; }
+    if grep -q '^by: c$' "$card"; then      # its card says that it is too large for the native compiler: that must be so, and all that is wrong with it
+        if files=$("$K/keel" files "$name") && build/capstanc build --strict --release --root . -o "$scratch/nothing.c" $files "$K/examples/nothing.cap" > "$scratch/said" 2>&1
+        then pass "$name builds from its card, by way of C"; else fail "$name does not build from its card"; head -5 "$scratch/said"; fi
+        if build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$scratch/nothing" $files "$K/examples/nothing.cap" > "$scratch/said" 2>&1; then fail "$name now fits the native compiler: take 'by: c' off its card"
+        else grep -q 'exceeds AST-node limit' "$scratch/said" || { fail "$name does not build natively, and not for its size"; head -5 "$scratch/said"; }; fi
+        continue
+    fi
     if files=$("$K/keel" files "$name") && build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$scratch/nothing" $files "$K/examples/nothing.cap" > "$scratch/said" 2>&1
     then pass "$name builds from its card"; else fail "$name does not build from its card"; head -5 "$scratch/said"; fi
 done
