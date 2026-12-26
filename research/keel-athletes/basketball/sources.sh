@@ -8,7 +8,8 @@ MOVES="$BODIES $N/lib/court.cap $N/lib/hoop.cap $N/lib/laws.cap $N/lib/squad.cap
 case "$MOVES" in *lib/sports.cap*) ;; *) MOVES="$MOVES research/keel-athletes/lib/sports.cap research/keel-athletes/football/moves/bare.cap";; esac   # the jump shot is in the athletes' sports, which netball leaves out
 MOVES="$MOVES research/keel-athletes/lib/shuffle.cap"                                          # and going sideways
 SKETCHED="$MOVES research/keel-athletes/football/moves/sketch.cap"
-SET="$MOVES research/keel-athletes/football/match/footing.cap $NET_/lib/play.cap $N/lib/play.cap"
+PLAYING_=""; for f in $MOVES; do case "$f" in */lib/laws.cap|*/lib/borne.cap) ;; *) PLAYING_="$PLAYING_ $f";; esac; done      # without either referee, and with nobody carried by the bones: with them it is more than the compiler takes
+SET="$PLAYING_ research/keel-athletes/football/match/footing.cap $NET_/lib/play.cap $N/lib/play.cap"
 SETTLED="$SET research/keel-athletes/football/moves/sketch.cap"
 S=research/keel-sport; KEEP_=$N; N=research/keel-twin; . "$S/sources.sh"; N=$KEEP_; ARENA="$SPORT research/keel-athletes/tennis/lib/court.cap research/keel-athletes/tennis/venues/rod_laver.cap $N/lib/court.cap $N/venues/arenas.cap"
 CAST="$SET $N/lib/team.cap research/keel-athletes/lib/carry.cap"
