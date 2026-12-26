@@ -28,3 +28,4 @@
   arms, deeper head rails, stern of three rows of upright lights between balustrades, carving, name, lanterns and paler masts and sides.
 - Research prototype (`research/keel-k7/`): *Enterprize* sails to Williamstown in the rain. Four rough days join the fair one, one of them measured (Melbourne
   Cup morning, 2018), with rain, low cloud, wet decks and breaking seas, and the wind decides when her crew shorten sail and douse it (`capstan/heavy.cap`, `lib/weather`, `lib/sails`).
+- Research prototype (`research/keel-k7/`): the crew are made again from the newest of Keel's people, and their eyelashes go with their eyelids.
