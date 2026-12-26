@@ -54,3 +54,6 @@
   Over the seventeen sports moves 23 things that no body can do are asked for, from 50, and 6 are left once a body has done its best with them, from 16.
 - Keel athletes: kicks, marks, headers, bowling and spikes are held up by their own weight. Off the ground it is the middle of the body that falls freely, so the hips shift as the arms swing and the trunk bends; a leg that lands gives until
   it has stopped the fall, and then lifts. A leg passes clear of the one that is stood on. Over the seventeen sports moves 2 things that no body can do are asked for, from 23, and none are left once a body has done its best with them.
+- Keel: the front door for athletes (`research/keel/doors/athletes.cap`) lets a game send somebody anywhere as they go, watching something else, and gives their breath, how tired they are, where their hands are, how two people make
+  room for each other, squads for twenty-three places in a team, and a sport's own drills. Five people sent about for eleven seconds each do one thing no body can.
+- Keel athletes: the gym's squat, lunge, stretches and lifts are there for every sport (`lib/squats.cap`, `lib/stretches.cap`, `training/lifts.cap`).
