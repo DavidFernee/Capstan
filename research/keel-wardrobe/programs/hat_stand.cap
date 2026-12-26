@@ -1,0 +1,94 @@
+// A hat on a plain head, to look at how it is made.     hat_stand KIND TURN HIGH WIDE SAMPLES WOMAN      writes hat.png and says how big it is
+// KIND: 2 to 9, as in lib/hats; TURN: degrees round from the front; HIGH: millimetres the camera stands above it; WOMAN: 1 for a woman's head.
+int upto_(Tainted a, int most) { for (int i = 0; i <= most; i += 1) { if (a == $"{i}") { return i; } } return -1; }
+int main() {
+    List<Tainted> l = args(6, 8, 60);
+    if (l.len() != 6) { return 2; }
+    int kind = upto_(l[0], HATS_ - 1);
+    int turn = upto_(l[1], 359);
+    int high = upto_(l[2], 900);
+    int wide = upto_(l[3], 1600);
+    int n = upto_(l[4], 256);
+    int woman = upto_(l[5], 1);
+    if (kind < CAP || turn < 0 || high < 0 || wide < 64 || n < 1 || woman < 0) { return 2; }
+    Paints p = paints();
+    GarmentSize z = mens(SizeLetter.M);
+    if (woman == 1) { z = womens(SizeLetter.M); }
+    Physique b = standing_in(z);
+    Athlete a = person_for(b, 7, p);
+    a.pose = easy(b);
+    head_only_(a);
+    HatCut c = hat_cut(kind);
+    HatShape w = hat_shape(a, c);
+    int per = PER_MM;
+    int round_ = 0;
+    int over = 0;
+    for (int i = 0; i < 72; i += 1) {
+        round_ += far_apart(w.crown(i * WHOLE_TURN / 72, 0), w.crown((i + 1) * WHOLE_TURN / 72, 0));
+        over += far_apart(w.crown(0, i * 4095 / 72), w.crown(0, (i + 1) * 4095 / 72));
+    }
+    println($"round the edge {round_ / per} mm, from the peak over to the top {over / per} mm, top of the head {(w.reach_(0, 24600) / per) + 20} mm up, of the hat {w.crown(0, 4095).y / per} mm");
+    List<int> rgb = new List<int>(HATS_, 0x1F2A44);
+    rgb[SUN_HAT] = 0xCDBB95;
+    rgb[BUCKET] = 0x4C5743;
+    rgb[FLAT_PEAK] = 0x6B1F33;
+    rgb[SOFT_CAP] = 0x7C8A93;
+    rgb[TRUCKER] = 0xE4E0D6;
+    rgb[FELT_HAT] = 0x6A5646;
+    rgb[BEANIE] = 0x7A3B32;
+    int k = p.kit(new Strip_{style: 0, a: rgb[kind], b: rgb[kind], c: rgb[kind], number: 0, cloth: DRILL});
+    HatCloths m = hat_cloths(k, k, k);
+    if (kind == TRUCKER) {
+        int dark = p.kit(new Strip_{style: 0, a: 0x1E3D34, b: 0, c: 0, number: 0, cloth: DRILL});
+        m = hat_cloths(k, dark, dark);
+        m.back = p.kit(new Strip_{style: 0, a: 0x1E3D34, b: 0, c: 0, number: 0, cloth: 1});
+    }
+    if (kind == FELT_HAT) {
+        int wool = p.kit(new Strip_{style: 0, a: rgb[kind], b: 0, c: 0, number: 0, cloth: WOOLLEN});
+        m = hat_cloths(wool, wool, p.kit(new Strip_{style: 0, a: 0x231C18, b: 0, c: 0, number: 0, cloth: DRILL}));
+    }
+    if (kind == BEANIE) {
+        int knit = p.kit(new Strip_{style: 0, a: rgb[kind], b: 0, c: 0, number: 0, cloth: JUMPER_KNIT});
+        m = hat_cloths(knit, knit, knit);
+    }
+    Carved hat = hat_worn(a, c, m);
+    println($"{hat.pos.len() / 3} corners, {hat.of_.len()} triangles");
+    P3 o = w.put(p3(0, 25 * per, 0));
+    Cast head = a.clay.mould(80, 0, p3(o.x - 5600, o.y - 9000, o.z - 5600), p3(o.x + 5600, o.y + 5600, o.z + 5600));
+    head.f.parts[0] = stock_of(OF_PLAIN, 0x9C8F84, 0, 900);
+    int t = turn * WHOLE_TURN / 360;
+    int far = 1500;
+    P3 from = p3(o.x + ((turn_sine_(t) * far * per) >> 20), o.y + high * per, o.z + ((turn_cosine_(t) * far * per) >> 20));
+    Camera_ e = camera_at(from, o, 165, 0, p);
+    P3 side = one_long(p3(from.z - o.z, 0, o.x - from.x));
+    P3 to = one_long(less(from, o));
+    e.sun = one_long(p3(to.x - side.x * 8 / 10, WHOLE * 9 / 10, to.z - side.z * 8 / 10));
+    // A plain wall, a long way behind.
+    Carved wall = carved();
+    wall.part(OF_PLAIN, 0x9BA3A8, 0);
+    wall.parts[0].extra = 950;
+    P3 back = along_by(o, to, -900 * per);
+    P3 up = across_both(to, one_long(side));
+    for (int i = 0; i < 4; i += 1) {
+        P3 q = along_by(along_by(back, one_long(side), (i % 2 * 2 - 1) * 3000 * per), up, (i / 2 * 2 - 1) * 3000 * per);
+        wall.pos.push(q.x);
+        wall.pos.push(q.y);
+        wall.pos.push(q.z);
+        wall.nor.push(to.x >> 6);
+        wall.nor.push(to.y >> 6);
+        wall.nor.push(to.z >> 6);
+        wall.grain.push(0);
+        wall.grain.push(0);
+        wall.grain.push(0);
+    }
+    wall.face_(0, 0, 1, 2, false);
+    wall.face_(0, 1, 3, 2, false);
+    size_up(wall);
+    e.stand(wall);
+    e.stand(head.f);
+    e.stand(hat);
+    if (let here = host_start_directory("write,create")) {
+        if (png_write(here, "hat.png", e.take(wide, wide * 9 / 10, n))) { return 0; }
+    }
+    return 1;
+}

@@ -1,0 +1,45 @@
+// Keel athletes: recording. A movement written down so that any body can do it, in a file of 81 columns, read, kept to what a body can do and written again. Whoever sends a movement out of these libraries, to a robot, a web page or
+// another program, sends it through here.
+//
+//   Recording r=recording_from(bytes);   Kept_ways k=r.kept_to_a_body(body);   k.says();   r.heading();   r.written(line)          `r` itself is put right
+//
+// The columns are those the ballet uses (/mnt/project-files/dance/README.md; the medical, Benesh, theatre and robot libraries read the same): the time; the hips; the turns of pelvis, chest and head, tenths of a degree in the room; the ways of nine parts a side,
+// thousandths; the fingers; where each foot is down; which knees are down. Hips, fingers and feet are given back as they came. A turn or a way that no body could have is put right, and so are the moments round it, so that nothing jumps.
+export const int COLUMNS=81;const int TURNS_AT_=4;const int WAYS_AT_=13;
+export struct Recording { int rate;int stature;int leg;List<int> n;
+    int lines(){return self.n.len()/COLUMNS;}
+    Stance stance(int i){Stance p=standing_pose();int o=i*COLUMNS;for(int k=0;k<3;k+=1){p.finely(k,self.n[o+TURNS_AT_+k*3]*64/10,self.n[o+TURNS_AT_+k*3+1]*64/10,self.n[o+TURNS_AT_+k*3+2]*64/10);}
+        for(int s=0;s<2;s+=1){for(int k=0;k<9;k+=1){if(k==7){continue;}int c=o+WAYS_AT_+s*27+k*3;p.way_(s,k,self.n[c],self.n[c+1],self.n[c+2]);}int f=o+67+s*3;p.fingers(s,self.n[f],self.n[f+1],self.n[f+2]);p.n[76+s]=bent_up_(p,s,one_long(p3(self.n[o+WAYS_AT_+s*27+21]*1000,self.n[o+WAYS_AT_+s*27+22]*1000,self.n[o+WAYS_AT_+s*27+23]*1000)));}return p;}
+    // Only what differs from how it was asked is written over, so that what was right stays to the last figure.
+    void puts(int i,Stance was,Stance now){int o=i*COLUMNS;for(int k=0;k<9;k+=1){if(was.fine(k)!=now.fine(k)){self.n[o+TURNS_AT_+k]=rounded_(now.fine(k)*10,64);}}
+        for(int s=0;s<2;s+=1){for(int k=0;k<9;k+=1){if(k==7||far_apart(was.w(s,k),now.w(s,k))<1){continue;}int c=o+WAYS_AT_+s*27+k*3;P3 v=one_long(now.w(s,k));P3 toes=p3(self.n[c+3]*1000,self.n[c+4]*1000,self.n[c+5]*1000);if(k==6){toes=carried_round_(one_long(toes),one_long(was.w(s,6)),v);}self.n[c]=rounded_(v.x*1000,WHOLE);self.n[c+1]=rounded_(v.y*1000,WHOLE);self.n[c+2]=rounded_(v.z*1000,WHOLE);if(k==6){self.n[c+3]=rounded_(toes.x*1000,WHOLE);self.n[c+4]=rounded_(toes.y*1000,WHOLE);self.n[c+5]=rounded_(toes.z*1000,WHOLE);}}}}
+    // In rounds: what each moment has to give is found, evened over the moments round it, and asked again, until what is left is nothing anybody would see. Then every moment is put right by itself, which leaves nothing at all.
+    Kept_ways kept_to_a_body(Physique b){int m=self.lines();Kept_ways k=new Kept_ways{lines:m,wrong:0,most:0,left:0,joints:new List<int>(JOINTS_SEEN,0),inside:0,deepest:0,at:0};List<Stance> asked=new List<Stance>();List<Stance> now=new List<Stance>();List<bool> look=new List<bool>();List<int> given=new List<int>(m*GIVES_WAYS_,0);
+        for(int i=0;i<m;i+=1){Stance p=self.stance(i);asked.push(p);now.push(stance_between(p,p,0,1));look.push(true);k.seen(b,p,i);}
+        for(int round=0;round<ROUNDS_;round+=1){List<int> more=new List<int>(m*GIVES_WAYS_,0);bool any=false;
+            for(int i=0;i<m;i+=1){if(!look[i]){continue;}look[i]=false;if(is_a_body_(b,now[i])){continue;}Stance q=nearest_doable(b,now[i]);for(int c=0;c<GIVES_WAYS_;c+=1){int by=part_of_(q,c)-part_of_(now[i],c);if(c<3&&m_abs(by)>180*64){by=turn_towards_(0,by,24);}if(m_abs(by)>GIVES_LEAST_){more[i*GIVES_WAYS_+c]=by;any=true;}}}
+            if(!any){break;}
+            for(int i=0;i<m;i+=1){bool moved=false;for(int c=0;c<GIVES_WAYS_;c+=1){int sum=0;int all_=0;for(int e=-SPREAD_;e<=SPREAD_;e+=1){int at_=i+e;if(at_<0||at_>=m){continue;}int by=more[at_*GIVES_WAYS_+c];if(by==0){continue;}int u=1024-e*e*1024/((SPREAD_+1)*(SPREAD_+1));int w=u*u/1024;sum+=by*w;all_+=w;}int most=sum/m_max(all_,SPREAD_*150);if(most!=0){given[i*GIVES_WAYS_+c]=given[i*GIVES_WAYS_+c]+most;moved=true;}}look[i]=moved;}
+            for(int i=0;i<m;i+=1){if(!look[i]){continue;}now[i]=given_way_(asked[i],given,i);}}
+        List<Stance> last=new List<Stance>();for(int i=0;i<m;i+=1){Stance q=now[i];if(!is_a_body_(b,q)){q=nearest_doable(b,q);k.left+=1;}last.push(q);self.puts(i,asked[i],q);k.moved(asked[i],q,i);}return k;}
+    // One line of the file, as text.
+    string written(int i){string o=$"{self.n[i*COLUMNS]}";for(int k=1;k<COLUMNS;k+=1){o+=$" {self.n[i*COLUMNS+k]}";}return o;}
+    string heading(){return $"rate {self.rate} stature {self.stature} leg {self.leg}";}
+}
+int rounded_(int v,int d){if(v<0){return -((d/2-v)/d);}return (v+d/2)/d;}
+// How far up the toes are bent from the foot, 64ths of a degree.
+int bent_up_(Stance p,int s,P3 toes){P3 foot=one_long(p.w(s,6));int by=degrees_apart_(foot,toes);if(dot_(toes,less_(one_long(p.w(s,5))))<dot_(foot,less_(one_long(p.w(s,5))))){by=-by;}return by*64;}
+const int ROUNDS_=120;const int SPREAD_=24;const int GIVES_WAYS_=51;const int GIVES_LEAST_=6;    // lines to either side that share what one has to give: half a second at 50 a second, since somebody who has to go round something starts before they get there; 51: three turns of the chest, and eight ways a side of three
+int part_of_(Stance p,int c){if(c<3){return p.fine(3+c);}int e=c-3;int s=e/24;int w=(e%24)/3;if(w==7){w=8;}return p.n[12+s*27+w*3+e%3];}
+Stance given_way_(Stance asked,List<int> given,int i){Stance p=stance_between(asked,asked,0,1);int o=i*GIVES_WAYS_;p.finely(1,asked.fine(3)+given[o],asked.fine(4)+given[o+1],asked.fine(5)+given[o+2]);for(int s=0;s<2;s+=1){for(int w=0;w<8;w+=1){int k=w;if(w==7){k=8;}int c=o+3+s*24+w*3;if(given[c]==0&&given[c+1]==0&&given[c+2]==0){continue;}P3 v=asked.w(s,k);p.way_(s,k,v.x+given[c],v.y+given[c+1],v.z+given[c+2]);}}return p;}
+bool is_a_body_(Physique b,Stance p){Rig r=boned(b,p);if(inside_itself(b,r)>9){return false;}List<int> j=joint_angles_of(r);for(int i=0;i<JOINTS_SEEN;i+=1){if(j[i]>most_for(b,i)+1||j[i]<least_for(b,i)-1){return false;}}return true;}
+// What had to be put right in one.
+export struct Kept_ways { int lines;int wrong;int most;int left;List<int> joints;int inside;int deepest;int at;      // wrong: lines no body could have been in; joints: how many for each joint; inside: how many with an arm or a leg in its owner, and the deepest, mm; most: the most a part was turned, degrees; left: lines that the rounds did not settle and that were put right by themselves, which can show as a jump
+    void seen(Physique b,Stance p,int i){Rig r=boned(b,p);bool out=false;int in_=inside_itself(b,r);if(in_>9){self.inside+=1;out=true;if(in_>self.deepest){self.deepest=in_;self.at=i;}}List<int> j=joint_angles_of(r);for(int k=0;k<JOINTS_SEEN;k+=1){if(j[k]>most_for(b,k)+1||j[k]<least_for(b,k)-1){self.joints[k]=self.joints[k]+1;out=true;}}if(out){self.wrong+=1;}}
+    void moved(Stance a,Stance c,int i){if(i<0){return;}for(int s=0;s<2;s+=1){for(int k=0;k<7;k+=1){if(k==3){continue;}self.most=m_max(self.most,degrees_apart_(one_long(a.w(s,k)),one_long(c.w(s,k))));}}}
+    string says(){string o=$"{self.wrong} of {self.lines} moments were not what a body can do: {self.inside} with a limb in its owner, the deepest {self.deepest} mm at line {self.at}";for(int k=0;k<JOINTS_SEEN;k+=1){if(self.joints[k]>0){o+=$"; {JOINT_NAMES[k]} too far in {self.joints[k]}";}}return o+$". Put right, by {self.most} degrees at most";}
+}
+export Recording recording_from(Tainted bytes){Recording r=new Recording{rate:50,stature:0,leg:0,n:new List<int>()};int i=0;int n=bytes.len();List<int> row=new List<int>();int line=0;
+    while(i<n){int c=bytes.at(i);if(c==35){while(i<n&&bytes.at(i)!=10){i+=1;}continue;}if(c==10){if(line==0&&row.len()==3){r.rate=m_clamp(row[0],1,1000);r.stature=row[1];r.leg=row[2];}else if(row.len()==COLUMNS){for(int k=0;k<COLUMNS;k+=1){r.n.push(row[k]);}}row.clear();line+=1;i+=1;continue;}
+        if(line==0&&(c<48||c>57)){i+=1;continue;}if(c==32||c==13||c==9){i+=1;continue;}bool under=c==45;if(under){i+=1;}int v=0;int digits=0;while(i<n&&bytes.at(i)>=48&&bytes.at(i)<58&&digits<9){v=v*10+bytes.at(i)-48;i+=1;digits+=1;}if(digits==0){break;}if(under){v=-v;}row.push(v);}
+    return r;}

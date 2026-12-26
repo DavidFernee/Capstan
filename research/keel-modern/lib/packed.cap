@@ -1,6 +1,7 @@
-// Keel modern: packed. An outfit written down, for a program that has no room to make one: each garment once, in the rest pose of research/keel-athletes/lib/borne.cap, its corners following the same 64 bones.
+// Keel modern: packed. An outfit written down, for a program that has no room to make one: each garment once, in the rest pose of research/keel-athletes/lib/borne.cap, its corners following the same bones.
 //
 //   Folded_ l=folded(a,o,paints,20000);     made for that body, with so many corners at most
+//                                           WHOLE_OUTFIT or more: nothing given up, for whoever lays a picture of the folds on a light shape (more than lib/unpacked will read)
 //   send_outfit(out,l);                     and written; lib/unpacked reads it
 //
 // THE FILE. The least byte comes first. "KWN1"; a byte, 1 if some of it takes the seat's colours; then one shape, laid out as the crowd's own are (crowd/lib/flock): how many corners and how many triangles, four bytes each; the
@@ -9,11 +10,12 @@
 export struct Folded_ { bool team;List<int> pos;List<int> nor;List<int> ink;List<int> kind;List<int> bone;List<int> share;List<int> tri;
     int corners(){return self.kind.len();} }
 export Folded_ empty_drawer(){return new Folded_{team:false,pos:new List<int>(),nor:new List<int>(),ink:new List<int>(),kind:new List<int>(),bone:new List<int>(),share:new List<int>(),tri:new List<int>()};}
+export const int WHOLE_OUTFIT=100000;
 const int BLACK_=0;const int TEAM_ONE=0xFFFFFF;
 // One garment with its colours worked out, and fewer corners: those in one cube `cell` wide, turned the same way and of one kind, become one.
 struct Bit_ { Carved f;List<int> ink;List<int> kind;List<int> limb;List<int> part;List<int> like;int foot; }       // foot: how wide a patch of the pattern each corner has its colour from; limb: 0 the body, 1 and 2 the sleeves, left and right, 3 and 4 the legs; part: of f.parts, which each corner is; like: the corner whose bones it follows, 5 a button
 // The colour, the part of the garment and the kind of one corner more.
-void tinted_(Paints p,Look_ k,Bit_ w,int i,bool team){Carved f=w.f;Stock_ s=f.parts[w.part[i]];int side=0;if(f.pos[i*3]<0){side=1;}int at_=0;if(s.extra<1900||s.extra>=2400){int on=piece_at(p.kits[s.which],s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2]);if(on==1){at_=1+side;}if(on==2){at_=3+side;}if(on==3&&m_abs(f.pos[i*3])>330*PER_MM){at_=1+side;}}else{at_=5;}w.limb.push(at_);k.sheen=0;k.through=0;k.bump=0;
+void tinted_(Paints p,Look_ k,Bit_ w,int i,bool team){Carved f=w.f;Stock_ s=f.parts[w.part[i]];int side=0;if(f.pos[i*3]<0){side=1;}int at_=0;if(s.matter!=OF_CLOTH){at_=0;}else if(s.extra<1900||s.extra>=2400){int on=piece_at(p.kits[s.which],s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2]);if(on==1){at_=1+side;}if(on==2){at_=3+side;}if(on==3&&m_abs(f.pos[i*3])>330*PER_MM){at_=1+side;}}else{at_=5;}w.limb.push(at_);k.sheen=0;k.through=0;k.bump=0;
     seen_as(p,k,s,f.grain[i*3],f.grain[i*3+1],f.grain[i*3+2],f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2],f.pos[i*3],f.pos[i*3+1],f.pos[i*3+2],w.foot,true);
     if(team){int q=2;if(k.r>1200){q=1;}w.kind.push(q);w.ink.push(0);}else{w.kind.push(0);w.ink.push(m_clamp(k.r/4,0,1023)|(m_clamp(k.g/4,0,1023)<<10)|(m_clamp(k.b/4,0,1023)<<20));}}
 // Colour is kept only at corners, and the cloth's are up to a centimetre apart: too few for the edge of a stripe or a print. Any side longer than FINE_LINE_ whose two ends differ is cut in half, and again, and the new corner looked up in the pattern.
@@ -87,7 +89,7 @@ export void evened_out_(List<int> tri,List<int> bone,List<int> share,int n,List<
 export List<bool> beneath_arms(Rig r,List<int> pos){List<bool> l=new List<bool>();for(int v=0;v+2<pos.len();v+=3){P3 at_=p3(pos[v],pos[v+1],pos[v+2]);bool near=false;for(int e=0;e<2;e+=1){P3 u=r.upper[e].o;if(far_apart(at_,p3(u.x,u.y-240*PER_MM,u.z))<190*PER_MM){near=true;}}l.push(near);}return l;}
 // Everything over the skin, for a body in its rest pose. a: from athlete() or anyone(), not yet entered; its own clothes are left out.
 export Folded_ folded(Athlete a,Outfit o,Paints p,int most){
-    Physique b=a.b;a.pose=rest_pose();Outfit w=o;dress(a,o,p);Rig r=rigged(b,a.pose);a.rig=r;lay_fingers(b,r);Clay q=body_clay(b,r);a.clay=q;a.face=headed(q,b,r,a.l,a.mane_());Felt f=under_them(b,r);Folded_ out=empty_drawer();out.team=o.team;
+    Physique b=a.b;a.pose=rest_pose();a.few=2;Outfit w=o;dress(a,o,p);Rig r=rigged(b,a.pose);a.rig=r;lay_fingers(b,r);Clay q=body_clay(b,r);a.clay=q;a.face=headed(q,b,r,a.l,a.mane_());Felt f=under_them(b,r);Folded_ out=empty_drawer();out.team=o.team;
     List<Carved> l=new List<Carved>();List<int> what=new List<int>();bool skirt=o.skirted&&o.skirt.kind==Kind.Skirt;Carved low=a.worn[0].sewn(a.bottoms,false,f,none,false);Carved top=a.worn[1].sewn(a.top,true,f,none,false);if(!skirt){top=a.worn[1].sewn(a.top,true,f,glade(low),false);}
     bool top_team=o.team&&o.scarf<0&&o.hat<0;if(o.outer!=NOTHING_OVER){top=under_jacket(o,top,b);}
     // Only what the team's colours go on is dyed black and white, to see which of the two a place is.
@@ -95,11 +97,12 @@ export Folded_ folded(Athlete a,Outfit o,Paints p,int most){
     l.push(below_top_of(o,low));what.push(0);if(skirt){what[0]=3;}l.push(top);what.push(1);if(o.skirted&&!skirt){what[1]=3;}List<Carved> more=over_it(a,w,p,f);for(int i=0;i<more.len();i+=1){l.push(more[i]);int e=more[i].parts[0].extra;int k=2;if(e==2400){k=4;}if(e==2500){k=5;}if(e==GLASSES){k=6;}if(e==AT_HIP){k=7;}if(e==ON_BACK){k=8;}what.push(k);if((k==4||k==5)&&o.team&&o.hat<CAP){Strip_ s=p.kits[more[i].parts[0].which];s.a=TEAM_ONE;s.b=BLACK_;s.c=TEAM_ONE;}}
     List<Bit_> bits=new List<Bit_>();for(int i=0;i<l.len();i+=1){bits.push(coloured_(p,l[i],(i==1&&top_team)||((what[i]==4||what[i]==5)&&o.team&&o.hat<CAP)));}
     // Corners go where they are least missed (lib/ease): by up to half a millimetre at first, and by more only if there are still too many.
-    List<Easing> eased=new List<Easing>();List<Rolls_> rolls=new List<Rolls_>();for(int i=0;i<bits.len();i+=1){Bit_ g=bits[i];List<int> tag=new List<int>();bool shows=(i==1&&top_team)||((what[i]==4||what[i]==5)&&o.team&&o.hat<CAP);Rolls_ roll=without_rolls_(g);rolls.push(roll);List<int> cloth=finer_(p,g,roll.cloth,shows);for(int v=0;v<g.kind.len();v+=1){tag.push(g.kind[v]);}Easing one=easing(g.f.pos,g.f.nor,g.ink,tag,cloth);one.even(10);eased.push(one);}
-    int by=PER_MM/2;while(true){int n=0;for(int i=0;i<eased.len();i+=1){eased[i].ease(by,45*PER_MM,0);n+=eased[i].corners();}if(n<=most||by>12*PER_MM){break;}by=by*3/2;}for(int i=0;i<bits.len();i+=1){bits[i]=kept_of_(bits[i],eased[i],rolls[i]);}
+    if(most>=WHOLE_OUTFIT){for(int i=0;i<bits.len();i+=1){for(int v=0;v<bits[i].kind.len();v+=1){bits[i].like.push(v);}}}else{
+        List<Easing> eased=new List<Easing>();List<Rolls_> rolls=new List<Rolls_>();for(int i=0;i<bits.len();i+=1){Bit_ g=bits[i];List<int> tag=new List<int>();bool shows=(i==1&&top_team)||((what[i]==4||what[i]==5)&&o.team&&o.hat<CAP);Rolls_ roll=without_rolls_(g);rolls.push(roll);List<int> cloth=finer_(p,g,roll.cloth,shows);for(int v=0;v<g.kind.len();v+=1){tag.push(g.kind[v]);}Easing one=easing(g.f.pos,g.f.nor,g.ink,tag,cloth);one.even(10);eased.push(one);}
+        int by=PER_MM/2;while(true){int n=0;for(int i=0;i<eased.len();i+=1){eased[i].ease(by,45*PER_MM,0);n+=eased[i].corners();}if(n<=most||by>12*PER_MM){break;}by=by*3/2;}for(int i=0;i<bits.len();i+=1){bits[i]=kept_of_(bits[i],eased[i],rolls[i]);}}
     Sharer sh=sharer(b,r);
     for(int i=0;i<bits.len();i+=1){Bit_ g=bits[i];int base=out.corners();sh.cloth=true;sh.bone=new List<int>();sh.share=new List<int>();List<int> bone=sh.bone;List<int> share=sh.share;
-        for(int v=0;v<g.kind.len();v+=1){P3 at_=p3(g.f.pos[v*3],g.f.pos[v*3+1],g.f.pos[v*3+2]);if(what[i]==3){at_=lying_closer_(b,r,at_);g.f.pos[v*3]=at_.x;g.f.pos[v*3+1]=at_.y;g.f.pos[v*3+2]=at_.z;}if(what[i]>=5){int on=OF_HEAD_;if(what[i]==7){on=0;}if(what[i]==8){on=2;}for(int e=0;e<4;e+=1){bone.push(on);share.push(0);}share[v*4]=1024;}else if(what[i]==3&&r.pelvis.back(at_).y<70*PER_MM){over_the_lap_(b,r,at_,bone,share);}else{sh.of(within_sleeve_(r,at_,g.limb[v]));}
+        for(int v=0;v<g.kind.len();v+=1){P3 at_=p3(g.f.pos[v*3],g.f.pos[v*3+1],g.f.pos[v*3+2]);bool sleeve=g.limb[v]==1||g.limb[v]==2;if(what[i]==3&&!sleeve){at_=lying_closer_(b,r,at_);g.f.pos[v*3]=at_.x;g.f.pos[v*3+1]=at_.y;g.f.pos[v*3+2]=at_.z;}if(what[i]>=5){int on=OF_HEAD_;if(what[i]==7){on=0;}if(what[i]==8){on=2;}for(int e=0;e<4;e+=1){bone.push(on);share.push(0);}share[v*4]=1024;}else if(what[i]==3&&!sleeve&&r.pelvis.back(at_).y<70*PER_MM){over_the_lap_(b,r,at_,bone,share);}else{sh.of(within_sleeve_(r,at_,g.limb[v]));}
             for(int c=0;c<3;c+=1){out.pos.push(g.f.pos[v*3+c]);out.nor.push(g.f.nor[v*3+c]);}out.ink.push(g.ink[v]);out.kind.push(g.kind[v]);
         // Collars and scarves lie on the shoulders and stay there when the head turns.
             for(int e=0;e<4;e+=1){int k=bone[v*4+e];if(k>2&&k<FIRST_SIDE&&what[i]<5){bone[v*4+e]=2;}}}
