@@ -35,7 +35,7 @@ make_ doing_checks $SKILLED "$N/training/programs/doing_checks.cap"
 wait $half || bad=1; cat "$N/build/doing_0.txt"
 make_ squad_checks $(hairless "viewing outline scenes anyone likeness crowd feeling oval touch borne") $TRAINING "$N/training/programs/squad_checks.cap"; "$N/build/squad_checks" || bad=1
 make_ holding_checks $MOVING "$N/holding/programs/holding_checks.cap"; "$N/build/holding_checks" || bad=1
-make_ body_checks $DRESSED "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
+make_ body_checks $STILLS "$N/programs/body_checks.cap"; "$N/build/body_checks" || bad=1
 make_ shape_checks $BODIES "$N/lib/touch.cap" "$N/programs/shape_checks.cap"; "$N/build/shape_checks" || bad=1
 make_ borne_checks $(without "likeness anyone outline tape viewing scenes feeling crowd oval png gait holding three sports") "$N/programs/borne_checks.cap"; "$N/build/borne_checks" || bad=1
 make_ shorts_checks $(hairless "likeness anyone outline tape viewing scenes touch feeling crowd oval png") "$N/programs/shorts_checks.cap"; "$N/build/shorts_checks" || bad=1
@@ -43,23 +43,28 @@ make_ fat_checks $BODIES "$N/programs/fat_checks.cap"; "$N/build/fat_checks" || 
 make_ layer_checks $BODIES $LAYERS "$N/programs/layer_checks.cap"; for i in 0 1 2 3 4; do "$N/build/layer_checks" $i > "$N/build/layer_$i.txt" || bad=1; cat "$N/build/layer_$i.txt"; done
 make_ brawn_checks $SKILLED $BRAWN "$N/programs/brawn_checks.cap"; "$N/build/brawn_checks" || bad=1
 make_ build_checks $BODIES "$N/programs/build_checks.cap"; "$N/build/build_checks" || bad=1
+make_ cloth_checks $(without "likeness anyone outline tape viewing scenes touch feeling crowd oval gait holding three sports") "$N/programs/cloth_checks.cap"
+"$N/build/cloth_checks" man > "$N/build/cloth_man.txt" & man=$!
+"$N/build/cloth_checks" woman > "$N/build/cloth_woman.txt" & woman=$!
+"$N/build/cloth_checks" rules || bad=1
+wait $man || bad=1; wait $woman || bad=1; cat "$N/build/cloth_man.txt" "$N/build/cloth_woman.txt"
 make_ swell_checks $(without "likeness anyone outline tape viewing scenes touch feeling crowd oval png gait holding three sports") "$N/programs/swell_checks.cap"; "$N/build/swell_checks" || bad=1
-make_ breath_checks $DRESSED "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
+make_ breath_checks $(without "touch feeling crowd gait outline holding three sports scenes likeness anyone viewing") "$N/programs/breath_checks.cap"; "$N/build/breath_checks" || bad=1
 make_ lung_checks $AIR "$N/programs/lung_checks.cap"; "$N/build/lung_checks" || bad=1
 make_ carried $DRESSED "$N/programs/carried.cap"
 make_ borne_fit $(without "likeness anyone outline tape viewing scenes feeling crowd oval png gait holding three sports") "$N/programs/borne_fit.cap"
 make_ minding $BODIES $EASEL "$N/programs/minding.cap"
 make_ chins $BODIES $EASEL "$N/programs/chins.cap"
-make_ sheet $DRESSED $EASEL "$N/programs/sheet.cap"
+make_ sheet $STILLS $EASEL "$N/programs/sheet.cap"
 make_ peeled $PEELED "$N/programs/peeled.cap"
-make_ layered $DRESSED $LAYERS "$N/programs/layered.cap"
+make_ layered $STILLS $LAYERS "$N/programs/layered.cap"
 make_ jog $BODIES $EASEL "$N/programs/jog.cap"
 make_ turns $BODIES "$N/programs/turns.cap"
-make_ glance $DRESSED "$N/programs/glance.cap"
+make_ glance $STILLS "$N/programs/glance.cap"
 make_ faces $BODIES "$N/lib/scalp.cap" "$N/programs/faces.cap"
 make_ crowd $BODIES "$N/programs/crowd.cap"
-make_ people $DRESSED "$N/programs/people.cap"
-make_ play $DRESSED "$N/programs/play.cap"
+make_ people $STILLS "$N/programs/people.cap"
+make_ play $STILLS "$N/programs/play.cap"
 make_ match $MATCHES "$N/programs/match.cap"
 for f in "$N"/refused/*.cap "$N"/training/refused/*.cap; do
     want=$(sed -n '1s|^// REFUSED: ||p' "$f")
