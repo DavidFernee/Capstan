@@ -203,7 +203,9 @@ static int64_t *cap_box_int(int64_t v) {
    variables, fields, arguments and results like any scalar, with no allocation. `none`
    is has == false, and its value is always 0. A bool? keeps 0 or 1 in v. The only way to
    reach v is `if (let x = ...)`, which the compiler emits as a test of has. */
-typedef struct CapOptI { int64_t v; bool has; } CapOptI;
+/* `has` is a whole word, so that no padding carries what lay on the stack into an object: into the heap of
+   another actor, by way of a message. */
+typedef struct CapOptI { int64_t v; int64_t has; } CapOptI;
 #define CAP_OPT_NONE ((CapOptI){0, false})
 static inline CapOptI cap_opt_some(int64_t v) { CapOptI o; o.v = v; o.has = true; return o; }
 /* A boxed optional (NULL for none) read at once into the unboxed form. */

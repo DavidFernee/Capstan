@@ -33,7 +33,9 @@ void expect(Tally t, bool ok, int which) {
 }
 
 // Each step of Main's work runs in a behaviour of its own, after the answer to the one before.
-actor struct Main limits { replies: 1, heap: 1 << 20 } {
+// Its heap has room for several of the texts it is done with: the C compiler may leave their addresses on the
+// stack, and the collector then keeps them.
+actor struct Main limits { replies: 1, heap: 1 << 21 } {
     Budget budget;
     Link<Small>? small;
     Link<Other>? other;
@@ -248,14 +250,14 @@ actor struct Main limits { replies: 1, heap: 1 << 20 } {
         }
         self.small = none;
         if (let o = self.other) { o.release(); }
-        self.other = start_other(self.budget.take(1, 1 << 23, 1), "big");
+        self.other = start_other(self.budget.take(1, 1 << 25, 1), "big");
         self.ask_too_much();
     }
 
     void ask_too_much() {
         if (let o = self.other) {
             if (let c = o.credit()) {
-                match (c.fill(reply_to(got), 200000)) {
+                match (c.fill(reply_to(got), 400000)) {
                     case Sent {}
                     case Refused(credit, kept, _why) {
                         credit.give_back();

@@ -75,3 +75,5 @@
 - Text that input chooses, between actors: a behaviour counts as repeated code that input chose, because input can
   decide which message comes next and when. Fixed text that an encoder would change cannot be added to a text there.
 - `Bytes` may be sent between actors, and an actor may read and build `Bytes`; they counted as waiting before.
+- The unused bytes of an optional number no longer carry what lay on the stack, which a message could copy into the
+  heap of another actor. No program could read them.

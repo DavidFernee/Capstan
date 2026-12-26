@@ -5,7 +5,8 @@
    scheduler seeds, and with a collection forced at every allocation and both heap checks on. The line
    `// run: STATUS [TEXT]` gives the exit status and text the error must contain, `// stdin: TEXT`
    standard input, which `open` leaves open and empty, and `// leaves: FILE...` what is then in the directory
-   it ran in, where nothing was.
+   it ran in, where nothing was. Then, for one worker and with those collections, as the C compiler makes it
+   without optimising and with the most (OTHER_WAYS): what is left on the stack differs, and must not matter.
 2. The same seed gives the same trace; and not every seed gives the same one. programs with timers
    and input notice each runtime broken for them (OUTSIDE_MUTANTS).
 3. The threads for files are looked at by ThreadSanitizer, and left out (THREAD_WAYS).
@@ -29,6 +30,7 @@ STDLIB = os.path.join(ROOT, "lib", "std")
 CC = os.environ.get("CC", os.path.join(ROOT, "tools", "capstan-cc"))
 HOST_CC = os.environ.get("HOST_CC", "cc")
 FLAGS = ["-O2", "-std=gnu11", "-w", "-I" + os.path.join(ROOT, "runtime")]
+OTHER_WAYS = ("-O0", "-O3")
 SEEDS = range(1, 9)
 VERIFY = {"CAPSTAN_SCHED_VERIFY": "1"}
 STRESS = {"CAPSTAN_GC_STRESS": "1", "CAPSTAN_GC_GEN_VERIFY": "1"}
@@ -353,6 +355,24 @@ def run_against(replay, include, tmp, name):
     return status, text
 
 
+def check_ways(compiler, path, tmp):
+    name = os.path.basename(path)[:-4]
+    failures = []
+    for way in OTHER_WAYS if name not in FULL else ():
+        exe = os.path.join(tmp, name + way)
+        status, text = run([compiler, "build", "--stdlib", STDLIB, path, "-o", exe + ".c"])
+        if status == 0:
+            status, text = run([CC, *FLAGS, way, exe + ".c", "-o", exe])
+        if status:
+            failures.append(f"{name} {way}: does not build\n{text}")
+            continue
+        want, words = expected(path)
+        status, text, left = run_with([exe], {**VERIFY, **STRESS, "CAPSTAN_WORKERS": "1"}, standard_input(path))
+        if status != want or words not in text or left != leaves(path):
+            failures.append(f"{name} {way}: status {status}, expected {want}, and leaves {left}\n{text}")
+    return failures
+
+
 def main():
     compiler = sys.argv[1]
     programs = sorted(glob.glob(os.path.join(HERE, "run_*.cap")))
@@ -361,6 +381,7 @@ def main():
             machine = pool.submit(check_machine, compiler, tmp)
             outside = pool.submit(check_outside, compiler, tmp)
             failures = [f for found in pool.map(lambda p: check_program(compiler, p, tmp), programs) for f in found]
+            failures += [f for found in pool.map(lambda p: check_ways(compiler, p, tmp), programs) for f in found]
             failures += check_threads(compiler, tmp, pool)
             different, compared = machine.result()
         failures += different + outside.result()
