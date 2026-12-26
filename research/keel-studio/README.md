@@ -43,7 +43,7 @@ They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two
 | What | Found |
 |---|---|
 | Notes of the minuet struck by the simulated hands | 98 of 99, and no wrong key |
-| A foot on the floor, how far it is off it or in it, all five dancers | 1.2 mm off at most, none in |
+| A foot on the floor, how far it is off it or in it, all five dancers | 0.3 mm off at most, none in |
 | Wrist, knee and ankle, shake faster than 5 a second | under 1 mm |
 | The most sudden change of speed of any joint | 23 m/s², an ankle as a leg unfolds |
 | The working arm, how near either leg | 84 mm clear |
@@ -58,5 +58,6 @@ They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two
 - With both arms forward the pianist's muscle from neck to shoulder bunches into a hump, and the jersey breaks over it. It is the shared body's; the film's
   second shot looks at the hands.
 - A leotard is pinched into a point at the hip when a leg goes much above it, so nobody lifts a leg that high.
-- Nobody teaches the class yet: a teacher should name each step, at the barre and then on the floor.
+- The teacher (`lib/teacher.cap`, `draft.sh lesson`) is only begun: she walks along the barre with the feet of `keel-athletes/lib/footwork.cap`, marks an arm with the
+  class and names each step a beat and a half before it, but she is not in the film, has no voice, and her mouth opens badly at the middle of the lips.
 - The knee of a leg held high is a little too square under tights.
