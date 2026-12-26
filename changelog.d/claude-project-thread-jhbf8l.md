@@ -17,3 +17,6 @@
   owner sets off, runs on when they stop, and drops to the ground when they go down, instead of going stiffly with the head.
 - Research prototype (`research/keel-hair/`): loose curls show as curls in short hair, thin twists and braids hang down where they stood out like a
   tent, and `tied_for_sport` gives no player a fringe that hangs in their eyes.
+- Research prototype (`research/keel-hair/`): every style that a shared person can be given was drawn and looked at. Afros are round, short sides lie
+  to the head, long tops are blended into them, short locs hang, waves stay off the face, and loose hairs of a ponytail no longer crawl over a shirt.
+  Ten styles that are not good enough yet are no longer given to anybody. A curly top with a fade no longer stops the program on some heads.
