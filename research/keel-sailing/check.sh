@@ -30,6 +30,9 @@ wait $a; wait $b
 make_ crossing_checks $WALKING $T "$N/programs/crossing_checks.cap" & a=$!
 make_ crossing_look $SEEN_WALKING "$N/lib/plain.cap" "$N/programs/crossing_look.cap" & b=$!
 wait $a; wait $b
+make_ throw_checks $PLACED $T $ABLE $THROWS "$N/lib/at_the_throw.cap" "$N/programs/throw_checks.cap" & a=$!
+make_ throw_look $DRAWN "$N/lib/plain.cap" $THROWS "$N/lib/at_the_throw.cap" "$N/programs/throw_look.cap" & b=$!
+wait $a; wait $b
 "$N/build/foil_checks" > "$N/build/foil.txt" & a=$!
 "$N/build/dinghy_checks" > "$N/build/dinghy.txt" & b=$!
 "$N/build/ship_checks" > "$N/build/ship.txt" & c=$!
@@ -47,7 +50,8 @@ for who in 0 1 2; do
   "$N/build/ratline_checks" $who > "$N/build/ratline_$who.txt" & a=$!
   "$N/build/yard_checks" $who > "$N/build/yard_$who.txt" & b=$!
   "$N/build/rail_checks" $who > "$N/build/rail_$who.txt" & c=$!
-  wait $a || bad=1; wait $b || bad=1; wait $c || bad=1
+  "$N/build/throw_checks" $who > "$N/build/throw_$who.txt" & d=$!
+  wait $a || bad=1; wait $b || bad=1; wait $c || bad=1; wait $d || bad=1
 done
-for f in foil dinghy ship crew errand belaying pin_0 pin_1 pin_2 ratline_0 ratline_1 ratline_2 rail_0 rail_1 rail_2 yard_0 yard_1 yard_2 berth_0 berth_1 berth_2 seat_0 seat_1 seat_2 crossing_0 crossing_1 crossing_2; do grep FAIL "$N/build/$f.txt" || true; echo "$f: $(tail -n 1 "$N/build/$f.txt")"; done
+for f in foil dinghy ship crew errand belaying pin_0 pin_1 pin_2 ratline_0 ratline_1 ratline_2 rail_0 rail_1 rail_2 throw_0 throw_1 throw_2 yard_0 yard_1 yard_2 berth_0 berth_1 berth_2 seat_0 seat_1 seat_2 crossing_0 crossing_1 crossing_2; do grep FAIL "$N/build/$f.txt" || true; echo "$f: $(tail -n 1 "$N/build/$f.txt")"; done
 exit $bad

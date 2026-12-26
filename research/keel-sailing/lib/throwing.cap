@@ -1,0 +1,108 @@
+// Keel sailing: throwing. A line coiled into the hand, half the coil and its end taken in the other hand, swung back and thrown to somebody, who takes hold of whatever part of it comes to them.
+//
+//   Throwing_place o=a_throw(3150,p3(0,1100,6000));       the thrower's height, and where the catcher's chest is; then set what differs: o.rail, o.beyond, o.fast, o.strong
+//   Line_throw w=line_throw(o);                               all of it worked out, once: it takes a moment
+//   Thrown h=w.at(t);                                     any moment from 0 to w.lasts: the line, the eye at its end, both the thrower's hands and both the catcher's
+//   w.reached                                             whether it got there. A line thrown further than the thrower is strong enough for falls short, and is seen to
+//
+// Whole numbers only: mm, hundredths of a second. It needs keel-k7's core/mesh and physics/bight and nothing else. It draws nothing and moves no body.
+//
+// THE FRAME is the thrower's: the deck between their feet, y up, z the way the line is thrown, x to their left. The left hand has the coil; the right brings line in to it, and then throws.
+//
+// WHAT IS MOVED AND WHAT MOVES. Until the line leaves the right hand it is laid through the hands: from where it is fast, to the left hand, turn upon turn hanging from there, and what is not yet coiled lies on the deck.
+// From then on nobody places it. It is a chain of points that falls, cannot stretch and will not fold sharply (physics/bight), pulls what is left out of the left hand after it, and lands where it lands. The thrower
+// looks for the throw that brings the eye to the catcher's chest by trying some, as anybody does who has thrown a line often.
+//
+// After Enterprize's crew (keel-k7, capstan/throwing), and after somebody who sails in her: coil it first, turn upon turn into one hand, then take half the coil and the eye in the other and toss them. How big the turns
+// are, how long each takes and how fast an arm can throw are guesses.
+const int LINE_PIECES=60;const int TURN_ROUND=1240;          // how many pieces the line is worked out in; how long one turn of the coil is, mm
+export const int A_TURN=95;                             // hundredths of a second to bring one turn in
+const int HALVES=70;const int SWUNG_BACK=60;                  // to take half of it in the right hand; to swing that back
+export const int THROW_LIES=16;                         // the middle of the rope, lying down
+const int BRIDGE=1700;                                  // how much hangs between one hand and the other
+const int THROW_FINER=4;                                      // how many pieces each of those is seen as: a rope has no corners
+const int SLIDES=998;                                    // sixteen touches in a hundredth of a second: about what wood takes off a line that slides over it
+const int CATCHES=500;                                   // how far above or below the chest somebody can still take it
+const int EYE_ROUND=12;const int EYE_PIECE=150;
+export struct Throwing_place { int tall;P3 to;P3 fast;int rail;int rail_top;int rail_half;int beyond;int quay;int water;int strong; }
+// tall: the thrower's height; to: where the line is wanted; fast: where its other end is fast; rail: how far ahead the middle of the rail is, its top and half its breadth; beyond: from how far ahead there is a quay, and quay its height; strong: the fastest they can throw, mm/s
+export Throwing_place a_throw(int tall,P3 to){return new Throwing_place{tall:tall,to:to,fast:p3(700,60,500),rail:1150,rail_top:900,rail_half:90,beyond:to.z-900,quay:to.y-1200,water:-1500,strong:11000};}
+export struct Thrown { List<P3> line;List<P3> eye;P3 left;P3 right;int left_shut;int right_shut;P3 one;P3 two;bool caught;string does; }   // line: from the eye to where it is fast; one and two: the catcher's hands, the left first; shut: of 1024
+// The thrower's hands: a shoulder and an arm.
+struct Arm_way { P3 from;int long_;int back;int up;int swing; }
+export struct Line_throw { Throwing_place o;int turns;int long_;int speed;int aim;int swings;int leaves;int lasts;bool reached;int taken;int which;P3 meets;List<P3> flown;List<P3> flown_eye;List<int> gone;
+    int coils_for(){return self.turns*A_TURN;}
+    // As the other arm comes through, the coil is held out and up, open, over the rail, for the line to run off.
+    P3 left_at(int t){P3 rest=self.coil_place_();P3 h=rest;int since=t-self.leaves;if(since>-self.swings-20){int k=smooth_go_(since+self.swings+20,60);h=p3(rest.x,rest.y+k*self.o.tall*18/102400,rest.z+k*self.o.tall*12/102400);if(since>90&&self.gone[90]>=LINE_PIECES-1){int d=self.o.tall;h=p_mix(h,p3(d*150/1000,d*520/1000,d*150/1000),smooth_go_(since-90,110),1024);}}return h;}
+    P3 coil_place_(){int t=self.o.tall;return p3(t*115/1000,t*600/1000,t*185/1000);}
+    // Out to the line and in again with an arm's length of it; then with half the coil; then back, and thrown.
+    P3 right_at(int t){int tall=self.o.tall;P3 out_=p3(-tall*300/1000,tall*480/1000,tall*100/1000);P3 in_=self.coil_place_();in_=p3(in_.x-tall*70/1000,in_.y-tall*5/1000,in_.z-tall*5/1000);int c=self.coils_for();
+        if(t<c){int u=t%A_TURN;int k=0;if(u<A_TURN*3/5){k=smooth_go_(u,A_TURN*3/5);}else{k=1024-smooth_go_(u-A_TURN*3/5,A_TURN*2/5);}P3 p=p_mix(out_,in_,k,1024);p.y+=m_sin(k*2)*60/16384;return p;}
+        P3 low=self.swung_to_(0);int u=t-c;if(u<HALVES){int k=smooth_go_(u,HALVES);P3 p=p_mix(out_,in_,m_sin(k*2),16384);int down=smooth_go_(u-HALVES/2,HALVES/2);p=p_mix(p,low,down,1024);p.z+=m_sin(down*2)*200/16384;p.x-=m_sin(down*2)*110/16384;return p;}      // round the front of the leg and not through it
+        return self.swung_(t-self.leaves);}
+    // since: to the moment it leaves the hand. The arm swings back from hanging, then forward, faster all the way, and goes on up when the hand has opened.
+    int swings_to_(int since){int back=-500;int go=self.aims_();int span=go-back;if(since>=0){int k=m_min(since,34);int up=go+span*2*k/self.swings-span*k*k/self.swings/34;return up+(120-up)*smooth_go_(since-90,110)/1024;}int u=since+self.swings;if(u>=0){return back+span*u/self.swings*u/self.swings;}
+        return back*smooth_go_(u+SWUNG_BACK,SWUNG_BACK)/1024;}
+    int aims_(){return self.aim;}
+    P3 swung_(int since){return self.swung_to_(self.swings_to_(since));}
+    P3 swung_to_(int s){int tall=self.o.tall;int arm=tall*340/1000;return p3(-tall*175/1000,tall*800/1000-arm*m_cos(s)/16384,tall*20/1000+arm*m_sin(s)/16384);}
+    // Which way the turns hang from the right hand: straight down, or out along the arm as it swings.
+    P3 hangs_(int t){int s=0;if(t>=self.coils_for()+HALVES){s=self.swings_to_(t-self.leaves);}return p3(0,-m_cos(s),m_sin(s));}
+    // One place on the turns that hang from a hand, q mm along them.
+    P3 turn_at_(P3 hand,P3 down,int q){int a=q*4096/TURN_ROUND;int over=TURN_ROUND*163/1024;int ahead=over*3/4*m_sin(a)/16384;int far=(over*5/4)*(16384-m_cos(a))/16384;int off=q*16/TURN_ROUND-32;P3 f=p3(0,down.z,-down.y);return p3(hand.x+off,hand.y+(down.y*far+f.y*ahead)/16384,hand.z+(down.z*far+f.z*ahead)/16384);}
+    // The line so far along it from where it is fast, before it is thrown. bridge: where the turn hangs that joins one half of the coil to the other.
+    P3 laid_at_(int l,int t){P3 lh=self.left_at(t);P3 rh=self.right_at(t);P3 straight=p3(0,-16384,0);int d=m_len(p_sub(lh,self.o.fast));int slack=self.slack_();if(l<d+slack){return hangs_between_(self.o.fast,lh,l,d+slack);}l-=d+slack;int c=self.coils_for();
+        if(t<c){int n=t/A_TURN;int u=t-n*A_TURN;int in_=n*TURN_ROUND+TURN_ROUND*smooth_go_(u-0,A_TURN*3/5)/1024;if(l<in_){return self.turn_at_(lh,straight,l);}P3 on=self.turn_at_(lh,straight,in_);l-=in_;int b=m_max(m_len(p_sub(rh,on)),1);if(l<b){return p_mix(on,rh,l,b);}l-=b;return self.on_deck_(rh,l);}
+        int stays=self.turns/2*TURN_ROUND;P3 here=self.turn_at_(lh,straight,l);if(l<stays){return here;}int k=smooth_go_(t-c-HALVES/3,HALVES*2/3);P3 there=self.turn_at_(rh,self.hangs_(t),l);if(l<stays+BRIDGE){there=self.bridge_(lh,rh,l-stays);}return p_mix(here,there,k,1024);}
+    // Between the two hands it hangs in front of whoever holds it, their thighs holding it off: while the right one is behind them, it goes round by the hip.
+    P3 bridge_(P3 lh,P3 rh,int l){P3 p=self.bridges_(lh,rh,l);int k=l*1024/BRIDGE;p.z+=190*4*k/1024*(1024-k)/1024;return p;}
+    P3 bridges_(P3 lh,P3 rh,int l){P3 one=hangs_between_(lh,rh,l,BRIDGE);int tall=self.o.tall;P3 hip=p3(-tall*175/1000,m_min(rh.y+60,tall*45/100),tall*13/100);int k=smooth_go_(hip.z+60-rh.z,160);if(k==0){return one;}int a=m_len(p_sub(hip,lh));int b=m_len(p_sub(rh,hip));int first=BRIDGE*a/m_max(a+b,1);P3 two=hangs_between_(lh,hip,m_min(l,first),first);if(l>first){two=hangs_between_(hip,rh,l-first,BRIDGE-first);}return p_mix(one,two,k,1024);}
+    int slack_(){return 250;}
+    // What is not coiled yet: down from the right hand, and to and fro over the deck behind it. It is drawn along by its own way as it is brought in.
+    P3 on_deck_(P3 hand,int l){P3 foot=p3(-self.o.tall*330/1000,THROW_LIES,-60);int d=m_max(m_len(p_sub(hand,foot)),1);if(l<d){return p_mix(hand,foot,l,d);}l-=d;int run=900;int round_=220;int each=run+round_*355/113;int n=l/each;int r=l-n*each;int way=1;if(n%2==1){way=-1;}int x=foot.x-n*round_*2;int z=foot.z;if(way<0){z=foot.z-run;}
+        if(r<run){return p3(x,THROW_LIES,z-way*r);}int a=(r-run)*2048/(each-run);return p3(x-round_+round_*m_cos(a)/16384,THROW_LIES,z-way*(run+round_*m_sin(a)/16384));}
+    // The eye before it is thrown: flat on the deck at the end of the line, and then doubled in the right hand with the last turn.
+    P3 eye_laid_(int j,int t,P3 throat){int a=j*4096/EYE_ROUND;int half=EYE_ROUND*EYE_PIECE*163/1024;P3 flat=p3(throat.x+half*m_sin(a)/16384,THROW_LIES,throat.z-half+half*m_cos(a)/16384);int near=j%(EYE_ROUND/2);if(near>EYE_ROUND/4){near=EYE_ROUND/2-near;}P3 down=self.hangs_(t);int side=140*m_sin(a)/16384;if(side>0){side=side/9;}P3 hangs=p3(throat.x+side,throat.y+down.y*near*EYE_PIECE/16384*9/10,throat.z+down.z*near*EYE_PIECE/16384*9/10);
+        int up=m_clamp((throat.y-THROW_LIES)*1024/(EYE_ROUND*EYE_PIECE/3),0,1024);return p_mix(flat,hangs,up,1024);}
+    // How high the ground is under a place: the deck, the rail, the water, the quay.
+    int ground_(P3 p){Throwing_place o=self.o;if(p.z<o.rail-o.rail_half){return THROW_LIES;}if(p.z<=o.rail+o.rail_half){return o.rail_top+THROW_LIES;}if(p.z>=o.beyond){return o.quay+THROW_LIES;}return o.water;}
+    // One hundredth of a second of both. The end of the line and the throat of the eye are the same place: they give way to each other by halves.
+    void goes_(Bight b,Bight e,int since,int held_from){b.let_go();e.let_go();for(int j=held_from;j<LINE_PIECES;j+=1){b.hold(j,b.at_(j));}b.hold(LINE_PIECES,self.o.fast);if(self.taken>0&&since>=self.taken){int k=since-self.taken;P3 at=self.held_(k);e.hold(self.which,at);}
+        b.fall(996);e.fall(996);Post legs=self.catcher_();for(int pass=0;pass<4;pass+=1){List<int> g=new List<int>();for(int j=0;j<=LINE_PIECES;j+=1){int up=self.ground_(b.at_(j));if(j>=held_from-1){up=-90000;}g.push(up);}b.settle(4,legs,g);List<int> h=new List<int>();for(int j=0;j<EYE_ROUND;j+=1){h.push(self.ground_(e.at_(j)));}e.settle(4,legs,h);
+            for(int k=0;k<3;k+=1){int m=(b.now[k]+e.now[k])/2;b.now[k]=m;e.now[k]=m;}}}
+    // Whoever stands there to catch it, up to the chest, as something upright and round: what they have caught hangs before their legs and not in them.
+    Post catcher_(){return new Post{foot:p3(self.o.to.x,self.o.quay,self.o.to.z+70),around:390,high:1000};}
+    // The catcher's hands close on it where it comes, give with it, and bring it in to the chest.
+    P3 held_(int k){P3 rest=p3(self.o.to.x,self.o.to.y-60,self.o.to.z-REACHES_OUT*2/3);return p_mix(self.meets,rest,smooth_go_(k,45),1024);}
+    // The throw, from the moment it leaves the hand: how high the middle of the eye is as it comes to the catcher, or far below if it never does. keeps: whether to write it all down.
+    int flies_(int speed,bool keeps){self.speed=speed;self.taken=0;int sweep=self.aims_()+500;self.swings=m_max(self.o.tall*340/1000*sweep*2*355/113/2048*100/speed*2/2,18);self.leaves=self.coils_for()+HALVES+SWUNG_BACK+self.swings;int t=self.leaves;Bight b=bight(LINE_PIECES+1,self.long_/LINE_PIECES,false);Bight e=bight(EYE_ROUND,EYE_PIECE,true);b.slides=SLIDES;e.slides=SLIDES;
+        for(int j=0;j<=LINE_PIECES;j+=1){b.put(j,self.laid_at_(self.long_*(LINE_PIECES-j)/LINE_PIECES,t));}P3 throat=b.at_(0);for(int j=0;j<EYE_ROUND;j+=1){e.put(j,self.eye_laid_(j,t,throat));}
+        int a=self.aims_();P3 side=p_sub(self.o.to,throat);int vz=speed*m_cos(a)/16384;P3 v=p3(side.x*vz/m_max(side.z,1),speed*m_sin(a)/16384,vz);int free_=LINE_PIECES-(self.long_-(self.turns-self.turns/2)*TURN_ROUND)*LINE_PIECES/self.long_;free_=m_max(free_,1);
+        for(int j=0;j<free_;j+=1){int k=1000-j*300/free_;b.send(j,p3(v.x*k/1000,v.y*k/1000,v.z*k/1000));}for(int j=0;j<EYE_ROUND;j+=1){int s=m_sin(j*4096/EYE_ROUND);b.held[0]=0;e.send(j,p3(v.x+s*700/16384,v.y+(16384-m_cos(j*4096/EYE_ROUND))*250/16384,v.z));}
+        int found=-90000;int held_from=free_;for(int s=0;s<=AFTER;s+=1){if(keeps){self.gone.push(held_from);for(int j=0;j<=LINE_PIECES;j+=1){self.flown.push(b.at_(j));}for(int j=0;j<EYE_ROUND;j+=1){self.flown_eye.push(e.at_(j));}}
+            // Whichever part of the eye first comes within reach is what they take.
+            int z=0;int y=0;int first=0;int far=-90000;for(int j=0;j<EYE_ROUND;j+=1){P3 p=e.at_(j);z+=p.z;y+=p.y;if(p.z>far){far=p.z;first=j;}}if(self.taken==0&&far>=self.o.to.z-REACHES_OUT){found=y/EYE_ROUND;if(!keeps){return found;}if(m_abs(found-self.o.to.y)<CATCHES){self.taken=s+1;self.which=first;self.meets=e.at_(first);self.reached=true;}}
+            if(!keeps&&s>220){return -90000;}while(held_from<LINE_PIECES-1&&m_len(p_sub(b.at_(held_from-1),b.at_(held_from)))>b.piece*102/100){held_from+=1;}self.goes_(b,e,s+1,held_from);}
+        return found;}
+    int phase_(int t){if(t<self.coils_for()){return 0;}if(t<self.coils_for()+HALVES){return 1;}if(t<self.leaves-self.swings){return 2;}if(t<self.leaves){return 3;}if(!self.reached||t<self.leaves+self.taken){return 4;}return 5;}
+    Thrown at(int asked){int t=m_clamp(asked,0,self.lasts);string does=THROW_SAYS[self.phase_(t)];int since=t-self.leaves;Thrown h=new Thrown{line:new List<P3>(),eye:new List<P3>(),left:self.left_at(t),right:self.right_at(t),left_shut:1024,right_shut:1024,one:p3(0,0,0),two:p3(0,0,0),caught:false,does:does};
+        if(since<0){int fine=LINE_PIECES*THROW_FINER;for(int j=0;j<=fine;j+=1){h.line.push(self.laid_at_(self.long_*(fine-j)/fine,t));}P3 throat=h.line[0];for(int j=0;j<EYE_ROUND;j+=1){h.eye.push(self.eye_laid_(j,t,throat));}}
+        else{h.line=rounded_off_(self.flown,since*(LINE_PIECES+1),LINE_PIECES+1,false);h.eye=rounded_off_(self.flown_eye,since*EYE_ROUND,EYE_ROUND,true);h.right_shut=m_max(1024-since*200,120);h.left_shut=1024-smooth_go_(since-3,14)*650/1024;}
+        Throwing_place o=self.o;P3 rest=p3(o.to.x,o.to.y-120,o.to.z-REACHES_OUT*3/5);P3 m=rest;if(self.reached){int s=since-self.taken;if(s<0){m=p_mix(rest,self.meets,smooth_go_(s+34,34),1024);}else{m=self.held_(s);h.caught=true;}}h.one=p3(m.x-110,m.y,m.z);h.two=p3(m.x+110,m.y,m.z);if(h.caught){int k=smooth_go_(since-self.taken,30);h.one=p3(m.x-110+k*70/1024,m.y+k*30/1024,m.z);h.two=p3(m.x+110-k*70/1024,m.y-k*30/1024,m.z);}return h;}
+}
+const List<string> THROW_SAYS=throw_says_();
+List<string> throw_says_(){List<string> l=new List<string>();l.push("coils the line");l.push("takes half of it in the other hand");l.push("swings it back");l.push("throws");l.push("the line runs out");l.push("caught");return l;}
+export const int REACHES_OUT=620;const int AFTER=420;    // how far before the chest a catcher takes it, mm; how long the line is followed after it leaves the hand
+export int smooth_go_(int t,int all_){int u=m_clamp(t,0,all_)*1024/m_max(all_,1);return u*u*(3072-2*u)/1048576;}
+// Hanging from one place to another with more rope than the way between them.
+P3 hangs_between_(P3 a,P3 b,int l,int long_){int d=m_len(p_sub(b,a));P3 p=p_mix(a,b,l,m_max(long_,1));int sag=0;if(long_>d){sag=m_isqrt(d*3*(long_-d)/8+(long_-d)*(long_-d)/4);}int k=l*1024/m_max(long_,1);p.y-=sag*4*k/1024*(1024-k)/1024;p.y=m_max(p.y,THROW_LIES);return p;}
+// The curve through a chain of points, which passes through every one of them.
+List<P3> rounded_off_(List<P3> all_,int from_,int n,bool ring){List<P3> l=new List<P3>();int last=n-2;if(ring){last=n-1;}
+    for(int j=0;j<=last;j+=1){P3 b=all_[from_+j];P3 c=all_[from_+(j+1)%n];P3 a=b;P3 d=c;if(ring||j>0){a=all_[from_+(j+n-1)%n];}if(ring||j<n-2){d=all_[from_+(j+2)%n];}for(int i=0;i<THROW_FINER;i+=1){l.push(p3(through_(a.x,b.x,c.x,d.x,i),through_(a.y,b.y,c.y,d.y,i),through_(a.z,b.z,c.z,d.z,i)));}}if(!ring){l.push(all_[from_+n-1]);}return l;}
+int through_(int a,int b,int c,int d,int i){int f=THROW_FINER;return b+((c-a)*i*f*f+(2*a-5*b+4*c-d)*i*i*f+(3*b-a-3*c+d)*i*i*i)/(2*f*f*f);}
+export Line_throw line_throw(Throwing_place o){Line_throw w=new Line_throw{o:o,turns:2,long_:0,speed:0,aim:380,swings:30,leaves:0,lasts:0,reached:false,taken:0,which:0,meets:p3(0,0,0),flown:new List<P3>(),flown_eye:new List<P3>(),gone:new List<int>()};
+    // As many whole turns as will reach, with an arm's length to spare.
+    int first=m_len(p_sub(w.coil_place_(),o.fast))+w.slack_();int over=m_len(p_sub(o.to,o.fast));while(first+w.turns*TURN_ROUND<over*108/100+500){w.turns+=1;}w.long_=first+w.turns*TURN_ROUND;
+// The easiest throw that gets there. The line is drawn out of the other hand with a tug at a time, so a little faster is not always further: the last of it is feeling for one that does.
+    int hi=o.strong;int best=380;for(int a=340;a<=420;a+=40){w.aim=a;if(w.flies_(hi,false)<o.to.y){continue;}best=a;int lo=2500;for(int i=0;i<6;i+=1){int v=(lo+hi)/2;if(w.flies_(v,false)<o.to.y){lo=v;}else{hi=v;}}}
+    w.aim=best;while(hi<o.strong&&m_abs(w.flies_(hi,false)-o.to.y)>=CATCHES){hi=m_min(hi+150,o.strong);}w.flies_(hi,true);w.lasts=w.leaves+AFTER;return w;}

@@ -29,28 +29,28 @@ export struct Pin { int front;int thick;int r;List<P3> lies;
 }
 // THE PIN itself, one for every ship. Its handle swells from a shoulder wider than the hole to a rounded top, so that it sits on the board and cannot drop through; below the shoulder a straight shank goes down through the hole. After
 // somebody who sails in a square-rigger, who says that pins have a rounded top for that reason; the sizes are by eye. Rows from the tail up: how far above the top of the board, and half as thick there as it is, in tenths of a mm.
-export const List<int> PIN_UP_FROM_BOARD=pin_row_("-2300 -2290 -2240 -300 0 0 250 900 1400 1620 1770 1870 1910 1920");
-export const List<int> PIN_HALF=pin_row_("0 60 95 118 122 200 206 226 245 241 206 142 70 0");
+export const List<int> PIN_UP_FROM_BOARD=pin_row_("-2300 -2290 -2240 -300 0 0 250 900 1400 1620 1770 1870 1910 1920.");
+export const List<int> PIN_HALF=pin_row_("0 60 95 118 122 200 206 226 245 241 206 142 70 0.");
 export const int PIN_HOLE=140;                      // half as wide as the hole in the board, tenths of a mm
-List<int> pin_row_(string s){List<int> l=new List<int>();int n=0;bool less=false;bool any=false;for(int i=0;i<=s.len();i+=1){if(i==s.len()||s.at(i)==32){if(any){if(less){n=0-n;}l.push(n);}n=0;less=false;any=false;}else if(s.at(i)==45){less=true;}else{n=n*10+s.at(i)-48;any=true;}}return l;}
+List<int> pin_row_(string s){List<int> l=new List<int>();int n=0;bool less=false;bool any=false;bool more=true;for(int i=0;more;i+=1){if(s.at(i)==46){more=false;}if(!more||s.at(i)==32){if(any){if(less){n=0-n;}l.push(n);}n=0;less=false;any=false;}else if(s.at(i)==45){less=true;}else{n=n*10+s.at(i)-48;any=true;}}return l;}
 // Half as thick as the pin is, so far above the top of the board, both in tenths of a mm; the wider of the two at the shoulder.
 export int pin_half(int up){int best=0;for(int i=0;i+1<PIN_HALF.len();i+=1){int a=PIN_UP_FROM_BOARD[i];int b=PIN_UP_FROM_BOARD[i+1];if(up<a||up>b){continue;}int r=m_max(PIN_HALF[i],PIN_HALF[i+1]);if(b>a){r=PIN_HALF[i]+(PIN_HALF[i+1]-PIN_HALF[i])*(up-a)/(b-a);}best=m_max(best,r);}return best;}
 // DRAWN TIGHT. A rope under strain is as short as what it goes round lets it be. So each place on it is drawn towards the middle of its neighbours, and put back outside the pin, the board and the other turns wherever that takes it in.
-const int FINE=64;                                  // to a mm, while it is drawn tight
+const int TO_A_MM=64;                                  // to a mm, while it is drawn tight
 int slowly_(int far,int most){return m_clamp(far*3/4,-most,most);}        // no further at a time than a tenth of the pin's thickness, and less and less towards the end, so that nothing jumps to its other side
 P3 pushed_(P3 a,P3 from,int need){int dx=a.x-from.x;int dy=a.y-from.y;int dz=a.z-from.z;int l=m_isqrt(dx*dx+dy*dy+dz*dz);if(l>=need||l==0){return a;}return p3(from.x+dx*need/l,from.y+dy*need/l,from.z+dz*need/l);}
-P3 clear_of_wood_(Pin p,P3 a){P3 o=a;int up=(o.y/FINE-p.thick)*10;int wood=m_max(m_max(pin_half(up),pin_half(up-60)),pin_half(up+60));if(wood>0){o=pushed_(o,p3(0,o.y,0),wood*FINE/10+(p.r+2)*FINE);}
-    int y=(p.thick+p.r+1)*FINE;int z=(p.front+p.r+1)*FINE;int over=y-m_abs(o.y);int out=z+o.z;if(over>0&&out>0){if(out<over){o.z=-z;}else if(o.y<0){o.y=-y;}else{o.y=y;}}return o;}
+P3 clear_of_wood_(Pin p,P3 a){P3 o=a;int up=(o.y/TO_A_MM-p.thick)*10;int wood=m_max(m_max(pin_half(up),pin_half(up-60)),pin_half(up+60));if(wood>0){o=pushed_(o,p3(0,o.y,0),wood*TO_A_MM/10+(p.r+2)*TO_A_MM);}
+    int y=(p.thick+p.r+1)*TO_A_MM;int z=(p.front+p.r+1)*TO_A_MM;int over=y-m_abs(o.y);int out=z+o.z;if(over>0&&out>0){if(out<over){o.z=-z;}else if(o.y<0){o.y=-y;}else{o.y=y;}}return o;}
 int far_(P3 a,P3 b){int x=a.x-b.x;int y=a.y-b.y;int z=a.z-b.z;return m_isqrt(x*x+y*y+z*z);}
 // The places on it shared out evenly within each half turn, so that they do not crowd where it is straight and leave the bends with none.
 const int HALF_TURN=32;
 void evened_(List<P3> l){for(int h=0;h+HALF_TURN<l.len();h+=HALF_TURN){int all=0;List<P3> was=new List<P3>();for(int i=0;i<=HALF_TURN;i+=1){was.push(l[h+i]);if(i>0){all+=far_(was[i-1],was[i]);}}
     int at=0;int gone=0;for(int i=1;i<HALF_TURN;i+=1){int to=all*i/HALF_TURN;while(at<HALF_TURN-1&&gone+far_(was[at],was[at+1])<to){gone+=far_(was[at],was[at+1]);at+=1;}l[h+i]=p_mix(was[at],was[at+1],to-gone,m_max(far_(was[at],was[at+1]),1));}}}
-void drawn_tight_(Pin p,int rounds){List<P3> l=p.lies;int n=l.len();for(int i=0;i<n;i+=1){l[i]=p3(l[i].x*FINE,l[i].y*FINE,l[i].z*FINE);}int apart=(p.r*2+3)*FINE;
-    for(int k=0;k<rounds;k+=1){if(k%10==0){evened_(l);}int most=m_min(2*FINE,(rounds-k)*4*FINE/rounds);l[n-1]=p3(l[n-1].x,l[n-1].y,l[n-2].z);for(int i=1;i+1<n;i+=1){P3 a=l[i-1];P3 b=l[i+1];P3 c=l[i];l[i]=p3(c.x+slowly_((a.x+b.x)/2-c.x,most),c.y+slowly_((a.y+b.y)/2-c.y,most),c.z+slowly_((a.z+b.z)/2-c.z,most));}
+void drawn_tight_(Pin p,int rounds){List<P3> l=p.lies;int n=l.len();for(int i=0;i<n;i+=1){l[i]=p3(l[i].x*TO_A_MM,l[i].y*TO_A_MM,l[i].z*TO_A_MM);}int apart=(p.r*2+3)*TO_A_MM;
+    for(int k=0;k<rounds;k+=1){if(k%10==0){evened_(l);}int most=m_min(2*TO_A_MM,(rounds-k)*4*TO_A_MM/rounds);l[n-1]=p3(l[n-1].x,l[n-1].y,l[n-2].z);for(int i=1;i+1<n;i+=1){P3 a=l[i-1];P3 b=l[i+1];P3 c=l[i];l[i]=p3(c.x+slowly_((a.x+b.x)/2-c.x,most),c.y+slowly_((a.y+b.y)/2-c.y,most),c.z+slowly_((a.z+b.z)/2-c.z,most));}
         // Each turn lies over the one before: further out in front of the board, further up or down behind it. The later one gives way.
         for(int i=1;i+1<n;i+=1){for(int j=i+8;j<n;j+=1){P3 a=l[i];P3 b=l[j];int dx=a.x-b.x;int dy=a.y-b.y;int dz=a.z-b.z;if(m_abs(dx)>=apart||m_abs(dy)>=apart||m_abs(dz)>=apart||dx*dx+dy*dy+dz*dz>=apart*apart){continue;}
-            if((a.z+b.z)/2<0-p.front*FINE){int more=(m_isqrt(apart*apart-dx*dx-dy*dy)-dz);l[j]=p3(b.x,b.y,b.z-more);}
+            if((a.z+b.z)/2<0-p.front*TO_A_MM){int more=(m_isqrt(apart*apart-dx*dx-dy*dy)-dz);l[j]=p3(b.x,b.y,b.z-more);}
             else{int out=1;if(a.y+b.y<0){out=-1;}int more=(m_isqrt(apart*apart-dx*dx-dz*dz)+dy*out)*out;l[j]=p3(b.x,b.y+more,b.z);}}}
         // Between two places as well as at them, so that no corner of wood comes through in the middle.
         for(int i=1;i+2<n;i+=1){P3 a=l[i];P3 b=l[i+1];P3 m=p3((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);P3 o=clear_of_wood_(p,m);int x=o.x-m.x;int y=o.y-m.y;int z=o.z-m.z;if(x!=0||y!=0||z!=0){l[i]=p3(a.x+x,a.y+y,a.z+z);l[i+1]=p3(b.x+x,b.y+y,b.z+z);}}
@@ -58,7 +58,7 @@ void drawn_tight_(Pin p,int rounds){List<P3> l=p.lies;int n=l.len();for(int i=0;
     // The small kinks left between one push and the next are stroked out of it.
     for(int k=0;k<SMOOTHED;k+=1){P3 was=l[0];for(int i=1;i+1<n;i+=1){P3 c=l[i];P3 b=l[i+1];l[i]=p3((was.x+c.x*2+b.x)/4,(was.y+c.y*2+b.y)/4,(was.z+c.z*2+b.z)/4);was=c;}for(int i=1;i+1<n;i+=1){l[i]=clear_of_wood_(p,l[i]);}}
     for(int i=0;i<n;i+=1){P3 a=l[i];l[i]=p3(whole_mm_(a.x),whole_mm_(a.y),whole_mm_(a.z));}}
-int whole_mm_(int a){if(a<0){return 0-(FINE/2-a)/FINE;}return (a+FINE/2)/FINE;}
+int whole_mm_(int a){if(a<0){return 0-(TO_A_MM/2-a)/TO_A_MM;}return (a+TO_A_MM/2)/TO_A_MM;}
 // Make one for each kind of board, once: drawing it tight takes a moment.
 export Pin belaying_at(int front,int thick,int r){Pin p=new Pin{front:front,thick:thick,r:r,lies:new List<P3>()};for(int q=IN_FRONT;q<=LOCKED;q+=ROUND_STEP){p.lies.push(p.loose_(q));}drawn_tight_(p,TIGHTENED);return p;}
 const int TIGHTENED=200;
