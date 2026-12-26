@@ -1,0 +1,51 @@
+// Keel physics: footfall. A boot set down on hard ground, and stones that knock together under it, worked out from what they are made of. Nothing recorded.
+//
+//   Sole k=boot_();                                      or a Sole of your own: how much of it, how thick, how stiff
+//   List<int> p=k.steps(speed,rate,samples,away,seed);   set down at so many m/s, heel and then ball, heard so many metres off. Pascals
+//   List<int> n=pushes(k,speed,rate,samples,seed);       the same landing in newtons, for a stair or deck that rings
+//   List<int> p=clatter(radius,many,speed,load,rate,samples,away,seed);  stones of about that radius, m, that knock together that many times while the ground is loaded as `load` says, sample by sample
+//
+// Numbers are science/real's.
+// THE SLAP. A sole closing on hard ground pushes the air out from under it, and the push ends when the rubber stops: pressure = density of air x area x how quickly its speed changes / (2 pi x
+// distance), as from any small thing that swells beside a wall. The sole does not land all at once. It is taken as many small pieces of tread, each of them a weight on a spring of rubber: pitch =
+// root(stiffness / (height x weight of a square metre)) / 2 pi. A thick heel is dull and a thin sole is bright, and neither pitch is chosen by ear.
+// THE STONES. Two stones that meet push each other away in the time that Hertz gave, 2.87 (m2 / (R E2 v))^(1/5), and a small thing that is suddenly moved pushes the air in front of it and pulls at the air
+// behind: pressure = density of air x 1.5 x volume x (how quickly its acceleration changes) / (4 pi x 343 x distance). That is loud for a pebble and nothing for a grain of sand, whose knock is far too high to hear.
+//
+// LEFT OUT: the boot's leather and the leg, the floor's own shaking (see trodden.cap for soft ground), rubbing and squeaking, and any echo (see room.cap).
+const int AIR_F=322122547;const int ROUND_F=1686629713;
+struct Dice_f { int s;
+    int one(){self.s=(self.s*1103515245+12345)%2147483648;return (self.s>>8)*32;}             // 0 to 1
+    int both(){return self.one()*2-Q_ONE;}
+}
+export struct Sole { int heel;int ball;                 // m2 that meet the ground
+    int heel_high;int ball_high;                        // m of rubber
+    int stiff;int lost;                                 // Pa in millions; share of critical damping
+    int heavy(int high){return 1100*high/2+q_int(3);}   // kg on each square metre that has to be stopped: half the rubber, and 3 of the foot's skin and lining
+    int turning(int high){return q_sqrt(q_div(self.stiff,q_mul(high,self.heavy(high))))*1000;}     // radians a second
+    List<int> steps(int speed,int rate,int samples,int away,int seed){
+        List<int> out=new List<int>(samples,0);Dice_f d=new Dice_f{s:seed*7919+17};
+        // It lands hard and then rolls: most pieces meet the ground early. The heel takes 6 thousandths of a second, the ball 60 to 90 thousandths later in 22. The ball comes down slower.
+        lands_(self,out,d,rate,rate/200,rate*6/1000,40,self.heel,self.heel_high,speed,away);int later=rate/200+rate*60/1000+q_to(d.one(),rate*30/1000);lands_(self,out,d,rate,later,rate*22/1000,90,self.ball,self.ball_high,speed*7/10,away);return out;}
+}
+void lands_(Sole on,List<int> out,Dice_f d,int rate,int from,int over,int pieces,int area,int high,int speed,int away){
+    int own=on.turning(high);
+    for(int i=0;i<pieces;i+=1){int u=d.one();int at=from+q_to(q_mul(u,u),over);int w=q_mul(own,Q_ONE+d.both()*3/10);int v=q_mul(speed,Q_ONE*6/10+d.one()*8/10);int loud=q_mul(q_div(q_mul(AIR_F,area)/pieces,q_mul(ROUND_F,away)),q_mul(v,w));
+        int step=w/rate;int keep=q_exp(-q_mul(step,on.lost));int left=loud;int a=q_mul(step,d.one());for(int k=at;k<out.len()&&left>loud/300;k+=1){out[k]=out[k]+q_mul(left,q_sin(a));a+=step;left=q_mul(left,keep);}}}
+// Rubber of 6 million pascals; a heel 25 mm high and 45 cm2, a ball 8 mm and 90 cm2. SUPPOSED, for a boot of no maker's.
+export Sole boot_(){return new Sole{heel:qn(45,10000),ball:qn(90,10000),heel_high:qn(25,1000),ball_high:qn(8,1000),stiff:q_int(6),lost:qn(18,100)};}
+// The same landing as a push on the floor, newtons: for a tread, a deck or a plate that rings.
+export List<int> pushes(Sole on,int speed,int rate,int samples,int seed){List<int> p=on.steps(speed,rate,samples,Q_ONE,seed);int w=on.heavy(on.heel_high);for(int i=0;i<samples;i+=1){p[i]=q_mul(p[i],q_div(q_mul(w,ROUND_F),AIR_F));}return p;}
+// How long two stones of one size touch, s. Granite and its like: 3 x 10^10 Pa between two of them, 2,650 kg/m3.
+export int touching(int radius,int speed){int m=q_ln(q_mul3(radius,radius,q_mul(radius,q_int(5550))));int r=q_ln(radius/2);return q_exp(qn(1054312,1000000)+(2*m-r-2*qn(24124459,1000000)-q_ln(speed))/5);}
+export List<int> clatter(int radius,int many,int speed,List<int> load,int rate,int samples,int away,int seed){
+    List<int> out=new List<int>(samples,0);Dice_f d=new Dice_f{s:seed*7919+29};List<int> sofar=new List<int>();int sum=0;for(int i=0;i<load.len();i+=1){int by=0;if(i>0){by=q_abs(load[i]-load[i-1]);}sum+=by;sofar.push(sum);}if(sum==0){return out;}
+    for(int c=0;c<many;c+=1){
+        // Stones shift while the load is changing, and more of them the faster it does.
+        int want=q_mul(d.one(),sum);int lo=0;int hi=sofar.len()-1;while(lo<hi){int mid=(lo+hi)/2;if(sofar[mid]<want){lo=mid+1;}else{hi=mid;}}
+        int r=q_mul(radius,q_exp(d.both()*6/10));int v=q_mul(speed,q_max(q_mul(d.one(),d.one())*2,Q_ONE/50));int t=q_mul(touching(r,v),q_int(rate));int most=q_mul(v,ROUND_F/4);
+        // The push, evened out over each sample, and dulled by the time sound takes to go by the stone.
+        int volume=q_mul3(r,r,q_mul(r,q_int(4)*314/300*1000));int by=q_mul(q_div(q_mul(AIR_F,volume*3/2),q_mul(2*ROUND_F*IN_AIR_F,away)),q_mul(d.both(),q_div(most,t)));int far=q_div(q_mul(r,q_int(rate)),q_int(IN_AIR_F));int keep=q_exp(-q_div(Q_ONE,q_max(far,Q_ONE/8)));
+        int at=lo;int off=d.one();int was=0;int felt=0;for(int k=0;k<200&&at+k<samples;k+=1){int u=q_int(k+1)-off;int now=0;if(u<t){now=q_sin(q_div(q_mul(ROUND_F/2,u),t));}int p=q_mul(by,now-was)*rate/1000*rate;was=now;felt=q_mul(felt,keep)+q_mul(p,Q_ONE-keep);out[at+k]=out[at+k]+felt;if(u>t&&q_abs(felt)<Q_ONE/1000000){break;}}}
+    return out;}
+const int IN_AIR_F=343;

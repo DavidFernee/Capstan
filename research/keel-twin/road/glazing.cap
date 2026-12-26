@@ -1,0 +1,150 @@
+// Glass of the road vehicles in a crash.
+//
+//   Windscreens and back windows are glued in and door windows stand in a channel, so each bears a little of its frame moving and then breaks.
+//   A windscreen is two sheets with a film between: it crazes, the film holds the pieces, and it sags where its foot has been pushed towards its head.
+//   The rest is toughened: it breaks all at once into pieces of about 5 mm, which fall in, fall out, slide and lie.
+//
+//   crumpled(...) and seen_with(...) of road/crashing and road/seen draw panes so by themselves: crazed, or gone but for a fringe. For the pieces:
+//   Shards s=shards(c);  s.add(m,vehicle_of(i,0),a);         once: a from crushable()
+//   s.act();                                                 after each w.step()
+//   parts of a scene: s.strewn(l,at_x,at_z)                  l: the Seen of each vehicle in the order added, so that what lies on metal lies on it as dented
+//
+// How small the pieces are: a laboratory of the US Department of Transportation broke toughened car windows of 3.5 and 4 mm and counted 69 to 240 in 5 by 5 cm
+// (rosap.ntl.bts.gov/view/dot/88988); the UN's rule 43 asks for 40 at least. Ours: 100. Some left Geo Prism door windows at over 60 km/h as the strain let go
+// (SAE 970121): ours leave at 0.5 to 17 m/s, few of them fast. SUPPOSED: how far a frame may move before its glass breaks, how the speeds are spread, that
+// half falls in and half out, and where cracks begin (at the edge that has moved most) and run.
+export const int GLUE=5;            // mm: how far a bead of adhesive gives
+export const int CHANNEL=12;        // mm: play of a door window in its frame and felt
+const int NODES=40;const int A_PIECE=25;      // mm2
+export struct Pane { List<int> t;P3 mid;P3 n;P3 e;P3 f;bool screen;bool glued;int a0;int b0;int a1;int b1;List<int> deep;List<int> lo;List<int> hi;List<P3> rim;      // n out of her, e along, f up: 1/16384
+    int along_(P3 p,P3 d){return ((p.x-self.mid.x)*d.x+(p.y-self.mid.y)*d.y+(p.z-self.mid.z)*d.z)/16384;}
+    int node_(int i,int j){return self.deep[j*(NODES+1)+i];}
+    int col_(int a){return m_clamp((a-self.a0)*NODES/m_max(self.a1-self.a0,1),0,NODES-1);}
+    int row_(int b){return m_clamp((b-self.b0)*NODES/m_max(self.b1-self.b0,1),0,NODES-1);}
+    bool holds(int a,int b){if(a<self.a0||a>self.a1||b<self.b0||b>self.b1){return false;}int j=self.row_(b);return a>=self.lo[j]&&a<=self.hi[j];}
+    // The place on the glass that is so far along and up from its middle, as she was made.
+    P3 place(int a,int b){int i=self.col_(a);int j=self.row_(b);int d=0;int k=0;int wa=m_max(self.a1-self.a0,1);int wb=m_max(self.b1-self.b0,1);int u=m_clamp((a-self.a0)*NODES*256/wa-i*256,0,256);int v=m_clamp((b-self.b0)*NODES*256/wb-j*256,0,256);
+        for(int q=0;q<4;q+=1){int w=256-u;int g=i;int h=j;if((q&1)==1){w=u;g=i+1;}if(q>1){w=w*v;h=j+1;}else{w=w*(256-v);}int z=self.node_(g,h);if(z<WIDE&&w>0){d+=z*w;k+=w;}}
+        if(k>0){d=d/k;}return p3(self.mid.x+(self.e.x*a+self.f.x*b+self.n.x*d)/16384,self.mid.y+(self.e.y*a+self.f.y*b+self.n.y*d)/16384,self.mid.z+(self.e.z*a+self.f.z*b+self.n.z*d)/16384);}
+    // Nought at the edge, 1024 in the middle.
+    int free_(int a,int b){int j=self.row_(b);int v=((b-self.b0)*2-(self.b1-self.b0))*1024/m_max(self.b1-self.b0,1);int u=((a-self.lo[j])*2-(self.hi[j]-self.lo[j]))*1024/m_max(self.hi[j]-self.lo[j],1);u=m_clamp(u,-1024,1024);v=m_clamp(v,-1024,1024);return (1048576-u*u)/1024*((1048576-v*v)/1024)/1024;}
+}
+int root_(List<int> up,int i){while(up[i]!=i){up[i]=up[up[i]];i=up[i];}return i;}
+// The panes of a drawn vehicle: triangles of window glass that share corners.
+export List<Pane> panes(List<Soup> fair){List<int> all=new List<int>();for(int i=0;i<fair.len();i+=1){List<int> t=fair[i].t;for(int k=0;k<t.len();k+=18){if(t[k+1]==WINDOW_GLASS){for(int j=0;j<18;j+=1){all.push(t[k+j]);}}}}
+    int n=all.len()/18;int size=1024;while(size<n*6){size=size*2;}List<int> slot=new List<int>(size,-1);List<int> up=new List<int>();for(int i=0;i<n;i+=1){up.push(i);}
+    for(int i=0;i<n;i+=1){for(int j=0;j<3;j+=1){int o=i*18+3+j*5;int h=((all[o]*73856093)^(all[o+1]*19349663)^(all[o+2]*83492791))&(size-1);while(slot[h]>=0){int q=slot[h];if(all[q]==all[o]&&all[q+1]==all[o+1]&&all[q+2]==all[o+2]){break;}h=(h+1)&(size-1);}if(slot[h]<0){slot[h]=o;}else{up[root_(up,slot[h]/18)]=root_(up,i);}}}
+    List<Pane> l=new List<Pane>();List<int> which=new List<int>(n,-1);for(int i=0;i<n;i+=1){int r=root_(up,i);if(which[r]<0){which[r]=l.len();l.push(new Pane{t:new List<int>(),mid:p3(0,0,0),n:p3(0,0,0),e:p3(0,0,0),f:p3(0,0,0),screen:false,glued:false,a0:WIDE,b0:WIDE,a1:-WIDE,b1:-WIDE,deep:new List<int>(),lo:new List<int>(),hi:new List<int>(),rim:new List<P3>()});}List<int> t=l[which[r]].t;for(int j=0;j<18;j+=1){t.push(all[i*18+j]);}}
+    List<Pane> big=new List<Pane>();int first=-1;for(int i=0;i<l.len();i+=1){if(measured_(l[i])){big.push(l[i]);if(m_abs(l[i].mid.z)<200&&(first<0||l[i].mid.x<big[first].mid.x)){first=big.len()-1;}}}
+    if(first>=0&&big[first].mid.x<0){big[first].screen=true;}return big;}
+P3 pane_corner_(List<int> t,int o){return p3(t[o],t[o+1],t[o+2]);}
+bool measured_(Pane p){List<int> t=p.t;int x=0;int y=0;int z=0;P3 s=p3(0,0,0);int n=t.len()/18;
+    for(int k=0;k<t.len();k+=18){P3 a=pane_corner_(t,k+3);P3 b=pane_corner_(t,k+8);P3 c=pane_corner_(t,k+13);x+=a.x+b.x+c.x;y+=a.y+b.y+c.y;z+=a.z+b.z+c.z;}
+    p.mid=p3(x/(n*3),y/(n*3),z/(n*3));
+    // The two halves of a pane may be wound opposite ways, one being the other's reflection.
+    for(int k=0;k<t.len();k+=18){P3 a=pane_corner_(t,k+3);P3 q=p_cross(p_sub(pane_corner_(t,k+8),a),p_sub(pane_corner_(t,k+13),a));if(q.x*p.mid.x+q.y*200+q.z*p.mid.z<0){q=p3(-q.x,-q.y,-q.z);}s=p_add(s,q.x,q.y,q.z);}
+    if(m_len(s)<60000){return false;}p.n=p_unit(p3(s.x/64,s.y/64,s.z/64));p.glued=m_abs(p.n.z)<8192;
+    P3 e=p_cross(p3(0,1,0),p.n);p.e=p_unit(e);P3 f=p_cross(p.n,p.e);p.f=p_unit(p3(f.x/16384,f.y/16384,f.z/16384));
+    for(int k=0;k<t.len();k+=18){for(int j=3;j<18;j+=5){P3 q=pane_corner_(t,k+j);int a=p.along_(q,p.e);int b=p.along_(q,p.f);p.a0=m_min(p.a0,a);p.a1=m_max(p.a1,a);p.b0=m_min(p.b0,b);p.b1=m_max(p.b1,b);}}
+    if(p.a1-p.a0<60||p.b1-p.b0<60){return false;}
+    // How far each node of a net over it stands out from the flat.
+    for(int i=0;i<(NODES+1)*(NODES+1);i+=1){p.deep.push(WIDE);}int wa=p.a1-p.a0;int wb=p.b1-p.b0;
+    for(int k=0;k<t.len();k+=18){P3 a=pane_corner_(t,k+3);P3 b=pane_corner_(t,k+8);P3 c=pane_corner_(t,k+13);int au=(p.along_(a,p.e)-p.a0)*NODES;int av=(p.along_(a,p.f)-p.b0)*NODES;int bu=(p.along_(b,p.e)-p.a0)*NODES;int bv=(p.along_(b,p.f)-p.b0)*NODES;int cu=(p.along_(c,p.e)-p.a0)*NODES;int cv=(p.along_(c,p.f)-p.b0)*NODES;int ad=p.along_(a,p.n);int bd=p.along_(b,p.n);int cd=p.along_(c,p.n);
+        int area=(bu-au)*(cv-av)-(bv-av)*(cu-au);if(area==0){continue;}for(int j=m_max(m_min(av,m_min(bv,cv))/wb,0);j<=m_min(m_max(av,m_max(bv,cv))/wb+1,NODES);j+=1){for(int i=m_max(m_min(au,m_min(bu,cu))/wa,0);i<=m_min(m_max(au,m_max(bu,cu))/wa+1,NODES);i+=1){int u=i*wa;int v=j*wb;int wc=(bu-au)*(v-av)-(bv-av)*(u-au);int w1=(u-au)*(cv-av)-(v-av)*(cu-au);if(area<0){wc=-wc;w1=-w1;}int all=m_abs(area);int slack=all/50+NODES*NODES;if(wc< -slack||w1< -slack||wc+w1>all+slack){continue;}
+            p.deep[j*(NODES+1)+i]=ad+(bd-ad)*(w1/16)/m_max(all/16,1)+(cd-ad)*(wc/16)/m_max(all/16,1);}}}
+    for(int j=0;j<=NODES;j+=1){int lo=WIDE;int hi=-WIDE;for(int i=0;i<=NODES;i+=1){if(p.node_(i,j)<WIDE){lo=m_min(lo,p.a0+i*wa/NODES);hi=m_max(hi,p.a0+i*wa/NODES);}}p.lo.push(lo);p.hi.push(hi);}
+    for(int j=0;j<=NODES;j+=1){if(p.lo[j]>p.hi[j]){int q=1;if(j>NODES/2){q=NODES-1;}p.lo[j]=p.lo[q];p.hi[j]=p.hi[q];}if(p.lo[j]>p.hi[j]){return false;}}
+    // Places round its edge: along the foot, along the head, up the sides.
+    // Foot and head may both be curved, so each place is the lowest or the highest that is glass at so far across.
+    for(int k=0;k<2;k+=1){for(int i=0;i<=6;i+=1){int g=1+i*(NODES-2)/6;int at_=-1;for(int j=0;j<=NODES;j+=1){if(p.node_(g,j)<WIDE&&(at_<0||k==1)){at_=j;}}if(at_<0){at_=k*NODES;}p.rim.push(p.place(p.a0+g*wa/NODES,p.b0+at_*wb/NODES));}}
+    for(int k=1;k<4;k+=1){int b=p.b0+wb*k/4;int j=p.row_(b);p.rim.push(p.place(p.lo[j],b));p.rim.push(p.place(p.hi[j],b));}return true;}
+// How far its frame has gone out of shape: the most that any two places round its edge have come together or gone apart.
+export int racked(Pane p,Pressed_ c){int most=0;List<P3> q=new List<P3>();for(int i=0;i<p.rim.len();i+=1){q.push(c.at(p.rim[i]));}for(int i=0;i<q.len();i+=1){for(int j=0;j<i;j+=1){most=m_max(most,m_abs(m_len(p_sub(q[i],q[j]))-m_len(p_sub(p.rim[i],p.rim[j]))));}}return most;}
+export bool broken(Pane p,Pressed_ c){int bears=CHANNEL;if(p.glued){bears=GLUE;}return racked(p,c)>bears;}
+// Where the windscreen's foot stands along her, or far aft if she has none.
+export int foot_of(List<Pane> l){int x=WIDE;for(int i=0;i<l.len();i+=1){if(l[i].screen){for(int k=0;k<l[i].rim.len();k+=1){if(m_abs(l[i].rim[k].z)<300){x=m_min(x,l[i].rim[k].x);}}}}if(x<WIDE){x-=46;}return x;}
+// A broken windscreen hangs by its edges. Film and glass keep their length, so as foot and head come together it bellies: for a shallow arc, by the root of
+// three eighths of its length times what it has lost. It goes inwards, SUPPOSED, and no deeper than an eighth of its length: beyond that it folds.
+export struct Sag { Pane p;int by;
+    P3 on(P3 was,P3 q){int a=self.p.along_(was,self.p.e);int b=self.p.along_(was,self.p.f);int w=self.p.free_(a,b);int d=self.by*w/1024+(dice(a/45+500,b/45+900)-511)*m_min(self.by,40)/40*w/1024/300;P3 n=self.p.n;return p3(q.x-n.x*d/16384,q.y-n.y*d/16384,q.z-n.z*d/16384);} }
+export Sag sag_of(Pane p,Pressed_ c){int lost=0;int long_=1;for(int i=1;i<6;i+=1){P3 a=p.rim[i];P3 b=p.rim[i+7];int l=m_len(p_sub(b,a));int now_=m_len(p_sub(c.at(b),c.at(a)));if(l-now_>lost){lost=l-now_;}long_=m_max(long_,l);}
+    int across=m_len(p_sub(p.rim[14+2],p.rim[14+3]));int less=across-m_len(p_sub(c.at(p.rim[14+2]),c.at(p.rim[14+3])));int s=m_max(m_isqrt(long_*lost*3/8),m_isqrt(across*m_max(less,0)*3/8));return new Sag{p:p,by:m_clamp(s,6,long_/8)};}
+const int CRACK=0xB9C6C0;
+// One crack as a strip two millimetres wide lying on the glass.
+void fissure_(Soup o,Pane p,Pressed_ c,int a,int b,int a1,int b1){P3 u=c.at(p.place(a,b));P3 v=c.at(p.place(a1,b1));P3 d=p_sub(v,u);if(m_len(d)==0){return;}P3 e=stretched_(p_unit(p_cross(d,p.n)),1);P3 up=stretched_(p.n,2);u=p_add(u,up.x,up.y,up.z);v=p_add(v,up.x,up.y,up.z);
+    if(o.t.len()<18*30000){quad(o,0,PAINT,CRACK,p_sub(u,e),p_sub(v,e),p_add(v,e.x,e.y,e.z),p_add(u,e.x,e.y,e.z),0,0,9,9);}}
+int nearest_(int a,int by){if(a<0){return -((by/2-a)/by);}return (a+by/2)/by;}
+P3 stretched_(P3 d,int l){return p3(nearest_(d.x*l,16384),nearest_(d.y*l,16384),nearest_(d.z*l,16384));}
+// Cracks run from the edge that has moved most, straight and then wandering, and rings join them, closest where they began.
+export void crazed(Soup o,Pane p,Pressed_ c,int by){List<int> from=new List<int>();int out_=racked(p,c);int origins=m_clamp(1+out_/25,1,5);
+    while(from.len()<origins){int best=-1;int most=0;for(int i=0;i<p.rim.len();i+=1){bool near=false;for(int j=0;j<from.len();j+=1){if(m_len(p_sub(p.rim[i],p.rim[from[j]]))<330){near=true;}}int g=m_len(p_sub(c.at(p.rim[i]),p.rim[i]))*8+dice(i,p.mid.x+p.t.len())/16;if(!near&&g>most){most=g;best=i;}}if(best<0){break;}from.push(best);}
+    for(int k=0;k<from.len();k+=1){P3 r=p.rim[from[k]];int a0=p.along_(r,p.e)*96/100;int b0=p.along_(r,p.f)*96/100;List<int> xs=new List<int>();List<int> ys=new List<int>();int rays=m_clamp(7+out_/5,7,24);int steps=80;
+        for(int i=0;i<rays;i+=1){int way=i*4096/rays+dice(i,k*7+3)/9;int a=a0*16;int b=b0*16;bool on=true;int far=10+dice(i,k+40)*m_min(30+out_,90)/1023;for(int s=0;s<steps;s+=1){if(on&&p.holds(a/16,b/16)&&s<far){xs.push(a/16);ys.push(b/16);}else{on=false;xs.push(WIDE);ys.push(0);}int step=5+s/2;if(step>22){step=22;}way+=(dice(i*71+s,k)-511)/10;a+=m_cos(way)*step/1024;b+=m_sin(way)*step/1024;}}
+        for(int i=0;i<rays;i+=1){int n=(i+1)%rays;for(int s=1;s<steps;s+=1){int q=i*steps+s;if(xs[q]==WIDE){break;}fissure_(o,p,c,xs[q-1],ys[q-1],xs[q],ys[q]);int w=n*steps+s;if(xs[w]!=WIDE&&dice(q,k*13+5)<m_min(out_*12,820)-s*22&&m_abs(xs[w]-xs[q])+m_abs(ys[w]-ys[q])<150){int ma=(xs[q]+xs[w])/2+(dice(q,91)-511)/110;int mb=(ys[q]+ys[w])/2+(dice(q,92)-511)/110;fissure_(o,p,c,xs[q],ys[q],ma,mb);fissure_(o,p,c,ma,mb,xs[w],ys[w]);}}}}}
+// A piece of toughened glass, 5 mm or so.
+const int PIECE=0xA3B3AC;
+export void bit(Soup o,P3 p,int seed){int turn=dice(seed,3)*4;int h=2+dice(seed,5)/500;int r=48+dice(seed,9)/40;int c=nearest_(m_cos(turn)*r,262144);int s=nearest_(m_sin(turn)*r,262144);int e=-s;int g=c;
+    P3 a=p3(p.x+c,p.y,p.z+s);P3 b=p3(p.x+e,p.y,p.z+g);P3 d=p3(p.x-c,p.y,p.z-s);P3 f=p3(p.x-e,p.y,p.z-g);P3 a1=p_add(a,0,h*2,0);P3 b1=p_add(b,0,h*2,0);P3 d1=p_add(d,0,h*2,0);P3 f1=p_add(f,0,h*2,0);int m=LAMP_PLASTIC;
+    quad(o,0,m,PIECE,a1,f1,d1,b1,0,0,9,9);quad(o,0,m,PIECE,a,a1,b1,b,0,0,9,9);quad(o,0,m,PIECE,b,b1,d1,d,0,0,9,9);quad(o,0,m,PIECE,d,d1,f1,f,0,0,9,9);quad(o,0,m,PIECE,f,f1,a1,a,0,0,9,9);}
+// What is left of a toughened window in the bottom of its channel and here and there up its sides.
+export void fringe(Soup o,Pane p,Pressed_ c){int seed=p.mid.x*3+p.mid.z;for(int a=p.a0;a<p.a1;a+=5){if(dice(a,seed)<620){int b=p.b0+2+dice(a,seed+1)/160;if(p.holds(a,b)){bit(o,c.at(p.place(a,b)),a+seed);}}}
+    for(int b=p.b0;b<p.b1;b+=5){int j=p.row_(b);for(int k=0;k<2;k+=1){if(dice(b*2+k,seed+2)<150){int a=p.lo[j]+2;if(k==1){a=p.hi[j]-2;}bit(o,c.at(p.place(a,b)),b+seed+k);}}}}
+
+// THE PIECES. Too light to push anything, so they are not bodies of the engine: each falls through the air (a 5 mm cube of glass falls no faster than about
+// 14 m/s), bounces a little, slides with a friction of 0.5 and lies, on the road, on a bonnet or a roof, or on the cabin floor. SUPPOSED, all but the weight.
+export struct Hull_ { Moving m;int k;Coach c;List<Soup> fair;List<Soup> plain;int fell;int calm;List<int> since;List<Pane> panes;List<bool> gone;int foot;int height;int worst;List<int> top;List<int> side; }      // top, side: every 20 mm along her: how high the metal is in the middle, how wide at the shoulder
+const int TICK=2;const int ALOFT=0;const int LANDED=1;const int LIES=16;
+export struct Shards { Clash c;List<Hull_> cars;int beat;List<int> x;List<int> y;List<int> z;List<int> u;List<int> v;List<int> w;List<int> on;List<bool> in_;List<int> home;List<int> shape;List<Loose_> shapes;      // 1/256 mm and mm/s in the world; on: ALOFT, LANDED, or LIES and the number of the car it lies on, and then x, y, z are her own axes'
+    void add(Moving m,Built b,int k){List<Soup> fair=new List<Soup>();List<Soup> plain=new List<Soup>();b.shut(fair,plain,true);from_middle_(fair,m.body_x,m.body_y);from_middle_(plain,m.body_x,m.body_y);List<Pane> l=panes(fair);Hull_ h=new Hull_{m:m,k:k,c:b.m.c,fair:fair,plain:plain,fell:0,calm:0,since:new List<int>(4,-1),panes:l,gone:new List<bool>(l.len(),false),foot:foot_of(l),height:b.z.height,worst:0,top:new List<int>(),side:new List<int>()};
+        for(int x=0;x<=b.z.length/20;x+=1){h.top.push(b.m.c.high_at(m_clamp(x*20,60,b.z.length-60))-m.body_y);h.side.push(b.m.c.half_at(m_clamp(x*20,60,b.z.length-60)));}self.cars.push(h);}
+    P3 out_to(Rigid b,P3 p){return p3(f_to(b.x(),256000)+f_to(b.m11*p.x+b.m12*p.y+b.m13*p.z,256),f_to(b.y(),256000)+f_to(b.m21*p.x+b.m22*p.y+b.m23*p.z,256),f_to(b.z(),256000)+f_to(b.m31*p.x+b.m32*p.y+b.m33*p.z,256));}
+    P3 into(Rigid b,int x,int y,int z){int dx=x-f_to(b.x(),256000);int dy=y-f_to(b.y(),256000);int dz=z-f_to(b.z(),256000);return p3(f_to(b.m11*dx+b.m21*dy+b.m31*dz,1)/256,f_to(b.m12*dx+b.m22*dy+b.m32*dz,1)/256,f_to(b.m13*dx+b.m23*dy+b.m33*dz,1)/256);}
+    // How fast a place on her goes, mm/s; r from her centre along the world's axes, mm.
+    P3 going_(Rigid b,int x,int y,int z){int rx=x/256-f_to(b.x(),1000);int ry=y/256-f_to(b.y(),1000);int rz=z/256-f_to(b.z(),1000);return p3(f_to(b.vx,1000)+f_to(b.wy*rz-b.wz*ry,1),f_to(b.vy,1000)+f_to(b.wz*rx-b.wx*rz,1),f_to(b.vz,1000)+f_to(b.wx*ry-b.wy*rx,1));}
+    void burst_(Hull_ h,int car,Pane p,Pressed_ c){Rigid b=self.c.w.bodies[h.m.v.hull];List<int> t=p.t;int owed=0;
+        for(int k=0;k<t.len();k+=18){P3 q=pane_corner_(t,k+3);P3 r=pane_corner_(t,k+8);P3 s=pane_corner_(t,k+13);owed+=m_len(p_cross(p_sub(r,q),p_sub(s,q)))/2;
+            while(owed>=A_PIECE){owed-=A_PIECE;int e=self.x.len();int i=dice(e,11);int j=dice(e,12);if(i+j>1023){i=1023-i;j=1023-j;}P3 g=c.at(p3(q.x+((r.x-q.x)*i+(s.x-q.x)*j)/1024,q.y+((r.y-q.y)*i+(s.y-q.y)*j)/1024,q.z+((r.z-q.z)*i+(s.z-q.z)*j)/1024));
+                // Most are let go gently and a few are flung.
+                int f=dice(e,13);f=f*f/1024;f=f*f/1024;int fast=500+16500*(f*dice(e,13)/1024)/1024;bool within=dice(e,14)<512;if(within){fast=-fast;}P3 o=self.out_to(b,g);P3 go=self.going_(b,o.x,o.y,o.z);int lx=p.n.x*fast/16384+dice(e,15)-511;int ly=p.n.y*fast/16384+dice(e,16)-511;int lz=p.n.z*fast/16384;
+                self.x.push(o.x);self.y.push(o.y);self.z.push(o.z);self.u.push(go.x+f_to(b.m11*lx+b.m12*ly+b.m13*lz,1));self.v.push(go.y+f_to(b.m21*lx+b.m22*ly+b.m23*lz,1));self.w.push(go.z+f_to(b.m31*lx+b.m32*ly+b.m33*lz,1));self.on.push(ALOFT);self.in_.push(within);self.home.push(car);self.shape.push(-1);}}}
+    // Bits of lamp fly off ahead and to the sides, few of them fast; the skin of a bumper only drops.
+    void sheds_(Hull_ h,int car,Pressed_ c,Shed s){if(s.port&&h.since[0]<0){h.since[0]=self.beat;}if(s.star&&h.since[1]<0){h.since[1]=self.beat;}if(s.skin&&h.calm>=12&&(h.fell&4)==0){h.fell=h.fell|4;s.fined(h.fair[0]);self.drops_(h,car,c,s,4,0);}}
+    // A lamp does not come apart all at once: a quarter of its bits go as it breaks and the others at each 25 thousandths of a second after. SUPPOSED.
+    void crumbles_(Hull_ h,int car){for(int k=0;k<2;k+=1){int q=(h.fell>>(4+k*4))&7;if(h.since[k]>=0&&q<4&&self.beat>=h.since[k]+q*12){h.fell+=16<<(k*4);Pressed_ c=pressed_(self.c.cars[h.k],h.height,h.m.body_y,h.foot);self.drops_(h,car,c,shed_of(h.fair,c),1<<k,q);}}}
+    void drops_(Hull_ h,int car,Pressed_ c,Shed s,int more,int turn){Rigid b=self.c.w.bodies[h.m.v.hull];List<Loose_> l=s.pieces(h.fair,h.plain,c,more);
+        for(int i=0;i<l.len();i+=1){Loose_ q=l[i];if(more!=4&&i%4!=turn){continue;}int e=self.x.len();P3 o=self.out_to(b,q.mid);q.set_down(b,o.y/256);P3 go=self.going_(b,o.x,o.y,o.z);int f=dice(e,13);f=f*f/1024;int fast=0;int lx=0;int ly=0;int lz=0;if(q.kind!=SKIN_BIT){fast=300+5700*(f*dice(e,17)/1024)/1024;lx=-fast*dice(e,14)/1024;ly=fast*(dice(e,15)-300)/1024;lz=fast*(dice(e,16)*2-1023)/1024;}
+            self.x.push(o.x);self.y.push(o.y);self.z.push(o.z);self.u.push(go.x+f_to(b.m11*lx+b.m12*ly+b.m13*lz,1));self.v.push(go.y+f_to(b.m21*lx+b.m22*ly+b.m23*lz,1));self.w.push(go.z+f_to(b.m31*lx+b.m32*ly+b.m33*lz,1));self.on.push(ALOFT);self.in_.push(false);self.home.push(car);self.shape.push(self.shapes.len());self.shapes.push(q);}}
+    // A big piece is kept out of the cars and of what they hit, corner by corner: moved straight away from them, a little at a time.
+    void clears_(int i){Loose_ q=self.shapes[self.shape[i]];List<int> t=q.s.t;int y=self.y[i]/256;for(int j=0;j<self.c.cars.len();j+=1){Bodywork b=self.c.cars[j];Rigid r=b.body;int low=200;if(b.hard){low=0;}int px=0;int pz=0;for(int k=0;k<t.len();k+=54){P3 v=q.on(loose_at_(t,k+3),y);if(v.y+y<low){continue;}P3 p=self.into(r,self.x[i]+v.x*256,self.y[i],self.z[i]+v.z*256);if(b.holds(si(p.x,1000),si(p.z,1000))){px+=v.x;pz+=v.z;}}
+            if(px!=0||pz!=0){px=f_to(r.x(),1000)-self.x[i]/256;pz=f_to(r.z(),1000)-self.z[i]/256;int l=m_max(m_isqrt(px*px+pz*pz),1);self.x[i]-=px*8*256/l;self.z[i]-=pz*8*256/l;}}}
+    // Slowed by rubbing on what goes at g, for one tick.
+    void rubs_(int i,P3 g,int hz){int a=self.u[i]-g.x;int b=self.w[i]-g.z;int s=m_isqrt(a*a+b*b);int less=9807/2/hz;if(s<=less){self.u[i]=g.x;self.w[i]=g.z;}else{self.u[i]=g.x+a*(s-less)/s;self.w[i]=g.z+b*(s-less)/s;}}
+    void lies_(int i,int j,P3 p){self.x[i]=p.x;self.y[i]=p.y;self.z[i]=p.z;self.on[i]=LIES+j;}
+    // Against a car: j. Where it was a tick ago it goes back to if it would be inside her metal.
+    void meets_(int i,int j,int hz){Hull_ h=self.cars[j];Rigid b=self.c.w.bodies[h.m.v.hull];int fx=self.x[i]-f_to(b.x(),256000);int fz=self.z[i]-f_to(b.z(),256000);int far=h.top.len()*20*256;if(m_abs(fx)>far||m_abs(fz)>far){return;}P3 p=self.into(b,self.x[i],self.y[i],self.z[i]);int at_=(p.x+h.m.body_x)/20;if(at_<0||at_>=h.top.len()){return;}P3 g=self.going_(b,self.x[i],self.y[i],self.z[i]);
+        if(self.in_[i]&&self.home[i]==j){int floor_=330-h.m.body_y;int wide=h.side[at_]-130;P3 q=p3(m_max(p.x,h.foot+250),p.y,m_clamp(p.z,-wide,wide));if(q.x!=p.x||q.z!=p.z){self.u[i]=g.x;self.w[i]=g.z;P3 o=self.out_to(b,q);self.x[i]=o.x;self.z[i]=o.z;}if(p.y<=floor_){self.lies_(i,j,p3(q.x,floor_,q.z));}return;}
+        int low=250-h.m.body_y;if(p.y<low||p.y>h.top[at_]+20||!self.c.cars[h.k].holds(si(p.x,1000),si(p.z,1000))){return;}
+        int top=h.top[at_];bool cabin=p.x>h.foot&&top>h.height*8/10-h.m.body_y;int belt=h.height*62/100-h.m.body_y;
+        if(cabin&&m_abs(p.z)>h.side[at_]-160){top=belt;if(p.y<top){int s=1;if(p.z<0){s=-1;}P3 o=self.out_to(b,p3(p.x,p.y,p.z+s*4));self.x[i]=o.x;self.y[i]=o.y;self.z[i]=o.z;self.v[i]=m_max(self.v[i],g.y-300);}return;}
+        if(p.y>=top){return;}if(p.y>top-200){P3 o=self.out_to(b,p3(p.x,top,p.z));self.y[i]=o.y;int down=self.v[i]-g.y;self.v[i]=g.y;if(down< -900){self.v[i]=g.y-down/6;}self.rubs_(i,g,hz);if(self.u[i]==g.x&&self.w[i]==g.z){self.lies_(i,j,p3(p.x,top,p.z));}return;}
+        // Her side, her nose or her tail has run into it: it goes with her, and out.
+        P3 n=p3(p.x,0,p.z);if(m_abs(p.x)*h.side[at_]<m_abs(p.z)*h.top.len()*10){n=p3(0,0,p.z);}else{n=p3(p.x,0,0);}n=p_unit(n);P3 o=self.out_to(b,p3(p.x+n.x*12/16384,p.y,p.z+n.z*12/16384));self.x[i]=o.x;self.z[i]=o.z;self.u[i]=g.x+f_to(b.m11*n.x+b.m13*n.z,1)*300/16384;self.w[i]=g.z+f_to(b.m31*n.x+b.m33*n.z,1)*300/16384;}
+    void act(){self.beat+=1;
+        // Has any more of her glass broken?
+        for(int j=0;j<self.cars.len();j+=1){Hull_ h=self.cars[j];if(h.k<0){continue;}self.crumbles_(h,j);int d=f_to(self.c.cars[h.k].worst(),1000);if(d<h.worst+12){h.calm+=1;if(h.calm!=12||d==0){continue;}}else{h.calm=0;h.worst=d;}Pressed_ c=pressed_(self.c.cars[h.k],h.height,h.m.body_y,h.foot);self.sheds_(h,j,c,shed_of(h.fair,c));for(int i=0;i<h.panes.len();i+=1){if(!h.gone[i]&&!h.panes[i].screen&&broken(h.panes[i],c)){h.gone[i]=true;self.burst_(h,j,h.panes[i],c);}}}
+        if(self.beat%TICK!=0){return;}int hz=self.c.w.hz/TICK;
+        for(int i=0;i<self.x.len();i+=1){if(self.on[i]!=ALOFT){if(self.on[i]==LANDED&&self.shape[i]>=0&&self.shapes[self.shape[i]].kind==SKIN_BIT){self.clears_(i);}continue;}
+            // The air holds it back as the square of its speed.
+            int s=m_isqrt(self.u[i]*self.u[i]+self.v[i]*self.v[i]+self.w[i]*self.w[i]);int drag=m_min(s*9807/14000*1000/14000,hz*500);self.u[i]-=self.u[i]*drag/1000/hz;self.w[i]-=self.w[i]*drag/1000/hz;self.v[i]-=self.v[i]*drag/1000/hz+9807/hz;
+            int x=self.x[i];int z=self.z[i];self.x[i]+=self.u[i]*256/hz;self.y[i]+=self.v[i]*256/hz;self.z[i]+=self.w[i]*256/hz;
+            int k=self.shape[i];int floor_=0;if(k>=0){floor_=self.shapes[k].rest*256;if(self.shapes[k].kind==SKIN_BIT){self.clears_(i);}}
+            for(int j=0;j<self.cars.len();j+=1){if(self.on[i]==ALOFT&&self.cars[j].k>=0&&(k<0||self.shapes[k].kind!=SKIN_BIT)){self.meets_(i,j,hz);}}if(self.on[i]!=ALOFT){continue;}
+            // Walls and posts.
+            for(int j=0;j<self.c.cars.len();j+=1){Bodywork b=self.c.cars[j];if(b.hard&&self.y[i]<f_to(b.body.y()+b.high,256000)&&b.holds(si(self.x[i],256000)-b.body.x(),si(self.z[i],256000)-b.body.z())){self.x[i]=x;self.z[i]=z;self.u[i]=-self.u[i]/5;self.w[i]=-self.w[i]/5;}}
+            if(self.y[i]<=floor_){self.y[i]=floor_;if(self.v[i]< -900){self.v[i]=-self.v[i]/5;}else{self.v[i]=0;}self.rubs_(i,p3(0,0,0),hz);if(self.u[i]==0&&self.w[i]==0&&self.v[i]==0){self.on[i]=LANDED;}}}}
+    // Where a piece is now in the world, mm. l: as the vehicles are drawn, so that one lying on dented metal lies on it as it is drawn.
+    P3 now_(int i,List<Seen> l){int j=self.on[i]-LIES;if(j<0){return p3(self.x[i]/256,self.y[i]/256,self.z[i]/256);}P3 p=p3(self.x[i],self.y[i],self.z[i]);if(j<l.len()&&!(self.in_[i]&&self.home[i]==j)){Tree t=l[j].parts[0].t;t.nearest(p.x,p.y+700,p.z,0,-1048576,0,1500);if(t.hit>=0){p=p3(p.x,p.y+700-t.at_,p.z);}}P3 o=self.out_to(self.c.w.bodies[self.cars[j].m.v.hull],p);return p3(o.x/256,o.y/256,o.z/256);}
+    int still(){int n=0;for(int i=0;i<self.on.len();i+=1){if(self.on[i]!=ALOFT){n+=1;}}return n;}
+    List<Soup> strewn(List<Seen> l,int at_x,int at_z){List<Soup> parts=new List<Soup>();Soup o=soup();for(int i=0;i<self.x.len();i+=1){P3 p=self.now_(i,l);P3 g=p3(p.x-at_x,p.y,p.z-at_z);if(self.shape[i]<0){bit(o,g,i);}else{self.shapes[self.shape[i]].draw(o,g);}if(i%3000==2999){parts.push(o);o=soup();}}if(o.t.len()>0){parts.push(o);}return parts;}
+}
+export Shards shards(Clash c){return new Shards{c:c,cars:new List<Hull_>(),beat:0,x:new List<int>(),y:new List<int>(),z:new List<int>(),u:new List<int>(),v:new List<int>(),w:new List<int>(),on:new List<int>(),in_:new List<bool>(),home:new List<int>(),shape:new List<int>(),shapes:new List<Loose_>()};}

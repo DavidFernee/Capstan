@@ -1,0 +1,20 @@
+// The sound of a violin or a clarinet as Keel's hands play it, in a hall.     rows_sound ROWS.txt [MS [lungs]]     writes left and right, 48,000 pairs a second, in millionths of a pascal
+// With `lungs`, a clarinet's rows give instead the pascals blown, the cubic millimetres that went through the reed, and how full the lungs are, in thousandths.
+//
+// ROWS.txt: one heading line, then a row a thousandth of a second; all but the first two of the violin's, and `other`, are SI x 2^28.
+//   violin    ms, string, stop, firm, speed, force, bridge, other, other_stop, other_firm, other_force
+//   clarinet  ms, breath (pascals x 2^18), lips, tongue, thumb, hole_1 to hole_6 (mm lifted), register, g_sharp, low_e
+int main(){List<Tainted> a=args(3,4096,8192);if(a.len()<1){println("rows_sound ROWS.txt");return 2;}int most=100000000;if(a.len()>1){for(int i=0;i<1000000;i+=1000){if(a[1]==$"{i}"){most=i;}}}
+    Tainted? file=none;if(let d=host_arg_parent(0,"read")){if(let n=arg_name(0)){file=dir_read(d,n,16777216);}}
+    if(let s=file){Fiddle f=violin();Reeded c=clarinet();Hall h=hall(q_int(20),q_int(34),q_int(12),q_int(2),qn(85,100));h.sits(q_int(7),q_int(9),qn(14,10),qn(92,10),qn(96,10),qn(20,10));f.hears(h.ways);c.hears(h.ways);
+        List<int> row=new List<int>();List<int> dry=new List<int>();int n=0;int sign=1;bool some=false;int last=-1;int also=-1;int ms=0;Winded l=winded();bool air=a.len()>2;
+        for(int i=0;i<s.len()&&ms<most;i+=1){int b=s.at(i);if(b==45){sign=-1;continue;}if(b>=48&&b<=57){n=n*10+b-48;some=true;continue;}if(some){row.push(sign*n);n=0;some=false;}sign=1;if(b!=10){continue;}
+            if(row.len()==14){int want=q_to(row[1]*1024/1000,1000);
+                want=l.blows(want,row[2],c.drew);
+                c.blows(qn(want,1000),row[2],row[3]);c.fingers(row[4],row,5,row[11],row[12],row[13]);c.run(dry);if(air){println($"{want} {c.drew} {l.fills()}");dry.clear();row=new List<int>();ms+=1;continue;}}
+            else if(row.len()==11&&row[1]>=0&&row[1]<4){int on=row[1];if(last>=0&&last!=on&&last!=row[7]){f.bows(last,0,0,row[6]);}if(also>=0&&also!=on&&also!=row[7]){f.bows(also,0,0,row[6]);}
+                f.stops(on,row[2],row[3]);f.bows(on,row[4],row[5],row[6]);if(row[7]>=0&&row[7]<4){f.stops(row[7],row[8],row[9]);f.bows(row[7],row[4],row[10],row[6]);}last=on;also=row[7];f.run(dry);}
+            else{row=new List<int>();continue;}
+            row=new List<int>();List<int> out=new List<int>();h.run(dry,out);string o="";for(int k=0;k<out.len();k+=1){o=o+$"{q_to(out[k],1000000)} ";}println(o);ms+=1;}
+        return 0;}
+    println("no such file");return 1;}

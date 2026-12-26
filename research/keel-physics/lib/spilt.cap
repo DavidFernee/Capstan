@@ -1,0 +1,47 @@
+// Keel physics: spilt. A few litres of a thin liquid on the ground: it runs down the slope, fills the hollows and stops where its own skin holds it.
+//
+//   Spilt s=spilt(COOLANT,x,z);  s.slopes(20,0);           its middle, mm; how the ground falls, mm in a metre, ahead along x and along z
+//   s.keeps_out(x0,z0,x1,z1);                               a post or a tyre standing in it
+//   s.pour(x,z,60,2000);  s.step();                         so many microlitres on a patch 60 mm in radius; a hundred and twentieth of a second
+//   s.depth(i,j)  s.wet()  s.held()                         thousandths of a mm; mm2; microlitres
+//
+// A height on a net of 20 mm squares. Between two squares it goes as a thin sheet does under its own weight, by the cube of its depth over its thickness (as in
+// Simmons, Keller and Hylden, "Spills on Flat and Inclined Pavements", Pacific Northwest National Laboratory, PNNL-14577, 2004), and it wets a dry square only once
+// it stands deeper than it would lie at rest. How deep that is was measured there for 40 ml on smooth level concrete: water 3.4 mm, antifreeze 1.04, engine oil
+// 0.68, brake fluid 0.48. The same authors take 1.7 mm for antifreeze's glycol on asphalt; that is used for coolant, which is half water. Whole numbers only, and
+// not a drop is lost or made. SUPPOSED: hollows of a millimetre or so a hand's breadth across; how thick the liquids are when hot from an engine; nothing soaks in
+// or dries; no sheet runs faster than 0.4 m/s.
+export const int WATER_=0;export const int COOLANT=1;export const int ENGINE_OIL=2;export const int BRAKE_FLUID=3;
+export const int SPILT_SIDE=256;export const int SPILT_CELL=20;
+const int SHUT=1<<40;const int IN_A_SECOND=120;
+export struct Spilt { int kind;int x;int z;int rests;int thick;List<int> h;List<int> bed;int i0;int i1;int j0;int j1;int owed;int beat;      // rests: thousandths of a mm; thick: hundredths of a mm2/s; i0 to j1: where any is
+    int at_(int i,int j){return j*SPILT_SIDE+i;}
+    int depth(int i,int j){if(i<0||j<0||i>=SPILT_SIDE||j>=SPILT_SIDE){return 0;}return self.h[self.at_(i,j)];}
+    void slopes(int ahead,int across){for(int j=0;j<SPILT_SIDE;j+=1){for(int i=0;i<SPILT_SIDE;i+=1){int k=self.at_(i,j);if(self.bed[k]<SHUT){self.bed[k]=self.bed[k]-(i*ahead+j*across)*SPILT_CELL;}}}}
+    // Without hollows, as a laboratory's floor.
+    void levels(){for(int k=0;k<self.bed.len();k+=1){self.bed[k]=0;}}
+    void keeps_out(int x0,int z0,int x1,int z1){for(int j=0;j<SPILT_SIDE;j+=1){for(int i=0;i<SPILT_SIDE;i+=1){int a=self.x+(i-SPILT_SIDE/2)*SPILT_CELL;int b=self.z+(j-SPILT_SIDE/2)*SPILT_CELL;if(a>=x0&&a<=x1&&b>=z0&&b<=z1&&self.h[self.at_(i,j)]==0){self.bed[self.at_(i,j)]=SHUT;}}}}
+    void pour(int x,int z,int r,int ul){int ci=(x-self.x)/SPILT_CELL+SPILT_SIDE/2;int cj=(z-self.z)/SPILT_CELL+SPILT_SIDE/2;int w=r/SPILT_CELL;List<int> to=new List<int>();for(int j=cj-w;j<=cj+w;j+=1){for(int i=ci-w;i<=ci+w;i+=1){if(i>4&&j>4&&i<SPILT_SIDE-5&&j<SPILT_SIDE-5&&(i-ci)*(i-ci)+(j-cj)*(j-cj)<=w*w&&self.bed[self.at_(i,j)]<SHUT){to.push(self.at_(i,j));}}}
+        if(to.len()==0){return;}self.i0=m_max(m_min(self.i0,ci-w),4);self.i1=m_min(m_max(self.i1,ci+w),SPILT_SIDE-5);self.j0=m_max(m_min(self.j0,cj-w),4);self.j1=m_min(m_max(self.j1,cj+w),SPILT_SIDE-5);
+        // A microlitre lies a thousandth of a mm deep on a thousand mm2, and a square has 400.
+        self.owed+=ul*1000;int each=self.owed/(SPILT_CELL*SPILT_CELL*to.len());self.owed-=each*SPILT_CELL*SPILT_CELL*to.len();for(int k=0;k<to.len();k+=1){self.h[to[k]]=self.h[to[k]]+each;}}
+    // How deep it must stand to wet a dry square. Three of the eight round it are wet along a straight edge; a bay fills sooner and a tongue is held back, which
+    // is what a liquid's skin does. By how much is SUPPOSED, and that
+    // one place is a quarter harder or easier to wet than the next.
+    int stands_(int k){int n=0;for(int j=-1;j<=1;j+=1){for(int i=-1;i<=1;i+=1){if(self.h[k+j*SPILT_SIDE+i]>0){n+=1;}}}return self.rests*m_max(75+thrown_(k,self.kind)*50/1023+(3-n)*17,20)/100;}
+    void between_(int a,int b){int ha=self.h[a];int hb=self.h[b];if(ha+hb==0||self.bed[a]>=SHUT||self.bed[b]>=SHUT){return;}int head=ha+self.bed[a]-hb-self.bed[b];int s=1;int up=a;int down=b;if(head<0){s=-1;head=-head;up=b;down=a;}int deep=self.h[up];if(deep==0||(self.h[down]==0&&deep<=self.stands_(down))){return;}
+        int q=deep*deep/1000*deep/1000;int much=q*981*head;int by=3*self.thick*IN_A_SECOND*SPILT_CELL*SPILT_CELL;int go=much/by;
+        // Less than the least there is: now and then the whole of it, by chance.
+        if(much%by*1024/by>thrown_(a+self.beat*7,b)){go+=1;}go=m_min(go,m_min(head/5,deep*4/10*1000/IN_A_SECOND/SPILT_CELL));go=m_min(go,deep/4);self.h[up]=deep-go;self.h[down]=self.h[down]+go;}
+    void step(){if(self.i1<self.i0){return;}self.beat+=1;for(int j=self.j0-1;j<=self.j1+1;j+=1){for(int i=self.i0-1;i<=self.i1+1;i+=1){int k=self.at_(i,j);self.between_(k,k+1);self.between_(k,k+SPILT_SIDE);}}
+        // How far it has got.
+        for(int j=self.j0-1;j<=self.j1+2;j+=1){if(self.depth(self.i0-1,j)>0&&self.i0>4){self.i0-=1;}if(self.depth(self.i1+1,j)>0&&self.i1<SPILT_SIDE-5){self.i1+=1;}}for(int i=self.i0-1;i<=self.i1+2;i+=1){if(self.depth(i,self.j0-1)>0&&self.j0>4){self.j0-=1;}if(self.depth(i,self.j1+1)>0&&self.j1<SPILT_SIDE-5){self.j1+=1;}}}
+    int wet(){int n=0;for(int k=0;k<self.h.len();k+=1){if(self.h[k]>0){n+=SPILT_CELL*SPILT_CELL;}}return n;}
+    int held(){int n=0;for(int k=0;k<self.h.len();k+=1){n+=self.h[k];}return (n*SPILT_CELL*SPILT_CELL+self.owed)/1000;}
+}
+export Spilt spilt(int kind,int x,int z){int rests=3400;int thick=100;if(kind==COOLANT){rests=1700;thick=150;}if(kind==ENGINE_OIL){rests=680;thick=4000;}if(kind==BRAKE_FLUID){rests=480;thick=1000;}
+    Spilt s=new Spilt{kind:kind,x:x,z:z,rests:rests,thick:thick,h:new List<int>(SPILT_SIDE*SPILT_SIDE,0),bed:new List<int>(),i0:SPILT_SIDE,i1:0,j0:SPILT_SIDE,j1:0,owed:0,beat:0};
+    // Hollows, from two smooth nets of chance.
+    for(int j=0;j<SPILT_SIDE;j+=1){for(int i=0;i<SPILT_SIDE;i+=1){s.bed.push(hollow_(i,j,16)*1000/1023+hollow_(i+977,j+331,6)*500/1023);}}return s;}
+int thrown_(int i,int j){int h=(i*73856093)^(j*19349663);h=(h^(h>>13))&0xFFFFFFFF;h=(h*1274126177)&0xFFFFFFFF;return (h>>9)&1023;}
+int hollow_(int i,int j,int size){int a=i/size;int b=j/size;int u=i%size;int v=j%size;return ((thrown_(a,b)*(size-u)+thrown_(a+1,b)*u)*(size-v)+(thrown_(a,b+1)*(size-u)+thrown_(a+1,b+1)*u)*v)/(size*size);}

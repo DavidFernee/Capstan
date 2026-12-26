@@ -1,0 +1,67 @@
+// What breaks off the front of a road vehicle in a crash, where it falls, and what is seen once it is gone.
+//
+//   Shed s=shed_of(fair,c);                       c: how the metal lies (road/crashing); what has broken by then
+//   s.falls(t,k)                                  STAYS, COVER_BIT, BOWL_BIT or SKIN_BIT, for a triangle as she was made
+//   List<Loose_> l=s.pieces(fair,plain,c,sides);  the pieces, each about its own middle; Shards of road/glazing drops them
+//
+// From two tests by the US National Highway Traffic Safety Administration: against a post (2024 Nissan Leaf, V93604) the plastic skin of the bumper tore off and
+// lay on the floor, the lamps were gone and bits were strewn about; against a wall (2019 Honda Insight, report v10387) the skin stayed on, cracked, and one lamp of
+// the two broke. SUPPOSED, to give that: a lamp breaks once its ends have come 25 mm nearer or further apart; half of the bowl behind its cover comes away; the
+// skin's clips let go once the front is a twelfth longer round than it was, as only something narrow makes it, and it tears in two there; what the bits weigh does
+// not matter; all of them slide with a friction of 0.5.
+export const int STAYS=0;export const int COVER_BIT=1;export const int BOWL_BIT=2;export const int SKIN_BIT=3;
+const int LAMP_BEARS=25;const int BOWL_RGB=0x1B1E22;const int TO_ARCH=430;
+P3 mid_of_(List<int> t,int k){return p3((t[k+3]+t[k+8]+t[k+13])/3,(t[k+4]+t[k+9]+t[k+14])/3,(t[k+5]+t[k+10]+t[k+15])/3);}
+export P3 loose_at_(List<int> t,int o){return p3(t[o],t[o+1],t[o+2]);}
+// Which bit a place belongs to: the nearest of points thrown one to a square.
+int shard_of_(P3 p,int size){int u=m_abs(p.z)-p.x+9000;int v=p.y+9000;int best=1<<40;int key=0;for(int i=u/size-1;i<=u/size+1;i+=1){for(int j=v/size-1;j<=v/size+1;j+=1){int a=i*size+dice(i,j*7+1)*size/1024-u;int b=j*size+dice(i,j*7+2)*size/1024-v;if(a*a+b*b<best){best=a*a+b*b;key=i*4096+j;}}}return key;}
+export struct Loose_ { Soup s;P3 mid;int kind;P3 axis;int turn;int rest;int from_y;      // axis and turn: what lays it flat; rest: how high its middle is then
+    // Its corners as it lies when its middle is y above the road: the nearer to it, the flatter.
+    P3 on(P3 v,int y){int a=self.turn;if(self.from_y>self.rest){a=self.turn*m_clamp(self.from_y-y,0,self.from_y-self.rest)/(self.from_y-self.rest);}return turned_(v,self.axis,a);}
+    void draw(Soup o,P3 p){List<int> t=self.s.t;int low=0;for(int k=0;k<t.len();k+=18){for(int j=3;j<18;j+=5){low=m_min(low,p.y+self.on(loose_at_(t,k+j),p.y).y);}}
+        int g=group(o);for(int k=0;k<t.len();k+=18){P3 a=p_add(self.on(loose_at_(t,k+3),p.y),p.x,p.y-low,p.z);P3 b=p_add(self.on(loose_at_(t,k+8),p.y),p.x,p.y-low,p.z);P3 c=p_add(self.on(loose_at_(t,k+13),p.y),p.x,p.y-low,p.z);P3 n=p_cross(p_sub(b,a),p_sub(c,a));if(n.x==0&&n.y==0&&n.z==0){continue;}tri(o,g,t[k+1],t[k+2],a,0,0,b,9,0,c,0,9);}}
+    // Into the world's axes, and how it will come to lie: it topples whichever way brings its middle down soonest until no way does.
+    void set_down(Rigid b,int y){List<int> t=self.s.t;List<P3> l=new List<P3>();int step=m_max(t.len()/18/400,1)*18;for(int k=0;k<t.len();k+=18){for(int j=3;j<18;j+=5){P3 q=loose_at_(t,k+j);t[k+j]=f_to(b.m11*q.x+b.m12*q.y+b.m13*q.z,1);t[k+j+1]=f_to(b.m21*q.x+b.m22*q.y+b.m23*q.z,1);t[k+j+2]=f_to(b.m31*q.x+b.m32*q.y+b.m33*q.z,1);}if(k%step==0){P3 q=loose_at_(t,k+3);l.push(p3(q.x*64,q.y*64,q.z*64));}}
+        // Which way is down, in its own axes: turned a little at a time, and less as it nears rest.
+        P3 up=p3(0,16384,0);int high=lowest_(l,up);int by=2400;for(int n=0;n<400&&by>60;n+=1){P3 e=p_unit(p_cross(up,p3(up.y,up.z,-up.x)));P3 f=p_cross(up,e);f=p_unit(p3(f.x/16384,f.y/16384,f.z/16384));P3 best=up;int least=high;for(int i=0;i<8;i+=1){int c=m_cos(i*512)*by/16384;int d=m_sin(i*512)*by/16384;P3 u=p_unit(p3(up.x+(e.x*c+f.x*d)/16384,up.y+(e.y*c+f.y*d)/16384,up.z+(e.z*c+f.z*d)/16384));int h=lowest_(l,u);if(h<least){least=h;best=u;}}if(least<high){high=least;up=best;}else{by=by/2;}}
+        // Turned the shortest way that brings that upright.
+        P3 e=p3(-up.z,0,up.x);self.turn=0;if(m_len(e)>100){self.axis=p_unit(e);int lo=0;int hi=2048;while(lo<hi){int m=(lo+hi)/2;if(m_cos(m)>up.y){lo=m+1;}else{hi=m;}}self.turn=lo;if(turned_(up,self.axis,lo).y<turned_(up,self.axis,-lo).y){self.turn=-lo;}}
+        int low=0;for(int k=0;k<t.len();k+=18){for(int j=3;j<18;j+=5){low=m_min(low,turned_(loose_at_(t,k+j),self.axis,self.turn).y);}}self.rest=1-low;self.from_y=y;}
+}
+// How far below its middle a thing reaches, if up is up.
+int lowest_(List<P3> l,P3 up){int low=0;for(int i=0;i<l.len();i+=1){low=m_min(low,(l[i].x*up.x+l[i].y*up.y+l[i].z*up.z)/16384);}return -low;}
+P3 turned_(P3 v,P3 k,int a){int c=m_cos(a&4095);int s=m_sin(a&4095);P3 q=p3(k.y*v.z-k.z*v.y,k.z*v.x-k.x*v.z,k.x*v.y-k.y*v.x);int d=(k.x*v.x+k.y*v.y+k.z*v.z)/16384*(16384-c)/16384;return p3((v.x*c+q.x*s/16384)/16384+k.x*d/16384,(v.y*c+q.y*s/16384)/16384+k.y*d/16384,(v.z*c+q.z*s/16384)/16384+k.z*d/16384);}
+export struct Shed { bool front;int face;int lamp_low;bool port;bool star;bool skin;int split;
+    bool any(){return self.port||self.star||self.skin;}
+    bool side_(P3 p){return (p.z>0&&self.port)||(p.z<0&&self.star);}
+    // The skin runs back over the top to the bonnet and round the corners, under the lamps, to the wheels. Its edge there is a tear.
+    bool skinned_(P3 p){int wave=(dice((p.y+p.z+9000)/26,77)-511)*14/511;return p.x<self.face+118||(p.x+wave<self.face+TO_ARCH&&p.y<self.lamp_low);}
+    // The same triangles, but cut to 12 mm along that edge, so that it is one.
+    void fined(Soup s){if(!self.skin){return;}List<int> t=s.t;List<int> o=new List<int>();List<int> todo=new List<int>();for(int k=0;k<t.len();k+=18){int in_=0;if(t[k+3]<self.face+900){for(int j=3;j<18;j+=5){if(self.skinned_(loose_at_(t,k+j))){in_+=1;}}}if(in_==0||in_==3){for(int j=0;j<18;j+=1){o.push(t[k+j]);}continue;}
+            for(int j=0;j<18;j+=1){todo.push(t[k+j]);}while(todo.len()>0){List<int> q=new List<int>(18,0);for(int j=17;j>=0;j-=1){if(let v=todo.pop()){q[j]=v;}}int most=0;int side=0;for(int j=0;j<3;j+=1){int d=m_len(p_sub(loose_at_(q,3+j*5),loose_at_(q,3+(j+1)%3*5)));if(d>most){most=d;side=j;}}
+                if(most<=12){for(int j=0;j<18;j+=1){o.push(q[j]);}continue;}int a=3+side*5;int b=3+(side+1)%3*5;for(int n=0;n<2;n+=1){int to=a;if(n==1){to=b;}for(int j=0;j<18;j+=1){if(j>=to&&j<to+5){todo.push((q[a+j-to]+q[b+j-to])>>1);}else{todo.push(q[j]);}}}}}s.t=o;}
+    int falls(List<int> t,int k){if(!self.any()){return STAYS;}P3 p=mid_of_(t,k);if(p.x>self.face+900){return STAYS;}int m=t[k+1];
+        if(m==LENS){if(self.side_(p)&&dice(shard_of_(p,46),5)>90){return COVER_BIT;}return STAYS;}
+        if(m==PIANO&&t[k+2]==BOWL_RGB){if(self.side_(p)&&dice(shard_of_(p,90),6)<512){return BOWL_BIT;}return STAYS;}
+        if(m!=WINDOW_GLASS&&self.skin&&self.skinned_(p)){return SKIN_BIT;}return STAYS;}
+    // sides: 1 port lamp, 2 starboard, 4 the bumper's skin.
+    List<Loose_> pieces(List<Soup> fair,List<Soup> plain,Pressed_ c,int sides){List<Loose_> l=new List<Loose_>();List<int> keys=new List<int>();if(fair.len()>0){self.cut_(l,keys,fair[0].t,c,sides);}if(plain.len()>1&&(sides&4)>0){self.cut_(l,keys,plain[1].t,c,4);}
+        for(int i=0;i<l.len();i+=1){Loose_ q=l[i];List<int> t=q.s.t;int x=0;int y=0;int z=0;for(int k=0;k<t.len();k+=18){P3 p=mid_of_(t,k);x+=p.x;y+=p.y;z+=p.z;}int n=m_max(t.len()/18,1);q.mid=p3(x/n,y/n,z/n);for(int k=0;k<t.len();k+=18){for(int j=3;j<18;j+=5){t[k+j]=t[k+j]-q.mid.x;t[k+j+1]=t[k+j+1]-q.mid.y;t[k+j+2]=t[k+j+2]-q.mid.z;}}}return l;}
+    void cut_(List<Loose_> l,List<int> keys,List<int> t,Pressed_ c,int sides){List<int> todo=new List<int>();
+        for(int k=0;k<t.len();k+=18){int kind=self.falls(t,k);if(kind==STAYS){continue;}P3 p=mid_of_(t,k);int bit_=4;if(kind!=SKIN_BIT){bit_=2;if(p.z>0){bit_=1;}}if((sides&bit_)==0){continue;}int size=46;int fine=17;int rgb=t[k+2];int mat=t[k+1];if(kind==BOWL_BIT){size=90;fine=34;}if(kind==SKIN_BIT){fine=60;}if(kind==COVER_BIT){mat=LAMP_PLASTIC;rgb=0xC4CCCE;}
+            for(int j=3;j<18;j+=1){todo.push(t[k+j]);}
+            while(todo.len()>0){List<int> q=new List<int>(15,0);for(int j=14;j>=0;j-=1){if(let v=todo.pop()){q[j]=v;}}int most=0;int side=0;for(int j=0;j<3;j+=1){int d=m_len(p_sub(loose_at_(q,j*5),loose_at_(q,(j+1)%3*5)));if(d>most){most=d;side=j;}}
+                if(most>fine){int a=side*5;int b=(side+1)%3*5;for(int n=0;n<2;n+=1){int to=a;if(n==1){to=b;}for(int j=0;j<15;j+=1){if(j>=to&&j<to+5){todo.push((q[a+j-to]+q[b+j-to])>>1);}else{todo.push(q[j]);}}}continue;}
+                P3 m=p3((q[0]+q[5]+q[10])/3,(q[1]+q[6]+q[11])/3,(q[2]+q[7]+q[12])/3);int key=kind*(1<<30);if(kind==SKIN_BIT){if(m.z>self.split){key+=1;}}else{key+=shard_of_(m,size)*2;if(m.z>0){key+=1;}}
+                int i=0;while(i<keys.len()&&keys[i]!=key){i+=1;}if(i==keys.len()){keys.push(key);l.push(new Loose_{s:soup(),mid:p3(0,0,0),kind:kind,axis:p3(16384,0,0),turn:0,rest:0,from_y:0});}
+                Soup o=l[i].s;P3 u=c.at(loose_at_(q,0));P3 v=c.at(loose_at_(q,5));P3 w=c.at(loose_at_(q,10));P3 n=p_cross(p_sub(v,u),p_sub(w,u));if(n.x!=0||n.y!=0||n.z!=0){tri(o,1,mat,rgb,u,0,0,v,9,0,w,0,9);}}}}
+    // What the skin hid: the beam across the front, bent as the front is, and the ends of the two rails that carry it.
+    void bared(Soup o,Pressed_ c,int body_y){if(!self.skin){return;}if(let l=c.lid_){int g=group(o);int y0=430-body_y;int y1=550-body_y;P3 was=p3(0,0,0);bool on=false;for(int i=0;i<=24;i+=1){int z=(i*2-24)*c.half*82/100/24;int x=l.front_(z)+14;if(x<l.face){continue;}P3 p=p3(x,0,z);
+                if(on){P3 a=p3(was.x,y0,was.z);P3 b=p3(p.x,y0,p.z);P3 d=p3(p.x,y1,p.z);P3 e=p3(was.x,y1,was.z);int deep=70;quad(o,g,ALLOY,0x9DA1A4,a,e,d,b,0,0,9,9);quad(o,g,ALLOY,0x9DA1A4,p_add(a,deep,0,0),p_add(b,deep,0,0),p_add(d,deep,0,0),p_add(e,deep,0,0),0,0,9,9);quad(o,0,ALLOY,0x9DA1A4,e,p_add(e,deep,0,0),p_add(d,deep,0,0),d,0,0,9,9);quad(o,0,ALLOY,0x85898C,a,b,p_add(b,deep,0,0),p_add(a,deep,0,0),0,0,9,9);}was=p;on=true;}}}
+}
+// How far the lamp on one side has been racked.
+int lamp_racked_(List<int> t,Pressed_ c,int side){List<P3> e=new List<P3>();for(int k=0;k<t.len();k+=18){if(t[k+1]!=LENS||t[k+3]>0){continue;}for(int j=3;j<18;j+=5){P3 p=loose_at_(t,k+j);if(p.z*side<=0){continue;}if(e.len()==0){for(int i=0;i<4;i+=1){e.push(p);}}if(m_abs(p.z)<m_abs(e[0].z)){e[0]=p;}if(p.x>e[1].x){e[1]=p;}if(p.y<e[2].y){e[2]=p;}if(p.y>e[3].y){e[3]=p;}}}
+    int most=0;for(int i=0;i<e.len();i+=1){for(int j=0;j<i;j+=1){most=m_max(most,m_abs(m_len(p_sub(c.at(e[i]),c.at(e[j])))-m_len(p_sub(e[i],e[j]))));}}return most;}
+export Shed shed_of(List<Soup> fair,Pressed_ c){Shed s=new Shed{front:false,face:0,lamp_low:WIDE,port:false,star:false,skin:false,split:0};if(c.x.len()==0||fair.len()==0){return s;}List<int> t=fair[0].t;s.face=c.faces;s.port=lamp_racked_(t,c,1)>LAMP_BEARS;s.star=lamp_racked_(t,c,-1)>LAMP_BEARS;
+    for(int k=0;k<t.len();k+=18){if(t[k+1]==LENS&&t[k+3]<0){for(int j=4;j<18;j+=5){s.lamp_low=m_min(s.lamp_low,t[k+j]);}}}if(s.lamp_low==WIDE){return s;}
+    if(let l=c.lid_){s.front=true;s.split=l.mid;int was=0;int now_=0;for(int i=0;i+1<l.fz.len();i+=1){int dz=m_abs(l.fz[i+1]-l.fz[i]);if(dz>300){continue;}int dx=l.fx[i+1]-l.fx[i];was+=dz;now_+=m_isqrt(dz*dz+dx*dx);}s.skin=now_*12>was*13;}return s;}

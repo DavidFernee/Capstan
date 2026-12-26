@@ -1,0 +1,51 @@
+// Keel physics: collide. A train on its rails against a vehicle that crumples, which is a body of a World.
+//
+//   RailRam r=rail_ram(kg,face,v,low,high,half_width,grip);         the flat front of something heavy that goes along +x and nowhere else
+//   Crumpler s=crumpler(car,hx,hy,hz,rows,laws);                 a block-shaped body, with a Crush for every patch of its four sides
+//   s.struck(r,hz);  w.step();  r.go(hz);                  each step
+//   s.dent(i)  s.px[i] s.py[i] s.pz[i]                     what a picture needs: how far each patch is pushed in, m, and where it was
+//
+// The train is not one of the World's bodies, so nothing else in the World meets it.
+// Numbers: the shell's places and the World's are the engine's (1/2^26); the ram, forces and crushing are science/real's (1/2^28).
+export struct RailRam { int kg;int x;int v;int low;int high;int half;int grip;int f;int out;int nose_low;int nose_high;int nose_half;        // x: where its face is; low and high: of the face, above y=0
+    void go(int hz){int half_=q_div(self.f,self.kg)/(2*hz);self.v-=half_;self.x+=self.v/hz;self.v-=half_;self.f=0;}
+    void nose(int ahead,int low,int high,int half){self.out=ahead;self.nose_low=low;self.nose_high=high;self.nose_half=half;}
+    int moving(){return q_mul(self.kg,q_mul(self.v,self.v))/2;}
+}
+export RailRam rail_ram(int kg,int x,int v,int low,int high,int half,int grip){return new RailRam{kg:kg,x:x,v:v,low:low,high:high,half:half,grip:grip,f:0,out:0,nose_low:0,nose_high:0,nose_half:0};}
+export struct Crumpler { Rigid body;List<int> px;List<int> py;List<int> pz;List<int> nx;List<int> nz;List<Crush> soft;List<int> seat;List<bool> on;List<bool> nosed;List<bool> by_nose;int force;int peak;
+    int dent(int i){return self.soft[i].stays()+self.seat[i];}
+    int took(){int e=0;for(int i=0;i<self.soft.len();i+=1){e+=self.soft[i].took-self.soft[i].gave;}return e;}
+    // The deepest dent the flat face made; and the deepest anywhere, which may be the coupler's.
+    int worst(){int m=0;for(int i=0;i<self.soft.len();i+=1){if(!self.nosed[i]){m=q_max(m,self.dent(i));}}return m;}
+    int deepest(){int m=0;for(int i=0;i<self.soft.len();i+=1){m=q_max(m,self.dent(i));}return m;}
+    // Each patch the front has passed is pushed in along the ram's way. A patch counts only if it faces the ram, so the far side is not crushed.
+    // A patch that comes round in front of the ram already behind its face was never pushed there: whatever was between has carried it. So it starts from
+    // where it is found (its seat), with no push. Without that, turning cars were given energy from nowhere.
+    void struck(RailRam r,int hz){
+        Rigid c=self.body;self.force=0;int face=q_to_f(r.x);int lo=q_to_f(r.low);int hi=q_to_f(r.high);int half=q_to_f(r.half);int v=q_to_f(r.v);
+        for(int i=0;i<self.soft.len();i+=1){
+            Crush k=self.soft[i];int facing=f_mul(c.m11,self.nx[i])+f_mul(c.m13,self.nz[i]);c.arm(self.px[i],self.py[i],self.pz[i]);int ax=c.h1;int ay=c.h2;int az=c.h3;int y=c.y()+ay;int z=c.z()+az;int d=face-(c.x()+ax);bool nose=false;if(r.out>0&&f_abs(z)<=q_to_f(r.nose_half)&&y>=q_to_f(r.nose_low)&&y<=q_to_f(r.nose_high)){d+=q_to_f(r.out);nose=true;self.nosed[i]=true;}
+            // Sliding off the coupler on to the flat front, or back, is a new contact.
+            if(nose!=self.by_nose[i]){self.by_nose[i]=nose;if(self.on[i]){k.leaves();self.on[i]=false;}}
+           
+            if(d<=0||facing> -F_ONE*3/10||y<lo||y>hi||z>half||z< -half){if(self.on[i]){k.leaves();self.on[i]=false;}continue;}
+            // The push is where the front is now, not where the skin was.
+            ax+=d;c.speed_at(ax,ay,az);int close_=v-c.h1;int up=c.h2;int across=c.h3;int deep=f_to_q(d);if(!self.on[i]){self.on[i]=true;self.seat[i]=q_max(self.seat[i],deep-k.stays()-q_max(f_to_q(close_),0)/hz);k.meets_at(q_max(deep-self.seat[i]-q_max(f_to_q(close_),0)/hz,0));}
+            int f=k.press(q_max(deep-self.seat[i],0),f_to_q(close_));if(f<=0){continue;}self.force+=f;
+            // Friction across the face, growing up to its limit over the first quarter of a metre a second.
+            int slide=f_most(f_length(up,across,0),F_ONE/4);int hold=q_mul(f,r.grip);int gy=-q_mul(hold,q_div(up,slide));int gz=-q_mul(hold,q_div(across,slide));
+            c.push_at(ax,ay,az,q_to_f(f),q_to_f(gy),q_to_f(gz));r.f+=f;}
+        self.peak=q_max(self.peak,self.force);}
+}
+// How a side is to crush: A and B for each metre of its width (N/m, N/m2), and how stiffly each metre springs back. Ends are its -x and +x faces.
+export struct CrushLaws { int side_a;int side_b;int end_a;int end_b;int back; }
+// A block's sides cut into patches about 0.15 m wide and so many rows high.
+export Crumpler crumpler(Rigid b,int hx,int hy,int hz_,int rows,CrushLaws m){
+    Crumpler s=new Crumpler{body:b,px:new List<int>(),py:new List<int>(),pz:new List<int>(),nx:new List<int>(),nz:new List<int>(),soft:new List<Crush>(),seat:new List<int>(),on:new List<bool>(),nosed:new List<bool>(),by_nose:new List<bool>(),force:0,peak:0};
+    for(int side=0;side<4;side+=1){int long_=hx;if(side>=2){long_=hz_;}int n=f_most(long_*2/si(15,100),1);int wide=f_to_q(long_*2/n);
+        for(int j=0;j<rows;j+=1){for(int i=0;i<n;i+=1){int u=-long_+long_*(2*i+1)/n;int y=-hy+hy*(2*j+1)/rows;s.py.push(y);int a=m.side_a;int bb=m.side_b;
+            if(side==0){s.px.push(u);s.pz.push(hz_);s.nx.push(0);s.nz.push(F_ONE);}else if(side==1){s.px.push(u);s.pz.push(-hz_);s.nx.push(0);s.nz.push(-F_ONE);}
+            else{a=m.end_a;bb=m.end_b;s.pz.push(u);s.nz.push(0);if(side==2){s.px.push(hx);s.nx.push(F_ONE);}else{s.px.push(-hx);s.nx.push(-F_ONE);}}
+            s.seat.push(0);s.on.push(false);s.nosed.push(false);s.by_nose.push(false);s.soft.push(side_crush(a/rows,bb/rows,wide,q_mul(m.back,wide)/rows));}}}
+    return s;}

@@ -1,0 +1,81 @@
+// Keel physics: seated. The crash test dummy of lib/dummy in a car's front seat, with its belt, its airbag, the seat and its headrest, for safety research.
+//
+//   Seated s=seated(true,true);                   belted; with a front airbag
+//   s.tick(a);                                    a 24,000th of a second, the car slowing by a, m/s2 (below nought: pushed from behind)
+//   s.over();  s.d.head  s.d.hic  s.chest         g, the most in its head, HIC over 15 ms, and the most its chest felt for 3 ms together
+//   s.fired  s.t_head  s.t_chest                  ms after the first tick: when the bag was let off (-1 never), and when head and chest felt most
+//
+// Everything is in the car's own axes, seen from the side, the hip where it began being 0,0: x aft, y up; the car's slowing pushes the dummy forward. The dummy is
+// lib/dummy's, unchanged: Hybrid III's published weights, stiff pieces, pinned.
+//
+// PUBLISHED. How far it sits from the wheel and the dash: the driver of the US National Highway Traffic Safety Administration's test v10387, a 2019 Honda Insight
+// (chest to hub 320 mm, nose to rim 378, knees to dash 165 to 184). Webbing stretches about a tenth at 11 kN. The belt gives at 4 kN: the Administration's own
+// occupant models (DOT HS 812 087). Whether a front bag should go off: at the like of a wall at 8 to 14 mph and up (NHTSA).
+// Two holes 45 mm across, straps that let the bag stand out 360 mm, full in 25 to 30 ms: a study of a driver's bag (ATS 2016, paper 510, infats.fulbin.com).
+// SUPPOSED. The rule that lets it off, set between those two speeds; 90 litres of gas for a bag of 60; the bag's shape; the pretensioner; the steering column; where the belt is held;
+// how stiff seat, dash and headrest are. The gas matters much: with 78 litres the head all but reaches the wheel. None of them was set to bring the dummy nearer to the Honda's.
+export const int TICKS=24000;
+const int EARTH=2632478900;
+// What lets a front bag off: once the car has lost FIRES_AT hundredths of a metre a second within a hundredth of a second. It is felt a thousand times a second.
+export struct Trigger { List<int> lost;int speed;int ticks;int most;
+    bool feels(int a){self.speed+=a/TICKS;self.ticks+=1;if(self.ticks%24!=1){return false;}self.lost.push(self.speed);int n=self.lost.len();if(n<12){return false;}int d=self.lost[n-1]-self.lost[n-11];self.most=q_max(self.most,d);return d>qn(FIRES_AT,100);}
+}
+export Trigger trigger(){return new Trigger{lost:new List<int>(),speed:0,ticks:0,most:0};}
+export struct Seated { Dummy d;bool belted;bool bag;int ticks;int fired;int hub_x;int hub_y;      // m
+    int gas;int full;int pressure;int taken;                                                   // litres of gas in the bag, as they would be at the air's pressure; litres it holds; Pa above the air; litres of it that the dummy pushes in
+    int lap0;int sash0;int paid;int belt;int lap;                                              // lengths, m; how much the shoulder belt has paid out; its pull and the most, N
+    Trigger feeler;int cx;int cy;int chest;int t_head;int t_chest;List<int> felt;
+    int shoved;                                                                                // how far the column has been pushed in, m
+    int lean;int board;int rest;int toe;                                                       // the seat back's lean, and where it stands at the hip's height; how far behind it the headrest is; where the floor turns up
+    // A place on a piece: where it is and how fast it goes, as x y vx vy, and its arm.
+    List<int> spot(int c,int px,int py){Dummy d=self.d;int s=q_sin(d.a[c]);int e=q_cos(d.a[c]);int rx=q_mul(px,e)-q_mul(py,s);int ry=q_mul(px,s)+q_mul(py,e);List<int> l=new List<int>();l.push(d.x[c]+rx);l.push(d.y[c]+ry);l.push(d.vx[c]-q_mul(d.w[c],ry));l.push(d.vy[c]+q_mul(d.w[c],rx));l.push(rx);l.push(ry);return l;}
+    // A pad that stands at x=at_ and pushes aft (way 1) or forward (way -1).
+    int stopped(int c,int px,int py,int at_,int way,int stiff,int damp,int most){List<int> p=self.spot(c,px,py);int deep=(at_-p[0])*way;if(deep<=0){return 0;}int f=q_min(q_max(q_mul(deep,q_int(stiff))-q_mul(p[2]*way,q_int(damp)),0),q_int(most));self.d.push(c,p[4],p[5],f*way,0);return f;}
+    // The seat back, one board that leans with the torso as it sat, and the headrest, out before it (gap below nought: behind). It pushes square to itself, and gives a tenth back.
+    void leans(int c,int px,int py,int gap,int stiff,int damp){List<int> p=self.spot(c,px,py);int s=q_sin(self.lean);int e=q_cos(self.lean);int out_=q_mul(p[0]-self.board,e)-q_mul(p[1],s)-gap;if(out_<=0){return;}int fast=q_mul(p[2],e)-q_mul(p[3],s);
+        int f=q_mul(out_,q_int(stiff));if(fast<0){f=f/10;}else{f+=q_mul(fast,q_int(damp));}self.d.push(c,p[4],p[5],-q_mul(f,e),q_mul(f,s));}
+    // The steering wheel, 370 mm across, where the hub is; its column gives way at 8 kN, forward by up to 100 mm, and stays there. Above it is only the windscreen, 250 mm further on.
+    void wheel_(int c,int px,int py){List<int> p=self.spot(c,px,py);int at=self.hub_x-self.shoved;bool over=p[1]-self.hub_y>qn(185,1000);if(over){at=self.hub_x-qn(250,1000);}int in_=at-p[0];if(in_<=0){return;}int f=q_mul(in_,q_int(200000));if(p[2]<0){f-=q_mul(p[2],q_int(400));}
+        if(f>q_int(COLUMN)&&(over||self.shoved<qn(100,1000))){if(!over){self.shoved+=q_min(in_-q_div(q_int(COLUMN),q_int(200000)),-p[2]/TICKS);self.shoved=q_max(self.shoved,0);}f=q_int(COLUMN);}self.d.push(c,p[4],p[5],f,0);}
+    int reach_(List<int> p,int ax,int ay){int x=ax-p[0];int y=ay-p[1];return q_sqrt(q_mul(x,x)+q_mul(y,y));}
+    void pulls_(int c,List<int> p,int ax,int ay,int t){int l=q_max(self.reach_(p,ax,ay),qn(1,100));self.d.push(c,p[4],p[5],q_mul(t,q_div(ax-p[0],l)),q_mul(t,q_div(ay-p[1],l)));}
+    void belts_(){int drawn=0;if(self.fired>=0){drawn=q_min(q_mul(qn(80,1000),qn(self.ticks-self.fired,TICKS*8/1000)),qn(80,1000));}
+        List<int> h=self.spot(3,-qn(120,1000),-qn(60,1000));int l=self.reach_(h,LAP_X,LAP_Y);if(self.lap0==0){self.lap0=l+qn(20,1000);}int t=q_max(q_mul(q_div(l-self.lap0+q_min(drawn,qn(30,1000)),qn(60,100)),q_int(WEBBING)),0);self.lap=q_max(self.lap,t);self.pulls_(3,h,LAP_X,LAP_Y,t*2);
+        List<int> c=self.spot(2,-qn(115,1000),qn(50,1000));int k=self.reach_(c,RING_X,RING_Y)+self.reach_(c,BUCKLE_X,BUCKLE_Y);if(self.sash0==0){self.sash0=k+qn(40,1000);}int over_=k-self.sash0+drawn-self.paid;int s=q_max(q_mul(q_div(over_,qn(190,100)),q_int(WEBBING)),0);
+        // The pretensioner winds until the belt pulls back at 2 kN; past 4 kN the reel gives.
+        if(self.fired>=0&&self.ticks-self.fired<TICKS*8/1000&&s>q_int(2000)&&c[2]>-Q_ONE/2){self.paid+=over_-q_div(q_mul(q_int(2000),qn(190,100)),q_int(WEBBING));s=q_int(2000);}
+        if(s>q_int(GIVES_AT)){self.paid+=over_-q_div(q_mul(q_int(GIVES_AT),qn(190,100)),q_int(WEBBING));s=q_int(GIVES_AT);}self.belt=q_max(self.belt,s);self.pulls_(2,c,RING_X,RING_Y,s);self.pulls_(2,c,BUCKLE_X,BUCKLE_Y,s);}
+    // The bag: how far a round part of the dummy is in it, and the push of its gas on what it touches.
+    int into_(int c,int px,int py,int round,int most){List<int> p=self.spot(c,px,py);int grown=q_min(q_div(self.gas,self.full),Q_ONE);int deep=q_mul(qn(BAG_DEEP,1000),grown);int high=qn(BAG_HIGH,1000);int off=q_div(p[1]-self.hub_y,high);if(deep<qn(20,1000)||q_abs(off)>=Q_ONE){return 0;}
+        int edge=self.hub_x+deep/2+q_mul(deep/2,q_sqrt(Q_ONE-q_mul(off,off)));int in_=edge-p[0];if(in_<=0){return 0;}in_=q_min(in_,deep);int area=q_min(q_mul(q_mul(qn(6283,1000),qn(round,1000)),in_),qn(most,10000));self.d.push(c,p[4],p[5],q_mul(self.pressure,area),0);return q_mul(area,in_)*1000/2;}
+    void bag_(){if(!self.bag||self.fired<0){return;}int t=self.ticks-self.fired;
+        // Gas for 30 thousandths of a second, fast and then slower.
+        int all_=TICKS*30/1000;if(t<all_){self.gas+=q_mul(q_int(GAS*2),qn(all_-t,all_))/all_;}int room=q_max(self.full-self.taken,self.full/4);self.pressure=0;if(self.gas>room){self.pressure=q_mul(q_div(self.gas-room,room),q_int(101325));int fast=q_sqrt(self.pressure*2/9*10);self.gas-=q_min(q_mul(fast,qn(HOLES*6,1000000))*1000/TICKS,self.gas/10);}
+        self.taken=self.into_(2,-qn(115,1000),0,150,900)+self.into_(0,-qn(95,1000),0,90,400);}
+    void tick(int a){Dummy d=self.d;for(int c=0;c<d.kg.len();c+=1){d.fx[c]=0;d.fy[c]=0;d.t[c]=0;}for(int i=0;i<d.pins.len();i+=1){d.joint(d.pins[i]);}
+        // Seat, seat back and headrest; the dash before the knees and the floor before the feet.
+        List<int> h=self.spot(3,0,-qn(70,1000));int sunk=-qn(HIP_DOWN,1000)-h[1];if(sunk>0){int f=q_max(q_mul(sunk,q_int(60000))-q_mul(h[3],q_int(1500)),0);d.push(3,h[4],h[5],-q_mul(q_mul(f,qn(4,10)),q_clamp(h[2]*10,-Q_ONE,Q_ONE)),f);}
+        self.leans(3,qn(110,1000),-qn(60,1000),0,60000,1500);self.leans(3,qn(110,1000),qn(80,1000),0,60000,1500);self.leans(2,qn(110,1000),-qn(80,1000),0,60000,1500);self.leans(2,qn(110,1000),qn(120,1000),0,60000,1500);self.leans(0,qn(100,1000),0,self.rest,40000,200);
+        int _k=self.stopped(4,-qn(40,1000),-qn(200,1000),-qn(415+175,1000),1,120000,800,6000);int _f=self.stopped(5,0,-qn(250,1000),self.toe,1,150000,1200,8000);
+        self.wheel_(2,-qn(115,1000),0);self.wheel_(2,-qn(115,1000),qn(120,1000));self.wheel_(0,-qn(95,1000),0);if(self.belted){self.belts_();}self.bag_();
+        // What gauges read: all but its weight and the car's slowing. The head's at 1,000 Hz, the chest's at 180.
+        int ax=q_div(d.fx[0],d.kg[0]);int ay=q_div(d.fy[0],d.kg[0]);d.hx+=q_mul(ax-d.hx,qn(262,1000));d.hy+=q_mul(ay-d.hy,qn(262,1000));self.cx+=q_mul(q_div(d.fx[2],d.kg[2])-self.cx,qn(47,1000));self.cy+=q_mul(q_div(d.fy[2],d.kg[2])-self.cy,qn(47,1000));
+        int g=q_div(q_sqrt(q_mul(d.hx/64,d.hx/64)+q_mul(d.hy/64,d.hy/64))*64,EARTH);if(g>d.head){d.head=g;self.t_head=self.ticks*1000/TICKS;}int k=q_div(q_sqrt(q_mul(self.cx/64,self.cx/64)+q_mul(self.cy/64,self.cy/64))*64,EARTH);
+        if(self.ticks%24==0){d.felt.push(g);self.felt.push(k);int n=self.felt.len();if(n>3){int low=q_min(q_min(self.felt[n-1],self.felt[n-2]),self.felt[n-3]);if(low>self.chest){self.chest=low;self.t_chest=n-2;}}}
+        for(int c=0;c<d.kg.len();c+=1){d.vx[c]=d.vx[c]+(q_div(d.fx[c],d.kg[c])-a)/TICKS;d.vy[c]=d.vy[c]+(q_div(d.fy[c],d.kg[c])-EARTH)/TICKS;d.w[c]=d.w[c]+q_div(d.t[c],d.spin[c])/TICKS;d.x[c]=d.x[c]+d.vx[c]/TICKS;d.y[c]=d.y[c]+d.vy[c]/TICKS;d.a[c]=d.a[c]+d.w[c]/TICKS;}
+        if(self.feeler.feels(a)&&self.fired<0){self.fired=self.ticks;}self.ticks+=1;}
+    int thick(){return qn(BAG_DEEP,1000);}int tall(){return qn(BAG_HIGH,1000);}                    // the front bag, full: how thick, and half its height
+    void over(){self.d.scores();}
+}
+const int WEBBING=111000;const int COLUMN=8000;const int GIVES_AT=4000;const int GAS=90;const int HOLES=318;const int BAG_DEEP=360;const int BAG_HIGH=282;const int FIRES_AT=140;const int HIP_DOWN=95;
+export const int LAP_X=qn(120,1000);const int LAP_Y=-qn(250,1000);export const int RING_X=qn(330,1000);export const int RING_Y=qn(620,1000);export const int BUCKLE_X=qn(60,1000);const int BUCKLE_Y=-qn(200,1000);
+void sits_(Dummy d,int pin,bool a_known){Hinge p=d.pins[pin];int k=p.a;int u=p.b;int kx=p.ax;int ky=p.ay;int ux=p.bx;int uy=p.by;if(!a_known){k=p.b;u=p.a;kx=p.bx;ky=p.by;ux=p.ax;uy=p.ay;}int s=q_sin(d.a[k]);int e=q_cos(d.a[k]);int x=d.x[k]+q_mul(kx,e)-q_mul(ky,s);int y=d.y[k]+q_mul(kx,s)+q_mul(ky,e);s=q_sin(d.a[u]);e=q_cos(d.a[u]);d.x[u]=x-q_mul(ux,e)+q_mul(uy,s);d.y[u]=y-q_mul(ux,s)-q_mul(uy,e);}
+export Seated seated(bool belted,bool bag){Dummy d=dummy(true);d.pads.clear();
+    // Seated: each piece's lean, thousandths of a radian; the torso back by 16 to 20 degrees, thighs forward and a little up.
+    List<int> lean=new List<int>();lean.push(0);lean.push(-150);lean.push(-280);lean.push(-350);lean.push(-1740);lean.push(-780);lean.push(-1100);for(int c=0;c<7;c+=1){d.a[c]=qn(lean[c],1000);}
+    d.pins[4].turn=0;d.pins[4].lo=-qn(230,100);d.pins[4].hi=-qn(60,100);d.pins[5].turn=0;d.pins[5].lo=-qn(5,100);d.pins[5].hi=qn(220,100);d.pins[3].turn=0;
+    int s=q_sin(d.a[3]);int e=q_cos(d.a[3]);Hinge hip=d.pins[4];d.x[3]=q_mul(hip.ay,s);d.y[3]=-q_mul(hip.ay,e);sits_(d,4,true);sits_(d,5,true);sits_(d,2,true);sits_(d,1,true);sits_(d,0,true);sits_(d,3,true);
+    Seated o=new Seated{d:d,belted:belted,bag:bag,ticks:0,fired:-1,hub_x:0,hub_y:0,gas:0,full:q_int(60),pressure:0,taken:0,lap0:0,sash0:0,paid:0,belt:0,lap:0,feeler:trigger(),cx:0,cy:0,chest:0,t_head:0,t_chest:0,felt:new List<int>(),shoved:0,lean:d.a[2]*-1,board:0,rest:0,toe:0};
+    int ls=q_sin(o.lean);int le=q_cos(o.lean);int far=-Q_ONE*9;for(int k=0;k<4;k+=1){int up=-qn(60,1000);if(k==1){up=qn(80,1000);}if(k==2){up=-qn(80,1000);}if(k==3){up=qn(120,1000);}int who=3;if(k>1){who=2;}List<int> b=o.spot(who,qn(110,1000),up);far=q_max(far,b[0]-q_div(q_mul(b[1],ls),le));}o.board=far;
+    List<int> b=o.spot(0,qn(100,1000),0);o.rest=q_mul(b[0]-far,le)-q_mul(b[1],ls)+qn(40,1000);o.toe=o.spot(5,0,-qn(250,1000))[0]-qn(10,1000);
+    List<int> c=o.spot(2,-qn(115,1000),0);o.hub_x=c[0]-qn(320,1000);o.hub_y=c[1]+qn(40,1000);return o;}
