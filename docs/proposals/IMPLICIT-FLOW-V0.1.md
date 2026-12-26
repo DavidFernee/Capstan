@@ -500,7 +500,7 @@ none for others does this, and nothing in it can be told apart from a program th
 **The bound.** Outside repetition input chooses once at each place in the program's text. For a branch that
 is one of the literals written there. For a number, such as the input's length or how far a loop got, it is
 one of the texts that the program computes from that number alone: a program may lay out the bits of a
-line count as line breaks and letters, and print the result once. This is accepted. What it can say grows
+line count as line breaks and letters, and print the result once. David accepted this on 26 December 2026. What it can say grows
 with the logarithm of the input's length for each such place (20 symbols take a million lines), not byte
 for byte, as the rule's "one choice" (R5) allows; it is a property of the rule, not a gap in the code.
 
@@ -569,7 +569,7 @@ and joins the one picked in a loop, is refused. It writes the join in each arm w
 or decides outside the loop. `tests/implicit_flow/ordinary/pieces.cap` and
 `scans.cap` hold ordinary ways of putting pieces together that must stay accepted.
 
-**A rebuilt plain `string` gains nothing (S6).** `if (part == "<") { s = s + "<"; }` is accepted, because
+**A rebuilt plain `string` gains nothing (S6; accepted by David, 26 December 2026).** `if (part == "<") { s = s + "<"; }` is accepted, because
 no builtin that reaches outside takes a computed `string` as anything but data to encode.
 `print`, `println` and `dir_write_log` encode it; every other one refuses it, `stdout_write` included,
 which takes fixed text, a text type, `FileBytes`, or JSON assembled with `escape_json()`.
@@ -591,7 +591,7 @@ formatter, the language server, the native-image checker and the inventory). A d
 what they read with its label; `tests/implicit_flow/decoders.py` lists the exceptions, four in all, with
 the reason for each.
 
-**Seachest (decision 1 of 14 December, taken further).** Every byte list in Seachest is
+**Seachest (decision 1 of 14 December, taken further; accepted by David, 26 December 2026).** Every byte list in Seachest is
 `List<Tainted int>`, in its internals as in its services, so it needs no exemption. A decision loses its
 label in one function, `sc_yes()`, which gives a verification's declared yes or no.
 **This departs from the decision's wording in one respect:** it said that key imports and the plaintexts
