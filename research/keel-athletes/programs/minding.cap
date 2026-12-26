@@ -1,19 +1,7 @@
 // Somebody minding where they look: a film in plain clay of a head moved by nothing but the muscles of its neck, which redden as they work.
 //   minding WHO FRAME        0 a man, 1 a woman; FRAME 0 to 131, twenty-four to a second; writes minding.png: from the front, from three quarters and from behind
-const int WIDE_=300;const int HIGH_=350;const int DOT_=34;
+const int WIDE_=300;const int HIGH_=350;const int DOT_=34;            // a dot, 1/32 mm
 int whole_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
-struct Seen { Pixmap x;List<int> deep;int left;int si;int co;P3 mid;
-    P3 at_(int x,int y,int z){int a=x-self.mid.x;int c=z-self.mid.z;return p3((a*self.co-c*self.si)>>20,y-self.mid.y,(a*self.si+c*self.co)>>20);}
-    // One triangle: its corners as seen, their normals as seen, and how red each is.
-    void put(P3 a,P3 b,P3 c,P3 na,P3 nb,P3 nc,int ra,int rb,int rc,int kind){int area=(b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y);if(area<=0){return;}
-        int x0=m_max(m_min(a.x,m_min(b.x,c.x))/DOT_+WIDE_/2-1,0);int x1=m_min(m_max(a.x,m_max(b.x,c.x))/DOT_+WIDE_/2+1,WIDE_-1);int y0=m_max(HIGH_/2-m_max(a.y,m_max(b.y,c.y))/DOT_-1,0);int y1=m_min(HIGH_/2-m_min(a.y,m_min(b.y,c.y))/DOT_+1,HIGH_-1);
-        for(int y=y0;y<=y1;y+=1){for(int i=x0;i<=x1;i+=1){int px=(i-WIDE_/2)*DOT_;int py=(HIGH_/2-y)*DOT_;int u=(b.x-px)*(c.y-py)-(c.x-px)*(b.y-py);int v=(c.x-px)*(a.y-py)-(a.x-px)*(c.y-py);int w=area-u-v;if(u<0||v<0||w<0){continue;}
-            int d=(a.z*u+b.z*v+c.z*w)/area;int k=y*WIDE_+i;if(d<=self.deep[k]){continue;}self.deep[k]=d;int nx=(na.x*u+nb.x*v+nc.x*w)/area;int ny=(na.y*u+nb.y*v+nc.y*w)/area;int nz=(na.z*u+nb.z*v+nc.z*w)/area;int l=m_max(whole_root_(nx*nx+ny*ny+nz*nz),1);
-            int key=m_max((nx*-56+ny*52+nz*64)/l,0);int rim=m_max((nx*82-nz*30+ny*20)/l,0);int up=(ny*100/l+100)/2;int light=34+key*150/100+rim*34/100+up*20/100;int red=(ra*u+rb*v+rc*w)/area;
-            int r=light*(206+red*60/1000)/206;int g=light*(186-red*130/1000)/206;int b_=light*(172-red*128/1000)/206;if(kind==1){r=light*235/206;g=r;b_=light*228/206;}if(kind==2){r=light*70/206;g=light*52/206;b_=light*40/206;}if(kind==3){r=14;g=12;b_=12;}
-            self.x.px[y*self.x.w+self.left+i]=(255<<24)|(m_min(r,255)<<16)|(m_min(g,255)<<8)|m_min(b_,255);}}}
-}
-Seen seen_(Pixmap x,int n,int turn,P3 mid){return new Seen{x:x,deep:new List<int>(WIDE_*HIGH_,-(1<<40)),left:n*WIDE_,si:turn_sine_(turn*WHOLE_TURN/360),co:turn_cosine_(turn*WHOLE_TURN/360),mid:mid};}
 // How far a place is from a stretch of muscle.
 int from_line_(P3 p,P3 a,P3 b){int dx=b.x-a.x;int dy=b.y-a.y;int dz=b.z-a.z;int t=m_clamp(((p.x-a.x)*dx+(p.y-a.y)*dy+(p.z-a.z)*dz)*1024/m_max(dx*dx+dy*dy+dz*dz,1),0,1024);return far_apart(p,partly_to(a,b,t));}
 void main_film_(Pixmap x,Physique b,Rig r,Minder k){
@@ -24,16 +12,15 @@ void main_film_(Pixmap x,Physique b,Rig r,Minder k){
     for(int i=0;i<c.near.len();i+=1){P3 p=p3(c.f.pos[i*3],c.f.pos[i*3+1],c.f.pos[i*3+2]);int most=0;if(c.near[i]<200||p.y<r.head.o.y-10*per){for(int m=0;m<th.len();m+=1){int w=r.working[m];if(w<30){continue;}Thew t=th[m];P3 a=f[t.from_].put(t.a.x*per,t.a.y*per,t.a.z*per);P3 e=f[t.to_].put(t.b.x*per,t.b.y*per,t.b.z*per);int d=0;if(t.round_>=0){P3 h=f[t.round_].put(t.m.x*per,t.m.y*per,t.m.z*per);d=m_min(from_line_(p,a,h),from_line_(p,h,e));}else{d=from_line_(p,a,e);}
             int near=m_clamp(1000-(d-8*per)*1000/(20*per),0,1000);most=m_max(most,near*m_min(w*11/10+60,820)/1000);}}red.push(most);}
     Carved eyes=eyes_of(s,0x5B4630);
-    for(int v=0;v<3;v+=1){int turn=0;if(v==1){turn=-52;}if(v==2){turn=180;}Seen e=seen_(x,v,turn,mid);
-        for(int t=0;t<c.f.tri.len();t+=3){List<int> o=new List<int>();for(int i=0;i<3;i+=1){o.push(c.f.tri[t+i]);}List<int> pos=c.f.pos;List<int> nor=c.f.nor;P3 z0=p3(0,0,0);List<P3> a=new List<P3>();List<P3> m=new List<P3>();for(int i=0;i<3;i+=1){int j=o[i]*3;a.push(e.at_(pos[j],pos[j+1],pos[j+2]));z0=p3((nor[j]*e.co-nor[j+2]*e.si)>>20,nor[j+1],(nor[j]*e.si+nor[j+2]*e.co)>>20);m.push(z0);}e.put(a[0],a[1],a[2],m[0],m[1],m[2],red[o[0]],red[o[1]],red[o[2]],0);}
-        // an eye is white, brown within the iris and black within the pupil, by how far round from where it looks
+    for(int v=0;v<3;v+=1){int turn=0;if(v==1){turn=-52;}if(v==2){turn=180;}Seen e=easel(x,v*WIDE_,0,WIDE_,HIGH_,DOT_,turn,0,mid);
+        e.skin(c.f,red);
         int gy=l.look_x*WHOLE_TURN/360;int gp=l.look_y*WHOLE_TURN/360;P3 way=r.head.way((turn_sine_(gy)>>10)*60,(turn_sine_(gp)>>10)*60,(turn_cosine_(gy)>>10)*60);
-        for(int t=0;t<eyes.tri.len();t+=3){List<P3> a=new List<P3>();List<P3> m=new List<P3>();int far=0;for(int i=0;i<3;i+=1){int j=eyes.tri[t+i]*3;P3 nn=one_long(p3(eyes.nor[j]*64,eyes.nor[j+1]*64,eyes.nor[j+2]*64));far+=dot_(nn,way);a.push(e.at_(eyes.pos[j],eyes.pos[j+1],eyes.pos[j+2]));m.push(p3((nn.x*e.co-nn.z*e.si)>>26,nn.y>>6,(nn.x*e.si+nn.z*e.co)>>26));}far=far/3;int kind=1;if(far>WHOLE*885/1000){kind=2;}if(far>WHOLE*982/1000){kind=3;}e.put(a[0],a[1],a[2],m[0],m[1],m[2],0,0,0,kind);}}}
+        e.eyes(eyes,way);}}
 int main(){List<Tainted> a=args(2,8,16);if(a.len()!=2){return 2;}int who=whole_(a[0],1);int frame=whole_(a[1],131);if(who<0||frame<0){return 2;}
     Physique b=adult_of(Grown.Man,1860,87,25).trained(880);b.stout=1106;if(who==1){b=adult_of(Grown.Woman,1690,60,26).trained(800);b.stout=1100;}       // near what `weighed` would find, which takes longer than the picture
     LivingNeck n=living_neck(b);Minder k=minder(n);k.look(n,0,0,0,1000);k.live(n,600);int start=n.age_ms();int end_=frame*1000/24;
     // when, where to and how fast: over the left shoulder, back and up to the right, down at the ground, an ear to the shoulder, something sudden, and ahead again
     for(int t=0;t<end_;t+=1){if(t==300){k.look(n,64,4,0,900);}if(t==1350){k.look(n,-48,-24,0,1200);}if(t==2300){k.look(n,0,46,0,1000);}if(t==3150){k.look(n,-8,0,-30,900);}if(t==4050){k.look(n,60,0,0,2600);}if(t==4750){k.look(n,0,0,0,900);}k.live(n,1);}
-    Pixmap x=new_pixmap(WIDE_*3,HIGH_);for(int i=0;i<x.px.len();i+=1){int y=i/x.w;x.px[i]=(255<<24)|((30+y*26/HIGH_)<<16)|((33+y*28/HIGH_)<<8)|(39+y*31/HIGH_);}
+    Pixmap x=new_pixmap(WIDE_*3,HIGH_);
     main_film_(x,b,rigged_living(b,standing_pose(),n),k);println($"{end_} ms, age {n.age_ms()-start}: turned {degrees_of(n.bend(TURN))}, bowed {degrees_of(n.bend(BOW))}, leaned {degrees_of(n.bend(LEAN))}; {degrees_of(n.speed(TURN))} degrees a second");
     if(let here=host_start_directory("write,create")){if(!png_write(here,"minding.png",x)){return 1;}}return 0;}

@@ -1,0 +1,35 @@
+// Keel athletes: breath. A person's lungs (lib/lungs), from their build, and what the trunk does as they fill and empty.
+//
+// Sizes: means by age and height of healthy Austrians (5,371 people, the LEAD study, 2024). How far a chest widens: 53 adults with a tape.
+// How a quiet breath is shared between ribs and belly, how often and for how long: 83 adults. Sources are in the README. Not medical.
+// So many thousandths more for each cm over the usual height, that growing by the same share for each.
+int by_height_(int ml,int cm10,int each){int x=cm10*each/1000;return ml*(1000+x+x*x/2000)/1000;}               // cm10: tenths of a cm; each: hundredths of a thousandth
+export Lungs lungs_of(Physique b){int age=m_clamp(b.age.years(),18,75);int over=b.tall-1790;int total=by_height_(7480,over,1358);int rest=by_height_(3700+(age-25)*4,over,1530);int least=by_height_(1940+(age-25)*18,over,1220);
+    if(b.woman){over=b.tall-1654;total=by_height_(5550+(m_min(age,45)-25)*12,over,1282);rest=by_height_(2920+(m_min(age,45)-25)*10,over,1494);least=by_height_(1680+(age-25)*16,over,1230);}
+    int most=10000;if(b.woman){most=6470;}most=most*(750+b.muscle/2)/1000;      // 102 and 66 cm of water, in people of ordinary training
+    return new Lungs{total:total,rest:rest,least:least,air:rest,part:0,clock:0,from:rest,most:most};}
+// ---- what it does to the trunk
+// How far n has gone from a to b, 0 to 1024, leaving and arriving gently.
+export int gently_(int n,int a,int b){int t=m_clamp((n-a)*1024/m_max(b-a,1),0,1024);return (t*t*(3072-2*t))>>20;}
+// How much air that is, as a share of what goes in between rest and full: there is about half as much to blow out below rest.
+export int aired(int shows){shows=m_clamp(shows,-1000,1000);if(shows<0){return shows*48/100;}return shows;}
+// How far the back rounds, 64ths of a degree, below nought when it straightens. From emptied to full the upper back turns 15.9 degrees, 4.6 either way, on X-rays of 40 adults, and it
+// keeps still in quiet breathing (Burgos and others 2021), and grows 13.2 mm longer. How that is shared between in and out is ours.
+export int straightened(int shows){shows=m_clamp(shows,-1000,1000);int most=-10*64;int u=shows;if(shows<0){most=6*64;u=-shows;}u=m_max(u-100,0)*1000/900;return u*u/1000*(2000-u)/1000*most/1000;}
+// And how much longer that makes the chest, hundredths of a mm, at `y` mm up from its middle: nothing at its foot, all of it at the shoulders.
+export int longer(int shows,int y){return -straightened(shows)*1300/1024*gently_(y,-130,220)/1024;}
+// How far a place on the trunk goes for a whole breath in from rest, hundredths of a mm on somebody of 1750: forward, to the side, and up. `y` is up from the
+// middle of the chest and `x` out from the breastbone, mm. The breastbone goes forward and up like a pump's handle, the low ribs out like a bucket's, and the belly forward
+// as the muscle beneath the lungs comes down on it. Women use the ribs more, and the belly less.
+int ribs_go_(int y){return gently_(y,-70,30)*(1024-gently_(y,215,330)*68/100)/1024;}
+int belly_goes_(int y){return gently_(y,-240,-140)*(1024-gently_(y,-60,60))/1024;}
+P3 breath_at_(int x,int y,int z,bool woman){int front=gently_(z,-60,70);int rib=1700;int side=900;int high=1050;int belly=1800;if(woman){rib=1350;side=470;high=650;belly=1400;}int out=gently_(m_abs(x),0,90);if(x<0){out=-out;}
+    side+=gently_(y,90,170)*high/1024;return p3((ribs_go_(y)*side/1024+belly_goes_(y)*320/1024)*out/1024,ribs_go_(y)*600/1024*front/1024,(ribs_go_(y)*rib+belly_goes_(y)*belly)/1024*front/1024);}
+// Every lump of the trunk goes with it, and the two or three that are its core grow.
+export void breathed_(Clay c,Physique b,Rig r,int per){int a=aired(r.air);if(a==0){return;}At_ t=r.chest;int air=r.air;List<int> l=c.b;
+    for(int o=0;o<l.len();o+=BAR){if(l[o+15]!=IN_TRUNK){continue;}P3 v=t.back(p3(l[o]/FINE_,l[o+1]/FINE_,l[o+2]/FINE_));P3 w=t.back(p3((l[o]+l[o+3])/FINE_,(l[o+1]+l[o+4])/FINE_,(l[o+2]+l[o+5])/FINE_));P3 v2=v;P3 w2=w;
+        int near_=1024-gently_(m_abs(v.x),165*per,260*per);int near2=1024-gently_(m_abs(w.x),165*per,260*per);        // what runs out to the arm goes with the shoulder there
+        {P3 d=breath_at_(v.x/per,v.y/per,v.z/per,b.woman);int k=a*near_/1024;v2=p3(v.x+d.x*per/100*k/1000,v.y+d.y*per/100*k/1000+longer(air,v.y/per)*per/100*near_/1024,v.z+d.z*per/100*k/1000);}
+        {P3 d=breath_at_(w.x/per,w.y/per,w.z/per,b.woman);int k=a*near2/1024;w2=p3(w.x+d.x*per/100*k/1000,w.y+d.y*per/100*k/1000+longer(air,w.y/per)*per/100*near2/1024,w.z+d.z*per/100*k/1000);}
+        if(m_abs(v.x)<12*per&&m_abs(w.x)<12*per&&l[o+7]>70*per*FINE_){for(int e=0;e<2;e+=1){int y=v.y/per;if(e==1){y=w.y/per;}l[o+7+e]=l[o+7+e]+(ribs_go_(y)*760+belly_goes_(y)*640)/1024*per*FINE_/100*a/1000;}}
+        P3 p=t.put(v2.x,v2.y,v2.z);P3 q=t.put(w2.x,w2.y,w2.z);c.moved_bar(o,p,q);}}

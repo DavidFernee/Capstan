@@ -1,27 +1,28 @@
-// Keel athletes: head. Whose face it is, and where it sits on the body. The sculpture itself is `lib/visage`, taken from Keel's face library.
+// Keel athletes: head. Whose face it is, and where it sits on the body. The sculpture itself is Keel's shared head, `research/keel-visage`.
 //
-// Nobody's face. `looks(number)` draws each measure by chance from an ordinary spread, so a number always gives the same invented person.
-// There is no way in for a photograph or a scan. In the frame of the head x is to its left, y up and z to the front, from between the pupils.
-export struct Countenance { int jaw;int chin;int brow;int cheek;int nose_wide;int nose_long;int bridge;int lips;int eyes;int gap;int ear;int long_;int round_;       // each -1000 to 1000 about the usual
-    int smile;int open;int squint;int frown;int look_x;int look_y;int seed;int iris; }
+// Nobody's face, unless one is given. `looks(number)` is always the same invented person for the same number. A face made elsewhere can be put
+// in `given`; one that is like somebody real may only come from
+// `FromLikeness` (`research/keel-image`), which asks for an adult's agreement, or from `lib/likeness`, whose one likeness was given by its own subject.
+// In the frame of the head x is to its left, y up and z to the front, from between the pupils.
+// What a face is doing, whose it is by number, and, if somebody has made one, the very face to use instead of an invented one.
+export struct Countenance { int smile;int open;int squint;int frown;int look_x;int look_y;int near;int seed;int home;int other;Looks_? given; }     // home, other: where their people are from, places of `folk`; -1 for wherever their skin is common
 export int by_chance_(int seed,int k){return (dice(seed*17+3,k)+dice(seed*17+3,k+90)+dice(seed*17+3,k+180))*2/3-1023;}
-export Countenance looks(int seed){Countenance l=new Countenance{jaw:by_chance_(seed,1),chin:by_chance_(seed,2),brow:by_chance_(seed,3),cheek:by_chance_(seed,4),nose_wide:by_chance_(seed,5),nose_long:by_chance_(seed,6),bridge:by_chance_(seed,7),lips:by_chance_(seed,8),eyes:by_chance_(seed,9),gap:by_chance_(seed,10),ear:by_chance_(seed,11),long_:by_chance_(seed,12),round_:by_chance_(seed,13),smile:0,open:0,squint:0,frown:0,look_x:0,look_y:0,seed:seed,iris:0x5B4630};return l;}
+export Countenance looks(int seed){return new Countenance{smile:0,open:0,squint:0,frown:0,look_x:0,look_y:0,near:0,seed:seed,home:-1,other:-1,given:none};}
 export const int FORE=60;                                         // how far the ear holes are behind this frame's middle, tenths of a millimetre
-// What somebody looks like, all of it by chance about the middle for a man or a woman of that age, weight and colouring.
+// Where somebody's people are from. Face, hair and beard all ask this, so that they are one person's.
+export int home_of(Physique b,Countenance l){if(l.home>=0){return l.home;}return home_by_skin(l.seed,26+b.melanin*330/1000,1);}
+// What somebody looks like: anybody of that sex, age and skin, by Keel's one maker of faces (`research/keel-visage`), a little fuller or
+// thinner in the face with the weight they carry. Somebody who plays outdoors has had sun.
 export Looks_ looks_of(Physique b,Countenance l){
-    int y=b.age.years();Looks_ w=plain_looks(y);if(b.woman){w=plain_woman(y);}Shaping s=w.shape;int n=l.seed;w.seed=n;
-    s.nose_wide+=l.nose_wide*26/1000;s.nose_long+=l.nose_long*22/1000;s.nose_out+=by_chance_(n,21)*24/1000;s.hump+=by_chance_(n,22)*22/1000;s.tip_up+=by_chance_(n,23)*16/1000;s.tip_full+=by_chance_(n,24)*16/1000;s.root+=l.bridge*12/1000;s.nose_lean=by_chance_(n,25)*12/1000;
-    s.jaw_wide+=l.jaw*40/1000;s.jaw_square+=by_chance_(n,26)*40/1000;s.chin_long+=l.chin*20/1000;s.chin_out+=by_chance_(n,27)*14/1000;s.chin_wide+=by_chance_(n,28)*40/1000;s.ridge+=l.brow*14/1000;s.brow_high+=by_chance_(n,29)*14/1000;s.brow_arch+=by_chance_(n,30)*12/1000;s.brow_tilt+=by_chance_(n,31)*12/1000;s.brow_thick+=by_chance_(n,32)*24/1000;
-    s.ear_size+=l.ear*8/1000;s.ear_out+=by_chance_(n,33)*18/1000;s.lobe+=by_chance_(n,34)*20/1000;s.eye_open+=l.eyes*8/1000;s.eye_tilt+=by_chance_(n,35)*10/1000;s.eye_apart+=l.gap*12/1000;s.hood+=by_chance_(n,36)*16/1000;s.eye_deep+=by_chance_(n,37)*8/1000;
-    s.bone+=l.cheek*18/1000;s.flesh+=m_clamp((b.fat-420)/11,-34,48)+l.round_*12/1000;s.face_wide+=by_chance_(n,38)*3/1000;s.face_long+=l.long_*4/1000;s.lip_up+=l.lips*24/1000;s.lip_low+=l.lips*20/1000;s.mouth_wide+=by_chance_(n,39)*14/1000;s.bow+=by_chance_(n,40)*20/1000;
-    // Somebody who plays outdoors has had sun.
-    if(b.woman){s.face_wide-=5;s.flesh-=9;w.hide.smooth=80;s.jaw_wide-=18;s.bone-=4;}
-    w.life.sun=45+by_chance_(n,41)*25/1000;w.life.smiles=52+by_chance_(n,42)*30/1000;w.life.frowns=34+by_chance_(n,43)*24/1000;w.life.tired=12;w.hide.melanin=26+b.melanin*330/1000;w.hide.freckles=m_clamp(16+by_chance_(n,44)*30/1000,0,60);w.hide.ruddy=10;w.given_ears(n);return w;}
+    if(let g=l.given){return g;}
+    int one=home_of(b,l);Somebody a=somebody(l.seed).aged(b.age.years()).skin(26+b.melanin*330/1000).from(one);if(l.other>=0){a=a.mixed(one,l.other);}if(b.woman){a=a.woman();}else{a=a.man();}
+    Looks_ w=a.done();Shaping s=w.shape;s.flesh=m_clamp(s.flesh/2+m_clamp((b.fat-420)/30,-14,24),-58,92);w.life.sun=m_max(w.life.sun,40);w.life.smoke=0;return w;}
 // What the muscles are doing, from the few things a pose says about a face. No face is quite even, and one that is working least of all.
 export Pulls pulls_of(Countenance l){
-    Pulls p=at_rest_();int sm=l.smile/10;int op=l.open/10;int sq=l.squint/10;int fr=l.frown/10;p.set(AU_SMILE,sm*85/100);p.set(AU_CHEEK,m_max(sm*70/100,sq*60/100));p.set(AU_LIDS,m_max(sq*80/100,sm*20/100));p.set(AU_PART,m_max(sm*40/100,m_min(op*2,55)));p.set(AU_JAW,op*70/100);p.set(AU_KNIT,m_max(fr*85/100,sq*35/100));p.set(AU_NOSE,fr*28/100);p.set(AU_STRETCH,op*fr/260);p.set(AU_LIFT,m_max(sm,fr)*14/100);
+    Pulls p=at_rest_();int sm=l.smile/10;if(l.frown<200){sm+=9;}     // nobody at ease looks sour: the corners of the mouth are held up a little
+    int op=l.open/10;int sq=l.squint/10;int fr=l.frown/10;p.set(AU_SMILE,sm*85/100);p.set(AU_CHEEK,m_max(sm*70/100,sq*60/100));p.set(AU_LIDS,m_max(sq*80/100,sm*20/100));p.set(AU_PART,m_max((sm-45)*73/100,m_min(op*2,55)));p.set(AU_JAW,op*70/100);p.set(AU_KNIT,m_max(fr*85/100,sq*35/100));p.set(AU_NOSE,fr*28/100);p.set(AU_STRETCH,op*fr/260);p.set(AU_LIFT,m_max(sm,fr)*14/100);
     int off=by_chance_(l.seed,50)*8/1000;for(int i=0;i<=AU_FROWN;i+=1){p.left[i]=m_max(p.left[i]*(100+off)/100,0);}return p;}
-export struct Sculptor { Clay c;At_ f;int u;bool woman;Countenance l;Physique b;Face_ face;Complexion skin;int eye_x;int eye_y;int eye_z;int eye_r;
+export struct Sculptor { List<Setting> sets;Clay c;At_ f;int u;bool woman;Countenance l;Physique b;Face_ face;Complexion skin;int eye_x;int eye_y;int eye_z;int eye_r;
     // Tenths of a millimetre of a usual head, carried to this one.
     P3 p(int x,int y,int z){return self.f.put(x*self.u/10,y*self.u/10,z*self.u/10);}
     P3 at_spot(Spot a){return self.p(a.z,a.y,-a.x-FORE);}
@@ -29,14 +30,29 @@ export struct Sculptor { Clay c;At_ f;int u;bool woman;Countenance l;Physique b;
     // How far within the hair a place is, thousandths.
     int hairline(int x,int y,int z){return m_clamp(within_hair(self.face.who.mane,self.l.seed,spot(-tenths(z+FORE),tenths(y),tenths(x)),z+FORE,y,m_abs(x))*10+500,0,1000);}
 }
-export Sculptor sculptor_of(Clay c,Physique b,Rig r,Countenance l){int u=b.head*PER_MM/224;if(b.woman){u=b.head*PER_MM/214;}
-    Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};return new Sculptor{c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
-// The head on its neck. Of the face library's own neck only the top is kept: this body has one, and it moves.
+// A millimetre of the usual head the face is sculpted on, for this one, 1/32 mm.
+// How much more or less fat than usual there is on a face, tenths of a unit of body mass index. Two people of one weight carry up to a third more or less of it there.
+export int face_fat(Physique b,int seed){int more=(b.fat-450)*10/110;return m_clamp(more*(1000+by_chance_(seed,71)*33/100)/1000,-45,130);}
+export int head_unit(Physique b){if(b.woman){return b.head*PER_MM/214;}return b.head*PER_MM/224;}
+export Sculptor sculptor_of(Clay c,Physique b,Rig r,Countenance l){int u=head_unit(b);
+    Face_ h=new Face_{who:looks_of(b,l),p:pulls_of(l),skin:putty(PUTTY_SKIN)};List<Setting> sets=new List<Setting>();if(let mine=h.who.set){sets.push(mine);}else{sets.push(shared_setting());if(b.woman){sets.push(her_setting());}else{sets.push(his_setting());}sets.push(home_setting(h.who.shape));sets.push(fat_setting(b.woman,face_fat(b,l.seed)));sets.push(build_setting(h.who.seed));sets.push(own_setting(h.who.seed));}return new Sculptor{sets:sets,c:c,f:r.head,u:u,woman:b.woman,l:l,b:b,face:h,skin:complexion_of(h),eye_x:h.eye_z(),eye_y:0,eye_z:h.eye_f()-FORE,eye_r:BALL};}
+// The head on its neck. This body has a neck of its own, and it moves.
 export Sculptor headed(Clay c,Physique b,Rig r,Countenance l,Mane m){
-    Sculptor s=sculptor_of(c,b,r,l);s.face.who.mane=m;s.skin=complexion_of(s.face);int u=s.u;c.stout=1000;c.start(HEAD,NECK,r.head.put(0,-85*u,-40*u),22*u,190*u);c.tag=200;
-    Putty all_=sculpted(s.face);Putty kept_=putty(PUTTY_SKIN);List<int> a=all_.l;
-    for(int o=0;o<a.len();o+=REC){bool tube=a[o+1]==LIMB_&&a[o]==0&&a[o+8]< -tenths(1000);if(!tube&&a[o+5]< -tenths(1130)){continue;}if(a[o+1]==LIMB_&&a[o]==0&&a[o+4]>tenths(200)&&a[o+5]< -tenths(600)&&a[o+8]< -tenths(300)){continue;}       // nor its trapezius, in however many pieces, which would stand out behind when the head tips
-        if(tube&&a[o+10]<tenths(300)){continue;}                          // nor the cords from behind the ears: the body's own run from there to the breastbone
-        for(int i=0;i<REC;i+=1){kept_.l.push(a[o+i]);}
-        if(tube){int e=kept_.l.len()-REC;List<int> k=kept_.l;for(int i=7;i<10;i+=1){k[e+i]=k[e+i]*2/10;}k[e+11]=k[e+11]*2/10-tenths(40);if(k[e+10]>tenths(300)){k[e+10]=k[e+10]*84/100;k[e+11]=-k[e+10]*45/100;}k[e+12]=k[e+7]*k[e+7]+k[e+8]*k[e+8]+k[e+9]*k[e+9];}}     // only the top of the neck, which fills in behind the jaw
-    c.hold(kept_,r.head,u,HEAD);return s;}
+    Sculptor s=sculptor_of(c,b,r,l);s.face.who.mane=m;s.skin=complexion_of(s.face);int u=s.u;c.stout=1000;c.start(HEAD,NECK,r.head.put(0,-50*u,-85*u),24*u,150*u);c.tag=200;      // skull and nape are one slope; along the jaw the two melt less and less, and at the chin hardly at all
+    // The shared face stops under the jaw. The only neck is this body's own.
+    c.hold(sculpted(s.face),r.head,u,HEAD);return s;}
+// Everything on a head, moved by what was measured (`lib/settle`): done last of all, when it is as fine as it will be. `skin`: the way each corner
+// faces is turned as well; a hair keeps its own.
+export void settled(Carved f,Sculptor s,bool skin){if(s.sets.len()==0){return;}int u=s.u;At_ h=s.f;int step=2000;
+    for(int i=0;i<f.pos.len();i+=3){P3 q=h.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));int x=q.x*1000/u;int y=q.y*1000/u;int z=q.z*1000/u;if(m_abs(x)>200000||m_abs(y)>250000||m_abs(z)>250000){continue;}P3 d=moves_(s,x,y,z);if(d.x==0&&d.y==0&&d.z==0){continue;}
+        P3 to=h.put(q.x+d.x*u/1000,q.y+d.y*u/1000,q.z+d.z*u/1000);f.pos[i]=to.x;f.pos[i+1]=to.y;f.pos[i+2]=to.z;if(!skin){continue;}
+        P3 n=one_long(h.back(p3(h.o.x+f.nor[i],h.o.y+f.nor[i+1],h.o.z+f.nor[i+2])));P3 a=p3(0,WHOLE,0);if(m_abs(n.y)>WHOLE*7/10){a=p3(WHOLE,0,0);}P3 t=one_long(across_both(a,n));P3 w=across_both(n,t);
+        P3 e=moves_(s,x+((t.x*step)>>20),y+((t.y*step)>>20),z+((t.z*step)>>20));P3 g=moves_(s,x+((w.x*step)>>20),y+((w.y*step)>>20),z+((w.z*step)>>20));int k=WHOLE/step;
+        P3 t2=one_long(p3(t.x+(e.x-d.x)*k,t.y+(e.y-d.y)*k,t.z+(e.z-d.z)*k));P3 w2=one_long(p3(w.x+(g.x-d.x)*k,w.y+(g.y-d.y)*k,w.z+(g.z-d.z)*k));P3 m=one_long(across_both(t2,w2));P3 r=h.way(m.x>>6,m.y>>6,m.z>>6);f.nor[i]=r.x>>6;f.nor[i+1]=r.y>>6;f.nor[i+2]=r.z>>6;}}
+// The ball touches the lids from behind: this much further out than its own place moved, thousandths of a millimetre.
+const int OUT_TO_LIDS=1100;
+export void settled_eyes(Carved f,Sculptor s){if(s.sets.len()==0){return;}int u=s.u;P3 l=moves_(s,s.eye_x*100,s.eye_y*100,(s.eye_z+s.eye_r)*100);P3 r=moves_(s,-s.eye_x*100,s.eye_y*100,(s.eye_z+s.eye_r)*100);
+    for(int i=0;i<f.pos.len();i+=3){P3 q=s.f.back(p3(f.pos[i],f.pos[i+1],f.pos[i+2]));P3 d=l;int side=1;if(q.x<0){d=r;side=-1;}
+        // Each place on the ball goes in or out just as the lid in front of it does, or it would come through; the white goes sideways with it too, and the iris stays round.
+        int x=q.x*1000/u;int y=q.y*1000/u;P3 own=moves_(s,x,y,q.z*1000/u);int off=whole_root_((x/100-side*s.eye_x)*(x/100-side*s.eye_x)+(y/100-s.eye_y)*(y/100-s.eye_y));int w=m_clamp((off-62)*1000/30,0,1000);d=p3(d.x+(own.x-d.x)*w/1000,d.y+(own.y-d.y)*w/1000,own.z);P3 to=s.f.put(q.x+d.x*u/1000,q.y+d.y*u/1000,q.z+(d.z+OUT_TO_LIDS)*u/1000);f.pos[i]=to.x;f.pos[i+1]=to.y;f.pos[i+2]=to.z;}}
+P3 moves_(Sculptor s,int x,int y,int z){P3 d=p3(0,0,0);for(int i=0;i<s.sets.len();i+=1){P3 e=s.sets[i].off(x,y,z);d=p3(d.x+e.x,d.y+e.y,d.z+e.z);}return d;}

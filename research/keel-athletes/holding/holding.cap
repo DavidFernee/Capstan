@@ -1,0 +1,77 @@
+// Keel athletes: holding. How a bat, a racquet, a stick or a club is held, and how somebody stands to use it, the same way for every sport.
+//
+//   Holding h=holding_of("a golf drive",GOLF_CLUB,LEFT_SIDE,0,740);       which side is in front; when they are ready, and when the club is at its top, ms
+//   h.held_by(Grip{...},Grip{...});                                    where each hand goes on the handle (lib/moves)
+//   h.wants(FRONT_KNEE,AT_READY,14,29,"who measured it");              a published range
+//   h.takes(m);                                                        the movement now holds it so
+//   List<Reading> r=h.measured(b,played(b,m));                         every range beside what this body does
+//
+// A new sport fills in a grip, a stance and its ranges, and writes no arm code. A range without a source is not written: `wants` refuses an empty one.
+// How the fingers close round the handle belongs to Keel's hands, which read the same four numbers.
+export const int AT_READY=0;export const int AT_TOP=1;export const int AT_BALL=2;
+export const int FRONT_KNEE=0;export const int BACK_KNEE=1;export const int FRONT_HIP=2;export const int BACK_HIP=3;export const int TRUNK_LEAN=4;       // degrees: how far bent from straight; how far the trunk leans from upright
+export const int FEET_APART=5;                                       // heel to heel, thousandths of height
+export const int HEELS_UP=6;                                         // the higher heel off the ground, mm
+export const int FRONT_WEIGHT=7;                                     // how much of the weight is over the front foot, thousandths, if they stood still so
+export const int FRONT_ELBOW=8;export const int BACK_ELBOW=9;        // degrees bent from straight
+export const int FRONT_WRIST=10;export const int BACK_WRIST=11;      // degrees between forearm and hand
+export const int EYES_ALONG=12;                                      // where the eyes are over the line from the back foot, 0, to the front, 1000
+export const int HEAD_TILT=13;                                       // degrees the head is tipped to a side
+export const int HANDS_HIGH=14;                                      // how high the hands are, thousandths of height
+export const int OVER_FEET=15;                                       // how far forward over the feet the weight is: 0 the heels, 1000 the toes
+export string what_name(int w){if(w==FRONT_KNEE){return "front knee bent";}if(w==BACK_KNEE){return "back knee bent";}if(w==FRONT_HIP){return "front hip bent";}if(w==BACK_HIP){return "back hip bent";}if(w==TRUNK_LEAN){return "trunk leaning";}if(w==FEET_APART){return "feet apart";}if(w==HEELS_UP){return "heels up";}if(w==FRONT_WEIGHT){return "weight on the front foot";}if(w==FRONT_ELBOW){return "front elbow bent";}if(w==BACK_ELBOW){return "back elbow bent";}if(w==FRONT_WRIST){return "front wrist bent";}if(w==BACK_WRIST){return "back wrist bent";}if(w==EYES_ALONG){return "eyes along the feet";}if(w==HEAD_TILT){return "head tipped";}if(w==HANDS_HIGH){return "hands high";}return "weight over the feet";}
+export string when_name(int w){if(w==AT_READY){return "ready";}if(w==AT_TOP){return "at the top";}return "at the ball";}
+export struct Want { int what;int when_;int low;int high;string source; }
+export struct Reading { Want w;int got;bool ok; }
+export struct Holding { string name;int gear;int front;int ready;int top;List<Grip> grips;List<Want> asked;
+    void held_by(Grip left,Grip right){self.grips=new List<Grip>();self.grips.push(left);self.grips.push(right);}
+    void wants(int what,int when_,int low,int high,string source){if(source.len()<4||high<low){return;}self.asked.push(new Want{what:what,when_:when_,low:low,high:high,source:source});}
+    void takes(Movement m){if(self.grips.len()==2){m.held_by(self.grips[0],self.grips[1]);}}
+    int time_of(Movement m,int when_){if(when_==AT_READY){return self.ready;}if(when_==AT_TOP){return self.top;}return m.strikes;}
+    List<Reading> measured(Physique b,Played g){List<Reading> l=new List<Reading>();for(int i=0;i<self.asked.len();i+=1){Want w=self.asked[i];int v=measure(b,g.at(b,self.time_of(g.m,w.when_)),self.front,w.what);l.push(new Reading{w:w,got:v,ok:v>=w.low&&v<=w.high});}return l;}
+}
+export Holding holding_of(string name,int gear,int front,int ready,int top){return new Holding{name:name,gear:gear,front:front,ready:ready,top:top,grips:new List<Grip>(),asked:new List<Want>()};}
+// For those who think in where the V of thumb and first finger points: degrees round the handle from the middle of the back of the bat (away from the face that hits), over 0 towards the side the palm turns under to. The V is a quarter turn from the palm.
+export int v_points(int degrees){int t=degrees+90;if(t>180){t-=360;}return t;}
+// ---- angles
+P3 middle_of_(P3 a,P3 c,int w){return p3(a.x+(c.x-a.x)*w/1000,a.y+(c.y-a.y)*w/1000,a.z+(c.z-a.z)*w/1000);}
+// The centre of mass. Shares of weight and where along each part it lies: Winter's textbook table, after Dempster (1955).
+// Degrees between two directions.
+export int angle_of(P3 a,P3 c){return degrees_apart_(a,c);}
+export P3 centre_of(Rig r){int x=0;int y=0;int z=0;List<P3> q=new List<P3>();List<int> w=new List<int>();q.push(r.head.put(0,60*PER_MM,0));w.push(81);q.push(middle_of_(r.pelvis.o,r.neck.o,500));w.push(497);
+    for(int s=0;s<2;s+=1){q.push(middle_of_(r.upper[s].o,r.fore[s].o,436));w.push(28);q.push(middle_of_(r.fore[s].o,r.hand[s].o,430));w.push(16);q.push(r.hand[s].put(0,-80*PER_MM,0));w.push(6);q.push(middle_of_(r.thigh[s].o,r.shin[s].o,433));w.push(100);q.push(middle_of_(r.shin[s].o,r.foot[s].o,433));w.push(46);q.push(r.foot[s].put(0,-40*PER_MM,40*PER_MM));w.push(15);}
+    int all_=0;for(int i=0;i<q.len();i+=1){x+=q[i].x*w[i];y+=q[i].y*w[i];z+=q[i].z*w[i];all_+=w[i];}return p3(x/all_,y/all_,z/all_);}
+// How far along from a to c a place is, over the ground, thousandths.
+int along_ground_(P3 a,P3 c,P3 q){int dx=(c.x-a.x)>>3;int dz=(c.z-a.z)>>3;return (((q.x-a.x)>>3)*dx+((q.z-a.z)>>3)*dz)*1000/m_max(dx*dx+dz*dz,1);}
+export int measure(Physique b,Stance p,int front,int what){int back=1-front;Rig r=boned(b,p);int h=b.tall*PER_MM;
+    if(what==FRONT_KNEE){return angle_of(p.w(front,4),p.w(front,5));}if(what==BACK_KNEE){return angle_of(p.w(back,4),p.w(back,5));}
+    if(what==FRONT_HIP){return angle_of(less_(r.pelvis.y),p.w(front,4));}if(what==BACK_HIP){return angle_of(less_(r.pelvis.y),p.w(back,4));}
+    if(what==TRUNK_LEAN){return angle_of(r.chest.y,p3(0,WHOLE,0));}
+    if(what==FRONT_ELBOW){return angle_of(p.w(front,0),p.w(front,1));}if(what==BACK_ELBOW){return angle_of(p.w(back,0),p.w(back,1));}
+    if(what==FRONT_WRIST){return angle_of(p.w(front,1),p.w(front,2));}if(what==BACK_WRIST){return angle_of(p.w(back,1),p.w(back,2));}
+    P3 hf=heel_of_(b,r,front,0);P3 hb=heel_of_(b,r,back,0);P3 tf=heel_of_(b,r,front,1);P3 tb=heel_of_(b,r,back,1);
+    if(what==FEET_APART){int x=hf.x-hb.x;int z=hf.z-hb.z;return whole_root_(x*x+z*z)*1000/h;}
+    if(what==HEELS_UP){int low=m_min(m_min(hf.y,hb.y),m_min(tf.y,tb.y));return (m_max(hf.y,hb.y)-low)/PER_MM;}
+    P3 mf=middle_of_(hf,tf,500);P3 mb=middle_of_(hb,tb,500);
+    if(what==FRONT_WEIGHT){return along_ground_(mb,mf,centre_of(r));}if(what==EYES_ALONG){return along_ground_(mb,mf,r.head.put(0,h*30/1000,h*45/1000));}
+    if(what==HEAD_TILT){int s=dot_(r.head.x,p3(0,WHOLE,0));return 90-angle_of(p3(0,WHOLE,0),p3(r.head.x.x,m_abs(s),r.head.x.z));}
+    if(what==HANDS_HIGH){int low=m_min(m_min(hf.y,hb.y),m_min(tf.y,tb.y));return ((r.hand[0].o.y+r.hand[1].o.y)/2-low)*1000/h;}
+    P3 c=centre_of(r);int w=m_clamp(along_ground_(mb,mf,c),0,1000);P3 heel=middle_of_(hb,hf,w);P3 toe=middle_of_(tb,tf,w);return along_ground_(heel,toe,c);}
+// Under the heel, or under the toes' end: 0 and 1. From the hips' own place.
+P3 heel_of_(Physique b,Rig r,int s,int which){return sole_of(b,r,s,which);}
+// ---- a ready stance
+// facing: degrees they are turned from the way the ball will go; front: which side is nearer that; knees: degrees each is bent; lean: how far the trunk leans forward from the hips, degrees; apart: heel to heel, thousandths of height; weight: thousandths of it over
+// the front foot; toes: degrees each foot is turned out; head: degrees the face looks down.
+export struct Ready { int facing;int front;int front_knee;int back_knee;int lean;int apart;int weight;int front_toes;int back_toes;int head; }
+// The pose of it. The arms are left for what is held.
+export Stance ready_stance(Ready q){Stance p=standing_pose();int pelvis=q.lean*55/100;p.pelvis(q.facing,pelvis,0);p.chest(q.facing,q.lean,0);p.head(q.facing,q.head,0);
+    P3 f=p3(sine_(q.facing),0,cosine_(q.facing));P3 left=p3(f.z,0,-f.x);
+    for(int s=0;s<2;s+=1){int out=1-2*s;int knee=q.back_knee;int toes=q.back_toes;int over=q.weight-500;if(s==q.front){knee=q.front_knee;toes=q.front_toes;over=-over;}
+        // The hips sit back as the trunk goes forward, so the weight stays over the feet. Each foot is out from its hip by half of what is between them, less or more as the weight is over it.
+        int thigh=knee*50/100+q.lean*11/100;int shin=knee-thigh;int side=(q.apart*500/1000-53+q.apart*over/1000)*1024/475;side=side*1024/1000;
+        P3 t=legs_way_(f,left,sine_(thigh),cosine_(thigh),out*side);p.thigh(s,t.x,t.y,t.z);P3 n=legs_way_(f,left,-sine_(shin),cosine_(shin),out*side);p.shin(s,n.x,n.y,n.z);
+        int a=q.facing+out*toes;p.foot(s,sine_(a)/1024,-20,cosine_(a)/1024);int k=q.facing+out*(toes*6/10+4);p.knee(s,sine_(k)/1024,0,cosine_(k)/1024);}
+    return p;}
+int sine_(int degrees){return turn_sine_((degrees*WHOLE_TURN/360+WHOLE_TURN*2)&65535);}
+int cosine_(int degrees){return turn_cosine_((degrees*WHOLE_TURN/360+WHOLE_TURN*2)&65535);}
+P3 legs_way_(P3 f,P3 left,int si,int co,int side){return p3((((f.x>>10)*(si>>10))>>10)+(((left.x>>10)*side)>>10),-(co>>10),(((f.z>>10)*(si>>10))>>10)+(((left.z>>10)*side)>>10));}
