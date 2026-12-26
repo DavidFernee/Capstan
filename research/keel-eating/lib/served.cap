@@ -7,10 +7,6 @@ export List<Carved> floss_drawn(Floss f,At_ at_,int below,int rgb,int seed){List
     for(int i=0;i<down;i+=1){for(int j=0;j<round;j+=1){int a=i*round+j;int b=i*round+(j+1)%round;g.face_(k,a,b,a+round,false);g.face_(k,b,b+round,a+round,false);}}
     smoothed_out_(g);size_up(g);l.push(g);
     Carved s=carved();int card=s.part(OF_PLAIN,CARD_WHITE,3);s.parts[card].extra=800;lathe_(s,card,along_by(at_.o,at_.y,-below*PER_MM),at_.y,nums($"0 0 {below*10}"),nums($"0 {STICK/2} {STICK/2}"),20);size_up(s);l.push(s);return l;}
-// The skin's own slope at every corner, from the triangles that meet there.
-void smoothed_out_(Carved f){List<int> n=new List<int>(f.pos.len(),0);for(int t=0;t<f.tri.len();t+=3){int a=f.tri[t]*3;int b=f.tri[t+1]*3;int c=f.tri[t+2]*3;P3 o=p3(f.pos[a],f.pos[a+1],f.pos[a+2]);P3 u=less(p3(f.pos[b],f.pos[b+1],f.pos[b+2]),o);P3 v=less(p3(f.pos[c],f.pos[c+1],f.pos[c+2]),o);P3 w=p3(u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x);
-        for(int e=0;e<3;e+=1){int q=f.tri[t+e]*3;int way=1;if(w.x*f.nor[q]+w.y*f.nor[q+1]+w.z*f.nor[q+2]<0){way=-1;}n[q]=n[q]+way*w.x;n[q+1]=n[q+1]+way*w.y;n[q+2]=n[q+2]+way*w.z;}}
-    for(int i=0;i<n.len();i+=3){P3 w=one_long(p3(n[i],n[i+1],n[i+2]));if(w.x==0&&w.y==0&&w.z==0){continue;}f.nor[i]=w.x>>6;f.nor[i+1]=w.y>>6;f.nor[i+2]=w.z>>6;}}
 // A tuft between finger and thumb: narrow where it is held, loose beyond. way: from the fingers to its free end.
 export Carved tuft_drawn(P3 at_,P3 way,int rgb,int seed){Carved g=carved();int k=g.part(OF_PLAIN,rgb,seed);g.parts[k].extra=880;lathe_(g,k,along_by(at_,way,-7*PER_MM),way,nums("0 10 70 130 190 240 270 280"),nums("0 25 30 70 95 80 40 0"),24);size_up(g);return g;}
 // A tumbler of plastic, and what is in it: its surface level in the room however the tumbler is tilted, and no higher than its lip.
@@ -22,6 +18,3 @@ export List<Carved> tumbler_drawn(At_ c,int ml,int rgb,int drink){List<Carved> l
 // How high the water stands over a place on the foot, along the tumbler, when its surface is `level` over the middle of the foot, tenths of a millimetre.
 int column_(At_ c,int level,int x,int z){int up=level-CUP_FOOT-((c.x.y*x+c.z.y*z)>>20);return m_clamp(up*1024/m_max(c.y.y>>10,8),0,CUP_TALL-CUP_FOOT);}
 int under_level_(At_ c,int level){int r=CUP_WIDE/2-CUP_WALL;int step=r/8;int all_=0;for(int x=-r+step/2;x<r;x+=step){for(int z=-r+step/2;z<r;z+=step){if(x*x+z*z<r*r){all_+=column_(c,level,x,z)*step*step/100;}}}return all_/1000;}
-// Clothes, and where a camera stands, as keel-athletes/lib/scenes has them. That file brings its games with it, and there is no room for them.
-export int strip_worn(Paints p,int style,int a,int b,int c,int number,int cloth){return p.kit(new Strip_{style:style,a:a,b:b,c:c,number:number,cloth:cloth});}
-export Camera_ view_round(Paints p,P3 mid,int turn,int far,int up,int lens,int stop){int a=turn*WHOLE_TURN/360;return camera_at(p3(mid.x+((turn_sine_(a)*far*PER_MM)>>20),up*PER_MM,mid.z+((turn_cosine_(a)*far*PER_MM)>>20)),mid,lens,stop,p);}
