@@ -23,6 +23,8 @@
 // metre a second or so, push the air as two small loudspeakers would, and are too far apart (a tenth of a metre, longer than the wave) to undo one another. Ridges in the middle only pass air to their neighbours. THE BOARDS
 // add a little, as the push on them flutters.
 //
+// Those two edges are wide, and a wide thing is heard later from its far side than from its near one. Without that the third overtone was 15 dB too strong, which is what made it sound electronic.
+//
 // ALMOST STILL. Rubber that hardly slides does not stick: it creeps, and grips more the faster it creeps, up to a peak at some tenths of a metre a second (Grosch 1963; Persson 2001). Without that a shoe that slowed down
 // ended in a croak; with it the note stops cleanly while the shoe still creeps, as real ones do. The speed at which half the grip is there is SUPPOSED.
 //
@@ -62,7 +64,7 @@ export struct Squeak { int across;int up;int ridges;int stepsa;int cell;        
     int g;int d;int hour;int leak;int more;int side;int spring;int drag;int lift;int press_;int slow;int gap;int half;int fast;int over;int lead;int us;
     int speed;int pressed;int creep;int let_in;int patch;int face;int broad;int cut;int open;int rise;
     List<int> spots;List<int> here;int gone;int uneven;                                           // how the grip differs from place to place, and how far the foot has gone
-    int lot;int rim;Told air;Told front;Told back;int mean;int mean2;List<int> late;                      // what the sound is made from: how much rubber lies flat, and how much stands at the edges, m2                             // open: how much of the tread is off the floor just now
+    int lot;int rim;int edge1;int edge2;Told air;Told front;Told back;int mean;int mean2;List<int> late;                      // what the sound is made from: how much rubber lies flat, and how much stands at the edges, m2                             // open: how much of the tread is off the floor just now
     void rubber(int m){int n1=self.across+1;int at=2*m*n1*(self.up+1);List<int> w=self.w;List<int> f=self.f;int g=self.g;int d=self.d;int hour=self.hour;
         for(int j=0;j<self.up;j+=1){int wide=self.stiff[j];int a=at+2*j*n1;int c=a+2*n1;int u0=w[a];int v0=w[a+1];int u3=w[c];int v3=w[c+1];int fa=0;int ga=0;int fc=0;int gc=0;
             for(int i=0;i<self.across;i+=1){a+=2;c+=2;int u1=w[a];int v1=w[a+1];int u2=w[c];int v2=w[c+1];
@@ -104,7 +106,9 @@ export struct Squeak { int across;int up;int ridges;int stepsa;int cell;        
             int ahead=self.front.next(fore/(self.ridges*self.up));self.late[k]=self.back.next(aft/(self.ridges*self.up));int behind=self.late[(k+38)%48];
             // The boards, which feel how the push flutters.
             int force=q_div(shove/(self.stepsa*self.ridges*self.across),self.press_);self.mean+=(force-self.mean)*4/100;int quick=force-self.mean;self.mean2+=(quick-self.mean2)*4/100;int knock=(quick-self.mean2)*BOARDS;
-            out.push(q_mul(under+knock,self.lot)+q_mul(ahead+behind,self.rim));}
+            // An edge is some 95 mm wide and rounded: its middle is heard first and its ends last, over some three samples for somebody 12 degrees to one side. That dulls the overtones.
+            int edge=ahead+behind;int round=(self.edge2+2*self.edge1+edge)/4;self.edge2=self.edge1;self.edge1=edge;
+            out.push(q_mul(under+knock,self.lot)+q_mul(round,self.rim));}
         self.open=qn(off,steps*self.ridges*n1);if(borne<=0){return 0;}return q_div(rubbed,borne);}
     // The floor under each foot of the tread. Lacquer, dust and wear differ from spot to spot: a chance number every 4 mm, and between them a straight line. Each ridge runs over a strip of its own.
     void looks(){int n1=self.across+1;int d=to_real(self.gone)/4000;int each=self.cell*250;for(int m=0;m<self.ridges;m+=1){for(int i=0;i<n1;i+=1){int at=d+i*each;int n=at>>28;int part=from_real(at-(n<<28));int a=self.spots[(n+m*61)%256];int b=self.spots[(n+m*61+1)%256];
@@ -130,7 +134,7 @@ export Squeak ridged(Tread t,Boards on,int seed,int ridges,int cell){
     Squeak q=new Squeak{across:across,up:up,ridges:ridges,stepsa:steps,cell:d,u:new List<int>(2*corners,0),v:new List<int>(2*corners,0),z:new List<int>(2*corners,0),w:new List<int>(2*corners,0),f:new List<int>(2*corners,0),
         light:new List<int>(),stiff:new List<int>(),press:new List<int>(),slid:new List<int>(ridges*n1,0),held:new List<int>(ridges*n1,0),
         g:from_real(g),d:from_real(stretch),hour:from_real((g+stretch)/12),leak:from_real(q_div(q_div(Q_ONE,t.leaks),q_int(rate))),more:from_real(t.springs),side:from_real(q_mul(g,q_div(q_mul(d,d),q_mul(t.wide,t.apart)))),
-        spring:0,drag:0,lift:0,press_:0,slow:2*n1*(low+1),gap:0,half:0,fast:from_real(on.fast),over:0,us:0,speed:0,pressed:0,creep:0,let_in:0,rise:0,spots:new List<int>(),here:new List<int>(ridges*n1,FINE_ONE),gone:0,uneven:from_real(on.uneven),lot:0,rim:0,air:told_(),front:told_(),back:told_(),mean:0,mean2:0,late:new List<int>(48,0),face:q_mul3(ridges*t.wide,high,Q_ONE),broad:ridges*t.apart,cut:t.touching(),patch:q_mul3(ridges*t.wide,t.long_,Q_ONE),open:0,lead:from_real(on.slow-on.fast)};
+        spring:0,drag:0,lift:0,press_:0,slow:2*n1*(low+1),gap:0,half:0,fast:from_real(on.fast),over:0,us:0,speed:0,pressed:0,creep:0,let_in:0,rise:0,spots:new List<int>(),here:new List<int>(ridges*n1,FINE_ONE),gone:0,uneven:from_real(on.uneven),lot:0,rim:0,edge1:0,edge2:0,air:told_(),front:told_(),back:told_(),mean:0,mean2:0,late:new List<int>(48,0),face:q_mul3(ridges*t.wide,high,Q_ONE),broad:ridges*t.apart,cut:t.touching(),patch:q_mul3(ridges*t.wide,t.long_,Q_ONE),open:0,lead:from_real(on.slow-on.fast)};
     int step=q_div(q_int(1000000),q_int(rate));int us=from_real(step);q.us=us;q.half=fin(from_real(on.half),us);q.gap=us/20;q.rise=fin(from_real(on.rise),us);q.over=from_real(q_div(Q_ONE,on.over*1000000));
     int micro=q_mul(step,step);                                                             // MPa x (millionths of a second)2 x 2/(rho d): thousandths of a millimetre a step
     q.press_=from_real(q_mul(micro,two));q.spring=from_real(q_mul(q_div(q_mul(q_mul(micro,two),t.foam),t.foam_thick),Q_ONE/1000000));

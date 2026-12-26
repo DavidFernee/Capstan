@@ -1,7 +1,7 @@
 # Keel sneakers
 
 Fourteen types of sneaker, five of them for basketball and all our own designs, on the feet of Keel's shared people, and the squeak each one makes on a court. The squeak is worked out from the rubber, the tread, the foam and the
-floor. No recording is in the sound. Clips of real courts were listened to and
+floor. No recording is in the sound. Clips of real courts were played in a browser and
 measured, to compare with; nothing of them was kept.
 
     research/keel-sneakers/check.sh                 after `make native`: 78 checks, under a minute
@@ -50,17 +50,31 @@ pitch, stops, and rings on in the hall for over a second. Ours jumped between no
 | Too dry | The hall rang for 0.9 s and all pitches alike. Now some 1.6 s, and the high notes die first, in the air |
 | Footfalls hard and bright | The sole was taken as a few dozen big pieces. Now as spots of 3 mm, with the air creeping out from under them |
 
-Four clips on public sound effect pages were played in a browser and measured there: two of a single shoe, two of players in a hall, some 45 squeaks. The game's sounds were measured the same way, on 14 seconds of movement
-from the netball match with basketball shoes on. **Nobody has yet listened to this version and said that it convinces.**
+**A third version, the same day: "The squeaks still need work."** It had been matched on pitch and length, but not on how clearly a squeak stands out. 76 clean squeaks from four clips of play were then measured in a
+browser, and ours by the same sums:
 
-| | Real clips | Ours |
-|---|---|---|
-| Strongest note, a second | 2,000 to 5,600; most near 2,100, 2,700, 3,300, 4,000 and 5,500 | 2,200 to 5,000, by the shoe: 2,450, 2,950, 3,600, 4,200, 4,500 and 4,900 |
-| How much of the sound is in the strongest note | 0.4 to 0.75 | 0.4 to 0.86 |
-| How long, with the hall | 30 to 270 ms | 30 to 280 ms |
-| How long, dry | 20 to 40 ms for the one that could be told apart from its echo | 15 to 45 ms for a slide, 60 to 140 for a pivot |
-| How many | about 2.5 a second in the busier hall | 3 to 5 a second among 16 people |
-| Beside the footfalls, by octaves from 300 to 2,400 a second | squeaks 5 to 15 dB above the clearest of them | 3 to 15 dB above |
+| Fault | Cause |
+|---|---|
+| Drowned in its own echo: 9 dB clear of what came just before, real ones 36 | An ear 8 m off hears more hall than shoe. Courts are heard through microphones close to the floor, and the straight sound is now taken as from five times nearer (`web/shoes.js`, CLOSER) |
+| Sustained, like beeps: up to 100 ms | A foot had 30 kg to stop, now 20; pivots took up to 140 ms, now 30 to 90 |
+| Third overtone some 15 dB too strong, which sounds electronic | An edge 95 mm wide is not heard all at once (`squeak.cap`, THE EDGES) |
+| All equally loud, over a patter of footfalls | Each squeak now comes from all or part of the sole; running steps are set down more softly |
+
+Middle value of each, on 20 seconds of ten people moving in basketball shoes. **Nobody has yet listened to this version and said that it convinces.**
+
+| | Real | Third version | Now |
+|---|---|---|---|
+| Strongest note, a second | 3,780, most from 2,200 to 5,100 | 2,820 | 2,740, from 2,270 to 4,820 |
+| Within 10 dB of its loudest for | 23 ms | 35 ms | 27 ms |
+| The note, 24 ms before its loudest | -35 dB | -10 dB | -41 dB |
+| 30 ms after | -19 dB | -7 dB | -13 dB |
+| 60 ms after | -18 dB | -6 dB | -22 dB |
+| Second overtone | -16 dB | -16 dB | -16 dB |
+| Third | -30 dB | -15 dB | -19 dB |
+| Pitch slides by | 1.7 in 100 | 0.9 | 2.5 |
+| How much of the sound is in the note | 0.74 | 0.86 | 0.86 |
+
+Still apart: the real ones have more rough noise about the note, the lower shoes' third overtone is still strong, and more of our squeaks are low.
 
 Landing at 3 m/s with 15 kg behind the foot on a swept floor, each shoe stops itself in 55 to 58 thousandths of a second, over 102 to 109 mm. dB at 1 m, above 800 a second, in the loudest hundredth:
 
@@ -80,7 +94,7 @@ The canvas shoes, the slip on and the gum trainer give a rough scrape and no cle
 - How the grip falls with speed (1.3 to 0.5), the dusty floor, the 0.01 mm of sliding it takes the grip to change, the 0.15 m/s at which creeping rubber has half its grip, how uneven the floor is, and the 0.01 mm gap the air creeps through.
 - The push of a landing, 1,500 newtons in 30 thousandths of a second, and what the hall's walls give back.
 - We found no published loudness of a squeak.
-- What a landing foot has to stop in the game's sounds, 30 kg; when a shoe lets go (`web/shoes.js`); the floor's weight and bounce (`lib/steps.cap`).
+- What a landing foot has to stop in the game's sounds, 20 kg; that a microphone hears a shoe as from five times nearer, how much of a sole squeaks, and when a shoe lets go (`web/shoes.js`); the floor's weight and bounce (`lib/steps.cap`).
 
 ## Not there yet
 

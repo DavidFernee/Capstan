@@ -25,9 +25,12 @@ class Shoes {
   nearest(kind, shoe, speed, push) { let best = null, least = 1e9; for (const s of this.sounds) { if (s.kind !== kind || s.shoe !== shoe) continue; const d = Math.abs(s.speed - speed) + Math.abs(s.push - push) / 1200 + this.chance() * .5 + (s === this.was ? 1 : 0); if (d < least) { least = d; best = s; } } this.was = best; return best; }
   play(kind, shoe, { speed = 2.4, push = 1500, at = this.eye, loud = 1, pitch = 1 } = {}) {
     if (this.told) this.told(kind, shoe, speed, push, at); const s = this.all && this.nearest(kind, shoe, speed, push); if (!s) return; if (kind === 'step') loud *= Math.min(1.5, speed / s.speed); const c = this.to, d = at.map((x, i) => x - this.eye[i]), far = Math.max(1, Math.hypot(...d));
-    const from = c.createBufferSource(), near = c.createGain(), room = c.createGain(); from.buffer = this.all; from.playbackRate.value = pitch * (.97 + .06 * this.chance());
-    // A pascal is a whole swing of the loudspeaker at a metre: loud, and so set down by `quiet`. The straight sound weakens with distance; what the hall gives back hardly does.
-    const level = loud * this.full * Shoes.QUIET; near.gain.value = level / far; room.gain.value = level; from.connect(near); from.connect(room); room.connect(this.hall); let end = near;
+    const from = c.createBufferSource(), near = c.createGain(), room = c.createGain(); from.buffer = this.all; from.playbackRate.value = pitch * (kind === 'step' ? .97 + .06 * this.chance() : .9 + .2 * this.chance());
+    // A squeak comes from whatever part of the sole happens to slide, with legs and the other shoe in the way or not: from all of it down to a third of the sound. Real ones on one court are as far apart as that. SUPPOSED.
+    if (kind !== 'step') loud *= Math.pow(10, -.5 * this.chance());
+    // A pascal is a whole swing of the loudspeaker at a metre: loud, and so set down by `QUIET`. The straight sound weakens with distance; what the hall gives back hardly does. Eight metres off, the hall would drown the shoe,
+    // and did. Courts are heard through microphones beside the floor that listen one way, so the straight sound is taken as from CLOSER times nearer than the eye.
+    const level = loud * this.full * Shoes.QUIET; near.gain.value = level / Math.max(1, far / Shoes.CLOSER); room.gain.value = level * Shoes.ROOM; from.connect(near); from.connect(room); room.connect(this.hall); let end = near;
     if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = Math.max(-.8, Math.min(.8, (d[0] * this.right[0] + d[1] * this.right[1] + d[2] * this.right[2]) / far)); near.connect(p); end = p; }
     end.connect(this.master); from.start(c.currentTime + far / 343, Math.max(0, s.at - .01), s.long + .03); from.onended = () => { near.disconnect(); room.disconnect(); }; }
   moment(ms, people) {
@@ -43,7 +46,7 @@ class Shoes {
     const dt = (ms - k.ms) / 1000, fall = (k.y - y) / dt; let turned = f.turn - k.turn; turned -= Math.round(turned / 6.2831853) * 6.2831853;
     // The lowest the ankle has lately been is where it stands; that creeps up, in case it was once too low.
     k.low = Math.min(y, k.low + dt * .01); const up = y - k.low;
-    if (k.down) { if (up > .05) { k.down = false; k.fall = 0; } } else { k.fall = Math.max(fall, k.fall * .8); if (up < .025) { k.down = true; k.landed = ms; k.asks = true; k.holds = .7 + .4 * this.chance(); const v = Math.max(.4, Math.min(2.6, k.fall)); this.play('step', p.shoe, { speed: Math.min(2.2, .35 * v * v), push: 700 + 650 * v, at: f.at, pitch: Math.sqrt(m.pitch) }); } }
+    if (k.down) { if (up > .05) { k.down = false; k.fall = 0; } } else { k.fall = Math.max(fall, k.fall * .8); if (up < .025) { k.down = true; k.landed = ms; k.asks = true; k.holds = .8 + .5 * this.chance(); const v = Math.max(.4, Math.min(2.6, k.fall)); this.play('step', p.shoe, { speed: Math.min(1.6, .22 * v * v), push: 700 + 650 * v, at: f.at, pitch: Math.sqrt(m.pitch) }); } }
     const h = m.hips, long_ = h.length > 2 && h[h.length - 1][0] - h[0][0] > 150;
     // From 50 to 170 ms after it lands, while the body's weight is on it: does the body ask too much?
     if (k.asks && (!k.down || ms - k.landed > 170)) k.asks = false;
@@ -54,5 +57,5 @@ class Shoes {
     if (k.down && ms - (k.landed || 0) > 60 && ms > k.quiet && k.spun * .2 > 1.1 + .5 * this.chance()) { k.quiet = ms + 380; this.play('turn', p.shoe, { speed: k.spun * .2, push: 1400, at: f.at, pitch: m.pitch }); }
     k.y = y; k.ms = ms; k.turn = f.turn; }
 }
-Shoes.BASKETBALL = 0; Shoes.NETBALL = 1; Shoes.HIGH_LEATHER = 10; Shoes.GUARD_LOW = 11; Shoes.KNIT_MID = 12; Shoes.BIG_HIGH = 13; Shoes.QUIET = .5;
+Shoes.BASKETBALL = 0; Shoes.NETBALL = 1; Shoes.HIGH_LEATHER = 10; Shoes.GUARD_LOW = 11; Shoes.KNIT_MID = 12; Shoes.BIG_HIGH = 13; Shoes.QUIET = .5; Shoes.CLOSER = 5; Shoes.ROOM = .9;
 if (typeof module !== 'undefined') module.exports = { Shoes };
