@@ -15,26 +15,62 @@ export int crushable(Clash c,Moving m){if(m.behind.len()>0){return -1;}Measure z
 // Wheels that the metal has reached do not turn. Dented 0.3 m or more anywhere, she has let off her airbags, or would have: her engine stops, and her battery is
 // cut off, so that she will not start again. SUPPOSED.
 export void wrecked(Clash c,Moving m,int k){if(k<0){return;}c.lames(m.v,k);if(c.cars[k].worst()>si(3,10)){m.k.running=false;m.k.joined=false;}}
-// THE METAL, DRAWN. The crash says how far each place round her outline has gone in, and which way. Behind it the metal is shortened, most at the outside and
-// not at all two and a half dents in, and what is shortened buckles into waves. The dents are the crash's; the waves, and how the roof follows less than the
-// doors do, are SUPPOSED, for the look of it, and nothing is worked out from them.
-struct Pressed_ { List<int> x;List<int> z;List<int> ux;List<int> uz;List<int> d;List<int> zone;int top;int belt;int lid;int half;int nose;int tail;      // mm; the way in, 1/1024
-    P3 at(P3 p){int sum=0;int mx=0;int mz=0;int up=0;int lift=0;for(int i=0;i<self.x.len();i+=1){int rx=p.x-self.x[i];int rz=p.z-self.z[i];int s=m_abs(rz*self.ux[i]-rx*self.uz[i])/1024;if(s>=100){continue;}int w=(100-s)*1024/100;int h=m_max((rx*self.ux[i]+rz*self.uz[i])/1024,0);sum+=w;int l=self.zone[i];
-            // A bonnet is hinged at the back and held at the front, so it folds up in the middle, along a crease, as high as what it has lost in length lets it.
-            int lid=m_max(l,950);if(self.ux[i]>700&&p.y>self.lid&&h<lid){int fold=m_min(self.d[i]*6/10,280);int on=m_min((p.y-self.lid)*8,1000);int half=lid/2;int t=h*1000/half;if(h>half){t=(lid-h)*1000/(lid-half);}lift+=fold*t/1000*on/1000*w;}
-            if(h>=l){continue;}
-            int d=self.d[i]*(l-h)/l;mx+=d*self.ux[i]/1024*w;mz+=d*self.uz[i]/1024*w;
-            // Waves a quarter of a metre long, before they were shortened, and highest a third of the way in.
-            int tall=m_min(self.d[i]/8,50)*m_min(h*3,l)/l*(l-h)/l;up+=tall*m_sin((h*65536/250+self.x[i]*7+self.z[i]*11)&65535)/16384*w;
-            }
-        if(sum==0){return p;}if(sum<1024){sum=1024;}int keeps=1000;if(p.y>self.belt){keeps=m_max(1000-650*(p.y-self.belt)/m_max(self.top-self.belt,1),350);}
+// THE METAL, DRAWN. The crash says how far each place round her outline has gone in, and which way; what is between is drawn from how real cars fold, looked at in
+// the pictures of two tests by the US National Highway Traffic Safety Administration: a 2019 Honda Insight into a wall at 56 km/h (its report v10387) and a 2024
+// Nissan Leaf into a post at its middle (V93604). In both the bonnet, held at the back by its hinges and at the front by its catch, folds up along one crease
+// across it, the two halves staying nearly flat and glossy; it comes away from the wings, which bow out and shorten; radiator and fans are pressed against the
+// engine, which goes back whole; the cabin keeps its shape and the paint stays on. So: a front shortens ahead of the windscreen's foot and not behind it, until
+// the engine meets the bulkhead. SUPPOSED: that an engine takes 45 hundredths of the bay, 35 of the rest being ahead of it; that the cabin gives a twenty-fifth
+// before that; the buckles, large and flat and at random; and how the roof follows less than the doors do. Nothing is worked out from any of it but the glass.
+export const int BODYWORK=0;export const int BONNET=1;export const int UNDERNEATH=2;
+const int BUCKLE=230;
+int corner_of_(int i,int j){return dice(i*37+4000,j*101+7000)-511;}
+// Flat pieces with straight edges, as sheet buckles: -511 to 511.
+int buckle_(int u,int v){u+=BUCKLE*100;v+=BUCKLE*100;int i=u/BUCKLE;int j=v/BUCKLE;int a=u%BUCKLE;int b=v%BUCKLE;int q=corner_of_(i+1,j);int r=corner_of_(i,j+1);if(a+b<BUCKLE){int o=corner_of_(i,j);return o+((q-o)*a+(r-o)*b)/BUCKLE;}int o=corner_of_(i+1,j+1);return o+((r-o)*(BUCKLE-a)+(q-o)*(BUCKLE-b))/BUCKLE;}
+// A bonnet that is pushed at its front edge. It is one sheet, stiff along its folds, so it does not follow every dent: it has one crease across and, where a post
+// has gone in, a ridge fore and aft over the post, and lies flat between. Both halves keep their length, which gives the height of the crease; it keeps its width,
+// which draws its corners in. What of its front edge the post would have to pass through is turned up against it.
+export struct Lid_ { int face;int bay;int mid;int wide;List<int> d;List<int> up;List<int> in_;List<int> fz;List<int> fx;      // d, up: at its port edge, at mid, at its starboard edge; fz, fx: the front as it stands
+    int between_(List<int> v,int z){int a=-self.wide;int b=self.mid;int i=0;if(z>self.mid){a=self.mid;b=self.wide;i=1;}return v[i]+(v[i+1]-v[i])*m_clamp(z-a,0,b-a)/m_max(b-a,1);}
+    int front_(int z){int best=WIDE;int x=-WIDE;for(int i=0;i<self.fz.len();i+=1){int g=m_abs(self.fz[i]-z);if(g<best){best=g;x=self.fx[i];}}return x;}
+    P3 on(P3 p,int cell){int h=p.x-self.face;int long_=m_max((self.bay-FRONT_EDGE)/2,1);int far=m_clamp((h-FRONT_EDGE)*1000/long_,0,2000);int d=self.between_(self.d,p.z);
+        int x=p.x+d+(cell-d)*far/2000;int up=far;if(up>1000){up=2000-far;}int y=p.y+self.between_(self.up,p.z)*up/1000;int k=0;if(p.z>self.mid){k=1;}int z=p.z-(p.z-self.mid)*self.in_[k]/1000*(2000-far)/2000;
+        int stop=self.front_(z);if(x<stop){y+=(stop-x)*6/10;x=stop;}return p3(x,y,z);} }
+int leg_(int long_,int lost){int s=m_max(long_-lost/2,0);return m_isqrt(m_max(long_*long_-s*s,0));}
+Lid_? lid_of(Bodywork c,int half,int foot){int face=WIDE;for(int i=0;i<c.px.len();i+=1){face=m_min(face,f_to(c.was_x[i],1000));}int bay=foot-face;if(bay<300||bay>3000){return none;}
+    List<int> fz=new List<int>();List<int> fx=new List<int>();int wide=half*8/10;int most=0;int mid=0;List<int> sum=new List<int>(2,0);List<int> n=new List<int>(2,0);
+    for(int i=0;i<c.px.len();i+=1){if(f_to(c.was_x[i],1000)>face+5){continue;}int z=f_to(c.was_z[i],1000);int d=f_to(c.px[i],1000)-face;fz.push(z);fx.push(face+d);if(d>most&&m_abs(z)<wide){most=d;mid=z;}if(m_abs(z)>half*65/100&&m_abs(z)<half*95/100){int k=0;if(z>0){k=1;}sum[k]+=d;n[k]+=1;}}
+    if(most<20||n[0]==0||n[1]==0){return none;}int a=sum[0]/n[0];int b=sum[1]/n[1];int long_=(bay-FRONT_EDGE)/2;int cell=most/25;if(m_abs(mid)>wide*6/10||most-m_max(a,b)<60){mid=0;most=(a+b)/2;}
+    // Folded flat it would be shorter by all of its length; it stops at three quarters, SUPPOSED, and the rest is turned up.
+    int m=m_min(most,long_*3/2);a=m_min(a,m);b=m_min(b,m);List<int> d=new List<int>();d.push(a);d.push(m);d.push(b);List<int> up=new List<int>();List<int> in_=new List<int>();for(int i=0;i<3;i+=1){up.push(leg_(long_,m_max(d[i]-cell,0)));}
+    for(int i=0;i<2;i+=1){int w=wide+mid;if(i==1){w=wide-mid;}w=m_max(w,1);int g=m_min(m_abs(m-d[i*2]),w*9/10);in_.push(1000-m_isqrt(w*w-g*g)*1000/w);}
+    return new Lid_{face:face,bay:bay,mid:mid,wide:wide,d:d,up:up,in_:in_,fz:fz,fx:fx};}
+export struct Pressed_ { List<int> x;List<int> z;List<int> ux;List<int> uz;List<int> d;List<int> zone;int top;int belt;int lid;int half;int nose;int tail;int faces;int foot;int part;Sag? sag;Lid_? lid_;      // mm; the way in, 1/1024; the windscreen's foot; what is being bent; how a broken screen hangs
+    P3 at(P3 p){P3 q=self.pressed(p);if(let s=self.sag){q=s.on(p,q);}return q;}
+    P3 pressed(P3 p){if(self.part==BONNET){if(let l=self.lid_){int f=buckle_(p.x,p.z)*m_min(l.d[1]/12,14)/511;P3 q=l.on(p,l.d[1]/25);return p3(q.x,q.y+f,q.z);}}
+        int sum=0;int along=0;int mx=0;int mz=0;int out_=0;int waves=0;for(int i=0;i<self.x.len();i+=1){int rx=p.x-self.x[i];int rz=p.z-self.z[i];int s=m_abs(rz*self.ux[i]-rx*self.uz[i])/1024;if(s>=100){continue;}int w=(100-s)*1024/100;int h=m_max((rx*self.ux[i]+rz*self.uz[i])/1024,0);sum+=w;
+            int l=self.zone[i];int bay=self.foot-self.x[i];int d=self.d[i];int m=l;
+            if(self.ux[i]>700&&bay>300&&bay<3000){m=bay;int cell=d/25+m_max(0,d-bay*55/100);
+                if(h>=bay){if(h>=bay+900){continue;}d=cell*(bay+900-h)/900;}
+                else if(self.part==UNDERNEATH&&m_abs(p.z)<self.half*7/10){
+                    // Radiator, engine, bulkhead: one after the other.
+                    int whole=m_max(cell,d-bay*35/100);int a=bay*35/100;int b=bay*80/100;if(h<a){d=d+(whole-d)*h/a;}else if(h>b){d=whole+(cell-whole)*(h-b)/(bay-b);}else{d=whole;}}
+                else{int bow=h*2;if(bow>bay){bow=(bay-h)*2;}out_+=m_min(d*12/100,45)*bow/bay*w;d=d+(cell-d)*h/bay;}}
+            else{
+                // A corner of the front folds no further along her than the rest of it.
+                if(self.ux[i]>200&&bay>300&&bay<3000){m=m_min(l,bay*1024/self.ux[i]);}if(h>=m){continue;}d=d*(m-h)/m;}
+            mx+=d*self.ux[i]/1024*w;if(m_abs(self.z[i])>self.half-30&&m_abs(self.uz[i])>200){along+=d*self.ux[i]/1024*w;}mz+=d*self.uz[i]/1024*w;if(h<m){waves+=m_min(self.d[i]/9,40)*m_min(h*4,m)/m*(m-h)/m*w;}}
+        if(sum==0){return p;}if(sum<1024){sum=1024;}int keeps=1000;if(p.y>self.belt&&self.part!=BONNET){keeps=m_max(1000-650*(p.y-self.belt)/m_max(self.top-self.belt,1),350);}
+        // What rubs along her side drags the doors' skin with it, but not the frames of the windows, which it does not touch. SUPPOSED: gone 100 mm above the belt.
+        if(along!=0&&p.y>self.belt&&self.part!=BONNET){mx-=along*m_min(p.y-self.belt,100)/100;}
         // A drawn corner may be squarer than the crash's outline: it goes no further ahead or behind than what is left of that, whatever its height.
         int x=p.x+mx/sum*keeps/1000;if(mx>0){x=m_max(x,self.nose);}else if(mx<0){x=m_min(x,self.tail);}
-        return p3(x,p.y+(up+lift)/sum*keeps/1000,p.z+mz/sum*keeps/1000+up/sum*p.z/self.half*6/10);} }
-Pressed_ pressed_(Bodywork c,int height,int body_y){Pressed_ o=new Pressed_{x:new List<int>(),z:new List<int>(),ux:new List<int>(),uz:new List<int>(),d:new List<int>(),zone:new List<int>(),top:height-body_y,belt:height*56/100-body_y,lid:height*44/100-body_y,half:1,nose:1<<40,tail:-(1<<40)};
-    for(int i=0;i<c.px.len();i+=1){o.nose=m_min(o.nose,f_to(c.px[i],1000));o.tail=m_max(o.tail,f_to(c.px[i],1000));int x=f_to(c.was_x[i],1000);int z=f_to(c.was_z[i],1000);o.half=m_max(o.half,m_abs(z));int dx=f_to(c.px[i],1000)-x;int dz=f_to(c.pz[i],1000)-z;int d=m_isqrt(dx*dx+dz*dz);if(d<4){continue;}o.x.push(x);o.z.push(z);o.ux.push(dx*1024/d);o.uz.push(dz*1024/d);o.d.push(d);o.zone.push(m_max(d*5/2,500));}return o;}
+        int f=waves/sum*buckle_(p.x,p.y+p.z)/511*keeps/1000;return p3(x,p.y+f*6/10,p.z+mz/sum*keeps/1000+(out_/sum*keeps/1000+f*8/10)*p.z/self.half);} }
+const int FRONT_EDGE=130;      // mm: how far behind the nose a bonnet begins
+export Pressed_ pressed_(Bodywork c,int height,int body_y,int foot){Pressed_ o=new Pressed_{x:new List<int>(),z:new List<int>(),ux:new List<int>(),uz:new List<int>(),d:new List<int>(),zone:new List<int>(),top:height-body_y,belt:height*56/100-body_y,lid:height*44/100-body_y,half:1,nose:1<<40,tail:-(1<<40),faces:1<<40,foot:foot,part:BODYWORK,sag:none,lid_:none};
+    for(int i=0;i<c.px.len();i+=1){o.nose=m_min(o.nose,f_to(c.px[i],1000));o.tail=m_max(o.tail,f_to(c.px[i],1000));int x=f_to(c.was_x[i],1000);int z=f_to(c.was_z[i],1000);o.faces=m_min(o.faces,x);o.half=m_max(o.half,m_abs(z));int dx=f_to(c.px[i],1000)-x;int dz=f_to(c.pz[i],1000)-z;int d=m_isqrt(dx*dx+dz*dz);if(d<4){continue;}o.x.push(x);o.z.push(z);o.ux.push(dx*1024/d);o.uz.push(dz*1024/d);o.d.push(d);o.zone.push(m_max(d*5/2,500));}o.lid_=lid_of(c,o.half,foot);return o;}
 // How far a wheel is shoved: as the metal at its front, middle or back, whichever moved most. Only drawn so; the physics leaves it on its spring, jammed.
-export P3 shove_(Bodywork dents,int x,int y,int z,int r,int height,int body_y){Pressed_ c=pressed_(dents,height,body_y);P3 best=p3(0,0,0);for(int k=-1;k<=1;k+=1){P3 p=p3(x+k*r,y,z);P3 d=p_sub(c.at(p),p);d=p3(d.x,0,d.z);if(m_len(d)>m_len(best)){best=d;}}return best;}
+export P3 shove_(Bodywork dents,int x,int y,int z,int r,int height,int body_y,int foot){Pressed_ c=pressed_(dents,height,body_y,foot);P3 best=p3(0,0,0);for(int k=-1;k<=1;k+=1){P3 p=p3(x+k*r,y,z);P3 d=p_sub(c.at(p),p);d=p3(d.x,0,d.z);if(m_len(d)>m_len(best)){best=d;}}return best;}
 int midway_(int a,int b){return (a+b)>>1;}
 // Triangles that the dents reach are cut finer, by halving their longest side, the same for two that share it; and then moved. Those of the skin go to the plain
 // parts, whose light follows the metal as it now lies and not as it was made.
@@ -53,9 +89,18 @@ void crumple_(Soup from,Soup keep,Soup moved,Pressed_ c,int cut){List<int> t=fro
 bool flat_(P3 a,P3 b,P3 c){P3 n=p_cross(p_sub(b,a),p_sub(c,a));return n.x==0&&n.y==0&&n.z==0;}
 void some_(List<Soup> l,Soup s){if(s.t.len()>0){l.push(s);}}
 void become_(List<Soup> l,List<Soup> now_){while(l.len()>now_.len()){if(let q=l.pop()){q.next=0;}}for(int i=0;i<now_.len();i+=1){if(i<l.len()){l[i]=now_[i];}else{l.push(now_[i]);}}}
-// As fine as a scene has room for: cut to 48 mm, or if that makes too many triangles, coarser.
-export void crumpled(List<Soup> fair,List<Soup> plain,Bodywork dents,int height,int body_y){Pressed_ c=pressed_(dents,height,body_y);if(c.x.len()==0){return;}
-    for(int cut=48;cut<400;cut=cut*3/2){List<Soup> f=new List<Soup>();List<Soup> p=new List<Soup>();Soup moved=soup();int all=0;
-        for(int i=0;i<fair.len();i+=1){Soup k=soup();crumple_(fair[i],k,moved,c,cut);some_(f,k);}for(int i=0;i<plain.len();i+=1){Soup k=soup();k.next=plain[i].next;Soup o=soup();crumple_(plain[i],k,o,c,cut);some_(p,k);some_(p,o);all+=(k.t.len()+o.t.len())/18;if(o.bad){all+=MAX_TRI;}}
-        some_(p,moved);all+=moved.t.len()/18;if(moved.bad||all>=MAX_TRI*9/10){continue;}
-        become_(fair,f);become_(plain,p);return;}}
+// Her glass, taken out of the skin: whole panes go on being bent with the metal round them, a broken windscreen crazes and sags, and the rest are gone but for a fringe.
+void glazed_(List<Pane> l,Soup whole,Soup keep,Soup hung,Soup bits,Pressed_ c){for(int i=0;i<l.len();i+=1){Pane p=l[i];Soup s=soup();s.t=p.t;if(!broken(p,c)){for(int k=0;k<p.t.len();k+=1){whole.t.push(p.t[k]);}continue;}
+        if(!p.screen){fringe(bits,p,c);continue;}Sag g=sag_of(p,c);c.sag=g;crumple_(s,keep,hung,c,45);crazed(bits,p,c,g.by);c.sag=none;}}
+// A bonnet is a leaf of its own: all of it ahead of the windscreen's foot, high up, and right across.
+bool bonnet_(Soup s,Pressed_ c){List<int> t=s.t;int z0=WIDE;int z1=-WIDE;if(t.len()==0||c.foot==WIDE){return false;}for(int k=0;k<t.len();k+=18){for(int j=3;j<18;j+=5){if(t[k+j]>c.foot+20||t[k+j+1]<c.lid-200){return false;}z0=m_min(z0,t[k+j+2]);z1=m_max(z1,t[k+j+2]);}}return z0< -300&&z1>300;}
+export int part_(Soup s,Pressed_ c,int other){if(bonnet_(s,c)){return BONNET;}return other;}
+// The skin without its panes and without what has broken off.
+Soup left_(Soup s,Shed off,bool body){Soup o=soup();for(int k=0;k<s.t.len();k+=18){if(s.t[k+1]!=WINDOW_GLASS&&!(body&&off.falls(s.t,k)!=STAYS)){for(int j=0;j<18;j+=1){o.t.push(s.t[k+j]);}}}return o;}
+// As fine as a scene has room for: cut to 48 mm, or if that makes too many triangles, coarser. Gives back where the windscreen's foot was.
+export int crumpled(List<Soup> fair,List<Soup> plain,Bodywork dents,int height,int body_y){List<Pane> glass=panes(fair);int foot=foot_of(glass);Pressed_ c=pressed_(dents,height,body_y,foot);if(c.x.len()==0){return foot;}
+    Shed off=shed_of(fair,c);if(fair.len()>0){off.fined(fair[0]);}Soup whole=soup();Soup keep=soup();Soup hung=soup();Soup bits=soup();glazed_(glass,whole,keep,hung,bits,c);
+    for(int cut=48;cut<400;cut=cut*3/2){List<Soup> f=new List<Soup>();List<Soup> p=new List<Soup>();Soup moved=soup();int all=(hung.t.len()+bits.t.len())/18;
+        for(int i=0;i<=fair.len();i+=1){Soup k=soup();if(i<fair.len()){c.part=part_(fair[i],c,BODYWORK);int fine=cut;if(c.part==BONNET){fine=cut/2;}crumple_(left_(fair[i],off,i==0),k,moved,c,fine);c.part=BODYWORK;}else{crumple_(whole,k,moved,c,cut);}some_(f,k);}for(int i=0;i<plain.len();i+=1){Soup k=soup();k.next=plain[i].next;Soup o=soup();c.part=part_(plain[i],c,UNDERNEATH);int fine=cut;if(c.part==BONNET){fine=cut/2;}crumple_(left_(plain[i],off,i==1),k,o,c,fine);c.part=BODYWORK;some_(p,k);some_(p,o);all+=(k.t.len()+o.t.len())/18;if(o.bad){all+=MAX_TRI;}}
+        off.bared(moved,c,body_y);some_(p,moved);some_(p,hung);some_(p,bits);some_(f,keep);all+=moved.t.len()/18;if(moved.bad||all>=MAX_TRI*9/10){continue;}
+        become_(fair,f);become_(plain,p);return foot;}return foot;}
