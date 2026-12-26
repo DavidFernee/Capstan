@@ -43,10 +43,10 @@ Borne_ under_hat_(Borne_ w,At_ h){Carved f=w.f;Carved o=carved();o.parts=f.parts
 const int FACE_CELL_=40;                          // 1.25 mm: lids, lips and nostrils are torn by anything much coarser; what is not needed is eased away afterwards
 List<Borne_> face_with_(Athlete a,Rig r,Camera_ c,Countenance l,Sharer sh){
     Physique b=a.b;Clay q=body_clay(b,r);int per=PER_MM*(b.tall*1000/1750)/1000;OwnSkin own=hide_of(b,l.seed,r);int mine=c.paints.hides.len();c.paints.hides.push(own);Sculptor s=headed(q,b,r,l,a.mane_());P3 h=r.head.o;
-    Cast face=trimmed_by(q.mould(FACE_CELL_,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600)),r,0,false,per);face.f.parts[0]=stock_of(OF_SKIN,b.melanin,l.seed,0);paint_head(face,s,a.shadow,SHAVED,a.flush);if(let own_=a.hairdo){int dark=a.shadow;if(b.woman){dark=0;}roots_painted(face,s,own_.cut_,natural_brows(),dark);}own_colours(face,own,b,r,0,true);own_parts(face.f,face.near,mine,own);
+    Cast face=trimmed_by(q.mould(FACE_CELL_,0,p3(h.x-5600,h.y-6400,h.z-5600),p3(h.x+5600,h.y+5000,h.z+5600)),r,0,false,per);face.f.parts[0]=stock_of(OF_SKIN,b.melanin,l.seed,0);paint_head(face,s,a.shadow,SHAVED,a.flush);Brows brow=natural_brows();int dark=a.shadow;if(b.woman){dark=0;}if(let own_=a.hairdo){brow=own_.brows;roots_painted(face,s,own_.cut_,brow,dark);}int stubble=0;if(dark>420&&a.beard==0){stubble=m_min((dark-300)/40,9);}own_colours(face,own,b,r,0,true);own_parts(face.f,face.near,mine,own);
     // Everything on it is then moved to where that face was measured to be, as a whole person's is (lib/person): the skin last, for hair and brows are rooted in it as it was made.
-    List<Borne_> o=new List<Borne_>();Carved balls=eyes_of(s,a.eyes);settled_eyes(balls,s);int from=c.l.len();show_mouth(c,s);Carved brows=face_hair(face,s,q,a.hair,a.grey,l.seed,a.beard);settled(brows,s,false);settled(face.f,s,true);
-    o.push(borne_by(sh,face.f));o.push(borne_whole(balls,OF_HEAD_));for(int i=from;i<c.l.len();i+=1){o.push(borne_whole(c.l[i].f,OF_HEAD_));}o.push(borne_whole(brows,OF_HEAD_));return o;}
+    List<Borne_> o=new List<Borne_>();Carved balls=eyes_of(s,a.eyes);settled_eyes(balls,s);int from=c.l.len();show_mouth(c,s);Carved lashes=lashes_and_beard(face,s,q,a.hair,a.grey,l.seed,a.beard);settled(lashes,s,false);Carved brows=face_hair_on(face,s,q,brow,stubble,a.hair,a.grey/10,l.seed);settled(brows,s,false);settled(face.f,s,true);
+    o.push(borne_by(sh,face.f));o.push(borne_whole(balls,OF_HEAD_));for(int i=from;i<c.l.len();i+=1){o.push(borne_whole(c.l[i].f,OF_HEAD_));}o.push(borne_whole(lashes,OF_HEAD_));o.push(borne_whole(brows,OF_HEAD_));return o;}
 // ---- what is covered ----
 // Skin that a top or trousers are meant to cover takes their colour, and scalp under hair the hair's. Cloth is drawn at rest with the arms down, when under each arm there is no room for any; and it and what
 // is under it are thinned, each in its own way. Without this an arm held up shows bare ribs, and a head from behind is a patchwork. The collar comes in
@@ -99,7 +99,9 @@ void outfit_in_(Flock_ o,Unfolded u){int base=o.of_.len();List<int> on=pieces_of
 // clothes: from lib/unpacked, cut for this number; none, and they have a plain top and trousers.
 const int FAR_ONES_=1100;                          // triangles across the ground, but for the hair
 export void write_fan(Sender o,int n,bool woman,bool hatted,Unfolded? clothes,Paints p){
-    Athlete a=fan(n,woman,p);a.coarse=1700;a.few=2;
+    Athlete a=fan(n,woman,p);a.coarse=1700;
+    // Skin that their own plain jumper and trousers hide is left out, and an outfit may be shorter than those: so whoever has one is made without them.
+    if(whole_outfit(clothes)){a.bare=true;a.sleeve=0;a.leg=190;}
     // Nobody wears a hat over long loose hair: it is tied first, or it would be cut off at the brim.
     if(hatted||(goes_over_(clothes,a.b.tall))){if(let h=a.hairdo){a.hairdo=tied_for_sport(h,woman,n);}}MovingPerson w=made_fan(a,p);Rig r=w.rest;Clay q=body_clay(a.b,r);Camera_ c=camera_at(p3(0,0,100000),p3(0,0,0),100,20,p);int hat=kit_(p,0,0x707070,0x707070,0x707070,0,0);
     // What borne_of made, but for its face, which is made again below with each feeling: the head's skin, the eyes, the mouth, brows, lashes and beard. The hair of the head stays.
