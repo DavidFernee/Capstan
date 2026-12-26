@@ -1,0 +1,65 @@
+// Checks that nothing goes through anything: apart.cap. How far apart two rods are is found here another way, by cutting each into pieces.
+//   apart_checks            the checks          apart_checks short|long     only runs, for check_apart.sh to weigh its memory          apart_checks pace     how long a frame takes
+int mm(int a){return a*AP_MM;}
+int more_(int a,int b){if(a>b){return a;}return b;}
+int less_(int a,int b){if(a<b){return a;}return b;}
+int size_(int a){if(a<0){return -a;}return a;}
+int within_(int v,int a,int b){return more_(a,less_(v,b));}
+int root_(int a){int lo=0;int hi=1<<31;while(hi-lo>1){int m=(lo+hi)/2;if(m*m<=a){lo=m;}else{hi=m;}}return lo;}
+export struct Dice { int seed;int of(int n){self.seed=(self.seed*1103515245+12345)%2147483648;return self.seed/65536%n;}int about(int n){return self.of(n*2+1)-n;} }
+// How far the middles of two rods are apart, 1/32 mm: every one of 65 places along one against the nearest of the other. Never nearer than the truth, and further by under a hundredth of a rod's length.
+int measured(Clear c,int r,int q){int best=1<<60;for(int i=0;i<=64;i+=1){int x=c.end(r,0)+(c.end(r,3)-c.end(r,0))*i/64;int y=c.end(r,1)+(c.end(r,4)-c.end(r,1))*i/64;int z=c.end(r,2)+(c.end(r,5)-c.end(r,2))*i/64;best=less_(best,from_line(x,y,z,c.end(q,0),c.end(q,1),c.end(q,2),c.end(q,3),c.end(q,4),c.end(q,5)));}return best;}
+int from_line(int x,int y,int z,int ax,int ay,int az,int bx,int by,int bz){int vx=bx-ax;int vy=by-ay;int vz=bz-az;int l=vx*vx+vy*vy+vz*vz;int t=0;if(l>0){t=within_(((x-ax)*vx+(y-ay)*vy+(z-az)*vz)*1024/l,0,1024);}int dx=x-ax-vx*t/1024;int dy=y-ay-vy*t/1024;int dz=z-az-vz*t/1024;return root_(dx*dx+dy*dy+dz*dz);}
+// The most that any rod of one is inside any of another, 1/32 mm.
+int inside(Apart f,Clear c){int most=0;for(int r=0;r<f.of_.len();r+=1){for(int q=r+1;q<f.of_.len();q+=1){if(f.of_[r]==f.of_[q]||f.may_touch(r,q)){continue;}int need=f.rad[r]+f.rad[q]-f.give[r]-f.give[q]-f.gripped(f.of_[r],f.of_[q]);int near=need;for(int k=0;k<3;k+=1){int a=c.end(r,k)-c.end(q,k);if(size_(a)>mm(2000)){near=-1;}}if(near<0){continue;}most=more_(most,need-measured(c,r,q));}}return most;}
+// A person of seventeen rods, 1,800 mm tall, in the order of keel-athletes' rods_of. Every number is x y z of each end and how thick, mm.
+const List<int> BODY=person_rods_();
+List<int> person_rods_(){List<int> l=new List<int>();
+    limb(l,-60,960,0,60,960,0,112);limb(l,-50,1130,0,50,1130,0,97);limb(l,-65,1330,0,65,1330,0,112);limb(l,0,1450,0,0,1560,0,50);limb(l,0,1610,10,0,1670,10,79);
+    for(int s=0;s<2;s+=1){int a=1-2*s;limb(l,a*200,1360,0,a*230,1130,0,41);limb(l,a*230,1130,0,a*230,1040,240,32);limb(l,a*230,1040,240,a*230,1010,360,18);limb(l,a*95,820,0,a*100,500,20,65);limb(l,a*100,460,20,a*100,110,-10,45);limb(l,a*100,40,-30,a*100,36,150,32);}return l;}
+void limb(List<int> l,int a,int b,int c,int d,int e,int f,int r){l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(r);}
+int person(Apart f,string name,int grams){int o=f.owner(name,grams);f.stands(o,true);for(int k=0;k<17;k+=1){int _r=f.rod(o,mm(BODY[k*7+6]),mm(10));}return o;}
+// Somebody at a place, facing one of 256 ways, the arms and legs swung by so many mm.
+void stand(Apart f,int first,int x,int z,int way,int swing){int s=wave(way);int c=wave(way+64);for(int k=0;k<17;k+=1){int o=k*7;int d=0;if(k>=5){d=swing;if((k-5)/6==1){d=-swing;}if((k-5)%6>=3){d=-d;}}int g=BODY[o+5]+d;int e=BODY[o+2];if((k-5)%6!=0&&(k-5)%6!=3&&k>=5){e+=d;}f.at(first+k,mm(x)+(BODY[o]*c+e*s)/32,mm(BODY[o+1]),mm(z)+(e*c-BODY[o]*s)/32,mm(x)+(BODY[o+3]*c+g*s)/32,mm(BODY[o+4]),mm(z)+(g*c-BODY[o+3]*s)/32);}}
+// A round wave, 1024 high, 256 to the turn: each half of it is a bow, which is within 60 of the sine.
+int wave(int a){int k=a&255;int v=1;if(k>=128){k-=128;v=-1;}return v*k*(128-k)*1024/4096;}
+void crowd(Apart f,int n){for(int i=0;i<n;i+=1){int _p=person(f,$"player {i+1}",60000+i*2000);}}
+// Everybody runs at a middle that moves about, so that they are always in each other's way.
+void crush_(Apart f,int n,int k,Dice d){for(int i=0;i<n;i+=1){int a=i*256/n+k/3;int far=900+wave(k*2+i*40)*1100/1024;stand(f,i*17,far*wave(a)/1024+d.about(15),far*wave(a+64)/1024+d.about(15),a+128,wave(k*8+i*50)*180/1024);}}
+int main(){
+    List<Tainted> words_=args(1,8,16);
+    if(words_.len()==1&&words_[0]!="pace"){int n=20;if(words_[0]=="long"){n=400;}Apart f=keep_apart();crowd(f,6);Dice d=new Dice{seed:5};for(int k=0;k<n;k+=1){if(k%20==0){d.seed=5;for(int i=0;i<6;i+=1){f.appears(i);}}crush_(f,6,k%20,d);f.look();Clear _c=f.settle();}return 0;}
+    if(words_.len()==1){Apart f=keep_apart();crowd(f,36);Dice d=new Dice{seed:5};for(int k=0;k<600;k+=1){for(int i=0;i<36;i+=1){int near=1;if(i>=12){near=4;}stand(f,i*17,(i%6)*700*near+wave(k*3+i*9)*400/1024,(i/6)*700*near+d.about(10),i*7+k,wave(k*8+i*50)*180/1024);}Clear _c=f.settle();}println($"{f.rounds} rounds");f.says(3);return 0;}
+    Tester t=new Tester{passed:0,failed:0};Dice d=new Dice{seed:9};
+    // A cricket ball at 160 km/h, 741 mm a frame at 60 a second, thrown a thousand ways at a stump 19 mm in radius.
+    Apart f=keep_apart();int stump=f.fixed("a stump");int s=f.rod(stump,mm(19),0);f.at(s,0,0,0,0,mm(710),0);int ball=f.owner("the ball",160);int b=f.rod(ball,mm(36),0);int hits=0;int through=0;int deep=0;int false_=0;
+    for(int k=0;k<1000;k+=1){int a=d.of(256);int off=d.about(90);int lead=d.of(700);int h=100+d.of(500);int sx=wave(a);int sz=wave(a+64);int x=-sx*(100+lead)+sz*off;int z=-sz*(100+lead)-sx*off;int y=mm(h);f.appears(ball);f.at(b,x/32,y,z/32,x/32,y,z/32);int x0=x/32;int z0=z/32;Clear c0=f.settle();if(c0.x(ball)!=0||c0.z(ball)!=0){continue;}
+        int x1=x0+sx*741/32;int z1=z0+sz*741/32;int free=from_line(0,y,0,x0,y,z0,x1,y,z1);f.at(b,x1,y,z1,x1,y,z1);Clear c=f.settle();int path=from_line(0,y,0,x0,y,z0,c.end(b,0),y,c.end(b,2));
+        if(free<mm(55)){hits+=1;if(f.met()==0){through+=1;}}if(free>mm(56)&&f.met()>0){false_+=1;}deep=more_(deep,mm(55)-measured(c,b,s));if(path<mm(54)){through+=1;}}
+    t.that(hits>300&&through==0&&false_==0&&deep<=mm(1),$"a ball at 160 km/h, a thousand ways past a stump: {hits} would have gone through it and none did; it stood in it by at most {deep*100/32} hundredths of a mm, and {false_} were stopped by nothing");
+    // A bat swung at a ball that hangs in the air: 25 degrees and more a frame.
+    Apart g=keep_apart();int batter=g.owner("a bat",1200);int bat=g.rod(batter,mm(35),0);int hung=g.owner("a ball",160);int hb=g.rod(hung,mm(36),0);int behind=0;int moved=0;
+    for(int k=0;k<200;k+=1){int r=250+d.of(500);g.appears(batter);g.appears(hung);int way=d.of(30);g.at(bat,0,0,0,wave(way)*mm(850)/1024,0,wave(way+64)*mm(850)/1024);int m=way+24;g.at(hb,wave(m)*mm(r)/1024,mm(d.about(20)),wave(m+64)*mm(r)/1024,wave(m)*mm(r)/1024,mm(d.about(20)),wave(m+64)*mm(r)/1024);Clear c0=g.settle();int e0=c0.end(hb,0);int e2=c0.end(hb,2);int e1=c0.end(hb,1);g.at(hb,e0,e1,e2,e0,e1,e2);
+        int to=way+48;int ex=wave(to)*mm(850)/1024;int ez=wave(to+64)*mm(850)/1024;g.at(bat,0,0,0,ex,0,ez);Clear c=g.settle();if(g.met()>0&&c.x(hung)!=0){moved+=1;}
+        // It is still on the side it was hit towards.
+        int cx=c.end(bat,3)-c.end(bat,0);int cz=c.end(bat,5)-c.end(bat,2);int px=c.end(hb,0)-c.end(bat,0);int pz=c.end(hb,2)-c.end(bat,2);if(cz*px-cx*pz<=0&&(px*cx+pz*cz)<cx*cx+cz*cz){behind+=1;}}
+    t.that(moved==200&&behind==0,$"a bat swung through a hanging ball two hundred times took it along {moved} times and passed it {behind}");
+    // Two people run into each other at 8 m/s, 60 and 90 kg.
+    Apart p=keep_apart();int her=person(p,"60 kg",60000);int him=person(p,"90 kg",90000);int worst=0;int hers=0;int his=0;
+    for(int k=0;k<40;k+=1){stand(p,0,0,-1500+k*66,0,wave(k*9)*150/1024);stand(p,17,0,1500-k*66,128,wave(k*9)*150/1024);Clear c=p.settle();worst=more_(worst,inside(p,c));if(k==20){hers=c.z(her);his=c.z(him);}}
+    t.that(worst<=mm(2)&&hers<0&&his>0&&size_(hers)>size_(his),$"two people who run at each other are in each other by at most {worst*100/32} hundredths of a mm; the lighter gave {-hers/32} mm and the heavier {his/32}");
+    t.that(p.off[1]==0&&p.off[4]==0,"and neither was lifted off the ground");
+    // Eighteen people pressing into one place, all moving their arms and legs.
+    Apart q=keep_apart();crowd(q,18);worst=0;for(int k=0;k<30;k+=1){crush_(q,18,k,d);Clear c=q.settle();if(k%5==0&&q.tangled==0){worst=more_(worst,inside(q,c));}}
+    t.that(worst<=mm(2)&&q.tangled==0,$"eighteen people pressing into one place: at most {worst*100/32} hundredths of a mm in each other; {q.kept_back} times one was held where they were, {q.tangled} frames tangled");println($"  {q.rounds} rounds");q.says(3);
+    // A ball between two walls that close on it has nowhere to go: the walls never move, so it is held, and what is drawn is what was drawn last.
+    Apart w=keep_apart();int left_=w.fixed("a wall");int wl=w.rod(left_,mm(100),0);int right_=w.fixed("another wall");int wr=w.rod(right_,mm(100),0);int in_=w.owner("a ball",400);int bi=w.rod(in_,mm(100),0);w.at(wl,mm(-201),0,mm(-900),mm(-201),0,mm(900));w.at(wr,mm(201),0,mm(-900),mm(201),0,mm(900));w.at(bi,0,0,0,0,0,0);Clear c=w.settle();
+    w.at(bi,mm(700),0,0,mm(700),0,0);c=w.settle();t.that(inside(w,c)<=mm(1)&&size_(c.end(bi,0))<mm(3),$"a ball sent through a wall it lies beside stays: it went {c.end(bi,0)/32} mm of 700");
+    // A hand that has hold of a ball, and lets it go.
+    Apart h=keep_apart();int one=person(h,"a thrower",70000);int thrown=h.owner("the ball",430);int tb=h.rod(thrown,mm(100),0);h.holds(7,thrown,true);h.holds(6,thrown,true);stand(h,0,0,0,0,0);h.at(tb,mm(230),mm(1010),mm(420),mm(230),mm(1010),mm(420));c=h.settle();int still=size_(c.x(thrown))+size_(c.z(one));h.holds(7,thrown,false);h.holds(6,thrown,false);c=h.settle();t.that(still==0&&inside(h,c)<=mm(1)&&size_(c.z(thrown))+size_(c.y(thrown))>mm(20),"a ball is in the hand that holds it, and clear of the hand that has let it go");
+    // What look() says would put an arm out of a trunk, and mostly by the arm.
+    Apart l=keep_apart();int _a=person(l,"one",70000);int _b=person(l,"other",70000);stand(l,0,0,0,0,0);stand(l,17,230,400,128,0);l.look();int arm=0;int trunk=0;for(int e=0;e<2;e+=1){for(int k=0;k<3;k+=1){arm=more_(arm,size_(l.push(7,e,k)));for(int r=17;r<20;r+=1){trunk=more_(trunk,size_(l.push(r,e,k)));}}}
+    t.that(arm>mm(20)&&trunk*5<arm,$"a hand in somebody's belly is told to go {arm/32} mm, and the belly {trunk/32}");
+    // The ground.
+    Apart e=keep_apart();e.floor(0,0);int drop=e.owner("a ball",430);int eb=e.rod(drop,mm(110),0);e.at(eb,0,mm(500),0,0,mm(500),0);c=e.settle();e.at(eb,mm(300),mm(-900),0,mm(300),mm(-900),0);c=e.settle();t.that(size_(c.end(eb,1)-mm(110))<=mm(1),$"a ball sent 900 mm under the ground lies on it, its middle at {c.end(eb,1)/32} mm");
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;}
