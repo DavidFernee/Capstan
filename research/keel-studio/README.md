@@ -47,15 +47,16 @@ They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two
 
 ## What is measured
 
-`./check.sh` measures one dancer; these are all five, 50 times a second through the class (26 December 2026).
+`./check.sh` measures one dancer; these are all five, 50 times a second through the class (27 December 2026), at the barre and on the floor.
+The teacher's flat feet move 1.3 mm or less in 40 ms, 95 times in 100, and 10 mm at the worst, as one lands in a turn.
 
 | What | Found |
 |---|---|
 | Notes of the minuet struck by the simulated hands | 98 of 99, and no wrong key |
-| A foot on the floor, how far it is off it or in it, all five dancers | 0.3 mm off at most, none in |
+| A foot on the floor, how far it is off it or in it, all five dancers | 0.9 mm off at most, none in |
 | Wrist, knee and ankle, shake faster than 5 a second | under 1 mm |
 | The most sudden change of speed of any joint | 23 m/s², an ankle as a leg unfolds |
-| The working arm, how near either leg | 84 mm clear |
+| The working arm, how near either leg | 84 mm clear at the barre, 52 mm on the floor |
 | The working foot, how near the leg stood on, as it is drawn up it | touches, 1 mm in at most |
 
 ## What is wrong
@@ -67,7 +68,9 @@ They want `sample/minuet.txt` beside them as `minuet.txt`. Each person takes two
 - With both arms forward the pianist's muscle from neck to shoulder bunches into a hump, and the jersey breaks over it. It is the shared body's; the film's
   second shot looks at the hands.
 - A leotard is pinched into a point at the hip when a leg goes much above it, so nobody lifts a leg that high.
-- The teacher has no voice, and the corners of her mouth look stern.
+- The teacher has no voice.
 - A leotard's straps and a shirt's neckline are kinked at the collarbone while the arms hang down: the skin creases there and the cloth goes with it. Evening the cloth out over the skin, holding it to
   the chest, and evening its creases alone were each tried and looked no better.
+- `within` finds parts of a body up to 12 mm inside each other, past the flesh that gives, where thighs and calves are pressed together in fifth position. It also puts the first dancer's thigh past its limit forward (176 degrees)
+  when it is lifted high to the side; forward means little for a leg out there, and every other joint of all five stays within its limits.
 - The knee of a leg held high is a little too square under tights.
