@@ -197,7 +197,7 @@ These were read as abstracts, single pages or extracts, not whole papers.
 
 ## Checked
 
-`programs/checks.cap`, 105 checks, all passing on this code (C back end):
+`programs/checks.cap` (72) and `programs/checks_light.cap` (33), 105 checks, all passing on this code with the native compiler. They are two programs because together they are more than the native compiler takes in one (250,000 nodes):
 
 | What | Result |
 |---|---|
@@ -229,7 +229,7 @@ Also before them, `programs/through.cap` put the 187 named styles on 94 people, 
 
 **Since locks, soft hairlines and the finer light** (C back end), only samples have been run: `sweep 7 100` made 125 styles, none at fault; in `through 3 12`, 48 looks, none of 521,905 hairs went through, and 374, one in 1,400, were ended or left out. The full runs above are of the code before. `checks` passes with both back ends, 105 of 105.
 
-**Since the softer edge, the strands of tied hair and the cut brushed up in front**, `checks` passes 105 of 105, `sweep 7 100` has no style at fault, and in `through 3 12` none of 515,285 hairs went through; all with the C back end only. The native back end has not been run again.
+**Since the softer edge, the strands of tied hair and the cut brushed up in front**, `checks` passes 105 of 105, `sweep 7 100` has no style at fault, and in `through 3 12` none of 515,285 hairs went through; those with the C back end. The native back end has since passed the 105 checks too; `sweep` and `through` have not been run with it again.
 
 `check.sh` makes one style in a hundred; `check.sh all`, every one, and runs `through`.
 
