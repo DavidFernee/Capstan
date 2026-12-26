@@ -1,0 +1,39 @@
+// Checks on what training does and what it then allows, beside what has been measured (README, "Where the numbers come from").
+struct Tally { int good;int bad;void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}}
+    void near(int v,int low,int high,string what){self.that(v>=low&&v<=high,$"{what}: {v}, wanted {low} to {high}");}}
+Able plain(bool woman,int born){if(woman){return comer(adult_of(Grown.Woman,1660,62,19).trained(320),born);}return comer(adult_of(Grown.Man,1800,76,19).trained(320),born);}
+// Twenty people of one sex: the mean of something.
+int main(){Tally t=new Tally{good:0,bad:0};
+    // ---- training a muscle
+    for(int k=0;k<2;k+=1){bool w=k==1;string who="a man";if(w){who="a woman";}
+        Able a=plain(w,0);Able b=plain(w,0);b.trains(week().lifts(ALL_OVER,3),12);t.near(b.size_of(PART_THIGHS)-1000,20,90,$"{who}, twelve weeks of lifting: thigh muscle gained, thousandths");t.near(b.nerve_of(PART_THIGHS)-1000,100,300,$"{who}, twelve weeks of lifting: how much harder each gram pulls, thousandths");t.that(b.leap()>a.leap()&&b.top_speed()>a.top_speed(),$"{who} leaps higher and runs faster for it");
+        int size=b.size_of(PART_THIGHS);int nerve=b.nerve_of(PART_THIGHS);b.rests_from_training(3);t.that(b.nerve_of(PART_THIGHS)*1000/nerve>=990,$"{who}: three weeks off costs no strength");b.rests_from_training(23);t.that(b.size_of(PART_THIGHS)<size&&b.nerve_of(PART_THIGHS)<nerve,$"{who}: half a year off costs both");
+        Able legs=plain(w,0);legs.trains(week().lifts(LOWER,3),26);t.that(legs.size_of(PART_THIGHS)>1000&&legs.size_of(PART_CHEST)==1000,$"{who} who lifts only with the legs grows only there");
+        Able run=plain(w,0);run.trains(week().runs(2),20);int more=(run.holds_fresh()*1000/a.holds_fresh())-1000;t.near(more,80,240,$"{who}, twenty weeks of three easy hours or fewer: aerobic speed gained, thousandths");
+        Able all_=plain(w,0);all_.trains(week().lifts(ALL_OVER,20).lifts(LOWER,20).lifts(UPPER,20).sprints(12).runs(25),2600);int lean=all_.lean_grams()/(all_.tall()*all_.tall()/10000);t.that(lean<=lean_most_(w),$"{who} who trains every waking hour for fifty years still carries no more than people do: {lean/10}.{lean%10} kg of lean for each square metre");
+        Able old_=plain(w,0);old_.trains(week().lifts(ALL_OVER,3),1040);Able older=plain(w,0);older.trains(week().lifts(ALL_OVER,3),2300);t.that(older.leap()<old_.leap(),$"{who} of {older.years()} leaps less high than at {old_.years()} on the same training");}
+    // ---- running and leaping
+    int low=1<<30;int high=0;for(int i=0;i<40;i+=1){Able p=plain(i%2==1,i);low=m_min(low,p.top_speed());high=m_max(high,p.top_speed());}t.near(low,5500,8000,"the slowest of forty untrained people, mm a second");t.near(high,6200,9600,"the fastest of them");
+    Able sm=key_athlete(Grown.Man,SPRINTER,0);Able sw=key_athlete(Grown.Woman,SPRINTER,0);t.near(sm.top_speed(),9400,11200,"a trained man who sprints");t.near(sw.top_speed(),8400,10200,"a trained woman who sprints");
+    Able rw=key_athlete(Grown.Woman,MIDFIELDER,0);t.near(rw.top_speed(),7000,9000,"a woman who plays in the middle, at her fastest (20 to 30 m splits of 7.2 m/s are published for her league)");
+    t.near(key_athlete(Grown.Man,HALF_BACK,0).leap(),270,480,"a man who plays football leaps, mm");t.near(rw.leap(),195,390,"a woman who plays football leaps, mm");
+    Able dw=key_athlete(Grown.Woman,DISTANCE_RUNNER,0);t.that(dw.leap()<sw.leap()&&dw.top_speed()<sw.top_speed()&&dw.holds()>sw.holds(),"she who runs far holds a pace longer, and she who sprints is faster and leaps higher");
+    // ---- breath
+    Able r=key_athlete(Grown.Woman,WING,0);int first=r.runs(flat_out(),10000);int last=0;for(int i=0;i<9;i+=1){r.rests(5000);last=r.runs(flat_out(),10000);}t.that(last*100<first*92,$"ten seconds flat out, {first/1000} m; the tenth time with five seconds between, {last/1000} m");int left=r.in_hand();r.rests(600000);t.that(r.in_hand()>left,"and it comes back with rest");
+    Able far_=key_athlete(Grown.Woman,DISTANCE_RUNNER,0);int fresh=far_.top_speed();int m=far_.runs(far_.steady(),3600000)/1000;t.near(m,11000,17500,"how far she goes in an hour at a pace she can hold, m");t.that(far_.top_speed()<fresh,"and is slower at the end of it");
+    // ---- blows: the men's set the three pays, the women's are what comes out
+    Able km=comer(adult_of(Grown.Man,1880,80,19).trained(320),0);km.played_before("a drop punt",KICKING,2000);km.trains(week().lifts(ALL_OVER,4).sprints(2).runs(4).drills("a drop punt",KICKING,5),312);t.near(km.best(KICKING,"a drop punt",0,0)/100,240,290,"a professional man's foot in a kick, tenths of a metre a second (measured: 26.5, spread 2.5)");
+    Able kw=comer(adult_of(Grown.Woman,1690,64,19).trained(320),0);kw.played_before("a drop punt",KICKING,250);kw.trains(week().lifts(ALL_OVER,2).sprints(1).runs(3).drills("a drop punt",KICKING,2),200);t.near(kw.best(KICKING,"a drop punt",0,0)/100,165,213,"a professional woman's, not set by anything (measured: 18.9, spread 1.2)");
+    Able bm=comer(adult_of(Grown.Man,1880,79,19).trained(320),0);bm.played_before("fast bowling",THROWING,1500);bm.trains(week().lifts(ALL_OVER,3).sprints(1).runs(2).drills("fast bowling",THROWING,6),260);t.near(bm.best(THROWING,"fast bowling",0,0)/100,315,383,"a man who bowls fast (measured: 34.9, spread 1.7)");
+    Able bw=comer(adult_of(Grown.Woman,1670,62,19).trained(320),0);bw.played_before("fast bowling",THROWING,1000);bw.trains(week().lifts(ALL_OVER,2).sprints(1).runs(2).drills("fast bowling",THROWING,5),208);t.near(bw.best(THROWING,"fast bowling",0,0)/100,251,307,"a woman who bowls fast, not set by anything (measured: 27.9, spread 1.4)");
+    // ---- skill
+    Able n=plain(true,3);int raw=n.best(KICKING,"a drop punt",0,0);int off=n.wide_by(KICKING,"a drop punt",flat_out());n.played_before("a drop punt",KICKING,500);t.that(n.best(KICKING,"a drop punt",0,0)>raw&&n.wide_by(KICKING,"a drop punt",flat_out())<off,"practice alone kicks harder and straighter");t.that(n.wide_by(KICKING,"a drop punt",effort(600))<n.wide_by(KICKING,"a drop punt",flat_out()),"easing off is straighter still");
+    t.that(n.skill(KICKING,"a corner")>0&&n.skill(KICKING,"a corner")<n.skill(KICKING,"a drop punt"),"one kick helps another, but not as much as itself");t.that(n.skill(THROWING,"fast bowling")==0,"and does nothing for a throw");
+    n.played_before("a mark",and_also(CATCHING,LEAPING),600);t.that(n.skill(CATCHING,"a chest mark")>0&&n.skill(LEAPING,"a header")>0,"a mark in the air is practice of catching and of leaping");
+    t.that(n.best(STRIKING,"a swing",9000,9)==n.best(STRIKING,"a swing",1300,2),"a bat nine metres long in nine hands is no more use than the longest there is in two");
+    // ---- nobody can be written in from outside what people are
+    Physique odd=adult_of(Grown.Woman,1700,66,25);odd.tall=9000;odd.muscle=90000;odd.legs=900;Able big=comer(odd,0);t.that(big.tall()<=2150&&big.top_speed()<11500,$"a body written nine metres tall comes in at {big.tall()} mm");
+    Able legs=comer(adult_of(Grown.Woman,1700,64,22).trained(320),4);legs.trains(week().lifts(LOWER,5),104);Physique lb=legs.body();t.that(share_of(lb,M_THIGHS)>1000&&share_of(lb,M_BICEPS)<1000,$"two years of lifting with the legs shows in her legs: thighs {share_of(lb,M_THIGHS)}, upper arms {share_of(lb,M_BICEPS)}, beside 1000 for muscle put on evenly");
+    int leaner=legs.size_of(PART_BICEPS);t.that(leaner==1000,"and leaves her arms the size they were");
+    Able mine=key_athlete(Grown.Woman,RUCK,2);int was=mine.leap();mine.body().muscle=90000;t.that(mine.leap()==was,"changing the body one was shown changes nobody");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;}
