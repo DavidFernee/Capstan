@@ -12,4 +12,6 @@ FIELD_="$OVER_ $N/lib/field.cap $N/lib/plan.cap $N/lib/game.cap"                
 DRESSED_=""; for f in $PEOPLE research/keel-athletes/lib/carry.cap $N/lib/told.cap; do case "$f" in */lib/sports.cap|*/holding/three.cap|*/lib/batting.cap|*/lib/bowling.cap|*/lib/possible.cap) ;; *) DRESSED_="$DRESSED_ $f";; esac; done                             # whoever those numbers tell of, dressed and written out
 SEEN_="$WHO_ $MOVES_ $N/lib/drawn.cap"                       # and what it looks like: Keel's athletes and their camera
 RUNS_="$OVER_ $N/lib/field.cap $N/lib/plan.cap $N/lib/game.cap $N/lib/turning.cap $N/lib/fielding.cap $N/lib/running.cap $N/lib/keeping.cap $N/lib/receiving.cap $FOOTWORK $N/lib/catching.cap"          # and running between the wickets
-TOLD_="$RUNS_ $N/lib/told.cap"                                 # a ball of that game, told as numbers
+SCENE_="$RUNS_ $N/lib/scene.cap"                                 # everybody in one ball of that game at once
+CLEAR_="$SCENE_ research/keel-physics/lib/apart.cap $N/lib/clear.cap"                 # and out of each other
+TOLD_="$SCENE_ $N/lib/told.cap"                                 # a ball of that game, told as numbers

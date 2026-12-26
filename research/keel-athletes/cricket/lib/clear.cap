@@ -1,0 +1,29 @@
+// Keel cricket: clear. Everybody in one ball of the match, their bats and the stumps, kept out of each other by keel-physics lib/apart, moment by moment.
+//
+//   Clear_field_ c=clear_field(scene);   c.on();                                 the next moment, EACH_LOOK ms on; c.ms says which
+//   Stance p=c.stance(i);   Lead l=c.bat(i);                                     where the i-th of c.all_ can be, and what they carry
+//   c.f.says(20);                                                                who had to be moved, and by whom, the worst first
+//
+// What a body does to itself is lib/limits' to see to. The ball is not here: a bat, a hand and a stump are where it is meant to go, and lib/contact, lib/wicket and whoever takes it have that.
+export const int EACH_LOOK=20;const int BEGINS=-600;                             // ms
+const int FLESH_GIVES=15;const int BAT_GIVES=4;const int BLADE_EDGE=34;const int BLADE_ROUND=20;const int HANDLE_ROUND=17;const int GRASS_GIVES=60;          // mm
+export struct Clear_field_ { Scene_ s;List<Seen_> all_;Apart f;List<int> who;List<int> rods;List<int> bats;List<Stance> now;int ms;List<int> pegs;bool down;        // who: whose each is, to `f`; rods: the first of their seventeen; bats: the owner their bat is, or -1; pegs: the two wickets; down: one of them is broken, and nobody need keep off it
+    void puts_(int r,P3 a,P3 b){self.f.at(r,a.x,a.y,a.z,b.x,b.y,b.z);}
+    void lays_bat_(int r,Lead l){P3 side=one_long(across_both(l.face,l.along));P3 a=along_by(l.grip,l.along,290*PER_MM);P3 c=along_by(l.grip,l.along,760*PER_MM);self.puts_(r,along_by(l.grip,l.along,-90*PER_MM),a);for(int e=0;e<2;e+=1){int o=(2*e-1)*BLADE_EDGE*PER_MM;self.puts_(r+1+e,along_by(a,side,o),along_by(c,side,o));}}
+    // Everybody where the game would have them, and then where they can be.
+    void on(){self.ms+=EACH_LOOK;for(int i=0;i<self.all_.len();i+=1){Seen_ o=self.all_[i];Stance p=o.at(self.ms);self.now[i]=p;List<BodyRod> l=body_rods_of(o.b,boned(o.b,p));for(int k=0;k<l.len();k+=1){self.puts_(self.rods[i]+k,l[k].a,l[k].b);}if(self.bats[i]>=0){self.lays_bat_(self.rods[i]+l.len(),o.bat(self.ms));}}
+        self.where=self.f.settle();}
+    Clear where;
+    P3 moved(int owner){if(self.where.stays(owner)){return p3(0,0,0);}return p3(self.where.x(owner),self.where.y(owner),self.where.z(owner));}
+    Stance stance(int i){Stance p=self.now[i];P3 m=self.moved(self.who[i]);Stance q=stance_between(p,p,0,1);q.n[0]+=m.x/PER_MM;q.n[2]+=m.z/PER_MM;return q;}
+    Lead bat(int i){Lead l=self.all_[i].bat(self.ms);P3 m=self.moved(self.bats[i]);return new Lead{at:l.at,grip:p3(l.grip.x+m.x,l.grip.y+m.y,l.grip.z+m.z),along:l.along,face:l.face};}
+}
+string called_(int who){if(who==0){return "the batter";}if(who==1){return "the bowler";}if(who==3){return "the other batter";}return fielder_name(who-10);}
+export Clear_field_ clear_field(Scene_ s){Apart f=keep_apart();f.floor(0,GRASS_GIVES*PER_MM);Clear_field_ c=new Clear_field_{s:s,all_:new List<Seen_>(),f:f,who:new List<int>(),rods:new List<int>(),bats:new List<int>(),now:new List<Stance>(),ms:BEGINS-EACH_LOOK,pegs:new List<int>(),down:false,where:f.settle()};
+    for(int e=0;e<2;e+=1){int w=f.fixed("the stumps");c.pegs.push(w);for(int i=0;i<3;i+=1){int r=f.rod(w,18*PER_MM,0);P3 at_=stumps_at(e);int x=(at_.x+(i-1)*95)*PER_MM;f.at(r,x,18*PER_MM,at_.z*PER_MM,x,(711-18)*PER_MM,at_.z*PER_MM);}}
+    for(int who=0;who<=20;who+=1){if(who==2||(who>3&&who<10)||who==11){continue;}Seen_ o=s.one(who);c.all_.push(o);int her=f.owner(called_(who),o.b.weight*1000);f.stands(her,true);c.who.push(her);c.now.push(o.at(BEGINS));
+        List<BodyRod> l=body_rods_of(o.b,boned(o.b,o.at(BEGINS)));for(int k=0;k<l.len();k+=1){int r=f.rod(her,l[k].rad,FLESH_GIVES*PER_MM);if(k==0){c.rods.push(r);}}
+        int bat=-1;if(who==0||who==3){bat=f.owner(called_(who)+"'s bat",1200);f.carries(her,bat);for(int e=0;e<3;e+=1){int round_=BLADE_ROUND;if(e==0){round_=HANDLE_ROUND;}int _r=f.rod(bat,round_*PER_MM,BAT_GIVES*PER_MM);}for(int h=0;h<2;h+=1){for(int k=1;k<3;k+=1){f.holds(c.rods[c.rods.len()-1]+5+h*6+k,bat,true);}}}c.bats.push(bat);
+        // Whoever takes a throw has their hands at the stumps.
+        if(let _t=o.takes){for(int h=0;h<2;h+=1){for(int k=1;k<3;k+=1){for(int e=0;e<2;e+=1){f.holds(c.rods[c.rods.len()-1]+5+h*6+k,c.pegs[e],true);}}}}}
+    return c;}

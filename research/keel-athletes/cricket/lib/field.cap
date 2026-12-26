@@ -22,7 +22,7 @@ export const int HELD_AT=1400;const int SHORT_IS=3;const int AT_A_STRETCH=300;  
 export struct Path_ { List<P3> at_;int bounced;int over;bool six; }          // every STEP ms, mm; when it first touched the ground, and when it crossed the rope, ms, or -1
 // Somebody at the stumps for a throw: who, where they stand to take it, a place they go round by, so as not to run through the stumps, and when they are there.
 export struct Taker_ { int who;P3 spot;P3 by;P3 way;int there;int takes;int breaks; }
-export struct Play_ { Happened score;Path_ path;int who;int met_ms;P3 met_at;bool dropped;int back_ms;int leaves_ms;int wide;int steps;int quick;int end;bool shies;Taker_? taker;int runs;List<int> made;      // shies: that they throw at the stumps themselves, with nobody there yet; taker: who is at the stumps for a throw; who: the fielder who gets it, or -1; met_ms, met_at: when and where; back_ms: when the wicket could be broken; leaves_ms: when the ball leaves the hand in a throw, or -1; wide: how far to the right of the stumps it goes, seen by the thrower, mm; steps, quick: how many steps round they take first, and how fast the ball leaves, mm a second; end: at which end, 0 the batter's; made: when each run was finished
+export struct Play_ { Happened score;Path_ path;int who;int met_ms;P3 met_at;bool dropped;int back_ms;int leaves_ms;int wide;int steps;int quick;int end;bool shies;Taker_? taker;int gives_way;int runs;List<int> made;      // shies: that they throw at the stumps themselves, with nobody there yet; taker: who is at the stumps for a throw; gives_way: how long the batter at the bowler's end waits for the bowler to cross, ms; who: the fielder who gets it, or -1; met_ms, met_at: when and where; back_ms: when the wicket could be broken; leaves_ms: when the ball leaves the hand in a throw, or -1; wide: how far to the right of the stumps it goes, seen by the thrower, mm; steps, quick: how many steps round they take first, and how fast the ball leaves, mm a second; end: at which end, 0 the batter's; made: when each run was finished
     // What a throw is aimed at, mm: over the stumps at the end it goes to, but for how far wide of them it is.
     P3 aims(){P3 to=stumps_at(self.end);int up=OVER_THEM;if(self.shies){up=AT_THEM;}P3 w=one_long(p3((to.x-self.met_at.x)*1000,0,(to.z-self.met_at.z)*1000));return p3(to.x-((w.z*self.wide)>>20),up,to.z+((w.x*self.wide)>>20));}
     string taken(){if(self.who==KEEPER&&!self.dropped){return "taken by the keeper";}string s="past the keeper: ";if(self.who==KEEPER){s="spilt by the keeper: ";}if(self.path.over>=0&&(self.who<0||self.met_ms>self.path.over)){return s+"four byes";}return s+$"byes {self.runs}";}
@@ -58,7 +58,7 @@ export struct Field_ { List<Able> side;List<P3> stood;Able facing;Able other;int
     Play_ plays(Ball off,int seed){return self.play_(off,seed,true);}
     // The ball has gone past the bat and the stumps: the keeper is there for it, and if not, there are byes. Nobody can be caught.
     Play_ goes_past(Ball off,int seed){return self.play_(off,seed,false);}
-    Play_ play_(Ball off,int seed,bool hit){int lasts=12000;Path_ p=self.follows(off,lasts);Play_ r=new Play_{score:off_bat(0,false),path:p,who:-1,met_ms:lasts,met_at:p3(0,0,0),dropped:false,back_ms:lasts,leaves_ms:-1,wide:0,steps:0,quick:0,end:0,shies:false,taker:none,runs:0,made:new List<int>()};
+    Play_ play_(Ball off,int seed,bool hit){int lasts=12000;Path_ p=self.follows(off,lasts);Play_ r=new Play_{score:off_bat(0,false),path:p,who:-1,met_ms:lasts,met_at:p3(0,0,0),dropped:false,back_ms:lasts,leaves_ms:-1,wide:0,steps:0,quick:0,end:0,shies:false,taker:none,gives_way:0,runs:0,made:new List<int>()};
         List<List<int>> legs=new List<List<int>>();for(int i=0;i<self.side.len();i+=1){legs.push(dash(self.side[i],1000,lasts));}
         for(int i=0;i<self.side.len();i+=1){int saw=SEES;if(!hit&&i==KEEPER){saw= -WATCHES;}int t=self.first_to(i,p,legs[i],0,saw);if(t>=0&&t<r.met_ms){r.met_ms=t;r.who=i;}}
         if(r.who<0){if(p.over>=0){int n=4;if(p.six){n=6;}r.score=off_bat(n,true);r.runs=n;}return r;}
@@ -78,8 +78,8 @@ export struct Field_ { List<Able> side;List<P3> stood;Able facing;Able other;int
     Taker_ covers_(Play_ r,P3 from,List<List<int>> legs){P3 s=stumps_at(r.end);P3 a=r.aims();P3 w=one_long(p3((s.x-from.x)*1000,0,(s.z-from.z)*1000));P3 spot=stands_for(a,s,w);Taker_ best=new Taker_{who:-1,spot:spot,by:spot,way:w,there:1<<28,takes:0,breaks:BREAKS};
         for(int i=0;i<self.side.len();i+=1){if(i==r.who){continue;}P3 o=self.stood[i];P3 by=round_by(o,spot,s);int t=SEES+time_for(legs[i],level_(o,by)+level_(by,spot))+settles_in(o,spot,w);if(i==BOWLER){t+=FOLLOWS;}if(t<best.there){best.who=i;best.by=by;best.there=t;}}return best;}
     // Both batters run, or neither: a run is made when the slower of them is home.
-    void run_between(Play_ r,int seed,bool good){List<int> a=dash(self.facing,PADDED,20000);List<int> b=dash(self.other,PADDED,20000);int t=0;int n=0;bool on_=true;
-        while(on_&&n<4){int far=GUARDED-BAT_AHEAD;int mine=time_for(a,far)+TURNED;int theirs=time_for(b,far)+TURNED;if(n==0){mine=time_for(a,far)+SETS_OFF;theirs=time_for(b,far-BACKED_UP)+SEES;}int home=t+m_max(mine,theirs);int guess=r.back_ms+bell_curve_(seed,64+n)*MISJUDGES/1000;
+    void run_between(Play_ r,int seed,bool good){r.gives_way=gives_way_to_(r);List<int> a=dash(self.facing,PADDED,20000);List<int> b=dash(self.other,PADDED,20000);int t=0;int n=0;bool on_=true;
+        while(on_&&n<4){int far=GUARDED-BAT_AHEAD;int mine=time_for(a,far)+TURNED;int theirs=time_for(b,far)+TURNED;if(n==0){mine=time_for(a,far)+SETS_OFF;theirs=time_for(b,far-BACKED_UP)+SEES+r.gives_way;}int home=t+m_max(mine,theirs);int guess=r.back_ms+bell_curve_(seed,64+n)*MISJUDGES/1000;
             if(home+SURE>guess){on_=false;continue;}if(n>0){r.made[n-1]=r.made[n-1]+HOLDS_UP;}
             if(home>r.back_ms&&good){                                                       // sent back too late: whoever runs to the end that was thrown to is out
                 bool to_bowler=r.end==1;bool striker_goes=(n%2==0)==to_bowler;int one=theirs;if(striker_goes){one=mine;}if(t+one>r.back_ms){r.runs=n;r.score=off_bat(n,false);r.score.out=RUN_OUT;r.score.other_out=!striker_goes;r.score.crossed=r.back_ms>t+(mine+theirs)/4;self.tires(t+one);return;}}
@@ -88,6 +88,15 @@ export struct Field_ { List<Able> side;List<P3> stood;Able facing;Able other;int
     void tires(int ms){if(ms<=0){return;}int _a=self.facing.runs(flat_out(),ms);int _b=self.other.runs(flat_out(),ms);}
 }
 const int STANDS_OFF=620;const int SETTLED=880;const int ROUND_LONGER=11;const int CLEARS=750;export const int FOLLOWS=500;                 // mm behind the stumps that a throw is taken, ms to stop there and turn, ms more for every degree past a right angle that they have to turn, and mm: how wide of the stumps somebody runs; and ms more for a bowler, who is still going the other way; judged by eye
+// The bowler and the batter beside them set off down the pitch together. When the ball has gone so wide that the bowler has to cross in front, and the way round would be too long, that batter waits to see them past, so many ms, and longer the squarer the bowler goes: and if there is not the time for that, there is no run in it.
+const int SEES_THEM_PAST=350;const int IF_SQUARE=500;
+// Where the batter from the bowler's end would have to run to keep outside a bowler who goes to the ball and on past it the way they were going, mm across: the leg side is under nothing.
+int outside_them_(Play_ y){int down=m_max(y.met_at.z-LETS_IT_GO,3000);return y.met_at.x+y.met_at.x*RUNS_ON/down-ROUND_BOWLER;}
+const int ROUND_BOWLER=1400;const int LETS_IT_GO=-17000;const int RUNS_ON=2500;const int WIDEST_LANE=4200;
+int gives_way_to_(Play_ y){if(y.who==BOWLER&&outside_them_(y)< -WIDEST_LANE){return SEES_THEM_PAST+IF_SQUARE*m_min(m_abs(y.met_at.x)*1000/m_max(y.met_at.z-LETS_IT_GO,3000),1000)/1000;}return 0;}
+// How far to the leg side they run, mm: beside the pitch, or round the far side of a bowler whose way to the ball crosses that.
+export int other_lane(Play_ y){if(y.gives_way>0){return CLOSE_BY;}if(y.who==BOWLER){return m_min(outside_them_(y),BESIDE_PITCH);}return BESIDE_PITCH;}
+export const int BESIDE_PITCH=-2500;const int CLOSE_BY=-1900;
 export P3 stumps_at(int end){if(end==1){return p3(0,0,-PITCH_MM);}return p3(0,0,0);}
 // Where to stand for a throw going the way w over `over`: beyond the stumps, and half way across to its line, or as near to it as a reach, so that they can get back to the bails with it.
 export P3 stands_for(P3 over,P3 stumps,P3 w){int x=over.x-stumps.x;int z=over.z-stumps.z;int off=whole_root_(x*x+z*z);int in_=m_min(off/2,350)*1000/m_max(off,1);return p3(over.x-x*in_/1000+((w.x*STANDS_OFF)>>20),0,over.z-z*in_/1000+((w.z*STANDS_OFF)>>20));}
