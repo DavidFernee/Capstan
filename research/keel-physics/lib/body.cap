@@ -38,8 +38,10 @@ export struct Rigid {
     int tw;int tx;int ty;int tz;int ex;int ey;int ez;                             // where it will be at the end of the step
     int kind;int radius;int half;int reach;Solid solid;                          // for touching: 1 ball, 2 pill, 3 flat faces; rounding; half its straight part; the ball it fits in
     List<int> wv;List<int> wn;List<int> wd;int fresh;                            // corners, face normals and edge directions along the world's axes, and the step they were worked out for
+    int slick;                                    // on wheels or skids: the ground drags it by no more than this; 0: by as much as the ground does
     int grip;int bounce;int roll;                 // friction and bounce, 0 to 1; rolling resistance, metres
-    bool quick;bool asleep;int quiet;int root;int stirred;bool pinned;                      // at rest and left alone; steps it has been quiet; its heap; when it was last struck; has a pin
+    bool quick;bool asleep;int quiet;int root;int stirred;bool pinned;bool ghost;                      // at rest and left alone; steps it has been quiet; its heap; when it was last struck; has a pin; touches nothing
+    bool crushes;                                   // gives way: two of these are kept apart by their crush laws (clash.cap), not by the solver
     int cx;int cy;int cz;int near;                // cell of the grid; how far it may go in this step, m
     int bvx;int bvy;int bvz;int bwx;int bwy;int bwz;                             // a push out of what it has sunk into: moves it, and is then forgotten
     int dx;int dy;int dz;                         // how far a bounce has set it back in this step, m
@@ -95,7 +97,9 @@ export struct Rigid {
     // Nothing turns faster than SWIFTEST: past twice that the engine could not count it. What would is slowed to it.
     void whirl(){if(f_abs(self.sx)+f_abs(self.sy)+f_abs(self.sz)>self.swift){self.slowed(SWIFTEST);}self.turn_for(self.sx,self.sy,self.sz);self.wx=self.h1;self.wy=self.h2;self.wz=self.h3;}
     bool races(){return f_abs(self.sx)+f_abs(self.sy)+f_abs(self.sz)>f_least(self.swift/10*11,COUNTED);}
-    void slowed(int limit){int a=f_abs(f_dot(self.m11,self.m21,self.m31,self.sx,self.sy,self.sz));int b=f_abs(f_dot(self.m12,self.m22,self.m32,self.sx,self.sy,self.sz));int c=f_abs(f_dot(self.m13,self.m23,self.m33,self.sx,self.sy,self.sz));
+    // Something long is counted at its ends, which go faster: there the most is less, so that 1,700 m/s is never passed.
+    int fastest(int limit){if(self.reach>si(15,10)){return f_least(limit,f_div(si(1700,1),self.reach));}return limit;}
+    void slowed(int limit){limit=self.fastest(limit);int a=f_abs(f_dot(self.m11,self.m21,self.m31,self.sx,self.sy,self.sz));int b=f_abs(f_dot(self.m12,self.m22,self.m32,self.sx,self.sy,self.sz));int c=f_abs(f_dot(self.m13,self.m23,self.m33,self.sx,self.sy,self.sz));
         int by=F_ONE;by=f_least(by,share_left(a,self.r1,limit));by=f_least(by,share_left(b,self.r2,limit));by=f_least(by,share_left(c,self.r3,limit));if(by<F_ONE){self.sx=f_mul(self.sx,by);self.sy=f_mul(self.sy,by);self.sz=f_mul(self.sz,by);}}
     // h1 h2 h3: velocity, m/s, of the part of the body at an arm from its centre.
     void speed_at(int rx,int ry,int rz){self.h1=self.vx+f_mul(self.wy,rz)-f_mul(self.wz,ry);self.h2=self.vy+f_mul(self.wz,rx)-f_mul(self.wx,rz);self.h3=self.vz+f_mul(self.wx,ry)-f_mul(self.wy,rx);}
@@ -124,7 +128,7 @@ export struct Rigid {
     int easily(int rx,int ry,int rz){int c=f_abs(self.over_k(rx))+f_abs(self.over_k(ry))+f_abs(self.over_k(rz));return f_div(self.swift,f_most(c,1024));}
     // What share of a blow at an arm it can take without being set turning faster than the engine counts: 1, or less. Everything is divided by 1,024 on the way, so that a blow far too hard can be asked about.
     int bears(int rx,int ry,int rz,int a,int b,int c){if(self.held){return F_ONE;}rx=self.over_k(rx)>>6;ry=self.over_k(ry)>>6;rz=self.over_k(rz)>>6;a=a>>4;b=b>>4;c=c>>4;int d=f_mul(ry,c)-f_mul(rz,b);int e=f_mul(rz,a)-f_mul(rx,c);int f=f_mul(rx,b)-f_mul(ry,a);
-        int u=f_abs(f_dot(self.m11,self.m21,self.m31,d,e,f));int v=f_abs(f_dot(self.m12,self.m22,self.m32,d,e,f));int w=f_abs(f_dot(self.m13,self.m23,self.m33,d,e,f));return f_least(share_left(u,f_most(self.r1,F_ONE)*1024,COUNTED),f_least(share_left(v,f_most(self.r2,F_ONE)*1024,COUNTED),share_left(w,f_most(self.r3,F_ONE)*1024,COUNTED)));}
+        int u=f_abs(f_dot(self.m11,self.m21,self.m31,d,e,f));int v=f_abs(f_dot(self.m12,self.m22,self.m32,d,e,f));int w=f_abs(f_dot(self.m13,self.m23,self.m33,d,e,f));int most=self.fastest(COUNTED);return f_least(share_left(u,f_most(self.r1,F_ONE)*1024,most),f_least(share_left(v,f_most(self.r2,F_ONE)*1024,most),share_left(w,f_most(self.r3,F_ONE)*1024,most)));}
     // h1 h2 h3: how fast the place at an arm would move off if a blow along x y z changed the speed of the centre by one.
     void yield_(int rx,int ry,int rz,int x,int y,int z){
         if(self.held){self.h1=0;self.h2=0;self.h3=0;return;}
@@ -208,13 +212,15 @@ Rigid body_(Form_ f,int kg,int k1,int k2,int k3){
     int ik=q_to_f(q_div(1<<K_BITS,k));int is=F_BITS;while(ik>=(1<<28)){ik=(ik+1)/2;is-=1;}
     if(ik<(1<<20)){ik=q_div(1<<K_BITS,k/1024);is+=12;}               // large bodies: more figures
     Rigid b=new Rigid{swift:f_div(SWIFTEST,f_most(f_most(r1,f_most(r2,r3)),1)),form:f,mass:kg,k1:k1,k2:k2,k3:k3,k:k,r1:r1,r2:r2,r3:r3,rm:rm,lo:lo,hi:hi,held:false,ik:ik,is:is,px:0,py:0,pz:0,vx:0,vy:0,vz:0,qw:A_ONE,qx:0,qy:0,qz:0,sx:0,sy:0,sz:0,wx:0,wy:0,wz:0,
-        m11:F_ONE,m12:0,m13:0,m21:0,m22:F_ONE,m23:0,m31:0,m32:0,m33:F_ONE,ax:0,ay:0,az:0,bx:0,by:0,bz:0,tw:A_ONE,tx:0,ty:0,tz:0,ex:0,ey:0,ez:0,kind:0,radius:0,half:0,reach:0,solid:round_solid(),wv:new List<int>(),wn:new List<int>(),wd:new List<int>(),fresh:-1,grip:si(6,10),bounce:0,roll:0,quick:false,asleep:false,quiet:0,root:0,stirred:0,pinned:false,cx:0,cy:0,cz:0,near:0,bvx:0,bvy:0,bvz:0,bwx:0,bwy:0,bwz:0,dx:0,dy:0,dz:0,crew:0,h1:0,h2:0,h3:0};
+        m11:F_ONE,m12:0,m13:0,m21:0,m22:F_ONE,m23:0,m31:0,m32:0,m33:F_ONE,slick:0,ax:0,ay:0,az:0,bx:0,by:0,bz:0,tw:A_ONE,tx:0,ty:0,tz:0,ex:0,ey:0,ez:0,kind:0,radius:0,half:0,reach:0,solid:round_solid(),wv:new List<int>(),wn:new List<int>(),wd:new List<int>(),fresh:-1,grip:si(6,10),bounce:0,roll:0,quick:false,asleep:false,quiet:0,root:0,stirred:0,pinned:false,ghost:false,crushes:false,cx:0,cy:0,cz:0,near:0,bvx:0,bvy:0,bvz:0,bwx:0,bwy:0,bwz:0,dx:0,dy:0,dz:0,crew:0,h1:0,h2:0,h3:0};
     return b;
 }
 int ratio(int a,int b){return q_to_f(q_div(a,b));}
 // Uniform solids. Masses in kg, sizes in metres.
 export Rigid solid_ball(int kg,int radius){int k=gyration(radius,5)*2;return round_form(body_(Form_.Ball(radius),kg,k,k,k),1,radius,0);}
 export Rigid solid_block(int kg,int hx,int hy,int hz){int a=gyration(hx,3);int b=gyration(hy,3);int c=gyration(hz,3);return faced(body_(Form_.Block(hx,hy,hz),kg,b+c,a+c,a+b),brick_(hx,hy,hz));}
+// The same, but no easier to turn about any axis than if its mass were so far from it: least, in square metres. For a box that stands for something of a less handy shape.
+export Rigid stubborn_block(int kg,int hx,int hy,int hz,int least){int k=least*16384;int a=gyration(hx,3);int b=gyration(hy,3);int c=gyration(hz,3);return faced(body_(Form_.Block(hx,hy,hz),kg,f_most(b+c,k),f_most(a+c,k),f_most(a+b,k)),brick_(hx,hy,hz));}
 // Against a slope a drum is truly round; against other bodies it has sixteen sides.
 export Rigid solid_drum(int kg,int radius,int half){int r=gyration(radius,2);int across=gyration(radius,4)+gyration(half,3);return faced(body_(Form_.Drum(radius,half),kg,across,across,r),prism_(radius,half,16));}
 // A cylinder with a half ball on each end; half: of the straight part.
@@ -222,8 +228,8 @@ export Rigid solid_pill(int kg,int radius,int half){
     // Shares of the volume: 2 h to 4 r / 3. Ends: 2/5 r2 about their axis; across, moved out by h and 3 h r / 4.
     int tube_=q_div(f_to_q(half)*2,f_to_q(half)*2+f_to_q(radius)*4/3);int ends=Q_ONE-tube_;int r=gyration(radius,1);int h=gyration(half,1);int hr=gyration(half+radius,1)-r-h;
     int about=q_mul(tube_,r/2)+q_mul(ends,r*2/5);int across=q_mul(tube_,r/4+h/3)+q_mul(ends,r*2/5+h+hr*3/8);return round_form(body_(Form_.Pill(radius,half),kg,across,across,about),2,radius,half);}
-Rigid round_form(Rigid b,int kind,int radius,int half){b.kind=kind;b.radius=radius;b.half=half;b.reach=radius+half;return b;}
-Rigid faced(Rigid b,Solid s){b.kind=3;b.solid=s;int m=0;for(int i=0;i<s.nv;i+=1){m=f_most(m,f_length(s.v[i*3],s.v[i*3+1],s.v[i*3+2]));}b.reach=m;b.wv=new List<int>(s.nv*3,0);b.wn=new List<int>(s.nf*3,0);b.wd=new List<int>(s.nd*3,0);return b;}
+Rigid round_form(Rigid b,int kind,int radius,int half){b.kind=kind;b.radius=radius;b.half=half;b.reach=radius+half;b.swift=f_mul(b.swift,f_div(b.fastest(SWIFTEST),SWIFTEST));return b;}
+Rigid faced(Rigid b,Solid s){b.kind=3;b.solid=s;int m=0;for(int i=0;i<s.nv;i+=1){m=f_most(m,f_length(s.v[i*3],s.v[i*3+1],s.v[i*3+2]));}b.reach=m;b.swift=f_mul(b.swift,f_div(b.fastest(SWIFTEST),SWIFTEST));b.wv=new List<int>(s.nv*3,0);b.wn=new List<int>(s.nf*3,0);b.wd=new List<int>(s.nd*3,0);return b;}
 // Any solid without hollows, from points on it (x y z, metres; 64 at most). It is given back lying just as the points lay: its centre of
 // mass and the axes it turns about most simply are worked out from its shape.
 // None if they enclose nothing: all in one plane, or fewer than four.

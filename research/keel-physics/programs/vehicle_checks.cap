@@ -1,0 +1,57 @@
+// Vehicles against sums worked by hand. Tolerances were set before the first run.
+void go_(Vehicle v,int steps){for(int i=0;i<steps;i+=1){v.act();v.w.step();}}
+const int UP=59659782;                            // 0.889 m: where the truck's hull stands
+const int G_=2632452565;
+int on_front(Vehicle v){return v.load(0)+v.load(1);} int on_back(Vehicle v){return v.load(2)+v.load(3);}
+int main(){
+    List<Tainted> a=args(1,8,16);if(a.len()==1){int n=500;if(a[0]=="long"){n=5000;}World w=world(480);w.land(country());Vehicle v=truck(w,si(14,10),si(16,10),0);v.drive(F_ONE/4);v.steer(si(1,20));w.load();go_(v,n);if(w.ticks!=n){return 1;}return 0;}
+    Tester t=new Tester{passed:0,failed:0};standing(t);tread(t);running(t);turning(t);hills(t);tracks_(t);climbs(t);rough(t);if(t.failed>0){return 1;}return 0;}
+void standing(Tester t){
+    // Axles 1.2 m before the centre and 1.6 m behind it: the front bears 1,600 x 1.6 / 2.8 + 80 = 994.286 kg.
+    World w=flat_world(480,si(8,10));Vehicle v=truck(w,si(12,10),UP,0);w.load();go_(v,480*6);t.near(on_front(v)/1000,q_mul(qn(994286,1000000),G_),2000,"standing: load on the front axle, kN");t.near(on_back(v)/1000,q_mul(qn(765714,1000000),G_),2000,"and on the back axle, kN");
+    int worst=0;for(int i=0;i<4;i+=1){worst=f_most(worst,f_abs(v.squeezed(i)));}t.that(f_to(worst,1000000)<=500,$"every spring sits where settle() meant it to, within {f_to(worst,1000000)} micrometres (allowed 500)");}
+// The brush by itself: 4,000 N, 0.8, 100,000 N a unit of slip sideways, carried at 10 m/s until steady.
+void tread(Tester t){
+    World w=flat_world(480,si(8,10));Vehicle v=truck(w,si(14,10),UP,0);go_(v,1);Runner o=v.wheels[0];int most=q_int(3200);
+    for(int k=0;k<4;k+=1){int slip=1;if(k==1){slip=3;}if(k==2){slip=6;}if(k==3){slip=20;}o.bx=0;o.by=0;for(int i=0;i<480;i+=1){v.grip(o,0,si(slip,10),si(10,1),most,480);}int s=q_div(q_int(slip*1000),3*most);int want=most;if(s<Q_ONE){int r=Q_ONE-s;want=q_mul(most,Q_ONE-q_mul(r,q_mul(r,r)));}t.near(-v.got_y/1000,want/1000,1000,$"tyre dragged sideways at a slip of {slip} in 100: kN");}
+    // Pulling and cornering at once: together no more than friction allows, and in the direction of the slip each is stiff to.
+    o.bx=0;o.by=0;for(int i=0;i<480;i+=1){v.grip(o,si(3,1),si(3,1),si(10,1),most,480);}int both=q_sqrt(q_mul(v.got_x/1024,v.got_x/1024)+q_mul(v.got_y/1024,v.got_y/1024))*1024;t.near(both/1000,most/1000,100,"sliding both ways at once, all of the friction and no more: kN");t.near(q_div(v.got_x,v.got_y),qn(12,10),1000,"shared as the stiffnesses are, 3,000 to 2,500");
+    // Answering: a third of the relaxation length on, 1 - e^(-1/3) of the bend, put through the same curve; the step is a twentieth of a third, so within 1.2%.
+    o.bx=0;o.by=0;int n=0;for(int i=0;i<480;i+=1){v.grip(o,0,si(1,100),si(1,1),most,480);n+=1;if(n==64){break;}}int bend=q_div(q_int(1000)-1000*q_exp(-q_div(qn(64,480),qn(4,10))),3*most);int left=Q_ONE-bend;t.near(-v.got_y/1000,q_mul(most,Q_ONE-q_mul(left,q_mul(left,left)))/1000,12000,"0.133 m after a slip of 1 in 100 begins: kN");}
+void running(Tester t){
+    // All of it weighs 1,760 kg; its wheels turning count as four of 1.92 kg m2 over 0.3892^2 more: 1,810.70 kg.
+    int whole=qn(1810700,1000000);int g=q_mul(qn(1760,1000),G_);
+    World w=flat_world(480,si(8,10));Vehicle v=truck(w,si(14,10),UP,si(20,1));w.load();go_(v,480);int u=v.speed();go_(v,480*5);t.near(f_to_q(u-v.speed())/5,q_div(q_mul(qn(12,1000),g),whole),10000,"coasting from 20 m/s: slows by, m/s2");
+    World p=flat_world(480,si(8,10));Vehicle q=truck(p,si(14,10),UP,0);q.engine(q_int(1000000),q_int(4000));p.load();go_(q,480);q.drive(F_ONE);go_(q,480);u=q.speed();go_(q,480*3);int gain=f_to_q(q.speed()-u)/3;t.near(gain,q_div(q_int(4)-q_mul(qn(12,1000),g),whole),20000,"pulled by 4,000 N: gains, m/s2");
+    // Weight thrown back: (1,600 x 0.889 + 160 x 0.389) a, and the wheels' own spinning up, over 2.8 m.
+    int shift=q_div(q_mul(qn(1484640,1000000)+q_div(qn(7680,1000000),qn(3892,10000)),gain),qn(28,10));
+    // And the hull leans back on its springs by shift / (35,000 x 2.8), taking its weight, 0.5 m above the hubs, with it; and all of it on the tyres by shift / (400,000 x 2.8).
+    int lean=q_div(shift*1000,q_int(98000));int sink=q_div(shift*1000,q_int(1120000));shift+=q_div(q_mul(q_mul(qn(16,10),G_)/2,lean)+q_mul(q_mul(qn(1484640,1000000),G_),sink),qn(28,10));t.near((on_back(q)-on_front(q))/2000,shift,20000,"and throws on to the back axle, kN");
+    World b=flat_world(480,si(8,10));Vehicle r=truck(b,si(14,10),UP,si(20,1));b.load();go_(r,240);int x=b.bodies[1].x();int v0=f_to_q(r.speed());r.brake(F_ONE);go_(r,480*5);t.near(f_to_q(x-b.bodies[1].x()),q_div(q_mul(v0,v0),2*q_mul(qn(8,10),G_)),30000,"wheels locked from 20 m/s on 0.8: stops in, m");t.that(f_abs(r.speed())<si(1,1000),"and has stopped");
+    // Power against air and rolling: 40,000 = 0.6125 v3 + 0.012 x 1,760 g v.
+    int lo=q_int(10);int hi=q_int(60);for(int i=0;i<40;i+=1){int m=(lo+hi)/2;if(q_mul(qn(6125,10000000),q_mul(m,q_mul(m,m)))+q_mul(q_mul(qn(12,1000),g),m)>q_int(40)){hi=m;}else{lo=m;}}
+    World z=flat_world(480,si(8,10));Vehicle s=truck(z,si(14,10),UP,q_to_f(lo)-si(1,1));s.engine(q_int(40000),q_int(8000));s.air(Q_ONE);s.drive(F_ONE);z.load();go_(s,480*90);t.near(f_to_q(s.speed()),lo,10000,"top speed on 40 kW, m/s");}
+void turning(Tester t){
+    // A crawl: the turn is geometry. 0.2 radian, 2.8 m between the axles.
+    World w=flat_world(480,si(8,10));Vehicle v=truck(w,si(14,10),UP,si(2,1));v.steer(si(2,10));w.load();v.drive(si(3,100));go_(v,480*4);Rigid h=w.bodies[1];t.near(q_div(f_to_q(v.speed()),f_to_q(h.wy)),q_div(q_mul(qn(28,10),q_cos(qn(2,10))),q_sin(qn(2,10))),10000,"steered 0.2 at a crawl: turns about a point, m away");
+    // At 20 m/s, front heavy: each axle's tyres must slip s = 1 - (1 - ay/(mu g))^(1/3), a = 3 mu N s / C, and steer = L w / v + a front - a back.
+    World f=flat_world(480,si(8,10));Vehicle q=truck(f,si(12,10),UP,si(20,1));f.load();q.drive(si(3,100));go_(q,480);q.steer(si(2,100));go_(q,480*5);h=f.bodies[1];int rate=f_to_q(h.wy);int ay=q_mul(f_to_q(q.speed()),rate);int s=Q_ONE-q_exp(q_ln(Q_ONE-q_div(ay,q_mul(qn(8,10),G_)))/3);
+    int need=q_mul(qn(28,10),q_div(rate,f_to_q(q.speed())))+q_mul(q_div(q_mul(q_mul(qn(24,10),G_),qn(994286-765714,1000000)),q_int(200)),s);t.near(need,qn(2,100),30000,$"steered 0.02 at 20 m/s, {f_to(q_to_f(ay),1000)} mm/s2 sideways: the steering such a turn needs, radians");
+    int lean=q_to(q_asin_(f_to_q(h.m23)),1000);t.that(lean!=0,$"and leans outwards by {iabs_(lean)} thousandths of a radian");}
+int iabs_(int a){if(a<0){return -a;}return a;} int q_asin_(int a){return a;}
+void hills(Tester t){
+    // Gravity leant over instead of the ground: the same thing, and everything can be put down level.
+    World w=flat_world(480,si(8,10));w.gravity(si(192324,100000),-si(961621,100000),0);Vehicle v=truck(w,si(14,10),UP,0);v.brake(F_ONE);w.load();go_(v,480*4);int x=w.bodies[1].x();go_(v,480*20);int crept=w.bodies[1].x()-x;t.that(f_abs(f_to(crept,1000000))<=1000,$"braked on a hill of one in five for 20 s: creeps {f_to(crept,1000000)} micrometres (allowed 1,000)");
+    // 45 degrees on 0.8: it slides, at g (sin - 0.8 cos) = 1.38687 m/s2.
+    World s=flat_world(480,si(8,10));int c=si(693435,100000);s.gravity(c,-c,0);Vehicle q=truck(s,si(14,10),UP,0);q.brake(F_ONE);s.load();go_(q,480);int u=q.speed();go_(q,480*3);t.near(-f_to_q(q.speed()-u)/3,qn(138687,100000),30000,"braked on a hill of 45 degrees it slides away: m/s2");}
+void tracks_(Tester t){
+    int y=si(6,10)+si(35,100)-si(1,100);World w=flat_world(480,si(8,10));Vehicle v=crawler(w,y,0);w.load();go_(v,480*2);v.engine(q_int(10000000),q_int(20000));v.drive(F_ONE);go_(v,480);int u=v.speed();go_(v,480*2);
+    // 10,140 kg, and two tracks of 400 kg that also have to be got going: they are a weight that runs round, not one that is carried.
+    int g=q_mul(qn(1014,100),G_);t.near(f_to_q(v.speed()-u)/2,q_div(q_int(20)-q_mul(qn(30,1000),g),qn(1094,100)),20000,"a tracked vehicle pulled by 20 kN: gains, m/s2");t.that(f_abs(w.bodies[1].z())<si(1,100),$"and goes straight, {f_to(w.bodies[1].z(),1000000)} micrometres to one side");
+    World p=flat_world(480,si(8,10));Vehicle q=crawler(p,y,0);p.load();go_(q,480);q.engine(q_int(200000),q_int(140000));q.skid(F_ONE);go_(q,480*4);Rigid h=p.bodies[1];int turn=f_abs(h.wy);int no_slip=f_div(f_abs(q.tracks[0].speed-q.tracks[1].speed),si(21,10));t.that(turn>si(1,10)&&turn<no_slip,$"one track against the other: turns on the spot at {f_to(turn,1000)} thousandths of a radian a second, less than the {f_to(no_slip,1000)} it would without slipping");t.that(f_length(h.x(),h.z(),0)<si(5,100),$"and its middle strays {f_to(f_length(h.x(),h.z(),0),1000)} mm (allowed 50)");}
+// A step 0.45 m high, taller than the road wheels' middles: on wheels alone it would stop there.
+void climbs(Tester t){World w=world(480);List<int> h=new List<int>();for(int k=0;k<8;k+=1){for(int i=0;i<200;i+=1){int y=0;if(i<100){y=si(45,100);}h.push(y);}}w.land(new Land{x0:-si(15,1),z0:-si(35,100),cell:si(1,10),nx:200,nz:8,high:h,friction:si(8,10)});
+    Vehicle v=crawler(w,si(94,100),0);v.engine(q_int(200000),q_int(75000));w.load();go_(v,480);for(int i=0;i<480*10;i+=1){v.drive(0);if(v.speed()<si(1,1)){v.drive(F_ONE);}go_(v,1);}Rigid b=w.bodies[1];t.that(b.x()< -si(8,1)&&b.y()>si(13,10)&&b.m22>si(9,10),$"a tracked vehicle climbs a step 450 mm high by its nose: {f_to(-b.x(),1000)} mm on and {f_to(b.y(),1000)} mm up after ten seconds");}
+void rough(Tester t){
+    List<int> sum=new List<int>();int least=1<<40;int most=0;for(int k=0;k<2;k+=1){World w=world(480);w.land(country());Vehicle v=truck(w,si(14,10),si(15,10),0);w.load();go_(v,480);v.drive(si(5,10));for(int i=0;i<480*8;i+=1){go_(v,1);if(v.speed()>si(5,1)){v.drive(0);}else{v.drive(si(5,10));}Rigid h=w.bodies[1];least=f_least(least,h.m22);most=f_most(most,f_abs(h.x()));}sum.push(w.checksum());}
+    t.that(sum[0]==sum[1],$"over rough country for eight seconds, twice: the same checksum, {sum[0]}");t.that(least>si(8,10)&&most>si(20,1),$"it stays upright (never past {f_to(least,1000)} thousandths) and gets {f_to(most,1000)} mm");}

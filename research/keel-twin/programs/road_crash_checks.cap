@@ -1,0 +1,21 @@
+// Checks of the road vehicles of road/driving in crashes (road/crashing).
+struct Count_ { int good;int bad; void that(string name,bool ok,string said){if(ok){self.good+=1;println("PASS: "+name+": "+said);}else{self.bad+=1;println("FAIL: "+name+": "+said);}} }
+int speed_of_(Rigid b){return f_to(f_length(b.vx,b.vz,0),1000);}
+void off_(Moving m,int angle,int mms){Rigid h=m.v.w.bodies[m.v.hull];sent_off(m.v,h.x(),h.z(),angle,si(mms,1000));}
+void together_(List<Moving> l,Clash c,int steps){for(int s=0;s<steps;s+=1){for(int i=0;i<l.len();i+=1){l[i].act();}c.act();c.w.step();}}
+// Into a wall at 56 km/h, each kind. What springs back, 3 cm at the first touch, is not in the outline until it is a dent, and she goes 32 mm in a step:
+// so the outline may be 62 mm in the wall for an instant.
+void walls_(Count_ c){
+    for(int i=0;i<18;i+=1){if(i==12||i==13||i==15){continue;}World w=road_world(DRY);Moving m=on_the_road(w,i,0,0,100);Clash k=clash(w);int a=crushable(k,m);int _b=k.block(si(-measure_of(i).length/2-200-300,1000),0,si(300,1000),si(3,1),-si(1,1),si(4,1));w.load();off_(m,0,15556);List<Moving> l=new List<Moving>();l.push(m);Rigid h=w.bodies[m.v.hull];int into=1<<30;for(int s=0;s<240;s+=1){together_(l,k,1);into=m_min(into,f_to(h.x(),1000)-m.body_x+f_to(k.cars[a].worst(),1000)+measure_of(i).length/2+200);}wrecked(k,m,a);
+        int dent=f_to(k.cars[a].worst(),1000);int back=f_to(h.vx,1000);c.that(roadster(i).name+" into a wall at 56 km/h",dent>250&&dent<1600&&into> -63&&into<=0&&back>=0&&back<4700&&!m.k.running,$"dented {dent} mm, her outline in the wall by {-into} mm at the most, comes back at {back/1000}.{back/100%10} m/s, and her engine is off");}}
+// Two of them, as people meet: a heavy one and a light one head on, half across; and one from the side.
+void meetings_(Count_ c){
+    for(int k=0;k<2;k+=1){World w=road_world(DRY);Moving m=on_the_road(w,1,0,0,100);Moving n=on_the_road(w,5,-7,0,100);Clash x=clash(w);int a=crushable(x,m);int b=crushable(x,n);w.load();off_(m,0,16667);Rigid h=w.bodies[n.v.hull];string how="head on, half across";
+        if(k==0){sent_off(n.v,-si(65,10),si(9,10),si(314159265,100000000),si(16667,1000));}else{how="into her side, both at 50 km/h";off_(m,0,13889);sent_off(n.v,-si(26,10),si(55,10),-si(157079633,100000000),si(13889,1000));}
+        List<Moving> l=new List<Moving>();l.push(m);l.push(n);Rigid g=w.bodies[m.v.hull];int gx=g.vx;int gz=g.vz;int hx=h.vx;int hz=h.vz;together_(l,x,120);int dv=f_to(f_length(g.vx-gx,g.vz-gz,0),36000)/1000;int du=f_to(f_length(h.vx-hx,h.vz-hz,0),36000)/1000;wrecked(x,m,a);wrecked(x,n,b);m.pedals(0,1000);n.pedals(0,1000);together_(l,x,480*6);int still=speed_of_(g)+speed_of_(h);int up=m_min(f_to(g.m22,1000),f_to(h.m22,1000));
+        c.that("sedan and four-wheel drive wagon, "+how,dv>du&&still<100&&x.cars[a].worst()>si(1,10)&&x.cars[b].worst()>si(1,10),$"the sedan's speed changes by {dv/10} km/h and the wagon's by {du/10}; dented {f_to(x.cars[a].worst(),1000)} and {f_to(x.cars[b].worst(),1000)} mm; both brake, and six seconds later they move at {still} mm/s, the more tilted {up} thousandths upright");}}
+// Drawn as the crash left her: every kind can be, however deep the dents, and nothing of her is drawn further ahead than her dented nose.
+void drawn_(Count_ c){string said="";string who="";int worst=-WIDE;int bad=0;for(int i=0;i<18;i+=1){if(i==12||i==13||i==15){continue;}World w=road_world(DRY);Moving m=on_the_road(w,i,0,0,100);Clash k=clash(w);int a=crushable(k,m);int _b=k.block(si(-measure_of(i).length/2-200-300,1000),0,si(300,1000),si(3,1),-si(1,1),si(4,1));w.load();off_(m,0,19444);List<Moving> l=new List<Moving>();l.push(m);together_(l,k,200);
+        int nose=1<<40;Bodywork d=k.cars[a];for(int j=0;j<d.px.len();j+=1){nose=m_min(nose,f_to(d.px[j],1000));}if(let q=seen_with(m,vehicle_of(i,0),d)){q.pose(0);int past=nose-q.lo.x;if(past>worst){worst=past;who=roadster(i).name;}}else{bad+=1;said=said+" "+roadster(i).name;}}
+    c.that("drawn as the crash left her",bad==0&&worst<=60,$"after a wall at 70 km/h all kinds are drawn, and nothing is drawn more than {worst} mm ahead of the dented nose ({who})"+said);}
+int main(){Count_ c=new Count_{good:0,bad:0};walls_(c);meetings_(c);drawn_(c);println($"{c.good} passed, {c.bad} failed");if(c.bad>0){return 1;}return 0;}

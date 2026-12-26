@@ -16,7 +16,8 @@ void main(){
   // Slices through the view direction. In each, the horizon on either side bounds the visible arc, and
   // the arc is weighted by the cosine to the normal. A near radius catches joints and creases, a far
   // one the shade under decks, bridges and trees.
-  vec3 V=normalize(-p);float ign=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));float open=0.;
+  vec3 V=normalize(-p);vec2 tile=mod(floor(gl_FragCoord.xy),2.);float ign=(tile.x*2.+mod(tile.x+tile.y,2.)+.5)*.25; // four kinds of pixel, which the four samples taken of this map average away
+  float open=0.;
   float r1=clamp(z*.02,.18,2.5),r2=clamp(z*.11,1.6,16.);
   for(int k=0;k<SLICES;k++){float g=(float(k)+ign)*PI/float(SLICES);vec2 d=vec2(cos(g),sin(g));
     vec3 D=vec3(d,0.),T=normalize(D-V*dot(D,V)),B=normalize(cross(T,V));vec3 nn=n-B*dot(n,B);float ln=length(nn);nn/=max(ln,1e-4);

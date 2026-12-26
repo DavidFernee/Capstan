@@ -15,41 +15,53 @@ const int IN=140;                                // how far inside it cloth may 
 const int GAP=16;const int FAR=1000000;
 export opaque struct Cover {
     Soup s;List<int> head;List<int> tri;List<int> next;
+    List<int> lately;
+    List<int> pre;                               // for every triangle, five numbers that do not depend on who asks: its normal, how long that is, and the slack at its edges
     int bin(int x,int y,int z){if(x<X0||y<Y0||z<Z0){return -1;}int a=(x-X0)/BIN;int b=(y-Y0)/BIN;int c=(z-Z0)/BIN;if(a>=NX||b>=NY||c>=NZ){return -1;}return (a*NY+b)*NZ+c;}
     void lay(int i){P3 a=cloth_nook(self.s,i,0);P3 b=cloth_nook(self.s,i,1);P3 c=cloth_nook(self.s,i,2);
         int x0=(m_max(m_min(a.x,m_min(b.x,c.x)),X0)-X0)/BIN;int x1=m_min((m_max(a.x,m_max(b.x,c.x))-X0)/BIN,NX-1);int y1_=m_max(a.y,m_max(b.y,c.y));if(y1_<Y0){return;}int y0=(m_max(m_min(a.y,m_min(b.y,c.y)),Y0)-Y0)/BIN;int y1=m_min((y1_-Y0)/BIN,NY-1);
         int z0=(m_max(m_min(a.z,m_min(b.z,c.z)),Z0)-Z0)/BIN;int z1=m_min((m_max(a.z,m_max(b.z,c.z))-Z0)/BIN,NZ-1);
         for(int x=x0;x<=x1;x+=1){for(int y=y0;y<=y1;y+=1){for(int z=z0;z<=z1;z+=1){int k=(x*NY+y)*NZ+z;self.tri.push(i);self.next.push(self.head[k]);self.head[k]=self.tri.len()-1;}}}}
+    // Whether there is any cloth from lo to hi out from q along d. The piece that answered last is asked first: neighbours lie under the same one.
+    bool any(P3 q,P3 d,int limb,int lo,int hi){
+        int i0=self.lately[0];if(i0>=0&&(limb==0||limb_of(self.s.t[i0+6])==limb)){int h=strikes(self.s,self.pre,i0,q,d);if(h!=FAR&&h>=lo&&h<=hi){return true;}}
+        int last=-1;for(int t=lo;t<=hi;t+=60){int k=self.bin(q.x+d.x*t/16384,q.y+d.y*t/16384,q.z+d.z*t/16384);if(k<0||k==last){continue;}last=k;
+            int e=self.head[k];while(e>=0){int i=self.tri[e];if(limb==0||limb_of(self.s.t[i+6])==limb){int h=strikes(self.s,self.pre,i,q,d);if(h!=FAR&&h>=lo&&h<=hi){self.lately[0]=i;return true;}}e=self.next[e];}}
+        return false;}
     // How far out from q along d the nearest cloth is, from IN inside to OUT outside; FAR if there is none.
     int over(P3 q,P3 d,int limb,int out_){
         int best=FAR;int last=-1;for(int t=-IN;t<=out_;t+=60){P3 p=p_add(q,d.x*t/16384,d.y*t/16384,d.z*t/16384);int k=self.bin(p.x,p.y,p.z);if(k<0||k==last){continue;}last=k;
-            int e=self.head[k];while(e>=0){int i=self.tri[e];int w=limb_of(self.s.t[i+6]);if(w==limb||limb==0){int h=strikes(self.s,i,q,d);if(h>=-IN&&h<=out_&&h<best){best=h;}}e=self.next[e];}}
+            int e=self.head[k];while(e>=0){int i=self.tri[e];int w=limb_of(self.s.t[i+6]);if(w==limb||limb==0){int h=strikes(self.s,self.pre,i,q,d);if(h>=-IN&&h<=out_&&h<best){best=h;}}e=self.next[e];}}
         return best;}
 }
 // Which part of the body something hangs on: 0 the trunk, 1 and 2 the arms, 3 the legs. Cloth on an arm may lie over the
 // shoulder, but the bodice does not cover the arm beside it.
-int limb_of(int bones){int b=bones&15;if(b<=2){return 0;}if(b<=4){return 1;}if(b<=6){return 2;}return 3;}
-P3 cloth_nook(Soup s,int i,int c){int o=i+3+c*5;return p3(s.t[o],s.t[o+1],s.t[o+2]);}
+export int limb_of(int bones){int b=bones&15;if(b<=2){return 0;}if(b<=4){return 1;}if(b<=6){return 2;}return 3;}
+export P3 cloth_nook(Soup s,int i,int c){int o=i+3+c*5;return p3(s.t[o],s.t[o+1],s.t[o+2]);}
 int dot_of(P3 a,P3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 P3 across_(P3 a,P3 b){return p3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);}
 // Where a line from q along d, a unit of 16384, meets a triangle: how far, or FAR.
-int strikes(Soup s,int i,P3 q,P3 d){
-    P3 a=cloth_nook(s,i,0);P3 b=cloth_nook(s,i,1);P3 c=cloth_nook(s,i,2);P3 n=across_(p_sub(b,a),p_sub(c,a));int under=dot_of(n,d);if(under==0){return FAR;}int t=dot_of(n,p_sub(a,q))*16384/under;if(t< -IN||t>OUT){return FAR;}
-    P3 p=p_add(q,d.x*t/16384,d.y*t/16384,d.z*t/16384);int l=m_max(m_len(n),1);int slack=-3*m_max(m_len(p_sub(b,a)),m_len(p_sub(c,a)));   // an edge belongs to both its sides, by three tenths
+int strikes(Soup s,List<int> pre,int i,P3 q,P3 d){
+    int e=i/18*5;int nx=pre[e];int ny=pre[e+1];int nz=pre[e+2];int under=nx*d.x+ny*d.y+nz*d.z;if(under==0){return FAR;}
+    int t=(nx*(s.t[i+3]-q.x)+ny*(s.t[i+4]-q.y)+nz*(s.t[i+5]-q.z))*16384/under;if(t< -IN||t>OUT){return FAR;}
+    P3 a=cloth_nook(s,i,0);P3 b=cloth_nook(s,i,1);P3 c=cloth_nook(s,i,2);P3 n=p3(nx,ny,nz);
+    P3 p=p_add(q,d.x*t/16384,d.y*t/16384,d.z*t/16384);int l=pre[e+3];int slack=pre[e+4];   // an edge belongs to both its sides, by three tenths
     if(dot_of(across_(p_sub(b,a),p_sub(p,a)),n)/l<slack||dot_of(across_(p_sub(c,b),p_sub(p,b)),n)/l<slack||dot_of(across_(p_sub(a,c),p_sub(p,c)),n)/l<slack){return FAR;}
     return t;
 }
 // Jewellery is painted as cloth but covers nothing: gold, pearls and stones are 11 and up. See people/guests.
 bool covers(Soup s,int i){if(s.t[i+1]!=CLOTH){return false;}int c=s.t[i+2];return ((c>>24)&3)!=3||((c>>8)&3)+((c>>16)&3)*4<11;}
 export Cover cover_of(Soup s){
-    Cover v=new Cover{s:s,head:new List<int>(NX*NY*NZ,-1),tri:new List<int>(),next:new List<int>()};for(int i=0;i<s.t.len();i+=18){if(covers(s,i)){v.lay(i);}}return v;
+    Cover v=new Cover{s:s,head:new List<int>(NX*NY*NZ,-1),tri:new List<int>(),next:new List<int>(),pre:new List<int>(),lately:new List<int>(1,-1)};
+    for(int i=0;i<s.t.len();i+=18){if(!covers(s,i)){for(int k=0;k<5;k+=1){v.pre.push(0);}continue;}
+        P3 a=cloth_nook(s,i,0);P3 b=p_sub(cloth_nook(s,i,1),a);P3 c=p_sub(cloth_nook(s,i,2),a);P3 n=across_(b,c);v.pre.push(n.x);v.pre.push(n.y);v.pre.push(n.z);v.pre.push(m_max(m_len(n),1));v.pre.push(-3*m_max(m_len(b),m_len(c)));v.lay(i);}return v;
 }
 P3 facing_of(Soup s,int i){return p_unit(p_cross(p_sub(cloth_nook(s,i,1),cloth_nook(s,i,0)),p_sub(cloth_nook(s,i,2),cloth_nook(s,i,0))));}
 P3 between(P3 a,P3 b,P3 c,int i,int j,int n){int k=n-i-j;return p3((a.x*i+b.x*j+c.x*k)/n,(a.y*i+b.y*j+c.y*k)/n,(a.z*i+b.z*j+c.z*k)/n);}
 // Whether a piece of skin comes out through the cloth anywhere it is looked at.
 bool comes_through(Cover v,Soup s,int i){
     P3 a=cloth_nook(s,i,0);P3 b=cloth_nook(s,i,1);P3 c=cloth_nook(s,i,2);if(m_max(a.y,m_max(b.y,c.y))<=Y0){return false;}P3 n=facing_of(s,i);int limb=limb_of(s.t[i+6]);
-    for(int u=0;u<=3;u+=1){for(int w=0;w<=3-u;w+=1){if(v.over(between(a,b,c,u,w,3),n,limb,0)<0){return true;}}}return false;
+    for(int u=0;u<=3;u+=1){for(int w=0;w<=3-u;w+=1){if(v.any(between(a,b,c,u,w,3),n,limb,-IN,-1)){return true;}}}return false;
 }
 void put_corner(Soup o,Soup s,int i,int a,int b){ // corner a, or the place half way from it to b
     int p=i+3+a*5;int q=i+3+b*5;o.t.push((s.t[p]+s.t[q])/2);o.t.push((s.t[p+1]+s.t[q+1])/2);o.t.push((s.t[p+2]+s.t[q+2])/2);o.t.push(s.t[p+3]);if(s.t[p+3]==s.t[q+3]){o.t.push((s.t[p+4]+s.t[q+4])/2);}else{o.t.push(s.t[p+4]);}
@@ -68,18 +80,38 @@ Soup trimmed(Soup s){
 // A strap, a bow or a chain hides nothing for long: skin is only taken away under cloth that goes on for two centimetres every way.
 bool broadly(Cover v,P3 q,P3 n,int limb){
     P3 t=p_unit(p_cross(n,p3(16384,0,0)));if(m_abs(n.x)>13000){t=p_unit(p_cross(n,p3(0,0,16384)));}P3 r=p_unit(p_cross(n,t));
-    for(int k=0;k<8;k+=1){int c=m_cos(k*512)*200/16384;int d=m_sin(k*512)*200/16384;if(v.over(p_add(q,(t.x*c+r.x*d)/16384,(t.y*c+r.y*d)/16384,(t.z*c+r.z*d)/16384),n,limb,OUT)==FAR){return false;}}return true;
+    for(int k=0;k<8;k+=1){int c=m_cos(k*512)*200/16384;int d=m_sin(k*512)*200/16384;if(!v.any(p_add(q,(t.x*c+r.x*d)/16384,(t.y*c+r.y*d)/16384,(t.z*c+r.z*d)/16384),n,limb,-IN,OUT)){return false;}}return true;
 }
-export Soup under_cloth(Soup s){
-    Cover v=cover_of(s);Soup o=soup();o.next=s.next;o.bad=s.bad;
+// Which way is out. A tube of skin may have been drawn inside out, which nobody sees, but skin is about to be moved inwards. Each smooth
+// piece is measured about its own middle: if it holds less than nothing, its triangles are turned over.
+Soup turned_out(Soup s){
+    List<int> x=new List<int>(s.next+1,0);List<int> y=new List<int>(s.next+1,0);List<int> z=new List<int>(s.next+1,0);List<int> n=new List<int>(s.next+1,0);List<int> holds=new List<int>(s.next+1,0);
+    for(int i=0;i<s.t.len();i+=18){int g=s.t[i];if(s.t[i+1]!=SKIN||g<=0||g>s.next){continue;}for(int k=0;k<3;k+=1){P3 p=cloth_nook(s,i,k);x[g]=x[g]+p.x;y[g]=y[g]+p.y;z[g]=z[g]+p.z;n[g]=n[g]+1;}}
+    for(int i=0;i<s.t.len();i+=18){int g=s.t[i];if(s.t[i+1]!=SKIN||g<=0||g>s.next){continue;}P3 m=p3(x[g]/n[g],y[g]/n[g],z[g]/n[g]);P3 a=p_sub(cloth_nook(s,i,0),m);holds[g]=holds[g]+dot_of(a,across_(p_sub(cloth_nook(s,i,1),m),p_sub(cloth_nook(s,i,2),m)))/64;}
+    Soup o=soup();o.next=s.next;o.bad=s.bad;
+    for(int i=0;i<s.t.len();i+=18){int g=s.t[i];bool over_=s.t[i+1]==SKIN&&g>0&&g<=s.next&&holds[g]<0;
+        for(int k=0;k<18;k+=1){int from=k;if(over_&&k>=8&&k<13){from=k+5;}if(over_&&k>=13){from=k-5;}o.t.push(s.t[i+from]);}}
+    return o;
+}
+// Nor just inside a cuff, a sleeve or a collar, where one can look in: the cloth must go on for seven centimetres up and down the limb.
+bool well_inside(Cover v,P3 q,P3 n,int limb){
+    if(limb==0&&q.y<14800){return true;}   // on the trunk only a collar can be looked into
+    P3 along=p3(0,16384,0);if(m_abs(n.y)>13000){along=p3(0,0,16384);}int k=dot_of(along,n)/16384;P3 t=p_unit(p3(along.x-n.x*k/16384,along.y-n.y*k/16384,along.z-n.z*k/16384));
+    for(int side=-1;side<=1;side+=2){P3 p=p_add(q,t.x*side*700/16384,t.y*side*700/16384,t.z*side*700/16384);bool found=false;for(int in_=0;in_<3&&!found;in_+=1){found=v.any(p_add(p,-n.x*in_*120/16384,-n.y*in_*120/16384,-n.z*in_*120/16384),n,limb,-IN,OUT);}if(!found){return false;}}
+    return true;
+}
+// close: whether the cloth is cut so near the skin, as evening clothes are, that what is left at an edge must be pressed in behind it. Working
+// clothes stand off it.
+export Soup under_cloth(Soup dressed_,bool close){
+    Soup s=turned_out(dressed_);Cover v=cover_of(s);Soup o=soup();o.next=s.next;o.bad=s.bad;
     for(int i=0;i<s.t.len();i+=18){bool stays=true;
         if(s.t[i+1]==SKIN){P3 a=cloth_nook(s,i,0);P3 b=cloth_nook(s,i,1);P3 c=cloth_nook(s,i,2);
-            if(m_max(a.y,m_max(b.y,c.y))>Y0){P3 n=facing_of(s,i);int limb=limb_of(s.t[i+6]);bool all=true;for(int u=0;u<=3&&all;u+=1){for(int w=0;w<=3-u&&all;w+=1){if(v.over(between(a,b,c,u,w,3),n,limb,OUT)==FAR){all=false;}}}
-                if(all){all=broadly(v,between(a,b,c,1,1,3),n,limb);}stays=!all;}}
+            if(m_max(a.y,m_max(b.y,c.y))>Y0){P3 n=facing_of(s,i);int limb=limb_of(s.t[i+6]);bool all=true;for(int u=0;u<=3&&all;u+=1){for(int w=0;w<=3-u&&all;w+=1){if(!v.any(between(a,b,c,u,w,3),n,limb,-IN,OUT)){all=false;}}}
+                if(all){all=broadly(v,between(a,b,c,1,1,3),n,limb)&&well_inside(v,between(a,b,c,1,1,3),n,limb);}stays=!all;}}
         if(stays){for(int k=0;k<18;k+=1){o.t.push(s.t[i+k]);}}}
     // What is left has an edge of cloth across it, or none at all. Each corner goes in as far as the worst place on any piece
     // that meets there needs, so that the pieces stay joined; and again, until nothing needs it.
-    for(int pass=0;pass<3;pass+=1){int size=table_size(o.t.len()/18*3);List<int> slot=new List<int>(size,-1);List<int> was=new List<int>();List<int> mine=new List<int>();int moved=0;
+    int passes=0;if(close){passes=3;}for(int pass=0;pass<passes;pass+=1){int size=table_size(o.t.len()/18*3);List<int> slot=new List<int>(size,-1);List<int> was=new List<int>();List<int> mine=new List<int>();int moved=0;
         for(int i=0;i<o.t.len();i+=18){if(o.t[i+1]!=SKIN){continue;}P3 a=cloth_nook(o,i,0);P3 b=cloth_nook(o,i,1);P3 c=cloth_nook(o,i,2);P3 n=facing_of(o,i);int need=0;int limb=limb_of(o.t[i+6]);
             if(m_max(a.y,m_max(b.y,c.y))>Y0){for(int u=0;u<=3;u+=1){for(int w=0;w<=3-u;w+=1){int h=v.over(between(a,b,c,u,w,3),n,limb,GAP);if(h<GAP/2){need=m_max(need,GAP-h);}}}}
             for(int k=0;k<3;k+=1){P3 q=cloth_nook(o,i,k);int h=mix_hash(mix_hash(q.x,q.y),q.z)&(size-1);while(slot[h]>=0&&(was[slot[h]*7]!=q.x||was[slot[h]*7+1]!=q.y||was[slot[h]*7+2]!=q.z)){h=(h+1)&(size-1);}
@@ -89,4 +121,4 @@ export Soup under_cloth(Soup s){
     return trimmed(o);
 }
 // How many pieces of skin come out through the cloth that should cover them.
-export int showing(Soup s){Cover v=cover_of(s);int bad=0;for(int i=0;i<s.t.len();i+=18){if(s.t[i+1]==SKIN&&comes_through(v,s,i)){bad+=1;}}return bad;}
+export int showing(Soup any){Soup s=turned_out(any);Cover v=cover_of(s);int bad=0;for(int i=0;i<s.t.len();i+=18){if(s.t[i+1]==SKIN&&comes_through(v,s,i)){bad+=1;}}return bad;}

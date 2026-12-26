@@ -33,7 +33,24 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `air/rotor` | What a rotor does, by blade elements: thrust, power, coning, and the pitch and tilt it needs to carry a weight at a speed |
 | `air/whirl` | Rotors and propellers shaped by that physics |
 | `air/flight` | The standard atmosphere; drag, thrust, top speed and range in level flight |
+| `land/ground` | Open country: rolling, rutted and stony, with grass, gums and far hills. One rule gives the height to the picture, the wheels and the grass |
+| `land/ride` | How a vehicle settles on its springs on uneven ground, and how fast her engine can push her |
+| `land/running` | Tyres with their lugs, wheels, and tracks laid link by link round their rollers |
+| `land/plates` | Bodies of flat welded plate, with windows, doors, bolts, lamps, stowage and tools |
 | `render/spin` | Things that turn while the shutter is open, each set to where it was at the instant of each sample. The blur and its shadow are recorded, not painted |
+| `render/opening` | Doors, lids, canopies and ramps. Cuts a real panel out of any skin, flat or curved, and hangs it on a hinge or a rail. Its paint goes with it |
+| `render/film` | A moving picture from a camera that stands still. The scene is traced once and well; after that, only where something moves or its shadow can fall |
+| `render/patina` | Chips, scratches, scuffs, polish, soot and oil, at the places that earn them; and dust in the air |
+| `land/dust` | Dust as something raises it: a rotor's wind, a ramp falling flat, a boot |
+| `land/boarding` | Somebody getting in. A palm is sent to the handle wherever the door has taken it, a foot to a step, and #1219's people do the rest |
+| `land/touching` | Whether a body goes through anything solid |
+| `land/dressed` | Puts whoever gets in into one of #1225's uniforms, and moves the cloth with them |
+| `land/coachwork` | Pressed car bodies. One fair skin from a few curves, then cut exactly into panels, glass and lamps. Each corner carries the true direction of the skin, so gloss paint reflects without ripples |
+| `land/motorcar` | Doors, windows, lamps, grilles, wheel arches and mirrors, each asked for in a line and made on both sides; doors that open on their hinges |
+| `land/cabin`, `land/wheels` | Seats, dash, steering wheel, pedals and belts behind the glass; road wheels to the size printed on the tyre, in seven styles |
+| `land/duty` | The laboratory drive that fuel labels come from, going up through the speeds, and turning round |
+| `air/undercarriage` | An aircraft's wheels: a ribbed tyre squashed where it bears weight, a two-piece rim, a brake, and a leg that slides in itself |
+| `air/standing` | An aircraft on the ground, opened up |
 | `render/clean` | Takes the grain out of a picture traced with few samples, keeping edges, paint and waves |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
 | `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
@@ -106,6 +123,139 @@ Black Hawk, Chinook and Apache, at 55 m/s. Body length, rotor diameter and lengt
 
 The first version was 30% high on NASA's rotor. It lacked the usual allowance of 15% for downwash that is not even; with that textbook figure the error halved. It has not been adjusted further. NASA's two figures were read through a page summary of a poor scan and should be checked against the report itself. **Supposed, not published:** rotor speeds, blade chords, twist and inertia, and the drag of the bodies. **Left out:** the change of blade pitch round the disc is worked out but not drawn, the blades do not bend, and the tail rotor is a shape without physics.
 
+## Vehicles of the Army
+
+![Bushmaster](images/bushmaster.jpg)
+
+![Hawkei](images/hawkei.jpg)
+
+![Boxer](images/boxer.jpg)
+
+![Abrams](images/abrams.jpg)
+
+![Bushmaster at 12 m/s](images/bushmaster-rolling.jpg)
+
+Bushmaster, Hawkei, Boxer and Abrams, fully laden, each standing on its own springs on rutted ground. Every wheel finds the ground beneath it, the body settles where the springs carry its weight, and the tank's track is laid link by link round wheels that have moved.
+
+- **Size:** drawn length, width and height are within 1% and a centimetre of the published figures. Mirrors, aerials and gear that comes off are not counted.
+- **Weight:** on rough ground the wheels carry her weight to within a part in ten thousand, and it balances under her centre of gravity.
+- **Speed:** the engines have power for 114 to 128 km/h on a level road, more than the published 67 to 110 km/h. That proves little: governors, gears and transmissions, which are not modelled, hold real vehicles lower, and the Abrams' most of all.
+- **Supposed, not published:** axle places except the Bushmaster's, wheel sizes, springs, drag, rolling resistance and the height and place of the centre of gravity.
+- **Outside only:** guns and turrets are plain shapes, with nothing inside and no performance. The camouflage has the colours and scale of the Army's, in shapes of its own.
+- **Rolling:** all four can be pictured moving at a steady 12 m/s. Each wheel turns by exactly the ground that passes under it, and a check requires that it does not slip. The Abrams' tracks run: each link goes straight along the runs and round the idler and sprocket, and stays within 25 mm of the true line of the track (31 mm is the most its length allows). The camera travels with her, so ground and grass blur. The springs do not move meanwhile.
+- **Not yet:** the Army's vehicles do not steer, brake or bounce here. The road vehicles below do, and so does the physics session's Abrams.
+
+## Road vehicles
+
+![All eighteen in a car park](images/road-fleet.jpg)
+
+Eighteen kinds, covering the main classes that the national register counts: small hatch, medium sedan, small and medium SUV, electric SUV, four-wheel drive wagon, people mover; dual-cab and tray utes, delivery van; light truck, tipper, semi-trailer, B-double; city buses on diesel, batteries and hydrogen; motorcycle. Campervans, light buses and vehicles that carry no freight (cranes, fire engines) are counted there too and not drawn here: together 212,000 of 22.8 million.
+
+![Dual-cab ute, doors open](images/road-ute-open.jpg)
+
+![Medium SUV](images/road-suv.jpg)
+
+![Battery-electric bus from the footpath side](images/road-electric-bus.jpg)
+
+![Hydrogen bus, her tanks on the roof](images/road-hydrogen-bus.jpg)
+
+![Each kind on the road](images/road-kinds.jpg)
+
+**The glass is glass.** Every window and lamp cover is a clear pane in a hole. Light goes in and out through it, so the cabin, and the country on the far side, are seen by following light and are not painted on. Windows behind the front doors are darkened where such cars usually have it.
+
+**Whose shapes they are.** Keel's own. Each is drawn to the published length, width, height, wheelbase, track and tyres of a vehicle Australians buy (`road/fleet` names it), but no maker's lines, lamps, grille, wheels or badge are copied, so that the library may be used and given away freely. Number plates are blank. **Invented, because no source gives them:** everything between the published figures; cabins; paint colours; the sizes of the tipper, most of the light truck's track widths, all of the two articulated trucks but the regulator's limits; and the hydrogen bus's length, height, weight and power, and how her tanks lie, because her builder's figures could not be found.
+
+**A new car** is one entry in `road/fleet.cap` and one of about 1,400 characters in `road/shapes.cap`.
+
+### What the model says
+
+| | Weight, empty and most | Seen from ahead | Fuel or energy, printed | Foretold | To 100 km/h, printed | Foretold | Power enough for | Up 1 in 20, full | Outer and inner wheel at full lock | Triangles |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Small hatch | 1400, 1820 kg | 2.2 m2 | 4.0 L/100 km | 3.3 L/100 km | 11.0 s | 8.6 s | 207 km/h | 164 km/h | 29, 40 | 123665 |
+| Medium sedan | 1565, 2100 kg | 2.3 m2 | 4.0 L/100 km | 3.4 L/100 km | none | 6.5 s | 254 km/h | 208 km/h | 30, 41 | 129020 |
+| Small SUV | 1419, 1799 kg | 2.6 m2 | 7.3 L/100 km | 6.5 L/100 km | none | 8.5 s | 193 km/h | 157 km/h | 29, 40 | 123330 |
+| Medium SUV | 1610, 2170 kg | 2.6 m2 | 4.5 L/100 km | 3.9 L/100 km | none | 7.5 s | 216 km/h | 175 km/h | 29, 39 | 128012 |
+| Electric SUV | 1921, 2432 kg | 2.7 m2 | 149 Wh/km (another cycle) | 143 Wh/km | 5.9 s | 6.7 s | 282 km/h | 235 km/h | 29, 39 | 126786 |
+| Four-wheel drive wagon | 2535, 3150 kg | 3.2 m2 | 7.6 L/100 km | 8.9 L/100 km | none | 10.6 s | 189 km/h | 145 km/h | 29, 39 | 135832 |
+| Dual-cab ute | 2155, 3050 kg | 2.9 m2 | 7.1 L/100 km | 8.2 L/100 km | none | 9.1 s | 194 km/h | 149 km/h | 30, 39 | 131733 |
+| People mover | 2245, 2970 kg | 3.0 m2 | 6.5 L/100 km | 7.1 L/100 km | none | 9.3 s | 209 km/h | 158 km/h | 33, 45 | 140081 |
+| Delivery van | 2225, 3300 kg | 3.4 m2 | 8.0 L/100 km | 8.3 L/100 km | none | 10.6 s | 183 km/h | 133 km/h | 36, 50 | 123184 |
+| Tray ute | 2020, 3050 kg | 3.0 m2 | 7.4 L/100 km | 8.2 L/100 km | none | 8.6 s | 188 km/h | 146 km/h | 30, 39 | 95953 |
+| Light truck | 2925, 4500 kg | 4.0 m2 | none | not foretold | none | not foretold | 139 km/h | 95 km/h | 33, 48 | 107085 |
+| Tipper | 9200, 22500 kg | 6.7 m2 | none | not foretold | none | not foretold | 138 km/h | 51 km/h | 35, 45 | 141925 |
+| Semi-trailer | 16500, 42500 kg | 10.3 m2 | none | not foretold | none | not foretold | 150 km/h | 50 km/h | 33, 42 | 260491 |
+| B-double | 23500, 62500 kg | 10.3 m2 | none | not foretold | none | not foretold | 143 km/h | 35 km/h | 31, 42 | 346754 |
+| City bus | 11500, 19500 kg | 7.5 m2 | none | not foretold | none | not foretold | 143 km/h | 63 km/h | 41, 50 | 158147 |
+| Motorcycle | 183, 355 kg | 0.3 m2 | none | not foretold | none | not foretold | not foretold | not foretold | does not apply | 22248 |
+| Battery-electric bus | 12000, 19500 kg | 7.8 m2 | 1180 Wh/km (measured, Victoria) | 854 Wh/km | none | not foretold | 134 km/h | 55 km/h | 41, 50 | 160623 |
+| Hydrogen bus | 12000, 19500 kg | 7.8 m2 | 6.2 kg/100 km (measured, Victoria) | 5.4 kg/100 km | none | not foretold | 134 km/h | 55 km/h | 41, 50 | 168175 |
+
+Size, weight, tyres and power are as printed, or marked in `road/fleet` as supposed: mostly the tipper's and articulated trucks'. Drag, rolling resistance and weight on each axle are supposed for each vehicle, and efficiency for each kind of engine. All were fixed before any answer was compared. One thing was put right afterwards: the open-road part of the test cycle was 41 m short, which moved the answers by less than 1%. The area seen from ahead is measured from what is drawn.
+
+- **Fuel:** nine printed figures are foretold within 17%, and on average within 1%. The errors have a pattern: hybrids come out 12 to 17% too thrifty, and four of the five diesels 8 to 17% too thirsty. They have not been tuned away.
+- **To 100 km/h:** two printed times. The hatch comes out 2.4 s too quick, because a hybrid's quoted power is not there at every speed; the electric SUV 0.8 s too slow, because its tyres are supposed to grip like an ordinary car's.
+- **Power enough for** is not a top speed. Makers hold most of these well below it: 201 km/h printed for the electric SUV, 176 for the utes, 114 for the light truck.
+- **Victoria's zero-emission buses:** the state's trial measured 1.18 kWh a kilometre, averaged over fifty battery buses of several makes, and 6.2 kg of hydrogen in 100 km for its two hydrogen buses at Footscray. The model gives 0.85 kWh and 5.4 kg: **27% and 12% too low.** It drives the test cycle's town part with fifteen aboard and allows 5 kW for climate and everything else. Real routes, hills, heat and heavier loads are the likely reasons; none has been put in to close the gap. The hydrogen builder's own figure is 4.9 kg. Another pair runs in Geelong. The ten tanks as drawn would hold 33.8 kg by their size, against 30.8 printed.
+- **Printed figures that disagree** are noted in `road/fleet`: the hatch's turning circle (10.2 and 11 m), the light truck's (10.2 and 12.4 m), and a turning circle for the medium SUV that is really its radius.
+
+This is a model of each kind. It is not yet a twin in the full sense, which follows one vehicle through its life with that vehicle's own data (stage T5 of [PROGRAMME.md](PROGRAMME.md)). Not for design, repair, loading or any decision about a real vehicle.
+
+### On the move
+
+![The dual-cab ute hard round a bend](images/road-cornering.jpg)
+
+![Five engine bays and an electric car's front boot](images/road-bonnets.jpg)
+
+Every kind but the motorcycle can be driven, on the physics engine of `research/keel-physics`. Nothing moves a vehicle but the ground pushing its tyres.
+
+- **She needs fuel, or charge.** An engine burns what its work and its own friction take out of the tank, and stops when the tank is empty. A hybrid, a battery vehicle and the hydrogen bus draw on batteries too, and take some back in braking. Nothing starts without a key and a sound 12-volt battery (`land/works`).
+- **She does no more than friction allows.** Tyres pull, brake and corner out of one share of grip, and slide past it. She leans, dips and squats on her springs. Brakes let go of a wheel about to lock, and the engine is held back when its wheels spin, as on new cars; both can be turned off (`road/driving`).
+- **Trailers** hang on their couplings, cut corners, and share their weight as the regulator's limits have it.
+- **Bonnets open** on the ten cars, utes and van: a petrol engine, hybrid or diesel, lying across or along, a van's service points, or an electric car's front boot (`land/enginebay`). They are generic and no maker's.
+
+```
+World w=road_world(DRY);   Moving m=on_the_road(w,6,0,0,100);        // the dual-cab ute, with a driver
+int put=m.k.fill(60000);   m.k.key=true;   int why=m.k.start();   m.k.way=1;
+m.pedals(700,0);   m.wheel(-250);   rolls_on(m,480);                 // thousandths of pedal and of lock; one second
+```
+
+| Driven | Model | Known |
+|---|---|---|
+| Small hatch to 100 km/h | 9.4 s | 11.0 s printed |
+| Medium sedan | 7.0 s | 7.2 s printed |
+| Small SUV | 9.4 s | 10.28 s timed, on a damp road |
+| Medium SUV | 8.6 s | 8.0 s printed |
+| Electric SUV | 6.1 s | 5.83 s timed |
+| Four-wheel drive wagon | 10.9 s | 10.7 to 10.85 s timed |
+| Dual-cab ute | 9.8 s | 10.7 s printed |
+| Electric SUV, 100 km/h to rest | 39.8 m | 35.0 m timed |
+| Four-wheel drive wagon, 100 km/h to rest | 43.9 m | 41.25 m timed |
+| Turning circles of ten vehicles | within 0.4% | printed |
+
+**The fuel test, driven.** `drive_day` drives a vehicle round the ADR 81/02 cycle on the pedals and reads the tank. It is a second road to the same figure, and a harder one than the sums above:
+
+| | Driven | Known | |
+|---|---|---|---|
+| Small hatch | 3.5 L/100 km | 4.0 printed | -12% |
+| Medium sedan | 3.6 L/100 km | 4.0 printed | -9% |
+| Small SUV | 7.9 L/100 km | 7.3 printed | +7% |
+| Medium SUV | 4.1 L/100 km | 4.5 printed | -8% |
+| Electric SUV | 143 Wh/km | 149 printed, on another cycle | -4% |
+| Four-wheel drive wagon | 9.5 L/100 km | 7.6 printed | +25% |
+| Dual-cab ute | 8.5 L/100 km | 7.1 printed | +20% |
+| People mover | 7.4 L/100 km | 6.5 printed | +13% |
+| Delivery van | 8.7 L/100 km | 8.0 printed | +9% |
+| Tray ute | 8.5 L/100 km | 7.4 printed | +14% |
+| Battery-electric bus | 862 Wh/km | 1180 measured in Victoria | -26% |
+| Hydrogen bus | 5.4 kg hydrogen/100 km | 6.2 measured in Victoria | -12% |
+
+- **The diesels with automatic gearboxes are too thirsty.** The first drive was 35% over. Two unreal habits were put right: holding low gears on a light pedal, and churning the converter while held at a red light. What is left is not explained and has not been tuned away. At a steady speed the power at the wagon's wheels agrees with a sum by hand within 3%.
+- **Supposed, for want of figures:** most gear ratios, every height of the centre of gravity, springs, dampers and tyre stiffness, tyre friction (1.0 for cars, 0.9 for utes and vans, 0.7 for heavy vehicles, on dry bitumen), the hybrids' pull from rest, and the hydrogen bus's cell and battery.
+- **Two printed torques** for the electric SUV disagree, 420 and 350 Nm. 420 is used.
+- **Not here:** stability control, brakes that fade, grip that falls as load rises, wind, damage; engine covers and tilting cabs on trucks and buses; a trailer that resists its truck's leaning. An articulated truck can be driven but not yet drawn in motion. No motorcycle, which would have to be balanced.
+
+Not for teaching anybody to drive, judging a real vehicle's safety, or reconstructing a crash.
+
 ## The twin on trial
 
 ![Estimate against truth](images/twin.jpg)
@@ -150,6 +300,53 @@ One small picture of the F-35A was traced with 500 samples and taken as the trut
 
 Cleaning takes about 3 to 5 s for a full-size picture, against one to four minutes of tracing. It is a good trade for smooth surfaces and not a free one: 72 plain samples are still truer, mostly in the small waves. Making the sky and tables ready fell from about 4.7 s to 3.1 s. Times on this shared machine vary by 40% from run to run, so no smaller gain is claimed.
 
+Light that reaches a surface by way of a chance flash off glass or steel is now held to a limit. It takes out white specks at the cost of losing some of the brightest reflected light. The errors in the table were measured before that change.
+
+## Getting in
+
+One of #1219's people opens the door and gets in, in `programs/boarding_film.cap`. `ffmpeg`, outside the product, joins the frames.
+
+| | What opens | How they get in |
+|---|---|---|
+| Hawkei | Driver's door, on a hinge | Up on the step, under the roof, onto the seat, and pull the door shut |
+| UH-60M | Cabin door, sliding | Walk the door back, one long step up, duck, and sit |
+| PC-21 | Canopy, hinged along the far side | Fold-out step, wing, lift the canopy, toe step, sill, stand on the seat, and down |
+| CH-47F | Tail ramp | Walk over the grass, up the ramp and along the cabin |
+
+Their windows are real openings with clear glass in them, so light comes in and you can see through: the Hawkei's, Black Hawk's, Chinook's and PC-21's. The other vehicles and aircraft still have dark painted panes.
+
+The Hawkei's bonnet also opens (`land_photo ... bonnet`): it lifts from the front on two struts, wings and lamps with it, over the engine.
+
+![The Hawkei with her bonnet up](images/hawkei-bonnet.jpg)
+
+![The PC-21 opened up](images/pc-21-open.jpg)
+
+Eight people of different builds, 158 to 186 cm booted, do each of the four. The checks hold them to: a palm that stays within 25 mm of what it holds; no leg stretched; a standing foot that does not slide; always a foot down; a head that clears the door frame; and no hand moving faster than 2.5 m/s past the head. Nobody may walk through anything (`land/touching`): lines along every limb, the trunk and the head, and round the boots and hands, are tested against every surface of the machine and its moving door, twenty times a second. The same test must notice them when the door is kept shut.
+
+Boots and hands were left out of that test at first, and a boot went through the foot of the Hawkei's door. They are in it now. `programs/touching_report.cap` also makes a separate, slower test of the body as it is drawn, every edge of it, ten times a second, and is run by hand. Both leave out soft seats under whoever sits on them, dangling hair, and a hand on what it holds; the second also leaves out the soles, which rest on things. Feet tilt to a slope, such as a ramp or a wing. Fingers do not close.
+
+### Uniforms
+
+![Getting in, in uniform](images/crew-in-uniform.jpg)
+
+They wear #1225's uniforms, which are cut to each person, hung on them, and worked out as cloth every hundredth of a second (`land/dressed`, `army/dress`): Army field dress for the Hawkei, combat dress with a helmet for the Black Hawk, working dress for the Chinook, and Air Force flying dress for the PC-21. Which order goes with which machine is our choice. There are no badges, the camouflage is that library's own and not the issued pattern, and the pilot's helmet is a plain round one. `programs/worn_report.cap` tests the clothes as drawn against the machine, by hand.
+
+Bare cloth simulation did not survive a deep climb. Trousers are pinned to the body down to mid-thigh, a flying suit to below the knee, and any point that flies off faster than 9 m/s is laid back where it belongs.
+
+### Wheels
+
+![The Black Hawk's left main wheel](images/black-hawk-wheel.jpg)
+
+Tyres on the three helicopters are the published sizes: 26x10.0-11 on the Black Hawk with a 17.5 by 6.3 inch tail wheel, and 8.50-10 on the Chinook and Apache with 5.00-4 at the Apache's tail. Goodyear's data gives 10.85 inches from axle to ground under load for the first; the others are squashed in the same proportion. Rims, brakes and legs are of the right kind and drawn by eye. The PC-21's are supposed.
+
+## Wear and dust
+
+![A Black Hawk settling onto dry ground](images/black-hawk-landing.jpg)
+
+Paint wears where it is used (`render/patina`). Edges chip to primer and then to steel; boots scrape steps, sills and floors; hands darken handles; exhaust stains the skin behind it; oil creeps down from gearboxes; rain leaves streaks. A list for each machine says where, by hand. How much is chosen by eye.
+
+Dust follows from what raises it (`land/dust`). A rotor's wind comes from momentum theory: the Black Hawk at 9,979 kg pushes air down at 13.7 m/s, and it runs out along the ground at up to about 23 m/s, well over the 5 m/s supposed to lift dry soil. The Chinook's ramp squeezes out the air beneath it as it lands; boots scuff. The clouds dim what is behind them, catch the sun and throw shadows. Where the dust goes after that is a drawing and not a flow calculation, and the grass does not bend.
+
 ## The quick renderer
 
 One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,034 triangles with her fittings: 0.12 s to build and weld, 0.53 s for the tables of light, sky and sea, 2.3 s for the picture. The tables are made once for a ship and a wind, then serve every picture.
@@ -163,7 +360,11 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Holtrop and Mennen's published example (1982) | Total resistance 1,793.4 kN against 1,793.3; every part within the paper's rounding or 0.1% |
 | Numbers, units, fleet, reports, trials (`programs/checks.cap`) | 43 pass |
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
+| Vehicles: springs, tracks, size, standing on rough ground (`programs/land_checks.cap`) | 19 pass |
 | Aircraft and helicopters: standard atmosphere, curves, measuring, the shapes as drawn, rotors (`programs/air_checks.cap`) | 52 pass, including the length, span and height of all fifteen types, three helicopters, and NASA's hovering rotor (Caradonna and Tung, 1981). A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
+| Getting in: eight people into a vehicle, two helicopters and a trainer; doors cut and hung; a loaded tyre (`programs/boarding_checks.cap`) | 295 pass |
+| Road vehicles: size, clear sight for the driver, wheels at full lock, springs, doors, the test cycle's own length, hydrogen aboard, fuel against what is printed, and that nothing beneath a bonnet stands through it (`programs/road_checks.cap`) | 92 pass. The buses' energy is printed beside the measured figure and not judged. It found door handles standing too far out, a tipper and a semi-trailer too wide, a ute too low, and a fault in how the test cycle had been entered |
+| The same vehicles in motion: fuel and batteries, speed, braking, bends, hills, trailers and drawn where the physics has them (`programs/drive_checks.cap`) | 35 pass. |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.
@@ -175,6 +376,9 @@ Only the native x86-64 route was used. The C back end was not run against it, no
 - In the quick renderer the sea is flat and bow waves are plain strips. In the reference renderer the ship's pitch and heel are set by hand, not by the waves.
 - The tracer has no test that it conserves light.
 - Aircraft: engines, propellers, cockpits and windows are of the right kind and roughly the right size, not copies. Control surfaces are drawn as lines and do not move. The wing area used is the published one; the extra chord near the body of the larger jets is drawn outside it.
+- Vehicles: their shapes between published dimensions follow a few public photographs by eye, and are simpler than the real ones. Edges are sharp but for a weld. Only the Hawkei opens, and only on the driver's side and at the bonnet.
+- Cabins, cockpits and the engine bay are generic: the right kind of thing in about the right place. The PC-21's undercarriage and step are supposed. The people wear no seat belts, gloves or headsets.
+- Road vehicles: only side doors open; bonnets, boots, tailgates, sliding and bus doors are drawn shut. Trucks and the bus stand still: only the two-axled ones are on springs, and none bends at its coupling. Tyres are not squashed where they bear weight. The road is flat. Sunlight through darkened glass is not dimmed. Indicators and lamps do not light. The shapes are plainer than real cars'.
 - Helicopters: windscreens are the right place and not the right shape; engine intakes are plain discs; the crew of the Black Hawk and Chinook are hidden by dark glass.
 - Only the F-35A and F/A-18F have been through the flight model.
 - The F-35A is drawn by eye between published dimensions. She has no undercarriage, lights or control movement, her panel lines are few and only indicative, and her pilot is a helmet and shoulders.

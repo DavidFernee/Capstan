@@ -100,6 +100,102 @@ After `make native`: `research/keel-physics/check.sh`, about four minutes. 173 c
 
 Three of these checks were changed after their first run. The cradle's allowance is now 2 mJ for each ball let go, not in all. The struck tower is judged by its fourth box coming down, not by its moving sideways. And "energy never rises" was wrong as first written: the largest rise in one step was 1.1 mJ where 1 was allowed (1.2 mJ now). Most of that was bodies being eased out of others they had sunk into, which gives back height wrongly lost; it is now counted by itself (`eased`), and what blows add is held to a ten-thousandth of the loss.
 
+### Stage 3: joints, springs, motors and stops
+
+    Joint j=w.hinge(a,b,x,y,z,ax,ay,az);  j.limits(lo,hi);  j.motor(speed,force);  j.spring(stiffness,damping,rest);
+    w.slider(...)  w.weld(...)  w.ball(...).cone(angle)  w.strut(a,b,...,stiffness,damping)
+
+`lib/joint.cap` gives the units. `joint_checks.cap` holds the checks; their tolerances were set before the first run.
+
+| | Got | Theory | Out by |
+|---|---|---|---|
+| rod on a hinge, let go from level: period | 1.936024 s | 1.936081 s | 29 millionths |
+| block on a rail at 30 degrees, 2 s | 9.806653 m | 9.806650 m | 0.3 millionths |
+| 2 kg on 200 N/m: period | 0.628273 s | 0.628319 s | 72 millionths |
+| the same, damped at a tenth of critical: logarithmic decrement | 0.631384 | 0.631484 | 158 millionths |
+| damped weight on a strut hangs at | 24.517 mm | 24.517 mm | under 1 millionth |
+| motor of 2 N m on 0.2 kg m2 for 3 s | 29.99993 rad/s | 30 rad/s | 2 millionths |
+| gyroscope going round, 10 s | 19.6134 rad | 19.6133 rad | 62 millionths of a radian |
+| quarter of a car on its springs: period | 0.807537 s | 0.807539 s | 3 millionths |
+
+![A gyroscope, and a quarter of a car with and without a damper](images/joints.jpg)
+
+Also: 9.90 N m holds up a rod that needs 9.81 and 9.72 N m does not; a rod falling on to a stop goes no further than the stop; five blocks welded out from a wall drop nought micrometres in ten seconds; two rods hinged and flung spinning keep their momentum to a millionth for 30 s; the same chain dropped twice agrees to the last bit; and the step allocates nothing.
+
+**What went wrong on the way.** At first each joint was solved by itself, in turn. A row of three or more welded blocks then shook itself to pieces, however many times round. A tree of joints is now solved whole, from its tips to its root. The damper was first applied out of step with gravity, and a damped weight hung 4% too high; it now works after every push in the first half step and before every push in the second. No tolerance was changed.
+
+**Still crude**
+
+- Joints that close a ring are not part of the tree: they are taken in turn with it, and will give a little under load.
+- A motor, a stop or a spring in the middle of a long chain feels only its own two bodies at first, and settles over the ten times round.
+- Bodies joined to each other do not touch each other.
+- Joints have no friction, play or strength: nothing breaks at a joint yet.
+- A spring swinging faster than about a fifth of the steps is not refused.
+- Every size, mass, stiffness and damping in the rig is assumed.
+
+### Stage 4: ground vehicles
+
+    Vehicle v=vehicle(w,hull);  int i=v.wheel(x,y,z,tyre(radius,width,kg),stiffness,damping,up,down,STEERS|DRIVEN|BRAKED);
+    v.engine(watts,newtons);  v.brakes(newton_metres);  v.track(first,last,kg);  v.settle();  w.load();
+    v.drive(share);  v.steer(angle);  v.brake(share);  v.skid(share);  v.act();  w.step();
+
+Each wheel is two bodies on stage 3's joints: a hub on a spring and damper, and a wheel that turns on it. The tyre is the brush model (Fromm; Pacejka, *Tyre and Vehicle Dynamics*, chapter 3), one curve for pulling, braking and cornering together. `VEHICLES.md` has the interface for drawing.
+
+| `vehicle_checks.cap`, a made-up truck of 1,760 kg | Got | By hand | Out by |
+|---|---|---|---|
+| load on the front axle | 9.7535 kN | 9.7506 kN | 0.03% |
+| tyre dragged at a slip of 3 in 100 | 2.16014 kN | 2.16016 kN | 0.001% |
+| coasting from 20 m/s slows by | 0.114374 m/s2 | 0.114385 m/s2 | 0.01% |
+| pulled by 4,000 N gains | 2.0941 m/s2 | 2.0947 m/s2 | 0.03% |
+| and throws on to the back axle | 1.1619 kN | 1.1625 kN | 0.05% |
+| wheels locked from 20 m/s stops in | 25.38 m | 25.35 m | 0.13% |
+| top speed on 40 kW | 37.43 m/s | 37.48 m/s | 0.14% |
+| steered 0.2 at a crawl, turns about a point | 13.823 m away | 13.813 m | 0.07% |
+| steering needed for the turn it made at 20 m/s | 0.01987 | 0.02 given | 0.65% |
+| locked on a hill of 45 degrees slides at | 1.3893 m/s2 | 1.3869 m/s2 | 0.17% |
+| tracked vehicle, 10,140 kg, pulled by 20 kN gains | 1.55505 m/s2 | 1.55547 m/s2 | 0.03% |
+
+Also: braked on a hill of one in five for 20 s it creeps 13 micrometres; one track against the other turns it on the spot, slower than it would without slipping; a tracked vehicle climbs a step 450 mm high by its nose; the same drive over rough country repeats to the last bit; and stepping allocates nothing.
+
+![A tyre pressed on rough ground, and a tracked vehicle over it](images/vehicles.jpg)
+
+**What the first runs found.** In the engine: dampers acted before the next joint had handed on its load, so the truck stood 12 mm low; pull was reckoned at the tyre's unloaded radius, 2.8% too much; and with tracks running opposite ways their mean speed was nought, so power had no limit. In the checks: two sums were too simple, one leaving out the tyre's own curve and one the weight that the leaning hull carries back; and on rough ground the truck had been given too little throttle to climb out of a hollow. The sums were corrected by hand calculation, given in the program, and no tolerance was changed.
+
+David then saw that the tracks were wrong: they sank into the ground, flared at the front and gaped where they bent. The track now has a raised wheel at each end, in the physics as well as the picture, and is drawn as links hinged end to end round the tightest loop the wheels allow, resting on the ground.
+
+He then asked that the tyre change shape and that nothing be drawn under the ground. A tyre is now drawn flattened on to the ground where the physics presses it, its walls bulging by six tenths of the squeeze (assumed), at its true size: 17 mm under 6.5 kN. A track now feels the ground across its whole width and not only along its middle, each end of each hinge is lifted to the ground by itself, and a steel track gives a third as much as it did. `drawn_checks.cap` drives both vehicles over rough country and looks at 18 million places on the picture's triangles: the deepest under the ground is 1.8 mm for the truck and nought for the tracks (2 mm allowed, set before the first run). It also found that the tracks had been drawn four times too wide.
+
+**Still crude**
+
+- **Every tyre, spring and ground figure is assumed.** Nothing has been compared with a real vehicle.
+- Ground is hard: nothing sinks, so sand and mud are only low friction.
+- The tyre's self-centring and its wear are left out, and grip does not fall away once it slides, as real rubber's does.
+- Wheels touch only the ground: they pass through loose bodies. The hull does touch them.
+- The engine is a power and a greatest pull, with no gears; every driven wheel gets the same, as through open differentials.
+- A track is felt only where a wheel presses it: between wheels it bears nothing, so it does not bridge a narrow ditch as a real one does. It cannot be thrown, and its tension and the weight of its links are left out.
+- Run at 480 steps a second or more. The truck takes 0.9 ms a step on one core, so less than half of real time; a dozen at once would not keep up.
+- The two vehicles are invented, and drawn plainly.
+
+### The Abrams on this engine
+
+`lib/tank.cap` stands the M1A2 Abrams of the digital twin programme (#1228) on these springs and tracks. Its outward shape, its wheels and, for the photographs, its ground are the twin's, read and not changed. The twin's Abrams ran at one steady speed on springs that did not move; this one drives, brakes and turns on her tracks.
+
+![The Abrams on rough ground](images/abrams.jpg)
+
+| `abrams_checks.cap` | Got | Should be |
+|---|---|---|
+| her road wheels bear, standing | 657.04 kN | 657.05 kN, 67 tonnes |
+| she stands, against the height she is drawn at | within 1 mm | 0 |
+| what holds her up over rough country, six seconds, less her own rise and fall | 657,050 N | 657,069 N |
+| flat out on the level after a minute | 66.6 km/h | 67 km/h, published, to which the driver holds her |
+| deepest anything is drawn under rough ground, in 8.7 million places | 0.0 mm | 0 (2 mm allowed) |
+
+Published: size, weight, power and top speed (`research/keel-twin/SOURCES.md`). **Assumed: everything else**, including where her weight lies, her springs and dampers, what her wheels and tracks weigh, how much of the power reaches the tracks, and her grip; `lib/tank.cap` lists them. She is held to her published speed, not found to reach it. As `research/keel-twin/SCOPE.md` has it, this is how she moves and nothing more: no armour, weapon, sensor or performance in a fight.
+
+**What the film showed that the checks had not:** her tracks bore 59 tonnes on the average and she would not pass 16 km/h. The square block that stood for her hull had a nose she has not got, and it dragged. She now has a bow that slopes and a stern that overhangs, and the check above adds up every push on her. She still touches the sharper crests with her belly, which bears 4 of the 67 tonnes and holds her to about 20 km/h of the 25 asked: on ground this rough, with the supposed springs, that is what the sums give. A check that she should keep 21 was a guess of mine and was taken out.
+
+**Still crude:** her turret does not turn, her skirts do not swing, and the track throws up no dust. In the film the ground is a plain surface; the photographs use the twin's own, on which she really stands, but she is still in them.
+
 ### Damage to a planked ship
 
 `lib/timber.cap` holds how a plank bends, scores, dents and breaks. `lib/siding.cap` puts it on one side of #1219's Enterprize and works out the loads as she touches a pile or a rock. `lib/scarred.cap` draws the marks, and only that file knows about drawing.
@@ -264,7 +360,7 @@ It is not a cloth solver: a dent takes no account of stretch, and the cloth's sp
 - A drum is truly round on a slope but has sixteen sides against anything else.
 - Two bodies that share a pin do not touch, nor does the ground touch what is pinned to it.
 - Friction at a bounce is worked out for one instant; real rubber grips and springs back.
-- Pins have no friction, limits or motors. Those are stage 3.
+- Pins have no friction, limits or motors: use a ball joint or a hinge for those.
 - No air.
 - A drum standing on its end rests on eight points, not a circle.
 - Friction belongs to a body or a slope, not to a pair of materials.
@@ -275,4 +371,4 @@ It is not a cloth solver: a dent takes no account of stretch, and the cloth's sp
 
 ## Pictures
 
-`research/keel-physics/pictures.sh` draws 1,018 numbered PNG frames and five stills, in about an hour on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.
+`research/keel-physics/pictures.sh` draws 2,188 numbered PNG frames and seven stills, in about three hours on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.

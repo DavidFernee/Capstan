@@ -62,7 +62,7 @@ export void transom_planks(Soup s,Hull h,int low,int rgb){
         }
     }
 }
-// The deck: planks 130 mm wide laid straight fore and aft and nibbed into a covering board that follows the side.
+// The deck: planks 130 mm wide laid straight fore and aft and running out under a covering board that follows the side, whose inner edge is all that is seen of where they stop.
 P3 deck_at(Hull h,int x,int z,int up){int t=t_of_x(h,x);P3 p=hull_at(h,1024,t,1,0);int w=m_max(p.z,1);int f=m_clamp(m_abs(z)*1024/w,0,1024);return p3(x,p.y+60-60*f/1024*f/1024+up,z);}
 // How far the round of a counter runs aft at z, for half its breadth.
 int round_to(int half,int z){int k=m_clamp(z*1024/half,-1024,1024);return (ROUND_STERN-190)*m_isqrt(1048576-k*k)/1024;}
@@ -72,10 +72,10 @@ export void deck_planks(Soup s,Hull h){
         int z0=k*wide;int z1=z0+wide;int outer=m_max(m_abs(z0),m_abs(z1));int at_=x0;int n=0;
         while(at_<x1){
             int to=at_+4300+dice(k+60,n)*1500/1023;if(n==0){to=at_+900+((k+half_)*3%5)*900;}if(to>x1-900){to=x1;}
-            int tint=shade_by(h.paint_deck,84+dice(k*19+900,n)*30/1023);int g=group(s);int steps=m_max((to-at_)/step,1);int first=dice(k+9,n)*8;
+            int tint=shade_by(h.paint_deck,84+dice(k*19+900,n)*30/1023);int g=group(s);int fine_=step;if(n==0||to>x1-1500){fine_=130;}int steps=m_max((to-at_)/fine_,1);int first=dice(k+9,n)*8;
             for(int i=0;i<steps;i+=1){
                 int a=at_+(to-at_)*i/steps;int b=at_+(to-at_)*(i+1)/steps;
-                if(hull_at(h,1024,t_of_x(h,a),1,0).z-board<outer||hull_at(h,1024,t_of_x(h,b),1,0).z-board<outer){continue;}
+                if(hull_at(h,1024,t_of_x(h,a),1,0).z-100<outer||hull_at(h,1024,t_of_x(h,b),1,0).z-100<outer){continue;}
                 int e=9;int u0=first+a/10+900;int u1=first+b/10+900;if(i==0){a+=3;}
                 plank_piece(s,g,tint,deck_at(h,b,z0+1,-7),deck_at(h,a,z0+1,-7),deck_at(h,a,z1-1,-7),deck_at(h,b,z1-1,-7),deck_at(h,b,z0+e,0),deck_at(h,a,z0+e,0),deck_at(h,a,z1-e,0),deck_at(h,b,z1-e,0),u1,u0);
             }

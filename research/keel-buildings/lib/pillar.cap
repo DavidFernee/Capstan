@@ -1,0 +1,108 @@
+// Keel buildings: pillar. A post of reinforced concrete, square or round, and what a vehicle leaves on it: paint, crushed and broken edges, cracks, cover burst off, steel laid bare.
+//
+//   Pillar p=pillar(150,150,3200,false);                   half its breadth each way and its height, mm; true if it is round. Before it is struck: p.mpa  p.cover  p.pitch ... for another make of pillar
+//   p.presses(newtons,to_x,to_z,low,high,slid,micros);     each step that something presses it: which way, 1/1024; between what heights, mm; how far metal slid on it in the step, mm; how long the step is
+//   p.paint(rgb);  p.settles();                            whose paint; and what that has done, now and then or once it is over. Damage only grows
+//   p.state                                                WHOLE, SCUFFED, CHIPPED, CRACKED, BURST (cover off, steel in sight) or GIVES
+//   p.at(s,row)  p.fresh(s,row)  p.hue(s,row)              for a picture: the surface, s mm round it and ROW mm high for each row; broken there; how much paint, 0 to 100. draw/pillar_seen.cap draws it
+//   p.cracks  p.flakes                                     lines on that surface with a width; and every bit that has come off
+//
+// Everything here is in whole millimetres, newtons and MPa. The pillar never moves: at GIVES the real one would have gone over or been cut through, and whoever strikes it should be told so.
+//
+// WHERE THE STRENGTHS COME FROM. Shear: concrete 0.17 root(f) b d and links Av fy d/s, the American code ACI 318-19 (22.5); a blow nearer the foot than twice its depth is held better, by 2d/a (Eurocode 2, 6.2.2),
+// here at most twice; everything 1.3 times stronger because it is quick (Collapse of Reinforced Concrete Column by Vehicle Impact, 2026, takes about 1.3). First crack in bending: 0.62 root(f) (ACI 318-19, 19.2.3).
+// An edge pushed outward breaks off as concrete does before an anchor, 3.7 root(f) c^1.5 for each (ACI 318-19, 17.7.2); that is a safe figure for cracked concrete, so the usual one is 3.7 x 1.4 / 0.75.
+// GUESSES. A car's front folded round a square post presses a quarter of its force on each edge that faces it, and drags it outward by friction, 0.55. A push is felt as its mean over 5 thousandths of a second.
+// How rough a break is, the shapes of the bits, and how wide a crack stands open are for the look of it.
+export const int WHOLE=0;export const int SCUFFED=1;export const int CHIPPED=2;export const int CRACKED=3;export const int BURST=4;export const int GIVES=5;
+export const int ROW=8;
+const int ARRIS=14;                               // mm taken off a new pillar's edges by the mould
+export struct Crack { List<int> s;List<int> y;int wide;int seed; }                                                // hundredths of a mm
+export struct Flake { int x;int y;int z;int along;int across;int thick;int out_x;int out_z;int grams;bool told; }         // its middle, mm; its halves, mm; which way it goes, 1/1024
+export int pillar_root(int n){if(n<=0){return 0;}int x=n;int y=(x+1)/2;while(y<x){x=y;y=(x+n/x)/2;}return x;}
+int least_(int a,int b){if(a<b){return a;}return b;}int most_(int a,int b){if(a>b){return a;}return b;}int size_(int a){if(a<0){return -a;}return a;}int within_(int a,int b,int c){return most_(b,least_(a,c));}
+int hash_(int a,int b,int c){int h=(a*73856093)^(b*19349663)^(c*83492791);h=(h^(h>>13))&0xFFFFFFFF;h=(h*1274126177)&0xFFFFFFFF;return ((h^(h>>16))>>4)&1023;}
+// Smooth chance, 0 to 1023, over cells of a given size.
+int cloud_(int x,int y,int cell,int seed){x+=1<<24;y+=1<<24;int i=x/cell;int j=y/cell;int u=(x%cell)*1024/cell;int v=(y%cell)*1024/cell;u=u*u/1024*(3072-2*u)/1024;v=v*v/1024*(3072-2*v)/1024;
+    int a=hash_(i,j,seed)*(1024-u)+hash_(i+1,j,seed)*u;int b=hash_(i,j+1,seed)*(1024-u)+hash_(i+1,j+1,seed)*u;return (a/1024*(1024-v)+b/1024*v)/1024;}
+export struct Spot { int x;int y;int z; }
+export struct Pillar { int hx;int hz;int tall;bool round;int mpa;int cover;int tie;int pitch;int bar;int bars;int yield;      // bars: how many along each face, the corners among them; links tie mm thick every pitch mm
+    int state;int mean;int most;int to_x;int to_z;int low;int high;int slid;int colour;int seed;int rows;int about;
+    List<int> chips;List<int> deep;int cols;List<Crack> cracks;List<Flake> flakes;int lost;int shed_;      // chips: for each edge and row, how far along both its faces it is cut off; deep: for each place, how far in, mm; lost: mm3
+    void paint(int rgb){self.colour=rgb;}
+    // The breadth and depth that hold, seen the way it is pushed.
+    int broad(){if(self.round){return self.hx*18/10;}return 2*most_(size_(self.to_z)*self.hx,size_(self.to_x)*self.hz)/1024;}
+    int depth_(){int d=2*self.hx;if(size_(self.to_z)>size_(self.to_x)){d=2*self.hz;}if(self.round){return d*8/10;}return d-self.cover-self.tie-self.bar/2;}
+    int root_f(){return pillar_root(self.mpa*10000);}                                                       // hundredths
+    // Newtons that crack it aslant, and that cut it through, pushed at that height.
+    int cracks_at(int y){int d=self.depth_();return self.nearer(17*self.root_f()/100*self.broad()/100*d,y)*13/10;}
+    int cut_at(int y){int d=self.depth_();int links=2*(self.tie*self.tie*785/1000)*self.yield*d/self.pitch;return self.nearer(17*self.root_f()/100*self.broad()/100*d+links,y)*13/10;}
+    int nearer(int n,int y){return n*within_(2*self.depth_()*100/most_(y,1),100,200)/100;}
+    // Newton millimetres at its foot that crack it across, and that stretch its steel.
+    int splits_at(){int h=2*self.hx;if(size_(self.to_z)>size_(self.to_x)){h=2*self.hz;}int k=6;if(self.round){k=10;}return 62*self.root_f()/100*self.broad()/100*h/k*h;}
+    int stretches_at(){int n=self.bars;if(self.round){n=most_(self.bars*4/3,2);}return n*(self.bar*self.bar*785/1000)*self.yield*(self.depth_()*9/10)/10*13;}
+    void presses(int newtons,int to_x,int to_z,int low,int high,int slid,int micros){if(newtons<=0){return;}self.mean+=(newtons-self.mean)*least_(micros,5000)/5000;self.slid+=slid;
+        if(self.state==WHOLE&&newtons>2000){self.state=SCUFFED;}if(self.low>self.high){self.low=low;self.high=high;}self.low=least_(self.low,low);self.high=most_(self.high,high);if(self.mean>self.most){self.most=self.mean;self.to_x=to_x;self.to_z=to_z;}}
+    // How far in from an edge a push outward on it breaks it off.
+    int breaks(int newtons,int tall){int c=0;while(c<400){int n=c+2;int hold=69*self.root_f()/10*n/100*pillar_root(n*100)/10*(3*n+tall)/(3*n);if(hold>newtons){return c;}c=n;}return c;}
+    // Where a place s mm round it is: which face, how far along it, and which way is in.
+    int face_of(int s){s=(s%self.about+self.about)%self.about;int k=0;int l=2*self.hx;while(k<3&&s>=l){s-=l;k+=1;if(k%2==1){l=2*self.hz;}else{l=2*self.hx;}}self.shed_=s;return k;}
+    int length_(int k){if(k%2==0){return 2*self.hx;}return 2*self.hz;}
+    int chip(int k,int j){return self.chips[(k%4)*self.rows+within_(j,0,self.rows-1)];}
+    int sunk(int s,int j){if(j<0||j>=self.rows){return 0;}int i=((s%self.about+self.about)%self.about)/ROW;return self.deep[least_(i,self.cols-1)*self.rows+j];}
+    Spot at(int s,int j){int y=least_(j*ROW,self.tall);int v=self.sunk(s,j);
+        if(self.round){int a=((s%self.about+self.about)%self.about)*65536/self.about;int r=self.hx-v;return new Spot{x:r*turn_x_(a)/16384,y:y,z:r*turn_x_(a-16384)/16384};}
+        int k=self.face_of(s);int t=self.shed_;int l=self.length_(k);int u=t;int e=k;int sign=1;if(t>l/2){u=l-t;e=k+1;sign=-1;}int c=self.chip(e,j);if(u+v<c){int m=(c-u-v+1)/2;t+=sign*m;v+=m;}
+        if(k==0){return new Spot{x:t-self.hx,y:y,z:v-self.hz};}if(k==1){return new Spot{x:self.hx-v,y:y,z:t-self.hz};}if(k==2){return new Spot{x:self.hx-t,y:y,z:self.hz-v};}return new Spot{x:v-self.hx,y:y,z:self.hz-t};}
+    bool fresh(int s,int j){if(self.sunk(s,j)>1){return true;}if(self.round||j>=self.rows){return false;}int k=self.face_of(s);int t=self.shed_;int l=self.length_(k);int e=k;if(t>l/2){t=l-t;e=k+1;}int c=self.chip(e,j);return c>ARRIS+2&&t<c;}
+    // Which way is out of the face there, against the way it is pushed: 1024 faces it squarely.
+    int faces(int s){if(self.round){int a=((s%self.about+self.about)%self.about)*65536/self.about;return -(turn_x_(a)*self.to_x+turn_x_(a-16384)*self.to_z)/16384;}int k=self.face_of(s);if(k==0){return self.to_z;}if(k==1){return -self.to_x;}if(k==2){return -self.to_z;}return self.to_x;}
+    int hue(int s,int j){if(self.state==WHOLE){return 0;}int y=j*ROW;int f=self.faces(s);int m=0;if(y>=self.low-60&&y<=self.high+40){m=100;}else if(y>self.high&&y<self.high+260){m=22;}else{return 0;}
+        if(f<-200){return 0;}if(f<500){int near=0;if(!self.round){int k=self.face_of(s);int t=self.shed_;int l=self.length_(k);int e=k;if(t>l/2){t=l-t;e=k+1;}near=most_(0,1024-t*1024/most_(self.slid/2+20,1));if(self.edge_share(e)==0){near=0;}}else{near=most_(0,(f+200)*1024/700);}m=m*near/1024;}
+        // It is wiped on in streaks along the way that the metal slid, on what stands proud.
+        int streak=cloud_(s,y*6,150,5)*6/10+cloud_(s,y*3,40,7)*4/10;int need=1024-least_(self.slid*4+self.most/600,610);if(streak<need){return 0;}return m*within_((streak-need)*4/10,20,90)/100;}
+    // How much of the force an edge takes: a quarter if it is one of two that face it, nine tenths if it is struck cornerwise.
+    int edge_share(int e){e=e%4;int x=-1;int z=-1;if(e==1||e==2){x=1;}if(e>=2){z=1;}int c=-(x*self.to_x+z*self.to_z)*1000/1448;if(c<150){return 0;}if(c<724){return 250*c/724;}return least_(250+(c-724)*650/300,900);}
+    void flake(int x,int y,int z,int along,int across,int thick,int ox,int oz,int cubic){self.flakes.push(new Flake{x:x,y:y,z:z,along:most_(along,3),across:most_(across,3),thick:most_(thick,2),out_x:ox,out_z:oz,grams:cubic*24/10000,told:false});}
+    // What came off here, in bits: a few of some size, and grit.
+    void bits(int cubic,Spot q,int along,int across,int thick,int ox,int oz){self.lost+=cubic;if(cubic<200){return;}int n=self.flakes.len();int big=cubic*6/10;self.flake(q.x,q.y,q.z,along*8/10,across*8/10,thick*8/10,ox,oz,big);int left=cubic-big;
+        for(int i=0;i<4&&left>300;i+=1){int c=left/2;int r=1;while(r*r*r*8<c){r+=1;}self.flake(q.x+hash_(n,i,1)%(2*along+1)-along,q.y+hash_(n,i,2)%(2*along+1)-along,q.z+hash_(n,i,3)%(2*across+1)-across,r*(700+hash_(n,i,4))/900,r,r*7/10,ox+hash_(n,i,5)-512,oz+hash_(n,i,6)-512,c);left-=c;}}
+    void settles(){if(self.state==WHOLE||self.most==0){return;}int f=self.most;int mid=(self.low+self.high)/2;int band=self.high-self.low;
+        // Its edges: crushed where the metal bears, and broken off by the drag outward.
+        if(!self.round){for(int e=0;e<4;e+=1){int n=f/1000*self.edge_share(e);if(n<=0){continue;}int crush=n*14/10/most_(band*2*self.mpa,1);int c=most_(self.breaks(n*55/100,band),crush);
+            int far=2*(self.cover+self.tie)+self.bar/2;c=least_(c,far);if(c<=ARRIS){continue;}if(self.state<CHIPPED){self.state=CHIPPED;}
+            int run=0;int start=0;for(int j=0;j<=self.rows;j+=1){int gone=0;if(j<self.rows){int y=j*ROW;int off=most_(most_(self.low-y,y-self.high),0);int reach=c*(16+hash_(e,y/90,self.seed)/64)/16;int here=0;if(off<reach){here=c*pillar_root((1024-off*1024/reach)*1024)/1024;}
+                    here=here*(700+cloud_(e*977,y,55,self.seed)*5/10)/1000+cloud_(e*511,y,17,self.seed)*here/9000;here=least_(here,far);int was=self.chips[e*self.rows+j];if(here>was+3){gone=(here*here-was*was)/2*ROW;self.chips[e*self.rows+j]=here;}}
+                // A length of it comes away together: one and a half to three times as long as it is deep.
+                if(gone>0){if(run==0){start=j;}run+=gone;}if(run>0&&(gone==0||(j-start)*ROW>c*(15+hash_(e,start,9)/70)/10)){int h=(start+j)/2;int x=-1;int z=-1;if(e==1||e==2){x=1;}if(e>=2){z=1;}int d=self.chips[e*self.rows+least_(h,self.rows-1)];
+                    self.bits(run,new Spot{x:x*(self.hx-d/4),y:h*ROW,z:z*(self.hz-d/4)},most_((j-start)*ROW/2,4),d*6/10,d/4,x*724-self.to_x/2,z*724-self.to_z/2);run=0;}}}}
+        int slant=self.cracks_at(mid);int cut=self.cut_at(mid);int foot=f/1000*mid;int splits=self.splits_at()/1000;int stretch=self.stretches_at()/1000;self.cracks=new List<Crack>();
+        // Across the struck side near its foot, one at every link, as high as the bending there would crack it.
+        if(foot>splits){int up=mid-splits*mid/foot;int wide=10+20*(foot-splits)/most_(stretch-splits,1);if(foot>stretch){wide=30+(foot-stretch)*200/stretch;}for(int y=self.pitch/3;y<up;y+=self.pitch){self.across(y,wide*(up-y)/up+6);}if(self.state<CRACKED){self.state=CRACKED;}}
+        // Aslant, from where it was struck down to the far side of its foot.
+        if(f>slant){if(self.state<CRACKED){self.state=CRACKED;}int wide=10+40*(f-slant)/most_(cut-slant,1);if(f>cut){wide=60+(f-cut)*2000/cut;}wide=least_(wide,900);self.aslant(0,wide);if(f>(slant+cut)/2){self.aslant(1,wide/3);self.aslant(-1,wide/4);}}
+        // Past what the links hold it opens along that crack, and its cover bursts off beside it.
+        if(f>cut*9/10){int reach=least_((f-cut*9/10)*300/cut,150);if(reach>12){this_bursts_(self,reach);if(self.state<BURST){self.state=BURST;}}}
+        if(f>cut*13/10){self.state=GIVES;}}
+    // How high the main crack is there: where it was struck in front, near the foot behind.
+    int slant_at(int s){int high=self.low;int low=most_(self.low-2*self.depth_(),40);if(low>=high){low=high/3;}return low+(high-low)*(self.lean(s)+1024)/2048;}
+    // Cracks along it, and beside it.
+    void aslant(int which,int wide){int n=self.about/14;Crack c=new Crack{s:new List<int>(),y:new List<int>(),wide:wide,seed:which+7};int l=self.about;
+        for(int i=0;i<=n;i+=1){int s=i*l/n;int f=self.lean(s);int y=self.slant_at(s)+which*95+(cloud_(s,which*999+500,60,31)-512)*50/512+(hash_(i,which+5,77)-512)*7/512;
+            if(which!=0&&(f>700||f< -700)){if(c.s.len()>2){self.cracks.push(c);}c=new Crack{s:new List<int>(),y:new List<int>(),wide:wide,seed:which+7};continue;}c.s.push(s);c.y.push(within_(y,4,self.tall-4));}if(c.s.len()>2){self.cracks.push(c);}}
+    // 1024 in front to -1024 behind, evenly along the sides between.
+    int lean(int s){if(self.round){return self.faces(s);}Spot q=self.flat(s);int far=size_(self.to_x)*self.hx+size_(self.to_z)*self.hz;return within_(-(q.x*self.to_x+q.z*self.to_z)*1024/most_(far,1),-1024,1024);}
+    Spot flat(int s){int k=self.face_of(s);int t=self.shed_;if(k==0){return new Spot{x:t-self.hx,y:0,z:-self.hz};}if(k==1){return new Spot{x:self.hx,y:0,z:t-self.hz};}if(k==2){return new Spot{x:self.hx-t,y:0,z:self.hz};}return new Spot{x:-self.hx,y:0,z:self.hz-t};}
+    void across(int y,int wide){int n=self.about/14;Crack c=new Crack{s:new List<int>(),y:new List<int>(),wide:wide,seed:y};for(int i=0;i<=2*n;i+=1){int s=i*self.about/n;int f=self.lean(s);if(f< -100+hash_(y,3,3)/4){if(c.s.len()>4){self.cracks.push(c);}c=new Crack{s:new List<int>(),y:new List<int>(),wide:wide,seed:y};if(i>n){break;}continue;}
+            if(i>n&&c.s.len()==0){break;}c.s.push(s);c.y.push(most_(y-(1024-f)*self.hx/2600+(cloud_(s%self.about,y,70,y)-512)*30/512+(hash_(i%n,y,78)-512)*5/512,3));}}
+    int gone_(int s,int j,int reach){int y=j*ROW;int o=size_(y-self.slant_at(s));int edge=reach*(300+cloud_(s,y,80,self.seed+3)*14/10)/1000;if(self.lean(s)>700){edge=edge/2;}if(o>=edge){return 0;}int c=self.cover+self.tie/2;return least_(c*3*(edge-o)/most_(edge,1),c)*(850+cloud_(s,y,30,self.seed+4)*3/10)/1000;}
+}
+void this_bursts_(Pillar p,int reach){int size=70;List<int> sum=new List<int>((p.about/size+1)*(p.rows*ROW/size+1),0);int wide=p.about/size+1;for(int i=0;i<p.cols;i+=1){for(int j=0;j<p.rows;j+=1){int s=i*ROW+ROW/2;int d=p.gone_(s,j,reach);int was=p.deep[i*p.rows+j];if(d>was+2){p.deep[i*p.rows+j]=d;int k=s/size+j*ROW/size*wide;sum[k]=sum[k]+(d-was)*ROW*ROW;}}}
+    for(int k=0;k<sum.len();k+=1){int c=sum[k];if(c==0){continue;}int s=k%wide*size+size/2;int j=(k/wide*size+size/2)/ROW;Spot q=p.at(s,j);int l=most_(pillar_root(q.x*q.x+q.z*q.z),1);p.bits(c,q,size/2,size/2,most_(c/size/size/2,3),q.x*1024/l,q.z*1024/l);}}
+// Cosine, 16384, of 65536 to the turn.
+int turn_x_(int a){a=((a%65536)+65536)%65536;if(a>32768){a=65536-a;}int s=1;if(a>16384){a=32768-a;s=-1;}int x=a*25736/16384;int q=x*x/16384;int r=16384-q/2+q*q/16384/24-q*q/16384*q/16384/720;return s*most_(r,0);}
+// 32 MPa, 40 mm of cover, 20 mm bars, three to a face, and 10 mm links every 150: an ordinary pillar in a car park. A GUESS at which one was hit.
+export Pillar pillar(int hx,int hz,int tall,bool round){int about=4*(hx+hz);if(round){about=hx*6283/1000;}about=about/ROW*ROW;if(!round){about=4*(hx+hz);}int rows=least_(tall,1600)/ROW+1;int cols=(about+ROW-1)/ROW;
+    return new Pillar{hx:hx,hz:hz,tall:tall,round:round,mpa:32,cover:40,tie:10,pitch:150,bar:20,bars:3,yield:500,state:WHOLE,mean:0,most:0,to_x:1024,to_z:0,low:1,high:0,slid:0,colour:0x888888,seed:hx*7+hz,rows:rows,about:about,chips:new List<int>(4*rows,ARRIS),deep:new List<int>(cols*rows,0),cols:cols,cracks:new List<Crack>(),flakes:new List<Flake>(),lost:0,shed_:0};}
+// The most that something of a given weight pushes with, if it is hard and the pillar is what gives: up to what cracks or cuts it.
+export int hard_blow(int kg,int mm_s,int newtons_mm){return pillar_root(newtons_mm*1000*kg)*mm_s/1000;}

@@ -1,0 +1,72 @@
+// Keel buildings: houses. Whole buildings from lib/building.cap, for a game to put on its map.
+//
+//   Building b=house(w,TIN_SHED,x,z,foot,half_x,half_z,turn,tall);          its middle, the height of the ground, half its breadth and depth, how it is turned (radians), how high its walls are; the engine's numbers
+//   Building b=house_on(w,TIN_SHED,corners,foot,tall);                     from a map: x z x z ... round its outline, three corners or more, any shape; a flat roof
+//   TIN_SHED     corrugated steel on a light steel frame          TIMBER_HOUSE   boards on timber posts, windows, a tiled roof
+//   BRICK_HOUSE  one skin of brick, windows, a tiled roof         CONCRETE_HALL  150 mm concrete panels stood up, a steel roof
+//   GLASS_HOUSE  6 mm glass on a light steel frame
+//
+// Some 25 to 50 pieces each, however big: a bigger building has bigger bays. Sizes of bays, posts and roofs are what is usual (GUESSES), not any real building's.
+export const int TIN_SHED=0;export const int TIMBER_HOUSE=1;export const int BRICK_HOUSE=2;export const int CONCRETE_HALL=3;export const int GLASS_HOUSE=4;
+export const int HOUSES=5;const int QUARTER=105414357;             // a quarter turn, radians, the engine's numbers
+export string house_name(int kind){if(kind==0){return "tin shed";}if(kind==1){return "timber house";}if(kind==2){return "brick house";}if(kind==3){return "concrete hall";}return "glasshouse";}
+struct Builder { Building b;Make wall;Make post;Make roof;Make glass;bool framed;int kind;int foot;int tall;List<int> bay;List<int> of;List<int> lo;List<int> hi;List<int> ex;List<int> ez; }        // wall pieces: which bay, from what height to what; and where each bay begins
+Builder builder(World w,int kind,int foot,int tall,int broad){
+    int size=q_clamp(f_to_q(broad)/8,Q_ONE,q_int(6));Make wall=sheet_steel(qn(42,100));Make post=steel_post(size);Make roof=sheet_steel(qn(42,100));bool framed=true;int spares=26;
+    if(kind==TIMBER_HOUSE){wall=boards(q_int(19));post=timber_post(q_clamp(size*90,q_int(90),q_int(290)));roof=roof_tiles();spares=36;}if(kind==BRICK_HOUSE){wall=brickwork(q_int(110));post=timber_post(q_clamp(size*90,q_int(90),q_int(290)));roof=roof_tiles();framed=false;spares=44;}
+    if(kind==CONCRETE_HALL){wall=concrete_wall(q_int(150));framed=false;spares=40;}if(kind==GLASS_HOUSE){wall=window_glass(q_int(6));roof=tough_glass(q_int(6));spares=20;}
+    return new Builder{b:building(w,spares),wall:wall,post:post,roof:roof,glass:window_glass(q_int(6)),framed:framed,kind:kind,foot:foot,tall:tall,bay:new List<int>(),of:new List<int>(),lo:new List<int>(),hi:new List<int>(),ex:new List<int>(),ez:new List<int>()};}
+// One bay of wall between two places on the ground; p and q are the posts there, if it has posts. A window leaves wall under and over it.
+void bay_(Builder k,int x,int z,int x2,int z2,int p,int q,bool window){
+    Building b=k.b;int n=k.ex.len();k.ex.push(x);k.ez.push(z);int l=f_most(f_length(x2-x,0,z2-z),si(1,10));int ux=f_div(x2-x,l);int uz=f_div(z2-z,l);int rows=1;if(window){rows=3;}
+    for(int r=0;r<rows;r+=1){int lo=0;int hi=k.tall;Make m=k.wall;if(window){if(r==0){hi=k.tall*35/100;}else if(r==1){lo=k.tall*35/100;hi=k.tall*82/100;m=k.glass;}else{lo=k.tall*82/100;}}
+        int gap=si(1,100);int i=b.panel(m,(x+x2)/2,k.foot+gap+(lo+hi)/2,(z+z2)/2,ux,0,uz,0,F_ONE,0,l/2,(hi-lo)/2);k.of.push(i);k.bay.push(n);k.lo.push(lo);k.hi.push(hi);
+        if(k.framed){for(int c=0;c<4;c+=1){int s=p;int cx=x;int cz=z;if(c%2==1){s=q;cx=x2;cz=z2;}int cy=lo+(hi-lo)/8;if(c>=2){cy=hi-(hi-lo)/8;}b.tie(i,s,cx,k.foot+gap+cy,cz,true);}}
+        else if(r==0){b.foot(i,x+(x2-x)/8,k.foot+gap,z+(z2-z)/8);b.foot(i,x2-(x2-x)/8,k.foot+gap,z2-(z2-z)/8);}
+        else if(r==1){int under=k.of[k.of.len()-2];b.tie(i,under,x+(x2-x)/8,k.foot+gap+lo,z+(z2-z)/8,true);b.tie(i,under,x2-(x2-x)/8,k.foot+gap+lo,z2-(z2-z)/8,true);}}}
+// Walls without posts hold on to one another at their edges: the last bay to the first as well.
+void bonds(Builder k){int bays=k.ex.len();for(int i=0;i<k.of.len();i+=1){for(int j=0;j<k.of.len();j+=1){if(i==j||k.bay[j]!=(k.bay[i]+1)%bays||k.b.pieces[k.of[i]].make.id==GLASS||k.b.pieces[k.of[j]].make.id==GLASS){continue;}int lo=f_most(k.lo[i],k.lo[j]);int hi=f_least(k.hi[i],k.hi[j]);if(hi<=lo){continue;}
+        int pull=q_mul(k.wall.seam,f_to_q(hi-lo));bool props=k.lo[i]>0;int a=k.of[i];int c=k.of[j];if(!props&&k.lo[j]>0){props=true;a=k.of[j];c=k.of[i];}k.b.join(a,c,k.ex[k.bay[j]],k.foot+(lo+hi)/2,k.ez[k.bay[j]],pull,k.wall.gives,0,0,props);}}}
+// The wall piece whose top is nearest to a place.
+int under_(Builder k,int x,int z){int best=k.of[0];int least=1<<50;for(int i=0;i<k.of.len();i+=1){if(k.hi[i]<k.tall){continue;}Rigid b=k.b.piece(k.of[i]);int d=f_length(b.x()-x,0,b.z()-z);if(d<least){least=d;best=k.of[i];}}return best;}
+int bays_for(int long_,int least,int most){int n=long_/si(3,1);if(n<least){return least;}if(n>most){return most;}return n;}
+
+export Building house(World w,int kind,int x,int z,int foot,int half_x,int half_z,int turn,int tall){
+    // Its ridge runs along its longer way.
+    if(half_x<half_z){int c=half_x;half_x=half_z;half_z=c;turn+=QUARTER;}int c=q_to_f(q_cos(f_to_q(turn)));int s=-q_to_f(q_sin(f_to_q(turn)));Builder k=builder(w,kind,foot,tall,half_z*2);Building b=k.b;
+    int n=bays_for(half_x*2,2,4);int rise=half_z*2/10;if(kind==TIMBER_HOUSE||kind==BRICK_HOUSE){rise=half_z*45/100;}if(kind==GLASS_HOUSE){rise=half_z/2;}int gap=si(1,100);int top=foot+gap+tall;
+    // Posts: one row down each side, and one in the middle of each end.
+    List<int> left=new List<int>();List<int> right=new List<int>();List<int> px=new List<int>();List<int> pz=new List<int>();
+    for(int i=0;i<=n;i+=1){int a=-half_x+half_x*2/n*i;for(int e=0;e<2;e+=1){int o=-half_z;if(e==1){o=half_z;}int xx=x+f_mul(a,c)-f_mul(o,s);int zz=z+f_mul(a,s)+f_mul(o,c);px.push(xx);pz.push(zz);int p=-1;if(k.framed){p=b.post(k.post,xx,foot+gap,zz,xx,top,zz);b.foot(p,xx,foot+gap,zz);}if(e==0){left.push(p);}else{right.push(p);}}}
+    int m0x=x-f_mul(half_x,c);int m0z=z-f_mul(half_x,s);int m1x=x+f_mul(half_x,c);int m1z=z+f_mul(half_x,s);int king0=-1;int king1=-1;if(k.framed){king0=b.post(k.post,m0x,foot+gap,m0z,m0x,top+rise,m0z);b.foot(king0,m0x,foot+gap,m0z);king1=b.post(k.post,m1x,foot+gap,m1z,m1x,top+rise,m1z);b.foot(king1,m1x,foot+gap,m1z);}
+    // Walls, once round.
+    bool panes=kind==TIMBER_HOUSE||kind==BRICK_HOUSE;for(int i=0;i<n;i+=1){bay_(k,px[i*2],pz[i*2],px[i*2+2],pz[i*2+2],left[i],left[i+1],panes&&i%2==0);}int l=n*2;bay_(k,px[l],pz[l],m1x,m1z,left[n],king1,false);bay_(k,m1x,m1z,px[l+1],pz[l+1],king1,right[n],panes);
+    for(int i=n;i>0;i-=1){bay_(k,px[i*2+1],pz[i*2+1],px[i*2-1],pz[i*2-1],right[i],right[i-1],panes&&i%2==0);}bay_(k,px[1],pz[1],m0x,m0z,right[0],king0,false);bay_(k,m0x,m0z,px[0],pz[0],king0,left[0],false);if(!k.framed){bonds(k);}
+    // Rafters in pairs, meeting at the ridge.
+    List<int> up=new List<int>();for(int i=0;i<=n;i+=1){int rx=(px[i*2]+px[i*2+1])/2;int rz=(pz[i*2]+pz[i*2+1])/2;for(int e=0;e<2;e+=1){int ex=px[i*2+e];int ez=pz[i*2+e];int r=b.post(k.post,ex,top+si(8,100),ez,rx,top+rise+si(8,100),rz);int p=left[i];if(e==1){p=right[i];}if(!k.framed){p=under_(k,ex,ez);}b.tie(r,p,ex,top,ez,true);up.push(r);if(e==1){b.tie(r,up[up.len()-2],rx,top+rise+si(8,100),rz,true);if(i==0&&king0>=0){b.tie(r,king0,rx,top+rise,rz,true);}if(i==n&&king1>=0){b.tie(r,king1,rx,top+rise,rz,true);}}}
+        // A heavy roof pushes the walls apart, so its rafters are tied across at their feet, by a joist.
+        if(k.roof.id==TILES){int j=b.post(k.post,px[i*2],top+si(8,100),pz[i*2],px[i*2+1],top+si(8,100),pz[i*2+1]);for(int e=0;e<2;e+=1){int r=up[i*2+e];b.tie(r,j,px[i*2+e],top+si(8,100),pz[i*2+e],true);}}}
+    // The roof, a bay at a time.
+    int slope=f_length(half_z,rise,0);for(int i=0;i<n;i+=1){for(int e=0;e<2;e+=1){int j=i*2+e;int rx=(px[i*2]+px[i*2+1])/2;int rz=(pz[i*2]+pz[i*2+1])/2;int sx=(px[i*2+2]+px[i*2+3])/2;int sz=(pz[i*2+2]+pz[i*2+3])/2;int lift=si(18,100);
+        int vx=f_div(rx-px[j],slope);int vy=f_div(rise,slope);int vz=f_div(rz-pz[j],slope);int q=b.panel(k.roof,(px[j]+sx)/2,top+rise/2+lift,(pz[j]+sz)/2,c,0,s,vx,vy,vz,half_x/n,slope/2);
+        for(int g=0;g<4;g+=1){int r=up[i*2+e];int ax=px[j];int az=pz[j];int bx=rx;int bz=rz;if(g%2==1){r=up[i*2+2+e];ax=px[j+2];az=pz[j+2];bx=sx;bz=sz;}int part_=si(12,100);if(g>=2){part_=si(88,100);}b.tie(q,r,ax+f_mul(bx-ax,part_),top+f_mul(rise,part_)+si(12,100),az+f_mul(bz-az,part_),true);}}}
+    // The two triangles at each end, under the roof.
+    for(int g=0;g<2;g+=1){int mx=m0x;int mz=m0z;int king=king0;int r=0;if(g==1){mx=m1x;mz=m1z;king=king1;r=n*2;}for(int e=0;e<2;e+=1){int ex=px[r+e];int ez=pz[r+e];int ux=f_div(ex-mx,half_z);int uz=f_div(ez-mz,half_z);int q=b.gable(k.wall,mx,top+si(2,100),mz,ux,uz,half_z,rise);
+        if(k.framed){b.tie(q,king,mx,top+rise/8,mz,true);b.tie(q,king,mx,top+rise*3/4,mz,true);b.tie(q,up[r+e],mx+f_mul(ex-mx,si(8,10)),top+rise/5,mz+f_mul(ez-mz,si(8,10)),true);}
+        else{int u=under_(k,(mx+ex)/2,(mz+ez)/2);b.tie(q,u,mx+(ex-mx)/8,top,mz+(ez-mz)/8,true);b.tie(q,u,mx+(ex-mx)*3/4,top,mz+(ez-mz)*3/4,true);}}}
+    b.stands_up();return b;}
+
+// From an outline. Walls go round it; the roof lies flat across it in strips, along its longer way, each as wide as the outline is there.
+export Building house_on(World w,int kind,List<int> corners,int foot,int tall){
+    int n=corners.len()/2;int x0=1<<50;int x1=-x0;int z0=x0;int z1=x1;int round=0;for(int i=0;i<n;i+=1){int x=corners[i*2];int z=corners[i*2+1];x0=f_least(x0,x);x1=f_most(x1,x);z0=f_least(z0,z);z1=f_most(z1,z);int j=(i+1)%n;round+=f_length(corners[j*2]-x,0,corners[j*2+1]-z);}
+    bool turned=z1-z0>x1-x0;int broad=f_least(x1-x0,z1-z0);Builder k=builder(w,kind,foot,tall,broad);Building b=k.b;int gap=si(1,100);int top=foot+gap+tall;int wide=f_most(si(3,1),round/12);
+    List<int> px=new List<int>();List<int> pz=new List<int>();for(int i=0;i<n;i+=1){int j=(i+1)%n;int dx=corners[j*2]-corners[i*2];int dz=corners[j*2+1]-corners[i*2+1];int l=f_length(dx,0,dz);if(l<si(3,10)){continue;}int parts=m_within((l+wide/2)/wide,1,6);for(int p=0;p<parts;p+=1){px.push(corners[i*2]+dx/parts*p);pz.push(corners[i*2+1]+dz/parts*p);}}
+    int m=px.len();List<int> posts=new List<int>();for(int i=0;i<m;i+=1){if(k.framed){int p=b.post(k.post,px[i],foot+gap,pz[i],px[i],top,pz[i]);b.foot(p,px[i],foot+gap,pz[i]);posts.push(p);}else{posts.push(-1);}}
+    bool panes=kind==TIMBER_HOUSE||kind==BRICK_HOUSE;for(int i=0;i<m;i+=1){int j=(i+1)%m;bay_(k,px[i],pz[i],px[j],pz[j],posts[i],posts[j],panes&&i%3==1);}if(!k.framed){bonds(k);}
+    int from=x0;int to=x1;if(turned){from=z0;to=z1;}int strips=m_within((to-from)/wide,1,10);int half=(to-from)/strips/2;
+    for(int i=0;i<strips;i+=1){int at_=from+half*(2*i+1);List<int> cuts=new List<int>();for(int e=0;e<n;e+=1){int j=(e+1)%n;int a=corners[e*2];int o=corners[e*2+1];int a2=corners[j*2];int o2=corners[j*2+1];if(turned){a=corners[e*2+1];o=corners[e*2];a2=corners[j*2+1];o2=corners[j*2];}if((a<=at_)!=(a2<=at_)){cuts.push(o+f_mul(o2-o,f_div(at_-a,a2-a)));}}
+        for(int a=0;a<cuts.len();a+=1){for(int c=a+1;c<cuts.len();c+=1){if(cuts[c]<cuts[a]){int t=cuts[a];cuts[a]=cuts[c];cuts[c]=t;}}}
+        for(int a=0;a+1<cuts.len();a+=2){int mid=(cuts[a]+cuts[a+1])/2;int hv=(cuts[a+1]-cuts[a])/2;if(hv<si(2,10)){continue;}int q=0;if(turned){q=b.panel(k.roof,mid,top+si(5,100),at_,0,0,F_ONE,F_ONE,0,0,half,hv);}else{q=b.panel(k.roof,at_,top+si(5,100),mid,F_ONE,0,0,0,0,-F_ONE,half,hv);}
+            for(int g=0;g<4;g+=1){int e=cuts[a+g/2];int s=at_-half*7/8;if(g%2==1){s=at_+half*7/8;}int tx=s;int tz=e;if(turned){tx=e;tz=s;}b.tie(q,nearest_(k,posts,px,pz,tx,tz),tx,top,tz,true);}}}
+    b.stands_up();return b;}
+int nearest_(Builder k,List<int> posts,List<int> px,List<int> pz,int x,int z){if(!k.framed){return under_(k,x,z);}int best=posts[0];int least=1<<50;for(int i=0;i<posts.len();i+=1){int d=f_length(px[i]-x,0,pz[i]-z);if(d<least){least=d;best=posts[i];}}return best;}

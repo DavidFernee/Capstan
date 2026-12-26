@@ -1,0 +1,42 @@
+// What drives each road vehicle, for land/works. As at 25 December 2026; the pages are in SOURCES.md.
+//
+// PRINTED: power (road/fleet), and torque, the speeds it is given at, tanks and batteries where a comment names who printed them. SUPPOSED:
+// everything else, from general knowledge of such vehicles: most gear ratios, the pull of a hybrid at rest, inertias, the converter, efficiencies.
+// All were set before any run was compared with a printed time or distance. Two rules in land/works were changed after the first drive round the
+// fuel test came out 35% too thirsty: when an automatic changes up on a light pedal, and that it lets its converter go while held on the brake. Grip was set after the two printed stopping distances had been read; it is a round
+// number for the kind of tyre and is not worked back from them.
+export const int FRONT_WHEELS=0;export const int BACK_WHEELS=1;export const int ALL_WHEELS=2;
+export struct Going { Works k;int pulls;int grip;int high;int load_at; }     // which wheels are driven; friction of its tyres on dry bitumen, thousandths; centre of gravity empty, thousandths of its height; tare load's place, thousandths of the wheelbase behind the front axle
+void torque_(Works k,int nm,int from,int to,int most){k.most=nm*1000;k.flat0=rpm(from);k.flat1=rpm(to);k.limit=rpm(most);}
+void gears_(Works k,string s,int last){k.gears=nums(s);k.last=last;}
+void tank_(Works k,int litres){k.tank_full=litres*1000*k.heat;}
+void cells_(Works k,int wh,int watts){k.store_full=wh*3600000;k.help=watts;}
+export Going going_of(int i){Roadster r=roadster(i);Works k=power_for(r.drive);k.litres=r.litres;k.peak=told(r.power).as_watts();int pulls=FRONT_WHEELS;int grip=1000;int high=370;int load_at=620;
+    // Hybrids: engine 72 kW (CarExpert), 138 (carsales) and 131 (supposed); the torque is all of it, at the wheels, at rest, supposed. Tanks: CarExpert; Chasing Cars for the SUV.
+    if(i==0){torque_(k,1700,1000,5200,5200);k.engine_most=72000;tank_(k,43);cells_(k,1300,31000);}
+    if(i==1){torque_(k,2450,1000,6000,6000);k.engine_most=138000;tank_(k,50);cells_(k,1000,32000);}
+    if(i==3){torque_(k,2300,1000,6000,6000);k.engine_most=131000;tank_(k,55);cells_(k,1000,30000);high=390;}
+    // 210 Nm at 1,750 to 4,000, tank: whichcar.com.au. The belt gearbox's range is supposed.
+    if(i==2){torque_(k,210,1750,4000,6000);k.low=14500;k.high=2350;k.through=850;tank_(k,51);high=390;}
+    // 420 Nm: Choice; CarExpert prints 350. Reduction of 9 to 1 supposed. 60 kWh usable: zecar, GoAuto.
+    if(i==4){k.most=420*9*1000;k.limit=rpm(1950);k.through=900;cells_(k,60000,260000);pulls=BACK_WHEELS;high=340;load_at=600;}
+    // 500 Nm at 1,600 to 2,800, final drive 3.583, 110 litres: CarsGuide, CarExpert. Eight ratios supposed.
+    if(i==5){torque_(k,500,1600,2800,4200);gears_(k,"4413 2808 1950 1511 1274 1000 793 651",3583);k.through=850;tank_(k,110);pulls=ALL_WHEELS;grip=900;high=400;}
+    // 500 Nm, ratios and final drive 3.909: Toyota (UK) for the same engine and gearbox. 80 litres: CarExpert. Two-wheel drive on the road.
+    if(i==6||i==9){torque_(k,500,1600,2800,4200);gears_(k,"3600 2090 1488 1000 687 580",3909);k.through=870;tank_(k,80);pulls=BACK_WHEELS;grip=900;high=390;load_at=900;}
+    // 440 Nm at 1,750 to 2,750, 72 litres: carsales. Ratios supposed.
+    if(i==7){torque_(k,440,1750,2750,4400);gears_(k,"4808 2901 1864 1424 1219 1000 799 648",3320);tank_(k,72);high=390;}
+    // 70 litres: CarExpert. Torque 450 supposed for the automatic (420 is printed for the manual); ratios as the utes', final drive 3.727 as printed for a sister model.
+    if(i==8){torque_(k,450,1600,2400,4200);gears_(k,"3600 2090 1488 1000 687 580",3727);k.through=870;tank_(k,70);pulls=BACK_WHEELS;grip=900;high=400;load_at=750;}
+    // 419 Nm at 1,600 to 2,600, ratios, 100 litres: Isuzu Australia. Final drive worked out from their 2,275 rpm at 100 km/h in top.
+    if(i==10){torque_(k,419,1600,2600,3000);gears_(k,"5979 3434 2040 1379 1000 750",4220);k.through=880;k.dead_shift=true;k.gap_long=500;k.inertia=450;tank_(k,100);pulls=BACK_WHEELS;grip=800;high=370;load_at=900;}
+    if(i==11){torque_(k,1100,1100,1700,2300);gears_(k,"12640 8810 6550 4770 3550 2480 1840 1340 1000",3730);k.idle=rpm(600);k.stall=rpm(1500);k.dead_shift=true;k.gap_long=500;k.inertia=1400;tank_(k,200);}
+    if(i==12||i==13){torque_(k,2500,1000,1500,2100);gears_(k,"14940 11730 9040 7090 5540 4350 3440 2700 2080 1630 1270 1000",3420);k.idle=rpm(550);k.stall=rpm(1300);k.dead_shift=true;k.gap_long=400;k.inertia=3200;tank_(k,900);}
+    // 1,200 Nm, 300 litres: Bus Search 2023.
+    if(i==14){torque_(k,1200,1200,1700,2400);gears_(k,"3364 1909 1421 1000 720 615",5290);k.idle=rpm(600);k.stall=rpm(1700);k.inertia=1200;k.extras=5000;tank_(k,300);}
+    // 19,000 Nm at the wheels, packs of 94 kWh: Volvo Buses. Four packs supposed; three to five are offered.
+    if(i==16){k.most=19000000;k.limit=rpm(900);cells_(k,376000,220000);k.extras=5000;}
+    // 30.8 kg of hydrogen: Victoria's trial. A 100 kW cell and a 30 kWh battery are supposed.
+    if(i==17){k.most=19000000;k.limit=rpm(900);cells_(k,30000,220000);k.cell_most=100000;k.tank_full=30800*k.heat;k.extras=5000;}
+    if(i>10){k.through=880;pulls=BACK_WHEELS;grip=700;high=360;load_at=800;}if(i==14){high=340;load_at=550;}if(i>15){high=400;load_at=550;}
+    return new Going{k:k,pulls:pulls,grip:grip,high:high,load_at:load_at};}

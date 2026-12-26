@@ -1,0 +1,58 @@
+// Checks of somebody getting into a vehicle: do the hands hold what they are said to hold, the feet stand on something, and the body keep clear?
+int failed_(string what,bool ok,string say){if(ok){println("PASS: "+what);return 0;}println("FAIL: "+what+": "+say);return 1;}
+int leg_long(List<int> j,int o){P3 a=p3(j[o*3],j[o*3+1],j[o*3+2]);P3 b=p3(j[o*3+3],j[o*3+4],j[o*3+5]);P3 c=p3(j[o*3+6],j[o*3+7],j[o*3+8]);return m_len(p_sub(b,a))+m_len(p_sub(c,b));}
+// The ground under an aircraft's wheels, near enough: the mean of a few places.
+int level(Country g,int half){int h=0;for(int i=-2;i<=2;i+=1){h+=g.height(i*half/4,0);}return h/5;}
+int main(){
+    int bad=0;int n=0;Country g=land(sea(700,900),900,330);Carrier v=carrier(1);g=land(g.w,v.half_track,330);Parked b=set_down(1,g,0);
+    Grounded hawk=standing_hawk();Footing hf=hawk.footing(level(g,hawk.a.length/2));
+    Grounded pc=standing_trainer();Footing pf=pc.footing(level(g,pc.a.length/2));List<Soup> pp=pc.still(pf);
+    Grounded ch=standing_chinook();Footing cf=ch.footing(level(g,ch.a.length/2));
+    // What each of them must not walk through: everything that stands still, and the part that opens, wherever it then is.
+    List<int> shut=new List<int>(2,0);List<Spin> lids=b.opened(shut);List<Solid> all_=new List<Solid>();if(let s0=scene(b.parts)){all_.push(solid_of(s0));}if(let s1=scene(hawk.still(hf))){all_.push(solid_of(s1));}if(let s2=scene(pp)){all_.push(solid_of(s2));}if(let s3=scene(ch.still(cf))){all_.push(solid_of(s3));}if(all_.len()<4){println("FAIL: no scene");return 1;}
+    for(int kind=0;kind<4;kind+=1){for(int who=0;who<crew_size();who+=1){Boarding w=hawkei_driver(b,g,who);if(kind==1){w=hawk_passenger(hawk,hf,g,who);}if(kind==3){w=chinook_passenger(ch,cf,g,who);}if(kind==2){w=trainer_pilot(pc,pf,g,who);}string name=$"{w.into}, {w.who.build.tall/10} cm person: ";
+    Solid solid_=all_[kind];Scene? door_=scene(w.f.own());List<Touch> through=new List<Touch>();List<Touch> caught=new List<Touch>();int shut_at=520;if(kind==1){shut_at=640;}
+    int grip=0;int gt=0;int loose=0;int lt=0;int stretch=0;int st=0;int high=0;int ht=0;int skip=0;int fast=0;int ft=0;int door=9999;int dt=0;int legs=421*w.who.build.legs()/1000*2;bool sat=false;Posed was=w.at_time(0);
+    for(int t=0;t<=w.long_;t+=5){Posed q=w.at_time(t);
+        if(let leaf=door_){solid_.doors=new List<Spin>();if(kind==0){solid_.doors.push(lids[1]);}solid_.doors.push(w.f.hung(leaf,w.v,q.door));solid_.limbs(through,q,t,w.idle(w.left,t),w.idle(w.right,t));if(t>0){solid_.swept(through,was,q,t);}if(t==shut_at){Posed no=w.at_time(t);solid_.doors.push(w.f.hung(leaf,w.v,0));solid_.limbs(caught,no,t,false,false);}}
+        if(q.grips_l){int d=m_len(p_sub(q.palm_l,q.want_l));if(d>grip){grip=d;gt=t;}}if(q.grips_r){int d=m_len(p_sub(q.palm_r,q.want_r));if(d>grip){grip=d;gt=t;}}
+        for(int k=9;k<=13;k+=4){int d=m_abs(leg_long(q.j,k)-legs);if(d>stretch){stretch=d;st=t;}}
+        // the crown is 130 above the joint of the head
+        P3 top=w.v.placed(w.lintel);if(w.lintel.y<50000&&q.head.z>top.z){int o=q.head.y+130-top.y;if(o>high||ht==0){high=o;ht=t;}}
+        if(t>0){if(was.down_l&&q.down_l){skip=m_max(skip,m_len(p_sub(was.foot_l,q.foot_l)));}if(was.down_r&&q.down_r){skip=m_max(skip,m_len(p_sub(was.foot_r,q.foot_r)));}
+            P3 on=p_sub(q.head,was.head);int s=m_max(m_len(p_sub(p_sub(q.palm_l,was.palm_l),on)),m_len(p_sub(p_sub(q.palm_r,was.palm_r),on)));if(s>fast){fast=s;ft=t;}}
+        if(!q.down_l&&!q.down_r){loose+=1;lt=t;}
+        // how near the door's outer edge and its middle come to the trunk, hip to head
+        for(int k=0;k<=8;k+=1){P3 e=w.v.placed(w.f.swung(p_mix(w.door_a,w.door_b,k,8),q.door));for(int h=0;h<=6;h+=1){P3 body=p_mix(q.hip,q.head,h,6);int away=0;if(w.f.axis>=2){away=body.y-e.y;}int d=m_len(p3(body.x-e.x,away,body.z-e.z));if(d<door){door=d;dt=t;}}}
+        if(t==w.long_){sat=(q.door==0)==w.shuts&&((q.grips_l&&q.grips_r)||!w.sits)&&q.turned==4096;}was=q;}
+    bad+=failed_(name+$"each palm stays on what it holds, within {grip} mm",grip<=25,$"{grip} mm off at {gt}");n+=1;
+    string which="";if(through.len()>0){which=limb_name(through[0].limb)+$" at {through[0].t}";}bad+=failed_(name+"no limb, boot, hand, trunk or head goes through any part of it, or through the door",through.len()==0,$"{through.len()} times, first the {which}");n+=1;
+    if(kind<2){bad+=failed_(name+"  and the same test catches them when the door is kept shut",caught.len()>0,"nothing noticed");n+=1;}
+    bad+=failed_(name+$"no leg is stretched, within {stretch} mm",stretch<=6,$"{stretch} mm at {st}");n+=1;
+    bad+=failed_(name+$"a foot that bears stays where it was, within {skip} mm",skip<=1,$"{skip} mm");n+=1;
+    bad+=failed_(name+"there is always a foot down",loose==0,$"{loose} moments with neither, the last at {lt}");n+=1;
+    if(w.lintel.y<50000){bad+=failed_(name+$"the head goes under the door frame, {-high} mm to spare",high<0,$"{high} mm too high at {ht}");n+=1;}
+    bad+=failed_(name+$"the door swings clear of the body, {door} mm from its middle",door>=170,$"{door} mm at {dt}");n+=1;
+    bad+=failed_(name+$"no hand is flung: {fast*20/1000}.{fast*20%1000/100} m/s at most, as the head sees it",fast*20<=2500,$"{fast*20} mm/s at {ft}");n+=1;
+    bad+=failed_(name+"in the end they are where they meant to be, and the door as it should be",sat,"not so");n+=1;}}
+    // A square hole in a tilted sheet: what is cut out and what is left must together be the sheet that was there, to a thousandth.
+    Soup sheet=soup();for(int i=0;i<20;i+=1){for(int j=0;j<20;j+=1){quad(sheet,0,PAINT,0xFFFFFF,p3(i*100,j*100,900+i*20+j*7),p3(i*100+100,j*100,920+i*20+j*7),p3(i*100+100,j*100+100,927+i*20+j*7),p3(i*100,j*100+100,907+i*20+j*7),0,0,9,9);}}
+    int whole=area_(sheet,PAINT);Soup piece=freed(sheet,new Cut{x0:430,x1:1370,y0:510,y1:1490,hand:1,from:100},40,0x808080);int left=area_(sheet,PAINT);int got=area_(piece,PAINT);int want=940*980/100*m_isqrt(1000000+200*200+70*70)/1000;
+    bad+=failed_($"a door cut from a sheet: {got} cm2 against {want} by geometry",m_abs(got-want)<=want/500,"not so");n+=1;bad+=failed_($"  and with what is left it makes the whole: {left+got} against {whole}",m_abs(left+got-whole)<=whole/1000+1,"not so");n+=1;
+    // A slanted window cut through a sheet facing us: what goes is the window, and nothing is left inside it.
+    Soup wall=soup();for(int i=0;i<10;i+=1){for(int j=0;j<10;j+=1){quad(wall,0,PAINT,0xFFFFFF,p3(i*200,j*200,900),p3(i*200+200,j*200,900),p3(i*200+200,j*200+200,900),p3(i*200,j*200+200,900),0,0,9,9);}}
+    int before=area_(wall,PAINT);List<P3> pane=new List<P3>();pane.push(p3(310,420,0));pane.push(p3(1510,420,0));pane.push(p3(1710,1620,0));pane.push(p3(710,1620,0));pierced(wall,pane,1,100,0,0);int gone=before-area_(wall,PAINT);bad+=failed_($"a slanted window takes {gone} cm2 out of a wall, 13,200 by geometry",m_abs(gone-13200)<=30,"not so");n+=1;
+    // A part drawn by turning its frame lies where its corners would go if they were moved one by one, whichever way its hinge runs.
+    int off=0;Footing fo=new Footing{half:3000,mid:3000,lift:25600,nose:0,lean:0};List<P3> at_=new List<P3>();at_.push(p3(2400,1700,-500));at_.push(p3(1500,900,820));at_.push(p3(3100,1300,40));Soup three=soup();tri(three,0,PAINT,0,at_[0],0,0,at_[1],0,0,at_[2],0,0);
+    for(int axis=1;axis<=3;axis+=1){for(int by=-900;by<=900;by+=300){Flap f=swings(three,p3(2000,1200,-300),axis,900);List<Soup> o=f.own();if(let sc=scene(o)){Spin s=f.hung(sc,fo,by);s.set(0);List<int> t=o[0].t;for(int k=0;k<3;k+=1){P3 q=p_add(s.out_of(t[3+k*5],t[4+k*5],t[5+k*5]),s.hub.x,s.hub.y,s.hub.z);off=m_max(off,m_len(p_sub(q,fo.placed(f.swung(at_[k],by)))));P3 was=s.before(q.x,q.y,q.z);off=m_max(off,m_len(p_sub(was,fo.placed(at_[k]))));}}}}
+    bad+=failed_($"parts on hinges fore and aft, across and upright: drawn within {off} mm of where they belong, their paint too",off<=4,$"{off} mm");n+=1;
+    // The wind under a hovering rotor, against momentum theory worked by hand: 97,862 N on a disc of 8.18 m radius in air of 1.225 kg/m3 is 13.78 m/s.
+    int wind=pushed_down(97862,8180);bad+=failed_($"a rotor's wind: {wind} mm/s against 13,784 by hand",m_abs(wind-13784)<=20,"not so");n+=1;
+    // Nothing is raised by a wind too weak to raise it, and a cloud thins as it ages.
+    List<Puff> calm=new List<Puff>();blown(calm,g,0,0,8180,2500,100);List<P3> one=new List<P3>();one.push(p3(0,0,0));List<P3> out_=new List<P3>();out_.push(p3(16384,0,0));List<Puff> young=new List<Puff>();settled(young,one,out_,9000,60);List<Puff> old=new List<Puff>();settled(old,one,out_,9000,600);bad+=failed_("a weak wind raises nothing, and dust thins with time",calm.len()==0&&young.len()>0&&old[0].deep<young[0].deep&&old[0].size>young[0].size,"not so");n+=1;
+    // A loaded tyre: flat on the ground for as long as the chord of its circle there, 2*sqrt(327^2-276^2) = 351 mm; as high as its radius above the axle; and round when it hangs. Read at its corners, 21 mm apart, so to one of those at each end.
+    Soup w1=soup();tyre(327,276,247,279).fit(w1,p3(0,0,0),1,true,0x808080);Soup w2=soup();tyre(327,276,247,279).fit(w2,p3(0,0,0),1,false,0x808080);int low=9999;int top=0;int fore=0;for(int k=3;k<w1.t.len();k+=18){for(int c=0;c<3;c+=1){int y=w1.t[k+c*5+1];low=m_min(low,y);top=m_max(top,y);if(y<=1){fore=m_max(fore,m_abs(w1.t[k+c*5]));}}}int hangs=9999;for(int k=3;k<w2.t.len();k+=18){for(int c=0;c<3;c+=1){hangs=m_min(hangs,w2.t[k+c*5+1]);}}
+    bad+=failed_($"a tyre that bears weight: lowest point at {low} mm, flat for {fore*2} mm of 351, top at {top} mm; hanging free, lowest at {hangs}",low==0&&m_abs(fore*2-351)<=2*2*3142*327/1000/96&&m_abs(top-603)<=2&&hangs>=0&&hangs<=2,"not so");n+=1;
+    println($"{n-bad} passed, {bad} failed");if(bad>0){return 1;}return 0;
+}
+int area_(Soup s,int mat){int a=0;List<int> t=s.t;for(int k=0;k<t.len();k+=18){if(t[k+1]==mat){P3 o=p3(t[k+3],t[k+4],t[k+5]);a+=m_len(p_cross(p_sub(p3(t[k+8],t[k+9],t[k+10]),o),p_sub(p3(t[k+13],t[k+14],t[k+15]),o)))/2;}}return a/100;}

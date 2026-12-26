@@ -1,0 +1,36 @@
+// A road vehicle drawn where the physics has it: its body leaning on its springs, its wheels steered, pressed up and turning.
+//
+//   Seen q=seen(m,vehicle_of(6,0));          m: from road/driving. Its triangles and their trees are made once
+//   q.at_x=...;  q.at_z=...;                 mm: the place in the physics that is the middle of the picture
+//   q.pose(shutter);                         after any step; shutter: how long it is open, thousandths of a second
+//   Seen q=seen_with(m,vehicle_of(6,0),c.cars[k]);   as a crash has left her: k from crushable()
+//   for each q.parts: eye.spins.push(it)     or film.frame(q.parts,q.places(),...)
+//
+// Nothing is moved triangle by triangle. Each part keeps its own tree, and the ray is turned into its frame (render/spin), so a pose costs next to
+// nothing, and glass stays glass. Trailers are drawn with their truck as one piece in road/working, so an articulated truck cannot be drawn so yet.
+export struct Seen { Moving m;int at_x;int at_z;List<Spin> parts;List<int> on;List<int> off;List<P3> shoved;P3 lo;P3 hi;
+    void set_(Spin p,Rigid b){p.ex=p3(b.m11>>6,b.m21>>6,b.m31>>6);p.ey=p3(b.m12>>6,b.m22>>6,b.m32>>6);p.ez=p3(b.m13>>6,b.m23>>6,b.m33>>6);}
+    // Before set(), which works from the place given here: the other way round, a moving vehicle is drawn where she was a frame ago.
+    void slides_(Spin p,Rigid b,int shutter){p.x0=p.hub.x;p.y0=p.hub.y;p.slide=f_to(b.vx,1000)*shutter/1000;p.rise=f_to(b.vy,1000)*shutter/1000;}
+    void pose(int shutter){World w=self.m.v.w;Rigid h=w.bodies[self.m.v.hull];Spin p=self.parts[0];p.hub=p3(f_to(h.x(),1000)-self.at_x,f_to(h.y(),1000),f_to(h.z(),1000)-self.at_z);self.set_(p,h);p.phase=0;self.slides_(p,h,shutter);p.set(0);
+        for(int i=0;i<self.on.len();i+=1){Runner o=self.m.v.wheels[self.on[i]];Rigid b=w.bodies[o.hub];Spin q=self.parts[i+1];
+            // The wheel's axle is its own upright. Steered: its axle turned about the hull's upright.
+            int s=q_to_f(q_sin(f_to_q(o.steer)));int c=q_to_f(q_cos(f_to_q(o.steer)));int ax=f_mul(b.m11,s)+f_mul(b.m13,c);int ay=f_mul(b.m21,s)+f_mul(b.m23,c);int az=f_mul(b.m31,s)+f_mul(b.m33,c);int fx=f_mul(b.m11,c)-f_mul(b.m13,s);int fy=f_mul(b.m21,c)-f_mul(b.m23,s);int fz=f_mul(b.m31,c)-f_mul(b.m33,s);
+            q.ex=p3(fx>>6,fy>>6,fz>>6);q.ey=p3(ax>>6,ay>>6,az>>6);q.ez=p3(-(b.m12>>6),-(b.m22>>6),-(b.m32>>6));int d=self.off[i];q.hub=p3(f_to(b.x(),1000)-self.at_x+f_to(ax,d),f_to(b.y(),1000)+f_to(ay,d),f_to(b.z(),1000)-self.at_z+f_to(az,d));
+            // And as far as the metal has shoved it, in the hull's axes.
+            if(i<self.shoved.len()){P3 g=self.shoved[i];q.hub=p3(q.hub.x+f_to(h.m11*g.x+h.m13*g.z,1),q.hub.y+f_to(h.m21*g.x+h.m23*g.z,1),q.hub.z+f_to(h.m31*g.x+h.m33*g.z,1));}
+            // Turned about it as far as the physics has rolled it, and as fast while the shutter is open. Radians to 1/65536 of a turn.
+            q.phase=(f_to(o.turned,1000)*10430/1000)&65535;int fast=f_to(self.m.v.rim(o,w.bodies[o.body],b),1000)*1000/m_max(f_to(o.t.radius,1000),1);q.rate=fast*shutter/1000*10430/1000;self.slides_(q,b,shutter);q.set(0);}}
+    // The corners of the box she fits in, for a camera that wants to know where she is.
+    List<P3> places(){List<P3> l=new List<P3>();Spin p=self.parts[0];for(int i=0;i<27;i+=1){int x=self.lo.x+(self.hi.x-self.lo.x)*(i%3)/2;int y=self.lo.y+(self.hi.y-self.lo.y)*(i/3%3)/2;int z=self.lo.z+(self.hi.z-self.lo.z)*(i/9)/2;l.push(p3(p.hub.x+((x*p.ex.x+y*p.ey.x+z*p.ez.x)>>20),p.hub.y+((x*p.ex.y+y*p.ey.y+z*p.ez.y)>>20),p.hub.z+((x*p.ex.z+y*p.ey.z+z*p.ez.z)>>20)));}return l;}
+}
+void from_middle_(List<Soup> l,int x,int y){for(int i=0;i<l.len();i+=1){List<int> t=l[i].t;for(int k=3;k<t.len();k+=18){for(int j=0;j<15;j+=5){t[k+j]=t[k+j]-x;t[k+j+1]=t[k+j+1]-y;}}}}
+export Seen? seen(Moving m,Built b){return seen_with(m,b,none);}
+// The same with her metal as a crash has left it: c.cars[k] of a Clash. Built afresh, so once the crash is over, or for each picture of it.
+export Seen? seen_with(Moving m,Built b,Bodywork? dents){List<Soup> fair=new List<Soup>();List<Soup> plain=new List<Soup>();b.shut(fair,plain,true);from_middle_(fair,m.body_x,m.body_y);from_middle_(plain,m.body_x,m.body_y);
+    if(let c=dents){crumpled(fair,plain,c,b.z.height,m.body_y);}
+    if(let s=fair_scene(fair,plain)){Seen q=new Seen{m:m,at_x:0,at_z:0,parts:new List<Spin>(),on:new List<int>(),off:new List<int>(),shoved:new List<P3>(),lo:s.lo,hi:s.hi};P3 o=p3(0,0,0);Spin body=spin(s,o,p3(0,16384,0),p3(16384,0,0),0,0);body.keeps=true;body.shut=o;q.parts.push(body);q.lo=p3(s.lo.x,-m.body_y,s.lo.z);
+        for(int i=0;i<b.wheels.len();i+=1){P3 h=b.hubs[i];int best=-1;int near=WIDE;for(int k=0;k<m.v.wheels.len();k+=1){Runner u=m.v.wheels[k];int d=m_abs(h.x-m.body_x-f_to(u.x,1000));if((u.z>0)==(h.z>0)&&d<near){near=d;best=k;}}if(best<0||near>40){continue;}
+            axle_up(b.wheels[i]);List<Soup> one=new List<Soup>();one.push(b.wheels[i]);if(let w=scene(one)){Spin p=spin(w,o,p3(0,16384,0),p3(16384,0,0),0,0);p.keeps=true;p.shut=o;q.parts.push(p);q.on.push(best);q.off.push(h.z-f_to(m.v.wheels[best].z,1000));}}
+        if(let c=dents){for(int i=0;i<q.on.len();i+=1){Runner u=m.v.wheels[q.on[i]];q.shoved.push(shove_(c,f_to(u.x,1000),f_to(u.y,1000),f_to(u.z,1000),m.radius,b.z.height,m.body_y));}}
+        q.pose(0);return q;}return none;}
