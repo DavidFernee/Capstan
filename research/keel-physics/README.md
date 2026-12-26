@@ -41,6 +41,7 @@ On a slope or a hill the ground's friction decides. Between two bodies it is the
 | `lib/spread`, `programs/spread_checks` | Sails and clothes kept clear of what they hang near |
 | `lib/propeller`, `lib/footfall`, `lib/room`, `lib/thunder`, `lib/wheels` | Aircraft, tyres, boots and stones, echoes and thunder, worked out from what makes them ([SOUND.md](SOUND.md)) |
 | `lib/orchestra`, `programs/rows_sound`, `programs/orchestra_checks` | A violin and its bigger sisters, a clarinet and a hall, played live from what the hands do ([SOUND.md](SOUND.md#a-violin-a-clarinet-and-the-hall-they-play-in)); `check_orchestra.sh` |
+| `lib/church`, `programs/echoes` | The echo of a cathedral, from its plan and materials ([SOUND.md](SOUND.md#the-echo-of-a-cathedral)); `check_church.sh` |
 | `lib/crew`, `programs/clear_checks` | A person of many pieces stopped as one; that nothing goes through anything |
 | `lib/pileup`, `programs/pileup_trials`, `programs/pileup_checks` | Whole trains into one another, into a car or the buffers, live ([CRASH.md](CRASH.md#whole-trains-live)); `check_pileup.sh` |
 | `lib/dummy`, `programs/dummy_trials` | A crash test dummy struck by a tram, for safety research only, not for games ([CRASH.md](CRASH.md#a-crash-test-dummy-and-a-tram)) |

@@ -10,12 +10,12 @@
 // Numbers are science/real's. Inside, pressure is in kilopascals and flow in litres a second.
 //
 // THE BORE is a row of slices of air, each pushed by its neighbours, with the loss at the walls (friction and heat, as the root of the pitch). The measured clarinet of
-// arXiv physics/0309051, table 3, gives the place, radius and height of every hole. Its bore we have as 14.5 mm across with a bell of our own drawing.
+// arXiv physics/0309051, table 3, gives the bore above the bell, and the place, radius and height of every hole. The bell is the paper's model of it, a catenary that opens by e in 85 mm.
 // THE HOLES are plugs of air that must be moved, that radiate, and that lose more the faster they go. A finger or pad close above squeezes them, which flattens the note as in life.
 // THE REED is a spring that the lips load and the breath closes, and it beats against the mouthpiece. Its opening, 0.46 mm, width, spring, and how much it swings of itself are ours, chosen for tune and for speaking.
 // The player's breath warms the air, most at the top: 32 degrees there and 22 at the bell. We suppose the thumb's ring lifts the small pad beside it (hole 17).
 // The sound comes from each open hole and the bell, each reaching the listener after its own way. The hiss is the breath's own, and how strong it is was set by ear of the numbers, not worked out.
-const int SHORT=50;                                                                          // tenths of a millimetre the mouthpiece is shorter than measured: it stands for the reed's give too
+const int SHORT=160;                                                                          // tenths of a millimetre the mouthpiece is shorter than measured: it stands for the reed's give too
 const int AIR=314069484;                                                                       // 1.17 kg/m3
 int circle_(int r){return q_mul(PI_,q_mul(r,r));}
 export struct Hole { int area;int long_;int r;int slice;int part;int keep;int back;int g;int rub;int raw;int flow;int slow;int open;int gave;
@@ -36,7 +36,9 @@ export struct Reeded { int rate;string bore;string spots;List<int> marks;int n;L
         for(int i=0;i<n;i+=1){int x=dx/2+dx*i;int k=0;while(k<np-2&&x>qn(d[2*k+2],10)){k+=1;}int f=q_div(x-qn(d[2*k],10),qn(d[2*k+2]-d[2*k],10));r.push(qn(d[2*k+1],100)+(d[2*k+3]-d[2*k+1])*f/100);}
         for(int i=0;i<n;i+=1){int room=q_mul(circle_(r[i]),dx);self.kp.push(q_div(q_int(140880000)/self.rate,room));if(i<n-1){int thin=Q_ONE+qn(5*n-10*i,300*n);self.ku.push(q_div(1000*q_mul(PI_,q_mul(r[i],r[i+1])),q_div(q_mul(AIR,dx),thin))/self.rate);self.lo.push(q_div(2*qn(852394,100000),r[i]+r[i+1])*16/self.rate);}}
         int x=130;for(int k=0;k<4;k+=1){self.el.push(Q_ONE-q_exp(-q_int(x)/self.rate));self.lk.push(q_sqrt(q_int(x))/16);self.w.push(new List<int>(n,0));x=x*10;}
-        self.marks=numbers_(self.spots);List<int> h=self.marks;for(int i=0;i*3+2<h.len();i+=1){Hole o=plug_(qn(h[3*i+1],100),qn(h[3*i+2],10)+qn(h[3*i+1],250),false,self.rate);int q=q_div(qn(h[3*i]-SHORT,10),dx)-Q_ONE/2;o.slice=q/Q_ONE;o.part=q%Q_ONE;o.opens(0,self.rate);self.holes.push(o);}
+        self.marks=numbers_(self.spots);List<int> h=self.marks;for(int i=0;i*3+2<h.len();i+=1){Hole o=plug_(qn(h[3*i+1],100),qn(h[3*i+2],10)+qn(h[3*i+1],250),false,self.rate);int q=q_div(qn(h[3*i]-SHORT,10),dx)-Q_ONE/2;o.slice=q/Q_ONE;o.part=q%Q_ONE;o.opens(0,self.rate);self.holes.push(o);
+            // The air in the hole, as far as the pad, is part of the bore's.
+            int air=q_mul(o.area,qn(h[3*i+2],10));int v=q_div(q_int(140880000)/self.rate,self.kp[o.slice])+q_mul(air,Q_ONE-o.part);self.kp[o.slice]=q_div(q_int(140880000)/self.rate,v);v=q_div(q_int(140880000)/self.rate,self.kp[o.slice+1])+q_mul(air,o.part);self.kp[o.slice+1]=q_div(q_int(140880000)/self.rate,v);}
         self.holes.push(plug_(r[n-1],dx/2,true,self.rate));self.quick=2*PI_*1800/self.rate;self.airy=S_RATE*2/self.rate;self.hears(self.ways);}
     void hears(List<int> ways){self.ways=ways;int m=ways.len()/3;int k=self.holes.len();self.late=new List<int>(m*k,0);self.loud=new List<int>(m*k,0);self.ring=new List<List<int>>();for(int d=0;d<m;d+=1){self.ring.push(new List<int>(1024,0));}self.leans(qn(75,100));}
     // The clarinet points down and forward, `tilt` radians from straight down. How late and how loud each hole is to each listener.
@@ -72,7 +74,7 @@ export struct Reeded { int rate;string bore;string spots;List<int> marks;int n;L
             for(int h=0;h<k;h+=1){self.holes[h].gave=0;}self.at=(self.at+1)%1024;}}
 }
 // Bore: tenths of a millimetre from the reed's tip, then hundredths of a millimetre from the middle. Holes: tenths along, hundredths across from the middle, tenths high.
-export Reeded clarinet(){List<int> front=new List<int>();front.push(Q_ONE);front.push(0);front.push(Q_ONE/20);Reeded c=new Reeded{rate:2*S_RATE,bore:"0 740 1174 730 1176 780 1525 725 4925 725 5260 755 5650 845 5782 920 5980 1110 6250 1600 6640 3000",
+export Reeded clarinet(){List<int> front=new List<int>();front.push(Q_ONE);front.push(0);front.push(Q_ONE/20);Reeded c=new Reeded{rate:2*S_RATE,bore:"0 740 1174 730 1176 780 1525 725 4925 727 5260 807 5450 907 5650 1061 5800 1215 5980 1451 6120 1679 6250 1931 6380 2228 6510 2578 6640 2988",
         spots:"5437 580 44 5049 560 52 4729 610 50 4456 540 60 4131 485 89 3910 385 89 3695 395 61 3648 405 89 3489 355 65 3188 240 72 3082 395 74 2893 285 69 2871 270 68 2843 330 88 2705 230 69 2522 245 88 2413 235 68 2389 390 108 2304 240 64 2132 255 72 2029 270 71 1934 280 71 1669 235 71 1527 140 130",
         marks:new List<int>(),n:0,p:new List<int>(),u:new List<int>(),kp:new List<int>(),ku:new List<int>(),lo:new List<int>(),w:new List<List<int>>(),el:new List<int>(),lk:new List<int>(),holes:new List<Hole>(),bent:0,going:0,mouth:0,breath:0,lips:qn(15,10),tongue:Q_ONE,quick:0,airy:1,hush:0,hush2:0,lot:new Lot{seed:77},chance:new Lot{seed:7},sways:Q_ONE,hand:new List<Drift>(),ms:0,ways:front,late:new List<int>(),loud:new List<int>(),ring:new List<List<int>>(),at:0};
     List<int> quick=numbers_("250 500 150 40");for(int i=0;i<4;i+=1){c.hand.push(drift(quick[i]));}c.cuts();return c;}

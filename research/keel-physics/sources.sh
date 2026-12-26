@@ -13,3 +13,4 @@ ABOARD="$K/lib/ships/hull.cap $K/capstan/ships.cap $K/lib/ships/planking.cap $K/
 # Trains into trains, cars and buffers, live.
 PILEUP="$N/lib/crumple.cap $N/lib/pileup.cap"
 ORCHESTRA="$N/lib/orchestra/player.cap $N/lib/orchestra/strings.cap $N/lib/orchestra/reeds.cap $N/lib/orchestra/hall.cap"
+CHURCH="$N/lib/orchestra/player.cap $N/lib/church.cap"
