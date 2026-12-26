@@ -16,3 +16,5 @@
   painted bands and ports, coloured masts, yards and sails. Lady Nelson gains topgallants, Yukon a topsail and South Passage her boat at the stern.
 - Research prototype: the tall ships look closer to the real ones. Six carry carved and gilded work or figureheads of our own drawing (Cutty Sark, Golden Hinde,
   HMS Trincomalee, HMS Warrior, Pelican of London, Endeavour); later ships have two-piece bowsprits with their stays, open tops, panelled deckhouses and smooth painted sides.
+- Research prototype: the steam tug Wattle (1933) joins the Keel digital twins (`research/keel-twin/tugs/`), drawn from her own profile plan by a small library that makes a hull from
+  any published profile. Her compound engine is drawn too, with its link gear, engine room and boiler front, and turns over with every rod at its true length.
