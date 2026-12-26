@@ -1,0 +1,23 @@
+// Keel flight: pilot. A patient pair of hands, for the checks and for showing a player how it is done.
+//
+//   Pilot p=steady_hands();   Hands h=p.hold(f,height,heading,speed);   Hands h=p.land(f);
+//
+// It sees only what is on the dials, and moves the same stick, pedals and lever as a player.
+export struct Pilot { int wind_;bool down;
+    int stick_(int want,int have,int each){return q_clamp(q_to(q_mul(want-have,each),1000),-1000,1000);}
+    // Fly at a height (metres), towards a heading (radians), at a shown speed (m/s).
+    Hands hold(Flying f,int high,int way,int speed){
+        Hands h=hands_off();h.wheels=false;int up=q_clamp(q_mul(high-f.place.y,qn(12,100)),-q_int(12),q_int(12));self.climb_(f,h,up);self.turn_(f,h,way);self.lever_(f,h,speed);return h;}
+    void climb_(Flying f,Hands h,int up){h.pull=q_clamp(self.stick_(up,f.speed.y,qn(5,100)),-400,500);}
+    void turn_(Flying f,Hands h,int way){int turn=way-f.heading();int half=qn(3141592654,1000000000);if(turn>half){turn-=2*half;}if(turn< -half){turn+=2*half;}int lean=q_clamp(q_mul(turn,qn(12,10)),-qn(5,10),qn(5,10));h.roll=q_clamp(self.stick_(lean,f.bank(),qn(8,10)),-600,600);}
+    void lever_(Flying f,Hands h,int speed){int err=speed-f.shown_speed();self.wind_=q_clamp(self.wind_+err/STEPS,-q_int(35),q_int(35));h.throttle=q_clamp(q_to(q_mul(err,qn(6,100))+q_mul(self.wind_,qn(2,100)),1000)+300,0,1000);}
+    // Down onto the runway, northbound, from anywhere south of it and near its line. Slope one in nineteen, to a point 300 m in from the south end.
+    Hands land(Flying f){
+        Hands h=hands_off();h.flaps=1000;int to_go=f.place.x-q_int(1224);int off=f.place.z;int way=q_clamp(q_mul(off,qn(4,1000)),-qn(35,100),qn(35,100));int north=0;
+        if(f.touching>0||self.down){self.down=true;h.throttle=0;h.brake=0;h.pull=0;h.push=q_clamp(self.stick_(q_clamp(q_mul(off,qn(1,100)),-qn(1,10),qn(1,10)),signed_(f.heading()),q_int(3))-q_to(f.yawing,1000)*2,-1000,1000);if(f.air<q_int(38)){h.brake=700;}h.roll=q_clamp(self.stick_(0,f.bank(),q_int(2)),-1000,1000);return h;}
+        self.turn_(f,h,north+way);int wheels_up=f.place.y-qn(138,100);int want=q_max(to_go,0)/19;
+        if(wheels_up<q_int(9)){int up=-qn(6,10)-q_mul(wheels_up,qn(22,100));self.climb_(f,h,up);h.pull=q_clamp(self.stick_(up,f.speed.y,qn(12,100)),-250,500);h.throttle=0;return h;}
+        self.climb_(f,h,q_clamp(q_mul(want-wheels_up,qn(3,10))-f.air/19,-q_int(9),q_int(4)));self.lever_(f,h,q_int(54));return h;}
+}
+export int signed_(int a){int half=qn(3141592654,1000000000);if(a>half){return a-2*half;}return a;}
+export Pilot steady_hands(){return new Pilot{wind_:0,down:false};}

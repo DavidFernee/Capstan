@@ -1,0 +1,14 @@
+// Checks on what she sounds like, lib/heard.cap: the game's own aims, and not a comparison with a real aircraft. A second or so of sound each.
+struct Told_ { int bad;
+    void that(bool ok,string what){string s="PASS";if(!ok){self.bad+=1;s="FAIL";}println($"{s}: {what}");}
+}
+// How strong it is, thousandths of a Pascal, over so many samples.
+int strong(Heard h,int n){int sum=0;int done=0;while(done<n){h.run(480);for(int i=0;i<480;i+=1){int x=h.left[i]/4096;sum+=x*x/65536;}done+=480;}return q_to(q_sqrt(sum/n*65536/65536*Q_ONE/65536),1000);}
+int main(){
+    Told_ t=new Told_{bad:0};
+    Heard h=heard(24000,7);h.ground=Q_ONE;int idle=strong(h,24000);t.that(idle>10&&idle<2000,$"idling, she is heard from the seat: {idle} mPa");int slow=q_to(h.turns,1000);
+    h.ground=0;h.legs=0;h.power=Q_ONE;h.air=q_int(90);int most=0;for(int i=0;i<150;i+=1){h.run(480);most=q_max(most,h.turns);}int full=strong(h,12000);int turns=q_to(h.turns,1000);
+    t.that(slow<800&&turns>995&&turns<1005,$"the governor holds her turns: {slow} idling and {turns} at full power, thousandths");t.that(most<Q_ONE*110/100,$"and does not let them run away as the lever goes up: {q_to(most,1000)}");t.that(full>idle*4,$"power is heard: {full} mPa");
+    h.torn=Q_ONE;int stall=strong(h,24000);t.that(stall>full,$"so is broken air: {stall} mPa");h.torn=0;h.power=0;h.air=0;h.outside=true;h.stopped=true;h.run(4800);h.hit(q_int(5),CRUMPLE);int crash=strong(h,2400);t.that(crash>stall*5,$"and a blow: {crash} mPa");
+    for(int i=0;i<200;i+=1){h.run(480);}int after=strong(h,4800);t.that(after<idle/4,$"after which it is quiet: {after} mPa");
+    if(t.bad>0){println($"{t.bad} failed");return 1;}println("all passed");return 0;}

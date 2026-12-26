@@ -1,0 +1,20 @@
+// The new cockpit from the pilot's eyes, drawn by following light. For judging it, not for playing.
+//   seat_photo VIEW SAMPLES ACROSS        writes seat0.png    VIEW 0 ahead, 1 down at the panel, 2 the left console, 3 from outside above
+int number_(Tainted a,int most){for(int i=0;i<=most;i+=1){if(a==$"{i}"){return i;}}return -1;}
+void lit(Soup s,Glass g,Pane p){for(int i=0;i<g.t.len();i+=7){tri(s,0,GLOWING,g.t[i+6],p.of(g.t[i],g.t[i+1],1),0,0,p.of(g.t[i+2],g.t[i+3],1),0,0,p.of(g.t[i+4],g.t[i+5],1),0,0);}}
+int main(){
+    List<Tainted> a=args(3,4,40);if(a.len()<3){return 2;}int view=number_(a[0],3);int n=number_(a[1],256);int wide=number_(a[2],1920);if(view<0||n<1||wide<320){return 2;}
+    if(let dir=host_start_directory("write,create")){
+        Airframe f=trainer(craft(4),true);Soup _roof=freed_above(f.skin,new Cut{x0:3120,x1:6250,y0:-302,y1:302,hand:1,from:1900},30,0x2E3134);Cockpit c=trainer_cockpit(0,0);Cockpit back_=trainer_cockpit(1420,90);
+        Land l=flat_land();Flying g=in_air(trainer_feel(),420,q_int(105));Pilot p=steady_hands();for(int i=0;i<STEPS*9;i+=1){g.step(p.hold(g,q_int(420),0,q_int(105)),l);}Told s=told(g,l);s.aiming=true;s.to_x=-6000;s.to_z=2600;s.to_name="GATE 2";s.lever=620;
+        Chart m=chart();m.gates.push(-3000);m.gates.push(200);m.gates.push(-6000);m.gates.push(2600);m.gates.push(-9000);m.gates.push(6500);
+        Soup shine=soup();lit(shine,map_screen(s,m,24000),c.panes[0]);lit(shine,flight_screen(s),c.panes[1]);lit(shine,engine_screen(s),c.panes[2]);lit(shine,spare_screen(s,0),c.panes[3]);lit(shine,spare_screen(s,1),c.panes[4]);lit(shine,front_panel(s),c.panes[5]);
+        // The head-up display lies far off: here, on a board two metres from this one pair of eyes.
+        if(view!=3){Pane far=new Pane{at_:p3(c.eye.x-820,c.eye.y-HUD_Y*82/1000,HUD_X*82/1000),right:p3(0,0,-5374),up:p3(0,5374,0),out:p3(16384,0,0)};lit(shine,head_up(s),far);}
+        List<Soup> all=new List<Soup>();all.push(f.skin);all.push(c.still);all.push(c.stick.s);all.push(c.lever.s);all.push(c.wheel_lever.s);all.push(c.flap_lever.s);all.push(c.left_pedal.s);all.push(c.right_pedal.s);all.push(shine);if(view==3){all.push(back_.still);all.push(back_.stick.s);all.push(c.clear);}
+        int high=420000;for(int i=0;i<all.len();i+=1){List<int> t=all[i].t;for(int k=0;k<t.len();k+=18){for(int e=0;e<3;e+=1){t[k+4+e*5]=t[k+4+e*5]+high;}}}
+        P3 e=p_add(c.eye,0,high,0);P3 to=p_add(e,-1000,-190,0);int fov=850;if(view==1){to=p_add(e,-700,-460,0);fov=560;}if(view==2){to=p_add(e,-260,-600,290);fov=700;}if(view==3){e=p_add(e,900,1200,1100);to=p_add(e,-1450,-1650,-1150);fov=520;}
+        if(let w=scene(all)){Eye y=aloft(w,f.coat,heaven(p_unit(p3(5200,8000,6500)),330,330),sea(700,900));y.embers=330;int tall=wide*768/1360/8*8;Lens q=lens(e,to,fov,wide,tall);int ex=y.meter(q);List<int> light=clean(y.gather(q,n,0,tall),y.guide,wide);
+            if(!png_write(dir,"seat0.png",y.develop(q,light,ex,0))){return 4;}println($"{w.tri.len()/3} triangles; the cockpit alone {c.still.t.len()/18}");}else{println("no scene");return 3;}}
+    return 0;
+}

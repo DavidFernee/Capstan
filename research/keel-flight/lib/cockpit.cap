@@ -1,0 +1,131 @@
+// Keel flight: cockpit. The inside of the trainer, to be sat in.
+//
+//   Cockpit c=trainer_cockpit(0,0);   c.still never moves; c.stick, c.lever, c.wheel_lever, c.flap_lever and c.pedals do, about their pins; c.panes say where each screen is
+//
+// Millimetres in the twin's own frame: x aft of the nose, y above the ground, z to her left.
+//
+// AFTER THE MAKER'S OWN PHOTOGRAPHS (SOURCES.md): pale blue-grey structure and black panels; an arched hood down to the sills with a mirror on each
+// shoulder; a black control box standing forward under a head-up display of two small glasses between stout arms; keys and two round air outlets below.
+// PUBLISHED (SOURCES.md): three upright screens 152 by 203 mm side by side; two spare ones 76 mm across beside a control panel under the
+// head-up display; stick, pedals and a single throttle lever; an ejection seat; one clear canopy without an arch ahead of the pilot; a slot
+// for the pilot's data on the left console; a view of about 11 degrees down over the nose.
+// INVENTED: everything else. Where each switch is, what it says, sizes, colours, the shape of the grips. It is a game's cockpit and not a trainer's.
+const int BLACK=0x1B1D20;const int PANEL=0x82929A;const int TUB=0x8C9DA5;const int DARK_FACE=0x34393D;const int PALE_INK=0xC9CEC8;const int KNOB=0x111315;const int WEBBING=0x59604A;
+// A flat place to draw on: its lower left corner, and one unit of right and up in 1/65536 mm.
+export struct Pane { P3 at_;P3 right;P3 up;P3 out;
+    P3 of(int u,int v,int off){return p3(self.at_.x+(self.right.x*u+self.up.x*v)/65536+self.out.x*off/16384,self.at_.y+(self.right.y*u+self.up.y*v)/65536+self.out.y*off/16384,self.at_.z+(self.right.z*u+self.up.z*v)/65536+self.out.z*off/16384);}
+}
+// A board facing the pilot: its middle, and which way is right, up and out of it, 1/16384.
+struct Board { P3 mid;P3 r;P3 u;P3 n;
+    P3 of(int a,int b,int c){return p3(self.mid.x+(self.r.x*a+self.u.x*b+self.n.x*c)/16384,self.mid.y+(self.r.y*a+self.u.y*b+self.n.y*c)/16384,self.mid.z+(self.r.z*a+self.u.z*b+self.n.z*c)/16384);}
+    // A block standing on it, from depth c0 to c1, its front edges taken off.
+    void slab(Soup s,int mat,int rgb,int a0,int b0,int a1,int b1,int c0,int c1){int e=m_min(m_min((a1-a0)/8,(b1-b0)/8),3);if(c1-c0<4){e=0;}
+        P3 f0=self.of(a0+e,b0+e,c1);P3 f1=self.of(a1-e,b0+e,c1);P3 f2=self.of(a1-e,b1-e,c1);P3 f3=self.of(a0+e,b1-e,c1);quad(s,0,mat,rgb,f0,f1,f2,f3,0,0,9,9);
+        List<P3> o=new List<P3>();List<P3> i=new List<P3>();List<P3> k=new List<P3>();i.push(f0);i.push(f1);i.push(f2);i.push(f3);o.push(self.of(a0,b0,c1-e));o.push(self.of(a1,b0,c1-e));o.push(self.of(a1,b1,c1-e));o.push(self.of(a0,b1,c1-e));k.push(self.of(a0,b0,c0));k.push(self.of(a1,b0,c0));k.push(self.of(a1,b1,c0));k.push(self.of(a0,b1,c0));
+        for(int j=0;j<4;j+=1){int m=(j+1)%4;if(e>0){quad(s,0,mat,rgb,o[j],o[m],i[m],i[j],0,0,9,9);}quad(s,0,mat,rgb,k[j],k[m],o[m],o[j],0,0,9,9);}}
+    void stud(Soup s,int mat,int rgb,int a,int b,int c0,int c1,int r){tube(s,mat,rgb,self.of(a,b,c0),self.of(a,b,c1),r,r*88/100,14,true);}
+    Pane pane(int a0,int b0,int a1,int b1,int units_w,int units_h,int off){int w=(a1-a0)*4;int h=(b1-b0)*4;return new Pane{at_:self.of(a0,b0,off),right:p3(self.r.x*w/units_w,self.r.y*w/units_w,self.r.z*w/units_w),up:p3(self.u.x*h/units_h,self.u.y*h/units_h,self.u.z*h/units_h),out:self.n};}
+    // Words painted on it, high mm tall.
+    void says(Soup s,string t,int a,int b,int high,int set_){Glass g=glass(8000,1200);g.words(t,4000,300,high*20,PALE_INK,set_);Pane p=self.pane(a-200,b-15,a+200,b+45,8000,1200,0);inked(s,g,p,1);}
+    // A two-way switch with its word, an amber or green lamp, a round knob.
+    void toggle(Soup s,int a,int b,bool on,string t){self.stud(s,METAL,0x8D9294,a,b,0,3,6);int lean=5;if(!on){lean=-5;}tube(s,METAL,0xB9BEC0,self.of(a,b,2),self.of(a,b+lean,16),2,3,8,true);self.says(s,t,a,b-17,4,MIDDLE);}
+    void knob(Soup s,int a,int b,int r,string t){self.stud(s,PAINT,KNOB,a,b,0,14,r);self.slab(s,PAINT,PALE_INK,a-1,b+r/3,a+1,b+r-1,14,15);self.says(s,t,a,b-r-9,4,MIDDLE);}
+    void screw(Soup s,int a,int b){self.stud(s,METAL,0x7B8082,a,b,0,1,4);}
+}
+// Lay a glass's triangles on a pane as so much paint, off mm proud.
+export void inked(Soup s,Glass g,Pane p,int off){for(int i=0;i<g.t.len();i+=7){tri(s,0,PAINT,g.t[i+6],p.of(g.t[i],g.t[i+1],off),0,0,p.of(g.t[i+2],g.t[i+3],off),0,0,p.of(g.t[i+4],g.t[i+5],off),0,0);}}
+export struct Moving { Soup s;P3 pin; }
+export struct Cockpit { Soup still;Soup clear;Moving stick;Moving lever;Moving wheel_lever;Moving flap_lever;Moving left_pedal;Moving right_pedal;List<Pane> panes;P3 eye; }
+export const int PANE_MAP=0;export const int PANE_FLIGHT=1;export const int PANE_ENGINE=2;export const int PANE_SPARE=3;export const int PANE_SPARE_2=4;export const int PANE_FRONT=5;
+Board board(P3 mid,P3 r,P3 u){P3 a=p_unit(r);P3 b=p_unit(u);P3 n=p_cross(p3(a.x/128,a.y/128,a.z/128),p3(b.x/128,b.y/128,b.z/128));return new Board{mid:mid,r:a,u:b,n:p_unit(n)};}
+// A screen in its bezel, with keys down both sides and along the foot.
+Pane screen_in(Soup s,Board b,int a,int v,int w,int h,int keys,int units_w,int units_h){int e=13;b.slab(s,PAINT,BLACK,a-w/2-e,v-h/2-e-3,a+w/2+e,v+h/2+e,0,9);b.slab(s,CLOTH,0x040506,a-w/2-1,v-h/2-1,a+w/2+1,v+h/2+1,8,10);
+    for(int k=0;k<keys;k+=1){int y=v-h/2+(2*k+1)*h/(2*keys);for(int q=-1;q<=1;q+=2){b.slab(s,PAINT,0x2C3034,a+q*(w/2+7)-4,y-5,a+q*(w/2+7)+4,y+5,9,13);b.slab(s,PAINT,PALE_INK,a+q*(w/2+7)-2,y-1,a+q*(w/2+7)+2,y,13,14);}int x=a-w/2+(2*k+1)*w/(2*keys);b.slab(s,PAINT,0x2C3034,x-6,v-h/2-e,x+6,v-h/2-e+8,9,13);b.slab(s,PAINT,PALE_INK,x-3,v-h/2-e+3,x+3,v-h/2-e+4,13,14);}for(int q=-1;q<=1;q+=2){b.stud(s,METAL,0x7B8082,a+q*(w/2+8),v+h/2+8,9,11,3);b.stud(s,METAL,0x7B8082,a+q*(w/2+8),v-h/2-11,9,11,3);}
+    return b.pane(a-w/2,v-h/2,a+w/2,v+h/2,units_w,units_h,11);}
+// Where the sill's middle runs, and how far out: the canopy closes down on it.
+P3 along_sill(int dx,int dy,int q,int i,int n){int x=3120+1380*i/n;int z=286+50*m_min(x-3120,1180)/1180;return p3(x+dx,2078+10*i/n+dy,z*q);}
+// The ledge itself: an inner lip, a flat top with a rubber seal, the canopy's own metal foot with its screws, hooks that hold it shut, and a grab handle.
+void sill(Soup s,int dx,int dy,int q){
+    List<int> out_=new List<int>();List<int> up=new List<int>();out_.push(-26);up.push(-70);out_.push(-26);up.push(-9);out_.push(-21);up.push(-3);out_.push(-4);up.push(-1);out_.push(6);up.push(-1);out_.push(9);up.push(9);out_.push(26);up.push(12);out_.push(33);up.push(4);out_.push(38);up.push(-26);
+    int n=24;for(int k=0;k+1<out_.len();k+=1){int hue=TUB;int mat=PAINT;if(k>=4){hue=0x8B9296;mat=METAL;}if(k==3||k==4){hue=0x15171A;mat=CLOTH;}
+        for(int i=0;i<n;i+=1){P3 a=along_sill(dx,dy,q,i,n);P3 b=along_sill(dx,dy,q,i+1,n);P3 a0=p_add(a,0,up[k],out_[k]*q);P3 a1=p_add(a,0,up[k+1],out_[k+1]*q);P3 b0=p_add(b,0,up[k],out_[k]*q);P3 b1=p_add(b,0,up[k+1],out_[k+1]*q);if(q>0){quad(s,0,mat,hue,a0,b0,b1,a1,0,0,58,12);}else{quad(s,0,mat,hue,b0,a0,a1,b1,0,0,58,12);}}}
+    for(int i=0;i<n;i+=1){P3 a=along_sill(dx,dy,q,i,n);P3 b=along_sill(dx,dy,q,i+1,n);tube(s,CLOTH,0x101214,p_add(a,0,3,2*q),p_add(b,0,3,2*q),5,5,8,false);if(i%2==0){P3 c=p_add(a,14,0,17*q);tube(s,METAL,0xA4AAAC,p_add(c,0,9,0),p_add(c,0,12,0),4,3,8,true);}}
+    for(int k=0;k<4;k+=1){P3 c=along_sill(dx,dy,q,4+k*5,n);box(s,PAINT,DARK_FACE,p_add(c,0,-2,-17*q),30,5,7);box(s,METAL,0xA4AAAC,p_add(c,6,5,-15*q),12,4,5);for(int e=-1;e<=1;e+=2){tube(s,METAL,0x8D9294,p_add(c,24*e,2,-17*q),p_add(c,24*e,5,-17*q),4,3,8,true);}}
+    P3 g0=p3(3560+dx,2046+dy,281*q);P3 g1=p3(3730+dx,2048+dy,287*q);tube(s,CLOTH,0x17191B,g0,g1,9,9,12,true);tube(s,CLOTH,0x17191B,g0,p_add(g0,-6,-14,26*q),9,10,10,true);tube(s,CLOTH,0x17191B,g1,p_add(g1,6,-14,26*q),9,10,10,true);
+}
+// The wall below: ribs, a loom of wires in clips, a row of breakers, an air outlet, a map pocket.
+void side_wall(Soup s,int dx,int dy,int q){
+    for(int k=0;k<5;k+=1){int x=3270+k*230;int z=299+k*6;box(s,PAINT,0x7C8C94,p3(x+dx,1850+dy,z*q),9,190,9);box(s,PAINT,0x7C8C94,p3(x+dx,1850+dy,(z-8)*q),16,190,2);for(int e=0;e<5;e+=1){tube(s,METAL,0x9BA0A2,p3(x+dx,1700+e*75+dy,(z-9)*q),p3(x+dx,1700+e*75+dy,(z-13)*q),4,3,8,true);}}
+    for(int w=0;w<3;w+=1){int hue=0x1A1C1E;if(w==1){hue=0x3B3F36;}for(int i=0;i<10;i+=1){tube(s,CLOTH,hue,p3(3130+i*110+dx,1946+w*13+dy+i%2*3,(290+i*2)*q),p3(3240+i*110+dx,1946+w*13+dy+(i+1)%2*3,(292+i*2)*q),6,6,8,false);}}
+    Board b=board(p3(3520+dx,1866+dy,292*q),p3(-1000*q,0,-26),p3(0,1000,0));if(q<0){b=board(p3(3520+dx,1866+dy,-292),p3(1000,0,-26),p3(0,1000,0));}
+    b.slab(s,PAINT,DARK_FACE,-92,-54,92,54,-6,6);Board c=board(b.of(0,0,6),b.r,b.u);for(int k=0;k<14;k+=1){int a=-72+k%7*24;int v=24-k/7*44;c.stud(s,METAL,0x8D9294,a,v,0,3,7);c.stud(s,PAINT,0x0E1012,a,v,3,11,4);c.says(s,$"{k+1}",a,v-16,5,MIDDLE);}for(int e=-1;e<=1;e+=2){c.screw(s,86*e,46);c.screw(s,86*e,-46);}
+    P3 o=p3(3200+dx,2010+dy,285*q);P3 d=p_add(o,16,-5,-26*q);tube(s,PAINT,0x17191B,o,d,24,22,18,true);tube(s,CLOTH,0x050607,p_add(d,-1,0,1*q),p_add(d,1,0,-2*q),14,14,14,true);
+    box(s,CLOTH,0x3A3F34,p3(3960+dx,1880+dy,300*q),150,75,12);box(s,CLOTH,0x2C3028,p3(3960+dx,1955+dy,298*q),152,8,15);
+}
+// dx, dy: how far behind and above the front one it is, for the instructor's.
+export Cockpit trainer_cockpit(int dx,int dy){
+    Soup s=soup();Soup clear=soup();List<Pane> panes=new List<Pane>();bool front=dx==0;
+    // floor, sides that lean out with her body, and the wall behind the panel
+    for(int q=-1;q<=1;q+=2){int n=8;for(int i=0;i<n;i+=1){int x0=3110+1400*i/n;int x1=3110+1400*(i+1)/n;int w0=300+30*m_min(i,6)/6;int w1=300+30*m_min(i+1,6)/6;
+            P3 a=p3(x0+dx,1290,w0*q);P3 b=p3(x1+dx,1290,w1*q);P3 c=p3(x1+dx,2062+dy/3,w1*q);P3 d=p3(x0+dx,2062+dy/3,w0*q);if(q>0){quad(s,0,PAINT,TUB,b,a,d,c,0,0,140,77);}else{quad(s,0,PAINT,TUB,a,b,c,d,0,0,140,77);}}
+        side_wall(s,dx,dy/3,q);sill(s,dx,dy/3,q);}
+    box(s,PAINT,0x5C686E,p3(3800+dx,1284+dy/2,0),700,8,325);box(s,PAINT,TUB,p3(3106+dx,1680,0),6,390,305);
+    for(int k=0;k<5;k+=1){box(s,CLOTH,0x23262A,p3(3560+dx,1294+dy/2,-120+k*60),150,4,18);}      // treads for the heels
+    // The panel leans a little away at the top.
+    Board b=board(p3(3380+dx,1890+dy,0),p3(0,0,-1000),p3(-190,982,0));
+    b.slab(s,PAINT,DARK_FACE,-296,-264,-116,196,-16,-3);b.slab(s,PAINT,DARK_FACE,-118,-218,118,196,-16,-3);b.slab(s,PAINT,DARK_FACE,116,-264,296,196,-16,-3);b.slab(s,PAINT,PANEL,-292,-147,292,92,-12,0);b.slab(s,PAINT,PANEL,-292,96,-170,194,-12,0);b.slab(s,PAINT,PANEL,170,96,292,194,-12,0);b.slab(s,PAINT,PANEL,-166,96,166,194,-12,0);b.slab(s,PAINT,PANEL,-292,-262,-120,-150,-12,0);b.slab(s,PAINT,PANEL,120,-262,292,-150,-12,0);b.slab(s,PAINT,PANEL,-120,-216,120,-150,-12,0);
+    panes.push(screen_in(s,b,-184,-22,152,203,5,1520,2030));panes.push(screen_in(s,b,0,-22,152,203,5,1520,2030));panes.push(screen_in(s,b,184,-22,152,203,5,1520,2030));
+    panes.push(screen_in(s,b,-151,146,76,76,0,760,760));panes.push(screen_in(s,b,151,146,76,76,0,760,760));
+    // The front control panel: a black box standing forward under the head-up display, a readout along its top and keys in two blocks.
+    b.slab(s,PAINT,BLACK,-92,100,92,212,0,34);b.slab(s,PAINT,0x24282B,-88,104,88,150,34,36);b.slab(s,CLOTH,0x040506,-80,158,80,208,33,35);panes.push(b.pane(-76,161,76,206,1300,420,36));Board up=board(b.of(0,0,36),b.r,b.u);
+    List<string> keys=spell("123456789C0E");for(int k=0;k<12;k+=1){int a=-72+k%3*18;int v=143-k/3*11;b.slab(s,PAINT,0x111315,a-7,v-4,a+7,v+4,36,40);Board on=board(b.of(0,0,40),b.r,b.u);on.says(s,keys[k],a,v-3,5,MIDDLE);}
+    List<string> more=new List<string>();more.push("COM");more.push("NAV");more.push("MAP");more.push("FUEL");more.push("TIME");more.push("LIST");more.push("MARK");more.push("BACK");for(int k=0;k<8;k+=1){int a=6+k%4*21;int v=140-k/4*17;b.slab(s,PAINT,0x111315,a-9,v-6,a+9,v+6,36,40);Board on=board(b.of(0,0,40),b.r,b.u);on.says(s,more[k],a,v-2,4,MIDDLE);}up.screw(s,-84,108);up.screw(s,84,108);
+    // Under the middle screen: a row of keys for holding a height or a way, and two round air outlets on the pillar between the knees.
+    b.slab(s,PAINT,BLACK,-66,-206,66,-160,0,8);List<string> hold=new List<string>();hold.push("AUTO");hold.push("WAY");hold.push("HIGH");hold.push("FAST");hold.push("LEAD");hold.push("NAV");hold.push("DOWN");hold.push("OFF");for(int k=0;k<8;k+=1){int a=-46+k%4*31;int v=-173-k/4*20;b.slab(s,PAINT,0x2C3034,a-13,v-8,a+13,v+8,8,12);Board on=board(b.of(0,0,12),b.r,b.u);on.says(s,hold[k],a,v-3,5,MIDDLE);}
+    b.slab(s,PAINT,PANEL,-92,-420,92,-216,-30,-4);for(int q=-1;q<=1;q+=2){b.stud(s,PAINT,BLACK,38*q,-256,-4,8,32);b.stud(s,CLOTH,0x07080A,38*q,-256,8,9,26);for(int k=-2;k<=2;k+=1){b.slab(s,PAINT,0x2C3034,38*q-24+m_abs(k)*4,-257+k*9,38*q+24-m_abs(k)*4,-255+k*9,8,12);}}
+    // Lamps for what is wrong, dark until something is; and the switches.
+    for(int k=0;k<8;k+=1){int a=224+k%2*36;int v=176-k/2*17;b.slab(s,PAINT,BLACK,a-17,v-7,a+17,v+7,0,5);b.slab(s,PAINT,0x2A2212,a-15,v-5,a+15,v+5,5,6);}
+    for(int k=0;k<6;k+=1){List<string> n=new List<string>();n.push("BATT");n.push("GEN");n.push("FUEL");n.push("PUMP");n.push("HEAT");n.push("LAND");b.toggle(s,148+k%3*52,-176-k/3*46,k!=5,n[k]);}
+    for(int k=0;k<3;k+=1){List<string> n=new List<string>();n.push("LIGHT");n.push("GLASS");n.push("AIR");b.knob(s,-262,168-k*0,11,"");b.knob(s,-226+k*0,168,11,"");if(k<2){b.knob(s,-160+k*34,-184,9,n[k]);}}
+    b.says(s,"GEAR",-256,-254,6,MIDDLE);b.slab(s,PAINT,BLACK,-272,-240,-240,-160,0,4);b.says(s,"UP",-226,-172,5,MIDDLE);b.says(s,"DOWN",-222,-238,5,MIDDLE);for(int k=0;k<3;k+=1){b.stud(s,PAINT,BLACK,-186+k*22,-176,0,4,8);b.stud(s,PAINT,0x1C5A2C,-186+k*22,-176,4,6,6);}
+    b.toggle(s,-164,-226,true,"ANTI SKID");for(int q=-1;q<=1;q+=2){b.screw(s,282*q,186);b.screw(s,282*q,-142);b.screw(s,282*q,-252);b.screw(s,96*q,-208);}
+    // The hood over it: flat black, soft-edged, running forward to the skin.
+    // Its edge is an arch that comes down to the sills on both sides, as in the maker's photographs.
+    int g=group(s);int m=30;P3 l0=p3(0,0,0);P3 f0=l0;P3 r0=l0;for(int i=0;i<=m;i+=1){int a=i*2048/m;int c=m_cos(a);int z=304*m_isqrt(m_abs(c)*16384)/16384;if(c<0){z=-z;}int y=2121-176+176*m_isqrt(m_max(m_sin(a),0)*16384)/16384;
+        P3 back_=p3(3412+dx-m_abs(z)*m_abs(z)/300*46/300,y+dy,z);P3 lip=p3(back_.x+2,back_.y-15,z*286/304);P3 far=p3(3125+dx,2106+dy*7/10-(2121-y)/2,z*96/100);
+        if(i>0){int parts=5;for(int k=0;k<parts;k+=1){P3 a0=p_mix(l0,f0,k,parts);P3 a1=p_mix(l0,f0,k+1,parts);P3 b0=p_mix(back_,far,k,parts);P3 b1=p_mix(back_,far,k+1,parts);a0.y+=8*m_min(k,1);a1.y+=8;b0.y+=8*m_min(k,1);b1.y+=8;quad(s,g,CLOTH,0x15171A,a0,b0,b1,a1,0,0,30,30);}
+            tube(s,CLOTH,0x1B1D20,l0,back_,6,6,8,false);quad(s,g,CLOTH,0x15171A,r0,lip,back_,l0,0,0,30,9);quad(s,0,CLOTH,0x0C0D0F,p_add(r0,-60,0,0),p_add(lip,-60,0,0),lip,r0,0,0,30,9);}
+        l0=back_;f0=far;r0=lip;}
+    // A small mirror on each shoulder of the hood, to see behind.
+    for(int q=-1;q<=1;q+=2){Board w=board(p3(3424+dx,2146+dy,226*q),p3(-190*q,0,-982),p3(-120,990,0));w.slab(s,PAINT,BLACK,-38,-17,38,20,-10,0);w.slab(s,PAINT,0x9DB2C2,-34,-13,34,16,0,2);tube(s,PAINT,BLACK,p3(3400+dx,2076+dy,226*q),p3(3416+dx,2140+dy,226*q),7,7,8,true);}
+    if(front){// The head-up display: a box in the hood, a lens, and a leaning glass in a thin frame.
+        Board h=board(p3(3330,2128,0),p3(0,0,-1000),p3(-1000,60,0));h.slab(s,PAINT,BLACK,-104,-52,104,130,-20,18);h.slab(s,PAINT,0x24282B,-92,-40,92,118,18,24);h.stud(s,GLASS,0x0B1512,0,46,22,26,48);
+// Two leaning glasses, one above the other, their upper corners cut off, between two stout black arms.
+        for(int n=0;n<2;n+=1){int back_=n*46;int low=2168-n*14;int tall=296-n*142;List<P3> rim=new List<P3>();rim.push(p3(3346-back_,low,104));rim.push(p3(3346-back_-tall*66/250,low+tall*74/100,104));rim.push(p3(3346-back_-tall*90/250,low+tall,72));rim.push(p3(3346-back_-tall*90/250,low+tall,-72));rim.push(p3(3346-back_-tall*66/250,low+tall*74/100,-104));rim.push(p3(3346-back_,low,-104));
+            for(int i=1;i<5;i+=1){tri(clear,0,TINTED,0x9FC4B4,rim[0],0,0,rim[i+1],0,9,rim[i],9,9);}for(int i=0;i<5;i+=1){tube(s,PAINT,0x33443F,rim[i],rim[i+1],2,2,6,false);}}
+        for(int q=-1;q<=1;q+=2){P3 a=p3(3362,2128,112*q);P3 m1=p3(3334,2236,112*q);P3 m2=p3(3282,2330,111*q);tube(s,PAINT,BLACK,a,m1,15,12,6,true);tube(s,PAINT,BLACK,m1,m2,12,7,6,true);tube(s,PAINT,BLACK,p3(3314,2128,112*q),p3(3300,2220,112*q),11,9,6,true);tube(s,PAINT,BLACK,p3(3300,2220,112*q),m1,9,9,6,true);for(int e=0;e<3;e+=1){P3 w=p_mix(a,m1,e+1,3);tube(s,METAL,0x9BA0A2,p_add(w,0,0,-14*q),p_add(w,0,0,15*q),4,4,8,true);}}box(s,PAINT,BLACK,p3(3366,2124,0),16,20,122);}
+    // Side consoles, stepped down from the sills, and what stands on them.
+    for(int q=-1;q<=1;q+=2){box(s,PAINT,TUB,p3(3900+dx,1560+dy,282*q),490,150,40);Board c=board(p3(3900+dx,1711+dy,282*q),p3(0,0,-1000),p3(-1000,0,0));c.slab(s,PAINT,0x2A2E31,-38,-470,38,470,0,2);
+        for(int k=0;k<4;k+=1){int v=-380+k*150;if(q>0&&k==3){continue;}c.slab(s,PAINT,PANEL,-35,v-62,35,v+62,2,6);Board t=board(c.of(0,0,6),c.r,c.u);if(k%2==0){t.toggle(s,-18,v+34,true,"AIR");t.toggle(s,14,v+34,false,"OXY");t.knob(s,-14,v-16,9,"TEMP");t.knob(s,16,v-16,9,"MIX");}else{for(int e=0;e<6;e+=1){t.slab(s,PAINT,BLACK,-26+e%3*20,v+8-e/3*24,-12+e%3*20,v+22-e/3*24,0,3);}t.says(s,"RADIO",0,v-42,5,MIDDLE);}t.screw(s,-30,v+56);t.screw(s,30,v+56);t.screw(s,-30,v-56);t.screw(s,30,v-56);}
+        if(q>0){c.slab(s,PAINT,BLACK,-34,20,34,190,2,9);for(int e=0;e<2;e+=1){c.slab(s,CLOTH,0x060708,-20+e*34,32,-14+e*34,180,9,10);}Board t=board(c.of(0,0,9),c.r,c.u);t.says(s,"POWER",-6,194,5,MIDDLE);t.says(s,"FLAP",20,20,4,MIDDLE);c.slab(s,PAINT,BLACK,-32,290,32,372,2,16);c.slab(s,CLOTH,0x060708,-24,300,24,362,15,17);}}
+    // Stick: a boot at the floor, a column that comes back over the seat, and a grip.
+    Soup k=soup();P3 pin=p3(3700+dx,1310+dy,0);lathe_boot(s,pin);P3 e0=p_add(pin,10,150,0);P3 e1=p_add(pin,55,330,0);P3 top=p_add(pin,42,430,0);tube(k,PAINT,TUB,pin,e0,17,15,14,true);tube(k,PAINT,TUB,e0,e1,15,14,14,true);tube(k,CLOTH,KNOB,e1,p_mix(e1,top,1,2),19,22,16,true);tube(k,CLOTH,KNOB,p_mix(e1,top,1,2),top,22,20,16,true);ball(k,CLOTH,KNOB,p_add(top,2,12,0),27,24,29);
+    ball(k,PAINT,0x9A2A22,p_add(top,24,22,12),7,7,7);ball(k,PAINT,0x3E4448,p_add(top,26,18,-10),6,8,8);ball(k,PAINT,0x3E4448,p_add(top,-24,2,0),8,12,7);box(k,CLOTH,KNOB,p_add(e1,4,-6,0),27,6,24);
+    // Throttle: one lever on the left, with a grip that lies across.
+    Soup l=soup();P3 lp=p3(3790+dx,1640+dy,288);tube(l,METAL,0x5A5F62,lp,p_add(lp,0,142,4),7,7,10,true);tube(l,CLOTH,KNOB,p_add(lp,0,150,34),p_add(lp,0,156,-34),21,19,16,true);ball(l,CLOTH,KNOB,p_add(lp,0,150,34),20,21,14);ball(l,CLOTH,KNOB,p_add(lp,0,156,-34),18,19,12);ball(l,PAINT,0x3E4448,p_add(lp,16,164,-20),8,6,8);
+    Soup fl=soup();P3 fp=p3(3790+dx,1660+dy,254);tube(fl,METAL,0x5A5F62,fp,p_add(fp,0,92,0),4,4,8,true);box(fl,PAINT,PALE_INK,p_add(fp,0,98,0),16,7,9);
+    // Wheel lever: a small wheel for a knob, so that a hand knows it.
+    Soup wl=soup();P3 wp=b.of(-256,-200,0);P3 we=b.of(-256,-200,46);tube(wl,METAL,0x8D9294,wp,we,5,5,10,true);tube(wl,PAINT,0xE4E6E2,p_add(we,0,0,9),p_add(we,0,0,-9),19,19,22,true);tube(wl,CLOTH,0x22262A,p_add(we,0,0,10),p_add(we,0,0,-10),11,11,16,true);
+    List<Moving> ped=new List<Moving>();for(int q=-1;q<=1;q+=2){Soup d=soup();P3 at_=p3(3330+dx,1330+dy/2,118*q);for(int r=0;r<4;r+=1){tube(d,METAL,0x858B8D,p3(3340+dx+r*4,1370+dy/2+r*38,118*q-50),p3(3340+dx+r*4,1370+dy/2+r*38,118*q+50),7,7,8,true);}for(int e=-1;e<=1;e+=2){tube(d,METAL,0x5A5F62,p3(3336+dx,1340+dy/2,118*q+50*e),p3(3354+dx,1494+dy/2,118*q+50*e),8,8,8,true);}ped.push(new Moving{s:d,pin:at_});}
+    chair_(s,4240+dx,1560+dy);
+    if(front){box(s,PAINT,BLACK,p3(4520,1720,0),10,430,300);}
+    return new Cockpit{still:s,clear:clear,stick:new Moving{s:k,pin:pin},lever:new Moving{s:l,pin:lp},wheel_lever:new Moving{s:wl,pin:wp},flap_lever:new Moving{s:fl,pin:fp},left_pedal:ped[1],right_pedal:ped[0],panes:panes,eye:p3(4080+dx,2350+dy,0)};
+}
+void lathe_boot(Soup s,P3 o){for(int i=0;i<6;i+=1){int r=74-i*10;tube(s,CLOTH,0x17191B,p_add(o,i,-16+i*14,0),p_add(o,i+1,-16+(i+1)*14-3,0),r,r-3,18,false);tube(s,CLOTH,0x121416,p_add(o,i+1,-16+(i+1)*14-3,0),p_add(o,i+1,-16+(i+1)*14,0),r-3,r-10,18,false);}}
+// An ejection seat as anybody sees one. y is the top of the cushion, x the front of the back.
+void chair_(Soup s,int x,int y){int dark=0x23262A;int cloth=0x474E3B;box(s,PAINT,dark,p3(x-190,y-80,0),215,55,205);for(int k=0;k<3;k+=1){ball(s,CLOTH,cloth,p3(x-330+k*140,y-22,0),82,26,188);}for(int k=0;k<4;k+=1){ball(s,CLOTH,cloth,p3(x+22,y+90+k*150,0),34,82,180);}box(s,PAINT,dark,p3(x+90,y+300,0),45,390,215);
+    ball(s,CLOTH,dark,p3(x+38,y+730,0),46,82,118);for(int q=-1;q<=1;q+=2){box(s,PAINT,dark,p3(x-120,y+10,222*q),210,64,12);tube(s,CLOTH,WEBBING,p3(x-14,y+600,80*q),p3(x-40,y+70,104*q),20,20,4,false);tube(s,CLOTH,WEBBING,p3(x-40,y+70,104*q),p3(x-160,y+16,30*q),18,18,4,false);tube(s,METAL,0x9BA0A2,p3(x+80,y+640,190*q),p3(x+80,y+800,190*q),16,12,10,true);}
+    box(s,METAL,0x9BA0A2,p3(x-168,y+20,0),24,10,30);
+    // the handle between the knees, striped so that nobody pulls it by mistake
+    List<P3> l=new List<P3>();for(int i=0;i<=10;i+=1){int a=i*2048/10;l.push(p3(x-405+m_sin(a)*10/16384,y-6+m_sin(a)*62/16384,m_cos(a)*52/16384));}for(int i=0;i<10;i+=1){int c=0xD9B31C;if(i%2==1){c=0x141414;}tube(s,PAINT,c,l[i],l[i+1],8,8,8,false);}
+}

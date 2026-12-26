@@ -1,0 +1,75 @@
+// The trainer from outside, for the game: a smooth body with a long spinner, a clear canopy that runs into her spine, and a fin on a long fillet.
+//
+//   Outside o=trainer_outside(length,span,height,area);      cm, and cm2 for the wing
+//   o.skin, o.fine                                   what is painted, and the small things on it
+//   o.lid, o.cord                                    the clear canopy, and the cord on it, which the game leaves out of the pilot's own view
+//
+// SHAPED BY EYE after the side view and photographs that the maker shows the public (SOURCES.md); no drawing was used and nothing was measured.
+// It is a likeness for a game. INVENTED: the paint, the small fittings, and every thickness. Millimetres; x aft of her nose, y up, z to her left.
+export struct Outside { Soup skin;Soup fine;Soup lid;Soup cord;P3 hub; }
+const int LID_FROM=2990;const int LID_TO=6250;const int LID_FOOT=2000;const int TAIL_END=11210;const int COWL_AT=800;const int FIN_BACK=10490;
+struct Lines { Curve wide;Curve top;Curve low;Curve hood_wide;Curve hood_top;Curve fin; }
+Lines her_lines(){return new Lines{
+    wide:table_cm("80 24 90 28 110 34 150 41 220 45 300 47 400 49 540 48 640 45 760 36 900 25 1000 16 1060 10 1122 2"),
+    top:table_cm("80 173 90 178 110 183 150 192 220 201 300 208 400 213 540 216 640 218 760 218 900 214 1000 210 1060 206 1122 198"),
+    low:table_cm("80 128 90 117 110 110 150 105 220 101 300 97 400 95 540 103 640 115 760 136 900 163 1000 178 1060 186 1122 195"),
+    hood_wide:table_cm("296 24 312 31 340 34 400 36 460 38 560 38 625 36 700 28 800 15 900 8 980 5 1122 2"),
+    hood_top:table_cm("296 203 312 220 340 240 380 258 430 272 480 280 530 281 580 276 625 268 700 257 780 249 860 243 940 236 1122 190"),
+    fin:table_cm("160 905 166 880 174 800 190 740 246 755 252 800 258 850 266 900 278 924 295 937 330 953 362 968 370 976 374 992")};}
+// How far a point is outside a rounded box of a section: 0 on it, less within. 1/4096.
+int rounded_out(int u,int v){int a=u*u/4096;int b=v*v/4096;return (a+b)*65/100+(a*a+b*b)/4096*35/100-4096;}
+int hull_out(Lines l,int x,int y,int z){int w=m_max(l.wide.at(x),8);int t=l.top.at(x);int b=l.low.at(x);int m=b+(t-b)*45/100;int h=t-m;if(y<m){h=m-b;}return rounded_out(z*4096/w,(y-m)*4096/m_max(h,8));}
+int hood_out(Lines l,int x,int y,int z){int w=m_max(l.hood_wide.at(x),8);int h=m_max(l.hood_top.at(x)-LID_FOOT,8);if(y<LID_FOOT){h=m_max((LID_FOOT-l.low.at(x))*70/100,8);}return rounded_out(z*4096/w,(y-LID_FOOT)*4096/h);}
+// The two together run into each other, as a fairing does.
+int both_out(Lines l,int x,int y,int z){int a=hull_out(l,x,y,z);if(x<=LID_TO){return a;}int b=hood_out(l,x,y,z);int soft=900;int d=m_abs(a-b);int r=m_min(a,b);if(d<soft){r-=(soft-d)*(soft-d)/(4*soft);}return r;}
+// Where the skin is, going out from (x,y,0) at an angle from straight up: 4096 to the turn.
+P3 out_to(Lines l,int x,int y,int turn,bool lid){int c=m_cos(turn);int s=m_sin(turn);int near=0;int far=1400;for(int k=0;k<12;k+=1){int r=(near+far)/2;int d=0;if(lid){d=hood_out(l,x,y+r*c/16384,r*s/16384);}else{d=both_out(l,x,y+r*c/16384,r*s/16384);}if(d<0){near=r;}else{far=r;}}
+    return p3(x,y+far*c/16384,far*s/16384);}
+void skinned(Soup s,int g,int mat,int rgb,List<P3> a,List<P3> b){for(int j=0;j+1<a.len();j+=1){quad(s,g,mat,rgb,a[j],a[j+1],b[j+1],b[j],0,0,0,0);}}
+void hull_(Soup s,Lines l){int g=group(s);List<P3> last=new List<P3>();int x=COWL_AT;while(x<=TAIL_END){List<P3> ring=new List<P3>();int b=l.low.at(x);int m=b+(l.top.at(x)-b)*45/100;for(int j=0;j<=64;j+=1){ring.push(out_to(l,x,m,j*64,false));}
+        if(last.len()>0){skinned(s,g,FAIR_TOP,0xC6CACB,last,ring);}
+        last=ring;int next=x+m_clamp(20+(x-COWL_AT)/8,20,90);if(x<LID_TO&&next>LID_TO){next=LID_TO;}else if(x==LID_TO){next=LID_TO+2;g=group(s);}else if(x==LID_TO+2){g=group(s);}
+        if(x<TAIL_END&&next>TAIL_END){next=TAIL_END;}x=next;}}
+// The front of the cowl, dark behind the spinner, with the mouth that feeds the engine beneath it.
+void front_(Soup s,Lines l){int x=COWL_AT;int b=l.low.at(x);int m=b+(l.top.at(x)-b)*45/100;for(int j=0;j<64;j+=1){tri(s,0,CLOTH,0x0B0C0D,p3(x+4,m,0),0,0,p_add(out_to(l,x,m,(j+1)*64,false),4,0,0),0,0,p_add(out_to(l,x,m,j*64,false),4,0,0),0,0);}
+    ball(s,FAIR_TOP,0xC6CACB,p3(1010,1168,0),230,95,200);ball(s,CLOTH,0x08090A,p3(812,1168,0),52,58,150);}
+void spinner_(Soup s){Curve r=curve(nums("0 6 20 34 60 66 140 105 260 144 400 173 560 194 700 206 792 210"));int g=group(s);for(int i=0;i<30;i+=1){int x0=792*i*i/900;int x1=792*(i+1)*(i+1)/900;for(int j=0;j<40;j+=1){int a=j*4096/40;int b=(j+1)*4096/40;int r0=r.at(x0);int r1=r.at(x1);
+        quad(s,g,FAIR_TOP,0xD2561C,p3(x0,1510+r0*m_cos(a)/16384,r0*m_sin(a)/16384),p3(x0,1510+r0*m_cos(b)/16384,r0*m_sin(b)/16384),p3(x1,1510+r1*m_cos(b)/16384,r1*m_sin(b)/16384),p3(x1,1510+r1*m_cos(a)/16384,r1*m_sin(a)/16384),0,0,0,0);}}}
+// The clear canopy, on a painted foot; one bow stands between the two seats, and none before the front one.
+void lid_(Outside o,Lines l){int g=group(o.lid);int f=group(o.skin);int n=60;int m=48;List<P3> last=new List<P3>();for(int i=0;i<=n;i+=1){int x=LID_FROM+(LID_TO-LID_FROM)*i/n;List<P3> ring=new List<P3>();for(int j=0;j<=m;j+=1){ring.push(out_to(l,x,LID_FOOT,-1024+j*2048/m,true));}
+        if(i>0){for(int j=0;j<m;j+=1){int y=m_max(ring[j].y,ring[j+1].y);if(y<2092){quad(o.skin,f,FAIR_TOP,0xC6CACB,last[j],last[j+1],ring[j+1],ring[j],0,0,0,0);}else{quad(o.lid,g,TINTED,0x9FB4B8,last[j],last[j+1],ring[j+1],ring[j],0,0,9,9);}}}
+        last=ring;}
+    // The cord that breaks the canopy open before a seat leaves runs over each head in a wave; and a dark seal lies along the foot.
+    for(int q=-1;q<=1;q+=2){for(int e=0;e<2;e+=1){int x0=3520+e*1370;for(int i=0;i<36;i+=1){tube(o.cord,CLOTH,0x33383B,cord_(l,x0,i,q),cord_(l,x0,i+1,q),6,6,6,false);}}
+        for(int i=0;i<50;i+=1){int a=LID_FROM+60+(LID_TO-LID_FROM-60)*i/50;int b=LID_FROM+60+(LID_TO-LID_FROM-60)*(i+1)/50;P3 u=p3(a,2094,foot_z(l,a)*q);P3 v=p3(b,2094,foot_z(l,b)*q);tube(o.fine,PAINT,0x24282B,u,v,11,11,6,false);}}
+    lid_bow_(o.fine,l,4780,24);lid_bow_(o.fine,l,LID_TO-10,20);}
+P3 cord_(Lines l,int x0,int i,int q){return out_to(l,x0+i*28,LID_FOOT,(190+95*m_sin(i*4096/9)/16384)*q,true);}
+int foot_z(Lines l,int x){int near=0;int far=600;for(int k=0;k<10;k+=1){int z=(near+far)/2;if(hood_out(l,x,2094,z)<0){near=z;}else{far=z;}}return far;}
+void lid_bow_(Soup s,Lines l,int x,int r){int m=40;for(int j=0;j<m;j+=1){P3 a=out_to(l,x,LID_FOOT,-1024+j*2048/m,true);P3 b=out_to(l,x,LID_FOOT,-1024+(j+1)*2048/m,true);tube(s,PAINT,0x24282B,a,b,r,r,8,false);}}
+// Half the fin's thickness at a point: round in front, thin behind.
+int fin_half(Lines l,int x,int y){int d=m_max(x-l.fin.at(y),0);int e=m_max(FIN_BACK-x,0);int t=72-m_max(y-1900,0)*40/1840;return t*m_isqrt(m_min(d,420)*16384/420*16384)/16384*(m_min(e,1100)+60)/1160;}
+void fin_(Outside o,Lines l){int rows=54;int cols=30;for(int q=-1;q<=1;q+=2){int g=group(o.skin);for(int i=0;i<rows;i+=1){int y0=1600+2140*i/rows;int y1=1600+2140*(i+1)/rows;for(int k=0;k<cols;k+=1){P3 a=fin_at(l,y0,k,cols,q);P3 b=fin_at(l,y0,k+1,cols,q);P3 c=fin_at(l,y1,k+1,cols,q);P3 d=fin_at(l,y1,k,cols,q);
+            if(q>0){quad(o.skin,g,FAIR_TOP,0xC6CACB,a,b,c,d,0,0,0,0);}else{quad(o.skin,g,FAIR_TOP,0xC6CACB,b,a,d,c,0,0,0,0);}
+            if(i==rows-1){quad(o.skin,0,FAIR_TOP,0xC6CACB,p3(d.x,d.y,0),d,c,p3(c.x,c.y,0),0,0,0,0);}if(i==0){quad(o.skin,0,FAIR_TOP,0xC6CACB,a,p3(a.x,a.y,0),p3(b.x,b.y,0),b,0,0,0,0);}}}
+        // The gap ahead of the rudder, its hinges, and the tab at its foot.
+        for(int i=0;i<30;i+=1){int y0=2180+50*i;int y1=y0+50;tube(o.fine,CLOTH,0x15171A,p3(9960+(y0-2180)/20,y0,fin_half(l,9960+(y0-2180)/20,y0)*q),p3(9960+(y1-2180)/20,y1,fin_half(l,9960+(y1-2180)/20,y1)*q),4,4,6,false);}
+        for(int i=0;i<3;i+=1){int y=2330+i*560;box(o.fine,PAINT,0x9DA2A4,p3(9975+(y-2180)/20,y,(fin_half(l,9975,y)+4)*q),70,14,8);}}}
+P3 fin_at(Lines l,int y,int k,int cols,int q){int from=l.fin.at(y);int x=from+(FIN_BACK-from)*k*k/(cols*cols);return p3(x,y,fin_half(l,x,y)*q);}
+// One exhaust on each side: out of the cowl, then swept back along it, dark within.
+void exhausts_(Soup s){for(int q=-1;q<=1;q+=2){P3 a=p3(1090,1530,250*q);P3 b=p3(1190,1540,395*q);P3 c=p3(1330,1540,470*q);P3 d=p3(1560,1530,505*q);tube(s,HOT_METAL,0x6B635A,a,b,112,108,22,false);tube(s,HOT_METAL,0x6B635A,b,c,108,98,22,false);tube(s,HOT_METAL,0x584F47,c,d,98,88,22,false);ball(s,HOT_METAL,0x6B635A,b,106,106,106);ball(s,HOT_METAL,0x6B635A,c,97,97,97);
+        P3 e=p3(1562,1530,505*q);tube(s,CLOTH,0x050505,p_add(e,-4,0,0),p_add(e,2,0,0),80,80,22,true);tube(s,HOT_METAL,0x8A7F74,p_add(e,-14,0,0),p_add(e,2,0,0),90,90,22,false);
+        // A cooler's grille far back on her side, a step, and the pitot under the wing.
+        for(int k=0;k<7;k+=1){box(s,CLOTH,0x101214,p3(7850+k*42,1800,(l_side(7850+k*42)+2)*q),13,80,4);}
+        box(s,PAINT,0x2A2E31,p3(4350,1085,430*q),90,10,30);}}
+int l_side(int x){Lines l=her_lines();P3 p=out_to(l,x,1800,1024,false);return p.z;}
+void aerials_(Soup s,Lines l){blade_(s,7000,l.hood_top.at(7000)-12,230,170,1);blade_(s,3600,l.low.at(3600)+8,150,210,-1);blade_(s,7200,l.low.at(7200)+8,190,240,-1);blade_(s,2050,l.top.at(2050)-6,60,90,1);
+    ball(s,GLASS,0xE04028,p3(FIN_BACK-420,3752,0),70,26,24);ball(s,GLASS,0xF0F0E8,p3(TAIL_END+4,1965,0),26,18,18);
+    for(int i=0;i<6;i+=1){tube(s,METAL,0x3A3D40,p3(FIN_BACK-4,2500+i*220,0),p3(FIN_BACK+110,2500+i*220,0),4,2,5,false);}}
+void blade_(Soup s,int x,int y,int high,int long_,int up){for(int q=-1;q<=1;q+=2){P3 a=p3(x,y,14*q);P3 b=p3(x+long_,y,8*q);P3 c=p3(x+long_+40,y+high*up,0);P3 d=p3(x+long_/2+40,y+high*up,0);quad(s,0,PAINT,0xD8DADA,a,b,c,d,0,0,9,9);}}
+export Outside trainer_outside(int length,int span,int height,int area){Lines l=her_lines();
+    // Wings and tailplane from the twins' own maker of them, with a fairing under the middle.
+    Hangar h=hangar(length,span,height,0xC6CACB);Plane w=h.wing(372,112,25,span,area,500,12,65,140,120);h.tail(935,205,4,122,182,68,15,0);h.bulge(0,"330 6 372 48 440 60 520 60 590 50 670 8","330 108 372 124 440 132 520 134 590 132 670 128","330 103 372 94 440 92 520 95 590 104 670 120",2600);
+    Outside o=new Outside{skin:h.a.skin,fine:h.a.fine,lid:soup(),cord:soup(),hub:p3(640,1510,0)};hull_(o.skin,l);front_(o.fine,l);front_lip_(o.fine,l);spinner_(o.skin);lid_(o,l);fin_(o,l);exhausts_(o.fine);aerials_(o.fine,l);
+    // Lights at the wings' ends: red on her left, green on her right.
+    P3 e=w.at(w.half);ball(o.fine,GLASS,0xD02818,p3(e.x+140,e.y,e.z),90,18,22);ball(o.fine,GLASS,0x18A048,p3(e.x+140,e.y,-e.z),90,18,22);return o;}
+void front_lip_(Soup s,Lines l){int x=COWL_AT;int b=l.low.at(x);int m=b+(l.top.at(x)-b)*45/100;for(int j=0;j<64;j+=1){tube(s,PAINT,0xAEB3B5,out_to(l,x+6,m,j*64,false),out_to(l,x+6,m,(j+1)*64,false),9,9,8,false);}}
