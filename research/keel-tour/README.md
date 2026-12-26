@@ -37,9 +37,9 @@ One place, at the head of the bunch, is kept for a guest who has said yes to bei
 ## Making it
 
     research/keel-tour/land/cut.py fetch FOLDER; research/keel-tour/land/cut.py cut FOLDER RUN/climb.land     # once
-    research/keel-sport/programs/crowd.sh RUN                                                                # the spectators, from the shared people (keel-athletes/crowd); about ten minutes
+    OUTFITS=CLOTHES research/keel-sport/programs/crowd.sh RUN      # the twenty-four spectators every sport shares (keel-athletes/crowd), in outfits cut by keel-modern; WRITE_FAN names the built program
     research/keel-tour/convoy/build_driver.sh CHECKOUT; research/keel-tour/convoy/build_vehicle.sh CHECKOUT   # the motorcycles' crews and the vehicles: each says in its first lines which branch it needs
-    cd RUN     # which also holds crowd_0.kfn to crowd_11.kfn (keel-athletes/crowd) and man0_60000.kfm and the rest (keel-cycle)
+    cd RUN     # which also holds crowd_0.kfn to crowd_23.kfn (keel-athletes/crowd) and man0_60000.kfm and the rest (keel-cycle)
     research/keel-tour/draft.sh tour_shot; research/keel-tour/draft.sh tour_film
     research/keel-tour/picture.sh out.png 1920 1080 research/keel-tour/build/tour_shot 1 5 40 1920 1080 16 @
     research/keel-tour/film.sh out.mp4 1 5 960 540 8 0 125
