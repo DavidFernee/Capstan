@@ -422,7 +422,7 @@ the first failing check determines the trap.
 | `ref_same` | `dst, a, b` | identity equality of two non-optional references of one descriptor, giving `bool`; only in policies and authorize (G2-5; SPEC: struct identity is not a general `==`). |
 | `check` | `cond, diag` | if `cond` is false, trap `check_failed` with detail `diag` (section 10). |
 | `secret_eq` | `dst, a, b` | constant-time comparison obligation (section 11). |
-| `intrinsic` | `dst, name, args` | a closed table of library primitives that are not expressible more cheaply in the machine (hashing, key derivation, `validate_*`, `escape_*`); each has a reference definition in Capstan and a declared label signature. Admitted: `escape_log`, `escape_html`, `escape_csv`, `escape_json`, `escape_c`, `validate_ident`, `validate_int`, `validate_path`, `validate_name` (one operand) and `validate_range` (the text and two integers). An escaper takes any text but `secret`; a validator takes `tainted` text, and one of paths `trusted` text too, and gives an optional (amendment 1, R1). |
+| `intrinsic` | `dst, name, args` | a closed table of library primitives that are not expressible more cheaply in the machine (hashing, key derivation, `validate_*`, `escape_*`); each has a reference definition in Capstan and a declared label signature. Admitted: `escape_log`, `escape_html`, `escape_csv`, `escape_json`, `escape_c`, `validate_ident`, `validate_int`, `validate_path`, `validate_name` (one operand) and `validate_range` (the text and two integers). An escaper takes any text but `secret`; a validator takes `tainted` text, and one of paths `trusted` text too, and gives an optional (amendment 1, R1). Three more, `c_ident`, `c_string` and `c_concat`, only in the module of C source (G2-6), and `unmark`, only in the program that the validator pins whole (G2-15). |
 | `effect` | `dst, cap, op, args` | section 8. |
 
 Globals are the record of §5a; there are no other globals.
@@ -466,7 +466,7 @@ capability field, and cannot be converted to anything.
 | `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17; decision 20 of 20 December 2026) |
 | `random` | `random_bytes(n)` |
 | `host` | `host_start_directory:R`, `host_temp_directory`, `host_arg_directory:R(i)`, `host_arg_parent:R(i)` (results `cap directory?`) |
-| `directory` | `dir_sub:R(path)` (result `cap directory?`); `dir_read(path, max)` (result `bytes tainted?`); `dir_list(max)`, `dir_list(path, max)` (result an optional reference to an array of `bytes tainted?`); `dir_error`; `dir_write`, `dir_create` (`path`, `bytes trusted`); `dir_write_html`, `dir_write_csv`, `dir_write_log` (`path`, `bytes` of that label); `dir_make(path)`, `dir_remove(path)`, `dir_remove_dir(path)` (results `int`); `host_close` |
+| `directory` | `dir_sub:R(path)` (result `cap directory?`); `dir_read(path, max)` (result `bytes tainted?`); `dir_list(max)`, `dir_list(path, max)` (result an optional reference to an array of `bytes tainted?`); `dir_error`; `dir_write`, `dir_create` (`path`, `bytes trusted`); `dir_write_html`, `dir_write_csv`, `dir_write_log` (`path`, `bytes` of that label); `dir_write_c`, `arg_write_c` (`path`, a `CSource`), only in the program that the validator pins whole; `dir_make(path)`, `dir_remove(path)`, `dir_remove_dir(path)` (results `int`); `host_close` |
 
 The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 December):
 `StandardOutput` and `StandardError` for `stdout` and `stderr`, `StandardInput`, `Args`,

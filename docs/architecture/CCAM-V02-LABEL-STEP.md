@@ -123,6 +123,11 @@ validator and sharing nothing with the source checker, RFC §21.1 item 2).
 
 ## 6. G2-15: the pinned compiler's exemption
 
+*Implemented on 26 December 2026* (migration plan, step 2.13), with two differences from the text below. The digest is of
+the canonical fragments (`CCAM-V02-VALIDATOR.md` section 2b), not of JSON, and it is computed by the build
+(`make ccam-compiler`). The audit counts `unmark` sites; the relaxed choices are not counted, since the whole
+analysis of them is skipped for that program.
+
 Decision 16 exempts the whole pinned compiler from §5's declassification limits, because the
 compiler cannot compile itself under them. In CCAM the exemption is **keyed to the validator's own
 pinned input**, and nothing in a document can ask for it.

@@ -681,6 +681,8 @@ void ccam_m_ch_instruction(CCAMMChoices s, int fi, int pc, bool report) {
             ccam_m_ch_picked(s, report, fi, pc, f.types[ins.args[0]], by);
             if (ins.name == "write" && (by & CCAM_M_CH_IN) != 0) { ccam_m_ch_refuse(s, report, "label_origin", fi, pc); }
         }
+        // Only the compiler writes C, and the program pinned whole is not asked these questions.
+        if (ccam_m_effect_writes_c(ins.name)) { ccam_m_ch_refuse(s, report, "c_writer_not_pinned", fi, pc); }
         int written = ccam_m_effect_writes(ins.name);
         if (written != 0) {
             // Text written to a file is judged as text written to the terminal. dir_write and dir_create take

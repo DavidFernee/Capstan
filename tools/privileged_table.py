@@ -39,8 +39,8 @@ The lists come from the Makefile and nowhere else:
   --net-receive-tests  the network client tests, for the test table only: the raw receive
                 (PRIV_NET_RECEIVE), gated in the same way.
 
-With --ccam-out CCAM_OUT (and optionally --ccam-fragment-pins PINS and --ccam-test-toolchain, for
-the test table only), the same run also writes
+With --ccam-out CCAM_OUT (and optionally --ccam-fragment-pins PINS, --ccam-program-pin FILE and
+--ccam-test-toolchain, for the test table only), the same run also writes
 CCAM_OUT, the CCAM v0.2-M validator's module pins (amendment 1, G2-4c; CCAM-V02-VALIDATOR.md
 section 2b), so that the validator and the compiler read one source of truth:
 
@@ -49,6 +49,8 @@ section 2b), so that the validator and the compiler read one source of truth:
     ccam_fragment_pin(module)   the SHA-256 (lower-case hex) of the canonical CCAM fragment pinned
                                 for that module, or "" (PINS: "module digest" lines; the lowering
                                 of step 2.1 will produce it; until then there are none)
+    ccam_program_pin()          the SHA-256 of the one CCAM document this validator pins whole
+                                (amendment 1, G2-15; FILE holds it), or "" without FILE
     ccam_test_toolchain()       true only in the test toolchain's table
     ccam_seachest_test_module(name)  whether name is a module pinned as Seachest's tests or as a
                                 user of its test services; only in the test toolchain's table
@@ -81,7 +83,17 @@ def ccam_module(path):
     return os.path.relpath(os.path.abspath(path), ROOT).replace(os.sep, "/")
 
 
-def ccam_text(paths, pins_file, test_toolchain=False, seachest_tests=()):
+def program_pin(pin_file):
+    """The digest of the one program the CCAM validator pins whole, or "" (the usual validator pins none)."""
+    if not pin_file:
+        return ""
+    digest = open(pin_file, encoding="utf-8").read().strip()
+    if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        sys.exit("privileged_table.py: bad CCAM program pin in " + pin_file)
+    return digest
+
+
+def ccam_text(paths, pins_file, test_toolchain=False, seachest_tests=(), pin_file=None):
     pins = {}
     if pins_file:
         for raw in open(pins_file, encoding="utf-8"):
@@ -109,6 +121,9 @@ def ccam_text(paths, pins_file, test_toolchain=False, seachest_tests=()):
     for module in sorted(pins):
         lines.append('    if (module == "%s") { return "%s"; }' % (module, pins[module]))
     lines += ['    return "";', "}", "",
+              "// The digest of the program this validator pins whole (amendment 1, G2-15): the compiler's own, lowered",
+              "// from the sources it was built from, or \"\" in a validator that pins none.",
+              "export string ccam_program_pin() { return \"%s\"; }" % program_pin(pin_file), "",
               "// Whether this validator is built for the test toolchain (option B, #1085): only then are",
               "// test functions admitted (review of #1132, B3).",
               "export bool ccam_test_toolchain() { return %s; }" % ("true" if test_toolchain else "false"), "",
@@ -132,7 +147,7 @@ def write(out, text):
 
 
 def main(argv):
-    ccam_out, ccam_pins, ccam_test = None, None, False
+    ccam_out, ccam_pins, ccam_pin, ccam_test = None, None, None, False
     rest = []
     i = 0
     while i < len(argv):
@@ -140,9 +155,11 @@ def main(argv):
             ccam_test = True
             i += 1
             continue
-        if argv[i] in ("--ccam-out", "--ccam-fragment-pins") and i + 1 < len(argv):
+        if argv[i] in ("--ccam-out", "--ccam-fragment-pins", "--ccam-program-pin") and i + 1 < len(argv):
             if argv[i] == "--ccam-out":
                 ccam_out = argv[i + 1]
+            elif argv[i] == "--ccam-program-pin":
+                ccam_pin = argv[i + 1]
             else:
                 ccam_pins = argv[i + 1]
             i += 2
@@ -202,7 +219,7 @@ def main(argv):
     lines += ["    return 0;", "}", ""]
     write(out, "\n".join(lines))
     if ccam_out:
-        write(ccam_out, ccam_text(paths, ccam_pins, ccam_test, seachest_tests))
+        write(ccam_out, ccam_text(paths, ccam_pins, ccam_test, seachest_tests, ccam_pin))
 
 
 if __name__ == "__main__":

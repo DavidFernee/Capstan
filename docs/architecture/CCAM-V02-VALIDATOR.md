@@ -25,6 +25,7 @@ the fail-closed handling in force and, where one exists, the reading the text se
 | `docs/architecture/ccam-v0.2-m.schema.json` | The closed JSON schema of the program document |
 | `verification/ccam_m_eval.cap` | The reference evaluator: values, frames, heap, effects, trace and outcomes |
 | `verification/ccam_m_intrinsics.cap`, `verification/ccam_m_intrinsics_tests.cap` | What each intrinsic computes (R1), and its vectors |
+| `verification/ccam_m_ctext.cap`, `verification/ccam_m_ctext_tests.cap` | What C source text may be made of and joined to (G2-6), and its vectors; `tests/test_ccam_m_ctext.py` tries every short text |
 | `verification/ccam_m_v01.cap` | v0.1 programs (the in-memory form of `ccam_calls.cap`) as v0.2-M documents, for M-SUB-01 |
 | `verification/ccam_m_eval_tests.cap` | Evaluator conformance vectors, including the M-SUB-01 differential runs against the v0.1 call machine |
 | `verification/ccam_m_charges.cap` | Charge comparison between two programs on one input (for the optimiser rule proposed in #1091, Q4) |
@@ -110,7 +111,8 @@ exactly the code the build pinned.
   first; no empty segment, no `..` segment, no trailing `/` (`invalid_module`). Descriptors,
   functions and `private_to` all use this form.
 - **Reserved modules:** every name beginning `seachest:` or `lib/`, `core:path` (the module of paths
-  that the lowering writes; migration plan, step 2.10), and every path the compiler
+  that the lowering writes; migration plan, step 2.10), `core:c` (the module of C source; step 2.13), and
+  every path the compiler
   pins as privileged (all the lists `tools/privileged_table.py` is given). A reserved module named
   by any descriptor or function must have a pin, and the program's fragment for it must have
   exactly the pinned digest (`module_not_pinned` without a pin, `module_pin_mismatch` with a
@@ -122,7 +124,7 @@ exactly the code the build pinned.
   `ccam_fragment_pin`). The validator calls both, so a program built without the pins does not
   compile: there is no empty-table mode. `tests/ccam_m.sh test|check FILE...` adds the pins to
   every run (tests/run.sh, the forge probes). The digests are in `tools/ccam-fragment-pins.txt`,
-  which pins `core:path`; every other reserved module is refused until it is pinned there. The vectors that exercise a
+  which pins `core:path` and `core:c`; every other reserved module is refused until it is pinned there. The vectors that exercise a
   matching pin use a table generated from `tests/ccam/fragment-pins.txt`.
 - **What pinned code may depend on** (review of #1133): a reserved module's functions call only
   reserved modules' functions, its types and fields name only reserved descriptors, and its
@@ -147,6 +149,16 @@ exactly the code the build pinned.
   `ccam_seachest_test_module(name)` list the modules passed as `--seachest-tests` and
   `--seachest-test-services`; in production it is false for every name. Module names in the
   pins are paths relative to the repository, however the tool is called.
+- **One program pinned whole (G2-15).** `ccam_program_pin()` is the digest of one document, or nothing. It is the
+  SHA-256 of the canonical fragments of all its modules and the rest of the document
+  (`ccam_m_program_digest`). In exactly that document `unmark` is admitted, reserved modules and Seachest's internals
+  pass without pins of their own, `dir_write_c` and `arg_write_c` are admitted, and the analysis of section 3c's
+  last part is not run. In every other, `unmark` is `unmark_not_pinned` and writing C is `c_writer_not_pinned`. The
+  production pins hold no such digest; only `make ccam-compiler` makes some that do.
+- **C source.** `c_ident`, `c_string` and `c_concat` are admitted only in `core:c` (`intrinsic_restricted`). Each call
+  of `core.c:fixed` directly follows the `bytes_lit` that gives its argument, with no jump to the call
+  (`c_text_not_fixed`), and the literal is whole tokens of C (`c_text_literal`, `c_text_comment` and so on, from
+  `verification/ccam_m_ctext.cap`).
 - **What a pin does not cover:** a program module that is not reserved. Two pieces of code that
   both claim the program's own module `vault` come from the same author, and no validator can
   tell which is genuine (in the source too, one file may hold both). Against a hand-written

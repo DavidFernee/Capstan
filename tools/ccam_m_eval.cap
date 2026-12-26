@@ -1,6 +1,7 @@
 // capstan-ccam-m-eval: run a checked program in the CCAM v0.2-M reference evaluator.
 //
 //   ccam_m_eval program.cap... [-- argument...]
+//   ccam_m_eval --describe program.cap...
 //
 // Step 2.2 of the CCAM v0.2-M migration plan (docs/architecture/CCAM-V02-MIGRATION-PLAN.md),
 // the driver that replaces tools/ccam_eval.cap (v0.1) once the lowering covers what that one
@@ -45,10 +46,17 @@
 // main ("main must be declared as int main() or void main()", compiler/checker.cap), and a
 // Halt the status mapping does not cover is refused here (status 3), never reported as 0.
 //
+// The program may be the compiler itself (decision 16, G2-15): the checker then grants its modules, pinned by
+// their text, what the compiler grants them, and takes the whole for the compiler's. That is only what is asked
+// for: the validator decides by the document's digest, and refuses it unless it was built with that digest
+// (tools/privileged_table.py --ccam-program-pin). `--describe` prints it, without validating or running:
+//
+//   @@ccam-program DIGEST FUNCTIONS INSTRUCTIONS UNMARKED
+//
 // Build (tests/run.sh, the CCAM v0.2-M section):
-//   build/capstanc build -o ccam_m_eval.c compiler/{ast,lexer,parser,checker}.cap
-//     verification/ccam_lowering_m.cap build/ccam_modules.cap build/ccam_pins.cap
-//     tools/ccam_m_eval.cap
+//   build/capstanc build -o ccam_m_eval.c compiler/{ast,lexer,parser,checker,seachest_embed,seachest_pin,privileged_pin}.cap
+//     lib/seachest/sha256.cap build/privileged_table.cap verification/ccam_lowering_m.cap
+//     build/ccam_modules.cap build/ccam_pins.cap tools/ccam_m_eval.cap
 
 const int M_EVAL_MAX_STEPS = 10000000;
 // Enough for the deepest program of tests/accept (functions.cap, 100,000 calls); an endless recursion
@@ -76,7 +84,14 @@ int main() {
         keep_checks: false, seachest_tests: false
     };
     List<Node> declarations = new List<Node>();
+    bool describe = a[0] == "--describe";
     for (int i = 0; i < a.len(); i += 1) {
+        if (i == 0 && describe) {
+            // Each file keeps the number that its argument has.
+            context.files.push("--describe");
+            context.sources.push(taint(""));
+            continue;
+        }
         if (a[i] == "--") {
             first = i + 1;
             for (int k = first; k < a.len(); k += 1) { input.args.push(m_eval_bytes(a[k])); }
@@ -110,15 +125,21 @@ int main() {
         print_diags(context);
         return 1;
     }
-    check_program(new_checker(context), declarations, true);
+    Checker checking = new_checker(context);
+    bool compiler = m_eval_trust(checking, context, describe);
+    check_program(checking, declarations, true);
     if (error_count(context) > 0) {
         print_diags(context);
         return 1;
     }
-    CCAMMLoweringResult lowered = ccam_lower_checked_program_m(context, declarations);
+    CCAMMLoweringResult lowered = ccam_lower_program_m(context, declarations, compiler);
     if (!lowered.ok) {
         println("ccam: unsupported: " + lowered.error);
         return 3;
+    }
+    if (describe) {
+        m_eval_describe(lowered.program);
+        return 0;
     }
     CCAMMValidation valid = ccam_m_validate(lowered.program);
     CCAMMValidated? checked = valid.validated;
@@ -180,6 +201,41 @@ int main() {
     }
     println("ccam: unsupported: validation: " + valid.error);
     return 3;
+}
+
+// Tells the checker which files are Seachest's and which are pinned with a privilege, each by its text, as the
+// compiler's main does (compile). Is the program the compiler's own? It has a module that may make C source, and
+// every other file is pinned too, but for the table of the pins, which cannot hold its own digest.
+bool m_eval_trust(Checker checking, Ctx context, bool describe) {
+    List<bool> members = new List<bool>();
+    List<int> privileges = new List<int>();
+    List<int> named = new List<int>();
+    bool writes_c = false;
+    int unpinned = 0;
+    for (int i = 0; i < context.files.len(); i += 1) {
+        members.push(seachest_member(context.files[i], context.sources[i]));
+        privileges.push(privileged_member(context.sources[i]));
+        named.push(0);
+        if ((privileges[i] & PRIV_CSOURCE) != 0) { writes_c = true; }
+        if (privileges[i] == 0 && !members[i] && !(describe && i == 0)) { unpinned += 1; }
+    }
+    checking.seachest_files = members;
+    checking.privileged_files = privileges;
+    checking.privileged_named = named;
+    checking.whole_pinned = writes_c && unpinned <= 1;
+    return checking.whole_pinned;
+}
+
+void m_eval_describe(CCAMMProgram p) {
+    int instructions = 0;
+    int unmarked = 0;
+    for (int i = 0; i < p.functions.len(); i += 1) {
+        List<CCAMMInstr> body = p.functions[i].instructions;
+        instructions += body.len();
+        for (int k = 0; k < body.len(); k += 1) { if (body[k].op == "intrinsic" && body[k].name == "unmark") { unmarked += 1; } }
+    }
+    println("@@ccam-program " + ccam_m_program_digest(p) + " " + int_to_str(p.functions.len()) + " " + int_to_str(instructions) + " " +
+        int_to_str(unmarked));
 }
 
 bool m_eval_has(CCAMMProgram p, string kind) {

@@ -12,5 +12,8 @@
   `read_bytes` are lowered. `RelPath` and `PathName` are types that only one pinned module of the
   document can make or read (CWE-22). A `Directory` is a capability whose rights are written in the
   operation that gives it, and files are read, written and removed only beneath one. The environment
-  is still refused. No production program uses it yet: the native compiler does not go through CCAM
-  until step 3.
+  is still refused. The compiler itself lowers whole: run in the evaluator it writes, byte for byte, the C that
+  the built compiler writes for the programs tested (`make ccam-compiler`, step 2.13). C source text there is made
+  only by one pinned module, of whole C tokens (CWE-94), and only that one program, pinned by its digest, may
+  treat a number computed from input as its own. No production program uses it yet: the native compiler
+  does not go through CCAM until step 3.

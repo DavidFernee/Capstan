@@ -111,13 +111,13 @@ question.
 | Unary `-`, checked `<<` | `sub_i` from 0; `<<` as `wrapping_shl` and the source's check that `shr_i` undoes it | Direct; lowered (2.7) |
 | `&`, `|`, `^`, `~`, `>>`, `>>>`, `wrapping_*` (38 uses in the compiler, and SHA-256) | `and_i`, `or_i`, `xor_i`, `not_i`, `shr_i`, `ushr_i`, `wrapping_*` (G2-1) | Direct; lowered (2.7). Labels propagate as through `add_i` (decision 19) |
 | `string` | `bytes trusted`; `len`, `at`, `slice`, `+`, `==`, `<` map to `bytes_*` | Direct |
-| `char_str`, `taint_char` | `bytes_from_byte` | Direct: `trusted` from a plain integer, `tainted` from a labelled one (decisions 11 and 19). `char_str` lowered (2.10, and 2.14 for a labelled one); `taint_char` waits for `ByteInt` |
+| `char_str`, `taint_char` | `bytes_from_byte` | Direct: `trusted` from a plain integer, `tainted` from a labelled one (decisions 11 and 19). `char_str` lowered (2.10, and 2.14 for a labelled one), and `taint_char` of a number (2.13); of a `ByteInt` it waits for that |
 | `int_to_str` | `int_to_bytes` | Direct (decision 11: `trusted` from a plain integer, `tainted` from a labelled one); lowered (2.10, and 2.14 for a labelled one) |
 | Interpolation `$"…"` | `int_to_bytes` and `bytes_concat` of the parts; `LogText` holes through `escape_log`, `Html` ones through `escape_html` | Lowered (2.10, 2.11, 2.14) |
 | `Tainted int`, `Tainted bool` (I3) | `int tainted`, `bool tainted` | Direct; lowered (2.14, first part), with the decisions of R6 in the label checker |
 | Rule R4 and I5: no fixed text to a sink, and no write outside it, where input decides, numbers included | `verification/ccam_m_choices.cap` (`label_choice`, `label_origin`) | In the validator (Q-L7, I8) |
 | Origin marks (decision 15): carried by everything computed from input | the choice analysis derives the mark; it is not part of a type | In the validator. The intrinsics (G1-7, G1-8) must keep it when they are admitted |
-| `unmark` (decision 10), allowed only in a whole pinned program | an intrinsic from a labelled to an unlabelled integer | **Blocked: step 2.14 and P15** (how CCAM represents the pinned-program exemption without making it expressible elsewhere) |
+| `unmark` (decision 10), allowed only in a whole pinned program | an intrinsic from a labelled to an unlabelled integer | Lowered (2.13): the intrinsic `unmark`, in the program pinned whole by its digest and in no other (G2-15) |
 | Digests of marked data compare-only (decision 14b); stored or published only through AES-CMAC under a deployment key (14c) | the digest's result carries the origin mark; a marked digest is accepted only by a comparison | **Blocked: step 2.14**, and on Seachest's labelled interface (decision 1 of 14 December, #1126) |
 | I8: CCAM mirrors each source rule in the same release | the label checker | The rule for steps 2.14 and 2.11: no CCAM label rule lands before, or after, its source rule |
 | `join` | Library function over `bytes_concat` | Library; lowered for `string` (2.4) and `Tainted` (2.14) |
@@ -145,13 +145,13 @@ question.
 | `exit` | `exit` effect | Direct |
 | `args()` | `Args`: `arg_count`, `arg` (G2-2) | Lowered (2.10) |
 | `read_line`, `read_bytes` | `StandardInput` (G2-2) | Lowered (2.10) |
-| Path types (`Directory`, `RelPath`, `PathName`), `dir_*`, `host_*`, `arg_name` | `Directory` capabilities from the input record's preopens (§3.1); `RelPath`/`PathName` as restricted descriptors (G2-6) | Lowered (2.10), but for the writers of `Bytes`, `CSource` and JSON, and `arg_write` |
+| Path types (`Directory`, `RelPath`, `PathName`), `dir_*`, `host_*`, `arg_name` | `Directory` capabilities from the input record's preopens (§3.1); `RelPath`/`PathName` as restricted descriptors (G2-6) | Lowered (2.10), but for the writers of `Bytes` and JSON |
 | `host_env`/`env_get` (`Environment`) | `env.env` | Blocked (Q-E1, P4) |
 | `StandardOutput`, clock | capabilities (G2-2) | Blocked on implementation (group 2 stack) |
 | Display, shared memory, TCP/UDP, `NetAddress` | capabilities (G2-2) | **Rejected fail-closed** by the validator until something lowered needs them (the compiler uses none); each is a **gate on step 3.7** |
 | `hash`, `hash_verify`, Seachest's built-ins, `os_random_bytes` | library code (G1-8); `Random` | Blocked (P1, Q-E1); Seachest's labelled interface (decision 1 of 14 December) and compare-only digests (14b) |
 | `sql_query`, `run` (demonstration sinks) | output effects | Blocked (P5, Q-L5) |
-| Sink types: `CSource`, the CSV field/row/file types, `Url`, `NetAddress` | records whose construction the validator restricts (G2-6) | **Blocked until G2-6 is in the validator**: lowering them before would let a lowering bug forge one |
+| Sink types: `CSource`, the CSV field/row/file types, `Url`, `NetAddress` | records whose construction the validator restricts (G2-6) | `CSource` and `CChunk` lowered (2.13), of one pinned module; the others wait for 2.12 |
 | Policies, `Grant<P>`, `authorize`, `protected`, routes | records restricted by G2-4; `ref_same` for role binding (G2-5) | **Blocked until G2-4 and G2-6 are in the validator**: lowering them before would make grants forgeable in CCAM |
 | Termination checking and budgets (D16) | `check` against counters, or a machine budget | Question (P9) |
 | Input labels (D1) and classification levels | none | Question (P8) |
@@ -219,14 +219,12 @@ question.
   - the generated binding policy `P$bound` takes P's flag, and so does `Grant<P>`;
   - every constant (globals field) names its declaring module and takes the flag the same rule
     gives: `export` outside Seachest, not `private` in Seachest.
-- **Open: the pinned compiler's use of Seachest's internals.** In the source, the pinned
-  compiler modules that call Seachest's internals (`compiler/native.cap`,
+- **The pinned compiler's use of Seachest's internals** (answered 26 December 2026, with step 2.13). In the
+  source, the pinned compiler modules that call Seachest's internals (`compiler/native.cap`,
   `compiler/seachest_pin.cap`, `compiler/privileged_pin.cap`) are granted them by their pinned
-  text (`seachest_internals_granted`). CCAM grants nothing: a call from outside `seachest:*` into
-  a Seachest file other than `api.cap` is `seachest_internal`, whoever makes it. So step 2's
-  acceptance condition 1 (every module of `compiler/` lowers to a valid program) cannot pass
-  until a grant exists, and it must be keyed to the validator's own pinned input (option (c)
-  of G2-15, as for decision 16's exemption), never a flag in the document.
+  text (`seachest_internals_granted`). In CCAM a call from outside `seachest:*` into a Seachest file
+  other than `api.cap` is `seachest_internal`, but for the one program that the validator pins whole
+  (G2-15), whose digest covers those calls and what they reach.
 - **Secret.** The label, `secret_env`, `secret_eq`, confinement and wiping are done. Still
   missing: Move semantics (P7, step 2.15) and the length question (Q-S1, G2-7).
 - **Tainted labels.** The label and its sink rules are done, but no source of tainted bytes is
@@ -373,7 +371,7 @@ Limits, each refused rather than lowered some other way, except the last two:
   two different modules, and in a program of several modules a closure that captures a private type
   or a function type that names one, are `private_type`. So is a function that holds another
   module's private type without naming it. The compiler's own modules have to be measured against
-  this before 2.13.
+  this before 2.13. (They were: none of them is refused.)
 - A list belongs to its element's module, or to `core:list` for `int`, `bool` and `string`, and the
   types of functions to `core:fn`. Before a reserved module can validate, those two have to be
   reserved and pinned themselves: a reserved module may not depend on one that is not.
@@ -492,7 +490,8 @@ and `validate_path`, `validate_name`, `path_join`, `path_name`, `path_parent`, `
 - **Checked by** a program of every operation run on 12 command lines and 40 generated programs of 40
   operations, against their builds: output, status, and the names, kinds and bytes left on the disk. Nine
   deliberately wrong models are each told apart.
-- **Refused for now:** the writers of `Bytes`, `CSource` and JSON, and `arg_write`, until those types are lowered.
+- **Refused for now:** the writers of `Bytes` and JSON, until those types are lowered. (`dir_write_c`, `arg_write` and
+  `arg_write_c` came with step 2.13.)
 - **Known limits of the driver, not of the profile.** One directory that is named in two ways, by a link, `..` or an
   absolute path as well as from the start directory, is two to the machine, so a change through one name is not
   seen through the other. Every file is taken to be one the user may write. The run stops, saying that it is
@@ -519,8 +518,36 @@ results, fields, payloads, elements, optionals, and the elements of lists and ma
 - **Checked by** seven programs written for a rule each, 40 generated ones over labelled values, and four more
   wrong lowerings that must be told from the build (`tests/test_ccam_m_data.py`), and by vectors for
   each rule of the label checker.
-- **Still to come in 2.14:** `ByteInt`, `Bytes` and `taint_char` (P16), `unmark` (P15) and compare-only
-  digests.
+- **Still to come in 2.14:** `ByteInt` and `Bytes` (P16) and compare-only digests.
+
+**Step 2.13, first part (26 December 2026): the compiler as a CCAM program.** Every function of the compiler
+lowers, the validator that pins the document accepts it, and the evaluator runs it. `make ccam-compiler` does the
+three steps: it lowers the compiler's sources once for the digest of the document, writes that digest into
+the pins of a second validator (`tools/privileged_table.py --ccam-program-pin`), and builds the driver with it.
+- **Checked by** `tests/test_ccam_m_compiler.py`: on four accepted and two refused programs the compiler in the
+  evaluator gives the status, the messages and, byte for byte, the C of the built compiler. The first
+  validator, without the pin, refuses the document, and so does the second one when the compiler has one more
+  function.
+- **The exemption (G2-15, P15).** The digest is of the whole document, so nothing in a document can ask for the
+  exemption. It allows the intrinsic `unmark` (a labelled number or truth value as a plain one), passes the
+  reserved modules and Seachest's internals, which the digest covers, and skips the analysis of what input
+  chooses. The label checker, its sinks and every structural rule still run. The document has 31 `unmark` sites, and the
+  test holds them under that ceiling. The lowering writes one where the pinned source, and only it, converts a
+  `Tainted int` or `Tainted bool` to a plain one.
+- **C source (G2-6).** `CSource` and `CChunk` are one record of `core:c`, a reserved module whose digest is pinned
+  as that of `core:path` is. Its functions make a value of fixed text, of a name, a string or a number, and of
+  two values joined. Fixed text must be a literal of the document, directly before the call, and whole
+  tokens of C; a join is checked where it runs. `tests/test_ccam_m_ctext.py` holds the token rule against a
+  separate tokenizer, for every text of up to three bytes over an alphabet of 24. Only the program pinned
+  whole may write C to a file (decision 16).
+- **What the C rule leaves to the source checker:** which names, macros and headers fixed text may use (its C
+  vocabulary), and that brackets and statements are complete. A document is not asked about those.
+- **Registers.** The longest functions of the compiler would need more than the 4,096 registers that a function may
+  have. In the pinned program alone, a register that no later statement reads is used again for the same type.
+- **Seachest's files** are the modules `seachest:<file>`, each declaration exported unless it is `private`.
+- **Still to come in 2.13:** the native code generator (`capstanc native`) in the evaluator, which did not finish in
+  its step limit or in several minutes on the smallest program; the corpus beyond these six programs; the
+  compiler compiling itself; and the comparison of CI's cost.
 
 | # | Work | Waits on | Size |
 |---|---|---|---|

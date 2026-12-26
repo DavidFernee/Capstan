@@ -23,6 +23,7 @@
 import "ccam_core.cap";
 import "ccam_m.cap";
 import "ccam_m_choices.cap";
+import "ccam_m_ctext.cap";
 import "ccam_m_files.cap";
 import "ccam_m_intrinsics.cap";
 import "ccam_m_names.cap";
@@ -1082,9 +1083,20 @@ export List<int> ccam_m_decimal(int n) {
     return out;
 }
 
+List<int> ccam_m_joined(List<int> a, List<int> b) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
+    for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
+    return out;
+}
+
 // Amendment 1, R1: the reference definitions are in ccam_m_intrinsics.cap.
 bool ccam_m_exec_intrinsic(CCAMMMachine m, string name, int dst, List<int> args) {
     if (!ccam_m_read_all(m, args)) { return false; }
+    if (name == "unmark") {
+        ccam_m_put(m, dst, ccam_m_get(m, args[0]));
+        return true;
+    }
     int o = ccam_m_obj(m, args[0], CCAM_M_OBJ_BYTES);
     if (o < 0) { return false; }
     List<int> s = m.heap[o].bytes;
@@ -1093,6 +1105,18 @@ bool ccam_m_exec_intrinsic(CCAMMMachine m, string name, int dst, List<int> args)
     if (name == "escape_csv") { return ccam_m_new_bytes(m, dst, ccam_m_escape_csv(s)); }
     if (name == "escape_json") { return ccam_m_new_bytes(m, dst, ccam_m_escape_json(s)); }
     if (name == "escape_c") { return ccam_m_new_bytes(m, dst, ccam_m_escape_c(s)); }
+    if (name == "c_string") { return ccam_m_new_bytes(m, dst, ccam_m_c_string(s)); }
+    if (name == "c_ident" || name == "c_concat") {
+        int o2 = ccam_m_obj(m, args[1], CCAM_M_OBJ_BYTES);
+        if (o2 < 0) { return false; }
+        List<int> t = m.heap[o2].bytes;
+        List<int>? made = none;
+        if (name == "c_ident") { made = ccam_m_c_ident(s, t); }
+        if (name == "c_concat" && ccam_m_c_meets(s, t)) { made = ccam_m_joined(s, t); }
+        if (let text = made) { return ccam_m_new_bytes(m, dst, text); }
+        ccam_m_put(m, dst, ccam_m_vnone());
+        return true;
+    }
     if (name == "validate_ident" || ccam_m_intrinsic_of_path(name)) {
         bool valid = false;
         if (name == "validate_ident") { valid = ccam_m_is_ident(s); }
@@ -1299,7 +1323,14 @@ string ccam_m_extensions(string op) {
     if (op == "dir_write_html") { return "html htm"; }
     if (op == "dir_write_csv") { return "csv"; }
     if (op == "dir_write_log") { return "log txt"; }
+    if (op == "dir_write_c") { return "c h"; }
     return "";
+}
+
+bool ccam_m_ends_in_c(string name) {
+    int n = name.len();
+    if (n < 2) { return false; }
+    return name.at(n - 2) == '.' && ((name.at(n - 1) | 32) == 'c' || (name.at(n - 1) | 32) == 'h');
 }
 
 // An operation on directory h.
@@ -1348,11 +1379,23 @@ bool ccam_m_exec_directory(CCAMMMachine m, CCAMMInstr ins, int h) {
     CCAMMFileResult r = ccam_m_fs_nothing();
     int kind = CCAM_M_EV_FILE;
     List<int> bytes = new List<int>();
-    if (ccam_m_effect_writes(op) != 0) {
-        int o = ccam_m_obj(m, ins.args[1], CCAM_M_OBJ_BYTES);
-        if (o < 0) { return false; }
+    if (ccam_m_effect_writes(op) != 0 || ccam_m_effect_writes_c(op)) {
+        int o = -1;
+        if (ccam_m_effect_writes_c(op)) {
+            // A CSource, whose one field is the text.
+            int source = ccam_m_obj(m, ins.args[1], CCAM_M_OBJ_RECORD);
+            if (source < 0) { return false; }
+            if (!m.heap[source].init[0] || m.heap[source].cells[0].kind != CCAM_M_V_REF) { return ccam_m_fault(m, "invalid_reference"); }
+            o = m.heap[source].cells[0].i;
+        } else {
+            o = ccam_m_obj(m, ins.args[1], CCAM_M_OBJ_BYTES);
+            if (o < 0) { return false; }
+        }
         string exts = ccam_m_extensions(op);
-        if (exts != "" && !ccam_m_files_fits(path, exts)) {
+        bool fits = exts == "" || ccam_m_files_fits(path, exts);
+        // The file that an argument names may have more than one '.'.
+        if (op == "arg_write_c") { fits = ccam_m_ends_in_c(path); }
+        if (!fits) {
             r = ccam_m_files_refuse(m.files, h);
         } else {
             r = ccam_m_files_write(m.files, h, path, m.heap[o].bytes, op == "dir_create");

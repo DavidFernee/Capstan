@@ -878,6 +878,18 @@ if out="$($PY "$ROOT/tests/test_ccam_m_data.py" 2>&1)"; then
 else
   bad "CCAM v0.2-M data (steps 2.4 to 2.10)" "$out"
 fi
+# Step 2.13: the rule of C source text against a tokenizer of its own, then the compiler itself as a
+# CCAM program, pinned whole, against the built compiler.
+if out="$($PY "$ROOT/tests/test_ccam_m_ctext.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M C source text (step 2.13)" "$out"
+fi
+if out="$(make -s -C "$ROOT" ccam-compiler 2>&1 && $PY "$ROOT/tests/test_ccam_m_compiler.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$(grep '^pass' <<<"$out")"
+else
+  bad "CCAM v0.2-M compiler (step 2.13)" "$(tail -n 30 <<<"$out")"
+fi
 # Step 2.10's files and directories: what each program does to a real directory, against what the
 # machine says it would, with deliberately wrong file models as controls.
 if out="$($PY "$ROOT/tests/test_ccam_m_files.py" 2>&1)"; then
@@ -899,6 +911,11 @@ if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_intrinsics_te
   ok "v0.2-M intrinsics (amendment 1, R1): each against SPEC's words in Python, and its signature"
 else
   bad "CCAM v0.2-M intrinsics (R1)" "$out"
+fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_ctext.cap" "$ROOT/verification/ccam_m_ctext_tests.cap" 2>&1)"; then
+  ok "v0.2-M C source text (amendment 1, G2-6): whole tokens, joins that change none, and a token for any text"
+else
+  bad "CCAM v0.2-M C source text (G2-6)" "$out"
 fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
@@ -946,7 +963,7 @@ else
   bad "CCAM v0.2-M G2-14b linear fields and borrowing" "$out"
 fi
 pins_vec="$ROOT/build/ccam_pins_vectors.cap"
-if ! out="$($PY "$ROOT/tools/privileged_table.py" "$ROOT/build/ccam_pins_vectors_unused.cap" --compiler "$ROOT/compiler/main.cap" --seachest-tests "$ROOT/tests/seachest/api/api_test.cap" --seachest-test-services "$ROOT/tests/aldis/p4_kat.cap" --ccam-out "$pins_vec" --ccam-fragment-pins "$ROOT/tests/ccam/fragment-pins.txt" --ccam-test-toolchain 2>&1)"; then
+if ! out="$($PY "$ROOT/tools/privileged_table.py" "$ROOT/build/ccam_pins_vectors_unused.cap" --compiler "$ROOT/compiler/main.cap" --seachest-tests "$ROOT/tests/seachest/api/api_test.cap" --seachest-test-services "$ROOT/tests/aldis/p4_kat.cap" --ccam-out "$pins_vec" --ccam-fragment-pins "$ROOT/tests/ccam/fragment-pins.txt" --ccam-program-pin "$ROOT/tests/ccam/program-pin.txt" --ccam-test-toolchain 2>&1)"; then
   bad "CCAM v0.2-M G2-4c pinned-fragment table" "$out"
 elif out="$( CCAM_PINS="$pins_vec" "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_pinned_tests.cap" 2>&1)"; then
   ok "v0.2-M amendment 1 G2-4c and G2-6a: a pinned module validates only with exactly its pinned fragment; its sink type is built only there"

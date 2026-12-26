@@ -17,6 +17,7 @@
 
 import "ccam_m_labels.cap";
 import "ccam_m_choices.cap";
+import "ccam_m_ctext.cap";
 
 // ---------------------------------------------------------------------------------------------
 // The in-memory document. Each struct mirrors one object of the JSON schema.
@@ -238,6 +239,9 @@ export opaque struct CCAMMResolved {
     List<List<int>> literals;
     List<CCAMMDiagnostic> diagnostics;
     List<CCAMMRFunction> functions;
+    // It is the program this validator pins whole (G2-15), and how many of input's values it unmarks.
+    bool pinned;
+    int unmarked;
 }
 
 export opaque struct CCAMMValidated {
@@ -422,6 +426,7 @@ List<string> ccam_m_intrinsic_names() {
     List<string> l = new List<string>();
     l.push("escape_log"); l.push("escape_html"); l.push("escape_csv"); l.push("escape_json"); l.push("escape_c");
     l.push("validate_ident"); l.push("validate_int"); l.push("validate_range"); l.push("validate_path"); l.push("validate_name");
+    l.push("unmark"); l.push("c_ident"); l.push("c_string"); l.push("c_concat");
     return l;
 }
 
@@ -438,6 +443,9 @@ export bool ccam_m_intrinsic_validates(string name) {
 
 // Does it decide whether text is a path or a name? The source gives it untrusted text and its own.
 export bool ccam_m_intrinsic_of_path(string name) { return name == "validate_path" || name == "validate_name"; }
+
+// Does it make C source text? Only the module of C source has these.
+export bool ccam_m_intrinsic_of_c(string name) { return name == "c_ident" || name == "c_string" || name == "c_concat"; }
 
 export CCAMMInstr ccam_m_intrinsic(int dst, string name, List<int> args) {
     CCAMMInstr i = ccam_m_op1("intrinsic", dst);
@@ -966,11 +974,16 @@ export int ccam_m_effect_writes(string op) {
     return 0;
 }
 
+// Does it write C source? Its text is a CSource.
+export bool ccam_m_effect_writes_c(string op) { return op == "dir_write_c" || op == "arg_write_c"; }
+
 // A path is a RelPath, made by the one module that makes them (G2-6), and nothing else.
-bool ccam_m_is_rel_path(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction f, int r) {
+bool ccam_m_is_rel_path(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction f, int r) { return ccam_m_is_sink(c, descs, f, r, "RelPath"); }
+
+bool ccam_m_is_sink(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunction f, int r, string kind) {
     CCAMMType t = f.types[r];
-    if (t.kind != CCAM_M_REF || t.optional || descs[t.desc].sink != "RelPath") { return ccam_m_fail(c, "type_mismatch"); }
-    // The effect reads the path's text: its one field.
+    if (t.kind != CCAM_M_REF || t.optional || descs[t.desc].sink != kind) { return ccam_m_fail(c, "type_mismatch"); }
+    // The effect reads the value's text: its one field.
     List<CCAMMType> fields = descs[t.desc].field_types;
     if (fields.len() != 1 || !ccam_m_type_eq(fields[0], ccam_m_t_bytes(CCAM_M_LABEL_TRUSTED, false))) { return ccam_m_fail(c, "invalid_sink"); }
     return true;
@@ -990,7 +1003,7 @@ bool ccam_m_validate_file_effect(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunc
     } else {
         known = op == "dir_sub" || op == "dir_make" || op == "dir_remove" || op == "dir_remove_dir";
         if (op == "dir_error" || op == "host_close") { known = true; least = 0; most = 0; }
-        if (op == "dir_read" || ccam_m_effect_writes(op) != 0) { known = true; least = 2; most = 2; }
+        if (op == "dir_read" || ccam_m_effect_writes(op) != 0 || ccam_m_effect_writes_c(op)) { known = true; least = 2; most = 2; }
         // dir_list(max) lists the directory itself.
         if (op == "dir_list") { known = true; most = 2; }
     }
@@ -1011,6 +1024,8 @@ bool ccam_m_validate_file_effect(CCAMMCheck c, List<CCAMMDesc> descs, CCAMMRFunc
         if (issues) {
             // Which argument is meant may be input's choice, as for `arg`.
             if (!ccam_m_any_int(c, f, a)) { return false; }
+        } else if (ccam_m_effect_writes_c(op)) {
+            if (!ccam_m_is_sink(c, descs, f, a, "CSource")) { return false; }
         } else if (ccam_m_effect_writes(op) != 0) {
             // The label checker requires the operation's label.
             if (ccam_m_bytes_of(c, f.types[a]) == 0) { return false; }
@@ -1164,6 +1179,8 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
             if (k == r.init) { return ccam_m_fail(c, "init_called"); }
             // Review of #1131 (blocking 1): a call follows the source's visibility rules.
             string ce = ccam_m_call_error(callee, f);
+            // The source grants the compiler's own modules Seachest's internals, and that program is this one.
+            if (r.pinned && ce == "seachest_internal") { ce = ""; }
             if (ce != "") { return ccam_m_fail(c, ce); }
             // Review of #1132, M1, decided by David (decision 4 of 14 December, corrected by him
             // on 14 December at 12:28): only authorize for P may call policy P; not main, tests,
@@ -1464,7 +1481,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (op == "get_global") {
             string cm = r.globals_module[ins.imm];
             if (!ccam_m_visible(cm, r.globals_exported[ins.imm], f.module)) { return ccam_m_fail(c, "private_constant"); }
-            if (ccam_m_seachest_internal(cm, f.module)) { return ccam_m_fail(c, "seachest_internal"); }
+            if (!r.pinned && ccam_m_seachest_internal(cm, f.module)) { return ccam_m_fail(c, "seachest_internal"); }
         }
         return ccam_m_is(c, f, g[0], gl.field_types[ins.imm]);
     }
@@ -1513,6 +1530,8 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         // has its signature.
         if (ccam_m_intrinsic_index(ins.name) < 0) { return ccam_m_fail(c, "undecided:Q-I1"); }
         if (!ccam_m_shape(c, ins, 1, false, 0, true, true, false)) { return false; }
+        if (ins.name == "unmark") { return ccam_m_validate_unmark(c, r, f, ins); }
+        if (ccam_m_intrinsic_of_c(ins.name)) { return ccam_m_validate_c_maker(c, f, ins); }
         bool range = ins.name == "validate_range";
         int count = 1;
         if (range) { count = 3; }
@@ -1528,6 +1547,57 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         return true;
     }
     return ccam_m_fail(c, "unknown_opcode");
+}
+
+// The three that make C source text of parts: text of the program's own, which only the module of C source
+// may ask for, since elsewhere it would have lost what its bytes are for.
+bool ccam_m_validate_c_maker(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins) {
+    if (f.module != CCAM_M_C_MODULE) { return ccam_m_fail(c, "intrinsic_restricted"); }
+    int count = 2;
+    if (ins.name == "c_string") { count = 1; }
+    if (ins.args.len() != count) { return ccam_m_fail(c, "intrinsic_signature"); }
+    if (!ccam_m_regs_ok(c, f, ins.regs) || !ccam_m_regs_ok(c, f, ins.args)) { return false; }
+    for (int k = 0; k < count; k += 1) { if (ccam_m_bytes_of(c, f.types[ins.args[k]]) == 0) { return false; } }
+    return ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(CCAM_M_LABEL_TRUSTED, ins.name != "c_string"));
+}
+
+// Fixed text of C source (G2-6) is a literal of the document, whole tokens of C: each call of the module's
+// `fixed` stands directly after the instruction that puts one in its argument, and nothing jumps between them.
+bool ccam_m_validate_c_fixed(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
+    for (int k = 0; k < r.functions.len(); k += 1) {
+        CCAMMRFunction f = r.functions[k];
+        List<bool> entered = new List<bool>();
+        for (int pc = 0; pc < f.instructions.len(); pc += 1) {
+            CCAMMInstr ins = f.instructions[pc];
+            if (ins.op != "call" || ins.name != CCAM_M_C_FIXED) { continue; }
+            c.function = k;
+            c.pc = pc;
+            if (entered.len() == 0) {
+                entered = new List<bool>(f.instructions.len(), false);
+                for (int i = 0; i < f.instructions.len(); i += 1) {
+                    List<int> to = f.instructions[i].targets;
+                    for (int t = 0; t < to.len(); t += 1) { entered[to[t]] = true; }
+                }
+            }
+            if (pc == 0 || ins.args.len() != 1 || entered[pc]) { return ccam_m_fail(c, "c_text_not_fixed"); }
+            CCAMMInstr text = f.instructions[pc - 1];
+            if (text.op != "bytes_lit" || text.regs[0] != ins.args[0]) { return ccam_m_fail(c, "c_text_not_fixed"); }
+            string fault = ccam_m_c_fault(p.literals[text.imm]);
+            if (fault != "") { return ccam_m_fail(c, "c_text_" + fault); }
+        }
+    }
+    return true;
+}
+
+// Decision 10 and G2-15: a number or truth value of input's as a plain one. Only the pinned program has it.
+bool ccam_m_validate_unmark(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f, CCAMMInstr ins) {
+    if (!r.pinned) { return ccam_m_fail(c, "unmark_not_pinned"); }
+    if (ins.args.len() != 1) { return ccam_m_fail(c, "intrinsic_signature"); }
+    if (!ccam_m_regs_ok(c, f, ins.regs) || !ccam_m_regs_ok(c, f, ins.args)) { return false; }
+    CCAMMType from = f.types[ins.args[0]];
+    if ((from.kind != CCAM_M_INT && from.kind != CCAM_M_BOOL) || from.optional || from.label != CCAM_M_LABEL_TAINTED) { return ccam_m_fail(c, "type_mismatch"); }
+    r.unmarked += 1;
+    return ccam_m_is(c, f, ins.regs[0], ccam_m_type(from.kind, false, -1, 0, 0));
 }
 
 // G2-4: construction restrictions, derived from the declaration alone (the lowering supplies no
@@ -2322,13 +2392,18 @@ export bool ccam_m_valid_module(string s) {
 // The module of paths, which the lowering writes (G2-6): the sink types RelPath and PathName.
 export const string CCAM_M_PATH_MODULE = "core:path";
 
+// The module of C source text, which the lowering writes too: the sink type CSource, and its function that
+// takes a literal (ccam_m_validate_c_fixed).
+export const string CCAM_M_C_MODULE = "core:c";
+export const string CCAM_M_C_FIXED = "core.c:fixed";
+
 // Reserved module names, valid only when their fragment is pinned: Seachest's files, the
-// libraries, the module of paths, and every module the compiler pins as privileged (ccam_privileged_path, generated
+// libraries, the modules of paths and of C source, and every module the compiler pins as privileged (ccam_privileged_path, generated
 // with build/privileged_table.cap).
 export bool ccam_m_reserved_module(string name) {
     if (name.len() >= 9 && name.slice(0, 9) == "seachest:") { return true; }
     if (name.len() >= 4 && name.slice(0, 4) == "lib/") { return true; }
-    if (name == CCAM_M_PATH_MODULE) { return true; }
+    if (name == CCAM_M_PATH_MODULE || name == CCAM_M_C_MODULE) { return true; }
     return ccam_privileged_path(name);
 }
 
@@ -2396,12 +2471,13 @@ void ccam_m_enc_instr(List<int> out, CCAMMProgram p, CCAMMInstr ins) {
     // the program's tables put it: the literal's bytes, or the diagnostic's three parts.
     List<int> payload = new List<int>();
     int imm = ins.imm;
-    if (ins.op == "bytes_lit") {
+    // (The digest of a whole program is taken before anything is known of it: an index of nothing stays.)
+    if (ins.op == "bytes_lit" && imm >= 0 && imm < p.literals.len()) {
         imm = 0;
         List<int> lit = p.literals[ins.imm];
         for (int b = 0; b < lit.len(); b += 1) { payload.push(lit[b]); }
     }
-    if (ins.op == "check") {
+    if (ins.op == "check" && imm >= 0 && imm < p.diagnostics.len()) {
         imm = 0;
         CCAMMDiagnostic d = p.diagnostics[ins.imm];
         ccam_m_enc_str(payload, d.message);
@@ -2483,7 +2559,10 @@ export List<int> ccam_m_fragment(CCAMMProgram p, string module) {
 // The fragment's digest: SHA-256, through Seachest's public hash builtin, of the fragment
 // written as lower-case hex (§2b), as lower-case hex.
 export string ccam_m_fragment_digest(CCAMMProgram p, string module) {
-    List<int> bytes = ccam_m_fragment(p, module);
+    return ccam_m_digest(ccam_m_fragment(p, module));
+}
+
+string ccam_m_digest(List<int> bytes) {
     string digits = "0123456789abcdef";
     List<string> hex = new List<string>();
     for (int i = 0; i < bytes.len(); i += 1) {
@@ -2492,6 +2571,38 @@ export string ccam_m_fragment_digest(CCAMMProgram p, string module) {
     }
     string tagged = hash(join(hex, ""));
     return tagged.slice(tagged.len() - 64, tagged.len());
+}
+
+// The digest of the whole program (G2-15): its entry, its capabilities, its constants, and the fragment
+// of each module, in the order of their names.
+export string ccam_m_program_digest(CCAMMProgram p) {
+    List<int> out = new List<int>();
+    ccam_m_enc_str(out, "ccam-0.2-m/program/1");
+    ccam_m_enc_str(out, p.entry);
+    ccam_m_enc_str(out, p.globals);
+    ccam_m_enc_str(out, p.init);
+    ccam_m_enc_strs(out, p.manifest);
+    Map<int> met = new Map<int>();
+    List<string> modules = new List<string>();
+    for (int i = 0; i < p.descriptors.len(); i += 1) {
+        CCAMMDescriptor d = p.descriptors[i];
+        if (d.name == p.globals) {
+            // Each constant's module, which a fragment does not say.
+            for (int f = 0; f < d.fields.len(); f += 1) {
+                ccam_m_enc_str(out, d.fields[f].module);
+                ccam_m_enc_bool(out, d.fields[f].exported);
+            }
+        }
+        if (!met.has(d.module)) { met.set(d.module, 1); modules.push(d.module); }
+    }
+    for (int i = 0; i < p.functions.len(); i += 1) {
+        string m = p.functions[i].module;
+        if (!met.has(m)) { met.set(m, 1); modules.push(m); }
+    }
+    List<int> order = ccam_m_sorted(modules);
+    ccam_m_enc_u32(out, order.len());
+    for (int k = 0; k < order.len(); k += 1) { ccam_m_enc_str(out, ccam_m_fragment_digest(p, modules[order[k]])); }
+    return ccam_m_digest(out);
 }
 
 // G2-4c: every reserved module named by a descriptor, a function or a private constant must
@@ -2568,6 +2679,8 @@ bool ccam_m_validate_reserved_closure(CCAMMCheck c, CCAMMResolved r) {
 }
 
 bool ccam_m_validate_modules(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
+    // The pinned program is pinned whole: every module of it, and what each may depend on.
+    if (r.pinned) { return true; }
     // Review of the stack, should-fix 7: init writes every constant by its index in the globals
     // record, which belongs to no pinned fragment, so pinned code could be made to write another
     // constant than the one it was pinned with. Init is never in a reserved module.
@@ -2957,8 +3070,10 @@ export CCAMMValidation ccam_m_validate(CCAMMProgram p) {
     CCAMMResolved r = new CCAMMResolved{
         entry: -1, globals: -1, init: -1, globals_static: new List<bool>(), globals_module: new List<string>(), globals_exported: new List<bool>(), manifest: new List<int>(), descs: new List<CCAMMDesc>(),
         literals: new List<List<int>>(), diagnostics: new List<CCAMMDiagnostic>(),
-        functions: new List<CCAMMRFunction>()
+        functions: new List<CCAMMRFunction>(), pinned: false, unmarked: 0
     };
+    string pin = ccam_program_pin();
+    if (pin != "") { r.pinned = ccam_m_program_digest(p) == pin; }
     if (ccam_m_validate_program(c, p, r)) {
         return new CCAMMValidation{
             ok: true, error: "", function: -1, pc: -1,
@@ -3156,6 +3271,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         if (!ccam_m_validate_flow(c, f)) { return false; }
     }
     // Linearity (G2-14a): where linear values may sit, and that each is released exactly once.
+    if (!ccam_m_validate_c_fixed(c, p, r)) { return false; }
     if (!ccam_m_validate_linear_storage(c, r.descs)) { return false; }
     if (!ccam_m_validate_linearity(c, r)) { return false; }
     // Globals (§5a): every constant is written exactly once, and read only once written.
@@ -3173,6 +3289,12 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         c.function = lr.function;
         c.pc = lr.pc;
         return ccam_m_fail(c, lr.error);
+    }
+    // Decision 16 (G2-15): the pinned program is one audited decoder, so what it chooses by its input is its
+    // own. Its labels, its sinks and everything above were checked as any program's.
+    if (r.pinned) {
+        c.function = -1;
+        return true;
     }
     // Text that input chooses (R3 to R6), on a program whose labels hold.
     lr = ccam_m_check_choices(r.descs, r.functions, r.literals, r.globals);
@@ -3221,6 +3343,11 @@ export CCAMMInstr ccam_m_instr_copy(CCAMMInstr s) {
 // copy: changing it cannot change what the validator accepted, and the validated program itself
 // is reachable only through the opaque CCAMMValidated.
 export int ccam_m_v_entry(CCAMMValidated v) { return v.program.entry; }
+
+// The audit of G2-15: whether it is the pinned program, and how many places unmark a value of input's.
+export bool ccam_m_v_pinned(CCAMMValidated v) { return v.program.pinned; }
+
+export int ccam_m_v_unmarked(CCAMMValidated v) { return v.program.unmarked; }
 
 // The globals record descriptor and init function (§5a), or -1 for a program without constants.
 export int ccam_m_v_globals(CCAMMValidated v) { return v.program.globals; }

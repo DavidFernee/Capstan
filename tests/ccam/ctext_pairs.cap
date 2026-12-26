@@ -1,0 +1,62 @@
+// What verification/ccam_m_ctext.cap says of every short text over ALPHABET, for tests/test_ccam_m_ctext.py,
+// which makes the same texts in the same order and asks a tokenizer of its own.
+//
+// One line of ccam_m_c_fault for each text of one byte, then of two, then of three: '1' where it is whole
+// tokens. Then, for each such text of up to two bytes, a line of ccam_m_c_meets with each such text; and for
+// each such text of three, a line of it before, and one of it after, each such text of one.
+
+const string ALPHABET = "eL1.+-<:%>=&*/\"'\\?#|[( \n";
+
+// The text of n bytes that is number k in the order of the alphabet, the last byte moving first.
+List<int> text_of(int n, int k) {
+    List<int> out = new List<int>(n, 0);
+    int left = k;
+    for (int i = n - 1; i >= 0; i -= 1) {
+        out[i] = ALPHABET.at(left % ALPHABET.len());
+        left = left / ALPHABET.len();
+    }
+    return out;
+}
+
+string bit(bool b) {
+    if (b) { return "1"; }
+    return "0";
+}
+
+List<List<int>> whole(int n) {
+    int count = 1;
+    for (int i = 0; i < n; i += 1) { count = count * ALPHABET.len(); }
+    List<List<int>> out = new List<List<int>>();
+    List<string> line = new List<string>();
+    for (int k = 0; k < count; k += 1) {
+        List<int> text = text_of(n, k);
+        bool ok = ccam_m_c_fault(text) == "";
+        if (ok) { out.push(text); }
+        line.push(bit(ok));
+    }
+    println(join(line, ""));
+    return out;
+}
+
+void pairs(List<int> text, List<List<int>> others, bool before) {
+    List<string> line = new List<string>();
+    for (int i = 0; i < others.len(); i += 1) {
+        if (before) { line.push(bit(ccam_m_c_meets(text, others[i]))); } else { line.push(bit(ccam_m_c_meets(others[i], text))); }
+    }
+    println(join(line, ""));
+}
+
+int main() {
+    List<List<int>> one = whole(1);
+    List<List<int>> two = whole(2);
+    List<List<int>> three = whole(3);
+    List<List<int>> short = new List<List<int>>();
+    for (int i = 0; i < one.len(); i += 1) { short.push(one[i]); }
+    for (int i = 0; i < two.len(); i += 1) { short.push(two[i]); }
+    for (int i = 0; i < short.len(); i += 1) { pairs(short[i], short, true); }
+    for (int i = 0; i < three.len(); i += 1) {
+        pairs(three[i], one, true);
+        pairs(three[i], one, false);
+    }
+    return 0;
+}

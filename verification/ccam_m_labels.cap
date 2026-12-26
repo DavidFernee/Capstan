@@ -211,6 +211,11 @@ string ccam_m_label_instruction(List<CCAMMDesc> descs, CCAMMRFunction f, CCAMMIn
         // §4's table and R1: an escaper takes any text but a secret and gives the label it encodes
         // for; a validator takes untrusted text (one of paths, the program's own too) and gives a plain
         // value, which keeps the origin mark (ccam_m_choices.cap).
+        // A pinned program's `unmark`: its operand and result are numbers, whose types say all.
+        if (ins.name == "unmark") { return ""; }
+        if (ins.name == "c_ident" || ins.name == "c_concat") {
+            for (int k = 0; k < 2; k += 1) { if (ccam_m_label_at(f, ins.args[k]) != CCAM_M_LABEL_TRUSTED) { return "label_operand"; } }
+        }
         int of = ccam_m_label_at(f, ins.args[0]);
         if (of == secret) { return "label_secret_read"; }
         bool own = of == CCAM_M_LABEL_TRUSTED && ccam_m_intrinsic_of_path(ins.name);

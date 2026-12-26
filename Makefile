@@ -186,7 +186,7 @@ PRIV_TABLE_TEST = build/privileged_table_test.cap
 TEST_SRC = $(subst compiler/authority_production.cap,compiler/authority_test.cap,$(subst $(PRIV_TABLE),$(PRIV_TABLE_TEST),$(SRC)))
 RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
-.PHONY: all bootstrap native fmt lsp test-toolchain test clean
+.PHONY: all bootstrap native fmt lsp test-toolchain ccam-compiler test clean
 
 # The test toolchain is not part of `all` (option B): `make test-toolchain` builds it, and
 # tests/run.sh does so itself.
@@ -212,6 +212,36 @@ $(CCAM_MODULES): Makefile tools/ccam_modules.py $(PRIV_COMPILER) $(PRIV_COMPILER
 	@mkdir -p build
 	python3 -I tools/ccam_modules.py $@ $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) \
 	    $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)
+
+# The compiler as a CCAM v0.2-M program (migration plan, step 2.13; decision 16 and amendment 1, G2-15).
+# The program is lowered once for its digest, and the driver is built again with a validator that pins
+# exactly that program whole. Nothing in the toolchain is built with it yet: `make ccam-compiler`.
+CCAM_DRIVER_SRC = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/seachest_embed.cap \
+                  lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap $(PRIV_TABLE) \
+                  verification/ccam_lowering_m.cap $(CCAM_MODULES)
+CCAM_DRIVER_DEPS = $(CCAM_DRIVER_SRC) $(wildcard verification/ccam_m*.cap) verification/ccam_core.cap verification/ccam_calls.cap \
+                  verification/ccam_lowering.cap tools/ccam_m_eval.cap build/capstanc $(RT)
+CCAM_COMPILER_PIN = build/ccam_compiler.pin
+CCAM_PINS_COMPILER = build/ccam_pins_compiler.cap
+ccam-compiler: build/ccam_m_compiler
+
+build/ccam_m_eval: $(CCAM_DRIVER_DEPS) $(CCAM_PINS)
+	./build/capstanc build -o $@.c --stdlib lib/std $(CCAM_DRIVER_SRC) $(CCAM_PINS) tools/ccam_m_eval.cap
+	$(LINK) $(CFLAGS) -Iruntime $@.c -o $@
+
+$(CCAM_COMPILER_PIN): build/ccam_m_eval $(SRC)
+	$(LAUNCH) ./build/ccam_m_eval --describe $(SRC) </dev/null >$@.out || { cat $@.out; exit 1; }
+	sed -n 's/^@@ccam-program \([0-9a-f]*\) .*/\1/p' $@.out >$@
+
+$(CCAM_PINS_COMPILER): $(CCAM_COMPILER_PIN) $(PRIV_TABLE)
+	python3 -I tools/privileged_table.py $@.unused --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
+	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) \
+	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) --ccam-out $@ \
+	    --ccam-fragment-pins $(CCAM_FRAGMENT_PINS) --ccam-program-pin $(CCAM_COMPILER_PIN)
+
+build/ccam_m_compiler: $(CCAM_DRIVER_DEPS) $(CCAM_PINS_COMPILER)
+	./build/capstanc build -o $@.c --stdlib lib/std $(CCAM_DRIVER_SRC) $(CCAM_PINS_COMPILER) tools/ccam_m_eval.cap
+	$(LINK) $(CFLAGS) -Iruntime $@.c -o $@
 
 $(CCAM_PINS_TEST): $(PRIV_TABLE_TEST)
 	@test -f $@ || { rm -f $(PRIV_TABLE_TEST) && $(MAKE) -s $(PRIV_TABLE_TEST); }
