@@ -5,7 +5,15 @@
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-athletes; mkdir -p "$N/build"
 . "$N/sources.sh"
-make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
+native_() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; }
+# A program is built whole; only one past the compiler's limit on size is built again without what it never uses.
+make_() {
+    out=$1; shift; rm -f "$N/build/$out"
+    if ! said=$(native_ "$@" 2>&1); then
+        case "$said" in *"AST-node limit"*) native_ $(python3 -I "$N/whittle.py" "$N/build/whittled/$out" "$@") || return 1;; *) echo "$out: $said"; return 1;; esac
+    fi
+    chmod 700 "$N/build/$out"
+}
 bad=0
 make_ checks $(blind $(bare $(without "viewing likeness feeling anyone oval scenes touch png"))) "$N/programs/checks.cap"; "$N/build/checks" || bad=1
 make_ neck_checks $BODIES "$N/programs/neck_checks.cap"; "$N/build/neck_checks" || bad=1
